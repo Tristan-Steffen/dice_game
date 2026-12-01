@@ -18,7 +18,7 @@ const DOUBLED := {
 	DealClause.ALL_ON_RED: "Alles Geld ×6.",
 	DealClause.INTEREST: "+$2 je $10 Besitz.",
 	DealClause.DOUBLE_LOADER: "+4 ⚡ je Überladung.",
-	DealClause.CALIBRATION: "Blinds −19 %.",
+	DealClause.CALIBRATION: "Blind −19 %.",
 	DealClause.LUCKY_PENNY: "Glück +2.",
 	DealClause.LUCKY_STREAK: "Glück +4.",
 	DealClause.LUCKY_CHILD: "Glück +6.",

@@ -53,36 +53,15 @@ const TREND_WINDOW := 4
 const STRESS_NAME := "Boss-Runde"
 
 ## --- Verträge mit dem Haus ----------------------------------------------------
-## Deals je Auslage (kühler, gleicher, heißer).
+## Deals je Auslage (Standard, Risiko, Knebel).
 const ROUTE_OFFER_COUNT := 3
+const OFFER_TIERS := [DealClause.Tier.ONE, DealClause.Tier.TWO, DealClause.Tier.THREE]
 ## Chance, dass der MITTLERE Deal ohne Malus ausliegt (das Werbegeschenk).
 const TREAT_CHANCE := 0.3
 
-## --- Die HITZE ------------------------------------------------------------------
-const HEAT_MIN := 1
-const HEAT_MAX := 5
-## Weißglut: nur als Deal am oberen Rand, nie ein Hitze-Stand.
-const HEAT_WHITE := 6
-## Der erste Fumble einer Runde kostet so viele Stufen.
-const HEAT_FUMBLE_LOSS := 1
-## Ab dieser Hitze zahlt die Boss-Runde zwei Würfel.
-const HEAT_REWARD_TWO_FROM := 4
-## Je Stufe die Klausel-Töpfe einer Karte (vorläufig gestapelt, bis es eigene gibt).
-const HEAT_RECIPES := {
-	1: {"bonus": [DealClause.Tier.ONE], "malus": [DealClause.Tier.ONE]},
-	2: {"bonus": [DealClause.Tier.TWO], "malus": [DealClause.Tier.TWO]},
-	3: {"bonus": [DealClause.Tier.THREE], "malus": [DealClause.Tier.THREE]},
-	4: {"bonus": [DealClause.Tier.THREE, DealClause.Tier.TWO],
-		"malus": [DealClause.Tier.THREE, DealClause.Tier.TWO]},
-	5: {"bonus": [DealClause.Tier.THREE, DealClause.Tier.THREE],
-		"malus": [DealClause.Tier.THREE, DealClause.Tier.THREE]},
-	6: {"bonus": [DealClause.Tier.THREE, DealClause.Tier.THREE, DealClause.Tier.THREE],
-		"malus": [DealClause.Tier.THREE, DealClause.Tier.THREE, DealClause.Tier.BOSS]},
-}
-## Wahl-Wörter der Auslage (Block-Streifen und Karte).
-const PICK_COOL := "cool"
-const PICK_KEEP := "keep"
-const PICK_HOT := "hot"
+## --- Der BOSS-WÜRFEL ------------------------------------------------------------
+const BOSS_DIE_NAME := "Boss-Würfel"
+const BOSS_DIE_FACES := 6
 ## Zahlen der Klausel-Wirkungen - hier, nicht in DealClause: dort stehen Daten
 ## und Texte, die Wirkung lösen die Abfragen unten auf.
 const ADVANCE_PAYMENT_MONEY := 12
@@ -106,7 +85,7 @@ const EXCHANGE_MONEY_PER_ENERGY := 3
 const LOOSE_CONTACT_CAP := 2
 ## Kurzarbeit: so viele Würfel verlassen den Stapel der Runde vom Ende her.
 const SHORT_TIME_DICE := 6
-## Eichung: dauerhaft −10 % auf den Blind (der Winkeladvokat wendet sie zweimal an).
+## Eichung: −10 % auf den Blind IHRER Runde (der Winkeladvokat wendet sie zweimal an).
 const CALIBRATION_FACTOR := 0.9
 ## Skalierung der Überladungs-Stufen: der Sicherungsfall schlägt das Netzbrummen.
 const FUSE_FAILURE_SCALE := 4.0
@@ -115,7 +94,7 @@ const SHOP_INFLATION_FACTOR := 1.25
 const SHOP_DISCOUNT_FACTOR := 0.8
 ## Stammkunde: Ladenpreise −15 % bis zur Abrechnung.
 const REGULAR_CUSTOMER_FACTOR := 0.85
-## Dauerhafte Blind-Hebungen: mit der Unterschrift auf blind_value multipliziert.
+## Blind-Aufschläge der Deals: sie heben nur den Blind IHRER Runde, blind_value bleibt.
 const BLIND_RAISE := {
 	DealClause.QUOTA_SURCHARGE: 0.10,
 	DealClause.QUOTA_SURCHARGE_II: 0.20,
@@ -126,7 +105,7 @@ const BLIND_RAISE := {
 const QUOTA_MALUS := {
 	DealClause.HIGH_EXPECTATIONS: 5.0,
 }
-## Pechsträhne: jeder echte Fumble der Runde hebt blind_value dauerhaft.
+## Pechsträhne: jeder echte Fumble hebt den Blind der laufenden Runde.
 const BAD_STREAK_RAISE := 0.05
 ## Glücks-Klauseln: Glück je Unterschrift (Malus negativ).
 const LUCK_CLAUSES := {
@@ -144,6 +123,10 @@ const TEMP_LUCK_CLAUSES := {
 }
 ## Freies Blättern: so viele Doppelseiten gratis.
 const FREE_FLIPS := 3
+## Bonus-Klauseln je Karte: der Standardvertrag trägt einen sicher und mit dieser Chance
+## einen zweiten, der Risikovertrag mit RISK_BONUS_CHANCE einen, der Knebelvertrag keinen.
+const SECOND_BONUS_CHANCE := 0.35
+const RISK_BONUS_CHANCE := 0.5
 
 ## Überladung: das Rundenziel lässt sich bis zu OVERCHARGE_STAGES-mal füllen,
 ## jede Stufe fordert die doppelte Punktzahl der vorigen (150 / 300 / 600 / …).
@@ -213,24 +196,12 @@ var active_deals: Array[Dictionary] = []
 ## Auslage der laufenden Runde als Deal-Karten (CARD_*); leer = unterschrieben.
 var route_offers: Array[Dictionary] = []
 
-## Die HITZE: Stufe HEAT_MIN..HEAT_MAX, über Blöcke erhalten.
-signal heat_changed(level: int)
-var heat: int = HEAT_MIN:
-	set(value):
-		var clamped := clampi(value, HEAT_MIN, HEAT_MAX)
-		if clamped == heat:
-			return
-		heat = clamped
-		heat_changed.emit(heat)
-## Der erste Fumble dieser Runde hat seine Stufe schon gekostet.
-var heat_fumble_paid: bool = false
-## Die Hitze, mit der die Runde gespielt wird (steht ab der Unterschrift; 0 = noch offen).
-var round_heat: int = 0
-## Quellen, die in dieser Runde schon eine Stufe gegeben haben - jede nur einmal.
-var heat_sources: Dictionary = {}
-const HEAT_SOURCE_DEAL := "deal"
-const HEAT_SOURCE_OVERCHARGE := "overcharge"
-## Gewählte Deals des laufenden Blocks: Runde -> {heat, pick}; leert mit dem Blockwechsel.
+## Der BOSS-WÜRFEL des Blocks: jede Unterschrift legt ihren STEMPEL in einem Zug; die
+## Boss-Runde gibt die Seele, bestanden ist er die Prämie.
+## faces = die getroffenen Seiten (leer = neuer Rohling oder nur die Seele).
+signal boss_die_changed(faces: Array[int])
+var boss_die: DieDefinition
+## Gewählte Deals des laufenden Blocks: Runde -> {tier}; leert mit dem Blockwechsel.
 var block_log: Dictionary = {}
 
 ## Gedrosselte Kombinationen dieser Runde (leer = keine). Steht mit Rundenbeginn
@@ -328,6 +299,7 @@ var slot_bank := SlotMachine.new()
 
 func _init() -> void:
 	charms_changed.connect(sync_luck_die)  # Glückspilz & Co. drehen am wirkenden Glück
+	_new_boss_die()
 
 static func new_run() -> GameRun:
 	var run := GameRun.new()
@@ -403,7 +375,7 @@ func add_money(amount: int) -> void:
 		amount = roundi(amount * money_gain_factor())
 	money += amount
 
-## Faktor auf jede positive Geld-Buchung der Runde (Happy Hour, Alles auf Rot).
+## Faktor auf jede positive Geld-Buchung der Runde (Happy Hour, Alles auf Rot, Blackout).
 ## Bewusst hingenommen: ein verdoppelter Vorschuss läuft unter verdoppelter Happy
 ## Hour durch add_money und wird dort ein zweites Mal gehoben - der Winkeladvokat
 ## bearbeitet jede Klausel einzeln, nicht die Summe am Ende.
@@ -477,7 +449,7 @@ func luck_station_state() -> Dictionary:
 ## Hinweis-Texte der drei Lauf-Anzeigen am Hub (die Anzeige kennt keinen GameRun).
 func blind_hint() -> String:
 	var percent := roundi(blind_growth(round_number + 1) * 100.0)
-	return "Wächst je Runde um %d%% (dieser Block); Deals heben ihn dauerhaft." % percent
+	return "Wächst je Runde um %d%% (dieser Block); Deals heben ihn nur für ihre Runde." % percent
 
 func luck_hint() -> String:
 	var text := "Stufe %d. " % progress_tier()
@@ -490,22 +462,11 @@ func luck_hint() -> String:
 
 func fumble_hint() -> String:
 	var lines := fumble_readers()
-	var head := "%d in diesem Block. Der erste Fumble einer Runde kostet eine Stufe Hitze." % block_fumbles
+	var head := "%d in diesem Block." % block_fumbles
 	if lines.is_empty():
 		return head + " Noch liest nichts den Zähler."
 	var nl := String.chr(10)
 	return head + nl + nl.join(lines)
-
-## Der EINE Weg an einen Prämien-Würfel: frisch gewürfelt, Seele garantiert,
-## gratis ins Ausgabefach - und von dort SOFORT auf einen Vorrats-Platz. Liefert das
-## HINTERLEGTE Exemplar - die Zeremonie fliegt genau dieses an. null = keine Vorlage.
-func _grant_reward_die(tier: int = -1) -> DieDefinition:
-	var die := DiceOffer.roll_reward_die(charm_ids(), owned_essence_ids(),
-		progress_tier() if tier < 0 else tier)
-	if die == null:
-		return null
-	stash_die(die, 0)
-	return pending_dice[pending_dice.size() - 1]
 
 ## --- Aus der Fortschrittsstufe abgeleitete Leitern ----------------------------
 ## Alles läuft über diese Abfragen, damit Aufrufer nie rohe Stufen vergleichen.
@@ -524,9 +485,9 @@ func max_overcharge_stages() -> int:
 		stages = UNLIMITED_OVERCHARGE_STAGES
 	return stages
 
-## Rahmen OHNE Klausel-Wirkungen: so viele Stufen wie die Hitze der Runde.
+## Rahmen OHNE Klausel-Wirkungen: fest ab Runde 1.
 func overcharge_frame() -> int:
-	return round_heat if round_heat > 0 else heat
+	return OVERCHARGE_STAGES
 
 ## Halbierte Blätter-Gebühr ab TIER_CHEAP_FLIP (stapelt mit dem Wechselgeld-Charm);
 ## Freies Blättern macht sie 0, solange Gratis-Seiten übrig sind, der Blätter-Aufschlag verdoppelt sie.
@@ -644,30 +605,100 @@ func stash_die(def: DieDefinition, price: int) -> void:
 	pending_dice.append(def.instantiate())
 	pending_dice_changed.emit()
 
-## Bestandene Boss-Runde: beseelte Würfel nach der Hitze (1–3 einer, 4–5 zwei, die
-## Güte steigt mit ihr), dazu ein PROJEKTOR, solange ein Port frei ist. Danach halbiert
-## die Hitze, aufgerundet. Liefert die hinterlegten Exemplare.
+## Bestandene Boss-Runde: der geprägte BOSS-WÜRFEL geht ins Ausgabefach, dazu ein
+## PROJEKTOR, solange ein Port frei ist; danach liegt der Rohling des nächsten Blocks
+## aus. Liefert das hinterlegte Exemplar (ein Eintrag).
 func grant_stress_reward() -> Array[DieDefinition]:
 	stress_tests_passed += 1
 	if projectors < MAX_PROJECTORS:
 		_add_projector()
 	open_labor()
 	var dice: Array[DieDefinition] = []
-	var tier := reward_die_tier()
-	for i in reward_die_count():
-		var die := _grant_reward_die(tier)
-		if die != null:
-			dice.append(die)
-	heat = ceili(float(heat) / 2.0)
+	stash_die(_finished_boss_die(), 0)
+	dice.append(pending_dice[pending_dice.size() - 1])
+	_new_boss_die()
 	return dice
 
-## Würfel der Boss-Prämie bei der Hitze von jetzt.
-func reward_die_count() -> int:
-	return 2 if heat >= HEAT_REWARD_TWO_FROM else 1
+## Der Rohling eines Blocks: sechs Seiten mit 1, ohne Material, Rune und Seele.
+func _new_boss_die() -> void:
+	var die := DieDefinition.new()
+	die.faces = [1, 1, 1, 1, 1, 1] as Array[int]
+	die.style_id = "boss"
+	die.display_name = BOSS_DIE_NAME
+	boss_die = die
+	boss_die_changed.emit([] as Array[int])
 
-## Stufe des Prämien-Wurfs: Fortschrittsstufe + Hitze − 1 (DiceOffer deckelt bei TIER_MAX).
-func reward_die_tier() -> int:
-	return mini(progress_tier() + heat - 1, TIER_MAX)
+## Wie die Unterschrift den Stempel würfelt: Stufe der Karte, Augen im Rahmen der Fortschrittsstufe.
+func roll_boss_stamp(tier: int) -> BossStamp:
+	return BossStamp.roll(tier, DiceOffer.tier_face_factor(progress_tier()))
+
+## Die Seiten nach dem Legen des Stempels der Auslage-Karte index in dieser Lage, ohne
+## etwas zu buchen: {valid, faces (getroffene Seiten je Zelle), after: [{value, material,
+## doped, rune}], fizzled: [{cell, face, reason}]}.
+func stamp_preview(index: int, face: int, cell: int, turns: int) -> Dictionary:
+	var stamp := _offer_stamp(index)
+	var faces: Array[int] = []
+	if stamp != null:
+		faces = stamp.faces_for(face, cell, turns)
+	var die := boss_die.instantiate()
+	var fizzled: Array[Dictionary] = []
+	if not faces.is_empty():
+		fizzled = _apply_stamp(die, stamp, faces)
+	return {"valid": not faces.is_empty(), "faces": faces, "after": _face_states(die),
+		"fizzled": fizzled}
+
+func _offer_stamp(index: int) -> BossStamp:
+	if index < 0 or index >= route_offers.size():
+		return null
+	return route_offers[index].get(CARD_STAMP)
+
+## Je Zelle ihre Kanalregel (wie in der Serienschaltung): Augen addieren, Material übermalt
+## (dasselbe zweimal veredelt, Einbrand sperrt), die Rune nimmt den Platz, Veredelung braucht Material.
+func _apply_stamp(die: DieDefinition, stamp: BossStamp, faces: Array[int]) -> Array[Dictionary]:
+	var fizzled: Array[Dictionary] = []
+	for i in mini(faces.size(), stamp.size()):
+		var face := faces[i]
+		var cell := stamp.cell_at(i)
+		var reason := ""
+		match StampNet.kind_of(cell):
+			StampNet.KIND_VALUE:
+				die.faces[face] += int(cell.get("value", 0))
+			StampNet.KIND_MATERIAL:
+				var id := String(cell.get("id", ""))
+				if die.materials[face] != "" and RuneEffects.protects_face_value(die.runes_on(face)):
+					reason = SeriesResolver.FIZZLE_BURNED
+				elif die.materials[face] == id:
+					die.dope(face)
+				else:
+					die.set_face_material(face, id)
+			StampNet.KIND_RUNE:
+				die.set_rune(face, String(cell.get("id", "")))
+			StampNet.KIND_DOPE:
+				if die.materials[face] == "":
+					reason = SeriesResolver.FIZZLE_NAKED
+				elif not die.dope(face):
+					reason = SeriesResolver.FIZZLE_DOPED
+		if reason != "":
+			fizzled.append({"cell": i, "face": face, "reason": reason})
+	return fizzled
+
+func _face_states(die: DieDefinition) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for f in BOSS_DIE_FACES:
+		out.append({"value": die.faces[f], "material": die.materials[f],
+			"doped": die.material_level(f) >= DieMaterial.MAX_LEVEL, "rune": die.runes[f]})
+	return out
+
+## Die Prämie: eine fehlende Seele (nur in Tests denkbar) wird garantiert; das Gütesiegel
+## veredelt eine Material-Seite.
+func _finished_boss_die() -> DieDefinition:
+	if boss_die.essence_id == "":
+		boss_die.essence_id = DiceOffer.roll_essence(owned_essence_ids(), true, true)
+	if CharmEffects.forces_refinement(charm_ids()) and not DiceOffer.has_doped_side(boss_die):
+		for f in BOSS_DIE_FACES:
+			if boss_die.dope(f):
+				break
+	return boss_die
 
 ## Löst einen hinterlegten Würfel gegen einen Pool-Platz ein - der EINE Weg, auf dem
 ## ein Würfel den Vorrat je erreicht, und der Spieler geht ihn SOFORT. Der Pool-Eintrag
@@ -808,7 +839,7 @@ var last_card_pack_refund := 0
 
 ## Geöffnete Pakete, die noch auf ihre Wahl warten - eines nach dem anderen.
 var pending_pack_choices: Array[PackChoice] = []
-## In dieser Runde geöffnete Pakete (Freie Hand gilt nur dem ersten).
+## In dieser Runde geöffnete Pakete (der Gezinkte Glückswürfel zählt sie).
 var packs_opened_this_round: int = 0
 ## Neu gemischt (Charm): der Gratis-Neuwurf dieser Runde ist verbraucht.
 var free_reshuffle_used_this_round: bool = false
@@ -872,7 +903,7 @@ var last_module_roll := {}
 ## Was der letzte Einbau verfallen ließ (der Wurf ist aufgebraucht) - für die Zeremonie.
 var last_lapsed_parts: Array[ComboPart] = []
 
-## Freie Hand: das erste geöffnete Paket der Runde bekommt Wahlen dazu.
+## Freie Hand: jedes geöffnete Paket der Runde bekommt Wahlen dazu.
 func _free_hand_bonus() -> int:
 	if _clause_active(DealClause.FREE_HAND):
 		return deal_bonus_factor()
@@ -2082,9 +2113,11 @@ func trend_hint() -> String:
 	return head + " - bei diesem Tempo holt dich das Haus in %d %s ein." % [caught, "Runde" if caught == 1 else "Runden"]
 
 # --- Die Deals: Auslage, Unterschrift ----------------------------------------------
-## Eine Deal-Karte: Stufe, Hitze-Wirkung der Wahl und die Klausel-Listen.
-const CARD_LEVEL := "level"
-const CARD_HEAT_DELTA := "heat_delta"
+## Eine Deal-Karte: Risiko-Stufe, der Stempel für den Boss-Würfel (Boss-Karten statt
+## dessen die Seele), und die Klausel-Listen.
+const CARD_TIER := "tier"
+const CARD_STAMP := "stamp"
+const CARD_SOUL := "soul"
 const CARD_BONUS := "bonus"
 const CARD_MALUS := "malus"
 const CARD_BOSS := "boss"
@@ -2094,21 +2127,8 @@ const STOP_DONE := "done"
 const STOP_NOW := "now"
 const STOP_AHEAD := "ahead"
 
-## Stufe des Deals auf Platz slot (0 kühler, 1 gleich, 2 heißer) bei Hitze h.
-static func offer_level_for(h: int, slot: int) -> int:
-	match slot:
-		0:
-			return maxi(HEAT_MIN, h - 1)
-		2:
-			return mini(HEAT_WHITE, h + 1)
-	return h
-
-## Hitze-Änderung der Wahl auf Platz slot - Weißglut läßt sie auf HEAT_MAX.
-static func offer_heat_delta_for(h: int, slot: int) -> int:
-	return clampi(offer_level_for(h, slot), HEAT_MIN, HEAT_MAX) - h
-
-## Würfelt die Auslage der Runde: links kühler (ohne Malus, außer am unteren Rand),
-## Mitte gleich, rechts heißer. Die Boss-Runde legt drei Boss-Konditionen aus.
+## Würfelt die Auslage der Runde: Standard, Risiko, Knebel - je ein Stempel der Stufe.
+## Die Boss-Runde legt drei Boss-Konditionen aus.
 func roll_route_offers() -> void:
 	route_offers.clear()
 	if is_stress_round(round_number):
@@ -2116,9 +2136,9 @@ func roll_route_offers() -> void:
 		return
 	var treat := randf() < treat_chance()
 	for slot in ROUTE_OFFER_COUNT:
-		var level := offer_level_for(heat, slot)
-		var card := _draw_card(level, level < heat, slot == 1 and treat)
-		card[CARD_HEAT_DELTA] = offer_heat_delta_for(heat, slot)
+		var tier: DealClause.Tier = OFFER_TIERS[slot]
+		var card := _draw_card(tier, slot == 1 and treat)
+		card[CARD_STAMP] = roll_boss_stamp(tier)
 		route_offers.append(card)
 
 ## Chance, dass der mittlere Deal ohne Malus ausliegt - die Werbetrommel verdreifacht
@@ -2127,63 +2147,115 @@ func treat_chance() -> float:
 	var factor := 3.0 if charm_ids().has(Charm.AD_DRUM) else 1.0
 	return minf(1.0, TREAT_CHANCE * factor)
 
-## Drei Boss-Konditionen, ohne einen zweiten rundenweisen Blind-Aufschlag.
+## Drei Boss-Konditionen, ohne einen zweiten rundenweisen Blind-Aufschlag - jede mit einer
+## eigenen, garantierten Seele und ohne Stempel.
 func _roll_boss_offers() -> void:
 	var pool: Array[String] = []
-	for clause_id in DealClause.ids_for(DealClause.Tier.BOSS, DealClause.Kind.MALUS):
+	for clause_id in DealClause.ids_for(DealClause.Tier.BOSS):
 		if not _quota_blocked(clause_id):
 			pool.append(clause_id)
 	pool.shuffle()
+	var souls: Array[String] = []
 	for i in mini(ROUTE_OFFER_COUNT, pool.size()):
-		route_offers.append({CARD_LEVEL: heat, CARD_HEAT_DELTA: 0, CARD_BOSS: true, CARD_TREAT: false,
-			CARD_BONUS: [] as Array[String], CARD_MALUS: [pool[i]] as Array[String]})
+		var soul := _roll_boss_soul(souls)
+		souls.append(soul)
+		route_offers.append({CARD_TIER: DealClause.Tier.BOSS, CARD_BOSS: true, CARD_TREAT: false,
+			CARD_SOUL: soul, CARD_BONUS: [] as Array[String], CARD_MALUS: [pool[i]] as Array[String]})
 
-## Baut eine Karte nach HEAT_RECIPES: erst das Kleingedruckte (der kühlere und das
-## Werbegeschenk ohne), dann die Boni - deren Töpfe meiden die Tags der Mali.
-func _draw_card(level: int, cool: bool, treat: bool) -> Dictionary:
-	var recipe: Dictionary = HEAT_RECIPES[level]
-	var taken: Array[String] = []
+## Eine Seele, die noch keine andere Boss-Karte trägt; läuft der Topf leer, darf sie sich wiederholen.
+func _roll_boss_soul(taken: Array[String]) -> String:
+	var soul := ""
+	for attempt in 40:
+		soul = DiceOffer.roll_essence(owned_essence_ids(), true, true)
+		if not taken.has(soul):
+			return soul
+	return soul
+
+## Baut eine Karte der Stufe: erst ein Malus (das Werbegeschenk hat keinen), dann die
+## Boni nach bonus_count_for - gewichtet aus EINEM Topf, ohne Tag des Malus.
+func _draw_card(tier: DealClause.Tier, treat: bool) -> Dictionary:
 	var malus: Array[String] = []
-	if not cool and not treat:
-		for tier: DealClause.Tier in recipe["malus"]:
-			var malus_id := _draw_clause(tier, DealClause.Kind.MALUS, [] as Array[String], taken)
-			if malus_id != "":
-				malus.append(malus_id)
-				taken.append(malus_id)
+	if not treat:
+		var malus_id := _draw_clause(tier)
+		if malus_id != "":
+			malus.append(malus_id)
 	var taboo: Array[String] = []
 	for malus_id in malus:
 		taboo.append_array(DealClause.tags_of(malus_id))
 	var bonus: Array[String] = []
-	for tier: DealClause.Tier in recipe["bonus"]:
-		var bonus_id := _draw_clause(tier, DealClause.Kind.BONUS, taboo, taken)
+	for i in bonus_count_for(tier):
+		var bonus_id := _draw_bonus(taboo, malus + bonus)
 		if bonus_id != "":
 			bonus.append(bonus_id)
-			taken.append(bonus_id)
-	return {CARD_LEVEL: level, CARD_HEAT_DELTA: 0, CARD_BOSS: false, CARD_TREAT: treat,
-		CARD_BONUS: bonus, CARD_MALUS: malus}
+	return {CARD_TIER: tier, CARD_BOSS: false, CARD_TREAT: treat, CARD_BONUS: bonus,
+		CARD_MALUS: malus}
 
-## Zieht eine Klausel des Topfes: nie eine, die schon ausliegt (auch auf der Karte im
-## Bau), in diesem Block unterschrieben ist, ein verbotenes Tag trägt, ein zweiter
-## rundenweiser Blind-Aufschlag wäre oder kein Ziel hat. Läuft der Topf leer, sind
-## Wiederholungen erlaubt - nur nicht auf derselben Karte.
-func _draw_clause(tier: DealClause.Tier, kind: DealClause.Kind,
-		taboo_tags: Array[String], card_ids: Array[String] = []) -> String:
-	var all_ids := DealClause.ids_for(tier, kind)
+## Wie viele Boni eine Karte der Stufe trägt (gewürfelt): Standard 1 oder 2, Risiko 0
+## oder 1, Knebel und Boss keinen.
+static func bonus_count_for(tier: DealClause.Tier) -> int:
+	match tier:
+		DealClause.Tier.ONE:
+			return 2 if randf() < SECOND_BONUS_CHANCE else 1
+		DealClause.Tier.TWO:
+			return 1 if randf() < RISK_BONUS_CHANCE else 0
+	return 0
+
+## Zieht einen Bonus aus dem EINEN Topf, gewichtet nach DealClause.weight: nie einer,
+## der schon ausliegt (auch auf der Karte im Bau), in diesem Block unterschrieben ist,
+## ein Tag des Malus teilt oder kein Ziel hat. Läuft der Topf leer, sind Wiederholungen
+## erlaubt - nur nicht auf derselben Karte und nie mit einem Tag des Malus.
+func _draw_bonus(taboo_tags: Array[String], card_ids: Array[String]) -> String:
+	var all_ids := DealClause.bonus_ids()
 	var listed := _listed_clause_ids()
 	listed.append_array(card_ids)
 	var pool: Array[String] = []
 	for clause_id in all_ids:
 		if listed.has(clause_id) or _taken_this_block(clause_id):
 			continue
-		if _shares_tag(clause_id, taboo_tags) or _quota_blocked(clause_id):
-			continue
-		if not _clause_offerable(clause_id):
+		if _shares_tag(clause_id, taboo_tags) or not _clause_offerable(clause_id):
 			continue
 		pool.append(clause_id)
 	if pool.is_empty():
 		for clause_id in all_ids:
-			if not card_ids.has(clause_id):
+			if not card_ids.has(clause_id) and not _shares_tag(clause_id, taboo_tags):
 				pool.append(clause_id)
+	return pick_weighted_clause(pool)
+
+## Gewichteter Zug nach DealClause.weight ("" = leerer Topf).
+static func pick_weighted_clause(pool: Array[String]) -> String:
+	var total := 0
+	for clause_id in pool:
+		total += DealClause.find(clause_id).weight
+	if total <= 0:
+		return ""
+	var roll := randi_range(1, total)
+	for clause_id in pool:
+		roll -= DealClause.find(clause_id).weight
+		if roll <= 0:
+			return clause_id
+	return pool.back()
+
+func _shares_tag(clause_id: String, taboo_tags: Array[String]) -> bool:
+	for tag in DealClause.tags_of(clause_id):
+		if taboo_tags.has(tag):
+			return true
+	return false
+
+## Zieht eine Klausel des Topfes: nie eine, die schon ausliegt, in diesem Block
+## unterschrieben ist, ein zweiter rundenweiser Blind-Aufschlag wäre oder kein Ziel
+## hat. Läuft der Topf leer, sind Wiederholungen erlaubt.
+func _draw_clause(tier: DealClause.Tier) -> String:
+	var all_ids := DealClause.ids_for(tier)
+	var listed := _listed_clause_ids()
+	var pool: Array[String] = []
+	for clause_id in all_ids:
+		if listed.has(clause_id) or _taken_this_block(clause_id):
+			continue
+		if _quota_blocked(clause_id) or not _clause_offerable(clause_id):
+			continue
+		pool.append(clause_id)
+	if pool.is_empty():
+		pool = all_ids
 	return pool.pick_random() if not pool.is_empty() else ""
 
 ## Alle Klausel-ids, die schon in der Auslage liegen - keine darf doppelt.
@@ -2192,12 +2264,6 @@ func _listed_clause_ids() -> Array[String]:
 	for card in route_offers:
 		ids.append_array(card_clauses(card))
 	return ids
-
-func _shares_tag(clause_id: String, taboo_tags: Array[String]) -> bool:
-	for tag in DealClause.tags_of(clause_id):
-		if taboo_tags.has(tag):
-			return true
-	return false
 
 ## Ob die Klausel in diesem Block schon unterschrieben wurde - sie liegt dann nicht erneut aus.
 func _taken_this_block(clause_id: String) -> bool:
@@ -2215,62 +2281,45 @@ static func card_clauses(card: Dictionary) -> Array[String]:
 				ids.append(String(clause_id))
 	return ids
 
-## Wahl-Wort einer Karte gegen die Hitze von jetzt ("" = Boss-Kondition).
-func _pick_of(card: Dictionary) -> String:
-	if bool(card.get(CARD_BOSS, false)):
-		return ""
-	var level := int(card[CARD_LEVEL])
-	if level < heat:
-		return PICK_COOL
-	return PICK_HOT if level > heat else PICK_KEEP
-
-## Unterschreibt die Karte index der Auslage: Hitze, Block-Log, Klauseln. false = nichts gebucht.
-func take_route(index: int) -> bool:
+## Unterschreibt die Karte index der Auslage und legt ihren Stempel in EINEM Zug: Zelle
+## cell auf Seite face, um turns gedreht. Eine Boss-Karte trägt keinen Stempel und gibt die
+## Seele. Ungültige Lage = nichts gebucht, die Auslage bleibt liegen.
+func take_route(index: int, face := -1, cell := 0, turns := 0) -> bool:
 	if index < 0 or index >= route_offers.size():
 		return false
 	var card := route_offers[index]
+	var stamp: BossStamp = card.get(CARD_STAMP)
+	var faces: Array[int] = []
+	if stamp != null:
+		faces = stamp.faces_for(face, cell, turns)
+		if faces.is_empty():
+			return false
 	var ids := card_clauses(card)
-	block_log[round_number] = {"heat": int(card[CARD_LEVEL]), "pick": _pick_of(card)}
+	block_log[round_number] = {"tier": int(card.get(CARD_TIER, DealClause.Tier.ONE))}
 	route_offers.clear()
-	var delta := int(card.get(CARD_HEAT_DELTA, 0))
-	if delta > 0:
-		gain_heat(HEAT_SOURCE_DEAL)
-	else:
-		heat += delta
-	round_heat = heat
+	if stamp != null:
+		_apply_stamp(boss_die, stamp, faces)
+	var soul := String(card.get(CARD_SOUL, ""))
+	if soul != "":
+		boss_die.essence_id = soul
+	if stamp != null or soul != "":
+		boss_die_changed.emit(faces)
 	sign_clauses(ids)
 	return true
 
-## +1 Hitze aus einer Quelle; jede Quelle gibt je Runde nur einmal. true = gebucht.
-func gain_heat(source: String) -> bool:
-	if heat_sources.has(source):
-		return false
-	heat_sources[source] = true
-	heat += 1
-	return true
-
-## Rundenende: wer alle Überladungs-Stufen seiner Hitze geräumt hat, steigt eine Stufe.
-func claim_overcharge_heat(stages: int) -> bool:
-	if stages < overcharge_frame():
-		return false
-	return gain_heat(HEAT_SOURCE_OVERCHARGE)
-
 ## Der Blind dieser Runde, wenn die Karte index unterschrieben wird - dieselbe Rechnung
-## wie die Buchung: Sofort-Klauseln, rundenweiser Aufschlag, Galgenfrist.
+## wie die Wirkung: Aufschläge und Eichung der Runde, Galgenfrist.
 func blind_after_offer(index: int) -> int:
 	if index < 0 or index >= route_offers.size():
 		return effective_goal()
-	var value := blind_value
 	var round_factor := 1.0
 	var boost := deal_bonus_factor()
 	for clause_id in card_clauses(route_offers[index]):
-		value *= instant_blind_factor(clause_id, boost)
-		if QUOTA_MALUS.has(clause_id):
-			round_factor *= 1.0 + float(QUOTA_MALUS[clause_id])
-	return roundi(floor_to_blind(value) * round_factor * _round_goal_factor_reprieve())
+		round_factor *= round_blind_factor(clause_id, boost)
+	return roundi(floor_to_blind(blind_value) * round_factor * _round_goal_factor_reprieve())
 
 ## Der Block-Streifen des Hubs als reine Werte: je Runde des Blocks Blind, Zustand,
-## Boss-Marke, gespielte Stufe und Wahl.
+## Boss-Marke und gespielte Deal-Stufe (-1 = keine).
 func block_strip_state() -> Dictionary:
 	var block := block_of_round(round_number)
 	var first := block * GOAL_BLOCK + 1
@@ -2279,17 +2328,27 @@ func block_strip_state() -> Dictionary:
 		var state := STOP_DONE if r < round_number else (STOP_NOW if r == round_number else STOP_AHEAD)
 		var entry: Dictionary = block_log.get(r, {})
 		stops.append({"round": r, "blind": roadmap_goal(r), "state": state,
-			"boss": is_stress_round(r), "heat": int(entry.get("heat", 0)),
-			"pick": String(entry.get("pick", ""))})
-	return {"stops": stops, "heat": heat, "heat_max": HEAT_MAX, "block": block + 1,
+			"boss": is_stress_round(r), "tier": int(entry.get("tier", -1))})
+	return {"stops": stops, "block": block + 1,
 		"pending": not route_offers.is_empty(), "round": round_number, "blind": effective_goal(),
 		"step_percent": roundi(blind_growth(round_number) * 100.0),
-		"boss_round": is_stress_round(round_number), "reward_dice": reward_die_count(),
-		"overcharge_cap": mini(max_overcharge_stages(), OVERCHARGE_STAGES + HIGH_VOLTAGE_STAGES * 2),
-		"overcharge_cleared": stages_cleared(round_points)}
+		"boss_round": is_stress_round(round_number), "boss_sum": boss_die_sum()}
 
-## Die Auslage fertig für die Ansicht: je Karte Stufe, Hitze-Wirkung, Klauseln mit Namen
-## und vollem Text, Blind danach samt Ampel. Die Ansicht rechnet nichts.
+## Die Augensumme des Boss-Würfels.
+func boss_die_sum() -> int:
+	var total := 0
+	for value in boss_die.faces:
+		total += value
+	return total
+
+## Der Boss-Würfel als reine Werte: je Seite {value, material, doped, rune}, die Seele
+## ("" = noch keine) und die Augensumme.
+func boss_die_state() -> Dictionary:
+	return {"faces": _face_states(boss_die), "soul": boss_die.essence_id, "sum": boss_die_sum()}
+
+## Die Auslage fertig für die Ansicht: je Karte Stufe, Stempel, Seele, Boni und Malus
+## mit Namen und vollem Text (Boni mit dem Faktor des Winkeladvokats), Blind danach samt
+## Ampel. Die Ansicht rechnet nichts.
 func route_view_state() -> Dictionary:
 	var boost := deal_bonus_factor()
 	var typical := typical_score()
@@ -2297,15 +2356,29 @@ func route_view_state() -> Dictionary:
 	for i in route_offers.size():
 		var card := route_offers[i]
 		var after := blind_after_offer(i)
-		var delta := int(card.get(CARD_HEAT_DELTA, 0))
-		cards.append({"index": i, "level": int(card[CARD_LEVEL]), "heat_delta": delta,
-			"heat_after": clampi(heat + delta, HEAT_MIN, HEAT_MAX),
+		var stamp: BossStamp = card.get(CARD_STAMP)
+		cards.append({"index": i, "tier": int(card.get(CARD_TIER, DealClause.Tier.ONE)),
+			"stamp": _stamp_view(stamp),
+			"soul": _soul_view(String(card.get(CARD_SOUL, ""))),
 			"boss": bool(card.get(CARD_BOSS, false)), "treat": bool(card.get(CARD_TREAT, false)),
 			"bonus": _clause_views(card.get(CARD_BONUS, []), boost),
 			"malus": _clause_views(card.get(CARD_MALUS, []), 1),
 			"blind_after": after, "typical": typical, "margin": margin_of(typical, after)})
-	return {"cards": cards, "boss": is_stress_round(round_number), "heat": heat,
-		"round": round_number}
+	return {"cards": cards, "boss": is_stress_round(round_number), "round": round_number}
+
+## Der Stempel einer Karte für die Ansicht, samt seinen gültigen Lagen.
+func _stamp_view(stamp: BossStamp) -> Dictionary:
+	if stamp == null:
+		return {}
+	var view := stamp.view()
+	view["placements"] = stamp.placements()
+	return view
+
+func _soul_view(soul_id: String) -> Dictionary:
+	var essence := Essence.by_id(soul_id)
+	if essence == null:
+		return {}
+	return {"id": essence.id, "name": essence.display_name, "rarity": int(essence.rarity)}
 
 func _clause_views(ids: Array, factor: int) -> Array[Dictionary]:
 	var views: Array[Dictionary] = []
@@ -2325,7 +2398,7 @@ func run_chart() -> Dictionary:
 	return {"blinds": blinds, "scores": scores}
 
 ## Der Winkeladvokat liest jede BONUS-Klausel doppelt - linear auf ihrer Zahl, bei
-## den beiden Nachlässen (Skonto, Eichung) als zweite Anwendung. Bewusst ohne
+## den Nachlässen (Skonto, Stammkunde, Eichung) als zweite Anwendung. Bewusst ohne
 ## Stapelung: zwei Exemplare wirken wie eines.
 func deal_bonus_factor() -> int:
 	return 2 if charm_ids().has(Charm.SHYSTER) else 1
@@ -2349,9 +2422,6 @@ func sign_clauses(clause_ids: Array[String]) -> void:
 ## Zähler, die eine Runden-Klausel beim Einzug aufstellt.
 func _apply_instant_clause(clause_id: String) -> void:
 	var boost := deal_bonus_factor()
-	var blind_factor := instant_blind_factor(clause_id, boost)
-	if blind_factor != 1.0:
-		raise_blind(blind_factor)
 	if LUCK_CLAUSES.has(clause_id):
 		var amount := int(LUCK_CLAUSES[clause_id])
 		add_luck(amount * boost if amount > 0 else amount)
@@ -2387,11 +2457,13 @@ func _apply_instant_clause(clause_id: String) -> void:
 			dark_charm = owned_charms.pick_random() if not owned_charms.is_empty() else null
 			sync_luck_die()  # ein abgeschalteter Glückspilz dreht am wirkenden Glück
 
-## Dauerhafter Faktor einer Klausel auf blind_value (1 = keiner) - Buchung und Vorschau
-## teilen ihn. Die Eichung ist ein Nachlass: zweimal angewandt statt verdoppelt.
-static func instant_blind_factor(clause_id: String, boost: int) -> float:
+## Faktor einer Klausel auf den Blind IHRER Runde (1 = keiner) - Wirkung und Vorschau
+## teilen ihn. Die Eichung ist ein Nachlass: mit dem Winkeladvokat zweimal angewandt.
+static func round_blind_factor(clause_id: String, boost: int = 1) -> float:
 	if BLIND_RAISE.has(clause_id):
 		return 1.0 + float(BLIND_RAISE[clause_id])
+	if QUOTA_MALUS.has(clause_id):
+		return 1.0 + float(QUOTA_MALUS[clause_id])
 	if clause_id == DealClause.CALIBRATION:
 		return pow(CALIBRATION_FACTOR, boost)
 	return 1.0
@@ -2422,7 +2494,7 @@ func _clause_offerable(clause_id: String) -> bool:
 	return true
 
 ## Energie, die diese Klausel mit der Unterschrift prägt (0 = keine). Eine Quelle
-## für Buchung und Zeremonie: scene_root schickt je ⚡ einen Kometen zum Ring.
+## für Buchung und Zeremonie: scene_root schickt je ⚡ einen Kometen zur Bank.
 static func instant_clause_energy(clause_id: String, bonus_factor: int = 1) -> int:
 	match clause_id:
 		DealClause.SEED_CAPITAL:
@@ -2444,8 +2516,9 @@ func _quota_already_raised() -> bool:
 	return false
 
 ## Ob eine Klausel mit dieser Laufzeit in Runde n noch wirkt: INSTANT verfällt mit
-## der Unterschrift, ROUND gilt nur in ihrer eigenen Runde, BLOCK bis zur
-## Abrechnung am Ende des Blocks (der Stammkunde).
+## der Unterschrift, ROUND gilt nur in ihrer eigenen Runde, BLOCK bis zur Abrechnung
+## am Ende des Blocks (der Stammkunde). Der Eintrag bleibt trotzdem bis zur
+## Abrechnung in active_deals - er sperrt die Klausel im Block.
 func _scope_reaches(entry: Dictionary, scope: DealClause.Scope, n: int) -> bool:
 	var signed := int(entry["round"])
 	match scope:
@@ -2496,8 +2569,9 @@ func _round_goal_factor() -> float:
 		var clause := DealClause.find(entry["id"])
 		if clause == null or not _scope_reaches(entry, clause.scope, round_number):
 			continue
-		if QUOTA_MALUS.has(clause.id):
-			factor *= 1.0 + float(QUOTA_MALUS[clause.id])
+		factor *= round_blind_factor(clause.id, deal_bonus_factor())
+		if clause.id == DealClause.BAD_STREAK:
+			factor *= pow(1.0 + BAD_STREAK_RAISE, round_fumbles)
 	return factor * _round_goal_factor_reprieve()
 
 ## Abwärts auf Vielfache von BLIND_ROUNDING, mindestens eines davon.
@@ -2583,7 +2657,8 @@ func gold_vein_income() -> int:
 func energy_per_stage() -> int:
 	return 2 * deal_bonus_factor() if _clause_active(DealClause.DOUBLE_LOADER) else 1
 
-## Ladenpreis-Faktor (Inflation ×1,25, Skonto ×0,8 - beide multiplikativ).
+## Ladenpreis-Faktor (Inflation ×1,25, Skonto ×0,8, Stammkunde ×0,85 - multiplikativ -,
+## Schwarze Katze).
 func shop_price_factor() -> float:
 	var factor := 1.0
 	if _clause_active(DealClause.INFLATION):
@@ -2608,7 +2683,6 @@ func charm_is_free() -> bool:
 
 func consume_free_charm() -> void:
 	free_charm_pending = false
-
 
 ## Der Laden öffnet: der Gratisdreh des Freispiels lebt wieder auf.
 func begin_shop_visit() -> void:
@@ -2677,7 +2751,7 @@ func side_bet_stake_energy(bet: SideBet) -> int:
 ## Lauf-Daten, mit denen eine Wette ihren Würfel-Gewinn würfelt (reine Daten).
 func side_bet_context() -> Dictionary:
 	return {"charm_ids": charm_ids(), "owned_essences": owned_essence_ids(),
-		"tier": progress_tier(), "overcharge_max": mini(heat + 1, HEAT_MAX)}
+		"tier": progress_tier(), "overcharge_max": OVERCHARGE_STAGES}
 
 ## Rückversicherung: verlorene Wetten geben ihren Einsatz zurück.
 func side_bet_reinsured() -> bool:
@@ -2861,13 +2935,8 @@ func note_fumble(volcanic: bool) -> int:
 	round_fumbles += 1
 	farkle_count += 1
 	block_fumbles += 1
-	if not heat_fumble_paid:
-		heat_fumble_paid = true
-		heat -= HEAT_FUMBLE_LOSS
 	if volcanic:
 		ash_fumbles += 1
-	if _clause_active(DealClause.BAD_STREAK):
-		raise_blind(1.0 + BAD_STREAK_RAISE)
 	_arm_afterburners()
 	last_fumble_lost_part = destroy_fumble_part()
 	var minted := CharmEffects.fumble_energy(charm_ids())
@@ -3192,6 +3261,8 @@ func _pay_side_bet(bet: SideBet, factor: float) -> void:
 			var overflow := add_energy(bet.reward_energy(factor))
 			if overflow > 0:
 				add_money(overflow * ENERGY_OVERFLOW_MONEY)  # volle Börse zahlt bar
+		SideBet.Payout.LUCK:
+			add_luck(bet.reward_luck(factor))
 		SideBet.Payout.PART:
 			var part := bet.reward_part()
 			if part != null:
@@ -3297,9 +3368,6 @@ func advance_round() -> void:
 	dark_charm = null
 	add_luck(1)
 	free_flips_used = 0
-	heat_fumble_paid = false
-	round_heat = 0
-	heat_sources.clear()
 	var old_block := block_of_round(round_number)
 	round_number += 1
 	if block_of_round(round_number) != old_block:

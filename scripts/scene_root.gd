@@ -404,6 +404,14 @@ var lexikon_prev_mode: CameraRig.Mode = CameraRig.Mode.HUB
 ## Auszahlungs-Seite des Rundenendes (Hub-Seite): sie steht, solange die
 ## Zeremonie zählt, und hält die Runde bis zum Kassieren an.
 var payout_ledger: PayoutLedgerView
+## Hub-Seite BOSS-WÜRFEL der Deal-Wahl: Stempel legen und unterschreiben.
+var deal_desk: DealDeskView
+var _deal_desk_shown := false
+var _deal_framed := false
+var _deal_desk_linger := 0.0
+## Nach der Unterschrift bleibt die Seite kurz stehen, damit die gestempelten Zellen blitzen.
+const DEAL_DESK_LINGER := 0.6
+const DEAL_FRAME_MARGIN := 1.04
 
 @onready var game_over_panel: Panel = $UI/GameOverPanel
 @onready var game_over_label: Label = $UI/GameOverPanel/VBoxContainer/GameOverLabel
@@ -622,6 +630,10 @@ const PIT_SKIN: Texture2D = preload("res://assets/textures/gruben_lichtleisten.p
 ## eine Wett-Grube doppelt so tief wie sie aussieht. Nur hier steht die Nachbargrube
 ## offen, und nur hier ragte die wartende Ware aus dem kurzen Hohlraum in ihr Loch.
 const BET_PIT_DIVE := 2.0
+## Der PARK einer Wett-Grube: so tief wie dieser Anteil der Schachttiefe, nie flacher,
+## als die wartende Ware samt Luft unter dem Schirm braucht.
+const BET_PARK_SHARE := 0.7
+const BET_PARK_CLEAR := 0.3
 ## Ein AUFTRITT ist fällig, aber keiner schaut hin: der Tresen stellt still und
 ## fährt ihn nach, sobald er wirklich zu sehen ist (die Grad-Regel der Läden).
 var _bet_pending_rise := false
@@ -1647,7 +1659,7 @@ func _setup_panels() -> void:
 		_place_route_choice()
 	else:
 		$UI.add_child(route_choice)
-	route_choice.route_chosen.connect(_on_route_chosen)
+	route_choice.route_selected.connect(_on_route_selected)
 
 	# Die PAKET-AUSWAHL wohnt auf der ÖFFNUNGS-FLÄCHE unter dem Vorrat (ohne Tisch der
 	# 2D-Rückfall); ihr Rechteck stellt _sync_pack_areas.
@@ -1710,6 +1722,12 @@ func _setup_panels() -> void:
 		payout_ledger.visible = false
 		table_screen.hub.attach_panel(payout_ledger)
 		payout_ledger.layout()
+		# Die Seite BOSS-WÜRFEL steht, solange die Deal-Wahl in der Grube liegt.
+		deal_desk = DealDeskView.new()
+		deal_desk.visible = false
+		table_screen.hub.attach_panel(deal_desk)
+		deal_desk.layout()
+		deal_desk.deal_signed.connect(_on_deal_signed)
 
 ## Einstellungs-Menü, Charm-Bibliothek und Testmodus-Knopf verdrahten. Das
 ## Menü lebt auf dem Display (HubView); die 2D-Knöpfe bleiben als Rückfall
@@ -2415,6 +2433,7 @@ func _refresh_hub_info() -> void:
 		return
 	table_screen.hub.set_run_info(run.round_number, run.money, _round_note())
 	table_screen.hub.set_block_state(run.block_strip_state())
+	table_screen.hub.set_boss_die(run.boss_die_state())
 	_refresh_deal_tokens()
 	# Medaillon und Pips folgen dem Glück.
 	table_screen.hub.set_progress_tier(run.progress_tier())
@@ -2436,7 +2455,7 @@ func _run_value_entries() -> Array:
 		{"key": HubView.STAT_AVERAGE, "title": HubView.AVERAGE_TITLE,
 			"text": BigNumber.short(typical) if typical > 0.0 else HubView.NO_VALUE,
 			"sub": "Blind %s" % BigNumber.short(run.cushion_blind()),
-			"color": HeatStyle.MARGIN_COLORS.get(margin, colors[HubView.STAT_AVERAGE]),
+			"color": CasinoStyle.MARGIN_COLORS.get(margin, colors[HubView.STAT_AVERAGE]),
 			"hint": run.round_average_hint()},
 		{"key": HubView.STAT_TREND, "title": "Trend",
 			"text": "Du %s" % BigNumber.factor(growth, 2) if growth > 0.0 else HubView.NO_VALUE,
@@ -2451,9 +2470,6 @@ func _run_value_entries() -> Array:
 			"text": BigNumber.short(run.best_hand) if run.best_hand > 0 else HubView.NO_VALUE,
 			"sub": "", "color": colors[HubView.STAT_BEST],
 			"hint": "Die höchste Punktzahl einer einzelnen Hand in diesem Lauf."},
-		{"key": HubView.STAT_HEAT, "title": HubView.HEAT_TITLE, "text": HeatStyle.level_name(run.heat),
-			"sub": "Stufe %d von %d" % [run.heat, GameRun.HEAT_MAX], "color": HeatStyle.color(run.heat),
-			"hint": "Kühler, gleich oder heißer: jede Runde wählst du einen Deal. Heißer heißt mehr Klauseln - und eine reichere Boss-Prämie. Der erste Fumble einer Runde kostet eine Stufe."},
 	]
 
 ## Deal-Marken: was gerade wirkt und wie lange noch - am Hub-Rad UND am oberen
@@ -2624,6 +2640,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _deck_glass and event is InputEventMouseButton and event.pressed \
 			and event.button_index == MOUSE_BUTTON_RIGHT:
 		_close_deck_glass()
+		return
+
+	# Deal-Wahl: ein Rechtsklick über der Seite BOSS-WÜRFEL dreht den Stempel, statt die
+	# Grube zu verlassen - daneben bleibt er der Weg hinaus.
+	if _deal_desk_live() and event is InputEventMouseButton and event.pressed \
+			and event.button_index == MOUSE_BUTTON_RIGHT and not camera_rig.is_animating \
+			and _window_rect(table_screen.hub).has_point(_screen_pixel(event.position)):
+		deal_desk.rotate()
 		return
 
 	# Display-UI: Mausereignisse über der Hub-Fläche gehen an die Controls AUF
@@ -6328,6 +6352,8 @@ func _bet_stock() -> Dictionary:
 			prize["role"] = BET_ROLE_PRIZE
 			prize["stack"] = prize.has("packs")
 			prize["pit"] = lie == SideBetPanel.LIE_PRIZE_PIT
+			# Am Tresen sind Geld, Energie und Glück ein ganzes Tablett ihres Geräts.
+			prize["tray"] = true
 			out[_bet_slot(index, BET_ROLE_PRIZE)] = prize
 	return out
 
@@ -6344,8 +6370,11 @@ func _bet_price_spec(bet: SideBet) -> Dictionary:
 				bet.reward_money(factor), run.charm_ids())}
 		SideBet.Payout.ENERGY:
 			return {"body": "energy", "count": bet.reward_energy(factor)}
+		SideBet.Payout.LUCK:
+			return {"body": "luck", "count": bet.reward_luck(factor)}
 		SideBet.Payout.PART:
-			return {"body": "token", "text": "MODUL", "tint": CasinoStyle.GOLD_INTENSE}
+			return {"body": "token", "text": "MODUL", "tint": CasinoStyle.GOLD_INTENSE,
+				"part": bet.reward_part()}
 		SideBet.Payout.DIE:
 			return {"body": "token", "text": "WÜRFEL", "tint": BET_DIE_TINT}
 		SideBet.Payout.CARD_PACK:
@@ -6472,11 +6501,11 @@ func _write_bet_counter(grade := ShopController.GRADE_STAND,
 	for spot in SideBetPanel.OFFER_COUNT:
 		var to_pit := bool(wanted.get(_bet_slot(spot, BET_ROLE_PRIZE),
 			{}).get("pit", false))
-		# Geräumt wird nur, was DIESER Schreiber anfasst: die laufende Fahrt eines
-		# unveränderten Nachbarn spielt zu Ende (ihr Endzustand steht längst) - sonst
-		# schluckte jeder zweite Klick die Schluck-Fahrt des ersten.
+		# Geräumt und gefahren wird nur, was DIESER Schreiber ändert: ein unveränderter
+		# Nachbar bleibt stehen, wie er steht (läuft seine Fahrt noch, spielt sie zu Ende) -
+		# sonst führe jede gesetzte Wette alle drei Gruben neu auf.
 		if rising and not entering.has(spot) and not outgoing.has(spot) \
-				and to_pit == _bet_parked.has(spot) and _bet_shaft_riding(spot):
+				and to_pit == _bet_parked.has(spot):
 			continue
 		_settle_bet_shaft(spot, stale.get(spot, []) as Array)
 		_run_bet_plot(spot, entering.get(spot, []), outgoing.get(spot, []),
@@ -6486,6 +6515,12 @@ func _write_bet_counter(grade := ShopController.GRADE_STAND,
 ## in ECHTER Größe da und darf über seinen Plot hinausragen - der Schacht mißt an ihm.
 func _spawn_bet_body(spec: Dictionary, target: Vector3) -> Node3D:
 	var body_kind := String(spec.get("body", ""))
+	if bool(spec.get("tray", false)):
+		var tray := _bet_tray_body(spec)
+		if tray != null:
+			add_child(tray)
+			tray.global_position = target
+			return tray
 	if body_kind == "card_pack":
 		return _spawn_hull(String(spec.get("sort", "")),
 			int(spec.get("tier", CardPack.SIZE_NORMAL)), bool(spec.get("dice", false)), target,
@@ -6514,6 +6549,8 @@ func _spawn_bet_body(spec: Dictionary, target: Vector3) -> Node3D:
 	add_child(prize)
 	var tint: Color = spec.get("tint", CasinoStyle.GOLD_INTENSE)
 	match body_kind:
+		"luck":
+			prize.setup_token("GLÜCK", Color("#9dff6b"))
 		"chips":
 			prize.setup_chips(int(spec.get("amount", 0)))
 		"energy":
@@ -6527,6 +6564,28 @@ func _spawn_bet_body(spec: Dictionary, target: Vector3) -> Node3D:
 	prize.seat_hard(target)
 	return prize
 
+## Am Tresen ist jeder Gewinn ein ganzes TABLETT seiner Art (null = keins für diese Art).
+func _bet_tray_body(spec: Dictionary) -> BetRewardBody:
+	match String(spec.get("body", "")):
+		"chips":
+			return BetRewardBody.money(int(spec.get("amount", 0)))
+		"energy":
+			return BetRewardBody.energy(int(spec.get("count", 1)))
+		"luck":
+			return BetRewardBody.luck(int(spec.get("count", 1)))
+		"cell":
+			var packs: Array = spec.get("packs", [])
+			if packs.is_empty():
+				return null
+			var pack: Pack = packs[0]
+			var sort := Pack.shelf_of(pack)
+			return BetRewardBody.card(pack, sort, PackDrawerView.COLORS.get(sort, Color.WHITE),
+				PackDrawerView.CASSETTE_SCALE, pack.display_name)
+	var part: ComboPart = spec.get("part")
+	if part != null:
+		return BetRewardBody.module(part)
+	return null
+
 ## Wie hoch ein Tresen-Körper über der Fläche steht - der Schacht muß tief genug
 ## sein, dass er beim Sinken ganz darin verschwindet.
 func _bet_body_height(body: Node3D) -> float:
@@ -6534,6 +6593,8 @@ func _bet_body_height(body: Node3D) -> float:
 		return (body as BetCardStack).body_height()
 	if body is BetPrizeView:
 		return (body as BetPrizeView).body_height()
+	if body is BetRewardBody:
+		return (body as BetRewardBody).top
 	if body is CardPackView:
 		return CardPackView.lying_height(PackDrawerView.CASSETTE_SCALE)
 	if body is DataCellView:
@@ -6710,7 +6771,9 @@ func _run_bet_plot(spot: int, entering: Array, outgoing: Array, staying: Array,
 	# wartende Ware springen.
 	var field := _bet_plot_field(spot)
 	var deep: float = float(park["depth"]) if was_parked else _bet_shaft_depth(here)
-	var shaft := _bet_shaft_on(spot, field, deep)
+	var parks: float = float(park.get("park", 0.0)) if was_parked \
+		else _bet_park_depth(deep, entering + staying)
+	var shaft := _bet_shaft_on(spot, field, deep, parks)
 	if shaft == null:
 		_release_bet_bodies(_bodies_of(outgoing))
 		_bet_parked.erase(spot)
@@ -6733,7 +6796,7 @@ func _run_bet_plot(spot: int, entering: Array, outgoing: Array, staying: Array,
 	for entry: Dictionary in entering + staying:
 		_seat_bet_body(entry["body"], (entry["target"] as Vector3) - Vector3.UP * drop)
 	if to_pit:
-		_bet_parked[spot] = {"depth": deep}
+		_bet_parked[spot] = {"depth": deep, "park": parks}
 	else:
 		_bet_parked.erase(spot)
 	var out_bodies := _bodies_of(outgoing)
@@ -6867,6 +6930,14 @@ func _bet_shaft_depth(entries: Array) -> float:
 		tallest = maxf(tallest, _bet_entry_height(entry))
 	return maxf(VitrineView.shaft_depth(), tallest * VitrineView.SHAFT_ROOM)
 
+## Wie tief die wartende Ware eines Plots parkt: BET_PARK_SHARE der Schachttiefe, aber
+## immer so tief, dass das höchste Stück samt BET_PARK_CLEAR unter dem Schirm bleibt.
+func _bet_park_depth(deep: float, entries: Array) -> float:
+	var tallest := 0.0
+	for entry: Dictionary in entries:
+		tallest = maxf(tallest, _bet_entry_height(entry))
+	return minf(deep, maxf(deep * BET_PARK_SHARE, tallest + BET_PARK_CLEAR))
+
 ## Wie weit die Sektion eines Plots hinter ihrer Öffnung Platz nehmen darf: bis an
 ## den NACHBAR-Plot, nicht weiter. Die drei Plots stehen in einer Spalte, ihre
 ## Maschinen schieben längs derselben Achse - ein Hohlraum unter dem offenen Loch der
@@ -6885,7 +6956,7 @@ func _bet_cavity_reach() -> float:
 ## Die Sektion EINES Wett-Plots, auf ein Display-Rechteck gestellt (null = keine
 ## Spur). Je Plot ein eigener Schacht mit eigenem, festem Platz in der Löcherliste:
 ## zwei geparkte Gruben dürfen einander nicht schließen.
-func _bet_shaft_on(spot: int, field: Rect2, deep: float) -> LiftShaftView:
+func _bet_shaft_on(spot: int, field: Rect2, deep: float, parks := 0.0) -> LiftShaftView:
 	if table_screen == null or spot < 0 or spot >= SideBetPanel.OFFER_COUNT \
 			or field.size.x <= 0.0 or field.size.y <= 0.0:
 		return null
@@ -6905,6 +6976,7 @@ func _bet_shaft_on(spot: int, field: Rect2, deep: float) -> LiftShaftView:
 	shaft.order_skin(PIT_SKIN)
 	shaft.cavity_reach = _bet_cavity_reach()
 	shaft.travel_share = BET_PIT_DIVE  # und der EINE Besteller der Tieffahrt
+	shaft.park_depth = parks
 	var a := table_screen.pixel_to_world(field.position)
 	var b := table_screen.pixel_to_world(field.end)
 	shaft.setup(table_screen.pixel_to_world(field.get_center()),
@@ -6918,7 +6990,8 @@ func _park_bet_shaft(spot: int) -> void:
 	var park: Dictionary = _bet_parked.get(spot, {})
 	if park.is_empty():
 		return
-	var shaft := _bet_shaft_on(spot, _bet_plot_field(spot), float(park["depth"]))
+	var shaft := _bet_shaft_on(spot, _bet_plot_field(spot), float(park["depth"]),
+		float(park.get("park", 0.0)))
 	if shaft == null or shaft.riding():
 		return
 	# Ein Neuschnitt baut den Körper neu, seine Platte steht dann wieder bündig - und
@@ -7110,6 +7183,15 @@ func _play_bet_goods_payouts() -> void:
 	# ALLE ZUGLEICH (Spieler-Entscheid 2026-08-26): jede Karte versinkt in ihrer
 	# eigenen Sektion im selben Schlag, die Meteore fliegen gemeinsam, und die
 	# ganze Ware steigt in EINER Fahrt auf die eine Plattform der Seite.
+	var drain := 0.0
+	for i in goods:
+		var tray := _bet_tray_of(_payout_claims[i]["bet"])
+		if tray != null:
+			drain = maxf(drain, tray.discharge())
+	if drain > 0.0:
+		await get_tree().create_timer(drain).timeout
+		if run != launched or phase != Phase.PAYOUT:
+			return
 	var taken := false
 	for i in goods:
 		if _take_bet_prize(_payout_claims[i]["bet"]):
@@ -7140,6 +7222,12 @@ func _play_bet_goods_payouts() -> void:
 ## Fläche ist, und die Ankunft tickt die Zeile.
 func _count_bet_payout(index: int, bet: SideBet, claim: Dictionary) -> void:
 	var launched := run
+	# Das Tablett digitalisiert seinen Gewinn: erst danach versinkt es, und das Licht reist.
+	var tray := _bet_tray_of(bet)
+	if tray != null:
+		await get_tree().create_timer(maxf(tray.discharge(), 0.05)).timeout
+		if run != launched or phase != Phase.PAYOUT:
+			return
 	if _take_bet_prize(bet):
 		# Erst wenn der Preis unter der Fläche ist, reist sein Licht.
 		await get_tree().create_timer(LiftShaftView.SINK_TIME + 0.05).timeout
@@ -7154,6 +7242,17 @@ func _count_bet_payout(index: int, bet: SideBet, claim: Dictionary) -> void:
 		bet.description)
 	_ledger_energy(int(claim.get("energy", 0)))
 	await get_tree().create_timer(PAYOUT_TEXT_HOLD_DURATION * 0.5).timeout
+
+## Das Gewinn-Tablett einer Wette am Tresen (null = sie trägt keins oder es steht nicht).
+func _bet_tray_of(bet: SideBet) -> BetRewardBody:
+	var panel := _side_bet_panel()
+	var spot := panel.offers.find(bet) if panel != null else -1
+	if spot < 0 or not _bet_counter_watched():
+		return null
+	var body: Variant = bet_bodies.get(_bet_slot(spot, BET_ROLE_PRIZE))
+	if body == null or not is_instance_valid(body):
+		return null
+	return body as BetRewardBody
 
 ## Nimmt den stehenden Preis EINER Wette vom Tresen (false = kein Körper da, der
 ## Meteor fliegt sofort). Genommen ist genommen: die Wette verläßt die Gewinner-
@@ -11784,6 +11883,10 @@ func _screen_forwards_pixel(pixel: Vector2, is_click: bool) -> bool:
 		return _pack_choice_rect().has_point(pixel) \
 			or (_card_opening_browse() and _magazin_browse_rect().has_point(pixel))
 	var flying := camera_rig.is_animating
+	# Die DEAL-WAHL (benannte Ausnahme): ihr Rahmen ist die Station - die Hub-Seite
+	# BOSS-WÜRFEL nimmt Klicks auch von der Gruben-Station aus.
+	if not flying and _deal_desk_live() and _window_rect(hub).has_point(pixel):
+		return true
 	# Die GLAS-ANSICHT wird VOR dieser Kette bedient (_forward_screen_mouse reicht sie
 	# in ihren eigenen Viewport) - hier taucht sie darum nicht mehr auf.
 	# Das Gruben-Mobiliar meldet sich selbst: es steht nur, solange die Grube im
@@ -12081,6 +12184,7 @@ func _process(delta: float) -> void:
 	_sync_vitrine_hover()
 	_update_selection_glows()
 	_sync_screen_action_buttons()
+	_sync_deal_desk(delta)
 	_sync_shell_hold()
 	_park_pool_shaft()  # das PIT ist Möbel: es steht beim nächsten Hinsehen wieder
 	_sync_forced_exchange()  # ein gelieferter Neuzugang zieht das Raster auf
@@ -15192,6 +15296,7 @@ func _reset_game() -> void:
 		lexikon_view.reset()  # die Verweis-Historie stirbt mit dem Lauf
 	if payout_ledger != null:
 		payout_ledger.reset()  # eine offene Abrechnung gehört dem alten Lauf
+	_drop_deal_desk_hard()
 	game_over_panel.visible = false
 	if title_view != null:
 		title_view.clear_game_over()
@@ -15307,7 +15412,7 @@ func _connect_run() -> void:
 	run.combo_parts_changed.connect(_on_combo_parts_changed)
 	# Unterschrift/Abrechnung: Marken, Fahrplan und Wett-Preise sofort nachziehen.
 	run.deals_changed.connect(_on_deals_changed)
-	run.heat_changed.connect(func(_level: int) -> void: _refresh_hub_info())
+	run.boss_die_changed.connect(_on_boss_die_changed)
 	_sfx_energy = run.energy
 	run.energy_changed.connect(_on_energy_changed)
 	run.deposit_energy.connect(_play_deal_energy_volley)
@@ -15387,18 +15492,34 @@ func _open_route_choice() -> void:
 	if run.route_offers.is_empty():
 		return
 	if route_choice == null or table_screen == null:
-		_on_route_chosen(0)
+		_sign_first_deal()
 		return
 	_place_route_choice()
-	route_choice.open(run.route_view_state())
+	var state := run.route_view_state()
+	route_choice.open(state)
+	if deal_desk != null:
+		deal_desk.set_offers(state)  # dieselbe Auslage behält Wahl und Lagen
+		route_choice.select(deal_desk.selected())
 
-## Deal unterschrieben: Karten weg, JETZT erst greifen die Rundenbeginn-Wirkungen
-## (die Boss-Kondition muss vor der Drossel stehen) - danach darf geworfen werden.
-func _on_route_chosen(index: int) -> void:
+## Ohne Display-Fläche (2D-Rückfall): der erste Deal, Zelle 0 auf Seite 0.
+func _sign_first_deal() -> void:
+	_on_deal_signed(0, 0, 0, 0)
+
+## Eine Deal-Karte in der Grube ist gewählt: die Seite BOSS-WÜRFEL zeigt ihren Stempel.
+func _on_route_selected(index: int) -> void:
+	if deal_desk != null:
+		deal_desk.select(index)
+
+## Deal unterschrieben: GameRun bucht Lage und Klausel in EINEM Zug, Karten weg, JETZT erst
+## greifen die Rundenbeginn-Wirkungen (die Boss-Kondition muss vor der Drossel stehen).
+func _on_deal_signed(index: int, face: int, cell: int, turns: int) -> void:
 	if not route_pending or phase != Phase.IDLE:
-		return  # doppelte Unterschrift = doppelter Vorschuss
+		return  # nie zweimal unterschreiben
 	if index < 0 or index >= run.route_offers.size():
 		return
+	var card_stamp: BossStamp = run.route_offers[index].get(GameRun.CARD_STAMP)
+	if card_stamp != null and card_stamp.faces_for(face, cell, turns).is_empty():
+		return  # ungültige Lage: nichts gebucht
 	var energy_before := run.energy
 	# Zwangsversteigerung: die Diskette muss heraus, BEVOR GameRun den Charm verkauft.
 	var auction_disk: CharmDiskView = null
@@ -15409,7 +15530,7 @@ func _on_route_chosen(index: int) -> void:
 			auction_from = _charm_anchor_px(at)
 			auction_disk = charm_row.release_disk(at)
 	_money_comet_origin = auction_from
-	run.take_route(index)
+	run.take_route(index, face, cell, turns)
 	_money_comet_origin = Vector2.INF
 	if auction_disk != null:
 		_eject_charm_disk(auction_disk)
@@ -15425,6 +15546,13 @@ func _on_route_chosen(index: int) -> void:
 	_update_charm_badges()  # Projektor-Ausfall: der abgeschaltete Charm zeigt AUS
 	if route_choice != null:
 		route_choice.close()
+	if deal_desk != null and _deal_desk_shown:
+		deal_desk.seal()
+		_deal_desk_linger = DEAL_DESK_LINGER
+	# Der Rahmen weicht: zurück auf die Grube, wo gleich geworfen wird.
+	if _deal_framed and camera_rig.mode == CameraRig.Mode.PIT:
+		_leave_deal_frame()
+		camera_rig.zoom_to(CameraRig.Mode.PIT, CameraRig.ZOOM_DURATION, Tween.EASE_IN_OUT, true)
 	# Jetzt erst fährt der Nachschub auf - ohne Neuzoom, die Grube steht ja schon.
 	if is_pit_focused and not queue_activated and _is_playing():
 		_activate_queue()
@@ -15432,6 +15560,88 @@ func _on_route_chosen(index: int) -> void:
 	_refresh_round_hud()  # ein Quota-Aufschlag verschiebt den Balken sofort
 	_refresh_hub_info()
 	_refresh_ui()
+
+## Boss-Würfel verändert: Hub nachziehen, die getroffenen Zellen blitzen (reine Anzeige) -
+## steht die Seite BOSS-WÜRFEL, zuerst dort, am Hub nach ihrem Abgang.
+func _on_boss_die_changed(faces: Array[int]) -> void:
+	_refresh_hub_info()
+	if table_screen == null or table_screen.hub == null:
+		return
+	if _deal_desk_shown and deal_desk != null:
+		deal_desk.set_die(run.boss_die_state())
+		deal_desk.flash_faces(faces)
+		_flash_hub_faces_later(faces, DEAL_DESK_LINGER + HubView.PAGE_FADE)
+		return
+	for face in faces:
+		table_screen.hub.flash_boss_face(face)
+
+func _flash_hub_faces_later(faces: Array[int], delay: float) -> void:
+	var launched := run
+	await get_tree().create_timer(delay).timeout
+	if run != launched or table_screen == null or table_screen.hub == null:
+		return
+	for face in faces:
+		table_screen.hub.flash_boss_face(face)
+
+## Ob die Seite BOSS-WÜRFEL bedienbar steht (vor der Unterschrift).
+func _deal_desk_live() -> bool:
+	return deal_desk != null and _deal_desk_shown and deal_desk.visible and not deal_desk.sealed()
+
+## Der EINE Abgleich der Seite BOSS-WÜRFEL je Bild: sie steht mit der Deal-Wahl, und die
+## Kamera rahmt Karten und Netz als TEMPORÄREN Rahmen ohne Moduswechsel.
+func _sync_deal_desk(delta: float) -> void:
+	if deal_desk == null or table_screen == null or table_screen.hub == null:
+		return
+	if _route_choice_open():
+		if not _deal_desk_shown:
+			_deal_desk_shown = true
+			_deal_desk_linger = 0.0
+			deal_desk.open(run)
+			route_choice.select(deal_desk.selected())
+			table_screen.hub.fade_page_in(deal_desk)
+		if not _deal_framed and camera_rig.mode == CameraRig.Mode.PIT:
+			_frame_deal_choice()
+		return
+	if not _deal_desk_shown:
+		return
+	if _deal_desk_linger > 0.0:
+		_deal_desk_linger -= delta
+		return
+	_deal_desk_shown = false
+	table_screen.hub.fade_page_out(deal_desk)
+	_leave_deal_frame()
+
+## Deal-Karten in der Grube ∪ der Rahmen der Seite BOSS-WÜRFEL, in Display-Pixeln.
+func _deal_frame_px() -> Rect2:
+	var rect := Rect2(route_choice.position, route_choice.size)
+	var focus := deal_desk.focus_rect()
+	if focus.size.x > 0.0 and focus.size.y > 0.0:
+		rect = rect.merge(deal_desk.get_global_transform() * focus)
+	return rect
+
+func _frame_deal_choice() -> void:
+	var rect := _deal_frame_px()
+	var a := table_screen.pixel_to_world(rect.position)
+	var b := table_screen.pixel_to_world(rect.end)
+	camera_rig.set_tilt_locked(true)
+	camera_rig.frame_rect((a + b) * 0.5,
+		Vector2(absf(a.z - b.z), absf(a.x - b.x)) * 0.5, DEAL_FRAME_MARGIN)
+	_deal_framed = true
+
+func _leave_deal_frame() -> void:
+	if not _deal_framed:
+		return
+	_deal_framed = false
+	camera_rig.release_tilt_immediately()
+
+## Harter Weg (Laufwechsel): Seite zu, Fenster-Zustand fort, Rahmen frei.
+func _drop_deal_desk_hard() -> void:
+	if deal_desk != null:
+		deal_desk.reset()
+		deal_desk.visible = false
+	_deal_desk_shown = false
+	_deal_desk_linger = 0.0
+	_leave_deal_frame()
 
 ## Trägt die Deal-Karte index der Auslage diese Klausel?
 func _route_card_has(index: int, clause_id: String) -> bool:
@@ -15490,7 +15700,7 @@ func _start_new_round() -> void:
 	if not route_pending:
 		_apply_round_start_effects()
 	elif table_screen == null:
-		_on_route_chosen.call_deferred(0)  # ohne Display-Fläche der erste Deal
+		_sign_first_deal.call_deferred()  # ohne Display-Fläche der erste Deal
 
 	if test_materials_enabled:
 		run.randomize_all_materials()
@@ -15657,8 +15867,6 @@ func _on_round_complete() -> void:
 		# Füllhorn: die Prämie hängt am BALKEN, also an den geräumten Stufen -
 		# gebucht hier, gezeigt an seinem Dock-Platz.
 		_encore_packs = run.apply_encore(stages)
-		# Alle Stufen der Hitze geräumt: +1 Hitze (eigene Quelle neben dem heißeren Deal).
-		run.claim_overcharge_heat(stages)
 		# Aufteilung VOR jeder Buchung DIESER Zählsequenz (die Wetten haben schon
 		# gezahlt, ihre ⚡ füllt die Börse zuerst): die Zeremonie plant daraus ihre
 		# Kometen und bucht sie einzeln bei Ankunft.
@@ -15697,7 +15905,7 @@ func _on_round_complete() -> void:
 		await _sweep_deal_tokens()
 		if phase != Phase.PAYOUT:
 			return  # Spiel wurde während des Wischs zurückgesetzt
-		# Bestandene Boss-Runde: beseelte Würfel nach der Hitze als Preis. Gebucht wird
+		# Bestandene Boss-Runde: der geprägte Boss-Würfel als Preis. Gebucht wird
 		# hier (ins Ausgabefach), geliefert erst unten am Hub.
 		var stress_reward: Array[DieDefinition] = []
 		if run.is_boss_round():
@@ -16410,9 +16618,8 @@ func _fly_energy_to_capacitor(book: bool = true, amount: int = 1) -> void:
 		if table_screen != null and table_screen.hub != null:
 			table_screen.hub.pulse_energy())
 
-## Sofort-Energie eines Vertrags (Startkapital & Co.): je ⚡ ein Komet, dicht
-## gestaffelt wie die Frankiermaschinen-Salve. Reine Anzeige - gebucht hat
-## GameRun mit der Unterschrift, hier wird NICHTS gebucht.
+## Gebuchte Energie (Startkapital, Pfandflasche, Dynamo): je ⚡ ein Komet, dicht
+## gestaffelt wie die Frankiermaschinen-Salve. Reine Anzeige - hier wird NICHTS gebucht.
 func _play_deal_energy_volley(count: int) -> void:
 	if count <= 0 or table_screen == null:
 		return

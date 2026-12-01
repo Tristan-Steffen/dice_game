@@ -32,7 +32,7 @@ enum Stake { MONEY, PACKS, MONEY_PER_HAND, MONEY_PER_DIE, ENERGY }
 ## der feste Sonderposten (Pointer, Veredelung), PART = ein Modul, DIE = ein Würfel,
 ## CARD_PACK/DICE_PACK = EIN Laden-Paket, das nach dem Kassieren in der Grube öffnet.
 enum Payout { PACKS, MONEY, SPECIAL, ENERGY, PACK, PART, DIE, CATALYST, OPERATOR, MULTIPLIER,
-	CARD_PACK, DICE_PACK }
+	CARD_PACK, DICE_PACK, LUCK }
 
 ## Quoten je Schwierigkeit (Spieler-Entscheid 2026-11-10).
 const ODDS_EASY := 2.0
@@ -46,8 +46,10 @@ const PER_DIE_DICE := 10
 const ENERGY_STAKE_MONEY := 10
 ## Energie als Gewinn: 1 ⚡ je so viel Gewinnwert (besser als der Hauskurs $10).
 const ENERGY_PRICE := 8
+## Gewinnwert je Punkt Glück.
+const LUCK_PRICE := 12
 ## Höchstens so viele Karten zahlt eine Wette aus.
-const MAX_REWARD_CARDS := 4
+const MAX_REWARD_CARDS := 1  # ein Gewinn ist EIN Stück (Spieler-Entscheid 2026-12-01)
 
 ## Das billigste Paket - darunter zahlt keine Wette eins.
 const CARD_PACK_MIN := 9
@@ -60,14 +62,12 @@ const WARES := [
 	{"kind": Payout.PACKS, "type": Pack.TYPE_MATERIAL, "weight": 10, "min": 5},
 	{"kind": Payout.PACKS, "type": Pack.TYPE_DICE_MOD, "weight": 8, "min": 6},
 	{"kind": Payout.MULTIPLIER, "weight": 6, "min": 8},
-	{"kind": Payout.DIE, "weight": 12, "min": 8},
 	{"kind": Payout.PART, "weight": 10, "min": 5},
 	{"kind": Payout.ENERGY, "weight": 8, "min": 8},
+	{"kind": Payout.LUCK, "weight": 6, "min": LUCK_PRICE},
 	{"kind": Payout.CATALYST, "weight": 5, "min": 8},
 	{"kind": Payout.OPERATOR, "weight": 4, "min": 11},
 	{"kind": Payout.PACK, "weight": 3, "min": 18},
-	{"kind": Payout.CARD_PACK, "weight": 8, "min": CARD_PACK_MIN},
-	{"kind": Payout.DICE_PACK, "weight": 8, "min": DICE_PACK_MIN},
 ]
 ## Sorten-Gewichte des Paket-Gewinns: die Auslage-Gewichte des Ladens.
 const CARD_PACK_SORT_WEIGHTS := CardPack.SHOP_SORT_WEIGHTS
@@ -124,14 +124,14 @@ var awarded_pack: Pack = null
 var awarded_packs: Array[Pack] = []
 ## Und wie viele davon am vollen Magazin zu Geld zerfallen sind.
 var awarded_fizzled: int = 0
-## Der gewonnene Würfel, wie er im Ausgabefach wartet (Payout.DIE).
-var awarded_die: DieDefinition = null
-## Das gewonnene Paket (CARD_PACK/DICE_PACK), sofort geöffnet.
-var awarded_choice: PackChoice = null
 ## Was der Einsatz WIRKLICH gekostet hat - die Rückversicherung gibt genau das zurück.
 var paid_money: int = 0
 var paid_energy: int = 0
 var paid_packs: Array[Pack] = []
+## Der gewonnene Würfel, wie er im Ausgabefach wartet (Payout.DIE).
+var awarded_die: DieDefinition = null
+## Das gewonnene Paket (CARD_PACK/DICE_PACK), sofort geöffnet.
+var awarded_choice: PackChoice = null
 ## Lauf-Daten für den Würfel-Gewinn (charm_ids, owned_essences, tier).
 var _context: Dictionary = {}
 var _rolled_cards: Dictionary = {}  # Größe -> gewürfelte Karten
@@ -332,7 +332,7 @@ static func roll_offers(count: int, tier: int, quota: int,
 	for t: Dictionary in TEMPLATES:
 		if int(t.get("unlock", UNLOCK_BASE)) > tier:
 			continue
-		# Eine Überladungs-Wette liegt nur aus, wenn die Hitze so viele Stufen hergibt.
+		# Eine Überladungs-Wette liegt nur aus, wenn der Rahmen so viele Stufen hergibt.
 		if int(t.get("condition", -1)) == Condition.OVERCHARGE \
 				and int(t.get("target", 0)) > int(context.get("overcharge_max", OVERCHARGE_ANY)):
 			continue
@@ -384,7 +384,7 @@ func stake_value() -> int:
 func pays_money() -> bool:
 	return payout_kind == Payout.MONEY
 
-## Der Gewinnwert in $: Einsatzwert × Quote × factor (Quotenbonus, Hoher Tisch),
+## Der Gewinnwert in $: Einsatzwert × Quote × factor (Quotenbonus),
 ## als Ware ×1,25.
 func payout_value(factor: float = 1.0) -> int:
 	var value := float(stake_value()) * odds * factor
@@ -578,6 +578,10 @@ func reward_money(factor: float = 1.0) -> int:
 ## Der Energie-Gewinn (Payout.ENERGY).
 func reward_energy(factor: float = 1.0) -> int:
 	return payout_value(factor) / ENERGY_PRICE if payout_kind == Payout.ENERGY else 0
+
+## Der Glücks-Gewinn (Payout.LUCK), mindestens 1.
+func reward_luck(factor: float = 1.0) -> int:
+	return maxi(1, payout_value(factor) / LUCK_PRICE) if payout_kind == Payout.LUCK else 0
 
 ## Prüft die Wette gegen die Rundenbilanz (siehe scene_root._round_result).
 ## Eine nicht geräumte Runde (Game Over) und eine verfallene Wette verlieren immer.
@@ -894,6 +898,8 @@ func reward_label(factor: float = 1.0, charm_ids: Array[String] = []) -> String:
 			return "$%d" % CharmEffects.side_bet_money(reward_money(factor), charm_ids)
 		Payout.ENERGY:
 			return "%d ⚡" % reward_energy(factor)
+		Payout.LUCK:
+			return "+%d Glück" % reward_luck(factor)
 		Payout.PART:
 			var part := reward_part()
 			return "1 %s" % (part.display_name if part != null else "Modul")

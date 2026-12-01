@@ -1,7 +1,7 @@
 class_name BlockStripView
 extends Control
 ## Die RUNDEN-LEITER der Hub-Startseite: die sechs Runden des Blocks untereinander,
-## je Zeile Marke, Name und Blind - geschaffte in der Farbe ihrer Hitze, die laufende
+## je Zeile Marke, Name und Blind - geschaffte in der Farbe ihrer Deal-Stufe, die laufende
 ## hervorgehoben, kommende gestrichelt, die sechste der Pit Boss. Eine eben
 ## geschaffte Runde ZÜNDET kurz. Reine Anzeige aus GameRun.block_strip_state().
 
@@ -39,9 +39,6 @@ func set_state(view_state: Dictionary) -> void:
 func stops() -> Array:
 	return state.get("stops", [])
 
-func heat() -> int:
-	return int(state.get("heat", GameRun.HEAT_MIN))
-
 ## Ob die Zeile dieser Runde gerade zündet.
 func igniting(round_number: int) -> bool:
 	return float(_ignite.get(round_number, 0.0)) > 0.0
@@ -61,14 +58,16 @@ static func stop_lines(stop: Dictionary) -> Array[String]:
 	var head := BOSS_NAME if bool(stop.get("boss", false)) else "Runde %d" % int(stop.get("round", 0))
 	return [head, BigNumber.short(int(stop.get("blind", 0)))]
 
-## Farbe einer Zeile: geschafft/laufend in der Farbe ihrer Hitze, kommend gedämpft.
+## Farbe einer Zeile: unterschrieben in der Farbe ihrer Deal-Stufe, die laufende ohne
+## Deal hell, kommend gedämpft, der kommende Pit Boss rot.
 func stop_color(stop: Dictionary) -> Color:
-	if bool(stop.get("boss", false)) and String(stop.get("state", "")) == GameRun.STOP_AHEAD:
-		return HeatStyle.BOSS_COLOR
-	var level := int(stop.get("heat", 0))
-	if level <= 0:
-		level = heat() if String(stop.get("state", "")) == GameRun.STOP_NOW else 0
-	return HeatStyle.color(level) if level > 0 else HeatStyle.MUTED_COLOR
+	var mode := String(stop.get("state", ""))
+	if bool(stop.get("boss", false)) and mode == GameRun.STOP_AHEAD:
+		return CasinoStyle.BOSS_COLOR
+	var tier := int(stop.get("tier", -1))
+	if tier >= 0:
+		return CasinoStyle.contract_tier_color(tier)
+	return CasinoStyle.DEAL_TEXT if mode == GameRun.STOP_NOW else CasinoStyle.DEAL_MUTED
 
 func _process(delta: float) -> void:
 	var step := minf(delta, 0.05)
@@ -97,7 +96,7 @@ func _draw_stop(rect: Rect2, stop: Dictionary) -> void:
 	if now or flash > 0.0:
 		var box := StyleBoxFlat.new()
 		box.bg_color = Color(tint, 0.16 if now else 0.3 * flash)
-		box.border_color = Color(HeatStyle.TEXT_COLOR, 0.85) if now else Color(tint, flash)
+		box.border_color = Color(CasinoStyle.DEAL_TEXT, 0.85) if now else Color(tint, flash)
 		box.set_border_width_all(maxi(1, int(unit_px * 0.3)))
 		box.set_corner_radius_all(int(unit_px * RADIUS_UNITS))
 		draw_style_box(box, rect)
@@ -112,7 +111,7 @@ func _draw_stop(rect: Rect2, stop: Dictionary) -> void:
 	elif now:
 		# Die laufende Runde atmet.
 		draw_circle(dot, r * 0.55, tint)
-		draw_arc(dot, r * (1.15 + 0.15 * sin(_time * 3.0)), 0.0, TAU, 24, HeatStyle.TEXT_COLOR, line, true)
+		draw_arc(dot, r * (1.15 + 0.15 * sin(_time * 3.0)), 0.0, TAU, 24, CasinoStyle.DEAL_TEXT, line, true)
 	else:
 		for i in 6:
 			draw_arc(dot, r, TAU * float(i) / 6.0, TAU * (float(i) + 0.55) / 6.0, 6, Color(tint, 0.8), line, true)
@@ -120,8 +119,8 @@ func _draw_stop(rect: Rect2, stop: Dictionary) -> void:
 	var text_x := dot.x + r + pad * 0.8
 	var text_w := rect.end.x - pad - text_x
 	var grade := rect.size.y * (0.52 if now else 0.42)
-	var head_tint := tint if boss else (HeatStyle.TEXT_COLOR if mode != GameRun.STOP_AHEAD else HeatStyle.MUTED_COLOR)
-	var blind_tint := HeatStyle.TEXT_COLOR if mode != GameRun.STOP_AHEAD else HeatStyle.MUTED_COLOR
+	var head_tint := tint if boss else (CasinoStyle.DEAL_TEXT if mode != GameRun.STOP_AHEAD else CasinoStyle.DEAL_MUTED)
+	var blind_tint := CasinoStyle.DEAL_TEXT if mode != GameRun.STOP_AHEAD else CasinoStyle.DEAL_MUTED
 	_draw_text(Rect2(text_x, rect.position.y, text_w * 0.62, rect.size.y), lines[0], grade, head_tint,
 		HORIZONTAL_ALIGNMENT_LEFT)
 	_draw_text(Rect2(text_x + text_w * 0.62, rect.position.y, text_w * 0.38, rect.size.y), lines[1], grade,

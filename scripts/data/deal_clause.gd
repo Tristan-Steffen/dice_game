@@ -1,8 +1,8 @@
 class_name DealClause
 extends Resource
-## Eine Klausel eines Vertrags mit dem Haus. Eine Vertragskarte = 1 Bonus- +
-## 1 Malusklausel DERSELBEN Stufe; Werbegeschenke tragen nur einen Bonus,
-## Stresstest-Konditionen nur einen Malus.
+## Eine Klausel eines Vertrags mit dem Haus. Eine Vertragskarte trägt einen Malus
+## ihrer Stufe (das Werbegeschenk keinen) und je nach Stufe Boni aus EINEM nach
+## weight gewichteten Topf; eine Boss-Karte trägt nur eine Boss-Kondition.
 ##
 ## Hier stehen nur Daten und Texte; die WIRKUNG lösen GameRun-Abfragen über die
 ## id auf (effective_goal, round_payout_factor, ...) - nie ein stiller Zweig in
@@ -14,12 +14,12 @@ enum Scope { INSTANT, ROUND, BLOCK }
 
 enum Kind { BONUS, MALUS }
 
-## Vertragsstufe. TREAT = Werbegeschenk (reiner Bonus), BOSS = Stresstest-
-## Kondition (reiner Malus).
+## Vertragsstufe. TREAT = Werbegeschenk (ohne Klausel, nur Anzeige-Stufe), BOSS =
+## Boss-Kondition.
 enum Tier { ONE, TWO, THREE, TREAT, BOSS }
 
-## Themen-Etiketten. Bonus und Malus einer Karte dürfen kein Tag teilen - das
-## verhindert Nullsummen-Paare ("Auszahlung ×2" gegen "Auszahlung ×0,5").
+## Themen-Etiketten: sie färben die Marke. Bonus und Malus einer Karte dürfen kein
+## Tag teilen - das verhindert Nullsummen-Paare ("Auszahlung ×2" gegen "×0,5").
 const TAG_PAYOUT := "auszahlung"
 const TAG_QUOTA := "quota"
 const TAG_SIDEBET := "nebenwette"
@@ -29,9 +29,6 @@ const TAG_SHOP := "shop"
 const TAG_ENERGY := "energie"
 const TAG_THROTTLE := "drossel"
 const TAG_MONEY := "geld"
-## Alles, was an der Serienlänge der Presse dreht - Bonus wie Malus tragen
-## dasselbe Etikett, damit die Paarungsregel nie beide auf EINE Karte legt.
-const TAG_SERIES := "serie"
 ## Alles, was am GLÜCK des Laufs dreht.
 const TAG_LUCK := "glück"
 const TAG_WORKSHOP := "werkstatt"
@@ -150,13 +147,29 @@ const TAG_COLORS := {
 	TAG_ENERGY: "#7ef9ff",
 	TAG_THROTTLE: "#ff8c42",
 	TAG_MONEY: "#ffd319",
-	TAG_SERIES: "#6effc7",
 	TAG_LUCK: "#9dff6b",
 	TAG_WORKSHOP: "#f1fa8c",
 	TAG_CHARM: "#e6e6ff",
 	TAG_MODULE: "#3ddc97",
 }
 const TIER_FALLBACK_COLORS := ["#9aa6ff", "#c9a2ff", "#ff9ecf", "#ffd319", "#ff5555"]
+
+## Gewichts-Klassen der Boni: je stärker, desto seltener (Index = Klasse).
+const BONUS_WEIGHTS := [12, 8, 5, 3, 1]
+## Klasse je Bonus - die EINE Tabelle zum Drehen.
+const BONUS_CLASS := {
+	SAVINGS_BONUS: 0, ADVANCE_PAYMENT: 0, SPOTLIGHT: 0, INSURANCE_FRAUD: 0,
+	SEED_CAPITAL: 0, LUCKY_DAY: 0, FREE_FLIP: 0, BUYBACK: 0, REINSURANCE: 0,
+	HAND_WAGE: 0, DEPOSIT: 0,
+	FREE_CHARM: 1, CASH_DISCOUNT: 1, LUCKY_PENNY: 1, TRIAL_RUN: 1,
+	ANCHOR_CLAUSE: 1, ODDS_BONUS: 1, INTEREST: 1, DOUBLE_LOADER: 1, CALIBRATION: 1,
+	SOUL_MARKET: 1, MATH_WEEK: 1, BACK_ROOM_CONTACT: 1, OVERTIME: 1, EXCHANGE_OFFICE: 1,
+	HIGH_VOLTAGE: 2, HAPPY_HOUR: 2, GOLDEN_HANDSHAKE: 2, WORK_HARDENING: 2,
+	LUCKY_STREAK: 2, BIG_STORAGE: 2,
+	ALL_ON_RED: 3, BLANK_CHEQUE: 3, GOLD_VEIN: 3, LUCKY_CHILD: 3, REGULAR_CUSTOMER: 3,
+	SPECIAL_DELIVERY: 3, FREE_HAND: 3, LOADED_LUCK_DIE: 3,
+	SUPERCONDUCTOR: 4, CONNOISSEUR_EYE: 4, MASTER_PRESS: 4, FULL_LOADOUT: 4,
+}
 
 @export var id: String = ""
 @export var display_name: String = ""
@@ -167,6 +180,8 @@ const TIER_FALLBACK_COLORS := ["#9aa6ff", "#c9a2ff", "#ff9ecf", "#ffd319", "#ff5
 @export var tier: Tier = Tier.ONE
 @export var tags: Array[String] = []
 @export var color: Color = Color.WHITE
+## Zuggewicht eines Bonus im EINEN Topf (0 = nie gezogen, jeder Malus).
+@export var weight: int = 0
 
 static func _make(clause_id: String, name: String, effect: String, clause_kind: Kind,
 		clause_scope: Scope, clause_tier: Tier, clause_tags: Array[String]) -> DealClause:
@@ -175,6 +190,8 @@ static func _make(clause_id: String, name: String, effect: String, clause_kind: 
 	clause.display_name = name
 	clause.text = effect
 	clause.kind = clause_kind
+	if clause_kind == Kind.BONUS:
+		clause.weight = BONUS_WEIGHTS[int(BONUS_CLASS.get(clause_id, 0))]
 	clause.scope = clause_scope
 	clause.tier = clause_tier
 	clause.tags = clause_tags
@@ -249,8 +266,8 @@ static func double_loader() -> DealClause:
 		Scope.ROUND, Tier.TWO, [TAG_ENERGY])
 
 static func calibration() -> DealClause:
-	return _bonus(CALIBRATION, "Eichung", "Blinds −10 %.",
-		Scope.INSTANT, Tier.TWO, [TAG_QUOTA])
+	return _bonus(CALIBRATION, "Eichung", "Blind −10 %.",
+		Scope.ROUND, Tier.TWO, [TAG_QUOTA])
 
 static func lucky_penny() -> DealClause:
 	return _bonus(LUCKY_PENNY, "Glückspfennig", "Glück +1.",
@@ -390,8 +407,8 @@ static func flip_surcharge() -> DealClause:
 		Scope.ROUND, Tier.ONE, [TAG_SHOP])
 
 static func quota_surcharge() -> DealClause:
-	return _malus(QUOTA_SURCHARGE, "Blind-Aufschlag", "Blinds +10 %.",
-		Scope.INSTANT, Tier.ONE, [TAG_QUOTA])
+	return _malus(QUOTA_SURCHARGE, "Blind-Aufschlag", "Blind +10 %.",
+		Scope.ROUND, Tier.ONE, [TAG_QUOTA])
 
 static func betting_tax() -> DealClause:
 	return _malus(BETTING_TAX, "Wettsteuer", "Alle Wett-Einsätze erneut zahlen.",
@@ -414,15 +431,15 @@ static func inflation() -> DealClause:
 		Scope.ROUND, Tier.ONE, [TAG_SHOP])
 
 static func quota_surcharge_ii() -> DealClause:
-	return _malus(QUOTA_SURCHARGE_II, "Blind-Aufschlag II", "Blinds +20 %.",
-		Scope.INSTANT, Tier.TWO, [TAG_QUOTA])
+	return _malus(QUOTA_SURCHARGE_II, "Blind-Aufschlag II", "Blind +20 %.",
+		Scope.ROUND, Tier.TWO, [TAG_QUOTA])
 
 static func unlucky_number() -> DealClause:
 	return _malus(UNLUCKY_NUMBER, "Unglückszahl", "Glück −2.",
 		Scope.INSTANT, Tier.TWO, [TAG_LUCK])
 
 static func bad_streak() -> DealClause:
-	return _malus(BAD_STREAK, "Pechsträhne", "Fumble: Blinds +5 %.",
+	return _malus(BAD_STREAK, "Pechsträhne", "Fumble: Blind +5 %.",
 		Scope.ROUND, Tier.TWO, [TAG_QUOTA])
 
 static func half_payout() -> DealClause:
@@ -450,12 +467,12 @@ static func rip_off() -> DealClause:
 		Scope.ROUND, Tier.TWO, [TAG_SIDEBET])
 
 static func quota_shock() -> DealClause:
-	return _malus(QUOTA_SHOCK, "Blind-Schock", "Blinds +35 %.",
-		Scope.INSTANT, Tier.THREE, [TAG_QUOTA])
+	return _malus(QUOTA_SHOCK, "Blind-Schock", "Blind +35 %.",
+		Scope.ROUND, Tier.THREE, [TAG_QUOTA])
 
 static func usury_clause() -> DealClause:
-	return _malus(USURY_CLAUSE, "Wucherklausel", "Blinds +50 %.",
-		Scope.INSTANT, Tier.THREE, [TAG_QUOTA])
+	return _malus(USURY_CLAUSE, "Wucherklausel", "Blind +50 %.",
+		Scope.ROUND, Tier.THREE, [TAG_QUOTA])
 
 static func blackout() -> DealClause:
 	return _malus(BLACKOUT, "Blackout", "Kein Geld.",
@@ -567,16 +584,25 @@ static func all() -> Array[DealClause]:
 		seizure(), forced_auction(), shop_closed(), scrap_press(), unlucky_pact(),
 	]
 
-## Alle Klausel-ids eines Topfes. TREAT hat keinen eigenen Topf mehr - das
-## Werbegeschenk zieht aus dem normalen Bonustopf seiner Stufe.
-static func ids_for(clause_tier: Tier, clause_kind: Kind) -> Array[String]:
+## Alle Klausel-ids eines Topfes.
+static func ids_for(clause_tier: Tier, clause_kind: Kind = Kind.MALUS) -> Array[String]:
 	var ids: Array[String] = []
 	for clause in all():
 		if clause.kind == clause_kind and clause.tier == clause_tier:
 			ids.append(clause.id)
 	return ids
 
-## Nachschlage-Tabelle id -> Klausel, EINMAL gebaut. all() legt 48 frische
+## Der EINE Bonus-Topf: alle Bonus-Klauseln, gleich welcher Stufe (einmal gebaut).
+static var _bonus_ids: Array[String] = []
+
+static func bonus_ids() -> Array[String]:
+	if _bonus_ids.is_empty():
+		for clause in all():
+			if clause.kind == Kind.BONUS:
+				_bonus_ids.append(clause.id)
+	return _bonus_ids.duplicate()
+
+## Nachschlage-Tabelle id -> Klausel, EINMAL gebaut. all() legt Dutzende frische
 ## Resources an, und find() lief je Frame dutzendfach (die Überladungs-Stufen
 ## fragen über _clause_active durch) - bei hohen Punktzahlen kostete allein das
 ## Millisekunden pro Frame. Alle Aufrufer LESEN nur, ein geteiltes Exemplar
@@ -588,6 +614,12 @@ static func find(clause_id: String) -> DealClause:
 		for clause in all():
 			_by_id[clause.id] = clause
 	return _by_id.get(clause_id, null)
+
+static func tags_of(clause_id: String) -> Array[String]:
+	var clause := find(clause_id)
+	if clause == null:
+		return []
+	return clause.tags
 
 ## Wirkungstext einer Klausel, gelesen mit dem Bonus-Faktor des Winkeladvokats.
 ## Die verdoppelte Fassung steht ausgeschrieben da, statt aus der Grundfassung
@@ -625,7 +657,7 @@ static func text_for(clause_id: String, bonus_factor: int = 1) -> String:
 		DOUBLE_LOADER:
 			return "+4 ⚡ je Überladung."
 		CALIBRATION:
-			return "Blinds −19 %."
+			return "Blind −19 %."
 		LUCKY_PENNY:
 			return "Glück +2."
 		LUCKY_STREAK:
@@ -669,12 +701,6 @@ static func text_for(clause_id: String, bonus_factor: int = 1) -> String:
 		FULL_LOADOUT:
 			return "Module ×3."
 	return clause.text
-
-static func tags_of(clause_id: String) -> Array[String]:
-	var clause := find(clause_id)
-	if clause == null:
-		return []
-	return clause.tags
 
 ## Laufzeit-Etikett der Klausel ("sofort" / "diese Runde" / "bis zur Abrechnung").
 static func scope_label(clause_scope: Scope) -> String:

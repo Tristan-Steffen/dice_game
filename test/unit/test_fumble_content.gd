@@ -35,13 +35,15 @@ func test_block_fumbles_reset_at_the_block_edge_only() -> void:
 
 # --- Klauseln ----------------------------------------------------------------------
 
-func test_bad_streak_raises_the_blind_for_good_per_fumble() -> void:
+func test_bad_streak_raises_only_its_rounds_blind_per_fumble() -> void:
 	run.sign_clauses(_ids([DealClause.BAD_STREAK]))
 	_fumble(2)
-	assert_almost_eq(run.blind_value, 150.0 * 1.05 * 1.05, 0.001)
+	assert_almost_eq(run.blind_value, 150.0, 0.001, "der Akkumulator bleibt")
+	assert_eq(run.effective_goal(), roundi(150.0 * 1.05 * 1.05))
 	run.advance_round()
 	_fumble()
-	assert_almost_eq(run.blind_value, 150.0 * 1.05 * 1.05 * 1.1, 0.001, "nur in ihrer Runde")
+	assert_almost_eq(run.blind_value, 150.0 * 1.1, 0.001)
+	assert_eq(run.effective_goal(), run.round_goal, "nur in ihrer Runde")
 
 func test_penalty_fee_picks_a_charm_to_destroy() -> void:
 	run.round_number = GameRun.GOAL_BLOCK
@@ -60,7 +62,8 @@ func test_new_clauses_carry_their_tiers_and_tags() -> void:
 	assert_eq(DealClause.find(DealClause.BAD_STREAK).kind, DealClause.Kind.MALUS)
 	assert_eq(DealClause.find(DealClause.PENALTY_FEE).tier, DealClause.Tier.BOSS)
 	assert_eq(DealClause.find(DealClause.UNLUCKY_NUMBER).kind, DealClause.Kind.MALUS)
-	for clause_id in [DealClause.LUCKY_PENNY, DealClause.LUCKY_STREAK, DealClause.LUCKY_CHILD, DealClause.UNLUCKY_NUMBER]:
+	for clause_id in [DealClause.LUCKY_PENNY, DealClause.LUCKY_STREAK, DealClause.LUCKY_CHILD,
+			DealClause.UNLUCKY_NUMBER, DealClause.UNLUCKY_PACT]:
 		assert_true(DealClause.tags_of(clause_id).has(DealClause.TAG_LUCK), clause_id)
 		assert_eq(DealClause.find(clause_id).scope, DealClause.Scope.INSTANT, clause_id)
 

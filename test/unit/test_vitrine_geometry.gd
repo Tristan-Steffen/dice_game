@@ -584,10 +584,25 @@ func test_die_halbe_parkhoehe_ist_tot() -> void:
 	# noch nachsenken. Beides ist bei voller Tiefe die Strecke NULL.
 	assert_false(code.contains("depth - park_y()"),
 		"kein Rest-Hub zwischen Parkhöhe und Sohle mehr")
-	for gone: String in ["res://scripts/scene_root.gd",
-			"res://test/integration/test_side_bet_counter.gd"]:
-		assert_false(FileAccess.get_file_as_string(gone).contains("PARK_SHARE"),
-			"%s kennt keinen Park-Anteil" % gone)
+	# scene_root bestellt seit dem 2026-12-01 (Spieler-Wunsch) für die Wett-Gruben einen
+	# flacheren Park (BET_PARK_SHARE → LiftShaftView.park_depth) - das ist ein eigener,
+	# bestellter Stand, nicht die alte halbe Parkung des Schachts.
+	assert_false(FileAccess.get_file_as_string(
+		"res://test/integration/test_side_bet_counter.gd").contains("PARK_SHARE"))
+
+func test_ein_bestellter_flacherer_park_laesst_fahrt_und_baender_stehen() -> void:
+	var shaft := LiftShaftView.new()
+	autofree(shaft)
+	shaft.depth = 3.0
+	shaft.travel_share = 2.0
+	shaft.park_depth = 1.5
+	assert_almost_eq(shaft.park_y(), 1.5, 0.0001, "die Ware wartet höher")
+	assert_almost_eq(shaft.drop(), 6.0, 0.0001, "die Band-Ebene bleibt, wo sie war")
+	assert_almost_eq(shaft.park_rise(), 4.5, 0.0001, "dazwischen fährt der Hub")
+	shaft.park_depth = 5.0
+	assert_almost_eq(shaft.park_y(), 3.0, 0.0001, "nie tiefer als der Schacht")
+	shaft.park_depth = 0.0
+	assert_almost_eq(shaft.park_y(), 3.0, 0.0001, "ohne Bestellung die volle Tiefe")
 
 func test_der_park_endet_auf_der_anzeigetiefe() -> void:
 	var shaft := LiftShaftView.new()

@@ -66,7 +66,7 @@ var lexikon_button: Button
 var _tier := 1
 var _tier_shown := 0  # 0 = noch nie angewandt
 
-## Die Bühne der Startseite hat ZWEI Ansichten, umgeschaltet am Fuß: RUNDE (Hitze-Anzeige
+## Die Bühne der Startseite hat ZWEI Ansichten, umgeschaltet am Fuß: RUNDE (Boss-Würfel
 ## links, Runden-Leiter rechts) und WERTE (Blind, Auskunft, Laufwerte, Diagramm); die
 ## Deal-Marken stehen in beiden.
 const VIEW_ROUND := "round"
@@ -75,7 +75,7 @@ var stage_view := VIEW_ROUND
 var round_tab: Button
 var values_tab: Button
 var roadmap_stage: Control
-var gauge: HeatGaugeView
+var boss_die: BossDieView
 var block_strip: BlockStripView
 var blind_panel: Panel
 var blind_title: Label
@@ -88,7 +88,7 @@ var info_move: Label
 var values_grid: RunValuesGrid
 var chart: RunChartView
 var _strip_state: Dictionary = {}
-## Maße der Bühne in u: Anteil der Hitze-Anzeige, Spalten-Fuge, die Höhen der Werte.
+## Maße der Bühne in u: Anteil des Boss-Würfels, Spalten-Fuge, die Höhen der Werte.
 const GAUGE_SHARE := 0.5
 const TAB_WIDTH_UNITS := 13.0
 const COLUMN_GAP_UNITS := 2.2
@@ -123,10 +123,8 @@ const STAT_TREND := "trend"
 const STAT_LUCK := "luck"
 const STAT_FUMBLES := "fumbles"
 const STAT_BEST := "best"
-const STAT_HEAT := "heat"
 const AVERAGE_TITLE := "Rundenschnitt"
-const HEAT_TITLE := "Hitze"
-const STAT_COLORS := {STAT_AVERAGE: Color("#7fe0c8"), STAT_HEAT: Color("#ee6a22"), STAT_TREND: Color("#b8b0ff"),
+const STAT_COLORS := {STAT_AVERAGE: Color("#7fe0c8"), STAT_TREND: Color("#b8b0ff"),
 	STAT_LUCK: Color("#9dff6b"), STAT_FUMBLES: Color("#ff8c42"), STAT_BEST: Color("#ecebff")}
 const NO_VALUE := "–"
 
@@ -317,7 +315,7 @@ const TAB_DIM := Color(0.55, 0.57, 0.68)
 ## Zeigt die Teile der gewählten Ansicht; der Knopf der anderen steht gedämpft.
 func _apply_stage_view() -> void:
 	var values := stage_view == VIEW_VALUES
-	for node: Control in [gauge, block_strip]:
+	for node: Control in [boss_die, block_strip]:
 		if node != null:
 			node.visible = not values
 	for node: Control in [blind_panel, blind_title, blind_value, blind_step, info_panel, info_title,
@@ -720,9 +718,18 @@ func set_block_state(view_state: Dictionary) -> void:
 		return
 	_strip_state = view_state
 	block_strip.set_state(view_state)
-	gauge.set_state(view_state)
 	_write_blind_card()
 	_write_info()
+
+## Setzt den Boss-Würfel (GameRun.boss_die_state).
+func set_boss_die(view_state: Dictionary) -> void:
+	if _built and boss_die != null:
+		boss_die.set_state(view_state)
+
+## Die frisch geprägte Seite blitzt auf.
+func flash_boss_face(face: int) -> void:
+	if _built and boss_die != null:
+		boss_die.flash_face(face)
 
 ## Das Rad über den Laufwerten rollt sie (true = verbraucht).
 func wheel_at(pixel: Vector2, up: bool) -> bool:
@@ -746,10 +753,10 @@ func set_chart(data: Dictionary) -> void:
 
 ## Baut die Bühne: Streifen, die Karten, Raster, Diagramm, Marken.
 func _build_rim_stage(u: float) -> void:
-	gauge = HeatGaugeView.new()
-	gauge.name = "HeatGauge"
-	gauge.unit_px = u
-	roadmap_stage.add_child(gauge)
+	boss_die = BossDieView.new()
+	boss_die.name = "BossDie"
+	boss_die.unit_px = u
+	roadmap_stage.add_child(boss_die)
 	block_strip = BlockStripView.new()
 	block_strip.name = "BlockStrip"
 	block_strip.unit_px = u
@@ -791,7 +798,7 @@ func _card_panel(node_name: String, u: float) -> Panel:
 	return panel
 
 func _stage_label(node_name: String, font_units: float, u: float) -> Label:
-	var label := CasinoStyle.label("", u * font_units, HeatStyle.TEXT_COLOR)
+	var label := CasinoStyle.label("", u * font_units, CasinoStyle.DEAL_TEXT)
 	label.name = node_name
 	label.clip_text = true
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -804,24 +811,23 @@ func _write_blind_card() -> void:
 		return
 	var boss := bool(_strip_state.get("boss_round", false))
 	blind_title.text = BOSS_TITLE if boss else BLIND_TITLE
-	blind_title.modulate = BOSS_COLOR if boss else HeatStyle.MUTED_COLOR.lightened(0.2)
+	blind_title.modulate = BOSS_COLOR if boss else CasinoStyle.DEAL_MUTED.lightened(0.2)
 	blind_value.text = BigNumber.short(int(_strip_state.get("blind", 0)))
 	blind_value.modulate = BOSS_COLOR if boss else BLIND_COLOR
 	blind_step.text = STEP_TEXT % [int(_strip_state.get("round", 1)), int(_strip_state.get("step_percent", 0))]
 
-## Die Auskunft: was die Hitze gerade bedeutet.
+## Die Auskunft: was der Boss-Würfel ist und wie weit er geprägt ist.
 func _write_info() -> void:
 	if info_title == null or _strip_state.is_empty():
 		return
-	var level := int(_strip_state.get("heat", GameRun.HEAT_MIN))
-	info_title.text = "Hitze: %s" % HeatStyle.level_name(level)
-	info_title.modulate = HeatStyle.color(level)
-	info_body.text = INFO_BODY % [level, int(_strip_state.get("heat_max", GameRun.HEAT_MAX))]
-	info_body.modulate = HeatStyle.MUTED_COLOR.lightened(0.4)
-	info_move.text = "Boss-Prämie: %d Würfel" % int(_strip_state.get("reward_dice", 1))
-	info_move.modulate = HeatStyle.color(level)
+	info_title.text = BossDieView.TITLE
+	info_title.modulate = CasinoStyle.BOSS_COLOR
+	info_body.text = INFO_BODY
+	info_body.modulate = CasinoStyle.DEAL_MUTED.lightened(0.4)
+	info_move.text = BossDieView.SUM_TEXT % int(_strip_state.get("boss_sum", 0))
+	info_move.modulate = CasinoStyle.DEAL_TEXT
 
-const INFO_BODY := "Stufe %d von %d. Die Hitze ist die Zahl der Überladungs-Stufen einer Runde. Sie steigt mit dem heißeren Deal und mit jeder Runde, die alle Stufen räumt; der kühlere Deal (ohne Malus) und der erste Fumble einer Runde kosten eine Stufe, nach der Boss-Runde halbiert sie sich."
+const INFO_BODY := "Jeder Deal bringt einen Stempel für den Boss-Würfel: Standard, Risiko, Knebel - je härter der Malus, desto reicher der Stempel. Gelegt wird er mit der Unterschrift, auch über die Kanten. Die Boss-Kondition gibt ihm seine Seele; wer die Boss-Runde besteht, bekommt den Würfel."
 
 ## Die Texte der Auskunft (für Tests und Sichtproben).
 func info_text() -> String:
@@ -875,7 +881,7 @@ func _hide_marker_hint() -> void:
 func _on_stage_resized() -> void:
 	_layout_stage()
 
-## Rechtecke der Bühne (Bühnen-Koordinaten) je Ansicht: RUNDE gauge, strip, tokens;
+## Rechtecke der Bühne (Bühnen-Koordinaten) je Ansicht: RUNDE boss_die, strip, tokens;
 ## WERTE blind, info, grid, chart, tokens.
 func stage_rects(view: String = "") -> Dictionary:
 	var s := roadmap_stage.size
@@ -888,7 +894,7 @@ func stage_rects(view: String = "") -> Dictionary:
 	var col_gap := u * COLUMN_GAP_UNITS
 	if (stage_view if view == "" else view) == VIEW_ROUND:
 		var gauge_w := (s.x - col_gap) * GAUGE_SHARE
-		rects["gauge"] = Rect2(0.0, 0.0, gauge_w, maxf(bottom, 1.0))
+		rects["boss_die"] = Rect2(0.0, 0.0, gauge_w, maxf(bottom, 1.0))
 		rects["strip"] = Rect2(gauge_w + col_gap, 0.0, maxf(s.x - gauge_w - col_gap, 1.0), maxf(bottom, 1.0))
 		return rects
 	var left_w := (s.x - col_gap) * 0.36
@@ -912,7 +918,7 @@ func _layout_stage() -> void:
 	var u := size.x / 100.0
 	var pad := u * CARD_PAD_UNITS
 	var round_rects := stage_rects(VIEW_ROUND)
-	_place(gauge, round_rects["gauge"])
+	_place(boss_die, round_rects["boss_die"])
 	_place(block_strip, round_rects["strip"])
 	var r := stage_rects(VIEW_VALUES)
 	var blind: Rect2 = r["blind"]

@@ -111,7 +111,7 @@ const SUMMARIES := {
 	UEBERLADUNG: "Jede volle Stufe über dem Blind bringt bei der Auszahlung ⚡.",
 	FUMBLE: "Ein Wurf ohne bessere Kombination: die Hand verfällt.",
 	STRESSTEST: "Die letzte Runde jedes Blocks, unter einer Boss-Kondition.",
-	VERTRAG: "Ein Angebot des Hauses aus Bonus- und Malusklausel.",
+	VERTRAG: "Ein Angebot des Hauses: ein Stempel für den Boss-Würfel, Bonus- und Malusklauseln.",
 	NEBENWETTE: "Ein Einsatz auf eine Bedingung dieser Runde.",
 	MAGAZIN: "Die Grube der Werkstatt, in der deine Karten liegen.",
 	PRESSE: "Prägt die gesteckte Serie auf einen gewählten Würfel.",
@@ -309,7 +309,7 @@ static func _build_concepts() -> void:
 		"Die letzte Runde jedes Blocks (Runde 6, 12, ...). Statt der üblichen Verträge liegen nur Malus-Konditionen aus - die Wahl ist, WIE gekämpft wird, nicht wofür. Wer besteht, bekommt einen Würfel mit garantierter Essenz.",
 		CAT_BEGRIFFE)
 	_add(VERTRAG, "Vertrag",
-		"Ab Runde 2 bietet das Haus drei Verträge: Standardvertrag, Risikovertrag, Knebelvertrag - je eine Bonus- und eine Malusklausel derselben Stufe. Die meisten Klauseln gelten nur ihre Runde, aber Blind-Aufschläge und Eichung verändern den Blind DAUERHAFT, und Glücks-Klauseln drehen am Glück. Gelegentlich ersetzt ein Werbegeschenk (nur Bonus, kein Malus) einen der Plätze.",
+		"Jede Runde bietet das Haus drei Verträge: Standardvertrag, Risikovertrag, Knebelvertrag - je ein Stempel für den Boss-Würfel und eine Malusklausel derselben Stufe. Dazu kommen Bonusklauseln: der Standardvertrag trägt immer eine, manchmal zwei, der Risikovertrag manchmal eine, der Knebelvertrag keine - je stärker ein Bonus, desto seltener liegt er aus. Die meisten Klauseln gelten nur ihre Runde, Glücks-Klauseln drehen am Glück. Gelegentlich liegt der mittlere Vertrag als Werbegeschenk ohne Malus aus.",
 		CAT_BEGRIFFE)
 	_add(NEBENWETTE, "Nebenwette",
 		"Eine Wette neben dem Rundenziel: ein Einsatz auf eine Bedingung dieser Runde, ihre Zielwerte skalieren mit dem Blind. Manche Einsätze kosten nichts im Voraus und besteuern stattdessen jede Hand oder jeden Würfel - reicht das Geld nicht mehr, platzt die Wette.",

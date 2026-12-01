@@ -30,6 +30,19 @@ const CONTRACT_TIER_COLORS := [
 static func contract_tier_color(tier: int) -> Color:
 	return CONTRACT_TIER_COLORS[clampi(tier, 0, CONTRACT_TIER_COLORS.size() - 1)]
 
+## Deal-Wahl, Runden-Leiter und Boss-Würfel: Text, Malus, Boss und die Ampel des
+## Rundenschnitts (GameRun.margin_of).
+const DEAL_TEXT := Color("#e8ebf1")
+const DEAL_MUTED := Color("#9aa3b3")
+const DEAL_BONUS := Color("#50fa7b")
+const DEAL_MALUS := Color("#ff6b6b")
+const BOSS_COLOR := Color("#ff3b3b")
+const MARGIN_COLORS := {GameRun.MARGIN_GOOD: Color("#6fdc8c"), GameRun.MARGIN_TIGHT: Color("#f2c94c"),
+	GameRun.MARGIN_SHORT: Color("#ff5a4f")}
+
+static func margin_color(margin: String) -> Color:
+	return MARGIN_COLORS.get(margin, DEAL_TEXT)
+
 ## Verweis-Blau des Lexikons: klar getrennt von GOLD (Geld) und ENERGY (⚡).
 ## LDR mit Absicht - BBCode-Hex kennt kein HDR (siehe Lexikon.linkify).
 const LEXIKON_LINK := Color("7ec8ff")

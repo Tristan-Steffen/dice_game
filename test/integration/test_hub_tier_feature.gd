@@ -124,18 +124,18 @@ func test_the_block_strip_stands_on_the_start_page() -> void:
 	hub.set_block_state(run.block_strip_state())
 	await wait_frames(2)
 	assert_true(hub.block_strip.is_visible_in_tree(), "die Leiter steht auf der Startseite")
-	assert_true(hub.gauge.is_visible_in_tree(), "die Hitze-Anzeige ebenso")
-	assert_lt(hub.gauge.position.x + hub.gauge.size.x, hub.block_strip.position.x + 0.5, "Anzeige links, Leiter rechts")
+	assert_true(hub.boss_die.is_visible_in_tree(), "der Boss-Würfel ebenso")
+	assert_lt(hub.boss_die.position.x + hub.boss_die.size.x, hub.block_strip.position.x + 0.5, "Würfel links, Leiter rechts")
 	assert_eq(hub.block_strip.stops().size(), GameRun.GOAL_BLOCK)
 	assert_false(hub.blind_value.is_visible_in_tree(), "die Werte stehen hinter dem Umschalter")
 	hub.values_tab.pressed.emit()
 	assert_eq(hub.stage_view, HubView.VIEW_VALUES)
 	assert_true(hub.blind_value.is_visible_in_tree())
 	assert_true(hub.values_grid.is_visible_in_tree())
-	assert_false(hub.gauge.is_visible_in_tree())
+	assert_false(hub.boss_die.is_visible_in_tree())
 	assert_false(hub.block_strip.is_visible_in_tree())
 	hub.round_tab.pressed.emit()
-	assert_true(hub.gauge.is_visible_in_tree())
+	assert_true(hub.boss_die.is_visible_in_tree())
 	assert_eq(hub.blind_title.text, HubView.BLIND_TITLE)
 	assert_eq(hub.blind_value.text, BigNumber.short(run.effective_goal()))
 	assert_eq(hub.blind_step.text, "Runde 1: +10 %")
@@ -172,31 +172,30 @@ func test_the_stage_parts_never_overlap() -> void:
 		"das Diagramm hat Platz")
 	assert_almost_eq(hub.content_root.size.x, hub.size.x, 0.5, "nichts drückt die Seite über den Rahmen")
 
-func test_the_info_names_the_heat() -> void:
+func test_the_info_names_the_boss_die() -> void:
 	var hub := _hub()
 	await wait_frames(2)
 	var run := GameRun.new_run()
-	run.heat = 4
+	run.take_route(1, 0, 0, 0)
 	hub.set_block_state(run.block_strip_state())
-	assert_string_contains(hub.info_text(), "Hitze: Glühend")
-	assert_string_contains(hub.info_text(), "Boss-Prämie: 2 Würfel")
+	assert_string_contains(hub.info_text(), "Boss-Würfel")
+	assert_string_contains(hub.info_text(), "Summe %d" % run.boss_die_sum())
 	assert_eq(hub.info_text().find("Polster"), -1)
 
-func test_the_values_grid_carries_round_average_and_heat() -> void:
+func test_the_values_grid_carries_round_average_and_luck() -> void:
 	var hub := _hub()
 	hub.set_stage_view(HubView.VIEW_VALUES)
 	await wait_frames(2)
 	var values := _values(4)
 	values.append({"key": HubView.STAT_AVERAGE, "title": HubView.AVERAGE_TITLE, "text": "300",
 		"sub": "Blind 290", "color": Color.WHITE, "hint": "Mittel."})
-	values.append({"key": HubView.STAT_HEAT, "title": HubView.HEAT_TITLE, "text": "Kühl",
-		"sub": "Stufe 1 von 5", "color": Color.WHITE, "hint": "Hitze."})
+	values.append({"key": HubView.STAT_LUCK, "title": "Glück", "text": "3",
+		"sub": "Stufe 2", "color": Color.WHITE, "hint": "Glück."})
 	hub.set_run_values(values)
 	await wait_frames(1)
 	assert_eq(HubView.AVERAGE_TITLE, "Rundenschnitt")
-	assert_eq(HubView.HEAT_TITLE, "Hitze")
 	assert_not_null(hub.values_grid.tile(HubView.STAT_AVERAGE))
-	assert_not_null(hub.values_grid.tile(HubView.STAT_HEAT))
+	assert_not_null(hub.values_grid.tile(HubView.STAT_LUCK))
 	assert_eq(hub.values_grid.max_scroll(), 0.0, "sechs Kacheln, nichts rollt")
 
 func test_the_values_grid_takes_any_number_of_entries() -> void:
@@ -350,11 +349,11 @@ func test_a_fresh_block_restores_swept_tokens() -> void:
 	hub.set_deal_tokens(_sides([_side(DealClause.HAPPY_HOUR)]))
 	assert_eq(hub.deal_token_row.modulate.a, 1.0)
 
-func test_a_quota_deal_lifts_the_current_and_the_next_blind() -> void:
-	# Der Aufschlag ist DAUERHAFT: der laufende und der nächste Blind springen mit.
+func test_a_quota_deal_lifts_only_the_current_blind() -> void:
+	# Der Aufschlag gilt nur seiner Runde: der nächste Blind bleibt, wo er war.
 	var run := GameRun.new_run()
 	var now := run.effective_goal()
 	var next := run.projected_blind(2)
 	run.sign_clauses([DealClause.QUOTA_SHOCK] as Array[String])
 	assert_gt(run.effective_goal(), now)
-	assert_gt(run.projected_blind(2), next)
+	assert_eq(run.projected_blind(2), next)

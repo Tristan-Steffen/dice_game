@@ -17,8 +17,8 @@ const NOTCH_PITCH := 0.31
 const ZONE_WIDE := float(NOTCHES) * NOTCH_PITCH + 0.62
 const ZONE_GAP := 0.14
 const ZONE_HIGH := 0.1
-const PRICE_SHARE := 0.36
-const PRICE_MAX := 0.8
+const PRICE_SHARE := 0.46
+const PRICE_MAX := 1.45
 const RECESS := 0.96
 const WELL := Color(0.055, 0.06, 0.08)
 const PLATE := Color(0.03, 0.032, 0.042)
@@ -101,8 +101,7 @@ func _build_zone() -> void:
 		StationParts.lit(SCREEN))
 	_ring("Preisrahmen", win * 0.5, 0.1, ChipFrameView.collar(-0.06, 0.0, 0.09, 0.03),
 		StationParts.steel(ChipFrameView.STEEL, 0.3), Vector3(wx, 0.0, z0))
-	StationParts.label(self, "Druck", "EINSATZ", Vector3(wx + win.x * 0.5 - 0.17, 0.064, z0), 0.16, SILK)
-	_price = StationParts.label(self, "Preis", "", Vector3(wx - 0.1, 0.066, z0), PRICE_MAX, Color.WHITE)
+	_price = StationParts.label(self, "Preis", "", Vector3(wx, 0.066, z0), PRICE_MAX, Color.WHITE)
 	var bridge := -half.x - FRAME - ZONE_GAP * 0.5
 	StationParts.box(self, "Steg", Vector3(0.5, 0.05, ZONE_GAP + 0.06), Vector3(0.0, 0.025, bridge),
 		StationParts.steel(ChipFrameView.GOLD, 0.3))
@@ -170,12 +169,15 @@ func set_stake(text: String, tint: Color) -> void:
 		return
 	_price_text = text
 	_price.text = text
-	var room := Vector2(half.y * 2.0 * PRICE_SHARE - 0.75, ZONE_WIDE - 0.6)
+	# So groß, wie es ins Fenster paßt: ein kurzer Betrag einzeilig, ein langer Einsatz umbrochen.
+	var room := Vector2(half.y * 2.0 * PRICE_SHARE - 0.5, ZONE_WIDE - 0.6)
 	var tall := PRICE_MAX
 	while tall > 0.16:
 		var per_line := floorf(room.y / (tall * 0.62))
+		if float(text.length()) <= per_line and tall <= room.x:
+			break
 		var lines := ceilf(float(text.length()) / maxf(per_line, 1.0) * 1.15)
-		if per_line >= 4.0 and lines * tall * 1.1 <= room.x:
+		if per_line >= 6.0 and lines * tall * 1.1 <= room.x:
 			break
 		tall -= 0.04
 	_price.pixel_size = tall / float(StationParts.FONT_SIZE)

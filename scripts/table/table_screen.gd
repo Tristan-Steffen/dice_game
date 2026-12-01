@@ -1660,10 +1660,7 @@ func _sync_reflection_windows() -> void:
 		rects.append(Vector4(goal_bar.position.x, goal_bar.position.y,
 			goal_bar.position.x + goal_bar.size.x, goal_bar.position.y + goal_bar.size.y))
 		radii.append(10.0)
-	if side_bet_window != null and side_bet_window.visible:
-		rects.append(Vector4(side_bet_window.position.x, side_bet_window.position.y,
-			side_bet_window.position.x + side_bet_window.size.x, side_bet_window.position.y + side_bet_window.size.y))
-		radii.append(10.0)
+	# Der Wett-Tresen ist KEIN Fenster mehr: die Wett-Chips stehen auf der Platine.
 	if slot_bank_window != null and slot_bank_window.visible:
 		rects.append(Vector4(slot_bank_window.position.x, slot_bank_window.position.y,
 			slot_bank_window.position.x + slot_bank_window.size.x, slot_bank_window.position.y + slot_bank_window.size.y))

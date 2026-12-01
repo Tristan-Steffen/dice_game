@@ -257,6 +257,9 @@ var glow_rim := true
 ## liegt es unter der Sohle der Nachbarin. Die ANZEIGE-Tiefe (der Park) bleibt davon
 ## unberührt: sie ist das sichtbare Gruben-Bild.
 var travel_share := 1.0
+## Ein flacherer PARK als die Schachttiefe (0 = depth): die wartende Ware steht höher,
+## Fahrt-Ebene und Öffnungsbänder bleiben, wie sie sind.
+var park_depth := 0.0
 
 var _platform: Node3D
 ## Mit welcher Reichweite und welcher Fahrt-Tiefe der stehende Körper gebaut wurde -
@@ -410,7 +413,7 @@ func drop() -> float:
 ## Und wie tief sie im PARK stehen bleibt: auf der ANZEIGE-Tiefe - das ist das
 ## sichtbare Gruben-Bild, und es hängt nie an der Fahrt.
 func park_y() -> float:
-	return depth
+	return park_depth if park_depth > 0.0 and park_depth < depth else depth
 
 ## Der Weg zwischen Band-Ebene und Parkstand. Ohne bestellte Tieffahrt ist er null,
 ## dann fallen die beiden Ebenen zusammen wie eh und je.

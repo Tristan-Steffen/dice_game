@@ -345,7 +345,7 @@ func test_ware_roll_never_pays_a_blank():
 		for card in bet.reward_cards():
 			assert_false(card.is_blank_card(), "kein Rohling")
 
-## Größte Größe, die der Wert trägt; Anzahl = Wert / Preis, höchstens vier.
+## Größte Größe, die der Wert trägt; immer genau EINE Karte (Spieler-Entscheid 2026-12-01).
 func test_card_amount_rule():
 	var bet := _with("full_house", SideBet.Payout.PACKS, Pack.TYPE_MATERIAL)  # Ware $19
 	assert_eq(bet.reward_tier(), Pack.TIER_GROSS)
@@ -354,18 +354,18 @@ func test_card_amount_rule():
 	var runes := _with("two_pair", SideBet.Payout.PACKS, Pack.TYPE_DICE_MOD)  # Ware $10
 	assert_eq(runes.reward_label(), "1 Runen-Karte")
 	var ship := _with("shipment", SideBet.Payout.PACKS)  # Ware $38
-	assert_eq(ship.reward_label(), "2 Kolossale Zahlen-Karten")
+	assert_eq(ship.reward_label(), "1 Kolossale Zahlen-Karte")
 	var whale := _with("whale", SideBet.Payout.PACKS)  # Ware $94
-	assert_eq(whale.reward_count(), SideBet.MAX_REWARD_CARDS, "höchstens vier Karten")
+	assert_eq(whale.reward_count(), 1, "nie mehr als eine Karte")
 	var cards := ship.reward_cards()
-	assert_eq(cards.size(), 2)
+	assert_eq(cards.size(), 1)
 	for card in cards:
 		assert_eq(card.type, Pack.TYPE_NUMBER)
 		assert_eq(card.tier, Pack.TIER_KOLOSSAL)
 
 func test_multiplier_cards_follow_the_same_rule():
 	var bet := _with("full_house", SideBet.Payout.MULTIPLIER)  # Ware $19
-	assert_eq(bet.reward_label(), "2 Multiplikator-Karten")
+	assert_eq(bet.reward_label(), "1 Multiplikator-Karte")
 	for card in bet.reward_cards():
 		assert_true(card.is_multiplier())
 
@@ -379,7 +379,7 @@ func test_payout_factor_lifts_every_ware():
 	assert_eq(_with("jackpot", SideBet.Payout.MONEY).reward_label(2.0), "$30")
 	var cards := _with("full_house", SideBet.Payout.PACKS)
 	assert_eq(cards.reward_label(), "1 Kolossale Zahlen-Karte")
-	assert_eq(cards.reward_label(2.0), "2 Kolossale Zahlen-Karten", "mehr Karten")
+	assert_eq(cards.reward_label(2.0), "1 Kolossale Zahlen-Karte", "mehr Wert, trotzdem eine Karte")
 	var mats := _with("full_house", SideBet.Payout.PACKS, Pack.TYPE_MATERIAL)
 	assert_eq(mats.reward_label(2.0), "1 Kolossale Material-Karte", "eine größere Karte")
 	assert_eq(_with("feedback_loop", SideBet.Payout.ENERGY).reward_label(), "15 ⚡")
@@ -478,3 +478,25 @@ func test_every_template_has_a_short_goal():
 		assert_lte(bet.goal_text().length(), 34, "%s bleibt kurz (%s)" % [t["id"], bet.goal_text()])
 		assert_lt(bet.goal_text().length(), bet.description.length() + 1,
 			"%s: nie länger als der volle Satz" % t["id"])
+
+
+## Glück als Gewinn: der Wert geteilt durch LUCK_PRICE, mindestens 1, und die Buchung hebt das Glück.
+func test_a_luck_bet_pays_luck():
+	var bet := SideBet._from_template(SideBet.TEMPLATES[0], 3225)
+	bet.payout_kind = SideBet.Payout.LUCK
+	assert_eq(bet.reward_luck(), maxi(1, bet.payout_value() / SideBet.LUCK_PRICE))
+	assert_eq(bet.reward_label(), "+%d Glück" % bet.reward_luck())
+	var run := GameRun.new_run()
+	var before := run.luck
+	run._pay_side_bet(bet, 1.0)
+	assert_eq(run.luck, before + bet.reward_luck(), "das Glück ist gebucht")
+
+
+## Nebenwetten zahlen keine Pakete mehr, nur Einzelstücke (Spieler-Entscheid 2026-12-01).
+func test_side_bets_never_pay_packs():
+	for entry: Dictionary in SideBet.WARES:
+		assert_false(int(entry["kind"]) in [SideBet.Payout.CARD_PACK, SideBet.Payout.DICE_PACK],
+			"kein Paket im Gewinn-Katalog")
+	for i in 200:
+		var bet := SideBet._from_template(SideBet.TEMPLATES[i % SideBet.TEMPLATES.size()], 3225)
+		assert_lte(bet.reward_cards().size(), 1, "%s: höchstens eine Karte" % bet.id)

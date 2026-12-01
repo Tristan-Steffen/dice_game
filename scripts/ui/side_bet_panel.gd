@@ -58,7 +58,7 @@ const BAND_SHARE := 0.36
 const GOAL_STEPS: Array[float] = [4.0, 3.7, 3.4, 3.1, 2.8, 2.6, 2.4, 2.2, 2.0, 1.85,
 	1.7, 1.55, 1.4, 1.3, 1.2]
 ## Einsatz und Gewinn im Band, ebenfalls gemessen.
-const BAND_STEPS: Array[float] = [3.0, 2.6, 2.3, 2.1, 1.9, 1.7, 1.55, 1.4, 1.3, 1.2, 1.1, 1.0, 0.9]
+const BAND_STEPS: Array[float] = [4.2, 3.8, 3.4, 3.0, 2.6, 2.3, 2.1, 1.9, 1.7, 1.55, 1.4, 1.3, 1.2, 1.1, 1.0, 0.9]
 ## Der Einsatz nimmt höchstens diesen Anteil des Bands, der Rest gehört dem Gewinn.
 const STAKE_SHARE := 0.45
 const CHIP_SHARE := 0.5      # Durchmesser einer Chip-Scheibe je Bandhöhe
@@ -147,7 +147,8 @@ var _seat_notes: Array[Label] = []
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE  # die Setzen-Knöpfe fangen selbst
 	clip_contents = true  # nichts ragt über den Neon-Rahmen hinaus
-	add_theme_stylebox_override("panel", TableScreen.window_style())
+	# Kein Schirm hinter den drei Wett-Chips: sie stehen einzeln auf der Platine.
+	add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	resized.connect(_lay_counter)
 
 # --- Modus-Umschaltung (scene_root) --------------------------------------------
@@ -311,6 +312,8 @@ static func stake_tint(bet: SideBet) -> Color:
 
 static func prize_tint(bet: SideBet) -> Color:
 	match bet.payout_kind:
+		SideBet.Payout.LUCK:
+			return Color(DealClause.TAG_COLORS[DealClause.TAG_LUCK])
 		SideBet.Payout.MONEY:
 			return CasinoStyle.MONEY
 		SideBet.Payout.ENERGY:
