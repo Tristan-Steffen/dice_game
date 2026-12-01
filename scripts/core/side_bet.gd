@@ -747,9 +747,48 @@ func status_label(result: Dictionary) -> String:
 			return "Dublette!" if bool(result.get("combo_repeated", false)) else "verschieden"
 	return ""
 
+## Die Bedingung KURZ, für den Setzen-Knopf: [davor, Kern, danach]. Der Kern ist das,
+## woran man die Wette erkennt; der volle Satz bleibt description.
+func goal_parts() -> PackedStringArray:
+	match condition:
+		Condition.COMBO:
+			# "+" heißt "oder besser", wie bei den Punktzielen.
+			var more := "+" if description.contains("besser") else ""
+			return ["", DiceScoring.label_for(target_combo) + more, ""]
+		Condition.HAND_SCORE:
+			return ["", "%d+" % target, " Punkte in einer Hand"]
+		Condition.FIRST_HAND:
+			return ["", "%d+" % target, " Punkte in der ersten Hand"]
+		Condition.FEW_DICE:
+			return ["Höchstens ", "%d Würfel" % target, " nehmen"]
+		Condition.NO_FARKLE:
+			return ["", "Kein Fumble", ""]
+		Condition.OVERCHARGE:
+			return ["", "%d" % target, " Überladungs-Stufen"]
+		Condition.DISTINCT_COMBOS:
+			return ["", "%d" % target, " verschiedene Kombinationen"]
+		Condition.HAND_LIMIT:
+			return ["Höchstens ", "1 Hand" if target == 1 else "%d Hände" % target, ""]
+		Condition.COMEBACK:
+			return ["Sieg nach ", "Fumble", ""]
+		Condition.HIGH_DICE:
+			return ["Hand mit ", "%d× %d+" % [HIGH_DICE_MIN, HIGH_DICE_EYES], " Augen"]
+		Condition.CLEARED:
+			return ["", "Runde schaffen", ""]
+		Condition.MAX_HAND_DICE:
+			return ["Höchstens ", "%d Würfel" % target, " je Hand"]
+		Condition.FULL_HANDS:
+			return ["Jede Hand mit ", "%d Würfeln" % FULL_HAND_DICE, ""]
+		Condition.NO_REPEAT:
+			return ["", "Keine Kombination", " doppelt"]
+	return ["", description, ""]
+
+func goal_text() -> String:
+	return "".join(goal_parts())
+
 ## Die GEWINN-KARTEN samt Prägenetz, je Größe einmal gewürfelt und dann fest: die
-## Grube zeigt genau die Karten, die die Abrechnung gewährt. factor (Quotenbonus,
-## Hoher Tisch) hebt den Wert - mehr Karten oder eine größere.
+## Grube zeigt genau die Karten, die die Abrechnung gewährt. factor hebt den Wert -
+## mehr Karten oder eine größere.
 func reward_cards(factor: float = 1.0) -> Array[Pack]:
 	var out: Array[Pack] = []
 	match payout_kind:

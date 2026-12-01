@@ -171,20 +171,23 @@ func test_the_open_seat_carries_condition_and_trade():
 	await wait_frames(2)
 	assert_true(_block(0).visible, "das Angebot steht auf dem Knopf")
 	assert_false(_note(0).visible, "und noch kein Melder")
-	var goal: Label = _block(0).get_child(0)
-	var trade: Label = _block(0).get_child(1)
-	assert_eq(goal.text, offers[0].description, "oben die Bedingung")
-	assert_eq(trade.text, "%s → %s" % [offers[0].stake_label(), panel.prize_label(0)],
-		"darunter der Handel")
+	var goal: RichTextLabel = _block(0).get_node("Ziel")
+	var band: Control = _block(0).get_node("Handel")
+	assert_eq(goal.get_parsed_text(), offers[0].goal_text(), "oben die Bedingung, kurz")
+	assert_string_contains(goal.text, "[color=#%s]%s[/color]" % [
+		SideBetPanel.GOLD.to_html(false), offers[0].goal_parts()[1]], "ihr Kern steht in Gold")
+	assert_eq((band.get_node("Gewinn") as Label).text, panel.prize_label(0), "im Band der Gewinn")
+	assert_false((band.get_node("Einsatz") as Label).visible,
+		"der Einsatz steht nicht im Band, sondern im Einsatz-Modul des Wett-Chips")
+	assert_eq(panel.plot_state(0)["stake"], offers[0].stake_label(), "dorthin meldet ihn der Plot")
+	assert_gt(band.position.y, goal.position.y + goal.size.y - 0.5, "das Band liegt unter der Bedingung")
 
-## Die LÄNGSTE Bedingung des Katalogs (samt ihrem Handel) muß ungeschnitten auf den
-## Knopf - der Grad wird darum gemessen, nicht getippt. Geprüft wird jede Vorlage, und
-## zwar mit ihrem LÄNGSTEN Paket-Namen (Kolossal + Material, die längste Kombination
-## aus Pack.TIER_ADJECTIVES und TYPE_NAMES): seit die Pakete typisiert sind, wächst der
-## Handel mit der gewürfelten Sorte, und ein Zufallswurf wäre kein Beweis.
+## JEDE Bedingung des Katalogs muß ungeschnitten über das Band, Einsatz und Gewinn
+## hinein - die Grade werden gemessen, nicht getippt. Geprüft wird jede Vorlage mit
+## ihrem LÄNGSTEN Paket-Namen (Kolossal + Material).
 func test_every_condition_of_the_catalogue_fits_its_button():
 	var font := panel.get_theme_default_font()
-	var inner := panel._seat_inner()
+	var room := panel.goal_room()
 	var smallest := 999
 	var worst := ""
 	for t: Dictionary in SideBet.TEMPLATES:
@@ -195,25 +198,27 @@ func test_every_condition_of_the_catalogue_fits_its_button():
 			bet.payout_kind = SideBet.Payout.MULTIPLIER  # der längste Waren-Name
 		var bets: Array[SideBet] = [bet]
 		panel.open_betting(bets)
-		var goal: Label = panel._seat_goals[0]
-		var trade: Label = panel._seat_trades[0]
-		var gp := goal.get_theme_font_size("font_size")
-		var tp := trade.get_theme_font_size("font_size")
-		var block := ShopController.wrapped_height(font, goal.text, inner.x, gp, 0) \
-			+ ShopController.wrapped_height(font, trade.text, inner.x, tp, 0)
-		assert_lte(block, inner.y,
-			"%s: Bedingung und Handel passen ganz (%.1f von %.1f px)"
-				% [t["id"], block, inner.y])
+		var gp := panel._seat_goals[0].get_theme_font_size("normal_font_size")
+		assert_lte(ShopController.wrapped_height(font, bet.goal_text(), room.x, gp, 0), room.y,
+			"%s: die Bedingung paßt über das Band" % t["id"])
+		_assert_band_fits(String(t["id"]))
 		if gp < smallest:
 			smallest = gp
 			worst = String(t["id"])
-	assert_gte(smallest, 12, "und keine schrumpft unter die Lesbarkeit (%s: %d px)"
+	assert_gte(smallest, 20, "und keine schrumpft unter die Lesbarkeit (%s: %d px)"
 		% [worst, smallest])
 
-## Auch der längste WÜRFEL-Gewinn (Name samt Seele) paßt neben die längste Bedingung.
-func test_the_longest_die_prize_fits_its_button():
+func _assert_band_fits(id: String) -> void:
 	var font := panel.get_theme_default_font()
-	var inner := panel._seat_inner()
+	var band: Control = panel._seat_bands[0]
+	var prize: Label = panel._seat_prizes[0]
+	var pp := prize.get_theme_font_size("font_size")
+	assert_lte(ShopController.wrapped_height(font, prize.text, prize.size.x, pp, 0),
+		band.size.y + 0.5, "%s: der Gewinn paßt (%s)" % [id, prize.text])
+	assert_lte(prize.position.x + prize.size.x, band.size.x + 0.5, "%s: nichts ragt aus dem Band" % id)
+
+## Auch der längste WÜRFEL-Gewinn (Name samt Seele) paßt ins Band.
+func test_the_longest_die_prize_fits_its_button():
 	for t: Dictionary in SideBet.TEMPLATES:
 		if t["id"] != "upper_class":
 			continue
@@ -225,13 +230,7 @@ func test_the_longest_die_prize_fits_its_button():
 		bet._die_rarity = DiceOffer.bet_soul_rarity(bet.payout_value())
 		var bets: Array[SideBet] = [bet]
 		panel.open_betting(bets)
-		var goal: Label = panel._seat_goals[0]
-		var trade: Label = panel._seat_trades[0]
-		var block := ShopController.wrapped_height(font, goal.text, inner.x,
-			goal.get_theme_font_size("font_size"), 0)
-		block += ShopController.wrapped_height(font, trade.text, inner.x,
-			trade.get_theme_font_size("font_size"), 0)
-		assert_lte(block, inner.y, "Würfel-Gewinn paßt (%s)" % trade.text)
+		_assert_band_fits("upper_class")
 
 ## Gesetzt wird der Sitz zur Fassung und tauscht sein Angebot gegen den MELDER:
 ## Bedingung plus Live-Stand, an der Plot-UNTERKANTE - dort, wo ein oben stehender
@@ -244,8 +243,10 @@ func test_a_placed_seat_swaps_its_offer_for_the_meter_line():
 	await wait_frames(2)
 	assert_false(_block(2).visible, "das Angebot ist fort")
 	assert_true(_note(2).visible, "und der Melder steht")
-	assert_true(_note(2).text.begins_with(offers[2].description),
+	assert_true(_note(2).text.begins_with(offers[2].goal_text()),
 		"er nennt die Bedingung (%s)" % _note(2).text)
+	assert_false(_note(2).text.contains("Einsatz"),
+		"den Geld-Einsatz zeigen die Chips im Halter, nicht der Text (%s)" % _note(2).text)
 	var seat: Button = panel.bet_buttons[2]
 	assert_almost_eq(_note(2).anchor_top, 1.0, 0.0001, "er hängt an der Unterkante")
 	assert_gt(_note(2).position.y, seat.size.y * 0.5,
@@ -311,9 +312,40 @@ func test_the_meter_line_is_tinted_by_the_live_state():
 	assert_eq(panel.meter_tint(0), SideBetPanel.GREEN, "erfüllt")
 	panel.update_progress({"best_hand_score": 200, "dice_taken": 30})
 	assert_eq(panel.meter_tint(1), SideBetPanel.RED, "gescheitert")
-	assert_true(panel.meter_line(1).begins_with(offers[1].description))
-	assert_true(panel.meter_line(1).ends_with(offers[1].status_label(
-		{"best_hand_score": 200, "dice_taken": 30})), "Bedingung UND Stand")
+	assert_true(panel.meter_line(1).begins_with(offers[1].goal_text()))
+	assert_string_contains(panel.meter_line(1), offers[1].status_label(
+		{"best_hand_score": 200, "dice_taken": 30}), "Bedingung UND Stand")
+	assert_false(panel.meter_line(1).contains("Einsatz"), "Geld steht im Halter, nicht im Text")
+
+## Ein Einsatz, der NICHT als Chips im Halter steht, bleibt im Melder genannt.
+func test_a_pack_stake_stays_named_in_the_meter_line():
+	var offers := _offers(["pawn", "two_pair", "big_hand"])
+	offers[0].stake_pack_type = Pack.TYPE_NUMBER
+	panel.open_betting(offers)
+	panel._stake_texts[0] = offers[0].stake_label()
+	panel.placed[0] = true
+	assert_false(panel.meter_line(0).contains("Einsatz"), "der Melder nennt keinen Einsatz mehr")
+	assert_eq(panel.plot_state(0)["stake"], offers[0].stake_label(), "das Preisfenster trägt ihn weiter")
+
+## Der Körper des Plots liest seinen Zustand hier: Angebot bernstein, gesetzt hält er den
+## Einsatz, verloren gibt er ihn frei.
+func test_the_plot_state_feeds_the_bet_chip():
+	var offers := _offers(["big_hand", "economist", "two_pair"])
+	offers[0].target = 100
+	panel.open_betting(offers)
+	assert_eq(panel.plot_state(0)["tone"], SideBetPanel.OFFER_TONE, "das Angebot ruft")
+	assert_false(panel.plot_state(0)["holds"], "und hält noch nichts")
+	panel._on_bet_pressed(0)
+	panel._on_bet_pressed(1)
+	panel.update_progress({"best_hand_score": 50, "dice_taken": 0})
+	assert_eq(panel.plot_state(0)["tone"], SideBetPanel.RUNNING_TONE, "gesetzt und offen")
+	assert_almost_eq(float(panel.plot_state(0)["share"]), 0.5, 0.001, "halber Stand")
+	assert_true(panel.plot_state(0)["holds"], "der Einsatz steht im Halter")
+	panel.update_progress({"best_hand_score": 50, "dice_taken": 30})
+	assert_eq(panel.plot_state(1)["tone"], SideBetPanel.RED, "gerissen")
+	assert_false(panel.plot_state(1)["holds"], "und der Halter gibt den Einsatz frei")
+	panel.set_lifecycle(SideBetPanel.STAGE_ROUND, _bets([offers[0]]), _bets([]), _bets([]))
+	assert_false(panel.plot_state(0)["holds"], "erfüllt nimmt das Haus den Einsatz")
 
 # --- Der SITZ auf dem Plot -------------------------------------------------------
 # Der GEWINN ist das Einzige, was dort je steht - vom Einsatz bleibt nichts und die

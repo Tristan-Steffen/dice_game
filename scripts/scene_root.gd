@@ -587,6 +587,14 @@ var _bet_parked: Dictionary = {}
 ## Der gelandete EINSATZ, den die Sektion ihres Plots gleich SCHLUCKT (Plot-Index ->
 ## Wurfkörper). Vom Einsatz bleibt danach nichts liegen.
 var _bet_swallow: Dictionary = {}
+## Die Körper der Wett-Chips (einer je Plot) und der Geld-Einsatz, der in ihrem Halter
+## steht, bis die Wette entschieden ist: Plot -> Array der Chip-Körper.
+var bet_chip_bodies: Array[BetChipBody] = []
+var _bet_held: Dictionary = {}
+const BET_HOLD_SET_TIME := 0.15
+## Luft zwischen Halter und dem Stahlrahmen der Wurfgrube, der über ihr Fenster ragt.
+const BET_HOLDER_CLEAR_WORLD := 1.3
+const BET_HOLD_SINK_TIME := 0.35
 ## Wo die Timeline gerade steht (die Regel dazu gehört dem Fenster,
 ## SideBetPanel.counter_lies): nichts, die offene Wettannahme, die laufende Runde
 ## oder in der Abrechnung allein die Gewinne.
@@ -1155,7 +1163,11 @@ func _setup_table_screen() -> void:
 		* (table_screen.cluster_anchor_rect.size.x / 100.0) * WETTEN_ROOM
 	# Nie höher als die Grube — der Tresen ist ihr Beiwerk, kein Turm.
 	win_size.y = minf(win_size.y, pit_r.size.y)
-	var win_pos := Vector2(pit_r.end.x + TableScreen.PIT_SIDE_GAP,
+	# Links neben jedem Wett-Chip steht sein Einsatz-Halter: der Tresen rückt um ihn
+	# nach rechts, und alles rechts von ihm rückt mit.
+	var holder_room := maxf((BetChipBody.reach() + BET_HOLDER_CLEAR_WORLD) * ppw
+		- win_size.x * SideBetPanel.MARGIN_UNITS / SideBetPanel.UNIT_DIV, 0.0)
+	var win_pos := Vector2(pit_r.end.x + TableScreen.PIT_SIDE_GAP + holder_room,
 		pit_r.end.y - win_size.y)
 	table_screen.place_side_bet_window(Rect2(win_pos, win_size))
 	_setup_side_bets_zoom()
@@ -2278,6 +2290,15 @@ func _on_side_bet_placed(index: int) -> void:
 	# Das Maß des Einsatzes wird JETZT genommen - bei der Landung steht der nächste
 	# Zahlplan längst woanders, und der Schacht muß den ganzen Stapel schlucken.
 	var stake_high := _bet_stake_height(bet, _pending_bet_chips)
+	# Geld wandert in den HALTER und bleibt dort stehen, bis die Wette entschieden ist.
+	if bet.stake_kind == SideBet.Stake.MONEY and index < bet_chip_bodies.size():
+		_throw_bet_stake(bet, _pending_bet_packs, _pending_bet_chips,
+			_bet_seat_at(index), func(landed: Array) -> void:
+				_hold_bet_stake(index, landed)
+				_sfx(&"bet_place")
+				_write_bet_counter(ShopController.GRADE_RISE, true)
+				panel.glow_bet(index, glow_color), bet_chip_bodies[index])
+		return
 	_throw_bet_stake(bet, _pending_bet_packs, _pending_bet_chips,
 		_bet_seat_at(index), func(landed: Array) -> void:
 			# Der Stapel steht: jetzt SCHLUCKT ihn die Sektion, und der Gewinn kommt
@@ -6578,6 +6599,77 @@ func _release_bet_bodies(bodies: Array) -> void:
 			(_bet_leaving[spot] as Array).erase(body)
 		_free_bet_body(body)
 
+## Die gelandeten Chips stellen sich hochkant in den Halter ihres Wett-Chips.
+func _hold_bet_stake(spot: int, landed: Array) -> void:
+	_release_bet_stake(spot, true)
+	if spot < 0 or spot >= bet_chip_bodies.size() or landed.is_empty():
+		for body: Variant in landed:
+			_free_bet_body(body)
+		return
+	var holder := bet_chip_bodies[spot]
+	var held: Array = []
+	for i in landed.size():
+		var body: Node3D = landed[i]
+		if body == null or not is_instance_valid(body):
+			continue
+		held.append(body)
+		var seat := holder.chip_transform(i, landed.size())
+		var tween := body.create_tween().set_parallel(true)
+		tween.tween_property(body, "global_position", seat.origin, BET_HOLD_SET_TIME)
+		tween.tween_property(body, "quaternion", seat.basis.get_rotation_quaternion(),
+			BET_HOLD_SET_TIME)
+	_bet_held[spot] = held
+
+## Der Halter gibt den Einsatz frei: er sinkt in den Tisch. hard = sofort fort.
+func _release_bet_stake(spot: int, hard := false) -> void:
+	if not _bet_held.has(spot):
+		return
+	var held: Array = _bet_held[spot]
+	_bet_held.erase(spot)
+	for body: Variant in held:
+		if body == null or not is_instance_valid(body):
+			continue
+		if hard:
+			_free_bet_body(body)
+			continue
+		var node: Node3D = body
+		var tween := node.create_tween()
+		tween.tween_property(node, "global_position:y",
+			node.global_position.y - ChipStackView.CHIP_RADIUS * 2.2, BET_HOLD_SINK_TIME) \
+			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+		tween.tween_callback(_free_bet_body.bind(node))
+
+## Je Bild: die Körper der Wett-Chips stellen, ihren Zustand schreiben und einen
+## Einsatz freigeben, sobald seine Wette entschieden ist - gefragt wird der ZUSTAND.
+func _sync_bet_chips() -> void:
+	var panel := _side_bet_panel()
+	if panel == null or table_screen == null or not panel.counter_laid_out():
+		return
+	if bet_chip_bodies.is_empty():
+		for rect in panel.counter_rects():
+			var a := table_screen.pixel_to_world(rect.position)
+			var b := table_screen.pixel_to_world(rect.end)
+			var body := BetChipBody.new()
+			add_child(body)
+			body.setup(Vector3((a.x + b.x) * 0.5, 0.0, (a.z + b.z) * 0.5),
+				Vector2(absf(a.z - b.z), absf(a.x - b.x)))
+			bet_chip_bodies.append(body)
+	var shown := _bet_counter_visible()
+	for i in bet_chip_bodies.size():
+		var state := panel.plot_state(i)
+		bet_chip_bodies[i].visible = shown
+		bet_chip_bodies[i].set_state(state["tone"], float(state["share"]))
+		bet_chip_bodies[i].set_stake(String(state["stake"]), state["stake_tone"])
+		# die Mulde des Halters steht nur, solange sein Körper steht
+		if shown:
+			table_screen.set_lift_pit(TableScreen.PIT_BET_HOLDER0 + i,
+				bet_chip_bodies[i].holder_center(), bet_chip_bodies[i].holder_hole(),
+				BetChipBody.CORNER * 0.5 * table_screen.pixels_per_world())
+		else:
+			table_screen.clear_pit(TableScreen.PIT_BET_HOLDER0 + i)
+		if _bet_held.has(i) and not bool(state["holds"]):
+			_release_bet_stake(i, not shown)
+
 ## Der gelandete EINSATZ, den keine Fahrt mehr schluckt: er gehört ab der Landung der
 ## Maschine, also verschwindet er mit ihr - liegen bleiben darf er nie.
 func _drop_bet_swallow() -> void:
@@ -6867,6 +6959,8 @@ func _drop_bet_bodies() -> void:
 	_bet_seats.clear()
 	_bet_parked.clear()
 	_drop_bet_swallow()
+	for spot: int in _bet_held.keys():
+		_release_bet_stake(spot, true)
 	_bet_pending_rise = false
 	_bet_won.clear()
 	_bet_fulfilled.clear()
@@ -7456,7 +7550,8 @@ func _bet_stake_pack_anchors(bet: SideBet) -> Array[Vector2]:
 ## Stapel VOLL steht, bekommt on_land die gelandeten Körper - und die Sektion senkt
 ## sie ein. Liefert die Laufzeit der Salve.
 func _throw_bet_stake(bet: SideBet, pack_anchors: Array[Vector2],
-		chips: Array[int], seat: Vector3, on_land: Callable) -> float:
+		chips: Array[int], seat: Vector3, on_land: Callable,
+		holder: BetChipBody = null) -> float:
 	if table_screen == null or not _bet_counter_visible():
 		on_land.call([] as Array)
 		return 0.0
@@ -7485,9 +7580,12 @@ func _throw_bet_stake(bet: SideBet, pack_anchors: Array[Vector2],
 		_:
 			var bodies := _throw_chip_bodies(chips)
 			for i in bodies.size():
+				var to := seat + Vector3.UP * (BetPrizeView.FLOOR_CLEAR
+					+ ChipStackView.stack_lift(i))
+				if holder != null:
+					to = holder.chip_seat(i, bodies.size()) + Vector3.UP * ChipStackView.CHIP_RADIUS
 				entries.append({"body": bodies[i], "from": _treasure_throw_point(chips[i]),
-					"to": seat + Vector3.UP * (BetPrizeView.FLOOR_CLEAR
-						+ ChipStackView.stack_lift(i))})
+					"to": to})
 	return _throw_bodies(entries, on_land, true)
 
 # --- Griff und Beschriftung in der Auslage -------------------------------------
@@ -7502,6 +7600,7 @@ func _sync_vitrine_hover() -> void:
 	_sync_shop_pack_visibility()
 	_sync_shop_pack_hover()
 	_sync_bet_counter()
+	_sync_bet_chips()
 	_sync_payout_bodies()
 
 func _secret_window() -> SecretShopView:

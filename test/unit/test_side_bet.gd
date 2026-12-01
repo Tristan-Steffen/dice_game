@@ -466,3 +466,15 @@ func test_tax_and_energy_stake_labels():
 	assert_eq(_bet("dice_toll").stake_label(), "$1 je Würfel")
 	assert_eq(_bet("feedback_loop").stake_label(), "4 ⚡")
 	assert_eq(_bet("table_fee").stake_label(2.0), "$6 je Hand", "Wettsteuer verdoppelt auch die Gebühr")
+
+
+## Der Setzen-Knopf nennt die Bedingung KURZ: jede Vorlage hat einen Kern und bleibt knapp.
+func test_every_template_has_a_short_goal():
+	for t: Dictionary in SideBet.TEMPLATES:
+		var bet := SideBet._from_template(t, 3225)
+		var parts := bet.goal_parts()
+		assert_eq(parts.size(), 3, "%s: davor, Kern, danach" % t["id"])
+		assert_ne(parts[1], "", "%s hat einen Kern" % t["id"])
+		assert_lte(bet.goal_text().length(), 34, "%s bleibt kurz (%s)" % [t["id"], bet.goal_text()])
+		assert_lt(bet.goal_text().length(), bet.description.length() + 1,
+			"%s: nie länger als der volle Satz" % t["id"])

@@ -1,9 +1,9 @@
 class_name SideBetPanel
 extends Panel
 ## Tisch-Fenster rechts vom Würfelbecher: DIE DREI KNÖPFE, sonst nichts. Vor der
-## Annahme trägt ein Knopf die Bedingung und den Handel, danach ist er die FASSUNG
-## seines Stellplatzes und trägt an dessen Unterkante seinen MELDER. Platzieren
-## mutiert den Zustand über GameRun.
+## Annahme trägt ein Knopf die Bedingung GROSS und darunter das HANDELS-BAND (Einsatz
+## links, Gewinn rechts), danach ist er die FASSUNG seines Stellplatzes und trägt an
+## dessen Unterkante seinen MELDER samt Einsatz. Platzieren mutiert über GameRun.
 
 ## Nach dem Platzieren einer Wette - scene_root aktualisiert ggf. die Anzeige.
 signal changed
@@ -52,15 +52,21 @@ func _unit() -> float:
 const SEAT_PAD_X_UNITS := 1.4
 const SEAT_PAD_Y_UNITS := 0.8
 
-## Die Grad-Leiter des Setzen-Knopfs: Bedingung UND Handel müssen ganz auf den Plot,
-## also wird der größte Grad genommen, bei dem beide hineinbrechen - die längste
-## Bedingung des Katalogs ragte sonst aus dem Knopf.
-const SEAT_STEPS: Array[float] = [2.4, 2.2, 2.0, 1.85, 1.7, 1.55, 1.4, 1.3, 1.2, 1.1,
-	1.0, 0.9, 0.8]
-## Die Bedingung steht GROSS — sie sagt, was zu tun ist.
-const SEAT_GOAL_GAIN := 1.3
-## Der Handel steht eine Spur kleiner als die Bedingung: er ist der Preis.
-const SEAT_TRADE_GAIN := 1.15
+## Das HANDELS-BAND an der Unterkante des Knopfs: dieser Anteil des Plots.
+const BAND_SHARE := 0.36
+## Die Bedingung steht so GROSS, wie sie über dem Band hineinbricht (gemessen).
+const GOAL_STEPS: Array[float] = [4.0, 3.7, 3.4, 3.1, 2.8, 2.6, 2.4, 2.2, 2.0, 1.85,
+	1.7, 1.55, 1.4, 1.3, 1.2]
+## Einsatz und Gewinn im Band, ebenfalls gemessen.
+const BAND_STEPS: Array[float] = [3.0, 2.6, 2.3, 2.1, 1.9, 1.7, 1.55, 1.4, 1.3, 1.2, 1.1, 1.0, 0.9]
+## Der Einsatz nimmt höchstens diesen Anteil des Bands, der Rest gehört dem Gewinn.
+const STAKE_SHARE := 0.45
+const CHIP_SHARE := 0.5      # Durchmesser einer Chip-Scheibe je Bandhöhe
+const CHIP_STEP := 0.42      # Versatz der nächsten Scheibe je Durchmesser
+const CHIP_LIMIT := 5
+## Deckender Grund des Knopfs - Schrift auf Glas liest aus der Ferne nicht.
+const GROUND := Color(0.02, 0.022, 0.045)
+const BAND_GROUND := Color(0.055, 0.06, 0.11)
 
 ## Die MELDER-Zeile der Fassung liegt an der Plot-UNTERKANTE: darüber steht der
 ## Gewinn, und was er deckt, ist verloren. Ihr Band ist dieser Anteil des Plots.
@@ -121,11 +127,18 @@ var _result: Dictionary = {}
 ## Die SITZE des Tresens (einer je Angebot). Sie SIND die Setzen-Knöpfe
 ## (bet_buttons zeigt auf dieselben).
 var _counter: Control
-## Je Sitz sein ANGEBOT: der Block aus Bedingung und Handel. Er ist fort, sobald der
+## Je Sitz sein ANGEBOT: die Bedingung über dem Handels-Band. Es ist fort, sobald der
 ## Sitz zur Fassung wird - unter einem Körper steht kein Angebot mehr.
 var _seat_offers: Array[Control] = []
-var _seat_goals: Array[Label] = []
-var _seat_trades: Array[Label] = []
+var _seat_goals: Array[RichTextLabel] = []
+var _seat_bands: Array[Panel] = []
+var _seat_chips: Array[Control] = []
+var _seat_stakes: Array[Label] = []
+var _seat_arrows: Array[Label] = []
+var _seat_prizes: Array[Label] = []
+## Was eine gesetzte Wette gekostet hat, wie der Knopf es nannte: der Melder trägt es
+## weiter, damit der Einsatz nicht vergessen wird.
+var _stake_texts: Dictionary = {}
 ## Und je Sitz sein MELDER an der Plot-Unterkante: Bedingung plus Live-Stand, getönt
 ## nach live_state. Über einer offenen Grube schneidet der Shader ihn weg - dort
 ## übernimmt der Gruben-Schirm.
@@ -146,6 +159,7 @@ func open_betting(new_offers: Array[SideBet]) -> void:
 	placed.resize(offers.size())
 	placed.fill(false)
 	bet_glow.clear()
+	_stake_texts.clear()
 	_lay_counter()
 
 ## Schließt den Wett-Modus (erster Wurf) - ab jetzt nur noch Melder.
@@ -184,7 +198,44 @@ func meter_line(index: int) -> String:
 		return ""
 	var bet := offers[index]
 	var stand := bet.status_label(_result)
-	return bet.description if stand == "" else "%s  %s" % [bet.description, stand]
+	# Die Kombi-Wette nennt im Stand ihren Kern noch einmal - einmal genügt.
+	stand = stand.trim_prefix(bet.goal_parts()[1].trim_suffix("+")).strip_edges()
+	var line := bet.goal_text() if stand == "" else "%s  %s" % [bet.goal_text(), stand]
+	return line
+
+const OFFER_TONE := Color("#ffb347")
+const RUNNING_TONE := Color("#8be9fd")
+
+## Was der KÖRPER eines Plots zeigt: tone = Zustandsfarbe (Alpha 0 = dunkel), share = Stand
+## 0..1, holds = der Geld-Einsatz steht noch im Halter, stake = der Einsatz im Preisfenster
+## (rot, solange er nicht bezahlbar ist; nach dem Setzen, was er gekostet hat).
+func plot_state(index: int) -> Dictionary:
+	var out := {"tone": Color(0, 0, 0, 0), "share": 0.0, "holds": false, "stake": "",
+		"stake_tone": MUTED_COLOR}
+	if index < 0 or index >= offers.size() or offers[index] == null:
+		return out
+	var bet := offers[index]
+	out["stake_tone"] = stake_tint(bet)
+	if index >= placed.size() or not placed[index]:
+		if mode == Mode.BETTING:
+			out["tone"] = OFFER_TONE
+			out["stake"] = bet.stake_label(run.side_bet_stake_factor() if run != null else 1.0)
+			if run == null or not run.can_place_side_bet(bet):
+				out["stake_tone"] = CasinoStyle.RED
+		return out
+	out["stake"] = String(_stake_texts.get(index, bet.stake_label()))
+	var live := bet.live_state(_result)
+	var lost := bet.voided or failed.has(bet) or live == SideBet.Live.FAILED
+	var done := fulfilled.has(bet) or won.has(bet)
+	if lost:
+		out["tone"] = RED
+	elif done or live == SideBet.Live.ON_TRACK:
+		out["tone"] = GREEN
+	else:
+		out["tone"] = RUNNING_TONE
+	out["share"] = 1.0 if done else (0.0 if lost else bet.progress_fraction(_result))
+	out["holds"] = not lost and not fulfilled.has(bet) and stage != STAGE_WON
+	return out
 
 ## Über einer OFFENEN Grube SCHWEIGT der Sitz: dort trägt der SCHIRM dieselbe Zeile,
 ## und die gesenkte Plattform zeigt das Display ihres Plots ein zweites Mal (der
@@ -239,7 +290,7 @@ func meter_tint(index: int) -> Color:
 
 ## Bezahlbarkeit auf dem Setzen-Knopf: rot heißt "der Einsatz reicht nicht" -
 ## dieselbe Grammatik wie die Preiszeile im Laden (ShopController.price_tint). Rot
-## wird der HANDEL, denn er nennt den Preis.
+## wird allein der EINSATZ, denn er nennt den Preis.
 ## can_place_side_bet entscheidet allein; Steuerwetten kosten beim Platzieren
 ## nichts und werden darum nie rot.
 func _sync_affordability(index: int, bet: SideBet) -> void:
@@ -247,7 +298,24 @@ func _sync_affordability(index: int, bet: SideBet) -> void:
 	var short := run == null or not run.can_place_side_bet(bet)
 	button.disabled = short
 	_style_button(button, CasinoStyle.RED if short else payout_accent(bet))
-	_seat_trades[index].modulate = CasinoStyle.RED if short else GOLD
+	_seat_stakes[index].modulate = CasinoStyle.RED if short else stake_tint(bet)
+
+## Der Einsatz in der Farbe seiner Währung: Geld grün, Energie violett, Ware weiß.
+static func stake_tint(bet: SideBet) -> Color:
+	match bet.stake_kind:
+		SideBet.Stake.PACKS:
+			return TEXT_COLOR
+		SideBet.Stake.ENERGY:
+			return ENERGY_COLOR
+	return CasinoStyle.MONEY
+
+static func prize_tint(bet: SideBet) -> Color:
+	match bet.payout_kind:
+		SideBet.Payout.MONEY:
+			return CasinoStyle.MONEY
+		SideBet.Payout.ENERGY:
+			return ENERGY_COLOR
+	return GOLD
 
 ## Knopffarbe verrät die Wett-Sorte: Bargeld gold, Energie cyan, alle Ware grün.
 static func payout_accent(bet: SideBet) -> Color:
@@ -277,6 +345,7 @@ func _on_bet_pressed(index: int) -> void:
 	if not run.can_place_side_bet(offers[index]):
 		return
 	bet_selected.emit(index)  # scene_root: Geld-Licht unterdrücken, Wurfgut merken
+	_stake_texts[index] = offers[index].stake_label(run.side_bet_stake_factor())
 	run.place_side_bet(offers[index])
 	placed[index] = true
 	_lay_counter()
@@ -419,7 +488,11 @@ func _lay_counter() -> void:
 		bet_buttons.clear()
 		_seat_offers.clear()
 		_seat_goals.clear()
-		_seat_trades.clear()
+		_seat_bands.clear()
+		_seat_chips.clear()
+		_seat_stakes.clear()
+		_seat_arrows.clear()
+		_seat_prizes.clear()
 		_seat_notes.clear()
 		for i in OFFER_COUNT:
 			_counter.add_child(_build_seat(i))
@@ -429,12 +502,13 @@ func _lay_counter() -> void:
 	for i in mini(bet_buttons.size(), rects.size()):
 		bet_buttons[i].position = rects[i].position
 		bet_buttons[i].size = rects[i].size
-		var block := _seat_offers[i]
-		block.offset_left = pad.x
-		block.offset_right = -pad.x
-		block.offset_top = pad.y
-		block.offset_bottom = -pad.y
-		block.add_theme_constant_override("separation", int(u * 0.7))
+		var band_high := rects[i].size.y * BAND_SHARE
+		var rim := maxf(u * 0.25, 2.0)
+		_seat_goals[i].position = pad
+		_seat_goals[i].size = Vector2(rects[i].size.x - pad.x * 2.0,
+			rects[i].size.y - band_high - pad.y * 1.5)
+		_seat_bands[i].position = Vector2(rim, rects[i].size.y - band_high)
+		_seat_bands[i].size = Vector2(rects[i].size.x - rim * 2.0, band_high - rim)
 		# Der Melder hängt an der UNTERKANTE des Plots, nicht an der Blockmitte.
 		var note := _seat_notes[i]
 		note.offset_left = pad.x
@@ -443,24 +517,48 @@ func _lay_counter() -> void:
 		note.offset_bottom = -pad.y
 	_sync_seats()
 
-## EIN Sitz: der Knopf selbst, darin sein ANGEBOT (Bedingung über Handel) und, an der
-## Plot-Unterkante, sein MELDER. Beide fangen nichts ab - der Klick gehört dem Knopf.
+## EIN Sitz: der Knopf selbst, darin sein ANGEBOT (Bedingung über dem Handels-Band)
+## und, an der Plot-Unterkante, sein MELDER. Nichts davon fängt ab - der Klick gehört
+## dem Knopf.
 func _build_seat(index: int) -> Button:
 	var button := Button.new()
 	button.name = "Sitz%d" % index
 	button.focus_mode = Control.FOCUS_NONE
 	button.clip_text = true
 	button.pressed.connect(_on_bet_pressed.bind(index))
-	var block := VBoxContainer.new()
+	var block := Control.new()
 	block.name = "Angebot"
 	block.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	block.alignment = BoxContainer.ALIGNMENT_CENTER
 	block.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	button.add_child(block)
-	var goal := _wrapped_label(TEXT_COLOR)
+	var goal := RichTextLabel.new()
+	goal.name = "Ziel"
+	goal.bbcode_enabled = true
+	goal.scroll_active = false
+	goal.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	goal.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	goal.add_theme_color_override("default_color", TEXT_COLOR)
 	block.add_child(goal)
-	var trade := _wrapped_label(GOLD)
-	block.add_child(trade)
+	var band := Panel.new()
+	band.name = "Handel"
+	band.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	block.add_child(band)
+	var chips := Control.new()
+	chips.name = "Chips"
+	chips.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	band.add_child(chips)
+	var stake := CasinoStyle.label("", 10.0, CasinoStyle.MONEY)
+	stake.name = "Einsatz"
+	stake.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	band.add_child(stake)
+	var arrow := CasinoStyle.label("→", 10.0, MUTED_COLOR, HORIZONTAL_ALIGNMENT_CENTER)
+	arrow.name = "Pfeil"
+	arrow.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	band.add_child(arrow)
+	var prize := _wrapped_label(GOLD)
+	prize.name = "Gewinn"
+	prize.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	band.add_child(prize)
 	var note := _wrapped_label(MUTED_COLOR)
 	note.name = "Melder"
 	note.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
@@ -474,7 +572,11 @@ func _build_seat(index: int) -> Button:
 	bet_buttons.append(button)
 	_seat_offers.append(block)
 	_seat_goals.append(goal)
-	_seat_trades.append(trade)
+	_seat_bands.append(band)
+	_seat_chips.append(chips)
+	_seat_stakes.append(stake)
+	_seat_arrows.append(arrow)
+	_seat_prizes.append(prize)
 	_seat_notes.append(note)
 	return button
 
@@ -508,10 +610,15 @@ func _sync_seats() -> void:
 		# Deal-Faktoren gehören auf den Sitz: sonst verspricht er einen Preis, den
 		# die Buchung nicht einhält (Quotenpaket).
 		var stake_factor := run.side_bet_stake_factor() if run != null else 1.0
-		_seat_goals[i].text = bet.description
-		_seat_trades[i].text = "%s → %s" % [bet.stake_label(stake_factor),
-			prize_label(i)]
-		_fit_seat(i, u, inner)
+		var parts := bet.goal_parts()
+		_seat_goals[i].text = "[center]%s[color=#%s]%s[/color]%s[/center]" % [
+			parts[0], GOLD.to_html(false), parts[1], parts[2]]
+		_seat_stakes[i].text = bet.stake_label(stake_factor)
+		_seat_prizes[i].text = prize_label(i)
+		_seat_prizes[i].modulate = prize_tint(bet)
+		_seat_bands[i].add_theme_stylebox_override("panel", _band_box(u))
+		_lay_chips(i, bet, stake_factor)
+		_fit_seat(i, u)
 		_sync_affordability(i, bet)  # stellt Grund, Saum und Bezahlbarkeit
 
 ## Der Textraum EINES Sitzes: der Plot abzüglich seiner Ränder. Gerechnet, nicht
@@ -522,27 +629,88 @@ func _seat_inner() -> Vector2:
 	return Vector2(maxf(plot.x - u * SEAT_PAD_X_UNITS * 2.0, u),
 		maxf(plot.y - u * SEAT_PAD_Y_UNITS * 2.0, u))
 
-## Der größte Grad, bei dem Bedingung UND Handel ganz auf den Knopf passen.
-func _fit_seat(index: int, u: float, inner: Vector2) -> void:
-	var goal := _seat_goals[index]
-	var trade := _seat_trades[index]
-	var font := goal.get_theme_default_font()
-	var gap := float(_seat_offers[index].get_theme_constant("separation"))
-	# Der Zeilenabstand des Labels gehört in die Messung: ohne ihn untermißt der
-	# gemessene Block, und die letzte Zeile fällt aus der Fassung.
-	var lead := goal.get_theme_constant("line_spacing")
-	var grade: float = SEAT_STEPS[SEAT_STEPS.size() - 1]
-	for step in SEAT_STEPS:
-		var goal_px := maxi(8, int(u * step * SEAT_GOAL_GAIN))
-		var trade_px := maxi(8, int(u * step * SEAT_TRADE_GAIN))
-		var block := ShopController.wrapped_height(font, goal.text, inner.x, goal_px, lead) \
-			+ ShopController.wrapped_height(font, trade.text, inner.x, trade_px, lead) + gap
-		if block <= inner.y:
-			grade = step
+## Ein Geld-Einsatz liegt als Chip-Scheiben in seinen echten Stückelungen im Band.
+func _lay_chips(index: int, bet: SideBet, factor: float) -> void:
+	var host := _seat_chips[index]
+	for child in host.get_children():
+		host.remove_child(child)
+		child.queue_free()
+	if bet.stake_kind != SideBet.Stake.MONEY:
+		return
+	var values := ChipStackView.split_greedy(SideBet.scaled(bet.stake, factor))
+	var disc := _seat_bands[index].size.y * CHIP_SHARE
+	for i in mini(values.size(), CHIP_LIMIT):
+		var chip := Panel.new()
+		chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		chip.position = Vector2(float(i) * disc * CHIP_STEP, 0.0)
+		chip.size = Vector2(disc, disc)
+		var box := StyleBoxFlat.new()
+		box.bg_color = ChipStackView.denomination_color(values[i])
+		box.set_corner_radius_all(int(disc * 0.5))
+		box.border_color = GROUND
+		box.set_border_width_all(maxi(1, int(disc * 0.08)))
+		chip.add_theme_stylebox_override("panel", box)
+		host.add_child(chip)
+
+## Wie breit die Chip-Reihe eines Sitzes liegt.
+func chips_width(index: int) -> float:
+	var count := _seat_chips[index].get_child_count()
+	if count == 0:
+		return 0.0
+	var disc := _seat_bands[index].size.y * CHIP_SHARE
+	return disc * (1.0 + float(count - 1) * CHIP_STEP)
+
+## Der Raum der Bedingung über dem Band - gerechnet, nicht gemessen.
+func goal_room() -> Vector2:
+	var plot := counter_plot_size()
+	return Vector2(_seat_inner().x,
+		maxf(plot.y * (1.0 - BAND_SHARE) - _unit() * SEAT_PAD_Y_UNITS * 1.5, _unit()))
+
+## Die größten Grade, bei denen die Bedingung über das Band und Einsatz und Gewinn
+## hinein passen; danach liegen die Teile des Bands.
+func _fit_seat(index: int, u: float) -> void:
+	var font := get_theme_default_font()
+	var room := goal_room()
+	var plain := offers[index].goal_text()
+	var goal_px := maxi(8, int(u * GOAL_STEPS[GOAL_STEPS.size() - 1]))
+	for step in GOAL_STEPS:
+		var px := maxi(8, int(u * step))
+		if ShopController.wrapped_height(font, plain, room.x, px, 0) <= room.y \
+				and _widest_word(font, plain, px) <= room.x:
+			goal_px = px
 			break
-	goal.add_theme_font_size_override("font_size", maxi(8, int(u * grade * SEAT_GOAL_GAIN)))
-	trade.add_theme_font_size_override("font_size",
-		maxi(8, int(u * grade * SEAT_TRADE_GAIN)))
+	_seat_goals[index].add_theme_font_size_override("normal_font_size", goal_px)
+	var band := _seat_bands[index].size
+	var pad := u * 0.8
+	# Der Einsatz steht im Einsatz-Modul des Wett-Chips: das Band gehört allein dem Gewinn.
+	_seat_chips[index].visible = false
+	_seat_stakes[index].visible = false
+	_seat_arrows[index].visible = false
+	var prize := _seat_prizes[index]
+	var prize_room := Vector2(maxf(band.x - pad * 2.0, u), band.y)
+	var prize_px := maxi(8, int(u * BAND_STEPS[BAND_STEPS.size() - 1]))
+	for step in BAND_STEPS:
+		var px := maxi(8, int(u * step))
+		if ShopController.wrapped_height(font, prize.text, prize_room.x, px, 0) <= prize_room.y \
+				and _widest_word(font, prize.text, px) <= prize_room.x:
+			prize_px = px
+			break
+	prize.add_theme_font_size_override("font_size", prize_px)
+	prize.position = Vector2(pad, 0.0)
+	prize.size = prize_room
+
+## Das breiteste Wort - ein Umbruch mitten im Wort wäre kein Passen.
+func _widest_word(font: Font, text: String, px: int) -> float:
+	var wide := 0.0
+	for word in text.split(" ", false):
+		wide = maxf(wide, font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x)
+	return wide
+
+func _band_box(u: float) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = BAND_GROUND
+	box.set_corner_radius_all(int(u * 0.45))
+	return box
 
 ## Und der größte, bei dem der Melder in sein Band an der Plot-Unterkante paßt.
 func _fit_note(index: int, u: float, wide: float) -> void:
@@ -589,12 +757,12 @@ func _style_button(button: Button, accent: Color) -> void:
 	button.add_theme_color_override("font_hover_color", GOLD)
 	button.add_theme_color_override("font_pressed_color", GOLD)
 	button.add_theme_color_override("font_disabled_color", Color(MUTED_COLOR.r, MUTED_COLOR.g, MUTED_COLOR.b, 0.5))
-	button.add_theme_stylebox_override("normal", _button_box(Color("#221e46cc"), accent))
-	button.add_theme_stylebox_override("hover", _button_box(Color("#2c2757dd"), GOLD))
-	button.add_theme_stylebox_override("pressed", _button_box(Color("#3a2f66"), GOLD))
-	button.add_theme_stylebox_override("disabled", _button_box(Color("#1a183666"), Color(accent.r, accent.g, accent.b, 0.25)))
+	button.add_theme_stylebox_override("normal", _button_box(GROUND, accent))
+	button.add_theme_stylebox_override("hover", _button_box(GROUND.lightened(0.06), GOLD))
+	button.add_theme_stylebox_override("pressed", _button_box(GROUND.lightened(0.12), GOLD))
+	button.add_theme_stylebox_override("disabled", _button_box(GROUND, Color(accent.r, accent.g, accent.b, 0.45)))
 	button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 
 func _button_box(bg: Color, border: Color) -> StyleBoxFlat:
 	var u := _unit()
-	return CasinoStyle.flat_box(bg, border, u * 0.2, u * 0.8, u * 0.6)
+	return CasinoStyle.flat_box(bg, border, u * 0.3, u * 0.8, u * 0.6)

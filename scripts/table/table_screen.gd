@@ -324,6 +324,8 @@ const SHOP_PACK_PITS: Array[int] = [PIT_SHOP_PACK0, PIT_SHOP_PACK_TAIL0, PIT_SHO
 ## Der EINZUG einer ausgeworfenen Charm-Diskette (seit 2026-11-18 auf dem Platz, den der
 ## Einzug der Schatulle bis 2026-11-17 trug).
 const PIT_CHARM := 31
+## Die Mulden der drei Einsatz-Halter am Wett-Tresen (die frei gewordenen Plätze 28-30).
+const PIT_BET_HOLDER0 := 28
 
 ## Die Grube des CHIP-TRAYS - Möbel, ans Ende gehängt.
 const PIT_TRAY := 32
@@ -1586,7 +1588,8 @@ const PERMANENT_PITS: Array[int] = [PIT_MAGAZIN, PIT_MAGAZIN_TAIL0, PIT_MAGAZIN_
 	PIT_SHOP_BAY0, PIT_SHOP_BAY0 + 1, PIT_SHOP_BAY0 + 2, 2,
 	PIT_SHOP_BAY_TAIL0, PIT_SHOP_BAY_TAIL0 + 1,
 	PIT_TRAY,
-	PIT_OPENING, PIT_SOCKET, PIT_CHAMBER, PIT_NET_TRAY, PIT_ENERGY]
+	PIT_OPENING, PIT_SOCKET, PIT_CHAMBER, PIT_NET_TRAY, PIT_ENERGY,
+	PIT_BET_HOLDER0, PIT_BET_HOLDER0 + 1, PIT_BET_HOLDER0 + 2]
 
 func clear_lift_pits() -> void:
 	for slot in range(PIT_MAGAZIN + 1, MAX_PITS):
