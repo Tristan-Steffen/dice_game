@@ -251,3 +251,51 @@ func test_a_headless_run_over_three_blocks() -> void:
 		run.advance_round()
 	assert_eq(run.round_number, GameRun.GOAL_BLOCK * 3 + 1)
 	assert_gt(max_seen, 2, "die Hitze ist gestiegen")
+
+func test_the_heat_of_the_round_is_its_overcharge_limit() -> void:
+	for h in range(GameRun.HEAT_MIN, GameRun.HEAT_MAX + 1):
+		var fresh := GameRun.new_run()
+		fresh.heat = h
+		fresh.round_goal = 150
+		assert_eq(fresh.max_overcharge_stages(), h)
+		assert_eq(fresh.stages_cleared(999999), h)
+
+func test_the_limit_is_fixed_with_the_signature() -> void:
+	var run := GameRun.new_run()
+	run.heat = 2
+	run.roll_route_offers()
+	run.take_route(2)
+	assert_eq(run.round_heat, 3)
+	run.note_fumble(false)
+	assert_eq(run.heat, 2, "der Fumble kostet die Hitze")
+	assert_eq(run.max_overcharge_stages(), 3, "der Rahmen der Runde bleibt")
+	run.advance_round()
+	assert_eq(run.max_overcharge_stages(), 2, "die neue Runde liest die Hitze von jetzt")
+
+func test_a_full_overcharge_raises_the_heat_once() -> void:
+	var run := GameRun.new_run()
+	run.heat = 2
+	run.roll_route_offers()
+	run.take_route(1)
+	assert_false(run.claim_overcharge_heat(1), "nicht alle Stufen geräumt")
+	assert_eq(run.heat, 2)
+	assert_true(run.claim_overcharge_heat(2))
+	assert_eq(run.heat, 3)
+	assert_false(run.claim_overcharge_heat(2), "jede Quelle nur einmal je Runde")
+	assert_eq(run.heat, 3)
+
+func test_deal_and_overcharge_are_two_sources() -> void:
+	var run := GameRun.new_run()
+	run.heat = 2
+	run.roll_route_offers()
+	run.take_route(2)
+	assert_true(run.claim_overcharge_heat(3))
+	assert_eq(run.heat, 4, "heißerer Deal und volle Überladung: +2 in einer Runde")
+	run.advance_round()
+	assert_true(run.gain_heat(GameRun.HEAT_SOURCE_DEAL), "die neue Runde zählt neu")
+
+func test_overcharge_bets_need_the_heat() -> void:
+	for i in 30:
+		for bet in SideBet.roll_offers(40, 10, 150, {}, {"overcharge_max": 2}):
+			if bet.condition == SideBet.Condition.OVERCHARGE:
+				assert_lte(bet.target, 2)

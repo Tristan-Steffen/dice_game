@@ -143,3 +143,17 @@ Augenwachstum - die Seele steigt mit der Hitze nicht. `block_strip_state()` trä
 („· Werbegeschenk“). Wahl-Wort je Runde aus Stufe gegen Hitze (am unteren Rand liest der linke Deal „gleich“).
 Mehrere Prämien-Würfel spielen ihre Zeremonie nacheinander. Hub: Streifen oben quer, darunter links Blind-Karte und
 Auskunft, rechts Laufwerte und Diagramm.
+
+## Nachtrag 2026-11-28 (abends): Hitze = Überladungs-Rahmen, neue Hub-Startseite
+
+- Eine Runde hat so viele Überladungs-Stufen wie ihre Hitze (fest ab der Unterschrift,
+  `GameRun.round_heat`). Alle geräumt: Rundenende, Hitze +1 (`claim_overcharge_heat`).
+- Mehrere Stufen je Runde sind möglich, jede Quelle gibt nur einmal (`gain_heat(source)`):
+  heißerer Deal, volle Überladung; künftig etwa eine Nebenwette.
+- Überladungs-Wetten liegen nur aus, wenn Hitze + 1 ihr Ziel hergibt.
+- Hub-Startseite, Entwurf „B“: Umschalter Runde / Werte am Fuß. RUNDE = runde
+  Hitze-Anzeige links (`HeatGaugeView`), Runden-Leiter rechts (`BlockStripView`, ohne
+  Wahl-Wörter). WERTE = Blind-Karte, Auskunft, Laufwerte, Diagramm.
+- OFFEN: bei Hitze 5 gibt die volle Überladung nichts; Stufendeckel/Hochspannung/
+  Supraleiter rechnen unverändert auf dem neuen Rahmen; Füllhorn (Stufe 5) und der
+  Platinenauftrag sind nur noch bei Hitze 5 erreichbar.

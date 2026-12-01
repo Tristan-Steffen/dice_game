@@ -224,6 +224,12 @@ var heat: int = HEAT_MIN:
 		heat_changed.emit(heat)
 ## Der erste Fumble dieser Runde hat seine Stufe schon gekostet.
 var heat_fumble_paid: bool = false
+## Die Hitze, mit der die Runde gespielt wird (steht ab der Unterschrift; 0 = noch offen).
+var round_heat: int = 0
+## Quellen, die in dieser Runde schon eine Stufe gegeben haben - jede nur einmal.
+var heat_sources: Dictionary = {}
+const HEAT_SOURCE_DEAL := "deal"
+const HEAT_SOURCE_OVERCHARGE := "overcharge"
 ## Gewählte Deals des laufenden Blocks: Runde -> {heat, pick}; leert mit dem Blockwechsel.
 var block_log: Dictionary = {}
 
@@ -518,10 +524,9 @@ func max_overcharge_stages() -> int:
 		stages = UNLIMITED_OVERCHARGE_STAGES
 	return stages
 
-## Rahmen OHNE Klausel-Wirkungen: fünf Stufen ab Runde 1, nur Klauseln
-## verschieben ihn.
+## Rahmen OHNE Klausel-Wirkungen: so viele Stufen wie die Hitze der Runde.
 func overcharge_frame() -> int:
-	return 5
+	return round_heat if round_heat > 0 else heat
 
 ## Halbierte Blätter-Gebühr ab TIER_CHEAP_FLIP (stapelt mit dem Wechselgeld-Charm);
 ## Freies Blättern macht sie 0, solange Gratis-Seiten übrig sind, der Blätter-Aufschlag verdoppelt sie.
@@ -2227,9 +2232,28 @@ func take_route(index: int) -> bool:
 	var ids := card_clauses(card)
 	block_log[round_number] = {"heat": int(card[CARD_LEVEL]), "pick": _pick_of(card)}
 	route_offers.clear()
-	heat += int(card.get(CARD_HEAT_DELTA, 0))
+	var delta := int(card.get(CARD_HEAT_DELTA, 0))
+	if delta > 0:
+		gain_heat(HEAT_SOURCE_DEAL)
+	else:
+		heat += delta
+	round_heat = heat
 	sign_clauses(ids)
 	return true
+
+## +1 Hitze aus einer Quelle; jede Quelle gibt je Runde nur einmal. true = gebucht.
+func gain_heat(source: String) -> bool:
+	if heat_sources.has(source):
+		return false
+	heat_sources[source] = true
+	heat += 1
+	return true
+
+## Rundenende: wer alle Überladungs-Stufen seiner Hitze geräumt hat, steigt eine Stufe.
+func claim_overcharge_heat(stages: int) -> bool:
+	if stages < overcharge_frame():
+		return false
+	return gain_heat(HEAT_SOURCE_OVERCHARGE)
 
 ## Der Blind dieser Runde, wenn die Karte index unterschrieben wird - dieselbe Rechnung
 ## wie die Buchung: Sofort-Klauseln, rundenweiser Aufschlag, Galgenfrist.
@@ -2260,7 +2284,9 @@ func block_strip_state() -> Dictionary:
 	return {"stops": stops, "heat": heat, "heat_max": HEAT_MAX, "block": block + 1,
 		"pending": not route_offers.is_empty(), "round": round_number, "blind": effective_goal(),
 		"step_percent": roundi(blind_growth(round_number) * 100.0),
-		"boss_round": is_stress_round(round_number), "reward_dice": reward_die_count()}
+		"boss_round": is_stress_round(round_number), "reward_dice": reward_die_count(),
+		"overcharge_cap": mini(max_overcharge_stages(), OVERCHARGE_STAGES + HIGH_VOLTAGE_STAGES * 2),
+		"overcharge_cleared": stages_cleared(round_points)}
 
 ## Die Auslage fertig für die Ansicht: je Karte Stufe, Hitze-Wirkung, Klauseln mit Namen
 ## und vollem Text, Blind danach samt Ampel. Die Ansicht rechnet nichts.
@@ -2651,7 +2677,7 @@ func side_bet_stake_energy(bet: SideBet) -> int:
 ## Lauf-Daten, mit denen eine Wette ihren Würfel-Gewinn würfelt (reine Daten).
 func side_bet_context() -> Dictionary:
 	return {"charm_ids": charm_ids(), "owned_essences": owned_essence_ids(),
-		"tier": progress_tier()}
+		"tier": progress_tier(), "overcharge_max": mini(heat + 1, HEAT_MAX)}
 
 ## Rückversicherung: verlorene Wetten geben ihren Einsatz zurück.
 func side_bet_reinsured() -> bool:
@@ -3272,6 +3298,8 @@ func advance_round() -> void:
 	add_luck(1)
 	free_flips_used = 0
 	heat_fumble_paid = false
+	round_heat = 0
+	heat_sources.clear()
 	var old_block := block_of_round(round_number)
 	round_number += 1
 	if block_of_round(round_number) != old_block:

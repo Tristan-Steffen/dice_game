@@ -15558,6 +15558,8 @@ func _on_round_complete() -> void:
 		# Füllhorn: die Prämie hängt am BALKEN, also an den geräumten Stufen -
 		# gebucht hier, gezeigt an seinem Dock-Platz.
 		_encore_packs = run.apply_encore(stages)
+		# Alle Stufen der Hitze geräumt: +1 Hitze (eigene Quelle neben dem heißeren Deal).
+		run.claim_overcharge_heat(stages)
 		# Aufteilung VOR jeder Buchung DIESER Zählsequenz (die Wetten haben schon
 		# gezahlt, ihre ⚡ füllt die Börse zuerst): die Zeremonie plant daraus ihre
 		# Kometen und bucht sie einzeln bei Ankunft.

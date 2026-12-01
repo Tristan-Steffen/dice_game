@@ -1368,6 +1368,7 @@ func test_blackout_earns_no_money_at_all():
 	assert_eq(run.money, 14, "die nächste Runde verdient wieder")
 
 func test_high_voltage_and_stage_cap_resolve_in_order():
+	run.round_heat = GameRun.HEAT_MAX
 	assert_eq(run.max_overcharge_stages(), 5, "Hinterzimmer ohne Vertrag: voller Rahmen")
 	_sign([DealClause.HIGH_VOLTAGE])
 	assert_eq(run.max_overcharge_stages(), 5 + GameRun.HIGH_VOLTAGE_STAGES, "kein Deckel bei 5")

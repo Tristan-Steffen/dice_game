@@ -123,9 +123,19 @@ func test_the_block_strip_stands_on_the_start_page() -> void:
 	var run := GameRun.new_run()
 	hub.set_block_state(run.block_strip_state())
 	await wait_frames(2)
-	assert_true(hub.block_strip.is_visible_in_tree(), "der Streifen steht auf der Startseite")
-	assert_almost_eq(hub.block_strip.size.x, hub.roadmap_stage.size.x, 0.5, "quer über die Bühne")
+	assert_true(hub.block_strip.is_visible_in_tree(), "die Leiter steht auf der Startseite")
+	assert_true(hub.gauge.is_visible_in_tree(), "die Hitze-Anzeige ebenso")
+	assert_lt(hub.gauge.position.x + hub.gauge.size.x, hub.block_strip.position.x + 0.5, "Anzeige links, Leiter rechts")
 	assert_eq(hub.block_strip.stops().size(), GameRun.GOAL_BLOCK)
+	assert_false(hub.blind_value.is_visible_in_tree(), "die Werte stehen hinter dem Umschalter")
+	hub.values_tab.pressed.emit()
+	assert_eq(hub.stage_view, HubView.VIEW_VALUES)
+	assert_true(hub.blind_value.is_visible_in_tree())
+	assert_true(hub.values_grid.is_visible_in_tree())
+	assert_false(hub.gauge.is_visible_in_tree())
+	assert_false(hub.block_strip.is_visible_in_tree())
+	hub.round_tab.pressed.emit()
+	assert_true(hub.gauge.is_visible_in_tree())
 	assert_eq(hub.blind_title.text, HubView.BLIND_TITLE)
 	assert_eq(hub.blind_value.text, BigNumber.short(run.effective_goal()))
 	assert_eq(hub.blind_step.text, "Runde 1: +10 %")
@@ -146,18 +156,21 @@ func test_the_stage_parts_never_overlap() -> void:
 	hub.set_block_state(GameRun.new_run().block_strip_state())
 	hub.set_run_values(_values(6))
 	await wait_frames(2)
-	var rects := hub.stage_rects()
-	var keys := rects.keys()
 	var hub_rect := Rect2(Vector2.ZERO, hub.size)
-	for i in keys.size():
-		var a: Rect2 = rects[keys[i]]
-		assert_gt(a.size.y, 10.0, "%s hat Höhe" % keys[i])
-		var global := Rect2(hub.roadmap_stage.get_global_rect().position - hub.get_global_rect().position
-			+ a.position, a.size)
-		assert_true(hub_rect.encloses(global), "%s liegt im Hub" % keys[i])
-		for j in range(i + 1, keys.size()):
-			assert_false(a.intersects(rects[keys[j]]), "%s überdeckt %s" % [keys[i], keys[j]])
-	assert_true((rects["chart"] as Rect2).size.y > hub.size.x / 100.0 * 15.0, "das Diagramm hat Platz")
+	for view: String in [HubView.VIEW_ROUND, HubView.VIEW_VALUES]:
+		var rects := hub.stage_rects(view)
+		var keys := rects.keys()
+		for i in keys.size():
+			var a: Rect2 = rects[keys[i]]
+			assert_gt(a.size.y, 10.0, "%s hat Höhe" % keys[i])
+			var global := Rect2(hub.roadmap_stage.get_global_rect().position - hub.get_global_rect().position
+				+ a.position, a.size)
+			assert_true(hub_rect.encloses(global), "%s liegt im Hub" % keys[i])
+			for j in range(i + 1, keys.size()):
+				assert_false(a.intersects(rects[keys[j]]), "%s überdeckt %s" % [keys[i], keys[j]])
+	assert_true((hub.stage_rects(HubView.VIEW_VALUES)["chart"] as Rect2).size.y > hub.size.x / 100.0 * 15.0,
+		"das Diagramm hat Platz")
+	assert_almost_eq(hub.content_root.size.x, hub.size.x, 0.5, "nichts drückt die Seite über den Rahmen")
 
 func test_the_info_names_the_heat() -> void:
 	var hub := _hub()
@@ -171,6 +184,7 @@ func test_the_info_names_the_heat() -> void:
 
 func test_the_values_grid_carries_round_average_and_heat() -> void:
 	var hub := _hub()
+	hub.set_stage_view(HubView.VIEW_VALUES)
 	await wait_frames(2)
 	var values := _values(4)
 	values.append({"key": HubView.STAT_AVERAGE, "title": HubView.AVERAGE_TITLE, "text": "300",
@@ -187,6 +201,7 @@ func test_the_values_grid_carries_round_average_and_heat() -> void:
 
 func test_the_values_grid_takes_any_number_of_entries() -> void:
 	var hub := _hub()
+	hub.set_stage_view(HubView.VIEW_VALUES)
 	await wait_frames(2)
 	hub.set_run_values(_values(6))
 	await wait_frames(1)
@@ -207,6 +222,7 @@ func test_the_values_grid_takes_any_number_of_entries() -> void:
 
 func test_a_tile_explains_itself_on_hover() -> void:
 	var hub := _hub()
+	hub.set_stage_view(HubView.VIEW_VALUES)
 	await wait_frames(2)
 	hub.set_run_values(_values(2))
 	(hub.values_grid.tile("v1") as Panel).mouse_entered.emit()

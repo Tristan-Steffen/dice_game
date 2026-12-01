@@ -6,6 +6,7 @@ extends GutTest
 func _run(goal: int = 150) -> GameRun:
 	var run := GameRun.new_run()
 	run.round_goal = goal
+	run.round_heat = GameRun.HEAT_MAX
 	return run
 
 func test_stage_sizes_double_each_step() -> void:

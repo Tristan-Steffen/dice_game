@@ -66,9 +66,16 @@ var lexikon_button: Button
 var _tier := 1
 var _tier_shown := 0  # 0 = noch nie angewandt
 
-## Die Bühne der Startseite: oben der BLOCK-STREIFEN samt Hitze-Pegel, darunter Blind,
-## Auskunft, Laufwerte, Diagramm und die Deal-Marken.
+## Die Bühne der Startseite hat ZWEI Ansichten, umgeschaltet am Fuß: RUNDE (Hitze-Anzeige
+## links, Runden-Leiter rechts) und WERTE (Blind, Auskunft, Laufwerte, Diagramm); die
+## Deal-Marken stehen in beiden.
+const VIEW_ROUND := "round"
+const VIEW_VALUES := "values"
+var stage_view := VIEW_ROUND
+var round_tab: Button
+var values_tab: Button
 var roadmap_stage: Control
+var gauge: HeatGaugeView
 var block_strip: BlockStripView
 var blind_panel: Panel
 var blind_title: Label
@@ -81,8 +88,9 @@ var info_move: Label
 var values_grid: RunValuesGrid
 var chart: RunChartView
 var _strip_state: Dictionary = {}
-## Maße der Bühne in u: Streifen-Höhe, Spalten-Fuge, die Höhen darunter.
-const STRIP_UNITS := 17.0
+## Maße der Bühne in u: Anteil der Hitze-Anzeige, Spalten-Fuge, die Höhen der Werte.
+const GAUGE_SHARE := 0.5
+const TAB_WIDTH_UNITS := 13.0
 const COLUMN_GAP_UNITS := 2.2
 const SECTION_GAP_UNITS := 1.2
 const BLIND_UNITS := 10.2
@@ -234,10 +242,13 @@ func layout() -> void:
 	footer.name = "Footer"
 	footer.add_theme_constant_override("separation", int(u * 2.0))
 	column.add_child(footer)
+	round_tab = _make_view_tab(footer, "RoundTab", "Runde", VIEW_ROUND, u)
+	values_tab = _make_view_tab(footer, "ValuesTab", "Werte", VIEW_VALUES, u)
 	footer.add_child(_make_h_spacer())
 	settings_button = Button.new()
 	settings_button.name = "SettingsButton"
-	settings_button.text = "⚙  Einstellungen"
+	settings_button.text = "⚙"
+	settings_button.tooltip_text = "Einstellungen"
 	settings_button.focus_mode = Control.FOCUS_NONE
 	settings_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	CasinoStyle.style_button(settings_button, CasinoStyle.PURPLE, CasinoStyle.PURPLE_DARK, int(u * 3.4))
@@ -245,7 +256,8 @@ func layout() -> void:
 	# Das Lexikon steht ganz links: es ist immer da, anders als der Laden.
 	lexikon_button = Button.new()
 	lexikon_button.name = "LexikonButton"
-	lexikon_button.text = "📖  Lexikon"
+	lexikon_button.text = "📖"
+	lexikon_button.tooltip_text = "Lexikon"
 	lexikon_button.focus_mode = Control.FOCUS_NONE
 	lexikon_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	CasinoStyle.style_button(lexikon_button, CasinoStyle.BLUE, CasinoStyle.BLUE_DARK, int(u * 3.4))
@@ -254,7 +266,8 @@ func layout() -> void:
 	# Der Laden steht LINKS daneben: er kommt und geht, die Einstellungen bleiben.
 	shop_button = Button.new()
 	shop_button.name = "ShopButton"
-	shop_button.text = "🛒  Laden"
+	shop_button.text = "🛒"
+	shop_button.tooltip_text = "Laden"
 	shop_button.focus_mode = Control.FOCUS_NONE
 	shop_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	shop_button.visible = false  # nur im Vorlauf der Runde, bis der Vertrag steht
@@ -263,17 +276,58 @@ func layout() -> void:
 	footer.add_child(shop_button)
 	debug_button = Button.new()
 	debug_button.name = "DebugButton"
-	debug_button.text = "🛠  Debug"
+	debug_button.text = "🛠"
+	debug_button.tooltip_text = "Debug"
 	debug_button.focus_mode = Control.FOCUS_NONE
 	debug_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	CasinoStyle.style_button(debug_button, CasinoStyle.BLUE, CasinoStyle.BLUE_DARK, int(u * 3.4))
 	debug_button.pressed.connect(_toggle_debug_menu)
 	footer.add_child(debug_button)
 	footer.add_child(settings_button)
+	# Nur Zeichen, der Name steht im Tooltip; gleich breit, damit sie als Reihe lesen.
+	for button: Button in [lexikon_button, shop_button, debug_button, settings_button]:
+		button.custom_minimum_size.x = u * 8.0
 
 	_menu_u = u
+	_apply_stage_view()
 	_build_settings_menu(u)
 	_build_debug_menu(u)
+
+func _make_view_tab(footer: Control, node_name: String, text: String, view: String, u: float) -> Button:
+	var tab := Button.new()
+	tab.name = node_name
+	tab.text = text
+	tab.focus_mode = Control.FOCUS_NONE
+	tab.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	tab.custom_minimum_size.x = u * TAB_WIDTH_UNITS
+	CasinoStyle.style_button(tab, CasinoStyle.BLUE, CasinoStyle.BLUE_DARK, int(u * 3.0))
+	tab.pressed.connect(set_stage_view.bind(view))
+	footer.add_child(tab)
+	return tab
+
+## Schaltet die Bühne zwischen RUNDE und WERTE.
+func set_stage_view(view: String) -> void:
+	if view != VIEW_ROUND and view != VIEW_VALUES:
+		return
+	stage_view = view
+	_apply_stage_view()
+
+const TAB_DIM := Color(0.55, 0.57, 0.68)
+
+## Zeigt die Teile der gewählten Ansicht; der Knopf der anderen steht gedämpft.
+func _apply_stage_view() -> void:
+	var values := stage_view == VIEW_VALUES
+	for node: Control in [gauge, block_strip]:
+		if node != null:
+			node.visible = not values
+	for node: Control in [blind_panel, blind_title, blind_value, blind_step, info_panel, info_title,
+			info_body, info_move, values_grid, chart]:
+		if node != null:
+			node.visible = values
+	if round_tab != null:
+		round_tab.modulate = TAB_DIM if values else Color.WHITE
+		values_tab.modulate = Color.WHITE if values else TAB_DIM
+	_hide_marker_hint()
 
 ## Baut ein Klapp-Menü (Kind der Hub-Fläche, anfangs verborgen); positioniert
 ## wird es erst beim Öffnen.
@@ -666,6 +720,7 @@ func set_block_state(view_state: Dictionary) -> void:
 		return
 	_strip_state = view_state
 	block_strip.set_state(view_state)
+	gauge.set_state(view_state)
 	_write_blind_card()
 	_write_info()
 
@@ -673,7 +728,7 @@ func set_block_state(view_state: Dictionary) -> void:
 func wheel_at(pixel: Vector2, up: bool) -> bool:
 	if not _built or content_root == null or not content_root.visible:
 		return false
-	if values_grid != null and values_grid.get_global_rect().has_point(pixel):
+	if values_grid != null and values_grid.visible and values_grid.get_global_rect().has_point(pixel):
 		values_grid.scroll_by(-1.0 if up else 1.0)
 		return true
 	return false
@@ -691,6 +746,10 @@ func set_chart(data: Dictionary) -> void:
 
 ## Baut die Bühne: Streifen, die Karten, Raster, Diagramm, Marken.
 func _build_rim_stage(u: float) -> void:
+	gauge = HeatGaugeView.new()
+	gauge.name = "HeatGauge"
+	gauge.unit_px = u
+	roadmap_stage.add_child(gauge)
 	block_strip = BlockStripView.new()
 	block_strip.name = "BlockStrip"
 	block_strip.unit_px = u
@@ -762,7 +821,7 @@ func _write_info() -> void:
 	info_move.text = "Boss-Prämie: %d Würfel" % int(_strip_state.get("reward_dice", 1))
 	info_move.modulate = HeatStyle.color(level)
 
-const INFO_BODY := "Stufe %d von %d. Jede Runde liegen drei Deals: kühler (Hitze −1, ohne Malus), gleich und heißer (Hitze +1). Der erste Fumble einer Runde kostet eine Stufe, nach der Boss-Runde halbiert sie sich."
+const INFO_BODY := "Stufe %d von %d. Die Hitze ist die Zahl der Überladungs-Stufen einer Runde. Sie steigt mit dem heißeren Deal und mit jeder Runde, die alle Stufen räumt; der kühlere Deal (ohne Malus) und der erste Fumble einer Runde kosten eine Stufe, nach der Boss-Runde halbiert sie sich."
 
 ## Die Texte der Auskunft (für Tests und Sichtproben).
 func info_text() -> String:
@@ -816,28 +875,32 @@ func _hide_marker_hint() -> void:
 func _on_stage_resized() -> void:
 	_layout_stage()
 
-## Rechtecke der Bühne (Bühnen-Koordinaten): strip, blind, info, grid, chart, tokens.
-func stage_rects() -> Dictionary:
+## Rechtecke der Bühne (Bühnen-Koordinaten) je Ansicht: RUNDE gauge, strip, tokens;
+## WERTE blind, info, grid, chart, tokens.
+func stage_rects(view: String = "") -> Dictionary:
 	var s := roadmap_stage.size
 	var u := size.x / 100.0
 	var gap := u * SECTION_GAP_UNITS
 	var rects := {}
-	rects["strip"] = Rect2(0.0, 0.0, s.x, u * STRIP_UNITS)
-	var top := u * STRIP_UNITS + gap
 	var tokens_h := u * TOKEN_BAND_UNITS
 	rects["tokens"] = Rect2(0.0, s.y - tokens_h, s.x, tokens_h)
 	var bottom := s.y - tokens_h - gap
 	var col_gap := u * COLUMN_GAP_UNITS
+	if (stage_view if view == "" else view) == VIEW_ROUND:
+		var gauge_w := (s.x - col_gap) * GAUGE_SHARE
+		rects["gauge"] = Rect2(0.0, 0.0, gauge_w, maxf(bottom, 1.0))
+		rects["strip"] = Rect2(gauge_w + col_gap, 0.0, maxf(s.x - gauge_w - col_gap, 1.0), maxf(bottom, 1.0))
+		return rects
 	var left_w := (s.x - col_gap) * 0.36
 	var right_x := left_w + col_gap
 	var right_w := maxf(s.x - right_x, 1.0)
-	rects["blind"] = Rect2(0.0, top, left_w, u * BLIND_UNITS)
-	var info_y := top + u * BLIND_UNITS + gap
+	rects["blind"] = Rect2(0.0, 0.0, left_w, u * BLIND_UNITS)
+	var info_y := u * BLIND_UNITS + gap
 	rects["info"] = Rect2(0.0, info_y, left_w, maxf(bottom - info_y, 1.0))
 	var tile_h := u * RunValuesGrid.TILE_HEIGHT_UNITS
 	var grid_h := tile_h * float(GRID_ROWS_SHOWN) + u * RunValuesGrid.GAP_UNITS * float(GRID_ROWS_SHOWN - 1)
-	rects["grid"] = Rect2(right_x, top, right_w, grid_h)
-	var chart_y := top + grid_h + gap
+	rects["grid"] = Rect2(right_x, 0.0, right_w, grid_h)
+	var chart_y := grid_h + gap
 	rects["chart"] = Rect2(right_x, chart_y, right_w, maxf(bottom - chart_y, 1.0))
 	return rects
 
@@ -848,8 +911,10 @@ func _layout_stage() -> void:
 		return
 	var u := size.x / 100.0
 	var pad := u * CARD_PAD_UNITS
-	var r := stage_rects()
-	_place(block_strip, r["strip"])
+	var round_rects := stage_rects(VIEW_ROUND)
+	_place(gauge, round_rects["gauge"])
+	_place(block_strip, round_rects["strip"])
+	var r := stage_rects(VIEW_VALUES)
 	var blind: Rect2 = r["blind"]
 	_place(blind_panel, blind)
 	var inner := blind.grow(-pad)
