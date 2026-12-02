@@ -157,8 +157,6 @@ func test_the_podium_anchor_is_the_chamber_centre() -> void:
 	assert_almost_eq(view.podium_stage_center().distance_to(centre), 0.0, 0.01,
 		"der Würfel sinkt senkrecht genau in die Mitte der Grube")
 	assert_eq(view.target_net_center(), view.podium_stage_center(), "EIN Platz für den Würfel")
-	assert_eq(view.blank_seat_center(), view.podium_plate_px().get_center(),
-		"der Rohling liegt mittig auf der Platte")
 	var plate := view.podium_plate_px()
 	assert_almost_eq(centre.x, plate.get_center().x, 0.01, "quer mittig auf der Platte")
 	assert_gte(centre.y - plate.position.y,
@@ -321,7 +319,7 @@ func test_the_seat_still_carries_its_widest_label() -> void:
 	var button := view._action_button
 	var font: Font = button.get_theme_font("font")
 	var px: int = button.get_theme_font_size("font_size")
-	var text := font.get_string_size("Verdichten 8/8", HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+	var text := font.get_string_size(WorkshopView.ACTION_WIDEST, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
 	assert_lte(text + U * 1.2, _seat_rect().size.x,
 		"die breiteste Aufschrift paßt samt Rand in den Sitz")
 

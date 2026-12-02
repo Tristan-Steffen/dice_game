@@ -81,7 +81,7 @@ const EXTRA_SURFACES := {
 	"Verträge": VERTRAG, "Klausel": VERTRAG, "Klauseln": VERTRAG,
 	"Nebenwetten": NEBENWETTE,
 	"Pressung": PRESSE, "Prägen": PRESSE,
-	"Verdichten": VERDICHTUNG, "verdichtet": VERDICHTUNG, "Rohling": VERDICHTUNG,
+	"Verdichten": VERDICHTUNG, "verdichtet": VERDICHTUNG, "Karten-Presse": VERDICHTUNG,
 	"Prägenetz": PRAEGENETZ, "Prägenetze": PRAEGENETZ, "Prägenetzes": PRAEGENETZ,
 	"Serien": SERIE, "Serienschaltung": SERIE, "Serienlänge": SERIE,
 	"Operator": SERIE, "Operatoren": SERIE, "Multiplikator-Netz": SERIE,
@@ -117,7 +117,7 @@ const SUMMARIES := {
 	PRESSE: "Prägt die gesteckte Serie auf einen gewählten Würfel.",
 	PRAEGENETZ: "Das Würfelnetz einer Karte: was sie auf jede Seite prägt.",
 	SERIE: "Die gesteckten Karten, seitenweise aufaddiert.",
-	VERDICHTUNG: "Presst mehrere Karten in einem Rohling zu einer.",
+	VERDICHTUNG: "Die Karten-Presse des Labors presst mehrere Karten zu einer.",
 	SCHWARZMARKT: "Das Hinterzimmer: seltene Ware gegen ⚡.",
 	STECKPLATZ: "Platz für ein Modul auf einem Kombinations-Chip.",
 	GLUECK: "Steigt je geschaffter Runde und hebt die Qualität im Laden.",
@@ -324,10 +324,10 @@ static func _build_concepts() -> void:
 		"Das aufgedruckte Würfelnetz einer Kassette: sechs Zellen, eine je Würfelseite, und je Zelle genau eines - ein Zahl-Bonus, ein Material, eine Rune, eine Veredelung, ein Pointer oder ein Operator. Es wird bei der Herstellung gewürfelt, steht ab da fest und liegt im Laden offen: der Zufall lebt im Angebot, nicht an der Maschine. Wie dicht und wie stark ein Netz besetzt ist, entscheidet die Kartengröße (Standard, Groß, Kolossal).",
 		CAT_BEGRIFFE)
 	_add(SERIE, "Serie",
-		"Die Schaltung der Werkstatt: bis zu mehrere Kassetten stecken nebeneinander, und ihre Prägenetze werden seitenweise von links nach rechts aufaddiert. Ein Operator (×2, Spiegel, Sammler) und ein lilanes Multiplikator-Netz rechnen auf der bis dahin aufgelaufenen Summe - die Grundzahl des Würfels vervielfachen sie nie, die Reihenfolge ist darum die Entscheidung. Die Reihe hat SECHS Slots, und das Prägen zündet schon mit einer Karte. Liegt statt eines Würfels ein Rohling auf dem Podest, VERDICHTET dieselbe Reihe statt zu prägen.",
+		"Die Schaltung der Werkstatt: bis zu mehrere Kassetten stecken nebeneinander, und ihre Prägenetze werden seitenweise von links nach rechts aufaddiert. Ein Operator (×2, Spiegel, Sammler) und ein lilanes Multiplikator-Netz rechnen auf der bis dahin aufgelaufenen Summe - die Grundzahl des Würfels vervielfachen sie nie, die Reihenfolge ist darum die Entscheidung. Die Reihe hat SECHS Slots, und das Prägen zündet schon mit einer Karte.",
 		CAT_BEGRIFFE)
 	_add(VERDICHTUNG, "Verdichtung",
-		"Mehrere Kassetten werden zu EINER dichteren gepresst. Das Ziel ist ein ROHLING - eine leere Kassette, die es nur im Schwarzmarkt gibt; er liegt dabei auf dem Podest und WIRD die neue Karte, das Futter ist verbraucht. Zahlen und Multiplikatoren ADDIEREN sich dabei (×4 und ×4 werden ×8) und stehen danach als Rechnung auf der Zelle, etwa \"4x+9\": vier mal die aufgelaufene Summe, plus neun. Material und Rune dürfen zusammen auf einer Seite liegen; ein zweites Material verdrängt das erste. Operatoren lassen sich nicht verdichten.",
+		"Die KARTEN-PRESSE des Labors presst 2 bis 6 Karten zu EINER dichteren; die eingelegten Karten sind verbraucht. Zahlen und Multiplikatoren ADDIEREN sich dabei (×4 und ×4 werden ×8) und stehen danach als Rechnung auf der Zelle, etwa \"4x+9\": vier mal die aufgelaufene Summe, plus neun. Material und Rune dürfen zusammen auf einer Seite liegen; ein zweites Material verdrängt das erste. Operatoren, Pointer und Katalysatoren lassen sich nicht verdichten, und eine verdichtete Karte nicht noch einmal.",
 		CAT_BEGRIFFE)
 	_add(SCHWARZMARKT, "Schwarzmarkt",
 		"Das Hinterzimmer des Casinos, offen ab Runde 1. Drei Schubfächer - legendärer Charm, Sonderbestand, Wildcard - bezahlt in Energie statt Geld. Jedes Fach würfelt für 1 Energie neu, auch ein verkauftes. Geheime Essenzen gibt es nur hier.",

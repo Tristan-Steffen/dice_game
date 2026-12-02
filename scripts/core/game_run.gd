@@ -1225,7 +1225,7 @@ func pack_index_of(uid: int) -> int:
 
 ## Räumt das Magazin auf: nach Typ (_type_key), dann uid. Seit die Ordnung immer
 ## sortiert ist (2026-10-28), ändert das nur noch etwas, wenn sich ein Netz geändert
-## hat - die Verdichtung sortiert ihren Rohling selbst nach.
+## hat.
 func tidy_packs() -> void:
 	if owned_packs.size() < 2:
 		return
@@ -1253,8 +1253,8 @@ func _type_key(pack: Pack) -> Array:
 		content = pack.catalyst_id
 	elif pack.is_operator():
 		content = pack.operator_id
-	elif pack.blank_id != "":
-		content = Pack.BLANK
+	elif pack.is_compressed():
+		content = Pack.COMPRESSED
 	elif pack.is_multiplier():
 		content = Pack.MULTIPLIER_NAME
 	elif pack.fixed_engraving != null:
@@ -1440,76 +1440,6 @@ func resolve_series(pack_uids: Array[int], die: DieDefinition) -> Dictionary:
 	var parts := _series_parts(_series_indices(pack_uids))
 	return SeriesResolver.resolve(parts["nets"], die,
 		series_terms(parts["catalysts"]))
-
-## --- DIE VERDICHTUNG (2026-10-26) ----------------------------------------------
-## Mehrere gewöhnliche Karten werden zu EINER dichteren gepresst. Der ROHLING aus dem
-## Schwarzmarkt liegt dabei auf dem Podest und WIRD die neue Karte; das Futter wird
-## verbraucht. Sie ist das Gegenstück zum Prägen und teilt dessen Grammatik - prüfen,
-## rechnen, schreiben, Karten verbrauchen -, aber nicht dessen Rechnung: beim
-## Verdichten ADDIEREN die Faktoren (siehe SeriesResolver.compress).
-
-## Die Futter-Netze einer Verdichtung, plus was sie SPERRT. Verdichtet wird nur, was
-## ein Netz trägt: Katalysatoren wirken auf einen WÜRFEL und würden hier bloß
-## verbraucht, Operatoren und Pointer schreiben auf FREMDE Seiten und lassen sich darum
-## gar nicht auf eine Zelle zusammenlegen.
-func _compress_parts(indices: Array[int]) -> Dictionary:
-	var nets: Array = []
-	var blocker := ""
-	for index in indices:
-		var pack: Pack = owned_packs[index]
-		if pack.is_catalyst():
-			blocker = "catalyst"
-		elif pack.is_operator():
-			blocker = "operator"
-		elif pack.from_blank():
-			# Ein Rohling verdichtet nicht in den nächsten - sonst wüchse EINE Karte
-			# ohne Grenze weiter (Spieler-Entscheid 2026-10-26).
-			blocker = "compressed"
-		elif not SeriesResolver.compressible([pack.stamp_net]):
-			blocker = "pointer"
-		elif not StampNet.is_blank(pack.stamp_net):
-			nets.append(pack.stamp_net)
-	return {"nets": nets, "blocker": blocker}
-
-## VORSCHAU: was diese Serie in einem Rohling ergäbe. Mutiert nichts.
-## Liefert {"net", "fizzled", "cards"} - oder {} mit "blocker", wenn nichts geht.
-func compressible_series(pack_uids: Array[int], blank_uid: int) -> Dictionary:
-	var blank := pack_by_uid(blank_uid)
-	if blank == null or not blank.is_blank_card():
-		return {"blocker": "blank"}
-	var chosen := _series_indices(pack_uids)
-	chosen.erase(pack_index_of(blank_uid))  # der Rohling ist das ZIEL, nie sein Futter
-	var parts := _compress_parts(chosen)
-	var blocker := String(parts["blocker"])
-	if blocker != "":
-		return {"blocker": blocker}
-	var nets: Array = parts["nets"]
-	if nets.is_empty():
-		return {"blocker": "empty"}
-	var out := SeriesResolver.compress(nets)
-	out["cards"] = nets.size()
-	return out
-
-## DAS VERDICHTEN: EINE atomare Buchung. Der Rohling nimmt das zusammengepresste Netz
-## auf und ist danach eine gewöhnliche Kassette; das Futter wird verbraucht (mit
-## demselben Überlebens-Wurf der Zwinge wie beim Prägen). Kein Würfel wird angefasst.
-## Liefert {"net", "fizzled", "cards", "kept", "uid"} oder {}.
-func compress_series(pack_uids: Array[int], blank_uid: int,
-		rng: RandomNumberGenerator = null) -> Dictionary:
-	var preview := compressible_series(pack_uids, blank_uid)
-	if preview.has("blocker"):
-		return {}
-	var blank := pack_by_uid(blank_uid)
-	var chosen := _series_indices(pack_uids)
-	chosen.erase(pack_index_of(blank_uid))
-	# Der Rohling steckt NIE in chosen (erase oben), wird also nie sein eigenes Futter.
-	blank.stamp_net = preview["net"]
-	var kept := _consume_series_cards(chosen, rng)
-	_sort_packs()  # sein neues Netz kann ihn unter einen anderen Typ legen
-	packs_changed.emit()
-	press_changed.emit()
-	return {"net": preview["net"], "fizzled": preview["fizzled"],
-		"cards": int(preview["cards"]), "kept": kept, "uid": blank_uid}
 
 ## DAS PRÄGEN: eine Serie, EINE atomare Buchung - prüfen, rechnen, schreiben,
 ## Karten verbrauchen. EINMAL je Runde (press_allowed), mit jeder Kartenzahl ab 1;
@@ -2405,6 +2335,7 @@ func _clause_views(ids: Array, factor: int) -> Array[Dictionary]:
 		if clause == null:
 			continue
 		views.append({"id": clause.id, "name": clause.display_name,
+			"tag": clause.tags[0] if not clause.tags.is_empty() else "",
 			"text": DealClause.text_for(clause.id, factor)})
 	return views
 
@@ -3414,12 +3345,6 @@ func stage_scale() -> float:
 		return MAINS_HUM_SCALE
 	return 2.0
 
-## Dasselbe für den POINTER: er kopiert eine ganze Seite, darum fast immer nur ein Pfeil.
-const SECRET_POINTER_GRADES := [
-	{"cells": 1, "price": 3, "weight": 12},
-	{"cells": 2, "price": 5, "weight": 4},
-	{"cells": 3, "price": 7, "weight": 1},
-]
 ## Kumulative Punktschwelle zum ABSCHLUSS der Stufe (Summe der Stufengrößen);
 ## bei ×2 und ohne Aufschlag ergibt das die alten 150, 450, 1050, 2250, 4650.
 func cumulative_threshold(stage: int) -> int:
@@ -3489,6 +3414,12 @@ const SECRET_SPECIAL_GRADES := [
 	{"cells": 3, "price": 6, "weight": 2},
 	{"cells": 4, "price": 8, "weight": 1},
 ]
+## Dasselbe für den POINTER: er kopiert eine ganze Seite, darum fast immer nur ein Pfeil.
+const SECRET_POINTER_GRADES := [
+	{"cells": 1, "price": 3, "weight": 12},
+	{"cells": 2, "price": 5, "weight": 4},
+	{"cells": 3, "price": 7, "weight": 1},
+]
 ## Preis des Neuwurfs EINES Fachs - flach, jedes Mal derselbe (seit 2026-11-26 je Fach).
 const SECRET_REROLL_BASE := 1
 ## Aufteilung des Wildcard-Platzes: ein Drittel Essenzwürfel, sonst Sonderbestand.
@@ -3513,7 +3444,6 @@ const KIND_DIE := "die"
 ## Katalysator-Kassette: die zweite Familie des Sonderbestands, also auch die
 ## zweite Ware des Sonderposten-Platzes.
 const KIND_CATALYST := "catalyst"
-const KIND_BLANK := "blank"
 ## Ein Modul (nur die vervielfachenden Schwarzmarkt-Teile).
 const KIND_PART := "part"
 ## Ein Charm-Projektor: Ware wie jede andere auf Platz 1 oder 2, OFFER_ITEM ist null.
@@ -3531,8 +3461,7 @@ static var secret_powerbank_chance := SECRET_POWERBANK_CHANCE
 const SECRET_MONEY_PER_ENERGY := 10
 ## Anteil der Katalysatoren am Sonderposten-Platz - die Gravur bleibt die Regel.
 const SECRET_CATALYST_CHANCE := 0.35
-## Eigene Ziehchance des ROHLINGS - er ist NUR hier zu haben (nie in Pack.SPECIAL_ROLL_WEIGHTS).
-const SECRET_BLANK_CHANCE := 0.25
+
 ## Eigene Ziehchance eines Moduls im Sonderbestand-Platz.
 const SECRET_PART_CHANCE := 0.25
 
@@ -3711,8 +3640,6 @@ func _secret_projector_listed() -> bool:
 ## starke Gravur-Karte, manchmal eine Katalysator-Kassette.
 ## EIN Eingang, damit der Wildcard-Platz dieselbe Auswahl bekommt.
 func _secret_special_offer() -> Dictionary:
-	if randf() < SECRET_BLANK_CHANCE and not _secret_blank_listed():
-		return _secret_blank_card()
 	if randf() < SECRET_PART_CHANCE:
 		return _secret_part_offer()
 	if randf() < SECRET_CATALYST_CHANCE:
@@ -3747,24 +3674,13 @@ func _secret_catalyst_card(id: String) -> Dictionary:
 	return _secret_offer(KIND_CATALYST, Pack.catalyst(id),
 		secret_energy_price(Pack.catalyst_price(id)))
 
-## Ein ROHLING als Angebot. Er reist wie eine Katalysator-Kassette (KIND_CATALYST
-## trägt ein fertiges Pack, das buy_secret_offer unverändert durchreicht).
-func _secret_blank_card() -> Dictionary:
-	return _secret_offer(KIND_BLANK, Pack.blank_card(),
-		secret_energy_price(Pack.BLANK_PRICE))
-
 ## Ein vervielfachendes Modul - nur hier zu haben, Preis in ⚡ aus seinem
 ## Grundpreis (Supraleiter drückt ihn in secret_offer_price).
 func _secret_part_offer() -> Dictionary:
 	var part := ComboPart.roll_secret()
 	return _secret_offer(KIND_PART, part, secret_energy_price(part.price))
 
-## Liegt schon ein Rohling in der Auslage? Zwei gleiche Plätze lesen sich als Fehler.
-func _secret_blank_listed() -> bool:
-	for offer in secret_stock:
-		if offer.get(OFFER_KIND) == KIND_BLANK:
-			return true
-	return false
+
 
 ## Der dritte Platz würfelt nur noch WARE: Essenzwürfel oder Sonderbestand. Der
 ## Würfel ist der EINZIGE Weg an eine Schwarzmarkt-Seele - im normalen Handel
@@ -4018,11 +3934,48 @@ func labor_packs() -> Array[Pack]:
 		out.assign(labor_job.packs)
 	return out
 
-## Taugt diese Karte als Einsatz der Karten-Presse? Rohling, Verdichtete, Katalysator
-## und Operator nicht.
+## Taugt diese Karte als Futter der Karten-Presse? Verdichtete, Katalysator, Operator
+## und Pointer nicht (labor_card_blocker nennt den Grund, "" = taugt).
 static func labor_card_valid(pack: Pack) -> bool:
-	return pack != null and not pack.from_blank() and not pack.is_catalyst() \
-		and not pack.is_operator() and Pack.shelf_of(pack) != ""
+	return labor_card_blocker(pack) == ""
+
+static func labor_card_blocker(pack: Pack) -> String:
+	if pack == null or Pack.shelf_of(pack) == "":
+		return "empty"
+	if pack.is_catalyst():
+		return "catalyst"
+	if pack.is_operator():
+		return "operator"
+	if pack.is_compressed():
+		return "compressed"
+	if not SeriesResolver.compressible([pack.stamp_net]):
+		return "pointer"
+	if StampNet.is_blank(pack.stamp_net):
+		return "empty"
+	return ""
+
+## VORSCHAU der Karten-Presse: {net, fizzled, cards} - leer, wenn die Karten nicht taugen.
+## Faktoren und Zahlen addieren, die Reihenfolge ist gleichgültig (SeriesResolver.compress).
+static func labor_merge(packs: Array) -> Dictionary:
+	if packs.size() < Labor.MIN_CARDS or packs.size() > Labor.MAX_CARDS:
+		return {}
+	var nets: Array = []
+	for pack: Pack in packs:
+		if not labor_card_valid(pack):
+			return {}
+		nets.append(pack.stamp_net)
+	var out := SeriesResolver.compress(nets)
+	out["cards"] = nets.size()
+	return out
+
+func labor_merge_preview(pack_uids: Array) -> Dictionary:
+	var packs: Array = []
+	for uid in pack_uids:
+		var pack := pack_by_uid(int(uid))
+		if pack == null or packs.has(pack):
+			return {}
+		packs.append(pack)
+	return labor_merge(packs)
 
 ## Ist der Einsatz für die stehende Station gültig (ohne Preis und Auftrags-Sperre)?
 func labor_inputs_valid(inputs: Dictionary) -> bool:
@@ -4067,7 +4020,7 @@ func _labor_resolve(inputs: Dictionary) -> Dictionary:
 			return {"part": parts_of(key)[slot]}
 		Labor.KARTEN:
 			var uids = inputs.get("packs")
-			if not (uids is Array) or (uids as Array).is_empty() \
+			if not (uids is Array) or (uids as Array).size() < Labor.MIN_CARDS \
 					or (uids as Array).size() > Labor.MAX_CARDS:
 				return {}
 			var packs: Array[Pack] = []
@@ -4141,10 +4094,8 @@ func collect_labor(rng: RandomNumberGenerator = null) -> Dictionary:
 			stash_part(job.part)
 			out.merge({"part": job.part, "copy": pending_parts[pending_parts.size() - 1]})
 		Labor.KARTEN:
-			var luck := effective_luck() + Labor.CARD_LUCK
-			var cards: Array[Pack] = []
-			for spent in job.packs:
-				cards.append(_stash_pack(_labor_card(spent, luck, rng)))
+			var merged := Pack.compressed_card(labor_merge(job.packs).get("net", StampNet.empty_net()))
+			var cards: Array[Pack] = [_stash_pack(merged)]
 			out.merge({"spent": job.packs.duplicate(), "cards": cards})
 	labor_job = null
 	labor_station = Labor.next_station(job.station, rng)
@@ -4157,27 +4108,6 @@ func collect_labor(rng: RandomNumberGenerator = null) -> Dictionary:
 			packs_changed.emit()
 	labor_changed.emit()
 	return out
-
-## Eine neue Karte derselben Sorte über den Weg einer Paket-Option dieser Sorte. Das
-## Glück wählt die Güte (die höchste, deren Güte-Glück es erreicht) - so wird es zur Größe.
-func _labor_card(spent: Pack, luck: int, rng: RandomNumberGenerator) -> Pack:
-	var quality := DicePack.QUALITY_STANDARD
-	for q in range(DicePack.QUALITY_STANDARD, DicePack.QUALITY_ROYAL + 1):
-		if DicePack.quality_luck(q) <= luck:
-			quality = q
-	var card_pack := CardPack.make(_labor_card_sort(Pack.shelf_of(spent)), CardPack.SIZE_TINY,
-		quality)
-	return CardPack.roll_contents(card_pack, shop_multiplier_chance(), rng, 1)[0]
-
-static func _labor_card_sort(shelf: String) -> String:
-	match shelf:
-		Engraving.CATEGORY_MATERIAL:
-			return CardPack.SORT_MATERIAL
-		Engraving.CATEGORY_DICE:
-			return CardPack.SORT_RUNE
-		Pack.SHELF_SPECIAL:
-			return CardPack.SORT_SPECIAL
-	return CardPack.SORT_NUMBER
 
 ## Alles, was eine Ansicht vom Labor braucht, als reine Daten.
 func labor_state() -> Dictionary:
@@ -4205,6 +4135,7 @@ func labor_state() -> Dictionary:
 		"part_key": String(socket.get("key", "")),
 		"part_slot": int(socket.get("slot", -1)),
 		"packs": labor_packs(),
+		"merged_net": labor_merge(labor_packs()).get("net", []),
 	}
 
 

@@ -402,7 +402,7 @@ func _build_card(pack: Pack, sort: String, tint: Color, scale: float, title: Str
 	_tray(tint, title, "", "KARTENLESER", "LESER", CARD_DECK, CARD_FLANK, INK_LIGHT)
 	_left = 1
 	var cell := DataCellView.new()
-	cell.setup(sort, pack.tier, pack.stamp_net, pack.from_blank())
+	cell.setup(sort, pack.tier, pack.stamp_net, pack.is_compressed())
 	cell.set_body_scale(scale)
 	cell.rotation.y = -PI / 2.0
 	var bounds := item_bounds(cell)

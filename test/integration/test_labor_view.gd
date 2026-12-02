@@ -21,7 +21,7 @@ func test_every_part_lies_inside_the_footprint() -> void:
 		var part: Rect2 = LaborView.PARTS[key]
 		assert_lte(absf(part.position.x) + part.size.x * 0.5, half.x + 0.001, "%s quer im Grundriß" % key)
 		assert_lte(absf(part.position.y) + part.size.y * 0.5, half.y + 0.001, "%s längs im Grundriß" % key)
-	for key: String in ["dish", "chamber", "name", "start", "status"]:
+	for key: String in ["dish", "chamber", "console", "counter", "pad", "name", "start", "status"]:
 		assert_true(LaborView.PARTS.has(key), key)
 	for i in LaborView.FIELDS:
 		assert_true(LaborView.PARTS.has("field%d" % i))
@@ -30,21 +30,29 @@ func test_part_rect_scales_with_the_unit() -> void:
 	assert_almost_eq(view.unit(), 37.5, 0.001)
 	var rect := view.part_rect("start")
 	assert_almost_eq(rect.size.x, 6.4 * 37.5, 0.01)
-	assert_almost_eq(rect.get_center().x, view.size.x * 0.5 + 8.9 * 37.5, 0.01)
+	assert_almost_eq(rect.get_center().x, view.size.x * 0.5 + 9.75 * 37.5, 0.01)
 
-## Die Felder liegen im Feldgrund, berühren die Kammer nicht und stehen je Flanke zu dritt.
-func test_fields_stay_inside_the_dish_and_off_the_chamber() -> void:
+## Die Felder stehen als Reihe im Zähler der Konsole, der Arbeitsbereich liegt daneben.
+func test_fields_stand_in_a_row_inside_the_counter() -> void:
+	var counter: Rect2 = LaborView.PARTS["counter"]
 	for i in LaborView.FIELDS:
-		for p in LaborView.field_outline(i):
-			var d := p - LaborView.DISH_CENTER
-			assert_gt(d.length(), LaborView.CHAMBER_RADIUS, "Feld %d berührt die Kammer nicht" % i)
-			assert_lte(d.length(), LaborView.ground_reach(rad_to_deg(d.angle())) + 0.001,
-				"Feld %d bleibt im Feldgrund" % i)
-		var mid := LaborView.field_angles(i)
-		var right := cos(deg_to_rad((mid.x + mid.y) * 0.5)) > 0.0
-		assert_eq(right, i < 3, "Feld %d auf seiner Flanke" % i)
-	assert_gt(LaborView.field_angles(0).x, LaborView.field_angles(2).y, "rechts von oben nach unten")
-	assert_lt(LaborView.field_angles(3).y, LaborView.field_angles(3).x)
+		var field: Rect2 = LaborView.PARTS["field%d" % i]
+		assert_lte(absf(field.position.x - counter.position.x) + field.size.x * 0.5, counter.size.x * 0.5,
+			"Feld %d im Zähler" % i)
+		if i > 0:
+			assert_gt(field.position.x, (LaborView.PARTS["field%d" % (i - 1)] as Rect2).position.x, "von links nach rechts")
+	var work: Rect2 = LaborView.PARTS["chamber"]
+	var console: Rect2 = LaborView.PARTS["console"]
+	assert_lt(work.position.x + work.size.x * 0.5, console.position.x - console.size.x * 0.5,
+		"Arbeitsbereich und Konsole überlappen nicht")
+
+func test_progress_counts_sixths() -> void:
+	assert_eq(LaborView.progress_for("bereit", 0), 0.0)
+	assert_almost_eq(LaborView.progress_for("laeuft", 4), 2.0 / 6.0, 0.001)
+	assert_eq(LaborView.progress_for("fertig", 0), 1.0)
+	view.set_state(_state("laeuft", 2, 3, {"info": {"count": 4}}))
+	assert_almost_eq(float(view.body_state()["progress"]), 0.5, 0.001)
+	assert_eq(int(view.body_state()["info"]["count"]), 4, "die Auskunft reist mit")
 
 func test_fields_per_state() -> void:
 	assert_eq(LaborView.fields_for("bereit", 0, 0), _fields(["aus", "aus", "aus", "aus", "aus", "aus"]),
@@ -125,10 +133,9 @@ func test_hints_name_each_part() -> void:
 	assert_string_contains(view.hint_at(chamber), "noch 3 Runden")
 	assert_string_contains(view.hint_at(view.part_rect("name").get_center()), "KARTEN-PRESSE")
 	assert_string_contains(view.hint_at(view.part_rect("status").get_center()), "NOCH 3")
-	var field := LaborView.field_outline(1)
-	var mid := (field[7] + field[field.size() - 8]) * 0.5
-	var px := view.size * 0.5 + Vector2(mid.x, -mid.y) * view.unit()
+	var px := view.part_rect("field1").get_center()
 	assert_eq(view.part_at(px), "field1")
+	assert_string_contains(view.hint_at(view.part_rect("pad").get_center()), "Glückswürfel")
 	assert_string_contains(view.hint_at(px), "Gold")
 	assert_eq(view.hint_at(Vector2(2, 2)), "", "neben allem schweigt er")
 	view.set_state(_state("bereit", 0, 0, {"price": 3}))

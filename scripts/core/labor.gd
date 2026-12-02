@@ -19,7 +19,7 @@ const TEXTS := {
 	SEELE: "Zwei Vorrats-Würfel: das Ziel bekommt die Seele der Quelle.",
 	CHARM: "Ein Charm: er setzt aus und kommt mit einer Kopie zurück.",
 	MODUL: "Ein gestecktes Modul: es setzt aus und kommt mit einer Kopie zurück.",
-	KARTEN: "1 bis 6 Karten: je Karte eine neue derselben Sorte, mit +10 Glück.",
+	KARTEN: "2 bis 6 Karten werden zu EINER gepresst: Zahlen und Multiplikatoren addieren sich.",
 }
 
 const PHASE_READY := "bereit"
@@ -28,9 +28,8 @@ const PHASE_DONE := "fertig"
 
 ## Wartezeit = LABOR_ROUNDS − Augen des Glückswürfels; eine 6 ist sofort fertig.
 const LABOR_ROUNDS := 6
+const MIN_CARDS := 2
 const MAX_CARDS := 6
-## Die Karten-Presse würfelt mit so viel Glück über dem wirkenden.
-const CARD_LUCK := 10
 
 var station: String = ""
 ## Der Einsatz in der Form, in der er gegeben wurde (siehe GameRun.start_labor_job).

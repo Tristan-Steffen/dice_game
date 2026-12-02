@@ -1,95 +1,84 @@
 class_name LaborBody
 extends Node3D
-## Der Körper des LABORS (Spieler-Wahl „R3 · Sektoren“, im Spielmaß build_r4 aus
-## tools/blender_labor_variants.py): eine ovale MESSING-Schale mit dunklem Feldgrund, mittig
-## die runde KAMMER mit Messing-Kragen und hellem Leuchtboden samt Punktraster, je Flanke drei
-## RUNDENFELDER (Gold = Wurf, Violett = vergangene Runde, aus = gedimmtes Violett), darüber
-## die GLASHAUBE, solange der Auftrag läuft; rechts Namens-Schild, START-Taste und Status-
-## Fenster, je mit leuchtendem Stich zur Schale. Ursprung = Stationsmitte auf dem Tisch,
-## lokal +X = Bild-oben, +Z = Bild-rechts. Heller als der Schwarzmarkt, alles Eigenlicht
-## unter der Bloom-Schwelle.
+## Der Körper des LABORS (Spieler-Wahl 2026-12-02, tools/blender_labor_bench_variants.py): rechts
+## die gemeinsame KONSOLE (Namens-Schild, Rundenzähler, Wurfplatz des Glückswürfels, Status,
+## START), links in einer Messing-Wanne der ARBEITSBEREICH der Station - Seelen-Transfer: zwei
+## Wiegen an einer Glasleitung; Charm-Kopierer: Doppel-Laufwerk mit Linse; Modul-Kopierer: zwei
+## Sockel unter einer Abtast-Brücke; Karten-Presse: sechs Schlitze mit stehenden Karten, die
+## Ausgabe als Ergebnis, darüber die Seiten-Auskunft. Ursprung = Stationsmitte auf dem Tisch,
+## lokal +X = Bild-oben, +Z = Bild-rechts. Alles Eigenlicht unter der Bloom-Schwelle.
 
-const DISH_TOP := 0.5
-const GROUND_TOP := 0.52
-const FLOOR_TOP := 0.53
-const FIELD_TOP := 0.535
-const COLLAR_TOP := 0.62
-const COLLAR_WIDTH := 0.32
-## Gemessen: der höchste Einsatz (ein Würfel des Seelen-Transfers) reicht 1,99 über den Kragen.
-const HOOD_HEIGHT := 2.0
-## Die Haube verjüngt sich nach oben: ihr Deckelring liegt so von der Tischkamera aus über der
-## Kammer statt über den linken Rundenfeldern.
-const HOOD_TAPER := 0.8
-const HOOD_LIFT := 2.6
-const HOOD_TIME := 0.45
-const HOOD_ALPHA := 0.13
-const RIM_HEIGHT := 0.025
-const DOT_PITCH := 0.5
-const FIELD_STAGGER := 0.12
-const FIELD_FADE := 0.3
+const DECK := 0.3
 const KEY_LIFT := 0.05
-## Der Trage-Bogen eines Einsatzes in die Kammer.
+## Der Trage-Bogen eines Einsatzes in den Arbeitsbereich.
 const FLY_TIME := 0.55
 const FLY_PEAK := 3.0
-## Das Aufleuchten beim ersten Erscheinen.
 const APPEAR_TIME := 0.5
-## Die Karten der Presse liegen als Treppe: je Karte so weit Bild-rechts und Bild-unten.
-const STAIR_STEP := Vector2(0.4, -0.44)
-## Abstand der zwei Würfel des Seelen-Transfers von der Kammermitte.
-const SOUL_SPREAD := 2.3
-const MODULE_PAD := Vector3(2.7, 0.2, 3.4)
+const FIELD_STAGGER := 0.12
+const FIELD_FADE := 0.3
 
-## Violett der Energie und Gold des Wurfs, knapp unter der Bloom-Schwelle (0,95).
+## Seelen-Transfer: die Wiegen (Ebene um die Stationsmitte) und die Höhe ihres Bodens.
+const SOUL_SEATS := [Vector2(-10.6, -1.25), Vector2(2.0, -1.25)]
+const CRADLE_TOP := 0.29
+## Charm-Kopierer: Mitte der Diskette im Original-Laufwerk und der Kopie.
+const DISK_SEATS := [Vector2(-9.6, -1.3), Vector2(1.0, -1.3)]
+const LENS := Vector2(-4.3, -0.9)
+## Modul-Kopierer: die zwei Sockel und ihre Oberkante über dem Deck.
+const SOCKETS := [Vector2(-8.9, -1.0), Vector2(0.3, -1.0)]
+const SOCKET_TOP := 0.45
+## Karten-Presse: die Mitte des Magazins, sein vorderster Schlitz, die Teilung, die Neigung.
+const SLOT_X := -9.3
+const SLOT_Y := -3.85
+const SLOT_PITCH := 1.0
+const SLOT_TOP := 0.4
+const CARD_LEAN := deg_to_rad(35.0)
+const OUTPUT := Vector2(0.9, -2.0)
+const INFO := Vector2(0.1, 2.55)
+## Die liegende Karte (Welt) und die Netz-Zelle der Ergebnis-Karte.
+const CARD := Vector2(1.62, 1.08) * PackDrawerView.CASSETTE_SCALE
+const NET_CELL := 0.78
+## Das Kreuz der Ergebnis-Karte: je Seite (Zeile, Spalte).
+const CROSS := [Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(2, 1), Vector2i(1, 2), Vector2i(1, 3)]
+
 const VIOLET := Color(CasinoStyle.ENERGY.r / CasinoStyle.ENERGY.b * 0.92,
 	CasinoStyle.ENERGY.g / CasinoStyle.ENERGY.b * 0.92, 0.92)
 const GOLD_LIT := Color(CasinoStyle.GOLD.r * 0.92, CasinoStyle.GOLD.g * 0.92, CasinoStyle.GOLD.b * 0.92)
-## Ein Feld ohne Licht liest noch als Feld.
 const FIELD_DIM := Color(VIOLET.r * 0.3, VIOLET.g * 0.3, VIOLET.b * 0.3)
 const BRASS := Color(0.84, 0.62, 0.24)
-const GROUND := Color(0.035, 0.03, 0.048)
-const FLOOR_READY := Color(0.5, 0.45, 0.74)
-const FLOOR_LIT := Color(0.68, 0.61, 0.9)
-const DOT := Color(0.92, 0.9, 0.95)
-const SOUL := Color(0.25, 0.85, 0.95)
+const SOUL := Color(0.25, 0.85, 0.92)
 const GREEN := Color(0.31, 0.92, 0.48)
-const AMBER := Color(0.95, 0.66, 0.24)
-const LABEL := Color(0.93, 0.92, 0.98)
+const AMBER := Color(0.92, 0.66, 0.24)
+const RED := Color(0.92, 0.3, 0.37)
+const BLUE := Color(0.29, 0.66, 0.92)
+const STEEL_BLUE := Color(0.37, 0.66, 0.78)
+const LABEL := Color(0.92, 0.91, 0.92)
 const LABEL_DIM := Color(0.42, 0.4, 0.5)
 const GLASS := Color(0.012, 0.012, 0.02)
 const LACQUER := Color(0.05, 0.05, 0.06)
+const DECK_COLOR := Color(0.035, 0.035, 0.045)
+const CONSOLE_COLOR := Color(0.2, 0.21, 0.24)
 const EPOXY := Color(0.08, 0.085, 0.095)
+const PCB := Color(0.02, 0.07, 0.045)
 const BRIGHT_STEEL := Color(0.78, 0.8, 0.85)
-const TRACK := Color(0.04, 0.09, 0.06)
 const SILK := Color(0.6, 0.64, 0.62)
-const HOOD_TINT := Color(0.62, 0.68, 0.88)
+const TUBE_TINT := Color(0.62, 0.68, 0.88, 0.16)
 
 var _built := false
 var _writes := 0
 var _key := ""
 var _state := {}
-var _dish := Rect2()
-var _chamber_center := Vector2.ZERO
 var _parts := {}
 var _mat := {}
 var _field_mats: Array[StandardMaterial3D] = []
 var _field_states: Array[String] = []
 var _field_tween: Tween
-var _floor_mat: StandardMaterial3D
-var _collar_mat: ShaderMaterial
-var _collar_hover_mat: ShaderMaterial
-var _collar: MeshInstance3D
-var _hood: Node3D
-var _hood_mat: StandardMaterial3D
-var _hood_rim_mat: ShaderMaterial
-var _hood_share := 0.0
-var _hood_want := false
-var _hood_tween: Tween
+var _pad_ring: StandardMaterial3D
 var _fly_tweens: Array[Tween] = []
-## Bis wann ein Einsatz noch fliegt (ms); solange legt der Schreiber die Kammer nicht neu.
+## Bis wann ein Einsatz noch fliegt (ms); solange legt der Schreiber ihn nicht neu.
 var _flying_until := 0
 var _appear_tween: Tween
-var _marks: Node3D
-var _marks_station := ""
+var _work: Node3D
+var _work_key := ""
 var _items_host: Node3D
 var _items: Array[Node3D] = []
 var _item_kinds: Array[String] = []
@@ -102,8 +91,8 @@ var _price_label: Label3D
 var _price_glass: MeshInstance3D
 var _bolt: MeshInstance3D
 var _status_label: Label3D
-var _trace_mats := {}
 var _hovered := ""
+var _hover_face := -1
 
 ## parts: je Teil ein Rechteck in der Ebene (x = Bild-rechts, y = Bild-unten, Welt-Einheiten,
 ## um die Stationsmitte) - die Schlüssel von LaborView.PARTS.
@@ -116,26 +105,21 @@ func setup(parts: Dictionary) -> void:
 	_items.clear()
 	_item_kinds.clear()
 	_items_key = ""
-	_marks_station = ""
+	_work = null
+	_work_key = ""
 	_key = ""
 	_parts = {}
 	for key: String in parts:
 		var r: Rect2 = parts[key]
 		# Intern: Mitte und Größe, y Bild-OBEN.
 		_parts[key] = Rect2(Vector2(r.get_center().x, -r.get_center().y), r.size)
-	_dish = _parts["dish"]
-	_chamber_center = (_parts["chamber"] as Rect2).position
 	_build_materials()
-	_build_dish()
-	_build_chamber()
-	_build_hood()
-	_build_name(_parts["name"])
-	_build_key(_parts["start"])
-	_build_status(_parts["status"])
-	_build_traces()
-	_build_print()
+	_build_chassis()
+	_build_console()
+	_items_host = Node3D.new()
+	_items_host.name = "Einsatz"
+	add_child(_items_host)
 	_built = true
-	_place_hood()
 	if not _state.is_empty():
 		var state := _state
 		_state = {}
@@ -147,7 +131,7 @@ static func _v(p: Vector2, y: float) -> Vector3:
 
 # --- Der EINE Schreiber -----------------------------------------------------------------
 
-## state: LaborView.body_state(). hard = ungesehen: ohne Fahrt und ohne Aufleuchten.
+## state: LaborView.body_state(). hard = ungesehen: ohne Aufleuchten.
 func seat(state: Dictionary, hard := false) -> void:
 	if not _built:
 		_state = state.duplicate()
@@ -160,25 +144,16 @@ func seat(state: Dictionary, hard := false) -> void:
 	_key = key
 	_writes += 1
 	_state = state.duplicate()
-	_write_marks(String(state.get("station", "seele")))
 	_write_fields(state.get("fields", []), hard)
 	_write_labels(state)
-	_floor_mat.albedo_color = FLOOR_READY if String(state.get("phase", "")) == LaborView.PHASE_READY else FLOOR_LIT
-	_hood_want = bool(state.get("hood", false))
+	_write_work()
 	if hard:
 		settle_hard()
-	else:
-		_ride_hood()
-	if not flying():
+	elif not flying():
 		_lay_items()
 
-## Der harte Weg: Haube am Ziel, Felder ohne Aufleuchten.
+## Der harte Weg: Felder ohne Aufleuchten, kein Flug, kein Wachsen.
 func settle_hard() -> void:
-	if _hood_tween != null and _hood_tween.is_valid():
-		_hood_tween.kill()
-	_hood_tween = null
-	_hood_share = 1.0 if _hood_want else 0.0
-	_place_hood()
 	if _field_tween != null and _field_tween.is_valid():
 		_field_tween.kill()
 	_field_tween = null
@@ -191,58 +166,29 @@ func settle_hard() -> void:
 		_set_appear(1.0)
 	_appear_tween = null
 
-## Das erste Erscheinen: das Labor wächst aus dem Tisch, der Kammerboden leuchtet auf.
+## Das erste Erscheinen: das Labor wächst aus dem Tisch.
 func appear() -> void:
 	if _appear_tween != null and _appear_tween.is_valid():
 		_appear_tween.kill()
 	_set_appear(0.0)
 	_appear_tween = create_tween()
-	_appear_tween.tween_method(_set_appear, 0.0, 1.0, APPEAR_TIME) 		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_appear_tween.tween_method(_set_appear, 0.0, 1.0, APPEAR_TIME) \
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 func _set_appear(share: float) -> void:
 	scale = Vector3(1.0, maxf(share, 0.02), 1.0)
-	if _floor_mat != null:
-		var rest := FLOOR_READY if String(_state.get("phase", "")) == LaborView.PHASE_READY else FLOOR_LIT
-		_floor_mat.albedo_color = rest.lerp(Color(1.0, 1.0, 1.0), (1.0 - share) * 0.6)
 
 func appearing() -> bool:
 	return _appear_tween != null and _appear_tween.is_valid()
 
 func riding() -> bool:
-	return (_hood_tween != null and _hood_tween.is_valid()) \
-		or (_field_tween != null and _field_tween.is_valid())
+	return _field_tween != null and _field_tween.is_valid()
 
 func writes() -> int:
 	return _writes
 
-# --- Haube ------------------------------------------------------------------------------
-
-func _ride_hood() -> void:
-	var goal := 1.0 if _hood_want else 0.0
-	if is_equal_approx(_hood_share, goal):
-		return
-	if _hood_tween != null and _hood_tween.is_valid():
-		_hood_tween.kill()
-	_hood_tween = create_tween()
-	_hood_tween.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT if _hood_want else Tween.EASE_IN)
-	_hood_tween.tween_method(func(value: float) -> void:
-		_hood_share = value
-		_place_hood(), _hood_share, goal, HOOD_TIME * absf(goal - _hood_share))
-	_hood_tween.finished.connect(func() -> void: _hood_tween = null)
-
-## Die Lage der Haube aus ihrem Anteil: 1 = gesenkt auf dem Kragen, 0 = gehoben und fort.
-func _place_hood() -> void:
-	if _hood == null:
-		return
-	_hood.position.y = HOOD_LIFT * (1.0 - _hood_share)
-	_hood.visible = _hood_share > 0.001
-	_hood_mat.albedo_color.a = HOOD_ALPHA * _hood_share
-
-func hood_share() -> float:
-	return _hood_share
-
-func hood_shown() -> bool:
-	return _hood != null and _hood.visible
+func station() -> String:
+	return String(_state.get("station", "seele"))
 
 # --- Felder -----------------------------------------------------------------------------
 
@@ -281,7 +227,7 @@ func field_state(i: int) -> String:
 func field_color(i: int) -> Color:
 	return _field_mats[i].albedo_color
 
-# --- Schrift ----------------------------------------------------------------------------
+# --- Schrift der Konsole ----------------------------------------------------------------
 
 func _write_labels(state: Dictionary) -> void:
 	_name_label.text = String(state.get("name", ""))
@@ -317,14 +263,7 @@ func _write_labels(state: Dictionary) -> void:
 			_status_label.modulate = GOLD_LIT
 		_:
 			_status_label.modulate = VIOLET
-	_trace_light("StichName", true)
-	_trace_light("StichStart", lit)
-	_trace_light("StichStatus", phase != LaborView.PHASE_READY)
-
-func _trace_light(part: String, on: bool) -> void:
-	var material: StandardMaterial3D = _trace_mats.get(part)
-	if material != null:
-		material.albedo_color = VIOLET if on else FIELD_DIM
+	_pad_ring.albedo_color = GOLD_LIT if String(state.get("status", "")) == "WÜRFELT" else GREEN.darkened(0.45)
 
 ## Eine Zeile so groß wie die Breite (Welt) erlaubt, höchstens die gebaute Größe.
 static func _fit(label: Label3D, width: float) -> int:
@@ -350,18 +289,42 @@ func start_lit() -> bool:
 
 # --- Zeiger -----------------------------------------------------------------------------
 
-## Das Teil unter dem Zeiger ("chamber", "start", ... oder ""): Kragen bzw. Taste heben sich ab.
+## Das Teil unter dem Zeiger ("chamber", "start", ... oder ""): die Taste hebt sich ab.
 func set_hovered(part: String) -> void:
 	if part == _hovered:
 		return
 	_hovered = part
-	if _collar != null:
-		_collar.material_override = _collar_hover_mat if part == "chamber" else _collar_mat
 	if _key_cap != null:
 		_key_cap.position.y = KEY_LIFT if part == "start" else 0.0
 
 func hovered() -> String:
 	return _hovered
+
+## Die Seite der Ergebnis-Karte unter einem Weltpunkt (-1 = keine; nur die Karten-Presse).
+func result_face_at(world: Vector3) -> int:
+	if station() != Labor.KARTEN or (_info().get("net", []) as Array).is_empty():
+		return -1
+	var local := to_local(world)
+	var p := Vector2(local.z, local.x)
+	for face in CROSS.size():
+		if Rect2(_net_cell_center(face) - Vector2.ONE * NET_CELL * 0.5, Vector2.ONE * NET_CELL).has_point(p):
+			return face
+	return -1
+
+## Die überfahrene Seite der Ergebnis-Karte: die Seiten-Auskunft nennt sie.
+func set_hover_face(face: int) -> void:
+	if face == _hover_face:
+		return
+	_hover_face = face
+	if _built and not _state.is_empty():
+		_write_work()
+
+func hover_face() -> int:
+	return _hover_face
+
+static func _net_cell_center(face: int) -> Vector2:
+	var cell: Vector2i = CROSS[face]
+	return OUTPUT + Vector2(-0.5 + (float(cell.y) - 1.5) * NET_CELL, (1.0 - float(cell.x)) * NET_CELL)
 
 # --- Einsatz ----------------------------------------------------------------------------
 
@@ -405,89 +368,66 @@ func set_items(items: Array) -> void:
 func items() -> Array[Node3D]:
 	return _items
 
-## Die Lage jedes Einsatzes in der Kammer (Endzustand, ohne Fahrt).
+## Wie viele Karten noch im Magazin stehen: die Presse nimmt sie Runde um Runde.
+func cards_left() -> int:
+	var count := 0
+	for body in _items:
+		if body is DataCellView:
+			count += 1
+	if String(_state.get("phase", "")) == LaborView.PHASE_DONE:
+		return 0
+	return count - int(round(float(count) * float(_state.get("progress", 0.0))))
+
+## Die Lage jedes Einsatzes im Arbeitsbereich (Endzustand, ohne Fahrt).
 func _lay_items() -> void:
 	if _items_host == null:
 		return
-	var station := String(_state.get("station", "seele"))
-	var cards := 0
-	for body in _items:
-		if body is DataCellView:
-			cards += 1
-	var rises := _stair_rises()
+	var left := cards_left()
 	var card := 0
 	for i in _items.size():
 		var body := _items[i]
-		var at := _slot_offset(i, station, _items.size())
-		var y := VitrineView.FLOOR_CLEAR
-		if body is DataCellView:
-			at = _stair_offset(card, cards)
-			y += float(rises[card])
-			card += 1
-		elif _item_kinds[i] == GameRun.KIND_DIE:
-			y += DieBuilder.HALF_EXTENT * DiceTrayView.DIE_SCALE
-		elif _item_kinds[i] == GameRun.KIND_PART and station == "modul":
-			y += MODULE_PAD.y
-		body.position = _v(at, y)
 		if body is DataCellView:
 			var cell := body as DataCellView
 			cell.set_body_scale(PackDrawerView.CASSETTE_SCALE)
+			cell.visible = card < left
+			var at := _card_seat(card)
 			if cell.is_inside_tree():
-				cell.lie_on_glass(cell.global_position)
+				cell.lie_on_glass(to_global(at))
+			else:
+				cell.position = at
+			cell.rotation = Vector3(0.0, 0.0, CARD_LEAN)
+			card += 1
+			continue
+		body.position = seat_local(i)
 
-## Platz i in der Kammer (Ebene um die Kammermitte, rechts/oben).
-static func _slot_offset(i: int, station: String, count: int) -> Vector2:
-	if station == "seele" or count == 2:
-		return Vector2(SOUL_SPREAD * (-1.0 if i == 0 else 1.0), 0.0) if count > 1 else Vector2.ZERO
-	if count <= 1:
-		return Vector2.ZERO
-	return Vector2((float(i) - float(count - 1) * 0.5) * SOUL_SPREAD, 0.0)
+## Wo die Karte k steht: ihre Unterkante im Schlitz, sie lehnt nach Bild-oben.
+static func _card_seat(k: int) -> Vector3:
+	var half := CARD.y * 0.5
+	var base := Vector2(SLOT_X, SLOT_Y + float(k) * SLOT_PITCH)
+	return _v(base + Vector2(0.0, half * cos(CARD_LEAN)), DECK + SLOT_TOP + half * sin(CARD_LEAN))
 
-static func _stair_offset(i: int, count: int) -> Vector2:
-	return STAIR_STEP * (float(i) - float(maxi(count, 1) - 1) * 0.5)
+## Der Platz von Einsatz i im Arbeitsbereich (lokal).
+func seat_local(i: int) -> Vector3:
+	match station():
+		Labor.SEELE:
+			return _v(SOUL_SEATS[clampi(i, 0, 1)], DECK + CRADLE_TOP + DieBuilder.HALF_EXTENT * DiceTrayView.DIE_SCALE)
+		Labor.CHARM:
+			return _v(DISK_SEATS[0], DECK + 0.02)
+		Labor.MODUL:
+			return _v(SOCKETS[0], DECK + SOCKET_TOP)
+	return _card_seat(i)
 
-## Die Höhe jeder Karte der Treppe: jede liegt auf der Oberseite der vorigen; reicht der
-## Raum unter der Haube nicht, rücken alle gleichmäßig zusammen.
-func _stair_rises() -> Array:
-	var tops: Array = []
-	for body in _items:
-		if body is DataCellView:
-			var carrier := (body as DataCellView).carrier()
-			tops.append((float(DataCellView.CARRIER_TOPS[carrier]) + 0.02) * PackDrawerView.CASSETTE_SCALE)
-	var rises: Array = []
-	var total := 0.0
-	for k in tops.size():
-		rises.append(total)
-		total += float(tops[k])
-	var room := HOOD_HEIGHT - 0.3
-	if total > room and tops.size() > 1:
-		var last := float(tops[tops.size() - 1])
-		var scale := maxf(room - last, 0.0) / maxf(total - last, 0.001)
-		for k in rises.size():
-			rises[k] = float(rises[k]) * scale
-	return rises
-
-## Wo Einsatz i liegt (Welt, auf dem Kammerboden).
 func seat_point(i: int) -> Vector3:
-	var station := String(_state.get("station", "seele"))
-	var count := maxi(_items.size(), 2 if station == "seele" else 1)
-	var at := _slot_offset(i, station, count)
-	if station == "karten":
-		at = _stair_offset(i, maxi(_items.size(), i + 1))
-	return to_global(_v(_chamber_center + at, FLOOR_TOP))
+	return to_global(seat_local(i))
 
-## Einsatz i fliegt im Trage-Bogen von from (Welt) auf seinen Platz in der Kammer. Der
-## Platz steht schon (Endzustand zuerst); settle_hard legt ihn hart dorthin.
+## Einsatz i fliegt im Trage-Bogen von from (Welt) auf seinen Platz. Der Platz steht schon
+## (Endzustand zuerst); settle_hard legt ihn hart dorthin.
 func fly_in(i: int, from: Vector3, time := FLY_TIME, peak := FLY_PEAK) -> void:
 	if i < 0 or i >= _items.size() or not _items[i].is_inside_tree():
 		return
 	var body := _items[i]
 	var end := body.global_position
 	_flying_until = maxi(_flying_until, Time.get_ticks_msec() + int(time * 1000.0) + 50)
-	if body is DataCellView:
-		(body as DataCellView).lie_on_glass(from)
-		(body as DataCellView).arc_to(end, time, peak)
-		return
 	body.global_position = from
 	var hump := maxf(from.y, end.y) + peak - (from.y + end.y) * 0.5
 	var tween := create_tween()
@@ -495,10 +435,11 @@ func fly_in(i: int, from: Vector3, time := FLY_TIME, peak := FLY_PEAK) -> void:
 		if is_instance_valid(body):
 			var at := from.lerp(end, share)
 			at.y += 4.0 * hump * share * (1.0 - share)
-			body.global_position = at, 0.0, 1.0, time) 		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+			body.global_position = at, 0.0, 1.0, time) \
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	_fly_tweens.append(tween)
 
-## Fliegt noch ein Einsatz in die Kammer?
+## Fliegt noch ein Einsatz in den Arbeitsbereich?
 func flying() -> bool:
 	return Time.get_ticks_msec() < _flying_until
 
@@ -509,207 +450,95 @@ func _kill_flights() -> void:
 			tween.kill()
 	_fly_tweens.clear()
 
-## Wo der Glückswürfel würfelt: mittig auf der gesenkten Haube.
+## Wo der Glückswürfel würfelt: auf dem Wurfplatz der Konsole.
 func lid_point() -> Vector3:
-	return to_global(_v(_chamber_center, COLLAR_TOP + HOOD_HEIGHT + RIM_HEIGHT))
+	var pad: Rect2 = _parts.get("pad", Rect2())
+	return to_global(_v(pad.position, DECK + 0.32))
 
 func start_point() -> Vector3:
 	var key: Rect2 = _parts.get("start", Rect2())
 	return to_global(_v(key.position, 0.5))
 
-# --- Bau --------------------------------------------------------------------------------
+## Wo das Ergebnis den Arbeitsbereich verläßt (Welt).
+func output_point() -> Vector3:
+	match station():
+		Labor.KARTEN:
+			return to_global(_v(OUTPUT, DECK + 0.3))
+		Labor.CHARM:
+			return to_global(_v(DISK_SEATS[1], DECK + 0.02))
+		Labor.MODUL:
+			return to_global(_v(SOCKETS[1], DECK + SOCKET_TOP))
+	return to_global(_v(SOUL_SEATS[1], DECK + CRADLE_TOP))
+
+# --- Bau: Gehäuse und Konsole -----------------------------------------------------------
 
 func _build_materials() -> void:
 	_mat = {
 		"brass": StationParts.steel(BRASS, 0.3, 0.06),
-		"brass_hover": StationParts.steel(BRASS, 0.3, 0.3),
 		"steel": StationParts.steel(ChipFrameView.STEEL, 0.4, 0.1),
 		"bright": StationParts.steel(BRIGHT_STEEL, 0.6, 0.05),
+		"dark": StationParts.steel(CONSOLE_COLOR, 0.3, 0.0),
 		"lacquer": StationParts.steel(LACQUER, 0.1, 0.0),
 		"epoxy": StationParts.steel(EPOXY, 0.2, 0.0),
-		"ground": StationParts.lit(GROUND),
+		"deck": StationParts.lit(DECK_COLOR),
+		"pcb": StationParts.lit(PCB),
 		"glass": StationParts.lit(GLASS),
-		"track": StationParts.lit(TRACK),
 		"silk": StationParts.lit(SILK),
-		"dot": StationParts.lit(DOT),
-		"soul": StationParts.lit(SOUL),
 	}
 
-func _build_dish() -> void:
-	var c := _dish.position
-	var straight := (_dish.size.x - _dish.size.y) * 0.5
-	var outline := _stadium(c, straight, _dish.size.y * 0.5)
-	_mesh(self, "Schale", _prism(outline, 0.0, DISH_TOP), _mat["brass"])
-	var ground := _stadium(c, straight, _dish.size.y * 0.5 - LaborView.DISH_RIM)
-	_mesh(self, "Feldgrund", _prism(ground, DISH_TOP, GROUND_TOP), _mat["ground"])
-	var offset := c - LaborView.DISH_CENTER
-	for i in LaborView.FIELDS:
-		var material := StationParts.lit(FIELD_DIM)
-		_field_mats.append(material)
-		_field_states.append(LaborView.FIELD_OFF)
-		var outline_i := LaborView.field_outline(i)
-		for k in outline_i.size():
-			outline_i[k] += offset
-		_mesh(self, "Runde%d" % i, _cap(outline_i, FIELD_TOP), material)
+## Ein Quader über einem Rechteck der Ebene (c = Mitte, size = Breite Bild-rechts, Höhe Bild-oben).
+func _slab(host: Node3D, part: String, c: Vector2, size: Vector2, y0: float, y1: float,
+		material: Material) -> MeshInstance3D:
+	return StationParts.box(host, part, Vector3(size.y, y1 - y0, size.x), _v(c, (y0 + y1) * 0.5), material)
 
-func _build_chamber() -> void:
-	var c := _chamber_center
-	var radius := (_parts["chamber"] as Rect2).size.x * 0.5
-	_floor_mat = StationParts.lit(FLOOR_READY)
-	_mesh(self, "Leuchtboden", _cap(_circle(c, radius, 72), FLOOR_TOP), _floor_mat)
-	var dots: Array[Transform3D] = []
-	var reach := int(radius / DOT_PITCH)
-	for a in range(-reach, reach + 1):
-		for b in range(-reach, reach + 1):
-			var p := Vector2(a, b) * DOT_PITCH
-			if p.length() < radius - 0.3:
-				dots.append(StationParts.cube(Vector3(0.08, 0.004, 0.08), _v(c + p, FLOOR_TOP + 0.002)))
-	StationParts.swarm(self, "Raster", dots, _mat["dot"])
-	_collar_mat = _mat["brass"]
-	_collar_hover_mat = _mat["brass_hover"]
-	_collar = _mesh(self, "Kragen", _ring(c, radius, radius + COLLAR_WIDTH, DISH_TOP, COLLAR_TOP, 72), _collar_mat)
-	_marks = Node3D.new()
-	_marks.name = "Markierung"
-	add_child(_marks)
-	_items_host = Node3D.new()
-	_items_host.name = "Einsatz"
-	_items_host.position = _v(c, FLOOR_TOP)
-	add_child(_items_host)
+func _glow(color: Color, energy := 1.0) -> StandardMaterial3D:
+	return StationParts.lit(Color(color.r * energy, color.g * energy, color.b * energy))
 
-## Die Markierung der Station auf dem Kammerboden: Seelen-Sitze mit Pfeil, Modul-Sockel.
-func _write_marks(station: String) -> void:
-	if station == _marks_station or _marks == null:
-		return
-	_marks_station = station
-	for child in _marks.get_children():
-		_marks.remove_child(child)
-		child.queue_free()
-	var c := _chamber_center
-	var y := FLOOR_TOP + 0.004
-	match station:
-		"seele":
-			var rings: Array[Transform3D] = []
-			for side in [-1.0, 1.0]:
-				var at := c + Vector2(side * SOUL_SPREAD, 0.0)
-				rings.append_array(StationParts.frame_boxes(Vector2(at.y, at.x), Vector2(2.6, 2.6),
-					Vector2(2.3, 2.3), y, 0.008))
-			# Pfeil von der Quelle (links) zum Ziel (rechts): Schaft und zwei Spitzen-Stege.
-			var arrows: Array[Transform3D] = [StationParts.cube(Vector3(0.14, 0.008, 1.6), _v(c, y))]
-			for side in [-1.0, 1.0]:
-				var tip := Basis(Vector3.UP, deg_to_rad(-40.0) * side) * Basis.from_scale(Vector3(0.14, 0.008, 0.6))
-				arrows.append(Transform3D(tip, _v(c + Vector2(0.58, side * 0.19), y)))
-			StationParts.swarm(_marks, "SeelenSitze", rings, _mat["soul"])
-			StationParts.swarm(_marks, "SeelenPfeil", arrows, _mat["soul"])
-		"modul":
-			StationParts.box(_marks, "ModulSockel", MODULE_PAD, _v(c, FLOOR_TOP + MODULE_PAD.y * 0.5), _mat["epoxy"])
-			var legs: Array[Transform3D] = []
-			for side in [-1.0, 1.0]:
-				for j in 6:
-					legs.append(StationParts.cube(Vector3(0.3, 0.08, 0.2),
-						_v(c + Vector2(-1.4 + float(j) * 0.56, side * (MODULE_PAD.x * 0.5 + 0.1)), FLOOR_TOP + 0.04)))
-			StationParts.swarm(_marks, "SockelBeine", legs, _mat["steel"])
+static func _dim(color: Color) -> Color:
+	return Color(color.r * 0.16, color.g * 0.16, color.b * 0.16)
 
-func _build_hood() -> void:
-	var c := _chamber_center
-	var radius := (_parts["chamber"] as Rect2).size.x * 0.5 + COLLAR_WIDTH * 0.5
-	_hood = Node3D.new()
-	_hood.name = "Haube"
-	add_child(_hood)
-	var glass := CylinderMesh.new()
-	glass.top_radius = radius - HOOD_TAPER
-	glass.bottom_radius = radius
-	glass.height = HOOD_HEIGHT
-	glass.radial_segments = 72
-	glass.rings = 1
-	glass.cap_bottom = false
-	_hood_mat = StandardMaterial3D.new()
-	_hood_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_hood_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_hood_mat.albedo_color = Color(HOOD_TINT, HOOD_ALPHA)
-	_hood_mat.cull_mode = BaseMaterial3D.CULL_BACK
-	var bell := MeshInstance3D.new()
-	bell.name = "Glas"
-	bell.mesh = glass
-	bell.material_override = _hood_mat
-	bell.position = _v(c, COLLAR_TOP + HOOD_HEIGHT * 0.5)
-	bell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_hood.add_child(bell)
-	# Gewöhnlicher Stahl: der helle Stahl stand auf dem Glasrand über der Bloom-Schwelle.
-	_hood_rim_mat = _mat["steel"]
-	var top := radius - HOOD_TAPER
-	_mesh(_hood, "Rand", _ring(c, top - 0.05, top + 0.02, COLLAR_TOP + HOOD_HEIGHT,
-		COLLAR_TOP + HOOD_HEIGHT + RIM_HEIGHT, 72), _hood_rim_mat)
-	_mesh(_hood, "Fuss", _ring(c, radius - 0.04, radius + 0.04, COLLAR_TOP, COLLAR_TOP + 0.03, 72), _hood_rim_mat)
+## Ein Anzeige-Fenster: Stahlrahmen und Rauchglas; liefert die Höhe seiner Glasfläche.
+func _window(host: Node3D, part: String, c: Vector2, size: Vector2, y := DECK) -> float:
+	_slab(host, part + "Rahmen", c, size, y, y + 0.16, _mat["steel"])
+	_slab(host, part + "Glas", c, size - Vector2(0.3, 0.3), y + 0.16, y + 0.18, _mat["glass"])
+	return y + 0.185
 
-func _build_name(rect: Rect2) -> void:
-	var c := rect.position
-	StationParts.box(self, "NameRahmen", Vector3(rect.size.y, 0.16, rect.size.x), _v(c, 0.08), _mat["steel"])
-	StationParts.box(self, "NameGlas", Vector3(rect.size.y - 0.3, 0.02, rect.size.x - 0.3), _v(c, 0.17), _mat["glass"])
-	_name_label = StationParts.label(self, "Name", "", _v(c, 0.185), 0.6, LABEL)
-	_name_label.set_meta(&"room", rect.size.x - 0.7)
+## Eine Zeile flacher Schrift, auf room (Welt) eingepaßt.
+func _text(host: Node3D, part: String, text: String, c: Vector2, y: float, height: float, color: Color,
+		room := 0.0) -> Label3D:
+	var label := StationParts.label(host, part, text, _v(c, y), height, color)
+	if room > 0.0:
+		label.font_size = _fit(label, room)
+	return label
 
-func _build_key(rect: Rect2) -> void:
-	var c := rect.position
-	StationParts.box(self, "StartSockel", Vector3(rect.size.y, 0.3, rect.size.x), _v(c, 0.15), _mat["steel"])
-	_key_cap = Node3D.new()
-	_key_cap.name = "StartKappe"
-	add_child(_key_cap)
-	var cap := Vector2(rect.size.x - 0.5, rect.size.y - 0.5)
-	StationParts.box(_key_cap, "Kappe", Vector3(cap.y, 0.2, cap.x), _v(c, 0.4), _mat["lacquer"])
-	_key_rim_mat = StationParts.lit(FIELD_DIM)
-	StationParts.swarm(_key_cap, "KappenRahmen", StationParts.frame_boxes(Vector2(c.y, c.x),
-		Vector2(cap.y, cap.x), Vector2(cap.y - 0.12, cap.x - 0.12), 0.505, 0.01), _key_rim_mat)
-	var top := 0.51
-	_start_label = StationParts.label(_key_cap, "StartText", "START", _v(c + Vector2(-1.3, 0.0), top), 0.62, LABEL)
-	_start_label.set_meta(&"left", _v(c + Vector2(-1.3, 0.0), top))
-	_start_label.set_meta(&"mid", _v(c, top))
-	var price_at := c + Vector2(1.15, 0.0)
-	_price_glass = StationParts.box(_key_cap, "PreisGlas", Vector3(0.95, 0.02, 1.7), _v(price_at, top), _mat["glass"])
-	_price_label = StationParts.label(_key_cap, "Preis", "", _v(price_at, top + 0.012), 0.66, VIOLET)
-	_price_label.set_meta(&"room", 1.55)
-	_bolt = _bolt_mesh(_key_cap, "Blitz", c + Vector2(2.35, 0.0), top + 0.01, 0.95)
+func _frame(host: Node3D, part: String, c: Vector2, outer: Vector2, band: float, y: float, height: float,
+		material: Material) -> void:
+	StationParts.swarm(host, part, StationParts.frame_boxes(Vector2(c.y, c.x), Vector2(outer.y, outer.x),
+		Vector2(outer.y - band * 2.0, outer.x - band * 2.0), y, height), material)
 
-func _build_status(rect: Rect2) -> void:
-	var c := rect.position
-	StationParts.box(self, "StatusChip", Vector3(rect.size.y, 0.3, rect.size.x), _v(c, 0.15), _mat["bright"])
-	StationParts.box(self, "StatusGlas", Vector3(rect.size.y - 0.4, 0.02, rect.size.x - 0.4), _v(c, 0.31), _mat["glass"])
-	_status_label = StationParts.label(self, "Status", "", _v(c, 0.325), 0.75, VIOLET)
-	_status_label.set_meta(&"room", rect.size.x - 0.7)
-
-## Je Chip zwei Bahnen mit Lichtkern bis an die Kante der Schale.
-func _build_traces() -> void:
-	for pair in [["StichName", "name"], ["StichStart", "start"], ["StichStatus", "status"]]:
-		var rect: Rect2 = _parts[String(pair[1])]
-		var y := rect.position.y
-		var from := rect.position.x - rect.size.x * 0.5
-		var to := _dish_edge_at(y) - 0.1
-		if from <= to:
-			continue
-		var core := StationParts.lit(FIELD_DIM)
-		_trace_mats[String(pair[0])] = core
-		var tracks: Array[Transform3D] = []
-		var lights: Array[Transform3D] = []
-		for d in [-0.21, 0.21]:
-			var mid := Vector2((from + to) * 0.5, y + d)
-			tracks.append(StationParts.cube(Vector3(0.2, 0.004, from - to), _v(mid, 0.002)))
-			lights.append(StationParts.cube(Vector3(0.08, 0.004, from - to), _v(mid, 0.006)))
-		StationParts.swarm(self, String(pair[0]), tracks, _mat["track"])
-		StationParts.swarm(self, String(pair[0]) + "Licht", lights, core)
-
-## Die rechte Kante der Schale auf Höhe y (Ebene).
-func _dish_edge_at(y: float) -> float:
-	var straight := (_dish.size.x - _dish.size.y) * 0.5
-	var radius := _dish.size.y * 0.5
-	var dy := absf(y - _dish.position.y)
-	if dy >= radius:
-		return _dish.position.x
-	return _dish.position.x + straight + sqrt(radius * radius - dy * dy)
-
-## Druck „LABOR“ über dem Namens-Schild und Bestückungs-Winkel an den Ecken des Grundrisses.
-func _build_print() -> void:
-	var name_rect: Rect2 = _parts["name"]
-	var mark_at := name_rect.position + Vector2(0.0, name_rect.size.y * 0.5 + 0.55)
-	StationParts.label(self, "Druck", "LABOR", _v(mark_at, 0.004), 0.5, SILK)
+func _build_chassis() -> void:
+	var dish: Rect2 = _parts["dish"]
+	var work: Rect2 = _parts["chamber"]
+	var console: Rect2 = _parts["console"]
+	_slab(self, "Wanne", dish.position, dish.size, 0.0, DECK - 0.04, _mat["brass"])
+	_slab(self, "Deck", work.position, work.size, DECK - 0.04, DECK, _mat["deck"])
+	_slab(self, "Konsole", console.position, console.size, 0.0, DECK, _mat["dark"])
+	# Der Bus zwischen Arbeitsbereich und Konsole.
+	var x0 := dish.position.x + dish.size.x * 0.5
+	var x1 := console.position.x - console.size.x * 0.5
+	var bus: Array[Transform3D] = []
+	for y in [-0.6, -0.2, 0.2, 0.6]:
+		bus.append(StationParts.cube(Vector3(0.22, 0.1, maxf(x1 - x0, 0.05)), _v(Vector2((x0 + x1) * 0.5, y), 0.05)))
+	StationParts.swarm(self, "Bus", bus, _mat["brass"])
+	var screws: Array[Transform3D] = []
+	for sx in [-1.0, 1.0]:
+		for sy in [-1.0, 1.0]:
+			screws.append(StationParts.cube(Vector3(0.26, 0.04, 0.26),
+				_v(work.position + Vector2(sx * (work.size.x * 0.5 - 0.4), sy * (work.size.y * 0.5 - 0.4)), DECK + 0.02)))
+			screws.append(StationParts.cube(Vector3(0.26, 0.04, 0.26),
+				_v(console.position + Vector2(sx * (console.size.x * 0.5 - 0.4), sy * (console.size.y * 0.5 - 0.4)), DECK + 0.02)))
+	StationParts.swarm(self, "Schrauben", screws, _mat["bright"])
+	# Bestückungs-Winkel an den Ecken des Grundrisses.
 	var half := LaborView.UNITS * 0.5
 	var k := 0.9
 	var corners: Array[Transform3D] = []
@@ -719,6 +548,62 @@ func _build_print() -> void:
 			corners.append(StationParts.cube(Vector3(0.07, 0.004, k), _v(corner - Vector2(sx * k * 0.5, 0.0), 0.003)))
 			corners.append(StationParts.cube(Vector3(k, 0.004, 0.07), _v(corner - Vector2(0.0, sy * k * 0.5), 0.003)))
 	StationParts.swarm(self, "Ecken", corners, _mat["silk"])
+
+func _build_console() -> void:
+	var name_rect: Rect2 = _parts["name"]
+	var z := _window(self, "Name", name_rect.position, name_rect.size)
+	_name_label = _text(self, "NameText", "", name_rect.position, z, 0.6, LABEL)
+	_name_label.set_meta(&"room", name_rect.size.x - 0.7)
+	var counter: Rect2 = _parts["counter"]
+	z = _window(self, "Zaehler", counter.position, counter.size)
+	for i in LaborView.FIELDS:
+		var field: Rect2 = _parts["field%d" % i]
+		var material := StationParts.lit(FIELD_DIM)
+		_field_mats.append(material)
+		_field_states.append(LaborView.FIELD_OFF)
+		_slab(self, "Runde%d" % i, field.position, field.size, z, z + 0.02, material)
+	_text(self, "RundenDruck", "RUNDEN", counter.position + Vector2(-counter.size.x * 0.5 + 0.8, counter.size.y * 0.5 + 0.22),
+		DECK + 0.004, 0.26, SILK)
+	_text(self, "Druck", "LABOR", counter.position + Vector2(counter.size.x * 0.5 - 0.8, -counter.size.y * 0.5 - 0.35),
+		DECK + 0.004, 0.36, SILK)
+	_build_pad(_parts["pad"])
+	_build_status(_parts["status"])
+	_build_key(_parts["start"])
+
+func _build_pad(rect: Rect2) -> void:
+	var c := rect.position
+	_slab(self, "WurfSockel", c, rect.size, DECK, DECK + 0.3, _mat["brass"])
+	_slab(self, "WurfMulde", c, rect.size - Vector2(0.7, 0.7), DECK + 0.3, DECK + 0.32, _mat["glass"])
+	_pad_ring = StationParts.lit(GREEN.darkened(0.45))
+	_frame(self, "WurfRing", c, rect.size - Vector2(0.7, 0.7), 0.13, DECK + 0.325, 0.012, _pad_ring)
+	_text(self, "WurfDruck", "WURF", c + Vector2(0.0, -rect.size.y * 0.5 - 0.35), DECK + 0.004, 0.3, SILK)
+
+func _build_status(rect: Rect2) -> void:
+	var c := rect.position
+	_slab(self, "StatusChip", c, rect.size, DECK, DECK + 0.3, _mat["bright"])
+	_slab(self, "StatusGlas", c, rect.size - Vector2(0.4, 0.4), DECK + 0.3, DECK + 0.32, _mat["glass"])
+	_status_label = _text(self, "Status", "", c, DECK + 0.325, 0.66, VIOLET)
+	_status_label.set_meta(&"room", rect.size.x - 0.7)
+
+func _build_key(rect: Rect2) -> void:
+	var c := rect.position
+	_slab(self, "StartSockel", c, rect.size, DECK, DECK + 0.3, _mat["steel"])
+	_key_cap = Node3D.new()
+	_key_cap.name = "StartKappe"
+	add_child(_key_cap)
+	var cap := rect.size - Vector2(0.5, 0.5)
+	_slab(_key_cap, "Kappe", c, cap, DECK + 0.3, DECK + 0.5, _mat["lacquer"])
+	_key_rim_mat = StationParts.lit(FIELD_DIM)
+	_frame(_key_cap, "KappenRahmen", c, cap, 0.06, DECK + 0.505, 0.01, _key_rim_mat)
+	var top := DECK + 0.51
+	_start_label = _text(_key_cap, "StartText", "START", c + Vector2(-1.3, 0.0), top, 0.62, LABEL)
+	_start_label.set_meta(&"left", _v(c + Vector2(-1.3, 0.0), top))
+	_start_label.set_meta(&"mid", _v(c, top))
+	var price_at := c + Vector2(1.15, 0.0)
+	_price_glass = _slab(_key_cap, "PreisGlas", price_at, Vector2(1.7, 0.95), top - 0.01, top + 0.01, _mat["glass"])
+	_price_label = _text(_key_cap, "Preis", "", price_at, top + 0.012, 0.66, VIOLET)
+	_price_label.set_meta(&"room", 1.55)
+	_bolt = _bolt_mesh(_key_cap, "Blitz", c + Vector2(2.35, 0.0), top + 0.01, 0.95)
 
 ## Ein Blitz aus drei schrägen Stegen - das Zeichen der Energie.
 func _bolt_mesh(host: Node3D, part: String, at: Vector2, y: float, size: float) -> MeshInstance3D:
@@ -744,102 +629,440 @@ func _bolt_mesh(host: Node3D, part: String, at: Vector2, y: float, size: float) 
 	host.add_child(node)
 	return node
 
-# --- Netze ------------------------------------------------------------------------------
+# --- Bau: der ARBEITSBEREICH ------------------------------------------------------------
 
-static func _circle(c: Vector2, radius: float, steps: int) -> PackedVector2Array:
-	var out := PackedVector2Array()
-	for k in steps:
-		out.append(c + Vector2.from_angle(TAU * float(k) / float(steps)) * radius)
-	return out
+func _info() -> Dictionary:
+	var info: Variant = _state.get("info", {})
+	return info if info is Dictionary else {}
 
-## Ein Stadion (Rechteck mit Halbkreis-Enden) um c, gegen den Uhrzeigersinn.
-static func _stadium(c: Vector2, straight: float, radius: float, steps := 32) -> PackedVector2Array:
-	var out := PackedVector2Array()
-	for k in steps + 1:
-		out.append(c + Vector2(straight, 0.0) + Vector2.from_angle(-PI * 0.5 + PI * float(k) / float(steps)) * radius)
-	for k in steps + 1:
-		out.append(c - Vector2(straight, 0.0) + Vector2.from_angle(PI * 0.5 + PI * float(k) / float(steps)) * radius)
-	return out
+func _phase() -> String:
+	return String(_state.get("phase", LaborView.PHASE_READY))
 
-## Ein Dreieck, so gewendet, daß seine Vorderseite nach normal zeigt (Godot: im Uhrzeigersinn).
-static func _tri(verts: PackedVector3Array, normals: PackedVector3Array, a: Vector3, b: Vector3,
-		c: Vector3, normal: Vector3) -> void:
-	if (c - a).cross(b - a).dot(normal) < 0.0:
-		var t := b
-		b = c
-		c = t
-	verts.append_array(PackedVector3Array([a, b, c]))
-	normals.append_array(PackedVector3Array([normal, normal, normal]))
+func _progress() -> float:
+	return float(_state.get("progress", 0.0))
 
-static func _cap_into(verts: PackedVector3Array, normals: PackedVector3Array,
-		outline: PackedVector2Array, y: float) -> void:
-	var tris := Geometry2D.triangulate_polygon(outline)
-	for k in range(0, tris.size(), 3):
-		_tri(verts, normals, _v(outline[tris[k]], y), _v(outline[tris[k + 1]], y),
-			_v(outline[tris[k + 2]], y), Vector3.UP)
+## Der Arbeitsbereich baut neu, sobald sich ändert, was er zeigt (Station, Phase, Fortschritt,
+## Auskunft, überfahrene Seite) - sonst nie.
+func _write_work() -> void:
+	var key := "%s|%s|%.3f|%d|%s" % [station(), _phase(), _progress(), _hover_face, str(_info())]
+	if key == _work_key and _work != null:
+		return
+	_work_key = key
+	if _work != null:
+		remove_child(_work)
+		_work.queue_free()
+	_work = Node3D.new()
+	_work.name = "Arbeitsbereich"
+	add_child(_work)
+	match station():
+		Labor.CHARM:
+			_build_charm()
+		Labor.MODUL:
+			_build_modul()
+		Labor.KARTEN:
+			_build_karten()
+		_:
+			_build_seele()
 
-static func _cap(outline: PackedVector2Array, y: float) -> Array:
-	var verts := PackedVector3Array()
-	var normals := PackedVector3Array()
-	_cap_into(verts, normals, outline, y)
-	return [verts, normals]
+func work_key() -> String:
+	return _work_key
 
-## Ein senkrechter Körper aus einem Umriß: Deckel und Wände.
-static func _prism(outline: PackedVector2Array, y0: float, y1: float) -> Array:
-	var verts := PackedVector3Array()
-	var normals := PackedVector3Array()
-	_cap_into(verts, normals, outline, y1)
-	_walls_into(verts, normals, outline, y0, y1, 1.0)
-	return [verts, normals]
-
-## Wände längs eines Umrisses; outward = +1 zeigt nach außen, -1 nach innen.
-static func _walls_into(verts: PackedVector3Array, normals: PackedVector3Array,
-		outline: PackedVector2Array, y0: float, y1: float, outward: float) -> void:
-	var ccw := 1.0 if _area(outline) > 0.0 else -1.0
-	for k in outline.size():
-		var p := outline[k]
-		var q := outline[(k + 1) % outline.size()]
-		var edge := q - p
-		if edge.length() < 0.00001:
-			continue
-		var side := Vector2(edge.y, -edge.x).normalized() * ccw * outward
-		var n := _v(side, 0.0)
-		_tri(verts, normals, _v(p, y0), _v(q, y0), _v(q, y1), n)
-		_tri(verts, normals, _v(p, y0), _v(q, y1), _v(p, y1), n)
-
-static func _area(outline: PackedVector2Array) -> float:
-	var sum := 0.0
-	for k in outline.size():
-		var p := outline[k]
-		var q := outline[(k + 1) % outline.size()]
-		sum += p.x * q.y - q.x * p.y
-	return sum * 0.5
-
-## Ein Ring: Deckel zwischen zwei Kreisen, Außen- und Innenwand.
-static func _ring(c: Vector2, r0: float, r1: float, y0: float, y1: float, steps: int) -> Array:
-	var verts := PackedVector3Array()
-	var normals := PackedVector3Array()
-	var inner := _circle(c, r0, steps)
-	var outer := _circle(c, r1, steps)
-	for k in steps:
-		var m := (k + 1) % steps
-		_tri(verts, normals, _v(inner[k], y1), _v(outer[k], y1), _v(outer[m], y1), Vector3.UP)
-		_tri(verts, normals, _v(inner[k], y1), _v(outer[m], y1), _v(inner[m], y1), Vector3.UP)
-	_walls_into(verts, normals, outer, y0, y1, 1.0)
-	_walls_into(verts, normals, inner, y0, y1, -1.0)
-	return [verts, normals]
-
-static func _mesh(host: Node3D, part: String, data: Array, material: Material) -> MeshInstance3D:
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = data[0]
-	arrays[Mesh.ARRAY_NORMAL] = data[1]
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	var node := MeshInstance3D.new()
-	node.name = part
-	node.mesh = mesh
-	node.material_override = material
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	host.add_child(node)
+## Ein liegender Zylinder längs Bild-rechts.
+func _tube(part: String, c: Vector2, y: float, radius: float, length: float, material: Material) -> MeshInstance3D:
+	var node := StationParts.cyl(_work, part, radius, length, _v(c, y), material, 20)
+	node.rotation.x = PI * 0.5
 	return node
+
+func _busy() -> bool:
+	return _phase() != LaborView.PHASE_READY or int(_state.get("staged", 0)) > 0
+
+# SEELEN-TRANSFER: zwei Wiegen, die Glasleitung mit sechs Kammern, je Wiege die Seele als Kachel.
+
+func _build_seele() -> void:
+	var info := _info()
+	var source: Dictionary = info.get("source", {})
+	var target: Dictionary = info.get("target", {})
+	var running := _phase() == LaborView.PHASE_RUNNING
+	var done := _phase() == LaborView.PHASE_DONE
+	var tint: Color = source.get("color", SOUL)
+	for i in 2:
+		var c: Vector2 = SOUL_SEATS[i]
+		var on := (not source.is_empty()) if i == 0 else done
+		StationParts.cyl(_work, "Sockel%d" % i, 2.3, 0.16, _v(c, DECK + 0.08), _mat["brass"], 40)
+		StationParts.cyl(_work, "Stufe%d" % i, 1.95, 0.12, _v(c, DECK + 0.22), _mat["bright"], 40)
+		StationParts.cyl(_work, "Boden%d" % i, 1.7, 0.01, _v(c, DECK + 0.285), _glow(tint, 0.5 if on else 0.1), 40)
+		StationParts.ring(_work, "Ring%d" % i, 1.36, 0.12, _v(c, DECK + 0.3), _glow(tint, 1.0 if on else 0.25))
+		var claws: Array[Transform3D] = []
+		for sx in [-1.0, 1.0]:
+			for sy in [-1.0, 1.0]:
+				claws.append(StationParts.cube(Vector3(0.26, 0.5, 0.26), _v(c + Vector2(sx, sy) * 1.3, DECK + 0.53)))
+		StationParts.swarm(_work, "Klauen%d" % i, claws, _mat["steel"])
+		_text(_work, "Wiege%d" % i, "QUELLE" if i == 0 else "ZIEL", c + Vector2(0.0, -2.85), DECK + 0.004, 0.42, SILK)
+	# Die Glasleitung: je vergangener Runde eine Kammer.
+	var y: float = SOUL_SEATS[0].y
+	var x0: float = SOUL_SEATS[0].x + 2.45
+	var x1: float = SOUL_SEATS[1].x - 2.45
+	var zt := DECK + 0.85
+	for x in [x0, x1]:
+		_slab(_work, "Flansch", Vector2(x, y), Vector2(0.55, 1.6), DECK, DECK + 1.4, _mat["brass"])
+	var glass := StandardMaterial3D.new()
+	glass.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass.albedo_color = TUBE_TINT
+	_tube("Leitung", Vector2((x0 + x1) * 0.5, y), zt, 0.5, x1 - x0, glass)
+	var seg := (x1 - x0 - 0.7) / 6.0
+	var filled := 6 if done else (int(round(_progress() * 6.0)) if running else 0)
+	var posts: Array[Transform3D] = []
+	for i in 6:
+		_tube("Kammer%d" % i, Vector2(x0 + 0.35 + (float(i) + 0.5) * seg, y), zt, 0.28, seg - 0.26,
+			_glow(tint, 1.0 if i < filled else 0.14))
+	for i in 7:
+		_tube("Rippe%d" % i, Vector2(x0 + 0.35 + float(i) * seg, y), zt, 0.56, 0.12, _mat["brass"])
+		posts.append(StationParts.cube(Vector3(1.0, 0.34, 0.2), _v(Vector2(x0 + 0.35 + float(i) * seg, y), DECK + 0.17)))
+	StationParts.swarm(_work, "Stuetzen", posts, _mat["steel"])
+	if running and filled > 0 and filled < 6:
+		StationParts.cyl(_work, "Kopf", 0.34, 0.5, _v(Vector2(x0 + 0.35 + float(filled) * seg, y), zt), _glow(LABEL), 16)
+	# Die Kacheln über den Wiegen und die Auskunft dazwischen.
+	var ty := 2.95
+	_soul_tile("KachelQuelle", Vector2(SOUL_SEATS[0].x, ty), source, false)
+	_soul_tile("KachelZiel", Vector2(SOUL_SEATS[1].x, ty), source if done else target, not done and not target.is_empty()
+		and not source.is_empty())
+	var mid := Vector2(_parts["chamber"].position.x, ty + 0.1)
+	var z := _window(_work, "Auskunft", mid, Vector2(8.6, 3.0))
+	if source.is_empty():
+		_text(_work, "Leer", "ZWEI WÜRFEL WÄHLEN", mid + Vector2(0.0, 0.45), z, 0.46, LABEL_DIM, 8.0)
+		_text(_work, "Leer2", "QUELLE MIT SEELE, DANN DAS ZIEL", mid + Vector2(0.0, -0.4), z, 0.32, LABEL_DIM, 8.0)
+		return
+	_text(_work, "Name", String(source.get("name", "")).to_upper(), mid + Vector2(-1.6, 0.95), z, 0.58, tint, 4.6)
+	_text(_work, "Rang", String(source.get("rarity", "")).to_upper(), mid + Vector2(2.7, 0.95), z, 0.36, LABEL, 2.6)
+	_text(_work, "Wirkung", String(source.get("text", "")), mid + Vector2(0.0, 0.1), z, 0.34, LABEL, 8.0)
+	var fate := "ZIEL WÄHLEN"
+	var fate_color := LABEL_DIM
+	if done:
+		fate = "ZIEL TRÄGT %s" % String(source.get("name", "")).to_upper()
+		fate_color = GREEN
+	elif not target.is_empty():
+		var lost := String(target.get("name", ""))
+		fate = "ZIEL VERLIERT %s" % lost.to_upper() if lost != "" else "ZIEL IST NOCH OHNE SEELE"
+		fate_color = RED if lost != "" else LABEL
+	_text(_work, "Folge", fate, mid + Vector2(0.0, -0.8), z, 0.38, fate_color, 8.0)
+
+## Eine ELEMENT-KACHEL: Kürzel groß, Ordnungszahl klein; struck streicht sie durch.
+func _soul_tile(part: String, c: Vector2, soul: Dictionary, struck: bool) -> void:
+	var z := _window(_work, part, c, Vector2(2.7, 2.7))
+	var symbol := String(soul.get("symbol", ""))
+	var tint: Color = RED if struck else soul.get("color", SOUL)
+	if soul.is_empty() or symbol == "":
+		_text(_work, part + "Kuerzel", "–" if not soul.is_empty() else "?", c, z, 1.0, LABEL_DIM)
+		return
+	_frame(_work, part + "Saum", c, Vector2(2.3, 2.3), 0.07, z + 0.004, 0.012, _glow(tint))
+	_text(_work, part + "Kuerzel", symbol, c + Vector2(0.0, -0.12), z + 0.006, 1.1, tint, 2.0)
+	_text(_work, part + "Ordnung", str(int(soul.get("number", 0))), c + Vector2(-0.68, 0.78), z + 0.006, 0.3, LABEL)
+	if struck:
+		var bar := StationParts.box(_work, part + "Strich", Vector3(0.12, 0.012, 2.7), _v(c, z + 0.02), _glow(RED))
+		bar.rotation.y = deg_to_rad(45.0)
+
+# CHARM-KOPIERER: zwei Laufwerke, dazwischen die Linse, unten der Fortschritt.
+
+func _build_charm() -> void:
+	var info := _info()
+	var has := not info.is_empty()
+	var running := _phase() == LaborView.PHASE_RUNNING
+	var done := _phase() == LaborView.PHASE_DONE
+	var job := running or done
+	var tint: Color = info.get("color", BLUE)
+	for i in 2:
+		var c: Vector2 = DISK_SEATS[i]
+		var yb := c.y + 3.3
+		var on := job if i == 0 else running
+		_slab(_work, "Bruecke%d" % i, Vector2(c.x, yb), Vector2(7.3, 2.6), DECK, DECK + 1.1, _mat["lacquer"])
+		_slab(_work, "Platte%d" % i, Vector2(c.x, yb + 0.1), Vector2(6.6, 1.9), DECK + 1.1, DECK + 1.14, _mat["steel"])
+		_slab(_work, "Lippe%d" % i, Vector2(c.x, yb - 1.32), Vector2(6.6, 0.05), DECK + 0.52, DECK + 0.58,
+			_glow(tint, 1.0 if job else 0.2))
+		_slab(_work, "Display%d" % i, Vector2(c.x - 0.75, yb + 0.1), Vector2(4.4, 1.0), DECK + 1.14, DECK + 1.16, _mat["glass"])
+		_text(_work, "Titel%d" % i, "ORIGINAL" if i == 0 else "KOPIE", Vector2(c.x - 0.75, yb + 0.1), DECK + 1.165, 0.48,
+			tint if job else LABEL_DIM)
+		StationParts.cyl(_work, "Lampe%d" % i, 0.2, 0.02, _v(Vector2(c.x + 2.05, yb + 0.35), DECK + 1.15),
+			_glow(GREEN, 1.0 if on else 0.16), 16)
+		_slab(_work, "Auswurf%d" % i, Vector2(c.x + 2.6, yb - 0.3), Vector2(0.9, 0.42), DECK + 1.14, DECK + 1.22, _mat["bright"])
+		_frame(_work, "Bett%d" % i, Vector2(c.x, c.y - 0.3), Vector2(6.9, 5.6), 0.15, DECK + 0.01, 0.02,
+			_glow(tint, 0.5 if job else 0.15))
+	if job:
+		_build_copy_disk(DISK_SEATS[1], tint)
+	# Die Linse projiziert, was kopiert wird.
+	_slab(_work, "LinsenSockel", LENS, Vector2(2.7, 2.7), DECK, DECK + 0.5, _mat["lacquer"])
+	_slab(_work, "LinsenPlatte", LENS, Vector2(2.2, 2.2), DECK + 0.5, DECK + 0.53, _mat["steel"])
+	StationParts.ring(_work, "LinsenRing", 0.88, 0.3, _v(LENS, DECK + 0.55), _mat["bright"])
+	StationParts.cyl(_work, "Linse", 0.72, 0.02, _v(LENS, DECK + 0.54), _glow(tint, 0.9 if job else 0.1), 32)
+	if job:
+		var cone := CylinderMesh.new()
+		cone.bottom_radius = 0.68
+		cone.top_radius = 1.2
+		cone.height = 2.0
+		cone.cap_top = false
+		cone.cap_bottom = false
+		var beam := MeshInstance3D.new()
+		beam.name = "Kegel"
+		beam.mesh = cone
+		var veil := StandardMaterial3D.new()
+		veil.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		veil.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		veil.cull_mode = BaseMaterial3D.CULL_DISABLED
+		veil.albedo_color = Color(tint.r, tint.g, tint.b, 0.08)
+		beam.material_override = veil
+		beam.position = _v(LENS, DECK + 1.55)
+		beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_work.add_child(beam)
+		StationParts.box(_work, "Hologramm", Vector3.ONE * 0.8, _v(LENS, DECK + 2.2), _glow(tint)).rotation = \
+			Vector3(0.6, 0.5, 0.3)
+	var lines: Array[Transform3D] = []
+	for d in [-0.25, 0.0, 0.25]:
+		for side in [-1.0, 1.0]:
+			lines.append(StationParts.cube(Vector3(0.09, 0.006, 0.9), _v(LENS + Vector2(side * 1.85, d), DECK + 0.006)))
+	StationParts.swarm(_work, "Zuege", lines, _glow(tint, 1.0 if running else 0.2))
+	_bar("Fortschritt", LENS + Vector2(0.0, -2.65), 3.1, _progress(), tint, 6)
+	_text(_work, "FortschrittDruck", "KOPIE", LENS + Vector2(0.0, -3.4), DECK + 0.004, 0.26, SILK)
+	# Der Name des Charms samt Seltenheit, darunter die Projektor-Lampe.
+	var top := Vector2(LENS.x, 4.2)
+	var z := _window(_work, "CharmName", top, Vector2(10.6, 1.1))
+	if has:
+		_text(_work, "CharmText", "> " + String(info.get("name", "")).to_upper(), top + Vector2(-1.6, 0.0), z, 0.5, tint, 6.4)
+		_text(_work, "CharmRang", String(info.get("rarity", "")).to_upper(), top + Vector2(3.7, 0.0), z, 0.34, tint, 2.6)
+	else:
+		_text(_work, "CharmText", "CHARM WÄHLEN", top, z, 0.5, LABEL_DIM)
+	var free := bool(info.get("projector_free", true))
+	StationParts.cyl(_work, "FreiLampe", 0.3, 0.02, _v(Vector2(LENS.x, 2.75), DECK + 0.01), _glow(GREEN if free else AMBER), 20)
+	_text(_work, "FreiDruck", "PROJEKTOR", Vector2(LENS.x, 2.05), DECK + 0.004, 0.27, SILK)
+	_text(_work, "FreiDruck2", "FREI" if free else "FEHLT", Vector2(LENS.x, 1.6), DECK + 0.004, 0.27, SILK)
+
+## Die Leerdiskette der Kopie: ihr Etikett füllt sich Zeile um Zeile.
+func _build_copy_disk(c: Vector2, tint: Color) -> void:
+	var size := Vector2(CharmDiskView.SIZE.z, CharmDiskView.SIZE.x)
+	_slab(_work, "Leerdiskette", c, size, DECK + 0.02, DECK + 0.02 + CharmDiskView.SIZE.y, _mat["bright"])
+	var top := DECK + 0.02 + CharmDiskView.SIZE.y
+	_slab(_work, "LeerEtikett", c + Vector2(0.0, -1.0), Vector2(5.4, 4.1), top, top + 0.02, _mat["glass"])
+	var n := int(round(_progress() * 6.0))
+	var on: Array[Transform3D] = []
+	var off: Array[Transform3D] = []
+	for i in 6:
+		var line := StationParts.cube(Vector3(0.3, 0.012, 4.6), _v(c + Vector2(0.0, 0.6 - float(i) * 0.62), top + 0.026))
+		if i < n:
+			on.append(line)
+		else:
+			off.append(line)
+	if not on.is_empty():
+		StationParts.swarm(_work, "LeerZeilen", on, _glow(tint))
+	if not off.is_empty():
+		StationParts.swarm(_work, "LeerRest", off, _glow(_dim(LABEL)))
+
+## Ein Fortschritts-Balken aus n Segmenten in einem Fenster.
+func _bar(part: String, c: Vector2, width: float, share: float, tint: Color, n: int) -> void:
+	var z := _window(_work, part, c, Vector2(width, 0.8))
+	var step := (width - 0.5) / float(n)
+	var lit_n := int(round(share * float(n)))
+	var on: Array[Transform3D] = []
+	var off: Array[Transform3D] = []
+	for i in n:
+		var seg := StationParts.cube(Vector3(0.36, 0.012, step - 0.08),
+			_v(c + Vector2((float(i) - float(n - 1) * 0.5) * step, 0.0), z + 0.004))
+		if i < lit_n:
+			on.append(seg)
+		else:
+			off.append(seg)
+	if not on.is_empty():
+		StationParts.swarm(_work, part + "An", on, _glow(tint))
+	if not off.is_empty():
+		StationParts.swarm(_work, part + "Aus", off, _glow(_dim(tint)))
+
+# MODUL-KOPIERER: zwei Sockel auf einer Platine, darüber die Abtast-Brücke.
+
+func _build_modul() -> void:
+	var info := _info()
+	var has := not info.is_empty()
+	var running := _phase() == LaborView.PHASE_RUNNING
+	var done := _phase() == LaborView.PHASE_DONE
+	var job := running or done
+	var tint: Color = info.get("color", AMBER)
+	var mid := Vector2(_parts["chamber"].position.x, SOCKETS[0].y)
+	var zb := DECK + 0.1
+	_slab(_work, "Platine", mid, Vector2(17.6, 6.6), DECK, zb, _mat["pcb"])
+	for i in 2:
+		var c: Vector2 = SOCKETS[i]
+		_frame(_work, "Druck%d" % i, c, Vector2(5.6, 4.6), 0.03, zb + 0.004, 0.006, _mat["silk"])
+		_slab(_work, "Sockel%d" % i, c, Vector2(4.4, 3.6), zb, DECK + SOCKET_TOP, _mat["epoxy"])
+		var pads: Array[Transform3D] = []
+		var legs: Array[Transform3D] = []
+		for side in [-1.0, 1.0]:
+			for j in 8:
+				pads.append(StationParts.cube(Vector3(0.3, 0.03, 0.26),
+					_v(c + Vector2(-1.75 + float(j) * 0.5, side * 1.5), DECK + SOCKET_TOP + 0.01)))
+				legs.append(StationParts.cube(Vector3(0.4, 0.1, 0.2),
+					_v(c + Vector2(-1.75 + float(j) * 0.5, side * 1.95), zb + 0.05)))
+		StationParts.swarm(_work, "Kontakte%d" % i, pads, _mat["brass"])
+		StationParts.swarm(_work, "Beine%d" % i, legs, _mat["steel"])
+		_slab(_work, "Hebel%d" % i, c + Vector2(2.45, 0.6), Vector2(0.16, 2.4), zb + 0.3, zb + 0.46, _mat["steel"])
+		StationParts.cyl(_work, "Knauf%d" % i, 0.22, 0.3, _v(c + Vector2(2.45, 1.8), zb + 0.45), _mat["brass"], 16)
+		_text(_work, "SockelDruck%d" % i, "ORIGINAL" if i == 0 else "KOPIE", c + Vector2(0.0, -2.6), zb + 0.004, 0.4, SILK)
+	if job:
+		_build_copy_module(SOCKETS[1], tint, info.get("rarity_color", BLUE))
+	# Die Abtast-Brücke fährt auf zwei Schienen vom Original zur Kopie.
+	var rails: Array[Transform3D] = []
+	var stops: Array[Transform3D] = []
+	for side in [-1.0, 1.0]:
+		rails.append(StationParts.cube(Vector3(0.3, 0.3, 16.6), _v(mid + Vector2(0.0, side * 2.9), zb + 0.15)))
+		for e in [-1.0, 1.0]:
+			stops.append(StationParts.cube(Vector3(0.5, 0.5, 0.3), _v(mid + Vector2(e * 8.4, side * 2.9), zb + 0.25)))
+	StationParts.swarm(_work, "Schienen", rails, _mat["steel"])
+	StationParts.swarm(_work, "Anschlaege", stops, _mat["brass"])
+	var bx: float = SOCKETS[0].x - 3.0
+	if job:
+		bx = lerpf(SOCKETS[0].x, SOCKETS[1].x, _progress())
+	var hz := zb + 2.0
+	var feet: Array[Transform3D] = []
+	for side in [-1.0, 1.0]:
+		feet.append(StationParts.cube(Vector3(0.4, 1.7, 0.6), _v(Vector2(bx, mid.y + side * 2.9), zb + 1.15)))
+	StationParts.swarm(_work, "BrueckenFuesse", feet, _mat["lacquer"])
+	_slab(_work, "Bruecke", Vector2(bx, mid.y), Vector2(0.7, 6.2), hz - 0.12, hz + 0.12, _mat["dark"])
+	var lit_n := 6 if done else (int(round(_progress() * 6.0)) if running else 0)
+	var on: Array[Transform3D] = []
+	var off: Array[Transform3D] = []
+	for i in 6:
+		var lamp := StationParts.cube(Vector3(0.5, 0.02, 0.4), _v(Vector2(bx, mid.y + 2.0 - float(i) * 0.8), hz + 0.13))
+		if i < lit_n:
+			on.append(lamp)
+		else:
+			off.append(lamp)
+	if not on.is_empty():
+		StationParts.swarm(_work, "BrueckenLampen", on, _glow(AMBER))
+	if not off.is_empty():
+		StationParts.swarm(_work, "BrueckenLampenAus", off, _glow(_dim(AMBER)))
+	_slab(_work, "Tastkopf", Vector2(bx, mid.y), Vector2(0.5, 2.2), hz - 0.3, hz - 0.12, _mat["steel"])
+	if running:
+		_slab(_work, "Tastlicht", Vector2(bx, mid.y), Vector2(0.12, 4.6), zb + 0.01, zb + 0.03, _glow(AMBER))
+	var band: Array[Transform3D] = []
+	for k in 7:
+		band.append(StationParts.cube(Vector3(0.14, 0.03, SOCKETS[1].x - SOCKETS[0].x - 4.8),
+			_v(mid + Vector2(0.0, -0.9 + float(k) * 0.3), zb + 0.02)))
+	StationParts.swarm(_work, "Flachband", band, _glow(AMBER if running else _dim(AMBER)))
+	# Anzeige: Name, Seltenheit, Herkunft und wohin die Kopie geht.
+	var left := Vector2(mid.x - 5.0, 3.95)
+	var z := _window(_work, "ModulName", left, Vector2(7.0, 1.3))
+	if has:
+		_text(_work, "ModulText", String(info.get("name", "")).to_upper(), left + Vector2(-1.3, 0.0), z, 0.5, tint, 4.0)
+		_text(_work, "ModulRang", String(info.get("rarity", "")).to_upper(), left + Vector2(2.1, 0.0), z, 0.32,
+			info.get("rarity_color", BLUE), 2.4)
+	else:
+		_text(_work, "ModulText", "MODUL WÄHLEN", left, z, 0.5, LABEL_DIM)
+	var right := Vector2(mid.x + 4.4, 3.95)
+	z = _window(_work, "Herkunft", right, Vector2(9.6, 1.3))
+	_text(_work, "HerkunftText", String(info.get("origin", "")).to_upper(), right, z, 0.42, LABEL, 9.0)
+	_text(_work, "EinbauDruck", "KOPIE GEHT IN DEN EINBAU", right + Vector2(0.0, -1.0), DECK + 0.004, 0.3, SILK)
+
+## Der Rohblock der Kopie: Lichtstrich zuerst, die Röhre ab der Hälfte, die Seltenheit am Ende.
+func _build_copy_module(c: Vector2, tint: Color, rarity: Color) -> void:
+	var y0 := DECK + SOCKET_TOP
+	var block := ComboPartBody.BLOCK
+	_slab(_work, "RohBlock", c, Vector2(block, 1.68), y0, y0 + 1.32, StationParts.steel(Color(0.16, 0.17, 0.2), 0.3, 0.0))
+	_slab(_work, "RohBein", c + Vector2(block * 0.5 + 0.22, 0.0), Vector2(0.45, 0.34), y0, y0 + 0.6, _mat["steel"])
+	var share := maxf(_progress(), 0.04)
+	_slab(_work, "RohStrich", c + Vector2(-0.8 + 0.8 * share, -0.72), Vector2(1.6 * share, 0.1), y0 + 1.32, y0 + 1.34, _glow(tint))
+	if _progress() >= 0.5:
+		StationParts.cyl(_work, "RohGluehen", 0.3, 0.3, _v(c + Vector2(-0.25, 0.0), y0 + 1.47),
+			_glow(tint, 1.0 if _progress() >= 1.0 else 0.4), 16)
+	if _progress() >= 1.0:
+		_slab(_work, "RohSeltenheit", c + Vector2(0.7, 0.5), Vector2(0.22, 0.22), y0 + 1.32, y0 + 1.34, _glow(rarity))
+
+# KARTEN-PRESSE: das Schlitz-Magazin, der Preßkanal, die Ausgabe als Ergebnis, die Seiten-Auskunft.
+
+func _build_karten() -> void:
+	var info := _info()
+	var running := _phase() == LaborView.PHASE_RUNNING
+	var done := _phase() == LaborView.PHASE_DONE
+	var sorts: Array = info.get("sorts", [])
+	var left := cards_left() if (running or done) else 0
+	var zs := DECK + SLOT_TOP
+	var rack := Vector2(SLOT_X, SLOT_Y + SLOT_PITCH * 2.5 + 0.2)
+	_slab(_work, "Magazin", rack, Vector2(7.2, 6.4), DECK, zs, _mat["dark"])
+	var posts: Array[Transform3D] = []
+	for i in 6:
+		var y := SLOT_Y + float(i) * SLOT_PITCH
+		var held := i < left
+		var tint: Color = sorts[i] if i < sorts.size() else LABEL
+		_slab(_work, "Schlitz%d" % i, Vector2(SLOT_X, y), Vector2(5.5, 0.26), zs, zs + 0.012, _mat["glass"])
+		_slab(_work, "SchlitzLicht%d" % i, Vector2(SLOT_X, y - 0.2), Vector2(5.5, 0.05), zs, zs + 0.014,
+			_glow(tint if held else _dim(tint)))
+		var lamps: Array[Transform3D] = []
+		for side in [-1.0, 1.0]:
+			posts.append(StationParts.cube(Vector3(0.5, 1.0, 0.42), _v(Vector2(SLOT_X + side * 3.05, y + 0.25), zs + 0.5)))
+			lamps.append(StationParts.cube(Vector3(0.3, 0.02, 0.26), _v(Vector2(SLOT_X + side * 3.05, y + 0.25), zs + 1.01)))
+		StationParts.swarm(_work, "RiegelLampen%d" % i, lamps, _glow(tint if held else _dim(tint)))
+		_text(_work, "Nummer%d" % i, str(i + 1), Vector2(SLOT_X - 3.95, y), DECK + 0.004, 0.3, SILK)
+	StationParts.swarm(_work, "Riegel", posts, _mat["bright"])
+	var bars: Array[Transform3D] = []
+	for side in [-1.0, 1.0]:
+		bars.append(StationParts.cube(Vector3(5.8, 0.14, 0.14), _v(rack + Vector2(side * 3.38, 0.05), zs + 0.3)))
+	StationParts.swarm(_work, "Sperrschienen", bars, _mat["brass"])
+	var count_at := Vector2(SLOT_X + 6.3, -4.05)
+	var z := _window(_work, "Zahl", count_at, Vector2(2.4, 0.8))
+	_text(_work, "ZahlText", "%d/%d" % [int(info.get("count", 0)), Labor.MAX_CARDS], count_at, z, 0.44, VIOLET)
+	_text(_work, "ZahlDruck", "KARTEN", count_at + Vector2(0.0, 0.75), DECK + 0.004, 0.3, SILK)
+	# Der Preßkanal vom Magazin zur Ausgabe.
+	var x0 := SLOT_X + 3.6
+	var x1 := OUTPUT.x - 2.95
+	var duct := Vector2((x0 + x1) * 0.5, OUTPUT.y)
+	_slab(_work, "Kanal", duct, Vector2(x1 - x0, 1.5), DECK, DECK + 0.3, _mat["bright"])
+	var beams: Array[Transform3D] = []
+	for d in [-0.4, 0.0, 0.4]:
+		beams.append(StationParts.cube(Vector3(0.12, 0.02, x1 - x0 - 0.3), _v(duct + Vector2(0.0, d), DECK + 0.305)))
+	StationParts.swarm(_work, "KanalLicht", beams, _glow(STEEL_BLUE if running else _dim(STEEL_BLUE)))
+	# Die Ausgabe trägt das Ergebnis: im Lauf als gedimmtes Netz, fertig hell.
+	_slab(_work, "Ausgabe", OUTPUT, Vector2(5.9, 4.2), DECK, DECK + 0.2, _mat["steel"])
+	_slab(_work, "AusgabeBoden", OUTPUT, Vector2(5.4, 3.7), DECK + 0.2, DECK + 0.21, _mat["glass"])
+	var net: Array = info.get("net", [])
+	var energy := 1.0 if done else 0.45
+	_frame(_work, "AusgabeSaum", OUTPUT, Vector2(5.5, 3.8), 0.07, DECK + 0.212, 0.012,
+		_glow(STEEL_BLUE, 1.0 if done else (0.5 if not net.is_empty() else 0.2)))
+	if not net.is_empty():
+		var top := DECK + 0.21 + 0.11
+		_slab(_work, "Ergebniskarte", OUTPUT, CARD, DECK + 0.21, top, StationParts.lit(Color(0.02, 0.05, 0.07)))
+		var glyphs: Array = info.get("glyphs", [])
+		for face in CROSS.size():
+			var at := _net_cell_center(face)
+			var hot := face == _hover_face
+			_frame(_work, "Zelle%d" % face, at, Vector2.ONE * (NET_CELL - 0.08), 0.07, top + 0.006, 0.012,
+				_glow(GOLD_LIT) if hot else _glow(STEEL_BLUE, energy))
+			var glyph := String(glyphs[face]) if face < glyphs.size() else ""
+			if glyph != "":
+				_text(_work, "Wert%d" % face, glyph, at, top + 0.008, 0.3, Color(LABEL.r * energy, LABEL.g * energy,
+					LABEL.b * energy), NET_CELL - 0.2)
+	_text(_work, "AusgabeDruck", "AUSGABE", OUTPUT + Vector2(0.0, 2.45), DECK + 0.004, 0.3, SILK)
+	_build_face_info(net, info)
+
+## Die SEITEN-AUSKUNFT: was die überfahrene Seite der Ergebnis-Karte trägt.
+func _build_face_info(net: Array, info: Dictionary) -> void:
+	var z := _window(_work, "Info", INFO, Vector2(8.8, 3.4))
+	_text(_work, "InfoDruck", "SEITEN-AUSKUNFT", INFO + Vector2(-2.6, 1.98), DECK + 0.004, 0.3, SILK)
+	if net.is_empty():
+		_text(_work, "InfoLeer", "2 BIS 6 KARTEN EINLEGEN", INFO + Vector2(0.0, 0.3), z, 0.44, LABEL_DIM, 8.2)
+		_text(_work, "InfoLeer2", "SIE WERDEN ZU EINER GEPRESST", INFO + Vector2(0.0, -0.5), z, 0.32, LABEL_DIM, 8.2)
+		return
+	var faces: Array = info.get("faces", [])
+	if _hover_face < 0 or _hover_face >= faces.size():
+		_text(_work, "InfoKopf", "%d KARTEN WERDEN EINE" % int(info.get("count", 0)), INFO + Vector2(0.0, 0.5), z, 0.46,
+			STEEL_BLUE, 8.2)
+		_text(_work, "InfoHinweis", "ZEIGER ÜBER EINE SEITE DER AUSGABE", INFO + Vector2(0.0, -0.4), z, 0.3, LABEL_DIM, 8.2)
+		return
+	var face: Dictionary = faces[_hover_face]
+	_text(_work, "InfoSeite", "SEITE %d" % (_hover_face + 1), INFO + Vector2(-2.9, 1.0), z, 0.5, GOLD_LIT)
+	_text(_work, "InfoWert", String(face.get("glyph", "")), INFO + Vector2(1.9, 1.0), z, 0.62, STEEL_BLUE, 4.0)
+	_slab(_work, "InfoLinie", INFO + Vector2(0.0, 0.52), Vector2(8.0, 0.04), z, z + 0.006, _glow(_dim(LABEL)))
+	var rows: Array = face.get("rows", [])
+	if rows.is_empty():
+		_text(_work, "InfoLeereSeite", "DIESE SEITE BLEIBT LEER", INFO + Vector2(0.0, -0.5), z, 0.34, LABEL_DIM, 8.2)
+	for k in mini(rows.size(), 3):
+		var row: Dictionary = rows[k]
+		var ry := 0.05 - float(k) * 0.66
+		var tint: Color = row.get("color", LABEL)
+		_slab(_work, "InfoMarke%d" % k, INFO + Vector2(-3.85, ry), Vector2(0.14, 0.5), z, z + 0.008, _glow(tint))
+		_text(_work, "InfoZahl%d" % k, String(row.get("value", "")), INFO + Vector2(-2.5, ry), z, 0.4, tint, 2.4)
+		_text(_work, "InfoWort%d" % k, String(row.get("word", "")).to_upper(), INFO + Vector2(1.4, ry), z, 0.34, LABEL, 5.0)

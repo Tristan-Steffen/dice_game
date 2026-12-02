@@ -53,8 +53,7 @@ signal slices_locked(time: float)
 ## zur nächsten Scheibe (nach der letzten: bis ans Ende der Walze).
 signal stream_passed(index: int, faces: Array, values: Array, glyph: String,
 	time: float)
-## Am Ende der Walze geht der Strom in die Kabel der Kammer und schlägt in den Würfel
-## (beim Verdichten als Funke in den Rohling auf dem Podest).
+## Am Ende der Walze geht der Strom in die Kabel der Kammer und schlägt in den Würfel.
 signal stream_struck(time: float)
 ## Ein ZUG rollt die Magazin-Spalte column: so weit (Display-px, schon in den Grenzen)
 ## steht sie gerade gegen ihren Roll-Stand versetzt.
@@ -131,7 +130,6 @@ const STORAGE_EDGE := 7.5
 ## Der EINE Handlungs-Sitz am RECHTEN Ende der Zeile, neben dem Podest: er trägt
 ## "Prägen n/m" (gesteckt / Serienlänge) bzw. "Fertig". EIN Maß für beide - der Sitz
 ## steht fest, nur seine Aufschrift wechselt, und die Grundseite fließt nie um.
-## Bemessen an der breitesten Aufschrift ("Verdichten 6/6") plus Rand.
 const ACTION_WIDTH := 26.0
 const ACTION_HEIGHT := 4.0
 const ACTION_SPAN_SHARE := 0.62
@@ -143,7 +141,7 @@ const INFO_GAP_SHARE := 1.5
 const FACH_UNITS := 15.2
 const ACTION_FONT_SHARE := 0.5
 const ACTION_TEXT_PAD := 1.0
-const ACTION_WIDEST := "Verdichten 6/6"
+const ACTION_WIDEST := "Prägen 6/6"
 ## Der Sitz nach der Prägung der Runde: eine rote Anzeige statt des Knopfs.
 const SPENT_TEXT := "GEPRÄGT"
 const BANNED_TEXT := "GESPERRT"
@@ -153,7 +151,7 @@ const SPENT_COLOR := Color(1.25, 0.42, 0.38)
 ## Kammer, die Scheiben verriegeln, ein Strom läuft von Scheibe 1 bis ans Ende der Walze
 ## und geht in die Kabel der Kammer; danach steigt der Würfel, der Boden schließt.
 ## Klick überspringt jederzeit.
-## VOR- und NACH-TAKT: die Fahrt des Bodens (beim Verdichten bleibt er zu).
+## VOR- und NACH-TAKT: die Fahrt des Bodens.
 const CHAMBER_OPEN_TIME := 0.3
 const CHAMBER_CLOSE_TIME := 0.3
 ## Das geparkte ERGEBNIS-Netz ENTLEERT sich sofort auf die nackten Augenzahlen (die
@@ -205,13 +203,10 @@ var _net: PressNetView
 ## Sein PARKPLATZ in der Die-View des Podests: ein leerer Platz in Netzgröße, auf den es
 ## je Bild zurückgesetzt wird.
 var _net_host: Control
-## Der Platz auf dem PODEST, seine Die-View und das Netz darin (schlicht oder die Karte,
-## die das Verdichten ergäbe).
+## Der Platz auf dem PODEST, seine Die-View und das Netz darin.
 var _podium_stage_host: Control
 var _podium_view_host: Control
 var _podium_net: PressNetView
-var _card_view: Control
-var _card_net: Array = []
 ## Die VORSCHAU rechts am Pool: ihr Netz-Platz, das Netz darin (null = leeres Kreuz) und
 ## was sie zeigt - nur der Wechsel baut neu.
 var _preview_host: Control
@@ -256,7 +251,7 @@ var drum_frame: Dictionary = {}:
 		drum_frame = value
 		refresh()
 ## Nur BLÄTTERN (Karten-Öffnung, gemeldet von scene_root): Rollen und Griff leben,
-## Stecken, Rohling-Legen und Aufräumen schweigen.
+## Stecken und Aufräumen schweigen.
 var browse_only := false
 ## Der ROLL-STAND je Magazin-Spalte (eine je Sorte) in ganzen Plätzen - ANZEIGE, kein
 ## Spielstand: darum wohnt er hier und nicht in GameRun.
@@ -313,9 +308,6 @@ var _series_slots: Array[int] = []
 ## Platz des GEWÄHLTEN Würfels im Pool (er steht auf dem Podest) - Ziel der Serie ist er
 ## erst, sobald eine Karte steckt (target_die).
 var _chosen_index := -1
-## Der ROHLING auf dem Podest (0 = keiner) - das Ziel des VERDICHTENS. Er und der
-## Würfel schließen einander als Ziel aus: liegt er dort, wartet der Würfel im Pool.
-var _target_pack := 0
 ## Das zuletzt gemeldete Ziel - nur der WECHSEL meldet target_changed.
 var _announced_target: DieDefinition
 ## Die Karte unter dem Zeiger (-1 = keine): ihre Beitrags-Zellen leuchten im
@@ -335,8 +327,6 @@ var _burning: Array[Dictionary] = []
 var _burn_step := -1
 var _burn_gen := 0
 var _burn_die: DieDefinition
-## Der Rohling, in den die laufende Zeremonie verdichtet (0 = sie prägt).
-var _burn_blank := 0
 var _burn_terms: Dictionary = {}
 var _burn_result: Dictionary = {}
 var _burn_anchor := Vector2.ZERO
@@ -416,7 +406,6 @@ func _refresh_content() -> void:
 	_podium_stage_host = null
 	_podium_view_host = null  # die Die-View des Podests hing am Inhalt
 	_podium_net = null
-	_card_view = null
 	_die_view_key = ""
 	_net_host = null
 	_preview_host = null  # die Vorschau hing am Inhalt
@@ -1187,9 +1176,9 @@ func _build_preview(_u: float) -> void:
 
 ## Was die Vorschau über ihrem Würfel rechnet: bei Umschalter AN die gesteckte Serie auf
 ## DIESEM Würfel - dieselbe Rechnung wie preview(), gebucht wird nichts. Während der
-## Zeremonie und beim Verdichten schlicht ({}).
+## Zeremonie schlicht ({}).
 func preview_projection() -> Dictionary:
-	if hover_die == null or run == null or not result_shown or burning() or compressing() \
+	if hover_die == null or run == null or not result_shown or burning() \
 			or _series.is_empty():
 		return {}
 	return run.resolve_series(_series, hover_die)
@@ -1232,20 +1221,17 @@ func preview_die() -> DieDefinition:
 func shown_die() -> DieDefinition:
 	return before_die() if before_die() != null else seated_die()
 
-## Was die Die-View zeigt: "result" (das geparkte ERGEBNIS-Netz), "card" (die Karte, die
-## das Verdichten ergäbe), "plain" (ein Würfel schlicht) oder "empty" (das leere Kreuz).
+## Was die Die-View zeigt: "result" (das geparkte ERGEBNIS-Netz), "plain" (ein Würfel
+## schlicht) oder "empty" (das leere Kreuz).
 ## Gibt es nichts zu rechnen, zeigen beide Stellungen dasselbe.
 func die_view_mode() -> String:
-	if result_shown:
-		if preview_target() != null:
-			return "result"
-		if compressing() and not _sum_nets().is_empty():
-			return "card"
+	if result_shown and preview_target() != null:
+		return "result"
 	return "plain" if shown_die() != null else "empty"
 
 ## Das Schild der Die-View: "ERGEBNIS", wo gerechnet wird, sonst "ORIGINAL".
 func die_view_label() -> String:
-	return "ERGEBNIS" if die_view_mode() in ["result", "card"] else "ORIGINAL"
+	return "ERGEBNIS" if die_view_mode() == "result" else "ORIGINAL"
 
 ## Zeigt die Die-View gerade das geparkte ERGEBNIS-Netz?
 func _net_in_view() -> bool:
@@ -1268,22 +1254,14 @@ func _fill_podium() -> void:
 	var die := shown_die()
 	var key := "%s|%d|%s" % [mode, die.get_instance_id() if die != null else 0,
 		str(DeckGlassView.pool_signature([die] as Array[DieDefinition])) if die != null else ""]
-	if mode == "card":
-		key += "|" + str(_sum_nets())
 	if key != _die_view_key:
 		_die_view_key = key
 		for child in _podium_view_host.get_children():
 			_podium_view_host.remove_child(child)
 			child.queue_free()
 		_podium_net = null
-		_card_view = null
-		_card_net = []
 		var cell := podium_cell()
 		match mode:
-			"card":
-				_card_net = SeriesResolver.compress(_sum_nets())["net"]
-				_card_view = PressNetView.stamp_net(_card_net, cell)
-				_podium_view_host.add_child(_card_view)
 			"plain":
 				_podium_net = PressNetView.new()
 				_podium_net.cell = cell
@@ -1604,11 +1582,8 @@ func chosen_index() -> int:
 	return _chosen_index
 
 ## Das ZIEL der Serie (null = keins): der gewählte Würfel, sobald eine Karte steckt
-## (oder die Übertragung läuft) und kein Rohling auf dem Podest liegt. Ansehen ist
-## nicht Aufwerten.
+## (oder die Übertragung läuft). Ansehen ist nicht Aufwerten.
 func target_die() -> DieDefinition:
-	if compressing() or target_pack() != null:
-		return null
 	if _series.is_empty() and not burning():
 		return null
 	return chosen_die()
@@ -1618,13 +1593,13 @@ func podium_die() -> DieDefinition:
 	return chosen_die() if target_die() == null else null
 
 ## Der Würfel, dessen KÖRPER auf dem Podest steht (null = keiner): der gewählte, Ziel oder
-## nicht - es sei denn, der ROHLING liegt dort, dann wartet er in seinem Pool-Sitz.
+## nicht.
 func seated_die() -> DieDefinition:
-	return null if compressing() else chosen_die()
+	return chosen_die()
 
 ## Die WAHL per Pool-Klick: scene_root meldet den angetippten physischen Würfel.
 ## Derselbe wählt ab, ein anderer wechselt. null oder ein Würfel, den der Pool nicht
-## kennt, wählt ab. Ein Rohling auf dem Podest bleibt liegen.
+## kennt, wählt ab.
 func choose_die(die: DieDefinition) -> void:
 	if editing_locked or burning():
 		return
@@ -1633,40 +1608,6 @@ func choose_die(die: DieDefinition) -> void:
 		clear_choice()
 		return
 	_chosen_index = index
-	_announce_target()
-
-## Der gewählte ROHLING (null = keiner). Gefüllt ist er keiner mehr, also fällt die
-## Wahl von selbst, sobald das Verdichten gebucht hat.
-func target_pack() -> Pack:
-	if run == null or _target_pack == 0:
-		return null
-	var pack := run.pack_by_uid(_target_pack)
-	return pack if pack != null and pack.is_blank_card() else null
-
-## VERDICHTET die Werkstatt gerade, statt zu prägen? Die Art des Ziels entscheidet - und
-## während der Zeremonie die Art, mit der sie aufbrach (der Rohling ist dann längst
-## gefüllt und wäre keiner mehr).
-func compressing() -> bool:
-	if burning():
-		return _burn_blank != 0
-	return target_pack() != null
-
-## Die ZIELWAHL eines Rohlings: derselbe nimmt ihn zurück, ein anderer wechselt. Ein
-## gewählter Würfel bleibt gewählt - er wartet in seinem Pool-Sitz.
-func set_target_pack(pack: Pack) -> void:
-	if editing_locked or burning():
-		return
-	if pack == null or not pack.is_blank_card() or pack.pack_uid == _target_pack:
-		clear_blank()
-		return
-	_target_pack = pack.pack_uid
-	_announce_target()
-
-## Nimmt den Rohling vom Podest zurück ins Magazin.
-func clear_blank() -> void:
-	if _target_pack == 0:
-		return
-	_target_pack = 0
 	_announce_target()
 
 ## Wählt den Würfel ab - er fliegt in seinen Pool-Sitz zurück, die Karten bleiben stecken.
@@ -1750,22 +1691,6 @@ func _highlight_faces() -> Array[int]:
 ## Podest über der Kammer ((-1,-1) = es steht gerade nicht).
 func target_net_center() -> Vector2:
 	return podium_stage_center()
-
-## Display-Pixel des ROHLING-PLATZES: die Mitte der Podest-Platte ((-1,-1) = sie steht
-## gerade nicht). Die Karte LIEGT flach, darum ohne den Neigungs-Versatz des Würfels.
-func blank_seat_center() -> Vector2:
-	if _podium_stage_host == null or not is_instance_valid(_podium_stage_host):
-		return Vector2(-1, -1)
-	return podium_plate_px().get_center()
-
-## Der ROHLING, der gerade auf dem Podest LIEGT - während der Zeremonie der, in den sie
-## verdichtet (er ist da längst gefüllt und wäre keiner mehr, liegt aber weiter dort).
-func seated_blank() -> Pack:
-	if run == null:
-		return null
-	if burning():
-		return run.pack_by_uid(_burn_blank) if _burn_blank != 0 else null
-	return target_pack()
 
 ## Display-Pixel des EINEN NETZES ((-1,-1) = es steht gerade nicht) - der Parkplatz
 ## des Netzes.
@@ -2088,7 +2013,7 @@ static func card_data(uid: int, pack: Pack) -> Dictionary:
 		"tier": pack.tier, "net": pack.stamp_net, "operator": pack.operator_id,
 		"glyph": StampNet.net_glyph(pack.stamp_net),
 		"catalyst": pack.catalyst_id, "line": Pack.net_line(pack),
-		"blank": pack.from_blank(), "body": pack.description}
+		"blank": pack.is_compressed(), "body": pack.description}
 
 ## Die gesteckten Karten als Pakete, in Reihenfolge - was inzwischen aus dem Lager
 ## verschwand, fehlt.
@@ -2121,14 +2046,6 @@ func _prune_series() -> void:
 	var pool := pool_defs().size()
 	if _chosen_index >= pool:
 		_chosen_index = -1
-	# Der Ziel-Rohling steckt NIE in der Reihe - sonst wäre er sein eigenes Futter.
-	if _target_pack > 0:
-		var own := _series.find(_target_pack)
-		if own >= 0:
-			_series.remove_at(own)
-			_series_slots.remove_at(own)
-		if target_pack() == null:
-			_target_pack = 0
 
 # --- Das PRÄGEN -------------------------------------------------------------------
 
@@ -2157,8 +2074,7 @@ func _build_action_seat(u: float) -> void:
 ## Die AUFSCHRIFT des Prägens: gesteckte Karten und Serienlänge - der Zähler wohnt
 ## seit dem Tod des Serien-Schirms hier.
 func stamp_label() -> String:
-	var verb := "Verdichten" if compressing() else "Prägen"
-	return "%s %d/%d" % [verb, _series.size(), slot_count()]
+	return "Prägen %d/%d" % [_series.size(), slot_count()]
 
 ## Der Knopf auf dem Sitz. Zwei Zustände: das PRÄGEN und, solange die Serie sich
 ## entlädt, das Überspringen. Er steht IMMER - fehlt eine Zutat, steht er grau.
@@ -2177,8 +2093,7 @@ func _seat_button(u: float) -> Button:
 ## Die Prägung der Runde ist verbraucht (und keine Erdungsklemme steckt): der Sitz wird
 ## zur roten ANZEIGE.
 func press_spent() -> bool:
-	return run != null and not compressing() and not burning() \
-		and not run.series_press_allowed(_series)
+	return run != null and not burning() and not run.series_press_allowed(_series)
 
 func _spent_button(u: float) -> Button:
 	var text := BANNED_TEXT if run != null and run.press_banned() else SPENT_TEXT
@@ -2199,8 +2114,6 @@ func can_pull() -> bool:
 		return false
 	if _series.is_empty():
 		return false
-	if compressing():
-		return not run.compressible_series(_series, _target_pack).has("blocker")
 	if target_die() == null:
 		return false
 	return stamping_card_count() > 0 and run.series_press_allowed(_series)
@@ -2219,7 +2132,7 @@ func action_size(_u: float) -> Vector2:
 	return stamp_seat_rect().size
 
 ## Die Schrift des Sitzes wächst mit seiner Höhe, bis die breiteste Aufschrift
-## („Verdichten 6/6“) gerade noch ungeschnitten hineinpaßt.
+## gerade noch ungeschnitten hineinpaßt.
 func action_font_size(u: float) -> int:
 	var seat := action_size(u)
 	var size_px := maxi(8, int(seat.y * ACTION_FONT_SHARE))
@@ -2241,25 +2154,10 @@ func stamp_blocker() -> String:
 		return ""
 	if editing_locked:
 		return "Runde gezurrt - erst im Laden wieder."
-	# Die ART des Ziels sagt, was der Knopf überhaupt tut - darum steht sie zuerst.
-	if chosen_die() == null and not compressing():
-		return "Kein Ziel: einen Vorrats-Würfel antippen oder einen %s auflegen." \
-			% Pack.BLANK_NAME
+	if chosen_die() == null:
+		return "Kein Ziel: einen Vorrats-Würfel antippen."
 	if _series.is_empty():
 		return "Keine Karte in der Reihe."
-	if compressing():
-		match String(run.compressible_series(_series, _target_pack).get("blocker", "")):
-			"empty":
-				return "Keine Netz-Karte in der Reihe."
-			"operator":
-				return "Operatoren lassen sich nicht verdichten."
-			"pointer":
-				return "Pointer lassen sich nicht verdichten."
-			"catalyst":
-				return "Katalysatoren verdichten nicht - sie wirken auf einen Würfel."
-			"compressed":
-				return "Ein %s verdichtet nicht in den nächsten." % Pack.BLANK_NAME
-		return ""
 	if stamping_card_count() <= 0:
 		return "Nur Katalysatoren - eine Netz-Karte fehlt."
 	if run.press_banned():
@@ -2331,16 +2229,6 @@ func _sum_hint_at(pixel: Vector2) -> Dictionary:
 				"owner": SUM_OWNER}
 	return {}
 
-## Der Klartext einer Zelle der Karte, die das Verdichten ergäbe ({} = keine getroffen).
-func _card_hint_at(pixel: Vector2) -> Dictionary:
-	if _card_view == null or not is_instance_valid(_card_view) or die_view_mode() != "card":
-		return {}
-	var face := _face_in(_card_view, pixel)
-	if face < 0:
-		return {}
-	return {"hint": StampNet.cell_hint(StampNet.cell_at(_card_net, face)),
-		"owner": _owner_line(RESULT_OWNER, null)}
-
 ## Die Seite unter dem Pixel in einem gebauten Netz (-1 = keine).
 func _face_in(view: Control, pixel: Vector2) -> int:
 	var rect := view.get_global_rect()
@@ -2380,9 +2268,6 @@ func hover_pack_name() -> String:
 ## längst, es ist nur noch das Licht.
 func pull_lever() -> void:
 	if not can_pull():
-		return
-	if compressing():
-		_pull_compress()
 		return
 	var cards := _slot_cards()
 	var before := target_die().instantiate()
@@ -2434,12 +2319,12 @@ func burn_projection() -> Dictionary:
 func lock_time() -> float:
 	return LOCK_TIME + LOCK_STAGGER * float(maxi(_burning.size(), 1) - 1)
 
-## Die Fahrt des Bodens vor und nach dem Strom - beim Verdichten bleibt er zu.
+## Die Fahrt des Bodens vor und nach dem Strom.
 func chamber_open_time() -> float:
-	return 0.0 if compressing() else CHAMBER_OPEN_TIME
+	return CHAMBER_OPEN_TIME
 
 func chamber_close_time() -> float:
-	return 0.0 if compressing() else CHAMBER_CLOSE_TIME
+	return CHAMBER_CLOSE_TIME
 
 ## Wie lange die ÜBERTRAGUNG dauert - scene_root staffelt daran nichts, aber ein Test
 ## darf sie abwarten.
@@ -2474,7 +2359,7 @@ func _burn_nets_so_far() -> Array:
 ## DIE ÜBERTRAGUNG: die Kammer öffnet sich, die Scheiben verriegeln, der Strom läuft
 ## Scheibe um Scheibe nach rechts (jede Karte flammt auf, ihre Zellen dunkeln ab, die
 ## Summe tickt hoch, ein Operator schlägt perkussiv zu) und schlägt am Ende der Walze in
-## den Würfel bzw. beim Verdichten in den Rohling; dann schließt die Kammer. Am Ende
+## den Würfel; dann schließt die Kammer. Am Ende
 ## meldet das Fenster das Prägen, und scene_root räumt. Hier steht nur der TAKT.
 func _play_series_ceremony(generation: int) -> void:
 	var launched := run
@@ -2506,31 +2391,6 @@ func _play_series_ceremony(generation: int) -> void:
 		if not await _scan_wait(closing, generation, launched):
 			return
 	_end_ceremony()
-
-## DAS VERDICHTEN: EINE atomare Buchung in GameRun, dann die Zeremonie - dieselbe
-## Grammatik wie das Prägen. Gebucht ist vor dem Licht, und weil kein Würfel im Spiel
-## ist, braucht es keinen Augen-Schnappschuß: der Rohling war leer.
-func _pull_compress() -> void:
-	var cards := _slot_cards()
-	var anchor := hand_anchor_px()
-	var blank := _target_pack
-	press_started.emit()
-	var result := run.compress_series(_series.duplicate(), blank)
-	if result.is_empty():
-		refresh()  # nichts gebucht: die Karten bleiben in ihren Schächten
-		return
-	_clear_series()
-	_target_pack = 0  # gefüllt ist er kein Rohling mehr - die Wahl fällt mit
-	_burning = cards
-	_burn_blank = blank
-	_burn_terms = {}
-	_burn_result = result
-	_burn_anchor = anchor
-	_burn_step = 0
-	_burn_gen += 1
-	refresh()
-	_refresh_preview_net(DRAIN_TIME)
-	_play_series_ceremony(_burn_gen)
 
 ## Ein Takt der Fahrt. false = die Zeremonie gehört nicht mehr uns (übersprungen,
 ## Laufwechsel, Fenster fort) - der Aufrufer steigt dann sofort aus, und der EINE
@@ -2604,7 +2464,6 @@ func _end_ceremony() -> void:
 	_burn_step = -1
 	_burn_die = null
 	_burn_struck = false
-	_burn_blank = 0
 	_burn_terms = {}
 	_burn_result = {}
 	if _net != null and is_instance_valid(_net):
@@ -2623,11 +2482,9 @@ func _drop_series() -> void:
 	_burning = []
 	_burn_step = -1
 	_burn_die = null
-	_burn_blank = 0
 	_burn_terms = {}
 	_burn_result = {}
 	_chosen_index = -1
-	_target_pack = 0
 	_hover_slot = -1
 	_hover_pack_uid = 0
 	_drag_from = -1
@@ -2759,12 +2616,8 @@ func drawer_entries() -> Array[Dictionary]:
 		var column := Pack.shelf_rank(pack)
 		var cell_index := int(fill.get(column, 0))
 		fill[column] = cell_index + 1
-		# Der ROHLING auf dem Podest hat im Fach KEINEN Körper - sein Platz bleibt
-		# stehen, wie der Pool-Sitz des Zielwürfels: ein Ding wird nie zweimal gezeigt.
 		entries.append({"uid": pack.pack_uid, "pack": pack,
-			"withheld": _pending_arrivals.has(pack.pack_uid)
-				or pack.pack_uid == _target_pack
-				or pack.pack_uid == _burn_blank,
+			"withheld": _pending_arrivals.has(pack.pack_uid),
 			"column": column, "cell": cell_index})
 	return entries
 
@@ -2945,7 +2798,7 @@ func shelf_column_tints(column: int) -> Array[Color]:
 			tints.append(ShelfStackView.BAY_EMPTY)
 			continue
 		tints.append(PackDrawerView.card_shade(Pack.shelf_of(pack), pack.tier,
-			pack.catalyst_id, pack.stamp_net, pack.from_blank()))
+			pack.catalyst_id, pack.stamp_net, pack.is_compressed()))
 	return tints
 
 ## Der Platz, auf dem die NÄCHSTE Lieferung DIESES Pakets landet (extra staffelt eine
@@ -2958,16 +2811,9 @@ func arrival_anchor_px(pack: Pack, extra: int = 0) -> Vector2:
 	var cell_index := shelf_column_count(column) + maxi(extra, 0)
 	return _anchor_for(column, cell_index - shelf_scroll_of(column) * PackDrawerView.ACROSS)
 
-## Eine Kassette wurde angetippt: sie wandert auf die nächste freie Scheibe - ein
-## ROHLING dagegen aufs PODEST. Die Karte entscheidet, was der Tipp tut, genau wie
-## das Ziel entscheidet, was der Knopf tut: ein Rohling als Futter trüge nichts bei.
+## Eine Kassette wurde angetippt: sie wandert auf die nächste freie Scheibe.
 func _on_pack_pressed(uid: int) -> void:
 	if browse_only:
-		return
-	var pack := run.pack_by_uid(uid) if run != null else null
-	if pack != null and pack.is_blank_card():
-		if not shelf_locked():
-			set_target_pack(pack)
 		return
 	slot_pack(uid)
 
@@ -3049,7 +2895,7 @@ func net_hint_owner_at(pixel: Vector2) -> String:
 	return String(_net_hint_info(pixel).get("owner", ""))
 
 ## EIN Entscheider für beide Fragen: UPGRADES, die Vorschau, dann - solange keine Öffnung
-## das Podest verdeckt - die Karte des Verdichtens bzw. die Die-View.
+## das Podest verdeckt - die Die-View.
 func _net_hint_info(pixel: Vector2) -> Dictionary:
 	var summed := _sum_hint_at(pixel)
 	if String(summed.get("hint", "")) != "":
@@ -3059,9 +2905,6 @@ func _net_hint_info(pixel: Vector2) -> Dictionary:
 		return {"hint": previewed, "owner": _owner_line(PREVIEW_OWNER, preview_die())}
 	if opening_shown:
 		return {}
-	var card := _card_hint_at(pixel)
-	if String(card.get("hint", "")) != "":
-		return card
 	var shown := _face_hint(_net if _net_in_view() else _podium_net, pixel)
 	if shown != "":
 		return {"hint": shown, "owner": _owner_line(_view_owner(), shown_die())}

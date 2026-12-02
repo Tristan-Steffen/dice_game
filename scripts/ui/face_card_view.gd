@@ -113,14 +113,15 @@ static func face_texture(material_id: String, level: int) -> Texture2D:
 		_faces[key] = load(path) if ResourceLoader.exists(path) else null
 	return _faces[key]
 
-## Der EINE Schreiber: Seite face des Würfels def.
-func show_face(def: DieDefinition, face: int) -> void:
+## Der EINE Schreiber: Seite face des Würfels def. number_text ersetzt die Zahl im
+## linken Fach (eine Stempel-Zelle zeigt dort "+6" statt Augen).
+func show_face(def: DieDefinition, face: int, number_text := "") -> void:
 	if def == null or face < 0 or face >= def.faces.size():
 		_clear()
 		_key = ""
 		return
-	var key := "%d|%s|%d|%s|%s" % [int(def.faces[face]), def.materials[face],
-		def.material_level(face), ",".join(def.runes_on(face)), def.essence_id]
+	var key := "%d|%s|%d|%s|%s|%s" % [int(def.faces[face]), def.materials[face],
+		def.material_level(face), ",".join(def.runes_on(face)), def.essence_id, number_text]
 	if key == _key:
 		return
 	_key = key
@@ -150,7 +151,8 @@ func _rebuild_from_key(key: String) -> void:
 	var number_w := size.x * NUMBER_SHARE
 	var rest := (size.x - number_w - gap * 2.0) * 0.5
 	var high := size.y
-	_build_number(Rect2(Vector2.ZERO, Vector2(number_w, high)), value)
+	_build_number(Rect2(Vector2.ZERO, Vector2(number_w, high)), value,
+		parts[5] if parts.size() > 5 else "")
 	_build_material(Rect2(Vector2(number_w + gap, 0.0), Vector2(rest, high)), material_id,
 		level, value)
 	_build_runes(Rect2(Vector2(number_w + gap * 2.0 + rest, 0.0), Vector2(rest, high)),
@@ -158,9 +160,9 @@ func _rebuild_from_key(key: String) -> void:
 
 # --- Die Fächer ---------------------------------------------------------------
 
-func _build_number(rect: Rect2, value: int) -> void:
+func _build_number(rect: Rect2, value: int, own_text := "") -> void:
 	var slot := _panel("Zahl", rect, NUMBER_BG, NUMBER_RIM, 3.0)
-	var text := str(value)
+	var text := own_text if own_text != "" else str(value)
 	_text(slot, "Wert", text, Rect2(Vector2(0, rect.size.y * 0.08),
 		Vector2(rect.size.x, rect.size.y * 0.66)), Color.WHITE, true, rect.size.y * 0.5)
 	_text(slot, "Einheit", "Augen", Rect2(Vector2(0, rect.size.y * 0.72),
@@ -195,25 +197,29 @@ func _build_material(rect: Rect2, material_id: String, level: int, value: int) -
 	var color := kind_color(String(effect[1]))
 	var pad := rect.size.x * 0.06
 	var plate_rect := Rect2(Vector2(pad, pad), Vector2(rect.size.x - pad * 2.0,
-		rect.size.y * 0.68))
+		rect.size.y * 0.72))
 	var plate := _panel("Platte", plate_rect, PLATE_BG, color, 3.0, slot)
 	var unit := String(effect[2])
-	var value_h := plate_rect.size.y * (0.5 if unit != "" else 0.62)
+	# Ohne Bedingung füllen Wert und Einheit die Platte.
+	var bare := String(effect[3]) == ""
+	var value_h := plate_rect.size.y * (0.32 if unit != "" else 0.5)
+	if bare:
+		value_h = plate_rect.size.y * (0.64 if unit != "" else 0.92)
 	_text(plate, "Wert", String(effect[0]), Rect2(Vector2(0, plate_rect.size.y * 0.03),
 		Vector2(plate_rect.size.x, value_h)), color, true, value_h * 0.95)
 	var y := plate_rect.size.y * 0.03 + value_h
 	if unit != "":
-		var unit_h := plate_rect.size.y * 0.2
+		var unit_h := plate_rect.size.y * (0.28 if bare else 0.18)
 		_text(plate, "Einheit", unit, Rect2(Vector2(0, y), Vector2(plate_rect.size.x, unit_h)),
 			color, true, unit_h)
 		y += unit_h
-	_text(plate, "Bedingung", String(effect[3]), Rect2(Vector2(pad * 0.5, y),
+	_wrapped(plate, "Bedingung", String(effect[3]), Rect2(Vector2(pad * 0.5, y),
 		Vector2(plate_rect.size.x - pad, plate_rect.size.y - y - plate_rect.size.y * 0.04)),
-		Color(0.89, 0.9, 0.96), false, plate_rect.size.y * 0.15)
+		Color(0.89, 0.9, 0.96), plate_rect.size.y * 0.17)
 	var material := DieMaterial.by_id(material_id)
 	var label := (material.display_name if material != null else material_id) \
 		+ (" · veredelt" if level >= DieMaterial.MAX_LEVEL else "")
-	var tag_h := rect.size.y * 0.15
+	var tag_h := rect.size.y * 0.17
 	var tag := _text(slot, "Name", label, Rect2(Vector2(pad, rect.size.y - tag_h - pad * 0.6),
 		Vector2(rect.size.x - pad * 2.0, tag_h)), Color.WHITE, false, tag_h * 0.72)
 	_tag_box(tag, TAG_BG)
@@ -338,6 +344,27 @@ func _text(parent: Control, label_name: String, text: String, rect: Rect2, color
 	label.size = rect.size
 	EffectText.colorize(label)
 	return label
+
+## Eine Zeile, die umbrechen darf: so bleibt eine lange Bedingung groß statt winzig.
+func _wrapped(parent: Control, label_name: String, text: String, rect: Rect2, color: Color,
+		top_px: float) -> Label:
+	var label := _text(parent, label_name, text, rect, color, false, top_px)
+	var font: Font = ThemeDB.fallback_font
+	var px := maxi(6, int(top_px))
+	while px > 6 and not _wraps_into(font, text, rect.size, px):
+		px -= 1
+	label.clip_text = false
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.add_theme_font_size_override("font_size", px)
+	label.add_theme_constant_override("line_spacing", 0)
+	label.add_theme_constant_override("outline_size", maxi(2, int(px * 0.12)))
+	return label
+
+static func _wraps_into(font: Font, text: String, room: Vector2, px: int) -> bool:
+	for word in text.split(" "):
+		if font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > room.x * 0.96:
+			return false
+	return font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, room.x * 0.96, px).y 		<= room.y * 1.02
 
 ## Der größte Grad bis top_px, in dem text einzeilig in room paßt.
 static func fit_size(font: Font, text: String, room: Vector2, top_px: float) -> int:

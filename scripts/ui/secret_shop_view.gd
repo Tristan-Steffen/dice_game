@@ -226,7 +226,7 @@ func bay_info(i: int) -> Dictionary:
 			data["body"] = "+1 Charm-Platz: ein weiterer Projektor an einem freien Port."
 		GameRun.KIND_POWERBANK:
 			data["body"] = "Speicher +%d ⚡ - eine Batterie mehr im Rack." % GameRun.ENERGY_ROW
-		GameRun.KIND_CATALYST, GameRun.KIND_BLANK:
+		GameRun.KIND_CATALYST:
 			data["body"] = (offer[GameRun.OFFER_ITEM] as Pack).description
 		_:
 			var card: Pack = offer[GameRun.OFFER_ITEM]

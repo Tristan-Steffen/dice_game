@@ -554,11 +554,11 @@ func test_the_labor_window_stays_hidden_until_it_is_shown():
 func test_labor_parts_are_reported_in_display_pixels():
 	var rect := Rect2(Vector2(1500, 2800), LaborView.UNITS * 37.5)
 	screen.place_labor_window(rect)
-	for key: String in ["dish", "chamber", "start", "status", "name"]:
+	for key: String in ["dish", "chamber", "console", "pad", "start", "status", "name"]:
 		var part := screen.labor_part_px(key)
 		assert_true(rect.grow(0.5).encloses(part), "%s liegt im Labor" % key)
 	assert_almost_eq(screen.labor_part_px("chamber").size.x,
-		LaborView.CHAMBER_RADIUS * 2.0 * 37.5, 0.5, "die Kammer in Welt-Maßen")
+		LaborView.WORK_SIZE.x * 37.5, 0.5, "der Arbeitsbereich in Welt-Maßen")
 
 func test_the_labor_is_a_standing_component_without_print_or_quiet_field():
 	var rect := Rect2(Vector2(1500, 2800), LaborView.UNITS * 37.5)

@@ -1,6 +1,6 @@
 extends GutTest
-## Der Körper des LABORS (LaborBody): Teile im Grundriß, Felder je Zustand, die Haube nur im
-## Lauf, der harte Weg schuldet nichts, EIN Schreiber, der Einsatz in echter Größe.
+## Der Körper des LABORS (LaborBody): Teile im Grundriß, Felder je Zustand, je Station ihr
+## Arbeitsbereich, der harte Weg schuldet nichts, EIN Schreiber, der Einsatz in echter Größe.
 
 var view: LaborView
 var body: LaborBody
@@ -68,20 +68,21 @@ func test_fields_per_state() -> void:
 	assert_eq(body.status_shown(), "FERTIG")
 	assert_eq(body.status_color(), LaborBody.GREEN)
 
-func test_the_hood_only_stands_while_a_job_runs() -> void:
-	_seat("bereit")
-	assert_false(body.hood_shown(), "bereit: keine Haube")
-	_seat("laeuft", 3, 3)
-	assert_true(body.hood_shown())
-	assert_eq(body.hood_share(), 1.0, "hart gesenkt")
-	_seat("fertig", 3, 0, false)
-	assert_true(body.riding(), "die Haube hebt sich")
-	await wait_seconds(LaborBody.HOOD_TIME + 0.2)
-	assert_false(body.hood_shown(), "und ist fort")
-	_seat("laeuft", 1, 5, false)
-	await wait_seconds(LaborBody.HOOD_TIME * 0.4)
-	assert_true(body.hood_shown(), "sie senkt sich")
-	assert_lt(body.hood_share(), 1.0)
+## Je Station steht ein anderer Arbeitsbereich, und er baut nur beim Wechsel neu.
+func test_each_station_builds_its_own_work_area() -> void:
+	var marks := {"seele": "Leitung", "charm": "Linse", "modul": "Platine", "karten": "Magazin"}
+	for station: String in marks:
+		_seat("bereit", 0, 0, true, {"station": station})
+		var work := body.get_node("Arbeitsbereich")
+		assert_not_null(work.get_node_or_null(String(marks[station])), "%s zeigt %s" % [station, marks[station]])
+		for other: String in marks:
+			if other != station:
+				assert_null(work.get_node_or_null(String(marks[other])), "%s zeigt kein %s" % [station, marks[other]])
+	var key := body.work_key()
+	_seat("bereit", 0, 0, true, {"station": "karten", "price": 5})
+	assert_eq(body.work_key(), key, "ein anderer Preis baut den Arbeitsbereich nicht neu")
+	_seat("laeuft", 2, 3, true, {"station": "karten"})
+	assert_ne(body.work_key(), key, "der Lauf schon")
 
 func test_settle_hard_owes_nothing() -> void:
 	_seat("bereit")
@@ -89,7 +90,6 @@ func test_settle_hard_owes_nothing() -> void:
 	assert_true(body.riding())
 	body.settle_hard()
 	assert_false(body.riding(), "keine Fahrt läuft mehr")
-	assert_eq(body.hood_share(), 1.0)
 	for i in 4:
 		assert_eq(body.field_color(i), LaborBody.GOLD_LIT, "die Felder stehen auf ihrem Ziel")
 
@@ -115,67 +115,109 @@ func test_labels_follow_the_state() -> void:
 	assert_eq(body.price_shown(), "", "im Lauf kein Preis")
 	assert_eq(body.status_shown(), "NOCH 3")
 
-func test_soul_dice_lie_apart_in_the_chamber() -> void:
+func test_soul_dice_sit_in_their_cradles() -> void:
 	_seat("laeuft", 2, 3)
 	var run := GameRun.new_run()
 	body.set_items([{"kind": GameRun.KIND_DIE, "item": run.owned_pool[0]},
 		{"kind": GameRun.KIND_DIE, "item": run.owned_pool[1]}])
 	assert_eq(body.items().size(), 2)
 	for i in 2:
-		var at := body.items()[i].global_position
-		var seat := body.seat_point(i)
-		assert_almost_eq(Vector2(at.x, at.z), Vector2(seat.x, seat.z), Vector2.ONE * 0.001, "Würfel %d auf seinem Platz" % i)
-		assert_gt(at.y, seat.y, "er steht auf dem Boden")
+		assert_almost_eq(body.items()[i].global_position, body.seat_point(i), Vector3.ONE * 0.001, "Würfel %d in seiner Wiege" % i)
+		assert_almost_eq(body.items()[i].position.z, LaborBody.SOUL_SEATS[i].x, 0.001)
 	assert_lt(body.items()[0].position.z, body.items()[1].position.z, "Quelle links, Ziel rechts")
-	assert_gt(body.lid_point().y, body.seat_point(0).y + LaborBody.HOOD_HEIGHT, "der Wurf liegt auf der Haube")
+	var pad: Rect2 = LaborView.PARTS["pad"]
+	assert_almost_eq(body.lid_point().z, pad.position.x, 0.001, "der Wurf liegt auf dem Wurfplatz der Konsole")
 
-func test_six_cards_lie_as_a_stair_under_the_hood() -> void:
-	_seat("laeuft", 2, 3, true, {"station": "karten"})
+func _cards(count: int) -> Array:
 	var run := GameRun.new_run()
 	var items: Array = []
-	for k in 6:
+	for k in count:
 		items.append({"kind": GameRun.KIND_ENGRAVING, "item": run._secret_engraving_offer()[GameRun.OFFER_ITEM]})
-	body.set_items(items)
+	return items
+
+## Die Karten stehen verriegelt in ihren Schlitzen: hintereinander, nach hinten gelehnt.
+func test_cards_stand_leaning_in_their_slots() -> void:
+	_seat("laeuft", 1, 5, true, {"station": "karten"})
+	body.set_items(_cards(6))
 	assert_eq(body.items().size(), 6)
-	var radius := LaborView.CHAMBER_RADIUS
+	assert_eq(body.cards_left(), 5, "ein Sechstel ist gepreßt")
+	var work: Rect2 = LaborView.PARTS["chamber"]
 	for i in 6:
 		var cell := body.items()[i] as DataCellView
 		assert_not_null(cell, "eine echte Karte")
-		var p := cell.position
+		assert_almost_eq(cell.rotation.z, LaborBody.CARD_LEAN, 0.001, "sie lehnt")
+		assert_eq(cell.visible, i < 5, "die gepreßte ist fort")
 		if i > 0:
-			assert_gt(p.y, body.items()[i - 1].position.y, "jede liegt höher")
-			assert_gt(p.z, body.items()[i - 1].position.z, "und weiter Bild-rechts")
-		var half := Vector2(DataCellView.HEIGHT, DataCellView.WIDTH) * PackDrawerView.CASSETTE_SCALE * 0.5
-		assert_lte(Vector2(absf(p.z) + half.x, absf(p.x) + half.y).length(), radius + 0.05,
-			"Karte %d bleibt in der Kammer" % i)
-		assert_lt(p.y, LaborBody.HOOD_HEIGHT, "unter der Haube")
+			assert_almost_eq(cell.position.x - body.items()[i - 1].position.x, LaborBody.SLOT_PITCH, 0.001,
+				"eine Schlitz-Teilung weiter hinten")
+		assert_almost_eq(cell.position.z, LaborBody.SLOT_X, 0.001, "alle in einer Flucht")
+		assert_lt(absf(cell.position.x) + LaborBody.CARD.y * 0.5 * cos(LaborBody.CARD_LEAN), work.size.y * 0.5, "Karte %d bleibt im Arbeitsbereich" % i)
+	_seat("fertig", 1, 0, true, {"station": "karten"})
+	assert_eq(body.cards_left(), 0, "fertig steht keine mehr im Magazin")
 
-func test_charm_and_module_lie_in_the_middle() -> void:
+## Die Ausgabe ist das Ergebnis: ihre Zellen antworten dem Zeiger, die Auskunft nennt die Seite.
+func test_the_output_shows_the_result_and_the_info_names_the_face() -> void:
+	var net := StampNet.empty_net()
+	net[0] = StampNet.compound_cell(4, 9)
+	var info := {"count": 3, "net": net, "glyphs": ["4x+9", "", "", "", "", ""],
+		"faces": [{"glyph": "4x+9", "rows": [{"value": "x4", "word": "Multiplikator", "color": Color(0.5, 0.3, 0.9)}]},
+			{}, {}, {}, {}, {}]}
+	_seat("laeuft", 2, 3, true, {"station": "karten", "info": info})
+	var work := body.get_node("Arbeitsbereich")
+	assert_not_null(work.get_node_or_null("Ergebniskarte"), "das Netz steht schon im Lauf")
+	assert_eq((work.get_node("Wert0") as Label3D).text, "4x+9")
+	assert_not_null(work.get_node_or_null("InfoKopf"), "ohne Zeiger die Zusammenfassung")
+	var cell := LaborBody._net_cell_center(0)
+	var world := body.to_global(Vector3(cell.y, 0.6, cell.x))
+	assert_eq(body.result_face_at(world), 0)
+	assert_eq(body.result_face_at(body.to_global(Vector3(0.0, 0.6, -12.0))), -1, "daneben keine")
+	body.set_hover_face(0)
+	work = body.get_node("Arbeitsbereich")
+	assert_eq((work.get_node("InfoSeite") as Label3D).text, "SEITE 1")
+	assert_eq((work.get_node("InfoZahl0") as Label3D).text, "x4")
+	_seat("bereit", 0, 0, true, {"station": "karten"})
+	assert_null(body.get_node("Arbeitsbereich").get_node_or_null("Ergebniskarte"), "ohne Karten kein Ergebnis")
+	assert_eq(body.result_face_at(world), -1)
+
+func test_charm_and_module_sit_in_the_original_seat() -> void:
 	var run := GameRun.new_run()
 	_seat("bereit", 0, 0, true, {"station": "charm"})
 	body.set_items([{"kind": GameRun.KIND_CHARM, "item": run._secret_charm_offer()[GameRun.OFFER_ITEM]}])
 	assert_true(body.items()[0] is CharmDiskView, "die nackte Diskette")
-	assert_almost_eq(body.items()[0].position.z, 0.0, 0.001)
+	assert_almost_eq(body.items()[0].position.z, LaborBody.DISK_SEATS[0].x, 0.001, "im Original-Laufwerk")
 	_seat("bereit", 0, 0, true, {"station": "modul"})
 	body.set_items([{"kind": GameRun.KIND_PART, "item": run._secret_part_offer()[GameRun.OFFER_ITEM]}])
 	assert_true(body.items()[0] is ComboPartBody, "das Modul als Pin")
-	assert_almost_eq(body.items()[0].position.y, LaborBody.MODULE_PAD.y + VitrineView.FLOOR_CLEAR, 0.001,
-		"es steht auf seinem Sockel")
+	assert_almost_eq(body.items()[0].position.y, LaborBody.DECK + LaborBody.SOCKET_TOP, 0.001, "auf seinem Sockel")
+	assert_almost_eq(body.items()[0].position.z, LaborBody.SOCKETS[0].x, 0.001)
 
-## Die Haube verjüngt sich nach oben, ihr Rand ist dünn, und sie steht über dem höchsten Einsatz.
-func test_the_hood_tapers_and_clears_the_tallest_stake() -> void:
-	_seat("laeuft", 2, 3)
-	var run := GameRun.new_run()
-	body.set_items([{"kind": GameRun.KIND_DIE, "item": run.owned_pool[0]},
-		{"kind": GameRun.KIND_DIE, "item": run.owned_pool[1]}])
-	var glass := body.get_node("Haube/Glas") as MeshInstance3D
-	var mesh := glass.mesh as CylinderMesh
-	assert_lt(mesh.top_radius, mesh.bottom_radius - 0.5, "oben schmaler")
-	assert_lte(LaborBody.RIM_HEIGHT, 0.03, "ein dünner Rand")
-	var die_top := body.items()[0].global_position.y + DieBuilder.HALF_EXTENT * DiceTrayView.DIE_SCALE
-	assert_gt(LaborBody.COLLAR_TOP + LaborBody.HOOD_HEIGHT, die_top, "über dem Würfel")
-	assert_almost_eq(body.lid_point().y, LaborBody.COLLAR_TOP + LaborBody.HOOD_HEIGHT + LaborBody.RIM_HEIGHT,
-		0.001, "der Glückswürfel liegt auf dem Deckel")
+## Die Kopie wächst mit dem Fortschritt: die Röhre ab der Hälfte, die Seltenheit am Ende.
+func test_the_module_copy_grows_with_the_progress() -> void:
+	var info := {"name": "Relais", "color": Color(0.9, 0.6, 0.2), "rarity": "Selten", "origin": "Aus: Paar · Platz 2"}
+	_seat("laeuft", 1, 5, true, {"station": "modul", "info": info})
+	var work := body.get_node("Arbeitsbereich")
+	assert_not_null(work.get_node_or_null("RohBlock"))
+	assert_null(work.get_node_or_null("RohGluehen"), "vor der Hälfte noch keine Röhre")
+	_seat("laeuft", 2, 2, true, {"station": "modul", "info": info})
+	assert_not_null(body.get_node("Arbeitsbereich").get_node_or_null("RohGluehen"))
+	_seat("fertig", 2, 0, true, {"station": "modul", "info": info})
+	assert_not_null(body.get_node("Arbeitsbereich").get_node_or_null("RohSeltenheit"))
+	assert_eq((body.get_node("Arbeitsbereich/ModulText") as Label3D).text, "RELAIS")
+
+## Das Ziel trägt seine Seele durchgestrichen, bis der Auftrag fertig ist.
+func test_soul_tiles_show_source_and_what_the_target_loses() -> void:
+	var argon := {"name": "Argon", "symbol": "Ar", "number": 18, "rarity": "selten", "color": Color(0.3, 0.8, 0.9), "text": "x"}
+	var krypton := {"name": "Krypton", "symbol": "Kr", "number": 36, "rarity": "selten", "color": Color(0.5, 0.9, 0.5), "text": "y"}
+	_seat("laeuft", 2, 3, true, {"info": {"source": argon, "target": krypton}})
+	var work := body.get_node("Arbeitsbereich")
+	assert_eq((work.get_node("KachelQuelleKuerzel") as Label3D).text, "Ar")
+	assert_eq((work.get_node("KachelZielKuerzel") as Label3D).text, "Kr")
+	assert_not_null(work.get_node_or_null("KachelZielStrich"), "durchgestrichen")
+	assert_string_contains((work.get_node("Folge") as Label3D).text, "KRYPTON")
+	_seat("fertig", 2, 0, true, {"info": {"source": argon, "target": krypton}})
+	work = body.get_node("Arbeitsbereich")
+	assert_eq((work.get_node("KachelZielKuerzel") as Label3D).text, "Ar", "fertig trägt das Ziel die neue Seele")
+	assert_null(work.get_node_or_null("KachelZielStrich"))
 
 ## Der Flug in die Kammer endet auf dem Platz, und der harte Weg legt ihn sofort dorthin.
 func test_a_stake_flies_in_and_the_hard_path_owes_nothing() -> void:
@@ -193,8 +235,7 @@ func test_a_stake_flies_in_and_the_hard_path_owes_nothing() -> void:
 	assert_almost_eq(body.items()[0].global_position, seat, Vector3.ONE * 0.001, "hart auf dem Platz")
 	body.fly_in(1, body.items()[1].global_position + Vector3(5.0, 0.0, 5.0))
 	await wait_seconds(LaborBody.FLY_TIME + 0.2)
-	assert_almost_eq(body.items()[1].global_position, body.seat_point(1) + Vector3.UP * (seat.y - body.seat_point(0).y),
-		Vector3.ONE * 0.001, "gelandet")
+	assert_almost_eq(body.items()[1].global_position, body.seat_point(1), Vector3.ONE * 0.001, "gelandet")
 
 func test_appear_grows_and_the_hard_path_ends_it() -> void:
 	_seat("bereit")
@@ -214,6 +255,6 @@ func test_hover_lifts_the_key() -> void:
 
 ## Hell, aber unter der Bloom-Schwelle.
 func test_the_light_stays_under_the_bloom_threshold() -> void:
-	for color: Color in [LaborBody.VIOLET, LaborBody.GOLD_LIT, LaborBody.FLOOR_LIT, LaborBody.DOT, LaborBody.GREEN]:
+	for color: Color in [LaborBody.VIOLET, LaborBody.GOLD_LIT, LaborBody.SOUL, LaborBody.GREEN, LaborBody.AMBER,
+			LaborBody.RED, LaborBody.BLUE, LaborBody.STEEL_BLUE, LaborBody.LABEL]:
 		assert_lt(maxf(color.r, maxf(color.g, color.b)), 0.95)
-	assert_gt(LaborBody.FLOOR_READY.v, 0.6, "der Leuchtboden ist hell")

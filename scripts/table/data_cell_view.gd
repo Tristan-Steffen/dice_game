@@ -186,12 +186,12 @@ func _init() -> void:
 	name = "DataCell"
 
 ## Einziger Eingang: baut die Zelle einer Sorte (Pack.SHELF_ORDER) in ihrer Paketgröße mit
-## dem Prägenetz ihres Pakets. blank = der Rohling.
+## dem Prägenetz ihres Pakets. blank = eine verdichtete Karte.
 func setup(cell_sort: String, cell_tier: int = 0, net: Array = [],
 		blank := false) -> void:
 	sort = cell_sort
 	_carrier = carrier_of(sort)
-	# Der ROHLING ist GRÖSSENLOS: volle Stufe, sein Ton IST sein Zeichen.
+	# Die VERDICHTETE ist GRÖSSENLOS: volle Stufe, sein Ton IST sein Zeichen.
 	tier = Pack.TIER_KOLOSSAL if blank else maxi(cell_tier, 0)
 	stamp_net = net.duplicate() if not net.is_empty() else StampNet.empty_net()
 	tint = PackDrawerView.tint_of(sort, "", stamp_net, blank)

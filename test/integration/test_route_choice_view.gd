@@ -79,36 +79,50 @@ func test_a_material_cell_wears_its_baked_side() -> void:
 	assert_not_null(picture)
 	assert_not_null(picture.texture)
 
-func test_every_clause_stands_with_its_full_text() -> void:
+func test_every_clause_stands_with_value_and_word() -> void:
 	run.owned_charms.append(Charm.shyster())
 	_open()
 	for card: Dictionary in run.route_view_state()["cards"]:
 		for clause: Dictionary in card["bonus"] + card["malus"]:
-			assert_true(_texts_contain(String(clause["text"]).trim_suffix(".")), String(clause["id"]))
+			var parts := RouteChoiceView.clause_parts(String(clause["text"]))
+			assert_true(_label_texts().has(parts["label"]), String(clause["id"]))
+			if parts["value"] != "":
+				assert_true(_label_texts().has(parts["value"]), String(clause["id"]))
 
-## Unter dem Stempel erst die Boni grün, dann der Malus rot.
-func test_bonus_lines_stand_green_above_the_malus() -> void:
+func test_a_clause_text_splits_into_value_and_word() -> void:
+	var cases := {
+		"Glück +10 diese Runde.": ["+10", "Glück diese Runde"],
+		"+1 ⚡ je geöffnetem Paket.": ["+1 ⚡", "je geöffnetem Paket"],
+		"Auszahlung −25 %.": ["−25 %", "Auszahlung"],
+		"Fumble: +$15.": ["+$15", "Fumble"],
+		"Blättern 3× gratis.": ["3×", "Blättern gratis"],
+		"Module ×2.": ["×2", "Module"],
+		"+$1 je $10 Besitz.": ["+$1", "je $10 Besitz"],
+		"Kein Geld.": ["", "Kein Geld"],
+		"Laden: 2 Pakete weniger.": ["", "Laden: 2 Pakete weniger"],
+	}
+	for text: String in cases:
+		var parts := RouteChoiceView.clause_parts(text)
+		assert_eq([parts["value"], parts["label"]], cases[text], text)
+
+## Jede Klausel hat ihre eigene Zeile: erst die Boni grün, dann der Malus rot.
+func test_bonus_rows_stand_green_above_the_malus() -> void:
 	seed(4)
 	for i in 20:
 		_open()
 		var card: Dictionary = run.route_view_state()["cards"][0]
 		if (card["malus"] as Array).is_empty():
 			continue
-		var bonus_text := String(card["bonus"][0]["text"]).trim_suffix(".")
-		var malus_text := String(card["malus"][0]["text"]).trim_suffix(".")
-		var bonus_label: Label = null
-		var malus_label: Label = null
-		for node in (_cards()[0] as Node).find_children("*", "Label", true, false):
-			var label := node as Label
-			if label.text == bonus_text and bonus_label == null:
-				bonus_label = label
-			elif label.text == malus_text:
-				malus_label = label
-		assert_not_null(bonus_label)
-		assert_not_null(malus_label)
-		assert_eq(bonus_label.modulate, CasinoStyle.DEAL_BONUS)
-		assert_eq(malus_label.modulate, CasinoStyle.DEAL_MALUS)
-		assert_lt(bonus_label.get_index(), malus_label.get_index(), "Boni vor dem Malus")
+		var bonus_row := (_cards()[0] as Node).find_child("Bonus_0", true, false) as Control
+		var malus_row := (_cards()[0] as Node).find_child("Malus_0", true, false) as Control
+		assert_not_null(bonus_row)
+		assert_not_null(malus_row)
+		assert_not_null(bonus_row.find_child("Icon", true, false), "jede Zeile trägt ihr Zeichen")
+		assert_eq((bonus_row.find_child("Icon", true, false).get_child(0) as DealIconView).tint,
+			CasinoStyle.DEAL_BONUS)
+		assert_eq((malus_row.find_child("Icon", true, false).get_child(0) as DealIconView).tint,
+			CasinoStyle.DEAL_MALUS)
+		assert_lt(bonus_row.get_index(), malus_row.get_index(), "Boni vor dem Malus")
 		return
 	fail_test("kein Standardvertrag mit Malus gefallen")
 
@@ -143,7 +157,9 @@ func test_the_foot_names_the_blind() -> void:
 	run.round_scores.assign([300])
 	_open()
 	var card: Dictionary = run.route_view_state()["cards"][1]
-	assert_true(_texts_contain("Blind %s" % BigNumber.short(int(card["blind_after"]))))
+	var blind := (_cards()[1] as Node).find_child("Blind", true, false) as Label
+	assert_eq(blind.text, BigNumber.short(int(card["blind_after"])))
+	assert_true(_label_texts().has(RouteChoiceView.FOOT_WORD))
 
 func test_every_card_fits_its_content() -> void:
 	# Über viele Würfe, auch die Boss-Karten mit ihrer Seele: nichts ragt über die Karte.
@@ -202,3 +218,12 @@ func test_close_hides_the_page() -> void:
 	_open()
 	view.close()
 	assert_false(view.visible)
+
+func test_a_stamp_cell_answers_under_the_pointer() -> void:
+	_open()
+	await wait_frames(2)
+	var card: Dictionary = run.route_view_state()["cards"][0]
+	var grid := (_cards()[0] as Node).find_child("Grid", true, false) as Control
+	var tile := grid.find_child("Cell_0", false, false) as Control
+	assert_eq(view.stamp_entry_at(tile.get_global_rect().get_center()), card["stamp"]["cells"][0])
+	assert_eq(view.stamp_entry_at(Vector2(-50, -50)), {})

@@ -237,7 +237,7 @@ func test_nach_dem_praegen_steht_er_wieder_auf_dem_podest() -> void:
 	assert_eq(view._podium_net.def, run.owned_pool[0], "ORIGINAL den gebuchten Stand")
 
 ## Die DIE-VIEW des Podests: der Würfel, der dort steht - Ziel oder nicht -, sonst das
-## leere Kreuz; liegt der Rohling auf, ist sie leer.
+## leere Kreuz.
 func test_die_view_des_podests_zeigt_den_podest_wuerfel() -> void:
 	view.result_shown = false  # ORIGINAL
 	await wait_frames(2)
@@ -249,9 +249,6 @@ func test_die_view_des_podests_zeigt_den_podest_wuerfel() -> void:
 	await wait_frames(2)
 	assert_eq(view._podium_net.def, run.owned_pool[4], "als Ziel bleibt er dort")
 	assert_eq(view._podium_net.def, run.owned_pool[4], "und ORIGINAL zeigt ihn")
-	view.set_target_pack(_blank())
-	await wait_frames(2)
-	assert_null(view._podium_net, "der Rohling liegt auf: kein Würfel auf dem Podest")
 
 # --- Der GRIFF --------------------------------------------------------------------
 
@@ -272,8 +269,7 @@ func test_the_grip_needs_a_target_and_one_stamping_card() -> void:
 func test_der_knopf_nennt_seine_bremse_in_der_reihenfolge_von_can_pull() -> void:
 	await wait_frames(2)
 	assert_eq(view.stamp_blocker(),
-		"Kein Ziel: einen Vorrats-Würfel antippen oder einen %s auflegen." % Pack.BLANK_NAME,
-		"nackt fehlt zuerst das Ziel - und es gibt seit 2026-10-26 zwei Arten davon")
+		"Kein Ziel: einen Vorrats-Würfel antippen.", "nackt fehlt zuerst das Ziel")
 	view.choose_index(0)
 	await wait_frames(2)
 	assert_eq(view.stamp_blocker(), "Keine Karte in der Reihe.", "dann die Karte")
@@ -1159,231 +1155,6 @@ func test_a_missing_target_names_itself() -> void:
 	assert_null(view.target_die(), "ohne Tipp auf den Vorrat steht kein Ziel")
 	assert_true(view.stamp_blocker().contains("Ziel"),
 		"das fehlende Ziel nennt sich: %s" % view.stamp_blocker())
-
-func _blank() -> Pack:
-	return run.grant_pack(Pack.blank_card())
-
-func test_ein_rohling_als_ziel_schaltet_den_knopf_auf_verdichten() -> void:
-	var blank := _blank()
-	view.slot_pack(_valued_pack(0, 3).pack_uid)
-	view.set_target_pack(blank)
-	await wait_frames(2)
-	assert_true(view.compressing(), "das Podest verdichtet")
-	assert_eq(view.stamp_label(), "Verdichten 1/6", "und der Knopf sagt es")
-	assert_true(view.can_pull())
-	assert_eq(view.stamp_blocker(), "")
-
-## Die Kammer trägt EIN Ziel: liegt der Rohling dort, bleibt der Würfel gewählt auf dem
-## Podest; wird er zurückgelegt, zieht der Würfel in die Kammer nach.
-func test_rohling_und_wuerfel_schliessen_einander_als_ziel_aus() -> void:
-	var blank := _blank()
-	view.choose_index(0)
-	view.slot_pack(_valued_pack(0, 2).pack_uid)
-	await wait_frames(2)
-	assert_eq(view.target_die(), run.owned_pool[0], "mit Karte ist er Ziel")
-	view.set_target_pack(blank)
-	await wait_frames(2)
-	assert_null(view.target_die(), "der Rohling ist jetzt das Ziel")
-	assert_eq(view.chosen_die(), run.owned_pool[0], "der Würfel bleibt gewählt")
-	assert_eq(view.podium_die(), run.owned_pool[0], "und steht auf dem Podest")
-	view.set_target_pack(blank)
-	await wait_frames(2)
-	assert_null(view.target_pack(), "derselbe Tipp legt den Rohling zurück")
-	assert_eq(view.target_die(), run.owned_pool[0], "und der Würfel zieht nach")
-
-func test_derselbe_rohling_waehlt_ab() -> void:
-	var blank := _blank()
-	view.set_target_pack(blank)
-	await wait_frames(2)
-	view.set_target_pack(blank)
-	await wait_frames(2)
-	assert_null(view.target_pack(), "derselbe wählt ab")
-	assert_false(view.compressing())
-
-## Der ZIEL-Rohling steckt nie in seiner eigenen Reihe.
-func test_der_ziel_rohling_faellt_aus_der_reihe() -> void:
-	var blank := _blank()
-	view.slot_pack(blank.pack_uid)
-	await wait_frames(2)
-	assert_eq(view.press_slot_uids(), [blank.pack_uid] as Array[int], "erst steckt er")
-	view.set_target_pack(blank)
-	await wait_frames(2)
-	assert_false(view.press_slot_uids().has(blank.pack_uid),
-		"als Ziel ist er kein Futter mehr")
-
-func test_der_knopf_nennt_die_bremsen_des_verdichtens() -> void:
-	var blank := _blank()
-	view.set_target_pack(blank)
-	await wait_frames(2)
-	assert_eq(view.stamp_blocker(), "Keine Karte in der Reihe.")
-	var op := run.grant_pack(Pack.operator_pack(StampNet.OP_MIRROR))
-	view.slot_pack(op.pack_uid)
-	await wait_frames(2)
-	assert_eq(view.stamp_blocker(), "Operatoren lassen sich nicht verdichten.")
-	assert_false(view.can_pull())
-
-func test_ein_katalysator_sperrt_das_verdichten_mit_klartext() -> void:
-	var blank := _blank()
-	view.slot_pack(run.grant_pack(Pack.catalyst(Pack.CATALYST_PROPELLANT)).pack_uid)
-	view.set_target_pack(blank)
-	await wait_frames(2)
-	assert_eq(view.stamp_blocker(),
-		"Katalysatoren verdichten nicht - sie wirken auf einen Würfel.")
-
-## Die ganze Fahrt: buchen vor dem Licht, dann dieselben Takte wie beim Prägen - die
-## Funken schlagen in den Rohling in der Kammer.
-func test_das_verdichten_bucht_vor_dem_licht_und_schlaegt_in_den_rohling() -> void:
-	var blank := _blank()
-	var fuel := _valued_pack(0, 5)
-	view.slot_pack(fuel.pack_uid)
-	view.set_target_pack(blank)
-	await wait_frames(2)
-	var beats: Array[String] = []
-	view.stream_passed.connect(func(_i: int, _f: Array, _v: Array, _g: String,
-			_t: float) -> void: beats.append("passed"))
-	view.stream_struck.connect(func(_t: float) -> void: beats.append("struck"))
-	var locked: Array[float] = []
-	view.slices_locked.connect(func(t: float) -> void: locked.append(t))
-	var chamber: Array[float] = []
-	view.chamber_opening.connect(func(t: float) -> void: chamber.append(t))
-	view.chamber_closing.connect(func(t: float) -> void: chamber.append(t))
-	var applied: Array = []
-	view.series_applied.connect(func(result: Dictionary, _px: Vector2) -> void:
-		applied.append(result))
-	view.pull_lever()
-	assert_eq(int(StampNet.cell_at(blank.stamp_net, 0)["value"]), 5,
-		"gebucht vor dem Licht")
-	assert_true(view.burning(), "und die Fahrt läuft")
-	assert_true(view.compressing(), "sie weiß noch, daß sie verdichtet")
-	assert_eq(locked.size(), 1, "die Scheiben verriegeln sofort")
-	assert_eq(view.chamber_open_time(), 0.0, "beim Verdichten bleibt die Kammer zu")
-	await wait_seconds(view.ceremony_time() + 0.3)
-	assert_false(view.burning(), "sie läuft zu Ende")
-	assert_eq(beats, ["passed", "struck"] as Array[String],
-		"der Strom liest die Karte, dann schlägt er in den Rohling")
-	assert_eq(applied.size(), 1, "und sie meldet das Verdichten")
-	assert_true(chamber.is_empty(), "kein Vor- und kein Nach-Takt")
-
-func test_nach_dem_verdichten_ist_das_podest_leer() -> void:
-	var blank := _blank()
-	view.slot_pack(_valued_pack(0, 3).pack_uid)
-	view.set_target_pack(blank)
-	await wait_frames(2)
-	view.pull_lever()
-	view.skip_ceremony()
-	await wait_frames(2)
-	assert_null(view.target_pack(), "gefüllt ist er kein Rohling mehr")
-	assert_false(view.compressing())
-	assert_true(blank.is_compressed(), "sondern eine verdichtete Karte")
-
-## Die Die-View zeigt beim Verdichten (Umschalter AN) die KARTE, die herauskaeme - nicht
-## die Praege-Summe, denn das ist eine andere Rechnung.
-func test_der_summen_schirm_zeigt_die_verdichtete_karte() -> void:
-	var blank := _blank()
-	var mult := run.grant_pack(Pack.number_pack())
-	mult.stamp_net = StampNet.empty_net()
-	mult.stamp_net[0] = StampNet.factor_cell(4)
-	view.slot_pack(mult.pack_uid)
-	view.slot_pack(_valued_pack(0, 5).pack_uid)
-	view.set_target_pack(blank)
-	await wait_frames(2)
-	assert_eq(view.die_view_mode(), "card", "als KARTE, nicht als Summe")
-	assert_eq(view.die_view_label(), "ERGEBNIS")
-	var cell: Dictionary = StampNet.cell_at(view._card_net, 0)
-	assert_eq(StampNet.compound_glyph(cell), "4x+5", "und zwar als die, die herauskäme")
-
-## Die KARTE entscheidet, was der Tipp tut: eine Netz-Karte steckt, ein ROHLING legt
-## sich aufs Podest. Als Futter traege er ohnehin nichts bei.
-func test_ein_tipp_auf_einen_rohling_legt_ihn_aufs_podest() -> void:
-	var blank := _blank()
-	var card := _valued_pack(0, 3)
-	view._on_pack_pressed(card.pack_uid)
-	view._on_pack_pressed(blank.pack_uid)
-	await wait_frames(2)
-	assert_eq(view.press_slot_uids(), [card.pack_uid] as Array[int],
-		"die Netz-Karte steckt in der Reihe")
-	assert_eq(view.target_pack(), blank, "der Rohling liegt auf dem Podest")
-	assert_true(view.compressing())
-
-## Eine VERDICHTETE Karte ist kein Rohling mehr - sie steckt wieder in die Reihe
-## (praegen darf sie; Futter einer zweiten Verdichtung ist sie nicht, siehe
-## test_compression).
-func test_ein_tipp_auf_eine_verdichtete_karte_steckt_sie() -> void:
-	var blank := _blank()
-	blank.stamp_net[0] = StampNet.compound_cell(4, 9)
-	view._on_pack_pressed(blank.pack_uid)
-	await wait_frames(2)
-	assert_eq(view.press_slot_uids(), [blank.pack_uid] as Array[int],
-		"gefüllt ist sie Futter wie jede andere")
-	assert_null(view.target_pack())
-
-## EIN DING WIRD NIE ZWEIMAL GEZEIGT: liegt der Rohling auf dem Podest, hat er im
-## Magazin KEINEN Koerper - sein Platz bleibt stehen, wie der Pool-Sitz des
-## Zielwuerfels. (Bug 2026-10-26: er stand doppelt da.)
-func test_der_rohling_auf_dem_podest_hat_im_magazin_keinen_koerper() -> void:
-	var blank := _blank()
-	await wait_frames(2)
-	var before := _entry_of(blank.pack_uid)
-	assert_false(before.is_empty(), "er liegt im Magazin")
-	assert_false(bool(before["withheld"]), "und wird dort gezeigt")
-	view.set_target_pack(blank)
-	await wait_frames(2)
-	var during := _entry_of(blank.pack_uid)
-	assert_false(during.is_empty(), "sein PLATZ bleibt stehen")
-	assert_true(bool(during["withheld"]), "aber sein Körper liegt in der Kammer")
-
-## Und nach dem Verdichten kommt er zurueck ins Fach - sonst waere die fertige Karte
-## nirgends zu finden.
-func test_nach_dem_verdichten_steht_die_karte_wieder_im_fach() -> void:
-	var blank := _blank()
-	view.slot_pack(_valued_pack(0, 3).pack_uid)
-	view.set_target_pack(blank)
-	await wait_frames(2)
-	view.pull_lever()
-	view.skip_ceremony()
-	await wait_frames(2)
-	var entry := _entry_of(blank.pack_uid)
-	assert_false(entry.is_empty(), "die verdichtete Karte liegt im Magazin")
-	assert_false(bool(entry["withheld"]), "und wird dort auch gezeigt")
-	assert_eq(int(entry["column"]), Pack.SHELF_ORDER.find(Pack.SHELF_SPECIAL),
-		"im Sonderbestand, wie der Rohling vorher")
-
-## Sein PLATZ ist die Mitte der PODEST-PLATTE - dort, wo sonst der Würfel schwebt. Es
-## gibt nur EINEN Platz: liegt er dort, wartet ein gewählter Würfel in seinem Pool-Sitz.
-func test_der_rohling_liegt_auf_dem_podest() -> void:
-	var blank := _blank()
-	view.set_target_pack(blank)
-	await wait_frames(2)
-	assert_eq(view.blank_seat_center(), view.podium_plate_px().get_center(),
-		"die Mitte der Platte")
-	assert_eq(view.seated_blank(), blank, "er liegt sofort dort")
-	view.choose_index(0)
-	view.slot_pack(_valued_pack(0, 2).pack_uid)
-	await wait_frames(2)
-	assert_eq(view.seated_blank(), blank, "ein gewählter Würfel verdrängt ihn nicht")
-	assert_null(view.target_die(), "und ist kein Ziel")
-	assert_eq(view.chosen_die(), run.owned_pool[0], "gewählt bleibt er")
-	assert_null(view.seated_die(), "aber sein Körper steht nicht auf dem Podest")
-	view.clear_blank()
-	assert_eq(view.seated_die(), run.owned_pool[0], "zurückgelegt: jetzt steht er dort")
-
-## Waehrend der Zeremonie LIEGT er weiter dort - die Funken schlagen in IHN, und im
-## Magazin steht er darum auch nicht schon wieder.
-func test_der_rohling_liegt_auch_waehrend_der_zeremonie() -> void:
-	var blank := _blank()
-	view.slot_pack(_valued_pack(0, 3).pack_uid)
-	view.set_target_pack(blank)
-	await wait_frames(2)
-	assert_eq(view.seated_blank(), blank, "er liegt in der Kammer")
-	view.pull_lever()
-	await wait_frames(2)
-	assert_true(view.burning(), "die Zeremonie laeuft")
-	assert_eq(view.seated_blank(), blank, "und er liegt noch dort")
-	assert_true(bool(_entry_of(blank.pack_uid)["withheld"]),
-		"im Magazin steht er derweil nicht")
-	view.skip_ceremony()
-	await wait_frames(2)
-	assert_null(view.seated_blank(), "danach ist der Platz frei")
 
 ## Der Eintrag einer Karte im Magazin ({} = sie liegt nicht dort).
 func _entry_of(uid: int) -> Dictionary:

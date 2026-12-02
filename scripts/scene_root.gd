@@ -215,11 +215,8 @@ const CARRY_PEAK := DataCellView.HEIGHT * 1.2
 const CARRY_SEAT_SOCKET := "socket"
 const CARRY_SEAT_PIT := "pit"
 
-## DIE ÜBERTRAGUNG: der Zähl-Takt des Licht-Netzes, der flache Scheitel, mit dem ein
-## LICHTFUNKE vom Ende der Walze in den Rohling schlägt, und seine Starthöhe über dem Glas.
+## DIE ÜBERTRAGUNG: der Zähl-Takt des Licht-Netzes.
 const LIGHT_TICK_TIME := 0.22
-const SPARK_PEAK := DiceTrayView.DIE_SCALE * DieBuilder.HALF_EXTENT
-const SPARK_LIFT := 0.05
 ## Zähl-Animation beim Nehmen (siehe _play_take_animation).
 const SCORE_ROW_X := 2.0  # Reihen-X in der Grube (obere Hälfte)
 const SCORE_ROW_SPACING := 3.6
@@ -338,11 +335,11 @@ var test_materials_enabled: bool = false
 
 ## Dritter Testmodus, kein Schalter sondern eine LIEFERUNG: je Datenkarten-Sorte
 ## außer den Würfel-Paketen ein voller Stapel ins Regal, damit die Presse ohne
-## Die Testlieferung würfelt, als stünde das Glück hier - sonst taugt sie nicht zum Testen.
-const TEST_PACK_LUCK := 35
 ## Einkaufsrunden geprüft werden kann.
 var test_engravings_button: Button
 const TEST_PACK_COUNT := 20
+## Die Testlieferung würfelt, als stünde das Glück hier - sonst taugt sie nicht zum Testen.
+const TEST_PACK_LUCK := 35
 
 var charm_library: CharmLibraryView
 @onready var hand_label: Label = $UI/HandLabel
@@ -413,7 +410,7 @@ var _deal_framed := false
 var _deal_desk_linger := 0.0
 ## Nach der Unterschrift bleibt die Seite kurz stehen, damit die gestempelten Zellen blitzen.
 const DEAL_DESK_LINGER := 0.6
-const DEAL_FRAME_MARGIN := 1.04
+const DEAL_FRAME_MARGIN := 1.01
 
 @onready var game_over_panel: Panel = $UI/GameOverPanel
 @onready var game_over_label: Label = $UI/GameOverPanel/VBoxContainer/GameOverLabel
@@ -2830,15 +2827,14 @@ func _on_series_applied(result: Dictionary, _from_px: Vector2) -> void:
 # Würfel in die KAMMER mit, die belegten Scheiben VERRIEGELN, die KABEL klemmen an, ein
 # STROM läuft von Scheibe 1 bis ans Ende der Walze. Jede Karte, die er passiert, flammt
 # auf, gibt ihre Zellen an das mitreitende LICHT-NETZ ab und BRENNT AUS. Am Ende läuft
-# der Puls durch die Kabel in den Würfel (beim Verdichten ein Funke in den Rohling auf
-# der Platte); danach steigt der Würfel, der Boden schließt. Den TAKT gibt das Fenster,
+# der Puls durch die Kabel in den Würfel; danach steigt der Würfel, der Boden schließt. Den TAKT gibt das Fenster,
 # gefahren wird hier - ui/ faßt nie Körper an. Der EINE Aufräum-Pfad ist _settle_transfer.
 
 ## Die Karten, die der Strom schon gelesen hat und die gerade ausbrennen - sie sind
 ## aus socket_cells ausgetragen, also führt sie diese Liste, damit der Aufräum-Pfad
 ## sie mitnimmt.
 var _burning_cards: Array[DataCellView] = []
-## Haben die Funken schon eingeschlagen? Ab da liegt der Rohling mit gefülltem Netz.
+## Haben die Funken schon eingeschlagen?
 var _transfer_struck := false
 
 ## Das Prägen beginnt: Strom, Netz und Funken der vorigen Zeremonie fahren nie mit.
@@ -2863,11 +2859,11 @@ func _release_failed_press(generation: int) -> void:
 	_sync_bench_migration()
 
 ## DER VOR-TAKT: das Loch öffnet, die Tore fahren auseinander, und der Würfel sinkt
-## SENKRECHT in die Kammer. Beim Verdichten bleibt sie zu (das Fenster meldet dann keinen Takt).
+## SENKRECHT in die Kammer.
 func _on_chamber_opening(time: float) -> void:
 	var workshop: WorkshopView = table_screen.workshop_window if table_screen != null else null
 	var stage := bench_stage
-	if workshop == null or not is_instance_valid(workshop) or workshop.compressing() \
+	if workshop == null or not is_instance_valid(workshop) \
 			or stage == null or not is_instance_valid(stage):
 		return
 	if grabbed_stage == stage:
@@ -2910,10 +2906,10 @@ func _on_slices_locked(time: float) -> void:
 		_dock_cables(workshop)
 
 ## DAS GERÜST GREIFT ZU: der Würfel in der Kammer steht still, und aus den acht Ecken
-## des Rahmenwürfels fahren die Streben an seine Ecken. Der Rohling bekommt keine.
+## des Rahmenwürfels fahren die Streben an seine Ecken.
 func _dock_cables(workshop: WorkshopView) -> void:
 	var stage := bench_stage
-	if workshop.compressing() or chamber_rig == null or not is_instance_valid(chamber_rig) \
+	if chamber_rig == null or not is_instance_valid(chamber_rig) \
 			or stage == null or not is_instance_valid(stage) or stage.faces == null \
 			or not _chamber_open:
 		return
@@ -2987,11 +2983,6 @@ func _stream_stop(after: int) -> Vector3:
 				return drum.light_stop(slot)
 	return drum.end_point() + Vector3.UP * DrumView.LIGHT_RISE
 
-## Das Ende der Walze auf dem Glas: die rechte Grabenwand - dort startet der Funke des
-## Rohlings.
-func _drum_end_point(workshop: WorkshopView) -> Vector3:
-	return table_screen.pixel_to_world(workshop.drum_end_px())
-
 ## Die gelesene Karte ist verbraucht: sie dimmt, löst sich auf und ist fort, bevor
 ## der Strom die nächste Scheibe erreicht.
 func _burn_out_card(cell: DataCellView, time: float, generation: int,
@@ -3008,20 +2999,12 @@ func _burn_out_card(cell: DataCellView, time: float, generation: int,
 
 ## DER EINSCHLAG: am Ende der Walze geht der Strom in die KABEL der Kammer - ein Puls
 ## läuft durch jedes in seine Ecke, und dort steht der Würfel mit seinem GEBUCHTEN Stand.
-## Beim VERDICHTEN schlägt EIN Funke in den Rohling.
 func _on_stream_struck(time: float) -> void:
 	var workshop: WorkshopView = table_screen.workshop_window if table_screen != null else null
 	_drop_light_net()  # es IST in die Kabel gegangen
 	if drum != null and is_instance_valid(drum):
 		drum.light_off()
 	if workshop == null or not is_instance_valid(workshop):
-		return
-	var origin := _drum_end_point(workshop) + Vector3.UP * SPARK_LIFT
-	var tint := _series_tint(workshop)
-	if workshop.compressing():
-		if bench_blank_cell != null and is_instance_valid(bench_blank_cell):
-			_fly_spark(origin, bench_blank_cell.global_position, tint, time)
-		_strike_blank(time, _press_gen, run)  # nicht erwartet: der Einschlag ist Licht
 		return
 	# Der Strom läuft durch die KABEL in den Würfel - die Seiten mit Bonus blitzen.
 	var projection := workshop.burn_projection()
@@ -3032,15 +3015,6 @@ func _on_stream_struck(time: float) -> void:
 	if chamber_rig != null and is_instance_valid(chamber_rig):
 		chamber_rig.pulse(time)
 	_strike_die(hits, time, _press_gen, run)  # nicht erwartet
-
-## EIN Funke von from nach to - alle Funken einer Zeremonie führt _sparks.
-func _fly_spark(from: Vector3, to: Vector3, tint: Color, time: float) -> void:
-	var spark := LightSparkView.new()
-	add_child(spark)
-	spark.setup(tint)
-	spark.seat_at(from)
-	_sparks.append(spark)
-	spark.fly_to(to, time, SPARK_PEAK)
 
 ## Beim Einschlag steht der gebuchte Stand da - ALLE Seiten auf einmal -, die
 ## getroffenen blitzen grün, und der Würfel pulst.
@@ -3071,19 +3045,6 @@ func _strike_die(hits: Array[int], delay: float, generation: int,
 	if stage != null and is_instance_valid(stage) and stage.faces != null \
 			and is_instance_valid(stage.faces):
 		stage.faces.reset_number_tints()
-
-## Beim VERDICHTEN trifft der Funke den Rohling: er liegt danach mit seinem gefüllten
-## Netz auf dem Podest und flammt auf.
-func _strike_blank(delay: float, generation: int, launched: GameRun) -> void:
-	await get_tree().create_timer(maxf(delay, 0.0)).timeout
-	if run != launched or generation != _press_gen:
-		return
-	_transfer_struck = true
-	_drop_sparks()
-	_rebuild_podium_puck()  # der Schreiber legt ihn mit gefülltem Netz neu
-	_sfx(&"light_strike")
-	if bench_blank_cell != null and is_instance_valid(bench_blank_cell):
-		bench_blank_cell.flare()
 
 ## Der Bonus, den die Serie auf diese Seite geschrieben hat (0 = keiner) - die
 ## Projektion sagt es selbst, hier wird keine Regel nachgebaut.
@@ -3324,7 +3285,7 @@ func _on_workshop_die_chosen(die: DieDefinition) -> void:
 	if _deck_glass:
 		_show_deck_glass_window()  # der Gold-Saum im Raster folgt der Wahl
 
-## Das ZIEL der Serie hat gewechselt (erste Karte, letzte Karte, Prägen, Rohling): der
+## Das ZIEL der Serie hat gewechselt (erste Karte, letzte Karte, Prägen): der
 ## Würfel bleibt, wo er ist - der Abgleich bestätigt es nur.
 func _on_workshop_target_changed(_die: DieDefinition) -> void:
 	_sync_bench_migration()
@@ -3343,9 +3304,8 @@ func _choose_workshop_target(die: DieDefinition) -> void:
 # Pool-Körper der Tray-Slot selbst - nie beide zugleich sichtbar. Den PLATZ nennt das
 # FENSTER (podium_stage_center).
 
-## Der Würfel, der aus dem Pool heraus gehört (null = keiner): der gewählte, solange kein
-## ROHLING auf dem Podest liegt - an jeder Station (die Fahrt wartet ohnehin auf den
-## stehenden Vorrat).
+## Der Würfel, der aus dem Pool heraus gehört (null = keiner): der gewählte - an jeder
+## Station (die Fahrt wartet ohnehin auf den stehenden Vorrat).
 func _wanted_bench_die() -> DieDefinition:
 	var workshop: WorkshopView = table_screen.workshop_window if table_screen != null else null
 	if workshop == null or not is_instance_valid(workshop) or not workshop.visible:
@@ -3423,64 +3383,17 @@ func _bench_podium_target(workshop: WorkshopView) -> Vector3:
 		return table_screen.pixel_to_world(center) + Vector3.DOWN * CHAMBER_DIE_DROP
 	return _bench_hover_target(center, CLAMP_HOVER)
 
-## Der LEERE Puck des Podests: steht der Würfel oder liegt der Rohling dort, weicht er -
-## zwei Leiber an einem Platz wären einer zu viel. Idempotent.
+## Der LEERE Puck des Podests: steht der Würfel dort, weicht er. Idempotent.
 var podium_stage: StasisEmitter
-
-## Der ROHLING, der beim VERDICHTEN auf dem Podest LIEGT, und seine uid als
-## Schlüssel - dasselbe Ziel baut nichts neu.
-var bench_blank_cell: DataCellView
-var _bench_blank_uid := 0
-var _bench_blank_filled := false
 
 func _rebuild_podium_puck() -> void:
 	var workshop: WorkshopView = table_screen.workshop_window if table_screen != null else null
 	if workshop == null or not is_instance_valid(workshop):
 		return
-	_seat_bench_blank(workshop)
 	podium_stage = _seat_podium_puck(podium_stage, "PodiumStage",
 		_bench_hover_target(workshop.podium_stage_center(), CLAMP_HOVER)
 			if workshop.podium_stage_center().x >= 0.0 else Vector3.ZERO,
-		_bench_die == null and bench_blank_cell == null and not _zone_picture_open)
-	# Steht die Auswahl in der Zone, liegt der Rohling gewählt, aber fort (unter dem Tisch).
-	if bench_blank_cell != null and is_instance_valid(bench_blank_cell):
-		bench_blank_cell.visible = not _zone_picture_open
-
-## Der EINE Schreiber des ROHLINGS. Er liegt statt des Würfels FLACH mittig auf der
-## Podest-Platte in der Tischebene - ohne CLAMP_HOVER und ohne den Projektions-Trim des
-## schwebenden Würfels; die Kammer darunter bleibt zu. Das Licht kommt zu ihm.
-func _seat_bench_blank(workshop: WorkshopView) -> void:
-	var pack := workshop.seated_blank()
-	var uid := pack.pack_uid if pack != null else 0
-	# Gefüllt ist er gebucht, bevor die Funken einschlagen - bis dahin liegt er leer.
-	var shown := pack != null and (not workshop.burning() or _transfer_struck)
-	var net: Array = pack.stamp_net if shown else StampNet.empty_net()
-	var filled := not StampNet.is_blank(net)
-	var standing := bench_blank_cell != null and is_instance_valid(bench_blank_cell)
-	if uid == _bench_blank_uid and standing == (uid != 0) and filled == _bench_blank_filled:
-		return
-	if standing:
-		bench_blank_cell.queue_free()
-	bench_blank_cell = null
-	_bench_blank_uid = uid
-	_bench_blank_filled = filled
-	if pack == null:
-		return
-	var center := workshop.blank_seat_center()
-	if center.x < 0.0:
-		return
-	var at := table_screen.pixel_to_world(center)
-	bench_blank_cell = _spawn_data_cell(Pack.shelf_of(pack), pack.tier, at, net,
-		not filled)
-	_lay_cell_hard(bench_blank_cell, at)
-
-## Der harte Weg: der Rohling verläßt das Podest (Laufwechsel, Zurren).
-func _drop_bench_blank() -> void:
-	if bench_blank_cell != null and is_instance_valid(bench_blank_cell):
-		bench_blank_cell.queue_free()
-	bench_blank_cell = null
-	_bench_blank_uid = 0
-	_bench_blank_filled = false
+		_bench_die == null and not _zone_picture_open)
 
 ## Der EINE Schreiber des Pucks. Die Station steht auf der Fläche (Y=0) - der
 ## Anker ist der Projektor, nicht ein schwebender Körper (_bench_hover_target).
@@ -3705,7 +3618,6 @@ func _reset_bench_migration_hard() -> void:
 	_close_chamber_hard()  # ein Würfel in der Kammer steht wieder oben
 	_land_bench_hard()  # ein abgebrochener Bogen steht auf SEINEM Platz
 	_bench_gen += 1
-	_drop_bench_blank()
 	# Der HEIMFLIEGER endet hart AN seinem Sitz: Körper fort, der Sitz zeigt ihn
 	# wieder (der Aufrufer frischt die Trays gleich auf).
 	if _bench_homing != null:
@@ -4532,7 +4444,7 @@ func _spawn_shop_pack(ware: Resource, at: Vector3) -> DataCellView:
 		return _spawn_bag(ware as ModulePack, at)
 	var pack := ware as Pack
 	var cell := _spawn_data_cell(Pack.shelf_of(pack), pack.tier, at, pack.stamp_net,
-		pack.from_blank())
+		pack.is_compressed())
 	cell.set_count(maxi(pack.count, 1))
 	return cell
 
@@ -4769,7 +4681,7 @@ func _sync_recess_row(recesses: Array[CardRecessView], pits: Array[int],
 		if ware is Pack:
 			var pack := ware as Pack
 			shade = PackDrawerView.card_shade(Pack.shelf_of(pack), pack.tier, pack.catalyst_id,
-				pack.stamp_net, pack.from_blank())
+				pack.stamp_net, pack.is_compressed())
 		elif ware != null:
 			shade = ShopController.ware_tint(ware)
 		recess.set_tint(shade)
@@ -6542,7 +6454,7 @@ func _spawn_bet_body(spec: Dictionary, target: Vector3) -> Node3D:
 		var cell := _spawn_data_cell(String(spec.get("sort", Pack.SHELF_SPECIAL)),
 			int(spec.get("tier", Pack.TIER_NORMAL)), target,
 			top.stamp_net if top != null else [],
-			top != null and top.from_blank())
+			top != null and top.is_compressed())
 		cell.set_count(maxi(int(spec.get("count", 1)), 1))
 		cell.badge_on_face = true  # neben der Karte läge die Marke im Nachbarplatz
 		cell.set_body_scale(PackDrawerView.CASSETTE_SCALE)
@@ -8252,7 +8164,7 @@ func _sync_shelf_cells(workshop: WorkshopView) -> void:
 			cell = null
 		if cell == null or not is_instance_valid(cell):
 			cell = _spawn_data_cell(Pack.shelf_of(pack), pack.tier, target, pack.stamp_net,
-				pack.from_blank())
+				pack.is_compressed())
 			cell.set_body_scale(workshop.shelf_cell_scale())
 			shelf_cells[uid] = cell
 			_show_shelf_cell(cell, uid, line, target, fresh)
@@ -8383,7 +8295,7 @@ func _sync_socket_cells(workshop: WorkshopView) -> void:
 			cell = _spawn_data_cell(Pack.shelf_of(slotted) if slotted != null else "",
 				slotted.tier if slotted != null else 0,
 				home, slotted.stamp_net if slotted != null else [],
-				slotted != null and slotted.from_blank())
+				slotted != null and slotted.is_compressed())
 			cell.set_body_scale(PackDrawerView.CASSETTE_SCALE)  # das Magazin-Maß
 			cell.badge_on_face = true
 			cell.lie_on_glass(home)  # sie startet LIEGEND in der Grube, nicht auf dem Glas
@@ -8982,7 +8894,7 @@ func _card_opening_frame_px() -> Rect2:
 	return rect
 
 ## Das Magazin während einer Karten-Öffnung: BLÄTTERN ja (Rollen, Griff),
-## Stecken, Rohling und Aufräumen nein - die benannte Ausnahme zu Sichtbar-heißt-bedienbar.
+## Stecken und Aufräumen nein - die benannte Ausnahme zu Sichtbar-heißt-bedienbar.
 func _card_opening_browse() -> bool:
 	return _pack_choice_modal() and not _choice.is_dice()
 
@@ -9094,7 +9006,7 @@ func _drop_pack_options(choice: PackChoice, from: Vector3) -> void:
 			var pack := option as Pack
 			var target := _data_cell_seat(px)
 			var cell := _spawn_data_cell(Pack.shelf_of(pack), pack.tier, from, pack.stamp_net,
-				pack.from_blank())
+				pack.is_compressed())
 			cell.badge_on_face = true
 			cell.set_body_scale(PackDrawerView.CASSETTE_SCALE)
 			cell.lie_on_glass(from)
@@ -9186,9 +9098,8 @@ func _zone_busy() -> bool:
 ## der Umschalter liegen daneben bzw. darunter und bleiben stehen.
 func _zone_riders() -> Array[Node3D]:
 	var out: Array[Node3D] = []
-	for body: Node3D in [podium_stage, bench_blank_cell]:
-		if body != null and is_instance_valid(body):
-			out.append(body)
+	if podium_stage != null and is_instance_valid(podium_stage):
+		out.append(podium_stage)
 	if die_view_dress != null and is_instance_valid(die_view_dress):
 		out.append_array(die_view_dress.zone_bodies())
 	return out
@@ -9420,7 +9331,7 @@ func _apply_zone_picture() -> void:
 	table_screen.show_opening_window(_zone_picture_open)
 
 ## Der gewählte Würfel fliegt heim, solange die Zone gebraucht wird, und kommt danach
-## wieder (_wanted_bench_die); Puck und Rohling fahren mit der Zone hinab und sind fort,
+## wieder (_wanted_bench_die); der Puck fährt mit der Zone hinab und ist fort,
 ## solange die Auswahl steht.
 func _sync_zone_bodies() -> void:
 	var key := [_zone_busy(), _zone_picture_open]
@@ -12331,7 +12242,7 @@ const INFO_ACT_STAMP := "Klick: prägen"
 func _workshop_info_data(workshop: WorkshopView, pixel: Vector2) -> Dictionary:
 	var idle := WorkshopInfoView.idle_info(workshop.chosen_die() != null,
 		not workshop.press_slot_uids().is_empty(), workshop.press_spent(),
-		workshop.compressing(), workshop.stamp_blocker())
+		workshop.stamp_blocker())
 	if _pool_pin != null:
 		idle = WorkshopInfoView.die_info(_pool_pin)
 	elif _waiting_fach_die() != null:
@@ -15600,6 +15511,8 @@ func _sync_deal_desk(delta: float) -> void:
 			table_screen.hub.fade_page_in(deal_desk)
 		if not _deal_framed and camera_rig.mode == CameraRig.Mode.PIT:
 			_frame_deal_choice()
+		deal_desk.set_card_cell(route_choice.stamp_entry_at(
+			_screen_pixel(get_viewport().get_mouse_position())))
 		return
 	if not _deal_desk_shown:
 		return
@@ -15616,14 +15529,22 @@ func _deal_frame_px() -> Rect2:
 	var focus := deal_desk.focus_rect()
 	if focus.size.x > 0.0 and focus.size.y > 0.0:
 		rect = rect.merge(deal_desk.get_global_transform() * focus)
-	return rect
+	# Die Nebenwetten bleiben ganz im Bild.
+	var bets := table_screen.side_bet_window
+	if bets != null and bets.visible:
+		rect = rect.merge(Rect2(bets.position, bets.size))
+	# Grube und Hub stehen waagerecht MITTIG: der Rahmen wächst nach beiden Seiten gleich.
+	var mid := route_choice.position.x + route_choice.size.x * 0.5
+	var half := maxf(mid - rect.position.x, rect.end.x - mid)
+	return Rect2(mid - half, rect.position.y, half * 2.0, rect.size.y)
 
 func _frame_deal_choice() -> void:
 	var rect := _deal_frame_px()
 	var a := table_screen.pixel_to_world(rect.position)
 	var b := table_screen.pixel_to_world(rect.end)
 	camera_rig.set_tilt_locked(true)
-	camera_rig.frame_rect((a + b) * 0.5,
+	# Senkrecht von oben: das Rechteck füllt das Bild, die Punkte-Leiste fällt oben hinaus.
+	camera_rig.frame_rect_top((a + b) * 0.5,
 		Vector2(absf(a.z - b.z), absf(a.x - b.x)) * 0.5, DEAL_FRAME_MARGIN)
 	_deal_framed = true
 
@@ -18876,7 +18797,7 @@ func _handle_luck_drag_input(event: InputEvent) -> void:
 
 #region Das LABOR
 ## Das LABOR unter dem Schwarzmarkt (Plan docs/plan_labor.md): das Fenster meldet Teile und
-## Zustand, der Körper (LaborBody) stellt Schale, Felder, Haube und Einsatz. Gebucht wird über
+## Zustand, der Körper (LaborBody) stellt Konsole, Arbeitsbereich und Einsatz. Gebucht wird über
 ## GameRun; die WAHL des Einsatzes ist reine Anzeige, bis START bucht.
 
 var labor_body: LaborBody
@@ -18955,7 +18876,7 @@ func _setup_labor_body() -> void:
 		view.chamber_pressed.connect(_on_labor_chamber_pressed)
 		view.start_pressed.connect(_on_labor_start_pressed)
 
-## Je Bild der EINE Abgleich: Sichtbarkeit, Zustand samt Wahl, Einsatz in der Kammer, Hover,
+## Je Bild der EINE Abgleich: Sichtbarkeit, Zustand samt Wahl, Einsatz im Arbeitsbereich, Hover,
 ## Hinweis und der Wurf. Ungesehen (und nach einem Laufwechsel) wird hart gestellt.
 func _sync_labor_body() -> void:
 	var view := _labor_window()
@@ -18988,15 +18909,13 @@ func _sync_labor_body() -> void:
 	var hard := _labor_hard or not _table_operable()
 	_labor_hard = false
 	var shown_state := view.body_state()
-	# Die Haube wartet, bis der Einsatz in der Kammer liegt.
-	if labor_body.flying():
-		shown_state["hood"] = false
 	labor_body.seat(shown_state, hard)
 	if appear:
 		labor_body.appear()
 	labor_body.set_items(_labor_items())
 	var part := _labor_part_under_pointer(view)
 	labor_body.set_hovered(part)
+	labor_body.set_hover_face(_labor_face_under_pointer(part))
 	_sync_labor_hint(view, part)
 	_sync_labor_roll()
 
@@ -19008,12 +18927,120 @@ func _labor_view_state() -> Dictionary:
 	state["staged_ready"] = run.labor_job == null and not _labor_picking \
 		and _labor_staged_station == run.labor_station and run.labor_inputs_valid(_labor_inputs())
 	state["blocked_text"] = LABOR_PROJECTOR_TEXT if bool(state.get("needs_projector", false)) else ""
-	# Bis der Glückswürfel liegt, stehen die Felder dunkel und die Haube unten.
+	state["info"] = _labor_info()
+	# Bis der Glückswürfel liegt, stehen die Felder dunkel und der Fortschritt auf null.
 	if _labor_roll_face >= 0 and run.labor_job != null:
 		state["phase"] = LaborView.PHASE_RUNNING
 		state["die_value"] = 0
+		state["rounds_left"] = Labor.LABOR_ROUNDS
 		state["blocked_text"] = LABOR_ROLL_TEXT
 	return state
+
+## Was der Arbeitsbereich der Station zeigt, als reine Texte und Farben: der laufende Auftrag,
+## sonst die Wahl des Tisches.
+func _labor_info() -> Dictionary:
+	var job: Labor = run.labor_job
+	match run.labor_station if job == null else job.station:
+		Labor.SEELE:
+			var pair: Array = job.dice if job != null else _labor_staged
+			if pair.is_empty():
+				return {}
+			var out := {"source": _labor_soul_info((pair[0] as DieDefinition).essence_id)}
+			if pair.size() > 1:
+				out["target"] = _labor_soul_info((pair[1] as DieDefinition).essence_id)
+			return out
+		Labor.CHARM:
+			var charm: Charm = job.charm if job != null else (_labor_staged[0] as Charm if not _labor_staged.is_empty() else null)
+			if charm == null:
+				return {}
+			return {"name": charm.display_name, "color": _labor_tint(charm.rarity_color()),
+				"rarity": String(CharmDiskView.RARITY_WORDS.get(charm.rarity, "")),
+				"projector_free": run.owned_charms.size() < run.charm_capacity()}
+		Labor.MODUL:
+			var part: ComboPart = job.part if job != null else (_labor_staged[0] as ComboPart if not _labor_staged.is_empty() else null)
+			if part == null:
+				return {}
+			var origin := ""
+			for key: String in DiceScoring.HAND_PRIORITY:
+				var at := run.parts_of(key).find(part)
+				if at >= 0:
+					origin = "Aus: %s · Platz %d" % [DiceScoring.label_for(key), at + 1]
+			return {"name": part.display_name, "color": _labor_tint(part.tint()), "rarity": part.rarity_name(),
+				"rarity_color": _labor_tint(part.rarity_color()), "origin": origin}
+		Labor.KARTEN:
+			var packs: Array = []
+			if job != null:
+				packs.assign(job.packs)
+			else:
+				for uid in _labor_staged:
+					var pack := run.pack_by_uid(int(uid))
+					if pack != null:
+						packs.append(pack)
+			var sorts: Array = []
+			for pack: Pack in packs:
+				sorts.append(_labor_tint(PackDrawerView.pack_tint(pack)))
+			var out := {"count": packs.size(), "sorts": sorts}
+			var net: Array = GameRun.labor_merge(packs).get("net", [])
+			if not net.is_empty():
+				out["net"] = net
+				var glyphs: Array = []
+				var faces: Array = []
+				for face in StampNet.FACES:
+					var cell: Dictionary = StampNet.cell_at(net, face)
+					glyphs.append(_labor_cell_glyph(cell))
+					faces.append({"glyph": _labor_cell_glyph(cell), "rows": _labor_cell_rows(cell)})
+				out["glyphs"] = glyphs
+				out["faces"] = faces
+			return out
+	return {}
+
+## Eine Farbe, die als Eigenlicht unter der Bloom-Schwelle bleibt.
+static func _labor_tint(color: Color) -> Color:
+	var peak := maxf(maxf(color.r, color.g), maxf(color.b, 0.001))
+	var k := minf(1.0, 0.92 / peak)
+	return Color(color.r * k, color.g * k, color.b * k)
+
+func _labor_soul_info(essence_id: String) -> Dictionary:
+	if essence_id == "":
+		return {"name": "", "symbol": ""}
+	var essence := Essence.by_id(essence_id)
+	if essence == null:
+		return {"name": "", "symbol": ""}
+	return {"name": essence.display_name, "symbol": Essence.symbol_of(essence_id),
+		"number": Essence.number_of(essence_id), "rarity": Essence.rarity_name(essence.rarity),
+		"color": _labor_tint(DieInfoBand.readable(Essence.glow_for(essence_id))),
+		"text": essence.short if essence.short != "" else essence.description}
+
+## Die Aufschrift einer verdichteten Zelle; ohne Rechnung nennt sie ihr Material bzw. ihre Rune.
+static func _labor_cell_glyph(cell: Dictionary) -> String:
+	if not StampNet.is_filled(cell):
+		return ""
+	var glyph := StampNet.compound_glyph(cell)
+	if glyph != "":
+		return glyph
+	return "M" if String(cell.get("id", "")) != "" else "R"
+
+## Die Zeilen der Seiten-Auskunft: Faktor, Augen, Material, Rune - je in ihrer Farbe.
+static func _labor_cell_rows(cell: Dictionary) -> Array:
+	var rows: Array = []
+	if not StampNet.is_filled(cell):
+		return rows
+	var factor := int(cell.get("factor", 1))
+	if factor > 1:
+		rows.append({"value": "x%d" % factor, "word": "Multiplikator", "color": _labor_tint(PackDrawerView.MULTIPLIER_TINT)})
+	var value := int(cell.get("value", 0))
+	if value != 0:
+		rows.append({"value": "%+d" % value, "word": "Augen",
+			"color": _labor_tint(PackDrawerView.COLORS[Engraving.CATEGORY_NUMBER])})
+	var material := DieMaterial.by_id(String(cell.get("id", "")))
+	if material != null:
+		rows.append({"value": material.display_name, "word": "veredelt" if bool(cell.get("dope", false)) else "Material",
+			"color": _labor_tint(PackDrawerView.COLORS[Engraving.CATEGORY_MATERIAL])})
+	var rune := Rune.by_id(String(cell.get("rune", "")))
+	if rune != null:
+		rows.append({"value": rune.display_name, "word": "Rune",
+			"color": _labor_tint(PackDrawerView.COLORS[Engraving.CATEGORY_DICE])})
+	return rows
 
 static func _labor_stage_max(station: String) -> int:
 	match station:
@@ -19048,12 +19075,20 @@ func _labor_part_under_pointer(view: LaborView) -> String:
 		return ""
 	return view.part_at(pixel - view.position)
 
+## Die Seite der Ergebnis-Karte unter dem Zeiger (-1 = keine): die Seiten-Auskunft nennt sie.
+func _labor_face_under_pointer(part: String) -> int:
+	if part != "chamber" or run.labor_station != Labor.KARTEN:
+		return -1
+	var at: Variant = _mouse_on_plane(get_viewport().get_mouse_position(), LaborBody.DECK + 0.32)
+	return labor_body.result_face_at(at) if at != null else -1
+
 func _sync_labor_hint(view: LaborView, part: String) -> void:
-	if part == "":
+	var pixel := _screen_pixel(get_viewport().get_mouse_position())
+	var text := view.hint_at(pixel - view.position) if part != "" else ""
+	# Über der Ergebnis-Karte spricht die Seiten-Auskunft, nicht die Hinweis-Karte.
+	if text == "" or labor_body.hover_face() >= 0:
 		table_screen.hide_labor_hint()
 		return
-	var pixel := _screen_pixel(get_viewport().get_mouse_position())
-	var text := view.hint_at(pixel - view.position)
 	table_screen.show_labor_hint(table_screen.labor_hint_box(), LaborView.station_name(run.labor_station), text,
 		CasinoStyle.ENERGY)
 
@@ -19287,7 +19322,7 @@ func _labor_inputs() -> Dictionary:
 
 # --- START und Abholen ------------------------------------------------------------------
 
-## START bucht zuerst; der Einsatz liegt danach in der Kammer, die Haube senkt sich, und der
+## START bucht zuerst; der Einsatz liegt danach im Arbeitsbereich, und der
 ## Glückswürfel fliegt herbei und würfelt die gebuchte Seite.
 func _on_labor_start_pressed() -> void:
 	if run == null or _labor_picking:
@@ -19340,7 +19375,7 @@ func _labor_stake_origins() -> Array:
 		out.append(at)
 	return out
 
-## Liegt der Glückswürfel auf der Haube, würfelt er.
+## Liegt der Glückswürfel auf dem Wurfplatz, würfelt er.
 func _sync_labor_roll() -> void:
 	if _labor_roll_face < 0 or _labor_roll_started or luck_die_view == null:
 		return
@@ -19352,7 +19387,7 @@ func _sync_labor_roll() -> void:
 	_labor_roll_started = true
 	luck_die_view.roll_to(_labor_roll_face)
 
-## Der Klick ans Ende: der Würfel liegt sofort auf der Haube, mit der gebuchten Seite oben.
+## Der Klick ans Ende: der Würfel liegt sofort auf dem Wurfplatz, mit der gebuchten Seite oben.
 func _skip_labor_roll() -> void:
 	if luck_die_view == null or not luck_die_view.visible:
 		_labor_roll_face = -1
@@ -19437,7 +19472,7 @@ func _fly_labor_home(out: Dictionary, spots: Array[Transform3D]) -> void:
 				_sync_combo_sockets(key))
 		Labor.KARTEN:
 			var workshop: WorkshopView = table_screen.workshop_window
-			var from := table_screen.labor_part_px("chamber").get_center()
+			var from := table_screen.world_to_pixel(labor_body.output_point())
 			for pack: Pack in out.get("cards", []):
 				if pack != null and pack.pack_uid > 0:
 					_fly_pack_to_magazine(workshop, pack.pack_uid, from,

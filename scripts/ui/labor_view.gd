@@ -1,29 +1,27 @@
 class_name LaborView
 extends Control
-## Das LABOR unter dem Schwarzmarkt (Spieler-Wahl „R3 · Sektoren“, im Spielmaß build_r4 aus
-## tools/blender_labor_variants.py): links die ovale Messing-Schale mit der runden KAMMER und
-## je Flanke drei RUNDENFELDERN, rechts Namens-Schild, START-Taste und Status-Fenster. Das
+## Das LABOR unter dem Schwarzmarkt (Spieler-Wahl 2026-12-02, tools/blender_labor_bench_variants.py):
+## links der ARBEITSBEREICH in einer Messing-Wanne - er wechselt mit der Station -, rechts die
+## gemeinsame KONSOLE mit Namens-Schild, Rundenzähler, Wurfplatz, Status und START. Das
 ## Fenster malt nichts - es MELDET die Teile in Stations-Einheiten und den Zustand als reine
-## Daten für den Körper (LaborBody); unsichtbare Knöpfe über Kammer und START tragen den Klick.
-## Es kennt GameRun nicht: der Zustand kommt als Dictionary (set_state).
+## Daten für den Körper (LaborBody); unsichtbare Knöpfe über Arbeitsbereich und START tragen
+## den Klick. Es kennt GameRun nicht: der Zustand kommt als Dictionary (set_state).
 
 signal chamber_pressed
 signal start_pressed
 
 ## Der Grundriß in Stations-Einheiten (= Welt bei unit() = Pixel je Welt).
 const UNITS := Vector2(28.0, 10.6)
-const DISH_CENTER := Vector2(-5.4, 0.0)
-const DISH_SIZE := Vector2(16.4, 10.2)
-## Der dunkle Feldgrund liegt um diesen Saum innerhalb der Messing-Schale.
-const DISH_RIM := 0.25
-const CHAMBER_RADIUS := 4.63
-## Rundenfelder: halber Winkel je Flanke (Grad), Innen- und Außenradius, Fuge (Grad).
-const FIELD_HALF := 38.0
-const FIELD_INNER := 5.4
-const FIELD_OUTER := 7.6
-const FIELD_GAP := 1.5
-## So weit bleibt ein Feld vom Rand des Feldgrunds weg (sonst ragt es aus dem Oval).
-const FIELD_CLEAR := 0.3
+## Die Wanne des Arbeitsbereichs ("dish") und sein Deck ("chamber").
+const WORK_CENTER := Vector2(-4.25, 0.0)
+const DISH_SIZE := Vector2(19.5, 10.1)
+const WORK_SIZE := Vector2(19.0, 9.6)
+const CONSOLE_CENTER := Vector2(9.75, 0.0)
+const CONSOLE_SIZE := Vector2(8.1, 10.1)
+## Der Rundenzähler: sechs Felder in einer Reihe.
+const COUNTER_CENTER := Vector2(9.75, 2.1)
+const FIELD_PITCH := 1.22
+const FIELD_SIZE := Vector2(1.0, 1.0)
 const FIELDS := 6
 const ROUNDS := 6
 
@@ -34,7 +32,7 @@ const BLURBS := {
 	"seele": "Überträgt die Seele eines Würfels auf einen zweiten.",
 	"charm": "Kopiert einen Charm - die Kopie braucht einen freien Projektor.",
 	"modul": "Kopiert ein gestecktes Modul - die Kopie wartet auf den Einbau.",
-	"karten": "Presst 1 bis 6 Karten neu - jede kommt mit mehr Glück gewürfelt zurück.",
+	"karten": "Presst 2 bis 6 Karten zu EINER - Zahlen und Multiplikatoren addieren sich.",
 }
 
 const PHASE_READY := "bereit"
@@ -52,8 +50,7 @@ const STATUS_RUNNING := "laeuft"
 const STATUS_DONE := "fertig"
 const STATUS_BLOCKED := "gesperrt"
 
-## Die Teile als (Mitte x, Mitte y, Breite, Höhe) in Stations-Einheiten, y Bild-OBEN; die
-## Felder als Hüllrechteck ihres Sektors (field_outline gibt die echte Form).
+## Die Teile als (Mitte x, Mitte y, Breite, Höhe) in Stations-Einheiten, y Bild-OBEN.
 static var PARTS: Dictionary = _build_parts()
 
 var chamber_button: Button
@@ -68,54 +65,21 @@ func _ready() -> void:
 
 static func _build_parts() -> Dictionary:
 	var parts := {
-		"dish": Rect2(DISH_CENTER, DISH_SIZE),
-		"chamber": Rect2(DISH_CENTER, Vector2.ONE * CHAMBER_RADIUS * 2.0),
-		"name": Rect2(8.9, 3.2, 8.0, 1.3),
-		"start": Rect2(8.9, 0.0, 6.4, 2.0),
-		"status": Rect2(8.9, -3.2, 5.0, 1.9),
+		"dish": Rect2(WORK_CENTER, DISH_SIZE),
+		"chamber": Rect2(WORK_CENTER, WORK_SIZE),
+		"console": Rect2(CONSOLE_CENTER, CONSOLE_SIZE),
+		"name": Rect2(9.75, 4.1, 7.5, 1.3),
+		"counter": Rect2(COUNTER_CENTER, Vector2(FIELD_PITCH * float(FIELDS) + 0.35, FIELD_SIZE.y + 0.5)),
+		"pad": Rect2(7.4, -0.55, 3.0, 3.0),
+		"status": Rect2(11.5, -0.55, 4.1, 1.9),
+		"start": Rect2(9.75, -3.75, 6.4, 2.0),
 	}
 	for i in FIELDS:
-		var outline := field_outline(i)
-		var lo := outline[0]
-		var hi := outline[0]
-		for p in outline:
-			lo = Vector2(minf(lo.x, p.x), minf(lo.y, p.y))
-			hi = Vector2(maxf(hi.x, p.x), maxf(hi.y, p.y))
-		parts["field%d" % i] = Rect2((lo + hi) * 0.5, hi - lo)
+		parts["field%d" % i] = Rect2(field_center(i), FIELD_SIZE)
 	return parts
 
-## Winkel (Grad, 0 = Bild-rechts, gegen den Uhrzeigersinn) eines Feldes: 0-2 rechte Flanke
-## von oben, 3-5 linke Flanke von unten - im Uhrzeigersinn ab rechts oben.
-static func field_angles(i: int) -> Vector2:
-	var step := FIELD_HALF * 2.0 / 3.0
-	var base := 0.0 if i < 3 else 180.0
-	var j := i % 3
-	return Vector2(base + FIELD_HALF - float(j) * step - FIELD_GAP,
-		base + FIELD_HALF - float(j + 1) * step + FIELD_GAP)
-
-## Wie weit ein Strahl aus der Schalenmitte im Feldgrund reicht (Stadion-Form).
-static func ground_reach(angle_deg: float) -> float:
-	var straight := (DISH_SIZE.x - DISH_SIZE.y) * 0.5
-	var radius := DISH_SIZE.y * 0.5 - DISH_RIM
-	var dx := absf(cos(deg_to_rad(angle_deg)))
-	var dy := absf(sin(deg_to_rad(angle_deg)))
-	if dy > 0.0001 and radius / dy * dx <= straight:
-		return radius / dy
-	return straight * dx + sqrt(maxf(straight * straight * dx * dx - straight * straight + radius * radius, 0.0))
-
-## Der Umriß eines Feldes in Stations-Einheiten (rechts, oben): innen der Bogen, außen der
-## Bogen, wo nötig an den Feldgrund geklemmt.
-static func field_outline(i: int, steps := 14) -> PackedVector2Array:
-	var angles := field_angles(i)
-	var out := PackedVector2Array()
-	for k in steps + 1:
-		var a := lerpf(angles.x, angles.y, float(k) / float(steps))
-		out.append(DISH_CENTER + Vector2.from_angle(deg_to_rad(a)) * FIELD_INNER)
-	for k in range(steps, -1, -1):
-		var a := lerpf(angles.x, angles.y, float(k) / float(steps))
-		var outer := minf(FIELD_OUTER, ground_reach(a) - FIELD_CLEAR)
-		out.append(DISH_CENTER + Vector2.from_angle(deg_to_rad(a)) * outer)
-	return out
+static func field_center(i: int) -> Vector2:
+	return COUNTER_CENTER + Vector2((float(i) - float(FIELDS - 1) * 0.5) * FIELD_PITCH, 0.0)
 
 ## Pixel je Stations-Einheit (die knappere Achse gewinnt).
 func unit() -> float:
@@ -140,31 +104,24 @@ func units_at(local_px: Vector2) -> Vector2:
 	var d := (local_px - size * 0.5) / k
 	return Vector2(d.x, -d.y)
 
-## Das Teil unter einem eigenen Pixel ("" = keins); Kammer und Felder nach ihrer echten Form.
+## Das Teil unter einem eigenen Pixel ("" = keins).
 func part_at(local_px: Vector2) -> String:
-	for key: String in ["start", "name", "status"]:
+	for key: String in ["start", "name", "status", "pad"]:
 		if part_rect(key).has_point(local_px):
 			return key
-	var p := units_at(local_px)
-	if p.distance_to(DISH_CENTER) <= CHAMBER_RADIUS:
-		return "chamber"
 	for i in FIELDS:
-		if Geometry2D.is_point_in_polygon(p, field_outline(i)):
+		if part_rect("field%d" % i).has_point(local_px):
 			return "field%d" % i
-	if part_rect("dish").has_point(local_px) and _in_dish(p):
-		return "dish"
+	for key: String in ["counter", "chamber", "console", "dish"]:
+		if part_rect(key).has_point(local_px):
+			return key
 	return ""
-
-static func _in_dish(p: Vector2) -> bool:
-	var straight := (DISH_SIZE.x - DISH_SIZE.y) * 0.5
-	var d := p - DISH_CENTER
-	var nearest := Vector2(clampf(d.x, -straight, straight), 0.0)
-	return d.distance_to(nearest) <= DISH_SIZE.y * 0.5
 
 # --- Zustand (reine Daten) --------------------------------------------------------------
 
 ## state: open, station, phase, die_value, rounds_left, price, affordable, collectable,
-## dazu die Tisch-Schlüssel staged, staged_max, staged_ready, blocked_text.
+## dazu die Tisch-Schlüssel staged, staged_max, staged_ready, blocked_text und info (was der
+## Arbeitsbereich der Station zeigt, als reine Texte und Farben).
 func set_state(state: Dictionary) -> void:
 	_state = state.duplicate()
 	refresh()
@@ -253,7 +210,18 @@ func body_state() -> Dictionary:
 		"status_kind": status_kind(state),
 		"hood": phase == PHASE_RUNNING,
 		"collectable": bool(state.get("collectable", false)),
+		"progress": progress_for(phase, int(state.get("rounds_left", 0))),
+		"staged": int(state.get("staged", 0)),
+		"info": state.get("info", {}),
 	}
+
+## Der Fortschritt des Auftrags 0..1 in Sechsteln: fertig 1, bereit 0.
+static func progress_for(phase: String, rounds_left: int) -> float:
+	if phase == PHASE_DONE:
+		return 1.0
+	if phase != PHASE_RUNNING:
+		return 0.0
+	return float(ROUNDS - clampi(rounds_left, 0, ROUNDS)) / float(ROUNDS)
 
 # --- Hinweise ---------------------------------------------------------------------------
 
@@ -274,13 +242,13 @@ func hint_at(local_px: Vector2) -> String:
 					if bool(state.get("collectable", true)):
 						return "Fertig - Klick holt das Ergebnis ab."
 					return "Fertig - erst einen Projektor frei machen."
-			return "Kammer: Klick wählt den Einsatz."
+			return "Arbeitsbereich: Klick wählt den Einsatz."
 		"start":
 			match phase:
 				PHASE_RUNNING:
 					return "Der Auftrag läuft."
 				PHASE_DONE:
-					return "Fertig - hol das Ergebnis aus der Kammer."
+					return "Fertig - Klick in den Arbeitsbereich holt das Ergebnis."
 			var price := int(state.get("price", 0))
 			var cost := "frei" if price <= 0 else "%d Energie" % price
 			return "START: %s - der Glückswürfel würfelt die Wartezeit (6 = sofort)." % cost
@@ -288,6 +256,10 @@ func hint_at(local_px: Vector2) -> String:
 			return "%s: %s" % [station_name(station), String(BLURBS.get(station, ""))]
 		"status":
 			return "Status: %s." % status_text(state)
+		"pad":
+			return "Wurfplatz: hier würfelt der Glückswürfel die Wartezeit."
+		"console", "dish":
+			return ""
 	return "Runden: Gold ist der Wurf, Violett zählt die vergangenen Runden."
 
 # --- Knöpfe -----------------------------------------------------------------------------

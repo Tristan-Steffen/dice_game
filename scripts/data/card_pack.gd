@@ -187,7 +187,7 @@ static func roll_shop(rng: RandomNumberGenerator = null, quality_weights: Array 
 
 ## Würfelt count OPTIONEN (ohne count: die Optionen der Kartenzahl) nach Sorte und Güte,
 ## mit Garantie und ohne doppeltes Netz. Option 0 ist IMMER die vorderste Karte des Pakets,
-## unverändert - auch nach Neu mischen. Nie Reparatur-Karte, nie Rohling.
+## unverändert - auch nach Neu mischen. Nie Reparatur-Karte.
 static func roll_contents(card_pack: CardPack, multiplier_chance := 0.0,
 		rng: RandomNumberGenerator = null, count := -1) -> Array[Pack]:
 	var cards: Array[Pack] = []

@@ -279,7 +279,7 @@ static func spawn_ware(kind: String, item: Variant, host: Node) -> Node3D:
 		var cell := DataCellView.new()
 		cell.name = "Karte"
 		host.add_child(cell)
-		cell.setup(Pack.shelf_of(pack), pack.tier, pack.stamp_net, pack.from_blank())
+		cell.setup(Pack.shelf_of(pack), pack.tier, pack.stamp_net, pack.is_compressed())
 		cell.rotation.y = -PI / 2.0
 		cell.badge_on_face = true
 		cell.set_count(maxi(pack.count, 1))

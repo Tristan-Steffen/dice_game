@@ -343,7 +343,7 @@ func test_ware_roll_never_pays_a_blank():
 	for i in 300:
 		var bet := SideBet._from_template(rich)
 		for card in bet.reward_cards():
-			assert_false(card.is_blank_card(), "kein Rohling")
+			assert_false(card.is_compressed(), "keine Verdichtete")
 
 ## Größte Größe, die der Wert trägt; immer genau EINE Karte (Spieler-Entscheid 2026-12-01).
 func test_card_amount_rule():

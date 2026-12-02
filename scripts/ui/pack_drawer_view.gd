@@ -40,11 +40,11 @@ const COLORS := {
 ## satter als das Lavendel des Sonderbestands. Die Größe stuft es wie jede Sorte.
 const MULTIPLIER_TINT := Color("#9a4dff")
 
-## Der ROHLING und die verdichtete Karte: ein kühles Stahlblau - sie gehören keiner
+## Die verdichtete Karte: ein kühles Stahlblau - sie gehören keiner
 ## Sorte, denn ihr Inhalt kommt aus mehreren.
 const BLANK_TINT := Color("#5fa8c8")
 
-## Die Farbe einer Kassette - die Sortenfarbe, der Rohling
+## Die Farbe einer Kassette - die Sortenfarbe, die Verdichtete
 ## stahlblau, ein Netz mit Faktor-Zellen lila.
 static func tint_of(shelf: String, catalyst_id := "", net: Array = [],
 		blank := false) -> Color:
@@ -77,7 +77,7 @@ static func dice_pack_tint(dice_pack_sort: String) -> Color:
 static func pack_tint(pack: Pack) -> Color:
 	if pack == null:
 		return GOLD
-	return tint_of(Pack.shelf_of(pack), pack.catalyst_id, pack.stamp_net, pack.from_blank())
+	return tint_of(Pack.shelf_of(pack), pack.catalyst_id, pack.stamp_net, pack.is_compressed())
 
 ## ... nach Größe getönt (DataCellView.tier_shade); Stahlblau kennt keine
 ## Stufe - seine Karten sind GRÖSSENLOS, und die Entsättigung wüsche ihren Ton zu Grau.

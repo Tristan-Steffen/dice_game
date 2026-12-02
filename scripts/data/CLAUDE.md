@@ -34,3 +34,6 @@ Each type's ids are `const` string constants (single source of truth) so a typo 
 - **Essenz-Texte** (2026-11-09): dieselben Regeln wie die Charm-Texte (Obsidian-Seite 38), Retrigger als „+n Auslösung(en)“. RADON zerfällt nicht mehr selbst (`decays`/`decay_die`/`report.decayed` sind gestorben); die Bleischürze hebt nur noch +2 → +3.
 
 - **`CardPack` je Kartensorte** (2026-11-20): Sorten `SORT_NUMBER`/`SORT_MATERIAL`/`SORT_RUNE`/`SORT_SPECIAL` (das Misch-Paket ist gestorben). `front` (exportiert, reist in `duplicate()` mit) ist die sichtbare vorderste Karte: `front_card()` würfelt sie einmal, `roll_contents` stellt sie IMMER als Option 0 - so überlebt sie auch Neu mischen. Das Sonder-Paket würfelt `Pack.roll_special_pack`, hat keine Größen-Garantie, und seine Güte zahlt nur ihr Glück (`SPECIAL_QUALITY_FACTORS`).
+
+
+**Der ROHLING ist am 2026-12-02 gestorben** (`Pack.blank_card`, `blank_id`, `is_blank_card`, `from_blank`, `BLANK_*`): eine verdichtete Karte entsteht nur noch in der Karten-Presse des Labors über `Pack.compressed_card(net)` und trägt `compressed = true` (`is_compressed()`); was oben über den Rohling steht, ist Geschichte.

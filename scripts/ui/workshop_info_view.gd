@@ -31,8 +31,6 @@ const STEP_CARD := "Karte aus dem Magazin auf die Walze legen"
 const STEP_DIE := "Würfel wählen"
 const STEP_READY := "Prägen bereit"
 const STEP_SPENT := "Geprägt — die nächste Prägung gibt es in der nächsten Runde"
-## Liegt ein Rohling auf dem Podest, sagt der Schirm, was dort geschieht.
-const PACKING_BODY := "Verdichten: die Karten der Reihe werden zu EINER. Zahlen und Multiplikatoren addieren sich, Material und Rune liegen danach auf derselben Seite."
 ## Die Unterzeile einer Netz-Zelle.
 const CELL_SUB := "Zelle"
 ## Der Titel eines Würfels ohne Seele.
@@ -354,15 +352,11 @@ static func cell_info(owner_title: String, hint: String, action := "") -> Dictio
 	return {"title": owner_title, "sub": CELL_SUB,
 		"sub_tint": WorkshopView.MUTED_COLOR, "body": hint, "action": action}
 
-## RUHE = der NÄCHSTE SCHRITT, nie leer. Ein Rohling sagt, was das Verdichten tut (oder
-## warum es nicht geht), eine verbrauchte Prägung sagt es; sonst führt die Leiter Würfel →
+## RUHE = der NÄCHSTE SCHRITT, nie leer. Eine verbrauchte Prägung sagt es; sonst führt die Leiter Würfel →
 ## Karte → Prägen, und wo alles da ist, nennt sie die Bremse, falls eine greift.
-static func idle_info(die: bool, cards: bool, spent: bool, packing := false,
-		blocker := "") -> Dictionary:
+static func idle_info(die: bool, cards: bool, spent: bool, blocker := "") -> Dictionary:
 	var body := STEP_READY
-	if packing:
-		body = blocker if blocker != "" else PACKING_BODY
-	elif spent:
+	if spent:
 		body = STEP_SPENT
 	elif not die and not cards:
 		body = STEP_DIE_FIRST

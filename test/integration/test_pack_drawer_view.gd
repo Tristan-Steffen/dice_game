@@ -477,15 +477,13 @@ func test_a_multiplier_card_is_purple() -> void:
 	assert_ne(PackDrawerView.MULTIPLIER_TINT, PackDrawerView.COLORS[Pack.SHELF_SPECIAL],
 		"und liest nicht als Sonderbestand")
 
-## Der ROHLING traegt STAHLBLAU - leer wie gefuellt, und auch am KOERPER: die Farbe
-## ist das einzige, woran der Spieler ihn im Magazin erkennt (Spieler-Wunsch
-## 2026-10-26; bis dahin las er als Sonderbestand).
-func test_a_blank_card_is_steel_blue() -> void:
-	var blank := Pack.blank_card()
+## Die VERDICHTETE Karte traegt STAHLBLAU, auch am KOERPER: die Farbe ist das einzige,
+## woran der Spieler sie im Magazin erkennt.
+func test_a_compressed_card_is_steel_blue() -> void:
+	var net := StampNet.empty_net()
+	net[0] = StampNet.compound_cell(4, 9)
+	var blank := Pack.compressed_card(net)
 	assert_eq(PackDrawerView.pack_tint(blank), PackDrawerView.BLANK_TINT)
-	blank.stamp_net[0] = StampNet.compound_cell(4, 9)
-	assert_eq(PackDrawerView.pack_tint(blank), PackDrawerView.BLANK_TINT,
-		"verdichtet bleibt sie es")
 	assert_eq(PackDrawerView.card_shade(Pack.shelf_of(blank), blank.tier, "",
 		blank.stamp_net, true), PackDrawerView.BLANK_TINT,
 		"groessenlos wie das Gold: keine Stufe wuescht den Ton zu Grau")

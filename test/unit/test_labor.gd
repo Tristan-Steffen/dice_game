@@ -16,6 +16,11 @@ func _run(station: String, value := 3) -> GameRun:
 	run.energy = 5
 	return run
 
+## Zwei frische Zahlen-Karten als Einsatz der Karten-Presse.
+func _pair(run: GameRun, seed_value := 1) -> Array:
+	return [run.grant_pack(Pack.number_pack(_rng(seed_value))).pack_uid,
+		run.grant_pack(Pack.number_pack(_rng(seed_value + 100))).pack_uid]
+
 func _soul_run() -> GameRun:
 	var run := _run(Labor.SEELE)
 	run.owned_pool[0].essence_id = Essence.SCAR
@@ -81,9 +86,8 @@ func test_price_ladder_counts_started_jobs() -> void:
 	for price: int in expected_prices:
 		assert_eq(run.labor_price(), price)
 		run.labor_station = Labor.KARTEN
-		var card := run.grant_pack(Pack.number_pack(_rng(price)))
 		var before := run.energy
-		assert_true(run.start_labor_job({"packs": [card.pack_uid]}, _rng(price)))
+		assert_true(run.start_labor_job({"packs": _pair(run, price + 1)}, _rng(price)))
 		assert_eq(run.energy, before - price)
 		assert_false(run.collect_labor(_rng(price)).is_empty())
 	assert_eq(run.labor_uses, 3)
@@ -92,27 +96,24 @@ func test_unaffordable_start_books_nothing() -> void:
 	var run := _run(Labor.KARTEN)
 	run.labor_uses = 4
 	run.energy = 3
-	var card := run.grant_pack(Pack.number_pack(_rng(1)))
-	assert_false(run.can_start_labor({"packs": [card.pack_uid]}))
+	var cards := _pair(run)
+	assert_false(run.can_start_labor({"packs": cards}))
 	assert_false(run.labor_state()["affordable"])
-	assert_false(run.start_labor_job({"packs": [card.pack_uid]}))
+	assert_false(run.start_labor_job({"packs": cards}))
 	assert_null(run.labor_job)
 	assert_eq(run.energy, 3)
-	assert_eq(run.owned_packs.size(), 1)
+	assert_eq(run.owned_packs.size(), 2)
 
 func test_one_job_at_a_time() -> void:
 	var run := _run(Labor.KARTEN, 2)
-	var a := run.grant_pack(Pack.number_pack(_rng(1)))
-	var b := run.grant_pack(Pack.number_pack(_rng(2)))
-	assert_true(run.start_labor_job({"packs": [a.pack_uid]}))
-	assert_false(run.can_start_labor({"packs": [b.pack_uid]}))
+	assert_true(run.start_labor_job({"packs": _pair(run, 1)}))
+	assert_false(run.can_start_labor({"packs": _pair(run, 5)}))
 
 # --- Wartezeit ------------------------------------------------------------------------
 
 func test_countdown_per_round() -> void:
 	var run := _run(Labor.KARTEN, 3)
-	var card := run.grant_pack(Pack.number_pack(_rng(1)))
-	assert_true(run.start_labor_job({"packs": [card.pack_uid]}))
+	assert_true(run.start_labor_job({"packs": _pair(run)}))
 	var state := run.labor_state()
 	assert_eq(state["phase"], Labor.PHASE_RUNNING)
 	assert_eq(state["die_value"], 3)
@@ -131,8 +132,7 @@ func test_countdown_per_round() -> void:
 
 func test_six_is_done_at_once() -> void:
 	var run := _run(Labor.KARTEN, 6)
-	var card := run.grant_pack(Pack.number_pack(_rng(1)))
-	assert_true(run.start_labor_job({"packs": [card.pack_uid]}))
+	assert_true(run.start_labor_job({"packs": _pair(run)}))
 	assert_true(run.labor_collectable())
 	assert_eq(run.labor_state()["phase"], Labor.PHASE_DONE)
 
@@ -305,7 +305,7 @@ func test_invalid_module_inputs() -> void:
 
 # --- KARTEN-PRESSE --------------------------------------------------------------------
 
-func test_cards_leave_and_return_as_new_cards_of_the_same_sort() -> void:
+func test_cards_leave_and_return_as_one_compressed_card() -> void:
 	var run := _run(Labor.KARTEN, 6)
 	var given: Array[Pack] = [
 		run.grant_pack(Pack.number_pack(_rng(1))),
@@ -319,26 +319,27 @@ func test_cards_leave_and_return_as_new_cards_of_the_same_sort() -> void:
 	assert_eq(run.labor_packs().size(), 3)
 	var out := run.collect_labor(_rng(9))
 	var cards: Array = out["cards"]
-	assert_eq(cards.size(), 3)
-	for i in 3:
-		var card: Pack = cards[i]
-		assert_eq(Pack.shelf_of(card), Pack.shelf_of(given[i]), "dieselbe Sorte")
-		assert_not_same(card, given[i])
-		assert_true(run.owned_packs.has(card))
-		assert_gt(card.pack_uid, 0)
-	assert_eq(run.owned_packs.size(), 4)
+	assert_eq(cards.size(), 1, "drei Karten werden EINE")
+	var card: Pack = cards[0]
+	assert_true(card.is_compressed())
+	assert_eq(Pack.shelf_of(card), Pack.SHELF_SPECIAL)
+	assert_true(run.owned_packs.has(card))
+	assert_gt(card.pack_uid, 0)
+	assert_eq((out["spent"] as Array).size(), 3)
+	assert_eq(run.owned_packs.size(), 2)
 	assert_eq(run.labor_packs().size(), 0)
 
 func test_invalid_card_inputs() -> void:
 	var run := _run(Labor.KARTEN)
-	var blank := run.grant_pack(Pack.blank_card())
+	var blank := run.grant_pack(Pack.compressed_card(Pack.number_pack(_rng(3)).stamp_net))
 	var catalyst := run.grant_pack(Pack.catalyst(Pack.CATALYST_PROPELLANT))
 	var op := run.grant_pack(Pack.operator_pack(StampNet.OP_DOUBLER))
 	var plain := run.grant_pack(Pack.number_pack(_rng(1)))
-	assert_false(run.labor_inputs_valid({"packs": [blank.pack_uid]}), "Rohling")
-	assert_false(run.labor_inputs_valid({"packs": [catalyst.pack_uid]}), "Katalysator")
-	assert_false(run.labor_inputs_valid({"packs": [op.pack_uid]}), "Operator")
+	assert_false(run.labor_inputs_valid({"packs": [plain.pack_uid, blank.pack_uid]}), "Verdichtete")
+	assert_false(run.labor_inputs_valid({"packs": [plain.pack_uid, catalyst.pack_uid]}), "Katalysator")
+	assert_false(run.labor_inputs_valid({"packs": [plain.pack_uid, op.pack_uid]}), "Operator")
 	assert_false(run.labor_inputs_valid({"packs": []}))
+	assert_false(run.labor_inputs_valid({"packs": [plain.pack_uid]}), "mindestens zwei")
 	assert_false(run.labor_inputs_valid({"packs": [plain.pack_uid, plain.pack_uid]}))
 	assert_false(run.labor_inputs_valid({"packs": [999]}))
 	var seven: Array = []

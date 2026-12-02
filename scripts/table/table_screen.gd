@@ -1177,18 +1177,13 @@ func show_labor_hint(box: Rect2, title: String, body: String, accent: Color) -> 
 	labor_hint.fit_width(box.size.x, LABOR_HINT_U)
 	labor_hint.show_at(Rect2(box.position, Vector2(box.size.x, 0.0)), Vector2(size), title, body,
 		accent, 0.0)
-	labor_hint.position.y = minf(labor_hint.position.y, size.y - labor_hint.size.y - 2.0)
+	labor_hint.position.y = box.position.y - labor_hint.size.y - LABOR_HINT_U * 0.5
 
-## Das freie Feld für den Hinweis: rechts der Schale, unter dem Status-Fenster bis an den
-## Rand der Anzeige.
+## Der Platz des Hinweises: über der Konsole, an der Oberkante des Labors (die Karte steht
+## darüber - im Labor selbst ist jedes Feld ein Körper).
 func labor_hint_box() -> Rect2:
-	var dish := labor_part_px("dish")
-	var status := labor_part_px("status")
-	var right := labor_window.position.x + labor_window.size.x
-	var gap := LABOR_HINT_U
-	var top := status.end.y + gap
-	return Rect2(Vector2(dish.end.x + gap, top), Vector2(right - dish.end.x - gap * 2.0,
-		maxf(float(size.y) - top, 0.0)))
+	var console := labor_part_px("console")
+	return Rect2(Vector2(console.position.x, labor_window.position.y), Vector2(console.size.x, 0.0))
 
 func hide_labor_hint() -> void:
 	if labor_hint != null:

@@ -101,7 +101,7 @@ func test_never_a_blank() -> void:
 		var cards := CardPack.roll_contents(CardPack.make(CardPack.SORT_SPECIAL,
 			CardPack.SIZE_LARGE), 0.2, _rng(seed_value))
 		for card in cards:
-			assert_false(card.from_blank(), "nie ein Rohling")
+			assert_false(card.is_compressed(), "nie eine Verdichtete")
 
 func test_no_duplicate_net_inside_one_pack() -> void:
 	for seed_value in 60:

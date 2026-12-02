@@ -1,7 +1,7 @@
 class_name DealDeskView
 extends Control
 ## Die Hub-Seite BOSS-WÜRFEL der Deal-Wahl: groß das Netz, daneben der Stempel der GEWÄHLTEN
-## Karte, „Drehen“ und „Unterschreiben“. Probieren bucht nichts - Wahl, Lage und Drehung sind
+## Karte, die Pfeile, „Wählen“ und darunter die AUSKUNFT (FaceCardView) der Zelle unter dem Zeiger. Probieren bucht nichts - Wahl, Lage und Drehung sind
 ## Fenster-Zustand; die Seite MELDET deal_signed, scene_root bucht über GameRun.take_route.
 
 signal deal_signed(index: int, face: int, cell: int, turns: int)
@@ -13,10 +13,14 @@ const SIGN_TEXT := "Wählen"
 const PICK_HINT := "Wähle einen Deal in der Grube."
 const BOSS_HINT := "Die Boss-Kondition gibt dem Würfel seine Seele."
 const SOUL_TEXT := "Seele: %s"
+## Höhe der Auskunft und Kante des Stempel-Felds (Seiten-Einheiten).
+const INFO_UNITS := 16.0
+const STAMP_BOX_UNITS := 18.5
+## Die Hinweis-Zeile zwischen Stempel-Feld und Auskunft.
+const HINT_UNITS := 3.0
+const NO_NUMBER := "–"
 ## Höhe des Netzes in Seiten-Einheiten - sie bestimmt, wie nah die Kamera kommt.
 const NET_HEIGHT_UNITS := 32.0
-## Anteil EINES Pfeil-Knopfs an der Knopfzeile.
-const ROTATE_SHARE := 0.22
 const GHOST_RIM := Color("#ffcc00")
 const HOVER_RIM := Color("#fff2b3")
 const FIZZLE_TINT := Color(0.45, 0.47, 0.52, 1.0)
@@ -48,6 +52,12 @@ var _title: Label
 var _summary: Label
 var _stamp_cell := 0.0
 var _hint: Label
+var _info: FaceCardView
+var _info_hint: Label
+var _info_box := Rect2()
+## Stempel-Zelle unter dem Zeiger: am Stempel der Seite (Index) bzw. auf einer Karte der Grube.
+var _hover_stamp := -1
+var _card_cell: Dictionary = {}
 ## Dreht im Uhrzeigersinn (▶); rotate_back_button dagegen (◀).
 var rotate_button: Button
 var rotate_back_button: Button
@@ -61,6 +71,12 @@ func _init() -> void:
 	_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hint = _make_label("Hint", CasinoStyle.DEAL_MUTED)
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_info_hint = _make_label("InfoHint", CasinoStyle.DEAL_MUTED)
+	_info_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_info_hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_info = FaceCardView.new()
+	_info.name = "Info"
+	add_child(_info)
 	rotate_back_button = _make_button("RotateBackButton", ROTATE_LEFT_TEXT, func() -> void: rotate(-1))
 	rotate_button = _make_button("RotateButton", ROTATE_RIGHT_TEXT, func() -> void: rotate(1))
 	sign_button = _make_button("SignButton", SIGN_TEXT, func() -> void: sign_deal())
@@ -126,6 +142,8 @@ func reset() -> void:
 	_ghost = {}
 	_flash.clear()
 	_hover_face = -1
+	_hover_stamp = -1
+	_card_cell = {}
 	_net_key = ""
 	_relayout()
 
@@ -246,10 +264,94 @@ func rotate(step := 1) -> void:
 func hover_at(local: Vector2) -> void:
 	var face := DieNetView.face_at(local - _net_origin, _cell) if _cell > 0.0 else -1
 	face = face if face >= 0 and not _sealed else -1
-	if face == _hover_face:
+	var cell := _stamp_cell_at(local)
+	if face == _hover_face and cell == _hover_stamp:
 		return
+	var net_changed := face != _hover_face
 	_hover_face = face
-	_refresh()
+	_hover_stamp = cell
+	if net_changed:
+		_refresh()
+	else:
+		_update_info()
+
+## Zelle des Stempels der Seite unter einem lokalen Punkt (-1 = keine).
+func _stamp_cell_at(local: Vector2) -> int:
+	if _stamp == null or _sealed:
+		return -1
+	var cells: Array = current_stamp().get("cells", [])
+	for i in cells.size():
+		var tile := _stamp.find_child("Cell_%d" % i, false, false) as Control
+		if tile != null and Rect2(_stamp.position + tile.position, tile.size).has_point(local):
+			return i
+	return -1
+
+## Eine Stempel-Zelle auf einer Karte der Grube unter dem Zeiger ({} = keine); scene_root meldet sie.
+func set_card_cell(entry: Dictionary) -> void:
+	if entry == _card_cell:
+		return
+	_card_cell = entry.duplicate(true)
+	_update_info()
+
+func info_card() -> FaceCardView:
+	return _info
+
+func info_rect() -> Rect2:
+	return _info_box
+
+## Die Seite, die eine einzelne Stempel-Zelle allein ergäbe (null = keine Auskunft-Karte).
+static func cell_def(entry: Dictionary) -> DieDefinition:
+	var def := DieDefinition.new()
+	match String(entry.get("kind", "")):
+		StampNet.KIND_VALUE:
+			def.faces[0] = int(entry.get("value", 0))
+		StampNet.KIND_MATERIAL:
+			def.set_face_material(0, String(entry.get("material", "")))
+		StampNet.KIND_RUNE:
+			def.set_rune(0, String(entry.get("rune", "")))
+		_:
+			return null
+	return def
+
+static func cell_number_text(entry: Dictionary) -> String:
+	if String(entry.get("kind", "")) == StampNet.KIND_VALUE:
+		return "+%d" % int(entry.get("value", 0))
+	return NO_NUMBER
+
+## Der EINE Schreiber der Auskunft: Netz-Seite vor Stempel-Zelle der Seite vor Karten-Zelle.
+func _update_info() -> void:
+	_info_hint.text = ""
+	if _sealed:
+		_info.show_face(null, -1)
+		return
+	var face := _hover_face
+	# Ohne Zeiger auf dem Netz spricht die angeheftete Seite.
+	if face < 0 and bool(_ghost.get("valid", false)):
+		face = int(_pins.get(_selected, {}).get("face", -1))
+	if face >= 0 and not _die.is_empty():
+		var shown: Array = _die.get("faces", [])
+		if bool(_ghost.get("valid", false)):
+			shown = _ghost.get("after", shown)
+		_info.show_face(BossDieView.def_from(shown, _shown_soul()), face)
+		return
+	var entry: Dictionary = {}
+	var cells: Array = current_stamp().get("cells", [])
+	if _hover_stamp >= 0 and _hover_stamp < cells.size():
+		entry = cells[_hover_stamp]
+	elif not _card_cell.is_empty():
+		entry = _card_cell
+	elif not cells.is_empty():
+		entry = cells[clampi(grip_cell(), 0, cells.size() - 1)]
+	var def := cell_def(entry) if not entry.is_empty() else null
+	if def == null:
+		# Leer steht die Karte trotzdem: drei leere Fächer (eine Veredelung nennt ihren Namen).
+		var blank := DieDefinition.new()
+		_info.show_face(blank, 0, NO_NUMBER)
+		if not entry.is_empty():
+			_info.show_face(null, -1)
+			_info_hint.text = String(entry.get("name", ""))
+		return
+	_info.show_face(def, 0, cell_number_text(entry))
 
 ## Ein Klick: auf den Stempel dreht, aufs Netz heftet die Lage an.
 func click_at(local: Vector2) -> bool:
@@ -341,10 +443,15 @@ func _relayout() -> void:
 	var column_w := maxf(size.x - edge - column_x, 1.0)
 	_place(_title, Rect2(edge, u * 1.5, net_span.x, u * 5.5), u * 3.8)
 	_title.text = TITLE.to_upper()
-	# Das Stempel-Feld nimmt, was die Spalte über den Knöpfen hergibt.
-	var button_h := u * 6.4
+	# Spalte rechts: oben links das Stempel-Feld, daneben Pfeile über „Wählen“ und der
+	# Hinweis; darunter über die ganze Spalte die Auskunft, unten bündig mit dem Netz.
+	var net_bottom := _net_origin.y + net_span.y
+	var info_h := u * INFO_UNITS
 	var box_top := u * 2.0
-	var box_side := maxf(1.0, minf(column_w, _net_origin.y + net_span.y - button_h - u * 1.5 - box_top))
+	var seam := u * 1.5
+	_info_box = Rect2(column_x, net_bottom - info_h, column_w, info_h)
+	var box_side := maxf(1.0, minf(u * STAMP_BOX_UNITS,
+		minf(column_w * 0.5, _info_box.position.y - u * HINT_UNITS - seam - box_top)))
 	# Die Zelle mißt an der längsten Kante DIESES Stempels (gleich in jeder Drehung),
 	# höchstens so groß wie eine Netz-Zelle.
 	var longest := 1
@@ -352,28 +459,32 @@ func _relayout() -> void:
 		var at: Vector2i = entry["at"]
 		longest = maxi(longest, maxi(at.x, at.y) + 1)
 	_stamp_cell = minf(_cell, box_side / (float(longest) + float(longest - 1) * gap))
-	_stamp_box = Rect2(column_x + (column_w - box_side) * 0.5, box_top, box_side, box_side)
+	_stamp_box = Rect2(column_x, box_top, box_side, box_side)
 	# Boss-Runde: statt des Stempels steht dort die Seele.
 	_place(_summary, _stamp_box, u * 3.2)
 	_summary.text = _summary_line()
-	var buttons_top := _stamp_box.end.y + u * 1.5
-	var button_gap := u * 1.5
-	var rotate_w := column_w * ROTATE_SHARE
-	_dress_arrow(rotate_back_button, Rect2(column_x, buttons_top, rotate_w, button_h), u)
-	_dress_arrow(rotate_button, Rect2(column_x + rotate_w + button_gap, buttons_top, rotate_w, button_h), u)
-	var sign_x := column_x + (rotate_w + button_gap) * 2.0
-	_dress_button(sign_button, Rect2(sign_x, buttons_top, column_x + column_w - sign_x, button_h),
-		CasinoStyle.GOLD, u)
+	var side_x := _stamp_box.end.x + seam
+	var side_w := maxf(1.0, column_x + column_w - side_x)
+	# Pfeile und „Wählen“ sind zusammen so hoch wie das Stempel-Feld.
+	var button_h := maxf(1.0, (box_side - seam) * 0.5)
+	var rotate_w := (side_w - seam) * 0.5
+	_dress_arrow(rotate_back_button, Rect2(side_x, box_top, rotate_w, button_h), u)
+	_dress_arrow(rotate_button, Rect2(side_x + rotate_w + seam, box_top, rotate_w, button_h), u)
+	var sign_top := box_top + button_h + seam
+	_dress_button(sign_button, Rect2(side_x, sign_top, side_w, button_h), CasinoStyle.GOLD, u)
 	rotate_button.visible = not _sealed and not current_stamp().is_empty()
 	rotate_back_button.visible = rotate_button.visible
 	sign_button.visible = not _sealed
 	sign_button.disabled = not can_sign()
-	var under := buttons_top + button_h + u * 0.8
-	_place(_hint, Rect2(column_x, under, column_w, u * 8.5), u * 2.3)
-	var block_bottom := maxf(_net_origin.y + net_span.y, under + u * 8.5)
-	_focus = Rect2(0.0, 0.0, size.x, block_bottom + u * 2.0)
+	_hint.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_place(_hint, Rect2(column_x, _stamp_box.end.y + u * 0.4, column_w, u * HINT_UNITS), u * 2.0)
+	_info.position = _info_box.position
+	_info.size = _info_box.size
+	_place(_info_hint, _info_box, u * 2.3)
+	_focus = Rect2(0.0, 0.0, size.x, net_bottom + u * 2.0)
 	_build_stamp()
 	_rebuild_net()
+	_update_info()
 
 func _dress_button(button: Button, rect: Rect2, accent: Color, u: float) -> void:
 	button.position = rect.position

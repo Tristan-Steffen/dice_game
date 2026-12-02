@@ -91,11 +91,8 @@ const TYPE_NAMES := {
 ## Operator-Zelle; sie ist Sonderbestand, kein Regal-Paket.
 @export var operator_id: String = ""
 
-## Der ROHLING der VERDICHTUNG (Spieler-Entscheid 2026-10-26): eine leere Kassette,
-## die das ZIEL des Verdichtens ist - sie nimmt das zusammengepresste Netz mehrerer
-## gewöhnlicher Karten auf und ist danach eine ganz normale Kassette. Nur im
-## Schwarzmarkt zu haben, nie im Regal. "" = kein Rohling.
-@export var blank_id: String = ""
+## VERDICHTET: von der Karten-Presse des Labors aus mehreren Karten gepresst.
+@export var compressed: bool = false
 ## Das PRÄGENETZ: sechs Zellen (StampNet), bei der Erzeugung gewürfelt und ab da
 ## fix - es reist mit der Kassette und ist im Laden schon lesbar. Katalysatoren
 ## tragen ein leeres Netz.
@@ -146,11 +143,11 @@ static func tier_price_factor(pack_tier: int) -> float:
 	return float(TIER_PRICE_FACTORS[pack_tier])
 
 ## Darf dieses Paket überhaupt eine Größe tragen? Ein Fixinhalt trägt genau seinen
-## Inhalt, ein Katalysator gar keinen, ein Operator genau eine Zelle und ein
-## Rohling noch gar nichts - alle vier sind größenlos.
+## Inhalt, ein Katalysator gar keinen, ein Operator genau eine Zelle und eine
+## Verdichtete das Netz ihrer Karten - alle vier sind größenlos.
 static func tierable(pack: Pack) -> bool:
 	return pack != null and pack.fixed_engraving == null and pack.catalyst_id == "" \
-		and pack.operator_id == "" and pack.blank_id == ""
+		and pack.operator_id == "" and not pack.compressed
 
 ## Setzt einem Gravur-Paket seine Größe auf: Name, Preis UND Prägenetz wachsen mit.
 ## Der eine Weg - ein anderswo gesetztes tier bliebe ohne Aufschrift, ohne Preis
@@ -200,8 +197,6 @@ static func net_line(pack: Pack) -> String:
 		return ""
 	if pack.is_catalyst():
 		return catalyst_effect(pack.catalyst_id)
-	if pack.is_blank_card():
-		return BLANK_EFFECT
 	return StampNet.line(pack.stamp_net)
 
 ## Was eine Kassette WIRKT, in voller Länge: ihre Beschreibung und die Zeile ihres
@@ -335,20 +330,18 @@ static func catalyst(id: String) -> Pack:
 	pack.catalyst_id = id
 	return pack
 
-## --- Der ROHLING ---------------------------------------------------------------
+## --- Die VERDICHTETE Karte ------------------------------------------------------
 
-const BLANK := "blank"
-const BLANK_NAME := "Rohling"
-const BLANK_PRICE := 24
-const BLANK_EFFECT := "Nimmt beim Verdichten das Netz mehrerer Karten auf"
-const BLANK_SCOPE := "Liegt beim Verdichten auf dem Podest und wird dabei zur neuen Karte - Operatoren nimmt er nicht auf."
+const COMPRESSED := "compressed"
+const COMPRESSED_NAME := "Verdichtete Karte"
+const COMPRESSED_TEXT := "Aus mehreren Karten gepresst. Lässt sich nicht noch einmal pressen."
 
-## Eine Rohling-Kassette. Ihr Netz bleibt LEER, bis die Verdichtung es füllt.
-static func blank_card() -> Pack:
-	var pack := _make(TYPE_NUMBER, 1, BLANK_PRICE,
-		"%s. %s" % [BLANK_EFFECT, BLANK_SCOPE])
-	pack.display_name = BLANK_NAME
-	pack.blank_id = BLANK
+## Die Karte, die die Karten-Presse aus mehreren macht (net = SeriesResolver.compress).
+static func compressed_card(net: Array) -> Pack:
+	var pack := _make(TYPE_NUMBER, 1, 0, COMPRESSED_TEXT)
+	pack.display_name = COMPRESSED_NAME
+	pack.compressed = true
+	pack.stamp_net = net.duplicate(true)
 	return pack
 
 ## Schlüssel des Sonderposten-Wurfs, der KEIN Katalysator und kein Operator ist.
@@ -439,7 +432,7 @@ const SHELF_ORDER := [Engraving.CATEGORY_NUMBER, Engraving.CATEGORY_MATERIAL,
 static func pack_belongs(pack: Pack, shelf: String) -> bool:
 	if pack == null:
 		return false
-	if pack.is_catalyst() or pack.is_operator() or pack.blank_id != "":
+	if pack.is_catalyst() or pack.is_operator() or pack.compressed:
 		return shelf == SHELF_SPECIAL
 	var fixed := pack.fixed_engraving
 	if fixed != null and Engraving.is_special_id(fixed.id):
@@ -519,20 +512,10 @@ func is_catalyst() -> bool:
 func is_multiplier() -> bool:
 	return not is_catalyst() and not is_operator() and StampNet.is_factor_net(stamp_net)
 
-## Ein ROHLING - das Ziel des Verdichtens, solange sein Netz noch leer ist? Gefüllt
-## ist er eine gewöhnliche Kassette (StampNet.is_blank fragt das NETZ, dies die KARTE).
-func is_blank_card() -> bool:
-	return blank_id != "" and StampNet.is_blank(stamp_net)
-
-## Eine VERDICHTETE Karte - ein Rohling, der sein Netz schon bekommen hat. Sie bleibt
-## im Sonderbestand: ihr Inhalt stammt aus mehreren Sorten, sie hat keine eigene.
+## Eine VERDICHTETE Karte liegt im Sonderbestand (ihr Inhalt stammt aus mehreren Sorten),
+## trägt Stahlblau und taugt nicht als Futter einer weiteren Pressung.
 func is_compressed() -> bool:
-	return blank_id != "" and not StampNet.is_blank(stamp_net)
-
-## AUS EINEM ROHLING - leer oder schon verdichtet. Beide tragen das Stahlblau, und
-## beide taugen nicht als Futter: ein Rohling verdichtet nicht in den nächsten.
-func from_blank() -> bool:
-	return blank_id != ""
+	return compressed
 
 ## Eine Operator-Kassette? Ihr Netz trägt genau eine Rechen-Zelle.
 func is_operator() -> bool:

@@ -143,16 +143,15 @@ func test_cell_info_names_its_owner() -> void:
 ## RUHE ist der NÄCHSTE SCHRITT, nie leer.
 func test_idle_info_names_the_next_step() -> void:
 	var cases := [
-		[false, false, false, false, "", WorkshopInfoView.STEP_DIE_FIRST],
-		[true, false, false, false, "", WorkshopInfoView.STEP_CARD],
-		[false, true, false, false, "", WorkshopInfoView.STEP_DIE],
-		[true, true, false, false, "", WorkshopInfoView.STEP_READY],
-		[true, true, true, false, "", WorkshopInfoView.STEP_SPENT],
-		[true, true, false, false, "Nur Katalysatoren.", "Nur Katalysatoren."],
-		[false, false, false, true, "", WorkshopInfoView.PACKING_BODY],
+		[false, false, false, "", WorkshopInfoView.STEP_DIE_FIRST],
+		[true, false, false, "", WorkshopInfoView.STEP_CARD],
+		[false, true, false, "", WorkshopInfoView.STEP_DIE],
+		[true, true, false, "", WorkshopInfoView.STEP_READY],
+		[true, true, true, "", WorkshopInfoView.STEP_SPENT],
+		[true, true, false, "Nur Katalysatoren.", "Nur Katalysatoren."],
 	]
 	for case: Array in cases:
-		var info := WorkshopInfoView.idle_info(case[0], case[1], case[2], case[3], case[4])
+		var info := WorkshopInfoView.idle_info(case[0], case[1], case[2], case[3])
 		assert_eq(String(info["title"]), WorkshopInfoView.IDLE_TITLE)
-		assert_eq(String(info["body"]), String(case[5]), str(case))
+		assert_eq(String(info["body"]), String(case[4]), str(case))
 		assert_ne(String(info["body"]), "", "nie leer")

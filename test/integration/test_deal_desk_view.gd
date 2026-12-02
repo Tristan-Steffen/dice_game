@@ -207,3 +207,32 @@ func test_reset_clears_everything() -> void:
 	assert_eq(view.selected(), -1)
 	assert_true(view.pin_of(0).is_empty())
 	assert_null(view.run)
+
+## Die AUSKUNFT unter den Knöpfen: Netz-Seite vor Stempel-Zelle der Seite vor Karten-Zelle.
+func test_the_info_card_explains_the_cell_under_the_pointer() -> void:
+	var rune_id: String = Rune.all()[0].id
+	_open_with([BossStamp.make(BossStamp.PAAR, [StampNet.value_cell(6), StampNet.rune_cell(rune_id)])])
+	view.select(0)
+	var page := view.focus_rect()
+	assert_true(page.encloses(view.info_rect()), "die Auskunft liegt im Rahmen")
+	assert_false(view.info_rect().intersects(view.net_rect()))
+	assert_false(view.info_rect().intersects(view.stamp_rect()))
+	assert_string_contains(view.info_card().shown_key(), "+6", "ohne Zeiger spricht die Griff-Zelle")
+	var stamp := view.find_child("Stamp", true, false) as Control
+	var tile := stamp.find_child("Cell_0", false, false) as Control
+	view.hover_at(stamp.position + tile.position + tile.size * 0.5)
+	assert_string_contains(view.info_card().shown_key(), "+6", "die Augen-Zelle nennt ihren Zuwachs")
+	view.hover_at(Vector2(-10, -10))
+	assert_ne(view.info_card().shown_key(), "", "die Auskunft steht immer")
+	view.set_card_cell(run.route_view_state()["cards"][0]["stamp"]["cells"][1])
+	assert_string_contains(view.info_card().shown_key(), rune_id, "eine Karten-Zelle der Grube")
+	view.hover_at(view.cell_rect(0).get_center())
+	assert_true(view.info_card().shown_key().begins_with("7|"), "die Netz-Seite, wie sie nach dem Stempel wäre")
+
+func test_the_info_card_stands_without_a_choice_and_shows_the_pinned_side() -> void:
+	_open_with([BossStamp.make(BossStamp.PUNKT, [StampNet.value_cell(4)])])
+	assert_ne(view.info_card().shown_key(), "", "ohne Wahl stehen leere Fächer")
+	view.select(0)
+	view.click_at(view.cell_rect(2).get_center())
+	view.hover_at(Vector2(-10, -10))
+	assert_true(view.info_card().shown_key().begins_with("5|"), "die angeheftete Seite nach dem Stempel")
