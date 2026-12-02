@@ -175,3 +175,21 @@ func test_names_and_info_never_tell_the_contents() -> void:
 func test_bargain_hunter_works_on_packs() -> void:
 	var ids: Array[String] = [Charm.BARGAIN_HUNTER]
 	assert_eq(CharmEffects.pack_price(20, "", ids), 14, "30 % weniger")
+
+## Die Debug-Lieferung würfelt bei hohem Glück: je Sorte die verlangte Zahl, und
+## deutlich mehr große Karten als bei Glück 0.
+func test_debug_cards_roll_at_the_given_luck() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var cards := GameRun.debug_cards(60, 35, rng)
+	assert_eq(cards.size(), 180)
+	var big := 0
+	for card in cards:
+		if card.tier > Pack.TIER_NORMAL:
+			big += 1
+	rng.seed = 7
+	var low := 0
+	for card in GameRun.debug_cards(60, 0, rng):
+		if card.tier > Pack.TIER_NORMAL:
+			low += 1
+	assert_gt(big, low)

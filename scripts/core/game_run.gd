@@ -592,9 +592,27 @@ const MULTIPLIER_CHANCE_STEP := 0.02
 const MULTIPLIER_CHANCE_CAP := 0.25
 
 func shop_multiplier_chance() -> float:
-	var chance := MULTIPLIER_CHANCE_BASE \
-		+ MULTIPLIER_CHANCE_STEP * float(maxi(shop_tier() - 1, 0))
+	return multiplier_chance_at(shop_tier())
+
+static func multiplier_chance_at(tier: int) -> float:
+	var chance := MULTIPLIER_CHANCE_BASE + MULTIPLIER_CHANCE_STEP * float(maxi(tier - 1, 0))
 	return minf(chance, MULTIPLIER_CHANCE_CAP)
+
+## Debug-Lieferung: count Regal-Karten je Sorte (Zahl, Material, Rune), gewürfelt wie
+## aus Laden-Paketen bei at_luck Glück - Güte, Kartengröße und Multiplikator-Chance
+## der Stufe, die dieses Glück ergäbe. Bucht nichts.
+static func debug_cards(count: int, at_luck: int,
+		rng: RandomNumberGenerator = null) -> Array[Pack]:
+	var tier := clampi(1 + at_luck / LUCK_PER_TIER, 1, TIER_MAX)
+	var qualities := DicePack.shop_quality_weights(tier)
+	var chance := multiplier_chance_at(tier)
+	var out: Array[Pack] = []
+	for sort in [CardPack.SORT_NUMBER, CardPack.SORT_MATERIAL, CardPack.SORT_RUNE]:
+		for i in count:
+			var pack := CardPack.make(sort, CardPack.SIZE_NORMAL,
+				CardPack._pick_index(qualities, rng))
+			out.append(pack.front_card(chance, rng))
+	return out
 
 ## Kauf aus der Chip-Schale: bezahlt und SOFORT einzusetzen - pending_dice ist kein
 ## Zwischenlager, sondern die Strecke bis zum Raster (scene_root erzwingt die Wahl,
@@ -3396,6 +3414,12 @@ func stage_scale() -> float:
 		return MAINS_HUM_SCALE
 	return 2.0
 
+## Dasselbe für den POINTER: er kopiert eine ganze Seite, darum fast immer nur ein Pfeil.
+const SECRET_POINTER_GRADES := [
+	{"cells": 1, "price": 3, "weight": 12},
+	{"cells": 2, "price": 5, "weight": 4},
+	{"cells": 3, "price": 7, "weight": 1},
+]
 ## Kumulative Punktschwelle zum ABSCHLUSS der Stufe (Summe der Stufengrößen);
 ## bei ×2 und ohne Aufschlag ergibt das die alten 150, 450, 1050, 2250, 4650.
 func cumulative_threshold(stage: int) -> int:
@@ -3801,33 +3825,30 @@ func _secret_engraving_offer() -> Dictionary:
 		if offer[OFFER_KIND] == KIND_ENGRAVING:
 			var shown: Pack = offer[OFFER_ITEM]
 			listed.append(shown.fixed_engraving.id)
-	var pool: Array[Engraving] = []
-	var all_specials: Array[Engraving] = []
-	for engraving in Engraving.all():
-		if not Engraving.is_special_id(engraving.id):
-			continue
-		all_specials.append(engraving)
-		if not listed.has(engraving.id):
-			pool.append(engraving)
-	if pool.is_empty():
-		pool = all_specials
+	var pool: Array = []
+	for id in Engraving.SPECIAL_IDS:
+		if not listed.has(id):
+			pool.append(id)
 	# Das Netz wird HIER gewürfelt, nicht beim Kauf: gekauft wird, was ausliegt.
-	var grade := _roll_special_grade()
-	var card := Pack.fixed_engraving_pack(pool.pick_random(), 1, 0, null, int(grade["cells"]))
+	var engraving := Engraving.by_id(Engraving.roll_special_id(pool))
+	var grades := SECRET_POINTER_GRADES if engraving.id == Engraving.POINTER \
+		else SECRET_SPECIAL_GRADES
+	var grade := _roll_special_grade(grades)
+	var card := Pack.fixed_engraving_pack(engraving, 1, 0, null, int(grade["cells"]))
 	return _secret_offer(KIND_ENGRAVING, card, int(grade["price"]))
 
-## Gewichteter Griff in SECRET_SPECIAL_GRADES - die stärkste Karte ist der Fund,
+## Gewichteter Griff in eine Grad-Tabelle - die stärkste Karte ist der Fund,
 ## nicht der Regelfall.
-func _roll_special_grade() -> Dictionary:
+func _roll_special_grade(grades: Array = SECRET_SPECIAL_GRADES) -> Dictionary:
 	var total := 0
-	for grade: Dictionary in SECRET_SPECIAL_GRADES:
+	for grade: Dictionary in grades:
 		total += int(grade["weight"])
 	var pick := randi() % maxi(total, 1)
-	for grade: Dictionary in SECRET_SPECIAL_GRADES:
+	for grade: Dictionary in grades:
 		pick -= int(grade["weight"])
 		if pick < 0:
 			return grade
-	return SECRET_SPECIAL_GRADES[0]
+	return grades[0]
 
 func _secret_offer(kind: String, item: Resource, price: int) -> Dictionary:
 	return {OFFER_KIND: kind, OFFER_ITEM: item, OFFER_PRICE: price, OFFER_SOLD: false}

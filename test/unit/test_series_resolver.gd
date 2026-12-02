@@ -156,94 +156,106 @@ func test_a_rune_the_die_already_carries_is_no_change() -> void:
 func _pointer(from: int, to: int) -> Array:
 	return _net({from: StampNet.pointer_cell(to)})
 
-func test_a_pointer_copies_the_sum_and_overwrites_the_target() -> void:
+## Die KOPIE nimmt die GANZE Seite: Grundaugen samt Serien-Summe.
+func test_a_pointer_copies_the_whole_face_value() -> void:
 	var out := _resolve([_net({0: StampNet.value_cell(6), 1: StampNet.value_cell(4)}),
 		_pointer(0, 1)], _die())
-	assert_eq(int(out["bonus"][1]), 6, "die Kopie überdeckt")
-	assert_eq(int(out["bonus"][0]), 6, "kopiert, nicht verschoben")
-	assert_eq(int(out["faces_after"][1]), 8, "2 + 6")
+	assert_eq(int(out["faces_after"][1]), 7, "1 + 6 der Quelle, die +4 sind überdeckt")
+	assert_eq(int(out["faces_after"][0]), 7, "kopiert, nicht verschoben")
 	assert_eq(Array(out["copies"]), [{"card": 1, "from": 0, "to": 1}])
 
-func test_the_soldering_iron_adds_the_copied_sum() -> void:
+func test_the_user_example_copies_100k_onto_a_plain_25() -> void:
+	var die := _die([100000, 25, 3, 4, 5, 6])
+	die.set_face_material(0, DieMaterial.GOLD)
+	die.dope(0)
+	die.set_rune(0, Rune.AFTERGLOW)
+	var out := _resolve([_pointer(0, 1)], die)
+	assert_eq(int(out["faces_after"][1]), 100000)
+	assert_eq(String(out["materials"][1]), DieMaterial.GOLD)
+	assert_true(bool(out["doped"][1]))
+	assert_eq(Array(out["runes"][1]), [Rune.AFTERGLOW])
+	assert_true((out["fizzled"] as Array).is_empty())
+
+func test_the_soldering_iron_adds_the_whole_face_value() -> void:
 	var out := _resolve([_net({0: StampNet.value_cell(6), 1: StampNet.value_cell(4)}),
 		_pointer(0, 1)], _die(), {"pointer_add": true})
-	assert_eq(int(out["bonus"][1]), 10, "4 + 6")
-	assert_eq(int(out["bonus"][0]), 6)
+	assert_eq(int(out["faces_after"][1]), 13, "2 + 4 + (1 + 6)")
 
-func test_the_base_pips_are_never_copied() -> void:
+func test_a_bare_source_still_copies_its_pips() -> void:
 	var out := _resolve([_pointer(0, 1)], _die([5, 2, 3, 4, 5, 6]))
-	assert_eq(int(out["faces_after"][1]), 2, "die 5 der Quelle wandert nicht")
-	assert_eq(String(out["fizzled"][0]["reason"]), SeriesResolver.FIZZLE_EMPTY)
-	assert_true((out["copies"] as Array).is_empty())
+	assert_eq(int(out["faces_after"][1]), 5)
+	assert_true((out["fizzled"] as Array).is_empty())
 
-func test_a_material_of_the_die_itself_is_not_copied() -> void:
+func test_the_dies_own_material_is_copied_too() -> void:
 	var die := _die()
 	die.set_face_material(0, DieMaterial.GOLD)
 	var out := _resolve([_pointer(0, 1)], die)
-	assert_eq(String(out["materials"][1]), "")
-	assert_eq(String(out["fizzled"][0]["reason"]), SeriesResolver.FIZZLE_EMPTY)
+	assert_eq(String(out["materials"][1]), DieMaterial.GOLD)
+	assert_false(bool(out["doped"][1]))
 
-func test_a_copied_material_on_its_own_kind_dopes() -> void:
+func test_a_copied_material_takes_the_sources_state_not_a_dope() -> void:
 	var die := _die()
 	die.set_face_material(1, DieMaterial.RUBY)
 	var out := _resolve([_net({0: StampNet.material_cell(DieMaterial.RUBY)}),
 		_pointer(0, 1)], die)
 	assert_eq(String(out["materials"][1]), DieMaterial.RUBY)
-	assert_true(bool(out["doped"][1]))
-	assert_false(bool(out["doped"][0]), "die Quelle bleibt unveredelt")
+	assert_false(bool(out["doped"][1]), "eine Kopie ist eine Kopie, keine zweite Schicht")
 
-func test_the_burn_in_blocks_a_copied_material() -> void:
-	var die := _die()
+func test_the_burn_in_blocks_a_copied_material_and_shrinking() -> void:
+	var die := _die([1, 9, 3, 4, 5, 6])
 	die.set_face_material(1, DieMaterial.GLASS)
 	die.set_rune(1, Rune.BURN_IN)
 	var out := _resolve([_net({0: StampNet.material_cell(DieMaterial.GOLD)}),
 		_pointer(0, 1)], die)
 	assert_eq(String(out["materials"][1]), "")
 	assert_eq(String(out["fizzled"][0]["reason"]), SeriesResolver.FIZZLE_BURNED)
+	assert_eq(int(out["faces_after"][1]), 9, "Einbrand schrumpft nie")
 
-func test_a_pointer_copies_the_runes_the_series_set() -> void:
+func test_a_pointer_copies_the_runes() -> void:
 	var out := _resolve([_net({0: StampNet.rune_cell(Rune.AFTERGLOW)}),
 		_pointer(0, 1)], _die())
 	assert_eq(Array(out["runes"][1]), [Rune.AFTERGLOW])
 	assert_eq(Array(out["runes"][0]), [Rune.AFTERGLOW])
 
-func test_a_pointer_copies_the_dope_onto_the_targets_own_material() -> void:
+func test_a_pointer_copies_the_dope_with_the_sources_material() -> void:
 	var die := _die()
 	die.set_face_material(0, DieMaterial.BONE)
 	die.set_face_material(1, DieMaterial.AMBER)
 	var out := _resolve([_net({0: StampNet.dope_cell()}), _pointer(0, 1)], die)
-	assert_true(bool(out["doped"][1]), "die Veredelung wandert")
-	assert_eq(String(out["materials"][1]), "", "das Würfel-Material der Quelle nicht")
+	assert_eq(String(out["materials"][1]), DieMaterial.BONE)
+	assert_true(bool(out["doped"][1]))
 	assert_true((out["fizzled"] as Array).is_empty())
 
-func test_an_empty_channel_does_not_overwrite() -> void:
-	var out := _resolve([_net({0: StampNet.material_cell(DieMaterial.GOLD),
-		1: StampNet.value_cell(4)}), _pointer(0, 1)], _die())
-	assert_eq(int(out["bonus"][1]), 4, "A trägt keine Zahl, B behält seine")
-	assert_eq(String(out["materials"][1]), DieMaterial.GOLD)
+func test_what_the_source_lacks_stays_on_the_target() -> void:
+	var die := _die()
+	die.set_face_material(1, DieMaterial.GOLD)
+	die.set_rune(1, Rune.AFTERGLOW)
+	var out := _resolve([_pointer(0, 1)], die)
+	assert_eq(String(out["materials"][1]), "", "kein Material der Quelle - Gold bleibt")
+	assert_true(Array(out["runes"][1]).is_empty(), "die Rune des Ziels bleibt")
 
 ## Über Etagen hinweg ist die Reihenfolge das Puzzle.
 func test_pointer_before_or_after_the_doubler_differs() -> void:
 	var value := _net({0: StampNet.value_cell(3)})
 	var doubler := _net({0: StampNet.operator_cell(StampNet.OP_DOUBLER)})
 	var early := _resolve([value, _pointer(0, 1), doubler], _die())
-	assert_eq(int(early["bonus"][1]), 3)
+	assert_eq(int(early["faces_after"][1]), 4)
 	assert_eq(int(early["bonus"][0]), 6)
 	var late := _resolve([value, doubler, _pointer(0, 1)], _die())
-	assert_eq(int(late["bonus"][1]), 6)
+	assert_eq(int(late["faces_after"][1]), 7)
 
 ## Innerhalb EINER Karte keine Ketten: B→C kopiert den alten Stand von B.
 func test_pointers_of_one_card_read_the_state_before_the_card() -> void:
 	var out := _resolve([_net({0: StampNet.value_cell(5), 1: StampNet.value_cell(2)}),
 		_net({0: StampNet.pointer_cell(1), 1: StampNet.pointer_cell(2)})], _die())
-	assert_eq(int(out["bonus"][1]), 5)
-	assert_eq(int(out["bonus"][2]), 2, "der alte Stand von B, nicht die Kopie")
+	assert_eq(int(out["faces_after"][1]), 6)
+	assert_eq(int(out["faces_after"][2]), 4, "der alte Stand von B, nicht die Kopie")
 
 func test_pointers_write_after_the_other_cells_of_their_card() -> void:
 	var cards := [_net({0: StampNet.value_cell(5)}),
 		_net({0: StampNet.pointer_cell(1), 1: StampNet.value_cell(7)})]
-	assert_eq(int(_resolve(cards, _die())["bonus"][1]), 5, "die Kopie überdeckt die +7")
-	assert_eq(int(_resolve(cards, _die(), {"pointer_add": true})["bonus"][1]), 12)
+	assert_eq(int(_resolve(cards, _die())["faces_after"][1]), 6, "die Kopie überdeckt die +7")
+	assert_eq(int(_resolve(cards, _die(), {"pointer_add": true})["faces_after"][1]), 15)
 
 func test_a_pointer_to_the_opposite_face_fizzles() -> void:
 	var out := _resolve([_net({0: StampNet.value_cell(3)}),

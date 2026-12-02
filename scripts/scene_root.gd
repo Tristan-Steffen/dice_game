@@ -338,6 +338,8 @@ var test_materials_enabled: bool = false
 
 ## Dritter Testmodus, kein Schalter sondern eine LIEFERUNG: je Datenkarten-Sorte
 ## außer den Würfel-Paketen ein voller Stapel ins Regal, damit die Presse ohne
+## Die Testlieferung würfelt, als stünde das Glück hier - sonst taugt sie nicht zum Testen.
+const TEST_PACK_LUCK := 35
 ## Einkaufsrunden geprüft werden kann.
 var test_engravings_button: Button
 const TEST_PACK_COUNT := 20
@@ -15248,11 +15250,8 @@ func _refresh_test_materials_button() -> void:
 func _on_test_engravings_pressed() -> void:
 	if run == null:
 		return
-	var delivery: Array[Pack] = []
+	var delivery: Array[Pack] = GameRun.debug_cards(TEST_PACK_COUNT, TEST_PACK_LUCK)
 	for i in TEST_PACK_COUNT:
-		delivery.append(Pack.number_pack())
-		delivery.append(Pack.material_pack())
-		delivery.append(Pack.dice_mod_pack())
 		for special_id in Engraving.SPECIAL_IDS:
 			var special := Engraving.by_id(String(special_id))
 			if special != null:

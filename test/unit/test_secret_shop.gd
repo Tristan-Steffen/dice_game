@@ -440,7 +440,7 @@ func test_buying_a_charm_spends_energy_and_docks_it() -> void:
 ## Stärke und Preis eines Angebots stammen aus DERSELBEN Zeile der Tabelle - eine
 ## Vierer-Karte zum Zweier-Preis wäre ein stiller Fehler.
 func _is_grade_price(price: int, cells: int) -> bool:
-	for grade: Dictionary in GameRun.SECRET_SPECIAL_GRADES:
+	for grade: Dictionary in GameRun.SECRET_SPECIAL_GRADES + GameRun.SECRET_POINTER_GRADES:
 		if int(grade["cells"]) == cells and int(grade["price"]) == price:
 			return true
 	return false
@@ -459,10 +459,25 @@ func test_buying_a_special_engraving_stocks_one_strong_card() -> void:
 	var pack: Pack = run.owned_packs[0]
 	assert_eq(pack, shown, "gekauft wird die Karte, die ausliegt - samt ihrem Netz")
 	assert_eq(pack.count, 1)
-	assert_gt(StampNet.filled_count(pack.stamp_net), 1, "und sie ist STARK: mehrere Zellen")
+	if pack.fixed_engraving.id != Engraving.POINTER:
+		assert_gt(StampNet.filled_count(pack.stamp_net), 1, "und sie ist STARK: mehrere Zellen")
+
+## Der Pointer kopiert eine ganze Seite: selten, und fast immer nur EIN Pfeil.
+func test_pointer_is_rare_and_mostly_single_arrow() -> void:
+	assert_lt(int(Engraving.SPECIAL_WEIGHTS[Engraving.POINTER]),
+		int(Engraving.SPECIAL_WEIGHTS[Engraving.DOPING]))
+	var single: Dictionary = GameRun.SECRET_POINTER_GRADES[0]
+	assert_eq(int(single["cells"]), 1)
+	for grade: Dictionary in GameRun.SECRET_POINTER_GRADES.slice(1):
+		assert_lt(int(grade["weight"]), int(single["weight"]))
+	var pointers := 0
+	for i in 400:
+		if Engraving.roll_special_id() == Engraving.POINTER:
+			pointers += 1
+	assert_lt(pointers, 100, "deutlich seltener als die Veredelung")
 
 func test_every_grade_is_one_card_with_distinct_faces() -> void:
-	for grade: Dictionary in GameRun.SECRET_SPECIAL_GRADES:
+	for grade: Dictionary in GameRun.SECRET_SPECIAL_GRADES + GameRun.SECRET_POINTER_GRADES:
 		for engraving in [Engraving.pointer_engraving(), Engraving.doping()]:
 			var card := Pack.fixed_engraving_pack(engraving, 1, 0, null, int(grade["cells"]))
 			assert_eq(StampNet.filled_count(card.stamp_net), int(grade["cells"]),

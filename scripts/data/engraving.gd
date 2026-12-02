@@ -34,6 +34,23 @@ const SPECIAL_IDS := [POINTER, DOPING]
 static func is_special_id(engraving_id: String) -> bool:
 	return SPECIAL_IDS.has(engraving_id)
 
+## Ziehgewichte der Sonderposten: der Pointer kopiert eine ganze Seite und ist darum
+## der seltene Fund (Spieler-Entscheid 2026-12-02).
+const SPECIAL_WEIGHTS := {POINTER: 1, DOPING: 8}
+
+## Gewichteter Griff unter den Sonderposten-ids (leer = alle).
+static func roll_special_id(among: Array = []) -> String:
+	var pool: Array = among if not among.is_empty() else SPECIAL_IDS
+	var total := 0
+	for id in pool:
+		total += int(SPECIAL_WEIGHTS.get(id, 1))
+	var pick := randi() % maxi(total, 1)
+	for id in pool:
+		pick -= int(SPECIAL_WEIGHTS.get(id, 1))
+		if pick < 0:
+			return String(id)
+	return String(pool[0])
+
 ## Die drei käuflichen/ziehbaren Kategorien.
 const CATEGORIES := [CATEGORY_NUMBER, CATEGORY_MATERIAL, CATEGORY_DICE]
 
@@ -105,7 +122,7 @@ static func is_rune_id(engraving_id: String) -> bool:
 
 ## Pointer: die Netz-Zelle, die den Serien-Stand ihrer Seite auf die Nachbarseite kopiert.
 static func pointer_engraving() -> Engraving:
-	return _make(POINTER, "Pointer", "Kopiert beim Prägen alles, was die Serie bis hierhin auf diese Seite gelegt hat (Zahl, Material, Runen, Veredelung - nie die Grundaugen), auf die Nachbarseite, auf die er zeigt. Die Kopie überdeckt.", Rarity.EPIC, CATEGORY_DICE)
+	return _make(POINTER, "Pointer", "Kopiert beim Prägen die ganze Seite, wie sie bis hierhin steht (Augenzahl, Material samt Veredelung, Runen), auf die Nachbarseite, auf die er zeigt. Die Kopie überdeckt.", Rarity.EPIC, CATEGORY_DICE)
 
 ## Veredelung: die einzige Material-Gravur, die selbst kein Material belegt - sie
 ## sättigt eins, das schon auf der Seite liegt.

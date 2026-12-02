@@ -181,7 +181,7 @@ func test_the_sum_net_shows_a_copy_as_its_result() -> void:
 func test_an_empty_source_names_its_fizzle() -> void:
 	var pointer := StampNet.empty_net()
 	pointer[0] = StampNet.pointer_cell(1)
-	net.projection = SeriesResolver.resolve([pointer], die)
+	net.projection = SeriesResolver.resolve([pointer], null)
 	_build()
 	assert_eq(net.hint_for_face(0), "verpufft: Ursprungsseite trägt noch nichts")
 

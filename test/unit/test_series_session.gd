@@ -116,17 +116,20 @@ func test_the_soldering_iron_preview_matches_the_booking() -> void:
 	var pointer := _card({0: StampNet.pointer_cell(1)})
 	var die := _die()
 	var uids := _uids([values, pointer])
+	var copied := int(die.faces[0]) + 6
 	var preview := run.resolve_series(uids, die)
-	assert_eq(int(preview["bonus"][1]), 10, "dazugelötet: 4 + 6")
+	assert_eq(int(preview["bonus"][1]), 4 + copied, "dazugelötet: 4 + die ganze Seite 0")
 	var before := int(die.faces[1])
 	var booked: Dictionary = run.apply_series(uids, die, _rng(1))["projection"]
 	assert_eq(booked["bonus"], preview["bonus"], "Vorschau == Buchung")
-	assert_eq(int(die.faces[1]), before + 10)
+	assert_eq(int(die.faces[1]), before + 4 + copied)
 
 func test_without_the_soldering_iron_the_copy_overwrites() -> void:
 	var values := _card({0: StampNet.value_cell(6), 1: StampNet.value_cell(4)})
 	var pointer := _card({0: StampNet.pointer_cell(1)})
-	assert_eq(int(run.resolve_series(_uids([values, pointer]), _die())["bonus"][1]), 6)
+	var die := _die()
+	assert_eq(int(run.resolve_series(_uids([values, pointer]), die)["faces_after"][1]),
+		int(die.faces[0]) + 6)
 	assert_false(bool(run.series_terms([] as Array[Pack])["pointer_add"]))
 
 func test_the_double_material_lands_doped_on_the_die() -> void:

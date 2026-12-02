@@ -382,7 +382,7 @@ static func roll_special_pack() -> Pack:
 ## Sonderposten VERSPRICHT (Füllhorn, Reinraum): dort ist "ein Sonderposten" die
 ## Zusage, und eine Katalysator-Kassette hielte sie nicht.
 static func roll_special_engraving_pack() -> Pack:
-	var special := Engraving.by_id(String(Engraving.SPECIAL_IDS.pick_random()))
+	var special := Engraving.by_id(Engraving.roll_special_id())
 	if special == null:
 		return roll_engraving_pack()
 	return fixed_engraving_pack(special, ENGRAVING_PACK_COUNT, SPECIAL_PRICE)

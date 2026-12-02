@@ -14,7 +14,7 @@ extends RefCounted
 ##              dasselbe Material auf dieselbe Seite projiziert VEREDELT.
 ##  - Rune:     die spätere gewinnt; ein Duplikat weicht in einen freien Slot aus.
 ##  - Veredelung: eigene Zelle; auf illegalen Zielen verpufft sie.
-##  - Pointer: KOPIERT den Serien-Stand seiner Seite (nie die Grundaugen) auf die
+##  - Pointer: KOPIERT die ganze Seite (Augen, Material, Runen) auf die
 ##             Nachbarseite, überdeckend; alle Pointer einer Karte lesen den Stand
 ##             VOR der Karte und schreiben NACH ihren übrigen Zellen.
 ## Operatoren wirken NUR im Zahl-Kanal.
@@ -169,8 +169,9 @@ static func _snapshot(out: Dictionary, rune_slots_state: Array) -> Dictionary:
 		"materials": (out["materials"] as Array[String]).duplicate(),
 		"doped": (out["doped"] as Array[bool]).duplicate(), "runes": runes}
 
-## DIE KOPIE: der Serien-Stand von from_face (aus dem Schnappschuss) läuft als
-## synthetische Zellen auf to_face - ein leerer Kanal überschreibt nichts.
+## DIE KOPIE (Spieler-Entscheid 2026-12-02): die GANZE Seite from_face, wie sie im
+## Schnappschuss steht - Augenzahl samt Grundaugen, Material samt Veredelung, Runen -
+## landet auf to_face. Was from_face nicht trägt, bleibt auf to_face stehen.
 static func _copy_face(out: Dictionary, rune_slots_state: Array, before: Dictionary,
 		die: DieDefinition, slots: int, card: int, from_face: int, to_face: int,
 		pointer_add: bool) -> void:
@@ -178,33 +179,43 @@ static func _copy_face(out: Dictionary, rune_slots_state: Array, before: Diction
 	if not DieDefinition.adjacent_faces(from_face).has(to_face):
 		fizzled.append(_fizzle(card, from_face, FIZZLE_POINTER))
 		return
-	var value := int(before["bonus"][from_face])
-	var material := String(before["materials"][from_face])
-	var dope := bool(before["doped"][from_face])
-	var runes := _rune_changes(die, before["runes"], from_face, slots)
-	if value == 0 and material == "" and not dope and runes.is_empty():
+	var before_materials: Array[String] = before["materials"]
+	var material := _material_on(die, before_materials, from_face)
+	var dope := material != "" and _doped_on(die, before_materials, before["doped"], from_face)
+	var runes: Array[String] = before["runes"][from_face]
+	var value := _base_of(die, from_face) + int(before["bonus"][from_face])
+	if die == null and value == 0 and material == "" and runes.all(func(r): return r == ""):
 		fizzled.append(_fizzle(card, from_face, FIZZLE_EMPTY))
 		return
-	if value != 0:
-		var bonus: Array[int] = out["bonus"]
-		var factors: Array[int] = out["factors"]
-		if pointer_add:
-			bonus[to_face] += value  # Lötkolben: die Zahl wird dazugelötet
-		else:
-			bonus[to_face] = value
-			factors[to_face] = int(before["factors"][from_face])
-	var doped: Array[bool] = out["doped"]
+	var bonus: Array[int] = out["bonus"]
+	var factors: Array[int] = out["factors"]
+	if pointer_add:
+		bonus[to_face] += value  # Lötkolben: die ganze Zahl wird dazugelötet
+	else:
+		var target := value
+		if _burned(die, to_face):
+			target = maxi(target, _base_of(die, to_face) + bonus[to_face])  # Einbrand schrumpft nie
+		bonus[to_face] = target - _base_of(die, to_face)
+		factors[to_face] = int(before["factors"][from_face])
 	if material != "":
-		_apply_cell(out, rune_slots_state, die, slots, card, to_face,
-			StampNet.material_cell(material))
-	# Hat schon dasselbe Material veredelt, braucht die Kopie keine zweite Veredelung.
-	if dope and not (material != "" and doped[to_face]):
-		_apply_cell(out, rune_slots_state, die, slots, card, to_face, StampNet.dope_cell())
-	for rune in runes:
-		if rune != "":
-			_place_rune(rune_slots_state, to_face, rune, slots)
+		var materials: Array[String] = out["materials"]
+		var doped: Array[bool] = out["doped"]
+		if _burned(die, to_face) and _material_on(die, materials, to_face) != "":
+			fizzled.append(_fizzle(card, to_face, FIZZLE_BURNED))
+		else:
+			materials[to_face] = material
+			doped[to_face] = dope
+	var target_runes: Array[String] = rune_slots_state[to_face]
+	for slot in mini(slots, runes.size()):
+		if runes[slot] != "":
+			target_runes[slot] = runes[slot]
 	var copies: Array[Dictionary] = out["copies"]
 	copies.append({"card": card, "from": from_face, "to": to_face})
+
+static func _base_of(die: DieDefinition, face: int) -> int:
+	if die != null and face < die.faces.size():
+		return int(die.faces[face])
+	return 0
 
 ## DIE VERDICHTUNG (Spieler-Entscheide 2026-10-26): mehrere Netze werden zu EINEM
 ## neuen Netz aus verdichteten Zellen. Sie ist bewusst eine ANDERE Rechnung als das
