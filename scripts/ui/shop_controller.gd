@@ -97,21 +97,8 @@ const FLIP_DURATION := 0.25
 ## in table/ - ein Test hält die beiden Zahlen gleich).
 const FLIP_DELAY := 0.4
 
-## Eine aufgeschlagene Doppelseite: bleibt für den ganzen Besuch bestehen -
-## Zurückblättern zeigt exakt diese Seite wieder.
-class MenuSpread:
-	extends RefCounted
-
-	var charm_options: Array[Charm] = []
-	var charm_bought: Array[bool] = []
-	## Die sechs PAKET-PLÄTZE, index-treu: CardPack, DicePack, ModulePack oder die
-	## einzelne Sonder-Karte (Pack). Verkauft = Lücke.
-	var packs: Array[Resource] = []
-	var pack_prices: Array[int] = []
-	var pack_bought: Array[bool] = []
-	## Hat diese Seite schon einmal körperlich gelegen? Genau daran hängt der
-	## Ankunfts-Grad: was noch nie da war, wird gewürfelt, nicht abgerufen.
-	var presented := false
+## Eine aufgeschlagene Doppelseite (die Regel wohnt in ShopStock).
+const MenuSpread := ShopStock.Spread
 
 ## Der laufende Spiellauf (setzt scene_root). Der Shop hört auf money_changed und
 ## packs_changed, damit Kaufbarkeit und Lager-Marke auch bei Änderungen von
@@ -188,12 +175,12 @@ var dice_case_across_px := 0.0:
 		dice_case_across_px = value
 		rebuild_places()
 
-var spreads: Array[MenuSpread] = []
+var spreads: Array[ShopStock.Spread] = []
 var current_spread_index: int = 0
 
 ## Die Seite, die gerade körperlich liegt, und der Grad, in dem die zuletzt gezeigte
 ## Seite dorthin kommt. Reine Anzeige-Buchführung.
-var _standing_spread: MenuSpread = null
+var _standing_spread: ShopStock.Spread = null
 var _vitrine_grade := GRADE_STAND
 ## Welches Paket die Flanke gerade erklärt ("" = keines).
 
@@ -726,23 +713,7 @@ func _buyable(pack: Resource, price: int) -> bool:
 
 ## Der Preis eines Pakets je Art - dieselbe Quelle für Schild und Kauf.
 func _price_of(pack: Resource) -> int:
-	if pack is DicePack:
-		return _dice_pack_price(pack as DicePack)
-	if pack is ModulePack:
-		return run.module_pack_shop_price(pack as ModulePack)
-	return _pack_price(pack)
-
-## Ein Paket der gewürfelten Art (GameRun.LANE_*).
-func _roll_shop_pack(lane: int) -> Resource:
-	match lane:
-		GameRun.LANE_DICE:
-			return DicePack.roll_shop(null, run.shop_dice_pack_quality_weights())
-		GameRun.LANE_MODULES:
-			return ModulePack.roll_shop(null, run.shop_module_pack_grade_weights())
-	var card_pack := CardPack.roll_shop(null, run.shop_card_pack_quality_weights())
-	# Die vorderste Karte steht ab der Auslage fest: sie liegt sichtbar im Paket.
-	card_pack.front_card(run.shop_multiplier_chance())
-	return card_pack
+	return ShopStock.pack_price(run, pack)
 
 # --- Blättern ------------------------------------------------------------------
 
@@ -808,106 +779,9 @@ func _play_flip_animation() -> void:
 
 # --- Doppelseiten bauen --------------------------------------------------------
 
-## Frische Doppelseite: Charms oben, unten die versiegelten Gravur-Pakete des
-## Regals plus die offenen Einzelwürfel der Schale.
-func _build_spread() -> MenuSpread:
-	var spread := MenuSpread.new()
-	# Besitz SPERRT: was im Dock steht, liegt nicht noch einmal aus - wie im
-	# Schwarzmarkt. Nur innerhalb EINER Doppelseite kommt jeder Archetyp ohnehin
-	# höchstens einmal vor (ohne Zurücklegen, erase unten).
-	# Essenz-Charms liegen nur aus, wenn ihre Seele wirklich im Pool steckt -
-	# ohne den Würfel wären sie tote Karten und verdünnten den Topf.
-	var owned := run.owned_charm_ids()
-	var available := _without_owned(
-		Charm.offerable(Charm.all(), run.owned_essence_ids(), run.charm_offer_features()), owned)
-	var common_only := run.shop_common_charms_only()
-	if common_only:
-		available = _common_only(available)
-	var rarity_factors := {}
-	var charm_slots := run.shop_charm_slots()
-	var rarity_tier := 0 if common_only else run.shop_rarity_tier()
-	# Raritäts-Schub: der erste Platz zieht garantiert einen Charm ab der zur Stufe
-	# passenden Mindest-Rarität (Tier 1 ungewöhnlich, 2 selten, 3 legendär) - fällt
-	# auf die nächst-niedrigere Schwelle zurück, falls keiner verfügbar ist.
-	if rarity_tier >= 1 and charm_slots > 0:
-		var premium := _charms_at_least(available, rarity_tier)
-		if not premium.is_empty():
-			var top := Charm.pick_weighted(premium, owned, rarity_factors)
-			spread.charm_options.append(top)
-			available.erase(top)
-	# Kennerblick: so viele Plätze tragen sicher einen legendären Charm.
-	for i in mini(run.shop_guaranteed_legendaries(), charm_slots - spread.charm_options.size()):
-		var legendary := _charms_at_least(available, 3)
-		if legendary.is_empty() or legendary[0].rarity != Charm.RARITY_LEGENDARY:
-			break
-		var gem := Charm.pick_weighted(legendary, owned, rarity_factors)
-		spread.charm_options.append(gem)
-		available.erase(gem)
-	# Restliche Plätze gewichtet nach Rarität und Besitz ziehen, ohne Zurücklegen.
-	while spread.charm_options.size() < charm_slots and not available.is_empty():
-		var pick := Charm.pick_weighted(available, owned, rarity_factors)
-		spread.charm_options.append(pick)
-		available.erase(pick)
-	spread.charm_bought.resize(spread.charm_options.size())
-	spread.charm_bought.fill(false)
-
-	# PAKETE: jeder Platz würfelt seine Art unabhängig; Optionen und Wahlen fallen
-	# erst beim Öffnen.
-	for i in run.shop_pack_places():
-		spread.packs.append(_roll_shop_pack(GameRun.shop_pack_kind_for(randf())))
-	spread.pack_bought.resize(spread.packs.size())
-	spread.pack_bought.fill(false)
-	# Leere Regale: die Plätze bleiben, die hinteren stehen leer - wie verkauft.
-	var offered := mini(run.shop_packs_offered(), spread.packs.size())
-	for i in range(offered, spread.packs.size()):
-		spread.pack_bought[i] = true
-	# Sonderposten ab Stufe SHOP_SPECIAL_TIER: er ERSETZT einen zufälligen belegten Platz.
-	if offered > 0 and randf() < run.shop_special_chance():
-		spread.packs[randi_range(0, offered - 1)] = Pack.roll_special_pack()
-	for pack in spread.packs:
-		spread.pack_prices.append(_price_of(pack))
-
-	return spread
-
-## Ohne die schon besessenen Archetypen. Ein LEERES Ergebnis fällt auf den vollen
-## Topf zurück - ein leerer Platz wäre schlimmer als eine Dublette (dieselbe
-## Erschöpfungs-Regel wie im Schwarzmarkt).
-func _without_owned(pool: Array[Charm], owned: Array[String]) -> Array[Charm]:
-	var out: Array[Charm] = []
-	for charm in pool:
-		if not owned.has(charm.id):
-			out.append(charm)
-	return out if not out.is_empty() else pool
-
-## Nur die gewöhnlichen Charms (Ladenhüter); ein leerer Topf fällt auf den vollen zurück.
-func _common_only(pool: Array[Charm]) -> Array[Charm]:
-	var out: Array[Charm] = []
-	for charm in pool:
-		if charm.rarity == Charm.RARITY_COMMON:
-			out.append(charm)
-	return out if not out.is_empty() else pool
-
-## Charms mit mindestens der zur Raritäts-Stufe passenden Seltenheit; fällt bei
-## leerem Ergebnis schrittweise auf die nächst-niedrigere Schwelle zurück (nie
-## unter "ungewöhnlich").
-func _charms_at_least(pool: Array[Charm], tier: int) -> Array[Charm]:
-	var min_rank := clampi(tier, 1, 3)
-	while min_rank >= 1:
-		var out: Array[Charm] = []
-		for charm in pool:
-			if _charm_rank(charm) >= min_rank:
-				out.append(charm)
-		if not out.is_empty():
-			return out
-		min_rank -= 1
-	return []
-
-func _charm_rank(charm: Charm) -> int:
-	match charm.rarity:
-		Charm.RARITY_LEGENDARY: return 3
-		Charm.RARITY_RARE: return 2
-		Charm.RARITY_UNCOMMON: return 1
-		_: return 0
+## Frische Doppelseite: gewürfelt von ShopStock.
+func _build_spread() -> ShopStock.Spread:
+	return ShopStock.roll(run)
 
 ## Zeigt die aktuelle Doppelseite: Spiegel-Variablen umhängen, Spalten neu
 ## bebauen, Navigation und Kaufbarkeit aktualisieren.
@@ -944,7 +818,7 @@ func _clear_pages() -> void:
 
 ## Baut das CHARM-Regal der Seite: Titel und drei Plätze, je Platz eine Karte
 ## mittig. Die Karte füllt das feste Band - schrumpfen darf die Karte, das Band nie.
-func _rebuild_content(spread: MenuSpread) -> void:
+func _rebuild_content(spread: ShopStock.Spread) -> void:
 	_clear_pages()
 
 	content_root.add_child(_heading_row("CHARMS"))
@@ -1166,23 +1040,8 @@ func _button_box(bg: Color, border: Color) -> StyleBoxFlat:
 
 # --- Käufe ----------------------------------------------------------------------
 
-## Jedes Paket trägt seinen Tabellenpreis; der Schnäppchenjäger zieht davon ab,
-## danach Inflation/Skonto des Hauses. Auch die einzelne Sonder-Karte geht hier durch.
-func _pack_price(pack: Resource) -> int:
-	return run.shop_price(CharmEffects.pack_price(int(pack.get("price")), "", run.charm_ids()))
-
-## Das Würfel-Paket: Schnäppchenjäger, dann die Würfel-Rabatte (Trickdieb, Mengenrabatt).
-func _dice_pack_price(dice_pack: DicePack) -> int:
-	var ids := run.charm_ids()
-	return run.shop_price(CharmEffects.die_price(
-		CharmEffects.pack_price(dice_pack.price, "", ids), ids))
-
-## Der Hausgutschein schenkt den ERSTEN Charm des Blocks - danach zählt
-## wieder der normale Preis samt Inflation/Skonto.
 func _charm_price(charm: Charm) -> int:
-	if run.charm_is_free():
-		return 0
-	return run.shop_price(CharmEffects.charm_price(charm.price, run.charm_ids()))
+	return ShopStock.charm_price(run, charm)
 
 
 ## Kauft den Charm (je einmal). Danach wird die ganze Doppelseite neu bebaut:

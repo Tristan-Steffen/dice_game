@@ -1,0 +1,183 @@
+extends GutTest
+## RoundEngine: die Hand- und Runden-Regeln von scene_root ohne Tisch.
+
+var run: GameRun
+var engine: RoundEngine
+
+func before_each() -> void:
+	run = GameRun.new_run()
+	run.route_offers.clear()  # ohne Auslage greifen die Rundenbeginn-Wirkungen sofort
+	run.money = 0
+	engine = RoundEngine.new(run)
+
+## Pool aus festen Würfeln (alle Seiten gleich) - der Wurf ist dann vorhersagbar.
+func _fixed_pool(values: Array) -> void:
+	var pool: Array[DieDefinition] = []
+	for v in values:
+		pool.append(DieDefinition.fixed(int(v), "fest %d" % int(v)))
+	run.owned_pool = pool
+
+func _slots(list: Array) -> Array[int]:
+	var out: Array[int] = []
+	out.assign(list)
+	return out
+
+func test_first_hand_draws_six_in_pool_order() -> void:
+	engine.begin_round()
+	engine.throw()
+	assert_eq(engine.active.size(), RoundEngine.HAND_SIZE)
+	for i in RoundEngine.HAND_SIZE:
+		assert_same(engine.active[i], run.owned_pool[i], "Platz %d zieht in Pool-Reihenfolge" % i)
+	assert_eq(engine.next_draw_index, RoundEngine.HAND_SIZE)
+
+func test_reroll_draws_only_for_unheld_slots() -> void:
+	_fixed_pool([1, 1, 2, 3, 4, 6, 6, 6, 6, 6, 6, 6, 6, 6])
+	engine.begin_round()
+	engine.throw()
+	var held: Array[DieDefinition] = [engine.active[0], engine.active[1]]
+	var result := engine.throw(_slots([0, 1]))
+	assert_false(result.is_empty(), "der Neuwurf läuft")
+	assert_same(engine.active[0], held[0], "gehalten bleibt liegen")
+	assert_same(engine.active[1], held[1])
+	for i in range(2, 6):
+		assert_same(engine.active[i], run.owned_pool[i + 4], "Platz %d zieht neu" % i)
+	assert_eq(engine.next_draw_index, 10)
+	assert_eq(engine.discarded.size(), 4, "die ersetzten liegen in der Ablage")
+
+func test_reroll_without_improvement_is_a_fumble() -> void:
+	_fixed_pool([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1])
+	engine.begin_round()
+	engine.throw()
+	var result := engine.throw(_slots([0]))
+	assert_true(result["fumble"], "gleicher Rang = Fumble")
+	assert_eq(result["reason"], RoundEngine.REASON_REROLL)
+	assert_eq(run.farkle_count, 1, "GameRun zählt den Fumble")
+	assert_false(engine.has_rolled, "eine neue Hand beginnt")
+
+func test_anchor_forgives_the_first_reroll() -> void:
+	_fixed_pool([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1])
+	run.owned_charms.append(Charm.anchor())
+	engine.begin_round()
+	engine.throw()
+	var result := engine.throw(_slots([0]))
+	assert_false(result["fumble"])
+	assert_true(result["forgiven"])
+	assert_eq(result["reason"], RoundEngine.REASON_ANCHOR)
+	assert_eq(run.farkle_count, 0)
+	assert_true(engine.has_rolled, "die Hand läuft weiter")
+
+func test_dead_hand_on_an_empty_pool_is_a_fumble() -> void:
+	_fixed_pool([1, 3, 5, 7, 9])
+	engine.begin_round()
+	var result := engine.throw()
+	assert_true(result["fumble"])
+	assert_eq(result["reason"], RoundEngine.REASON_DEAD)
+	assert_true(engine.round_over(), "ohne Stapel endet die Runde")
+
+func test_take_books_the_hand_and_discards_every_lying_die() -> void:
+	_fixed_pool([6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6])
+	engine.begin_round()
+	engine.throw()
+	var taken := engine.take(engine.best_selection())
+	assert_gt(int(taken["total"]), 0)
+	assert_eq(engine.hand_total, int(taken["total"]), "die Punkte stehen in GameRun")
+	assert_eq(run.round_points, int(taken["total"]))
+	assert_eq(engine.discarded.size(), 6, "alle liegenden Würfel sind abgelegt")
+	assert_true(engine.visible_slots().is_empty())
+	assert_eq(engine.hands_taken, 1)
+
+func test_take_of_a_non_scoring_selection_books_nothing() -> void:
+	_fixed_pool([1, 3, 5, 7, 9, 2, 4, 6, 8, 10, 1, 3])
+	engine.begin_round()
+	engine.throw()
+	assert_true(engine.take(_slots([0])).is_empty())
+	assert_eq(engine.hand_total, 0)
+
+func test_round_ends_on_an_empty_pool() -> void:
+	_fixed_pool([6, 6, 6, 6, 6, 6])
+	engine.begin_round()
+	engine.throw()
+	engine.take(engine.best_selection())
+	assert_true(engine.round_over())
+
+func test_round_ends_on_a_full_overcharge() -> void:
+	_fixed_pool([6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6])
+	run.round_goal = 5
+	engine.begin_round()
+	engine.throw()
+	engine.take(engine.best_selection())
+	assert_eq(run.stages_cleared(engine.hand_total), run.max_overcharge_stages())
+	assert_true(engine.round_over())
+
+func test_round_ends_at_the_hand_cap() -> void:
+	_fixed_pool([6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6])
+	run.round_goal = 1000000
+	engine.begin_round()
+	engine.hands_taken = run.max_hands_this_round() - 1
+	engine.throw()
+	engine.take(engine.best_selection())
+	assert_true(engine.round_over())
+
+func test_finish_with_no_stage_loses() -> void:
+	engine.begin_round()
+	var money := run.money
+	var result := engine.finish_round()
+	assert_false(result["won"])
+	assert_eq(result["stages"], 0)
+	assert_eq(run.money, money, "ein verlorener Lauf bucht nichts")
+
+func test_finish_with_a_stage_pays_blind_dice_and_energy() -> void:
+	engine.begin_round()
+	engine.hand_total = run.cumulative_threshold(1)
+	var unused := engine.unused_dice().size()
+	var result := engine.finish_round()
+	assert_true(result["won"])
+	assert_eq(result["stages"], 1)
+	assert_eq(result["money"], RoundEngine.MONEY_PER_ROUND_CLEAR + unused * RoundEngine.MONEY_PER_UNUSED_DIE)
+	assert_eq(result["energy"], 1, "je Stufe eine Energie")
+	assert_eq(run.energy, 1)
+
+func test_a_passed_boss_round_stashes_the_boss_die() -> void:
+	run.round_number = GameRun.GOAL_BLOCK
+	assert_true(run.is_boss_round())
+	engine.begin_round()
+	engine.hand_total = run.cumulative_threshold(1)
+	var result := engine.finish_round()
+	assert_true(result["won"])
+	assert_eq(result["reward_dice"].size(), 1)
+	assert_eq(run.pending_dice.size(), 1, "der Boss-Würfel wartet im Ausgabefach")
+	assert_eq(run.pending_dice[0].style_id, "boss")
+
+func test_finish_does_not_advance_the_round() -> void:
+	engine.begin_round()
+	engine.hand_total = run.cumulative_threshold(1)
+	engine.finish_round()
+	assert_eq(run.round_number, 1)
+
+func test_the_same_seed_plays_the_same_course() -> void:
+	assert_eq(_play(1234), _play(1234))
+	assert_ne(_play(1234), _play(99), "ein anderer Seed spielt anders")
+
+## Ein schlichter Bot: nimmt das Beste, wirft sonst alles neu, bis die Runde endet.
+func _play(seed_value: int) -> Array:
+	seed(seed_value)
+	var r := GameRun.new_run()
+	r.route_offers.clear()
+	var e := RoundEngine.new(r)
+	var log: Array = []
+	e.begin_round()
+	for step in 200:
+		if e.round_over():
+			break
+		var result := e.throw()
+		log.append([result.get("reason", ""), e.values.duplicate()])
+		if e.round_over() or not e.has_rolled:
+			continue
+		var best := e.best_selection()
+		if best.is_empty():
+			continue
+		var taken := e.take(best)
+		log.append([taken.get("key", ""), taken.get("total", 0), r.money, r.energy])
+	log.append(e.finish_round().get("won", false))
+	log.append(r.money)
+	return log
