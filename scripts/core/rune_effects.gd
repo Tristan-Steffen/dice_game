@@ -3,50 +3,37 @@ class_name RuneEffects
 ## Zweig in scene_root. Eine Rune gehört EINER Seite und wirkt nur, wenn diese
 ## Seite oben liegt; Glieder (fremde Seiten) feuern sie NICHT (siehe DiceScoring).
 ##
-## Zwei Klassen: WERTUNGS-Runen feuern, wenn die Seite gewertet wird
-## (Nachglühen, Funkenflug, Kehrseite); ÖKONOMIE-/SCHUTZ-Runen hängen an anderen
-## Ereignissen (Streulicht am Zugende, Einbrand als Dauerzustand der Seite).
-##
-## Die Kehrseite steht bewusst NICHT hier: sie ist ein deterministisches Glied
-## und wohnt darum in EssenceEffects.link_faces - sie feuert EINMAL nach allen
-## Würfel-Triggern, während das Röntgenlicht je Antritt belichtet.
+## Materialien sagen, WAS eine Seite beim Werten zahlt; Runen sagen, WIE der Würfel
+## sich über die Zeit verhält: Echo öfter, Schild länger, Ernte für den Lauf, Los
+## für den Fortschritt. Der Schild wohnt in MaterialEffects.loss_shield.
 
-## Streulicht zahlt je ungewertetem Würfel am Zugende.
-const STRAY_LIGHT_MONEY := 1
+## Ernte schreibt diesen Anteil der Augen in die genommene Kombination.
+const HARVEST_PERCENT := 20
 
-## Funkenflug speist EINEN Funken je Zug - nicht je Auslösung, sonst würde ein
-## Argon-Würfel die Bank doppelt füllen.
-const SPARK_FLIGHT_ENERGY := 1
+## Los: Glück je Auslösung (höchstens einmal je Runde und Seite, gebucht in GameRun).
+const LOT_LUCK := 1
 
-## Stichel: JEDE Rune wirkt doppelt - Nachglühen, Funkenflug und Streulicht; die
-## Kehrseite zündet über EssenceEffects.det_link_fire_count zweimal. Nur der Einbrand kennt keine
-## Verdopplung, er ist ein Dauerzustand und kein Betrag.
+## Stichel: JEDE Rune wirkt doppelt - Echo, Schild, Ernte und Los.
 static func burin_factor(charm_ids: Array[String]) -> int:
 	return 2 if charm_ids.has(Charm.BURIN) else 1
 
-## ZUSÄTZLICHE Auslösungen aus die Runen der oben liegenden Seite. Additiv wie
-## Retrigger-Charms, Echo und Sauerstoff - die Essenz bleibt die einzige
-## multiplikative Quelle.
+## ZUSÄTZLICHE Auslösungen aus den Runen der oben liegenden Seite. Additiv wie
+## Retrigger-Charms und Sauerstoff - die Essenz bleibt die einzige multiplikative Quelle.
 static func extra_activations(rune_ids: Array[String], charm_ids: Array[String] = []) -> int:
-	var extra := 0
-	for rune_id in rune_ids:
-		if rune_id == Rune.AFTERGLOW:
-			extra += burin_factor(charm_ids)
-	return extra
+	return rune_ids.count(Rune.ECHO) * burin_factor(charm_ids)
 
-## Energie, die die gewertete Seite in DIESEM Zug abgibt (Funkenflug) - je Zug
-## einmal, unabhängig von der Zahl der Auslösungen.
-static func energy_for_take(rune_ids: Array[String], charm_ids: Array[String] = []) -> int:
-	if not rune_ids.has(Rune.SPARK_FLIGHT):
+## Basispunkte, die eine gewertete Seite in DIESEM Zug in ihre Kombination schreibt
+## (Ernte) - je Zug einmal, unabhängig von der Zahl der Auslösungen.
+static func harvest_points(rune_ids: Array[String], eyes: int, charm_ids: Array[String] = []) -> int:
+	var count := rune_ids.count(Rune.HARVEST)
+	if count == 0:
 		return 0
-	return SPARK_FLIGHT_ENERGY * burin_factor(charm_ids)
+	var once := maxi(1, ceili(float(maxi(0, eyes)) * HARVEST_PERCENT * burin_factor(charm_ids) / 100.0))
+	return once * count
 
-## Geld einer LIEGENDEN, aber ungewerteten Seite am Zugende (Streulicht) - das
-## bewusste Gegen-Ereignis zum Gold-Material.
-static func stray_money(rune_ids: Array[String], charm_ids: Array[String] = []) -> int:
-	if not rune_ids.has(Rune.STRAY_LIGHT):
-		return 0
-	return STRAY_LIGHT_MONEY * burin_factor(charm_ids)
+## Glück, das eine gewertete Seite abgibt (Los); die Runden-Sperre hält GameRun.
+static func luck_for_take(rune_ids: Array[String], charm_ids: Array[String] = []) -> int:
+	return rune_ids.count(Rune.LOT) * LOT_LUCK * burin_factor(charm_ids)
 
 ## Runen eines Slots aus dem ctx-Dictionary ([] = keine).
 static func runes_at(runes: Dictionary, slot: int) -> Array[String]:

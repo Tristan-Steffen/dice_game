@@ -702,13 +702,6 @@ func test_essence_links_pull_the_opposite_face():
 	var faces := EssenceEffects.essence_link_faces(die, 1, _ids([Essence.XRAY]))
 	assert_eq(faces, _p([DieDefinition.opposite_face(1)]), "die Gegenseite, sonst nichts")
 
-func test_the_rune_link_stays_the_once_path():
-	var die := _die_with(Essence.XRAY)
-	assert_eq(EssenceEffects.link_faces(die, 2, _ids([])), _p([]),
-		"ohne Kehrseite-Rune steht am Ende nichts")
-	assert_eq(EssenceEffects.link_faces(die, 2, _ids([Rune.REVERSE])),
-		_p([DieDefinition.opposite_face(2)]), "die Rune feuert einmal nach allen Antritten")
-
 func test_varnish_clamps_at_doped_and_spares_bare_faces():
 	var varnish := _ids([Essence.VARNISH])
 	assert_eq(EssenceEffects.boosted_level(0, varnish), 0, "eine nackte Seite bleibt nackt")
@@ -821,7 +814,7 @@ func test_nitrogen_and_the_brand_soften_the_self_loss():
 	# Einbrand auf DER Seite tut dasselbe.
 	var burned := _die_with(Essence.MIASMA)
 	burned.faces[0] = 8
-	burned.set_rune(0, Rune.BURN_IN)
+	burned.set_rune(0, Rune.SHIELD)
 	var third := DieDefinition.standard()
 	var burned_defs: Array[DieDefinition] = [burned, third]
 	MaterialEffects.apply_take_effects(burned_defs, _p([0, 0]), _m(["", ""]), _p([0, 1]),

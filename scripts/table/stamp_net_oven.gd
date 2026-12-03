@@ -21,7 +21,7 @@ const PUNCH_MAX := 6
 const PUNCH_MARK_SHARE := 0.5
 const TILE_SHEEN := 0.22
 const GLAZE := Color(0.03, 0.034, 0.05)
-const GLAZE_BARE := Color(0.2, 0.155, 0.11)
+const GLAZE_BARE := Color(0.075, 0.075, 0.085)
 const TAPE_BARE := Color(0.11, 0.09, 0.17)
 ## Der Saum einer LEEREN Zelle: die Sortenfarbe, so weit abgedunkelt.
 const BARE_RIM_DARK := 0.35
@@ -81,7 +81,7 @@ static func bake(net: Array, accent: Color, drained: Array = [], carrier := -1) 
 
 ## Das Netz-Bild je TRÄGER (DataCellView.CARRIER_*): dieselbe Zeichnung, nur die Zellen
 ## anders gekleidet - Lochkarte mit Stanzungen je Wert, Kassette mit Material-Kacheln,
-## Tontafel mit glasierten Kacheln, Service-Modul als dunkle Plättchen. -1 = die schlichte Backung.
+## Runenstein mit glasierten Kacheln, Service-Modul als dunkle Plättchen. -1 = die schlichte Backung.
 static func dress(drawing: Control, net: Array, accent: Color, carrier: int) -> void:
 	if carrier < 0 or drawing.get_child_count() == 0:
 		return
@@ -120,7 +120,7 @@ static func dress(drawing: Control, net: Array, accent: Color, carrier: int) -> 
 					# Auf der dunklen Netzplatte soll das ganze Kreuz lesen: voller Saum.
 					box.bg_color = TAPE_BARE
 					box.border_color = accent
-			DataCellView.CARRIER_CLAY:
+			DataCellView.CARRIER_STONE:
 				box.bg_color = GLAZE if filled else GLAZE_BARE
 				box.border_color = accent.darkened(BARE_RIM_DARK)
 				if filled:

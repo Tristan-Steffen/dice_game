@@ -202,6 +202,10 @@ func test_every_carrier_carries_its_glow_parts() -> void:
 		var hull: Node3D = _cell(sort).get_node("Body/Cell0/Huelle")
 		if DataCellView.carrier_of(sort) == DataCellView.CARRIER_PUNCH:
 			continue
+		# Der Runenstein glimmt nur in Fuge und Zeichen: polierter Basalt, kein Kern.
+		if DataCellView.carrier_of(sort) == DataCellView.CARRIER_STONE:
+			assert_not_null(hull.find_child("Druck", true, false), "der Runenstein hat seinen Druck")
+			continue
 		assert_not_null(hull.find_child("Kern", true, false), "%s hat seinen Kern" % sort)
 		assert_not_null(hull.find_child("Saum", true, false), "%s hat seinen Saum" % sort)
 

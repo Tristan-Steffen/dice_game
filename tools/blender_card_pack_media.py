@@ -3,7 +3,7 @@
 Entwürfe, alle im Grundriß und in der Dicke des heutigen Pakets:
   ZAHLEN (Lochkarte)     kartenkasten · streifband · lochtasche
   MATERIAL (Kassette)    klappbox · mehrfachpack · kassettenfach
-  RUNEN (Tontafel)       fundkiste · tonhuelle · museumskasten
+  RUNEN (Runenstein)     fundkiste · tonhuelle · museumskasten
   SONDER (Service-Modul) blister · tray · einschub
 Die Kartenzahl steht als Marke im Bild des Mediums (Stanzloch, Spule, Keil, LED), die Güte
 als weißer Druck, Silber oder Gold. In den Paketen liegen die echten Träger-Modelle.
@@ -35,7 +35,7 @@ EXPORT = False
 
 led.SORTS["sonder"] = led.lin("#bd93f9")
 box.NAMES["sonder"] = "SONDER"
-GLB = {"zahl": "data_punch_card", "material": "data_cassette", "rune": "data_clay_tablet",
+GLB = {"zahl": "data_punch_card", "material": "data_cassette", "rune": "data_rune_stone",
        "sonder": "data_service_module"}
 TOPS = {"zahl": 0.04, "material": 0.126, "rune": 0.128, "sonder": 0.034}
 STACK = {"zahl": ((0.74, 0.7, 0.63), (0.4, 0.37, 0.32)),
@@ -67,7 +67,8 @@ def wood():
 
 
 def clay():
-    return led.mat("Brandton", (0.4, 0.25, 0.16), 0.0, 0.95)
+    """Der Runenstein: polierter schwarzer Basalt (seit 2026-12-03, davor Brandton)."""
+    return led.mat("Basalt", (0.03, 0.03, 0.036), 0.0, 0.25)
 
 
 def clear(name, alpha, tint=(0.85, 0.9, 1.0)):
@@ -401,7 +402,7 @@ def kassettenfach(parent, sort, count, quality):
     box.text(parent, box.NAMES[sort], fr, 0.2, 0.5, 0.045, box.ink(sort), "Sorte")
 
 
-# --- RUNEN: die Tontafel -----------------------------------------------------------------
+# --- RUNEN: der Runenstein -----------------------------------------------------------------
 
 def fundkiste(parent, sort, count, quality):
     """Die Fundkiste: Latten, Holzwolle, die oberste Tafel liegt offen; Schablonenschrift."""
@@ -460,14 +461,14 @@ def jagged(parent, name, cx, cy, rx, ry, z0, z1, seed, n=16):
     mesh.from_pydata(verts, [], faces)
     o = bpy.data.objects.new(name, mesh)
     bpy.context.collection.objects.link(o)
-    o.data.materials.append(led.mat("Bruch", (0.55, 0.36, 0.24), 0.0, 0.95))
+    o.data.materials.append(led.mat("Bruch", (0.09, 0.09, 0.1), 0.0, 0.8))
     o.parent = parent
     return o
 
 
 def tonhuelle(parent, sort, count, quality):
-    """Die Tonhülle, in der Tafeln einst versiegelt wurden: aufgebrochen, die Tafel liegt im
-    Bruch; die Zahl als leuchtende Keile, die Güte als Siegel."""
+    """Die Steinhülle aus Basalt: aufgebrochen, der Runenstein liegt im Bruch; die Zahl als
+    leuchtende Keile, Futhark-Zeichen im Stein, die Güte als Siegel."""
     body = RB(parent, "Huelle", (W, L, H), (0, 0, H * 0.5), clay(), 0.16, 0.09, 10)
     box.cut(body, RB(parent, "SchnittHohl", (W - 0.14, L - 0.14, H - 0.1), (0, 0, H * 0.5),
                      clay(), 0.11, 0.05, 8), True)
@@ -475,21 +476,27 @@ def tonhuelle(parent, sort, count, quality):
                          count * 3 + 1), True)
     deck(parent, sort, count, 0.2, H - 0.075, 0.72, 0.0, 0.05)
     fr = top(H)
-    press = led.mat("Eindruck", (0.16, 0.09, 0.05), 0.0, 0.95)
+    press = led.mat("Eindruck", (0.012, 0.012, 0.014), 0.0, 0.95)
     box.text(parent, "FUMBLE", fr, 0.58, 0.3, 0.06, press, "Marke")
     box.text(parent, box.NAMES[sort], fr, 0.58, 0.18, 0.045, press, "Sorte")
     marks(parent, fr, sort, count, 0.58, 0.0, min(0.075, 0.375 / count),
           0.13 if count < 6 else 0.1, glow(sort, 1.6))
-    rnd = random.Random(11)
-    for i in range(26):
-        a = -0.7 + i * 1.4 / 25
+    sign = glow(sort, 0.5)
+    size, w, k = 0.032, 0.008, 0
+    for i in range(9):
+        a = -0.7 + i * 1.4 / 8
         for b in (-0.45, 0.45):
             if abs(a - 0.58) < 0.3 and b > 0:
                 continue
-            ang = rnd.choice((0, 1, 2, 3)) * PI * 0.5
-            poly(parent, "Keil", fr, [(a + math.cos(ang + d) * r, b + math.sin(ang + d) * r)
-                                      for d, r in ((0, 0.022), (2.5, 0.014), (-2.5, 0.014))],
-                 press)
+            for x0, y0, x1, y1 in em.FUTHARK[k % len(em.FUTHARK)]:
+                # Die Zeichen-Höhe läuft längs a (Kopf des Pakets), die Breite längs b.
+                p0, p1 = (a + y0 * size, b + x0 * size), (a + y1 * size, b + x1 * size)
+                d = math.hypot(p1[0] - p0[0], p1[1] - p0[1]) or 1.0
+                n = (-(p1[1] - p0[1]) / d * w * 0.5, (p1[0] - p0[0]) / d * w * 0.5)
+                poly(parent, "Zeichen", fr, [(p0[0] + n[0], p0[1] + n[1]), (p1[0] + n[0], p1[1] + n[1]),
+                                             (p1[0] - n[0], p1[1] - n[1]), (p0[0] - n[0], p0[1] - n[1])],
+                     sign)
+            k += 1
     seal = clay() if quality == 0 else led.metal(quality)
     cyl(parent, "Siegel", 0.1, 0.03, (-0.3, -0.58, H + 0.008), seal)
     cyl(parent, "SiegelKern", 0.06, 0.008, (-0.3, -0.58, H + 0.024), press)

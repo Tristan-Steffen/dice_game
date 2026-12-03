@@ -72,7 +72,6 @@ var _pre_values: Array[int] = []
 var _pre_materials: Array[String] = []
 var _pre_essences := {}
 var _pre_runes := {}
-var _pre_det_links := {}
 var _pre_essence_links := {}
 var _pre_levels := {}
 var _pre_phosphor := {}
@@ -238,8 +237,7 @@ func throw(keep: Array[int] = []) -> Dictionary:
 		_pre_materials = rolled_materials()
 		_pre_essences = _slot_essences()
 		_pre_runes = _slot_runes()
-		_pre_det_links = _link_map(false)
-		_pre_essence_links = _link_map(true)
+		_pre_essence_links = _essence_link_map()
 		_pre_levels = _material_levels()
 		_pre_phosphor = _phosphor_stores()
 		_pre_phosphor_mult = _phosphor_mults()
@@ -289,7 +287,6 @@ func _reset_slots() -> void:
 func _on_roll_finished() -> Dictionary:
 	if last_throw_was_reroll:
 		var old_ctx := score_ctx()
-		old_ctx[DiceScoring.CTX_DET_LINKS] = _pre_det_links
 		old_ctx[DiceScoring.CTX_ESSENCE_LINKS] = _pre_essence_links
 		old_ctx[DiceScoring.CTX_MATERIAL_LEVELS] = _pre_levels
 		old_ctx[DiceScoring.CTX_ESSENCES] = _pre_essences
@@ -608,8 +605,7 @@ func take(slots: Array[int]) -> Dictionary:
 	run.note_phosphor_stores(active, breakdown)
 	run.note_hand_counters(breakdown)
 	run.apply_glaze_brush(active, faces, participating)
-	if report.energy > 0:
-		run.add_energy(report.energy)
+	run.book_take_runes(report, key)
 	var energy_spent := int(breakdown.get("energy_spent", 0))
 	if energy_spent > 0:
 		run.spend_energy(energy_spent)
@@ -676,7 +672,7 @@ func _book_take_ceremony(breakdown: Dictionary, key: String) -> void:
 				run.add_money(tip)
 	run.claim_spotlight(key)  # Rampenlicht aus der Klausel
 
-## Zündungs-Geld und Trinkgeld eines Würfel-Schritts (Zündungen, Glieder, Kehrseite).
+## Zündungs-Geld und Trinkgeld eines Würfel-Schritts (Zündungen, Glieder).
 func _die_step_money(step: Dictionary) -> int:
 	var total := 0
 	for group: Dictionary in step["die_triggers"]:
@@ -684,8 +680,6 @@ func _die_step_money(step: Dictionary) -> int:
 			total += _pulse_money(pulse)
 		for pulse: Dictionary in group["links"]:
 			total += _pulse_money(pulse)
-	for pulse: Dictionary in step.get("det_links", []):
-		total += _pulse_money(pulse)
 	return total
 
 func _pulse_money(pulse: Dictionary) -> int:
@@ -934,39 +928,30 @@ func _discarded_essence_ids() -> Array[String]:
 func _effective_essence_sets() -> Dictionary:
 	return EssenceEffects.effective_sets(_slot_essences(), _discarded_essence_ids())
 
-func _link_map(essence: bool) -> Dictionary:
+func _essence_link_map() -> Dictionary:
 	var links := {}
 	var sets := _effective_essence_sets()
-	var ids := run.charm_ids()
 	for i in SLOT_COUNT:
 		var face: int = faces[i]
 		var def: DieDefinition = slot_defs[i]
 		if face < 0 or def == null:
 			continue
 		var essence_ids := EssenceEffects.set_at(sets, i)
-		var rune_ids := def.runes_on(face)
-		var chain: Array[int] = EssenceEffects.link_faces(def, face, rune_ids)
-		if essence:
-			chain = EssenceEffects.essence_link_faces(def, face, essence_ids)
+		var chain: Array[int] = EssenceEffects.essence_link_faces(def, face, essence_ids)
 		if chain.is_empty():
 			continue
 		var entries: Array[Dictionary] = []
 		for link_face in chain:
 			var material: String = def.materials[link_face] if link_face < def.materials.size() else ""
 			var level := MaterialEffects.face_level(def, link_face)
-			var running: int = def.faces[link_face]
-			var fires := 1 if essence else EssenceEffects.det_link_fire_count(face, link_face, rune_ids, ids)
-			for _s in fires:
-				entries.append({
-					"face": link_face,
-					"value": running,
-					"material": material,
-					"level": EssenceEffects.boosted_level(level, essence_ids),
-					"raw_level": level,
-					"runes": def.runes_on(link_face),
-				})
-				running = MaterialEffects.mutate_link_value_once(running, material, ids,
-					level, essence_ids, run.clause_face_growth(), def.runes_on(link_face))
+			entries.append({
+				"face": link_face,
+				"value": def.faces[link_face],
+				"material": material,
+				"level": EssenceEffects.boosted_level(level, essence_ids),
+				"raw_level": level,
+				"runes": def.runes_on(link_face),
+			})
 		links[i] = entries
 	return links
 
@@ -998,8 +983,7 @@ func score_ctx() -> Dictionary:
 		DiceScoring.CTX_THROTTLED: run.throttled_combos,
 		DiceScoring.CTX_SHUNTED: ComboPartEffects.shunted_keys(run.scoring_parts(), run.throttled_combos, run.energy),
 		DiceScoring.CTX_PARITY: run.parity_filter(),
-		DiceScoring.CTX_DET_LINKS: _link_map(false),
-		DiceScoring.CTX_ESSENCE_LINKS: _link_map(true),
+		DiceScoring.CTX_ESSENCE_LINKS: _essence_link_map(),
 		DiceScoring.CTX_MATERIAL_LEVELS: _material_levels(),
 		DiceScoring.CTX_ESSENCES: _slot_essences(),
 		DiceScoring.CTX_EQUAL_FACES: _equal_face_values(),
@@ -1091,13 +1075,12 @@ func score_ctx_for(slots: Array[int]) -> Dictionary:
 		if to_filtered.has(s):
 			mapped_order.append(to_filtered[s])
 	ctx[DiceScoring.CTX_PLAYER_ORDER] = mapped_order
-	for link_key in [DiceScoring.CTX_DET_LINKS, DiceScoring.CTX_ESSENCE_LINKS]:
-		var mapped_links := {}
-		var links: Dictionary = ctx.get(link_key, {})
-		for s in links:
-			if to_filtered.has(s):
-				mapped_links[to_filtered[s]] = links[s]
-		ctx[link_key] = mapped_links
+	var mapped_links := {}
+	var links: Dictionary = ctx.get(DiceScoring.CTX_ESSENCE_LINKS, {})
+	for s in links:
+		if to_filtered.has(s):
+			mapped_links[to_filtered[s]] = links[s]
+	ctx[DiceScoring.CTX_ESSENCE_LINKS] = mapped_links
 	var mapped_levels := {}
 	var levels: Dictionary = ctx.get(DiceScoring.CTX_MATERIAL_LEVELS, {})
 	for s in levels:

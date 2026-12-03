@@ -22,7 +22,7 @@ func _projection(bonus_face := -1, material_face := -1, rune_face := -1) -> Dict
 	if material_face >= 0:
 		out["materials"][material_face] = "gold"
 	if rune_face >= 0:
-		out["runes"][rune_face] = ["afterglow"]
+		out["runes"][rune_face] = ["echo"]
 	return out
 
 func _dock(plan: Array[Dictionary], basis := Basis.IDENTITY) -> void:

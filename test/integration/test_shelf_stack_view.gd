@@ -307,8 +307,8 @@ func test_die_vier_geraete_sind_verschieden() -> void:
 	assert_not_null(stack.get_node_or_null("Fassung1/Ziffer1_9"), "je Reihe die Ziffern 0-9")
 	assert_not_null(stack.get_node_or_null("Fassung2/Wickeldorn0"), "Deck: Wickeldorne")
 	assert_not_null(stack.get_node_or_null("Fassung2/Tonkopf"))
-	assert_not_null(stack.get_node_or_null("Fassung3/WulstX0"), "Steinbett: Wulst")
-	assert_not_null(stack.get_node_or_null("Fassung3/Kerbe0_0"))
+	assert_not_null(stack.get_node_or_null("Fassung3/WulstX0"), "Basaltbett: Wulst")
+	assert_not_null(stack.get_node_or_null("Fassung3/Zeichen0_0_0_0"), "Futhark-Zeichen auf dem Grat")
 	assert_not_null(stack.get_node_or_null("Fassung4/Kontakt0"), "Einschub: Kontaktleiste")
 	assert_not_null(stack.get_node_or_null("Fassung4/Bolzen0"))
 	# Das Lochraster der Kartenzufuhr leuchtet heller als jeder Boden.

@@ -267,6 +267,8 @@ var spotlight_combo: String = ""
 var spotlight_claimed_this_round: bool = false
 ## Dauerhaftes Wachstum je Kombination (key -> Vector2i(Basispunkte, Mult)).
 var combo_growth: Dictionary = {}
+## Los: welche Würfel-Seiten in dieser Runde schon Glück gegeben haben ("id:seite").
+var lot_claimed: Dictionary = {}
 const SPOTLIGHT_POINTS := 5
 const SPOTLIGHT_MULT := 1
 ## Goldener Handschlag: die Klausel vergoldet je Runde genau EINEN Würfel.
@@ -1468,7 +1470,7 @@ func apply_series(pack_uids: Array[int], die: DieDefinition,
 	return {"projection": projection, "cards": chosen.size(), "kept": kept}
 
 ## Der EINE Schreibweg einer Projektion: über die vorhandenen DieDefinition-Wege,
-## damit Veredelung, Runen-Plätze und Einbrand-Regel gelten wie überall.
+## damit Veredelung, Runen-Plätze und Schild-Regel gelten wie überall.
 func _project(die: DieDefinition, projection: Dictionary) -> void:
 	var extra := extra_rune_slots()
 	for face in SeriesResolver.FACES:
@@ -1808,6 +1810,7 @@ func apply_round_start_charms() -> void:
 	throttled_combos = _round_throttled_combos()
 	_clear_heat_disabled()
 	spotlight_claimed_this_round = false
+	lot_claimed.clear()
 	golden_handshake_used_this_round = false
 	packs_opened_this_round = 0
 	free_reshuffle_used_this_round = false
@@ -2775,6 +2778,32 @@ func apply_midas_glove(defs: Array[DieDefinition], face_indices: Array[int], par
 	for i in participating:
 		if i >= defs.size() or i >= face_indices.size():
 			continue
+## Ernte: die genommene Kombination wächst dauerhaft um points Basispunkte.
+func harvest_combo(combo_key: String, points: int) -> void:
+	if combo_key == "" or points <= 0:
+		return
+	combo_growth[combo_key] = growth_of(combo_key) + Vector2i(points, 0)
+
+## Los: Glück einer Würfel-Seite, höchstens einmal je Runde. Liefert das gebuchte Glück.
+func claim_lot(die: DieDefinition, face: int, amount: int) -> int:
+	if die == null or amount <= 0:
+		return 0
+	var key := "%d:%d" % [die.get_instance_id(), face]
+	if lot_claimed.has(key):
+		return 0
+	lot_claimed[key] = true
+	add_luck(amount)
+	return amount
+
+## Bucht Ernte und Los eines Zuges. Liefert die Slots, deren Los wirklich gab.
+func book_take_runes(report: MaterialEffects.TakeReport, combo_key: String) -> Array[int]:
+	harvest_combo(combo_key, report.harvest)
+	var lucky: Array[int] = []
+	for lot: Dictionary in report.lots:
+		if claim_lot(lot["die"], int(lot["face"]), int(lot["luck"])) > 0:
+			lucky.append(int(lot["slot"]))
+	return lucky
+
 		var face: int = face_indices[i]
 		if face < 0 or face >= defs[i].materials.size() or defs[i].materials[face] == DieMaterial.GOLD:
 			continue

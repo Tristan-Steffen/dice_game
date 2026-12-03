@@ -1,6 +1,6 @@
 """Fumble: exportiert die HÜLLEN der vier Datenträger (Welle 3, 2026-11-18) nach
-assets/models/hardware/ - data_punch_card.glb, data_cassette.glb, data_clay_tablet.glb,
-data_service_module.glb. Vorbild ist tools/blender_data_media_set.py (Kassette KLASSIK und Tontafel KEILSCHRIFT seit dem
+assets/models/hardware/ - data_punch_card.glb, data_cassette.glb, data_rune_stone.glb,
+data_service_module.glb. Vorbild ist tools/blender_data_media_set.py (Kassette KLASSIK seit dem
 2026-11-19 nach tools/blender_data_media_real.py); dies ist die Fassung OHNE
 Inhalt: kein Netz, keine Werte, keine Runen, kein Text. Das Netz backt Godot (StampNetOven).
 
@@ -251,97 +251,44 @@ def cassette():
     net_cross("DunkelPlatte", z + 0.0033, PLATE_PAD - 0.01, m["Dunkel"], 0.042)
 
 
-# --- RUNEN: die Tontafel (KEILSCHRIFT, 2026-11-19) ---------------------------------------------
+# --- RUNEN: der RUNENSTEIN (BASALT, Spieler-Wahl 2026-12-03) ----------------------------------
 
 TT = 0.128
 
-
-def nail(x, y, length, width, ang):
-    """Ein Keil der Keilschrift: dreieckiger Kopf bei (x, y), der Schaft läuft nach ang aus."""
-    ca, sa = math.cos(ang), math.sin(ang)
-
-    def at(u, v):
-        return (x + u * ca - v * sa, y + u * sa + v * ca)
-
-    return [[at(0, width * 0.5), at(0, -width * 0.5), at(width * 0.75, 0)],
-            [at(width * 0.2, width * 0.2), at(width * 0.2, -width * 0.2), at(length, 0)]]
-
-
-def hook(x, y, size):
-    """Ein Winkelhaken: die Spitze zeigt zum Kopf der Zeile."""
-    return [[(x + size * 0.8, y + size * 0.5), (x, y), (x + size * 0.8, y - size * 0.5)]]
+# Die vier Futhark-Zeichen (-1..1, y nach oben), wie tools/blender_rune_stone_variants.py.
+FUTHARK = [
+    [(-0.64, -0.88, -0.64, 0.88), (-0.64, 0.88, 0.0, 0.2), (0.0, 0.2, 0.64, 0.88),
+     (0.64, 0.88, 0.64, -0.88)],
+    [(0.0, -0.88, 0.0, 0.88), (0.0, -0.04, -0.72, 0.8), (0.0, -0.04, 0.72, 0.8)],
+    [(-0.12, 0.88, -0.72, 0.4), (-0.72, 0.4, -0.12, -0.08), (0.12, 0.08, 0.72, -0.4),
+     (0.72, -0.4, 0.12, -0.88)],
+    [(-0.52, -0.88, -0.52, 0.88), (-0.52, 0.88, 0.08, 0.32), (0.08, 0.32, 0.68, 0.84),
+     (-0.52, -0.88, 0.08, -0.32), (0.08, -0.32, 0.68, -0.84)],
+]
 
 
-def sign(rnd, x, top, width, high):
-    """Ein Zeichen: zwei bis vier Keile in einer der fünf Fügungen der Inschrift."""
-    down = -math.pi * 0.5
-    kind = rnd.randrange(5)
-    out = []
-    if kind == 0:
-        n = 2 if width < 0.095 else 3
-        for i in range(n):
-            out += nail(x + width * (i + 0.5) / n, top, high, 0.044, down)
-    elif kind == 1:
-        n = rnd.choice((2, 3))
-        for j in range(n):
-            out += nail(x, top - high * (j + 0.5) / n, width, 0.04, 0.0)
-    elif kind == 2:
-        out += nail(x + width - 0.016, top, high, 0.044, down)
-        for j in range(2):
-            out += hook(x, top - high * (0.28 + j * 0.44), 0.05)
-    elif kind == 3:
-        out += nail(x, top - 0.014, width, 0.038, 0.0)
-        for i in range(2):
-            out += nail(x + width * (0.3 + i * 0.42), top - 0.034, high - 0.034, 0.038, down)
-    else:
-        out += nail(x + width * 0.5, top, high, 0.044, down)
-        out += nail(x, top - high * 0.55, width, 0.038, 0.0)
-    return out
-
-
-def clay_tablet():
-    """Helle Kissen-Tafel, in sieben gezogenen Zeilen mit Keilschrift beschrieben: Köpfe und
-    Schäfte wie auf einer assyrischen Inschrift, das Netz bleibt frei."""
+def rune_stone():
+    """Polierter schwarzer Basalt mit scharfen Kanten; die Zeichen und eine Randfuge glimmen
+    schwach in der Sortenfarbe (Rolle Druck), hell ist allein das Netz."""
     m = mats("rune")
-    clay = led.mat("Ton_hell", (0.45, 0.34, 0.22), 0.0, 0.95)
-    box("Koerper", (L - 0.012, W - 0.012, TT), (0, 0, TT * 0.5), clay, 0.15, 0.05, 6)
-    rnd = random.Random(11)
-    rows, row = 7, 0.125
-    y0 = rows * row * 0.5
-    marks = []
-    for r in range(rows + 1):
-        y = y0 - r * row
-        edge = r in (0, rows)
-        x0, x1 = (-0.66, 0.68) if edge else (-0.74, 0.76)
-        x, start, n = x0, None, 0
-        while x <= x1 + 1e-6:
-            free = not in_net(x, y, 0.025)
-            if free and start is None:
-                start = x
-            if (not free or x + 0.02 > x1) and start is not None:
-                if x - start > 0.06:
-                    line("%sZeile%d_%d" % ("Kern" if edge else "Kerbe", r, n), TT, start, y, x, y,
-                         0.008 if edge else 0.006, m["Kern"] if edge else m["Kerbe"])
-                    n += 1
-                start = None
-            x += 0.02
-    for r in range(rows):
-        top = y0 - r * row - 0.02
-        high = row - 0.04
-        x0, x1 = (-0.62, 0.64) if r in (0, rows - 1) else (-0.71, 0.73)
-        x = x0
-        while x < x1 - 0.07:
-            width = rnd.uniform(0.075, 0.115)
-            box_pts = [(x - 0.01, top), (x + width + 0.01, top), (x - 0.01, top - high),
-                       (x + width + 0.01, top - high), (x + width * 0.5, top - high * 0.5)]
-            if x + width <= x1 and not any(in_net(px, py, 0.03) for px, py in box_pts):
-                marks += sign(rnd, x, top, width, high)
-            x += width + 0.022
-    prism("KerbeKeile", marks, TT - 0.002, TT + LIFT, m["Kerbe"])
-    rim = box("SaumFuss", (L - 0.004, W - 0.004, 0.008), (0, 0, TT * 0.5), m["Saum"], 0.154)
-    led.cut(rim, box("SchnittFuss", (L - 0.03, W - 0.03, 0.05), (0, 0, TT * 0.5), m["Dunkel"],
-                     0.14))
-    bpy.data.objects["SchnittFuss"].display_type = "WIRE"
+    basalt = led.mat("Basalt", (0.03, 0.03, 0.036), 0.0, 0.25)
+    box("Koerper", (L - 0.008, W - 0.008, TT), (0, 0, TT * 0.5), basalt, 0.012, 0.006, 4)
+    fuge = box("DruckFuge", (L - 0.05, W - 0.05, 0.003), (0, 0, TT + 0.0015), m["Druck"], 0.03)
+    led.cut(fuge, box("SchnittFuge", (L - 0.064, W - 0.064, 0.05), (0, 0, TT), m["Dunkel"], 0.025))
+    bpy.data.objects["SchnittFuge"].display_type = "WIRE"
+    rnd = random.Random(7)
+    size, step, rim = 0.05, 0.16, 0.08
+    y, k = W * 0.5 - rim - size, 0
+    while y > -W * 0.5 + rim + size * 0.5:
+        x = -L * 0.5 + rim + size
+        while x < L * 0.5 - rim - size * 0.5:
+            if not in_net(x, y, 0.06):
+                for n, (a0, b0, a1, b1) in enumerate(rnd.choice(FUTHARK)):
+                    line("DruckZeichen%d_%d" % (k, n), TT, x + a0 * size, y + b0 * size,
+                         x + a1 * size, y + b1 * size, size * 0.22, m["Druck"])
+                k += 1
+            x += step
+        y -= step * 1.05
 
 
 # --- SONDERBESTAND: das Service-Modul (2026-11-19) ---------------------------------------------
@@ -502,7 +449,7 @@ def report(name):
 
 
 CARRIERS = [("data_punch_card", punch_card), ("data_cassette", cassette),
-            ("data_clay_tablet", clay_tablet), ("data_service_module", service_module)]
+            ("data_rune_stone", rune_stone), ("data_service_module", service_module)]
 
 
 def export_all():

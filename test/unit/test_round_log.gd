@@ -71,17 +71,6 @@ func _hand_built() -> Dictionary:
 					"base_after_crit": 24, "mult_after_crit": 7.5,
 				}],
 			}],
-			"det_links": [{
-				"face": 5, "material": "",
-				"base_add": 1, "mult_add": 0,
-				"base_after": 25, "mult_after": 7.5,
-				"charm_base_add": 0, "charm_mult_add": 0,
-				"die_charm_indices": [],
-				"charm_base_after": 25, "charm_mult_after": 7.5,
-				"crit_steps": [], "crit_charm_indices": [], "crit_x": 1.0,
-				"crit_from_die": false,
-				"base_after_crit": 25, "mult_after_crit": 7.5,
-			}],
 		}],
 		"charm_steps": [{
 			"charm_indices": [0],
@@ -102,7 +91,6 @@ func test_flatten_gibt_jeden_ausloeser_als_eigenen_schritt() -> void:
 		RoundLog.STEP_FIRING,
 		RoundLog.STEP_FIRING, RoundLog.STEP_CRIT,
 		RoundLog.STEP_LINK,
-		RoundLog.STEP_DET_LINK,
 		RoundLog.STEP_CHARM,
 		RoundLog.STEP_MERGE,
 		RoundLog.STEP_POST,
@@ -115,14 +103,14 @@ func test_flatten_reicht_die_zwischenstaende_durch() -> void:
 	assert_eq(float(steps[0]["mult_after"]), 2.0, "Kombination setzt den Mult")
 	assert_eq(int(steps[2]["base_after"]), 21, "Zündung zählt den Charm-Anteil mit")
 	assert_eq(float(steps[3]["mult_after"]), 7.5, "der Krit trägt seinen eigenen Stand")
-	assert_eq(int(steps[6]["base_after"]), 30, "statischer Charm steht am Ende der Basis")
+	assert_eq(int(steps[5]["base_after"]), 30, "statischer Charm steht am Ende der Basis")
 
 func test_flatten_haengt_den_gesamtstand_nur_an_die_letzten_schritte() -> void:
 	var steps := RoundLog.flatten(_hand_built())
 	assert_eq(int(steps[1]["total_after"]), RoundLog.NO_TOTAL, "eine Zündung rührt die Summe nicht an")
-	assert_eq(int(steps[7]["total_after"]), 225, "Verschmelzen zeigt die Summe")
-	assert_eq(int(steps[8]["total_after"]), 450, "der Nach-Schritt hebt sie")
-	assert_eq(int(steps[9]["total_after"]), 450, "das Ergebnis ist der gebuchte Stand")
+	assert_eq(int(steps[6]["total_after"]), 225, "Verschmelzen zeigt die Summe")
+	assert_eq(int(steps[7]["total_after"]), 450, "der Nach-Schritt hebt sie")
+	assert_eq(int(steps[8]["total_after"]), 450, "das Ergebnis ist der gebuchte Stand")
 
 ## Knochen/Glas: die Ziffer auf dem Würfel wandert mit und BLEIBT stehen.
 func test_flatten_schreibt_den_laufenden_wert_fort() -> void:
@@ -130,7 +118,7 @@ func test_flatten_schreibt_den_laufenden_wert_fort() -> void:
 	assert_eq(steps[0]["overrides"], {}, "vor der ersten Zündung steht keine Überschreibung")
 	assert_eq(int(steps[1]["overrides"][3]), 5, "die erste Zündung lässt den Würfel wachsen")
 	assert_eq(int(steps[2]["overrides"][3]), 6, "die zweite zählt den gewachsenen Wert")
-	assert_eq(int(steps[9]["overrides"][3]), 6, "der Wert steht bis zum Ergebnis")
+	assert_eq(int(steps[8]["overrides"][3]), 6, "der Wert steht bis zum Ergebnis")
 
 func test_flatten_merkt_sich_slot_und_seite_der_glieder() -> void:
 	var steps := RoundLog.flatten(_hand_built())
@@ -142,7 +130,7 @@ func test_flatten_merkt_sich_slot_und_seite_der_glieder() -> void:
 
 func test_flatten_benennt_charms_statt_indizes() -> void:
 	var steps := RoundLog.flatten(_hand_built(), _ids([Charm.RABBITS_FOOT]))
-	assert_string_contains(String(steps[6]["label"]), RoundLog.charm_name(Charm.RABBITS_FOOT))
+	assert_string_contains(String(steps[5]["label"]), RoundLog.charm_name(Charm.RABBITS_FOOT))
 
 func test_flatten_faechert_pro_wuerfel_charms_in_pulse_auf() -> void:
 	var breakdown := _hand_built()

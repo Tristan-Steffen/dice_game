@@ -114,7 +114,7 @@ func test_a_protected_face_spreads_fully_but_loses_three_less():
 func test_a_burn_in_rune_softens_the_self_loss_too():
 	var ctx := {
 		DiceScoring.CTX_ESSENCE_SET: {0: _ids([Essence.MIASMA])},
-		DiceScoring.CTX_RUNES: {0: _ids([Rune.BURN_IN])},
+		DiceScoring.CTX_RUNES: {0: _ids([Rune.SHIELD])},
 	}
 	var breakdown := ScoreBreakdown.build(DiceScoring.TWO_KIND, _d([8, 8]), NO_CHARMS, false, _m(["", ""]), {}, ctx)
 	var firing := _first_firing(breakdown, 0)

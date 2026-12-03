@@ -46,7 +46,6 @@ func _pulses(step: Dictionary) -> Array:
 	for group in step["die_triggers"]:
 		out.append_array(group["firings"])
 		out.append_array(group["links"])
-	out.append_array(step.get("det_links", []))
 	return out
 
 ## Nur die Seiten-Zündungen eines Würfel-Schritts (ohne Glieder).
@@ -183,14 +182,13 @@ func test_mercury_edge_retrigger_stays_at_its_die():
 	assert_eq(_firings(breakdown["die_steps"][1]).size(), 1, "der Partner löst einfach aus")
 
 func test_the_xray_link_rides_every_die_trigger():
-	# Röntgenlicht: das Glied hängt in JEDER Trigger-Gruppe, nicht in den
-	# det_links am Ende - und die Schrittliste muss die Wertung treffen.
+	# Röntgenlicht: das Glied hängt in JEDER Trigger-Gruppe - und die
+	# Schrittliste muss die Wertung treffen.
 	var ctx := _argon(0)
 	ctx[DiceScoring.CTX_ESSENCE_LINKS] = {0: [{"face": 5, "value": 6, "material": "", "level": 0}]}
 	var breakdown := _build_and_check(DiceScoring.TWO_KIND, _d([5, 5, 1, 2, 3, 6]),
 		_ids([]), false, NO_MATS, {}, ctx)
 	var step: Dictionary = breakdown["die_steps"][0]
-	assert_eq(step["det_links"].size(), 0, "am Ende steht nur noch die Kehrseite-Rune")
 	for group: Dictionary in step["die_triggers"]:
 		assert_eq(group["links"].size(), 1, "je Antritt eine Belichtung")
 

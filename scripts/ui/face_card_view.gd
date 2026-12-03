@@ -45,17 +45,17 @@ const MATERIAL_EFFECTS := {
 ## Die Wirkung einer Rune: Wert, Art, Einheit (die Worte von Rune.short). Das ⚡ steht als
 ## Wort: die Würfel-Schrift kennt es nicht, und der Ersatz malt es als buntes Emoji.
 const RUNE_EFFECTS := {
-	Rune.AFTERGLOW: ["+1", KIND_PLAIN, "Auslösung"],
-	Rune.STRAY_LIGHT: ["+$1", KIND_MONEY, "ungewertet"],
-	Rune.BURN_IN: ["−3", KIND_PLAIN, "Augen-Verlust"],
-	Rune.SPARK_FLIGHT: ["+1", KIND_ENERGY, "Energie beim Werten"],
-	Rune.REVERSE: ["+1", KIND_PLAIN, "Gegenseite löst aus"],
+	Rune.ECHO: ["+1", KIND_PLAIN, "Auslösung"],
+	Rune.SHIELD: ["−3", KIND_PLAIN, "Augen-Verlust"],
+	Rune.HARVEST: ["+20 %", KIND_BASE, "Kombi-Basis"],
+	Rune.LOT: ["+1", KIND_PLAIN, "Glück je Runde"],
 }
 ## Das Schild der Runen-Klasse: Grund, Schrift.
 const KIND_TAGS := {
 	"Wertung": [Color(0.13, 0.19, 0.29), Color(0.66, 0.77, 1.0)],
-	"Ökonomie": [Color(0.12, 0.29, 0.17), Color(0.56, 0.88, 0.63)],
 	"Schutz": [Color(0.29, 0.14, 0.08), Color(1.0, 0.69, 0.54)],
+	"Wachstum": [Color(0.07, 0.24, 0.29), Color(0.55, 0.92, 1.0)],
+	"Glück": [Color(0.16, 0.29, 0.10), Color(0.74, 1.0, 0.56)],
 }
 
 static var _faces := {}

@@ -331,7 +331,7 @@ static func _doped_on(die: DieDefinition, materials: Array[String],
 		return false  # frische Farbe liegt immer unveredelt
 	return die != null and die.material_level(face) >= DieMaterial.MAX_LEVEL
 
-## Was ein Pointer-Überschreiben der Seite wirklich nimmt - Einbrand und Stickstoff mindern es.
+## Was ein Pointer-Überschreiben der Seite wirklich nimmt - Schild und Stickstoff mindern es.
 static func _shielded_loss(die: DieDefinition, face: int, loss: int) -> int:
 	if die == null:
 		return loss

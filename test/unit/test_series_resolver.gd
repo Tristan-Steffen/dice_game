@@ -98,7 +98,7 @@ func test_a_material_on_top_of_its_own_kind_dopes_too() -> void:
 func test_the_burn_in_does_not_block_overpainting() -> void:
 	var die := _die()
 	die.set_face_material(3, DieMaterial.GLASS)
-	die.set_rune(3, Rune.BURN_IN)
+	die.set_rune(3, Rune.SHIELD)
 	var out := _resolve([_net({3: StampNet.material_cell(DieMaterial.GOLD)})], die)
 	assert_eq(String(out["materials"][3]), DieMaterial.GOLD, "Rune und Material sind unabhängig")
 	assert_eq((out["fizzled"] as Array).size(), 0)
@@ -126,28 +126,28 @@ func test_a_dope_cell_on_an_already_doped_face_fizzles() -> void:
 # --- Der Runen-Kanal ---------------------------------------------------------------
 
 func test_the_later_rune_wins_the_first_slot() -> void:
-	var out := _resolve([_net({0: StampNet.rune_cell(Rune.AFTERGLOW)}),
-		_net({0: StampNet.rune_cell(Rune.AFTERGLOW)})], _die())
-	assert_eq(Array(out["runes"][0]), [Rune.AFTERGLOW])
+	var out := _resolve([_net({0: StampNet.rune_cell(Rune.ECHO)}),
+		_net({0: StampNet.rune_cell(Rune.ECHO)})], _die())
+	assert_eq(Array(out["runes"][0]), [Rune.ECHO])
 
 ## Ein Duplikat ersetzt sich nicht selbst - es weicht in den zweiten Platz aus,
 ## und den hat nur das Vakuum.
 func test_a_duplicate_rune_moves_into_the_second_slot() -> void:
 	var die := _die()
 	die.essence_id = Essence.VACUUM
-	var glow := _net({0: StampNet.rune_cell(Rune.AFTERGLOW)})
+	var glow := _net({0: StampNet.rune_cell(Rune.ECHO)})
 	var out := _resolve([glow, glow], die)
-	assert_eq(Array(out["runes"][0]), [Rune.AFTERGLOW, Rune.AFTERGLOW])
+	assert_eq(Array(out["runes"][0]), [Rune.ECHO, Rune.ECHO])
 
 func test_a_duplicate_rune_without_a_free_slot_changes_nothing() -> void:
-	var glow := _net({0: StampNet.rune_cell(Rune.AFTERGLOW)})
+	var glow := _net({0: StampNet.rune_cell(Rune.ECHO)})
 	var out := _resolve([glow, glow], _die())
-	assert_eq(Array(out["runes"][0]), [Rune.AFTERGLOW], "einmal gesetzt bleibt einmal gesetzt")
+	assert_eq(Array(out["runes"][0]), [Rune.ECHO], "einmal gesetzt bleibt einmal gesetzt")
 
 func test_a_rune_the_die_already_carries_is_no_change() -> void:
 	var die := _die()
-	die.set_rune(0, Rune.AFTERGLOW)
-	var out := _resolve([_net({0: StampNet.rune_cell(Rune.AFTERGLOW)})], die)
+	die.set_rune(0, Rune.ECHO)
+	var out := _resolve([_net({0: StampNet.rune_cell(Rune.ECHO)})], die)
 	assert_true(Array(out["runes"][0]).is_empty(), "die Projektion meldet nur Änderungen")
 
 # --- Der Pointer: die KOPIE ----------------------------------------------------------
@@ -167,12 +167,12 @@ func test_the_user_example_copies_100k_onto_a_plain_25() -> void:
 	var die := _die([100000, 25, 3, 4, 5, 6])
 	die.set_face_material(0, DieMaterial.GOLD)
 	die.dope(0)
-	die.set_rune(0, Rune.AFTERGLOW)
+	die.set_rune(0, Rune.ECHO)
 	var out := _resolve([_pointer(0, 1)], die)
 	assert_eq(int(out["faces_after"][1]), 100000)
 	assert_eq(String(out["materials"][1]), DieMaterial.GOLD)
 	assert_true(bool(out["doped"][1]))
-	assert_eq(Array(out["runes"][1]), [Rune.AFTERGLOW])
+	assert_eq(Array(out["runes"][1]), [Rune.ECHO])
 	assert_true((out["fizzled"] as Array).is_empty())
 
 func test_the_soldering_iron_adds_the_whole_face_value() -> void:
@@ -203,17 +203,17 @@ func test_a_copied_material_takes_the_sources_state_not_a_dope() -> void:
 func test_the_burn_in_softens_a_pointer_overwrite_by_three() -> void:
 	var die := _die([1, 9, 3, 4, 5, 6])
 	die.set_face_material(1, DieMaterial.GLASS)
-	die.set_rune(1, Rune.BURN_IN)
+	die.set_rune(1, Rune.SHIELD)
 	var out := _resolve([_net({0: StampNet.material_cell(DieMaterial.GOLD)}),
 		_pointer(0, 1)], die)
 	assert_eq(String(out["materials"][1]), DieMaterial.GOLD, "das Material wird kopiert")
 	assert_eq(int(out["faces_after"][1]), 4, "9 → 1 wären −8, der Einbrand mindert auf −5")
 
 func test_a_pointer_copies_the_runes() -> void:
-	var out := _resolve([_net({0: StampNet.rune_cell(Rune.AFTERGLOW)}),
+	var out := _resolve([_net({0: StampNet.rune_cell(Rune.ECHO)}),
 		_pointer(0, 1)], _die())
-	assert_eq(Array(out["runes"][1]), [Rune.AFTERGLOW])
-	assert_eq(Array(out["runes"][0]), [Rune.AFTERGLOW])
+	assert_eq(Array(out["runes"][1]), [Rune.ECHO])
+	assert_eq(Array(out["runes"][0]), [Rune.ECHO])
 
 func test_a_pointer_copies_the_dope_with_the_sources_material() -> void:
 	var die := _die()
@@ -227,7 +227,7 @@ func test_a_pointer_copies_the_dope_with_the_sources_material() -> void:
 func test_what_the_source_lacks_stays_on_the_target() -> void:
 	var die := _die()
 	die.set_face_material(1, DieMaterial.GOLD)
-	die.set_rune(1, Rune.AFTERGLOW)
+	die.set_rune(1, Rune.ECHO)
 	var out := _resolve([_pointer(0, 1)], die)
 	assert_eq(String(out["materials"][1]), "", "kein Material der Quelle - Gold bleibt")
 	assert_true(Array(out["runes"][1]).is_empty(), "die Rune des Ziels bleibt")
@@ -334,11 +334,11 @@ func test_die_reihenfolge_entscheidet_beim_praegen_aber_nicht_beim_verdichten() 
 func test_material_und_rune_liegen_verdichtet_auf_derselben_seite() -> void:
 	var out := SeriesResolver.compress([
 		_net({0: StampNet.material_cell(DieMaterial.RUBY)}),
-		_net({0: StampNet.rune_cell(Rune.AFTERGLOW)}),
+		_net({0: StampNet.rune_cell(Rune.ECHO)}),
 		_net({0: StampNet.value_cell(3)})])
 	var cell: Dictionary = StampNet.cell_at(out["net"], 0)
 	assert_eq(String(cell["id"]), DieMaterial.RUBY, "das Material bleibt")
-	assert_eq(String(cell["rune"]), Rune.AFTERGLOW, "die Rune auch")
+	assert_eq(String(cell["rune"]), Rune.ECHO, "die Rune auch")
 	assert_eq(int(cell["value"]), 3, "und die Zahl daneben")
 	assert_eq(out["fizzled"], [], "hier verpufft nichts")
 
@@ -397,12 +397,12 @@ func test_eine_verdichtete_zelle_praegt_affin() -> void:
 func test_eine_verdichtete_zelle_traegt_ihre_kanaele_ins_praegen() -> void:
 	var die := _die()
 	var packed := _net({0: StampNet.compound_cell(1, 2, DieMaterial.RUBY, true,
-		Rune.AFTERGLOW)})
+		Rune.ECHO)})
 	var out := _resolve([packed], die)
 	assert_eq(int(out["bonus"][0]), 2)
 	assert_eq(String(out["materials"][0]), DieMaterial.RUBY)
 	assert_true(bool(out["doped"][0]), "die Veredelung der Zelle greift")
-	assert_eq(Array(out["runes"][0]), [Rune.AFTERGLOW] as Array[String])
+	assert_eq(Array(out["runes"][0]), [Rune.ECHO] as Array[String])
 
 ## Verdichten einer schon verdichteten Karte bleibt LINEAR - das ist der Grund, warum
 ## es keinen Verdichtungs-Deckel braucht.

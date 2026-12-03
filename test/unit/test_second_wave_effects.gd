@@ -86,7 +86,7 @@ func test_the_factory_finish_pays_only_bare_dice():
 
 func test_a_rune_takes_the_factory_finish_away():
 	var ids := _ids([Charm.FACTORY_FINISH])
-	var runed := {DiceScoring.CTX_RUNES: {0: _ids([Rune.AFTERGLOW])}}
+	var runed := {DiceScoring.CTX_RUNES: {0: _ids([Rune.ECHO])}}
 	assert_eq(CharmEffects.die_charm_base_at(0, 0, DiceScoring.TWO_KIND, _d([5, 5]), ids, runed, _p([0, 1]),
 		0, _m(["", ""])), 0)
 	assert_eq(CharmEffects.die_charm_base_at(0, 1, DiceScoring.TWO_KIND, _d([5, 5]), ids, runed, _p([0, 1]),
@@ -101,9 +101,9 @@ func test_the_factory_finish_lands_in_the_score():
 func test_luminous_paint_counts_every_rune_of_the_scored_dice():
 	var ids := _ids([Charm.LUMINOUS_PAINT])
 	var ctx := {DiceScoring.CTX_RUNES: {
-		0: _ids([Rune.AFTERGLOW, Rune.SPARK_FLIGHT]),
-		1: _ids([Rune.STRAY_LIGHT]),
-		2: _ids([Rune.BURN_IN]),
+		0: _ids([Rune.ECHO, Rune.LOT]),
+		1: _ids([Rune.HARVEST]),
+		2: _ids([Rune.SHIELD]),
 	}}
 	assert_eq(CharmEffects.charm_mult_bonus_at(0, DiceScoring.TWO_KIND, _d([5, 5, 3]), NO_MATS, ids, ctx,
 		_p([0, 1]), _p([0, 1])), 3 * CharmEffects.LUMINOUS_PAINT_MULT,

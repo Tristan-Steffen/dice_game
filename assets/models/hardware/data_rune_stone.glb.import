@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://g68anjw72mu"
-path="res://.godot/imported/data_clay_tablet.glb-eb8e88d1ebc2ea739a567646ec0f6b19.scn"
+uid="uid://bd45ox1hbve4h"
+path="res://.godot/imported/data_rune_stone.glb-7b432398430737c1adafa6446544850a.scn"
 
 [deps]
 
-source_file="res://assets/models/hardware/data_clay_tablet.glb"
-dest_files=["res://.godot/imported/data_clay_tablet.glb-eb8e88d1ebc2ea739a567646ec0f6b19.scn"]
+source_file="res://assets/models/hardware/data_rune_stone.glb"
+dest_files=["res://.godot/imported/data_rune_stone.glb-7b432398430737c1adafa6446544850a.scn"]
 
 [params]
 

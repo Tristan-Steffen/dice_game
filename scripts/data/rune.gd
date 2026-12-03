@@ -11,19 +11,17 @@ extends Resource
 ## Zeitliche Signatur: die Essenz glüht DAUERND und gleichmäßig, eine Rune ATMET in
 ## Ruhe und flammt im Moment ihres Feuerns um ein Vielfaches auf.
 
-# --- Zeichen (die Figur IST die Erkennungsmarke) - je Rune eines ---
-const GLYPH_AFTERGLOW := "glyph_afterglow"
-const GLYPH_STRAY_LIGHT := "glyph_stray_light"
-const GLYPH_BURN_IN := "glyph_burn_in"
-const GLYPH_SPARK_FLIGHT := "glyph_spark_flight"
-const GLYPH_REVERSE := "glyph_reverse"
+# --- Zeichen: echte Futhark-Runen, die Figur IST die Erkennungsmarke ---
+const GLYPH_EHWAZ := "glyph_ehwaz"      # ᛖ das Gespann
+const GLYPH_ALGIZ := "glyph_algiz"      # ᛉ Schutz
+const GLYPH_JERA := "glyph_jera"        # ᛃ Jahr, Ernte
+const GLYPH_PERTHRO := "glyph_perthro"  # ᛈ Losbecher
 
 # --- Runen-ids (Single Source of Truth) ---
-const AFTERGLOW := "afterglow"        # Nachglühen: +1 Auslösung
-const STRAY_LIGHT := "stray_light"    # Streulicht: +$1 je ungewertetem Zugende
-const BURN_IN := "burn_in"            # Einbrand: mindert Augen-Verluste der Seite um 3
-const SPARK_FLIGHT := "spark_flight"  # Funkenflug: +1 ⚡ beim Werten
-const REVERSE := "reverse"            # Kehrseite: Gegenseite löst mit aus
+const ECHO := "echo"        # Echo: +1 Auslösung
+const SHIELD := "shield"    # Schild: mindert Augen-Verluste der Seite um 3
+const HARVEST := "harvest"  # Ernte: die genommene Kombination wächst um 20 % der Augen
+const LOT := "lot"          # Los: +1 Glück, einmal je Runde
 
 const NONE := ""
 
@@ -32,21 +30,19 @@ const NONE := ""
 ## Kurzwirkung für Karten und Hover-Zeilen ("+1 Auslösung").
 @export var short: String = ""
 @export var description: String = ""
-## Klasse aus der Design-Seite: Wertung, Ökonomie oder Schutz - reine Flavor-
+## Klasse: Wertung, Schutz, Wachstum oder Glück - reine Flavor-
 ## Einordnung für die Anzeige, die Wirkung hängt an der id.
 @export var kind: String = ""
-## Tönung des Zeichens - die TÖNUNG IST die Wirkung. Funkenflug trägt das
-## Violett der Energie, denselben Wert wie CasinoStyle.ENERGY, hier
-## gespiegelt: data/ darf nie aus ui/ importieren.
+## Tönung des Zeichens - die TÖNUNG IST die Wirkung (Ernte trägt das Cyan der Basis).
 @export var tint: Color = Color.WHITE
 ## Zeichen dieser Rune (Schluessel in glyph_lines).
-@export var glyph: String = GLYPH_AFTERGLOW
+@export var glyph: String = GLYPH_EHWAZ
 
 # --- Bewegungsarten (Schlüssel in die_rune.gdshader) ---
-const MOTION_ECHO := 0      # Nachglühen: eine Bande wandert, der Blitz wiederholt sich
-const MOTION_SCATTER := 1   # Streulicht: kein Lauf, nur Glitzern an Ort und Stelle
-const MOTION_EMBER := 2     # Einbrand: Glut kriecht die Strahlen hoch und zurück
-const MOTION_SPARK := 3     # Funkenflug: ein Kopf läuft die Bahn und verlässt sie
+const MOTION_ECHO := 0      # Echo: eine Bande wandert, der Blitz wiederholt sich
+const MOTION_SCATTER := 1   # Ernte: kein Lauf, nur Glitzern an Ort und Stelle
+const MOTION_EMBER := 2     # Schild: Glut kriecht die Strahlen hoch und zurück
+const MOTION_SPARK := 3     # Los: ein Kopf läuft die Bahn und verlässt sie
 const MOTION_INTAKE := 4    # Vakuum: die Naht saugt sich zu, statt zu strahlen
 
 ## Die BLOOM-SCHWELLE des Renderers. Data-Cells und Gruben-Licht messen ihr
@@ -83,7 +79,7 @@ const FLARE_RATIO := 2.2
 ## ~1 px, und Helligkeit allein bleibt ein Subpixel-Punkt.
 @export var halo_width: float = 0.70
 @export var halo_flare: float = 2.8
-## Gerichtetes Ausbluten des Hofs in UV (Streulicht: nach unten aufs Filz).
+## Gerichtetes Ausbluten des Hofs in UV.
 @export var halo_bias: Vector2 = Vector2.ZERO
 
 static func _make(rune_id: String, name: String, short_text: String, desc: String,
@@ -98,13 +94,13 @@ static func _make(rune_id: String, name: String, short_text: String, desc: Strin
 	rune.glyph = glyph_id
 	return rune
 
-static func afterglow() -> Rune:
-	var rune := _make(AFTERGLOW, "Nachglühen", "+1 Auslösung",
-		"Wird diese Seite gewertet, glüht sie einmal nach: der Würfel löst einmal zusätzlich aus.",
-		"Wertung", Color(1.0, 1.0, 1.0), GLYPH_AFTERGLOW)
+static func echo() -> Rune:
+	var rune := _make(ECHO, "Echo", "+1 Auslösung",
+		"Wird diese Seite gewertet, hallt sie nach: der Würfel löst einmal zusätzlich aus.",
+		"Wertung", Color(1.0, 1.0, 1.0), GLYPH_EHWAZ)
 	rune.motion = MOTION_ECHO
 	rune.core = Color(1.0, 1.0, 1.0)
-	# Die farblose der sechs: sie liest über Helligkeit, nicht über den Ton.
+	# Die farblose der vier: sie liest über Helligkeit, nicht über den Ton.
 	rune.idle_low = 1.30
 	rune.idle_high = 2.50
 	rune.idle_period = 4.2
@@ -114,30 +110,13 @@ static func afterglow() -> Rune:
 	rune.halo_flare = 3.0
 	return rune
 
-static func stray_light() -> Rune:
-	var rune := _make(STRAY_LIGHT, "Streulicht", "+$1 ungewertet",
-		"Liegt der Würfel am Zugende ungewertet auf dem Tisch und zeigt diese Seite: +$1. Er streut sein Licht ungenutzt aufs Filz.",
-		"Ökonomie", Color(1.0, 0.74, 0.26), GLYPH_STRAY_LIGHT)
-	rune.motion = MOTION_SCATTER
-	rune.core = Color(1.0, 0.92, 0.66)
-	rune.idle_low = 1.20
-	rune.idle_high = 2.40
-	rune.idle_period = 3.1
-	rune.flare_peak = 5.4
-	rune.core_share = 0.35
-	rune.halo_width = 0.78
-	rune.halo_flare = 2.5
-	# Das Licht fällt vom Würfel aufs Filz - die Fiktion der Wirkung.
-	rune.halo_bias = Vector2(0.0, 1.0)
-	return rune
-
-static func burn_in() -> Rune:
-	var rune := _make(BURN_IN, "Einbrand", "Augen-Verlust −3",
-		"Verliert diese Seite Augen, verliert sie 3 weniger. Stapelt sich mit jedem weiteren Einbrand und Stickstoff.",
-		"Schutz", Color(1.0, 0.38, 0.08), GLYPH_BURN_IN)
+static func shield() -> Rune:
+	var rune := _make(SHIELD, "Schild", "Augen-Verlust −3",
+		"Verliert diese Seite Augen, verliert sie 3 weniger. Stapelt sich mit jedem weiteren Schild und Stickstoff.",
+		"Schutz", Color(1.0, 0.38, 0.08), GLYPH_ALGIZ)
 	rune.motion = MOTION_EMBER
 	rune.core = Color(1.0, 0.84, 0.55)
-	# Höchster Ruhe-Boden der sechs: Einbrand ist ein Zustand, kein Ereignis.
+	# Höchster Ruhe-Boden: der Schild ist ein Zustand, kein Ereignis.
 	rune.idle_low = 1.45
 	rune.idle_high = 2.60
 	rune.idle_period = 2.4
@@ -147,38 +126,34 @@ static func burn_in() -> Rune:
 	rune.halo_flare = 2.6
 	return rune
 
-static func spark_flight() -> Rune:
-	var rune := _make(SPARK_FLIGHT, "Funkenflug", "+1 ⚡ beim Werten",
-		"Wird diese Seite gewertet, springt ein Funke über: +1 Energie, einmal je Zug.",
-		"Wertung", Color(1.36, 0.9, 2.1), GLYPH_SPARK_FLIGHT)
+static func harvest() -> Rune:
+	var rune := _make(HARVEST, "Ernte", "Kombination +20 % der Augen",
+		"Wird diese Seite gewertet, wächst die genommene Kombination dauerhaft um 20 % ihrer Augen (aufgerundet) an Basispunkten. Einmal je Zug.",
+		"Wachstum", Color(0.35, 0.95, 1.0), GLYPH_JERA)
+	rune.motion = MOTION_SCATTER
+	rune.core = Color(0.85, 1.0, 1.0)
+	rune.idle_low = 1.20
+	rune.idle_high = 2.40
+	rune.idle_period = 3.1
+	rune.flare_peak = 5.4
+	rune.core_share = 0.35
+	rune.halo_width = 0.78
+	rune.halo_flare = 2.5
+	return rune
+
+static func lot() -> Rune:
+	var rune := _make(LOT, "Los", "+1 Glück je Runde",
+		"Wird diese Seite gewertet, fällt ihr Los: +1 Glück, dauerhaft. Höchstens einmal je Runde.",
+		"Glück", Color(0.62, 1.0, 0.42), GLYPH_PERTHRO)
 	rune.motion = MOTION_SPARK
-	rune.core = Color(0.94, 0.86, 1.0)
-	# Die Naht glüht mit, seit die Rune auf Distanz lesen muss - der laufende Punkt
-	# bleibt trotzdem die Erkennungsmarke, er hebt sich um die volle Spanne ab.
+	rune.core = Color(0.9, 1.0, 0.82)
 	rune.idle_low = 1.15
 	rune.idle_high = 2.70
 	rune.idle_period = 2.6
-	# Der hellste der vier, mit Absicht: Cyan-Bloom IST die Energie-Sprache des
-	# Tisches, und dieser Ausbruch muss quer über den Tisch als dasselbe Licht lesen.
 	rune.flare_peak = 7.0
 	rune.core_share = 0.80
 	rune.halo_width = 0.68
 	rune.halo_flare = 3.5
-	return rune
-
-static func reverse() -> Rune:
-	var rune := _make(REVERSE, "Kehrseite", "Gegenseite löst mit aus",
-		"Wird diese Seite gewertet, löst die gegenüberliegende Seite zusätzlich einmal voll mit aus.",
-		"Wertung", Color(0.3, 0.6, 1.0), GLYPH_REVERSE)
-	rune.motion = MOTION_ECHO
-	rune.core = Color(0.82, 0.9, 1.0)
-	rune.idle_low = 1.30
-	rune.idle_high = 2.50
-	rune.idle_period = 4.6
-	rune.flare_peak = 6.0
-	rune.core_share = 0.60
-	rune.halo_width = 0.72
-	rune.halo_flare = 3.0
 	return rune
 
 ## Profil des Vakuum-Würfels: keine eigene id, sondern die Umkehrung, die JEDEN
@@ -186,7 +161,7 @@ static func reverse() -> Rune:
 ## Der violette Saum ist nicht Zierrat: eine schwarze Naht auf schwarzer Seite
 ## existiert ohne ihn schlicht nicht.
 static func vacuum_profile() -> Rune:
-	var rune := _make(NONE, "Vakuum", "", "", "", Color(0.02, 0.02, 0.04), GLYPH_AFTERGLOW)
+	var rune := _make(NONE, "Vakuum", "", "", "", Color(0.02, 0.02, 0.04), GLYPH_EHWAZ)
 	rune.motion = MOTION_INTAKE
 	rune.core = Color(0.55, 0.35, 0.85)
 	rune.idle_low = 0.75
@@ -199,8 +174,7 @@ static func vacuum_profile() -> Rune:
 
 ## Naht-Farbe für den Shader: derselbe Farbton wie tint, aber auf max == 1
 ## normiert. So heißt "energy" in jedem Profil dasselbe (die hellste Komponente),
-## und die Ruhe-Regel ist über alle vier Tönungen hinweg vergleichbar. Funkenflug
-## trägt HDR-Violett (CasinoStyle.ENERGY) - erst die Normierung macht es messbar.
+## und die Ruhe-Regel ist über alle Tönungen hinweg vergleichbar.
 func normalized_seam() -> Color:
 	var peak := maxf(tint.r, maxf(tint.g, tint.b))
 	if peak <= 0.0:
@@ -216,7 +190,7 @@ static func profile_for(rune_id: String, essence_id: String) -> Rune:
 
 ## Kanonische Registrierung aller Runen.
 static func all() -> Array[Rune]:
-	return [afterglow(), stray_light(), burn_in(), spark_flight(), reverse()]
+	return [echo(), shield(), harvest(), lot()]
 
 static func by_id(rune_id: String) -> Rune:
 	for rune in all():
@@ -286,39 +260,26 @@ static func _stroke(from: Vector2, to: Vector2, over := 0.0) -> PackedVector2Arr
 ## Jede Figur reicht bis GLYPH_RADIUS: eine kleinere läse als zweite Größe statt als
 ## zweites Zeichen. Sie ist NIE eine Funktion des Seitenwerts.
 const GLYPH_RADIUS := 0.44
-## Das Sechseck des Nachglühens und der Überstand seiner Striche.
-const WHEEL_RADIUS := 0.39
-const WHEEL_OVER := 0.09
 
 static func glyph_lines(glyph_id: String) -> Array[PackedVector2Array]:
 	match glyph_id:
-		GLYPH_AFTERGLOW:
-			# WINDRAD: sechs Striche im Umlauf, jeder schießt über seine Ecke hinaus -
-			# die Seite läuft noch einmal um.
-			var lines: Array[PackedVector2Array] = []
-			for i in 6:
-				lines.append(_stroke(_spoke(WHEEL_RADIUS, 60.0 * i),
-					_spoke(WHEEL_RADIUS, 60.0 * (i + 1)), WHEEL_OVER))
-			return lines
-		GLYPH_STRAY_LIGHT:
-			# YR: ein Stab, zwei Zweige nach UNTEN - das Licht fällt aufs Filz.
+		GLYPH_EHWAZ:
+			# ᛖ: zwei Stäbe, oben zum M verbunden - das Gespann.
+			return [PackedVector2Array([Vector2(0.18, 0.94), Vector2(0.18, 0.06),
+				Vector2(0.5, 0.40), Vector2(0.82, 0.06), Vector2(0.82, 0.94)])]
+		GLYPH_ALGIZ:
+			# ᛉ: ein Stab, zwei Zweige nach OBEN - die abwehrende Hand.
 			return [_stroke(Vector2(0.5, 0.06), Vector2(0.5, 0.94)),
-				_stroke(CENTER, Vector2(0.14, 0.90)), _stroke(CENTER, Vector2(0.86, 0.90))]
-		GLYPH_BURN_IN:
-			# OTHALA: der Besitz, der bleibt - eine Raute auf zwei gekreuzten Beinen.
-			return [PackedVector2Array([Vector2(0.14, 0.94), Vector2(0.82, 0.38),
-				Vector2(0.5, 0.06), Vector2(0.18, 0.38), Vector2(0.86, 0.94)])]
-		GLYPH_SPARK_FLIGHT:
-			# HAGALL: drei gekreuzte Stäbe - der übergesprungene Funke.
-			return [_stroke(_spoke(GLYPH_RADIUS, 0.0), _spoke(GLYPH_RADIUS, 180.0)),
-				_stroke(_spoke(GLYPH_RADIUS, 300.0), _spoke(GLYPH_RADIUS, 120.0)),
-				_stroke(_spoke(GLYPH_RADIUS, 60.0), _spoke(GLYPH_RADIUS, 240.0))]
-		GLYPH_REVERSE:
-			# DAGAZ: zwei Stäbe, über Kreuz verbunden - jede Seite sieht ihre Gegenseite.
-			return [_stroke(Vector2(0.12, 0.14), Vector2(0.12, 0.86)),
-				_stroke(Vector2(0.12, 0.86), Vector2(0.88, 0.14)),
-				_stroke(Vector2(0.88, 0.14), Vector2(0.88, 0.86)),
-				_stroke(Vector2(0.88, 0.86), Vector2(0.12, 0.14))]
+				_stroke(Vector2(0.5, 0.52), Vector2(0.14, 0.10)), _stroke(Vector2(0.5, 0.52), Vector2(0.86, 0.10))]
+		GLYPH_JERA:
+			# ᛃ: zwei versetzte Winkel - Saat und Ernte.
+			return [PackedVector2Array([Vector2(0.44, 0.06), Vector2(0.14, 0.30), Vector2(0.44, 0.54)]),
+				PackedVector2Array([Vector2(0.56, 0.46), Vector2(0.86, 0.70), Vector2(0.56, 0.94)])]
+		GLYPH_PERTHRO:
+			# ᛈ: ein Stab, oben und unten je ein Winkel nach rechts - der liegende Losbecher.
+			return [_stroke(Vector2(0.24, 0.06), Vector2(0.24, 0.94)),
+				PackedVector2Array([Vector2(0.24, 0.06), Vector2(0.54, 0.34), Vector2(0.84, 0.08)]),
+				PackedVector2Array([Vector2(0.24, 0.94), Vector2(0.54, 0.66), Vector2(0.84, 0.92)])]
 	return []
 
 ## Strichstärke je Polylinie: jeder Strich einer Rune ist gleich tief geritzt.
@@ -333,7 +294,7 @@ static func glyph_weights(glyph_id: String) -> PackedFloat32Array:
 ## um eine Ziffer herum, und die Mitte gehört ihr. Auf KARTE und WÜRFELNETZ zieht
 ## der Kasten sich auf die ganze Kachel (das Netz seit 2026-09-11, die Ziffer
 ## liegt dort über der Figur), sonst
-## verschenkte eine Prägenetz-Zelle den leeren Kranz (gemessen: Streulicht stand
+## verschenkte eine Prägenetz-Zelle den leeren Kranz (gemessen: eine Rune stand
 ## als 3-px-Strich am Rand einer 34-px-Zelle).
 static func glyph_bounds(glyph_id: String) -> Rect2:
 	if _bounds_cache.has(glyph_id):
@@ -359,5 +320,4 @@ static func fit_to_bounds(point: Vector2, box: Rect2) -> Vector2:
 
 ## Alle Zeichenschlüssel - der Bake und der Geometrie-Test laufen darüber.
 static func all_glyphs() -> Array[String]:
-	return [GLYPH_AFTERGLOW, GLYPH_STRAY_LIGHT, GLYPH_BURN_IN, GLYPH_SPARK_FLIGHT,
-		GLYPH_REVERSE]
+	return [GLYPH_EHWAZ, GLYPH_ALGIZ, GLYPH_JERA, GLYPH_PERTHRO]

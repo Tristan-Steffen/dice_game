@@ -99,14 +99,14 @@ func test_a_slice_without_the_energy_stays_locked() -> void:
 func test_the_projection_is_written_through_the_real_write_paths() -> void:
 	var card := _card({0: StampNet.value_cell(4),
 		1: StampNet.material_cell(DieMaterial.GOLD),
-		2: StampNet.rune_cell(Rune.AFTERGLOW)})
+		2: StampNet.rune_cell(Rune.ECHO)})
 	var die := _die()
 	var before := int(die.faces[0])
 	run.apply_series(_uids([card]), die, _rng(1))
 	assert_eq(int(die.faces[0]), before + 4)
 	assert_eq(String(die.materials[1]), DieMaterial.GOLD)
 	assert_eq(int(die.levels[1]), 1, "frische Farbe liegt unveredelt")
-	assert_eq(String(die.runes[2]), Rune.AFTERGLOW)
+	assert_eq(String(die.runes[2]), Rune.ECHO)
 
 ## Der Lötkolben reist als EINE Quelle (series_terms) - Vorschau und Buchung
 ## lesen sie beide.

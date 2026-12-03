@@ -15,8 +15,8 @@ extends Control
 const DICE_ENGRAVING_COLOR := Color("#ffd319")
 
 ## Wappen des Runen-Pakets: EIN Runenzeichen steht für die Sorte - genommen wird
-## das Nachglühen, weil seine Doppelfigur auf Siegelgröße am klarsten liest.
-const SHELF_RUNE := Rune.GLYPH_AFTERGLOW
+## das Echo, weil seine Doppelfigur auf Siegelgröße am klarsten liest.
+const SHELF_RUNE := Rune.GLYPH_EHWAZ
 
 ## Der WÜRFEL ist keine Paketsorte mehr (er wird nie versiegelt), sein Siegel
 ## lebt aber weiter: die Prämien-Zeremonie zeigt es über dem Hub. Eigener

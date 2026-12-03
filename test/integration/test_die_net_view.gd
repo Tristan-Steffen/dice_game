@@ -25,7 +25,7 @@ func _digit(cell: Control) -> String:
 ## Die Ziffer liegt ÜBER dem Runen-Zeichen, das die Zelle füllt.
 func test_die_ziffer_liegt_ueber_dem_runen_zeichen() -> void:
 	var def := _def_with_materials()
-	def.set_rune(0, Rune.AFTERGLOW)
+	def.set_rune(0, Rune.ECHO)
 	var net := DieNetView.build(def, -1, 40.0)
 	add_child_autofree(net)
 	for cell in _cells(net):
@@ -198,8 +198,8 @@ func _cracks(net: Control) -> Array:
 
 func test_gebrochene_seiten_zeigen_ihre_risslinien() -> void:
 	var def := _def_with_materials()
-	def.set_rune(0, Rune.AFTERGLOW)
-	def.set_rune(4, Rune.SPARK_FLIGHT)
+	def.set_rune(0, Rune.ECHO)
+	def.set_rune(4, Rune.LOT)
 	var net := DieNetView.build(def, -1, 40.0)
 	add_child_autofree(net)
 	assert_eq(_cracks(net).size(), 2, "je gebrochener Seite ein Linienzug")
@@ -211,30 +211,30 @@ func test_ohne_rune_keine_risse() -> void:
 
 func test_der_riss_traegt_die_runefarbe_und_sitzt_in_seiner_zelle() -> void:
 	var def := _def_with_materials()
-	def.set_rune(0, Rune.AFTERGLOW)  # Seite 0 = Kreuzmitte
+	def.set_rune(0, Rune.ECHO)  # Seite 0 = Kreuzmitte
 	var cell := 40.0
 	var net := DieNetView.build(def, -1, cell)
 	add_child_autofree(net)
 	var crack: DieNetView.RuneGlyph = _cracks(net)[0]
-	assert_eq(crack.tint, Rune.tint_for(Rune.AFTERGLOW))
+	assert_eq(crack.tint, Rune.tint_for(Rune.ECHO))
 	assert_eq(crack.position, DieNetView.cell_position(0, cell), "der Rune liegt auf seiner Zelle")
 	assert_false(crack.lines.is_empty(), "das Runenzeichen kommt aus dem Datensatz")
 
 func test_vakuum_bricht_schwarz() -> void:
 	var def := _def_with_materials()
 	def.essence_id = Essence.VACUUM
-	def.set_rune(0, Rune.SPARK_FLIGHT)
+	def.set_rune(0, Rune.LOT)
 	var net := DieNetView.build(def, -1, 40.0)
 	add_child_autofree(net)
 	var crack: DieNetView.RuneGlyph = _cracks(net)[0]
-	assert_ne(crack.tint, Rune.tint_for(Rune.SPARK_FLIGHT), "nicht die Runefarbe")
-	assert_eq(crack.tint, RuneEffects.glyph_color(Rune.SPARK_FLIGHT, Essence.VACUUM))
+	assert_ne(crack.tint, Rune.tint_for(Rune.LOT), "nicht die Runefarbe")
+	assert_eq(crack.tint, RuneEffects.glyph_color(Rune.LOT, Essence.VACUUM))
 
 func test_der_vakuum_doppelriss_zeigt_zwei_linienzuege() -> void:
 	var def := _def_with_materials()
 	def.essence_id = Essence.VACUUM
-	def.set_rune(0, Rune.AFTERGLOW, 0)
-	def.set_rune(0, Rune.STRAY_LIGHT, 1)
+	def.set_rune(0, Rune.ECHO, 0)
+	def.set_rune(0, Rune.HARVEST, 1)
 	var net := DieNetView.build(def, -1, 40.0)
 	add_child_autofree(net)
 	assert_eq(_cracks(net).size(), 2, "beide Runen einer Seite werden gezeichnet")

@@ -323,67 +323,33 @@ func test_the_jackpot_bell_measures_against_the_effective_goal():
 	assert_eq(CharmEffects.jackpot_income(run.charm_ids(), 151, run.effective_goal(), true),
 		CharmEffects.JACKPOT_BELL_MONEY)
 
-# --- Stichel: JEDE Rune wirkt doppelt (nur der Einbrand kennt keinen Betrag) --------
+# --- Stichel: JEDE Rune wirkt doppelt ---------------------------------------------
 
-func test_the_burin_doubles_the_stray_light():
-	var runes := _ids([Rune.STRAY_LIGHT])
-	assert_eq(RuneEffects.stray_money(runes), RuneEffects.STRAY_LIGHT_MONEY)
-	assert_eq(RuneEffects.stray_money(runes, _ids([Charm.BURIN])), 2)
-	assert_eq(RuneEffects.stray_money(_ids([Rune.AFTERGLOW]), _ids([Charm.BURIN])), 0)
+func test_the_burin_doubles_the_harvest_and_the_lot():
+	assert_eq(RuneEffects.harvest_points(_ids([Rune.HARVEST]), 10), 2, "20 % von 10")
+	assert_eq(RuneEffects.harvest_points(_ids([Rune.HARVEST]), 10, _ids([Charm.BURIN])), 4, "40 %")
+	assert_eq(RuneEffects.luck_for_take(_ids([Rune.LOT]), _ids([Charm.BURIN])), 2)
 
-func test_the_doubled_stray_light_lands_in_the_take():
-	# Der ungewertete Nachbar zeigt seine Streulicht-Seite: $1, mit Stichel $2.
-	var idle := _die([1, 2, 3, 4, 5, 6])
-	idle.runes[0] = Rune.STRAY_LIGHT
-	var report := MaterialEffects.apply_take_effects(_defs([_die([1, 2, 3, 4, 5, 6]), idle]),
-		_p([0, 0]), _m(["", ""]), _p([0]), _ids([Charm.BURIN]), -1, {}, _p([0]), false, _p([0, 1]))
-	assert_eq(report.money, 2, "Streulicht zahlt doppelt")
-	assert_eq(report.stray, _p([1]))
+func test_the_burin_doubles_the_shield():
+	assert_eq(MaterialEffects.loss_shield([], _ids([Rune.SHIELD]), _ids([Charm.BURIN])), 6)
+	assert_eq(MaterialEffects.loss_shield(_ids([Essence.NITROGEN]), [], _ids([Charm.BURIN])), 3,
+		"Stickstoff ist keine Rune")
 
-func test_the_burin_doubles_the_afterglow():
-	var runes := _ids([Rune.AFTERGLOW])
+func test_the_burin_doubles_the_echo():
+	var runes := _ids([Rune.ECHO])
 	assert_eq(RuneEffects.extra_activations(runes), 1)
 	assert_eq(RuneEffects.extra_activations(runes, _ids([Charm.BURIN])), 2)
-	assert_eq(RuneEffects.extra_activations(_ids([Rune.AFTERGLOW, Rune.AFTERGLOW]),
+	assert_eq(RuneEffects.extra_activations(_ids([Rune.ECHO, Rune.ECHO]),
 		_ids([Charm.BURIN])), 4, "je Rune verdoppelt")
 
-func test_the_burin_doubles_the_spark_flight():
-	var runes := _ids([Rune.SPARK_FLIGHT])
-	assert_eq(RuneEffects.energy_for_take(runes), RuneEffects.SPARK_FLIGHT_ENERGY)
-	assert_eq(RuneEffects.energy_for_take(runes, _ids([Charm.BURIN])), 2)
-	assert_eq(RuneEffects.energy_for_take(_ids([Rune.STRAY_LIGHT]), _ids([Charm.BURIN])), 0)
-
-func test_the_burin_fires_the_reverse_twice():
-	var reverse := _ids([Rune.REVERSE])
-	assert_eq(EssenceEffects.det_link_fire_count(0, 5, reverse, NO_CHARMS), 1)
-	assert_eq(EssenceEffects.det_link_fire_count(0, 5, reverse, _ids([Charm.BURIN])), 2)
-	assert_eq(EssenceEffects.det_link_fire_count(0, 1, reverse, _ids([Charm.BURIN])), 1,
-		"eine Nachbarseite ist keine Kehrseite")
-	assert_eq(EssenceEffects.det_link_fire_count(0, 5, _ids([]), _ids([Charm.BURIN])), 1,
-		"ohne Kehrseite verdoppelt der Stichel nichts")
-
-func test_the_afterglow_activations_land_in_the_score():
-	var ctx := {DiceScoring.CTX_RUNES: {0: _ids([Rune.AFTERGLOW])}}
+func test_the_echo_activations_land_in_the_score():
+	var ctx := {DiceScoring.CTX_RUNES: {0: _ids([Rune.ECHO])}}
 	var plain := DiceScoring.score_category(PAIR, _d([5, 5]), NO_CHARMS, false, _m(["", ""]), {}, ctx)
 	var burin := DiceScoring.score_category(PAIR, _d([5, 5]), _ids([Charm.BURIN]), false,
 		_m(["", ""]), {}, ctx)
 	# Slot 0 zündet dreimal statt zweimal: eine Augenzahl mehr auf der Basis.
 	assert_eq(plain, (10 + 5 * 3) * 2)
 	assert_eq(burin, (10 + 5 * 4) * 2)
-
-func test_the_doubled_reverse_pays_its_gold_link_twice():
-	var def := _die([1, 2, 3, 4, 5, 6])
-	def.set_face_material(5, DieMaterial.GOLD)
-	def.runes[0] = Rune.REVERSE
-	var plain := MaterialEffects.apply_take_effects(_defs([def]), _p([0]), _m([""]), _p([0]),
-		NO_CHARMS, -1, {}, _p([0]), false, _p([0]))
-	assert_eq(plain.total_money(), MaterialEffects.GOLD_PAYOUT)
-	var twin := _die([1, 2, 3, 4, 5, 6])
-	twin.set_face_material(5, DieMaterial.GOLD)
-	twin.runes[0] = Rune.REVERSE
-	var doubled := MaterialEffects.apply_take_effects(_defs([twin]), _p([0]), _m([""]), _p([0]),
-		_ids([Charm.BURIN]), -1, {}, _p([0]), false, _p([0]))
-	assert_eq(doubled.total_money(), 2 * MaterialEffects.GOLD_PAYOUT, "die Kehrseite zündet zweimal")
 
 # --- Härteofen: veredelte Materialien zahlen doppelt ----------------------------------
 

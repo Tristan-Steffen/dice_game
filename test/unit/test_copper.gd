@@ -88,10 +88,6 @@ func test_another_material_feeds_nothing():
 	assert_eq(report.copper_energy, 0)
 	assert_true(report.copper.is_empty())
 
-func test_copper_stays_out_of_the_spark_channel():
-	# report.energy gehört dem Funkenflug: nur er läuft OHNE Geld-Überlauf.
-	assert_eq(_take(_copper_die()).energy, 0)
-
 func test_the_energy_of_one_firing_is_one_source():
 	assert_eq(MaterialEffects.copper_energy_once_for(DieMaterial.COPPER, 1, NO_CHARMS), 1)
 	assert_eq(MaterialEffects.copper_energy_once_for(DieMaterial.COPPER, DieMaterial.MAX_LEVEL, NO_CHARMS), 3)

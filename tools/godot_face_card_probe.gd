@@ -19,11 +19,11 @@ func _initialize() -> void:
 	back.size = Vector2(1300, 860)
 	root.add_child(back)
 	var cases := [
-		[560, DieMaterial.AMBER, 2, [Rune.STRAY_LIGHT]],
-		[7, DieMaterial.RUBY, 1, [Rune.REVERSE]],
+		[560, DieMaterial.AMBER, 2, [Rune.HARVEST]],
+		[7, DieMaterial.RUBY, 1, [Rune.LOT]],
 		[3, "", 0, []],
-		[7, DieMaterial.GLASS, 2, [Rune.SPARK_FLIGHT, Rune.AFTERGLOW]],
-		[12, DieMaterial.COPPER, 1, [Rune.BURN_IN, Rune.SPARK_FLIGHT, Rune.STRAY_LIGHT]],
+		[7, DieMaterial.GLASS, 2, [Rune.SHIELD, Rune.ECHO]],
+		[12, DieMaterial.COPPER, 1, [Rune.SHIELD, Rune.ECHO, Rune.HARVEST]],
 		[1450, DieMaterial.GOLD, 2, []],
 	]
 	for i in cases.size():

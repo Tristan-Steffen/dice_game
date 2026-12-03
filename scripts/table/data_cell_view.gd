@@ -38,23 +38,23 @@ const TOP_CLEAR := DEPTH * 0.16
 ## Die vier TRÄGER, in der Reihenfolge von Pack.SHELF_ORDER.
 const CARRIER_PUNCH := 0
 const CARRIER_CASSETTE := 1
-const CARRIER_CLAY := 2
+const CARRIER_STONE := 2
 const CARRIER_MODULE := 3
 const CARRIER_SCENES := [
 	"res://assets/models/hardware/data_punch_card.glb",
 	"res://assets/models/hardware/data_cassette.glb",
-	"res://assets/models/hardware/data_clay_tablet.glb",
+	"res://assets/models/hardware/data_rune_stone.glb",
 	"res://assets/models/hardware/data_service_module.glb",
 ]
 ## Höhe der Oberseite je Träger (Roh-Maß, gemessen am Export) - darauf liegt das Netz.
 const CARRIER_TOPS := [0.04, 0.126, 0.128, 0.034]
 ## Der Körper je Träger: Albedo, Rauheit, Eigenlicht (Anteil Sortenfarbe, Energie).
 const CARRIER_BODY := [Color(0.6, 0.56, 0.48), Color(0.16, 0.16, 0.18),
-	Color(0.5, 0.38, 0.25), Color(0.06, 0.06, 0.07)]
-const CARRIER_ROUGHNESS := [0.85, 0.42, 0.95, 0.6]
-## Die Kassette ist eine schwarze Schale mit einem Hauch Sortenfarbe, der Ton heller Lehm.
+	Color(0.07, 0.07, 0.082), Color(0.06, 0.06, 0.07)]
+const CARRIER_ROUGHNESS := [0.85, 0.42, 0.25, 0.6]
+## Die Kassette ist eine schwarze Schale mit einem Hauch Sortenfarbe, der Runenstein polierter Basalt.
 const CARRIER_TINT_SHARE := [0.0, 0.08, 0.0, 0.0]
-const CARRIER_BODY_GLOW := [0.7, 1.0, 0.6, 1.0]
+const CARRIER_BODY_GLOW := [0.7, 1.0, 1.0, 1.0]
 ## Das Modell liegt in Blender mit der Länge auf X (Kopf -X), der Breite auf Y; diese
 ## Drehung legt es in den Rahmen der Karte (Breite x, Länge y, Kopf +y, Fläche +z).
 const CARRIER_BASIS := Basis(Vector3(0.0, -1.0, 0.0), Vector3(0.0, 0.0, 1.0),

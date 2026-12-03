@@ -2,8 +2,8 @@ class_name MagazinTrayDress
 ## Die GERÄTE der vier Magazin-Trays: jeder Tray sieht aus wie das Gerät seines
 ## Datenträgers - Zahl die KARTENZUFUHR (gebürstetes Metall, Führungsschienen,
 ## Transport-Löcher, Leuchttisch-Boden), Material das KASSETTEN-DECK (mattschwarz,
-## Wickeldorne, Tonkopf-Brücke), Rune das STEINBETT (Sandstein-Wulst, Keil-Kerben,
-## Lehmboden), Sonder der EINSCHUB (Backplane, Leiterbahnen, Pads, Kontaktleiste).
+## Wickeldorne, Tonkopf-Brücke), Rune das BASALTBETT (polierte Wulst, Futhark-Zeichen,
+## Schieferboden), Sonder der EINSCHUB (Backplane, Leiterbahnen, Pads, Kontaktleiste).
 ## Reine Bauregeln: ShelfStackView ruft sie, Maße kommen in Welt. Alles ist dunkler und
 ## ruhiger als die Karten, Emission bleibt unter der Bloom-Schwelle.
 
@@ -40,24 +40,24 @@ const RAIL_THUMB_DIM := 0.32
 
 ## Je Gerät: Fassung, Grubeninneres (Platte, Lippen), Muldenboden, Wand und Saum der Grube.
 const FRAME_ALBEDO: Array[Color] = [Color(0.03, 0.036, 0.042), Color(0.13, 0.13, 0.15),
-	Color(0.4, 0.28, 0.17), Color(0.14, 0.14, 0.18)]
+	Color(0.06, 0.06, 0.07), Color(0.14, 0.14, 0.18)]
 const FRAME_GLOW: Array[Color] = [Color(0.04, 0.05, 0.056), Color(0.09, 0.09, 0.105),
-	Color(0.24, 0.165, 0.1), Color(0.1, 0.1, 0.13)]
+	Color(0.05, 0.05, 0.06), Color(0.1, 0.1, 0.13)]
 const FRAME_METALLIC: Array[float] = [0.2, 0.2, 0.0, 0.1]
-const FRAME_ROUGHNESS: Array[float] = [0.3, 0.5, 0.8, 0.7]
+const FRAME_ROUGHNESS: Array[float] = [0.3, 0.5, 0.25, 0.7]
 const INSIDE_ALBEDO: Array[Color] = [Color(0.03, 0.035, 0.04), Color(0.1, 0.1, 0.115),
-	Color(0.36, 0.25, 0.15), Color(0.12, 0.12, 0.15)]
+	Color(0.055, 0.055, 0.065), Color(0.12, 0.12, 0.15)]
 const INSIDE_GLOW: Array[Color] = [Color(0.055, 0.065, 0.075), Color(0.08, 0.08, 0.092),
-	Color(0.36, 0.25, 0.15), Color(0.1, 0.1, 0.125)]
-const INSIDE_ENERGY: Array[float] = [1.0, 1.0, 0.55, 1.0]
+	Color(0.05, 0.05, 0.06), Color(0.1, 0.1, 0.125)]
+const INSIDE_ENERGY: Array[float] = [1.0, 1.0, 1.0, 1.0]
 ## Das Lochraster der Kartenzufuhr liegt auf schwarzem Glas.
 const FLOOR_ALBEDO: Array[Color] = [Color(0.012, 0.016, 0.02), Color(0.05, 0.05, 0.06),
-	Color(0.12, 0.08, 0.05), Color(0.36, 0.3, 0.62)]
+	Color(0.04, 0.04, 0.048), Color(0.36, 0.3, 0.62)]
 const FLOOR_GLOW: Array[Color] = [Color(0.02, 0.028, 0.03), Color(0.045, 0.045, 0.054),
-	Color(0.12, 0.08, 0.05), Color(0.36, 0.3, 0.62)]
-const FLOOR_ENERGY: Array[float] = [1.0, 1.0, 0.62, 0.55]
+	Color(0.04, 0.04, 0.048), Color(0.36, 0.3, 0.62)]
+const FLOOR_ENERGY: Array[float] = [1.0, 1.0, 1.0, 0.55]
 const WALL_ALBEDO: Array[Color] = [Color(0.02, 0.024, 0.028), Color(0.03, 0.03, 0.036),
-	Color(0.16, 0.11, 0.07), Color(0.04, 0.04, 0.055)]
+	Color(0.035, 0.035, 0.042), Color(0.04, 0.04, 0.055)]
 const GLOW_COLOR: Array[Color] = [Color(0.42, 0.62, 0.5), Color(0.55, 0.32, 0.46),
 	Color(0.62, 0.52, 0.26), Color(0.45, 0.4, 0.62)]
 
@@ -67,7 +67,7 @@ const HUB_WHITE := Color(0.82, 0.8, 0.78)
 const CHROME := Color(0.7, 0.72, 0.76)
 const GOLD := Color(0.86, 0.66, 0.28)
 const TRACE := Color(0.13, 0.22, 0.18)
-const NOTCH := Color(0.17, 0.12, 0.08)
+const NOTCH := Color(0.62, 0.52, 0.26)
 
 static var _materials := {}
 
@@ -359,8 +359,8 @@ static func _dress_deck(host: Node3D, hole: Vector2, margins: Vector3) -> void:
 	TableProps.box(host, "Tonkopf", Vector3(radius * 0.9, 0.01, spread * 2.0 - radius * 2.6),
 		Vector3(x, FRAME_H + 0.005, 0.0), chrome)
 
-## Steinbett: eine weich gerundete Wulst rings um das Loch, Keil-Kerben auf ihrem
-## Grat und eine feine gelbe Einlage am oberen Rand.
+## Basaltbett: eine polierte Wulst rings um das Loch, auf ihrem Grat glimmen die vier
+## Futhark-Zeichen im Wechsel, am oberen Rand eine feine gelbe Einlage.
 static func _dress_bed(host: Node3D, hole: Vector2, margins: Vector3, outer: Rect2) -> void:
 	var stone := frame_material(RUNE)
 	var radius := minf(margins.x, margins.y) * 0.45
@@ -374,24 +374,33 @@ static func _dress_bed(host: Node3D, hole: Vector2, margins: Vector3, outer: Rec
 			inner.y * 2.0, radius, squash, true, stone)
 		_bead(host, "WulstZ%d" % side, Vector3(0.0, base, dir * inner.y),
 			inner.x * 2.0, radius, squash, false, stone)
-	var notch := _flat("bed_notch", NOTCH, 0.15, 0.0, 1.0)
+	var notch := _flat("bed_notch", NOTCH, 0.55, 0.0, 1.0)
+	var glyphs := Rune.all_glyphs()
 	var pitch := 0.55
+	var size := radius * 1.5
 	var count := maxi(int(outer.size.y / pitch) - 1, 1)
 	for side in 2:
 		var dir := float(side) * 2.0 - 1.0
 		for i in count:
-			var wedge := MeshInstance3D.new()
-			wedge.name = "Kerbe%d_%d" % [side, i]
-			var prism := PrismMesh.new()
-			prism.size = Vector3(radius * 0.8, radius * 0.9, 0.004)
-			wedge.mesh = prism
-			wedge.material_override = notch
-			# Liegend auf dem Grat, die Spitze zeigt ins Loch.
-			wedge.transform.basis = Basis(Vector3.RIGHT, -PI * 0.5) * Basis(Vector3.FORWARD,
-				PI * 0.5 * (1.0 - dir))
-			wedge.position = Vector3(dir * inner.x, crest + 0.002,
-				(float(i) - float(count - 1) * 0.5) * pitch)
-			host.add_child(wedge)
+			var z := (float(i) - float(count - 1) * 0.5) * pitch
+			var lines := Rune.glyph_lines(glyphs[(i + side * 2) % glyphs.size()])
+			for l in lines.size():
+				for n in lines[l].size() - 1:
+					# Zeichen-Oben zeigt Bild-oben (+X), die Zeichen-Breite läuft längs Z.
+					var a: Vector2 = (lines[l][n] - Vector2(0.5, 0.5)) * size
+					var b: Vector2 = (lines[l][n + 1] - Vector2(0.5, 0.5)) * size
+					var pa := Vector2(-a.y, a.x)
+					var pb := Vector2(-b.y, b.x)
+					var stroke := MeshInstance3D.new()
+					stroke.name = "Zeichen%d_%d_%d_%d" % [side, i, l, n]
+					var bar := BoxMesh.new()
+					bar.size = Vector3(pa.distance_to(pb) + size * 0.08, 0.003, size * 0.08)
+					stroke.mesh = bar
+					stroke.material_override = notch
+					stroke.rotation.y = -(pb - pa).angle()
+					var mid := (pa + pb) * 0.5
+					stroke.position = Vector3(dir * inner.x + mid.x, crest + 0.002, z + mid.y)
+					host.add_child(stroke)
 	var inlay := _flat("bed_inlay", tint(RUNE), 0.75, 0.0, 0.5)
 	TableProps.box(host, "Einlage", Vector3(0.016, 0.004, hole.y),
 		Vector3(hole.x * 0.5 + radius * 2.0 - OVERHANG + 0.03, FRAME_H + 0.002, 0.0), inlay)
@@ -509,7 +518,7 @@ const BASKET_WARP := Color(0.62, 0.47, 0.27)
 const BASKET_WEFT := Color(0.5, 0.36, 0.2)
 const WEAVE_PITCH := 0.4
 const BASKET_RIM := 0.055
-const CLAY_TAG := Color(0.62, 0.36, 0.22)
+const CLAY_TAG := Color(0.09, 0.09, 0.105)
 ## Die ESD-Matte der Module: Rasterlinie, Lagewinkel, Teilung des Rasters (längs, quer).
 const ESD_GRID := Color(0.56, 0.5, 0.86)
 const ESD_MARK := Color(0.92, 0.9, 1.0)

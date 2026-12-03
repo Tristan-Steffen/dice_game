@@ -1,7 +1,7 @@
 """Fumble: exportiert die vier gewählten KARTEN-PAKETE (Spieler-Wahl 2026-11-20 aus
 tools/blender_card_pack_media.py) nach assets/models/hardware/card_pack_<sorte>_<n>.glb:
   number   - LOCHTASCHE     material - KASSETTENFACH
-  rune     - TONHÜLLE       special  - BLISTER
+  rune     - STEINHÜLLE     special  - BLISTER
 Je Sorte und Kartenzahl (2..6) EIN Netz "Pack"; Godot gibt die Materialien nach ihrem
 NAMEN (CardPackView._dress_pack_part): Tinte_<sorte> = Sortendruck, Sorte_* = Sortenlicht,
 Praegung / MetallGuete = die Güte, Klar_* = Klarsicht. Die Karten legt Godot hinein.

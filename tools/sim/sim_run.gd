@@ -253,11 +253,6 @@ func _book_share(result: Dictionary, defs: Array, faces: Array) -> void:
 				var bm := _book_firing(link, def, int(link.get("face", face)), ids, base, mult, soul)
 				base = bm.x
 				mult = bm.y
-		for link: Dictionary in die_step.get("det_links", []):
-			var bm := _book_firing(link, def, int(link.get("face", face)), ids, base, mult,
-				"rune:" + Rune.REVERSE)
-			base = bm.x
-			mult = bm.y
 	for crit: Dictionary in breakdown.get("part_crit_steps", []):
 		var nb := float(crit.get("base_after", base))
 		var nm := float(crit.get("mult_after", mult))

@@ -44,14 +44,14 @@ func test_glass_reads_the_eyes_of_its_face() -> void:
 	assert_true(FaceCardView.material_effect("", 0, 3).is_empty())
 
 func test_three_slots_for_a_full_face() -> void:
-	card.show_face(_die(560, DieMaterial.AMBER, 2, [Rune.STRAY_LIGHT]), 0)
+	card.show_face(_die(560, DieMaterial.AMBER, 2, [Rune.HARVEST]), 0)
 	assert_eq((card.get_node("Zahl/Wert") as Label).text, "560", "die ganze Zahl")
 	assert_not_null(card.get_node_or_null("Material/Seite"), "die Würfelseite als Grund")
 	assert_eq((card.get_node("Material/Platte/Wert") as Label).text, "+3360", "6 × 560")
 	assert_eq((card.get_node("Material/Name") as Label).text, "Bernstein · veredelt")
-	assert_eq((card.get_node("Runen/Rune0/Wert") as Label).text, "+$1")
+	assert_eq((card.get_node("Runen/Rune0/Wert") as Label).text, "+20 %")
 	assert_eq((card.get_node("Runen/Rune0/Wert") as Label).get_theme_color("font_color"),
-		FaceCardView.kind_color(FaceCardView.KIND_MONEY), "Geld in der Grubenfarbe")
+		FaceCardView.kind_color(FaceCardView.KIND_BASE), "Ernte in der Basis-Farbe")
 
 func test_a_plain_face_says_what_is_missing() -> void:
 	card.show_face(_die(3), 0)
@@ -60,7 +60,7 @@ func test_a_plain_face_says_what_is_missing() -> void:
 
 func test_several_runes_share_the_slot() -> void:
 	card.show_face(_die(12, DieMaterial.COPPER, 1,
-		[Rune.BURN_IN, Rune.SPARK_FLIGHT, Rune.STRAY_LIGHT]), 0)
+		[Rune.SHIELD, Rune.LOT, Rune.HARVEST]), 0)
 	for i in 3:
 		assert_not_null(card.get_node_or_null("Runen/Rune%d" % i), "Streifen %d" % i)
 

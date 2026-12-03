@@ -603,7 +603,7 @@ func _build_reader(face: Node3D, shelf: String, side: float, thickness: float) -
 			_build_feelers(face, reader, tint, top, across, edge, k, sink)
 		DataCellView.CARRIER_CASSETTE:
 			_build_lid(face, reader, tint, top, across, length, edge, k, sink)
-		DataCellView.CARRIER_CLAY:
+		DataCellView.CARRIER_STONE:
 			_build_roller(face, reader, tint, top, across, length, edge, k, sink)
 		_:
 			_build_burner(face, reader, tint, top, across, length, edge, k)
@@ -780,7 +780,7 @@ func _build_roller(face: Node3D, reader: Dictionary, tint: Color, top: float, ac
 	for i in 7:
 		_rod(roller, "Band%d" % i, ROLLER_R + 0.008, 0.05,
 			Vector3((float(i) - 3.0) * span / 7.0, 0.0, 0.0), band)
-	var tablet := float(DataCellView.CARRIER_TOPS[DataCellView.CARRIER_CLAY]) * k - well
+	var tablet := float(DataCellView.CARRIER_TOPS[DataCellView.CARRIER_STONE]) * k - well
 	var park := -edge + 0.02
 	var poses := [
 		Transform3D(Basis.IDENTITY, Vector3(0.0, top + ROLLER_R, park)),

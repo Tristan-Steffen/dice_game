@@ -62,8 +62,8 @@ func test_entries_carry_title_body_and_known_category() -> void:
 func test_mirror_engravings_alias_their_target() -> void:
 	var gold: Dictionary = Lexikon.entry("engraving:%s" % DieMaterial.GOLD)
 	assert_eq(gold["id"], "material:%s" % DieMaterial.GOLD)
-	var afterglow: Dictionary = Lexikon.entry("engraving:rune_%s" % Rune.AFTERGLOW)
-	assert_eq(afterglow["id"], "rune:%s" % Rune.AFTERGLOW)
+	var afterglow: Dictionary = Lexikon.entry("engraving:rune_%s" % Rune.ECHO)
+	assert_eq(afterglow["id"], "rune:%s" % Rune.ECHO)
 	assert_eq(Lexikon.entry("engraving:%s" % Engraving.POINTER)["id"], Lexikon.POINTER)
 	assert_eq(Lexikon.entry("engraving:%s" % Engraving.DOPING)["id"], Lexikon.VEREDELUNG)
 

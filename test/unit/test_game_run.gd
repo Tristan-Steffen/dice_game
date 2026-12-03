@@ -811,7 +811,7 @@ func test_clear_all_essences_also_takes_the_second_break():
 	# Ohne Vakuum trägt die Schale keinen zweite Rune mehr.
 	run.randomize_all_essences()
 	run.owned_pool[0].essence_id = Essence.VACUUM
-	run.owned_pool[0].set_rune(0, Rune.AFTERGLOW, 1)
+	run.owned_pool[0].set_rune(0, Rune.ECHO, 1)
 	run.clear_all_essences()
 	for die in run.owned_pool:
 		assert_eq(die.essence_id, "", "Seele entfernt")
@@ -1613,10 +1613,10 @@ func test_golden_handshake_gilds_a_burned_in_face_too():
 	run.round_goal = 100
 	var die := DieDefinition.standard()
 	die.set_face_material(2, DieMaterial.RUBY)
-	die.runes[2] = Rune.BURN_IN
+	die.runes[2] = Rune.SHIELD
 	assert_true(run.apply_golden_handshake(die, 100))
 	assert_eq(die.materials[2], DieMaterial.GOLD, "Rune und Material sind unabhängig")
-	assert_eq(die.runes[2], Rune.BURN_IN, "der Einbrand bleibt")
+	assert_eq(die.runes[2], Rune.SHIELD, "der Einbrand bleibt")
 
 # --- Drossel & Stresstest-Konditionen ----------------------------------------------
 

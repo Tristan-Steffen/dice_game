@@ -19,8 +19,7 @@ class_name ScoreBreakdown
 ## reisen im Charm-Anteil ihrer Zündung mit und nennen ihre "part_slots".
 ## Jeder Würfel-Schritt spielt seine "die_triggers" nacheinander (auch bei nur
 ## einem): je Gruppe erst die "firings" der Seiten-Achse, dann die "links" dieses
-## Triggers (das Röntgen-Glied); die Runen-Glieder stehen
-## als "det_links" ganz zuletzt. Ein Puls ist Würfel-Puls -> Charm-Anteil
+## Triggers (das Röntgen-Glied). Ein Puls ist Würfel-Puls -> Charm-Anteil
 ## -> Krit-Schläge, mit After-Ständen je Teilschritt; "crit_steps" listet JEDEN
 ## Krit einzeln (Material, Essenz, dann je Charm-Position), damit zwei Kopien auch
 ## zweimal einschlagen - "crit_x" bleibt ihr Produkt. Je Zündung trägt der
@@ -175,14 +174,11 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 		var once_mult := 0
 		var step_crit := 1.0
 		var first_firing := true
-		# Gruppen der WÜRFEL-Achse: je Trigger seine Seiten-Zündungen und das
-		# Röntgen-Glied. Ein Durchgang mehr - der
-		# letzte trägt nur die Runen-Glieder (Kehrseite).
+		# Gruppen der WÜRFEL-Achse: je Trigger seine Seiten-Zündungen und das Röntgen-Glied.
 		var groups: Array[Dictionary] = []
-		var det_links: Array[Dictionary] = []
-		for t in die_count + 1:
+		for t in die_count:
 			var firings: Array[Dictionary] = []
-			for f in (face_count if t < die_count else 0):
+			for f in face_count:
 				var shown := DiceScoring.shown_value(running_values[i], charm_ids, essence_ids)
 				var eye_now := EssenceEffects.eye_value_of(essence_ids, CharmEffects.eye_value(shown, charm_ids), charm_ids) \
 					+ EssenceEffects.trigger_eye_bonus_of(essence_ids, triggers) \
@@ -354,11 +350,7 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 			# Glieder feuern EINMAL wie eine Zündung mit getauschter Seite - exakt
 			# DiceScoring._base_and_mult.
 			var links: Array[Dictionary] = []
-			var links_now: Array = []
-			if t < die_count:
-				links_now = DiceScoring.essence_links_at(essence_links, t)
-			else:
-				links_now = DiceScoring.repeated_det_links(ctx, i, essence_repeat, charm_ids, essence_ids, clause_growth)
+			var links_now: Array = DiceScoring.essence_links_at(essence_links, t)
 			for link in links_now:
 				var link_value := CharmEffects.transform_value(int(link["value"]), charm_ids)
 				var link_material := String(link["material"])
@@ -433,10 +425,7 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 				link_entry["base_after_crit"] = base
 				link_entry["mult_after_crit"] = mult
 				links.append(link_entry)
-			if t < die_count:
-				groups.append({"firings": firings, "links": links})
-			else:
-				det_links = links
+			groups.append({"firings": firings, "links": links})
 		die_steps.append({
 			"slot": i,
 			"phosphor_add": phosphor,
@@ -455,7 +444,6 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 			"mult_after": mult,
 			"eye_charm_indices": _eye_charm_indices(raw[i], charm_ids),
 			"die_triggers": groups,
-			"det_links": det_links,
 		})
 
 	# 2c. Krit-Module nach allen Würfeln, vor den statischen Charms - je Teil ein Schlag.
@@ -600,7 +588,6 @@ static func attach_activation_money(breakdown: Dictionary, plan: Dictionary) -> 
 			var trigger: Dictionary = trigger_steps[t]
 			_assign_money(trigger["firings"], group["firings"])
 			_assign_money(trigger["links"], group["links"])
-		_assign_money(step.get("det_links", []), entry["det_links"])
 
 ## Das gesamte Trinkgeld einer Hand: die Summe aller "tip_money" der Schrittliste.
 ## NUR eine Bilanz - gebucht wird jedes Paket bei seiner Ankunft, und zwar genau
@@ -610,7 +597,6 @@ static func tip_money_total(breakdown: Dictionary) -> int:
 	for step: Dictionary in breakdown.get("die_steps", []):
 		for group: Dictionary in step.get("die_triggers", []):
 			total += _tip_in(group["firings"]) + _tip_in(group["links"])
-		total += _tip_in(step.get("det_links", []))
 	for step: Dictionary in breakdown.get("charm_steps", []):
 		total += int(step.get("tip_money", 0))
 	return total

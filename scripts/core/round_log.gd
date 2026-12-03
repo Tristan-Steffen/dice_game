@@ -17,7 +17,6 @@ const STEP_FIRING := "firing"
 const STEP_CRIT := "crit"
 const STEP_PART := "part"  # ein Kombi-Modul; Krit-Module sind STEP_CRIT mit part_slots
 const STEP_LINK := "link"
-const STEP_DET_LINK := "det_link"
 const STEP_CHARM := "charm"
 const STEP_CHARM_PULSE := "charm_pulse"
 const STEP_MERGE := "merge"
@@ -126,8 +125,6 @@ static func flatten(breakdown: Dictionary, charm_ids: Array[String] = []) -> Arr
 				_append_firing(steps, firing, slot, charm_ids, overrides)
 			for link: Dictionary in group.get("links", []):
 				_append_link(steps, link, slot, charm_ids, overrides, STEP_LINK)
-		for link: Dictionary in die_step.get("det_links", []):
-			_append_link(steps, link, slot, charm_ids, overrides, STEP_DET_LINK)
 
 	for crit_step: Dictionary in breakdown.get("part_crit_steps", []):
 		var crit_x := float(crit_step.get("crit_x", 1.0))
@@ -196,12 +193,11 @@ static func _append_firing(steps: Array[Dictionary], firing: Dictionary, slot: i
 	steps.append(step)
 	_append_crits(steps, firing, slot, charm_ids, overrides)
 
-## Ein Essenz- oder Runen-Glied: wie eine Zündung mit getauschter Seite.
+## Ein Essenz-Glied: wie eine Zündung mit getauschter Seite.
 static func _append_link(steps: Array[Dictionary], link: Dictionary, slot: int,
 		charm_ids: Array[String], overrides: Dictionary, kind: String) -> void:
 	var face := int(link.get("face", 0))
-	var head := "Glied → Seite %d" % (face + 1) if kind == STEP_DET_LINK \
-		else "Röntgen → Seite %d" % (face + 1)
+	var head := "Röntgen → Seite %d" % (face + 1)
 	var parts: Array[String] = [head]
 	_add_amounts(parts, int(link.get("base_add", 0)), float(link.get("mult_add", 0)))
 	var step := _step(kind, " · ".join(parts),

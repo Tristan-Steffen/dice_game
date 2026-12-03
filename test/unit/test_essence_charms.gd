@@ -282,12 +282,12 @@ func test_the_bell_jar_opens_a_third_rune_only_on_the_vacuum():
 	var vacuum := _die_with(Essence.VACUUM)
 	assert_eq(vacuum.rune_slots(), 2, "ohne Charm zwei")
 	assert_eq(vacuum.rune_slots(1), 3)
-	assert_true(vacuum.set_rune(0, Rune.AFTERGLOW, 2, 1))
+	assert_true(vacuum.set_rune(0, Rune.ECHO, 2, 1))
 	assert_eq(vacuum.runes_on(0).size(), 1, "die ersten beiden Plätze sind noch leer")
-	assert_true(vacuum.runes_on(0).has(Rune.AFTERGLOW))
+	assert_true(vacuum.runes_on(0).has(Rune.ECHO))
 	var plain := DieDefinition.standard()
 	assert_eq(plain.rune_slots(1), 1, "ohne Vakuum bleibt es bei einer Rune")
-	assert_false(plain.set_rune(0, Rune.AFTERGLOW, 2, 1))
+	assert_false(plain.set_rune(0, Rune.ECHO, 2, 1))
 
 func test_the_censer_spreads_without_paying():
 	var miasma := _die_with(Essence.MIASMA)

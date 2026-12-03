@@ -796,8 +796,6 @@ func _plan_sum(plan: Dictionary) -> int:
 				total += amount
 			for amount: int in group["links"]:
 				total += amount
-		for amount: int in entry["det_links"]:
-			total += amount
 	return total
 
 ## Fälle: [Name, Seiten-Material, Zustand, Charms, Seelen, Rest].
@@ -847,23 +845,20 @@ func test_the_breakdown_carries_the_same_activation_money():
 				shown += int(firing.get("money", 0))
 			for link: Dictionary in group["links"]:
 				shown += int(link.get("money", 0))
-		for link: Dictionary in step.get("det_links", []):
-			shown += int(link.get("money", 0))
 	assert_eq(shown, _plan_sum(plan), "die Zeremonie zeigt exakt den Plan")
 	assert_eq(shown, 2 * MaterialEffects.GOLD_PAYOUT, "zwei Argon-Zündungen à $3")
 
 func test_per_turn_money_stays_out_of_the_activation_plan():
-	# Streulicht (ungewertete Seite) und Schwarzlicht zahlen je ZUG - sie gehören
-	# weiter in money, damit der Schluss-Komet sie trägt.
+	# Schwarzlicht zahlt je ZUG - es gehört weiter in money, damit der
+	# Schluss-Komet es trägt.
 	var lit := _die([5, 2, 3, 4, 5, 6])
 	lit.essence_id = Essence.BLACK_LIGHT
 	var idle := _die([5, 2, 3, 4, 5, 6])
-	idle.runes[0] = Rune.STRAY_LIGHT
 	var defs: Array[DieDefinition] = [lit, idle]
 	var report := MaterialEffects.apply_take_effects(defs, _p([0, 0]), _m(["", ""]), _p([0]),
 		NO_CHARMS, -1, {0: Essence.BLACK_LIGHT}, _p([0]), false, _p([0, 1]))
 	assert_eq(report.activation_money, 0, "nichts davon hängt an einer Zündung")
-	assert_eq(report.money, EssenceEffects.BLACK_LIGHT_PER_DIE + RuneEffects.STRAY_LIGHT_MONEY)
+	assert_eq(report.money, EssenceEffects.BLACK_LIGHT_PER_DIE)
 
 func test_packet_bookings_sum_like_one_booking_under_a_money_factor():
 	# Zündungs-Geld bucht Paket für Paket (Straßenmusiker-Grammatik). Die

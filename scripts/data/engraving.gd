@@ -93,15 +93,13 @@ static func _make(engraving_id: String, name: String, desc: String, rarity: Rari
 	return engraving
 
 
-## Runen-Seltenheit: Streulicht ist Alltagsware, der Einbrand eine Stufe
-## darüber, die übrigen drei sind die begehrten Zeichen - keines davon ist
-## Alltagsware.
+## Runen-Seltenheit: Schild und Los sind eine Stufe über Alltagsware, Echo und
+## Ernte die begehrten Zeichen.
 const RUNE_RARITY := {
-	Rune.STRAY_LIGHT: Rarity.COMMON,
-	Rune.BURN_IN: Rarity.UNCOMMON,
-	Rune.AFTERGLOW: Rarity.RARE,
-	Rune.SPARK_FLIGHT: Rarity.RARE,
-	Rune.REVERSE: Rarity.RARE,
+	Rune.SHIELD: Rarity.UNCOMMON,
+	Rune.LOT: Rarity.UNCOMMON,
+	Rune.ECHO: Rarity.RARE,
+	Rune.HARVEST: Rarity.RARE,
 }
 
 ## Rune: ätzt EIN Zeichen in eine Seite, das ihren Kernlicht-Funken anzapft.

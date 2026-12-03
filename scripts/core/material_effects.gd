@@ -42,7 +42,7 @@ const GLASS_CRIT_DIVISOR := 10.0
 ## Glasbläserpfeife: Glas schrumpft weiter, aber nie unter diesen Wert.
 const GLASSBLOWER_LUNG_FLOOR := 6
 
-## Einbrand (je Rune der Seite) und Stickstoff (je Seele) mindern jeden Augen-
+## Schild (je Rune der Seite) und Stickstoff (je Seele) mindern jeden Augen-
 ## Verlust um diesen Betrag - sie stapeln.
 const LOSS_SHIELD := 3
 
@@ -63,7 +63,6 @@ class TakeReport:
 	## die Zeremonie zahlt es an jedem Einschlag, und nur sie kennt die Krits -
 	## der Aufrufer trägt die Summe aus der Schrittliste ein.
 	var tip_money: int = 0
-	var energy: int = 0  # Energie aus Funkenflug-Runenn (je Zug einmal je Seite)
 	## Energie, die der Tscherenkow-Krit verbrannt hat. Wie tip_money nur
 	## GEMELDET: nur die Schrittliste kennt die Schläge, der Aufrufer trägt die
 	## Summe ein und bucht sie negativ.
@@ -75,14 +74,15 @@ class TakeReport:
 	var copper: Array[int] = []
 	var grown: Array[int] = []  # Slots, deren Seite gewachsen ist (Knochen/Helium)
 	var shrunk: Array[int] = []  # Slots, deren Seite geschrumpft ist (Glas)
-	## Slots, die Streulicht kassiert haben - die Zeremonie lässt genau die
-	## aufleuchten, denn nur sie haben fürs Danebenliegen bezahlt.
-	var stray: Array[int] = []
-	## Slots, an denen ein Einbrand wirklich einen Verlust VERHINDERT hat. Der
+	## Slots, an denen ein Schild wirklich einen Verlust abgefangen hat. Der
 	## einzige Moment, in dem dieser Schutz überhaupt sichtbar wird.
 	var blocked: Array[int] = []
-	## Slots, aus denen ein Funke gesprungen ist - je Eintrag ein ⚡ der Salve.
-	var sparks: Array[int] = []
+	## Ernte: Basispunkte für die genommene Kombination (GameRun.harvest_combo bucht).
+	var harvest: int = 0
+	## Slots, deren Ernte geschrieben hat.
+	var harvests: Array[int] = []
+	## Los: je Eintrag {slot, die, face, luck} - GameRun.claim_lot bucht mit Runden-Sperre.
+	var lots: Array[Dictionary] = []
 	## Materiallose Würfel dieser Hand - der Neonmarker schreibt sie als Runden-
 	## zähler fort (GameRun bucht, der Bericht meldet nur).
 	var bare_dice: int = 0
@@ -118,7 +118,7 @@ static func die_trigger_count(i: int, charm_ids: Array[String], echo_slot: int =
 	return maxi(1, count + extra)
 
 ## SEITEN-Achse: wie oft die obere Seite je Würfel-Trigger zündet. Rein additiv -
-## Retrigger-Charms auf value (Hasenpfote & Co.), extra für das Nachglühen
+## Retrigger-Charms auf value (Hasenpfote & Co.), extra für das Echo
 ## (RuneEffects.extra_activations). value ist der VERWANDELTE Wert.
 static func face_trigger_count(value: int, charm_ids: Array[String], extra: int = 0, _essence_ids: Array[String] = []) -> int:
 	return maxi(1, 1 + CharmEffects.retrigger_count(value, charm_ids) + extra)
@@ -240,7 +240,7 @@ static func shrink_value(value: int, step: int, floor_value: int) -> int:
 
 ## Wertwandel EINER Auslösung: Knochen wächst, Glas schrumpft, Helium hebt die
 ## obere Seite - dieselbe Folge wie apply_take_effects. Stickstoff (Essenz) und
-## Einbrand (Rune dieser Seite) mindern den Schwund (loss_shield).
+## Schild (Rune dieser Seite) mindern den Schwund (loss_shield).
 ## essence_repeat: wie oft die SEELE wirkt (Manometer) - nur ihr Wachstum läuft
 ## mehrfach, Knochen und Glas bleiben einfach.
 ## clause_growth: die Kaltverfestigung, ein Knochen auf Zeit - sie legt auf JEDE
@@ -254,7 +254,7 @@ static func mutate_value_once(value: int, face_material: String,
 		for _r in payoff_repeats(level, charm_ids):
 			result = grow_bone_value(result, level, charm_ids, bone_trigger_count(charm_ids))
 	if face_material == DieMaterial.GLASS:
-		result = shrink_value(result, shielded_loss(_glass_step(result), essence_ids, rune_ids),
+		result = shrink_value(result, shielded_loss(_glass_step(result), essence_ids, rune_ids, charm_ids),
 			glass_floor_for(charm_ids))
 	# Das Essenz-Wachstum reitet auf dem SCHON gewandelten Wert - der Druckkessel
 	# rechnet prozentual, also muss die Zahl stimmen, auf die er fällt.
@@ -264,7 +264,7 @@ static func mutate_value_once(value: int, face_material: String,
 
 ## Wertwandel EINER Glied-Zündung: wie mutate_value_once, aber OHNE das
 ## Essenz-Wachstum - ein Glied ist eine fremde Seite, kein Aufblähen der Schale.
-## link_runes sind die Runen der GLIED-Seite (ihr Einbrand mindert ihren Schwund).
+## link_runes sind die Runen der GLIED-Seite (ihr Schild mindert ihren Schwund).
 ## Einzige Quelle, damit Wertung und apply_take_effects nie auseinanderlaufen.
 static func mutate_link_value_once(value: int, face_material: String, charm_ids: Array[String], level: int = 1, essence_ids: Array[String] = [], clause_growth: int = 0, link_runes: Array = []) -> int:
 	var result := value
@@ -272,20 +272,22 @@ static func mutate_link_value_once(value: int, face_material: String, charm_ids:
 		for _r in payoff_repeats(level, charm_ids):
 			result = grow_bone_value(result, level, charm_ids, bone_trigger_count(charm_ids))
 	if face_material == DieMaterial.GLASS:
-		result = shrink_value(result, shielded_loss(_glass_step(result), essence_ids, link_runes),
+		result = shrink_value(result, shielded_loss(_glass_step(result), essence_ids, link_runes, charm_ids),
 			glass_floor_for(charm_ids))
 	# Die Kaltverfestigung greift auch am Glied - eine gezündete Seite ist eine
 	# gezündete Seite.
 	return result + maxi(0, clause_growth)
 
 ## Um wie viel ein Augen-Verlust dieser Seite gemindert wird: Stickstoff je Seele
-## des Würfels, Einbrand je Rune der Seite, je LOSS_SHIELD - gestapelt.
-static func loss_shield(essence_ids: Array, rune_ids: Array) -> int:
-	return LOSS_SHIELD * (essence_ids.count(Essence.NITROGEN) + rune_ids.count(Rune.BURN_IN))
+## des Würfels, Schild je Rune der Seite, je LOSS_SHIELD - gestapelt.
+## Der Stichel verdoppelt den Rune-Anteil, nie den Stickstoff.
+static func loss_shield(essence_ids: Array, rune_ids: Array, charm_ids: Array = []) -> int:
+	var shields := rune_ids.count(Rune.SHIELD) * (2 if charm_ids.has(Charm.BURIN) else 1)
+	return LOSS_SHIELD * (essence_ids.count(Essence.NITROGEN) + shields)
 
 ## Der Verlust, der nach dem Schutz übrig bleibt (nie negativ).
-static func shielded_loss(loss: int, essence_ids: Array, rune_ids: Array) -> int:
-	return maxi(0, loss - loss_shield(essence_ids, rune_ids))
+static func shielded_loss(loss: int, essence_ids: Array, rune_ids: Array, charm_ids: Array = []) -> int:
+	return maxi(0, loss - loss_shield(essence_ids, rune_ids, charm_ids))
 
 ## Ansteckung: was eine Miasma-Seite NACH dieser Zündung an jeden anderen
 ## gewerteten Würfel abgibt (0 = nichts). Gerechnet auf dem schon gewandelten
@@ -301,7 +303,7 @@ static func miasma_spread_once(value: int, essence_ids: Array[String], _rune_ids
 static func miasma_self_loss(amount: int, charm_ids: Array[String], essence_ids: Array = [], rune_ids: Array = []) -> int:
 	if charm_ids.has(Charm.CENSER):
 		return 0
-	return shielded_loss(amount, essence_ids, rune_ids)
+	return shielded_loss(amount, essence_ids, rune_ids, charm_ids)
 
 ## Dieselbe Ansteckung auf die LAUFENDEN Werte einer Hand (Wertung und
 ## Schrittliste; apply_take_effects läuft die gleiche Rechnung auf den Defs).
@@ -381,7 +383,7 @@ static func mult_bonus(values: Array[int], materials: Array[String], participati
 ## Achsen MÜSSEN dieselben sein wie in der Wertung (Argon & Co.). Gelaufen wird
 ## in genau dieser REIHENFOLGE (_take_order), weil die Ansteckung (Miasma) quer
 ## über die Würfel wirkt: wer später zählt, findet den Zuwachs schon vor.
-## lying: ALLE Slots mit einem Würfel auf dem Tisch - nur so kann das Streulicht
+## lying: ALLE Slots mit einem Würfel auf dem Tisch - nur so kann ein ungewerteter Würfel
 ## die ungewerteten Übriggebliebenen sehen. Runen liest diese Seite direkt aus
 ## den Defs (wie die Veredelung), nicht aus dem ctx.
 ## hands_taken/round_bare_dice: Rundenstand VOR dieser Hand (Mitternachtssonne,
@@ -425,13 +427,16 @@ static func apply_take_effects(defs: Array[DieDefinition], face_indices: Array[i
 		var essence_ids := EssenceEffects.set_at(essences, i)
 		var level := face_level(defs[i], face)
 		var rune_ids := defs[i].runes_on(face)
-		# Funkenflug speist EINEN Funken je Zug, nie je Zündung.
-		var spark := RuneEffects.energy_for_take(rune_ids, charm_ids)
-		report.energy += spark
-		for _s in spark:
-			report.sparks.append(i)
 		# Retrigger prüft den VERWANDELTEN Wert - wie in der Wertung.
 		var shown: int = charm_values[i] if i < charm_values.size() else 0
+		# Ernte und Los schreiben EINMAL je Zug, nie je Zündung.
+		var harvest := RuneEffects.harvest_points(rune_ids, shown, charm_ids)
+		if harvest > 0:
+			report.harvest += harvest
+			report.harvests.append(i)
+		var luck := RuneEffects.luck_for_take(rune_ids, charm_ids)
+		if luck > 0:
+			report.lots.append({"slot": i, "die": defs[i], "face": face, "luck": luck})
 		# Die beiden Achsen, exakt wie DiceScoring sie zählt.
 		var die_triggers := die_trigger_count(i, charm_ids, echo_slot, essence_ids, is_stress,
 			EssenceEffects.extra_activations(i, order, essences, charm_ids, shown_values, hands_taken),
@@ -446,8 +451,8 @@ static func apply_take_effects(defs: Array[DieDefinition], face_indices: Array[i
 		report.money += EssenceEffects.bare_die_money_of(essence_ids, bare_dice, charm_ids,
 			round_bare_dice + bare_dice)
 
-		# Der Einbrand hat wirklich etwas abgefangen - nur dann lohnt die Geste.
-		if face_material == DieMaterial.GLASS and loss_shield([], rune_ids) > 0:
+		# Der Schild hat wirklich etwas abgefangen - nur dann lohnt die Geste.
+		if face_material == DieMaterial.GLASS and loss_shield([], rune_ids, charm_ids) > 0:
 			report.blocked.append(i)
 
 		# Knochen/Glas/Helium laufen Zündung für Zündung: der prozentuale Satz
@@ -483,13 +488,6 @@ static func apply_take_effects(defs: Array[DieDefinition], face_indices: Array[i
 		elif swelled:
 			report.grown.append(i)
 
-		# Runen-Glieder (Kehrseite): EINMAL nach allen Würfel-Triggern - anders als
-		# das Röntgen-Glied. Der Stichel lässt die
-		# Kehrseite zweimal zünden (det_link_fire_count).
-		for link_face in EssenceEffects.link_faces(defs[i], face, rune_ids):
-			for _s in EssenceEffects.det_link_fire_count(face, link_face, rune_ids, charm_ids) * essence_repeat:
-				_fire_link(defs[i], link_face, charm_ids, essence_ids, report, i, clause_growth)
-
 		# Kontrastmittel: das Röntgenlicht belichtet die Achse durch - obere Seite
 		# halbiert, Gegenseite verdreifacht, beides dauerhaft.
 		_apply_contrast_agent(defs[i], face, essence_ids, charm_ids, report, i)
@@ -498,19 +496,6 @@ static func apply_take_effects(defs: Array[DieDefinition], face_indices: Array[i
 		_rectify_faces(defs, face_indices, participating, essences, report)
 
 	_spread_background_radiation(defs, participating, essences, charm_ids, lying, discard_defs, report)
-
-	# Streulicht: das Gegen-Ereignis zum Gold. Was am Zugende UNGEWERTET auf dem
-	# Tisch liegt und seine Runen-Seite zeigt, streut sein Licht ins Filz.
-	for i in lying:
-		if participating.has(i) or i >= defs.size() or i >= face_indices.size():
-			continue
-		var idle_face: int = face_indices[i]
-		if idle_face < 0:
-			continue
-		var stray := RuneEffects.stray_money(defs[i].runes_on(idle_face), charm_ids)
-		if stray > 0:
-			report.money += stray
-			report.stray.append(i)
 	return report
 
 ## Geld, das EINZELNE Zündungen erzeugen - Gold-Seiten und Seelen-Geld. Es zahlt
@@ -518,7 +503,7 @@ static func apply_take_effects(defs: Array[DieDefinition], face_indices: Array[i
 ## genau der Verschachtelung, die auch apply_take_effects läuft (Würfel-Trigger ->
 ## Seiten-Zündungen -> Glieder dieses Triggers, zuletzt die Runen-Glieder).
 ## Parameter wie apply_take_effects. Ergebnis je Slot:
-##   {"groups": [{"firings": [int], "links": [int]}], "det_links": [int], "total": int}
+##   {"groups": [{"firings": [int], "links": [int]}], "total": int}
 ## EINE Quelle: der Zug meldet die Summe als activation_money und bucht sie nicht.
 static func plan_activation_money(defs: Array[DieDefinition], face_indices: Array[int], materials: Array[String], participating: Array[int], charm_ids: Array[String] = [], echo_slot: int = -1, essences: Dictionary = {}, order: Array[int] = [], is_stress: bool = false, hands_taken: int = 0, combination: Array[int] = [], chip_parts: Array = []) -> Dictionary:
 	var combo_slots := participating if combination.is_empty() else combination
@@ -583,16 +568,7 @@ static func plan_activation_money(defs: Array[DieDefinition], face_indices: Arra
 					links.append(lit)
 					total += lit
 			groups.append({"firings": firings, "links": links})
-		var det_links: Array[int] = []
-		for link_face in EssenceEffects.link_faces(defs[i], face, rune_ids):
-			for _s in EssenceEffects.det_link_fire_count(face, link_face, rune_ids, charm_ids) * essence_repeat:
-				var det := _link_money(defs[i], link_face, charm_ids,
-					gold_surplus + CharmEffects.gold_vein_rate(gold_so_far, charm_ids))
-				if _face_is_gold(defs[i], link_face):
-					gold_so_far += 1
-				det_links.append(det)
-				total += det
-		plan[i] = {"groups": groups, "det_links": det_links, "total": total}
+		plan[i] = {"groups": groups, "total": total}
 	return plan
 
 ## Summe eines Zündungs-Plans - was der Zug NICHT mehr bucht.
@@ -668,14 +644,14 @@ static func _foreign_gold_faces(defs: Array[DieDefinition], participating: Array
 
 ## Kontrastmittel: beim Werten eines Röntgenlicht-Würfels halbiert sich seine
 ## obere Seite dauerhaft, seine Gegenseite verdreifacht sich. Einmal je Zug, nie
-## je Auslösung; Stickstoff und Einbrand mindern nur die Halbierung.
+## je Auslösung; Stickstoff und Schild mindern nur die Halbierung.
 static func _apply_contrast_agent(def: DieDefinition, face: int, essence_ids: Array[String],
 		charm_ids: Array[String], report: TakeReport, slot: int) -> void:
 	if def == null or not charm_ids.has(Charm.CONTRAST_AGENT) or not essence_ids.has(Essence.XRAY):
 		return
 	if face < 0 or face >= def.faces.size() or def.faces[face] / 2 <= 0:
 		return
-	var loss := shielded_loss(def.faces[face] / 2, essence_ids, def.runes_on(face))
+	var loss := shielded_loss(def.faces[face] / 2, essence_ids, def.runes_on(face), charm_ids)
 	if loss > 0:
 		def.faces[face] -= loss
 		if not report.shrunk.has(slot):
@@ -728,7 +704,7 @@ static func _grow_others(defs: Array[DieDefinition], face_indices: Array[int],
 			report.grown.append(other)
 
 ## Hintergrundstrahlung: wird sie gewertet, wachsen ALLE Seiten ALLER liegenden
-## Würfel dauerhaft - sie selbst eingeschlossen. Wachstum, also nie vom Einbrand
+## Würfel dauerhaft - sie selbst eingeschlossen. Wachstum, also nie vom Schild
 ## geblockt (der wehrt nur Verluste ab). Das Radioteleskop erreicht auch die
 ## Ablage; deren Würfel haben keinen Grubenslot, darum meldet sie eine Flagge.
 static func _spread_background_radiation(defs: Array[DieDefinition], participating: Array[int],

@@ -3388,7 +3388,7 @@ func charm_money_comet(from_px: Vector2, color := SIDE_MONEY_COLOR, rank := -1) 
 	_pulse_along(path, travel, color)
 	return travel
 
-## Geld-Komet eines Zuges (Goldseiten, Seelen-Geld, Streulicht): er startet am
+## Geld-Komet eines Zuges (Goldseiten, Seelen-Geld): er startet am
 ## Datenbus der Grube, umrundet die Grubenhälfte am RAHMEN, fährt über die
 ## Bank-Leiste in den Hub und von dort über die Geld-Leiste ins Tray -
 ## dieselbe Bahn wie ein Rundenende-Charm, nur ohne dessen Konsolen-Vorlauf.

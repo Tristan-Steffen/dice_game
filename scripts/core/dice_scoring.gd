@@ -86,21 +86,9 @@ static func _legal_dice(dice: Array[int], legal: Array[int]) -> Array[int]:
 		sub.append(dice[i])
 	return sub
 
-## Deterministische Glieder (ctx-Schlüssel): Dictionary Slot -> Glieder-Liste, je
-## Glied {"face": int, "value": int (rohe Augen), "material": String, "level": int}.
-## NUR die Kehrseiten-Rune - einmal nach allen Würfel-Triggern. Der Aufrufer löst
-## sie EINMAL auf (scene_root kennt Defs + obere Seiten), so sehen Vorschau,
-## Nehmen und Farkle-Vergleich dieselben Glieder.
-const CTX_DET_LINKS := "det_links"
-
 ## Essenz-Glieder (ctx-Schlüssel): dieselbe Form, aber JE WÜRFEL-TRIGGER einmal
 ## gefeuert - das Röntgenlicht belichtet bei jedem Antritt.
 const CTX_ESSENCE_LINKS := "essence_links"
-
-## Deterministische Glieder des Slots aus dem ctx ([] = keine).
-static func det_links_for(ctx: Dictionary, slot: int) -> Array:
-	var links: Dictionary = ctx.get(CTX_DET_LINKS, {})
-	return links.get(slot, [])
 
 ## Die Essenz-Glieder eines Slots, aufgeteilt auf die Würfel-Trigger: je Antritt
 ## die Glieder dieses Antritts (Manometer wiederholt sie). Die Werte wandern über
@@ -133,32 +121,6 @@ static func essence_link_groups(ctx: Dictionary, slot: int, die_triggers: int, r
 ## Die Essenz-Glieder EINES Würfel-Triggers ([] = keine).
 static func essence_links_at(groups: Array, trigger_index: int) -> Array:
 	return groups[trigger_index] if trigger_index >= 0 and trigger_index < groups.size() else []
-
-## Dieselben Glieder, aber so oft, wie die Seele wirkt (Manometer). Die Werte
-## wandern dabei weiter - ein Knochen-Glied
-## zählt beim zweiten Durchlauf den gewachsenen Wert, und genau dort landet auch
-## die Def, weil apply_take_effects dieselbe Zahl von Zündungen läuft.
-static func repeated_det_links(ctx: Dictionary, slot: int, repeat: int,
-		charm_ids: Array[String], essence_ids: Array[String], clause_growth: int = 0) -> Array:
-	var links := det_links_for(ctx, slot)
-	if repeat <= 1 or links.is_empty():
-		return links
-	var out: Array = []
-	var running := {}
-	for _r in repeat:
-		for link: Dictionary in links:
-			var face := int(link["face"])
-			var material := String(link["material"])
-			var value: int = running.get(face, int(link["value"]))
-			var entry := link.duplicate()
-			entry["value"] = value
-			out.append(entry)
-			# Gewandelt wird mit dem ECHTEN Zustand der Seite - "level" trägt den
-			# Firnis-Aufschlag, der nur die Wertung hebt, nie die Def.
-			running[face] = MaterialEffects.mutate_link_value_once(value, material,
-				charm_ids, int(link.get("raw_level", link.get("level", 1))), essence_ids, clause_growth,
-				link.get("runes", []))
-	return out
 
 ## Material-Zustände (ctx-Schlüssel): Dictionary Slot -> {"level": int (0 keins,
 ## 1 normal, 2 veredelt - das Material der OBEREN Seite)}. Wie die
@@ -269,7 +231,7 @@ static func slow_start_halves(ctx: Dictionary) -> bool:
 
 ## Runen (ctx-Schlüssel): Dictionary Slot -> Liste der Runen-ids auf der OBEN
 ## liegenden Seite. Wie die Essenz-Glieder löst der Aufrufer das EINMAL auf;
-## das Nachglühen ändert Auslösungen, also braucht auch der Farkle-Vergleich die
+## das Echo ändert Auslösungen, also braucht auch der Farkle-Vergleich die
 ## alten Runen.
 const CTX_RUNES := "runes"
 
@@ -705,7 +667,7 @@ static func _base_and_mult(key: String, dice: Array[int], raw: Array[int], charm
 			die_triggers = MaterialEffects.die_trigger_count(i, charm_ids, echo_slot, essence_ids, is_stress,
 				EssenceEffects.extra_activations(i, order, essences, charm_ids, dice, hands_taken), order.size(), tail_slot,
 				hands_taken == 0, in_combination, chip, ends.x, ends.y)
-			# Das Nachglühen addiert auf der SEITEN-Achse; die Essenz bleibt der
+			# Das Echo addiert auf der SEITEN-Achse; die Essenz bleibt der
 			# einzige Faktor der Würfel-Achse.
 			face_triggers = MaterialEffects.face_trigger_count(dice[i], charm_ids, RuneEffects.extra_activations(rune_ids, charm_ids), essence_ids)
 		# Manometer: wie oft die SEELE wirkt - Krit, Wachstum und Glieder, nie der
@@ -722,10 +684,8 @@ static func _base_and_mult(key: String, dice: Array[int], raw: Array[int], charm
 		# Rechnung DIESES Würfels und die BETRÄGE der würfelgebundenen Charms folgen
 		# ihm; Trigger-Ordnung, Erkennung und jede ZIELWAHL bleiben an den liegenden
 		# Werten.
-		# Ein Durchgang mehr als Würfel-Trigger: der letzte trägt keine Zündung
-		# mehr, nur die deterministischen Essenz-Glieder.
-		for t in die_triggers + 1:
-			for f in (face_triggers if t < die_triggers else 0):
+		for t in die_triggers:
+			for f in face_triggers:
 				var shown := shown_value(running_values[i], charm_ids, essence_ids)
 				# Augen erst durch die Charm-Linse, dann durch die Essenz (Antimaterie
 				# kehrt um); das Photonengas legt das Licht jeder Zündung vor sich
@@ -795,17 +755,12 @@ static func _base_and_mult(key: String, dice: Array[int], raw: Array[int], charm
 					# Bestrahlung: das Radon schiebt bei JEDER Zündung Augen auf jeden
 					# anderen gewerteten Würfel - dauerhaft, also auch in die Defs.
 					MaterialEffects.spread_radon_once(running_values, i, scored, essence_ids, charm_ids, essence_repeat)
-			# Glieder: je Würfel-Trigger das Essenz-Glied (Röntgenlicht); im letzten
-			# Durchgang die Runen-Glieder. Jedes feuert EINMAL wie eine Zündung mit
+			# Glieder: je Würfel-Trigger das Essenz-Glied (Röntgenlicht). Jedes feuert EINMAL wie eine Zündung mit
 			# getauschter Seite (nie retriggert) - noch an der Position dieses Würfels,
 			# weil Krits die Reihenfolge werten. Glieder tragen ihren eingefrorenen Wert.
 			# RUNES feuern hier NICHT: eine Rune gehört der oben liegenden Seite, ein
 			# Glied ist per Definition eine andere.
-			var links_now: Array = []
-			if t < die_triggers:
-				links_now = essence_links_at(essence_links, t)
-			else:
-				links_now = repeated_det_links(ctx, i, essence_repeat, charm_ids, essence_ids, clause_growth)
+			var links_now: Array = essence_links_at(essence_links, t)
 			for link in links_now:
 				var link_value := CharmEffects.transform_value(int(link["value"]), charm_ids)
 				var link_material := String(link["material"])

@@ -253,7 +253,7 @@ func test_the_star_fires_often_but_crits_once():
 	# Echo-Kammer × Nachglühen: vier Zündungen à 5 Augen plus der Mitwürfel -
 	# Basis 35, Mult 2, und GENAU ein Strich ×4.
 	var ctx := _soul_ctx(Essence.SHOOTING_STAR)
-	ctx[DiceScoring.CTX_RUNES] = {0: _ids([Rune.AFTERGLOW])}
+	ctx[DiceScoring.CTX_RUNES] = {0: _ids([Rune.ECHO])}
 	ctx[DiceScoring.CTX_FIRST_SCORING] = {0: true}
 	var ids := _ids([Charm.ECHO_CHAMBER])
 	assert_eq(DiceScoring.score_category(PAIR, _d([5, 5]), ids, false, _m(["", ""]), {}, ctx), 280)
@@ -421,7 +421,7 @@ func test_the_breakdown_mirrors_the_midnight_sun_activations():
 
 func test_the_breakdown_mirrors_the_firing_star():
 	var ctx := _soul_ctx(Essence.SHOOTING_STAR)
-	ctx[DiceScoring.CTX_RUNES] = {0: _ids([Rune.AFTERGLOW])}
+	ctx[DiceScoring.CTX_RUNES] = {0: _ids([Rune.ECHO])}
 	ctx[DiceScoring.CTX_FIRST_SCORING] = {0: true}
 	var ids := _ids([Charm.ECHO_CHAMBER])
 	var breakdown := ScoreBreakdown.build(PAIR, _d([5, 5]), ids, false, _m(["", ""]), {}, ctx)

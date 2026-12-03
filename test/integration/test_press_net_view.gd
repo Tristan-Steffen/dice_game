@@ -54,7 +54,7 @@ func test_the_net_carries_edge_chip_runes_and_badges() -> void:
 	die.essence_id = Essence.all()[0].id
 	die.set_face_material(1, DieMaterial.GOLD)
 	die.dope(1)
-	die.set_rune(2, Rune.AFTERGLOW)
+	die.set_rune(2, Rune.ECHO)
 	_build()
 	var kinds := {}
 	for child in net.get_children():
@@ -75,12 +75,12 @@ func test_a_raised_face_reads_its_new_value() -> void:
 func test_the_preview_die_carries_material_and_rune() -> void:
 	var card := StampNet.empty_net()
 	card[1] = StampNet.material_cell(DieMaterial.RUBY)
-	card[2] = StampNet.rune_cell(Rune.AFTERGLOW)
+	card[2] = StampNet.rune_cell(Rune.ECHO)
 	net.projection = SeriesResolver.resolve([card], die)
 	_build()
 	var ghost := net.preview_die()
 	assert_eq(ghost.materials[1], DieMaterial.RUBY, "das Material liegt schon auf")
-	assert_true(ghost.has_rune(2, Rune.AFTERGLOW), "und die Rune sitzt")
+	assert_true(ghost.has_rune(2, Rune.ECHO), "und die Rune sitzt")
 	assert_eq(die.materials[1], "", "der ECHTE Würfel bleibt unberührt")
 
 ## Eine verpuffte Zelle grault aus und nennt beim Überfahren ihren Grund.
@@ -193,7 +193,7 @@ func test_eine_summen_zelle_traegt_material_zahl_und_runen_zugleich() -> void:
 		"bonus": [3, 0, 0, 0, 0, 0],
 		"materials": [DieMaterial.RUBY, "", "", "", "", ""],
 		"doped": [true, false, false, false, false, false],
-		"runes": [[Rune.AFTERGLOW, Rune.SPARK_FLIGHT], [], [], [], [], []],
+		"runes": [[Rune.ECHO, Rune.LOT], [], [], [], [], []],
 	}
 	var sum := PressNetView.sum_net(projection, 24.0)
 	add_child_autofree(sum)
@@ -214,7 +214,7 @@ func test_eine_summen_zelle_traegt_material_zahl_und_runen_zugleich() -> void:
 ## Rest fort statt sie uebereinander zu legen.
 func test_eine_summen_zelle_zeigt_hoechstens_zwei_runen() -> void:
 	var projection := {
-		"runes": [[Rune.AFTERGLOW, Rune.SPARK_FLIGHT, Rune.REVERSE], [], [], [], [], []],
+		"runes": [[Rune.ECHO, Rune.LOT, Rune.HARVEST], [], [], [], [], []],
 	}
 	var sum := PressNetView.sum_net(projection, 24.0)
 	add_child_autofree(sum)
@@ -268,13 +268,13 @@ func test_das_mini_netz_bleibt_ohne_bestellung_flach() -> void:
 
 func test_a_rune_cell_draws_the_same_figure_as_the_die() -> void:
 	var card := StampNet.empty_net()
-	card[1] = StampNet.rune_cell(Rune.AFTERGLOW)
+	card[1] = StampNet.rune_cell(Rune.ECHO)
 	var mini := PressNetView.stamp_net(card, 12.0)
 	add_child_autofree(mini)
 	var glyph := mini.get_child(1).get_child(0)
 	assert_true(glyph is DieNetView.RuneGlyph, "dieselbe EINE Zeichnung wie am Netz")
 	assert_eq((glyph as DieNetView.RuneGlyph).lines.size(),
-		Rune.glyph_lines(Rune.by_id(Rune.AFTERGLOW).glyph).size())
+		Rune.glyph_lines(Rune.by_id(Rune.ECHO).glyph).size())
 
 # --- Der ZÄHL-TAKT und die FALTUNG (die ÜBERTRAGUNG) --------------------------
 
@@ -352,7 +352,7 @@ func test_outside_the_net_nothing_is_hit() -> void:
 
 func test_eine_verdichtete_zelle_traegt_rechnung_material_und_rune() -> void:
 	var card := StampNet.empty_net()
-	card[0] = StampNet.compound_cell(4, 9, DieMaterial.RUBY, true, Rune.AFTERGLOW)
+	card[0] = StampNet.compound_cell(4, 9, DieMaterial.RUBY, true, Rune.ECHO)
 	var mini := PressNetView.stamp_net(card, 24.0)
 	add_child_autofree(mini)
 	var chip: Panel = mini.get_child(0)

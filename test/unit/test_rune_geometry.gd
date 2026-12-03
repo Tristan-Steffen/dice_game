@@ -198,18 +198,16 @@ func test_the_seam_color_is_normalized() -> void:
 		assert_almost_eq(maxf(seam.r, maxf(seam.g, seam.b)), 1.0, 0.001,
 			"%s: Naht-Farbe auf max == 1 normiert" % rune.display_name)
 
-func test_spark_flight_normalizes_to_the_energy_violet() -> void:
-	# Funkenflug trägt HDR-Violett; die Normierung darf den Farbton nicht verdrehen,
-	# sonst liest der Funke nicht mehr als dieselbe Energie wie der Kondensator.
-	var seam := Rune.by_id(Rune.SPARK_FLIGHT).normalized_seam()
-	assert_almost_eq(seam.r, 0.65, 0.01)
-	assert_almost_eq(seam.g, 0.43, 0.01)
-	assert_almost_eq(seam.b, 1.00, 0.01)
+func test_the_lot_keeps_its_hue_when_normalized() -> void:
+	var seam := Rune.by_id(Rune.LOT).normalized_seam()
+	assert_almost_eq(seam.r, 0.62, 0.01)
+	assert_almost_eq(seam.g, 1.00, 0.01)
+	assert_almost_eq(seam.b, 0.42, 0.01)
 
 func test_the_vacuum_profile_overrides_every_rune() -> void:
 	for rune in Rune.all():
 		var profile := Rune.profile_for(rune.id, Essence.VACUUM)
 		assert_eq(profile.motion, Rune.MOTION_INTAKE,
 			"auf einem Vakuum-Würfel saugt jede Rune, egal welcher")
-	assert_eq(Rune.profile_for(Rune.AFTERGLOW, Essence.NEON).motion, Rune.MOTION_ECHO,
+	assert_eq(Rune.profile_for(Rune.ECHO, Essence.NEON).motion, Rune.MOTION_ECHO,
 		"ohne Vakuum bleibt das eigene Profil")

@@ -6,7 +6,7 @@ class_name EssenceEffects
 ##
 ## AUSLÖSE-MATHE (Invariante): genau ZWEI Achsen, die sich multiplizieren -
 ## Würfel-Trigger (Essenz-Faktor, Echo-Kammer, Sauerstoff/Sonnenwind) × Seiten-
-## Trigger (Nachglühen, Hasenpfote & Co.). INNERHALB einer Achse addiert alles.
+## Trigger (Echo, Hasenpfote & Co.). INNERHALB einer Achse addiert alles.
 ## Mehr Achsen gibt es nicht, darum kann nichts explodieren.
 
 ## Radon strahlt auf jeden anderen Würfel der Kombination; die Bleischürze hebt
@@ -154,7 +154,7 @@ static func extra_activations(slot: int, order: Array[int], sets: Dictionary, ch
 ## wirkt zweimal.
 ## Wiederholt wird: der Essenz-Krit (je Wiederholung ein EIGENER Schlag, nie im
 ## Quadrat), das Essenz-Geld je Zündung, das Seiten-Wachstum (Helium,
-## Strahlungsdruck) und die Glieder (Röntgenlicht je Antritt, Kehrseite am Ende).
+## Strahlungsdruck) und die Glieder (Röntgenlicht je Antritt).
 ## NICHT wiederholt: Linsen (Wasserstoff), die Augen-Umkehr der Antimaterie,
 ## Kryptons "zählt immer mit", der Schutz (Stickstoff), der Faktor der
 ## Würfel-Achse und alles, was einem Charm oder einem Material gehört.
@@ -273,7 +273,7 @@ static func round_crit_offset(charm_ids: Array[String], round_crits: int) -> int
 ## Radon strahlt: bei JEDER seiner Zündungen wachsen die oberen Seiten aller
 ## ANDEREN gewerteten Würfel DAUERHAFT um +2 Augen - unter der Bleischürze um +3.
 ## Die Augen wandern also wirklich (Miasma-Grammatik ins Positive); ein Gewinn
-## wird nie geblockt, Stickstoff und Einbrand wehren nur Verluste ab.
+## wird nie geblockt, Stickstoff und Schild wehren nur Verluste ab.
 static func radon_eye_gift(essence_ids: Array[String], charm_ids: Array[String] = []) -> int:
 	if not essence_ids.has(Essence.RADON):
 		return 0
@@ -444,28 +444,6 @@ static func essence_link_faces(die: DieDefinition, up_face: int, essence_ids: Ar
 	if essence_ids.has(Essence.XRAY):
 		faces.append(DieDefinition.opposite_face(up_face))
 	return faces
-
-## Die Seiten, die als DETERMINISTISCHES Glied EINMAL nach allen Würfel-Triggern
-## feuern - das ist nur noch die Kehrseiten-Rune (das Röntgenlicht läuft je
-## Antritt). Trägt ein Röntgen-Würfel zusätzlich die Rune,
-## feuert seine Gegenseite je Antritt UND einmal am Ende; entdoppelt wird nicht.
-static func link_faces(die: DieDefinition, up_face: int, rune_ids: Array[String] = []) -> Array[int]:
-	var faces: Array[int] = []
-	if die == null or up_face < 0 or up_face >= 6:
-		return faces
-	if rune_ids.has(Rune.REVERSE):
-		faces.append(DieDefinition.opposite_face(up_face))
-	return faces
-
-## Wie oft EIN Glied aus link_faces zündet: normal einmal, unter dem Stichel
-## feuert die Kehrseite zweimal. Die Liste bleibt entdoppelt (jede Seite steht
-## genau einmal darin) - nur die Zahl wächst, und Wertung wie Nehmen-Effekte
-## lesen sie aus derselben Quelle.
-static func det_link_fire_count(up_face: int, link_face: int, rune_ids: Array[String],
-		charm_ids: Array[String]) -> int:
-	if not charm_ids.has(Charm.BURIN) or not rune_ids.has(Rune.REVERSE):
-		return 1
-	return 2 if link_face == DieDefinition.opposite_face(up_face) else 1
 
 ## Polarlicht: seine Augenzahl gilt der KOMBINATIONSSUCHE als Joker. Die Augen
 ## selbst bleiben die aufgedruckten - der Joker verschiebt nur, WELCHE Kategorie
