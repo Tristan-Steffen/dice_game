@@ -242,6 +242,8 @@ func hint_at(local_px: Vector2) -> String:
 					if bool(state.get("collectable", true)):
 						return "Fertig - Klick holt das Ergebnis ab."
 					return "Fertig - erst einen Projektor frei machen."
+			if station == Labor.KARTEN and int(state.get("staged", 0)) > 0:
+				return "Klick auf eine Karte schickt sie zurück, daneben wählt weitere."
 			return "Arbeitsbereich: Klick wählt den Einsatz."
 		"start":
 			match phase:

@@ -26,19 +26,36 @@ const LENS := Vector2(-4.3, -0.9)
 ## Modul-Kopierer: die zwei Sockel und ihre Oberkante über dem Deck.
 const SOCKETS := [Vector2(-8.9, -1.0), Vector2(0.3, -1.0)]
 const SOCKET_TOP := 0.45
-## Karten-Presse: die Mitte des Magazins, sein vorderster Schlitz, die Teilung, die Neigung.
+## Karten-Presse: das Magazin links (Mitte, vorderster Schlitz, Teilung, Oberkante über dem Deck).
+## Die Karte steht senkrecht im Schlitz (Langseite quer) und ragt CARD_PROUD heraus; an beiden
+## Enden hält sie eine KLEMMBACKE, die in ihrer Sortenfarbe leuchtet. Unter dem Zeiger steigt sie
+## heraus, gleitet über die vorderste Reihe und lehnt sich lesbar zur Kamera.
 const SLOT_X := -9.3
 const SLOT_Y := -3.85
 const SLOT_PITCH := 1.0
 const SLOT_TOP := 0.4
-const CARD_LEAN := deg_to_rad(35.0)
+const CARD_PROUD := 1.6
+const CARD_LEAN := deg_to_rad(40.0)
+## Gezeigt steht ihre Unterkante über den Klemmbacken.
+const SHOW_LIFT := 1.9
+## Gezeigt rückt sie zur Bildmitte: gehoben drängt die Perspektive sie sonst über den Rand.
+const SHOW_SHIFT := 2.4
+const SHOW_TIME := 0.18
+## Die Klemmbacke: Abstand ihrer Mitte von der Schlitzmitte, wie weit sie über die Kartenkante greift.
+const JAW_Z := CARD.x * 0.5 + 0.12
+const JAW_GRIP := 0.3
+## Die Ausgabe (Platte 5,9 × 4,2) und die Seiten-Auskunft darüber.
 const OUTPUT := Vector2(0.9, -2.0)
+const OUTPUT_PLATE := Vector2(5.9, 4.2)
+const OUTPUT_FLOOR := Vector2(5.4, 3.7)
+## Das Netz füllt den Boden der Ausgabe bis auf diesen Rand.
+const NET_ROOM := Vector2(5.2, 3.5)
+## Die Backung des Netzes: Pixel je Zelle.
+const NET_PX := 96.0
 const INFO := Vector2(0.1, 2.55)
-## Die liegende Karte (Welt) und die Netz-Zelle der Ergebnis-Karte.
+const INFO_SIZE := Vector2(8.8, 3.4)
+## Die liegende Karte (Welt).
 const CARD := Vector2(1.62, 1.08) * PackDrawerView.CASSETTE_SCALE
-const NET_CELL := 0.78
-## Das Kreuz der Ergebnis-Karte: je Seite (Zeile, Spalte).
-const CROSS := [Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(2, 1), Vector2i(1, 2), Vector2i(1, 3)]
 
 const VIOLET := Color(CasinoStyle.ENERGY.r / CasinoStyle.ENERGY.b * 0.92,
 	CasinoStyle.ENERGY.g / CasinoStyle.ENERGY.b * 0.92, 0.92)
@@ -73,15 +90,15 @@ var _field_mats: Array[StandardMaterial3D] = []
 var _field_states: Array[String] = []
 var _field_tween: Tween
 var _pad_ring: StandardMaterial3D
-var _fly_tweens: Array[Tween] = []
-## Bis wann ein Einsatz noch fliegt (ms); solange legt der Schreiber ihn nicht neu.
-var _flying_until := 0
+## Je fliegendem Einsatz sein Tween; solange legt der Schreiber ihn nicht neu.
+var _flights := {}
 var _appear_tween: Tween
 var _work: Node3D
 var _work_key := ""
 var _items_host: Node3D
 var _items: Array[Node3D] = []
 var _item_kinds: Array[String] = []
+var _item_keys: Array[String] = []
 var _items_key := ""
 var _name_label: Label3D
 var _key_cap: Node3D
@@ -93,6 +110,15 @@ var _bolt: MeshInstance3D
 var _status_label: Label3D
 var _hovered := ""
 var _hover_face := -1
+## Die gezeigte Karte (Index im Einsatz, -1 = keine) und je Karten-Körper sein Anteil 0 (steckt) .. 1 (gezeigt).
+var _hover_card := -1
+var _shown := {}
+var _show_tweens := {}
+var _clip_lamps: Array[StandardMaterial3D] = []
+var _clip_tints: Array[Color] = []
+## Die Backung des Ergebnis-Netzes: sie überlebt den Neubau des Arbeitsbereichs.
+var _net_oven: SubViewport
+var _net_key := ""
 
 ## parts: je Teil ein Rechteck in der Ebene (x = Bild-rechts, y = Bild-unten, Welt-Einheiten,
 ## um die Stationsmitte) - die Schlüssel von LaborView.PARTS.
@@ -104,6 +130,8 @@ func setup(parts: Dictionary) -> void:
 	_field_states.clear()
 	_items.clear()
 	_item_kinds.clear()
+	_item_keys.clear()
+	_flights.clear()
 	_items_key = ""
 	_work = null
 	_work_key = ""
@@ -149,7 +177,7 @@ func seat(state: Dictionary, hard := false) -> void:
 	_write_work()
 	if hard:
 		settle_hard()
-	elif not flying():
+	else:
 		_lay_items()
 
 ## Der harte Weg: Felder ohne Aufleuchten, kein Flug, kein Wachsen.
@@ -306,8 +334,9 @@ func result_face_at(world: Vector3) -> int:
 		return -1
 	var local := to_local(world)
 	var p := Vector2(local.z, local.x)
-	for face in CROSS.size():
-		if Rect2(_net_cell_center(face) - Vector2.ONE * NET_CELL * 0.5, Vector2.ONE * NET_CELL).has_point(p):
+	var cell := net_cell()
+	for face in StampNet.FACES:
+		if Rect2(_net_cell_center(face) - Vector2.ONE * cell * 0.5, Vector2.ONE * cell).has_point(p):
 			return face
 	return -1
 
@@ -322,51 +351,100 @@ func set_hover_face(face: int) -> void:
 func hover_face() -> int:
 	return _hover_face
 
+## Die Zelle des Netzes (Welt): so groß, wie der Boden der Ausgabe hergibt.
+static func net_cell() -> float:
+	var span := DieNetView.net_size(1.0)
+	return minf(NET_ROOM.x / span.x, NET_ROOM.y / span.y)
+
+## Die Mitte einer Seite im Netz der Ausgabe - dieselbe Lage wie in jedem Würfelnetz.
 static func _net_cell_center(face: int) -> Vector2:
-	var cell: Vector2i = CROSS[face]
-	return OUTPUT + Vector2(-0.5 + (float(cell.y) - 1.5) * NET_CELL, (1.0 - float(cell.x)) * NET_CELL)
+	var cell := net_cell()
+	var span := DieNetView.net_size(cell)
+	var p := DieNetView.cell_position(face, cell) + Vector2.ONE * cell * 0.5
+	return OUTPUT + Vector2(p.x - span.x * 0.5, span.y * 0.5 - p.y)
 
 # --- Einsatz ----------------------------------------------------------------------------
 
 ## items: je Einsatz {kind, item} wie ein Schwarzmarkt-Fach (GameRun.KIND_*; eine Karte als Pack),
-## gebaut in echter Größe über SecretShopBody.spawn_ware, der Charm als nackte Diskette.
+## gebaut in echter Größe über SecretShopBody.spawn_ware, der Charm als nackte Diskette. Ein Ding,
+## das bleibt, behält seinen Körper (und seinen Flug); nur Neues wird gebaut.
 func set_items(items: Array) -> void:
 	var key := ""
 	for entry in items:
-		var data: Dictionary = entry
-		var item: Variant = data.get("item")
-		key += "%s:%d|" % [String(data.get("kind", "")), (item as Object).get_instance_id() if item is Object else 0]
+		key += _item_key(entry) + "|"
 	if key == _items_key:
 		return
 	_items_key = key
-	_kill_flights()
-	for body in _items:
-		if is_instance_valid(body):
-			body.get_parent().remove_child(body)
-			body.queue_free()
+	var old_bodies := _items.duplicate()
+	var old_keys := _item_keys.duplicate()
 	_items.clear()
 	_item_kinds.clear()
+	_item_keys.clear()
 	if _items_host == null:
 		return
 	for entry in items:
 		var data: Dictionary = entry
 		var kind := String(data.get("kind", ""))
-		var body: Node3D
-		if kind == GameRun.KIND_CHARM:
+		var item_key := _item_key(data)
+		var body: Node3D = null
+		var at := old_keys.find(item_key)
+		if at >= 0:
+			body = old_bodies[at]
+			old_keys[at] = ""
+			old_bodies[at] = null
+		elif kind == GameRun.KIND_CHARM:
 			var disk := CharmDiskView.new(data.get("item") as Charm)
 			disk.name = "Diskette"
 			_items_host.add_child(disk)
 			body = disk
 		else:
 			body = SecretShopBody.spawn_ware(kind, data.get("item"), _items_host)
-		if body == null:
+		if body == null or not is_instance_valid(body):
 			continue
 		_items.append(body)
 		_item_kinds.append(kind)
+		_item_keys.append(item_key)
+	# Die Indizes können wandern: der Zeiger fragt im nächsten Bild neu.
+	_hover_card = -2
+	set_hover_card(-1)
+	for body: Node3D in old_bodies:
+		_forget_shown(body)
+		if body != null and is_instance_valid(body):
+			_kill_flight(body)
+			body.get_parent().remove_child(body)
+			body.queue_free()
 	_lay_items()
+
+static func _item_key(entry: Dictionary) -> String:
+	var item: Variant = entry.get("item")
+	return "%s:%d" % [String(entry.get("kind", "")), (item as Object).get_instance_id() if item is Object else 0]
 
 func items() -> Array[Node3D]:
 	return _items
+
+## Gibt Einsatz i frei: er verläßt das Labor (Welt-Lage bleibt) und gehört danach host.
+func release_item(i: int, host: Node) -> Node3D:
+	if i < 0 or i >= _items.size():
+		return null
+	var body := _items[i]
+	_kill_flight(body)
+	_forget_shown(body)
+	if i == _hover_card:
+		_hover_card = -1
+	_items.remove_at(i)
+	_item_kinds.remove_at(i)
+	_item_keys.remove_at(i)
+	_items_key = ""
+	for key in _item_keys:
+		_items_key += key + "|"
+	if body == null or not is_instance_valid(body):
+		return null
+	var at := body.global_transform
+	body.get_parent().remove_child(body)
+	host.add_child(body)
+	body.global_transform = at
+	_lay_items()
+	return body
 
 ## Wie viele Karten noch im Magazin stehen: die Presse nimmt sie Runde um Runde.
 func cards_left() -> int:
@@ -378,7 +456,7 @@ func cards_left() -> int:
 		return 0
 	return count - int(round(float(count) * float(_state.get("progress", 0.0))))
 
-## Die Lage jedes Einsatzes im Arbeitsbereich (Endzustand, ohne Fahrt).
+## Die Lage jedes Einsatzes im Arbeitsbereich (Endzustand); wer fliegt, landet selbst dort.
 func _lay_items() -> void:
 	if _items_host == null:
 		return
@@ -390,21 +468,131 @@ func _lay_items() -> void:
 			var cell := body as DataCellView
 			cell.set_body_scale(PackDrawerView.CASSETTE_SCALE)
 			cell.visible = card < left
-			var at := _card_seat(card)
-			if cell.is_inside_tree():
-				cell.lie_on_glass(to_global(at))
-			else:
-				cell.position = at
-			cell.rotation = Vector3(0.0, 0.0, CARD_LEAN)
 			card += 1
+		if _flights.has(body):
 			continue
-		body.position = seat_local(i)
+		_place_item(i)
 
-## Wo die Karte k steht: ihre Unterkante im Schlitz, sie lehnt nach Bild-oben.
-static func _card_seat(k: int) -> Vector3:
+## Schreibt Einsatz i hart auf seinen Platz.
+func _place_item(i: int) -> void:
+	var body := _items[i]
+	var pose := item_pose(i)
+	if body is DataCellView and body.is_inside_tree():
+		(body as DataCellView).lie_on_glass(to_global(pose.origin))
+		body.basis = pose.basis
+	else:
+		body.transform = pose
+
+## Die Lage von Einsatz i (lokal); eine Karte nach ihrem Zeige-Anteil.
+func item_pose(i: int) -> Transform3D:
+	if i < 0 or i >= _items.size() or not (_items[i] is DataCellView):
+		return Transform3D(Basis.IDENTITY, seat_local(i))
+	var k := 0
+	for j in i:
+		if _items[j] is DataCellView:
+			k += 1
+	return card_pose(k, float(_shown.get(_items[i], 0.0)))
+
+## Karte k: share 0 steht sie senkrecht im Schlitz (CARD_PROUD ragt heraus), 1 lehnt sie über
+## der vordersten Reihe.
+## Gedreht wird um ihre Unterkante; erst die Vierteldrehung jeder Magazin-Karte (Langseite quer).
+static func card_pose(k: int, share: float) -> Transform3D:
+	var s := clampf(share, 0.0, 1.0)
+	var angle := lerpf(PI * 0.5, CARD_LEAN, s)
+	var top := DECK + SLOT_TOP
+	var row := lerpf(SLOT_Y + float(k) * SLOT_PITCH, SLOT_Y, s)
+	var bottom := lerpf(top + CARD_PROUD - CARD.y, top + SHOW_LIFT, s)
 	var half := CARD.y * 0.5
-	var base := Vector2(SLOT_X, SLOT_Y + float(k) * SLOT_PITCH)
-	return _v(base + Vector2(0.0, half * cos(CARD_LEAN)), DECK + SLOT_TOP + half * sin(CARD_LEAN))
+	var basis := Basis(Vector3(0.0, 0.0, 1.0), angle) * Basis(Vector3.UP, -PI * 0.5)
+	var x := SLOT_X + SHOW_SHIFT * s
+	return Transform3D(basis, _v(Vector2(x, row + half * cos(angle)), bottom + half * sin(angle)))
+
+## Die Karte unter einem Weltstrahl (Index im Einsatz, -1 = keine): die nächste getroffene
+## Kartenfläche, sonst der Schlitz samt Klemmbacken, in dem eine steckt.
+func card_under_ray(from: Vector3, dir: Vector3) -> int:
+	if station() != Labor.KARTEN:
+		return -1
+	var o := to_local(from)
+	var d := (global_basis.inverse() * dir).normalized()
+	var best := -1
+	var near := INF
+	for i in _items.size():
+		if not (_items[i] is DataCellView) or not _items[i].visible:
+			continue
+		var pose := item_pose(i)
+		var denom := d.dot(pose.basis.y)
+		if absf(denom) < 0.0001:
+			continue
+		var t := (pose.origin - o).dot(pose.basis.y) / denom
+		var hit := o + d * t - pose.origin
+		if t > 0.0 and t < near and absf(hit.dot(pose.basis.x)) <= CARD.x * 0.5 				and absf(hit.dot(pose.basis.z)) <= CARD.y * 0.5:
+			near = t
+			best = i
+	if best >= 0 or absf(d.y) < 0.0001:
+		return best
+	var t := (DECK + SLOT_TOP - o.y) / d.y
+	if t <= 0.0:
+		return -1
+	var at := o + d * t
+	var p := Vector2(at.z, at.x)
+	var k := 0
+	for i in _items.size():
+		if not (_items[i] is DataCellView):
+			continue
+		var row := Rect2(Vector2(SLOT_X - JAW_Z - 0.4, SLOT_Y + float(k) * SLOT_PITCH - SLOT_PITCH * 0.5),
+			Vector2((JAW_Z + 0.4) * 2.0, SLOT_PITCH))
+		k += 1
+		if _items[i].visible and row.has_point(p):
+			return i
+	return -1
+
+## Die Karte unter dem Zeiger steigt heraus, jede andere steckt wieder.
+func set_hover_card(i: int) -> void:
+	if i == _hover_card:
+		return
+	_hover_card = i
+	for j in _items.size():
+		var body := _items[j]
+		if not (body is DataCellView):
+			continue
+		var want := 1.0 if j == i else 0.0
+		var tween: Tween = _show_tweens.get(body)
+		if tween != null and tween.is_valid():
+			tween.kill()
+		var from := float(_shown.get(body, 0.0))
+		if is_equal_approx(from, want):
+			continue
+		var next := create_tween()
+		next.tween_method(func(share: float) -> void:
+			if not is_instance_valid(body):
+				return
+			_shown[body] = share
+			var at := _items.find(body)
+			if at >= 0 and not _flights.has(body):
+				_place_item(at), from, want, SHOW_TIME * absf(want - from)) \
+			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		_show_tweens[body] = next
+	_write_clip_lamps()
+
+func hover_card() -> int:
+	return _hover_card
+
+func card_shown(i: int) -> float:
+	return float(_shown.get(_items[i], 0.0)) if i >= 0 and i < _items.size() else 0.0
+
+## Die Riegel-Lampen: Sortenfarbe, der Schlitz der gezeigten Karte gold.
+func _write_clip_lamps() -> void:
+	for k in _clip_lamps.size():
+		var hot := false
+		var n := 0
+		for i in _items.size():
+			if _items[i] is DataCellView:
+				if n == k:
+					hot = i == _hover_card
+				n += 1
+		var tint: Color = GOLD_LIT if hot else _clip_tints[k]
+		_clip_lamps[k].albedo_color = tint
+		_clip_lamps[k].emission = tint
 
 ## Der Platz von Einsatz i im Arbeitsbereich (lokal).
 func seat_local(i: int) -> Vector3:
@@ -415,40 +603,67 @@ func seat_local(i: int) -> Vector3:
 			return _v(DISK_SEATS[0], DECK + 0.02)
 		Labor.MODUL:
 			return _v(SOCKETS[0], DECK + SOCKET_TOP)
-	return _card_seat(i)
+	return card_pose(i, 0.0).origin
 
 func seat_point(i: int) -> Vector3:
 	return to_global(seat_local(i))
 
-## Einsatz i fliegt im Trage-Bogen von from (Welt) auf seinen Platz. Der Platz steht schon
-## (Endzustand zuerst); settle_hard legt ihn hart dorthin.
-func fly_in(i: int, from: Vector3, time := FLY_TIME, peak := FLY_PEAK) -> void:
+## Einsatz i fliegt im Trage-Bogen von from (Weltpunkt oder Welt-Transform) auf seinen Platz;
+## das Ziel wird je Schritt neu gefragt, rückt er auf, landet er am neuen Platz. settle_hard
+## legt ihn hart dorthin.
+func fly_in(i: int, from: Variant, time := FLY_TIME, peak := FLY_PEAK) -> void:
 	if i < 0 or i >= _items.size() or not _items[i].is_inside_tree():
 		return
 	var body := _items[i]
-	var end := body.global_position
-	_flying_until = maxi(_flying_until, Time.get_ticks_msec() + int(time * 1000.0) + 50)
-	body.global_position = from
-	var hump := maxf(from.y, end.y) + peak - (from.y + end.y) * 0.5
+	_kill_flight(body)
+	_place_item(i)
+	var start: Transform3D = from if from is Transform3D \
+		else Transform3D(body.global_basis, from as Vector3)
+	var turn_from := Quaternion(start.basis.orthonormalized())
+	body.global_position = start.origin
+	if body is DataCellView:
+		body.global_basis = Basis(turn_from)
 	var tween := create_tween()
 	tween.tween_method(func(share: float) -> void:
-		if is_instance_valid(body):
-			var at := from.lerp(end, share)
-			at.y += 4.0 * hump * share * (1.0 - share)
-			body.global_position = at, 0.0, 1.0, time) \
-		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	_fly_tweens.append(tween)
+		var at := _items.find(body)
+		if at < 0 or not is_instance_valid(body):
+			return
+		var end := global_transform * item_pose(at)
+		var hump := maxf(start.origin.y, end.origin.y) + peak - (start.origin.y + end.origin.y) * 0.5
+		var spot := start.origin.lerp(end.origin, share)
+		spot.y += 4.0 * hump * share * (1.0 - share)
+		body.global_position = spot
+		if body is DataCellView:
+			body.global_basis = Basis(turn_from.slerp(Quaternion(end.basis.orthonormalized()), share)), \
+		0.0, 1.0, time).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	tween.finished.connect(func() -> void:
+		_flights.erase(body)
+		var at := _items.find(body)
+		if at >= 0 and is_instance_valid(body):
+			_place_item(at))
+	_flights[body] = tween
+
+func _forget_shown(body: Node3D) -> void:
+	var tween: Tween = _show_tweens.get(body)
+	if tween != null and tween.is_valid():
+		tween.kill()
+	_show_tweens.erase(body)
+	_shown.erase(body)
 
 ## Fliegt noch ein Einsatz in den Arbeitsbereich?
 func flying() -> bool:
-	return Time.get_ticks_msec() < _flying_until
+	return not _flights.is_empty()
+
+func _kill_flight(body: Node3D) -> void:
+	var tween: Tween = _flights.get(body)
+	if tween != null and tween.is_valid():
+		tween.kill()
+	_flights.erase(body)
 
 func _kill_flights() -> void:
-	_flying_until = 0
-	for tween in _fly_tweens:
-		if tween != null and tween.is_valid():
-			tween.kill()
-	_fly_tweens.clear()
+	for body: Node3D in _flights.keys():
+		_kill_flight(body)
+	_flights.clear()
 
 ## Wo der Glückswürfel würfelt: auf dem Wurfplatz der Konsole.
 func lid_point() -> Vector3:
@@ -979,90 +1194,130 @@ func _build_karten() -> void:
 	var running := _phase() == LaborView.PHASE_RUNNING
 	var done := _phase() == LaborView.PHASE_DONE
 	var sorts: Array = info.get("sorts", [])
-	var left := cards_left() if (running or done) else 0
+	var left := cards_left()
 	var zs := DECK + SLOT_TOP
 	var rack := Vector2(SLOT_X, SLOT_Y + SLOT_PITCH * 2.5 + 0.2)
 	_slab(_work, "Magazin", rack, Vector2(7.2, 6.4), DECK, zs, _mat["dark"])
+	_clip_lamps.clear()
+	_clip_tints.clear()
 	var posts: Array[Transform3D] = []
+	var jaw_top := zs + CARD_PROUD + 0.08
 	for i in 6:
 		var y := SLOT_Y + float(i) * SLOT_PITCH
 		var held := i < left
 		var tint: Color = sorts[i] if i < sorts.size() else LABEL
-		_slab(_work, "Schlitz%d" % i, Vector2(SLOT_X, y), Vector2(5.5, 0.26), zs, zs + 0.012, _mat["glass"])
-		_slab(_work, "SchlitzLicht%d" % i, Vector2(SLOT_X, y - 0.2), Vector2(5.5, 0.05), zs, zs + 0.014,
-			_glow(tint if held else _dim(tint)))
-		var lamps: Array[Transform3D] = []
+		var lit := tint if held else _dim(tint)
+		_slab(_work, "Schlitz%d" % i, Vector2(SLOT_X, y), Vector2(5.5, 0.22), zs, zs + 0.012, _mat["glass"])
+		_slab(_work, "SchlitzLicht%d" % i, Vector2(SLOT_X, y - 0.2), Vector2(5.5, 0.05), zs, zs + 0.014, _glow(lit))
+		# Je Kartenende ein Pfosten, oben die KLEMMBACKE: sie greift über die Kartenkante.
+		var jaws: Array[Transform3D] = []
 		for side in [-1.0, 1.0]:
-			posts.append(StationParts.cube(Vector3(0.5, 1.0, 0.42), _v(Vector2(SLOT_X + side * 3.05, y + 0.25), zs + 0.5)))
-			lamps.append(StationParts.cube(Vector3(0.3, 0.02, 0.26), _v(Vector2(SLOT_X + side * 3.05, y + 0.25), zs + 1.01)))
-		StationParts.swarm(_work, "RiegelLampen%d" % i, lamps, _glow(tint if held else _dim(tint)))
-		_text(_work, "Nummer%d" % i, str(i + 1), Vector2(SLOT_X - 3.95, y), DECK + 0.004, 0.3, SILK)
+			var post_z: float = SLOT_X + side * (JAW_Z + 0.12)
+			posts.append(StationParts.cube(Vector3(0.42, jaw_top - 0.3 - zs, 0.3), _v(Vector2(post_z, y),
+				(zs + jaw_top - 0.3) * 0.5)))
+			var reach := 0.24 + JAW_GRIP
+			jaws.append(StationParts.cube(Vector3(0.46, 0.4, reach), _v(Vector2(SLOT_X + side * (JAW_Z + 0.24 - reach * 0.5), y),
+				jaw_top - 0.2)))
+		var lamp := _glow(lit)
+		StationParts.swarm(_work, "Klemmbacken%d" % i, jaws, lamp)
+		_clip_lamps.append(lamp)
+		_clip_tints.append(lit)
+		_text(_work, "Nummer%d" % i, str(i + 1), Vector2(SLOT_X - 3.75, y), DECK + 0.004, 0.3, SILK)
 	StationParts.swarm(_work, "Riegel", posts, _mat["bright"])
-	var bars: Array[Transform3D] = []
-	for side in [-1.0, 1.0]:
-		bars.append(StationParts.cube(Vector3(5.8, 0.14, 0.14), _v(rack + Vector2(side * 3.38, 0.05), zs + 0.3)))
-	StationParts.swarm(_work, "Sperrschienen", bars, _mat["brass"])
+	_write_clip_lamps()
 	var count_at := Vector2(SLOT_X + 6.3, -4.05)
 	var z := _window(_work, "Zahl", count_at, Vector2(2.4, 0.8))
 	_text(_work, "ZahlText", "%d/%d" % [int(info.get("count", 0)), Labor.MAX_CARDS], count_at, z, 0.44, VIOLET)
 	_text(_work, "ZahlDruck", "KARTEN", count_at + Vector2(0.0, 0.75), DECK + 0.004, 0.3, SILK)
 	# Der Preßkanal vom Magazin zur Ausgabe.
 	var x0 := SLOT_X + 3.6
-	var x1 := OUTPUT.x - 2.95
+	var x1 := OUTPUT.x - OUTPUT_PLATE.x * 0.5
 	var duct := Vector2((x0 + x1) * 0.5, OUTPUT.y)
 	_slab(_work, "Kanal", duct, Vector2(x1 - x0, 1.5), DECK, DECK + 0.3, _mat["bright"])
 	var beams: Array[Transform3D] = []
 	for d in [-0.4, 0.0, 0.4]:
 		beams.append(StationParts.cube(Vector3(0.12, 0.02, x1 - x0 - 0.3), _v(duct + Vector2(0.0, d), DECK + 0.305)))
 	StationParts.swarm(_work, "KanalLicht", beams, _glow(STEEL_BLUE if running else _dim(STEEL_BLUE)))
-	# Die Ausgabe trägt das Ergebnis: im Lauf als gedimmtes Netz, fertig hell.
-	_slab(_work, "Ausgabe", OUTPUT, Vector2(5.9, 4.2), DECK, DECK + 0.2, _mat["steel"])
-	_slab(_work, "AusgabeBoden", OUTPUT, Vector2(5.4, 3.7), DECK + 0.2, DECK + 0.21, _mat["glass"])
+	# Die Ausgabe zeigt die kommende Karte als Würfelnetz: im Lauf gedimmt, fertig hell.
+	_slab(_work, "Ausgabe", OUTPUT, OUTPUT_PLATE, DECK, DECK + 0.2, _mat["steel"])
+	_slab(_work, "AusgabeBoden", OUTPUT, OUTPUT_FLOOR, DECK + 0.2, DECK + 0.21, _mat["glass"])
 	var net: Array = info.get("net", [])
-	var energy := 1.0 if done else 0.45
-	_frame(_work, "AusgabeSaum", OUTPUT, Vector2(5.5, 3.8), 0.07, DECK + 0.212, 0.012,
+	_frame(_work, "AusgabeSaum", OUTPUT, OUTPUT_FLOOR + Vector2(0.1, 0.1), 0.07, DECK + 0.212, 0.012,
 		_glow(STEEL_BLUE, 1.0 if done else (0.5 if not net.is_empty() else 0.2)))
 	if not net.is_empty():
-		var top := DECK + 0.21 + 0.11
-		_slab(_work, "Ergebniskarte", OUTPUT, CARD, DECK + 0.21, top, StationParts.lit(Color(0.02, 0.05, 0.07)))
-		var glyphs: Array = info.get("glyphs", [])
-		for face in CROSS.size():
-			var at := _net_cell_center(face)
-			var hot := face == _hover_face
-			_frame(_work, "Zelle%d" % face, at, Vector2.ONE * (NET_CELL - 0.08), 0.07, top + 0.006, 0.012,
-				_glow(GOLD_LIT) if hot else _glow(STEEL_BLUE, energy))
-			var glyph := String(glyphs[face]) if face < glyphs.size() else ""
-			if glyph != "":
-				_text(_work, "Wert%d" % face, glyph, at, top + 0.008, 0.3, Color(LABEL.r * energy, LABEL.g * energy,
-					LABEL.b * energy), NET_CELL - 0.2)
-	_text(_work, "AusgabeDruck", "AUSGABE", OUTPUT + Vector2(0.0, 2.45), DECK + 0.004, 0.3, SILK)
+		var top := DECK + 0.22
+		var cell := net_cell()
+		var quad := MeshInstance3D.new()
+		quad.name = "Ergebnisnetz"
+		var mesh := QuadMesh.new()
+		mesh.orientation = PlaneMesh.FACE_Y
+		var span := DieNetView.net_size(cell)
+		mesh.size = span
+		quad.mesh = mesh
+		quad.position = _v(OUTPUT, top)
+		# Bild-rechts ist lokal +Z, Bild-unten -X: so liest die Backung aufrecht.
+		quad.rotation.y = -PI * 0.5
+		quad.material_override = _net_material(net, 1.0 if done else 0.55)
+		_work.add_child(quad)
+		if _hover_face >= 0:
+			_frame(_work, "Zelle%d" % _hover_face, _net_cell_center(_hover_face), Vector2.ONE * (cell + 0.12), 0.08,
+				top + 0.004, 0.012, _glow(GOLD_LIT))
+	_text(_work, "AusgabeDruck", "AUSGABE", OUTPUT + Vector2(0.0, OUTPUT_PLATE.y * 0.5 + 0.25), DECK + 0.004, 0.3, SILK)
 	_build_face_info(net, info)
+
+## Das Netz in der Zeichnung jedes Würfelnetzes (PressNetView.stamp_net), einmal je Inhalt gebacken.
+func _net_material(net: Array, energy: float) -> StandardMaterial3D:
+	var key := str(net)
+	if _net_oven == null or key != _net_key:
+		if _net_oven != null:
+			_net_oven.queue_free()
+		_net_key = key
+		var drawing := PressNetView.stamp_net(net, NET_PX, PackDrawerView.BLANK_TINT)
+		_net_oven = SubViewport.new()
+		_net_oven.name = "NetzOfen"
+		_net_oven.size = Vector2i(drawing.size.ceil())
+		_net_oven.transparent_bg = true
+		_net_oven.use_hdr_2d = false
+		_net_oven.disable_3d = true
+		_net_oven.render_target_update_mode = SubViewport.UPDATE_ONCE
+		_net_oven.add_child(drawing)
+		add_child(_net_oven)
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.albedo_texture = _net_oven.get_texture()
+	material.albedo_color = Color(energy, energy, energy)
+	return material
+
+func net_texture_key() -> String:
+	return _net_key
 
 ## Die SEITEN-AUSKUNFT: was die überfahrene Seite der Ergebnis-Karte trägt.
 func _build_face_info(net: Array, info: Dictionary) -> void:
-	var z := _window(_work, "Info", INFO, Vector2(8.8, 3.4))
-	_text(_work, "InfoDruck", "SEITEN-AUSKUNFT", INFO + Vector2(-2.6, 1.98), DECK + 0.004, 0.3, SILK)
+	var z := _window(_work, "Info", INFO, INFO_SIZE)
+	var w := INFO_SIZE.x - 0.6
+	var x0 := -INFO_SIZE.x * 0.5 + 0.4
+	_text(_work, "InfoDruck", "SEITEN-AUSKUNFT", INFO + Vector2(x0 + 1.3, INFO_SIZE.y * 0.5 + 0.22), DECK + 0.004, 0.24, SILK)
 	if net.is_empty():
-		_text(_work, "InfoLeer", "2 BIS 6 KARTEN EINLEGEN", INFO + Vector2(0.0, 0.3), z, 0.44, LABEL_DIM, 8.2)
-		_text(_work, "InfoLeer2", "SIE WERDEN ZU EINER GEPRESST", INFO + Vector2(0.0, -0.5), z, 0.32, LABEL_DIM, 8.2)
+		_text(_work, "InfoLeer", "2 BIS 6 KARTEN EINLEGEN", INFO + Vector2(0.0, 0.3), z, 0.4, LABEL_DIM, w)
+		_text(_work, "InfoLeer2", "SIE WERDEN ZU EINER GEPRESST", INFO + Vector2(0.0, -0.5), z, 0.3, LABEL_DIM, w)
 		return
 	var faces: Array = info.get("faces", [])
 	if _hover_face < 0 or _hover_face >= faces.size():
-		_text(_work, "InfoKopf", "%d KARTEN WERDEN EINE" % int(info.get("count", 0)), INFO + Vector2(0.0, 0.5), z, 0.46,
-			STEEL_BLUE, 8.2)
-		_text(_work, "InfoHinweis", "ZEIGER ÜBER EINE SEITE DER AUSGABE", INFO + Vector2(0.0, -0.4), z, 0.3, LABEL_DIM, 8.2)
+		_text(_work, "InfoKopf", "%d KARTEN WERDEN EINE" % int(info.get("count", 0)), INFO + Vector2(0.0, 0.5), z, 0.42,
+			STEEL_BLUE, w)
+		_text(_work, "InfoHinweis", "ZEIGER ÜBER EINE SEITE DER AUSGABE", INFO + Vector2(0.0, -0.4), z, 0.28, LABEL_DIM, w)
 		return
 	var face: Dictionary = faces[_hover_face]
-	_text(_work, "InfoSeite", "SEITE %d" % (_hover_face + 1), INFO + Vector2(-2.9, 1.0), z, 0.5, GOLD_LIT)
-	_text(_work, "InfoWert", String(face.get("glyph", "")), INFO + Vector2(1.9, 1.0), z, 0.62, STEEL_BLUE, 4.0)
-	_slab(_work, "InfoLinie", INFO + Vector2(0.0, 0.52), Vector2(8.0, 0.04), z, z + 0.006, _glow(_dim(LABEL)))
+	_text(_work, "InfoSeite", "SEITE %d" % (_hover_face + 1), INFO + Vector2(x0 + 1.0, 1.1), z, 0.46, GOLD_LIT)
+	_slab(_work, "InfoLinie", INFO + Vector2(0.0, 0.62), Vector2(w, 0.04), z, z + 0.006, _glow(_dim(LABEL)))
 	var rows: Array = face.get("rows", [])
 	if rows.is_empty():
-		_text(_work, "InfoLeereSeite", "DIESE SEITE BLEIBT LEER", INFO + Vector2(0.0, -0.5), z, 0.34, LABEL_DIM, 8.2)
+		_text(_work, "InfoLeereSeite", "DIESE SEITE BLEIBT LEER", INFO + Vector2(0.0, -0.4), z, 0.32, LABEL_DIM, w)
 	for k in mini(rows.size(), 3):
 		var row: Dictionary = rows[k]
-		var ry := 0.05 - float(k) * 0.66
+		var ry := 0.1 - float(k) * 0.66
 		var tint: Color = row.get("color", LABEL)
-		_slab(_work, "InfoMarke%d" % k, INFO + Vector2(-3.85, ry), Vector2(0.14, 0.5), z, z + 0.008, _glow(tint))
-		_text(_work, "InfoZahl%d" % k, String(row.get("value", "")), INFO + Vector2(-2.5, ry), z, 0.4, tint, 2.4)
-		_text(_work, "InfoWort%d" % k, String(row.get("word", "")).to_upper(), INFO + Vector2(1.4, ry), z, 0.34, LABEL, 5.0)
+		_slab(_work, "InfoMarke%d" % k, INFO + Vector2(x0, ry), Vector2(0.14, 0.5), z, z + 0.008, _glow(tint))
+		_text(_work, "InfoZahl%d" % k, String(row.get("value", "")), INFO + Vector2(x0 + 1.4, ry), z, 0.38, tint, 2.0)
+		_text(_work, "InfoWort%d" % k, String(row.get("word", "")).to_upper(), INFO + Vector2(1.2, ry), z, 0.32, LABEL, 4.0)

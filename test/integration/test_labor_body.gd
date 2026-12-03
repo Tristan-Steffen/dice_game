@@ -135,37 +135,64 @@ func _cards(count: int) -> Array:
 		items.append({"kind": GameRun.KIND_ENGRAVING, "item": run._secret_engraving_offer()[GameRun.OFFER_ITEM]})
 	return items
 
-## Die Karten stehen verriegelt in ihren Schlitzen: hintereinander, nach hinten gelehnt.
-func test_cards_stand_leaning_in_their_slots() -> void:
+## Die Karten stehen in ihren Schlitzen: senkrecht, Langseite quer, ein Stück ragt heraus,
+## und je Schlitz halten zwei Klemmbacken sie.
+func test_cards_stand_held_in_their_slots() -> void:
 	_seat("laeuft", 1, 5, true, {"station": "karten"})
 	body.set_items(_cards(6))
 	assert_eq(body.items().size(), 6)
 	assert_eq(body.cards_left(), 5, "ein Sechstel ist gepreßt")
 	var work: Rect2 = LaborView.PARTS["chamber"]
+	var top := LaborBody.DECK + LaborBody.SLOT_TOP
 	for i in 6:
 		var cell := body.items()[i] as DataCellView
 		assert_not_null(cell, "eine echte Karte")
-		assert_almost_eq(cell.rotation.z, LaborBody.CARD_LEAN, 0.001, "sie lehnt")
+		assert_almost_eq(absf(cell.basis.x.z), 1.0, 0.001, "die Langseite steht im Schlitz")
+		assert_almost_eq(cell.basis.y.y, 0.0, 0.001, "sie steht senkrecht")
+		assert_almost_eq(cell.position.y + LaborBody.CARD.y * 0.5, top + LaborBody.CARD_PROUD, 0.001,
+			"sie ragt CARD_PROUD heraus")
 		assert_eq(cell.visible, i < 5, "die gepreßte ist fort")
 		if i > 0:
 			assert_almost_eq(cell.position.x - body.items()[i - 1].position.x, LaborBody.SLOT_PITCH, 0.001,
 				"eine Schlitz-Teilung weiter hinten")
 		assert_almost_eq(cell.position.z, LaborBody.SLOT_X, 0.001, "alle in einer Flucht")
-		assert_lt(absf(cell.position.x) + LaborBody.CARD.y * 0.5 * cos(LaborBody.CARD_LEAN), work.size.y * 0.5, "Karte %d bleibt im Arbeitsbereich" % i)
+		assert_lt(absf(cell.position.x - work.position.y), work.size.y * 0.5, "Karte %d bleibt im Arbeitsbereich" % i)
+	var work_node := body.get_node("Arbeitsbereich")
+	for i in 6:
+		assert_not_null(work_node.get_node_or_null("Klemmbacken%d" % i), "Schlitz %d hat Klemmbacken" % i)
+	# Gezeigt steht sie über dem Magazin, zur Kamera gelehnt.
+	var shown := LaborBody.card_pose(3, 1.0)
+	assert_gt(shown.origin.y - LaborBody.CARD.y * 0.5 * sin(LaborBody.CARD_LEAN), top, "ganz heraus")
+	assert_almost_eq(absf(shown.basis.x.z), 1.0, 0.001, "die Langseite bleibt quer")
 	_seat("fertig", 1, 0, true, {"station": "karten"})
 	assert_eq(body.cards_left(), 0, "fertig steht keine mehr im Magazin")
+
+## Der Zeiger über einem Riegel zeigt dessen Karte; über ihr selbst bleibt sie stehen.
+func test_hovering_a_clip_shows_its_card() -> void:
+	_seat("bereit", 0, 0, true, {"station": "karten"})
+	body.set_items(_cards(4))
+	var row := Vector3(LaborBody.SLOT_Y + 2.0 * LaborBody.SLOT_PITCH, 5.0, LaborBody.SLOT_X + 2.9)
+	assert_eq(body.card_under_ray(body.to_global(row), Vector3.DOWN), 2, "der Riegel von Schlitz 3")
+	assert_eq(body.card_under_ray(body.to_global(Vector3(-3.0, 5.0, 0.0)), Vector3.DOWN), -1, "daneben keine")
+	body.set_hover_card(2)
+	await wait_seconds(LaborBody.SHOW_TIME + 0.1)
+	assert_almost_eq(body.card_shown(2), 1.0, 0.001, "sie ist heraus")
+	assert_almost_eq(body.card_shown(1), 0.0, 0.001, "die anderen stecken")
+	var pose := body.items()[2].transform
+	assert_eq(body.card_under_ray(body.to_global(pose.origin + Vector3.UP * 5.0), Vector3.DOWN), 2,
+		"über der gezeigten Karte bleibt sie")
 
 ## Die Ausgabe ist das Ergebnis: ihre Zellen antworten dem Zeiger, die Auskunft nennt die Seite.
 func test_the_output_shows_the_result_and_the_info_names_the_face() -> void:
 	var net := StampNet.empty_net()
 	net[0] = StampNet.compound_cell(4, 9)
-	var info := {"count": 3, "net": net, "glyphs": ["4x+9", "", "", "", "", ""],
-		"faces": [{"glyph": "4x+9", "rows": [{"value": "x4", "word": "Multiplikator", "color": Color(0.5, 0.3, 0.9)}]},
+	var info := {"count": 3, "net": net,
+		"faces": [{"rows": [{"value": "x4", "word": "Multiplikator", "color": Color(0.5, 0.3, 0.9)}]},
 			{}, {}, {}, {}, {}]}
 	_seat("laeuft", 2, 3, true, {"station": "karten", "info": info})
 	var work := body.get_node("Arbeitsbereich")
-	assert_not_null(work.get_node_or_null("Ergebniskarte"), "das Netz steht schon im Lauf")
-	assert_eq((work.get_node("Wert0") as Label3D).text, "4x+9")
+	assert_not_null(work.get_node_or_null("Ergebnisnetz"), "das Netz steht schon im Lauf")
+	assert_eq(body.net_texture_key(), str(net), "gebacken wie jedes Würfelnetz")
 	assert_not_null(work.get_node_or_null("InfoKopf"), "ohne Zeiger die Zusammenfassung")
 	var cell := LaborBody._net_cell_center(0)
 	var world := body.to_global(Vector3(cell.y, 0.6, cell.x))
@@ -174,9 +201,10 @@ func test_the_output_shows_the_result_and_the_info_names_the_face() -> void:
 	body.set_hover_face(0)
 	work = body.get_node("Arbeitsbereich")
 	assert_eq((work.get_node("InfoSeite") as Label3D).text, "SEITE 1")
+	assert_not_null(work.get_node_or_null("Zelle0"), "die Seite trägt den Gold-Saum")
 	assert_eq((work.get_node("InfoZahl0") as Label3D).text, "x4")
 	_seat("bereit", 0, 0, true, {"station": "karten"})
-	assert_null(body.get_node("Arbeitsbereich").get_node_or_null("Ergebniskarte"), "ohne Karten kein Ergebnis")
+	assert_null(body.get_node("Arbeitsbereich").get_node_or_null("Ergebnisnetz"), "ohne Karten kein Ergebnis")
 	assert_eq(body.result_face_at(world), -1)
 
 func test_charm_and_module_sit_in_the_original_seat() -> void:

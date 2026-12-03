@@ -2627,6 +2627,12 @@ func expect_pack_delivery(uid: int) -> void:
 	_pending_arrivals[uid] = true
 	refresh()
 
+## Das Labor gibt eine zurückgehaltene Karte frei - ohne Ankunft: ihren Körper bringt
+## scene_root selbst zurück.
+func release_pack(uid: int) -> void:
+	if _pending_arrivals.erase(uid):
+		refresh()
+
 ## Die Lieferung ist da: die Kassette kommt zum Vorschein und steigt auf ihren
 ## Platz. true = sie war wirklich unterwegs.
 func deliver_pack(uid: int) -> bool:

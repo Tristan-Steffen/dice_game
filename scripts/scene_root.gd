@@ -18941,7 +18941,8 @@ var _labor_homing_charm: Charm = null
 var _labor_homing_part: ComboPart = null
 ## Die Diskette der Charm-Kopie, bereit vor der Buchung (_on_charms_changed übernimmt sie).
 var _labor_copy_disk: CharmDiskView = null
-var _labor_marked_cards := {}
+## Gewählte Karten liegen schon im Labor: ihr Magazin-Platz ist derweil zurückgehalten.
+var _labor_held_cards := {}
 
 ## Eine Fuge unter dem Schwarzmarkt, links bündig, in Welt-Maßen; reicht die Fuge nicht bis
 ## zur Hub-Unterkante, rückt es näher heran.
@@ -19030,6 +19031,7 @@ func _sync_labor_body() -> void:
 	labor_body.set_items(_labor_items())
 	var part := _labor_part_under_pointer(view)
 	labor_body.set_hovered(part)
+	labor_body.set_hover_card(_labor_card_hovered())
 	labor_body.set_hover_face(_labor_face_under_pointer(part))
 	_sync_labor_hint(view, part)
 	_sync_labor_roll()
@@ -19098,13 +19100,9 @@ func _labor_info() -> Dictionary:
 			var net: Array = GameRun.labor_merge(packs).get("net", [])
 			if not net.is_empty():
 				out["net"] = net
-				var glyphs: Array = []
 				var faces: Array = []
 				for face in StampNet.FACES:
-					var cell: Dictionary = StampNet.cell_at(net, face)
-					glyphs.append(_labor_cell_glyph(cell))
-					faces.append({"glyph": _labor_cell_glyph(cell), "rows": _labor_cell_rows(cell)})
-				out["glyphs"] = glyphs
+					faces.append({"rows": _labor_cell_rows(StampNet.cell_at(net, face))})
 				out["faces"] = faces
 			return out
 	return {}
@@ -19126,35 +19124,29 @@ func _labor_soul_info(essence_id: String) -> Dictionary:
 		"color": _labor_tint(DieInfoBand.readable(Essence.glow_for(essence_id))),
 		"text": essence.short if essence.short != "" else essence.description}
 
-## Die Aufschrift einer verdichteten Zelle; ohne Rechnung nennt sie ihr Material bzw. ihre Rune.
-static func _labor_cell_glyph(cell: Dictionary) -> String:
-	if not StampNet.is_filled(cell):
-		return ""
-	var glyph := StampNet.compound_glyph(cell)
-	if glyph != "":
-		return glyph
-	return "M" if String(cell.get("id", "")) != "" else "R"
-
-## Die Zeilen der Seiten-Auskunft: Faktor, Augen, Material, Rune - je in ihrer Farbe.
+## Die Zeilen der Seiten-Auskunft: Faktor, Augen, Material, Rune - in den Farben der Netz-Zellen.
 static func _labor_cell_rows(cell: Dictionary) -> Array:
 	var rows: Array = []
 	if not StampNet.is_filled(cell):
 		return rows
 	var factor := int(cell.get("factor", 1))
 	if factor > 1:
-		rows.append({"value": "x%d" % factor, "word": "Multiplikator", "color": _labor_tint(PackDrawerView.MULTIPLIER_TINT)})
+		rows.append({"value": StampNet.factor_glyph(factor), "word": "Multiplikator",
+			"color": _labor_tint(PackDrawerView.MULTIPLIER_TINT.lightened(0.35))})
 	var value := int(cell.get("value", 0))
 	if value != 0:
 		rows.append({"value": "%+d" % value, "word": "Augen",
-			"color": _labor_tint(PackDrawerView.COLORS[Engraving.CATEGORY_NUMBER])})
+			"color": _labor_tint(PressNetView.VALUE_TINT)})
 	var material := DieMaterial.by_id(String(cell.get("id", "")))
 	if material != null:
-		rows.append({"value": material.display_name, "word": "veredelt" if bool(cell.get("dope", false)) else "Material",
-			"color": _labor_tint(PackDrawerView.COLORS[Engraving.CATEGORY_MATERIAL])})
+		var doped := bool(cell.get("dope", false))
+		rows.append({"value": material.display_name, "word": "veredelt" if doped else "Material",
+			"color": _labor_tint(DieInfoBand.readable(DieMaterial.tint_for(material.id,
+				DieMaterial.MAX_LEVEL if doped else 1)))})
 	var rune := Rune.by_id(String(cell.get("rune", "")))
 	if rune != null:
 		rows.append({"value": rune.display_name, "word": "Rune",
-			"color": _labor_tint(PackDrawerView.COLORS[Engraving.CATEGORY_DICE])})
+			"color": _labor_tint(DieInfoBand.readable(rune.tint))})
 	return rows
 
 static func _labor_stage_max(station: String) -> int:
@@ -19165,11 +19157,17 @@ static func _labor_stage_max(station: String) -> int:
 			return Labor.MAX_CARDS
 	return 1
 
-## Der Einsatz eines laufenden oder fertigen Auftrags liegt in der Kammer.
+## Der Einsatz eines laufenden oder fertigen Auftrags liegt in der Kammer; ohne Auftrag
+## liegen dort schon die gewählten Karten (jede Wahl fliegt sofort hinüber).
 func _labor_items() -> Array:
 	var out: Array = []
 	var job: Labor = run.labor_job if run != null else null
 	if job == null:
+		if run != null and _labor_staged_station == Labor.KARTEN and run.labor_station == Labor.KARTEN:
+			for uid in _labor_staged:
+				var pack := run.pack_by_uid(int(uid))
+				if pack != null:
+					out.append({"kind": GameRun.KIND_ENGRAVING, "item": pack})
 		return out
 	for die in job.dice:
 		out.append({"kind": GameRun.KIND_DIE, "item": die})
@@ -19216,7 +19214,31 @@ func _on_labor_chamber_pressed() -> void:
 		if run.labor_job.done and _labor_roll_face < 0:
 			_collect_labor()
 		return
+	# Ein Klick auf eine gewählte Karte schickt sie zurück ins Magazin.
+	var card := _labor_card_under_pointer()
+	if card >= 0:
+		_unstage_labor_card(int(_labor_staged[card]))
+		return
 	_arm_labor_pick()
+
+## Die gewählte Karte unter dem Zeiger (Index in der Wahl, -1 = keine).
+func _labor_card_under_pointer() -> int:
+	if run.labor_job != null or _labor_staged_station != Labor.KARTEN or _labor_staged.is_empty():
+		return -1
+	var hit := _labor_card_hovered()
+	return hit if hit < _labor_staged.size() else -1
+
+## Die Karte im Labor, deren Riegel (oder die gezeigte Karte selbst) unter dem Zeiger liegt:
+## sie steigt aus ihrem Schlitz und wird lesbar. Antwortet überall, wo sie zu sehen ist.
+func _labor_card_hovered() -> int:
+	if labor_body == null or not is_instance_valid(labor_body) or not labor_body.visible \
+			or not _table_operable() or _labor_picking:
+		return -1
+	var camera := get_viewport().get_camera_3d()
+	if camera == null:
+		return -1
+	var pos := get_viewport().get_mouse_position()
+	return labor_body.card_under_ray(camera.project_ray_origin(pos), camera.project_ray_normal(pos))
 
 ## Die Station, an der der Einsatz dieser Labor-Station wohnt.
 static func _labor_pick_mode(station: String) -> int:
@@ -19250,7 +19272,9 @@ func _arm_labor_pick() -> void:
 	if not _labor_pick_allowed():
 		_sfx(&"ui_denied")
 		return
-	_labor_staged.clear()
+	# Gewählte Karten bleiben im Labor liegen; weitere kommen dazu.
+	if _labor_staged_station != run.labor_station or run.labor_station != Labor.KARTEN:
+		_labor_staged.clear()
 	_labor_staged_station = run.labor_station
 	_labor_picking = true
 	_zoom_to_mode(_labor_pick_mode(run.labor_station))
@@ -19324,21 +19348,70 @@ func _stage_labor_thing(thing: Object) -> void:
 	_labor_staged = [thing]
 	_finish_labor_pick()
 
-## Karten: bis sechs, ein Tipp auf eine gewählte nimmt sie zurück.
+## Karten: bis sechs, und jede gewählte fliegt SOFORT ins Labor; ein Tipp auf eine gewählte
+## nimmt sie zurück.
 func _stage_labor_card(uid: int) -> void:
 	if _labor_staged.has(uid):
-		_labor_staged.erase(uid)
+		_unstage_labor_card(uid)
 		return
 	var pack := run.pack_by_uid(uid)
 	var workshop: WorkshopView = table_screen.workshop_window
-	if not GameRun.labor_card_valid(pack) \
+	if not GameRun.labor_card_valid(pack) or _labor_staged.size() >= Labor.MAX_CARDS \
 			or (workshop != null and workshop.press_slot_uids().has(uid)):
 		_sfx(&"ui_denied")
 		return
+	# Wo sie liegt - gemessen, bevor das Magazin ihren Körper abgibt.
+	var cell: DataCellView = shelf_cells.get(uid)
+	var from: Variant = null
+	if cell != null and is_instance_valid(cell) and cell.is_visible_in_tree():
+		from = cell.global_transform
 	_labor_staged.append(uid)
-	_sfx(&"raster_toggle")
+	_sync_labor_marks()
+	labor_body.set_items(_labor_items())
+	if from != null and _table_operable():
+		labor_body.fly_in(_labor_staged.size() - 1, from)
+	_sfx(&"card_lift")
 	if _labor_staged.size() >= Labor.MAX_CARDS:
 		_finish_labor_pick()
+
+## Eine gewählte Karte fliegt aus dem Labor zurück auf ihren Magazin-Platz und WIRD dort
+## wieder die Magazin-Karte (der Rückweg der Walze).
+func _unstage_labor_card(uid: int) -> void:
+	var index := _labor_staged.find(uid)
+	if index < 0:
+		return
+	_labor_staged.remove_at(index)
+	var body := labor_body.release_item(index, self) as DataCellView \
+		if labor_body != null and is_instance_valid(labor_body) else null
+	labor_body.set_items(_labor_items())
+	_release_labor_card(uid)
+	_sfx(&"card_lift")
+	if body == null:
+		return
+	if not _table_operable() or not labor_body.visible:
+		_free_data_cell(body)
+		return
+	body.badge_on_face = true
+	body.set_body_scale(PackDrawerView.CASSETTE_SCALE)
+	# Sie richtet sich im Flug flach - die Lage jeder Magazin-Karte.
+	create_tween().tween_property(body, "quaternion", Quaternion(Vector3.UP, -PI * 0.5), CARRY_TIME) \
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	_cell_returns[uid] = body
+	_return_data_cell(body, uid)
+
+## Das Magazin hält gewählte Karten zurück (ihr Platz bleibt, der Körper liegt im Labor).
+func _hold_labor_card(uid: int) -> void:
+	_labor_held_cards[uid] = true
+	var workshop: WorkshopView = table_screen.workshop_window if table_screen != null else null
+	if workshop != null and is_instance_valid(workshop):
+		workshop.expect_pack_delivery(uid)
+
+func _release_labor_card(uid: int) -> void:
+	if not _labor_held_cards.erase(uid):
+		return
+	var workshop: WorkshopView = table_screen.workshop_window if table_screen != null else null
+	if workshop != null and is_instance_valid(workshop):
+		workshop.release_pack(uid)
 
 ## Rechtsklick oder volle Wahl: steht ein vollständiger Einsatz, fährt die Kamera ans Labor
 ## zurück und START leuchtet; sonst ist die Wahl verworfen.
@@ -19353,20 +19426,25 @@ func _drop_labor_pick() -> void:
 	_labor_staged.clear()
 	_sync_labor_marks()
 
-## Der GOLD-SAUM der Wahl, je Bild: gewählte Vorrats-Würfel tragen ihn und schweben höher,
-## gewählte Magazin-Karten heben sich aus ihrer Mulde. Charm und Modul brauchen keinen -
-## ihr Tipp schließt die Wahl sofort. Nur der Wechsel stellt zurück.
+## Der GOLD-SAUM der Wahl, je Bild: gewählte Vorrats-Würfel tragen ihn und schweben höher;
+## gewählte Karten liegen im Labor, ihr Magazin-Platz ist zurückgehalten. Charm und Modul
+## brauchen keinen - ihr Tipp schließt die Wahl sofort. Nur der Wechsel stellt zurück.
 func _sync_labor_marks() -> void:
 	var dice := {}
 	var cards := {}
-	if _labor_picking and pool_tray_view != null:
-		for thing in _labor_staged:
-			if thing is DieDefinition:
-				var seat := pool_tray_view.slot_defs.find(thing)
-				if seat >= 0:
-					dice[seat] = thing
-			elif thing is int:
-				cards[thing] = true
+	for thing in _labor_staged:
+		if thing is int:
+			cards[thing] = true
+		elif _labor_picking and thing is DieDefinition and pool_tray_view != null:
+			var seat := pool_tray_view.slot_defs.find(thing)
+			if seat >= 0:
+				dice[seat] = thing
+	for uid: int in _labor_held_cards.keys():
+		if not cards.has(uid):
+			_release_labor_card(uid)
+	for uid: int in cards:
+		if not _labor_held_cards.has(uid):
+			_hold_labor_card(uid)
 	for seat: int in _labor_marked_dice.keys():
 		if dice.get(seat) != (_labor_marked_dice[seat] as Dictionary)["def"]:
 			_unmark_labor_die(seat, _labor_marked_dice[seat])
@@ -19383,19 +19461,6 @@ func _sync_labor_marks() -> void:
 		if lit != null:
 			lit.set_tint(LABOR_PICK_RIM)
 		pool_tray_view.set_slot_lift(seat, POOL_PIN_LIFT)
-	for uid: int in _labor_marked_cards.keys():
-		if not cards.has(uid):
-			var cell: DataCellView = shelf_cells.get(uid)
-			if cell != null and is_instance_valid(cell) and uid != _hovered_pack_uid:
-				cell.set_hovered(false)
-			_labor_marked_cards.erase(uid)
-	for uid: int in cards:
-		var cell: DataCellView = shelf_cells.get(uid)
-		if cell != null and is_instance_valid(cell):
-			if not _labor_marked_cards.has(uid):
-				cell.flare()
-			cell.set_hovered(true)
-		_labor_marked_cards[uid] = true
 
 func _unmark_labor_die(seat: int, mark: Dictionary) -> void:
 	var def: DieDefinition = mark["def"]
@@ -19483,10 +19548,7 @@ func _labor_stake_origins() -> Array:
 				var slot := run.parts_of(key).find(thing)
 				if slot >= 0:
 					at = (combo_chips[key] as ComboChipView).pin_world(slot)
-		elif thing is int:
-			var cell: DataCellView = shelf_cells.get(thing)
-			if cell != null and is_instance_valid(cell) and cell.is_visible_in_tree():
-				at = cell.global_position
+		# Karten liegen schon im Labor (null = sie fliegen nicht noch einmal).
 		out.append(at)
 	return out
 
