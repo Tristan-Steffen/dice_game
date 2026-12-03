@@ -743,6 +743,13 @@ func _build_content() -> void:
 	pit_net_holder.name = "NetHolder"
 	pit_net_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pit_info_bar.add_child(pit_net_holder)
+	pit_net_idle = CasinoStyle.label(PIT_NET_IDLE, 8.0 * SUPERSAMPLE, CasinoStyle.MUTED, HORIZONTAL_ALIGNMENT_CENTER)
+	pit_net_idle.name = "NetIdle"
+	pit_net_idle.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	pit_net_idle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	pit_net_idle.set_anchors_preset(Control.PRESET_FULL_RECT)
+	pit_net_idle.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pit_info_bar.add_child(pit_net_idle)
 	# Material-Erklärung als eigene, EINZEILIGE Leiste UNTER der Grube (nicht im
 	# Netz-Feld) - darf breit sein, damit sie nie umbricht.
 	pit_net_hint = DieInfoBand.new()
@@ -1399,7 +1406,7 @@ func deck_furniture(extra: Array = []) -> Array:
 		raw.append(["HUB", Rect2(hub.position, hub.size), PcbDeckView.KIND_HUB])
 	for entry in [["WETTEN", side_bet_window], ["MARKT", secret_shop_window], ["LABOR", labor_window],
 			["CHIPS", treasure_window],
-			["GLUECK", luck_station_window], ["ENERGIE", null], ["INFO", workshop_info_window]]:
+			["GLÜCK", luck_station_window], ["ENERGIE", null], ["INFO", workshop_info_window]]:
 		if entry[0] == "ENERGIE":
 			if energy_bank_rect.size.x > 4.0:
 				raw.append(["ENERGIE", energy_bank_rect])
@@ -1971,6 +1978,9 @@ func pulse_goal_bar() -> void:
 func _build_pit_score() -> void:
 	base_counter = _make_counter("BaseCounter", PitScoreView.BASE_COLOR, BASE_GROWTH_K)
 	mult_counter = _make_counter("MultCounter", PitScoreView.MULT_COLOR, MULT_GROWTH_K)
+	base_counter.caption = "BASIS"
+	mult_counter.caption = "MULT"
+	mult_counter.prefix = "×"
 	total_orb = _make_counter("TotalOrb", PitScoreView.TOTAL_COLOR, TOTAL_GROWTH_K)
 	total_orb.is_total = true
 	total_orb.visible = false
@@ -3730,12 +3740,16 @@ func hide_pit_deal_hint() -> void:
 	if pit_deal_hint != null:
 		pit_deal_hint.hide_card()
 
+var pit_net_idle: Label
+const PIT_NET_IDLE := "Zeiger auf einen Würfel: sein Netz"
+
 ## Zeigt das Würfelnetz des überfahrenen Würfels; up_face (-1 = keiner)
 ## bekommt den Gold-Rahmen. Die Hover-Logik in scene_root ruft das jeden Frame.
 ## Die Sichtbarkeit des Felds selbst steuert _sync_screen_action_buttons.
 func set_pit_die(def: DieDefinition, up_face: int) -> void:
 	if pit_info_bar == null:
 		return
+	pit_net_idle.visible = def == null
 	if def != _pit_net_def or up_face != _pit_net_face:
 		_pit_net_def = def
 		_pit_net_face = up_face
@@ -3775,6 +3789,7 @@ func clear_pit_die() -> void:
 		return
 	_pit_net_def = null
 	_pit_net_face = -2
+	pit_net_idle.visible = true
 	_clear_pit_net()
 	if pit_net_holder != null:
 		pit_net_holder.modulate.a = 1.0

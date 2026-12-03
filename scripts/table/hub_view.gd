@@ -123,6 +123,7 @@ const STAT_TREND := "trend"
 const STAT_LUCK := "luck"
 const STAT_FUMBLES := "fumbles"
 const STAT_BEST := "best"
+const STAT_EYE := "eye"
 const AVERAGE_TITLE := "Rundenschnitt"
 const STAT_COLORS := {STAT_AVERAGE: Color("#7fe0c8"), STAT_TREND: Color("#b8b0ff"),
 	STAT_LUCK: Color("#9dff6b"), STAT_FUMBLES: Color("#ff8c42"), STAT_BEST: Color("#ecebff")}
@@ -210,7 +211,7 @@ func layout() -> void:
 	money_label = Label.new()
 	money_label.name = "MoneyLabel"
 	money_label.text = "$0"
-	money_label.add_theme_font_size_override("font_size", int(u * 6.0))
+	money_label.add_theme_font_size_override("font_size", int(u * 7.2))
 	money_label.modulate = CasinoStyle.MONEY
 	money_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	money_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -218,7 +219,7 @@ func layout() -> void:
 	energy_label = Label.new()
 	energy_label.name = "EnergyLabel"
 	energy_label.text = "⚡ 0/0"
-	energy_label.add_theme_font_size_override("font_size", int(u * 5.0))
+	energy_label.add_theme_font_size_override("font_size", int(u * 6.2))
 	energy_label.modulate = ENERGY_COLOR
 	energy_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	energy_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -245,7 +246,7 @@ func layout() -> void:
 	footer.add_child(_make_h_spacer())
 	settings_button = Button.new()
 	settings_button.name = "SettingsButton"
-	settings_button.text = "⚙"
+	settings_button.text = "⚙ Menü"
 	settings_button.tooltip_text = "Einstellungen"
 	settings_button.focus_mode = Control.FOCUS_NONE
 	settings_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -254,7 +255,7 @@ func layout() -> void:
 	# Das Lexikon steht ganz links: es ist immer da, anders als der Laden.
 	lexikon_button = Button.new()
 	lexikon_button.name = "LexikonButton"
-	lexikon_button.text = "📖"
+	lexikon_button.text = "📖 Lexikon"
 	lexikon_button.tooltip_text = "Lexikon"
 	lexikon_button.focus_mode = Control.FOCUS_NONE
 	lexikon_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -264,7 +265,7 @@ func layout() -> void:
 	# Der Laden steht LINKS daneben: er kommt und geht, die Einstellungen bleiben.
 	shop_button = Button.new()
 	shop_button.name = "ShopButton"
-	shop_button.text = "🛒"
+	shop_button.text = "🛒 Laden"
 	shop_button.tooltip_text = "Laden"
 	shop_button.focus_mode = Control.FOCUS_NONE
 	shop_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -280,10 +281,11 @@ func layout() -> void:
 	debug_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	CasinoStyle.style_button(debug_button, CasinoStyle.BLUE, CasinoStyle.BLUE_DARK, int(u * 3.4))
 	debug_button.pressed.connect(_toggle_debug_menu)
+	debug_button.visible = OS.is_debug_build()  # im Export kein Debug-Knopf
 	footer.add_child(debug_button)
 	footer.add_child(settings_button)
-	# Nur Zeichen, der Name steht im Tooltip; gleich breit, damit sie als Reihe lesen.
 	for button: Button in [lexikon_button, shop_button, debug_button, settings_button]:
+		button.add_theme_font_size_override("font_size", int(u * 2.8))
 		button.custom_minimum_size.x = u * 8.0
 
 	_menu_u = u
@@ -310,9 +312,7 @@ func set_stage_view(view: String) -> void:
 	stage_view = view
 	_apply_stage_view()
 
-const TAB_DIM := Color(0.55, 0.57, 0.68)
-
-## Zeigt die Teile der gewählten Ansicht; der Knopf der anderen steht gedämpft.
+## Zeigt die Teile der gewählten Ansicht; ihr Knopf steht gefüllt, der andere dunkel.
 func _apply_stage_view() -> void:
 	var values := stage_view == VIEW_VALUES
 	for node: Control in [boss_die, block_strip]:
@@ -323,9 +323,18 @@ func _apply_stage_view() -> void:
 		if node != null:
 			node.visible = values
 	if round_tab != null:
-		round_tab.modulate = TAB_DIM if values else Color.WHITE
-		values_tab.modulate = Color.WHITE if values else TAB_DIM
+		_style_tab(round_tab, not values)
+		_style_tab(values_tab, values)
 	_hide_marker_hint()
+
+func _style_tab(tab: Button, active: bool) -> void:
+	var u := size.x / 100.0
+	if active:
+		CasinoStyle.style_primary_button(tab, CasinoStyle.BLUE, u)
+	else:
+		CasinoStyle.style_button(tab, CasinoStyle.BLUE_DARK.darkened(0.45), CasinoStyle.BLUE_DARK, int(u * 3.0))
+		for key in ["font_color", "font_hover_color"]:
+			tab.add_theme_color_override(key, CasinoStyle.CREAM)
 
 ## Baut ein Klapp-Menü (Kind der Hub-Fläche, anfangs verborgen); positioniert
 ## wird es erst beim Öffnen.
@@ -721,6 +730,11 @@ func set_block_state(view_state: Dictionary) -> void:
 	_write_blind_card()
 	_write_info()
 
+## Punkte der laufenden Runde: ihre Zeile zeigt "n / Blind" samt Füllung.
+func set_round_progress(points: int) -> void:
+	if _built and block_strip != null:
+		block_strip.set_progress(points)
+
 ## Setzt den Boss-Würfel (GameRun.boss_die_state).
 func set_boss_die(view_state: Dictionary) -> void:
 	if _built and boss_die != null:
@@ -827,7 +841,7 @@ func _write_info() -> void:
 	info_move.text = BossDieView.SUM_TEXT % int(_strip_state.get("boss_sum", 0))
 	info_move.modulate = CasinoStyle.DEAL_TEXT
 
-const INFO_BODY := "Jeder Deal bringt einen Stempel für den Boss-Würfel: Standard, Risiko, Knebel - je härter der Malus, desto reicher der Stempel. Gelegt wird er mit der Unterschrift, auch über die Kanten. Die Boss-Kondition gibt ihm seine Seele; wer die Boss-Runde besteht, bekommt den Würfel."
+const INFO_BODY := "Jeder Deal stempelt den Boss-Würfel - je härter der Malus, desto reicher der Stempel. Wer die Boss-Runde besteht, bekommt den Würfel."
 
 ## Die Texte der Auskunft (für Tests und Sichtproben).
 func info_text() -> String:

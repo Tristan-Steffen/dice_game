@@ -47,7 +47,7 @@ func test_copper_is_the_sixth_material():
 func test_copper_states_read_as_energy():
 	var copper := DieMaterial.by_id(DieMaterial.COPPER)
 	assert_eq(copper.short, "+1 ⚡")
-	assert_eq(copper.short_doped, "+2 ⚡")
+	assert_eq(copper.short_doped, "+3 ⚡")
 	assert_ne(copper.description_doped, "", "der veredelte Zustand erklärt sich")
 
 func test_copper_has_a_texture_even_without_its_own_file():
@@ -94,29 +94,28 @@ func test_copper_stays_out_of_the_spark_channel():
 
 func test_the_energy_of_one_firing_is_one_source():
 	assert_eq(MaterialEffects.copper_energy_once_for(DieMaterial.COPPER, 1, NO_CHARMS), 1)
-	assert_eq(MaterialEffects.copper_energy_once_for(DieMaterial.COPPER, DieMaterial.MAX_LEVEL, NO_CHARMS), 2)
+	assert_eq(MaterialEffects.copper_energy_once_for(DieMaterial.COPPER, DieMaterial.MAX_LEVEL, NO_CHARMS), 3)
 	assert_eq(MaterialEffects.copper_energy_once_for(DieMaterial.GOLD, 1, NO_CHARMS), 0)
 
-# --- Buchung: Überlauf zahlt bar ------------------------------------------------
+# --- Buchung: Überlauf verfällt ------------------------------------------------
 
 func test_the_energy_lands_in_the_wallet():
 	var run := GameRun.new_run()
-	assert_eq(run.book_copper_energy(3), 0, "nichts läuft über")
+	assert_eq(run.book_copper_energy(3), 3, "alles paßt hinein")
 	assert_eq(run.energy, 3)
 	assert_eq(run.money, 0)
 
-func test_a_full_wallet_pays_the_overflow_in_cash():
+func test_a_full_wallet_lets_the_overflow_lapse():
 	var run := GameRun.new_run()
 	run.energy = run.energy_cap() - 1
-	var paid := run.book_copper_energy(4)
+	assert_eq(run.book_copper_energy(4), 1, "nur eine paßt noch")
 	assert_eq(run.energy, run.energy_cap(), "die Börse füllt sich bis zum Deckel")
-	assert_eq(paid, 3 * MaterialEffects.COPPER_OVERFLOW_MONEY, "der Rest zahlt bar")
-	assert_eq(run.money, paid)
+	assert_eq(run.money, 0, "der Rest zahlt nichts")
 
-func test_a_completely_full_wallet_pays_everything_in_cash():
+func test_a_completely_full_wallet_takes_nothing():
 	var run := GameRun.new_run()
 	run.energy = run.energy_cap()
-	assert_eq(run.book_copper_energy(2), 2 * MaterialEffects.COPPER_OVERFLOW_MONEY)
+	assert_eq(run.book_copper_energy(2), 0)
 	assert_eq(run.energy, run.energy_cap(), "der Deckel bleibt der Deckel")
 
 func test_booking_nothing_does_nothing():

@@ -24,6 +24,8 @@ const HINT_COLOR := Color(0.55, 0.58, 0.7)
 var _title: Label
 var _body: Label
 var _idle: Label
+var _idle_sub: Label
+const IDLE_SUB := "Zeiger auf ein Fach: seine Auskunft"
 var _hint: Label
 var _die_card: DieCardView
 var _face_card: FaceCardView
@@ -38,11 +40,16 @@ func _init() -> void:
 	bg.color = BG
 	bg.size = size
 	add_child(bg)
-	_idle = _label(IDLE_PX, Color(VIOLET.r, VIOLET.g, VIOLET.b, 0.55))
+	_idle = _label(IDLE_PX, Color(VIOLET.r, VIOLET.g, VIOLET.b, 0.9))
 	_idle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_idle.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_idle.position = Vector2.ZERO
-	_idle.size = size
+	_idle.size = Vector2(size.x, size.y * 0.72)
+	_idle_sub = _label(HINT_PX + 6, HINT_COLOR)
+	_idle_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_idle_sub.position = Vector2(0.0, size.y * 0.58)
+	_idle_sub.size = Vector2(size.x, size.y * 0.3)
+	_idle_sub.text = IDLE_SUB
 	_idle.text = SecretShopView.IDLE_TITLE
 	_title = _label(TITLE_PX, CasinoStyle.GOLD)
 	_body = _label(BODY_STEPS[0], CasinoStyle.CREAM)
@@ -86,6 +93,7 @@ func show_info(data: Dictionary, face := -1) -> void:
 		return
 	_key = key
 	_idle.visible = false
+	_idle_sub.visible = false
 	_drop_net()
 	var width := size.x - PAD * 2.0
 	if net != null:
@@ -163,6 +171,7 @@ func clear() -> void:
 		return
 	_key = ""
 	_idle.visible = true
+	_idle_sub.visible = true
 	_title.visible = false
 	_body.visible = false
 	_hint.visible = false

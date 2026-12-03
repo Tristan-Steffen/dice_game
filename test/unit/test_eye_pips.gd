@@ -83,7 +83,7 @@ func test_value_after_plus_self_loss_is_the_state_before_the_exhale():
 	assert_eq(after + loss, before, "ohne eigenes Material wandelt nur der Aushauch")
 
 func test_glass_and_miasma_split_into_two_volleys():
-	# 9 wird zu 8 (Glas frisst 1), davon geht die Hälfte 4 weg - Endstand 4.
+	# 9 wird zu 7 (Glas frisst 20 %, aufgerundet 2), davon geht die Hälfte 3 weg - Endstand 4.
 	var ctx := {DiceScoring.CTX_ESSENCE_SET: {0: _ids([Essence.MIASMA])}}
 	var mats := _m([DieMaterial.GLASS, ""])
 	var breakdown := ScoreBreakdown.build(DiceScoring.TWO_KIND, _d([9, 9]), NO_CHARMS, false, mats, {}, ctx)
@@ -93,7 +93,7 @@ func test_glass_and_miasma_split_into_two_volleys():
 	var loss: int = firing["miasma_self_loss"]
 	assert_eq(before, 9)
 	assert_eq(after, 4)
-	assert_eq(after + loss, 8, "Volley A trägt 9 -> 8, Volley B 8 -> 4")
+	assert_eq(after + loss, 7, "Volley A trägt 9 -> 7, Volley B 7 -> 4")
 
 func test_the_censer_records_the_spread_without_a_self_loss():
 	var firing := _first_firing(_hand({0: _ids([Essence.MIASMA])}, _ids([Charm.CENSER])), 0)
@@ -104,22 +104,24 @@ func test_the_censer_records_the_spread_without_a_self_loss():
 	var after: int = firing["value_after"]
 	assert_eq(after, 8, "und schrumpft darum nicht")
 
-func test_a_protected_face_records_no_infection_at_all():
+func test_a_protected_face_spreads_fully_but_loses_three_less():
 	var firing := _first_firing(_hand({0: _ids([Essence.MIASMA, Essence.NITROGEN])}), 0)
-	assert_false(firing.has("miasma_amount"), "Stickstoff wehrt die Halbierung ab")
-	assert_false(firing.has("miasma_recipients"))
-	var before: int = firing["value_before"]
-	var after: int = firing["value_after"]
-	assert_eq(after, before, "und dann bewegt sich nichts")
+	var amount: int = firing["miasma_amount"]
+	var loss: int = firing["miasma_self_loss"]
+	assert_eq(amount, 4, "angesteckt wird mit der vollen Hälfte")
+	assert_eq(loss, 1, "Stickstoff mindert den eigenen Verlust um 3")
 
-func test_a_burn_in_rune_blocks_the_record_too():
+func test_a_burn_in_rune_softens_the_self_loss_too():
 	var ctx := {
 		DiceScoring.CTX_ESSENCE_SET: {0: _ids([Essence.MIASMA])},
 		DiceScoring.CTX_RUNES: {0: _ids([Rune.BURN_IN])},
 	}
 	var breakdown := ScoreBreakdown.build(DiceScoring.TWO_KIND, _d([8, 8]), NO_CHARMS, false, _m(["", ""]), {}, ctx)
 	var firing := _first_firing(breakdown, 0)
-	assert_false(firing.has("miasma_amount"), "der Einbrand hält seine Seite")
+	var amount: int = firing["miasma_amount"]
+	var loss: int = firing["miasma_self_loss"]
+	assert_eq(amount, 4)
+	assert_eq(loss, 1, "der Einbrand mindert den eigenen Verlust um 3")
 
 func test_a_soulless_die_records_neither_amount_nor_recipients():
 	var firing := _first_firing(_hand({0: _ids([Essence.MIASMA])}), 1)

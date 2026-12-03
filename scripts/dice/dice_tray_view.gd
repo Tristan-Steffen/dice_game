@@ -28,6 +28,12 @@ const BOB_SPEED := 1.1
 const SWAY_DEGREES := 5.0
 const SWAY_SPEED := 0.6
 
+## SITZEND (nur der Vorrat, die Fassung des PoolFeederSled): kein Wippen, kein Gieren, kein
+## Emitter, keine Lichtlache; die Würfelmitte ruht auf seat_floor plus halber Kante.
+@export var seated := false
+## Höhe der Sitzfläche über der Tray-Fläche (das Bett der Fassung), nur sitzend.
+@export var seat_floor := 0.0
+
 @export var tray_color: Color = Color(0.15, 0.35, 0.75):
 	set(value):
 		tray_color = value
@@ -77,6 +83,9 @@ func _process(_delta: float) -> void:
 	for i in slot_roots.size():
 		if not slot_roots[i].visible or slot_riding[i]:
 			continue
+		if seated:
+			slot_roots[i].position.y = slot_base_y[i] + slot_lift[i]
+			continue
 		var phase: float = slot_phase[i]
 		var bob := sin(t * BOB_SPEED + phase)
 		slot_roots[i].position.y = slot_base_y[i] + slot_lift[i] + bob * BOB_AMPLITUDE
@@ -86,9 +95,10 @@ func _process(_delta: float) -> void:
 		slot_roots[i].quaternion = Quaternion(Vector3.UP, yaw)
 		slot_emitters[i].set_load(StasisEmitter.load_for(bob))
 
-## Einheitliche Schwebehöhe für ALLE Slots und Trays (siehe FLOAT_HEIGHT).
-func _slot_rest_y(_line: int) -> float:
-	return FLOAT_HEIGHT
+## Die EINE Quelle der Ruhehöhe der Würfelmitte über der Tray-Fläche: sitzend auf dem Bett,
+## sonst FLOAT_HEIGHT. Jede Rechnung am Vorrat fragt hier, nie die Konstante.
+func rest_height() -> float:
+	return seat_floor + DIE_SCALE * DieBuilder.HALF_EXTENT if seated else FLOAT_HEIGHT
 
 ## Der Sitz eines Platzes im Raster (tray-lokal, y = Tischfläche). Die EINE
 ## Rasterrechnung: Aufbau und Fahrplan lesen sie, statt sie nachzurechnen.
@@ -99,11 +109,11 @@ func slot_offset(index: int) -> Vector3:
 		(pos_in_line - (columns - 1) / 2.0) * SPACING.y)
 
 ## Und seine HEIMAT in der Welt - gerechnet, nie am Körper gemessen: wer gerade
-## fährt, steht woanders. floating = die Schwebehöhe des Würfels statt der Fläche.
+## fährt, steht woanders. floating = die Ruhehöhe der Würfelmitte statt der Fläche.
 func slot_home_position(index: int, floating := false) -> Vector3:
 	var at := global_position + slot_offset(index)
 	if floating:
-		at.y += FLOAT_HEIGHT
+		at.y += rest_height()
 	return at
 
 ## Baut die dekorativen Würfel-Slots (eingefroren, ohne Physik-Overhead) samt
@@ -119,20 +129,22 @@ func _build_slots() -> void:
 	slot_phase.clear()
 	slot_staged.clear()
 	slot_riding.clear()
+	var rest_y := rest_height()
 	for i in rows * columns:
-		var line := i / columns
 		var seat := slot_offset(i)
 		var x := seat.x
 		var z := seat.z
-		var rest_y := _slot_rest_y(line)
 
-		# Station IMMER auf der Tischfläche; die Säule reicht bis zum Würfel
-		# (hintere Terrassen = höhere Säulen).
+		# Station IMMER auf der Tischfläche; die Säule reicht bis zum Würfel. Sitzend
+		# bleibt sie ungebaut und unsichtbar - fragbar (slot_emitter), aber ohne Körper.
 		var emitter := StasisEmitter.new()
 		emitter.name = "Emitter%d" % i
 		slots_container.add_child(emitter)
 		emitter.position = Vector3(x, 0.0, z)
-		emitter.build(rest_y, DIE_SCALE, tray_color)
+		if seated:
+			emitter.visible = false
+		else:
+			emitter.build(rest_y, DIE_SCALE, tray_color)
 
 		var die := DieBuilder.build()
 		slots_container.add_child(die)
@@ -148,7 +160,10 @@ func _build_slots() -> void:
 
 		slot_roots.append(die)
 		slot_bodies.append(body)
-		slot_face_displays.append(die.get_node("RigidBody3D/Faces"))
+		var faces: DieFaceDisplay = die.get_node("RigidBody3D/Faces")
+		if seated:
+			faces.set_pool_enabled(false)  # die Lache fiele durch die Lamelle
+		slot_face_displays.append(faces)
 		slot_defs.append(DieDefinition.standard())
 		slot_emitters.append(emitter)
 		slot_base_y.append(rest_y)
@@ -215,7 +230,7 @@ func clear() -> void:
 func _set_slot_shown(index: int, shown: bool) -> void:
 	var up: bool = shown and slot_staged[index]
 	slot_roots[index].visible = up
-	slot_emitters[index].visible = slot_staged[index]
+	slot_emitters[index].visible = slot_staged[index] and not seated
 	slot_emitters[index].set_engaged(1.0 if up else 0.0)
 
 ## Der EINE Schreiber der Platz-Bühne: liegt der Platz unter der Fläche, sind Puck

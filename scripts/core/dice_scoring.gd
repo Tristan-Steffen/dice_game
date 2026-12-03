@@ -125,7 +125,8 @@ static func essence_link_groups(ctx: Dictionary, slot: int, die_triggers: int, r
 				entry["value"] = value
 				group.append(entry)
 				running[face] = MaterialEffects.mutate_link_value_once(value, String(link["material"]),
-					charm_ids, int(link.get("raw_level", link.get("level", 1))), essence_ids, clause_growth)
+					charm_ids, int(link.get("raw_level", link.get("level", 1))), essence_ids, clause_growth,
+					link.get("runes", []))
 		groups.append(group)
 	return groups
 
@@ -155,11 +156,12 @@ static func repeated_det_links(ctx: Dictionary, slot: int, repeat: int,
 			# Gewandelt wird mit dem ECHTEN Zustand der Seite - "level" trägt den
 			# Firnis-Aufschlag, der nur die Wertung hebt, nie die Def.
 			running[face] = MaterialEffects.mutate_link_value_once(value, material,
-				charm_ids, int(link.get("raw_level", link.get("level", 1))), essence_ids, clause_growth)
+				charm_ids, int(link.get("raw_level", link.get("level", 1))), essence_ids, clause_growth,
+				link.get("runes", []))
 	return out
 
 ## Material-Zustände (ctx-Schlüssel): Dictionary Slot -> {"level": int (0 keins,
-## 1 normal, 2 veredelt - das Material der OBEREN Seite), "eye_sum": int}. Wie die
+## 1 normal, 2 veredelt - das Material der OBEREN Seite)}. Wie die
 ## Essenz-Glieder löst der Aufrufer das EINMAL auf.
 const CTX_MATERIAL_LEVELS := "material_levels"
 
@@ -689,7 +691,6 @@ static func _base_and_mult(key: String, dice: Array[int], raw: Array[int], charm
 	for i in order:
 		var info := level_info_for(ctx, i)
 		var level := MaterialEffects.level_in(info)
-		var eye_sum := int(info.get("eye_sum", 0))
 		var face_material: String = materials[i] if i < materials.size() else ""
 		var essence_ids := EssenceEffects.set_at(essences, i)
 		var rune_ids := RuneEffects.runes_at(runes, i)
@@ -737,7 +738,7 @@ static func _base_and_mult(key: String, dice: Array[int], raw: Array[int], charm
 					+ EssenceEffects.firedamp_base_of(essence_ids, crits)
 				triggers += 1
 				if has_die_bonus:
-					base += MaterialEffects.base_bonus_once(i, materials, charm_ids, level, eye_sum)
+					base += MaterialEffects.base_bonus_once(i, materials, charm_ids, level, shown)
 					mult += float(MaterialEffects.mult_once_for(face_material, shown, charm_ids, level)) \
 						+ float(EssenceEffects.mult_bonus_of(essence_ids)) \
 						+ float(EssenceEffects.combo_part_mult_of(essence_ids, part_count, charm_ids))
@@ -813,7 +814,7 @@ static func _base_and_mult(key: String, dice: Array[int], raw: Array[int], charm
 				triggers += 1
 				if not has_die_bonus:
 					continue
-				base += MaterialEffects.base_once_for(link_material, charm_ids, link_level, eye_sum)
+				base += MaterialEffects.base_once_for(link_material, charm_ids, link_level, link_value)
 				mult += float(MaterialEffects.mult_once_for(link_material, link_value, charm_ids, link_level))
 				for j in charm_ids.size():
 					base += CharmEffects.die_charm_base_at(j, i, key, dice, charm_ids, ctx, order, link_value, materials)

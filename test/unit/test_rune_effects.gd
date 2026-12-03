@@ -169,9 +169,11 @@ func test_links_never_fire_a_rune():
 
 # --- Einbrand: der Wert ist eingebrannt ----------------------------------------------
 
-func test_burn_in_protects_the_face_value():
-	assert_true(RuneEffects.protects_face_value(_ids([Rune.BURN_IN])))
-	assert_false(RuneEffects.protects_face_value(_ids([Rune.AFTERGLOW])))
+func test_burn_in_shields_three_and_stacks():
+	assert_eq(MaterialEffects.loss_shield([], _ids([Rune.BURN_IN])), 3)
+	assert_eq(MaterialEffects.loss_shield([], _ids([Rune.AFTERGLOW])), 0)
+	assert_eq(MaterialEffects.loss_shield(_ids([Essence.NITROGEN]), _ids([Rune.BURN_IN, Rune.BURN_IN])), 9,
+		"Stickstoff und zwei Einbrände")
 
 func test_burn_in_stops_the_glass_from_shrinking():
 	var kept := MaterialEffects.mutate_value_once(5, DieMaterial.GLASS, NO_CHARMS, 1, _ids([]), _ids([Rune.BURN_IN]))

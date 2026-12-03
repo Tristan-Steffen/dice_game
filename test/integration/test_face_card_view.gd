@@ -38,16 +38,16 @@ func test_each_scoring_kind_has_its_own_colour() -> void:
 			assert_gt(apart, 0.35, "%s gegen %s" % [kinds[i], kinds[j]])
 
 func test_glass_reads_the_eyes_of_its_face() -> void:
-	assert_eq(FaceCardView.material_effect(DieMaterial.GLASS, 1, 9)[0], "+6", "höchstens 6")
-	assert_eq(FaceCardView.material_effect(DieMaterial.GLASS, 2, 7)[0], "×3,5")
-	assert_eq(FaceCardView.material_effect(DieMaterial.GLASS, 2, 8)[0], "×4")
+	assert_eq(FaceCardView.material_effect(DieMaterial.GLASS, 1, 9)[0], "+9", "ohne Deckel")
+	assert_eq(FaceCardView.material_effect(DieMaterial.GLASS, 2, 7)[0], "×1,7")
+	assert_eq(FaceCardView.material_effect(DieMaterial.GLASS, 2, 10)[0], "×2")
 	assert_true(FaceCardView.material_effect("", 0, 3).is_empty())
 
 func test_three_slots_for_a_full_face() -> void:
 	card.show_face(_die(560, DieMaterial.AMBER, 2, [Rune.STRAY_LIGHT]), 0)
 	assert_eq((card.get_node("Zahl/Wert") as Label).text, "560", "die ganze Zahl")
 	assert_not_null(card.get_node_or_null("Material/Seite"), "die Würfelseite als Grund")
-	assert_eq((card.get_node("Material/Platte/Wert") as Label).text, "5×")
+	assert_eq((card.get_node("Material/Platte/Wert") as Label).text, "+3360", "6 × 560")
 	assert_eq((card.get_node("Material/Name") as Label).text, "Bernstein · veredelt")
 	assert_eq((card.get_node("Runen/Rune0/Wert") as Label).text, "+$1")
 	assert_eq((card.get_node("Runen/Rune0/Wert") as Label).get_theme_color("font_color"),

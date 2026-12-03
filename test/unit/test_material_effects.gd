@@ -280,7 +280,7 @@ func test_ruby_outside_combo_changes_nothing():
 func test_amber_raises_base_of_pair():
 	var dice := _d([5, 5, 1, 2, 3, 6])
 	var score: int = DiceScoring.score_category(DiceScoring.TWO_KIND, dice, NO_CHARMS, false, _m([DieMaterial.AMBER, "", "", "", "", ""]))
-	assert_eq(score, 80, "(10+5+5+20) × 2")
+	assert_eq(score, 90, "(10+5+5+20+5) × 2")
 
 func test_glass_mult_flows_through_best_hand():
 	# Paar Sechser: Basis (10+12), Mult 2 -> 44. Glas auf einer Paar-Seite: Mult += 6.
@@ -331,28 +331,28 @@ func test_is_strictly_better_judges_each_side_with_its_own_levels():
 func _ctx_lvl(slot: int, level: int, eye_sum := 0) -> Dictionary:
 	return {DiceScoring.CTX_MATERIAL_LEVELS: {slot: {"level": level, "eye_sum": eye_sum}}}
 
-# Bernstein: +20 Basis plus Augensumme, veredelt nur die fünffache Augensumme.
+# Bernstein: +20 Basis plus die Augen seiner Seite, veredelt nur die sechsfachen Augen.
 
-func test_amber_pays_the_eye_sum_in_both_states():
-	assert_eq(MaterialEffects.base_once_for(DieMaterial.AMBER, NO_CHARMS, 1, 21), 41, "20 + 21")
-	assert_eq(MaterialEffects.base_once_for(DieMaterial.AMBER, NO_CHARMS, 2, 21), 105,
-		"veredelt: 5 × 21, ohne festen Zuschlag")
+func test_amber_pays_its_face_in_both_states():
+	assert_eq(MaterialEffects.base_once_for(DieMaterial.AMBER, NO_CHARMS, 1, 5), 25, "20 + 5")
+	assert_eq(MaterialEffects.base_once_for(DieMaterial.AMBER, NO_CHARMS, 2, 5), 30,
+		"veredelt: 6 × 5, ohne festen Zuschlag")
 
 func test_amber_keeps_the_amber_room_surplus_in_both_states():
 	var surplus := MaterialEffects.AMBER_ROOM_SURPLUS
-	assert_eq(MaterialEffects.base_once_for(DieMaterial.AMBER, _ids([Charm.AMBER_ROOM]), 1, 21),
-		MaterialEffects.AMBER_BASE + surplus + 21, "20 + Aufschlag + 21")
-	assert_eq(MaterialEffects.base_once_for(DieMaterial.AMBER, _ids([Charm.AMBER_ROOM]), 2, 21),
-		MaterialEffects.AMBER_EYE_FACTOR * 21 + surplus,
-		"5 × 21 + Aufschlag - der Aufschlag wird nie zum Faktor")
+	assert_eq(MaterialEffects.base_once_for(DieMaterial.AMBER, _ids([Charm.AMBER_ROOM]), 1, 5),
+		MaterialEffects.AMBER_BASE + surplus + 5, "20 + Aufschlag + 5")
+	assert_eq(MaterialEffects.base_once_for(DieMaterial.AMBER, _ids([Charm.AMBER_ROOM]), 2, 5),
+		MaterialEffects.AMBER_EYE_FACTOR * 5 + surplus,
+		"6 × 5 + Aufschlag - der Aufschlag wird nie zum Faktor")
 
 func test_amber_doping_flows_through_the_score():
 	var dice := _d([5, 5, 1, 2, 3, 6])
 	var mats := _m([DieMaterial.AMBER, "", "", "", "", ""])
-	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, dice, NO_CHARMS, false, mats, {}, _ctx_lvl(0, 1, 21)),
-		122, "(10+5+5+20+21) × 2")
-	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, dice, NO_CHARMS, false, mats, {}, _ctx_lvl(0, 2, 21)),
-		250, "(10+5+5+105) × 2")
+	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, dice, NO_CHARMS, false, mats, {}, _ctx_lvl(0, 1)),
+		90, "(10+5+5+20+5) × 2")
+	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, dice, NO_CHARMS, false, mats, {}, _ctx_lvl(0, 2)),
+		100, "(10+5+5+30) × 2")
 
 # Rubin: +4 Mult, veredelt ein Krit ×2.
 
@@ -380,25 +380,25 @@ func test_ruby_doping_flows_through_the_score():
 	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, dice, NO_CHARMS, false, mats, {}, _ctx_lvl(0, 2)),
 		80, "20 × (2 ×2)")
 
-# Glas: +Augen, normal bei 6 gedeckelt, veredelt Krit ×(Augen/2) statt additiv.
+# Glas: +Augen ohne Deckel, veredelt Krit ×(1 + Augen/10) statt additiv.
 
-func test_glass_caps_the_eyes_when_undoped():
+func test_glass_adds_all_its_eyes_when_undoped():
 	assert_eq(MaterialEffects.mult_once_for(DieMaterial.GLASS, 5, NO_CHARMS, 1), 5)
-	assert_eq(MaterialEffects.mult_once_for(DieMaterial.GLASS, 9, NO_CHARMS, 1), 6, "normal zählt höchstens eine 6")
+	assert_eq(MaterialEffects.mult_once_for(DieMaterial.GLASS, 40, NO_CHARMS, 1), 40, "kein Deckel mehr")
 	assert_eq(MaterialEffects.mult_once_for(DieMaterial.GLASS, 5, NO_CHARMS, 2), 0, "veredelt addiert nicht mehr")
 
 func test_glass_crits_only_when_doped():
 	assert_eq(MaterialEffects.mult_crit_once_for(DieMaterial.GLASS, 6, NO_CHARMS, 1), 1)
-	assert_eq(MaterialEffects.mult_crit_once_for(DieMaterial.GLASS, 6, NO_CHARMS, 2), 3, "Krit ×(Augen/2)")
-	assert_almost_eq(MaterialEffects.mult_crit_once_for(DieMaterial.GLASS, 5, NO_CHARMS, 2), 2.5, 0.0001)
-	assert_eq(MaterialEffects.mult_crit_once_for(DieMaterial.GLASS, 1, NO_CHARMS, 2), 1, "nie unter ×1")
+	assert_almost_eq(MaterialEffects.mult_crit_once_for(DieMaterial.GLASS, 6, NO_CHARMS, 2), 1.6, 0.0001, "Krit ×(1 + Augen/10)")
+	assert_almost_eq(MaterialEffects.mult_crit_once_for(DieMaterial.GLASS, 40, NO_CHARMS, 2), 5.0, 0.0001)
+	assert_eq(MaterialEffects.mult_crit_once_for(DieMaterial.GLASS, 0, NO_CHARMS, 2), 1, "nie unter ×1")
 
 func test_doped_glass_only_crits_in_the_score():
-	# Paar Fünfer, veredeltes Glas auf Slot 0: Mult 2 ×2,5 = 5, nichts Additives dazu.
+	# Paar Fünfer, veredeltes Glas auf Slot 0: Mult 2 ×1,5 = 3, nichts Additives dazu.
 	var dice := _d([5, 5, 1, 2, 3, 6])
 	var mats := _m([DieMaterial.GLASS, "", "", "", "", ""])
 	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, dice, NO_CHARMS, false, mats, {}, _ctx_lvl(0, 2)),
-		100, "20 × 5")
+		60, "20 × 3")
 
 ## Eine Seite trägt genau EIN Material - also höchstens ein Material-Krit.
 func test_only_the_face_carrier_can_crit():
@@ -436,31 +436,33 @@ func test_breakdown_mirrors_the_material_crit():
 	var activation: Dictionary = ((first_step["die_triggers"] as Array)[0]["firings"] as Array)[0]
 	assert_true(bool(activation["crit_from_die"]), "der Strahl kommt vom Würfel, nicht vom Dock-Pad")
 
-# Gold: $3, veredelt $7 plus $1 je ausgelöster Gold-Seite dieser Nahme.
+# Gold: $3, veredelt $7 plus je weitere Gold-Seite DESSELBEN Würfels $1 (veredelt $3).
 
 func test_gold_pays_three_when_undoped():
 	var defs: Array[DieDefinition] = [_die([5, 2, 3, 4, 5, 6])]
 	var report := MaterialEffects.apply_take_effects(defs, _p([0]), _m([DieMaterial.GOLD]), _p([0]))
 	assert_eq(report.total_money(), 3, "normal zahlt fest, ohne Zähler")
 
-func test_doped_gold_pays_seven_plus_one_per_gold_face():
-	var defs: Array[DieDefinition] = [_die([5, 2, 3, 4, 5, 6], [], {0: 2})]
+func test_doped_gold_pays_seven_alone():
+	var defs: Array[DieDefinition] = [_die([5, 2, 3, 4, 5, 6], [DieMaterial.GOLD, "", "", "", "", ""], {0: 2})]
 	var report := MaterialEffects.apply_take_effects(defs, _p([0]), _m([DieMaterial.GOLD]), _p([0]))
-	assert_eq(report.total_money(), 8, "$7 + $1 für die eigene Auslösung")
+	assert_eq(report.total_money(), 7, "ohne weitere Gold-Seite nur $7")
 
-func test_doped_gold_counts_every_gold_face_of_the_take():
-	# Drei Gold-Seiten, davon eine veredelt: der Zähler steht bei 3.
-	var defs: Array[DieDefinition] = [_die([5, 2, 3, 4, 5, 6], [], {0: 2}), _die([5, 2, 3, 4, 5, 6]), _die([5, 2, 3, 4, 5, 6])]
-	var gold := _m([DieMaterial.GOLD, DieMaterial.GOLD, DieMaterial.GOLD])
-	var report := MaterialEffects.apply_take_effects(defs, _p([0, 0, 0]), gold, _p([0, 1, 2]))
-	assert_eq(report.total_money(), 16, "($7+$3) + $3 + $3")
+func test_doped_gold_counts_the_other_gold_faces_of_its_die():
+	# Seite 0 veredelt, Seite 1 normal, Seite 2 veredelt: $7 + $1 + $3. Der zweite
+	# Würfel zahlt normal $3, und seine Gold-Seite zählt beim ersten nicht mit.
+	var gilded := _die([5, 2, 3, 4, 5, 6], [DieMaterial.GOLD, DieMaterial.GOLD, DieMaterial.GOLD, "", "", ""], {0: 2, 2: 2})
+	var defs: Array[DieDefinition] = [gilded, _die([5, 2, 3, 4, 5, 6], [DieMaterial.GOLD, "", "", "", "", ""])]
+	var gold := _m([DieMaterial.GOLD, DieMaterial.GOLD])
+	var report := MaterialEffects.apply_take_effects(defs, _p([0, 0]), gold, _p([0, 1]))
+	assert_eq(report.total_money(), 14, "($7+$1+$3) + $3")
 
 func test_gold_keeps_the_goldsmith_surplus_when_doped():
 	var defs: Array[DieDefinition] = [_die([5, 2, 3, 4, 5, 6], [], {0: 2})]
 	var report := MaterialEffects.apply_take_effects(defs, _p([0]), _m([DieMaterial.GOLD]), _p([0]), _ids([Charm.GOLDSMITH]))
-	assert_eq(report.total_money(), 11, "$7 + $1 Zähler + $3 Aufschlag")
+	assert_eq(report.total_money(), 10, "$7 + $3 Aufschlag")
 
-# Knochen: +2, veredelt mind. +10 bzw. 20 % - je Aktivierung neu gerechnet.
+# Knochen: +2, veredelt mind. +4 bzw. 10 % - je Aktivierung neu gerechnet.
 
 func test_bone_grows_by_two_when_undoped():
 	var defs: Array[DieDefinition] = [_die([5, 2, 3, 4, 5, 6])]
@@ -468,13 +470,13 @@ func test_bone_grows_by_two_when_undoped():
 	assert_eq(defs[0].faces[0], 7, "normal wächst flach +2")
 	assert_eq(report.grown, [0])
 
-func test_doped_bone_grows_by_a_fifth():
+func test_doped_bone_grows_by_a_tenth():
 	var defs: Array[DieDefinition] = [_die([100, 2, 3, 4, 5, 6], [], {0: 2})]
 	MaterialEffects.apply_take_effects(defs, _p([0]), _m([DieMaterial.BONE]), _p([0]))
-	assert_eq(defs[0].faces[0], 120, "20 % von 100")
-	var small: Array[DieDefinition] = [_die([40, 2, 3, 4, 5, 6], [], {0: 2})]
+	assert_eq(defs[0].faces[0], 110, "10 % von 100")
+	var small: Array[DieDefinition] = [_die([30, 2, 3, 4, 5, 6], [], {0: 2})]
 	MaterialEffects.apply_take_effects(small, _p([0]), _m([DieMaterial.BONE]), _p([0]))
-	assert_eq(small[0].faces[0], 50, "20 % von 40 wären 8 - die Untergrenze +10 greift")
+	assert_eq(small[0].faces[0], 34, "10 % von 30 wären 3 - die Untergrenze +4 greift")
 
 func test_the_magic_card_grows_only_the_combination_bone():
 	# Die Nehmen-Seite muss dieselbe Grenze ziehen wie die Wertung: die Zauberkarte
@@ -495,31 +497,31 @@ func test_bone_keeps_the_glue_surplus():
 
 func test_doped_bone_compounds_per_marrow_trigger():
 	# Knochenmark gibt eine zweite Auslösung; veredelt rechnet die ihren
-	# Prozentschritt am schon gewachsenen Wert neu (40 -> +10+3 = 53 -> +11+3 = 67),
+	# Prozentschritt am schon gewachsenen Wert neu (40 -> +4+3 = 47 -> +5+3 = 55),
 	# nie 2 × denselben Schritt.
 	var defs: Array[DieDefinition] = [_die([40, 2, 3, 4, 5, 6], [], {0: 2})]
 	MaterialEffects.apply_take_effects(defs, _p([0]), _m([DieMaterial.BONE]), _p([0]),
 		_ids([Charm.BONE_GLUE, Charm.BONE_MARROW]))
-	assert_eq(defs[0].faces[0], 67)
+	assert_eq(defs[0].faces[0], 55)
 
-# Glas: −1, veredelt die halbe Seite.
+# Glas: in beiden Zuständen −20 %, aufgerundet.
 
-func test_glass_shrinks_by_one_when_undoped():
+func test_glass_shrinks_by_a_fifth_when_undoped():
 	var defs: Array[DieDefinition] = [_die([40, 2, 3, 4, 5, 6])]
 	var report := MaterialEffects.apply_take_effects(defs, _p([0]), _m([DieMaterial.GLASS]), _p([0]))
-	assert_eq(defs[0].faces[0], 39, "normal frisst flach 1")
+	assert_eq(defs[0].faces[0], 32, "20 % von 40")
 	assert_eq(report.shrunk, [0])
 
-func test_doped_glass_halves_the_face():
+func test_doped_glass_shrinks_by_a_fifth_too():
 	var defs: Array[DieDefinition] = [_die([40, 2, 3, 4, 5, 6], [], {0: 2})]
 	MaterialEffects.apply_take_effects(defs, _p([0]), _m([DieMaterial.GLASS]), _p([0]))
-	assert_eq(defs[0].faces[0], 20, "veredelt halbiert sich")
+	assert_eq(defs[0].faces[0], 32)
 
-func test_doped_glass_always_loses_at_least_one():
-	# Die Hälfte wird aufgerundet, damit auch eine kleine Seite wirklich fällt.
+func test_glass_always_loses_at_least_one():
+	# Aufgerundet, damit auch eine kleine Seite wirklich fällt.
 	var defs: Array[DieDefinition] = [_die([3, 2, 3, 4, 5, 6], [], {0: 2})]
 	MaterialEffects.apply_take_effects(defs, _p([0]), _m([DieMaterial.GLASS]), _p([0]))
-	assert_eq(defs[0].faces[0], 1, "3 verliert 2")
+	assert_eq(defs[0].faces[0], 2, "3 verliert 1")
 
 func test_glass_stops_at_the_floor():
 	var defs: Array[DieDefinition] = [_die([1, 2, 3, 4, 5, 6])]
@@ -531,10 +533,10 @@ func test_glass_shrinks_to_the_lungs_floor():
 	# Die Glasbläserpfeife hebt nur den Boden: der Schritt läuft weiter.
 	var defs: Array[DieDefinition] = [_die([40, 2, 3, 4, 5, 6])]
 	MaterialEffects.apply_take_effects(defs, _p([0]), _m([DieMaterial.GLASS]), _p([0]), _ids([Charm.GLASSBLOWER_LUNG]))
-	assert_eq(defs[0].faces[0], 39, "normal frisst 1 - auch mit Lunge")
+	assert_eq(defs[0].faces[0], 32, "−20 % - auch mit Lunge")
 	var low: Array[DieDefinition] = [_die([7, 2, 3, 4, 5, 6])]
 	MaterialEffects.apply_take_effects(low, _p([0]), _m([DieMaterial.GLASS]), _p([0]), _ids([Charm.GLASSBLOWER_LUNG]))
-	assert_eq(low[0].faces[0], MaterialEffects.GLASSBLOWER_LUNG_FLOOR, "7 − 1 = 6, der Boden hält")
+	assert_eq(low[0].faces[0], MaterialEffects.GLASSBLOWER_LUNG_FLOOR, "7 − 2 = 5, der Boden hält auf 6")
 
 # --- Wertwandel ZWISCHEN den Aktivierungen --------------------------------------
 # Knochen wächst, Glas schrumpft und Helium hebt mitten im Zug: die zweite
@@ -622,11 +624,11 @@ func test_the_second_activation_counts_the_grown_bone():
 	assert_eq(score, (10 + 5 + 7 + 5) * 2)
 
 func test_the_second_activation_counts_the_shrunken_glass():
-	# Glas zählt seine Augen als Mult UND als Basis: 6 dann 5.
+	# Glas zählt seine Augen als Mult UND als Basis: 6 dann 4 (−20 %, aufgerundet 2).
 	var mats := _m([DieMaterial.GLASS, "", "", "", "", ""])
 	var score := DiceScoring.score_category(DiceScoring.TWO_KIND, _d([6, 6, 1, 2, 3, 4]),
 		NO_CHARMS, false, mats, {}, _argon(0))
-	assert_eq(score, (10 + 6 + 5 + 6) * (2 + 6 + 5))
+	assert_eq(score, (10 + 6 + 4 + 6) * (2 + 6 + 4))
 
 func test_preview_and_take_agree_on_a_growing_bone():
 	# Vorschau (best_hand) und Nahme (score_category) laufen durch dieselbe
@@ -685,15 +687,14 @@ func test_the_rectifier_runs_after_the_value_mutations():
 	assert_eq(defs[1].faces[0], 5)
 	assert_true(report.grown.has(0), "gewachsen ist er trotzdem gemeldet")
 
-func test_the_rectifier_never_shrinks_a_protected_face():
-	# Stickstoff schützt Slot 0 (6): er bleibt, zählt aber in den Mittelwert
-	# (6 + 2) / 2 = 4, auf den Slot 1 steigt.
+func test_the_rectifier_ignores_protection():
+	# Stickstoff mindert keinen Ausgleich: (6 + 2) / 2 = 4 für beide.
 	var defs := _rectifier_defs([6, 2])
 	defs[0].essence_id = Essence.NITROGEN
 	MaterialEffects.apply_take_effects(defs, _p([0, 0]), _m(["", ""]), _p([0, 1]),
 		_ids([Charm.RECTIFIER]), -1, {0: Essence.NITROGEN})
-	assert_eq(defs[0].faces[0], 6, "die geschützte Seite schrumpft nicht")
-	assert_eq(defs[1].faces[0], 4, "sie zählt aber in den Mittelwert")
+	assert_eq(defs[0].faces[0], 4, "der Gleichrichter gleicht auch die geschützte Seite an")
+	assert_eq(defs[1].faces[0], 4)
 
 func test_the_rectifier_still_grows_a_protected_face():
 	# Schutz wehrt nur den Verlust ab: (2 + 6) / 2 = 4, Slot 0 steigt.

@@ -128,8 +128,8 @@ static func xenon() -> Essence:
 
 static func nitrogen() -> Essence:
 	return _make(NITROGEN, "Stickstoff",
-		"Seiten verlieren nie Augen.",
-		"Seiten verlieren nie Wert", Rarity.COMMON, Color(0.88, 0.93, 0.98))
+		"Verliert eine Seite Augen, verliert sie 3 weniger.",
+		"Seiten verlieren 3 Augen weniger", Rarity.COMMON, Color(0.88, 0.93, 0.98))
 
 static func oxygen() -> Essence:
 	return _make(OXYGEN, "Sauerstoff",

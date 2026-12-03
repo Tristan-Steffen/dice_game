@@ -27,27 +27,27 @@ const KIND_ENERGY := "energy"
 const KIND_PLAIN := "plain"
 ## Die Wirkung eines Materials, zerlegt in Wert, Art, Einheit und Bedingung - je Stufe
 ## (normal, veredelt). Die Worte sind die von DieMaterial.short/short_doped; "%v" setzt
-## die Augen der Seite ein (Glas), "%h" ihre Hälfte.
+## die Augen der Seite ein, "%a" 20 + Augen, "%s" 6 × Augen, "%g" 1 + Augen/10.
 const MATERIAL_EFFECTS := {
 	DieMaterial.RUBY: [["+4", KIND_MULT, "Mult", ""],
 		["×2", KIND_CRIT, "Krit", ""]],
-	DieMaterial.AMBER: [["+20", KIND_BASE, "Basis", ""],
-		["5×", KIND_BASE, "Augensumme", "als Basis"]],
+	DieMaterial.AMBER: [["+%a", KIND_BASE, "Basis", "20 + Augen"],
+		["+%s", KIND_BASE, "Basis", "6 × Augen"]],
 	DieMaterial.GOLD: [["+$3", KIND_MONEY, "", ""],
-		["+$7", KIND_MONEY, "", "+$1 je Gold-Seite"]],
+		["+$7", KIND_MONEY, "", "+$1 je Gold-Seite, veredelt +$3"]],
 	DieMaterial.BONE: [["+2", KIND_PLAIN, "Augen", "Seite wächst beim Nehmen"],
-		["+10", KIND_PLAIN, "Augen", "oder +20 % · Seite wächst"]],
-	DieMaterial.GLASS: [["+%v", KIND_MULT, "Mult", "Seite schrumpft −1"],
-		["×%h", KIND_CRIT, "Krit", "Seite halbiert sich"]],
+		["+4", KIND_PLAIN, "Augen", "oder +10 % · Seite wächst"]],
+	DieMaterial.GLASS: [["+%v", KIND_MULT, "Mult", "Seite schrumpft 20 %"],
+		["×%g", KIND_CRIT, "Krit", "Seite schrumpft 20 %"]],
 	DieMaterial.COPPER: [["+1", KIND_ENERGY, "Energie", ""],
-		["+2", KIND_ENERGY, "Energie", "Überlauf zahlt $2"]],
+		["+3", KIND_ENERGY, "Energie", ""]],
 }
 ## Die Wirkung einer Rune: Wert, Art, Einheit (die Worte von Rune.short). Das ⚡ steht als
 ## Wort: die Würfel-Schrift kennt es nicht, und der Ersatz malt es als buntes Emoji.
 const RUNE_EFFECTS := {
 	Rune.AFTERGLOW: ["+1", KIND_PLAIN, "Auslösung"],
 	Rune.STRAY_LIGHT: ["+$1", KIND_MONEY, "ungewertet"],
-	Rune.BURN_IN: ["Fest", KIND_PLAIN, "Seite eingebrannt"],
+	Rune.BURN_IN: ["−3", KIND_PLAIN, "Augen-Verlust"],
 	Rune.SPARK_FLIGHT: ["+1", KIND_ENERGY, "Energie beim Werten"],
 	Rune.REVERSE: ["+1", KIND_PLAIN, "Gegenseite löst aus"],
 }
@@ -96,14 +96,19 @@ static func material_effect(material_id: String, level: int, value: int) -> Arra
 	if rows.is_empty():
 		return []
 	var row: Array = (rows[1] if level >= DieMaterial.MAX_LEVEL else rows[0]).duplicate()
-	row[0] = String(row[0]).replace("%v", str(mini(value, 6))) \
-		.replace("%h", _half_text(value))
+	var eyes := maxi(0, value)
+	row[0] = String(row[0]).replace("%v", str(eyes)) \
+		.replace("%a", str(MaterialEffects.AMBER_BASE + eyes)) \
+		.replace("%s", str(MaterialEffects.AMBER_EYE_FACTOR * eyes)) \
+		.replace("%g", _decimal_text(1.0 + float(eyes) / MaterialEffects.GLASS_CRIT_DIVISOR))
 	return row
 
-static func _half_text(value: int) -> String:
-	if value % 2 == 0:
-		return str(value / 2)
-	return ("%.1f" % (float(value) / 2.0)).replace(".", ",")
+## Höchstens eine Nachkommastelle, deutsch geschrieben ("1,6", "3").
+static func _decimal_text(x: float) -> String:
+	var tenths := roundi(x * 10.0)
+	if tenths % 10 == 0:
+		return str(tenths / 10)
+	return ("%.1f" % (float(tenths) / 10.0)).replace(".", ",")
 
 ## Der Hintergrund des Material-Fachs (null = keiner gebacken).
 static func face_texture(material_id: String, level: int) -> Texture2D:

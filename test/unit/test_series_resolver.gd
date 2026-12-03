@@ -95,14 +95,13 @@ func test_a_material_on_top_of_its_own_kind_dopes_too() -> void:
 	var out := _resolve([_net({2: StampNet.material_cell(DieMaterial.BONE)})], die)
 	assert_true(bool(out["doped"][2]))
 
-func test_the_burn_in_blocks_overpainting_and_the_cell_fizzles() -> void:
+func test_the_burn_in_does_not_block_overpainting() -> void:
 	var die := _die()
 	die.set_face_material(3, DieMaterial.GLASS)
 	die.set_rune(3, Rune.BURN_IN)
 	var out := _resolve([_net({3: StampNet.material_cell(DieMaterial.GOLD)})], die)
-	assert_eq(String(out["materials"][3]), "", "nichts wird übermalt")
-	assert_eq((out["fizzled"] as Array).size(), 1)
-	assert_eq(String(out["fizzled"][0]["reason"]), SeriesResolver.FIZZLE_BURNED)
+	assert_eq(String(out["materials"][3]), DieMaterial.GOLD, "Rune und Material sind unabhängig")
+	assert_eq((out["fizzled"] as Array).size(), 0)
 
 # --- Die Veredelungs-Zelle ----------------------------------------------------------
 
@@ -201,15 +200,14 @@ func test_a_copied_material_takes_the_sources_state_not_a_dope() -> void:
 	assert_eq(String(out["materials"][1]), DieMaterial.RUBY)
 	assert_false(bool(out["doped"][1]), "eine Kopie ist eine Kopie, keine zweite Schicht")
 
-func test_the_burn_in_blocks_a_copied_material_and_shrinking() -> void:
+func test_the_burn_in_softens_a_pointer_overwrite_by_three() -> void:
 	var die := _die([1, 9, 3, 4, 5, 6])
 	die.set_face_material(1, DieMaterial.GLASS)
 	die.set_rune(1, Rune.BURN_IN)
 	var out := _resolve([_net({0: StampNet.material_cell(DieMaterial.GOLD)}),
 		_pointer(0, 1)], die)
-	assert_eq(String(out["materials"][1]), "")
-	assert_eq(String(out["fizzled"][0]["reason"]), SeriesResolver.FIZZLE_BURNED)
-	assert_eq(int(out["faces_after"][1]), 9, "Einbrand schrumpft nie")
+	assert_eq(String(out["materials"][1]), DieMaterial.GOLD, "das Material wird kopiert")
+	assert_eq(int(out["faces_after"][1]), 4, "9 → 1 wären −8, der Einbrand mindert auf −5")
 
 func test_a_pointer_copies_the_runes() -> void:
 	var out := _resolve([_net({0: StampNet.rune_cell(Rune.AFTERGLOW)}),

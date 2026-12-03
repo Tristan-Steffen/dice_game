@@ -47,8 +47,8 @@ func test_an_empty_station_idles_without_carrying() -> void:
 
 func test_every_tray_slot_stands_on_its_own_station() -> void:
 	# Der Emitter bleibt auch unter einem LEEREN Platz stehen - er ist die
-	# Vitrine, nicht die Anzeige des Inhalts.
-	var tray: DiceTrayView = load("res://scenes/dice_pool_tray.tscn").instantiate()
+	# Vitrine, nicht die Anzeige des Inhalts. Der Vorrat SITZT und hat keine (test_pool_feeder).
+	var tray: DiceTrayView = load("res://scenes/dice_queue_tray.tscn").instantiate()
 	add_child_autofree(tray)
 	await wait_frames(2)
 	assert_eq(tray.slot_emitters.size(), tray.slot_roots.size(), "je Slot eine Station")

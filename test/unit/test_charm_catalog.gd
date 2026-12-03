@@ -721,9 +721,9 @@ func test_glassblower_lung_holds_the_glass_floor_at_six():
 	var defs: Array[DieDefinition] = [_die([6, 2, 3, 4, 5, 6])]
 	MaterialEffects.apply_take_effects(defs, _p([0]), _m([DieMaterial.GLASS]), _p([0]), _ids([Charm.GLASSBLOWER_LUNG]))
 	assert_eq(defs[0].faces[0], 6, "auf dem Boden bleibt die Seite stehen")
-	var big: Array[DieDefinition] = [_die([8, 2, 3, 4, 5, 6])]
+	var big: Array[DieDefinition] = [_die([10, 2, 3, 4, 5, 6])]
 	MaterialEffects.apply_take_effects(big, _p([0]), _m([DieMaterial.GLASS]), _p([0]), _ids([Charm.GLASSBLOWER_LUNG]))
-	assert_eq(big[0].faces[0], 7, "darüber schrumpft Glas weiter normal")
+	assert_eq(big[0].faces[0], 8, "darüber schrumpft Glas weiter normal")
 
 func test_goldsmith_lifts_every_gold_face():
 	var defs: Array[DieDefinition] = [_die([5, 2, 3, 4, 5, 6]), _die([5, 2, 3, 4, 5, 6])]

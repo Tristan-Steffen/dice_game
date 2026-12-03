@@ -39,7 +39,7 @@ func set_sides(sides: Array[Dictionary], u: float) -> void:
 	modulate.a = 1.0  # ein Wisch von eben darf nicht kleben bleiben
 
 ## Eine Marke: Füllung in Klausel-Farbe, Ring grün (Bonus) oder rot (Malus),
-## Zeichen + bzw. −. Block-Marken sind größer als Runden-Marken.
+## darin das Zeichen ihres Themas. Block-Marken sind größer als Runden-Marken.
 func _make_token(clause: DealClause, side: Dictionary, u: float) -> Control:
 	var bonus: bool = side["bonus"]
 	var block: bool = int(side["scope"]) == int(DealClause.Scope.BLOCK)
@@ -57,15 +57,16 @@ func _make_token(clause: DealClause, side: Dictionary, u: float) -> Control:
 	box.set_corner_radius_all(int(dia * 0.5))
 	token.add_theme_stylebox_override("panel", box)
 
-	var glyph := Label.new()
-	glyph.text = "+" if bonus else "−"
-	glyph.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	glyph.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	glyph.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	glyph.add_theme_font_size_override("font_size", int(dia * 0.62))
-	glyph.modulate = accent
-	glyph.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	token.add_child(glyph)
+	# Dasselbe Zeichen wie auf der Deal-Karte: das erste Thema der Klausel.
+	var icon := DealIconView.new(clause.tags[0] if not clause.tags.is_empty() else "", accent)
+	icon.name = "Icon"
+	icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var inset := dia * 0.2
+	icon.offset_left = inset
+	icon.offset_top = inset
+	icon.offset_right = -inset
+	icon.offset_bottom = -inset
+	token.add_child(icon)
 
 	# Der Text kommt fertig aus GameRun.active_deal_sides (Winkeladvokat-Zahlen);
 	# ohne ihn - Tests, alte Aufrufer - steht der Grundtext der Klausel da.

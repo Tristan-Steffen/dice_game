@@ -334,10 +334,11 @@ func test_the_soul_money_counts_the_whole_scored_hand():
 
 # --- Schutz und Sperren ------------------------------------------------------------
 
-func test_nitrogen_keeps_the_glass_from_shrinking():
-	assert_true(EssenceEffects.protects_face_value(Essence.NITROGEN))
+func test_nitrogen_softens_the_glass_shrink_by_three():
 	var kept := MaterialEffects.mutate_value_once(5, DieMaterial.GLASS, NO_CHARMS, 1, _ids([Essence.NITROGEN]))
-	assert_eq(kept, 5, "Schutzatmosphäre: die Seite verliert nichts")
+	assert_eq(kept, 5, "−1 minus 3 Schutz: die Seite verliert nichts")
+	var big := MaterialEffects.mutate_value_once(40, DieMaterial.GLASS, NO_CHARMS, 1, _ids([Essence.NITROGEN]))
+	assert_eq(big, 35, "−8 minus 3 Schutz")
 	var plain := MaterialEffects.mutate_value_once(5, DieMaterial.GLASS, NO_CHARMS, 1, _ids([]))
 	assert_eq(plain, 4, "ohne Stickstoff schrumpft Glas normal")
 
@@ -624,7 +625,7 @@ func test_borrowed_protection_and_growth():
 	var sets := EssenceEffects.effective_sets(
 		{0: Essence.QUINTESSENCE, 1: Essence.NITROGEN, 2: Essence.HELIUM})
 	var borrowed := EssenceEffects.set_at(sets, 0)
-	assert_true(EssenceEffects.protects_face_value_of(borrowed), "Schutzatmosphäre geborgt")
+	assert_eq(MaterialEffects.loss_shield(borrowed, []), MaterialEffects.LOSS_SHIELD, "Schutzatmosphäre geborgt")
 	assert_eq(EssenceEffects.face_growth_of(borrowed), EssenceEffects.HELIUM_GROWTH,
 		"Helium hebt auch sie")
 
@@ -807,7 +808,7 @@ func test_a_miasma_one_gives_nothing_away():
 	assert_eq(sick.faces[0], 1)
 	assert_eq(other.faces[0], 1, "ohne Verlust kein Zuwachs")
 
-func test_nitrogen_and_the_brand_block_the_infection():
+func test_nitrogen_and_the_brand_soften_the_self_loss():
 	var sick := _die_with(Essence.MIASMA)
 	sick.faces[0] = 8
 	var other := DieDefinition.standard()
@@ -815,8 +816,8 @@ func test_nitrogen_and_the_brand_block_the_infection():
 	var sets := {0: [Essence.MIASMA, Essence.NITROGEN] as Array[String]}
 	MaterialEffects.apply_take_effects(defs, _p([0, 0]), _m(["", ""]), _p([0, 1]),
 		NO_CHARMS, -1, sets, _p([0, 1]))
-	assert_eq(sick.faces[0], 8, "Stickstoff hält die Seite")
-	assert_eq(other.faces[0], 1, "und niemand bekommt etwas")
+	assert_eq(sick.faces[0], 7, "−4 minus 3 Schutz")
+	assert_eq(other.faces[0], 5, "angesteckt wird mit der vollen Hälfte")
 	# Einbrand auf DER Seite tut dasselbe.
 	var burned := _die_with(Essence.MIASMA)
 	burned.faces[0] = 8
@@ -825,8 +826,8 @@ func test_nitrogen_and_the_brand_block_the_infection():
 	var burned_defs: Array[DieDefinition] = [burned, third]
 	MaterialEffects.apply_take_effects(burned_defs, _p([0, 0]), _m(["", ""]), _p([0, 1]),
 		NO_CHARMS, -1, {0: Essence.MIASMA}, _p([0, 1]))
-	assert_eq(burned.faces[0], 8, "der Einbrand hält seine Seite")
-	assert_eq(third.faces[0], 1)
+	assert_eq(burned.faces[0], 7, "der Einbrand mindert den Verlust")
+	assert_eq(third.faces[0], 5)
 
 func test_miasma_no_longer_pays_money():
 	assert_eq(EssenceEffects.money_for(Essence.MIASMA, 6, 3), 0)
@@ -899,12 +900,13 @@ func test_the_censer_spreads_the_same_amount_every_trigger():
 	assert_eq(defs[0].faces[0], 8)
 	assert_eq(defs[1].faces[0], 16)
 
-func test_nitrogen_blocks_the_infection_at_every_trigger():
+func test_nitrogen_softens_the_self_loss_at_every_trigger():
+	# 8 gibt 4 ab und verliert 1, dann 7 gibt 3 ab und verliert nichts.
 	var hand := _infection_hand({0: _ids([Essence.MIASMA, Essence.ARGON, Essence.NITROGEN])})
-	assert_eq(int(hand["score"]), (10 + 8 + 8 + 8) * 2, "nichts wandert")
+	assert_eq(int(hand["score"]), (10 + 8 + 7 + 15) * 2)
 	var defs: Array = hand["defs"]
-	assert_eq(defs[0].faces[0], 8)
-	assert_eq(defs[1].faces[0], 8)
+	assert_eq(defs[0].faces[0], 7)
+	assert_eq(defs[1].faces[0], 15)
 
 func test_the_bone_grows_first_then_the_infection_halves():
 	# 8 +2 = 10 gibt 5 ab (5 / 13); 5 +2 = 7 gibt 3 ab (4 / 16).

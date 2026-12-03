@@ -93,35 +93,60 @@ func test_an_empty_seat_stays_empty_in_every_case() -> void:
 
 # --- Die Platz-BÜHNE: was unter der Fläche liegt, zeigt gar nichts --------------
 
+## Die Warteschlange schwebt über Pucks (der Vorrat sitzt ohne).
+func _queue() -> DiceTrayView:
+	var queue: DiceTrayView = load("res://scenes/dice_queue_tray.tscn").instantiate()
+	add_child_autofree(queue)
+	return queue
+
 func test_ein_abgesenkter_platz_zeigt_weder_puck_noch_wuerfel() -> void:
-	tray.fill(_dice(3))
-	assert_true(tray.slot_roots[0].visible)
-	assert_true(tray.slot_emitter(0).visible, "der Puck steht auf der Fläche")
-	tray.set_slot_staged(0, false)
-	assert_false(tray.slot_roots[0].visible, "der Würfel ist fort")
-	assert_false(tray.slot_emitter(0).visible, "und der Puck mit ihm")
-	tray.set_slot_staged(0, true)
-	assert_true(tray.slot_roots[0].visible, "zurück auf der Fläche steht wieder beides")
-	assert_true(tray.slot_emitter(0).visible)
+	var queue := _queue()
+	await wait_frames(1)
+	for host: DiceTrayView in [queue, tray]:
+		host.fill(_dice(3))
+		assert_true(host.slot_roots[0].visible)
+		assert_eq(host.slot_emitter(0).visible, not host.seated, "der Puck steht nur unter der Schwebe")
+		host.set_slot_staged(0, false)
+		assert_false(host.slot_roots[0].visible, "der Würfel ist fort")
+		assert_false(host.slot_emitter(0).visible, "und der Puck mit ihm")
+		host.set_slot_staged(0, true)
+		assert_true(host.slot_roots[0].visible, "zurück auf der Fläche steht wieder beides")
+		assert_eq(host.slot_emitter(0).visible, not host.seated)
 
 func test_ein_leerer_platz_bleibt_leer_auch_wenn_er_auffaehrt() -> void:
-	tray.fill(_dice(1))
-	tray.set_slot_staged(2, false)
-	tray.set_slot_staged(2, true)
-	assert_false(tray.slot_roots[2].visible, "ohne Würfel kommt keiner zurück")
-	assert_true(tray.slot_emitter(2).visible, "der leere Puck steht trotzdem")
+	var queue := _queue()
+	await wait_frames(1)
+	for host: DiceTrayView in [queue, tray]:
+		host.fill(_dice(1))
+		host.set_slot_staged(2, false)
+		host.set_slot_staged(2, true)
+		assert_false(host.slot_roots[2].visible, "ohne Würfel kommt keiner zurück")
+	assert_true(queue.slot_emitter(2).visible, "der leere Puck steht trotzdem")
 
 func test_ein_fahrender_platz_wird_vom_schwebe_takt_in_ruhe_gelassen() -> void:
+	var queue := _queue()
+	await wait_frames(1)
+	queue.fill(_dice(2))
+	queue.set_slot_riding(0, true)
+	var parked := Vector3(1.0, 9.0, 2.0)
+	queue.slot_roots[0].global_position = parked
+	queue.slot_roots[1].global_position = parked
+	await wait_frames(3)
+	assert_eq(queue.slot_roots[0].global_position, parked,
+		"die Hebebühne führt ihn, nicht das Wippen")
+	assert_ne(queue.slot_roots[1].global_position, parked,
+		"der stehende Nachbar wippt weiter")
+
+func test_der_sitzende_vorrat_ruht_auf_seinem_sitz() -> void:
 	tray.fill(_dice(2))
 	tray.set_slot_riding(0, true)
 	var parked := Vector3(1.0, 9.0, 2.0)
 	tray.slot_roots[0].global_position = parked
 	tray.slot_roots[1].global_position = parked
 	await wait_frames(3)
-	assert_eq(tray.slot_roots[0].global_position, parked,
-		"die Hebebühne führt ihn, nicht das Wippen")
-	assert_ne(tray.slot_roots[1].global_position, parked,
-		"der stehende Nachbar wippt weiter")
+	assert_eq(tray.slot_roots[0].global_position, parked, "die Hebebühne führt ihn")
+	assert_almost_eq(tray.slot_roots[1].position.y, tray.rest_height(), 0.0001,
+		"der stehende Nachbar sitzt wieder, ohne zu wippen")
 
 # --- Der Sitz ist GERECHNET, nicht gemessen -------------------------------------
 
@@ -133,7 +158,7 @@ func test_der_sitz_kommt_aus_dem_raster_und_nicht_vom_koerper() -> void:
 		assert_almost_eq(tray.slot_home_position(i).z, body.z, 0.0001, "Platz %d z" % i)
 		assert_almost_eq(tray.slot_home_position(i).y, tray.global_position.y, 0.0001)
 		assert_almost_eq(tray.slot_home_position(i, true).y,
-			tray.global_position.y + DiceTrayView.FLOAT_HEIGHT, 0.0001)
+			tray.global_position.y + tray.rest_height(), 0.0001)
 	# Ein fahrender Körper verschiebt den Sitz NICHT - sonst spränge das Loch.
 	var seat := tray.slot_home_position(3)
 	tray.slot_roots[3].global_position = Vector3(50.0, -9.0, 50.0)

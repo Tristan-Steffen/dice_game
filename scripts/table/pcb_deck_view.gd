@@ -24,8 +24,9 @@ const KIND_DISPLAY := "display"  # Anzeige-Modul: die Wertung
 const KIND_HUB := "hub"          # der Hub
 const KIND_MARKET := "market"    # der Schwarzmarkt: ein Bauteil mit eigenem Körper
 const KIND_LABOR := "labor"      # das Labor: ebenso
+const KIND_POOL := "pool"        # der Vorrat: Ladestreifen mit Schienen, Brücke und Zähler
 ## Diese Bauteile tragen ihre eigene 3D-Fassung: das Deck malt unter ihnen kein Feld und keinen Druck.
-const STANDING := [KIND_SOCKET, KIND_DISPLAY, KIND_HUB, KIND_MARKET, KIND_LABOR]
+const STANDING := [KIND_SOCKET, KIND_DISPLAY, KIND_HUB, KIND_MARKET, KIND_LABOR, KIND_POOL]
 
 var board := Rect2()
 var comps: Array[Rect2] = []
@@ -177,6 +178,13 @@ func _is_bare(rect: Rect2) -> bool:
 			return true
 	return false
 
+## Reicht der Druck eines Bauteils an die Fassung des Vorrats, läge er halb unter ihr.
+func _near_pool(rect: Rect2) -> bool:
+	for j in comps.size():
+		if _kind(j) == KIND_POOL and rect.grow(KEEP + 4.0).intersects(comps[j]):
+			return true
+	return false
+
 func _draw_silk() -> void:
 	var font := ThemeDB.fallback_font
 	var cards := 0
@@ -187,7 +195,7 @@ func _draw_silk() -> void:
 			draw_string(font, comps[i].position + Vector2(14.0, -12.0),
 				"A%d  %s" % [cards, names[i]], HORIZONTAL_ALIGNMENT_LEFT, -1.0, 20, SILK)
 			continue
-		if _kind(i) in STANDING or _is_bare(comps[i]):
+		if _kind(i) in STANDING or _is_bare(comps[i]) or _near_pool(comps[i]):
 			continue
 		var rect := comps[i].grow(KEEP + 4.0)
 		var arm := _silk_corners(rect)

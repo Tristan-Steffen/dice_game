@@ -41,6 +41,11 @@ var value := 0.0
 var color := BASE_COLOR  # je Instanz gesetzt
 var is_total := false     # Gesamtzahl: überhell, heizt nicht weiter auf
 var overbright := false   # Ziel geknackt / Krit-Anspannung: weiß-heiß
+## Kleine Unterzeile ("BASIS"/"MULT") und Vorsatz der Zahl ("×").
+var caption := ""
+var prefix := ""
+const CAPTION_SHARE := 0.5
+const CAPTION_ALPHA := 0.75
 
 ## Geglättete Hitze (0..1), Zufluss-Blitz (0..1) und Squash-Stretch.
 var _heat := 0.0
@@ -122,10 +127,13 @@ func font_px() -> int:
 func _draw() -> void:
 	var font := ThemeDB.fallback_font
 	var px := font_px()
-	var text := ScoreBreakdown.format_number(value)
+	var text := (prefix if value != 0.0 else "") + ScoreBreakdown.format_number(value)
 	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
 	var c := size / 2.0
 	var at := Vector2(-width * 0.5, (font.get_ascent(px) - font.get_descent(px)) * 0.5)
+	var cap_px := int(px * CAPTION_SHARE)
+	if caption != "":
+		at.y -= cap_px * 0.6
 	draw_set_transform(c, 0.0, Vector2.ONE * _pop)
 	var fill := number_color()
 	# Schein: gestaffelte, durchsichtige Konturen in der Ziffernfarbe (außen schwach,
@@ -141,6 +149,10 @@ func _draw() -> void:
 		int(px * (TOTAL_SHADOW_OUTLINE if is_total else SHADOW_OUTLINE)), SHADOW_COLOR)
 	draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, px, fill)
 	draw_set_transform(Vector2.ZERO)
+	if caption != "":
+		var cap_w := font.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, cap_px).x
+		draw_string(font, c + Vector2(-cap_w * 0.5, at.y + cap_px * 1.25), caption,
+			HORIZONTAL_ALIGNMENT_LEFT, -1, cap_px, Color(color.r, color.g, color.b, CAPTION_ALPHA))
 
 ## Lokaler Zielpunkt der Licht-Trails: die Mitte (= die Zahl).
 func value_anchor() -> Vector2:

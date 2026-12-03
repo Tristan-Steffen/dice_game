@@ -128,7 +128,6 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 	for i in eye_slots:
 		var info := DiceScoring.level_info_for(ctx, i)
 		var level := MaterialEffects.level_in(info)
-		var eye_sum := int(info.get("eye_sum", 0))
 		var face_material: String = materials[i] if i < materials.size() else ""
 		var essence_ids := EssenceEffects.set_at(essences, i)
 		var rune_ids := RuneEffects.runes_at(runes, i)
@@ -157,7 +156,6 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 				EssenceEffects.extra_activations(i, eye_slots, essences, charm_ids, dice, hands_taken), eye_slots.size(), tail_slot,
 				hands_taken == 0, in_combination, chip, ends.x, ends.y)
 			face_count = MaterialEffects.face_trigger_count(dice[i], charm_ids, RuneEffects.extra_activations(rune_ids, charm_ids), essence_ids)
-			once_base = MaterialEffects.base_bonus_once(i, materials, charm_ids, level, eye_sum)
 		# Manometer: wie oft die SEELE wirkt - Krit, Wachstum und Glieder.
 		var essence_repeat := EssenceEffects.essence_repeat_count(i, eye_slots, essences, charm_ids)
 		# Röntgenlicht: sein Glied feuert je Würfel-Trigger - wie in DiceScoring.
@@ -193,10 +191,13 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 					+ EssenceEffects.firedamp_base_of(essence_ids, crits)
 				triggers += 1
 				var mult_now := 0
+				# Bernstein zahlt die laufende Augenzahl, also je Zündung neu.
+				var mat_base_now := 0
 				# Material-Krit (Rubin III, Glas III): zählt in crit_x mit, bekommt aber
 				# keinen Charm-Index - er kommt vom Würfel, nicht von einem Dock-Pad.
 				var mat_crit_now := 1.0
 				if has_die_bonus:
+					mat_base_now = MaterialEffects.base_bonus_once(i, materials, charm_ids, level, shown)
 					mult_now = MaterialEffects.mult_once_for(face_material, shown, charm_ids, level) \
 						+ EssenceEffects.mult_bonus_of(essence_ids) \
 						+ EssenceEffects.combo_part_mult_of(essence_ids, part_count, charm_ids)
@@ -245,16 +246,17 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 					_merge_indices(charm_indices_now, CharmEffects.charm_indices_of(Charm.WATERFALL, charm_ids))
 				if first_firing:
 					eye = eye_now
+					once_base = mat_base_now
 					once_mult = mult_now
 					charm_base_once = charm_base_now
 					charm_mult_once = charm_mult_now
 					die_charm_indices = charm_indices_now
-				base += eye_now + once_base
+				base += eye_now + mat_base_now
 				mult += float(mult_now)
 				mult_earned += float(mult_now) + float(charm_mult_now)
 				var entry := {
 					"value": shown,
-					"base_add": eye_now + once_base, "mult_add": mult_now,
+					"base_add": eye_now + mat_base_now, "mult_add": mult_now,
 					"base_after": base, "mult_after": mult,
 					"charm_base_add": charm_base_now, "charm_mult_add": charm_mult_now,
 					"die_charm_indices": charm_indices_now,
@@ -329,7 +331,7 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 						# Nur MITGESCHRIEBEN, nie noch einmal angewandt: spread_miasma_once
 						# hat den Eigenverlust schon abgezogen und jeden anderen beschenkt.
 						entry["miasma_amount"] = spread
-						entry["miasma_self_loss"] = MaterialEffects.miasma_self_loss(spread, charm_ids)
+						entry["miasma_self_loss"] = MaterialEffects.miasma_self_loss(spread, charm_ids, essence_ids, rune_ids)
 						var recipients: Array[int] = []
 						for other in scored:
 							if other != i:
@@ -367,7 +369,7 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 				var link_mult_once := 0
 				var link_mat_crit := 1.0
 				if has_die_bonus:
-					link_base_once = MaterialEffects.base_once_for(link_material, charm_ids, link_level, eye_sum)
+					link_base_once = MaterialEffects.base_once_for(link_material, charm_ids, link_level, link_value)
 					link_mult_once = MaterialEffects.mult_once_for(link_material, link_value, charm_ids, link_level)
 					link_mat_crit = MaterialEffects.mult_crit_once_for(link_material, link_value, charm_ids, link_level)
 				var link_charm_base := 0

@@ -793,7 +793,7 @@ func finish_round() -> Dictionary:
 	var exchange := run.exchange_income()
 	# _play_round_clear_payout
 	run.add_money(base_blind + interest + exchange)
-	_book_bank_discharge(base_blind, int(split["stored"]), stages)
+	_book_bank_discharge(int(split["stored"]), stages)
 	for i in leftover.size():
 		run.add_money(per_die_row[i] if i < per_die_row.size() else 0)
 	_book_round_end_charms(ids, stages)
@@ -805,8 +805,8 @@ func finish_round() -> Dictionary:
 	return {"won": true, "stages": stages, "money": run.money - money_before,
 		"energy": run.energy - energy_before, "reward_dice": reward_dice}
 
-## _play_bank_discharge: je Stufe (oberste zuerst) erst Energie, der Rest bar, dazu die Goldader.
-func _book_bank_discharge(base_blind: int, stored: int, comets: int) -> void:
+## _play_bank_discharge: je Stufe (oberste zuerst) die Energie, die noch paßt, dazu die Goldader.
+func _book_bank_discharge(stored: int, comets: int) -> void:
 	if comets <= 0:
 		return
 	var per_stage := maxi(1, run.energy_per_stage())
@@ -814,11 +814,8 @@ func _book_bank_discharge(base_blind: int, stored: int, comets: int) -> void:
 	var minted := 0
 	for _k in range(comets, 0, -1):
 		var energys := clampi(stored - minted, 0, per_stage)
-		var cash := per_stage - energys
 		if energys > 0:
 			run.add_energy(energys)
-		if cash > 0:
-			run.add_money(base_blind * cash)
 		minted += per_stage
 		if vein > 0:
 			run.add_money(vein)
@@ -966,9 +963,10 @@ func _link_map(essence: bool) -> Dictionary:
 					"material": material,
 					"level": EssenceEffects.boosted_level(level, essence_ids),
 					"raw_level": level,
+					"runes": def.runes_on(link_face),
 				})
 				running = MaterialEffects.mutate_link_value_once(running, material, ids,
-					level, essence_ids, run.clause_face_growth())
+					level, essence_ids, run.clause_face_growth(), def.runes_on(link_face))
 		links[i] = entries
 	return links
 
@@ -979,13 +977,9 @@ func _material_levels() -> Dictionary:
 		var def: DieDefinition = slot_defs[i]
 		if def == null:
 			continue
-		var eye_sum := 0
-		for value in def.faces:
-			eye_sum += value
 		levels[i] = {
 			"level": EssenceEffects.boosted_level(
 				MaterialEffects.face_level(def, faces[i]), EssenceEffects.set_at(sets, i)),
-			"eye_sum": eye_sum,
 		}
 	return levels
 

@@ -24,7 +24,6 @@ const FACES := 6
 ## Gründe, aus denen eine Zelle verpufft - die Vorschau nennt sie beim Namen.
 const FIZZLE_NAKED := "naked"        # Veredelung auf einer Seite ohne Material
 const FIZZLE_DOPED := "doped"        # Veredelung auf einer schon veredelten Seite
-const FIZZLE_BURNED := "burned"      # Einbrand sperrt das Übermalen
 const FIZZLE_POINTER := "pointer"    # Pointer auf keine Nachbarseite
 const FIZZLE_EMPTY := "empty"        # Pointer, dessen Ursprungsseite noch nichts trägt
 const FIZZLE_CROWDED := "crowded"    # Verdichtung: eine spätere Karte nahm den Platz
@@ -141,9 +140,7 @@ static func _apply_cell(out: Dictionary, rune_slots_state: Array, die: DieDefini
 			_apply_operator(bonus, face, String(cell.get("id", "")))
 		StampNet.KIND_MATERIAL:
 			var id := String(cell.get("id", ""))
-			if _burned(die, face) and _material_on(die, materials, face) != "":
-				fizzled.append(_fizzle(card, face, FIZZLE_BURNED))
-			elif _material_on(die, materials, face) == id:
+			if _material_on(die, materials, face) == id:
 				doped[face] = true  # zweimal dieselbe Farbe = Veredelung
 				materials[face] = id
 			else:
@@ -192,19 +189,17 @@ static func _copy_face(out: Dictionary, rune_slots_state: Array, before: Diction
 	if pointer_add:
 		bonus[to_face] += value  # Lötkolben: die ganze Zahl wird dazugelötet
 	else:
+		var current := _base_of(die, to_face) + bonus[to_face]
 		var target := value
-		if _burned(die, to_face):
-			target = maxi(target, _base_of(die, to_face) + bonus[to_face])  # Einbrand schrumpft nie
+		if target < current:
+			target = current - _shielded_loss(die, to_face, current - target)
 		bonus[to_face] = target - _base_of(die, to_face)
 		factors[to_face] = int(before["factors"][from_face])
 	if material != "":
 		var materials: Array[String] = out["materials"]
 		var doped: Array[bool] = out["doped"]
-		if _burned(die, to_face) and _material_on(die, materials, to_face) != "":
-			fizzled.append(_fizzle(card, to_face, FIZZLE_BURNED))
-		else:
-			materials[to_face] = material
-			doped[to_face] = dope
+		materials[to_face] = material
+		doped[to_face] = dope
 	var target_runes: Array[String] = rune_slots_state[to_face]
 	for slot in mini(slots, runes.size()):
 		if runes[slot] != "":
@@ -336,8 +331,11 @@ static func _doped_on(die: DieDefinition, materials: Array[String],
 		return false  # frische Farbe liegt immer unveredelt
 	return die != null and die.material_level(face) >= DieMaterial.MAX_LEVEL
 
-static func _burned(die: DieDefinition, face: int) -> bool:
-	return die != null and RuneEffects.protects_face_value(die.runes_on(face))
+## Was ein Pointer-Überschreiben der Seite wirklich nimmt - Einbrand und Stickstoff mindern es.
+static func _shielded_loss(die: DieDefinition, face: int, loss: int) -> int:
+	if die == null:
+		return loss
+	return MaterialEffects.shielded_loss(loss, [die.essence_id], die.runes_on(face))
 
 ## Ausgangsbelegung der Runen-Plätze je Seite.
 static func _rune_state(die: DieDefinition, slots: int) -> Array:

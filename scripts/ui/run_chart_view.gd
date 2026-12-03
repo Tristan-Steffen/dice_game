@@ -89,11 +89,11 @@ func _draw() -> void:
 	var u := unit_px
 	var font := _font()
 	var px := maxi(8, int(u * FONT_UNITS))
-	_draw_legend(font, px)
 	if is_empty_state():
 		draw_string(font, Vector2(0.0, size.y * 0.55), EMPTY_TEXT, HORIZONTAL_ALIGNMENT_CENTER,
 			size.x, maxi(8, int(u * FONT_UNITS * 1.2)), LABEL_COLOR)
 		return
+	_draw_legend(font, px)
 	var plot := plot_rect()
 	var dec := decade_range()
 	for d in range(dec.x, dec.y + 1):

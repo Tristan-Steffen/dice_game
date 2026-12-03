@@ -8,8 +8,8 @@ const TITLE := "Boss-Würfel"
 const SUM_TEXT := "Summe %d"
 const NO_SOUL := "Die Seele bringt die Boss-Runde."
 const TITLE_UNITS := 2.5
-const LINE_UNITS := 2.0
-const HINT_UNITS := 1.8
+const LINE_UNITS := 2.5
+const HINT_UNITS := 2.1
 const PAD_UNITS := 1.2
 ## Dauer des Aufblitzens einer frisch belegten Seite (s).
 const FLASH_TIME := 0.9

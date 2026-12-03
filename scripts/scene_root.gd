@@ -23,8 +23,7 @@ extends Node3D
 
 const HAND_SIZE := 6
 
-## Einmal für die geschaffte Quota - und erneut je Überladungs-Stufe, die
-## nicht mehr in die Ladungs-Börse passt (siehe GameRun.energy_split).
+## Einmal für die geschaffte Quota.
 const MONEY_PER_ROUND_CLEAR := 5
 const MONEY_PER_UNUSED_DIE := 1  # je noch nicht gezogenem Würfel im Rundenpool
 
@@ -80,13 +79,9 @@ const QUEUE_TRAY_PIT_POSITION := Vector3(-9.3, 0.0, 0.0)
 const TRAY_PIT_SEAM := DiceTrayView.SPACING * 0.5
 ## Der Fußabdruck des SCHLUCK-Lochs: ein liegender Würfel plus einen schmalen Saum.
 const SWALLOW_HALF := Vector2.ONE * (DiceTrayView.DIE_SCALE * DieBuilder.HALF_EXTENT * 1.55)
-## Wie tief der VORRAT im Pit parkt (Spieler-Entscheid 2026-08-31): flach genug, dass
-## die schwebenden Würfel um ihre halbe Höhe AUS dem Pit ragen. Die Plattform parkt auf
-## -Tiefe, der Würfel schwebt FLOAT_HEIGHT darüber - Tiefe = FLOAT_HEIGHT setzt seine
-## Mitte auf die Fläche (halber Würfel oben heraus). Die liegende Ablage fährt dieselbe
-## Tiefe mit und bleibt darum um denselben Betrag TIEFER als der Vorrat. Kein Schirm mehr
-## darüber - die herausragenden Würfel durchstießen ihn.
-const POOL_PARK_DEPTH := DiceTrayView.FLOAT_HEIGHT
+## So weit ragt die Oberseite der SITZENDEN Vorrats-Würfel im Runden-Park über die Fläche
+## (Spieler-Entscheid 2026-12-03); die Park-Tiefe rechnet _pool_park_depth daraus.
+const POOL_SEATED_PROUD := 0.25
 ## Die drei Takte der Träger-Bühne: der gezogene Würfel sinkt an seinem Sitz in die
 ## Plattform, eine Ablage-Reihe schiebt von hinten ein, und der Träger rückt eine
 ## Reihen-Teilung vor.
@@ -1311,7 +1306,19 @@ func _bake_deck_soon() -> void:
 			row = row.expand(Vector2(at.x - row.size.y * 0.5, row.position.y))
 			row = row.expand(Vector2(at.x + row.size.y * 0.5, row.end.y))
 		reserved.append(row.expand(Vector2(row.position.x, table_screen.score_rect.position.y)))
-	table_screen.bake_deck([["POOL", _pool_row_px], ["GLEICHUNG", _equation_px]], reserved)
+	table_screen.bake_deck([["POOL", _pool_feeder_px(), PcbDeckView.KIND_POOL],
+		["GLEICHUNG", _equation_px]], reserved)
+
+## Loch samt Fassung des Ladestreifens in Display-Pixeln - unter ihr druckt das Deck nichts.
+func _pool_feeder_px() -> Rect2:
+	var field := _pool_field()
+	if field.is_empty():
+		return _pool_row_px
+	var at: Vector3 = field["at"]
+	var foot := PoolFeederFrame.footprint(field["half"])
+	var a := table_screen.world_to_pixel(at + Vector3(foot.position.x, 0.0, foot.position.y))
+	var b := table_screen.world_to_pixel(at + Vector3(foot.end.x, 0.0, foot.end.y))
+	return Rect2(a, Vector2.ZERO).expand(b)
 
 ## Die POOL-REIHE in Display-Pixeln - das Höhen- und Ortsbudget des Streifens.
 ## Gemessen in _setup_panels, gemerkt, damit eine Neuplatzierung nicht neu messen
@@ -2446,6 +2453,7 @@ func _run_value_entries() -> Array:
 	var margin := GameRun.margin_of(typical, run.cushion_blind())
 	var growth := run.score_growth()
 	var caught := run.rounds_until_caught()
+	var next_eye := LuckDie.next_threshold(run.effective_luck())
 	var trend_sub := ""
 	if growth > 0.0:
 		trend_sub = "Haus %s · %s" % [BigNumber.factor(run.house_growth(), 2),
@@ -2460,8 +2468,13 @@ func _run_value_entries() -> Array:
 			"text": "Du %s" % BigNumber.factor(growth, 2) if growth > 0.0 else HubView.NO_VALUE,
 			"sub": trend_sub, "color": colors[HubView.STAT_TREND], "hint": run.trend_hint()},
 		{"key": HubView.STAT_LUCK, "title": "Glück", "text": BigNumber.short(run.effective_luck()),
-			"sub": "Stufe %d" % run.progress_tier(), "color": colors[HubView.STAT_LUCK],
+			"sub": "Laden-Stufe %d" % run.progress_tier(), "color": colors[HubView.STAT_LUCK],
 			"hint": run.luck_hint()},
+		{"key": HubView.STAT_EYE, "title": "Nächstes Auge",
+			"text": HubView.NO_VALUE if next_eye < 0 else "%s / %s" % [
+				BigNumber.short(run.effective_luck()), BigNumber.short(next_eye)],
+			"sub": "Glückswürfel", "color": colors[HubView.STAT_LUCK],
+			"hint": "Bei diesem Glück bekommt der Glückswürfel ein weiteres Auge."},
 		{"key": HubView.STAT_FUMBLES, "title": "Fumbles", "text": BigNumber.short(run.farkle_count),
 			"sub": "Block: %s" % BigNumber.short(run.block_fumbles), "color": colors[HubView.STAT_FUMBLES],
 			"hint": run.fumble_hint()},
@@ -4929,11 +4942,20 @@ func _clear_thrown(bodies: Array) -> void:
 # Am Rundenende fährt der Träger herauf: Rest plus Ablage IST der neue Pool.
 # Die WARTESCHLANGE fährt je Würfel eine eigene Plattform-Fahrt auf.
 
-## Wie tief eine Würfel-Hebebühne fährt: der schwebende Würfel muß durch sein
-## Öffnungsband passen (Schwebehöhe plus halber Würfel), sonst streift er den Sturz.
-func _tray_shaft_depth() -> float:
-	var top := DiceTrayView.FLOAT_HEIGHT + DiceTrayView.DIE_SCALE * DieBuilder.HALF_EXTENT
+## Wie tief eine Würfel-Hebebühne fährt: der Würfel muß durch sein Öffnungsband passen
+## (Ruhehöhe plus halber Würfel), sonst streift er den Sturz. rest: die Ruhehöhe des Trays.
+func _tray_shaft_depth(rest := DiceTrayView.FLOAT_HEIGHT) -> float:
+	var top := rest + DiceTrayView.DIE_SCALE * DieBuilder.HALF_EXTENT
 	return maxf(VitrineView.shaft_depth(), top * VitrineView.SHAFT_ROOM)
+
+## Die Park-Tiefe der RUNDE: die sitzenden Würfel stehen mit ihrer Oberseite
+## POOL_SEATED_PROUD über der Fläche. Kein Schirm darüber - sie durchstießen ihn.
+func _pool_park_depth() -> float:
+	return _pool_rest() + DiceTrayView.DIE_SCALE * DieBuilder.HALF_EXTENT - POOL_SEATED_PROUD
+
+## Die Ruhehöhe der Vorrats-Würfel (sitzend), für jede Rechnung am Vorrat.
+func _pool_rest() -> float:
+	return pool_tray_view.rest_height() if pool_tray_view != null else DiceTrayView.FLOAT_HEIGHT
 
 ## Und wie tief der SCHLUCK: dort geht ein LIEGENDER Würfel durch, mehr nicht.
 func _swallow_shaft_depth() -> float:
@@ -4999,7 +5021,7 @@ func _pool_cavity_reach(field: Dictionary) -> float:
 	return maxf(front - edge - LiftShaftView.WALL * 2.0, 0.05)
 
 ## Die Sektion des Vorrats, gestellt und verdrahtet - der EINE Schreiber ihrer
-## Konfiguration, und sie kennt ZWEI: für die RUNDE flach (POOL_PARK_DEPTH) und ohne
+## Konfiguration, und sie kennt ZWEI: für die RUNDE flach (_pool_park_depth) und ohne
 ## Schirm (der Vorrat ragt aus dem Pit, ein Glas darüber wäre durchstoßen), für die
 ## GLAS-ANSICHT tief (_tray_shaft_depth) mit Schirm und Anzeige-Haut. _deck_glass ist
 ## der einzige Entscheider - ohne ihn steht die Runden-Konfiguration unverändert da.
@@ -5019,10 +5041,10 @@ func _pool_shaft_on(field: Dictionary) -> LiftShaftView:
 	if _deck_glass:
 		pool_shaft.order_cover("", DECK_GLASS_TINT)
 		pool_shaft.order_cover_skin(table_screen.deck_glass_skin())
-		pool_shaft.setup(field["at"], field["half"], _tray_shaft_depth())
+		pool_shaft.setup(field["at"], field["half"], _tray_shaft_depth(_pool_rest()))
 	else:
 		pool_shaft.drop_cover()  # nimmt die Anzeige-Haut mit
-		pool_shaft.setup(field["at"], field["half"], POOL_PARK_DEPTH)
+		pool_shaft.setup(field["at"], field["half"], _pool_park_depth())
 	return pool_shaft
 
 ## Die Maschine EINES Warteschlangen-Platzes - je Platz eine eigene, damit die
@@ -5253,7 +5275,7 @@ func _finish_carrier_leave(seat: int, generation: int, launched: GameRun) -> voi
 		return
 	_carrier_leaving.erase(seat)
 	pool_tray_view.set_slot_visible(seat, false)
-	pool_tray_view.slot_roots[seat].position.y = DiceTrayView.FLOAT_HEIGHT
+	pool_tray_view.slot_roots[seat].position.y = pool_tray_view.rest_height()
 	pool_tray_view.set_slot_riding(seat, false)
 	if generation == _tray_stage_gen and run == launched:
 		_refresh_deck_trays()  # der Schreiber bestätigt die Lücke
@@ -5266,7 +5288,7 @@ func _reset_carrier_leaving() -> void:
 	if pool_tray_view != null:
 		for seat: int in _carrier_leaving.keys():
 			if seat < pool_tray_view.slot_roots.size():
-				pool_tray_view.slot_roots[seat].position.y = DiceTrayView.FLOAT_HEIGHT
+				pool_tray_view.slot_roots[seat].position.y = pool_tray_view.rest_height()
 				pool_tray_view.set_slot_riding(seat, false)
 	_carrier_leaving.clear()
 
@@ -5743,6 +5765,7 @@ func _reset_tray_stage_hard() -> void:
 	_settle_exchange_hard()  # und jeden laufenden Tausch aus dem Ausgabefach
 	_settle_deck_glass_hard()  # und eine offene Glas-Ansicht
 	_stand_pool_tray_hard()
+	_sync_pool_feeder(true)
 #endregion
 
 #region Die GLAS-ANSICHT
@@ -6112,6 +6135,107 @@ func _sync_pool_die_effects() -> void:
 	if pool_tray_view == null:
 		return
 	pool_tray_view.set_effects_muted(_deck_glass and not _deck_glass_closing)
+
+# --- Der LADESTREIFEN: Schlitten und Fassung des Vorrats ----------------------------
+
+var pool_feeder_sled: PoolFeederSled
+var pool_feeder_frame: PoolFeederFrame
+
+## Der EINE Abgleich des Ladestreifens, je Bild: die Zustände der Sitze aus dem, was schon
+## gebucht ist, an Schlitten und Fassung; die Fassung steht neu, wenn sich das Loch ändert.
+func _sync_pool_feeder(hard := false) -> void:
+	if pool_tray_view == null or pool_tray_view.slot_roots.is_empty():
+		return
+	var field := _pool_field()
+	if field.is_empty():
+		return
+	var built := pool_feeder_sled == null or not is_instance_valid(pool_feeder_sled)
+	if built:
+		pool_feeder_sled = PoolFeederSled.new()
+		pool_feeder_sled.name = "PoolFeederSled"
+		pool_tray_view.add_child(pool_feeder_sled)
+	if pool_feeder_frame == null or not is_instance_valid(pool_feeder_frame):
+		pool_feeder_frame = PoolFeederFrame.new()
+		pool_feeder_frame.name = "PoolFeederFrame"
+		add_child(pool_feeder_frame)
+		hard = true
+	var palette := _pool_feeder_palette()
+	pool_feeder_sled.set_palette(palette)
+	pool_feeder_frame.set_palette(palette)
+	var rows := pool_tray_view.rows
+	var columns := pool_tray_view.columns
+	if built or pool_feeder_sled.key() != "%dx%d" % [rows, columns]:
+		pool_feeder_sled.build(rows, columns)
+		# Der Schlitten folgt der Spiegelung seines Trays: versenkt spiegelt er nicht.
+		ScreenReflection.set_reflective(pool_feeder_sled, _pool_standing)
+	pool_feeder_frame.position = field["at"]
+	pool_feeder_frame.setup(field["half"], rows, columns)
+	var shown: Array[bool] = []
+	for i in rows * columns:
+		shown.append(i < pool_tray_view.slot_defs.size() and pool_tray_view.slot_defs[i] != null)
+	var shift := 0 if _pool_standing or _deck_glass else _carrier_shift
+	var state := PoolFeederSled.feeder_state(rows, columns, shown, _pool_feeder_marks(),
+		not _pool_standing and not _deck_glass, shift)
+	hard = hard or not pool_tray_view.is_visible_in_tree()
+	pool_feeder_sled.seat(state["seats"], hard)
+	pool_feeder_sled.set_muted(_deck_glass and not _deck_glass_closing)
+	var front := -1.0
+	if pool_shaft != null and is_instance_valid(pool_shaft):
+		front = pool_shaft.cavity_span(-1.0)
+	pool_feeder_sled.set_travel((pool_tray_view.global_position.x - _pool_tray_home.x)
+		/ DiceTrayView.SPACING.x, front)
+	pool_feeder_frame.seat({"count": state["count"], "live": not _pool_standing and not _deck_glass,
+		"next_row": state["next_row"], "next_col": state["next_col"], "cells": state["cells"],
+		"cols": state["cols"]}, hard)
+
+## Je Zustand die Farbe, die das Spiel dafür schon führt.
+func _pool_feeder_palette() -> Dictionary:
+	return {
+		PoolFeederSled.DA: pool_tray_view.tray_color,
+		PoolFeederSled.NAECHSTER: WorkshopView.GOLD * 1.5,
+		PoolFeederSled.GEWAEHLT: WorkshopView.GOLD,
+		PoolFeederSled.ERSATZ: ASSIGN_DOOMED_RIM,
+		PoolFeederSled.LABOR: LaborBody.VIOLET,
+	}
+
+## Sitz -> GEWAEHLT/ERSATZ/LABOR aus Podest, Heftung, Paket-Entwurf und Labor.
+func _pool_feeder_marks() -> Dictionary:
+	var marks := {}
+	for die: DieDefinition in [_bench_die, _bench_homing, _pool_pin]:
+		var seat := _feeder_seat_of(die)
+		if seat >= 0:
+			marks[seat] = PoolFeederSled.GEWAEHLT
+	if run != null:
+		if _pool_seated_standing():
+			for die in run.labor_dice():
+				var seat := _feeder_seat_of(die)
+				if seat >= 0:
+					marks[seat] = PoolFeederSled.LABOR
+		else:
+			# Gezurrt hält der Träger die Labor-Sitze als Lücken hinter dem Stapel.
+			for k in _labor_seat_room():
+				marks[round_pool_kinds.size() + k] = PoolFeederSled.LABOR
+		for die in _labor_homing_dice:
+			var seat := _feeder_seat_of(die)
+			if seat >= 0:
+				marks[seat] = PoolFeederSled.LABOR
+	if _labor_picking:
+		for thing in _labor_staged:
+			if thing is DieDefinition:
+				var seat := pool_tray_view.slot_defs.find(thing)
+				if seat >= 0:
+					marks[seat] = PoolFeederSled.LABOR
+	for key in _assign_marked:
+		marks[int(key)] = PoolFeederSled.ERSATZ
+	return marks
+
+## Der Sitz eines Würfels im Pool-Tray, auch wenn er gerade woanders steht (-1 = keiner).
+func _feeder_seat_of(die: DieDefinition) -> int:
+	if die == null:
+		return -1
+	if _pool_seated_standing():
+		return _pool_tray_source().find(die)
+	return round_pool_kinds.find(die)
 
 ## Der EINE Schreiber der HINWEIS-ZEILE des Rasters (je Bild): was der Zeiger im
 ## Glas-Viewport berührt - die Netz-Zelle vor der Kachel, sonst nichts. Der Zeiger
@@ -7798,7 +7922,7 @@ func _update_fach_drag(screen_pos: Vector2) -> void:
 	if fach_drag_ghost == null:
 		return
 	var hit: Variant = _mouse_on_plane(screen_pos,
-		pool_tray_view.global_position.y + DiceTrayView.FLOAT_HEIGHT + REORDER_LIFT_HEIGHT)
+		pool_tray_view.global_position.y + _pool_rest() + REORDER_LIFT_HEIGHT)
 	if hit != null:
 		fach_drag_ghost.global_position = hit
 
@@ -7902,7 +8026,7 @@ func _sink_exchanged_die(def: DieDefinition, seat: int, at: Vector3,
 		body.global_position = at
 		# Unter der Fläche spiegelt er nicht - sein Bild geisterte sonst darüber.
 		ScreenReflection.set_reflective(body, false)
-		var shaft := _swallow_shaft_for(0, field["at"], field["half"], _tray_shaft_depth())
+		var shaft := _swallow_shaft_for(0, field["at"], field["half"], _tray_shaft_depth(_pool_rest()))
 		if shaft != null:
 			tween = shaft.run_exit([body], [at], 0.0)
 	_exchange_body = body
@@ -8684,7 +8808,8 @@ var _assign_dragging := false
 var _assign_marked := {}
 var _assign_hidden: Array[DieDefinition] = []
 ## ANHEFTEN: der angeheftete Vorrats-Würfel, sein Platz und sein Hub (Welt).
-const POOL_PIN_LIFT := 0.55
+## Gehoben vom SITZ um eine halbe Würfelkante: klar über den Nachbarn (auch die Labor-Wahl).
+const POOL_PIN_LIFT := DiceTrayView.DIE_SCALE * DieBuilder.HALF_EXTENT
 const POOL_PIN_SPEED := 4.0
 var _pool_pin: DieDefinition = null
 var _pin_seat := -1
@@ -9876,7 +10001,7 @@ func _sink_replaced_die(def: DieDefinition, slot: int, at: Vector3, lane: int) -
 	var body := _spawn_deck_ghost(def)
 	body.global_position = at
 	ScreenReflection.set_reflective(body, false)
-	var shaft := _swallow_shaft_for(lane, field["at"], field["half"], _tray_shaft_depth())
+	var shaft := _swallow_shaft_for(lane, field["at"], field["half"], _tray_shaft_depth(_pool_rest()))
 	var tween: Tween = shaft.run_exit([body], [at], 0.0) if shaft != null else null
 	if tween == null:
 		_drop_stage_body(body)
@@ -10171,7 +10296,7 @@ func _sync_assign_bodies() -> void:
 	var drag_at: Variant = null
 	if _assign_dragging and pool_tray_view != null:
 		drag_at = _mouse_on_plane(mouse, pool_tray_view.global_position.y
-			+ DiceTrayView.FLOAT_HEIGHT + REORDER_LIFT_HEIGHT)
+			+ _pool_rest() + REORDER_LIFT_HEIGHT)
 	var draft := pack_choice_view.assignments()
 	var armed := pack_choice_view.armed_index()
 	var doomed := {}
@@ -10889,7 +11014,7 @@ func _update_tray_drag(screen_pos: Vector2) -> void:
 	if tray_drag_ghost == null:
 		return
 	var hit: Variant = _mouse_on_plane(screen_pos,
-		pool_tray_view.global_position.y + DiceTrayView.FLOAT_HEIGHT + REORDER_LIFT_HEIGHT)
+		pool_tray_view.global_position.y + _pool_rest() + REORDER_LIFT_HEIGHT)
 	if hit != null:
 		tray_drag_ghost.global_position = hit
 
@@ -12115,6 +12240,7 @@ func _process(delta: float) -> void:
 	_sync_part_hover()  # und der Steckplatz unter dem Zeiger erklärt sich
 	_sync_deck_glass_hint()  # und die Hinweis-Zeile des Rasters, was der Zeiger trifft
 	_sync_pool_die_effects()  # und die versenkten Würfel schweigen unter dem Raster
+	_sync_pool_feeder()  # und der Ladestreifen zeigt, was jeder Sitz gerade ist
 	_sync_music()  # und die Musik-Schichten folgen der Phase
 	_sync_pit_beckon(delta)  # und die Grube ruft, solange die Runde auf ihren ersten Wurf wartet
 
@@ -12840,14 +12966,14 @@ func _link_map(essence: bool) -> Dictionary:
 					# Der ECHTE Zustand daneben: das Manometer rollt die Liste weiter
 					# aus und muss dafür wandeln wie die Def, nicht wie die Wertung.
 					"raw_level": level,
+					"runes": def.runes_on(link_face),
 				})
 				running = MaterialEffects.mutate_link_value_once(running, material, ids,
-					level, essence_ids, run.clause_face_growth())
+					level, essence_ids, run.clause_face_growth(), def.runes_on(link_face))
 		links[i] = entries
 	return links
 
-## Material-Infos je Wurf-Slot: der Zustand des Materials der OBEREN Seite, dazu
-## die Augensumme (Bernstein zahlt sie in beiden Zuständen).
+## Material-Infos je Wurf-Slot: der Zustand des Materials der OBEREN Seite.
 func _material_levels() -> Dictionary:
 	var levels := {}
 	var sets := _effective_essence_sets()
@@ -12855,15 +12981,11 @@ func _material_levels() -> Dictionary:
 		var def: DieDefinition = dice.slot_defs[i]
 		if def == null:
 			continue
-		var eye_sum := 0
-		for value in def.faces:
-			eye_sum += value
 		# Der Firnis legt eine zweite Schicht auf - nur für die Wertung.
 		levels[i] = {
 			"level": EssenceEffects.boosted_level(
 				MaterialEffects.face_level(def, dice.face_indices[i]),
 				EssenceEffects.set_at(sets, i)),
-			"eye_sum": eye_sum,
 		}
 	return levels
 
@@ -13923,9 +14045,8 @@ func _on_take_button_pressed() -> void:
 	report.energy_spent = int(breakdown.get("energy_spent", 0))
 	if report.energy_spent > 0:
 		run.spend_energy(report.energy_spent)
-	# Kupfer speist je Zündung; was über den Speicher hinausläuft, zahlt bar (das
-	# Geld reitet die Geld-Bahn und braucht nichts Eigenes). Gebucht wird SOFORT,
-	# das Licht fliegt hinterher - dieselbe Regel wie beim Funkenflug.
+	# Kupfer speist je Zündung; was über den Speicher hinausläuft, verfällt.
+	# Gebucht wird SOFORT, das Licht fliegt hinterher - wie beim Funkenflug.
 	if report.copper_energy > 0:
 		var banked := run.energy
 		run.book_copper_energy(report.copper_energy)
@@ -16024,7 +16145,6 @@ func _bet_ledger_plan(won: Array[SideBet], factor: float, ids: Array[String],
 				var minted := bet.reward_energy(factor)
 				energy = clampi(minted, 0, room)
 				room -= energy
-				money = (minted - energy) * GameRun.ENERGY_OVERFLOW_MONEY
 		if bet.pays_cards():
 			# Je am vollen Magazin zerfallenem Paket sein Fizzle-Geld.
 			money = bet.awarded_fizzled * GameRun.PACK_FIZZLE_MONEY
@@ -16129,7 +16249,7 @@ func _is_high_dice_hand(values: Array[int], scored: Array[int]) -> bool:
 ## Zählt die Rundenposten nacheinander ab und MELDET jeden an die Auszahlungs-
 ## Seite; die übrigen Tray-Würfel blitzen im selben Takt mit (überzählige zahlen
 ## ohne eigenes Aufblitzen). Drei Posten: Quota (einmal Geld), Überladung
-## (je Stufe ⚡ bzw. Überlauf-Geld nach split), übrige Würfel.
+## (je Stufe ⚡, Überlauf verfällt), übrige Würfel.
 func _play_round_clear_payout(base_blind: int, interest: int, per_die_row: Array[int], stages: int,
 		split: Dictionary, leftover_dice: Array, exchange := 0) -> void:
 	# Die Zählsequenz läuft in der Übersicht: Hub, Geldanzeige und beide Trays
@@ -16155,8 +16275,7 @@ func _play_round_clear_payout(base_blind: int, interest: int, per_die_row: Array
 
 	# 2) Bank-Entladung: je Überladungs-Stufe ein Komet aus dem Zielbalken um die
 	# Grube in den Hub - cyan, solange die Börse Platz hat, danach golden.
-	await _play_bank_discharge(base_blind, int(split["stored"]), int(split["overflow"]),
-		stages, hub)
+	await _play_bank_discharge(int(split["stored"]), stages, hub)
 	await get_tree().create_timer(PAYOUT_TEXT_HOLD_DURATION).timeout
 
 	if not leftover_dice.is_empty():
@@ -16471,8 +16590,7 @@ func _fire_charm_pack(pack: Pack, from_px: Vector2, index := -1) -> float:
 ## Was in die Börse passt, ist in energy_split vorausgeplant: die ersten stored
 ## ⚡ der Reihe. Eine Stufe kann darum GETEILT ankommen (ein Teil Energie, der
 ## Rest Geld) - genau dann, wenn die Börse mittendrin volläuft.
-func _play_bank_discharge(base_blind: int, stored: int, overflow: int, cleared_stages: int,
-		hub: HubView) -> void:
+func _play_bank_discharge(stored: int, cleared_stages: int, hub: HubView) -> void:
 	var comets := cleared_stages
 	if comets <= 0:
 		return
@@ -16481,9 +16599,8 @@ func _play_bank_discharge(base_blind: int, stored: int, overflow: int, cleared_s
 	var gap := BANK_STAGE_GAP_START
 	var minted := 0
 	for k in range(comets, 0, -1):
-		# Die ⚡ DIESER Stufe: erst was noch in die Börse passt, der Rest bar.
+		# Die ⚡ DIESER Stufe, soweit sie noch in die Börse paßt - der Rest verfällt.
 		var energys := clampi(stored - minted, 0, per_stage)
-		var cash := per_stage - energys
 		# Balken auf die verbleibenden Stufen schrumpfen (in der nächst-tieferen Farbe).
 		var remaining_frac := float(k - 1) / float(comets)
 		table_screen.drain_goal_bar(remaining_frac, table_screen.stage_fill_color(maxi(k - 1, 1)),
@@ -16500,9 +16617,6 @@ func _play_bank_discharge(base_blind: int, stored: int, overflow: int, cleared_s
 			# Bewusst NICHT abgewartet - die nächste Stufe startet sofort, wie bei
 			# der Frankiermaschinen-Salve; gebucht wird bei der ANKUNFT.
 			_fly_energy_to_capacitor(true, energys)
-		if cash > 0:
-			run.add_money(base_blind * cash)
-			_ledger_money("overflow", "Speicher voll", base_blind * cash)
 		minted += per_stage
 		if vein > 0:
 			run.add_money(vein)  # Goldader: je geräumter Stufe, nicht je Energie
@@ -16636,7 +16750,7 @@ func _on_debug_money_pressed() -> void:
 
 ## Debug-Energie, ohne Zeremonie: gebucht wird direkt in die Börse, denn der
 ## Komet gehört zu einer Wirkung, und hier gibt es keine. Der Deckel gilt weiter -
-## was nicht mehr hineinpasst, verfällt (kein Überlauf-Geld wie beim Kupfer).
+## was nicht mehr hineinpasst, verfällt.
 func _on_debug_energy_pressed() -> void:
 	if run != null:
 		run.add_energy(10)
@@ -16928,6 +17042,7 @@ func _sync_goal_bar(points: int) -> void:
 		return  # der Balken zeigt den aufgezeichneten Stand
 	var p := run.stage_progress(points)
 	table_screen.set_goal_progress(p["into_stage"], p["stage_size"], p["stage"], p["cleared"])
+	table_screen.hub.set_round_progress(points)
 
 #region Rückblick
 

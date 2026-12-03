@@ -21,6 +21,8 @@ size = Vector3(8.4, 3.2, 12)
 script = ExtResource("1_42muw")
 rows = 5
 columns = 6
+seated = true
+seat_floor = 0.094
 
 [node name="TrayMesh" type="Node3D" parent="." unique_id=2136847185]
 

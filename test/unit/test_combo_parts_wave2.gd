@@ -83,7 +83,7 @@ func test_the_resonator_grows_with_every_scoring() -> void:
 	assert_almost_eq(ComboPartEffects.resonator_crit(part), 2.0, 0.0001)
 	assert_eq(_pair([part, null, null]), 80)
 
-func test_the_power_pickup_pays_energy_and_overflows_into_money() -> void:
+func test_the_power_pickup_pays_energy_and_lets_the_overflow_lapse() -> void:
 	run.combo_parts[PAIR] = [ComboPart.power_pickup(), null, null]
 	run.energy = 0
 	assert_eq(run.book_part_energy(PAIR), 1)
@@ -91,7 +91,7 @@ func test_the_power_pickup_pays_energy_and_overflows_into_money() -> void:
 	run.energy = run.energy_cap()
 	var money := run.money
 	assert_eq(run.book_part_energy(PAIR), 0)
-	assert_gt(run.money, money, "was nicht paßt, zahlt bar")
+	assert_eq(run.money, money, "was nicht paßt, verfällt")
 
 func test_the_blocking_diode_shields_its_chip_from_the_heat_warning() -> void:
 	var hot := _key(0)

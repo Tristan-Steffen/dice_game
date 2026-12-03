@@ -670,14 +670,13 @@ func test_booking_a_won_energy_fills_the_capacitor():
 	run.book_slot_prize(prize)
 	assert_eq(run.energy, 3, "die Energie liegt in der Bank")
 
-func test_a_full_capacitor_pays_the_slot_energy_in_money():
+func test_a_full_capacitor_lets_the_slot_energy_lapse():
 	var prize := SlotPrize.from_spec({"kind": "energy", "amount": 4})
 	run.energy = run.energy_cap()
 	var money_before := run.money
 	run.book_slot_prize(prize)
 	assert_eq(run.energy, run.energy_cap(), "der Speicher bleibt voll")
-	assert_eq(run.money, money_before + 4 * GameRun.ENERGY_OVERFLOW_MONEY,
-		"der Überlauf zahlt bar - dieselbe Grammatik wie die ⚡-Wette")
+	assert_eq(run.money, money_before, "der Überlauf verfällt")
 
 func test_the_multiplier_scales_the_won_energy():
 	var prize := SlotPrize.from_spec({"kind": "energy", "amount": 2})
@@ -1609,15 +1608,15 @@ func test_golden_handshake_gilds_the_whole_die_once_per_round():
 	run.apply_round_start_charms()
 	assert_true(run.apply_golden_handshake(DieDefinition.standard(), 900), "neue Runde, neuer Griff")
 
-func test_golden_handshake_spares_a_burned_in_material_face():
+func test_golden_handshake_gilds_a_burned_in_face_too():
 	_sign([DealClause.GOLDEN_HANDSHAKE])
 	run.round_goal = 100
 	var die := DieDefinition.standard()
 	die.set_face_material(2, DieMaterial.RUBY)
 	die.runes[2] = Rune.BURN_IN
 	assert_true(run.apply_golden_handshake(die, 100))
-	assert_eq(die.materials[2], DieMaterial.RUBY, "Einbrand sperrt das Übermalen")
-	assert_eq(die.materials[0], DieMaterial.GOLD, "der Rest wird trotzdem Gold")
+	assert_eq(die.materials[2], DieMaterial.GOLD, "Rune und Material sind unabhängig")
+	assert_eq(die.runes[2], Rune.BURN_IN, "der Einbrand bleibt")
 
 # --- Drossel & Stresstest-Konditionen ----------------------------------------------
 
@@ -1727,7 +1726,7 @@ func test_energy_stake_is_paid_from_the_capacitor():
 	run.place_side_bet(bet)
 	assert_eq(run.energy, 1)
 
-func test_energy_payout_overflows_into_money():
+func test_energy_payout_overflow_lapses():
 	var bet := _ware("feedback_loop", SideBet.Payout.ENERGY)
 	run.energy = bet.stake_energy
 	run.place_side_bet(bet)
@@ -1735,8 +1734,7 @@ func test_energy_payout_overflows_into_money():
 	run.money = 0
 	run.resolve_side_bets({"cleared": true, "stages_cleared": bet.target})
 	assert_eq(run.energy, run.energy_cap(), "die Börse läuft voll")
-	assert_eq(run.money, (bet.reward_energy() - 1) * GameRun.ENERGY_OVERFLOW_MONEY,
-		"der Rest fällt bar an")
+	assert_eq(run.money, 0, "der Rest verfällt")
 
 func test_pack_payout_lands_sealed_in_the_stash():
 	var bet := _ware("shipment", SideBet.Payout.PACKS)

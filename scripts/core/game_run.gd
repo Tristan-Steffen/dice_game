@@ -671,7 +671,7 @@ func _offer_stamp(index: int) -> BossStamp:
 	return route_offers[index].get(CARD_STAMP)
 
 ## Je Zelle ihre Kanalregel (wie in der Serienschaltung): Augen addieren, Material übermalt
-## (dasselbe zweimal veredelt, Einbrand sperrt), die Rune nimmt den Platz, Veredelung braucht Material.
+## (dasselbe zweimal veredelt), die Rune nimmt den Platz, Veredelung braucht Material.
 func _apply_stamp(die: DieDefinition, stamp: BossStamp, faces: Array[int]) -> Array[Dictionary]:
 	var fizzled: Array[Dictionary] = []
 	for i in mini(faces.size(), stamp.size()):
@@ -683,9 +683,7 @@ func _apply_stamp(die: DieDefinition, stamp: BossStamp, faces: Array[int]) -> Ar
 				die.faces[face] += int(cell.get("value", 0))
 			StampNet.KIND_MATERIAL:
 				var id := String(cell.get("id", ""))
-				if die.materials[face] != "" and RuneEffects.protects_face_value(die.runes_on(face)):
-					reason = SeriesResolver.FIZZLE_BURNED
-				elif die.materials[face] == id:
+				if die.materials[face] == id:
 					die.dope(face)
 				else:
 					die.set_face_material(face, id)
@@ -1764,15 +1762,10 @@ func book_combo_scored(combo_key: String) -> int:
 		add_money(money_gain)
 	return money_gain
 
-## Stromabnehmer: Energie je Wertung; was über den Deckel läuft, zahlt bar.
+## Stromabnehmer: Energie je Wertung; was über den Deckel läuft, verfällt.
 ## Liefert, was wirklich im Speicher ankam - so viele Lichter fliegen.
 func book_part_energy(combo_key: String) -> int:
-	var count := ComboPartEffects.scoring_energy(chain_chip(combo_key))
-	if count <= 0:
-		return 0
-	var before := energy
-	book_copper_energy(count)
-	return energy - before
+	return book_copper_energy(ComboPartEffects.scoring_energy(chain_chip(combo_key)))
 
 ## Sperrdiode: dieser Chip wird nie gedrosselt und nie stillgelegt.
 func _chip_guarded(combo_key: String) -> bool:
@@ -2792,16 +2785,13 @@ func apply_midas_glove(defs: Array[DieDefinition], face_indices: Array[int], par
 	return gilded
 
 ## Goldener Handschlag: schafft EINE Hand die Quota im Alleingang, wird ihr
-## erster Würfel ganz Gold - je Runde einmal. Eingebrannte Seiten mit Material
-## bleiben, wie sie sind (Einbrand sperrt das Übermalen).
+## erster Würfel ganz Gold - je Runde einmal.
 func apply_golden_handshake(def: DieDefinition, hand_points: int) -> bool:
 	if def == null or golden_handshake_used_this_round:
 		return false
 	if not _clause_active(DealClause.GOLDEN_HANDSHAKE) or hand_points < effective_goal():
 		return false
 	for face in def.materials.size():
-		if def.materials[face] != "" and RuneEffects.protects_face_value(def.runes_on(face)):
-			continue
 		def.set_face_material(face, DieMaterial.GOLD)
 	golden_handshake_used_this_round = true
 	pool_changed.emit()
@@ -3179,8 +3169,6 @@ func _refund_side_bet(bet: SideBet) -> void:
 		last_side_bet_refund["money"] = int(last_side_bet_refund["money"]) + bet.paid_money
 	if bet.paid_energy > 0:
 		var overflow := add_energy(bet.paid_energy)
-		if overflow > 0:
-			refund_money(overflow * ENERGY_OVERFLOW_MONEY)
 		last_side_bet_refund["energy"] = int(last_side_bet_refund["energy"]) \
 			+ bet.paid_energy - overflow
 	if not bet.paid_packs.is_empty():
@@ -3207,9 +3195,7 @@ func _pay_side_bet(bet: SideBet, factor: float) -> void:
 			# Quotenblatt hebt NUR das Bargeld.
 			add_money(CharmEffects.side_bet_money(bet.reward_money(factor), charm_ids()))
 		SideBet.Payout.ENERGY:
-			var overflow := add_energy(bet.reward_energy(factor))
-			if overflow > 0:
-				add_money(overflow * ENERGY_OVERFLOW_MONEY)  # volle Börse zahlt bar
+			add_energy(bet.reward_energy(factor))  # was nicht paßt, verfällt
 		SideBet.Payout.LUCK:
 			add_luck(bet.reward_luck(factor))
 		SideBet.Payout.PART:
@@ -3291,9 +3277,7 @@ func _book_slot_prize(prize: SlotPrize, mult: int) -> void:
 				for pack in prize.packs:
 					grant_pack(pack.duplicate())  # sonst teilte der Multiplikator eine Resource
 		SlotPrize.Kind.ENERGY:
-			var overflow := add_energy(prize.energy * mult)
-			if overflow > 0:
-				add_money(overflow * ENERGY_OVERFLOW_MONEY)  # voller Speicher zahlt bar
+			add_energy(prize.energy * mult)  # was nicht paßt, verfällt
 		SlotPrize.Kind.DIE:
 			# EIN Weg für jeden Würfel: auch der Automaten-Gewinn liegt erst im
 			# Ausgabefach, bis der Spieler ihm selbst einen Pool-Platz gibt.
@@ -3396,10 +3380,6 @@ func stage_progress(points: int) -> Dictionary:
 const ENERGY_ROW := 5
 ## Mehr fasst der Ring nicht, was immer den Deckel künftig hebt.
 const ENERGY_CAP_LIMIT := 50
-
-## Barwert einer ⚡, die nicht mehr in die Börse passt (Wett-Gewinn) - derselbe
-## Satz wie eine übergelaufene Überladungs-Stufe.
-const ENERGY_OVERFLOW_MONEY := 5
 
 ## Preise der Schwarzmarkt-Ware in Energie. Der Charm kostet genau eine volle
 ## Reihe: schon der Grunddeckel (5) deckt den ganzen Laden ab.
@@ -3512,7 +3492,7 @@ func _split_energy(minted: int) -> Dictionary:
 	return {"stored": stored, "overflow": minted - stored}
 
 ## Prägt count ⚡ bis zum Deckel und liefert, was nicht mehr hineinpasste -
-## der Aufrufer zahlt diesen Überlauf als Geld aus.
+## dieser Überlauf verfällt (⚡ wird nie zu Geld).
 func add_energy(count: int) -> int:
 	var split := _split_energy(maxi(count, 0))
 	energy += int(split["stored"])
@@ -3521,18 +3501,12 @@ func add_energy(count: int) -> int:
 func spend_energy(count: int) -> void:
 	energy = maxi(0, energy - count)
 
-## Bucht die Kupfer-Energie eines Zuges: was in die Börse passt, wird geprägt;
-## was darüber hinausläuft, zahlt bar. Liefert das ausgezahlte Geld - dieselbe
-## Überlauf-Grammatik wie die Stufen-Auszahlung, nur zum Kupfer-Satz.
+## Bucht die Kupfer-Energie eines Zuges: was in die Börse passt, wird geprägt,
+## der Rest verfällt. Liefert, was wirklich ankam.
 func book_copper_energy(count: int) -> int:
 	if count <= 0:
 		return 0
-	var overflow := add_energy(count)
-	if overflow <= 0:
-		return 0
-	var paid := overflow * MaterialEffects.COPPER_OVERFLOW_MONEY
-	add_money(paid)
-	return paid
+	return count - add_energy(count)
 
 ## Preis des nächsten Neuwurfs - immer derselbe. Die Hehlerware drückt ihn NICHT:
 ## ein Neuwurf ist keine Ware.

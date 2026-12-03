@@ -21,7 +21,7 @@ const GLYPH_REVERSE := "glyph_reverse"
 # --- Runen-ids (Single Source of Truth) ---
 const AFTERGLOW := "afterglow"        # Nachglühen: +1 Auslösung
 const STRAY_LIGHT := "stray_light"    # Streulicht: +$1 je ungewertetem Zugende
-const BURN_IN := "burn_in"            # Einbrand: Seitenwert eingebrannt
+const BURN_IN := "burn_in"            # Einbrand: mindert Augen-Verluste der Seite um 3
 const SPARK_FLIGHT := "spark_flight"  # Funkenflug: +1 ⚡ beim Werten
 const REVERSE := "reverse"            # Kehrseite: Gegenseite löst mit aus
 
@@ -132,8 +132,8 @@ static func stray_light() -> Rune:
 	return rune
 
 static func burn_in() -> Rune:
-	var rune := _make(BURN_IN, "Einbrand", "Seite eingebrannt",
-		"Der Wert dieser Seite ist eingebrannt: er kann nicht schrumpfen, und ihr Material lässt sich nicht übermalen.",
+	var rune := _make(BURN_IN, "Einbrand", "Augen-Verlust −3",
+		"Verliert diese Seite Augen, verliert sie 3 weniger. Stapelt sich mit jedem weiteren Einbrand und Stickstoff.",
 		"Schutz", Color(1.0, 0.38, 0.08), GLYPH_BURN_IN)
 	rune.motion = MOTION_EMBER
 	rune.core = Color(1.0, 0.84, 0.55)

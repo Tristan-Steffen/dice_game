@@ -6,11 +6,11 @@ extends Resource
 
 # --- Material-ids (Single Source of Truth) ---
 const RUBY := "ruby"          # +4 Mult
-const AMBER := "amber"        # +20 Basispunkte + Augensumme
+const AMBER := "amber"        # +20 Basispunkte + Augen der Seite
 const GOLD := "gold"          # +$3 beim Nehmen
 const BONE := "bone"          # Seite wächst +2 beim Nehmen
-const GLASS := "glass"        # Mult += Augen (max 6), Seite schrumpft −1 beim Nehmen
-const COPPER := "copper"      # +1 ⚡ beim Nehmen; Überlauf zahlt bar
+const GLASS := "glass"        # Mult += Augen, Seite schrumpft 20 % beim Nehmen
+const COPPER := "copper"      # +1 ⚡ beim Nehmen
 
 const NONE := ""
 
@@ -71,15 +71,15 @@ static func ruby() -> DieMaterial:
 
 static func amber() -> DieMaterial:
 	var m := _make(AMBER, "Bernstein",
-		"+20 Basispunkte plus die Augensumme des Würfels, wenn diese Seite in der Kombination liegt.",
+		"+20 Basispunkte plus die Augen dieser Seite, wenn sie in der Kombination liegt.",
 		Color(0.91, 0.48, 0.07))
 	m.surface_color = Color(0.84, 0.42, 0.1)  # Harz glüht von innen (Textur: Mitte hell)
 	m.roughness = 0.35
 	m.glow = 1.1
 	m.refined_color = Color(1.0, 0.54, 0.0)
-	m.short = "+20 Basis"
-	m.short_doped = "5 × Augensumme"
-	m.description_doped = "Die fünffache Augensumme des Würfels - ohne festen Zuschlag."
+	m.short = "+20 + Augen Basis"
+	m.short_doped = "6 × Augen Basis"
+	m.description_doped = "Die sechsfachen Augen dieser Seite als Basispunkte - ohne festen Zuschlag."
 	return m
 
 static func gold() -> DieMaterial:
@@ -95,7 +95,7 @@ static func gold() -> DieMaterial:
 	m.refined_color = Color(1.0, 0.87, 0.0)
 	m.short = "+$3"
 	m.short_doped = "+$7 +$1 je Gold-Seite"
-	m.description_doped = "+$7, dazu +$1 je ausgelöster Gold-Seite dieser Nahme."
+	m.description_doped = "+$7, dazu je weitere Gold-Seite dieses Würfels +$1, ist sie veredelt +$3."
 	return m
 
 static func bone() -> DieMaterial:
@@ -110,13 +110,13 @@ static func bone() -> DieMaterial:
 	m.refined_color = Color(1.0, 0.96, 0.88)
 	m.refined_glow = 0.85
 	m.short = "Seite wächst +2"
-	m.short_doped = "Seite wächst +10 / +20 %"
-	m.description_doped = "Die Seite wächst um 10 oder 20 %, je nachdem was mehr ist."
+	m.short_doped = "Seite wächst +4 / +10 %"
+	m.description_doped = "Die Seite wächst um 4 oder 10 %, je nachdem was mehr ist."
 	return m
 
 static func glass() -> DieMaterial:
 	var m := _make(GLASS, "Glas",
-		"Mult += Augen dieser Seite, höchstens 6; beim Nehmen schrumpft sie dauerhaft −1 (min. 1).",
+		"Mult += Augen dieser Seite; beim Nehmen schrumpft sie dauerhaft um 20 % (min. 1).",
 		Color(0.25, 0.52, 0.9))
 	# Durchscheinend, aber deckend genug, dass der dunkle Körper es nicht grau färbt.
 	m.surface_color = Color(0.35, 0.6, 0.95)
@@ -126,9 +126,9 @@ static func glass() -> DieMaterial:
 	# Dichter als die glatte Seite: durch sie hätte die Glut keinen Grund.
 	m.refined_color = Color(0.2, 0.6, 1.0)
 	m.refined_alpha = 0.78
-	m.short = "Mult += Augen (max 6)"
-	m.short_doped = "Krit ×Augen/2"
-	m.description_doped = "Krit ×(Augen/2), statt zu addieren; beim Nehmen halbiert sich die Seite."
+	m.short = "Mult += Augen"
+	m.short_doped = "Krit ×(1 + Augen/10)"
+	m.description_doped = "Krit ×(1 + Augen/10), statt zu addieren; beim Nehmen schrumpft die Seite um 20 %."
 	return m
 
 static func copper() -> DieMaterial:
@@ -143,8 +143,8 @@ static func copper() -> DieMaterial:
 	m.glow = 0.42
 	m.refined_color = Color(0.1, 0.88, 0.69)
 	m.short = "+1 ⚡"
-	m.short_doped = "+2 ⚡"
-	m.description_doped = "+2 ⚡; was über den Speicher hinausgeht, zahlt $2 je ⚡."
+	m.short_doped = "+3 ⚡"
+	m.description_doped = "+3 ⚡, wenn diese Seite in der genommenen Kombination liegt."
 	return m
 
 ## Kanonische Registrierung aller ERWERBBAREN Materialien - jede Ziehung, jede

@@ -167,7 +167,7 @@ func test_material_bonuses_split_per_die():
 	var steps: Array = breakdown["die_steps"]
 	assert_eq(steps[0]["mat_mult_add"], 4, "Rubin: +4 Mult am ersten Würfel")
 	assert_eq(steps[0]["mat_base_add"], 0)
-	assert_eq(steps[1]["mat_base_add"], 20, "Bernstein: +20 Basis am zweiten Würfel")
+	assert_eq(steps[1]["mat_base_add"], 25, "Bernstein: +20 + 5 Augen am zweiten Würfel")
 	assert_eq(steps[1]["mat_mult_add"], 0)
 
 func test_mercury_edge_retrigger_stays_at_its_die():

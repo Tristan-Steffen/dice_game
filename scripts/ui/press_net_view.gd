@@ -47,7 +47,6 @@ const DRAINED_MODULATE := Color(0.34, 0.34, 0.40)
 const FIZZLE_TEXT := {
 	SeriesResolver.FIZZLE_NAKED: "verpufft: die Seite trägt kein Material",
 	SeriesResolver.FIZZLE_DOPED: "verpufft: die Seite ist schon veredelt",
-	SeriesResolver.FIZZLE_BURNED: "verpufft: Einbrand sperrt das Übermalen",
 	SeriesResolver.FIZZLE_POINTER: "verpufft: kein Nachbar dieser Seite",
 	SeriesResolver.FIZZLE_EMPTY: "verpufft: Ursprungsseite trägt noch nichts",
 }

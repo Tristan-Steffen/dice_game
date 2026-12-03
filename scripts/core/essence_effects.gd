@@ -368,11 +368,6 @@ static func firedamp_base_of(essence_ids: Array[String], crits_before: int) -> i
 		total += firedamp_base(essence_id, crits_before)
 	return total
 
-## Stickstoff: die Seiten dieses Würfels verlieren nie an Wert (Glas schrumpft
-## nicht).
-static func protects_face_value(essence_id: String) -> bool:
-	return essence_id == Essence.NITROGEN
-
 ## Wachstum EINER Seite je Auslösung: Helium hebt die obere, Strahlungsdruck
 ## bläht den ganzen Würfel. value ist der Wert DIESER Seite - der Druckkessel
 ## rechnet prozentual, also braucht das Wachstum die Zahl, auf die es fällt.
@@ -654,12 +649,6 @@ static func all_faces_growth_of(essence_ids: Array[String], charm_ids: Array[Str
 	for essence_id in essence_ids:
 		total += all_faces_growth(essence_id, charm_ids, value)
 	return total
-
-static func protects_face_value_of(essence_ids: Array[String]) -> bool:
-	for essence_id in essence_ids:
-		if protects_face_value(essence_id):
-			return true
-	return false
 
 ## Krits ALLER wirksamen Seelen multipliziert - hier ist das Produkt richtig, es
 ## sind verschiedene Schläge (geborgtes Xenon + Kugelblitz ergibt ×3).

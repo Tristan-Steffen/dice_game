@@ -84,6 +84,8 @@ const NOTE_FLASH_TIME := 0.5
 ##         geschluckt), statt dessen wartet der GEWINN unten in der offenen Grube -
 ##         JEDER, bis er verdient ist; der Melder sagt, wie es steht.
 ## WON   = die Abrechnung, allein die gewonnenen Preise stehen noch.
+## Ein Sitz ohne Wette nennt sich, statt leer zu stehen.
+const IDLE_NOTE := "Keine Wette"
 const STAGE_NONE := ""
 const STAGE_OPEN := "open"
 const STAGE_ROUND := "round"
@@ -602,10 +604,11 @@ func _sync_seats() -> void:
 			and i < placed.size() and not placed[i]
 		var lit := bet != null and i < placed.size() and placed[i]
 		_seat_offers[i].visible = open
-		_seat_notes[i].visible = lit and not open and not plot_parked(i)
+		var idle := not open and not lit
+		_seat_notes[i].visible = idle or (lit and not open and not plot_parked(i))
 		if _seat_notes[i].visible:
-			_seat_notes[i].text = meter_line(i)
-			_seat_notes[i].modulate = meter_tint(i)
+			_seat_notes[i].text = IDLE_NOTE if idle else meter_line(i)
+			_seat_notes[i].modulate = MUTED_COLOR if idle else meter_tint(i)
 			_fit_note(i, u, inner.x)
 		if not open:
 			_style_seat_frame(button, i, u)
