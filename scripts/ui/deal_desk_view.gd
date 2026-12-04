@@ -313,6 +313,15 @@ static func cell_def(entry: Dictionary) -> DieDefinition:
 			return null
 	return def
 
+## Der Satz einer Sonder-Zelle ohne eigene Würfelseite (Faktor, Pfeil, Veredelung).
+static func cell_hint(entry: Dictionary) -> String:
+	match String(entry.get("kind", "")):
+		StampNet.KIND_FACTOR:
+			return "×%d: vervielfacht die Augen dieser Seite" % int(entry.get("factor", 1))
+		StampNet.KIND_POINTER:
+			return "Pfeil: hebt die Nachbarseite in Pfeilrichtung auf die Augen dieser Seite"
+	return String(entry.get("name", ""))
+
 static func cell_number_text(entry: Dictionary) -> String:
 	if String(entry.get("kind", "")) == StampNet.KIND_VALUE:
 		return "+%d" % int(entry.get("value", 0))
@@ -349,7 +358,7 @@ func _update_info() -> void:
 		_info.show_face(blank, 0, NO_NUMBER)
 		if not entry.is_empty():
 			_info.show_face(null, -1)
-			_info_hint.text = String(entry.get("name", ""))
+			_info_hint.text = cell_hint(entry)
 		return
 	_info.show_face(def, 0, cell_number_text(entry))
 
@@ -659,7 +668,11 @@ static func stamp_grid(stamp_view: Dictionary, side: float, stamp_turns := 0, gr
 	for i in offs.size():
 		if i == grip:
 			root.add_child(_rim(Vector2(offs[i]) * step, side, GHOST_RIM))
-		var tile := stamp_cell(entries[i], side)
+		var entry: Dictionary = entries[i]
+		if entry.get("dir", Vector2i.ZERO) != Vector2i.ZERO:
+			entry = entry.duplicate()
+			entry["dir"] = BossStamp.rotate_dir(entry["dir"], stamp_turns)
+		var tile := stamp_cell(entry, side)
 		tile.name = "Cell_%d" % i
 		tile.position = Vector2(offs[i]) * step
 		root.add_child(tile)
@@ -687,8 +700,10 @@ static func stamp_cell(entry: Dictionary, side: float) -> Control:
 	var material := String(entry.get("material", ""))
 	if kind == StampNet.KIND_MATERIAL:
 		fill = DieMaterial.tint_for(material, 1)
-	elif kind == StampNet.KIND_RUNE or kind == StampNet.KIND_DOPE:
+	elif kind == StampNet.KIND_RUNE or kind == StampNet.KIND_DOPE or kind == StampNet.KIND_POINTER:
 		fill = Color(0.1, 0.11, 0.2)
+	elif kind == StampNet.KIND_FACTOR:
+		fill = PackDrawerView.MULTIPLIER_TINT
 	var box := StyleBoxFlat.new()
 	box.bg_color = fill
 	box.border_color = DiceRowView.CHIP_BORDER
@@ -721,10 +736,19 @@ static func stamp_cell(entry: Dictionary, side: float) -> Control:
 			badge.position = Vector2.ONE * side * 0.2
 			badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			holder.add_child(badge)
+		StampNet.KIND_POINTER:
+			var arrow := StampArrow.new()
+			arrow.name = "Arrow"
+			arrow.dir = entry.get("dir", Vector2i(1, 0))
+			arrow.size = holder.size
+			arrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			holder.add_child(arrow)
 		_:
 			var digit := Label.new()
 			digit.name = "Value"
 			digit.text = "+%d" % int(entry.get("value", 0))
+			if kind == StampNet.KIND_FACTOR:
+				digit.text = "×%d" % int(entry.get("factor", 1))
 			digit.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			digit.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			digit.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -734,7 +758,24 @@ static func stamp_cell(entry: Dictionary, side: float) -> Control:
 			if digit.text.length() > 3:
 				font_size = int(font_size * 0.75)
 			digit.add_theme_font_size_override("font_size", font_size)
-			digit.add_theme_color_override("font_color", CasinoStyle.INK)
+			digit.add_theme_color_override("font_color",
+				Color.WHITE if kind == StampNet.KIND_FACTOR else CasinoStyle.INK)
 			digit.size = holder.size
 			holder.add_child(digit)
 	return holder
+
+## Der Pfeil einer Pointer-Zelle: zeigt über die Zellkante auf die Nachbarseite.
+class StampArrow extends Control:
+	var dir := Vector2i(1, 0)
+
+	func _draw() -> void:
+		var center := size * 0.5
+		var along := Vector2(dir).normalized()
+		var across := Vector2(-along.y, along.x)
+		var reach := minf(size.x, size.y) * 0.36
+		var tip := center + along * reach
+		var tail := center - along * reach * 0.8
+		var tint := Color("#ffcc00")
+		draw_line(tail, tip - along * reach * 0.3, tint, maxf(1.5, reach * 0.22), true)
+		draw_colored_polygon(PackedVector2Array([tip, tip - along * reach * 0.6 + across * reach * 0.45,
+			tip - along * reach * 0.6 - across * reach * 0.45]), tint)

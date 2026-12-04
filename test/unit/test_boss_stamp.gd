@@ -155,17 +155,63 @@ func test_the_roll_follows_the_recipes() -> void:
 				if kind == StampNet.KIND_VALUE:
 					assert_gt(int(cell["value"]), 0)
 				else:
-					assert_true((recipe["kinds"] as Array).has(kind), "%s erlaubt auf Stufe %d" % [kind, tier])
+					assert_true((recipe["kinds"] as Dictionary).has(kind), "%s erlaubt auf Stufe %d" % [kind, tier])
 			if tier == DealClause.Tier.ONE:
 				assert_eq(stamp.special_count(), 0)
-			if tier == DealClause.Tier.THREE:
-				assert_gte(stamp.special_count(), 1, "Knebel: eine Sonder-Zelle sicher")
-				if stamp.special_count() >= 2:
-					seconds += 1
+			elif stamp.size() >= 2:
+				assert_gte(stamp.special_count(), 1, "ab zwei Zellen eine Sonder-Zelle sicher")
+			else:
+				assert_eq(stamp.special_count(), 0, "eine einzelne Zelle trägt die Augen")
+			if tier == DealClause.Tier.THREE and stamp.special_count() >= 2:
+				seconds += 1
 			if tier != DealClause.Tier.ONE and stamp.special_count() > 0:
 				specials[tier] += 1
-	assert_between(float(specials[DealClause.Tier.TWO]) / rolls, 0.4, 0.6, "Risiko: 50 % Material")
-	assert_between(float(seconds) / rolls, 0.35, 0.65, "Knebel: zweite mit 50 %")
+	# Risiko: alle ab zwei Zellen (3 von 4 Größen); Knebel: ab drei Zellen mit 75 %.
+	assert_between(float(specials[DealClause.Tier.TWO]) / rolls, 0.65, 0.85)
+	assert_between(float(seconds) / rolls, 0.35, 0.55)
+
+func test_every_size_appears() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 21
+	var sizes := {}
+	for i in 300:
+		sizes[BossStamp.roll(DealClause.Tier.THREE, 1.0, rng).size()] = true
+	assert_eq(_sorted(sizes.keys()), [1, 2, 3, 4, 5], "der Knebel kennt eins bis fünf Zellen")
+
+func test_a_veredelung_needs_a_material_to_find() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 9
+	var doped := 0
+	for i in 400:
+		var stamp := BossStamp.roll(DealClause.Tier.THREE, 1.0, rng, false)
+		for c in stamp.size():
+			assert_ne(StampNet.kind_of(stamp.cell_at(c)), StampNet.KIND_DOPE, "ohne Material keine Veredelung")
+		stamp = BossStamp.roll(DealClause.Tier.THREE, 1.0, rng, true)
+		for c in stamp.size():
+			if StampNet.kind_of(stamp.cell_at(c)) == StampNet.KIND_DOPE:
+				doped += 1
+	assert_gt(doped, 0, "mit Material darf sie fallen")
+
+func test_factors_and_pointers_appear_on_big_deals() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 13
+	var kinds := {}
+	for i in 400:
+		var stamp := BossStamp.roll(DealClause.Tier.THREE, 1.0, rng)
+		for c in stamp.size():
+			kinds[StampNet.kind_of(stamp.cell_at(c))] = true
+	assert_true(kinds.has(StampNet.KIND_FACTOR))
+	assert_true(kinds.has(StampNet.KIND_POINTER))
+
+func test_a_pointer_turns_with_the_stamp() -> void:
+	var stamp := BossStamp.make(BossStamp.PAAR, [StampNet.value_cell(2), BossStamp.pointer_cell(Vector2i(1, 0))])
+	for face in 6:
+		for turns in 4:
+			var faces := stamp.faces_for(face, 0, turns)
+			var target := stamp.pointer_target(face, 0, turns, 1)
+			assert_true(DieDefinition.adjacent_faces(faces[1]).has(target), "der Pfeil zeigt auf einen Nachbarn")
+			assert_ne(target, faces[0], "geradeaus, nicht zurück")
+	assert_eq(stamp.pointer_target(0, 0, 0, 0), -1, "Augen-Zellen zeigen nirgends hin")
 
 func test_the_eyes_grow_with_the_frame() -> void:
 	var rng := RandomNumberGenerator.new()

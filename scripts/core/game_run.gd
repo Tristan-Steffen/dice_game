@@ -58,6 +58,8 @@ const ROUTE_OFFER_COUNT := 3
 const OFFER_TIERS := [DealClause.Tier.ONE, DealClause.Tier.TWO, DealClause.Tier.THREE]
 ## Chance, dass der MITTLERE Deal ohne Malus ausliegt (das Werbegeschenk).
 const TREAT_CHANCE := 0.3
+## Das Werbegeschenk trifft einen der ersten so vielen Deals (Standard oder Risiko).
+const TREAT_SLOTS := 2
 
 ## --- Der BOSS-WÜRFEL ------------------------------------------------------------
 const BOSS_DIE_NAME := "Boss-Würfel"
@@ -123,10 +125,9 @@ const TEMP_LUCK_CLAUSES := {
 }
 ## Freies Blättern: so viele Doppelseiten gratis.
 const FREE_FLIPS := 3
-## Bonus-Klauseln je Karte: der Standardvertrag trägt einen sicher und mit dieser Chance
-## einen zweiten, der Risikovertrag mit RISK_BONUS_CHANCE einen, der Knebelvertrag keinen.
-const SECOND_BONUS_CHANCE := 0.35
-const RISK_BONUS_CHANCE := 0.5
+## Bonus-Klauseln je Karte; der Knebelvertrag trägt keine.
+const STANDARD_BONUSES := 2
+const RISK_BONUSES := 1
 
 ## Überladung: das Rundenziel lässt sich bis zu OVERCHARGE_STAGES-mal füllen,
 ## jede Stufe fordert die doppelte Punktzahl der vorigen (150 / 300 / 600 / …).
@@ -650,7 +651,14 @@ func _new_boss_die() -> void:
 
 ## Wie die Unterschrift den Stempel würfelt: Stufe der Karte, Augen im Rahmen der Fortschrittsstufe.
 func roll_boss_stamp(tier: int) -> BossStamp:
-	return BossStamp.roll(tier, DiceOffer.tier_face_factor(progress_tier()))
+	return BossStamp.roll(tier, DiceOffer.tier_face_factor(progress_tier()), null, boss_has_undoped_material())
+
+## Ob eine Veredelung auf dem Boss-Würfel überhaupt etwas fände.
+func boss_has_undoped_material() -> bool:
+	for f in BOSS_DIE_FACES:
+		if boss_die.materials[f] != "" and boss_die.material_level(f) < DieMaterial.MAX_LEVEL:
+			return true
+	return false
 
 ## Die Seiten nach dem Legen des Stempels der Auslage-Karte index in dieser Lage, ohne
 ## etwas zu buchen: {valid, faces (getroffene Seiten je Zelle), after: [{value, material,
@@ -662,10 +670,20 @@ func stamp_preview(index: int, face: int, cell: int, turns: int) -> Dictionary:
 		faces = stamp.faces_for(face, cell, turns)
 	var die := boss_die.instantiate()
 	var fizzled: Array[Dictionary] = []
+	var targets := _stamp_targets(stamp, face, cell, turns)
 	if not faces.is_empty():
-		fizzled = _apply_stamp(die, stamp, faces)
+		fizzled = _apply_stamp(die, stamp, faces, targets)
 	return {"valid": not faces.is_empty(), "faces": faces, "after": _face_states(die),
-		"fizzled": fizzled}
+		"fizzled": fizzled, "targets": targets}
+
+## Je Zelle die Seite, auf die ihr Pfeil zeigt (-1 = kein Pfeil); leer ohne gültige Lage.
+func _stamp_targets(stamp: BossStamp, face: int, cell: int, turns: int) -> Array[int]:
+	var out: Array[int] = []
+	if stamp == null or stamp.faces_for(face, cell, turns).is_empty():
+		return out
+	for i in stamp.size():
+		out.append(stamp.pointer_target(face, cell, turns, i))
+	return out
 
 func _offer_stamp(index: int) -> BossStamp:
 	if index < 0 or index >= route_offers.size():
@@ -673,10 +691,14 @@ func _offer_stamp(index: int) -> BossStamp:
 	return route_offers[index].get(CARD_STAMP)
 
 ## Je Zelle ihre Kanalregel (wie in der Serienschaltung): Augen addieren, Material übermalt
-## (dasselbe zweimal veredelt), die Rune nimmt den Platz, Veredelung braucht Material.
-func _apply_stamp(die: DieDefinition, stamp: BossStamp, faces: Array[int]) -> Array[Dictionary]:
+## (dasselbe zweimal veredelt), die Rune nimmt den Platz, Veredelung braucht Material. Danach
+## vervielfachen die Faktoren ihre Seite, zuletzt hebt jeder Pfeil seine Nachbarseite
+## (targets) auf die Augen seiner Seite.
+func _apply_stamp(die: DieDefinition, stamp: BossStamp, faces: Array[int],
+		targets: Array[int] = []) -> Array[Dictionary]:
 	var fizzled: Array[Dictionary] = []
-	for i in mini(faces.size(), stamp.size()):
+	var count := mini(faces.size(), stamp.size())
+	for i in count:
 		var face := faces[i]
 		var cell := stamp.cell_at(i)
 		var reason := ""
@@ -698,6 +720,20 @@ func _apply_stamp(die: DieDefinition, stamp: BossStamp, faces: Array[int]) -> Ar
 					reason = SeriesResolver.FIZZLE_DOPED
 		if reason != "":
 			fizzled.append({"cell": i, "face": face, "reason": reason})
+	for i in count:
+		var cell := stamp.cell_at(i)
+		if StampNet.kind_of(cell) == StampNet.KIND_FACTOR:
+			die.faces[faces[i]] *= maxi(1, int(cell.get("value", 1)))
+	for i in count:
+		if StampNet.kind_of(stamp.cell_at(i)) != StampNet.KIND_POINTER:
+			continue
+		var to := targets[i] if i < targets.size() else -1
+		if to < 0:
+			fizzled.append({"cell": i, "face": faces[i], "reason": SeriesResolver.FIZZLE_POINTER})
+		elif die.faces[faces[i]] <= die.faces[to]:
+			fizzled.append({"cell": i, "face": faces[i], "reason": BossStamp.FIZZLE_LOW})
+		else:
+			die.faces[to] = die.faces[faces[i]]
 	return fizzled
 
 func _face_states(die: DieDefinition) -> Array[Dictionary]:
@@ -2078,14 +2114,14 @@ func roll_route_offers() -> void:
 	if is_stress_round(round_number):
 		_roll_boss_offers()
 		return
-	var treat := randf() < treat_chance()
+	var treat_slot := randi_range(0, TREAT_SLOTS - 1) if randf() < treat_chance() else -1
 	for slot in ROUTE_OFFER_COUNT:
 		var tier: DealClause.Tier = OFFER_TIERS[slot]
-		var card := _draw_card(tier, slot == 1 and treat)
+		var card := _draw_card(tier, slot == treat_slot)
 		card[CARD_STAMP] = roll_boss_stamp(tier)
 		route_offers.append(card)
 
-## Chance, dass der mittlere Deal ohne Malus ausliegt - die Werbetrommel verdreifacht
+## Chance, dass der linke oder mittlere Deal ohne Malus ausliegt - die Werbetrommel verdreifacht
 ## sie. Die Wirkung ist eine Abfrage hier, weil sie am Wurf der Auslage hängt.
 func treat_chance() -> float:
 	var factor := 3.0 if charm_ids().has(Charm.AD_DRUM) else 1.0
@@ -2134,20 +2170,20 @@ func _draw_card(tier: DealClause.Tier, treat: bool) -> Dictionary:
 	return {CARD_TIER: tier, CARD_BOSS: false, CARD_TREAT: treat, CARD_BONUS: bonus,
 		CARD_MALUS: malus}
 
-## Wie viele Boni eine Karte der Stufe trägt (gewürfelt): Standard 1 oder 2, Risiko 0
-## oder 1, Knebel und Boss keinen.
+## Wie viele Boni eine Karte der Stufe trägt: Standard 2, Risiko 1, Knebel und Boss keinen -
+## der Knebel zahlt allein mit seinem Stempel.
 static func bonus_count_for(tier: DealClause.Tier) -> int:
 	match tier:
 		DealClause.Tier.ONE:
-			return 2 if randf() < SECOND_BONUS_CHANCE else 1
+			return STANDARD_BONUSES
 		DealClause.Tier.TWO:
-			return 1 if randf() < RISK_BONUS_CHANCE else 0
+			return RISK_BONUSES
 	return 0
 
 ## Zieht einen Bonus aus dem EINEN Topf, gewichtet nach DealClause.weight: nie einer,
 ## der schon ausliegt (auch auf der Karte im Bau), in diesem Block unterschrieben ist,
-## ein Tag des Malus teilt oder kein Ziel hat. Läuft der Topf leer, sind Wiederholungen
-## erlaubt - nur nicht auf derselben Karte und nie mit einem Tag des Malus.
+## ein Tag des Malus teilt oder kein Ziel hat. Läuft der Topf leer, darf ein schon
+## unterschriebener wiederkommen - einer, der ausliegt, nie.
 func _draw_bonus(taboo_tags: Array[String], card_ids: Array[String]) -> String:
 	var all_ids := DealClause.bonus_ids()
 	var listed := _listed_clause_ids()
@@ -2161,7 +2197,7 @@ func _draw_bonus(taboo_tags: Array[String], card_ids: Array[String]) -> String:
 		pool.append(clause_id)
 	if pool.is_empty():
 		for clause_id in all_ids:
-			if not card_ids.has(clause_id) and not _shares_tag(clause_id, taboo_tags):
+			if not listed.has(clause_id) and not _shares_tag(clause_id, taboo_tags):
 				pool.append(clause_id)
 	return pick_weighted_clause(pool)
 
@@ -2242,7 +2278,11 @@ func take_route(index: int, face := -1, cell := 0, turns := 0) -> bool:
 	block_log[round_number] = {"tier": int(card.get(CARD_TIER, DealClause.Tier.ONE))}
 	route_offers.clear()
 	if stamp != null:
-		_apply_stamp(boss_die, stamp, faces)
+		var targets := _stamp_targets(stamp, face, cell, turns)
+		_apply_stamp(boss_die, stamp, faces, targets)
+		for to in targets:
+			if to >= 0 and not faces.has(to):
+				faces.append(to)
 	var soul := String(card.get(CARD_SOUL, ""))
 	if soul != "":
 		boss_die.essence_id = soul
@@ -2288,7 +2328,17 @@ func boss_die_sum() -> int:
 ## Der Boss-Würfel als reine Werte: je Seite {value, material, doped, rune}, die Seele
 ## ("" = noch keine) und die Augensumme.
 func boss_die_state() -> Dictionary:
-	return {"faces": _face_states(boss_die), "soul": boss_die.essence_id, "sum": boss_die_sum()}
+	return {"faces": _face_states(boss_die), "soul": boss_die.essence_id, "sum": boss_die_sum(),
+		"stamps": boss_stamps(), "stamp_slots": GOAL_BLOCK - 1}
+
+## Unterschriebene Stempel-Runden dieses Blocks (die Boss-Runde stempelt nicht).
+func boss_stamps() -> int:
+	var first := block_of_round(round_number) * GOAL_BLOCK + 1
+	var count := 0
+	for r in range(first, first + GOAL_BLOCK - 1):
+		if block_log.has(r):
+			count += 1
+	return count
 
 ## Die Auslage fertig für die Ansicht: je Karte Stufe, Stempel, Seele, Boni und Malus
 ## mit Namen und vollem Text (Boni mit dem Faktor des Winkeladvokats), Blind danach samt

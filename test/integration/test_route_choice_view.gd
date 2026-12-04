@@ -131,7 +131,9 @@ func test_bonus_rows_stand_green_above_the_malus() -> void:
 func test_two_bonuses_a_malus_and_the_stamp_fit() -> void:
 	_open()
 	var state := run.route_view_state()
-	var big_stamp: Dictionary = state["cards"][2]["stamp"]
+	var big_stamp := BossStamp.make(BossStamp.KREUZ, [StampNet.value_cell(12), StampNet.factor_cell(3),
+		StampNet.value_cell(9), BossStamp.pointer_cell(Vector2i(1, 0)), StampNet.value_cell(4)],
+		DealClause.Tier.THREE).view()
 	var bonus_views: Array = []
 	for clause_id in [DealClause.GOLDEN_HANDSHAKE, DealClause.REINSURANCE]:
 		bonus_views.append({"id": clause_id, "name": "", "text": DealClause.text_for(clause_id, 2)})

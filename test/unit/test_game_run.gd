@@ -1110,17 +1110,21 @@ func test_every_offered_clause_is_valid():
 			for clause_id in GameRun.card_clauses(card):
 				assert_true(DealClause.is_valid_id(clause_id))
 
-func test_a_werbegeschenk_only_strikes_the_middle_deal():
+func test_a_werbegeschenk_strikes_the_left_or_middle_deal():
 	run.owned_charms.append(Charm.ad_drum())  # 90 %: fast jede Auslage trägt eins
-	var seen := 0
-	for i in 60:
+	var seen := {0: 0, 1: 0}
+	for i in 80:
 		run.roll_route_offers()
+		var treats := 0
 		for slot in 3:
 			if bool(run.route_offers[slot][GameRun.CARD_TREAT]):
-				assert_eq(slot, 1, "nur der mittlere Deal verliert sein Kleingedrucktes")
+				assert_ne(slot, 2, "der Knebel verliert sein Kleingedrucktes nie")
 				assert_true(run.route_offers[slot][GameRun.CARD_MALUS].is_empty())
-				seen += 1
-	assert_gt(seen, 30, "die Werbetrommel schlägt durch")
+				seen[slot] += 1
+				treats += 1
+		assert_lte(treats, 1, "höchstens ein Werbegeschenk je Auslage")
+	assert_gt(seen[0], 15, "auch der linke Deal")
+	assert_gt(seen[1], 15, "und der mittlere")
 
 # --- Werbetrommel: der erste Charm am Vertragswesen -------------------------------
 
@@ -1305,11 +1309,19 @@ func test_bonus_counts_follow_the_tier():
 		for card in run.route_offers:
 			var tier := int(card[GameRun.CARD_TIER])
 			seen[tier][(card[GameRun.CARD_BONUS] as Array).size()] = true
-	assert_eq(seen[DealClause.Tier.ONE].keys().size(), 2, "Standard: einer oder zwei")
-	assert_true(seen[DealClause.Tier.ONE].has(1) and seen[DealClause.Tier.ONE].has(2))
-	assert_true(seen[DealClause.Tier.TWO].has(0) and seen[DealClause.Tier.TWO].has(1))
-	assert_eq(seen[DealClause.Tier.TWO].keys().size(), 2, "Risiko: keiner oder einer")
+	assert_eq(seen[DealClause.Tier.ONE].keys(), [2], "Standard: immer zwei")
+	assert_eq(seen[DealClause.Tier.TWO].keys(), [1], "Risiko: immer einer")
 	assert_eq(seen[DealClause.Tier.THREE].keys(), [0], "Knebel: nie einer")
+
+func test_no_bonus_lies_out_twice():
+	seed(5)
+	for i in 300:
+		run.roll_route_offers()
+		var listed := {}
+		for card in run.route_offers:
+			for bonus_id in card[GameRun.CARD_BONUS]:
+				assert_false(listed.has(bonus_id), "%s liegt zweimal aus" % bonus_id)
+				listed[bonus_id] = true
 
 func test_boss_cards_never_carry_a_bonus():
 	run.round_number = GameRun.GOAL_BLOCK

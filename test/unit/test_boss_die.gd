@@ -62,8 +62,8 @@ func test_the_offer_has_three_tiers_with_stamps() -> void:
 			assert_eq(stamp.tier, int(GameRun.OFFER_TIERS[slot]))
 			var treat := bool(card[GameRun.CARD_TREAT])
 			assert_eq((card[GameRun.CARD_MALUS] as Array).size(), 0 if treat else 1)
-			if slot != 1:
-				assert_false(treat, "nur der mittlere ist ein Werbegeschenk")
+			if slot == 2:
+				assert_false(treat, "der Knebel ist nie ein Werbegeschenk")
 
 func test_signing_books_clause_and_stamp_in_one_go() -> void:
 	var hits: Array = []
@@ -251,3 +251,35 @@ func test_a_headless_run_over_three_blocks() -> void:
 		assert_eq(run.pending_dice.size(), block + 1)
 		assert_eq(run.boss_die.faces, [1, 1, 1, 1, 1, 1] as Array[int])
 		assert_true(run.block_log.is_empty(), "das Block-Log leert mit dem Blockwechsel")
+
+func test_a_factor_multiplies_and_a_pointer_lifts_its_neighbour() -> void:
+	_offer(_stamp(BossStamp.LINIE3, [StampNet.value_cell(4), StampNet.factor_cell(3),
+		BossStamp.pointer_cell(Vector2i(-1, 0))]))
+	var stamp: BossStamp = run.route_offers[0][GameRun.CARD_STAMP]
+	run.boss_die.faces[stamp.faces_for(0, 0, 0)[1]] = 5
+	var faces := stamp.faces_for(0, 0, 0)
+	var target := stamp.pointer_target(0, 0, 0, 2)
+	assert_eq(target, faces[1], "der Pfeil der dritten Zelle zeigt zurück auf die zweite")
+	assert_true(run.take_route(0, 0, 0, 0))
+	assert_eq(run.boss_die.faces[faces[0]], 5, "Augen addieren")
+	assert_eq(run.boss_die.faces[faces[1]], 15, "der Faktor verdreifacht")
+	assert_eq(run.boss_die.faces[faces[2]], 1, "die Pfeil-Seite bleibt")
+
+func test_a_pointer_lifts_a_lower_neighbour_only() -> void:
+	_offer(_stamp(BossStamp.PAAR, [StampNet.value_cell(6), BossStamp.pointer_cell(Vector2i(-1, 0))]))
+	var stamp: BossStamp = run.route_offers[0][GameRun.CARD_STAMP]
+	var faces := stamp.faces_for(0, 0, 0)
+	run.boss_die.faces[faces[1]] = 9
+	var preview := run.stamp_preview(0, 0, 0, 0)
+	assert_eq(int(preview["after"][faces[0]]["value"]), 9, "die Nachbarseite steigt auf 9")
+	run.boss_die.faces[faces[1]] = 1
+	preview = run.stamp_preview(0, 0, 0, 0)
+	assert_eq(int(preview["after"][faces[0]]["value"]), 7, "1 hebt nichts")
+	assert_eq(String(preview["fizzled"][0]["reason"]), BossStamp.FIZZLE_LOW)
+
+func test_the_offer_dopes_only_with_an_undoped_material() -> void:
+	assert_false(run.boss_has_undoped_material(), "der Rohling trägt kein Material")
+	run.boss_die.set_face_material(2, DieMaterial.all()[0].id)
+	assert_true(run.boss_has_undoped_material())
+	run.boss_die.dope(2)
+	assert_false(run.boss_has_undoped_material(), "schon veredelt zählt nicht")

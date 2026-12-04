@@ -10,6 +10,10 @@ const LINIE3 := "linie3"
 const WINKEL3 := "winkel3"
 const T4 := "t4"
 const LINIE4 := "linie4"
+const KREUZ := "kreuz"
+const L5 := "l5"
+const Y5 := "y5"
+const T5 := "t5"
 
 ## Form -> Zell-Versätze (Spalte, Zeile; Zeile wächst nach Bild-unten) in Ausgangslage.
 const SHAPES := {
@@ -19,11 +23,21 @@ const SHAPES := {
 	WINKEL3: [Vector2i(0, 0), Vector2i(0, 1), Vector2i(1, 1)],
 	T4: [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(1, 1)],
 	LINIE4: [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(3, 0)],
+	KREUZ: [Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(2, 1), Vector2i(1, 2)],
+	L5: [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(3, 0), Vector2i(0, 1)],
+	Y5: [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(3, 0), Vector2i(1, 1)],
+	T5: [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(1, 1), Vector2i(1, 2)],
 }
 const SHAPE_NAMES := {
 	PUNKT: "Punkt", PAAR: "Paar", LINIE3: "Linie", WINKEL3: "Winkel", T4: "T-Stück", LINIE4: "Linie",
+	KREUZ: "Kreuz", L5: "Haken", Y5: "Gabel", T5: "Anker",
 }
-const SIZE_SHAPES := {1: [PUNKT], 2: [PAAR], 3: [LINIE3, WINKEL3], 4: [T4, LINIE4]}
+const SIZE_SHAPES := {1: [PUNKT], 2: [PAAR], 3: [LINIE3, WINKEL3], 4: [T4, LINIE4],
+	5: [KREUZ, L5, Y5, T5]}
+## Ein Pfeil des Stempels zeigt in eine dieser Richtungen (im Bild des ungedrehten Stempels).
+const DIRECTIONS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1)]
+## Ein Pfeil hebt die Nachbarseite nur, wenn seine Seite mehr Augen trägt.
+const FIZZLE_LOW := "low"
 
 ## Bezugssystem jeder Seite, wie sie im Netz gezeichnet ist: [Normale, Bild-rechts,
 ## Bild-unten] als Würfel-Vektoren. Ein Test hält es gegen DieNetView und DieDefinition.
@@ -36,16 +50,21 @@ const FACE_FRAMES := {
 	5: [Vector3i(0, 0, -1), Vector3i(-1, 0, 0), Vector3i(0, -1, 0)],
 }
 
-## Was die Stufe hergibt (vorläufig): Zellzahl, Augen gesamt auf Stufe 1, Sonder-Zellen.
-## special = Chance der ersten, second = Chance der zweiten Sonder-Zelle.
+## Was die Stufe hergibt (vorläufig): Zellzahl, Augen gesamt auf Stufe 1 (verteilt auf die
+## Augen-Zellen - wenige Zellen heißt starke Zellen), Sonder-Zellen nach Gewicht.
+## special = Chance der ersten, second = Chance der zweiten Sonder-Zelle; factors = die
+## möglichen Faktoren einer Faktor-Zelle.
 const STAMP_RECIPES := {
-	DealClause.Tier.ONE: {"cells": Vector2i(1, 2), "eyes": Vector2i(3, 5),
-		"special": 0.0, "second": 0.0, "kinds": []},
-	DealClause.Tier.TWO: {"cells": Vector2i(2, 3), "eyes": Vector2i(7, 10),
-		"special": 0.5, "second": 0.0, "kinds": [StampNet.KIND_MATERIAL]},
-	DealClause.Tier.THREE: {"cells": Vector2i(3, 4), "eyes": Vector2i(12, 16),
-		"special": 1.0, "second": 0.5,
-		"kinds": [StampNet.KIND_MATERIAL, StampNet.KIND_RUNE, StampNet.KIND_DOPE]},
+	DealClause.Tier.ONE: {"cells": Vector2i(1, 3), "eyes": Vector2i(3, 5),
+		"special": 0.0, "second": 0.0, "kinds": {}, "factors": [2]},
+	DealClause.Tier.TWO: {"cells": Vector2i(1, 4), "eyes": Vector2i(10, 14),
+		"special": 1.0, "second": 0.0, "factors": [2],
+		"kinds": {StampNet.KIND_MATERIAL: 4, StampNet.KIND_RUNE: 3, StampNet.KIND_FACTOR: 1,
+			StampNet.KIND_POINTER: 1}},
+	DealClause.Tier.THREE: {"cells": Vector2i(1, 5), "eyes": Vector2i(20, 26),
+		"special": 1.0, "second": 0.75, "factors": [2, 3],
+		"kinds": {StampNet.KIND_MATERIAL: 2, StampNet.KIND_RUNE: 2, StampNet.KIND_DOPE: 1,
+			StampNet.KIND_FACTOR: 2, StampNet.KIND_POINTER: 2}},
 }
 
 @export var shape_id: String = PUNKT
@@ -100,8 +119,18 @@ func rotated(turns: int) -> BossStamp:
 	copy.tier = tier
 	var turned := offsets(turns)
 	for i in cells.size():
-		copy.cells.append({"at": turned[i], "cell": (cells[i]["cell"] as Dictionary).duplicate()})
+		var cell := (cells[i]["cell"] as Dictionary).duplicate()
+		if cell.has("dir"):
+			cell["dir"] = rotate_dir(cell["dir"], turns)
+		copy.cells.append({"at": turned[i], "cell": cell})
 	return copy
+
+## Eine Richtung nach turns Vierteldrehungen im Uhrzeigersinn (wie rotate_offsets).
+static func rotate_dir(dir: Vector2i, turns: int) -> Vector2i:
+	var out := dir
+	for t in posmod(turns, 4):
+		out = Vector2i(-out.y, out.x)
+	return out
 
 ## Die Seite mit dieser Normalen (-1 = keine).
 static func face_of_normal(normal: Vector3i) -> int:
@@ -128,7 +157,14 @@ static func roll_frame(frame: Array, step: Vector2i) -> Array:
 ## Je Zelle die getroffene Seite, wenn Zelle cell auf Seite face liegt und der Stempel um
 ## turns Vierteldrehungen gedreht ist (im Bild dieser Seite). Leer = ungültig.
 func faces_for(face: int, cell: int, turns: int) -> Array[int]:
-	var none: Array[int] = []
+	var out: Array[int] = []
+	for frame: Array in frames_for(face, cell, turns):
+		out.append(face_of_normal(frame[0]))
+	return out
+
+## Je Zelle ihr Bezugssystem [Normale, rechts, unten] in dieser Lage; leer = ungültig.
+func frames_for(face: int, cell: int, turns: int) -> Array:
+	var none: Array = []
 	var offs := offsets(turns)
 	if not FACE_FRAMES.has(face) or cell < 0 or cell >= offs.size():
 		return none
@@ -142,15 +178,27 @@ func faces_for(face: int, cell: int, turns: int) -> Array[int]:
 				continue
 			frames[other] = roll_frame(frames[at], step)
 			queue.append(other)
-	var out: Array[int] = []
+	var out: Array = []
+	var seen: Array[int] = []
 	for i in offs.size():
 		if not frames.has(i):
 			return none
 		var hit := face_of_normal(frames[i][0])
-		if hit < 0 or out.has(hit):
+		if hit < 0 or seen.has(hit):
 			return none
-		out.append(hit)
+		seen.append(hit)
+		out.append(frames[i])
 	return out
+
+## Die Seite, auf die der Pfeil der Zelle i in dieser Lage zeigt (-1 = kein Pfeil, ungültig).
+func pointer_target(face: int, cell: int, turns: int, i: int) -> int:
+	var dir: Variant = cell_at(i).get("dir")
+	if dir == null:
+		return -1
+	var frames := frames_for(face, cell, turns)
+	if i < 0 or i >= frames.size():
+		return -1
+	return face_of_normal(roll_frame(frames[i], rotate_dir(dir, turns))[0])
 
 ## Alle gültigen Lagen {face, cell, turns, faces}; Zelle 0 dient als Anker - so liegt jede
 ## physische Lage genau einmal in der Liste.
@@ -166,17 +214,21 @@ func placements() -> Array[Dictionary]:
 	return out
 
 ## Würfelt einen Stempel nach STAMP_RECIPES; frame_factor hebt die Augen wie jeden Laden-Würfel.
-static func roll(stamp_tier: int, frame_factor: float = 1.0, rng: RandomNumberGenerator = null) -> BossStamp:
+## Eine Veredelung fällt nur, wenn allow_dope sagt, daß der Boss-Würfel ein unveredeltes Material trägt.
+static func roll(stamp_tier: int, frame_factor: float = 1.0, rng: RandomNumberGenerator = null,
+		allow_dope := false) -> BossStamp:
 	var recipe: Dictionary = STAMP_RECIPES.get(stamp_tier, STAMP_RECIPES[DealClause.Tier.TWO])
 	var count := StampNet._range(rng, recipe["cells"].x, recipe["cells"].y)
 	var shapes: Array = SIZE_SHAPES[count]
 	var shape: String = shapes[StampNet._range(rng, 0, shapes.size() - 1)]
-	var kinds: Array = recipe["kinds"]
+	var kinds: Dictionary = (recipe["kinds"] as Dictionary).duplicate()
+	if not allow_dope:
+		kinds.erase(StampNet.KIND_DOPE)
 	var specials: Array[String] = []
 	if not kinds.is_empty() and StampNet._roll_float(rng) < float(recipe["special"]):
-		specials.append(kinds[StampNet._range(rng, 0, kinds.size() - 1)])
+		specials.append(_pick_kind(kinds, rng))
 		if StampNet._roll_float(rng) < float(recipe["second"]):
-			specials.append(kinds[StampNet._range(rng, 0, kinds.size() - 1)])
+			specials.append(_pick_kind(kinds, rng))
 	# Eine Sonder-Zelle ersetzt eine Augen-Zelle, mindestens eine Augen-Zelle bleibt.
 	specials = specials.slice(0, count - 1)
 	var special_at: Array[int] = []
@@ -196,20 +248,39 @@ static func roll(stamp_tier: int, frame_factor: float = 1.0, rng: RandomNumberGe
 	for i in count:
 		var slot := special_at.find(i)
 		if slot >= 0:
-			cell_list.append(_special_cell(specials[slot], rng))
+			cell_list.append(_special_cell(specials[slot], recipe["factors"], rng))
 		else:
 			cell_list.append(StampNet.value_cell(shares[next_value]))
 			next_value += 1
 	return make(shape, cell_list, stamp_tier)
 
-static func _special_cell(kind: String, rng: RandomNumberGenerator) -> Dictionary:
+static func _pick_kind(kinds: Dictionary, rng: RandomNumberGenerator) -> String:
+	var total := 0
+	for kind: String in kinds:
+		total += int(kinds[kind])
+	var roll := StampNet._range(rng, 1, total)
+	for kind: String in kinds:
+		roll -= int(kinds[kind])
+		if roll <= 0:
+			return kind
+	return kinds.keys().back()
+
+static func _special_cell(kind: String, factors: Array, rng: RandomNumberGenerator) -> Dictionary:
 	match kind:
 		StampNet.KIND_MATERIAL:
 			return StampNet.material_cell(StampNet._pick_material(rng))
 		StampNet.KIND_RUNE:
 			return StampNet.rune_cell(StampNet._pick_rune(rng))
+		StampNet.KIND_FACTOR:
+			return StampNet.factor_cell(int(factors[StampNet._range(rng, 0, factors.size() - 1)]))
+		StampNet.KIND_POINTER:
+			return pointer_cell(DIRECTIONS[StampNet._range(rng, 0, DIRECTIONS.size() - 1)])
 		_:
 			return StampNet.dope_cell()
+
+## Ein Pfeil des Stempels: hebt die Nachbarseite in Richtung dir auf die Augen seiner Seite.
+static func pointer_cell(dir: Vector2i) -> Dictionary:
+	return {"kind": StampNet.KIND_POINTER, "dir": dir}
 
 func eye_total() -> int:
 	var total := 0
@@ -226,7 +297,7 @@ func special_count() -> int:
 			count += 1
 	return count
 
-## Name einer Sonder-Zelle („Rubin“, „Nachglühen“, „Veredelung“; "" für Augen).
+## Name einer Sonder-Zelle („Rubin“, „Echo“, „Veredelung“, „×2“, „Pfeil“; "" für Augen).
 static func cell_name(cell: Dictionary) -> String:
 	match StampNet.kind_of(cell):
 		StampNet.KIND_MATERIAL:

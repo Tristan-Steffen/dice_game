@@ -49,6 +49,7 @@ const FIZZLE_TEXT := {
 	SeriesResolver.FIZZLE_DOPED: "verpufft: die Seite ist schon veredelt",
 	SeriesResolver.FIZZLE_POINTER: "verpufft: kein Nachbar dieser Seite",
 	SeriesResolver.FIZZLE_EMPTY: "verpufft: Ursprungsseite trägt noch nichts",
+	BossStamp.FIZZLE_LOW: "verpufft: die Nachbarseite trägt schon so viele Augen",
 }
 
 ## Der Zielwürfel (null = keiner gewählt) und die Projektion der Serie ({} = keine).
