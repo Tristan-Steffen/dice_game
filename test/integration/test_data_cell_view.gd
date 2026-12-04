@@ -63,12 +63,14 @@ func test_every_carrier_fills_the_one_outline() -> void:
 
 ## Die leuchtenden Teile tragen die Farbe der Karte, die neutralen sind geteilt.
 func test_the_hull_is_dressed_by_role() -> void:
+	var punch := _cell(Engraving.CATEGORY_NUMBER)
+	var kern := (punch.get_node("Body/Cell0/Huelle") as Node3D).find_child("Kern", true,
+		false) as MeshInstance3D
+	assert_eq(kern.material_override, punch.glow_material(), "der Kern ist das Leuchten")
 	var cell := _cell(Engraving.CATEGORY_MATERIAL)
 	var hull: Node3D = cell.get_node("Body/Cell0/Huelle")
-	var kern := hull.find_child("Kern", true, false) as MeshInstance3D
 	var saum := hull.find_child("Saum", true, false) as MeshInstance3D
 	var koerper := hull.find_child("Koerper", true, false) as MeshInstance3D
-	assert_eq(kern.material_override, cell.glow_material(), "der Kern ist das Leuchten")
 	assert_almost_eq((saum.material_override as StandardMaterial3D).emission_energy_multiplier,
 		cell.edge_energy(), 0.0001, "der Saum ist die Kante")
 	assert_eq((koerper.material_override as StandardMaterial3D).transparency,
@@ -200,7 +202,13 @@ func test_the_standing_height_grows_out_of_the_old_die_edge() -> void:
 func test_every_carrier_carries_its_glow_parts() -> void:
 	for sort: String in Pack.SHELF_ORDER:
 		var hull: Node3D = _cell(sort).get_node("Body/Cell0/Huelle")
+		# Die Onyx-Karte leuchtet nur im Kern zwischen ihren Lagen.
 		if DataCellView.carrier_of(sort) == DataCellView.CARRIER_PUNCH:
+			assert_not_null(hull.find_child("Kern", true, false), "die Lochkarte hat ihren Kern")
+			continue
+		# Der Klavierlack leuchtet nur im Saum seiner Netzplatte.
+		if DataCellView.carrier_of(sort) == DataCellView.CARRIER_CASSETTE:
+			assert_not_null(hull.find_child("Saum", true, false), "die Kassette hat ihren Saum")
 			continue
 		# Der Runenstein glimmt nur in Fuge und Zeichen: polierter Basalt, kein Kern.
 		if DataCellView.carrier_of(sort) == DataCellView.CARRIER_STONE:
@@ -209,11 +217,12 @@ func test_every_carrier_carries_its_glow_parts() -> void:
 		assert_not_null(hull.find_child("Kern", true, false), "%s hat seinen Kern" % sort)
 		assert_not_null(hull.find_child("Saum", true, false), "%s hat seinen Saum" % sort)
 
-## Die Lochkarte ist stumpfer Karton: an ihr leuchtet nur das Netz.
-func test_the_punch_card_does_not_glow_itself() -> void:
+## Die Onyx-Karte: außer dem Kern leuchtet an ihr nichts, die Ziffern sind Goldfolie.
+func test_the_punch_card_glows_only_in_its_core() -> void:
 	var hull: Node3D = _cell(Engraving.CATEGORY_NUMBER).get_node("Body/Cell0/Huelle")
 	assert_not_null(hull.find_child("Koerper", true, false))
-	for role: String in ["Kern", "Saum", "Druck"]:
+	assert_not_null(hull.find_child("Gold", true, false), "die Ziffern sind Goldfolie")
+	for role: String in ["Saum", "Druck"]:
 		assert_null(hull.find_child(role, true, false), "die Lochkarte hat kein Teil %s" % role)
 
 func test_the_edge_rests_below_the_bloom_and_burns_only_when_socketed() -> void:

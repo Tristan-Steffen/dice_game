@@ -49,12 +49,12 @@ const CARRIER_SCENES := [
 ## Höhe der Oberseite je Träger (Roh-Maß, gemessen am Export) - darauf liegt das Netz.
 const CARRIER_TOPS := [0.04, 0.126, 0.128, 0.034]
 ## Der Körper je Träger: Albedo, Rauheit, Eigenlicht (Anteil Sortenfarbe, Energie).
-const CARRIER_BODY := [Color(0.6, 0.56, 0.48), Color(0.16, 0.16, 0.18),
+const CARRIER_BODY := [Color(0.05, 0.05, 0.056), Color(0.05, 0.05, 0.056),
 	Color(0.07, 0.07, 0.082), Color(0.06, 0.06, 0.07)]
-const CARRIER_ROUGHNESS := [0.85, 0.42, 0.25, 0.6]
-## Die Kassette ist eine schwarze Schale mit einem Hauch Sortenfarbe, der Runenstein polierter Basalt.
-const CARRIER_TINT_SHARE := [0.0, 0.08, 0.0, 0.0]
-const CARRIER_BODY_GLOW := [0.7, 1.0, 1.0, 1.0]
+const CARRIER_ROUGHNESS := [0.12, 0.08, 0.25, 0.6]
+## Lochkarte Onyx, Kassette Klavierlack, Runenstein polierter Basalt: alle ohne Sortenfarbe im Körper.
+const CARRIER_TINT_SHARE := [0.0, 0.0, 0.0, 0.0]
+const CARRIER_BODY_GLOW := [1.0, 1.0, 1.0, 1.0]
 ## Das Modell liegt in Blender mit der Länge auf X (Kopf -X), der Breite auf Y; diese
 ## Drehung legt es in den Rahmen der Karte (Breite x, Länge y, Kopf +y, Fläche +z).
 const CARRIER_BASIS := Basis(Vector3(0.0, -1.0, 0.0), Vector3(0.0, 0.0, 1.0),
@@ -762,7 +762,7 @@ func _dress_hull(hull: Node3D) -> void:
 			_:
 				mesh.material_override = neutral_material(role)
 
-## Die neutralen Teile (Metall, Dunkel, Glanz, Ton, Hell, Band, Kerbe, Bahn, Pad, Keramik, Schrift) - einmal gebaut, von allen geteilt.
+## Die neutralen Teile (Metall, Dunkel, Glanz, Ton, Hell, Band, Kerbe, Bahn, Pad, Keramik, Schrift, Gold, Rose) - einmal gebaut, von allen geteilt.
 ## Metall mit wenig Metallic und etwas Eigenlicht: ohne Umgebung läse Chrom schwarz.
 static func neutral_material(role: String) -> StandardMaterial3D:
 	if _neutrals.has(role):
@@ -779,6 +779,8 @@ static func neutral_material(role: String) -> StandardMaterial3D:
 		"Pad": [Color(0.5, 0.36, 0.13), 0.4, 0.4, 0.9],
 		"Keramik": [Color(0.2, 0.16, 0.24), 0.0, 0.5, 0.8],
 		"Schrift": [Color(0.3, 0.3, 0.33), 0.0, 0.7, 0.8],
+		"Gold": [Color(0.86, 0.62, 0.3), 0.35, 0.3, 0.55],
+		"Rose": [Color(0.84, 0.55, 0.46), 0.35, 0.3, 0.55],
 	}.get(role, [Color(0.2, 0.2, 0.24), 0.0, 0.6, 0.2])
 	var material := StandardMaterial3D.new()
 	material.albedo_color = spec[0]

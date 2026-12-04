@@ -33,7 +33,7 @@ CELLS = [(x, 0.0) for x in ARM] + [(ARM[1], P), (ARM[1], -P)]
 FREE = [(ARM[0], P), (ARM[0], -P), (ARM[2], P), (ARM[2], -P), (ARM[3], P), (ARM[3], -P)]
 NET_HX, NET_HY = 2.15 * C, 1.6 * C
 ROLES = ("Koerper", "Kern", "Saum", "Druck", "Metall", "Dunkel", "Glanz", "Ton", "Hell", "Band",
-         "Kerbe", "Bahn", "Pad", "Keramik", "Schrift")
+         "Kerbe", "Bahn", "Pad", "Keramik", "Schrift", "Gold", "Rose")
 LIFT = 0.0015
 
 
@@ -135,15 +135,16 @@ CORNER_CUT = 0.22
 
 
 def punch_card():
-    """Die KLASSIK (Spieler-Wahl 2026-11-20, tools/blender_punch_card_variants.py "C1"): eine
-    stumpfe Karton-Karte mit gekappter Ecke, jede Lochposition trägt ihre Ziffer, gestanzt ist
-    ein echtes Loch durch die ganze Karte. Sie leuchtet NICHT - kein Kern, kein Saum; hell ist
-    allein das Netz, und Licht bekommt sie später vom Grund, auf dem sie liegt."""
+    """ONYX (Spieler-Wahl 2026-12-04, tools/blender_premium_media_variants.py "B"): schwarze
+    Lackkarte in drei Lagen mit gekappter Ecke. Zwischen den schwarzen Lagen liegt der KERN in
+    der Sortenfarbe; er leuchtet als feine Linie an der Kante und im Grund jeder Stanzung. Die
+    Ziffern und ein Saum rings um den Rand sind Goldfolie."""
     m = mats("zahl")
-    stock = led.mat("Karton", (0.78, 0.74, 0.68), 0.0, 0.85)
-    card = box("Koerper", (L, W, PT), (0, 0, PT * 0.5), stock, 0.02)
-    led.cut(card, corner_cutter(CORNER_CUT))
-    leg = CORNER_CUT / math.sqrt(2.0)
+    black = led.mat("Onyx", (0.012, 0.012, 0.014), 0.0, 0.12, clearcoat=1.0)
+    gold = gold_mat()
+    bevel(slab_outline("KoerperUnterlage", 0.0, 0.0, PT * 0.42, black), 0.002)
+    slab_outline("Kern", 0.003, PT * 0.42, PT * 0.5, m["Kern"])
+    top = bevel(slab_outline("Koerper", 0.0, PT * 0.5, PT, black), 0.003)
     rnd = random.Random(5)
     shapes = []
     cols = 14
@@ -151,14 +152,54 @@ def punch_card():
         x = -0.72 + i * 1.46 / (cols - 1)
         for d in range(10):
             y = 0.42 - d * 0.86 / 9
-            if in_net(x, y, 0.03) or (x + L * 0.5) + (W * 0.5 - y) < leg + 0.07:
+            if in_net(x, y, 0.03) or (x + L * 0.5) + (W * 0.5 - y) < LEG + 0.07:
                 continue
             if rnd.random() < 0.3:
-                shapes.append(("rect", x - 0.02, y - 0.033, x + 0.02, y + 0.033))
+                shapes.append(("rect", x - 0.019, y - 0.031, x + 0.019, y + 0.031))
             else:
-                glyph("Dunkel%d_%d" % (i, d), str(d), x, y, PT + LIFT, 0.042, m["Dunkel"])
-    led.cut(card, dm.hole_cutter(None, "SchnittStanzungen", shapes, -0.1, 0.1))
-    line("DunkelKopfzeile", PT, -0.74, 0.5, 0.74, 0.5, 0.008, m["Dunkel"])
+                glyph("Gold%d_%d" % (i, d), str(d), x, y, PT + LIFT, 0.038, gold)
+    led.cut(top, dm.hole_cutter(None, "SchnittStanzungen", shapes, PT * 0.5 - 0.001, 0.1))
+    rim = slab_outline("GoldSaum", 0.03, PT - 0.0004, PT + 0.0005, gold)
+    led.cut(rim, slab_outline("SchnittSaum", 0.036, -0.1, 0.1, gold))
+    line("GoldKopfzeile", PT, -0.64, 0.5, 0.72, 0.5, 0.004, gold)
+
+
+LEG = CORNER_CUT / math.sqrt(2.0)
+
+
+def gold_mat():
+    return led.mat("Gold", (1.0, 0.71, 0.33), 0.6, 0.24)
+
+
+def rose_mat():
+    return led.mat("Rose", (0.93, 0.6, 0.5), 0.6, 0.25, 0.15)
+
+
+def bevel(o, width, segs=3):
+    mod = o.modifiers.new("Fase", "BEVEL")
+    mod.width = width
+    mod.segments = segs
+    mod.limit_method = "ANGLE"
+    return o
+
+
+def outline(d=0.0, r=0.03, segs=5):
+    """Umriß der Lochkarte, um d eingerückt: runde Ecken, am Kopf oben die gekappte Ecke."""
+    hx, hy = L * 0.5 - d, W * 0.5 - d
+    r = max(r - d * 0.5, 0.004)
+
+    def arc(cx, cy, a0):
+        return [(cx + math.cos(a0 + k * math.pi * 0.5 / segs) * r,
+                 cy + math.sin(a0 + k * math.pi * 0.5 / segs) * r) for k in range(segs + 1)]
+
+    e = d * (math.sqrt(2.0) - 1.0)
+    return (arc(hx - r, -hy + r, -math.pi * 0.5) + arc(hx - r, hy - r, 0.0) +
+            [(-L * 0.5 + LEG + e, hy), (-hx, W * 0.5 - LEG - e)] +
+            arc(-hx + r, -hy + r, math.pi))
+
+
+def slab_outline(name, d, z0, z1, material):
+    return quad_prism(name, outline(d), z0, z1, material)
 
 
 def glyph(name, body, x, y, z, size, material):
@@ -207,46 +248,45 @@ def net_cross(name, z, pad, material, corner):
 
 
 def cassette():
-    """PAPIER (Spieler-Wahl 2026-11-22, tools/blender_cassette_calm_variants.py "D"): schwarze
-    Schale, Papier-Etikett, Sichtfenster mit zwei Naben, Kopfpartie als Trapez - und unter dem
-    Netz eine dunkle PLATTE in Kreuzform mit Saum, damit das Netz zuerst liest. Im Netz-Feld
-    bleibt alles unter CT + 0,004."""
+    """KLAVIERLACK (Spieler-Wahl 2026-12-04, tools/blender_premium_media_variants.py "B"):
+    tiefschwarzer Hochglanz mit scharfer Fase, eine Roségold-Einlage rings um den Rand, ein
+    versenktes Sichtfenster mit polierten Naben, Roségold an Capstan-Löchern und Schrauben.
+    Unter dem Netz die dunkle PLATTE in Kreuzform mit Saum. Im Netz-Feld bleibt alles unter
+    CT + 0,004."""
     m = mats("material")
-    shell = led.mat("Kassettenschale", (0.02, 0.02, 0.024), 0.0, 0.42, clearcoat=0.2)
-    box("Koerper", (L - 0.008, W - 0.008, CT), (0, 0, CT * 0.5), shell, 0.05, 0.01, 3)
-    seam = box("KernNaht", (L, W, 0.01), (0, 0, CT * 0.5), m["Kern"], 0.054)
-    led.cut(seam, box("SchnittNaht", (L - 0.03, W - 0.03, 0.05), (0, 0, CT * 0.5), m["Dunkel"],
-                      0.04))
-    bpy.data.objects["SchnittNaht"].display_type = "WIRE"
+    lack = led.mat("Lack", (0.01, 0.01, 0.012), 0.0, 0.07, clearcoat=1.0)
+    rose = rose_mat()
+    body = box("Koerper", (L - 0.008, W - 0.008, CT), (0, 0, CT * 0.5), lack, 0.05, 0.0, 3)
     z = CT
-    box("HellEtikett", (1.5, 0.74, 0.0012), (0, 0.13, z + 0.0006), m["Hell"], 0.04)
-    line("SaumEtikett", z + 0.0012, -0.74, -0.2, 0.74, -0.2, 0.01, m["Saum"], 0.0004)
-    # Das SICHTFENSTER: Wickel, Naben mit sechs Zähnen, dazwischen das Band.
-    box("GlanzFenster", (1.38, 0.33, 0.0008), (0, P, z + 0.0018), m["Glanz"], 0.06)
-    zw = z + 0.003
+    led.cut(body, box("SchnittFenster", (1.36, 0.3, 0.05), (0, P, z), lack, 0.12))
+    bevel(body, 0.01)
+    inlay = box("RoseEinlage", (L - 0.07, W - 0.07, 0.002), (0, 0, z + 0.0026), rose, 0.03)
+    led.cut(inlay, box("SchnittEinlage", (L - 0.082, W - 0.082, 0.05), (0, 0, z), rose, 0.025))
+    bpy.data.objects["SchnittEinlage"].display_type = "WIRE"
+    zf = z - 0.025
+    box("DunkelSchacht", (1.36, 0.3, 0.004), (0, P, zf - 0.002), m["Dunkel"], 0.12)
     for s, f in ((-1, 0.75), (1, 0.3)):
         x = s * RX
-        dm.cyl(None, "BandWickel%d" % (s + 1), RR * (0.72 + 0.34 * f), 0.002, (x, P, zw + 0.001),
+        dm.cyl(None, "BandWickel%d" % (s + 1), RR * (0.72 + 0.34 * f), 0.002, (x, P, zf + 0.001),
                m["Band"], 28)
-        dm.annulus(None, "HellNabe%d" % (s + 1), x, P, zw + 0.0035, RR * 0.38, RR * 0.62,
-                   m["Hell"], 24)
+        dm.annulus(None, "MetallNabe%d" % (s + 1), x, P, zf + 0.0035, RR * 0.38, RR * 0.62,
+                   m["Metall"], 24)
         for k in range(6):
             a = k * math.tau / 6
-            line("HellZahn%d_%d" % (s + 1, k), zw + 0.0035, x + math.cos(a) * RR * 0.18, P +
-                 math.sin(a) * RR * 0.18, x + math.cos(a) * RR * 0.4, P + math.sin(a) * RR * 0.4,
-                 RR * 0.12, m["Hell"], 0.0)
-    edge = C * 0.5 + PLATE_PAD + 0.02
-    for k, (a, b) in enumerate(((-RX, ARM[1] - edge), (ARM[1] + edge, RX))):
-        line("BandFenster%d" % k, zw, a, P - 0.135, b, P - 0.135, 0.012, m["Band"], 0.0008)
-    # Die KOPFPARTIE: erhabenes Trapez mit Capstan-Löchern.
+            line("MetallZahn%d_%d" % (s + 1, k), zf + 0.0035, x + math.cos(a) * RR * 0.18,
+                 P + math.sin(a) * RR * 0.18, x + math.cos(a) * RR * 0.4,
+                 P + math.sin(a) * RR * 0.4, RR * 0.12, m["Metall"], 0.0)
+    box("DunkelEtikett", (1.42, 0.3, 0.002), (0, -0.045, z + 0.001), m["Dunkel"], 0.03)
+    for k, y in enumerate((0.095, -0.185)):
+        line("RoseLinie%d" % k, z + 0.002, -0.68, y, 0.68, y, 0.004, rose, 0.0004)
     trap = [(-0.66, -0.536), (0.66, -0.536), (0.56, -0.2), (-0.56, -0.2)]
-    quad_prism("KoerperKopfpartie", trap, z - 0.001, z + 0.002, shell)
-    for k, (x, y, r) in enumerate(((-0.47, -0.4, 0.04), (0.47, -0.4, 0.04))):
-        if not in_net(x, y, r + PLATE_PAD + 0.01):
-            dm.cyl(None, "DunkelLoch%d" % k, r, 0.001, (x, y, z + 0.0026), m["Dunkel"], 18)
+    quad_prism("KoerperKopfpartie", trap, z - 0.001, z + 0.003, lack)
+    for k, x in enumerate((-0.47, 0.47)):
+        if not in_net(x, -0.4, 0.052 + PLATE_PAD + 0.01):
+            dm.annulus(None, "RoseCapstan%d" % k, x, -0.4, z + 0.0036, 0.04, 0.052, rose, 32)
+            dm.cyl(None, "DunkelLoch%d" % k, 0.04, 0.001, (x, -0.4, z + 0.0034), m["Dunkel"], 24)
     for k, (x, y) in enumerate(((0.76, 0.49), (0.76, -0.49), (-0.76, 0.49), (-0.76, -0.49))):
-        dm.cyl(None, "MetallSchraube%d" % k, 0.024, 0.006, (x, y, z + 0.003), m["Metall"], 10)
-    # Die NETZPLATTE: Saum außen, dunkle Platte darauf - über Etikett, Fenster und Trapez.
+        dm.cyl(None, "RoseSchraube%d" % k, 0.022, 0.005, (x, y, z + 0.0025), rose, 16)
     net_cross("SaumPlatte", z + 0.0027, PLATE_PAD, m["Saum"], 0.05)
     net_cross("DunkelPlatte", z + 0.0033, PLATE_PAD - 0.01, m["Dunkel"], 0.042)
 
