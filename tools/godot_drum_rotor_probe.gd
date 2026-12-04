@@ -3,14 +3,15 @@ extends SceneTree
 ## Nahsicht und Bilder mitten im Prägen. Aufruf:
 ##   Godot --path . --resolution 1280x720 --position 4000,2400 --quit-after 900 \
 ##     --script tools/godot_drum_rotor_probe.gd
-## Bilder: E:/Generated Images/Fumble/walze_lack_rotor_spiel_2026-12-04/
+## Bilder: E:/Generated Images/Fumble/walze_charakter_spiel_2026-12-04/
 
-const OUT := "E:/Generated Images/Fumble/walze_lack_rotor_spiel_2026-12-04/"
+const OUT := "E:/Generated Images/Fumble/walze_charakter_spiel_2026-12-04/"
 ## Je Schritt: Bilder warten, dann Bild speichern (Name leer = keins), dann Aktion.
 const STEPS := [
 	[60, "", "seed"],
 	[90, "1_weit", "close"],
-	[30, "2_nah", "station"],
+	[30, "2_nah", "close2"],
+	[30, "2b_nah_leer", "station"],
 	[150, "3_station", "press_cam"],
 	[20, "", "press"],
 	[8, "4_praegen_auf", ""],
@@ -78,11 +79,20 @@ func _act(action: String) -> void:
 			cam.look_at_from_position(t - forward * 34.0, t, Vector3(1, 0, 0))
 			cam.current = true
 		"close":
+			var drum: DrumView = game.get("drum")
+			for i in range(2, DrumView.SLICES):
+				drum.spin_by(i, i - 1)
 			var near := screen.pixel_to_world(
 				(workshop.call("_global", workshop.slice_rect(1)) as Rect2).get_center())
 			cam.fov = 30.0
 			cam.look_at_from_position(near - Vector3(0.45, -0.89, 0.0).normalized() * 16.0,
 				near, Vector3(1, 0, 0))
+		"close2":
+			var far := screen.pixel_to_world(
+				(workshop.call("_global", workshop.slice_rect(3)) as Rect2).get_center())
+			cam.fov = 30.0
+			cam.look_at_from_position(far - Vector3(0.45, -0.89, 0.0).normalized() * 18.0,
+				far, Vector3(1, 0, 0))
 		"station":
 			(game.get("camera_rig") as Camera3D).current = true
 			game.call("_zoom_to_mode", CameraRig.Mode.WORKSHOP)

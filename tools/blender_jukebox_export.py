@@ -51,8 +51,9 @@ def main():
     k3.apse(root)
     k3.drum(root, slots=SONG_SLOTS)
     k3.stage_keys(root)
+    # Den Tonarm baut das Spiel selbst: er hebt ab und schwenkt beim Plattenwechsel.
     for o in list(bpy.data.objects):
-        if o.type == "LIGHT":
+        if o.type == "LIGHT" or o.name == "Tonarm":
             bpy.data.objects.remove(o)
     # Kurven und Modifikatoren werden Netze.
     for o in [o for o in bpy.data.objects if o.type in ("CURVE", "MESH")]:

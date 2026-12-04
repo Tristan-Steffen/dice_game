@@ -91,23 +91,73 @@ func test_the_seated_face_lights_its_edge_the_others_barely() -> void:
 			"Seite %d glimmt nur" % face)
 	assert_eq(drum.ground_color(0, rank), DrumView.GROUND)
 
-## Ein Rangwechsel auf demselben Winkel (leer → Zahl liegt ebenfalls oben) schreibt trotzdem.
-func test_an_empty_slice_is_cyan_and_a_number_card_on_the_same_angle_rewrites() -> void:
+## Leer liegt Seite 0 oben und zeigt IHRE Sorte, gedämpft; ein Rangwechsel auf demselben
+## Winkel schreibt trotzdem.
+func test_an_empty_slice_shows_its_up_sort_and_a_number_card_rewrites() -> void:
 	drum.seat_hard([])
-	assert_eq(drum.ground_color(0, 0), DrumView.GROUND_EMPTY, "leer: cyan Grund")
-	assert_gt(drum.edge_color(0, 0).b, drum.edge_color(0, 0).r, "leer: cyan Lichtkante")
+	assert_eq(drum.up_face(0), 0)
+	var empty := drum.edge_color(0, 0)
+	assert_almost_eq(empty.g, DrumView.rank_tint(0).g * DrumView.EDGE_EMPTY, 0.001,
+		"leer: die obere Seite in ihrer Sortenfarbe")
+	assert_gt(empty.get_luminance(), drum.edge_color(0, 1).get_luminance() * 2.0)
 	var pack := _pack(Pack.SHELF_ORDER[0])
 	drum.seat([pack])
 	assert_eq(drum.rank_of(0), 0)
-	assert_eq(drum.ground_color(0, 0), DrumView.GROUND)
+	assert_gt(drum.edge_color(0, 0).get_luminance(), empty.get_luminance())
 	assert_false(drum.turning(0), "derselbe Winkel dreht nicht")
+
+## Von Hand gedreht liegt eine andere Sorte oben - und ihre Lichtkante leuchtet.
+func test_spinning_an_empty_slice_lights_the_new_up_face() -> void:
+	drum.spin_by(0, 2)
+	assert_eq(drum.up_face(0), 2, "Endzustand zuerst")
+	assert_gt(drum.edge_color(0, 2).get_luminance(), drum.edge_color(0, 0).get_luminance() * 2.0)
+	drum.spin_by(0, -3)
+	assert_eq(drum.up_face(0), 3)
+
+## Jede Seite trägt das Bild IHRER Sorte: Umriß, Gravur, Wort und Lichtkante mit Takt.
+func test_each_face_carries_its_sort() -> void:
+	var pivot: Node3D = drum.get_node("Scheibe1")
+	var counts := []
+	for rank in 4:
+		var face: Node3D = pivot.get_node("Seite%d" % rank)
+		var word: Label3D = face.get_node("Sortenwort")
+		assert_eq(word.text, DrumFaceDress.WORDS[rank])
+		var strip: MeshInstance3D = face.get_node("Lichtkante")
+		counts.append(strip.mesh.surface_get_array_len(0))
+		assert_gt(face.find_children("Seitenbild*", "MeshInstance3D", false, false).size(), 2,
+			"Einlage, Mulde, Gravur")
+	var distinct := {}
+	for c in counts:
+		distinct[c] = true
+	assert_eq(distinct.size(), 4, "jede Sorte hat ihren eigenen Takt")
+	assert_eq(pivot.get_node("Seite0").find_children("Ziffer*", "", false, false).size(), 7)
+
+## Die Umrisse unterscheiden sich: gekappte Ecke, Fasen, Rundungen, Schlüssel.
+func test_the_pocket_outlines_differ_per_sort() -> void:
+	var sizes := {}
+	for rank in 4:
+		sizes[DrumFaceDress.outline(rank, 2.4, 1.6, 1.0).size()] = rank
+	assert_eq(sizes.size(), 4)
+	var sonder := DrumFaceDress.outline(3, 2.4, 1.6, 1.0)
+	var reach := 0.0
+	for p in sonder:
+		reach = maxf(reach, p.x)
+	assert_gt(reach, 2.4, "die Zunge steht an der Stirn vor")
 
 func test_no_readers_live_on_the_faces() -> void:
 	var pivot: Node3D = drum.get_node("Scheibe1")
 	for child in pivot.find_children("Leser_*", "", true, false):
 		fail_test("Leser %s lebt noch" % child.name)
 	assert_eq(pivot.find_children("Lichtkante", "", true, false).size(), 4)
-	assert_eq(pivot.find_children("Einlage", "", true, false).size(), 4)
+	assert_eq(pivot.find_children("Einlage", "", true, false).size(), 0, "Roségold ist fort")
+
+## Gravur und Mulde liegen unter der Karte (sie liegt PROUD über dem Muldenboden).
+func test_the_face_picture_stays_under_the_card() -> void:
+	var face: Node3D = drum.get_node("Scheibe1/Seite0")
+	var card_bottom := 3.6 * 0.5 - DrumView.card_sink(3.6)
+	for node in face.find_children("Seitenbild*", "MeshInstance3D", false, false):
+		var box := (node as MeshInstance3D).mesh.get_aabb()
+		assert_lt(box.end.y, card_bottom, "%s unter der Karte" % node.name)
 
 ## Nichts an der Scheibe ragt aus dem Drehkreis des Vierkants - sonst schlüge sie beim
 ## Drehen durch den Graben.
@@ -117,12 +167,12 @@ func test_the_slice_stays_inside_the_turning_circle() -> void:
 	var pivot: Node3D = drum.get_node("Scheibe1")
 	for node in pivot.find_children("*", "MeshInstance3D", true, false):
 		var mesh := node as MeshInstance3D
-		var box := mesh.mesh.get_aabb()
 		var to_pivot := pivot.global_transform.affine_inverse() * mesh.global_transform
-		for k in 8:
-			var corner := to_pivot * box.get_endpoint(k)
-			assert_lt(Vector2(corner.x, corner.y).length(), limit,
-				"%s/%s ragt aus dem Drehkreis" % [mesh.get_parent().name, mesh.name])
+		var reach := 0.0
+		for v: Vector3 in mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+			var at := to_pivot * v
+			reach = maxf(reach, Vector2(at.x, at.y).length())
+		assert_lt(reach, limit, "%s/%s ragt aus dem Drehkreis" % [mesh.get_parent().name, mesh.name])
 
 func test_spacers_sit_between_the_slices() -> void:
 	for i in range(1, DrumView.SLICES):
@@ -206,7 +256,10 @@ func test_power_off_dims_the_light_edges() -> void:
 	drum.set_powered(true, true)
 	assert_almost_eq(drum.edge_color(0, 0).get_luminance(), on, 0.001)
 
-func test_locked_slices_have_dark_edges() -> void:
+func test_locked_slices_glow_amber_and_dim() -> void:
 	drum.set_lock_state(2, 3, false)
+	var up := drum.edge_color(3, drum.up_face(3))
+	assert_gt(up.r, up.b, "bernstein")
+	assert_lt(up.get_luminance(), DrumView.EDGE_EMPTY * 0.5)
 	for face in 4:
-		assert_eq(drum.edge_color(3, face).get_luminance(), 0.0)
+		assert_lt(drum.edge_color(3, face).get_luminance(), up.get_luminance() + 0.0001)

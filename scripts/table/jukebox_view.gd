@@ -40,11 +40,19 @@ const CARD_HALF := Vector2(0.75, 0.6)
 const CARD_FACE := Color(0.95, 0.9, 0.8)
 const CARD_PLAYING := 0.75
 const CARD_HOVER := 0.6
-const CARD_FONT := 40
+const CARD_FONT := 32
 const CARD_PIXEL := 0.0042
 const CARD_TEXT_WIDTH := 1.35
 ## Das Schild vor dem Bühnenrand nennt den Song (bzw. was der Zeiger trifft).
 const PLAQUE_OUT := 14.2
+## Die Platten sind code-gebaut (die Blender-Scheiben lasen klumpig): Rillen, Glanz und Cover im Shader.
+const VINYL_SHADER := preload("res://assets/shaders/vinyl_record.gdshader")
+const COVER_DIR := "res://assets/textures/jukebox/"
+const RECORD_SEGMENTS := 96
+## Das Cover auf der Karte: Kante und Mitte (lokal z, Bild-oben = zur Trommel); der Name darunter.
+const CARD_COVER := 0.74
+const CARD_COVER_Z := 0.17
+const CARD_NAME_Z := -0.42
 const PLAQUE_FONT := 80
 const PLAQUE_PIXEL := 0.01
 
@@ -63,7 +71,6 @@ static var _materials := {}
 var _model: Node3D
 var _drum: Node3D
 var _record: Node3D
-var _label: MeshInstance3D
 var _records: Array[Node3D] = []
 var _keys: Array[MeshInstance3D] = []
 var _key_rest: Array[float] = []
@@ -79,6 +86,10 @@ var _drum_tween: Tween
 var _hop_tween: Tween
 var _spinning := false
 var _record_rest := 0.0
+var _discs: Array[MeshInstance3D] = []
+var _playing_disc: MeshInstance3D
+var _card_covers: Array[MeshInstance3D] = []
+var _covers: Array[Texture2D] = []
 
 func _ready() -> void:
 	var scene := load(SCENE) as PackedScene
@@ -94,11 +105,10 @@ func _ready() -> void:
 	_record = _model.find_child("Laeuft", true, false) as Node3D
 	if _record != null:
 		_record_rest = _record.position.y
-	for child in _record.get_children() if _record != null else []:
-		if child is MeshInstance3D and String(child.name).begins_with("Laeuft_Licht"):
-			_label = child
+	_playing_disc = _build_disc(_record)
 	for k in SLOTS:
 		_records.append(_model.find_child("Platte%d" % k, true, false) as Node3D)
+		_discs.append(_build_disc(_records[k]))
 		var key := _model.find_child("Taste%d" % k, true, false) as MeshInstance3D
 		_keys.append(key)
 		_key_rest.append(key.position.y if key != null else 0.0)
@@ -202,20 +212,34 @@ func _build_card_names() -> void:
 	for k in SLOTS:
 		var label := _flat_label("Name", CARD_FONT, CARD_PIXEL)
 		label.basis = Basis(Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 1, 0))
-		label.position = Vector3(0.0, CARD_TOP + 0.02, -0.1)
+		label.position = Vector3(0.0, CARD_TOP + 0.02, CARD_NAME_Z)
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		label.width = CARD_TEXT_WIDTH / CARD_PIXEL
 		label.modulate = Color(0.08, 0.06, 0.05)
+		var cover := MeshInstance3D.new()
+		cover.name = "Cover"
+		var quad := QuadMesh.new()
+		quad.size = Vector2(CARD_COVER, CARD_COVER)
+		cover.mesh = quad
+		cover.basis = label.basis
+		cover.position = Vector3(0.0, CARD_TOP + 0.015, CARD_COVER_Z)
+		cover.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if _cards[k] != null:
 			_cards[k].add_child(label)
+			_cards[k].add_child(cover)
 		_card_names.append(label)
+		_card_covers.append(cover)
 
 ## Die Titel der Songs (Platz i = Song i); Plätze ohne Song bleiben dunkel und taub.
 func set_tracks(names: Array[String]) -> void:
 	_names = names.duplicate()
+	_covers.clear()
+	for title in _names:
+		_covers.append(cover_of(title))
 	if _keys.is_empty():
 		return
 	for k in SLOTS:
+		_write_disc(_discs[k], k)
 		_write_key(k)
 		_write_card(k)
 		if _records[k] != null:
@@ -262,8 +286,7 @@ func set_playing(index: int, playing_now := true, hard := false) -> void:
 		if _records[k] != null:
 			_records[k].visible = k != index
 		_write_key(k)
-	if _label != null and index >= 0:
-		_label.material_override = light(song_color(index), 0.5)
+	_write_disc(_playing_disc, index)
 	_write_plaque()
 	if _drum == null:
 		return
@@ -291,6 +314,72 @@ func set_playing(index: int, playing_now := true, hard := false) -> void:
 			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		_hop_tween.tween_property(_record, "position:y", _record_rest, DRUM_TIME * 0.4) \
 			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+
+## Das Cover eines Songs nach seinem Titel („Neon Lounge“ → neon_lounge.png); null = keins.
+static func cover_of(title: String) -> Texture2D:
+	var path := COVER_DIR + title.to_lower().replace(" ", "_") + ".png"
+	return load(path) as Texture2D if ResourceLoader.exists(path) else null
+
+func cover(slot: int) -> Texture2D:
+	return _covers[slot] if slot >= 0 and slot < _covers.size() else null
+
+## Ersetzt die Blender-Scheiben unter einer Platte durch die gerechnete: gleiche Lage, gleiches Maß.
+func _build_disc(host: Node3D) -> MeshInstance3D:
+	if host == null:
+		return null
+	var box := AABB()
+	var first := true
+	for child in host.get_children():
+		if child is MeshInstance3D:
+			var mi := child as MeshInstance3D
+			var b := mi.transform * mi.get_aabb()
+			box = b if first else box.merge(b)
+			first = false
+			mi.visible = false
+	if first:
+		return null
+	var size := box.size
+	var axis := 0 if size.x <= size.y and size.x <= size.z else (1 if size.y <= size.z else 2)
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = maxf(size[(axis + 1) % 3], size[(axis + 2) % 3]) * 0.5
+	cyl.bottom_radius = cyl.top_radius
+	cyl.height = size[axis]
+	cyl.radial_segments = RECORD_SEGMENTS
+	cyl.rings = 1
+	var disc := MeshInstance3D.new()
+	disc.name = "Scheibe"
+	disc.mesh = cyl
+	disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var up := Vector3.ZERO
+	up[axis] = 1.0
+	var side := Vector3.ZERO
+	side[(axis + 1) % 3] = 1.0
+	disc.transform = Transform3D(Basis(side, up, side.cross(up)).orthonormalized(), box.get_center())
+	var m := ShaderMaterial.new()
+	m.shader = VINYL_SHADER
+	m.set_shader_parameter("radius", cyl.top_radius)
+	disc.material_override = m
+	host.add_child(disc)
+	return disc
+
+## Etikett einer Platte: das Cover ihres Songs, sonst die Songfarbe; ohne Song gedämpft.
+func _write_disc(disc: MeshInstance3D, slot: int) -> void:
+	if disc == null or slot < 0:
+		return
+	var m := disc.material_override as ShaderMaterial
+	var art := cover(slot)
+	m.set_shader_parameter("has_cover", art != null)
+	if art != null:
+		m.set_shader_parameter("cover", art)
+	m.set_shader_parameter("label_color", song_color(slot))
+	m.set_shader_parameter("level", 1.0 if slot < _names.size() else 0.45)
+
+func disc_cover(slot: int) -> Texture2D:
+	var disc := _discs[slot] if slot < _discs.size() else null
+	if disc == null:
+		return null
+	var m := disc.material_override as ShaderMaterial
+	return m.get_shader_parameter("cover") if m.get_shader_parameter("has_cover") else null
 
 func drum_angle() -> float:
 	return _drum_angle
@@ -389,6 +478,18 @@ func _write_card(k: int) -> void:
 			mi.material_override = light(CARD_FACE, CARD_PLAYING if k == _playing else CARD_HOVER)
 		else:
 			mi.material_override = mi.get_meta("lit")
+	if k < _card_covers.size():
+		var art := cover(k)
+		_card_covers[k].visible = art != null
+		if art != null:
+			var mat := _card_covers[k].material_override as StandardMaterial3D
+			if mat == null:
+				mat = StandardMaterial3D.new()
+				mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			mat.albedo_texture = art
+			var lit := 1.0 if is_on(k) else 0.3
+			mat.albedo_color = Color(lit, lit, lit)
+			_card_covers[k].material_override = mat
 	if k < _card_names.size():
 		_card_names[k].text = _names[k] if k < _names.size() else ""
 		_card_names[k].modulate = Color(0.08, 0.06, 0.05) if is_on(k) else Color(0.4, 0.4, 0.45)

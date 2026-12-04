@@ -79,3 +79,16 @@ func test_table_wall_leaves_the_corner_to_the_jukebox() -> void:
 	assert_true(TableBodyView.in_jukebox_corner(mid))
 	assert_false(TableBodyView.in_jukebox_corner(Vector2(inner.end.x, inner.end.y - r - 1.0)))
 	assert_false(TableBodyView.in_jukebox_corner(Vector2(inner.position.x, inner.end.y)))
+
+func test_records_and_cards_carry_the_song_cover() -> void:
+	var names: Array[String] = ["Neon Lounge", "Unbekannt"]
+	var view := JukeboxView.new()
+	add_child_autofree(view)
+	view.set_tracks(names)
+	assert_not_null(JukeboxView.cover_of("Neon Lounge"), "Cover nach Titel")
+	assert_eq(view.disc_cover(0), view.cover(0), "das Etikett trägt das Cover")
+	assert_null(view.disc_cover(1), "ohne Cover die Songfarbe")
+	var card := view.get_node("Modell").find_child("Wahl0", true, false) as Node3D
+	assert_true((card.get_node("Cover") as MeshInstance3D).visible)
+	var bare := view.get_node("Modell").find_child("Wahl1", true, false) as Node3D
+	assert_false((bare.get_node("Cover") as MeshInstance3D).visible)

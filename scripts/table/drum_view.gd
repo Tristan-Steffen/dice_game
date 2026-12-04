@@ -2,10 +2,10 @@ class_name DrumView
 extends Node3D
 ## Die WALZE der Werkstatt als LACK-ROTOR (Spieler-Wahl 2026-12-04, docs/plan_walze_lack_rotor.md):
 ## sechs SCHEIBEN entlang Welt-Z (Bild-links → Bild-rechts), Scheibe 1 links. Jede ist ein
-## Vierkant aus Klavierlack um diese Achse, gemessen an der KURZEN Kartenseite, auf allen
-## vier Seiten dieselbe flache Mulde mit Roségold-Einlage; die SORTE sagt allein die
-## LICHTKANTE an der vorderen Oberkante ihrer Seite. Belegt liegt die Seite ihrer Sorte
-## oben, leer die Mulde (EMPTY_ANGLE 0). Die Scheibe trägt keinen Klick. Die Leseköpfe
+## Vierkant aus Klavierlack um diese Achse, gemessen an der KURZEN Kartenseite; jede der
+## vier Seiten sagt ihre SORTE (Spieler-Wahl „F“, DrumFaceDress): gekeyte Mulde im Umriß
+## des Datenträgers, Gravur, Sortenwort und eine Lichtkante mit eigenem Takt. Belegt liegt
+## die Seite ihrer Sorte oben, leer Seite 0 (EMPTY_ANGLE 0) oder die von Hand gedrehte. Die Scheibe trägt keinen Klick. Die Leseköpfe
 ## wohnen in der LESEKOPF-LEISTE darüber (DrumReaderBar) und tauchen nur beim Prägen auf.
 
 const SLICES := 6
@@ -22,17 +22,18 @@ const EDGE_ROUND := 0.052
 const EDGE_SEGMENTS := 8
 const LACQUER_SHADER := preload("res://assets/shaders/drum_lacquer.gdshader")
 const GROUND := Color(0.018, 0.019, 0.024)
-const GROUND_EMPTY := Color(0.03, 0.075, 0.09)
-## Die LICHTKANTE: belegt hell, die übrigen Seiten sehr schwach, leer schwach cyan.
+## Die LICHTKANTE: die obere Seite belegt hell, leer gedämpft, die übrigen Seiten schwach.
 const EDGE_ON := 0.92
-const EDGE_IDLE := 0.1
-const EDGE_EMPTY := 0.35
+const EDGE_IDLE := 0.125
+const EDGE_EMPTY := 0.5
 const EDGE_FLASH := 1.6
+## Gesperrt glimmen die Kanten bernstein.
+const EDGE_LOCKED_UP := 0.2
+const EDGE_LOCKED := 0.03
 const EMPTY_TINT := Color(0.38, 0.88, 1.0)
 const LOCKED_TINT := Color(1.0, 0.62, 0.2)
 const WINDOW_EMPTY := 0.3
 const WINDOW_LOCKED := 0.28
-const INLAY_WIDE := 0.022
 ## Distanzscheiben und Achse in Stahl, die Scheibe mit feinem cyan Saum.
 const SPACER_SHARE := 0.53
 const SPACER_SEAM := Color(0.3, 0.75, 0.85)
@@ -78,7 +79,7 @@ var _pivots: Array[Node3D] = []
 ## Ziel-Winkel je Scheibe - der Endzustand, nicht der gerade gezeigte.
 var _target: Array[float] = []
 var _tweens: Array[Tween] = []
-## Je Scheibe je Seite (Sorten-Rang) Lichtkante und Grund.
+## Je Scheibe je Seite (Sorten-Rang) das Material der Lichtkante und des Grunds.
 var _edges: Array = []
 var _grounds: Array = []
 var _flash: Array[float] = []
@@ -193,8 +194,9 @@ func seat_hard(packs: Array) -> void:
 	for i in _pivots.size():
 		var pack: Pack = packs[i] if i < packs.size() else null
 		_target[i] = _rest_angle(i) if pack == null else angle_for(pack)
-		_set_rank(i, -1 if pack == null else Pack.shelf_rank(pack))
 		_free[i] = 0.0
+		_set_rank(i, -1 if pack == null else Pack.shelf_rank(pack))
+		_write_faces(i)
 		_kill(i)
 		_pivots[i].rotation.z = _target[i]
 
@@ -231,10 +233,11 @@ func set_lock_state(open: int, price := 0, payable := false) -> void:
 		var locked := i >= open
 		if _locked[i] != locked:
 			_locked[i] = locked
+			if _rank[i] < 0:
+				_free[i] = 0.0
 			_write_faces(i)
 			_ride_hood(i, locked, hard)
 			if _rank[i] < 0:
-				_free[i] = 0.0
 				_target[i] = _rest_angle(i)
 				if hard:
 					_kill(i)
@@ -379,25 +382,33 @@ func edge_color(index: int, rank: int) -> Color:
 func ground_color(index: int, rank: int) -> Color:
 	return ((_grounds[index] as Array)[rank] as StandardMaterial3D).albedo_color
 
-## Der EINE Schreiber des Lichts einer Scheibe: Lichtkanten, Grund und ihr Fenster in der
-## Leiste, aus Rang, Sperre, Strom und Blitz.
+## Welche Seite oben liegt: belegt die der Sorte, leer die von Hand gedrehte (Endstand).
+func up_face(index: int) -> int:
+	if index < 0 or index >= _rank.size():
+		return 0
+	if _rank[index] >= 0:
+		return _rank[index]
+	return posmod(roundi((_target[index] + _free[index] - EMPTY_ANGLE) / (PI * 0.5)), 4) \
+		if not _locked[index] else posmod(roundi(LOCKED_ANGLE / (PI * 0.5)), 4)
+
+## Der EINE Schreiber des Lichts einer Scheibe: Lichtkanten und ihr Fenster in der Leiste,
+## aus Rang, oberer Seite, Sperre, Strom und Blitz.
 func _write_faces(index: int) -> void:
 	if index < 0 or index >= _edges.size():
 		return
 	var rank := _rank[index]
-	var empty := rank < 0 and not _locked[index]
+	var up := up_face(index)
 	for face in 4:
-		var tint := EMPTY_TINT if empty else rank_tint(face)
+		var tint := rank_tint(face)
 		var energy := 0.0
-		if not _locked[index]:
-			if empty:
-				energy = EDGE_EMPTY
-			else:
-				energy = EDGE_ON if face == rank else EDGE_IDLE
-			energy = energy * _power + (_flash[index] * EDGE_FLASH if face == rank else 0.0)
+		if _locked[index]:
+			tint = LOCKED_TINT
+			energy = (EDGE_LOCKED_UP if face == up else EDGE_LOCKED) * _power
+		elif face == up:
+			energy = (EDGE_ON if rank >= 0 else EDGE_EMPTY) * _power + _flash[index] * EDGE_FLASH
+		else:
+			energy = EDGE_IDLE * _power
 		((_edges[index] as Array)[face] as StandardMaterial3D).albedo_color = _lit(tint, energy)
-		((_grounds[index] as Array)[face] as StandardMaterial3D).albedo_color = \
-			GROUND_EMPTY if empty else GROUND
 	if _bar == null:
 		return
 	var window := Color.BLACK
@@ -414,6 +425,7 @@ func spin_by(index: int, quarters: int) -> void:
 	if not spinnable(index) or quarters == 0:
 		return
 	_free[index] += float(quarters) * PI * 0.5
+	_write_faces(index)
 	_turn(index, EMPTY_ANGLE + _free[index])
 
 ## Der Zug: die Scheibe folgt dem Zeiger um diesen Winkel.
@@ -428,11 +440,13 @@ func spin_release(index: int) -> void:
 	if not spinnable(index):
 		return
 	_free[index] = snappedf(_pivots[index].rotation.z - EMPTY_ANGLE, PI * 0.5)
+	_write_faces(index)
 	_turn(index, EMPTY_ANGLE + _free[index])
 
 ## Vor einer Fahrt der Scheibe: der Hand-Versatz ist fort, und sie dreht den kurzen Weg.
 func _drop_spin(index: int) -> void:
 	_free[index] = 0.0
+	_write_faces(index)
 	var pivot := _pivots[index]
 	pivot.rotation.z = _target[index] + wrapf(pivot.rotation.z - _target[index], -PI, PI)
 
@@ -747,8 +761,8 @@ static func _extrude(tool: SurfaceTool, profile: Array, z0: float, z1: float,
 				tool.set_normal(Vector3(0.0, 0.0, facing))
 				tool.add_vertex(tri[k])
 
-## Eine Scheibe: der Lack-Körper und je Seite Grund, Einlage und Lichtkante - Seite k
-## liegt oben bei face_angle(k).
+## Eine Scheibe: der Lack-Körper und je Seite Grund und Seitenbild (DrumFaceDress) -
+## Seite k liegt oben bei face_angle(k).
 func _build_slice(pivot: Node3D, body: ArrayMesh, lacquer: Material, side: float,
 		length: float) -> void:
 	var node := MeshInstance3D.new()
@@ -757,12 +771,21 @@ func _build_slice(pivot: Node3D, body: ArrayMesh, lacquer: Material, side: float
 	node.material_override = lacquer
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	pivot.add_child(node)
-	var r := edge_radius(side)
 	var w := well_depth(side)
 	var wx := side * 0.5 - w
 	var lw := minf(well_length(length), length - 0.02)
 	var top := side * 0.5
-	var rose := DataCellView.neutral_material("Rose")
+	var k := side / DrumFaceDress.BLEND_SIDE
+	var inset := DrumFaceDress.POCKET_INSET * k
+	var geo := {
+		"k": k,
+		"hx": length / (1.0 + WorkshopView.DRUM_AIR) * 0.5 - inset,
+		"hy": side / (1.0 + WorkshopView.DRUM_SIDE_AIR) * 0.5 - inset,
+		"floor_y": top - w + 0.004,
+		"top": top,
+		"radius": edge_radius(side),
+		"strip_len": length - 0.76 * k,
+	}
 	var edges: Array = []
 	var grounds: Array = []
 	for rank in 4:
@@ -775,46 +798,9 @@ func _build_slice(pivot: Node3D, body: ArrayMesh, lacquer: Material, side: float
 		TableProps.box(face, "Grund", Vector3(wx * 2.0 - 0.004, 0.004, lw - 0.004),
 			Vector3(0.0, top - w + 0.002, 0.0), ground)
 		grounds.append(ground)
-		_build_inlay(face, rose, top, wx, w - r, lw, (length - lw) * 0.5)
-		# Die Lichtkante sitzt auf der vorderen oberen Rundung (Bild-unten, Welt -X).
-		var dir := Vector2(-1.0, 1.0).normalized()
-		var at := Vector2(-(top - r), top - r) + dir * (r - 0.014)
-		var edge := StationParts.lit(Color.BLACK)
-		var strip := TableProps.box(face, "Lichtkante",
-			Vector3(minf(r * 0.9, 0.12), 0.036, lw * 0.92), Vector3(at.x, at.y, 0.0), edge)
-		strip.basis = Basis(Vector3.BACK, PI * 0.25)
-		edges.append(edge)
+		edges.append(DrumFaceDress.build(face, rank, geo))
 	_edges.append(edges)
 	_grounds.append(grounds)
-
-## Die Roségold-Einlage rings um die Mulde, flach auf der Seite.
-func _build_inlay(face: Node3D, material: Material, top: float, wx: float, rim: float,
-		lw: float, end: float) -> void:
-	var wide := clampf(rim - 0.008, 0.008, INLAY_WIDE)
-	var reach := lw * 0.5 + minf(end * 0.55, 0.12)
-	var x_in := wx + 0.004
-	var rects: Array[Rect2] = [
-		Rect2(Vector2(x_in, -reach), Vector2(wide, reach * 2.0)),
-		Rect2(Vector2(-x_in - wide, -reach), Vector2(wide, reach * 2.0)),
-		Rect2(Vector2(-x_in - wide, reach - INLAY_WIDE), Vector2((x_in + wide) * 2.0, INLAY_WIDE)),
-		Rect2(Vector2(-x_in - wide, -reach), Vector2((x_in + wide) * 2.0, INLAY_WIDE))]
-	var tool := SurfaceTool.new()
-	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	tool.set_normal(Vector3.UP)
-	var y := top + 0.002
-	for rect in rects:
-		var a := Vector3(rect.position.x, y, rect.position.y)
-		var b := Vector3(rect.end.x, y, rect.position.y)
-		var c := Vector3(rect.end.x, y, rect.end.y)
-		var d := Vector3(rect.position.x, y, rect.end.y)
-		for v: Vector3 in [a, b, c, a, c, d]:
-			tool.add_vertex(v)
-	var node := MeshInstance3D.new()
-	node.name = "Einlage"
-	node.mesh = tool.commit()
-	node.material_override = material
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	face.add_child(node)
 
 ## Zwischen den Scheiben je eine Stahl-Distanzscheibe mit cyan Saum, an den Enden die
 ## blanke Achse im Lager.
