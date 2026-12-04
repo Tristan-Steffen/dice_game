@@ -188,6 +188,8 @@ const BENCH_CARRY_PEAK := DiceTrayView.DIE_SCALE * DieBuilder.HALF_EXTENT * 2.0
 ## Takt, in dem eine umsortierte Karte auf ihren neuen Platz gleitet.
 ## Luft unter der auf Kante stehenden Scheibe im GRABEN der Walze.
 const DRUM_PIT_AIR := 0.3
+const DRUM_PIT_GLOW := Color(0.3, 0.85, 1.0)
+const DRUM_PIT_RIM := Color(0.42, 0.44, 0.5)
 ## Wie weit der Griff eine Karte auf der Walze anhebt (Anteil der Kartenhöhe).
 const DRUM_HOVER_LIFT := 0.08
 ## Die KAMMER unter dem Podest: beim Prägen sinkt der Würfel GANZ unter den Tisch, genau in
@@ -459,6 +461,9 @@ var workshop_click_zone: StaticBody3D
 var chips_click_zone: StaticBody3D
 var bank_click_zone: StaticBody3D
 var house_bank: TableBankView
+var jukebox_click_zone: StaticBody3D
+var jukebox: JukeboxView
+var _jukebox_restored := false
 ## Werkbank-Ecke ohne Trays (Display-Pixel): Ziel der Nahsicht und zugleich die
 ## Fläche, auf der ein Doppelklick sie öffnet.
 var workshop_close_rect := Rect2()
@@ -1571,6 +1576,7 @@ func _setup_camera_targets() -> void:
 		DicePit.PIT_CENTER.z))
 	_setup_charms_zoom()
 	_setup_house_bank()
+	_setup_jukebox()
 	_setup_glide_bounds()
 
 ## Die BANK des Hauses im linken Band: Station und Klickzone aus ihrem Tablett.
@@ -1585,6 +1591,63 @@ func _setup_house_bank() -> void:
 		house_bank.to_global(Vector3(library.get_center().x, 0.0, library.get_center().y)),
 		Vector2(library.size.y, library.size.x) * 0.5)
 	bank_click_zone = _add_click_zone("BankClickZone", mid, Vector3(frame.size.x, 4.0, frame.size.y))
+
+## Die JUKEBOX in der Ecke oben rechts: Station und Klickzone aus ihrem Grundriß.
+func _setup_jukebox() -> void:
+	jukebox = get_tree().root.find_child("Jukebox", true, false) as JukeboxView
+	if jukebox == null:
+		return
+	var frame := jukebox.stage_frame()
+	camera_rig.configure_jukebox_target(frame[0], frame[1], jukebox.station_eye())
+	var box := jukebox.bounds()
+	jukebox_click_zone = _add_click_zone("JukeboxClickZone", box.get_center(), box.size)
+
+## Je Bild: Songs, die abgeschalteten, der laufende und was unter dem Zeiger liegt.
+func _sync_jukebox() -> void:
+	if jukebox == null or not is_instance_valid(jukebox) or music_director == null:
+		return
+	if not _jukebox_restored and title_view != null and title_view.settings != null:
+		_jukebox_restored = true
+		music_director.set_disabled_files(title_view.settings.jukebox_disabled)
+	if jukebox.track_count() != music_director.track_count():
+		jukebox.set_tracks(music_director.track_names())
+	jukebox.set_disabled(music_director.disabled)
+	var hard := jukebox.playing() < 0
+	jukebox.set_playing(music_director.track_index() if music_director.track_count() > 0 else -1,
+		music_director.is_playing_track(), hard)
+	jukebox.set_hover(_jukebox_pick())
+
+func _jukebox_pick() -> Vector2i:
+	if not _table_operable() or camera_rig.is_animating:
+		return Vector2i(JukeboxView.KIND_NONE, -1)
+	var mouse := get_viewport().get_mouse_position()
+	return jukebox.pick(camera_rig.project_ray_origin(mouse), camera_rig.project_ray_normal(mouse))
+
+## Ein Druck auf die Jukebox - überall, wo sie zu sehen ist: ein Licht schaltet seinen Song an
+## oder aus (gespeichert), seine Karte spielt ihn sofort. Gespielt wird von links nach rechts im Kreis.
+func _try_jukebox_click(event: InputEvent) -> bool:
+	var button := event as InputEventMouseButton
+	if button == null or not button.pressed or button.button_index != MOUSE_BUTTON_LEFT \
+			or jukebox == null or music_director == null:
+		return false
+	var hit := _jukebox_pick()
+	match hit.x:
+		JukeboxView.KIND_KEY:
+			music_director.toggle_enabled(hit.y)
+		JukeboxView.KIND_CARD:
+			if hit.y != music_director.track_index() or not music_director.is_playing_track():
+				music_director.jump_to(hit.y)
+			return true
+		_:
+			return false
+	_save_jukebox()
+	return true
+
+func _save_jukebox() -> void:
+	if title_view == null or title_view.settings == null:
+		return
+	title_view.settings.jukebox_disabled = music_director.disabled_files()
+	title_view.settings.save()
 
 ## Die BIBLIOTHEK der Bank: der Würfel oder das Modul unter dem Zeiger steht auf ihrem Schirm.
 func _sync_house_bank() -> void:
@@ -2476,45 +2539,40 @@ func _refresh_hub_info() -> void:
 	# Medaillon und Pips folgen dem Glück.
 	table_screen.hub.set_progress_tier(run.progress_tier())
 	table_screen.hub.set_run_values(_run_value_entries())
-	table_screen.hub.set_chart(run.run_chart())
 
-## Die LAUFWERTE der Startseite als Liste - ein weiterer Wert ist ein weiterer Eintrag.
+## Die LAUFWERTE der Startseite: höchstens vier Kacheln, jede erst, wenn sie etwas sagt.
 func _run_value_entries() -> Array:
 	var colors := HubView.STAT_COLORS
+	var entries := []
 	var typical := run.typical_score()
-	var margin := GameRun.margin_of(typical, run.cushion_blind())
-	var growth := run.score_growth()
-	var caught := run.rounds_until_caught()
-	var next_eye := LuckDie.next_threshold(run.effective_luck())
-	var trend_sub := ""
-	if growth > 0.0:
-		trend_sub = "Haus %s · %s" % [BigNumber.factor(run.house_growth(), 2),
-			"voraus" if caught < 0 else ("eingeholt" if caught == 0 else "eingeholt in %d" % caught)]
-	return [
-		{"key": HubView.STAT_AVERAGE, "title": HubView.AVERAGE_TITLE,
-			"text": BigNumber.short(typical) if typical > 0.0 else HubView.NO_VALUE,
-			"sub": "Blind %s" % BigNumber.short(run.cushion_blind()),
+	var blind := run.cushion_blind()
+	if typical > 0.0 and blind > 0:
+		var margin := GameRun.margin_of(typical, blind)
+		var percent := roundi((typical / float(blind) - 1.0) * 100.0)
+		entries.append({"key": HubView.STAT_AVERAGE, "title": HubView.AVERAGE_TITLE,
+			"text": BigNumber.short(typical),
+			"sub": "%d %% %s dem Blind" % [absi(percent), "über" if percent >= 0 else "unter"],
 			"color": CasinoStyle.MARGIN_COLORS.get(margin, colors[HubView.STAT_AVERAGE]),
-			"hint": run.round_average_hint()},
-		{"key": HubView.STAT_TREND, "title": "Trend",
-			"text": "Du %s" % BigNumber.factor(growth, 2) if growth > 0.0 else HubView.NO_VALUE,
-			"sub": trend_sub, "color": colors[HubView.STAT_TREND], "hint": run.trend_hint()},
-		{"key": HubView.STAT_LUCK, "title": "Glück", "text": BigNumber.short(run.effective_luck()),
-			"sub": "Laden-Stufe %d" % run.progress_tier(), "color": colors[HubView.STAT_LUCK],
-			"hint": run.luck_hint()},
-		{"key": HubView.STAT_EYE, "title": "Nächstes Auge",
-			"text": HubView.NO_VALUE if next_eye < 0 else "%s / %s" % [
-				BigNumber.short(run.effective_luck()), BigNumber.short(next_eye)],
-			"sub": "Glückswürfel", "color": colors[HubView.STAT_LUCK],
-			"hint": "Bei diesem Glück bekommt der Glückswürfel ein weiteres Auge."},
-		{"key": HubView.STAT_FUMBLES, "title": "Fumbles", "text": BigNumber.short(run.farkle_count),
-			"sub": "Block: %s" % BigNumber.short(run.block_fumbles), "color": colors[HubView.STAT_FUMBLES],
-			"hint": run.fumble_hint()},
-		{"key": HubView.STAT_BEST, "title": "Beste Hand",
-			"text": BigNumber.short(run.best_hand) if run.best_hand > 0 else HubView.NO_VALUE,
-			"sub": "", "color": colors[HubView.STAT_BEST],
-			"hint": "Die höchste Punktzahl einer einzelnen Hand in diesem Lauf."},
-	]
+			"hint": run.round_average_hint()})
+	var growth := run.score_growth()
+	if growth > 0.0:
+		var caught := run.rounds_until_caught()
+		var race := "du führst" if caught < 0 else ("eingeholt" if caught == 0 else "eingeholt in %d Runden" % caught)
+		entries.append({"key": HubView.STAT_TREND, "title": HubView.TREND_TITLE,
+			"text": BigNumber.factor(growth, 2),
+			"sub": "Haus %s · %s" % [BigNumber.factor(run.house_growth(), 2), race],
+			"color": colors[HubView.STAT_TREND] if caught < 0 else CasinoStyle.DEAL_MALUS,
+			"hint": run.trend_hint()})
+	if run.best_hand > 0:
+		entries.append({"key": HubView.STAT_BEST, "title": "Beste Hand",
+			"text": BigNumber.short(run.best_hand), "sub": "in diesem Lauf", "color": colors[HubView.STAT_BEST],
+			"hint": "Die höchste Punktzahl einer einzelnen Hand in diesem Lauf."})
+	if run.farkle_count > 0:
+		entries.append({"key": HubView.STAT_FUMBLES, "title": "Fumbles",
+			"text": BigNumber.short(run.farkle_count),
+			"sub": "%s in diesem Block" % BigNumber.short(run.block_fumbles),
+			"color": colors[HubView.STAT_FUMBLES], "hint": run.fumble_hint()})
+	return entries
 
 ## Deal-Marken: was gerade wirkt und wie lange noch - am Hub-Rad UND am oberen
 ## Grubenrand. Gespiegelt aus EINER Hand, damit die Wirkung auch dort steht, wo
@@ -2662,6 +2720,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	# Nahsicht, denn ein Würfel ist keine freie Bankfläche.
 	# Der Glückswürfel: Doppelklick holt ihn heran, in der Inspektion greift ein Druck ihn.
 	if _try_luck_die_click(event):
+		return
+
+	if _try_jukebox_click(event):
 		return
 
 	if _try_grab_floating_die(event):
@@ -2907,6 +2968,8 @@ func _release_failed_press(generation: int) -> void:
 ## SENKRECHT in die Kammer.
 func _on_chamber_opening(time: float) -> void:
 	var workshop: WorkshopView = table_screen.workshop_window if table_screen != null else null
+	if drum != null and is_instance_valid(drum):
+		drum.raise_heads(time)  # die Leseköpfe steigen aus der Leiste
 	var stage := bench_stage
 	if workshop == null or not is_instance_valid(workshop) \
 			or stage == null or not is_instance_valid(stage):
@@ -2926,6 +2989,8 @@ func _on_chamber_closing(time: float) -> void:
 	if not _chamber_open or workshop == null or not is_instance_valid(workshop):
 		return
 	_chamber_open = false  # Endzustand zuerst: die Fahrt ist nur der Weg nach oben
+	if drum != null and is_instance_valid(drum):
+		drum.sink_heads(time)
 	_ride_chamber_doors(0.0, time)
 	var stage := bench_stage
 	if stage != null and is_instance_valid(stage):
@@ -2973,6 +3038,8 @@ func _dock_cables(workshop: WorkshopView) -> void:
 func _drop_cables() -> void:
 	if chamber_rig != null and is_instance_valid(chamber_rig):
 		chamber_rig.settle_hard()
+	if drum != null and is_instance_valid(drum):
+		drum.heads_hard()  # kein Lesekopf bleibt stehen
 
 func _lock_slices(generation: int, launched: GameRun) -> void:
 	var locked := 0
@@ -2991,6 +3058,7 @@ func _lock_slices(generation: int, launched: GameRun) -> void:
 		_sfx(&"slice_lock", 0.0, 1.0 + 0.05 * locked)
 		if drum != null and is_instance_valid(drum):
 			drum.flash(i)
+			drum.lay_head(i)  # der Kopf klappt flach auf die Karte
 		locked += 1
 
 ## Der Strom hat Scheibe index erreicht: ihre Karte flammt auf, gibt ihre Zellen ab
@@ -3013,6 +3081,7 @@ func _on_stream_passed(index: int, faces: Array, values: Array, glyph: String,
 		else:
 			_light_net.punch(glyph)
 	if drum != null and is_instance_valid(drum):
+		drum.read_head(index)
 		drum.light_to(_stream_stop(index), time)
 	if chamber_rig != null and is_instance_valid(chamber_rig):
 		chamber_rig.tick()
@@ -3049,6 +3118,7 @@ func _on_stream_struck(time: float) -> void:
 	_drop_light_net()  # es IST in die Kabel gegangen
 	if drum != null and is_instance_valid(drum):
 		drum.light_off()
+		drum.sink_heads()
 	if workshop == null or not is_instance_valid(workshop):
 		return
 	# Der Strom läuft durch die KABEL in den Würfel - die Seiten mit Bonus blitzen.
@@ -3661,6 +3731,8 @@ func _migrate_bench_to_pool() -> void:
 ## Ort-Zustand (_bench_die) unberührt - der ist Sache von _migrate_bench_to_pool.
 func _reset_bench_migration_hard() -> void:
 	_close_chamber_hard()  # ein Würfel in der Kammer steht wieder oben
+	if drum != null and is_instance_valid(drum):
+		drum.heads_hard()
 	_land_bench_hard()  # ein abgebrochener Bogen steht auf SEINEM Platz
 	_bench_gen += 1
 	# Der HEIMFLIEGER endet hart AN seinem Sitz: Körper fort, der Sitz zeigt ihn
@@ -3771,9 +3843,11 @@ func _sync_drum(workshop: WorkshopView) -> void:
 		centers.append(_data_cell_seat(origin + rect.get_center()))
 	drum.setup(centers, _world_span(Vector2(0.0, workshop.drum_side())).x,
 		_world_span(Vector2(workshop.drum_pitch(), 0.0)).y)
+	var band := workshop.slice_number_band_px()
+	drum.setup_bar(table_screen.pixel_to_world(band.get_center()), _pit_half(band))
 	_sync_drum_state()
 	# Während der Zeremonie sind die Karten schon verbraucht - die Scheiben bleiben,
-	# wie sie stehen, bis der Abgleich danach sie auf Kante dreht.
+	# wie sie stehen, bis der Abgleich danach die leere Mulde nach oben dreht.
 	if not workshop.burning():
 		drum.seat(_drum_packs(workshop))
 
@@ -3825,15 +3899,6 @@ func _handle_drum_spin_input(event: InputEvent) -> void:
 	if button != null and not button.pressed and button.button_index == MOUSE_BUTTON_LEFT:
 		drum.spin_release(drum_spin_index)
 		drum_spin_index = -1
-
-## Je Bild: liegt die Karte einer Scheibe (gelandet, nicht mehr im Flug), greift ihr Leser zu.
-func _sync_drum_readers() -> void:
-	if drum == null or not is_instance_valid(drum):
-		return
-	for i in WorkshopView.DRUM_SLICES:
-		var cell: DataCellView = socket_cells[i] if i < socket_cells.size() else null
-		drum.set_loaded(i, cell != null and is_instance_valid(cell) and cell.socketed()
-			and not _carrying.has(cell))
 
 ## Die Karte je Scheibe (null = leer).
 func _drum_packs(workshop: WorkshopView) -> Array:
@@ -3899,7 +3964,11 @@ func _sync_drum_pit(workshop: WorkshopView) -> void:
 	table_screen.set_pit(TableScreen.PIT_DRUM, rect, workshop.drum_pit_radius())
 	if drum_pit == null or not is_instance_valid(drum_pit):
 		drum_pit = PackPitView.new("DrumPit")
-		drum_pit.wall_skin = PIT_SKIN
+		# Stahlfase am Rand und EINE cyan Lichtlinie darunter, ohne Wandhaut.
+		drum_pit.glow_color = DRUM_PIT_GLOW
+		drum_pit.rim_albedo = DRUM_PIT_RIM
+		drum_pit.rim_emission = DRUM_PIT_RIM
+		drum_pit.seams = false
 		add_child(drum_pit)
 	drum_pit.setup(table_screen.pixel_to_world(rect.get_center()), _pit_half(rect),
 		_drum_pit_depth(workshop))
@@ -6186,6 +6255,8 @@ func _sync_pool_feeder(hard := false) -> void:
 		pool_feeder_sled = PoolFeederSled.new()
 		pool_feeder_sled.name = "PoolFeederSled"
 		pool_tray_view.add_child(pool_feeder_sled)
+		pool_feeder_sled.latch_moved.connect(func(_seat: int, shut: bool) -> void:
+			_sfx(&"pool_latch" if shut else &"pool_release"))
 	if pool_feeder_frame == null or not is_instance_valid(pool_feeder_frame):
 		pool_feeder_frame = PoolFeederFrame.new()
 		pool_feeder_frame.name = "PoolFeederFrame"
@@ -6211,14 +6282,18 @@ func _sync_pool_feeder(hard := false) -> void:
 	hard = hard or not pool_tray_view.is_visible_in_tree()
 	pool_feeder_sled.seat(state["seats"], hard)
 	pool_feeder_sled.set_muted(_deck_glass and not _deck_glass_closing)
+	var held: Array[bool] = []
+	for i in rows * columns:
+		held.append(shown[i] and pool_tray_view.slot_roots[i].visible
+			and is_zero_approx(pool_tray_view.slot_lift[i]))
+	pool_feeder_sled.set_held(held, hard)
 	var front := -1.0
 	if pool_shaft != null and is_instance_valid(pool_shaft):
 		front = pool_shaft.cavity_span(-1.0)
 	pool_feeder_sled.set_travel((pool_tray_view.global_position.x - _pool_tray_home.x)
 		/ DiceTrayView.SPACING.x, front)
 	pool_feeder_frame.seat({"count": state["count"], "live": not _pool_standing and not _deck_glass,
-		"next_row": state["next_row"], "next_col": state["next_col"], "cells": state["cells"],
-		"cols": state["cols"]}, hard)
+		"next_col": state["next_col"], "lamps": state["lamps"]}, hard)
 
 ## Je Zustand die Farbe, die das Spiel dafür schon führt.
 func _pool_feeder_palette() -> Dictionary:
@@ -12117,6 +12192,8 @@ func _zone_mode_at(screen_pos: Vector2) -> int:
 		station = CameraRig.Mode.SECRET_SHOP
 	elif collider == labor_click_zone:
 		station = CameraRig.Mode.LABOR
+	elif collider == jukebox_click_zone:
+		station = CameraRig.Mode.JUKEBOX
 	return station
 
 ## Nimmt der Tisch Bedienung an bzw. antwortet ein Griff auf dem Filz? Die Regel
@@ -12250,7 +12327,6 @@ func _process(delta: float) -> void:
 	_sync_labor_body()
 	_update_pit_hover(delta)
 	_update_workshop_hover()
-	_sync_drum_readers()
 	_sync_vitrine_hover()
 	_update_selection_glows()
 	_sync_screen_action_buttons()
@@ -12265,6 +12341,7 @@ func _process(delta: float) -> void:
 	_sync_luck_die()  # danach der Glückswürfel: Station, Wurfplatz oder Grube
 	_sync_chip_dress()  # und die Fassung des Chip-Trays folgt seinen Schritten
 	_sync_house_bank()  # und der Schirm der Bank nennt, was der Zeiger trifft
+	_sync_jukebox()
 	_sync_storage_bank()  # und die Energiezellen des Speichers
 	_sync_drum_state()
 	_sync_die_view_dress()

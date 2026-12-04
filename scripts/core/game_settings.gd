@@ -19,6 +19,9 @@ var music_volume := 0.6
 var sfx_volume := 0.9
 var fullscreen := false
 var animation_speed := 1.0
+## Die Jukebox: die abgeschalteten Songs als Dateinamen.
+const JUKEBOX := "jukebox"
+var jukebox_disabled := PackedStringArray()
 
 ## Lädt die Einstellungen; ohne Datei kommen die Vorgaben zurück.
 static func load_saved(path := PATH) -> GameSettings:
@@ -32,6 +35,8 @@ static func load_saved(path := PATH) -> GameSettings:
 	settings.fullscreen = bool(config.get_value(SECTION, "fullscreen", settings.fullscreen))
 	settings.animation_speed = clampf(float(config.get_value(SECTION, "animation_speed",
 		settings.animation_speed)), SPEED_MIN, SPEED_MAX)
+	settings.jukebox_disabled = PackedStringArray(config.get_value(JUKEBOX, "disabled",
+		PackedStringArray()))
 	return settings
 
 static func _read_volume(config: ConfigFile, key: String, fallback: float) -> float:
@@ -44,6 +49,7 @@ func save(path := PATH) -> void:
 	config.set_value(SECTION, "sfx_volume", sfx_volume)
 	config.set_value(SECTION, "fullscreen", fullscreen)
 	config.set_value(SECTION, "animation_speed", animation_speed)
+	config.set_value(JUKEBOX, "disabled", jukebox_disabled)
 	config.save(path)
 
 ## Schreibt die Werte in die Engine. Lautstärke 0 wird stummgeschaltet -

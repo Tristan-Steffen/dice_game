@@ -7,7 +7,7 @@ extends Camera3D
 ## Das leichte Maus-Rundschauen läuft überall außer an den drei Stationen, deren
 ## Fenster das Bild füllt (Hub, Werkstatt, Titel) - dort verschöbe es nur.
 
-enum Mode { OVERVIEW, PIT, POOL, COMBOS, CHARMS, HUB, SIDE_BETS, SCORE, SLOTS, CHIPS, WORKSHOP, SECRET_SHOP, TITLE, BANK, LABOR }
+enum Mode { OVERVIEW, PIT, POOL, COMBOS, CHARMS, HUB, SIDE_BETS, SCORE, SLOTS, CHIPS, WORKSHOP, SECRET_SHOP, TITLE, BANK, LABOR, JUKEBOX }
 
 signal mode_changed(new_mode: Mode)
 
@@ -108,6 +108,11 @@ var secret_shop_half := Vector2.ZERO
 ## Das LABOR unter dem Schwarzmarkt: gerahmt wie er.
 var labor_target := Vector3(-24, 0, -2)
 var labor_half := Vector2.ZERO
+## Die JUKEBOX in der Ecke oben rechts: die Station rahmt Bühne und Tasten.
+var jukebox_target := Vector3(20, 0, 70)
+var jukebox_half := Vector2.ZERO
+var jukebox_eye := Transform3D()
+const JUKEBOX_MARGIN := 1.04
 ## Dort wiegt die Kamera nur leicht: beim vollen Zoom-Schwenk lief das kleine Stück dem Zeiger davon.
 const BANK_TILT_MAX_DEGREES := 1.2
 ## Die Laufwerks-Reihe samt Hologrammen (2026-11-18): gerahmt statt fester Abstand.
@@ -350,7 +355,7 @@ func _process(delta: float) -> void:
 
 	var pitch_max: float
 	var yaw_max: float
-	if mode == Mode.BANK and not free_camera:
+	if (mode == Mode.BANK or mode == Mode.JUKEBOX) and not free_camera:
 		pitch_max = BANK_TILT_MAX_DEGREES
 		yaw_max = BANK_TILT_MAX_DEGREES
 	elif free_camera or mode != Mode.OVERVIEW:
@@ -451,6 +456,13 @@ func configure_secret_shop_target(target: Vector3, half := Vector2.ZERO) -> void
 func configure_labor_target(target: Vector3, half := Vector2.ZERO) -> void:
 	labor_target = target
 	labor_half = half
+
+## half = halbe Ausmaße der Jukebox-Bühne (Welt-Z, Welt-X); eye = eigene Lage der Station
+## (sie blickt die Jukebox GERADE an, nicht in der steilen Draufsicht der übrigen).
+func configure_jukebox_target(target: Vector3, half: Vector2, eye := Transform3D()) -> void:
+	jukebox_target = target
+	jukebox_half = half
+	jukebox_eye = eye
 
 ## half = halbe Ausmaße des Bank-Tabletts (Welt-Z, Welt-X).
 func configure_bank_target(target: Vector3, half: Vector2) -> void:
@@ -644,6 +656,8 @@ func station_target(target_mode: Mode) -> Vector3:
 			return bank_target
 		Mode.LABOR:
 			return labor_target
+		Mode.JUKEBOX:
+			return jukebox_target
 		Mode.WORKSHOP:
 			return workshop_target
 	return Vector3.ZERO
@@ -671,6 +685,8 @@ func zoom_to(target_mode: Mode, duration := ZOOM_DURATION,
 		distance = tilted_fit_distance(secret_shop_half, SECRET_SHOP_MARGIN)
 	if target_mode == Mode.LABOR and labor_half != Vector2.ZERO:
 		distance = tilted_fit_distance(labor_half, SECRET_SHOP_MARGIN)
+	if target_mode == Mode.JUKEBOX and jukebox_half != Vector2.ZERO:
+		distance = tilted_fit_distance(jukebox_half, JUKEBOX_MARGIN)
 	if target_mode == Mode.COMBOS and combos_half != Vector2.ZERO:
 		# Das Feld ist schmal: die Station fährt so nah heran, wie es ins Bild paßt.
 		distance = maxf(COMBOS_NEAREST, tilted_fit_distance(combos_half, COMBOS_MARGIN))
@@ -680,16 +696,20 @@ func zoom_to(target_mode: Mode, duration := ZOOM_DURATION,
 	if target_mode == Mode.HUB:
 		distance = hub_distance()
 	var target_origin := target_point - ZOOM_FORWARD * distance
+	var target_basis := ZOOM_BASIS
 	if target_mode == Mode.WORKSHOP:
 		target_origin = workshop_wide_origin()
+	if target_mode == Mode.JUKEBOX and jukebox_eye != Transform3D():
+		target_origin = jukebox_eye.origin
+		target_basis = jukebox_eye.basis
 	workshop_close = false  # jeder Moduswechsel verlässt die Werkbank-Stufe
 	die_focus = false  # und die Würfel-Nahsicht
 	mode = target_mode
 	mode_changed.emit(mode)
-	anchor_basis = ZOOM_BASIS
+	anchor_basis = target_basis
 	anchor_origin = target_origin
 	tilt_offset = Vector2.ZERO
-	_animate_to(target_origin, ZOOM_BASIS, duration, ease_mode)
+	_animate_to(target_origin, target_basis, duration, ease_mode)
 
 ## Zweite Werkbank-Stufe: rahmt Fenster + Schubladen, die Trays fallen aus dem
 ## Bild. Der Modus bleibt WORKSHOP - die Nahsicht ist derselbe Arbeitsplatz,

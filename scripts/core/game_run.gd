@@ -2311,9 +2311,13 @@ func block_strip_state() -> Dictionary:
 	for r in range(first, first + GOAL_BLOCK):
 		var state := STOP_DONE if r < round_number else (STOP_NOW if r == round_number else STOP_AHEAD)
 		var entry: Dictionary = block_log.get(r, {})
-		stops.append({"round": r, "blind": roadmap_goal(r), "state": state,
-			"boss": is_stress_round(r), "tier": int(entry.get("tier", -1))})
-	return {"stops": stops, "block": block + 1,
+		# Eine geschaffte Runde nennt den Blind, gegen den sie wirklich lief.
+		var faced := blind_history[r - 1] if r < round_number and r - 1 < blind_history.size() else roadmap_goal(r)
+		stops.append({"round": r, "blind": faced, "state": state,
+			"boss": is_stress_round(r), "tier": int(entry.get("tier", -1)),
+			"score": round_scores[r - 1] if r < round_number and r - 1 < round_scores.size() else -1})
+	var now: Dictionary = block_log.get(round_number, {})
+	return {"stops": stops, "block": block + 1, "tier": int(now.get("tier", -1)),
 		"pending": not route_offers.is_empty(), "round": round_number, "blind": effective_goal(),
 		"step_percent": roundi(blind_growth(round_number) * 100.0),
 		"boss_round": is_stress_round(round_number), "boss_sum": boss_die_sum()}
@@ -2814,20 +2818,6 @@ func claim_spotlight(combo_key: String) -> bool:
 	combo_growth[combo_key] = growth_of(combo_key) + Vector2i(SPOTLIGHT_POINTS, SPOTLIGHT_MULT)
 	return true
 
-## Dauerhaftes Wachstum einer Kombination (Basispunkte, Mult).
-func growth_of(combo_key: String) -> Vector2i:
-	return combo_growth.get(combo_key, Vector2i.ZERO)
-
-## Midashandschuh: jede oben liegende Seite der gewerteten Würfel wird dauerhaft
-## Gold (Pool-Instanzen). Liefert die vergoldeten Slots - leer, wenn die Hand
-## nicht alle sechs Würfel nutzt oder alles schon Gold war.
-func apply_midas_glove(defs: Array[DieDefinition], face_indices: Array[int], participating: Array[int]) -> Array[int]:
-	var gilded: Array[int] = []
-	if not CharmEffects.midas_applies(charm_ids(), participating.size()):
-		return gilded
-	for i in participating:
-		if i >= defs.size() or i >= face_indices.size():
-			continue
 ## Ernte: die genommene Kombination wächst dauerhaft um points Basispunkte.
 func harvest_combo(combo_key: String, points: int) -> void:
 	if combo_key == "" or points <= 0:
@@ -2854,6 +2844,20 @@ func book_take_runes(report: MaterialEffects.TakeReport, combo_key: String) -> A
 			lucky.append(int(lot["slot"]))
 	return lucky
 
+## Dauerhaftes Wachstum einer Kombination (Basispunkte, Mult).
+func growth_of(combo_key: String) -> Vector2i:
+	return combo_growth.get(combo_key, Vector2i.ZERO)
+
+## Midashandschuh: jede oben liegende Seite der gewerteten Würfel wird dauerhaft
+## Gold (Pool-Instanzen). Liefert die vergoldeten Slots - leer, wenn die Hand
+## nicht alle sechs Würfel nutzt oder alles schon Gold war.
+func apply_midas_glove(defs: Array[DieDefinition], face_indices: Array[int], participating: Array[int]) -> Array[int]:
+	var gilded: Array[int] = []
+	if not CharmEffects.midas_applies(charm_ids(), participating.size()):
+		return gilded
+	for i in participating:
+		if i >= defs.size() or i >= face_indices.size():
+			continue
 		var face: int = face_indices[i]
 		if face < 0 or face >= defs[i].materials.size() or defs[i].materials[face] == DieMaterial.GOLD:
 			continue

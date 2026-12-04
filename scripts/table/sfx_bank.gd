@@ -45,6 +45,7 @@ const LEVEL_DB := {
 	&"chip_in": -16.0, &"chip_out": -17.0, &"money_arrive": -15.0,
 	&"energy_gain": -14.0, &"energy_spend": -15.0, &"shelf_snap": -20.0,
 	&"light_pass": -13.0, &"card_burnout": -18.0, &"dice_swallow": -16.0,
+	&"pool_latch": -15.0, &"pool_release": -22.0,
 	&"payout_one": -12.0, &"payout_five": -11.0, &"payout_twentyfive": -10.0,
 	&"payout_hundred": -9.0, &"payout_sell": -13.0,
 	&"round_fumble": -8.0, &"round_won": -7.0, &"game_over": -6.0,
@@ -55,6 +56,7 @@ const MIN_GAP_MS := {
 	&"money_arrive": 50, &"dice_swallow": 45, &"card_burnout": 60,
 	&"store_land": 50, &"energy_gain": 40, &"energy_spend": 40,
 	&"shelf_snap": 60, &"pack_pick": 30, &"slice_lock": 40,
+	&"pool_latch": 40, &"pool_release": 40,
 }
 const DEFAULT_SPREAD := 0.02
 const PITCH_SPREAD := {
@@ -111,6 +113,8 @@ func _ready() -> void:
 		&"card_burnout": _load_or(&"card_burnout", _tear.bind(0.2)),
 		&"raster_toggle": _load_or(&"raster_toggle", _click.bind(C5, 0.06)),
 		&"pool_swap": _load_or(&"pool_swap", _blip.bind(BB4, 0.18, 0.5)),
+		&"pool_latch": _load_or(&"pool_latch", _latch.bind(0.035)),
+		&"pool_release": _load_or(&"pool_release", _click.bind(D4, 0.05)),
 		&"bet_place": _load_or(&"bet_place", _clack.bind(BB5)),
 		&"bet_win": _load_or(&"bet_win", _chime.bind([D5, G5, BB5], 0.8, 0.06)),
 		&"bet_lose": _load_or(&"bet_lose", _thud.bind(D3, 0.45)),

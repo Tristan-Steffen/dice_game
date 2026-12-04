@@ -49,12 +49,39 @@ const MIX := {
 	Mood.OVER:   {PAD: 0.5, BASS: 0.0, KEYS: 0.0,  DRUMS: 0.0},
 }
 
+## Ganze Songs: liegt hier mindestens einer, spielt die Liste statt der Schichten.
+const TRACK_DIR := "res://assets/music/tracks/"
+const TRACK_DB := -12.0
+const TRACK_FADE := 1.2
+## Pegel des Songs je Phase - er läuft durch, nur Titel und Ende nehmen ihn zurück.
+const TRACK_MIX := {
+	Mood.TITLE: 0.7, Mood.HUB: 1.0, Mood.ROLL: 1.0, Mood.SCORE: 1.0,
+	Mood.PAYOUT: 1.0, Mood.SHOP: 0.9, Mood.OVER: 0.4,
+}
+
+## Abgeschaltete Songs (die Lichter der Jukebox); die übrigen laufen der Reihe nach im Kreis.
+var disabled: Array[int] = []
+
 var _players := {}  # StringName -> AudioStreamPlayer
+var _tracks: Array[AudioStream] = []
+var _track_index := 0
+var _track_player: AudioStreamPlayer
+var _track_fade: Tween
 var _fades := {}    # StringName -> Tween
 var _mood: Mood = Mood.TITLE
 
 func _ready() -> void:
 	var bus := GameSettings.BUS_MUSIC if AudioServer.get_bus_index(GameSettings.BUS_MUSIC) != -1 else &"Master"
+	_tracks = _load_tracks()
+	if not _tracks.is_empty():
+		_track_player = AudioStreamPlayer.new()
+		_track_player.name = "Track"
+		_track_player.bus = bus
+		_track_player.volume_db = track_db_for(_mood)
+		_track_player.finished.connect(_play_next_track)
+		add_child(_track_player)
+		play_track(0)
+		return
 	var streams := {
 		PAD: _load_or(PAD, _synth_pad),
 		BASS: _load_or(BASS, _synth_bass),
@@ -84,10 +111,132 @@ static func db_for(mood: Mood, layer: StringName) -> float:
 		return SILENT_DB
 	return float(LAYER_DB[layer]) + linear_to_db(gain)
 
+static func track_db_for(mood: Mood) -> float:
+	return TRACK_DB + linear_to_db(maxf(float(TRACK_MIX.get(mood, 1.0)), 0.001))
+
+func track_count() -> int:
+	return _tracks.size()
+
+func track_index() -> int:
+	return _track_index
+
+## Legt Song i auf (umlaufend); der Plattenwechsel von außen.
+func play_track(index: int) -> void:
+	if _tracks.is_empty():
+		return
+	_track_index = posmod(index, _tracks.size())
+	_track_player.stream = _tracks[_track_index]
+	_track_player.play()
+
+func _play_next_track() -> void:
+	play_track(next_track(_track_index, _tracks.size(), disabled))
+
+## Der nächste eingeschaltete Song nach current, von links nach rechts im Kreis; sind alle
+## anderen aus, bleibt es bei current.
+static func next_track(current: int, count: int, off: Array[int]) -> int:
+	if count <= 0:
+		return 0
+	for step in range(1, count + 1):
+		var i := posmod(current + step, count)
+		if not off.has(i):
+			return i
+	return current
+
+func is_enabled(index: int) -> bool:
+	return not disabled.has(index)
+
+## Schaltet Song i an oder aus. Der letzte eingeschaltete bleibt an; wird der laufende
+## ausgeschaltet, kommt sofort der nächste.
+func toggle_enabled(index: int) -> void:
+	if index < 0 or index >= _tracks.size():
+		return
+	if disabled.has(index):
+		disabled.erase(index)
+		return
+	if disabled.size() + 1 >= _tracks.size():
+		return
+	disabled.append(index)
+	if index == _track_index:
+		play_track(next_track(index, _tracks.size(), disabled))
+
+## Spielt Song i sofort, sofern er eingeschaltet ist.
+func jump_to(index: int) -> void:
+	if index >= 0 and index < _tracks.size() and is_enabled(index):
+		play_track(index)
+
+## Die abgeschalteten Songs als Dateinamen (so übersteht die Wahl neue Songs im Ordner).
+func disabled_files() -> PackedStringArray:
+	var files := track_files()
+	var out := PackedStringArray()
+	for i in disabled:
+		if i < files.size():
+			out.append(files[i])
+	return out
+
+func set_disabled_files(files: PackedStringArray) -> void:
+	var all := track_files()
+	disabled.clear()
+	for file_name in files:
+		var i := all.find(file_name)
+		if i >= 0 and i < _tracks.size() and not disabled.has(i) and disabled.size() + 1 < _tracks.size():
+			disabled.append(i)
+	if disabled.has(_track_index):
+		play_track(next_track(_track_index, _tracks.size(), disabled))
+
+func _fade_track(mood: Mood, time: float) -> void:
+	if _track_fade != null and _track_fade.is_valid():
+		_track_fade.kill()
+	if time <= 0.0:
+		_track_player.volume_db = track_db_for(mood)
+		return
+	_track_fade = create_tween()
+	_track_fade.tween_property(_track_player, "volume_db", track_db_for(mood), time)
+
+## Jede Audiodatei im Song-Ordner, nach Namen sortiert; MP3 ist hier erlaubt,
+## ein ganzer Song läuft aus und der nächste beginnt.
+static func _load_tracks() -> Array[AudioStream]:
+	var found: Array[AudioStream] = []
+	for file_name in track_files():
+		var stream: AudioStream = load(TRACK_DIR + file_name)
+		if stream != null:
+			found.append(stream)
+	return found
+
+static func track_files() -> Array[String]:
+	var out: Array[String] = []
+	var names := Array(ResourceLoader.list_directory(TRACK_DIR))
+	names.sort()
+	for file_name: String in names:
+		if file_name.get_extension().to_lower() in ["mp3", "ogg", "wav"]:
+			out.append(file_name)
+	return out
+
+## Der Titel aus dem Dateinamen: „01_neon_lounge.mp3“ → „Neon Lounge“.
+static func title_of(file_name: String) -> String:
+	var words := Array(file_name.get_basename().split("_"))
+	if not words.is_empty() and String(words[0]).is_valid_int():
+		words.pop_front()
+	return " ".join(words.map(func(w: String) -> String: return w.capitalize()))
+
+func track_names() -> Array[String]:
+	var out: Array[String] = []
+	for file_name in track_files():
+		out.append(title_of(file_name))
+	return out.slice(0, _tracks.size())
+
+func is_playing_track() -> bool:
+	return _track_player != null and _track_player.playing
+
 ## Die Phase wechselt: jede Schicht blendet über EINEN Takt - beginnend an der
 ## nächsten Taktgrenze. Idempotent, darf also je Bild gefragt werden.
 func set_mood(mood: Mood) -> void:
-	if mood == _mood or _players.is_empty():
+	if mood == _mood:
+		return
+	if _track_player != null:
+		_mood = mood
+		_fade_track(mood, TRACK_FADE)
+		return
+	if _players.is_empty():
 		return
 	_mood = mood
 	var delay := _time_to_next_bar()
@@ -101,6 +250,8 @@ func set_mood(mood: Mood) -> void:
 ## Harter Weg (Laufwechsel): kein Warten, keine Blende.
 func apply_hard(mood: Mood) -> void:
 	_mood = mood
+	if _track_player != null:
+		_fade_track(mood, 0.0)
 	for layer: StringName in LAYERS:
 		_kill_fade(layer)
 		if _players.has(layer):

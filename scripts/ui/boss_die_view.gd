@@ -1,15 +1,19 @@
 class_name BossDieView
 extends Control
-## Der BOSS-WÜRFEL des Blocks als Netz auf der Hub-Startseite: alle sechs Seiten als Zellen,
-## darunter die Augensumme und die Seele. Reine Anzeige aus GameRun.boss_die_state();
-## eine überfahrene Zelle nennt ihre Seite.
+## Die BOSS-PRÄMIE des Blocks als Netz auf der Hub-Startseite: alle sechs Seiten als Zellen,
+## darunter Stempel-Stand, Augensumme und die Seele. Reine Anzeige aus
+## GameRun.boss_die_state(); eine überfahrene Zelle nennt ihre Seite.
 
-const TITLE := "Boss-Würfel"
+const TITLE := "Boss-Prämie"
+const SUBTITLE := "Gehört dir nach der Boss-Runde"
 const SUM_TEXT := "Summe %d"
-const NO_SOUL := "Die Seele bringt die Boss-Runde."
-const TITLE_UNITS := 2.5
-const LINE_UNITS := 2.5
-const HINT_UNITS := 2.1
+const PROGRESS_TEXT := "%d von %d Stempeln · Summe %d"
+const NO_SOUL := "Seele: wählst du in der Boss-Runde"
+const TITLE_UNITS := 2.4
+const LINE_UNITS := 2.0
+const HINT_UNITS := 1.8
+## Saum einer schon gestempelten Seite.
+const STAMPED_RIM := Color("#ffd319")
 const PAD_UNITS := 1.2
 ## Dauer des Aufblitzens einer frisch belegten Seite (s).
 const FLASH_TIME := 0.9
@@ -23,6 +27,7 @@ var _origin := Vector2.ZERO
 var _flash: Dictionary = {}
 var _hover := -1
 var _title: Label
+var _sub: Label
 var _sum: Label
 var _soul: Label
 var _hint: Label
@@ -31,6 +36,8 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_PASS
 	_title = _line("Title", TITLE_UNITS, CasinoStyle.DEAL_TEXT)
 	_title.text = TITLE
+	_sub = _line("Subtitle", HINT_UNITS, CasinoStyle.DEAL_MUTED)
+	_sub.text = SUBTITLE
 	_sum = _line("Sum", LINE_UNITS, CasinoStyle.DEAL_TEXT)
 	_soul = _line("Soul", LINE_UNITS, CasinoStyle.DEAL_MUTED)
 	_hint = _line("Hint", HINT_UNITS, CasinoStyle.DEAL_MUTED)
@@ -69,6 +76,19 @@ func faces() -> Array:
 
 func sum_text() -> String:
 	return SUM_TEXT % int(state.get("sum", 0))
+
+## "2 von 5 Stempeln · Summe 17".
+func progress_text() -> String:
+	return PROGRESS_TEXT % [int(state.get("stamps", 0)), int(state.get("stamp_slots", GameRun.GOAL_BLOCK - 1)),
+		int(state.get("sum", 0))]
+
+## Ob eine Seite schon einen Stempel trägt (mehr als die nackte 1).
+func stamped(face: int) -> bool:
+	if face < 0 or face >= faces().size():
+		return false
+	var entry: Dictionary = faces()[face]
+	return int(entry.get("value", 1)) != 1 or String(entry.get("material", "")) != "" \
+		or String(entry.get("rune", "")) != "" or bool(entry.get("doped", false))
 
 func soul_text() -> String:
 	var essence := Essence.by_id(String(state.get("soul", "")))
@@ -138,8 +158,9 @@ func _rebuild() -> void:
 	var line_h := u * LINE_UNITS * 1.5
 	var hint_h := u * HINT_UNITS * 1.5
 	_place(_title, Rect2(0.0, 0.0, size.x, title_h), TITLE_UNITS)
-	var net_box := Rect2(pad, title_h, maxf(size.x - pad * 2.0, 1.0),
-		maxf(size.y - title_h - line_h * 2.0 - hint_h - pad, 1.0))
+	_place(_sub, Rect2(0.0, title_h, size.x, hint_h), HINT_UNITS)
+	var net_box := Rect2(pad, title_h + hint_h + pad * 0.5, maxf(size.x - pad * 2.0, 1.0),
+		maxf(size.y - title_h - line_h * 2.0 - hint_h * 2.0 - pad * 1.5, 1.0))
 	_cell = DieNetView.cell_for(net_box.size)
 	var span := DieNetView.net_size(_cell)
 	_origin = net_box.position + (net_box.size - span) * 0.5
@@ -147,7 +168,7 @@ func _rebuild() -> void:
 	_place(_sum, Rect2(0.0, below, size.x, line_h), LINE_UNITS)
 	_place(_soul, Rect2(0.0, below + line_h, size.x, line_h), LINE_UNITS)
 	_place(_hint, Rect2(0.0, below + line_h * 2.0, size.x, hint_h), HINT_UNITS)
-	_sum.text = sum_text()
+	_sum.text = progress_text()
 	_soul.text = soul_text()
 	var essence := Essence.by_id(String(state.get("soul", "")))
 	_soul.modulate = Essence.glow_for(essence.id).clamp() if essence != null else CasinoStyle.DEAL_MUTED
@@ -195,7 +216,12 @@ func _process(delta: float) -> void:
 			_flash.erase(f)
 
 func _draw() -> void:
-	if _cell <= 1.0 or _hover < 0:
+	if _cell <= 1.0:
 		return
 	var line := maxf(1.5, unit_px * 0.25)
+	for f in faces().size():
+		if stamped(f):
+			draw_rect(cell_rect(f).grow(line * 0.5), Color(STAMPED_RIM, 0.75), false, line)
+	if _hover < 0:
+		return
 	draw_rect(cell_rect(_hover).grow(line), CasinoStyle.DEAL_TEXT, false, line)

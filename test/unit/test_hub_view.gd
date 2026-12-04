@@ -135,7 +135,7 @@ func test_settings_menu_entries_emit_their_action_and_close_the_menu() -> void:
 	var box: VBoxContainer = hub.settings_menu.get_node("Box")
 	var wanted := {
 		"Neues Spiel": "new_game_requested",
-		"🏠  Menü": "menu_requested",
+		"Hauptmenü": "menu_requested",
 	}
 	for button: Button in box.get_children():
 		for label: String in wanted:

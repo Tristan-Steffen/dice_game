@@ -23,6 +23,7 @@ const FLASH_TIME := 0.5
 
 ## Einheit in Display-px (der Hub meldet seine).
 var unit_px := 10.0
+var columns := COLUMNS
 var scroll := 0.0
 ## Je Kachel {key, title, text, sub, color, hint} in Reihenfolge.
 var entries: Array[Dictionary] = []
@@ -60,10 +61,10 @@ func tile_height() -> float:
 
 func tile_width() -> float:
 	var gap := unit_px * GAP_UNITS
-	return maxf((size.x - gap * float(COLUMNS - 1)) / float(COLUMNS), 1.0)
+	return maxf((size.x - gap * float(columns - 1)) / float(columns), 1.0)
 
 func rows() -> int:
-	return ceili(float(entries.size()) / float(COLUMNS))
+	return ceili(float(entries.size()) / float(columns))
 
 func content_height() -> float:
 	var n := rows()
@@ -83,8 +84,8 @@ func scroll_by(steps: float) -> bool:
 ## Rechteck der i-ten Kachel in eigenen Koordinaten (vor dem Rollen).
 func tile_rect(index: int) -> Rect2:
 	var gap := unit_px * GAP_UNITS
-	var col := index % COLUMNS
-	var row := index / COLUMNS
+	var col := index % columns
+	var row := index / columns
 	return Rect2(float(col) * (tile_width() + gap), float(row) * (tile_height() + gap),
 		tile_width(), tile_height())
 

@@ -114,31 +114,10 @@ func _place_ghosts() -> void:
 
 func _draw() -> void:
 	draw_rect(board, POUR)
-	# Freistellung nur am Rand der Platine: um die Möbel bleibt die Massefläche.
-	draw_rect(board.grow(-14.0), LACQUER * 0.7, false, 28.0)
-	_draw_stitching()
 	for i in range(comps.size() - _ghosts, comps.size()):
 		_draw_bga(comps[i])
 	_draw_mounts()
 	_draw_silk()
-
-func _draw_stitching() -> void:
-	var inner := board.grow(-58.0)
-	var dim := Color(GOLD.r * 0.6, GOLD.g * 0.6, GOLD.b * 0.6)
-	var spots: Array[Vector2] = []
-	var x := inner.position.x
-	while x <= inner.end.x:
-		spots.append(Vector2(x, inner.position.y))
-		spots.append(Vector2(x, inner.end.y))
-		x += 96.0
-	var y := inner.position.y + 96.0
-	while y < inner.end.y:
-		spots.append(Vector2(inner.position.x, y))
-		spots.append(Vector2(inner.end.x, y))
-		y += 96.0
-	for at in spots:
-		draw_circle(at, 4.5, dim)
-		draw_circle(at, 1.8, HOLE)
 
 func _draw_mounts() -> void:
 	var inner := board.grow(-120.0)

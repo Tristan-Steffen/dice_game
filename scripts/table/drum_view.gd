@@ -1,52 +1,46 @@
 class_name DrumView
 extends Node3D
-## Die WALZE der Werkstatt (Layout A, docs/plan_werkstatt_walze.md): sechs SCHEIBEN entlang
-## Welt-Z (Bild-links → Bild-rechts), Scheibe 1 links. Jede ist ein Vierkant um diese
-## Achse, gemessen an der KURZEN Kartenseite, je Seite die Mulde des Magazin-Trays EINER
-## Sorte (Pack.SHELF_ORDER) samt ihrem Leser; die Karte liegt mit ihrer Langseite längs der Achse. Belegt liegt
-## der Leser ihrer Sorte oben, bündig Y = 0; leer steht sie auf Kante. Die Scheibe trägt
-## keinen Klick. Jeder Leser hat drei Stellungen (POSE_*): flach, bereit, zugegriffen.
+## Die WALZE der Werkstatt als LACK-ROTOR (Spieler-Wahl 2026-12-04, docs/plan_walze_lack_rotor.md):
+## sechs SCHEIBEN entlang Welt-Z (Bild-links → Bild-rechts), Scheibe 1 links. Jede ist ein
+## Vierkant aus Klavierlack um diese Achse, gemessen an der KURZEN Kartenseite, auf allen
+## vier Seiten dieselbe flache Mulde mit Roségold-Einlage; die SORTE sagt allein die
+## LICHTKANTE an der vorderen Oberkante ihrer Seite. Belegt liegt die Seite ihrer Sorte
+## oben, leer die Mulde (EMPTY_ANGLE 0). Die Scheibe trägt keinen Klick. Die Leseköpfe
+## wohnen in der LESEKOPF-LEISTE darüber (DrumReaderBar) und tauchen nur beim Prägen auf.
 
 const SLICES := 6
 ## Eine Vierteldrehung dauert so lange.
 const QUARTER_TIME := 0.25
-## Leer steht die Scheibe auf Kante.
-const EMPTY_ANGLE := PI * 0.25
+## Leer liegt die Mulde oben (Spieler-Wunsch) - keine Scheibe steht mehr auf Kante.
+const EMPTY_ANGLE := 0.0
 ## Die Scheibe ist so lang wie ihre Teilung mal diesem Anteil - länger als die Karte.
 const SLICE_SHARE := 0.97
-## Die drei Stellungen eines Lesers: flach (die Scheibe darf drehen), bereit (die Karte
-## kommt), zugegriffen (die Karte liegt).
-const POSE_REST := 0
-const POSE_READY := 1
-const POSE_LOADED := 2
-const POSE_TIME := 0.22
-const REST_TIME := 0.1
-## Das Rollsiegel rollt beim Lesen so lange hin und ebenso lange zurück.
-const SWEEP_TIME := 0.3
-const LAMP_DIM := 0.3
-const LAMP_ON := 1.7
-const LAMP_FLASH := 3.0
-const FEELERS := 10
-const FEELER_BAR := 0.3
-const FEELER_REACH := 1.1
-const LID_BAR := 0.05
-const LID_OPEN := 0.5
-const ROLLER_R := 0.19
-const BURNER_ARM := 0.36
 ## Luft der Mulde um die Karte (Welt).
 const WELL_AIR := 0.012
-## Das Licht eines Platzes (Dioden, Bandweg) und sein Saum: ohne Karte gedimmt, mit ihr hell.
-const FLOOR_DARK := 0.2
-const FLOOR_LIT := 1.25
-const SEAM_DIM := 0.5
-const SEAM_ON := 0.9
-const BODY_ALBEDO := Color(0.16, 0.155, 0.21)
-const BODY_EMISSION := Color(0.36, 0.38, 0.52)
-const BODY_EMISSION_ENERGY := 0.3
+## Die runden Längskanten: Radius je Kante (0,2 bei Kante 3,88), nie breiter als der Holm.
+const EDGE_ROUND := 0.052
+const EDGE_SEGMENTS := 8
+const LACQUER_SHADER := preload("res://assets/shaders/drum_lacquer.gdshader")
+const GROUND := Color(0.018, 0.019, 0.024)
+const GROUND_EMPTY := Color(0.03, 0.075, 0.09)
+## Die LICHTKANTE: belegt hell, die übrigen Seiten sehr schwach, leer schwach cyan.
+const EDGE_ON := 0.92
+const EDGE_IDLE := 0.1
+const EDGE_EMPTY := 0.35
+const EDGE_FLASH := 1.6
+const EMPTY_TINT := Color(0.38, 0.88, 1.0)
+const LOCKED_TINT := Color(1.0, 0.62, 0.2)
+const WINDOW_EMPTY := 0.3
+const WINDOW_LOCKED := 0.28
+const INLAY_WIDE := 0.022
+## Distanzscheiben und Achse in Stahl, die Scheibe mit feinem cyan Saum.
+const SPACER_SHARE := 0.53
+const SPACER_SEAM := Color(0.3, 0.75, 0.85)
+const AXLE_SHARE := 0.12
+const BEARING_SHARE := 0.22
+const STEEL := Color(0.5, 0.52, 0.57)
 ## Eine GESPERRTE Scheibe (noch nicht freigeschaltet) liegt flach und dunkel unter ihrer
 ## HAUBE; die nächste käufliche nennt darauf ihren Preis.
-const LOCKED_ALBEDO := Color(0.06, 0.06, 0.08)
-const LOCKED_EMISSION_ENERGY := 0.03
 const LOCKED_ANGLE := 0.0
 const HOOD_SHADER := preload("res://assets/shaders/drum_hood.gdshader")
 const HOOD_HEIGHT := 0.07
@@ -63,9 +57,13 @@ const HOOD_PRICE_SHARE := 0.3
 ## Hinter der nächsten: ruhig, dunkel, "GESPERRT" klein und gedämpft.
 const HOOD_CALM_WORD_SHARE := 0.075
 const HOOD_CALM_TEXT := Color(0.3, 0.32, 0.37)
-## STROMLOS (die Prägung der Runde ist verbraucht): Lampen und Körper auf diesen Anteil.
+## STROMLOS (die Prägung der Runde ist verbraucht): Lichtkanten auf diesen Anteil.
 const POWER_OFF := 0.08
 const POWER_TIME := 0.5
+## Die Fahrten der Leseköpfe beim Prägen.
+const HEAD_RISE_TIME := 0.3
+const HEAD_LAY_TIME := 0.18
+const HEAD_SINK_TIME := 0.3
 
 ## Der STROM der Übertragung läuft über die Scheiben von 1 nach rechts: eine additive
 ## Ebene in Kartengröße, knapp über der liegenden Karte.
@@ -74,21 +72,19 @@ const LIGHT_ALPHA := 0.30
 const LIGHT_ENERGY := 1.25
 const LIGHT_RISE := DataCellView.DEPTH * PackDrawerView.CASSETTE_SCALE + 0.02
 ## Der Blitz einer Scheibe, wenn sie verriegelt.
-const FLASH_ENERGY := 1.4
 const FLASH_TIME := 0.3
 
 var _pivots: Array[Node3D] = []
 ## Ziel-Winkel je Scheibe - der Endzustand, nicht der gerade gezeigte.
 var _target: Array[float] = []
 var _tweens: Array[Tween] = []
-var _bodies: Array[StandardMaterial3D] = []
+## Je Scheibe je Seite (Sorten-Rang) Lichtkante und Grund.
+var _edges: Array = []
+var _grounds: Array = []
+var _flash: Array[float] = []
 var _flashes: Array[Tween] = []
-## Je Scheibe ihre vier Leser (nach Sorten-Rang), der Rang der belegten Seite (-1 = leer),
-## die Stellung ihres Lesers und dessen Fahrt.
-var _readers: Array = []
+## Je Scheibe der Rang der belegten Seite (-1 = leer).
 var _rank: Array[int] = []
-var _pose: Array[int] = []
-var _pose_tweens: Array[Tween] = []
 ## Je Scheibe: um wie viel der Spieler die LEERE Scheibe weitergedreht hat (ganze Viertel).
 var _free: Array[float] = []
 var _locked: Array[bool] = []
@@ -105,6 +101,7 @@ var _light: Node3D
 var _light_plane: MeshInstance3D
 var _light_material: StandardMaterial3D
 var _light_ride: Tween
+var _bar: DrumReaderBar
 
 ## Stellt die Walze auf: je Scheibe ihre Mitte AUF dem Glas (Welt, Y = 0), die Kante des
 ## Vierkants (Welt-X und -Y) und die Teilung längs der Achse (Welt-Z).
@@ -117,12 +114,11 @@ func setup(centers: Array[Vector3], side: float, pitch: float) -> void:
 	_pivots.clear()
 	_target.clear()
 	_tweens.clear()
-	_bodies.clear()
+	_edges.clear()
+	_grounds.clear()
+	_flash.clear()
 	_flashes.clear()
-	_readers.clear()
 	_rank.clear()
-	_pose.clear()
-	_pose_tweens.clear()
 	_free.clear()
 	_locked.clear()
 	_lock_known = false
@@ -131,26 +127,32 @@ func setup(centers: Array[Vector3], side: float, pitch: float) -> void:
 	_hood_key = ""
 	_light = null
 	_light_ride = null
+	_bar = null
 	_side = side
 	_pitch = pitch
+	var lacquer := ShaderMaterial.new()
+	lacquer.shader = LACQUER_SHADER
+	var length := pitch * SLICE_SHARE
+	var body := _body_mesh(side, length)
 	for i in centers.size():
 		var pivot := Node3D.new()
 		pivot.name = "Scheibe%d" % (i + 1)
 		add_child(pivot)
 		pivot.global_position = centers[i] + Vector3.DOWN * side * 0.5
-		_readers.append(_build_slice(pivot, side, pitch * SLICE_SHARE))
+		_build_slice(pivot, body, lacquer, side, length)
 		_pivots.append(pivot)
 		_rank.append(-1)
-		_pose.append(POSE_REST)
-		_pose_tweens.append(null)
 		_target.append(EMPTY_ANGLE)
 		_free.append(0.0)
 		_locked.append(false)
-		_hoods.append(_build_hood(i, centers[i], side, pitch * SLICE_SHARE))
+		_flash.append(0.0)
+		_hoods.append(_build_hood(i, centers[i], side, length))
 		_hood_tweens.append(null)
 		_tweens.append(null)
 		_flashes.append(null)
 		pivot.rotation.z = EMPTY_ANGLE
+		_write_faces(i)
+	_build_spacers(centers, side, pitch)
 	_ensure_light()
 
 func _same_geometry(centers: Array[Vector3], side: float, pitch: float) -> bool:
@@ -166,7 +168,7 @@ func _same_geometry(centers: Array[Vector3], side: float, pitch: float) -> bool:
 static func face_angle(rank: int) -> float:
 	return float(posmod(rank, 4)) * PI * 0.5
 
-## Der Winkel für eine Scheibe: belegt die Seite ihrer Sorte, leer auf Kante.
+## Der Winkel für eine Scheibe: belegt die Seite ihrer Sorte, leer die Mulde oben.
 static func angle_for(pack: Pack) -> float:
 	return EMPTY_ANGLE if pack == null else face_angle(Pack.shelf_rank(pack))
 
@@ -175,11 +177,14 @@ static func angle_for(pack: Pack) -> float:
 func seat(packs: Array) -> void:
 	for i in _pivots.size():
 		var pack: Pack = packs[i] if i < packs.size() else null
+		var rank := -1 if pack == null else Pack.shelf_rank(pack)
 		var want := _rest_angle(i) if pack == null else angle_for(pack)
-		if is_equal_approx(_target[i], want):
+		if is_equal_approx(_target[i], want) and rank == _rank[i]:
+			continue
+		_set_rank(i, rank)
+		if is_equal_approx(_target[i], want) and is_zero_approx(_free[i]):
 			continue
 		_target[i] = want
-		_set_rank(i, -1 if pack == null else Pack.shelf_rank(pack), false)
 		_drop_spin(i)
 		_turn(i, want)
 
@@ -188,22 +193,31 @@ func seat_hard(packs: Array) -> void:
 	for i in _pivots.size():
 		var pack: Pack = packs[i] if i < packs.size() else null
 		_target[i] = _rest_angle(i) if pack == null else angle_for(pack)
-		_set_rank(i, -1 if pack == null else Pack.shelf_rank(pack), true)
+		_set_rank(i, -1 if pack == null else Pack.shelf_rank(pack))
 		_free[i] = 0.0
 		_kill(i)
 		_pivots[i].rotation.z = _target[i]
+
+func rank_of(index: int) -> int:
+	return _rank[index] if index >= 0 and index < _rank.size() else -1
+
+func _set_rank(index: int, rank: int) -> void:
+	if _rank[index] == rank:
+		return
+	_rank[index] = rank
+	_write_faces(index)
 
 # --- Das freie Drehen der leeren Scheibe -------------------------------------------------------
 
 func side() -> float:
 	return _side
 
-## Nur eine LEERE Scheibe läßt sich von Hand drehen - reine Anzeige, die Kante bleibt ihre Ruhe.
+## Nur eine LEERE Scheibe läßt sich von Hand drehen - reine Anzeige, die Mulde oben bleibt ihre Ruhe.
 func spinnable(index: int) -> bool:
 	return index >= 0 and index < _pivots.size() and _rank[index] == -1 \
 		and not _locked[index] and is_equal_approx(_target[index], EMPTY_ANGLE)
 
-## Leer steht eine Scheibe auf Kante - gesperrt liegt sie flach unter ihrer Haube.
+## Leer liegt eine Scheibe mit der Mulde oben - gesperrt ebenso, unter ihrer Haube.
 func _rest_angle(index: int) -> float:
 	return LOCKED_ANGLE if _locked[index] else EMPTY_ANGLE
 
@@ -217,7 +231,7 @@ func set_lock_state(open: int, price := 0, payable := false) -> void:
 		var locked := i >= open
 		if _locked[i] != locked:
 			_locked[i] = locked
-			_write_body(i)
+			_write_faces(i)
 			_ride_hood(i, locked, hard)
 			if _rank[i] < 0:
 				_free[i] = 0.0
@@ -326,38 +340,22 @@ func _ride_hood(index: int, locked: bool, hard: bool) -> void:
 		hood.visible = false
 		hood.position = home)
 
-func _write_body(index: int) -> void:
-	var material := _bodies[index]
-	material.albedo_color = LOCKED_ALBEDO if _locked[index] else BODY_ALBEDO
-	material.emission_energy_multiplier = _body_energy(index)
-	# Unter der Haube ragte sonst ein Leser durch die Platte.
-	for child in _pivots[index].get_children():
-		if String(child.name).begins_with("Leser_"):
-			(child as Node3D).visible = not _locked[index]
 
-func _body_energy(index: int) -> float:
-	return LOCKED_EMISSION_ENERGY if _locked[index] else BODY_EMISSION_ENERGY * _power
+func locked(index: int) -> bool:
+	return index >= 0 and index < _locked.size() and _locked[index]
 
 # --- STROM: nach der Prägung der Runde steht die Walze dunkel ---------------------------------
 
 func powered() -> bool:
 	return _powered
 
-## Der EINE Schreiber des Stroms. Aus: Lampen und Körper dunkel, bereitstehende Leser legen
-## sich flach (zugegriffene halten ihre Karte). Idempotent, je Bild gefragt.
+## Der EINE Schreiber des Stroms. Aus: die Lichtkanten dimmen. Idempotent, je Bild gefragt.
 func set_powered(on: bool, hard := false) -> void:
 	if _powered == on:
 		return
 	_powered = on
 	_kill_tween(_power_tween)
 	_power_tween = null
-	for i in _pose.size():
-		if _rank[i] < 0:
-			continue
-		if not on and _pose[i] == POSE_READY:
-			_pose_to(i, POSE_REST, 0.0 if hard else REST_TIME)
-		elif on and _pose[i] == POSE_REST:
-			_pose_to(i, POSE_READY, 0.0 if hard else POSE_TIME)
 	var want := 1.0 if on else POWER_OFF
 	if hard or not is_inside_tree():
 		_write_power(want)
@@ -367,19 +365,49 @@ func set_powered(on: bool, hard := false) -> void:
 
 func _write_power(share: float) -> void:
 	_power = share
-	for i in _readers.size():
-		_bodies[i].emission_energy_multiplier = _body_energy(i)
-		var faces: Array = _readers[i]
-		for rank in faces.size():
-			var pose := _pose[i] if rank == _rank[i] else POSE_REST
-			for lamp: Dictionary in faces[rank]["lamps"]:
-				(lamp["material"] as StandardMaterial3D).albedo_color = _lamp_color(lamp, pose)
+	for i in _pivots.size():
+		_write_faces(i)
 
-func _lamp_color(lamp: Dictionary, pose: int) -> Color:
-	return _lit(lamp["tint"], float((lamp["energies"] as Array)[pose]) * _power)
+## Die Farbe einer Seite: ihre Sortenfarbe.
+static func rank_tint(rank: int) -> Color:
+	return PackDrawerView.COLORS.get(Pack.SHELF_ORDER[posmod(rank, 4)], Color.WHITE)
 
-func locked(index: int) -> bool:
-	return index >= 0 and index < _locked.size() and _locked[index]
+## Die Lichtkante der Seite rank auf Scheibe index (die Farbe ist das Licht).
+func edge_color(index: int, rank: int) -> Color:
+	return ((_edges[index] as Array)[rank] as StandardMaterial3D).albedo_color
+
+func ground_color(index: int, rank: int) -> Color:
+	return ((_grounds[index] as Array)[rank] as StandardMaterial3D).albedo_color
+
+## Der EINE Schreiber des Lichts einer Scheibe: Lichtkanten, Grund und ihr Fenster in der
+## Leiste, aus Rang, Sperre, Strom und Blitz.
+func _write_faces(index: int) -> void:
+	if index < 0 or index >= _edges.size():
+		return
+	var rank := _rank[index]
+	var empty := rank < 0 and not _locked[index]
+	for face in 4:
+		var tint := EMPTY_TINT if empty else rank_tint(face)
+		var energy := 0.0
+		if not _locked[index]:
+			if empty:
+				energy = EDGE_EMPTY
+			else:
+				energy = EDGE_ON if face == rank else EDGE_IDLE
+			energy = energy * _power + (_flash[index] * EDGE_FLASH if face == rank else 0.0)
+		((_edges[index] as Array)[face] as StandardMaterial3D).albedo_color = _lit(tint, energy)
+		((_grounds[index] as Array)[face] as StandardMaterial3D).albedo_color = \
+			GROUND_EMPTY if empty else GROUND
+	if _bar == null:
+		return
+	var window := Color.BLACK
+	if _locked[index]:
+		window = _lit(LOCKED_TINT, WINDOW_LOCKED)
+	elif rank < 0:
+		window = _lit(EMPTY_TINT, WINDOW_EMPTY * _power)
+	else:
+		window = _lit(rank_tint(rank), EDGE_ON * _power + _flash[index])
+	_bar.set_window(index, window)
 
 ## Das Rad: um ganze Viertel weiter.
 func spin_by(index: int, quarters: int) -> void:
@@ -418,6 +446,7 @@ func turning(index: int) -> bool:
 	return index >= 0 and index < _tweens.size() and _tweens[index] != null \
 		and _tweens[index].is_valid() and _tweens[index].is_running()
 
+
 ## Wo eine Karte auf Scheibe index liegt: ihre Mitte auf der Oberseite (Y = 0).
 func top_point(index: int) -> Vector3:
 	if index < 0 or index >= _pivots.size():
@@ -427,6 +456,7 @@ func top_point(index: int) -> Vector3:
 ## Wo die Karte auf Scheibe index liegt: in der Halterung ihrer Mulde.
 func seat_point(index: int) -> Vector3:
 	return top_point(index) - Vector3.UP * card_sink(_side)
+
 
 # --- DIE ÜBERTRAGUNG ----------------------------------------------------------
 
@@ -485,18 +515,94 @@ func attach_to_light(rider: Node3D) -> void:
 		rider.get_parent().remove_child(rider)
 	_light.add_child(rider)
 
-## Die Scheibe index blitzt auf (sie verriegelt).
+
+## Die Scheibe index blitzt auf (sie verriegelt): ihre Lichtkante und ihr Fenster.
 func flash(index: int) -> void:
-	if index < 0 or index >= _bodies.size():
+	if index < 0 or index >= _pivots.size():
 		return
-	var material := _bodies[index]
 	_kill_tween(_flashes[index])
-	material.emission_energy_multiplier = FLASH_ENERGY
+	_flashes[index] = null
+	if not is_inside_tree():
+		return
 	var tween := create_tween()
 	_flashes[index] = tween
-	tween.tween_property(material, "emission_energy_multiplier", _body_energy(index),
-		FLASH_TIME)
-	_pulse_reader(index)
+	tween.tween_method(func(share: float) -> void:
+		_flash[index] = share
+		_write_faces(index), 1.0, 0.0, FLASH_TIME)
+
+func flash_share(index: int) -> float:
+	return _flash[index] if index >= 0 and index < _flash.size() else 0.0
+
+# --- DIE LESEKOPF-LEISTE ---------------------------------------------------------------------
+
+## Stellt die Leiste ins Band der Nummern: center = ihre Mitte auf dem Glas, half = halbe
+## Ausdehnung (Welt-X quer, Welt-Z längs). Idempotent; nach setup zu rufen.
+func setup_bar(center: Vector3, half: Vector2) -> void:
+	if _pivots.is_empty():
+		return
+	if _bar == null or not is_instance_valid(_bar):
+		_bar = DrumReaderBar.new()
+		_bar.name = "Leseleiste"
+		add_child(_bar)
+	_bar.global_position = Vector3(center.x, 0.0, center.z)
+	var zs: Array[float] = []
+	for i in _pivots.size():
+		zs.append(top_point(i).z - center.z)
+	var across := _side / (1.0 + WorkshopView.DRUM_SIDE_AIR)
+	var card_len := _pitch * SLICE_SHARE / (1.0 + WorkshopView.DRUM_AIR)
+	# Das Scharnier sitzt im Schlitz der Leiste; der Arm reicht aufs hintere Drittel der Karte.
+	var hinge_x := center.x - half.x + DrumReaderBar.SLOT_INSET + DrumReaderBar.SLOT_WIDTH * 0.5
+	var reach := hinge_x - (top_point(0).x + across / 6.0)
+	_bar.setup(half, zs, maxf(reach, DrumReaderBar.BLADE_REACH), card_len * 0.55,
+		LIGHT_RISE + 0.01)
+	for i in _pivots.size():
+		_write_faces(i)
+
+func reader_bar() -> DrumReaderBar:
+	return _bar if _bar != null and is_instance_valid(_bar) else null
+
+func head_state(index: int) -> int:
+	return reader_bar().head_state(index) if reader_bar() != null else DrumReaderBar.HEAD_SUNK
+
+## VOR-TAKT: die Köpfe aller belegten Scheiben steigen aus der Leiste, die LED schwach in
+## der Sortenfarbe. Leere und gesperrte bleiben versenkt.
+func raise_heads(time := HEAD_RISE_TIME) -> void:
+	var bar := reader_bar()
+	if bar == null:
+		return
+	for i in _pivots.size():
+		if _rank[i] < 0 or _locked[i]:
+			continue
+		bar.set_tint(i, rank_tint(_rank[i]))
+		bar.drive(i, DrumReaderBar.HEAD_UP, time)
+
+## Die Scheibe verriegelt: ihr Kopf klappt flach auf die Karte, die LED hell.
+func lay_head(index: int, time := HEAD_LAY_TIME) -> void:
+	var bar := reader_bar()
+	if bar == null or index < 0 or index >= _pivots.size() or _rank[index] < 0:
+		return
+	bar.set_tint(index, rank_tint(_rank[index]))
+	bar.drive(index, DrumReaderBar.HEAD_READ, time)
+
+## Der Strom ist da: der Kopf liest und richtet sich wieder auf.
+func read_head(index: int) -> void:
+	var bar := reader_bar()
+	if bar != null and index >= 0 and index < _pivots.size() \
+			and bar.head_state(index) != DrumReaderBar.HEAD_SUNK:
+		bar.read(index)
+
+## Alle Köpfe versinken in die Leiste.
+func sink_heads(time := HEAD_SINK_TIME) -> void:
+	var bar := reader_bar()
+	if bar == null:
+		return
+	for i in bar.heads():
+		bar.drive(i, DrumReaderBar.HEAD_SUNK, time)
+
+## Der harte Weg: alle Köpfe versenkt und unsichtbar.
+func heads_hard() -> void:
+	if reader_bar() != null:
+		_bar.settle_hard()
 
 func _ensure_light() -> void:
 	if _light != null and is_instance_valid(_light):
@@ -550,86 +656,8 @@ func _kill(index: int) -> void:
 		_tweens[index].kill()
 	_tweens[index] = null
 
-## Der Vierkant samt seinen vier Leser-Seiten: Seite k liegt oben bei face_angle(k).
-func _build_slice(pivot: Node3D, side: float, thickness: float) -> Array:
-	var body := MeshInstance3D.new()
-	body.name = "Koerper"
-	var box := BoxMesh.new()
-	var wall := well_depth(side)
-	box.size = Vector3(side - wall * 2.0, side - wall * 2.0, thickness)
-	body.mesh = box
-	var material := StandardMaterial3D.new()
-	material.albedo_color = BODY_ALBEDO
-	material.metallic = 0.4
-	material.roughness = 0.5
-	material.emission_enabled = true
-	material.emission = BODY_EMISSION
-	material.emission_energy_multiplier = BODY_EMISSION_ENERGY
-	body.material_override = material
-	_bodies.append(material)
-	pivot.add_child(body)
-	for x: float in [-1.0, 1.0]:
-		for y: float in [-1.0, 1.0]:
-			_part(pivot, "Holm", Vector3(wall, wall, thickness),
-				Vector3(x * (side - wall) * 0.5, y * (side - wall) * 0.5, 0.0), material)
-	var readers: Array = []
-	for rank in Pack.SHELF_ORDER.size():
-		var shelf: String = Pack.SHELF_ORDER[rank]
-		var face := Node3D.new()
-		face.name = "Leser_%s" % shelf
-		# Rückwärts gedreht: die Pivot-Drehung um face_angle bringt sie nach oben.
-		face.basis = Basis(Vector3.BACK, -face_angle(rank))
-		pivot.add_child(face)
-		readers.append(_build_reader(face, shelf, side, thickness))
-	return readers
 
-## Der LESER einer Seite (Spieler-Wahl 2026-11-19 aus Blender-Entwürfen,
-## tools/blender_drum_readers.py): FÜHLHEBEL (Lochkarte), KLAPPE (Kassette), ROLLSIEGEL
-## (Tontafel), BRENNER (Service-Modul). Kopf der Karte = -Z der Seite. Feste Teile bleiben
-## im Drehkreis (clear_height); was höher ragt, ist ein MOVER und liegt in POSE_REST flach.
-func _build_reader(face: Node3D, shelf: String, side: float, thickness: float) -> Dictionary:
-	var tint: Color = PackDrawerView.COLORS.get(shelf, Color.WHITE)
-	var reader := {"movers": [], "lamps": []}
-	var top := side * 0.5
-	var across := side / (1.0 + WorkshopView.DRUM_SIDE_AIR)
-	var length := thickness / (1.0 + WorkshopView.DRUM_AIR)
-	var k := across / DataCellView.WIDTH if DataCellView.WIDTH > 0.0 else 1.0
-	var edge := length * 0.5 + (thickness - length) * 0.25
-	var rank: int = Pack.SHELF_ORDER.find(shelf)
-	var sink := card_sink(side)
-	_build_bed(face, reader, rank, tint, top, side, length, thickness, k)
-	match DataCellView.carrier_of(shelf):
-		DataCellView.CARRIER_PUNCH:
-			_build_feelers(face, reader, tint, top, across, edge, k, sink)
-		DataCellView.CARRIER_CASSETTE:
-			_build_lid(face, reader, tint, top, across, length, edge, k, sink)
-		DataCellView.CARRIER_STONE:
-			_build_roller(face, reader, tint, top, across, length, edge, k, sink)
-		_:
-			_build_burner(face, reader, tint, top, across, length, edge, k)
-	return reader
-
-## Das BETT einer Seite IST die Mulde ihres Magazin-Trays: Saum, Boden und Halterung des
-## Geräts, ohne Wandauskleidung - die Wände sind Holme und Stirnwände der Scheibe.
-func _build_bed(face: Node3D, reader: Dictionary, rank: int, tint: Color, top: float,
-		side: float, length: float, thickness: float, k: float) -> void:
-	var well := well_depth(side)
-	var inner := Vector2(length * 0.5 + WELL_AIR, side * 0.5 - well)
-	var bay := Node3D.new()
-	bay.name = "Mulde"
-	bay.position.y = top - well
-	face.add_child(bay)
-	var size := Vector2(inner.y, inner.x) * 2.0
-	ShelfStackView.build_bay(bay, size, _lamp(reader, tint, [SEAM_DIM, SEAM_ON, SEAM_ON]), k,
-		null, MagazinTrayDress.floor_material(rank), false)
-	var light: StandardMaterial3D = null
-	if rank == MagazinTrayDress.ZAHL or rank == MagazinTrayDress.MATERIAL:
-		light = _lamp(reader, tint, [FLOOR_DARK, FLOOR_DARK, FLOOR_LIT])
-	if rank == MagazinTrayDress.ZAHL:
-		MagazinTrayDress.build_dots(bay, ShelfStackView.FLOOR_RISE, k, light)
-	MagazinTrayDress.build_holder(bay, rank, size, ShelfStackView.FLOOR_RISE,
-		ShelfStackView.PROUD, k, light, false)
-	_well_frame(face, MagazinTrayDress.inside_material(rank), top, well, inner, thickness)
+# --- Der KÖRPER ------------------------------------------------------------------------------
 
 ## So tief ist die Mulde - und so breit ihre Wand längs der Kanten: tiefer brächen die
 ## Mulden zweier Nachbarseiten an der Kante ineinander.
@@ -641,316 +669,182 @@ static func well_depth(side: float) -> float:
 static func card_sink(side: float) -> float:
 	return well_depth(side) - ShelfStackView.PROUD
 
-## Der Rand der Mulde im Grubeninneren ihres Trays: die Stirnwände und ihre Kappen auf den
-## Kanten-Holmen der Scheibe. inner = halbe Öffnung (längs, quer).
-func _well_frame(face: Node3D, rim: Material, top: float, well: float,
-		inner: Vector2, thickness: float) -> void:
-	var deep := thickness * 0.5 - inner.x
-	for z: float in [-1.0, 1.0]:
-		_part(face, "Stirnwand", Vector3(inner.y * 2.0, well, deep),
-			Vector3(0.0, top - well * 0.5, z * (inner.x + deep * 0.5)), rim)
-	var cap := well - 0.01
-	_prints(face, "Randkappe", [_box2(0.0, inner.y + cap * 0.5, thickness, cap),
-		_box2(0.0, -inner.y - cap * 0.5, thickness, cap)], top + 0.002, 1.0, rim)
+## Der Radius der runden Längskanten - er bleibt im Holm neben der Mulde.
+static func edge_radius(side: float) -> float:
+	return minf(side * EDGE_ROUND, well_depth(side) * 0.85)
 
-## Flache Drucke (Karten-Maß) als EIN Körper auf Höhe y; beidseitig, die Wicklung ist gleich.
-func _prints(face: Node3D, part_name: String, polys: Array, y: float, k: float,
-		material: Material) -> void:
+## Wie lang die Mulde längs ist: die Karte samt Luft.
+static func well_length(length: float) -> float:
+	return length / (1.0 + WorkshopView.DRUM_AIR) + WELL_AIR * 2.0
+
+## Der Lack-Vierkant als EIN Netz: runde Längskanten, in der Mitte je Seite die Mulde,
+## an den Enden der volle Querschnitt (er ist die Stirnwand der Mulden).
+func _body_mesh(side: float, length: float) -> ArrayMesh:
+	var r := edge_radius(side)
+	var w := well_depth(side)
+	var wx := side * 0.5 - w
+	var lw := minf(well_length(length), length - 0.02)
+	var full := _profile(side, r, w, wx, false)
+	var notched := _profile(side, r, w, wx, true)
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_extrude(tool, full, -length * 0.5, -lw * 0.5, true, true)
+	_extrude(tool, notched, -lw * 0.5, lw * 0.5, false, false)
+	_extrude(tool, full, lw * 0.5, length * 0.5, true, true)
+	return tool.commit()
+
+## Der Querschnitt gegen den Uhrzeigersinn: je Ecke ein Viertelkreis, je Seite gerade oder
+## mit Mulde. Einträge [Punkt, Normale, glatt].
+static func _profile(side: float, r: float, w: float, wx: float, notched: bool) -> Array:
+	var points: Array = []
+	var c := side * 0.5 - r
+	for k in 4:
+		var turn := Transform2D(float(k) * PI * 0.5, Vector2.ZERO)
+		for j in EDGE_SEGMENTS + 1:
+			var a := float(j) / float(EDGE_SEGMENTS) * PI * 0.5
+			var n := Vector2(cos(a), sin(a))
+			points.append([turn * (Vector2(c, c) + n * r), turn.basis_xform(n), true])
+		if notched:
+			for p: Vector2 in [Vector2(wx, side * 0.5), Vector2(wx, side * 0.5 - w),
+					Vector2(-wx, side * 0.5 - w), Vector2(-wx, side * 0.5)]:
+				points.append([turn * p, turn.basis_xform(Vector2.UP), false])
+	return points
+
+## Wände des Querschnitts von z0 bis z1, auf Wunsch mit Deckeln (Fächer um die Mitte).
+static func _extrude(tool: SurfaceTool, profile: Array, z0: float, z1: float,
+		cap0: bool, cap1: bool) -> void:
+	var count := profile.size()
+	for i in count:
+		var a: Array = profile[i]
+		var b: Array = profile[(i + 1) % count]
+		var pa: Vector2 = a[0]
+		var pb: Vector2 = b[0]
+		if pa.is_equal_approx(pb):
+			continue
+		var edge := (pb - pa).normalized()
+		var flat := Vector2(edge.y, -edge.x)
+		var smooth: bool = a[2] and b[2]
+		var na: Vector2 = a[1] if smooth else flat
+		var nb: Vector2 = b[1] if smooth else flat
+		var va := [Vector3(pa.x, pa.y, z0), Vector3(pb.x, pb.y, z0), Vector3(pb.x, pb.y, z1),
+			Vector3(pa.x, pa.y, z1)]
+		var ns := [Vector3(na.x, na.y, 0.0), Vector3(nb.x, nb.y, 0.0), Vector3(nb.x, nb.y, 0.0),
+			Vector3(na.x, na.y, 0.0)]
+		for k: int in [0, 2, 1, 0, 3, 2]:
+			tool.set_normal(ns[k])
+			tool.add_vertex(va[k])
+	for cap: Array in [[cap0, z0, -1.0], [cap1, z1, 1.0]]:
+		if not cap[0]:
+			continue
+		var z: float = cap[1]
+		var facing: float = cap[2]
+		for i in count:
+			var pa: Vector2 = (profile[i] as Array)[0]
+			var pb: Vector2 = (profile[(i + 1) % count] as Array)[0]
+			var tri := [Vector3(0.0, 0.0, z), Vector3(pa.x, pa.y, z), Vector3(pb.x, pb.y, z)]
+			var order: Array = [0, 1, 2] if facing < 0.0 else [0, 2, 1]
+			for k: int in order:
+				tool.set_normal(Vector3(0.0, 0.0, facing))
+				tool.add_vertex(tri[k])
+
+## Eine Scheibe: der Lack-Körper und je Seite Grund, Einlage und Lichtkante - Seite k
+## liegt oben bei face_angle(k).
+func _build_slice(pivot: Node3D, body: ArrayMesh, lacquer: Material, side: float,
+		length: float) -> void:
+	var node := MeshInstance3D.new()
+	node.name = "Koerper"
+	node.mesh = body
+	node.material_override = lacquer
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	pivot.add_child(node)
+	var r := edge_radius(side)
+	var w := well_depth(side)
+	var wx := side * 0.5 - w
+	var lw := minf(well_length(length), length - 0.02)
+	var top := side * 0.5
+	var rose := DataCellView.neutral_material("Rose")
+	var edges: Array = []
+	var grounds: Array = []
+	for rank in 4:
+		var face := Node3D.new()
+		face.name = "Seite%d" % rank
+		# Rückwärts gedreht: die Pivot-Drehung um face_angle bringt sie nach oben.
+		face.basis = Basis(Vector3.BACK, -face_angle(rank))
+		pivot.add_child(face)
+		var ground := StationParts.lit(GROUND)
+		TableProps.box(face, "Grund", Vector3(wx * 2.0 - 0.004, 0.004, lw - 0.004),
+			Vector3(0.0, top - w + 0.002, 0.0), ground)
+		grounds.append(ground)
+		_build_inlay(face, rose, top, wx, w - r, lw, (length - lw) * 0.5)
+		# Die Lichtkante sitzt auf der vorderen oberen Rundung (Bild-unten, Welt -X).
+		var dir := Vector2(-1.0, 1.0).normalized()
+		var at := Vector2(-(top - r), top - r) + dir * (r - 0.014)
+		var edge := StationParts.lit(Color.BLACK)
+		var strip := TableProps.box(face, "Lichtkante",
+			Vector3(minf(r * 0.9, 0.12), 0.036, lw * 0.92), Vector3(at.x, at.y, 0.0), edge)
+		strip.basis = Basis(Vector3.BACK, PI * 0.25)
+		edges.append(edge)
+	_edges.append(edges)
+	_grounds.append(grounds)
+
+## Die Roségold-Einlage rings um die Mulde, flach auf der Seite.
+func _build_inlay(face: Node3D, material: Material, top: float, wx: float, rim: float,
+		lw: float, end: float) -> void:
+	var wide := clampf(rim - 0.008, 0.008, INLAY_WIDE)
+	var reach := lw * 0.5 + minf(end * 0.55, 0.12)
+	var x_in := wx + 0.004
+	var rects: Array[Rect2] = [
+		Rect2(Vector2(x_in, -reach), Vector2(wide, reach * 2.0)),
+		Rect2(Vector2(-x_in - wide, -reach), Vector2(wide, reach * 2.0)),
+		Rect2(Vector2(-x_in - wide, reach - INLAY_WIDE), Vector2((x_in + wide) * 2.0, INLAY_WIDE)),
+		Rect2(Vector2(-x_in - wide, -reach), Vector2((x_in + wide) * 2.0, INLAY_WIDE))]
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	tool.set_normal(Vector3.UP)
-	for poly: PackedVector2Array in polys:
-		for i in range(1, poly.size() - 1):
-			for j: int in [0, i, i + 1, 0, i + 1, i]:
-				tool.add_vertex(Vector3(poly[j].y * k, y, poly[j].x * k))
+	var y := top + 0.002
+	for rect in rects:
+		var a := Vector3(rect.position.x, y, rect.position.y)
+		var b := Vector3(rect.end.x, y, rect.position.y)
+		var c := Vector3(rect.end.x, y, rect.end.y)
+		var d := Vector3(rect.position.x, y, rect.end.y)
+		for v: Vector3 in [a, b, c, a, c, d]:
+			tool.add_vertex(v)
 	var node := MeshInstance3D.new()
-	node.name = part_name
+	node.name = "Einlage"
 	node.mesh = tool.commit()
 	node.material_override = material
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	face.add_child(node)
 
-static func _box2(x: float, y: float, w: float, h: float) -> PackedVector2Array:
-	return PackedVector2Array([Vector2(x - w * 0.5, y - h * 0.5), Vector2(x + w * 0.5, y - h * 0.5),
-		Vector2(x + w * 0.5, y + h * 0.5), Vector2(x - w * 0.5, y + h * 0.5)])
+## Zwischen den Scheiben je eine Stahl-Distanzscheibe mit cyan Saum, an den Enden die
+## blanke Achse im Lager.
+func _build_spacers(centers: Array[Vector3], side: float, pitch: float) -> void:
+	if centers.is_empty():
+		return
+	var steel := StationParts.steel(STEEL, 0.5)
+	var seam := StationParts.lit(SPACER_SEAM)
+	var gap := pitch * (1.0 - SLICE_SHARE)
+	var axis_y := -side * 0.5
+	for i in range(1, centers.size()):
+		var mid := (centers[i - 1] + centers[i]) * 0.5 + Vector3.UP * axis_y
+		_disc(self, "Distanz%d" % i, side * SPACER_SHARE, gap * 0.9, mid, steel)
+		_disc(self, "Saum%d" % i, side * SPACER_SHARE + 0.012, minf(gap * 0.3, 0.04), mid, seam)
+	var last := centers.size() - 1
+	var stub := pitch * (1.0 - SLICE_SHARE) * 0.5
+	for end: Array in [[centers[0], -1.0], [centers[last], 1.0]]:
+		var at: Vector3 = end[0] + Vector3.UP * axis_y
+		var dir: float = end[1]
+		var face_z := at.z + dir * pitch * SLICE_SHARE * 0.5
+		var wall_z := at.z + dir * pitch * 0.5
+		_disc(self, "Achse%s" % ("L" if dir < 0.0 else "R"), side * AXLE_SHARE,
+			absf(wall_z - face_z) + stub, Vector3(at.x, at.y, (face_z + wall_z) * 0.5), steel)
+		_disc(self, "Lager%s" % ("L" if dir < 0.0 else "R"), side * BEARING_SHARE, 0.05,
+			Vector3(at.x, at.y, wall_z - dir * 0.025), steel)
 
-## So hoch darf ein festes Teil im Abstand x von der Mittellinie über die Seite ragen,
-## ohne aus dem Drehkreis des Vierkants zu treten.
-static func clear_height(side: float, x: float) -> float:
-	var room := side * side * 0.5 - x * x
-	return maxf(sqrt(maxf(room, 0.0)) - side * 0.5, 0.0)
-
-## FÜHLHEBEL: ein Balken am Kopf, zehn gefederte Finger. Liegt die Karte, senken sie sich
-## auf sie; wer ein Loch findet, fällt hinein, und seine Lampe am Balken geht an.
-func _build_feelers(face: Node3D, reader: Dictionary, tint: Color, top: float, across: float,
-		edge: float, k: float, well: float) -> void:
-	var metal := DataCellView.neutral_material("Metall")
-	var dark := DataCellView.neutral_material("Dunkel")
-	var span := across * 0.36
-	_part(face, "Balken", Vector3(span * 2.0 + 0.2, FEELER_BAR, 0.16),
-		Vector3(0.0, top + FEELER_BAR * 0.5, -edge), dark)
-	var hit := _lamp(reader, tint, [LAMP_DIM, LAMP_DIM, LAMP_ON])
-	var miss := _lamp(reader, tint, [LAMP_DIM, LAMP_DIM, LAMP_DIM])
-	var card_top := float(DataCellView.CARRIER_TOPS[DataCellView.CARRIER_PUNCH]) * k - well
-	var pivot_y := FEELER_BAR - 0.05
-	var slice := _pivots.size()
-	for i in FEELERS:
-		var x := (float(i) - float(FEELERS - 1) * 0.5) * span * 2.0 / float(FEELERS - 1)
-		var found := feeler_hits(slice, i)
-		_part(face, "Lampe%d" % i, Vector3(0.1, 0.02, 0.1),
-			Vector3(x, top + FEELER_BAR + 0.01, -edge), hit if found else miss)
-		var finger := Node3D.new()
-		finger.name = "Finger%d" % i
-		finger.position = Vector3(x, top + pivot_y, -edge + 0.06)
-		face.add_child(finger)
-		_part(finger, "Hebel", Vector3(0.035, 0.035, FEELER_REACH),
-			Vector3(0.0, 0.0, FEELER_REACH * 0.5), metal)
-		_part(finger, "Taster", Vector3(0.07, 0.09, 0.07), Vector3(0.0, -0.03, FEELER_REACH),
-			DataCellView.neutral_material("Pad"))
-		var lies := card_top + 0.07 if not found else card_top - 0.08 + 0.07
-		_mover(reader, finger, [_tilt(finger, pivot_y - 0.08), _tilt(finger, pivot_y + 0.2),
-			_tilt(finger, pivot_y - lies)])
-
-## Trifft Finger i der Scheibe ein Loch? Fest je Scheibe, vier von zehn.
-static func feeler_hits(slice: int, finger: int) -> bool:
-	return posmod(finger * 7 + slice * 3, 10) < 4
-
-## Der Finger so geneigt, daß seine Spitze um drop unter dem Drehpunkt liegt.
-func _tilt(finger: Node3D, drop: float) -> Transform3D:
-	var angle := asin(clampf(drop / FEELER_REACH, -1.0, 1.0))
-	return Transform3D(Basis(Vector3.RIGHT, angle), finger.position)
-
-## KLAPPE: ein Klarsicht-Rahmen über dem Deck. In Ruhe liegt er flach auf der Seite, vor
-## der Ankunft steht er offen, über der Kassette schließt er sich und leuchtet.
-func _build_lid(face: Node3D, reader: Dictionary, tint: Color, top: float, across: float,
-		length: float, edge: float, k: float, well: float) -> void:
-	var metal := DataCellView.neutral_material("Metall")
-	_rod(face, "Scharnier", 0.04, across * 0.8, Vector3(0.0, top + 0.05, -edge), metal)
-	var frame := _lamp(reader, tint, [LAMP_DIM, 1.0, LAMP_ON])
-	var lid := Node3D.new()
-	lid.name = "Klappe"
-	face.add_child(lid)
-	var half := across * 0.5 - 0.06
-	var far := length + (edge - length * 0.5)
-	for x: float in [-1.0, 1.0]:
-		_part(lid, "Holm", Vector3(0.07, LID_BAR, far), Vector3(x * half, 0.0, far * 0.5), frame)
-	for z: float in [0.035, far - 0.035]:
-		_part(lid, "Riegel", Vector3(half * 2.0, LID_BAR, 0.07), Vector3(0.0, 0.0, z), frame)
-	_part(lid, "Griff", Vector3(0.6, LID_BAR, 0.08), Vector3(0.0, 0.0, far + 0.03), metal)
-	var glass := MeshInstance3D.new()
-	glass.name = "Glas"
-	var pane := BoxMesh.new()
-	pane.size = Vector3(half * 2.0, 0.01, far)
-	glass.mesh = pane
-	glass.position = Vector3(0.0, 0.0, far * 0.5)
-	glass.material_override = _lid_glass()
-	glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	lid.add_child(glass)
-	var hinge_z := -edge
-	var closed := float(DataCellView.CARRIER_TOPS[DataCellView.CARRIER_CASSETTE]) * k - well \
-		+ 0.06
-	_mover(reader, lid, [
-		Transform3D(Basis.IDENTITY, Vector3(0.0, top + LID_BAR * 0.5, hinge_z)),
-		Transform3D(Basis(Vector3.RIGHT, -LID_OPEN), Vector3(0.0, top + closed, hinge_z)),
-		Transform3D(Basis.IDENTITY, Vector3(0.0, top + closed, hinge_z))])
-
-func _lid_glass() -> StandardMaterial3D:
-	var glass := StandardMaterial3D.new()
-	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	glass.albedo_color = Color(0.75, 0.82, 0.95, 0.07)
-	glass.roughness = 0.05
-	glass.cull_mode = BaseMaterial3D.CULL_DISABLED
-	return glass
-
-## ROLLSIEGEL: eine gravierte Walze. In Ruhe liegt sie flach am Kopf, vor der Ankunft
-## hebt sie sich, auf der Tafel liegt sie auf - und beim Lesen rollt sie über sie hin.
-func _build_roller(face: Node3D, reader: Dictionary, tint: Color, top: float, across: float,
-		length: float, edge: float, k: float, well: float) -> void:
-	var brass := DataCellView.neutral_material("Pad")
-	for x: float in [-1.0, 1.0]:
-		_part(face, "Schiene", Vector3(0.05, 0.035, length),
-			Vector3(x * (across * 0.5 + 0.045), top + 0.0175, 0.0), brass)
-	var roller := Node3D.new()
-	roller.name = "Rollsiegel"
-	face.add_child(roller)
-	var span := across * 0.74
-	_rod(roller, "Stein", ROLLER_R, span, Vector3.ZERO, DataCellView.neutral_material("Kerbe"))
-	_rod(roller, "Achse", 0.04, span + 0.24, Vector3.ZERO, DataCellView.neutral_material("Metall"))
-	var band := _lamp(reader, tint, [LAMP_DIM, 0.8, LAMP_ON])
-	for i in 7:
-		_rod(roller, "Band%d" % i, ROLLER_R + 0.008, 0.05,
-			Vector3((float(i) - 3.0) * span / 7.0, 0.0, 0.0), band)
-	var tablet := float(DataCellView.CARRIER_TOPS[DataCellView.CARRIER_STONE]) * k - well
-	var park := -edge + 0.02
-	var poses := [
-		Transform3D(Basis.IDENTITY, Vector3(0.0, top + ROLLER_R, park)),
-		Transform3D(Basis.IDENTITY, Vector3(0.0, top + tablet + ROLLER_R + 0.12, park)),
-		Transform3D(Basis.IDENTITY, Vector3(0.0, top + tablet + ROLLER_R, -length * 0.5 + 0.5))]
-	var mover := _mover(reader, roller, poses)
-	mover["sweep"] = Transform3D(Basis.IDENTITY,
-		Vector3(0.0, top + tablet + ROLLER_R, length * 0.5 - 0.5))
-
-## BRENNER: eine Steckleiste am Fuß und ein Schwenkarm, dessen Linse über dem Fenster des
-## Chips steht. In Ruhe liegt der Arm quer über der Leiste.
-func _build_burner(face: Node3D, reader: Dictionary, tint: Color, top: float, across: float,
-		_length: float, edge: float, k: float) -> void:
-	var dark := DataCellView.neutral_material("Dunkel")
-	var metal := DataCellView.neutral_material("Metall")
-	var strip := across * 0.8
-	_part(face, "Leiste", Vector3(strip, 0.14, 0.15), Vector3(0.0, top + 0.07, edge), dark)
-	for i in 11:
-		_part(face, "Feder%d" % i, Vector3(0.12, 0.012, 0.1),
-			Vector3((float(i) - 5.0) * 0.085 * k, top + 0.146, edge - 0.02),
-			DataCellView.neutral_material("Pad"))
-	var light := _lamp(reader, tint, [LAMP_DIM, 0.8, LAMP_ON])
-	_part(face, "Leistenlicht", Vector3(strip - 0.2, 0.012, 0.03),
-		Vector3(0.0, top + 0.146, edge + 0.05), light)
-	# Das Chip-Fenster liegt 0,375 quer und 0,3 längs der Kartenmitte (Roh-Maß des Modells).
-	var post := Vector3(0.375 * k, top, edge)
-	_pin(face, "Armfuss", 0.09, BURNER_ARM, post, dark)
-	var arm := Node3D.new()
-	arm.name = "Arm"
-	face.add_child(arm)
-	var reach := edge - 0.3 * k
-	_part(arm, "Ausleger", Vector3(0.12, 0.05, reach), Vector3(0.0, 0.0, -reach * 0.5), metal)
-	_pin(arm, "Kopf", 0.2, 0.07, Vector3(0.0, -0.035, -reach), dark)
-	_pin(arm, "Linse", 0.13, 0.012, Vector3(0.0, 0.035, -reach), light)
-	var at := post + Vector3.UP * BURNER_ARM
-	_mover(reader, arm, [Transform3D(Basis(Vector3.UP, PI * 0.5), at),
-		Transform3D(Basis(Vector3.UP, PI * 0.25), at), Transform3D(Basis.IDENTITY, at)])
-
-## Ein bewegliches Teil mit seinen drei Stellungen; es steht sofort in POSE_REST.
-func _mover(reader: Dictionary, node: Node3D, poses: Array) -> Dictionary:
-	var mover := {"node": node, "poses": poses}
-	node.transform = poses[POSE_REST]
-	(reader["movers"] as Array).append(mover)
-	return mover
-
-## Eine Leuchtfläche des Lesers mit ihrer Helligkeit je Stellung.
-func _lamp(reader: Dictionary, tint: Color, energies: Array) -> StandardMaterial3D:
-	var material := StandardMaterial3D.new()
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.albedo_color = _lit(tint, float(energies[POSE_REST]))
-	(reader["lamps"] as Array).append({"material": material, "tint": tint, "energies": energies})
-	return material
+func _disc(host: Node3D, part: String, radius: float, thick: float, at: Vector3,
+		material: Material) -> void:
+	var node := StationParts.cyl(host, part, radius, maxf(thick, 0.005), at, material, 40)
+	node.rotation.x = PI * 0.5
 
 static func _lit(tint: Color, energy: float) -> Color:
 	return Color(tint.r * energy, tint.g * energy, tint.b * energy, 1.0)
-
-# --- Die Stellungen der Leser ----------------------------------------------------------------
-
-func reader_pose(index: int) -> int:
-	return _pose[index] if index >= 0 and index < _pose.size() else POSE_REST
-
-## Liegt die Karte auf Scheibe index? Dann greift ihr Leser zu (POSE_LOADED), sonst steht
-## er bereit, solange die Scheibe belegt ist. Idempotent; gefragt je Bild.
-func set_loaded(index: int, on: bool) -> void:
-	if index < 0 or index >= _pose.size() or _rank[index] < 0:
-		return
-	var idle := POSE_READY if _powered else POSE_REST
-	_pose_to(index, POSE_LOADED if on else idle, POSE_TIME)
-
-## Der EINE Schreiber der Leser-Stellung: Endzustand zuerst, die Fahrt folgt.
-func _pose_to(index: int, pose: int, time: float, delay := 0.0) -> void:
-	if _pose[index] == pose:
-		return
-	_pose[index] = pose
-	_kill_tween(_pose_tweens[index])
-	_pose_tweens[index] = null
-	var reader := _reader_of(index)
-	if reader.is_empty():
-		return
-	if time <= 0.0 or not is_inside_tree():
-		_pose_hard(reader, pose)
-		return
-	var tween := create_tween().set_parallel(true)
-	_pose_tweens[index] = tween
-	for mover: Dictionary in reader["movers"]:
-		tween.tween_property(mover["node"], "transform", (mover["poses"] as Array)[pose], time) \
-			.set_delay(delay).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	for lamp: Dictionary in reader["lamps"]:
-		tween.tween_property(lamp["material"], "albedo_color", _lamp_color(lamp, pose), time) \
-			.set_delay(delay)
-
-func _pose_hard(reader: Dictionary, pose: int) -> void:
-	for mover: Dictionary in reader["movers"]:
-		(mover["node"] as Node3D).transform = (mover["poses"] as Array)[pose]
-	for lamp: Dictionary in reader["lamps"]:
-		(lamp["material"] as StandardMaterial3D).albedo_color = _lamp_color(lamp, pose)
-
-func _reader_of(index: int) -> Dictionary:
-	if index < 0 or index >= _readers.size() or _rank[index] < 0:
-		return {}
-	return (_readers[index] as Array)[_rank[index]]
-
-## Die Seite der Scheibe wechselt: der alte Leser legt sich flach, der neue steht bereit,
-## sobald die Scheibe gedreht hat.
-func _set_rank(index: int, rank: int, hard: bool) -> void:
-	if _rank[index] == rank:
-		return
-	if _rank[index] >= 0:
-		_pose_to(index, POSE_REST, 0.0 if hard else REST_TIME)
-	_rank[index] = rank
-	_pose[index] = POSE_REST
-	if rank >= 0 and _powered:
-		_pose_to(index, POSE_READY, 0.0 if hard else POSE_TIME, 0.0 if hard else QUARTER_TIME)
-
-## Der Leser LIEST (die Scheibe verriegelt): seine Lampen blitzen, das Rollsiegel rollt
-## einmal über die Tafel und zurück.
-func _pulse_reader(index: int) -> void:
-	var reader := _reader_of(index)
-	if reader.is_empty() or _pose[index] != POSE_LOADED or not is_inside_tree():
-		return
-	_kill_tween(_pose_tweens[index])
-	var tween := create_tween().set_parallel(true)
-	_pose_tweens[index] = tween
-	for lamp: Dictionary in reader["lamps"]:
-		var material: StandardMaterial3D = lamp["material"]
-		material.albedo_color = _lit(lamp["tint"], LAMP_FLASH)
-		tween.tween_property(material, "albedo_color", _lamp_color(lamp, POSE_LOADED),
-			SWEEP_TIME * 2.0)
-	for mover: Dictionary in reader["movers"]:
-		if not mover.has("sweep"):
-			continue
-		var node: Node3D = mover["node"]
-		var home: Transform3D = (mover["poses"] as Array)[POSE_LOADED]
-		tween.tween_property(node, "transform", mover["sweep"], SWEEP_TIME)
-		tween.tween_property(node, "transform", home, SWEEP_TIME).set_delay(SWEEP_TIME)
-
-func _part(face: Node3D, part_name: String, size: Vector3, at: Vector3,
-		material: Material) -> void:
-	TableProps.box(face, part_name, size, at, material)
-
-## Ein liegender Zylinder quer zur Achse (längs X der Seite).
-func _rod(host: Node3D, part_name: String, radius: float, span: float, at: Vector3,
-		material: Material) -> void:
-	var rod := MeshInstance3D.new()
-	rod.name = part_name
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = radius
-	mesh.bottom_radius = radius
-	mesh.height = span
-	mesh.radial_segments = 16
-	mesh.rings = 1
-	rod.mesh = mesh
-	rod.material_override = material
-	rod.rotation = Vector3(0.0, 0.0, PI * 0.5)
-	rod.position = at
-	rod.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	host.add_child(rod)
-
-func _pin(face: Node3D, part_name: String, radius: float, height: float, foot: Vector3,
-		material: Material) -> void:
-	var pin := MeshInstance3D.new()
-	pin.name = part_name
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = radius
-	mesh.bottom_radius = radius
-	mesh.height = height
-	mesh.radial_segments = 12
-	mesh.rings = 1
-	pin.mesh = mesh
-	pin.material_override = material
-	pin.position = foot + Vector3.UP * height * 0.5
-	pin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	face.add_child(pin)

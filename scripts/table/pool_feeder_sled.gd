@@ -1,13 +1,16 @@
 class_name PoolFeederSled
 extends Node3D
 ## Der SCHLITTEN des Vorrats (LADESTREIFEN): je Zeile des Trays eine flache LAMELLE, je Sitz
-## die FASSUNG - ein BETT mit schwachem Lichtgrund, darum ein niedriger Stahl-KRAGEN mit
-## LICHTKANTE obenauf -, in der der Würfel SITZT, und links daneben die SITZ-KACHEL mit der
-## Nummer; Lichtgrund, Lichtkante und Kachel tragen die Farbe des Sitz-Zustands. Hinter der
-## letzten Zeile ebenso viele LEERE Lamellen. Kind des Pool-Trays: er sinkt, rückt vor und
+## die KONTAKTLEISTE - ein BETT mit schwachem Lichtgrund in einer Epoxid-WAND mit Goldrand und
+## Eck-LEDs -, in der der Würfel SITZT; ruht er, schießen je Wandseite drei FEDERKONTAKTE an
+## seine Seiten, und die Innenlippe der Wand (der SPALT) leuchtet. Bett und LEDs tragen die Farbe des Sitz-Zustands. Hinter
+## der letzten Zeile ebenso viele LEERE Lamellen. Kind des Pool-Trays: er sinkt, rückt vor und
 ## steigt mit ihm. Ursprung = Tray-Ursprung, x Bild-oben, z Bild-rechts, y = 0 die Fläche.
 
 enum { LEER, DA, NAECHSTER, GEWAEHLT, ERSATZ, LABOR }
+
+## Die Kontakte schnappen sichtbar zu oder auf (nie beim harten Setzen).
+signal latch_moved(seat_index: int, shut: bool)
 
 const PITCH := DiceTrayView.SPACING.x
 const LAMELLA_DEPTH := 2.8
@@ -17,42 +20,47 @@ const PLATE_BOTTOM := 0.004
 const PLATE_TOP := 0.07
 const LIP_WIDTH := 0.08
 const LIP_TOP := 0.1
-## Das Bett: knapp größer als der Würfelfuß (Kante 1,92).
-const BED_HALF := 0.98
+## Die Würfelseite liegt bei DIE_HALF um die Sitzmitte (Kante 1,92).
+const DIE_HALF := DiceTrayView.DIE_SCALE * DieBuilder.HALF_EXTENT
 const BED_TOP := 0.09
 ## Der Würfel steht so weit über dem Bett - Boden und Bett teilten sonst eine Ebene.
 const SEAT_CLEAR := 0.004
 ## Die Sitzfläche, die das Tray des Vorrats tragen muß (DiceTrayView.seat_floor).
 const SEAT_FLOOR := BED_TOP + SEAT_CLEAR
-const COLLAR_OUT := 1.09
-const COLLAR_TOP := 0.21
-const EDGE_IN := 0.99
-const EDGE_OUT := 1.08
-const EDGE_BOTTOM := 0.214
-const EDGE_TOP := 0.228
+## Die WAND: innen WALL_IN, außen WALL_OUT (die Lippe der Lamelle beginnt bei 1,30).
+const WALL_IN := 1.13
+const WALL_OUT := 1.28
+## Niedrig genug, daß die Federn von der Kamera aus über ihr zu sehen sind.
+const WALL_TOP := 0.34
+const RIM_HEIGHT := 0.02
+## Das Bett füllt die Wand bis auf eine Fuge.
+const BED_HALF := WALL_IN - 0.01
 ## Der Lichtgrund im Bett: ein schwacher Abglanz der Zustandsfarbe.
 const BED_GLOW := 0.28
-## Die Kachel füllt die Lücke zwischen zwei Kragen bis auf diese Luft; die der ersten Spalte
-## reicht nur bis an den Saum des Lochs (die Lamellenkante).
-const TILE_AIR := 0.02
-const TILE_DEPTH := 1.16
-const TILE_RIM := 0.03
-const TILE_BOTTOM := 0.07
-const TILE_TOP := 0.1
-## Größte Zeilenhöhe der Nummer; breite Nummern werden so klein, daß sie in die Kachel passen.
-const NUMBER_HEIGHT := 0.86
-## So viel der Kachelbreite darf die Nummer füllen.
-const NUMBER_FILL := 0.9
-## Ziffernbreite je Zeilenhöhe, falls die Schrift nicht meßbar ist.
-const DIGIT_WIDTH := 0.5
+const LED_SIZE := 0.1
+## Die Innenlippe leuchtet bei Kontakt, der Messingrand liegt außen daneben.
+const LIP := 0.055
+## Je Wandseite drei Federkontakte: zu reicht die Spitze an die Würfelseite, offen steckt die Feder in der Wand.
+const PIN_OFFSETS: Array[float] = [-0.5, 0.0, 0.5]
+const PIN_HEIGHT := SEAT_FLOOR + 0.15
+const PIN_SIZE := 0.09
+const PIN_FROM := DIE_HALF + 0.03
+const PIN_TO := 1.155
+const TIP_FROM := DIE_HALF + 0.006
+const TIP_DEPTH := 0.05
+const TIP_SIZE := 0.12
+const PIN_TRAVEL := 0.115
+const PIN_TIME := 0.14
+const SIDES: Array[Vector2] = [Vector2(1.0, 0.0), Vector2(-1.0, 0.0), Vector2(0.0, 1.0), Vector2(0.0, -1.0)]
 ## Leere Lamellen zeigen sich erst, wenn ihr Überstand vor die Lochkante im Hohlraum bleibt.
 const TRAVEL_EPS := 0.001
 
 const PLATE := Color(0.13, 0.14, 0.16)
+const EPOXY := Color(0.016, 0.018, 0.022)
+## Messing, nicht Gold: Gold heißt am Vorrat GEWÄHLT bzw. NÄCHSTER.
+const GOLD := Color(0.42, 0.32, 0.15)
 const BED_DARK := Color(0.018, 0.02, 0.024)
-const GLASS := Color(0.012, 0.016, 0.02)
 const OFF := Color(0.07, 0.085, 0.1)
-const OFF_TEXT := Color(0.2, 0.26, 0.3)
 
 var rows := 0
 var columns := 0
@@ -61,11 +69,15 @@ var _states: Array = []
 var _muted := false
 var _writes := 0
 var _mat := {}
-## Je Sitz: Bett, Lichtkante, Kachelrahmen, Nummer.
+## Je Sitz: Bett, LEDs, Spalt-Licht, vier Kontakt-Leisten, ihre Spitzen, der Griff (0 offen, 1 zu).
 var _beds: Array[MeshInstance3D] = []
-var _edges: Array[MultiMeshInstance3D] = []
-var _rims: Array[MultiMeshInstance3D] = []
-var _numbers: Array[Label3D] = []
+var _leds: Array[MultiMeshInstance3D] = []
+var _gaps: Array[MultiMeshInstance3D] = []
+var _contacts: Array = []
+var _tips: Array = []
+var _held: Array[bool] = []
+var _grip: Array[float] = []
+var _grip_tweens := {}
 var _lamellae: Array[Node3D] = []
 var _travel := Vector2(0.0, -1.0)
 
@@ -79,9 +91,15 @@ func build(tray_rows: int, tray_columns: int) -> void:
 		remove_child(child)
 		child.queue_free()
 	_beds.clear()
-	_edges.clear()
-	_rims.clear()
-	_numbers.clear()
+	_leds.clear()
+	_gaps.clear()
+	_contacts.clear()
+	_tips.clear()
+	_held.clear()
+	_grip.clear()
+	for tween: Tween in _grip_tweens.values():
+		tween.kill()
+	_grip_tweens.clear()
 	_lamellae.clear()
 	_build_materials()
 	for r in rows * 2:
@@ -108,7 +126,53 @@ func seat(states: Array, hard := false) -> void:
 	_states = states.duplicate()
 	_write()
 
-## Stumm, solange das Raster liegt: Lichtgrund, Lichtkanten und Kacheln dunkel.
+## Der EINE Schreiber der Kontakte: je Sitz, ob ein Würfel in der Fassung RUHT. Endzustand zuerst,
+## die Federn schnappen nach; hard setzt sie.
+func set_held(held: Array, hard := false) -> void:
+	for i in _contacts.size():
+		var want: bool = i < held.size() and bool(held[i])
+		if want == _held[i] and not hard:
+			continue
+		_held[i] = want
+		if _grip_tweens.has(i):
+			(_grip_tweens[i] as Tween).kill()
+			_grip_tweens.erase(i)
+		var to := 1.0 if want else 0.0
+		if hard or not is_inside_tree() or not is_visible_in_tree():
+			_set_grip(to, i)
+			continue
+		var tween := create_tween()
+		tween.tween_method(_set_grip.bind(i), _grip[i], to, PIN_TIME) \
+			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		_grip_tweens[i] = tween
+		latch_moved.emit(i, want)
+
+func held(seat_index: int) -> bool:
+	return _held[seat_index]
+
+func grip(seat_index: int) -> float:
+	return _grip[seat_index]
+
+## Die Leiste einer Wandseite (Federn und Spitzen fahren mit ihr).
+func contact(seat_index: int, side: int) -> Node3D:
+	return _contacts[seat_index][side]
+
+func tips(seat_index: int, side: int) -> MultiMeshInstance3D:
+	return _tips[seat_index][side]
+
+func gap_light(seat_index: int) -> MultiMeshInstance3D:
+	return _gaps[seat_index]
+
+func led(seat_index: int) -> MultiMeshInstance3D:
+	return _leds[seat_index]
+
+## Wie weit die Leiste einer Seite beim Griff share nach außen steht (0 bei zu).
+static func contact_offset(side: int, share: float) -> Vector3:
+	var dir := SIDES[side]
+	var back := PIN_TRAVEL * (1.0 - share)
+	return Vector3(dir.x * back, 0.0, dir.y * back)
+
+## Stumm, solange das Raster liegt: Lichtgrund, LEDs und Spalt dunkel.
 func set_muted(muted: bool) -> void:
 	if muted == _muted:
 		return
@@ -152,39 +216,11 @@ func lamella(index: int) -> Node3D:
 func bed(seat_index: int) -> MeshInstance3D:
 	return _beds[seat_index]
 
-func lit_edge(seat_index: int) -> MultiMeshInstance3D:
-	return _edges[seat_index]
-
-func tile_rim(seat_index: int) -> MultiMeshInstance3D:
-	return _rims[seat_index]
-
-func number(seat_index: int) -> Label3D:
-	return _numbers[seat_index]
-
 func state_color(state: int) -> Color:
 	return _palette.get(state, OFF) if state != LEER else OFF
 
 func bed_color(state: int) -> Color:
 	return BED_DARK if state == LEER else state_color(state) * BED_GLOW
-
-## Die Kachel links von Spalte c als (Mitte z, Glasbreite) - die erste endet am Saum des Lochs.
-static func tile_span(c: int) -> Vector2:
-	var near := -COLLAR_OUT - TILE_AIR
-	var far := -PITCH + COLLAR_OUT + TILE_AIR
-	if c == 0:
-		far = -PITCH * 0.5 + LAMELLA_AIR + TILE_AIR * 0.5
-	return Vector2((near + far) * 0.5, near - far - TILE_RIM * 2.0)
-
-## Die Zeilenhöhe der Nummer in einer Kachel der Glasbreite width.
-static func number_height(text: String, width: float) -> float:
-	var em := DIGIT_WIDTH * float(text.length())
-	var font: Font = DieFaceDisplay.NUMBER_FONT
-	if font != null:
-		var measured := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1,
-			StationParts.FONT_SIZE).x / float(StationParts.FONT_SIZE)
-		if measured > 0.0:
-			em = measured
-	return minf(NUMBER_HEIGHT, width * NUMBER_FILL / em)
 
 ## Die reine Zustands-Rechnung, ohne scene_root. shown: je Sitz, ob er einen Würfel zeigt;
 ## marks: Sitz -> GEWAEHLT/ERSATZ/LABOR; live: die Runde läuft (der Vorrat ist Träger);
@@ -256,7 +292,8 @@ func _build_materials() -> void:
 	_mat = {
 		"plate": plate if plate != null else StationParts.steel(PLATE, 0.7),
 		"steel": steel if steel != null else StationParts.steel(ChipFrameView.STEEL, 0.4),
-		"glass": StationParts.lit(GLASS),
+		"epoxy": _mat.get("epoxy", StationParts.lit(EPOXY)),
+		"gold": _mat.get("gold", StationParts.steel(GOLD, 0.3)),
 	}
 	for state in [LEER, DA, NAECHSTER, GEWAEHLT, ERSATZ, LABOR]:
 		_mat[state] = StationParts.lit(state_color(state))
@@ -282,34 +319,59 @@ func _build_lamella(r: int) -> void:
 		StationParts.box(node, "Lippe%s" % ("Vorn" if side < 0.0 else "Hinten"),
 			Vector3(LIP_WIDTH, LIP_TOP - PLATE_TOP, width - 0.12),
 			Vector3(side * (LAMELLA_DEPTH * 0.5 - 0.06), (LIP_TOP + PLATE_TOP) * 0.5, 0.0), _mat["steel"])
-	var collars: Array[Transform3D] = []
+	var walls: Array[Transform3D] = []
+	var rims: Array[Transform3D] = []
 	for c in columns:
 		var z := _col_z(c)
 		var bed_node := StationParts.box(node, "Bett%d" % c, Vector3(BED_HALF * 2.0, BED_TOP - PLATE_TOP,
 			BED_HALF * 2.0), Vector3(0.0, (BED_TOP + PLATE_TOP) * 0.5, z), _mat["bed%d" % LEER])
-		collars.append_array(StationParts.frame_boxes(Vector2(0.0, z), Vector2.ONE * COLLAR_OUT * 2.0,
-			Vector2.ONE * BED_HALF * 2.0, (COLLAR_TOP + PLATE_TOP) * 0.5, COLLAR_TOP - PLATE_TOP))
-		var edge := _swarm(node, "Lichtkante%d" % c, StationParts.frame_boxes(Vector2(0.0, z),
-			Vector2.ONE * EDGE_OUT * 2.0, Vector2.ONE * EDGE_IN * 2.0, (EDGE_TOP + EDGE_BOTTOM) * 0.5,
-			EDGE_TOP - EDGE_BOTTOM), _mat[LEER])
-		var span := tile_span(c)
-		var tz := z + span.x
-		var glass := Vector2(TILE_DEPTH, span.y)
-		StationParts.box(node, "Kachel%d" % c, Vector3(glass.x, TILE_TOP - TILE_BOTTOM, glass.y),
-			Vector3(0.0, (TILE_TOP + TILE_BOTTOM) * 0.5, tz), _mat["glass"])
-		var rim := _swarm(node, "KachelRand%d" % c, StationParts.frame_boxes(Vector2(0.0, tz),
-			glass + Vector2.ONE * TILE_RIM * 2.0, glass, 0.0875, 0.04), _mat[LEER])
+		walls.append_array(StationParts.frame_boxes(Vector2(0.0, z), Vector2.ONE * WALL_OUT * 2.0,
+			Vector2.ONE * WALL_IN * 2.0, (WALL_TOP + PLATE_TOP) * 0.5, WALL_TOP - PLATE_TOP))
+		rims.append_array(StationParts.frame_boxes(Vector2(0.0, z), Vector2.ONE * (WALL_OUT * 2.0 - 0.02),
+			Vector2.ONE * (WALL_IN + LIP + 0.01) * 2.0, WALL_TOP + 0.002 + RIM_HEIGHT * 0.5, RIM_HEIGHT))
 		if not real:
 			continue
 		_beds.append(bed_node)
-		_edges.append(edge)
-		_rims.append(rim)
-		var text := str(r * columns + c + 1)
-		var label := StationParts.label(node, "Nr%d" % c, text, Vector3(0.0, TILE_TOP + 0.004, tz),
-			number_height(text, glass.y), OFF_TEXT)
-		label.font = DieFaceDisplay.NUMBER_FONT
-		_numbers.append(label)
-	_swarm(node, "Kragen", collars, _mat["steel"])
+		var corner := WALL_OUT - LED_SIZE
+		var leds: Array[Transform3D] = []
+		for sx: float in [-1.0, 1.0]:
+			for sz: float in [-1.0, 1.0]:
+				leds.append(StationParts.cube(Vector3(LED_SIZE, 0.03, LED_SIZE),
+					Vector3(sx * corner, WALL_TOP + 0.004 + RIM_HEIGHT + 0.015, z + sz * corner)))
+		_leds.append(_swarm(node, "Lampen%d" % c, leds, _mat[LEER]))
+		var gap := _swarm(node, "Spalt%d" % c, StationParts.frame_boxes(Vector2(0.0, z),
+			Vector2.ONE * (WALL_IN + LIP) * 2.0, Vector2.ONE * (WALL_IN * 2.0 + 0.004),
+			WALL_TOP + 0.002 + RIM_HEIGHT * 0.5, RIM_HEIGHT), _mat[DA])
+		gap.visible = false
+		_gaps.append(gap)
+		var contacts: Array[Node3D] = []
+		var heads: Array[MultiMeshInstance3D] = []
+		for side in SIDES.size():
+			var dir := SIDES[side]
+			var holder := Node3D.new()
+			holder.name = "Kontakt%d_%d" % [c, side]
+			holder.position = Vector3(0.0, 0.0, z) + contact_offset(side, 0.0)
+			node.add_child(holder)
+			var pins: Array[Transform3D] = []
+			var tops: Array[Transform3D] = []
+			for along in PIN_OFFSETS:
+				pins.append(_radial(dir, along, (PIN_FROM + PIN_TO) * 0.5, PIN_TO - PIN_FROM, PIN_SIZE))
+				tops.append(_radial(dir, along, TIP_FROM + TIP_DEPTH * 0.5, TIP_DEPTH, TIP_SIZE))
+			_swarm(holder, "Federn", pins, _mat["steel"])
+			heads.append(_swarm(holder, "Spitzen", tops, _mat["gold"]))
+			contacts.append(holder)
+		_contacts.append(contacts)
+		_tips.append(heads)
+		_held.append(false)
+		_grip.append(0.0)
+	_swarm(node, "Wand", walls, _mat["epoxy"])
+	_swarm(node, "Goldrand", rims, _mat["gold"])
+
+## Ein Quader längs dir: radial um at, depth tief, quer und hoch je wide.
+static func _radial(dir: Vector2, along: float, at: float, depth: float, wide: float) -> Transform3D:
+	var size := Vector3(depth, wide, wide) if dir.x != 0.0 else Vector3(wide, wide, depth)
+	var center := Vector3(dir.x * at, PIN_HEIGHT, along) if dir.x != 0.0 else Vector3(along, PIN_HEIGHT, dir.y * at)
+	return StationParts.cube(size, center)
 
 # --- Zustand ------------------------------------------------------------------------------
 
@@ -318,12 +380,28 @@ func _write() -> void:
 		return
 	_writes += 1
 	for i in _beds.size():
-		var state: int = LEER if _muted or i >= _states.size() else int(_states[i])
-		var material: Material = _mat[state]
-		_beds[i].material_override = _mat["bed%d" % state]
-		_edges[i].material_override = material
-		_rims[i].material_override = material
-		_numbers[i].modulate = OFF_TEXT if state == LEER else state_color(state)
+		_apply_seat(i)
+
+## Bett und LEDs nach dem Zustand, Spalt und Spitzen nach Zustand UND Griff.
+func _apply_seat(i: int) -> void:
+	var state: int = LEER if _muted or i >= _states.size() else int(_states[i])
+	_beds[i].material_override = _mat["bed%d" % state]
+	_leds[i].material_override = _mat[state]
+	var shut := _grip[i] > 0.95 and not _muted
+	_gaps[i].visible = shut
+	_gaps[i].material_override = _mat[state if state != LEER else DA]
+	for side in SIDES.size():
+		(_tips[i][side] as MultiMeshInstance3D).material_override = _mat[state] if shut and state != LEER \
+			else _mat["gold"]
+
+func _set_grip(share: float, seat_index: int) -> void:
+	if seat_index >= _contacts.size():
+		return
+	_grip[seat_index] = share
+	var z := _col_z(seat_index % columns)
+	for side in SIDES.size():
+		(_contacts[seat_index][side] as Node3D).position = Vector3(0.0, 0.0, z) + contact_offset(side, share)
+	_apply_seat(seat_index)
 
 func _place_travel() -> void:
 	for r in _lamellae.size():

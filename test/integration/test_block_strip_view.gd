@@ -1,6 +1,6 @@
 extends GutTest
-## Die Startseite des Hubs in der Ansicht RUNDE: die Runden-Leiter (BlockStripView) aus
-## GameRun.block_strip_state - eine geschaffte Runde trägt die Farbe ihrer Deal-Stufe.
+## Die Runden-Leiter der Hub-Startseite (BlockStripView) aus GameRun.block_strip_state:
+## sechs Spalten, eine geschaffte Runde trägt die Farbe ihrer Deal-Stufe.
 
 var view: BlockStripView
 var run: GameRun
@@ -11,12 +11,12 @@ func before_each() -> void:
 	view.size = Vector2(500, 600)
 	run = GameRun.new_run()
 
-func test_six_rows_stack_inside_the_view() -> void:
+func test_six_columns_stand_side_by_side() -> void:
 	view.set_state(run.block_strip_state())
 	var rects := view.stop_rects()
 	assert_eq(rects.size(), GameRun.GOAL_BLOCK)
 	for i in range(1, rects.size()):
-		assert_gt(rects[i].position.y, rects[i - 1].end.y - 0.01, "untereinander")
+		assert_gt(rects[i].position.x, rects[i - 1].end.x - 0.01, "nebeneinander")
 		assert_false(rects[i].intersects(rects[i - 1]))
 		assert_true(Rect2(Vector2.ZERO, view.size).encloses(rects[i]))
 

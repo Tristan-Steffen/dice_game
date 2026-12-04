@@ -102,13 +102,11 @@ const CHAMBER_FACES := 3.3
 ## Seitenverhältnis der KASSETTE selbst (Höhe / Breite, 2 : 3) - daraus folgt der
 ## LIEGENDE Fußabdruck aus dem gemeldeten stehenden.
 const CARD_ASPECT := PackDrawerView.CARD_ASPECT
-## Die NUMMERN der Scheiben über dem Graben: Höhe, Fuge und Grad in u.
+## Das Band der NUMMERN über dem Graben (dort liegt die Lesekopf-Leiste): Höhe und Fuge in u.
 const SLICE_NUMBER_UNITS := 4.0
 const SLICE_NUMBER_GAP := 0.6
-const SLICE_NUMBER_FONT := 4.0
-## Gesperrte Scheiben: Nummer und unbezahlbarer Preis gedämpft, bezahlbar in Energie-Farbe.
+## Gesperrt gedämpft.
 const LOCKED_COLOR := Color(0.45, 0.47, 0.58)
-const ENERGY_COLOR := CasinoStyle.ENERGY
 ## Die Leiterbahnen: Abdunklung, dunkler Grund.
 const TRACE_DARKEN := 0.1
 const TRACE_CLEAR := Color(0.02, 0.07, 0.05)
@@ -237,9 +235,8 @@ var hover_die: DieDefinition = null:
 ## Die SCHEIBEN-Knöpfe: je Scheibe einer, der Klick, Zug und Zeiger fängt - die
 ## WALZE darunter ist ein Körper (DrumView) und trägt nichts davon.
 var _slot_buttons: Array[Button] = []
-## Die nächste GESPERRTE Scheibe: ihr Kauf-Knopf und ihre Preis-Nummer.
+## Die nächste GESPERRTE Scheibe: ihr Kauf-Knopf (den Preis nennt ihre Haube).
 var _unlock_button: Button
-var _unlock_label: Label
 ## Das Magazin der Bank (null = gerade nicht gebaut).
 var _drawer: PackDrawerView
 ## Die WALZEN-KETTE in Display-Pixeln (drum_layout), gemeldet von scene_root - das
@@ -402,7 +399,6 @@ func _refresh_content() -> void:
 		return
 	_slot_buttons.clear()
 	_unlock_button = null
-	_unlock_label = null
 	_podium_stage_host = null
 	_podium_view_host = null  # die Die-View des Podests hing am Inhalt
 	_podium_net = null
@@ -1765,42 +1761,25 @@ func lie_span_px() -> Vector2:
 	return PackDrawerView.lie_cell(shelf_cell_px())
 
 ## DIE SCHEIBEN BAUEN: je Scheibe ein unsichtbarer Knopf über dem Graben (dort ist
-## die Anzeige ohnehin fortgeschnitten), darüber ihre Nummer.
-func _build_slices(u: float) -> void:
+## die Anzeige ohnehin fortgeschnitten). Die Nummern trägt die LESEKOPF-LEISTE (DrumView).
+func _build_slices(_u: float) -> void:
 	for i in slot_count():
 		var rect := slice_rect(i)
 		var seat := _slice_button(i, slot_card(i))
 		seat.position = rect.position
 		seat.size = rect.size
 		_content.add_child(seat)
-	for i in DRUM_SLICES:
-		var rect := slice_rect(i)
-		var number := Label.new()
-		number.name = "SliceNumber%d" % (i + 1)
-		number.text = str(i + 1)
-		number.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		number.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		number.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		var high := u * SLICE_NUMBER_UNITS
-		number.position = Vector2(rect.position.x,
-			rect.position.y - high - u * SLICE_NUMBER_GAP)
-		number.size = Vector2(rect.size.x, high)
-		number.add_theme_font_size_override("font_size", maxi(8, int(u * SLICE_NUMBER_FONT)))
-		number.add_theme_color_override("font_color",
-			MUTED_COLOR if slot_card(i).is_empty() else TEXT_COLOR)
-		if i >= slot_count():
-			_lock_number(number, i)
-		_content.add_child(number)
 	_build_unlock()
 
-## GESPERRTE Scheiben: die nächste nennt ihren Preis, die übrigen stehen gedämpft.
-func _lock_number(number: Label, index: int) -> void:
-	if index == slot_count() and run != null and run.drum_slot_price() > 0:
-		number.text = "%d ⚡" % run.drum_slot_price()
-		_unlock_label = number
-		_sync_unlock()
-	else:
-		number.add_theme_color_override("font_color", LOCKED_COLOR)
+## Das Band der Nummern über dem Graben in Display-Pixeln: dort liegt die LESEKOPF-LEISTE.
+func slice_number_band_px() -> Rect2:
+	var first := slice_rect(0)
+	var last := slice_rect(DRUM_SLICES - 1)
+	var u := unit()
+	var pit: Rect2 = drum()["pit"]
+	return _global(Rect2(Vector2(pit.position.x, first.position.y
+		- u * (SLICE_NUMBER_UNITS + SLICE_NUMBER_GAP)),
+		Vector2(maxf(pit.size.x, last.end.x - first.position.x), u * SLICE_NUMBER_UNITS)))
 
 ## Der Kauf-Knopf über der nächsten gesperrten Scheibe.
 func _build_unlock() -> void:
@@ -1838,9 +1817,6 @@ func _sync_unlock() -> void:
 	var open := run.can_buy_drum_slot() and not editing_locked and not burning()
 	if _unlock_button != null and is_instance_valid(_unlock_button):
 		_unlock_button.disabled = not open
-	if _unlock_label != null and is_instance_valid(_unlock_label):
-		_unlock_label.add_theme_color_override("font_color",
-			ENERGY_COLOR if run.can_buy_drum_slot() else LOCKED_COLOR)
 
 ## EINE Scheibe: ein flacher Knopf ohne Fassung - Klick und Zeiger, sonst nichts.
 func _slice_button(index: int, card: Dictionary) -> Button:

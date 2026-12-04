@@ -26,8 +26,6 @@ const FLOOR_Y := -40.0
 ## Die Spielerwand steht auf halber Höhe.
 const NEAR_HEIGHT := 0.5
 
-## Die Massefläche der Platine: PcbDeckView.POUR, um das eingemalte Licht (0,86) gehoben.
-const DECK := Color(0.028, 0.111, 0.086)
 const LACQUER := Color(0.02, 0.02, 0.028)
 const LEATHER := Color(0.2, 0.06, 0.15)
 const SMOKE := Color(0.075, 0.065, 0.095)
@@ -97,6 +95,20 @@ func _ready() -> void:
 	var bank := TableBankView.new()
 	bank.name = "Bank"
 	add_child(bank)
+	var jukebox := JukeboxView.new()
+	jukebox.name = "Jukebox"
+	jukebox.position = jukebox_corner()
+	add_child(jukebox)
+
+## Die scharfe Innenecke oben rechts: dort steht die JUKEBOX, ihr Körper IST der Eckbogen.
+static func jukebox_corner() -> Vector3:
+	var inner := inner_rect()
+	return Vector3(inner.end.x, 0.0, inner.end.y)
+
+## Liegt ein Umrißpunkt im Eckbogen oben rechts? Dort trägt die Wanne keine Wand.
+static func in_jukebox_corner(p: Vector2) -> bool:
+	var inner := inner_rect()
+	return p.x >= inner.end.x - RADIUS - 0.01 and p.y >= inner.end.y - RADIUS - 0.01
 
 # --- Teile -------------------------------------------------------------------------
 
@@ -109,7 +121,8 @@ func _build_floor(c: Vector2) -> void:
 
 ## Deck-Ring um die Anzeige, darauf die eine goldene Layout-Linie.
 func _build_deck(inner: PackedVector2Array) -> void:
-	var deck := _mat(DECK, 0.3)
+	# Leuchtet wie die Anzeige (Massefläche × Glas-Energie), bündig mit ihr: der Tisch ist EINE Fläche.
+	var deck := _light(PcbDeckView.POUR * TableScreen.EMISSION_ENERGY / 1.5)
 	var hole := _rect_poly(DISPLAY)
 	var outline := inner.duplicate()
 	if Geometry2D.is_polygon_clockwise(outline):
@@ -122,7 +135,7 @@ func _build_deck(inner: PackedVector2Array) -> void:
 		for part: PackedVector2Array in Geometry2D.intersect_polygons(outline, cut):
 			for piece: PackedVector2Array in Geometry2D.clip_polygons(part, hole):
 				for i in Geometry2D.triangulate_polygon(piece):
-					verts.append(Vector3(piece[i].x, 0.04, piece[i].y))
+					verts.append(Vector3(piece[i].x, 0.0, piece[i].y))
 	if not verts.is_empty():
 		_add("Deck", _tri_mesh(verts), deck)
 	_sweep("Layoutlinie", inner, [-1.5, 0.09, -2.0, 0.09], _gold())
@@ -239,6 +252,10 @@ func _sweep(part: String, outline: PackedVector2Array, profile: Array, material:
 		rings.append(ring)
 	var verts := PackedVector3Array()
 	for i in n:
+		# Der Eckbogen oben rechts ist die Jukebox (der Deck-Ring und die Layout-Linie bleiben).
+		if part != "Layoutlinie" and in_jukebox_corner(outline[i]) \
+				and in_jukebox_corner(outline[(i + 1) % n]):
+			continue
 		var a := rings[i]
 		var b := rings[(i + 1) % n]
 		for j in a.size() - 1:

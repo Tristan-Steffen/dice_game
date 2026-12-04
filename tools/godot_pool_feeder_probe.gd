@@ -5,9 +5,9 @@ extends SceneTree
 ## das Raster offen, die Runde gezurrt und vorgerückt. Aufruf:
 ##   Godot --path . --resolution 1280x720 --position 4000,2400 --quit-after 4000 \
 ##     --script tools/godot_pool_feeder_probe.gd
-## Bilder: E:/Generated Images/Fumble/vorrat_fassung_spiel_2026-12-03/
+## Bilder: E:/Generated Images/Fumble/vorrat_kontakt_spiel_2026-12-03/
 
-const OUT := "E:/Generated Images/Fumble/vorrat_fassung_spiel_2026-12-03/"
+const OUT := "E:/Generated Images/Fumble/vorrat_kontakt_spiel_2026-12-03/"
 
 var game: Node
 var started := false
@@ -147,9 +147,8 @@ func _numbers(tag: String) -> void:
 	var frame: PoolFeederFrame = game.get("pool_feeder_frame")
 	if sled == null or frame == null:
 		return
-	print("MASS %s kachel-nummer Sitz1 %.1f px, Sitz2 %.1f, Sitz13 %.1f, Sitz14 %.1f, zaehler %.1f px, zaehler zeigt %s" % [
-		tag, _label_px(sled.number(0)), _label_px(sled.number(1)), _label_px(sled.number(12)),
-		_label_px(sled.number(13)), _label_px(frame.get_node("Zaehler")), frame.count_shown()])
+	print("MASS %s riegel Sitz1 %.2f, Sitz2 %.2f, zaehler %.1f px, zaehler zeigt %s" % [
+		tag, sled.grip(0), sled.grip(1), _label_px(frame.get_node("Zaehler")), frame.count_shown()])
 
 ## Ruhehöhe, Park-Tiefe und die Hübe, in Welt.
 func _heights() -> void:

@@ -1,3 +1,12 @@
+# Musik
+
+## Ganze Songs (`tracks/`)
+
+Liegt in `tracks/` mindestens eine Audiodatei (`.mp3`, `.ogg`, `.wav`), spielt
+`MusicDirector` diese Liste nach Dateinamen sortiert, einen Song nach dem anderen,
+und die vier Schichten unten schweigen. Tonart G-Moll, damit das Punkte-Hochzählen
+dazu paßt. Ist der Ordner leer, gelten die Stems.
+
 # Musik-Stems
 
 Hier liegen die vier Schichten des Themas. Fehlt eine Datei, synthetisiert

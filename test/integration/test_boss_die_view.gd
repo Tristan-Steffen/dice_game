@@ -1,6 +1,6 @@
 extends GutTest
-## Der Boss-Würfel auf der Hub-Startseite (BossDieView): alle sechs Seiten als Zellen,
-## Summe und Seele darunter, die Zell-Auskunft und das Aufblitzen.
+## Die Boss-Prämie auf der Hub-Startseite (BossDieView): alle sechs Seiten als Zellen,
+## Stempel-Stand, Summe und Seele darunter, die Zell-Auskunft und das Aufblitzen.
 
 var view: BossDieView
 var run: GameRun
@@ -36,6 +36,14 @@ func test_a_placed_stamp_shows_in_the_sum() -> void:
 	_place_first(BossStamp.make(BossStamp.PAAR, [StampNet.value_cell(3), StampNet.value_cell(4)]))
 	view.set_state(run.boss_die_state())
 	assert_eq(view.sum_text(), "Summe 13")
+
+func test_stamped_sides_stay_marked() -> void:
+	view.set_state(run.boss_die_state())
+	assert_false(view.stamped(0))
+	var faces := _place_first(BossStamp.make(BossStamp.PUNKT, [StampNet.value_cell(4)]))
+	view.set_state(run.boss_die_state())
+	assert_true(view.stamped(faces[0]))
+	assert_eq(view.progress_text(), "1 von 5 Stempeln · Summe 10")
 
 func test_the_soul_shows_once_it_is_set() -> void:
 	run.round_number = GameRun.GOAL_BLOCK
@@ -73,7 +81,7 @@ func test_the_same_state_does_not_rebuild() -> void:
 	view.set_state(run.boss_die_state())
 	assert_same(view.cell_node(0), cell)
 
-func test_the_hub_shows_it_in_the_round_view() -> void:
+func test_the_hub_shows_it_on_the_start_page() -> void:
 	var hub: HubView = add_child_autofree(HubView.new())
 	hub.size = Vector2(1068, 1125)
 	hub.layout()

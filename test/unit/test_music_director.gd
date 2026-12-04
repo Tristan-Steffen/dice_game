@@ -66,3 +66,34 @@ func test_the_figures_fit_their_two_bars() -> void:
 	for step: int in MusicDirector.KICK_STEPS + MusicDirector.SNARE_STEPS \
 			+ MusicDirector.GHOST_STEPS:
 		assert_between(step, 0, 31, "Drum-Schritt außerhalb der zwei Takte")
+
+## Der Song-Pegel je Phase: nie still, nie über dem Grundpegel.
+func test_every_phase_keeps_the_track_audible() -> void:
+	for mood: int in MOODS:
+		assert_true(MusicDirector.TRACK_MIX.has(mood), "Phase %d fehlt im Song-Pegel" % mood)
+		var db := MusicDirector.track_db_for(mood)
+		assert_gt(db, MusicDirector.SILENT_DB)
+		assert_lte(db, MusicDirector.TRACK_DB + 0.0001)
+
+func test_the_track_folder_loads() -> void:
+	for stream: AudioStream in MusicDirector._load_tracks():
+		assert_gt(stream.get_length(), 30.0, "ein Song, kein Schnipsel")
+
+func test_next_track_skips_switched_off_songs_left_to_right() -> void:
+	var none: Array[int] = []
+	var off: Array[int] = [1, 2]
+	assert_eq(MusicDirector.next_track(0, 4, none), 1)
+	assert_eq(MusicDirector.next_track(3, 4, none), 0, "im Kreis")
+	assert_eq(MusicDirector.next_track(0, 4, off), 3, "abgeschaltete übersprungen")
+	assert_eq(MusicDirector.next_track(3, 4, off), 0)
+	var all_but_one: Array[int] = [0, 1, 3]
+	assert_eq(MusicDirector.next_track(2, 4, all_but_one), 2, "der letzte an wiederholt sich")
+
+func test_jukebox_settings_survive_save_and_load() -> void:
+	var path := "user://test_jukebox_settings.cfg"
+	var settings := GameSettings.new()
+	settings.jukebox_disabled = PackedStringArray(["02_b.mp3"])
+	settings.save(path)
+	var loaded := GameSettings.load_saved(path)
+	assert_eq(loaded.jukebox_disabled, PackedStringArray(["02_b.mp3"]))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))

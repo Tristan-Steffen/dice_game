@@ -1,6 +1,6 @@
 extends GutTest
-## Der LADESTREIFEN des Vorrats: Schlitten (Lamellen, Fassungen, Sitz-Kacheln) und Fassung (Schienen,
-## Brücke, Zähler), die reine Zustands-Rechnung und der SITZENDE Vorrat (die Warteschlange schwebt).
+## Der LADESTREIFEN des Vorrats: Schlitten (Lamellen, Kontaktleisten) und Fassung (Rahmen,
+## Reihen-Lampen, Pfeile, Zähler), die reine Zustands-Rechnung und der SITZENDE Vorrat (die Warteschlange schwebt).
 
 const PALETTE := {
 	PoolFeederSled.DA: Color(0.15, 0.35, 0.75),
@@ -34,18 +34,50 @@ func test_one_lamella_per_row_and_as_many_empty_ones_behind() -> void:
 		var lamella := sled.lamella(r)
 		for c in 6:
 			assert_not_null(lamella.get_node_or_null("Bett%d" % c), "Bett je Sitz")
-			assert_not_null(lamella.get_node_or_null("Lichtkante%d" % c), "Lichtkante je Sitz")
-			assert_not_null(lamella.get_node_or_null("Kachel%d" % c), "Kachel je Sitz")
-		assert_not_null(lamella.get_node_or_null("Kragen"), "ein Kragen-Schwarm je Lamelle")
-		assert_eq(lamella.get_node_or_null("Nr0") != null, r < 5, "nur echte Zeilen tragen Nummern")
+			assert_null(lamella.get_node_or_null("Kachel%d" % c), "keine Kachel")
+			assert_eq(lamella.get_node_or_null("Kontakt%d_0" % c) != null, r < 5, "Kontakte nur an echten Sitzen")
+		assert_not_null(lamella.get_node_or_null("Wand"), "ein Wand-Schwarm je Lamelle")
+		assert_not_null(lamella.get_node_or_null("Goldrand"))
+		assert_null(lamella.get_node_or_null("Nr0"), "keine Nummern")
 	assert_true(sled.lamella(4).position.x < sled.lamella(0).position.x, "Zeile 0 liegt an der Mündung (+X)")
 	assert_true(sled.lamella(5).position.x < sled.lamella(4).position.x, "die leeren liegen dahinter")
 
-func test_every_seat_carries_its_number() -> void:
+func test_the_contacts_reach_a_resting_die_and_let_go() -> void:
 	var sled := _sled()
+	var half := PoolFeederSled.DIE_HALF
+	var z := sled.bed(0).position.z
+	for side in 4:
+		var open := sled.contact(0, side)
+		var back := Vector2(open.position.x, open.position.z - z).length()
+		assert_almost_eq(back, PoolFeederSled.PIN_TRAVEL, 0.0001, "offen stecken die Federn zurück")
+		assert_lt(PoolFeederSled.PIN_TO + back, PoolFeederSled.WALL_OUT, "aber nie durch die Wand hinaus")
+	assert_false(sled.gap_light(0).visible, "offen leuchtet der Spalt nicht")
+	var held: Array[bool] = []
 	for i in 30:
-		assert_eq(sled.number(i).text, str(i + 1))
-		assert_eq(sled.number(i).font, DieFaceDisplay.NUMBER_FONT, "Würfel-Schrift")
+		held.append(i == 0)
+	var moves: Array = []
+	sled.latch_moved.connect(func(seat: int, shut: bool) -> void: moves.append([seat, shut]))
+	sled.seat([PoolFeederSled.DA])
+	sled.set_held(held, true)
+	assert_eq(moves, [], "hart schnappt nichts hörbar")
+	assert_true(sled.held(0))
+	assert_eq(sled.grip(0), 1.0)
+	assert_eq(sled.grip(1), 0.0, "der leere Sitz bleibt offen")
+	for side in 4:
+		var shut := sled.contact(0, side)
+		assert_almost_eq(Vector2(shut.position.x, shut.position.z - z).length(), 0.0, 0.0001)
+		assert_gt(PoolFeederSled.TIP_FROM, half, "die Spitze schneidet den Würfel nicht")
+		assert_lt(PoolFeederSled.TIP_FROM, half + 0.02, "sie liegt an")
+		assert_eq(_albedo(sled.tips(0, side)), PALETTE[PoolFeederSled.DA], "zu leuchten die Spitzen")
+	assert_true(sled.gap_light(0).visible, "und der Spalt")
+	assert_eq(_albedo(sled.gap_light(0)), PALETTE[PoolFeederSled.DA])
+	held[0] = false
+	sled.set_held(held)
+	assert_false(sled.held(0), "Endzustand zuerst")
+	assert_eq(moves, [[0, false]], "das Aufschnappen meldet sich einmal")
+	await wait_seconds(PoolFeederSled.PIN_TIME + 0.1)
+	assert_almost_eq(sled.grip(0), 0.0, 0.0001, "die Federn fahren zurück")
+	assert_false(sled.gap_light(0).visible)
 
 func test_seat_is_idempotent_and_colours_each_state() -> void:
 	var sled := _sled()
@@ -63,21 +95,19 @@ func test_seat_is_idempotent_and_colours_each_state() -> void:
 	assert_eq(sled.writes(), writes, "derselbe Stand schreibt nicht")
 	for i in 4:
 		var want: Color = PALETTE[states[i]]
-		assert_eq(_albedo(sled.lit_edge(i)), want, "Lichtkante %d" % i)
-		assert_eq(sled.tile_rim(i).material_override, sled.lit_edge(i).material_override, "Kachel wie Kante")
-		assert_eq(sled.number(i).modulate, want, "Nummer %d" % i)
+		assert_eq(_albedo(sled.led(i)), want, "LEDs %d" % i)
 		assert_eq(_albedo(sled.bed(i)), want * PoolFeederSled.BED_GLOW, "Lichtgrund %d" % i)
-	assert_eq(_albedo(sled.lit_edge(4)), PoolFeederSled.OFF, "leer ist dunkel")
+	assert_eq(_albedo(sled.led(4)), PoolFeederSled.OFF, "leer ist dunkel")
 	assert_eq(_albedo(sled.bed(4)), PoolFeederSled.BED_DARK, "das leere Bett ohne Licht")
-	assert_true(_albedo(sled.bed(0)).get_luminance() < _albedo(sled.lit_edge(0)).get_luminance(),
-		"der Lichtgrund ist schwächer als die Kante")
-	assert_eq(sled.lit_edge(5).material_override, sled.lit_edge(6).material_override, "ein Material je Zustand")
+	assert_true(_albedo(sled.bed(0)).get_luminance() < _albedo(sled.led(0)).get_luminance(),
+		"der Lichtgrund ist schwächer als die LEDs")
+	assert_eq(sled.led(5).material_override, sled.led(6).material_override, "ein Material je Zustand")
 	assert_eq(sled.bed(5).material_override, sled.bed(6).material_override)
 	sled.set_muted(true)
-	assert_eq(_albedo(sled.lit_edge(0)), PoolFeederSled.OFF, "unter dem Raster stumm")
+	assert_eq(_albedo(sled.led(0)), PoolFeederSled.OFF, "unter dem Raster stumm")
 	assert_eq(_albedo(sled.bed(0)), PoolFeederSled.BED_DARK)
 	sled.set_muted(false)
-	assert_eq(_albedo(sled.lit_edge(0)), PALETTE[PoolFeederSled.NAECHSTER])
+	assert_eq(_albedo(sled.led(0)), PALETTE[PoolFeederSled.NAECHSTER])
 
 func test_a_new_column_count_builds_anew_and_the_same_does_not() -> void:
 	var sled := _sled()
@@ -86,7 +116,7 @@ func test_a_new_column_count_builds_anew_and_the_same_does_not() -> void:
 	assert_eq(sled.lamella(0), first, "gleiches Raster baut nichts")
 	sled.build(5, 7)
 	assert_ne(sled.lamella(0), first, "neue Spaltenzahl baut neu")
-	assert_eq(sled.number(34).text, "35")
+	assert_not_null(sled.contact(34, 3))
 	assert_eq(sled.key(), "5x7")
 
 func test_travel_hides_gone_rows_and_shows_empty_lamellae() -> void:
@@ -131,27 +161,25 @@ func test_the_frame_counts_points_and_lights() -> void:
 	for i in 30:
 		shown.append(i >= 4 and i < 18)
 	var round_state := PoolFeederSled.feeder_state(5, 6, shown, {9: PoolFeederSled.LABOR}, true, 0)
-	var cells: Array = round_state["cells"]
-	var cols: Array = round_state["cols"]
-	frame.seat({"count": 23, "live": true, "next_row": 0, "next_col": 4, "cells": cells, "cols": cols}, true)
+	var state := {"count": 23, "live": true, "next_col": round_state["next_col"], "lamps": round_state["lamps"]}
+	frame.seat(state, true)
 	assert_eq(frame.count_shown(), "23")
-	assert_true(frame.pointer_shown())
-	assert_almost_eq(frame.pointer_z(), frame.col_z(4), 0.001, "der Zeiger steht über der Spalte")
-	assert_eq(_albedo(frame.lamp(0, 4)), PALETTE[PoolFeederSled.NAECHSTER])
-	assert_eq(_albedo(frame.lamp(0, 0)), PoolFeederSled.OFF, "gezogen ist dunkel")
-	assert_eq(_albedo(frame.lamp(1, 3)), PALETTE[PoolFeederSled.LABOR], "der Sitz zeigt seinen Zustand")
-	assert_eq(_albedo(frame.lamp(3, 0)), PoolFeederSled.OFF)
-	assert_true(frame.lamp(1, 2).position.z < 0.0 and frame.lamp(1, 3).position.z > 0.0, "je Hälfte ihre Schiene")
-	assert_true(frame.lamp(1, 0).position.x > frame.lamp(1, 2).position.x, "von oben nach unten = von links nach rechts")
-	assert_eq(_albedo(frame.col_lamp(3)), PALETTE[PoolFeederSled.LABOR], "die Spalte zeigt den ranghöchsten")
-	assert_eq(_albedo(frame.col_lamp(4)), PALETTE[PoolFeederSled.NAECHSTER])
-	var live := _albedo(frame.strip())
+	assert_eq(frame.lit_arrow(), 4, "der Pfeil der nächsten Spalte leuchtet")
+	assert_eq((frame.arrow_material(4) as StandardMaterial3D).albedo_color, PALETTE[PoolFeederSled.NAECHSTER])
+	assert_ne(frame.arrow_material(3), frame.arrow_material(4))
+	assert_almost_eq(frame.arrow(4).position.z, frame.col_z(4), 0.001, "über seiner Spalte")
+	assert_eq(_albedo(frame.lamp(0)), PALETTE[PoolFeederSled.NAECHSTER], "die Reihe des Nächsten")
+	assert_eq(_albedo(frame.lamp(0, true)), PALETTE[PoolFeederSled.NAECHSTER], "links wie rechts")
+	assert_eq(_albedo(frame.lamp(2)), PALETTE[PoolFeederSled.DA])
+	assert_eq(_albedo(frame.lamp(3)), PoolFeederSled.OFF, "ohne Würfel dunkel")
+	assert_true(frame.lamp(0).position.x > frame.lamp(4).position.x, "Reihe 0 an der Mündung")
+	var live := _albedo(frame.bar())
 	var writes := frame.writes()
-	frame.seat({"count": 23, "live": true, "next_row": 0, "next_col": 4, "cells": cells, "cols": cols})
+	frame.seat(state.duplicate())
 	assert_eq(frame.writes(), writes, "derselbe Stand schreibt nicht")
-	frame.seat({"count": 30, "live": false, "next_row": -1, "next_col": -1, "cells": cells, "cols": cols}, true)
-	assert_false(frame.pointer_shown(), "im Laden kein Zeiger")
-	assert_true(_albedo(frame.strip()).get_luminance() < live.get_luminance(), "die Mündung ist gedimmt")
+	frame.seat({"count": 30, "live": false, "next_col": -1, "lamps": round_state["lamps"]}, true)
+	assert_eq(frame.lit_arrow(), -1, "im Laden kein Pfeil")
+	assert_true(_albedo(frame.bar()).get_luminance() < live.get_luminance(), "die Lichtleiste ist gedimmt")
 
 func test_nothing_of_the_frame_stands_in_the_hole() -> void:
 	var frame := _frame()
@@ -175,24 +203,11 @@ func test_no_two_parts_share_a_face() -> void:
 					fights.append("%s/%s" % [items[i][0], items[j][0]])
 		assert_eq(fights, [] as Array[String], host.name)
 
-func test_the_tiles_fill_the_gap_between_two_collars() -> void:
-	var sled := _sled()
-	var lamella := sled.lamella(0)
-	var half := 3.0 * PoolFeederSled.PITCH
-	for c in 6:
-		var tile := lamella.get_node("Kachel%d" % c) as MeshInstance3D
-		var box := tile.get_aabb()
-		var lo := tile.position.z - box.size.z * 0.5 - PoolFeederSled.TILE_RIM
-		var hi := tile.position.z + box.size.z * 0.5 + PoolFeederSled.TILE_RIM
-		var z := (float(c) - 2.5) * PoolFeederSled.PITCH
-		assert_true(hi < z - PoolFeederSled.COLLAR_OUT, "Kachel %d frei vom eigenen Kragen" % c)
-		if c > 0:
-			assert_true(lo > z - PoolFeederSled.PITCH + PoolFeederSled.COLLAR_OUT, "und vom Nachbarn")
-			assert_gt(box.size.z, 0.6, "sie füllt die Lücke")
-		else:
-			assert_true(lo > -half + PoolFeederSled.LAMELLA_AIR - 0.0001, "die erste bleibt im Saum")
-	assert_gt(sled.number(1).pixel_size * sled.number(1).font_size, 0.8, "einstellig groß")
-	assert_gt(sled.number(13).pixel_size * sled.number(13).font_size, 0.6, "zweistellig groß")
+func test_the_walls_leave_air_between_the_seats() -> void:
+	assert_gt(PoolFeederSled.PITCH - PoolFeederSled.WALL_OUT * 2.0, 0.2, "Luft zwischen zwei Wänden")
+	assert_lt(PoolFeederSled.WALL_OUT, PoolFeederSled.LAMELLA_DEPTH * 0.5 - PoolFeederSled.LIP_WIDTH - 0.01,
+		"die Wand bleibt vor der Lippe")
+	assert_lt(PoolFeederSled.WALL_OUT, PoolFeederSled.PITCH * 0.5 - PoolFeederSled.LAMELLA_AIR, "und auf der Lamelle")
 
 func test_the_pool_sits_and_the_queue_floats() -> void:
 	var queue := (load("res://scenes/dice_queue_tray.tscn") as PackedScene).instantiate() as DiceTrayView
@@ -210,7 +225,7 @@ func test_the_pool_sits_and_the_queue_floats() -> void:
 	assert_almost_eq(pool.slot_base_y[0], rest, 0.0001)
 	assert_almost_eq(pool.slot_home_position(4, true).y, pool.global_position.y + rest, 0.0001)
 	assert_true(pool.rest_height() - DiceTrayView.DIE_SCALE * DieBuilder.HALF_EXTENT
-		< PoolFeederSled.COLLAR_TOP, "der Fuß steckt im Kragen")
+		< PoolFeederSled.WALL_TOP, "der Fuß steckt in der Wand")
 	var emitter := pool.slot_emitter(0)
 	assert_not_null(emitter, "fragbar bleibt er")
 	assert_eq(emitter.get_child_count(), 0, "aber ohne Körper")
