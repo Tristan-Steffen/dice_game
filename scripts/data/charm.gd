@@ -656,7 +656,7 @@ static func momentum() -> Charm:
 	return _make(MOMENTUM, "Schwungrad", "+2 Mult je Hand in Folge ohne Fumble.")
 
 static func after_work_beer() -> Charm:
-	return _make(AFTER_WORK_BEER, "Feierabendbier", "Nachziehstapel leer: Krit ×5.")
+	return _make(AFTER_WORK_BEER, "Feierabendbier", "Letzter Block der Runde: Krit ×5.")
 
 static func broadband() -> Charm:
 	return _make(BROADBAND, "Mehrfachstecker", "+5 Basispunkte je Würfel der Kombination.")
@@ -688,10 +688,10 @@ static func gallows_humor() -> Charm:
 	return _make(GALLOWS_HUMOR, "Galgenhumor", "Erste Hand nach einem Fumble: Krit ×4.")
 
 static func phoenix_feather() -> Charm:
-	return _make(PHOENIX_FEATHER, "Phönixfeder", "Erster Fumble der Runde: die Hand geht unter den Nachziehstapel statt in die Ablage.")
+	return _make(PHOENIX_FEATHER, "Phönixfeder", "Erster Fumble der Runde: der Block kehrt als weitere Hand ans Ende des Vorrats zurück.")
 
 static func patchwork_rug() -> Charm:
-	return _make(PATCHWORK_RUG, "Flickenteppich", "Fumble: der höchste Würfel bleibt liegen.")
+	return _make(PATCHWORK_RUG, "Flickenteppich", "Einmal je Hand: statt zu fumblen bleibt der höchste Würfel liegen.")
 
 # --- Geld ---
 
@@ -784,10 +784,10 @@ static func lucky_mushroom() -> Charm:
 # --- Pool & Trays ---
 
 static func recycling() -> Charm:
-	return _make(RECYCLING, "Bumerang", "Erste Hand der Runde geht unter den Nachziehstapel zurück.")
+	return _make(RECYCLING, "Bumerang", "Der erste genommene Block der Runde kehrt als weitere Hand ans Ende des Vorrats zurück.")
 
 static func sediment() -> Charm:
-	return _make(SEDIMENT, "Bodensatz", "Letzte 6 Würfel des Nachziehstapels: +4 Mult, wenn gewertet.")
+	return _make(SEDIMENT, "Bodensatz", "Letzter Block der Runde: +4 Mult je gewertetem Würfel.")
 
 # --- Shop & Angebote ---
 

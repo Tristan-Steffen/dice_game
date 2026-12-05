@@ -121,7 +121,7 @@ static func pendulum_mult(ctx: Dictionary) -> int:
 ##   PENDULUM      int   - akkumulierter Pendel-Mult (überlebt Runden)
 ##   FULL_REROLLS  int   - Neuwürfe ALLER 6 seit dem letzten Nehmen (Roter Knopf)
 ##   STREAK        int   - genommene Hände in Folge ohne Farkle (Schwungrad)
-##   POOL_EMPTY    bool  - kein Würfel mehr im Nachziehstapel (Feierabendbier)
+##   POOL_EMPTY    bool  - kein Block mehr im Vorrat (Feierabendbier)
 ##   AFTER_FARKLE  bool  - erste Hand nach einem Farkle (Galgenhumor)
 ##   FARKLE_STACKS int   - Farkles des gesamten Runs (Zerbrochener Spiegel)
 ##   LATE_SLOTS    Array - Slots aus den letzten 6 des Stapels (Bodensatz)

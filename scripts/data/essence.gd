@@ -30,8 +30,8 @@ const SCAR := "scar"
 
 static func carbon_dioxide() -> Essence:
 	return _make(CARBON_DIOXIDE, "Kohlendioxid",
-		"Fumble mit ihm wird verziehen.",
-		"Fumble mit ihm verziehen", Rarity.COMMON, Color(0.9, 0.92, 0.94))
+		"Einmal je Hand: Fumble mit ihm wird verziehen.",
+		"einmal je Hand Fumble verziehen", Rarity.COMMON, Color(0.9, 0.92, 0.94))
 
 static func halogen() -> Essence:
 	return _make(HALOGEN, "Halogen",

@@ -58,9 +58,11 @@ static func _arc(c: Vector2, r: float, a0: float, a1: float) -> PackedVector2Arr
 	return pts
 
 ## Baut Mulde, Einlage, Gravur und Wort auf den Muldengrund (Höhe floor_y) und die
-## Lichtkante auf die vordere Rundung; gibt das Material der Lichtkante zurück (der
-## Schreiber der Scheibe stellt ihr Licht).
-static func build(face: Node3D, rank: int, geo: Dictionary) -> StandardMaterial3D:
+## Lichtkante auf die vordere Rundung - oder FLACH, wenn geo "strip_v"/"strip_y" nennt (das
+## Magazin); gain dimmt die Gravur, word läßt das Sortenwort fort. Gibt das Material der
+## Lichtkante zurück (ihr Schreiber stellt das Licht).
+static func build(face: Node3D, rank: int, geo: Dictionary, gain := 1.0,
+		word := true) -> StandardMaterial3D:
 	var k: float = geo["k"]
 	var hx: float = geo["hx"]
 	var hy: float = geo["hy"]
@@ -70,10 +72,11 @@ static func build(face: Node3D, rank: int, geo: Dictionary) -> StandardMaterial3
 	var inner := outline(rank, hx, hy, k)
 	_ring(_tool(batch, _inlay(rank)), inner, outline(rank, hx, hy, k, RING * k), y + 0.002)
 	_fan(_tool(batch, _flat("pocket", POCKET)), inner, y + 0.003)
-	_etch(face, batch, rank, tint, hx, hy, k, y + 0.005)
+	_etch(face, batch, rank, tint, hx, hy, k, y + 0.005, gain)
 	_commit(face, batch)
-	StationParts.label(face, "Sortenwort", WORDS[rank],
-		_at(hx - 0.75 * k, hy - 0.28 * k, y + 0.006), 0.2 * k, _lit(tint, 0.5))
+	if word:
+		StationParts.label(face, "Sortenwort", WORDS[rank],
+			_at(hx - 0.75 * k, hy - 0.28 * k, y + 0.006), 0.2 * k, _lit(tint, 0.5))
 	var strip := StationParts.lit(Color.BLACK)
 	_build_strip(face, rank, geo, strip)
 	return strip
@@ -81,8 +84,8 @@ static func build(face: Node3D, rank: int, geo: Dictionary) -> StandardMaterial3
 # --- Die GRAVUR je Sorte ------------------------------------------------------------------------
 
 static func _etch(face: Node3D, batch: Dictionary, rank: int, tint: Color, hx: float, hy: float,
-		k: float, y: float) -> void:
-	var etch := _tool(batch, _flat("etch%d_%.2f" % [rank, ETCH], _lit(tint, ETCH)))
+		k: float, y: float, gain := 1.0) -> void:
+	var etch := _tool(batch, _etch_flat(rank, tint, ETCH * gain))
 	match rank:
 		0:
 			# Lochraster mit Spaltenziffern, die Eckmarke an der gekappten Ecke.
@@ -93,25 +96,31 @@ static func _etch(face: Node3D, batch: Dictionary, rank: int, tint: Color, hx: f
 							Vector2(0.07, 0.11) * k, y)
 			for c in range(0, 14, 2):
 				StationParts.label(face, "Ziffer%d" % c, "%d" % (c >> 1),
-					_at(-1.95 * k + c * 0.3 * k, -1.1 * k, y + 0.001), 0.16 * k, _lit(tint, 0.22))
-			var bright := _tool(batch, _flat("etch0_0.80", _lit(tint, 0.8)))
+					_at(-1.95 * k + c * 0.3 * k, -1.1 * k, y + 0.001), 0.16 * k, _lit(tint, 0.22 * gain))
+			var bright := _tool(batch, _etch_flat(rank, tint, 0.8 * gain))
 			_rect(bright, Vector2(-hx + 0.62 * k, hy - 0.2 * k), Vector2(0.3, 0.05) * k, y)
 		1:
-			# Zwei Spulenringe mit gezahnten Naben, der Bandweg, vier Roségold-Schrauben.
-			for x: float in [-1.35, 1.35]:
-				var c := Vector2(x, 0.05) * k
-				_annulus(etch, c, 0.62 * k, 0.66 * k, y)
-				_annulus(etch, c, 0.2 * k, 0.25 * k, y)
-				for t in 6:
-					var a := float(t) * TAU / 6.0
-					_rect(etch, c + Vector2(cos(a), sin(a)) * 0.2 * k, Vector2(0.06, 0.06) * k, y)
-			_rect(etch, Vector2(0.0, -0.62) * k, Vector2(2.7, 0.04) * k, y)
-			_rect(etch, Vector2(-1.35, -0.6) * k, Vector2(0.04, 0.05) * k, y)
-			var rose := _tool(batch, DataCellView.neutral_material("Rose"))
+			# Das gelaserte Punktgitter des Kristalls im Innenrahmen, Facetten-Marken an den Ecken.
+			var frame := 0.4 * k
+			_ring(etch, outline(1, hx - frame, hy - frame, k * 0.7),
+				outline(1, hx - frame, hy - frame, k * 0.7, 0.04 * k), y)
+			var bright := _tool(batch, _etch_flat(rank, tint, 0.8 * gain))
+			var reach := Vector2(hx, hy) - Vector2(0.65, 0.65) * k
+			var cols := int(reach.x * 2.0 / (0.26 * k)) + 1
+			var rows := int(reach.y * 2.0 / (0.26 * k)) + 1
+			for c in cols:
+				for r in rows:
+					var pick := (c * 7 + r * 3) % 9
+					if pick > 4:
+						continue
+					var at := Vector2(-reach.x + c * 0.26 * k, -reach.y + r * 0.26 * k)
+					_rect(bright if pick == 0 else etch, at, Vector2(0.07, 0.07) * k, y)
+			var cut := 0.32 * k
 			for sx: float in [-1.0, 1.0]:
 				for sy: float in [-1.0, 1.0]:
-					_rect(rose, Vector2(sx * (hx - 0.35 * k), sy * (hy - 0.32 * k)),
-						Vector2(0.1, 0.1) * k, y)
+					var a := Vector2(sx * (hx - cut), sy * hy) - Vector2(sx, sy) * 0.14 * k
+					var b := Vector2(sx * hx, sy * (hy - cut)) - Vector2(sx, sy) * 0.14 * k
+					_segment(bright, a.lerp(b, 0.2), a.lerp(b, 0.8), 0.04 * k, y)
 		2:
 			# Ein Kranz aus zwölf Futhark-Zeichen um die umkreiste Mitte.
 			var glyphs := Rune.all_glyphs()
@@ -120,7 +129,7 @@ static func _etch(face: Node3D, batch: Dictionary, rank: int, tint: Color, hx: f
 				var at := Vector2(1.05 * cos(a) * 1.5, 0.05 + 1.05 * sin(a) * 0.95) * k
 				_glyph(etch, glyphs[i % glyphs.size()], at, 0.17 * k, 0.035 * k, a - PI * 0.5, y)
 			_annulus(etch, Vector2(0.0, 0.05) * k, 0.42 * k, 0.45 * k, y)
-			var bright := _tool(batch, _flat("etch2_0.60", _lit(tint, 0.6)))
+			var bright := _tool(batch, _etch_flat(rank, tint, 0.6 * gain))
 			_glyph(bright, glyphs[3 % glyphs.size()], Vector2(0.0, 0.05) * k, 0.3 * k, 0.05 * k,
 				0.0, y)
 		_:
@@ -146,6 +155,14 @@ static func _etch(face: Node3D, batch: Dictionary, rank: int, tint: Color, hx: f
 					_segment(etch, pts[p], pts[p + 1], 0.04 * k, y)
 				_rect(gold, Vector2(hx - 0.12 * k, ends[n] * k), Vector2(0.14, 0.14) * k, y + 0.001)
 
+## Ein Futhark-Zeichen als flaches Netz um den Ursprung (Zeichen-oben = Bild-oben).
+static func glyph_mesh(glyph: String, size: float, wide: float, y: float) -> ArrayMesh:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	tool.set_normal(Vector3.UP)
+	_glyph(tool, glyph, Vector2.ZERO, size, wide, 0.0, y)
+	return tool.commit()
+
 ## Ein Zeichen aus Rune.glyph_lines (Einheitsquadrat, y nach unten), um angle gedreht.
 static func _glyph(tool: SurfaceTool, glyph: String, at: Vector2, size: float, wide: float,
 		angle: float, y: float) -> void:
@@ -157,16 +174,23 @@ static func _glyph(tool: SurfaceTool, glyph: String, at: Vector2, size: float, w
 
 # --- Die LICHTKANTE mit eigenem Takt ------------------------------------------------------------
 
-## Auf der vorderen oberen Rundung (Bild-unten): je Sorte ihr Takt, EIN Netz.
+## Auf der vorderen oberen Rundung (Bild-unten) oder flach bei (strip_v, strip_y): je Sorte
+## ihr Takt, EIN Netz.
 static func _build_strip(face: Node3D, rank: int, geo: Dictionary, material: Material) -> void:
 	var k: float = geo["k"]
 	var w: float = geo["strip_len"]
-	var top: float = geo["top"]
-	var r: float = geo["radius"]
-	var dir := Vector2(-1.0, 1.0).normalized()
-	var at := Vector2(-(top - r), top - r) + dir * (r + 0.004)
-	var normal := Vector3(dir.x, dir.y, 0.0)
-	var tangent := Vector3(dir.y, -dir.x, 0.0) * -1.0
+	var at := Vector2.ZERO
+	var normal := Vector3.UP
+	var tangent := Vector3.RIGHT
+	if geo.has("strip_v"):
+		at = Vector2(float(geo["strip_v"]), float(geo["strip_y"]))
+	else:
+		var top: float = geo["top"]
+		var r: float = geo["radius"]
+		var dir := Vector2(-1.0, 1.0).normalized()
+		at = Vector2(-(top - r), top - r) + dir * (r + 0.004)
+		normal = Vector3(dir.x, dir.y, 0.0)
+		tangent = Vector3(dir.y, -dir.x, 0.0) * -1.0
 	var items: Array = []
 	match rank:
 		0:
@@ -292,6 +316,9 @@ static func _flat(key: String, color: Color) -> StandardMaterial3D:
 	if not _materials.has(key):
 		_materials[key] = StationParts.lit(color)
 	return _materials[key]
+
+static func _etch_flat(rank: int, tint: Color, energy: float) -> StandardMaterial3D:
+	return _flat("etch%d_%.3f" % [rank, energy], _lit(tint, energy))
 
 ## Die Einlage: Metall, zur Sortenfarbe getönt.
 static func _inlay(rank: int) -> Material:

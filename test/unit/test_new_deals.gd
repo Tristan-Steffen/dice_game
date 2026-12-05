@@ -243,10 +243,10 @@ func test_shop_closed_empties_the_shop():
 	assert_eq(run.shop_charm_slots(), 0)
 	assert_eq(run.shop_packs_offered(), 0)
 
-func test_short_time_cuts_six_dice():
-	assert_eq(run.short_time_cut(), 0)
+func test_short_time_rests_one_block():
+	assert_eq(run.short_time_blocks(), 0)
 	_sign([DealClause.SHORT_TIME])
-	assert_eq(run.short_time_cut(), 6)
+	assert_eq(run.short_time_blocks(), 1)
 
 func test_unlucky_pact_costs_four_luck():
 	run.luck = 10

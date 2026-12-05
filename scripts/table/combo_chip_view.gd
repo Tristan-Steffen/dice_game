@@ -166,6 +166,16 @@ var _mult := 1
 var _spotlit := false
 var _spotlight_phase := 0.0
 var _throttled := false
+## Was die liegende Grube für diesen Chip bedeutet: liegt, ist gewählt, wäre eine Verbesserung.
+enum Option { OFF, POSSIBLE, BEST, GOAL }
+const OPTION_COLORS := {
+	Option.POSSIBLE: Color("#00ffff"),
+	Option.BEST: Color(1.0, 0.81, 0.07),
+	Option.GOAL: Color(0.5, 1.0, 0.6),
+}
+const OPTION_ENERGY := 1.5
+var _option := Option.OFF
+var _option_score := 0
 ## Je Platz {part, dimmed, pin, empty_pin, holder, frame, tile, flash}.
 var _sockets: Array[Dictionary] = []
 var _socket_signature := ""
@@ -441,7 +451,8 @@ func _layout_labels() -> void:
 	var avail_w := maxf(right - left, 0.01)
 	var gap := TEXT_GAP * _s
 
-	_state_label.text = "AUS" if _throttled else ""
+	_state_label.text = "AUS" if _throttled else option_text()
+	_state_label.modulate = THROTTLE_COLOR if _throttled else OPTION_COLORS.get(_option, Color.WHITE)
 	_state_label.pixel_size = STATE_HEIGHT * _s / float(FONT_SIZE)
 	_points_label.text = str(_points)
 	_mult_label.text = "×%d" % _mult
@@ -500,6 +511,27 @@ func set_throttled(on: bool) -> void:
 func throttled() -> bool:
 	return _throttled
 
+## Der EINE Schreiber der Ansage: Zustand und Punkte der liegenden Grube für diesen Chip.
+func set_option(state: Option, score := 0) -> void:
+	if _option == state and _option_score == score:
+		return
+	_option = state
+	_option_score = score
+	_layout_labels()
+	_apply_materials()
+
+func option() -> Option:
+	return _option
+
+## Die Marke oben rechts: die Punkte, die hier liegen, oder das Ziel eines Neuwurfs.
+func option_text() -> String:
+	match _option:
+		Option.POSSIBLE, Option.BEST:
+			return str(_option_score)
+		Option.GOAL:
+			return "ZIEL"
+	return ""
+
 ## Rampenlicht an/aus: läuft nur, solange der Chip im Licht steht.
 func set_spotlight(on: bool) -> void:
 	if _spotlit == on:
@@ -531,6 +563,9 @@ func _apply_materials() -> void:
 	if _spotlit:
 		color = SPOTLIGHT_COLOR
 		energy = SPOTLIGHT_BASE + SPOTLIGHT_SWING * (0.5 + 0.5 * sin(_spotlight_phase))
+	if _option == Option.POSSIBLE or _option == Option.GOAL:
+		color = OPTION_COLORS[_option]
+		energy = OPTION_ENERGY
 	if _throttled:  # Drossel schlägt alles - der Chip ist aus
 		color = THROTTLE_COLOR
 		energy = THROTTLE_ENERGY

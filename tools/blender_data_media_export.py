@@ -1,7 +1,7 @@
 """Fumble: exportiert die HÜLLEN der vier Datenträger (Welle 3, 2026-11-18) nach
-assets/models/hardware/ - data_punch_card.glb, data_cassette.glb, data_rune_stone.glb,
-data_service_module.glb. Vorbild ist tools/blender_data_media_set.py (Kassette KLASSIK seit dem
-2026-11-19 nach tools/blender_data_media_real.py); dies ist die Fassung OHNE
+assets/models/hardware/ - data_punch_card.glb, data_crystal.glb, data_rune_stone.glb,
+data_service_module.glb. Vorbild ist tools/blender_data_media_set.py (der Kristall seit dem 2026-12-05 nach
+tools/blender_material_medium_variants.py); dies ist die Fassung OHNE
 Inhalt: kein Netz, keine Werte, keine Runen, kein Text. Das Netz backt Godot (StampNetOven).
 
 Aufruf (kopflos):
@@ -11,7 +11,7 @@ Achsen: X = Länge (Kopf -X, Fuß +X), Y = Breite, Z = Höhe, Ursprung = Mitte d
 Der Umriß ist der der liegenden Karte (1,62 x 1,08), das Netz-Feld liegt GENAU wie im Spiel
 (DataCellView: Mitte 0,0486 zum Kopf, Zelle 0,2924, Teilung 0,3216, Querbalken in Reihe 2
 vom Kopf). Jedes Objekt heißt nach seiner ROLLE (Koerper, Kern, Saum, Druck, Metall, Dunkel,
-Glanz, Ton, Hell, Band, Kerbe); je Rolle wird EIN Netz exportiert, Godot gibt die Materialien nach dem Namen.
+Glanz, Ton, Hell, Band, Kerbe, Glas, Spiegel, Facette); je Rolle wird EIN Netz exportiert, Godot gibt die Materialien nach dem Namen.
 """
 import bpy, bmesh, math, os, random, sys
 from mathutils import Vector
@@ -33,7 +33,8 @@ CELLS = [(x, 0.0) for x in ARM] + [(ARM[1], P), (ARM[1], -P)]
 FREE = [(ARM[0], P), (ARM[0], -P), (ARM[2], P), (ARM[2], -P), (ARM[3], P), (ARM[3], -P)]
 NET_HX, NET_HY = 2.15 * C, 1.6 * C
 ROLES = ("Koerper", "Kern", "Saum", "Druck", "Metall", "Dunkel", "Glanz", "Ton", "Hell", "Band",
-         "Kerbe", "Bahn", "Pad", "Keramik", "Schrift", "Gold", "Rose")
+         "Kerbe", "Bahn", "Pad", "Keramik", "Schrift", "Gold", "Rose", "Glas", "Spiegel",
+         "Facette")
 LIFT = 0.0015
 
 
@@ -230,13 +231,15 @@ def quad_prism(name, pts, z0, z1, material):
     return o
 
 
-# --- MATERIAL: die Kassette (KLASSIK, 2026-11-19) ---------------------------------------------
+# --- MATERIAL: der QUARZ-KRISTALL (Spieler-Wahl 2026-12-05) -----------------------------------
 
 CT = 0.126
-RX, RR = 0.52, 0.135
-
-
 PLATE_PAD = 0.03
+# Spulenmaße der gestorbenen Kassette - die alten Entwurfs-Skripte lesen sie noch.
+RX, RR = 0.52, 0.135
+# Die Fase der Ecken: der Umriß der Material-Mulde (DrumFaceDress, Fase 0,32 k, 0,14 k
+# eingerückt) um die Einrückung parallel gewachsen - Karte und Mulde passen zusammen.
+CHAMFER = 0.1255
 
 
 def net_cross(name, z, pad, material, corner):
@@ -247,48 +250,47 @@ def net_cross(name, z, pad, material, corner):
         corner)
 
 
-def cassette():
-    """KLAVIERLACK (Spieler-Wahl 2026-12-04, tools/blender_premium_media_variants.py "B"):
-    tiefschwarzer Hochglanz mit scharfer Fase, eine Roségold-Einlage rings um den Rand, ein
-    versenktes Sichtfenster mit polierten Naben, Roségold an Capstan-Löchern und Schrauben.
-    Unter dem Netz die dunkle PLATTE in Kreuzform mit Saum. Im Netz-Feld bleibt alles unter
-    CT + 0,004."""
+def facet_outline(d=0.0, c=CHAMFER):
+    hx, hy = L * 0.5 - d, W * 0.5 - d
+    c = max(c - d * 0.4, 0.01)
+    return [(-hx + c, -hy), (hx - c, -hy), (hx, -hy + c), (hx, hy - c), (hx - c, hy), (-hx + c, hy),
+            (-hx, hy - c), (-hx, -hy + c)]
+
+
+def crystal():
+    """KRISTALL (tools/blender_material_medium_variants.py "A"): dunkler, klarer Quarz-Block mit
+    gefasten Ecken auf einem Spiegelboden mit Roségold-Kante, ein polierter Facetten-Grat um die
+    Oberkante, im Inneren das gelaserte Punktgitter in drei Lagen (Netz-Feld frei) und ein feiner
+    Innenrahmen, die Gravur "SiO2 · 5D". Unter dem Netz die Kreuz-Platte mit Saum."""
     m = mats("material")
-    lack = led.mat("Lack", (0.01, 0.01, 0.012), 0.0, 0.07, clearcoat=1.0)
     rose = rose_mat()
-    body = box("Koerper", (L - 0.008, W - 0.008, CT), (0, 0, CT * 0.5), lack, 0.05, 0.0, 3)
-    z = CT
-    led.cut(body, box("SchnittFenster", (1.36, 0.3, 0.05), (0, P, z), lack, 0.12))
-    bevel(body, 0.01)
-    inlay = box("RoseEinlage", (L - 0.07, W - 0.07, 0.002), (0, 0, z + 0.0026), rose, 0.03)
-    led.cut(inlay, box("SchnittEinlage", (L - 0.082, W - 0.082, 0.05), (0, 0, z), rose, 0.025))
-    bpy.data.objects["SchnittEinlage"].display_type = "WIRE"
-    zf = z - 0.025
-    box("DunkelSchacht", (1.36, 0.3, 0.004), (0, P, zf - 0.002), m["Dunkel"], 0.12)
-    for s, f in ((-1, 0.75), (1, 0.3)):
-        x = s * RX
-        dm.cyl(None, "BandWickel%d" % (s + 1), RR * (0.72 + 0.34 * f), 0.002, (x, P, zf + 0.001),
-               m["Band"], 28)
-        dm.annulus(None, "MetallNabe%d" % (s + 1), x, P, zf + 0.0035, RR * 0.38, RR * 0.62,
-                   m["Metall"], 24)
-        for k in range(6):
-            a = k * math.tau / 6
-            line("MetallZahn%d_%d" % (s + 1, k), zf + 0.0035, x + math.cos(a) * RR * 0.18,
-                 P + math.sin(a) * RR * 0.18, x + math.cos(a) * RR * 0.4,
-                 P + math.sin(a) * RR * 0.4, RR * 0.12, m["Metall"], 0.0)
-    box("DunkelEtikett", (1.42, 0.3, 0.002), (0, -0.045, z + 0.001), m["Dunkel"], 0.03)
-    for k, y in enumerate((0.095, -0.185)):
-        line("RoseLinie%d" % k, z + 0.002, -0.68, y, 0.68, y, 0.004, rose, 0.0004)
-    trap = [(-0.66, -0.536), (0.66, -0.536), (0.56, -0.2), (-0.56, -0.2)]
-    quad_prism("KoerperKopfpartie", trap, z - 0.001, z + 0.003, lack)
-    for k, x in enumerate((-0.47, 0.47)):
-        if not in_net(x, -0.4, 0.052 + PLATE_PAD + 0.01):
-            dm.annulus(None, "RoseCapstan%d" % k, x, -0.4, z + 0.0036, 0.04, 0.052, rose, 32)
-            dm.cyl(None, "DunkelLoch%d" % k, 0.04, 0.001, (x, -0.4, z + 0.0034), m["Dunkel"], 24)
-    for k, (x, y) in enumerate(((0.76, 0.49), (0.76, -0.49), (-0.76, 0.49), (-0.76, -0.49))):
-        dm.cyl(None, "RoseSchraube%d" % k, 0.022, 0.005, (x, y, z + 0.0025), rose, 16)
-    net_cross("SaumPlatte", z + 0.0027, PLATE_PAD, m["Saum"], 0.05)
-    net_cross("DunkelPlatte", z + 0.0033, PLATE_PAD - 0.01, m["Dunkel"], 0.042)
+    glass = led.mat("Quarz", (0.16, 0.13, 0.2), 0.0, 0.02, 0.0, 0.32, clearcoat=1.0)
+    crest_m = led.mat("Facettenlicht", (1.0, 0.86, 0.94), 0.0, 0.1, 0.35)
+    mirror = led.mat("Spiegel", (0.012, 0.01, 0.016), 0.4, 0.05, clearcoat=1.0)
+    quad_prism("SpiegelBoden", facet_outline(0.002), 0.0, 0.006, mirror)
+    edge = quad_prism("RoseBodenKante", facet_outline(0.0), 0.0, 0.008, rose)
+    led.cut(edge, quad_prism("SchnittBodenKante", facet_outline(0.012), -0.01, 0.02, rose))
+    bevel(quad_prism("Glas", facet_outline(0.004), 0.008, CT, glass), 0.012, 2)
+    crest = quad_prism("Facette", facet_outline(0.006), CT - 0.002, CT + 0.0005, crest_m)
+    led.cut(crest, quad_prism("SchnittFacette", facet_outline(0.016), 0.0, CT + 0.01, rose))
+    # Das Punktgitter: flache Punkte (Normale oben), tiefere Lagen kleiner.
+    rnd = random.Random(7)
+    for layer, z in enumerate((CT * 0.3, CT * 0.5, CT * 0.7)):
+        s = (0.006, 0.008, 0.01)[layer]
+        for i in range(30):
+            for j in range(20):
+                x = -0.74 + i * 1.48 / 29 + (0.012 if layer == 1 else 0.0)
+                y = -0.46 + j * 0.92 / 19 + (0.012 if layer == 2 else 0.0)
+                if in_net(x, y, 0.03) or rnd.random() < 0.45:
+                    continue
+                line("KernPunkt_%d_%d_%d" % (layer, i, j), z, x - s * 0.5, y, x + s * 0.5, y, s,
+                     m["Kern"], 0.0)
+    frame = quad_prism("KernRahmen", facet_outline(0.05, 0.08), CT * 0.5, CT * 0.5 + 0.003,
+                       m["Kern"])
+    led.cut(frame, quad_prism("SchnittRahmen", facet_outline(0.058, 0.075), 0.0, CT, rose))
+    glyph("DruckGravur", "SiO2 · 5D", 0.5, -0.43, CT + 0.0012, 0.04, m["Druck"])
+    net_cross("SaumPlatte", CT + 0.0027, PLATE_PAD, m["Saum"], 0.05)
+    net_cross("DunkelPlatte", CT + 0.0033, PLATE_PAD - 0.01, m["Dunkel"], 0.042)
 
 
 # --- RUNEN: der RUNENSTEIN (BASALT, Spieler-Wahl 2026-12-03) ----------------------------------
@@ -488,7 +490,7 @@ def report(name):
           (name, total, lo.x, hi.x, lo.y, hi.y, lo.z, hi.z))
 
 
-CARRIERS = [("data_punch_card", punch_card), ("data_cassette", cassette),
+CARRIERS = [("data_punch_card", punch_card), ("data_crystal", crystal),
             ("data_rune_stone", rune_stone), ("data_service_module", service_module)]
 
 

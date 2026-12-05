@@ -35,7 +35,7 @@ EXPORT = False
 
 led.SORTS["sonder"] = led.lin("#bd93f9")
 box.NAMES["sonder"] = "SONDER"
-GLB = {"zahl": "data_punch_card", "material": "data_cassette", "rune": "data_rune_stone",
+GLB = {"zahl": "data_punch_card", "material": "data_crystal", "rune": "data_rune_stone",
        "sonder": "data_service_module"}
 TOPS = {"zahl": 0.04, "material": 0.126, "rune": 0.128, "sonder": 0.034}
 STACK = {"zahl": ((0.74, 0.7, 0.63), (0.4, 0.37, 0.32)),

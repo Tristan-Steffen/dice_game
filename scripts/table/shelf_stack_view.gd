@@ -8,6 +8,9 @@ extends Node3D
 ## schwenkt die nächste hoch. Lage und Winkel sind eine reine Funktion des Roll-Versatzes
 ## (lamella_pose) - kein eigener Tween.
 ##
+## Seit dem 2026-12-04 im Stil der LACK-WALZE (docs/plan_magazin_lack.md): Lamellen in
+## Klavierlack, je Platz die Seite seiner Sorte (DrumFaceDress) samt Lichtkante.
+##
 ## Die Karten LIEGEN flach (Netz nach oben, Langseite quer) und sind KINDER des Faches ihrer
 ## Spalte: sein Versatz IST der Roll-Versatz. Ihr Körper folgt ihrer Lamelle (set_carry),
 ## erst ganz unten ist sie WEGGESTECKT (set_tucked).
@@ -49,7 +52,7 @@ const HIGHLIGHT_GAIN := 2.2
 ## Die Fassung ohne Meldung (kopflos): Seite, oben, unten in Welt.
 const MARGINS_FALLBACK := Vector3(0.21, 0.21, 0.9)
 ## Die MULDE je Stellplatz: die Platte der Lamelle ist ihr Boden, Lippen und Rippen ihr
-## Rand bis Kartenhöhe, am Boden ein LICHTSAUM in der Sortenfarbe (leer kühl und stumpf).
+## Rand bis Kartenhöhe; im Magazin trägt ihr Grund die Seite der Sorte (DrumFaceDress).
 const BAY_ROOM := 1.06
 const LIP_MIN := 0.06
 const SEAM_WIDTH := 0.05
@@ -61,8 +64,15 @@ const SNAP_TIME_MAX := 0.45
 const WALL_LINING := 0.012
 const WALL_INSET := 0.004
 const WALL_TOP_GAP := 0.003
+## Der Lichtsaum der Laden-Mulden (CardRecessView).
 const SEAM_EMPTY_ENERGY := 0.85
 const SEAM_FILLED_ENERGY := 0.9
+## Die Seite im Grund: so viel Luft bleibt zwischen ihrem Umriß und der Mulde (je Kante k).
+const FACE_CLEAR := 0.12
+## Lichtkante und Scharnier liegen so weit über dem Deck (flach, nie koplanar).
+const STRIP_LIFT := 0.002
+const HINGE_WIDTH := 0.03
+const HINGE_H := 0.003
 
 ## Das EINRASTEN nach einem Zug auf den nächsten ganzen Platz.
 const SNAP_TIME := 0.16
@@ -72,7 +82,7 @@ const SNAP_TIME := 0.16
 const BAY_FLOOR_ALBEDO := Color(0.095, 0.088, 0.14)
 const BAY_FLOOR_ENERGY := 1.8
 
-## Das dunkle Blech der Laden-Mulden (CardRecessView); die Trays tragen ihr Gerät.
+## Das dunkle Blech der Laden-Mulden (CardRecessView); die Trays tragen Klavierlack.
 const PLATE_ALBEDO := Color(0.22, 0.212, 0.285)
 const PLATE_EMISSION := Color(0.46, 0.48, 0.66)
 const PLATE_ENERGY := 0.42
@@ -125,11 +135,9 @@ var _rail_scroll: Array[int] = []
 ## Der Roll-Stand, für den das Fach auf 0 steht - er wechselt erst, wenn der Versatz in
 ## die Karten übergeht (bake_scroll), nie mitten in einer Fahrt.
 var _fach_base: Array[int] = []
-var _wall_material: ShaderMaterial
 var _lamellae: Array = []       # Spalte -> Array[Node3D], der Vorrat an Lamellen
 var _lam_rows: Array = []       # Spalte -> Array[int], die Reihe, die jede gerade trägt
-var _seams: Array = []          # Spalte -> je Lamelle Array[StandardMaterial3D]
-var _lamps: Array = []          # Spalte -> je Lamelle die Leuchttische (nur Kartenzufuhr)
+var _strips: Array = []         # Spalte -> je Lamelle die Lichtkanten ihrer Plätze
 var _axles: Array = []          # Spalte -> [oben, unten] die drehenden Räder
 var _grips: Array = []          # Spalte -> Griffrillen des Schiebers
 ## Der ROLL-Zug: welche Spalte gerade vom Zeiger geführt wird (-1 = keine), und das
@@ -271,8 +279,7 @@ func _ensure_columns() -> void:
 		_tints.append([] as Array[Color])
 		_lamellae.append([])
 		_lam_rows.append([])
-		_seams.append([])
-		_lamps.append([])
+		_strips.append([])
 		_axles.append([])
 		_grips.append(null)
 		_frames.append(null)
@@ -295,7 +302,7 @@ func _build_column(column: int) -> void:
 		child.queue_free()
 	# Fest steht nur noch die Platte unter der Schiene - die Plätze tragen ihre Lamellen.
 	_build_plate(node, "Platte", rail_width(column), rail_z(column), _span.x, 0.0, 0.0,
-		MagazinTrayDress.inside_material(column))
+		MagazinTrayDress.lacquer())
 	_build_rail(node, column)
 	_build_lamellae(node, column)
 	_build_axles(node, column)
@@ -312,7 +319,7 @@ func _build_rail(host: Node3D, column: int) -> void:
 	var bed := (wide - groove) * 0.5
 	var top := deck_height()
 	var floor_y := top - CARD_THICKNESS * 0.35
-	var inside := MagazinTrayDress.inside_material(column)
+	var inside := MagazinTrayDress.lacquer()
 	for side in 2:
 		var dir := float(side) * 2.0 - 1.0
 		TableProps.box(rail, "Bett%d" % side, Vector3(_span.x, top, bed),
@@ -552,8 +559,6 @@ func _write_cards(column: int) -> void:
 ## Die Lamellen eines Trays: ein Vorrat, der das Fenster samt beider Enden deckt. Jede
 ## nimmt je Bild die Reihe, die gerade an ihrem Platz im Band läuft.
 func _build_lamellae(host: Node3D, column: int) -> void:
-	_ensure_materials()
-	_wall_material.set_shader_parameter("height", deck_height() - WALL_TOP_GAP)
 	var band := Node3D.new()
 	band.name = "Lamellen"
 	band.position = Vector3(0.0, 0.0, slot_z(column))
@@ -563,24 +568,17 @@ func _build_lamellae(host: Node3D, column: int) -> void:
 	var shape := _segment_shape(column, window)
 	var nodes: Array[Node3D] = []
 	var rows: Array[int] = []
-	var seams: Array = []
-	var lamps: Array = []
+	var strips: Array = []
 	for i in window + LAMELLA_SPARE:
 		var node := Node3D.new()
 		node.name = "Lamelle%d" % i
 		band.add_child(node)
-		var row_seams := _row_seams()
-		var row_lamps := _row_lamps(column)
-		_build_segment(node, column, pitch, shape, [-0.5, 0.5] as Array[float], row_seams,
-			row_lamps)
+		strips.append(_build_segment(node, column, pitch, shape, [-0.5, 0.5] as Array[float]))
 		nodes.append(node)
 		rows.append(-2147483648)
-		seams.append(row_seams)
-		lamps.append(row_lamps)
 	_lamellae[column] = nodes
 	_lam_rows[column] = rows
-	_seams[column] = seams
-	_lamps[column] = lamps
+	_strips[column] = strips
 	_write_lamellae(column)
 
 ## Der EINE Schreiber der Lamellen: Lage, Sichtbarkeit und - wenn sie eine andere Reihe
@@ -611,21 +609,18 @@ func _write_lamellae(column: int) -> void:
 			_write_lamella_tint(column, i)
 	_write_axles(column)
 
-## Die Farben EINER Lamelle aus den Rängen ihrer Reihe: Sortenfarbe hell, leer kühl.
+## Das Licht EINER Lamelle aus den Rängen ihrer Reihe: je Platz die Lichtkante, belegt in
+## der Kartenfarbe, leer schwach.
 func _write_lamella_tint(column: int, index: int) -> void:
 	var row: int = _lam_rows[column][index]
-	var seams: Array = _seams[column][index]
-	var lamps: Array = _lamps[column][index]
-	for across in ACROSS:
+	var strips: Array = _strips[column][index]
+	for across in mini(ACROSS, strips.size()):
 		var tint := bay_tint(column, row * ACROSS + across)
-		if across < seams.size():
-			var seam: StandardMaterial3D = seams[across]
-			seam.albedo_color = tint
-			seam.emission = tint
-			seam.emission_energy_multiplier = \
-				SEAM_EMPTY_ENERGY if tint == BAY_EMPTY else SEAM_FILLED_ENERGY
-		if across < lamps.size():
-			MagazinTrayDress.write_lamp(lamps[across], tint, tint != BAY_EMPTY, column)
+		MagazinTrayDress.write_strip(strips[across], tint, tint != BAY_EMPTY, column)
+
+## Die Lichtkante eines Platzes einer Lamelle (Test und Probe).
+func strip_material(column: int, index: int, across: int) -> StandardMaterial3D:
+	return (_strips[column][index] as Array)[across]
 
 ## Welche Reihe eine Lamelle gerade trägt (Test und Probe).
 func lamella_row(column: int, index: int) -> int:
@@ -656,7 +651,7 @@ func _write_axles(column: int) -> void:
 		if turn != null and is_instance_valid(turn):
 			turn.rotation.z = -travel / SPROCKET_RADIUS
 
-## Die HERVORHEBUNG eines Trays (-1 = keiner): seine Lichtleiste leuchtet heller.
+## Die HERVORHEBUNG eines Trays (-1 = keiner): Lichtlinie und Schrift seiner Leiste leuchten heller.
 func set_highlight(column: int) -> void:
 	var wanted := column if column >= 0 and column < COLUMNS else -1
 	if wanted == _highlight:
@@ -701,8 +696,8 @@ func _write_bar(column: int) -> void:
 	var label := parts.get("label") as Label3D
 	if label != null and is_instance_valid(label):
 		label.text = _bar_texts[column]
-		var color := column_tint(column).lerp(Color.WHITE, 0.7)
-		label.modulate = color.lerp(Color.WHITE, 0.6) if on else color
+		var color := column_tint(column)
+		label.modulate = color.lerp(Color.WHITE, 0.45) if on else color
 
 # --- Die ROLLSCHIENE ---------------------------------------------------------------
 
@@ -875,18 +870,22 @@ func _segment_shape(column: int, places: int) -> Dictionary:
 	return {"bay": bay, "rail": (card_slot_width(column) - bay.y) * 0.5, "rib": pitch - bay.x,
 		"under": Vector2(0.0, slot_width(column))}
 
-## EINE Lamelle (eine Reihe), pitch lang um ihren Knoten (längs Welt-X): ihre PLATTE, je
-## Querplatz Lippen bis Kartenhöhe, Rippen an den genannten Rändern (-1 oben, +1 unten,
-## ±0.5 halb und innen) und die Mulde selbst samt dem, was ihr Gerät hineinlegt (Kind
-## "Platz<a>"). Die Schiene rechts daneben steht fest.
+## EINE Lamelle (eine Reihe), pitch lang um ihren Knoten (längs Welt-X), in Klavierlack:
+## ihre PLATTE, je Querplatz Lippen bis Kartenhöhe, Rippen an den genannten Rändern (-1 oben,
+## +1 unten, ±0.5 halb und innen), oben das Stahl-SCHARNIER und je Platz die Mulde mit der
+## Seite ihrer Sorte (Kind "Platz<a>"). Gibt die Lichtkanten ihrer Plätze zurück.
 func _build_segment(node: Node3D, column: int, pitch: float, shape: Dictionary,
-		ribs: Array[float], seams: Array, lamps: Array = []) -> void:
+		ribs: Array[float]) -> Array:
 	var bay: Vector2 = shape["bay"]
 	var rail: float = shape["rail"]
 	var rib: float = shape["rib"]
 	var under: Vector2 = shape["under"]
-	var lip := MagazinTrayDress.inside_material(column)
+	var lip := MagazinTrayDress.lacquer()
+	var strips: Array = []
 	_build_plate(node, "Platte", under.y, under.x, pitch, 0.0, 0.0, lip)
+	TableProps.box(node, "Scharnier", Vector3(minf(HINGE_WIDTH, rib * 0.4), HINGE_H,
+		under.y - 0.1), Vector3(pitch * 0.5 - rib * 0.25, deck_height() + HINGE_H * 0.5,
+		under.x), MagazinTrayDress.hinge_material())
 	for across in ACROSS:
 		var at_z := across_z(column, across)
 		var tag := "" if across == 0 else str(across)
@@ -908,15 +907,31 @@ func _build_segment(node: Node3D, column: int, pitch: float, shape: Dictionary,
 		place.name = "Platz%d" % across
 		place.position = Vector3(0.0, 0.0, at_z)
 		node.add_child(place)
-		build_bay(place, bay, seams[across] if across < seams.size() else _seam_material(BAY_EMPTY),
-			_scale, _wall_material, MagazinTrayDress.floor_material(column))
-		var light: Material = lamps[across] if across < lamps.size() else null
-		if light != null and column == MagazinTrayDress.ZAHL:
-			MagazinTrayDress.build_dots(place, FLOOR_RISE, _scale, light)
-		MagazinTrayDress.dress_bay(place, column, bay, FLOOR_RISE, PROUD, _scale, light)
+		var ground := _pocket_material()
+		build_bay(place, bay, ground, _scale, lip, ground, false)
+		strips.append(DrumFaceDress.build(place, column, face_geometry(bay),
+			MagazinTrayDress.ETCH_GAIN, false))
+	return strips
+
+## Die Maße der Seite im Grund einer Mulde (DrumFaceDress): Maßstab wie auf der Walze, der
+## Umriß in der Karte und in der Mulde, die Lichtkante flach vorn (Bild-unten) auf der Rippe.
+func face_geometry(bay: Vector2) -> Dictionary:
+	var card := Vector2(DataCellView.HEIGHT, DataCellView.WIDTH) * _scale
+	var k := card.y * (1.0 + WorkshopView.DRUM_SIDE_AIR) / DrumFaceDress.BLEND_SIDE
+	var inset := DrumFaceDress.POCKET_INSET * k
+	var room := (DrumFaceDress.RING + FACE_CLEAR) * k
+	return {
+		"k": k,
+		"hx": minf(card.x * 0.5 - inset, bay.y * 0.5 - room),
+		"hy": minf(card.y * 0.5 - inset, bay.x * 0.5 - room),
+		"floor_y": FLOOR_RISE,
+		"strip_len": bay.y - 0.6 * k,
+		"strip_v": -bay.x * 0.5,
+		"strip_y": deck_height() + STRIP_LIFT,
+	}
 
 ## Die EINE Bauregel einer Mulde - auch der Laden legt seine Kassetten so hinein
-## (Spieler-Wunsch 2026-10-29), die Walze ohne Wandauskleidung (lined). Der Knoten sitzt
+## (Spieler-Wunsch 2026-10-29), das Magazin ohne Wandauskleidung (lined). Der Knoten sitzt
 ## auf dem Muldenboden; bay ist (Welt-X, Welt-Z).
 static func build_bay(node: Node3D, bay: Vector2, seam: StandardMaterial3D,
 		cell_scale: float, wall_material: Material, floor_material: Material,
@@ -963,34 +978,10 @@ func deck_height() -> float:
 static func deck_height_for(cell_scale: float) -> float:
 	return PROUD + DataCellView.DEPTH * cell_scale
 
-## Je Querplatz einer Reihe ein eigener Saum.
-func _row_seams() -> Array:
-	var seams: Array = []
-	for across in ACROSS:
-		seams.append(_seam_material(BAY_EMPTY))
-	return seams
+## Der dunkle Muldengrund - Saum und Boden, geteilt von allen Plätzen.
+static var _pocket: StandardMaterial3D
 
-## Das Licht je Platz einer Reihe: Dioden, Bandweg, Etikett und die Lampe an der Matte.
-func _row_lamps(column: int) -> Array:
-	var lamps: Array = []
-	for across in ACROSS:
-		lamps.append(MagazinTrayDress.lamp_material(column))
-	return lamps
-
-func _seam_material(tint: Color) -> StandardMaterial3D:
-	var seam := StandardMaterial3D.new()
-	seam.metallic = 0.2
-	seam.roughness = 0.5
-	seam.emission_enabled = true
-	seam.albedo_color = tint
-	seam.emission = tint
-	seam.emission_energy_multiplier = SEAM_EMPTY_ENERGY
-	return seam
-
-# --- Bausteine -----------------------------------------------------------------------
-
-func _ensure_materials() -> void:
-	if _wall_material != null:
-		return
-	_wall_material = ShaderMaterial.new()
-	_wall_material.shader = load("res://assets/shaders/bay_wall.gdshader")
+static func _pocket_material() -> StandardMaterial3D:
+	if _pocket == null:
+		_pocket = StationParts.lit(DrumFaceDress.POCKET)
+	return _pocket

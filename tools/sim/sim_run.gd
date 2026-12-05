@@ -325,9 +325,6 @@ func _add_share(source: String, base: float, mult: float) -> void:
 # --- Zwischen den Runden ---------------------------------------------------------
 
 func _between_rounds() -> bool:
-	# _play_tray_return: der Pit-Inhalt wird zum neuen Pool, VOR dem Laden.
-	step = "round %d pool" % run.round_number
-	run.reorder_pool_full(engine.pool_order_after_round())
 	step = "round %d shop" % run.round_number
 	run.begin_shop_visit()
 	if not _resolve_forced() or not _shop() or not _check():

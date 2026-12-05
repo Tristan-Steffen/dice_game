@@ -12,42 +12,80 @@ func test_title_from_file_name() -> void:
 	assert_eq(MusicDirector.title_of("01_neon_lounge.mp3"), "Neon Lounge")
 	assert_eq(MusicDirector.title_of("ambient.ogg"), "Ambient")
 
-func test_every_slot_has_key_card_and_record() -> void:
+func test_every_slot_has_a_record_and_the_old_lights_are_gone() -> void:
 	var view := _jukebox()
 	for k in JukeboxView.SLOTS:
 		assert_true(view.record_shown(k), "Platte %d" % k)
-		assert_ne(view.key_global_position(k), view.global_position, "Taste %d" % k)
+	var key := view.get_node("Modell").find_child("Taste0", true, false) as Node3D
+	assert_false(key.visible, "der Schirm löst die Lichter ab")
 
 func test_playing_record_leaves_the_drum_and_its_gap_turns_to_the_front() -> void:
 	var view := _jukebox()
 	view.set_playing(2, true, true)
 	assert_false(view.record_shown(2))
 	assert_true(view.record_shown(1))
-	assert_almost_eq(view.drum_angle(), -TAU * 2.0 / JukeboxView.SLOTS, 0.001)
+	var changer := view.get_node("Wechsler") as JukeboxChanger
+	assert_almost_eq(view.drum_angle(), changer.drum_angle_for(2), 0.001)
+	assert_almost_eq(absf(changer.drum_angle_for(0)), PI * 0.5, 0.001, "der Wechselplatz liegt seitlich")
 	view.set_playing(0)
+	assert_almost_eq(view.drum_angle(), changer.drum_angle_for(0), 0.001, "Endzustand zuerst")
+	assert_true(view.changing())
+	assert_eq(view.on_platter(), 2, "die alte Platte liegt noch auf dem Teller")
+	view.settle()
 	assert_true(view.record_shown(2), "die alte Platte steht wieder in der Trommel")
-	assert_almost_eq(view.drum_angle(), 0.0, 0.001, "Endzustand zuerst")
+	assert_false(view.record_shown(0))
+	assert_eq(view.on_platter(), 0)
 
-func test_key_ray_hits_only_keys_with_a_song() -> void:
+func test_changer_carries_old_record_home_then_brings_the_new_one() -> void:
 	var view := _jukebox()
-	var key := view.key_global_position(1)
-	assert_eq(view.key_at(key + Vector3(0, 20, 0), Vector3.DOWN), 1)
-	assert_eq(view.key_at(key + Vector3(3, 20, 0), Vector3.DOWN), -1)
-	var empty := view.key_global_position(7)
-	assert_eq(view.key_at(empty + Vector3(0, 20, 0), Vector3.DOWN), -1, "ohne Song taub")
+	view.set_playing(2, true, true)
+	var slot2 := (view.get_node("Modell").find_child("Platte2", true, false) as Node3D) 		.get_node("Scheibe") as Node3D
+	var home := slot2.position
+	var changer := view.get_node("Wechsler") as JukeboxChanger
+	watch_signals(view)
+	view.set_playing(0)
+	var held: Array[int] = []
+	for i in 600:
+		changer._process(1.0 / 30.0)
+		if changer.held() >= 0 and (held.is_empty() or held.back() != changer.held()):
+			held.append(changer.held())
+		if not changer.busy():
+			break
+	assert_false(changer.busy(), "der Wechsel endet")
+	assert_eq(held, [2, 0] as Array[int], "erst die alte heim, dann die neue")
+	assert_signal_emitted_with_parameters(view, "needle_down", [0])
+	assert_true(slot2.position.is_equal_approx(home), "die alte steht an ihrem Platz")
+	assert_almost_eq(slot2.global_basis.y.normalized().dot(Vector3.UP), 0.0, 0.001, "aufrecht")
+	assert_eq(view.on_platter(), 0)
+
+## Ein Strahl von der Station auf die Mitte eines Pixels im Schirmbild.
+func _ray_at(view: JukeboxView, pixel: Vector2) -> Array:
+	var uv := pixel / Vector2(JukeboxScreenView.SIZE)
+	var target := view.to_global(JukeboxView.screen_point(uv.x, 1.0 - uv.y))
+	var eye := view.station_eye().origin
+	return [eye, (target - eye).normalized()]
+
+func test_screen_ray_finds_its_own_pixel() -> void:
+	var view := _jukebox()
+	for px in [Vector2(1200, 280), Vector2(300, 100), Vector2(2100, 500)]:
+		var ray := _ray_at(view, px)
+		assert_almost_eq(view.screen_pixel(ray[0], ray[1]).distance_to(px), 0.0, 1.0, str(px))
+	assert_eq(view.screen_pixel(Vector3(0, 50, 0), Vector3.UP), Vector2(-1, -1), "vorbei")
 
 func test_plaque_names_the_hovered_light_and_the_playing_song() -> void:
 	var view := _jukebox()
 	view.set_playing(0, true, true)
 	assert_eq(view.plaque_text(), "NEON LOUNGE\n3 VON 3 SONGS AN")
-	view.set_hovered(2)
+	view.set_hover(Vector2i(JukeboxView.KIND_LAMP, 2))
 	assert_eq(view.plaque_text(), "THIRD SONG\nAN · KLICK SCHALTET AUS")
-	view.set_hover(Vector2i(JukeboxView.KIND_CARD, 1))
+	view.set_hover(Vector2i(JukeboxView.KIND_COVER, 1))
 	assert_eq(view.plaque_text(), "SECOND SONG\nJETZT SPIELEN")
-	view.set_hovered(-1)
+	view.set_hover(Vector2i(JukeboxView.KIND_NEXT, -1))
+	assert_eq(view.plaque_text(), "WEITER\nSONGS 1–3 VON 3")
+	view.set_hover(Vector2i(JukeboxView.KIND_NONE, -1))
 	assert_eq(view.plaque_text(), "NEON LOUNGE\n3 VON 3 SONGS AN")
 
-func test_switched_off_songs_read_off_and_cards_carry_names() -> void:
+func test_switched_off_songs_read_off() -> void:
 	var view := _jukebox()
 	view.set_playing(0, true, true)
 	var off: Array[int] = [1]
@@ -55,22 +93,50 @@ func test_switched_off_songs_read_off_and_cards_carry_names() -> void:
 	assert_false(view.is_on(1))
 	assert_true(view.is_on(2))
 	assert_false(view.is_on(5), "ohne Song nie an")
-	assert_eq(view.card_name(1), "Second Song")
-	assert_eq(view.card_name(6), "")
 	assert_eq(view.plaque_text(), "NEON LOUNGE\n2 VON 3 SONGS AN")
-	view.set_hovered(1)
+	view.set_hover(Vector2i(JukeboxView.KIND_LAMP, 1))
 	assert_eq(view.plaque_text(), "SECOND SONG\nAUS · KLICK SCHALTET AN")
 
-func test_pick_finds_lights_and_cards_from_above() -> void:
+func test_pick_finds_covers_lamps_and_arrows() -> void:
 	var view := _jukebox()
-	var card := view.get_node("Modell").find_child("Wahl1", true, false) as Node3D
-	assert_eq(view.pick(card.global_position + Vector3(0, 20, 0), Vector3.DOWN),
-		Vector2i(JukeboxView.KIND_CARD, 1))
-	var key := view.key_global_position(2)
-	assert_eq(view.pick(key + Vector3(0, 20, 0), Vector3.DOWN), Vector2i(JukeboxView.KIND_KEY, 2))
-	var empty_card := view.get_node("Modell").find_child("Wahl9", true, false) as Node3D
-	assert_eq(view.pick(empty_card.global_position + Vector3(0, 20, 0), Vector3.DOWN).x,
-		JukeboxView.KIND_NONE, "Karte ohne Song ist taub")
+	var screen := view.screen_view()
+	var cover := _ray_at(view, screen.cell_rect(1).get_center())
+	assert_eq(view.pick(cover[0], cover[1]), Vector2i(JukeboxView.KIND_COVER, 1))
+	var lamp := _ray_at(view, screen.lamp_center(2))
+	assert_eq(view.pick(lamp[0], lamp[1]), Vector2i(JukeboxView.KIND_LAMP, 2))
+	var blank := _ray_at(view, Vector2(60, 280))
+	assert_eq(view.pick(blank[0], blank[1]).x, JukeboxView.KIND_NONE, "leerer Schirm ist taub")
+	var arrow := view.get_node("Blaettern1") as Node3D
+	assert_eq(view.pick(arrow.global_position + Vector3(0, 20, 0), Vector3.DOWN),
+		Vector2i(JukeboxView.KIND_NEXT, -1))
+
+func test_many_songs_scroll_and_the_playing_one_comes_into_view() -> void:
+	var names: Array[String] = []
+	for i in 24:
+		names.append("Song %d" % i)
+	var view := JukeboxView.new()
+	add_child_autofree(view)
+	view.set_tracks(names)
+	var screen := view.screen_view()
+	assert_eq(screen.max_scroll(), 12 - JukeboxScreenView.visible_columns())
+	assert_false(view.can_scroll(0), "am Anfang geht es nicht zurück")
+	assert_true(view.scroll(1))
+	assert_eq(view.scroll_target(), 1)
+	view.settle()
+	var first := _ray_at(view, screen.cell_rect(2).get_center())
+	assert_eq(view.pick(first[0], first[1]), Vector2i(JukeboxView.KIND_COVER, 2), "Spalte 1 steht vorn")
+	view.set_playing(23, true, true)
+	assert_eq(view.scroll_target(), screen.max_scroll(), "der laufende Song kommt ins Bild")
+	assert_false(view.scroll(1), "am Ende ist Schluß")
+
+func test_few_songs_stand_centred_and_do_not_scroll() -> void:
+	var view := _jukebox()
+	var screen := view.screen_view()
+	assert_eq(screen.max_scroll(), 0)
+	assert_false(view.scroll(1))
+	var left := screen.cell_rect(0).position.x
+	var right := JukeboxScreenView.SIZE.x - screen.cell_rect(2).end.x
+	assert_almost_eq(left, right, 0.5, "mittig")
 
 func test_table_wall_leaves_the_corner_to_the_jukebox() -> void:
 	var inner := TableBodyView.inner_rect()
@@ -80,7 +146,7 @@ func test_table_wall_leaves_the_corner_to_the_jukebox() -> void:
 	assert_false(TableBodyView.in_jukebox_corner(Vector2(inner.end.x, inner.end.y - r - 1.0)))
 	assert_false(TableBodyView.in_jukebox_corner(Vector2(inner.position.x, inner.end.y)))
 
-func test_records_and_cards_carry_the_song_cover() -> void:
+func test_records_carry_the_song_cover() -> void:
 	var names: Array[String] = ["Neon Lounge", "Unbekannt"]
 	var view := JukeboxView.new()
 	add_child_autofree(view)
@@ -88,7 +154,34 @@ func test_records_and_cards_carry_the_song_cover() -> void:
 	assert_not_null(JukeboxView.cover_of("Neon Lounge"), "Cover nach Titel")
 	assert_eq(view.disc_cover(0), view.cover(0), "das Etikett trägt das Cover")
 	assert_null(view.disc_cover(1), "ohne Cover die Songfarbe")
-	var card := view.get_node("Modell").find_child("Wahl0", true, false) as Node3D
-	assert_true((card.get_node("Cover") as MeshInstance3D).visible)
-	var bare := view.get_node("Modell").find_child("Wahl1", true, false) as Node3D
-	assert_false((bare.get_node("Cover") as MeshInstance3D).visible)
+
+func test_needle_runs_from_the_outer_groove_inward() -> void:
+	var view := _jukebox()
+	view.set_playing(0, true, true)
+	var changer := view.get_node("Wechsler") as JukeboxChanger
+	var head := changer.get_node("Tonarm/Kopf") as Node3D
+	var center := view.get_node("Modell").find_child("Laeuft", true, false) as Node3D
+	var radius := 0.6 * center.global_basis.get_scale().x
+	var reach := func() -> float:
+		var d := head.global_position - center.global_position
+		return Vector2(d.x, d.z).length()
+	view.set_progress(0.0)
+	changer._process(0.0)
+	var outer: float = reach.call()
+	view.set_progress(1.0)
+	changer._process(0.0)
+	var inner: float = reach.call()
+	assert_almost_eq(outer, radius * JukeboxChanger.GROOVE_OUT, 0.05, "Einlauf außen")
+	assert_almost_eq(inner, radius * JukeboxChanger.GROOVE_IN, 0.05, "Auslauf innen")
+
+func test_changer_sounds_its_steps() -> void:
+	var view := _jukebox()
+	view.set_playing(2, true, true)
+	watch_signals(view)
+	view.set_playing(0)
+	var changer := view.get_node("Wechsler") as JukeboxChanger
+	for i in 400:
+		changer._process(1.0 / 30.0)
+		if not changer.busy():
+			break
+	assert_signal_emit_count(view, "sound", 21, "je Schritt ein Klang")

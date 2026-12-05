@@ -170,6 +170,8 @@ func test_the_frame_counts_points_and_lights() -> void:
 	assert_almost_eq(frame.arrow(4).position.z, frame.col_z(4), 0.001, "über seiner Spalte")
 	assert_eq(_albedo(frame.lamp(0)), PALETTE[PoolFeederSled.NAECHSTER], "die Reihe des Nächsten")
 	assert_eq(_albedo(frame.lamp(0, true)), PALETTE[PoolFeederSled.NAECHSTER], "links wie rechts")
+	assert_eq(frame.number(0).text, "1", "die Blocknummer")
+	assert_eq(frame.number(4).text, "5")
 	assert_eq(_albedo(frame.lamp(2)), PALETTE[PoolFeederSled.DA])
 	assert_eq(_albedo(frame.lamp(3)), PoolFeederSled.OFF, "ohne Würfel dunkel")
 	assert_true(frame.lamp(0).position.x > frame.lamp(4).position.x, "Reihe 0 an der Mündung")
@@ -281,3 +283,80 @@ func _share_face(a: AABB, b: AABB) -> bool:
 			if overlap:
 				return true
 	return false
+
+func test_the_frame_names_the_row_under_a_point_and_grips_only_at_its_sides() -> void:
+	var frame := _frame()
+	for r in 5:
+		var inside := Vector3(frame.row_x(r), 0.0, 0.0)
+		assert_eq(frame.row_at(inside), r, "die Reihe unter dem Punkt")
+		assert_eq(frame.grip_row(inside), -1, "über den Würfeln greift nichts")
+		for side: float in [-1.0, 1.0]:
+			var band := Vector3(frame.row_x(r), 0.0, side * (frame.half.y + PoolFeederFrame.SIDE * 0.5))
+			assert_eq(frame.grip_row(band), r, "das Seitenband ist der Griff")
+	assert_eq(frame.row_at(Vector3(frame.row_x(0) + PoolFeederFrame.PITCH, 0.0, 0.0)), -1, "über der ersten Reihe")
+	assert_eq(frame.row_at(Vector3(0.0, 0.0, frame.half.y + PoolFeederFrame.SIDE + 0.1)), -1, "neben der Fassung")
+
+func test_the_block_numbers_follow_the_carrier() -> void:
+	var frame := _frame()
+	frame.seat({"count": 18, "live": true, "next_col": 0, "shift": 2,
+		"lamps": [PoolFeederSled.NAECHSTER, PoolFeederSled.DA, PoolFeederSled.DA, PoolFeederSled.LEER, PoolFeederSled.LEER]}, true)
+	assert_eq(frame.number(0).text, "3", "zwei Blöcke sind schon über die Mündung")
+	assert_eq(frame.number(2).text, "5")
+	assert_eq(frame.number(3).text, "", "dahinter liegt kein Block")
+	assert_true(frame.number(0).position.z < -frame.half.y, "links neben dem Loch")
+	assert_eq(frame.number(0, true).text, "3", "rechts dieselbe")
+	assert_true(frame.number(0, true).position.z > frame.half.y)
+
+func test_a_grabbed_tray_rides_over_its_target() -> void:
+	var sled := _sled()
+	sled.carry(1, 3, true)
+	assert_eq(sled.carried_row(), 1)
+	var pose := sled.row_pose(1)
+	assert_almost_eq(pose.y, PoolFeederSled.CARRY_HEIGHT, 0.0001, "die Schale steht oben")
+	assert_almost_eq(sled.lamella(1).position.x, sled.lamella(3).position.x, 0.0001, "über Reihe 4")
+	assert_eq(sled.row_pose(0), Vector2.ZERO, "die anderen liegen")
+	sled.carry(-1, -1, true)
+	assert_eq(sled.row_pose(1), Vector2.ZERO)
+	assert_false(sled.rows_moved())
+
+func test_the_carried_tray_clears_every_seated_row() -> void:
+	var dice_top := PoolFeederSled.SEAT_FLOOR + PoolFeederSled.DIE_HALF * 2.0
+	assert_gt(PoolFeederSled.CARRY_HEIGHT + PoolFeederSled.PLATE_BOTTOM, dice_top + 0.1)
+	assert_gt(PoolFeederSled.OVER_HEIGHT + PoolFeederSled.PLATE_BOTTOM,
+		PoolFeederSled.CARRY_HEIGHT + dice_top + 0.1, "und über die verdrängte")
+
+func test_the_swap_never_crosses_two_trays() -> void:
+	# Gegriffen war Reihe 0, sie schwebt über Reihe 3; a = 0 bekommt den Inhalt von 3.
+	var pitch := PoolFeederSled.PITCH
+	var start_a := Vector2(-3.0 * pitch, 0.0)
+	var start_b := Vector2(0.0, PoolFeederSled.CARRY_HEIGHT)
+	var dice_top := PoolFeederSled.SEAT_FLOOR + PoolFeederSled.DIE_HALF * 2.0
+	var t := 0.0
+	while t <= PoolFeederSled.SWAP_TIME + 0.001:
+		var poses := PoolFeederSled.swap_poses(t, start_a, start_b)
+		var a_x: float = poses[0].x
+		var b_x: float = poses[1].x - 3.0 * pitch
+		if absf(a_x - b_x) < PoolFeederSled.LAMELLA_DEPTH:
+			var low: Vector2 = poses[0] if poses[0].y <= poses[1].y else poses[1]
+			var high: Vector2 = poses[1] if low == poses[0] else poses[0]
+			assert_gt(high.y + PoolFeederSled.PLATE_BOTTOM, low.y + dice_top, "t %.2f" % t)
+		# Quer fährt nur, wer über allen sitzenden Reihen steht.
+		for k in 2:
+			var p: Vector2 = poses[k]
+			var rest := 0.0 if k == 0 else -3.0 * pitch
+			var off := fposmod(p.x - rest + pitch * 0.5, pitch) - pitch * 0.5
+			if absf(off) > 0.2 and absf(p.x - (0.0 if k == 0 else 0.0)) > 0.01:
+				assert_gt(p.y + PoolFeederSled.PLATE_BOTTOM, dice_top, "quer nur oben, t %.2f" % t)
+		t += 0.01
+	var end := PoolFeederSled.swap_poses(PoolFeederSled.SWAP_TIME, start_a, start_b)
+	assert_eq(end[0], Vector2.ZERO, "beide sitzen am Ende")
+	assert_eq(end[1], Vector2.ZERO)
+
+func test_a_hard_swap_seats_both_trays() -> void:
+	var sled := _sled()
+	sled.carry(0, 2, true)
+	sled.swap_rows(0, 2, true)
+	assert_eq(sled.carried_row(), -1)
+	assert_eq(sled.row_pose(0), Vector2.ZERO)
+	assert_eq(sled.row_pose(2), Vector2.ZERO)
+	assert_false(sled.swapping())

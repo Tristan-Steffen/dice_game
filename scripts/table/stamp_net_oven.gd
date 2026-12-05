@@ -80,7 +80,7 @@ static func bake(net: Array, accent: Color, drained: Array = [], carrier := -1) 
 	return oven
 
 ## Das Netz-Bild je TRÄGER (DataCellView.CARRIER_*): dieselbe Zeichnung, nur die Zellen
-## anders gekleidet - Lochkarte mit Stanzungen je Wert, Kassette mit Material-Kacheln,
+## anders gekleidet - Lochkarte mit Stanzungen je Wert, Kristall mit Material-Kacheln,
 ## Runenstein mit glasierten Kacheln, Service-Modul als dunkle Plättchen. -1 = die schlichte Backung.
 static func dress(drawing: Control, net: Array, accent: Color, carrier: int) -> void:
 	if carrier < 0 or drawing.get_child_count() == 0:
@@ -112,7 +112,7 @@ static func dress(drawing: Control, net: Array, accent: Color, carrier: int) -> 
 					mark.offset_bottom = -CELL * 0.2
 				if kind == StampNet.KIND_VALUE or kind == StampNet.KIND_FACTOR:
 					_punch_holes(chip, int(entry.get("value", 0)), accent)
-			DataCellView.CARRIER_CASSETTE:
+			DataCellView.CARRIER_CRYSTAL:
 				if kind == StampNet.KIND_MATERIAL:
 					box.border_color = accent
 					_sheen(chip, TILE_SHEEN)

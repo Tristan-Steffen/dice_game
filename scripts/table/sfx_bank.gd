@@ -49,6 +49,9 @@ const LEVEL_DB := {
 	&"payout_one": -12.0, &"payout_five": -11.0, &"payout_twentyfive": -10.0,
 	&"payout_hundred": -9.0, &"payout_sell": -13.0,
 	&"round_fumble": -8.0, &"round_won": -7.0, &"game_over": -6.0,
+	&"juke_arm": -16.0, &"juke_spindown": -15.0, &"juke_spinup": -15.0, &"juke_crane": -17.0,
+	&"juke_grip": -15.0, &"juke_release": -17.0, &"juke_drum": -14.0, &"juke_slot": -15.0,
+	&"juke_place": -15.0, &"juke_needle": -13.0,
 }
 ## Mindestpause je Name - gegen Geknatter bei vielen gleichzeitigen Auslösern.
 const MIN_GAP_MS := {
@@ -122,6 +125,16 @@ func _ready() -> void:
 		&"slot_win": _load_or(&"slot_win", _chime.bind([G5, BB5, D6], 0.7, 0.05)),
 		&"part_install": _load_or(&"part_install", _latch.bind(0.07)),
 		&"part_move": _load_or(&"part_move", _click.bind(BB4, 0.06)),
+		&"juke_arm": _load_or(&"juke_arm", _click.bind(D4, 0.06)),
+		&"juke_spindown": _load_or(&"juke_spindown", _zap.bind(G4, G3, 0.5)),
+		&"juke_spinup": _load_or(&"juke_spinup", _zap.bind(G3, G4, 0.4)),
+		&"juke_crane": _load_or(&"juke_crane", _whoosh.bind(0.35, false)),
+		&"juke_grip": _load_or(&"juke_grip", _latch.bind(0.04)),
+		&"juke_release": _load_or(&"juke_release", _click.bind(D4, 0.05)),
+		&"juke_drum": _load_or(&"juke_drum", _whoosh.bind(0.5, true)),
+		&"juke_slot": _load_or(&"juke_slot", _thud.bind(D3, 0.2)),
+		&"juke_place": _load_or(&"juke_place", _thud.bind(G2, 0.18)),
+		&"juke_needle": _load_or(&"juke_needle", _tear.bind(0.3)),
 	}
 	_playbacks = {
 		BUS_UI: _make_player(BUS_UI),

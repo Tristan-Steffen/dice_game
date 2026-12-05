@@ -67,6 +67,9 @@ var _tracks: Array[AudioStream] = []
 var _track_index := 0
 var _track_player: AudioStreamPlayer
 var _track_fade: Tween
+## Ein Plattenwechsler spielt mit: ein neuer Song wartet auf die Nadel.
+var deferred := false
+var _cued := false
 var _fades := {}    # StringName -> Tween
 var _mood: Mood = Mood.TITLE
 
@@ -120,12 +123,24 @@ func track_count() -> int:
 func track_index() -> int:
 	return _track_index
 
-## Legt Song i auf (umlaufend); der Plattenwechsel von außen.
+## Legt Song i auf (umlaufend). Mit Plattenwechsler (`deferred`) schweigt die Musik, bis die
+## Nadel auf der neuen Platte liegt (`start_cued`).
 func play_track(index: int) -> void:
 	if _tracks.is_empty():
 		return
 	_track_index = posmod(index, _tracks.size())
 	_track_player.stream = _tracks[_track_index]
+	if deferred:
+		_track_player.stop()
+		_cued = true
+		return
+	_track_player.play()
+
+## Die Nadel liegt auf Song i: er klingt, sofern er der aufgelegte ist.
+func start_cued(index: int) -> void:
+	if not _cued or index != _track_index or _track_player == null:
+		return
+	_cued = false
 	_track_player.play()
 
 func _play_next_track() -> void:
@@ -223,6 +238,13 @@ func track_names() -> Array[String]:
 	for file_name in track_files():
 		out.append(title_of(file_name))
 	return out.slice(0, _tracks.size())
+
+## Wie weit der laufende Song ist (0..1); 0, solange keiner klingt.
+func track_progress() -> float:
+	if _track_player == null or not _track_player.playing or _track_player.stream == null:
+		return 0.0
+	var length := _track_player.stream.get_length()
+	return clampf(_track_player.get_playback_position() / length, 0.0, 1.0) if length > 0.0 else 0.0
 
 func is_playing_track() -> bool:
 	return _track_player != null and _track_player.playing

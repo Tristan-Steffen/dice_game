@@ -35,7 +35,7 @@ dm.HEX["amber"] = "#ffb347"
 dm.HEX["cyan"] = "#5fe3ff"
 dm.HEX["sonder"] = "#b39dff"
 SORTS = ["zahl", "material", "rune", "sonder"]
-GLB = {"zahl": ("data_punch_card", 0.131), "material": ("data_cassette", 0.42),
+GLB = {"zahl": ("data_punch_card", 0.131), "material": ("data_crystal", 0.42),
        "rune": ("data_rune_stone", 0.42), "sonder": ("data_service_module", 0.243)}
 # Scheibe i: (Inhalt, Sorte) - Inhalt "karte", "leer" oder "zu".
 SLOTS = [("karte", "zahl"), ("karte", "material"), ("karte", "rune"), ("karte", "sonder"),

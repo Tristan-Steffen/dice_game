@@ -503,7 +503,7 @@ static func projector_failure() -> DealClause:
 		Scope.ROUND, Tier.TWO, [TAG_CHARM])
 
 static func short_time() -> DealClause:
-	return _malus(SHORT_TIME, "Kurzarbeit", "−6 Würfel.",
+	return _malus(SHORT_TIME, "Kurzarbeit", "Der letzte Block ruht.",
 		Scope.ROUND, Tier.TWO, [TAG_THROTTLE])
 
 static func seizure() -> DealClause:

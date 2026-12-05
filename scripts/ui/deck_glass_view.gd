@@ -38,7 +38,13 @@ const FOOT_RADIUS_UNITS := 1.6
 ## Luft zwischen Tafelrand und Schrift, damit die Zeile nicht an der Rundung klebt.
 const FOOT_PAD_UNITS := 2.0
 
+## Jede Reihe ist ein BLOCK: links ihre Nummer, zwischen den Reihen eine breitere Fuge.
+const BLOCK_BAND_UNITS := 3.0
+const BLOCK_FONT_UNITS := 2.6
+const BLOCK_GAP := 1.5
+
 var _back: Panel
+var _block_marks: Array[Label] = []
 var _foot_back: Panel
 var _head: Label
 var _foot: DieInfoBand
@@ -200,15 +206,30 @@ func _relayout() -> void:
 		maxf(size.y - top - margin - foot - u * FOOT_GAP_UNITS, 1.0))
 	_fit_grid()
 
+## Liest das Raster in Blöcken (eine Reihe = eine Hand)?
+func blocked() -> bool:
+	return _columns == GameRun.BLOCK_SIZE
+
+func block_marks() -> Array[Label]:
+	return _block_marks
+
+func _block_band() -> float:
+	return size.x / UNIT_DIV * BLOCK_BAND_UNITS if blocked() else 0.0
+
 func _fit_grid() -> void:
 	if _grid == null or not is_instance_valid(_grid) or _host.size.x <= 0.0:
 		return
 	var rows := maxi(int(ceil(float(_defs.size()) / float(_columns))), 1)
-	var unit := DiceGridView.unit_for(_columns, rows, _host.size)
+	var gap := BLOCK_GAP if blocked() else DiceGridView.SEPARATION
+	var span := DiceGridView.detail_span(_columns, rows) \
+		+ Vector2(0.0, (rows - 1) * (gap - DiceGridView.SEPARATION))
+	var avail := _host.size - Vector2(_block_band(), 0.0)
+	var unit := maxf(1.0, minf(avail.x / span.x, avail.y / span.y))
 	if is_equal_approx(unit, _unit) and _grid.get_child_count() > 0:
 		return  # resized feuert während des Layouts mehrfach
 	_unit = unit
 	_grid.place(_columns, unit, true)
+	_grid.add_theme_constant_override("v_separation", int(unit * gap))
 	_grid.fill(_defs, _target)
 	_center_grid.call_deferred()
 
@@ -216,5 +237,30 @@ func _center_grid() -> void:
 	if _grid == null or not is_instance_valid(_grid) or not is_instance_valid(_host):
 		return
 	var span := _grid.get_combined_minimum_size()
+	var band := _block_band()
 	_grid.size = span
-	_grid.position = ((_host.size - span) * 0.5).max(Vector2.ZERO)
+	_grid.position = Vector2(band, 0.0) + ((_host.size - Vector2(band, 0.0) - span) * 0.5).max(Vector2.ZERO)
+	_lay_block_marks(band)
+
+## Je Reihe die Block-Nummer links neben ihrer ersten Kachel.
+func _lay_block_marks(band: float) -> void:
+	var rows := int(ceil(float(_defs.size()) / float(_columns))) if blocked() else 0
+	while _block_marks.size() > rows:
+		_block_marks.pop_back().queue_free()
+	var tile := DiceGridView.detail_tile_size(_unit)
+	var step := tile.y + float(_grid.get_theme_constant("v_separation"))
+	for r in rows:
+		if r >= _block_marks.size():
+			var mark := Label.new()
+			mark.name = "Block%d" % (r + 1)
+			mark.text = str(r + 1)
+			mark.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			mark.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			mark.add_theme_color_override("font_color", CasinoStyle.GOLD_INTENSE)
+			_host.add_child(mark)
+			_block_marks.append(mark)
+		var label := _block_marks[r]
+		label.add_theme_font_size_override("font_size", maxi(8, int(size.x / UNIT_DIV * BLOCK_FONT_UNITS)))
+		label.position = _grid.position + Vector2(-band, r * step)
+		label.size = Vector2(band, tile.y)

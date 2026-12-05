@@ -151,8 +151,10 @@ func test_the_farkle_comparison_sees_the_old_runes():
 	var better := _d([5, 5, 5, 2, 3, 6])
 	var new_ctx := _rune_ctx(0, [Rune.ECHO])
 	var old_ctx := _rune_ctx(0, [])
-	assert_false(DiceScoring.is_strictly_better(same, same, NO_CHARMS, NO_MATS, NO_MATS, {}, new_ctx, old_ctx),
-		"gleicher Rang bleibt Farkle")
+	assert_true(DiceScoring.is_strictly_better(same, same, NO_CHARMS, NO_MATS, NO_MATS, {}, new_ctx, old_ctx),
+		"das Echo der neuen Seite wertet mehr")
+	assert_false(DiceScoring.is_strictly_better(same, same, NO_CHARMS, NO_MATS, NO_MATS, {}, old_ctx, new_ctx),
+		"das Echo lag vorher oben: kein Fortschritt")
 	assert_true(DiceScoring.is_strictly_better(better, same, NO_CHARMS, NO_MATS, NO_MATS, {}, new_ctx, old_ctx))
 
 func test_links_never_fire_a_rune():

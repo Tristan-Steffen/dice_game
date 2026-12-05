@@ -316,21 +316,44 @@ func test_two_pair_with_overcounts_sums_real_values():
 # --- Farkle-Vergleich (is_strictly_better) -----------------------------------
 
 func test_reroll_into_a_higher_rank_is_better():
-	# Dreierpasch (Rang 9) schlägt Paar (Rang 11) - nur der Rang zählt.
 	assert_true(DiceScoring.is_strictly_better(_d([6,6,6,1,2,4]), _d([3,3,1,2,4,6])))
 
-func test_the_same_rank_is_not_strictly_better():
+func test_the_same_hand_is_not_strictly_better():
 	var same := _d([3,3,1,2,4,6])
 	assert_false(DiceScoring.is_strictly_better(same, same))
 
-func test_a_lower_rank_is_not_better():
-	# Paar gegen Dreierpasch: rangtiefer, also Farkle.
+func test_a_lower_rank_with_fewer_points_is_not_better():
 	assert_false(DiceScoring.is_strictly_better(_d([2,2,1,3,4,6]), _d([6,6,6,1,3,4])))
 
-func test_the_same_rank_farkles_even_with_more_eyes():
-	# Paar Sechser schlägt Paar Zweier in Punkten - im Rang aber nicht: Farkle.
-	assert_false(DiceScoring.is_strictly_better(_d([6,6,1,2,3,5]), _d([2,2,1,3,4,6])),
-		"gleicher Rang farkelt, Punkte zählen nicht")
+func test_the_same_rank_with_more_points_is_better():
+	assert_true(DiceScoring.is_strictly_better(_d([6,6,1,2,3,5]), _d([2,2,1,3,4,6])),
+		"Paar Sechser schlägt Paar Zweier")
+	assert_false(DiceScoring.is_strictly_better(_d([2,2,1,3,4,6]), _d([6,6,1,2,3,5])))
+
+func test_a_lower_rank_with_more_points_is_better():
+	# Paar Hunderter (10 + 200) × 2 gegen Zwei Paare Einser und Zweier (15 + 6) × 3.
+	var new_dice := _d([100,100,3,4,5,7])
+	var old_dice := _d([1,1,2,2,4,7])
+	assert_gt(int(DiceScoring.best_hand(new_dice)["score"]), int(DiceScoring.best_hand(old_dice)["score"]))
+	assert_true(DiceScoring.is_strictly_better(new_dice, old_dice))
+
+func test_hand_options_lists_every_matching_category_best_first():
+	var dice := _d([3,3,5,5,6,6])
+	var options := DiceScoring.hand_options(dice)
+	var keys: Array = []
+	for option in options:
+		keys.append(option["key"])
+	assert_eq(keys, [DiceScoring.THREE_PAIRS, DiceScoring.TWO_PAIR, DiceScoring.TWO_KIND])
+	var best := DiceScoring.best_hand(dice)
+	assert_eq(options[0]["key"], best["key"])
+	assert_eq(options[0]["score"], best["score"])
+	assert_eq(options[2]["participating"], _d([4, 5]), "das Paar ist das höchste")
+	assert_eq(DiceScoring.top_score(options), int(options[0]["score"]))
+
+func test_hand_options_skips_throttled_categories():
+	var ctx := {DiceScoring.CTX_THROTTLED: [DiceScoring.THREE_PAIRS]}
+	var options := DiceScoring.hand_options(_d([3,3,5,5,6,6]), [], false, [], {}, ctx)
+	assert_eq(options[0]["key"], DiceScoring.TWO_PAIR)
 
 # --- best_hand nimmt die RANGHÖCHSTE Kombination, nicht die punktträchtigste ---
 

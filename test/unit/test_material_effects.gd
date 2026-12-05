@@ -299,26 +299,28 @@ func test_empty_materials_score_unchanged():
 	assert_eq(DiceScoring.best_hand(dice, NO_CHARMS, false, _m(["", "", "", "", "", ""]))["score"],
 		DiceScoring.best_hand(dice)["score"], "lauter leere Materialien = wie ohne")
 
-func test_is_strictly_better_ignores_materials():
-	# Der Farkle-Vergleich läuft allein über den RANG - ein Rubin macht die Hand
-	# punktreicher, aber nicht ranghöher.
+func test_is_strictly_better_counts_material_points():
+	# Gleicher Rang: ein Rubin oben macht die Hand punktreicher, also besser.
 	var same := _d([5, 5, 1, 2, 3, 6])
 	var ruby_first := _m([DieMaterial.RUBY, "", "", "", "", ""])
 	var none := _m(["", "", "", "", "", ""])
-	assert_false(DiceScoring.is_strictly_better(same, same, NO_CHARMS, ruby_first, none),
-		"gleicher Rang bleibt Farkle, auch mit Rubin im neuen Wurf")
+	assert_true(DiceScoring.is_strictly_better(same, same, NO_CHARMS, ruby_first, none),
+		"mehr Punkte durch den Rubin im neuen Wurf")
 	assert_false(DiceScoring.is_strictly_better(same, same, NO_CHARMS, none, ruby_first))
 
 func test_is_strictly_better_judges_each_side_with_its_own_levels():
 	# Die alte Seite bringt ihren Zustand als eigenes old_ctx mit (Momentaufnahme
-	# vor dem Neuwurf); auf den Vergleich wirkt er so wenig wie die Materialien.
+	# vor dem Neuwurf) - die Veredelung zählt nur auf der Seite, die sie trägt.
 	var same := _d([5, 5, 1, 2, 3, 6])
 	var better := _d([5, 5, 5, 2, 3, 6])
 	var ruby := _m([DieMaterial.RUBY, "", "", "", "", ""])
 	var new_ctx := {DiceScoring.CTX_MATERIAL_LEVELS: {0: {"level": 2, "eye_sum": 21}}}
 	var old_ctx := {DiceScoring.CTX_MATERIAL_LEVELS: {0: {"level": 1, "eye_sum": 21}}}
+	# Am Paar wertet der normale Rubin (+4 Mult) mehr als der veredelte (Krit ×2).
 	assert_false(DiceScoring.is_strictly_better(same, same, NO_CHARMS, ruby, ruby, {}, new_ctx, old_ctx),
-		"gleicher Rang bleibt Farkle, auch wenn die neue Seite veredelt ist")
+		"die veredelte neue Seite wertet hier weniger")
+	assert_true(DiceScoring.is_strictly_better(same, same, NO_CHARMS, ruby, ruby, {}, old_ctx, new_ctx),
+		"die normale neue Seite wertet mehr")
 	assert_true(DiceScoring.is_strictly_better(better, same, NO_CHARMS, ruby, ruby, {}, new_ctx, old_ctx),
 		"Dreierpasch schlägt das Paar - unabhängig von der Veredelung")
 

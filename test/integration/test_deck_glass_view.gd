@@ -61,10 +61,10 @@ func test_ein_zug_meldet_beide_plaetze() -> void:
 func test_das_raster_folgt_der_buchung() -> void:
 	await wait_frames(2)
 	var moved := run.owned_pool[0]
-	run.reorder_pool(0, 4)
+	run.swap_pool(0, 4)
 	view.show_pool(view.title(), run.owned_pool, 6)
 	await wait_frames(2)
-	assert_eq(view.grid()._defs[4], moved, "Zelle 4 trägt jetzt den umgelegten Würfel")
+	assert_eq(view.grid()._defs[4], moved, "Zelle 4 trägt jetzt den getauschten Würfel")
 
 func test_das_raster_sieht_den_TAUSCH_obwohl_die_referenzen_bleiben() -> void:
 	# Der Tausch schreibt per become IN die Vorrats-Instanz: die Referenzliste ist
@@ -91,7 +91,9 @@ func test_das_raster_fuellt_seinen_bereich() -> void:
 	var host: Control = view.get_node("RasterHost")
 	var grid := view.grid().get_global_rect()
 	assert_gt(grid.size.x, host.size.x * 0.8, "es nimmt die Breite, die es bekommt")
-	assert_almost_eq(grid.get_center().x, host.get_global_rect().get_center().x, 4.0)
+	var band := view.size.x / DeckGlassView.UNIT_DIV * DeckGlassView.BLOCK_BAND_UNITS
+	assert_almost_eq(grid.get_center().x, host.get_global_rect().get_center().x + band * 0.5, 4.0,
+		"mittig rechts vom Band der Block-Nummern")
 	assert_almost_eq(grid.get_center().y, host.get_global_rect().get_center().y, 4.0)
 
 func test_der_gesaeumte_sitz_ist_das_aktuelle_ziel() -> void:
@@ -222,3 +224,29 @@ func test_der_grund_steht_frei_und_ist_rundum_gerundet() -> void:
 	assert_eq(style.corner_radius_top_right, style.corner_radius_top_left)
 	assert_eq(style.corner_radius_bottom_left, style.corner_radius_top_left)
 	assert_eq(style.corner_radius_bottom_right, style.corner_radius_top_left)
+
+func test_jede_reihe_ist_ein_block_mit_nummer_und_breiter_fuge() -> void:
+	await wait_frames(3)
+	var grid := view.grid()
+	var marks := view.block_marks()
+	assert_eq(marks.size(), run.block_count(), "eine Nummer je Block")
+	for r in marks.size():
+		assert_eq(marks[r].text, str(r + 1))
+		var first := grid.tiles[r * GameRun.BLOCK_SIZE].get_global_rect()
+		var mark := marks[r].get_global_rect()
+		assert_lte(mark.end.x, first.position.x + 0.5, "links neben der ersten Kachel")
+		assert_almost_eq(mark.get_center().y, first.get_center().y, 3.0, "auf Höhe ihrer Reihe")
+	var across := grid.tiles[1].get_global_rect().position.x - grid.tiles[0].get_global_rect().end.x
+	var down := grid.tiles[6].get_global_rect().position.y - grid.tiles[0].get_global_rect().end.y
+	assert_gt(down, across * 1.5, "die Fuge zwischen Blöcken ist breiter als die zwischen Würfeln")
+	var host := grid.get_parent() as Control
+	assert_lte(grid.get_global_rect().end.x, host.get_global_rect().end.x + 0.5, "das Raster bleibt im Bereich")
+	assert_lte(grid.get_global_rect().end.y, host.get_global_rect().end.y + 0.5)
+
+func test_ein_block_tausch_steht_im_raster() -> void:
+	await wait_frames(2)
+	var first := run.owned_pool[0]
+	assert_true(run.swap_blocks(0, 2))
+	view.show_pool(view.title(), run.owned_pool, 6)
+	await wait_frames(2)
+	assert_eq(view.grid()._defs[12], first, "der erste Würfel sitzt jetzt in Reihe 3")

@@ -894,22 +894,45 @@ static func _participating_unsorted(key: String, dice: Array[int], charm_ids: Ar
 			return _indices_for_straight(dice, 6, charm_ids)
 	return []
 
-## Farkle-Regel: sicher ist ein Neu-Würfeln nur, wenn die neue Hand im RANG
-## (HAND_PRIORITY) strikt höher steht - Punkte entscheiden nie. Gleicher Rang
-## farklet also auch mit mehr Augen, und ein Dreier- auf einen Viererpasch kann
-## nie farkeln. Materialien und Module bleiben in der Signatur, weil
-## sie zur Hand gehören; auf den Vergleich wirken sie nicht mehr. Die Drossel im
-## ctx dagegen schon - sie entscheidet, WELCHE Kategorie best_hand liefert. ctx
-## gilt für beide Seiten gleich - AUSSER die alte Seite bringt ihr eigenes old_ctx
-## mit (Essenz-Glieder, Veredelungen und Essenzen hängen an den Würfeln VOR dem
-## Neuwurf, wie old_materials).
-static func is_strictly_better(new_dice: Array[int], old_dice: Array[int], charm_ids: Array[String] = [], new_materials: Array[String] = [], old_materials: Array[String] = [], combo_parts: Dictionary = {}, ctx: Dictionary = {}, old_ctx: Dictionary = {}) -> bool:
-	var new_hand := best_hand(new_dice, charm_ids, false, new_materials, combo_parts, ctx)
-	var old_hand := best_hand(old_dice, charm_ids, false, old_materials, combo_parts, ctx if old_ctx.is_empty() else old_ctx)
+## Fumble-Regel: ein Neuwurf ist sicher, wenn die neue Lage eine höher stehende
+## Kombination (HAND_PRIORITY) bietet ODER ihre beste Wertung mehr Punkte bringt.
+## old_ctx trägt, was an den Würfeln VOR dem Neuwurf hing (wie old_materials).
+static func is_strictly_better(new_dice: Array[int], old_dice: Array[int], charm_ids: Array[String] = [], new_materials: Array[String] = [], old_materials: Array[String] = [], combo_parts: Dictionary = {}, ctx: Dictionary = {}, old_ctx: Dictionary = {}, is_first_hand: bool = false) -> bool:
+	var new_options := hand_options(new_dice, charm_ids, is_first_hand, new_materials, combo_parts, ctx)
+	var old_options := hand_options(old_dice, charm_ids, is_first_hand, old_materials, combo_parts, ctx if old_ctx.is_empty() else old_ctx)
 	# Eine Hand, die gar nichts wertet (Drossel/Parität), ist nie ein Fortschritt.
-	if int(new_hand["score"]) <= 0:
+	var new_top := top_score(new_options)
+	if new_top <= 0:
 		return false
-	return hand_rank(String(new_hand["key"])) < hand_rank(String(old_hand["key"]))
+	if old_options.is_empty():
+		return true
+	if int(new_options[0]["rank"]) < int(old_options[0]["rank"]):
+		return true
+	return new_top > top_score(old_options)
+
+## Jede zutreffende, nicht gedrosselte Kategorie des Wurfs, ranghöchste zuerst:
+## {key, label, rank, score, participating}. Eintrag 0 ist best_hand.
+static func hand_options(dice: Array[int], charm_ids: Array[String] = [], is_first_hand: bool = false, materials: Array[String] = [], combo_parts: Dictionary = {}, ctx: Dictionary = {}) -> Array[Dictionary]:
+	var shown := shown_values(dice, charm_ids, ctx)
+	var out: Array[Dictionary] = []
+	for key in HAND_PRIORITY:
+		if is_throttled(key, ctx) or not qualifies(key, shown, ctx, charm_ids):
+			continue
+		out.append({
+			"key": key,
+			"label": label_for(key),
+			"rank": hand_rank(key),
+			"score": score_category(key, dice, charm_ids, is_first_hand, materials, combo_parts, ctx),
+			"participating": participating_indices(key, dice, charm_ids, ctx),
+		})
+	return out
+
+## Höchste Punktzahl unter den Optionen (0 = keine).
+static func top_score(options: Array[Dictionary]) -> int:
+	var top := 0
+	for option in options:
+		top = maxi(top, int(option["score"]))
+	return top
 
 ## Rangplatz einer Kategorie in HAND_PRIORITY (kleiner = ranghöher); unbekannte
 ## Keys stehen hinter allem.

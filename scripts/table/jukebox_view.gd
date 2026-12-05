@@ -2,8 +2,13 @@ class_name JukeboxView
 extends Node3D
 ## Die JUKEBOX in der Ecke oben rechts (Spieler-Wahl „Kathedrale“ 2026-12-04, Modell aus
 ## tools/blender_jukebox_export.py): sie IST die Ecke der Wanne. In der Nische liegt die TROMMEL
-## mit je Song einer Platte, die laufende steht hoch auf dem Teller; die Song-Tasten liegen als
-## Bühnenrand auf dem Tisch. Ursprung = die scharfe Innenecke, lokal +X Bild-oben, +Z Bild-rechts.
+## mit je Song einer Platte, die laufende steht hoch auf dem Teller; gewählt wird am gebogenen
+## COVER-SCHIRM im Bühnenrand. Ursprung = die scharfe Innenecke, lokal +X Bild-oben, +Z Bild-rechts.
+
+## Die Nadel liegt auf dem neuen Song: erst jetzt soll er klingen.
+signal needle_down(slot: int)
+## Ein Klang des Plattenwechslers (Name in der SfxBank, Tonhöhe).
+signal sound(sfx: StringName, pitch: float)
 
 const SCENE := "res://assets/models/hardware/jukebox.glb"
 const SLOTS := 13
@@ -15,44 +20,39 @@ const SONG_COLORS: Array[Color] = [
 ]
 ## Die Ringmitte im Entwurf (Blender-XY), gespiegelt auf beide Achsen.
 const RING_AT := Vector3(-5.3327, 0.0, -5.3327)
-const KEY_RADIUS := 0.58
-const KEY_LIFT := 0.12
-const DRUM_TIME := 0.9
-## Der Hüpfer der laufenden Platte, in Einheiten des Spielers (der steht 4-fach skaliert).
-const HOP := 0.15
-const SPIN := 1.6
-## Leuchtkraft der Lichter: an, unter dem Zeiger, läuft, aus, ohne Song.
-const KEY_REST := 0.55
-const KEY_HOVER := 0.85
-const KEY_PLAYING := 0.9
-const KEY_OFF := 0.12
-const KEY_EMPTY := 0.04
-## Was der Zeiger trifft (pick): ein Licht schaltet seinen Song, eine Karte spielt ihn sofort.
+## Was der Zeiger trifft (pick): die Lampe schaltet ihren Song, das Cover spielt ihn sofort,
+## die Tasten blättern.
 const KIND_NONE := 0
-const KIND_KEY := 1
-const KIND_CARD := 2
+const KIND_LAMP := JukeboxScreenView.KIND_LAMP
+const KIND_COVER := JukeboxScreenView.KIND_COVER
+const KIND_PREV := 3
+const KIND_NEXT := 4
 ## Die Diagonale zum Spieler und die Zeile quer dazu (liest von links nach rechts).
 const OUT := Vector3(-0.70710678, 0.0, -0.70710678)
 const ROW := Vector3(-0.70710678, 0.0, 0.70710678)
-## Karten: Oberseite über dem Knoten und halbe Fläche (lokal x, z), dazu der Name darauf.
-const CARD_TOP := 0.06
-const CARD_HALF := Vector2(0.75, 0.6)
-const CARD_FACE := Color(0.95, 0.9, 0.8)
-const CARD_PLAYING := 0.75
-const CARD_HOVER := 0.6
-const CARD_FONT := 32
-const CARD_PIXEL := 0.0042
-const CARD_TEXT_WIDTH := 1.35
 ## Das Schild vor dem Bühnenrand nennt den Song (bzw. was der Zeiger trifft).
 const PLAQUE_OUT := 14.2
 ## Die Platten sind code-gebaut (die Blender-Scheiben lasen klumpig): Rillen, Glanz und Cover im Shader.
 const VINYL_SHADER := preload("res://assets/shaders/vinyl_record.gdshader")
 const COVER_DIR := "res://assets/textures/jukebox/"
 const RECORD_SEGMENTS := 96
-## Das Cover auf der Karte: Kante und Mitte (lokal z, Bild-oben = zur Trommel); der Name darunter.
-const CARD_COVER := 0.74
-const CARD_COVER_Z := 0.17
-const CARD_NAME_Z := -0.42
+## Der COVER-SCHIRM: ein Kegelband um die Ringmitte, nach hinten geneigt, über SCREEN_SPAN.
+const SCREEN_RADIUS := 12.47
+const SCREEN_SPAN := 130.0
+const SCREEN_HEIGHT := 5.4
+const SCREEN_LEAN := 28.0
+const SCREEN_BASE := 0.25
+const SCREEN_STEPS := 48
+const RIM_WIDE := 0.14
+## Die Blätter-Tasten neben dem Schild: halbe Fläche (Zeile, Diagonale), Höhe der Oberseite.
+const ARROW_OUT := 14.47
+const ARROW_SIDE := 6.5
+const ARROW_HALF := Vector2(0.8, 0.6)
+const ARROW_TOP := 0.3
+const ARROW_ON := 0.6
+const ARROW_HOVER := 0.95
+const ARROW_OFF := 0.12
+const SCROLL_STEP := 1
 const PLAQUE_FONT := 80
 const PLAQUE_PIXEL := 0.01
 
@@ -72,23 +72,18 @@ var _model: Node3D
 var _drum: Node3D
 var _record: Node3D
 var _records: Array[Node3D] = []
-var _keys: Array[MeshInstance3D] = []
-var _key_rest: Array[float] = []
-var _cards: Array[Node3D] = []
 var _plaque: Label3D
 var _names: Array[String] = []
 var _playing := -1
 var _hover := Vector2i(KIND_NONE, -1)
 var _disabled: Array[int] = []
-var _card_names: Array[Label3D] = []
 var _drum_angle := 0.0
-var _drum_tween: Tween
-var _hop_tween: Tween
-var _spinning := false
-var _record_rest := 0.0
+var _changer: JukeboxChanger
 var _discs: Array[MeshInstance3D] = []
 var _playing_disc: MeshInstance3D
-var _card_covers: Array[MeshInstance3D] = []
+var _screen: JukeboxScreenView
+var _screen_port: SubViewport
+var _arrows: Array[MeshInstance3D] = []
 var _covers: Array[Texture2D] = []
 
 func _ready() -> void:
@@ -103,18 +98,24 @@ func _ready() -> void:
 	_dress(_model)
 	_drum = _model.find_child("Trommel", true, false) as Node3D
 	_record = _model.find_child("Laeuft", true, false) as Node3D
-	if _record != null:
-		_record_rest = _record.position.y
 	_playing_disc = _build_disc(_record)
 	for k in SLOTS:
 		_records.append(_model.find_child("Platte%d" % k, true, false) as Node3D)
 		_discs.append(_build_disc(_records[k]))
-		var key := _model.find_child("Taste%d" % k, true, false) as MeshInstance3D
-		_keys.append(key)
-		_key_rest.append(key.position.y if key != null else 0.0)
-		_cards.append(_model.find_child("Wahl%d" % k, true, false) as Node3D)
+		# Lichter und Karten des alten Bühnenrands sind vom Cover-Schirm abgelöst.
+		for old in ["Taste%d" % k, "Wahl%d" % k]:
+			var node := _model.find_child(old, true, false) as Node3D
+			if node != null:
+				node.visible = false
 	_build_plaque()
-	_build_card_names()
+	_build_screen()
+	_build_arrows()
+	_changer = JukeboxChanger.new()
+	_changer.name = "Wechsler"
+	add_child(_changer)
+	_changer.setup(_drum, _record, _records, _discs, _playing_disc, _write_disc)
+	_changer.needle_down.connect(func(slot: int) -> void: needle_down.emit(slot))
+	_changer.sound.connect(func(sfx: StringName, pitch: float) -> void: sound.emit(sfx, pitch))
 	set_tracks(_names)
 
 ## Jede Fläche bekommt das Material des Tischkörpers, nach dem Namen ihres Blender-Materials.
@@ -177,9 +178,6 @@ static func light(color: Color, level: float) -> ShaderMaterial:
 	m.set_shader_parameter("glow", 1.0)
 	return m
 
-static func _dark_card() -> Material:
-	return material_for("Karte_leer")
-
 static func song_color(slot: int) -> Color:
 	return SONG_COLORS[posmod(slot, SONG_COLORS.size())]
 
@@ -207,28 +205,120 @@ func _flat_label(label_name: String, font: int, pixel: float) -> Label3D:
 	label.shaded = false
 	return label
 
-## Der Name jedes Songs auf seiner Karte, lesbar vom Spieler aus (oben = zur Trommel).
-func _build_card_names() -> void:
-	for k in SLOTS:
-		var label := _flat_label("Name", CARD_FONT, CARD_PIXEL)
-		label.basis = Basis(Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 1, 0))
-		label.position = Vector3(0.0, CARD_TOP + 0.02, CARD_NAME_Z)
-		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		label.width = CARD_TEXT_WIDTH / CARD_PIXEL
-		label.modulate = Color(0.08, 0.06, 0.05)
-		var cover := MeshInstance3D.new()
-		cover.name = "Cover"
-		var quad := QuadMesh.new()
-		quad.size = Vector2(CARD_COVER, CARD_COVER)
-		cover.mesh = quad
-		cover.basis = label.basis
-		cover.position = Vector3(0.0, CARD_TOP + 0.015, CARD_COVER_Z)
-		cover.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		if _cards[k] != null:
-			_cards[k].add_child(label)
-			_cards[k].add_child(cover)
-		_card_names.append(label)
-		_card_covers.append(cover)
+## Der Cover-Schirm: sein Bild malt ein eigener SubViewport, der Körper ist ein Kegelband.
+func _build_screen() -> void:
+	_screen_port = SubViewport.new()
+	_screen_port.name = "SchirmBild"
+	_screen_port.size = JukeboxScreenView.SIZE
+	_screen_port.transparent_bg = false
+	_screen_port.render_target_update_mode = SubViewport.UPDATE_ONCE
+	add_child(_screen_port)
+	_screen = JukeboxScreenView.new()
+	_screen_port.add_child(_screen)
+	var face := MeshInstance3D.new()
+	face.name = "Schirm"
+	face.mesh = _band_mesh(0.0, 1.0, 0.0)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.albedo_texture = _screen_port.get_texture()
+	face.material_override = m
+	face.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(face)
+	# Goldkanten oben und unten, eine Spur vor dem Bild.
+	var share := RIM_WIDE / SCREEN_HEIGHT
+	for edge in [[-share * 0.5, share * 0.5], [1.0 - share * 0.5, 1.0 + share * 0.5]]:
+		var rim := MeshInstance3D.new()
+		rim.name = "Schirmkante"
+		rim.mesh = _band_mesh(edge[0], edge[1], 0.03)
+		rim.material_override = body(TableBodyView.GOLD, 0.8)
+		rim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(rim)
+
+## Das Band zwischen den Höhenanteilen v0..v1 (0 = Fuß, 1 = Oberkante), um lift nach außen versetzt.
+func _band_mesh(v0: float, v1: float, lift: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in SCREEN_STEPS:
+		var u0 := float(i) / SCREEN_STEPS
+		var u1 := float(i + 1) / SCREEN_STEPS
+		var quad := [[u0, v0], [u1, v0], [u1, v1], [u0, v0], [u1, v1], [u0, v1]]
+		for c in quad:
+			st.set_uv(Vector2(c[0], 1.0 - clampf(c[1], 0.0, 1.0)))
+			st.add_vertex(screen_point(c[0], c[1], lift))
+	st.generate_normals()
+	return st.commit()
+
+## Lokaler Punkt des Schirms: u 0..1 von Bild-links nach Bild-rechts, v 0..1 vom Fuß nach oben.
+static func screen_point(u: float, v: float, lift := 0.0) -> Vector3:
+	var phi := (u - 0.5) * deg_to_rad(SCREEN_SPAN)
+	var dir := (OUT * cos(phi) + ROW * sin(phi)).normalized()
+	var lean := deg_to_rad(SCREEN_LEAN)
+	var h := v * SCREEN_HEIGHT
+	var out := dir * (SCREEN_RADIUS - sin(lean) * h) + (dir * cos(lean) + Vector3.UP * sin(lean)) * lift
+	return RING_AT + out + Vector3.UP * (SCREEN_BASE + cos(lean) * h)
+
+## Wo ein Strahl (Welt) den Schirm trifft, als UV (0..1, oben = 0); (-1, -1) = vorbei.
+func screen_uv(origin: Vector3, dir: Vector3) -> Vector2:
+	var inv := global_transform.affine_inverse()
+	var o := inv * origin
+	var d := inv.basis * dir
+	var k := tan(deg_to_rad(SCREEN_LEAN))
+	var q := Vector2(o.x - RING_AT.x, o.z - RING_AT.z)
+	var w := Vector2(d.x, d.z)
+	var a := SCREEN_RADIUS - k * (o.y - SCREEN_BASE)
+	var b := -k * d.y
+	var qa := w.dot(w) - b * b
+	var qb := 2.0 * (q.dot(w) - a * b)
+	var qc := q.dot(q) - a * a
+	var hits: Array[float] = []
+	if absf(qa) < 0.000001:
+		if absf(qb) > 0.000001:
+			hits.append(-qc / qb)
+	else:
+		var disc := qb * qb - 4.0 * qa * qc
+		if disc < 0.0:
+			return Vector2(-1, -1)
+		hits.append((-qb - sqrt(disc)) / (2.0 * qa))
+		hits.append((-qb + sqrt(disc)) / (2.0 * qa))
+		hits.sort()
+	var top := cos(deg_to_rad(SCREEN_LEAN)) * SCREEN_HEIGHT
+	for t in hits:
+		if t <= 0.0:
+			continue
+		var p := o + d * t
+		var rise := p.y - SCREEN_BASE
+		if rise < 0.0 or rise > top:
+			continue
+		var rel := p - RING_AT
+		var phi := atan2(rel.dot(ROW), rel.dot(OUT))
+		var u := 0.5 + phi / deg_to_rad(SCREEN_SPAN)
+		if u < 0.0 or u > 1.0:
+			continue
+		return Vector2(u, 1.0 - rise / top)
+	return Vector2(-1, -1)
+
+## Die zwei Blätter-Tasten links und rechts vom Schild.
+func _build_arrows() -> void:
+	for side in 2:
+		var sign := -1.0 if side == 0 else 1.0
+		var key := MeshInstance3D.new()
+		key.name = "Blaettern%d" % side
+		var box := BoxMesh.new()
+		box.size = Vector3(ARROW_HALF.x * 2.0, ARROW_TOP, ARROW_HALF.y * 2.0)
+		key.mesh = box
+		key.basis = Basis(ROW, Vector3.UP, ROW.cross(Vector3.UP))
+		key.position = RING_AT + OUT * ARROW_OUT + ROW * sign * ARROW_SIDE + Vector3.UP * ARROW_TOP * 0.5
+		key.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(key)
+		var glyph := _flat_label("Pfeil", 120, 0.01)
+		glyph.text = "◀" if side == 0 else "▶"
+		glyph.basis = Basis(Vector3(1, 0, 0), Vector3(0, 0, -1), Vector3(0, 1, 0))
+		glyph.position = Vector3(0.0, ARROW_TOP * 0.5 + 0.02, 0.0)
+		glyph.modulate = Color(0.1, 0.07, 0.03)
+		key.add_child(glyph)
+		_arrows.append(key)
+		_write_arrow(side)
 
 ## Die Titel der Songs (Platz i = Song i); Plätze ohne Song bleiben dunkel und taub.
 func set_tracks(names: Array[String]) -> void:
@@ -236,24 +326,28 @@ func set_tracks(names: Array[String]) -> void:
 	_covers.clear()
 	for title in _names:
 		_covers.append(cover_of(title))
-	if _keys.is_empty():
+	if _model == null:
 		return
+	var colors: Array[Color] = []
+	for k in _names.size():
+		colors.append(song_color(k))
+	_screen.set_songs(_names, _covers, colors)
 	for k in SLOTS:
 		_write_disc(_discs[k], k)
-		_write_key(k)
-		_write_card(k)
 		if _records[k] != null:
 			_records[k].visible = k != _playing
+	_write_arrows()
 	_write_plaque()
+	_redraw()
 
 ## Die abgeschalteten Songs; schreibt nur den Wechsel.
 func set_disabled(off: Array[int]) -> void:
 	if off == _disabled:
 		return
 	_disabled = off.duplicate()
-	for k in SLOTS:
-		_write_key(k)
-		_write_card(k)
+	if _screen != null:
+		_screen.set_disabled(_disabled)
+		_redraw()
 	_write_plaque()
 
 func is_on(slot: int) -> bool:
@@ -265,55 +359,70 @@ func track_count() -> int:
 func playing() -> int:
 	return _playing
 
-func hovered() -> int:
-	return _hover.y if _hover.x == KIND_KEY else -1
-
 func hover() -> Vector2i:
 	return _hover
 
-func card_name(slot: int) -> String:
-	return _card_names[slot].text if slot < _card_names.size() else ""
-
-## Der EINE Schreiber des laufenden Songs: Endzustand zuerst (Platte aus der Trommel, Etikett
-## in Songfarbe, Trommel-Winkel), dann fährt die Trommel die Lücke nach vorn und die Platte hüpft.
+## Der EINE Schreiber: der Wechsler holt den Song auf den Teller (hart = sofort dort).
 func set_playing(index: int, playing_now := true, hard := false) -> void:
-	_spinning = playing_now and index >= 0
-	if index == _playing or _keys.is_empty():
+	if _changer != null:
+		_changer.set_spinning(playing_now and index >= 0)
+	if index == _playing or _model == null:
 		return
 	_playing = index
-	var target := -TAU * float(index) / SLOTS if index >= 0 else 0.0
-	for k in SLOTS:
-		if _records[k] != null:
-			_records[k].visible = k != index
-		_write_key(k)
-	_write_disc(_playing_disc, index)
+	if index >= 0 and _changer != null:
+		_drum_angle = _changer.drum_angle_for(index)
+	_screen.set_playing(index)
+	_redraw()
+	_write_arrows()
 	_write_plaque()
-	if _drum == null:
-		return
-	if _drum_tween != null and _drum_tween.is_valid():
-		_drum_tween.kill()
-	var from := _drum_angle
-	_drum_angle = target
-	# Der kürzere Weg: nie mehr als eine halbe Drehung.
-	var delta := wrapf(target - from, -PI, PI)
-	if hard or not is_inside_tree():
-		_drum.rotation.y = target
-		if _record != null:
-			_record.position.y = _record_rest
-		return
-	_drum.rotation.y = from
-	_drum_tween = create_tween()
-	_drum_tween.tween_property(_drum, "rotation:y", from + delta, DRUM_TIME) \
-		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	if _record != null:
-		if _hop_tween != null and _hop_tween.is_valid():
-			_hop_tween.kill()
-		_record.position.y = _record_rest
-		_hop_tween = create_tween()
-		_hop_tween.tween_property(_record, "position:y", _record_rest + HOP, DRUM_TIME * 0.4) \
-			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		_hop_tween.tween_property(_record, "position:y", _record_rest, DRUM_TIME * 0.4) \
-			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	# Die Trommel faßt SLOTS Platten; ein Song dahinter spielt ohne Wechsel.
+	if _changer != null and index < SLOTS:
+		_changer.request(index, hard)
+
+## Ob der Wechsler gerade Platten tauscht.
+func changing() -> bool:
+	return _changer != null and _changer.busy()
+
+## Der Song auf dem Teller (während eines Wechsels der alte, dann keiner, dann der neue).
+func on_platter() -> int:
+	return _changer.on_platter() if _changer != null else _playing
+
+## Wie weit der laufende Song ist (0..1): die Nadel folgt ihm von außen nach innen.
+func set_progress(share: float) -> void:
+	if _changer != null:
+		_changer.set_progress(share)
+
+func settle() -> void:
+	if _changer != null:
+		_changer.settle()
+	if _screen != null:
+		_screen.settle()
+		_redraw()
+
+## Blättert den Schirm um n Spalten; false = schon am Rand.
+func scroll(n: int) -> bool:
+	if _screen == null or not _screen.scroll_by(n):
+		return false
+	sound.emit(&"juke_grip", 1.5)
+	_write_arrows()
+	_write_plaque()
+	return true
+
+func scroll_target() -> int:
+	return _screen.scroll_target() if _screen != null else 0
+
+func screen_view() -> JukeboxScreenView:
+	return _screen
+
+func _process(delta: float) -> void:
+	if _screen != null and _screen.advance(delta):
+		_redraw()
+
+## Das Bild des Schirms neu malen (er rendert nur auf Bestellung).
+func _redraw() -> void:
+	if _screen_port != null:
+		_screen.queue_redraw()
+		_screen_port.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 ## Das Cover eines Songs nach seinem Titel („Neon Lounge“ → neon_lounge.png); null = keins.
 static func cover_of(title: String) -> Texture2D:
@@ -387,36 +496,20 @@ func drum_angle() -> float:
 func record_shown(slot: int) -> bool:
 	return _records[slot] != null and _records[slot].visible
 
-## Die Taste unter dem Strahl (Welt); -1 = keine.
-func key_at(origin: Vector3, dir: Vector3) -> int:
-	if absf(dir.y) < 0.0001:
-		return -1
-	for k in _keys.size():
-		var key := _keys[k]
-		if key == null or k >= _names.size():
-			continue
-		var top := key.global_position.y + 0.13
-		var t := (top - origin.y) / dir.y
-		if t <= 0.0:
-			continue
-		var hit := origin + dir * t
-		var centre := key.global_position
-		if Vector2(hit.x - centre.x, hit.z - centre.z).length() <= KEY_RADIUS:
-			return k
-	return -1
+## Pixel des Schirmbilds unter dem Strahl; (-1, -1) = vorbei.
+func screen_pixel(origin: Vector3, dir: Vector3) -> Vector2:
+	var uv := screen_uv(origin, dir)
+	return uv * Vector2(JukeboxScreenView.SIZE) if uv.x >= 0.0 else Vector2(-1, -1)
 
-func key_global_position(slot: int) -> Vector3:
-	return _keys[slot].global_position if slot < _keys.size() and _keys[slot] != null else global_position
-
-## Was unter dem Strahl liegt: (Art, Platz) - Licht oder Karte; (KIND_NONE, -1) sonst.
+## Was unter dem Strahl liegt: (Art, Song) - Lampe oder Cover, oder eine Blätter-Taste (Song -1).
 func pick(origin: Vector3, dir: Vector3) -> Vector2i:
-	var key := key_at(origin, dir)
-	if key >= 0:
-		return Vector2i(KIND_KEY, key)
-	for k in mini(_cards.size(), _names.size()):
-		if _cards[k] != null and _hits_box(_cards[k], CARD_TOP, CARD_HALF, origin, dir):
-			return Vector2i(KIND_CARD, k)
-	return Vector2i(KIND_NONE, -1)
+	for side in _arrows.size():
+		if _hits_box(_arrows[side], ARROW_TOP * 0.5, ARROW_HALF, origin, dir):
+			return Vector2i(KIND_PREV if side == 0 else KIND_NEXT, -1)
+	if _screen == null:
+		return Vector2i(KIND_NONE, -1)
+	var px := screen_pixel(origin, dir)
+	return _screen.hit(px) if px.x >= 0.0 else Vector2i(KIND_NONE, -1)
 
 ## Trifft der Strahl die Oberseite (Höhe top über dem Knoten) im lokalen Rechteck ±half (x, z)?
 static func _hits_box(node: Node3D, top: float, half: Vector2, origin: Vector3, dir: Vector3) -> bool:
@@ -429,70 +522,33 @@ static func _hits_box(node: Node3D, top: float, half: Vector2, origin: Vector3, 
 	var local := node.global_transform.affine_inverse() * (origin + dir * t)
 	return absf(local.x) <= half.x and absf(local.z) <= half.y
 
-func set_hovered(slot: int) -> void:
-	set_hover(Vector2i(KIND_KEY, slot) if slot >= 0 else Vector2i(KIND_NONE, -1))
-
-## Der EINE Schreiber des Zeigers: hebt das Licht, hellt die Karte auf, das Schild spricht.
+## Der EINE Schreiber des Zeigers: der Schirm hebt Lampe bzw. Cover hervor, das Schild spricht.
 func set_hover(target: Vector2i) -> void:
 	if target == _hover:
 		return
-	var old := _hover
 	_hover = target
-	for h: Vector2i in [old, target]:
-		if h.x != KIND_NONE:
-			_write_key(h.y)
-			_write_card(h.y)
+	if _screen != null:
+		_screen.set_hover(target if target.x == KIND_LAMP or target.x == KIND_COVER else Vector2i(KIND_NONE, -1))
+		_redraw()
+	_write_arrows()
 	_write_plaque()
 
-## Licht: an in seiner Songfarbe, der laufende am hellsten, aus fast dunkel, ohne Song schwarz.
-func _write_key(k: int) -> void:
-	var key := _keys[k] if k < _keys.size() else null
-	if key == null:
-		return
-	var hovered_now := _hover == Vector2i(KIND_KEY, k) and k < _names.size()
-	var level := KEY_EMPTY
-	if k < _names.size():
-		if not is_on(k):
-			level = KEY_OFF * (2.0 if hovered_now else 1.0)
-		else:
-			level = KEY_PLAYING if k == _playing else (KEY_HOVER if hovered_now else KEY_REST)
-	key.material_override = light(song_color(k), level)
-	key.position.y = _key_rest[k] + (KEY_LIFT if hovered_now else 0.0)
+func can_scroll(side: int) -> bool:
+	if _screen == null:
+		return false
+	return _screen.scroll_target() > 0 if side == 0 else _screen.scroll_target() < _screen.max_scroll()
 
-## Karte: trägt den Namen; der laufende Song hell, ein abgeschalteter dunkel.
-func _write_card(k: int) -> void:
-	var card := _cards[k] if k < _cards.size() else null
-	if card == null:
-		return
-	var hovered_now := _hover == Vector2i(KIND_CARD, k)
-	for part in card.get_children():
-		if not part is MeshInstance3D:
-			continue
-		var mi := part as MeshInstance3D
-		if not mi.has_meta("lit"):
-			mi.set_meta("lit", mi.material_override)
-		var face := String(mi.name).contains("0_95_0_90_0_80")
-		if not is_on(k):
-			mi.material_override = _dark_card()
-		elif face and (k == _playing or hovered_now):
-			mi.material_override = light(CARD_FACE, CARD_PLAYING if k == _playing else CARD_HOVER)
-		else:
-			mi.material_override = mi.get_meta("lit")
-	if k < _card_covers.size():
-		var art := cover(k)
-		_card_covers[k].visible = art != null
-		if art != null:
-			var mat := _card_covers[k].material_override as StandardMaterial3D
-			if mat == null:
-				mat = StandardMaterial3D.new()
-				mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			mat.albedo_texture = art
-			var lit := 1.0 if is_on(k) else 0.3
-			mat.albedo_color = Color(lit, lit, lit)
-			_card_covers[k].material_override = mat
-	if k < _card_names.size():
-		_card_names[k].text = _names[k] if k < _names.size() else ""
-		_card_names[k].modulate = Color(0.08, 0.06, 0.05) if is_on(k) else Color(0.4, 0.4, 0.45)
+func _write_arrows() -> void:
+	for side in _arrows.size():
+		_write_arrow(side)
+
+## Taste: golden, wenn sie blättern kann, unter dem Zeiger heller, sonst fast dunkel.
+func _write_arrow(side: int) -> void:
+	var hovered_now := _hover.x == (KIND_PREV if side == 0 else KIND_NEXT)
+	var level := ARROW_OFF
+	if can_scroll(side):
+		level = ARROW_HOVER if hovered_now else ARROW_ON
+	_arrows[side].material_override = light(TableBodyView.GOLD, level)
 
 func _write_plaque() -> void:
 	if _plaque == null:
@@ -501,19 +557,26 @@ func _write_plaque() -> void:
 	var text := ""
 	var accent := false
 	match _hover.x:
-		KIND_KEY when k < _names.size():
-			text = "%s
-%s" % [_names[k].to_upper(), "AN · KLICK SCHALTET AUS" if is_on(k) else "AUS · KLICK SCHALTET AN"]
-		KIND_CARD when k < _names.size():
-			text = "%s
-%s" % [_names[k].to_upper(), "LÄUFT" if k == _playing else ("JETZT SPIELEN" if is_on(k) else "AUSGESCHALTET")]
+		KIND_LAMP when k < _names.size():
+			text = "%s\n%s" % [_names[k].to_upper(), "AN · KLICK SCHALTET AUS" if is_on(k) else "AUS · KLICK SCHALTET AN"]
+		KIND_PREV, KIND_NEXT:
+			text = "%s\n%s" % ["ZURÜCK" if _hover.x == KIND_PREV else "WEITER", _range_text()]
+		KIND_COVER when k < _names.size():
+			text = "%s\n%s" % [_names[k].to_upper(), "LÄUFT" if k == _playing else ("JETZT SPIELEN" if is_on(k) else "AUSGESCHALTET")]
 		_:
 			accent = true
 			if _playing >= 0 and _playing < _names.size():
-				text = "%s
-%d VON %d SONGS AN" % [_names[_playing].to_upper(), _names.size() - _disabled.size(), _names.size()]
+				text = "%s\n%d VON %d SONGS AN" % [_names[_playing].to_upper(), _names.size() - _disabled.size(), _names.size()]
 	_plaque.text = text
 	_plaque.modulate = Color(1.0, 0.85, 0.55) if accent else Color(0.8, 0.8, 0.88)
+
+## Welche Songs der Schirm zeigt: „SONGS 1–18 VON 24“.
+func _range_text() -> String:
+	var n := _names.size()
+	var rows := _screen.rows() if _screen != null else 1
+	var first := scroll_target() * rows
+	var last := mini(n, first + JukeboxScreenView.visible_columns() * rows)
+	return "SONGS %d–%d VON %d" % [mini(first + 1, n), last, n]
 
 func plaque_text() -> String:
 	return _plaque.text if _plaque != null else ""
@@ -541,7 +604,3 @@ func station_eye() -> Transform3D:
 	var focus := to_global(RING_AT + OUT * EYE_SHIFT + Vector3.UP * EYE_HEIGHT)
 	var eye := focus - forward * EYE_DISTANCE
 	return Transform3D(Basis.looking_at(forward, Vector3.UP), eye)
-
-func _process(delta: float) -> void:
-	if _record != null and _spinning:
-		_record.rotate_object_local(Vector3.UP, -SPIN * delta)

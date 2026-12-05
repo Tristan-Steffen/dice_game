@@ -61,6 +61,8 @@ var slot_emitters: Array[StasisEmitter] = []
 var slot_base_y: Array[float] = []
 ## Ein gehaltener HUB je Platz über der Schwebe (der angeheftete Würfel); scene_root schreibt ihn.
 var slot_lift: Array[float] = []
+## Ein Versatz längs der Reihen (lokal x), mit dem ein Sitz seiner Schale folgt; nur sitzend.
+var slot_slide: Array[float] = []
 var slot_phase: Array[float] = []
 ## Steht dieser Platz überhaupt AUF dem Tisch? Die Warteschlange fährt per
 ## Hebebühne auf und ab - ein abgesenkter Platz zeigt weder Puck noch Würfel,
@@ -85,6 +87,7 @@ func _process(_delta: float) -> void:
 			continue
 		if seated:
 			slot_roots[i].position.y = slot_base_y[i] + slot_lift[i]
+			slot_roots[i].position.x = slot_offset(i).x + slot_slide[i]
 			continue
 		var phase: float = slot_phase[i]
 		var bob := sin(t * BOB_SPEED + phase)
@@ -126,6 +129,7 @@ func _build_slots() -> void:
 	slot_emitters.clear()
 	slot_base_y.clear()
 	slot_lift.clear()
+	slot_slide.clear()
 	slot_phase.clear()
 	slot_staged.clear()
 	slot_riding.clear()
@@ -168,6 +172,7 @@ func _build_slots() -> void:
 		slot_emitters.append(emitter)
 		slot_base_y.append(rest_y)
 		slot_lift.append(0.0)
+		slot_slide.append(0.0)
 		slot_phase.append(float(i) * 0.7)
 		slot_staged.append(true)
 		slot_riding.append(false)
@@ -246,6 +251,16 @@ func set_slot_lift(index: int, lift: float) -> void:
 	if index >= 0 and index < slot_lift.size():
 		slot_lift[index] = lift
 
+func set_slot_slide(index: int, slide: float) -> void:
+	if index >= 0 and index < slot_slide.size():
+		slot_slide[index] = slide
+
+## Setzt einen sitzenden Platz sofort auf Hub und Versatz (sonst folgte er ein Bild später).
+func seat_now(index: int) -> void:
+	if seated and index >= 0 and index < slot_roots.size() and not slot_riding[index]:
+		slot_roots[index].position = Vector3(slot_offset(index).x + slot_slide[index],
+			slot_base_y[index] + slot_lift[index], slot_offset(index).z)
+
 ## Solange die Hebebühne einen Platz führt, hält der Schwebe-Takt still.
 func set_slot_riding(index: int, riding: bool) -> void:
 	if index >= 0 and index < slot_riding.size():
@@ -260,19 +275,6 @@ func slot_emitter(index: int) -> StasisEmitter:
 ## Reihen-Teilung weiter). Reine Arithmetik, damit sie prüfbar bleibt.
 static func rows_before(index: int, columns: int) -> int:
 	return maxi(index, 0) / maxi(columns, 1)
-
-## Die EINE Reststreuung des Spiels: eine Ablage-Reihe wird beim ERSCHEINEN einmal
-## gemischt - jeder Eintrag trägt Würfel UND gemerkte Seite, sie können also nicht
-## auseinanderlaufen. Reine Rechnung, damit sie prüfbar bleibt.
-static func shuffle_row(items: Array) -> Array:
-	var order: Array[int] = []
-	for i in items.size():
-		order.append(i)
-	order.shuffle()
-	var out: Array = []
-	for i: int in order:
-		out.append(items[i])
-	return out
 
 ## Der Belegungs-DIFF der Hebebühne: welche Plätze AUFFAHREN müssen. Wer seinen
 ## Würfel verloren hat, wird nur abgeschrieben - ihn trug die Wurf-Zeremonie fort,

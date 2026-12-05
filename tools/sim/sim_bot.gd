@@ -64,11 +64,8 @@ func take_or_reroll_all(sim) -> Dictionary:
 		return {"action": "take", "slots": best}
 	return {"action": "reroll", "slots": [] as Array[int]}
 
-## Darf neu geworfen werden, und mit welchem Halt? Halten ist nur sinnvoll, solange
-## mindestens ein liegender Würfel neu zieht.
+## Darf neu geworfen werden? Nur solange mindestens ein liegender Würfel neu rollt.
 static func can_reroll(engine: RoundEngine, keep: Array[int]) -> bool:
-	if engine.remaining_in_pool() <= 0:
-		return false
 	for i in engine.visible_slots():
 		if not keep.has(i) and i < engine.active.size():
 			return true

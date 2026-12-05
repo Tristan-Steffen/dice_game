@@ -75,8 +75,8 @@ func after_throw(sim) -> Dictionary:
 		return {"action": "reroll", "slots": best}
 	return {"action": "take", "slots": best}
 
-## Mittlere Punkte eines Neuwurfs mit Halt keep: die nicht gehaltenen Plätze ziehen den
-## nächsten Würfel vom Stapel; ohne Rang-Gewinn ist es ein Fumble (0). Die Maschine
+## Mittlere Punkte eines Neuwurfs mit Halt keep: die nicht gehaltenen Würfel rollen neu;
+## ohne höheren Rang und ohne mehr Punkte ist es ein Fumble (0). Die Maschine
 ## bleibt danach unverändert; der Zufall läuft über den globalen Generator mit fester
 ## Zahl an Aufrufen.
 func sample_reroll(engine: RoundEngine, keep: Array[int]) -> float:
@@ -85,26 +85,21 @@ func sample_reroll(engine: RoundEngine, keep: Array[int]) -> float:
 	var saved_faces := engine.faces.duplicate()
 	var saved_values := engine.values.duplicate()
 	var saved_lying := engine.lying.duplicate()
-	var old_rank := DiceScoring.hand_rank(String(quick(engine, engine.visible_slots()).get("key", "")))
+	var old := quick(engine, engine.visible_slots())
+	var old_rank := DiceScoring.hand_rank(String(old.get("key", "")))
+	var old_total := int(old.get("total", 0))
 	var thrown: Array[int] = []
 	for i in RoundEngine.SLOT_COUNT:
 		if saved_lying[i] and not keep.has(i) and i < saved_active.size():
 			thrown.append(i)
 	var total := 0.0
 	for _k in K:
-		var next := engine.next_draw_index
 		for i in thrown:
-			if next < engine.round_pool.size():
-				var def: DieDefinition = engine.round_pool[next]
-				next += 1
-				engine.slot_defs[i] = def
-				engine.faces[i] = randi() % def.faces.size()
-				engine.values[i] = def.faces[engine.faces[i]]
-				engine.lying[i] = true
-			else:
-				engine.lying[i] = false
+			var def: DieDefinition = saved_defs[i]
+			engine.faces[i] = randi() % def.faces.size()
+			engine.values[i] = def.faces[engine.faces[i]]
 		var result := quick(engine, engine.visible_slots())
-		if DiceScoring.hand_rank(String(result.get("key", ""))) < old_rank:
+		if DiceScoring.hand_rank(String(result.get("key", ""))) < old_rank 				or int(result.get("total", 0)) > old_total:
 			total += float(result.get("total", 0))
 	engine.slot_defs.assign(saved_defs)
 	engine.active.assign(saved_active)

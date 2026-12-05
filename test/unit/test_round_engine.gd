@@ -30,19 +30,32 @@ func test_first_hand_draws_six_in_pool_order() -> void:
 		assert_same(engine.active[i], run.owned_pool[i], "Platz %d zieht in Pool-Reihenfolge" % i)
 	assert_eq(engine.next_draw_index, RoundEngine.HAND_SIZE)
 
-func test_reroll_draws_only_for_unheld_slots() -> void:
+func test_reroll_rethrows_the_same_dice() -> void:
 	_fixed_pool([1, 1, 2, 3, 4, 6, 6, 6, 6, 6, 6, 6, 6, 6])
+	run.owned_charms.append(Charm.anchor())  # feste Würfel verbessern sich nie
 	engine.begin_round()
 	engine.throw()
-	var held: Array[DieDefinition] = [engine.active[0], engine.active[1]]
+	var before := engine.active.duplicate()
 	var result := engine.throw(_slots([0, 1]))
 	assert_false(result.is_empty(), "der Neuwurf läuft")
-	assert_same(engine.active[0], held[0], "gehalten bleibt liegen")
-	assert_same(engine.active[1], held[1])
-	for i in range(2, 6):
-		assert_same(engine.active[i], run.owned_pool[i + 4], "Platz %d zieht neu" % i)
-	assert_eq(engine.next_draw_index, 10)
-	assert_eq(engine.discarded.size(), 4, "die ersetzten liegen in der Ablage")
+	for i in 6:
+		assert_same(engine.active[i], before[i], "Platz %d behält seinen Würfel" % i)
+	assert_eq(engine.next_draw_index, 6, "gezogen wird nie")
+
+func test_a_reroll_discards_nothing_until_the_hand_ends() -> void:
+	_fixed_pool([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1])
+	run.owned_charms.append(Charm.anchor())
+	engine.begin_round()
+	engine.throw()
+	engine.throw(_slots([0]))
+	assert_eq(engine.discarded.size(), 0)
+	engine.take(engine.best_selection())
+	assert_eq(engine.discarded.size(), 6, "der ganze Block liegt in der Ablage")
+
+func test_a_reroll_needs_a_die_to_throw() -> void:
+	engine.begin_round()
+	engine.throw()
+	assert_true(engine.throw(_slots([0, 1, 2, 3, 4, 5])).is_empty())
 
 func test_reroll_without_improvement_is_a_fumble() -> void:
 	_fixed_pool([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1])
@@ -53,6 +66,7 @@ func test_reroll_without_improvement_is_a_fumble() -> void:
 	assert_eq(result["reason"], RoundEngine.REASON_REROLL)
 	assert_eq(run.farkle_count, 1, "GameRun zählt den Fumble")
 	assert_false(engine.has_rolled, "eine neue Hand beginnt")
+	assert_eq(engine.discarded.size(), 6, "der Block wertet nicht und ist abgelegt")
 
 func test_anchor_forgives_the_first_reroll() -> void:
 	_fixed_pool([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1])
@@ -66,13 +80,24 @@ func test_anchor_forgives_the_first_reroll() -> void:
 	assert_eq(run.farkle_count, 0)
 	assert_true(engine.has_rolled, "die Hand läuft weiter")
 
-func test_dead_hand_on_an_empty_pool_is_a_fumble() -> void:
+func test_a_block_without_a_hand_may_reroll_and_then_fumbles() -> void:
 	_fixed_pool([1, 3, 5, 7, 9])
 	engine.begin_round()
-	var result := engine.throw()
-	assert_true(result["fumble"])
-	assert_eq(result["reason"], RoundEngine.REASON_DEAD)
-	assert_true(engine.round_over(), "ohne Stapel endet die Runde")
+	var first := engine.throw()
+	assert_false(first["fumble"], "ohne Kombination darf neu geworfen werden")
+	assert_true(engine.has_rolled)
+	var second := engine.throw()
+	assert_true(second["fumble"])
+	assert_eq(second["reason"], RoundEngine.REASON_REROLL)
+	assert_true(engine.round_over(), "ohne Block endet die Runde")
+
+func test_the_patchwork_forgives_once_per_hand() -> void:
+	_fixed_pool([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1])
+	run.owned_charms.append(Charm.patchwork_rug())
+	engine.begin_round()
+	engine.throw()
+	assert_true(engine.throw()["forgiven"])
+	assert_true(engine.throw()["fumble"], "der zweite Fumble derselben Hand zählt")
 
 func test_take_books_the_hand_and_discards_every_lying_die() -> void:
 	_fixed_pool([6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6])

@@ -70,16 +70,16 @@ func test_the_hull_is_dressed_by_role() -> void:
 	var cell := _cell(Engraving.CATEGORY_MATERIAL)
 	var hull: Node3D = cell.get_node("Body/Cell0/Huelle")
 	var saum := hull.find_child("Saum", true, false) as MeshInstance3D
-	var koerper := hull.find_child("Koerper", true, false) as MeshInstance3D
 	assert_almost_eq((saum.material_override as StandardMaterial3D).emission_energy_multiplier,
 		cell.edge_energy(), 0.0001, "der Saum ist die Kante")
+	var koerper := (_cell(Engraving.CATEGORY_DICE).get_node("Body/Cell0/Huelle") as Node3D) 		.find_child("Koerper", true, false) as MeshInstance3D
 	assert_eq((koerper.material_override as StandardMaterial3D).transparency,
 		BaseMaterial3D.TRANSPARENCY_DISABLED, "die Hülle ist deckend")
-	var metal := hull.find_child("Metall", true, false) as MeshInstance3D
+	var rose := hull.find_child("Rose", true, false) as MeshInstance3D
 	var other := _cell(Engraving.CATEGORY_MATERIAL)
-	var other_metal := (other.get_node("Body/Cell0/Huelle") as Node3D).find_child("Metall",
+	var other_rose := (other.get_node("Body/Cell0/Huelle") as Node3D).find_child("Rose",
 		true, false) as MeshInstance3D
-	assert_eq(metal.material_override, other_metal.material_override, "Metall ist geteilt")
+	assert_eq(rose.material_override, other_rose.material_override, "Roségold ist geteilt")
 
 ## Das Modell wird EINMAL je Träger geladen: zwei Karten teilen dasselbe Mesh.
 func test_the_carrier_models_are_loaded_once() -> void:
@@ -206,9 +206,10 @@ func test_every_carrier_carries_its_glow_parts() -> void:
 		if DataCellView.carrier_of(sort) == DataCellView.CARRIER_PUNCH:
 			assert_not_null(hull.find_child("Kern", true, false), "die Lochkarte hat ihren Kern")
 			continue
-		# Der Klavierlack leuchtet nur im Saum seiner Netzplatte.
-		if DataCellView.carrier_of(sort) == DataCellView.CARRIER_CASSETTE:
-			assert_not_null(hull.find_child("Saum", true, false), "die Kassette hat ihren Saum")
+		# Der Kristall: Saum der Netzplatte, Gitter als Kern, Glas und Facetten-Grat.
+		if DataCellView.carrier_of(sort) == DataCellView.CARRIER_CRYSTAL:
+			for role: String in ["Saum", "Kern", "Glas", "Facette", "Spiegel"]:
+				assert_not_null(hull.find_child(role, true, false), "der Kristall hat %s" % role)
 			continue
 		# Der Runenstein glimmt nur in Fuge und Zeichen: polierter Basalt, kein Kern.
 		if DataCellView.carrier_of(sort) == DataCellView.CARRIER_STONE:
@@ -224,6 +225,23 @@ func test_the_punch_card_glows_only_in_its_core() -> void:
 	assert_not_null(hull.find_child("Gold", true, false), "die Ziffern sind Goldfolie")
 	for role: String in ["Saum", "Druck"]:
 		assert_null(hull.find_child(role, true, false), "die Lochkarte hat kein Teil %s" % role)
+
+## Der Kristall: halb durchsichtiges Quarzglas, das in jeder Stapel-Ebene unter seinem Netz sortiert.
+func test_the_crystal_glass_sorts_below_its_net() -> void:
+	var cell := _cell(Engraving.CATEGORY_MATERIAL)
+	cell.set_count(3)
+	for level in 2:
+		cell.set_layer_depth(level)
+		var glass := cell.get_node("Body/Cell0/Huelle").find_child("Glas", true, false) \
+			as MeshInstance3D
+		var material := glass.material_override as ShaderMaterial
+		assert_not_null(material, "das Glas trägt seinen Shader")
+		assert_eq(material.shader, DataCellView.CRYSTAL_GLASS)
+		var net := cell.get_node("Body/Cell0/StampNet") as MeshInstance3D
+		assert_lt(material.render_priority,
+			(net.material_override as StandardMaterial3D).render_priority, "Ebene %d" % level)
+	assert_null(_cell(Engraving.CATEGORY_NUMBER).get_node("Body/Cell0/Huelle") \
+		.find_child("Glas", true, false), "nur der Kristall ist aus Glas")
 
 func test_the_edge_rests_below_the_bloom_and_burns_only_when_socketed() -> void:
 	# Die volle Stufe (Kolossal) trägt die authored Energien - dort binden die

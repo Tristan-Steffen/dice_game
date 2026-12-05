@@ -213,7 +213,7 @@ Invarianten (Geld ≥ 0, Energie in `0..energy_cap()`, Charms ≤ `charm_capacit
 Gebaut: `tools/sim/sim_main.gd`, `sim_run.gd`, `sim_bot.gd` (Basis samt legalen Antworten),
 `sim_bot_zufall.gd`, `sim_bot_gierig.gd`; Test `test/unit/test_sim_run.gd` (Höchstrunde 3).
 Reihenfolge je Runde wie im Spiel: `begin_round` → `sign_deal` → Hände → `finish_round` →
-`reorder_pool_full(pool_order_after_round())` (scene_root `_play_tray_return`, VOR dem Laden) →
+(die Pool-Ordnung bleibt seit den Blöcken stehen, `docs/plan_bloecke_neuwurf.md`) →
 `begin_shop_visit` → Zwang → Laden → Schwarzmarkt → Werkstatt → `advance_round`.
 
 **Gemessene Zeit je Lauf** (Höchstrunde 30, 2026-12-02): `zufall` 0,2–0,36 s (200 Läufe in
@@ -400,7 +400,7 @@ jede Regel der Hand aus `scene_root.gd` ablesen und die Zeile in die Tabelle sch
 | `run.apply_round_start_charms()` ohne Auslage | 15576 (über 15621) | `begin_round` | portiert |
 | Deal: `run.take_route(...)` | 15443 `_on_deal_signed` | `sign_deal` | portiert (bei der Zwangsversteigerung ist nur die Diskette Anzeige) |
 | `run.last_scrapped_part = null` nach der Unterschrift | 15449 | `sign_deal` | portiert |
-| Kurzarbeit `run.short_time_cut()` | 15455 → 15649 `_apply_short_time` | `_apply_short_time` | portiert |
+| Kurzarbeit `run.short_time_blocks()` | `_apply_short_time` | `_apply_short_time` | portiert: der letzte Block ruht |
 | `run.apply_round_start_charms()` nach der Unterschrift | 15469 → 15576 | `sign_deal` | portiert |
 | Nebenwetten-Auslage `SideBet.roll_offers` (verbraucht Zufall) | 15644 → 16045 `_open_side_bet_betting` | — | v1 ausgelassen, weil keine Einsätze gesetzt werden; der globale Zufallsstrom läuft darum anders als im Spiel |
 | Ziehen beim ersten Wurf / Neuwurf, Bodensatz-Positionen | 13340–13372 | `throw` | portiert; Wurf = `randi() % faces.size()` statt Physik |
@@ -481,11 +481,11 @@ jede Regel der Hand aus `scene_root.gd` ablesen und die Zeile in die Tabelle sch
 | Wett-Gewinne zählen (`_play_bet_money_payouts`/`_play_bet_goods_payouts`) | 7073/7086 | — | nur Anzeige, gebucht in `resolve_side_bets` |
 | Boss: `run.settle_block_deals()` + `run.grant_stress_reward()` | 15832–15833 | `finish_round` | portiert |
 | `run.begin_shop_visit()` | 15880 | — | Laden, nicht Runde: der Simulator ruft es beim Öffnen des Ladens |
-| Pool der nächsten Runde `run.reorder_pool_full` | 5660 `_reorder_pool_from_pit` | `pool_order_after_round` (der Simulator bucht) | teilweise: die Reihen-Mischung der Ablage (`DiceTrayView.shuffle_row`, Breite = Spalten des Pool-Trays, Schluck-Reihenfolge nach Welt-Z) hängt an Nodes und fehlt |
+| Pool der nächsten Runde | keiner: die Ordnung bleibt (Blöcke, `docs/plan_bloecke_neuwurf.md`) | keiner | gleich |
 | `run.advance_round()` | 16759 `_on_shop_closed` (erstes Schließen des Ladens) | — | bewusst nicht in `finish_round`: der Simulator ruft es nach dem Laden |
 | Game Over (0 Stufen) | 15888–15894 | `finish_round` → `won` falsch | portiert, bucht nichts |
 
-**Befunde aus der Übertragung (Welle 2)**: (1) Ein Neuwurf mit zu kleinem Stapel verbirgt die
+**Befunde aus der Übertragung (Welle 2)** — (1) und (2) sind mit den Blöcken (2026-12-05) gegenstandslos: (1) Ein Neuwurf mit zu kleinem Stapel verbirgt die
 nicht gehaltenen Würfel, läßt sie aber in `active_kinds` - `_discard_pit` legt sie beim Nehmen ein
 ZWEITES Mal ab (RoundEngine spiegelt das). (2) Banken mit liegender Grube: die Grubenwürfel fehlen
 in `_reorder_pool_from_pit`, `reorder_pool_full` weist die Reihenfolge ab und läßt den Pool stehen.

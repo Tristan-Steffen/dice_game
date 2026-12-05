@@ -14,7 +14,6 @@ const SLOT_COUNT := 6
 
 const REASON_NONE := ""
 const REASON_REROLL := "reroll"  # Neuwurf ohne Verbesserung
-const REASON_DEAD := "dead"  # nichts Wertbares, nichts mehr nachzuziehen
 const REASON_ANCHOR := "anchor"
 const REASON_SMOTHER := "smother"
 const REASON_CHIMNEY := "chimney"
@@ -26,6 +25,9 @@ var run: GameRun
 # --- Zustand der Runde (Namen wie in scene_root) ---
 var round_pool: Array[DieDefinition] = []  # round_pool_kinds
 var next_draw_index := 0
+## Würfelzahl je Block des Stapels; eine Hand spielt genau einen Block.
+var block_sizes: Array[int] = []
+var next_block := 0
 var active: Array[DieDefinition] = []  # active_kinds
 ## Je Grubenplatz die Def (gepolstert wie DiceController.set_slot_defs).
 var slot_defs: Array[DieDefinition] = []
@@ -33,7 +35,6 @@ var faces: Array[int] = []  # dice.face_indices
 var values: Array[int] = []  # dice.values
 var lying: Array[bool] = []  # dice.roots[i].visible
 var selected: Array[bool] = []  # dice.selected
-var slot_draw_positions: Array[int] = []
 var discarded: Array[DieDefinition] = []  # discarded_this_round
 var discarded_faces: Array[int] = []
 var hands_taken := 0
@@ -48,6 +49,8 @@ var chimney_sweep_used := false
 var anchor_clause_used := false
 var phoenix_used := false
 var recycling_used := false
+var patchwork_used := false  # je Hand
+var smother_used := false  # je Hand
 ## Die Reihe der Grube - die Aufreihung schreibt sie, wie in scene_root._line_up_settled_dice.
 var player_order: Array[int] = []
 var short_time_dice: Array[DieDefinition] = []
@@ -119,13 +122,12 @@ func begin_round() -> void:
 	min_hand_dice = NO_HAND_DICE
 	discarded = []
 	discarded_faces = []
-	slot_draw_positions = []
 	route_pending = not run.route_offers.is_empty()
 	if not route_pending:
 		run.apply_round_start_charms()
-	round_pool = run.playable_pool()
 	short_time_dice.clear()
 	next_draw_index = 0
+	_load_blocks()
 	hand_total = 0
 	hand_note = ""
 	_ended = false
@@ -135,7 +137,18 @@ func begin_round() -> void:
 ## _on_pool_changed vor dem Zurren: der Stapel IST der Pool.
 func refresh_pool() -> void:
 	if not round_committed and next_draw_index == 0:
-		round_pool = run.playable_pool()
+		_load_blocks()
+
+func _load_blocks() -> void:
+	round_pool = []
+	block_sizes = []
+	next_block = 0
+	for dice: Array in run.round_blocks():
+		_append_block(dice)
+
+func _append_block(dice: Array) -> void:
+	round_pool.append_array(dice)
+	block_sizes.append(dice.size())
 
 ## _on_deal_signed: take_route, Zurren, Kurzarbeit, Rundenbeginn-Wirkungen.
 func sign_deal(index: int, face := -1, cell := 0, turns := 0) -> bool:
@@ -157,19 +170,21 @@ func sign_deal(index: int, face := -1, cell := 0, turns := 0) -> bool:
 func _commit_round() -> void:
 	round_committed = true
 
-## Kurzarbeit: die letzten Würfel des Stapels ruhen bis zum Rundenende.
+## Kurzarbeit: der letzte Block ruht bis zum Rundenende.
 func _apply_short_time() -> void:
-	var cut := mini(run.short_time_cut(), remaining_in_pool() - 1)
-	if cut <= 0:
-		return
-	var from := round_pool.size() - cut
-	short_time_dice.assign(round_pool.slice(from, round_pool.size()))
-	round_pool.resize(from)
+	var cut := mini(run.short_time_blocks(), block_sizes.size() - next_block - 1)
+	for _k in cut:
+		var size: int = block_sizes.pop_back()
+		var from := round_pool.size() - size
+		short_time_dice.append_array(round_pool.slice(from, round_pool.size()))
+		round_pool.resize(from)
 
 func _start_new_hand() -> void:
 	has_rolled = false
 	active = []
 	rerolls_this_hand = 0
+	patchwork_used = false
+	smother_used = false
 	# dice.reset(): die Defs bleiben stehen, nur Wert, Seite und Lage fallen.
 	for i in SLOT_COUNT:
 		selected[i] = false
@@ -199,40 +214,38 @@ func _round_should_end() -> bool:
 
 # --- Wurf ------------------------------------------------------------------------
 
-## Erster Wurf (keep leer) oder Neuwurf: nicht gehaltene Slots ZIEHEN einen neuen
-## Würfel. Ergebnis {fumble, forgiven, reason}; leer, wenn nicht geworfen werden darf.
+## Erster Wurf (keep leer): der nächste Block. Neuwurf: die nicht gehaltenen Würfel
+## DESSELBEN Blocks rollen neu, gezogen wird nie. Ergebnis {fumble, forgiven, reason};
+## leer, wenn nicht geworfen werden darf.
 func throw(keep: Array[int] = []) -> Dictionary:
-	if route_pending or round_over() or remaining_in_pool() <= 0:
+	if route_pending or round_over():
 		return {}
+	if not has_rolled and remaining_in_pool() <= 0:
+		return {}
+	var thrown: Array[int] = []
+	if has_rolled:
+		for i in active.size():
+			if lying[i] and not keep.has(i):
+				thrown.append(i)
+		if thrown.is_empty():
+			return {}
 	refresh_pool()
 	_commit_round()
-	var discard_defs: Array[DieDefinition] = []
-	var discard_faces: Array[int] = []
-	if has_rolled:
-		for i in SLOT_COUNT:
-			selected[i] = lying[i] and keep.has(i)
-		for i in SLOT_COUNT:
-			if selected[i] or not lying[i]:
-				continue
-			discard_defs.append(active[i])
-			discard_faces.append(faces[i])
-			lying[i] = false
 	last_throw_was_reroll = has_rolled
 	var declared_before := player_order.duplicate()
 	player_order.clear()
-	var thrown: Array[int] = []
 	if not has_rolled:
 		hand_note = ""
 		active = []
-		slot_draw_positions = []
-		for i in HAND_SIZE:
-			if remaining_in_pool() <= 0:
-				break
-			slot_draw_positions.append(next_draw_index)
+		var size: int = block_sizes[next_block]
+		next_block += 1
+		for i in size:
 			active.append(_draw_one())
 			thrown.append(i)
 		_set_slot_defs()
 	else:
+		for i in SLOT_COUNT:
+			selected[i] = lying[i] and keep.has(i)
 		_pre_values = values.duplicate()
 		_pre_materials = rolled_materials()
 		_pre_essences = _slot_essences()
@@ -243,21 +256,10 @@ func throw(keep: Array[int] = []) -> Dictionary:
 		_pre_phosphor_mult = _phosphor_mults()
 		_pre_first_scoring = _first_scoring_flags()
 		_pre_order = declared_before
-		for i in SLOT_COUNT:
-			# Ein Slot hinter der Hand hat keinen Würfel, der ersetzt werden könnte.
-			if not selected[i] and remaining_in_pool() > 0 and i < active.size():
-				if i < slot_draw_positions.size():
-					slot_draw_positions[i] = next_draw_index
-				active[i] = _draw_one()
-				thrown.append(i)
-		_set_slot_defs()
 		rerolls_this_hand += 1
 		pendulum_acc += 2 * thrown.size()
-		if thrown.size() == SLOT_COUNT:
+		if thrown.size() == active.size():
 			full_reroll_stacks += 1
-	# Die Ablage bucht scene_root bei Ankunft der Hüllen-Fuhre, also vor dem Liegen.
-	for k in discard_defs.size():
-		_discard_kind(discard_defs[k], discard_faces[k])
 	for i in thrown:
 		var def := slot_defs[i]
 		faces[i] = randi() % def.faces.size()
@@ -297,20 +299,19 @@ func _on_roll_finished() -> Dictionary:
 		old_ctx[DiceScoring.CTX_FIRST_SCORING] = _pre_first_scoring
 		old_ctx[DiceScoring.CTX_PLAYER_ORDER] = _pre_order
 		if not DiceScoring.is_strictly_better(values, _pre_values, run.charm_ids(), rolled_materials(),
-				_pre_materials, run.scoring_parts(), score_ctx(), old_ctx):
+				_pre_materials, run.scoring_parts(), score_ctx(), old_ctx, hands_taken == 0):
 			if CharmEffects.anchor_saves(run.charm_ids(), rerolls_this_hand):
 				hand_note = "Anker"
 				_resume_hand(true)
 				return _result(false, true, REASON_ANCHOR)
-			if run.smother_slot(active, visible_slots()) >= 0:
+			if not smother_used and run.smother_slot(active, visible_slots()) >= 0:
+				smother_used = true
 				hand_note = "Löschgas"
 				_resume_hand(true)
 				return _result(false, true, REASON_SMOTHER)
 			return _on_farkle(true, REASON_REROLL)
 	_clear_selection()
 	_auto_select_best_combo()
-	if best_selection().is_empty() and remaining_in_pool() <= 0:
-		return _on_farkle(false, REASON_DEAD)
 	_line_up()
 	has_rolled = true
 	return _result(false, false, REASON_NONE)
@@ -359,7 +360,8 @@ func _on_farkle(forgivable: bool, cause: String) -> Dictionary:
 		hand_note = "Ankerklausel"
 		_resume_hand(false)
 		return _result(false, true, REASON_ANCHOR_CLAUSE)
-	if CharmEffects.farkle_keeps_high_die(ids) and remaining_in_pool() > 0:
+	if CharmEffects.farkle_keeps_high_die(ids) and not patchwork_used:
+		patchwork_used = true
 		_keep_highest_die_and_continue()
 		return _result(false, true, REASON_PATCHWORK)
 	hand_note = ""
@@ -378,7 +380,7 @@ func _on_farkle(forgivable: bool, cause: String) -> Dictionary:
 		hand_total *= 2
 	if CharmEffects.has_phoenix(ids) and not phoenix_used:
 		phoenix_used = true
-		round_pool.append_array(active)
+		_append_block(active)
 	else:
 		_discard_pit()
 	var consolation := run.farkle_consolation()
@@ -635,7 +637,7 @@ func take(slots: Array[int]) -> Dictionary:
 	run.note_hand_taken(key)
 	if CharmEffects.recycles_first_hand(ids) and not recycling_used:
 		recycling_used = true
-		round_pool.append_array(active)
+		_append_block(active)
 	_discard_pit()
 	if _round_should_end():
 		_ended = true
@@ -848,15 +850,6 @@ func unused_dice() -> Array[DieDefinition]:
 	for i in pit:
 		out.append(active[i])
 	return out
-
-## Der Pool der nächsten Runde wie _reorder_pool_from_pit: [Rest][Kurzarbeit][Ablage].
-## Die Ablage-Reihen mischt das Spiel je Tray-Reihe - das fehlt hier (siehe Plan).
-func pool_order_after_round() -> Array[DieDefinition]:
-	var order: Array[DieDefinition] = []
-	order.assign(round_pool.slice(next_draw_index, round_pool.size()))
-	order.append_array(short_time_dice)
-	order.append_array(discarded)
-	return order
 
 # --- Wertungs-Kontext (Ports von _score_ctx und seinen Helfern) -------------------
 
@@ -1098,11 +1091,10 @@ func score_ctx_for(slots: Array[int]) -> Dictionary:
 		ctx[essence_key] = mapped
 	return ctx
 
-## Slots aus den letzten 6 Stapel-Positionen (Bodensatz).
+## Bodensatz: die Slots des LETZTEN Blocks.
 func _late_slots() -> Array:
 	var late: Array = []
-	var threshold := round_pool.size() - 6
-	for i in slot_draw_positions.size():
-		if slot_draw_positions[i] >= threshold:
+	if remaining_in_pool() <= 0:
+		for i in active.size():
 			late.append(i)
 	return late

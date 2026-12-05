@@ -85,8 +85,6 @@ const OVERTIME_RETRIGGERS := 1
 const EXCHANGE_MONEY_PER_ENERGY := 3
 ## Wackelkontakt: höchstens so viele Augen zählt der Glückswürfel.
 const LOOSE_CONTACT_CAP := 2
-## Kurzarbeit: so viele Würfel verlassen den Stapel der Runde vom Ende her.
-const SHORT_TIME_DICE := 6
 ## Eichung: −10 % auf den Blind IHRER Runde (der Winkeladvokat wendet sie zweimal an).
 const CALIBRATION_FACTOR := 0.9
 ## Skalierung der Überladungs-Stufen: der Sicherungsfall schlägt das Netzbrummen.
@@ -2632,10 +2630,6 @@ func exchange_income() -> int:
 func slow_start_active() -> bool:
 	return _clause_active(DealClause.SLOW_START)
 
-## Kurzarbeit: so viele Würfel verlassen den Stapel dieser Runde (0 = keiner).
-func short_time_cut() -> int:
-	return SHORT_TIME_DICE if _clause_active(DealClause.SHORT_TIME) else 0
-
 ## Servicegebühr: Abzug je genommener Hand.
 func hand_fee() -> int:
 	return SERVICE_FEE_MONEY if _clause_active(DealClause.SERVICE_FEE) else 0
@@ -3026,34 +3020,6 @@ func owned_essence_ids() -> Array[String]:
 func note_pool_changed() -> void:
 	pool_changed.emit()
 
-## Legt EINEN Würfel auf einen anderen Pool-PLATZ um: er wird herausgenommen und
-## dort wieder eingesetzt, alle dazwischen rücken auf. Kein Tausch - der Würfel
-## liegt danach genau dort, wo er losgelassen wurde, und die Reihe schließt sich
-## hinter ihm (dieselbe Rechnung wie beim Warteschlangen-Umlegen).
-## Das ist ANORDNUNG, nicht Ersetzung: die Instanzen wandern mitsamt ihrer
-## Identität, ihr Inhalt wird nie überschrieben (become gilt nur beim Ersetzen).
-## Damit bleibt jeder instanz-gebundene Zustand - der Phosphor-Speicher, die
-## Löschgas-Ladung - automatisch am richtigen Würfel.
-## Die Pool-Reihenfolge IST die Ziehreihenfolge des Rundendecks; das Umlegen vor
-## der Runde ist also Strategie und wird nirgends nachträglich normalisiert.
-func reorder_pool(from_index: int, to_index: int) -> bool:
-	if from_index == to_index:
-		return false
-	if from_index < 0 or from_index >= owned_pool.size():
-		return false
-	if to_index < 0 or to_index >= owned_pool.size():
-		return false
-	# Würfel im Labor behalten ihre Sitze; umgelegt wird um sie herum.
-	var order := _order_around(owned_pool.size(), from_index, to_index, _labor_pool_seats())
-	if order.is_empty():
-		return false
-	var next: Array[DieDefinition] = []
-	for i in order:
-		next.append(owned_pool[i])
-	owned_pool.assign(next)
-	pool_changed.emit()
-	return true
-
 ## Die Ordnung nach einem Umlegen from → to (alte Indizes), wobei die Plätze in fixed
 ## stehen bleiben. Leer = from oder to ist fest.
 static func _order_around(count: int, from: int, to: int, fixed: Array[int]) -> Array[int]:
@@ -3078,41 +3044,8 @@ static func _order_around(count: int, from: int, to: int, fixed: Array[int]) -> 
 			k += 1
 	return order
 
-## Die GANZE Pool-Ordnung auf einmal setzen - der Kreislauf am Rundenende, wo der
-## Pit-Inhalt zum neuen Pool wird. order muß eine PERMUTATION derselben Instanzen
-## sein (dieselbe Identitäts-Regel wie reorder_pool); alles andere lässt den Pool
-## unberührt, statt ihn halb umzuschreiben.
-func reorder_pool_full(order: Array[DieDefinition]) -> bool:
-	# Die Labor-Würfel (in keinem Stapel) behalten ihre Sitze, mit oder ohne sie in order.
-	var seats := _labor_pool_seats()
-	if not seats.is_empty():
-		var rest: Array[DieDefinition] = []
-		for die in order:
-			if not die_in_labor(die):
-				rest.append(die)
-		if rest.size() == owned_pool.size() - seats.size():
-			var full: Array[DieDefinition] = []
-			var k := 0
-			for i in owned_pool.size():
-				if seats.has(i):
-					full.append(owned_pool[i])
-				else:
-					full.append(rest[k])
-					k += 1
-			order = full
-	if order.size() != owned_pool.size():
-		return false
-	var seen := {}
-	for die in order:
-		if die == null or seen.has(die.get_instance_id()):
-			return false
-		seen[die.get_instance_id()] = true
-	for die in owned_pool:
-		if not seen.has(die.get_instance_id()):
-			return false
-	owned_pool = order.duplicate()
-	pool_changed.emit()
-	return true
+
+
 
 ## Die Inventar-Sicht der Wett-Auslage: Sorte+Größe -> Anzahl, reine Daten. Nur
 ## würfelbare Gravur-Pakete zählen - ein Fixinhalt oder Katalysator ist kein Einsatz.
@@ -3952,6 +3885,67 @@ func playable_pool() -> Array[DieDefinition]:
 		if not die_in_labor(die):
 			out.append(die)
 	return out
+
+# --- Blöcke: Pool-Sitz i liegt in Block i / BLOCK_SIZE, ein Block ist eine Hand ----
+const BLOCK_SIZE := 6
+
+static func block_of(pool_index: int) -> int:
+	return pool_index / BLOCK_SIZE
+
+func block_count() -> int:
+	return (owned_pool.size() + BLOCK_SIZE - 1) / BLOCK_SIZE
+
+## Die spielbaren Würfel eines Blocks in Sitz-Ordnung; ein Labor-Würfel läßt seinen Sitz leer.
+func block_dice(block: int) -> Array[DieDefinition]:
+	var out: Array[DieDefinition] = []
+	var from := block * BLOCK_SIZE
+	for i in range(from, mini(from + BLOCK_SIZE, owned_pool.size())):
+		if i >= 0 and not die_in_labor(owned_pool[i]):
+			out.append(owned_pool[i])
+	return out
+
+## Der Stapel einer Runde: je Block seine Würfel, leere Blöcke fehlen.
+func round_blocks() -> Array:
+	var out: Array = []
+	for b in block_count():
+		var dice := block_dice(b)
+		if not dice.is_empty():
+			out.append(dice)
+	return out
+
+## Kurzarbeit: so viele Blöcke am Ende des Stapels ruhen diese Runde.
+func short_time_blocks() -> int:
+	return 1 if _clause_active(DealClause.SHORT_TIME) else 0
+
+## Zwei Würfel tauschen die Sitze (Anordnung, nie Ersetzung); Labor-Sitze sind tabu.
+func swap_pool(a: int, b: int) -> bool:
+	if a == b or a < 0 or b < 0 or a >= owned_pool.size() or b >= owned_pool.size():
+		return false
+	if die_in_labor(owned_pool[a]) or die_in_labor(owned_pool[b]):
+		return false
+	var held := owned_pool[a]
+	owned_pool[a] = owned_pool[b]
+	owned_pool[b] = held
+	pool_changed.emit()
+	return true
+
+## Zwei ganze Blöcke tauschen die Plätze. Ein Block mit Labor-Würfel bleibt stehen.
+func swap_blocks(a: int, b: int) -> bool:
+	if a == b or a < 0 or b < 0 or a >= block_count() or b >= block_count():
+		return false
+	var from_a := a * BLOCK_SIZE
+	var from_b := b * BLOCK_SIZE
+	if from_a + BLOCK_SIZE > owned_pool.size() or from_b + BLOCK_SIZE > owned_pool.size():
+		return false
+	for seat in _labor_pool_seats():
+		if block_of(seat) == a or block_of(seat) == b:
+			return false
+	for k in BLOCK_SIZE:
+		var held := owned_pool[from_a + k]
+		owned_pool[from_a + k] = owned_pool[from_b + k]
+		owned_pool[from_b + k] = held
+	pool_changed.emit()
+	return true
 
 func _labor_pool_seats() -> Array[int]:
 	var seats: Array[int] = []

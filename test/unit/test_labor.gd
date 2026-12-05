@@ -179,9 +179,9 @@ func test_locked_dice_are_not_exchanged_reordered_or_stamped() -> void:
 	run.stash_die(DieDefinition.standard(), 0)
 	assert_false(run.exchange_pending_die(0, 0), "kein Tausch auf einen Labor-Sitz")
 	assert_true(run.exchange_pending_die(0, 1))
-	assert_false(run.reorder_pool(0, 3))
-	assert_false(run.reorder_pool(3, 5))
-	assert_true(run.reorder_pool(1, 4))
+	assert_false(run.swap_pool(0, 3))
+	assert_false(run.swap_pool(3, 5))
+	assert_true(run.swap_pool(1, 4))
 	assert_same(run.owned_pool[0], source, "der Labor-Würfel behält seinen Sitz")
 	assert_true(run.die_in_labor(run.owned_pool[5]))
 	var card := run.grant_pack(Pack.number_pack(_rng(1)))
@@ -199,16 +199,6 @@ func test_pack_choice_cannot_seat_on_a_locked_die() -> void:
 	assert_eq(run.confirm_dice_choice(choice, {0: 5}), [])
 	assert_eq(run.confirm_dice_choice(choice, {0: 2}).size(), 1)
 
-func test_full_reorder_keeps_locked_seats() -> void:
-	var run := _soul_run()
-	assert_true(run.start_labor_job({"dice": [0, 5]}))
-	var locked := [run.owned_pool[0], run.owned_pool[5]]
-	var rest := run.playable_pool()
-	rest.reverse()
-	assert_true(run.reorder_pool_full(rest), "der Stapel ohne Labor-Würfel reicht")
-	assert_same(run.owned_pool[0], locked[0])
-	assert_same(run.owned_pool[5], locked[1])
-	assert_same(run.owned_pool[1], rest[0])
 
 func test_invalid_soul_inputs() -> void:
 	var run := _soul_run()

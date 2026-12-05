@@ -143,35 +143,6 @@ func test_die_vorrueck_rechnung_haelt_auch_unsinn_aus() -> void:
 	assert_eq(DiceTrayView.rows_before(-3, 6), 0)
 	assert_eq(DiceTrayView.rows_before(7, 0), 7, "ohne Spalten wird jede Reihe eine")
 
-# --- Die EINE Reststreuung: die Ablage-Reihe mischt Def UND Seite gemeinsam -----
-
-func _row(count: int) -> Array:
-	var items: Array = []
-	for i in count:
-		var def := DieDefinition.standard()
-		def.style_id = "row%d" % i
-		items.append({"def": def, "face": i})
-	return items
-
-func test_die_ablage_reihe_wird_gemischt_und_bleibt_vollzaehlig() -> void:
-	var items := _row(6)
-	var mixed := DiceTrayView.shuffle_row(items)
-	assert_eq(mixed.size(), items.size())
-	for item: Dictionary in items:
-		assert_true(mixed.has(item), "kein Würfel geht verloren")
-
-func test_der_wuerfel_nimmt_seine_gemerkte_seite_MIT() -> void:
-	# Def und Seite reisen als EIN Eintrag - sie können nicht auseinanderlaufen.
-	for pass_index in 20:
-		var mixed := DiceTrayView.shuffle_row(_row(6))
-		for entry: Dictionary in mixed:
-			var def: DieDefinition = entry["def"]
-			assert_eq(def.style_id, "row%d" % int(entry["face"]),
-				"Seite und Würfel bleiben dasselbe Paar")
-
-func test_eine_leere_reihe_mischt_sich_zu_nichts() -> void:
-	assert_eq(DiceTrayView.shuffle_row([]), [])
-
 # --- Die GLAS-ANSICHT: der Schirm trägt die ANZEIGE ----------------------------
 # Für die Glas-Ansicht bestellt der Vorrats-Schacht ZWEITENS eine Anzeige-Haut. Sie
 # kommt seit 2026-08-31 FERTIG von draußen (TableScreen.deck_glass_skin, aus dem

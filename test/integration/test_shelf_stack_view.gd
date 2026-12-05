@@ -2,7 +2,7 @@ extends GutTest
 ## Das SORTEN-MAGAZIN: VIER TRAYS nebeneinander, je Sorte einer in eigenem Schacht, alle
 ## gleich hoch. Jeder ist ein UMLAUFREGAL: je Reihe eine Lamelle, die am Ende über die Achse
 ## in den Schacht kippt; die Karten sind Kinder des Faches ihres Trays und folgen ihrer
-## Lamelle. Keine Karte ragt je über die Tischkante, und jeder Tray trägt sein Gerät.
+## Lamelle. Keine Karte ragt je über die Tischkante; Lamellen und Plätze tragen den Lack der Walze.
 
 ## Die Grube in Welt: x quer (Bild-hoch, ZWEI Reihen), y längs (Bild-breit, VIER Spalten
 ## zu je zwei Karten nebeneinander).
@@ -247,6 +247,19 @@ func test_wer_das_fach_verlaesst_liegt_flach_und_offen() -> void:
 
 # --- Die LAMELLEN und ACHSEN -----------------------------------------------------------
 
+## Die Lichtkante des Platzes (Reihe, Querplatz) und ihr Ruhelicht.
+func _strip(column: int, row: int, across: int) -> StandardMaterial3D:
+	var band := stack.get_node("Spalte%d/Lamellen" % (column + 1))
+	for i in band.get_child_count():
+		if stack.lamella_row(column, i) == row:
+			return stack.strip_material(column, i, across)
+	return null
+
+func _empty_strip(column: int) -> Color:
+	var tint := MagazinTrayDress.tint(column)
+	var e := MagazinTrayDress.STRIP_EMPTY
+	return Color(tint.r * e, tint.g * e, tint.b * e, 1.0)
+
 func _lamella_of(column: int, row: int) -> Node3D:
 	var band := stack.get_node("Spalte%d/Lamellen" % (column + 1))
 	for i in band.get_child_count():
@@ -277,9 +290,7 @@ func test_ueber_das_ende_kommen_leere_lamellen() -> void:
 	var above := _lamella_of(0, -1)
 	assert_not_null(above, "über Reihe 0 läuft eine Lamelle herein")
 	assert_true(above.visible)
-	var seam := (above.get_node("Platz0/Saum") as MeshInstance3D).material_override \
-		as StandardMaterial3D
-	assert_eq(seam.emission, ShelfStackView.BAY_EMPTY, "sie ist leer")
+	assert_eq(_strip(0, -1, 0).albedo_color, _empty_strip(0), "sie ist leer")
 
 # --- Die FASSUNG und die LICHTLEISTE -------------------------------------------------
 
@@ -294,43 +305,63 @@ func test_jeder_tray_hat_seine_niedrige_fassung() -> void:
 			var box := mesh.global_transform * mesh.get_aabb()
 			assert_lte(box.end.y, PackPitView.RIM_H + 0.001, "%s bleibt niedrig" % mesh.name)
 
-## Die vier Geräte unterscheiden sich in Fassung, Innerem und Boden.
-func test_die_vier_geraete_sind_verschieden() -> void:
-	for a in COLUMNS:
-		for b in range(a + 1, COLUMNS):
-			assert_ne(MagazinTrayDress.frame_material(a).albedo_color,
-				MagazinTrayDress.frame_material(b).albedo_color, "Fassung %d/%d" % [a, b])
-			assert_ne(MagazinTrayDress.floor_material(a).albedo_color,
-				MagazinTrayDress.floor_material(b).albedo_color, "Boden %d/%d" % [a, b])
-	assert_not_null(stack.get_node_or_null("Fassung1/HaarlinieX0"), "Kartenzufuhr: Haarlinie")
-	assert_not_null(stack.get_node_or_null("Fassung1/Ziffer0_0"))
-	assert_not_null(stack.get_node_or_null("Fassung1/Ziffer1_9"), "je Reihe die Ziffern 0-9")
-	assert_not_null(stack.get_node_or_null("Fassung2/Wickeldorn0"), "Deck: Wickeldorne")
-	assert_not_null(stack.get_node_or_null("Fassung2/Tonkopf"))
-	assert_not_null(stack.get_node_or_null("Fassung3/WulstX0"), "Basaltbett: Wulst")
-	assert_not_null(stack.get_node_or_null("Fassung3/Zeichen0_0_0_0"), "Futhark-Zeichen auf dem Grat")
-	assert_not_null(stack.get_node_or_null("Fassung4/Kontakt0"), "Einschub: Kontaktleiste")
-	assert_not_null(stack.get_node_or_null("Fassung4/Bolzen0"))
-	# Das Lochraster der Kartenzufuhr leuchtet heller als jeder Boden.
+## Fassung und Leiste sind Lack mit Stahl-Fase; der Schmuck der alten Geräte ist gestorben.
+func test_die_fassung_ist_lack_mit_stahlfase() -> void:
 	for column in COLUMNS:
-		var other := MagazinTrayDress.floor_material(column)
-		assert_gt(MagazinTrayDress.LAMP_LIT * 0.5,
-			other.emission.get_luminance() * other.emission_energy_multiplier)
+		var frame := stack.get_node("Fassung%d" % (column + 1)) as Node3D
+		assert_eq((frame.get_node("FassungOben") as MeshInstance3D).material_override,
+			MagazinTrayDress.lacquer(), "Tray %d in Lack" % column)
+		assert_eq((frame.get_node("Leiste") as MeshInstance3D).material_override,
+			MagazinTrayDress.lacquer())
+		for part in ["FaseX0", "FaseZ1", "Lichtlinie", "Aufschrift"]:
+			assert_not_null(frame.get_node_or_null(part), "Tray %d: %s" % [column, part])
+		for dead in ["HaarlinieX0", "Ziffer0_0", "Wickeldorn0", "Tonkopf", "WulstX0", "Einlage",
+				"Kontakt0", "Bolzen0", "Ecke11"]:
+			assert_null(frame.get_node_or_null(dead), "Tray %d: %s ist gestorben" % [column, dead])
 
-## Die Lichtleiste liegt UNTEN vor dem Loch, nennt Name und Zähler und leuchtet hervorgehoben.
+## Rechts auf der Leiste das Gerät-Detail der Sorte, flach auf dem Lack und rechts der Mitte.
+func test_die_leiste_traegt_das_geraet_ihrer_sorte() -> void:
+	var signs := ["LeistenLoch9", "LeistenKristall", "LeistenStein2", "LeistenKontakt9"]
+	for column in COLUMNS:
+		var frame := stack.get_node("Fassung%d" % (column + 1)) as Node3D
+		for other in COLUMNS:
+			assert_eq(frame.get_node_or_null(signs[other]) != null, other == column,
+				"Tray %d, %s" % [column, signs[other]])
+		var detail := frame.get_node(signs[column]) as MeshInstance3D
+		var leiste := frame.get_node("Leiste") as MeshInstance3D
+		assert_gt(detail.position.z, 0.0, "Tray %d: rechts der Mitte" % column)
+		var box := detail.transform * detail.get_aabb()
+		var bar := leiste.transform * leiste.get_aabb()
+		assert_gte(box.position.y, bar.end.y - 0.0001, "auf der Leiste")
+		assert_lt(box.end.z, bar.end.z, "und auf ihr")
+	var rune := stack.get_node("Fassung3/LeistenZeichen0") as MeshInstance3D
+	assert_not_null(rune, "auf jedem Stein ein Futhark-Zeichen")
+	assert_gt((rune.material_override as StandardMaterial3D).albedo_color.get_luminance(), 0.0)
+
+## Die Lichtlinie der Grube in der Sortenfarbe bleibt unter der Bloom-Schwelle; die Wand ist dunkel.
+func test_die_grube_hat_eine_lichtlinie_in_der_sorte() -> void:
+	for column in COLUMNS:
+		var glow := MagazinTrayDress.glow_color(column) * PackPitView.GLOW_ENERGY
+		assert_lt(maxf(glow.r, maxf(glow.g, glow.b)), 0.95, "Tray %d" % column)
+		assert_eq(MagazinTrayDress.wall_color(column), MagazinTrayDress.wall_color(0))
+
+## Die Leiste liegt UNTEN vor dem Loch, nennt Name und Zähler; hervorgehoben leuchten Linie
+## und Schrift heller.
 func test_die_lichtleiste_nennt_sorte_und_zaehler() -> void:
 	for column in COLUMNS:
-		var bar := stack.get_node("Fassung%d/Lichtleiste" % (column + 1)) as MeshInstance3D
+		var bar := stack.get_node("Fassung%d/Leiste" % (column + 1)) as MeshInstance3D
 		var bb := bar.global_transform * bar.get_aabb()
 		assert_lt(bb.end.x, -SPAN.x * 0.5, "unter dem Loch, nicht darin")
 	stack.set_bar(1, "Material 5")
 	var label := stack.get_node("Fassung2/Aufschrift") as Label3D
 	assert_eq(label.text, "Material 5")
 	assert_eq(stack.bar_text(1), "Material 5")
+	assert_eq(label.modulate, MagazinTrayDress.tint(1), "in der Sortenfarbe")
 	var rest := stack.bar_energy(1)
 	stack.set_highlight(1)
 	assert_eq(stack.highlighted(), 1)
 	assert_gt(stack.bar_energy(1), rest, "hervorgehoben leuchtet sie heller")
+	assert_gt(label.modulate.get_luminance(), MagazinTrayDress.tint(1).get_luminance())
 	assert_almost_eq(stack.bar_energy(0), rest, 0.0001, "die anderen nicht")
 	stack.set_highlight(-1)
 	assert_almost_eq(stack.bar_energy(1), rest, 0.0001)
@@ -338,8 +369,8 @@ func test_die_lichtleiste_nennt_sorte_und_zaehler() -> void:
 # --- Die MULDEN -------------------------------------------------------------------------
 
 ## Je Reihe ein Stück, darin ACROSS Mulden nebeneinander; Platz i ist Reihe i / ACROSS,
-## Querplatz i % ACROSS.
-func test_je_platz_eine_mulde_mit_saum_in_der_sortenfarbe() -> void:
+## Querplatz i % ACROSS. Jede trägt die Seite ihrer Sorte, ohne Sortenwort.
+func test_je_platz_eine_mulde_mit_der_seite_seiner_sorte() -> void:
 	var tints: Array[Color] = [PackDrawerView.COLORS[Engraving.CATEGORY_DICE],
 		ShelfStackView.BAY_EMPTY, ShelfStackView.BAY_EMPTY,
 		PackDrawerView.COLORS[Engraving.CATEGORY_DICE]]
@@ -350,20 +381,34 @@ func test_je_platz_eine_mulde_mit_saum_in_der_sortenfarbe() -> void:
 	var first := _lamella_of(2, 0)
 	var second := _lamella_of(2, 1)
 	assert_gt(first.position.x, second.position.x, "Reihe 0 liegt oben")
-	for part in ["Saum", "Boden", "Halterung"]:
-		assert_not_null(first.get_node_or_null("Platz0/" + part))
-		assert_not_null(first.get_node_or_null("Platz1/" + part))
+	for part in ["Saum", "Boden", "Seitenbild0", "Lichtkante"]:
+		assert_not_null(first.get_node_or_null("Platz0/" + part), part)
+		assert_not_null(first.get_node_or_null("Platz1/" + part), part)
+	assert_null(first.get_node_or_null("Platz0/Sortenwort"), "die Leiste nennt die Sorte")
 	assert_gt((first.get_node("Platz1") as Node3D).position.z,
 		(first.get_node("Platz0") as Node3D).position.z, "Querplatz 1 rechts daneben")
-	var lit := (first.get_node("Platz0/Saum") as MeshInstance3D).material_override \
-		as StandardMaterial3D
-	var dull := (first.get_node("Platz1/Saum") as MeshInstance3D).material_override \
-		as StandardMaterial3D
-	var corner := (second.get_node("Platz1/Saum") as MeshInstance3D).material_override \
-		as StandardMaterial3D
-	assert_eq(lit.emission, tints[0])
-	assert_eq(corner.emission, tints[3], "Platz 3: zweite Reihe, rechts")
-	assert_gt(lit.emission_energy_multiplier, dull.emission_energy_multiplier)
+	assert_gt(_strip(2, 0, 0).albedo_color.get_luminance(),
+		_strip(2, 0, 1).albedo_color.get_luminance())
+	assert_eq(_strip(2, 1, 1).albedo_color, _strip(2, 0, 0).albedo_color,
+		"Platz 3: zweite Reihe, rechts")
+
+## Der Umriß ist der der Walze, ihre Gravur nur leiser; jede Sorte trägt ihren Takt.
+func test_die_seite_ist_die_der_walze() -> void:
+	var counts := {}
+	for column in COLUMNS:
+		var place := _lamella_of(column, 0).get_node("Platz0") as Node3D
+		var strip := place.get_node("Lichtkante") as MeshInstance3D
+		counts[strip.mesh.get_faces().size()] = column
+		var geo := stack.face_geometry(stack.bay_size(2, column))
+		var bay := stack.bay_size(2, column)
+		for p in DrumFaceDress.outline(column, geo["hx"], geo["hy"], geo["k"],
+				DrumFaceDress.RING * float(geo["k"])):
+			assert_lt(absf(p.x), bay.y * 0.5, "Tray %d: Umriß in der Mulde quer" % column)
+			assert_lt(absf(p.y), bay.x * 0.5, "Tray %d: Umriß in der Mulde längs" % column)
+		assert_lt(float(geo["hx"]), DataCellView.HEIGHT * SCALE * 0.5, "die Karte deckt sie")
+		assert_lt(float(geo["hy"]), DataCellView.WIDTH * SCALE * 0.5)
+	assert_eq(counts.size(), COLUMNS, "vier Takte")
+	assert_lt(MagazinTrayDress.ETCH_GAIN, 1.0, "die Gravur liegt leiser als auf der Walze")
 
 func test_die_mulde_ist_eine_vertiefung_und_die_karte_buendig() -> void:
 	stack.set_bay_tints(0, _empties(4))
@@ -413,94 +458,42 @@ func test_farben_bauen_nichts_neu() -> void:
 	assert_eq(stack.bay_count(1), 6)
 	assert_eq(_lamella_of(1, 0), before)
 
-## Jede Mulde hält ihre Karte mit dem Mechanismus ihres Datenträgers; die alte Buchse ist fort.
-func test_jede_mulde_traegt_die_halterung_ihres_geraets() -> void:
-	var signs := ["Schraeganschlag", "Wickeldorn0", "Kette0", "Erdungsknopf"]
-	for column in COLUMNS:
-		var place := _lamella_of(column, 0).get_node("Platz0") as Node3D
-		assert_null(place.get_node_or_null("Buchse"), "Tray %d" % column)
-		var hold := place.get_node_or_null("Halterung") as Node3D
-		assert_not_null(hold, "Tray %d" % column)
-		for other in COLUMNS:
-			assert_eq(hold.get_node_or_null(signs[other]) != null, other == column,
-				"Tray %d, %s" % [column, signs[other]])
-
-## Die Wickeldorne stehen unter den Naben der Kassette und bleiben in ihr verborgen.
-func test_die_wickeldorne_stehen_in_den_naben() -> void:
-	var hold := _lamella_of(MagazinTrayDress.MATERIAL, 0).get_node("Platz0/Halterung") as Node3D
-	var top := ShelfStackView.PROUD + DataCellView.CARRIER_TOPS[1] * SCALE
-	for side in 2:
-		var spindle := hold.get_node("Wickeldorn%d" % side) as MeshInstance3D
-		assert_almost_eq(spindle.position.x, MagazinTrayDress.HUB.y * SCALE, 0.0001)
-		assert_almost_eq(absf(spindle.position.z), MagazinTrayDress.HUB.x * SCALE, 0.0001)
-		assert_lt(spindle.position.y + (spindle.mesh as CylinderMesh).height * 0.5, top)
-		assert_not_null(hold.get_node_or_null("Zahn%d_5" % side), "sechs Zähne")
-
-## Das Deck: Spulenteller um die Dorne, und Bandweg samt Aufnahme-Lampe leuchten nur belegt.
-func test_das_deck_meldet_die_kassette_mit_bandweg_und_lampe() -> void:
-	var pink := Color(1.0, 0.3, 0.6)
-	var tints := _empties(4)
-	tints[0] = pink
-	stack.set_bay_tints(MagazinTrayDress.MATERIAL, tints)
-	var lamella := _lamella_of(MagazinTrayDress.MATERIAL, 0)
-	assert_not_null(lamella.get_node_or_null("Platz0/Halterung/Spulenteller1"))
-	var lit := (lamella.get_node("Platz0/Aufnahme") as MeshInstance3D).material_override \
-		as StandardMaterial3D
-	var dark := (lamella.get_node("Platz1/Aufnahme") as MeshInstance3D).material_override \
-		as StandardMaterial3D
-	assert_eq(lit.emission, pink)
-	assert_almost_eq(lit.emission_energy_multiplier, MagazinTrayDress.LAMP_LIT, 0.001)
-	assert_almost_eq(dark.emission_energy_multiplier, MagazinTrayDress.LAMP_DARK, 0.001)
-	assert_eq((lamella.get_node("Platz0/Halterung/Bandweg0") as MeshInstance3D).material_override,
-		lit, "der Bandweg teilt das Licht des Platzes")
-
-## Der Korb: Kette und Schuß am Boden, ein Rand, und das Etikett auf der Rippe leuchtet belegt.
-func test_der_korb_meldet_die_tafel_am_etikett() -> void:
-	var yellow := Color(1.0, 0.8, 0.3)
-	var tints := _empties(4)
-	tints[1] = yellow
-	stack.set_bay_tints(MagazinTrayDress.RUNE, tints)
-	var lamella := _lamella_of(MagazinTrayDress.RUNE, 0)
-	for part in ["Halterung/Kette0", "Halterung/Schuss1", "Halterung/RandX0", "Etikett"]:
-		assert_not_null(lamella.get_node_or_null("Platz0/" + part), part)
-	var lit := (lamella.get_node("Platz1/Aufnahme") as MeshInstance3D).material_override \
-		as StandardMaterial3D
-	var dark := (lamella.get_node("Platz0/Aufnahme") as MeshInstance3D).material_override \
-		as StandardMaterial3D
-	assert_eq(lit.emission, yellow)
-	assert_gt(lit.emission_energy_multiplier, dark.emission_energy_multiplier)
-
-## Die ESD-Matte: lila Boden mit Raster und Lagewinkeln, die Lampe auf der Rippe leuchtet belegt.
-func test_die_esd_matte_meldet_das_modul_an_der_rippe() -> void:
-	var lila := Color(0.7, 0.5, 1.0)
-	var tints := _empties(4)
-	tints[0] = lila
-	stack.set_bay_tints(MagazinTrayDress.SONDER, tints)
-	var lamella := _lamella_of(MagazinTrayDress.SONDER, 0)
-	for part in ["RasterZ0", "RasterX0", "LagewinkelX3", "Erdungsknopf"]:
-		assert_not_null(lamella.get_node_or_null("Platz0/Halterung/" + part), part)
-	var mat := MagazinTrayDress.floor_material(MagazinTrayDress.SONDER)
-	assert_gt(mat.albedo_color.b, mat.albedo_color.g, "die Matte ist lila")
-	var lit := (lamella.get_node("Platz0/Aufnahme") as MeshInstance3D).material_override \
-		as StandardMaterial3D
-	var dark := (lamella.get_node("Platz1/Aufnahme") as MeshInstance3D).material_override \
-		as StandardMaterial3D
-	assert_eq(lit.emission, lila)
-	assert_gt(lit.emission_energy_multiplier, dark.emission_energy_multiplier)
-
-## Nichts an einer Halterung ragt über das Deck oder aus der Mulde.
-func test_keine_halterung_ragt_aus_der_mulde() -> void:
+## Die Halterungen sind gestorben; nichts ragt über das Deck oder aus der Lamelle, und unter
+## der Karte bleibt alles unter ihrer Unterseite.
+func test_nichts_ragt_aus_der_mulde() -> void:
 	var bay := stack.bay_size(2)
+	var pitch := stack.lamella_length(0)
 	for column in COLUMNS:
-		var hold := _lamella_of(column, 0).get_node("Platz0/Halterung") as Node3D
-		for child in hold.get_children():
-			var part := child as MeshInstance3D
-			var box := part.transform * part.get_aabb()
-			assert_lt(box.end.y, stack.deck_height(), "%d %s" % [column, part.name])
-			assert_lt(maxf(absf(box.position.x), absf(box.end.x)), bay.x * 0.5,
-				"%d %s längs" % [column, part.name])
-			assert_lt(maxf(absf(box.position.z), absf(box.end.z)), bay.y * 0.5,
-				"%d %s quer" % [column, part.name])
+		var lamella := _lamella_of(column, 0)
+		for across in ShelfStackView.ACROSS:
+			var place := lamella.get_node("Platz%d" % across) as Node3D
+			assert_null(place.get_node_or_null("Halterung"), "Tray %d" % column)
+			assert_null(place.get_node_or_null("Lochraster"))
+			assert_null(place.get_node_or_null("Aufnahme"))
+			for node in place.find_children("*", "MeshInstance3D", true, false):
+				var part := node as MeshInstance3D
+				var box := place.global_transform.affine_inverse() * part.global_transform \
+					* part.get_aabb()
+				assert_lt(box.end.y, stack.deck_height() + ShelfStackView.STRIP_LIFT + 0.001,
+					"%d %s" % [column, part.name])
+				assert_lte(maxf(absf(box.position.z), absf(box.end.z)), bay.y * 0.5 + 0.001,
+					"%d %s quer" % [column, part.name])
+				assert_lte(maxf(absf(box.position.x), absf(box.end.x)), pitch * 0.5 + 0.001,
+					"%d %s längs" % [column, part.name])
+				if part.name != "Lichtkante":
+					assert_lt(box.end.y, ShelfStackView.PROUD, "%d %s unter der Karte" % [column,
+						part.name])
+					assert_lte(maxf(absf(box.position.x), absf(box.end.x)), bay.x * 0.5 + 0.001)
+
+## Oben an jeder Lamelle das Stahl-Scharnier, flach auf ihrer Rippe; Platte und Lippen in Lack.
+func test_die_lamelle_ist_lack_mit_scharnier() -> void:
+	var lamella := _lamella_of(1, 0)
+	for part in ["Platte", "Lippe0", "RippeO"]:
+		assert_eq((lamella.get_node(part) as MeshInstance3D).material_override,
+			MagazinTrayDress.lacquer(), part)
+	var hinge := lamella.get_node("Scharnier") as MeshInstance3D
+	assert_gt(hinge.position.x, stack.bay_size(2, 1).x * 0.5, "über der oberen Rippe")
+	assert_lt(hinge.position.x, stack.lamella_length(1) * 0.5)
 
 # --- Das ROLLEN, je Spalte für sich ------------------------------------------------------
 
@@ -583,41 +576,37 @@ func test_dieselben_masse_bauen_nichts_neu() -> void:
 	stack.setup(Vector3.ZERO, SPAN * 1.2, SCALE)
 	assert_eq(cell.get_parent().name, "Fach")
 
-func _floor(column: int, row: int, across: int) -> StandardMaterial3D:
-	var place := _lamella_of(column, row).get_node("Platz%d" % across)
-	var dots := place.get_node_or_null("Lochraster") as GeometryInstance3D
-	if dots != null:
-		return dots.material_override as StandardMaterial3D
-	return (place.get_node("Boden") as MeshInstance3D).material_override as StandardMaterial3D
-
-## Die Kartenzufuhr: der Boden eines Platzes leuchtet nur unter einer Karte, in ihrer Farbe.
-func test_der_leuchttisch_leuchtet_nur_unter_einer_karte() -> void:
+## Die Lichtkante leuchtet belegt in der Kartenfarbe, leer schwach in der Sortenfarbe - in
+## JEDEM Tray, unter der Bloom-Schwelle.
+func test_die_lichtkante_leuchtet_belegt_in_der_kartenfarbe() -> void:
 	var green := Color(0.3, 1.0, 0.5)
-	var tints := _empties(4)
-	tints[0] = green
-	stack.set_bay_tints(0, tints)
-	var lit := _floor(0, 0, 0)
-	var dark := _floor(0, 0, 1)
-	assert_eq(lit.emission, green)
-	assert_almost_eq(lit.emission_energy_multiplier, MagazinTrayDress.LAMP_LIT, 0.001)
-	assert_almost_eq(dark.emission_energy_multiplier, MagazinTrayDress.LAMP_DARK, 0.001)
-	stack.set_bay_tints(1, tints)
-	assert_eq(_floor(1, 0, 0), MagazinTrayDress.floor_material(1),
-		"die anderen Geräte haben keinen")
+	for column in COLUMNS:
+		var tints := _empties(4)
+		tints[0] = green
+		stack.set_bay_tints(column, tints)
+		var lit := _strip(column, 0, 0).albedo_color
+		var on := MagazinTrayDress.STRIP_ON
+		assert_eq(lit, Color(green.r * on, green.g * on, green.b * on, 1.0), "Tray %d" % column)
+		assert_lt(maxf(lit.r, maxf(lit.g, lit.b)), 0.95)
+		assert_eq(_strip(column, 0, 1).albedo_color, _empty_strip(column))
+		assert_gt(lit.get_luminance(), _strip(column, 0, 1).albedo_color.get_luminance())
 
 ## Die Farbe folgt dem RANG der Karte, nicht dem Platz im Fenster - schon beim Hereinschwenken.
-func test_der_leuchttisch_folgt_dem_rang() -> void:
+func test_die_lichtkante_folgt_dem_rang() -> void:
 	var tints := _empties(8)
 	tints[4] = Color.RED      # Reihe 2, links
 	tints[7] = Color.BLUE     # Reihe 3, rechts
 	stack.set_bay_tints(0, tints)
 	stack.set_rail(0, 4, 2, 1)
-	assert_eq(_floor(0, 2, 0).emission, Color.RED, "gerollt trägt die untere Lamelle Reihe 2")
+	var on := MagazinTrayDress.STRIP_ON
+	assert_eq(_strip(0, 2, 0).albedo_color, Color(on, 0.0, 0.0, 1.0),
+		"gerollt trägt die untere Lamelle Reihe 2")
 	stack.drag_scroll(0, PITCH * 0.5)
 	var coming := _lamella_of(0, 3)
 	assert_not_null(coming, "Reihe 3 schwenkt unten herein")
 	assert_true(coming.visible)
-	assert_eq(_floor(0, 3, 1).emission, Color.BLUE, "und leuchtet schon in ihrer Farbe")
+	assert_eq(_strip(0, 3, 1).albedo_color, Color(0.0, 0.0, on, 1.0),
+		"und leuchtet schon in ihrer Farbe")
 
 ## Der Schieber ist ein Knopf mit Griffrillen in zwei Führungsschienen - in JEDEM Tray.
 func test_jeder_tray_hat_einen_greifbaren_schieber() -> void:

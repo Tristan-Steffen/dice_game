@@ -1,6 +1,7 @@
 class_name PoolFeederSled
 extends Node3D
-## Der SCHLITTEN des Vorrats (LADESTREIFEN): je Zeile des Trays eine flache LAMELLE, je Sitz
+## Der SCHLITTEN des Vorrats (LADESTREIFEN): je Zeile des Trays eine SCHALE aus Lack mit
+## Messing-Lippen (ein Block; gegriffen fährt sie über die anderen), je Sitz
 ## die KONTAKTLEISTE - ein BETT mit schwachem Lichtgrund in einer Epoxid-WAND mit Goldrand und
 ## Eck-LEDs -, in der der Würfel SITZT; ruht er, schießen je Wandseite drei FEDERKONTAKTE an
 ## seine Seiten, und die Innenlippe der Wand (der SPALT) leuchtet. Bett und LEDs tragen die Farbe des Sitz-Zustands. Hinter
@@ -11,6 +12,8 @@ enum { LEER, DA, NAECHSTER, GEWAEHLT, ERSATZ, LABOR }
 
 ## Die Kontakte schnappen sichtbar zu oder auf (nie beim harten Setzen).
 signal latch_moved(seat_index: int, shut: bool)
+## Eine Schale hat ihre Lage geändert (die Würfel folgen im selben Bild).
+signal row_posed(row: int, pose: Vector2)
 
 const PITCH := DiceTrayView.SPACING.x
 const LAMELLA_DEPTH := 2.8
@@ -19,7 +22,20 @@ const LAMELLA_AIR := 0.03
 const PLATE_BOTTOM := 0.004
 const PLATE_TOP := 0.07
 const LIP_WIDTH := 0.08
-const LIP_TOP := 0.1
+const LIP_TOP := 0.15
+## Die gegriffene Schale fährt so hoch, daß sie über jeder sitzenden Reihe (Würfel bis 2,014) kreuzt.
+const CARRY_HEIGHT := 2.2
+## Beim Tausch steigt sie darüber, damit die verdrängte unter ihr heimfahren kann.
+const OVER_HEIGHT := 4.4
+const CARRY_RISE_TIME := 0.14
+const CARRY_SLIDE_TIME := 0.14
+## Der Tausch als Zeitplan: je Schritt (Beginn, Dauer) in Sekunden.
+const SWAP_HIGH := Vector2(0.0, 0.14)
+const SWAP_RISE := Vector2(0.1, 0.14)
+const SWAP_MOVE := Vector2(0.24, 0.24)
+const SWAP_DOWN := Vector2(0.48, 0.14)
+const SWAP_SINK := Vector2(0.52, 0.2)
+const SWAP_TIME := 0.72
 ## Die Würfelseite liegt bei DIE_HALF um die Sitzmitte (Kante 1,92).
 const DIE_HALF := DiceTrayView.DIE_SCALE * DieBuilder.HALF_EXTENT
 const BED_TOP := 0.09
@@ -80,6 +96,12 @@ var _grip: Array[float] = []
 var _grip_tweens := {}
 var _lamellae: Array[Node3D] = []
 var _travel := Vector2(0.0, -1.0)
+## Je Schale ihre Lage gegen den Sitz (x längs der Reihen, y Hub).
+var _pose: Array[Vector2] = []
+var _carry_row := -1
+var _carry_over := -1
+var _motion: Tween
+var _swapping := false
 
 ## Baut neu, wenn sich das Raster geändert hat (ensure_capacity läßt die Spalten wachsen).
 func build(tray_rows: int, tray_columns: int) -> void:
@@ -100,6 +122,10 @@ func build(tray_rows: int, tray_columns: int) -> void:
 	for tween: Tween in _grip_tweens.values():
 		tween.kill()
 	_grip_tweens.clear()
+	_stop_motion()
+	_pose.clear()
+	_carry_row = -1
+	_carry_over = -1
 	_lamellae.clear()
 	_build_materials()
 	for r in rows * 2:
@@ -146,6 +172,140 @@ func set_held(held: Array, hard := false) -> void:
 			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		_grip_tweens[i] = tween
 		latch_moved.emit(i, want)
+
+## Der EINE Schreiber des Griffs: Schale row schwebt über Reihe over (-1 = keine gegriffen).
+## Hinauf geht sie erst hoch, dann quer; heim erst quer, dann hinab.
+func carry(row: int, over: int, hard := false) -> void:
+	if row < 0 or row >= rows:
+		row = -1
+	if over < 0 or over >= rows:
+		over = row
+	if row == _carry_row and over == _carry_over and not hard:
+		return
+	var was := _carry_row
+	_carry_row = row
+	_carry_over = over
+	_stop_motion()
+	if hard or not is_inside_tree() or not is_visible_in_tree():
+		_zero_poses()
+		if row >= 0:
+			_set_pose(Vector2(_row_x(over) - _row_x(row), CARRY_HEIGHT), row)
+		return
+	if was >= 0 and was != row:
+		_glide(was, Vector2.ZERO)
+	if row >= 0:
+		_glide(row, Vector2(_row_x(over) - _row_x(row), CARRY_HEIGHT))
+
+## Die Schalen a und b sind getauscht (gebucht ist schon): a trägt jetzt, was unter der
+## gegriffenen lag, b die gegriffene. Der Weg: die gegriffene steigt über alles, die
+## verdrängte hebt sich, fährt unter ihr heim und setzt sich, dann sinkt die gegriffene.
+func swap_rows(a: int, b: int, hard := false) -> void:
+	if a < 0 or b < 0 or a >= rows or b >= rows or a == b:
+		return
+	var start_b := Vector2(_row_x(a) + _pose[a].x - _row_x(b), _pose[a].y)
+	var start_a := Vector2(_row_x(b) + _pose[b].x - _row_x(a), _pose[b].y)
+	_carry_row = -1
+	_carry_over = -1
+	_stop_motion()
+	_zero_poses()
+	if hard or not is_inside_tree() or not is_visible_in_tree():
+		return
+	_swap_step(0.0, a, b, start_a, start_b)
+	_motion = create_tween()
+	_swapping = true
+	_motion.tween_method(_swap_step.bind(a, b, start_a, start_b), 0.0, SWAP_TIME, SWAP_TIME)
+
+## Die Lage einer Schale gegen ihren Sitz: x längs der Reihen (Welt), y der Hub.
+func row_pose(row: int) -> Vector2:
+	return _pose[row] if row >= 0 and row < _pose.size() else Vector2.ZERO
+
+func carried_row() -> int:
+	return _carry_row
+
+## Fährt gerade eine Schale (Griff, Heimweg oder Tausch)?
+func moving() -> bool:
+	return _motion != null and _motion.is_valid() and _motion.is_running()
+
+## Läuft der Tausch noch (dann nimmt keine Schale einen neuen Griff an)?
+func swapping() -> bool:
+	return _swapping and moving()
+
+## Irgendeine Schale steht nicht auf ihrem Sitz.
+func rows_moved() -> bool:
+	if _carry_row >= 0 or moving():
+		return true
+	for pose in _pose:
+		if not pose.is_zero_approx():
+			return true
+	return false
+
+## Der harte Weg: jede Schale auf ihren Sitz, kein Griff.
+func settle_rows_hard() -> void:
+	_carry_row = -1
+	_carry_over = -1
+	_stop_motion()
+	_zero_poses()
+
+## Die Lagen des Tauschs zur Zeit t (rein): (a, b) je als (x, Hub).
+static func swap_poses(t: float, start_a: Vector2, start_b: Vector2) -> Array[Vector2]:
+	var high := _ease((t - SWAP_HIGH.x) / SWAP_HIGH.y)
+	var rise := _ease((t - SWAP_RISE.x) / SWAP_RISE.y)
+	var move := _ease((t - SWAP_MOVE.x) / SWAP_MOVE.y)
+	var down := _ease((t - SWAP_DOWN.x) / SWAP_DOWN.y)
+	var sink := _ease((t - SWAP_SINK.x) / SWAP_SINK.y)
+	var b_x := lerpf(start_b.x, 0.0, move)
+	var b_y := lerpf(lerpf(start_b.y, OVER_HEIGHT, high), 0.0, sink)
+	var a_x := lerpf(start_a.x, 0.0, move)
+	var a_y := lerpf(lerpf(start_a.y, CARRY_HEIGHT, rise), 0.0, down)
+	return [Vector2(a_x, a_y), Vector2(b_x, b_y)]
+
+static func _ease(share: float) -> float:
+	var s := clampf(share, 0.0, 1.0)
+	return s * s * (3.0 - 2.0 * s)
+
+func _swap_step(t: float, a: int, b: int, start_a: Vector2, start_b: Vector2) -> void:
+	var poses := swap_poses(t, start_a, start_b)
+	_set_pose(poses[0], a)
+	_set_pose(poses[1], b)
+
+## Eine Schale auf ihr Ziel: steigen vor quer, quer vor sinken.
+func _glide(row: int, to: Vector2) -> void:
+	var from := _pose[row]
+	if from.is_equal_approx(to):
+		return
+	var tween := _motion if moving() else create_tween()
+	_motion = tween
+	tween.set_parallel(false)
+	var at := from
+	if to.y > at.y and not is_equal_approx(to.x, at.x):
+		tween.tween_method(_set_pose.bind(row), at, Vector2(at.x, to.y), CARRY_RISE_TIME) \
+			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		at = Vector2(at.x, to.y)
+	if not is_equal_approx(to.x, at.x):
+		var time := CARRY_SLIDE_TIME * clampf(absf(to.x - at.x) / PITCH, 1.0, 2.0)
+		tween.tween_method(_set_pose.bind(row), at, Vector2(to.x, at.y), time) \
+			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		at = Vector2(to.x, at.y)
+	if not is_equal_approx(to.y, at.y):
+		tween.tween_method(_set_pose.bind(row), at, to, CARRY_RISE_TIME) \
+			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+
+func _stop_motion() -> void:
+	if _motion != null:
+		_motion.kill()
+	_motion = null
+	_swapping = false
+
+func _zero_poses() -> void:
+	for r in _pose.size():
+		_set_pose(Vector2.ZERO, r)
+
+func _set_pose(pose: Vector2, row: int) -> void:
+	if row >= _pose.size():
+		return
+	_pose[row] = pose
+	_lamellae[row].position = Vector3(_row_x(row) + pose.x, pose.y, 0.0)
+	row_posed.emit(row, pose)
 
 func held(seat_index: int) -> bool:
 	return _held[seat_index]
@@ -290,7 +450,7 @@ func _build_materials() -> void:
 	var plate: Material = _mat.get("plate")
 	var steel: Material = _mat.get("steel")
 	_mat = {
-		"plate": plate if plate != null else StationParts.steel(PLATE, 0.7),
+		"plate": plate if plate != null else MagazinTrayDress.lacquer(),
 		"steel": steel if steel != null else StationParts.steel(ChipFrameView.STEEL, 0.4),
 		"epoxy": _mat.get("epoxy", StationParts.lit(EPOXY)),
 		"gold": _mat.get("gold", StationParts.steel(GOLD, 0.3)),
@@ -312,13 +472,15 @@ func _build_lamella(r: int) -> void:
 	add_child(node)
 	_lamellae.append(node)
 	var real := r < rows
+	if real:
+		_pose.append(Vector2.ZERO)
 	var width := float(columns) * PITCH - LAMELLA_AIR * 2.0
 	StationParts.box(node, "Platte", Vector3(LAMELLA_DEPTH, PLATE_TOP - PLATE_BOTTOM, width),
 		Vector3(0.0, (PLATE_TOP + PLATE_BOTTOM) * 0.5, 0.0), _mat["plate"])
 	for side: float in [-1.0, 1.0]:
 		StationParts.box(node, "Lippe%s" % ("Vorn" if side < 0.0 else "Hinten"),
 			Vector3(LIP_WIDTH, LIP_TOP - PLATE_TOP, width - 0.12),
-			Vector3(side * (LAMELLA_DEPTH * 0.5 - 0.06), (LIP_TOP + PLATE_TOP) * 0.5, 0.0), _mat["steel"])
+			Vector3(side * (LAMELLA_DEPTH * 0.5 - 0.06), (LIP_TOP + PLATE_TOP) * 0.5, 0.0), _mat["gold"])
 	var walls: Array[Transform3D] = []
 	var rims: Array[Transform3D] = []
 	for c in columns:

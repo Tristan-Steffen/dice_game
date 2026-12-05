@@ -726,18 +726,17 @@ func test_die_blenden_verlaengern_keinen_takt() -> void:
 
 # --- Der Rundenend-Takt der Wuerfel-Buehne --------------------------------------
 
-func test_das_rundenende_ist_ein_vier_schlag_in_dieser_reihenfolge() -> void:
+func test_das_rundenende_laesst_die_pool_ordnung_stehen() -> void:
 	var root: String = FileAccess.get_file_as_string("res://scripts/scene_root.gd")
 	var takt := root.find("func _play_tray_return")
 	assert_gt(takt, 0, "die Zeremonie steht im Koordinator")
 	var flush_at := root.find("_flush_ablage_tail(", takt)
 	var exit_at := root.find("await exit.finished", takt)
-	var order_at := root.find("_reorder_pool_from_pit()", takt)
 	var rise_at := root.find("run_rise", takt)
 	assert_gt(flush_at, takt, "erst fährt die letzte Ablage-Reihe ein")
 	assert_lt(flush_at, exit_at, "dann geht die Warteschlange ab")
-	assert_lt(exit_at, order_at, "dann IST der Pit-Inhalt der neue Pool")
-	assert_lt(order_at, rise_at, "und erst danach fährt der Träger herauf")
+	assert_lt(exit_at, rise_at, "und erst danach fährt der Träger herauf")
+	assert_false(root.contains("reorder_pool_full"), "das Spiel ordnet den Vorrat nie um")
 
 func test_das_blinde_glas_und_der_tausch_dahinter_sind_tot() -> void:
 	var root: String = FileAccess.get_file_as_string("res://scripts/scene_root.gd")
@@ -747,11 +746,7 @@ func test_das_blinde_glas_und_der_tausch_dahinter_sind_tot() -> void:
 		assert_false(root.contains(dead), "%s ist im Koordinator fort" % dead)
 		assert_false(shaft.contains(dead), "%s ist in der Maschine fort" % dead)
 
-func test_das_rundenstart_mischen_ist_gestorben() -> void:
-	# Spielregel 2026-08-30: gezogen wird in Pool-Reihenfolge; die EINZIGE Streuung
-	# ist die Ablage-Reihe beim Erscheinen.
+func test_im_koordinator_wird_nichts_gemischt() -> void:
 	var root: String = FileAccess.get_file_as_string("res://scripts/scene_root.gd")
-	assert_false(root.contains("round_pool_kinds.shuffle()"),
-		"der Stapel wird beim Zurren nicht mehr gemischt")
-	assert_true(root.contains("DiceTrayView.shuffle_row("),
-		"gemischt wird nur die erscheinende Ablage-Reihe")
+	assert_false(root.contains("round_pool_kinds.shuffle()"), "der Stapel wird nie gemischt")
+	assert_false(root.contains("shuffle_row("), "und die Ablage auch nicht")

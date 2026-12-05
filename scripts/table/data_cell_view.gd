@@ -1,8 +1,8 @@
 class_name DataCellView
 extends Node3D
 ## Die Datenzelle: eine Werkstatt-Karte als physischer DATENTRÄGER auf dem Tisch. Jede
-## SORTE ist ihr eigener Träger (Welle 3, 2026-11-18): Zahlen die LOCHKARTE, Material die
-## KASSETTE, Runen die TONTAFEL, der Sonderbestand das SERVICE-MODUL - die Hüllen sind
+## SORTE ist ihr eigener Träger (Welle 3, 2026-11-18): Zahlen die LOCHKARTE, Material der
+## KRISTALL, Runen der RUNENSTEIN, der Sonderbestand das SERVICE-MODUL - die Hüllen sind
 ## Blender-Modelle (tools/blender_data_media_export.py), das PRÄGENETZ backt StampNetOven
 ## auf eine Platte darüber. Alle vier füllen denselben Umriß, das Netz liegt auf jedem an
 ## derselben Stelle (EINE Größe je Ding); nur die Dicken unterscheiden sich.
@@ -37,12 +37,12 @@ const TOP_CLEAR := DEPTH * 0.16
 
 ## Die vier TRÄGER, in der Reihenfolge von Pack.SHELF_ORDER.
 const CARRIER_PUNCH := 0
-const CARRIER_CASSETTE := 1
+const CARRIER_CRYSTAL := 1
 const CARRIER_STONE := 2
 const CARRIER_MODULE := 3
 const CARRIER_SCENES := [
 	"res://assets/models/hardware/data_punch_card.glb",
-	"res://assets/models/hardware/data_cassette.glb",
+	"res://assets/models/hardware/data_crystal.glb",
 	"res://assets/models/hardware/data_rune_stone.glb",
 	"res://assets/models/hardware/data_service_module.glb",
 ]
@@ -52,7 +52,7 @@ const CARRIER_TOPS := [0.04, 0.126, 0.128, 0.034]
 const CARRIER_BODY := [Color(0.05, 0.05, 0.056), Color(0.05, 0.05, 0.056),
 	Color(0.07, 0.07, 0.082), Color(0.06, 0.06, 0.07)]
 const CARRIER_ROUGHNESS := [0.12, 0.08, 0.25, 0.6]
-## Lochkarte Onyx, Kassette Klavierlack, Runenstein polierter Basalt: alle ohne Sortenfarbe im Körper.
+## Lochkarte Onyx, Kristall Quarz, Runenstein polierter Basalt: alle ohne Sortenfarbe im Körper.
 const CARRIER_TINT_SHARE := [0.0, 0.0, 0.0, 0.0]
 const CARRIER_BODY_GLOW := [1.0, 1.0, 1.0, 1.0]
 ## Das Modell liegt in Blender mit der Länge auf X (Kopf -X), der Breite auf Y; diese
@@ -60,6 +60,8 @@ const CARRIER_BODY_GLOW := [1.0, 1.0, 1.0, 1.0]
 const CARRIER_BASIS := Basis(Vector3(0.0, -1.0, 0.0), Vector3(0.0, 0.0, 1.0),
 	Vector3(-1.0, 0.0, 0.0))
 static var _carrier_scenes := {}
+## Das Quarzglas des Kristalls: unbeleuchtet, halb durchsichtig, unter dem Netz sortiert.
+const CRYSTAL_GLASS := preload("res://assets/shaders/crystal_glass.gdshader")
 static var _neutrals := {}
 
 ## Sichtbarer Stapel und sein Achsabstand; darüber zählt allein die Marke. Der seitliche
@@ -117,8 +119,9 @@ const DEMATERIALIZE_TIME := 0.16
 const CORE_ALBEDO_SHARE := 0.22
 
 ## Zeichen-Reihenfolge der alphagemischten Flächen (der Compatibility-Renderer sortiert
-## nach render_priority, nicht nach Tiefe). Die Hüllen sind deckend; es bleiben Netz und
-## Marke - und die Paket-Hülle (CardPackView) mit ihrer Folie.
+## nach render_priority, nicht nach Tiefe). Die Hüllen sind deckend bis auf das Glas des
+## Kristalls (PRIORITY_BODY, also stets unter dem Netz); es bleiben Netz und Marke - und die
+## Paket-Hülle (CardPackView) mit ihrer Folie.
 const PRIORITY_BODY := -2
 const PRIORITY_CORE := -1
 const PRIORITY_PANE := 0
@@ -177,6 +180,8 @@ var _shell_material: StandardMaterial3D
 var _core_material: StandardMaterial3D
 var _edge_material: StandardMaterial3D
 var _print_material: StandardMaterial3D
+## Nur der Kristall: sein Glas (je Zelle, es trägt die Stapel-Priorität).
+var _glass_material: ShaderMaterial
 ## Die Netz-Fläche und ihr EIGENER Ofen (nur abgedunkelt bzw. als Rückfall).
 var _net_material: StandardMaterial3D
 var _net_oven: SubViewport
@@ -650,6 +655,8 @@ func _prio(base: int) -> int:
 func _apply_layer_bias() -> void:
 	if _shell_material != null:
 		_shell_material.render_priority = _prio(PRIORITY_BODY)
+	if _glass_material != null:
+		_glass_material.render_priority = _prio(PRIORITY_BODY)
 	if _core_material != null:
 		_core_material.render_priority = _prio(PRIORITY_CORE)
 	if _edge_material != null:
@@ -686,6 +693,11 @@ func _build_materials() -> void:
 
 	_print_material = _lit_material(shade)
 	_print_material.emission_energy_multiplier = PRINT_ENERGY * gain
+
+	if _carrier == CARRIER_CRYSTAL:
+		_glass_material = ShaderMaterial.new()
+		_glass_material.shader = CRYSTAL_GLASS
+		_glass_material.render_priority = _prio(PRIORITY_BODY)
 
 	_net_material = StandardMaterial3D.new()
 	_net_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -753,6 +765,8 @@ func _dress_hull(hull: Node3D) -> void:
 		match role:
 			"Koerper":
 				mesh.material_override = _shell_material
+			"Glas":
+				mesh.material_override = _glass_material
 			"Kern":
 				mesh.material_override = _core_material
 			"Saum":
@@ -762,7 +776,7 @@ func _dress_hull(hull: Node3D) -> void:
 			_:
 				mesh.material_override = neutral_material(role)
 
-## Die neutralen Teile (Metall, Dunkel, Glanz, Ton, Hell, Band, Kerbe, Bahn, Pad, Keramik, Schrift, Gold, Rose) - einmal gebaut, von allen geteilt.
+## Die neutralen Teile (Metall, Dunkel, Glanz, Ton, Hell, Band, Kerbe, Bahn, Pad, Keramik, Schrift, Gold, Rose, Spiegel, Facette) - einmal gebaut, von allen geteilt.
 ## Metall mit wenig Metallic und etwas Eigenlicht: ohne Umgebung läse Chrom schwarz.
 static func neutral_material(role: String) -> StandardMaterial3D:
 	if _neutrals.has(role):
@@ -781,6 +795,8 @@ static func neutral_material(role: String) -> StandardMaterial3D:
 		"Schrift": [Color(0.3, 0.3, 0.33), 0.0, 0.7, 0.8],
 		"Gold": [Color(0.86, 0.62, 0.3), 0.35, 0.3, 0.55],
 		"Rose": [Color(0.84, 0.55, 0.46), 0.35, 0.3, 0.55],
+		"Spiegel": [Color(0.008, 0.007, 0.012), 0.0, 0.8, 0.0],
+		"Facette": [Color(0.92, 0.82, 0.9), 0.0, 0.1, 0.8],
 	}.get(role, [Color(0.2, 0.2, 0.24), 0.0, 0.6, 0.2])
 	var material := StandardMaterial3D.new()
 	material.albedo_color = spec[0]

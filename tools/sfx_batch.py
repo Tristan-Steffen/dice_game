@@ -26,7 +26,7 @@ import sfxgen  # noqa: E402
 
 REPO = Path(__file__).resolve().parent.parent
 ASSETS = REPO / "assets" / "sfx"
-RUN = "batch_2026-12-03"
+RUN = "batch_2026-12-04"
 VARIANTS = 2
 PEAK = 0.5
 WORKERS = 3
@@ -74,6 +74,16 @@ SLOTS = [
     ("game", "bet_lose", 0.7, 0.5, "A soft dull low thud with a short downward sigh of air, a lost bet, muted."),
     ("game", "part_install", 0.5, 0.3, "An electronic chip module pushed into a socket, a firm plastic click as it seats."),
     ("game", "part_move", 0.5, 0.2, "A small electronic component pulled out of a socket, a short plastic unplug click."),
+    ("game", "juke_arm", 0.5, 0.3, "A turntable tonearm cue lever lifting the stylus, a soft damped mechanical click with a tiny hydraulic sigh."),
+    ("game", "juke_spindown", 1.2, 1.1, "A small turntable motor and platter winding down to a stop, a soft descending electric whir."),
+    ("game", "juke_spinup", 0.8, 0.6, "A small turntable motor and platter spinning up to speed, a short soft rising electric whir."),
+    ("game", "juke_crane", 0.6, 0.5, "A small precise servo motor moving a robotic gantry carriage along a rail, a smooth short mechanical whir."),
+    ("game", "juke_grip", 0.5, 0.15, "Small rubber-padded metal gripper jaws clamping onto the edge of a vinyl record, a tight soft mechanical clack."),
+    ("game", "juke_release", 0.5, 0.12, "Small metal gripper jaws opening and letting go, a soft quick mechanical unclick."),
+    ("game", "juke_drum", 0.8, 0.6, "A jukebox record carousel rotating, a smooth mechanical rumble with a few soft ratchet clicks, ending in a gentle stop."),
+    ("game", "juke_slot", 0.5, 0.3, "A vinyl record sliding into a slotted rack, a soft papery slide ending in a light plastic tap."),
+    ("game", "juke_place", 0.5, 0.25, "A vinyl record being set down flat onto a turntable platter mat, a soft muffled plastic pat."),
+    ("game", "juke_needle", 1.0, 0.8, "A record player needle dropping onto vinyl, a soft thump followed by a short warm vinyl crackle, no music."),
     ("case", "open", 0.8, 0.7, "A small package bursting apart in a bright flash, a punchy pop with a rising airy swish and sparkling debris."),
     ("case", "climax", 1.0, 0.9, "A bright triumphant burst, a deep soft impact with a wide sparkling glassy flash, no melody."),
     ("case", "shut", 0.5, 0.3, "A short soft heavy thud, a die landing and settling on felt, dull and round."),
