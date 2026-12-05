@@ -22,6 +22,8 @@ var animation_speed := 1.0
 ## Die Jukebox: die abgeschalteten Songs als Dateinamen.
 const JUKEBOX := "jukebox"
 var jukebox_disabled := PackedStringArray()
+## Die Spielreihenfolge der Jukebox als Dateinamen.
+var jukebox_order := PackedStringArray()
 
 ## Lädt die Einstellungen; ohne Datei kommen die Vorgaben zurück.
 static func load_saved(path := PATH) -> GameSettings:
@@ -37,6 +39,8 @@ static func load_saved(path := PATH) -> GameSettings:
 		settings.animation_speed)), SPEED_MIN, SPEED_MAX)
 	settings.jukebox_disabled = PackedStringArray(config.get_value(JUKEBOX, "disabled",
 		PackedStringArray()))
+	settings.jukebox_order = PackedStringArray(config.get_value(JUKEBOX, "order",
+		PackedStringArray()))
 	return settings
 
 static func _read_volume(config: ConfigFile, key: String, fallback: float) -> float:
@@ -50,6 +54,7 @@ func save(path := PATH) -> void:
 	config.set_value(SECTION, "fullscreen", fullscreen)
 	config.set_value(SECTION, "animation_speed", animation_speed)
 	config.set_value(JUKEBOX, "disabled", jukebox_disabled)
+	config.set_value(JUKEBOX, "order", jukebox_order)
 	config.save(path)
 
 ## Schreibt die Werte in die Engine. Lautstärke 0 wird stummgeschaltet -

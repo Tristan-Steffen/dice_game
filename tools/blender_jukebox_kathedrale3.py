@@ -38,6 +38,8 @@ SPEC = jt.spec(RF, D, BAND, LEG, RISE, "spitz", frame=jc.m_leather(), ring=jc.m_
                ring_r=RING_R, open_ring=True)
 SPEC["hw"] = HW
 A_OUT, B_OUT = HW + BAND, RISE + BAND
+# Wo die Blasenröhren aufsetzen: im Spiel auf dem Säulenfuß (JukeboxView.PLINTH_TOP + PLINTH_CAP).
+BUBBLE_FOOT = 0.0
 
 
 def roof_z(p):
@@ -103,13 +105,15 @@ def bubbles(flat):
     for side in (-1, 1):
         for j in range(3):
             x = side * (HW + 0.9 + (BAND - 1.8) * j / 2)
-            dm.cyl(flat, "Rohr%d_%d" % (side, j), 0.34, LEG - 1.0, (x, y, (LEG - 1.0) / 2 + 0.3),
+            f = BUBBLE_FOOT
+            dm.cyl(flat, "Rohr%d_%d" % (side, j), 0.34, LEG - 1.0 - f, (x, y, (LEG - 1.0 - f) / 2 + 0.3 + f),
                    ja.m_glass(), 24)
-            for k, z in enumerate((0.15, LEG - 0.55)):
+            for k, z in enumerate((0.15 + f, LEG - 0.55)):
                 dm.cyl(flat, "Kappe%d_%d_%d" % (side, j, k), 0.42, 0.3, (x, y, z), jc.m_gold(), 24)
-            for b in range(10):
+            beads = 10 if f == 0.0 else 5
+            for b in range(beads):
                 bpy.ops.mesh.primitive_ico_sphere_add(radius=0.17 + 0.05 * (b % 3), subdivisions=2,
-                                                      location=(x, y, 1.2 + b * (LEG - 2.6) / 9))
+                                                      location=(x, y, f + 1.2 + b * (LEG - 2.6 - f) / (beads - 1)))
                 o = bpy.context.active_object
                 o.name = "Perle%d_%d_%d" % (side, j, b)
                 o.data.materials.append(ja.m_glow(jc.AMBER if (b + j) % 2 else ja.PINK, 3.0))

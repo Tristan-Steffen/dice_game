@@ -16,8 +16,32 @@ func test_every_slot_has_a_record_and_the_old_lights_are_gone() -> void:
 	var view := _jukebox()
 	for k in JukeboxView.SLOTS:
 		assert_true(view.record_shown(k), "Platte %d" % k)
-	var key := view.get_node("Modell").find_child("Taste0", true, false) as Node3D
-	assert_false(key.visible, "der Schirm löst die Lichter ab")
+	for old in ["Taste0", "Wahl0", "TastenBogen"]:
+		assert_null(view.get_node("Modell").find_child(old + "*", true, false), "%s ist gestorben" % old)
+
+func test_screen_stands_in_a_housing_on_the_table() -> void:
+	var view := _jukebox()
+	var case := view.get_node("Gehaeuse") as Node3D
+	for part in ["Ruecken", "BlendeOben", "Pult", "Fuge", "Anschluss", "Laufschrift", "Strebe"]:
+		assert_not_null(case.find_child(part + "*", false, false), part)
+	var low := INF
+	for mi in case.find_children("*", "MeshInstance3D", false, false):
+		var box := (mi as MeshInstance3D).global_transform * (mi as MeshInstance3D).get_aabb()
+		low = minf(low, box.position.y)
+	assert_lt(low, view.global_position.y + 0.02, "es steht auf dem Tisch")
+
+func test_no_text_lies_on_the_felt() -> void:
+	var view := _jukebox()
+	for label in view.find_children("*", "Label3D", true, false):
+		var y := view.to_local((label as Label3D).global_position).y
+		assert_gt(y, JukeboxView.DESK_LOW, "%s steht auf dem Pult, nicht auf dem Filz" % label.name)
+
+func test_housing_reaches_from_pillar_to_pillar() -> void:
+	for r in [10.0, 12.47, 14.7]:
+		var phi: float = JukeboxView.wall_angle(r)
+		var p: Vector3 = JukeboxView.RING_AT + (JukeboxView.OUT * cos(phi) + JukeboxView.ROW * sin(phi)) * r
+		assert_almost_eq(p.z, -JukeboxView.WALL_GAP, 0.001, "rechte Säule bei r %s" % r)
+	assert_lt(deg_to_rad(JukeboxView.SCREEN_SPAN * 0.5), JukeboxView.wall_angle(12.47), "das Bild endet vor der Säule")
 
 func test_playing_record_leaves_the_drum_and_its_gap_turns_to_the_front() -> void:
 	var view := _jukebox()
@@ -67,7 +91,7 @@ func _ray_at(view: JukeboxView, pixel: Vector2) -> Array:
 
 func test_screen_ray_finds_its_own_pixel() -> void:
 	var view := _jukebox()
-	for px in [Vector2(1200, 280), Vector2(300, 100), Vector2(2100, 500)]:
+	for px in [Vector2(1200, 200), Vector2(300, 70), Vector2(2100, 350)]:
 		var ray := _ray_at(view, px)
 		assert_almost_eq(view.screen_pixel(ray[0], ray[1]).distance_to(px), 0.0, 1.0, str(px))
 	assert_eq(view.screen_pixel(Vector3(0, 50, 0), Vector3.UP), Vector2(-1, -1), "vorbei")
@@ -79,7 +103,7 @@ func test_plaque_names_the_hovered_light_and_the_playing_song() -> void:
 	view.set_hover(Vector2i(JukeboxView.KIND_LAMP, 2))
 	assert_eq(view.plaque_text(), "THIRD SONG\nAN · KLICK SCHALTET AUS")
 	view.set_hover(Vector2i(JukeboxView.KIND_COVER, 1))
-	assert_eq(view.plaque_text(), "SECOND SONG\nJETZT SPIELEN")
+	assert_eq(view.plaque_text(), "SECOND SONG\nKLICK SPIELT · ZIEHEN TAUSCHT")
 	view.set_hover(Vector2i(JukeboxView.KIND_NEXT, -1))
 	assert_eq(view.plaque_text(), "WEITER\nSONGS 1–3 VON 3")
 	view.set_hover(Vector2i(JukeboxView.KIND_NONE, -1))
@@ -118,13 +142,13 @@ func test_many_songs_scroll_and_the_playing_one_comes_into_view() -> void:
 	add_child_autofree(view)
 	view.set_tracks(names)
 	var screen := view.screen_view()
-	assert_eq(screen.max_scroll(), 12 - JukeboxScreenView.visible_columns())
+	assert_eq(screen.max_scroll(), 24 - JukeboxScreenView.visible_columns())
 	assert_false(view.can_scroll(0), "am Anfang geht es nicht zurück")
 	assert_true(view.scroll(1))
 	assert_eq(view.scroll_target(), 1)
 	view.settle()
-	var first := _ray_at(view, screen.cell_rect(2).get_center())
-	assert_eq(view.pick(first[0], first[1]), Vector2i(JukeboxView.KIND_COVER, 2), "Spalte 1 steht vorn")
+	var first := _ray_at(view, screen.cell_rect(1).get_center())
+	assert_eq(view.pick(first[0], first[1]), Vector2i(JukeboxView.KIND_COVER, 1), "Spalte 1 steht vorn")
 	view.set_playing(23, true, true)
 	assert_eq(view.scroll_target(), screen.max_scroll(), "der laufende Song kommt ins Bild")
 	assert_false(view.scroll(1), "am Ende ist Schluß")
@@ -185,3 +209,22 @@ func test_changer_sounds_its_steps() -> void:
 		if not changer.busy():
 			break
 	assert_signal_emit_count(view, "sound", 21, "je Schritt ein Klang")
+
+func test_rotation_follows_the_order_and_skips_switched_off() -> void:
+	var seq: Array[int] = [2, 0, 3, 1]
+	assert_eq(MusicDirector.next_track(2, 4, [], seq), 0)
+	assert_eq(MusicDirector.next_track(0, 4, [3], seq), 1, "aus fällt aus der Reihe")
+	assert_eq(MusicDirector.next_track(1, 4, [], seq), 2, "im Kreis")
+
+func test_screen_places_covers_by_order() -> void:
+	var screen := JukeboxScreenView.new()
+	add_child_autofree(screen)
+	var names: Array[String] = ["A", "B", "C"]
+	screen.set_songs(names, [] as Array[Texture2D], [] as Array[Color])
+	var x0 := screen.cell_rect(0).position.x
+	var order: Array[int] = [2, 1, 0]
+	screen.set_order(order)
+	assert_eq(screen.position_of(2), 0)
+	assert_almost_eq(screen.cell_rect(2).position.x, x0, 0.01, "Song 2 steht vorn")
+	assert_true(screen.set_drag(1, Vector2(100, 100)))
+	assert_eq(screen.dragging(), 1)

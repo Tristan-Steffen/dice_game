@@ -464,6 +464,11 @@ var house_bank: TableBankView
 var jukebox_click_zone: StaticBody3D
 var jukebox: JukeboxView
 var _jukebox_restored := false
+## Ein gedrücktes Cover (Song) und wo der Druck begann; erst ab JUKEBOX_DRAG_PX wird gezogen.
+var _jukebox_press := -1
+var _jukebox_press_at := Vector2.ZERO
+var _jukebox_dragging := false
+const JUKEBOX_DRAG_PX := 8.0
 ## Werkbank-Ecke ohne Trays (Display-Pixel): Ziel der Nahsicht und zugleich die
 ## Fläche, auf der ein Doppelklick sie öffnet.
 var workshop_close_rect := Rect2()
@@ -1621,14 +1626,46 @@ func _sync_jukebox() -> void:
 	if not _jukebox_restored and title_view != null and title_view.settings != null:
 		_jukebox_restored = true
 		music_director.set_disabled_files(title_view.settings.jukebox_disabled)
+		music_director.set_order_files(title_view.settings.jukebox_order)
 	if jukebox.track_count() != music_director.track_count():
 		jukebox.set_tracks(music_director.track_names())
 	jukebox.set_disabled(music_director.disabled)
+	jukebox.set_order(music_director.order)
 	var hard := jukebox.playing() < 0
 	jukebox.set_playing(music_director.track_index() if music_director.track_count() > 0 else -1,
 		music_director.is_playing_track(), hard)
 	jukebox.set_progress(music_director.track_progress())
 	jukebox.set_hover(_jukebox_pick())
+	_sync_jukebox_drag()
+
+## Der Zug eines Covers: über JUKEBOX_DRAG_PX folgt sein Geist dem Zeiger; losgelassen auf einem
+## anderen tauschen beide ihren Platz in der Reihenfolge, ohne Zug spielt das Cover.
+func _sync_jukebox_drag() -> void:
+	if _jukebox_press < 0:
+		return
+	var mouse := get_viewport().get_mouse_position()
+	if not _jukebox_dragging and mouse.distance_to(_jukebox_press_at) > JUKEBOX_DRAG_PX:
+		_jukebox_dragging = true
+	var origin := camera_rig.project_ray_origin(mouse)
+	var dir := camera_rig.project_ray_normal(mouse)
+	if _jukebox_dragging:
+		var px := jukebox.screen_pixel(origin, dir)
+		if px.x >= 0.0:
+			jukebox.set_drag(_jukebox_press, px)
+	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		return
+	var slot := _jukebox_press
+	_jukebox_press = -1
+	if _jukebox_dragging:
+		_jukebox_dragging = false
+		jukebox.set_drag(-1, Vector2.ZERO)
+		var hit := _jukebox_pick()
+		if (hit.x == JukeboxView.KIND_COVER or hit.x == JukeboxView.KIND_LAMP) and hit.y != slot and hit.y >= 0:
+			music_director.swap_order(slot, hit.y)
+			jukebox.set_order(music_director.order)
+			_save_jukebox()
+	elif slot != music_director.track_index() or not music_director.is_playing_track():
+		music_director.jump_to(slot)
 
 func _jukebox_pick() -> Vector2i:
 	if not _table_operable() or camera_rig.is_animating:
@@ -1651,8 +1688,9 @@ func _try_jukebox_click(event: InputEvent) -> bool:
 		JukeboxView.KIND_LAMP:
 			music_director.toggle_enabled(hit.y)
 		JukeboxView.KIND_COVER:
-			if hit.y != music_director.track_index() or not music_director.is_playing_track():
-				music_director.jump_to(hit.y)
+			_jukebox_press = hit.y
+			_jukebox_press_at = button.position
+			_jukebox_dragging = false
 			return true
 		_:
 			return false
@@ -1663,6 +1701,7 @@ func _save_jukebox() -> void:
 	if title_view == null or title_view.settings == null:
 		return
 	title_view.settings.jukebox_disabled = music_director.disabled_files()
+	title_view.settings.jukebox_order = music_director.order_files()
 	title_view.settings.save()
 
 ## Die BIBLIOTHEK der Bank: der Würfel oder das Modul unter dem Zeiger steht auf ihrem Schirm.

@@ -61,6 +61,8 @@ const TRACK_MIX := {
 
 ## Abgeschaltete Songs (die Lichter der Jukebox); die übrigen laufen der Reihe nach im Kreis.
 var disabled: Array[int] = []
+## Die Spielreihenfolge der Jukebox: order[p] ist der Song auf Platz p (Tauschen am Cover-Schirm).
+var order: Array[int] = []
 
 var _players := {}  # StringName -> AudioStreamPlayer
 var _tracks: Array[AudioStream] = []
@@ -76,6 +78,7 @@ var _mood: Mood = Mood.TITLE
 func _ready() -> void:
 	var bus := GameSettings.BUS_MUSIC if AudioServer.get_bus_index(GameSettings.BUS_MUSIC) != -1 else &"Master"
 	_tracks = _load_tracks()
+	order = identity_order(_tracks.size())
 	if not _tracks.is_empty():
 		_track_player = AudioStreamPlayer.new()
 		_track_player.name = "Track"
@@ -144,18 +147,57 @@ func start_cued(index: int) -> void:
 	_track_player.play()
 
 func _play_next_track() -> void:
-	play_track(next_track(_track_index, _tracks.size(), disabled))
+	play_track(next_track(_track_index, _tracks.size(), disabled, order))
 
-## Der nächste eingeschaltete Song nach current, von links nach rechts im Kreis; sind alle
-## anderen aus, bleibt es bei current.
-static func next_track(current: int, count: int, off: Array[int]) -> int:
+## Der nächste eingeschaltete Song nach current, in der Reihenfolge seq (leer = 0..count-1)
+## von links nach rechts im Kreis; sind alle anderen aus, bleibt es bei current.
+static func next_track(current: int, count: int, off: Array[int], seq: Array[int] = []) -> int:
 	if count <= 0:
 		return 0
+	var line := seq if seq.size() == count else identity_order(count)
+	var at := maxi(line.find(current), 0)
 	for step in range(1, count + 1):
-		var i := posmod(current + step, count)
+		var i := line[posmod(at + step, count)]
 		if not off.has(i):
 			return i
 	return current
+
+static func identity_order(count: int) -> Array[int]:
+	var out: Array[int] = []
+	for i in count:
+		out.append(i)
+	return out
+
+## Tauscht die Plätze der Songs a und b in der Spielreihenfolge.
+func swap_order(a: int, b: int) -> void:
+	var pa := order.find(a)
+	var pb := order.find(b)
+	if pa < 0 or pb < 0 or pa == pb:
+		return
+	order[pa] = b
+	order[pb] = a
+
+## Die Spielreihenfolge als Dateinamen (so übersteht sie neue Songs im Ordner).
+func order_files() -> PackedStringArray:
+	var files := track_files()
+	var out := PackedStringArray()
+	for i in order:
+		if i < files.size():
+			out.append(files[i])
+	return out
+
+## Gespeicherte Reihenfolge zuerst, neue Songs hinten an.
+func set_order_files(files: PackedStringArray) -> void:
+	var all := track_files()
+	var next: Array[int] = []
+	for file_name in files:
+		var i := all.find(file_name)
+		if i >= 0 and i < _tracks.size() and not next.has(i):
+			next.append(i)
+	for i in _tracks.size():
+		if not next.has(i):
+			next.append(i)
+	order = next
 
 func is_enabled(index: int) -> bool:
 	return not disabled.has(index)
@@ -172,7 +214,7 @@ func toggle_enabled(index: int) -> void:
 		return
 	disabled.append(index)
 	if index == _track_index:
-		play_track(next_track(index, _tracks.size(), disabled))
+		play_track(next_track(index, _tracks.size(), disabled, order))
 
 ## Spielt Song i sofort, sofern er eingeschaltet ist.
 func jump_to(index: int) -> void:
@@ -196,7 +238,7 @@ func set_disabled_files(files: PackedStringArray) -> void:
 		if i >= 0 and i < _tracks.size() and not disabled.has(i) and disabled.size() + 1 < _tracks.size():
 			disabled.append(i)
 	if disabled.has(_track_index):
-		play_track(next_track(_track_index, _tracks.size(), disabled))
+		play_track(next_track(_track_index, _tracks.size(), disabled, order))
 
 func _fade_track(mood: Mood, time: float) -> void:
 	if _track_fade != null and _track_fade.is_valid():

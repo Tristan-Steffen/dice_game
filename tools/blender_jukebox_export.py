@@ -1,7 +1,7 @@
 """Fumble: exportiert die KATHEDRALE (Runde 4, Trommel am Boden) als glb für das Spiel.
 Ohne Tisch; Ursprung = die scharfe Innenecke der Wanne, X = Bild-rechts, Y = Bild-oben.
 Die festen Teile verschmelzen je Material; beweglich bleiben `Trommel` (mit `Platte<k>`),
-`Spieler` (mit `Laeuft`), je Song `Taste<k>`/`TasteRand<k>` und die Karte `Wahl<k>`.
+`Spieler` (mit `Laeuft`). Den Bühnenrand samt Cover-Schirm baut das Spiel.
 
 Aufruf (kopflos):
   blender -b -P tools/blender_jukebox_export.py -- <scratch-ordner> assets/models/hardware/jukebox.glb
@@ -12,12 +12,12 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import blender_jukebox_kathedrale3 as k3
 
 jt, ja = k3.jt, k3.ja
-## So viele Tasten liegen am Bühnenrand; je Taste ein Platz in der Trommel.
+## So viele Plätze hat die Trommel.
 SONG_SLOTS = 13
 
 
 def owner(o):
-    """Der Knoten, unter dem ein Netz verschmilzt; None = es bleibt allein (die Tasten)."""
+    """Der Knoten, unter dem ein Netz verschmilzt."""
     names = []
     p = o
     while p is not None and p.name != "kathedrale":
@@ -29,11 +29,6 @@ def owner(o):
     for wanted in ("Laeuft", "Trommel", "Spieler"):
         if wanted in names:
             return bpy.data.objects[wanted]
-    top = names[-1] if names else o.name
-    if top.startswith("Taste") and not top.startswith("TasteRand"):
-        return None
-    if top.startswith("Wahl"):
-        return bpy.data.objects[top]
     return bpy.data.objects["kathedrale"]
 
 
@@ -46,11 +41,11 @@ def main():
     root = bpy.context.active_object
     root.name = "kathedrale"
     flat = ja.empty(root, "Flach", (0, 0, 0))
+    k3.BUBBLE_FOOT = 6.14
     k3.body(flat)
     jt.bend(flat, k3.RF, k3.D)
     k3.apse(root)
     k3.drum(root, slots=SONG_SLOTS)
-    k3.stage_keys(root)
     # Den Tonarm baut das Spiel selbst: er hebt ab und schwenkt beim Plattenwechsel.
     for o in list(bpy.data.objects):
         if o.type == "LIGHT" or o.name == "Tonarm":
