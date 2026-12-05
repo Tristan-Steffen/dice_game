@@ -82,10 +82,6 @@ const MATERIAL_MONOLITH_CHANCE := [0.0, 0.0, 0.3]
 ## Runen: eine, zwei, drei.
 const RUNE_CELLS := [[1, 1], [2, 2], [3, 3]]
 
-## MULTIPLIKATOR-NETZE: so viele Faktor-Zellen [min, max] und ihr Faktor je Größe.
-const FACTOR_CELLS := [[1, 2], [1, 2], [1, 3]]
-const FACTOR_VALUES := [2, 3, 4]
-
 ## --- Zellen --------------------------------------------------------------------
 
 static func empty_net() -> Array:
@@ -172,8 +168,7 @@ static func filled_count(net: Array) -> int:
 static func is_blank(net: Array) -> bool:
 	return filled_count(net) == 0
 
-## Der höchste Faktor des Netzes (0 = keine Faktor-Zelle) - daran erkennt sich ein
-## Multiplikator-Netz.
+## Der höchste Faktor des Netzes (0 = keine Faktor-Zelle).
 static func top_factor(net: Array) -> int:
 	var top := 0
 	for face in FACES:
@@ -181,9 +176,6 @@ static func top_factor(net: Array) -> int:
 		if kind_of(cell) == KIND_FACTOR:
 			top = maxi(top, int(cell.get("value", 0)))
 	return top
-
-static func is_factor_net(net: Array) -> bool:
-	return top_factor(net) > 0
 
 ## Die Glyphe, mit der die Karte in der Übertragung zuschlägt ("" = sie prägt still).
 static func net_glyph(net: Array) -> String:
@@ -255,15 +247,6 @@ static func _roll_rune(tier: int, rng: RandomNumberGenerator) -> Array:
 	var span: Array = RUNE_CELLS[_tier(tier)]
 	for face in _pick_faces(_range(rng, int(span[0]), int(span[1])), rng):
 		net[face] = rune_cell(_pick_rune(rng))
-	return net
-
-## Multiplikator-Netz: wenige Seiten mit dem Faktor seiner Größe.
-static func roll_factor(tier: int, rng: RandomNumberGenerator = null) -> Array:
-	var net := empty_net()
-	var step := _tier(tier)
-	var span: Array = FACTOR_CELLS[step]
-	for face in _pick_faces(_range(rng, int(span[0]), int(span[1])), rng):
-		net[face] = factor_cell(int(FACTOR_VALUES[step]))
 	return net
 
 ## Operator-Karte: genau EINE Zelle, auf einer gewürfelten Seite.

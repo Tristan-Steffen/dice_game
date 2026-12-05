@@ -53,7 +53,7 @@ func _inputs(run: GameRun, station: String) -> Dictionary:
 	var uids: Array = []
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
-	for pack in [Pack.number_pack(rng), Pack.multiplier_pack(rng), Pack.material_pack(rng), Pack.number_pack(rng)]:
+	for pack in [Pack.number_pack(rng), Pack.number_pack(rng), Pack.material_pack(rng), Pack.number_pack(rng)]:
 		uids.append(run.grant_pack(pack).pack_uid)
 	return {"packs": uids}
 

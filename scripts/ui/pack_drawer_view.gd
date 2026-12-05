@@ -36,22 +36,18 @@ const COLORS := {
 	Pack.SHELF_SPECIAL: Color("#bd93f9"),
 }
 
-## Das MULTIPLIKATOR-NETZ trägt LILA ("episch") statt Zahlen-Grün - tiefer und
-## satter als das Lavendel des Sonderbestands. Die Größe stuft es wie jede Sorte.
+## Faktor-Zellen (Boss-Stempel, verdichtete Zellen) tragen LILA.
 const MULTIPLIER_TINT := Color("#9a4dff")
 
 ## Die verdichtete Karte: ein kühles Stahlblau - sie gehören keiner
 ## Sorte, denn ihr Inhalt kommt aus mehreren.
 const BLANK_TINT := Color("#5fa8c8")
 
-## Die Farbe einer Kassette - die Sortenfarbe, die Verdichtete
-## stahlblau, ein Netz mit Faktor-Zellen lila.
+## Die Farbe einer Kassette - die Sortenfarbe, die Verdichtete stahlblau.
 static func tint_of(shelf: String, catalyst_id := "", net: Array = [],
 		blank := false) -> Color:
 	if blank:
 		return BLANK_TINT
-	if catalyst_id == "" and StampNet.is_factor_net(net):
-		return MULTIPLIER_TINT
 	return COLORS.get(shelf, GOLD)
 
 ## Die Farbe eines PAKETS (CardPack-Sorte): die Sortenfarbe seiner Karten.

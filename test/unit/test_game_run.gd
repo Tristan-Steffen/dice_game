@@ -363,14 +363,6 @@ func test_a_delivery_lands_among_its_own_type():
 	assert_eq(spot, Vector2i(Pack.shelf_rank(glass_b), run.pack_cell_of(glass_b.pack_uid)),
 		"die Vorhersage trifft den Platz, auf dem sie landet")
 
-func test_the_number_tray_keeps_multipliers_apart():
-	run.grant_packs([Pack.multiplier_pack(), Pack.number_pack(), Pack.multiplier_pack(),
-		Pack.number_pack()] as Array[Pack])
-	var kinds: Array[bool] = []
-	for pack in run.owned_packs:
-		kinds.append(pack.is_multiplier())
-	assert_eq(kinds, [true, true, false, false] as Array[bool], "je Typ ein Block")
-
 func _material_card(material_id: String) -> Pack:
 	var pack := Pack.material_pack()
 	var net := StampNet.empty_net()
@@ -1802,7 +1794,7 @@ func test_every_ware_can_lie_out_from_round_one():
 		kinds[SideBet._from_template(_template("whale")).payout_kind] = true
 	assert_false(kinds.has(SideBet.Payout.DIE), "Würfel zahlt keine Nebenwette mehr")
 	for kind in [SideBet.Payout.MONEY, SideBet.Payout.PACKS, SideBet.Payout.PART,
-			SideBet.Payout.ENERGY, SideBet.Payout.MULTIPLIER,
+			SideBet.Payout.ENERGY,
 			SideBet.Payout.CATALYST, SideBet.Payout.OPERATOR, SideBet.Payout.PACK]:
 		assert_true(kinds.has(kind), "Ware %d kommt vor" % kind)
 
@@ -1838,22 +1830,6 @@ func _count_style(style_id: String) -> int:
 		if def.style_id == style_id:
 			count += 1
 	return count
-
-# --- Das MULTIPLIKATOR-NETZ im Regal ---------------------------------------------
-
-func test_the_multiplier_chance_grows_with_the_progress_tier() -> void:
-	run.round_number = 1
-	var first := run.shop_multiplier_chance()
-	run.luck = GameRun.LUCK_PER_TIER * (GameRun.TIER_MAX - 1)
-	var last := run.shop_multiplier_chance()
-	assert_gt(first, 0.0, "selten, aber ab Runde 1 möglich")
-	assert_gt(last, first, "und mit jeder Stufe häufiger")
-	assert_lte(last, GameRun.MULTIPLIER_CHANCE_CAP)
-
-func test_a_bet_never_takes_a_multiplier_as_its_number_stake() -> void:
-	run.grant_pack(Pack.multiplier_pack())
-	assert_false(run.pack_stock().has(SideBet.pack_stock_key(Pack.TYPE_NUMBER,
-		Pack.TIER_NORMAL)), "das lila Netz ist kein Zahlen-Paket zum Verwetten")
 
 ## --- Projektoren: jeder ist ein Charm-Platz, zehn Ports sind die Grenze -----------
 

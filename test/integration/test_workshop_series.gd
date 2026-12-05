@@ -468,7 +468,7 @@ func test_operator_and_multiplier_cards_report_their_glyph() -> void:
 	var doubler := run.grant_pack(Pack.operator_pack(StampNet.OP_DOUBLER))
 	doubler.stamp_net = StampNet.empty_net()
 	doubler.stamp_net[0] = StampNet.operator_cell(StampNet.OP_DOUBLER)
-	var times := run.grant_pack(Pack.multiplier_pack())
+	var times := run.grant_pack(Pack.number_pack())
 	times.stamp_net = StampNet.empty_net()
 	times.stamp_net[0] = StampNet.factor_cell(4)
 	view.slot_pack(value.pack_uid)

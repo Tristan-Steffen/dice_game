@@ -28,10 +28,10 @@ enum Condition { COMBO, HAND_SCORE, FEW_DICE, NO_FARKLE, FIRST_HAND, OVERCHARGE,
 ## reicht das Geld dafür nicht, verfällt die Wette (voided).
 enum Stake { MONEY, PACKS, MONEY_PER_HAND, MONEY_PER_DIE, ENERGY }
 ## In welcher WARE der Gewinnwert ausgezahlt wird. PACKS = Regal-Karten einer Sorte,
-## MULTIPLIER = Multiplikator-Karten, PACK = EIN gewürfelter Sonderposten, SPECIAL =
+## PACK = EIN gewürfelter Sonderposten, SPECIAL =
 ## der feste Sonderposten (Pointer, Veredelung), PART = ein Modul, DIE = ein Würfel,
 ## CARD_PACK/DICE_PACK = EIN Laden-Paket, das nach dem Kassieren in der Grube öffnet.
-enum Payout { PACKS, MONEY, SPECIAL, ENERGY, PACK, PART, DIE, CATALYST, OPERATOR, MULTIPLIER,
+enum Payout { PACKS, MONEY, SPECIAL, ENERGY, PACK, PART, DIE, CATALYST, OPERATOR,
 	CARD_PACK, DICE_PACK, LUCK }
 
 ## Quoten je Schwierigkeit (Spieler-Entscheid 2026-11-10).
@@ -61,7 +61,6 @@ const WARES := [
 	{"kind": Payout.PACKS, "type": Pack.TYPE_NUMBER, "weight": 14, "min": 4},
 	{"kind": Payout.PACKS, "type": Pack.TYPE_MATERIAL, "weight": 10, "min": 5},
 	{"kind": Payout.PACKS, "type": Pack.TYPE_DICE_MOD, "weight": 8, "min": 6},
-	{"kind": Payout.MULTIPLIER, "weight": 6, "min": 8},
 	{"kind": Payout.PART, "weight": 10, "min": 5},
 	{"kind": Payout.ENERGY, "weight": 8, "min": 8},
 	{"kind": Payout.LUCK, "weight": 6, "min": LUCK_PRICE},
@@ -548,11 +547,9 @@ static func _pick_ware(pool: Array[Dictionary]) -> Dictionary:
 
 ## Preis EINER Karte der gewürfelten Sorte in dieser Größe.
 func card_price(pack_tier: int) -> int:
-	var base := Pack.MULTIPLIER_PRICE if payout_kind == Payout.MULTIPLIER \
-		else Pack.type_price(reward_pack_type)
-	return Pack.tier_price(base, pack_tier)
+	return Pack.tier_price(Pack.type_price(reward_pack_type), pack_tier)
 
-## Die größte Größe, deren Preis der Gewinnwert trägt (Regal- und Multiplikator-Karten).
+## Die größte Größe, deren Preis der Gewinnwert trägt (Regal-Karten).
 func reward_tier(factor: float = 1.0) -> int:
 	var value := payout_value(factor)
 	for pack_tier in range(Pack.TIER_KOLOSSAL, Pack.TIER_NORMAL, -1):
@@ -563,7 +560,7 @@ func reward_tier(factor: float = 1.0) -> int:
 ## Wie viele Karten: was der Wert in dieser Größe kauft, höchstens MAX_REWARD_CARDS.
 func reward_count(factor: float = 1.0) -> int:
 	match payout_kind:
-		Payout.PACKS, Payout.MULTIPLIER:
+		Payout.PACKS:
 			var price := maxi(card_price(reward_tier(factor)), 1)
 			return clampi(payout_value(factor) / price, 1, MAX_REWARD_CARDS)
 		Payout.SPECIAL, Payout.PACK, Payout.CATALYST, Payout.OPERATOR, Payout.CARD_PACK, \
@@ -796,14 +793,12 @@ func goal_text() -> String:
 func reward_cards(factor: float = 1.0) -> Array[Pack]:
 	var out: Array[Pack] = []
 	match payout_kind:
-		Payout.PACKS, Payout.MULTIPLIER:
+		Payout.PACKS:
 			var pack_tier := reward_tier(factor)
 			var count := reward_count(factor)
 			var cards: Array = _rolled_cards.get(pack_tier, [])
 			while cards.size() < count:
-				var base := Pack.multiplier_pack() if payout_kind == Payout.MULTIPLIER \
-					else Pack.by_type(reward_pack_type)
-				cards.append(Pack.tiered(base, pack_tier))
+				cards.append(Pack.tiered(Pack.by_type(reward_pack_type), pack_tier))
 			_rolled_cards[pack_tier] = cards
 			for i in count:
 				out.append(cards[i])
@@ -831,7 +826,7 @@ func _single_card() -> Pack:
 ## Zählt die Grube als KARTEN? Jede Karten-Art ja, Geld, Energie, Modul, Würfel nicht.
 func pays_cards() -> bool:
 	return payout_kind in [Payout.PACKS, Payout.PACK, Payout.SPECIAL, Payout.CATALYST,
-		Payout.OPERATOR, Payout.MULTIPLIER]
+		Payout.OPERATOR]
 
 ## Die Magazin-Sorte der Gewinn-Karten (für Körper und Sammel-Zeile).
 func reward_shelf(factor: float = 1.0) -> String:
@@ -907,9 +902,6 @@ func reward_label(factor: float = 1.0, charm_ids: Array[String] = []) -> String:
 			return "1 %s" % die_name(reward_die(factor))
 		Payout.PACKS:
 			return Pack.amount_phrase(reward_pack_type, reward_tier(factor), reward_count(factor))
-		Payout.MULTIPLIER:
-			return Pack.named_phrase(Pack.MULTIPLIER_NAME, reward_tier(factor),
-				reward_count(factor))
 		Payout.CARD_PACK:
 			var card_pack := reward_card_pack(factor)
 			return "1 %s" % (card_pack.display_name if card_pack != null else "Paket")

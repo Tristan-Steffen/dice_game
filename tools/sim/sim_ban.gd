@@ -193,7 +193,7 @@ func _roll_option(run: GameRun, choice: PackChoice, old):
 	var card_pack := choice.pack as CardPack
 	if card_pack == null:
 		return null
-	return CardPack._roll_card(card_pack.sort, (old as Pack).tier, run.shop_multiplier_chance(), null)
+	return CardPack._roll_card(card_pack.sort, (old as Pack).tier, null)
 
 # --- Module ------------------------------------------------------------------------
 

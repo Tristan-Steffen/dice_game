@@ -586,33 +586,19 @@ func shop_special_chance() -> float:
 		return 0.0
 	return float(SHOP_SPECIAL_CHANCE.get(tier, 0.0))
 
-## Chance, daß eine Zahlen-Karte im Regal als MULTIPLIKATOR-NETZ ausliegt: selten am
-## Anfang, mit jeder Fortschrittsstufe häufiger.
-const MULTIPLIER_CHANCE_BASE := 0.02
-const MULTIPLIER_CHANCE_STEP := 0.01
-const MULTIPLIER_CHANCE_CAP := 0.12
-
-func shop_multiplier_chance() -> float:
-	return multiplier_chance_at(shop_tier())
-
-static func multiplier_chance_at(tier: int) -> float:
-	var chance := MULTIPLIER_CHANCE_BASE + MULTIPLIER_CHANCE_STEP * float(maxi(tier - 1, 0))
-	return minf(chance, MULTIPLIER_CHANCE_CAP)
-
 ## Debug-Lieferung: count Regal-Karten je Sorte (Zahl, Material, Rune), gewürfelt wie
-## aus Laden-Paketen bei at_luck Glück - Güte, Kartengröße und Multiplikator-Chance
-## der Stufe, die dieses Glück ergäbe. Bucht nichts.
+## aus Laden-Paketen bei at_luck Glück - Güte und Kartengröße der Stufe, die dieses
+## Glück ergäbe. Bucht nichts.
 static func debug_cards(count: int, at_luck: int,
 		rng: RandomNumberGenerator = null) -> Array[Pack]:
 	var tier := clampi(1 + at_luck / LUCK_PER_TIER, 1, TIER_MAX)
 	var qualities := DicePack.shop_quality_weights(tier)
-	var chance := multiplier_chance_at(tier)
 	var out: Array[Pack] = []
 	for sort in [CardPack.SORT_NUMBER, CardPack.SORT_MATERIAL, CardPack.SORT_RUNE]:
 		for i in count:
 			var pack := CardPack.make(sort, CardPack.SIZE_NORMAL,
 				CardPack._pick_index(qualities, rng))
-			out.append(pack.front_card(chance, rng))
+			out.append(pack.front_card(rng))
 	return out
 
 ## Kauf aus der Chip-Schale: bezahlt und SOFORT einzusetzen - pending_dice ist kein
@@ -1054,8 +1040,7 @@ func _queue_opened(choice: PackChoice) -> PackChoice:
 func _roll_pack_options(pack: Resource, count: int, rng: RandomNumberGenerator) -> Array:
 	var out: Array = []
 	if pack is CardPack:
-		for card in CardPack.roll_contents(pack as CardPack, shop_multiplier_chance(),
-				rng, count):
+		for card in CardPack.roll_contents(pack as CardPack, rng, count):
 			out.append(card)
 	return out
 
@@ -1289,8 +1274,6 @@ func _type_key(pack: Pack) -> Array:
 		content = pack.operator_id
 	elif pack.is_compressed():
 		content = Pack.COMPRESSED
-	elif pack.is_multiplier():
-		content = Pack.MULTIPLIER_NAME
 	elif pack.fixed_engraving != null:
 		content = pack.fixed_engraving.id
 	return [shelf_rank, content, _dominant_id(pack.stamp_net)]
@@ -3058,10 +3041,9 @@ func pack_stock() -> Dictionary:
 		out[key] = int(out.get(key, 0)) + 1
 	return out
 
-## Was ein Paket-Einsatz nehmen darf: Regalware mit Größe - ein Multiplikator-Netz
-## ist kein Zahlen-Paket, das man verwettet.
+## Was ein Paket-Einsatz nehmen darf: Regalware mit Größe.
 static func _stakeable(pack: Pack) -> bool:
-	return Pack.tierable(pack) and not pack.is_multiplier()
+	return Pack.tierable(pack)
 
 ## Welche Pakete ein Paket-Einsatz WIRKLICH verzehrt: die letzten passenden, typ- und
 ## größengenau. EINE Auswahl - die Buchung nimmt sie, und die Wurf-Anker der Zeremonie

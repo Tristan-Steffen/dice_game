@@ -50,9 +50,6 @@ const TIER_WEIGHTS := [0.6, 0.3, 0.1]
 ## Preise je 1er-Paket - Runen sind die teuerste Sorte, sechs Zahlen-Pakete sind
 ## der Lauf auf den Sechserpasch.
 const NUMBER_PRICE := 4
-## Das MULTIPLIKATOR-NETZ ist die seltene, teurere Spielart der Zahlen-Karte.
-const MULTIPLIER_PRICE := 8
-const MULTIPLIER_NAME := "Multiplikator-Karte"
 const MATERIAL_PRICE := 5
 const DICE_MOD_PRICE := 6
 
@@ -158,10 +155,7 @@ static func tiered(pack: Pack, pack_tier: int, rng: RandomNumberGenerator = null
 	pack.tier = pack_tier
 	pack.display_name = "%s %s" % [tier_adjective(pack_tier), pack.display_name]
 	pack.price = int(roundf(float(pack.price) * tier_price_factor(pack_tier)))
-	if pack.is_multiplier():
-		pack.stamp_net = StampNet.roll_factor(pack_tier, rng)
-	else:
-		pack.stamp_net = StampNet.roll(pack.engraving_category(), pack_tier, rng)
+	pack.stamp_net = StampNet.roll(pack.engraving_category(), pack_tier, rng)
 	return pack
 
 ## Gewichteter Griff in die Größen-Tabelle (60 / 30 / 10 %, der Großauftrag reicht
@@ -213,15 +207,6 @@ static func number_pack(rng: RandomNumberGenerator = null) -> Pack:
 	var pack := _make(TYPE_NUMBER, ENGRAVING_PACK_COUNT, NUMBER_PRICE,
 		"Ein Prägenetz aus Zahl-Zellen, versiegelt.")
 	pack.stamp_net = StampNet.roll(Engraving.CATEGORY_NUMBER, TIER_NORMAL, rng)
-	return pack
-
-## Ein Zahlen-Paket, dessen Netz Faktoren trägt: es vervielfacht, was die Serie bis
-## zu ihm aufgetürmt hat, samt der Grundzahl des Würfels.
-static func multiplier_pack(rng: RandomNumberGenerator = null) -> Pack:
-	var pack := _make(TYPE_NUMBER, ENGRAVING_PACK_COUNT, MULTIPLIER_PRICE,
-		"Ein Multiplikator-Netz: vervielfacht seine Seiten samt der bis dahin aufgelaufenen Zahl-Boni, versiegelt.")
-	pack.display_name = MULTIPLIER_NAME
-	pack.stamp_net = StampNet.roll_factor(TIER_NORMAL, rng)
 	return pack
 
 static func material_pack(rng: RandomNumberGenerator = null) -> Pack:
@@ -507,11 +492,6 @@ func engraving_category() -> String:
 func is_catalyst() -> bool:
 	return catalyst_id != ""
 
-## Ein Multiplikator-Netz? Die Identität IST das Netz - kein zweites Feld, das ihm
-## widersprechen könnte.
-func is_multiplier() -> bool:
-	return not is_catalyst() and not is_operator() and StampNet.is_factor_net(stamp_net)
-
 ## Eine VERDICHTETE Karte liegt im Sonderbestand (ihr Inhalt stammt aus mehreren Sorten),
 ## trägt Stahlblau und taugt nicht als Futter einer weiteren Pressung.
 func is_compressed() -> bool:
@@ -530,16 +510,9 @@ func press_sort() -> String:
 ## die Sorte entscheiden allein die Regal-Gewichte - stark wird eine Kassette an
 ## ihrem Netz (Größe, Seltenheits-Gewichte).
 ## Die GRÖSSE kommt von außen: der Laden würfelt sie, jede Prämie prägt Standard.
-## multiplier_chance macht eine Zahlen-Karte zum Multiplikator-Netz (nur der Laden).
 static func roll_engraving_pack(pack_tier: int = TIER_NORMAL,
-		rng: RandomNumberGenerator = null, multiplier_chance := 0.0) -> Pack:
-	var pack := by_type(roll_engraving_type())
-	if pack.type == TYPE_NUMBER and multiplier_chance > 0.0 and _roll_unit(rng) < multiplier_chance:
-		pack = multiplier_pack(rng)
-	return tiered(pack, pack_tier, rng)
-
-static func _roll_unit(rng: RandomNumberGenerator) -> float:
-	return rng.randf() if rng != null else randf()
+		rng: RandomNumberGenerator = null) -> Pack:
+	return tiered(by_type(roll_engraving_type()), pack_tier, rng)
 
 ## Nur die SORTE, ohne ein Paket zu bauen - dieselben Regal-Gewichte. Der Wett-Tresen
 ## würfelt sie beim Auslegen und NENNT seinen Gewinn danach beim Namen.

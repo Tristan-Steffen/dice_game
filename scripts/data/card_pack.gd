@@ -118,11 +118,10 @@ func guaranteed_tier() -> int:
 	return int(QUALITY_GUARANTEE[_quality(quality)])
 
 ## Die vorderste Karte; beim ersten Fragen gewürfelt (Sorte und Güte des Pakets) und dann fest.
-func front_card(multiplier_chance := 0.0,
-		rng: RandomNumberGenerator = null) -> Pack:
+func front_card(rng: RandomNumberGenerator = null) -> Pack:
 	if front == null:
 		var weights: Array = QUALITY_TIER_WEIGHTS[_quality(quality)]
-		front = _roll_card(sort, Pack.roll_tier(rng, weights), multiplier_chance, rng)
+		front = _roll_card(sort, Pack.roll_tier(rng, weights), rng)
 	return front
 
 static func sort_name(pack_sort: String) -> String:
@@ -188,8 +187,8 @@ static func roll_shop(rng: RandomNumberGenerator = null, quality_weights: Array 
 ## Würfelt count OPTIONEN (ohne count: die Optionen der Kartenzahl) nach Sorte und Güte,
 ## mit Garantie und ohne doppeltes Netz. Option 0 ist IMMER die vorderste Karte des Pakets,
 ## unverändert - auch nach Neu mischen. Nie Reparatur-Karte.
-static func roll_contents(card_pack: CardPack, multiplier_chance := 0.0,
-		rng: RandomNumberGenerator = null, count := -1) -> Array[Pack]:
+static func roll_contents(card_pack: CardPack, rng: RandomNumberGenerator = null,
+		count := -1) -> Array[Pack]:
 	var cards: Array[Pack] = []
 	if card_pack == null:
 		return cards
@@ -198,7 +197,7 @@ static func roll_contents(card_pack: CardPack, multiplier_chance := 0.0,
 	if count <= 0:
 		return cards
 	var weights: Array = QUALITY_TIER_WEIGHTS[_quality(card_pack.quality)]
-	var shown := card_pack.front_card(multiplier_chance, rng)
+	var shown := card_pack.front_card(rng)
 	var tiers: Array[int] = [shown.tier]
 	for i in count - 1:
 		tiers.append(Pack.roll_tier(rng, weights))
@@ -208,11 +207,10 @@ static func roll_contents(card_pack: CardPack, multiplier_chance := 0.0,
 	cards.append(shown)
 	var seen := {content_key(shown): true}
 	for i in range(1, count):
-		cards.append(_roll_unique(card_pack.sort, tiers[i], multiplier_chance, rng, seen))
+		cards.append(_roll_unique(card_pack.sort, tiers[i], rng, seen))
 	# Die Garantie trägt nur eine Karte MIT Größe - sonst übernimmt eine Regal-Karte.
 	if guarantee >= 0 and count > 1 and not _meets(cards, guarantee):
-		cards[count - 1] = _tiered_card(_regular_type(card_pack.sort), guarantee,
-			multiplier_chance, rng)
+		cards[count - 1] = _tiered_card(_regular_type(card_pack.sort), guarantee, rng)
 	return cards
 
 static func _meets(cards: Array[Pack], tier: int) -> bool:
@@ -221,11 +219,11 @@ static func _meets(cards: Array[Pack], tier: int) -> bool:
 			return true
 	return false
 
-static func _roll_unique(pack_sort: String, tier: int, multiplier_chance: float,
-		rng: RandomNumberGenerator, seen: Dictionary) -> Pack:
+static func _roll_unique(pack_sort: String, tier: int, rng: RandomNumberGenerator,
+		seen: Dictionary) -> Pack:
 	var card: Pack = null
 	for attempt in DUPLICATE_RETRIES:
-		card = _roll_card(pack_sort, tier, multiplier_chance, rng)
+		card = _roll_card(pack_sort, tier, rng)
 		if not seen.has(content_key(card)):
 			break
 	seen[content_key(card)] = true
@@ -237,16 +235,13 @@ static func content_key(card: Pack) -> String:
 	return "%s|%s|%s|%s|%s" % [card.type, card.catalyst_id, card.operator_id, fixed,
 		var_to_str(card.stamp_net)]
 
-static func _roll_card(pack_sort: String, tier: int, multiplier_chance: float,
-		rng: RandomNumberGenerator) -> Pack:
+static func _roll_card(pack_sort: String, tier: int, rng: RandomNumberGenerator) -> Pack:
 	if pack_sort == SORT_SPECIAL:
 		return Pack.roll_special_pack()
-	return _tiered_card(String(SORT_TYPES.get(pack_sort, Pack.TYPE_NUMBER)), tier,
-		multiplier_chance, rng)
+	return _tiered_card(String(SORT_TYPES.get(pack_sort, Pack.TYPE_NUMBER)), tier, rng)
 
-## Eine Regal-Karte dieses Typs in dieser Größe (Zahlen ggf. als Multiplikator).
-static func _tiered_card(pack_type: String, tier: int, multiplier_chance: float,
-		rng: RandomNumberGenerator) -> Pack:
+## Eine Regal-Karte dieses Typs in dieser Größe.
+static func _tiered_card(pack_type: String, tier: int, rng: RandomNumberGenerator) -> Pack:
 	var base: Pack
 	match pack_type:
 		Pack.TYPE_MATERIAL:
@@ -254,8 +249,7 @@ static func _tiered_card(pack_type: String, tier: int, multiplier_chance: float,
 		Pack.TYPE_DICE_MOD:
 			base = Pack.dice_mod_pack(rng)
 		_:
-			base = Pack.multiplier_pack(rng) if multiplier_chance > 0.0 \
-				and _unit(rng) < multiplier_chance else Pack.number_pack(rng)
+			base = Pack.number_pack(rng)
 	return Pack.tiered(base, tier, rng)
 
 ## Der Kartentyp der Garantie-Karte.

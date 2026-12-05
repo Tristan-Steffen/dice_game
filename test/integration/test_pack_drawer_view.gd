@@ -467,16 +467,6 @@ func test_the_lock_bars_the_tidy() -> void:
 	drawer._on_well_input(_click(true, Vector2.ZERO, true))
 	assert_eq(fired.size(), 0)
 
-## Das MULTIPLIKATOR-NETZ trägt Lila statt Zahlen-Grün, gestuft wie jede Sorte.
-func test_a_multiplier_card_is_purple() -> void:
-	var pack := Pack.multiplier_pack()
-	assert_eq(PackDrawerView.pack_tint(pack), PackDrawerView.MULTIPLIER_TINT)
-	assert_ne(PackDrawerView.pack_tint(Pack.number_pack()), PackDrawerView.MULTIPLIER_TINT)
-	assert_eq(PackDrawerView.card_shade(Pack.shelf_of(pack), Pack.TIER_NORMAL, "",
-		pack.stamp_net), DataCellView.tier_shade(PackDrawerView.MULTIPLIER_TINT, Pack.TIER_NORMAL))
-	assert_ne(PackDrawerView.MULTIPLIER_TINT, PackDrawerView.COLORS[Pack.SHELF_SPECIAL],
-		"und liest nicht als Sonderbestand")
-
 ## Die VERDICHTETE Karte traegt STAHLBLAU, auch am KOERPER: die Farbe ist das einzige,
 ## woran der Spieler sie im Magazin erkennt.
 func test_a_compressed_card_is_steel_blue() -> void:

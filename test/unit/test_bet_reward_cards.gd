@@ -31,7 +31,6 @@ func test_the_won_cards_are_the_shown_cards() -> void:
 
 func test_only_card_bets_lie_as_cards() -> void:
 	assert_true(_bet("large_straight", SideBet.Payout.PACKS).pays_cards())
-	assert_true(_bet("large_straight", SideBet.Payout.MULTIPLIER).pays_cards())
 	assert_true(_bet("large_straight", SideBet.Payout.PACK).pays_cards())
 	assert_false(_bet("jackpot", SideBet.Payout.MONEY).pays_cards())
 	assert_false(_bet("chain_reaction", SideBet.Payout.PART).pays_cards())

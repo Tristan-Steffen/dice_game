@@ -363,12 +363,6 @@ func test_card_amount_rule():
 		assert_eq(card.type, Pack.TYPE_NUMBER)
 		assert_eq(card.tier, Pack.TIER_KOLOSSAL)
 
-func test_multiplier_cards_follow_the_same_rule():
-	var bet := _with("full_house", SideBet.Payout.MULTIPLIER)  # Ware $19
-	assert_eq(bet.reward_label(), "1 Multiplikator-Karte")
-	for card in bet.reward_cards():
-		assert_true(card.is_multiplier())
-
 ## Die Karten stehen fest: dieselben bei jeder Frage, der Faktor legt nach.
 func test_reward_cards_are_rolled_once():
 	var bet := _with("full_house", SideBet.Payout.PACKS)

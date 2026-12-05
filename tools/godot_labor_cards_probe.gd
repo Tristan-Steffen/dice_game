@@ -48,7 +48,7 @@ func _process(_delta: float) -> bool:
 			run.energy = run.energy_cap()
 			var rng := RandomNumberGenerator.new()
 			rng.seed = 7
-			for pack in [Pack.number_pack(rng), Pack.multiplier_pack(rng), Pack.material_pack(rng), Pack.number_pack(rng)]:
+			for pack in [Pack.number_pack(rng), Pack.number_pack(rng), Pack.material_pack(rng), Pack.number_pack(rng)]:
 				uids.append(run.grant_pack(pack).pack_uid)
 			run.labor_changed.emit()
 		40:

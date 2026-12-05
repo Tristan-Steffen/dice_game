@@ -48,7 +48,6 @@ func test_eine_verdichtete_karte_ist_groessenlos_und_sonderbestand() -> void:
 	assert_true(card.is_compressed())
 	assert_false(Pack.tierable(card), "sie traegt keine Groesse")
 	assert_false(card.is_catalyst())
-	assert_false(card.is_multiplier(), "auch mit Faktor ist sie kein Multiplikator-Netz")
 	assert_eq(Pack.shelf_of(card), Pack.SHELF_SPECIAL, "ihr Inhalt stammt aus mehreren Sorten")
 
 func test_eine_gewoehnliche_karte_ist_nicht_verdichtet() -> void:

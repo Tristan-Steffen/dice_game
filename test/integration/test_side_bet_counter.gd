@@ -195,7 +195,7 @@ func test_every_condition_of_the_catalogue_fits_its_button():
 		bet.stake_pack_type = Pack.TYPE_MATERIAL
 		bet.stake_pack_tier = Pack.TIER_KOLOSSAL
 		if bet.payout_kind != SideBet.Payout.SPECIAL:
-			bet.payout_kind = SideBet.Payout.MULTIPLIER  # der längste Waren-Name
+			bet.payout_kind = SideBet.Payout.PACKS
 		var bets: Array[SideBet] = [bet]
 		panel.open_betting(bets)
 		var gp := panel._seat_goals[0].get_theme_font_size("normal_font_size")

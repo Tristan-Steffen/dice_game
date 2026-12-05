@@ -177,40 +177,6 @@ func test_the_special_roll_weights_are_the_documented_table() -> void:
 		rest += int(Pack.SPECIAL_ROLL_WEIGHTS[id])
 	assert_eq(rest, 50, "zwei Katalysatoren und drei Operatoren")
 
-func test_the_multiplier_factor_and_faces_follow_the_size() -> void:
-	var rng := RandomNumberGenerator.new()
-	var spans := {Pack.TIER_NORMAL: [2, 1, 2], Pack.TIER_GROSS: [3, 1, 2],
-		Pack.TIER_KOLOSSAL: [4, 1, 3]}
-	for tier: int in spans:
-		var rule: Array = spans[tier]
-		for seed_value in 40:
-			rng.seed = seed_value
-			var pack := Pack.tiered(Pack.multiplier_pack(rng), tier, rng)
-			assert_true(pack.is_multiplier())
-			assert_eq(StampNet.top_factor(pack.stamp_net), int(rule[0]))
-			var cells := StampNet.filled_count(pack.stamp_net)
-			assert_between(cells, int(rule[1]), int(rule[2]))
-
-func test_the_multiplier_is_a_number_card_priced_above_one() -> void:
-	var pack := Pack.multiplier_pack()
-	assert_eq(Pack.shelf_of(pack), Engraving.CATEGORY_NUMBER, "liegt im Zahlen-Tablett")
-	assert_gt(pack.price, Pack.NUMBER_PRICE)
-	assert_false(Pack.number_pack().is_multiplier())
-	assert_true(Pack.net_line(pack).begins_with("×2"))
-
-func test_the_shop_roll_turns_number_cards_into_multipliers_on_demand() -> void:
-	var always := 0
-	var never := 0
-	for i in 60:
-		var pack := Pack.roll_engraving_pack(Pack.TIER_NORMAL, null, 1.0)
-		if pack.type == Pack.TYPE_NUMBER:
-			assert_true(pack.is_multiplier(), "Chance 1 macht jede Zahlen-Karte lila")
-			always += 1
-		if Pack.roll_engraving_pack().is_multiplier():
-			never += 1
-	assert_gt(always, 0)
-	assert_eq(never, 0, "ohne Chance bleibt das Regal grün")
-
 # --- Die drei Paketgrößen -------------------------------------------------------
 
 func test_a_fresh_pack_is_a_standard_one() -> void:

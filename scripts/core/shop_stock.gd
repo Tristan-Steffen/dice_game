@@ -81,7 +81,7 @@ static func roll_pack(run: GameRun, lane: int) -> Resource:
 			return ModulePack.roll_shop(null, run.shop_module_pack_grade_weights())
 	var card_pack := CardPack.roll_shop(null, run.shop_card_pack_quality_weights())
 	# Die vorderste Karte steht ab der Auslage fest: sie liegt sichtbar im Paket.
-	card_pack.front_card(run.shop_multiplier_chance())
+	card_pack.front_card()
 	return card_pack
 
 ## Ohne besessene Archetypen; ein leeres Ergebnis fällt auf den vollen Topf zurück.

@@ -520,8 +520,6 @@ func _card_id(pack: Pack) -> String:
 		return "compressed"
 	if pack.fixed_engraving != null:
 		return "special:" + pack.fixed_engraving.id
-	if pack.is_multiplier():
-		return "multiplier:t%d" % pack.tier
 	return "%s:t%d" % [pack.type, pack.tier]
 
 # --- Schwarzmarkt ----------------------------------------------------------------
