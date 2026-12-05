@@ -214,6 +214,10 @@ Wurzel-CLAUDE.md (*Der VORRAT hat ZWEI ANSICHTEN*, *Der LADESTREIFEN*, Bewegungs
 Schluck je Block), `scripts/core/CLAUDE.md` (*Hand choice & Farkle*, *Replacement vs.
 arrangement*, *The last dice are played out*), `scripts/dice/CLAUDE.md`, `test/CLAUDE.md`.
 Gestorbenes wird gestrichen, nicht als Geschichte angehängt.
+Erledigt (2026-12-05): Wurzel *Der VORRAT spielt in BLÖCKEN* (neu, samt Ansage, Tausch und
+Kran), *Der LADESTREIFEN* (Schale, Reiter); core *Replacement vs. arrangement*, *Hand choice &
+Farkle*, *A hand is a block*, Labor; table Schluck, Ablage, Warteschlange, Rundenende; dice
+`slot_slide`/`seat_now`; ui Raster-Tausch. `test/CLAUDE.md` nannte nichts davon.
 
 ## 5. Offene Stellschrauben (Vorschlag gesetzt, Spieler kann drehen)
 - **Neuwürfe je Hand**: unbegrenzt. Alternative, falls die Simulation zu leicht ausfällt: zwei.
