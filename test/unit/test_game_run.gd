@@ -657,16 +657,16 @@ func test_advance_round_increments_number_and_goal():
 	run.advance_round()
 	run.advance_round()
 	assert_eq(run.round_number, 3)
-	# 150 × 1,1 × 1,1 = 181,5 -> abgerundet auf 180.
-	assert_eq(run.round_goal, 180)
-	assert_almost_eq(run.blind_value, 181.5, 0.001, "der Akkumulator bleibt exakt")
+	# 225 × 1,15 × 1,15 = 297,5625 -> abgerundet auf 295.
+	assert_eq(run.round_goal, 295)
+	assert_almost_eq(run.blind_value, 297.5625, 0.001, "der Akkumulator bleibt exakt")
 
 func test_blind_growth_climbs_five_points_per_block():
-	assert_almost_eq(GameRun.blind_growth(2), 0.10, 0.0001)
-	assert_almost_eq(GameRun.blind_growth(6), 0.10, 0.0001, "die Boss-Runde gehört zum Block")
-	assert_almost_eq(GameRun.blind_growth(7), 0.15, 0.0001)
-	assert_almost_eq(GameRun.blind_growth(13), 0.20, 0.0001)
-	assert_almost_eq(GameRun.blind_growth(19), 0.25, 0.0001)
+	assert_almost_eq(GameRun.blind_growth(2), 0.15, 0.0001)
+	assert_almost_eq(GameRun.blind_growth(6), 0.15, 0.0001, "die Boss-Runde gehört zum Block")
+	assert_almost_eq(GameRun.blind_growth(7), 0.20, 0.0001)
+	assert_almost_eq(GameRun.blind_growth(13), 0.25, 0.0001)
+	assert_almost_eq(GameRun.blind_growth(19), 0.30, 0.0001)
 
 func test_the_goal_floors_to_multiples_of_5():
 	assert_eq(GameRun.floor_to_blind(663.0), 660)
@@ -678,14 +678,14 @@ func test_advance_round_follows_the_curve_across_a_block_edge():
 	for i in 6:
 		run.advance_round()
 	assert_eq(run.round_number, 7)
-	var expected := 150.0 * pow(1.1, 5) * 1.15
+	var expected := 225.0 * pow(1.15, 5) * 1.2
 	assert_almost_eq(run.blind_value, expected, 0.001)
 	assert_eq(run.round_goal, GameRun.floor_to_blind(expected))
 
 func test_projected_blind_reads_the_curve_ahead():
-	assert_eq(run.projected_blind(1), 150)
-	assert_eq(run.projected_blind(3), 180)
-	assert_eq(run.projected_blind(7), GameRun.floor_to_blind(150.0 * pow(1.1, 5) * 1.15))
+	assert_eq(run.projected_blind(1), 225)
+	assert_eq(run.projected_blind(3), 295)
+	assert_eq(run.projected_blind(7), GameRun.floor_to_blind(225.0 * pow(1.15, 5) * 1.2))
 
 func test_advance_round_remembers_the_played_blind_and_adds_luck():
 	_sign([DealClause.HIGH_EXPECTATIONS])
@@ -1360,24 +1360,24 @@ func test_calibration_lowers_the_offer_preview():
 	run.route_offers = [{GameRun.CARD_TIER: DealClause.Tier.TWO, GameRun.CARD_BOSS: false,
 		GameRun.CARD_TREAT: false, GameRun.CARD_BONUS: [DealClause.CALIBRATION] as Array[String],
 		GameRun.CARD_MALUS: [] as Array[String]}]
-	assert_eq(run.blind_after_offer(0), 135, "die Eichung rechnet als Runden-Faktor mit")
+	assert_eq(run.blind_after_offer(0), roundi(225.0 * 0.9), "die Eichung rechnet als Runden-Faktor mit")
 
 # --- Klausel-Wirkungen -------------------------------------------------------------
 
 func test_blind_raises_lift_only_their_round():
 	_sign([DealClause.USURY_CLAUSE])
-	assert_almost_eq(run.blind_value, 150.0, 0.001, "der Akkumulator bleibt")
-	assert_eq(run.effective_goal(), 225, "+50 % in dieser Runde")
+	assert_almost_eq(run.blind_value, 225.0, 0.001, "der Akkumulator bleibt")
+	assert_eq(run.effective_goal(), roundi(225.0 * 1.5), "+50 % in dieser Runde")
 	assert_eq(run.stage_size(1), run.effective_goal(), "der Balken zieht mit")
 	run.advance_round()
-	assert_almost_eq(run.blind_value, 150.0 * 1.1, 0.001, "die nächste Runde kennt ihn nicht")
+	assert_almost_eq(run.blind_value, 225.0 * 1.15, 0.001, "die nächste Runde kennt ihn nicht")
 	assert_eq(run.effective_goal(), run.round_goal)
 
 func test_each_raise_lifts_by_its_own_percentage():
 	for clause_id: String in GameRun.BLIND_RAISE:
 		var fresh := GameRun.new_run()
 		fresh.sign_clauses([clause_id] as Array[String])
-		assert_eq(fresh.effective_goal(), roundi(150.0 * (1.0 + float(GameRun.BLIND_RAISE[clause_id]))), clause_id)
+		assert_eq(fresh.effective_goal(), roundi(225.0 * (1.0 + float(GameRun.BLIND_RAISE[clause_id]))), clause_id)
 	assert_almost_eq(float(GameRun.BLIND_RAISE[DealClause.QUOTA_SURCHARGE]), 0.10, 0.0001)
 	assert_almost_eq(float(GameRun.BLIND_RAISE[DealClause.QUOTA_SURCHARGE_II]), 0.20, 0.0001)
 	assert_almost_eq(float(GameRun.BLIND_RAISE[DealClause.QUOTA_SHOCK]), 0.35, 0.0001)
@@ -1385,21 +1385,21 @@ func test_each_raise_lifts_by_its_own_percentage():
 
 func test_calibration_lowers_only_its_rounds_blind():
 	_sign([DealClause.CALIBRATION])
-	assert_almost_eq(run.blind_value, 150.0, 0.001, "der Akkumulator bleibt")
-	assert_eq(run.effective_goal(), 135, "−10 % in dieser Runde")
+	assert_almost_eq(run.blind_value, 225.0, 0.001, "der Akkumulator bleibt")
+	assert_eq(run.effective_goal(), roundi(225.0 * 0.9), "−10 % in dieser Runde")
 	run.advance_round()
 	assert_eq(run.effective_goal(), run.round_goal, "die nächste Runde kennt sie nicht")
 
 func test_signing_lifts_the_current_station_only():
 	_sign([DealClause.QUOTA_SURCHARGE_II], 1)
-	assert_eq(run.roadmap_goal(1), 180)
-	assert_eq(run.roadmap_goal(3), GameRun.floor_to_blind(150.0 * 1.1 * 1.1))
+	assert_eq(run.roadmap_goal(1), 270)
+	assert_eq(run.roadmap_goal(3), GameRun.floor_to_blind(225.0 * 1.15 * 1.15))
 
 func test_high_expectations_stays_round_scoped():
 	_sign([DealClause.HIGH_EXPECTATIONS], 2)
 	var goal := run.round_goal
 	assert_eq(run.effective_goal(), roundi(goal * 6.0))
-	assert_almost_eq(run.blind_value, 150.0, 0.001, "der Akkumulator bleibt")
+	assert_almost_eq(run.blind_value, 225.0, 0.001, "der Akkumulator bleibt")
 	run.advance_round()
 	assert_eq(run.effective_goal(), run.round_goal, "nächste Runde ist der Aufschlag fort")
 

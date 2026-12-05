@@ -38,9 +38,9 @@ const PROJECTOR_PRICE_STEP := 5
 const SECRET_PROJECTOR_CHANCE := 0.15
 ## Statisch, damit Tests die Auslage festhalten können.
 static var secret_projector_chance := SECRET_PROJECTOR_CHANCE
-const BASE_GOAL := 150
+const BASE_GOAL := 225
 ## Blind-Kurve: Wachstum je Runde = BLIND_GROWTH_BASE + BLIND_GROWTH_STEP × Block.
-const BLIND_GROWTH_BASE := 0.10
+const BLIND_GROWTH_BASE := 0.15
 const BLIND_GROWTH_STEP := 0.05
 ## Gerundet wird nur das Ziel (abwärts auf Vielfache davon), nie der Akkumulator.
 const BLIND_ROUNDING := 5

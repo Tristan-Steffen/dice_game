@@ -311,3 +311,21 @@ Blöcken.
 OFFEN: Ansage und Block-Tausch sind nur über die Probe am echten Tisch geprüft (kein Test parst
 `scene_root`), der Block-Tausch dort nur als Buchung, nicht als Maus-Geste. Im RASTER gibt es
 keinen Block-Tausch. Die Zeile nennt nach einer Ansage weiter die höchste liegende Punktzahl.
+
+### Blind-Kurve nachgezogen (2026-12-05)
+Ziel: dieselbe Reichweite wie vor den Blöcken (Bot `gierig`, Seeds 1–24, Höchstrunde 18).
+Läufe in `E:/Generated Images/Fumble/balance_sim/blind_2026-12-05/`.
+
+| Start · Wachstum | Runde Mittel / Median | bis Höchstrunde | Punkte/Blind R1 |
+|---|---|---|---|
+| vor den Blöcken: 150 · 10 % + 5 % | 12,2 / 14 | 7 | 3,8 |
+| Blöcke, alte Kurve: 150 · 10 % + 5 % | 16,8 / 18 | 20 | 5,75 |
+| 225 · 10 % + 5 % | 13,8 / 18 | 13 | 3,83 |
+| 225 · 10 % + 7 % | 13,6 / 17 | 10 | 3,83 |
+| 225 · 13 % + 5 % | 13,1 / 17 | 8 | 3,83 |
+| 225 · 13 % + 7 % | 13,0 / 17 | 7 | 3,83 |
+| **225 · 15 % + 5 %** (gewählt) | 12,7 / 16,5 | 7 | 3,83 |
+
+Der Start allein stellt Runde 1 wieder her, das Spätspiel blieb zu leicht; ein steileres
+Grundwachstum greift stärker als ein steilerer Block-Zuschlag. Der Bot sortiert keine Blöcke und
+sagt nichts an — ein Spieler holt mehr heraus, die Kurve ist also für ihn eher etwas milder.

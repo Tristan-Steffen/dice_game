@@ -38,11 +38,11 @@ func test_block_fumbles_reset_at_the_block_edge_only() -> void:
 func test_bad_streak_raises_only_its_rounds_blind_per_fumble() -> void:
 	run.sign_clauses(_ids([DealClause.BAD_STREAK]))
 	_fumble(2)
-	assert_almost_eq(run.blind_value, 150.0, 0.001, "der Akkumulator bleibt")
-	assert_eq(run.effective_goal(), roundi(150.0 * 1.05 * 1.05))
+	assert_almost_eq(run.blind_value, 225.0, 0.001, "der Akkumulator bleibt")
+	assert_eq(run.effective_goal(), roundi(225.0 * 1.05 * 1.05))
 	run.advance_round()
 	_fumble()
-	assert_almost_eq(run.blind_value, 150.0 * 1.1, 0.001)
+	assert_almost_eq(run.blind_value, 225.0 * 1.15, 0.001)
 	assert_eq(run.effective_goal(), run.round_goal, "nur in ihrer Runde")
 
 func test_penalty_fee_picks_a_charm_to_destroy() -> void:
@@ -88,7 +88,7 @@ func test_gallows_reprieve_lowers_only_this_rounds_blind() -> void:
 	var goal := run.effective_goal()
 	_fumble(2)
 	assert_eq(run.effective_goal(), roundi(goal * 0.97 * 0.97))
-	assert_almost_eq(run.blind_value, 150.0, 0.001, "der Akkumulator bleibt")
+	assert_almost_eq(run.blind_value, 225.0, 0.001, "der Akkumulator bleibt")
 	assert_eq(run.stage_size(1), run.effective_goal(), "der Balken zieht mit")
 
 func test_black_cat_discounts_two_percent_per_fumble_capped() -> void:

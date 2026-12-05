@@ -120,16 +120,16 @@ func _strip_blinds(run: GameRun) -> Array[int]:
 	return blinds
 
 func test_the_strip_starts_at_round_one() -> void:
-	var run := _run()  # Runde 1, Ziel 150
-	# 150, 165, 181,5, 199,65, 219,6, 241,6 -> abgerundet auf Vielfache von 5.
-	assert_eq(_strip_blinds(run), [150, 165, 180, 195, 215, 240] as Array[int])
+	var run := _run()  # Runde 1, Ziel 225
+	# 225, 258,75, 297,6, 342,2, 393,5, 452,5 -> abgerundet auf Vielfache von 5.
+	assert_eq(_strip_blinds(run), [225, 255, 295, 340, 390, 450] as Array[int])
 	assert_eq(String(run.block_strip_state()["stops"][0]["state"]), GameRun.STOP_NOW)
 
 func test_the_strip_stays_fixed_while_the_position_advances() -> void:
 	var run := _run()
 	run.advance_round()
 	run.advance_round()
-	assert_eq(_strip_blinds(run), [150, 165, 180, 195, 215, 240] as Array[int],
+	assert_eq(_strip_blinds(run), [225, 255, 295, 340, 390, 450] as Array[int],
 		"derselbe Block wie in Runde 1")
 	assert_eq(String(run.block_strip_state()["stops"][2]["state"]), GameRun.STOP_NOW)
 

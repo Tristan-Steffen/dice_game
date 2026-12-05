@@ -297,7 +297,7 @@ static func _build_concepts() -> void:
 		"Die gewertete Hand eines Wurfs: Pasch, Straße, Full House und Verwandte. Was physisch liegt, gewinnt - die höchste Kategorie zählt, nie die punktreichste. Jede Kombination steht als Chip auf dem Filz und trägt drei Steckplätze für Module.",
 		CAT_BEGRIFFE)
 	_add(QUOTA, "Blind",
-		"Die Punktzahl, die eine Runde besteht. Er startet bei 150 und wächst je Runde um 10 % im ersten Block, um 15 % im zweiten, 20 % im dritten und so fort; gezeigt wird er abgerundet auf volle 5. Verträge heben oder senken ihn DAUERHAFT, jede sechste Runde ist eine Boss-Runde. Was über das Ziel hinausgeht, füllt die Überladungs-Stufen.",
+		"Die Punktzahl, die eine Runde besteht. Er startet bei 225 und wächst je Runde um 15 % im ersten Block, um 20 % im zweiten, 25 % im dritten und so fort; gezeigt wird er abgerundet auf volle 5. Verträge heben oder senken ihn nur in ihrer Runde, jede sechste Runde ist eine Boss-Runde. Was über das Ziel hinausgeht, füllt die Überladungs-Stufen.",
 		CAT_BEGRIFFE)
 	_add(UEBERLADUNG, "Überladung",
 		"Die Stufen über dem Blind: jede volle Stufe über dem Rundenziel prägt bei der Auszahlung eine Energie in den Energie-Ring; was nicht mehr in den Speicher passt, verfällt. Der Rahmen fasst fünf Stufen - nur Klauseln bewegen ihn.",
