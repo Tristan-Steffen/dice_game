@@ -1,6 +1,6 @@
 extends GutTest
 ## Die ANSAGE am Kombinations-Chip: was in der Grube liegt, steht mit Punkten oben rechts,
-## was ein Neuwurf erreichen müßte, als ZIEL.
+## was höher steht, leuchtet ohne Text.
 
 func _chip() -> ComboChipView:
 	var chip := ComboChipView.new()
@@ -26,12 +26,11 @@ func test_eine_liegende_kombination_nennt_ihre_punkte() -> void:
 	assert_eq(_state(chip).text, "480", "die beste ebenso")
 	assert_eq(_state(chip).modulate, ComboChipView.OPTION_COLORS[ComboChipView.Option.BEST])
 
-func test_ein_neuwurf_ziel_heisst_ziel() -> void:
+func test_ein_hoeherer_chip_leuchtet_ohne_text() -> void:
 	var chip := _chip()
-	chip.set_option(ComboChipView.Option.GOAL)
-	assert_eq(chip.option_text(), "ZIEL")
-	assert_eq(_state(chip).text, "ZIEL")
-	assert_eq(_state(chip).modulate, ComboChipView.OPTION_COLORS[ComboChipView.Option.GOAL])
+	chip.set_option(ComboChipView.Option.HIGHER)
+	assert_eq(chip.option_text(), "")
+	assert_eq(_state(chip).text, "")
 
 func test_die_drossel_gewinnt_gegen_die_ansage() -> void:
 	var chip := _chip()
@@ -43,7 +42,7 @@ func test_die_drossel_gewinnt_gegen_die_ansage() -> void:
 
 func test_die_ansage_faellt_zurueck() -> void:
 	var chip := _chip()
-	chip.set_option(ComboChipView.Option.GOAL)
+	chip.set_option(ComboChipView.Option.HIGHER)
 	chip.set_option(ComboChipView.Option.OFF)
 	assert_eq(_state(chip).text, "")
 	assert_eq(chip.option(), ComboChipView.Option.OFF)
@@ -51,5 +50,5 @@ func test_die_ansage_faellt_zurueck() -> void:
 func test_die_drei_zustaende_haben_drei_farben() -> void:
 	var colors := ComboChipView.OPTION_COLORS
 	assert_ne(colors[ComboChipView.Option.POSSIBLE], colors[ComboChipView.Option.BEST])
-	assert_ne(colors[ComboChipView.Option.BEST], colors[ComboChipView.Option.GOAL])
-	assert_ne(colors[ComboChipView.Option.POSSIBLE], colors[ComboChipView.Option.GOAL])
+	assert_ne(colors[ComboChipView.Option.BEST], colors[ComboChipView.Option.HIGHER])
+	assert_ne(colors[ComboChipView.Option.POSSIBLE], colors[ComboChipView.Option.HIGHER])

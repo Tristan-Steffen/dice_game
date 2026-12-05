@@ -166,12 +166,12 @@ var _mult := 1
 var _spotlit := false
 var _spotlight_phase := 0.0
 var _throttled := false
-## Was die liegende Grube für diesen Chip bedeutet: liegt, ist gewählt, wäre eine Verbesserung.
-enum Option { OFF, POSSIBLE, BEST, GOAL }
+## Was die liegende Grube für diesen Chip bedeutet: liegt, ist gewählt, steht höher (ein Neuwurf hierher ist sicher).
+enum Option { OFF, POSSIBLE, BEST, HIGHER }
 const OPTION_COLORS := {
 	Option.POSSIBLE: Color("#00ffff"),
 	Option.BEST: Color(1.0, 0.81, 0.07),
-	Option.GOAL: Color(0.5, 1.0, 0.6),
+	Option.HIGHER: Color(0.5, 1.0, 0.6),
 }
 const OPTION_ENERGY := 1.5
 var _option := Option.OFF
@@ -523,13 +523,11 @@ func set_option(state: Option, score := 0) -> void:
 func option() -> Option:
 	return _option
 
-## Die Marke oben rechts: die Punkte, die hier liegen, oder das Ziel eines Neuwurfs.
+## Die Marke oben rechts: die Punkte, die hier liegen; ein höherer Chip spricht nur durch sein Band.
 func option_text() -> String:
 	match _option:
 		Option.POSSIBLE, Option.BEST:
 			return str(_option_score)
-		Option.GOAL:
-			return "ZIEL"
 	return ""
 
 ## Rampenlicht an/aus: läuft nur, solange der Chip im Licht steht.
@@ -563,7 +561,7 @@ func _apply_materials() -> void:
 	if _spotlit:
 		color = SPOTLIGHT_COLOR
 		energy = SPOTLIGHT_BASE + SPOTLIGHT_SWING * (0.5 + 0.5 * sin(_spotlight_phase))
-	if _option == Option.POSSIBLE or _option == Option.GOAL:
+	if _option == Option.POSSIBLE or _option == Option.HIGHER:
 		color = OPTION_COLORS[_option]
 		energy = OPTION_ENERGY
 	if _throttled:  # Drossel schlägt alles - der Chip ist aus

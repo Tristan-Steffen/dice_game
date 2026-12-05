@@ -15309,7 +15309,7 @@ func _pit_options() -> Array[Dictionary]:
 	return options
 
 ## Der EINE Abgleich der Ansage: je Chip, ob seine Kombination liegt (samt Punkten), gewählt
-## ist oder das Ziel eines Neuwurfs wäre - und die Zeile, was ein Neuwurf schlagen muß.
+## ist oder höher steht - und die Zeile, was ein Neuwurf schlagen muß.
 func _sync_combo_options() -> void:
 	_pit_option_cache = _pit_options()
 	var best_rank := DiceScoring.HAND_PRIORITY.size()
@@ -15325,17 +15325,18 @@ func _sync_combo_options() -> void:
 			var state := ComboChipView.Option.BEST if key == highlighted_combo_key 				else ComboChipView.Option.POSSIBLE
 			chip.set_option(state, int(by_key[key]["score"]))
 		elif live and DiceScoring.hand_rank(key) < best_rank:
-			chip.set_option(ComboChipView.Option.GOAL)
+			chip.set_option(ComboChipView.Option.HIGHER)
 		else:
 			chip.set_option(ComboChipView.Option.OFF)
 	if live:
-		hand_label.text = reroll_line(DiceScoring.top_score(_pit_option_cache))
+		var top: Dictionary = _pit_option_cache[0] if not _pit_option_cache.is_empty() else {}
+		hand_label.text = reroll_line(String(top.get("label", "")), int(top.get("score", 0)))
 
-## Was ein Neuwurf schlagen muß (points = die beste liegende Wertung).
-static func reroll_line(points: int) -> String:
-	if points <= 0:
+## Was ein Neuwurf schlagen muß: die ranghöchste liegende Kombination (label) und ihre Punkte.
+static func reroll_line(label: String, points: int) -> String:
+	if label == "" or points <= 0:
 		return "Neuwurf: jede Kombination zählt."
-	return "Neuwurf: eine höhere Kombination oder mehr als %s Punkte – sonst Fumble." % BigNumber.short(points)
+	return "Neuwurf: eine höhere Kombination oder %s über %s – sonst Fumble." % [label, BigNumber.short(points)]
 
 ## Ein Klick auf einen Chip, dessen Kombination liegt, SAGT sie AN: die Auswahl wird ihre
 ## beteiligten Würfel. Gilt an Gruben- und Kombinationen-Station.
