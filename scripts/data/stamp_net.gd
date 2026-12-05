@@ -13,7 +13,7 @@ const FACES := 6
 
 ## Zell-Sorten - "kind" entscheidet, welche weiteren Felder eine Zelle trägt.
 const KIND_VALUE := "value"        # {"value": int}
-const KIND_FACTOR := "factor"      # {"value": int} - vervielfacht die aufgelaufenen Zahl-Boni
+const KIND_FACTOR := "factor"      # {"value": int} - vervielfacht die ganze Seite (Augen samt Summe)
 const KIND_MATERIAL := "material"  # {"id": DieMaterial-id}
 const KIND_RUNE := "rune"          # {"id": Rune-id}
 const KIND_OPERATOR := "operator"  # {"id": OP_*}
@@ -37,7 +37,7 @@ const OPERATOR_IDS := [OP_DOUBLER, OP_MIRROR, OP_COLLECTOR]
 
 const OPERATORS := {
 	OP_DOUBLER: {"name": "Verdoppler", "glyph": "×2", "price": 12,
-		"effect": "Verdoppelt die aufgelaufene Summe dieser Seite"},
+		"effect": "Verdoppelt diese Seite - Augen des Würfels samt bisherigen Boni"},
 	OP_MIRROR: {"name": "Spiegel", "glyph": "⇄", "price": 11,
 		"effect": "Kopiert die Summe dieser Seite auf die Gegenseite"},
 	OP_COLLECTOR: {"name": "Sammler", "glyph": "◉", "price": 14,
@@ -344,7 +344,7 @@ static func cell_hint(cell: Dictionary) -> String:
 			return "Zahl: +%d auf diese Seite" % int(cell.get("value", 0))
 		KIND_FACTOR:
 			var factor := factor_glyph(int(cell.get("value", 0)))
-			return "Multiplikator: %s auf die bisher aufgelaufenen Zahl-Boni dieser Seite" % factor
+			return "Multiplikator: %s auf die ganze Seite - Augen des Würfels samt bisherigen Boni" % factor
 		KIND_MATERIAL:
 			return DieMaterial.face_hint(String(cell.get("id", "")))
 		KIND_RUNE:

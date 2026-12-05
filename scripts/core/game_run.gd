@@ -588,9 +588,9 @@ func shop_special_chance() -> float:
 
 ## Chance, daß eine Zahlen-Karte im Regal als MULTIPLIKATOR-NETZ ausliegt: selten am
 ## Anfang, mit jeder Fortschrittsstufe häufiger.
-const MULTIPLIER_CHANCE_BASE := 0.04
-const MULTIPLIER_CHANCE_STEP := 0.02
-const MULTIPLIER_CHANCE_CAP := 0.25
+const MULTIPLIER_CHANCE_BASE := 0.02
+const MULTIPLIER_CHANCE_STEP := 0.01
+const MULTIPLIER_CHANCE_CAP := 0.12
 
 func shop_multiplier_chance() -> float:
 	return multiplier_chance_at(shop_tier())

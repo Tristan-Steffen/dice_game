@@ -625,7 +625,7 @@ func test_without_a_target_there_is_nothing_to_preview() -> void:
 	assert_true(view.preview().is_empty(), "ohne Zielwürfel keine Rechnung")
 
 ## Die REIHENFOLGE ist die Entscheidung: derselbe Satz Karten, andere Ordnung,
-## anderes Ergebnis - der Verdoppler rechnet auf der aufgelaufenen Summe.
+## anderes Ergebnis - der Verdoppler nimmt nur mit, was vor ihm liegt.
 func test_the_order_of_the_row_changes_the_result() -> void:
 	var value := _valued_pack(0, 3)
 	var doubler := run.grant_pack(Pack.operator_pack(StampNet.OP_DOUBLER))
@@ -635,10 +635,10 @@ func test_the_order_of_the_row_changes_the_result() -> void:
 	view.slot_pack(doubler.pack_uid)
 	view.choose_index(0)
 	await wait_frames(2)
-	assert_eq(int(view.preview()["bonus"][0]), 6, "Wert, dann Verdoppler")
+	assert_eq(int(view.preview()["bonus"][0]), 7, "Wert, dann Verdoppler: (1 + 3) × 2 − 1")
 	view.move_slot(1, 0)
 	await wait_frames(2)
-	assert_eq(int(view.preview()["bonus"][0]), 3, "Verdoppler zuerst verdoppelt nichts")
+	assert_eq(int(view.preview()["bonus"][0]), 4, "Verdoppler zuerst verdoppelt nur die Augen")
 
 # --- Der GRIFF trägt den Zähler ---------------------------------------------------
 

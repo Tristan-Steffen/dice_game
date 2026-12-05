@@ -32,20 +32,19 @@ func test_value_cells_add_up_across_the_series() -> void:
 	assert_eq(int(out["bonus"][0]), 5)
 	assert_eq(int(out["faces_after"][0]), 6, "1 + 5")
 
-## Der Verdoppler rechnet auf der SUMME, nie auf dem Seitenwert - sonst wäre ×2
-## auf einer 6er-Seite sofort absurd.
-func test_the_doubler_works_on_the_running_sum_not_on_the_face() -> void:
+## Spieler-Entscheid 2026-12-05: der Verdoppler nimmt die Augen des Würfels mit.
+func test_the_doubler_doubles_the_whole_face() -> void:
 	var out := _resolve([_net({5: StampNet.value_cell(3)}),
 		_net({5: StampNet.operator_cell(StampNet.OP_DOUBLER)})], _die())
-	assert_eq(int(out["bonus"][5]), 6, "3 × 2")
-	assert_eq(int(out["faces_after"][5]), 12, "6 + 6, nie 6 × 2 + 3")
+	assert_eq(int(out["bonus"][5]), 12, "(6 + 3) × 2 − 6")
+	assert_eq(int(out["faces_after"][5]), 18, "(6 + 3) × 2")
 
 ## Position IST Macht: derselbe Verdoppler früh ist wertlos, spät ist er alles.
 func test_position_decides_the_doublers_power() -> void:
 	var doubler := _net({0: StampNet.operator_cell(StampNet.OP_DOUBLER)})
 	var value := _net({0: StampNet.value_cell(4)})
-	assert_eq(int(_resolve([doubler, value], _die())["bonus"][0]), 4, "früh: 0 × 2 + 4")
-	assert_eq(int(_resolve([value, doubler], _die())["bonus"][0]), 8, "spät: 4 × 2")
+	assert_eq(int(_resolve([doubler, value], null)["bonus"][0]), 4, "früh: 0 × 2 + 4")
+	assert_eq(int(_resolve([value, doubler], null)["bonus"][0]), 8, "spät: 4 × 2")
 
 func test_the_mirror_copies_the_sum_to_the_opposite_face() -> void:
 	var out := _resolve([_net({1: StampNet.value_cell(5)}),
@@ -68,8 +67,8 @@ func test_collector_before_doubler_is_the_jackpot() -> void:
 		2: StampNet.value_cell(3)})
 	var collector := _net({0: StampNet.operator_cell(StampNet.OP_COLLECTOR)})
 	var doubler := _net({0: StampNet.operator_cell(StampNet.OP_DOUBLER)})
-	assert_eq(int(_resolve([values, collector, doubler], _die())["bonus"][0]), 18)
-	assert_eq(int(_resolve([values, doubler, collector], _die())["bonus"][0]), 12,
+	assert_eq(int(_resolve([values, collector, doubler], null)["bonus"][0]), 18)
+	assert_eq(int(_resolve([values, doubler, collector], null)["bonus"][0]), 12,
 		"erst verdoppeln zieht nur die eine Zelle hoch")
 
 # --- Der Material-Kanal -------------------------------------------------------------
@@ -238,9 +237,9 @@ func test_pointer_before_or_after_the_doubler_differs() -> void:
 	var doubler := _net({0: StampNet.operator_cell(StampNet.OP_DOUBLER)})
 	var early := _resolve([value, _pointer(0, 1), doubler], _die())
 	assert_eq(int(early["faces_after"][1]), 4)
-	assert_eq(int(early["bonus"][0]), 6)
+	assert_eq(int(early["bonus"][0]), 7, "(1 + 3) × 2 − 1")
 	var late := _resolve([value, doubler, _pointer(0, 1)], _die())
-	assert_eq(int(late["faces_after"][1]), 7)
+	assert_eq(int(late["faces_after"][1]), 8)
 
 ## Innerhalb EINER Karte keine Ketten: B→C kopiert den alten Stand von B.
 func test_pointers_of_one_card_read_the_state_before_the_card() -> void:
@@ -274,25 +273,33 @@ func test_a_pointer_cannot_be_compressed() -> void:
 ## Zuschlag wäre vom Verdoppler mitverdoppelt worden.
 func test_the_propellant_lifts_every_filled_number_cell_once() -> void:
 	var out := _resolve([_net({0: StampNet.value_cell(2), 1: StampNet.value_cell(1)}),
-		_net({0: StampNet.operator_cell(StampNet.OP_DOUBLER)})], _die(),
+		_net({0: StampNet.operator_cell(StampNet.OP_DOUBLER)})], null,
 		{"propellant": 1})
 	assert_eq(int(out["bonus"][0]), 5, "2 × 2, dann +1")
 	assert_eq(int(out["bonus"][1]), 2)
 	assert_eq(int(out["bonus"][2]), 0, "leere Zellen bleiben leer")
 
 func test_a_factor_cell_multiplies_the_accumulated_sum_of_its_face() -> void:
+	# ohne Würfel ist die Seite nur ihre Summe
 	var out := _resolve([_net({0: StampNet.value_cell(2), 1: StampNet.value_cell(1)}),
 		_net({0: StampNet.factor_cell(3), 2: StampNet.factor_cell(3)}),
-		_net({0: StampNet.value_cell(1)})], _die())
+		_net({0: StampNet.value_cell(1)})], null)
 	assert_eq(int(out["bonus"][0]), 7, "2 × 3, dann +1")
 	assert_eq(int(out["bonus"][1]), 1, "ohne Faktor-Zelle unberührt")
 	assert_eq(int(out["bonus"][2]), 0, "nichts aufgelaufen, nichts vervielfacht")
 	assert_eq(int(out["factors"][2]), 3, "die Anzeige kennt den Faktor trotzdem")
 	assert_eq(int(out["factors"][1]), 1)
 
+## Spieler-Entscheid 2026-12-05: der Faktor nimmt die Augen des Würfels mit.
+func test_a_factor_cell_multiplies_the_whole_face() -> void:
+	var out := _resolve([_net({0: StampNet.value_cell(2)}),
+		_net({0: StampNet.factor_cell(2)})], _die([10, 2, 3, 4, 5, 6]))
+	assert_eq(int(out["faces_after"][0]), 24, "(10 + 2) × 2")
+	assert_eq(int(out["bonus"][0]), 14)
+
 func test_the_propellant_comes_after_the_factor() -> void:
 	var out := _resolve([_net({0: StampNet.value_cell(2)}),
-		_net({0: StampNet.factor_cell(4)})], _die(), {"propellant": 1})
+		_net({0: StampNet.factor_cell(4)})], null, {"propellant": 1})
 	assert_eq(int(out["bonus"][0]), 9, "2 × 4, dann +1")
 
 # --- DIE VERDICHTUNG --------------------------------------------------------------
@@ -324,8 +331,8 @@ func test_zwei_multiplikatoren_addieren_sich_beim_verdichten() -> void:
 func test_die_reihenfolge_entscheidet_beim_praegen_aber_nicht_beim_verdichten() -> void:
 	var value := _net({0: StampNet.value_cell(5)})
 	var factor := _net({0: StampNet.factor_cell(4)})
-	assert_eq(int(_resolve([value, factor], _die())["bonus"][0]), 20, "prägen: 5 × 4")
-	assert_eq(int(_resolve([factor, value], _die())["bonus"][0]), 5, "prägen: 0 × 4 + 5")
+	assert_eq(int(_resolve([value, factor], null)["bonus"][0]), 20, "prägen: 5 × 4")
+	assert_eq(int(_resolve([factor, value], null)["bonus"][0]), 5, "prägen: 0 × 4 + 5")
 	var a: Dictionary = StampNet.cell_at(SeriesResolver.compress([value, factor])["net"], 0)
 	var b: Dictionary = StampNet.cell_at(SeriesResolver.compress([factor, value])["net"], 0)
 	assert_eq(a, b, "verdichten: dieselbe Karte, wie man sie auch stapelt")
@@ -388,8 +395,9 @@ func test_verdichten_laesst_leere_seiten_leer() -> void:
 ## liest - und es laeuft durch dieselben Kanalregeln wie jede andere Zelle.
 func test_eine_verdichtete_zelle_praegt_affin() -> void:
 	var packed := _net({0: StampNet.compound_cell(4, 9)})
-	assert_eq(int(_resolve([packed], _die())["bonus"][0]), 9, "0 × 4 + 9")
-	var out := _resolve([_net({0: StampNet.value_cell(5)}), packed], _die())
+	assert_eq(int(_resolve([packed], null)["bonus"][0]), 9, "0 × 4 + 9")
+	assert_eq(int(_resolve([packed], _die())["faces_after"][0]), 13, "Augen 1 × 4 + 9")
+	var out := _resolve([_net({0: StampNet.value_cell(5)}), packed], null)
 	assert_eq(int(out["bonus"][0]), 29, "5 × 4 + 9")
 	assert_eq(int(out["factors"][0]), 4, "und die Anzeige kennt den Faktor")
 

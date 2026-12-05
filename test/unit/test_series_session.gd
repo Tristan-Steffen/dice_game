@@ -166,8 +166,8 @@ func test_the_order_of_the_uids_is_the_order_of_the_series() -> void:
 	var doubler := _card({0: StampNet.operator_cell(StampNet.OP_DOUBLER)})
 	var late := run.resolve_series(_uids([value, doubler]), _die())
 	var early := run.resolve_series(_uids([doubler, value]), _die())
-	assert_eq(int(late["bonus"][0]), 8)
-	assert_eq(int(early["bonus"][0]), 4)
+	assert_eq(int(late["bonus"][0]), 9, "(1 + 4) × 2 − 1")
+	assert_eq(int(early["bonus"][0]), 5, "1 × 2 − 1 + 4")
 
 func test_the_series_stops_at_the_slot_count() -> void:
 	var cards: Array[Pack] = []
@@ -235,21 +235,21 @@ func test_the_propellant_lifts_every_filled_number_cell() -> void:
 
 # --- Die KÜHL-Karten: sie wirken nach der Hitze des Prägens -------------------
 
-func test_a_multiplier_scales_only_the_upgrades_before_it() -> void:
+func test_a_multiplier_scales_the_face_with_the_upgrades_before_it() -> void:
 	var value := _card({0: StampNet.value_cell(3)})
 	var times := _card({0: StampNet.factor_cell(4)})
 	var die := _die()
 	var base: int = die.faces[0]
 	run.apply_series(_uids([value, times]), die, _rng(1))
-	assert_eq(int(die.faces[0]), base + 12, "die Grundzahl bleibt, der Bonus wird ×4")
+	assert_eq(int(die.faces[0]), (base + 3) * 4, "Augen samt Bonus werden ×4")
 
-func test_a_multiplier_before_the_upgrade_multiplies_nothing() -> void:
+func test_a_multiplier_before_the_upgrade_multiplies_only_the_base() -> void:
 	var times := _card({0: StampNet.factor_cell(4)})
 	var value := _card({0: StampNet.value_cell(3)})
 	var die := _die()
 	var base: int = die.faces[0]
 	run.apply_series(_uids([times, value]), die, _rng(1))
-	assert_eq(int(die.faces[0]), base + 3)
+	assert_eq(int(die.faces[0]), base * 4 + 3)
 
 ## Eine Serie aus lauter Katalysatoren prägt nicht - sie verstärkt eine Serie,
 ## sie ist keine.

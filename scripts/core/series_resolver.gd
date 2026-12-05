@@ -7,9 +7,9 @@ extends RefCounted
 ## Buchung.
 ##
 ## Gelesen wird strikt LINKS NACH RECHTS, je Seite und je Kanal:
-##  - Zahl:     Wert-Zellen addieren; ein OPERATOR und eine FAKTOR-Zelle rechnen
-##              auf der bis dahin aufgelaufenen SUMME (nie auf dem Seitenwert des
-##              Würfels).
+##  - Zahl:     Wert-Zellen addieren; FAKTOR-Zelle und VERDOPPLER vervielfachen die
+##              ganze Seite (Augen des Würfels samt Summe, Spieler-Entscheid
+##              2026-12-05), Spiegel und Sammler bewegen nur die Summe.
 ##  - Material: Schichtung - die spätere Karte übermalt die frühere; ZWEIMAL
 ##              dasselbe Material auf dieselbe Seite projiziert VEREDELT.
 ##  - Rune:     die spätere gewinnt; ein Duplikat weicht in einen freien Slot aus.
@@ -134,10 +134,11 @@ static func _apply_cell(out: Dictionary, rune_slots_state: Array, die: DieDefini
 		StampNet.KIND_VALUE:
 			bonus[face] += int(cell.get("value", 0))
 		StampNet.KIND_FACTOR:
-			bonus[face] *= int(cell.get("value", 1))
+			var base := _base_of(die, face)
+			bonus[face] = (base + bonus[face]) * int(cell.get("value", 1)) - base
 			factors[face] *= int(cell.get("value", 1))
 		StampNet.KIND_OPERATOR:
-			_apply_operator(bonus, face, String(cell.get("id", "")))
+			_apply_operator(bonus, die, face, String(cell.get("id", "")))
 		StampNet.KIND_MATERIAL:
 			var id := String(cell.get("id", ""))
 			if _material_on(die, materials, face) == id:
@@ -300,10 +301,12 @@ static func is_empty(projection: Dictionary) -> bool:
 
 ## --- Die Operatoren ------------------------------------------------------------
 
-static func _apply_operator(bonus: Array[int], face: int, op_id: String) -> void:
+## Der Verdoppler nimmt wie der Faktor die Augen des Würfels mit (2026-12-05).
+static func _apply_operator(bonus: Array[int], die: DieDefinition, face: int,
+		op_id: String) -> void:
 	match op_id:
 		StampNet.OP_DOUBLER:
-			bonus[face] *= 2
+			bonus[face] = bonus[face] * 2 + _base_of(die, face)
 		StampNet.OP_MIRROR:
 			bonus[DieDefinition.opposite_face(face)] = bonus[face]
 		StampNet.OP_COLLECTOR:

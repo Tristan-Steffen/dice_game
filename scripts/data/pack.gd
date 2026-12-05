@@ -216,10 +216,10 @@ static func number_pack(rng: RandomNumberGenerator = null) -> Pack:
 	return pack
 
 ## Ein Zahlen-Paket, dessen Netz Faktoren trägt: es vervielfacht, was die Serie bis
-## zu ihm aufgetürmt hat - nie die Grundzahl des Würfels.
+## zu ihm aufgetürmt hat, samt der Grundzahl des Würfels.
 static func multiplier_pack(rng: RandomNumberGenerator = null) -> Pack:
 	var pack := _make(TYPE_NUMBER, ENGRAVING_PACK_COUNT, MULTIPLIER_PRICE,
-		"Ein Multiplikator-Netz: vervielfacht auf seinen Seiten die bis dahin aufgelaufenen Zahl-Boni, versiegelt.")
+		"Ein Multiplikator-Netz: vervielfacht seine Seiten samt der bis dahin aufgelaufenen Zahl-Boni, versiegelt.")
 	pack.display_name = MULTIPLIER_NAME
 	pack.stamp_net = StampNet.roll_factor(TIER_NORMAL, rng)
 	return pack
