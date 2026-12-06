@@ -129,12 +129,26 @@ func test_the_coupler_is_a_plus_chip() -> void:
 	assert_eq(labels.size(), 1)
 	assert_eq((labels[0] as Label3D).text, "+")
 
-## Die VORSCHAU ist ein Chip; sie bleibt bei einer Öffnung stehen.
-func test_the_preview_is_a_chip() -> void:
+## Die VORSCHAU ist ein Chip mit eigenem Schreiber; sie fährt mit der Zone.
+func test_the_preview_is_a_chip_that_rides_with_the_zone() -> void:
 	dress.seat(_spec(false), _world, null)
-	assert_not_null(dress.get_node_or_null("Teile/VorschauChip/Gehaeuse"))
+	var rect: Rect2 = _spec(false)["preview"]
+	var holes := DieViewDress.net_holes(DieViewDress.net_origin(rect, CELL), CELL)
+	dress.seat_preview(rect, holes)
+	var chip := dress.get_node_or_null("Vorschauteile/VorschauChip/Gehaeuse")
+	assert_not_null(chip)
+	assert_null(dress.get_node_or_null("Teile/VorschauChip"), "nicht mehr bei den stehenden Teilen")
+	var node := dress.get_node("Vorschauteile")
+	dress.seat_preview(rect, holes)
+	assert_same(dress.get_node("Vorschauteile"), node, "gleiche Meldung baut nicht neu")
+	assert_true(dress.zone_bodies().has(node), "die Vorschau fährt mit")
 	dress.set_zone_shown(false)
-	assert_true((dress.get_node("Teile") as Node3D).visible, "die Vorschau bleibt")
+	assert_false((node as Node3D).visible, "während der Öffnung ist sie fort")
+	var six := holes.duplicate()
+	six.append(Rect2(rect.position, Vector2.ONE * 10.0))
+	dress.seat_preview(rect, six)
+	assert_ne(dress.get_node("Vorschauteile"), node, "andere Fenster bauen neu")
+	assert_false((dress.get_node("Vorschauteile") as Node3D).visible, "und bleiben fort")
 
 ## Die Busse sind Körper; eine Spur leuchtet in ihrer Sortenfarbe. Das letzte Stück des
 ## Ausgangs-Busses fährt mit dem Podest.
@@ -150,14 +164,33 @@ func test_the_buses_are_bodies() -> void:
 			lit = true
 	assert_true(lit, "die gesteckte Sorte leuchtet")
 
-## Während einer Paket-Öffnung fahren Podest und der Schalter des Prägens mit der Zone.
+## Der Stich des Eingangs-Busses vor dem Schacht liegt auf geschlossenem Tisch: er steht,
+## nur der Rest im Schacht fährt mit.
+func test_the_entry_stub_before_the_lift_stands() -> void:
+	var spec := _spec(false)
+	spec["lift"] = Rect2(1390, 650, 200, 200)
+	dress.seat(spec, _world, null)
+	var stub := dress.get_node_or_null("Festteile/EingangsBusFest") as Node3D
+	assert_not_null(stub, "der Stich steht")
+	assert_not_null(dress.get_node_or_null("Teile/EingangsBus"), "der Rest fährt")
+	assert_false(dress.zone_bodies().has(dress.get_node("Festteile")), "er fährt nicht mit")
+	var reach := -INF
+	for child in stub.get_children():
+		var mesh := child as MeshInstance3D
+		if mesh != null:
+			reach = maxf(reach, mesh.global_position.z)
+	assert_lte(reach, 1390.0 * 0.03 + 0.01, "nichts davon im Schacht")
+
+## Während einer Paket-Öffnung fahren Podest, Schalter und seit der AUSLAGE (Runde 2) auch
+## UPGRADES samt Umschalter und Bussen mit der Zone.
 func test_the_podium_leaves_for_an_opening() -> void:
 	dress.seat(_spec(true), _world, null)
-	assert_eq(dress.zone_bodies().size(), 2, "Podest und Schalter")
+	assert_eq(dress.zone_bodies().size(), 3, "Podest, Schalter und Teile")
+	assert_true(dress.zone_bodies().has(dress.get_node("Teile")), "UPGRADES fährt mit")
 	dress.set_zone_shown(false)
 	for body in dress.zone_bodies():
 		assert_false(body.visible)
-	assert_true((dress.get_node("Teile") as Node3D).visible, "Vorschau, UPGRADES, Umschalter bleiben")
+	assert_false((dress.get_node("Teile") as Node3D).visible, "UPGRADES und Umschalter fahren hinab")
 	dress.seat(_spec(false), _world, null)
 	assert_false((dress.get_node("Schalter") as Node3D).visible, "ein Neubau bleibt fort")
 	assert_false((dress.get_node("Podestteile") as Node3D).visible)

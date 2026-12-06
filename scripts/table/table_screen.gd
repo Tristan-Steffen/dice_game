@@ -260,7 +260,7 @@ var _glass_material: ShaderMaterial
 ## fressen keinen der MAX_WINDOWS-Plätze und haben eigene Uniforms - ein Loch
 ## spiegelt nicht, es ist weg. EIN Schreiber für Glas UND Filzboden: ein zweiter
 ## ließe irgendwann eines offen stehen.
-const MAX_PITS := 49
+const MAX_PITS := 56
 ## Der erste Tray des Magazins (Zahl); die drei übrigen hängen hinten an.
 const PIT_MAGAZIN := 0
 ## Die PAKET-FLÄCHE des Ladens: je Platz SEINE Sektion - die erste auf Platz 1,
@@ -344,6 +344,11 @@ const PIT_BAG := 44
 const PIT_MAGAZIN_TAIL0 := 45
 ## Das Dauer-Loch der WURFGRUBE: ihr Boden liegt versenkt (DicePit.FLOOR_DROP).
 const PIT_SOCKET := 48
+## Die SITZE der Würfel in der AUSLAGE (je Bucht ein Loch, offen solange ihr Bild steht) und
+## der Schacht ihres AUSKUNFT-DISPLAYS unter der Zone - hinten angehängt.
+const PIT_AUSLAGE_SEAT0 := 49
+const AUSLAGE_SEAT_PIT_COUNT := 6
+const PIT_INFO_SHAFT := 55
 const MAGAZIN_PITS: Array[int] = [PIT_MAGAZIN, PIT_MAGAZIN_TAIL0, PIT_MAGAZIN_TAIL0 + 1,
 	PIT_MAGAZIN_TAIL0 + 2]
 
@@ -435,6 +440,7 @@ var _x_max := 0.0
 var _x_span := 1.0
 var _surface_y := 0.0
 var _sunk_skin: ShaderMaterial
+var _holed_skins := {}
 var _sunk_rect := Rect2()
 var _sunk_drop := 0.0
 
@@ -1349,16 +1355,24 @@ func display_skin() -> ShaderMaterial:
 ## Die Haut des VERSENKTEN Grubenbodens: das Bild der Anzeige wie display_skin, aber
 ## mit den Löchern der Schächte - nur das eigene Dauer-Loch der Grube zählt nicht.
 func sunk_floor_skin() -> ShaderMaterial:
-	if _sunk_skin == null:
-		_sunk_skin = ShaderMaterial.new()
-		_sunk_skin.shader = load("res://assets/shaders/display_skin_holes.gdshader")
-		_sunk_skin.set_shader_parameter("skip_slot", PIT_SOCKET)
-	_sunk_skin.set_shader_parameter("screen_texture", get_texture())
-	_sunk_skin.set_shader_parameter("display_map", Vector4(_z_min, _z_span, _x_max, _x_span))
-	_sunk_skin.set_shader_parameter("emission_energy", EMISSION_ENERGY)
-	_sunk_skin.set_shader_parameter("screen_px", Vector2(size))
-	_sync_pits()
+	_sunk_skin = holed_skin(PIT_SOCKET)
 	return _sunk_skin
+
+## Das Bild der Anzeige samt allen Löchern außer dem eigenen (skip) - je Platz EINE Instanz;
+## die Deckhaut einer Hebebühne mit Sitzen darin trägt sie.
+func holed_skin(skip: int) -> ShaderMaterial:
+	var skin: ShaderMaterial = _holed_skins.get(skip)
+	if skin == null:
+		skin = ShaderMaterial.new()
+		skin.shader = load("res://assets/shaders/display_skin_holes.gdshader")
+		skin.set_shader_parameter("skip_slot", skip)
+		_holed_skins[skip] = skin
+		skin.set_shader_parameter("screen_texture", get_texture())
+		skin.set_shader_parameter("emission_energy", EMISSION_ENERGY)
+		_sync_pits()
+	skin.set_shader_parameter("display_map", Vector4(_z_min, _z_span, _x_max, _x_span))
+	skin.set_shader_parameter("screen_px", Vector2(size))
+	return skin
 
 ## Schneidet das Dauer-Loch der Wurfgrube; Klicks darin messen fortan am versenkten Boden.
 func set_sunk_pit(rect: Rect2, radius: float, drop: float) -> void:
@@ -1591,7 +1605,9 @@ const PERMANENT_PITS: Array[int] = [PIT_MAGAZIN, PIT_MAGAZIN_TAIL0, PIT_MAGAZIN_
 	PIT_SHOP_BAY_TAIL0, PIT_SHOP_BAY_TAIL0 + 1,
 	PIT_TRAY,
 	PIT_OPENING, PIT_SOCKET, PIT_CHAMBER, PIT_NET_TRAY, PIT_ENERGY,
-	PIT_BET_HOLDER0, PIT_BET_HOLDER0 + 1, PIT_BET_HOLDER0 + 2]
+	PIT_BET_HOLDER0, PIT_BET_HOLDER0 + 1, PIT_BET_HOLDER0 + 2,
+	PIT_AUSLAGE_SEAT0, PIT_AUSLAGE_SEAT0 + 1, PIT_AUSLAGE_SEAT0 + 2, PIT_AUSLAGE_SEAT0 + 3,
+	PIT_AUSLAGE_SEAT0 + 4, PIT_AUSLAGE_SEAT0 + 5, PIT_INFO_SHAFT]
 
 func clear_lift_pits() -> void:
 	for slot in range(PIT_MAGAZIN + 1, MAX_PITS):
@@ -1636,10 +1652,10 @@ func _sync_pits() -> void:
 		_glass_material.set_shader_parameter("pit_count", count)
 		_glass_material.set_shader_parameter("pit_rects", rects)
 		_glass_material.set_shader_parameter("pit_radii", radii)
-	if _sunk_skin != null:
-		_sunk_skin.set_shader_parameter("pit_count", count)
-		_sunk_skin.set_shader_parameter("pit_rects", rects)
-		_sunk_skin.set_shader_parameter("pit_radii", radii)
+	for skin: ShaderMaterial in _holed_skins.values():
+		skin.set_shader_parameter("pit_count", count)
+		skin.set_shader_parameter("pit_rects", rects)
+		skin.set_shader_parameter("pit_radii", radii)
 
 ## Meldet dem Display-Glas die aktuellen Fenster-Rechtecke samt Eckenradius.
 ## Nach jedem place_* neu gerufen; ohne Glas (headless) passiert nichts.

@@ -891,6 +891,7 @@ var tray_drag_index: int = -1
 ## Block-Tausch am Seitenband der Fassung: gegriffene Reihe und die unter dem Zeiger (-1 = keine).
 var block_drag_row := -1
 var block_drag_over := -1
+var block_drag_start := Vector2.ZERO
 var _block_posed := {}
 var tray_drag_start_pos: Vector2
 var tray_is_dragging: bool = false
@@ -1357,6 +1358,10 @@ var _preview_px := Rect2()
 var _stamp_px := Rect2()
 ## Wo die Öffnungs-Zone endet (Display-y): zwischen Podest-Die-View und "+".
 var _zone_bottom_px := 0.0
+## Der Schacht des AUSKUNFT-DISPLAYS unter der Zone, darin Display und Tasten (Display-px).
+var _lift_px := Rect2()
+var _auslage_info_px := Rect2()
+var _auslage_keys_px := Rect2()
 
 ## Der EINE Schreiber der WERKSTATT: die Kette (WorkshopView.drum_layout) unter und neben
 ## dem Pool, Fenster, Info-Schirm, Gruben, Klickzone und die beiden Kamera-Rahmen. Das
@@ -1367,7 +1372,11 @@ func _place_workshop_strip() -> Rect2:
 	var u := _workshop_unit()
 	var card := PackDrawerView.lie_cell(_data_cell_apparent_px())
 	var hub_bottom := table_screen.hub.position.y + table_screen.hub.size.y
-	var frame := WorkshopView.drum_layout(_pool_row_px, card, _die_face_px(), u, hub_bottom)
+	var frame := WorkshopView.drum_layout(_pool_row_px, card, _die_face_px(), u, hub_bottom,
+		_world_len_px(DieViewDress.COLLAR_OUT + LiftShaftView.WALL))
+	_lift_px = frame["lift"]
+	_auslage_info_px = frame["auslage_info"]
+	_auslage_keys_px = frame["auslage_keys"]
 	_podium_place_px = frame["podium"]
 	_equation_px = frame["equation"]
 	_preview_px = frame["preview"]
@@ -1384,10 +1393,10 @@ func _place_workshop_strip() -> Rect2:
 	_info_rect = frame["info"]
 	table_screen.place_workshop_info_window(_info_rect, u)
 	_sync_info_shown()
-	var quiet: Array[Rect2] = []
+	_workshop_quiet.clear()
 	for part: String in ["preview", "info", "upgrades", "podium_stage", "podium_net"]:
-		quiet.append((frame[part] as Rect2).grow(u))
-	table_screen.set_deck_quiet_rects(quiet)
+		_workshop_quiet.append((frame[part] as Rect2).grow(u))
+	_sync_deck_quiet()
 	var bench_rect := workshop.bench_rect() if workshop != null else bounds
 	# Die Gruben des Magazins enden auf der Hub-Unterkante, Fassung und Lichtleisten
 	# darunter bleiben auf der Anzeige (Spieler-Entscheid).
@@ -1432,6 +1441,21 @@ func _place_workshop_strip() -> Rect2:
 	camera_rig.configure_workshop_close_target(
 		table_screen.pixel_to_world(close_frame.get_center()), _world_half(close_frame))
 	return bench_rect.grow(seam)
+
+## Die ruhigen Felder der Werkstatt (Display-Pixel, gemeldet von _place_workshop_strip).
+var _workshop_quiet: Array[Rect2] = []
+
+## Der EINE Schreiber der ruhigen Deck-Felder der Werkstatt: was unter der offenen Zone
+## liegt, meldet er nicht - sonst stünde sein Umriß unter der Auswahl.
+func _sync_deck_quiet() -> void:
+	if table_screen == null:
+		return
+	var quiet: Array[Rect2] = []
+	for rect in _workshop_quiet:
+		if _zone_picture_open and rect.intersects(_opening_rect):
+			continue
+		quiet.append(rect)
+	table_screen.set_deck_quiet_rects(quiet)
 
 ## Der INFO-SCHIRM ist während einer Paket-Öffnung fort - die Auswahl hat ihre eigene
 ## Auskunft.
@@ -1798,6 +1822,7 @@ func _setup_panels() -> void:
 		_sfx(&"pack_pick", 0.0, 1.0 if picked else 0.75))
 	pack_choice_view.roll_skip_requested.connect(_on_roll_skip_requested)
 	pack_choice_view.opening_finished.connect(_on_pack_opening_finished)
+	pack_choice_view.block_closed.connect(_close_block_view)
 
 	# Der Rückblick teilt sich den Grubenboden mit der Vertragswahl - beide sind
 	# Gruben-Mobiliar und reisen mit der Kamera ab.
@@ -2744,6 +2769,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	# Die PAKET-AUSWAHL ebenso: das geöffnete Paket will seine Wahl.
 	if _pack_choice_modal():
 		_handle_pack_choice_input(event)
+		return
+
+	# Die BLOCK-ANSICHT ebenso: Rechtsklick oder derselbe Reiter schließt sie.
+	if _block_view_row >= 0:
+		_handle_block_view_input(event)
 		return
 
 	# DER EINBAU ebenso: ein wartendes Modul will seinen Steckplatz.
@@ -6329,7 +6359,9 @@ func _sync_pool_feeder(hard := false) -> void:
 	hard = hard or not pool_tray_view.is_visible_in_tree()
 	pool_feeder_sled.seat(state["seats"], hard)
 	if _pool_standing:
-		pool_feeder_sled.carry(block_drag_row, block_drag_over, hard)
+		# Ein Tipp, der nur anheften darf, hebt keine Schale.
+		var carried := block_drag_row if block_drag_row < 0 or _block_swap_live() else -1
+		pool_feeder_sled.carry(carried, block_drag_over if carried >= 0 else -1, hard)
 	elif pool_feeder_sled.rows_moved():
 		pool_feeder_sled.settle_rows_hard()
 	pool_feeder_sled.set_muted(_deck_glass and not _deck_glass_closing)
@@ -6345,6 +6377,8 @@ func _sync_pool_feeder(hard := false) -> void:
 		/ DiceTrayView.SPACING.x, front)
 	var lamps: Array = (state["lamps"] as Array).duplicate()
 	var grip := block_drag_row if block_drag_row >= 0 else _block_grip_under_pointer()
+	if grip < 0:
+		grip = _block_shown_row()
 	if grip >= 0 and grip < lamps.size():
 		lamps[grip] = PoolFeederSled.GEWAEHLT
 	if block_drag_over >= 0 and block_drag_over != block_drag_row and block_drag_over < lamps.size():
@@ -8876,8 +8910,9 @@ const PACK_PICK_SPEED := 4.0
 ## Der Platz eines Würfels in Würfelkanten - er will getroffen werden.
 const PACK_DIE_SLOT := 2.1
 const PACK_LEAVE_TIME := 0.4
-## Der Würfel liegt so hoch über dem Grubenboden: halbe Kante plus Luft.
-const PACK_DIE_REST := DieBuilder.HALF_EXTENT * DiceTrayView.DIE_SCALE + 0.03
+## Der Würfel liegt versenkt in seiner Mulde: Mitte so hoch über dem Tisch (negativ).
+const PACK_DIE_REST := (DieBuilder.HALF_EXTENT * DiceTrayView.DIE_SCALE
+	- AuslageBody.SEAT_SINK + AuslageBody.SEAT_BED + 0.01)
 ## Der Trage-Bogen einer gekauften Hülle aus ihrem Laden-Platz; der Saum ihrer Sektion.
 const PACK_CASE_FLIGHT := 0.85
 const PACK_CASE_PEAK := 4.0
@@ -8919,11 +8954,16 @@ const PACK_DIE_STAGGER := 0.12
 
 ## Die Kamera rahmt die Öffnungs-Fläche mit diesem Saum.
 const PACK_OPENING_MARGIN := 1.06
-const PACK_DICE_FRAME_MARGIN := 1.1
+const PACK_DICE_FRAME_MARGIN := 1.03
+## Die Oberkante jedes Öffnungs-Rahmens hebt sich um die Höhe der Vorrats-Würfel (Welt) -
+## der Rahmen steht oben bündig, über der Werkstatt bleibt kein Tisch.
+const PACK_FRAME_RISE := 2.1
+## Luft über der oberen Würfelreihe des Vorrats (Welt, quer zur Tischkante).
+const PACK_FRAME_HEAD_AIR := 1.2
 ## Saum am Vorrat (Würfelkanten): schwebende Würfel lesen weiter außen.
 const PACK_DICE_FRAME_POOL_SEAM := 1.5
 ## Karten-Paket: Fläche ∪ Magazin, und die Gewählten tragen sich im Bogen auf ihren Platz.
-const PACK_CARD_FRAME_MARGIN := 1.05
+const PACK_CARD_FRAME_MARGIN := 1.03
 const PACK_CARD_CARRY_TIME := 0.6
 const PACK_CARD_CARRY_PEAK := 1.4
 const PACK_CARD_CARRY_STAGGER := 0.08
@@ -8968,6 +9008,14 @@ var _zone_bodies_key: Array = []
 ## Die Mitfahrer der laufenden Fahrt und ihre bündigen Plätze.
 var _zone_ride_bodies: Array[Node3D] = []
 var _zone_ride_seats: Array[Vector3] = []
+## Der zweite Schacht unter der Zone (UPGRADES weicht, das AUSKUNFT-DISPLAY steigt): er fährt
+## im Gleichschritt mit ihr, seine Mitfahrer (Energiezellen) führt er selbst.
+var info_shaft: LiftShaftView
+var _lift_tween: Tween
+var _lift_ride_bodies: Array[Node3D] = []
+var _lift_ride_seats: Array[Vector3] = []
+## Ein leerer Mitfahrer: ohne Körper fährt keine Bühne.
+var _lift_marker: Node3D
 ## Wo das Fenster der Auswahl gerade steht (die Zone).
 var _choice_window_rect := Rect2()
 ## Die Show läuft (ein Klick springt an ihr Ende).
@@ -9089,6 +9137,11 @@ func _pack_choice_rect() -> Rect2:
 		return Rect2()
 	return pack_choice_view.page_rect_px()
 
+## Fenster, Display und Tasten der Auslage (Display und Tasten stehen unter der Zone).
+func _pack_choice_hit(pixel: Vector2) -> bool:
+	return pack_choice_view != null and pack_choice_view.visible \
+		and pack_choice_view.has_pixel(pixel)
+
 ## Je Bild: liegt ein geöffnetes Paket bereit und darf am Vorrat gerührt werden, öffnet
 ## es sich auf der Öffnungs-Fläche. Würfel, die noch ihren Platz suchen, und ein
 ## wartendes Modul gehen vor - eines nach dem anderen.
@@ -9171,21 +9224,28 @@ func _frame_opening() -> void:
 	elif _choice != null:
 		rect = _card_opening_frame_px()
 		margin = PACK_CARD_FRAME_MARGIN
+	_frame_snug(rect, margin)
+
+## Ein Display-Rechteck oben bündig rahmen (temporär, ohne Moduswechsel).
+func _frame_snug(rect: Rect2, margin: float) -> void:
+	rect = rect.grow_individual(0.0, _world_len_px(PACK_FRAME_HEAD_AIR), 0.0, 0.0)
 	var a := table_screen.pixel_to_world(rect.position)
 	var b := table_screen.pixel_to_world(rect.end)
-	camera_rig.frame_rect((a + b) * 0.5,
-		Vector2(absf(a.z - b.z), absf(a.x - b.x)) * 0.5, margin)
+	camera_rig.frame_rect_snug((a + b) * 0.5,
+		Vector2(absf(a.z - b.z), absf(a.x - b.x)) * 0.5, margin, PACK_FRAME_RISE)
 
-## Pool-Feld ∪ Vorschau ∪ Zone ∪ Wurfplatz - in Display-Pixeln.
+## Die Zone samt dem Display-Schacht darunter (Display-Pixel).
+func _zone_with_lift() -> Rect2:
+	return _opening_rect.merge(_lift_px) if _lift_attached() else _opening_rect
+
+## Pool-Feld ∪ Zone ∪ Display-Schacht ∪ Wurfplatz - in Display-Pixeln.
 func _dice_opening_frame_px() -> Rect2:
-	var rect := _opening_rect
-	# Die schwebenden Vorrats-Würfel projizieren nach außen: links ein Saum dazu. Die
-	# Vorschau zeigt den überfahrenen bzw. angehefteten Würfel.
+	var rect := _zone_with_lift()
+	# Die Vorrats-Würfel projizieren nach außen: links ein Saum dazu.
 	var pool := _deck_glass_rect().abs()
 	pool = pool.grow_individual(_die_edge_px() * PACK_DICE_FRAME_POOL_SEAM, 0.0, 0.0, 0.0)
-	for part: Rect2 in [pool, _preview_px]:
-		if part.size.x > 0.0 and part.size.y > 0.0:
-			rect = rect.merge(part)
+	if pool.size.x > 0.0 and pool.size.y > 0.0:
+		rect = rect.merge(pool)
 	return _merge_luck_die_place(rect)
 
 ## Der Glückswürfel würfelt am Wurfplatz - jeder Öffnungs-Rahmen sieht ihn.
@@ -9193,9 +9253,9 @@ func _merge_luck_die_place(rect: Rect2) -> Rect2:
 	var luck := _luck_die_roll_px()
 	return rect.merge(luck) if luck.size.x > 0.0 else rect
 
-## Öffnungs-Fläche ∪ die vier Trays des Magazins samt Lichtleisten, in Display-Pixeln.
+## Öffnungs-Fläche ∪ Display-Schacht ∪ die vier Trays des Magazins, in Display-Pixeln.
 func _card_opening_frame_px() -> Rect2:
-	var rect := _merge_luck_die_place(_opening_rect)
+	var rect := _merge_luck_die_place(_zone_with_lift())
 	var workshop: WorkshopView = table_screen.workshop_window
 	if workshop == null or not is_instance_valid(workshop) or not workshop.visible:
 		return rect
@@ -9244,6 +9304,7 @@ func _leave_opening_frame() -> void:
 	camera_rig.restore_pose(home)
 
 func _open_pack_choice(choice: PackChoice) -> void:
+	_close_block_view_hard(true)
 	_choice = choice
 	_choice_leaving = false
 	_choice_landed = false
@@ -9386,6 +9447,7 @@ func _sync_pack_areas() -> void:
 		if key != _zone_seat_key:
 			_seat_zone_hard()
 	_sync_zone_bodies()
+	_sync_auslage_body()
 
 ## Was der harte Schreiber zuletzt gesetzt hat - nur ein Wechsel schreibt neu.
 var _zone_seat_key: Array = []
@@ -9405,15 +9467,61 @@ func _zone_busy() -> bool:
 	return _zone_swapped or _zone_riding()
 
 ## ALLE Körper der Gleichung, die mit ihr hinab- und heraufahren - neue kommen HIER dazu.
-## Das PODEST liegt in der Zone und fährt mit; VORSCHAU, UPGRADES samt Energiezellen und
-## der Umschalter liegen daneben bzw. darunter und bleiben stehen.
+## Podest, Vorschau, UPGRADES samt Bussen und Umschalter (DieViewDress) und die Auslage; die
+## Energiezellen fahren mit dem Display-Schacht (_lift_riders).
 func _zone_riders() -> Array[Node3D]:
 	var out: Array[Node3D] = []
 	if podium_stage != null and is_instance_valid(podium_stage):
 		out.append(podium_stage)
 	if die_view_dress != null and is_instance_valid(die_view_dress):
 		out.append_array(die_view_dress.zone_bodies())
+	if auslage_body != null and is_instance_valid(auslage_body):
+		out.append(auslage_body)
 	return out
+
+## Was mit dem Display-Schacht fährt: die Energiezellen (und ein leerer Mitfahrer).
+func _lift_riders() -> Array[Node3D]:
+	if _lift_marker == null or not is_instance_valid(_lift_marker):
+		_lift_marker = Node3D.new()
+		_lift_marker.name = "InfoShaftMarker"
+		add_child(_lift_marker)
+	var out: Array[Node3D] = [_lift_marker]
+	if storage_bank != null and is_instance_valid(storage_bank):
+		out.append(storage_bank)
+	return out
+
+## Die AUSLAGE als Körper: steht nur, solange die Zone sie trägt, und fährt mit ihr.
+var auslage_body: AuslageBody
+
+## Der EINE Abgleich des Körpers (je Bild): gebaut aus den Teilen des Fensters, nur der
+## Wechsel baut bzw. schreibt; ohne Inhalt behält er sein Bild (er sinkt gerade).
+func _sync_auslage_body() -> void:
+	if table_screen == null or pack_choice_view == null:
+		return
+	if auslage_body == null or not is_instance_valid(auslage_body):
+		auslage_body = AuslageBody.new()
+		auslage_body.name = "Auslage"
+		add_child(auslage_body)
+	auslage_body.visible = _zone_picture_open
+	_sync_auslage_seat_pits()
+	if pack_choice_view.mode() == PackChoiceView.MODE_NONE or not pack_choice_view.visible:
+		return
+	auslage_body.setup(pack_choice_view.parts_px(), table_screen.pixel_to_world)
+	auslage_body.seat(pack_choice_view.body_state())
+
+## Die SITZE der Würfel sind Löcher in der Anzeige (und in der Deckhaut der Zone), offen
+## solange das Bild der Auslage steht; darunter liegt die Mulde des Körpers. Nur der
+## Wechsel schreibt.
+func _sync_auslage_seat_pits() -> void:
+	var seats: Array[Rect2] = []
+	if _zone_picture_open and pack_choice_view.visible and pack_choice_view.mode() in [
+			PackChoiceView.MODE_DICE, PackChoiceView.MODE_BLOCK]:
+		seats = pack_choice_view.sunk_seats_px()
+	for i in TableScreen.AUSLAGE_SEAT_PIT_COUNT:
+		var slot := TableScreen.PIT_AUSLAGE_SEAT0 + i
+		var want: Rect2 = seats[i] if i < seats.size() else Rect2()
+		if not table_screen.pit_rect(slot).is_equal_approx(want):
+			table_screen.set_pit(slot, want, 0.0)
 
 ## Die ENERGIEZELLEN des Speichers (UPGRADES): sechs Körper auf den gemeldeten Haltern.
 var storage_bank: StorageBankView
@@ -9429,6 +9537,8 @@ func _sync_storage_bank() -> void:
 	var tints := workshop.storage_tints()
 	var chips := workshop.storage_chips_px()
 	var key := [seats, tints, chips]
+	if storage_bank != null and is_instance_valid(storage_bank):
+		storage_bank.visible = not seats.is_empty() and not _zone_picture_open
 	if key == _storage_bank_key:
 		return
 	_storage_bank_key = key
@@ -9436,7 +9546,7 @@ func _sync_storage_bank() -> void:
 		storage_bank = StorageBankView.new()
 		storage_bank.name = "StorageBank"
 		add_child(storage_bank)
-	storage_bank.visible = not seats.is_empty()
+	storage_bank.visible = not seats.is_empty() and not _zone_picture_open
 	if seats.is_empty():
 		return
 	var centers: Array[Vector3] = []
@@ -9484,8 +9594,8 @@ func _sync_die_view_dress() -> void:
 		"seats": workshop.storage_cells_px(), "tints": workshop.storage_tints(),
 		"mouth": workshop.chamber_rect_px(),
 		"net": workshop._global(workshop.podium_net_rect()),
-		"preview": workshop.preview_rect_px(),
 		"entries": buses["entries"], "feeds": buses["feeds"], "pitch": buses["pitch"],
+		"lift": _lift_px,
 		"bus_tints": workshop.bus_tints(),
 		"signs": toggle, "stamp": workshop.stamp_seat_px(),
 		"cell": workshop.podium_cell(),
@@ -9495,7 +9605,8 @@ func _sync_die_view_dress() -> void:
 		"edge": DieBuilder.HALF_EXTENT * DiceTrayView.DIE_SCALE * 2.0,
 	}
 	die_view_dress.seat(spec, table_screen.pixel_to_world, table_screen.display_skin())
-	var up := die_view_dress.marked_face() if seated else -1
+	die_view_dress.seat_preview(workshop.preview_rect_px(), workshop.preview_holes_px())
+	var up :=die_view_dress.marked_face() if seated else -1
 	if seated and bench_stage != null and is_instance_valid(bench_stage) \
 			and bench_stage.die != null and not bench_stage.is_flying():
 		up = DiceController.face_index_for_local_dir(
@@ -9514,24 +9625,68 @@ func _zone_shaft_on() -> LiftShaftView:
 			table_screen.set_lift_pit(TableScreen.PIT_OPENING, at, hole))
 		zone_shaft.closed.connect(func() -> void:
 			table_screen.clear_pit(TableScreen.PIT_OPENING))
-	zone_shaft.deck_skin = table_screen.display_skin()
+	# Die Deckhaut trägt die Löcher der Sitze; ohne Platte darunter sieht man in die Mulden.
+	zone_shaft.deck_skin = table_screen.holed_skin(TableScreen.PIT_OPENING)
+	zone_shaft.deck_plate = false
 	zone_shaft.order_skin(PIT_SKIN)
 	var reach := _zone_cavity_reach()
 	zone_shaft.cavity_reach = reach.x
 	zone_shaft.front_cavity_reach = reach.y
-	zone_shaft.setup(table_screen.pixel_to_world(_opening_rect.get_center()),
-		_pit_half(_opening_rect), ZONE_SHAFT_DEPTH)
+	var center := table_screen.pixel_to_world(_opening_rect.get_center())
+	zone_shaft.front_gap = _lift_gap(center)
+	zone_shaft.setup(center, _pit_half(_opening_rect), ZONE_SHAFT_DEPTH)
 	return zone_shaft
+
+## Wo der Display-Schacht an die Zone stößt: seine Breite samt Wänden, lokal zur Zone (z).
+func _lift_gap(center: Vector3) -> Vector2:
+	if not _lift_attached():
+		return Vector2.ZERO
+	var wall := LiftShaftView.WALL
+	var a := table_screen.pixel_to_world(Vector2(_lift_px.position.x, _lift_px.position.y)).z
+	var b := table_screen.pixel_to_world(Vector2(_lift_px.end.x, _lift_px.position.y)).z
+	return Vector2(minf(a, b) - center.z - wall, maxf(a, b) - center.z + wall)
+
+## Schließt der Display-Schacht bündig unten an die Zone an?
+func _lift_attached() -> bool:
+	return _lift_px.size.x > 0.0 and _lift_px.size.y > 0.0 \
+		and absf(_lift_px.position.y - _opening_rect.end.y) < 0.5 \
+		and _lift_px.position.x >= _opening_rect.position.x \
+		and _lift_px.end.x <= _opening_rect.end.x
+
+## Der Display-Schacht, gestellt und verdrahtet (idempotent): ohne Rückwand, denn dort
+## schließt die Zone an; vorn ein Hohlraum nur bis ans Magazin.
+func _info_shaft_on() -> LiftShaftView:
+	if table_screen == null or not _lift_attached():
+		return null
+	if info_shaft == null or not is_instance_valid(info_shaft):
+		info_shaft = LiftShaftView.new("InfoShaft")
+		add_child(info_shaft)
+		info_shaft.opened.connect(func(at: Vector3, hole: Vector2) -> void:
+			table_screen.set_lift_pit(TableScreen.PIT_INFO_SHAFT, at, hole))
+		info_shaft.closed.connect(func() -> void:
+			table_screen.clear_pit(TableScreen.PIT_INFO_SHAFT))
+	info_shaft.deck_skin = table_screen.display_skin()
+	info_shaft.order_skin(PIT_SKIN)
+	info_shaft.back_open = true
+	var reach := _cavity_reach(_lift_px, TableScreen.PIT_INFO_SHAFT)
+	info_shaft.cavity_reach = reach.x
+	info_shaft.front_cavity_reach = reach.y
+	info_shaft.setup(table_screen.pixel_to_world(_lift_px.get_center()), _pit_half(_lift_px),
+		ZONE_SHAFT_DEPTH)
+	return info_shaft
 
 ## Wieviel Platz die Hohlräume haben (Welt, x = hinten/Bild-oben, y = vorn/Bild-unten):
 ## bis an das nächste Möbel-Loch darüber bzw. darunter (Chip-Tray, Energie, Graben der
 ## Walze ...), samt dessen Wand.
 func _zone_cavity_reach() -> Vector2:
+	return _cavity_reach(_opening_rect, TableScreen.PIT_OPENING)
+
+## Dieselbe Rechnung für jedes Schacht-Rechteck (own = sein eigenes Loch).
+func _cavity_reach(zone: Rect2, own: int) -> Vector2:
 	var reach := Vector2(ZONE_SHAFT_DEPTH * 2.0, ZONE_SHAFT_DEPTH * 2.0)
-	var zone := _opening_rect
 	for slot in TableScreen.PERMANENT_PITS:
 		var pit := table_screen.pit_rect(slot)
-		if slot == TableScreen.PIT_OPENING or pit.size.x <= 0.0 \
+		if slot == own or pit.size.x <= 0.0 \
 				or pit.position.x >= zone.end.x or pit.end.x <= zone.position.x:
 			continue
 		if pit.end.y <= zone.position.y:
@@ -9573,6 +9728,7 @@ func _ride_zone(open: bool) -> void:
 	if _zone_tween == null:
 		_seat_zone_hard()
 		return
+	_ride_lift_down()
 	_zone_tween.finished.connect(func() -> void:
 		if generation == _zone_gen:
 			_rise_zone(generation, bodies, seats))
@@ -9584,6 +9740,9 @@ func _zone_bottom(open: bool, generation: int) -> void:
 	_zone_picture_open = open
 	_apply_zone_picture()
 	_sync_zone_bodies()
+	# Im selben Bild: sonst stehen Energiezellen und Umschalter ein Bild über dem neuen.
+	_sync_storage_bank()
+	_sync_die_view_dress()
 
 func _rise_zone(generation: int, bodies: Array, seats: Array) -> void:
 	if zone_shaft == null or not is_instance_valid(zone_shaft):
@@ -9599,9 +9758,38 @@ func _rise_zone(generation: int, bodies: Array, seats: Array) -> void:
 	if _zone_tween == null:
 		_seat_zone_hard()
 		return
+	_ride_lift_up()
 	_zone_tween.finished.connect(func() -> void:
 		if generation == _zone_gen:
 			_seat_zone_hard())
+
+## Der Display-Schacht im Gleichschritt: dieselbe Tiefe, dieselben Takte wie die Zone.
+func _ride_lift_down() -> void:
+	var lift := _info_shaft_on()
+	if lift == null:
+		return
+	if _lift_ride_bodies.is_empty():
+		_lift_ride_bodies = _lift_riders()
+		_lift_ride_seats.clear()
+		for body in _lift_ride_bodies:
+			_lift_ride_seats.append(body.global_position)
+	var live := _live_lift_riders()
+	_lift_tween = lift.run_park([], [], [], [], 0.0, Callable(), live[0], live[1])
+
+func _ride_lift_up() -> void:
+	if info_shaft == null or not is_instance_valid(info_shaft) or _lift_ride_bodies.is_empty():
+		return
+	var live := _live_lift_riders()
+	_lift_tween = info_shaft.run_rise(live[0], live[1], 0.0)
+
+func _live_lift_riders() -> Array:
+	var bodies: Array = []
+	var seats: Array = []
+	for i in _lift_ride_bodies.size():
+		if is_instance_valid(_lift_ride_bodies[i]):
+			bodies.append(_lift_ride_bodies[i])
+			seats.append(_lift_ride_seats[i])
+	return [bodies, seats]
 
 ## Die Dauer einer Verwandlung: hinab, Halt am Boden, herauf samt Setz-Dip.
 static func zone_ride_time() -> float:
@@ -9617,18 +9805,31 @@ func _seat_zone_hard() -> void:
 	_zone_tween = null
 	if zone_shaft != null and is_instance_valid(zone_shaft):
 		zone_shaft.settle_hard()
+	if _lift_tween != null and _lift_tween.is_valid():
+		_lift_tween.kill()
+	_lift_tween = null
+	if info_shaft != null and is_instance_valid(info_shaft):
+		info_shaft.settle_hard()
 	for i in _zone_ride_bodies.size():
 		var body: Node3D = _zone_ride_bodies[i]
 		if body != null and is_instance_valid(body):
 			body.global_position = _zone_ride_seats[i]
+	for i in _lift_ride_bodies.size():
+		var body: Node3D = _lift_ride_bodies[i]
+		if body != null and is_instance_valid(body):
+			body.global_position = _lift_ride_seats[i]
 	_zone_ride_bodies.clear()
 	_zone_ride_seats.clear()
+	_lift_ride_bodies.clear()
+	_lift_ride_seats.clear()
 	if table_screen == null or _opening_rect.size.x <= 0.0:
 		return
 	_zone_seat_key = [_zone_swapped, pack_choice_view.choice != null, _opening_rect]
 	_zone_picture_open = _zone_swapped
 	_apply_zone_picture()
 	_sync_zone_bodies()
+	_sync_storage_bank()
+	_sync_die_view_dress()
 
 ## Welches Bild die Zone trägt: die Gleichung oder die Öffnung samt ihrem Fenster.
 func _apply_zone_picture() -> void:
@@ -9636,10 +9837,9 @@ func _apply_zone_picture() -> void:
 	if workshop != null and is_instance_valid(workshop):
 		workshop.opening_shown = _zone_picture_open
 	_sync_info_shown()
-	if pack_choice_view.backdrop != _zone_picture_open:
-		pack_choice_view.backdrop = _zone_picture_open
-		pack_choice_view.queue_redraw()
+	_sync_deck_quiet()
 	table_screen.show_opening_window(_zone_picture_open)
+	_sync_auslage_body()
 
 ## Der gewählte Würfel fliegt heim, solange die Zone gebraucht wird, und kommt danach
 ## wieder (_wanted_bench_die); der Puck fährt mit der Zone hinab und ist fort,
@@ -9658,22 +9858,23 @@ func _opening_in_use() -> bool:
 	if run != null and run.current_pack_choice() != null:
 		return true
 	return _choice != null or _case_bought != null or not _assign_sinking.is_empty() \
-		or not _case_flights.is_empty() or not _card_carries.is_empty()
+		or not _case_flights.is_empty() or not _card_carries.is_empty() \
+		or _block_view_row >= 0 or not _block_view_homing.is_empty()
 
-## Die ÖFFNUNGS-ZONE in Display-Pixeln: sie beginnt eine Fuge rechts neben der VORSCHAU,
-## oben bündig mit der Pool-Reihe und so hoch wie sie; samt Wurfplatz des Glückswürfels
-## endet sie vor dem Rand der Anzeige (leer = kein Platz).
+## Die ÖFFNUNGS-ZONE in Display-Pixeln: sie beginnt eine Fuge rechts neben dem POOL (und
+## deckt damit Vorschau und Info-Schirm), oben bündig mit der Pool-Reihe und hinab bis über
+## die Nummern der Walze (zone_bottom); samt Wurfplatz des Glückswürfels endet sie vor dem Rand der Anzeige (leer = kein
+## Platz).
 func _opening_area_rect() -> Rect2:
 	if table_screen == null or _preview_px.size.x <= 0.0:
 		return Rect2()
 	var gap := _workshop_unit() * WorkshopView.DRUM_SHELF_GAP
 	var luck := _world_len_px(LuckDieView.half_edge() * 2.0) * LUCK_DIE_ROOM
-	var anchor := Rect2(Vector2(_preview_px.end.x + gap, _preview_px.position.y),
-		Vector2(1.0, _preview_px.size.y))
 	var rows := _pool_row_px
+	# Die Zone reicht bis über die Nummern der Walze - so groß, wie Graben und Magazin lassen.
 	if _zone_bottom_px > rows.position.y:
-		rows.size.y = minf(rows.size.y, _zone_bottom_px - rows.position.y)
-	return PackChoiceView.zone_rect(rows, anchor,
+		rows.size.y = _zone_bottom_px - rows.position.y
+	return PackChoiceView.zone_rect(rows, gap,
 		_world_len_px(DieViewDress.COLLAR_OUT + LiftShaftView.WALL), _die_edge_px(),
 		gap * 2.0 + luck, float(TableScreen.RESOLUTION.x))
 
@@ -9697,11 +9898,23 @@ func _case_frame(hull: CardPackView, at: Vector3) -> Transform3D:
 func _place_choice_window() -> void:
 	if table_screen == null or pack_choice_view == null:
 		return
+	pack_choice_view.podium_cell = _podium_cell_px()
 	var rect := _opening_rect
 	if rect == _choice_window_rect or rect.size.x <= 0.0:
 		return
 	_choice_window_rect = rect
 	table_screen.place_opening_window(pack_choice_view, rect)
+	# Display und Tasten stehen im Schacht unter der Zone (nur wenn er dort anschließt).
+	var attached := _lift_attached()
+	pack_choice_view.info_px = _auslage_info_px if attached else Rect2()
+	pack_choice_view.keys_px = _auslage_keys_px if attached else Rect2()
+	pack_choice_view.lift_px = _lift_px if attached else Rect2()
+	pack_choice_view.relayout()
+
+## Die Zelle der Podest-Die-View - ihr Vielfaches deckelt die Netze der Auslage.
+func _podium_cell_px() -> float:
+	var workshop: WorkshopView = table_screen.workshop_window if table_screen != null else null
+	return workshop.podium_cell() if workshop != null and is_instance_valid(workshop) else 0.0
 
 ## Steht gerade (oder gleich) ein Würfel-Paket zur Wahl?
 func _dice_choice_shown() -> bool:
@@ -11134,7 +11347,7 @@ func _block_of_row(row: int) -> int:
 	return -1
 
 func _try_start_block_drag(screen_pos: Vector2) -> bool:
-	if not _block_swap_live():
+	if not _block_swap_live() and not _block_tap_live():
 		return false
 	var local: Variant = _feeder_local(screen_pos)
 	var row: int = pool_feeder_frame.grip_row(local) if local != null else -1
@@ -11142,6 +11355,7 @@ func _try_start_block_drag(screen_pos: Vector2) -> bool:
 		return false
 	block_drag_row = row
 	block_drag_over = row
+	block_drag_start = screen_pos
 	camera_rig.set_tilt_locked(true)
 	return true
 
@@ -11158,14 +11372,260 @@ func _handle_block_drag_input(event: InputEvent) -> void:
 			and event.button_index == MOUSE_BUTTON_LEFT:
 		var from := block_drag_row
 		var to := block_drag_over
+		var tapped := (event as InputEventMouseButton).position.distance_to(block_drag_start) \
+			<= REORDER_DRAG_THRESHOLD
 		_end_block_drag()
 		if to >= 0 and to != from and _block_swap_live():
 			_swap_block_rows(from, to)
+		elif to == from and tapped and _block_tap_live():
+			_toggle_block_view(from)
 
 func _end_block_drag() -> void:
 	block_drag_row = -1
 	block_drag_over = -1
 	camera_rig.release_tilt_immediately()
+
+# --- Die BLOCK-AUSKUNFT: der Zeiger am Seitenband zeigt den Block, ein Tipp heftet ihn an ---
+
+## Die Reihe, deren Seitenband unter dem Zeiger liegt (-1 = keine, auch hinter dem letzten Block).
+func _block_row_under_pointer() -> int:
+	if _block_view_row >= 0 or not _block_view_allowed() or tray_drag_index != -1:
+		return -1
+	var local: Variant = _feeder_local(get_viewport().get_mouse_position())
+	var row: int = pool_feeder_frame.grip_row(local) if local != null else -1
+	return row if row >= 0 and _block_of_row(row) >= 0 else -1
+
+## Die Reihe, deren Reiter golden steht: der gezeigte Block.
+func _block_shown_row() -> int:
+	return _block_view_row
+
+## Die sechs Würfel des Blocks einer Reihe in Sitz-Reihenfolge; null = leerer Sitz (Labor).
+func _block_dice_of_row(row: int) -> Array:
+	var block := _block_of_row(row) if row >= 0 else -1
+	if block < 0 or run == null:
+		return []
+	var out: Array = []
+	for k in GameRun.BLOCK_SIZE:
+		var index := block * GameRun.BLOCK_SIZE + k
+		var die: DieDefinition = run.owned_pool[index] if index < run.owned_pool.size() else null
+		out.append(null if die == null or run.die_in_labor(die) else die)
+	return out
+
+# --- Die BLOCK-ANSICHT: ein Tipp aufs Seitenband legt den Block in die AUSLAGE ----------
+# Die Zone verwandelt sich wie bei einer Öffnung, die Würfel fliegen im Trage-Bogen von
+# ihren Sitzen in die Buchten (die Sitze bleiben leer) und beim Schließen heim. MODAL in
+# einem temporären Rahmen Pool ∪ Zone; Endzustand zuerst, _block_view_gen ist die Marke.
+
+const BLOCK_VIEW_FLIGHT := 0.45
+const BLOCK_VIEW_PEAK := 2.2
+## Der gezeigte Block (Reihe des Trays, -1 = keine Ansicht).
+var _block_view_row := -1
+var _block_view_gen := 0
+var _block_view_flown := false
+var _block_view_home := {}
+## Die Würfel in der Auslage bzw. auf dem Heimweg: Definition → Körper.
+var _block_view_ghosts := {}
+var _block_view_homing := {}
+
+## Darf die Block-Ansicht stehen? Nie im Raster, im Zwang, in einer Öffnung, im Einbau, in
+## der Wahl des Labors oder der Deal-Wahl und nur, solange der Vorrat steht.
+func _block_view_allowed() -> bool:
+	if run == null or not _pool_standing or _deck_glass or camera_rig.die_focus:
+		return false
+	if pool_feeder_frame == null or not is_instance_valid(pool_feeder_frame):
+		return false
+	if _exchange_forced() or _pack_choice_modal() or _case_bought != null \
+			or run.current_pack_choice() != null or _labor_picking or _deal_desk_live():
+		return false
+	return not _part_install_forced() and not _install_seating
+
+## Darf ein Tipp am Seitenband die Ansicht öffnen? An Pool- und Werkstatt-Station.
+func _block_tap_live() -> bool:
+	if not _block_view_allowed() or tray_drag_index != -1:
+		return false
+	return _felt_pick_live(CameraRig.Mode.POOL) or _felt_pick_live(CameraRig.Mode.WORKSHOP)
+
+func _toggle_block_view(row: int) -> void:
+	if row == _block_view_row:
+		_close_block_view()
+	elif _block_dice_of_row(row).is_empty():
+		return
+	else:
+		_open_block_view(row)
+
+## Öffnet die Ansicht (oder wechselt den Block ohne Fahrt der Zone).
+func _open_block_view(row: int) -> void:
+	if not _block_view_allowed() or _opening_rect.size.x <= 0.0:
+		return
+	var switching := _block_view_row >= 0
+	_block_view_row = row
+	_block_view_gen += 1
+	_send_block_dice_home(false)
+	var block := _block_of_row(row)
+	var labor := []
+	for k in GameRun.BLOCK_SIZE:
+		var index := block * GameRun.BLOCK_SIZE + k
+		var die: DieDefinition = run.owned_pool[index] if index < run.owned_pool.size() else null
+		labor.append(die != null and run.die_in_labor(die))
+	_place_choice_window()
+	pack_choice_view.podium_cell = _podium_cell_px()
+	pack_choice_view.open_block(_block_dice_of_row(row), block + 1,
+		Vector2.ONE * _die_edge_px(), labor)
+	_block_view_flown = false
+	if not switching:
+		_frame_block_view()
+	_sfx(&"pack_pick")
+
+func _close_block_view() -> void:
+	if _block_view_row < 0:
+		return
+	_block_view_row = -1
+	_block_view_gen += 1
+	_send_block_dice_home(false)
+	if pack_choice_view != null and pack_choice_view.block_mode():
+		pack_choice_view.close()
+	_leave_block_frame(false)
+	_sfx(&"pack_pick", 0.0, 0.75)
+
+## Der EINE harte Weg (Laufwechsel, Öffnung, Zwang): Würfel sofort heim, Fenster zu.
+## hand_over reicht die gemerkte Kamera-Lage an die Öffnung weiter.
+func _close_block_view_hard(hand_over := false) -> void:
+	var was := _block_view_row >= 0
+	_block_view_row = -1
+	_block_view_gen += 1
+	_send_block_dice_home(true)
+	if pack_choice_view != null and pack_choice_view.block_mode():
+		pack_choice_view.close()
+	if was:
+		_leave_block_frame(hand_over)
+
+## Je Bild: was nicht mehr stehen darf, schließt hart; steht die Zone, fliegen die Würfel ein.
+func _sync_block_view() -> void:
+	# Die Sitze des gezeigten Blocks sind leer (seine Würfel liegen in der Auslage) - gefragt
+	# wird darum nur, ob die Ansicht stehen darf.
+	if _block_view_row >= 0 and not _block_view_allowed():
+		_close_block_view_hard()
+		return
+	if _block_view_row < 0 or _block_view_flown or _zone_riding() or not _zone_picture_open:
+		return
+	_block_view_flown = true
+	var centers := pack_choice_view.slot_centers()
+	var block := pack_choice_view.block_dice()
+	for i in mini(block.size(), centers.size()):
+		var def := block[i] as DieDefinition
+		if def == null or _block_view_homing.has(def):
+			continue
+		var slot := pool_tray_view.slot_defs.find(def)
+		if slot < 0:
+			continue
+		var ghost := FloatingDie.build_ghost(def)
+		add_child(ghost)
+		(ghost.get_node("RigidBody3D/Faces") as DieFaceDisplay).set_pool_enabled(false)
+		var from := pool_tray_view.slot_home_position(slot, true)
+		ghost.global_position = from
+		ghost.set_meta("slot", slot)
+		_block_view_ghosts[def] = ghost
+		_arc_block_die(ghost, from, table_screen.pixel_to_world(centers[i])
+			+ Vector3.UP * PACK_DIE_REST, Callable())
+	_refresh_dice_trays()
+
+## Die Würfel der Auslage fliegen heim (hard: sofort, ohne Flug).
+func _send_block_dice_home(hard: bool) -> void:
+	for def: DieDefinition in _block_view_ghosts.keys():
+		var ghost: Node3D = _block_view_ghosts[def]
+		_block_view_ghosts.erase(def)
+		if hard or not is_instance_valid(ghost) or pool_tray_view == null:
+			if is_instance_valid(ghost):
+				ghost.queue_free()
+			continue
+		var stale: Node3D = _block_view_homing.get(def)
+		if stale != null and is_instance_valid(stale):
+			stale.queue_free()
+		_block_view_homing[def] = ghost
+		var home := pool_tray_view.slot_home_position(int(ghost.get_meta("slot", 0)), true)
+		_arc_block_die(ghost, ghost.global_position, home, func() -> void:
+			if _block_view_homing.get(def) == ghost:
+				_block_view_homing.erase(def)
+				ghost.queue_free()
+				_refresh_dice_trays())
+	if hard:
+		for def: DieDefinition in _block_view_homing.keys():
+			var ghost: Node3D = _block_view_homing[def]
+			if is_instance_valid(ghost):
+				ghost.queue_free()
+		_block_view_homing.clear()
+	_refresh_dice_trays()
+
+## Ein Trage-Bogen über dem Tisch (Spieler-Zug: der Blick in den Block).
+func _arc_block_die(ghost: Node3D, from: Vector3, to: Vector3, done: Callable) -> void:
+	var tween := ghost.create_tween()
+	tween.tween_method(func(t: float) -> void:
+		if is_instance_valid(ghost):
+			ghost.global_position = from.lerp(to, t) + Vector3.UP * BLOCK_VIEW_PEAK * 4.0 * t * (1.0 - t),
+		0.0, 1.0, BLOCK_VIEW_FLIGHT).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	if done.is_valid():
+		tween.finished.connect(done)
+
+## Liegt ein Würfel gerade in der Auslage oder fliegt heim? Sein Sitz bleibt dann leer.
+func _block_view_holds(def: DieDefinition) -> bool:
+	return _block_view_ghosts.has(def) or _block_view_homing.has(def)
+
+## Der temporäre Rahmen: Pool ∪ Zone ∪ Display-Schacht, oben bündig, ohne Moduswechsel;
+## die Lage davor wird gemerkt.
+func _frame_block_view() -> void:
+	if _block_view_home.is_empty():
+		_block_view_home = camera_rig.camera_pose()
+	camera_rig.set_tilt_locked(true)
+	var rect := _zone_with_lift()
+	var pool := _deck_glass_rect().abs()
+	if pool.size.x > 0.0 and pool.size.y > 0.0:
+		rect = rect.merge(pool.grow_individual(_die_edge_px() * PACK_DICE_FRAME_POOL_SEAM,
+			0.0, 0.0, 0.0))
+	_frame_snug(rect, PACK_DICE_FRAME_MARGIN)
+
+func _leave_block_frame(hand_over: bool) -> void:
+	var home := _block_view_home
+	_block_view_home = {}
+	if home.is_empty():
+		return
+	if hand_over and _choice_home.is_empty():
+		_choice_home = home
+		return
+	camera_rig.release_tilt_immediately()
+	camera_rig.restore_pose(home)
+
+## Der Modal-Weg: Rechtsklick schließt, ein Tipp aufs Seitenband wechselt bzw. schließt,
+## sonst bekommt allein die Auslage den Zeiger.
+func _handle_block_view_input(event: InputEvent) -> void:
+	var mouse := event as InputEventMouse
+	if mouse == null or table_screen == null:
+		return
+	var button := mouse as InputEventMouseButton
+	if button != null and button.pressed and button.button_index == MOUSE_BUTTON_RIGHT:
+		_close_block_view()
+		return
+	if button != null and button.button_index != MOUSE_BUTTON_LEFT:
+		return
+	if button != null and button.pressed:
+		var local: Variant = _feeder_local(button.position)
+		var row: int = pool_feeder_frame.grip_row(local) if local != null else -1
+		if row >= 0 and (row == _block_view_row or _block_of_row(row) >= 0):
+			_toggle_block_view(row)
+			return
+	if camera_rig.is_animating:
+		return
+	var pixel := _screen_pixel(mouse.position)
+	if pixel.x < 0.0 or not _screen_forwards_pixel(pixel, button != null):
+		last_screen_pixel = Vector2(-1, -1)
+		return
+	var forwarded := mouse.duplicate() as InputEventMouse
+	forwarded.position = pixel
+	forwarded.global_position = pixel
+	if forwarded is InputEventMouseMotion:
+		forwarded.relative = (pixel - last_screen_pixel) if last_screen_pixel.x >= 0.0 \
+			else Vector2.ZERO
+	last_screen_pixel = pixel
+	table_screen.push_input(forwarded)
 
 ## Zwei Reihen des Vorrats tauschen als ganze Blöcke (false = abgelehnt).
 func _swap_block_rows(from_row: int, to_row: int) -> bool:
@@ -12175,8 +12635,11 @@ func _screen_forwards_pixel(pixel: Vector2, is_click: bool) -> bool:
 	# Die PAKET-AUSWAHL nimmt allein ihr eigenes Fenster - beim Karten-Paket dazu das
 	# Magazin zum Blättern (stecken darf es dort nicht, browse_only).
 	if _pack_choice_modal():
-		return _pack_choice_rect().has_point(pixel) \
+		return _pack_choice_hit(pixel) \
 			or (_card_opening_browse() and _magazin_browse_rect().has_point(pixel))
+	# Die BLOCK-ANSICHT nimmt allein die Auslage.
+	if _block_view_row >= 0:
+		return _pack_choice_hit(pixel)
 	var flying := camera_rig.is_animating
 	# Die DEAL-WAHL (benannte Ausnahme): ihr Rahmen ist die Station - die Hub-Seite
 	# BOSS-WÜRFEL nimmt Klicks auch von der Gruben-Station aus.
@@ -12499,6 +12962,7 @@ func _process(delta: float) -> void:
 	_sync_drum_state()
 	_sync_die_view_dress()
 	_sync_pool_pin()  # und der angeheftete Vorrats-Würfel schwebt höher
+	_sync_block_view()
 	_sync_part_hover()  # und der Steckplatz unter dem Zeiger erklärt sich
 	_sync_deck_glass_hint()  # und die Hinweis-Zeile des Rasters, was der Zeiger trifft
 	_sync_pool_die_effects()  # und die versenkten Würfel schweigen unter dem Raster
@@ -12596,7 +13060,13 @@ func _cell_holds_pointer(cell: DataCellView, mouse: Vector2) -> bool:
 func _write_workshop_info(workshop: WorkshopView, pixel: Vector2) -> void:
 	var info: WorkshopInfoView = table_screen.workshop_info_window \
 		if table_screen != null else null
-	workshop.hover_die = _workshop_hover_die(pixel)
+	var pool_die := _workshop_hover_die(pixel)
+	# Während einer Würfel-Öffnung hat ein Vorrats-Würfel nirgends ein Netz: er spricht im
+	# Auskunft-Display der AUSLAGE.
+	var in_opening := pack_choice_view != null and _zone_picture_open and _dice_choice_shown()
+	workshop.hover_die = null if in_opening else pool_die
+	if pack_choice_view != null:
+		pack_choice_view.set_pool_die(pool_die if in_opening else null)
 	if info == null or not is_instance_valid(info):
 		return
 	var data := _workshop_info_data(workshop, pixel)
@@ -12677,6 +13147,12 @@ func _workshop_info_data(workshop: WorkshopView, pixel: Vector2) -> Dictionary:
 	var seat := _pool_tray_slot_at(mouse)
 	if seat >= 0:
 		return WorkshopInfoView.die_info(pool_tray_view.slot_defs[seat], INFO_ACT_POOL)
+	var row := _block_row_under_pointer()
+	if row >= 0:
+		return {"title": "Block %d" % (_block_of_row(row) + 1), "sub": "",
+			"sub_tint": WorkshopView.MUTED_COLOR,
+			"body": "Seine sechs Würfel in der Auslage ansehen.",
+			"action": "Klick: Block ansehen · Zug: tauschen"}
 	return idle
 
 ## Eine SCHEIBE ohne Karte unter dem Zeiger ({} = keine): leer oder gesperrt.
@@ -13505,6 +13981,9 @@ func _tray_shows(def: DieDefinition) -> bool:
 		return false
 	# Und wer gerade vom Podest HEIMfliegt, ist auch noch nicht da.
 	if def != null and def == _bench_homing:
+		return false
+	# Ein Würfel in der BLOCK-ANSICHT liegt in der Auslage.
+	if def != null and _block_view_holds(def):
 		return false
 	# Ein Würfel im LABOR liegt in der Kammer; sein Sitz bleibt leer.
 	if def != null and run != null and (run.die_in_labor(def) or _labor_homing_dice.has(def)):
@@ -15705,6 +16184,7 @@ func _connect_run() -> void:
 	if secret_body != null and is_instance_valid(secret_body):
 		secret_body.settle_hard()
 	_labor_reset_hard()  # die Wahl und der Wurf des alten Laufs sind fort
+	_close_block_view_hard()
 	if charm_shop != null \
 			and not charm_shop.shop_pack_purchased.is_connected(_on_shop_pack_purchased):
 		charm_shop.shop_pack_purchased.connect(_on_shop_pack_purchased)

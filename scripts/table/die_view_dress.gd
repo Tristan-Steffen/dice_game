@@ -7,7 +7,8 @@ extends Node3D
 ## Alles kommt als Display-Pixel herein (spec), `to_world` rechnet um. seat() ist der EINE
 ## Schreiber der Teile; Umschalter und Zone haben je einen Setter, der nur den
 ## Wechsel schreibt. Podest und Schalter liegen in der Öffnungs-Zone und fahren mit ihrer
-## Hebebühne (zone_bodies()); Vorschau, UPGRADES, Umschalter und Busse stehen.
+## Hebebühne (zone_bodies()), seit dem 2026-12-06 auch die VORSCHAU (eigener Schreiber
+## seat_preview) und - RUNDE 2 der Auslage - UPGRADES, Umschalter und Busse (Teile).
 
 ## So hoch steht das Gehäuse eines Chips über dem Tisch (die Energiezellen liegen darauf).
 const CHIP_HEIGHT := 0.14
@@ -52,8 +53,13 @@ var _k := 1.0
 var _sink := 0.0
 var _key: Array = []
 var _parts: Node3D
+## Was auf geschlossenem Tisch liegt (der Stich des Eingangs-Busses vor dem Schacht): fährt nie.
+var _fixed: Node3D
 ## Das PODEST: fährt mit der Zone.
 var _podium: Node3D
+## Die VORSCHAU: ein eigener Knoten mit eigenem Schreiber, er fährt mit der Zone.
+var _preview: Node3D
+var _preview_key: Array = []
 ## Wohin _box/_text/_ring gerade bauen.
 var _host: Node3D
 var _ring_node: Node3D
@@ -75,7 +81,7 @@ var _cover_tween: Tween
 static var _inks := {}
 static var _glasses := {}
 
-## spec: up, chips[6], seats[6], tints[6], mouth, net, cell, signs[1], stamp, preview,
+## spec: up, chips[6], seats[6], tints[6], mouth, net, cell, signs[1], stamp,
 ## entries/feeds (Bus-Spuren, je eine Polylinie), bus_tints (je Spur, Alpha 0 = dunkel),
 ## pitch (Spur-Teilung), seated, ring_on, ring (Weltpunkt des schwebenden Würfels),
 ## edge (Würfelkante, Welt).
@@ -86,7 +92,7 @@ func seat(spec: Dictionary, to_world: Callable, floor_skin: Material) -> void:
 	_key = [spec.duplicate(true)]
 	_to_world = to_world
 	_k = absf(_w(Vector2(100, 0)).z - _w(Vector2.ZERO).z) / 100.0
-	for old: Node3D in [_parts, _podium]:
+	for old: Node3D in [_parts, _podium, _fixed]:
 		if old != null and is_instance_valid(old):
 			remove_child(old)
 			old.queue_free()
@@ -96,6 +102,9 @@ func seat(spec: Dictionary, to_world: Callable, floor_skin: Material) -> void:
 	_podium = Node3D.new()
 	_podium.name = "Podestteile"
 	add_child(_podium)
+	_fixed = Node3D.new()
+	_fixed.name = "Festteile"
+	add_child(_fixed)
 	_mark = null
 	_ring_node = null
 	_coupler = null
@@ -103,7 +112,6 @@ func seat(spec: Dictionary, to_world: Callable, floor_skin: Material) -> void:
 	var cell: float = spec["cell"]
 	_host = _parts
 	_build_storage(spec, cell)
-	_build_preview(spec, cell)
 	_build_flow(spec, cell)
 	_build_buses(spec)
 	_host = _podium
@@ -164,11 +172,13 @@ func set_zone_shown(shown: bool) -> void:
 func _apply_zone_shown() -> void:
 	for node: Node3D in zone_bodies():
 		node.visible = _zone_shown
+	if _coupler != null and is_instance_valid(_coupler):
+		_coupler.visible = _zone_shown
 
 ## Was mit der Hebebühne der Zone fährt.
 func zone_bodies() -> Array[Node3D]:
 	var out: Array[Node3D] = []
-	for node: Node3D in [_podium, _switch]:
+	for node: Node3D in [_podium, _switch, _preview, _parts]:
 		if node != null and is_instance_valid(node):
 			out.append(node)
 	return out
@@ -189,7 +199,7 @@ func marked_face() -> int:
 
 func part_count() -> int:
 	var count := 0
-	for node: Node3D in [_parts, _podium]:
+	for node: Node3D in [_parts, _podium, _preview, _fixed]:
 		if node != null and is_instance_valid(node):
 			count += node.get_child_count()
 	return count
@@ -466,17 +476,34 @@ static func _glass(color: Color) -> StandardMaterial3D:
 		_glasses[key] = material
 	return _glasses[key]
 
-## VORSCHAU: ein Chip wie UPGRADES - sechs Fenster und das der Seele. Er steht neben der
-## Zone und bleibt bei jeder Öffnung.
-func _build_preview(spec: Dictionary, cell: float) -> void:
-	var rect: Rect2 = spec.get("preview", Rect2())
-	if rect.size.x <= 0.0:
+## Der EINE Schreiber der VORSCHAU (nach seat, nur der Wechsel baut): ein Chip wie UPGRADES,
+## seine Fenster meldet das Fenster (ein Netz, sechs kleine beim Block). Er liegt in der
+## Zone und fährt mit ihr.
+func seat_preview(rect: Rect2, holes: Array[Rect2]) -> void:
+	var key := [rect, holes]
+	if key == _preview_key and _preview != null and is_instance_valid(_preview):
 		return
-	var o := net_origin(rect, cell)
-	var holes: Array[Rect2] = [Rect2(o, Vector2.ONE * cell)]
-	for face in 6:
-		holes.append(Rect2(o + DieNetView.cell_position(face, cell), Vector2.ONE * cell))
+	_preview_key = key.duplicate(true)
+	if _preview != null and is_instance_valid(_preview):
+		remove_child(_preview)
+		_preview.queue_free()
+	_preview = Node3D.new()
+	_preview.name = "Vorschauteile"
+	add_child(_preview)
+	_preview.visible = _zone_shown
+	if rect.size.x <= 0.0 or _to_world.is_null():
+		return
+	var host := _host
+	_host = _preview
 	_chip("VorschauChip", rect.grow(3.0), holes)
+	_host = host
+
+## Die Fenster einer Netz-Ansicht: die Ecke der Seele und die sechs Seiten.
+static func net_holes(origin: Vector2, cell: float) -> Array[Rect2]:
+	var holes: Array[Rect2] = [Rect2(origin, Vector2.ONE * cell)]
+	for face in 6:
+		holes.append(Rect2(origin + DieNetView.cell_position(face, cell), Vector2.ONE * cell))
+	return holes
 
 ## Der UMSCHALTER füllt das "+"-Feld zwischen der Die-View des Podests und UPGRADES.
 func _build_flow(spec: Dictionary, cell: float) -> void:
@@ -524,7 +551,27 @@ func _build_buses(spec: Dictionary) -> void:
 	if pitch <= 0.0:
 		return
 	var tints: Array = spec.get("bus_tints", [])
-	_bus("EingangsBus", spec.get("entries", []), tints, pitch, -1.0)
+	var entries: Array = spec.get("entries", [])
+	var lift: Rect2 = spec.get("lift", Rect2())
+	if lift.size.x > 0.0:
+		# Vor dem Schacht liegt geschlossener Tisch: dieser Stich steht, der Rest fährt.
+		var outside: Array = []
+		var inside: Array = []
+		for path: PackedVector2Array in entries:
+			if path.size() < 2:
+				continue
+			var cut := clampf(lift.position.x, minf(path[0].x, path[1].x), maxf(path[0].x, path[1].x))
+			if cut > minf(path[0].x, path[1].x) + 0.01:
+				outside.append(PackedVector2Array([Vector2(minf(path[0].x, path[1].x), path[0].y),
+					Vector2(cut, path[0].y)]))
+			if cut < maxf(path[0].x, path[1].x) - 0.01:
+				inside.append(PackedVector2Array([Vector2(cut, path[0].y),
+					Vector2(maxf(path[0].x, path[1].x), path[0].y)]))
+		_host = _fixed
+		_bus("EingangsBusFest", outside, tints, pitch, -1.0)
+		_host = _parts
+		entries = inside
+	_bus("EingangsBus", entries, tints, pitch, -1.0)
 	var signs: Array = spec["signs"]
 	var cut: float = (signs[0] as Rect2).position.y if not signs.is_empty() else -1.0
 	_bus("AusgangsBus", spec.get("feeds", []), tints, pitch, cut)

@@ -9,7 +9,7 @@ uniform vec4 display_map = vec4(0.0, 1.0, 0.0, 1.0);
 uniform float emission_energy = 1.2;
 uniform vec2 screen_px = vec2(1.0, 1.0);
 
-const int MAX_PITS = 49;
+const int MAX_PITS = 56;
 uniform int pit_count = 0;
 uniform int skip_slot = -1;
 uniform vec4 pit_rects[MAX_PITS];

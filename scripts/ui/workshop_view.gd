@@ -603,18 +603,30 @@ func stamp_seat_px() -> Rect2:
 func equation_area_px() -> Rect2:
 	return _global(drum()["equation"])
 
-## Was die Werkstatt in Display-Pixeln bedient: die Walze samt Nummern, Vorschau,
-## UPGRADES samt Umschalter, die vier Trays des Magazins und - solange keine Öffnung ihren
-## Platz hat - Info-Schirm, Podest und Präge-Sitz.
+## Der Schacht unter der Zone (UPGRADES samt Bus und Tasten-Spalte), Display-Pixel.
+func lift_rect_px() -> Rect2:
+	return _global(drum()["lift"])
+
+## Darin das AUSKUNFT-DISPLAY der Auslage und ihre Tasten-Spalte, Display-Pixel.
+func auslage_info_px() -> Rect2:
+	return _global(drum()["auslage_info"])
+
+func auslage_keys_px() -> Rect2:
+	return _global(drum()["auslage_keys"])
+
+## Was die Werkstatt in Display-Pixeln bedient: die Walze samt Nummern, die vier Trays des
+## Magazins und - solange keine Öffnung ihren Platz hat - UPGRADES samt Umschalter, Vorschau,
+## Info-Schirm, Podest und Präge-Sitz.
 func hit_rects() -> Array[Rect2]:
 	var layout := drum()
 	var pit: Rect2 = layout["pit"]
 	var drum_row := pit.grow_individual(0.0, unit() * (SLICE_NUMBER_UNITS + SLICE_NUMBER_GAP),
 		0.0, 0.0)
-	var rects: Array[Rect2] = [_global(drum_row), preview_rect_px(),
-		_global((layout["upgrades"] as Rect2).merge((layout["signs"] as Array)[0]))]
+	var rects: Array[Rect2] = [_global(drum_row)]
 	if not opening_shown:
-		rects.append_array([info_rect_px(), podium_rect_px(), stamp_seat_px()])
+		rects.append_array([_global((layout["upgrades"] as Rect2).merge(
+			(layout["signs"] as Array)[0])), preview_rect_px(), info_rect_px(),
+			podium_rect_px(), stamp_seat_px()])
 	rects.append_array(shelf_tray_rects())
 	return rects
 
@@ -622,8 +634,8 @@ func hit_rects() -> Array[Rect2]:
 func stamp_seat_rect() -> Rect2:
 	return drum()["stamp"]
 
-## Steht gerade eine PAKET-ÖFFNUNG? Dann sind Podest und Prägen fort (scene_root meldet es;
-## die Öffnungs-Zone liegt an ihrer Stelle) - Vorschau, UPGRADES und Umschalter bleiben.
+## Steht gerade eine PAKET-ÖFFNUNG? Dann sind Vorschau, Podest, Prägen, UPGRADES und der
+## Umschalter fort (scene_root meldet es; Zone und Display-Schacht liegen an ihrer Stelle).
 var opening_shown := false:
 	set(value):
 		if opening_shown == value:
@@ -631,11 +643,12 @@ var opening_shown := false:
 		opening_shown = value
 		_sync_equation_shown()
 
-## Die Knoten der Gleichung in der Zone (die Die-View des Podests samt Ergebnis-Netz folgt
-## _sync_net_shown).
-const EQUATION_NODES: Array[String] = ["PodiumPlate", "ActionSeat"]
+## Die Knoten der Gleichung, die mit der Zone fahren - seit RUNDE 2 auch UPGRADES, der
+## Umschalter und die Busse (die Die-View des Podests samt Ergebnis-Netz folgt _sync_net_shown).
+const EQUATION_NODES: Array[String] = ["PodiumPlate", "ActionSeat", "PreviewScreen",
+	"UpgradesScreen", "ResultToggle", "Traces"]
 
-## Podest und Prägen stehen nur, solange keine Öffnung ihren Platz braucht - ausgeblendet
+## Vorschau, Podest und Prägen stehen nur, solange keine Öffnung ihren Platz braucht - ausgeblendet
 ## nehmen sie auch keinen Klick.
 func _sync_equation_shown() -> void:
 	if _content == null or not is_instance_valid(_content):
@@ -1179,15 +1192,26 @@ func preview_projection() -> Dictionary:
 		return {}
 	return run.resolve_series(_series, hover_die)
 
-## Die Vorschau neu: nur der WECHSEL von Würfel, Inhalt oder Rechnung baut.
+## Was die Vorschau zeigt: "pack" (die überfahrene Karte), "die" (ein Würfel) oder "empty".
+## Die Karte unter dem Zeiger geht vor.
+func preview_mode() -> String:
+	if hover_pack() != null:
+		return "pack"
+	if hover_die != null:
+		return "die"
+	return "empty"
+
+## Die Vorschau neu: nur der WECHSEL von Art, Würfel, Inhalt oder Rechnung baut.
 func _fill_preview() -> void:
 	if _preview_host == null or not is_instance_valid(_preview_host):
 		return
-	var die := hover_die
-	var projection := preview_projection()
-	var key := "%d|%s|%s" % [die.get_instance_id() if die != null else 0,
+	var mode := preview_mode()
+	var die := hover_die if mode == "die" else null
+	var projection := preview_projection() if mode == "die" else {}
+	var pack := hover_pack() if mode == "pack" else null
+	var key := "%s|%d|%s|%s|%s" % [mode, die.get_instance_id() if die != null else 0,
 		str(DeckGlassView.pool_signature([die] as Array[DieDefinition])) if die != null else "",
-		str(projection)]
+		str(projection), str(pack.stamp_net) if pack != null else ""]
 	if key == _preview_key:
 		return
 	_preview_key = key
@@ -1196,15 +1220,24 @@ func _fill_preview() -> void:
 		child.queue_free()
 	_preview_net = null
 	var cell := podium_cell()
-	if die == null:
-		_preview_host.add_child(_empty_net_cross(cell))
-		return
-	_preview_net = PressNetView.new()
-	_preview_net.cell = cell
-	_preview_net.def = die
-	_preview_net.projection = projection
-	_preview_net.build()
-	_preview_host.add_child(_preview_net)
+	match mode:
+		"pack":
+			_preview_host.add_child(PressNetView.stamp_net(pack.stamp_net, cell,
+				PackDrawerView.pack_tint(pack)))
+		"die":
+			_preview_net = PressNetView.new()
+			_preview_net.cell = cell
+			_preview_net.def = die
+			_preview_net.projection = projection
+			_preview_net.build()
+			_preview_host.add_child(_preview_net)
+		_:
+			_preview_host.add_child(empty_net_cross(cell))
+
+## Die Fenster des Vorschau-Chips in Display-Pixeln: die Ecke der Seele und die sechs Seiten.
+func preview_holes_px() -> Array[Rect2]:
+	return DieViewDress.net_holes(DieViewDress.net_origin(preview_rect_px(), podium_cell()),
+		podium_cell())
 
 ## Der Würfel, den die VORSCHAU zeigt (null = leeres Kreuz).
 func preview_die() -> DieDefinition:
@@ -1265,7 +1298,7 @@ func _fill_podium() -> void:
 				_podium_net.build()
 				_podium_view_host.add_child(_podium_net)
 			"empty":
-				_podium_view_host.add_child(_empty_net_cross(cell))
+				_podium_view_host.add_child(empty_net_cross(cell))
 	_sync_net_shown()
 
 ## Sichtbar ist genau EINES: das geparkte ERGEBNIS-Netz oder die Die-View darunter - und
@@ -1353,7 +1386,7 @@ func before_die() -> DieDefinition:
 	return target_die()
 
 ## Das LEERE Kreuz: sechs dunkle Zellen an den Netz-Plätzen, sonst nichts.
-func _empty_net_cross(cell: float) -> Control:
+static func empty_net_cross(cell: float) -> Control:
 	var cross := Control.new()
 	cross.name = "EmptyNet"
 	cross.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1411,6 +1444,10 @@ const EQ_SIGN_UNITS := 8.0
 ## Die Strecke des Eingangs-Busses zwischen Graben und UPGRADES, in u - lang genug, daß
 ## er aus der Weitsicht liest.
 const ENTRY_BUS_UNITS := 8.0
+## Der Schacht des AUSKUNFT-DISPLAYS: Tasten-Spalte als Anteil der Die-View-Breite, darüber
+## der kurze Bus von der Auslage (u).
+const LIFT_KEY_SHARE := 0.48
+const LIFT_BUS_UNITS := 3.0
 
 ## Die Kante des Scheiben-Vierkants: die KURZE Kartenseite plus Luft.
 static func drum_side_px(card: Vector2) -> float:
@@ -1464,7 +1501,7 @@ static func podium_net_size(card: Vector2, die_face: float, u: float,
 ## tief, daß die Unterkante der Gruben dort liegt. bounds ist das Fenster: Nummern, Graben
 ## und Magazin - Vorschau, Info und die Podest-Spalte liegen außerhalb.
 static func drum_layout(pool: Rect2, card: Vector2, die_face: float, u: float,
-		pit_floor := 0.0) -> Dictionary:
+		pit_floor := 0.0, zone_clear := 0.0) -> Dictionary:
 	var seam := u * STREET_GAP
 	var gap := u * DRUM_SHELF_GAP
 	var numbers := u * (SLICE_NUMBER_UNITS + SLICE_NUMBER_GAP)
@@ -1533,13 +1570,18 @@ static func drum_layout(pool: Rect2, card: Vector2, die_face: float, u: float,
 	# Rechts am Pool: VORSCHAU, PRÄGEN mittig zu ihr, darunter der INFO-SCHIRM.
 	# Die Beinchen des Vorschau-Chips enden bündig mit der linken Kante des Info-Schirms.
 	var legs := u * CHIP_LEG_UNITS
-	var preview := Rect2(Vector2(pool.end.x + gap + legs, pool.position.y), net_span)
+	# Die Öffnungs-Zone endet über den Nummern der Walze (und über UPGRADES); alles darüber
+	# fährt mit ihr - der Info-Schirm liegt ganz darin (um zone_clear eingerückt).
+	var zone_bottom := minf(pit.position.y - numbers, up_y) - u * 0.5
+	var info_x := pool.end.x + gap + zone_clear + (u * 0.5 if zone_clear > 0.0 else 0.0)
+	var preview := Rect2(Vector2(info_x + legs, pool.position.y), net_span)
 	var stage := die_face * STAGE_FACES
 	var action := Vector2(u * ACTION_WIDTH, maxf(stage * ACTION_SPAN_SHARE, u * ACTION_HEIGHT))
 	# Der INFO-SCHIRM eine Fuge unter den Beinchen der Vorschau, rechts bündig mit dem Graben.
 	var info_top := preview.end.y + legs + gap * INFO_GAP_SHARE
-	var info := Rect2(Vector2(pool.end.x + gap, info_top),
-		Vector2(maxf(pit.end.x - pool.end.x - gap, 0.0), maxf(pool.end.y - info_top, 0.0)))
+	var info_end := minf(pool.end.y, zone_bottom - u * 0.5)
+	var info := Rect2(Vector2(info_x, info_top),
+		Vector2(maxf(pit.end.x - info_x, 0.0), maxf(info_end - info_top, 0.0)))
 	# PRÄGEN samt der Schale rechts daneben enden mit der Info-Kante; die Öffnungs-Zone
 	# beginnt eine Fuge rechts der Vorschau und deckt PRÄGEN.
 	var stamp_area := Rect2(Vector2(preview.end.x + legs + gap, preview.position.y),
@@ -1550,10 +1592,22 @@ static func drum_layout(pool: Rect2, card: Vector2, die_face: float, u: float,
 	var equation := preview.merge(stamp_area).merge(podium).merge(plus).merge(upgrades)
 	if info.size.y > 0.0:
 		equation = equation.merge(info)
-	# Die Öffnungs-Zone endet zwischen Die-View und "+" (höchstens mit der Pool-Reihe).
-	var zone_bottom := minf(pool.end.y, podium_net.end.y + seam * 0.5)
+	# Der zweite Schacht unter der Zone: UPGRADES samt Eingangs-Bus und rechts daneben die
+	# Tasten der Auslage - dort steigt ihr AUSKUNFT-DISPLAY auf. Er endet vor dem Magazin.
+	var lift_x := pit.end.x + zone_clear + u * 0.5
+	var lift_end := minf(upgrades.end.y + legs + u, shelf.position.y - u * 2.0)
+	var key_w := net_span.x * LIFT_KEY_SHARE
+	var lift := Rect2(Vector2(lift_x, zone_bottom),
+		Vector2(col.end.x + legs + u + key_w + u - lift_x, maxf(lift_end - zone_bottom, 0.0)))
+	var lift_inner := lift.grow(-u)
+	var auslage_info := Rect2(Vector2(lift_inner.position.x, zone_bottom + u * LIFT_BUS_UNITS),
+		Vector2(col.end.x + legs - lift_inner.position.x,
+			lift_inner.end.y - zone_bottom - u * LIFT_BUS_UNITS))
+	var auslage_keys := Rect2(Vector2(auslage_info.end.x + u, auslage_info.position.y),
+		Vector2(lift_inner.end.x - auslage_info.end.x - u, auslage_info.size.y))
 	return {"pit": pit, "slices": slices, "chamber": chamber, "stamp": stamp,
-		"zone_bottom": zone_bottom,
+		"zone_bottom": zone_bottom, "lift": lift, "auslage_info": auslage_info,
+		"auslage_keys": auslage_keys,
 		"shelf": shelf, "columns": columns, "trays": trays, "info": info,
 		"original": podium_net, "upgrades": upgrades, "signs": [plus] as Array[Rect2],
 		"preview": preview, "equation": equation, "podium": podium,
@@ -2191,7 +2245,7 @@ func _refresh_sum_net() -> void:
 	_sum_mode = String(source.get("mode", "empty"))
 	_sum_projection = source.get("projection", {})
 	_sum_net_view = PressNetView.sum_net(_sum_projection, _sum_cell) if _sum_mode == "sum" \
-		else _empty_net_cross(_sum_cell)
+		else empty_net_cross(_sum_cell)
 	_sum_host.add_child(_sum_net_view)
 
 ## Der Klartext einer Zelle von UPGRADES ({} = keine getroffen).
@@ -2851,9 +2905,12 @@ func _on_tidy_requested() -> void:
 ## pack_uid/slot: wer schon weiß, welche Karte gehalten wird (der Spielraum des
 ## Zeigers, scene_root), meldet sie mit; -1 heißt: am Pixel nachsehen.
 func sync_hover_at(pixel: Vector2, pack_uid := -1, slot := -1) -> void:
+	var before := hover_pack()
 	_hover_pack_uid = pack_uid if pack_uid >= 0 else shelf_hover_uid_at(pixel)
 	_set_hover_slot(slot if slot >= 0 else slot_at(pixel))
 	_refresh_sum_net()  # nur der WECHSEL der Quelle baut neu
+	if hover_pack() != before:
+		_fill_preview()  # die überfahrene Karte zeigt ihr Netz in der Vorschau
 
 ## Nur der WECHSEL baut das Netz neu - sync_hover_at läuft je Bild.
 func _set_hover_slot(index: int) -> void:
@@ -2876,17 +2933,17 @@ func net_hint_at(pixel: Vector2) -> String:
 func net_hint_owner_at(pixel: Vector2) -> String:
 	return String(_net_hint_info(pixel).get("owner", ""))
 
-## EIN Entscheider für beide Fragen: UPGRADES, die Vorschau, dann - solange keine Öffnung
-## das Podest verdeckt - die Die-View.
+## EIN Entscheider für beide Fragen: UPGRADES, dann - solange keine Öffnung die Zone hat
+## (dann spricht die Auslage) - die Vorschau und die Die-View.
 func _net_hint_info(pixel: Vector2) -> Dictionary:
 	var summed := _sum_hint_at(pixel)
 	if String(summed.get("hint", "")) != "":
 		return summed
+	if opening_shown:
+		return {}
 	var previewed := _face_hint(_preview_net, pixel)
 	if previewed != "":
 		return {"hint": previewed, "owner": _owner_line(PREVIEW_OWNER, preview_die())}
-	if opening_shown:
-		return {}
 	var shown := _face_hint(_net if _net_in_view() else _podium_net, pixel)
 	if shown != "":
 		return {"hint": shown, "owner": _owner_line(_view_owner(), shown_die())}
@@ -2894,11 +2951,11 @@ func _net_hint_info(pixel: Vector2) -> Dictionary:
 
 ## Die WÜRFEL-SEITE unter dem Pixel ({} = keine): {die, face} aus der Vorschau oder der
 ## Die-View des Podests - der Würfel so, wie das Netz ihn zeigt (samt Wirkung der Serie).
-## Daraus baut der Info-Schirm seine Seiten-Auskunft.
+## Daraus baut der Info-Schirm seine Seiten-Auskunft. Während einer Öffnung spricht die Auslage.
 func face_hit_at(pixel: Vector2) -> Dictionary:
-	var nets: Array = [_preview_net]
-	if not opening_shown:
-		nets.append(_net if _net_in_view() else _podium_net)
+	if opening_shown:
+		return {}
+	var nets: Array = [_preview_net, _net if _net_in_view() else _podium_net]
 	for net: PressNetView in nets:
 		if net == null or not is_instance_valid(net) or net.def == null:
 			continue

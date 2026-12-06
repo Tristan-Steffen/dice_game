@@ -110,7 +110,8 @@ func set_die(def: DieDefinition, face := -1) -> void:
 ## Eine SEITE spricht über die Seiten-Karte, ein ganzer WÜRFEL über die Würfel-Karte,
 ## sonst die Zeilen.
 func _sync_card() -> void:
-	if _card == null or not is_instance_valid(_card) or _die_card == null 			or not is_instance_valid(_die_card):
+	if _card == null or not is_instance_valid(_card) or _die_card == null \
+			or not is_instance_valid(_die_card):
 		return
 	var face_shown := _die != null and _die_face >= 0
 	var die_shown := _die != null and _die_face < 0

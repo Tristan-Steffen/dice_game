@@ -756,6 +756,36 @@ func frame_rect(center: Vector3, half: Vector2, margin: float,
 	_tilt_resume_time = -1.0
 	_animate_to(target_origin, ZOOM_BASIS, duration)
 
+## Derselbe temporäre Rahmen, aber exakt gelöst und OBEN BÜNDIG: die Oberkante (um rise
+## angehoben - dort stehen Körper) sitzt am oberen Bildrand, die Unterkante unten; ist die
+## Breite das Maß, sammelt sich die Luft unten. Über dem Rahmen bleibt kein Tisch stehen.
+func frame_rect_snug(center: Vector3, half: Vector2, margin: float, rise := 0.0,
+		duration := ZOOM_DURATION) -> void:
+	var target_origin := snug_origin(center, half, margin, rise)
+	anchor_basis = ZOOM_BASIS
+	anchor_origin = target_origin
+	tilt_offset = Vector2.ZERO
+	_applied_offset = Vector2.ZERO
+	_tilt_resume_time = -1.0
+	_animate_to(target_origin, ZOOM_BASIS, duration)
+
+## Der Standort dazu (rein bis auf Blickwinkel und Seitenverhältnis).
+func snug_origin(center: Vector3, half: Vector2, margin: float, rise := 0.0) -> Vector3:
+	var up := ZOOM_BASIS.y
+	var forward := ZOOM_FORWARD
+	var t := tan(deg_to_rad(fov * 0.5))
+	if t <= 0.0:
+		return center - forward * tilted_fit_distance(half, margin)
+	var h := 1.0 / maxf(margin, 0.001)
+	var top := Vector3(half.y, rise, 0.0)
+	var bottom := Vector3(-half.y, 0.0, 0.0)
+	var d := (top.dot(up) - bottom.dot(up)) / (2.0 * h * t) \
+		- (top.dot(forward) + bottom.dot(forward)) * 0.5
+	var aspect := maxf(_viewport_aspect(), 0.001)
+	d = maxf(d, half.x * margin / (t * aspect) - minf(top.dot(forward), bottom.dot(forward)))
+	var s := top.dot(up) - h * t * (top.dot(forward) + d)
+	return center + up * s - forward * d
+
 ## Derselbe temporäre Rahmen, aber SENKRECHT von oben (TITLE_BASIS): ohne Neigung
 ## bildet sich das Rechteck unverzerrt ab und darf darum bis an den Rand füllen.
 func frame_rect_top(center: Vector3, half: Vector2, margin: float,

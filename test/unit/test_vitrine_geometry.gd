@@ -77,6 +77,9 @@ func test_die_magazin_grube_bleibt_auf_platz_null() -> void:
 	for column in range(1, PackDrawerView.COLUMNS):
 		slots.append(TableScreen.magazin_pit(column))
 	slots.append(TableScreen.PIT_SOCKET)
+	for i in TableScreen.AUSLAGE_SEAT_PIT_COUNT:
+		slots.append(TableScreen.PIT_AUSLAGE_SEAT0 + i)
+	slots.append(TableScreen.PIT_INFO_SHAFT)
 	for slot: int in slots:
 		assert_lt(slot, TableScreen.MAX_PITS, "jeder Schacht hat seinen Platz")
 	assert_eq(slots.size(), TableScreen.MAX_PITS - 10,
@@ -117,7 +120,11 @@ func test_die_magazin_grube_bleibt_auf_platz_null() -> void:
 	assert_eq(TableScreen.magazin_pit(0), TableScreen.PIT_MAGAZIN, "Tray 1 bleibt Platz null")
 	assert_eq(TableScreen.magazin_pit(PackDrawerView.COLUMNS - 1) + 1, TableScreen.PIT_SOCKET,
 		"dahinter das Dauer-Loch der Wurfgrube")
-	assert_eq(TableScreen.PIT_SOCKET + 1, TableScreen.MAX_PITS, "und es zuletzt")
+	assert_eq(TableScreen.PIT_SOCKET + 1, TableScreen.PIT_AUSLAGE_SEAT0,
+		"dahinter die versenkten Würfel-Sitze der Auslage")
+	assert_eq(TableScreen.PIT_AUSLAGE_SEAT0 + TableScreen.AUSLAGE_SEAT_PIT_COUNT,
+		TableScreen.PIT_INFO_SHAFT, "dahinter der Schacht des Auslage-Displays")
+	assert_eq(TableScreen.PIT_INFO_SHAFT + 1, TableScreen.MAX_PITS, "und er zuletzt")
 	for column in PackDrawerView.COLUMNS:
 		assert_true(TableScreen.PERMANENT_PITS.has(TableScreen.magazin_pit(column)),
 			"Tray %d ist Möbel" % (column + 1))
