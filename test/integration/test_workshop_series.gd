@@ -277,7 +277,7 @@ func test_der_knopf_nennt_seine_bremse_in_der_reihenfolge_von_can_pull() -> void
 	assert_eq(view.stamp_blocker(), "", "fertig: der Knopf schweigt")
 
 func test_eine_reine_katalysator_reihe_nennt_die_fehlende_netz_karte() -> void:
-	var fuel := run.grant_pack(Pack.catalyst(Pack.CATALYST_PROPELLANT))
+	var fuel := run.grant_pack(Pack.catalyst(Pack.CATALYST_GROUND))
 	view.slot_pack(fuel.pack_uid)
 	view.choose_index(0)
 	await wait_frames(2)
@@ -291,7 +291,7 @@ func test_die_gezurrte_runde_schlaegt_jede_andere_bremse() -> void:
 
 func test_a_catalysts_only_series_never_stamps() -> void:
 	for i in GameRun.SERIES_SLOT_CAP:
-		var fuel := run.grant_pack(Pack.catalyst(Pack.CATALYST_PROPELLANT))
+		var fuel := run.grant_pack(Pack.catalyst(Pack.CATALYST_GROUND))
 		view.slot_pack(fuel.pack_uid)
 	view.choose_index(0)
 	await wait_frames(2)

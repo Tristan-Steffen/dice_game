@@ -267,17 +267,15 @@ static func operator_pack(op_id: String, rng: RandomNumberGenerator = null) -> P
 ## brennt mit ihr aus. Ihr Preis ist der Serien-Slot, den sie besetzt - deshalb
 ## gibt es keinen eigenen Katalysator-Schacht.
 
-const CATALYST_PROPELLANT := "propellant"
 ## Der TAKTGEBER ist am 2026-10-26 gestrichen (Spieler-Entscheid): seit der Deckel
 ## hart auf sechs steht, hob er nichts mehr, und eine Karte ohne Wirkung ist keine.
+## Die TREIBLADUNG ist am 2026-12-06 gestrichen (Spieler-Entscheid).
 const CATALYST_GROUND := "ground"
 ## Die EINE Tabelle der Karten: Name, Wirkzeile und Geldpreis. Die Wirkung
 ## selbst liegt in GameRun.catalyst_terms - hier steht nur, was auf dem Schild
 ## steht (und die Reihenfolge, in der sie ausgewürfelt werden). "secret" = nur im
 ## Schwarzmarkt.
 const CATALYSTS := {
-	CATALYST_PROPELLANT: {"name": "Treibladung", "price": 14,
-		"effect": "+1 auf jede gefüllte Zahl-Zelle des Summen-Netzes"},
 	CATALYST_GROUND: {"name": "Erdungsklemme", "price": 8,
 		"effect": "Dieses Prägen verbraucht die Prägung der Runde nicht"},
 }
@@ -337,7 +335,6 @@ const SPECIAL_ENGRAVING := "engraving"
 ## Teilen - EINE Tabelle, an der Wurf und Test hängen.
 const SPECIAL_ROLL_WEIGHTS := {
 	SPECIAL_ENGRAVING: 30,
-	CATALYST_PROPELLANT: 10,
 	CATALYST_GROUND: 10,
 	StampNet.OP_DOUBLER: 10,
 	StampNet.OP_MIRROR: 10,

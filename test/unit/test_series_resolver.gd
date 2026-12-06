@@ -269,16 +269,6 @@ func test_a_pointer_cannot_be_compressed() -> void:
 
 # --- Katalysator-Terme und die Zweitprojektion ---------------------------------------
 
-## Die Treibladung legt am ENDE auf jede gefüllte Zahl-Zelle nach - ein früherer
-## Zuschlag wäre vom Verdoppler mitverdoppelt worden.
-func test_the_propellant_lifts_every_filled_number_cell_once() -> void:
-	var out := _resolve([_net({0: StampNet.value_cell(2), 1: StampNet.value_cell(1)}),
-		_net({0: StampNet.operator_cell(StampNet.OP_DOUBLER)})], null,
-		{"propellant": 1})
-	assert_eq(int(out["bonus"][0]), 5, "2 × 2, dann +1")
-	assert_eq(int(out["bonus"][1]), 2)
-	assert_eq(int(out["bonus"][2]), 0, "leere Zellen bleiben leer")
-
 func test_a_factor_cell_multiplies_the_accumulated_sum_of_its_face() -> void:
 	# ohne Würfel ist die Seite nur ihre Summe
 	var out := _resolve([_net({0: StampNet.value_cell(2), 1: StampNet.value_cell(1)}),
@@ -296,11 +286,6 @@ func test_a_factor_cell_multiplies_the_whole_face() -> void:
 		_net({0: StampNet.factor_cell(2)})], _die([10, 2, 3, 4, 5, 6]))
 	assert_eq(int(out["faces_after"][0]), 24, "(10 + 2) × 2")
 	assert_eq(int(out["bonus"][0]), 14)
-
-func test_the_propellant_comes_after_the_factor() -> void:
-	var out := _resolve([_net({0: StampNet.value_cell(2)}),
-		_net({0: StampNet.factor_cell(4)})], null, {"propellant": 1})
-	assert_eq(int(out["bonus"][0]), 9, "2 × 4, dann +1")
 
 # --- DIE VERDICHTUNG --------------------------------------------------------------
 ## Sie ist eine ANDERE Rechnung als das Prägen: Faktoren ADDIEREN, und darum ist die

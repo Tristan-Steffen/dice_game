@@ -223,15 +223,11 @@ func test_the_timer_is_gone() -> void:
 	assert_false(Pack.SPECIAL_ROLL_WEIGHTS.has("timer"), "und wird nirgends gewuerfelt")
 	assert_null(Pack.catalyst("timer"), "seine Kassette gibt es nicht")
 
-func test_the_propellant_lifts_every_filled_number_cell() -> void:
-	var card := _card({0: StampNet.value_cell(2), 3: StampNet.value_cell(1)})
-	var fuel := run.grant_pack(Pack.catalyst(Pack.CATALYST_PROPELLANT))
-	var die := _die()
-	var before := die.faces.duplicate()
-	run.apply_series(_uids([card, fuel]), die, _rng(1))
-	assert_eq(int(die.faces[0]), int(before[0]) + 3)
-	assert_eq(int(die.faces[3]), int(before[3]) + 2)
-	assert_eq(int(die.faces[1]), int(before[1]), "leere Zellen bleiben leer")
+## Die Treibladung ist am 2026-12-06 gestrichen (Spieler-Entscheid).
+func test_the_propellant_is_gone() -> void:
+	assert_false(Pack.CATALYSTS.has("propellant"), "sie steht in keinem Katalog mehr")
+	assert_false(Pack.SPECIAL_ROLL_WEIGHTS.has("propellant"), "und wird nirgends gewuerfelt")
+	assert_null(Pack.catalyst("propellant"), "ihre Kassette gibt es nicht")
 
 # --- Die KÜHL-Karten: sie wirken nach der Hitze des Prägens -------------------
 
@@ -254,7 +250,7 @@ func test_a_multiplier_before_the_upgrade_multiplies_only_the_base() -> void:
 ## Eine Serie aus lauter Katalysatoren prägt nicht - sie verstärkt eine Serie,
 ## sie ist keine.
 func test_a_series_of_only_catalysts_does_nothing() -> void:
-	var fuel := run.grant_pack(Pack.catalyst(Pack.CATALYST_PROPELLANT))
+	var fuel := run.grant_pack(Pack.catalyst(Pack.CATALYST_GROUND))
 	assert_true(run.apply_series(_uids([fuel]), _die(), _rng(1)).is_empty())
 	assert_eq(run.owned_packs.size(), 1, "und die Karte liegt noch da")
 

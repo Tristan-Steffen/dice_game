@@ -65,6 +65,11 @@ var _parts := {}  # Name -> MeshInstance3D
 var _flash_tween: Tween
 var _badge := ""
 var _sale := ""
+## Sein Charm ist im LABOR: der Platz ist gesperrt und sagt es (violett, „IM LABOR“).
+var _locked := false
+
+const LOCK_TEXT := "IM LABOR · GESPERRT"
+const LOCK_ENERGY := 0.7
 
 func _ready() -> void:
 	if _glow == null:
@@ -198,6 +203,17 @@ func set_charm(value: Charm) -> void:
 		_build()
 	_refresh()
 
+func set_locked(on: bool) -> void:
+	if on == _locked:
+		return
+	_locked = on
+	if _glow == null:
+		_build()
+	_refresh()
+
+func locked() -> bool:
+	return _locked
+
 ## Der Zähler-Chip des Charms (leer = nichts).
 func set_badge(text: String) -> void:
 	_badge = text
@@ -219,10 +235,22 @@ func _refresh() -> void:
 	_eject.albedo_color = Color(0.18, 0.18, 0.2) if lit else Color(0.06, 0.06, 0.07)
 	_plug.albedo_color = CharmDiskView.energized(tint, RING_REST) if lit else STANDBY
 	_halo.set_shader_parameter("tint", tint * HALO_REST if lit else Color.BLACK)
+	if _locked and not lit:
+		_glow.albedo_color = CharmDiskView.energized(LaborBody.VIOLET, LOCK_ENERGY)
+		_plug.albedo_color = CharmDiskView.energized(LaborBody.VIOLET, LOCK_ENERGY)
+		_halo.set_shader_parameter("tint", LaborBody.VIOLET * HALO_REST)
 	_write_display()
 
 func _write_display() -> void:
 	if display_label == null:
+		return
+	if _locked and charm == null:
+		display_label.text = ""
+		var lock_room := (DISPLAY_SIZE.x - DISPLAY_PAD * 2.0) / CharmDiskView.PIXEL
+		name_label.text = LOCK_TEXT
+		name_label.font_size = CharmDiskView.fit_line(LOCK_TEXT, lock_room, int(DISPLAY_FONT),
+			NAME_SMALLEST)
+		name_label.modulate = CharmDiskView.energized(LaborBody.VIOLET, NAME_ENERGY)
 		return
 	var selling := _sale != "" and charm != null
 	display_label.text = _sale if selling else (_badge if charm != null else "")

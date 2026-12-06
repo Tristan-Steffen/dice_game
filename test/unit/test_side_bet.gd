@@ -332,7 +332,6 @@ func test_ware_roll_respects_minimum_values():
 		kinds[bet.payout_kind] = true
 		if bet.payout_kind == SideBet.Payout.PART:
 			assert_true(bet.reward_part().price <= 10, "ein Modul bis zum Wert")
-	assert_false(kinds.has(SideBet.Payout.CATALYST), "die Treibladung kostet $14")
 	assert_false(kinds.has(SideBet.Payout.OPERATOR), "Operatoren erst ab $11")
 	assert_false(kinds.has(SideBet.Payout.PACK), "Sonderposten erst ab $18")
 	assert_true(kinds.has(SideBet.Payout.MONEY) and kinds.has(SideBet.Payout.PACKS))
@@ -386,8 +385,8 @@ func test_payout_factor_lifts_every_ware():
 
 func test_catalyst_and_operator_labels():
 	var cat := _with("full_house", SideBet.Payout.CATALYST)
-	cat.reward_item_id = Pack.CATALYST_PROPELLANT
-	assert_eq(cat.reward_label(), "1 Treibladung")
+	cat.reward_item_id = Pack.CATALYST_GROUND
+	assert_eq(cat.reward_label(), "1 Erdungsklemme")
 	assert_true(cat.reward_cards()[0].is_catalyst())
 	var op := _with("shipment", SideBet.Payout.OPERATOR)
 	op.reward_item_id = StampNet.OP_MIRROR

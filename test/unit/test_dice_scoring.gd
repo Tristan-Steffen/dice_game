@@ -330,13 +330,12 @@ func test_the_same_rank_with_more_points_is_better():
 		"Paar Sechser schlägt Paar Zweier")
 	assert_false(DiceScoring.is_strictly_better(_d([2,2,1,3,4,6]), _d([6,6,1,2,3,5])))
 
-func test_a_lower_rank_with_more_points_is_a_fumble():
-	# Poker-Ordnung: Paar Hunderter (10 + 200) × 2 zahlt mehr als Zwei Paare (15 + 6) × 3,
-	# steht aber tiefer - der Rang entscheidet zuerst.
+func test_a_lower_rank_with_more_points_is_safe():
+	# Paar Hunderter (10 + 200) × 2 zahlt mehr als Zwei Paare (15 + 6) × 3 - mehr Punkte retten.
 	var new_dice := _d([100,100,3,4,5,7])
 	var old_dice := _d([1,1,2,2,4,7])
 	assert_gt(int(DiceScoring.best_hand(new_dice)["score"]), int(DiceScoring.best_hand(old_dice)["score"]))
-	assert_false(DiceScoring.is_strictly_better(new_dice, old_dice))
+	assert_true(DiceScoring.is_strictly_better(new_dice, old_dice))
 
 func test_hand_options_lists_every_matching_category_best_first():
 	var dice := _d([3,3,5,5,6,6])

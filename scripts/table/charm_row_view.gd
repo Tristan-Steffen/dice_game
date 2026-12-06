@@ -172,7 +172,9 @@ func _refresh_ports() -> void:
 	for port in ports.size():
 		var reader: CharmReaderView = _by_port.get(port)
 		var color := CharmReaderView.DARK
-		if reader != null and reader.charm != null:
+		if reader != null and reader.locked():
+			color = CharmDiskView.energized(LaborBody.VIOLET, PORT_LIT)
+		elif reader != null and reader.charm != null:
 			color = CharmDiskView.energized(CharmDiskView.rarity_color(reader.charm.rarity), PORT_LIT)
 		elif reader != null:
 			color = CharmReaderView.STANDBY
@@ -237,6 +239,7 @@ func _refresh_readers() -> void:
 			if disk != null and is_instance_valid(disk):
 				disk.visible = charm != _withheld
 		readers[i].set_charm(charm if shown else null)
+		readers[i].set_locked(charm != null and charm == _withheld)
 		readers[i].set_badge(String(_badges.get(i, "")))
 		if charm != null and _bodies.has(charm):
 			_set_holo_visible(charm, shown)

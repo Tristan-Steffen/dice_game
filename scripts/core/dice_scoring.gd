@@ -894,8 +894,8 @@ static func _participating_unsorted(key: String, dice: Array[int], charm_ids: Ar
 			return _indices_for_straight(dice, 6, charm_ids)
 	return []
 
-## Fumble-Regel (Poker-Ordnung): ein Neuwurf ist sicher, wenn seine ranghöchste
-## Kombination höher steht ODER dieselbe ist und mehr Punkte bringt; tiefere zählen nie.
+## Fumble-Regel: ein Neuwurf ist sicher, wenn seine ranghöchste Kombination höher steht
+## ODER seine beste Kombination mehr Punkte bringt als die beste liegende (auch eine tiefere).
 ## old_ctx trägt, was an den Würfeln VOR dem Neuwurf hing (wie old_materials).
 static func is_strictly_better(new_dice: Array[int], old_dice: Array[int], charm_ids: Array[String] = [], new_materials: Array[String] = [], old_materials: Array[String] = [], combo_parts: Dictionary = {}, ctx: Dictionary = {}, old_ctx: Dictionary = {}, is_first_hand: bool = false) -> bool:
 	var new_options := hand_options(new_dice, charm_ids, is_first_hand, new_materials, combo_parts, ctx)
@@ -905,11 +905,9 @@ static func is_strictly_better(new_dice: Array[int], old_dice: Array[int], charm
 		return false
 	if old_options.is_empty():
 		return true
-	var new_rank := int(new_options[0]["rank"])
-	var old_rank := int(old_options[0]["rank"])
-	if new_rank != old_rank:
-		return new_rank < old_rank
-	return int(new_options[0]["score"]) > int(old_options[0]["score"])
+	if int(new_options[0]["rank"]) < int(old_options[0]["rank"]):
+		return true
+	return top_score(new_options) > top_score(old_options)
 
 ## Jede zutreffende, nicht gedrosselte Kategorie des Wurfs, ranghöchste zuerst:
 ## {key, label, rank, score, participating}. Eintrag 0 ist best_hand.

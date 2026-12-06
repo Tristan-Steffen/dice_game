@@ -610,13 +610,10 @@ func stash_die(def: DieDefinition, price: int) -> void:
 	pending_dice.append(def.instantiate())
 	pending_dice_changed.emit()
 
-## Bestandene Boss-Runde: der geprägte BOSS-WÜRFEL geht ins Ausgabefach, dazu ein
-## PROJEKTOR, solange ein Port frei ist; danach liegt der Rohling des nächsten Blocks
-## aus. Liefert das hinterlegte Exemplar (ein Eintrag).
+## Bestandene Boss-Runde: der geprägte BOSS-WÜRFEL geht ins Ausgabefach (Projektoren gibt es
+## nur im Schwarzmarkt); danach liegt der Rohling des nächsten Blocks aus. Ein Eintrag.
 func grant_stress_reward() -> Array[DieDefinition]:
 	stress_tests_passed += 1
-	if projectors < MAX_PROJECTORS:
-		_add_projector()
 	open_labor()
 	var dice: Array[DieDefinition] = []
 	stash_die(_finished_boss_die(), 0)
@@ -1398,18 +1395,14 @@ func series_press_allowed(pack_uids: Array[int]) -> bool:
 ## Eine Katalysator-Kassette prägt nichts; sie besetzt einen Serien-Slot als Preis
 ## und legt der EINEN Serie, in der sie steckt, ihre Terme bei.
 
-const CATALYST_PROPELLANT_STEP := 1
-
-## Was die Katalysatoren dieser Serie zulegen: {propellant, free}. "free" = dieses
+## Was die Katalysatoren dieser Serie zulegen: {free}. "free" = dieses
 ## Prägen verbraucht die Prägung der Runde nicht (Erdungsklemme).
 static func catalyst_terms(packs: Array[Pack]) -> Dictionary:
-	var terms := {"propellant": 0, "free": false}
+	var terms := {"free": false}
 	for pack in packs:
 		if pack == null:
 			continue
 		match pack.catalyst_id:
-			Pack.CATALYST_PROPELLANT:
-				terms["propellant"] = int(terms["propellant"]) + CATALYST_PROPELLANT_STEP
 			Pack.CATALYST_GROUND:
 				terms["free"] = true
 	return terms

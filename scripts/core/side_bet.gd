@@ -72,7 +72,7 @@ const WARES := [
 const CARD_PACK_SORT_WEIGHTS := CardPack.SHOP_SORT_WEIGHTS
 const DICE_PACK_SORT_WEIGHTS := DicePack.SHOP_SORT_WEIGHTS
 ## Die Katalysatoren, die eine Wette zahlen darf.
-const BET_CATALYSTS := [Pack.CATALYST_PROPELLANT]
+const BET_CATALYSTS := [Pack.CATALYST_GROUND]
 
 ## Fortschrittsstufe, ab der eine Wette ohne eigenen "unlock" ausliegt: ab Runde 1.
 const UNLOCK_BASE := 1

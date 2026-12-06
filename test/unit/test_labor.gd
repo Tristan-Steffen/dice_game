@@ -322,7 +322,7 @@ func test_cards_leave_and_return_as_one_compressed_card() -> void:
 func test_invalid_card_inputs() -> void:
 	var run := _run(Labor.KARTEN)
 	var blank := run.grant_pack(Pack.compressed_card(Pack.number_pack(_rng(3)).stamp_net))
-	var catalyst := run.grant_pack(Pack.catalyst(Pack.CATALYST_PROPELLANT))
+	var catalyst := run.grant_pack(Pack.catalyst(Pack.CATALYST_GROUND))
 	var op := run.grant_pack(Pack.operator_pack(StampNet.OP_DOUBLER))
 	var plain := run.grant_pack(Pack.number_pack(_rng(1)))
 	assert_false(run.labor_inputs_valid({"packs": [plain.pack_uid, blank.pack_uid]}), "Verdichtete")

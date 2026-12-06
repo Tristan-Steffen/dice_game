@@ -15369,13 +15369,14 @@ func _sync_combo_options() -> void:
 			chip.set_option(ComboChipView.Option.OFF)
 	if live:
 		var top: Dictionary = _pit_option_cache[0] if not _pit_option_cache.is_empty() else {}
-		hand_label.text = reroll_line(String(top.get("label", "")), int(top.get("score", 0)))
+		hand_label.text = reroll_line(String(top.get("label", "")),
+			DiceScoring.top_score(_pit_option_cache))
 
-## Was ein Neuwurf schlagen muß: die ranghöchste liegende Kombination (label) und ihre Punkte.
+## Was ein Neuwurf schlagen muß: die ranghöchste liegende Kombination (label) oder die besten Punkte.
 static func reroll_line(label: String, points: int) -> String:
 	if label == "" or points <= 0:
 		return "Neuwurf: jede Kombination zählt."
-	return "Neuwurf: eine höhere Kombination oder %s über %s – sonst Fumble." % [label, BigNumber.short(points)]
+	return "Neuwurf: höher als %s oder mehr als %s Punkte – sonst Fumble." % [label, BigNumber.short(points)]
 
 ## Ein Klick auf einen Chip, dessen Kombination liegt, SAGT sie AN: die Auswahl wird ihre
 ## beteiligten Würfel. Gilt an Gruben- und Kombinationen-Station.

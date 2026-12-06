@@ -85,7 +85,7 @@ static func faces_after(die: DieDefinition, bonus: Array[int]) -> Array[int]:
 
 ## DIE AUSWERTUNG. nets ist die Serie in Steckreihenfolge (je Karte ihr
 ## StampNet-Array; ein Katalysator gibt ein leeres Netz ab), terms sind die
-## Zulagen: {"propellant": int, "pointer_add": bool}.
+## Zulagen: {"pointer_add": bool}.
 static func resolve(nets: Array, die: DieDefinition,
 		terms: Dictionary = {}) -> Dictionary:
 	var out := blank(die)
@@ -109,14 +109,6 @@ static func resolve(nets: Array, die: DieDefinition,
 		for pointer in pointers:
 			_copy_face(out, rune_slots_state, before, die, slots, card,
 				int(pointer["face"]), int(pointer["to"]), pointer_add)
-	# Treibladung: EIN Zuschlag ganz am Ende, auf jede gefüllte Zahl-Zelle des
-	# fertigen Summen-Netzes - nie zwischen den Karten, sonst verdoppelte ihn ein
-	# später gesteckter Verdoppler.
-	var propellant := int(terms.get("propellant", 0))
-	if propellant > 0:
-		for face in FACES:
-			if bonus[face] != 0:
-				bonus[face] += propellant
 	for face in FACES:
 		runes[face] = _rune_changes(die, rune_slots_state, face, slots)
 	out["faces_after"] = faces_after(die, bonus)

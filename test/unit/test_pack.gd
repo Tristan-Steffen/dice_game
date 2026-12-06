@@ -146,7 +146,6 @@ func test_every_catalyst_is_a_named_sonderbestand_card() -> void:
 			"und dass sie beim Prägen verbraucht wird")
 
 func test_the_catalyst_prices_are_the_authored_ones() -> void:
-	assert_eq(Pack.catalyst_price(Pack.CATALYST_PROPELLANT), 14)
 	assert_eq(Pack.catalyst_price(Pack.CATALYST_GROUND), 8)
 
 func test_an_unknown_catalyst_builds_nothing() -> void:

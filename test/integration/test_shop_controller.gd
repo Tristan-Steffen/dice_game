@@ -795,7 +795,7 @@ func test_a_low_tier_shop_never_carries_one() -> void:
 func test_the_special_card_goes_straight_to_the_magazine() -> void:
 	run.money = 999
 	var list := _mixed()
-	list[3] = Pack.catalyst(Pack.CATALYST_PROPELLANT)
+	list[3] = Pack.catalyst(Pack.CATALYST_GROUND)
 	_force_packs(list)
 	var seats: Array = []
 	shop.shop_pack_purchased.connect(func(seat: int) -> void: seats.append(seat))

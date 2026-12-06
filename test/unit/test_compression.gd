@@ -112,7 +112,7 @@ func test_ein_pointer_sperrt() -> void:
 	assert_false(run.labor_inputs_valid({"packs": _uids([_card({0: StampNet.value_cell(3)}), pointer])}))
 
 func test_ein_katalysator_sperrt() -> void:
-	var catalyst := run.grant_pack(Pack.catalyst(Pack.CATALYST_PROPELLANT))
+	var catalyst := run.grant_pack(Pack.catalyst(Pack.CATALYST_GROUND))
 	assert_eq(GameRun.labor_card_blocker(catalyst), "catalyst")
 	assert_false(run.labor_inputs_valid({"packs": _uids([_card({0: StampNet.value_cell(3)}), catalyst])}))
 
