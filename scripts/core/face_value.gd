@@ -54,6 +54,3 @@ static func magnitude_short(value: int) -> String:
 static func main_text(value: int) -> String:
 	return str(digit(value)) if is_big(value) else str(value)
 
-## Einzeilig für Text (Info-Schirm, Vorschau): "1.00k·4".
-static func inline(value: int) -> String:
-	return "%s·%d" % [magnitude(value), digit(value)] if is_big(value) else str(value)

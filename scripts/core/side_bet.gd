@@ -51,9 +51,6 @@ const LUCK_PRICE := 12
 ## Höchstens so viele Karten zahlt eine Wette aus.
 const MAX_REWARD_CARDS := 1  # ein Gewinn ist EIN Stück (Spieler-Entscheid 2026-12-01)
 
-## Das billigste Paket - darunter zahlt keine Wette eins.
-## Das billigste Würfel-Paket.
-const DICE_PACK_MIN := 10
 ## Die GEWINN-TABELLE: Art, Gewicht und Mindestwert (Geld ohne, Ware mit ×1,25).
 const WARES := [
 	{"kind": Payout.MONEY, "weight": 20, "min": 0},

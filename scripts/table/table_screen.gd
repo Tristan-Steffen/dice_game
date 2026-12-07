@@ -304,9 +304,6 @@ const PIT_SHOP_BAY_TAIL0 := 37
 const SHOP_BAY_PITS: Array[int] = [PIT_SHOP_BAY0, PIT_SHOP_BAY0 + 1, PIT_SHOP_BAY0 + 2,
 	2, PIT_SHOP_BAY_TAIL0, PIT_SHOP_BAY_TAIL0 + 1]
 
-static func shop_bay_pit(index: int) -> int:
-	return SHOP_BAY_PITS[clampi(index, 0, SHOP_BAY_PIT_COUNT - 1)]
-
 ## Die Sektions-Löcher der Paket-Fläche, je Platz eines.
 const PIT_SHOP_PACK_TAIL0 := 39
 const SHOP_PACK_PITS: Array[int] = [PIT_SHOP_PACK0, PIT_SHOP_PACK_TAIL0, PIT_SHOP_PACK_TAIL0 + 1,
@@ -3166,17 +3163,6 @@ func _meteor_launch(from_px: Vector2, head: Vector2, spread_index: int) -> Packe
 		var t := float(i) / float(METEOR_STEPS)
 		path.append(from_px.lerp(control, t).lerp(control.lerp(head, t), t))
 	return path
-
-## Schickt einen Meteor los; liefert die Flugzeit (einheitliche Lichtgeschwindigkeit,
-## die Kurve macht ihn dadurch von selbst etwas langsamer als eine gerade Ader).
-func meteor_comet(from_px: Vector2, slot_px: Vector2, color: Color,
-		spread_index: int) -> float:
-	if workshop_window == null or not workshop_window.visible:
-		return 0.0
-	var path := meteor_route(from_px, slot_px, spread_index)
-	var travel := _travel_time(path)
-	_pulse_along(path, travel, color)
-	return travel
 
 ## Kurzer, gedämpfter Komet entlang eines FESTEN Pfads (siehe TracePulseView).
 func _pulse_along(path: PackedVector2Array, duration: float, color := LINK_PULSE_COLOR,

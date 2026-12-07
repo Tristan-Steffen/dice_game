@@ -86,14 +86,3 @@ func test_offers_carry_the_tier_through() -> void:
 			for die in offer.dice:
 				top = maxi(top, _max_face(die))
 	assert_gt(top, DiceOffer.MAX_TEMPLATE_FACE, "die Auslage reicht die Stufe durch")
-
-func test_reward_dice_route_through_the_same_scaling() -> void:
-	# Prämien-Würfel (Stresstest) kommen aus derselben Quelle.
-	var top := 0
-	for _i in 40:
-		top = maxi(top, _max_face(DiceOffer.roll_reward_die([], [], 10)))
-	assert_gt(top, DiceOffer.MAX_TEMPLATE_FACE, "auch die Prämie wächst mit")
-
-func test_a_reward_die_without_a_level_stays_small() -> void:
-	for _i in 40:
-		assert_lte(_max_face(DiceOffer.roll_reward_die()), DiceOffer.MAX_TEMPLATE_FACE)

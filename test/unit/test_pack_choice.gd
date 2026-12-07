@@ -335,7 +335,6 @@ func test_dice_price_table() -> void:
 					roundi(table * float(DicePack.QUALITY_PRICE_FACTORS[pack_quality])))
 	assert_eq(DicePack.make(DicePack.SORT_SOUL, 6, DicePack.QUALITY_ROYAL).price, roundi(60 * 2.8))
 	assert_eq(DicePack.price_of(DicePack.SORT_NORMAL, 2), 10, "das billigste Paket")
-	assert_eq(SideBet.DICE_PACK_MIN, 10)
 
 # --- Neu mischen ----------------------------------------------------------------------
 

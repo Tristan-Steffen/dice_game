@@ -1231,8 +1231,6 @@ func test_jede_reihe_rollt_fuer_sich() -> void:
 	view.set_shelf_scroll(runen, 99)
 	assert_eq(view.shelf_scroll_of(runen), PackDrawerView.rows_for(6) - view.shelf_places(),
 		"gerastet wird höchstens bis die letzte Reihe am unteren Rand steht")
-	assert_eq(view.shelf_overflow(sonder), Vector2i(1, 1), "beide Seiten tragen noch Karten")
-	assert_eq(view.shelf_overflow(runen), Vector2i(1, 0))
 	view.reset_shelf_scroll()
 	assert_eq(view.shelf_scroll_of(sonder), 0)
 	assert_eq(view.shelf_scroll_of(runen), 0)

@@ -2769,14 +2769,6 @@ func reset_shelf_scroll() -> void:
 		_shelf_scroll[column] = 0
 	refresh()
 
-## Gibt es oben bzw. unten hinausgerollte Karten? (x = oben, y = unten) - oben zählt,
-## was dort wirklich LIEGT.
-func shelf_overflow(column: int) -> Vector2i:
-	var scroll := shelf_scroll_of(column) * PackDrawerView.ACROSS
-	var used := shelf_column_count(column)
-	return Vector2i(1 if mini(scroll, used) > 0 else 0,
-		1 if used - scroll > shelf_window_cards() else 0)
-
 ## Die Sortenfarben einer Spalte, ein Eintrag je RANG (Reihe mal ACROSS plus Querplatz;
 ## leer stumpf) - jede LAMELLE liest ihre Reihe, auch hinausgerollt.
 func shelf_column_tints(column: int) -> Array[Color]:

@@ -14,12 +14,8 @@ const DIE_DB := -9.0
 const CLIMAX_DB := -4.0
 const SHUT_DB := -6.0
 const TICK_DB := -14.0
-## Der ruhige Takt der Grund-Würfel.
-const BEAT_BASE := 0.42
-## Die Spannung vor jedem Urteil: sie wird mit jedem Zusatz-Würfel länger.
+## Die Spannung vor jedem Urteil.
 const RATTLE_TIME := 0.8
-const RATTLE_GROWTH := 0.12
-const RATTLE_MAX := 1.3
 ## Stufe 0 = Grund-Würfel, Stufe k = der k-te Zusatz-Würfel.
 const GLOW_BASE := 0.9
 const GLOW_STEP := 0.55
@@ -29,14 +25,6 @@ const GLOW_COLOR := Color(1.0, 0.82, 0.42)
 
 var _streams := {}
 var _playback: AudioStreamPlaybackPolyphonic
-
-## Der Takt vor einem Grund-Würfel.
-static func launch_beat() -> float:
-	return BEAT_BASE
-
-## Wie lange der Kern vor dem Urteil pulst (rounds = Zusatz-Würfel bisher).
-static func rattle_time(rounds: int) -> float:
-	return minf(RATTLE_TIME + RATTLE_GROWTH * float(maxi(rounds, 0)), RATTLE_MAX)
 
 ## Die Helligkeit eines Zusatz-Blitzes und der Spitze der Spannung davor.
 static func glow(level: int) -> float:

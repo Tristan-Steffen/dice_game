@@ -172,6 +172,16 @@ Hot spots: `energy_bank_view` 10, `drum_view` 10, `workshop_view` 9,
 `pack_choice_view` 8, `table_screen` 8, `luck_station_body` 8, `lift_shaft_view` 8,
 `combo_part_body` 8, `chip_tray_dress` 8, `game_run` 8.
 
+**DONE 2026-12-07** (248 symbols outside the files then being edited): removed
+`GameRun.luck_hint`/`luck_die_hint`/`labor_merge_preview` (tests use `labor_merge`),
+`DiceOffer.roll_reward_die`, `FaceValue.inline`, `CaseShow.rattle_time`/`launch_beat`,
+`ChipTrayView.set_pocket_limit`/`pocket_end_z`, `SideBet.DICE_PACK_MIN`,
+`CharmEffects.take_income`, `TableScreen.meteor_comet`/`shop_bay_pit`,
+`WorkshopView.shelf_overflow`, `AusgabefachView.spot_beside`/`POOL_GAP`, and all of
+`DiceRowView` except `eye_total`/`CHIP_BORDER`. Everything else stays as a state
+query or test seam (`slot_pack_from_stack`, `meteor_route`, the CharmEffects sums).
+Not looked at: `pack_choice_view`, `block_summary_view`, `auslage_body` (being edited).
+
 ## Wave 4: Duplicates
 
 Exact copies (from the scanner):

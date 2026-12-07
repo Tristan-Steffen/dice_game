@@ -5,7 +5,6 @@ func test_small_values_stay_exact() -> void:
 		assert_false(FaceValue.is_big(value))
 		assert_eq(FaceValue.main_text(value), str(value))
 		assert_eq(FaceValue.magnitude(value), "")
-		assert_eq(FaceValue.inline(value), str(value))
 
 func test_from_four_digits_the_combination_digit_leads() -> void:
 	assert_true(FaceValue.is_big(1000))
@@ -20,9 +19,6 @@ func test_magnitude_keeps_three_digits_and_rounds_down() -> void:
 	assert_eq(FaceValue.magnitude(148000), "148k")
 	assert_eq(FaceValue.magnitude(2_300_000), "2.30M")
 	assert_eq(FaceValue.magnitude(-1500), "-1.50k")
-
-func test_inline_joins_both_parts() -> void:
-	assert_eq(FaceValue.inline(1_000_004), "1.00M·4")
 
 func test_short_magnitude_keeps_two_digits_and_rounds_down() -> void:
 	assert_eq(FaceValue.magnitude_short(999), "")

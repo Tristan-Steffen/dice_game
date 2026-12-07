@@ -37,7 +37,7 @@ func test_die_magazin_grube_bleibt_auf_platz_null() -> void:
 	slots.append(TableScreen.PIT_DRUM)
 	slots.append(TableScreen.PIT_CHAMBER)
 	for i in TableScreen.SHOP_BAY_PIT_COUNT:
-		slots.append(TableScreen.shop_bay_pit(i))
+		slots.append(TableScreen.SHOP_BAY_PITS[i])
 	for pit: int in TableScreen.SHOP_PACK_PITS:
 		slots.append(pit)
 	slots.append(TableScreen.PIT_TRAY)
@@ -74,15 +74,15 @@ func test_die_magazin_grube_bleibt_auf_platz_null() -> void:
 	assert_eq(TableScreen.swallow_pit(TableScreen.SWALLOW_PIT_COUNT - 1),
 		TableScreen.PIT_CHAMBER - 1)
 	# Die Mulden der Kassetten-Plätze hängen ganz hinten an (2026-10-29).
-	assert_eq(TableScreen.shop_bay_pit(0), TableScreen.PIT_CHAMBER + 1)
+	assert_eq(TableScreen.SHOP_BAY_PITS[0], TableScreen.PIT_CHAMBER + 1)
 	# Die vierte Mulde nimmt den frei gewordenen Platz 2, die letzten zwei hängen hinten an.
-	assert_eq(TableScreen.shop_bay_pit(3), 2)
-	assert_eq(TableScreen.shop_bay_pit(4), TableScreen.PIT_OPENING + 1)
+	assert_eq(TableScreen.SHOP_BAY_PITS[3], 2)
+	assert_eq(TableScreen.SHOP_BAY_PITS[4], TableScreen.PIT_OPENING + 1)
 	assert_eq(TableScreen.PIT_CHARM, 31, "Platz 31 zieht seit 2026-11-18 die ausgeworfene Diskette ein")
 	assert_eq(TableScreen.PIT_CHARM + 1, TableScreen.PIT_TRAY)
 	assert_false(TableScreen.PERMANENT_PITS.has(TableScreen.PIT_CHARM), "ein Einzug ist kein Möbel")
 	assert_eq(TableScreen.PIT_TRAY + 4, TableScreen.PIT_OPENING, "33-35 sind frei")
-	assert_eq(TableScreen.SHOP_PACK_PITS[1], TableScreen.shop_bay_pit(TableScreen.SHOP_BAY_PIT_COUNT - 1) + 1,
+	assert_eq(TableScreen.SHOP_PACK_PITS[1], TableScreen.SHOP_BAY_PITS[TableScreen.SHOP_BAY_PIT_COUNT - 1] + 1,
 		"dahinter die Sektionen der Paket-Fläche")
 	assert_eq(TableScreen.SHOP_PACK_PITS[5] + 1, TableScreen.PIT_BAG, "dahinter der Beutel-Einzug")
 	assert_eq(TableScreen.PIT_BAG + 1, TableScreen.PIT_MAGAZIN_TAIL0,
@@ -102,7 +102,7 @@ func test_die_magazin_grube_bleibt_auf_platz_null() -> void:
 	for pit: int in TableScreen.SHOP_PACK_PITS:
 		assert_false(TableScreen.PERMANENT_PITS.has(pit), "eine Sektion ist kein Möbel")
 	for i in TableScreen.SHOP_BAY_PIT_COUNT:
-		assert_true(TableScreen.PERMANENT_PITS.has(TableScreen.shop_bay_pit(i)), "Mulde %d ist Möbel" % i)
+		assert_true(TableScreen.PERMANENT_PITS.has(TableScreen.SHOP_BAY_PITS[i]), "Mulde %d ist Möbel" % i)
 	assert_true(TableScreen.PERMANENT_PITS.has(TableScreen.PIT_OPENING), "sie ist Möbel")
 	assert_true(TableScreen.PERMANENT_PITS.has(TableScreen.PIT_TRAY), "sie ist Möbel")
 	assert_eq(TableScreen.SWALLOW_PIT_COUNT, TableScreen.QUEUE_PIT_COUNT, "je Grubenwürfel eine Bahn")

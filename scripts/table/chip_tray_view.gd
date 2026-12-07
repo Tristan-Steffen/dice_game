@@ -217,32 +217,15 @@ static func fold(counts: Array[int], steps: Array) -> Array[int]:
 
 # --- Aufbau ------------------------------------------------------------------
 
-## Mitte der Grube auf dem Glas, halbe Ausdehnung in Welt-X (Rinnen) und Welt-Z
-## (Länge). Baut alles neu; die Belegung bleibt.
-## Wie weit (Welt +Z) die TASCHE hinter dem Wandschlitz höchstens reicht: ein Nachbarloch
-## darüber zeigte sie. Die Chips verlassen die Rinne dann eben kürzer - hochkant sind sie
-## nur eine Chipdicke tief.
-var pocket_limit_z := INF
-
-func pocket_end_z() -> float:
-	return global_position.z + _half.y + PackPitView.WALL * 2.0 + _pocket_len()
-
 func _pocket_len() -> float:
-	var room := pocket_limit_z - global_position.z - _half.y - PackPitView.WALL * 2.0
-	return clampf(room, POCKET_MIN, POCKET_LEN)
+	return POCKET_LEN
 
 ## Der Auslauf hinter der Sperre: höchstens so weit, wie die Tasche reicht.
 func _exit_run() -> float:
 	return minf(EXIT_RUN, _pocket_len() - EXIT_AIR)
 
-## Stellt die Grenze und baut neu, wenn sie sich ändert (die Belegung bleibt).
-func set_pocket_limit(limit_z: float) -> void:
-	if is_equal_approx(limit_z, pocket_limit_z):
-		return
-	pocket_limit_z = limit_z
-	if _built:
-		setup(global_position, _half)
-
+## Mitte der Grube auf dem Glas, halbe Ausdehnung in Welt-X (Rinnen) und Welt-Z
+## (Länge). Baut alles neu; die Belegung bleibt.
 func setup(at: Vector3, half_extents: Vector2) -> void:
 	global_position = at
 	_half = half_extents

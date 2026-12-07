@@ -142,23 +142,7 @@ func test_was_nicht_mehr_hinterlegt_ist_ist_auch_nicht_mehr_unterwegs() -> void:
 	fach.present(head)
 	assert_false(fach.awaiting(dice[1]), "seine Fahrt endet mit seinem Platz")
 
-# --- Ihr Platz neben dem Pool-Loch ----------------------------------------------
-
-func test_die_schale_steht_ausserhalb_des_pool_lochs() -> void:
-	# Das Loch des Vorrats: sein 5x6-Slotraster plus einen halben Platz Saum ringsum.
-	var at := Vector3(-24.0, 0.0, 21.75)
-	var hole := Vector2(4.5, 5.4)
-	var spot := AusgabefachView.spot_beside(at, hole, LiftShaftView.WALL)
-	var probe := AusgabefachView.new("LochProbe")
-	add_child_autofree(probe)
-	probe.setup(spot, half)
-	assert_gt(probe.bounds_min().y, at.z + hole.y,
-		"kein Rand ragt ins offene Pit - die Neuzugänge stehen auch in der Runde")
-	assert_almost_eq(probe.bounds_min().y - (at.z + hole.y + LiftShaftView.WALL),
-		AusgabefachView.POOL_GAP, 0.001,
-		"zwischen Schachtwand und Schalenrand steht genau die Fuge")
-	assert_almost_eq(probe.bounds_max().x, at.x + hole.x, 0.001,
-		"und sie steht bündig an der oberen Lochkante - darunter braucht die Säule Platz")
+# --- Ihr Platz ----------------------------------------------
 
 func test_die_schale_traegt_genau_EINEN_platz() -> void:
 	assert_eq(AusgabefachView.fits(fach.inner().x), 1, "quer genau eine Spalte")

@@ -33,18 +33,6 @@ const HALF_Z := 1.15
 ## genau EIN Neuzugang - unter ihm steht die Info-Säule, nicht der nächste Würfel.
 static func single_half() -> Vector2:
 	return Vector2(HALF_Z, HALF_Z)
-## Und diese FUGE hält sie von der Wand des Pool-Lochs: sie berührt es nie, damit
-## die Neuzugänge auch bei versenktem Vorrat oben stehen bleiben. Großzügig, damit
-## die Info-Säule darunter in der Glas-Ansicht LUFT zum Raster behält.
-const POOL_GAP := 1.3
-
-## Ihr Platz neben einem Loch (reine Funktion): an dessen Bildschirm-rechter Kante
-## (Welt +Z), um Schachtwand plus Fuge zurückgesetzt, und BÜNDIG mit seiner
-## Bildschirm-OBEREN Kante (Welt +X) - unter der Schale steht die Info-Säule, und
-## die braucht die ganze Höhe neben dem Loch. at/half = Mitte und Halbmaße des
-## Lochs in Welt-XZ (half.y ist die Z-Halbe).
-static func spot_beside(at: Vector3, half: Vector2, wall: float) -> Vector3:
-	return Vector3(at.x + half.x - HALF_Z, 0.0, at.z + half.y + wall + POOL_GAP + HALF_Z)
 
 ## Der Rand der Schale: niedrig genug, dass der Blick bei 15° hineinfällt.
 const RIM := 0.30

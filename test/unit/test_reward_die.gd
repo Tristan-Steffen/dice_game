@@ -46,8 +46,7 @@ func test_an_owned_unique_is_never_offered_again() -> void:
 
 func test_the_guarantee_never_offers_a_secret_soul() -> void:
 	for _i in 80:
-		var die := DiceOffer.roll_reward_die()
-		var essence := Essence.by_id(die.essence_id)
+		var essence := Essence.by_id(DiceOffer.roll_essence([], true, true))
 		assert_false(essence != null and essence.secret,
 			"Schwarzmarkt-Seelen liegen nie im normalen Handel")
 
@@ -58,5 +57,4 @@ func test_the_guarantee_falls_back_rather_than_leaving_a_die_soulless() -> void:
 		if essence.unique:
 			owned.append(essence.id)
 	for _i in 40:
-		var die := DiceOffer.roll_reward_die([], owned)
-		assert_ne(die.essence_id, "", "lieber ein Nicht-Unikat als gar keine Seele")
+		assert_ne(DiceOffer.roll_essence(owned, true, true), "", "lieber ein Nicht-Unikat als gar keine Seele")

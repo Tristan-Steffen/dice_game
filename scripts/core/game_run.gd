@@ -418,13 +418,6 @@ func sync_luck_die(rng: RandomNumberGenerator = null) -> Array:
 		luck_die_changed.emit(changes)
 	return changes
 
-## Der Hover des Glückswürfels: "Glückswürfel · Glück 7 · nächstes Auge bei 10".
-func luck_die_hint() -> String:
-	var lucky := effective_luck()
-	var next := LuckDie.next_threshold(lucky)
-	var tail := "alle Seiten voll" if next < 0 else "nächstes Auge bei %d" % next
-	return "Glückswürfel · Glück %d · %s" % [lucky, tail]
-
 ## Was die GLÜCKS-STATION zeigt, als reine Daten (free_bonus 0 = nichts zu holen).
 func luck_station_state() -> Dictionary:
 	var lucky := effective_luck()
@@ -436,15 +429,6 @@ func luck_station_state() -> Dictionary:
 		"free_bonus": _free_hand_bonus(),
 		"keeps": module_keeps,
 	}
-
-func luck_hint() -> String:
-	var text := "Stufe %d. " % progress_tier()
-	var next := next_tier_luck()
-	text += "Höchste Stufe erreicht." if next < 0 else "Ab Glück %d kommt Stufe %d." % [next, progress_tier() + 1]
-	var eye := LuckDie.next_threshold(effective_luck())
-	if eye >= 0:
-		text += " Ab Glück %d bekommt der Glückswürfel ein Auge." % eye
-	return text + " Jede geschaffte Runde bringt +1 Glück; die Stufe hebt Laden-Seltenheit, Wetten und Würfel."
 
 func fumble_hint() -> String:
 	var lines := fumble_readers()
@@ -3875,15 +3859,6 @@ static func labor_merge(packs: Array) -> Dictionary:
 	var out := SeriesResolver.compress(nets)
 	out["cards"] = nets.size()
 	return out
-
-func labor_merge_preview(pack_uids: Array) -> Dictionary:
-	var packs: Array = []
-	for uid in pack_uids:
-		var pack := pack_by_uid(int(uid))
-		if pack == null or packs.has(pack):
-			return {}
-		packs.append(pack)
-	return labor_merge(packs)
 
 ## Ist der Einsatz für die stehende Station gültig (ohne Preis und Auftrags-Sperre)?
 func labor_inputs_valid(inputs: Dictionary) -> bool:

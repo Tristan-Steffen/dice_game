@@ -120,12 +120,6 @@ func test_the_lucky_mushroom_feeds_the_die() -> void:
 	run.sell_charm(0)
 	assert_eq(_sum_extra(run.luck_die), 0, "verkauft, und das Auge geht")
 
-func test_the_hint_names_the_next_pip() -> void:
-	var run := GameRun.new_run()
-	run.luck = 4
-	assert_eq(run.luck_die_hint(), "Glückswürfel · Glück 4 · nächstes Auge bei 6")
-	assert_string_contains(run.luck_hint(), "Ab Glück 6 bekommt der Glückswürfel ein Auge")
-
 # --- Die GLÜCKS-STATION -------------------------------------------------------------
 
 func test_prev_threshold_is_the_last_gained_pip() -> void:

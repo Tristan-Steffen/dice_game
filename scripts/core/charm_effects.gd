@@ -690,14 +690,6 @@ static func tip_money(crit_x: float, charm_ids: Array[String]) -> int:
 		return 0
 	return ceili(crit_x) * charm_ids.count(Charm.TIP_JAR)
 
-## Straßenmusiker: $1 je beteiligtem Würfel beim Nehmen.
-static func take_income(charm_ids: Array[String], participating_count: int = 1) -> int:
-	var income := 0
-	for charm_id in charm_ids:
-		if charm_id == Charm.STREET_MUSICIAN:
-			income += participating_count
-	return income
-
 ## Schutzgeld: flache $3-Gebühr der Position j, fällig an IHREM Schritt der
 ## Charm-Phase. Der Aufrufer klemmt bei $0 - das Haus pfändet nichts, was nicht
 ## da ist.

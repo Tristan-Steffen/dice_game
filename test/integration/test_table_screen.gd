@@ -450,12 +450,6 @@ func test_route_without_a_strip_falls_back_to_a_straight_line():
 	var route := screen._route_via_strip(Vector2(100, 100), null, Vector2(400, 400))
 	assert_eq(route.size(), 2, "ohne verlegte Ader bleibt die direkte Verbindung")
 
-func test_meteor_gets_a_real_travel_time():
-	_place_workbench_corner()
-	# Ohne sichtbare Werkstatt gäbe es keine Laufzeit - hier ist sie gesetzt.
-	var travel := screen.meteor_comet(Vector2(3400, 2000), Vector2(3900, 2400), Color.WHITE, 0)
-	assert_gt(travel, 0.0, "der Meteor bekommt eine echte Flugzeit")
-
 func test_meteor_flies_from_the_seal_into_its_slot():
 	_place_workbench_corner()
 	var from := Vector2(3400, 2000)

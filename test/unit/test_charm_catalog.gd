@@ -817,7 +817,6 @@ func test_tip_jar_leaves_base_and_mult_alone():
 # --- Geld-Hooks -----------------------------------------------------------------------
 
 func test_take_and_farkle_incomes():
-	assert_eq(CharmEffects.take_income(_ids([Charm.STREET_MUSICIAN]), 3), 3, "$1 je beteiligtem Würfel")
 	assert_eq(CharmEffects.farkle_shard_income(6, _ids([Charm.SHARD_COURT])), 12, "$2 je verworfenem Würfel")
 	assert_true(CharmEffects.gold_rush_applies(_ids([Charm.GOLD_RUSH]), 6))
 	assert_false(CharmEffects.gold_rush_applies(_ids([Charm.GOLD_RUSH]), 5))
@@ -953,12 +952,6 @@ func test_seal_of_quality_forces_refinements():
 			assert_true(DiceOffer.has_doped_side(die),
 				"%s trägt mindestens eine VEREDELTE Seite" % offer.display_name)
 
-func test_seal_of_quality_also_dopes_a_reward_die():
-	for _i in DiceOffer.TEMPLATES.size():
-		var die := DiceOffer.roll_reward_die(_ids([Charm.SEAL_OF_QUALITY]))
-		assert_lt(die.materials.count(""), die.materials.size(), "auch die Prämie ist belegt")
-		assert_true(DiceOffer.has_doped_side(die), "auch die Prämie ist veredelt")
-
 # --- GameRun: Totems, Stammgast, Rundenbeginn ---------------------------------------------
 
 func test_parrot_totem_copies_left_neighbor():
@@ -1068,7 +1061,6 @@ func test_additive_bonuses_stack_per_occurrence():
 	assert_eq(CharmEffects.die_charm_base(0, DiceScoring.TWO_KIND, _d(PAIR), twice), 10, "zweimal Mehrfachstecker: +10 je Würfel")
 	assert_eq(CharmEffects.charm_mult_bonus(DiceScoring.TWO_KIND, _d(PAIR), NO_MATS, _ids([Charm.MOMENTUM, Charm.MOMENTUM]), {"streak": 3}), 12)
 	assert_eq(CharmEffects.round_end_income(30, 0, _ids([Charm.INTEREST_PENNY, Charm.INTEREST_PENNY])), 6)
-	assert_eq(CharmEffects.take_income(_ids([Charm.STREET_MUSICIAN, Charm.STREET_MUSICIAN]), 2), 4)
 
 func test_totem_copy_actually_doubles_a_scoring_charm():
 	# Ende-zu-Ende: Papagei neben Mehrfachstecker -> +10 Basis wird +20.

@@ -173,9 +173,3 @@ func test_offers_never_hand_out_a_pool_instance():
 		for die in offer.dice:
 			for owned in run.owned_pool:
 				assert_ne(die, owned, "ein Angebot ist nie ein Pool-Würfel")
-
-func test_a_reward_die_is_a_fresh_instance_too():
-	var run := _souled_run()
-	var die := DiceOffer.roll_reward_die(_ids([]), run.owned_essence_ids())
-	for owned in run.owned_pool:
-		assert_ne(die, owned, "auch der Prämien-Würfel ist frisch")

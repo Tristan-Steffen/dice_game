@@ -81,16 +81,16 @@ func test_die_karten_sind_waehrend_des_auftrags_fort() -> void:
 
 func test_die_reihenfolge_ist_gleichgueltig() -> void:
 	var a := [_card({0: StampNet.factor_cell(2)}), _card({0: StampNet.value_cell(5)})]
-	var first: Array = run.labor_merge_preview(_uids(a))["net"]
+	var first: Array = GameRun.labor_merge(a)["net"]
 	a.reverse()
-	assert_eq(run.labor_merge_preview(_uids(a))["net"], first)
+	assert_eq(GameRun.labor_merge(a)["net"], first)
 
 # --- Was die Presse verweigert -------------------------------------------------------
 
 func test_eine_karte_allein_wird_nicht_gepresst() -> void:
 	var one := [_card({0: StampNet.value_cell(3)})]
 	assert_false(run.labor_inputs_valid({"packs": _uids(one)}))
-	assert_eq(run.labor_merge_preview(_uids(one)), {})
+	assert_eq(GameRun.labor_merge(one), {})
 
 func test_eine_karte_ohne_netz_ist_kein_futter() -> void:
 	var empty := _card({})
@@ -128,7 +128,7 @@ func test_eine_verdichtete_karte_ist_kein_futter() -> void:
 
 func test_die_vorschau_mutiert_nichts() -> void:
 	var fuel := [_card({0: StampNet.value_cell(3)}), _card({0: StampNet.value_cell(4)})]
-	var preview := run.labor_merge_preview(_uids(fuel))
+	var preview := GameRun.labor_merge(fuel)
 	assert_eq(int(StampNet.cell_at(preview["net"], 0)["value"]), 7, "sie rechnet")
 	assert_eq(int(preview["cards"]), 2)
 	assert_eq(run.owned_packs.size(), 2, "und verbraucht nichts")
@@ -136,7 +136,7 @@ func test_die_vorschau_mutiert_nichts() -> void:
 func test_die_vorschau_nennt_was_verpufft() -> void:
 	var fuel := [_card({0: StampNet.material_cell(DieMaterial.RUBY)}),
 		_card({0: StampNet.material_cell(DieMaterial.GOLD)})]
-	var preview := run.labor_merge_preview(_uids(fuel))
+	var preview := GameRun.labor_merge(fuel)
 	assert_eq(preview["fizzled"].size(), 1, "eine Seite traegt EIN Material")
 	assert_eq(String(preview["fizzled"][0]["reason"]), SeriesResolver.FIZZLE_CROWDED)
 
