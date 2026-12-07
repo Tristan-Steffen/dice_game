@@ -2,13 +2,13 @@ class_name ShelfStackView
 extends Node3D
 ## Das SORTEN-MAGAZIN (Layout C, 2026-11-20): VIER TRAYS nebeneinander, einer je SORTE
 ## (Pack.SHELF_ORDER), jeder in seinem eigenen Schacht, alle auf derselben Höhe; dazwischen
-## liegt Filz. Jeder Tray ist ein UMLAUFREGAL (Plan docs/plan_magazin_umlaufregal.md): je
+## liegt Filz. Jeder Tray ist ein UMLAUFREGAL (Plan docs/archive/plan_magazin_umlaufregal.md): je
 ## REIHE eine starre LAMELLE, und ein Zug rollt das Band längs Welt-X. Am Ende kippt die
 ## vorderste Lamelle samt ihren Karten über die ACHSE an der Kante in den Schacht, am anderen
 ## schwenkt die nächste hoch. Lage und Winkel sind eine reine Funktion des Roll-Versatzes
 ## (lamella_pose) - kein eigener Tween.
 ##
-## Seit dem 2026-12-04 im Stil der LACK-WALZE (docs/plan_magazin_lack.md): Lamellen in
+## Seit dem 2026-12-04 im Stil der LACK-WALZE (docs/archive/plan_magazin_lack.md): Lamellen in
 ## Klavierlack, je Platz die Seite seiner Sorte (DrumFaceDress) samt Lichtkante.
 ##
 ## Die Karten LIEGEN flach (Netz nach oben, Langseite quer) und sind KINDER des Faches ihrer

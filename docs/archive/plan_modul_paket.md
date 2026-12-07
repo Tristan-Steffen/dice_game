@@ -1,6 +1,6 @@
 # Plan: Modul-Pakete im ESD-Beutel (2026-11-13)
 
-Spieler-Wunsch: eine DRITTE Paket-Art neben Karten-Paket (Daten-Kassette) und Würfel-Paket (Schatulle) — das MODUL-PAKET, ein silberner ESD-Abschirmbeutel (Mockup B: Siegelnaht oben mit Quetschrillen, darunter ein Streifen in der Farbe der Paket-Seltenheit, schwarzes Etikett mit gelbem Warndreieck und „ESD“, Reißkerbe an der rechten Kante, goldene Kontakt-Quadrate auf dem Etikett = Grund-Optionenzahl). Baut auf der Paket-Auswahl (`PackChoice`) und dem Paket-Lager (`docs/plan_paket_lager.md`) auf.
+Spieler-Wunsch: eine DRITTE Paket-Art neben Karten-Paket (Daten-Kassette) und Würfel-Paket (Schatulle) — das MODUL-PAKET, ein silberner ESD-Abschirmbeutel (Mockup B: Siegelnaht oben mit Quetschrillen, darunter ein Streifen in der Farbe der Paket-Seltenheit, schwarzes Etikett mit gelbem Warndreieck und „ESD“, Reißkerbe an der rechten Kante, goldene Kontakt-Quadrate auf dem Etikett = Grund-Optionenzahl). Baut auf der Paket-Auswahl (`PackChoice`) und dem Paket-Lager (`docs/archive/plan_paket_lager.md`) auf.
 
 ## Entscheidungen (Spieler)
 1. **Laden**: der Einzel-Modul-Platz in der Würfel-Zeile (`SHOP_PART_SLOTS` 1) wird zum MODUL-PAKET-Platz — wie die Einzelwürfel den Würfel-Paketen gewichen sind. Der Schwarzmarkt verkauft weiter EINZELNE (×-)Module, unverändert.

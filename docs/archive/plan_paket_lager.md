@@ -1,6 +1,6 @@
 # Plan: Paket-Lager und eigene Öffnungs-Fläche (2026-11-13)
 
-Spieler-Wunsch: Ein Paket öffnet sich nicht mehr beim Kauf. Es wandert in ein LAGER, und geöffnet wird per Klick darauf, in einer eigenen Öffnungs-Fläche. Löst `docs/plan_paket_im_hub.md` ab (Hub-Seite fällt).
+Spieler-Wunsch: Ein Paket öffnet sich nicht mehr beim Kauf. Es wandert in ein LAGER, und geöffnet wird per Klick darauf, in einer eigenen Öffnungs-Fläche. Löst `docs/archive/plan_paket_im_hub.md` ab (Hub-Seite fällt).
 
 ## Entscheidungen (Spieler)
 1. **Würfeln beim Öffnen**: Größe und Güte stehen beim KAUF fest (Paket-Eigenschaft: Art, Größe, Güte-Stufe). Optionen, Wahlen, Glückswurf und Neu-mischen-Zustand entstehen erst beim ÖFFNEN (`pending_pack_choices` wird dort gebucht, mit dem Glück von dann).
@@ -28,7 +28,7 @@ Hub-Seiten-Öffnung (`_show_pack_choice_page`, `_close_shop_page`, `HubView.queu
 ## Nebenpunkte
 - Klausel-Texte *Freie Hand* / *Glücksgriff* lesen sich wie Karten-Paket-Regeln: prüfen, ob sie zur neuen Zeit-Logik (Optionen erst beim Öffnen) noch stimmen, ggf. Texte glätten (Tests `test_deal_clause_text`).
 - Gewinn-Pakete (Wett-Gewinn als Paket) und Geld-/Sonder-Pakete: wo ein Paket aus einer anderen Quelle als dem Laden kommt, geht es ebenfalls ins Lager — Agent prüft alle Aufrufer von `purchase_*pack*`/`pending_pack_choices`; ist das Lager voll, bei Gewinn-Quellen: Paket verfällt NICHT, sondern wird sofort in die Öffnung gezwungen wie bisher (dokumentieren).
-- Docs: Root-`CLAUDE.md` (PAKET-AUSWAHL und Tisch-Layout), `scripts/ui/CLAUDE.md`, `scripts/table/CLAUDE.md`, `scripts/core/CLAUDE.md`, `docs/plan_paket_im_hub.md` mit Hinweis „abgelöst“, Obsidian-Seite 46 (`E:\Obsidian Vault\Games\Fumble\46 Würfel-Pakete - Größe, Güte und das Öffnen.md`).
+- Docs: Root-`CLAUDE.md` (PAKET-AUSWAHL und Tisch-Layout), `scripts/ui/CLAUDE.md`, `scripts/table/CLAUDE.md`, `scripts/core/CLAUDE.md`, `docs/archive/plan_paket_im_hub.md` mit Hinweis „abgelöst“, Obsidian-Seite 46 (`E:\Obsidian Vault\Games\Fumble\46 Würfel-Pakete - Größe, Güte und das Öffnen.md`).
 - Tests: Lager-Zustand (Kauf, Kapazität 8/8, Öffnen, Phase-Sperre, Lauf-Reset), Regal-View, Öffnungs-Fläche in Display-Pixeln für 1..10 Würfel, Laden bleibt bei Kauf unverändert, Suite am Ende einmal, Boot headless.
 
 ## Umsetzung und Nachtrag (2026-11-13)
@@ -50,7 +50,7 @@ Umgesetzt wie oben, mit den Spieler-Änderungen nach der ersten Fassung:
 - **Flimmern der Kassette**: Neon-Saum bündig mit den Gehäuseseiten, Stahlband (Normal) und Goldecken (Riesig) mit derselben Oberkante wie der Saum — beides z-fighting. Saum steht jetzt um `RIM_PROUD` vor, Band endet im Saum und darunter, Ecken überragen Saum und Naht. Gilt für jede Kassette, im Lager wie bei der Öffnung.
 
 ## Nachtrag (2026-11-14)
-Das Lager aus drei Gruben zu 2 × 3 liegenden Plätzen mit zweiter Lage ist abgelöst durch `docs/plan_lager_rinnen.md`: drei Rinnen übereinander, die Pakete stehen hochkant, zwölf Plätze je Rinne, geöffnet rückt nach.
+Das Lager aus drei Gruben zu 2 × 3 liegenden Plätzen mit zweiter Lage ist abgelöst durch `docs/archive/plan_lager_rinnen.md`: drei Rinnen übereinander, die Pakete stehen hochkant, zwölf Plätze je Rinne, geöffnet rückt nach.
 
 ## Nachtrag (2026-11-17)
-Das Öffnen aus dem Lager ist abgelöst durch `docs/plan_oeffnung_am_ziel.md`: jedes Paket öffnet sofort beim Kauf, Gewinn-Pakete ebenso. Das Lager (Grube, Rinnen, Code) bleibt vorerst stehen, bekommt aber nichts mehr; der Spieler entfernt es später.
+Das Öffnen aus dem Lager ist abgelöst durch `docs/archive/plan_oeffnung_am_ziel.md`: jedes Paket öffnet sofort beim Kauf, Gewinn-Pakete ebenso. Das Lager (Grube, Rinnen, Code) bleibt vorerst stehen, bekommt aber nichts mehr; der Spieler entfernt es später.

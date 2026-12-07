@@ -1,6 +1,6 @@
 # Plan: Das Magazin als UMLAUFREGAL (2026-11-21)
 
-Spieler-Wunsch nach den Sorten-Trays (`docs/plan_magazin_trays.md`): beim Rollen verschwinden Karten heute, bevor sie die Wand erreichen, und oben/unten bleibt leerer Boden — sie sollen SICHTBAR irgendwohin gehen und von irgendwo kommen, gefällig, verständlich und räumlich glaubhaft. Gewählt aus drei Ideen (Umlaufregal, Rutsche mit Haube, Stapel-Lift): das **UMLAUFREGAL** (Paternoster).
+Spieler-Wunsch nach den Sorten-Trays (`docs/archive/plan_magazin_trays.md`): beim Rollen verschwinden Karten heute, bevor sie die Wand erreichen, und oben/unten bleibt leerer Boden — sie sollen SICHTBAR irgendwohin gehen und von irgendwo kommen, gefällig, verständlich und räumlich glaubhaft. Gewählt aus drei Ideen (Umlaufregal, Rutsche mit Haube, Stapel-Lift): das **UMLAUFREGAL** (Paternoster).
 
 ## Das Bild (Seitenschnitt eines Trays; links = Bild-oben/Walze = Welt +X, rechts = Bild-unten/Lichtleiste = Welt −X)
 

@@ -1,5 +1,5 @@
 extends SceneTree
-## Sichtprobe INSPEKTOR (docs/plan_werkstatt_inspektor.md): Werkstatt und Karte in der
+## Sichtprobe INSPEKTOR (docs/archive/plan_werkstatt_inspektor.md): Werkstatt und Karte in der
 ## Vorschau; Lupe und Block sind mit der Auslage gestorben (tools/godot_auslage_probe.gd). Aufruf:
 ##   Godot --path . --resolution 1280x720 --position 4000,2400 --quit-after 6000 \
 ##     --script tools/godot_inspector_probe.gd

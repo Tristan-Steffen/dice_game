@@ -1,6 +1,6 @@
 # Plan: Öffnen am Ziel — Wählen IST Einsetzen (2026-11-17)
 
-Spieler-Entscheid 2026-11-17 (Variante 2 „Das Paket reist zu seinem Ziel“, mit Abwandlungen). Löst die Paket-Öffnung aus `docs/plan_paket_lager.md` / `docs/plan_oeffnungs_flaeche_2.md` ab, soweit sie Wählen und Einsetzen trennt.
+Spieler-Entscheid 2026-11-17 (Variante 2 „Das Paket reist zu seinem Ziel“, mit Abwandlungen). Löst die Paket-Öffnung aus `docs/archive/plan_paket_lager.md` / `docs/archive/plan_oeffnungs_flaeche_2.md` ab, soweit sie Wählen und Einsetzen trennt.
 
 ## Das Problem
 Heute sind Wählen und Einsetzen zwei Entscheidungen an zwei Orten: man wählt Würfel auf der Öffnungs-Fläche, ohne den Vorrat zu sehen, und danach fährt die Kamera zum Raster (ZWANG) bzw. zu den Chips (EINBAU). Beim Modul-Paket entscheidet man sogar blind, welches gesteckte Modul verloren geht.
@@ -108,7 +108,7 @@ Heute sind Wählen und Einsetzen zwei Entscheidungen an zwei Orten: man wählt W
 2. **Würfel-Öffnung**: Flug in die Fläche, Rahmen, Zuordnen per Zug und Tipp, Vergleichszeile, Buchungs-Zeremonie.
 3. **Karten-Öffnung**: Rahmen, Magazin-Blättern samt Ausnahme, Tablett folgt der Option, Trage-Bogen-Lieferung.
 4. **Modul-Paket in der Grube**: Beutel, Reihe, freier Einbau, Rahmen, Einzug.
-5. **Rückbau + Doku**: Wurzel-`CLAUDE.md` (PAKET-AUSWAHL, Layout rechts, *Sichtbar heißt bedienbar*: Magazin bei Karten-Öffnung, Pool-Sitze bei Würfel-Öffnung, Grube bei Modul-Öffnung; ZWANG: nur noch Nicht-Paket-Würfel), `scripts/ui|table|core/CLAUDE.md`, `docs/plan_paket_lager.md` mit „Öffnen abgelöst“, Obsidian-Seiten 45/46/47.
+5. **Rückbau + Doku**: Wurzel-`CLAUDE.md` (PAKET-AUSWAHL, Layout rechts, *Sichtbar heißt bedienbar*: Magazin bei Karten-Öffnung, Pool-Sitze bei Würfel-Öffnung, Grube bei Modul-Öffnung; ZWANG: nur noch Nicht-Paket-Würfel), `scripts/ui|table|core/CLAUDE.md`, `docs/archive/plan_paket_lager.md` mit „Öffnen abgelöst“, Obsidian-Seiten 45/46/47.
 
 Test-Disziplin laut Wurzel-CLAUDE.md: während der Arbeit nur `-gselect` auf das gerade angefaßte Skript, die volle Suite EINMAL am Ende, Boot headless (scene_root ist angefaßt), jede Probe mit `--quit-after` und Vordergrund-`timeout`, kein `run_in_background` für Godot.
 

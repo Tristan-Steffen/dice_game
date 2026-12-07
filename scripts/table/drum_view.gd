@@ -1,6 +1,6 @@
 class_name DrumView
 extends Node3D
-## Die WALZE der Werkstatt als LACK-ROTOR (Spieler-Wahl 2026-12-04, docs/plan_walze_lack_rotor.md):
+## Die WALZE der Werkstatt als LACK-ROTOR (Spieler-Wahl 2026-12-04, docs/archive/plan_walze_lack_rotor.md):
 ## sechs SCHEIBEN entlang Welt-Z (Bild-links → Bild-rechts), Scheibe 1 links. Jede ist ein
 ## Vierkant aus Klavierlack um diese Achse, gemessen an der KURZEN Kartenseite; jede der
 ## vier Seiten sagt ihre SORTE (Spieler-Wahl „F“, DrumFaceDress): gekeyte Mulde im Umriß

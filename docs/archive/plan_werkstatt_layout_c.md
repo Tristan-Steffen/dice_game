@@ -1,6 +1,6 @@
 # Plan: Werkstatt Layout C — Podest = Kammer, Gleichung neben dem Pool, Info am Walzen-Ende, breites Magazin (2026-11-20)
 
-Spieler-Entscheide vom 2026-11-20 (drei Skizzen-Runden, gewählt „C“ mit flachem Info-Schirm). Baut auf Layout A (`docs/plan_werkstatt_walze.md`, Welle 5) und auf der TIEFEN KAMMER mit Kabeln (`ChamberRigView`, uncommittet im Arbeitsbaum) auf. Schnappschuss vor der Welle: `git stash` „snapshot vor Layout-C-Welle (Podest=Kammer)“.
+Spieler-Entscheide vom 2026-11-20 (drei Skizzen-Runden, gewählt „C“ mit flachem Info-Schirm). Baut auf Layout A (`docs/archive/plan_werkstatt_walze.md`, Welle 5) und auf der TIEFEN KAMMER mit Kabeln (`ChamberRigView`, uncommittet im Arbeitsbaum) auf. Schnappschuss vor der Welle: `git stash` „snapshot vor Layout-C-Welle (Podest=Kammer)“.
 
 ## Zielbild (Display-px bei 1280 × 720 sind Richtwerte aus den heutigen Messungen — NACHMESSEN, nicht abschreiben)
 

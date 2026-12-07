@@ -1,6 +1,6 @@
 class_name DrumReaderBar
 extends Node3D
-## Die LESEKOPF-LEISTE über der Walze (Spieler-Wahl 2026-12-04, docs/plan_walze_lack_rotor.md):
+## Die LESEKOPF-LEISTE über der Walze (Spieler-Wahl 2026-12-04, docs/archive/plan_walze_lack_rotor.md):
 ## eine flache Stahlleiste im Band der Nummern, je Scheibe Nummer, Lichtfenster und ein
 ## LESEKOPF, der in Ruhe versenkt und unsichtbar ist und nur beim Prägen auftaucht.
 ## Ursprung = Leistenmitte auf dem Glas; lokal +X = Bild-oben, +Z = Bild-rechts.

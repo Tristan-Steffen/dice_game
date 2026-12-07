@@ -1,6 +1,6 @@
 class_name WorkshopView
 extends Panel
-## Die WERKSTATT unter dem Pool (Layout E, docs/plan_werkstatt_layout_e.md). Sie hat
+## Die WERKSTATT unter dem Pool (Layout E, docs/archive/plan_werkstatt_layout_e.md). Sie hat
 ## KEINEN Schirm-Hintergrund - ihre Teile liegen auf dem Filz. Rechts am Pool die VORSCHAU
 ## (die Die-View des überfahrenen Würfels), daneben PRÄGEN, darunter der INFO-SCHIRM. Unter
 ## dem Pool die liegende WALZE (Scheibe 1 links), an ihrem Ende UPGRADES, darüber das
@@ -465,7 +465,7 @@ func _free_own(node: Node) -> void:
 		remove_child(node)
 		node.queue_free()
 
-# --- DIE WERKSTATT UNTER DEM POOL (Layout A, docs/plan_werkstatt_walze.md): Zeile 1 die
+# --- DIE WERKSTATT UNTER DEM POOL (Layout A, docs/archive/plan_werkstatt_walze.md): Zeile 1 die
 # --- liegende WALZE samt Prägen, Zeile 2 das MAGAZIN und rechts davon der
 # --- INFO-SCHIRM über der GLEICHUNG. ------------------------------------------------
 

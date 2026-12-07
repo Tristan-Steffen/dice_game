@@ -1,5 +1,5 @@
 class_name MagazinTrayDress
-## Die Magazin-Trays im Stil der LACK-WALZE (Spieler-Wahl 2026-12-04, docs/plan_magazin_lack.md):
+## Die Magazin-Trays im Stil der LACK-WALZE (Spieler-Wahl 2026-12-04, docs/archive/plan_magazin_lack.md):
 ## Lamellen, Fassung und Leiste in Klavierlack, je Platz die Seite seiner Sorte aus
 ## DrumFaceDress, auf der Leiste rechts das Gerät-Detail der Sorte. Reine Bauregeln:
 ## ShelfStackView ruft sie, Maße kommen in Welt. Emission bleibt unter der Bloom-Schwelle.

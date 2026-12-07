@@ -1,6 +1,6 @@
 # Plan: Podest über der Die-View, Öffnungs-Fläche rückt an die Werkstatt (2026-11-13)
 
-Spieler-Wunsch (Bild vom Stand 2026-11-13): der Podest-Würfel der Werkstatt steht heute RECHTS neben der Die-View (Ziel-Netz, `WorkshopView.ist_screen_rect`), dahinter der PRÄGEN-Knopf (`stamp_seat_rect`). Beide wandern ÜBER die Die-View; rechts daneben wird Platz, und dort beginnt die Öffnungs-Fläche, die heute viel zu groß ist. Baut auf `docs/plan_oeffnungs_flaeche_2.md` auf.
+Spieler-Wunsch (Bild vom Stand 2026-11-13): der Podest-Würfel der Werkstatt steht heute RECHTS neben der Die-View (Ziel-Netz, `WorkshopView.ist_screen_rect`), dahinter der PRÄGEN-Knopf (`stamp_seat_rect`). Beide wandern ÜBER die Die-View; rechts daneben wird Platz, und dort beginnt die Öffnungs-Fläche, die heute viel zu groß ist. Baut auf `docs/archive/plan_oeffnungs_flaeche_2.md` auf.
 
 ## Entscheidungen (Spieler)
 1. **Podest über der Die-View**: der Würfel schwebt mittig-links über der Ziel-Spalte, eine Fuge über der Oberkante der Die-View, in der Lücke zwischen Werkstatt-Zeile und den Fenstern darüber (Info-Schirm, RASTER-Taste, Vorrat — keine Überschneidung, prüfen). Der PRÄGEN-Knopf liegt rechts NEBEN dem Würfel, ebenfalls über der Die-View. Beide zusammen dürfen so breit sein wie die Ziel-Spalte; reicht sie nicht, ragt der Knopf über ihre rechte Kante hinaus, nie in die Öffnungs-Fläche.

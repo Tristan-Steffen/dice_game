@@ -1,6 +1,6 @@
 # Plan: Würfel-Pakete nach AUGEN, Güte als ganze Box (2026-11-14)
 
-Spieler-Entscheide 2026-11-14 (baut auf `docs/plan_wuerfelpaket_umbau.md` samt Nachtrag auf):
+Spieler-Entscheide 2026-11-14 (baut auf `docs/archive/plan_wuerfelpaket_umbau.md` samt Nachtrag auf):
 
 1. **Die Augen SIND die Grundzahl.** Ein Würfel-Paket hat 2, 3, 4, 5 oder 6 Augen auf seiner Würfelseite, und so viele Würfel kommen standardmäßig heraus. Die Größen Normal/Groß/Riesig gibt es für Würfel-Pakete nicht mehr. Es gibt nie mehr als 6 Würfel.
 2. **Die Glücks-Kette füllt höchstens bis 6 auf.** Zusatz-Würfel bleiben (`roll_count`, Chancen unverändert), aber `MAX_COUNT` ist 6 — ein 6er-Paket bekommt nie einen Zusatz-Würfel. Zu-/Abschläge der Klauseln (`pack_option_delta`) bleiben, geklemmt auf 2..6.

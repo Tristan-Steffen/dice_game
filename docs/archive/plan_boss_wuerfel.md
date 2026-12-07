@@ -1,6 +1,6 @@
 # Plan: Der BOSS-WÜRFEL — die Deals gießen die Prämie
 
-Spieler-Entscheid 2026-12-01. Löst die HITZE ab (`docs/plan_hitze.md` ist damit in
+Spieler-Entscheid 2026-12-01. Löst die HITZE ab (`docs/archive/plan_hitze.md` ist damit in
 Regel und Ansicht Geschichte; Block, Blind-Kurve, Laufwerte und die Runden-Leiter
 bleiben). Der Entwurf „Hitze-Markt“ (Verkaufen/Halten/Kaufen) ist verworfen.
 

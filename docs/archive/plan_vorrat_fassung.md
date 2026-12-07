@@ -1,6 +1,6 @@
 # Plan: Der VORRAT SITZT — die FASSUNG (2026-12-03)
 
-Baut auf `docs/plan_vorrat_ladestreifen.md` und dem Stand im Arbeitsbaum auf (`PoolFeederSled`,
+Baut auf `docs/archive/plan_vorrat_ladestreifen.md` und dem Stand im Arbeitsbaum auf (`PoolFeederSled`,
 `PoolFeederFrame`, `scene_root._sync_pool_feeder`, `test/integration/test_pool_feeder.gd`,
 `tools/godot_pool_feeder_probe.gd`). Spieler-Wahl „D2 · Fassung mit Lichtgrund“ aus drei
 Entwürfen mit SITZENDEN Würfeln (`tools/blender_pool_variants.py`, `build_d2`; Bilder

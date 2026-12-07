@@ -91,7 +91,7 @@ Grube). Chip-Gehäuse ≈ 10,9 × 2,84 Welt.
 
 ### Welle B - die 26 Module (tools/, assets/, ComboPartBody)
 
-Nach `docs/plan_modul_bauteile.md` (Familien, Bauteil je Modul) und den Blockmodellen. Jedes Modell
+Nach `docs/archive/plan_modul_bauteile.md` (Familien, Bauteil je Modul) und den Blockmodellen. Jedes Modell
 neu in `tools/blender_part_models.py` auf der PLATTE, Hüllmaß einhalten, Höhe = Seltenheit.
 Zustand am Körper (Zählwerk-Ziffern, Fehlerlampen, Schwingkreis-Ring, Reihenklemmen-Lampen,
 Anlasser, Nachbrenner, Thermistor-Rand) und die Punktreihe der Würfel-Module setzt Godot

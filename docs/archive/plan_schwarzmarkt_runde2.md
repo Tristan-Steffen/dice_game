@@ -1,6 +1,6 @@
 # Plan: SCHWARZMARKT Runde 2 — Neuwurf je Fach, massive Fächer, heller (2026-11-26)
 
-Baut auf `docs/plan_schwarzmarkt_schubfaecher.md` und dem Stand im Arbeitsbaum auf
+Baut auf `docs/archive/plan_schwarzmarkt_schubfaecher.md` und dem Stand im Arbeitsbaum auf
 (`SecretShopBody`, `SecretShopView`, `SecretShopInfoView`, `scene_root._sync_secret_body`).
 Spieler-Wünsche, wörtlich sinngemäß: jedes Fach würfelt für sich neu, 1 Energie je Fach;
 die Fächer sind MASSIV (der Schnitt quer durch jedes Fach stört — daß es eingefahren

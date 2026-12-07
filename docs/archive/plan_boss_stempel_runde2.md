@@ -1,6 +1,6 @@
 # Plan: STEMPEL, Runde 2 — über die Kanten, VOR der Runde, mit Probieren
 
-Spieler-Entscheid 2026-12-01 (abends). Baut auf `docs/plan_boss_stempel.md` auf und
+Spieler-Entscheid 2026-12-01 (abends). Baut auf `docs/archive/plan_boss_stempel.md` auf und
 ändert drei Dinge: WIE ein Stempel paßt, WANN er gelegt wird und WIE gewählt wird.
 Formen, Zell-Sorten, Rezepte je Stufe, Kanalregeln beim Legen, Seele durch die
 Boss-Kondition und die Prämie bleiben.

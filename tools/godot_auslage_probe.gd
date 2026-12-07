@@ -1,5 +1,5 @@
 extends SceneTree
-## Sichtprobe AUSLAGE, RUNDE 3 (docs/plan_werkstatt_auslage.md, Abschnitt 8): Würfel-Paket mit
+## Sichtprobe AUSLAGE, RUNDE 3 (docs/archive/plan_werkstatt_auslage.md, Abschnitt 8): Würfel-Paket mit
 ## 2 und 6 Optionen in Ruhe und überfahren, Karten-Paket mit 3 bis 6, die BLOCK-ANSICHT in
 ## Ruhe und mit überfahrener Ziffer, Nahaufnahmen des Schilds, drei Bilder der Fahrt hinab um
 ## den Bus-Stich und der Kamera-Rahmen. Jeder Schritt wartet auf seinen Zustand. Aufruf:

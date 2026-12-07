@@ -1,5 +1,5 @@
 extends SceneTree
-## Sichtprobe des Material-KRISTALLS (docs/plan_material_kristall.md): Magazin mit belegten und
+## Sichtprobe des Material-KRISTALLS (docs/archive/plan_material_kristall.md): Magazin mit belegten und
 ## leeren Material-Plätzen, die Walze mit einer Material-Karte, Nahsicht neben Lochkarte,
 ## Runenstein und Service-Modul. Aufruf:
 ##   Godot --path . --resolution 1280x720 --position 4000,2400 --quit-after 1600 \

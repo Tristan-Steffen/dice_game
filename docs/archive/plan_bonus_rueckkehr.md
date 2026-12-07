@@ -2,7 +2,7 @@
 
 Spieler-Entscheid 2026-12-01 (abends). Am selben Tag waren alle 43 Bonus-Klauseln samt
 ihren Mechaniken und der Charm Winkeladvokat gelöscht worden (Nachtrag in
-`docs/plan_boss_wuerfel.md`). Sie kommen ALLE zurück. Neu ist nur, WIE sie auf die
+`docs/archive/plan_boss_wuerfel.md`). Sie kommen ALLE zurück. Neu ist nur, WIE sie auf die
 Deal-Karten fallen.
 
 ## Regel
@@ -43,7 +43,7 @@ Wellen (Nebenwetten). Nichts davon darf verlorengehen. Die Hitze kommt NICHT zur
   (Stammkunde), die 43 Fabriken samt Ids, `all()`, die verdoppelten Zeilen in
   `text_for(id, factor)`; neu `weight`.
 - `scripts/core/game_run.gd` und die anderen core-Dateien: alles, was der
-  Lösch-Bericht nennt (Nachtrag in `docs/plan_boss_wuerfel.md`) — Abfragen, Zustand,
+  Lösch-Bericht nennt (Nachtrag in `docs/archive/plan_boss_wuerfel.md`) — Abfragen, Zustand,
   Konstanten, `deal_bonus_factor` samt `boost`, Freie Hand, Glück auf Zeit, Freies
   Blättern, Kennerblick, Gratis-Charm, Goldener Handschlag, Kaltverfestigung,
   gestempelte Module, Lohnfortzahlung, Wechselstube, Zinsen, Goldader, Doppellader,

@@ -121,7 +121,7 @@ Zustandsanzeige und die kleine Wertzeile. Blockmodelle aller 26: `m_bauteile_obe
 
 ## Stand Welle B (2026-11-21)
 
-Gebaut auf dem GROSSEN CHIP (Welle A, `docs/plan_kombi_grosschip.md`), nicht im Rack L: 25 Bauteile
+Gebaut auf dem GROSSEN CHIP (Welle A, `docs/archive/plan_kombi_grosschip.md`), nicht im Rack L: 25 Bauteile
 neu in `tools/blender_part_models.py` (`part_<id>.glb`), die Erweiterungsplatine bleibt code-gebaut.
 Hüllmaß 1,4 längs × 1,3 quer auf der Platte 1,5 × 1,9; die Höhen-Leiter ist verdoppelt (0,2 / 0,3 /
 0,4 / 0,5), weil 0,10 auf der großen Platte flach las. Zustand und Punktreihe setzt Godot

@@ -1,7 +1,7 @@
 # Plan: Die HITZE (Hot Streak) und der Block-Streifen
 
 Spieler-Entscheid 2026-11-28. Löst die ETAGEN-KARTE samt Grundriss ab
-(`docs/plan_etagen_karte.md` ist damit Geschichte): der Grundriss war ein zweites
+(`docs/archive/plan_etagen_karte.md` ist damit Geschichte): der Grundriss war ein zweites
 Spiel über dem Würfelspiel. An seine Stelle tritt EIN Pegel und EIN Streifen.
 
 ## Regel

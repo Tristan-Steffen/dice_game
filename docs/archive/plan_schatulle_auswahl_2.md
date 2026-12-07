@@ -1,6 +1,6 @@
 # Plan: Die Schatulle, zweite Fassung (2026-11-11)
 
-Ersetzt den Ablauf von `docs/plan_schatulle_auswahl.md` (die erste Fassung ist gebaut, aber NICHT committet). Gilt nur für WÜRFEL-Pakete; Karten-Pakete bleiben unverändert.
+Ersetzt den Ablauf von `docs/archive/plan_schatulle_auswahl.md` (die erste Fassung ist gebaut, aber NICHT committet). Gilt nur für WÜRFEL-Pakete; Karten-Pakete bleiben unverändert.
 
 ## Was dem Spieler an der ersten Fassung nicht gefällt
 
@@ -32,4 +32,4 @@ Wurzel-`CLAUDE.md`: *Ein Würfel wird nie zweimal gezeigt*, *Endzustand zuerst*,
 ## Tests und Doku
 
 - Tests für das, was ohne scene_root prüfbar ist: `PackChoiceView` meldet bis 10 Plätze samt Netz-Rechtecken ohne Überlappung innerhalb der Grube, Netze erscheinen erst bei Landung (über ein Melde-Signal/Aufruf), Show-Stufen steigen mit dem Index (reine Funktion, z. B. Tonhöhe/Helligkeit je Würfel). scene_root-Abläufe per Probe prüfen und nach Änderung booten.
-- Doku: die Abschnitte der ersten Fassung in Wurzel-`CLAUDE.md` (*Die PAKET-AUSWAHL*), `scripts/table/CLAUDE.md` und `scripts/ui/CLAUDE.md` auf den neuen Ablauf umschreiben, kurz und deutsch. `docs/plan_schatulle_auswahl.md` darf gelöscht werden.
+- Doku: die Abschnitte der ersten Fassung in Wurzel-`CLAUDE.md` (*Die PAKET-AUSWAHL*), `scripts/table/CLAUDE.md` und `scripts/ui/CLAUDE.md` auf den neuen Ablauf umschreiben, kurz und deutsch. `docs/archive/plan_schatulle_auswahl.md` darf gelöscht werden.

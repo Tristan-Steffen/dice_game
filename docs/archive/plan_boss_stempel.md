@@ -1,6 +1,6 @@
 # Plan: Die STEMPEL — der Lohn eines Deals wird aufs Würfelnetz GELEGT
 
-Spieler-Entscheid 2026-12-01. Baut auf `docs/plan_boss_wuerfel.md` auf und ersetzt
+Spieler-Entscheid 2026-12-01. Baut auf `docs/archive/plan_boss_wuerfel.md` auf und ersetzt
 dort die EINE fertige Seite je Deal (`CARD_FACE`, `FACE_RECIPES`, „Deal k prägt
 Seite k“, „n / 6 geprägt“). Block, Risiko-Stufen, Malus je Karte, Werbegeschenk,
 Seele durch die Boss-Kondition und die Prämie bleiben.

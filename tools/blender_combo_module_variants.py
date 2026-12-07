@@ -939,7 +939,7 @@ def rack():
     return "L · RACK — zwei Spalten statt drei: gleiche Fläche, großer Chip und drei große Gatter-Plätze", pitch
 
 
-# --- Runde 5: alle 26 MODULE als Bauteile auf der Leitung (Plan docs/plan_modul_bauteile.md) ----
+# --- Runde 5: alle 26 MODULE als Bauteile auf der Leitung (Plan docs/archive/plan_modul_bauteile.md) ----
 
 for _k, _v in {"wuerfel": "#50fa7b", "roehre": "#bf59ff", "geld": "#9ccf6a", "link": "#ff73d9",
                "energie": "#8be9fd", "rot": "#ff5555", "kopplung": "#c7f0ff", "w0": "#ffffff",

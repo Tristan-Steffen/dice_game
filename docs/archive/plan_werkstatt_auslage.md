@@ -1,6 +1,6 @@
 # Plan: Die AUSLAGE — ein Bauteil für Paket-Öffnung und BLOCK-ANSICHT (2026-12-06)
 
-Spieler-Befund nach `docs/plan_werkstatt_inspektor.md` (am selben Tag gebaut, nicht committet):
+Spieler-Befund nach `docs/archive/plan_werkstatt_inspektor.md` (am selben Tag gebaut, nicht committet):
 
 1. Würfel-Öffnung: die Die-View oben links (Lupe) soll weg; JEDE Option trägt ihre eigene
    Die-View in dieser Größe.

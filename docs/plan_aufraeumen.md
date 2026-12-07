@@ -309,6 +309,15 @@ import. CLAUDE.md mentions of deleted drafts stay as history notes; git history 
 to `docs/archive/` and shortening CLAUDE.md history passages, both waiting until the
 CLAUDE.md files have no uncommitted edits.
 
+**docs/ and CLAUDE.md (2026-12-07):** 50 finished or superseded plans moved to
+`docs/archive/`, every reference updated; five plans with open work stay in `docs/`
+(this one, `plan_balance_simulator`, `plan_tisch_noir`, `plan_bloecke_neuwurf`,
+`plan_charm_disketten`). The CLAUDE.md files lost about 60 KB (803 → 742 KB): the dead
+Vitrine paragraphs, the TURM layout and its wave measurements, the ESD bag, the pack
+store and in the root the closed chamber, Layout C, the Ladung and the pins-only chip.
+Further shortening is possible, but the remaining history is mixed with live rules and
+needs reading paragraph by paragraph.
+
 ## Done when
 
 - `tools/dead_code_scan.py` finds 0 dead symbols, every remaining test-only symbol

@@ -1,6 +1,6 @@
 # Plan: Würfel-Pakete umbauen – Typen, Größen, Güte als Glück, Banderole (2026-11-14)
 
-Spieler-Entscheide aus dem Gespräch vom 2026-11-14 (Design-Grundlage: `docs/plan_wuerfelpaket_design.md`, gewählt ist **Vorschlag 1 – Banderole und Ecken**). Wo der Spieler nichts festgelegt hat, steht hier der Vorschlag der Session (mit „Vorgabe“ markiert) – nicht neu verhandeln, so umsetzen.
+Spieler-Entscheide aus dem Gespräch vom 2026-11-14 (Design-Grundlage: `docs/archive/plan_wuerfelpaket_design.md`, gewählt ist **Vorschlag 1 – Banderole und Ecken**). Wo der Spieler nichts festgelegt hat, steht hier der Vorschlag der Session (mit „Vorgabe“ markiert) – nicht neu verhandeln, so umsetzen.
 
 ## A. Daten und Regeln (`scripts/data/dice_pack.gd`, `scripts/core/dice_offer.gd`, `scripts/core/game_run.gd`, `scripts/core/pack_choice.gd`, `scripts/core/side_bet.gd`)
 

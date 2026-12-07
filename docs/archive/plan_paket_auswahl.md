@@ -1,6 +1,6 @@
 # Plan: Paket-Auswahl und Würfel-Pakete (2026-11-10)
 
-Spieler-Entscheid, Spec = Obsidian-Seite `E:/Obsidian Vault/Games/Fumble/45 Paket-Auswahl und Würfel-Pakete.md` (lesen, gilt vollständig). Baut auf der UNCOMMITTETEN Karten-Pakete-Welle auf (`docs/plan_karten_pakete.md`, Branch `karten-pakete`, `CardPack`, `CardPackView`, `GameRun.purchase_card_pack`, `ShopController.card_pack_opened`, `scene_root._on_card_pack_opened`/`_settle_pack_openings`) und ersetzt deren „alle Karten bekommen“ durch eine AUSWAHL.
+Spieler-Entscheid, Spec = Obsidian-Seite `E:/Obsidian Vault/Games/Fumble/45 Paket-Auswahl und Würfel-Pakete.md` (lesen, gilt vollständig). Baut auf der UNCOMMITTETEN Karten-Pakete-Welle auf (`docs/archive/plan_karten_pakete.md`, Branch `karten-pakete`, `CardPack`, `CardPackView`, `GameRun.purchase_card_pack`, `ShopController.card_pack_opened`, `scene_root._on_card_pack_opened`/`_settle_pack_openings`) und ersetzt deren „alle Karten bekommen“ durch eine AUSWAHL.
 
 ## Kern
 

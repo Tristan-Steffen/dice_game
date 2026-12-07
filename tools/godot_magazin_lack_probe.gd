@@ -1,5 +1,5 @@
 extends SceneTree
-## Sichtprobe des MAGAZINS im Stil der LACK-WALZE (docs/plan_magazin_lack.md): Werkstatt-
+## Sichtprobe des MAGAZINS im Stil der LACK-WALZE (docs/archive/plan_magazin_lack.md): Werkstatt-
 ## Weitsicht und Nahsichten auf je zwei Trays mit belegten UND leeren Plätzen. Aufruf:
 ##   Godot --path . --resolution 1280x720 --position 4000,2400 --quit-after 1600 \
 ##     --script tools/godot_magazin_lack_probe.gd

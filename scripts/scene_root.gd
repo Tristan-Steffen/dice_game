@@ -18862,7 +18862,7 @@ func _handle_luck_drag_input(event: InputEvent) -> void:
 #endregion
 
 #region Das LABOR
-## Das LABOR unter dem Schwarzmarkt (Plan docs/plan_labor.md): das Fenster meldet Teile und
+## Das LABOR unter dem Schwarzmarkt (Plan docs/archive/plan_labor.md): das Fenster meldet Teile und
 ## Zustand, der Körper (LaborBody) stellt Konsole, Arbeitsbereich und Einsatz. Gebucht wird über
 ## GameRun; die WAHL des Einsatzes ist reine Anzeige, bis START bucht.
 

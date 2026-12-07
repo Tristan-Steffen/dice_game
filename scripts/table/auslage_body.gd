@@ -1,6 +1,6 @@
 class_name AuslageBody
 extends Node3D
-## Die AUSLAGE als Bauteil (docs/plan_werkstatt_auslage.md): Lackrahmen mit Stahl-Fase innen
+## Die AUSLAGE als Bauteil (docs/archive/plan_werkstatt_auslage.md): Lackrahmen mit Stahl-Fase innen
 ## und Messingkante außen, dunkle Epoxid-Grundplatte, oben die Kopfleiste mit zwei bzw. drei
 ## eingelassenen Schild-Fenstern, je Bucht ein Stahl-Halter mit Sitz (Würfel: Kontaktleiste im
 ## Kleinen; Karte: Lackmulde mit der Seite ihrer Sorte), Bus und Die-View-Chip, dazu das

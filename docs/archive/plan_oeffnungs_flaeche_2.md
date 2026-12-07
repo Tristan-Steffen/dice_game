@@ -1,6 +1,6 @@
 # Plan: Öffnungs-Fläche, zweite Fassung (2026-11-13)
 
-Spieler-Wünsche nach dem Modul-Paket. Baut auf `docs/plan_paket_lager.md` und `docs/plan_modul_paket.md` auf.
+Spieler-Wünsche nach dem Modul-Paket. Baut auf `docs/archive/plan_paket_lager.md` und `docs/archive/plan_modul_paket.md` auf.
 
 ## Gemessen (1280 × 720, 37,5 px/Welt, Display 5094 × 3180)
 - Lager: x 3719,6–5074,1, y 1304,8–1874,8.

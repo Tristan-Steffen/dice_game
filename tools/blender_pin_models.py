@@ -1,5 +1,5 @@
 """Fumble: je MODUL sein FACH-EINSATZ - der EINE Körper eines Moduls (2026-11-23; Familien und
-Bauteile docs/plan_modul_bauteile.md), Licht als Vertexfarben eingemalt.
+Bauteile docs/archive/plan_modul_bauteile.md), Licht als Vertexfarben eingemalt.
 
 Aufruf (kopflos):
   blender -b -P tools/blender_pin_models.py -- assets/models/hardware [id ...]

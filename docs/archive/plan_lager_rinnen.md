@@ -24,7 +24,7 @@ Lagen-Logik (siehe 4), `PackStoreView.COLUMNS/ROWS/LAYERS`, Grundriß-Rechnung f
 Die offenen Debug-Änderungen im Arbeitsbaum (`GameRun.debug_fill_store`, `HubView.debug_packs_requested`, `scene_root._on_debug_packs_pressed` — „Debug: Lager voll") bleiben erhalten; `debug_fill_store` an die neue Kapazität anpassen, falls nötig. Sie sind das Werkzeug für die Sichtprobe mit 12 Paketen je Rinne.
 
 ## Docs
-Root-`CLAUDE.md` (Abschnitt *Das PAKET-LAGER und die ÖFFNUNGS-FLÄCHE — das Layout rechts*: Lager-Teil neu, gemessene Maße), `scripts/ui/CLAUDE.md`, `scripts/table/CLAUDE.md`, `scripts/core/CLAUDE.md` (Kapazität/Plätze), Kurz-Nachtrag in `docs/plan_paket_lager.md` („Lager abgelöst durch plan_lager_rinnen.md").
+Root-`CLAUDE.md` (Abschnitt *Das PAKET-LAGER und die ÖFFNUNGS-FLÄCHE — das Layout rechts*: Lager-Teil neu, gemessene Maße), `scripts/ui/CLAUDE.md`, `scripts/table/CLAUDE.md`, `scripts/core/CLAUDE.md` (Kapazität/Plätze), Kurz-Nachtrag in `docs/archive/plan_paket_lager.md` („Lager abgelöst durch plan_lager_rinnen.md").
 
 ## Umsetzung (2026-11-14)
 - **Fassung** `PackStoreView`: drei Rinnen übereinander (Karten, Würfel, Module), Kopf je Rinne DARÜBER (Name, n/12, „öffnen nach der Runde“), `PLACES` 8, gemeldet wird der Rücken des dicksten Pakets (`spine_px`), daraus Teilung (`pitch_px` = Dicke + 12 % Fuge), Rand und Kopf. Ein Platz ist ein Streifen der Teilung über die volle Rinnenbreite (`slot_rect`/`slot_at`). EINE Grube je Rinne (drei `PackPitView`, `PIT_STORE_*` 33–35 unverändert, `MAX_PITS` unverändert).
