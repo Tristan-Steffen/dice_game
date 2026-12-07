@@ -7,7 +7,7 @@ extends Node
 
 const SFX_DIR := "res://assets/sfx/case/"
 const BUS_NAME := "Score"
-const MIX_RATE := 44100
+const MIX_RATE := SfxBank.MIX_RATE
 
 const OPEN_DB := -7.0
 const DIE_DB := -9.0
@@ -112,7 +112,7 @@ func _load_or(file_name: StringName, synth: Callable) -> AudioStream:
 ## Aufschwung: ein steigender Hauch, darauf ein G-Moll-Klang.
 func _synth_open() -> AudioStreamWAV:
 	var phase := [0.0]
-	return _render(0.9, func(t: float) -> float:
+	return SfxBank.render(0.9, func(t: float) -> float:
 		var freq := 196.0 * pow(2.0, minf(t / 0.35, 1.0))
 		phase[0] += TAU * freq / MIX_RATE
 		var swell := sin(phase[0]) * minf(t / 0.35, 1.0) * exp(-maxf(t - 0.35, 0.0) / 0.2)
@@ -125,7 +125,7 @@ func _synth_open() -> AudioStreamWAV:
 ## Ein heller Glockenschlag mit Funkeln (G5), über die Leiter tonhöhenverschoben.
 func _synth_die() -> AudioStreamWAV:
 	var f := 784.0
-	return _render(0.5, func(t: float) -> float:
+	return SfxBank.render(0.5, func(t: float) -> float:
 		var env := clampf(t / 0.003, 0.0, 1.0)
 		return env * (exp(-t / 0.16) * sin(TAU * f * t)
 			+ 0.4 * exp(-t / 0.08) * sin(TAU * f * 2.0 * t)
@@ -135,7 +135,7 @@ func _synth_die() -> AudioStreamWAV:
 ## Der Höhepunkt: tiefer Schlag plus breiter Akkord und Glanz.
 func _synth_climax() -> AudioStreamWAV:
 	var phase := [0.0]
-	return _render(1.8, func(t: float) -> float:
+	return SfxBank.render(1.8, func(t: float) -> float:
 		var thump_f := 50.0 + 70.0 * exp(-t / 0.05)
 		phase[0] += TAU * thump_f / MIX_RATE
 		var thump := sin(phase[0]) * exp(-t / 0.3)
@@ -147,7 +147,7 @@ func _synth_climax() -> AudioStreamWAV:
 
 ## Ein kurzer, dumpfer Schlag (der Kern verlischt, der Glückswürfel liegt).
 func _synth_shut() -> AudioStreamWAV:
-	return _render(0.3, func(t: float) -> float:
+	return SfxBank.render(0.3, func(t: float) -> float:
 		var thud := sin(TAU * (90.0 + 60.0 * exp(-t / 0.03)) * t) * exp(-t / 0.08)
 		var click := randf_range(-1.0, 1.0) * exp(-t / 0.01)
 		return thud * 0.6 + click * 0.15)
@@ -157,7 +157,7 @@ func _synth_rattle() -> AudioStreamWAV:
 	var phase := [0.0]
 	var next := [0.0]
 	var hit := [-1.0]
-	return _render(RATTLE_TIME, func(t: float) -> float:
+	return SfxBank.render(RATTLE_TIME, func(t: float) -> float:
 		var share := t / RATTLE_TIME
 		if t >= next[0]:
 			hit[0] = t
@@ -169,25 +169,7 @@ func _synth_rattle() -> AudioStreamWAV:
 
 ## Ein kurzes, helles Klicken (ein Aufsetzer des Glückswürfels).
 func _synth_tick() -> AudioStreamWAV:
-	return _render(0.08, func(t: float) -> float:
+	return SfxBank.render(0.08, func(t: float) -> float:
 		return sin(TAU * 1320.0 * t) * exp(-t / 0.018) * 0.6)
-
-## Rendert 16-Bit-Mono; die letzten 10 ms blenden aus, damit nichts knackt.
-func _render(length: float, sample: Callable) -> AudioStreamWAV:
-	var count := int(length * MIX_RATE)
-	var fade := int(0.01 * MIX_RATE)
-	var data := PackedByteArray()
-	data.resize(count * 2)
-	for i in count:
-		var v: float = sample.call(float(i) / MIX_RATE)
-		if i > count - fade:
-			v *= float(count - i) / fade
-		data.encode_s16(i * 2, int(clampf(v, -1.0, 1.0) * 32767.0))
-	var wav := AudioStreamWAV.new()
-	wav.format = AudioStreamWAV.FORMAT_16_BITS
-	wav.mix_rate = MIX_RATE
-	wav.stereo = false
-	wav.data = data
-	return wav
 
 #endregion

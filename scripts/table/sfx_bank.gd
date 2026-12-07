@@ -270,20 +270,20 @@ func _on_button_hovered(button: BaseButton) -> void:
 
 ## Sehr kurzer Klick: Rauschspitze plus schnell verklingender Ton.
 func _click(freq: float, length: float) -> AudioStreamWAV:
-	return _render(length, func(t: float) -> float:
+	return render(length, func(t: float) -> float:
 		var tone := sin(TAU * freq * t) * exp(-t / (length * 0.3))
 		var noise := _rng.randf_range(-1.0, 1.0) * exp(-t / 0.004)
 		return (tone * 0.5 + noise * 0.25) * _attack(t, 0.002))
 
 ## Sinus mit einer Prise Oktave, abklingend.
 func _blip(freq: float, length: float, octave: float) -> AudioStreamWAV:
-	return _render(length, func(t: float) -> float:
+	return render(length, func(t: float) -> float:
 		var env := _attack(t, 0.003) * exp(-t / (length * 0.35))
 		return env * (sin(TAU * freq * t) + octave * sin(TAU * freq * 2.0 * t)) * 0.45)
 
 ## Glocken-Akkord, die Töne um stagger versetzt angeschlagen.
 func _chime(chord: Array, length: float, stagger: float) -> AudioStreamWAV:
-	return _render(length, func(t: float) -> float:
+	return render(length, func(t: float) -> float:
 		var v := 0.0
 		for i in chord.size():
 			var local := t - stagger * i
@@ -297,7 +297,7 @@ func _chime(chord: Array, length: float, stagger: float) -> AudioStreamWAV:
 ## Gefiltertes Rauschen mit weicher Hüllkurve; up läßt den Filter öffnen.
 func _whoosh(length: float, up: bool) -> AudioStreamWAV:
 	var state := [0.0]
-	return _render(length, func(t: float) -> float:
+	return render(length, func(t: float) -> float:
 		var p := t / length
 		var sweep := p if up else 1.0 - p
 		var alpha := lerpf(0.02, 0.25, sweep)
@@ -307,7 +307,7 @@ func _whoosh(length: float, up: bool) -> AudioStreamWAV:
 ## Tiefer, abfallender Schlag.
 func _thud(freq: float, length: float) -> AudioStreamWAV:
 	var phase := [0.0]
-	return _render(length, func(t: float) -> float:
+	return render(length, func(t: float) -> float:
 		var f := freq * (1.0 + exp(-t / 0.03))
 		phase[0] += TAU * f / MIX_RATE
 		var noise := _rng.randf_range(-1.0, 1.0) * exp(-t / 0.006) * 0.2
@@ -315,7 +315,7 @@ func _thud(freq: float, length: float) -> AudioStreamWAV:
 
 ## Dumpfer Fehlerton: zwei tiefe, weich angezerrte Töne nacheinander.
 func _buzz() -> AudioStreamWAV:
-	return _render(0.26, func(t: float) -> float:
+	return render(0.26, func(t: float) -> float:
 		var f := D3 if t < 0.12 else G2 * 1.5
 		var local := fmod(t, 0.13)
 		var env := _attack(local, 0.004) * exp(-local / 0.06)
@@ -323,7 +323,7 @@ func _buzz() -> AudioStreamWAV:
 
 ## Chip: kurzer Rausch-Klick plus hoher, harter Ton.
 func _clack(freq: float) -> AudioStreamWAV:
-	return _render(0.09, func(t: float) -> float:
+	return render(0.09, func(t: float) -> float:
 		var noise := _rng.randf_range(-1.0, 1.0) * exp(-t / 0.003)
 		var tone := sin(TAU * freq * t) * exp(-t / 0.02) + 0.4 * sin(TAU * freq * 1.47 * t) * exp(-t / 0.01)
 		return (noise * 0.35 + tone * 0.35) * _attack(t, 0.002))
@@ -331,7 +331,7 @@ func _clack(freq: float) -> AudioStreamWAV:
 ## Gleitender Ton von from_f nach to_f.
 func _zap(from_f: float, to_f: float, length: float) -> AudioStreamWAV:
 	var phase := [0.0]
-	return _render(length, func(t: float) -> float:
+	return render(length, func(t: float) -> float:
 		var p := t / length
 		var f := from_f * pow(to_f / from_f, p)
 		phase[0] += TAU * f / MIX_RATE
@@ -341,7 +341,7 @@ func _zap(from_f: float, to_f: float, length: float) -> AudioStreamWAV:
 ## Rauschstoß mit knisternder Modulation - Reißen, Aufbrechen, Ausbrennen.
 func _tear(length: float) -> AudioStreamWAV:
 	var state := [0.0]
-	return _render(length, func(t: float) -> float:
+	return render(length, func(t: float) -> float:
 		var p := t / length
 		state[0] += 0.35 * (_rng.randf_range(-1.0, 1.0) - state[0])
 		var crackle := 0.5 + 0.5 * signf(sin(TAU * 37.0 * t + 6.0 * sin(TAU * 11.0 * t)))
@@ -349,7 +349,7 @@ func _tear(length: float) -> AudioStreamWAV:
 
 ## Metallischer Doppel-Klick.
 func _latch(gap: float) -> AudioStreamWAV:
-	return _render(gap + 0.12, func(t: float) -> float:
+	return render(gap + 0.12, func(t: float) -> float:
 		var v := 0.0
 		for start in [0.0, gap]:
 			var local: float = t - start
@@ -363,7 +363,7 @@ func _latch(gap: float) -> AudioStreamWAV:
 ## alle Obertöne harmonisch. Der Index (Helligkeit) klingt schneller ab als die Lautstärke.
 func _fm(freq: float, length: float, ratio: float, index: float, index_tau: float,
 		amp_tau: float, shimmer := 0.0, glow := 0.0) -> AudioStreamWAV:
-	return _render(length, func(t: float) -> float:
+	return render(length, func(t: float) -> float:
 		var mod := index * exp(-t / index_tau) * sin(TAU * freq * ratio * t)
 		var amp := exp(-t / amp_tau) * (1.0 - shimmer * (0.5 - 0.5 * cos(TAU * 4.5 * t)))
 		var tone := sin(TAU * freq * t + mod) * amp
@@ -397,7 +397,7 @@ func _attack(t: float, time: float) -> float:
 	return clampf(t / time, 0.0, 1.0)
 
 ## Rendert 16-Bit-Mono; die letzten 10 ms blenden aus, damit nichts knackt.
-func _render(length: float, sample: Callable) -> AudioStreamWAV:
+static func render(length: float, sample: Callable) -> AudioStreamWAV:
 	var count := int(length * MIX_RATE)
 	var fade := int(0.01 * MIX_RATE)
 	var data := PackedByteArray()

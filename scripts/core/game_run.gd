@@ -2916,6 +2916,18 @@ func charm_offer_features() -> Dictionary:
 		Charm.FEATURE_SECRET_SHOP: true,
 	}
 
+## Material-Seiten im GANZEN Würfelpool (Inventur) - gezählt wird jede bemalte
+## Seite, nicht der Würfel.
+func pool_material_faces() -> int:
+	var count := 0
+	for def: DieDefinition in owned_pool:
+		if def == null:
+			continue
+		for material in def.materials:
+			if material != "":
+				count += 1
+	return count
+
 ## Alle Essenzen im Besitz - Grundlage der Unikat-Sperre im Angebot.
 func owned_essence_ids() -> Array[String]:
 	var ids: Array[String] = []

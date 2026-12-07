@@ -250,12 +250,12 @@ func _offer_blocked(offer: Dictionary) -> bool:
 func _build_buttons() -> void:
 	if bay_buttons.is_empty():
 		for i in BAYS:
-			var button := _ghost_button("Fach%d" % i)
+			var button := CasinoStyle.ghost_button(self, "Fach%d" % i)
 			button.pressed.connect(_on_offer_pressed.bind(i))
 			bay_buttons.append(button)
 		# Nach den Fächern gebaut: die Taste liegt über ihrer Nase und fängt den Klick.
 		for i in BAYS:
-			var key := _ghost_button("Neuwurf%d" % i)
+			var key := CasinoStyle.ghost_button(self, "Neuwurf%d" % i)
 			key.pressed.connect(_on_reroll_pressed.bind(i))
 			reroll_buttons.append(key)
 	for i in BAYS:
@@ -263,17 +263,6 @@ func _build_buttons() -> void:
 		bay_buttons[i].position = rect.position
 		bay_buttons[i].size = rect.size
 		_place_reroll_button(i)
-
-func _ghost_button(part: String) -> Button:
-	var button := Button.new()
-	button.name = part
-	button.focus_mode = Control.FOCUS_NONE
-	button.flat = true
-	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	for style in ["normal", "hover", "pressed", "disabled", "focus", "hover_pressed"]:
-		button.add_theme_stylebox_override(style, StyleBoxEmpty.new())
-	add_child(button)
-	return button
 
 func _refresh_buttons() -> void:
 	if bay_buttons.is_empty() or run == null:

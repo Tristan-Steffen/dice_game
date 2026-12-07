@@ -262,22 +262,11 @@ func hint_at(local_px: Vector2) -> String:
 
 func _build_buttons() -> void:
 	if chamber_button == null:
-		chamber_button = _ghost_button("Kammer")
+		chamber_button = CasinoStyle.ghost_button(self, "Kammer")
 		chamber_button.pressed.connect(func() -> void: chamber_pressed.emit())
-		start_button = _ghost_button("Start")
+		start_button = CasinoStyle.ghost_button(self, "Start")
 		start_button.pressed.connect(func() -> void: start_pressed.emit())
 	for pair in [[chamber_button, "chamber"], [start_button, "start"]]:
 		var rect := part_rect(String(pair[1]))
 		(pair[0] as Button).position = rect.position
 		(pair[0] as Button).size = rect.size
-
-func _ghost_button(part: String) -> Button:
-	var button := Button.new()
-	button.name = part
-	button.focus_mode = Control.FOCUS_NONE
-	button.flat = true
-	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	for style in ["normal", "hover", "pressed", "disabled", "focus", "hover_pressed"]:
-		button.add_theme_stylebox_override(style, StyleBoxEmpty.new())
-	add_child(button)
-	return button

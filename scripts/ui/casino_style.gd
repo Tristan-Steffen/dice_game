@@ -196,6 +196,18 @@ static func style_body_label(label: Label, size: int = 15, color: Color = CREAM)
 	label.add_theme_color_override("font_outline_color", INK)
 	label.add_theme_constant_override("outline_size", 2)
 
+## Ein unsichtbarer Knopf über einem Bauteil des Tisches: er trägt nur Klick und Zeiger.
+static func ghost_button(parent: Node, part: String) -> Button:
+	var button := Button.new()
+	button.name = part
+	button.focus_mode = Control.FOCUS_NONE
+	button.flat = true
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	for style in ["normal", "hover", "pressed", "disabled", "focus", "hover_pressed"]:
+		button.add_theme_stylebox_override(style, StyleBoxEmpty.new())
+	parent.add_child(button)
+	return button
+
 ## Dunkles Casino-Panel mit dickem Goldrahmen und Schatten.
 static func style_panel(panel: Control) -> void:
 	var box := StyleBoxFlat.new()

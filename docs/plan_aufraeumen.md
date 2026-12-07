@@ -199,6 +199,16 @@ Exact copies (from the scanner):
    windows (LuckStationView, PackChoiceView, …) have the same pattern under a
    different name.
 
+**DONE (2026-12-07):** `RoundEngine` now holds the shared pure rules as statics
+(`remap_breakdown_to_slots`, `equal_face_values`, `is_high_dice_hand`,
+`discarded_essence_ids`, `discard_souls`) and the constants (`HAND_SIZE`,
+`MONEY_PER_*`, `NO_HAND_DICE`); `scene_root` reads them. `GameRun.pool_material_faces`
+replaces both `_pool_material_faces`. `SfxBank.render` is the one audio renderer,
+`CasinoStyle.ghost_button` the one invisible button (the other windows build theirs
+differently). Also `ChipTrayView._pocket_len` → `POCKET_LEN`. Left on purpose:
+`rarity_name` in `Engraving`/`Essence` (different enums) and the 11-line flash
+`_process` in `BossDieView`/`DealDeskView`.
+
 Near-duplicates are found by hand during Wave 5 (things to look for: rect/pixel
 conversions `*_px`/`*_rect`, material builders (lacquer, steel, brass) in the
 `*_body`/`*_dress` scripts, "light edge"/LED-strip builders, carry-arc helpers,

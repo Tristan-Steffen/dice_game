@@ -5,10 +5,12 @@ extends RefCounted
 ## Spiegelt scene_root (Tabelle in docs/plan_balance_simulator.md) - wer dort eine
 ## Buchung der Hand ändert, zieht sie hier nach. Der Wurf ist ein Zufalls-Index je Würfel.
 
-const HAND_SIZE := 6  # Spiegel von scene_root.HAND_SIZE
-const MONEY_PER_ROUND_CLEAR := 5  # Spiegel von scene_root.MONEY_PER_ROUND_CLEAR
-const MONEY_PER_UNUSED_DIE := 1  # Spiegel von scene_root.MONEY_PER_UNUSED_DIE
-const NO_HAND_DICE := 99  # Spiegel von scene_root.NO_HAND_DICE
+const HAND_SIZE := GameRun.BLOCK_SIZE
+## Einmal für den geschafften Blind.
+const MONEY_PER_ROUND_CLEAR := 5
+const MONEY_PER_UNUSED_DIE := 1  # je noch nicht gezogenem Würfel im Rundenpool
+## Platzhalter für "noch keine Hand genommen" (Vollgriff prüft das Minimum).
+const NO_HAND_DICE := 99
 ## DiceController.count(): die Grube hat immer sechs Plätze, auch bei kleinerer Hand.
 const SLOT_COUNT := 6
 
@@ -292,7 +294,7 @@ func _on_roll_finished() -> Dictionary:
 		old_ctx[DiceScoring.CTX_ESSENCE_LINKS] = _pre_essence_links
 		old_ctx[DiceScoring.CTX_MATERIAL_LEVELS] = _pre_levels
 		old_ctx[DiceScoring.CTX_ESSENCES] = _pre_essences
-		old_ctx[DiceScoring.CTX_ESSENCE_SET] = EssenceEffects.effective_sets(_pre_essences, _discarded_essence_ids())
+		old_ctx[DiceScoring.CTX_ESSENCE_SET] = EssenceEffects.effective_sets(_pre_essences, discarded_essence_ids(run, discarded))
 		old_ctx[DiceScoring.CTX_RUNES] = _pre_runes
 		old_ctx[DiceScoring.CTX_PHOSPHOR_STORE] = _pre_phosphor
 		old_ctx[DiceScoring.CTX_PHOSPHOR_MULT] = _pre_phosphor_mult
@@ -568,7 +570,7 @@ func take(slots: Array[int]) -> Dictionary:
 		sel_defs, sel_faces, sel_materials, sel_scored, ids,
 		int(sel_shape["echo_slot"]), DiceScoring.essence_sets_in(sel_ctx), sel_order,
 		run.is_boss_round(), hands_taken, sel_participating, run.chain_chip(key)))
-	_remap_breakdown_to_slots(breakdown, hand_slots)
+	remap_breakdown_to_slots(breakdown, hand_slots)
 	var scored_slots: Array[int] = []
 	for p in sel_scored:
 		scored_slots.append(hand_slots[p])
@@ -690,7 +692,9 @@ func _pulse_money(pulse: Dictionary) -> int:
 		total += int(crit.get("tip_money", 0))
 	return total
 
-func _remap_breakdown_to_slots(breakdown: Dictionary, slots: Array[int]) -> void:
+## Rechnet die Indizes einer über den Auswahl-Teilwurf gebauten Schrittliste
+## auf echte Würfel-Slots zurück - so leuchten die richtigen Würfel auf.
+static func remap_breakdown_to_slots(breakdown: Dictionary, slots: Array[int]) -> void:
 	var mapped_eyes: Array[int] = []
 	for idx: int in breakdown["eye_slots"]:
 		mapped_eyes.append(slots[idx])
@@ -723,10 +727,11 @@ func _note_hand_for_side_bets(combo_key: String, score: int, hand_dice: int,
 	combo_keys[combo_key] = true
 	max_hand_dice = maxi(max_hand_dice, hand_dice)
 	min_hand_dice = mini(min_hand_dice, hand_dice)
-	if _is_high_dice_hand(shown, scored):
+	if is_high_dice_hand(shown, scored):
 		high_hand = true
 
-func _is_high_dice_hand(shown: Array[int], scored: Array[int]) -> bool:
+## Oberklasse: mindestens HIGH_DICE_MIN gewertete Würfel, jeder mit HIGH_DICE_EYES+ Augen.
+static func is_high_dice_hand(shown: Array[int], scored: Array[int]) -> bool:
 	if scored.size() < SideBet.HIGH_DICE_MIN:
 		return false
 	for i in scored:
@@ -909,17 +914,18 @@ func _phosphor_mults() -> Dictionary:
 			stores[i] = stored
 	return stores
 
-func _discarded_essence_ids() -> Array[String]:
+## Seelen der Würfel in der Ablage dieser Runde - nur mit dem Alkahest.
+static func discarded_essence_ids(game_run: GameRun, pile: Array[DieDefinition]) -> Array[String]:
 	var ids: Array[String] = []
-	if not run.charm_ids().has(Charm.ALKAHEST):
+	if not game_run.charm_ids().has(Charm.ALKAHEST):
 		return ids
-	for def in discarded:
+	for def in pile:
 		if def != null and def.essence_id != "" and not ids.has(def.essence_id):
 			ids.append(def.essence_id)
 	return ids
 
 func _effective_essence_sets() -> Dictionary:
-	return EssenceEffects.effective_sets(_slot_essences(), _discarded_essence_ids())
+	return EssenceEffects.effective_sets(_slot_essences(), discarded_essence_ids(run, discarded))
 
 func _essence_link_map() -> Dictionary:
 	var links := {}
@@ -979,7 +985,7 @@ func score_ctx() -> Dictionary:
 		DiceScoring.CTX_ESSENCE_LINKS: _essence_link_map(),
 		DiceScoring.CTX_MATERIAL_LEVELS: _material_levels(),
 		DiceScoring.CTX_ESSENCES: _slot_essences(),
-		DiceScoring.CTX_EQUAL_FACES: _equal_face_values(),
+		DiceScoring.CTX_EQUAL_FACES: equal_face_values(slot_defs, SLOT_COUNT),
 		DiceScoring.CTX_ESSENCE_SET: _effective_essence_sets(),
 		DiceScoring.CTX_RUNES: _slot_runes(),
 		DiceScoring.CTX_STRESS: run.is_boss_round(),
@@ -995,25 +1001,16 @@ func score_ctx() -> Dictionary:
 		DiceScoring.CTX_HANDS_TAKEN: hands_taken,
 		DiceScoring.CTX_FUMBLES: run.round_fumbles,
 		DiceScoring.CTX_ASH_FUMBLES: run.ash_fumbles,
-		DiceScoring.CTX_DISCARD_SOULS: _discard_souls(),
+		DiceScoring.CTX_DISCARD_SOULS: discard_souls(discarded),
 		DiceScoring.CTX_DISCARD_VALUES: _discard_values(),
 		DiceScoring.CTX_FIRST_SCORING: _first_scoring_flags(),
-		DiceScoring.CTX_POOL_MATERIALS: _pool_material_faces(),
+		DiceScoring.CTX_POOL_MATERIALS: run.pool_material_faces(),
 	}
 
-func _pool_material_faces() -> int:
-	var count := 0
-	for def: DieDefinition in run.owned_pool:
-		if def == null:
-			continue
-		for material in def.materials:
-			if material != "":
-				count += 1
-	return count
-
-func _discard_souls() -> int:
+## Beseelte Würfel in der Ablage (Flaschenregal) - gezählt wird der WÜRFEL.
+static func discard_souls(pile: Array[DieDefinition]) -> int:
 	var souls := 0
-	for def in discarded:
+	for def in pile:
 		if def != null and def.essence_id != "":
 			souls += 1
 	return souls
@@ -1028,10 +1025,11 @@ func _discard_values() -> Array[int]:
 		out.append(def.faces[face])
 	return out
 
-func _equal_face_values() -> Dictionary:
+## Slot -> die Zahl, die auf ALLEN SECHS Seiten steht (Gleichschliff); aus der Def gelesen.
+static func equal_face_values(defs: Array[DieDefinition], count: int) -> Dictionary:
 	var uniform := {}
-	for i in SLOT_COUNT:
-		var def: DieDefinition = slot_defs[i]
+	for i in count:
+		var def: DieDefinition = defs[i]
 		if def == null or def.faces.is_empty():
 			continue
 		var value: int = def.faces[0]

@@ -21,11 +21,9 @@ extends Node3D
 @export var rest_angular_threshold: float = 0.15
 @export var rest_time_required: float = 0.2
 
-const HAND_SIZE := 6
-
-## Einmal für die geschaffte Quota.
-const MONEY_PER_ROUND_CLEAR := 5
-const MONEY_PER_UNUSED_DIE := 1  # je noch nicht gezogenem Würfel im Rundenpool
+const HAND_SIZE := RoundEngine.HAND_SIZE
+const MONEY_PER_ROUND_CLEAR := RoundEngine.MONEY_PER_ROUND_CLEAR
+const MONEY_PER_UNUSED_DIE := RoundEngine.MONEY_PER_UNUSED_DIE
 
 ## Auszahlungs-Animation der Rundenbonus-Zeilen im Hub.
 const PAYOUT_FLASH_DURATION := 0.3
@@ -817,8 +815,7 @@ var discarded_faces_this_round: Array[int] = []
 var hand_note: String = ""  # transiente Meldung (z.B. Farkle)
 
 # Rundenbilanz für die Nebenwetten-Auswertung (je Rundenbeginn zurückgesetzt).
-## Platzhalter für "noch keine Hand genommen" (Vollgriff prüft das Minimum).
-const NO_HAND_DICE := 99
+const NO_HAND_DICE := RoundEngine.NO_HAND_DICE
 var round_best_combo_rank: int = -1  # bester genommener Kombi-Rang (SideBet.combo_rank)
 var round_best_hand_score: int = 0   # höchster Einzel-Hand-Score
 var round_first_hand_score: int = 0  # Wertung der ERSTEN Hand (einmal gesetzt)
@@ -2200,7 +2197,7 @@ func _update_charm_badges() -> void:
 				if CharmEffects.fumble_pension(run.farkle_count) > 0:
 					texts[slot] = "$%d" % CharmEffects.fumble_pension(run.farkle_count)
 			Charm.BOTTLE_RACK:
-				var souls := _discard_souls()
+				var souls := RoundEngine.discard_souls(discarded_this_round)
 				if souls > 0:
 					texts[slot] = "+%d" % (souls * CharmEffects.BOTTLE_RACK_MULT)
 	charm_row.set_badges(texts)
@@ -13544,21 +13541,10 @@ func _phosphor_mults() -> Dictionary:
 			stores[i] = stored
 	return stores
 
-## Seelen der Würfel, die diese Runde schon in der Ablage liegen - der Alkahest
-## reicht sie der Quintessenz nach. Ohne den Charm bleibt die Liste leer.
-func _discarded_essence_ids() -> Array[String]:
-	var ids: Array[String] = []
-	if not run.charm_ids().has(Charm.ALKAHEST):
-		return ids
-	for def in discarded_this_round:
-		if def != null and def.essence_id != "" and not ids.has(def.essence_id):
-			ids.append(def.essence_id)
-	return ids
-
 ## Wirksame Essenz-Mengen der liegenden Würfel - EINE Auflösung je Aufruf, damit
 ## die Quintessenz überall dieselben geborgten Seelen sieht (inkl. Ablage).
 func _effective_essence_sets() -> Dictionary:
-	return EssenceEffects.effective_sets(_slot_essences(), _discarded_essence_ids())
+	return EssenceEffects.effective_sets(_slot_essences(), RoundEngine.discarded_essence_ids(run, discarded_this_round))
 
 ## Essenz-Glieder je Wurf-Slot (Röntgenlicht) - sie feuern JE Würfel-Trigger;
 ## über die Antritte rollt die Wertung sie selbst weiter.
@@ -13630,7 +13616,7 @@ func _score_ctx() -> Dictionary:
 		DiceScoring.CTX_ESSENCE_LINKS: _essence_links(),  # Röntgenlicht
 		DiceScoring.CTX_MATERIAL_LEVELS: _material_levels(),  # Veredelung der Seiten
 		DiceScoring.CTX_ESSENCES: _slot_essences(),  # Seele je Würfel
-		DiceScoring.CTX_EQUAL_FACES: _equal_face_values(),  # Gleichschliff
+		DiceScoring.CTX_EQUAL_FACES: RoundEngine.equal_face_values(dice.slot_defs, dice.count()),  # Gleichschliff
 		# Die EINE Aggregation: die Quintessenz borgt sich hier die Seelen der
 		# anderen liegenden Würfel - danach lesen alle Hooks nur fertige Mengen.
 		DiceScoring.CTX_ESSENCE_SET: _effective_essence_sets(),
@@ -13653,32 +13639,11 @@ func _score_ctx() -> Dictionary:
 		DiceScoring.CTX_HANDS_TAKEN: hands_taken_this_round,
 		DiceScoring.CTX_FUMBLES: run.round_fumbles,
 		DiceScoring.CTX_ASH_FUMBLES: run.ash_fumbles,
-		DiceScoring.CTX_DISCARD_SOULS: _discard_souls(),
+		DiceScoring.CTX_DISCARD_SOULS: RoundEngine.discard_souls(discarded_this_round),
 		DiceScoring.CTX_DISCARD_VALUES: _discard_values(),
 		DiceScoring.CTX_FIRST_SCORING: _first_scoring_flags(),
-		DiceScoring.CTX_POOL_MATERIALS: _pool_material_faces(),  # Inventur
+		DiceScoring.CTX_POOL_MATERIALS: run.pool_material_faces(),  # Inventur
 	}
-
-## Material-Seiten im GANZEN Würfelpool (Inventur) - gezählt wird jede bemalte
-## Seite, nicht der Würfel.
-func _pool_material_faces() -> int:
-	var count := 0
-	for def: DieDefinition in run.owned_pool:
-		if def == null:
-			continue
-		for material in def.materials:
-			if material != "":
-				count += 1
-	return count
-
-## Beseelte Würfel in der Ablage (Flaschenregal) - gezählt wird der WÜRFEL, zwei
-## gleiche Seelen zählen also zweimal.
-func _discard_souls() -> int:
-	var souls := 0
-	for def in discarded_this_round:
-		if def != null and def.essence_id != "":
-			souls += 1
-	return souls
 
 ## Die oben liegenden Augen der Ablage - LIVE aus den Defs, damit ein späterer
 ## Wertwandel (Knochen, Glas) auch in der Ablage durchschlägt. Die Seite selbst
@@ -13692,24 +13657,6 @@ func _discard_values() -> Array[int]:
 			continue
 		values.append(def.faces[face])
 	return values
-
-## Slot -> die Zahl, die auf ALLEN SECHS Seiten steht (Gleichschliff); ungleiche
-## Würfel fehlen einfach. Aus der Def gelesen, nicht aus dem liegenden Wert.
-func _equal_face_values() -> Dictionary:
-	var uniform := {}
-	for i in dice.count():
-		var def: DieDefinition = dice.slot_defs[i]
-		if def == null or def.faces.is_empty():
-			continue
-		var value: int = def.faces[0]
-		var same := true
-		for face in def.faces:
-			if face != value:
-				same = false
-				break
-		if same and value > 0:
-			uniform[i] = value
-	return uniform
 
 ## Slot -> wertet dieser Würfel in dieser Runde zum ersten Mal (Sternschnuppe,
 ## Gammablitz). Die Marke führt GameRun am Würfel-Exemplar.
@@ -14329,7 +14276,7 @@ func _on_roll_finished() -> void:
 	old_ctx[DiceScoring.CTX_ESSENCE_LINKS] = pre_reroll_essence_links
 	old_ctx[DiceScoring.CTX_MATERIAL_LEVELS] = pre_reroll_levels
 	old_ctx[DiceScoring.CTX_ESSENCES] = pre_reroll_essences
-	old_ctx[DiceScoring.CTX_ESSENCE_SET] = EssenceEffects.effective_sets(pre_reroll_essences, _discarded_essence_ids())
+	old_ctx[DiceScoring.CTX_ESSENCE_SET] = EssenceEffects.effective_sets(pre_reroll_essences, RoundEngine.discarded_essence_ids(run, discarded_this_round))
 	old_ctx[DiceScoring.CTX_RUNES] = pre_reroll_runes
 	old_ctx[DiceScoring.CTX_PHOSPHOR_STORE] = pre_reroll_phosphor
 	old_ctx[DiceScoring.CTX_PHOSPHOR_MULT] = pre_reroll_phosphor_mult
@@ -14565,7 +14512,7 @@ func _on_take_button_pressed() -> void:
 		run.is_boss_round(), hands_taken_this_round,
 		sel_participating,
 		run.chain_chip(String(hand["key"]))))
-	_remap_breakdown_to_slots(breakdown, slots)
+	RoundEngine.remap_breakdown_to_slots(breakdown, slots)
 	# Die Chronik hält den Zug fest, BEVOR irgendetwas gebucht wird: die Zerlegung
 	# ist fertig und die Grube liegt noch so da, wie sie gezählt wurde.
 	_log_begin_take(breakdown, String(hand["key"]), ids)
@@ -15904,35 +15851,6 @@ func _combination_in(slots: Array[int]) -> Dictionary:
 		result.append(slots[p])
 	return {"key": hand["key"], "participating": result}
 
-## Rechnet die Indizes einer über den Auswahl-Teilwurf gebauten Schrittliste
-## auf echte Würfel-Slots zurück - so leuchten die richtigen Würfel auf.
-func _remap_breakdown_to_slots(breakdown: Dictionary, slots: Array[int]) -> void:
-	var mapped_eyes: Array[int] = []
-	for idx: int in breakdown["eye_slots"]:
-		mapped_eyes.append(slots[idx])
-	breakdown["eye_slots"] = mapped_eyes
-	var mapped_part: Array[int] = []
-	for idx: int in breakdown["participating"]:
-		mapped_part.append(slots[idx])
-	breakdown["participating"] = mapped_part
-	for step: Dictionary in breakdown["die_steps"]:
-		step["slot"] = slots[step["slot"]]
-		# Die Ansteckung nennt ihre Empfänger ebenfalls in Auswahl-Indizes -
-		# die Augen-Pips fliegen sonst auf fremde Würfel zu.
-		for group: Dictionary in step["die_triggers"]:
-			for firing: Dictionary in group["firings"]:
-				if not firing.has("miasma_recipients"):
-					continue
-				var mapped: Array[int] = []
-				for idx: int in firing["miasma_recipients"]:
-					mapped.append(slots[idx])
-				firing["miasma_recipients"] = mapped
-	# Auch die Pro-Würfel-Pulse tragen Auswahl-Indizes - auf echte Slots umrechnen.
-	for step: Dictionary in breakdown["charm_steps"]:
-		if step.has("pulses"):
-			for pulse: Dictionary in step["pulses"]:
-				pulse["slot"] = slots[int(pulse["slot"])]
-
 func _on_reset_button_pressed() -> void:
 	_reset_game()
 
@@ -16905,18 +16823,8 @@ func _note_hand_for_side_bets(combo_key: String, score: int, hand_dice: int,
 	round_combo_keys[combo_key] = true
 	round_max_hand_dice = maxi(round_max_hand_dice, hand_dice)
 	round_min_hand_dice = mini(round_min_hand_dice, hand_dice)
-	if _is_high_dice_hand(values, scored):
+	if RoundEngine.is_high_dice_hand(values, scored):
 		round_high_hand = true
-
-## Oberklasse: mindestens HIGH_DICE_MIN gewertete Würfel, jeder mit
-## HIGH_DICE_EYES+ Augen - gemessen an dem, was in der Grube steht.
-func _is_high_dice_hand(values: Array[int], scored: Array[int]) -> bool:
-	if scored.size() < SideBet.HIGH_DICE_MIN:
-		return false
-	for i in scored:
-		if i < 0 or i >= values.size() or values[i] < SideBet.HIGH_DICE_EYES:
-			return false
-	return true
 
 ## Zählt die Rundenposten nacheinander ab und MELDET jeden an die Auszahlungs-
 ## Seite; die übrigen Tray-Würfel blitzen im selben Takt mit (überzählige zahlen

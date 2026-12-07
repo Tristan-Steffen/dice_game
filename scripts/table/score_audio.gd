@@ -9,7 +9,7 @@ extends Node
 
 const SFX_DIR := "res://assets/sfx/score/"
 const BUS_NAME := "Score"
-const MIX_RATE := 44100
+const MIX_RATE := SfxBank.MIX_RATE
 
 ## Pentatonische Leiter in Halbtönen - aufsteigende Ticks klingen immer gefällig.
 const LADDER := [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24]
@@ -126,7 +126,7 @@ func _load_or(file_name: StringName, synth: Callable) -> AudioStream:
 ## Gläsernes Klingen: Grundton plus schnell verklingende, leicht unharmonische Obertöne.
 func _synth_tick() -> AudioStreamWAV:
 	var f := 784.0  # G5
-	return _render(0.35, func(t: float) -> float:
+	return SfxBank.render(0.35, func(t: float) -> float:
 		var env := _attack(t, 0.003)
 		return env * (exp(-t / 0.09) * sin(TAU * f * t)
 			+ 0.35 * exp(-t / 0.05) * sin(TAU * f * 2.0 * t)
@@ -136,7 +136,7 @@ func _synth_tick() -> AudioStreamWAV:
 ## Wärmerer, tieferer Puls mit Sub-Oktave und leichter Schwebung.
 func _synth_mult() -> AudioStreamWAV:
 	var f := 392.0  # G4
-	return _render(0.6, func(t: float) -> float:
+	return SfxBank.render(0.6, func(t: float) -> float:
 		var env := _attack(t, 0.006) * exp(-t / 0.18)
 		return env * (sin(TAU * f * t) + 0.6 * sin(TAU * f * 1.006 * t)
 			+ 0.25 * sin(TAU * f * 2.0 * t) + 0.4 * sin(TAU * f * 0.5 * t)) * 0.4)
@@ -144,7 +144,7 @@ func _synth_mult() -> AudioStreamWAV:
 ## Elektrischer Schlag: abwärts gleitender, angezerrter Ton plus Rauschstoß.
 func _synth_crit() -> AudioStreamWAV:
 	var phase := [0.0]
-	return _render(0.4, func(t: float) -> float:
+	return SfxBank.render(0.4, func(t: float) -> float:
 		var freq := 1800.0 * pow(300.0 / 1800.0, minf(t / 0.25, 1.0))
 		phase[0] += TAU * freq / MIX_RATE
 		var zap := tanh(3.0 * sin(phase[0])) * exp(-t / 0.12)
@@ -155,7 +155,7 @@ func _synth_crit() -> AudioStreamWAV:
 ## Aufladen bis zum Einschlag: steigender Ton mit schneller werdendem Tremolo.
 func _synth_riser(length: float) -> AudioStreamWAV:
 	var phase := [0.0]
-	return _render(length, func(t: float) -> float:
+	return SfxBank.render(length, func(t: float) -> float:
 		var p := t / length
 		var freq := 220.0 * pow(4.0, p * p)
 		phase[0] += TAU * freq / MIX_RATE
@@ -165,7 +165,7 @@ func _synth_riser(length: float) -> AudioStreamWAV:
 ## Steigen: ein weicher, kurzer Ton auf G4 mit einer Prise Oktave.
 func _synth_climb() -> AudioStreamWAV:
 	var f := 392.0  # G4
-	return _render(0.16, func(t: float) -> float:
+	return SfxBank.render(0.16, func(t: float) -> float:
 		var env := _attack(t, 0.004) * exp(-t / 0.05)
 		return env * (sin(TAU * f * t) + 0.3 * sin(TAU * f * 2.0 * t)) * 0.5)
 
@@ -174,7 +174,7 @@ func _synth_slam(clears_goal: bool) -> AudioStreamWAV:
 	var chord := [523.25, 659.25, 783.99, 1046.5]  # C-Dur
 	var length := 2.0 if clears_goal else 1.4
 	var phase := [0.0]
-	return _render(length, func(t: float) -> float:
+	return SfxBank.render(length, func(t: float) -> float:
 		var thump_f := 45.0 + 65.0 * exp(-t / 0.05)
 		phase[0] += TAU * thump_f / MIX_RATE
 		var thump := sin(phase[0]) * exp(-t / 0.25)
@@ -189,23 +189,5 @@ func _synth_slam(clears_goal: bool) -> AudioStreamWAV:
 
 func _attack(t: float, time: float) -> float:
 	return clampf(t / time, 0.0, 1.0)
-
-## Rendert 16-Bit-Mono; die letzten 10 ms blenden aus, damit nichts knackt.
-func _render(length: float, sample: Callable) -> AudioStreamWAV:
-	var count := int(length * MIX_RATE)
-	var fade := int(0.01 * MIX_RATE)
-	var data := PackedByteArray()
-	data.resize(count * 2)
-	for i in count:
-		var v: float = sample.call(float(i) / MIX_RATE)
-		if i > count - fade:
-			v *= float(count - i) / fade
-		data.encode_s16(i * 2, int(clampf(v, -1.0, 1.0) * 32767.0))
-	var wav := AudioStreamWAV.new()
-	wav.format = AudioStreamWAV.FORMAT_16_BITS
-	wav.mix_rate = MIX_RATE
-	wav.stereo = false
-	wav.data = data
-	return wav
 
 #endregion

@@ -49,7 +49,6 @@ const FLOOR_T := 0.12
 const EXIT_RUN := R * 2.0 + 0.4
 const POCKET_LEN := EXIT_RUN + 1.2
 ## Die kürzeste Tasche: eine Chipdicke Auslauf samt Luft.
-const POCKET_MIN := H + 0.3
 const EXIT_AIR := 0.08
 const DEPTH := 3.6
 ## Der Schlitz der rechten Wand (Tiefe von Ober- und Unterkante).
@@ -217,12 +216,9 @@ static func fold(counts: Array[int], steps: Array) -> Array[int]:
 
 # --- Aufbau ------------------------------------------------------------------
 
-func _pocket_len() -> float:
-	return POCKET_LEN
-
 ## Der Auslauf hinter der Sperre: höchstens so weit, wie die Tasche reicht.
 func _exit_run() -> float:
-	return minf(EXIT_RUN, _pocket_len() - EXIT_AIR)
+	return minf(EXIT_RUN, POCKET_LEN - EXIT_AIR)
 
 ## Mitte der Grube auf dem Glas, halbe Ausdehnung in Welt-X (Rinnen) und Welt-Z
 ## (Länge). Baut alles neu; die Belegung bleibt.
@@ -270,7 +266,7 @@ func _build_pit() -> void:
 	var w := PackPitView.WALL
 	var top := -PackPitView.WALL_SINK
 	var z0 := _half.y + w
-	var pocket_len := _pocket_len()
+	var pocket_len := POCKET_LEN
 	var mid_z := z0 + pocket_len * 0.5
 	var span_x := _half.x * 2.0 + w * 2.0
 	TableProps.box(pocket, "Decke", Vector3(span_x, w, pocket_len),
@@ -295,7 +291,7 @@ func _build_grooves() -> void:
 	var gate_mat := TableProps.metal(Color(0.30, 0.25, 0.12), Color(1.0, 0.78, 0.35), 0.8)
 	var basis := Basis(Vector3.RIGHT, TILT)
 	var normal := basis.y
-	var run_end := _length + _pocket_len()
+	var run_end := _length + POCKET_LEN
 	var grooves := Node3D.new()
 	grooves.name = "Rinnen"
 	add_child(grooves)
