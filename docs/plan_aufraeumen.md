@@ -274,6 +274,13 @@ never-read `catalyst_id`/`net` parameters of `PackDrawerView.tint_of`/`card_shad
 dated player-decision notes were cut from the comments. `lexikon.gd` and
 `round_hero_view.gd` were being edited and are not yet looked at.
 
+`scene_root.gd` and the skipped files done 2026-12-07: no unreachable functions in
+`scene_root.gd`; removed the write-only `_podium_place_px` and `_transfer_struck`, two
+unused `index` parameters, and the dated decision notes in its comments (the dice-stage
+header no longer describes the dead queue). `Pack.press_sort` (an alias of
+`engraving_category`) is gone; history notes trimmed in `pack.gd`, `stamp_net.gd` and
+`series_resolver.gd`. The new operator work in those files was left uncommitted.
+
 **scene_root.gd** (20,492 lines) last, region by region (`#region`): it calls
 everything, so it is the last place left after the other files have been cleaned.
 Work in sections of about 2,000 lines, one commit per section, boot after each one.

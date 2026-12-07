@@ -15,8 +15,7 @@ extends Resource
 ## ins Ausgabefach (GameRun.stash_die), egal ob gekauft, gewonnen oder gewährt.
 const TYPE_NUMBER := "number"
 const TYPE_MATERIAL := "material"
-## Runen-Paket: liegt seit dem Werkstatt-Umbau auch im Regal, nicht mehr nur im
-## Automaten.
+## Runen-Paket.
 const TYPE_DICE_MOD := "dice_mod"
 
 ## Ein Gravur-Paket = ein Prägenetz. Die Zahl steht als Konstante, damit niemand
@@ -267,9 +266,6 @@ static func operator_pack(op_id: String, rng: RandomNumberGenerator = null) -> P
 ## brennt mit ihr aus. Ihr Preis ist der Serien-Slot, den sie besetzt - deshalb
 ## gibt es keinen eigenen Katalysator-Schacht.
 
-## Der TAKTGEBER ist am 2026-10-26 gestrichen (Spieler-Entscheid): seit der Deckel
-## hart auf sechs steht, hob er nichts mehr, und eine Karte ohne Wirkung ist keine.
-## Die TREIBLADUNG ist am 2026-12-06 gestrichen (Spieler-Entscheid).
 const CATALYST_GROUND := "ground"
 ## Die EINE Tabelle der Karten: Name, Wirkzeile und Geldpreis. Die Wirkung
 ## selbst liegt in GameRun.catalyst_terms - hier steht nur, was auf dem Schild
@@ -497,11 +493,6 @@ func is_compressed() -> bool:
 ## Eine Operator-Kassette? Ihr Netz trägt genau eine Rechen-Zelle.
 func is_operator() -> bool:
 	return operator_id != ""
-
-## Sorte des Prägenetzes: die Gravur-Kategorie, aus deren Vorrat seine Zellen
-## gewürfelt wurden.
-func press_sort() -> String:
-	return engraving_category()
 
 ## Zufällige Gravur-Paketsorte für einen Auslage-Platz. Bewusst OHNE Fortschrittsstufe:
 ## die Sorte entscheiden allein die Regal-Gewichte - stark wird eine Kassette an

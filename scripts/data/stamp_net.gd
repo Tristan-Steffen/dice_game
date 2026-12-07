@@ -118,8 +118,8 @@ static func compound_cell(factor: int, value: int, material := "", dope := false
 	return {"kind": KIND_COMPOUND, "factor": maxi(factor, 1), "value": value,
 		"id": material, "dope": dope, "rune": rune}
 
-## Die Aufschrift einer verdichteten Zelle in MATHEMATISCHER Notation (Spieler-Entscheid
-## 2026-10-26): "4x+9" heißt "vier mal die aufgelaufene Summe, plus neun". Das x ist die
+## Die Aufschrift einer verdichteten Zelle in MATHEMATISCHER Notation:
+## "4x+9" heißt "vier mal die aufgelaufene Summe, plus neun". Das x ist die
 ## Variable, nicht das Malzeichen - darum nicht das × der Faktor-Zelle. "" = sie rechnet
 ## nicht und trägt nur Material oder Rune.
 static func compound_glyph(cell: Dictionary) -> String:
@@ -256,8 +256,7 @@ static func operator_net(op_id: String, rng: RandomNumberGenerator = null) -> Ar
 	return net
 
 ## Netz eines FIXINHALTS: cells Zellen auf verschiedenen, gewürfelten Seiten - in
-## der Regel eine, die starke Karte des Schwarzmarkts mehr (Spieler-Entscheid
-## 2026-10-29: statt eines Bündels einzelner Karten).
+## der Regel eine, die starke Karte des Schwarzmarkts mehr.
 static func fixed_net(engraving: Engraving, rng: RandomNumberGenerator = null,
 		cells := 1) -> Array:
 	var net := empty_net()

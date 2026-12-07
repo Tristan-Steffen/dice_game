@@ -69,10 +69,6 @@ func test_fixed_engraving_pack_sorts_every_category() -> void:
 	assert_eq(Pack.fixed_engraving_pack(Engraving.pointer_engraving()).type, Pack.TYPE_DICE_MOD)
 	assert_eq(Pack.pack_type_for_category(Engraving.CATEGORY_DICE), Pack.TYPE_DICE_MOD)
 
-func test_press_sort_is_the_engraving_category() -> void:
-	assert_eq(Pack.number_pack().press_sort(), Engraving.CATEGORY_NUMBER)
-	assert_eq(Pack.dice_mod_pack().press_sort(), Engraving.CATEGORY_DICE)
-
 # --- Sonderposten: Einzelstueck im Regal, starke Karte im Hinterzimmer ---------
 
 func test_a_fixed_pack_holds_one_piece_by_default() -> void:

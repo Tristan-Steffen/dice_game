@@ -68,8 +68,8 @@ const PAYOUT_LABEL_GLOW_COLOR := Color(2.1, 1.7, 0.15)
 const TRAY_PIT_SEAM := DiceTrayView.SPACING * 0.5
 ## Der Fußabdruck des SCHLUCK-Lochs: ein liegender Würfel plus einen schmalen Saum.
 const SWALLOW_HALF := Vector2.ONE * (DiceTrayView.DIE_SCALE * DieBuilder.HALF_EXTENT * 1.55)
-## So weit ragt die Oberseite der SITZENDEN Vorrats-Würfel im Runden-Park über die Fläche
-## (Spieler-Entscheid 2026-12-03); die Park-Tiefe rechnet _pool_park_depth daraus.
+## So weit ragt die Oberseite der SITZENDEN Vorrats-Würfel im Runden-Park über die
+## Fläche; die Park-Tiefe rechnet _pool_park_depth daraus.
 const POOL_SEATED_PROUD := 0.25
 ## Der Träger rückt eine Reihen-Teilung vor.
 const CARRIER_SHIFT_TIME := 0.5
@@ -124,7 +124,7 @@ const DELIVERY_COLOR := Color(0.7, 1.7, 2.0, 0.9)
 ## Die WÜRFEL-Marke eines Wett-Gewinns.
 const BET_DIE_TINT := Color(0.55, 0.9, 1.0)
 
-## Wuchs-Faktor des Wett-Tresens (Spieler-Entscheid 2026-08-27): die Fenster-
+## Wuchs-Faktor des Wett-Tresens: die Fenster-
 ## EINHEIT ist seine eigene Breite (SideBetPanel: size.x/UNIT_DIV), also wachsen
 ## Plots, Fassungen, Löcher UND Schrift gemeinsam um dieses Maß.
 ## Fuge zwischen Wetten, Chips, Glück und Energie als Anteil der Layout-Breite.
@@ -177,7 +177,7 @@ const CABLE_SQUARE_TIME := 0.18
 const CABLE_RELEASE_TIME := 0.2
 const DATA_CELL_STAGGER := 0.06
 const DATA_CELL_SLIDE_TIME := 0.32
-## DER TRAGE-BOGEN (Welle O): was der SPIELER bewegt, fliegt ÜBER dem Tisch -
+## DER TRAGE-BOGEN: was der SPIELER bewegt, fliegt ÜBER dem Tisch -
 ## Magazin <-> Walze ist ein Spieler-Zug, die Karte liegt dabei.
 const CARRY_TIME := 0.45
 const CARRY_PEAK := DataCellView.HEIGHT * 1.2
@@ -632,7 +632,7 @@ var _pool_parked_field: Dictionary = {}
 var _carrier_shift := 0
 var _carrier_tween: Tween = null
 ## Die ABLAGE: je Eintrag {def, face, seat}, in Pit-Ordnung, UNSICHTBAR im Tisch
-## (Spieler-Wunsch 2026-10-25: der Vorrat zeigt nur Ungenutzte). Sie ist am
+## (der Vorrat zeigt nur Ungenutzte). Sie ist am
 ## Rundenende der Schwanz des neuen Pools.
 var _ablage_seats: Array[Dictionary] = []
 ## Was geschluckt ist, aber noch keine volle Reihe füllt (unsichtbar gepuffert).
@@ -1122,8 +1122,8 @@ func _setup_table_screen() -> void:
 	table_screen.bank_action_button.pressed.connect(_on_bank_button_pressed)
 	table_screen.log_action_button.pressed.connect(_on_log_button_pressed)
 
-	# Wett-Tresen LINKS in der Lücke NEBEN der Grube, das Chip-Tray rechts daneben
-	# (Tausch, Spieler-Entscheid 2026-08-27); Unterkante bündig mit Grube und
+	# Wett-Tresen LINKS in der Lücke NEBEN der Grube, das Chip-Tray rechts daneben;
+	# Unterkante bündig mit Grube und
 	# Kombinationen-Fenster. Es IST die Knopf-Spalte und meldet seine Maße selbst
 	# (SideBetPanel.preferred_units); der Zuschnitt wächst um WETTEN_ROOM, und
 	# weil die Fenster-Einheit die eigene Breite ist, wachsen Plots, Löcher und
@@ -1146,8 +1146,7 @@ func _setup_table_screen() -> void:
 	table_screen.side_bet_window.bet_selected.connect(_on_side_bet_selected)
 	table_screen.side_bet_window.bet_placed.connect(_on_side_bet_placed)
 
-	# Das CHIP-TRAY RECHTS des Wett-Tresens, genau so groß wie er (Spieler-Entscheid
-	# 2026-11-12); die frei gewordene Hälfte des alten Schatzes bleibt frei.
+	# Das CHIP-TRAY RECHTS des Wett-Tresens, genau so groß wie er.
 	var side_r := Rect2(table_screen.side_bet_window.position, table_screen.side_bet_window.size)
 	var t_rect := TreasureChestView.placed_beside(side_r, TableScreen.LAYOUT_SIZE.x * STATION_GAP_SHARE)
 	table_screen.place_treasure_window(t_rect)
@@ -1286,8 +1285,6 @@ var _pool_row_px := Rect2()
 var _pool_seam_px := 0.0
 ## Das Rechteck des INFO-SCHIRMS in Display-Pixeln (leer = noch nicht gestellt).
 var _info_rect := Rect2()
-## Der PODEST-Platz (Platte samt Die-View) in Display-Pixeln.
-var _podium_place_px := Rect2()
 ## Die GLEICHUNG (Vorschau, Prägen, Info, Podest-Spalte) in Display-Pixeln.
 var _equation_px := Rect2()
 ## Die VORSCHAU rechts am Pool (Display-Pixel) - eine Fuge rechts davon beginnt die
@@ -1321,7 +1318,6 @@ func _place_workshop_strip() -> Rect2:
 	_auslage_info_base_px = frame["auslage_info"]
 	_auslage_keys_base_px = frame["auslage_keys"]
 	_widen_lift()
-	_podium_place_px = frame["podium"]
 	_equation_px = frame["equation"]
 	_preview_px = frame["preview"]
 	_stamp_px = frame["stamp"]
@@ -1343,7 +1339,7 @@ func _place_workshop_strip() -> Rect2:
 	_sync_deck_quiet()
 	var bench_rect := workshop.bench_rect() if workshop != null else bounds
 	# Die Gruben des Magazins enden auf der Hub-Unterkante, Fassung und Lichtleisten
-	# darunter bleiben auf der Anzeige (Spieler-Entscheid).
+	# darunter bleiben auf der Anzeige.
 	var pits_end := 0.0
 	for column: Rect2 in frame["columns"]:
 		pits_end = maxf(pits_end, column.end.y)
@@ -1470,8 +1466,8 @@ func _forward_shelf_drag_mouse(event: InputEventMouse, pixel: Vector2) -> bool:
 	table_screen.push_input(forwarded)
 	return true
 
-## Wie weit eine Magazin-Karte über das Glas hinausragt, in Display-Pixeln: seit dem
-## PATERNOSTER liegt sie IN der Grube, also ist das allein ihr GRIFF-Hub (der Hover
+## Wie weit eine Magazin-Karte über das Glas hinausragt, in Display-Pixeln: sie
+## liegt IN der Grube, also ist das allein ihr GRIFF-Hub (der Hover
 ## ist die eine erlaubte Ausnahme von der Kante). Der Nahblick schaut gerade nach
 ## unten, also ist das genau der Kopfraum, den sein Rahmen oben braucht.
 func _lifted_card_head_px() -> float:
@@ -2917,8 +2913,6 @@ func _on_series_applied(result: Dictionary, _from_px: Vector2) -> void:
 ## aus socket_cells ausgetragen, also führt sie diese Liste, damit der Aufräum-Pfad
 ## sie mitnimmt.
 var _burning_cards: Array[DataCellView] = []
-## Haben die Funken schon eingeschlagen?
-var _transfer_struck := false
 
 ## Das Prägen beginnt: Strom, Netz und Funken der vorigen Zeremonie fahren nie mit.
 func _on_press_started() -> void:
@@ -2981,7 +2975,6 @@ func _on_chamber_closing(time: float) -> void:
 ## ihre Karte flammt mit - keine bewegt sich. Zugleich zündet der Strom über Scheibe 1.
 func _on_slices_locked(time: float) -> void:
 	_transferring = true
-	_transfer_struck = false
 	_sync_step_hover(-1)  # kein Zeiger hebt mehr eine Karte
 	var workshop: WorkshopView = table_screen.workshop_window if table_screen != null else null
 	if drum != null and is_instance_valid(drum) and workshop != null \
@@ -3115,7 +3108,6 @@ func _strike_die(hits: Array[int], delay: float, generation: int,
 	await get_tree().create_timer(maxf(delay, 0.0)).timeout
 	if run != launched or generation != _press_gen:
 		return
-	_transfer_struck = true
 	_drop_sparks()
 	if chamber_rig != null and is_instance_valid(chamber_rig):
 		chamber_rig.release(CABLE_RELEASE_TIME)
@@ -3217,7 +3209,6 @@ func _settle_transfer() -> void:
 	_burning_cards.clear()
 	var was_transferring := _transferring
 	_transferring = false
-	_transfer_struck = false
 	if bench_stage != null and is_instance_valid(bench_stage) and bench_stage.def != null:
 		bench_stage.apply_definition(bench_stage.def)
 		if bench_stage.faces != null and is_instance_valid(bench_stage.faces):
@@ -3287,7 +3278,7 @@ func _try_grab_floating_die(event: InputEvent) -> bool:
 	if camera_rig.is_animating:
 		return false
 	# Der gewählte Würfel ist ein Griff der WERKSTATT: er antwortet nur an ihrer
-	# Station (Spieler-Entscheid 2026-09-11) - auf dem PODEST neben dem Pool auch an
+	# Station - auf dem PODEST neben dem Pool auch an
 	# der Pool-Station. Aus der Ferne bleibt der Klick der Flug.
 	if _transferring:
 		return false  # an den Kabeln dreht ihn niemand
@@ -3509,8 +3500,7 @@ func _seat_podium_puck(puck: StasisEmitter, puck_name: String, at: Vector3,
 
 # --- Die FAHRT Pool <-> Bühne (TRAGE-BOGEN) --------------------------------------
 # Die Zielwahl ist ein SPIELER-Zug, also fliegt der Würfel ÜBER dem Tisch: EIN
-# Körper reist im flachen Bogen vom Pool-Sitz auf das Podest und zurück (Welle T,
-# 2026-09-05 - davor sank er durch ein Loch und stieg durch ein zweites). Der
+# Körper reist im flachen Bogen vom Pool-Sitz auf das Podest und zurück. Der
 # Ort-Zustand kippt beim ABFLUG (der Sitz wird leer, sobald der Träger fliegt) bzw.
 # bei der ANKUNFT - ein Würfel wird nie zweimal gezeigt. Der EINE Aufräum-Pfad ist
 # _reset_bench_migration_hard.
@@ -3539,7 +3529,7 @@ func _sync_bench_migration() -> void:
 	var wanted := _wanted_bench_die()
 	if wanted == _bench_die:
 		return
-	# Räumen und Holen ZUGLEICH (Spieler-Wunsch 2026-09-11): der Alte fliegt heim,
+	# Räumen und Holen ZUGLEICH: der Alte fliegt heim,
 	# während der Neue schon kommt - ein Wechsel dauert EINE Fahrt, nicht zwei.
 	if _bench_die != null:
 		if _bench_homing != null:
@@ -4114,7 +4104,7 @@ func _seat_chamber_hard() -> void:
 				table_screen.workshop_window.chamber_rect_px(), 0.0)
 		else:
 			table_screen.clear_pit(TableScreen.PIT_CHAMBER)
-		# ORIGINAL liegt seit dem 2026-11-25 auf dem Tisch: kein Wannen-Loch mehr.
+		# ORIGINAL liegt auf dem Tisch: kein Wannen-Loch.
 		table_screen.clear_pit(TableScreen.PIT_NET_TRAY)
 		table_screen.set_sunk_floor(TableScreen.PIT_NET_TRAY, Rect2(), 0.0)
 	for body: Node3D in [chamber_pit, chamber_rig, chamber_floor]:
@@ -4996,10 +4986,9 @@ func _clear_thrown(bodies: Array) -> void:
 # einzeln nach - und ist die vorderste Pool-Reihe leer, fährt der GANZE Träger eine
 # Reihen-Teilung vor: das Loch steht fest, der Träger bewegt sich darunter.
 # Abgelegte Würfel SCHLUCKT der Tisch an ihrem Liegeplatz in der Wurfgrube (eine
-# würfelgroße Sektion, PIT_SWALLOW) und behält sie VERBORGEN: je voller Reihe EINMAL
-# gemischt gebucht, sichtbar im Vorrat bleiben nur Ungenutzte (Spieler-Wunsch 2026-10-25).
-# Am Rundenende fährt der Träger herauf: Rest plus Ablage IST der neue Pool.
-# Die WARTESCHLANGE fährt je Würfel eine eigene Plattform-Fahrt auf.
+# würfelgroße Sektion, PIT_SWALLOW) und behält sie VERBORGEN; sichtbar im Vorrat
+# bleiben nur Ungenutzte. Am Rundenende fährt der Träger herauf: Rest plus Ablage IST
+# der neue Pool, jeder Würfel auf seinem Sitz.
 
 ## Wie tief eine Würfel-Hebebühne fährt: der Würfel muß durch sein Öffnungsband passen
 ## (Ruhehöhe plus halber Würfel), sonst streift er den Sturz. rest: die Ruhehöhe des Trays.
@@ -5595,8 +5584,8 @@ func _deck_glass_frame() -> Dictionary:
 		"half": Vector2((hi.y - lo.y) * 0.5, (hi.x - lo.x) * 0.5)}
 
 ## Die Kamera eng auf diesen Rahmen (kein Moduswechsel - die Station bleibt).
-## Der DAUER-Modus schaut senkrecht von oben allein aufs Raster (Spieler-Wunsch
-## 2026-10-29); der Zwang braucht die Schale mit im Bild und bleibt geneigt.
+## Der DAUER-Modus schaut senkrecht von oben allein aufs Raster; der Zwang braucht die
+## Schale mit im Bild und bleibt geneigt.
 func _frame_deck_glass() -> void:
 	if _deck_glass_pinned and _deck_glass_pending() < 0:
 		var field := _pool_parked_field if not _pool_parked_field.is_empty() else _pool_field()
@@ -5641,8 +5630,8 @@ func _exchange_forced() -> bool:
 
 ## Je Bild: ein gebuchter Neuzugang zieht das Raster von selbst auf - an jeder
 ## Station, denn die Ansicht rahmt sich eng auf die Grube und bringt den Spieler
-## beim Einsetzen dorthin zurueck, wo er gekauft hat. Gewartet wird auf NICHTS
-## (Spieler-Wunsch 2026-09-13): die Kamera bricht im Bild der Buchung auf, sein
+## beim Einsetzen dorthin zurueck, wo er gekauft hat. Gewartet wird auf NICHTS:
+## die Kamera bricht im Bild der Buchung auf, sein
 ## Komet fliegt derweil in die Schale - die liegt im Rahmen, also sieht der Spieler
 ## ihn ankommen, waehrend der Vorrat noch versinkt.
 func _sync_forced_exchange() -> void:
@@ -5677,7 +5666,7 @@ func _deck_glass_target() -> int:
 ## ÖFFNEN: der Vorrat sinkt TIEF und mit bestelltem Schirm, und erst wenn das Glas
 ## GESCHLOSSEN steht, geht das Raster darauf auf. Fire-and-forget mit Lauf- und
 ## Generationsmarke; jeder Abbruch landet hart.
-## BEIDE Wege hinein fahren ENG heran (Spieler-Wunsch 2026-09-11): das Raster ist zu
+## BEIDE Wege hinein fahren ENG heran: das Raster ist zu
 ## lesen, nicht zu erahnen. pinned sagt seither nur noch, ob die Ansicht sich nach
 ## der letzten Wahl selbst schließt.
 func _open_deck_glass(pinned: bool, forced := false) -> void:
@@ -5849,7 +5838,7 @@ func _settle_deck_glass_hard() -> void:
 
 ## Die AUFLAGEN der versenkten Würfel (Hitze, Blitze, Seelen-Funken, Lichtlache)
 ## sind stumm, solange das Raster LIEGT: unter dem halb durchsichtigen Schirm zögen
-## sie quer über die Kacheln (Spieler-Wunsch 2026-09-11). Sobald der Vorrat wieder
+## sie quer über die Kacheln. Sobald der Vorrat wieder
 ## STEIGT, sind sie zurück - darum zählt auch das Schließen schon als offen vorbei.
 func _sync_pool_die_effects() -> void:
 	if pool_tray_view == null:
@@ -6017,8 +6006,8 @@ func _sync_deck_glass_hint() -> void:
 ## WARTET einer im Ausgabefach, ist die Zelle sein Tausch-Ziel (gebucht SOFORT,
 ## Buchung vor dem Licht; der Alte kommt schlicht nicht mehr mit herauf, seine Instanz
 ## trägt per become längst den neuen Inhalt). Wartet KEINER, wählt sie wie der Tipp
-## auf den Pool-Körper das Ziel der Serie - und dann GEHT ES MIT (Spieler-Wunsch
-## 2026-09-11): das Raster schließt, und die Kamera fährt an die WERKSTATT, wo der
+## auf den Pool-Körper das Ziel der Serie - und dann GEHT ES MIT: das Raster schließt,
+## und die Kamera fährt an die WERKSTATT, wo der
 ## Würfel gleich aufs Podest steigt (die Bühnen-Fahrt wartet ohnehin auf den
 ## stehenden Vorrat). Die gemerkte Station wird dabei VERGESSEN - wer selbst wegfährt,
 ## ist schon unterwegs.
@@ -6068,8 +6057,8 @@ func _on_deck_glass_reordered(from_index: int, to_index: int) -> void:
 # Plätze in der Löcherliste, drei unabhängige Lebensläufe. Die Körper sind reine
 # ANZEIGE: keine Buchung hängt an einem von ihnen, jede Zahl steht in GameRun.
 
-## Die eine Rolle, die ein Plot trägt: sein GEWINN. Vom Einsatz liegt nichts, und die
-## Zählplatte der Steuerwetten ist tot - ihre Rechnung reist als Licht.
+## Die eine Rolle, die ein Plot trägt: sein GEWINN; die Rechnung der Steuerwetten
+## reist als Licht.
 const BET_ROLE_PRIZE := "prize"
 
 ## Der Schlüssel EINES Körper-Platzes: Plot plus Rolle. Der ORT (unten/oben) gehört
@@ -6113,8 +6102,8 @@ func _bet_counter_laid_out() -> bool:
 	return panel != null and panel.counter_laid_out()
 
 ## Gefahren wird, sobald der Tresen SICHTBAR steht und der Tisch Bedienung nimmt -
-## nicht erst in einer Wett-Pose: die Auffahrt einer erfüllten Wette spielt SOFORT
-## (Spieler-Entscheid 2026-08-26). Nur eine laufende Kamerafahrt und ein verdeckter
+## nicht erst in einer Wett-Pose: die Auffahrt einer erfüllten Wette spielt SOFORT.
+## Nur eine laufende Kamerafahrt und ein verdeckter
 ## Tresen sparen den Auftritt auf (_bet_pending_rise).
 func _bet_counter_watched() -> bool:
 	return _bet_counter_visible() and _table_operable()
@@ -6973,7 +6962,7 @@ func _play_bet_goods_payouts() -> void:
 	if goods.is_empty():
 		return
 	var launched := run
-	# ALLE ZUGLEICH (Spieler-Entscheid 2026-08-26): jede Karte versinkt in ihrer
+	# ALLE ZUGLEICH: jede Karte versinkt in ihrer
 	# eigenen Sektion im selben Schlag, die Meteore fliegen gemeinsam, und die
 	# ganze Ware steigt in EINER Fahrt auf die eine Plattform der Seite.
 	var drain := 0.0
@@ -7564,7 +7553,7 @@ func _forward_fach_mouse(event: InputEventMouse, pixel: Vector2) -> bool:
 	fach_drag_start_pos = event.position
 	fach_is_dragging = false
 	fach_drag_swaps = _fach_swap_live()
-	# KEIN Tilt-Lock (Spieler-Entscheid 2026-08-31): die Kamera neigt beim Tausch-Zug
+	# KEIN Tilt-Lock: die Kamera neigt beim Tausch-Zug
 	# weiter mit der Maus - der Ghost hängt an _mouse_on_plane und folgt je Bild.
 	return true
 
@@ -7994,8 +7983,8 @@ func _sync_shelf_cells(workshop: WorkshopView) -> void:
 		var line := workshop.shelf_column_of(uid)
 		var target := _shelf_seat(workshop, uid, line)
 		var cell: DataCellView = shelf_cells.get(uid)
-		# Das PRÄGENETZ einer Karte stand bisher ab ihrer Geburt fest; seit der
-		# VERDICHTUNG (2026-10-26) ändert es sich im Magazin. DataCellView.setup ist
+		# Das PRÄGENETZ einer Karte kann sich im Magazin ändern (Verdichtung).
+		# DataCellView.setup ist
 		# der EINE Eingang und BAUT den Körper - ein zweiter Aufruf hinge einen
 		# zweiten Leib an -, also wird sie neu gebaut statt umgeschrieben.
 		if cell != null and is_instance_valid(cell) and cell.stamp_net != pack.stamp_net:
@@ -8348,11 +8337,8 @@ func _free_data_cell(cell: DataCellView) -> void:
 		cell.get_parent().remove_child(cell)
 	cell.queue_free()
 
-## Fußabdruck einer STEHENDEN Datenzelle in Display-Pixeln: die GRIFF-Zelle, an der
-## Reihe und Magazin teilen. Seit der Welle P steht sie HOCHKANT (Fläche nach
-## Bild-links), also Grifftiefe breit × Kartenbreite tief; seit dem Kappen-Tod ist
-## GRIP_DEPTH nur noch ein Maß, kein Körper - die Teilung bleibt dieselbe. Danach
-## sind die Magazin-Plätze und die Schacht-Münder geschnitten.
+## Fußabdruck einer Datenzelle in Display-Pixeln (Grifftiefe breit × Kartenbreite
+## tief; GRIP_DEPTH ist nur ein Maß). Danach sind die Magazin-Plätze geschnitten.
 func _data_cell_apparent_px() -> Vector2:
 	if table_screen == null:
 		return Vector2.ZERO
@@ -12059,7 +12045,7 @@ func _screen_forwards_pixel(pixel: Vector2, is_click: bool) -> bool:
 	# Blick ist, und hat keine leere Fläche, die etwas schlucken dürfte.
 	if not flying and _pit_forwards_pixel(pixel):
 		return true
-	# Gewettet wird, wo der Knopf zu sehen ist (Spieler-Wunsch 2026-11-07) - auch aus
+	# Gewettet wird, wo der Knopf zu sehen ist - auch aus
 	# der Grube, ohne erst an den Tresen zu fahren; ein Klick neben die Knöpfe zoomt.
 	var bets_focused := camera_rig.mode == CameraRig.Mode.SIDE_BETS
 	if TableScreen.window_takes_pixel(table_screen.side_bet_window,
@@ -12081,7 +12067,7 @@ func _screen_forwards_pixel(pixel: Vector2, is_click: bool) -> bool:
 		return true
 	# Die Werkbank mißt sich samt SCHÜRZE - Konsole und Regal-Buchten hängen unter
 	# der Fensterkante und müssen Klicks bekommen. BEDIENT wird sie nur an der
-	# EIGENEN Station (Spieler-Entscheid 2026-09-11, wie der Wett-Tresen): aus der
+	# EIGENEN Station: aus der
 	# Ferne fällt der Klick durch und wird zum Zoom auf den Streifen; Bewegungen
 	# laufen weiter, damit Knopf-Hover und Info-Schirm sauber bleiben.
 	var workshop: WorkshopView = table_screen.workshop_window
@@ -12151,8 +12137,7 @@ func _sync_screen_reflection() -> void:
 	screen_reflection.set_enabled(camera_rig.mode != CameraRig.Mode.TITLE
 		and not camera_rig.workshop_close)
 
-## Ob unter dem Display-Pixel ein aktiver Knopf der Werkbank liegt - Station,
-## Regal-Leiste und Hand-Leiste liegen seit dem Umbau alle in ihrem Fenster.
+## Ob unter dem Display-Pixel ein aktiver Knopf der Werkbank liegt.
 func _workshop_interactive_at(pixel: Vector2) -> bool:
 	if table_screen.workshop_window != null and table_screen.workshop_window.visible \
 			and TableScreen.interactive_under(table_screen.workshop_window, pixel):
@@ -12163,7 +12148,7 @@ func _workshop_interactive_at(pixel: Vector2) -> bool:
 ## nur noch (kein Wurf mehr - dafür Energie-Hülle oder der "Würfeln"-Knopf).
 func _try_zoom_click(screen_pos: Vector2) -> void:
 	var target := _zone_mode_at(screen_pos)
-	# An der WERKSTATT führt der Tisch-Klick zum VORRAT (Spieler-Wunsch 2026-09-11):
+	# An der WERKSTATT führt der Tisch-Klick zum VORRAT:
 	# der Streifen liegt unter dem Pool, das ist sein Weg zurück. Die EIGENE Zone
 	# zählt mit - ein Zoom auf die Station, an der man schon steht, ist kein Ziel.
 	if (target == -1 or target == CameraRig.Mode.WORKSHOP) and _workshop_exits_to_pool():
@@ -12232,8 +12217,8 @@ func _zoom_to_mode(target: int, again := false) -> void:
 		Tween.EASE_IN_OUT, again)
 
 ## Ein Rad-Schritt. Taub während einer Kamerafahrt (das ist zugleich die Sperre
-## gegen nachlaufende Flicks). Gezoomt wird NUR aus der Übersicht (Spieler-Entscheid
-## 2026-11-19): dort schaltet das Rad in die Freikamera und zoomt stufenlos. An
+## gegen nachlaufende Flicks). Gezoomt wird NUR aus der Übersicht: dort schaltet das Rad
+## in die Freikamera und zoomt stufenlos. An
 ## jeder Station steht die Kamera fest, und das Rad rollt das Magazin.
 func _handle_zoom_wheel(event: InputEventMouseButton) -> void:
 	# Im Rückblick ist das Rad taub: der Cursor gehört den Pfeilen, und ein
@@ -12308,9 +12293,8 @@ func _wheel_hub(screen_pos: Vector2, up: bool) -> void:
 func _free_camera_allowed() -> bool:
 	if camera_rig == null or log_open:
 		return false
-	# Der TITEL ist modal und die INSPEKTION auch; die Werkstatt-NAHSICHT war es
-	# bis zum 2026-09-04 - sie ist es nicht mehr (Spieler-Entscheid: die
-	# Werkstatt-Kamera soll sich bewegen wie die Übersicht).
+	# Der TITEL ist modal und die INSPEKTION auch; die Werkstatt-NAHSICHT nicht (die
+	# Werkstatt-Kamera bewegt sich wie die Übersicht).
 	if camera_rig.mode == CameraRig.Mode.TITLE or camera_rig.die_focus:
 		return false
 	if _exchange_forced() or _part_install_forced() or _install_seating \
@@ -12377,8 +12361,7 @@ func _process(delta: float) -> void:
 	_sync_pit_beckon(delta)  # und die Grube ruft, solange die Runde auf ihren ersten Wurf wartet
 
 ## Der LOCKRUF der Grube: vor dem ersten Wurf der Runde atmen ihre Wände grün und
-## im leeren Boden steht WÜRFELN (Spieler-Wunsch 2026-10-24 - Tester fanden nach
-## dem Laden und nach Starten nicht weiter). Gefragt je Bild, linear geführt.
+## im leeren Boden steht WÜRFELN. Gefragt je Bild, linear geführt.
 const PIT_BECKON_FADE := 2.5  # Anteil/s
 var _pit_beckon_share := 0.0
 
@@ -15894,7 +15877,7 @@ func _on_round_complete() -> void:
 			payout_ledger.reset()
 			payout_ledger.set_round(run.round_number)
 			table_screen.hub.fade_page_in(payout_ledger)
-		# DER AUFDECK-SCHLAG ZUERST (Spieler-Entscheid 2026-08-26): jede noch offene
+		# DER AUFDECK-SCHLAG ZUERST: jede noch offene
 		# Wette mit Reiß-Bedingung hebt ihren Gewinn als GEWONNEN aus der Grube,
 		# Verlierer sinken - und die Sieger BLEIBEN STEHEN. Gezählt (genommen, Meteor,
 		# Zeile) werden sie erst NACH dem Geld der Runde, in ihren eigenen Phasen.
@@ -16073,7 +16056,7 @@ func _resolve_side_bets(cleared: bool) -> void:
 	# Zeilen), je Stück mit seinem NAMEN aus der EINEN Formulierung des Fensters
 	# (prize_label - hier wird nichts formuliert). PAKET-Gewinne GLEICHER Sorte
 	# und Größe SAMMELN sich dabei in EINER Zeile mit summierter Stückzahl
-	# (Spieler-Wunsch 2026-08-26: "4 Große Zahlen-Pakete" statt zweimal "2 …");
+	# ("4 Große Zahlen-Pakete" statt zweimal "2 …");
 	# die Summe formuliert dieselbe Quelle, aus der prize_label liest
 	# (Pack.amount_phrase).
 	var panel := _side_bet_panel()
@@ -16367,11 +16350,11 @@ func _play_jewelry_box_meteors(index: int, copy: int) -> void:
 	for i in mine.size():
 		var grant: Dictionary = mine[i]
 		if i == 0:
-			travel = _fire_jewelry_box_meteor(grant, from_px, index)
+			travel = _fire_jewelry_box_meteor(grant, from_px)
 		else:
 			get_tree().create_timer(float(i) * STAMP_METEOR_GAP).timeout.connect(func() -> void:
 				if phase == Phase.PAYOUT:
-					_fire_jewelry_box_meteor(grant, from_px, index))
+					_fire_jewelry_box_meteor(grant, from_px))
 	var last_arrival := float(maxi(0, mine.size() - 1)) * STAMP_METEOR_GAP + maxf(travel, 0.05)
 	await get_tree().create_timer(last_arrival).timeout
 	if phase != Phase.PAYOUT:
@@ -16381,7 +16364,7 @@ func _play_jewelry_box_meteors(index: int, copy: int) -> void:
 ## EIN Meteor der Salve: Dock-Pad -> Magazin-Platz seines Pakets. Das
 ## Schmuckkästchen schenkt ein FIXINHALT-PAKET, kein loses Stück - die Kassette
 ## bleibt verdeckt, bis das Licht ankommt. Liefert die Flugzeit.
-func _fire_jewelry_box_meteor(grant: Dictionary, from_px: Vector2, index := -1) -> float:
+func _fire_jewelry_box_meteor(grant: Dictionary, from_px: Vector2) -> float:
 	var workshop: WorkshopView = table_screen.workshop_window if table_screen != null else null
 	var pack: Pack = grant.get("pack")
 	if pack == null or workshop == null or not is_instance_valid(workshop):
@@ -16529,11 +16512,11 @@ func _play_stamp_machine_meteors(index: int) -> void:
 	for i in GameRun.STAMP_PACKS:
 		var pack := run.roll_stamp_pack()
 		if i == 0:
-			travel = _fire_charm_pack(pack, from_px, index)
+			travel = _fire_charm_pack(pack, from_px)
 		else:
 			get_tree().create_timer(float(i) * STAMP_METEOR_GAP).timeout.connect(func() -> void:
 				if run == launched and phase == Phase.PAYOUT:
-					_fire_charm_pack(pack, from_px, index))
+					_fire_charm_pack(pack, from_px))
 	var last_arrival := float(GameRun.STAMP_PACKS - 1) * STAMP_METEOR_GAP + maxf(travel, 0.05)
 	await get_tree().create_timer(last_arrival).timeout
 	if phase != Phase.PAYOUT:
@@ -16544,7 +16527,7 @@ func _play_stamp_machine_meteors(index: int) -> void:
 ## bei ANKUNFT; dort steigt es als Kassette durch die Fläche. Liefert die Flugzeit.
 ## Die Ankunft vergleicht die Lauf-INSTANZ, nicht nur die Phase: ein "Neues Spiel"
 ## im Flug bekäme sonst das Paket des alten Laufs gutgeschrieben.
-func _fire_charm_pack(pack: Pack, from_px: Vector2, index := -1) -> float:
+func _fire_charm_pack(pack: Pack, from_px: Vector2) -> float:
 	if table_screen == null or table_screen.workshop_window == null:
 		run.grant_pack(pack)  # ohne Display: still buchen, nichts verlieren
 		return 0.0
@@ -16760,8 +16743,8 @@ func _on_camera_mode_changed(new_mode: CameraRig.Mode) -> void:
 	is_pit_focused = new_mode == CameraRig.Mode.PIT
 	# Wer aus der GLAS-ANSICHT wegfährt, hat abgebrochen gemeint: der Vorrat steigt
 	# unverändert wieder herauf - und die gemerkte Station wird VERGESSEN, sonst
-	# risse der Rückflug eine schon laufende Fahrt zurück. Das gilt seit dem
-	# 2026-09-11 für BEIDE Wege hinein, denn beide rahmen eng; der eigene enge
+	# risse der Rückflug eine schon laufende Fahrt zurück. Das gilt für BEIDE Wege
+	# hinein, denn beide rahmen eng; der eigene enge
 	# Rahmen meldet keinen Wechsel und kommt hier gar nicht an.
 	if _deck_glass and not _exchange_forced():
 		_deck_glass_home = {}
@@ -16769,7 +16752,7 @@ func _on_camera_mode_changed(new_mode: CameraRig.Mode) -> void:
 	# Wer aus der INSPEKTION wegzoomt, hat sie zugeklappt gemeint - das Zuhause wird
 	# VERGESSEN, der Spieler ist schon unterwegs. Der eigene Fokus-Rahmen meldet
 	# keinen Wechsel und kommt hier gar nicht an. Die ZIELWAHL überlebt den Wechsel:
-	# das Podest gehört seit der Bühnen-Straße dem Fenster, nicht der Station.
+	# das Podest gehört dem Fenster, nicht der Station.
 	_die_focus_home = {}
 	_sync_screen_reflection()
 	# Wer mit offenem Lexikon wegfährt, hat es zugeklappt gemeint: hart zu, ohne

@@ -8,8 +8,8 @@ extends RefCounted
 ##
 ## Gelesen wird strikt LINKS NACH RECHTS, je Seite und je Kanal:
 ##  - Zahl:     Wert-Zellen addieren; FAKTOR-Zelle und VERDOPPLER vervielfachen die
-##              ganze Seite (Augen des Würfels samt Summe, Spieler-Entscheid
-##              2026-12-05), Spiegel und Sammler bewegen nur die Summe.
+##              ganze Seite (Augen des Würfels samt Summe), Spiegel und Sammler
+##              bewegen nur die Summe.
 ##  - Material: Schichtung - die spätere Karte übermalt die frühere; ZWEIMAL
 ##              dasselbe Material auf dieselbe Seite projiziert VEREDELT.
 ##  - Rune:     die spätere gewinnt; ein Duplikat weicht in einen freien Slot aus.
@@ -159,7 +159,7 @@ static func _snapshot(out: Dictionary, rune_slots_state: Array) -> Dictionary:
 		"materials": (out["materials"] as Array[String]).duplicate(),
 		"doped": (out["doped"] as Array[bool]).duplicate(), "runes": runes}
 
-## DIE KOPIE (Spieler-Entscheid 2026-12-02): die GANZE Seite from_face, wie sie im
+## DIE KOPIE: die GANZE Seite from_face, wie sie im
 ## Schnappschuss steht - Augenzahl samt Grundaugen, Material samt Veredelung, Runen -
 ## landet auf to_face. Was from_face nicht trägt, bleibt auf to_face stehen.
 static func _copy_face(out: Dictionary, rune_slots_state: Array, before: Dictionary,
@@ -205,7 +205,7 @@ static func _base_of(die: DieDefinition, face: int) -> int:
 		return int(die.faces[face])
 	return 0
 
-## DIE VERDICHTUNG (Spieler-Entscheide 2026-10-26): mehrere Netze werden zu EINEM
+## DIE VERDICHTUNG: mehrere Netze werden zu EINEM
 ## neuen Netz aus verdichteten Zellen. Sie ist bewusst eine ANDERE Rechnung als das
 ## Prägen: Faktoren und Zahlen ADDIEREN (×4 + ×4 = ×8, nicht ×16), darum ist die
 ## Reihenfolge hier GLEICHGÜLTIG - sie entscheidet erst wieder, wo die fertige Karte
