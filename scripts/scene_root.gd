@@ -91,6 +91,7 @@ const PIT_SCORE_HEIGHT_WORLD := 3.8  # = Höhe des Wertungs-Bildschirms (die Orb
 
 ## Hub-Fläche unter der Grube (~grubenbreit, doppelte Gruben-Bildschirmhöhe).
 const CHIP_FRAME_RADIUS := 0.3  # Eckenradius der Fenster unter den Heatspreadern (Welt)
+const HUB_LID_IN := 0.3  # so weit greift der Deckel über Grube und Hub; dort beginnt der Schacht
 const HUB_WIDTH_WORLD := 28.5
 const HUB_BASE_HEIGHT_WORLD := 30.0  # ohne das Wachstum bis zur Grube (_hub_grow)
 const REROLL_ODDS_BUDGET_USEC := 5000
@@ -269,7 +270,7 @@ const PIT_TOP_ROW_SPACING := 3.0
 const LINEUP_DURATION := 0.35
 
 ## Verschiebung des Grubenzooms Richtung Charms (+X = Screen-oben); waagerecht steht die Grube mittig.
-const PIT_ZOOM_UP := -3.0
+const PIT_ZOOM_UP := 1.9
 
 ## Mausrad-Navigation: EIN Rad-Schritt = EINE Zoomstufe, also genau die Fahrten,
 ## die auch Klick und Rechtsklick auslösen - die Zoom-Distanzen sind gerechnet
@@ -1091,7 +1092,7 @@ func _setup_table_screen() -> void:
 	_refresh_hub_info()
 	# Gruben-Fenster: der Rahmen zeichnet EXAKT die Kollisionslinie der
 	# Energiewände nach (±PIT_HALF um die Grubenmitte, Eckenrundung der Wände).
-	table_screen.place_pit_window(pit_rect, DicePit.CORNER_RADIUS * ppw, true)
+	table_screen.place_pit_window(pit_rect, 0.0, true)
 	_setup_chip_frames(pit_rect)
 	# LED-Leiste ERST jetzt verlegen: sie führt um die Grube herum, braucht also
 	# deren endgültiges Rechteck.
@@ -2802,7 +2803,7 @@ func _setup_chip_frames(pit_rect: Rect2) -> void:
 	var hub_rect := Rect2(table_screen.hub.position, table_screen.hub.size)
 	# Je Fenster: Gravur, Lippe über dem Rand, Flansch.
 	# Grube und Hub tragen EINEN Deckelrahmen; die Grube ist darin nur eine Vertiefung.
-	for entry: Array in [[hub_rect.merge(pit_rect), "FUMBLE  FX-6  HUB  ·  L0420B117", 0.3, 0.7],
+	for entry: Array in [[hub_rect.merge(pit_rect), "FUMBLE  FX-6  HUB  ·  L0420B117", HUB_LID_IN, 0.7],
 			[table_screen.score_rect, "FUMBLE  FX-2  ·  B117", 0.14, TableScreen.SCORE_FLANGE_WORLD]]:
 		var rect: Rect2 = entry[0]
 		var frame := ChipFrameView.new()
@@ -2811,20 +2812,23 @@ func _setup_chip_frames(pit_rect: Rect2) -> void:
 		frame.global_position = table_screen.pixel_to_world(rect.get_center())
 		frame.setup_spreader(Vector2(rect.size.y, rect.size.x) * 0.5 / ppw,
 			CHIP_FRAME_RADIUS, entry[1], entry[2], entry[3])
+	# Der Schacht der Grube: links, oben, rechts die Innenkante des Deckelrahmens, unten der Sims.
+	var merged := hub_rect.merge(pit_rect)
+	var lid_in := HUB_LID_IN * ppw
+	var well := Rect2(merged.position.x + lid_in, merged.position.y + lid_in, merged.size.x - lid_in * 2.0,
+		pit_rect.end.y - ChipFrameView.SILL_WIDE * 0.5 * ppw - merged.position.y - lid_in)
 	var socket := ChipFrameView.new()
 	socket.name = "PitSocket"
 	add_child(socket)
-	socket.global_position = table_screen.pixel_to_world(pit_rect.get_center())
-	socket.setup_divot(Vector2(pit_rect.size.y, pit_rect.size.x) * 0.5 / ppw,
-		DicePit.CORNER_RADIUS, TableScreen.FRAME_COLOR, DicePit.FLOOR_DROP)
-	# Das Loch endet unter dem Rahmen, der Boden darunter trägt das Bild der Grube.
-	var inset := (ChipFrameView.SOCKET_IN - 0.06) * ppw
-	table_screen.set_sunk_pit(pit_rect.grow(-inset), DicePit.CORNER_RADIUS * ppw - inset,
+	socket.global_position = table_screen.pixel_to_world(well.get_center())
+	socket.setup_pit_well(Vector2(well.size.y, well.size.x) * 0.5 / ppw, TableScreen.FRAME_COLOR,
 		DicePit.FLOOR_DROP)
+	# Das Loch endet unter Deckel und Sims, der Boden darunter trägt das Bild der Grube.
+	table_screen.set_sunk_pit(well.grow(0.04 * ppw), 0.0, DicePit.FLOOR_DROP)
 	var pit_floor := MeshInstance3D.new()
 	pit_floor.name = "PitFloor"
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(pit_rect.size.y, pit_rect.size.x) / ppw
+	plane.size = Vector2(well.size.y, well.size.x) / ppw + Vector2.ONE * 0.2
 	pit_floor.mesh = plane
 	pit_floor.material_override = table_screen.sunk_floor_skin()
 	pit_floor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

@@ -17,6 +17,8 @@ const NO_DEAL_HINT := "Wähle ihn an der Grube."
 const NO_CLAUSES := "Keine Klausel wirkt."
 const BLOCK_MARK := " · Block"
 const LEFT_SHARE := 0.46
+## Platz über dem Vertrag für die Kopfzeile des Hubs (px, gesetzt vom Hub).
+var head_room := 0.0
 const PAD_UNITS := 1.8
 const KICKER_UNITS := 1.9
 const SCORE_UNITS := 6.6
@@ -201,8 +203,8 @@ func _lay_out() -> void:
 	var x := size.x * LEFT_SHARE + pad * 0.5
 	var w := maxf(size.x - x - pad, 1.0)
 	var tier_h := u * TIER_UNITS * 1.5
-	_put(tier_label, Rect2(x, pad, w, tier_h), TIER_UNITS)
-	var top := pad + tier_h + u * 0.4
+	_put(tier_label, Rect2(x, pad + head_room, w, tier_h), TIER_UNITS)
+	var top := pad + head_room + tier_h + u * 0.4
 	_put(note_label, Rect2(x, top, w, u * CLAUSE_UNITS * 1.6), CLAUSE_UNITS)
 	if _rows.is_empty():
 		return

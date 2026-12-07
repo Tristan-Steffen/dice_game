@@ -153,6 +153,10 @@ func _draw_risk(font: Font) -> void:
 	var risk := float(_state.get("risk", -1.0))
 	var noted := String(_state.get("note", "")) != ""
 	var word_px := maxi(9, int(u * WORD_UNITS))
+	# Wort samt Prozent bleibt in der Spalte: ein langes Wort wird kleiner.
+	var pct_w := font.get_string_size(percent_text(maxf(risk, 0.0), bool(_state.get("exact", false))), HORIZONTAL_ALIGNMENT_LEFT, -1, small).x + u
+	while word_px > 9 and font.get_string_size(risk_text(), HORIZONTAL_ALIGNMENT_LEFT, -1, word_px).x + pct_w > w:
+		word_px -= 1
 	var word_color: Color = INK
 	if noted or risk == 0.0:
 		word_color = STEP_COLORS[0]

@@ -31,7 +31,7 @@ const TILT_RESUME_EASE := 0.5
 const ZOOM_DISTANCE := 20.0
 
 ## Die Grube wird bewusst etwas weiter weg gezeigt (mehr vom Screen im Blick).
-const PIT_ZOOM_DISTANCE_BONUS := 9.0
+const PIT_ZOOM_DISTANCE_BONUS := 6.0
 
 ## Der Chip-Haufen ist klein - deutlich näher heranfahren als an die Fenster.
 const CHIPS_ZOOM_DISTANCE_CUT := 8.0

@@ -70,6 +70,7 @@ var _tier_shown := 0  # 0 = noch nie angewandt
 var roadmap_stage: Control
 var round_hero: RoundHeroView
 var hand_band: Control
+var header: HBoxContainer
 var reroll_panel: RerollPanelView
 var boss_die: BossDieView
 var block_strip: BlockStripView
@@ -79,13 +80,17 @@ var values_note: Label
 var _strip_state: Dictionary = {}
 ## Maße der Bühne in u.
 const HERO_UNITS := 27.0
+const MARGIN_SIDE_UNITS := 2.5
+const MARGIN_TOP_UNITS := 1.2
+## Höhe der Kopfzeile im Band (Geld und Energie stehen auf u * 4).
+const HEADER_UNITS := 5.0
 const LADDER_SHARE := 0.6
 const COLUMN_GAP_UNITS := 2.2
 const SECTION_GAP_UNITS := 1.6
 const CAPTION_UNITS := 1.9
 const VALUE_COLUMNS := 4
 const CARD_BG := Color(0.07, 0.065, 0.16, 0.85)
-const HEADER_TEXT := "Block %d · Runde %d von %d"
+const HEADER_TEXT := "Block %d · Runde %d/%d"
 const HEADER_BOSS_TEXT := "Block %d · Boss-Runde"
 const STRIP_TITLE := "Block %d · Punkte gegen den Blind"
 const VALUES_NOTE := "Deine Laufwerte stehen hier nach der ersten Runde."
@@ -170,9 +175,9 @@ func layout() -> void:
 	var margin := MarginContainer.new()
 	margin.name = "Margin"
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", int(u * 5.0))
-	margin.add_theme_constant_override("margin_right", int(u * 5.0))
-	margin.add_theme_constant_override("margin_top", int(u * 3.5))
+	margin.add_theme_constant_override("margin_left", int(u * MARGIN_SIDE_UNITS))
+	margin.add_theme_constant_override("margin_right", int(u * MARGIN_SIDE_UNITS))
+	margin.add_theme_constant_override("margin_top", int(u * MARGIN_TOP_UNITS))
 	margin.add_theme_constant_override("margin_bottom", int(u * 3.5))
 	add_child(margin)
 	content_root = margin
@@ -190,28 +195,30 @@ func layout() -> void:
 	column.add_child(hand_band)
 	hand_band.resized.connect(_layout_band)
 
-	# Kopfzeile: Block und Runde links, Geld und Energie rechts.
-	var header := HBoxContainer.new()
+	# Kopfzeile im Band rechts neben der Neuwurf-Auskunft: Block und Runde, Geld, Energie.
+	header = HBoxContainer.new()
 	header.name = "Header"
 	header.add_theme_constant_override("separation", int(u * 1.2))
-	column.add_child(header)
-	round_label = CasinoStyle.label(HEADER_TEXT % [1, 1, GameRun.GOAL_BLOCK], u * 3.6, CasinoStyle.DEAL_TEXT)
+	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hand_band.add_child(header)
+	round_label = CasinoStyle.label(HEADER_TEXT % [1, 1, GameRun.GOAL_BLOCK], u * 2.8, CasinoStyle.DEAL_TEXT)
+	round_label.clip_text = true
 	round_label.name = "RoundLabel"
 	round_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	round_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	header.add_child(round_label)
-	money_label = CasinoStyle.label("$0", u * 5.0, CasinoStyle.MONEY, HORIZONTAL_ALIGNMENT_RIGHT)
+	money_label = CasinoStyle.label("$0", u * 4.0, CasinoStyle.MONEY, HORIZONTAL_ALIGNMENT_RIGHT)
 	money_label.name = "MoneyLabel"
 	header.add_child(money_label)
 	var gap := Control.new()
-	gap.custom_minimum_size.x = u * 2.0
+	gap.custom_minimum_size.x = u * 1.2
 	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	header.add_child(gap)
 	energy_bolt = HubGlyph.new(HubGlyph.BOLT, ENERGY_COLOR)
 	energy_bolt.name = "EnergyBolt"
-	energy_bolt.custom_minimum_size = Vector2(u * 3.0, u * 5.0)
+	energy_bolt.custom_minimum_size = Vector2(u * 2.4, u * 4.0)
 	header.add_child(energy_bolt)
-	energy_label = CasinoStyle.label("0/0", u * 5.0, ENERGY_COLOR, HORIZONTAL_ALIGNMENT_RIGHT)
+	energy_label = CasinoStyle.label("0/0", u * 4.0, ENERGY_COLOR, HORIZONTAL_ALIGNMENT_RIGHT)
 	energy_label.name = "EnergyLabel"
 	header.add_child(energy_label)
 
@@ -609,7 +616,7 @@ func _pop_suppressed() -> Control:
 			return candidate
 	return null
 
-## Kopfzeile des Laufs: "Block b · Runde r von 6" (note hängt an), dazu das Geld.
+## Kopfzeile des Laufs: "Block b · Runde r/6" (note hängt an), dazu das Geld.
 func set_run_info(round_number: int, money: int, note: String = "") -> void:
 	if not _built:
 		return
@@ -727,6 +734,8 @@ func _build_rim_stage(u: float) -> void:
 	reroll_panel.unit_px = u
 	reroll_panel.visible = false
 	hand_band.add_child(reroll_panel)
+	hand_band.move_child(header, -1)  # über der Karte der Runde
+	round_hero.head_room = u * HEADER_UNITS
 	_layout_band()
 	strip_title = CasinoStyle.label(STRIP_TITLE % 1, u * CAPTION_UNITS, CasinoStyle.DEAL_MUTED)
 	strip_title.name = "StripTitle"
@@ -785,6 +794,9 @@ func _layout_band() -> void:
 		return
 	_place(round_hero, Rect2(Vector2.ZERO, hand_band.size))
 	_place(reroll_panel, Rect2(0.0, 0.0, hand_band.size.x * RoundHeroView.LEFT_SHARE, hand_band.size.y))
+	var pad := round_hero.unit_px * RoundHeroView.PAD_UNITS
+	var x := hand_band.size.x * RoundHeroView.LEFT_SHARE + pad * 0.5
+	_place(header, Rect2(x, pad * 0.6, hand_band.size.x - x - pad, round_hero.head_room))
 
 ## Hinweis-Karte für Klausel-Zeilen und Laufwerte.
 func _build_marker_hint(u: float) -> void:

@@ -27,8 +27,12 @@ const SOCKET_IN := 0.45
 const SOCKET_HEIGHT := 0.3
 const SOCKET_BEVEL := 0.11
 const LIP := 0.035
-const DIVOT_RIM := 0.14
-const DIVOT_HEIGHT := 0.035
+## Der Gruben-Schacht: Ecken wie die Innenkante des Deckels, der Sims unten.
+const WELL_RADIUS := 0.02
+const SILL_WIDE := 0.5
+const SILL_HEIGHT := 0.18
+const SILL_BEVEL := 0.07
+const SILL_GLOW := 0.025
 const LEVER_RADIUS := 0.09
 const LEVER_OFFSET := 0.14
 const LEVER_HEIGHT := 0.2
@@ -92,14 +96,38 @@ func setup_socket(half: Vector2, radius: float, glow: Color, drop := 0.0) -> voi
 		block.position = Vector3(x - LEVER_RADIUS * 0.4, box.size.y * 0.5, reach * s)
 		add_child(block)
 
-## Die Grube als bloße Vertiefung: ein flacher Stahlsaum, Innenwand bis zum Boden, Lichtlippe.
-func setup_divot(half: Vector2, radius: float, glow: Color, drop: float) -> void:
+## Die Grube als Schacht im Deckelrahmen: half = das Loch. Links, oben und rechts setzt
+## die Wand die Innenkante des Deckels nach unten fort; unten trennt ein eigener SIMS
+## die Grube vom Hub.
+func setup_pit_well(half: Vector2, glow: Color, drop: float) -> void:
 	_clear()
-	_ring("Rahmen", half, radius, [Vector2(SOCKET_IN - DIVOT_RIM, 0.0),
-		Vector2(SOCKET_IN - DIVOT_RIM + 0.03, DIVOT_HEIGHT), Vector2(SOCKET_IN - 0.03, DIVOT_HEIGHT),
-		Vector2(SOCKET_IN, 0.0), Vector2(SOCKET_IN, -drop)], _skin(STEEL, 0.4))
-	_ring("Lippe", half, radius, [Vector2(SOCKET_IN - LIP, 0.02 - drop),
-		Vector2(SOCKET_IN - LIP, 0.09 - drop)], _skin(glow, 0.0, 0.5))
+	_ring("Wand", half, WELL_RADIUS, [Vector2(0.0, 0.0), Vector2(0.0, -drop)], _skin(STEEL, 0.4))
+	_ring("Lippe", half, WELL_RADIUS, [Vector2(-LIP, 0.02 - drop), Vector2(-LIP, 0.09 - drop)],
+		_skin(glow, 0.0, 0.5))
+	var sill := collar(-SILL_WIDE, 0.0, SILL_HEIGHT, SILL_BEVEL)
+	_bar("Sims", -half.x, half.y, sill, _skin(STEEL, 0.4))
+	_bar("SimsLicht", -half.x, half.y, [Vector2(-SILL_WIDE * 0.5 - SILL_GLOW, SILL_HEIGHT + 0.004),
+		Vector2(-SILL_WIDE * 0.5 + SILL_GLOW, SILL_HEIGHT + 0.004)], _skin(glow, 0.0, 0.5))
+
+## Ein gerader Stab längs Welt-Z an der Bild-unteren Kante x: profile = (Versatz nach
+## Bild-oben, Höhe), reicht von -reach bis reach.
+func _bar(part: String, x: float, reach: float, profile: Array, material: Material) -> void:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for step: Vector2 in profile:
+		tool.add_vertex(Vector3(x + step.x, step.y, -reach))
+		tool.add_vertex(Vector3(x + step.x, step.y, reach))
+	for k in profile.size() - 1:
+		var a := k * 2
+		for index: int in [a, a + 2, a + 3, a, a + 3, a + 1]:
+			tool.add_index(index)
+	tool.generate_normals()
+	var body := MeshInstance3D.new()
+	body.name = part
+	body.mesh = tool.commit()
+	body.material_override = material
+	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(body)
 
 ## Das Profil eines Kragens: außen hoch, beide Oberkanten gerundet, innen hinunter.
 static func collar(outer: float, inner: float, height: float, bevel: float) -> Array:
