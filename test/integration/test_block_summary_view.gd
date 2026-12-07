@@ -1,6 +1,6 @@
 extends GutTest
-## Die ZUSAMMENFASSUNG eines Blocks: zehn Ziffern-Spalten, der Zeiger trifft seine Spalte,
-## darunter Augen, häufigste Ziffer und Seelen/Material/Runen.
+## Die ZUSAMMENFASSUNG eines Blocks: eine Matrix Würfel × Ziffer, der Zeiger trifft Spalte und
+## Zeile, darunter Augen, häufigste Ziffer und Seelen/Material/Runen.
 
 func _dice() -> Array:
 	var run := GameRun.new_run()
@@ -18,6 +18,13 @@ func test_columns_answer_the_pointer() -> void:
 		assert_eq(view.digit_at(view.column_rect(d).get_center()), d)
 	assert_eq(view.digit_at(Vector2(view.size.x * 0.5, view.size.y - 2.0)), -1,
 		"unter den Spalten keine Ziffer")
+	for row in 6:
+		assert_eq(view.row_at(view.cell_rect(row, 3).get_center()), row)
+		assert_true(view.columns_rect().encloses(view.row_rect(row)), "jede Zeile in der Matrix")
+	assert_eq(view.row_at(view.tile_rect(0).get_center()), -1)
+	assert_eq(view.cell(3, 4)["kind"], "empty", "der leere Sitz")
+	var first := _dice()[0] as DieDefinition
+	assert_eq(int(view.cell(0, 4)["count"]), BlockCardView._count(first, 4))
 	var lines := view.lines()
 	assert_eq(lines.size(), 3)
 	assert_string_starts_with(lines[0], "Augen gesamt %d" % BlockCardView.eye_total(_dice()))
@@ -37,25 +44,49 @@ func test_an_empty_block_says_so() -> void:
 	view.show_block([null, null], -1)
 	assert_eq(view.lines()[1], "Kein Würfel im Block")
 
-## Der gewählte Würfel steht als Stück oben auf seinen Balken; ein Kandidat ersetzt ihn zur Probe.
-func test_pick_and_candidate_split_the_bars() -> void:
+## Die Zeile des gewählten Würfels ist golden; ein Kandidat schreibt sie zur Probe neu, und
+## was der gewählte trug, bleibt als Umriß.
+func test_pick_and_candidate_share_a_row() -> void:
 	var view := BlockSummaryView.new()
 	add_child_autofree(view)
 	view.size = Vector2(290, 380)
 	var dice := _dice()
 	var picked := dice[0] as DieDefinition
 	var candidate := GameRun.new_run().owned_pool[5]
+	candidate.faces[0] = 9
 	view.show_block(dice, -1, 0)
 	for d in 10:
-		var seg := view.segments(d)
-		assert_eq(int(seg["lead"]), BlockCardView._count(picked, d))
-		assert_eq(int(seg["base"]) + int(seg["lead"]), BlockCardView.digit_total(dice, d))
+		var entry := view.cell(0, d)
+		assert_eq(entry["kind"], "pick")
+		assert_eq(int(entry["count"]), BlockCardView._count(picked, d))
+		assert_eq(view.cell(1, d)["kind"], "base")
+		assert_eq(view.column_delta(d), 0, "ohne Kandidat ändert sich nichts")
 	view.show_block(dice, -1, 0, candidate)
-	for d in 10:
-		var seg := view.segments(d)
-		assert_eq(int(seg["lead"]), BlockCardView._count(candidate, d))
-		assert_eq(int(seg["ghost"]), BlockCardView._count(picked, d))
-		assert_eq(int(seg["before"]), BlockCardView.digit_total(dice, d))
+	assert_true(view.comparing())
 	var shown := dice.duplicate()
 	shown[0] = candidate
+	for d in 10:
+		var entry := view.cell(0, d)
+		assert_eq(entry["kind"], "candidate")
+		assert_eq(int(entry["count"]), BlockCardView._count(candidate, d))
+		assert_eq(int(entry["ghost"]), BlockCardView._count(picked, d))
+		assert_eq(view.column_total(d), BlockCardView.digit_total(shown, d))
+		assert_eq(view.column_delta(d),
+			BlockCardView._count(candidate, d) - BlockCardView._count(picked, d))
+	assert_eq(view.delta_text(9), "+1")
 	assert_eq(view.tiles()[0]["value"], str(BlockCardView.eye_total(shown)))
+
+## Ohne Wahl ändert ein Kandidat nichts am Block: die Fußzeile bittet um die Wahl.
+func test_a_candidate_without_a_pick_changes_nothing() -> void:
+	var view := BlockSummaryView.new()
+	add_child_autofree(view)
+	view.size = Vector2(290, 380)
+	var dice := _dice()
+	view.show_block(dice, -1, -1, GameRun.new_run().owned_pool[5])
+	assert_false(view.comparing())
+	assert_eq(view.shown_dice().size(), dice.size(), "kein siebter Würfel")
+	assert_eq(view.tiles()[0]["value"], str(BlockCardView.eye_total(dice)))
+	assert_eq(view.foot_text(), BlockSummaryView.PICK_HINT)
+	view.show_block(dice, -1, -1, null, 2)
+	assert_eq(view.hovered_row(), 2)
+	assert_eq(view.foot_text(), BlockCardView.trait_line(dice))

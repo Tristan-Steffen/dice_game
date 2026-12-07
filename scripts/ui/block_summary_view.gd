@@ -1,86 +1,121 @@
 class_name BlockSummaryView
 extends Control
-## Die ZUSAMMENFASSUNG eines Blocks im Auskunft-Display der Auslage: je END-ZIFFER 0-9 eine
-## Spalte (oben die Zahl ihrer Seiten, der Balken, die Ziffer, darunter „nW“ = auf wie vielen
-## Würfeln), darunter zwei Kacheln (Augen, häufigste Ziffer) und eine Zeile Seelen/Material/
-## Runen. Die Rechnung steht
-## in BlockCardView; hier wird nur gemalt. Die überfahrene Spalte leuchtet golden.
-## VERGLEICH: der gewählte Würfel des Blocks steht als goldenes Stück oben auf jedem Balken; ein
-## Kandidat aus dem Vorrat ersetzt ihn zur Probe (grün, das goldene bleibt als Umriß), und
-## Zahlen und Kacheln zeigen den Block, wie er nach dem Tausch wäre.
+## Die ZUSAMMENFASSUNG eines Blocks im Auskunft-Display der Auslage: eine MATRIX Würfel × End-
+## Ziffer (Zeile = Sitz, Spalte = Ziffer 0-9, die Zelle leuchtet nach der Zahl ihrer Seiten),
+## darunter je Ziffer die Summe und ihre Änderung, zwei Kacheln (Augen, häufigste Ziffer) und
+## eine Zeile Seelen/Material/Runen. Die Rechnung steht in BlockCardView; hier wird gemalt.
+## VERGLEICH: die Zeile des gewählten Würfels ist golden; ein Kandidat aus dem Vorrat schreibt
+## sie grün neu (was der gewählte trug, bleibt als goldener Umriß) - Gold geht, Grün kommt.
+## Ohne Wahl ändert ein Kandidat nichts.
 
 const INK := Color(0.89, 0.9, 0.96)
 const MUTED := Color(0.55, 0.58, 0.7)
-const BAR := Color(0.3, 0.75, 0.9)
-const BAR_EMPTY := Color(0.12, 0.14, 0.18)
-const GOLD := Color(1.0, 0.83, 0.1)
-## Anteile der Höhe: Spalten oben, Zeilen darunter (das Display ist breit und flach - die
-## Zeilen bekommen den Grad, den die Höhe hergibt).
-## Anteile der Höhe: die Spalten tragen das meiste, darunter zwei Kacheln und eine Zeile.
-const COLUMNS_SHARE := 0.62
-const PAD_SHARE := 0.04
-const TILES_SHARE := 0.22
-const TILE := Color(0.08, 0.09, 0.13)
-const TILE_RIM := Color(0.3, 0.75, 0.9, 0.35)
+const CELL := Color(0.3, 0.75, 0.9)
+const CELL_EMPTY := Color(0.12, 0.14, 0.18)
+const SEAT_EMPTY := Color(0.07, 0.08, 0.1)
+## Die überfahrene Spalte bzw. Zeile: neutral hell (Gold gehört der Wahl).
+const HOVER := Color(0.95, 0.97, 1.0)
 const PICK := Color(1.0, 0.72, 0.15)
 const CANDIDATE := Color(0.35, 0.95, 0.5)
 const WORSE := Color(1.0, 0.42, 0.38)
+const TILE := Color(0.08, 0.09, 0.13)
+const TILE_RIM := Color(0.3, 0.75, 0.9, 0.35)
+## Anteile der Höhe: die Matrix trägt das meiste, darunter zwei Kacheln und eine Zeile.
+const COLUMNS_SHARE := 0.68
+const PAD_SHARE := 0.04
+const TILES_SHARE := 0.18
+## Zeilen der Matrix in Zell-Höhen: Kopf (Ziffern), je Sitz eine, Summe, Änderung.
+const HEAD_ROWS := 1.25
+const TOTAL_ROWS := 1.1
+const DELTA_ROWS := 0.85
+## Die Helligkeit einer Zelle nach der Zahl ihrer Seiten (1, 2, 3+).
+const COUNT_GLOW: Array[float] = [0.5, 0.78, 1.0]
+const PICK_HINT := "Erst einen Würfel des Blocks wählen"
 
 var _dice: Array = []
 var _hover := -1
 var _pick := -1
+var _hover_row := -1
 var _candidate: DieDefinition = null
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 ## Der EINE Schreiber: die Würfel (null = leerer Sitz), die überfahrene Ziffer, der gewählte
-## Sitz und der Kandidat aus dem Vorrat.
+## Sitz, der Kandidat aus dem Vorrat und der überfahrene Sitz.
 func show_block(dice: Array, hover_digit := -1, pick := -1,
-		candidate: DieDefinition = null) -> void:
+		candidate: DieDefinition = null, hover_row := -1) -> void:
 	_dice = dice.duplicate()
 	_hover = hover_digit
 	_pick = pick if pick >= 0 and pick < _dice.size() and _dice[pick] != null else -1
 	_candidate = candidate
+	_hover_row = hover_row if hover_row >= 0 and hover_row < _dice.size() else -1
 	queue_redraw()
 
 func picked() -> DieDefinition:
 	return _dice[_pick] as DieDefinition if _pick >= 0 else null
 
+func pick_row() -> int:
+	return _pick
+
+func hovered_row() -> int:
+	return _hover_row
+
 func candidate() -> DieDefinition:
 	return _candidate
 
-## Der Block, wie er stünde: der Kandidat ersetzt den gewählten (ohne Wahl kommt er hinzu).
+## Ersetzt der Kandidat gerade den gewählten Würfel?
+func comparing() -> bool:
+	return _candidate != null and _pick >= 0
+
+## Der Block, wie er stünde: der Kandidat ersetzt den gewählten; ohne Wahl bleibt er, wie er ist.
 func shown_dice() -> Array:
-	if _candidate == null:
-		return _dice.duplicate()
 	var out := _dice.duplicate()
-	if _pick >= 0:
+	if comparing():
 		out[_pick] = _candidate
-	else:
-		out.append(_candidate)
 	return out
 
-## Die Stücke eines Balkens: Grund (die übrigen Würfel), das hervorgehobene Stück (Kandidat,
-## sonst der gewählte) und der Umriß des gewählten bei einem Kandidaten.
-func segments(digit: int) -> Dictionary:
-	var lead: DieDefinition = _candidate if _candidate != null else picked()
-	var lead_n := BlockCardView._count(lead, digit) if lead != null else 0
-	var total := BlockCardView.digit_total(shown_dice(), digit)
-	var ghost := BlockCardView._count(picked(), digit) if _candidate != null and picked() != null else 0
-	return {"base": total - lead_n, "lead": lead_n, "ghost": ghost, "total": total,
-		"before": BlockCardView.digit_total(_dice, digit)}
+## Eine Zelle der Matrix: `count` Seiten des gezeigten Würfels, `ghost` die des gewählten
+## unter einem Kandidaten, `kind` "empty" (leerer Sitz), "pick", "candidate" oder "base".
+func cell(row: int, digit: int) -> Dictionary:
+	if row < 0 or row >= _dice.size() or _dice[row] == null:
+		return {"count": 0, "ghost": 0, "kind": "empty"}
+	var own := BlockCardView._count(_dice[row] as DieDefinition, digit)
+	if row != _pick:
+		return {"count": own, "ghost": 0, "kind": "base"}
+	if _candidate == null:
+		return {"count": own, "ghost": 0, "kind": "pick"}
+	return {"count": BlockCardView._count(_candidate, digit), "ghost": own, "kind": "candidate"}
+
+## Die Summe einer Spalte, wie sie stünde, und ihre Änderung durch den Kandidaten.
+func column_total(digit: int) -> int:
+	return BlockCardView.digit_total(shown_dice(), digit)
+
+func column_delta(digit: int) -> int:
+	return column_total(digit) - BlockCardView.digit_total(_dice, digit)
+
+func delta_text(digit: int) -> String:
+	var delta := column_delta(digit)
+	if delta == 0:
+		return ""
+	return ("+%d" if delta > 0 else "–%d") % absi(delta)
 
 func hovered_digit() -> int:
 	return _hover
 
-## Das Feld der Spalten (lokal).
+func row_count() -> int:
+	return maxi(_dice.size(), 1)
+
+## Das Feld der Matrix samt Kopf, Summe und Änderung (lokal).
 func columns_rect() -> Rect2:
 	var pad := size.y * PAD_SHARE
 	return Rect2(Vector2(pad, pad), Vector2(maxf(size.x - pad * 2.0, 1.0),
 		maxf(size.y * COLUMNS_SHARE - pad, 1.0)))
 
-## Die zwei Kacheln unter den Spalten (lokal).
+func _row_height() -> float:
+	return columns_rect().size.y / (HEAD_ROWS + float(row_count()) + TOTAL_ROWS + DELTA_ROWS)
+
+## Die zwei Kacheln unter der Matrix (lokal).
 func tile_rect(index: int) -> Rect2:
 	var pad := size.y * PAD_SHARE
 	var top := columns_rect().end.y + pad
@@ -94,12 +129,31 @@ func column_rect(digit: int) -> Rect2:
 	return Rect2(Vector2(field.position.x + step * float(digit), field.position.y),
 		Vector2(step, field.size.y))
 
+## Die Zeile eines Sitzes über alle Spalten (lokal).
+func row_rect(row: int) -> Rect2:
+	var field := columns_rect()
+	var high := _row_height()
+	return Rect2(Vector2(field.position.x, field.position.y + high * (HEAD_ROWS + float(row))),
+		Vector2(field.size.x, high))
+
+func cell_rect(row: int, digit: int) -> Rect2:
+	var line := row_rect(row)
+	var col := column_rect(digit)
+	return Rect2(Vector2(col.position.x, line.position.y), Vector2(col.size.x, line.size.y))
+
 ## Die Ziffer unter einem lokalen Punkt (-1 = keine).
 func digit_at(local: Vector2) -> int:
 	var field := columns_rect()
 	if not field.has_point(local):
 		return -1
 	return clampi(int((local.x - field.position.x) / (field.size.x / 10.0)), 0, 9)
+
+## Der Sitz unter einem lokalen Punkt (-1 = keiner).
+func row_at(local: Vector2) -> int:
+	for row in _dice.size():
+		if row_rect(row).has_point(local):
+			return row
+	return -1
 
 ## Die drei Aussagen: Augen, häufigste Ziffer, Seelen/Material/Runen.
 func lines() -> Array[String]:
@@ -110,8 +164,14 @@ func lines() -> Array[String]:
 	var best := BlockCardView.best_digit(dice)
 	out.append("Häufigste Ziffer: %d auf %d Würfeln" % [best, BlockCardView.dice_with(dice, best)]
 		if best >= 0 else "Kein Würfel im Block")
-	out.append(BlockCardView.trait_line(dice))
+	out.append(foot_text())
 	return out
+
+## Die Fußzeile: ein Kandidat ohne Wahl bittet um die Wahl, sonst Seelen/Material/Runen.
+func foot_text() -> String:
+	if _candidate != null and _pick < 0:
+		return PICK_HINT
+	return BlockCardView.trait_line(shown_dice())
 
 ## Die zwei Kacheln: Überschrift, Wert, Nachsatz.
 func tiles() -> Array:
@@ -120,13 +180,14 @@ func tiles() -> Array:
 	var eyes := BlockCardView.eye_total(dice)
 	var delta := eyes - BlockCardView.eye_total(_dice)
 	var note := "Ø " + BlockCardView.average_text(dice)
-	if _candidate != null:
+	if comparing():
 		note += " · %s%d" % ["+" if delta >= 0 else "", delta]
 	return [
-		{"label": "AUGEN GESAMT", "value": str(eyes), "note": note,
-			"tint": INK if _candidate == null else (CANDIDATE if delta >= 0 else WORSE)},
+		{"label": "BLOCK · AUGEN", "value": str(eyes), "note": note,
+			"tint": INK if not comparing() else (CANDIDATE if delta >= 0 else WORSE)},
 		{"label": "HÄUFIGSTE ZIFFER", "value": str(best) if best >= 0 else "–",
-			"note": ("auf %d W" % BlockCardView.dice_with(dice, best)) if best >= 0 else "kein Würfel",
+			"note": ("auf %d Würfeln" % BlockCardView.dice_with(dice, best)) if best >= 0
+				else "kein Würfel",
 			"tint": INK},
 	]
 
@@ -134,49 +195,84 @@ func _draw() -> void:
 	var font := get_theme_default_font()
 	if font == null:
 		return
-	var dice := shown_dice()
-	var most := 1
-	for d in 10:
-		var seg := segments(d)
-		most = maxi(most, maxi(int(seg["total"]), int(seg["base"]) + int(seg["ghost"])))
-	var small := maxi(8, int(size.y * 0.075))
-	var big := maxi(9, int(size.y * 0.12))
-	var lead_color := CANDIDATE if _candidate != null else PICK
+	var high := _row_height()
+	var head_px := maxi(9, int(high * HEAD_ROWS * 0.82))
+	var total_px := maxi(8, int(high * TOTAL_ROWS * 0.8))
+	var delta_px := maxi(8, int(high * DELTA_ROWS * 0.85))
+	var count_px := maxi(7, int(high * 0.74))
+	var field := columns_rect()
+	var rows_top := field.position.y + high * HEAD_ROWS
+	var rows_end := rows_top + high * float(row_count())
+	var line := maxf(1.5, high * 0.1)
 	for d in 10:
 		var col := column_rect(d)
 		var lit := d == _hover
-		var seg := segments(d)
-		var total := int(seg["total"])
-		var on := BlockCardView.dice_with(dice, d)
-		var color := GOLD if lit else (INK if total > 0 else MUTED)
-		if _candidate != null and total != int(seg["before"]):
-			color = CANDIDATE if total > int(seg["before"]) else WORSE
-		var inner := col.grow_individual(-col.size.x * 0.2, 0.0, -col.size.x * 0.2, 0.0)
-		var top := col.position.y + float(small) * 1.15
-		var foot := col.end.y - float(big) * 1.05 - float(small) * 1.1
-		var full := maxf(foot - top, 1.0)
-		var per := full / float(most)
-		draw_rect(Rect2(Vector2(inner.position.x, top), Vector2(inner.size.x, full)), BAR_EMPTY)
-		var base_h := per * float(seg["base"])
-		draw_rect(Rect2(Vector2(inner.position.x, foot - base_h), Vector2(inner.size.x, base_h)),
-			BAR.lightened(0.35) if lit else BAR)
-		var lead_h := per * float(seg["lead"])
-		if lead_h > 0.0:
-			draw_rect(Rect2(Vector2(inner.position.x, foot - base_h - lead_h),
-				Vector2(inner.size.x, lead_h)), lead_color)
-		var ghost_h := per * float(seg["ghost"])
-		if ghost_h > 0.0:
-			var line := maxf(1.5, inner.size.x * 0.08)
-			draw_rect(Rect2(Vector2(inner.position.x, foot - base_h - ghost_h),
-				Vector2(inner.size.x, ghost_h)).grow(-line * 0.5), PICK, false, line)
-		draw_string(font, Vector2(col.position.x, col.position.y + float(small)), str(total),
-			HORIZONTAL_ALIGNMENT_CENTER, col.size.x, small, color)
-		draw_string(font, Vector2(col.position.x, foot + float(big) * 0.95), str(d),
-			HORIZONTAL_ALIGNMENT_CENTER, col.size.x, big, color)
-		draw_string(font, Vector2(col.position.x, col.end.y), "%dW" % on,
-			HORIZONTAL_ALIGNMENT_CENTER, col.size.x, small, color if on > 0 else MUTED)
-	var label_px := maxi(8, int(size.y * 0.06))
-	var value_px := maxi(9, int(size.y * 0.11))
+		var delta := column_delta(d)
+		var total := column_total(d)
+		if lit:
+			draw_rect(Rect2(Vector2(col.position.x, field.position.y),
+				Vector2(col.size.x, rows_end - field.position.y + high * TOTAL_ROWS)),
+				Color(HOVER, 0.12))
+		draw_string(font, Vector2(col.position.x, field.position.y + float(head_px) * 0.95), str(d),
+			HORIZONTAL_ALIGNMENT_CENTER, col.size.x, head_px,
+			HOVER if lit else (INK if total > 0 else MUTED))
+		for row in _dice.size():
+			_draw_cell(font, cell_rect(row, d), cell(row, d), count_px, line)
+		var total_color := INK if total > 0 else MUTED
+		if delta != 0:
+			total_color = CANDIDATE if delta > 0 else PICK
+		draw_string(font, Vector2(col.position.x, rows_end + float(total_px) * 1.05), str(total),
+			HORIZONTAL_ALIGNMENT_CENTER, col.size.x, total_px, total_color)
+		if delta != 0:
+			draw_string(font, Vector2(col.position.x, field.end.y - float(delta_px) * 0.1),
+				delta_text(d), HORIZONTAL_ALIGNMENT_CENTER, col.size.x, delta_px, total_color)
+	if _hover_row >= 0 and _hover_row != _pick:
+		draw_rect(row_rect(_hover_row).grow(-line * 0.5), HOVER, false, line)
+	if _pick >= 0:
+		draw_rect(row_rect(_pick).grow(-line * 0.5), CANDIDATE if _candidate != null else PICK,
+			false, line)
+	_draw_tiles(font)
+	var pad := size.y * PAD_SHARE
+	var line_px := maxi(8, int(size.y * 0.07))
+	var text := foot_text()
+	# Die Zeile schrumpft, bis sie paßt - abgeschnitten wird nichts.
+	while line_px > 8 and font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1,
+			line_px).x > size.x - pad * 2.0:
+		line_px -= 1
+	var line_top := tile_rect(0).end.y
+	draw_string(font, Vector2(pad, line_top + (size.y - line_top) * 0.5 + float(line_px) * 0.35),
+		text, HORIZONTAL_ALIGNMENT_CENTER, size.x - pad * 2.0, line_px,
+		CANDIDATE if text == PICK_HINT else INK)
+
+## Eine Zelle: gefüllt nach der Zahl ihrer Seiten (ab zwei steht die Zahl darin); unter einem
+## Kandidaten bleibt, was der gewählte trug, als goldener Umriß.
+func _draw_cell(font: Font, rect: Rect2, entry: Dictionary, count_px: int, line: float) -> void:
+	var box := rect.grow_individual(-rect.size.x * 0.1, -rect.size.y * 0.1,
+		-rect.size.x * 0.1, -rect.size.y * 0.1)
+	var kind := String(entry["kind"])
+	if kind == "empty":
+		draw_rect(box, SEAT_EMPTY)
+		return
+	var count := int(entry["count"])
+	var tone := CELL
+	if kind == "pick":
+		tone = PICK
+	elif kind == "candidate":
+		tone = CANDIDATE
+	if count <= 0:
+		draw_rect(box, CELL_EMPTY)
+	else:
+		var glow := COUNT_GLOW[mini(count, COUNT_GLOW.size()) - 1]
+		draw_rect(box, CELL_EMPTY.lerp(tone, glow))
+		if count > 1:
+			draw_string(font, Vector2(box.position.x, box.get_center().y + float(count_px) * 0.36),
+				str(count), HORIZONTAL_ALIGNMENT_CENTER, box.size.x, count_px, Color(0.03, 0.04, 0.06))
+	if int(entry["ghost"]) > 0:
+		draw_rect(box.grow(-line * 0.5), PICK, false, line)
+
+func _draw_tiles(font: Font) -> void:
+	var label_px := maxi(8, int(size.y * 0.055))
+	var value_px := maxi(9, int(size.y * 0.1))
 	var tile_list := tiles()
 	for i in tile_list.size():
 		var rect := tile_rect(i)
@@ -193,13 +289,3 @@ func _draw() -> void:
 			value_px).x
 		draw_string(font, Vector2(rect.position.x + inset * 2.0 + value_w, base), String(tile["note"]),
 			HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - inset * 3.0 - value_w, label_px, MUTED)
-	var pad := size.y * PAD_SHARE
-	var line_px := maxi(8, int(size.y * 0.07))
-	var text := BlockCardView.trait_line(dice)
-	# Die Zeile schrumpft, bis sie paßt - abgeschnitten wird nichts.
-	while line_px > 8 and font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1,
-			line_px).x > size.x - pad * 2.0:
-		line_px -= 1
-	var line_top := tile_rect(0).end.y
-	draw_string(font, Vector2(pad, line_top + (size.y - line_top) * 0.5 + float(line_px) * 0.35),
-		text, HORIZONTAL_ALIGNMENT_CENTER, size.x - pad * 2.0, line_px, INK)

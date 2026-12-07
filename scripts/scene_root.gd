@@ -11380,6 +11380,26 @@ func _sync_block_view() -> void:
 	# wird darum nur, ob die Ansicht stehen darf.
 	if _block_view_row >= 0 and not _block_view_allowed():
 		_close_block_view_hard()
+## Der KANDIDAT im Vorrat trägt je Bild den grünen Saum (nur mit gewähltem Block-Würfel);
+## nur der Wechsel stellt zurück.
+const BLOCK_CANDIDATE_RIM := Color(0.5, 1.5, 0.75)
+var _block_candidate_seat := -1
+
+func _sync_block_candidate_mark() -> void:
+	if pool_tray_view == null or pack_choice_view == null:
+		return
+	var die: DieDefinition = pack_choice_view.swap_candidate() if _block_view_row >= 0 else null
+	var seat := pool_tray_view.slot_defs.find(die) if die != null else -1
+	if seat != _block_candidate_seat:
+		var old := _doomed_display(_block_candidate_seat)
+		var was: DieDefinition = pool_tray_view.slot_defs[_block_candidate_seat] 			if old != null and _block_candidate_seat < pool_tray_view.slot_defs.size() else null
+		if old != null and was != null:
+			old.set_tint(DiceController.KIND_TINTS.get(was.style_id, Color.WHITE))
+		_block_candidate_seat = seat
+	var display := _doomed_display(seat)
+	if display != null:
+		display.set_edge_tint(BLOCK_CANDIDATE_RIM)
+
 		return
 	if _block_view_row < 0 or _block_view_flown or _zone_riding() or not _zone_picture_open:
 		return
@@ -12851,6 +12871,7 @@ func _process(delta: float) -> void:
 	_sync_free_camera(delta)
 	_update_charm_hover()
 	_sync_shop_charm_disks()
+	_sync_block_candidate_mark()
 	_sync_secret_body()
 	_sync_labor_body()
 	_update_pit_hover(delta)

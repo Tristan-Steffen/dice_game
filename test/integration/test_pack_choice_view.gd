@@ -394,19 +394,29 @@ func test_a_picked_die_compares_with_a_pool_die() -> void:
 	assert_same(summary.picked(), dice[1])
 	assert_same(summary.shown_dice()[1], pool, "der Kandidat ersetzt den gewählten")
 	assert_same(view.info_die(), pool)
+	assert_not_null(view.candidate_net(), "das Netz des Kandidaten liegt über der Bucht")
+	assert_false(view.get_node("Netz1").visible)
 	view._on_slot_hover(3, true)
-	assert_same(summary.picked(), dice[3], "ein überfahrener Würfel des Blocks zeigt seinen Anteil")
+	assert_same(summary.picked(), dice[1], "die Wahl bleibt golden")
+	assert_eq(summary.hovered_row(), 3, "der überfahrene Würfel des Blocks hat seine Zeile")
 	assert_null(summary.candidate())
+	assert_null(view.candidate_net())
+	assert_true(view.get_node("Netz1").visible)
 	view._on_slot_hover(3, false)
 	assert_same(summary.picked(), dice[1])
+	view._on_slot_pressed(1)
+	assert_null(view.swap_candidate(), "ohne Wahl ersetzt der Kandidat nichts")
+	assert_null(view.candidate_net())
+	assert_eq(summary.shown_dice().size(), dice.size())
+	view._on_slot_pressed(1)
 	view.replace_block_die(1, pool)
 	assert_same(view.block_dice()[1], pool)
 	assert_eq(view.block_pick(), 1, "die Wahl bleibt beim Tausch")
 	view._on_slot_pressed(1)
 	assert_eq(view.block_pick(), -1)
 
-## Eine überfahrene Ziffer hebt in allen Netzen die passenden Seiten golden hervor und
-## dimmt die übrigen.
+## Eine überfahrene Ziffer rahmt in allen Netzen die passenden Seiten hell und dimmt die
+## übrigen.
 func test_a_hovered_digit_marks_the_faces() -> void:
 	var view := _zone_view()
 	var dice := _block_dice()
@@ -415,7 +425,7 @@ func test_a_hovered_digit_marks_the_faces() -> void:
 	var digit := absi(def.faces[0]) % 10
 	view.set_hover_digit(digit)
 	var marks := view.digit_marks(0)
-	assert_eq(marks.x, BlockCardView._count(def, digit), "die Treffer golden")
+	assert_eq(marks.x, BlockCardView._count(def, digit), "die Treffer gerahmt")
 	assert_eq(marks.x + marks.y, 6, "jede Seite markiert")
 	assert_eq(view.digit_marks(4), Vector2i.ZERO, "der leere Sitz bleibt leer")
 	assert_eq((view.info_view() as BlockSummaryView).hovered_digit(), digit)

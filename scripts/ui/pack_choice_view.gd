@@ -69,9 +69,9 @@ const TAFEL_SPACING := 2
 ## Das Auskunft-Display trägt einen eigenen dunklen Grund (Text braucht Ruhe).
 const DISPLAY_GROUND := Color(0.018, 0.022, 0.03)
 const SEAT_GROUND := Color(0.008, 0.009, 0.012)
-## Block-Hervorhebung: passende Seiten golden gerahmt, die übrigen gedimmt.
+## Block-Hervorhebung: passende Seiten hell gerahmt, die übrigen gedimmt.
 const DIGIT_DIM := Color(0.0, 0.0, 0.0, 0.62)
-const DIGIT_RIM := Color(1.0, 0.83, 0.1)
+const DIGIT_RIM := BlockSummaryView.HOVER
 ## Die Würfel-Auskunft liest am besten etwa in diesem Seitenverhältnis.
 const CARD_ASPECT := 1.25
 ## BLOCK: das Display teilt sich - links die Zusammenfassung, rechts (statt der Tasten) die
@@ -124,6 +124,11 @@ var _block_labor: Array = []
 var _hover_digit := -1
 ## Der zum Vergleich gewählte Würfel des Blocks (-1 = keiner).
 var _block_pick := -1
+## Der in der Zusammenfassung überfahrene Sitz (-1 = keiner).
+var _hover_row := -1
+## Das Netz des Kandidaten über dem Netz des gewählten Würfels.
+var _candidate_net: Control
+var _candidate_key := ""
 ## Das Auskunft-Display: Wirt, was es zeigt, der überfahrene Vorrats-Würfel.
 var _info_host: Control
 var _info_key := ""
@@ -634,6 +639,9 @@ func _build() -> void:
 	_card_key = ""
 	_card_shown = null
 	_summary_pad = null
+	_hover_row = -1
+	_candidate_net = null
+	_candidate_key = ""
 	_layout = {}
 	queue_redraw()
 	if mode() == MODE_NONE:
@@ -697,7 +705,10 @@ func _build() -> void:
 		_summary_pad.position = info.position
 		_summary_pad.size = info.size
 		_summary_pad.gui_input.connect(_on_summary_input)
-		_summary_pad.mouse_exited.connect(func() -> void: _set_hover_digit(-1))
+		_summary_pad.mouse_exited.connect(func() -> void:
+			_hover_row = -1
+			_set_hover_digit(-1)
+			_write_summary())
 		add_child(_summary_pad)
 	for k in (2 if mode() == MODE_CARDS else 1):
 		var key := _invisible_button("Taste%d" % k)
@@ -1007,10 +1018,14 @@ func _on_summary_input(event: InputEvent) -> void:
 	if motion == null:
 		return
 	var summary := _info_shown as BlockSummaryView
+	var row := summary.row_at(motion.position) if summary != null else -1
+	if row != _hover_row:
+		_hover_row = row
+		_write_summary()
 	_set_hover_digit(summary.digit_at(motion.position) if summary != null else -1)
 
 ## Die überfahrene Ziffer der Zusammenfassung (-1 = keine): passende Seiten in allen Netzen
-## golden, die übrigen gedimmt.
+## hell gerahmt, die übrigen gedimmt.
 func hover_digit() -> int:
 	return _hover_digit
 
@@ -1032,6 +1047,8 @@ func _write_digit_marks() -> void:
 			host.remove_child(child)
 			child.queue_free()
 		var def := _block[i] as DieDefinition if block_mode() and i < _block.size() else null
+		if def != null and i == _block_pick and swap_candidate() != null:
+			def = swap_candidate()
 		if _hover_digit < 0 or def == null:
 			continue
 		for face in def.faces.size():
@@ -1115,14 +1132,63 @@ func block_candidate() -> DieDefinition:
 		return null
 	return _pool_die
 
-## Die Summary hebt den überfahrenen Würfel des Blocks hervor, sonst den gewählten.
+## BLOCK: der Kandidat, der den gewählten Würfel zur Probe ersetzt (null ohne Wahl).
+func swap_candidate() -> DieDefinition:
+	return block_candidate() if picked_block_die() != null else null
+
+## Die Zeile des gewählten Würfels bleibt golden; der überfahrene Sitz (Bucht oder Zeile der
+## Zusammenfassung) bekommt den hellen Rahmen.
 func _write_summary() -> void:
 	if not (_info_shown is BlockSummaryView):
 		return
-	var focus := _block_pick
-	if _hovered >= 0 and _hovered < _block.size() and _block[_hovered] != null:
-		focus = _hovered
-	(_info_shown as BlockSummaryView).show_block(_block, _hover_digit, focus, block_candidate())
+	var row := _hovered if _hovered >= 0 and _hovered < _block.size() else _hover_row
+	(_info_shown as BlockSummaryView).show_block(_block, _hover_digit, _block_pick,
+		block_candidate(), row)
+
+## BLOCK: das Netz des Kandidaten liegt grün gerahmt über dem Netz des gewählten Würfels.
+func _write_candidate_net() -> void:
+	var die := swap_candidate()
+	var key := "%d|%d" % [_block_pick, die.get_instance_id()] if die != null else ""
+	if key == _candidate_key:
+		return
+	_candidate_key = key
+	if _candidate_net != null and is_instance_valid(_candidate_net):
+		remove_child(_candidate_net)
+		_candidate_net.queue_free()
+	_candidate_net = null
+	for i in _nets.size():
+		_nets[i].visible = die == null or i != _block_pick
+	if die != null and _block_pick < _nets.size() and _net_cell > 0.0:
+		var rect := net_rect(_block_pick)
+		var host := Control.new()
+		host.name = "Kandidat"
+		host.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		host.position = rect.position
+		host.add_child(DieNetView.build(die, -1, _net_cell))
+		# Der Saum liegt IN jeder Zelle: zwischen den Zellen deckt der Chip-Körper.
+		for face in die.faces.size():
+			var rim := Panel.new()
+			rim.name = "Rahmen%d" % face
+			rim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var box := StyleBoxFlat.new()
+			box.bg_color = Color(0, 0, 0, 0)
+			box.border_color = BlockSummaryView.CANDIDATE
+			box.set_border_width_all(maxi(2, int(_net_cell * 0.09)))
+			box.set_corner_radius_all(int(_net_cell * 0.08))
+			rim.add_theme_stylebox_override("panel", box)
+			rim.position = DieNetView.cell_position(face, _net_cell)
+			rim.size = Vector2.ONE * _net_cell
+			host.add_child(rim)
+		add_child(host)
+		# Unter die Buchten-Knöpfe: der Zeiger gehört weiter der Bucht.
+		move_child(host, _nets[_block_pick].get_index() + 1)
+		_candidate_net = host
+	if _hover_digit >= 0:
+		_write_digit_marks()
+
+## Das Netz des Kandidaten, solange es steht (prüfbar).
+func candidate_net() -> Control:
+	return _candidate_net
 
 func info_text() -> String:
 	if _info_shown == null or _info_shown.name != "Tafel":
@@ -1199,6 +1265,7 @@ func _refresh_block_info() -> void:
 		_info_shown = summary
 		_info_key = "block"
 	_write_summary()
+	_write_candidate_net()
 	if _card_host == null or not is_instance_valid(_card_host):
 		return
 	var die := info_die()
@@ -1217,8 +1284,8 @@ func _refresh_block_info() -> void:
 		_card_shown = _build_card(_card_host, die, face)
 		return
 	var tafel := _build_tafel({"title": "Zeig auf einen Würfel.", "lines": [
-		"Klick wählt einen Würfel des Blocks.", "Ein Vorrats-Würfel zeigt, was er brächte;",
-		"sein Klick tauscht ihn ein."], "color": CasinoStyle.GOLD},
+		"Klick wählt einen Würfel des Blocks.", "Dann zeigt ein Vorrats-Würfel,",
+		"was er brächte; sein Klick tauscht."], "color": CasinoStyle.GOLD},
 		Rect2(Vector2.ZERO, _card_host.size))
 	_card_host.add_child(tafel)
 	_card_shown = tafel
@@ -1359,7 +1426,7 @@ func bay_state(index: int) -> String:
 			return "empty"
 		if index == _block_pick:
 			return "picked"
-		return "hover" if index == _hovered else "idle"
+		return "hover" if index == _hovered or index == _hover_row else "idle"
 	if choice == null or not slots_shown():
 		return "idle"
 	var placed := assigning() and _assign.has(index)
