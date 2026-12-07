@@ -234,9 +234,9 @@ const PIT_NET_HINT_GAP := 0.05
 ## gerückt, weil dort die Daten-Ader des Wertungsfensters in die Grube steigt -
 ## auf deren Spur darf keine Marke liegen.
 ## Die Würfel-Auskunft (DieInfoBand, EINE Zeile) IM Gruben-Screen, zwischen Netz-Feld und Grubenwand.
-const PIT_HINT_INSET_X := 6.95  # Leistenmitte, knapp vor der Grubenwand (-7.6)
+const PIT_HINT_INSET_X := 6.55  # Leistenmitte, frei vom Sims zwischen Grube und Hub
 const PIT_HINT_HALF_X := 0.5   # halbe Leistenhöhe (Welt-X)
-const PIT_HINT_HALF_Z := 9.0   # halbe Leistenbreite (Welt-Z)
+const PIT_HINT_HALF_Z := 12.5  # halbe Leistenbreite (Welt-Z)
 ## Nachlauf des Netzes, nachdem die Maus den Würfel verlassen hat - die Zeit,
 ## um mit dem Cursor ins Netz-Feld zu fahren, ohne dass es sich leert.
 const NET_LINGER_TIME := 0.7
@@ -1199,7 +1199,7 @@ func _setup_table_screen() -> void:
 	var pool_bounds := Rect2()
 	var first_pool_slot := true
 	for i in pool_tray_view.slot_roots.size():
-		var seat := pool_tray_view.slot_home_position(i)
+		var seat := pool_tray_view.global_position + pool_tray_view.field_offset(i)
 		var slot_px := table_screen.world_to_pixel(seat)
 		pool_bounds = Rect2(slot_px, Vector2.ZERO) if first_pool_slot else pool_bounds.expand(slot_px)
 		first_pool_slot = false
@@ -2523,7 +2523,7 @@ func _run_value_entries() -> Array:
 	if run.farkle_count > 0:
 		entries.append({"key": HubView.STAT_FUMBLES, "title": "Fumbles",
 			"text": BigNumber.short(run.farkle_count),
-			"sub": "%s in diesem Block" % BigNumber.short(run.block_fumbles),
+			"sub": "%s in diesem Akt" % BigNumber.short(run.block_fumbles),
 			"color": colors[HubView.STAT_FUMBLES], "hint": run.fumble_hint()})
 	return entries
 
@@ -5026,7 +5026,7 @@ func _pool_field() -> Dictionary:
 	var lo := Vector2(INF, INF)
 	var hi := Vector2(-INF, -INF)
 	for i in pool_tray_view.slot_roots.size():
-		var at := _pool_tray_home + pool_tray_view.slot_offset(i)
+		var at := _pool_tray_home + pool_tray_view.field_offset(i)
 		lo = Vector2(minf(lo.x, at.x), minf(lo.y, at.z))
 		hi = Vector2(maxf(hi.x, at.x), maxf(hi.y, at.z))
 	return _field_of(lo, hi)
@@ -5904,6 +5904,7 @@ func _sync_pool_feeder(hard := false) -> void:
 		lamps[grip] = PoolFeederSled.GEWAEHLT
 	if block_drag_over >= 0 and block_drag_over != block_drag_row and block_drag_over < lamps.size():
 		lamps[block_drag_over] = PoolFeederSled.NAECHSTER
+	pool_feeder_sled.set_row_states(lamps, shift)
 	pool_feeder_frame.seat({"count": state["count"], "live": not _pool_standing and not _deck_glass,
 		"next_col": state["next_col"], "lamps": lamps, "shift": shift}, hard)
 
@@ -12364,6 +12365,7 @@ func _pit_beckons() -> bool:
 ## Vor dem ersten Wurf fehlt noch der Deal der Runde: das Schild der Grube ruft zur Wahl,
 ## statt zum Würfeln (die Wände atmen dann nicht). Liegt die Auslage, gehört ihr der Boden.
 const PIT_MOVE_TITLE := "DEAL WÄHLEN"
+const PIT_READY_TITLE := "BEREIT"
 
 func _pit_awaits_move() -> bool:
 	return run != null and route_pending and phase == Phase.IDLE and gameplay_ui_state_visible \
@@ -12378,6 +12380,15 @@ func _sync_pit_beckon(delta: float) -> void:
 		_pit_beckon_share = 0.0  # das Schild verblaßt nicht über den Karten
 	var breath := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.001 * DicePit.BECKON_RATE)
 	var sub := "" if is_pit_focused else "Klick auf die Grube"
+	if awaits_move:
+		pass
+	elif is_pit_focused:
+		# An der Grube nennt der Knopf schon „Würfeln“: das Schild sagt, was er tut.
+		var first := round_block_sizes[0] if not round_block_sizes.is_empty() else GameRun.BLOCK_SIZE
+		table_screen.set_pit_beckon(_pit_beckon_share, breath,
+			"„Würfeln“ wirft Block 1 – %d Würfel" % first, PIT_READY_TITLE)
+		dice_pit.set_beckon(_pit_beckon_share, breath, CasinoStyle.GREEN)
+		return
 	if awaits_move:
 		table_screen.set_pit_beckon(_pit_beckon_share, breath, sub, PIT_MOVE_TITLE,
 			CasinoStyle.GOLD)
@@ -12698,29 +12709,65 @@ func _sync_screen_action_buttons() -> void:
 	var choosing := _route_choice_open()
 	var show := gameplay_ui_state_visible and is_pit_focused and not choosing
 	table_screen.pit_actions_root.visible = show
-	# Das Würfelnetz-Feld steht dauerhaft neben den Knöpfen (leer ohne Hover).
-	table_screen.pit_info_bar.visible = show
+	# Das Netz-Feld steht nur, solange es einen Würfel zeigt - leer verstellte es die Grube.
+	table_screen.pit_info_bar.visible = show and table_screen.pit_net_shown()
 	if choosing:
 		table_screen.set_pit_die_info(null)
 		table_screen.hide_pit_score()
+	table_screen.set_pit_rule(_pit_rule_text, PIT_RULE_COLOR, show)
+	table_screen.set_pit_hand(_pit_hand_text(), show)
 	if not show:
 		table_screen.clear_fumble_marks()  # Nachglühen ist Gruben-Mobiliar
 		return
 	var interactable := phase == Phase.IDLE and has_rolled_current_hand
-	table_screen.take_action_button.disabled = not interactable or not _hand_scores()
+	var can_take := interactable and _hand_scores()
+	table_screen.take_action_button.disabled = not can_take
 	# Der erste Wurf braucht einen Block, ein Neuwurf einen ungehaltenen Würfel.
 	var can_roll := phase == Phase.IDLE and not route_pending \
 		and (not _reroll_slots().is_empty() if has_rolled_current_hand else _remaining_in_pool() > 0)
 	table_screen.roll_action_button.disabled = not can_roll
+	_sync_pit_decision(can_take)
 	# Bank-Knopf: erst ab der ersten gefüllten Überladungs-Stufe, zeigt die Stufenzahl.
 	var stages := run.stages_cleared(hand_total) if run != null else 0
 	var can_bank := phase == Phase.IDLE and stages >= 1
 	table_screen.bank_action_button.visible = can_bank
 	if can_bank:
-		table_screen.set_bank_label("Beenden ⚡×%d" % stages)
+		table_screen.set_bank_label("Runde beenden ⚡×%d" % stages)
 	# Der Rückblick öffnet nur zwischen zwei Händen - dann liegt nichts, was er
 	# verstellen könnte.
 	table_screen.log_action_button.visible = _log_can_open()
+
+## Nehmen ist der ruhige Knopf; der Neuwurf trägt die Farbe seines Fumble-Risikos.
+const PIT_TAKE_ACCENT := Color("dfe6ee")
+const PIT_TAKE_DARK := Color("8d99a8")
+const PIT_RULE_COLOR := Color("f6efdd")
+
+## Die Aufschriften der Entscheidung: was Nehmen bringt, was ein Neuwurf riskiert.
+func _sync_pit_decision(can_take: bool) -> void:
+	var take_text := "Nehmen · %s" % BigNumber.short(_take_preview_score) \
+		if can_take and _take_preview_score > 0 else "Nehmen"
+	var roll_text := "Würfeln"
+	var roll_accent := CasinoStyle.GREEN
+	var roll_dark := CasinoStyle.GREEN_DARK
+	if has_rolled_current_hand:
+		roll_text = "Neuwurf (%d)" % _reroll_slots().size()
+		roll_accent = CasinoStyle.BLUE
+		roll_dark = CasinoStyle.BLUE_DARK
+		if _reroll_odds != null and _reroll_odds.done():
+			var risk := _reroll_odds.risk()
+			roll_accent = RerollPanelView.STEP_COLORS[RerollOdds.risk_step(risk)]
+			roll_dark = roll_accent.darkened(0.35)
+			roll_text = "Neuwurf (%d) · %d %%" % [_reroll_slots().size(), roundi(risk * 100.0)]
+	table_screen.set_pit_decision(take_text, PIT_TAKE_ACCENT, PIT_TAKE_DARK,
+		roll_text, roll_accent, roll_dark)
+
+## „HAND 2 / 5“: die laufende Hand gegen die Blöcke, die diese Runde spielen kann.
+func _pit_hand_text() -> String:
+	if run == null or round_block_sizes.is_empty():
+		return ""
+	var total := mini(round_block_sizes.size(), run.max_hands_this_round())
+	var current := next_block if has_rolled_current_hand else next_block + 1
+	return "HAND %d / %d" % [clampi(current, 1, total), total]
 
 ## Nachglüh-Silhouetten des Fumbles: je liegendem Würfel sein Umriss an der
 ## projizierten Stelle, mit der Augenzahl, die oben lag. Die Würfel des LETZTEN
@@ -12782,6 +12829,48 @@ func _update_selection_glows() -> void:
 		elif _select_glows.has(i):
 			_select_glows[i].queue_free()
 			_select_glows.erase(i)
+		var held := want and not log_open and dice.roots[i].visible and dice.selected[i]
+		_sync_hold_tag(i, held, glow_side)
+
+## Die Marke GEHALTEN unter einem ausgewählten Würfel: ein Neuwurf läßt ihn liegen.
+const HOLD_TAG_TEXT := "GEHALTEN"
+const HOLD_TAG_SHORT := "HALT"
+const HOLD_TAG_FONT_SHARE := 0.26
+## Eine Marke ist höchstens so breit wie ihr Würfel - liegen zwei dicht, stoßen sie sonst zusammen.
+const HOLD_TAG_MIN_SHARE := 0.2
+var _hold_tags := {}
+
+## Text und Grad der Marke: das ganze Wort, wenn es in Würfelbreite lesbar bleibt, sonst kurz.
+func _hold_tag_fit(glow_side: float) -> Array:
+	var room := glow_side / SCORE_GLOW_SIZE_FACTOR
+	var font := ThemeDB.fallback_font
+	for text: String in [HOLD_TAG_TEXT, HOLD_TAG_SHORT]:
+		var size := glow_side * HOLD_TAG_FONT_SHARE
+		var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, int(size)).x
+		if width > room:
+			size *= room / width
+		if size >= glow_side * HOLD_TAG_MIN_SHARE or text == HOLD_TAG_SHORT:
+			return [text, size]
+	return [HOLD_TAG_SHORT, glow_side * HOLD_TAG_MIN_SHARE]
+
+func _sync_hold_tag(i: int, held: bool, glow_side: float) -> void:
+	if not held:
+		if _hold_tags.has(i):
+			_hold_tags[i].queue_free()
+			_hold_tags.erase(i)
+		return
+	var tag: Label = _hold_tags.get(i)
+	if tag == null:
+		var fit := _hold_tag_fit(glow_side)
+		tag = CasinoStyle.label(fit[0], fit[1], RerollPanelView.HELD, HORIZONTAL_ALIGNMENT_CENTER)
+		tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tag.add_theme_color_override("font_outline_color", CasinoStyle.SHADOW)
+		tag.add_theme_constant_override("outline_size", int(glow_side * 0.03))
+		table_screen.add_child(tag)
+		_hold_tags[i] = tag
+	tag.reset_size()
+	var center := table_screen.world_to_pixel(dice.bodies[i].global_position)
+	tag.position = center + Vector2(-tag.size.x * 0.5, glow_side * 0.42)
 
 ## Mausdruck auf der Energie-Hülle: das Drücken WIRFT bereits (dieselben
 ## Vorbedingungen wie der Würfeln-Knopf, die Funktion prüft sie selbst). Bleibt
@@ -14053,6 +14142,8 @@ func _play_take_animation(breakdown: Dictionary, new_total: int) -> void:
 	_eye_planned.clear()
 	_cancel_lineup()
 	score_audio.begin_hand()
+	# Die Vorschau stand auf dem Endwert; die Wertung baut ihn von null auf.
+	table_screen.update_pit_score(0, 0)
 
 	# 1) Schwebende Reihe: zählende Würfel zuerst, unbeteiligte rechts daneben.
 	var counting: Array[int] = []
@@ -15056,11 +15147,14 @@ func _sync_combo_options() -> void:
 			chip.set_option(state, int(by_key[key]["score"]))
 		elif live and DiceScoring.hand_rank(key) < best_rank:
 			chip.set_option(ComboChipView.Option.HIGHER)
+		elif live:
+			chip.set_option(ComboChipView.Option.IMPOSSIBLE)
 		else:
 			chip.set_option(ComboChipView.Option.OFF)
+	_pit_rule_text = ""
 	if live:
 		var top: Dictionary = _pit_option_cache[0] if not _pit_option_cache.is_empty() else {}
-		hand_label.text = reroll_line(String(top.get("label", "")),
+		_pit_rule_text = reroll_line(String(top.get("label", "")),
 			DiceScoring.top_score(_pit_option_cache))
 
 var _reroll_odds: RerollOdds
@@ -15103,6 +15197,9 @@ func _sync_reroll_panel() -> void:
 	hub.set_reroll({"dice": rows, "held": held, "risk": _reroll_odds.risk() if done else -1.0,
 		"exact": _reroll_odds.exact(), "outs": outs,
 		"note": "Anker schützt" if anchored else ""})
+
+## Die Neuwurf-Regel des liegenden Wurfs, gezeigt in der Grube unter den Knöpfen.
+var _pit_rule_text := ""
 
 ## Was ein Neuwurf schlagen muß: die ranghöchste liegende Kombination (label) oder die besten Punkte.
 static func reroll_line(label: String, points: int) -> String:
@@ -16879,7 +16976,11 @@ func _show_game_over(total: int) -> void:
 	table_screen.hub.fade_page_in(title_view)
 	camera_rig.show_title()
 
+## Punkte der gewerteten Würfel, für die Aufschrift „Nehmen · N“ (0 = keine Hand).
+var _take_preview_score := 0
+
 func _refresh_ui() -> void:
+	_take_preview_score = 0
 	if log_open:
 		return  # der gestellte Tisch gehört der Chronik
 	_refresh_round_hud()
@@ -16911,11 +17012,12 @@ func _refresh_ui() -> void:
 				sel_materials.append(all_materials[s])
 			var hand := DiceScoring.best_hand(sel_values, run.charm_ids(), hands_taken_this_round == 0, sel_materials, run.scoring_parts(), _score_ctx_for_slots(slots))
 			_refresh_combos(hand["key"])
+			_take_preview_score = int(hand["score"])
 			if phase != Phase.SCORING:
-				var chip_values := ComboPartEffects.display_values(run.scoring_parts(), hand["key"])
-				if hand["key"] == DiceScoring.NO_HAND:
-					chip_values = Vector2i.ZERO
-				table_screen.update_pit_score(chip_values.x, chip_values.y)
+				# Die Vorschau nennt Basis samt Augen: Basis × Mult = die Zahl am Chip.
+				var preview := DiceScoring.base_and_mult(hand["key"], sel_values, run.charm_ids(),
+					sel_materials, run.scoring_parts(), _score_ctx_for_slots(slots))
+				table_screen.update_pit_score(int(preview.x), preview.y)
 	_sync_combo_options()
 
 ## Verwandlungs-Charms (Glückszigaretten & Co.) am liegenden Würfel sichtbar
@@ -16968,8 +17070,21 @@ func _sync_goal_bar(points: int) -> void:
 	if log_open:
 		return  # der Balken zeigt den aufgezeichneten Stand
 	var p := run.stage_progress(points)
-	table_screen.set_goal_progress(p["into_stage"], p["stage_size"], p["stage"], p["cleared"])
+	table_screen.set_goal_progress(p["into_stage"], p["stage_size"], p["stage"], p["cleared"],
+		points, run.effective_goal(), _next_stage_at(int(p["cleared"])))
 	table_screen.hub.set_round_progress(points)
+
+## Schwelle der nächsten Überladungs-Stufe; 0, wenn alle gefüllt sind.
+func _next_stage_at(cleared: int) -> int:
+	return run.cumulative_threshold(cleared + 1) if cleared < run.max_overcharge_stages() else 0
+
+## Der Balken-Stand samt Rundenstand für den Rückblick.
+func _goal_display(points: int) -> Dictionary:
+	var p := run.stage_progress(points).duplicate()
+	p["points"] = points
+	p["goal"] = run.effective_goal()
+	p["next_at"] = _next_stage_at(int(p["cleared"]))
+	return p
 
 #region Rückblick
 
@@ -16983,7 +17098,7 @@ func _log_display_state() -> Dictionary:
 		"energy_cap": run.energy_cap(),
 		"hand_total": hand_total,
 		"round_number": run.round_number,
-		"goal": run.stage_progress(hand_total).duplicate(),
+		"goal": _goal_display(hand_total),
 		"combo_parts": ComboPart.copy_layout(run.scoring_parts()),
 		"sockets": _log_socket_state(),
 		"throttled": run.throttled_combos.duplicate(),
@@ -17261,7 +17376,8 @@ func _log_apply_display(state: Dictionary) -> void:
 	var goal: Dictionary = state.get("goal", {})
 	if table_screen != null and not goal.is_empty():
 		table_screen.set_goal_progress(int(goal["into_stage"]), int(goal["stage_size"]),
-			int(goal["stage"]), int(goal["cleared"]))
+			int(goal["stage"]), int(goal["cleared"]), int(goal.get("points", -1)),
+			int(goal.get("goal", 0)), int(goal.get("next_at", 0)))
 	var parts: Dictionary = state.get("combo_parts", {})
 	for key: String in combo_labels:
 		var row: ComboCellView = combo_labels[key]

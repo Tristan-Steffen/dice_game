@@ -130,6 +130,7 @@ const CRIT_SHAKE_PX := 5.0 * SUPERSAMPLE
 const PIT_ACTION_SIZE := Vector2(66, 24) * SUPERSAMPLE
 const PIT_ACTION_GAP := 10.0 * SUPERSAMPLE
 const PIT_ACTION_FONT := 12 * SUPERSAMPLE
+const PIT_ACTION_FONT_MIN := 8 * SUPERSAMPLE
 ## Abstand der wandnahen Knöpfe (Beenden, Rückblick) zur Grubenwand.
 const PIT_WALL_MARGIN := 5.0 * SUPERSAMPLE
 
@@ -232,6 +233,12 @@ var pit_net_holder: Control
 ## Material-Erklärzeile unter dem Netz-Feld: erscheint, wenn die Maus IM Feld
 ## eine Netz-Zelle mit Material überfährt (set_pit_die_info).
 var pit_net_hint: DieInfoBand
+var pit_rule_label: Label
+const PIT_RULE_FONT := 10 * SUPERSAMPLE
+const PIT_RULE_FONT_MIN := 7 * SUPERSAMPLE
+## Der Hand-Zähler oben links in der Grube, gegenüber dem Rückblick.
+var pit_hand_label: Label
+const PIT_HAND_FONT := 13.0 * SUPERSAMPLE
 ## Netz-Neubau nur bei Würfel-/Lagewechsel - der Hover ruft jeden Frame.
 var _pit_net_def: DieDefinition
 var _pit_net_face := -2
@@ -729,6 +736,22 @@ func _build_content() -> void:
 	pit_net_hint.modulate = Color(1.35, 1.35, 1.3)
 	pit_net_hint.outline_px = 3 * SUPERSAMPLE
 	add_child(pit_net_hint)
+	# Die Neuwurf-Regel steht in derselben Leiste; der Würfel-Hinweis hat Vorrang.
+	pit_rule_label = CasinoStyle.label("", PIT_RULE_FONT, CasinoStyle.CREAM, HORIZONTAL_ALIGNMENT_CENTER)
+	pit_rule_label.name = "PitRule"
+	pit_rule_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	pit_rule_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pit_rule_label.add_theme_color_override("font_outline_color", CasinoStyle.SHADOW)
+	pit_rule_label.add_theme_constant_override("outline_size", 3 * SUPERSAMPLE)
+	pit_rule_label.visible = false
+	add_child(pit_rule_label)
+	pit_hand_label = CasinoStyle.label("", PIT_HAND_FONT, CasinoStyle.DEAL_TEXT)
+	pit_hand_label.name = "PitHand"
+	pit_hand_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pit_hand_label.add_theme_color_override("font_outline_color", CasinoStyle.SHADOW)
+	pit_hand_label.add_theme_constant_override("outline_size", 3 * SUPERSAMPLE)
+	pit_hand_label.visible = false
+	add_child(pit_hand_label)
 
 	# Hub-Inhalt entsteht erst in place_hub (Maße aus der endgültigen Größe).
 	hub = HubView.new()
@@ -1869,7 +1892,10 @@ func place_score_screen() -> void:
 ## Fortschritt innerhalb der aktuellen Überladungs-Stufe: Füllung, Beschriftung
 ## (mit ×N ab Stufe 1), Lämpchen und - beim frischen Füllen einer Stufe - der
 ## Rollover-Blitz. into_stage/stage_size = Punkte in der Stufe, cleared = gefüllte Stufen.
-func set_goal_progress(into_stage: int, stage_size: int, _stage: int, cleared: int) -> void:
+## points/goal (>= 0): die Beschriftung nennt den Rundenstand wie der Hub („300 / 225“),
+## die Überladung hängt als „⚡×n · nächste X“ an; ohne sie der Stand der laufenden Stufe.
+func set_goal_progress(into_stage: int, stage_size: int, _stage: int, cleared: int,
+		points := -1, goal := 0, next_at := 0) -> void:
 	var full_w := GOAL_BAR_SIZE.x - GOAL_BAR_INSET * 2.0
 	# Basis-Bahn: bei ≥1 gefüllter Stufe volle Breite in der Farbe der LETZTEN Stufe.
 	goal_bar_base.size.x = full_w if cleared >= 1 else 0.0
@@ -1878,7 +1904,14 @@ func set_goal_progress(into_stage: int, stage_size: int, _stage: int, cleared: i
 	var fraction := clampf(float(into_stage) / float(maxi(1, stage_size)), 0.0, 1.0)
 	goal_bar_fill.size.x = full_w * fraction
 	goal_bar_fill.color = _stage_fill_color(mini(cleared + 1, GameRun.OVERCHARGE_STAGES))
-	if cleared >= 1:
+	if points >= 0 and goal > 0:
+		var text := "%s / %s" % [BigNumber.short(points), BigNumber.short(goal)]
+		if cleared >= 1:
+			text += "  ⚡×%d" % cleared
+			if next_at > points:
+				text += " · nächste %s" % BigNumber.short(next_at)
+		goal_bar_label.text = text
+	elif cleared >= 1:
 		goal_bar_label.text = "%d / %d  ⚡×%d" % [into_stage, stage_size, cleared]
 	else:
 		goal_bar_label.text = "%d / %d" % [into_stage, stage_size]
@@ -3424,19 +3457,62 @@ func _make_pit_button(text: String, accent: Color, dark: Color) -> Button:
 	button.size = PIT_ACTION_SIZE
 	button.custom_minimum_size = PIT_ACTION_SIZE
 	button.focus_mode = Control.FOCUS_NONE
-	button.add_theme_stylebox_override("normal", _pit_button_box(accent, dark))
-	button.add_theme_stylebox_override("hover", _pit_button_box(accent.lightened(0.14), CasinoStyle.GOLD))
-	button.add_theme_stylebox_override("pressed", _pit_button_box(dark, dark.darkened(0.2)))
+	_style_pit_button(button, accent, dark)
 	button.add_theme_stylebox_override("disabled", _pit_button_box(CasinoStyle.DISABLED_FILL, CasinoStyle.DISABLED_BORDER))
 	button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	button.add_theme_font_size_override("font_size", PIT_ACTION_FONT)
-	button.add_theme_color_override("font_color", CasinoStyle._readable_text(accent))
-	button.add_theme_color_override("font_hover_color", CasinoStyle._readable_text(accent.lightened(0.14)))
 	button.add_theme_color_override("font_pressed_color", CasinoStyle.CREAM)
 	button.add_theme_color_override("font_disabled_color", CasinoStyle.MUTED)
 	button.add_theme_color_override("font_outline_color", CasinoStyle.SHADOW)
 	button.add_theme_constant_override("outline_size", 1 * SUPERSAMPLE)
 	return button
+
+## Farbe eines Gruben-Knopfs; nur der Wechsel schreibt.
+func _style_pit_button(button: Button, accent: Color, dark: Color) -> void:
+	if button.has_meta("accent") and button.get_meta("accent") == accent:
+		return
+	button.set_meta("accent", accent)
+	button.add_theme_stylebox_override("normal", _pit_button_box(accent, dark))
+	button.add_theme_stylebox_override("hover", _pit_button_box(accent.lightened(0.14), CasinoStyle.GOLD))
+	button.add_theme_stylebox_override("pressed", _pit_button_box(dark, dark.darkened(0.2)))
+	button.add_theme_color_override("font_color", CasinoStyle._readable_text(accent))
+	button.add_theme_color_override("font_hover_color", CasinoStyle._readable_text(accent.lightened(0.14)))
+
+## Die Entscheidungs-Knöpfe tragen ihre Folge („Nehmen · 132“, „Neuwurf · 56 %“) und ihre
+## Farbe. Nehmen wächst nach links, Würfeln nach rechts, nie über die Grubenwand; reicht der
+## Platz nicht, schrumpft die Schrift.
+func set_pit_decision(take_text: String, take_accent: Color, take_dark: Color,
+		roll_text: String, roll_accent: Color, roll_dark: Color) -> void:
+	if take_action_button == null:
+		return
+	_style_pit_button(take_action_button, take_accent, take_dark)
+	_style_pit_button(roll_action_button, roll_accent, roll_dark)
+	if take_action_button.text == take_text and roll_action_button.text == roll_text:
+		return
+	take_action_button.text = take_text
+	roll_action_button.text = roll_text
+	_fit_decision_buttons()
+
+func _fit_decision_buttons() -> void:
+	if pit_actions_root == null:
+		return
+	var side_y := take_action_button.position.y
+	var room := PIT_ACTION_SIZE.x
+	if pit_window != null:
+		room = maxf(room, -(pit_window.position.x - pit_actions_root.position.x + PIT_WALL_MARGIN) + PIT_ACTION_SIZE.x)
+	for button: Button in [take_action_button, roll_action_button]:
+		var font := PIT_ACTION_FONT
+		while true:
+			button.add_theme_font_size_override("font_size", font)
+			button.custom_minimum_size = PIT_ACTION_SIZE
+			button.reset_size()
+			if button.size.x <= room or font <= PIT_ACTION_FONT_MIN:
+				break
+			font -= SUPERSAMPLE
+		button.size.x = minf(button.size.x, room)
+	take_action_button.position = Vector2(PIT_ACTION_SIZE.x - take_action_button.size.x, side_y)
+	roll_action_button.position = Vector2(pit_actions_root.size.x - PIT_ACTION_SIZE.x, side_y)
+	_anchor_bank_button()
 
 func _pit_button_box(fill: Color, border: Color) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
@@ -3470,6 +3546,7 @@ func place_pit_actions(bar_rect: Rect2) -> void:
 	take_action_button.position = Vector2(0.0, side_y)
 	roll_action_button.position = Vector2(pit_actions_root.size.x - PIT_ACTION_SIZE.x, side_y)
 	_place_pit_wing_buttons(side_y)
+	_fit_decision_buttons()
 
 ## "Beenden" steht über "Nehmen" (neben dem Netz-Feld ist links kein Platz mehr),
 ## der Rückblick in der oberen rechten Ecke der Grube. Ohne Grubenfenster
@@ -3558,10 +3635,42 @@ func place_pit_net_hint(rect: Rect2) -> void:
 		return
 	pit_net_hint.position = rect.position
 	pit_net_hint.size = rect.size
+	pit_rule_label.position = rect.position
+	pit_rule_label.size = rect.size
+
+## Die Neuwurf-Regel in der Leiste unter den Knöpfen; leer oder shown falsch = fort.
+func set_pit_rule(text: String, color: Color, shown: bool) -> void:
+	if pit_rule_label == null:
+		return
+	pit_rule_label.visible = shown and text != "" and not pit_net_hint.visible
+	pit_rule_label.add_theme_color_override("font_color", color)
+	if pit_rule_label.text == text:
+		return
+	pit_rule_label.text = text
+	var font := PIT_RULE_FONT
+	while font > PIT_RULE_FONT_MIN and pit_rule_label.get_theme_font("font").get_string_size(
+			text, HORIZONTAL_ALIGNMENT_LEFT, -1, font).x > pit_rule_label.size.x:
+		font -= SUPERSAMPLE
+	pit_rule_label.add_theme_font_size_override("font_size", font)
+
+## „HAND 2 / 5“ oben links in der Grube; leer = fort.
+func set_pit_hand(text: String, shown: bool) -> void:
+	if pit_hand_label == null:
+		return
+	pit_hand_label.visible = shown and text != "" and pit_window != null
+	if not pit_hand_label.visible:
+		return
+	pit_hand_label.text = text
+	pit_hand_label.reset_size()
+	pit_hand_label.position = pit_window.position + Vector2.ONE * PIT_WALL_MARGIN * 2.0
 
 
 var pit_net_idle: Label
 const PIT_NET_IDLE := "Zeiger auf einen Würfel: sein Netz"
+
+## Zeigt das Netz-Feld gerade einen Würfel?
+func pit_net_shown() -> bool:
+	return _pit_net_def != null
 
 ## Zeigt das Würfelnetz des überfahrenen Würfels; up_face (-1 = keiner)
 ## bekommt den Gold-Rahmen. Die Hover-Logik in scene_root ruft das jeden Frame.

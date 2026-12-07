@@ -127,7 +127,8 @@ func test_die_beiden_tray_spannen_messen_wie_eh_und_je() -> void:
 	var hi := Vector2(-INF, -INF)
 	for shift: float in [0.0, LEGACY_Z]:
 		for i in tray.slot_roots.size():
-			var at := tray.slot_home_position(i) + Vector3(0.0, 0.0, shift)
+			# Der Grundriß mißt am Raster, nicht an den Würfeln (die stehen in Blöcken).
+			var at := tray.global_position + tray.field_offset(i) + Vector3(0.0, 0.0, shift)
 			lo = Vector2(minf(lo.x, at.x), minf(lo.y, at.z))
 			hi = Vector2(maxf(hi.x, at.x), maxf(hi.y, at.z))
 	# Fünf Reihen in Welt-X, sechs Spalten plus der Versatz in Welt-Z - alles aus

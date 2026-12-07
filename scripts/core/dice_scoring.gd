@@ -34,7 +34,7 @@ const CATEGORIES := [
 	{"key": DOUBLE_THREE_KIND, "label": "Doppelter Dreierpasch", "mult": 5, "points": 36},
 	{"key": FOUR_KIND_AND_PAIR, "label": "Viererpasch mit Paar", "mult": 6, "points": 40},
 	{"key": LARGE_STRAIGHT, "label": "Große Straße", "mult": 8, "points": 45},
-	{"key": FIVE_KIND, "label": "5 of a Kind", "mult": 10, "points": 50},
+	{"key": FIVE_KIND, "label": "Fünferpasch", "mult": 10, "points": 50},
 	{"key": SIX_KIND, "label": "Sechserpasch", "mult": 15, "points": 60},
 ]
 
@@ -432,6 +432,15 @@ static func _total_mult(key: String, dice: Array[int], charm_ids: Array[String],
 	var raw := dice
 	dice = shown_values(dice, charm_ids, ctx)
 	return maxf(1.0, _base_and_mult(key, dice, raw, charm_ids, materials, combo_parts, ctx)[1])
+
+## Basis (samt Augen) und Mult einer Kategorie, wie die Wertung sie verschmilzt - für die Vorschau.
+static func base_and_mult(key: String, dice: Array[int], charm_ids: Array[String] = [], materials: Array[String] = [], combo_parts: Dictionary = {}, ctx: Dictionary = {}) -> Vector2:
+	var raw := dice
+	dice = shown_values(dice, charm_ids, ctx)
+	if is_throttled(key, ctx) or not qualifies(key, dice, ctx, charm_ids):
+		return Vector2.ZERO
+	var pair := _base_and_mult(key, dice, raw, charm_ids, materials, combo_parts, ctx)
+	return Vector2(float(pair[0]), maxf(1.0, pair[1]))
 
 ## Zählreihenfolge der Würfelphase: die Reihe, wie sie beim Nehmen aufgereiht
 ## liegt - KOMBINATIONS-ERST. Die Kombinationswürfel bilden Blöcke je

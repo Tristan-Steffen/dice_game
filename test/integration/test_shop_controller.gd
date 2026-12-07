@@ -641,7 +641,7 @@ func test_the_bands_stand_on_every_tier() -> void:
 	shop.open()
 	await wait_frames(2)
 	var low := _band_rects()
-	assert_eq(low.size(), 5, "Kopf, Charms, Pakete, Auskunfts-Band, Fuß")
+	assert_eq(low.size(), 8, "Kopf, Schiene, Luft, Charms, Luft, Pakete, Auskunfts-Band, Fuß")
 	run.luck = _luck_of(GameRun.TIER_MAX)
 	shop.spreads.clear()
 	shop.open()
@@ -958,13 +958,13 @@ func test_the_purchase_is_announced_before_it_is_booked() -> void:
 
 # --- Die Hierarchie des Fußes ---------------------------------------------------
 
-func test_done_is_the_one_filled_button_of_the_page() -> void:
+func test_done_is_the_one_gold_button_of_the_page() -> void:
 	await wait_frames(2)
 	var done: StyleBoxFlat = shop.done_button.get_theme_stylebox("normal")
-	assert_almost_eq(done.bg_color.r, ShopController.NEON_GOLD.r, 0.01,
-		"Fertig steht auf sattem Gold")
-	assert_eq(shop.done_button.get_theme_color("font_color"), CasinoStyle.INK,
-		"und trägt dunkle Schrift - die Umkehr IST der Rang")
+	assert_almost_eq(done.border_color.r, ShopController.NEON_GOLD.r, 0.01,
+		"Fertig trägt den vollen Gold-Saum")
+	var pager: StyleBoxFlat = shop.page_next_button.get_theme_stylebox("normal")
+	assert_gt(done.border_width_top, pager.border_width_top, "und den breitesten - die Umkehr IST der Rang")
 
 func test_an_open_pager_carries_its_fee() -> void:
 	# Die Pfeile tragen ihre Gebühr selbst - mehr sagt niemand dazu.
@@ -972,7 +972,7 @@ func test_an_open_pager_carries_its_fee() -> void:
 	shop.spreads.clear()
 	shop.open()
 	await wait_frames(2)
-	assert_eq(shop.page_next_button.text, "$2 ›", "offen: die Gebühr steht am Pfeil")
+	assert_eq(shop.page_next_button.text, "Neue Seite · $2 ›", "offen: die Gebühr steht am Pfeil")
 
 # --- Das Hinterlegen und der Tausch -------------------------------------------------
 # Der Laden BUCHT weiter; gewählt wird der Pool-Platz am VORRAT - der Neuzugang

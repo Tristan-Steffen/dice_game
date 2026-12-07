@@ -113,11 +113,15 @@ func step_for(usec: int) -> void:
 		if Time.get_ticks_usec() - start >= usec:
 			return
 
-## Fünf Stufen für die Anzeige: 0 sicher .. 4 fast sicher Fumble.
+## Fünf Stufen für die Anzeige; ab 40 % heißt es „hoch“ - mehr als jeder zweite Neuwurf wäre keine Mitte.
+const RISK_BOUNDS: Array[float] = [0.15, 0.3, 0.4, 0.6]
+
 static func risk_step(share: float) -> int:
-	if share <= 0.0:
-		return 0
-	return clampi(int(ceil(share * 5.0)) - 1, 0, 4)
+	var step := 0
+	for bound in RISK_BOUNDS:
+		if share >= bound:
+			step += 1
+	return step
 
 const RISK_WORDS: Array[String] = ["gering", "mäßig", "mittel", "hoch", "sehr hoch"]
 

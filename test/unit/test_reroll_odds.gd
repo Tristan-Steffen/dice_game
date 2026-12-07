@@ -61,11 +61,13 @@ func test_large_rerolls_are_sampled() -> void:
 
 func test_risk_steps_and_words() -> void:
 	assert_eq(RerollOdds.risk_step(0.0), 0)
-	assert_eq(RerollOdds.risk_step(0.2), 0)
-	assert_eq(RerollOdds.risk_step(0.45), 2)
+	assert_eq(RerollOdds.risk_step(0.1), 0)
+	assert_eq(RerollOdds.risk_step(0.2), 1)
+	assert_eq(RerollOdds.risk_step(0.35), 2)
+	assert_eq(RerollOdds.risk_step(0.45), 3)
 	assert_eq(RerollOdds.risk_step(1.0), 4)
 	assert_eq(RerollOdds.risk_word(0.0), "sicher")
-	assert_eq(RerollOdds.risk_word(0.45), "mittel")
+	assert_eq(RerollOdds.risk_word(0.45), "hoch")
 
 func test_a_sample_is_cheap_enough_for_a_frame() -> void:
 	var reroll := {}

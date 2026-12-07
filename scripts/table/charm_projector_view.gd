@@ -46,7 +46,7 @@ const PRICE_MUTED := Color(0.5, 0.5, 0.58)
 ## Der Name steht auf dem Display vorn auf dem Deck.
 const NAME_INSET := 0.056 * S
 const NAME_WIDTH := WIDTH - 0.08 * S - 0.4
-const NAME_BIGGEST := 52
+const NAME_BIGGEST := 72
 const NAME_ENERGY := 1.15
 
 var charm: Charm

@@ -90,9 +90,10 @@ const SECTION_GAP_UNITS := 1.6
 const CAPTION_UNITS := 1.9
 const VALUE_COLUMNS := 4
 const CARD_BG := Color(0.07, 0.065, 0.16, 0.85)
-const HEADER_TEXT := "Block %d · Runde %d/%d"
-const HEADER_BOSS_TEXT := "Block %d · Boss-Runde"
-const STRIP_TITLE := "Block %d · Punkte gegen den Blind"
+# Sechs Runden bis zum Boss heißen AKT; „Block“ meint die sechs Würfel einer Hand.
+const HEADER_TEXT := "Akt %d · Runde %d/%d"
+const HEADER_BOSS_TEXT := "Akt %d · Boss-Runde"
+const STRIP_TITLE := "Akt %d · Punkte gegen den Blind"
 const VALUES_NOTE := "Deine Laufwerte stehen hier nach der ersten Runde."
 const BOSS_COLOR := Color("#ff3b3b")
 ## Hinweis-Karte der Klausel-Zeilen und der Laufwerte (Hover).
@@ -238,16 +239,16 @@ func layout() -> void:
 	footer.name = "Footer"
 	footer.add_theme_constant_override("separation", int(u * 1.2))
 	column.add_child(footer)
-	lexikon_button = _make_steel_button(footer, "LexikonButton", "Lexikon", HubGlyph.BOOK, u)
+	lexikon_button = make_steel_button(footer, "LexikonButton", "Lexikon", HubGlyph.BOOK, u)
 	lexikon_button.pressed.connect(func() -> void: lexikon_requested.emit())
 	footer.add_child(_make_h_spacer())
-	shop_button = _make_steel_button(footer, "ShopButton", "Laden", HubGlyph.SHOP, u, CasinoStyle.MONEY.clamp())
+	shop_button = make_steel_button(footer, "ShopButton", "Laden", HubGlyph.SHOP, u, CasinoStyle.MONEY.clamp())
 	shop_button.visible = false  # nur im Vorlauf der Runde, bis der Vertrag steht
 	shop_button.pressed.connect(func() -> void: shop_reopen_requested.emit())
-	debug_button = _make_steel_button(footer, "DebugButton", "Debug", HubGlyph.TOOL, u)
+	debug_button = make_steel_button(footer, "DebugButton", "Debug", HubGlyph.TOOL, u)
 	debug_button.pressed.connect(_toggle_debug_menu)
 	debug_button.visible = OS.is_debug_build()  # im Export kein Debug-Knopf
-	settings_button = _make_steel_button(footer, "SettingsButton", "Menü", HubGlyph.MENU, u)
+	settings_button = make_steel_button(footer, "SettingsButton", "Menü", HubGlyph.MENU, u)
 	settings_button.pressed.connect(_toggle_settings_menu)
 
 	_menu_u = u
@@ -257,41 +258,54 @@ func layout() -> void:
 const STEEL := Color("#a9b4c4")
 const STEEL_BG := Color(0.13, 0.15, 0.2, 0.92)
 
-## Ein kleiner Stahl-Knopf der Fußzeile: gezeichnetes Zeichen links, Wort rechts.
-func _make_steel_button(footer: Control, node_name: String, text: String, glyph: String, u: float,
-		accent: Color = STEEL) -> Button:
+## Ein kleiner Stahl-Knopf der Fußzeile: gezeichnetes Zeichen links (glyph "" = keines), Wort rechts.
+static func make_steel_button(footer: Control, node_name: String, text: String, glyph: String, u: float,
+		accent: Color = STEEL, font_units := 2.1, primary := false) -> Button:
 	var button := Button.new()
 	button.name = node_name
 	button.text = text
 	button.tooltip_text = text
 	button.focus_mode = Control.FOCUS_NONE
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	button.add_theme_font_size_override("font_size", int(u * 2.1))
-	var side := u * 2.4
+	button.alignment = HORIZONTAL_ALIGNMENT_LEFT if glyph != "" else HORIZONTAL_ALIGNMENT_CENTER
+	button.add_theme_font_size_override("font_size", int(u * font_units))
+	if glyph != "":
+		var icon := HubGlyph.new(glyph, accent)
+		icon.name = "Glyph"
+		icon.set_anchors_preset(Control.PRESET_LEFT_WIDE)
+		icon.offset_left = u * 1.0
+		icon.offset_right = u * 1.0 + u * 2.4
+		icon.offset_top = u * 0.6
+		icon.offset_bottom = -u * 0.6
+		button.add_child(icon)
+	style_steel_button(button, accent, u, primary)
+	footer.add_child(button)
+	return button
+
+## Saum, Grund und Schrift eines Stahl-Knopfs - auch zum Umfärben (Sperre).
+## primary: Saum voll und breiter, der Grund trägt einen Hauch des Akzents.
+static func style_steel_button(button: Button, accent: Color, u: float, primary := false) -> void:
+	var icon := button.get_node_or_null("Glyph") as HubGlyph
+	var side := u * 2.4 if icon != null else 0.0
+	var base := STEEL_BG.lerp(Color(accent.r * 0.35, accent.g * 0.35, accent.b * 0.35), 0.35) 		if primary else STEEL_BG
 	for mode: String in ["normal", "hover", "pressed", "disabled"]:
 		var box := StyleBoxFlat.new()
-		box.bg_color = STEEL_BG.lightened(0.12) if mode == "hover" else (STEEL_BG.darkened(0.3) if mode == "pressed" else STEEL_BG)
-		box.border_color = Color(accent, 0.9 if mode == "hover" else 0.45)
-		box.set_border_width_all(maxi(1, int(u * 0.18)))
+		box.bg_color = base.lightened(0.12) if mode == "hover" else (base.darkened(0.3) if mode == "pressed" else base)
+		var rim := 1.0 if primary else (0.9 if mode == "hover" else 0.45)
+		box.border_color = Color(accent, rim * (0.35 if mode == "disabled" else 1.0))
+		box.set_border_width_all(maxi(1, int(u * (0.3 if primary else 0.18))))
 		box.set_corner_radius_all(int(u * 0.8))
-		box.content_margin_left = side + u * 2.0
-		box.content_margin_right = u * 1.4
+		box.content_margin_left = (side + u * 2.0) if icon != null else u * 1.6
+		box.content_margin_right = u * 1.4 if icon != null else u * 1.6
 		box.content_margin_top = u * 0.7
 		box.content_margin_bottom = u * 0.7
 		button.add_theme_stylebox_override(mode, box)
 	for key: String in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 		button.add_theme_color_override(key, accent.lightened(0.25))
-	var icon := HubGlyph.new(glyph, accent)
-	icon.name = "Glyph"
-	icon.set_anchors_preset(Control.PRESET_LEFT_WIDE)
-	icon.offset_left = u * 1.0
-	icon.offset_right = u * 1.0 + side
-	icon.offset_top = u * 0.6
-	icon.offset_bottom = -u * 0.6
-	button.add_child(icon)
-	footer.add_child(button)
-	return button
+	button.add_theme_color_override("font_disabled_color", Color(accent.lightened(0.25), 0.35))
+	if icon != null:
+		icon.tint = accent
+		icon.queue_redraw()
 
 ## Baut ein Klapp-Menü (Kind der Hub-Fläche, anfangs verborgen); positioniert
 ## wird es erst beim Öffnen.
@@ -616,7 +630,7 @@ func _pop_suppressed() -> Control:
 			return candidate
 	return null
 
-## Kopfzeile des Laufs: "Block b · Runde r/6" (note hängt an), dazu das Geld.
+## Kopfzeile des Laufs: "Akt a · Runde r/6" (note hängt an), dazu das Geld.
 func set_run_info(round_number: int, money: int, note: String = "") -> void:
 	if not _built:
 		return
@@ -866,6 +880,9 @@ class HubGlyph extends Control:
 	const MENU := "menu"
 	const TOOL := "tool"
 	const SHOP := "shop"
+	const LOCK := "lock"
+	const UNLOCK := "unlock"
+	const CHECK := "check"
 
 	var kind := ""
 	var tint := Color.WHITE
@@ -906,6 +923,14 @@ class HubGlyph extends Control:
 			TOOL:
 				_path([Vector2(0.36, 0.2), Vector2(0.1, 0.5), Vector2(0.36, 0.8)])
 				_path([Vector2(0.64, 0.2), Vector2(0.9, 0.5), Vector2(0.64, 0.8)])
+			LOCK, UNLOCK:
+				_path([Vector2(0.22, 0.48), Vector2(0.78, 0.48), Vector2(0.78, 0.9), Vector2(0.22, 0.9)], true)
+				# Offen steht der Bügel rechts hoch und frei.
+				_path([Vector2(0.34, 0.48), Vector2(0.34, 0.28), Vector2(0.42, 0.14), Vector2(0.58, 0.14),
+					Vector2(0.66, 0.28), Vector2(0.66, 0.48 if kind == LOCK else 0.3)])
+				draw_circle(_p(0.5, 0.68), minf(size.x, size.y) * 0.06, tint)
+			CHECK:
+				_path([Vector2(0.14, 0.52), Vector2(0.4, 0.78), Vector2(0.88, 0.22)])
 			SHOP:
 				_path([Vector2(0.08, 0.2), Vector2(0.24, 0.2), Vector2(0.36, 0.66), Vector2(0.8, 0.66),
 					Vector2(0.9, 0.32), Vector2(0.28, 0.32)])

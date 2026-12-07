@@ -22,6 +22,7 @@ script = ExtResource("1_42muw")
 rows = 5
 columns = 6
 seat_floor = 0.094
+blocked = true
 
 [node name="TrayMesh" type="Node3D" parent="." unique_id=2136847185]
 

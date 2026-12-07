@@ -430,7 +430,7 @@ func luck_station_state() -> Dictionary:
 
 func fumble_hint() -> String:
 	var lines := fumble_readers()
-	var head := "%d in diesem Block." % block_fumbles
+	var head := "%d in diesem Akt." % block_fumbles
 	if lines.is_empty():
 		return head + " Noch liest nichts den Zähler."
 	var nl := String.chr(10)

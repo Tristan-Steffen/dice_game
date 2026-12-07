@@ -72,7 +72,7 @@ const GLASS := Rect2(-0.405, -0.455, 0.81, 0.605)
 const TAG_CENTER := Vector2(0.31, 0.33)
 const TAG_WIDTH := 0.22
 const TAG_BIGGEST := 0.1
-const TAG_COLOR := Color(1.4, 1.16, 0.14)
+const TAG_COLOR := CasinoStyle.MONEY  # Geld ist überall grün
 const TAG_MUTED := Color(0.5, 0.5, 0.58)
 ## Das HOLO-FENSTER im Schieber (Spieler-Wahl 2026-11-18): Mitte -0,03 / 0,314, 0,33 × 0,225 wie
 ## der Schnitt in tools/blender_floppy_export.py (WINDOW). Darunter die Scheibe, darüber das Glas.

@@ -168,8 +168,9 @@ func grip_row(local: Vector3) -> int:
 func bar() -> MeshInstance3D:
 	return _bar
 
+## Die Spalte steht über ihren Würfeln, also in der Block-Teilung.
 func col_z(c: int) -> float:
-	return (float(c) - (float(columns) - 1.0) * 0.5) * PITCH
+	return DiceTrayView.block_column_z(c, columns)
 
 func row_x(r: int) -> float:
 	return ((float(rows) - 1.0) * 0.5 - float(r)) * PITCH
@@ -233,6 +234,8 @@ func _build_frame() -> void:
 			var digit := StationParts.label(self, "Reiter%s" % tag, "",
 				Vector3(row_x(r), FRAME_TOP + WINDOW_RISE + 0.006, side * lamp_z), TAB_DIGIT, OFF)
 			digit.font = DieFaceDisplay.NUMBER_FONT
+			# Links nennt das Schild der Kassette den Block schon groß.
+			digit.visible = side > 0.0
 			digits.append(digit)
 		_lamps.append(parts)
 		_numbers.append(digits)
@@ -248,7 +251,8 @@ func _build_head() -> void:
 	var bar_x := half.x + BAR_FROM + BAR_DEPTH * 0.5
 	var bar_width := (col_z(columns - 1) - col_z(0)) + 1.4
 	_bar = StationParts.box(self, "Lichtleiste", Vector3(BAR_DEPTH, BAR_HEIGHT, bar_width),
-		Vector3(bar_x, FRAME_TOP + 0.004 + BAR_HEIGHT * 0.5, 0.0), _mat["bar_idle"])
+		Vector3(bar_x, FRAME_TOP + 0.004 + BAR_HEIGHT * 0.5, (col_z(0) + col_z(columns - 1)) * 0.5),
+		_mat["bar_idle"])
 	var y := FRAME_TOP + 0.004 + BAR_HEIGHT + 0.006
 	for c in columns:
 		var holder := Node3D.new()

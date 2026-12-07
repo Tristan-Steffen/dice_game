@@ -8,6 +8,11 @@ extends Node3D
 @export var rows: int = 5
 @export var columns: int = 6
 const SPACING := Vector2(2.94, 2.94)
+## In BLÖCKEN (der Vorrat, Spieler-Wahl „A · Kassette“ 2026-12-07): die sechs Würfel einer Reihe
+## rücken auf BLOCK_PITCH zusammen und um BLOCK_SHIFT nach Bild-rechts, links bleibt das
+## Nummernschild frei. Der Grundriß (field_offset) bleibt das SPACING-Raster.
+const BLOCK_PITCH := 2.4
+const BLOCK_SHIFT := 1.54
 const DIE_SCALE := 0.96  # gemeinsame Würfelgröße (Tray + Grube)
 ## Schwebehöhe der Würfel-MITTE über der Tischfläche für schwebende Würfel
 ## (FloatingDie) - hoch genug, dass der Emitter darunter sichtbar bleibt.
@@ -20,6 +25,8 @@ const YAW_REST := -PI / 2.0
 ## keine Lichtlache; die Würfelmitte ruht auf seat_floor plus halber Kante.
 ## Höhe der Sitzfläche über der Tray-Fläche (das Bett der Fassung).
 @export var seat_floor := 0.0
+## Die Würfel stehen in Blöcken (siehe BLOCK_PITCH).
+@export var blocked := false
 
 ## Die Farbe der Sitze (Zustand DA des Ladestreifens).
 @export var tray_color: Color = Color(0.15, 0.35, 0.75)
@@ -70,10 +77,20 @@ func rest_height() -> float:
 ## Der Sitz eines Platzes im Raster (tray-lokal, y = Tischfläche). Die EINE
 ## Rasterrechnung: Aufbau und Fahrplan lesen sie, statt sie nachzurechnen.
 func slot_offset(index: int) -> Vector3:
+	if not blocked:
+		return field_offset(index)
+	return Vector3(field_offset(index).x, 0.0, block_column_z(index % columns, columns))
+
+## Der Platz im GRUNDRISS-Raster: an ihm messen Loch und Werkstatt, nie an den Würfeln.
+func field_offset(index: int) -> Vector3:
 	var line := index / columns
 	var pos_in_line := index % columns
 	return Vector3(((rows - 1) / 2.0 - line) * SPACING.x, 0.0,
 		(pos_in_line - (columns - 1) / 2.0) * SPACING.y)
+
+## Die z-Mitte der Spalte c in Blöcken (tray-lokal).
+static func block_column_z(c: int, column_count: int) -> float:
+	return BLOCK_SHIFT + (float(c) - float(column_count - 1) * 0.5) * BLOCK_PITCH
 
 ## Und seine HEIMAT in der Welt - gerechnet, nie am Körper gemessen: wer gerade
 ## fährt, steht woanders. floating = die Ruhehöhe der Würfelmitte statt der Fläche.

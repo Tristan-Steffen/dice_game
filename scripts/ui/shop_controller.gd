@@ -50,9 +50,13 @@ const NEON_GREEN := Color("#50fa7b")
 const NEON_TEXT := Color(1.35, 1.35, 1.3)
 const NEON_MUTED := Color(0.75, 0.78, 0.9)
 
-## FESTE PROPORTIONEN: Charm-Band und Fuß stehen in u, die Paket-Fläche mißt ihr
-## größtes Paket. Den Rest nimmt das Auskunfts-Band.
+## FESTE PROPORTIONEN: Kopf, Charm-Band und Fuß stehen in u, die Paket-Fläche mißt
+## ihr größtes Paket. Der Rest verteilt sich als Luft zwischen die Regale.
 const BAND_CHARM_UNITS := 26.0
+## Die Kopfzeile in Hub-Art (Titel, Block und Runde, Sperre, Geld, Energie).
+const HEADER_UNITS := 6.0
+## Luft über den Projektoren: dort steigen ihre Hologramme, ohne die Überschrift zu decken.
+const HOLO_CLEAR_UNITS := 6.0
 ## Der Fuß trägt die höchsten Knöpfe der Seite (gemessen: die Blätter-Pfeile mit
 ## ihrem Grad 3,2 u brauchen 5,9 u) - die Zahl steht bewußt darüber, sonst
 ## bestimmten die Knöpfe die Bandhöhe.
@@ -64,7 +68,7 @@ const COLUMNS := 3
 const COLUMN_GAP := 2.0
 ## Die Paket-Fläche: zwei Reihen auf dem Raster, Fuge dazwischen in u.
 const PACK_ROWS := 2
-const PACK_ROW_GAP := 0.6
+const PACK_ROW_GAP := 2.4
 
 ## Der STELLPLATZ eines Pakets: der liegende Kartengrundriß im EINEN Anzeigemaß
 ## (PackDrawerView.CASSETTE_SCALE) plus Stellluft, mindestens so tief wie die
@@ -76,7 +80,17 @@ const PLACE_MIN_HEIGHT := 8.0
 const CASE_ROOM := 1.06
 
 ## Mindesthöhe des AUSKUNFTS-BANDES unter der Paket-Fläche (u).
-const VITRINE_FOOTER_UNITS := 6.5
+const VITRINE_FOOTER_UNITS := 4.0
+## Die PLATTE eines Paket-Platzes: Saum um Kopf und Stellplatz (u), Lichtkante unten.
+const PLATE_SIDE := 2.6
+const PLATE_TOP := 0.9
+const PLATE_BOTTOM := 1.2
+const PLATE_EDGE := 0.45
+## Kleinster Grad, auf den ein langer Paketname schrumpft (u).
+const WARE_NAME_MIN := 1.5
+## Schriftgrade der Fußzeile (u): Fertig spricht eine Spur lauter.
+const FOOT_FONT := 2.4
+const DONE_FONT := 2.8
 const FOOTER_MARGIN := 2.0
 const FOOTER_STEPS := [2.0, 1.8, 1.6, 1.4, 1.25, 1.1]
 const FLIP_DURATION := 0.25
@@ -99,6 +113,8 @@ var run: GameRun:
 			run.charms_changed.disconnect(_on_run_charms_changed)
 		if run != null and run.packs_changed.is_connected(_on_run_packs_changed):
 			run.packs_changed.disconnect(_on_run_packs_changed)
+		if run != null and run.energy_changed.is_connected(_on_run_energy_changed):
+			run.energy_changed.disconnect(_on_run_energy_changed)
 		run = value
 		# Ein frischer Lauf bekommt einen frischen Laden - auch ohne Sperre.
 		sortiment_locked = false
@@ -110,12 +126,15 @@ var run: GameRun:
 			run.money_changed.connect(_on_run_money_changed)
 			run.charms_changed.connect(_on_run_charms_changed)
 			run.packs_changed.connect(_on_run_packs_changed)
+			run.energy_changed.connect(_on_run_energy_changed)
 
 ## Breiteneinheit (size.x / 100), in _build_layout gesetzt.
 var u := 8.0
 
 ## Gerüst-Referenzen (je open() frisch gebaut).
 var money_label: Label
+var energy_label: Label
+var round_label: Label
 var content_root: VBoxContainer  # das CHARM-Regal (die Pakete liegen körperlich auf dem Tisch)
 ## Die Bet-Notiz im AUSKUNFTS-BAND - ohne Meldung unsichtbar.
 var net_footer: LexikonText
@@ -136,6 +155,7 @@ var _pack_band: VBoxContainer
 var pack_rows: Array[Control] = []
 ## Je Platz (Index = Platz): Stellplatz, Name und Preis darüber, Auskunft darunter.
 var _place_pads: Array[Panel] = []
+var _place_plates: Array[Panel] = []
 var _place_names: Array[Label] = []
 var _place_prices: Array[Label] = []
 ## Eine eben gebaute Fläche hat noch KEIN Rechteck - erst das Sortieren ihres Bandes
@@ -264,28 +284,14 @@ func _build_layout() -> void:
 	root.add_theme_constant_override("separation", int(u * 1.2))
 	margin.add_child(root)
 
-	# Kopfzeile: links der Titel, rechts Sperre und Geld. Überhelle Farben blühen
-	# im HDR-Display (use_hdr_2d).
-	var header := HBoxContainer.new()
-	header.name = "Header"
-	header.add_theme_constant_override("separation", int(u * 2.0))
-	root.add_child(header)
-	var title := CasinoStyle.label("S H O P", u * 4.5, Color(1.5, 0.72, 1.2))
-	header.add_child(title)
-	var title_rail := CasinoStyle.rail(NEON_MAGENTA, u)
-	title_rail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title_rail.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	header.add_child(title_rail)
-	lock_button = _neon_button("", NEON_CYAN, u * 2.4, Vector2(u * 22.0, u * 4.6))
-	lock_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	lock_button.pressed.connect(_on_lock_pressed)
-	header.add_child(lock_button)
-	money_label = CasinoStyle.label("$0", u * 4.0, Color(1.5, 1.24, 0.15))
-	header.add_child(money_label)
+	_build_header(root)
 
 	# Nebenwetten-Ergebnis der letzten Runde (einmalig, dann verbraucht).
 	bet_notice = pending_bet_notice
 	pending_bet_notice = ""
+
+	# Die Luft zwischen den Regalen wächst mit der Seite, die Regale nie.
+	root.add_child(_band_spacer("AirTop"))
 
 	# Regal 1: CHARMS - digitale Ware, je Doppelseite neu bebaut (_rebuild_content).
 	content_root = VBoxContainer.new()
@@ -295,6 +301,8 @@ func _build_layout() -> void:
 	content_root.custom_minimum_size = Vector2(0.0, charm_band_height())
 	content_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(content_root)
+
+	root.add_child(_band_spacer("AirMiddle"))
 
 	# Regal 2: PAKETE - zwei Reihen zu drei Plätzen, jede Art auf jedem Platz.
 	_pack_band = VBoxContainer.new()
@@ -317,7 +325,7 @@ func _build_layout() -> void:
 	rows.sort_children.connect(func() -> void: _places_fresh = false)
 	root.add_child(_pack_band)
 
-	# Das AUSKUNFTS-BAND nimmt die Resthöhe - die Regale stehen dicht übereinander.
+	# Das AUSKUNFTS-BAND trägt nur das Wett-Ergebnis und teilt sich die Resthöhe.
 	ware_foot = Control.new()
 	ware_foot.name = "WareFoot"
 	ware_foot.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -326,30 +334,94 @@ func _build_layout() -> void:
 	root.add_child(ware_foot)
 	_build_net_footer()
 
+	_build_footer(root)
+	_refresh_lock_button()
+
+## Ein Luftband, das sich die Resthöhe mit den anderen teilt.
+func _band_spacer(node_name: String) -> Control:
+	var spacer := Control.new()
+	spacer.name = node_name
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	return spacer
+
+## Kopfzeile wie am Hub: Titel, Block und Runde, Sperre, Geld grün, Energie mit Blitz.
+## Überhelle Farben blühen im HDR-Display (use_hdr_2d).
+func _build_header(root: Control) -> void:
+	var header := HBoxContainer.new()
+	header.name = "Header"
+	header.add_theme_constant_override("separation", int(u * 1.4))
+	header.custom_minimum_size = Vector2(0.0, u * HEADER_UNITS)
+	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(header)
+	var title := CasinoStyle.label(_spaced("LADEN"), u * 3.6, Color(1.5, 0.72, 1.2))
+	title.name = "Title"
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	header.add_child(title)
+	round_label = CasinoStyle.label(_round_text(), u * 2.6, CasinoStyle.DEAL_TEXT)
+	round_label.name = "RoundLabel"
+	round_label.clip_text = true
+	round_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	round_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	header.add_child(round_label)
+	lock_button = HubView.make_steel_button(header, "LockButton", "", HubView.HubGlyph.UNLOCK, u)
+	lock_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	lock_button.pressed.connect(_on_lock_pressed)
+	money_label = CasinoStyle.label("$0", u * 4.0, CasinoStyle.MONEY, HORIZONTAL_ALIGNMENT_RIGHT)
+	money_label.name = "MoneyLabel"
+	money_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	header.add_child(money_label)
+	var bolt := HubView.HubGlyph.new(HubView.HubGlyph.BOLT, HubView.ENERGY_COLOR)
+	bolt.name = "EnergyBolt"
+	bolt.custom_minimum_size = Vector2(u * 2.4, u * 4.0)
+	bolt.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	header.add_child(bolt)
+	energy_label = CasinoStyle.label("0/0", u * 4.0, HubView.ENERGY_COLOR, HORIZONTAL_ALIGNMENT_RIGHT)
+	energy_label.name = "EnergyLabel"
+	energy_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	header.add_child(energy_label)
+	_refresh_energy()
+	var rail := CasinoStyle.rail(NEON_MAGENTA, u)
+	rail.name = "HeaderRail"
+	rail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	root.add_child(rail)
+
+func _round_text() -> String:
+	return HubView.header_text(run.round_number) if run != null else ""
+
+func _refresh_energy() -> void:
+	if energy_label != null and is_instance_valid(energy_label) and run != null:
+		energy_label.text = "%d/%d" % [run.energy, run.energy_cap()]
+
+func _on_run_energy_changed(_value: int) -> void:
+	_refresh_energy()
+
+## Fußzeile in Stahl wie am Hub: Blättern links, Fertig rechts in Gold.
+func _build_footer(root: Control) -> void:
 	var footer := HBoxContainer.new()
 	footer.name = "Footer"
 	footer.add_theme_constant_override("separation", int(u * 1.5))
 	footer.custom_minimum_size = Vector2(0.0, u * BAND_FOOTER_UNITS)
 	root.add_child(footer)
-	page_back_button = _neon_button("‹", NEON_CYAN, u * 3.2, Vector2(u * 7.0, u * 5.0))
+	page_back_button = HubView.make_steel_button(footer, "PageBack", "‹ Zurück", "", u,
+		HubView.STEEL, FOOT_FONT)
+	page_back_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	page_back_button.pressed.connect(_on_page_back_pressed)
-	footer.add_child(page_back_button)
-	page_label = CasinoStyle.label("Seite 1", u * 2.8, NEON_MUTED)
+	page_label = CasinoStyle.label("Seite 1", u * FOOT_FONT, NEON_MUTED)
 	page_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	footer.add_child(page_label)
-	page_next_button = _neon_button("›", NEON_CYAN, u * 3.2, Vector2(u * 12.0, u * 5.0))
+	page_next_button = HubView.make_steel_button(footer, "PageNext", "›", "", u, NEON_CYAN, FOOT_FONT)
+	page_next_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	page_next_button.pressed.connect(_on_page_next_pressed)
-	footer.add_child(page_next_button)
 	var footer_spacer := Control.new()
 	footer_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	footer_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	footer.add_child(footer_spacer)
-	# Fertig ist die primäre Aktion der Seite - und ihr EINZIGER gefüllter Knopf.
-	done_button = _neon_button("Fertig", NEON_GOLD, u * 3.0, Vector2(u * 18.0, u * 5.0))
-	CasinoStyle.style_primary_button(done_button, NEON_GOLD, u)
+	# Fertig ist die primäre Aktion der Seite - der EINZIGE Knopf mit vollem Gold-Saum.
+	done_button = HubView.make_steel_button(footer, "DoneButton", "Fertig", HubView.HubGlyph.CHECK, u,
+		NEON_GOLD, DONE_FONT, true)
+	done_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	done_button.pressed.connect(_on_done_pressed)
-	footer.add_child(done_button)
-	_refresh_lock_button()
 
 # --- Das SPALTENRASTER ----------------------------------------------------------
 
@@ -414,10 +486,16 @@ func place_pad_size() -> Vector2:
 	return Vector2(maxf(u * PLACE_MIN_WIDTH, card.x),
 		maxf(maxf(u * PLACE_MIN_HEIGHT, card.y), dice_case_across_px * CASE_ROOM))
 
-## Ein ganzer Platz: Name und Preis, der Stellplatz, die Auskunft darunter.
+## Ein ganzer Platz: die Platte um Name, Preis und Stellplatz.
 func _place_seat_size() -> Vector2:
-	return Vector2(column_width(), _place_head_height() + place_pad_size().y
-		+ u * WARE_PRICE_GAP)
+	return Vector2(column_width(), u * PLATE_TOP + _place_head_height() + place_pad_size().y
+		+ u * PLATE_BOTTOM)
+
+## Die Platte im Platz (lokal): so breit wie der Stellplatz plus Saum, nie breiter als die Spalte.
+func _plate_rect() -> Rect2:
+	var whole := _place_seat_size()
+	var width := minf(place_pad_size().x + u * PLATE_SIDE * 2.0, whole.x)
+	return Rect2((whole.x - width) * 0.5, 0.0, width, whole.y)
 
 func _price_height() -> float:
 	return ThemeDB.fallback_font.get_height(maxi(8, int(u * WARE_PRICE_FONT)))
@@ -432,6 +510,7 @@ func _place_head_height() -> float:
 
 func _fill_places() -> void:
 	_place_pads.clear()
+	_place_plates.clear()
 	_place_names.clear()
 	_place_prices.clear()
 	for seat in place_count():
@@ -461,11 +540,13 @@ func rebuild_places() -> void:
 	_refresh_ware_prices()
 
 ## Ein Platz: der leere KNOPF fängt Klick und Zeiger über die ganze Spalte; gezeichnet
-## wird der flache Stellplatz, darüber Name und Preis.
+## wird die PLATTE, darin oben Name und Preis, darunter der Stellplatz.
 func _place_seat(seat: int) -> Button:
 	var pad_size := place_pad_size()
 	var whole := _place_seat_size()
+	var plate_rect := _plate_rect()
 	var gap := u * WARE_PRICE_GAP
+	var top := u * PLATE_TOP
 	var button := Button.new()
 	button.name = "PackSeat"
 	button.focus_mode = Control.FOCUS_NONE
@@ -473,23 +554,32 @@ func _place_seat(seat: int) -> Button:
 	for state in ["normal", "hover", "pressed", "disabled", "focus"]:
 		button.add_theme_stylebox_override(state, StyleBoxEmpty.new())
 	_center_in_place(button, whole.x, whole.y)
+	var plate := Panel.new()
+	plate.name = "Plate"
+	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	plate.position = plate_rect.position
+	plate.size = plate_rect.size
+	plate.add_theme_stylebox_override("panel", plate_box(NEON_CYAN, false, u))
+	button.add_child(plate)
+	_place_plates.append(plate)
 	var name_label := CasinoStyle.label("", u * WARE_SOUL_FONT, NEON_TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	name_label.name = "Name"
 	name_label.clip_text = true
 	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	name_label.size = Vector2(whole.x, _name_height())
+	name_label.position = Vector2(plate_rect.position.x, top)
+	name_label.size = Vector2(plate_rect.size.x, _name_height())
 	button.add_child(name_label)
 	_place_names.append(name_label)
 	var tag := CasinoStyle.label("", u * WARE_PRICE_FONT, CasinoStyle.MONEY, HORIZONTAL_ALIGNMENT_CENTER)
 	tag.name = "Price"
-	tag.position = Vector2(0.0, _name_height() + gap * 0.5)
-	tag.size = Vector2(whole.x, _price_height())
+	tag.position = Vector2(plate_rect.position.x, top + _name_height() + gap * 0.5)
+	tag.size = Vector2(plate_rect.size.x, _price_height())
 	button.add_child(tag)
 	_place_prices.append(tag)
 	var pad := Panel.new()
 	pad.name = "Pad"
 	pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pad.position = Vector2((whole.x - pad_size.x) * 0.5, _place_head_height())
+	pad.position = Vector2((whole.x - pad_size.x) * 0.5, top + _place_head_height())
 	pad.size = pad_size
 	pad.add_theme_stylebox_override("panel", _place_box())
 	button.add_child(pad)
@@ -499,13 +589,25 @@ func _place_seat(seat: int) -> Button:
 	button.set_meta(&"sfx_silent", true)  # der Kauf klingt selbst
 	return button
 
-## Der Stellplatz ist eine flache Marke im Paket-Grundriß - ein Paket liegt darauf.
+## Die PLATTE eines Platzes: versenkter Grund, Saum in der Farbe der Ware, unten ihre
+## Lichtkante. Leer bleibt nur ein schwacher Umriß. Rein und prüfbar.
+static func plate_box(tint: Color, lit: bool, unit: float) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color("#0a0918d9") if lit else Color("#0a091866")
+	var rim := tint.clamp()
+	box.border_color = Color(rim, 0.5 if lit else 0.12)
+	box.set_border_width_all(maxi(1, int(unit * 0.16)))
+	box.border_width_bottom = maxi(2, int(unit * PLATE_EDGE)) if lit else maxi(1, int(unit * 0.16))
+	box.set_corner_radius_all(int(unit * 1.0))
+	return box
+
+## Der Stellplatz ist eine flache Mulde in der Platte - ein Paket liegt darauf.
 func _place_box() -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
-	box.bg_color = Color("#0b0a1ce6")
-	box.border_color = Color(NEON_CYAN.r, NEON_CYAN.g, NEON_CYAN.b, 0.3)
-	box.set_border_width_all(maxi(1, int(u * 0.18)))
-	box.set_corner_radius_all(int(u * 0.8))
+	box.bg_color = Color("#05040ecc")
+	box.border_color = Color(NEON_CYAN.r, NEON_CYAN.g, NEON_CYAN.b, 0.14)
+	box.set_border_width_all(maxi(1, int(u * 0.12)))
+	box.set_corner_radius_all(int(u * 0.6))
 	return box
 
 ## STEHT die Fläche wirklich? Eine eben gebaute hat bis zum nächsten Sortieren
@@ -617,6 +719,15 @@ static func ware_tint(item: Object) -> Color:
 		return PackDrawerView.pack_tint(item as Pack)
 	return NEON_TEXT
 
+## Der Grad, in dem der Name ungeschnitten auf die Platte paßt.
+func _name_font(label: Label) -> int:
+	var font := label.get_theme_font("font")
+	var px := maxi(8, int(u * WARE_SOUL_FONT))
+	var smallest := maxi(8, int(u * WARE_NAME_MIN))
+	while font != null and px > smallest 			and font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > label.size.x - u:
+		px -= 1
+	return px
+
 ## Der Name je Platz - ein verkaufter Platz schweigt.
 func _refresh_place_labels() -> void:
 	for seat in _place_names.size():
@@ -625,7 +736,11 @@ func _refresh_place_labels() -> void:
 		if not is_instance_valid(name_label):
 			continue
 		name_label.text = "" if pack == null else String(pack.get("display_name"))
+		name_label.add_theme_font_size_override("font_size", _name_font(name_label))
 		name_label.modulate = NEON_TEXT if pack == null else ware_tint(pack)
+		if seat < _place_plates.size() and is_instance_valid(_place_plates[seat]):
+			_place_plates[seat].add_theme_stylebox_override("panel",
+				plate_box(NEON_CYAN if pack == null else ware_tint(pack), pack != null, u))
 
 ## Der Ton einer Seelen-Zeile: das Kantenglühen der Essenz selbst. Ein dunkler Ton
 ## (Vakuum glüht schwarz) wird auf ein lesbares Maß gehoben.
@@ -734,12 +849,12 @@ func _on_lock_pressed() -> void:
 func _refresh_lock_button() -> void:
 	if lock_button == null or not is_instance_valid(lock_button):
 		return
-	var accent := NEON_GOLD if sortiment_locked else NEON_CYAN
-	lock_button.text = "🔒 Sperre lösen" if sortiment_locked else "🔓 Sortiment sperren"
-	lock_button.add_theme_stylebox_override("normal", _button_box(Color("#221e46cc"), accent))
-	lock_button.add_theme_stylebox_override("focus", _button_box(Color("#221e46cc"), accent))
-	lock_button.add_theme_stylebox_override("disabled",
-		_button_box(Color("#1a183666"), Color(accent.r, accent.g, accent.b, 0.25)))
+	var accent := NEON_GOLD if sortiment_locked else HubView.STEEL
+	lock_button.text = "Sperre lösen" if sortiment_locked else "Sortiment sperren"
+	var glyph := lock_button.get_node_or_null("Glyph") as HubView.HubGlyph
+	if glyph != null:
+		glyph.kind = HubView.HubGlyph.LOCK if sortiment_locked else HubView.HubGlyph.UNLOCK
+	HubView.style_steel_button(lock_button, accent, u)
 
 ## Zurückblättern ist immer gratis.
 func _on_page_back_pressed() -> void:
@@ -806,6 +921,11 @@ func _rebuild_content(spread: ShopStock.Spread) -> void:
 	_clear_pages()
 
 	content_root.add_child(_heading_row("CHARMS"))
+	var holo_air := Control.new()
+	holo_air.name = "HoloAir"
+	holo_air.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holo_air.custom_minimum_size = Vector2(0.0, u * HOLO_CLEAR_UNITS)
+	content_root.add_child(holo_air)
 	var charm_row := _shelf_row("CharmShelf", _charm_card_height())
 	content_root.add_child(charm_row)
 	var podest_index := 0 if run.shop_rarity_tier() >= 1 else -1
@@ -836,10 +956,10 @@ const PAGE_MARGIN := 3.0
 
 ## Das Preisschild AN der Ware: klein - kleiner als der Karten-Preis der Charms,
 ## damit die Hierarchie Charm-Karte > Ware bleibt.
-const WARE_PRICE_FONT := 1.7
+const WARE_PRICE_FONT := 2.2
 const WARE_PRICE_GAP := 0.6
 ## Die Namens-Zeile unter einem Würfel: eine Spur kleiner als der Preis.
-const WARE_SOUL_FONT := 1.6
+const WARE_SOUL_FONT := 2.0
 ## Ab welcher Helligkeit ein Essenz-Glühen als Schriftfarbe taugt, und wie weit
 ## ein dunkleres zum Weiß gezogen wird (Vakuum glüht schwarz).
 const SOUL_MIN_LUMINANCE := 0.45
@@ -869,8 +989,8 @@ func _charm_card_width() -> float:
 
 ## Das Charm-Band: so hoch wie Titel und Karte - mindestens BAND_CHARM_UNITS.
 func charm_band_height() -> float:
-	return maxf(u * BAND_CHARM_UNITS,
-		_heading_height() + u * ZONE_SEPARATION + _charm_card_height())
+	return maxf(u * BAND_CHARM_UNITS, _heading_height() + u * HOLO_CLEAR_UNITS
+		+ u * ZONE_SEPARATION * 2.0 + _charm_card_height())
 
 ## Regal-Titel: Akzent-Raute, gesperrter Titel, auslaufende Lichtschiene - für
 ## alle drei Regale derselbe Stil.
@@ -987,8 +1107,6 @@ func _keyword_hint_card(px: int) -> HintCard:
 	return _keyword_hint
 
 
-# --- Neon-Bausteine --------------------------------------------------------------
-
 # --- Die Preiszeile ------------------------------------------------------------
 
 ## Preiszeile und ihre Farbe - reine Funktionen, damit die Entscheidung
@@ -998,28 +1116,6 @@ static func price_text(price: int) -> String:
 
 static func price_tint(price: int, money: int) -> Color:
 	return CasinoStyle.MONEY if money >= price else CasinoStyle.RED
-
-## Knopf im Display-Neon-Stil: dunkler Grund, Rahmen in der Rubriken-Farbe;
-## Hover/Druck wechseln auf Gold, deaktiviert dimmt ab.
-func _neon_button(text: String, accent: Color, font_size: float, min_size: Vector2 = Vector2.ZERO) -> Button:
-	var button := Button.new()
-	button.text = text
-	button.focus_mode = Control.FOCUS_NONE
-	button.custom_minimum_size = min_size
-	button.add_theme_font_size_override("font_size", maxi(8, int(font_size)))
-	button.add_theme_color_override("font_color", NEON_TEXT)
-	button.add_theme_color_override("font_hover_color", NEON_GOLD)
-	button.add_theme_color_override("font_pressed_color", NEON_GOLD)
-	button.add_theme_color_override("font_disabled_color", Color(NEON_MUTED.r, NEON_MUTED.g, NEON_MUTED.b, 0.45))
-	button.add_theme_stylebox_override("normal", _button_box(Color("#221e46cc"), accent))
-	button.add_theme_stylebox_override("hover", _button_box(Color("#2c2757dd"), NEON_GOLD))
-	button.add_theme_stylebox_override("pressed", _button_box(Color("#3a2f66"), NEON_GOLD))
-	button.add_theme_stylebox_override("focus", _button_box(Color("#221e46cc"), accent))
-	button.add_theme_stylebox_override("disabled", _button_box(Color("#1a183666"), Color(accent.r, accent.g, accent.b, 0.25)))
-	return button
-
-func _button_box(bg: Color, border: Color) -> StyleBoxFlat:
-	return CasinoStyle.flat_box(bg, border, u * 0.22, u * 0.9, u * 0.8)
 
 # --- Käufe ----------------------------------------------------------------------
 
@@ -1056,10 +1152,10 @@ func _refresh_afford_state() -> void:
 		page_back_button.disabled = current_spread_index == 0
 	if page_next_button != null and is_instance_valid(page_next_button):
 		if _next_flip_is_new():
-			page_next_button.text = "$%d ›" % _next_flip_fee()
+			page_next_button.text = "Neue Seite · $%d ›" % _next_flip_fee()
 			page_next_button.disabled = money < _next_flip_fee() or run.shop_closed()
 		else:
-			page_next_button.text = "›"
+			page_next_button.text = "Weiter ›"
 			page_next_button.disabled = false
 	_refresh_ware_prices()
 

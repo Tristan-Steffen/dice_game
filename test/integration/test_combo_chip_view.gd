@@ -47,6 +47,23 @@ func test_die_ansage_faellt_zurueck() -> void:
 	assert_eq(_state(chip).text, "")
 	assert_eq(chip.option(), ComboChipView.Option.OFF)
 
+func test_eine_liegende_punktzahl_steht_gross_und_der_grundwert_gedimmt() -> void:
+	var chip := _chip()
+	var points := chip.find_child("ScreenLabels", true, false).get_children()[1] as Label3D
+	var still := points.pixel_size
+	chip.set_option(ComboChipView.Option.POSSIBLE, 132)
+	assert_true(chip.live_score())
+	assert_gt(_state(chip).pixel_size, points.pixel_size, "die liegende Zahl ist die größte")
+	assert_lt(points.pixel_size, still, "der Grundwert tritt zurück")
+	assert_lt(points.modulate.a, 1.0)
+
+func test_ein_unmoeglicher_chip_verblasst() -> void:
+	var chip := _chip()
+	chip.set_option(ComboChipView.Option.IMPOSSIBLE)
+	var name := chip.find_child("ScreenLabels", true, false).get_children()[0] as Label3D
+	assert_lt(name.modulate.a, 1.0)
+	assert_eq(_state(chip).text, "")
+
 func test_die_drei_zustaende_haben_drei_farben() -> void:
 	var colors := ComboChipView.OPTION_COLORS
 	assert_ne(colors[ComboChipView.Option.POSSIBLE], colors[ComboChipView.Option.BEST])

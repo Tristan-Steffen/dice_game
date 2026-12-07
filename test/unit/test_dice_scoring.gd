@@ -253,7 +253,7 @@ func test_last_digit_forms_a_straight():
 	assert_eq(DiceScoring.best_hand(_d([11, 12, 13, 14, 15, 22]))["key"], "small_straight")
 
 func test_last_digit_holds_for_arbitrarily_large_faces():
-	# Beliebig große Seiten: 1/11/51/1991/31 enden alle auf 1 -> 5 of a Kind,
+	# Beliebig große Seiten: 1/11/51/1991/31 enden alle auf 1 -> Fünferpasch,
 	# und 1-2-3-44-15-26 deckt die Ziffern 1-6 -> Große Straße.
 	assert_eq(DiceScoring.best_hand(_d([1, 11, 51, 1991, 31]))["key"], "five_kind")
 	assert_eq(DiceScoring.best_hand(_d([1, 2, 3, 44, 15, 26]))["key"], "large_straight")

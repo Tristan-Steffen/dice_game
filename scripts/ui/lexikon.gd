@@ -110,7 +110,7 @@ const SUMMARIES := {
 	QUOTA: "Die Punktzahl, die eine Runde besteht.",
 	UEBERLADUNG: "Jede volle Stufe über dem Blind bringt bei der Auszahlung ⚡.",
 	FUMBLE: "Ein Wurf ohne bessere Kombination: die Hand verfällt.",
-	STRESSTEST: "Die letzte Runde jedes Blocks, unter einer Boss-Kondition.",
+	STRESSTEST: "Die letzte Runde jedes Akts, unter einer Boss-Kondition.",
 	VERTRAG: "Ein Angebot des Hauses: ein Stempel für den Boss-Würfel, Bonus- und Malusklauseln.",
 	NEBENWETTE: "Ein Einsatz auf eine Bedingung dieser Runde.",
 	MAGAZIN: "Die Grube der Werkstatt, in der deine Karten liegen.",
@@ -297,7 +297,7 @@ static func _build_concepts() -> void:
 		"Die gewertete Hand eines Wurfs: Pasch, Straße, Full House und Verwandte. Was physisch liegt, gewinnt - die höchste Kategorie zählt, nie die punktreichste. Jede Kombination steht als Chip auf dem Filz und trägt drei Steckplätze für Module.",
 		CAT_BEGRIFFE)
 	_add(QUOTA, "Blind",
-		"Die Punktzahl, die eine Runde besteht. Er startet bei 225 und wächst je Runde um 15 % im ersten Block, um 20 % im zweiten, 25 % im dritten und so fort; gezeigt wird er abgerundet auf volle 5. Verträge heben oder senken ihn nur in ihrer Runde, jede sechste Runde ist eine Boss-Runde. Was über das Ziel hinausgeht, füllt die Überladungs-Stufen.",
+		"Die Punktzahl, die eine Runde besteht. Er startet bei 225 und wächst je Runde um 15 % im ersten Akt (sechs Runden), um 20 % im zweiten, 25 % im dritten und so fort; gezeigt wird er abgerundet auf volle 5. Verträge heben oder senken ihn nur in ihrer Runde, jede sechste Runde ist eine Boss-Runde. Was über das Ziel hinausgeht, füllt die Überladungs-Stufen.",
 		CAT_BEGRIFFE)
 	_add(UEBERLADUNG, "Überladung",
 		"Die Stufen über dem Blind: jede volle Stufe über dem Rundenziel prägt bei der Auszahlung eine Energie in den Energie-Ring; was nicht mehr in den Speicher passt, verfällt. Der Rahmen fasst fünf Stufen - nur Klauseln bewegen ihn.",
@@ -306,7 +306,7 @@ static func _build_concepts() -> void:
 		"Ein Neuwurf muß eine höhere Kombination bringen - oder eine Kombination mit mehr Punkten, auch eine tiefere. Sonst verfällt die Hand. Jeder echte Fumble zählt im Lauf mit, der Zähler sinkt nie: Charms wie Pechvogel oder Fumble-Rente lesen ihn. Manche Charms und Klauseln federn den ersten Fumble ab - ein verziehener zählt nicht.",
 		CAT_BEGRIFFE)
 	_add(STRESSTEST, "Boss-Runde",
-		"Die letzte Runde jedes Blocks (Runde 6, 12, ...). Statt der üblichen Verträge liegen nur Malus-Konditionen aus - die Wahl ist, WIE gekämpft wird, nicht wofür. Wer besteht, bekommt einen Würfel mit garantierter Essenz.",
+		"Die letzte Runde jedes Akts (Runde 6, 12, ...). Statt der üblichen Verträge liegen nur Malus-Konditionen aus - die Wahl ist, WIE gekämpft wird, nicht wofür. Wer besteht, bekommt einen Würfel mit garantierter Essenz.",
 		CAT_BEGRIFFE)
 	_add(VERTRAG, "Vertrag",
 		"Jede Runde bietet das Haus drei Verträge: Standardvertrag, Risikovertrag, Knebelvertrag - je ein Stempel für den Boss-Würfel und eine Malusklausel derselben Stufe. Dazu kommen Bonusklauseln: der Standardvertrag trägt immer eine, manchmal zwei, der Risikovertrag manchmal eine, der Knebelvertrag keine - je stärker ein Bonus, desto seltener liegt er aus. Die meisten Klauseln gelten nur ihre Runde, Glücks-Klauseln drehen am Glück. Gelegentlich liegt der mittlere Vertrag als Werbegeschenk ohne Malus aus.",

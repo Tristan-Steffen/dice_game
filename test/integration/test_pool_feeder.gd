@@ -353,3 +353,47 @@ func test_a_hard_swap_seats_both_trays() -> void:
 	assert_eq(sled.row_pose(0), Vector2.ZERO)
 	assert_eq(sled.row_pose(2), Vector2.ZERO)
 	assert_false(sled.swapping())
+
+func test_each_block_is_a_tray_lit_in_its_row_state() -> void:
+	var sled := _sled()
+	for r in 10:
+		assert_not_null(sled.lamella(r).get_node_or_null("Kasten"), "Kastenwand je Schale")
+		assert_eq(sled.row_state(r), PoolFeederSled.LEER, "ohne Meldung dunkel")
+	assert_lt(PoolFeederSled.LAMELLA_DEPTH, PoolFeederSled.PITCH - 0.15, "ein Kanal trennt die Schalen")
+	var writes := sled.writes()
+	sled.set_row_states([PoolFeederSled.NAECHSTER, PoolFeederSled.DA, PoolFeederSled.DA, PoolFeederSled.LEER,
+		PoolFeederSled.DA], 0)
+	assert_eq(sled.row_state(0), PoolFeederSled.NAECHSTER)
+	assert_eq(sled.row_state(3), PoolFeederSled.LEER)
+	assert_eq(_albedo(sled.edge(0)), sled.edge_color(PoolFeederSled.NAECHSTER), "die Kante trägt den Block")
+	assert_eq(_albedo(sled.row_floor(1)), sled.floor_color(PoolFeederSled.DA), "der Boden ebenso")
+	assert_eq(sled.writes(), writes, "die Sitze schreibt das nicht")
+	sled.set_row_states([PoolFeederSled.DA], 2)
+	assert_eq(sled.row_state(2), PoolFeederSled.DA, "die Fassungs-Reihe zählt um shift versetzt")
+	assert_eq(sled.row_state(0), PoolFeederSled.LEER)
+	sled.set_muted(true)
+	assert_eq(_albedo(sled.edge(2)), sled.edge_color(PoolFeederSled.LEER), "unter dem Raster dunkel")
+
+func test_the_dice_sit_close_in_their_cassette_and_the_footprint_stays() -> void:
+	var pool := (load("res://scenes/dice_pool_tray.tscn") as PackedScene).instantiate() as DiceTrayView
+	add_child_autofree(pool)
+	assert_true(pool.blocked, "der Vorrat steht in Blöcken")
+	for i in pool.slot_roots.size():
+		assert_almost_eq(pool.slot_offset(i).x, pool.field_offset(i).x, 0.0001, "Reihen bleiben")
+	assert_almost_eq(pool.slot_offset(1).z - pool.slot_offset(0).z, DiceTrayView.BLOCK_PITCH, 0.0001, "dicht")
+	assert_almost_eq(pool.field_offset(1).z - pool.field_offset(0).z, DiceTrayView.SPACING.y, 0.0001,
+		"der Grundriß bleibt das Raster")
+	var sled := _sled()
+	var lamella := sled.lamella(0)
+	var inner := (float(6) * PoolFeederSled.PITCH - PoolFeederSled.LAMELLA_AIR * 2.0) * 0.5 \
+		- PoolFeederSled.BOX_INSET - PoolFeederSled.LIP_WIDTH
+	var last := DiceTrayView.block_column_z(5, 6) + PoolFeederSled.WALL_OUT
+	assert_lt(last, inner, "der letzte Sitz bleibt in der Kassette")
+	assert_gt(DiceTrayView.BLOCK_PITCH - PoolFeederSled.WALL_OUT * 2.0, 0.05,
+		"Luft zwischen zwei Sitzen")
+	var steg := lamella.get_node("Steg") as MeshInstance3D
+	var schild := lamella.get_node("Schild") as MeshInstance3D
+	assert_lt(steg.position.z, DiceTrayView.block_column_z(0, 6) - PoolFeederSled.WALL_OUT, "Steg vor dem ersten Sitz")
+	assert_lt(schild.position.z, steg.position.z, "das Schild links davon")
+	assert_eq(sled.label(0).text, "1", "die Nummer nennt den Block")
+	assert_eq(sled.label(7).text, "", "leere Kassetten tragen keine")

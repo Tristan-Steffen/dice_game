@@ -9,7 +9,7 @@ signal deal_signed(index: int, face: int, cell: int, turns: int)
 const TITLE := "Boss-Würfel"
 const ROTATE_LEFT_TEXT := "◀"
 const ROTATE_RIGHT_TEXT := "▶"
-const SIGN_TEXT := "Wählen"
+const SIGN_TEXT := "Unterschreiben"
 const PICK_HINT := "Wähle einen Deal in der Grube."
 const BOSS_HINT := "Die Boss-Kondition gibt dem Würfel seine Seele."
 const SOUL_TEXT := "Seele: %s"
