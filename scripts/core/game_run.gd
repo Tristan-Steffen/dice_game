@@ -2421,8 +2421,8 @@ func _clause_active(clause_id: String, n: int = -1) -> bool:
 			return true
 	return false
 
-## Wirkende Klauseln als {id, bonus, scope, text} - Grundlage der Marken-Reihen.
-## Der Text kommt fertig mit: so bleibt DealTokenRow ohne GameRun und zeigt
+## Wirkende Klauseln als {id, bonus, scope, text} - Grundlage der Deal-Zeilen am Hub.
+## Der Text kommt fertig mit: so bleibt die Ansicht ohne GameRun und zeigt
 ## trotzdem die Zahlen, die der Winkeladvokat wirklich bucht.
 func active_deal_sides() -> Array[Dictionary]:
 	var sides: Array[Dictionary] = []

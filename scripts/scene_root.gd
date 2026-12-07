@@ -232,10 +232,6 @@ const PIT_NET_HINT_GAP := 0.05
 ## zwischen Grubenwand (+7.6) und der Würfelreihe (X = 0). Links aus der Mitte
 ## gerückt, weil dort die Daten-Ader des Wertungsfensters in die Grube steigt -
 ## auf deren Spur darf keine Marke liegen.
-const PIT_DEAL_RAIL_INSET_X := 5.3   # Streifenmitte (Welt +X)
-const PIT_DEAL_RAIL_HALF_X := 1.3    # halbe Streifenhöhe (Welt-X)
-const PIT_DEAL_RAIL_OFFSET_Z := -7.0 # Streifenmitte (Welt-Z), links der Ader
-const PIT_DEAL_RAIL_HALF_Z := 5.0    # halbe Streifenbreite (Welt-Z)
 ## Die Würfel-Auskunft (DieInfoBand, EINE Zeile) IM Gruben-Screen, zwischen Netz-Feld und Grubenwand.
 const PIT_HINT_INSET_X := 6.95  # Leistenmitte, knapp vor der Grubenwand (-7.6)
 const PIT_HINT_HALF_X := 0.5   # halbe Leistenhöhe (Welt-X)
@@ -1097,14 +1093,6 @@ func _setup_table_screen() -> void:
 	# Energiewände nach (±PIT_HALF um die Grubenmitte, Eckenrundung der Wände).
 	table_screen.place_pit_window(pit_rect, DicePit.CORNER_RADIUS * ppw, true)
 	_setup_chip_frames(pit_rect)
-	# Deal-Marken am oberen Grubenrand - die Spiegelung der Hub-Marken.
-	var rail_cx := DicePit.PIT_CENTER.x + PIT_DEAL_RAIL_INSET_X
-	var rail_cz := DicePit.PIT_CENTER.z + PIT_DEAL_RAIL_OFFSET_Z
-	var rail_a := table_screen.world_to_pixel(Vector3(
-		rail_cx + PIT_DEAL_RAIL_HALF_X, 0.0, rail_cz - PIT_DEAL_RAIL_HALF_Z))
-	var rail_b := table_screen.world_to_pixel(Vector3(
-		rail_cx - PIT_DEAL_RAIL_HALF_X, 0.0, rail_cz + PIT_DEAL_RAIL_HALF_Z))
-	table_screen.place_pit_deal_rail(Rect2(rail_a, Vector2.ZERO).expand(rail_b))
 	# LED-Leiste ERST jetzt verlegen: sie führt um die Grube herum, braucht also
 	# deren endgültiges Rechteck.
 	table_screen.link_hub_to_cluster()
@@ -2538,13 +2526,10 @@ func _run_value_entries() -> Array:
 			"color": colors[HubView.STAT_FUMBLES], "hint": run.fumble_hint()})
 	return entries
 
-## Deal-Marken: was gerade wirkt und wie lange noch - am Hub-Rad UND am oberen
-## Grubenrand. Gespiegelt aus EINER Hand, damit die Wirkung auch dort steht, wo
-## gewürfelt wird; beide Reihen zeigen dieselben Seiten in derselben Grammatik.
+## Die wirkenden Deal-Seiten stehen am Hub (die Marken am Grubenrand sind 2026-12-07 gestorben).
 func _refresh_deal_tokens() -> void:
 	var sides := run.active_deal_sides()
 	table_screen.hub.set_deal_tokens(sides)
-	table_screen.set_pit_deal_tokens(sides)
 
 ## Deal unterschrieben oder abgerechnet: Hub (Marken + Fahrplan) und die offene
 ## Wett-Auslage nachziehen - das Quotenpaket ändert Einsätze mitten in der
@@ -12700,9 +12685,7 @@ func _sync_screen_action_buttons() -> void:
 		# Im Erinnerungs-Modus gehört der Grubenboden der Chronik; nur das
 		# Netz-Feld bleibt, es zeigt die Glieder der Vergangenheit.
 		table_screen.pit_actions_root.visible = false
-		table_screen.pit_deal_rail.visible = false
 		table_screen.pit_info_bar.visible = true
-		table_screen.hide_pit_deal_hint()
 		table_screen.clear_fumble_marks()
 		return
 	# Hier - nicht an den Setz-Stellen -, weil diese Funktion je Frame läuft und damit
@@ -12713,16 +12696,12 @@ func _sync_screen_action_buttons() -> void:
 	table_screen.pit_actions_root.visible = show
 	# Das Würfelnetz-Feld steht dauerhaft neben den Knöpfen (leer ohne Hover).
 	table_screen.pit_info_bar.visible = show
-	# Die Deal-Marken am oberen Rand kommen und gehen mit dem Mobiliar.
-	table_screen.pit_deal_rail.visible = show
 	if choosing:
 		table_screen.set_pit_die_info(null)
 		table_screen.hide_pit_score()
 	if not show:
-		table_screen.hide_pit_deal_hint()
 		table_screen.clear_fumble_marks()  # Nachglühen ist Gruben-Mobiliar
 		return
-	_sync_pit_deal_hint()
 	var interactable := phase == Phase.IDLE and has_rolled_current_hand
 	table_screen.take_action_button.disabled = not interactable or not _hand_scores()
 	# Der erste Wurf braucht einen Block, ein Neuwurf einen ungehaltenen Würfel.
@@ -12757,17 +12736,6 @@ func _die_pixel_side() -> float:
 	var origin := table_screen.world_to_pixel(Vector3.ZERO)
 	var edge := table_screen.world_to_pixel(Vector3(0.0, 0.0, DiceController.DIE_HALF * 2.0))
 	return absf(edge.x - origin.x)
-
-## Hinweis-Karte der Gruben-Marken: dort erreicht die Maus die Marken nicht (der
-## Zeiger liegt auf dem Tisch, nicht im SubViewport) - also je Frame das Pixel
-## prüfen, statt auf mouse_entered zu warten.
-func _sync_pit_deal_hint() -> void:
-	var token := table_screen.pit_deal_token_at(
-		_screen_pixel(get_viewport().get_mouse_position()))
-	if token == null:
-		table_screen.hide_pit_deal_hint()
-	else:
-		table_screen.show_pit_deal_hint(token)
 
 ## Zeigt die Auswahl als Leucht-Podest unter jedem ausgewählten Würfel, je
 ## Gruppe der Kombination in eigener Farbe;
@@ -16015,13 +15983,10 @@ func _on_round_complete() -> void:
 			table_screen.set_round_pulse(false)
 		_show_game_over(hand_total)
 
-## Rundenende: die Marken wischen von Hub UND Grubenrand (die Klauseln laufen mit
-## der Runde ab, die Reihen bauen sich beim Rundenstart leer neu auf).
+## Rundenende: die Deal-Zeilen am Hub wischen (die Klauseln laufen mit der Runde ab).
 func _sweep_deal_tokens() -> void:
 	var hub := table_screen.hub if table_screen != null else null
 	var sweep := hub.sweep_deal_tokens() if hub != null else 0.0
-	if table_screen != null:
-		sweep = maxf(sweep, table_screen.sweep_pit_deal_tokens())
 	if sweep > 0.0:
 		# Etwas länger als der Wisch: ein Neuaufbau würde sonst Marken freigeben,
 		# deren Tween im selben Frame noch endet.
