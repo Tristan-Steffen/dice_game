@@ -306,7 +306,7 @@ static func antimatter() -> Essence:
 		"Augen zählen negativ, dafür Krit ×(Augenzahl).",
 		"Augen negativ, Krit ×Augen", Rarity.LEGENDARY, Color(0.45, 0.2, 0.6)))
 
-## Das ELEMENT-ZEICHEN jeder Seele (Spieler-Wahl 2026-11-26): Kürzel und Ordnungszahl wie im
+## Das ELEMENT-ZEICHEN jeder Seele: Kürzel und Ordnungszahl wie im
 ## Periodensystem. Echte Elemente tragen ihre echte Zahl, Moleküle die Summe ihrer Protonen,
 ## Licht und Leere die 0, alles Erfundene liegt jenseits der Tafel ab 119.
 const SYMBOLS := {

@@ -36,10 +36,6 @@ signal charm_purchasing(index: int)
 const GRADE_STAND := "stand"
 const GRADE_RISE := "rise"
 
-## Was statt eines Preises steht, wenn das Lager zu ist - ein Kauf, der stumm
-## scheitert, wäre schlimmer als eine Zahl weniger. Die lange Fassung trägt die
-## Karte des Hinterzimmers, die kurze das Preisschild eines Platzes.
-const FULL_MARK := "VOLL"
 
 
 ## Gebühr fürs Aufschlagen einer NEUEN Doppelseite: $2, dann $3, $4 ...
@@ -673,7 +669,7 @@ func buy_pack(seat: int) -> void:
 	if pack == null or run == null or _leaving:
 		return
 	var price := pack_prices[seat]
-	if not _buyable(pack, price):
+	if not _buyable(price):
 		purchase_denied.emit()
 		return
 	var refund := 0
@@ -696,12 +692,8 @@ func buy_pack(seat: int) -> void:
 		pack_refunded.emit(place_anchor(seat), refund)
 	_show_spread()
 
-func _buyable(pack: Resource, price: int) -> bool:
-	if run.money < price:
-		return false
-	if pack is Pack:
-		return not run.packs_full()
-	return true
+func _buyable(price: int) -> bool:
+	return run.money >= price
 
 ## Der Preis eines Pakets je Art - dieselbe Quelle für Schild und Kauf.
 func _price_of(pack: Resource) -> int:
@@ -1083,10 +1075,6 @@ func _refresh_ware_prices() -> void:
 		var pack := _shown_pack(seat)
 		if pack == null or run == null:
 			tag.text = ""  # leerer Platz: kein Schild
-			continue
-		if pack is Pack and run.packs_full():
-			tag.text = FULL_MARK
-			tag.modulate = CasinoStyle.RED
 			continue
 		var price := pack_prices[seat]
 		tag.text = price_text(price)

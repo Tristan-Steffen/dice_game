@@ -244,8 +244,7 @@ static func _stroke(from: Vector2, to: Vector2, over := 0.0) -> PackedVector2Arr
 	return PackedVector2Array([from, to + (to - from).normalized() * over])
 
 ## Das Zeichen als normierte Polylinien in SEITEN-Koordinaten (0..1 über die ganze
-## Seite), x nach rechts, y nach UNTEN. Seit den GERITZTEN RUNEN (Spieler-Wahl
-## 2026-11-19) ist jede Figur aus GERADEN Strichen geschnitten, die über ihre Ecken
+## Seite), x nach rechts, y nach UNTEN. Jede Figur ist aus GERADEN Strichen geschnitten, die über ihre Ecken
 ## hinauslaufen dürfen - Stäbe und Zweige statt geschlossener Grundformen. Was sie
 ## trennt, ist die SILHOUETTE, nicht die Farbe: auf einer Material-Seite kann der
 ## Ton der Rune dem der Fläche gleichen. Die Figur läuft HINTER der Ziffer durch.

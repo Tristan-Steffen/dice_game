@@ -253,6 +253,13 @@ drum_view, then the rest alphabetically
 slot_bank_view*, deal_desk_view, side_bet_panel, press_net_view, pack_drawer_view,
 then the rest alphabetically
 
+**Progress:** `data/` and `core/` done 2026-12-07 (history comments trimmed; the
+dead "Magazin full" fizzle path removed from GameRun, SideBet, shop views and
+scene_root; the always-true charm feature gate removed). `pack.gd`, `stamp_net.gd`
+and `series_resolver.gd` were being edited and are not yet looked at. Found, not
+fixed: `GameRun._roll_dice_choice` ignores its `rng` (dice-pack contents use the
+global random state).
+
 **scene_root.gd** (20,492 lines) last, region by region (`#region`): it calls
 everything, so it is the last place left after the other files have been cleaned.
 Work in sections of about 2,000 lines, one commit per section, boot after each one.

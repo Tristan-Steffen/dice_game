@@ -10949,30 +10949,6 @@ func _on_pack_refunded(from_px: Vector2, amount: int) -> void:
 	table_screen.treasure_window.glint()
 	table_screen.treasure_window.flash_entry(rank, chip_color)
 
-## Volles Magazin: eine Prämie ist zu Geld zerfallen, statt still zu verschwinden.
-## Gebucht hat GameRun beim Gewähren (book first, fly afterwards) - hier fährt nur
-## das Geld ins Chip-Tray, in derselben Chip-Grammatik wie jede andere Gutschrift.
-## round_end nimmt die lange Rundenende-Bahn (Charm-Pad -> Tray), sonst die kurze
-## Hub-Bahn. Liefert die Flugzeit.
-func _fly_pack_fizzle(from_px: Vector2, amount: int, round_end := false) -> float:
-	if table_screen == null or amount <= 0:
-		return 0.0
-	var launched := run
-	var rank := _money_rank(amount)
-	var chip_color := ChipStackView.denomination_color(ChipTrayView.VALUES[rank])
-	var trail := _money_trail_color(chip_color)
-	var travel := table_screen.charm_money_comet(from_px, trail, rank) if round_end \
-		else table_screen.shop_refund_comet(from_px, trail, rank)
-	if travel <= 0.0:
-		return 0.0
-	table_screen.spawn_gain_number(from_px, "+%d$" % amount, TableScreen.SIDE_MONEY_COLOR)
-	get_tree().create_timer(travel).timeout.connect(func() -> void:
-		if run != launched or table_screen == null or table_screen.treasure_window == null:
-			return
-		table_screen.treasure_window.glint()
-		table_screen.treasure_window.flash_entry(rank, chip_color))
-	return travel
-
 ## Takt der Würfel-Prämie: das Siegel ploppt auf, steht kurz, dann fährt der Komet.
 const REWARD_POP_TIME := 0.32
 const REWARD_HOLD := 0.7
@@ -16756,9 +16732,6 @@ func _bet_ledger_plan(won: Array[SideBet], factor: float, ids: Array[String],
 				var minted := bet.reward_energy(factor)
 				energy = clampi(minted, 0, room)
 				room -= energy
-		if bet.pays_cards():
-			# Je am vollen Magazin zerfallenem Paket sein Fizzle-Geld.
-			money = bet.awarded_fizzled * GameRun.PACK_FIZZLE_MONEY
 		plan.append({"money": money, "energy": energy})
 	return plan
 
@@ -16938,14 +16911,7 @@ func _play_encore_meteor(index: int, copy: int) -> void:
 	_flash_charm_and_pad(index)
 	var workshop: WorkshopView = table_screen.workshop_window if table_screen != null else null
 	var travel := 0.0
-	if pack == null:
-		# Volles Magazin: der Sonderposten ist zu Geld zerfallen (gebucht am
-		# Rundenabschluss) - vom Pad fährt Geld statt einer Kassette.
-		travel = _fly_pack_fizzle(_charm_trail_source_px([index]),
-			GameRun.PACK_FIZZLE_MONEY, true)
-		# Zerfallenes gehört ehrlich in die Zeile SEINES Charms.
-		_ledger_money("charm_%d" % index, _charm_name(index), GameRun.PACK_FIZZLE_MONEY)
-	elif workshop != null and is_instance_valid(workshop):
+	if pack != null and workshop != null and is_instance_valid(workshop):
 		var tint: Color = PackDrawerView.COLORS.get(Pack.shelf_of(pack), CasinoStyle.GOLD_INTENSE)
 		travel = _fly_pack_to_magazine(workshop, pack.pack_uid,
 			_charm_trail_source_px([index]), tint)
@@ -16987,12 +16953,7 @@ func _play_jewelry_box_meteors(index: int, copy: int) -> void:
 func _fire_jewelry_box_meteor(grant: Dictionary, from_px: Vector2, index := -1) -> float:
 	var workshop: WorkshopView = table_screen.workshop_window if table_screen != null else null
 	var pack: Pack = grant.get("pack")
-	if pack == null:
-		# Volles Magazin: der Fund ist zu Geld zerfallen und fährt als Geld los -
-		# der Betrag gehört ehrlich in die Zeile SEINES Charms.
-		_ledger_money("charm_%d" % index, _charm_name(index), GameRun.PACK_FIZZLE_MONEY)
-		return _fly_pack_fizzle(from_px, GameRun.PACK_FIZZLE_MONEY, true)
-	if workshop == null or not is_instance_valid(workshop):
+	if pack == null or workshop == null or not is_instance_valid(workshop):
 		return 0.0
 	var material := DieMaterial.by_id(String(grant.get("material_id", "")))
 	var tint := material.tint if material != null else CasinoStyle.GOLD
@@ -17156,12 +17117,6 @@ func _fire_charm_pack(pack: Pack, from_px: Vector2, index := -1) -> float:
 	if table_screen == null or table_screen.workshop_window == null:
 		run.grant_pack(pack)  # ohne Display: still buchen, nichts verlieren
 		return 0.0
-	if run.packs_full():
-		# Volles Magazin: das Paket zerfällt zu Geld - erst buchen, dann fliegt es
-		# als Geld ins Chip-Tray statt als Kassette zur Werkbank.
-		run.grant_pack(pack)
-		_ledger_money("charm_%d" % index, _charm_name(index), GameRun.PACK_FIZZLE_MONEY)
-		return _fly_pack_fizzle(from_px, GameRun.PACK_FIZZLE_MONEY, true)
 	var launched := run
 	var workshop := table_screen.workshop_window
 	var tint: Color = PackIconRenderer.COLORS.get(pack.type, TableScreen.SIDE_ENGRAVING_COLOR)
@@ -17175,11 +17130,10 @@ func _fire_charm_pack(pack: Pack, from_px: Vector2, index := -1) -> float:
 		# Gebucht wird bei Ankunft - die Kassette steigt danach durch die Fläche,
 		# statt auf ihrem Platz aufzuploppen.
 		var stashed := run.grant_pack(pack)
-		if stashed != null:
-			_rising_packs[stashed.pack_uid] = true
-			if is_instance_valid(workshop):
-				table_screen.pack_arrival_flash(
-					_pack_arrival_px(workshop, stashed.pack_uid), tint)
+		_rising_packs[stashed.pack_uid] = true
+		if is_instance_valid(workshop):
+			table_screen.pack_arrival_flash(
+				_pack_arrival_px(workshop, stashed.pack_uid), tint)
 		table_screen.celebrate_workshop_delivery(tint))
 	return travel
 

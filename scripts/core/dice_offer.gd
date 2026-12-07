@@ -156,8 +156,7 @@ static func make_die(t: Dictionary, tier: int = 1) -> DieDefinition:
 		var values: Array = t["values"]
 		for i in 6:
 			faces.append(int(values.pick_random()))
-	# Der Laden wächst mit dem Casino. Auf Stufe 1 greift das gar nicht - der
-	# Würfel ist dort Zeichen für Zeichen der von früher.
+	# Der Laden wächst mit dem Casino; Stufe 1 läßt die Vorlage unverändert.
 	var factor := tier_face_factor(tier)
 	if factor > 1.0:
 		for i in faces.size():

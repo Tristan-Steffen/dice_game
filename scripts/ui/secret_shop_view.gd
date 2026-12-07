@@ -189,9 +189,7 @@ static func blocked_tag(kind: String) -> String:
 			return "SPEICHER VOLL"
 		GameRun.KIND_PART:
 			return "MODULE VOLL"
-		GameRun.KIND_DIE:
-			return ""
-	return "MAGAZIN VOLL"
+	return ""
 
 ## Preis und Zustand der Neuwurf-Taste von Fach i.
 func reroll_state(i: int) -> Dictionary:
@@ -235,15 +233,13 @@ func _offer_blocked(offer: Dictionary) -> bool:
 	match String(offer[GameRun.OFFER_KIND]):
 		GameRun.KIND_CHARM:
 			return run.charms_full()
-		GameRun.KIND_DIE:
-			return false
 		GameRun.KIND_PART:
 			return not run.parts_room()
 		GameRun.KIND_PROJECTOR:
 			return run.projectors >= GameRun.MAX_PROJECTORS
 		GameRun.KIND_POWERBANK:
 			return run.powerbank_price() < 0
-	return run.pack_room() < 1
+	return false
 
 # --- Knöpfe -----------------------------------------------------------------------------
 

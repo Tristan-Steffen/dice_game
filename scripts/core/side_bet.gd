@@ -34,7 +34,7 @@ enum Stake { MONEY, PACKS, MONEY_PER_HAND, MONEY_PER_DIE, ENERGY }
 enum Payout { PACKS, MONEY, SPECIAL, ENERGY, PACK, PART, DIE, CATALYST, OPERATOR,
 	CARD_PACK, DICE_PACK, LUCK }
 
-## Quoten je Schwierigkeit (Spieler-Entscheid 2026-11-10).
+## Quoten je Schwierigkeit.
 const ODDS_EASY := 2.0
 const ODDS_MEDIUM := 2.5
 const ODDS_HARD := 3.0
@@ -49,7 +49,7 @@ const ENERGY_PRICE := 8
 ## Gewinnwert je Punkt Glück.
 const LUCK_PRICE := 12
 ## Höchstens so viele Karten zahlt eine Wette aus.
-const MAX_REWARD_CARDS := 1  # ein Gewinn ist EIN Stück (Spieler-Entscheid 2026-12-01)
+const MAX_REWARD_CARDS := 1  # ein Gewinn ist EIN Stück
 
 ## Die GEWINN-TABELLE: Art, Gewicht und Mindestwert (Geld ohne, Ware mit ×1,25).
 const WARES := [
@@ -117,8 +117,6 @@ var awarded_pack: Pack = null
 ## ALLE bei der Abrechnung gewährten Pakete dieser Wette - die Auszahlungs-Seite
 ## hält genau diese Kassetten bis zum Kassieren zurück und zielt dann auf ihre uids.
 var awarded_packs: Array[Pack] = []
-## Und wie viele davon am vollen Magazin zu Geld zerfallen sind.
-var awarded_fizzled: int = 0
 ## Was der Einsatz WIRKLICH gekostet hat - die Rückversicherung gibt genau das zurück.
 var paid_money: int = 0
 var paid_energy: int = 0
@@ -134,13 +132,6 @@ var _card_packs: Dictionary = {}  # (Größe, Güte) -> CardPack bzw. DicePack
 var _fixed_card: Pack = null
 var _reward_die: DieDefinition = null
 var _die_rarity: int = -2
-
-## Merkt EIN gewährtes Paket (null = am vollen Magazin zerfallen, wird gezählt).
-func note_awarded(pack: Pack) -> void:
-	if pack != null:
-		awarded_packs.append(pack)
-	else:
-		awarded_fizzled += 1
 
 ## Vorlagen der Auslage (id -> Parameter). Fehlende Schlüssel = Standard
 ## (Geld-Einsatz, Quote mittel, unlock UNLOCK_BASE). Die WARE würfelt das Auslegen.

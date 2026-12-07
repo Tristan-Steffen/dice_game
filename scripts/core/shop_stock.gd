@@ -27,7 +27,7 @@ static func roll(run: GameRun) -> Spread:
 	# nur, wenn ihre Seele im Pool steckt.
 	var owned := run.owned_charm_ids()
 	var available := without_owned(
-		Charm.offerable(Charm.all(), run.owned_essence_ids(), run.charm_offer_features()), owned)
+		Charm.offerable(Charm.all(), run.owned_essence_ids()), owned)
 	var common_only := run.shop_common_charms_only()
 	if common_only:
 		available = common_charms(available)

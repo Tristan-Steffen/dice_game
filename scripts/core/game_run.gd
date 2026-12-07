@@ -141,8 +141,8 @@ const UNLIMITED_OVERCHARGE_STAGES := 99
 const LUCK_PER_TIER := 3
 const TIER_MAX := 10
 
-## Feste Shop-Platzzahlen: drei Charms und EINE Paket-Fläche zu sechs Plätzen
-## (Spieler-Entscheid 2026-11-16). Mit der Stufe wächst nur die Qualität.
+## Feste Shop-Platzzahlen: drei Charms und EINE Paket-Fläche zu sechs Plätzen.
+## Mit der Stufe wächst nur die Qualität.
 const SHOP_CHARM_SLOTS := 3
 const SHOP_PACK_PLACES := 6
 ## Leere Regale lassen so viele Plätze leer.
@@ -220,9 +220,7 @@ var owned_pool: Array[DieDefinition] = []
 var owned_charms: Array[Charm] = []
 ## Versiegelte Pakete im Werkstatt-Lager; sie warten dort beliebig lange. Eine
 ## Aufwertung existiert nur SO oder angewendet - einen losen Vorrat gibt es nicht.
-## Das Magazin ist UNBEGRENZT (Welle 29): je Sorte ein Tablett, und jede Reihe rollt.
-## Der Fizzle-Weg bleibt als toter Rückfall stehen - packs_full() ist immer false.
-const PACK_FIZZLE_MONEY := 3
+## Das Magazin ist UNBEGRENZT: je Sorte ein Tablett, und jede Reihe rollt.
 var owned_packs: Array[Pack] = []
 ## Laufende Paket-Nummer: _stash_pack stempelt sie beim Einlagern. An ihr hängen
 ## Magazin-Platz, Vormerkung und Körper - Indizes brechen beim Umsortieren.
@@ -797,9 +795,8 @@ func sell_charm(index: int) -> void:
 
 # --- Pakete (Kauf im Laden, Öffnen in der Werkstatt) --------------------------
 
-## Legt ein Fixinhalt-Paket mit genau dieser Gravur ins Lager - der Weg, den seit
-## dem Werkstatt-Umbau JEDE Quelle geht, die früher lose Gravuren lieferte
-## (Schmuckkästchen, Ernte, Schwarzmarkt).
+## Legt ein Fixinhalt-Paket mit genau dieser Gravur ins Magazin - der Weg jeder
+## Quelle, die eine Gravur schenkt.
 func grant_engraving_pack(engraving: Engraving) -> Pack:
 	if engraving == null:
 		return null
@@ -819,8 +816,6 @@ func grant_material_pack(material: DieMaterial) -> Pack:
 ## das zurückgegebene Geld (0 = keins); rng injizierbar, damit ein Test beide
 ## Ausgänge erzwingt.
 func purchase_pack(pack: Pack, price: int, rng: RandomNumberGenerator = null) -> int:
-	if packs_full():
-		return 0  # prüfen VOR dem Zahlen - wie purchase_charm bei vollem Dock
 	add_money(-price)
 	grant_pack(pack)
 	var chance := CharmEffects.pack_refund_chance(charm_ids())
@@ -1043,7 +1038,7 @@ func current_pack_choice() -> PackChoice:
 
 ## Was Neu mischen gerade kostet (0 = gratis, -1 = nicht mehr erlaubt).
 func pack_reshuffle_cost(choice: PackChoice) -> int:
-	# Würfel-Pakete mischen nie neu (Spieler-Entscheid 2026-11-17).
+	# Würfel-Pakete mischen nie neu.
 	if choice == null or choice.rerolled or choice.is_dice():
 		return -1
 	if charm_ids().has(Charm.RESHUFFLE) and not free_reshuffle_used_this_round:
@@ -1124,8 +1119,7 @@ func confirm_dice_choice(choice: PackChoice, assignments: Dictionary) -> Array:
 	return out
 
 ## Der EINE Einlagerungsweg: stempelt die uid und legt das Paket an seinen Platz
-## in der Magazin-Ordnung - die ist seit dem 2026-10-28 IMMER nach Typ sortiert
-## (Spieler-Wunsch), eine Lieferung landet also mitten unter ihresgleichen.
+## in der Magazin-Ordnung - die ist IMMER nach Typ sortiert, eine Lieferung landet also mitten unter ihresgleichen.
 ## Bewusst ohne Signal: das setzt der Aufrufer, damit eine Sammellieferung nur
 ## einmal meldet. Das Magazin ist unbegrenzt - null kommt hier nie mehr zurück.
 func _stash_pack(pack: Pack) -> Pack:
@@ -1134,16 +1128,6 @@ func _stash_pack(pack: Pack) -> Pack:
 	owned_packs.append(pack)
 	_sort_packs()
 	return pack
-
-## Das Magazin ist UNBEGRENZT (Welle 29) - die Frage bleibt für ihre Aufrufer stehen.
-func packs_full() -> bool:
-	return false
-
-## Freie Plätze im Magazin - unbegrenzt, also mehr als jedes Bündel je verlangt.
-func pack_room() -> int:
-	return PACK_ROOM_UNBOUNDED
-
-const PACK_ROOM_UNBOUNDED := 1 << 20
 
 # --- Das SORTEN-MODELL des Magazins -----------------------------------------------
 # Je Sorte (Pack.SHELF_ORDER) EIN Tablett; eine Karte liegt IMMER im Tablett ihrer
@@ -1185,12 +1169,6 @@ func next_pack_spot(pack: Pack, extra: int = 0) -> Vector2i:
 		if Pack.shelf_rank(owned) == tray and _type_key(owned) <= type_key:
 			before += 1
 	return Vector2i(tray, before + maxi(extra, 0))
-
-## Volles Magazin: die Prämie zerfällt zu Geld statt still zu verschwinden. Es ist
-## EINKOMMEN wie die liegengebliebene Pressbeute, also add_money (Multiplikatoren
-## gelten) - refund_money ist die Umkehr einer Ausgabe und hier falsch.
-func _fizzle_pack() -> void:
-	add_money(PACK_FIZZLE_MONEY)
 
 ## Das Paket zu einer uid (null = liegt nicht im Lager).
 func pack_by_uid(uid: int) -> Pack:
@@ -1259,35 +1237,19 @@ static func _dominant_id(net: Array) -> String:
 			most = count
 	return best
 
-## Legt ein Paket ohne Zahlung ins Lager (Wett-Gewinn). null = das Magazin war
-## voll, das Paket ist zu Geld zerfallen (gebucht) - der Aufrufer fliegt dann Geld
-## statt einer Kassette.
+## Legt ein Paket ohne Zahlung ins Magazin und liefert es samt uid.
 func grant_pack(pack: Pack) -> Pack:
 	var stashed := _stash_pack(pack)
-	if stashed == null:
-		_fizzle_pack()
-		return null
 	packs_changed.emit()
 	return stashed
 
 ## Eine ganze Lieferung auf einmal - EINE Bestandsmeldung, sonst baut das Regal
-## bei einer Testlieferung achtzigmal neu. Liefert je übergebenem Paket seinen
-## Platz in der Antwort: das gelandete Paket oder null für ein zerfallenes. So
-## bleibt die Zuordnung Exemplar -> Zeremonie erhalten, auch wenn nur ein Teil
-## der Salve noch Platz fand.
+## bei einer Testlieferung achtzigmal neu. Liefert die Pakete in Lieferreihenfolge.
 func grant_packs(packs: Array[Pack]) -> Array[Pack]:
 	var landed: Array[Pack] = []
-	if packs.is_empty():
-		return landed
-	var any := false
 	for pack in packs:
-		var stashed := _stash_pack(pack)
-		landed.append(stashed)
-		if stashed == null:
-			_fizzle_pack()
-		else:
-			any = true
-	if any:
+		landed.append(_stash_pack(pack))
+	if not landed.is_empty():
 		packs_changed.emit()
 	return landed
 
@@ -1295,9 +1257,9 @@ func grant_packs(packs: Array[Pack]) -> Array[Pack]:
 
 ## --- Die SERIENLÄNGE ----------------------------------------------------------
 ## Die Walze hat sechs Scheiben; ein Lauf beginnt mit ZWEI freigeschalteten, jede
-## weitere kostet Energie = bisherige Scheiben + 1 (Spieler-Entscheid 2026-11-23).
+## weitere kostet Energie = bisherige Scheiben + 1.
 const START_DRUM_SLOTS := 2
-## Deckel = Scheiben der Walze (Layout E, Spieler-Entscheid 2026-11-25).
+## Deckel = Scheiben der Walze.
 const SERIES_SLOT_CAP := 6
 
 var drum_slots: int = START_DRUM_SLOTS
@@ -1323,7 +1285,7 @@ func buy_drum_slot() -> bool:
 	press_changed.emit()
 	return true
 
-## --- EINE Prägung je Runde (Spieler-Entscheid 2026-11-23) -------------------------
+## --- EINE Prägung je Runde ---------------------------------------------------------
 ## Zurückgesetzt beim Rundenstart; die Erdungsklemme prägt, ohne sie zu verbrauchen -
 ## auch dann noch, wenn sie schon verbraucht ist.
 var presses_this_round := 0
@@ -2908,14 +2870,6 @@ func smother_slot(defs: Array[DieDefinition], slots: Array[int]) -> int:
 			return i
 	return -1
 
-## Was auf dem Tisch schon steht (Charm.FEATURE_*): ein Charm, dessen Spielzeug
-## fehlt, ist so tot wie ein Essenz-Charm ohne Seele. EINE Quelle für Auslage
-## und Schwarzmarkt.
-func charm_offer_features() -> Dictionary:
-	return {
-		Charm.FEATURE_SECRET_SHOP: true,
-	}
-
 ## Material-Seiten im GANZEN Würfelpool (Inventur) - gezählt wird jede bemalte
 ## Seite, nicht der Würfel.
 func pool_material_faces() -> int:
@@ -3115,13 +3069,11 @@ func _refund_side_bet(bet: SideBet) -> void:
 	bet.paid_packs.clear()
 
 ## Schüttet EINEN gewonnenen Einsatz in seiner Ware aus; factor hebt den
-## Gewinnwert. JEDES gewährte Paket wird in awarded_packs GEMERKT (und jedes am
-## vollen Magazin zerfallene gezählt): die Auszahlungs-Seite hält die Kassetten
+## Gewinnwert. JEDES gewährte Paket wird in awarded_packs GEMERKT: die Auszahlungs-Seite hält die Kassetten
 ## bis zum Kassieren zurück und zielt dann auf ihre uids.
 func _pay_side_bet(bet: SideBet, factor: float) -> void:
 	bet.awarded_choice = null
 	bet.awarded_packs.clear()
-	bet.awarded_fizzled = 0
 	bet.awarded_pack = null
 	bet.awarded_die = null
 	match bet.payout_kind:
@@ -3149,7 +3101,7 @@ func _pay_side_bet(bet: SideBet, factor: float) -> void:
 		_:
 			# Genau die Karten, die in der Grube lagen.
 			for pack in bet.reward_cards(factor):
-				bet.note_awarded(grant_pack(pack))
+				bet.awarded_packs.append(grant_pack(pack))
 			if not bet.awarded_packs.is_empty():
 				bet.awarded_pack = bet.awarded_packs[0]
 
@@ -3255,9 +3207,8 @@ const ENERGY_CAP_LIMIT := 50
 const SECRET_CHARM_PRICE := 5
 
 ## Stärken der Sonderposten-Karte: Zellen auf EINER Karte, ⚡-Preis und
-## Ziehgewicht. Der Schwarzmarkt verkauft nie mehr als eine Karte auf einmal
-## (Spieler-Entscheid 2026-10-29, statt der Bündel einzelner Karten) - je stärker,
-## desto seltener.
+## Ziehgewicht. Der Schwarzmarkt verkauft nie mehr als eine Karte auf einmal - je
+## stärker, desto seltener.
 const SECRET_SPECIAL_GRADES := [
 	{"cells": 2, "price": 4, "weight": 3},
 	{"cells": 3, "price": 6, "weight": 2},
@@ -3328,8 +3279,7 @@ var energy: int = 0:
 var secret_rerolls: int = 0
 var secret_stock: Array[Dictionary] = []
 
-## Deckel der Börse: eine Fünfergruppe, plus eine je Powerbank (Spieler-Entscheid
-## 2026-11-22: der Stresstest hebt ihn nicht mehr).
+## Deckel der Börse: eine Fünfergruppe, plus eine je Powerbank.
 func energy_cap() -> int:
 	return mini(energy_cap_rows() * ENERGY_ROW, ENERGY_CAP_LIMIT)
 
@@ -3424,13 +3374,6 @@ func buy_secret_offer(index: int) -> bool:
 	if offer[OFFER_KIND] == KIND_PROJECTOR and projectors >= MAX_PROJECTORS:
 		return false
 	if offer[OFFER_KIND] == KIND_POWERBANK and powerbank_price() < 0:
-		return false
-	# Volles Magazin: alles VERSIEGELTE sperrt der Deckel wie eine knappe Börse -
-	# prüfen vor dem Zahlen, sonst zerfiele bezahlte Ware zu $3. Der Würfel geht ins
-	# Ausgabefach und kennt darum keinen Deckel.
-	if offer[OFFER_KIND] != KIND_CHARM and offer[OFFER_KIND] != KIND_DIE \
-			and offer[OFFER_KIND] != KIND_PART and offer[OFFER_KIND] != KIND_PROJECTOR \
-			and offer[OFFER_KIND] != KIND_POWERBANK and pack_room() < 1:
 		return false
 	spend_energy(price)
 	match offer[OFFER_KIND]:
@@ -3567,7 +3510,7 @@ func _secret_charm_offer() -> Dictionary:
 			taken.append(listed.id)
 	var pool: Array[Charm] = []
 	# Auch das Hinterzimmer führt keinen Essenz-Charm, dessen Seele fehlt.
-	for charm in Charm.offerable(Charm.all(), owned_essence_ids(), charm_offer_features()):
+	for charm in Charm.offerable(Charm.all(), owned_essence_ids()):
 		if charm.rarity == Charm.RARITY_LEGENDARY and not taken.has(charm.id):
 			pool.append(charm)
 	if pool.is_empty():

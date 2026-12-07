@@ -421,8 +421,6 @@ func test_the_next_spot_is_the_end_of_its_type():
 func test_the_magazine_is_unbounded():
 	for i in 120:
 		assert_not_null(run.grant_pack(Pack.number_pack()), "Platz %d" % i)
-	assert_false(run.packs_full(), "voll wird es nie")
-	assert_gt(run.pack_room(), 1000, "ein Bündel findet immer Platz")
 	run.money = 500
 	var before := run.money
 	run.purchase_pack(Pack.number_pack(), 5)
@@ -712,7 +710,6 @@ func test_resolve_pack_payout_grants_packs_and_clears():
 		"alle Gravur-Paket-Gewinne stehen in awarded_packs")
 	for pack: Pack in win.awarded_packs:
 		assert_gt(pack.pack_uid, 0, "und jeder trägt seine Magazin-uid")
-	assert_eq(win.awarded_fizzled, 0, "nichts zerfallen")
 
 func test_resolve_money_payout_adds_cash():
 	run.money = 50

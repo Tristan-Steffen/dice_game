@@ -214,36 +214,18 @@ const ESSENCE_REQUIREMENT := {
 	CUTTING_TORCH: Essence.ACETYLENE,
 }
 
-## Zweite Angebots-Bedingung neben der Seele: das SPIELZEUG muss auf dem Tisch
-## stehen. Ein Charm, der den Schwarzmarkt drückt, ist ohne Hinterzimmer genauso
-## tot wie ein Essenz-Charm ohne Würfel (GameRun.charm_offer_features liefert den
-## Stand).
-const FEATURE_SECRET_SHOP := "secret_shop"
-const FEATURE_REQUIREMENT := {
-	FENCED_GOODS: FEATURE_SECRET_SHOP,
-}
-
 ## Essenz, die dieser Charm voraussetzt ("" = keine).
 static func essence_requirement(charm_id: String) -> String:
 	return String(ESSENCE_REQUIREMENT.get(charm_id, ""))
 
-## Tisch-Einrichtung, die dieser Charm voraussetzt ("" = keine).
-static func feature_requirement(charm_id: String) -> String:
-	return String(FEATURE_REQUIREMENT.get(charm_id, ""))
-
 ## Die Charms, die dem Spieler überhaupt angeboten werden dürfen: alles ohne
-## Essenz-Bedingung plus die, deren Seele er besitzt. EINE Quelle für Auslage,
-## Schwarzmarkt. features fehlt oder schweigt = erlaubt (der Aufrufer
-## ohne Laufzustand darf nichts verlieren).
-static func offerable(pool: Array[Charm], owned_essence_ids: Array[String],
-		features: Dictionary = {}) -> Array[Charm]:
+## Essenz-Bedingung plus die, deren Seele er besitzt. EINE Quelle für Auslage
+## und Schwarzmarkt.
+static func offerable(pool: Array[Charm], owned_essence_ids: Array[String]) -> Array[Charm]:
 	var out: Array[Charm] = []
 	for charm in pool:
 		var needed := essence_requirement(charm.id)
 		if needed != "" and not owned_essence_ids.has(needed):
-			continue
-		var feature := feature_requirement(charm.id)
-		if feature != "" and not bool(features.get(feature, true)):
 			continue
 		out.append(charm)
 	return out

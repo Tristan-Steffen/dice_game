@@ -399,23 +399,9 @@ func test_the_kiln_keeps_simulation_and_def_byte_identical():
 
 # --- Angebots-Sperren: ein Charm ohne sein Spielzeug ---------------------------------
 
-func test_the_offer_gate_hides_the_charms_without_their_toy():
+func test_the_fenced_goods_charm_is_always_offered():
 	var no_souls: Array[String] = []
-	var barred := Charm.offerable(Charm.all(), no_souls,
-		{Charm.FEATURE_SECRET_SHOP: false})
-	assert_false(_has_id(barred, Charm.FENCED_GOODS), "kein Hinterzimmer, keine Hehlerware")
-	var open_table := Charm.offerable(Charm.all(), no_souls,
-		{Charm.FEATURE_SECRET_SHOP: true})
-	assert_true(_has_id(open_table, Charm.FENCED_GOODS))
-
-func test_the_offer_gate_stays_permissive_without_features():
-	var no_souls: Array[String] = []
-	var pool := Charm.offerable(Charm.all(), no_souls)
-	assert_true(_has_id(pool, Charm.FENCED_GOODS), "wer den Stand nicht kennt, verliert nichts")
-
-func test_the_run_reports_what_stands_on_the_table():
-	var features := run.charm_offer_features()
-	assert_true(bool(features[Charm.FEATURE_SECRET_SHOP]), "der Schwarzmarkt steht offen")
+	assert_true(_has_id(Charm.offerable(Charm.all(), no_souls), Charm.FENCED_GOODS))
 
 func test_the_back_room_charm_slot_passes_the_gate():
 	# Der Schwarzmarkt würfelt seine Charms durch dieselbe Schleuse - sein eigener

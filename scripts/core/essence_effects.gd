@@ -10,7 +10,7 @@ class_name EssenceEffects
 ## Mehr Achsen gibt es nicht, darum kann nichts explodieren.
 
 ## Radon strahlt auf jeden anderen Würfel der Kombination; die Bleischürze hebt
-## den Satz (der Eigen-Zerfall ist am 2026-11-09 gestorben).
+## den Satz. Die Quelle selbst verliert nichts.
 const RADON_EYE_BONUS := 2
 const RADON_EYE_BONUS_SHIELDED := 3
 

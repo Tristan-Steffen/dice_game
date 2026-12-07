@@ -446,8 +446,6 @@ static func apply_take_effects(defs: Array[DieDefinition], face_indices: Array[i
 		var essence_repeat := EssenceEffects.essence_repeat_count(i, order, essences, charm_ids)
 
 		# Schwarzlicht zahlt je ZUG und hängt an keiner Zündung - es bleibt hier.
-		# (Das Zyanidgas hängt seit dem Umzug an der ersten Zündung des Würfels,
-		# siehe plan_activation_money.)
 		report.money += EssenceEffects.bare_die_money_of(essence_ids, bare_dice, charm_ids,
 			round_bare_dice + bare_dice)
 

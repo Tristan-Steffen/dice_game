@@ -142,7 +142,7 @@ func filter_spread(sim, spread) -> void:
 func _charm_pool(run: GameRun, spread) -> Array[Charm]:
 	var pool: Array[Charm] = []
 	var owned := run.owned_charm_ids()
-	for charm in Charm.offerable(Charm.all(), run.owned_essence_ids(), run.charm_offer_features()):
+	for charm in Charm.offerable(Charm.all(), run.owned_essence_ids()):
 		if owned.has(charm.id) or is_banned("charm", charm.id):
 			continue
 		var listed := false

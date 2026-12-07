@@ -39,9 +39,8 @@ const MAX_LEVEL := 2
 @export var alpha: float = 1.0      # < 1: durchsichtige Seite (Glas)
 
 ## --- Die VEREDELUNG: das Material GLÜHT -----------------------------------------
-## Spieler-Wahl 2026-11-19: veredelt leuchtet die Seite satt in ihrer eigenen
-## Farbe, Edelmetall fasst nur zwei Ecken (Shader
-## die_dope_mount). Die Werte hier sind die EINE Quelle dieses Aussehens.
+## Veredelt leuchtet die Seite satt in ihrer eigenen Farbe, Edelmetall fasst nur
+## zwei Ecken (Shader die_dope_mount). Die Werte hier sind die EINE Quelle dieses Aussehens.
 @export var refined_color: Color = Color.WHITE
 ## Eigenlicht der Fläche; um 1 blüht der Kern leicht, der Rand nicht.
 @export var refined_glow: float = 0.95
@@ -87,7 +86,7 @@ static func gold() -> DieMaterial:
 		"+$3, wenn diese Seite in der genommenen Kombination liegt.",
 		Color(0.94, 0.8, 0.1))
 	# Ohne Sky-Radiance spiegelt Metall nur Schwarz: wenig metallic, viel Eigenlicht,
-	# damit normales Gold schon nah am veredelten leuchtet (Spieler-Wunsch 2026-11-26).
+	# damit normales Gold schon nah am veredelten leuchtet.
 	m.surface_color = Color(1.0, 0.84, 0.2)
 	m.metallic = 0.1
 	m.roughness = 0.2
@@ -135,7 +134,7 @@ static func copper() -> DieMaterial:
 	var m := _make(COPPER, "Kupfer",
 		"+1 ⚡, wenn diese Seite in der genommenen Kombination liegt.",
 		Color(0.18, 0.66, 0.54))
-	# PATINA-Grün in beiden Zuständen (Spieler-Entscheid 2026-11-26): warm lag es zu
+	# PATINA-Grün in beiden Zuständen: warm läge es zu
 	# dicht an Bernstein; zwischen Zahl-Grün und Runen-Cyan.
 	m.surface_color = Color(0.16, 0.56, 0.46)
 	m.metallic = 0.55

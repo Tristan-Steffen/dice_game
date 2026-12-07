@@ -35,7 +35,7 @@ static func is_special_id(engraving_id: String) -> bool:
 	return SPECIAL_IDS.has(engraving_id)
 
 ## Ziehgewichte der Sonderposten: der Pointer kopiert eine ganze Seite und ist darum
-## der seltene Fund (Spieler-Entscheid 2026-12-02).
+## der seltene Fund.
 const SPECIAL_WEIGHTS := {POINTER: 1, DOPING: 8}
 
 ## Gewichteter Griff unter den Sonderposten-ids (leer = alle).
@@ -54,16 +54,13 @@ static func roll_special_id(among: Array = []) -> String:
 ## Die drei käuflichen/ziehbaren Kategorien.
 const CATEGORIES := [CATEGORY_NUMBER, CATEGORY_MATERIAL, CATEGORY_DICE]
 
-## Es gibt KEINE Zahl-Gravuren mehr: Kerbe, Überdruck, Politur, Meißel,
-## Schleifstein und Aufholen sind mit der Serienschaltung gestorben - eine
-## Zahl-Zelle im Prägenetz ist ein nackter Bonus, kein Verb mit Leiter. Die
-## Kategorie bleibt als Regal- und Paketsorte bestehen.
+## CATEGORY_NUMBER hat keine Gravuren: eine Zahl-Zelle im Prägenetz ist ein nackter
+## Bonus; die Kategorie lebt als Regal- und Paketsorte.
 
 ## Konvention: Textur-Dateiname = Gravur-id (gold.jpg, ...).
 const TEXTURE_DIR := "res://assets/textures/engravings/"
 
-## Seltenheit -> Akzentfarbe (das Charm.RARITY_COLORS-Muster; Erbe des
-## gestorbenen Lichtsaum-Siegels).
+## Seltenheit -> Akzentfarbe (das Charm.RARITY_COLORS-Muster).
 const RARITY_COLORS := {
 	Rarity.COMMON: Color(0.78, 0.81, 0.88, 0.55),
 	Rarity.UNCOMMON: Color("#8be9fd"),
