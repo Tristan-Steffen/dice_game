@@ -1,12 +1,8 @@
 extends Node3D
 ## Spielablauf-Koordinator: Rundenziele, Shop, Würfel-Pool und UI-Verdrahtung.
 ##
-## Kernregeln: Der Pool hat fest GameRun.POOL_SIZE Würfel und verteilt sich auf
-## Warteschlangen- und Pool-Tray. GEMISCHT wird NICHT mehr zu Rundenbeginn
-## (Spielregel 2026-08-30): gezogen wird in Pool-Reihenfolge, die EINZIGE Streuung
-## ist die Ablage-Reihe, die im Pit erscheint (je Reihe einmal), und am Rundenende
-## IST der Pit-Inhalt der neue Pool - in der Ordnung [Warteschlangen-Rest]
-## [ungezogener Rest][Ablage]. "Nehmen"
+## Kernregeln: Der Pool hat fest GameRun.POOL_SIZE Würfel und liegt im Pool-Tray;
+## gezogen wird in Pool-Reihenfolge, direkt von den Sitzen in den Wurf. "Nehmen"
 ## wertet die AUSGEWÄHLTEN Würfel als Hand und legt alle 6 ab; die Auswahl
 ## schützt außerdem vor dem nächsten "Neu würfeln" (nur ungeschützte Slots
 ## bekommen frisch gezogene Würfel). Farkle: bringt ein Neu-Würfeln nicht
@@ -68,11 +64,6 @@ const DIE_FLASH_SCALE := 1.25
 const PAYOUT_LABEL_BASE_COLOR := Color(1.35, 1.35, 1.3)
 const PAYOUT_LABEL_GLOW_COLOR := Color(2.1, 1.7, 0.15)
 
-## Feste Position des Nachschub-Trays: mittig (Welt-Z = 0) und in der Höhe
-## gleichmäßig zwischen Gruben-Südrand (X = -7.6) und Hub-Oberkante (X = -11),
-## also X = -9.3. Y = 0 = Tischbildschirm-Oberfläche.
-const QUEUE_TRAY_PIT_POSITION := Vector3(-9.3, 0.0, 0.0)
-
 ## Der SAUM eines Hebebühnen-Lochs um das Slotraster: ein halber Platz ringsum.
 const TRAY_PIT_SEAM := DiceTrayView.SPACING * 0.5
 ## Der Fußabdruck des SCHLUCK-Lochs: ein liegender Würfel plus einen schmalen Saum.
@@ -80,17 +71,9 @@ const SWALLOW_HALF := Vector2.ONE * (DiceTrayView.DIE_SCALE * DieBuilder.HALF_EX
 ## So weit ragt die Oberseite der SITZENDEN Vorrats-Würfel im Runden-Park über die Fläche
 ## (Spieler-Entscheid 2026-12-03); die Park-Tiefe rechnet _pool_park_depth daraus.
 const POOL_SEATED_PROUD := 0.25
-## Die drei Takte der Träger-Bühne: der gezogene Würfel sinkt an seinem Sitz in die
-## Plattform, eine Ablage-Reihe schiebt von hinten ein, und der Träger rückt eine
-## Reihen-Teilung vor.
-const CARRIER_SINK_TIME := 0.34
+## Der Träger rückt eine Reihen-Teilung vor.
 const CARRIER_SHIFT_TIME := 0.5
-## Die Warteschlangen-Fahrten laufen DOPPELT so schnell und ZUGLEICH (Spieler-Wunsch
-## 2026-10-25): je Platz eine eigene Maschine, kein Versatz - der Abgang vom Träger
-## taktet mit derselben Staffel.
-const QUEUE_RIDE_SPEED := 2.0
-const QUEUE_RIDE_STAGGER := 0.0
-## Und der SCHLUCK ebenso: doppelt schnell, alle Würfel zugleich, je Würfel eine Bahn.
+## Der SCHLUCK: doppelt schnell, alle Würfel zugleich, je Würfel eine Bahn.
 const SWALLOW_SPEED := 2.0
 
 ## Die POSITION der Screen-Elemente hängt an frei verschiebbaren Editor-Ankern
@@ -109,7 +92,8 @@ const PIT_SCORE_HEIGHT_WORLD := 3.8  # = Höhe des Wertungs-Bildschirms (die Orb
 ## Hub-Fläche unter der Grube (~grubenbreit, doppelte Gruben-Bildschirmhöhe).
 const CHIP_FRAME_RADIUS := 0.3  # Eckenradius der Fenster unter den Heatspreadern (Welt)
 const HUB_WIDTH_WORLD := 28.5
-const HUB_HEIGHT_WORLD := 30.0
+const HUB_BASE_HEIGHT_WORLD := 30.0  # ohne das Wachstum bis zur Grube (_hub_grow)
+const REROLL_ODDS_BUDGET_USEC := 5000
 
 
 ## Luft zwischen der Werkstatt und der rechten Anzeigekante: der Tisch ist endlich,
@@ -277,7 +261,6 @@ const DECK_SHIFT_DURATION := 0.45  # Aufrück-Animation der Deck-Würfel
 
 const REORDER_DRAG_THRESHOLD := 6.0  # Pixel, ab wann ein Klick als Zieh-Geste zählt
 const REORDER_LIFT_HEIGHT := 0.8
-const REORDER_DROP_RADIUS := 140.0  # Pixel-Toleranz beim Loslassen
 
 const SHELL_FLY_DURATION := 0.4
 
@@ -290,7 +273,7 @@ const PIT_TOP_ROW_SPACING := 3.0
 const LINEUP_DURATION := 0.35
 
 ## Verschiebung des Grubenzooms Richtung Charms (+X = Screen-oben); waagerecht steht die Grube mittig.
-const PIT_ZOOM_UP := 4.0
+const PIT_ZOOM_UP := -3.0
 
 ## Mausrad-Navigation: EIN Rad-Schritt = EINE Zoomstufe, also genau die Fahrten,
 ## die auch Klick und Rechtsklick auslösen - die Zoom-Distanzen sind gerechnet
@@ -404,7 +387,6 @@ const DEAL_FRAME_MARGIN := 1.01
 @onready var game_over_reset_button: Button = $UI/GameOverPanel/VBoxContainer/GameOverResetButton
 
 @onready var pool_tray_view: DiceTrayView = $PoolTrayView
-@onready var queue_tray_view: DiceTrayView = $QueueTrayView
 @onready var dice_shell: DiceShell = $DiceShell
 
 ## Editor-Anker der Screen-Elemente: im Editor frei verschiebbar, _ready
@@ -632,12 +614,9 @@ const BET_PARK_CLEAR := 0.3
 var _bet_pending_rise := false
 
 ## Die WÜRFEL-HEBEBÜHNEN (siehe die Region "Die WUERFEL-BUEHNE"): der Vorrat auf
-## seinem Platz, die Warteschlange mit EINER Maschine JE PLATZ (Fahrten dürfen
-## überlappen - eine Maschine ist ein Loch) und der SCHLUCK auf drei BAHNEN, damit
-## eine gestaffelte Salve überlappen kann. Jede Maschine hat ihren festen Platz in
-## der Löcherliste.
+## seinem Platz und der SCHLUCK auf BAHNEN, damit eine gestaffelte Salve überlappen
+## kann. Jede Maschine hat ihren festen Platz in der Löcherliste.
 var pool_shaft: LiftShaftView = null
-var _queue_shafts: Array[LiftShaftView] = []
 var _swallow_shafts: Array[LiftShaftView] = []
 ## Steht das Pool-Tray oben auf dem Tisch? Ab dem Zurren der Runde ist es der TRÄGER
 ## im offenen Pit - sichtbar, nur tiefer. EIN Schreiber, alle fragen ihn.
@@ -652,10 +631,6 @@ var _pool_parked_field: Dictionary = {}
 ## Das Loch steht fest, der Träger fährt darunter.
 var _carrier_shift := 0
 var _carrier_tween: Tween = null
-## Die Sitze, deren Würfel gerade ABFAHREN - der Schreiber zeigt sie weiter, bis ihre
-## Fahrt steht; sonst verschwände der Körper im Bild seines Aufbruchs.
-var _carrier_leaving: Dictionary = {}
-var _carrier_sinks: Array[Tween] = []
 ## Die ABLAGE: je Eintrag {def, face, seat}, in Pit-Ordnung, UNSICHTBAR im Tisch
 ## (Spieler-Wunsch 2026-10-25: der Vorrat zeigt nur Ungenutzte). Sie ist am
 ## Rundenende der Schwanz des neuen Pools.
@@ -669,12 +644,6 @@ var _swallow_queue: Array[Dictionary] = []
 var _swallow_bodies: Array[Node3D] = []
 ## Die Lauf-/Generationsmarke der Bühnen-Zeremonien - jeder Abbruch dreht sie weiter.
 var _tray_stage_gen := 0
-## Die Warteschlangen-Bühne: steht die Reihe (alle Pucks) oben, und welcher Platz
-## zeigt gerade einen Würfel? Der Schreiber diffed gegen diese Belegung.
-var _queue_staged := false
-var _queue_dice_up: Array[bool] = []
-## Die Plätze, deren Einzel-Fahrt gerade läuft - für den harten Abbruch.
-var _queue_ride_slots: Dictionary = {}
 
 ## Die ABLAGE der Auszahlungs-Seite: die gewonnene Ware steht NEBENEINANDER auf EINER
 ## Plattform, in den Zellen, die die Seite meldet. Jedes Stück steigt bei der Ankunft
@@ -769,9 +738,6 @@ var anchor_clause_used_this_round: bool = false
 var round_pool_kinds: Array[DieDefinition] = []  # feste Zieh-Reihenfolge der Runde
 ## Kurzarbeit: die vom Stapel-Ende gestrichenen Würfel - sie kehren erst mit dem Rundenende zurück.
 var next_draw_index: int = 0
-## Das Nachschub-Tray materialisiert erst beim ersten Grubenzoom einer Runde;
-## davor liegen ALLE Würfel im großen Dice-Tray. Reset je Rundenbeginn.
-var queue_activated: bool = false
 var active_kinds: Array[DieDefinition] = []  # aktuell den 6 Slots zugewiesen
 
 var last_throw_was_reroll: bool = false
@@ -861,14 +827,6 @@ var shell_drag_active := false
 var shell_drag_start_pos: Vector2
 var shell_is_dragging := false
 var shell_throw_pending := false  # der Druck hat einen Wurf ausgelöst
-
-var queue_window_size: int = 0  # belegte Slots im Warteschlangen-Tray
-
-## Umsortieren im Warteschlangen-Tray per Ziehen.
-var reorder_drag_index: int = -1
-var reorder_drag_start_pos: Vector2
-var reorder_is_dragging: bool = false
-var reorder_ghost: Node3D
 
 ## Umlegen der Zählreihenfolge in der Grube: Druck merkt sich den Würfel, erst
 ## der Weg entscheidet zwischen Auswahl-Klick und Ziehen (EINFÜGE-Semantik - die
@@ -1100,7 +1058,7 @@ func _setup_table_screen() -> void:
 	add_child(screen_reflection)
 	table_screen.attach_to(screen_mesh, screen_reflection)
 	# JEDES Display-Fenster spiegelt - auch Trays samt Würfeln und die Hülle.
-	for prop: Node in [pool_tray_view, queue_tray_view, dice_shell]:
+	for prop: Node in [pool_tray_view, dice_shell]:
 		ScreenReflection.mark_reflective(prop)
 
 	# Screen-Elemente an ihre Editor-Anker setzen; den Kombi-Cluster ERST
@@ -1131,13 +1089,13 @@ func _setup_table_screen() -> void:
 	table_screen.place_score_screen()
 	_setup_score_zoom()
 	table_screen.place_hub(
-		table_screen.world_to_pixel(hub_anchor.global_position),
-		Vector2(HUB_WIDTH_WORLD * ppw, HUB_HEIGHT_WORLD * ppw))
+		table_screen.world_to_pixel(_hub_center()),
+		Vector2(HUB_WIDTH_WORLD * ppw, _hub_height() * ppw), true)
 	_setup_hub_zoom()
 	_refresh_hub_info()
 	# Gruben-Fenster: der Rahmen zeichnet EXAKT die Kollisionslinie der
 	# Energiewände nach (±PIT_HALF um die Grubenmitte, Eckenrundung der Wände).
-	table_screen.place_pit_window(pit_rect, DicePit.CORNER_RADIUS * ppw)
+	table_screen.place_pit_window(pit_rect, DicePit.CORNER_RADIUS * ppw, true)
 	_setup_chip_frames(pit_rect)
 	# Deal-Marken am oberen Grubenrand - die Spiegelung der Hub-Marken.
 	var rail_cx := DicePit.PIT_CENTER.x + PIT_DEAL_RAIL_INSET_X
@@ -1234,9 +1192,10 @@ func _setup_table_screen() -> void:
 	_setup_energy_bank(_energy_bank_px)
 
 	# Der SCHWARZMARKT als Bauteil: oben links in der Spalte des Kombi-Clusters, bündig
-	# mit der Hub-Oberkante, in Welt-Maßen.
+	# mit der alten Hub-Oberkante (ohne sein Wachstum zur Grube), in Welt-Maßen.
 	var hub_r := Rect2(table_screen.hub.position, table_screen.hub.size)
-	var secret_rect := Rect2(Vector2(table_screen.cluster_anchor_rect.position.x, hub_r.position.y),
+	var secret_rect := Rect2(Vector2(table_screen.cluster_anchor_rect.position.x,
+			hub_r.position.y + _hub_grow() * ppw),
 		SecretShopView.UNITS * ppw)
 	table_screen.place_secret_shop_window(secret_rect)
 	secret_shop_click_zone = _screen_zoom_zone("SecretShopClickZone", secret_rect,
@@ -1585,10 +1544,6 @@ func _free_own_child(child_name: String) -> void:
 ## Kamera-Zoomziele aus den echten Positionen ableiten, damit Editor-
 ## Verschiebungen den Zoom automatisch mitnehmen.
 func _setup_camera_targets() -> void:
-	# Das Nachschub-Tray lebt fest VOR der Grube (materialisiert erst beim
-	# ersten Grubenzoom einer Runde, siehe _activate_queue).
-	queue_tray_view.position = QUEUE_TRAY_PIT_POSITION
-
 	_pool_tray_home = pool_tray_view.global_position
 	# Die POOL-Station rahmt Vorrat UND Pit - sie stehen auf demselben Platz.
 	camera_rig.configure_tray_targets(_pool_tray_home)
@@ -1835,8 +1790,8 @@ func _setup_panels() -> void:
 		title_view.resume_requested.connect(_on_title_resume)
 		title_view.quit_requested.connect(func() -> void: get_tree().quit())
 		camera_rig.configure_title_target(
-			Vector3(hub_anchor.global_position.x, 0.0, hub_anchor.global_position.z),
-			Vector2(HUB_WIDTH_WORLD * 0.5, HUB_HEIGHT_WORLD * 0.5))
+			_hub_center(),
+			Vector2(HUB_WIDTH_WORLD * 0.5, _hub_height() * 0.5))
 
 	# Lexikon: das Nachschlagewerk als Hub-Seite. Ohne Hub gibt es keins (wie
 	# beim Titel) - alles, was das Spiel sagt, sagt es auf einem Display.
@@ -2645,10 +2600,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		_handle_pit_drag_input(event)
 		return
 
-	if reorder_drag_index != -1:
-		_handle_reorder_input(event)
-		return
-
 	if charm_drag_index != -1:
 		_handle_charm_drag_input(event)
 		return
@@ -2841,15 +2792,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		if index != -1:
 			# Druck startet eine MÖGLICHE Zieh-Geste; ob daraus ein Umsortieren
 			# oder nur ein Auswahl-Klick wird, entscheidet erst der Weg bis zum
-			# Loslassen (dieselbe Logik wie beim Warteschlangen-Würfel).
+			# Loslassen.
 			pit_drag_index = index
 			pit_drag_start_pos = event.position
 			pit_is_dragging = false
 			camera_rig.set_tilt_locked(true)
 			return
-
-	if not _dice_in_motion() and deck_shift_ghosts.is_empty() and _try_start_queue_reorder(event.position):
-		return
 
 	if not _dice_in_motion() and _try_start_pool_tray_drag(event.position):
 		return
@@ -2872,7 +2820,8 @@ func _setup_chip_frames(pit_rect: Rect2) -> void:
 	var ppw := table_screen.pixels_per_world()
 	var hub_rect := Rect2(table_screen.hub.position, table_screen.hub.size)
 	# Je Fenster: Gravur, Lippe über dem Rand, Flansch.
-	for entry: Array in [[hub_rect, "FUMBLE  FX-6  HUB  ·  L0420B117", 0.3, 0.7],
+	# Grube und Hub tragen EINEN Deckelrahmen; die Grube ist darin nur eine Vertiefung.
+	for entry: Array in [[hub_rect.merge(pit_rect), "FUMBLE  FX-6  HUB  ·  L0420B117", 0.3, 0.7],
 			[table_screen.score_rect, "FUMBLE  FX-2  ·  B117", 0.14, TableScreen.SCORE_FLANGE_WORLD]]:
 		var rect: Rect2 = entry[0]
 		var frame := ChipFrameView.new()
@@ -2885,7 +2834,7 @@ func _setup_chip_frames(pit_rect: Rect2) -> void:
 	socket.name = "PitSocket"
 	add_child(socket)
 	socket.global_position = table_screen.pixel_to_world(pit_rect.get_center())
-	socket.setup_socket(Vector2(pit_rect.size.y, pit_rect.size.x) * 0.5 / ppw,
+	socket.setup_divot(Vector2(pit_rect.size.y, pit_rect.size.x) * 0.5 / ppw,
 		DicePit.CORNER_RADIUS, TableScreen.FRAME_COLOR, DicePit.FLOOR_DROP)
 	# Das Loch endet unter dem Rahmen, der Boden darunter trägt das Bild der Grube.
 	var inset := (ChipFrameView.SOCKET_IN - 0.06) * ppw
@@ -5157,41 +5106,6 @@ func _pool_shaft_on(field: Dictionary) -> LiftShaftView:
 		pool_shaft.setup(field["at"], field["half"], _pool_park_depth())
 	return pool_shaft
 
-## Die Maschine EINES Warteschlangen-Platzes - je Platz eine eigene, damit die
-## gestaffelten Fahrten überlappen dürfen (eine Maschine ist ein Loch).
-func _queue_shaft_for(slot: int) -> LiftShaftView:
-	if table_screen == null or queue_tray_view == null \
-			or slot < 0 or slot >= queue_tray_view.slot_roots.size():
-		return null
-	var field := _tray_span_field(queue_tray_view, [slot])
-	if field.is_empty():
-		return null
-	# Nachbar-Löcher berühren sich NIE (die Schwarzmarkt-Regel): der volle Saum
-	# zweier Plätze stößt exakt aneinander, und die Wand einer Maschine ragt über
-	# ihr Loch hinaus - also weicht jedes Loch um Wand plus Fuge zurück. Puck
-	# (r 0,62) und Würfel (0,6) passen durch die verbleibenden 0,74.
-	field["half"] = (field["half"] as Vector2) \
-		- Vector2(0.0, LiftShaftView.WALL + 0.06)
-	while _queue_shafts.size() <= slot:
-		_queue_shafts.append(null)
-	var shaft := _queue_shafts[slot]
-	if shaft == null or not is_instance_valid(shaft):
-		shaft = LiftShaftView.new("QueueShaft%d" % slot)
-		shaft.glow_rim = false
-		add_child(shaft)
-		var pit := TableScreen.queue_pit(slot)
-		shaft.opened.connect(func(at: Vector3, hole: Vector2) -> void:
-			table_screen.set_lift_pit(pit, at, hole))
-		shaft.closed.connect(func() -> void:
-			table_screen.clear_pit(pit))
-		_queue_shafts[slot] = shaft
-	shaft.deck_skin = table_screen.display_skin()
-	shaft.order_skin(PIT_SKIN)
-	# Der hintere Hohlraum reicht unter die versenkte Wurfgrube - er bleibt unter ihrem Boden.
-	shaft.back_cavity_sink = DicePit.FLOOR_DROP + 0.05
-	shaft.setup(field["at"], field["half"], _tray_shaft_depth())
-	return shaft
-
 ## Die Bahn des SCHLUCKS: ein würfelgroßes Loch, das unter den Liegeplatz des
 ## gerade abgehenden Würfels wandert. Drei Bahnen, damit die Staffel überlappt.
 ## Zuschnitt und Tiefe sind Parameter: derselbe Fahrweg zieht beim TAUSCH einen
@@ -5241,13 +5155,11 @@ func _ablage_base() -> int:
 func _labor_seat_room() -> int:
 	return run.labor_dice().size() if run != null else 0
 
-## Wieviele Träger-Reihen schon leer sind - alles vor dem Warteschlangen-Fenster ist
-## gezogen, und eine Reihe zählt erst, wenn sie GANZ leer ist.
+## Wieviele Träger-Reihen schon leer sind - eine Reihe zählt erst, wenn sie GANZ leer ist.
 func _wanted_carrier_shift() -> int:
 	if pool_tray_view == null:
 		return 0
-	return DiceTrayView.rows_before(next_draw_index + _queue_display_capacity(),
-		pool_tray_view.columns)
+	return DiceTrayView.rows_before(next_draw_index, pool_tray_view.columns)
 
 ## Der EINE Schreiber des Träger-STANDES: je Bild gefragt, gefahren nur der
 ## Unterschied - und nie, während die Maschine ihn selbst führt. Endzustand zuerst:
@@ -5261,8 +5173,6 @@ func _sync_carrier_shift() -> void:
 		return
 	if _carrier_tween != null and _carrier_tween.is_valid() and _carrier_tween.is_running():
 		return
-	if not _carrier_leaving.is_empty():
-		return  # dort sitzt noch einer und fährt gerade ab - die Reihe ist nicht leer
 	var wanted := _wanted_carrier_shift()
 	if wanted == _carrier_shift:
 		return
@@ -5330,77 +5240,18 @@ func _park_pool_shaft() -> void:
 			pool_tray_view.global_position = _pool_tray_home - Vector3.UP * shaft.park_y()
 	_sync_carrier_shift()
 
-## Die Belegung des geparkten Trägers: Platz i IST Deck-Eintrag i. Belegt ab dem
-## Warteschlangen-Fenster, davor Lücken; ein Sitz, dessen Würfel gerade ABFÄHRT,
-## zeigt ihn weiter, bis seine Fahrt steht.
+## Die Belegung des geparkten Trägers: Platz i IST Deck-Eintrag i, Gezogenes ist Lücke.
 func _carrier_seats() -> Array[DieDefinition]:
 	var seats: Array[DieDefinition] = []
-	var start := next_draw_index + _queue_display_capacity()
 	for d in round_pool_kinds.size():
 		var def: DieDefinition = round_pool_kinds[d]
-		if def == null or not _tray_shows(def):
-			seats.append(null)
-		elif d < start and not _carrier_leaving.has(d):
+		if def == null or d < next_draw_index or not _tray_shows(def):
 			seats.append(null)
 		else:
 			seats.append(def)
 	for _gap in _labor_seat_room():
 		seats.append(null)
 	return seats
-
-## Der ABGANG eines gezogenen Würfels vom Träger: er sinkt an SEINEM Sitz in die
-## Plattform - Träger-intern, das Loch steht ja offen. Gestaffelt, damit eine Fuhre
-## als Folge einzelner Züge liest.
-func _leave_carrier_seats(seats: Array) -> void:
-	if _pool_standing or pool_tray_view == null:
-		return
-	var generation := _tray_stage_gen
-	var launched := run
-	var step := 0
-	var deep := -DiceTrayView.DIE_SCALE * DieBuilder.HALF_EXTENT * 2.0
-	# Der Abgang TAKTET mit der Staffel, die ihn abholt: derselbe Versatz wie
-	# zwischen den Starts der Warteschlangen-Fahrten, links nach rechts.
-	var gap := QUEUE_RIDE_STAGGER
-	_carrier_sinks = _carrier_sinks.filter(func(t: Tween) -> bool:
-		return t != null and t.is_valid())
-	for seat: int in seats:
-		if seat < 0 or seat >= pool_tray_view.slot_roots.size():
-			continue
-		if not pool_tray_view.slot_roots[seat].visible:
-			continue
-		_carrier_leaving[seat] = true
-		pool_tray_view.set_slot_riding(seat, true)
-		var root := pool_tray_view.slot_roots[seat]
-		var tween := create_tween()
-		tween.tween_interval(float(step) * gap)
-		tween.tween_property(root, "position:y", deep, CARRIER_SINK_TIME) \
-			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
-		tween.tween_callback(func() -> void:
-			_finish_carrier_leave(seat, generation, launched))
-		_carrier_sinks.append(tween)
-		step += 1
-
-func _finish_carrier_leave(seat: int, generation: int, launched: GameRun) -> void:
-	if pool_tray_view == null or seat >= pool_tray_view.slot_roots.size():
-		return
-	_carrier_leaving.erase(seat)
-	pool_tray_view.set_slot_visible(seat, false)
-	pool_tray_view.slot_roots[seat].position.y = pool_tray_view.rest_height()
-	pool_tray_view.set_slot_riding(seat, false)
-	if generation == _tray_stage_gen and run == launched:
-		_refresh_deck_trays()  # der Schreiber bestätigt die Lücke
-
-## Alle laufenden Abgänge hart beenden - ein getöteter Tween meldet nie fertig.
-func _reset_carrier_leaving() -> void:
-	for tween in _carrier_sinks:
-		_stop_stage_tween(tween)
-	_carrier_sinks.clear()
-	if pool_tray_view != null:
-		for seat: int in _carrier_leaving.keys():
-			if seat < pool_tray_view.slot_roots.size():
-				pool_tray_view.slot_roots[seat].position.y = pool_tray_view.rest_height()
-				pool_tray_view.set_slot_riding(seat, false)
-	_carrier_leaving.clear()
 
 # --- Der SCHLUCK: der Tisch zieht den abgelegten Würfel an Ort und Stelle ein ----
 
@@ -5553,213 +5404,6 @@ func _reset_ablage_hard() -> void:
 	_ablage_seats.clear()
 	_ablage_buffer.clear()
 
-# --- Die Warteschlange fährt je Würfel eine eigene Plattform auf ----------------
-
-## Der EINE Schreiber der Warteschlangen-Bühne. Er vergleicht die gewollte Belegung
-## mit der stehenden und fährt NUR den Unterschied: die Reihe tritt als Ganzes auf
-## (ein Auftritt), danach fährt je nachgerücktem Würfel eine EIGENE Sektion.
-## Endzustand zuerst, also startet ein Re-Sync mitten in der Fahrt nichts neu.
-func _sync_queue_stage(delay := 0.0) -> void:
-	if queue_tray_view == null or table_screen == null:
-		return
-	var count := queue_tray_view.slot_roots.size()
-	while _queue_dice_up.size() < count:
-		_queue_dice_up.append(false)
-	if not (queue_activated and _is_playing()):
-		if _queue_staged:
-			_lower_queue_row()
-		return
-	if not _queue_staged:
-		_raise_queue_row(delay)
-		return
-	var wanted: Array[bool] = []
-	for i in count:
-		wanted.append(queue_tray_view.slot_defs[i] != null)
-	var enter := DiceTrayView.stage_entering(wanted, _queue_dice_up)
-	for i in count:
-		# Den hat die Wurf-Zeremonie getragen - die Bühne holt ihn nicht nach.
-		if not wanted[i]:
-			_queue_dice_up[i] = false
-	if not enter.is_empty():
-		_run_queue_swap(enter, delay)
-
-## Der AUFTRITT der ganzen Reihe: je Platz fährt SEINE Maschine, dicht gestaffelt
-## von links nach rechts - EIN Auftritt in sechs Löchern.
-func _raise_queue_row(delay: float) -> void:
-	_stop_queue_rides()
-	_queue_staged = true
-	for i in queue_tray_view.slot_roots.size():
-		queue_tray_view.set_slot_staged(i, true)
-		_queue_dice_up[i] = queue_tray_view.slot_defs[i] != null
-		var bodies: Array = [queue_tray_view.slot_emitter(i)]
-		var seats: Array = [queue_tray_view.slot_home_position(i)]
-		if _queue_dice_up[i]:
-			bodies.append(queue_tray_view.slot_roots[i])
-			seats.append(queue_tray_view.slot_home_position(i, true))
-		_start_queue_ride(i, bodies, seats, [], [],
-			delay + float(i) * QUEUE_RIDE_STAGGER)
-
-## Das AUFFÜLLEN fährt je Würfel SEINE eigene Maschine: dicht gestaffelt von links
-## nach rechts, die Fahrten überlappen. Der Puck sinkt als MITFAHRER mit der Platte
-## und kommt beladen zurück. Endzustand zuerst: die Belegung steht sofort.
-func _run_queue_swap(enter: Array, delay: float) -> void:
-	for k in enter.size():
-		var i: int = enter[k]
-		_queue_dice_up[i] = true
-		queue_tray_view.set_slot_staged(i, true)  # der Puck steht, er ist längst oben
-		_seat_queue_body_below(i)
-		_start_queue_ride(i, [queue_tray_view.slot_roots[i]],
-			[queue_tray_view.slot_home_position(i, true)],
-			[queue_tray_view.slot_emitter(i)],
-			[queue_tray_view.slot_home_position(i)],
-			delay + float(k) * QUEUE_RIDE_STAGGER)
-
-## Ein Platz, der noch auf SEINE Fahrt wartet, hält seinen Würfel UNTER der Fläche:
-## oben stünde er, bevor die Plattform ihn gebracht hat - und sein Zwilling fährt
-## gerade erst vom Träger ab (ein Würfel wird nie zweimal gezeigt).
-func _seat_queue_body_below(index: int) -> void:
-	queue_tray_view.slot_roots[index].global_position = \
-		queue_tray_view.slot_home_position(index, true) \
-		- Vector3.UP * (_tray_shaft_depth() + DiceTrayView.FLOAT_HEIGHT)
-	_set_queue_slot_reflective(index, false)  # steht unter der Fläche - nicht spiegeln
-
-## EINE Einzel-Fahrt: doppelt schnell (set_speed_scale halbiert die GANZE Fahrt,
-## der Vorlauf reist im Tween mit und wird darum vorgeteilt). Fällt die Maschine
-## aus, steht der Platz sofort hart auf seinem Sitz.
-func _start_queue_ride(slot: int, bodies: Array, seats: Array, riders: Array,
-		rider_seats: Array, real_delay: float) -> void:
-	queue_tray_view.set_slot_riding(slot, true)
-	_set_queue_slot_reflective(slot, false)  # fährt unter der Fläche - nicht spiegeln
-	var shaft := _queue_shaft_for(slot)
-	var tween: Tween = null
-	if shaft != null:
-		tween = shaft.run_cycle(bodies, seats, real_delay * QUEUE_RIDE_SPEED,
-			riders, rider_seats)
-	if tween == null:
-		_seat_queue_body_hard(slot)
-		return
-	tween.set_speed_scale(QUEUE_RIDE_SPEED)
-	_queue_ride_slots[slot] = true
-	var generation := _tray_stage_gen
-	var launched := run
-	tween.finished.connect(func() -> void:
-		_queue_ride_slots.erase(slot)
-		if generation != _tray_stage_gen or run != launched:
-			return
-		queue_tray_view.set_slot_riding(slot, false)
-		_set_queue_slot_reflective(slot, true))  # oben angekommen - wieder spiegeln
-
-## Ein Warteschlangen-Platz spiegelt sich nur, wenn er ÜBER der Fläche steht - unter
-## dem Tisch geisterte sein Spiegelbild sonst als Reflexion durch die Anzeige
-## (Spieler-Entscheid 2026-08-31). Würfel UND Puck, denn beide fahren mit.
-func _set_queue_slot_reflective(index: int, on: bool) -> void:
-	if queue_tray_view == null or index < 0 \
-			or index >= queue_tray_view.slot_roots.size():
-		return
-	ScreenReflection.set_reflective(queue_tray_view.slot_roots[index], on)
-	ScreenReflection.set_reflective(queue_tray_view.slot_emitter(index), on)
-
-## Ein Platz, dessen Fahrt ausfällt oder abbricht, steht sofort auf seinem Sitz -
-## ein Würfel, der unter der Fläche vergessen wird, ist der schlimmste Rest. Der
-## Puck fährt bei Auftritt und Auffüllen mit, also sitzt auch er hart.
-func _seat_queue_body_hard(index: int) -> void:
-	if queue_tray_view == null or index < 0 \
-			or index >= queue_tray_view.slot_roots.size():
-		return
-	queue_tray_view.slot_roots[index].global_position = \
-		queue_tray_view.slot_home_position(index, true)
-	queue_tray_view.slot_emitter(index).global_position = \
-		queue_tray_view.slot_home_position(index)
-	queue_tray_view.set_slot_riding(index, false)
-	_set_queue_slot_reflective(index, true)  # steht auf seinem Sitz - wieder spiegeln
-
-## Alle laufenden Einzel-Fahrten abbrechen: ein getöteter Tween meldet nie fertig,
-## also settlet der Abbrecher jede beteiligte Maschine und setzt ihren Platz hart.
-func _stop_queue_rides() -> void:
-	for slot: int in _queue_ride_slots.keys():
-		if slot < _queue_shafts.size() and _queue_shafts[slot] != null \
-				and is_instance_valid(_queue_shafts[slot]):
-			_queue_shafts[slot].settle_hard()
-		_seat_queue_body_hard(slot)
-	_queue_ride_slots.clear()
-
-## Der ABGANG der Reihe: alles Stehende (Pucks und Restwürfel) geht per Plattform ab -
-## je Platz seine Maschine, dicht gestaffelt von links nach rechts. Zurück kommt der
-## Tween der LETZTEN Fahrt: wer auf ihn wartet, hat alle gesehen.
-func _lower_queue_row(delay := 0.0) -> Tween:
-	if not _queue_staged or queue_tray_view == null:
-		return null
-	_stop_queue_rides()
-	_queue_staged = false
-	var last: Tween = null
-	for i in queue_tray_view.slot_roots.size():
-		var bodies: Array = [queue_tray_view.slot_emitter(i)]
-		var seats: Array = [queue_tray_view.slot_home_position(i)]
-		if i < _queue_dice_up.size() and _queue_dice_up[i]:
-			bodies.append(queue_tray_view.slot_roots[i])
-			seats.append(queue_tray_view.slot_home_position(i, true))
-		_queue_dice_up[i] = false
-		_set_queue_slot_reflective(i, false)  # sinkt unter die Fläche - nicht spiegeln
-		var slot := i  # je Lambda sein eigener Wert
-		var shaft := _queue_shaft_for(i)
-		var tween: Tween = null
-		if shaft != null:
-			tween = shaft.run_exit(bodies, seats,
-				(delay + float(i) * QUEUE_RIDE_STAGGER) * QUEUE_RIDE_SPEED,
-				func() -> void: _sweep_queue_slot(slot))
-		if tween == null:
-			_seat_queue_body_hard(i)
-			queue_tray_view.set_slot_staged(i, false)
-			continue
-		tween.set_speed_scale(QUEUE_RIDE_SPEED)
-		queue_tray_view.set_slot_riding(i, true)
-		_queue_ride_slots[i] = true
-		tween.finished.connect(func() -> void:
-			_queue_ride_slots.erase(slot))
-		last = tween
-	return last
-
-## Der Sweep EINES abgehenden Platzes: seine Körper sind unten hinaus, er steht
-## wieder (unsichtbar) auf seinem Sitz und gehört dem Schwebe-Takt.
-func _sweep_queue_slot(slot: int) -> void:
-	if queue_tray_view == null or slot < 0 \
-			or slot >= queue_tray_view.slot_roots.size():
-		return
-	_seat_queue_body_hard(slot)
-	queue_tray_view.set_slot_staged(slot, false)
-
-## Der harte Schreiber der Reihe: jeder Platz steht (oder eben nicht), auf seinem
-## Sitz, ohne Fahrt. Jeder Abbruch geht durch ihn.
-func _stage_queue_row_hard(up: bool) -> void:
-	if queue_tray_view == null:
-		return
-	for i in queue_tray_view.slot_roots.size():
-		queue_tray_view.set_slot_riding(i, false)
-		queue_tray_view.slot_emitter(i).global_position = \
-			queue_tray_view.slot_home_position(i)
-		queue_tray_view.slot_roots[i].global_position = \
-			queue_tray_view.slot_home_position(i, true)
-		queue_tray_view.set_slot_staged(i, up)
-		_set_queue_slot_reflective(i, true)  # steht auf seinem Sitz über der Fläche
-
-## Die Warteschlange rückt IN der Fläche auf (das Gleiten der Ghosts): die Belegung
-## wandert mit, ihr Schwanz wird frei - dort fährt gleich je Würfel eine Plattform.
-func _shift_queue_occupancy(shift: int) -> void:
-	if shift <= 0:
-		return
-	var count := _queue_dice_up.size()
-	for i in count:
-		_queue_dice_up[i] = i + shift < count and _queue_dice_up[i + shift]
-
-## Welche Träger-Sitze ein Zug geleert hat: das Fenster ist auf den nächsten Block
-## gerückt, also verlassen dessen Würfel den Vorrat (old_window = Fenster davor).
-func _drawn_carrier_seats(before: int, old_window: int) -> Array[int]:
-	var seats: Array[int] = []
-	for d in range(before + old_window, next_draw_index + _queue_display_capacity()):
-		if d >= 0 and d < round_pool_kinds.size():
-			seats.append(d)
-	return seats
-
 # --- Das Rundenende: der Vorrat steigt in alter Ordnung ---------------------------
 
 ## Erst wenn der letzte Schluck liegt, wird die letzte TEIL-Reihe gebucht - sonst
@@ -5775,8 +5419,7 @@ func _flush_ablage_tail(generation: int, launched: GameRun) -> void:
 		_ablage_buffer.clear()
 		_play_ablage_row(rest)
 
-## Das Rundenende: die letzte Ablage-Reihe wird gebucht, die Warteschlange geht ab,
-## und die Plattform hebt den Träger herauf - der Vorrat steht in seiner alten Ordnung.
+## Das Rundenende: die letzte Ablage-Reihe wird gebucht, und die Plattform hebt den Träger herauf - der Vorrat steht in seiner alten Ordnung.
 ## Fire-and-forget mit Lauf- und Generationsmarke; jeder Abbruch landet hart.
 func _play_tray_return() -> void:
 	var generation := _tray_stage_gen
@@ -5784,17 +5427,11 @@ func _play_tray_return() -> void:
 	await _flush_ablage_tail(generation, launched)
 	if generation != _tray_stage_gen or run != launched:
 		return
-	var exit := _lower_queue_row()
-	if exit != null:
-		await exit.finished
-		if generation != _tray_stage_gen or run != launched:
-			return
 	if _pool_standing or pool_shaft == null or not is_instance_valid(pool_shaft):
 		_stand_pool_tray_hard()
 		return
 	# Der Träger steht ab hier auf seinem Heimat-Sitz und trägt den ganzen Vorrat.
 	_reset_ablage_hard()
-	_reset_carrier_leaving()
 	_carrier_shift = 0
 	_stop_stage_tween(_carrier_tween)
 	_carrier_tween = null
@@ -5818,7 +5455,6 @@ func _stand_pool_tray_hard() -> void:
 	_pool_parked_field = {}
 	_carrier_shift = 0
 	_reset_ablage_hard()
-	_reset_carrier_leaving()
 	_seat_carrier_hard()
 	if pool_shaft != null and is_instance_valid(pool_shaft):
 		pool_shaft.settle_hard()
@@ -5833,8 +5469,7 @@ func _stand_pool_tray_hard() -> void:
 		ScreenReflection.set_reflective(pool_tray_view, true)
 
 ## Der EINE harte Aufräum-Pfad der ganzen Bühne: Ablage fort, Puffer leer, alle drei
-## Maschinen bündig, alle Löcher zu, das Pool-Tray steht und die Warteschlange ist
-## fort. Laufwechsel, Rundenstart und jeder Abbruch gehen durch ihn.
+## Maschinen bündig, alle Löcher zu, das Pool-Tray steht. Laufwechsel, Rundenstart und jeder Abbruch gehen durch ihn.
 func _reset_tray_stage_hard() -> void:
 	_tray_stage_gen += 1
 	for item: Dictionary in _swallow_queue:
@@ -5843,14 +5478,9 @@ func _reset_tray_stage_hard() -> void:
 	for lane in _swallow_bodies.size():
 		_drop_stage_body(_swallow_bodies[lane])
 		_swallow_bodies[lane] = null
-	for shaft in _swallow_shafts + _queue_shafts:
+	for shaft in _swallow_shafts:
 		if shaft != null and is_instance_valid(shaft):
 			shaft.settle_hard()
-	_stop_queue_rides()
-	_queue_staged = false
-	for i in _queue_dice_up.size():
-		_queue_dice_up[i] = false
-	_stage_queue_row_hard(false)
 	_migrate_bench_to_pool()  # Bühnen-Fahrt hart beenden, der Zielwürfel gehört dem Pool
 	_settle_exchange_hard()  # und jeden laufenden Tausch aus dem Ausgabefach
 	_settle_deck_glass_hard()  # und eine offene Glas-Ansicht
@@ -11098,44 +10728,6 @@ func _free_stage(stage: FloatingDie) -> void:
 		_leave_die_focus()
 	stage.queue_free()
 
-## Klick auf einen Warteschlangen-Würfel: startet einen POTENZIELLEN
-## Umsortier-Drag; ob es ein Drag oder nur ein folgenloser Klick wird, entscheidet
-## REORDER_DRAG_THRESHOLD beim Loslassen. Die Warteschlange gehört der Grube -
-## ihr Dossier zeigt das Netzfeld dort, nicht die Werkbank.
-func _try_start_queue_reorder(screen_pos: Vector2) -> bool:
-	var result := _ray_pick(screen_pos, DiceTrayView.SLOT_PICK_LAYER)
-	if result.is_empty():
-		return false
-	var index: int = queue_tray_view.find_slot_index(result.collider)
-	if index == -1:
-		return false
-	reorder_drag_index = index
-	reorder_drag_start_pos = screen_pos
-	reorder_is_dragging = false
-	return true
-
-## Maus-Bewegung/-Loslassen während eines Umsortier-Drags: Rechtsklick bricht
-## ab; Bewegung über den Schwellwert hebt den Würfel an; Loslassen ohne Bewegung
-## lässt ihn liegen.
-func _handle_reorder_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
-		_cancel_reorder_drag()
-		return
-
-	if event is InputEventMouseMotion:
-		if not reorder_is_dragging and event.position.distance_to(reorder_drag_start_pos) > REORDER_DRAG_THRESHOLD:
-			reorder_is_dragging = true
-			_begin_reorder_drag()
-		if reorder_is_dragging:
-			_update_reorder_drag(event.position)
-		return
-
-	if event is InputEventMouseButton and not event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		if reorder_is_dragging:
-			_finish_reorder_drag(event.position)
-		reorder_drag_index = -1
-		reorder_is_dragging = false
-
 ## Umlegen im Pool-Tray: Drücken merkt sich den Würfel, Loslassen über einem
 ## anderen SETZT ihn dort ein (die anderen rücken auf). Nur im Werkbank-Fenster
 ## (vor der Unterschrift bzw. im Laden) - danach ist der Vorrat für die Runde
@@ -11356,26 +10948,6 @@ func _sync_block_view() -> void:
 	# wird darum nur, ob die Ansicht stehen darf.
 	if _block_view_row >= 0 and not _block_view_allowed():
 		_close_block_view_hard()
-## Der KANDIDAT im Vorrat trägt je Bild den grünen Saum (nur mit gewähltem Block-Würfel);
-## nur der Wechsel stellt zurück.
-const BLOCK_CANDIDATE_RIM := Color(0.5, 1.5, 0.75)
-var _block_candidate_seat := -1
-
-func _sync_block_candidate_mark() -> void:
-	if pool_tray_view == null or pack_choice_view == null:
-		return
-	var die: DieDefinition = pack_choice_view.swap_candidate() if _block_view_row >= 0 else null
-	var seat := pool_tray_view.slot_defs.find(die) if die != null else -1
-	if seat != _block_candidate_seat:
-		var old := _doomed_display(_block_candidate_seat)
-		var was: DieDefinition = pool_tray_view.slot_defs[_block_candidate_seat] 			if old != null and _block_candidate_seat < pool_tray_view.slot_defs.size() else null
-		if old != null and was != null:
-			old.set_tint(DiceController.KIND_TINTS.get(was.style_id, Color.WHITE))
-		_block_candidate_seat = seat
-	var display := _doomed_display(seat)
-	if display != null:
-		display.set_edge_tint(BLOCK_CANDIDATE_RIM)
-
 		return
 	if _block_view_row < 0 or _block_view_flown or _zone_riding() or not _zone_picture_open:
 		return
@@ -11399,6 +10971,26 @@ func _sync_block_candidate_mark() -> void:
 		_arc_block_die(ghost, from, table_screen.pixel_to_world(centers[i])
 			+ Vector3.UP * PACK_DIE_REST, Callable())
 	_refresh_dice_trays()
+
+## Der KANDIDAT im Vorrat trägt je Bild den grünen Saum (nur mit gewähltem Block-Würfel);
+## nur der Wechsel stellt zurück.
+const BLOCK_CANDIDATE_RIM := Color(0.5, 1.5, 0.75)
+var _block_candidate_seat := -1
+
+func _sync_block_candidate_mark() -> void:
+	if pool_tray_view == null or pack_choice_view == null:
+		return
+	var die: DieDefinition = pack_choice_view.swap_candidate() if _block_view_row >= 0 else null
+	var seat := pool_tray_view.slot_defs.find(die) if die != null else -1
+	if seat != _block_candidate_seat:
+		var old := _doomed_display(_block_candidate_seat)
+		var was: DieDefinition = pool_tray_view.slot_defs[_block_candidate_seat] 			if old != null and _block_candidate_seat < pool_tray_view.slot_defs.size() else null
+		if old != null and was != null:
+			old.set_tint(DiceController.KIND_TINTS.get(was.style_id, Color.WHITE))
+		_block_candidate_seat = seat
+	var display := _doomed_display(seat)
+	if display != null:
+		display.set_edge_tint(BLOCK_CANDIDATE_RIM)
 
 ## Die Würfel der Auslage fliegen heim (hard: sofort, ohne Flug).
 func _send_block_dice_home(hard: bool) -> void:
@@ -11651,7 +11243,7 @@ func _end_tray_drag() -> void:
 	camera_rig.release_tilt_immediately()
 
 ## Der gegriffene Würfel verlässt seinen Platz: der Slot wird leer, ein freier
-## Ghost folgt ab jetzt der Maus - dieselbe Geste wie in der Warteschlange.
+## Ghost folgt ab jetzt der Maus.
 func _begin_tray_drag() -> void:
 	var def: DieDefinition = pool_tray_view.slot_defs[tray_drag_index]
 	pool_tray_view.set_slot_visible(tray_drag_index, false)
@@ -11776,115 +11368,6 @@ func _end_pit_drag() -> void:
 	pit_is_dragging = false
 	camera_rig.release_tilt_immediately()
 	_line_up_settled_dice()
-
-## Versteckt den Original-Slot; ein freier Ghost-Würfel folgt ab jetzt der Maus.
-func _begin_reorder_drag() -> void:
-	var def: DieDefinition = queue_tray_view.slot_defs[reorder_drag_index]
-	queue_tray_view.set_slot_visible(reorder_drag_index, false)
-	reorder_ghost = _spawn_deck_ghost(def)
-	reorder_ghost.global_position = queue_tray_view.slot_global_position(reorder_drag_index) + Vector3.UP * REORDER_LIFT_HEIGHT
-
-func _update_reorder_drag(screen_pos: Vector2) -> void:
-	if reorder_ghost == null:
-		return
-	var hit: Variant = _mouse_on_plane(screen_pos, queue_tray_view.global_position.y + DiceTrayView.FLOAT_HEIGHT + REORDER_LIFT_HEIGHT)
-	if hit != null:
-		reorder_ghost.global_position = hit
-
-## Loslassen: bei gültigem Zielslot umsortieren (betroffene Würfel gleiten),
-## sonst zurück zum ursprünglichen Slot gleiten.
-func _finish_reorder_drag(screen_pos: Vector2) -> void:
-	var target_index := _nearest_queue_slot(screen_pos)
-	if target_index != -1 and target_index != reorder_drag_index:
-		_animate_reorder_move(reorder_drag_index, target_index)
-	else:
-		_animate_reorder_snapback()
-
-func _cancel_reorder_drag() -> void:
-	_animate_reorder_snapback()
-	reorder_drag_index = -1
-	reorder_is_dragging = false
-
-## Bildschirmnächster belegter Warteschlangen-Slot (Projektion statt Raycast -
-## der gezogene Würfel hat keine Kollision mehr); -1 außerhalb des Radius.
-func _nearest_queue_slot(screen_pos: Vector2) -> int:
-	var camera := get_viewport().get_camera_3d()
-	if camera == null:
-		return -1
-	var best_index := -1
-	var best_dist := REORDER_DROP_RADIUS
-	for i in queue_window_size:
-		var slot_screen := camera.unproject_position(queue_tray_view.slot_global_position(i))
-		var dist := slot_screen.distance_to(screen_pos)
-		if dist < best_dist:
-			best_dist = dist
-			best_index = i
-	return best_index
-
-## Kein gültiges Ziel: der Ghost gleitet sichtbar zu seinem Platz zurück.
-func _animate_reorder_snapback() -> void:
-	if reorder_ghost == null:
-		_refresh_deck_trays()
-		return
-	var ghost := reorder_ghost
-	reorder_ghost = null
-	var tween := create_tween()
-	tween.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	tween.tween_property(ghost, "global_position", queue_tray_view.slot_global_position(reorder_drag_index), DECK_SHIFT_DURATION)
-	tween.tween_callback(func() -> void:
-		ghost.queue_free()
-		_refresh_deck_trays()
-	)
-
-## Neuer Index eines alten Slots nach dem Verschieben from -> to (Standard
-## "Element verschieben"-Semantik wie remove_at + insert).
-func _queue_index_after_move(old_index: int, from_index: int, to_index: int) -> int:
-	if old_index == from_index:
-		return to_index
-	if from_index < to_index:
-		if old_index > from_index and old_index <= to_index:
-			return old_index - 1
-	else:
-		if old_index >= to_index and old_index < from_index:
-			return old_index + 1
-	return old_index
-
-## Sortiert einen Würfel im sichtbaren Warteschlangen-Fenster um (wirkt nur
-## auf round_pool_kinds[next_draw_index ..]); alle betroffenen Würfel gleiten
-## sichtbar - der gezogene ist schon sein eigener Ghost.
-func _animate_reorder_move(from_index: int, to_index: int) -> void:
-	_cancel_deck_shift()
-	var lo: int = min(from_index, to_index)
-	var hi: int = max(from_index, to_index)
-
-	var old_defs: Array[DieDefinition] = []
-	for i in range(lo, hi + 1):
-		old_defs.append(round_pool_kinds[next_draw_index + i])
-
-	var abs_from := next_draw_index + from_index
-	var abs_to := next_draw_index + to_index
-	var moved: DieDefinition = round_pool_kinds[abs_from]
-	round_pool_kinds.remove_at(abs_from)
-	round_pool_kinds.insert(abs_to, moved)
-
-	deck_shift_tween = create_tween()
-	deck_shift_tween.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	deck_shift_tween.set_parallel(true)
-	for offset in old_defs.size():
-		var old_index := lo + offset
-		var new_index := _queue_index_after_move(old_index, from_index, to_index)
-		var target_pos := queue_tray_view.slot_global_position(new_index)
-		var ghost: Node3D
-		if old_index == from_index:
-			ghost = reorder_ghost
-			reorder_ghost = null
-		else:
-			queue_tray_view.set_slot_visible(old_index, false)
-			ghost = _spawn_deck_ghost(old_defs[offset])
-			ghost.global_position = queue_tray_view.slot_global_position(old_index)
-		deck_shift_ghosts.append(ghost)
-		deck_shift_tween.tween_property(ghost, "global_position", target_pos, DECK_SHIFT_DURATION)
-	deck_shift_tween.chain().tween_callback(_finish_deck_shift)
 
 ## Druck auf ein Laufwerk oder seine Diskette: startet eine MÖGLICHE Geste - gezogen
 ## sortiert um, losgelassen auf der Auswurf-Taste verkauft, sonst führt er zum Charm hin.
@@ -12445,16 +11928,27 @@ func _setup_charms_zoom() -> void:
 		Vector2((hi.z - lo.z) * 0.5, (hi.x - lo.x) * 0.5 + lift))
 
 ## Zoom-Ziel + Klickzone des Hubs (Anker + HUB_*_WORLD).
-func _setup_hub_zoom() -> void:
+## So weit wächst der Hub nach Bild-oben: bis an die Unterkante der Wurfgrube.
+func _hub_grow() -> float:
+	return maxf(DicePit.PIT_CENTER.x - DicePit.PIT_HALF_X
+		- (hub_anchor.global_position.x + HUB_BASE_HEIGHT_WORLD * 0.5), 0.0)
+
+func _hub_height() -> float:
+	return HUB_BASE_HEIGHT_WORLD + _hub_grow()
+
+func _hub_center() -> Vector3:
 	var anchor := hub_anchor.global_position
-	var center := Vector3(anchor.x, 0.0, anchor.z)  # 0 = Screen-Oberfläche
+	return Vector3(anchor.x + _hub_grow() * 0.5, 0.0, anchor.z)  # 0 = Screen-Oberfläche
+
+func _setup_hub_zoom() -> void:
+	var center := _hub_center()
 	# Halbe Fenstermaße mit: der Hub-Abstand wird daraus gerechnet (hub_distance),
 	# damit die Fußzeile im geneigten Blick nicht unten herausfällt.
 	camera_rig.configure_hub_target(center,
-		Vector2(HUB_WIDTH_WORLD * 0.5, HUB_HEIGHT_WORLD * 0.5))
+		Vector2(HUB_WIDTH_WORLD * 0.5, _hub_height() * 0.5))
 	# Welt-X = Bildschirm-Höhe des Hubs, Welt-Z = seine Breite.
 	hub_click_zone = _add_click_zone("HubClickZone", center,
-		Vector3(HUB_HEIGHT_WORLD, 4.0, HUB_WIDTH_WORLD))
+		Vector3(_hub_height(), 4.0, HUB_WIDTH_WORLD))
 
 ## Reicht ein Mausereignis an die Display-Controls weiter (true = verbraucht):
 ## Kamerastrahl analytisch mit der Tischebene schneiden, Treffer in Display-
@@ -12695,7 +12189,7 @@ func _zone_mode_at(screen_pos: Vector2) -> int:
 	var station := -1
 	if collider == pit_click_zone:
 		station = CameraRig.Mode.PIT
-	elif collider == pool_tray_view.click_zone or collider == queue_tray_view.click_zone:
+	elif collider == pool_tray_view.click_zone:
 		station = CameraRig.Mode.POOL
 	elif collider == combos_click_zone:
 		station = CameraRig.Mode.COMBOS
@@ -12822,7 +12316,7 @@ func _free_camera_allowed() -> bool:
 	if _exchange_forced() or _part_install_forced() or _install_seating \
 			or _pack_choice_modal():
 		return false  # der Neuzugang hält die Kamera am Raster, den Chips bzw. der Grube fest
-	return part_drag_key == "" and tray_drag_index == -1 and block_drag_row == -1 and pit_drag_index == -1 and reorder_drag_index == -1 and drum_spin_index == -1 \
+	return part_drag_key == "" and tray_drag_index == -1 and block_drag_row == -1 and pit_drag_index == -1 and drum_spin_index == -1 \
 		and charm_drag_index == -1 and not shell_drag_active \
 		and grabbed_stage == null
 
@@ -12847,7 +12341,6 @@ func _process(delta: float) -> void:
 	_sync_free_camera(delta)
 	_update_charm_hover()
 	_sync_shop_charm_disks()
-	_sync_block_candidate_mark()
 	_sync_secret_body()
 	_sync_labor_body()
 	_update_pit_hover(delta)
@@ -12872,12 +12365,14 @@ func _process(delta: float) -> void:
 	_sync_die_view_dress()
 	_sync_pool_pin()  # und der angeheftete Vorrats-Würfel schwebt höher
 	_sync_block_view()
+	_sync_block_candidate_mark()
 	_sync_part_hover()  # und der Steckplatz unter dem Zeiger erklärt sich
 	_sync_deck_glass_hint()  # und die Hinweis-Zeile des Rasters, was der Zeiger trifft
 	_sync_pool_die_effects()  # und die versenkten Würfel schweigen unter dem Raster
 	_sync_pool_feeder()  # und der Ladestreifen zeigt, was jeder Sitz gerade ist
 	if _combo_options_live and (phase != Phase.IDLE or not has_rolled_current_hand):
 		_sync_combo_options()  # die Ansage der Chips schweigt, sobald keine Hand mehr zur Wahl liegt
+	_sync_reroll_panel()  # und das Hand-Band nennt die Chance des Neuwurfs
 	_sync_music()  # und die Musik-Schichten folgen der Phase
 	_sync_pit_beckon(delta)  # und die Grube ruft, solange die Runde auf ihren ersten Wurf wartet
 
@@ -13150,9 +12645,8 @@ func _sync_pack_hover(uid: int) -> void:
 	if cell != null and is_instance_valid(cell):
 		cell.set_hovered(true)
 
-## Würfelnetz-Feld der Grube: zeigt den Würfel unter der Maus - ruhende
-## Grubenwürfel (mit Gold-Rahmen auf der oben liegenden Seite) und die
-## nächsten Würfel der Warteschlange (ohne Lage, die liegen ja noch nicht).
+## Würfelnetz-Feld der Grube: zeigt den ruhenden Grubenwürfel unter der Maus
+## (mit Gold-Rahmen auf der oben liegenden Seite).
 ## Verlässt die Maus den Würfel, steht das Netz noch NET_LINGER_TIME - genug,
 ## um in das Feld zu fahren; dort hält es, und Zellen erklären ihr Material.
 func _update_pit_hover(delta: float) -> void:
@@ -13163,10 +12657,6 @@ func _update_pit_hover(delta: float) -> void:
 		var index := _hovered_die_index(mouse)
 		if index >= 0:
 			_show_pit_net(dice.slot_defs[index], dice.face_indices[index])
-			return
-		var queue_index := _hovered_queue_index(mouse)
-		if queue_index >= 0:
-			_show_pit_net(queue_tray_view.slot_defs[queue_index], -1)
 			return
 		if _net_die_def != null:
 			var pixel := _screen_pixel(mouse)
@@ -13209,14 +12699,6 @@ func _hovered_die_index(screen_pos: Vector2) -> int:
 	if index == -1 or not dice.roots[index].visible or not dice.settled[index]:
 		return -1
 	return index
-
-## Slot des Warteschlangen-Würfels unter screen_pos, sonst -1 (leere Slots
-## filtert find_slot_index über die Sichtbarkeit).
-func _hovered_queue_index(screen_pos: Vector2) -> int:
-	var result := _ray_pick(screen_pos, DiceTrayView.SLOT_PICK_LAYER)
-	if result.is_empty():
-		return -1
-	return queue_tray_view.find_slot_index(result.collider)
 
 ## Hält die On-Screen-Buttons (Nehmen/Würfeln) jeden Frame im Takt des
 ## Spielzustands - unabhängig von den verstreuten Zustandswechseln.
@@ -13765,13 +13247,6 @@ func _discard_pit() -> void:
 			from.append(null)
 	_swallow_dice(defs, faces, from)
 
-## Wie viele Warteschlangen-Würfel der nächste Wurf zieht: der erste Wurf einer Hand
-## den ganzen nächsten Block, ein Neuwurf keinen.
-func _current_queue_size() -> int:
-	if has_rolled_current_hand or next_block >= round_block_sizes.size():
-		return 0
-	return round_block_sizes[next_block]
-
 ## Die liegenden Würfel, die ein Neuwurf wieder wirft: alles Ungehaltene.
 func _reroll_slots() -> Array[int]:
 	var slots: Array[int] = []
@@ -13780,17 +13255,10 @@ func _reroll_slots() -> Array[int]:
 			slots.append(i)
 	return slots
 
-## Pool- und Warteschlangen-Tray zeigen zusammen den ungezogenen Pool-Rest:
-## die Warteschlange ist ein festes Fenster am Zieh-Cursor, der Pool alles
-## danach. Beide werden komplett neu befüllt - die Lücke entsteht immer hinten.
+## Das Pool-Tray zeigt den ungezogenen Pool-Rest.
 func _refresh_deck_trays() -> void:
 	if not deck_shift_ghosts.is_empty():
 		return  # Aufrück-Animation ruft am Ende selbst _refresh_deck_trays
-	queue_tray_view.ensure_capacity(_queue_capacity())
-	queue_window_size = _queue_display_capacity()
-	var queue_defs := round_pool_kinds.slice(next_draw_index, next_draw_index + queue_window_size)
-	queue_tray_view.fill(queue_defs)  # leer, solange nicht aktiviert
-	_sync_queue_stage()  # und die Plätze fahren auf, was der Pool hergibt
 	if _pool_seated_standing():
 		var seats := _tray_holes(_pool_tray_source())
 		pool_tray_view.ensure_capacity(seats.size())  # Lücken belegen ihren Platz mit
@@ -13804,33 +13272,22 @@ func _refresh_deck_trays() -> void:
 
 ## Die Belegung des Pool-Trays MIT allen Würfeln - auch denen, deren Körper
 ## gerade woanders steht. Im Laden ist die Runde vorbei und der ganze Vorrat
-## liegt da, sonst der noch ungezogene Rest hinter dem Warteschlangen-Fenster.
+## liegt da, sonst der noch ungezogene Rest.
 func _pool_tray_source() -> Array[DieDefinition]:
 	if run == null:
 		return [] as Array[DieDefinition]
 	if phase == Phase.SHOP:
 		return run.owned_pool
-	var pool_start := next_draw_index + _queue_display_capacity()
 	# Vor dem Zurren ist der Stapel der Pool ohne die Labor-Würfel: sie behalten
 	# trotzdem ihren Sitz (als Lücke, _tray_shows), statt die Reihe aufrücken zu lassen.
 	if not round_committed and next_draw_index == 0 and not run.labor_dice().is_empty():
-		var seats: Array[DieDefinition] = []
-		var drawn := 0
-		for die in run.owned_pool:
-			if run.die_in_labor(die):
-				if drawn >= pool_start:
-					seats.append(die)
-			elif drawn < pool_start:
-				drawn += 1
-			else:
-				seats.append(die)
-		return seats
-	return round_pool_kinds.slice(pool_start, round_pool_kinds.size())
+		return run.owned_pool
+	return round_pool_kinds.slice(next_draw_index, round_pool_kinds.size())
 
 ## Zeigt ein Bank-Tray den Körper dieses Würfels? Ein Pool-Würfel LIEGT im Pool, bis
 ## er auf das PODEST fährt; dort ist sein Sitz leer (der EINE Ort-Zustand
 ## _bench_die) - daneben im Tray wäre er ein zweiter Leib. REINE Anzeige: gezogen, geworfen und gewertet
-## wird er wie jeder andere, und die Warteschlange (Grube) zeigt ihn weiter.
+## wird er wie jeder andere.
 func _tray_shows(def: DieDefinition) -> bool:
 	# Beim TAUSCH bleibt der Sitz leer, bis der alte Würfel unten hinaus ist - der
 	# Eintrag trägt schon den neuen Inhalt, aber gezeigt wird er erst danach.
@@ -13859,26 +13316,13 @@ func _tray_holes(defs: Array[DieDefinition]) -> Array[DieDefinition]:
 		seats.append(def if _tray_shows(def) else null)
 	return seats
 
-## Shop-Eröffnung: der ganze Bestand ruht sichtbar im Pool-Tray und die
-## Warteschlange ist leer - die Runde ist vorbei, es wird nicht mehr gezogen.
+## Shop-Eröffnung: der ganze Bestand ruht sichtbar im Pool-Tray.
 func _return_dice_to_pool_tray() -> void:
-	queue_tray_view.clear()
-	_sync_queue_stage()
 	if not _pool_seated_standing():
 		return  # der Vorrat fährt gerade erst herauf (siehe _play_tray_return)
 	pool_tray_view.ensure_capacity(run.owned_pool.size())
 	pool_tray_view.fill(_tray_holes(_pool_tray_source()))
 	_forget_tray_assign_marks()
-
-## Warteschlangen-Fenster: fest HAND_SIZE Plätze.
-func _queue_capacity() -> int:
-	return HAND_SIZE
-
-## Das Warteschlangen-Fenster ist der NÄCHSTE Block (0 vor dem ersten Grubenzoom).
-func _queue_display_capacity() -> int:
-	if not queue_activated or next_block >= round_block_sizes.size():
-		return 0
-	return round_block_sizes[next_block]
 
 ## Legt die Blöcke der Runde fest: je Pool-Block seine spielbaren Würfel.
 func _load_round_blocks() -> void:
@@ -13897,15 +13341,11 @@ func _append_block(defs: Array[DieDefinition]) -> void:
 	round_pool_kinds.append_array(defs)
 	round_block_sizes.append(defs.size())
 
-## Weltposition des Deck-Eintrags deck_index bei Zieh-Cursor cursor (gleiche
-## Aufteilung Warteschlange/Pool wie _refresh_deck_trays).
-func _deck_slot_position(deck_index: int, cursor: int) -> Vector3:
-	var offset := deck_index - cursor
-	if offset < _queue_display_capacity():
-		return queue_tray_view.slot_global_position(offset)
-	# Im Pool-Tray hat JEDER Eintrag seinen Sitz - ein abwesender Würfel lässt ihn
-	# leer, statt die Reihe aufrücken zu lassen. Also reine Indexrechnung.
-	return pool_tray_view.slot_global_position(offset - _queue_display_capacity())
+## Der Sitz des Deck-Eintrags im Pool-Tray: geparkt IST Platz i Eintrag i, stehend
+## zeigt das Tray nur den ungezogenen Rest.
+func _deck_seat_position(deck_index: int) -> Vector3:
+	var seat := deck_index if not _pool_seated_standing() else deck_index - next_draw_index
+	return pool_tray_view.slot_global_position(seat)
 
 ## Freier, nicht-kollidierender Würfel für die Gleit-Animationen.
 func _spawn_deck_ghost(def: DieDefinition) -> Node3D:
@@ -13913,43 +13353,6 @@ func _spawn_deck_ghost(def: DieDefinition) -> Node3D:
 	add_child(ghost)
 	ScreenReflection.mark_reflective(ghost)  # gleitet über das Glas -> spiegelt sich
 	return ghost
-
-## Lässt die verbleibenden Deck-Würfel sichtbar aufrücken, nachdem shift
-## Würfel gezogen wurden: beide Trays werden durch Ghost-Würfel ersetzt, die
-## zu ihrer neuen Slot-Position gleiten; danach übernimmt die Slot-Anzeige.
-func _animate_deck_shift(shift: int) -> void:
-	if shift <= 0:
-		return
-	_cancel_deck_shift()
-	var old_cursor := next_draw_index - shift
-	queue_tray_view.clear()
-	# Der geparkte Träger rührt sich nicht: dort ist der Sitz FEST, und geleert wird
-	# ein Platz von seiner eigenen Abfahrt (_leave_carrier_seats).
-	if _pool_standing:
-		pool_tray_view.clear()
-	deck_shift_tween = create_tween()
-	deck_shift_tween.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	deck_shift_tween.set_parallel(true)
-	var cap := _queue_display_capacity()
-	for deck_index in range(next_draw_index, round_pool_kinds.size()):
-		var new_offset := deck_index - next_draw_index
-		var old_offset := deck_index - old_cursor
-		if new_offset >= cap:
-			# Bleibt im Pool-Bereich: ein abwesender Würfel (aufgespannt, im Dossier)
-			# hat keinen Körper, der aufrücken könnte, und im versenkten Vorrat rückt
-			# sichtbar gar nichts auf.
-			if not _pool_standing or not _tray_shows(round_pool_kinds[deck_index]):
-				continue
-		elif old_offset >= cap:
-			# Kommt NEU aus dem versenkten Vorrat in die Warteschlange - der fährt per
-			# Plattform hoch (_sync_queue_stage), nicht als Gleiter über den Tisch.
-			continue
-		# Ansonsten Umsortieren INNERHALB der Warteschlange: das gleitet an der Fläche.
-		var ghost := _spawn_deck_ghost(round_pool_kinds[deck_index])
-		ghost.global_position = _deck_slot_position(deck_index, old_cursor)
-		deck_shift_ghosts.append(ghost)
-		deck_shift_tween.tween_property(ghost, "global_position", _deck_slot_position(deck_index, next_draw_index), DECK_SHIFT_DURATION)
-	deck_shift_tween.chain().tween_callback(_finish_deck_shift)
 
 func _finish_deck_shift() -> void:
 	_cancel_deck_shift()
@@ -13992,8 +13395,8 @@ func _on_throw_button_pressed() -> void:
 	if table_screen != null:
 		table_screen.set_round_pulse(true)
 
-	# Was in die Energie-Hülle fliegt: beim ersten Wurf der Block aus der
-	# Warteschlange, beim Neuwurf dieselben Würfel von ihrem Liegeplatz.
+	# Was in die Energie-Hülle fliegt: beim ersten Wurf der Block von seinen
+	# Pool-Sitzen, beim Neuwurf dieselben Würfel von ihrem Liegeplatz.
 	var fly_positions: Array[Vector3] = []
 	var fly_defs: Array[DieDefinition] = []
 	if has_rolled_current_hand:
@@ -14002,9 +13405,9 @@ func _on_throw_button_pressed() -> void:
 			fly_defs.append(active_kinds[i])
 			dice.roots[i].visible = false
 	else:
-		for i in _current_queue_size():
-			fly_positions.append(queue_tray_view.slot_global_position(i))
-			fly_defs.append(queue_tray_view.slot_defs[i])
+		for i in round_block_sizes[next_block]:
+			fly_positions.append(_deck_seat_position(next_draw_index + i))
+			fly_defs.append(round_pool_kinds[next_draw_index + i])
 
 	# Gehaltene Würfel gleiten an den oberen Grubenrand, statt zwischen den
 	# frisch geworfenen unterzugehen.
@@ -14026,7 +13429,6 @@ func _on_throw_button_pressed() -> void:
 	phase = Phase.SHELL_ANIMATING
 	_sfx(&"dice_throw")
 
-	var cursor_before_draw := next_draw_index
 	last_throw_was_reroll = has_rolled_current_hand
 	# Jeder Wurf setzt die Ansage zurück - die neue Lage legt der Spieler selbst;
 	# der Fumble-Vergleich bekommt vorher noch die ALTE Ansage geschnappt.
@@ -14063,15 +13465,10 @@ func _on_throw_button_pressed() -> void:
 			full_reroll_stacks += 1
 		_update_charm_badges()
 	last_thrown_slots = thrown_indices.duplicate()
-	# Die Warteschlange rückt IN der Fläche auf, ihr Schwanz wird frei - und vom
-	# Träger fährt je gezogenem Würfel eine eigene Plattform ab. Beides VOR dem
-	# Gleiten: danach kennt der Schreiber die Lücken.
-	var drawn_seats: Array[int] = []
+	# Die gezogenen Sitze sind ab jetzt leer - ihre Würfel fliegen als Geister.
 	if not last_throw_was_reroll:
-		drawn_seats = _drawn_carrier_seats(cursor_before_draw, fly_defs.size())
-	_shift_queue_occupancy(next_draw_index - cursor_before_draw)
-	_leave_carrier_seats(drawn_seats)
-	_animate_deck_shift(next_draw_index - cursor_before_draw)
+		_cancel_deck_shift()
+		_refresh_deck_trays()
 
 	await _play_shell_roll(fly_positions, fly_defs, move_top_indices, move_top_targets)
 	if phase != Phase.SHELL_ANIMATING:
@@ -15711,6 +15108,47 @@ func _sync_combo_options() -> void:
 		hand_label.text = reroll_line(String(top.get("label", "")),
 			DiceScoring.top_score(_pit_option_cache))
 
+var _reroll_odds: RerollOdds
+var _reroll_odds_key := 0
+
+## Die NEUWURF-AUSKUNFT im Hand-Band des Hubs: Ziffern der ungehaltenen Würfel und das
+## Fumble-Risiko, gerechnet in Scheiben je Bild; neu, sobald Wurf oder Auswahl wechseln.
+func _sync_reroll_panel() -> void:
+	var hub := table_screen.hub
+	var slots := _reroll_slots() if has_rolled_current_hand and phase == Phase.IDLE and not log_open else ([] as Array[int])
+	if slots.is_empty():
+		_reroll_odds = null
+		_reroll_odds_key = 0
+		hub.set_reroll({})
+		return
+	var key := hash([dice.values, dice.face_indices, dice.selected, slots, rerolls_this_hand])
+	if _reroll_odds == null or key != _reroll_odds_key:
+		_reroll_odds_key = key
+		var reroll := {}
+		for slot in slots:
+			var def: DieDefinition = dice.slot_defs[slot]
+			reroll[slot] = {"values": def.faces, "materials": def.materials}
+		_reroll_odds = RerollOdds.new(dice.values, _rolled_materials(), reroll, run.charm_ids(),
+			run.scoring_parts(), _score_ctx(), hands_taken_this_round == 0, key)
+	if not _reroll_odds.done():
+		_reroll_odds.step_for(REROLL_ODDS_BUDGET_USEC)
+	var rows: Array = []
+	for slot in slots:
+		rows.append({"label": "W%d" % (slot + 1), "digits": RerollPanelView.digit_counts(dice.slot_defs[slot])})
+	var held: Array = []
+	for i in dice.count():
+		if dice.roots[i].visible and dice.selected[i] and not held.has(FaceValue.digit(dice.values[i])):
+			held.append(FaceValue.digit(dice.values[i]))
+	var outs: Array = []
+	var done := _reroll_odds.done()
+	if done:
+		for out in _reroll_odds.outs():
+			outs.append({"label": DiceScoring.label_for(out["key"]), "chance": out["chance"]})
+	var anchored := run.charm_ids().has(Charm.ANCHOR) and rerolls_this_hand == 0
+	hub.set_reroll({"dice": rows, "held": held, "risk": _reroll_odds.risk() if done else -1.0,
+		"exact": _reroll_odds.exact(), "outs": outs,
+		"note": "Anker schützt" if anchored else ""})
+
 ## Was ein Neuwurf schlagen muß: die ranghöchste liegende Kombination (label) oder die besten Punkte.
 static func reroll_line(label: String, points: int) -> String:
 	if label == "" or points <= 0:
@@ -15888,7 +15326,6 @@ func _on_test_engravings_pressed() -> void:
 func _reset_game() -> void:
 	phase = Phase.IDLE  # bricht auch laufende Wurf-/Zähl-Koroutinen ab
 	_cancel_deck_shift()
-	_cancel_reorder_drag()
 	_settle_charm_disks_hard()
 	_cancel_lineup()
 	_cleanup_take_animation()
@@ -16180,9 +15617,6 @@ func _on_deal_signed(index: int, face: int, cell: int, turns: int) -> void:
 	if _deal_framed and camera_rig.mode == CameraRig.Mode.PIT:
 		_leave_deal_frame()
 		camera_rig.zoom_to(CameraRig.Mode.PIT, CameraRig.ZOOM_DURATION, Tween.EASE_IN_OUT, true)
-	# Jetzt erst fährt der Nachschub auf - ohne Neuzoom, die Grube steht ja schon.
-	if is_pit_focused and not queue_activated and _is_playing():
-		_activate_queue()
 	_apply_round_start_effects()
 	_refresh_round_hud()  # ein Quota-Aufschlag verschiebt den Balken sofort
 	_refresh_hub_info()
@@ -16298,7 +15732,6 @@ func _apply_round_start_effects() -> void:
 
 func _start_new_round() -> void:
 	_cancel_deck_shift()
-	_cancel_reorder_drag()
 	_cancel_charm_drag()
 	_cancel_lineup()
 	# Die Runde ist noch nicht festgezurrt: die Werkbank bleibt bis zur
@@ -16324,7 +15757,6 @@ func _start_new_round() -> void:
 	round_min_hand_dice = NO_HAND_DICE
 	discarded_this_round = []
 	discarded_faces_this_round = []
-	queue_activated = false  # Nachschub-Tray erst beim ersten Grubenzoom
 	# Der Rückblick reicht genau eine Runde weit.
 	if log_open:
 		_close_round_log()
@@ -16579,8 +16011,7 @@ func _on_round_complete() -> void:
 		if table_screen != null:
 			table_screen.set_round_pulse(false)
 		_set_gameplay_ui_visible(false)
-		# Die letzte Ablage-Reihe fährt ein, die Warteschlange geht ab, und dann
-		# hebt der Träger seinen Inhalt als NEUEN Pool heraus (_play_tray_return).
+		# Die letzte Ablage-Reihe fährt ein, und dann hebt der Träger seinen Inhalt als NEUEN Pool heraus (_play_tray_return).
 		_play_tray_return()
 		# Kamera auf den Hub, dann den Shop öffnen.
 		camera_rig.zoom_to(CameraRig.Mode.HUB)
@@ -17246,21 +16677,20 @@ func _leftover_die_payouts(per_die: int, ids: Array[String], entries: Array) -> 
 	return EssenceEffects.leftover_die_payouts(souls, per_die, ids)
 
 ## Alle ÜBRIGEN Würfel der Runde (Zieh-Reihenfolge): die noch nicht gezogenen
-## (Warteschlange, dann Pool) UND die noch UNGEWERTET in der Grube liegenden. Die
+## (im Pool) UND die noch UNGEWERTET in der Grube liegenden. Die
 ## Grubenwürfel zählen genau dann mit, wenn der Spieler die Runde per "Beenden"
 ## beendet, ohne die Hand genommen zu haben - genommen wird die Grube geleert, hier
 ## liegt also nichts Doppeltes. Jeder Eintrag trägt seine Def (Seele fürs Fuchsfeuer,
 ## Schmuckkästchen), seine Anzeige (Blitz) und seinen Ton.
 func _unused_die_entries() -> Array:
 	var entries: Array = []
-	for tray in [queue_tray_view, pool_tray_view]:
-		for i in tray.slot_roots.size():
-			if not tray.slot_roots[i].visible:
-				continue
-			var def: DieDefinition = tray.slot_defs[i]
-			var disp: DieFaceDisplay = tray.slot_face_displays[i]
-			entries.append({"def": def, "display": disp, "scale": disp.scale,
-				"tint": DiceController.KIND_TINTS.get(def.style_id, Color.WHITE)})
+	for i in pool_tray_view.slot_roots.size():
+		if not pool_tray_view.slot_roots[i].visible:
+			continue
+		var def: DieDefinition = pool_tray_view.slot_defs[i]
+		var disp: DieFaceDisplay = pool_tray_view.slot_face_displays[i]
+		entries.append({"def": def, "display": disp, "scale": disp.scale,
+			"tint": DiceController.KIND_TINTS.get(def.style_id, Color.WHITE)})
 	# Die Grubenwürfel werden von LINKS nach RECHTS gezählt: der Tisch liest +Z als
 	# rechts (die Tray-Slots laufen so, siehe DiceTrayView), also aufsteigend nach z.
 	var pit: Array[int] = []
@@ -17351,27 +16781,17 @@ func _on_camera_mode_changed(new_mode: CameraRig.Mode) -> void:
 		lexikon_view.visible = false
 	# Wer aus dem Laden in die Grube fährt, hat "Fertig" gemeint: der Laden macht
 	# zu und die neue Runde steht - sonst säße der Spieler vor gesperrten Knöpfen.
-	# Synchron, damit Nachschub-Tray und Vertragsauslage unten dieselbe Fahrt noch
+	# Synchron, damit die Vertragsauslage unten dieselbe Fahrt noch
 	# erwischen.
 	if is_pit_focused and phase == Phase.SHOP and charm_shop != null:
 		charm_shop.close()
-	# Beim ERSTEN Grubenzoom einer Runde materialisiert das Nachschub-Tray - aber
-	# erst nach der Unterschrift: vor dem Deal fährt nichts auf.
-	if is_pit_focused and not queue_activated and not route_pending and _is_playing():
-		_activate_queue()
-	# ...und dort wartet auch die Deal-Wahl: der Spieler nimmt die Runde auf.
+	# In der Grube wartet die Deal-Wahl: der Spieler nimmt die Runde auf.
 	if is_pit_focused and route_pending and phase == Phase.IDLE and not _route_choice_open():
 		_open_route_choice()
 	# Der Zielwürfel gehört auf die Bühne, solange der Spieler an der Werkstatt steht:
 	# das VERLASSEN bringt ihn an seinen Pool-Sitz zurück - derselbe Weg rückwärts.
 	_sync_bench_migration()
 	_update_gameplay_ui_visibility()
-
-## Aktiviert das Nachschub-Tray dieser Runde (einmalig): die nächsten Würfel
-## wandern aus dem Dice-Tray hierher.
-func _activate_queue() -> void:
-	queue_activated = true
-	_refresh_deck_trays()
 
 ## Der Hand-Hinweistext ist nur in der fokussierten Grubensicht sichtbar;
 ## die Display-Buttons steuern sich selbst (_sync_screen_action_buttons).
@@ -17396,7 +16816,6 @@ func _on_pool_changed() -> void:
 	elif phase == Phase.SHOP:
 		_refresh_dice_trays()
 	pool_tray_view.refresh_faces()
-	queue_tray_view.refresh_faces()
 	dice.refresh_faces()  # die liegenden Grubenwürfel zeigen sonst alte Augen
 	_refresh_bench_stage_faces()  # die Bühne hält eine geteilte Instanz
 	_sync_transform_previews()  # refresh_faces malte gerade den rohen Wert zurück
@@ -17606,8 +17025,6 @@ func _sync_goal_bar(points: int) -> void:
 ## und Kopien. KEIN GameRun-Abzug - der Erinnerungs-Modus schreibt nie in den
 ## Lauf zurück, er malt nur die Anzeigen.
 func _log_display_state() -> Dictionary:
-	var queue_size := _queue_display_capacity()
-	var pool_start := next_draw_index + _queue_display_capacity()
 	return {
 		"money": run.money,
 		"energy": run.energy,
@@ -17620,8 +17037,7 @@ func _log_display_state() -> Dictionary:
 		"throttled": run.throttled_combos.duplicate(),
 		"spotlight": run.spotlight_combo,
 		"deal_sides": run.active_deal_sides().duplicate(true),
-		"queue_defs": RoundLog.copy_defs(round_pool_kinds.slice(next_draw_index, next_draw_index + queue_size)),
-		"pool_defs": RoundLog.copy_defs(round_pool_kinds.slice(pool_start, round_pool_kinds.size())),
+		"pool_defs": RoundLog.copy_defs(round_pool_kinds.slice(next_draw_index, round_pool_kinds.size())),
 		"discard_defs": RoundLog.copy_defs(discarded_this_round),
 		"discard_faces": discarded_faces_this_round.duplicate(),
 	}
@@ -17913,12 +17329,8 @@ func _log_apply_display(state: Dictionary) -> void:
 	_log_fill_trays(state)
 
 func _log_fill_trays(state: Dictionary) -> void:
-	var queue_defs: Array[DieDefinition] = []
-	queue_defs.assign(state.get("queue_defs", []))
 	var pool_defs: Array[DieDefinition] = []
 	pool_defs.assign(state.get("pool_defs", []))
-	queue_tray_view.ensure_capacity(_queue_capacity())
-	queue_tray_view.fill(queue_defs)
 	# Der geparkte Träger trägt seinen SITZ-PLAN, keine Aufreihung: ein Rückblick
 	# malt dort nichts um, sonst spränge der Vorrat mitten in der Runde.
 	if _pool_standing:

@@ -463,11 +463,9 @@ func test_das_rundenende_laesst_die_pool_ordnung_stehen() -> void:
 	var takt := root.find("func _play_tray_return")
 	assert_gt(takt, 0, "die Zeremonie steht im Koordinator")
 	var flush_at := root.find("_flush_ablage_tail(", takt)
-	var exit_at := root.find("await exit.finished", takt)
 	var rise_at := root.find("run_rise", takt)
 	assert_gt(flush_at, takt, "erst fährt die letzte Ablage-Reihe ein")
-	assert_lt(flush_at, exit_at, "dann geht die Warteschlange ab")
-	assert_lt(exit_at, rise_at, "und erst danach fährt der Träger herauf")
+	assert_lt(flush_at, rise_at, "und erst danach fährt der Träger herauf")
 	assert_false(root.contains("reorder_pool_full"), "das Spiel ordnet den Vorrat nie um")
 
 func test_das_blinde_glas_und_der_tausch_dahinter_sind_tot() -> void:

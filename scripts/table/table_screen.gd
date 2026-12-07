@@ -174,6 +174,7 @@ var treasure_strip: LedStripView
 ## Energie hängen daran. Die Kometen-Träger led_strip, treasure_strip und pit_hub_strip malen
 ## nicht selbst - ihre Routen liegen auf ihm.
 var main_bus: LedStripView
+var main_bus_tail: LedStripView
 ## Die Akku-Bank (Display-Pixel), gemeldet von scene_root.
 var energy_bank_rect := Rect2()
 var pit_window: Panel
@@ -542,6 +543,11 @@ func _build_content() -> void:
 	main_bus.name = "MainBus"
 	main_bus.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(main_bus)
+	main_bus_tail = LedStripView.new()
+	main_bus_tail.name = "MainBusTail"
+	main_bus_tail.set_anchors_preset(Control.PRESET_FULL_RECT)
+	main_bus_tail.visible = false
+	add_child(main_bus_tail)
 	led_strip.drawn = false
 	treasure_strip.drawn = false
 
@@ -773,11 +779,17 @@ static func window_style() -> StyleBoxFlat:
 
 ## Spannt das Gruben-Fenster über rect auf: der Rahmen zeichnet exakt die
 ## Kollisionslinie der Energiewände nach (Radius = DicePit.CORNER_RADIUS in px).
-func place_pit_window(rect: Rect2, corner_radius: float) -> void:
+## joined: unten an den Hub gefügt - eckiges Feld ohne Unterkante, nur das Loch bleibt rund.
+func place_pit_window(rect: Rect2, corner_radius: float, joined := false) -> void:
 	pit_window.position = rect.position
 	pit_window.size = rect.size
 	var style: StyleBoxFlat = pit_window.get_theme_stylebox("panel")
 	style.set_corner_radius_all(int(corner_radius))
+	if joined:
+		style.set_corner_radius_all(10)
+		style.corner_radius_bottom_left = 0
+		style.corner_radius_bottom_right = 0
+		style.border_width_bottom = 0
 	var inset := PIT_WAVES_INSET
 	pit_waves.position = Vector2.ONE * inset
 	pit_waves.size = rect.size - Vector2.ONE * inset * 2.0
@@ -2579,7 +2591,8 @@ func _orthogonal_path(from_px: Vector2, to_px: Vector2) -> PackedVector2Array:
 	return path
 
 ## Spannt den Hub auf (Mitte + Größe in Display-Pixeln) und baut den Inhalt.
-func place_hub(center_px: Vector2, size_px: Vector2) -> void:
+func place_hub(center_px: Vector2, size_px: Vector2, joined := false) -> void:
+	hub.joined_top = joined
 	hub.size = size_px
 	hub.position = center_px - size_px / 2.0
 	hub.layout()
@@ -2596,8 +2609,16 @@ func _hub_strip_lane_y() -> float:
 	var obstacle_bottom := hub_top
 	if pit_window != null and pit_window.visible:
 		obstacle_bottom = pit_window.position.y + pit_window.size.y
+	if _hub_joined():
+		return hub_top + JOINED_LANE
 	var lane_y := (obstacle_bottom + hub_top) * 0.5
 	return minf(lane_y, hub_top - 6.0 * SUPERSAMPLE)  # zur Not knapp über der Hub-Oberkante
+
+## Grube und Hub sind EIN Körper: der Haupt-Bus mündet links und rechts in ihn.
+const JOINED_LANE := 21.0 * SUPERSAMPLE
+
+func _hub_joined() -> bool:
+	return hub != null and hub.joined_top
 
 ## Der Hub zapft den Haupt-Bus mittig an.
 func _hub_strip_exit_x() -> float:
@@ -2614,7 +2635,8 @@ func link_main_bus() -> void:
 		var buses := combo_bus_xs()
 		devices.append(Vector2(buses[buses.size() - 1] if not buses.is_empty()
 			else cluster_rect.get_center().x, _combo_bus_foot()))
-	if pit_window != null and pit_window.visible:
+	var joined := _hub_joined()
+	if not joined and pit_window != null and pit_window.visible:
 		devices.append(Vector2(pit_window.position.x + pit_window.size.x * 0.5,
 			pit_window.position.y + pit_window.size.y))
 	if side_bet_window != null and side_bet_window.visible:
@@ -2637,9 +2659,17 @@ func link_main_bus() -> void:
 	for i in range(1, devices.size() - 1):
 		var at: Vector2 = devices[i]
 		taps.append([Vector2(at.x, lane), Vector2(0, -1), at])
+	var pads: Array[Rect2] = []
+	main_bus_tail.visible = joined
+	if joined:
+		main_bus.link_bus(PackedVector2Array([first, Vector2(first.x, lane),
+			Vector2(hub.position.x, lane)]), [], pads, HUB_STRIP_WIDTH)
+		main_bus_tail.link_bus(PackedVector2Array([Vector2(hub.position.x + hub.size.x, lane),
+			Vector2(last.x, lane), last]), taps, pads, HUB_STRIP_WIDTH)
+		main_bus.trim_start = _combo_knot_trim() if not combo_cells.is_empty() else 0.0
+		return
 	var hub_x := _hub_strip_exit_x()
 	taps.append([Vector2(hub_x, lane), Vector2(0, 1), Vector2(hub_x, hub.position.y)])
-	var pads: Array[Rect2] = []
 	main_bus.link_bus(PackedVector2Array([first, Vector2(first.x, lane), Vector2(last.x, lane), last]),
 		taps, pads, HUB_STRIP_WIDTH)
 	# Am Kombi-Ring beginnt die Ader erst am Knoten, den der Ring zeichnet.

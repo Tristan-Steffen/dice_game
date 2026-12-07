@@ -22,10 +22,10 @@ const KICKER_UNITS := 1.9
 const SCORE_UNITS := 6.6
 const REST_UNITS := 2.3
 const BAR_UNITS := 1.5
-const TIER_UNITS := 2.6
-const CLAUSE_UNITS := 2.1
+const TIER_UNITS := 3.0
+const CLAUSE_UNITS := 2.7
 const CLAUSE_MIN_UNITS := 1.5
-const ROW_UNITS := 3.3
+const ROW_UNITS := 4.2
 const CARD_BG := Color(0.07, 0.065, 0.16, 0.85)
 ## Abrechnungs-Wisch: Staffelung je Zeile und Dauer einer Auflösung.
 const SWEEP_GAP := 0.08
@@ -40,6 +40,7 @@ var rest_label: Label
 var tier_label: Label
 var note_label: Label
 var _rows: Array[Control] = []
+var _score_shown := true
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -65,6 +66,15 @@ func set_state(view_state: Dictionary) -> void:
 		return
 	state = view_state.duplicate(true)
 	_write()
+
+## Der Stand-Block links weicht der Neuwurf-Auskunft.
+func set_score_shown(shown: bool) -> void:
+	if shown == _score_shown:
+		return
+	_score_shown = shown
+	for label: Label in [kicker_label, score_label, rest_label]:
+		label.visible = shown
+	queue_redraw()
 
 ## Punkte der laufenden Runde.
 func set_progress(points: int) -> void:
@@ -235,6 +245,8 @@ func _draw() -> void:
 	card.border_color = Color(accent, 0.55)
 	card.border_width_left = maxi(2, int(u * 0.5))
 	draw_style_box(card, Rect2(Vector2.ZERO, size))
+	if not _score_shown:
+		return
 	var bar := bar_rect()
 	var track := StyleBoxFlat.new()
 	track.bg_color = Color(0.0, 0.0, 0.0, 0.45)

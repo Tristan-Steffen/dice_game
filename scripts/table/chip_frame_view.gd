@@ -27,6 +27,8 @@ const SOCKET_IN := 0.45
 const SOCKET_HEIGHT := 0.3
 const SOCKET_BEVEL := 0.11
 const LIP := 0.035
+const DIVOT_RIM := 0.14
+const DIVOT_HEIGHT := 0.035
 const LEVER_RADIUS := 0.09
 const LEVER_OFFSET := 0.14
 const LEVER_HEIGHT := 0.2
@@ -89,6 +91,15 @@ func setup_socket(half: Vector2, radius: float, glow: Color, drop := 0.0) -> voi
 		block.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		block.position = Vector3(x - LEVER_RADIUS * 0.4, box.size.y * 0.5, reach * s)
 		add_child(block)
+
+## Die Grube als bloße Vertiefung: ein flacher Stahlsaum, Innenwand bis zum Boden, Lichtlippe.
+func setup_divot(half: Vector2, radius: float, glow: Color, drop: float) -> void:
+	_clear()
+	_ring("Rahmen", half, radius, [Vector2(SOCKET_IN - DIVOT_RIM, 0.0),
+		Vector2(SOCKET_IN - DIVOT_RIM + 0.03, DIVOT_HEIGHT), Vector2(SOCKET_IN - 0.03, DIVOT_HEIGHT),
+		Vector2(SOCKET_IN, 0.0), Vector2(SOCKET_IN, -drop)], _skin(STEEL, 0.4))
+	_ring("Lippe", half, radius, [Vector2(SOCKET_IN - LIP, 0.02 - drop),
+		Vector2(SOCKET_IN - LIP, 0.09 - drop)], _skin(glow, 0.0, 0.5))
 
 ## Das Profil eines Kragens: außen hoch, beide Oberkanten gerundet, innen hinunter.
 static func collar(outer: float, inner: float, height: float, bevel: float) -> Array:

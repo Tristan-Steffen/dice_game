@@ -130,7 +130,7 @@ func test_the_start_page_is_one_page() -> void:
 	assert_null(hub.find_child("RunChart", true, false), "das Diagramm steckt in der Leiter")
 	assert_lt(hub.block_strip.position.x + hub.block_strip.size.x, hub.boss_die.position.x + 0.5,
 		"Leiter links, Boss-Prämie rechts")
-	assert_lt(hub.round_hero.position.y + hub.round_hero.size.y, hub.block_strip.position.y + 0.5,
+	assert_lt(hub.round_hero.get_global_rect().end.y, hub.block_strip.get_global_rect().position.y + 0.5,
 		"die laufende Runde steht oben")
 	assert_eq(hub.block_strip.stops().size(), GameRun.GOAL_BLOCK)
 

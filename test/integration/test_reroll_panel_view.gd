@@ -1,0 +1,55 @@
+extends GutTest
+## Die Neuwurf-Auskunft im Hand-Band des Hubs.
+
+func _panel(state: Dictionary) -> RerollPanelView:
+	var panel := RerollPanelView.new()
+	panel.size = Vector2(440, 290)
+	add_child_autofree(panel)
+	panel.set_state(state)
+	return panel
+
+func test_digit_counts_zaehlen_nach_end_ziffer() -> void:
+	var def := DieDefinition.new()
+	var faces: Array[int] = [1, 11, 21, 4, 14, 30]
+	def.faces = faces
+	var counts := RerollPanelView.digit_counts(def)
+	assert_eq(counts[1], 3)
+	assert_eq(counts[4], 2)
+	assert_eq(counts[0], 1)
+	assert_eq(counts[7], 0)
+
+func test_das_risiko_spricht_in_stufen() -> void:
+	var panel := _panel({"dice": [], "risk": 0.45, "exact": true})
+	assert_eq(panel.risk_text(), RerollOdds.risk_word(0.45))
+	assert_eq(panel.lit_steps(), RerollOdds.risk_step(0.45) + 1)
+	panel.set_state({"dice": [], "risk": -1.0})
+	assert_eq(panel.risk_text(), RerollPanelView.COUNTING)
+	assert_eq(panel.lit_steps(), 0)
+	panel.set_state({"dice": [], "risk": 0.0})
+	assert_eq(panel.lit_steps(), 0, "sicher leuchtet nichts")
+
+func test_eine_notiz_ersetzt_das_risiko() -> void:
+	var panel := _panel({"dice": [], "risk": 0.8, "note": "Anker schützt"})
+	assert_eq(panel.risk_text(), "Anker schützt")
+	assert_eq(panel.lit_steps(), 0)
+
+func test_prozent_mit_und_ohne_tilde() -> void:
+	assert_eq(RerollPanelView.percent_text(0.454, true), "45 %")
+	assert_eq(RerollPanelView.percent_text(0.454, false), "~ 45 %")
+
+func test_der_hub_tauscht_stand_gegen_auskunft() -> void:
+	var hub := HubView.new()
+	hub.size = Vector2(1068, 1200)
+	add_child_autofree(hub)
+	hub.layout()
+	await wait_frames(2)
+	assert_false(hub.reroll_panel.visible)
+	assert_true(hub.round_hero.score_label.visible)
+	hub.set_reroll({"dice": [{"label": "W1", "digits": [0, 1, 1, 1, 1, 1, 1, 0, 0, 0]}], "risk": 0.3})
+	assert_true(hub.reroll_panel.visible)
+	assert_false(hub.round_hero.score_label.visible, "der Stand weicht")
+	assert_lt(hub.reroll_panel.get_global_rect().end.x, hub.round_hero.tier_label.get_global_rect().position.x + 1.0,
+		"der Vertrag bleibt frei")
+	hub.set_reroll({})
+	assert_false(hub.reroll_panel.visible)
+	assert_true(hub.round_hero.score_label.visible)

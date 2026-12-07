@@ -69,6 +69,8 @@ var _tier_shown := 0  # 0 = noch nie angewandt
 ## Runden-Leiter und rechts die Boss-Prämie, am Fuß die Laufwerte.
 var roadmap_stage: Control
 var round_hero: RoundHeroView
+var hand_band: Control
+var reroll_panel: RerollPanelView
 var boss_die: BossDieView
 var block_strip: BlockStripView
 var strip_title: Label
@@ -76,7 +78,7 @@ var values_grid: RunValuesGrid
 var values_note: Label
 var _strip_state: Dictionary = {}
 ## Maße der Bühne in u.
-const HERO_UNITS := 20.0
+const HERO_UNITS := 27.0
 const LADDER_SHARE := 0.6
 const COLUMN_GAP_UNITS := 2.2
 const SECTION_GAP_UNITS := 1.6
@@ -132,6 +134,16 @@ var _frame_base_color := FRAME_COLOR
 var _frame_bg := FRAME_BG
 var _frame_base_width_u := 0.3
 
+## Oben an die Wurfgrube gefügt: keine Oberkante, keine oberen Ecken.
+var joined_top := false
+
+func _set_frame_width(width: int) -> void:
+	_frame_style.set_border_width_all(width)
+	if joined_top:
+		_frame_style.border_width_top = 0
+		_frame_style.corner_radius_top_left = 0
+		_frame_style.corner_radius_top_right = 0
+
 ## Baut den Inhalt passend zur (von TableScreen.place_hub gesetzten) Größe -
 ## einmalig, direkt nach dem Platzieren.
 func layout() -> void:
@@ -153,6 +165,7 @@ func layout() -> void:
 	frame.add_theme_stylebox_override("panel", style)
 	add_child(frame)
 	_frame_style = style
+	_set_frame_width(maxi(2, int(u * 0.3)))
 
 	var margin := MarginContainer.new()
 	margin.name = "Margin"
@@ -168,6 +181,14 @@ func layout() -> void:
 	column.name = "Column"
 	column.add_theme_constant_override("separation", int(u * 2.2))
 	margin.add_child(column)
+
+	# Das HAND-BAND steht zuoberst: von der Grube aus liest man Deal und Neuwurf-Auskunft.
+	hand_band = Control.new()
+	hand_band.name = "HandBand"
+	hand_band.custom_minimum_size.y = u * HERO_UNITS
+	hand_band.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_child(hand_band)
+	hand_band.resized.connect(_layout_band)
 
 	# Kopfzeile: Block und Runde links, Geld und Energie rechts.
 	var header := HBoxContainer.new()
@@ -390,7 +411,7 @@ func flash_frame(color: Color) -> void:
 	# unterbrochene Gold-Ladung auf, sonst bliebe der Hub golden.
 	_charge = 0.0
 	_frame_style.bg_color = _frame_bg
-	_frame_style.set_border_width_all(maxi(2, int(size.x / 100.0 * _frame_base_width_u)))
+	_set_frame_width(maxi(2, int(size.x / 100.0 * _frame_base_width_u)))
 	_frame_style.border_color = color
 	_frame_tween = create_tween()
 	_frame_tween.tween_property(_frame_style, "border_color", _frame_base_color, 0.5) \
@@ -426,7 +447,7 @@ func _apply_charge(value: float) -> void:
 	var u := size.x / 100.0
 	_frame_style.border_color = _frame_base_color.lerp(PULSE_BORDER, value)
 	_frame_style.bg_color = _frame_bg.lerp(PULSE_FILL, value)
-	_frame_style.set_border_width_all(maxi(2, int(lerpf(u * _frame_base_width_u, u * 0.8, value))))
+	_set_frame_width(maxi(2, int(lerpf(u * _frame_base_width_u, u * 0.8, value))))
 
 ## Hängt ein Vollflächen-Panel als SEITE an: ab jetzt setzt der Hub die
 ## Eine-Seite-Regel durch; die Panels öffnen/schließen sich weiter selbst
@@ -650,7 +671,7 @@ func _apply_frame_tier() -> void:
 	if _charge <= 0.0:  # nicht mitten in einer Gold-Ladung übermalen
 		_frame_style.border_color = _frame_base_color
 		_frame_style.bg_color = _frame_bg
-		_frame_style.set_border_width_all(maxi(2, int((size.x / 100.0) * _frame_base_width_u)))
+		_set_frame_width(maxi(2, int((size.x / 100.0) * _frame_base_width_u)))
 
 # --- Die Bühne: laufende Runde, Leiter, Boss-Prämie, Laufwerte ----------------
 
@@ -700,7 +721,13 @@ func _build_rim_stage(u: float) -> void:
 	round_hero.unit_px = u
 	round_hero.clause_hovered.connect(_show_hint)
 	round_hero.clause_left.connect(_hide_marker_hint)
-	roadmap_stage.add_child(round_hero)
+	hand_band.add_child(round_hero)
+	reroll_panel = RerollPanelView.new()
+	reroll_panel.name = "RerollPanel"
+	reroll_panel.unit_px = u
+	reroll_panel.visible = false
+	hand_band.add_child(reroll_panel)
+	_layout_band()
 	strip_title = CasinoStyle.label(STRIP_TITLE % 1, u * CAPTION_UNITS, CasinoStyle.DEAL_MUTED)
 	strip_title.name = "StripTitle"
 	strip_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -742,6 +769,23 @@ func sweep_deal_tokens() -> float:
 	_hide_marker_hint()
 	return round_hero.sweep()
 
+## Die Neuwurf-Auskunft (RerollPanelView.set_state); leer = kein Wurf liegt, der Stand kehrt zurück.
+func set_reroll(state: Dictionary) -> void:
+	if not _built or reroll_panel == null:
+		return
+	var live := not state.is_empty()
+	if live:
+		reroll_panel.set_state(state)
+	if reroll_panel.visible != live:
+		reroll_panel.visible = live
+		round_hero.set_score_shown(not live)
+
+func _layout_band() -> void:
+	if hand_band == null or round_hero == null:
+		return
+	_place(round_hero, Rect2(Vector2.ZERO, hand_band.size))
+	_place(reroll_panel, Rect2(0.0, 0.0, hand_band.size.x * RoundHeroView.LEFT_SHARE, hand_band.size.y))
+
 ## Hinweis-Karte für Klausel-Zeilen und Laufwerte.
 func _build_marker_hint(u: float) -> void:
 	marker_hint = HintCard.new(u)
@@ -761,16 +805,15 @@ func _hide_marker_hint() -> void:
 func _on_stage_resized() -> void:
 	_layout_stage()
 
-## Rechtecke der Bühne (Bühnen-Koordinaten): hero, strip_title, strip, boss_die, grid.
+## Rechtecke der Bühne (Bühnen-Koordinaten): strip_title, strip, boss_die, grid.
 func stage_rects() -> Dictionary:
 	var s := roadmap_stage.size
 	var u := size.x / 100.0
 	var gap := u * SECTION_GAP_UNITS
 	var rects := {}
-	rects["hero"] = Rect2(0.0, 0.0, s.x, u * HERO_UNITS)
 	var grid_h := u * RunValuesGrid.TILE_HEIGHT_UNITS
 	rects["grid"] = Rect2(0.0, s.y - grid_h, s.x, grid_h)
-	var top := u * HERO_UNITS + gap
+	var top := 0.0
 	var mid_h := maxf(s.y - grid_h - gap - top, 1.0)
 	var col_gap := u * COLUMN_GAP_UNITS
 	var ladder_w := (s.x - col_gap) * LADDER_SHARE
@@ -786,7 +829,6 @@ func _layout_stage() -> void:
 	if s.x < 40.0 or s.y < 40.0 or block_strip == null:
 		return
 	var r := stage_rects()
-	_place(round_hero, r["hero"])
 	_place(strip_title, r["strip_title"])
 	_place(block_strip, r["strip"])
 	_place(boss_die, r["boss_die"])
