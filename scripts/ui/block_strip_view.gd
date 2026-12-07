@@ -50,11 +50,6 @@ func set_progress(points: int) -> void:
 	progress = points
 	queue_redraw()
 
-## Stand der laufenden Runde: "n / Blind", sobald Punkte stehen.
-func now_text(stop: Dictionary) -> String:
-	var blind := BigNumber.short(int(stop.get("blind", 0)))
-	return blind if progress <= 0 else "%s / %s" % [BigNumber.short(progress), blind]
-
 func stops() -> Array:
 	return state.get("stops", [])
 

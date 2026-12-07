@@ -9,7 +9,6 @@ extends Control
 const FRAME_SHARE := 0.015
 const HEAD_SHARE := 0.075
 const RANKS := 7
-const TOP_RANK := 6
 const SLOTS := 5
 const FLASH_TIME := 0.45
 const GLINT_TIME := 0.6

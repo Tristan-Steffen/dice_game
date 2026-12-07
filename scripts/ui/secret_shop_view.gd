@@ -26,11 +26,8 @@ signal projector_buying
 const BAYS := 3
 ## Der Grundriß in Stations-Einheiten (= Welt bei unit() = Pixel je Welt).
 const UNITS := Vector2(28.0, 19.05)
-const BAY_PITCH := 9.4
 ## Innenmaß eines Fachs: der größte Körper (Projektor samt Kabel) liegt ganz darin.
 const BAY_INNER := Vector2(8.7, 8.7)
-const BAY_RIM := 0.25
-const BAY_Y := -1.35
 ## Die Teile als (Mitte x, Mitte y, Breite, Höhe) in Stations-Einheiten, y Bild-OBEN;
 ## je Fach "bay<i>" (Schale samt Rand, ausgefahren), "nose<i>", "label<i>" und die
 ## Neuwurf-Taste "reroll<i>" auf der Nase (ausgefahren gemessen).
@@ -101,9 +98,6 @@ func bay_rect(i: int) -> Rect2:
 
 func nose_rect(i: int) -> Rect2:
 	return part_rect("nose%d" % clampi(i, 0, BAYS - 1))
-
-func label_rect(i: int) -> Rect2:
-	return part_rect("label%d" % clampi(i, 0, BAYS - 1))
 
 func info_rect() -> Rect2:
 	return part_rect("info")
@@ -233,15 +227,6 @@ func bay_info(i: int) -> Dictionary:
 			data["body"] = "%s\nAuf %d Seiten." % [card.fixed_engraving.description,
 				StampNet.filled_count(card.stamp_net)]
 	return data
-
-## Der Platz mit der Charm-Ware (-1 = keiner, der legendäre Topf ist erschöpft).
-func card_slot_index() -> int:
-	if run == null:
-		return -1
-	for i in run.secret_stock.size():
-		if run.secret_stock[i][GameRun.OFFER_KIND] == GameRun.KIND_CHARM:
-			return i
-	return -1
 
 ## Ob ein Platz an einem vollen Lager hängt (buy_secret_offer prüft dasselbe).
 func _offer_blocked(offer: Dictionary) -> bool:

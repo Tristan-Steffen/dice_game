@@ -453,18 +453,6 @@ static func plane_point(cut: Vector2, gap: float, side: float) -> Vector3:
 static func wall_point(p: Vector3, side: float) -> Vector3:
 	return p if side < 0.0 else Vector3(p.z, p.y, p.x)
 
-## Wie weit der Umriß in der Ebene gap längs der Wand reicht (z von, bis) und wie hoch.
-static func section_extent(poly: PackedVector2Array, gap: float) -> Vector3:
-	var lo := INF
-	var hi := -INF
-	var top := 0.0
-	for c in poly:
-		var p := plane_point(c, gap, -1.0)
-		lo = minf(lo, p.z)
-		hi = maxf(hi, p.z)
-		top = maxf(top, p.y)
-	return Vector3(lo, hi, top)
-
 ## Ein Körper aus Schnitt-Schleifen gleicher Punktzahl, jede geschlossen; ring = auch letzte an erste.
 func _sweep(host: Node3D, part: String, loops: Array, material: Material, ring: bool) -> void:
 	var st := SurfaceTool.new()

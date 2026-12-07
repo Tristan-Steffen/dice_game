@@ -1202,9 +1202,6 @@ func hide_labor_hint() -> void:
 	if labor_hint != null:
 		labor_hint.hide_card()
 
-func labor_hint_text() -> String:
-	return labor_hint.body_label.text if labor_hint != null and labor_hint.visible else ""
-
 ## Ein Teil des Labors in Display-Pixeln.
 func labor_part_px(key: String) -> Rect2:
 	var part := labor_window.part_rect(key)
@@ -1549,9 +1546,6 @@ func bake_deck(extra: Array = [], reserved: Array[Rect2] = []) -> void:
 	_deck_oven.render_target_update_mode = SubViewport.UPDATE_ONCE
 	_deck_material.set_shader_parameter("routing", _deck_oven.get_texture())
 	_deck_material.set_shader_parameter("routed", true)
-
-func deck_view() -> PcbDeckView:
-	return _deck_view
 
 
 func _ensure_pits() -> void:
@@ -3219,33 +3213,6 @@ func secret_shop_pay_comet(color: Color) -> float:
 	_pulse_along(path, travel, color)
 	return travel
 
-## Gewinn-Komet Automaten -> Hub (Charms): fährt die Automaten-Ader in ihrer
-## verlegten Richtung. Liefert die Laufzeit.
-func slot_prize_comet(from_px: Vector2, color: Color) -> float:
-	if slot_hub_strip == null or slot_hub_strip.strip_path.size() < 2 or hub == null:
-		return 0.0
-	var path := _route_via_strip(from_px, slot_hub_strip, hub.position + hub.size * 0.5)
-	var travel := _travel_time(path)
-	_pulse_along(path, travel, color)
-	return travel
-
-## Gewonnenes Paket Automat -> Werkbank: Automaten-Ader in den Hub, von dort als
-## reiner METEOR-BOGEN ins Magazin (die Hub->Magazin-Ader ist gefallen). Liefert die
-## Laufzeit.
-func slot_pack_comet(from_px: Vector2, color: Color) -> float:
-	if workshop_window == null or not workshop_window.visible:
-		return 0.0
-	var to_px := workshop_window.position + workshop_window.size * 0.5
-	var launch := from_px
-	if slot_hub_strip != null and slot_hub_strip.strip_path.size() >= 2:
-		launch = slot_hub_strip.strip_path[slot_hub_strip.strip_path.size() - 1]
-	var path := _route_via_strips(from_px, [slot_hub_strip], launch)
-	for p in _meteor_launch(launch, to_px, 0):
-		path.append(p)
-	var travel := _travel_time(path)
-	_pulse_along(path, travel, color)
-	return travel
-
 ## Freiflug ohne Ader (gewonnener Würfel -> Vorrats-Ablage): zu den 3D-Ablagen
 ## führt keine Leiterbahn, also fliegt das Licht als Bogen wie ein Meteor. Start
 ## ist das Ende der Automaten-Ader am Hub, nicht das Fenster - so hängt auch der
@@ -3326,12 +3293,6 @@ const DIE_COMET_GAIN := 3.5
 
 func _die_travel_time(path: PackedVector2Array) -> float:
 	return maxf(0.12, _path_length(path) / (PULSE_SPEED * DIE_COMET_GAIN))
-
-## Laufzeit der Geld-Leiste (Tray <-> Hub) für die Ablauf-Planung außen.
-func money_travel_time() -> float:
-	if treasure_strip == null or treasure_strip.strip_path.size() < 2:
-		return 0.4
-	return _travel_time(treasure_strip.strip_path)
 
 ## Gemeinsame Rundenende-Bahn eines Charm-Kometen bis zur Hub-Oberkante:
 ## Konsole -> Sammelschiene -> Stamm in den Punkte-Bildschirm, an dessen
@@ -3956,9 +3917,6 @@ func hide_part_hint() -> void:
 		part_hint.hide_card()
 	if install_banner != null and _install_banner_wanted:
 		install_banner.visible = true
-
-func part_hint_shown() -> bool:
-	return part_hint != null and part_hint.visible
 
 ## Die Kopfzeile des EINBAUS steht im selben Platz. Liefert ihr Rechteck.
 func show_install_banner(title: String, body: String, accent: Color) -> Rect2:

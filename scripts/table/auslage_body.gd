@@ -14,7 +14,6 @@ const FRAME_TOP := 0.2
 const FRAME_BRASS := 0.012
 const STEEL_LIP := 0.025
 const MOUNT_TOP := 0.045
-const SEAT_WALL := 0.13
 const SEAT_BED := 0.055
 const CHIP_TOP := 0.14
 const PLATE_TOP := 0.06
@@ -200,10 +199,6 @@ func settle_hard() -> void:
 ## Die Lichtfarbe einer Bucht (prüfbar).
 func edge_of(index: int) -> Color:
 	return _edges[index].albedo_color if index >= 0 and index < _edges.size() else Color.BLACK
-
-## Der Saum einer Bucht (prüfbar).
-func rim_of(index: int) -> Color:
-	return _rims[index].albedo_color if index >= 0 and index < _rims.size() else Color.BLACK
 
 func key_lifted(index: int) -> bool:
 	return index >= 0 and index < _caps.size() and _caps[index].position.y > 0.001

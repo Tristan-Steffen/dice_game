@@ -181,9 +181,6 @@ func clear() -> void:
 	_face_card.show_face(null, -1)
 	_drop_net()
 
-func showing() -> String:
-	return _title.text if _title.visible else ""
-
 func die_card() -> DieCardView:
 	return _die_card
 

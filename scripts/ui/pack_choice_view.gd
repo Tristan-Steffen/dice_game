@@ -19,7 +19,6 @@ signal block_closed
 
 const TEXT_COLOR := Color(1.3, 1.3, 1.25)
 const MUTED_COLOR := Color(0.75, 0.78, 0.9)
-const SLOT_RIM := Color(0.55, 0.91, 0.99, 0.35)
 ## Höchstens so viele Buchten nebeneinander: 4 stehen 2 + 2, 5 stehen 3 + 2, 6 stehen 3 + 3.
 const CARDS_PER_ROW := 3
 const UNIT_DIV := 56.0
@@ -530,9 +529,6 @@ func open_block(dice: Array, number: int, footprint: Vector2, labor: Array = [])
 	_build()
 	visible = true
 
-func block_number() -> int:
-	return _block_number
-
 func block_dice() -> Array:
 	return _block.duplicate()
 
@@ -771,9 +767,6 @@ func option_shelf_column(index: int) -> int:
 func choosing() -> bool:
 	return visible and _counted and choice != null
 
-func hovered_index() -> int:
-	return _hovered
-
 # --- Der ZÄHLER und der GLÜCKSWÜRFEL --------------------------------------------
 
 ## Die Optionen liegen: jetzt rollt der Glückswürfel. Dabei gehen die Netze auf.
@@ -825,9 +818,6 @@ func show_lineup() -> void:
 	for i in _nets.size():
 		reveal_net(i)
 	_refresh()
-
-func slot_rim(_index: int) -> Color:
-	return SLOT_RIM
 
 ## Ein Netz geht auf.
 func reveal_net(index: int) -> void:
@@ -1312,9 +1302,6 @@ func assign_text() -> String:
 	if choice == null:
 		return ""
 	return "%d von %d eingesetzt" % [_assign.size(), choice.picks]
-
-func energy_text() -> String:
-	return "Energie ⚡ %d" % energy
 
 ## Die Auskunft einer Option in EINER Zeile - aus den Quellen, die überall sprechen.
 static func option_text(option: Variant) -> String:

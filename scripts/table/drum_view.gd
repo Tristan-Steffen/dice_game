@@ -544,9 +544,6 @@ func flash(index: int) -> void:
 		_flash[index] = share
 		_write_faces(index), 1.0, 0.0, FLASH_TIME)
 
-func flash_share(index: int) -> float:
-	return _flash[index] if index >= 0 and index < _flash.size() else 0.0
-
 # --- DIE LESEKOPF-LEISTE ---------------------------------------------------------------------
 
 ## Stellt die Leiste ins Band der Nummern: center = ihre Mitte auf dem Glas, half = halbe

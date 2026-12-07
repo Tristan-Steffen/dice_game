@@ -99,10 +99,6 @@ func layout() -> Dictionary:
 func seat_px() -> Vector2:
 	return part_rect("seat").get_center()
 
-func seat_radius() -> float:
-	var seat := part_rect("seat")
-	return minf(seat.size.x, seat.size.y) * 0.5
-
 func net_cell() -> float:
 	return CELL * unit()
 

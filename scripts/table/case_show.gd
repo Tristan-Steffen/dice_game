@@ -13,7 +13,6 @@ const OPEN_DB := -7.0
 const DIE_DB := -9.0
 const CLIMAX_DB := -4.0
 const SHUT_DB := -6.0
-const RATTLE_DB := -10.0
 const TICK_DB := -14.0
 ## Der ruhige Takt der Grund-Würfel.
 const BEAT_BASE := 0.42
@@ -91,10 +90,6 @@ func play_launch(level: int) -> void:
 	_play("die", DIE_DB + 1.5 * float(level), pitch(level))
 	if level > 0:
 		_play("climax", CLIMAX_DB - 6.0 + 1.5 * float(level), 1.0 + 0.04 * float(level))
-
-## Die Spannung: mit jeder Runde etwas höher.
-func play_rattle(rounds: int) -> void:
-	_play("rattle", RATTLE_DB + float(rounds), 1.0 + 0.08 * float(rounds))
 
 func play_shut() -> void:
 	_play("shut", SHUT_DB)

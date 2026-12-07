@@ -137,7 +137,6 @@ const BIG_DIGIT_DROP := 0.26
 const MAGNITUDE_RISE := 0.55
 const MAGNITUDE_SHARE := 0.78
 const MAGNITUDE_COLOR := Color(0.82, 0.84, 0.9)
-const BIG_GUARD_DIGITS := 4
 ## Nutzbare Kantenlänge des Ziffernfelds (< DieBuilder.FACE_SIZE).
 const LABEL_FIT_EXTENT := 1.5 * DIGIT_SHARE
 ## SCHWARZER Saum der Ziffer in Font-Pixeln (15 % von LABEL_FONT_SIZE) - das

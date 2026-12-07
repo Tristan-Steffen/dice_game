@@ -144,7 +144,6 @@ var recessed := false
 ## der verkaufte Platz behält seine Mulde.
 var _recess_slots: Array[Dictionary] = []
 ## Wie schnell eine Karte nach einer Fahrt in ihre Mulde sinkt.
-const RECESS_SETTLE_TIME := 0.14
 ## Die HAUT, die die Plattformen tragen: das echte Bild der Anzeige an ihrer Stelle
 ## (TableScreen.display_skin). Gemeldet von draußen - die Auslage greift nicht in
 ## die Szene.
@@ -391,35 +390,6 @@ func pack_rest(spot: Vector3) -> Vector3:
 		return spot
 	return Vector3(spot.x, floor_y() - DataCellView.DEPTH * PackDrawerView.CASSETTE_SCALE,
 		spot.z)
-
-func recess_slots() -> Array[Dictionary]:
-	return _recess_slots
-
-## Je Bild gefragt: steht die Fahrt einer Kassette still, sinkt sie in ihre Mulde.
-func sync_recessed() -> void:
-	if not recessed:
-		return
-	for item in items:
-		var cell := item.get("cell") as DataCellView
-		if cell == null or not is_instance_valid(cell) or cell.busy():
-			continue
-		var shaft: LiftShaftView = _shafts.get(_zone_of_key(String(item["key"])))
-		if shaft != null and is_instance_valid(shaft) and shaft.riding():
-			continue
-		var rest := pack_rest(item["spot"])
-		if cell.glass_position().distance_to(rest) > 0.001:
-			cell.glide_to(rest, RECESS_SETTLE_TIME)
-
-## Der Datensatz des gehoverten Stücks ({} = keins).
-func hovered_item() -> Dictionary:
-	for item in items:
-		if item["key"] == _hovered and _hovered != "":
-			return item
-	return {}
-
-## Steht die Schale? Solange sie fährt, hängt keine Beschriftung unter ihr.
-func bowl_settled() -> bool:
-	return _bowl_settled
 
 ## Der Auftritt braucht so lange - danach steht die Schale. 0 heißt: sie steht
 ## schon. Ein zweiter Ruf entwertet den ersten (Marke), so kann ein Umschlag
@@ -975,12 +945,6 @@ func close_shafts() -> void:
 ## Wie viele Körper noch hinausfahren - der Leck-Test fragt danach.
 func leaving_count() -> int:
 	return _leaving.size()
-
-## Wie viele Körper wirklich in der Auslage STEHEN. Die PHYSISCHE Regel des
-## Ankunfts-Grades fragt danach: eine Bucht ohne Körper zeigt Ware immer als
-## Ankunft, was die Seite über ihr Liegen auch glauben mag.
-func body_count() -> int:
-	return _bodies.size()
 
 func _release_leaving() -> void:
 	var bodies := _leaving.duplicate()

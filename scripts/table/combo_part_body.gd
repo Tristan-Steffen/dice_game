@@ -74,28 +74,6 @@ static func pin_path(p_part: ComboPart) -> String:
 			return own
 	return PIN_EMPTY
 
-## Ein gerundetes Rechteck als flacher Block (half = halbe Maße in X und Z), oben und an den Seiten.
-static func slab_mesh(half: Vector2, radius: float, height: float) -> ArrayMesh:
-	var ring := ChipFrameView.loop(half, radius, 0.0, height)
-	var tool := SurfaceTool.new()
-	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var top := Vector3(0.0, height, 0.0)
-	for i in ring.size():
-		var a := ring[i]
-		var b := ring[(i + 1) % ring.size()]
-		tool.set_normal(Vector3.UP)
-		for p in [top, a, b]:
-			tool.add_vertex(p)
-		var out := Vector3(b.z - a.z, 0.0, a.x - b.x).normalized()
-		if out.dot((a + b) * 0.5 - top) < 0.0:
-			out = -out
-		tool.set_normal(out)
-		var a0 := Vector3(a.x, 0.0, a.z)
-		var b0 := Vector3(b.x, 0.0, b.z)
-		for p in [a, b0, b, a, a0, b0]:
-			tool.add_vertex(p)
-	return tool.commit()
-
 func setup(p_part: ComboPart) -> void:
 	part = p_part
 	for child in get_children():

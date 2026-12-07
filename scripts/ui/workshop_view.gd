@@ -520,10 +520,6 @@ func drum_pitch() -> float:
 		return lie_span_px().x
 	return (slices[1] as Rect2).position.x - (slices[0] as Rect2).position.x
 
-## ORIGINAL in der Gleichung: die Die-View des Podests.
-func original_net_rect() -> Rect2:
-	return drum()["podium_net"]
-
 ## UPGRADES: die Summe der Serie, am rechten Ende der Walze unter dem Podest.
 func upgrades_net_rect() -> Rect2:
 	return drum()["upgrades"]
@@ -580,13 +576,6 @@ func chamber_rect() -> Rect2:
 func chamber_rect_px() -> Rect2:
 	return _global(chamber_rect())
 
-## Die WANNE von ORIGINAL in Display-Pixeln: unter der Kammer, so breit wie die Die-View.
-func net_tray_px() -> Rect2:
-	var mouth := chamber_rect_px()
-	var net := _global(podium_net_rect())
-	return Rect2(Vector2(net.position.x, mouth.end.y),
-		Vector2(net.size.x, net.end.y - mouth.end.y))
-
 ## Das Zeichen-Feld "+" (der Umschalter) in Display-Pixeln.
 func sign_rects_px() -> Array[Rect2]:
 	var out: Array[Rect2] = []
@@ -602,17 +591,6 @@ func stamp_seat_px() -> Rect2:
 ## (Podest, Umschalter, UPGRADES).
 func equation_area_px() -> Rect2:
 	return _global(drum()["equation"])
-
-## Der Schacht unter der Zone (UPGRADES samt Bus und Tasten-Spalte), Display-Pixel.
-func lift_rect_px() -> Rect2:
-	return _global(drum()["lift"])
-
-## Darin das AUSKUNFT-DISPLAY der Auslage und ihre Tasten-Spalte, Display-Pixel.
-func auslage_info_px() -> Rect2:
-	return _global(drum()["auslage_info"])
-
-func auslage_keys_px() -> Rect2:
-	return _global(drum()["auslage_keys"])
 
 ## Was die Werkstatt in Display-Pixeln bedient: die Walze samt Nummern, die vier Trays des
 ## Magazins und - solange keine Öffnung ihren Platz hat - UPGRADES samt Umschalter, Vorschau,
@@ -1408,14 +1386,6 @@ static func empty_net_cross(cell: float) -> Control:
 ## Das EINE Zellmaß der Gleichung: UPGRADES teilt die Zelle der Die-View.
 func net_cell(_u: float) -> float:
 	return podium_cell()
-
-## Die Netz-Zelle einer Karte in Display-Pixeln, aus der gemeldeten STEHENDEN Zelle:
-## das Netz füllt die Öffnung quer, und quer liegen drei Zellen samt zwei Fugen.
-static func card_net_cell(cell: Vector2) -> float:
-	var width := cell.y * PackDrawerView.CASSETTE_SCALE
-	var share := DataCellView.opening_size().x * DataCellView.NET_WIDTH_SHARE \
-		/ DataCellView.WIDTH
-	return maxf(width * share / DieNetView.net_size(1.0).y, 1.0)
 
 ## Die Maße des Netzes in dieser Zelle - Spaltenbreite und Bandhöhe folgen ihm.
 func net_span(u: float) -> Vector2:
@@ -2540,11 +2510,6 @@ func _refresh_preview_net(tick: float = 0.0) -> void:
 ## Display-Pixel der WALZE - von dort geht das Licht aus.
 func hand_anchor_px() -> Vector2:
 	return drum_pit_rect().get_center()
-
-## Wo der Strom die Walze verläßt: an der rechten Grabenwand, auf halber Höhe.
-func drum_end_px() -> Vector2:
-	var pit := drum_pit_rect()
-	return Vector2(pit.end.x, pit.get_center().y)
 
 # --- Das Magazin (versiegelte Ware) ---------------------------------------------
 

@@ -48,7 +48,6 @@ const ETCH_GAIN := 0.6
 
 ## Rinne und Achsen im Inneren; Wand und Lichtlinie der Grube.
 const INSIDE_ALBEDO := Color(0.03, 0.03, 0.036)
-const INSIDE_GLOW := Color(0.05, 0.05, 0.06)
 const WALL_ALBEDO := Color(0.022, 0.022, 0.028)
 const GLOW_SHARE := 0.55
 

@@ -98,12 +98,6 @@ func layout() -> Dictionary:
 		out[key] = part_rect(key)
 	return out
 
-## Ein eigenes Pixel in Stations-Einheiten (rechts, oben).
-func units_at(local_px: Vector2) -> Vector2:
-	var k := maxf(unit(), 0.0001)
-	var d := (local_px - size * 0.5) / k
-	return Vector2(d.x, -d.y)
-
 ## Das Teil unter einem eigenen Pixel ("" = keins).
 func part_at(local_px: Vector2) -> String:
 	for key: String in ["start", "name", "status", "pad"]:

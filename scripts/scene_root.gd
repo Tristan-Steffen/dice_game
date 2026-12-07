@@ -2253,10 +2253,6 @@ func _sync_installed_windows() -> void:
 	if table_screen != null:
 		table_screen.set_side_bet_installed(true)
 
-## Laufende Nummer der Meteore eines Pakets - sie steuert die Ausbruch-Richtung,
-## damit mehrere Stücke sichtbar auseinanderfliegen.
-var _meteor_index := 0
-
 ## Temporäre Reveal-Auslage über der Hub-Mitte (Stresstest-Preis). Sie liegt im
 ## Feld, damit ein Lauf-Reset sie sicher wegräumen kann.
 var _reward_overlay: Control = null
@@ -2486,53 +2482,6 @@ func _bet_stake_height(bet: SideBet, chips: Array[int]) -> float:
 			return BetPrizeView.FLOOR_CLEAR + ElkoBody.height()
 	return BetPrizeView.FLOOR_CLEAR + ChipStackView.CHIP_HEIGHT \
 		+ ChipStackView.stack_lift(mini(chips.size(), THROW_SALVO_CAP) - 1)
-
-## Einsatz bezahlt: die Energie fährt vom Hub die Automaten-Ader entlang - eine
-## Etappe wie jede ⚡-Zahlung (Schwarzmarkt-Grammatik), nicht zwei wie das Geld.
-## Erst nach ihrer Ankunft läuft die Walze an.
-func _on_slot_spin_paid(_machine: int) -> void:
-	_sfx(&"slot_spin")
-	if table_screen == null:
-		return
-	table_screen.slot_pay_comet(CasinoStyle.ENERGY)
-
-## Gewonnene Pakete: je Paket ein Licht vom Automaten ins Werkstatt-Lager, dicht
-## gestaffelt wie die Frankiermaschinen-Salve. Erst die letzte Ankunft jubelt.
-func _fly_slot_packs(packs: Array[Pack], from_px: Vector2) -> void:
-	if packs.is_empty():
-		return
-	var tint: Color = PackIconRenderer.COLORS.get(packs[0].type, CasinoStyle.GOLD_INTENSE)
-	var travel := 0.0
-	for i in packs.size():
-		if i > 0:
-			await get_tree().create_timer(STAMP_METEOR_GAP).timeout
-		if table_screen == null:
-			return
-		travel = table_screen.slot_pack_comet(from_px, tint)
-	if travel > 0.0:
-		await get_tree().create_timer(travel).timeout
-	if table_screen != null:
-		table_screen.celebrate_workshop_delivery(tint)
-
-## Gewonnener Würfel: er geht denselben EINEN Weg wie jeder andere - ins
-## AUSGABEFACH, wo er durch den Fachboden steigt. Gebucht hat das Automaten-Fenster
-## längst (stash_die vor der Emission); zur Schale führt keine Leiterbahn, also
-## fliegt das Licht ab dem Ader-Kopf als Meteor.
-func _fly_slot_die_to_fach(def: DieDefinition, from_px: Vector2) -> void:
-	if def == null or table_screen == null \
-			or ausgabefach == null or not is_instance_valid(ausgabefach):
-		return
-	var rect := _fach_rect_px()
-	if rect.size.x <= 0.0:
-		return  # keine Schale gemessen: er liegt trotzdem längst hinterlegt da
-	var launched := run
-	ausgabefach.expect_arrival(def)
-	var spread := _meteor_index
-	_meteor_index += 1
-	var travel := table_screen.tray_comet(from_px, rect.get_center(), SLOT_DIE_COLOR, spread)
-	get_tree().create_timer(maxf(travel, 0.05)).timeout.connect(func() -> void:
-		if run == launched and is_instance_valid(ausgabefach):
-			ausgabefach.deliver(def))
 
 ## Ernte: je Würfel ein Licht im Basis-Cyan an den Chip der genommenen Kombination;
 ## mit dem letzten Einschlag zeigt der Chip seinen gewachsenen Grundwert.
@@ -4401,26 +4350,6 @@ func _sync_shop_vitrine(reveal := false) -> void:
 		grade = _vitrine_grade
 		_vitrine_grade = ShopController.GRADE_STAND
 	_write_shop_packs(grade)
-
-## Eine Auslage auf ihr gemeldetes Rechteck stellen (der Schwarzmarkt).
-func _place_vitrine(bay: VitrineView, rect: Rect2, shown: bool) -> void:
-	var a := table_screen.pixel_to_world(rect.position)
-	var b := table_screen.pixel_to_world(rect.end)
-	var half := Vector2(absf(a.x - b.x), absf(a.z - b.z)) * 0.5
-	bay.setup(table_screen.pixel_to_world(rect.get_center()), half)
-	bay.set_shown(shown)
-
-## Die SCHÄCHTE einer Auslage: sie meldet, wann eines ihrer Löcher auf- und
-## zugeht, geschnitten wird es von TableScreen (eine View greift nicht in die
-## Shader). slots ist die EXPLIZITE Zone→Platz-Liste; eine Zone ohne Platz wird
-## still übergangen.
-func _wire_shafts(bay: VitrineView, slots: Array[int]) -> void:
-	bay.shaft_opened.connect(func(zone: int, at: Vector3, hole: Vector2) -> void:
-		if table_screen != null and zone >= 0 and zone < slots.size():
-			table_screen.set_lift_pit(slots[zone], at, hole))
-	bay.shaft_closed.connect(func(zone: int) -> void:
-		if table_screen != null and zone >= 0 and zone < slots.size():
-			table_screen.clear_pit(slots[zone]))
 
 ## Der EINE Aufräum-Pfad für die Löcher: nach jedem Auftritt, jedem Vorhangfall und
 ## jedem Laufwechsel ist JEDER Schacht zu. Ein offen gebliebenes Loch wäre der
@@ -7001,12 +6930,6 @@ func _bet_note_leaving(spot: int, body: Node3D) -> void:
 	list.append(body)
 	_bet_leaving[spot] = list
 
-func _bet_shaft_riding(spot: int) -> bool:
-	if spot < 0 or spot >= bet_shafts.size():
-		return false
-	var shaft := bet_shafts[spot]
-	return shaft != null and is_instance_valid(shaft) and shaft.riding()
-
 ## Die SEKTION EINES Plots: seine eigene Hebebühne mit seinem eigenen Loch. Sie kennt
 ## sechs Wege - Auftritt nach oben, Auftritt in den PARK (Loch bleibt offen, die Ware
 ## wartet sichtbar unten), Schluck-plus-Auftritt in beide Richtungen, Auffahrt aus dem
@@ -7849,42 +7772,6 @@ func _drop_payout_bodies() -> void:
 # Der Topf hat keinen Körper mehr: die Auszahlung ist der PERLENZUG im Fenster
 # (SlotBankView), und je Preis fliegt bei seinem Abflug ein Licht - gebucht hat ihn
 # das Fenster VOR der Emission, hier wird nur noch geflogen.
-
-## Auszahlung gestartet: frischer Meteor-Fächer und der Gold-Blitz am Hub.
-func _on_slot_cashed_out(_runs: int) -> void:
-	_meteor_index = 0  # je Auszahlung ein frischer Fächer von Ausbruch-Richtungen
-	if table_screen != null and table_screen.hub != null:
-		table_screen.hub.flash_frame(CasinoStyle.GOLD_INTENSE)
-
-## Ein Gewinn verläßt den Automaten: Pakete ins Magazin an der Werkbank, ⚡ über
-## den Hub in den Energie-Ring, Würfel in die Vorrats-Ablage.
-func _on_slot_prize_dispatched(prize: SlotPrize, from_px: Vector2) -> void:
-	_sfx(&"slot_win")
-	if table_screen == null:
-		return
-	match prize.kind:
-		SlotPrize.Kind.ENGRAVING, SlotPrize.Kind.MATERIAL, SlotPrize.Kind.DICE_ENGRAVING:
-			_fly_slot_packs(prize.packs, from_px)
-		SlotPrize.Kind.ENERGY:
-			_fly_slot_energy(prize.energy, from_px)
-		SlotPrize.Kind.DIE:
-			# Gebucht hat das Fenster VOR der Emission - hinterlegt liegt er hinten.
-			if run != null and not run.pending_dice.is_empty():
-				_fly_slot_die_to_fach(run.pending_dice[run.pending_dice.size() - 1], from_px)
-
-## Die gewonnene Energie reist die ZWEI Etappen jedes ⚡ im Spiel: die Automaten-Ader
-## in den Hub, dann die Hub-Cluster-Ader zum Energie-Ring. Die Automaten sind
-## die sechste ⚡-Quelle; gebucht ist längst, das hier ist reine Anzeige.
-func _fly_slot_energy(count: int, from_px: Vector2) -> void:
-	if count <= 0 or table_screen == null:
-		return
-	var launched := run
-	var travel := table_screen.slot_prize_comet(from_px, CasinoStyle.ENERGY)
-	if travel > 0.0:
-		await get_tree().create_timer(travel).timeout
-	if run != launched:
-		return
-	_play_hub_energy_volley(count)
 
 ## Die Magazin-Plätze der Pakete, die dieser Einsatz gleich verzehrt - gefragt VOR
 ## der Buchung, denn danach steht dort nichts mehr. WELCHE es sind, sagt GameRun
@@ -9132,11 +9019,6 @@ func _deliver_shop_special(from_px: Vector2, uid: int) -> void:
 func _pack_choice_modal() -> bool:
 	return _choice != null and not _choice_leaving
 
-func _pack_choice_rect() -> Rect2:
-	if pack_choice_view == null or not pack_choice_view.visible:
-		return Rect2()
-	return pack_choice_view.page_rect_px()
-
 ## Fenster, Display und Tasten der Auslage (Display und Tasten stehen unter der Zone).
 func _pack_choice_hit(pixel: Vector2) -> bool:
 	return pack_choice_view != null and pack_choice_view.visible \
@@ -9790,11 +9672,6 @@ func _live_lift_riders() -> Array:
 			bodies.append(_lift_ride_bodies[i])
 			seats.append(_lift_ride_seats[i])
 	return [bodies, seats]
-
-## Die Dauer einer Verwandlung: hinab, Halt am Boden, herauf samt Setz-Dip.
-static func zone_ride_time() -> float:
-	return LiftShaftView.SINK_TIME + LiftShaftView.PUSH_TIME + LiftShaftView.LIFT_TIME \
-		+ LiftShaftView.DIP_TIME
 
 ## Der EINE harte Schreiber der Zone: Fahrt aus, Schacht hart zu (Loch frei), jeder
 ## Mitfahrer auf seinem Platz, Bild und Körper ohne Fahrt.
@@ -12368,13 +12245,6 @@ func _spawn_lying_disk(charm: Charm) -> CharmDiskView:
 	disk.name = "LadenDiskette_%s" % charm.id
 	add_child(disk)
 	return disk
-
-## Die Diskette liegt flach auf dem gemeldeten Stellplatz (Display-Pixel), Text lesbar.
-func _lay_disk_on(disk: CharmDiskView, rect: Rect2) -> void:
-	if disk.carrying():
-		return
-	var at := table_screen.pixel_to_world(rect.get_center())
-	disk.global_transform = Transform3D(Basis(), Vector3(at.x, VitrineView.FLOOR_CLEAR, at.z))
 
 ## Welcher gemeldete Stellplatz liegt unter dem Zeiger (Display-Pixel), oder Rect2().
 func _hovered_disk_rect(rects: Array) -> Rect2:

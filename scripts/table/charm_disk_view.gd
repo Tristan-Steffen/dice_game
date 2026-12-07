@@ -164,10 +164,6 @@ static func energized(color: Color, energy: float) -> Color:
 static func face_point(bx: float, by: float, lift := FACE_LIFT) -> Vector3:
 	return Vector3(by * BLENDER_SCALE, FACE_Y + lift, bx * BLENDER_SCALE)
 
-## Mitte des Textfelds (lokal) - dort hängt der Schlüsselwort-Tip.
-static func text_center_local() -> Vector3:
-	return face_point(0.0, (DESC_TOP + DESC_BOTTOM) * 0.5)
-
 ## Die Vorderkante (lokal -X): dort, wo der Text endet.
 static func front_x() -> float:
 	return -SIZE.x * 0.5

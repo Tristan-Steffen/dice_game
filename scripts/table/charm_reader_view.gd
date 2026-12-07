@@ -151,16 +151,6 @@ func _mount_shell(shell: Node3D) -> void:
 			up = up.get_parent() as Node3D
 		_lens_at = at.origin
 
-## Tauscht die Hülle (Sichtproben neuer Fassungen).
-func set_shell(shell: Node3D) -> void:
-	if _glow == null:
-		_build()
-	if _shell != null:
-		remove_child(_shell)
-		_shell.queue_free()
-	_mount_shell(shell)
-	_refresh()
-
 static var _baked: StandardMaterial3D
 
 static func _baked_material() -> StandardMaterial3D:
@@ -192,9 +182,6 @@ func appear() -> void:
 
 func halo_color() -> Color:
 	return _halo.get_shader_parameter("tint") if _halo != null else Color.BLACK
-
-func port_global_position() -> Vector3:
-	return to_global(PORT)
 
 ## Belegt (Rarität tönt die Leuchtteile) oder leer (dunkel).
 func set_charm(value: Charm) -> void:

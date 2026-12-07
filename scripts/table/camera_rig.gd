@@ -444,9 +444,6 @@ func configure_side_bets_target(target: Vector3) -> void:
 func configure_score_target(target: Vector3) -> void:
 	score_target = target
 
-func configure_slots_target(target: Vector3) -> void:
-	slots_target = target
-
 ## half = halbe Ausmaße des Bauteils (Welt-Z, Welt-X); ZERO läßt den festen Abstand stehen.
 func configure_secret_shop_target(target: Vector3, half := Vector2.ZERO) -> void:
 	secret_shop_target = target

@@ -19,7 +19,6 @@ const RAIL_SIZE := Vector2(0.38, 0.46)
 const TROLLEY := Vector3(1.0, 0.72, 0.82)
 const MAST_SECTIONS := 4
 const MAST_LENGTH := 2.6
-const MAST_OVERLAP := 0.25
 const MAST_RADIUS := 0.17
 ## Greifer: Backe ab der Plattenkante nach vorn, dahinter das Handgelenk, darüber der Mast.
 const JAW_LENGTH := 0.42

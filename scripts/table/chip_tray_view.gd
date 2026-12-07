@@ -376,16 +376,9 @@ func _chip_point(rank: int, s: float) -> Vector3:
 	var normal := Basis(Vector3.RIGHT, TILT).y
 	return _floor_point(rank_x(rank), s) + normal * R
 
-## Die Mitte des i-ten Chips einer Rinne, in Welt.
-func groove_point(rank: int, index: int) -> Vector3:
-	return to_global(_chip_point(rank, slot_s(index)))
-
 ## Wo ein Chip links erscheint bzw. rechts in den Tisch geht, in Welt.
 func entry_point(rank: int) -> Vector3:
 	return to_global(_chip_point(rank, ENTRY_S))
-
-func exit_point(rank: int) -> Vector3:
-	return to_global(_chip_point(rank, _length))
 
 func half_extents() -> Vector2:
 	return _half

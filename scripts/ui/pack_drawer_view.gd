@@ -194,12 +194,9 @@ const CELL_FALLBACK_DEPTH := 2.463
 
 ## Der gemalte RAHMEN einer Grube - Schatten oben, Licht unten (der Schwarzmarkt malt ihn;
 ## das Magazin trägt seit den Trays körperliche Fassungen).
-const RIM_BASE := Color("#34313f")
 const RIM_WIDTH := 0.45
 const EDGE := 0.33
 const RADIUS := 0.9
-const WELL_SHADOW := Color(0.0, 0.0, 0.0, 0.72)
-const WELL_SHEEN := Color(0.66, 0.64, 0.76, 0.4)
 
 const EMPTY_TITLE := "Magazin"
 const EMPTY_BODY := "Das Magazin ist leer."

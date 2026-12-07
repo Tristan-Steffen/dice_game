@@ -239,11 +239,6 @@ const GLYPH_MARGIN := 0.06
 ## Mitte der Seite - jede Grundform liegt um sie.
 const CENTER := Vector2(0.5, 0.5)
 
-## Punkt auf dem Kreis um CENTER (Grad, 0 = OBEN, im Uhrzeigersinn).
-static func _spoke(radius: float, turn: float) -> Vector2:
-	var phi := deg_to_rad(turn)
-	return CENTER + Vector2(radius * sin(phi), -radius * cos(phi))
-
 ## Gerader Strich; over verlängert ihn über sein Ende hinaus.
 static func _stroke(from: Vector2, to: Vector2, over := 0.0) -> PackedVector2Array:
 	return PackedVector2Array([from, to + (to - from).normalized() * over])

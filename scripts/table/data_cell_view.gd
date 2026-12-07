@@ -593,9 +593,6 @@ func glow_energy() -> float:
 	var material := glow_material()
 	return material.emission_energy_multiplier if material != null else 0.0
 
-func has_core() -> bool:
-	return _core_material != null
-
 # --- Aufbau ---------------------------------------------------------------------
 
 ## Höhe der Netz-Mitte über der Kartenmitte: der Fuß-Rand ist breiter als der Kopf-Rand.

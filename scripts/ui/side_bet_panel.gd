@@ -60,7 +60,6 @@ const GOAL_STEPS: Array[float] = [4.0, 3.7, 3.4, 3.1, 2.8, 2.6, 2.4, 2.2, 2.0, 1
 ## Einsatz und Gewinn im Band, ebenfalls gemessen.
 const BAND_STEPS: Array[float] = [4.2, 3.8, 3.4, 3.0, 2.6, 2.3, 2.1, 1.9, 1.7, 1.55, 1.4, 1.3, 1.2, 1.1, 1.0, 0.9]
 ## Der Einsatz nimmt höchstens diesen Anteil des Bands, der Rest gehört dem Gewinn.
-const STAKE_SHARE := 0.45
 const CHIP_SHARE := 0.5      # Durchmesser einer Chip-Scheibe je Bandhöhe
 const CHIP_STEP := 0.42      # Versatz der nächsten Scheibe je Durchmesser
 const CHIP_LIMIT := 5
@@ -657,14 +656,6 @@ func _lay_chips(index: int, bet: SideBet, factor: float) -> void:
 		box.set_border_width_all(maxi(1, int(disc * 0.08)))
 		chip.add_theme_stylebox_override("panel", box)
 		host.add_child(chip)
-
-## Wie breit die Chip-Reihe eines Sitzes liegt.
-func chips_width(index: int) -> float:
-	var count := _seat_chips[index].get_child_count()
-	if count == 0:
-		return 0.0
-	var disc := _seat_bands[index].size.y * CHIP_SHARE
-	return disc * (1.0 + float(count - 1) * CHIP_STEP)
 
 ## Der Raum der Bedingung über dem Band - gerechnet, nicht gemessen.
 func goal_room() -> Vector2:

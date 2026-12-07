@@ -48,7 +48,6 @@ const RISE_DEPTH := CARD_THICKNESS + PLATE + PROUD
 ## schneidet die Plätze an derselben Zahl - EINE Quelle).
 const RAIL_SHARE := PackDrawerView.RAIL_SHARE
 ## Hervorgehoben (die Sorte der Option unter dem Zeiger) leuchtet die Lichtleiste heller.
-const HIGHLIGHT_GAIN := 2.2
 ## Die Fassung ohne Meldung (kopflos): Seite, oben, unten in Welt.
 const MARGINS_FALLBACK := Vector3(0.21, 0.21, 0.9)
 ## Die MULDE je Stellplatz: die Platte der Lamelle ist ihr Boden, Lippen und Rippen ihr
@@ -379,14 +378,6 @@ func lane_z(column: int) -> float:
 func plate_bounds(column: int) -> Vector2:
 	return Vector2(lane_z(column) - lane_width(column) * 0.5,
 		lane_z(column) + lane_width(column) * 0.5)
-
-func plate_span(column: int) -> float:
-	var bounds := plate_bounds(column)
-	return maxf(bounds.y - bounds.x, 0.05)
-
-func plate_center(column: int) -> float:
-	var bounds := plate_bounds(column)
-	return (bounds.x + bounds.y) * 0.5
 
 ## Die ROLLSCHIENE rechts in der Grube (Welt-Z): Breite und Mitte.
 func rail_width(column := 0) -> float:

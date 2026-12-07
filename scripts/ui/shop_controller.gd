@@ -46,7 +46,6 @@ const GRADE_RISE := "rise"
 ## Was statt eines Preises steht, wenn das Lager zu ist - ein Kauf, der stumm
 ## scheitert, wäre schlimmer als eine Zahl weniger. Die lange Fassung trägt die
 ## Karte des Hinterzimmers, die kurze das Preisschild eines Platzes.
-const FULL_TAG := "MAGAZIN VOLL"
 const FULL_MARK := "VOLL"
 
 
@@ -846,7 +845,6 @@ func _tinted(accent: Color) -> Color:
 
 const ZONE_SEPARATION := 1.2
 const HEADING_FONT := 2.2
-const CARD_MARGIN := 0.7
 const CARD_PRICE_FONT := 2.0
 ## Seitenrand der Seite (Margin) - die Plätze messen sich daran.
 const PAGE_MARGIN := 3.0

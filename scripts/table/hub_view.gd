@@ -37,7 +37,6 @@ const FRAME_COLOR := Color("#8be9fd")
 const FRAME_BG := Color("#1a1836aa")
 const TITLE_COLOR := Color("#ff79c6")
 const TEXT_COLOR := Color(1.35, 1.35, 1.3)  # überhelles Weiß (Glow)
-const GOLD_COLOR := Color("#ffd319")
 const ENERGY_COLOR := CasinoStyle.ENERGY
 
 ## Signaturfarbe je Fortschrittsstufe (1..10): der ganze Hub wechselt Rahmen- und
@@ -103,7 +102,6 @@ const AVERAGE_TITLE := "Dein Schnitt"
 const TREND_TITLE := "Wettlauf"
 const STAT_COLORS := {STAT_AVERAGE: Color("#7fe0c8"), STAT_TREND: Color("#b8b0ff"),
 	STAT_FUMBLES: Color("#ff8c42"), STAT_BEST: Color("#ecebff")}
-const NO_VALUE := "–"
 
 ## Einstellungen-Knopf unten rechts auf der Home-Seite (blendet mit ihr aus).
 var settings_button: Button

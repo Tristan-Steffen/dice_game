@@ -574,9 +574,6 @@ func set_hover_card(i: int) -> void:
 		_show_tweens[body] = next
 	_write_clip_lamps()
 
-func hover_card() -> int:
-	return _hover_card
-
 func card_shown(i: int) -> float:
 	return float(_shown.get(_items[i], 0.0)) if i >= 0 and i < _items.size() else 0.0
 
@@ -669,10 +666,6 @@ func _kill_flights() -> void:
 func lid_point() -> Vector3:
 	var pad: Rect2 = _parts.get("pad", Rect2())
 	return to_global(_v(pad.position, DECK + 0.32))
-
-func start_point() -> Vector3:
-	var key: Rect2 = _parts.get("start", Rect2())
-	return to_global(_v(key.position, 0.5))
 
 ## Wo das Ergebnis den Arbeitsbereich verläßt (Welt).
 func output_point() -> Vector3:
@@ -887,9 +880,6 @@ func _tube(part: String, c: Vector2, y: float, radius: float, length: float, mat
 	var node := StationParts.cyl(_work, part, radius, length, _v(c, y), material, 20)
 	node.rotation.x = PI * 0.5
 	return node
-
-func _busy() -> bool:
-	return _phase() != LaborView.PHASE_READY or int(_state.get("staged", 0)) > 0
 
 # SEELEN-TRANSFER: zwei Wiegen, die Glasleitung mit sechs Kammern, je Wiege die Seele als Kachel.
 

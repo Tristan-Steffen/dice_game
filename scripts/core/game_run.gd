@@ -447,11 +447,6 @@ func luck_station_state() -> Dictionary:
 		"keeps": module_keeps,
 	}
 
-## Hinweis-Texte der drei Lauf-Anzeigen am Hub (die Anzeige kennt keinen GameRun).
-func blind_hint() -> String:
-	var percent := roundi(blind_growth(round_number + 1) * 100.0)
-	return "Wächst je Runde um %d%% (dieser Block); Deals heben ihn nur für ihre Runde." % percent
-
 func luck_hint() -> String:
 	var text := "Stufe %d. " % progress_tier()
 	var next := next_tier_luck()
@@ -514,9 +509,6 @@ func note_shop_flip() -> void:
 ## Sonderposten, Würfel-Augen).
 func shop_tier() -> int:
 	return progress_tier()
-
-func shop_tier_weights() -> Array:
-	return Pack.TIER_WEIGHTS
 
 ## Kennerblick: so viele legendäre Charms führt jede Doppelseite sicher (0 = keine Garantie).
 func shop_guaranteed_legendaries() -> int:
@@ -2363,13 +2355,6 @@ func _clause_views(ids: Array, factor: int) -> Array[Dictionary]:
 			"text": DealClause.text_for(clause.id, factor)})
 	return views
 
-## Diagramm des Hubs: Blind und Punkte je beendeter Runde, der laufende Blind als letzter Punkt.
-func run_chart() -> Dictionary:
-	var blinds: Array[int] = blind_history.duplicate()
-	blinds.append(cushion_blind())
-	var scores: Array[int] = round_scores.duplicate()
-	return {"blinds": blinds, "scores": scores}
-
 ## Der Winkeladvokat liest jede BONUS-Klausel doppelt - linear auf ihrer Zahl, bei
 ## den Nachlässen (Skonto, Stammkunde, Eichung) als zweite Anwendung. Bewusst ohne
 ## Stapelung: zwei Exemplare wirken wie eines.
@@ -2551,11 +2536,6 @@ func _round_goal_factor() -> float:
 static func floor_to_blind(value: float) -> int:
 	var steps := int(floor(value / float(BLIND_ROUNDING) + 0.000001))
 	return maxi(BLIND_ROUNDING, steps * BLIND_ROUNDING)
-
-## Hebt (oder senkt) den Blind DAUERHAFT; die laufende Runde zieht sofort mit.
-func raise_blind(factor: float) -> void:
-	blind_value *= factor
-	round_goal = floor_to_blind(blind_value)
 
 ## Faktor auf die GESAMTE Rundenauszahlung (Bank + übrige Würfel). Happy Hour und
 ## Alles auf Rot stehen bewusst NICHT hier, sondern in money_gain_factor - sonst

@@ -25,7 +25,6 @@ const GLAZE_BARE := Color(0.075, 0.075, 0.085)
 const TAPE_BARE := Color(0.11, 0.09, 0.17)
 ## Der Saum einer LEEREN Zelle: die Sortenfarbe, so weit abgedunkelt.
 const BARE_RIM_DARK := 0.35
-const CLAY_RIM := Color(0.09, 0.07, 0.05)
 const GLAZE_SHEEN := 0.12
 const MODULE_CELL := Color(0.006, 0.012, 0.045)
 

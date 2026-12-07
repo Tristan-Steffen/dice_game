@@ -502,11 +502,6 @@ func display_global_position(i: int) -> Vector3:
 	_ensure_readers()
 	return readers[i].display_global_position()
 
-## Mitte des Textfelds der Diskette auf Platz i (Anker des Schlüsselwort-Tips).
-func text_global_position(i: int) -> Vector3:
-	_ensure_readers()
-	return readers[i].disk_global_transform() * CharmDiskView.text_center_local()
-
 ## Welt-XZ-Grundriß des Laufwerks i samt vorstehender Diskette (zwei Ecken).
 func footprint(i: int) -> Array[Vector3]:
 	_ensure_readers()
