@@ -20,7 +20,7 @@ const KIND_ENERGY := "energy"
 const KIND_TOKEN := "token"
 
 ## Luft zwischen Unterseite und Anzeige - dasselbe Maß wie in einer Bucht.
-const FLOOR_CLEAR := VitrineView.FLOOR_CLEAR
+const FLOOR_CLEAR := LiftShaftView.FLOOR_CLEAR
 
 ## Der Energie-Preis ist ein Raster aus Elkos: höchstens so viele Spalten, dann wächst
 ## das Raster in die Tiefe. Mehr als ELKO_CAP Dosen zeigt keiner - die Zahl steht

@@ -4649,7 +4649,7 @@ func _shop_pack_shaft_on(seat: int, field: Rect2) -> LiftShaftView:
 	shaft.deck_skin = table_screen.display_skin()
 	shaft.order_skin(PIT_SKIN)
 	shaft.setup(table_screen.pixel_to_world(field.get_center()),
-		Vector2(absf(a.x - b.x), absf(a.z - b.z)) * 0.5, VitrineView.shaft_depth())
+		Vector2(absf(a.x - b.x), absf(a.z - b.z)) * 0.5, LiftShaftView.standard_depth())
 	return shaft
 
 ## Fährt gerade irgendeine Sektion?
@@ -5055,7 +5055,7 @@ func _clear_thrown(bodies: Array) -> void:
 ## (Ruhehöhe plus halber Würfel), sonst streift er den Sturz. rest: die Ruhehöhe des Trays.
 func _tray_shaft_depth(rest := DiceTrayView.FLOAT_HEIGHT) -> float:
 	var top := rest + DiceTrayView.DIE_SCALE * DieBuilder.HALF_EXTENT
-	return maxf(VitrineView.shaft_depth(), top * VitrineView.SHAFT_ROOM)
+	return maxf(LiftShaftView.standard_depth(), top * LiftShaftView.SHAFT_ROOM)
 
 ## Die Park-Tiefe der RUNDE: die sitzenden Würfel stehen mit ihrer Oberseite
 ## POOL_SEATED_PROUD über der Fläche. Kein Schirm darüber - sie durchstießen ihn.
@@ -5069,7 +5069,7 @@ func _pool_rest() -> float:
 ## Und wie tief der SCHLUCK: dort geht ein LIEGENDER Würfel durch, mehr nicht.
 func _swallow_shaft_depth() -> float:
 	var lying := DiceTrayView.DIE_SCALE * DieBuilder.HALF_EXTENT * 2.0
-	return maxf(VitrineView.shaft_depth(), lying * VitrineView.SHAFT_ROOM)
+	return maxf(LiftShaftView.standard_depth(), lying * LiftShaftView.SHAFT_ROOM)
 
 ## Der Fußabdruck einer Platz-Spanne: ihr Slotraster plus einen halben Platz Saum.
 ## Gerechnet aus den SITZEN, nie an Körpern gemessen - wer gerade fährt, steht
@@ -7090,7 +7090,7 @@ func _bet_shaft_depth(entries: Array) -> float:
 	var tallest := 0.0
 	for entry: Dictionary in entries:
 		tallest = maxf(tallest, _bet_entry_height(entry))
-	return maxf(VitrineView.shaft_depth(), tallest * VitrineView.SHAFT_ROOM)
+	return maxf(LiftShaftView.standard_depth(), tallest * LiftShaftView.SHAFT_ROOM)
 
 ## Wie tief die wartende Ware eines Plots parkt: BET_PARK_SHARE der Schachttiefe, aber
 ## immer so tief, dass das höchste Stück samt BET_PARK_CLEAR unter dem Schirm bleibt.
@@ -7538,7 +7538,7 @@ func _payout_plot_radius() -> float:
 ## Wie tief die Sektion eines Ablage-Plots fährt: das gewohnte Schachtmaß, mindestens
 ## aber so tief, dass sein Stück durch das Öffnungsband paßt.
 func _payout_shaft_depth(body: Node3D) -> float:
-	return maxf(VitrineView.shaft_depth(), _bet_body_height(body) * VitrineView.SHAFT_ROOM)
+	return maxf(LiftShaftView.standard_depth(), _bet_body_height(body) * LiftShaftView.SHAFT_ROOM)
 
 ## Der AUFTRITT der GANZEN Ware in EINER Fahrt: je PLOT ein Körper in SEINER
 ## Zelle - dieselbe Bauform, die am Tresen stand (die dortigen sind versunken),
@@ -8983,7 +8983,7 @@ func _deliver_shop_special(from_px: Vector2, uid: int) -> void:
 	var launched := run
 	workshop.expect_pack_delivery(uid)
 	var tint := PackDrawerView.pack_tint(pack)
-	await get_tree().create_timer(VitrineView.take_out_time()).timeout
+	await get_tree().create_timer(LiftShaftView.take_out_time()).timeout
 	if run != launched or table_screen == null or not is_instance_valid(workshop):
 		return
 	var travel := table_screen.pack_delivery_comet(from_px, tint,
@@ -9802,7 +9802,7 @@ func _open_dice_burst(choice: PackChoice, generation: int, launched: GameRun) ->
 	_case_bought = null
 	var flown := hull != null and is_instance_valid(hull)
 	pack_choice_view.open(choice, Vector2.ONE * _die_edge_px(), run.pack_reshuffle_cost(choice),
-		run.energy, false, VitrineView.die_up_face())
+		run.energy, false, DiceController.AXIS_FACE_INDEX["OBEN"])
 	_case_targets(choice)
 	_case_show_on = true
 	# Wieder geöffnet (nach dem harten Weg): kein zweites Aufplatzen, die Würfel liegen.
@@ -11917,7 +11917,7 @@ func _eject_charm_disk(disk: CharmDiskView) -> void:
 	var out := at
 	out.origin -= at.basis.x.normalized() * CharmDiskView.INSERT_DEPTH
 	var rest := out
-	rest.origin.y = VitrineView.FLOOR_CLEAR
+	rest.origin.y = LiftShaftView.FLOOR_CLEAR
 	var launched := run
 	var sink := func() -> void:
 		if run != launched or _charm_sinking != disk:
@@ -11958,7 +11958,7 @@ func _charm_shaft_on(at: Vector3) -> LiftShaftView:
 	_charm_shaft.order_skin(PIT_SKIN)
 	_charm_shaft.setup(Vector3(at.x, 0.0, at.z),
 		Vector2(CharmDiskView.SIZE.x, CharmDiskView.SIZE.z) * 0.5 + Vector2.ONE * PACK_CASE_SEAM,
-		maxf(VitrineView.shaft_depth(), CharmDiskView.SIZE.y * VitrineView.SHAFT_ROOM))
+		maxf(LiftShaftView.standard_depth(), CharmDiskView.SIZE.y * LiftShaftView.SHAFT_ROOM))
 	return _charm_shaft
 
 ## Der EINE harte Weg aller Disketten: Auswurf fort, Sektion bündig, Reihe gesetzt,
@@ -18713,7 +18713,7 @@ func _pit_bag_rest() -> Vector3:
 	var r := _throw_pit_rect_px()
 	var at := table_screen.pixel_to_world(
 		Vector2(r.position.x + r.size.x * PIT_BAG_SHARE, r.get_center().y))
-	return Vector3(at.x, DicePit.FLOOR_TOP + VitrineView.FLOOR_CLEAR, at.z)
+	return Vector3(at.x, DicePit.FLOOR_TOP + LiftShaftView.FLOOR_CLEAR, at.z)
 
 ## Platz i von n in der Reihe - eine reine Rechnung, die Reihe rückt beim Stecken zusammen.
 ## Die Pins liegen untereinander wie am Chip; reicht die Grubenhöhe nicht, bricht die Säule in
@@ -18732,7 +18732,7 @@ func _pit_part_rest(i: int, n: int) -> Vector3:
 	var at := table_screen.pixel_to_world(center + Vector2(
 		(float(column) - float(columns - 1) * 0.5) * column_pitch,
 		(float(i - column * per_column) - float(in_column - 1) * 0.5) * pitch))
-	return Vector3(at.x, DicePit.FLOOR_TOP + VitrineView.FLOOR_CLEAR, at.z)
+	return Vector3(at.x, DicePit.FLOOR_TOP + LiftShaftView.FLOOR_CLEAR, at.z)
 
 ## Der Grundriß des liegenden Beutels in Display-Pixeln (wie eine liegende Kassette).
 func _bag_footprint_px() -> Vector2:
@@ -19117,7 +19117,7 @@ func _bag_shaft_on(bag: CardPackView, seat: Vector3) -> LiftShaftView:
 	var height := bag.thickness() * bag.body_scale()
 	_bag_shaft.setup(Vector3((lo.x + hi.x) * 0.5, _table_y_at(seat), (lo.y + hi.y) * 0.5),
 		Vector2((hi.x - lo.x) * 0.5, (hi.y - lo.y) * 0.5) + Vector2.ONE * PACK_CASE_SEAM,
-		maxf(VitrineView.shaft_depth(), height * VitrineView.SHAFT_ROOM))
+		maxf(LiftShaftView.standard_depth(), height * LiftShaftView.SHAFT_ROOM))
 	return _bag_shaft
 
 ## Der harte Weg des Einzugs: Sektion bündig, Beutel fort.
@@ -19302,7 +19302,7 @@ func _pit_luck_rest() -> Vector3:
 	var r := _throw_pit_rect_px()
 	var at := table_screen.pixel_to_world(
 		Vector2(r.position.x + r.size.x * PIT_LUCK_SHARE, r.get_center().y))
-	return Vector3(at.x, DicePit.FLOOR_TOP + VitrineView.FLOOR_CLEAR, at.z)
+	return Vector3(at.x, DicePit.FLOOR_TOP + LiftShaftView.FLOOR_CLEAR, at.z)
 
 ## Je Bild: der EINE Schreiber seines Ortes (Station oder Wurfplatz; die Grube führt das
 ## Modul-Paket), der Station und des Hovers.
@@ -19353,7 +19353,7 @@ func _sync_luck_pad() -> void:
 			look.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 			look.albedo_color = CasinoStyle.GOLD_DARK if layer == 0 else Color(0.05, 0.045, 0.08)
 			plate.material_override = look
-			plate.position.y = VitrineView.FLOOR_CLEAR * (0.5 + 0.5 * float(layer))
+			plate.position.y = LiftShaftView.FLOOR_CLEAR * (0.5 + 0.5 * float(layer))
 			plate.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			_luck_pad.add_child(plate)
 	_luck_pad.visible = true

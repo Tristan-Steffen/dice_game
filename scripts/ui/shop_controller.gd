@@ -29,13 +29,6 @@ signal purchase_denied
 ## Gleich wird der Charm dieses Platzes gebucht: seine Diskette fliegt zum Laufwerk.
 signal charm_purchasing(index: int)
 
-## Warengattungen der Schwarzmarkt-Bucht: der Griff meldet sie zurück, der Kaufweg
-## ist das Paar (Gattung, Index).
-const KIND_ENGRAVING_PACK := "engraving_pack"
-const KIND_DIE := "die"
-## Modul (als Körper im Schwarzmarkt).
-const KIND_PART := "part"
-
 ## Die zwei ANKUNFTS-GRADE der Auslage: STEIGEN heißt, dass Ware durch die Fläche
 ## kommt, LIEGENBLEIBEN heißt, dass gar nichts geschehen ist - das sichtbar
 ## gemachte Versprechen der Sortiment-Sperre. Der Laden ENTSCHEIDET nur; gefahren
@@ -92,7 +85,7 @@ const FOOTER_MARGIN := 2.0
 const FOOTER_STEPS := [2.0, 1.8, 1.6, 1.4, 1.25, 1.1]
 const FLIP_DURATION := 0.25
 ## Charm-Zeile und Pakete blättern DIESELBE Doppelseite: die Charm-Zeile wechselt im
-## Augenblick des BAND-SCHRITTS. Spiegelt VitrineView.belt_moment() (ui/ greift nicht
+## Augenblick des BAND-SCHRITTS. Spiegelt LiftShaftView.SINK_TIME (ui/ greift nicht
 ## in table/ - ein Test hält die beiden Zahlen gleich).
 const FLIP_DELAY := 0.4
 

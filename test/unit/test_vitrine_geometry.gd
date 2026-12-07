@@ -1,36 +1,6 @@
 extends GutTest
-## Die Vitrine als AUSLAGE AUF der Tischfläche: ihre Maße sind gerechnet, nicht
-## getippt. Geprüft wird nur die reine Mathematik - Auflage, Bänder und die Zeiten
-## des Auftritts. Wer wo liegt, entscheidet erst die Auslage selbst.
-
-func test_die_ware_liegt_auf_der_tischflaeche() -> void:
-	# Es gibt keine Grube mehr: der Boden der Auslage IST die Anzeigefläche, und
-	# alles Liegende ruht eine Haaresbreite darüber.
-	var bay := VitrineView.new()
-	bay.center = Vector3.ZERO
-	bay.half = Vector2(10.0, 20.0)
-	assert_almost_eq(bay.floor_y(), bay.center.y, 0.0001, "der Boden ist die Fläche")
-	assert_almost_eq(bay.lie_y(0.0) - bay.floor_y(), VitrineView.FLOOR_CLEAR, 0.0001,
-		"eine Haaresbreite darüber, sonst flimmert die Unterseite")
-	var thick := DieBuilder.HALF_EXTENT * VitrineView.DIE_SCALE
-	assert_almost_eq(bay.lie_y(thick) - thick, bay.lie_y(0.0), 0.0001,
-		"dickere Ware steht genau um ihre halbe Höhe höher")
-	assert_gt(bay.lie_y(thick), bay.center.y, "und steht ÜBER der Anzeige, nicht darunter")
-	assert_almost_eq(bay.cell_y(), bay.lie_y(0.0), 0.0001,
-		"die Karte liegt auf derselben Auflage - ihr Träger reicht nicht darunter")
-	bay.free()
-
-func test_der_weg_durch_die_flaeche_misst_die_hoechste_ware() -> void:
-	# Aufsteigen und Absinken messen sich am eigenen Körper: darunter deckt das
-	# opake Display-Mesh alles weg. Eine Grubentiefe kommt darin nicht mehr vor.
-	var die_top := DieBuilder.HALF_EXTENT * VitrineView.DIE_SCALE \
-		* (1.0 + VitrineView.SILHOUETTE)
-	var cell_top := DataCellView.lying_over(PackDrawerView.CASSETTE_SCALE)
-	assert_almost_eq(VitrineView.content_depth(),
-		VitrineView.FLOOR_CLEAR + maxf(die_top, cell_top), 0.0001)
-	assert_almost_eq(VitrineView.sink_drop(), VitrineView.content_depth(), 0.0001)
-	assert_gt(VitrineView.sink_drop(), die_top,
-		"ein gesunkener Würfel steht mit keiner Ecke mehr über der Fläche")
+## Gruben, Schächte und Reihen auf der Tischfläche: ihre Maße sind gerechnet, nicht
+## getippt (die Vitrine selbst ist am 2026-12-07 gestorben).
 
 func test_das_loch_liegt_in_der_fassung() -> void:
 	# pit_rect_in ist die eine Rechnung, die Magazin UND Auslage teilen.
@@ -178,23 +148,6 @@ func test_eine_leere_reihe_hat_keine_plaetze() -> void:
 	assert_eq(TableProps.row_spots(0, 100.0, 10.0).size(), 0)
 	assert_eq(TableProps.row_spots(3, 0.0, 10.0).size(), 0)
 
-func test_gattung_und_index_sind_zusammen_der_platz() -> void:
-	assert_eq(VitrineView.slot_key(ShopController.KIND_DIE, 2), "die:2")
-	assert_ne(VitrineView.slot_key(ShopController.KIND_DIE, 2),
-		VitrineView.slot_key(ShopController.KIND_PART, 2),
-		"gleicher Index, andere Gattung - anderer Platz")
-
-func test_der_greifradius_bleibt_unter_der_halben_teilung() -> void:
-	# Überlappende Kreise ließen einen Griff am Rand den Nachbarn meinen.
-	var tight := PackedFloat32Array([0.0, 4.0])
-	assert_almost_eq(VitrineView.pick_radius(9.0, tight), 2.0, 0.0001)
-	assert_almost_eq(VitrineView.pick_radius(1.0, tight), 1.0, 0.0001,
-		"ein kleiner Wunsch bleibt klein")
-	assert_almost_eq(VitrineView.pick_radius(9.0, PackedFloat32Array([0.0])), 9.0, 0.0001,
-		"ein einzelnes Stück hat keinen Nachbarn")
-
-# --- Die zwei Ankunfts-Grade (reiner Entscheid) --------------------------------
-
 func test_was_liegt_bleibt_liegen_alles_andere_steigt() -> void:
 	assert_eq(ShopController.grade_for(true), ShopController.GRADE_STAND,
 		"was schon in der Auslage steht, bleibt liegen")
@@ -214,90 +167,16 @@ func test_der_lautere_grad_gewinnt() -> void:
 		ShopController.GRADE_STAND, ShopController.GRADE_STAND),
 		ShopController.GRADE_STAND)
 
-func test_der_umschlag_ist_EIN_band_schritt() -> void:
-	# Der Tausch ist kein Tauchgang plus Auftritt mehr, sondern EIN Förderband-
-	# Schritt: die Zahl der Stücke sagt nur noch, OB etwas geht.
-	var swap := VitrineView.swap_time(30)
-	assert_almost_eq(swap, VitrineView.swap_time(1), 0.0001,
-		"eine Zone fährt als Block - die Stückzahl ändert nichts")
-	assert_eq(VitrineView.swap_time(0), 0.0, "eine leere Auslage tauscht nichts")
-	assert_almost_eq(swap, LiftShaftView.swap_cycle_time(), 0.0001,
-		"ohne Vorlauf ist es genau EIN Band-Schritt")
-	assert_almost_eq(VitrineView.swap_time(1, 0.7), 0.7 + LiftShaftView.swap_cycle_time(),
-		0.0001, "ein Vorlauf (die Absorption) legt sich davor")
-	assert_almost_eq(swap, VitrineView.entry_time(1, ShopController.GRADE_RISE), 0.0001,
-		"derselbe Zyklus wie ein Auftritt - der Einschub trägt nur zwei Fuhren")
-	# Stöbern darf nicht zäh werden: EIN Schritt statt Tauchen und Steigen.
-	assert_lte(swap, 2.0, "ein Seitenwechsel bleibt unter 2 s")
-	assert_eq(VitrineView.entry_time(30, ShopController.GRADE_STAND), 0.0,
-		"Liegenbleiben kostet keine Zeit")
-	assert_eq(VitrineView.entry_time(0, ShopController.GRADE_RISE), 0.0)
-
-func test_der_abgang_deckt_seine_fahrt() -> void:
-	# Senken mit der Ware, vorn hinaus, LEER herauf, Loch zu - danach ist die
-	# Auslage leer, und kein Schacht steht mehr offen.
-	assert_eq(VitrineView.exit_time(0), 0.0, "eine leere Auslage hat nichts zu schlucken")
-	assert_almost_eq(VitrineView.exit_time(1), LiftShaftView.exit_cycle_time(), 0.0001)
-	assert_almost_eq(VitrineView.exit_time(9), VitrineView.exit_time(1), 0.0001,
-		"auch der Abgang fährt als Block")
-	assert_almost_eq(VitrineView.exit_time(1, 0.7),
-		0.7 + LiftShaftView.exit_cycle_time(), 0.0001,
-		"und trägt denselben Vorlauf wie der Umschlag")
-	assert_almost_eq(LiftShaftView.exit_cycle_time(), LiftShaftView.cycle_time(), 0.0001,
-		"es ist dieselbe Maschine - nur fährt die Platte leer herauf")
-
-func test_es_gibt_keine_zonen_abhaengige_zeitquelle_mehr() -> void:
-	# Der Zonenversatz ist tot: kein Aufrufer kann sich eine Zeit HOLEN, die von der
-	# Zone abhängt - genau darum können die Zonen nicht mehr auseinanderlaufen.
-	for gone: String in ["lift_delay", "swap_delay", "exit_delay", "plan_delay",
-			"_mirror_lag"]:
-		assert_false((VitrineView as GDScript).has_method(gone),
-			"%s taktet keine Zone mehr" % gone)
-	var constants := (VitrineView as GDScript).get_script_constant_map()
-	for gone: String in ["LIFT_LAG", "SEAM_LEAD", "ZONE_COUNT"]:
-		assert_false(constants.has(gone), "%s gehört keiner Auslage mehr" % gone)
-	# Und alle drei Fahrpläne dauern gleich lang: EIN Maschinenzyklus.
-	assert_almost_eq(VitrineView.entry_time(1, ShopController.GRADE_RISE),
-		VitrineView.swap_time(1), 0.0001)
-	assert_almost_eq(VitrineView.swap_time(1), VitrineView.exit_time(1), 0.0001)
-
-func test_der_ausgang_spiegelt_den_eingang() -> void:
-	# Der Schacht ist symmetrisch: so weit die Ware hinten wartet, so weit fährt sie
-	# vorn hinaus. Beide Fuhren legen dasselbe Maß zurück, also bleibt ihr Abstand
-	# über den ganzen Band-Schritt derselbe - sie können sich nicht einholen.
-	var shaft: LiftShaftView = autofree(LiftShaftView.new())
-	shaft.half = Vector2(2.0, 6.0)
-	shaft.depth = VitrineView.shaft_depth()
-	assert_almost_eq(shaft.exit_offset(), shaft.waiting_offset(), 0.0001)
-	assert_gt(shaft.exit_offset(), shaft.half.x * 2.0,
-		"das Stück ist ganz aus dem Schacht heraus, wenn es steht")
-
-func test_der_auftritt_deckt_den_ganzen_maschinenzyklus() -> void:
-	# Der Deckel ist genau EIN Zyklus (Senken, Einschub, Hub, Setz-Dip) - beide
-	# Zonen fahren ihn gleichzeitig. Stünde eine später, hingen die Netze unter
-	# fahrender Ware und ein Schacht bliebe nach dem Deckel offen.
-	var full := VitrineView.entry_time(1, ShopController.GRADE_RISE)
-	assert_almost_eq(full,
-		LiftShaftView.SINK_TIME + LiftShaftView.PUSH_TIME
-			+ LiftShaftView.LIFT_TIME + LiftShaftView.DIP_TIME, 0.0001,
-		"der ganze Zyklus, kein Versatz davor")
-	assert_almost_eq(VitrineView.machine_time(), LiftShaftView.cycle_time(), 0.0001,
-		"die Zeiten der Maschine gehören der Maschine")
-	assert_eq(VitrineView.entry_time(30, ShopController.GRADE_RISE), full,
-		"eine Zone fährt als Block - die Stückzahl ändert nichts")
-	assert_almost_eq(full, VitrineView.machine_time(), 0.0001,
-		"keine Zone steht später als der Deckel")
-
 func test_der_schacht_ist_tiefer_als_das_hoechste_stueck() -> void:
 	# Sonst stünde ein Würfel auf der gesenkten Plattform noch über der Fläche.
-	assert_gt(VitrineView.shaft_depth(), VitrineView.content_depth(),
+	assert_gt(LiftShaftView.standard_depth(), LiftShaftView.content_depth(),
 		"über dem höchsten Stück bleibt Kopffreiheit")
-	assert_gt(VitrineView.shaft_depth(), VitrineView.sink_drop(),
+	assert_gt(LiftShaftView.standard_depth(), LiftShaftView.content_depth(),
 		"und der Würfel verschwindet ganz darin")
 	# Und die Öffnungsbänder müssen das höchste Stück durchlassen, sonst schöbe es
 	# sich am Sturz fest - vorn wie hinten, denn der Schacht ist symmetrisch.
-	assert_gt(VitrineView.shaft_depth() * LiftShaftView.MOUTH_SHARE,
-		VitrineView.content_depth(), "die Öffnungsbänder lassen das höchste Stück durch")
+	assert_gt(LiftShaftView.standard_depth() * LiftShaftView.MOUTH_SHARE,
+		LiftShaftView.content_depth(), "die Öffnungsbänder lassen das höchste Stück durch")
 	assert_lt(LiftShaftView.MOUTH_SHARE, 1.0, "und darüber bleibt ein Sturz stehen")
 	# Die Ware wartet am ENDE des Hohlraums, nicht knapp hinter dem Sturz - sonst
 	# läge sie im Blickwinkel durch das Öffnungsband.
@@ -353,155 +232,15 @@ func test_ohne_vordere_meldung_bleibt_der_schacht_symmetrisch() -> void:
 	var sole: MeshInstance3D = shaft.get_node("Sole")
 	assert_almost_eq(sole.position.x, 0.0, 0.0001, "und die Sohle steht mittig")
 
-func test_die_zonen_fahren_gleichzeitig() -> void:
-	# Regal und Schale starten im selben Augenblick und stehen im selben - in JEDER
-	# Zeremonie. Gemessen an derselben Stelle beider Fahrpläne, dem Deckel.
-	for lead: float in [0.0, 0.55]:
-		assert_almost_eq(VitrineView.swap_time(1, lead),
-			VitrineView.exit_time(1, lead), 0.0001,
-			"Umschlag und Abgang tragen denselben Vorlauf für alle Zonen")
-	assert_almost_eq(VitrineView.entry_time(1, ShopController.GRADE_RISE),
-		VitrineView.machine_time(), 0.0001, "und der Auftritt ist der nackte Zyklus")
-
-func test_die_zone_haengt_am_platz_nicht_am_koerper() -> void:
-	assert_eq(VitrineView.zone_of(ShopController.KIND_DIE), VitrineView.ZONE_BOWL,
-		"offene Ware liegt in der Schale")
-	assert_eq(VitrineView.zone_of(ShopController.KIND_ENGRAVING_PACK),
-		VitrineView.ZONE_SHELF, "Versiegeltes ins Regal")
-	assert_eq(VitrineView.zone_of_key(
-		VitrineView.slot_key(ShopController.KIND_DIE, 3)), VitrineView.ZONE_BOWL,
-		"und der Schlüssel trägt seine Gattung mit")
-
-# --- Der Schwarzmarkt: EINE Reihe, je Stück eine eigene Sektion ----------------
-
-func test_single_row_legt_beide_baender_auf_eine_tiefe() -> void:
-	# In single_row liegt ALLES auf center.x: nur EIN Schacht (ZONE_BOWL) geht auf,
-	# statt zweier überlappender Löcher an derselben Tiefe.
-	var bay := VitrineView.new()
-	bay.center = Vector3(-30.0, 0.0, 0.0)
-	bay.half = Vector2(9.0, 13.0)
-	bay.single_row = true
-	var bands: Vector2 = bay._band_depths()
-	assert_almost_eq(bands.x, bay.center.x, 0.0001, "das Regalband fällt auf die Mitte")
-	assert_almost_eq(bands.y, bay.center.x, 0.0001, "die Schale ebenso - EINE Tiefe")
-	bay.free()
-
-func test_single_row_gibt_jedem_platz_seine_eigene_zone() -> void:
-	var bay := VitrineView.new()
-	bay.single_row = true
-	# Die Zone IST der Offer-Index: je Stück ein eigenes Loch, gleich welcher Sorte.
-	assert_eq(bay._zone_of_key(
-		VitrineView.slot_key(ShopController.KIND_ENGRAVING_PACK, 1)), 1)
-	assert_eq(bay._zone_of_key(VitrineView.slot_key(ShopController.KIND_DIE, 2)), 2)
-	assert_eq(bay._zone_of_key(VitrineView.slot_key(ShopController.KIND_DIE, 0)), 0)
-	# Der Laden (kein single_row) liest weiter die statische Regel.
-	var shop := VitrineView.new()
-	assert_eq(shop._zone_of_key(
-		VitrineView.slot_key(ShopController.KIND_ENGRAVING_PACK, 1)), VitrineView.ZONE_SHELF)
-	assert_eq(shop._zone_of_key(
-		VitrineView.slot_key(ShopController.KIND_DIE, 2)), VitrineView.ZONE_BOWL)
-	bay.free()
-	shop.free()
-
-func test_die_einzel_loecher_einer_reihe_beruehren_sich_nie() -> void:
-	# Zwei Nachbar-Sektionen dürfen sich nicht überlappen, sonst lugte eine unter
-	# dem Stück daneben hervor: die halbe Spannweite bleibt unter der halben Teilung.
-	var bay := VitrineView.new()
-	bay.center = Vector3(-30.0, 0.0, 0.0)
-	bay.half = Vector2(9.0, 13.0)
-	bay.single_row = true
-	bay._row_pitch = 4.0
-	var margin := VitrineView.bowl_reach() * VitrineView.SHAFT_MARGIN_SHARE
-	var span: float = bay._section_span(9.0, 9.0, margin)
-	assert_lt(span, 2.0, "gedeckelt auf die halbe Teilung, minus Fuge")
-	assert_almost_eq(span,
-		2.0 * (1.0 - VitrineView.ROW_SHAFT_GAP_SHARE), 0.0001)
-	# Ein kleines Stück bekommt sein eigenes Maß, nicht den Deckel.
-	assert_almost_eq(bay._section_span(0.2, 9.0, margin), 0.2 + margin, 0.0001,
-		"das Loch deckt SEIN Stück, nicht die Reihe")
-	# Der Laden misst weiter an der Zonen-Reichweite.
-	var shop := VitrineView.new()
-	shop.center = Vector3.ZERO
-	shop.half = Vector2(9.0, 13.0)
-	assert_almost_eq(shop._section_span(0.2, 3.0, margin), 3.0 + margin, 0.0001)
-	bay.free()
-	shop.free()
-
-func test_eine_auslage_ohne_regal_stellt_ihre_schale_mittig() -> void:
-	# Ohne Regalware gehört die Tiefe der Schale allein, mittig.
-	var bay := VitrineView.new()
-	bay.center = Vector3.ZERO
-	bay.half = Vector2(9.0, 13.0)
-	var bands: Vector2 = bay._band_depths()
-	assert_almost_eq(bands.y, bay.center.x, 0.0001, "die Schale steht in der Mitte")
-	bay.free()
-
-func test_eine_enge_auslage_rueckt_ihre_baender_an_die_kanten() -> void:
-	# Liegend ist eine Kassette länger als das Regalband einer kleinen Auslage
-	# (Hinterzimmer) - dann stehen beide Bänder auf Anschlag statt ineinander.
-	var shelf := {ShopController.KIND_ENGRAVING_PACK: [Pack.roll_engraving_pack()]}
-	var narrow := VitrineView.new()
-	narrow.center = Vector3.ZERO
-	narrow.half = Vector2(3.7, 3.8)
-	narrow.stock = shelf
-	var bands: Vector2 = narrow._band_depths()
-	var margin := narrow.half.x * 2.0 * VitrineView.EDGE_MARGIN
-	assert_lte(bands.x + VitrineView.shelf_reach(), narrow.half.x - margin + 0.0001,
-		"die liegende Kassette bleibt vor der hinteren Kante")
-	assert_gte(bands.y - VitrineView.bowl_reach(), -narrow.half.x + margin - 0.0001,
-		"und die Schale vor der vorderen")
-	assert_gte(bands.x - bands.y,
-		VitrineView.shelf_reach() + VitrineView.bowl_reach() - 0.0001,
-		"Regal und Schale greifen nicht ineinander")
-	narrow.free()
-	# Eine weite Auslage (der Laden) bleibt bei ihren Anteilen.
-	var wide := VitrineView.new()
-	wide.center = Vector3.ZERO
-	wide.half = Vector2(9.0, 13.0)
-	wide.stock = shelf
-	var roomy: Vector2 = wide._band_depths()
-	assert_almost_eq(roomy.x, wide._depth_at(0.0, VitrineView.SHELF_DEPTH_SHARE), 0.0001)
-	assert_almost_eq(roomy.y, wide._depth_at(VitrineView.SHELF_DEPTH_SHARE, 1.0), 0.0001)
-	wide.free()
-
-func test_die_oben_liegende_seite_der_auslage_ist_gestellt_nicht_geraten() -> void:
-	assert_eq(VitrineView.die_up_face(), DiceController.AXIS_FACE_INDEX["OBEN"])
-
 func test_die_charm_zeile_blaettert_mit_der_ware() -> void:
 	# ui/ greift nicht in table/ - also spiegelt der Laden die Zahl, und dieser
 	# Test hält die beiden gleich.
-	assert_almost_eq(ShopController.FLIP_DELAY, VitrineView.belt_moment(), 0.0001,
+	assert_almost_eq(ShopController.FLIP_DELAY, LiftShaftView.SINK_TIME, 0.0001,
 		"die neuen Karten erscheinen im Augenblick des Band-Schritts")
-	# Der Band-Schritt beginnt, wenn die Plattform unten ist - dort ist die alte
-	# Ware verschwunden und die neue rückt nach.
-	assert_almost_eq(VitrineView.belt_moment(), LiftShaftView.SINK_TIME, 0.0001)
-	assert_almost_eq(VitrineView.belt_moment(0.7), 0.7 + LiftShaftView.SINK_TIME,
-		0.0001, "ein Vorlauf schiebt auch den Seitenwechsel")
-	assert_lt(ShopController.FLIP_DELAY, VitrineView.swap_time(1),
+	assert_lt(ShopController.FLIP_DELAY, LiftShaftView.swap_cycle_time(),
 		"und die Seite ist gewechselt, bevor der Umschlag steht")
 
-# --- Der KAUF: eine Sektion der Plattform --------------------------------------
-
-func test_der_kauf_faehrt_die_sektion_und_der_komet_wartet_nur_auf_den_abgang() -> void:
-	# Senken und Band-Schritt: dann ist das Stück außer Sicht und die Lieferung
-	# fährt los - auf die leer hochfahrende Sektion wartet kein Komet.
-	assert_almost_eq(VitrineView.take_out_time(),
-		LiftShaftView.SINK_TIME + LiftShaftView.PUSH_TIME, 0.0001)
-	assert_almost_eq(VitrineView.take_time(), LiftShaftView.cycle_time(), 0.0001,
-		"der ganze Zyklus ist derselbe wie bei jeder anderen Zeremonie")
-	assert_lt(VitrineView.take_out_time(), VitrineView.take_time(),
-		"der Komet startet vor dem leeren Hub")
-	assert_lt(VitrineView.take_out_time(), 0.9, "Kaufen darf nicht zäh werden")
-
-func test_der_kauf_ist_ein_zyklus_der_maschine_kein_eigener_weg() -> void:
-	# Es gibt keine Übergabe-Zeiten mehr: der Kauf liest ALLE seine Zahlen aus der
-	# Hebebühne, genau wie Auftritt, Umschlag und Abgang.
-	assert_lt(VitrineView.take_out_time(),
-		VitrineView.entry_time(1, ShopController.GRADE_RISE),
-		"eine Sektion ist außer Sicht, bevor die ganze Bühne steht")
-	var constants := (VitrineView as GDScript).get_script_constant_map()
-	for gone: String in ["TAKE_LIFT_TIME", "TAKE_SINK_TIME", "TAKE_PLUNGE"]:
-		assert_false(constants.has(gone), "%s gehört keiner Auslage mehr" % gone)
+# --- Die Ankunft --------------------------------------------------------------
 
 func test_ankommen_darf_sich_setzen() -> void:
 	assert_gt(LiftShaftView.LIFT_TIME, LiftShaftView.SINK_TIME,
@@ -563,8 +302,7 @@ func test_die_lichtfuge_und_der_kragen_sind_restlos_fort() -> void:
 	assert_true(shaft.has("GLOW_H"), "der innere Lichtsaum bleibt")
 	for source: String in ["res://scripts/table/lift_shaft_view.gd",
 			"res://scripts/ui/shop_controller.gd",
-			"res://scripts/ui/secret_shop_view.gd",
-			"res://scripts/table/vitrine_view.gd"]:
+			"res://scripts/ui/secret_shop_view.gd"]:
 		var code: String = FileAccess.get_file_as_string(source)
 		assert_false(code.contains("lift_seam"), "%s kennt keine Lichtfuge" % source)
 		assert_false(code.contains("SEAM_"), "%s trägt kein SEAM_-Symbol" % source)
@@ -685,8 +423,7 @@ func test_die_wandhaut_hat_eine_quelle_und_deckt_jede_grube() -> void:
 		"die Trays selbst tragen die Wand ihres Geräts (Plan magazin_trays)")
 	assert_true(root.contains("shaft.order_skin(PIT_SKIN)"),
 		"und die Sektion eines Wett-Plots ebenso")
-	for foreign: String in ["res://scripts/table/vitrine_view.gd",
-			"res://scripts/table/pack_pit_view.gd",
+	for foreign: String in ["res://scripts/table/pack_pit_view.gd",
 			"res://scripts/table/lift_shaft_view.gd"]:
 		var code: String = FileAccess.get_file_as_string(foreign)
 		assert_false(code.contains("gruben_lichtleisten"),
@@ -700,8 +437,7 @@ func test_die_tieffahrt_hat_genau_einen_besteller() -> void:
 		"scene_root bestellt die Tieffahrt an EINER Stelle (_bet_shaft_on)")
 	assert_eq(root.count("BET_PIT_DIVE"), 2,
 		"eine Quelle für das Maß - Deklaration und die eine Bestellung")
-	for foreign: String in ["res://scripts/table/vitrine_view.gd",
-			"res://scripts/table/pack_pit_view.gd",
+	for foreign: String in ["res://scripts/table/pack_pit_view.gd",
 			"res://scripts/ui/shop_controller.gd",
 			"res://scripts/ui/secret_shop_view.gd",
 			"res://scripts/ui/pack_drawer_view.gd"]:
@@ -711,9 +447,9 @@ func test_die_tieffahrt_hat_genau_einen_besteller() -> void:
 	# Ungebeten ist die Fahrt genau die Anzeige-Tiefe: kein Laden merkt etwas davon.
 	var shaft := LiftShaftView.new()
 	autofree(shaft)
-	shaft.depth = VitrineView.shaft_depth()
+	shaft.depth = LiftShaftView.standard_depth()
 	assert_almost_eq(shaft.travel_share, 1.0, 0.0001)
-	assert_almost_eq(shaft.drop(), VitrineView.shaft_depth(), 0.0001)
+	assert_almost_eq(shaft.drop(), LiftShaftView.standard_depth(), 0.0001)
 
 ## Der Takt der Blenden liegt IN den bestehenden Schlägen: die Zyklus-Deckel bleiben
 ## Zahl für Zahl dieselben, ein Öffnungsband kostet keine Zeit.

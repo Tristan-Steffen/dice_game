@@ -21,7 +21,7 @@ func _shaft(covered := true) -> LiftShaftView:
 ## Dieselbe Rechnung wie scene_root._tray_shaft_depth.
 func _tray_depth() -> float:
 	var top := DiceTrayView.FLOAT_HEIGHT + DiceTrayView.DIE_SCALE * DieBuilder.HALF_EXTENT
-	return maxf(VitrineView.shaft_depth(), top * VitrineView.SHAFT_ROOM)
+	return maxf(LiftShaftView.standard_depth(), top * LiftShaftView.SHAFT_ROOM)
 
 # --- Die Tiefe trägt einen SCHWEBENDEN Würfel ----------------------------------
 

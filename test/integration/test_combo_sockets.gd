@@ -62,7 +62,6 @@ func test_the_shop_can_lay_out_a_module_pack() -> void:
 	assert_true(seen, "die Fläche würfelt auch Modul-Pakete")
 
 func test_the_module_has_one_size_everywhere() -> void:
-	assert_eq(VitrineView.part_side(), ComboPartBody.SIDE, "Bucht = Modul")
 	assert_eq(ComboPartBody.SIDE, ComboPartBody.HULL.x, "die lange Kante des Pins")
 	var chip := _real_chip(_key())
 	run.stash_part(ComboPart.capacitor())

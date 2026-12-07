@@ -93,10 +93,25 @@ const DECK_EMISSION := Color(0.30, 0.34, 0.48)
 const DECK_EMISSION_ENERGY := 0.55
 
 ## Die Höhe der Öffnungsbänder als Anteil der Schachttiefe: hoch genug für das
-## höchste Stück (die Tiefe ist dessen Maß mal VitrineView.SHAFT_ROOM, also muß
+## höchste Stück (die Tiefe ist dessen Maß mal SHAFT_ROOM, also muß
 ## dieser Anteil über 1/SHAFT_ROOM liegen - ein Test hält das fest), niedrig genug,
 ## dass beidseits ein Sturz stehen bleibt.
 const MOUTH_SHARE := 0.72
+## Ware ruht eine Haaresbreite ÜBER der Fläche, sonst kämpfen Unterseite und Anzeige im Tiefenpuffer.
+const FLOOR_CLEAR := 0.03
+## Kopffreiheit über dem höchsten Stück: so tief fährt die Plattform.
+const SHAFT_ROOM := 1.45
+## Silhouette eines liegenden Würfels (Eckkappen, Lichtlache) als Vielfaches seiner halben Kante.
+const DIE_SILHOUETTE := 1.25
+
+## Was die höchste liegende Ware über der Fläche einnimmt: Würfel samt Silhouette oder Data-Card.
+static func content_depth() -> float:
+	var die_top := DieBuilder.HALF_EXTENT * DiceTrayView.DIE_SCALE * (1.0 + DIE_SILHOUETTE)
+	return FLOOR_CLEAR + maxf(die_top, DataCellView.lying_over(PackDrawerView.CASSETTE_SCALE))
+
+## Die EINE Schachttiefe: das höchste Stück plus Kopffreiheit.
+static func standard_depth() -> float:
+	return content_depth() * SHAFT_ROOM
 ## Wie weit ein Hohlraum hinter sein Band reicht - dort wartet die Ware bzw. dorthin
 ## verschwindet sie. Sie wartet an seinem ENDE, denn durch das Öffnungsband blickt
 ## man ein Stück weit hinein: näher gestellt sähe man die Ware im Schacht liegen,
@@ -191,11 +206,6 @@ static func swap_cycle_time() -> float:
 
 ## Und der ABGANG ebenso - nur fährt die Platte am Ende LEER herauf.
 static func exit_cycle_time() -> float:
-	return SINK_TIME + PUSH_TIME + LIFT_TIME + DIP_TIME
-
-## Der KAUF ist derselbe Zyklus in klein: nur die SEKTION unter dem gekauften Stück
-## fährt. Dieselben vier Schläge, also dieselbe Dauer.
-static func take_cycle_time() -> float:
 	return SINK_TIME + PUSH_TIME + LIFT_TIME + DIP_TIME
 
 ## Wann das gekaufte Stück AUSSER SICHT ist: nach Senken und Band-Schritt. Dort

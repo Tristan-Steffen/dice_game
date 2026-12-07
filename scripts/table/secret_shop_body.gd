@@ -308,14 +308,14 @@ static func ware_reach(kind: String) -> float:
 		GameRun.KIND_CHARM:
 			return CharmProjectorView.assembly_reach()
 		GameRun.KIND_DIE:
-			return VitrineView.bowl_reach()
+			return DieBuilder.HALF_EXTENT * DiceTrayView.DIE_SCALE * LiftShaftView.DIE_SILHOUETTE
 		GameRun.KIND_PART:
 			return ComboPartBody.HULL.x * 0.5
 		GameRun.KIND_PROJECTOR:
 			return CharmReaderView.local_bounds().size.x * 0.5
 		GameRun.KIND_POWERBANK:
 			return 0.8
-	return VitrineView.shelf_reach()
+	return DataCellView.WIDTH * PackDrawerView.CASSETTE_SCALE * 0.5
 
 ## Ob eine Ware höher ist, als das Gehäuse sie verbergen kann (dann zeigt sie sich nur ganz draußen).
 static func ware_too_tall(kind: String) -> bool:
@@ -325,7 +325,7 @@ func _lay_ware(i: int) -> void:
 	var body := _ware[i]
 	if body == null:
 		return
-	var base := FLOOR_TOP + VitrineView.FLOOR_CLEAR
+	var base := FLOOR_TOP + LiftShaftView.FLOOR_CLEAR
 	match _ware_kind[i]:
 		GameRun.KIND_DIE:
 			body.position = Vector3(0, base + DieBuilder.HALF_EXTENT * DiceTrayView.DIE_SCALE, 0)

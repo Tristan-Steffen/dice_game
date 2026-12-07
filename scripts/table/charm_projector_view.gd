@@ -251,7 +251,7 @@ func disk_global_transform() -> Transform3D:
 
 ## Dieselbe Lage relativ zur Brücke.
 static func disk_offset() -> Vector3:
-	return Vector3(DEPTH * 0.5 - BACK - AIR - CharmDiskView.SIZE.x * 0.5, VitrineView.FLOOR_CLEAR, 0.0)
+	return Vector3(DEPTH * 0.5 - BACK - AIR - CharmDiskView.SIZE.x * 0.5, LiftShaftView.FLOOR_CLEAR, 0.0)
 
 ## Halbe Länge von Brücke samt eingelegter Diskette, längs der Einschub-Achse.
 static func assembly_reach() -> float:

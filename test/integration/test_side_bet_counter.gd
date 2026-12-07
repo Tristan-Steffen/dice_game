@@ -551,7 +551,7 @@ func _bet_shaft(holes: Dictionary, slot := TableScreen.PIT_SIDE_BET0,
 	shaft.closed.connect(func() -> void:
 		holes.erase(slot))
 	shaft.setup(Vector3.ZERO, Vector2(1.0, 3.0),
-		deep if deep > 0.0 else VitrineView.shaft_depth())
+		deep if deep > 0.0 else LiftShaftView.standard_depth())
 	return shaft
 
 func test_every_plot_uses_its_own_pit_slot():

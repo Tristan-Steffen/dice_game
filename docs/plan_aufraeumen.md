@@ -134,6 +134,11 @@ but whose code is still built or kept:
    annotations in `_place_vitrine`/`_wire_shafts`, which are themselves dead). Move
    the statics to `LiftShaftView` (or a small `Shafts` helper class), then delete
    the file. `ausgabefach_view.gd` refers to it, so check that next.
+   **DONE 2026-12-07**: `FLOOR_CLEAR`, `SHAFT_ROOM`, `content_depth()` and
+   `standard_depth()` moved to `LiftShaftView`; the rest was inlined; the class,
+   `test_vitrine_view.gd` and the Vitrine tests in `test_vitrine_geometry.gd` are gone,
+   and so are `LiftShaftView.take_cycle_time` and `ShopController.KIND_*`, which only
+   it used.
 3. **`ui/press_portal_view.gd`**: referenced nowhere. Delete it.
 4. **Mechanics whose effect is dead** (CLAUDE.md "OFFEN"): the Wett-Schub raised
    the series cap, which is a hard 6 now. Either remove the effect and its text, or
