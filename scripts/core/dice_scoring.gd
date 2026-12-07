@@ -900,6 +900,10 @@ static func _participating_unsorted(key: String, dice: Array[int], charm_ids: Ar
 static func is_strictly_better(new_dice: Array[int], old_dice: Array[int], charm_ids: Array[String] = [], new_materials: Array[String] = [], old_materials: Array[String] = [], combo_parts: Dictionary = {}, ctx: Dictionary = {}, old_ctx: Dictionary = {}, is_first_hand: bool = false) -> bool:
 	var new_options := hand_options(new_dice, charm_ids, is_first_hand, new_materials, combo_parts, ctx)
 	var old_options := hand_options(old_dice, charm_ids, is_first_hand, old_materials, combo_parts, ctx if old_ctx.is_empty() else old_ctx)
+	return options_beat(new_options, old_options)
+
+## Die Fumble-Regel auf fertigen Optionen - auch die Neuwurf-Chance (RerollOdds) rechnet mit ihr.
+static func options_beat(new_options: Array[Dictionary], old_options: Array[Dictionary]) -> bool:
 	# Eine Hand, die gar nichts wertet (Drossel/Parität), ist nie ein Fortschritt.
 	if top_score(new_options) <= 0:
 		return false

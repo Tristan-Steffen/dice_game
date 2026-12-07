@@ -49,6 +49,7 @@ const FIZZLE_TEXT := {
 	SeriesResolver.FIZZLE_DOPED: "verpufft: die Seite ist schon veredelt",
 	SeriesResolver.FIZZLE_POINTER: "verpufft: kein Nachbar dieser Seite",
 	SeriesResolver.FIZZLE_EMPTY: "verpufft: Ursprungsseite trägt noch nichts",
+	SeriesResolver.FIZZLE_BLUEPRINT: "verpufft: keine Karte vor der Blaupause",
 	BossStamp.FIZZLE_LOW: "verpufft: die Nachbarseite trägt schon so viele Augen",
 }
 
@@ -384,7 +385,7 @@ static func _stamp_cell(entry: Dictionary, cell: float, accent: Color,
 			rim = PackDrawerView.MULTIPLIER_TINT
 			tint = PackDrawerView.MULTIPLIER_TINT.lightened(0.35)
 		StampNet.KIND_OPERATOR:
-			text = StampNet.operator_glyph(String(entry.get("id", "")))
+			text = StampNet.operator_cell_glyph(entry)
 			rim = OPERATOR_TINT
 			tint = OPERATOR_TINT
 		StampNet.KIND_MATERIAL:

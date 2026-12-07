@@ -25,15 +25,22 @@ const KIND_POINTER := "pointer"    # {"to": Nachbarseite}
 const KIND_COMPOUND := "compound"  # {"factor": int, "value": int, "id", "dope", "rune"}
 
 ## --- Die OPERATOREN ------------------------------------------------------------
-## Sonderbestand: genau eine Operator-Zelle je Karte. Sie rechnen ausschließlich im
-## ZAHL-Kanal und auf der bis dahin AUFGELAUFENEN Summe - darum entscheidet die
-## Position in der Serie über ihre Macht.
+## Sonderbestand: genau eine Operator-Zelle je Karte. Sie wirken auf den bis dahin
+## AUFGELAUFENEN Stand - darum entscheidet die Position in der Serie über ihre Macht.
 
 const OP_DOUBLER := "doubler"
 const OP_MIRROR := "mirror"
 const OP_COLLECTOR := "collector"
+## Seit dem 2026-12-06 (Spieler-Entscheid): Raster, Blaupause, Prisma.
+const OP_RASTER := "raster"
+const OP_BLUEPRINT := "blueprint"
+const OP_PRISM := "prism"
 
-const OPERATOR_IDS := [OP_DOUBLER, OP_MIRROR, OP_COLLECTOR]
+const OPERATOR_IDS := [OP_DOUBLER, OP_MIRROR, OP_COLLECTOR, OP_RASTER, OP_BLUEPRINT,
+	OP_PRISM]
+
+## Die Ziel-Endziffer eines Rasters steht in der Zelle ("value"), gewürfelt 1-6.
+const RASTER_DIGITS := [1, 6]
 
 const OPERATORS := {
 	OP_DOUBLER: {"name": "Verdoppler", "glyph": "×2", "price": 12,
@@ -42,16 +49,42 @@ const OPERATORS := {
 		"effect": "Kopiert die Summe dieser Seite auf die Gegenseite"},
 	OP_COLLECTOR: {"name": "Sammler", "glyph": "◉", "price": 14,
 		"effect": "Zieht die Summen aller Seiten auf diese eine"},
+	OP_RASTER: {"name": "Raster", "glyph": "≈", "price": 12,
+		"effect": "Rundet jede Seite auf die nächste Zahl mit der Endziffer %d"},
+	OP_BLUEPRINT: {"name": "Blaupause", "glyph": "❐", "price": 13,
+		"effect": "Wiederholt die Karte vor ihr in der Serie"},
+	OP_PRISM: {"name": "Prisma", "glyph": "❖", "price": 15,
+		"effect": "Breitet das Material dieser Seite auf alle vier Nachbarseiten aus"},
 }
 
 static func operator_name(op_id: String) -> String:
 	return String(Dictionary(OPERATORS.get(op_id, {})).get("name", ""))
 
-static func operator_effect(op_id: String) -> String:
-	return String(Dictionary(OPERATORS.get(op_id, {})).get("effect", ""))
+## digit nur beim Raster: seine Ziel-Endziffer (0 = die Wirkung ohne Zahl).
+static func operator_effect(op_id: String, digit := 0) -> String:
+	var text := String(Dictionary(OPERATORS.get(op_id, {})).get("effect", ""))
+	if op_id == OP_RASTER:
+		return text % digit if digit > 0 else text.replace(" %d", "")
+	return text
 
-static func operator_glyph(op_id: String) -> String:
-	return String(Dictionary(OPERATORS.get(op_id, {})).get("glyph", ""))
+static func operator_glyph(op_id: String, digit := 0) -> String:
+	var glyph := String(Dictionary(OPERATORS.get(op_id, {})).get("glyph", ""))
+	return glyph + str(digit) if op_id == OP_RASTER and digit > 0 else glyph
+
+## Name auf der Karte: das Raster nennt seine Ziffer ("Raster 6").
+static func operator_title(op_id: String, digit := 0) -> String:
+	var title := operator_name(op_id)
+	return "%s %d" % [title, digit] if op_id == OP_RASTER and digit > 0 else title
+
+## Dieselben drei Lesarten an einer Zelle.
+static func operator_cell_glyph(cell: Dictionary) -> String:
+	return operator_glyph(String(cell.get("id", "")), int(cell.get("value", 0)))
+
+static func operator_cell_effect(cell: Dictionary) -> String:
+	return operator_effect(String(cell.get("id", "")), int(cell.get("value", 0)))
+
+static func operator_cell_title(cell: Dictionary) -> String:
+	return operator_title(String(cell.get("id", "")), int(cell.get("value", 0)))
 
 static func operator_price(op_id: String) -> int:
 	return int(Dictionary(OPERATORS.get(op_id, {})).get("price", 0))
@@ -102,7 +135,9 @@ static func material_cell(material_id: String) -> Dictionary:
 static func rune_cell(rune_id: String) -> Dictionary:
 	return {"kind": KIND_RUNE, "id": rune_id}
 
-static func operator_cell(op_id: String) -> Dictionary:
+static func operator_cell(op_id: String, digit := 0) -> Dictionary:
+	if op_id == OP_RASTER:
+		return {"kind": KIND_OPERATOR, "id": op_id, "value": digit}
 	return {"kind": KIND_OPERATOR, "id": op_id}
 
 static func dope_cell() -> Dictionary:
@@ -182,7 +217,7 @@ static func net_glyph(net: Array) -> String:
 	for face in FACES:
 		var cell := cell_at(net, face)
 		if kind_of(cell) == KIND_OPERATOR:
-			return operator_glyph(String(cell.get("id", "")))
+			return operator_cell_glyph(cell)
 	var factor := top_factor(net)
 	if factor > 0:
 		return factor_glyph(factor)
@@ -249,11 +284,23 @@ static func _roll_rune(tier: int, rng: RandomNumberGenerator) -> Array:
 		net[face] = rune_cell(_pick_rune(rng))
 	return net
 
-## Operator-Karte: genau EINE Zelle, auf einer gewürfelten Seite.
-static func operator_net(op_id: String, rng: RandomNumberGenerator = null) -> Array:
+## Operator-Karte: genau EINE Zelle, auf einer gewürfelten Seite; ein Raster
+## würfelt dazu seine Ziffer (digit > 0 setzt sie fest).
+static func operator_net(op_id: String, rng: RandomNumberGenerator = null, digit := 0) -> Array:
 	var net := empty_net()
-	net[_range(rng, 0, FACES - 1)] = operator_cell(op_id)
+	var face := _range(rng, 0, FACES - 1)
+	if op_id == OP_RASTER and digit <= 0:
+		digit = _range(rng, int(RASTER_DIGITS[0]), int(RASTER_DIGITS[1]))
+	net[face] = operator_cell(op_id, digit)
 	return net
+
+## Die Operator-Zelle eines Netzes ({} = keine).
+static func operator_of(net: Array) -> Dictionary:
+	for face in FACES:
+		var cell := cell_at(net, face)
+		if kind_of(cell) == KIND_OPERATOR:
+			return cell
+	return {}
 
 ## Netz eines FIXINHALTS: cells Zellen auf verschiedenen, gewürfelten Seiten - in
 ## der Regel eine, die starke Karte des Schwarzmarkts mehr.
@@ -302,7 +349,7 @@ static func line(net: Array) -> String:
 			KIND_COMPOUND:
 				sum += int(cell.get("value", 0))
 			KIND_OPERATOR:
-				op = operator_name(String(cell.get("id", "")))
+				op = operator_cell_title(cell)
 	if op != "":
 		return op
 	var compound := top_compound_factor(net)
@@ -332,8 +379,7 @@ static func cell_hint(cell: Dictionary) -> String:
 		KIND_RUNE:
 			return Rune.hint(String(cell.get("id", "")))
 		KIND_OPERATOR:
-			var op := String(cell.get("id", ""))
-			return "%s: %s" % [operator_name(op), operator_effect(op)]
+			return "%s: %s" % [operator_cell_title(cell), operator_cell_effect(cell)]
 		KIND_DOPE:
 			return "Veredelung: sättigt das Material dieser Seite"
 		KIND_POINTER:

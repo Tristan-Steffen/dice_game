@@ -415,3 +415,66 @@ func test_zwei_faktorlose_verdichtete_karten_erfinden_keinen_faktor() -> void:
 	assert_eq(int(cell["factor"]), 1, "1 heißt: kein Multiplikator")
 	assert_eq(int(cell["value"]), 6)
 	assert_eq(StampNet.compound_glyph(cell), "+6", "und so steht es auch da")
+
+# --- RASTER, BLAUPAUSE, PRISMA (2026-12-06) ------------------------------------------
+
+func _op(op_id: String, face := 0, digit := 0) -> Array:
+	return _net({face: StampNet.operator_cell(op_id, digit)})
+
+func test_the_raster_rounds_every_face_to_its_digit() -> void:
+	var out := _resolve([_op(StampNet.OP_RASTER, 2, 6)], _die([3, 9, 14, 22, 27, 41]))
+	assert_eq(out["faces_after"], [6, 6, 16, 26, 26, 46] as Array[int])
+
+func test_the_raster_rounds_a_tie_up_and_never_below_one() -> void:
+	assert_eq(SeriesResolver.round_to_digit(21, 6), 26, "gleich weit: aufwärts")
+	assert_eq(SeriesResolver.round_to_digit(19, 6), 16)
+	assert_eq(SeriesResolver.round_to_digit(2, 6), 6, "nie unter 1")
+	assert_eq(SeriesResolver.round_to_digit(16, 6), 16, "schon passend")
+
+func test_the_raster_works_on_the_running_stand() -> void:
+	var out := _resolve([_net({0: StampNet.value_cell(9)}), _op(StampNet.OP_RASTER, 3, 1)],
+		_die([1, 2, 3, 4, 5, 6]))
+	assert_eq(int(out["faces_after"][0]), 11, "1 + 9 = 10, gerundet auf 11")
+
+func test_the_blueprint_repeats_the_card_before_it() -> void:
+	var out := _resolve([_net({0: StampNet.value_cell(3)}), _op(StampNet.OP_BLUEPRINT, 4)], _die())
+	assert_eq(int(out["bonus"][0]), 6)
+	assert_eq(int(out["bonus"][4]), 0, "die eigene Zelle prägt nichts")
+
+func test_two_blueprints_both_repeat_the_original() -> void:
+	var out := _resolve([_net({0: StampNet.value_cell(3)}), _op(StampNet.OP_BLUEPRINT),
+		_op(StampNet.OP_BLUEPRINT)], _die())
+	assert_eq(int(out["bonus"][0]), 9)
+
+func test_a_blueprint_without_a_card_before_it_fizzles() -> void:
+	var out := _resolve([_op(StampNet.OP_BLUEPRINT, 2), _net({0: StampNet.value_cell(3)})], _die())
+	assert_eq(int(out["bonus"][0]), 3)
+	assert_eq(out["fizzled"].size(), 1)
+	assert_eq(String(out["fizzled"][0]["reason"]), SeriesResolver.FIZZLE_BLUEPRINT)
+
+func test_the_prism_spreads_its_material_to_all_four_neighbours() -> void:
+	var die := _die()
+	die.set_face_material(0, DieMaterial.GOLD)
+	var out := _resolve([_op(StampNet.OP_PRISM, 0)], die)
+	for face in DieDefinition.adjacent_faces(0):
+		assert_eq(String(out["materials"][face]), DieMaterial.GOLD, "Seite %d" % face)
+	assert_eq(String(out["materials"][5]), "", "die Gegenseite bleibt")
+
+func test_the_prism_carries_the_refinement() -> void:
+	var die := _die()
+	die.set_face_material(1, DieMaterial.AMBER)
+	die.dope(1)
+	var out := _resolve([_op(StampNet.OP_PRISM, 1)], die)
+	for face in DieDefinition.adjacent_faces(1):
+		assert_true(bool(out["doped"][face]), "Seite %d" % face)
+
+func test_the_prism_reads_material_stamped_earlier_in_the_series() -> void:
+	var out := _resolve([_net({3: StampNet.material_cell(DieMaterial.GLASS)}),
+		_op(StampNet.OP_PRISM, 3)], _die())
+	for face in DieDefinition.adjacent_faces(3):
+		assert_eq(String(out["materials"][face]), DieMaterial.GLASS)
+
+func test_the_prism_on_a_naked_face_fizzles() -> void:
+	var out := _resolve([_op(StampNet.OP_PRISM, 0)], _die())
+	assert_eq(String(out["fizzled"][0]["reason"]), SeriesResolver.FIZZLE_NAKED)
+	assert_true(SeriesResolver.is_empty(out))

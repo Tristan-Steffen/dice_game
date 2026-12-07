@@ -164,7 +164,7 @@ func test_an_operator_net_carries_exactly_one_cell() -> void:
 				assert_eq(String(cell["id"]), op_id)
 
 func test_every_operator_is_named_and_priced() -> void:
-	assert_eq(StampNet.OPERATOR_IDS.size(), 3, "drei Rechenzeichen, nicht mehr")
+	assert_eq(StampNet.OPERATOR_IDS.size(), 6, "sechs Operatoren, nicht mehr")
 	for op_id: String in StampNet.OPERATOR_IDS:
 		assert_true(StampNet.is_operator_id(op_id))
 		assert_ne(StampNet.operator_name(op_id), "", op_id)

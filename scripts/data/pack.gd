@@ -245,19 +245,22 @@ static func fixed_engraving_pack(engraving: Engraving, amount := ENGRAVING_PACK_
 	return pack
 
 ## --- Die OPERATOR-KASSETTEN ---------------------------------------------------
-## Sonderbestand mit genau EINER Operator-Zelle (StampNet.OPERATORS). Sie rechnen
-## nur im Zahl-Kanal und auf der bis dahin aufgelaufenen Summe - ihre Position in
-## der Serie IST ihre Stärke.
+## Sonderbestand mit genau EINER Operator-Zelle (StampNet.OPERATORS). Sie wirken
+## auf den bis dahin aufgelaufenen Stand - ihre Position in der Serie IST ihre Stärke.
 
-static func operator_pack(op_id: String, rng: RandomNumberGenerator = null) -> Pack:
+## digit nur beim Raster (0 = gewürfelt).
+static func operator_pack(op_id: String, rng: RandomNumberGenerator = null,
+		digit := 0) -> Pack:
 	if not StampNet.is_operator_id(op_id):
 		return null
+	var net := StampNet.operator_net(op_id, rng, digit)
+	var cell := StampNet.operator_of(net)
 	var pack := _make(TYPE_NUMBER, 1, StampNet.operator_price(op_id),
-		"%s. Wirkt an seiner Stelle in der Serie auf die aufgelaufene Summe." \
-			% StampNet.operator_effect(op_id))
-	pack.display_name = StampNet.operator_name(op_id)
+		"%s. Wirkt an seiner Stelle in der Serie auf den aufgelaufenen Stand." \
+			% StampNet.operator_cell_effect(cell))
+	pack.display_name = StampNet.operator_cell_title(cell)
 	pack.operator_id = op_id
-	pack.stamp_net = StampNet.operator_net(op_id, rng)
+	pack.stamp_net = net
 	return pack
 
 ## --- Die KATALYSATOR-KASSETTEN ------------------------------------------------
@@ -326,15 +329,17 @@ static func compressed_card(net: Array) -> Pack:
 ## Schlüssel des Sonderposten-Wurfs, der KEIN Katalysator und kein Operator ist.
 const SPECIAL_ENGRAVING := "engraving"
 
-## Gewichte des Sonderposten-Platzes (relativ). Die Gravur-Sonderposten bleiben die
-## Schlagzeile, Katalysatoren und Operatoren teilen sich den Rest zu gleichen
-## Teilen - EINE Tabelle, an der Wurf und Test hängen.
+## Gewichte des Sonderposten-Platzes (relativ): Gravur-Sonderposten, Katalysator und
+## jeder Operator - EINE Tabelle, an der Wurf und Test hängen.
 const SPECIAL_ROLL_WEIGHTS := {
 	SPECIAL_ENGRAVING: 30,
 	CATALYST_GROUND: 10,
 	StampNet.OP_DOUBLER: 10,
 	StampNet.OP_MIRROR: 10,
 	StampNet.OP_COLLECTOR: 10,
+	StampNet.OP_RASTER: 10,
+	StampNet.OP_BLUEPRINT: 10,
+	StampNet.OP_PRISM: 10,
 }
 
 ## Sonderposten fürs normale Regal: welche der DREI Familien, entscheidet der

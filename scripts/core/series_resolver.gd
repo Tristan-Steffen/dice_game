@@ -17,7 +17,8 @@ extends RefCounted
 ##  - Pointer: KOPIERT die ganze Seite (Augen, Material, Runen) auf die
 ##             Nachbarseite, überdeckend; alle Pointer einer Karte lesen den Stand
 ##             VOR der Karte und schreiben NACH ihren übrigen Zellen.
-## Operatoren wirken NUR im Zahl-Kanal.
+## Operatoren wirken im Zahl-Kanal; das PRISMA im Material-Kanal, die BLAUPAUSE
+## wiederholt die Karte vor ihr.
 
 const FACES := 6
 
@@ -28,6 +29,7 @@ const FIZZLE_POINTER := "pointer"    # Pointer auf keine Nachbarseite
 const FIZZLE_EMPTY := "empty"        # Pointer, dessen Ursprungsseite noch nichts trägt
 const FIZZLE_CROWDED := "crowded"    # Verdichtung: eine spätere Karte nahm den Platz
 const FIZZLE_OPERATOR := "operator"  # Verdichtung: Operator oder Pointer lässt sich nicht pressen
+const FIZZLE_BLUEPRINT := "blueprint"  # Blaupause ohne Karte vor ihr
 
 ## Eine Zelle in ihre KANÄLE zerlegt. Eine gewöhnliche bleibt sie selbst; eine
 ## VERDICHTETE fällt in ihre Teile, in Rechenreihenfolge - erst der Faktor, dann der
@@ -96,8 +98,20 @@ static func resolve(nets: Array, die: DieDefinition,
 	# Karten derselben Serie schon aufgetragen haben.
 	var rune_slots_state := _rune_state(die, slots)
 	var pointer_add := bool(terms.get("pointer_add", false))
+	# Was jede Karte WIRKLICH prägt: eine Blaupause trägt das Netz der Karte vor ihr.
+	var played: Array = []
 	for card in nets.size():
 		var net: Array = nets[card]
+		var op := StampNet.operator_of(net)
+		if String(op.get("id", "")) == StampNet.OP_BLUEPRINT:
+			var previous: Array = played[card - 1] if card > 0 else StampNet.empty_net()
+			if StampNet.filled_count(previous) == 0:
+				(out["fizzled"] as Array[Dictionary]).append(
+					_fizzle(card, _operator_face(net), FIZZLE_BLUEPRINT))
+				played.append(StampNet.empty_net())
+				continue
+			net = previous
+		played.append(net)
 		var before := _snapshot(out, rune_slots_state)
 		var pointers: Array[Dictionary] = []
 		for face in FACES:
@@ -130,7 +144,10 @@ static func _apply_cell(out: Dictionary, rune_slots_state: Array, die: DieDefini
 			bonus[face] = (base + bonus[face]) * int(cell.get("value", 1)) - base
 			factors[face] *= int(cell.get("value", 1))
 		StampNet.KIND_OPERATOR:
-			_apply_operator(bonus, die, face, String(cell.get("id", "")))
+			if String(cell.get("id", "")) == StampNet.OP_PRISM:
+				_spread_material(out, die, card, face)
+			else:
+				_apply_operator(bonus, die, face, cell)
 		StampNet.KIND_MATERIAL:
 			var id := String(cell.get("id", ""))
 			if _material_on(die, materials, face) == id:
@@ -295,8 +312,8 @@ static func is_empty(projection: Dictionary) -> bool:
 
 ## Der Verdoppler nimmt wie der Faktor die Augen des Würfels mit (2026-12-05).
 static func _apply_operator(bonus: Array[int], die: DieDefinition, face: int,
-		op_id: String) -> void:
-	match op_id:
+		cell: Dictionary) -> void:
+	match String(cell.get("id", "")):
 		StampNet.OP_DOUBLER:
 			bonus[face] = bonus[face] * 2 + _base_of(die, face)
 		StampNet.OP_MIRROR:
@@ -307,6 +324,43 @@ static func _apply_operator(bonus: Array[int], die: DieDefinition, face: int,
 				sum += bonus[i]
 				bonus[i] = 0
 			bonus[face] = sum
+		StampNet.OP_RASTER:
+			var digit := int(cell.get("value", 0))
+			for i in FACES:
+				var base := _base_of(die, i)
+				bonus[i] = round_to_digit(base + bonus[i], digit) - base
+
+## Die nächste Zahl mit dieser Endziffer; gleich weit = aufwärts, nie unter 1.
+## Der Schild mindert das Abrunden nicht: Raster ist Feinstellung, kein Schaden.
+static func round_to_digit(value: int, digit: int) -> int:
+	var down := value - posmod(value - digit, 10)
+	var up := down + 10
+	if down < EtchingEffects.MIN_FACE_VALUE:
+		return up
+	return down if value - down < up - value else up
+
+## PRISMA: das Material dieser Seite, samt Veredelung, liegt danach auch auf allen
+## vier Nachbarn; ein Nachbar mit demselben Material behält seine Veredelung.
+static func _spread_material(out: Dictionary, die: DieDefinition, card: int,
+		face: int) -> void:
+	var materials: Array[String] = out["materials"]
+	var doped: Array[bool] = out["doped"]
+	var material := _material_on(die, materials, face)
+	if material == "":
+		(out["fizzled"] as Array[Dictionary]).append(_fizzle(card, face, FIZZLE_NAKED))
+		return
+	var dope := _doped_on(die, materials, doped, face)
+	for n in DieDefinition.adjacent_faces(face):
+		var kept := _material_on(die, materials, n) == material 			and _doped_on(die, materials, doped, n)
+		materials[n] = material
+		doped[n] = dope or kept
+
+## Die Seite, auf der die Operator-Zelle eines Netzes sitzt (0 = keine).
+static func _operator_face(net: Array) -> int:
+	for face in FACES:
+		if StampNet.kind_of(StampNet.cell_at(net, face)) == StampNet.KIND_OPERATOR:
+			return face
+	return 0
 
 ## --- Die Kanäle ----------------------------------------------------------------
 

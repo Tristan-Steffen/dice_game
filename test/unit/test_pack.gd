@@ -126,7 +126,7 @@ func test_both_specials_reach_the_shelf() -> void:
 # --- Die Katalysator-Kassetten -------------------------------------------------
 
 func test_every_catalyst_is_a_named_sonderbestand_card() -> void:
-	assert_eq(Pack.catalyst_ids().size(), 2, "zwei Karten, nicht mehr")
+	assert_eq(Pack.catalyst_ids().size(), 1, "eine Karte, nicht mehr")
 	for id in Pack.catalyst_ids():
 		var pack := Pack.catalyst(id)
 		assert_not_null(pack, "%s baut sich" % id)
@@ -170,7 +170,7 @@ func test_the_special_roll_weights_are_the_documented_table() -> void:
 	for id in Pack.catalyst_ids() + StampNet.OPERATOR_IDS:
 		assert_eq(int(Pack.SPECIAL_ROLL_WEIGHTS[id]), 10, "%s" % id)
 		rest += int(Pack.SPECIAL_ROLL_WEIGHTS[id])
-	assert_eq(rest, 50, "zwei Katalysatoren und drei Operatoren")
+	assert_eq(rest, 70, "ein Katalysator und sechs Operatoren")
 
 # --- Die drei Paketgrößen -------------------------------------------------------
 
@@ -235,3 +235,16 @@ func test_the_net_line_reads_the_card() -> void:
 		Pack.catalyst_effect(Pack.CATALYST_GROUND), "ein Katalysator nennt seine Wirkung")
 	assert_eq(Pack.net_line(Pack.operator_pack(StampNet.OP_MIRROR)),
 		StampNet.operator_name(StampNet.OP_MIRROR))
+
+func test_a_raster_card_names_its_digit() -> void:
+	var card := Pack.operator_pack(StampNet.OP_RASTER, null, 6)
+	assert_eq(card.display_name, "Raster 6")
+	assert_true(card.description.contains("Endziffer 6"))
+	assert_eq(StampNet.net_glyph(card.stamp_net), "≈6")
+
+func test_a_rolled_raster_digit_lies_between_one_and_six() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	for i in 30:
+		var cell := StampNet.operator_of(Pack.operator_pack(StampNet.OP_RASTER, rng).stamp_net)
+		assert_between(int(cell["value"]), 1, 6)
