@@ -25,11 +25,11 @@ func _digit(display: DieFaceDisplay) -> Color:
 func test_a_selection_tint_survives_a_repaint() -> void:
 	var display := _display()
 	display.apply_definition(_def())
-	display.set_face_number_tint(0, DieFaceDisplay.SELECT_NUMBER_COLOR)
+	display.set_face_number_tint(0, Color(0.66, 0.22, 1.0))
 	display.set_tint(Color.WHITE)
 	var tinted := false
 	for label: Label3D in display.labels.values():
-		tinted = tinted or label.modulate == DieFaceDisplay.SELECT_NUMBER_COLOR
+		tinted = tinted or label.modulate == Color(0.66, 0.22, 1.0)
 	assert_true(tinted, "ein Neuanstrich löscht die Auswahl nicht")
 	display.reset_number_tints()
 	assert_eq(_digit(display), DieFaceDisplay.NUMBER_COLOR, "zurück auf die Ruhefarbe")

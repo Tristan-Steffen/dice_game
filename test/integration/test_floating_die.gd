@@ -40,13 +40,13 @@ func test_the_die_bobs_around_its_resting_height() -> void:
 	stage._process(0.4)
 	var lifted := stage.die.global_position.y
 	assert_ne(lifted, TARGET.y, "der Würfel wippt")
-	assert_lt(absf(lifted - TARGET.y), DiceTrayView.BOB_AMPLITUDE + 0.001,
+	assert_lt(absf(lifted - TARGET.y), FloatingDie.BOB_AMPLITUDE + 0.001,
 		"und zwar nur um die Wipp-Weite")
 	assert_eq(stage.rest_y, TARGET.y, "die Ruhelage bleibt der Landepunkt")
 
 func test_the_field_works_harder_while_the_die_sinks() -> void:
 	stage.land_at(TARGET, 0.0)
-	stage._process(PI * 1.5 / DiceTrayView.BOB_SPEED)  # Wipp-Phase unten
+	stage._process(PI * 1.5 / FloatingDie.BOB_SPEED)  # Wipp-Phase unten
 	assert_lt(stage.die.global_position.y, TARGET.y, "der Würfel steht unten")
 	assert_gt(float(stage.emitter.beam_material.get_shader_parameter("load")), 1.0,
 		"und die Station arbeitet härter")
@@ -59,17 +59,6 @@ func test_the_pointer_hits_the_die_but_not_beside_it() -> void:
 	assert_gt(stage.screen_half(camera), 0.0, "der Würfel steht im Bild")
 	assert_true(stage.under(camera, center))
 	assert_false(stage.under(camera, center + Vector2(stage.pick_radius(camera) * 2.0, 0)))
-
-func test_the_pick_names_face_frame_or_nothing() -> void:
-	stage.land_at(TARGET, 0.0)
-	_look_at_stage()
-	await wait_frames(2)
-	var center := camera.unproject_position(stage.center())
-	assert_gte(stage.pick(camera, center), 0, "in der Seitenmitte liegt eine Seite")
-	var corner := camera.unproject_position(
-		stage.faces.global_transform * (Vector3(1, 0, 1) * DieBuilder.HALF_EXTENT))
-	assert_eq(stage.pick(camera, corner), FloatingDie.PICK_FRAME, "an der Kante der Rahmen")
-	assert_eq(stage.pick(camera, center + Vector2(4000, 0)), FloatingDie.PICK_NONE)
 
 ## Abtreten: ein Paket nimmt das Fenster, die Zwinge macht Platz. Sie wird NICHT
 ## freigegeben - derselbe Körper steht später wieder auf -, ist aber für jedes

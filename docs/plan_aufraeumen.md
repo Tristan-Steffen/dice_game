@@ -259,6 +259,11 @@ scene_root; the always-true charm feature gate removed). `pack.gd`, `stamp_net.g
 and `series_resolver.gd` were being edited and are not yet looked at. Found, not
 fixed: `GameRun._roll_dice_choice` ignores its `rng` (dice-pack contents use the
 global random state).
+`dice/` done 2026-12-07: the floating queue tray (`dice_queue_tray.tscn`) was only
+built by tests, so `DiceTrayView` lost its `seated` switch, bobbing and staging
+(`slot_staged`, `set_slot_staged`, `stage_entering`); the dead face pick
+(`FloatingDie.pick`, `DieFaceDisplay.pick_face`/`edge_distance`, `test_die_pick.gd`)
+and `SELECT_NUMBER_COLOR` are gone.
 
 **scene_root.gd** (20,492 lines) last, region by region (`#region`): it calls
 everything, so it is the last place left after the other files have been cleaned.

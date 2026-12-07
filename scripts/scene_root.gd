@@ -13848,7 +13848,7 @@ func _tray_shows(def: DieDefinition) -> bool:
 	# Ein Würfel im LABOR liegt in der Kammer; sein Sitz bleibt leer.
 	if def != null and run != null and (run.die_in_labor(def) or _labor_homing_dice.has(def)):
 		return false
-	return DiceTrayView.seat_shows(def, null, def != null and def == _bench_die)
+	return DiceTrayView.seat_shows(def, def != null and def == _bench_die)
 
 ## Dieselbe Liste mit LÜCKEN statt Auslassungen: der Platz eines abwesenden
 ## Würfels bleibt leer, alle anderen behalten ihren Sitz. Nur so bleibt Platz i

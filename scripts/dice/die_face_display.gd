@@ -16,13 +16,6 @@ const NUMBER_COLOR := Color(1.15, 1.14, 1.0)
 ## Werkbank): grüne Ziffer = eine Zahl, die NICHT in der Def steht. Eine Quelle
 ## für beide Orte, damit "grün heißt vorläufig" überall dasselbe Grün ist.
 const PREVIEW_NUMBER_COLOR := Color(0.5, 1.0, 0.6)
-## DIE Auswahl-Farbe der Gravur-Station - identisch an allen Auswahl-Stellen
-## (schwebendes Werkstück, Seiten-Chips im Netz). Bewusst dunkles Violett: ein
-## helleres bloomt im Tisch-Glow nach Weiß aus.
-const SELECT_NUMBER_COLOR := Color(0.66, 0.22, 1.0)
-## Mindest-Dot (Seitennormale · Richtung zur Kamera), ab dem eine Seite als
-## zugewandt und damit anklickbar gilt (siehe pick_face).
-const FACE_FRONT_MIN_DOT := 0.15
 ## Sentinel "kein Kanten-Material" (Vergleichswert, siehe edge_base).
 const EDGE_COLOR := Color(0.8, 0.8, 0.83)
 ## Neutrale Linienfarbe der Kanten: Weiß. Kahle Kanten leuchten bewusst
@@ -140,11 +133,9 @@ const MAGNITUDE_COLOR := Color(0.82, 0.84, 0.9)
 ## Nutzbare Kantenlänge des Ziffernfelds (< DieBuilder.FACE_SIZE).
 const LABEL_FIT_EXTENT := 1.5 * DIGIT_SHARE
 ## SCHWARZER Saum der Ziffer in Font-Pixeln (15 % von LABEL_FONT_SIZE) - das
-## UNTERTITEL-Band (Spieler-Wunsch 2026-10-24): es trennt die Zahl von der Rune
-## dahinter, und weil es im Tiefen-Prepass mitschreibt, SCHNEIDET es die Figur um
-## die Ziffer herum weg. Die erste Fassung stand auf 48 und las im Spiel als fetter
-## Klotz - halbiert trennt es immer noch, weil nicht die BREITE schneidet, sondern
-## der Prepass (LABEL_ALPHA_SCISSOR).
+## UNTERTITEL-Band: es trennt die Zahl von der Rune dahinter, und weil es im
+## Tiefen-Prepass mitschreibt, SCHNEIDET es die Figur um die Ziffer herum weg - nicht
+## die BREITE schneidet, sondern der Prepass (LABEL_ALPHA_SCISSOR).
 const LABEL_OUTLINE_SIZE := 24
 ## Auf einer MATERIAL-Seite ist der Grund hell und farbig: dort ist das Band
 ## breiter, damit die Ziffer immer auf eigenem Dunkel steht.
@@ -174,8 +165,8 @@ var beam_material: ShaderMaterial = null
 var edge_material_res: StandardMaterial3D = null
 ## STUMM: der Würfel trägt seine AUFLAGEN nicht - Seelen-Funken
 ## und Lichtlache bleiben fort, Körper und Ziffern nicht. Die
-## GLAS-ANSICHT schaltet die versenkten Vorrats-Würfel so (Spieler-Wunsch
-## 2026-09-11): unter dem halb durchsichtigen Schirm zögen ihre Effekte quer über
+## GLAS-ANSICHT schaltet die versenkten Vorrats-Würfel so: unter dem halb
+## durchsichtigen Schirm zögen ihre Effekte quer über
 ## das Raster. Setzen genügt - die Schreiber fragen selbst.
 var effects_muted := false:
 	set(value):
@@ -483,7 +474,7 @@ func _apply_profile(material: StandardMaterial3D, profile: DieMaterial, is_edge:
 
 # --- Die VEREDELUNG am Körper --------------------------------------------------
 # Veredelt GLÜHT das Material selbst satt von innen, und Edelmetall liegt als
-# Fassung an zwei Ecken (Spieler-Wahl 2026-11-19). Farbe und Glut stehen
+# Fassung an zwei Ecken. Farbe und Glut stehen
 # in DieMaterial - hier hängt nur das Material an der Seite.
 const DOPE_SHADER := preload("res://assets/shaders/die_dope_mount.gdshader")
 ## Glas bleibt durchscheinend; ein geschriebenes ALPHA braucht eigene Variante.
@@ -705,7 +696,7 @@ func _refresh_pool() -> void:
 	color *= body_tint
 	_pool_color = Color(color.r, color.g, color.b, POOL_ALPHA_PER_STRENGTH * strength)
 
-## Färbt den Kanten-Rahmen absolut (Kanten-Auswahl der Gravur-Station).
+## Färbt den Kanten-Rahmen absolut (Säume von Wahl, Ersatz und Kandidat im Vorrat).
 ## Unschattiert, damit exakt die flache Auswahl-Farbe erscheint - beleuchtet
 ## klemmt derselbe Wert je nach Licht unterschiedlich weg. set_tint stellt
 ## danach die normale Rahmenfarbe wieder her.
@@ -731,49 +722,6 @@ func set_face_number_tint(face_index: int, color: Color) -> void:
 func reset_number_tints() -> void:
 	for axis in labels:
 		(labels[axis] as Label3D).modulate = NUMBER_COLOR
-
-# --- Zeigen auf den Würfel ------------------------------------------------------
-# Getroffen wird über die BILDSCHIRM-Projektion der Seiten-/Kantenmitten, nicht
-# über einen Physik-Strahl: die Zeremonien-Würfel tragen keine Kollisionsform,
-# und eine Seite ist ohnehin erst ab einem Blickwinkel anklickbar.
-
-## Angeklickte physische Seite: [face_index (-1 = keine), Distanz zur projizierten
-## Seiten-Mitte (INF)]. Nur zugewandte Seiten zählen.
-func pick_face(camera: Camera3D, screen_pos: Vector2, radius: float) -> Array:
-	var best_face := -1
-	var best_dist := INF
-	if camera == null:
-		return [best_face, best_dist]
-	for axis in quads:
-		var quad: MeshInstance3D = quads[axis]
-		var to_cam: Vector3 = (camera.global_position - quad.global_position).normalized()
-		var normal: Vector3 = quad.global_transform.basis.z.normalized()
-		if normal.dot(to_cam) <= FACE_FRONT_MIN_DOT:
-			continue
-		var dist := camera.unproject_position(quad.global_position).distance_to(screen_pos)
-		if dist < best_dist and dist < radius:
-			best_dist = dist
-			best_face = DiceController.AXIS_FACE_INDEX[axis]
-	return [best_face, best_dist]
-
-## Distanz zur nächsten zugewandten KANTEN-Mitte (INF = keine in radius). Jedes
-## Paar senkrechter Achsrichtungen ist eine Kante; ihre "Normale" ist die
-## Winkelhalbierende beider Seiten-Normalen.
-func edge_distance(camera: Camera3D, screen_pos: Vector2, radius: float) -> float:
-	var best_dist := INF
-	if camera == null:
-		return best_dist
-	for pair in DieBuilder.edge_axis_pairs():
-		var across: Vector3 = pair[0] + pair[1]
-		var mid_global: Vector3 = global_transform * (across * DieBuilder.HALF_EXTENT)
-		var to_cam: Vector3 = (camera.global_position - mid_global).normalized()
-		var normal: Vector3 = (global_transform.basis * across).normalized()
-		if normal.dot(to_cam) <= FACE_FRONT_MIN_DOT:
-			continue
-		var dist := camera.unproject_position(mid_global).distance_to(screen_pos)
-		if dist < best_dist and dist < radius:
-			best_dist = dist
-	return best_dist
 
 ## Schreibt eine Augenzahl (FaceValue): ab vier Stellen groß die Kombinationsziffer,
 ## klein darüber die Größe als Kind-Label - es folgt der Ziffer in Lage und Drehung.

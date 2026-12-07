@@ -65,77 +65,26 @@ func test_refresh_faces_survives_the_holes() -> void:
 # --- Wer bekommt gar keinen Sitz (die eine Quelle der Regel) ---------------------
 # Der Ort-Zustand lebt in scene_root (_clamp_on_bench); die Sitzordnung kennt nur die
 # reine Regel: ein Würfel STEHT in seinem Sitz, es sei denn, er ist gerade auf der
-# Bank (on_bench) oder das Dossier zeigt ihn (inspected).
+# Bank (on_bench).
 
-func _seat(def: DieDefinition, inspected: DieDefinition, on_bench := false) -> bool:
-	return DiceTrayView.seat_shows(def, inspected, on_bench)
+func _seat(def: DieDefinition, on_bench := false) -> bool:
+	return DiceTrayView.seat_shows(def, on_bench)
 
 func test_a_pool_die_lies_in_its_seat_until_it_migrates() -> void:
 	# Aufgespannt heißt NICHT weg: der Würfel LIEGT im Pool, bis er zur Bank wandert.
 	var defs := _dice(4)
-	assert_true(_seat(defs[1], null, false), "im Pool steht sein Körper im Sitz")
+	assert_true(_seat(defs[1], false), "im Pool steht sein Körper im Sitz")
 
 func test_a_die_on_the_bench_leaves_its_seat_empty() -> void:
 	var defs := _dice(4)
-	assert_false(_seat(defs[1], null, true),
+	assert_false(_seat(defs[1], true),
 		"auf der Bank steht sein Körper woanders - der Sitz bleibt leer")
 
-func test_the_inspected_die_is_the_hole() -> void:
-	var defs := _dice(4)
-	assert_false(_seat(defs[0], defs[0]), "der gezeigte Würfel fehlt im Tray")
-	assert_true(_seat(defs[1], defs[0]), "sein Nachbar steht")
-
 func test_an_empty_seat_stays_empty_in_every_case() -> void:
-	var defs := _dice(2)
-	assert_false(DiceTrayView.seat_shows(null, null))
-	assert_false(DiceTrayView.seat_shows(null, defs[0]))
-	assert_false(DiceTrayView.seat_shows(null, null, true))
+	assert_false(DiceTrayView.seat_shows(null))
+	assert_false(DiceTrayView.seat_shows(null, true))
 
-# --- Die Platz-BÜHNE: was unter der Fläche liegt, zeigt gar nichts --------------
-
-## Die Warteschlange schwebt über Pucks (der Vorrat sitzt ohne).
-func _queue() -> DiceTrayView:
-	var queue: DiceTrayView = load("res://scenes/dice_queue_tray.tscn").instantiate()
-	add_child_autofree(queue)
-	return queue
-
-func test_ein_abgesenkter_platz_zeigt_weder_puck_noch_wuerfel() -> void:
-	var queue := _queue()
-	await wait_frames(1)
-	for host: DiceTrayView in [queue, tray]:
-		host.fill(_dice(3))
-		assert_true(host.slot_roots[0].visible)
-		assert_eq(host.slot_emitter(0).visible, not host.seated, "der Puck steht nur unter der Schwebe")
-		host.set_slot_staged(0, false)
-		assert_false(host.slot_roots[0].visible, "der Würfel ist fort")
-		assert_false(host.slot_emitter(0).visible, "und der Puck mit ihm")
-		host.set_slot_staged(0, true)
-		assert_true(host.slot_roots[0].visible, "zurück auf der Fläche steht wieder beides")
-		assert_eq(host.slot_emitter(0).visible, not host.seated)
-
-func test_ein_leerer_platz_bleibt_leer_auch_wenn_er_auffaehrt() -> void:
-	var queue := _queue()
-	await wait_frames(1)
-	for host: DiceTrayView in [queue, tray]:
-		host.fill(_dice(1))
-		host.set_slot_staged(2, false)
-		host.set_slot_staged(2, true)
-		assert_false(host.slot_roots[2].visible, "ohne Würfel kommt keiner zurück")
-	assert_true(queue.slot_emitter(2).visible, "der leere Puck steht trotzdem")
-
-func test_ein_fahrender_platz_wird_vom_schwebe_takt_in_ruhe_gelassen() -> void:
-	var queue := _queue()
-	await wait_frames(1)
-	queue.fill(_dice(2))
-	queue.set_slot_riding(0, true)
-	var parked := Vector3(1.0, 9.0, 2.0)
-	queue.slot_roots[0].global_position = parked
-	queue.slot_roots[1].global_position = parked
-	await wait_frames(3)
-	assert_eq(queue.slot_roots[0].global_position, parked,
-		"die Hebebühne führt ihn, nicht das Wippen")
-	assert_ne(queue.slot_roots[1].global_position, parked,
-		"der stehende Nachbar wippt weiter")
+# --- Die Platz-BÜHNE: die Hebebühne führt, der Sitz-Takt schweigt --------------
 
 func test_der_sitzende_vorrat_ruht_auf_seinem_sitz() -> void:
 	tray.fill(_dice(2))
@@ -163,30 +112,6 @@ func test_der_sitz_kommt_aus_dem_raster_und_nicht_vom_koerper() -> void:
 	var seat := tray.slot_home_position(3)
 	tray.slot_roots[3].global_position = Vector3(50.0, -9.0, 50.0)
 	assert_eq(tray.slot_home_position(3), seat)
-
-# --- Der Belegungs-DIFF der Bühne ----------------------------------------------
-
-func _bits(values: Array) -> Array[bool]:
-	var out: Array[bool] = []
-	out.assign(values)
-	return out
-
-func test_der_diff_faehrt_nur_die_neuen_plaetze() -> void:
-	assert_eq(DiceTrayView.stage_entering(_bits([true, true, true]),
-		_bits([true, false, false])), [1, 2] as Array[int])
-
-func test_wer_schon_steht_faehrt_nicht_noch_einmal() -> void:
-	assert_eq(DiceTrayView.stage_entering(_bits([true, true]),
-		_bits([true, true])), [] as Array[int])
-
-func test_ein_verlorener_wuerfel_loest_keine_fahrt_aus() -> void:
-	# Ihn trug die Wurf-Zeremonie fort - die Bühne holt ihn nicht nach.
-	assert_eq(DiceTrayView.stage_entering(_bits([false, false]),
-		_bits([true, true])), [] as Array[int])
-
-func test_eine_leere_belegung_faehrt_alles_auf() -> void:
-	assert_eq(DiceTrayView.stage_entering(_bits([true, true, true]),
-		_bits([])), [0, 1, 2] as Array[int])
 
 # --- Die WERKBANK-Geometrie ist EINGEFROREN ------------------------------------
 # Das Ablage-Tray ist tot, aber die Werkbank-Ecke maß an SEINER Spanne mit. Das

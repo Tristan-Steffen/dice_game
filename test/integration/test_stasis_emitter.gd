@@ -44,17 +44,3 @@ func test_an_empty_station_idles_without_carrying() -> void:
 	emitter.set_engaged(0.0)
 	assert_eq(float(emitter.beam_material.get_shader_parameter("engaged")), 0.0,
 		"ohne Würfel bleibt die Säule ein Leerlauf-Stummel")
-
-func test_every_tray_slot_stands_on_its_own_station() -> void:
-	# Der Emitter bleibt auch unter einem LEEREN Platz stehen - er ist die
-	# Vitrine, nicht die Anzeige des Inhalts. Der Vorrat SITZT und hat keine (test_pool_feeder).
-	var tray: DiceTrayView = load("res://scenes/dice_queue_tray.tscn").instantiate()
-	add_child_autofree(tray)
-	await wait_frames(2)
-	assert_eq(tray.slot_emitters.size(), tray.slot_roots.size(), "je Slot eine Station")
-	tray.fill([DieDefinition.standard()] as Array[DieDefinition])
-	assert_eq(float(tray.slot_emitters[0].beam_material.get_shader_parameter("engaged")), 1.0,
-		"der belegte Platz trägt")
-	assert_eq(float(tray.slot_emitters[1].beam_material.get_shader_parameter("engaged")), 0.0,
-		"der leere Platz läuft leer - sichtbar bleibt er trotzdem")
-	assert_true(tray.slot_emitters[1].visible)

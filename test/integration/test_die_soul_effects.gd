@@ -75,11 +75,11 @@ func test_the_station_selection_covers_beams_and_caps() -> void:
 	# eigenen Shadern und dürfen nicht in Seelenfarbe weiterglühen.
 	var display := _display()
 	display.apply_definition(_def(Essence.SOLAR_WIND))
-	display.set_edge_tint(DieFaceDisplay.SELECT_NUMBER_COLOR)
+	display.set_edge_tint(Color(0.66, 0.22, 1.0))
 	for material: ShaderMaterial in [display.beam_material, display.cap_material]:
 		var tint: Vector4 = material.get_shader_parameter("flat_tint")
 		assert_gt(tint.w, 0.0, "Auswahl-Modus aktiv")
-		assert_almost_eq(tint.x, DieFaceDisplay.SELECT_NUMBER_COLOR.r, 0.001)
+		assert_almost_eq(tint.x, Color(0.66, 0.22, 1.0).r, 0.001)
 	display.set_tint(Color.WHITE)
 	for material: ShaderMaterial in [display.beam_material, display.cap_material]:
 		assert_eq((material.get_shader_parameter("flat_tint") as Vector4).w, 0.0,

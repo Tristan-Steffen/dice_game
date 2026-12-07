@@ -3,8 +3,8 @@ extends Node3D
 ## Die Stasis-Station unter einem schwebenden Würfel: Dial-Puck (flache
 ## Leuchtscheibe) + Iris (Dunkelglas-Port) + Kraftfeld-Säule bis zur Würfel-
 ## Unterseite. Die Station steht IMMER auf der Tischfläche - nur der Würfel
-## schwebt, die Säule trägt ihn. Genutzt von den Trays (je Slot eine) und vom
-## Werkstück der Gravur-Station.
+## schwebt, die Säule trägt ihn. Genutzt von FloatingDie und dem Puck des Podests;
+## der sitzende Vorrat hält je Slot eine ungebaute als Ort.
 
 const PUCK_SHADER := preload("res://assets/shaders/stasis_puck.gdshader")
 const BEAM_SHADER := preload("res://assets/shaders/stasis_beam.gdshader")

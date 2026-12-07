@@ -211,16 +211,9 @@ func test_the_walls_leave_air_between_the_seats() -> void:
 		"die Wand bleibt vor der Lippe")
 	assert_lt(PoolFeederSled.WALL_OUT, PoolFeederSled.PITCH * 0.5 - PoolFeederSled.LAMELLA_AIR, "und auf der Lamelle")
 
-func test_the_pool_sits_and_the_queue_floats() -> void:
-	var queue := (load("res://scenes/dice_queue_tray.tscn") as PackedScene).instantiate() as DiceTrayView
+func test_the_pool_sits_on_its_bed() -> void:
 	var pool := (load("res://scenes/dice_pool_tray.tscn") as PackedScene).instantiate() as DiceTrayView
-	add_child_autofree(queue)
 	add_child_autofree(pool)
-	assert_false(queue.seated, "die Warteschlange schwebt Zahl für Zahl")
-	assert_eq(queue.rest_height(), DiceTrayView.FLOAT_HEIGHT)
-	assert_eq(queue.slot_base_y[0], DiceTrayView.FLOAT_HEIGHT)
-	assert_gt(queue.slot_emitter(0).get_child_count(), 0, "unter ihr steht die Station")
-	assert_true(pool.seated, "der Vorrat sitzt")
 	assert_almost_eq(pool.seat_floor, PoolFeederSled.SEAT_FLOOR, 0.0001, "auf dem Bett der Fassung")
 	var rest := PoolFeederSled.SEAT_FLOOR + DiceTrayView.DIE_SCALE * DieBuilder.HALF_EXTENT
 	assert_almost_eq(pool.rest_height(), rest, 0.0001)

@@ -1,20 +1,17 @@
 class_name FloatingDie
 extends Node3D
 ## Ein Würfel im Stasis-Feld: der ECHTE Würfel schwebt über seiner Station
-## (StasisEmitter) und wippt wie ein Tray-Würfel. Er IST die Ansicht - gezeigt
-## wird direkt auf ihn, über die BILDSCHIRM-Projektion seiner Seiten- und
-## Kantenmitten (kein Physik-Strahl: er trägt keine Kollisionsform). Genutzt vom
-## Werkstück der Gravur-Station, von der Aufspannung und vom PODEST am Ausgabefach.
-## Wer ihn heranholt, dreht ihn - siehe CameraRig.die_focus.
-
-## Ergebnis von pick(): nichts getroffen bzw. der Kanten-Rahmen (er gewinnt, wenn
-## eine Kantenmitte näher am Zeiger liegt als jede Seitenmitte).
-const PICK_NONE := -1
-const PICK_FRAME := -2
+## (StasisEmitter) und wippt wie ein Tray-Würfel. Getroffen wird er über die
+## BILDSCHIRM-Projektion seiner Mitte (kein Physik-Strahl: er trägt keine
+## Kollisionsform). Genutzt vom PODEST der Werkstatt; wer ihn heranholt, dreht
+## ihn - siehe CameraRig.die_focus.
 
 ## Greifradius als Vielfaches der projizierten Halbbreite - die Silhouette eines
 ## gedrehten Würfels reicht über seine Seitenmitte hinaus.
 const PICK_FACTOR := 1.6
+## Wippen über der Station.
+const BOB_AMPLITUDE := 0.06
+const BOB_SPEED := 1.1
 ## Maus-Pixel -> Drehwinkel.
 const SPIN_SENSITIVITY := 0.01
 ## Absorptions-Pop (Gravur eingeschlagen).
@@ -188,9 +185,9 @@ func stands_at(target: Vector3) -> bool:
 func _process(delta: float) -> void:
 	if die == null or not is_instance_valid(die) or is_flying():
 		return
-	_bob_phase += delta * DiceTrayView.BOB_SPEED
+	_bob_phase += delta * BOB_SPEED
 	var bob := sin(_bob_phase)
-	die.global_position.y = rest_y + bob * DiceTrayView.BOB_AMPLITUDE
+	die.global_position.y = rest_y + bob * BOB_AMPLITUDE
 	emitter.set_load(StasisEmitter.load_for(bob))
 
 func is_flying() -> bool:
@@ -217,9 +214,7 @@ func show_faces(shown: DieDefinition) -> void:
 
 ## Aus dem Zeichen wird der Körper: der Würfel wächst an Ort und Stelle ins Feld
 ## hinein - er fliegt nirgends her, sein Zeichen stand schon hier.
-## delay: das Kleinwerden geschieht SOFORT, nur das Wachsen wartet - eine ganze
-## Aufspannung entsteht gestaffelt, ohne dass ein Würfel vorher in voller Größe
-## dastünde.
+## delay: das Kleinwerden geschieht SOFORT, nur das Wachsen wartet.
 func materialize(delay: float = 0.0) -> void:
 	if die == null or not is_instance_valid(die):
 		return
@@ -285,16 +280,6 @@ func under(camera: Camera3D, screen_pos: Vector2) -> bool:
 	if radius <= 0.0:
 		return false
 	return camera.unproject_position(die.global_position).distance_to(screen_pos) <= radius
-
-## Was liegt unter dem Zeiger: eine Seite (0..5), der Rahmen oder nichts.
-func pick(camera: Camera3D, screen_pos: Vector2) -> int:
-	var radius := pick_radius(camera)
-	if radius <= 0.0 or faces == null or not is_instance_valid(faces):
-		return PICK_NONE
-	var face_pick := faces.pick_face(camera, screen_pos, radius)
-	if faces.edge_distance(camera, screen_pos, radius) < float(face_pick[1]):
-		return PICK_FRAME
-	return int(face_pick[0])
 
 func _kill(tween: Tween) -> void:
 	if tween != null and tween.is_valid():
