@@ -16,8 +16,8 @@ const BLENDER_THICK := 0.033
 ## Welt-Maße: x = Länge (Einschub-Achse), y = Dicke, z = Breite.
 const SIZE := Vector3(BLENDER_LENGTH * BLENDER_SCALE, BLENDER_THICK * BLENDER_SCALE,
 	BLENDER_WIDTH * BLENDER_SCALE)
-## So tief steckt sie: Schieber und die frühere Namenszeile, draußen bleibt die Wirkung.
-const INSERT := 0.43
+## So tief steckt sie: nur der Schieber, draußen bleibt das ganze Wirkungsfeld (2026-12-07 von 0,43).
+const INSERT := 0.33
 const INSERT_DEPTH := INSERT * BLENDER_SCALE
 
 const MODEL_PATH := "res://assets/models/hardware/charm_disk.glb"
@@ -62,9 +62,9 @@ const LIFT_TIME := 0.12
 ## Felder in Blender-Koordinaten (x = quer, y = längs) - dieselben wie terminal().
 const TEXT_LEFT := -0.365
 const TEXT_WIDTH := 0.73
-const DESC_TOP := 0.035
+const DESC_TOP := 0.125
 const DESC_BOTTOM := -0.385
-const DESC_BIGGEST := 0.13
+const DESC_BIGGEST := 0.16
 const DESC_SMALLEST := 0.02
 const FOOT_Y := -0.415
 const GLASS := Rect2(-0.405, -0.455, 0.81, 0.605)

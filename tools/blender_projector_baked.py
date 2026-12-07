@@ -38,8 +38,8 @@ BAKED = {
     "Messing": ("metal", (0.92, 0.68, 0.3)),
     "Kabelmantel": ("matt", (0.07, 0.07, 0.085)),
 }
-## So tief steckt die Diskette (CharmDiskView.INSERT): Schieber UND die frühere Namenszeile.
-INSERT = 0.43
+## So tief steckt die Diskette (CharmDiskView.INSERT): nur der Schieber.
+INSERT = 0.33
 ## Das Namens-Display vorn auf dem Deck: Mitte x, Abstand zur Vorderkante, Breite, Tiefe
 ## (CharmReaderView.DISPLAY_CENTER/DISPLAY_SIZE), rechts daneben die Auswurf-Taste.
 DISPLAY = (-0.085, 0.105, 0.8, 0.115)
