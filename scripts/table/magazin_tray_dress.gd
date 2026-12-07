@@ -385,30 +385,3 @@ static func build_axle(host: Node3D, column: int, length: float, shaft_r: float,
 			if box != null:
 				box.rotation.z = a
 	return turn
-
-## Ein dreieckiges Prisma: points in (X, Z), von y0 bis y1.
-static func _wedge(host: Node3D, wedge_name: String, points: Array, y0: float, y1: float,
-		material: Material) -> MeshInstance3D:
-	var tool := SurfaceTool.new()
-	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var top: Array[Vector3] = []
-	var low: Array[Vector3] = []
-	for point: Vector2 in points:
-		top.append(Vector3(point.x, y1, point.y))
-		low.append(Vector3(point.x, y0, point.y))
-	for face: Array in [[top[0], top[1], top[2]], [top[0], top[2], top[1]]]:
-		for vertex: Vector3 in face:
-			tool.add_vertex(vertex)
-	for i in 3:
-		var n := (i + 1) % 3
-		for vertex: Vector3 in [top[i], low[i], low[n], top[i], low[n], top[n],
-				top[i], low[n], low[i], top[i], top[n], low[n]]:
-			tool.add_vertex(vertex)
-	tool.generate_normals()
-	var node := MeshInstance3D.new()
-	node.name = wedge_name
-	node.mesh = tool.commit()
-	node.material_override = material
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	host.add_child(node)
-	return node

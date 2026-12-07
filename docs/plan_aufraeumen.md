@@ -291,6 +291,17 @@ Work in sections of about 2,000 lines, one commit per section, boot after each o
 - CLAUDE.md files (root and folders): shorten "… ist Geschichte" passages; after
   the code cleanup, much of the history text has nothing to explain any more.
 
+**Progress (2026-12-07):** all 60 `tools/*.gd` probes parse (`--check-only`). Deleted
+(player: "Delete"): 15 Godot draft and dead-feature probes (tray, powerbank, table-shape
+and luck-die variants, the Klingen-Rack and the Wett-Attrappe), 37 Blender scripts no
+live exporter imports (the `*_variants.py` drafts, `blender_hardware.py` with the unused
+`card_socket.glb`, `blender_card_box_export.py`, `poker_tabletop.py`, `table_blockout.py`,
+`make_pit_bay.py`), and `MagazinTrayDress._wedge`. Kept: the live exporters and what they
+import. CLAUDE.md mentions of deleted drafts stay as history notes; git history and
+`E:/Generated Images` keep the record. Still open: moving finished `docs/plan_*.md`
+to `docs/archive/` and shortening CLAUDE.md history passages, both waiting until the
+CLAUDE.md files have no uncommitted edits.
+
 ## Done when
 
 - `tools/dead_code_scan.py` finds 0 dead symbols, every remaining test-only symbol
