@@ -77,6 +77,8 @@ const CARD_ASPECT := 1.25
 ## BLOCK: das Display teilt sich - links die Zusammenfassung, rechts (statt der Tasten) die
 ## Würfel-Karte; so breit ist ihr Anteil.
 const BLOCK_CARD_SHARE := 0.5
+## VERGLEICH einer Würfel-Öffnung: so breit ist die Würfel-Karte links, rechts die Block-Matrix.
+const COMPARE_CARD_SHARE := 0.6
 
 ## Die BÜHNE der Würfel-Pakete: Auswurf → Aufstellung (die Netze gehen auf) → der
 ## Glückswürfel rollt → Wahl.
@@ -138,6 +140,16 @@ var _card_host: Control
 var _card_key := ""
 var _card_shown: Control
 var _pool_die: DieDefinition = null
+## Der überfahrene Vorrats-Würfel: sein Pool-Index und sein Block (6 Sitze, null = leer).
+var _pool_index := -1
+var _pool_block: Array = []
+## Die gerade gezogene Option (scene_root meldet sie, -1 = keine).
+var held_option := -1:
+	set(value):
+		if value == held_option:
+			return
+		held_option = value
+		_refresh_info()
 var _summary_pad: Control
 ## RUNDE 2: das AUSKUNFT-DISPLAY und die Tasten stehen UNTER der Zone im eigenen Schacht
 ## (Display-Pixel, scene_root meldet sie). Leer = die alte Spalte rechts im Fenster.
@@ -601,6 +613,7 @@ func close() -> void:
 	_assign.clear()
 	_assign_label.clear()
 	_armed = -1
+	held_option = -1
 	_build()
 
 func _notification(what: int) -> void:
@@ -1093,11 +1106,37 @@ func digit_marks(index: int) -> Vector2i:
 
 ## Je Bild von scene_root: der überfahrene bzw. angeheftete VORRATS-Würfel (null = keiner).
 ## Er hat nirgends ein Netz - er spricht im Auskunft-Display.
-func set_pool_die(die: DieDefinition) -> void:
-	if die == _pool_die:
+func set_pool_die(die: DieDefinition, pool_index := -1, block: Array = []) -> void:
+	if die == _pool_die and pool_index == _pool_index and block == _pool_block:
 		return
 	_pool_die = die
+	_pool_index = pool_index if die != null else -1
+	_pool_block = block.duplicate() if die != null else []
 	_refresh_info()
+
+## VERGLEICH: die Option, die der überfahrene Vorrats-Würfel bekäme - die gezogene, sonst die
+## angetippte, sonst die schon auf ihn gesetzte (-1 = kein Vergleich).
+func compare_option() -> int:
+	if mode() != MODE_DICE or not assigning() or _pool_die == null or _hovered >= 0:
+		return -1
+	if held_option >= 0 and held_option < choice.option_count():
+		return held_option
+	if _armed >= 0:
+		return _armed
+	return option_on_seat(_pool_index) if _pool_index >= 0 else -1
+
+func compare_die() -> DieDefinition:
+	var option := compare_option()
+	if option < 0 or not (choice.options[option] is DieDefinition):
+		return null
+	return choice.options[option] as DieDefinition
+
+## Der Sitz des überfahrenen Würfels in seinem Block (-1 = unbekannt).
+func compare_seat() -> int:
+	if _pool_index < 0 or _pool_block.is_empty():
+		return -1
+	var seat := _pool_index % GameRun.BLOCK_SIZE
+	return seat if seat < _pool_block.size() and _pool_block[seat] == _pool_die else -1
 
 func pool_die() -> DieDefinition:
 	return _pool_die
@@ -1209,9 +1248,14 @@ func _refresh_info() -> void:
 		return
 	var die := info_die()
 	var face := info_face()
+	var fresh := compare_die()
 	var text := ""
 	var key := ""
-	if die != null:
+	if fresh != null:
+		key = "cmp|%s|%s|%d|%s" % [_die_key(die, -1), _die_key(fresh, -1), compare_seat(),
+			str(_pool_block.map(func(d: Variant) -> int:
+				return d.get_instance_id() if d != null else 0))]
+	elif die != null:
 		key = _die_key(die, face)
 	else:
 		var panel := _idle_panel()
@@ -1224,7 +1268,9 @@ func _refresh_info() -> void:
 		_info_host.remove_child(child)
 		child.queue_free()
 	var rect := Rect2(Vector2.ZERO, _info_host.size)
-	if die != null:
+	if fresh != null:
+		_info_shown = _build_compare(_info_host, die, fresh)
+	elif die != null:
 		_info_shown = _build_card(_info_host, die, face)
 	else:
 		var tafel := _build_tafel(_idle_panel(), rect)
@@ -1250,6 +1296,34 @@ func _build_card(host: Control, die: DieDefinition, face: int) -> Control:
 	else:
 		(card as DieCardView).show_die(die)
 	return card
+
+## VERGLEICH: links die Würfel-Karte beider Würfel übereinander (Gold = jetzt, Grün = neu),
+## rechts die Matrix seines Blocks, in dem der neue den alten zur Probe ersetzt.
+func _build_compare(host: Control, old_die: DieDefinition, fresh: DieDefinition) -> Control:
+	var both := Control.new()
+	both.name = "Vergleich"
+	both.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	both.size = host.size
+	host.add_child(both)
+	var room := Rect2(Vector2.ZERO, host.size).grow(-_unit() * 0.6)
+	var seat := compare_seat()
+	var card_w := room.size.x * (COMPARE_CARD_SHARE if seat >= 0 else 1.0)
+	var card := DieCardView.new()
+	card.name = "Wuerfel"
+	var card_size := Vector2(card_w, minf(room.size.y, card_w / CARD_ASPECT))
+	card.position = room.position + Vector2(0.0, (room.size.y - card_size.y) * 0.5)
+	card.size = card_size
+	both.add_child(card)
+	card.show_compare(old_die, fresh)
+	if seat >= 0:
+		var gap := _unit() * 0.8
+		var summary := BlockSummaryView.new()
+		summary.name = "Block"
+		summary.position = room.position + Vector2(card_w + gap, 0.0)
+		summary.size = Vector2(room.size.x - card_w - gap, room.size.y)
+		both.add_child(summary)
+		summary.show_block(_pool_block, -1, seat, fresh)
+	return both
 
 ## BLOCK: links steht immer die Zusammenfassung (mit Wahl und Kandidat), rechts die Karte des
 ## Würfels unter dem Zeiger - sonst die des gewählten, sonst ein Hinweis.

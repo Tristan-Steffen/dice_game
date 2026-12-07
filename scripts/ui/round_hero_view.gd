@@ -70,6 +70,13 @@ func set_state(view_state: Dictionary) -> void:
 	_write()
 
 ## Der Stand-Block links weicht der Neuwurf-Auskunft.
+func set_head_room(px: float) -> void:
+	if is_equal_approx(px, head_room):
+		return
+	head_room = px
+	_lay_out()
+	queue_redraw()
+
 func set_score_shown(shown: bool) -> void:
 	if shown == _score_shown:
 		return

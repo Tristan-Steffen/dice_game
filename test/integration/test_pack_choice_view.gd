@@ -516,6 +516,37 @@ func test_a_dice_pack_assigns_instead_of_picking() -> void:
 	assert_eq(view.bay_state(1), "assigned")
 	assert_string_contains(view.info_text(), "1 von 2 eingesetzt")
 
+## VERGLEICH: mit gewählter Option spricht ein überfahrener Vorrats-Würfel im Display für
+## BEIDE - links die Würfel-Karte, rechts die Matrix seines Blocks mit dem Tausch zur Probe.
+func test_an_armed_option_compares_with_the_hovered_pool_die() -> void:
+	var view := _picking(4, 2)
+	view.info_px = Rect2(view.global_position + Vector2(0, view.size.y + 10), Vector2(900, 260))
+	view.keys_px = Rect2(view.global_position + Vector2(920, view.size.y + 10), Vector2(120, 260))
+	var block: Array = []
+	for i in GameRun.BLOCK_SIZE:
+		block.append(_dice_choice(1).options[0])
+	var pool := block[2] as DieDefinition
+	view.set_pool_die(pool, 8, block)
+	assert_eq(view.compare_option(), -1, "ohne Wahl kein Vergleich")
+	assert_true(view.info_view() is DieCardView)
+	view.arm(1)
+	assert_eq(view.compare_option(), 1)
+	assert_eq(view.compare_seat(), 2, "Pool-Index 8 ist Sitz 2 im Block")
+	assert_eq(String(view.info_view().name), "Vergleich")
+	var card := view.info_view().get_node("Wuerfel") as DieCardView
+	assert_true(card.comparing())
+	var summary := view.info_view().get_node("Block") as BlockSummaryView
+	assert_true(summary.comparing(), "der neue ersetzt den alten zur Probe")
+	assert_same(summary.candidate(), view.choice.options[1])
+	assert_same(summary.picked(), pool)
+	view.arm(1)
+	assert_true(view.info_view() is DieCardView, "abgewählt spricht er allein")
+	view.held_option = 3
+	assert_eq(view.compare_option(), 3, "die gezogene Option vergleicht auch")
+	view.held_option = -1
+	assert_true(view.assign(0, 8, "Platz 9"))
+	assert_eq(view.compare_option(), 0, "die schon gesetzte Option vergleicht")
+
 func test_cards_do_not_assign() -> void:
 	var view := _zone_view()
 	view.open(_card_choice(), CARD, 1, 5)

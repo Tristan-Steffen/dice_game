@@ -56,6 +56,7 @@ func _ready() -> void:
 	# Je zwei aufeinanderfolgende Perimeter-Punkte spannen ein Wandsegment +
 	# Feld-Paneel auf (gerade Kanten = lange Boxen, Ecken = kurze).
 	var points := _rounded_rect_points()
+	var field_points := _square_points(points)
 	field_materials.resize(points.size())
 	_field_tweens.resize(points.size())
 	for i in points.size():
@@ -75,13 +76,20 @@ func _ready() -> void:
 		field_material.set_shader_parameter("top_y", field_bottom + FIELD_VISIBLE_HEIGHT)
 		field_materials[i] = field_material
 
+		# Das sichtbare Feld folgt dem eckigen Schacht, die Wand bleibt gerundet.
+		var a: Vector3 = field_points[i]
+		var b: Vector3 = field_points[(i + 1) % field_points.size()]
+		if a.distance_to(b) < 0.01:
+			continue
+		var fx := (b - a).normalized()
+		var field_basis := Basis(fx, Vector3.UP, fx.cross(Vector3.UP).normalized())
 		var panel_mesh := BoxMesh.new()
-		panel_mesh.size = Vector3(segment_length, WALL_HEIGHT, FIELD_THICKNESS)
+		panel_mesh.size = Vector3(a.distance_to(b) + FIELD_THICKNESS, WALL_HEIGHT, FIELD_THICKNESS)
 		panel_mesh.material = field_material
 		var panel := MeshInstance3D.new()
 		panel.name = "Field%d" % i
 		panel.mesh = panel_mesh
-		panel.transform = Transform3D(segment_basis, mid)
+		panel.transform = Transform3D(field_basis, (a + b) * 0.5)
 		add_child(panel)
 
 ## Punktkette entlang des abgerundeten Rechteck-Rands auf Wandhöhe: vier
@@ -104,6 +112,17 @@ func _rounded_rect_points() -> Array:
 			var a := deg_to_rad(a0 + 90.0 * float(k) / float(CORNER_STEPS))
 			pts.append(Vector3(c.x + CORNER_RADIUS * cos(a), WALL_CENTER_Y, c.y + CORNER_RADIUS * sin(a)))
 	return pts
+
+## Dieselbe Punktkette mit spitzen Ecken: die Bogen-Innenpunkte fallen auf die Ecke.
+func _square_points(points: Array) -> Array:
+	var out: Array = []
+	for j in points.size():
+		var pt: Vector3 = points[j]
+		var k := j % (CORNER_STEPS + 1)
+		if k > 0 and k < CORNER_STEPS:
+			pt = Vector3(signf(pt.x) * PIT_HALF_X, pt.y, signf(pt.z) * PIT_HALF_Z)
+		out.append(pt)
+	return out
 
 ## Blitzt das Feldsegment der getroffenen Wand ("Wall<i>") auf.
 func flash_wall(wall_body: Node, strength: float) -> void:

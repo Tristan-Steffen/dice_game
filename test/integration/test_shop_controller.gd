@@ -174,7 +174,7 @@ func test_every_place_names_its_price_and_sells():
 	shop.open()
 	_force_packs(_mixed())
 	await wait_frames(2)
-	assert_eq(shop._place_prices[0].text, ShopController.price_text(shop.pack_prices[0]),
+	assert_eq(shop.place_sign(0)["price"], ShopController.price_text(shop.pack_prices[0]),
 		"das Schild nennt den Preis")
 	for seat in [0, 2, 4]:
 		shop.buy_pack(seat)
@@ -673,23 +673,33 @@ func test_the_places_stand_in_two_rows_of_three() -> void:
 	assert_null(shop.find_child("DieNets", true, false), "die Würfel-Bucht ist fort")
 	assert_null(shop.find_child("SlitRow", true, false), "und die Gravuren-Zeile")
 
-## Name und Preis stehen ÜBER dem Paket, darunter steht nichts - für jede Art.
-func test_name_and_price_stand_over_the_pack() -> void:
+## Das Schild nennt Sorte, Größe, Preis und Güte; die Platte trägt die Mulde samt Scharnier.
+func test_every_place_reports_its_sign_and_plate() -> void:
 	_lay_out_page()
 	_force_packs(_mixed())
 	await wait_frames(2)
 	var rects: Array[Rect2] = shop.place_rects()
+	var plates: Array[Rect2] = shop.place_plate_rects()
 	for seat in 6:
 		var pack: Resource = shop.packs[seat]
-		var name_label: Label = shop._place_names[seat]
-		var price: Label = shop._place_prices[seat]
-		assert_eq(name_label.text, pack.display_name, "der Name (%d)" % seat)
-		assert_eq(name_label.modulate, ShopController.ware_tint(pack), "in seiner Farbe (%d)" % seat)
-		assert_eq(price.text, ShopController.price_text(shop.pack_prices[seat]), "der Preis (%d)" % seat)
-		assert_lte(price.get_global_rect().end.y, rects[seat].position.y + 0.5,
-			"Name und Preis über dem Paket (%d)" % seat)
-		assert_null(name_label.get_parent().find_child("Info", false, false),
-			"kein Kleingedrucktes (%d)" % seat)
+		var sign: Dictionary = shop.place_sign(seat)
+		assert_ne(String(sign["word"]), "", "die Sorte (%d)" % seat)
+		assert_eq(sign["tint"], ShopController.ware_tint(pack), "in ihrer Farbe (%d)" % seat)
+		assert_eq(sign["price"], ShopController.price_text(shop.pack_prices[seat]), "der Preis (%d)" % seat)
+		assert_true(plates[seat].encloses(rects[seat]), "die Platte trägt die Mulde (%d)" % seat)
+		assert_gt(rects[seat].position.y - plates[seat].position.y, 1.0,
+			"hinter der Mulde steht das Scharnier (%d)" % seat)
+
+func test_sign_words_name_each_kind() -> void:
+	var dice := DicePack.new()
+	dice.sort = DicePack.SORT_MATERIAL
+	dice.size = 4
+	dice.quality = DicePack.QUALITY_ROYAL
+	var words := ShopController.sign_words(dice)
+	assert_eq(words["word"], "MATERIAL")
+	assert_eq(words["line"], "4er Würfel-Paket")
+	assert_eq(words["grade"], "ROYAL")
+	assert_true(words["grade_wide"])
 
 ## Jeder Platz ist für das GRÖSSTE Paket bemessen: Karte wie Schatulle quer.
 func test_every_place_fits_the_largest_pack() -> void:
@@ -717,8 +727,7 @@ func test_the_place_stock_stays_index_true_across_a_purchase() -> void:
 	assert_eq(after.size(), before.size(), "der Platz verschwindet nicht, er wird leer")
 	assert_null(after[2], "verkauft = leerer Platz")
 	assert_eq(after[3], before[3], "der Nachbar rückt nicht auf")
-	assert_eq(shop._place_prices[2].text, "", "verkauft heißt: kein Schild mehr")
-	assert_eq(shop._place_names[2].text, "", "und kein Name")
+	assert_true(shop.place_sign(2)["sold"], "verkauft heißt: das Schild meldet es")
 
 func test_the_places_are_byte_stable_across_purchase_and_flip() -> void:
 	_lay_out_page()
@@ -739,17 +748,17 @@ func test_the_places_are_byte_stable_across_purchase_and_flip() -> void:
 		assert_true(shop.place_rects()[i].is_equal_approx(before[i]),
 			"geblättert wird die Ware, nicht das Möbel (%d)" % i)
 
-func test_the_ware_price_turns_red_when_the_purse_is_short() -> void:
+func test_the_sign_dims_when_the_purse_is_short() -> void:
 	_lay_out_page()
 	_force_packs(_mixed())
 	await wait_frames(2)
 	run.money = 999
 	await wait_frames(2)
-	assert_eq(shop._place_prices[0].modulate, CasinoStyle.MONEY, "bezahlbar")
+	assert_true(shop.place_sign(0)["affordable"], "bezahlbar")
+	assert_eq(shop.place_sign(0)["price_color"], CasinoStyle.MONEY)
 	run.money = 0
-	await wait_frames(2)
-	assert_eq(shop._place_prices[0].modulate, CasinoStyle.RED,
-		"und der Geldstand färbt es nach, ohne daß jemand pollt")
+	assert_false(shop.place_sign(0)["affordable"], "der Geldstand gilt sofort")
+	assert_ne(shop.place_sign(0)["price_color"], CasinoStyle.MONEY, "der Preis dimmt")
 
 ## Der Laden meldet die Stellplatz-Mitte - dort startet ein gekauftes Stück.
 func test_a_pack_purchase_starts_at_its_own_place() -> void:

@@ -72,6 +72,7 @@ var round_hero: RoundHeroView
 var hand_band: Control
 var header: HBoxContainer
 var reroll_panel: RerollPanelView
+var reroll_risk: RerollPanelView
 var boss_die: BossDieView
 var block_strip: BlockStripView
 var strip_title: Label
@@ -748,6 +749,12 @@ func _build_rim_stage(u: float) -> void:
 	reroll_panel.unit_px = u
 	reroll_panel.visible = false
 	hand_band.add_child(reroll_panel)
+	reroll_risk = RerollPanelView.new()
+	reroll_risk.name = "RerollRisk"
+	reroll_risk.unit_px = u
+	reroll_risk.risk_only = true
+	reroll_risk.visible = false
+	hand_band.add_child(reroll_risk)
 	hand_band.move_child(header, -1)  # über der Karte der Runde
 	round_hero.head_room = u * HEADER_UNITS
 	_layout_band()
@@ -799,9 +806,12 @@ func set_reroll(state: Dictionary) -> void:
 	var live := not state.is_empty()
 	if live:
 		reroll_panel.set_state(state)
+		reroll_risk.set_state(state)
 	if reroll_panel.visible != live:
 		reroll_panel.visible = live
+		reroll_risk.visible = live
 		round_hero.set_score_shown(not live)
+		_layout_band()
 
 func _layout_band() -> void:
 	if hand_band == null or round_hero == null:
@@ -810,7 +820,15 @@ func _layout_band() -> void:
 	_place(reroll_panel, Rect2(0.0, 0.0, hand_band.size.x * RoundHeroView.LEFT_SHARE, hand_band.size.y))
 	var pad := round_hero.unit_px * RoundHeroView.PAD_UNITS
 	var x := hand_band.size.x * RoundHeroView.LEFT_SHARE + pad * 0.5
-	_place(header, Rect2(x, pad * 0.6, hand_band.size.x - x - pad, round_hero.head_room))
+	var head := round_hero.unit_px * HEADER_UNITS
+	_place(header, Rect2(x, pad * 0.6, hand_band.size.x - x - pad, head))
+	# Liegt ein Wurf, steht das Fumble-Risiko unter Geld und Energie, der Vertrag rückt hinab.
+	var risk_h := round_hero.unit_px * RerollPanelView.RISK_UNITS if reroll_risk.visible else 0.0
+	if reroll_risk.visible:
+		var below := maxf(pad * 0.6 + head, header.position.y + header.size.y) + round_hero.unit_px * 0.4
+		_place(reroll_risk, Rect2(x, below, hand_band.size.x - x - pad, risk_h))
+		risk_h = below + risk_h - pad
+	round_hero.set_head_room(maxf(head, risk_h))
 
 ## Hinweis-Karte für Klausel-Zeilen und Laufwerte.
 func _build_marker_hint(u: float) -> void:

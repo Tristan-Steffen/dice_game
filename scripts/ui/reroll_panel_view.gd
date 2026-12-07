@@ -1,13 +1,12 @@
 class_name RerollPanelView
 extends Control
-## Die NEUWURF-AUSKUNFT im Hand-Band des Hubs: links die Matrix der ungehaltenen Würfel
-## (Zeile = Würfel, Spalte = End-Ziffer, die Zelle leuchtet nach der Zahl ihrer Seiten; die
-## Ziffern der gehaltenen Würfel golden), rechts das Fumble-Risiko in fünf Stufen samt Wort
-## und die Chancen der besseren Kombinationen. Reine Anzeige aus set_state.
+## Die NEUWURF-AUSKUNFT im Hand-Band des Hubs, in zwei Teilen: die Matrix der ungehaltenen
+## Würfel (Zeile = Würfel, Spalte = End-Ziffer, die Zelle leuchtet nach der Zahl ihrer Seiten;
+## die Ziffern der gehaltenen Würfel golden) und, mit risk_only, die Leiste des Fumble-Risikos
+## (fünf Stufen, Wort, Prozent). Reine Anzeige aus set_state.
 
 const TITLE := "NEUWURF · %d Würfel"
 const RISK_CAPTION := "FUMBLE-RISIKO"
-const HELD_NOTE := "Gold = gehalten"
 const COUNTING := "rechnet …"
 const INK := Color(0.89, 0.9, 0.96)
 const MUTED := Color(0.55, 0.58, 0.7)
@@ -21,20 +20,22 @@ const STEP_OFF := Color(0.2, 0.17, 0.2)
 const COUNT_GLOW: Array[float] = [0.5, 0.78, 1.0]
 const PAD_UNITS := 1.8
 const TITLE_UNITS := 2.4
-const MATRIX_SHARE := 0.48
 const SMALL_UNITS := 2.1
-const WORD_UNITS := 3.8
-const MAX_OUTS := 3
+const WORD_UNITS := 3.2
+## Höhe der Risiko-Leiste in Einheiten.
+const RISK_UNITS := 8.0
+const SEG_UNITS := 2.4
 
 var unit_px := 10.0
+## Nur die Risiko-Leiste statt der Matrix.
+var risk_only := false
 var _state: Dictionary = {}
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	resized.connect(queue_redraw)
 
-## {dice: [{label, digits: [10 Zähler]}], held: [Ziffern], risk (-1 = offen), progress,
-##  exact, outs: [{label, chance}], note}
+## {dice: [{label, digits: [10 Zähler]}], held: [Ziffern], risk (-1 = offen), exact, note}
 func set_state(state: Dictionary) -> void:
 	if state == _state:
 		return
@@ -75,8 +76,7 @@ func lit_steps() -> int:
 func matrix_rect() -> Rect2:
 	var pad := unit_px * PAD_UNITS
 	var top := pad + unit_px * TITLE_UNITS * 1.7
-	return Rect2(pad, top, maxf(size.x * MATRIX_SHARE - pad, 1.0),
-		maxf(size.y - top - pad - unit_px * 3.0, 1.0))
+	return Rect2(pad, top, maxf(size.x - pad * 2.0, 1.0), maxf(size.y - top - pad, 1.0))
 
 func _draw() -> void:
 	if size.x < 10.0 or size.y < 10.0:
@@ -89,13 +89,15 @@ func _draw() -> void:
 	card.border_color = Color(CELL, 0.55)
 	card.border_width_left = maxi(2, int(u * 0.5))
 	draw_style_box(card, Rect2(Vector2.ZERO, size))
+	if risk_only:
+		_draw_risk(font)
+		return
 	var pad := u * PAD_UNITS
 	var dice: Array = _state.get("dice", [])
 	var title_px := maxi(8, int(u * TITLE_UNITS))
 	draw_string(font, Vector2(pad, pad + float(title_px) * 0.9), TITLE % dice.size(),
 		HORIZONTAL_ALIGNMENT_LEFT, -1, title_px, CELL)
 	_draw_matrix(font, dice)
-	_draw_risk(font)
 
 func _draw_matrix(font: Font, dice: Array) -> void:
 	var u := unit_px
@@ -129,32 +131,33 @@ func _draw_matrix(font: Font, dice: Array) -> void:
 			if count >= 2:
 				draw_string(font, Vector2(box.position.x, box.get_center().y + float(small) * 0.36),
 					str(count), HORIZONTAL_ALIGNMENT_CENTER, box.size.x, small, Color(0.04, 0.05, 0.1))
-	if not held.is_empty():
-		draw_string(font, Vector2(field.position.x, size.y - u * PAD_UNITS),
-			HELD_NOTE, HORIZONTAL_ALIGNMENT_LEFT, field.size.x, small, Color(HELD, 0.85))
 
+## Oben die Überschrift, darunter fünf Stufen, Wort und Prozent; ein langes Wort wird kleiner.
 func _draw_risk(font: Font) -> void:
 	var u := unit_px
 	var pad := u * PAD_UNITS
-	var x := size.x * MATRIX_SHARE + pad
-	var w := maxf(size.x - x - pad, 1.0)
-	var top := pad + u * TITLE_UNITS * 1.7
 	var small := maxi(7, int(u * SMALL_UNITS))
-	draw_string(font, Vector2(x, top + float(small)), RISK_CAPTION, HORIZONTAL_ALIGNMENT_LEFT, w, small, MUTED)
-	var bar_top := top + u * 3.1
-	var seg_gap := u * 0.5
-	var seg_w := (w - seg_gap * 4.0) / 5.0
+	var top := u * 0.9
+	draw_string(font, Vector2(pad, top + float(small) * 0.85), RISK_CAPTION,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, small, MUTED)
+	var mid := (top + float(small) * 1.2 + size.y - u * 0.6) * 0.5
+	var x := pad
+	var seg_w := u * 2.6
+	var seg_gap := u * 0.45
+	var seg_h := minf(u * SEG_UNITS, size.y - pad)
 	var lit := lit_steps()
 	for i in 5:
 		var seg := StyleBoxFlat.new()
 		seg.bg_color = STEP_COLORS[i] if i < lit else STEP_OFF
 		seg.set_corner_radius_all(int(u * 0.3))
-		draw_style_box(seg, Rect2(x + float(i) * (seg_w + seg_gap), bar_top, seg_w, u * 2.4))
+		draw_style_box(seg, Rect2(x + float(i) * (seg_w + seg_gap), mid - seg_h * 0.5, seg_w, seg_h))
+	x += seg_w * 5.0 + seg_gap * 4.0 + u * 1.2
 	var risk := float(_state.get("risk", -1.0))
 	var noted := String(_state.get("note", "")) != ""
+	var pct := "" if risk < 0.0 or noted else percent_text(risk, bool(_state.get("exact", false)))
+	var pct_w := font.get_string_size(pct, HORIZONTAL_ALIGNMENT_LEFT, -1, small).x + u if pct != "" else 0.0
+	var w := maxf(size.x - pad - x, 1.0)
 	var word_px := maxi(9, int(u * WORD_UNITS))
-	# Wort samt Prozent bleibt in der Spalte: ein langes Wort wird kleiner.
-	var pct_w := font.get_string_size(percent_text(maxf(risk, 0.0), bool(_state.get("exact", false))), HORIZONTAL_ALIGNMENT_LEFT, -1, small).x + u
 	while word_px > 9 and font.get_string_size(risk_text(), HORIZONTAL_ALIGNMENT_LEFT, -1, word_px).x + pct_w > w:
 		word_px -= 1
 	var word_color: Color = INK
@@ -162,17 +165,8 @@ func _draw_risk(font: Font) -> void:
 		word_color = STEP_COLORS[0]
 	elif risk > 0.0:
 		word_color = STEP_COLORS[RerollOdds.risk_step(risk)]
-	var base := bar_top + u * 2.4 + float(word_px) * 1.15
+	var base := mid + float(word_px) * 0.36
 	draw_string(font, Vector2(x, base), risk_text(), HORIZONTAL_ALIGNMENT_LEFT, w, word_px, word_color)
-	if risk >= 0.0 and not noted:
+	if pct != "":
 		var word_w := font.get_string_size(risk_text(), HORIZONTAL_ALIGNMENT_LEFT, -1, word_px).x
-		draw_string(font, Vector2(x + word_w + u, base),
-			percent_text(risk, bool(_state.get("exact", false))),
-			HORIZONTAL_ALIGNMENT_LEFT, -1, small, MUTED)
-	var outs: Array = _state.get("outs", [])
-	var line := base + float(small) * 1.6
-	for i in mini(outs.size(), MAX_OUTS):
-		var out: Dictionary = outs[i]
-		draw_string(font, Vector2(x, line + float(i) * float(small) * 1.35),
-			"%s %s" % [String(out["label"]), percent_text(float(out["chance"]), true)],
-			HORIZONTAL_ALIGNMENT_LEFT, w, small, STEP_COLORS[0])
+		draw_string(font, Vector2(x + word_w + u, base), pct, HORIZONTAL_ALIGNMENT_LEFT, -1, small, MUTED)

@@ -535,13 +535,11 @@ var shop_pack_cells: Dictionary = {}
 ## Identität des Pakets je Platz: eine neue Doppelseite bringt neue Körper.
 var _shop_pack_keys: Dictionary = {}
 var _shop_pack_gen := 0
-## Die Körper, die gerade HINAUSFAHREN: sie gehören keinem Platz mehr. Der
-## Band-Schritt gibt sie frei - und jeder Abbruch (_settle_shop_pack_shaft).
-var _shop_pack_leaving: Array[DataCellView] = []
-## Je Platz SEINE Sektion der Hebebühne (Index = Platz).
-var shop_pack_shafts: Array[LiftShaftView] = []
-## Die sechs Plätze starten überlappend, je Platz um diesen Versatz später.
+## Die sechs Plätze wechseln überlappend, je Platz um diesen Versatz später.
 const SHOP_PACK_STAGGER := 0.05
+## Das GERÄT je Paket-Platz (Platz -> ShopPlaceBody): Kragen, Kopfteil mit Schirm,
+## Rolltor. Es steht fest; die Ware wechselt unter dem geschlossenen Tor.
+var shop_place_bodies: Dictionary = {}
 ## Die VERTIEFUNG je Paket-Platz: die Mulde des Magazins in der Tischfläche.
 var _shop_pack_recesses: Array[CardRecessView] = []
 ## Wie schnell ein Paket nach einer Fahrt in seine Mulde sinkt.
@@ -4398,68 +4396,110 @@ func _sync_shop_packs() -> void:
 		return
 	_write_shop_packs()
 
-## Der EINE idempotente Schreiber: was steht, bleibt derselbe Körper; was fehlt,
-## STEIGT aus seinem Platz; was verkauft ist, sinkt ganz in den Tisch. Im Grad
-## GRADE_RISE fährt die GANZE Fläche als Block die Hebebühne - auch, was schon
-## steht, denn das Aufdecken ist der Auftritt der ganzen Zone.
+## Der EINE idempotente Schreiber der Paket-Fläche. Jeder Platz ist ein festes Gerät
+## (ShopPlaceBody): steht die Seite, liegt die Ware hart; wechselt sie (Auftritt,
+## Blättern), schließt je Platz das ROLLTOR, darunter wird nachgefüllt, und es öffnet
+## mit dem neuen Angebot - im Tisch öffnet sich nichts.
 func _write_shop_packs(grade := ShopController.GRADE_STAND, swap := false) -> void:
 	if charm_shop == null or not is_instance_valid(charm_shop) or table_screen == null:
 		return
 	if _vitrine_leaving:
-		return  # die Maschine schluckt: der Abgleich stellt nichts nach
+		return  # die Tore schließen: der Abgleich stellt nichts nach
 	# Eine eben gebaute Fläche hat noch kein Rechteck: gemessen wird, WENN ES
 	# SOWEIT IST - sonst lägen alle Anker aufeinander.
 	if not charm_shop.places_laid_out():
 		_write_shop_packs_when_laid(grade, swap)  # nicht erwartet
 		return
-	# Jeder Schreiber räumt zuerst: Loch zu, Abgangsware frei. NACH dem Räumen darf
-	# die stehende Ware hinausfahren - sonst gäbe der Aufräum-Pfad sie gleich frei.
 	_settle_shop_pack_shaft()
-	var outgoing: Array = []
-	if swap:
-		outgoing = _detach_shop_packs()
-	var stock := charm_shop.place_stock()
-	var anchors := charm_shop.place_anchors()
-	var show := _shop_packs_visible()
-	var wanted: Dictionary = {}
-	for i in mini(stock.size(), anchors.size()):
-		var pack: Resource = stock[i]
-		if pack != null:
-			wanted[i] = pack
-	var rising := grade == ShopController.GRADE_RISE
-	# Verkauft: die SEKTION des Platzes fährt ihren eigenen Zyklus - es sei denn, in
-	# diesem Zug fährt schon die ganze Fläche.
-	var section := not (rising or swap)
-	for seat: int in shop_pack_cells.keys():
-		var kept: Resource = wanted.get(seat)
-		if kept == null or int(_shop_pack_keys.get(seat, 0)) != kept.get_instance_id():
-			_take_shop_pack(seat, anchors, section)
-	# Steigt die Fläche, fährt jeder Platz seine Sektion - gesammelt wird zuerst.
-	var lift: Array = []
-	for seat: int in wanted.keys():
-		var pack: Resource = wanted[seat]
-		var target := _data_cell_seat(anchors[seat])
-		var rest := _shop_pack_rest(target)
-		var cell: DataCellView = shop_pack_cells.get(seat)
-		if cell == null or not is_instance_valid(cell):
-			cell = _spawn_shop_pack(pack, target)
-			shop_pack_cells[seat] = cell
-			_shop_pack_keys[seat] = pack.get_instance_id()
-			cell.visible = show
-			if rising:
-				_lay_shop_pack(cell, target)
-				lift.append({"cell": cell, "target": target, "seat": seat})
-			else:
-				_lay_shop_pack(cell, rest)
-				cell.materialize()
+	_write_shop_places(_shop_packs_visible())
+	var restock := swap or grade == ShopController.GRADE_RISE
+	for seat in charm_shop.place_count():
+		var body: ShopPlaceBody = shop_place_bodies.get(seat)
+		if body == null:
+			_restock_shop_seat(seat, true)
 			continue
-		if rising:
-			_lay_shop_pack(cell, target)
-			lift.append({"cell": cell, "target": target, "seat": seat})
-		elif not cell.busy():
-			_lay_shop_pack(cell, rest)
-		cell.visible = show
-	_run_shop_pack_machine(lift if rising else [], outgoing)
+		# Verkaufte Sonder-Karte: das Tor deckt sie, bevor sie geht.
+		var leaving := not restock and _shop_seat_stale(seat) and shop_pack_cells.has(seat)
+		if restock or leaving:
+			body.restock(SHOP_PACK_STAGGER * float(seat) if restock else 0.0,
+				_restock_shop_seat.bind(seat, false))
+		else:
+			_restock_shop_seat(seat, true)
+
+## Liegt auf dem Platz noch ein anderes Paket als das der Seite?
+func _shop_seat_stale(seat: int) -> bool:
+	var wanted: Resource = charm_shop.place_stock()[seat] if seat < charm_shop.place_count() else null
+	var cell: DataCellView = shop_pack_cells.get(seat)
+	if cell == null or not is_instance_valid(cell):
+		return wanted != null
+	return wanted == null or int(_shop_pack_keys.get(seat, 0)) != wanted.get_instance_id()
+
+## Ein Platz bekommt die Ware der Seite: das alte Paket ist fort, das neue liegt in der
+## Mulde, das Schild nennt es. hard = ohne Materialisieren (unter dem Tor sieht es keiner).
+func _restock_shop_seat(seat: int, visible_now: bool) -> void:
+	if charm_shop == null or not is_instance_valid(charm_shop) or table_screen == null:
+		return
+	var anchors := charm_shop.place_anchors()
+	var stock := charm_shop.place_stock()
+	if seat >= anchors.size():
+		return
+	var wanted: Resource = stock[seat] if seat < stock.size() else null
+	if _shop_seat_stale(seat):
+		var old: DataCellView = shop_pack_cells.get(seat)
+		shop_pack_cells.erase(seat)
+		_shop_pack_keys.erase(seat)
+		if old != null and is_instance_valid(old):
+			_free_data_cell(old)
+	if wanted != null and not shop_pack_cells.has(seat):
+		var target := _data_cell_seat(anchors[seat])
+		var cell := _spawn_shop_pack(wanted, target)
+		shop_pack_cells[seat] = cell
+		_shop_pack_keys[seat] = wanted.get_instance_id()
+		cell.visible = _shop_packs_visible()
+		_lay_shop_pack(cell, _shop_pack_rest(target))
+		if visible_now:
+			cell.materialize()
+	var body: ShopPlaceBody = shop_place_bodies.get(seat)
+	if body != null and is_instance_valid(body):
+		body.show_sign(charm_shop.place_sign(seat))
+
+## Die Geräte der Plätze: je ausgelegtem Platz eines, es bleibt über Seiten und Besuche
+## stehen und zieht nur nach, wenn sich der Grundriß ändert.
+func _write_shop_places(show: bool) -> void:
+	for seat in charm_shop.place_count():
+		var frame := _shop_place_frame(seat)
+		var body: ShopPlaceBody = shop_place_bodies.get(seat)
+		if frame.is_empty():
+			continue
+		if body == null or not is_instance_valid(body):
+			body = ShopPlaceBody.new()
+			body.name = "ShopPlace%d" % seat
+			add_child(body)
+			body.setup(frame["size"], frame["pad"])
+			body.shut_to(1.0, 0.0)  # ein neues Gerät steht zu, bis es bestückt ist
+			shop_place_bodies[seat] = body
+		elif body.plate != frame["size"]:
+			body.setup(frame["size"], frame["pad"])
+		body.global_position = frame["seat"]
+		body.visible = show
+
+## Grundriß eines Platzes in Welt: Mitte auf dem Tisch, Größe (Bild-oben, Bild-rechts)
+## und die Mulde relativ dazu. Leer = noch nicht ausgelegt.
+func _shop_place_frame(seat: int) -> Dictionary:
+	var plates := charm_shop.place_plate_rects()
+	var pads := charm_shop.place_rects()
+	if table_screen == null or seat >= plates.size() or seat >= pads.size():
+		return {}
+	var plate: Rect2 = plates[seat]
+	var pad: Rect2 = pads[seat]
+	if plate.size.x <= 0.0 or pad.size.x <= 0.0:
+		return {}
+	var origin := table_screen.pixel_to_world(plate.get_center())
+	var per_px := absf(table_screen.pixel_to_world(plate.get_center() + Vector2(1, 0)).z - origin.z)
+	var offset := (pad.get_center() - plate.get_center()) * per_px
+	return {"seat": origin, "size": Vector2(plate.size.y, plate.size.x) * per_px,
+		"pad": Rect2(Vector2(-offset.y, offset.x) - Vector2(pad.size.y, pad.size.x) * per_px * 0.5,
+			Vector2(pad.size.y, pad.size.x) * per_px)}
 
 ## Nachgesetzt, sobald die Fläche ausgelegt ist - Generations- und Lauf-Marke wie
 ## überall: ein neuerer Abgleich entwertet den wartenden.
@@ -4499,162 +4539,40 @@ func _spawn_shop_pack(ware: Resource, at: Vector3) -> DataCellView:
 	cell.set_count(maxi(pack.count, 1))
 	return cell
 
-## Die HEBEBÜHNE der Fläche: JEDER Platz fährt seine EIGENE Sektion, alle sechs
-## überlappend, je Platz um SHOP_PACK_STAGGER versetzt. Jede Reihe WENDET zu ihrer
-## freien Seite (LiftShaftView.run_turn): die obere nach hinten, die untere nach vorn -
-## so wartet und geht keine Ware zwischen den Reihen, unter dem Loch der anderen.
-func _run_shop_pack_machine(entries: Array, outgoing: Array) -> void:
-	var jobs: Dictionary = {}  # Platz -> {"in": entry, "out": entry}
-	for entry: Dictionary in entries:
-		var seat := int(entry["seat"])
-		if not jobs.has(seat):
-			jobs[seat] = {}
-		jobs[seat]["in"] = entry
-	for entry: Dictionary in outgoing:
-		var seat := int(entry["seat"])
-		if not jobs.has(seat):
-			jobs[seat] = {}
-		jobs[seat]["out"] = entry
-	var rects: Array[Rect2] = []
-	if charm_shop != null and is_instance_valid(charm_shop):
-		rects = charm_shop.place_rects()
-	for seat: int in jobs:
-		_run_shop_pack_place(seat, jobs[seat], rects, SHOP_PACK_STAGGER * float(seat))
-
-## Die freie Seite eines Platzes: die obere Reihe wendet nach hinten, die untere nach vorn.
-static func _shop_pack_side(seat: int) -> float:
-	return 1.0 if ShopController.row_of(seat) == 0 else -1.0
-
-## EIN Platz fährt seine Wende. Ohne Spur liegt die neue Ware hart auf ihrem Platz.
-func _run_shop_pack_place(seat: int, job: Dictionary, rects: Array[Rect2],
-		delay: float) -> void:
-	var old_bodies: Array = []
-	var old_seats: Array = []
-	if job.has("out"):
-		old_bodies.append(job["out"]["cell"])
-		old_seats.append(job["out"]["target"])
-	var bodies: Array = []
-	var seats: Array = []
-	if job.has("in"):
-		bodies.append(job["in"]["cell"])
-		seats.append(job["in"]["target"])
-	var shaft: LiftShaftView = null
-	if table_screen != null and seat < rects.size():
-		shaft = _shop_pack_shaft_on(seat, rects[seat])
-	var tween: Tween = null
-	if shaft != null:
-		tween = shaft.run_turn(_shop_pack_side(seat), old_bodies, old_seats, bodies, seats,
-			delay, _release_shop_pack_bodies.bind(old_bodies))
-	if tween == null:
-		_release_shop_pack_bodies(old_bodies)
-		for i in bodies.size():
-			if is_instance_valid(bodies[i]):
-				(bodies[i] as DataCellView).lie_on_glass(seats[i])
-		return
-	tween.tween_callback(func() -> void:
-		for cell: DataCellView in bodies:
-			if is_instance_valid(cell):
-				cell.flare())
-
-## Die Sektion EINES Platzes, auf sein gemeldetes Display-Rechteck gestellt (null =
-## keine Spur). Auftritt, Umschlag, Abgang und Kauf teilen sie - und ihr Loch.
-func _shop_pack_shaft_on(seat: int, field: Rect2) -> LiftShaftView:
-	if table_screen == null or seat < 0 or seat >= TableScreen.SHOP_PACK_PITS.size() \
-			or field.size.x <= 0.0 or field.size.y <= 0.0:
-		return null
-	var a := table_screen.pixel_to_world(field.position)
-	var b := table_screen.pixel_to_world(field.end)
-	while shop_pack_shafts.size() <= seat:
-		shop_pack_shafts.append(null)
-	var shaft: LiftShaftView = shop_pack_shafts[seat]
-	if shaft == null or not is_instance_valid(shaft):
-		shaft = LiftShaftView.new("ShopPackShaft%d" % seat)
-		add_child(shaft)
-		shop_pack_shafts[seat] = shaft
-		var pit: int = TableScreen.SHOP_PACK_PITS[seat]
-		shaft.opened.connect(func(at: Vector3, hole: Vector2) -> void:
-			table_screen.set_lift_pit(pit, at, hole))
-		shaft.closed.connect(func() -> void: table_screen.clear_pit(pit))
-	shaft.deck_skin = table_screen.display_skin()
-	shaft.order_skin(PIT_SKIN)
-	shaft.setup(table_screen.pixel_to_world(field.get_center()),
-		Vector2(absf(a.x - b.x), absf(a.z - b.z)) * 0.5, LiftShaftView.standard_depth())
-	return shaft
-
-## Fährt gerade irgendeine Sektion?
+## Wechselt gerade irgendein Platz unter seinem Tor?
 func _shop_packs_riding() -> bool:
-	for shaft in shop_pack_shafts:
-		if shaft != null and is_instance_valid(shaft) and shaft.riding():
+	for seat: int in shop_place_bodies:
+		var body: ShopPlaceBody = shop_place_bodies[seat]
+		if is_instance_valid(body) and (body.held or body.riding()):
 			return true
 	return false
 
-## Der Abbruch der Maschine: jede Sektion bündig, jedes Loch zu - und was hinausfuhr,
-## ist frei. Der EINE Aufräum-Pfad.
+## Der Abbruch: jeder schwebende Wechsel läuft nach, jedes Tor steht. Der EINE Aufräum-Pfad.
 func _settle_shop_pack_shaft() -> void:
-	for shaft in shop_pack_shafts:
-		if shaft != null and is_instance_valid(shaft):
-			shaft.settle_hard()
-	_release_shop_pack_bodies(_shop_pack_leaving.duplicate())
+	for seat: int in shop_place_bodies:
+		var body: ShopPlaceBody = shop_place_bodies[seat]
+		if is_instance_valid(body):
+			body.settle_hard()
 
-## Die stehende Ware verläßt ihre Plätze: ihre Körper fahren nur noch hinaus, der
-## Abgleich findet sie nicht mehr. Freigegeben am Ende des Band-Schritts - oder bei
-## jedem Abbruch.
-func _detach_shop_packs() -> Array:
-	var out: Array = []
-	var anchors := charm_shop.place_anchors()
-	for seat: int in shop_pack_cells:
-		var cell: DataCellView = shop_pack_cells[seat]
-		if cell == null or not is_instance_valid(cell) or seat >= anchors.size():
-			continue
-		cell.set_hovered(false)  # der Griff sitzt am Körper, nicht am Ort
-		out.append({"cell": cell, "target": _data_cell_seat(anchors[seat]), "seat": seat})
-		_shop_pack_leaving.append(cell)
-	shop_pack_cells.clear()
-	_shop_pack_keys.clear()
-	return out
-
-func _release_shop_pack_bodies(bodies: Array) -> void:
-	for cell: DataCellView in bodies:
-		_shop_pack_leaving.erase(cell)
-		_free_data_cell(cell)
-
-## Der ABGANG der Fläche (Laden zu): dieselbe Maschine, Platte leer herauf.
+## Der ABGANG der Fläche (Laden zu): jedes Tor schließt über seiner Ware, die Ware ist
+## danach fort - der nächste Auftritt bestückt neu.
 func _exit_shop_packs() -> float:
-	if shop_pack_cells.is_empty():
+	if shop_place_bodies.is_empty():
 		return 0.0
 	_shop_pack_gen += 1  # ein schwebender Abgleich stellt nichts mehr nach
 	_settle_shop_pack_shaft()
-	var outgoing := _detach_shop_packs()
-	_run_shop_pack_machine([], outgoing)
-	return SHOP_PACK_STAGGER * float(GameRun.SHOP_PACK_PLACES - 1) \
-		+ LiftShaftView.turn_cycle_time(false)
+	for seat: int in shop_place_bodies:
+		var body: ShopPlaceBody = shop_place_bodies[seat]
+		if is_instance_valid(body):
+			body.restock(SHOP_PACK_STAGGER * float(seat), _clear_shop_seat.bind(seat), false)
+	return SHOP_PACK_STAGGER * float(GameRun.SHOP_PACK_PLACES - 1) + ShopPlaceBody.SHUT_TIME
 
-## Verkauft: die SEKTION unter dem Platz fährt ihren Zyklus - sie senkt sich MIT dem
-## Stück, das durch die HINTERE Öffnung abfährt, die leere Sektion hebt sich bündig
-## und das Loch ist zu. section = false heißt: die Fläche fährt in diesem Zug ohnehin,
-## das Stück ist schlicht fort. Meldet, ob wirklich eine Sektion losgefahren ist.
-func _take_shop_pack(seat: int, anchors: Array[Vector2], section: bool) -> bool:
+func _clear_shop_seat(seat: int) -> void:
 	var cell: DataCellView = shop_pack_cells.get(seat)
 	shop_pack_cells.erase(seat)
 	_shop_pack_keys.erase(seat)
-	if cell == null or not is_instance_valid(cell):
-		return false
-	var rects := charm_shop.place_rects()
-	var shaft: LiftShaftView = null
-	if section and seat < rects.size():
-		shaft = _shop_pack_shaft_on(seat, rects[seat])
-	if shaft == null or seat >= anchors.size():
+	if cell != null and is_instance_valid(cell):
 		_free_data_cell(cell)
-		return false
-	cell.set_hovered(false)  # der Griff sitzt am Körper, nicht am Ort
-	var target := _data_cell_seat(anchors[seat])
-	cell.lie_on_glass(target)
-	_shop_pack_leaving.append(cell)
-	if shaft.run_turn(_shop_pack_side(seat), [cell], [target], [], [], 0.0,
-			_release_shop_pack_bodies.bind([cell])) == null:
-		_release_shop_pack_bodies([cell])
-		return false
-	return true
 
 ## Die Körper der Ladenseite stehen nur, solange sie wirklich zu sehen ist - derselbe
 ## Entscheider wie der Vorhang. Die SCHLUCK-ZEREMONIE hält sie sichtbar, bis sie
@@ -4671,6 +4589,14 @@ func _sync_shop_pack_visibility() -> void:
 		var cell: DataCellView = shop_pack_cells[seat]
 		if cell != null and is_instance_valid(cell) and cell.visible != show:
 			cell.visible = show
+	# Das Schild liest je Bild den Stand: Preis, Kaufkraft, verkauft - nicht mitten im Wechsel.
+	for seat: int in shop_place_bodies:
+		var body: ShopPlaceBody = shop_place_bodies[seat]
+		if not is_instance_valid(body):
+			continue
+		body.visible = show
+		if show and not body.held and not _vitrine_leaving:
+			body.show_sign(charm_shop.place_sign(seat))
 	_sync_shop_pack_recesses(show)
 
 ## Der Ruheplatz eines Pakets in seiner Mulde: die Oberkante der Karte bündig mit der
@@ -4690,8 +4616,8 @@ func _sync_shop_pack_recesses(show: bool) -> void:
 		for i in anchors.size():
 			slots.append({"point": _data_cell_seat(anchors[i]),
 				"pack": stock[i] if i < stock.size() else null})
-	_sync_recess_row(_shop_pack_recesses, TableScreen.SHOP_BAY_PITS, slots,
-		TableScreen.SHOP_PACK_PITS)
+	var no_shafts: Array[int] = []
+	_sync_recess_row(_shop_pack_recesses, TableScreen.SHOP_BAY_PITS, slots, no_shafts)
 	if _shop_packs_riding():
 		return
 	for i in slots.size():
@@ -4783,7 +4709,10 @@ func _drop_shop_packs() -> void:
 		_free_data_cell(shop_pack_cells[seat])
 	shop_pack_cells.clear()
 	_shop_pack_keys.clear()
-	_settle_shop_pack_shaft()  # auch, was noch hinausfuhr, gehört dem alten Laden
+	for seat: int in shop_place_bodies:
+		if is_instance_valid(shop_place_bodies[seat]):
+			shop_place_bodies[seat].queue_free()
+	shop_place_bodies.clear()
 	if table_screen != null:
 		for pit: int in TableScreen.SHOP_BAY_PITS:
 			table_screen.clear_pit(pit)
@@ -10820,7 +10749,10 @@ func _block_shown_row() -> int:
 
 ## Die sechs Würfel des Blocks einer Reihe in Sitz-Reihenfolge; null = leerer Sitz (Labor).
 func _block_dice_of_row(row: int) -> Array:
-	var block := _block_of_row(row) if row >= 0 else -1
+	return _block_dice(_block_of_row(row) if row >= 0 else -1)
+
+## Die sechs Sitze eines Blocks (null = leer oder im Labor).
+func _block_dice(block: int) -> Array:
 	if block < 0 or run == null:
 		return []
 	var out: Array = []
@@ -12383,10 +12315,7 @@ func _sync_pit_beckon(delta: float) -> void:
 	if awaits_move:
 		pass
 	elif is_pit_focused:
-		# An der Grube nennt der Knopf schon „Würfeln“: das Schild sagt, was er tut.
-		var first := round_block_sizes[0] if not round_block_sizes.is_empty() else GameRun.BLOCK_SIZE
-		table_screen.set_pit_beckon(_pit_beckon_share, breath,
-			"„Würfeln“ wirft Block 1 – %d Würfel" % first, PIT_READY_TITLE)
+		table_screen.set_pit_beckon(_pit_beckon_share, breath, "", PIT_READY_TITLE)
 		dice_pit.set_beckon(_pit_beckon_share, breath, CasinoStyle.GREEN)
 		return
 	if awaits_move:
@@ -12454,7 +12383,11 @@ func _write_workshop_info(workshop: WorkshopView, pixel: Vector2) -> void:
 		and (_dice_choice_shown() or _block_view_row >= 0)
 	workshop.hover_die = null if in_opening else pool_die
 	if pack_choice_view != null:
-		pack_choice_view.set_pool_die(pool_die if in_opening else null)
+		var shown := pool_die if in_opening else null
+		var index := run.owned_pool.find(shown) if shown != null and run != null else -1
+		pack_choice_view.held_option = _assign_press if _assign_dragging else -1
+		pack_choice_view.set_pool_die(shown, index,
+			_block_dice(GameRun.block_of(index)) if index >= 0 else [])
 	if info == null or not is_instance_valid(info):
 		return
 	var data := _workshop_info_data(workshop, pixel)
@@ -12766,7 +12699,9 @@ func _pit_hand_text() -> String:
 	if run == null or round_block_sizes.is_empty():
 		return ""
 	var total := mini(round_block_sizes.size(), run.max_hands_this_round())
-	var current := next_block if has_rolled_current_hand else next_block + 1
+	# Der Wurf zählt den Block schon beim Abflug weiter, „gewürfelt“ steht erst bei der Landung.
+	var thrown := has_rolled_current_hand or phase == Phase.SHELL_ANIMATING or phase == Phase.ROLLING
+	var current := next_block if thrown else next_block + 1
 	return "HAND %d / %d" % [clampi(current, 1, total), total]
 
 ## Nachglüh-Silhouetten des Fumbles: je liegendem Würfel sein Umriss an der
@@ -12829,48 +12764,39 @@ func _update_selection_glows() -> void:
 		elif _select_glows.has(i):
 			_select_glows[i].queue_free()
 			_select_glows.erase(i)
-		var held := want and not log_open and dice.roots[i].visible and dice.selected[i]
-		_sync_hold_tag(i, held, glow_side)
+	_sync_reroll_marks(want and not log_open, glow_side)
 
-## Die Marke GEHALTEN unter einem ausgewählten Würfel: ein Neuwurf läßt ihn liegen.
-const HOLD_TAG_TEXT := "GEHALTEN"
-const HOLD_TAG_SHORT := "HALT"
-const HOLD_TAG_FONT_SHARE := 0.26
-## Eine Marke ist höchstens so breit wie ihr Würfel - liegen zwei dicht, stoßen sie sonst zusammen.
-const HOLD_TAG_MIN_SHARE := 0.2
-var _hold_tags := {}
+## Fährt der Zeiger über „Neuwurf“, leuchten die Würfel, die er werfen würde, in seiner Risikofarbe.
+const REROLL_MARK_PULSE := 3.0
+const REROLL_MARK_ALPHA := 0.42
+const REROLL_MARK_BREATH := 0.12
+var _reroll_marks := {}
 
-## Text und Grad der Marke: das ganze Wort, wenn es in Würfelbreite lesbar bleibt, sonst kurz.
-func _hold_tag_fit(glow_side: float) -> Array:
-	var room := glow_side / SCORE_GLOW_SIZE_FACTOR
-	var font := ThemeDB.fallback_font
-	for text: String in [HOLD_TAG_TEXT, HOLD_TAG_SHORT]:
-		var size := glow_side * HOLD_TAG_FONT_SHARE
-		var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, int(size)).x
-		if width > room:
-			size *= room / width
-		if size >= glow_side * HOLD_TAG_MIN_SHARE or text == HOLD_TAG_SHORT:
-			return [text, size]
-	return [HOLD_TAG_SHORT, glow_side * HOLD_TAG_MIN_SHARE]
-
-func _sync_hold_tag(i: int, held: bool, glow_side: float) -> void:
-	if not held:
-		if _hold_tags.has(i):
-			_hold_tags[i].queue_free()
-			_hold_tags.erase(i)
-		return
-	var tag: Label = _hold_tags.get(i)
-	if tag == null:
-		var fit := _hold_tag_fit(glow_side)
-		tag = CasinoStyle.label(fit[0], fit[1], RerollPanelView.HELD, HORIZONTAL_ALIGNMENT_CENTER)
-		tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		tag.add_theme_color_override("font_outline_color", CasinoStyle.SHADOW)
-		tag.add_theme_constant_override("outline_size", int(glow_side * 0.03))
-		table_screen.add_child(tag)
-		_hold_tags[i] = tag
-	tag.reset_size()
-	var center := table_screen.world_to_pixel(dice.bodies[i].global_position)
-	tag.position = center + Vector2(-tag.size.x * 0.5, glow_side * 0.42)
+func _sync_reroll_marks(want: bool, glow_side: float) -> void:
+	var button := table_screen.roll_action_button
+	# Gemessen am Zeiger selbst: is_hovered() hört kein Verlassen, wenn die Maus dabei die Anzeige verläßt.
+	var hovering := want and has_rolled_current_hand and button != null \
+		and button.is_visible_in_tree() and not button.disabled \
+		and button.get_global_rect().has_point(_screen_pixel(get_viewport().get_mouse_position()))
+	var slots: Array[int] = []
+	if hovering:
+		slots = _reroll_slots()
+	var color := CasinoStyle.BLUE
+	if _reroll_odds != null and _reroll_odds.done():
+		color = RerollPanelView.STEP_COLORS[RerollOdds.risk_step(_reroll_odds.risk())]
+	var pulse := REROLL_MARK_ALPHA + REROLL_MARK_BREATH * sin(Time.get_ticks_msec() * 0.001 * REROLL_MARK_PULSE)
+	for i: int in _reroll_marks.keys():
+		if not slots.has(i):
+			_reroll_marks[i].queue_free()
+			_reroll_marks.erase(i)
+	for i in slots:
+		var center := table_screen.world_to_pixel(dice.bodies[i].global_position)
+		if not _reroll_marks.has(i):
+			_reroll_marks[i] = table_screen.spawn_glow(center, glow_side, pulse, color)
+		var g: Control = _reroll_marks[i]
+		g.position = center - g.size / 2.0
+		g.modulate.a = pulse
+		TableScreen.set_glow_color(g, color)
 
 ## Mausdruck auf der Energie-Hülle: das Drücken WIRFT bereits (dieselben
 ## Vorbedingungen wie der Würfeln-Knopf, die Funktion prüft sie selbst). Bleibt
@@ -15129,15 +15055,13 @@ func _pit_options() -> Array[Dictionary]:
 		option["participating"] = real
 	return options
 
-## Der EINE Abgleich der Ansage: je Chip, ob seine Kombination liegt (samt Punkten), gewählt
-## ist oder höher steht - und die Zeile, was ein Neuwurf schlagen muß.
+## Der EINE Abgleich der Ansage: je Chip, ob seine Kombination liegt (samt Punkten) oder gewählt
+## ist - und die Zeile, was ein Neuwurf schlagen muß.
 func _sync_combo_options() -> void:
 	_pit_option_cache = _pit_options()
-	var best_rank := DiceScoring.HAND_PRIORITY.size()
 	var by_key := {}
 	for option in _pit_option_cache:
 		by_key[option["key"]] = option
-		best_rank = mini(best_rank, int(option["rank"]))
 	var live := has_rolled_current_hand and phase == Phase.IDLE and not log_open
 	_combo_options_live = live
 	for key: String in combo_chips:
@@ -15145,10 +15069,6 @@ func _sync_combo_options() -> void:
 		if by_key.has(key):
 			var state := ComboChipView.Option.BEST if key == highlighted_combo_key 				else ComboChipView.Option.POSSIBLE
 			chip.set_option(state, int(by_key[key]["score"]))
-		elif live and DiceScoring.hand_rank(key) < best_rank:
-			chip.set_option(ComboChipView.Option.HIGHER)
-		elif live:
-			chip.set_option(ComboChipView.Option.IMPOSSIBLE)
 		else:
 			chip.set_option(ComboChipView.Option.OFF)
 	_pit_rule_text = ""
@@ -15188,15 +15108,10 @@ func _sync_reroll_panel() -> void:
 	for i in dice.count():
 		if dice.roots[i].visible and dice.selected[i] and not held.has(FaceValue.digit(dice.values[i])):
 			held.append(FaceValue.digit(dice.values[i]))
-	var outs: Array = []
 	var done := _reroll_odds.done()
-	if done:
-		for out in _reroll_odds.outs():
-			outs.append({"label": DiceScoring.label_for(out["key"]), "chance": out["chance"]})
 	var anchored := run.charm_ids().has(Charm.ANCHOR) and rerolls_this_hand == 0
 	hub.set_reroll({"dice": rows, "held": held, "risk": _reroll_odds.risk() if done else -1.0,
-		"exact": _reroll_odds.exact(), "outs": outs,
-		"note": "Anker schützt" if anchored else ""})
+		"exact": _reroll_odds.exact(), "note": "Anker schützt" if anchored else ""})
 
 ## Die Neuwurf-Regel des liegenden Wurfs, gezeigt in der Grube unter den Knöpfen.
 var _pit_rule_text := ""

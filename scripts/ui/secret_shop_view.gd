@@ -199,6 +199,12 @@ func reroll_state(i: int) -> Dictionary:
 	return {"price": str(cost), "afford": run.energy >= cost}
 
 ## Die Auskunft eines Fachs für das INFO-DISPLAY ({} = keine Ware).
+## Die Kurzzeilen der Sonderposten: das Display wird aus der Ferne gelesen.
+const SHORT_LINES := {
+	Engraving.DOPING: "Material einer Seite wird stark",
+	Engraving.POINTER: "Kopiert eine Seite auf ihre Nachbarin",
+}
+
 func bay_info(i: int) -> Dictionary:
 	var offer := offer_at(i)
 	if offer.is_empty() or bool(offer[GameRun.OFFER_SOLD]):
@@ -210,20 +216,21 @@ func bay_info(i: int) -> Dictionary:
 		GameRun.KIND_DIE:
 			var die: DieDefinition = offer[GameRun.OFFER_ITEM]
 			var essence := Essence.by_id(die.essence_id)
-			data["body"] = "%s\n%s" % [essence.short, essence.description]
+			data["body"] = essence.short
 			data["net"] = die
 		GameRun.KIND_PART:
 			data["body"] = (offer[GameRun.OFFER_ITEM] as ComboPart).description
 		GameRun.KIND_PROJECTOR:
-			data["body"] = "+1 Charm-Platz: ein weiterer Projektor an einem freien Port."
+			data["body"] = "+1 Charm-Platz"
 		GameRun.KIND_POWERBANK:
-			data["body"] = "Speicher +%d ⚡ - eine Batterie mehr im Rack." % GameRun.ENERGY_ROW
+			data["body"] = "+%d ⚡ Speicher" % GameRun.ENERGY_ROW
 		GameRun.KIND_CATALYST:
-			data["body"] = (offer[GameRun.OFFER_ITEM] as Pack).description
+			data["body"] = Pack.catalyst_effect((offer[GameRun.OFFER_ITEM] as Pack).catalyst_id)
 		_:
 			var card: Pack = offer[GameRun.OFFER_ITEM]
-			data["body"] = "%s\nAuf %d Seiten." % [card.fixed_engraving.description,
-				StampNet.filled_count(card.stamp_net)]
+			var engraving := card.fixed_engraving
+			data["body"] = "%s · %d Seiten" % [String(SHORT_LINES.get(engraving.id,
+				engraving.description)), StampNet.filled_count(card.stamp_net)]
 	return data
 
 ## Ob ein Platz an einem vollen Lager hängt (buy_secret_offer prüft dasselbe).

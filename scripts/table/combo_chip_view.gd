@@ -166,23 +166,9 @@ var _mult := 1
 var _spotlit := false
 var _spotlight_phase := 0.0
 var _throttled := false
-## Was die liegende Grube für diesen Chip bedeutet: liegt, ist gewählt, steht höher (ein Neuwurf hierher ist sicher).
-enum Option { OFF, POSSIBLE, BEST, HIGHER, IMPOSSIBLE }
-const OPTION_COLORS := {
-	Option.POSSIBLE: Color("#00ffff"),
-	Option.BEST: Color(1.0, 0.81, 0.07),
-	Option.HIGHER: Color(0.5, 1.0, 0.6),
-}
-const OPTION_ENERGY := 1.5
-## Liegt eine Kombination, steht ihre Punktzahl groß in der Wertungszeile, der feste
-## Grundwert klein und gedimmt davor; ein HÖHERER Chip glüht ganz grün, ein unmöglicher verblaßt.
-const LIVE_SCORE_HEIGHT := 6.2
-const STATIC_SHARE := 0.62
-const STATIC_ALPHA := 0.45
-const IMPOSSIBLE_ALPHA := 0.35
-const HIGHER_BODY_SHARE := 0.45
-const HIGHER_BODY_ENERGY := 0.35
-const HIGHER_SCREEN_ENERGY := 0.22
+## Was die liegende Grube für diesen Chip bedeutet: liegt oder ist gewählt. Die Anzeige zeigt es
+## nicht - sie nennt immer nur Grundwert und Mult; die gewählte Kombination leuchtet über ihre Hervorhebung.
+enum Option { OFF, POSSIBLE, BEST }
 var _option := Option.OFF
 var _option_score := 0
 ## Je Platz {part, dimmed, pin, empty_pin, holder, frame, tile, flash}.
@@ -460,31 +446,23 @@ func _layout_labels() -> void:
 	var avail_w := maxf(right - left, 0.01)
 	var gap := TEXT_GAP * _s
 
-	_state_label.text = "AUS" if _throttled else option_text()
-	_state_label.modulate = THROTTLE_COLOR if _throttled else OPTION_COLORS.get(_option, Color.WHITE)
+	_state_label.text = "AUS" if _throttled else ""
+	_state_label.modulate = THROTTLE_COLOR
 	_state_label.pixel_size = STATE_HEIGHT * _s / float(FONT_SIZE)
 	_points_label.text = str(_points)
 	_mult_label.text = "×%d" % _mult
-	var live := live_score() and not _throttled
-	var static_scale := STATIC_SHARE if live else 1.0
-	_points_label.pixel_size = SCORE_HEIGHT * static_scale * _s / float(FONT_SIZE)
+	_points_label.pixel_size = SCORE_HEIGHT * _s / float(FONT_SIZE)
 	_mult_label.pixel_size = _points_label.pixel_size
-	if live:
-		_state_label.pixel_size = LIVE_SCORE_HEIGHT * _s / float(FONT_SIZE)
-	var alpha := IMPOSSIBLE_ALPHA if _option == Option.IMPOSSIBLE and not _throttled else 1.0
-	var static_alpha := STATIC_ALPHA if live else alpha
-	_points_label.modulate = Color(POINTS_COLOR, static_alpha)
-	_mult_label.modulate = Color(MULT_COLOR, static_alpha)
-	_name_label.modulate = Color(OPTION_COLORS[Option.HIGHER] if _option == Option.HIGHER and not _throttled \
-		else NAME_COLOR, alpha)
+	_points_label.modulate = POINTS_COLOR
+	_mult_label.modulate = MULT_COLOR
+	_name_label.modulate = NAME_COLOR
 
 	var points_w := _text_width(_points_label)
 	var mult_w := _text_width(_mult_label)
 	var state_w := _text_width(_state_label)
-	var live_room := state_w + gap if live else 0.0
 	var needed := points_w + mult_w
-	if needed + gap + live_room > avail_w and needed > 0.0:
-		var shrink := maxf(avail_w - gap - live_room, 0.01) / needed
+	if needed + gap > avail_w and needed > 0.0:
+		var shrink := maxf(avail_w - gap, 0.01) / needed
 		for label in [_points_label, _mult_label]:
 			(label as Label3D).pixel_size *= shrink
 		points_w *= shrink
@@ -492,11 +470,7 @@ func _layout_labels() -> void:
 	var score_y := SCORE_LINE_Y * _s
 	_points_label.position = Vector3(left + points_w / 2.0, score_y, 0.0)
 	_mult_label.position = Vector3(left + points_w + gap + mult_w / 2.0, score_y, 0.0)
-	if live:
-		_state_label.position = Vector3(right - state_w / 2.0, score_y, 0.0)
-		state_w = 0.0  # die Namenszeile gehört dem Namen allein
-	else:
-		_state_label.position = Vector3(right - state_w / 2.0, NAME_LINE_Y * _s, 0.0)
+	_state_label.position = Vector3(right - state_w / 2.0, NAME_LINE_Y * _s, 0.0)
 
 	# Name über die volle Anzeige, nur bei Überlänge kleiner.
 	var name_ps := NAME_HEIGHT * _s / float(FONT_SIZE)
@@ -535,7 +509,7 @@ func set_throttled(on: bool) -> void:
 func throttled() -> bool:
 	return _throttled
 
-## Der EINE Schreiber der Ansage: Zustand und Punkte der liegenden Grube für diesen Chip.
+## Der EINE Schreiber der Ansage: Zustand der liegenden Grube für diesen Chip (still in der Anzeige).
 func set_option(state: Option, score := 0) -> void:
 	if _option == state and _option_score == score:
 		return
@@ -547,16 +521,8 @@ func set_option(state: Option, score := 0) -> void:
 func option() -> Option:
 	return _option
 
-## Die Marke oben rechts: die Punkte, die hier liegen; ein höherer Chip spricht nur durch sein Band.
-func option_text() -> String:
-	match _option:
-		Option.POSSIBLE, Option.BEST:
-			return str(_option_score)
-	return ""
-
-## Steht gerade eine liegende Punktzahl in der Wertungszeile?
-func live_score() -> bool:
-	return _option == Option.POSSIBLE or _option == Option.BEST
+func option_score() -> int:
+	return _option_score
 
 ## Rampenlicht an/aus: läuft nur, solange der Chip im Licht steht.
 func set_spotlight(on: bool) -> void:
@@ -589,9 +555,6 @@ func _apply_materials() -> void:
 	if _spotlit:
 		color = SPOTLIGHT_COLOR
 		energy = SPOTLIGHT_BASE + SPOTLIGHT_SWING * (0.5 + 0.5 * sin(_spotlight_phase))
-	if _option == Option.POSSIBLE or _option == Option.HIGHER:
-		color = OPTION_COLORS[_option]
-		energy = OPTION_ENERGY
 	if _throttled:  # Drossel schlägt alles - der Chip ist aus
 		color = THROTTLE_COLOR
 		energy = THROTTLE_ENERGY
@@ -599,21 +562,17 @@ func _apply_materials() -> void:
 	# (Kauf-Blitz), der Farbanteil bleibt aber gedeckelt.
 	var lit := clampf(glow, 0.0, 1.0)
 	var tint := color.lerp(HIGHLIGHT_COLOR, lit)
-	var higher := _option == Option.HIGHER and not _throttled
 	if _screen_material != null:
 		_screen_material.emission = color  # bewusst OHNE Gold-Anteil
 		_screen_material.emission_energy_multiplier = \
-			minf(energy * SCREEN_EMISSION_SHARE, SCREEN_EMISSION_MAX) + HIGHLIGHT_SCREEN_ENERGY * glow \
-			+ (HIGHER_SCREEN_ENERGY if higher else 0.0)
+			minf(energy * SCREEN_EMISSION_SHARE, SCREEN_EMISSION_MAX) + HIGHLIGHT_SCREEN_ENERGY * glow
 	if _display_material != null:
 		_display_material.emission = tint
 		_display_material.emission_energy_multiplier = \
 			energy * BAND_EMISSION_SHARE + HIGHLIGHT_BAND_ENERGY * glow
 	if _epoxy_material != null:
-		var body := EPOXY_ALBEDO.lerp(OPTION_COLORS[Option.HIGHER], HIGHER_BODY_SHARE) if higher else EPOXY_ALBEDO
-		_epoxy_material.emission = body.lerp(HIGHLIGHT_COLOR, lit)
-		_epoxy_material.emission_energy_multiplier = EPOXY_EMISSION + HIGHLIGHT_BODY_ENERGY * glow \
-			+ (HIGHER_BODY_ENERGY if higher else 0.0)
+		_epoxy_material.emission = EPOXY_ALBEDO.lerp(HIGHLIGHT_COLOR, lit)
+		_epoxy_material.emission_energy_multiplier = EPOXY_EMISSION + HIGHLIGHT_BODY_ENERGY * glow
 	if _pins_material != null:
 		_pins_material.emission = PIN_ALBEDO.lerp(HIGHLIGHT_COLOR, lit)
 		_pins_material.emission_energy_multiplier = PIN_EMISSION + HIGHLIGHT_PIN_ENERGY * glow

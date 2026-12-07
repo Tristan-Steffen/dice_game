@@ -9,23 +9,23 @@ extends Control
 ## Die Pixelgröße des Viewports: dasselbe Verhältnis wie das Display am Körper.
 const PIXELS := Vector2i(1600, 254)
 const PAD := 10.0
-const TITLE_PX := 34
-const BODY_STEPS := [26, 23, 20, 18, 16]
-const IDLE_PX := 46
+const TITLE_PX := 64
+const BODY_STEPS := [56, 50, 44, 38, 32, 26]
+const IDLE_PX := 84
 const VIOLET := Color(0.75, 0.35, 1.0)
 const BG := Color(0.012, 0.01, 0.03)
 ## Die Würfel-Karte ist so breit wie in der Werkstatt-Auskunft, gemessen an ihrer Höhe.
 const CARD_ASPECT := 3.0
 const NET_GAP := 18.0
-const HINT := "Zeiger auf eine Seite: ihre Auskunft"
-const HINT_PX := 22
+const HINT := "Zeiger auf eine Seite"
+const HINT_PX := 36
 const HINT_COLOR := Color(0.55, 0.58, 0.7)
 
 var _title: Label
 var _body: Label
 var _idle: Label
 var _idle_sub: Label
-const IDLE_SUB := "Zeiger auf ein Fach: seine Auskunft"
+const IDLE_SUB := "Zeiger auf ein Fach"
 var _hint: Label
 var _die_card: DieCardView
 var _face_card: FaceCardView
@@ -45,7 +45,7 @@ func _init() -> void:
 	_idle.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_idle.position = Vector2.ZERO
 	_idle.size = Vector2(size.x, size.y * 0.72)
-	_idle_sub = _label(HINT_PX + 6, HINT_COLOR)
+	_idle_sub = _label(HINT_PX + 4, HINT_COLOR)
 	_idle_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_idle_sub.position = Vector2(0.0, size.y * 0.58)
 	_idle_sub.size = Vector2(size.x, size.y * 0.3)

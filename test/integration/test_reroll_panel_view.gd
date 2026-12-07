@@ -53,3 +53,20 @@ func test_der_hub_tauscht_stand_gegen_auskunft() -> void:
 	hub.set_reroll({})
 	assert_false(hub.reroll_panel.visible)
 	assert_true(hub.round_hero.score_label.visible)
+
+func test_das_risiko_steht_unter_geld_und_energie() -> void:
+	var hub := HubView.new()
+	hub.size = Vector2(1068, 1200)
+	add_child_autofree(hub)
+	hub.layout()
+	await wait_frames(2)
+	var tier_before := hub.round_hero.tier_label.get_global_rect().position.y
+	hub.set_reroll({"dice": [{"label": "W1", "digits": [0, 1, 1, 1, 1, 1, 1, 0, 0, 0]}], "risk": 0.45})
+	assert_true(hub.reroll_risk.visible)
+	assert_true(hub.reroll_risk.risk_only)
+	assert_gte(hub.reroll_risk.get_global_rect().position.y, hub.header.get_global_rect().end.y - 1.0)
+	assert_gt(hub.round_hero.tier_label.get_global_rect().position.y, tier_before, "der Vertrag rückt hinab")
+	assert_gte(hub.round_hero.tier_label.get_global_rect().position.y, hub.reroll_risk.get_global_rect().end.y - 1.0)
+	hub.set_reroll({})
+	assert_false(hub.reroll_risk.visible)
+	assert_almost_eq(hub.round_hero.tier_label.get_global_rect().position.y, tier_before, 0.5)

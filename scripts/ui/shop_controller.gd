@@ -85,9 +85,9 @@ const VITRINE_FOOTER_UNITS := 4.0
 const PLATE_SIDE := 2.6
 const PLATE_TOP := 0.9
 const PLATE_BOTTOM := 1.2
-const PLATE_EDGE := 0.45
+## Hinter der Mulde: Scharnier und Lüftung des Bauteils (der Name steht auf seinem Schild).
+const HINGE_UNITS := 7.0
 ## Kleinster Grad, auf den ein langer Paketname schrumpft (u).
-const WARE_NAME_MIN := 1.5
 ## Schriftgrade der Fußzeile (u): Fertig spricht eine Spur lauter.
 const FOOT_FONT := 2.4
 const DONE_FONT := 2.8
@@ -111,8 +111,6 @@ var run: GameRun:
 			run.money_changed.disconnect(_on_run_money_changed)
 		if run != null and run.charms_changed.is_connected(_on_run_charms_changed):
 			run.charms_changed.disconnect(_on_run_charms_changed)
-		if run != null and run.packs_changed.is_connected(_on_run_packs_changed):
-			run.packs_changed.disconnect(_on_run_packs_changed)
 		if run != null and run.energy_changed.is_connected(_on_run_energy_changed):
 			run.energy_changed.disconnect(_on_run_energy_changed)
 		run = value
@@ -125,7 +123,6 @@ var run: GameRun:
 		if run != null:
 			run.money_changed.connect(_on_run_money_changed)
 			run.charms_changed.connect(_on_run_charms_changed)
-			run.packs_changed.connect(_on_run_packs_changed)
 			run.energy_changed.connect(_on_run_energy_changed)
 
 ## Breiteneinheit (size.x / 100), in _build_layout gesetzt.
@@ -156,8 +153,6 @@ var pack_rows: Array[Control] = []
 ## Je Platz (Index = Platz): Stellplatz, Name und Preis darüber, Auskunft darunter.
 var _place_pads: Array[Panel] = []
 var _place_plates: Array[Panel] = []
-var _place_names: Array[Label] = []
-var _place_prices: Array[Label] = []
 ## Eine eben gebaute Fläche hat noch KEIN Rechteck - erst das Sortieren ihres Bandes
 ## stellt sie hin. Wer vorher mißt, stapelt alles auf den Ursprung.
 var _places_fresh := true
@@ -497,22 +492,13 @@ func _plate_rect() -> Rect2:
 	var width := minf(place_pad_size().x + u * PLATE_SIDE * 2.0, whole.x)
 	return Rect2((whole.x - width) * 0.5, 0.0, width, whole.y)
 
-func _price_height() -> float:
-	return ThemeDB.fallback_font.get_height(maxi(8, int(u * WARE_PRICE_FONT)))
-
-func _name_height() -> float:
-	return ThemeDB.fallback_font.get_height(maxi(8, int(u * WARE_SOUL_FONT)))
-
-## Name und Preis - der Kopf über dem Stellplatz.
+## Der Kopf über dem Stellplatz: dort steht das Scharnier der Haube.
 func _place_head_height() -> float:
-	var gap := u * WARE_PRICE_GAP
-	return _name_height() + gap * 0.5 + _price_height() + gap * 0.5
+	return u * HINGE_UNITS
 
 func _fill_places() -> void:
 	_place_pads.clear()
 	_place_plates.clear()
-	_place_names.clear()
-	_place_prices.clear()
 	for seat in place_count():
 		var r := row_of(seat)
 		if r >= pack_rows.size():
@@ -522,7 +508,6 @@ func _fill_places() -> void:
 		if column < places.size():
 			places[column].add_child(_place_seat(seat))
 	_places_fresh = true
-	_refresh_place_labels()
 
 ## Ein neuer Grundriß mitten im Besuch: die Plätze werden neu geschnitten.
 func rebuild_places() -> void:
@@ -537,15 +522,13 @@ func rebuild_places() -> void:
 	var rows := pack_rows[0].get_parent() as Container
 	if rows != null:
 		rows.queue_sort()  # frische Knöpfe: erst das nächste Sortieren gilt
-	_refresh_ware_prices()
 
-## Ein Platz: der leere KNOPF fängt Klick und Zeiger über die ganze Spalte; gezeichnet
-## wird die PLATTE, darin oben Name und Preis, darunter der Stellplatz.
+## Ein Platz: der leere KNOPF fängt Klick und Zeiger über die ganze Spalte. Gezeichnet
+## wird nichts: das Bauteil (ShopPlaceBody) steht auf der gemeldeten Platte.
 func _place_seat(seat: int) -> Button:
 	var pad_size := place_pad_size()
 	var whole := _place_seat_size()
 	var plate_rect := _plate_rect()
-	var gap := u * WARE_PRICE_GAP
 	var top := u * PLATE_TOP
 	var button := Button.new()
 	button.name = "PackSeat"
@@ -559,56 +542,21 @@ func _place_seat(seat: int) -> Button:
 	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	plate.position = plate_rect.position
 	plate.size = plate_rect.size
-	plate.add_theme_stylebox_override("panel", plate_box(NEON_CYAN, false, u))
+	plate.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	button.add_child(plate)
 	_place_plates.append(plate)
-	var name_label := CasinoStyle.label("", u * WARE_SOUL_FONT, NEON_TEXT, HORIZONTAL_ALIGNMENT_CENTER)
-	name_label.name = "Name"
-	name_label.clip_text = true
-	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	name_label.position = Vector2(plate_rect.position.x, top)
-	name_label.size = Vector2(plate_rect.size.x, _name_height())
-	button.add_child(name_label)
-	_place_names.append(name_label)
-	var tag := CasinoStyle.label("", u * WARE_PRICE_FONT, CasinoStyle.MONEY, HORIZONTAL_ALIGNMENT_CENTER)
-	tag.name = "Price"
-	tag.position = Vector2(plate_rect.position.x, top + _name_height() + gap * 0.5)
-	tag.size = Vector2(plate_rect.size.x, _price_height())
-	button.add_child(tag)
-	_place_prices.append(tag)
 	var pad := Panel.new()
 	pad.name = "Pad"
 	pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pad.position = Vector2((whole.x - pad_size.x) * 0.5, top + _place_head_height())
 	pad.size = pad_size
-	pad.add_theme_stylebox_override("panel", _place_box())
+	pad.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	button.add_child(pad)
 	_place_pads.append(pad)
 	# Nur der KLICK hängt hier: Anheben und Auskunft fragt scene_root je Bild ab.
 	button.pressed.connect(buy_pack.bind(seat))
 	button.set_meta(&"sfx_silent", true)  # der Kauf klingt selbst
 	return button
-
-## Die PLATTE eines Platzes: versenkter Grund, Saum in der Farbe der Ware, unten ihre
-## Lichtkante. Leer bleibt nur ein schwacher Umriß. Rein und prüfbar.
-static func plate_box(tint: Color, lit: bool, unit: float) -> StyleBoxFlat:
-	var box := StyleBoxFlat.new()
-	box.bg_color = Color("#0a0918d9") if lit else Color("#0a091866")
-	var rim := tint.clamp()
-	box.border_color = Color(rim, 0.5 if lit else 0.12)
-	box.set_border_width_all(maxi(1, int(unit * 0.16)))
-	box.border_width_bottom = maxi(2, int(unit * PLATE_EDGE)) if lit else maxi(1, int(unit * 0.16))
-	box.set_corner_radius_all(int(unit * 1.0))
-	return box
-
-## Der Stellplatz ist eine flache Mulde in der Platte - ein Paket liegt darauf.
-func _place_box() -> StyleBoxFlat:
-	var box := StyleBoxFlat.new()
-	box.bg_color = Color("#05040ecc")
-	box.border_color = Color(NEON_CYAN.r, NEON_CYAN.g, NEON_CYAN.b, 0.14)
-	box.set_border_width_all(maxi(1, int(u * 0.12)))
-	box.set_corner_radius_all(int(u * 0.6))
-	return box
 
 ## STEHT die Fläche wirklich? Eine eben gebaute hat bis zum nächsten Sortieren
 ## keine Rechtecke - wer stellt, mißt erst, wenn es soweit ist.
@@ -623,6 +571,58 @@ func place_anchors() -> Array[Vector2]:
 		if is_instance_valid(pad):
 			out.append(pad.get_global_rect().get_center())
 	return out
+
+## Die PLATTE je Platz (Display-Pixel): der Grundriß des Bauteils samt Scharnier.
+func place_plate_rects() -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	for plate in _place_plates:
+		if is_instance_valid(plate):
+			out.append(plate.get_global_rect())
+	return out
+
+## Was das SCHILD des Platzes sagt (leer = kein Paket gewürfelt). Rein aus dem Stand.
+func place_sign(seat: int) -> Dictionary:
+	var pack := pack_at(seat)
+	if pack == null or seat >= pack_prices.size():
+		return {}
+	var price := pack_prices[seat]
+	var money: int = run.money if run != null else 0
+	var out := {"tint": ware_tint(pack), "price": price_text(price),
+		"price_color": CasinoStyle.MONEY if money >= price else CasinoStyle.MONEY.darkened(0.55),
+		"affordable": money >= price, "sold": seat < pack_bought.size() and pack_bought[seat],
+		"grade": "", "grade_wide": false}
+	out.merge(sign_words(pack), true)
+	return out
+
+## Sorte groß, Größe und Art klein, dazu die Güte als Schärpe. Rein und prüfbar.
+static func sign_words(pack: Resource) -> Dictionary:
+	if pack is CardPack:
+		var card_pack := pack as CardPack
+		return {"word": _sort_word(CardPack.sort_name(card_pack.sort)),
+			"line": "%der Karten-Paket" % CardPack.option_count(card_pack.size),
+			"grade": CardPackView.SASH_NAMES[card_pack.quality],
+			"grade_color": CardPackView.QUALITY_TINTS[card_pack.quality],
+			"grade_wide": card_pack.quality >= DicePack.QUALITY_ROYAL}
+	if pack is DicePack:
+		var dice_pack := pack as DicePack
+		var word := "WÜRFEL" if dice_pack.sort == DicePack.SORT_NORMAL 			else _sort_word(DicePack.sort_name(dice_pack.sort))
+		return {"word": word, "line": "%der Würfel-Paket" % dice_pack.size,
+			"grade": CardPackView.SASH_NAMES[dice_pack.quality],
+			"grade_color": CardPackView.QUALITY_TINTS[dice_pack.quality],
+			"grade_wide": dice_pack.quality >= DicePack.QUALITY_ROYAL}
+	if pack is ModulePack:
+		var module_pack := pack as ModulePack
+		return {"word": "MODULE", "line": "%der Modul-Paket" % ModulePack.option_count(module_pack.size),
+			"grade": CardPackView.GRADE_SASH_NAMES[module_pack.grade],
+			"grade_color": ModulePack.grade_tint(module_pack.grade),
+			"grade_wide": module_pack.grade >= 3}
+	if pack is Pack:
+		return {"word": "SONDER", "line": String((pack as Pack).display_name)}
+	return {"word": "", "line": ""}
+
+## "Material-Würfelpaket" -> "MATERIAL", "Seelen-Paket" -> "SEELEN".
+static func _sort_word(sort_name: String) -> String:
+	return sort_name.split("-")[0].to_upper()
 
 ## Dieselben Stellplätze als Rechtecke.
 func place_rects() -> Array[Rect2]:
@@ -718,29 +718,6 @@ static func ware_tint(item: Object) -> Color:
 	if item is Pack:
 		return PackDrawerView.pack_tint(item as Pack)
 	return NEON_TEXT
-
-## Der Grad, in dem der Name ungeschnitten auf die Platte paßt.
-func _name_font(label: Label) -> int:
-	var font := label.get_theme_font("font")
-	var px := maxi(8, int(u * WARE_SOUL_FONT))
-	var smallest := maxi(8, int(u * WARE_NAME_MIN))
-	while font != null and px > smallest 			and font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > label.size.x - u:
-		px -= 1
-	return px
-
-## Der Name je Platz - ein verkaufter Platz schweigt.
-func _refresh_place_labels() -> void:
-	for seat in _place_names.size():
-		var pack := _shown_pack(seat)
-		var name_label := _place_names[seat]
-		if not is_instance_valid(name_label):
-			continue
-		name_label.text = "" if pack == null else String(pack.get("display_name"))
-		name_label.add_theme_font_size_override("font_size", _name_font(name_label))
-		name_label.modulate = NEON_TEXT if pack == null else ware_tint(pack)
-		if seat < _place_plates.size() and is_instance_valid(_place_plates[seat]):
-			_place_plates[seat].add_theme_stylebox_override("panel",
-				plate_box(NEON_CYAN if pack == null else ware_tint(pack), pack != null, u))
 
 ## Der Ton einer Seelen-Zeile: das Kantenglühen der Essenz selbst. Ein dunkler Ton
 ## (Vakuum glüht schwarz) wird auf ein lesbares Maß gehoben.
@@ -897,7 +874,6 @@ func _show_spread() -> void:
 		spread.pack_prices[i] = _price_of(spread.packs[i])
 	pack_prices = spread.pack_prices
 	pack_bought = spread.pack_bought
-	_refresh_place_labels()
 
 	_rebuild_content(spread)
 	page_label.text = "Seite %d" % (current_spread_index + 1)
@@ -954,12 +930,6 @@ const CARD_PRICE_FONT := 2.0
 ## Seitenrand der Seite (Margin) - die Plätze messen sich daran.
 const PAGE_MARGIN := 3.0
 
-## Das Preisschild AN der Ware: klein - kleiner als der Karten-Preis der Charms,
-## damit die Hierarchie Charm-Karte > Ware bleibt.
-const WARE_PRICE_FONT := 2.2
-const WARE_PRICE_GAP := 0.6
-## Die Namens-Zeile unter einem Würfel: eine Spur kleiner als der Preis.
-const WARE_SOUL_FONT := 2.0
 ## Ab welcher Helligkeit ein Essenz-Glühen als Schriftfarbe taugt, und wie weit
 ## ein dunkleres zum Weiß gezogen wird (Vakuum glüht schwarz).
 const SOUL_MIN_LUMINANCE := 0.45
@@ -1157,24 +1127,6 @@ func _refresh_afford_state() -> void:
 		else:
 			page_next_button.text = "Weiter ›"
 			page_next_button.disabled = false
-	_refresh_ware_prices()
-
-## Die Preisschilder AN der Ware. Sie rechnen nichts nach: der Preis kommt aus
-## derselben Quelle wie der Kauf (pack_prices), gefärbt wird er von price_tint.
-## Idempotent, und am Geldstand hängt er über _refresh_afford_state.
-func _refresh_ware_prices() -> void:
-	var money: int = run.money if run != null else 0
-	for seat in _place_prices.size():
-		var tag := _place_prices[seat]
-		if tag == null or not is_instance_valid(tag):
-			continue
-		var pack := _shown_pack(seat)
-		if pack == null or run == null:
-			tag.text = ""  # leerer Platz: kein Schild
-			continue
-		var price := pack_prices[seat]
-		tag.text = price_text(price)
-		tag.modulate = price_tint(price, money)
 
 func _on_run_money_changed(_money: int) -> void:
 	if _live():
@@ -1184,12 +1136,6 @@ func _on_run_money_changed(_money: int) -> void:
 ## ist ein Standbild, kein Laden.
 func _live() -> bool:
 	return visible and not _leaving
-
-## Das Magazin hat sich geändert - die Preisschilder der Kassetten tragen die
-## VOLL-Marke, sie müssen also nachziehen.
-func _on_run_packs_changed() -> void:
-	if _live():
-		_refresh_ware_prices()
 
 ## Der Dock hat sich geändert (Kauf ODER Verkauf): der "voll"-Tag steckt in der
 ## Karte, die Auslage muss also neu gebaut werden. DEFERRED, weil

@@ -70,3 +70,25 @@ func test_a_lit_pip_wears_its_material() -> void:
 func test_a_soulless_die_says_normal() -> void:
 	card.show_die(_die())
 	assert_eq((card.get_node("Seele/Name") as Label).text, WorkshopInfoView.SOULLESS)
+
+## VERGLEICH: beide Seelen untereinander, die Seiten des neuen gefüllt und golden umrissen,
+## wo der alte sie trug, die Änderung je Ziffer, Summe und Schnitt mit dem alten Wert.
+func test_compare_overlays_both_dice() -> void:
+	var old := _die("", [1, 2, 3, 4, 5, 6])
+	var fresh := _die(Essence.SODIUM_VAPOR, [5, 5, 5, 4, 6, 6])
+	card.show_compare(old, fresh)
+	assert_true(card.comparing())
+	assert_not_null(card.get_node_or_null("SeeleJetzt"), "die alte Seele")
+	assert_not_null(card.get_node_or_null("SeeleNeu"), "die neue Seele")
+	assert_null(card.get_node_or_null("Seele"))
+	var faces := card.get_node("Seiten")
+	# Ziffern 1..6: die 5 ist Zeile 4, der neue trägt sie dreimal, der alte einmal.
+	assert_eq((faces.get_node("Aenderung4") as Label).text, "+2")
+	assert_eq((faces.get_node("Aenderung0") as Label).text, "–1", "die 1 geht")
+	assert_not_null(faces.get_node("Feld4_0/Vorher"), "der alte trug eine 5")
+	assert_null(faces.get_node_or_null("Feld4_1/Vorher"))
+	assert_null(faces.get_node_or_null("Aenderung3"), "die 4 bleibt")
+	assert_eq((card.get_node("Summe/Wert") as Label).text, "31")
+	assert_eq((card.get_node("Summe/Vorher") as Label).text, "jetzt 21")
+	card.show_die(fresh)
+	assert_false(card.comparing(), "show_die beendet den Vergleich")
