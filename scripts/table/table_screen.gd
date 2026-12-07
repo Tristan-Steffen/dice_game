@@ -203,11 +203,7 @@ var _pit_impulse_tweens: Array = []
 var _pit_impulse_next := 0
 ## Nebenwetten-Fenster rechts vom Becher (eigenständige Anzeige, kein Hub-Panel).
 var side_bet_window: SideBetPanel
-## Fumble-Automaten links vom Hub (unter der Ablage); wie das Nebenwetten-Fenster
-## eigenständig, sichtbar erst ab der ersten Automaten-Freischaltung.
-var slot_bank_window: SlotBankView
-## Schwarzmarkt UNTER den Automaten (in der Glas-Tasche links unten); steht
-## immer da und ist ab Runde 1 offen.
+## Schwarzmarkt links vom Hub; steht immer da und ist ab Runde 1 offen.
 var secret_shop_window: SecretShopView
 var labor_window: LaborView
 ## Werkstatt rechts vom Hub: das Lager der versiegelten Pakete.
@@ -226,10 +222,7 @@ var deck_glass_viewport: SubViewport
 ## Welt-Abbildung der Haut und die Umrechnung jedes weitergereichten Zeigers.
 var _deck_glass_rect := Rect2()
 var _deck_glass_skin: ShaderMaterial
-## Ader Automaten <-> Hub: Einsatz fährt hin, Gewinne fahren zurück.
-var slot_hub_strip: LedStripView
-## Ader Schwarzmarkt <-> Hub: der Zwilling der Automaten-Ader eine Etage tiefer -
-## alles, was der Hinterzimmer-Laden kostet, fährt als Energie hier hinüber.
+## Ader Schwarzmarkt <-> Hub: alles, was der Hinterzimmer-Laden kostet, fährt als Energie hier hinüber.
 var secret_hub_strip: LedStripView
 ## Ständiges Würfelnetz-Feld unter den Grubenwürfeln (DieNetView): gefüllt vom
 ## Hover (set_pit_die/clear_pit_die), sichtbar mit den Aktions-Knöpfen.
@@ -678,13 +671,6 @@ func _build_content() -> void:
 	side_bet_window.visible = false
 	add_child(side_bet_window)
 
-	# Fumble-Automaten: Position/Größe setzt scene_root über
-	# place_slot_bank_window; sichtbar erst ab Automaten-Freischaltung.
-	slot_bank_window = SlotBankView.new()
-	slot_bank_window.name = "SlotBankWindow"
-	slot_bank_window.visible = false
-	add_child(slot_bank_window)
-
 	# Schwarzmarkt: Position/Größe setzt scene_root über place_secret_shop_window;
 	# sichtbar erst mit der Entdeckung.
 	secret_shop_window = SecretShopView.new()
@@ -726,11 +712,6 @@ func _build_content() -> void:
 	deck_glass_window = DeckGlassView.new()
 	deck_glass_viewport.add_child(deck_glass_window)
 
-	# Ader Automaten -> Hub (verlegt place_slot_bank_window).
-	slot_hub_strip = LedStripView.new()
-	slot_hub_strip.name = "SlotHubStrip"
-	slot_hub_strip.visible = false  # die Automaten stehen seit 2026-11-26 nicht auf dem Tisch
-	add_child(slot_hub_strip)
 
 	# Ader Schwarzmarkt -> Hub (verlegt place_secret_shop_window).
 	secret_hub_strip = LedStripView.new()
@@ -1139,16 +1120,7 @@ func _sync_deck_glass_skin() -> void:
 		Vector4(a.z, b.z - a.z, a.x, a.x - b.x))
 	_deck_glass_skin.set_shader_parameter("emission_energy", EMISSION_ENERGY)
 
-## Spannt das Automaten-Fenster über rect auf (links vom Hub).
-func place_slot_bank_window(rect: Rect2) -> void:
-	slot_bank_window.position = rect.position
-	slot_bank_window.size = rect.size
-	slot_bank_window.visible = true
-	slot_bank_window.refresh()
-	_link_slot_to_hub()
-	_sync_reflection_windows()
-
-## Spannt den Schwarzmarkt über rect auf (seit 2026-11-26 der Grundriß der Automaten).
+## Spannt den Schwarzmarkt über rect auf.
 ## Er ist ein Bauteil: kein Schirm im Glas, das Deck läuft unter ihm durch.
 func place_secret_shop_window(rect: Rect2) -> void:
 	secret_shop_window.position = rect.position
@@ -1231,31 +1203,7 @@ func set_secret_shop_installed(_installed: bool) -> void:
 	secret_shop_window.refresh()
 	_sync_reflection_windows()
 
-## Stellt sicher, dass das Automaten-Fenster sichtbar ist.
-func set_slot_bank_installed(_installed: bool) -> void:
-	if slot_bank_window == null or slot_bank_window.size.x <= 0.0:
-		return  # noch nicht platziert
-	slot_hub_strip.visible = true
-	if slot_bank_window.visible:
-		return
-	slot_bank_window.visible = true
-	_sync_reflection_windows()
-
-## Ader Automaten -> Hub: der spiegelbildliche Zwilling der Werkstatt-Ader, gerade
-## waagerecht durch die Lücke an der LINKEN Hub-Kante.
-func _link_slot_to_hub() -> void:
-	if slot_hub_strip == null or hub == null or hub.size.x <= 0.0 or slot_bank_window == null:
-		return
-	var top := maxf(hub.position.y, slot_bank_window.position.y)
-	var bottom := minf(hub.position.y + hub.size.y,
-		slot_bank_window.position.y + slot_bank_window.size.y)
-	if bottom <= top:
-		return  # keine Höhen-Überlappung - keine gerade Ader möglich
-	slot_hub_strip.link_horizontal(slot_bank_window.position.x + slot_bank_window.size.x,
-		hub.position.x, (top + bottom) * 0.5, HUB_STRIP_WIDTH)
-	slot_hub_strip.visible = slot_bank_window.visible
-
-## Spannt die Werkstatt über rect auf (rechter Zwilling der Automaten).
+## Spannt die Werkstatt über rect auf.
 func place_workshop_window(rect: Rect2) -> void:
 	workshop_window.position = rect.position
 	workshop_window.size = rect.size
@@ -1673,10 +1621,6 @@ func _sync_reflection_windows() -> void:
 			goal_bar.position.x + goal_bar.size.x, goal_bar.position.y + goal_bar.size.y))
 		radii.append(10.0)
 	# Der Wett-Tresen ist KEIN Fenster mehr: die Wett-Chips stehen auf der Platine.
-	if slot_bank_window != null and slot_bank_window.visible:
-		rects.append(Vector4(slot_bank_window.position.x, slot_bank_window.position.y,
-			slot_bank_window.position.x + slot_bank_window.size.x, slot_bank_window.position.y + slot_bank_window.size.y))
-		radii.append(10.0)
 	# Die WERKSTATT ist KEIN Fenster mehr: ihr Streifen hat seit 2026-09-03 keinen
 	# Schirm-Hintergrund, ihre Teile liegen auf dem Filz (wie der Kombi-Cluster).
 	# Die REPARATUR-BUCHT teilt diese Grammatik und steht darum ebenfalls nicht hier.
@@ -1730,7 +1674,7 @@ func place_combo_cluster(center_px: Vector2, pit_rect := Rect2()) -> void:
 		right = pit_rect.position.x - PIT_SIDE_GAP + CELL_SIZE.x * 0.5 - tip_dx
 	var full := float(CLUSTER_COLUMNS) * CELL_SIZE.x + float(CLUSTER_COLUMNS - 1) * CELL_GAP.x
 	if pit_rect.size.x > 0.0:
-		# Die Karte steht links bündig mit den Automaten darunter (cluster_anchor_rect).
+		# Die Karte steht links bündig mit dem Schwarzmarkt darunter (cluster_anchor_rect).
 		right = minf(right, cluster_anchor_rect.position.x + CLUSTER_PADDING + full)
 	var bounds := Rect2()
 	var total := DiceScoring.HAND_PRIORITY.size()
@@ -3000,7 +2944,7 @@ func _route_via_strip(from_px: Vector2, strip: LedStripView, to_px: Vector2) -> 
 	return _route_via_strips(from_px, [strip], to_px)
 
 ## Dasselbe über MEHRERE Adern hintereinander: das Licht fährt von Ader zu Ader,
-## statt quer über den Tisch zu fliegen (Automaten -> Hub -> Werkbank). Endet die
+## statt quer über den Tisch zu fliegen (Schwarzmarkt -> Hub -> Werkbank). Endet die
 ## eine Ader am Rand eines Fensters und beginnt die nächste an einem anderen Rand
 ## DESSELBEN Fensters, fährt das Licht den Fensterrahmen entlang - nie mitten
 ## durch einen fremden Bildschirm.
@@ -3031,7 +2975,7 @@ func _route_via_strips(from_px: Vector2, strips: Array, to_px: Vector2) -> Packe
 ## Fenster, auf dessen RAND beide Punkte liegen (das Licht müsste sonst quer
 ## hindurch); Rect2() wenn keins. Kandidaten sind die großen Durchfahrt-Fenster.
 func _window_between(a: Vector2, b: Vector2) -> Rect2:
-	var candidates: Array = [hub, workshop_window, slot_bank_window, side_bet_window]
+	var candidates: Array = [hub, workshop_window, side_bet_window]
 	for window in candidates:
 		if window == null or not window.visible or window.size.x <= 0.0:
 			continue
@@ -3096,7 +3040,7 @@ func _border_route(rect: Rect2, from: Vector2, to: Vector2) -> PackedVector2Arra
 
 ## Liefer-Komet ins MAGAZIN: das gekaufte oder gewonnene Paket fliegt als reiner
 ## METEOR-BOGEN auf seinen Magazin-Platz (target); ohne Angabe die Fenstermitte.
-## Die Hub->Magazin-Ader ist gefallen - fire-and-forget, wie der Automaten-Würfel.
+## Die Hub->Magazin-Ader ist gefallen - fire-and-forget.
 ## Liefert die Laufzeit.
 func pack_delivery_comet(from_px: Vector2, color: Color,
 		target := Vector2(-1, -1), spread_index := 0) -> float:
@@ -3184,47 +3128,15 @@ func part_delivery_comet(from_px: Vector2, color: Color, from_secret := false) -
 	_pulse_along(path, travel, color)
 	return travel
 
-## Laufzeit der Automaten-Ader (Hub <-> Automaten) für die Ablauf-Planung außen.
-func slot_pay_travel_time() -> float:
-	if slot_hub_strip == null or slot_hub_strip.strip_path.size() < 2:
-		return 0.0
-	return _travel_time(slot_hub_strip.strip_path)
-
-## Einsatz-Komet Hub -> Automaten: die Energie des Drehs fährt die Automaten-Ader
-## gegen ihre Verlegerichtung, wie jede ⚡-Zahlung. Liefert die Laufzeit.
-func slot_pay_comet(color: Color) -> float:
-	if slot_hub_strip == null or slot_hub_strip.strip_path.size() < 2:
-		return 0.0
-	var path := slot_hub_strip.strip_path.duplicate()
-	path.reverse()  # verlegt ist sie Automaten -> Hub; der Einsatz fährt dagegen
-	var travel := _travel_time(path)
-	_pulse_along(path, travel, color)
-	return travel
-
 ## Zahlungs-Komet Hub -> Schwarzmarkt: Kauf und Neuwurf fahren als
 ## Energie die Hinterzimmer-Ader hinüber (verlegt ist sie Laden -> Hub, die Zahlung
-## fährt dagegen - wie der Automaten-Einsatz). Liefert die Laufzeit.
+## fährt dagegen). Liefert die Laufzeit.
 func secret_shop_pay_comet(color: Color) -> float:
 	if secret_hub_strip == null or secret_hub_strip.strip_path.size() < 2:
 		return 0.0
 	var path := secret_hub_strip.strip_path.duplicate()
 	path.reverse()
 	var travel := _travel_time(path)
-	_pulse_along(path, travel, color)
-	return travel
-
-## Freiflug ohne Ader (gewonnener Würfel -> Vorrats-Ablage): zu den 3D-Ablagen
-## führt keine Leiterbahn, also fliegt das Licht als Bogen wie ein Meteor. Start
-## ist das Ende der Automaten-Ader am Hub, nicht das Fenster - so hängt auch der
-## Würfel am Adernetz, statt quer über den Tisch zu schießen.
-func tray_comet(from_px: Vector2, to_px: Vector2, color: Color, spread_index: int) -> float:
-	var launch := from_px
-	if slot_hub_strip != null and slot_hub_strip.strip_path.size() >= 2:
-		launch = slot_hub_strip.strip_path[slot_hub_strip.strip_path.size() - 1]
-	var path := _route_via_strips(from_px, [slot_hub_strip], launch)
-	for p in _meteor_launch(launch, to_px, spread_index):
-		path.append(p)
-	var travel := _die_travel_time(path)  # ein Neuzugang fährt im Schnellgang
 	_pulse_along(path, travel, color)
 	return travel
 

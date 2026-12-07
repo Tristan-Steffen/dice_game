@@ -1,6 +1,6 @@
 extends GutTest
 ## Tier-3-Tests der vierten Inhalts-Welle: Ökonomie, Werkbank und Zeremonien -
-## Supraleiter, Dynamo, Trostpreis, Hehlerware, Freispiel, Quotenblatt, Zwinge,
+## Supraleiter, Dynamo, Trostpreis, Hehlerware, Quotenblatt, Zwinge,
 ## Füllhorn, Pfandregal, Jackpotglocke, Politur, Stichel, Gießkanne, Härteofen und
 ## die Angebots-Sperren der Charms ohne ihr Spielzeug.
 
@@ -132,33 +132,6 @@ func test_the_back_room_energys_the_discounted_price():
 	run.energy = price
 	assert_true(run.buy_secret_offer(index), "der ermäßigte Preis reicht")
 	assert_eq(run.energy, 0)
-
-# --- Freispiel: der erste Dreh je Ladenbesuch ---------------------------------------
-
-func test_the_free_spin_pays_the_first_spin_of_a_visit():
-	run.energy = 0
-	run.owned_charms.append(Charm.free_spin())
-	assert_eq(run.slot_spin_energy(0), 0, "der erste Dreh geht aufs Haus")
-	assert_true(run.can_spin_slot(0), "ohne Energie drehbar")
-	assert_false(run.spin_slot(0).is_empty())
-	assert_eq(run.energy, 0, "nichts abgebucht")
-	assert_gt(run.slot_spin_energy(0), 0, "der zweite Dreh kostet wieder")
-	assert_false(run.can_spin_slot(0), "und ohne Energie geht er nicht")
-
-func test_the_free_spin_lives_up_again_when_the_shop_opens():
-	run.owned_charms.append(Charm.free_spin())
-	run.spin_slot(0)
-	assert_true(run.free_spin_used_this_visit)
-	run.begin_shop_visit()
-	assert_false(run.free_spin_used_this_visit)
-	assert_eq(run.slot_spin_energy(0), 0)
-
-func test_without_the_charm_the_spin_costs_as_before():
-	run.energy = 10
-	var price := run.slot_spin_energy(0)
-	assert_gt(price, 0)
-	run.spin_slot(0)
-	assert_eq(run.energy, 10 - price)
 
 # --- Quotenblatt: Bargeld-Gewinne doppelt --------------------------------------------
 
@@ -429,25 +402,20 @@ func test_the_kiln_keeps_simulation_and_def_byte_identical():
 func test_the_offer_gate_hides_the_charms_without_their_toy():
 	var no_souls: Array[String] = []
 	var barred := Charm.offerable(Charm.all(), no_souls,
-		{Charm.FEATURE_SECRET_SHOP: false, Charm.FEATURE_SLOT_MACHINE: false})
+		{Charm.FEATURE_SECRET_SHOP: false})
 	assert_false(_has_id(barred, Charm.FENCED_GOODS), "kein Hinterzimmer, keine Hehlerware")
-	assert_false(_has_id(barred, Charm.FREE_SPIN), "kein Automat, kein Freispiel")
 	var open_table := Charm.offerable(Charm.all(), no_souls,
-		{Charm.FEATURE_SECRET_SHOP: true, Charm.FEATURE_SLOT_MACHINE: true})
+		{Charm.FEATURE_SECRET_SHOP: true})
 	assert_true(_has_id(open_table, Charm.FENCED_GOODS))
-	assert_true(_has_id(open_table, Charm.FREE_SPIN))
 
 func test_the_offer_gate_stays_permissive_without_features():
 	var no_souls: Array[String] = []
 	var pool := Charm.offerable(Charm.all(), no_souls)
 	assert_true(_has_id(pool, Charm.FENCED_GOODS), "wer den Stand nicht kennt, verliert nichts")
-	assert_true(_has_id(pool, Charm.FREE_SPIN))
 
 func test_the_run_reports_what_stands_on_the_table():
 	var features := run.charm_offer_features()
 	assert_true(bool(features[Charm.FEATURE_SECRET_SHOP]), "der Schwarzmarkt steht offen")
-	assert_false(bool(features[Charm.FEATURE_SLOT_MACHINE]),
-		"die Automaten stehen seit 2026-11-26 nicht auf dem Tisch - kein Freispiel im Angebot")
 
 func test_the_back_room_charm_slot_passes_the_gate():
 	# Der Schwarzmarkt würfelt seine Charms durch dieselbe Schleuse - sein eigener

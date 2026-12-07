@@ -134,7 +134,7 @@ func test_shelf_warmer_flags_common_charms():
 	_sign([DealClause.SHELF_WARMER])
 	assert_true(run.shop_common_charms_only())
 
-# --- Schwarzmarkt & Automaten ---------------------------------------------------
+# --- Schwarzmarkt ---------------------------------------------------------------
 
 func test_back_room_contact_cuts_prices():
 	var offer := {GameRun.OFFER_KIND: GameRun.KIND_CHARM, GameRun.OFFER_PRICE: 3}

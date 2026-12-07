@@ -1,6 +1,6 @@
 extends GutTest
 ## TableScreen.window_takes_pixel: der EINE Entscheider hinter "sichtbar heißt
-## bedienbar". scene_root fragt ihn je Fenster (Hub/Laden, Wettannahme, Automaten,
+## bedienbar". scene_root fragt ihn je Fenster (Hub/Laden, Wettannahme,
 ## Schwarzmarkt, Werkbank) statt nach der Kamerastation - und weil er rein ist,
 ## läßt sich hier prüfen, was im Headless keine Kamera hergibt: der Laden nimmt
 ## seine Klicks auch aus der Freikamera, die leere Fläche bleibt der Flug, und

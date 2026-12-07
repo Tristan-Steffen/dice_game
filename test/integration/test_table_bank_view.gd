@@ -105,4 +105,4 @@ func test_die_kamera_kennt_die_station_bank() -> void:
 	assert_true(rig.is_station(CameraRig.Mode.BANK))
 	rig.configure_bank_target(Vector3(-7.0, 0.0, -60.0), Vector2(12.0, 26.0))
 	assert_eq(rig.station_target(CameraRig.Mode.BANK), Vector3(-7.0, 0.0, -60.0))
-	assert_eq(CameraRig.Mode.TITLE, 12, "die alten Stationen behalten ihre Nummern")
+	assert_gt(CameraRig.Mode.BANK, CameraRig.Mode.TITLE, "die Bank hängt hinten an")

@@ -804,10 +804,6 @@ static func part_price(base_price: int, charm_ids: Array[String]) -> int:
 static func secret_price_cut(charm_ids: Array[String]) -> int:
 	return charm_ids.count(Charm.FENCED_GOODS)
 
-## Freispiel: der erste Dreh eines Ladenbesuchs geht aufs Haus.
-static func has_free_spin(charm_ids: Array[String]) -> bool:
-	return charm_ids.has(Charm.FREE_SPIN)
-
 ## Überflieger: je geräumte Überladungs-Stufe der Runde. Stufen sind gedeckelt,
 ## also braucht der Satz keine Obergrenze - und der Doppellader (zwei ⚡ je Stufe)
 ## ändert nichts, gezählt wird der BALKEN.

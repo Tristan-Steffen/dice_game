@@ -1,6 +1,6 @@
 extends GutTest
 ## Fumbles als Laufzähler und ihr Inhalt: Zähler im Kern, Pechsträhne, Strafgebühr,
-## die vier Charms, die zwei Seelen, die zwei Module und der Joker der Automaten.
+## die vier Charms, die zwei Seelen, und die zwei Module.
 
 var run: GameRun
 
@@ -130,13 +130,6 @@ func test_the_afterburner_is_a_secret_crit_part() -> void:
 	var part := ComboPart.afterburner()
 	assert_eq(part.phase, ComboPart.PHASE_CRIT)
 	assert_true(part.secret)
-
-# --- Automaten ---------------------------------------------------------------------
-
-func test_the_joker_weight_grows_with_the_run_fumbles() -> void:
-	assert_almost_eq(SlotMachine.joker_weight(0), SlotMachine.W_JOKER, 0.0001)
-	assert_almost_eq(SlotMachine.joker_weight(10), SlotMachine.W_JOKER + 0.5, 0.0001)
-	assert_almost_eq(SlotMachine.joker_weight(999), SlotMachine.W_JOKER + 1.0, 0.0001, "gedeckelt")
 
 func test_fumble_readers_name_what_reads_the_counter() -> void:
 	run.owned_charms.append(Charm.unlucky_bird())

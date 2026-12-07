@@ -137,7 +137,7 @@ const OVERCHARGE_STAGES := 5
 const UNLIMITED_OVERCHARGE_STAGES := 99
 
 ## FORTSCHRITTSSTUFE: aus dem GLÜCK gerechnet (progress_tier). Sie trägt jede
-## Leiter, die mit dem Lauf wächst - Laden, Wetten, Automaten, Börse.
+## Leiter, die mit dem Lauf wächst - Laden, Wetten, Börse.
 const LUCK_PER_TIER := 3
 const TIER_MAX := 10
 
@@ -213,9 +213,6 @@ var free_charm_pending: bool = false
 var temp_luck: int = 0
 ## Freies Blättern: verbrauchte Gratis-Seiten dieser Runde.
 var free_flips_used: int = 0
-## Freispiel-Charm: der Gratisdreh dieses LADENBESUCHS ist verbraucht. Er hängt
-## am Besuch, nicht an der Runde - begin_shop_visit setzt ihn zurück.
-var free_spin_used_this_visit: bool = false
 
 ## Immer genau POOL_SIZE Einträge, jeder eine EIGENE DieDefinition-Instanz,
 ## damit eine Ätzung nie mehrere Würfel zugleich verändert.
@@ -232,8 +229,7 @@ var owned_packs: Array[Pack] = []
 var pack_serial: int = 0
 ## Beim Händler hinterlegte Würfel: in der Chip-Schale gekauft, aber noch nicht
 ## eingetauscht. Sie liegen im Laden, bis der Spieler selbst bestimmt, welchen
-## Pool-Platz sie übernehmen - der Automat sucht ihn sonst allein aus, und eine
-## Essenz ist angeboren und nicht wiederbeschaffbar.
+## Pool-Platz sie übernehmen - eine Essenz ist angeboren und nicht wiederbeschaffbar.
 var pending_dice: Array[DieDefinition] = []
 ## Platzierte Nebenwetten der kommenden Runde; am Rundenende geprüft und geleert.
 var active_side_bets: Array[SideBet] = []
@@ -293,10 +289,6 @@ var round_bare_dice: int = 0
 ## ist keine Erstwertung mehr (Sternschnuppe, Gammablitz).
 var die_scored_this_round: Dictionary = {}
 
-
-## Sitzungszustand der Fumble-Automaten (überlebt Zoom/Runden, bis Fumble oder
-## Auszahlung ihn zurücksetzt). Ökonomie läuft über spin_slot/redeem_slots.
-var slot_bank := SlotMachine.new()
 
 func _init() -> void:
 	charms_changed.connect(sync_luck_die)  # Glückspilz & Co. drehen am wirkenden Glück
@@ -454,7 +446,7 @@ func luck_hint() -> String:
 	var eye := LuckDie.next_threshold(effective_luck())
 	if eye >= 0:
 		text += " Ab Glück %d bekommt der Glückswürfel ein Auge." % eye
-	return text + " Jede geschaffte Runde bringt +1 Glück; die Stufe hebt Laden-Seltenheit, Wetten, Würfel und Automaten."
+	return text + " Jede geschaffte Runde bringt +1 Glück; die Stufe hebt Laden-Seltenheit, Wetten und Würfel."
 
 func fumble_hint() -> String:
 	var lines := fumble_readers()
@@ -1586,9 +1578,6 @@ func fumble_readers() -> Array[String]:
 		lines.append("Schwarze Katze: Ladenpreise −%d%%" % roundi(cat * 100.0))
 	if ids.has(Charm.GALLOWS_REPRIEVE) and round_fumbles > 0:
 		lines.append("Galgenfrist: Blind dieser Runde −%d%%" % roundi((1.0 - _round_goal_factor_reprieve()) * 100.0))
-	var joker := SlotMachine.joker_weight(farkle_count)
-	if joker > SlotMachine.W_JOKER:
-		lines.append("Automaten: Joker ×%s häufiger" % String.num(joker / SlotMachine.W_JOKER, 2))
 	return lines
 
 func _round_goal_factor_reprieve() -> float:
@@ -2633,15 +2622,6 @@ func charm_is_free() -> bool:
 func consume_free_charm() -> void:
 	free_charm_pending = false
 
-## Der Laden öffnet: der Gratisdreh des Freispiels lebt wieder auf.
-func begin_shop_visit() -> void:
-	free_spin_used_this_visit = false
-
-## Freispiel-Charm: der erste Dreh dieses Besuchs geht aufs Haus - egal an
-## welchem Automaten.
-func charm_free_spin_open() -> bool:
-	return not free_spin_used_this_visit and CharmEffects.has_free_spin(charm_ids())
-
 ## Faktor auf den GEWINNWERT gewonnener Nebenwetten (Quotenbonus).
 func side_bet_payout_factor() -> float:
 	if _clause_active(DealClause.ODDS_BONUS):
@@ -2957,12 +2937,11 @@ func smother_slot(defs: Array[DieDefinition], slots: Array[int]) -> int:
 	return -1
 
 ## Was auf dem Tisch schon steht (Charm.FEATURE_*): ein Charm, dessen Spielzeug
-## fehlt, ist so tot wie ein Essenz-Charm ohne Seele. EINE Quelle für Auslage,
-## Schwarzmarkt und Automat. Die Automaten stehen seit 2026-11-26 nicht auf dem Tisch.
+## fehlt, ist so tot wie ein Essenz-Charm ohne Seele. EINE Quelle für Auslage
+## und Schwarzmarkt.
 func charm_offer_features() -> Dictionary:
 	return {
 		Charm.FEATURE_SECRET_SHOP: true,
-		Charm.FEATURE_SLOT_MACHINE: false,
 	}
 
 ## Alle Essenzen im Besitz - Grundlage der Unikat-Sperre im Angebot.
@@ -3190,71 +3169,6 @@ func _pay_side_bet(bet: SideBet, factor: float) -> void:
 			if not bet.awarded_packs.is_empty():
 				bet.awarded_pack = bet.awarded_packs[0]
 
-# --- Fumble-Automaten (Slot-Bank) ---------------------------------------------
-
-## Einsatz für einen Dreh an Automat machine in ⚡ (Freispiele drehen gratis).
-func slot_spin_energy(machine: int) -> int:
-	if charm_free_spin_open():
-		return 0
-	return SlotMachine.SPIN_ENERGYS[clampi(machine, 0, SlotMachine.MACHINE_COUNT - 1)]
-
-## Ob der Spieler Automat machine gerade drehen darf: in der Sitzung noch frei und
-## der Einsatz bezahlbar.
-func can_spin_slot(machine: int) -> bool:
-	return slot_bank.can_spin(machine) and energy >= slot_spin_energy(machine)
-
-## Bezahlt den Einsatz und WÜRFELT Automat machine, schreibt das Ergebnis aber noch
-## NICHT auf die Wand - das tut commit_slot erst nach der Walzen-Animation, damit
-## Topf und Bust mit der Landung erscheinen und nicht schon beim Einwurf. Liefert
-## den gewürfelten Block (oder [], wenn der Dreh nicht möglich war).
-func spin_slot(machine: int) -> Array:
-	if not can_spin_slot(machine):
-		return []
-	if charm_free_spin_open():
-		free_spin_used_this_visit = true  # ein Freispiel je Besuch, nicht je Automat
-	else:
-		spend_energy(slot_spin_energy(machine))
-	return slot_bank.roll(machine, null, farkle_count)
-
-
-## Schreibt den gewürfelten Block auf die Wand (Topf/Bust) - die Anzeige ruft das,
-## sobald die Walze gelandet ist.
-func commit_slot(machine: int, block: Array) -> void:
-	slot_bank.commit(machine, block)
-
-## Zahlt die Sitzung aus: löst jede Gewinn-Reihe in ihre Preise auf (der Längen-
-## Bonus steckt schon in den specs) und setzt die Bank zurück. Gebucht wird NOCH
-## NICHT - das tut book_slot_prize, sobald der Gewinn als Licht das Automaten-
-## Fenster verlässt; sonst füllten sich Schubladen und Pool schon während der
-## Anzeige. Liefert die Preise und die Reihen-Deskriptoren (für die Anzeige) -
-## VOR dem Reset eingefroren.
-func redeem_slots() -> Dictionary:
-	var runs := slot_bank.runs()
-	var prizes: Array[SlotPrize] = []
-	for run in runs:
-		for spec: Dictionary in run["specs"]:
-			prizes.append(SlotPrize.from_spec(spec, progress_tier()))
-	slot_bank.reset_session()
-	return {"prizes": prizes, "runs": runs}
-
-## Bucht EINEN Automaten-Gewinn (Aufruf beim Abflug seines Lichts).
-func book_slot_prize(prize: SlotPrize) -> void:
-	_book_slot_prize(prize, 1)
-
-func _book_slot_prize(prize: SlotPrize, mult: int) -> void:
-	match prize.kind:
-		SlotPrize.Kind.ENGRAVING, SlotPrize.Kind.MATERIAL, SlotPrize.Kind.DICE_ENGRAVING:
-			for i in mult:
-				for pack in prize.packs:
-					grant_pack(pack.duplicate())  # sonst teilte der Multiplikator eine Resource
-		SlotPrize.Kind.ENERGY:
-			add_energy(prize.energy * mult)  # was nicht paßt, verfällt
-		SlotPrize.Kind.DIE:
-			# EIN Weg für jeden Würfel: auch der Automaten-Gewinn liegt erst im
-			# Ausgabefach, bis der Spieler ihm selbst einen Pool-Platz gibt.
-			if prize.die != null:
-				for i in mult:
-					stash_die(prize.die, 0)
 
 ## Nächste Runde (läuft nur nach einer geschafften): gespielten Blind merken, Glück
 ## +1, Blind wachsen lassen und die Deal-Auslage würfeln.

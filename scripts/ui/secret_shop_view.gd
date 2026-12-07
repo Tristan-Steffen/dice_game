@@ -1,6 +1,6 @@
 class_name SecretShopView
 extends Control
-## Der SCHWARZMARKT auf dem Grundriß der Automaten (seit 2026-11-26): ein Bauteil aus
+## Der SCHWARZMARKT (seit 2026-11-26): ein Bauteil aus
 ## Gehäuse und drei SCHUBFÄCHERN, Fach i trägt Angebot i. Das Fenster malt nichts - es
 ## MELDET die Teile in Stations-Einheiten und je Fach Name, Preis und Zustand als reine
 ## Daten; den Körper (SecretShopBody) stellt scene_root. Unsichtbare Knöpfe über Fächern

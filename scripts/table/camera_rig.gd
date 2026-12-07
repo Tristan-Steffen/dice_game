@@ -7,7 +7,7 @@ extends Camera3D
 ## Das leichte Maus-Rundschauen läuft überall außer an den drei Stationen, deren
 ## Fenster das Bild füllt (Hub, Werkstatt, Titel) - dort verschöbe es nur.
 
-enum Mode { OVERVIEW, PIT, POOL, COMBOS, CHARMS, HUB, SIDE_BETS, SCORE, SLOTS, CHIPS, WORKSHOP, SECRET_SHOP, TITLE, BANK, LABOR, JUKEBOX }
+enum Mode { OVERVIEW, PIT, POOL, COMBOS, CHARMS, HUB, SIDE_BETS, SCORE, CHIPS, WORKSHOP, SECRET_SHOP, TITLE, BANK, LABOR, JUKEBOX }
 
 signal mode_changed(new_mode: Mode)
 
@@ -96,7 +96,6 @@ var hub_target := Vector3(-24, 0, 0)
 var hub_half := Vector2(14.25, 15.0)
 var side_bets_target := Vector3(0, 0, 24)
 var score_target := Vector3(-4, 0, 0)
-var slots_target := Vector3(-24, 0, -22)
 var secret_shop_target := Vector3(-24, 0, -12)
 var chips_target := Vector3(0, 1.5, 10)
 var chips_half := Vector2.ZERO
@@ -643,8 +642,6 @@ func station_target(target_mode: Mode) -> Vector3:
 			return side_bets_target
 		Mode.SCORE:
 			return score_target
-		Mode.SLOTS:
-			return slots_target
 		Mode.SECRET_SHOP:
 			return secret_shop_target
 		Mode.CHIPS:

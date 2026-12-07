@@ -404,9 +404,9 @@ func test_a_bridge_pulse_runs_over_the_shared_bus():
 func _place_workbench_corner() -> void:
 	screen.place_hub(Vector2(2400, 2200), Vector2(1400, 1200))
 	screen.place_workshop_window(Rect2(Vector2(3300, 2000), Vector2(900, 500)))
-	# Die Automaten-Ader (slot_hub_strip) trägt die generischen Routen-Tests, seit
-	# die Hub->Magazin-Ader (workshop_hub_strip) gefallen ist.
-	screen.place_slot_bank_window(Rect2(Vector2(1000, 2400), Vector2(900, 600)))
+	# Die Schwarzmarkt-Ader trägt die generischen Routen-Tests.
+	screen.place_secret_shop_window(Rect2(Vector2(1000, 2400), SecretShopView.UNITS * 37.5))
+	screen.set_secret_shop_installed(true)
 
 # Das Ausgabefach hängt seit 2026-08-31 am VORRAT, nicht mehr an dieser Ecke - seine
 # Geometrie steht in test_ausgabefach_view.gd.
@@ -424,7 +424,7 @@ func test_every_route_leg_is_axis_parallel():
 	# Leiterbahn-Look: keine Diagonalen, sonst sieht der Komet aus wie ein Flug.
 	_place_workbench_corner()
 	var route := screen._route_via_strip(Vector2(500, 2700),
-		screen.slot_hub_strip, Vector2(2600, 2700))
+		screen.secret_hub_strip, Vector2(2600, 2700))
 	for i in route.size() - 1:
 		var leg: Vector2 = route[i + 1] - route[i]
 		assert_true(is_zero_approx(leg.x) or is_zero_approx(leg.y),
@@ -434,7 +434,7 @@ func test_route_starts_at_the_source_and_ends_at_the_target():
 	_place_workbench_corner()
 	var from := Vector2(500, 2700)
 	var to := Vector2(2600, 2700)
-	var route := screen._route_via_strip(from, screen.slot_hub_strip, to)
+	var route := screen._route_via_strip(from, screen.secret_hub_strip, to)
 	assert_eq(route[0], from)
 	assert_eq(route[route.size() - 1], to)
 
@@ -475,43 +475,9 @@ func test_meteor_swings_out_instead_of_flying_straight():
 	var straight := from.lerp(slot, 0.5)
 	assert_gt(route[route.size() / 2].distance_to(straight), 1.0, "und weicht sichtbar aus")
 
-# --- Automaten-Ader (Einsatz hin, Gewinn zurück) --------------------------------
-
-## Automaten links, Hub rechts daneben - dieselbe Höhen-Überlappung wie am Tisch.
-## place_hub nimmt die MITTE, die linke Hub-Kante liegt also bei 3400-700 = 2700.
-func _place_slot_corner() -> void:
-	screen.place_hub(Vector2(3400, 2600), Vector2(1400, 1200))
-	screen.place_slot_bank_window(Rect2(Vector2(1500, 2100), Vector2(1000, 1100)))
-	screen.set_slot_bank_installed(true)
-
-func test_the_slot_strip_runs_through_the_gap_to_the_hub():
-	_place_slot_corner()
-	var path := screen.slot_hub_strip.strip_path
-	assert_gt(path.size(), 1, "eine verlegte Ader")
-	assert_eq(path[0].x, 2500.0, "sie beginnt an der rechten Automaten-Kante")
-	assert_eq(path[path.size() - 1].x, screen.hub.position.x, "und endet an der linken Hub-Kante")
-	for point in path:
-		assert_eq(point.y, path[0].y, "gerade waagerecht durch die Lücke")
-
-func test_the_stake_travels_from_the_hub_to_the_machines():
-	_place_slot_corner()
-	# Verlegt ist die Ader Automat -> Hub; der Einsatz muss GEGEN diese Richtung
-	# fahren, sonst käme die Münze aus dem Automaten heraus.
-	assert_gt(screen.slot_pay_comet(Color.WHITE), 0.0, "der Einsatz bekommt eine Laufzeit")
-	assert_gt(screen.slot_pay_travel_time(), 0.0, "und die Wartezeit ist planbar")
-
-func test_a_won_charm_rides_the_strip_up_into_the_hub():
-	_place_slot_corner()
-	var from := Vector2(2000, 2600)
-	var route := screen._route_via_strip(from, screen.slot_hub_strip,
-		screen.hub.position + screen.hub.size * 0.5)
-	assert_eq(route[0], from, "der Charm startet am Token im Fenster")
-	for point in screen.slot_hub_strip.strip_path:
-		assert_true(route.has(point), "er fährt die Automaten-Ader")
-
 # --- Schwarzmarkt-Ader (Energie fährt zum Hinterzimmer) --------------------------
 
-## Der Schwarzmarkt steht auf dem Grundriß der Automaten links vom Hub (der spannt 2000..3200).
+## Der Schwarzmarkt links vom Hub (der spannt 2000..3200).
 func _place_secret_corner() -> void:
 	screen.place_hub(Vector2(3400, 2600), Vector2(1400, 1200))
 	screen.place_secret_shop_window(Rect2(Vector2(1500, 2000), SecretShopView.UNITS * 37.5))
@@ -574,31 +540,13 @@ func test_the_labor_is_a_standing_component_without_print_or_quiet_field():
 
 func test_the_energy_travels_from_the_hub_to_the_secret_shop():
 	_place_secret_corner()
-	# Verlegt ist die Ader Laden -> Hub; die Zahlung fährt dagegen (wie der
-	# Automaten-Einsatz), sonst käme die Energie aus dem Laden heraus.
+	# Verlegt ist die Ader Laden -> Hub; die Zahlung fährt dagegen, sonst käme die
+	# Energie aus dem Laden heraus.
 	assert_gt(screen.secret_shop_pay_comet(CasinoStyle.ENERGY), 0.0,
 		"Eintrittsgeld, Kauf und Neuwurf bekommen eine Laufzeit")
 
 func test_without_a_placed_secret_shop_no_energy_comet_flies():
 	assert_eq(screen.secret_shop_pay_comet(CasinoStyle.ENERGY), 0.0, "ohne Ader kein Komet")
-
-func test_a_won_die_flies_a_free_arc_to_the_tray():
-	# Zu den 3D-Ablagen führt keine Ader - der letzte Teil ist ein Bogen.
-	var from := Vector2(2000, 2600)
-	var to := Vector2(3800, 1500)
-	assert_gt(screen.tray_comet(from, to, Color.WHITE, 0), 0.0, "auch der Bogen hat eine Flugzeit")
-	var first := screen._meteor_launch(from, to, 0)
-	var second := screen._meteor_launch(from, to, 1)
-	assert_eq(first[0], from, "er startet am Token")
-	assert_true(first[first.size() - 1].is_equal_approx(to), "und landet auf dem Platz")
-	assert_gt(first[6].distance_to(second[6]), 1.0, "zwei Würfel fliegen nicht dieselbe Bahn")
-
-# --- Automaten-Ader steht immer ------------------------------------------------
-
-func test_slot_strip_is_always_visible_after_placement():
-	screen.place_hub(Vector2(3400, 2600), Vector2(1400, 1200))
-	screen.place_slot_bank_window(Rect2(Vector2(1500, 2100), Vector2(1000, 1100)))
-	assert_true(screen.slot_hub_strip.visible, "Ader steht ab Platzierung")
 
 func test_two_meteors_fling_in_different_directions():
 	_place_workbench_corner()

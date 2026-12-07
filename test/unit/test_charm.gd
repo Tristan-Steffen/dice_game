@@ -38,7 +38,8 @@ func test_all_returns_all_charms():
 	# +4 mit den Fumbles: Pechvogel, Fumble-Rente, Galgenfrist, Schwarze Katze.
 	# +4 mit der Paket-Auswahl: Sammelalbum, Neu gemischt, Glückspilz, Beigabe.
 	# −1: die Beigabe (im Paket liegt genau die aufgedruckte Zahl).
-	assert_eq(Charm.all().size(), 148)
+	# −1: das Freispiel starb mit den Automaten.
+	assert_eq(Charm.all().size(), 147)
 
 func test_all_ids_are_unique():
 	var seen := {}

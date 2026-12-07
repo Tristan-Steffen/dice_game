@@ -126,7 +126,9 @@ but whose code is still built or kept:
    about 80 lines in `scene_root` that mention slots, `CameraRig.configure_slots_target`,
    station `SLOTS`, `Charm.FEATURE_SLOT_MACHINE`, references in `GameRun` and
    `pack_icon_renderer`, and their tests). Per the CLAUDE.md they "stay in place".
-   Decide: delete them, or keep them in place for good.
+   **DONE 2026-12-07** (player: "Delete them"): scripts, tests, the Freispiel charm,
+   the `free_spin` model and its textures, the `slot_spin`/`slot_win` sounds and
+   station `SLOTS` are gone.
 2. **`table/vitrine_view.gd` (1,105 lines)**: never instantiated. Only static helpers
    are still used (`shaft_depth()`, `SHAFT_ROOM`, `take_out_time()`, type
    annotations in `_place_vitrine`/`_wire_shafts`, which are themselves dead). Move

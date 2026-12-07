@@ -149,54 +149,6 @@ func test_past_stops_show_the_played_blind() -> void:
 	run.advance_round()
 	assert_eq(_strip_blinds(run)[0], played, "der geschaffte Stop zeigt den gespielten Blind")
 
-# --- Fumble-Automaten (Ökonomie) ---------------------------------------------
-
-func test_every_machine_spins_from_round_one() -> void:
-	var run := _run(100)
-	run.energy = 5
-	run.slot_bank.fumble_chance = 0.0
-	for machine in SlotMachine.MACHINE_COUNT:
-		assert_true(run.can_spin_slot(machine), "Automat %d steht ab Runde 1 offen" % machine)
-	var before := run.energy
-	run.spin_slot(0)
-	assert_eq(run.energy, before - run.slot_spin_energy(0), "Einsatz abgezogen")
-	assert_false(run.slot_bank.can_spin(0), "Automat gedreht")
-
-func test_cannot_spin_slot_without_energy() -> void:
-	var run := _run(100)  # Geld hilft nicht: der Dreh kostet Energie
-	run.energy = 0
-	assert_false(run.can_spin_slot(0))
-
-func test_redeem_books_run_prizes() -> void:
-	const M := SlotPrize.Kind.MATERIAL
-	const S := SlotPrize.Kind.ENGRAVING
-	const C := SlotPrize.Kind.ENERGY
-	const D := SlotPrize.Kind.DIE
-	var run := _run(9999)
-	# Handgebaute 5×9-Wand: obere Zeile drei Zahlen-Symbole in Automat 0 (3er-Reihe
-	# ⇒ 1 Zahlen-Paket). Restzeilen im mod-4-Muster bilden in KEINER Richtung eine
-	# Reihe (nur so ist die Zahlen-Reihe die einzige).
-	var syms := [M, S, C, D]
-	for c in SlotMachine.TOTAL_COLS:
-		var col: Array = []
-		for r in SlotMachine.ROWS:
-			if r == 0:
-				col.append(S if c < 3 else [M, S, C, M, C, M, C, M, C][c])
-			else:
-				col.append(syms[(c + 2 * r) % 4])
-		run.slot_bank.cells[c] = col
-	run.slot_bank.spun = [true, true, true]
-	assert_eq(run.slot_bank.hit_count(), 1, "genau eine Reihe")
-	var money_before := run.money
-	var packs_before := run.owned_packs.size()
-	# Auswürfeln und Buchen sind getrennt: gebucht wird erst, wenn der Gewinn als
-	# Licht den Automaten verlässt (book_slot_prize).
-	for prize: SlotPrize in run.redeem_slots()["prizes"]:
-		run.book_slot_prize(prize)
-	assert_eq(run.owned_packs.size(), packs_before + 1, "3er-Zahlen-Reihe gebucht")
-	assert_eq(run.money, money_before, "der Automat zahlt kein Geld")
-	assert_eq(run.slot_bank.hit_count(), 0, "Sitzung zurückgesetzt")
-
 # --- Sonderposten im normalen Regal (ab Stufe 8) ------------------------------
 
 ## Vor der Schwelle gibt es sie einzig im Hinterzimmer.

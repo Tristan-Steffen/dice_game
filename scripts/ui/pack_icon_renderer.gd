@@ -3,15 +3,13 @@ extends Control
 ## Zeichnet das Siegel einer Paketsorte als Monoline-Icon mit Glow - vollständig
 ## prozedural (_draw), damit Laden-Karte und Lagerkarte aus einer Quelle kommen.
 ## Je Sorte eine eigene Silhouette:
-## Bewusst OHNE Ziffern und Schrift - die Siegel sollen wie Automaten-Symbole
-## lesen (siehe auch SlotMachine), und Text bräche diese Sprache.
+## Bewusst OHNE Ziffern und Schrift - die Siegel sind reine Symbole.
 ##   Würfel   - isometrischer Würfel mit Augen
 ##   Zahlen   - ein großes Auge mit Doppel-Chevron: die Augenzahl steigt
 ##   Material - facettierter Edelstein
 ##   Runen    - das Nachglüh-Zeichen (Rune.glyph_lines), das Wappen der Sorte
 
-## Farbe der Würfel-Gravuren: auf den Automatenwalzen und auf dem Runen-Paket,
-## das seit dem Werkstatt-Umbau auch im Regal liegt.
+## Farbe der Würfel-Gravuren auf dem Runen-Paket.
 const DICE_ENGRAVING_COLOR := Color("#ffd319")
 
 ## Wappen des Runen-Pakets: EIN Runenzeichen steht für die Sorte - genommen wird

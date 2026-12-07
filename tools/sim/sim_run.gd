@@ -1,7 +1,7 @@
 extends RefCounted
 ## EIN simulierter Lauf: nur core/ und data/, der Bot entscheidet jede Frage. Die
 ## Reihenfolge der GameRun-Aufrufe zwischen den Runden folgt scene_root
-## (_on_round_complete → _play_tray_return → begin_shop_visit → Laden … → _on_shop_closed
+## (_on_round_complete → _play_tray_return → Laden … → _on_shop_closed
 ## → advance_round → _start_new_round → _on_deal_signed).
 
 const SimBan := preload("res://tools/sim/sim_ban.gd")
@@ -326,7 +326,6 @@ func _add_share(source: String, base: float, mult: float) -> void:
 
 func _between_rounds() -> bool:
 	step = "round %d shop" % run.round_number
-	run.begin_shop_visit()
 	if not _resolve_forced() or not _shop() or not _check():
 		return false
 	step = "round %d secret" % run.round_number

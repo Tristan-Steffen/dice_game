@@ -118,9 +118,8 @@ const LUMINOUS_PAINT := "luminous_paint"
 const KILN := "kiln"
 const CLAMP := "clamp"
 const ENCORE := "encore"
-# Automat, Nebenwette & Hinterzimmer
+# Nebenwette & Hinterzimmer
 const ODDS_SHEET := "odds_sheet"
-const FREE_SPIN := "free_spin"
 const FENCED_GOODS := "fenced_goods"
 const JACKPOT_BELL := "jackpot_bell"
 const DEPOSIT_SHELF := "deposit_shelf"
@@ -177,7 +176,7 @@ const RADIO_TELESCOPE := "radio_telescope"
 
 ## Essenz, die ein Charm verstärkt (Charm-id -> Essence-id). Sie ist zugleich
 ## seine ANGEBOTS-BEDINGUNG: ein solcher Charm liegt nur im Laden (Auslage,
-## Schwarzmarkt, Automat), wenn diese Seele wirklich im Pool steckt - sonst wäre
+## Schwarzmarkt), wenn diese Seele wirklich im Pool steckt - sonst wäre
 ## er eine tote Karte, und zwanzig tote Karten verdünnen den Topf.
 ## Die Quecksilberlampe steht bewusst NICHT hier: sie gehört keiner
 ## einzelnen Essenz, sondern jedem Auslösungs-Faktor.
@@ -220,10 +219,8 @@ const ESSENCE_REQUIREMENT := {
 ## tot wie ein Essenz-Charm ohne Würfel (GameRun.charm_offer_features liefert den
 ## Stand).
 const FEATURE_SECRET_SHOP := "secret_shop"
-const FEATURE_SLOT_MACHINE := "slot_machine"
 const FEATURE_REQUIREMENT := {
 	FENCED_GOODS: FEATURE_SECRET_SHOP,
-	FREE_SPIN: FEATURE_SLOT_MACHINE,
 }
 
 ## Essenz, die dieser Charm voraussetzt ("" = keine).
@@ -236,7 +233,7 @@ static func feature_requirement(charm_id: String) -> String:
 
 ## Die Charms, die dem Spieler überhaupt angeboten werden dürfen: alles ohne
 ## Essenz-Bedingung plus die, deren Seele er besitzt. EINE Quelle für Auslage,
-## Schwarzmarkt und Automat. features fehlt oder schweigt = erlaubt (der Aufrufer
+## Schwarzmarkt. features fehlt oder schweigt = erlaubt (der Aufrufer
 ## ohne Laufzustand darf nichts verlieren).
 static func offerable(pool: Array[Charm], owned_essence_ids: Array[String],
 		features: Dictionary = {}) -> Array[Charm]:
@@ -375,9 +372,8 @@ const RARITIES := {
 	KILN: RARITY_LEGENDARY,
 	CLAMP: RARITY_UNCOMMON,
 	ENCORE: RARITY_UNCOMMON,
-	# Automat, Nebenwette & Hinterzimmer
+	# Nebenwette & Hinterzimmer
 	ODDS_SHEET: RARITY_UNCOMMON,
-	FREE_SPIN: RARITY_COMMON,
 	FENCED_GOODS: RARITY_UNCOMMON,
 	JACKPOT_BELL: RARITY_UNCOMMON,
 	DEPOSIT_SHELF: RARITY_COMMON,
@@ -937,13 +933,10 @@ static func bench_clamp() -> Charm:
 static func encore() -> Charm:
 	return _make(ENCORE, "Füllhorn", "Überladungs-Stufe 5 erreicht: ein Sonderbestand gratis.")
 
-# --- Automat, Nebenwette & Hinterzimmer ---
+# --- Nebenwette & Hinterzimmer ---
 
 static func odds_sheet() -> Charm:
 	return _make(ODDS_SHEET, "Quotenblatt", "Gewonnene Nebenwetten zahlen doppelt.")
-
-static func free_spin() -> Charm:
-	return _make(FREE_SPIN, "Freispiel", "Erster Automaten-Dreh der Runde gratis.")
 
 static func fenced_goods() -> Charm:
 	return _make(FENCED_GOODS, "Hehlerware", "Schwarzmarkt kostet 1 ⚡ weniger (min. 1).")
@@ -1052,7 +1045,7 @@ static func all() -> Array[Charm]:
 		# Zweite Welle
 		superconductor(), dynamo(), standby_light(), soldering_iron(),
 		burin(), luminous_paint(), kiln(), bench_clamp(), encore(),
-		odds_sheet(), free_spin(), fenced_goods(), jackpot_bell(), deposit_shelf(),
+		odds_sheet(), fenced_goods(), jackpot_bell(), deposit_shelf(),
 		tip_jar(), consolation_prize(),
 		factory_finish(), bottle_rack(), pressure_gauge(), empty_plinth(), odometer(),
 		tail_light(), strobe(), metronome(),

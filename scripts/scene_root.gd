@@ -113,13 +113,6 @@ const CHIP_FRAME_RADIUS := 0.3  # Eckenradius der Fenster unter den Heatspreader
 const HUB_WIDTH_WORLD := 28.5
 const HUB_HEIGHT_WORLD := 30.0
 
-## Die Automaten-SPALTE: Unterkante höher als der Hub. Der Versatz stammt vom alten
-## Tischrand und bleibt bewusst - der Schwarzmarkt hängt daran.
-const SLOTS_BOTTOM_INSET_WORLD := 7.5
-## Das Fenster füllt seit dem TOPF-Rückbau (vier Reihen, keine Topf-Anzeige) nur
-## noch diesen Anteil der Spalte. Den Rest darunter nimmt jetzt der Schwarzmarkt:
-## seine Oberkante folgt dem KURZEN Fenster (slots_rect), nicht der vollen Spalte.
-const SLOTS_HEIGHT_SHARE := 0.78
 
 ## Luft zwischen der Werkstatt und der rechten Anzeigekante: der Tisch ist endlich,
 ## und was darüber hinausliefe, wäre halb weg.
@@ -144,9 +137,8 @@ const CLUSTER_SPILL_FACTOR := 2.6
 ## fetter schwarzer Ring zwischen Glas und Filz.
 const TABLE_HIDDEN_MESHES: Array[String] = ["Rail", "Skirt", "SkirtBottom", "Underglow", "LEDStrip", "ChromeTrim"]
 
-## Automaten-Lichter: der Einsatz fährt als Energie (CasinoStyle.ENERGY), Ware und
-## Würfel zyan - dieselbe Farbe trägt jede Lieferung zur Werkbank.
-const SLOT_DIE_COLOR := Color(0.7, 1.7, 2.0, 0.9)
+## Lieferungs-Licht von Ware und Würfeln: zyan, auf jedem Weg zur Werkbank.
+const DELIVERY_COLOR := Color(0.7, 1.7, 2.0, 0.9)
 ## Die WÜRFEL-Marke eines Wett-Gewinns.
 const BET_DIE_TINT := Color(0.55, 0.9, 1.0)
 
@@ -456,7 +448,6 @@ var charms_click_zone: StaticBody3D
 var hub_click_zone: StaticBody3D
 var side_bets_click_zone: StaticBody3D
 var score_click_zone: StaticBody3D
-var slots_click_zone: StaticBody3D
 var workshop_click_zone: StaticBody3D
 var chips_click_zone: StaticBody3D
 var bank_click_zone: StaticBody3D
@@ -1245,19 +1236,11 @@ func _setup_table_screen() -> void:
 	table_screen.link_hub_to_treasure()
 	_setup_energy_bank(_energy_bank_px)
 
-	# Fumble-Automaten: linker Zwilling des Hubs - Spalte des Kombi-Clusters (gleiche
-	# Rinne zum Hub), Ober- und Unterkante bündig mit dem Hub. Die Ablage ist zum
-	# Pool-Tray gewandert, die linke Spalte also frei. Sichtbar erst ab Freischaltung.
+	# Der SCHWARZMARKT als Bauteil: oben links in der Spalte des Kombi-Clusters, bündig
+	# mit der Hub-Oberkante, in Welt-Maßen.
 	var hub_r := Rect2(table_screen.hub.position, table_screen.hub.size)
-	# Die volle Spalte: der Schwarzmarkt-Anker; das Fenster selbst ist kürzer.
-	var slots_column_rect := Rect2(
-		Vector2(table_screen.cluster_anchor_rect.position.x, hub_r.position.y),
-		Vector2(table_screen.cluster_anchor_rect.size.x, hub_r.size.y - SLOTS_BOTTOM_INSET_WORLD * ppw))
-	var slots_rect := Rect2(slots_column_rect.position,
-		Vector2(slots_column_rect.size.x, slots_column_rect.size.y * SLOTS_HEIGHT_SHARE))
-	# Die Automaten stehen seit 2026-11-26 nicht auf dem Tisch (ihr Code bleibt): auf ihrem
-	# Grundriß steht der SCHWARZMARKT als Bauteil, links und oben bündig, in Welt-Maßen.
-	var secret_rect := Rect2(slots_rect.position, SecretShopView.UNITS * ppw)
+	var secret_rect := Rect2(Vector2(table_screen.cluster_anchor_rect.position.x, hub_r.position.y),
+		SecretShopView.UNITS * ppw)
 	table_screen.place_secret_shop_window(secret_rect)
 	secret_shop_click_zone = _screen_zoom_zone("SecretShopClickZone", secret_rect,
 		camera_rig.configure_secret_shop_target)
@@ -2243,7 +2226,7 @@ func _on_money_changed(new_money: int) -> void:
 	_refresh_side_bet_affordability()
 	_play_tray_transition(new_money, delta)
 
-## Installiert die Nebenwetten- und Automaten-Fenster und zeigt die
+## Installiert das Nebenwetten-Fenster und zeigt die
 ## Fortschrittsstufe am Hub. Idempotent - bei Spielstart und nach Reset gerufen.
 func _sync_installed_windows() -> void:
 	if run == null:
@@ -4307,7 +4290,7 @@ func _land_pending_packs(workshop: WorkshopView, uids: Array[int]) -> void:
 	for uid in uids:
 		_land_pack_in_magazine(workshop, uid, CasinoStyle.GOLD_INTENSE)
 
-## Eine Lieferung von aussen (Hinterzimmer, Automat, Charm): Quelle und Flug
+## Eine Lieferung von aussen (Hinterzimmer, Charm): Quelle und Flug
 ## bleiben, das Ziel ist der Magazin-Platz. Liefert die Flugzeit.
 func _fly_pack_to_magazine(workshop: WorkshopView, uid: int, from_px: Vector2,
 		tint: Color) -> float:
@@ -7768,11 +7751,6 @@ func _drop_payout_bodies() -> void:
 	_payout_depth = 0.0  # die nächste Ablage mißt ihre Tiefe neu
 	_settle_payout_shafts()
 
-# --- Die Fumble-Automaten: das Gewinn-Licht --------------------------------------
-# Der Topf hat keinen Körper mehr: die Auszahlung ist der PERLENZUG im Fenster
-# (SlotBankView), und je Preis fliegt bei seinem Abflug ein Licht - gebucht hat ihn
-# das Fenster VOR der Emission, hier wird nur noch geflogen.
-
 ## Die Magazin-Plätze der Pakete, die dieser Einsatz gleich verzehrt - gefragt VOR
 ## der Buchung, denn danach steht dort nichts mehr. WELCHE es sind, sagt GameRun
 ## (typ- und größengenau); hier wird nicht zweitgewählt.
@@ -8316,7 +8294,7 @@ func _on_secret_die_purchased(def: DieDefinition) -> void:
 		return
 	var rect := _fach_rect_px()
 	var target := rect.get_center() if rect.size.x > 0.0 else depart
-	var travel := table_screen.secret_delivery_comet(depart, target, SLOT_DIE_COLOR, true)
+	var travel := table_screen.secret_delivery_comet(depart, target, DELIVERY_COLOR, true)
 	if travel > 0.0:
 		await get_tree().create_timer(travel).timeout
 	if run != launched or not is_instance_valid(ausgabefach):
@@ -11045,7 +11023,7 @@ func _fly_reward_die_to_fach(from_px: Vector2, def: DieDefinition) -> float:
 		ausgabefach.deliver(def)  # keine Schale gemessen: er steht einfach da
 		return 0.0
 	var launched := run
-	var travel := table_screen.fach_delivery_comet(from_px, SLOT_DIE_COLOR, rect.get_center())
+	var travel := table_screen.fach_delivery_comet(from_px, DELIVERY_COLOR, rect.get_center())
 	get_tree().create_timer(maxf(travel, 0.05)).timeout.connect(func() -> void:
 		if run == launched and is_instance_valid(ausgabefach):
 			ausgabefach.deliver(def))
@@ -12661,8 +12639,6 @@ func _zone_mode_at(screen_pos: Vector2) -> int:
 		station = CameraRig.Mode.HUB
 	elif collider == side_bets_click_zone:
 		station = CameraRig.Mode.SIDE_BETS
-	elif collider == slots_click_zone:
-		station = CameraRig.Mode.SLOTS
 	elif collider == workshop_click_zone:
 		station = CameraRig.Mode.WORKSHOP
 	elif collider == score_click_zone:
@@ -12694,10 +12670,6 @@ func _zoom_to_mode(target: int, again := false) -> void:
 		return
 	camera_rig.zoom_to(target as CameraRig.Mode, CameraRig.ZOOM_DURATION,
 		Tween.EASE_IN_OUT, again)
-	# Beim Wechsel auf den Automaten die Dreh-Knöpfe auf den aktuellen Geldstand
-	# bringen (er kann sich seit dem letzten Aufbau geändert haben).
-	if target == CameraRig.Mode.SLOTS and table_screen.slot_bank_window != null:
-		table_screen.slot_bank_window.refresh_if_idle()
 
 ## Ein Rad-Schritt. Taub während einer Kamerafahrt (das ist zugleich die Sperre
 ## gegen nachlaufende Flicks). Gezoomt wird NUR aus der Übersicht (Spieler-Entscheid
@@ -16088,7 +16060,7 @@ func _connect_run() -> void:
 	_on_money_changed(run.money)
 	_on_charms_changed()
 	_refresh_combo_label_texts()
-	_sync_installed_windows()  # Stufen-Plakette, Nebenwetten- und Automaten-Fenster
+	_sync_installed_windows()  # Stufen-Plakette, Nebenwetten-Fenster
 	_sync_secret_shop_state()  # Börse + Eintrag (frischer Lauf: leer und verborgen)
 	_sync_ausgabefach()  # und die Schale zeigt, was dieser Lauf hinterlegt hat
 
@@ -16625,8 +16597,6 @@ func _on_round_complete() -> void:
 		camera_rig.zoom_to(CameraRig.Mode.HUB)
 		# Nebenwetten werden ZUGLEICH mit dem Shop verfügbar.
 		_open_side_bet_betting()
-		# Das Freispiel gehört dem BESUCH: der Laden öffnet, der Gratisdreh lebt auf.
-		run.begin_shop_visit()
 		charm_shop.open()
 		# Der Laden deckt seine Bucht auf - gemessen wird erst, wenn die Seite steht.
 		_sync_shop_vitrine(true)
@@ -17510,8 +17480,8 @@ func _on_shop_closed() -> void:
 	shop_reopen_allowed = true
 	_sync_shop_reopen_button()
 
-## Der Laden macht noch einmal auf - dieselbe Auslage, kein neuer Wurf, kein
-## zweites Freispiel und keine neue Wettannahme (die gehören dem Besuch).
+## Der Laden macht noch einmal auf - dieselbe Auslage, kein neuer Wurf und keine
+## neue Wettannahme (die gehören dem Besuch).
 func _on_shop_reopen_requested() -> void:
 	if run == null or not shop_reopen_allowed or phase != Phase.IDLE or charm_shop == null:
 		return

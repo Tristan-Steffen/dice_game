@@ -119,8 +119,6 @@ func _ready() -> void:
 		&"bet_place": _load_or(&"bet_place", _clack.bind(BB5)),
 		&"bet_win": _load_or(&"bet_win", _chime.bind([D5, G5, BB5], 0.8, 0.06)),
 		&"bet_lose": _load_or(&"bet_lose", _thud.bind(D3, 0.45)),
-		&"slot_spin": _load_or(&"slot_spin", _whoosh.bind(0.5, true)),
-		&"slot_win": _load_or(&"slot_win", _chime.bind([G5, BB5, D6], 0.7, 0.05)),
 		&"part_install": _load_or(&"part_install", _latch.bind(0.07)),
 		&"part_move": _load_or(&"part_move", _click.bind(BB4, 0.06)),
 		&"juke_arm": _load_or(&"juke_arm", _click.bind(D4, 0.06)),

@@ -43,15 +43,11 @@ func test_add_money_accumulates_and_emits():
 
 # --- Ein Würfel nimmt einen Pool-Platz ein --------------------------------------
 ## EIN Weg für JEDEN Würfel: er wird hinterlegt (stash_die) und erst der Tausch am
-## Vorrat gibt ihm einen Platz. Auch der Automaten-Gewinn geht ihn - still in den
-## Pool schreibt seit 2026-08-31 niemand mehr.
+## Vorrat gibt ihm einen Platz - still in den Pool schreibt niemand mehr.
 
-## Gewinnt einen Würfel am Automaten.
+## Gewinnt einen Würfel (Boss-Prämie, Wette).
 func _win_die(def: DieDefinition) -> void:
-	var prize := SlotPrize.new()
-	prize.kind = SlotPrize.Kind.DIE
-	prize.die = def
-	run.book_slot_prize(prize)
+	run.stash_die(def, 0)
 
 func test_a_won_die_waits_in_the_out_tray():
 	_win_die(DieDefinition.fixed(6, "Immer 6"))
@@ -538,110 +534,6 @@ func test_the_exchange_ignores_slots_outside_the_pool():
 	assert_eq(_count_style("fixed_6"), 0)
 	assert_eq(run.owned_pool.size(), GameRun.POOL_SIZE, "Pool unverändert")
 	assert_eq(run.pending_dice.size(), 1, "und der Würfel bleibt liegen")
-
-# --- Automaten-Gewinne (auswürfeln und buchen sind getrennt) ---------------------
-
-## Wand mit einer 3er-Reihe des Symbols in der obersten Zeile; der Rest bildet in
-## keiner Richtung eine Reihe.
-func _winning_wall(symbol: int) -> void:
-	var filler := [SlotPrize.Kind.ENERGY, SlotPrize.Kind.FUMBLE]
-	for c in SlotMachine.TOTAL_COLS:
-		var col: Array = []
-		for r in SlotMachine.ROWS:
-			if r == 0 and c < 3:
-				col.append(symbol)
-			else:
-				col.append(filler[(c + r) % 2])
-		run.slot_bank.cells[c] = col
-	run.slot_bank.spun = [true, true, true]
-
-func test_redeeming_rolls_the_prizes_without_booking_them():
-	# Gebucht wird erst, wenn der Gewinn als Licht den Automaten verlässt - sonst
-	# füllte sich das Lager, bevor überhaupt etwas geflogen ist.
-	_winning_wall(SlotPrize.Kind.MATERIAL)
-	var packs_before := run.owned_packs.size()
-	var result := run.redeem_slots()
-	assert_gt(result["prizes"].size(), 0, "die Reihe löst sich in Preise auf")
-	assert_eq(run.owned_packs.size(), packs_before, "aber noch nichts im Lager")
-	assert_eq(run.slot_bank.hit_count(), 0, "die Sitzung ist zurückgesetzt")
-
-func test_booking_a_prize_grants_its_packs():
-	_winning_wall(SlotPrize.Kind.MATERIAL)
-	var packs_before := run.owned_packs.size()
-	var prizes: Array = run.redeem_slots()["prizes"]
-	var expected := 0
-	for prize: SlotPrize in prizes:
-		expected += prize.packs.size()
-		run.book_slot_prize(prize)
-	assert_gt(expected, 0, "die Reihe zahlt Pakete")
-	assert_eq(run.owned_packs.size(), packs_before + expected, "jetzt liegt die Ware im Lager")
-	for i in range(packs_before, run.owned_packs.size()):
-		assert_eq(run.owned_packs[i].type, Pack.TYPE_MATERIAL, "in der eigenen Sorte")
-
-func test_booking_a_prize_multiple_times_gives_separate_packs():
-	var prize := SlotPrize.new()
-	prize.kind = SlotPrize.Kind.ENGRAVING
-	prize.packs = [Pack.number_pack(), Pack.number_pack()] as Array[Pack]
-	run._book_slot_prize(prize, 2)
-	assert_eq(run.owned_packs.size(), 4, "Multiplikator vervielfacht die Pakete")
-	assert_false(run.owned_packs[0] == run.owned_packs[2], "keine geteilte Resource")
-
-func test_booking_carries_the_pack_size_into_the_magazine():
-	# Der Automat ist die zweite Größenquelle - die Kopie des Multiplikators darf
-	# die Größe nicht unterwegs verlieren.
-	var prize := SlotPrize.from_spec({"kind": "pack", "symbol": SlotPrize.Kind.MATERIAL,
-		"count": 2, "tier": Pack.TIER_KOLOSSAL})
-	run._book_slot_prize(prize, 2)
-	assert_eq(run.owned_packs.size(), 4)
-	for pack: Pack in run.owned_packs:
-		assert_eq(pack.tier, Pack.TIER_KOLOSSAL, "die Größe überlebt die Buchung")
-		assert_eq(pack.display_name, "Kolossale Material-Karte")
-
-func test_a_slot_pack_is_a_plain_sealed_pack():
-	# Der Raritäts-Boden ist gestorben: alle sechs Seiten sind gleich wahrscheinlich,
-	# die Stärke kommt aus der Hand.
-	var prize := SlotPrize.from_spec({"kind": "pack", "symbol": SlotPrize.Kind.DICE_ENGRAVING,
-		"count": 1})
-	assert_eq(prize.packs.size(), 1)
-	assert_eq(prize.packs[0].type, Pack.TYPE_DICE_MOD)
-	assert_eq(prize.packs[0].count, Pack.ENGRAVING_PACK_COUNT)
-	run.book_slot_prize(prize)
-	assert_eq(run.owned_packs.size(), 1, "versiegelt ins Lager")
-
-func test_booking_a_won_die_lands_in_the_out_tray():
-	var prize := SlotPrize.new()
-	prize.kind = SlotPrize.Kind.DIE
-	prize.die = DieDefinition.fixed(6, "Immer 6")
-	run.book_slot_prize(prize)
-	assert_eq(run.pending_dice.size(), 1, "der gewonnene Würfel wartet im Ausgabefach")
-	assert_eq(_count_style("fixed_6"), 0, "der Vorrat bleibt unberührt")
-	assert_eq(run.owned_pool.size(), GameRun.POOL_SIZE, "und gleich groß")
-
-## Das ⚡-Symbol ersetzt den Charm: eine Reihe zahlt Energie in denselben Speicher
-## wie jede andere Quelle - und was nicht mehr hineinpaßt, zahlt bar.
-func test_booking_a_won_energy_fills_the_capacitor():
-	var prize := SlotPrize.from_spec({"kind": "energy", "amount": 3})
-	assert_eq(prize.kind, SlotPrize.Kind.ENERGY)
-	assert_eq(prize.energy, 3)
-	assert_eq(prize.label, "3⚡", "der Zwischenspeicher nennt die Menge")
-	run.energy = 0
-	run.book_slot_prize(prize)
-	assert_eq(run.energy, 3, "die Energie liegt in der Bank")
-
-func test_a_full_capacitor_lets_the_slot_energy_lapse():
-	var prize := SlotPrize.from_spec({"kind": "energy", "amount": 4})
-	run.energy = run.energy_cap()
-	var money_before := run.money
-	run.book_slot_prize(prize)
-	assert_eq(run.energy, run.energy_cap(), "der Speicher bleibt voll")
-	assert_eq(run.money, money_before, "der Überlauf verfällt")
-
-func test_the_multiplier_scales_the_won_energy():
-	var prize := SlotPrize.from_spec({"kind": "energy", "amount": 2})
-	run.energy = 0
-	run._book_slot_prize(prize, 2)
-	assert_eq(run.energy, 4)
-
 
 # --- Rundenfortschritt -----------------------------------------------------------
 
