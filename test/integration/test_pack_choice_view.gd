@@ -339,7 +339,7 @@ func _block_dice() -> Array:
 	return dice
 
 ## Ein Block: sechs Buchten, Schild „BLOCK n“, ein Labor-Sitz leer und als solcher gemeldet,
-## im Display die Zusammenfassung, eine Taste „Zurück“.
+## im Display die Zusammenfassung, rechts daneben statt der Tasten die Würfel-Karte.
 func test_the_block_view_lays_out_six_bays() -> void:
 	var view := _zone_view()
 	var labor := [false, false, false, false, true, false]
@@ -353,25 +353,57 @@ func test_the_block_view_lays_out_six_bays() -> void:
 	assert_eq(state["bays"][4]["state"], "labor")
 	assert_eq(state["bays"][0]["state"], "idle")
 	assert_true(view.info_view() is BlockSummaryView, "die Zusammenfassung")
-	assert_eq(view.key_states().size(), 1)
-	assert_eq(view.key_states()[0]["text"], "ZURÜCK")
-	var closed: Array = []
-	view.block_closed.connect(func() -> void: closed.append(true))
-	view._on_key_pressed(0)
-	assert_eq(closed.size(), 1)
+	assert_true(view.key_states().is_empty(), "keine Taste")
+	assert_eq(view.part_rect("key0"), Rect2())
+	var card := view.part_rect("card")
+	assert_gt(card.size.x, 0.0, "die Würfel-Karte hat ihr Display")
+	assert_false(card.intersects(view.part_rect("info")))
 	assert_eq(view.option_at_px(view.position + view.bay_rect(0).get_center()), -1,
 		"im Block wird nichts gewählt")
 
-## Unter dem Zeiger spricht ein Würfel des Blocks, sonst die Zusammenfassung.
+## Unter dem Zeiger spricht ein Würfel des Blocks in der Karte rechts; die Zusammenfassung
+## bleibt stehen.
 func test_a_block_die_speaks_under_the_pointer() -> void:
 	var view := _zone_view()
 	var dice := _block_dice()
 	view.open_block(dice, 1, Vector2.ONE * DIE_EDGE)
 	view._on_slot_hover(2, true)
 	assert_same(view.info_die(), dice[2])
-	assert_true(view.info_view() is DieCardView)
-	view._on_slot_hover(2, false)
+	assert_true(view.card_view() is DieCardView)
 	assert_true(view.info_view() is BlockSummaryView)
+	view._on_slot_hover(2, false)
+	assert_false(view.card_view() is DieCardView, "ohne Zeiger ein Hinweis")
+	assert_true(view.info_view() is BlockSummaryView)
+
+## Ein Klick wählt einen Würfel des Blocks (Gold), derselbe wählt ab; ein Vorrats-Würfel ist
+## der Kandidat: die Zusammenfassung zeigt den Block nach dem Tausch, die Karte spricht von ihm.
+func test_a_picked_die_compares_with_a_pool_die() -> void:
+	var view := _zone_view()
+	var dice := _block_dice()
+	view.open_block(dice, 1, Vector2.ONE * DIE_EDGE)
+	view._on_slot_pressed(1)
+	assert_eq(view.block_pick(), 1)
+	assert_eq(view.body_state()["bays"][1]["state"], "picked")
+	assert_true(view.card_view() is DieCardView, "die Karte zeigt den gewählten")
+	view._on_slot_pressed(4)
+	assert_eq(view.block_pick(), 1, "ein leerer Sitz ist keine Wahl")
+	var pool := GameRun.new_run().owned_pool[0]
+	view.set_pool_die(pool)
+	var summary := view.info_view() as BlockSummaryView
+	assert_same(summary.candidate(), pool)
+	assert_same(summary.picked(), dice[1])
+	assert_same(summary.shown_dice()[1], pool, "der Kandidat ersetzt den gewählten")
+	assert_same(view.info_die(), pool)
+	view._on_slot_hover(3, true)
+	assert_same(summary.picked(), dice[3], "ein überfahrener Würfel des Blocks zeigt seinen Anteil")
+	assert_null(summary.candidate())
+	view._on_slot_hover(3, false)
+	assert_same(summary.picked(), dice[1])
+	view.replace_block_die(1, pool)
+	assert_same(view.block_dice()[1], pool)
+	assert_eq(view.block_pick(), 1, "die Wahl bleibt beim Tausch")
+	view._on_slot_pressed(1)
+	assert_eq(view.block_pick(), -1)
 
 ## Eine überfahrene Ziffer hebt in allen Netzen die passenden Seiten golden hervor und
 ## dimmt die übrigen.

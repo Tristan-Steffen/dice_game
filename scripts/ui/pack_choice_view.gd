@@ -14,8 +14,6 @@ signal pick_toggled(index: int, picked: bool)
 ## Ein Klick will den rollenden Glückswürfel ans Ende springen lassen (scene_root führt ihn).
 signal roll_skip_requested
 signal opening_finished
-## Die BLOCK-ANSICHT will schließen („Zurück“).
-signal block_closed
 
 const TEXT_COLOR := Color(1.3, 1.3, 1.25)
 const MUTED_COLOR := Color(0.75, 0.78, 0.9)
@@ -76,6 +74,9 @@ const DIGIT_DIM := Color(0.0, 0.0, 0.0, 0.62)
 const DIGIT_RIM := Color(1.0, 0.83, 0.1)
 ## Die Würfel-Auskunft liest am besten etwa in diesem Seitenverhältnis.
 const CARD_ASPECT := 1.25
+## BLOCK: das Display teilt sich - links die Zusammenfassung, rechts (statt der Tasten) die
+## Würfel-Karte; so breit ist ihr Anteil.
+const BLOCK_CARD_SHARE := 0.5
 
 ## Die BÜHNE der Würfel-Pakete: Auswurf → Aufstellung (die Netze gehen auf) → der
 ## Glückswürfel rollt → Wahl.
@@ -121,10 +122,16 @@ var _block: Array = []
 var _block_number := 0
 var _block_labor: Array = []
 var _hover_digit := -1
+## Der zum Vergleich gewählte Würfel des Blocks (-1 = keiner).
+var _block_pick := -1
 ## Das Auskunft-Display: Wirt, was es zeigt, der überfahrene Vorrats-Würfel.
 var _info_host: Control
 var _info_key := ""
 var _info_shown: Control
+## BLOCK: die Würfel-Karte rechts neben der Zusammenfassung.
+var _card_host: Control
+var _card_key := ""
+var _card_shown: Control
 var _pool_die: DieDefinition = null
 var _summary_pad: Control
 ## RUNDE 2: das AUSKUNFT-DISPLAY und die Tasten stehen UNTER der Zone im eigenen Schacht
@@ -320,6 +327,13 @@ func _frame_rects() -> Dictionary:
 		out["info"] = Rect2(info_px.position - global_position, info_px.size)
 		var keys := Rect2(keys_px.position - global_position, keys_px.size)
 		var key_h := minf((keys.size.y - g) * 0.5, u * LIFT_KEY_UNITS)
+		if block_mode():
+			var both := Rect2(out["info"]).merge(keys)
+			var card_w := (both.size.x - g) * BLOCK_CARD_SHARE
+			out["info"] = Rect2(both.position, Vector2(both.size.x - card_w - g, both.size.y))
+			out["card"] = Rect2(Vector2(both.end.x - card_w, both.position.y),
+				Vector2(card_w, both.size.y))
+			return out
 		out["key0"] = Rect2(keys.position, Vector2(keys.size.x, key_h))
 		if mode() == MODE_CARDS:
 			out["key1"] = Rect2(keys.position + Vector2(0.0, key_h + g),
@@ -341,8 +355,14 @@ func _frame_rects() -> Dictionary:
 		var column := u * INFO_COLUMN_UNITS
 		var x := size.x - f - column
 		var keys := Rect2(Vector2(x, bottom - u * KEY_UNITS), Vector2(column, u * KEY_UNITS))
-		out["key0"] = keys
 		out["info"] = Rect2(Vector2(x, top), Vector2(column, maxf(keys.position.y - g - top, u)))
+		if block_mode():
+			var both := Rect2(Vector2(x, top), Vector2(column, maxf(bottom - top, u)))
+			var card_h := (both.size.y - g) * BLOCK_CARD_SHARE
+			out["info"] = Rect2(both.position, Vector2(column, both.size.y - card_h - g))
+			out["card"] = Rect2(Vector2(x, both.end.y - card_h), Vector2(column, card_h))
+		else:
+			out["key0"] = keys
 		out["area"] = Rect2(Vector2(f, top), Vector2(maxf(x - g - f, u), maxf(bottom - top, u)))
 	return out
 
@@ -355,7 +375,8 @@ func _bays() -> Dictionary:
 
 ## Die Namen aller Teile.
 func part_names() -> Array[String]:
-	var out: Array[String] = ["frame", "plate_name", "plate_count", "info", "key0"]
+	var out: Array[String] = ["frame", "plate_name", "plate_count", "info"]
+	out.append("card" if block_mode() else "key0")
 	if mode() == MODE_CARDS:
 		out.append_array(["plate_energy", "key1"] as Array[String])
 	for i in _count():
@@ -445,7 +466,7 @@ func page_rect_px() -> Rect2:
 ## Was die Auslage in Display-Pixeln bedient: das Fenster, das Display und die Tasten.
 func hit_rects_px() -> Array[Rect2]:
 	var out: Array[Rect2] = [page_rect_px()]
-	for part: String in ["info", "key0", "key1"]:
+	for part: String in ["info", "card", "key0", "key1"]:
 		var rect := part_rect(part)
 		if rect.size.x > 0.0:
 			out.append(Rect2(global_position + rect.position, rect.size))
@@ -526,17 +547,49 @@ func open_block(dice: Array, number: int, footprint: Vector2, labor: Array = [])
 	_counting = false
 	_stage = STAGE_PICK
 	_hover_digit = -1
+	_block_pick = -1
 	_build()
 	visible = true
 
 func block_dice() -> Array:
 	return _block.duplicate()
 
+## Ein Würfel des Blocks wurde getauscht: seine Bucht zeigt den neuen, die Wahl bleibt.
+func replace_block_die(index: int, die: DieDefinition) -> void:
+	if not block_mode() or index < 0 or index >= _block.size():
+		return
+	_block[index] = die
+	_build()
+	_write_digit_marks()
+
+## Der zum Vergleich gewählte Würfel (-1 = keiner).
+func block_pick() -> int:
+	return _block_pick
+
+func picked_block_die() -> DieDefinition:
+	if _block_pick < 0 or _block_pick >= _block.size():
+		return null
+	return _block[_block_pick] as DieDefinition
+
+## Wählt einen Würfel des Blocks zum Vergleich (derselbe oder -1 wählt ab).
+func set_block_pick(index: int) -> void:
+	if not block_mode():
+		return
+	if index >= _block.size() or (index >= 0 and _block[index] == null):
+		index = -1
+	if index == _block_pick:
+		return
+	var was := _block_pick
+	_block_pick = index
+	pick_toggled.emit(index if index >= 0 else was, index >= 0)
+	_refresh_info()
+
 func close() -> void:
 	choice = null
 	_block.clear()
 	_block_number = 0
 	_block_labor.clear()
+	_block_pick = -1
 	_counted = false
 	_counting = false
 	_selected.clear()
@@ -555,6 +608,8 @@ func _draw() -> void:
 	if mode() == MODE_NONE:
 		return
 	draw_rect(_frame_rects()["info"], DISPLAY_GROUND)
+	if block_mode():
+		draw_rect(_frame_rects()["card"], DISPLAY_GROUND)
 	if mode() == MODE_CARDS:
 		for i in _count():
 			draw_rect(slot_rect(i), SEAT_GROUND)
@@ -575,6 +630,9 @@ func _build() -> void:
 	_info_host = null
 	_info_key = ""
 	_info_shown = null
+	_card_host = null
+	_card_key = ""
+	_card_shown = null
 	_summary_pad = null
 	_layout = {}
 	queue_redraw()
@@ -624,6 +682,14 @@ func _build() -> void:
 		add_child(slot)
 		_slots.append(slot)
 	if block_mode():
+		var card_rect: Rect2 = _frame_rects()["card"]
+		_card_host = Control.new()
+		_card_host.name = "Wuerfelkarte"
+		_card_host.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_card_host.position = card_rect.position
+		_card_host.size = card_rect.size
+		_card_host.clip_contents = true
+		add_child(_card_host)
 		# Die Zusammenfassung nimmt den Zeiger selbst: ihre Spalten heben die Seiten hervor.
 		_summary_pad = Control.new()
 		_summary_pad.name = "Zusammenfassung"
@@ -867,6 +933,8 @@ func skip_to_pick() -> void:
 
 func _on_slot_pressed(index: int) -> void:
 	if block_mode():
+		if index < _block.size() and _block[index] != null:
+			set_block_pick(-1 if index == _block_pick else index)
 		return
 	if not _counted:
 		skip_count()
@@ -889,9 +957,6 @@ func toggle(index: int) -> void:
 	_refresh()
 
 func _on_key_pressed(key: int) -> void:
-	if block_mode():
-		block_closed.emit()
-		return
 	if key == 1:
 		if choosing() and reshuffle_cost >= 0 and energy >= reshuffle_cost:
 			reshuffle_requested.emit()
@@ -957,8 +1022,7 @@ func _set_hover_digit(digit: int) -> void:
 		return
 	_hover_digit = digit
 	_write_digit_marks()
-	if _info_shown is BlockSummaryView:
-		(_info_shown as BlockSummaryView).show_block(_block, _hover_digit)
+	_write_summary()
 
 func _write_digit_marks() -> void:
 	var cell := net_cell()
@@ -1029,7 +1093,7 @@ func info_die() -> DieDefinition:
 		var item: Variant = _block[_hovered] if block_mode() else choice.options[_hovered]
 		if item is DieDefinition:
 			return item as DieDefinition
-	if mode() == MODE_DICE and _pool_die != null:
+	if (mode() == MODE_DICE or block_mode()) and _pool_die != null:
 		return _pool_die
 	return null
 
@@ -1039,6 +1103,26 @@ func info_face() -> int:
 ## Was im Display steht (prüfbar): die Zusammenfassung, eine Würfel- bzw. Seiten-Karte oder Text.
 func info_view() -> Control:
 	return _info_shown
+
+## BLOCK: was die Würfel-Karte rechts zeigt (null = nichts).
+func card_view() -> Control:
+	return _card_shown
+
+## BLOCK: der Kandidat aus dem Vorrat - der überfahrene Vorrats-Würfel, solange der Zeiger
+## keinen Würfel des Blocks hält.
+func block_candidate() -> DieDefinition:
+	if not block_mode() or (_hovered >= 0 and _hovered < _block.size()):
+		return null
+	return _pool_die
+
+## Die Summary hebt den überfahrenen Würfel des Blocks hervor, sonst den gewählten.
+func _write_summary() -> void:
+	if not (_info_shown is BlockSummaryView):
+		return
+	var focus := _block_pick
+	if _hovered >= 0 and _hovered < _block.size() and _block[_hovered] != null:
+		focus = _hovered
+	(_info_shown as BlockSummaryView).show_block(_block, _hover_digit, focus, block_candidate())
 
 func info_text() -> String:
 	if _info_shown == null or _info_shown.name != "Tafel":
@@ -1054,15 +1138,15 @@ func info_text() -> String:
 func _refresh_info() -> void:
 	if _info_host == null or not is_instance_valid(_info_host) or mode() == MODE_NONE:
 		return
+	if block_mode():
+		_refresh_block_info()
+		return
 	var die := info_die()
 	var face := info_face()
 	var text := ""
 	var key := ""
 	if die != null:
-		key = "die|%d|%s|%d" % [die.get_instance_id(),
-			str(DeckGlassView.pool_signature([die] as Array[DieDefinition])), face]
-	elif block_mode():
-		key = "block|%d" % _block_number
+		key = _die_key(die, face)
 	else:
 		var panel := _idle_panel()
 		text = "\n".join(PackedStringArray([String(panel["title"])] + Array(panel["lines"])))
@@ -1075,31 +1159,69 @@ func _refresh_info() -> void:
 		child.queue_free()
 	var rect := Rect2(Vector2.ZERO, _info_host.size)
 	if die != null:
-		var card: FaceCardView = FaceCardView.new() if face >= 0 else DieCardView.new()
-		card.name = "Seite" if face >= 0 else "Wuerfel"
-		var room := rect.grow(-_unit() * 0.6)
-		var card_size := room.size
-		card_size.y = minf(card_size.y, card_size.x / CARD_ASPECT)
-		card.position = room.position + (room.size - card_size) * 0.5
-		card.size = card_size
-		_info_host.add_child(card)
-		if face >= 0:
-			card.show_face(die, face)
-		else:
-			(card as DieCardView).show_die(die)
-		_info_shown = card
-	elif block_mode():
-		var summary := BlockSummaryView.new()
-		summary.name = "Block"
-		summary.position = Vector2.ZERO
-		summary.size = rect.size
-		_info_host.add_child(summary)
-		summary.show_block(_block, _hover_digit)
-		_info_shown = summary
+		_info_shown = _build_card(_info_host, die, face)
 	else:
 		var tafel := _build_tafel(_idle_panel(), rect)
 		_info_host.add_child(tafel)
 		_info_shown = tafel
+
+func _die_key(die: DieDefinition, face: int) -> String:
+	return "die|%d|%s|%d" % [die.get_instance_id(),
+		str(DeckGlassView.pool_signature([die] as Array[DieDefinition])), face]
+
+## Eine Würfel- bzw. Seiten-Karte mittig im Wirt.
+func _build_card(host: Control, die: DieDefinition, face: int) -> Control:
+	var card: FaceCardView = FaceCardView.new() if face >= 0 else DieCardView.new()
+	card.name = "Seite" if face >= 0 else "Wuerfel"
+	var room := Rect2(Vector2.ZERO, host.size).grow(-_unit() * 0.6)
+	var card_size := room.size
+	card_size.y = minf(card_size.y, card_size.x / CARD_ASPECT)
+	card.position = room.position + (room.size - card_size) * 0.5
+	card.size = card_size
+	host.add_child(card)
+	if face >= 0:
+		card.show_face(die, face)
+	else:
+		(card as DieCardView).show_die(die)
+	return card
+
+## BLOCK: links steht immer die Zusammenfassung (mit Wahl und Kandidat), rechts die Karte des
+## Würfels unter dem Zeiger - sonst die des gewählten, sonst ein Hinweis.
+func _refresh_block_info() -> void:
+	if not (_info_shown is BlockSummaryView):
+		for child in _info_host.get_children():
+			_info_host.remove_child(child)
+			child.queue_free()
+		var summary := BlockSummaryView.new()
+		summary.name = "Block"
+		summary.size = _info_host.size
+		_info_host.add_child(summary)
+		_info_shown = summary
+		_info_key = "block"
+	_write_summary()
+	if _card_host == null or not is_instance_valid(_card_host):
+		return
+	var die := info_die()
+	var face := info_face()
+	if die == null:
+		die = picked_block_die()
+		face = -1
+	var key := _die_key(die, face) if die != null else "hint"
+	if key == _card_key:
+		return
+	_card_key = key
+	for child in _card_host.get_children():
+		_card_host.remove_child(child)
+		child.queue_free()
+	if die != null:
+		_card_shown = _build_card(_card_host, die, face)
+		return
+	var tafel := _build_tafel({"title": "Zeig auf einen Würfel.", "lines": [
+		"Klick wählt einen Würfel des Blocks.", "Ein Vorrats-Würfel zeigt, was er brächte;",
+		"sein Klick tauscht ihn ein."], "color": CasinoStyle.GOLD},
+		Rect2(Vector2.ZERO, _card_host.size))
+	_card_host.add_child(tafel)
+	_card_shown = tafel
 
 ## Die Ruhe-Tafel: Titel, Lichtstrich, Zeilen - so groß, wie das Display es trägt.
 func _build_tafel(panel: Dictionary, rect: Rect2) -> Control:
@@ -1235,6 +1357,8 @@ func bay_state(index: int) -> String:
 			return "labor"
 		if index >= _block.size() or _block[index] == null:
 			return "empty"
+		if index == _block_pick:
+			return "picked"
 		return "hover" if index == _hovered else "idle"
 	if choice == null or not slots_shown():
 		return "idle"
@@ -1252,9 +1376,6 @@ func bay_state(index: int) -> String:
 ## Die Tasten: Text (Versalien, die Schrift des Körpers), scharf, gefüllt, unter dem Zeiger.
 func key_states() -> Array:
 	var out := []
-	if block_mode():
-		out.append({"text": "ZURÜCK", "enabled": true, "primary": true, "hovered": _hover_key == 0})
-		return out
 	if choice == null:
 		return out
 	var taken := _assign.size() if assigning() else _selected.size()

@@ -5,6 +5,9 @@ extends Control
 ## Würfeln), darunter zwei Kacheln (Augen, häufigste Ziffer) und eine Zeile Seelen/Material/
 ## Runen. Die Rechnung steht
 ## in BlockCardView; hier wird nur gemalt. Die überfahrene Spalte leuchtet golden.
+## VERGLEICH: der gewählte Würfel des Blocks steht als goldenes Stück oben auf jedem Balken; ein
+## Kandidat aus dem Vorrat ersetzt ihn zur Probe (grün, das goldene bleibt als Umriß), und
+## Zahlen und Kacheln zeigen den Block, wie er nach dem Tausch wäre.
 
 const INK := Color(0.89, 0.9, 0.96)
 const MUTED := Color(0.55, 0.58, 0.7)
@@ -19,18 +22,54 @@ const PAD_SHARE := 0.04
 const TILES_SHARE := 0.22
 const TILE := Color(0.08, 0.09, 0.13)
 const TILE_RIM := Color(0.3, 0.75, 0.9, 0.35)
+const PICK := Color(1.0, 0.72, 0.15)
+const CANDIDATE := Color(0.35, 0.95, 0.5)
+const WORSE := Color(1.0, 0.42, 0.38)
 
 var _dice: Array = []
 var _hover := -1
+var _pick := -1
+var _candidate: DieDefinition = null
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-## Der EINE Schreiber: die Würfel (null = leerer Sitz) und die überfahrene Ziffer.
-func show_block(dice: Array, hover_digit := -1) -> void:
+## Der EINE Schreiber: die Würfel (null = leerer Sitz), die überfahrene Ziffer, der gewählte
+## Sitz und der Kandidat aus dem Vorrat.
+func show_block(dice: Array, hover_digit := -1, pick := -1,
+		candidate: DieDefinition = null) -> void:
 	_dice = dice.duplicate()
 	_hover = hover_digit
+	_pick = pick if pick >= 0 and pick < _dice.size() and _dice[pick] != null else -1
+	_candidate = candidate
 	queue_redraw()
+
+func picked() -> DieDefinition:
+	return _dice[_pick] as DieDefinition if _pick >= 0 else null
+
+func candidate() -> DieDefinition:
+	return _candidate
+
+## Der Block, wie er stünde: der Kandidat ersetzt den gewählten (ohne Wahl kommt er hinzu).
+func shown_dice() -> Array:
+	if _candidate == null:
+		return _dice.duplicate()
+	var out := _dice.duplicate()
+	if _pick >= 0:
+		out[_pick] = _candidate
+	else:
+		out.append(_candidate)
+	return out
+
+## Die Stücke eines Balkens: Grund (die übrigen Würfel), das hervorgehobene Stück (Kandidat,
+## sonst der gewählte) und der Umriß des gewählten bei einem Kandidaten.
+func segments(digit: int) -> Dictionary:
+	var lead: DieDefinition = _candidate if _candidate != null else picked()
+	var lead_n := BlockCardView._count(lead, digit) if lead != null else 0
+	var total := BlockCardView.digit_total(shown_dice(), digit)
+	var ghost := BlockCardView._count(picked(), digit) if _candidate != null and picked() != null else 0
+	return {"base": total - lead_n, "lead": lead_n, "ghost": ghost, "total": total,
+		"before": BlockCardView.digit_total(_dice, digit)}
 
 func hovered_digit() -> int:
 	return _hover
@@ -64,48 +103,72 @@ func digit_at(local: Vector2) -> int:
 
 ## Die drei Aussagen: Augen, häufigste Ziffer, Seelen/Material/Runen.
 func lines() -> Array[String]:
+	var dice := shown_dice()
 	var out: Array[String] = []
-	out.append("Augen gesamt %d · Schnitt %s" % [BlockCardView.eye_total(_dice),
-		BlockCardView.average_text(_dice)])
-	var best := BlockCardView.best_digit(_dice)
-	out.append("Häufigste Ziffer: %d auf %d Würfeln" % [best, BlockCardView.dice_with(_dice, best)]
+	out.append("Augen gesamt %d · Schnitt %s" % [BlockCardView.eye_total(dice),
+		BlockCardView.average_text(dice)])
+	var best := BlockCardView.best_digit(dice)
+	out.append("Häufigste Ziffer: %d auf %d Würfeln" % [best, BlockCardView.dice_with(dice, best)]
 		if best >= 0 else "Kein Würfel im Block")
-	out.append(BlockCardView.trait_line(_dice))
+	out.append(BlockCardView.trait_line(dice))
 	return out
 
 ## Die zwei Kacheln: Überschrift, Wert, Nachsatz.
 func tiles() -> Array:
-	var best := BlockCardView.best_digit(_dice)
+	var dice := shown_dice()
+	var best := BlockCardView.best_digit(dice)
+	var eyes := BlockCardView.eye_total(dice)
+	var delta := eyes - BlockCardView.eye_total(_dice)
+	var note := "Ø " + BlockCardView.average_text(dice)
+	if _candidate != null:
+		note += " · %s%d" % ["+" if delta >= 0 else "", delta]
 	return [
-		{"label": "AUGEN GESAMT", "value": str(BlockCardView.eye_total(_dice)),
-			"note": "Ø " + BlockCardView.average_text(_dice)},
+		{"label": "AUGEN GESAMT", "value": str(eyes), "note": note,
+			"tint": INK if _candidate == null else (CANDIDATE if delta >= 0 else WORSE)},
 		{"label": "HÄUFIGSTE ZIFFER", "value": str(best) if best >= 0 else "–",
-			"note": ("auf %d W" % BlockCardView.dice_with(_dice, best)) if best >= 0 else "kein Würfel"},
+			"note": ("auf %d W" % BlockCardView.dice_with(dice, best)) if best >= 0 else "kein Würfel",
+			"tint": INK},
 	]
 
 func _draw() -> void:
 	var font := get_theme_default_font()
 	if font == null:
 		return
+	var dice := shown_dice()
 	var most := 1
 	for d in 10:
-		most = maxi(most, BlockCardView.digit_total(_dice, d))
+		var seg := segments(d)
+		most = maxi(most, maxi(int(seg["total"]), int(seg["base"]) + int(seg["ghost"])))
 	var small := maxi(8, int(size.y * 0.075))
 	var big := maxi(9, int(size.y * 0.12))
+	var lead_color := CANDIDATE if _candidate != null else PICK
 	for d in 10:
 		var col := column_rect(d)
 		var lit := d == _hover
-		var total := BlockCardView.digit_total(_dice, d)
-		var on := BlockCardView.dice_with(_dice, d)
+		var seg := segments(d)
+		var total := int(seg["total"])
+		var on := BlockCardView.dice_with(dice, d)
 		var color := GOLD if lit else (INK if total > 0 else MUTED)
+		if _candidate != null and total != int(seg["before"]):
+			color = CANDIDATE if total > int(seg["before"]) else WORSE
 		var inner := col.grow_individual(-col.size.x * 0.2, 0.0, -col.size.x * 0.2, 0.0)
 		var top := col.position.y + float(small) * 1.15
 		var foot := col.end.y - float(big) * 1.05 - float(small) * 1.1
 		var full := maxf(foot - top, 1.0)
+		var per := full / float(most)
 		draw_rect(Rect2(Vector2(inner.position.x, top), Vector2(inner.size.x, full)), BAR_EMPTY)
-		var height := full * float(total) / float(most)
-		draw_rect(Rect2(Vector2(inner.position.x, foot - height), Vector2(inner.size.x, height)),
-			GOLD if lit else BAR)
+		var base_h := per * float(seg["base"])
+		draw_rect(Rect2(Vector2(inner.position.x, foot - base_h), Vector2(inner.size.x, base_h)),
+			BAR.lightened(0.35) if lit else BAR)
+		var lead_h := per * float(seg["lead"])
+		if lead_h > 0.0:
+			draw_rect(Rect2(Vector2(inner.position.x, foot - base_h - lead_h),
+				Vector2(inner.size.x, lead_h)), lead_color)
+		var ghost_h := per * float(seg["ghost"])
+		if ghost_h > 0.0:
+			var line := maxf(1.5, inner.size.x * 0.08)
+			draw_rect(Rect2(Vector2(inner.position.x, foot - base_h - ghost_h),
+				Vector2(inner.size.x, ghost_h)).grow(-line * 0.5), PICK, false, line)
 		draw_string(font, Vector2(col.position.x, col.position.y + float(small)), str(total),
 			HORIZONTAL_ALIGNMENT_CENTER, col.size.x, small, color)
 		draw_string(font, Vector2(col.position.x, foot + float(big) * 0.95), str(d),
@@ -125,14 +188,14 @@ func _draw() -> void:
 			String(tile["label"]), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - inset * 2.0, label_px, MUTED)
 		var base := rect.end.y - inset
 		draw_string(font, Vector2(rect.position.x + inset, base), String(tile["value"]),
-			HORIZONTAL_ALIGNMENT_LEFT, -1, value_px, INK)
+			HORIZONTAL_ALIGNMENT_LEFT, -1, value_px, tile["tint"])
 		var value_w := font.get_string_size(String(tile["value"]), HORIZONTAL_ALIGNMENT_LEFT, -1,
 			value_px).x
 		draw_string(font, Vector2(rect.position.x + inset * 2.0 + value_w, base), String(tile["note"]),
 			HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - inset * 3.0 - value_w, label_px, MUTED)
 	var pad := size.y * PAD_SHARE
 	var line_px := maxi(8, int(size.y * 0.07))
-	var text := BlockCardView.trait_line(_dice)
+	var text := BlockCardView.trait_line(dice)
 	# Die Zeile schrumpft, bis sie paßt - abgeschnitten wird nichts.
 	while line_px > 8 and font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1,
 			line_px).x > size.x - pad * 2.0:

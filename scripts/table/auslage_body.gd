@@ -122,6 +122,8 @@ func setup(parts: Dictionary, to_world: Callable) -> void:
 	if parts.has("panel"):
 		_build_panel(parts)
 	_build_display(parts["info"])
+	if parts.has("card"):
+		_build_display(parts["card"], "Kartendisplay")
 	for k in 2:
 		if parts.has("key%d" % k):
 			_build_key(k, parts["key%d" % k])
@@ -229,8 +231,9 @@ func _build_frame(parts: Dictionary) -> void:
 	var inner := frame.grow(-inset)
 	# Grundplatte: Epoxid, offen nur unter dem Display, den Chip-Fenstern und den Sitzen.
 	var holes: Array[Rect2] = []
-	if inner.encloses(parts["info"]):
-		holes.append(parts["info"])
+	for part: String in ["info", "card"]:
+		if parts.has(part) and inner.encloses(parts[part]):
+			holes.append(parts[part])
 	for list: Array in parts.get("holes", []):
 		for hole: Rect2 in list:
 			holes.append(hole)
@@ -438,7 +441,10 @@ func _build_panel(parts: Dictionary) -> void:
 	var ring := minf(maxf(info.position.y - panel.position.y, 1.0) * 0.45,
 		maxf(info.position.x - panel.position.x, 1.0) * 0.8)
 	var inner := panel.grow(-ring)
-	_swarm("PanelPlatte", _plate_pieces(inner, [info] as Array[Rect2]), _ink(EPOXY))
+	var windows: Array[Rect2] = [info]
+	if parts.has("card"):
+		windows.append(parts["card"])
+	_swarm("PanelPlatte", _plate_pieces(inner, windows), _ink(EPOXY))
 	_ring_boxes("PanelRahmen", panel, inner, 0.0, FRAME_TOP, MagazinTrayDress.lacquer())
 	_ring_boxes("PanelMessing", panel, panel.grow(-BRASS_W / _k), FRAME_TOP, FRAME_BRASS,
 		_ink(BRASS))
@@ -465,8 +471,8 @@ func _plate_pieces(rect: Rect2, holes: Array[Rect2]) -> Array[Transform3D]:
 	return out
 
 ## Das Auskunft-Display: ein Stahlrahmen um das Fenster der Grundplatte.
-func _build_display(rect: Rect2) -> void:
-	_ring_boxes("Display", rect.grow(STEEL_W * 1.4 / _k), rect, BASE_TOP,
+func _build_display(rect: Rect2, part := "Display") -> void:
+	_ring_boxes(part, rect.grow(STEEL_W * 1.4 / _k), rect, BASE_TOP,
 		DISPLAY_RIM - BASE_TOP, StationParts.steel())
 
 ## Eine Taste: Stahlgehäuse, darin die Kappe (hebt sich unter dem Zeiger) mit Schrift.

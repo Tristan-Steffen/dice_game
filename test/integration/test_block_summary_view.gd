@@ -36,3 +36,26 @@ func test_an_empty_block_says_so() -> void:
 	view.size = Vector2(290, 380)
 	view.show_block([null, null], -1)
 	assert_eq(view.lines()[1], "Kein Würfel im Block")
+
+## Der gewählte Würfel steht als Stück oben auf seinen Balken; ein Kandidat ersetzt ihn zur Probe.
+func test_pick_and_candidate_split_the_bars() -> void:
+	var view := BlockSummaryView.new()
+	add_child_autofree(view)
+	view.size = Vector2(290, 380)
+	var dice := _dice()
+	var picked := dice[0] as DieDefinition
+	var candidate := GameRun.new_run().owned_pool[5]
+	view.show_block(dice, -1, 0)
+	for d in 10:
+		var seg := view.segments(d)
+		assert_eq(int(seg["lead"]), BlockCardView._count(picked, d))
+		assert_eq(int(seg["base"]) + int(seg["lead"]), BlockCardView.digit_total(dice, d))
+	view.show_block(dice, -1, 0, candidate)
+	for d in 10:
+		var seg := view.segments(d)
+		assert_eq(int(seg["lead"]), BlockCardView._count(candidate, d))
+		assert_eq(int(seg["ghost"]), BlockCardView._count(picked, d))
+		assert_eq(int(seg["before"]), BlockCardView.digit_total(dice, d))
+	var shown := dice.duplicate()
+	shown[0] = candidate
+	assert_eq(view.tiles()[0]["value"], str(BlockCardView.eye_total(shown)))
