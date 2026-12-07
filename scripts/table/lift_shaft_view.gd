@@ -258,7 +258,7 @@ var cavity_reach := 0.0
 ## Der Pool-Schacht meldet hier die Fuge zur Öffnungs-Fläche: hinten schiebt die Ablage
 ## herein und braucht die volle Länge, vorn liegt deren Vertiefung.
 var front_cavity_reach := 0.0
-## Trägt der Schacht den türkisen Saum? Schluck und Warteschlange nicht (Spieler-Wunsch 2026-10-25).
+## Trägt der Schacht den türkisen Saum? Der Schluck nicht.
 var glow_rim := true
 ## Wieviel TIEFER als der Parkstand die Maschine zum EIN- und AUSFAHREN sinkt (1 = gar
 ## nicht). GEMELDET von draußen wie cavity_reach: nur eine Grube, die OFFEN stehen

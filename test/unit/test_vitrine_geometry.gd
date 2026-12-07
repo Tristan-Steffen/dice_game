@@ -29,8 +29,6 @@ func test_die_magazin_grube_bleibt_auf_platz_null() -> void:
 	var slots := [
 		TableScreen.PIT_SIDE_BET0, TableScreen.PIT_SIDE_BET1,
 		TableScreen.PIT_SIDE_BET2, TableScreen.PIT_PAYOUT]
-	for i in TableScreen.QUEUE_PIT_COUNT:
-		slots.append(TableScreen.queue_pit(i))
 	slots.append(TableScreen.PIT_POOL)
 	for lane in TableScreen.SWALLOW_PIT_COUNT:
 		slots.append(TableScreen.swallow_pit(lane))
@@ -52,19 +50,12 @@ func test_die_magazin_grube_bleibt_auf_platz_null() -> void:
 	slots.append(TableScreen.PIT_INFO_SHAFT)
 	for slot: int in slots:
 		assert_lt(slot, TableScreen.MAX_PITS, "jeder Schacht hat seinen Platz")
-	assert_eq(slots.size(), TableScreen.MAX_PITS - 10,
-		"und mehr gibt es nicht (3, 4, 9, 28-30 und 33-35 frei)")
+	assert_eq(slots.size(), TableScreen.MAX_PITS - 16,
+		"und mehr gibt es nicht (3, 4, 9, 10-15, 28-30 und 33-35 frei)")
 	# Die KAMMER haengt hinter den Schluck-Bahnen an (der Platz der toten Tischsektion).
 	assert_eq(TableScreen.PIT_CHAMBER,
 		TableScreen.swallow_pit(TableScreen.SWALLOW_PIT_COUNT - 1) + 1)
-	# Die Würfel-Hebebühnen hängen ans ENDE, damit kein bestehender Platz
-	# umnummeriert wird - und keine teilt ihr Loch mit einer anderen: die
-	# Warteschlange fährt je Platz eine eigene Maschine (Fahrten überlappen),
-	# der Schluck je Grubenwürfel eine Bahn.
-	assert_gt(TableScreen.PIT_QUEUE0, TableScreen.PIT_PAYOUT)
-	assert_eq(TableScreen.PIT_QUEUE0, 10)
-	assert_eq(TableScreen.queue_pit(TableScreen.QUEUE_PIT_COUNT - 1) + 1,
-		TableScreen.PIT_POOL, "die Warteschlangen-Plätze liegen am Stück")
+	# Der Schluck fährt je Grubenwürfel eine eigene Bahn.
 	assert_eq(TableScreen.PIT_SWALLOW0, TableScreen.PIT_POOL + 1)
 	# Die TURM-BUCHT hängt ganz hinten dran - die vier toten Aufspann-Plätze sind
 	# mit der Bühnen-Fahrt gestorben (Welle Y).
@@ -105,12 +96,10 @@ func test_die_magazin_grube_bleibt_auf_platz_null() -> void:
 		assert_true(TableScreen.PERMANENT_PITS.has(TableScreen.SHOP_BAY_PITS[i]), "Mulde %d ist Möbel" % i)
 	assert_true(TableScreen.PERMANENT_PITS.has(TableScreen.PIT_OPENING), "sie ist Möbel")
 	assert_true(TableScreen.PERMANENT_PITS.has(TableScreen.PIT_TRAY), "sie ist Möbel")
-	assert_eq(TableScreen.SWALLOW_PIT_COUNT, TableScreen.QUEUE_PIT_COUNT, "je Grubenwürfel eine Bahn")
+	assert_eq(TableScreen.SWALLOW_PIT_COUNT, 6, "je Grubenwürfel eine Bahn")
 	var source: String = load("res://scripts/table/table_screen.gd").source_code
 	assert_false(source.contains("clamp_pit"), "clamp_pit ist tot")
-	# Jeder Warteschlangen-Platz und jede Schluck-Bahn hat SEIN Loch.
-	assert_eq(TableScreen.queue_pit(0), TableScreen.PIT_QUEUE0)
-	assert_eq(TableScreen.queue_pit(99), TableScreen.PIT_QUEUE0 + 5, "geklemmt")
+	# Jede Schluck-Bahn hat SEIN Loch.
 	assert_eq(TableScreen.swallow_pit(99), TableScreen.PIT_CHAMBER - 1, "geklemmt")
 	# Die Ablage der Auszahlungs-Seite ist EINE Plattform, also EIN Loch - und ein
 	# eigenes: die drei Wett-Gruben dürfen derweil offen stehen.

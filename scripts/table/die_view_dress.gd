@@ -112,7 +112,7 @@ func seat(spec: Dictionary, to_world: Callable, floor_skin: Material) -> void:
 	var cell: float = spec["cell"]
 	_host = _parts
 	_build_storage(spec, cell)
-	_build_flow(spec, cell)
+	_build_flow(spec)
 	_build_buses(spec)
 	_host = _podium
 	_build_hull(spec, floor_skin)
@@ -506,7 +506,7 @@ static func net_holes(origin: Vector2, cell: float) -> Array[Rect2]:
 	return holes
 
 ## Der UMSCHALTER füllt das "+"-Feld zwischen der Die-View des Podests und UPGRADES.
-func _build_flow(spec: Dictionary, cell: float) -> void:
+func _build_flow(spec: Dictionary) -> void:
 	var signs: Array = spec["signs"]
 	if signs.is_empty():
 		return

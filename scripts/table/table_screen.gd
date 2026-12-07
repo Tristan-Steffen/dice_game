@@ -259,7 +259,7 @@ const PIT_MAGAZIN := 0
 ## Die PAKET-FLÄCHE des Ladens: je Platz SEINE Sektion - die erste auf Platz 1,
 ## die übrigen fünf hängen hinten an (SHOP_PACK_PITS).
 const PIT_SHOP_PACK0 := 1
-## 3 und 4 sind frei (bis 2026-11-26 die Sektionen der Schwarzmarkt-Bucht).
+## 3 und 4 sind frei.
 ## Der Wett-Tresen: je Angebots-Plot EIN eigener Schacht, denn drei Wetten können
 ## gleichzeitig und UNABHÄNGIG geparkt stehen (eine parkt, während die nächste
 ## auffährt) - drei Löcher, die einander nichts schulden.
@@ -272,16 +272,13 @@ const PIT_SIDE_BET2 := 7
 ## offen stehen dürfen.
 const PIT_PAYOUT := 8
 
-## 9 ist frei (bis 2026-11-26 die dritte Schwarzmarkt-Sektion).
+## 9 ist frei.
 
-## Die WÜRFEL-Hebebühnen, hinten angehängt, damit kein bestehender Platz umnummeriert
-## wird. Die Warteschlange fährt je Platz eine EIGENE Maschine (sechs Fahrten dürfen
-## überlappen - eine Maschine ist ein Loch), der Vorrat hat seinen einen Platz (dessen
-## PARK-Zustand ist das offene PIT, in dem der Träger steht), und der SCHLUCK zieht
-## abgelegte Würfel an ihren Liegeplätzen ein - je Grubenwürfel eine BAHN, damit
-## alle ZUGLEICH gehen (Spieler-Wunsch 2026-10-25); die Bahnen 3-5 hängen hinten an.
-const PIT_QUEUE0 := 10
-const QUEUE_PIT_COUNT := 6
+## 10-15 sind frei.
+## Die WÜRFEL-Hebebühnen: der Vorrat hat seinen einen Platz (dessen PARK-Zustand ist
+## das offene PIT, in dem der Träger steht), und der SCHLUCK zieht abgelegte Würfel
+## an ihren Liegeplätzen ein - je Grubenwürfel eine BAHN, damit alle ZUGLEICH gehen;
+## die Bahnen 3-5 hängen hinten an.
 const PIT_POOL := 16
 const PIT_SWALLOW0 := 17
 const SWALLOW_PIT_COUNT := 6
@@ -309,18 +306,13 @@ const PIT_SHOP_PACK_TAIL0 := 39
 const SHOP_PACK_PITS: Array[int] = [PIT_SHOP_PACK0, PIT_SHOP_PACK_TAIL0, PIT_SHOP_PACK_TAIL0 + 1,
 	PIT_SHOP_PACK_TAIL0 + 2, PIT_SHOP_PACK_TAIL0 + 3, PIT_SHOP_PACK_TAIL0 + 4]
 
-## 28-30 sind frei (bis 2026-11-26 die Mulden der Schwarzmarkt-Reihe).
-
-## Der EINZUG einer ausgeworfenen Charm-Diskette (seit 2026-11-18 auf dem Platz, den der
-## Einzug der Schatulle bis 2026-11-17 trug).
+## Der EINZUG einer ausgeworfenen Charm-Diskette.
 const PIT_CHARM := 31
-## Die Mulden der drei Einsatz-Halter am Wett-Tresen (die frei gewordenen Plätze 28-30).
+## Die Mulden der drei Einsatz-Halter am Wett-Tresen (28-30).
 const PIT_BET_HOLDER0 := 28
 
 ## Die Grube des CHIP-TRAYS - Möbel, ans Ende gehängt.
 const PIT_TRAY := 32
-
-## 33-35 sind frei (bis 2026-11-21 das Paket-Lager).
 
 ## Die ÖFFNUNGS-FLÄCHE: eine flache Vertiefung - Möbel, ans Ende gehängt.
 const PIT_OPENING := 36
@@ -350,10 +342,7 @@ static func magazin_pit(column: int) -> int:
 static func side_bet_pit(index: int) -> int:
 	return PIT_SIDE_BET0 + clampi(index, 0, 2)
 
-## Der Löcher-Platz EINES Warteschlangen-Platzes bzw. EINER Schluck-Bahn.
-static func queue_pit(index: int) -> int:
-	return PIT_QUEUE0 + clampi(index, 0, QUEUE_PIT_COUNT - 1)
-
+## Der Löcher-Platz EINER Schluck-Bahn.
 static func swallow_pit(lane: int) -> int:
 	var clamped := clampi(lane, 0, SWALLOW_PIT_COUNT - 1)
 	if clamped < PIT_DRUM - PIT_SWALLOW0:
@@ -1043,9 +1032,6 @@ func place_side_bet_window(rect: Rect2) -> void:
 	side_bet_window.size = rect.size
 	side_bet_window.visible = true
 	_sync_reflection_windows()
-
-## HINWEIS: das Filz-LOCH der Vorwelle (set_felt_hole samt felt_hole-Uniforms) ist
-## 2026-08-31 gestorben - der Schirm liest jetzt echtes Alpha statt Schwarz.
 
 ## Spannt die Glas-Ansicht über rect auf (das Pool-Loch, in Display-Pixeln) bzw.
 ## nimmt sie fort. resolution ist die ECHTE Pixelzahl ihres Viewports - sie kommt
@@ -2887,7 +2873,7 @@ func play_combo_pulse(combo_key: String) -> void:
 		hub.charge_gold(1.0)  # sicherstellen: voll geladen, dann komplett abgeben
 		hub.discharge_gold(minf(0.35, link_time * 0.6))
 	await get_tree().create_timer(link_time).timeout
-	await get_tree().create_timer(_pulse_wiring_to_chip(combo_key, LINK_PULSE_COLOR)).timeout
+	await get_tree().create_timer(_pulse_wiring_to_chip(combo_key)).timeout
 
 ## Eine Brücke zündet den Nachbarn mit: ein kleiner Puls läuft vom Pin der Quelle über
 ## eine gemeinsame Sammelschiene in den Pin des Ziels. Liefert seine Laufzeit (0 = kein Weg).
@@ -2920,7 +2906,7 @@ func play_bridge_pulse(from_key: String, to_key: String) -> float:
 	return time
 
 ## Bus-Kometen von den Randkontakten zum Chip; liefert ihre Laufzeit.
-func _pulse_wiring_to_chip(combo_key: String, color: Color) -> float:
+func _pulse_wiring_to_chip(combo_key: String) -> float:
 	var paths := wiring_paths_to_cell(DiceScoring.HAND_PRIORITY.find(combo_key))
 	if paths.is_empty():
 		return 0.3
@@ -3146,8 +3132,7 @@ const METEOR_RISE := 0.3
 const METEOR_STEPS := 24
 
 ## Flugbahn eines Meteors: aus dem zerbrochenen Siegel geschleudert und in freiem
-## Bogen auf seinen Platz zu. Start und Ziel liegen seit dem Umbau BEIDE im
-## Werkstatt-Fenster - da ist keine Ader mehr zu fahren, nur der Wurf.
+## Bogen auf seinen Platz zu - ohne Ader, nur der Wurf.
 func meteor_route(from_px: Vector2, slot_px: Vector2,
 		spread_index: int) -> PackedVector2Array:
 	return _meteor_launch(from_px, slot_px, spread_index)
@@ -3183,10 +3168,9 @@ func _path_length(path: PackedVector2Array) -> float:
 func _travel_time(path: PackedVector2Array) -> float:
 	return maxf(0.12, _path_length(path) / PULSE_SPEED)
 
-## Die EINE benannte Ausnahme von der einheitlichen Licht-Geschwindigkeit
-## (Spieler-Wunsch 2026-09-13): ein NEUZUGANG fliegt schneller, denn seit dem ZWANG
-## steht der Spieler schon am Raster und wartet auf ihn - nur der Weg in die SCHALE
-## zählt dazu, jede andere Lieferung behält ihr Tempo.
+## Die EINE benannte Ausnahme von der einheitlichen Licht-Geschwindigkeit:
+## ein NEUZUGANG fliegt schneller, denn im ZWANG steht der Spieler schon am Raster
+## und wartet auf ihn - nur der Weg in die SCHALE zählt dazu.
 const DIE_COMET_GAIN := 3.5
 
 func _die_travel_time(path: PackedVector2Array) -> float:

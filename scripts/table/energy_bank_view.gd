@@ -240,7 +240,6 @@ func _build() -> void:
 	_tip_part = StationParts.lit(AMBER)
 	_tip_off = StationParts.lit(TIP_OFF)
 	var steel := StationParts.steel(ChipFrameView.STEEL, 0.4)
-	var dark_steel := StationParts.steel(ChipFrameView.STEEL_DARK, 0.3)
 	var gold := StationParts.steel(GOLD, 0.1, 0.05)
 	var center := Vector2((SHAFT_X.x + SHAFT_X.y) * 0.5, (SHAFT_Z.x + SHAFT_Z.y) * 0.5)
 	var inner := Vector2(SHAFT_X.y - SHAFT_X.x, SHAFT_Z.y - SHAFT_Z.x)
@@ -256,9 +255,9 @@ func _build() -> void:
 		StationParts.label(self, "Nummer%d" % row, "%02d" % (row + 1),
 			Vector3(x, 0.003, NUMBER_Z), 0.3, SILK)
 		_row_mats.append(StationParts.lit(LED_OFF))
-		_contacts.append(_build_contacts(row, gold, steel))
+		_contacts.append(_build_contacts(row, gold))
 		_calls.append(_build_call(row))
-		_blocks.append(_build_blade(row, steel, dark_steel, gold))
+		_blocks.append(_build_blade(row, steel, gold))
 	_dress_rack(steel)
 	_dress_bays(steel)
 	_build_head(steel)
@@ -266,7 +265,7 @@ func _build() -> void:
 ## Was ein LEERER Platz zeigt: ein tiefes Fach - helleres Bodenblech mit Lochung, hinten der
 ## Stecker mit Goldkontakten und vorn die Ruf-Lampe, die am nächsten freizuschaltenden Platz
 ## bernstein leuchtet.
-func _build_contacts(row: int, gold: Material, steel: Material) -> Node3D:
+func _build_contacts(row: int, gold: Material) -> Node3D:
 	var empty := Node3D.new()
 	empty.name = "Leer%d" % row
 	add_child(empty)
@@ -306,7 +305,7 @@ func _build_call(row: int) -> Node3D:
 ## Die Batterie eines Platzes: ein silberner Einschub, Rumpf bis tief in den Tisch, oben die
 ## Stahlplatte mit zwei Reihen Lüftungsschlitzen, in der Mitte die schwarze Leiste mit den fünf
 ## Fenstern (eine Energie je Fenster), Rändelschrauben in den Ecken, rechts die Statuslampe.
-func _build_blade(row: int, steel: Material, dark_steel: Material, gold: Material) -> Node3D:
+func _build_blade(row: int, steel: Material, gold: Material) -> Node3D:
 	var block := Node3D.new()
 	block.name = "Block%d" % row
 	block.position = _rest(row)

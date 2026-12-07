@@ -221,14 +221,14 @@ func _build_packs(rect: Rect2) -> void:
 			hull.set_process(false)
 			hulls.append(hull)
 			covered.append(k < sizes.size() - 1)
-			y += _hull_height(stack, k)
+			y += _hull_height(stack)
 	# Die Hüllen bauen Teile verzögert (Netz-Öfen, Karten): erst danach steht ihr Bild.
 	await get_tree().process_frame
 	await get_tree().process_frame
 	if is_inside_tree():
 		_bake(hulls, covered)
 
-static func _hull_height(stack: Dictionary, k: int) -> float:
+static func _hull_height(stack: Dictionary) -> float:
 	if stack["kind"] == "module":
 		return CardPackView.MODULE_CASE_THICKNESS * PackDrawerView.CASSETTE_SCALE
 	return PACK_THICKNESS

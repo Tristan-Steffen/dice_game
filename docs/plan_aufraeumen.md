@@ -264,6 +264,11 @@ built by tests, so `DiceTrayView` lost its `seated` switch, bobbing and staging
 (`slot_staged`, `set_slot_staged`, `stage_entering`); the dead face pick
 (`FloatingDie.pick`, `DieFaceDisplay.pick_face`/`edge_distance`, `test_die_pick.gd`)
 and `SELECT_NUMBER_COLOR` are gone.
+`table/` done 2026-12-07: the dead queue-pit API (`PIT_QUEUE0`, `QUEUE_PIT_COUNT`,
+`queue_pit`; slots 10-15 are free), five unused parameters and the dated notes on free
+pit slots are gone. The many test-only getters are state probes of their tests and stay;
+`HubView.set_reroll` has no caller yet (reroll work in progress). `MagazinTrayDress._wedge`
+is only used by two old tools and waits for Wave 6.
 
 **scene_root.gd** (20,492 lines) last, region by region (`#region`): it calls
 everything, so it is the last place left after the other files have been cleaned.
