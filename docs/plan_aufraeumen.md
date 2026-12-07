@@ -269,6 +269,10 @@ and `SELECT_NUMBER_COLOR` are gone.
 pit slots are gone. The many test-only getters are state probes of their tests and stay;
 `HubView.set_reroll` has no caller yet (reroll work in progress). `MagazinTrayDress._wedge`
 is only used by two old tools and waits for Wave 6.
+`ui/` done 2026-12-07: `BlockSummaryView.pick_row`, `PressNetView.fit_font_size` and the
+never-read `catalyst_id`/`net` parameters of `PackDrawerView.tint_of`/`card_shade` are gone;
+dated player-decision notes were cut from the comments. `lexikon.gd` and
+`round_hero_view.gd` were being edited and are not yet looked at.
 
 **scene_root.gd** (20,492 lines) last, region by region (`#region`): it calls
 everything, so it is the last place left after the other files have been cleaned.

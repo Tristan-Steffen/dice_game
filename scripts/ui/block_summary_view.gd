@@ -55,9 +55,6 @@ func show_block(dice: Array, hover_digit := -1, pick := -1,
 func picked() -> DieDefinition:
 	return _dice[_pick] as DieDefinition if _pick >= 0 else null
 
-func pick_row() -> int:
-	return _pick
-
 func hovered_row() -> int:
 	return _hover_row
 

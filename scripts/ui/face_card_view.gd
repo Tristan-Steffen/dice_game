@@ -1,6 +1,6 @@
 class_name FaceCardView
 extends Control
-## Die SEITEN-AUSKUNFT (Spieler-Wahl „H“ 2026-11-26): drei feste Fächer - links die Zahl
+## Die SEITEN-AUSKUNFT: drei feste Fächer - links die Zahl
 ## neutral, in der Mitte das Material auf seiner echten Würfelseite, rechts je Rune ein
 ## Streifen mit ihrem Zeichen im Grund. Jeder Wert steht in der Farbe, in der er in der
 ## Grube aufploppt. `show_face` ist der EINE Schreiber, nur der Wechsel baut.

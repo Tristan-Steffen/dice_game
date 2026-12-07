@@ -24,7 +24,7 @@ const HEAD_UNITS := 6.0
 const HEAD_FONT_UNITS := 3.4
 const HEAD_GAP_UNITS := 1.6
 
-## Die HINWEIS-ZEILE am UNTEREN Rand (Spieler-Wunsch 2026-09-11): sie nennt, was der
+## Die HINWEIS-ZEILE am UNTEREN Rand: sie nennt, was der
 ## Zeiger berührt - die Seele des Würfels unter ihm oder die Wirkung seiner
 ## Netz-Zelle. Ihr Band ist RESERVIERT, auch wenn sie schweigt: sonst spränge das
 ## Raster bei jedem Überfahren. Dafür sitzt das Raster ein Stück höher.
@@ -32,7 +32,7 @@ const FOOT_UNITS := 8.6
 const FOOT_GAP_UNITS := 1.4
 ## Ihr Grund ist DECKEND, der Schirm ringsum nicht: Text braucht einen ruhigen
 ## Grund, sonst schienen die versenkten Würfel mitten durch die Zeile. Er ist eine
-## FREISTEHENDE Tafel (Spieler-Wunsch 2026-09-11): ringsum um den Fensterrand
+## FREISTEHENDE Tafel: ringsum um den Fensterrand
 ## eingerückt - er berührt weder Wand noch Boden - und an ALLEN vier Ecken gerundet.
 const FOOT_RADIUS_UNITS := 1.6
 ## Luft zwischen Tafelrand und Schrift, damit die Zeile nicht an der Rundung klebt.
@@ -67,7 +67,7 @@ func _init() -> void:
 	resized.connect(_relayout)
 
 ## Der HINTERGRUND ist der NORMALE Schirm - Farbe, Rahmen, Radius und seine halb
-## durchsichtige Füllung (Spieler-Wunsch 2026-09-11): der Vorrat darunter darf
+## durchsichtige Füllung: der Vorrat darunter darf
 ## durchschimmern, er soll nur nicht mehr die Kacheln stören. Deckend ist allein
 ## der Grund der Hinweis-Zeile (foot_style).
 static func background_style() -> StyleBoxFlat:

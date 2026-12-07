@@ -199,7 +199,7 @@ func setup(cell_sort: String, cell_tier: int = 0, net: Array = [],
 	# Die VERDICHTETE ist GRÖSSENLOS: volle Stufe, sein Ton IST sein Zeichen.
 	tier = Pack.TIER_KOLOSSAL if blank else maxi(cell_tier, 0)
 	stamp_net = net.duplicate() if not net.is_empty() else StampNet.empty_net()
-	tint = PackDrawerView.tint_of(sort, "", stamp_net, blank)
+	tint = PackDrawerView.tint_of(sort, blank)
 	_build_materials()
 	_body = Node3D.new()
 	_body.name = "Body"

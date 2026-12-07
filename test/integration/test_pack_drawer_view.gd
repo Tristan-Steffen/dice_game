@@ -474,8 +474,8 @@ func test_a_compressed_card_is_steel_blue() -> void:
 	net[0] = StampNet.compound_cell(4, 9)
 	var blank := Pack.compressed_card(net)
 	assert_eq(PackDrawerView.pack_tint(blank), PackDrawerView.BLANK_TINT)
-	assert_eq(PackDrawerView.card_shade(Pack.shelf_of(blank), blank.tier, "",
-		blank.stamp_net, true), PackDrawerView.BLANK_TINT,
+	assert_eq(PackDrawerView.card_shade(Pack.shelf_of(blank), blank.tier, true),
+		PackDrawerView.BLANK_TINT,
 		"groessenlos wie das Gold: keine Stufe wuescht den Ton zu Grau")
 	assert_ne(PackDrawerView.BLANK_TINT, PackDrawerView.COLORS[Pack.SHELF_SPECIAL],
 		"und liest nicht als Sonderbestand")

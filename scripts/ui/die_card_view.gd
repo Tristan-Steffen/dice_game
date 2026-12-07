@@ -1,6 +1,6 @@
 class_name DieCardView
 extends FaceCardView
-## Die WÜRFEL-AUSKUNFT (Spieler-Wahl „C“ 2026-11-26): drei Fächer wie die Seiten-Auskunft -
+## Die WÜRFEL-AUSKUNFT: drei Fächer wie die Seiten-Auskunft -
 ## links die SEELE (Element-Kachel mit Kürzel und Ordnungszahl, Name, Seltenheit, Wirkung
 ## auf einer Platte), in der Mitte die SEITEN (je End-Ziffer eine Reihe aus sechs Feldern,
 ## so viele leuchten, wie oft sie vorkommt, jedes in der Farbe seines Materials), rechts

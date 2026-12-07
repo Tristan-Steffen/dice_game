@@ -82,7 +82,7 @@ const PREVIEW_OWNER := "Vorschau"
 ## kopflos.
 const STAGE_FACES := 2.4
 const STAGE_HEIGHT := 9.3
-## Die MASSEINHEIT u folgt seit der WELLE X der WÜRFELFLÄCHE: im Streifen ist fast
+## Die MASSEINHEIT u folgt der WÜRFELFLÄCHE: im Streifen ist fast
 ## alles ein Weltmaß (Netze, Karten, Walze), also mißt auch die u-Kette daran statt
 ## an einem Höhen-Budget. So viele u ist eine Würfelfläche breit.
 const U_PER_FACE := 11.0
@@ -288,7 +288,7 @@ var unit_px := 0.0:
 		unit_px = value
 		refresh()
 ## Die FLÄCHE eines echten Würfels in Display-Pixeln (0 = noch nicht gemeldet): an
-## ihr mißt die Podest-Bühne. Die Netz-Zelle hängt seit der Welle 29 an der KARTE.
+## ihr mißt die Podest-Bühne. Die Netz-Zelle hängt an der KARTE.
 var die_face_px := 0.0:
 	set(value):
 		if is_equal_approx(die_face_px, value):
@@ -727,7 +727,6 @@ func _slice_tints() -> Array[Color]:
 		var slot := int(card.get("slot", -1))
 		if slot >= 0 and slot < tints.size():
 			tints[slot] = PackDrawerView.tint_of(String(card.get("sort", "")),
-				String(card.get("catalyst", "")), card.get("net", []),
 				bool(card.get("blank", false)))
 	return tints
 
@@ -1480,7 +1479,7 @@ static func drum_layout(pool: Rect2, card: Vector2, die_face: float, u: float,
 	var pitch := slice_length_px(card) + seam
 	var pit_w := pitch * float(DRUM_SLICES)
 	# DAS MAGAZIN: ist pit_floor gesetzt, enden seine Gruben dort; die WALZE steht mittig
-	# zwischen Pool und Magazin (gleiche Fuge oben wie unten, Spieler-Wunsch 2026-11-25).
+	# zwischen Pool und Magazin (gleiche Fuge oben wie unten).
 	var shelf_size := PackDrawerView.shelf_for(card)
 	var field0 := PackDrawerView.field_in(Rect2(Vector2.ZERO, shelf_size))
 	var pits_end := field0.end.y
@@ -1501,14 +1500,14 @@ static func drum_layout(pool: Rect2, card: Vector2, die_face: float, u: float,
 		gain = clampf((col_room * 0.5 - u * PODIUM_NET_PAD * 2.0) / DieNetView.net_size(1.0).y
 			/ die_face, 0.1, gain)
 	var net_span := podium_net_size(card, die_face, u, gain)
-	# Die Platte ist so breit wie die Die-View darunter (Spieler-Wunsch 2026-11-20).
+	# Die Platte ist so breit wie die Die-View darunter.
 	plate_size.x = maxf(plate_size.x, net_span.x)
 	# DIE PODEST-SPALTE am Ende der Walze: Platte, Die-View, "+"-Feld, UPGRADES.
 	var col := Rect2(Vector2(pool.position.x + pit_w + u * ENTRY_BUS_UNITS, pool.position.y),
 		Vector2(maxf(net_span.x, plate_size.x), 0.0))
 	var mid_x := col.get_center().x
 	var podium_stage := Rect2(Vector2(mid_x - plate_size.x * 0.5, pool.position.y), plate_size)
-	# Die KAMMER ist so groß wie die Platte (Spieler-Wunsch 2026-11-20); ihre Mitte ist
+	# Die KAMMER ist so groß wie die Platte; ihre Mitte ist
 	# der Anker des Würfels.
 	var chamber := podium_stage
 	var podium_net := Rect2(Vector2(mid_x - net_span.x * 0.5, podium_stage.end.y + seam),
@@ -1729,7 +1728,7 @@ func bench_open() -> bool:
 func bench_rect() -> Rect2:
 	return get_global_rect().merge(shelf_rect_global())
 
-## Die MASSEINHEIT u folgt der WÜRFELFLÄCHE (WELLE X): im Streifen ist fast alles
+## Die MASSEINHEIT u folgt der WÜRFELFLÄCHE: im Streifen ist fast alles
 ## ein Weltmaß, also darf u nicht mehr aus einem Höhen-Budget fallen.
 static func unit_for(die_face: float) -> float:
 	return maxf(die_face / U_PER_FACE, 0.5)
@@ -1934,7 +1933,7 @@ func slot_pack_from_stack(stack_category: String) -> bool:
 	return false
 
 ## Nimmt die Karte von Scheibe index zurück ins Magazin - NUR sie: ihre Scheibe bleibt
-## leer, keine andere rückt nach (Spieler-Wunsch 2026-11-22). Gemeldet wird VOR dem
+## leer, keine andere rückt nach. Gemeldet wird VOR dem
 ## Neuaufbau: die Zelle muss sich ausklinken, bevor der Abgleich läuft.
 func clear_press_slot(index: int) -> void:
 	var at := _series_slots.find(index)
@@ -1947,7 +1946,7 @@ func clear_press_slot(index: int) -> void:
 	refresh()
 
 ## UMSORTIEREN, from und to sind SCHEIBEN: auf eine LEERE zieht nur diese Karte um, auf
-## einer BELEGTEN TAUSCHEN die beiden (Spieler-Wunsch 2026-11-22) - keine dritte Karte
+## einer BELEGTEN TAUSCHEN die beiden - keine dritte Karte
 ## bewegt sich. Die Reihenfolge IST die Rechnung.
 func move_slot(from_index: int, to_index: int) -> void:
 	if editing_locked or burning():
@@ -2071,8 +2070,7 @@ func _build_action_seat(u: float) -> void:
 		stamp_seat_rect().get_center().y - rect.size.y * 0.5)
 	seat.size = rect.size
 
-## Die AUFSCHRIFT des Prägens: gesteckte Karten und Serienlänge - der Zähler wohnt
-## seit dem Tod des Serien-Schirms hier.
+## Die AUFSCHRIFT des Prägens: gesteckte Karten und Serienlänge.
 func stamp_label() -> String:
 	return "Prägen %d/%d" % [_series.size(), slot_count()]
 
@@ -2106,9 +2104,9 @@ func _spent_button(u: float) -> Button:
 		_button_box(Color(SPENT_COLOR.r, SPENT_COLOR.g, SPENT_COLOR.b, 0.16), SPENT_COLOR))
 	return button
 
-## Darf jetzt geprägt werden? Ein gewählter Zielwürfel, mindestens EINE Karte
-## (Spieler-Wunsch 2026-10-25), darunter eine, die prägt, und die Prägung der Runde
-## ist noch frei (Spieler-Entscheid 2026-11-23; die Erdungsklemme prägt trotzdem).
+## Darf jetzt geprägt werden? Ein gewählter Zielwürfel, mindestens EINE Karte,
+## darunter eine, die prägt, und die Prägung der Runde ist noch frei (die
+## Erdungsklemme prägt trotzdem).
 func can_pull() -> bool:
 	if run == null or editing_locked or burning():
 		return false
@@ -2791,7 +2789,7 @@ func shelf_column_tints(column: int) -> Array[Color]:
 			tints.append(ShelfStackView.BAY_EMPTY)
 			continue
 		tints.append(PackDrawerView.card_shade(Pack.shelf_of(pack), pack.tier,
-			pack.catalyst_id, pack.stamp_net, pack.is_compressed()))
+			pack.is_compressed()))
 	return tints
 
 ## Der Platz, auf dem die NÄCHSTE Lieferung DIESES Pakets landet (extra staffelt eine

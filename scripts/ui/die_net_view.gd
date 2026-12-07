@@ -379,8 +379,7 @@ class RuneGlyph:
 			draw_polyline(points, tint.lerp(core, flare), width)
 
 ## Die Plakette selbst: dunkle Platte mit einem DOPPEL-CHEVRON in der Materialfarbe
-## (Spieler-Wahl 2026-09-11 aus fünf Fassungen - drei Balken sagten nichts, zwei
-## Winkel nach oben lesen als "aufgewertet"). Heller Strich auf dunklem Unterzug wie
+## (zwei Winkel nach oben lesen als "aufgewertet"). Heller Strich auf dunklem Unterzug wie
 ## die Zeiger-Pfeile; die Platte trägt allein, wenn der Winkel bei winzigen Zellen
 ## zerfällt: jede Material-Zelle ist hell.
 class LevelBadge:

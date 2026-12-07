@@ -454,8 +454,7 @@ static func counter_lies(life_stage: String, bets: Array[SideBet],
 	return out
 
 ## Wo ein Körper AUF seinem Plot sitzt: MITTIG, denn er ist das Einzige, was dort je
-## steht - vom Einsatz bleibt nichts, und die Zählplatte, die den Plot einst teilte,
-## ist tot. Reine Funktion des Plots; die echte Größe des Körpers weitet nichts.
+## steht. Reine Funktion des Plots; die echte Größe des Körpers weitet nichts.
 static func seat_in(plot: Rect2) -> Vector2:
 	return plot.get_center()
 

@@ -268,19 +268,6 @@ func _face_chip(face: int, ghost: DieDefinition) -> Panel:
 		chip.modulate = Color(1.0, 1.0, 1.0, GHOST_ALPHA)
 	return chip
 
-## Der größte Grad bis zur Ziffern-Größe, bei dem der Text in die Zelle paßt -
-## "3→7" wie "120→1450" bleiben einzeilig und ungeschnitten.
-static func fit_font_size(label: Label, text: String, cell: float) -> int:
-	var top := DieNetView.face_font_size(cell)
-	var font := label.get_theme_font("font")
-	if font == null:
-		return top
-	var wide := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, top).x
-	var room := cell * FIT_SHARE
-	if wide <= room:
-		return top
-	return maxi(MIN_FONT, int(float(top) * room / wide))
-
 func _chip_box(fill: Color, border: Color, width: int) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
 	box.bg_color = fill

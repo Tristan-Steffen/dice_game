@@ -3215,8 +3215,8 @@ func _series_tint(workshop: WorkshopView) -> Color:
 	for card: Dictionary in workshop.burning_cards():
 		if String(card.get("operator", "")) != "" or String(card.get("catalyst", "")) != "":
 			continue
-		return PackDrawerView.tint_of(String(card.get("sort", "")), "",
-			card.get("net", []), bool(card.get("blank", false)))
+		return PackDrawerView.tint_of(String(card.get("sort", "")),
+			bool(card.get("blank", false)))
 	return PressNetView.VALUE_TINT
 
 ## ... und seine INTENSITÄT: die höchste Paketgröße der Serie, dieselbe Leiter, die
@@ -4803,8 +4803,8 @@ func _sync_recess_row(recesses: Array[CardRecessView], pits: Array[int],
 		var shade: Color = ShelfStackView.BAY_EMPTY
 		if ware is Pack:
 			var pack := ware as Pack
-			shade = PackDrawerView.card_shade(Pack.shelf_of(pack), pack.tier, pack.catalyst_id,
-				pack.stamp_net, pack.is_compressed())
+			shade = PackDrawerView.card_shade(Pack.shelf_of(pack), pack.tier,
+				pack.is_compressed())
 		elif ware != null:
 			shade = ShopController.ware_tint(ware)
 		recess.set_tint(shade)

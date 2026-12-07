@@ -88,7 +88,7 @@ func slot_at(global_point: Vector2) -> int:
 	return -1
 
 ## Erklärzeile zu dem, was unter pixel liegt ("" = leerer Platz oder keine Kachel).
-## ZWEI Auskünfte, und die feinere gewinnt (Spieler-Wunsch 2026-09-11): liegt der
+## ZWEI Auskünfte, und die feinere gewinnt: liegt der
 ## Zeiger auf einer NETZ-ZELLE, erklärt sich DIESE (DieNetView.hint_for - dieselbe
 ## Quelle wie Grube und Werkbank), sonst nennt die Kachel die SEELE ihres Würfels.
 ## GEFRAGT statt gemeldet - dieselbe Lösung wie am Netzfeld der Grube.
