@@ -241,8 +241,6 @@ var combo_parts: Dictionary = {}
 var pending_parts: Array[ComboPart] = []
 ## Bestandene Stresstests - jeder hebt den Energie-Deckel um eine Fünfergruppe.
 var stress_tests_passed: int = 0
-## Hitzestau: die für DIESE Runde stillgelegten Teile (Instanz-id -> true).
-var heat_disabled_parts: Dictionary = {}
 
 # Zustand der Effektkatalog-Charms:
 ## Echte Fumbles des Laufs (sinkt nie) und des laufenden Blocks.
@@ -1526,10 +1524,10 @@ func free_socket_count() -> int:
 func parts_room() -> bool:
 	return free_socket_count() - pending_parts.size() >= 1
 
-## Die Belegung, mit der gewertet wird: stillgelegte Teile (Hitzestau) fehlen.
+## Die Belegung, mit der gewertet wird: das Modul im Labor fehlt.
 func scoring_parts() -> Dictionary:
 	_stamp_clause_parts()
-	if heat_disabled_parts.is_empty() and labor_part() == null:
+	if labor_part() == null:
 		return combo_parts
 	var out := {}
 	for key in combo_parts:
@@ -1760,7 +1758,7 @@ func book_combo_scored(combo_key: String) -> int:
 func book_part_energy(combo_key: String) -> int:
 	return book_copper_energy(ComboPartEffects.scoring_energy(chain_chip(combo_key)))
 
-## Sperrdiode: dieser Chip wird nie gedrosselt und nie stillgelegt.
+## Sperrdiode: dieser Chip wird nie gedrosselt und verliert beim Hitzestau kein Modul.
 func _chip_guarded(combo_key: String) -> bool:
 	return ComboPartEffects.has_part(combo_parts.get(combo_key, []), ComboPart.BLOCKING_DIODE)
 
@@ -1769,9 +1767,6 @@ func _release_guarded(combo_key: String) -> void:
 	if not _chip_guarded(combo_key):
 		return
 	throttled_combos.erase(combo_key)
-	for part in combo_parts.get(combo_key, []):
-		if part != null:
-			heat_disabled_parts.erase(part.get_instance_id())
 
 func _valid_socket(combo_key: String, slot: int) -> bool:
 	return DiceScoring.HAND_PRIORITY.has(combo_key) and slot >= 0 and slot < socket_count(combo_key)
@@ -1799,7 +1794,6 @@ func apply_round_start_charms() -> void:
 	if ids.has(Charm.RAG_COLLECTOR):
 		_roll_lumpensammler_value()
 	throttled_combos = _round_throttled_combos()
-	_clear_heat_disabled()
 	spotlight_claimed_this_round = false
 	lot_claimed.clear()
 	golden_handshake_used_this_round = false
@@ -1917,15 +1911,9 @@ func destroy_charm(index: int) -> void:
 	owned_charms.remove_at(index)
 	charms_changed.emit()
 
-## Ist dieses Teil stillgelegt (Hitzestau dieser Runde oder im Labor)?
+## Ist dieses Teil stillgelegt (im Labor)?
 func is_part_disabled(part: ComboPart) -> bool:
-	return part != null and (heat_disabled_parts.has(part.get_instance_id()) or part_in_labor(part))
-
-func _clear_heat_disabled() -> void:
-	if heat_disabled_parts.is_empty():
-		return
-	heat_disabled_parts.clear()
-	combo_parts_changed.emit("")
+	return part_in_labor(part)
 
 ## Paritäts-Filter der Boss-Konditionen (DiceScoring.PARITY_*).
 func parity_filter() -> int:

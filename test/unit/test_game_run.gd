@@ -1637,7 +1637,7 @@ func test_the_odds_bonus_spares_unique_goods():
 	run.resolve_side_bets({"cleared": true, "stages_cleared": bet.target})
 	assert_eq(run.owned_packs.size(), 1, "ein Sonderposten bleibt einer")
 
-# --- Die SERIENLÄNGE: fester Sockel, Klauseln, Wett-Schub -------------------------
+# --- Die SERIENLÄNGE: fester Sockel und gekaufte Scheiben -------------------------
 
 ## Die Serienlänge hängt an keiner Stufe: ZWEI Scheiben ab Runde 1, mehr nur gekauft
 ## (Spieler-Entscheid 2026-11-23).

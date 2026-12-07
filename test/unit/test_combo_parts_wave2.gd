@@ -99,15 +99,13 @@ func test_the_blocking_diode_shields_its_chip_from_the_heat_warning() -> void:
 	assert_false(run.hottest_combos(1).has(hot), "die Hitzewarnung trifft den nächsten")
 	assert_true(run._chip_guarded(hot))
 
-func test_a_fresh_diode_lifts_throttle_and_heat() -> void:
+func test_a_fresh_diode_lifts_the_throttle() -> void:
 	var resistor := ComboPart.resistor()
 	run.combo_parts[PAIR] = [resistor, null, null]
-	run.heat_disabled_parts[resistor.get_instance_id()] = true
 	run.throttled_combos = [PAIR] as Array[String]
 	run.pending_parts.append(ComboPart.blocking_diode())
 	assert_true(run.install_pending_part(PAIR, 1))
 	assert_false(run.throttled_combos.has(PAIR))
-	assert_false(run.is_part_disabled(resistor))
 
 func test_the_shunt_counts_the_dice_beside_the_combination() -> void:
 	var values := [5, 5, 2]

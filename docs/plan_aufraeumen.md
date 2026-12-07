@@ -145,6 +145,8 @@ but whose code is still built or kept:
    give it a new one (a design question, not cleanup). Erdungsklemme: it works again
    since the press is limited to once per round, so the "wirkungslos" note in the
    Serienschaltung section is stale. Fix the doc only.
+   **DONE 2026-12-07**: the Wett-Schub code was already gone; both notes in the root
+   CLAUDE.md are fixed.
 5. **History stubs**: look for remaining traces of features the CLAUDE.md files
    list as gone (Ladung/charge, Hitze/heat, Rohling/blank, Walze/Kartei/Turm,
    Taktgeber, Paket-Lager, Holo-Emitter, Multiplikator-Netz, Glas-Karte,
@@ -152,6 +154,10 @@ but whose code is still built or kept:
    CLAUDE.md gives (`KIND_BLANK`, `compressing`, `heat`, `projecting`, `HOLO_`,
    `store_`, `PIT_STORE_`, `raster_area_px`, `set_view_label`, …). Anything still
    found is dead or a forgotten branch.
+   **DONE 2026-12-07**: 364 names checked; the only real leftover was
+   `GameRun.heat_disabled_parts` (Hitzestau's old "stilllegen", no writer since
+   2026-11-25), now removed. `BlockCardView` is a misnamed but live static helper
+   (used by `BlockSummaryView` and `PackChoiceView`); renaming it is left open.
 
 ## Wave 3: Test-only API (259 symbols)
 

@@ -98,12 +98,14 @@ func test_the_three_places_lie_at_the_right_edge() -> void:
 	assert_gt(chip.row_z(0) - ComboPartBody.HULL.y * 0.5,
 		chip._z_shift - ComboChipView.BODY_WIDTH * chip._s * 0.5, "und noch vor der Gehäusekante")
 
-func test_heat_buildup_dims_the_part() -> void:
+func test_a_part_in_the_labor_dims() -> void:
 	var key := _key()
 	var chip := _chip(key)
 	run.stash_part(ComboPart.resistor())
 	run.install_pending_part(key, 0)
-	run.heat_disabled_parts[run.parts_of(key)[0].get_instance_id()] = true
+	var job := Labor.new()
+	job.part = run.parts_of(key)[0]
+	run.labor_job = job
 	_sync(chip)
 	assert_true(chip.socket_dimmed(0), "stillgelegt liest stumpf")
 	assert_true(chip.pin_body(0).dimmed())
