@@ -242,6 +242,9 @@ def main() -> None:
             sys.exit("ELEVENLABS_API_KEY ist nicht gesetzt.")
         style = sfxgen._style_text("sfx")
         sfxgen._book(state, cost)
+        # Jeder Lauf-Ordner trägt gleich den Platz, für den er erzeugt wird (Filter der Klang-Tafel).
+        for folder, name, *_ in slots:
+            sfxgen.tag_folder("%s/%s/%s" % (RUN, folder, name), "%s/%s" % (folder, name))
         with ThreadPoolExecutor(WORKERS) as pool:
             for name, error, count in pool.map(lambda s: generate(s, key, style, run_dir), slots):
                 if error:
