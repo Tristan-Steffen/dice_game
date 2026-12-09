@@ -29,6 +29,7 @@ const BRASS := Color(0.78, 0.6, 0.3)
 const PIN_COLOR := Color(0.7, 0.56, 0.3)
 const SEAM_IDLE := Color(0.12, 0.3, 0.36)
 const SEAM_ON := Color(0.3, 0.75, 0.88)
+const SEAM_DISCHARGE := Color(0.62, 0.4, 1.0)
 const SEAM_EMPTY := Color(0.05, 0.06, 0.08)
 const SOCKET_DARK := Color(0.12, 0.12, 0.14)
 const INK := Color(0.75, 0.78, 0.86)
@@ -171,7 +172,8 @@ func _write_bay(i: int, want: Dictionary) -> void:
 	var bay := _bays[i]
 	var exists := bool(want.get("exists", false))
 	var seam: StandardMaterial3D = bay["seam"]
-	seam.albedo_color = SEAM_EMPTY if not exists else (SEAM_ON if bool(want.get("lit", false)) else SEAM_IDLE)
+	var on := SEAM_DISCHARGE if bool(want.get("discharge", false)) else SEAM_ON
+	seam.albedo_color = SEAM_EMPTY if not exists else (on if bool(want.get("lit", false)) else SEAM_IDLE)
 	var tint: Variant = want.get("soul_tint")
 	var ring: StandardMaterial3D = bay["ring"]
 	ring.albedo_color = (tint as Color) * 0.85 if tint is Color and exists else SOCKET_DARK

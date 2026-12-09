@@ -66,7 +66,8 @@ func install_module(_sim, _part_index: int) -> Dictionary:
 	return {"key": String(keys[pick / GameRun.SOCKETS_PER_COMBO]),
 		"slot": pick % GameRun.SOCKETS_PER_COMBO}
 
-## Bis zu drei zufällige Karten BLIND auf einen zufälligen Block (Sonderkarten nur genau,
+## Bis zu drei zufällige Karten als GRUPPE auf einen zufälligen Block: blind, wenn alle es
+## dürfen und die Energie reicht (Sonderkarten nur genau,
 ## dann auf eine zufällige Lage).
 func workshop_press(sim) -> Dictionary:
 	var run: GameRun = sim.run
@@ -77,9 +78,14 @@ func workshop_press(sim) -> Dictionary:
 	var row := randi() % run.block_count()
 	var dice := run.block_dice(row)
 	var plan: Array = []
-	for k in 1 + randi() % mini(cards.size(), GameRun.PRESS_SLICES):
+	var count := 1 + randi() % mini(cards.size(), GameRun.PRESS_SLICES)
+	# GRUPPE: entladen nur, wenn jede Karte es darf und die Energie reicht.
+	var blind := run.energy >= count * GameRun.PRESS_DISCHARGE_ENERGY
+	for k in count:
+		blind = blind and (cards[k] as Pack).blind_allowed()
+	for k in count:
 		var pack: Pack = cards[k]
-		if pack.blind_allowed():
+		if blind:
 			plan.append({"slice": k, "uid": pack.pack_uid, "mode": GameRun.PRESS_BLIND})
 			continue
 		var lages := pack.stamp.placements()

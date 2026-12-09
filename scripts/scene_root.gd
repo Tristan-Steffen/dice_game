@@ -9022,6 +9022,8 @@ const BENCH_DIE_CLOSE := 0.3
 const BENCH_GHOST_LIFT := 0.2
 const BENCH_PIN_RIM := Color(1.0, 0.72, 0.15)
 const BENCH_RIM_ENERGY := 3.0
+const BENCH_DISCHARGE_SPEED := 4.0
+const BENCH_DISCHARGE_LOW := 0.8
 ## Bloom-Lokal (x Netz-rechts, y oben, z Netz-unten) in Welt: Netz-rechts = +Z, Netz-unten = -X.
 const BENCH_BLOOM_BASIS := Basis(Vector3(0, 0, 1), Vector3(0, 1, 0), Vector3(-1, 0, 0))
 
@@ -9276,10 +9278,18 @@ func _sync_bench_plates() -> void:
 						BENCH_GHOST_LIFT]
 			else:
 				marks[int(ghost["face"])] = [PressBenchView.INVALID_RIM, 0.0]
+		# ENTLADEN: jede Platte kann getroffen werden - ein violetter Schimmer wandert.
+		var discharge := bool(state.get("discharge", false))
+		var beat := Time.get_ticks_msec() * 0.001 * BENCH_DISCHARGE_SPEED
 		for face in 6:
 			if marks.has(face):
 				bloom.set_plate_rim(face, marks[face][0], BENCH_RIM_ENERGY)
 				bloom.set_plate_lift(face, float(marks[face][1]))
+			elif discharge:
+				var wave := 0.5 + 0.5 * sin(beat + float(int(state["slot"])) * 1.1 + float(face) * 0.9)
+				bloom.set_plate_rim(face, PressBenchView.VIOLET,
+					lerpf(BENCH_DISCHARGE_LOW, BENCH_RIM_ENERGY, wave))
+				bloom.set_plate_lift(face, 0.0)
 			else:
 				bloom.reset_plate(face)
 
@@ -9308,7 +9318,7 @@ func _sync_bench_body() -> void:
 		bays.append({"exists": true, "number": str(bench.block_row() * PressBenchView.BLOCK + i + 1),
 			"soul_tint": Essence.by_id(def.essence_id).glow if soul else null,
 			"symbol": "%s %d" % [Essence.symbol_of(def.essence_id), Essence.number_of(def.essence_id)]
-				if soul else "", "lit": lit})
+				if soul else "", "lit": lit, "discharge": bench.discharging()})
 	press_bench_body.seat({"bays": bays})
 
 ## Baut das Bett der Bank aus den gemeldeten Rechtecken (nur ein neuer Grundriß baut).
@@ -10601,6 +10611,9 @@ func _write_press_bench_hint(pixel: Vector2, mouse: Vector2, hover_uid: int, ste
 		var pool_die := _workshop_hover_die(pixel)
 		if pool_die != null:
 			bench.show_die_info(pool_die)
+			return
+		if bench.mode_rect().has_point(pixel):
+			bench.show_mode_info()
 			return
 	bench.show_idle_info()
 
@@ -13465,6 +13478,8 @@ func _connect_run() -> void:
 		var bench := table_screen.press_bench
 		if bench != null and not bench.press_requested.is_connected(_on_bench_press_requested):
 			bench.press_requested.connect(_on_bench_press_requested)
+			bench.mode_changed.connect(func(blind: bool) -> void:
+				_sfx(&"pack_pick", 0.0, 0.8 if blind else 1.15))
 		# Das ROLLEN des Magazins: das Fenster rechnet, scene_root fährt das Fach.
 		if not table_screen.workshop_window.shelf_scrolling.is_connected(_on_shelf_scrolling):
 			table_screen.workshop_window.shelf_scrolling.connect(_on_shelf_scrolling)

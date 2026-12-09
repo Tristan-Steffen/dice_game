@@ -301,6 +301,7 @@ func test_a_pack_leaves_the_stock_only_through_the_press():
 	# Blind entlädt alle Ladungen - danach ist die Karte fort.
 	run.purchase_pack(Pack.number_pack(), 0)
 	assert_eq(run.owned_packs.size(), 1)
+	run.energy = 1
 	run.press_cards([{"uid": run.owned_packs[0].pack_uid, "mode": GameRun.PRESS_BLIND}], 0,
 		_seeded(4))
 	assert_eq(run.owned_packs.size(), 0, "die Prägung verbraucht sie")

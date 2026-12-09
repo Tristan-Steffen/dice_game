@@ -7,6 +7,7 @@ func before_each() -> void:
 	run = GameRun.new_run()
 	run.route_offers.clear()
 	_fixed_pool(30, 3)
+	run.energy = 3
 
 func _fixed_pool(count: int, value: int) -> void:
 	var pool: Array[DieDefinition] = []
@@ -297,3 +298,30 @@ func test_the_charges_travel_with_a_duplicate() -> void:
 	assert_eq(copy.charges, 2)
 	assert_eq(copy.charges_max, 3)
 	assert_same(copy.stamp, pack.stamp)
+
+# --- Gruppe und Energie --------------------------------------------------------------------
+
+func test_cards_press_as_one_group() -> void:
+	var a := _card(StampNet.value_cell(1), 2)
+	var b := _card(StampNet.value_cell(2), 2)
+	assert_eq(run.press_plan_error([_precise(a, 0, 0), _blind(b)], 0), "mixed")
+	assert_true(run.press_cards([_precise(a, 0, 0), _blind(b)], 0, _rng()).is_empty())
+	assert_eq(a.charges, 2, "nichts gebucht")
+	assert_eq(run.press_plan_error([_blind(a), _blind(b)], 0), "")
+
+func test_discharge_costs_one_energy_per_card() -> void:
+	var a := _card(StampNet.value_cell(1), 2)
+	var b := _card(StampNet.value_cell(2), 1)
+	assert_eq(run.discharge_cost([_precise(a, 0, 0)]), 0, "genau ist frei")
+	assert_eq(run.discharge_cost([_blind(a), _blind(b)]), 2 * GameRun.PRESS_DISCHARGE_ENERGY)
+	var result := run.press_cards([_blind(a), _blind(b)], 0, _rng())
+	assert_eq(int(result["energy"]), 2)
+	assert_eq(run.energy, 1)
+
+func test_discharge_needs_its_energy() -> void:
+	var a := _card(StampNet.value_cell(1), 2)
+	run.energy = 0
+	assert_eq(run.press_plan_error([_blind(a)], 0), "energy")
+	assert_true(run.press_cards([_blind(a)], 0, _rng()).is_empty())
+	assert_eq(a.charges, 2)
+	assert_eq(run.press_plan_error([_precise(a, 0, 0)], 0), "", "genau geht ohne Energie")

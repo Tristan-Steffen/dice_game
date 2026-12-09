@@ -13,6 +13,7 @@ var view: PressBenchView
 func before_each() -> void:
 	run = GameRun.new_run()
 	run.route_offers.clear()
+	run.energy = 3
 	var pool: Array[DieDefinition] = []
 	for i in 30:
 		pool.append(DieDefinition.fixed(3, "fest %d" % i))
@@ -75,10 +76,12 @@ func test_socket_and_plate_sit_in_the_free_corners() -> void:
 
 func test_keys_sit_at_the_bottom_of_the_bench() -> void:
 	var bench := view.part_rect("bench")
-	for part in [view.press_rect(), view.toggle_rect()]:
+	for part in [view.mode_rect(), view.press_rect(), view.toggle_rect()]:
 		assert_true(bench.encloses(part), "Taste in der Bank")
+	assert_gt(view.press_rect().position.x, view.mode_rect().end.x, "Schalter links von PRÄGEN")
 	assert_gt(view.toggle_rect().position.x, view.press_rect().end.x, "PRÄGEN links, Umschalter rechts")
 	assert_false(view.press_rect().intersects(view.toggle_rect()))
+	assert_eq(String(view.hit_at(view.mode_rect().get_center())["kind"]), "mode")
 
 func test_info_screen_closes_the_strip_and_speaks() -> void:
 	var info := view.info_rect()
@@ -206,17 +209,52 @@ func test_a_click_on_a_pinned_slice_makes_it_active_again() -> void:
 	view.click(view.net_cell_rect(4, 3).get_center())
 	assert_eq(int(view.slice_state(0)["die"]), 4, "ein weiterer Klick versetzt")
 
-func test_blind_mode_and_special_cards() -> void:
+func test_the_group_switch_sets_every_card() -> void:
+	var a := _card(StampNet.value_cell(1), 2)
+	var b := _card(StampNet.value_cell(1), 3)
+	view.lay_card(a.pack_uid)
+	assert_false(view.blind_mode())
+	assert_false(view.discharging())
+	assert_true(view.click(view.mode_rect().get_center()), "ein Klick kippt den Schalter")
+	assert_true(view.blind_mode())
+	assert_true(view.slice_ready(0), "entladen braucht keine Lage")
+	view.lay_card(b.pack_uid)
+	for k in 2:
+		assert_eq(String(view.slice_state(k)["mode"]), GameRun.PRESS_BLIND, "die Gruppe teilt den Modus")
+	assert_eq(view.switch_text(1), PressBenchView.BLIND_TEXT % 9)
+	assert_eq(view.discharge_counts(), [4, 9] as Array[int])
+	assert_eq(view.discharge_line(), "4 + 9 Stempel")
+	assert_eq(view.discharge_cost(), 2)
+	assert_true(view.discharging())
+	assert_true(bool(view.bay_state(0)["discharge"]))
+	assert_true(view.ghost().is_empty(), "kein Geist im Entladen")
+	assert_eq(view.accent(), PressBenchView.VIOLET)
+	view.set_toggle(true)
+	assert_false(view.showing_result(), "kein Ergebnis vorab")
+	assert_true(view.set_blind(false))
+	assert_eq(String(view.slice_state(0)["mode"]), GameRun.PRESS_PRECISE)
+	assert_eq(view.accent(), PressBenchView.GOLD)
+
+func test_a_special_card_locks_the_discharge() -> void:
 	var card := _card(StampNet.value_cell(1), 2)
 	view.lay_card(card.pack_uid)
-	assert_true(view.set_mode(0, GameRun.PRESS_BLIND))
-	assert_true(view.slice_ready(0), "blind braucht keine Lage")
-	assert_eq(view.switch_text(0), PressBenchView.BLIND_TEXT % 4)
+	assert_true(view.set_blind(true))
 	var special := run.grant_pack(Pack.operator_pack(StampNet.OP_DOUBLER))
 	assert_false(special.blind_allowed())
-	var k := view.lay_card(special.pack_uid)
-	assert_false(view.set_mode(k, GameRun.PRESS_BLIND), "Sonderkarte nie blind")
-	assert_eq(String(view.slice_state(k)["mode"]), GameRun.PRESS_PRECISE)
+	view.lay_card(special.pack_uid)
+	assert_false(view.blind_mode(), "die Sonderkarte stellt die Gruppe auf GENAU")
+	assert_false(view.discharge_allowed())
+	assert_false(view.set_blind(true), "gesperrt")
+	assert_eq(String(view.slice_state(0)["mode"]), GameRun.PRESS_PRECISE)
+
+func test_discharge_without_energy_is_not_ready() -> void:
+	var card := _card(StampNet.value_cell(1), 2)
+	view.lay_card(card.pack_uid)
+	view.set_blind(true)
+	assert_true(view.plan_ready())
+	run.energy = 0
+	assert_false(view.plan_ready())
+	assert_eq(view.error_text(), PressBenchView.ERROR_TEXTS["energy"])
 
 # --- Plan ----------------------------------------------------------------------------------
 
@@ -264,12 +302,9 @@ func test_a_new_block_releases_the_lays() -> void:
 
 func test_result_changes_only_cells_of_precise_slices() -> void:
 	var precise := _card(StampNet.value_cell(2))
-	var blind := _card(StampNet.value_cell(5), 3)
 	view.lay_card(precise.pack_uid)
 	view.hover_cell(1, 0)
 	view.pin()
-	view.lay_card(blind.pack_uid)
-	view.set_mode(1, GameRun.PRESS_BLIND)
 	view.hover_cell(-1, -1)
 	view.set_toggle(true)
 	var shown := view.shown_dice()
@@ -290,8 +325,6 @@ func _press_blind_plan() -> Dictionary:
 	view.lay_card(a.pack_uid)
 	view.set_mode(0, GameRun.PRESS_BLIND)
 	view.lay_card(b.pack_uid)
-	view.hover_cell(3, 0)
-	view.pin()
 	var asked: Array = []
 	view.press_requested.connect(func() -> void: asked.append(true))
 	assert_true(view.request_press())

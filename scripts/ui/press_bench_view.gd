@@ -14,6 +14,8 @@ signal press_requested
 signal card_returned(uid: int)
 signal slice_activated(slice: int)
 signal toggle_changed(on: bool)
+## Der Gruppen-Schalter kippt: GENAU (false) oder ENTLADEN (true).
+signal mode_changed(blind: bool)
 ## Ein Schlag der Zeremonie trifft Seite face des Sitzes slot.
 signal struck(slot: int, face: int)
 
@@ -34,7 +36,9 @@ const PART_GAP_UNITS := 4.0
 ## Der INFO-SCHIRM am rechten Ende des Streifens.
 const INFO_UNITS := 90.0
 const KEY_GAP_UNITS := 2.4
-const PRESS_SHARE := 0.62
+## Die Tasten-Zeile: Schalter GENAU/ENTLADEN | PRÄGEN | ORIGINAL/ERGEBNIS.
+const MODE_SHARE := 0.3
+const PRESS_SHARE := 0.42
 ## Liegende Karte 1,62 × 1,08.
 const CARD_ASPECT := 1.5
 
@@ -47,6 +51,8 @@ const SWITCH_FILL := Color(0.06, 0.07, 0.1)
 const INK := Color(0.89, 0.9, 0.96)
 const MUTED := Color(0.55, 0.58, 0.7)
 const GOLD := Color(1.0, 0.72, 0.15)
+## ENTLADEN trägt die Farbe der Energie (CasinoStyle.ENERGY, hier ohne HDR).
+const VIOLET := Color(0.68, 0.45, 1.0)
 const TOGGLE_ON := Color(0.3, 0.85, 0.95)
 const GHOST_RIM := Color("#ffcc00")
 const HOVER_RIM := Color("#fff2b3")
@@ -59,8 +65,21 @@ const EMPTY_TEXT := "—"
 const PLACE_TEXT := "Klick auf ein Netz"
 const PRECISE_TEXT := "GENAU · Würfel %d"
 const READY_TEXT := "GENAU"
-const BLIND_TEXT := "BLIND · %d×"
+const BLIND_TEXT := "ENTLADEN · %d×"
 const PRESS_TEXT := "PRÄGEN"
+const DISCHARGE_TEXT := "ENTLADEN · %d Energie"
+const DISCHARGE_SUB := "%s · zufällig im Block"
+const MODE_PRECISE := "GENAU"
+const MODE_BLIND := "ENTLADEN"
+const MODE_PRECISE_SUB := "1 Ladung je Karte"
+const MODE_BLIND_SUB := "alle Ladungen"
+const MODE_LOCKED_SUB := "gesperrt"
+const MODE_TITLE := "Genau oder Entladen"
+const MODE_BODY := "Genau: je Karte 1 Ladung, du legst den Stempel. Entladen: alle Karten geben alle Ladungen ab – Ladungen² Stempel, zufällig im Block, %d Energie je Karte."
+const MODE_LOCKED := " Gesperrt: Sonderkarten prägen nur genau."
+const DISCHARGE_TITLE := "Entladen"
+const RESULT_UNKNOWN := "ERGEBNIS  ?"
+const STEP_DISCHARGE := "Bereit – ENTLADEN drücken"
 const PRESS_READY := "%d %s · Block %d"
 const RUNNING_TEXT := "PRÄGT %d / %d"
 const SKIP_TEXT := "Klick springt ans Ende"
@@ -79,6 +98,8 @@ const ERROR_TEXTS := {
 	"no_charges": "Karte ohne Ladung",
 	"mode": "Weg unbekannt",
 	"blind_forbidden": "Sonderkarten nur genau",
+	"mixed": "Alle Karten genau oder alle entladen",
+	"energy": "Zu wenig Energie zum Entladen",
 	"blueprint_nothing": "Blaupause braucht eine Karte davor",
 	"no_stamp": "Karte ohne Stempel",
 	"die": "Stempel auf ein Netz heften",
@@ -103,6 +124,7 @@ var _active := -1
 var _hover_die := -1
 var _hover_face := -1
 var _result := false
+var _blind := false
 var _shown: Array = []
 var _changed: Dictionary = {}
 var _matrix: BlockSummaryView
@@ -193,13 +215,15 @@ static func layout(pool: Rect2, u: float, width := 0.0, edge := 0.0, rise := 0.0
 	var key_gap := u * KEY_GAP_UNITS
 	var keys := Rect2(Vector2(bench.position.x + frame, bench.end.y - frame - keys_h),
 		Vector2(width - frame * 2.0, keys_h))
-	var press := Rect2(keys.position, Vector2((keys.size.x - key_gap) * PRESS_SHARE, keys_h))
+	var keys_w := keys.size.x - key_gap * 2.0
+	var mode := Rect2(keys.position, Vector2(keys_w * MODE_SHARE, keys_h))
+	var press := Rect2(Vector2(mode.end.x + key_gap, keys.position.y), Vector2(keys_w * PRESS_SHARE, keys_h))
 	var toggle := Rect2(Vector2(press.end.x + key_gap, keys.position.y),
-		Vector2(keys.size.x - press.size.x - key_gap, keys_h))
+		Vector2(keys.end.x - press.end.x - key_gap, keys_h))
 	return {"bench": bench, "bays": bays, "nets": nets, "beds": nets, "sockets": sockets,
 		"plates": plates, "names": plates, "cell": cell, "u": u,
 		"strip": strip, "drum": drum, "slices": slices, "cards": cards, "switches": switches,
-		"matrix": matrix, "info": info, "keys": keys, "press": press, "toggle": toggle,
+		"matrix": matrix, "info": info, "keys": keys, "mode": mode, "press": press, "toggle": toggle,
 		"area": bench.merge(strip)}
 
 ## Stellt das Fenster: es deckt Bank ∪ Streifen, Klicks nimmt es nur auf hit_rects().
@@ -291,9 +315,21 @@ func show_text_info(info: Dictionary) -> void:
 	_info.set_info(String(info.get("title", "")), String(info.get("sub", "")),
 		info.get("sub_tint", WorkshopView.MUTED_COLOR), _hint, String(info.get("action", "")))
 
-## Die Ruhe des INFO-SCHIRMS: der nächste Schritt.
+## Die Ruhe des INFO-SCHIRMS: der nächste Schritt; im Entladen, was es bringt und kostet.
 func show_idle_info() -> void:
+	if _blind and _cer.is_empty() and discharge_count() > 0:
+		show_text_info({"title": DISCHARGE_TITLE, "sub": DISCHARGE_TEXT % discharge_cost(),
+			"sub_tint": VIOLET, "body": DISCHARGE_SUB % discharge_line(), "action": next_step_text()})
+		return
 	show_text_info({"title": WorkshopInfoView.IDLE_TITLE, "body": next_step_text()})
+
+## Der INFO-SCHIRM über dem Gruppen-Schalter.
+func show_mode_info() -> void:
+	var body := MODE_BODY % GameRun.PRESS_DISCHARGE_ENERGY
+	if not discharge_allowed():
+		body += MODE_LOCKED
+	show_text_info({"title": MODE_TITLE, "sub": MODE_BLIND if _blind else MODE_PRECISE,
+		"sub_tint": accent(), "body": body})
 
 ## Der Text, den der INFO-SCHIRM gerade spricht ("" bei einem Würfel).
 func hint() -> String:
@@ -318,7 +354,7 @@ func next_step_text() -> String:
 	if _active >= 0 and _wants_lay(_active) and not bool(_slices[_active]["pinned"]):
 		return STEP_PLACE
 	if plan_ready():
-		return STEP_READY
+		return STEP_DISCHARGE if _blind else STEP_READY
 	var err := error_text()
 	return err if err != "" else STEP_PLACE
 
@@ -336,6 +372,9 @@ func matrix_rect() -> Rect2:
 
 func press_rect() -> Rect2:
 	return part_rect("press")
+
+func mode_rect() -> Rect2:
+	return part_rect("mode")
 
 func toggle_rect() -> Rect2:
 	return part_rect("toggle")
@@ -390,6 +429,7 @@ func clear() -> void:
 	_hover_die = -1
 	_hover_face = -1
 	_result = false
+	_blind = false
 	_cer = {}
 	_flash.clear()
 	_before = []
@@ -415,7 +455,15 @@ func lay_card(uid: int) -> int:
 	var stamp := pack.stamp
 	_slices[k] = {"uid": uid, "mode": GameRun.PRESS_PRECISE, "die": -1, "face": -1,
 		"cell": _grip(stamp), "turns": 0, "pinned": false}
+	# Eine Karte, die nur genau prägt, stellt die ganze Gruppe auf GENAU.
+	if _blind and not discharge_allowed():
+		_blind = false
+		mode_changed.emit(false)
+	_write_modes()
 	activate(k)
+	if _blind:
+		_active = -1
+		_refresh()
 	plan_changed.emit()
 	return k
 
@@ -458,23 +506,75 @@ func activate(k: int) -> void:
 	_refresh()
 	slice_activated.emit(k)
 
-## GENAU oder BLIND; blind nur, wenn die Karte es darf, und blind braucht keine Lage.
-func set_mode(k: int, mode: String) -> bool:
-	var pack := slice_pack(k)
-	if pack == null or not _cer.is_empty():
+## Der GRUPPEN-Modus: alle Karten genau (false) oder alle entladen (true).
+func blind_mode() -> bool:
+	return _blind
+
+## Darf die Gruppe entladen? Nicht, solange eine Karte liegt, die nur genau prägt.
+func discharge_allowed() -> bool:
+	for k in _slices.size():
+		var pack := slice_pack(k)
+		if pack != null and not pack.is_catalyst() and not pack.blind_allowed():
+			return false
+	return true
+
+## Stellt die ganze Gruppe um; ENTLADEN nur, wenn jede liegende Karte es darf.
+func set_blind(on: bool) -> bool:
+	if not _cer.is_empty() or (on and not discharge_allowed()):
 		return false
-	if mode == GameRun.PRESS_BLIND and not pack.blind_allowed():
-		return false
-	if mode != GameRun.PRESS_BLIND and mode != GameRun.PRESS_PRECISE:
-		return false
-	_slices[k]["mode"] = mode
-	if mode == GameRun.PRESS_PRECISE and not bool(_slices[k]["pinned"]):
-		_active = k
-	elif _active == k and mode == GameRun.PRESS_BLIND:
-		_active = _next_unpinned(k)
+	if on == _blind:
+		return true
+	_blind = on
+	if on:
+		_result = false
+	_write_modes()
+	_active = _next_unpinned(-1)
 	_refresh()
+	mode_changed.emit(on)
 	plan_changed.emit()
 	return true
+
+## Über eine Scheibe gestellt: der Modus gilt trotzdem der ganzen Gruppe.
+func set_mode(k: int, mode: String) -> bool:
+	if slice_pack(k) == null or (mode != GameRun.PRESS_BLIND and mode != GameRun.PRESS_PRECISE):
+		return false
+	return set_blind(mode == GameRun.PRESS_BLIND)
+
+func _write_modes() -> void:
+	for k in _slices.size():
+		var pack := slice_pack(k)
+		if pack != null:
+			_slices[k]["mode"] = GameRun.PRESS_BLIND if _blind and not pack.is_catalyst() \
+				else GameRun.PRESS_PRECISE
+
+## Die Farbe des Modus: Gold = genau, Violett = entladen.
+func accent() -> Color:
+	return VIOLET if _blind else GOLD
+
+## Stempelungen je liegender Karte im Entladen (Scheiben-Reihenfolge).
+func discharge_counts() -> Array[int]:
+	var out: Array[int] = []
+	for k in _slices.size():
+		var pack := slice_pack(k)
+		if pack != null and not pack.is_catalyst():
+			out.append(GameRun.blind_count(pack.charges))
+	return out
+
+func discharge_count() -> int:
+	var sum := 0
+	for n in discharge_counts():
+		sum += n
+	return sum
+
+## „9 + 4 + 1 Stempel“.
+func discharge_line() -> String:
+	var parts: Array[String] = []
+	for n in discharge_counts():
+		parts.append(str(n))
+	return "%s Stempel" % " + ".join(parts)
+
+func discharge_cost() -> int:
+	return run.discharge_cost(plan()) if run != null else 0
 
 func slice_ready(k: int) -> bool:
 	var pack := slice_pack(k)
@@ -622,6 +722,9 @@ func switch_text(k: int) -> String:
 # --- UMSCHALTER und ANZEIGE ---------------------------------------------------------------
 
 func set_toggle(on: bool) -> void:
+	# Entladen trifft zufällig: es gibt kein Ergebnis vorab.
+	if on and _blind:
+		return
 	if on == _result:
 		return
 	_result = on
@@ -710,7 +813,7 @@ func bay_state(slot: int) -> Dictionary:
 	var out := {"slot": slot, "index": _row * BLOCK + slot, "exists": _die_exists(slot),
 		"die": _shown[slot] if slot < _shown.size() else null,
 		"changed": (_changed.get(slot, []) as Array).duplicate(), "ghost": {}, "pins": [],
-		"flash": {}}
+		"flash": {}, "discharge": discharging()}
 	if not _cer.is_empty():
 		for key: String in _flash:
 			var parts := key.split(":")
@@ -729,6 +832,12 @@ func bay_state(slot: int) -> Dictionary:
 		out["ghost"] = {"faces": g["faces"], "valid": g["valid"], "hover": g["hover"],
 			"face": int(g["face"]), "tint": PackDrawerView.pack_tint(slice_pack(_active))}
 	return out
+
+## Steht die Bank im ENTLADEN (Karten liegen) oder läuft gerade eine Entladung?
+func discharging() -> bool:
+	if not _cer.is_empty():
+		return bool(_cer.get("blind", false))
+	return _blind and discharge_count() > 0
 
 # --- ZEREMONIE (nur 2D) -------------------------------------------------------------------
 
@@ -772,8 +881,11 @@ func play_steps(steps: Array, done: Callable = Callable()) -> void:
 	_active = -1
 	_hover_die = -1
 	_hover_face = -1
+	if _blind:
+		_blind = false
+		mode_changed.emit(false)
 	_cer = {"steps": steps.duplicate(), "index": 0, "time": 0.0, "next": 0.0, "done": done,
-		"dice": dice, "blind_step": minf(BLIND_STEP_MAX, BLIND_BUDGET / float(maxi(blind, 1)))}
+		"dice": dice, "blind": blind > 0, "blind_step": minf(BLIND_STEP_MAX, BLIND_BUDGET / float(maxi(blind, 1)))}
 	_before = []
 	plan_changed.emit()
 	if steps.is_empty():
@@ -877,6 +989,8 @@ func hit_at(pixel: Vector2) -> Dictionary:
 			return {"kind": "switch", "index": k}
 		if slice_rect(k).has_point(pixel):
 			return {"kind": "slice", "index": k}
+	if mode_rect().has_point(pixel):
+		return {"kind": "mode", "index": 0}
 	if press_rect().has_point(pixel):
 		return {"kind": "press", "index": 0}
 	if toggle_rect().has_point(pixel):
@@ -893,16 +1007,11 @@ func click(pixel: Vector2) -> bool:
 		"net":
 			hover_cell(int(hit["index"]), int(hit["face"]))
 			return pin()
-		"slice":
+		"slice", "switch":
 			activate(int(hit["index"]))
 			return true
-		"switch":
-			var k := int(hit["index"])
-			var pack := slice_pack(k)
-			if pack == null:
-				return false
-			var blind := String(_slices[k]["mode"]) == GameRun.PRESS_BLIND
-			return set_mode(k, GameRun.PRESS_PRECISE if blind else GameRun.PRESS_BLIND)
+		"mode":
+			return set_blind(not _blind)
 		"press":
 			return request_press()
 		"toggle":
@@ -951,8 +1060,9 @@ func _draw() -> void:
 	var font := get_theme_default_font()
 	var line := maxf(1.5, cell_size() * 0.03)
 	# Die Buchten malt niemand: dort steht das Bett (PressBenchBody) mit den Würfeln darauf.
-	_box(part_rect("drum"), DRUM_FILL, DRUM_RIM, line * 1.5)
-	_box(matrix_rect(), Color(0.05, 0.06, 0.08), RIM, line)
+	var live := discharging()
+	_box(part_rect("drum"), DRUM_FILL, VIOLET if live else DRUM_RIM, line * (2.5 if live else 1.5))
+	_box(matrix_rect(), Color(0.05, 0.06, 0.08), Color(VIOLET, 0.6) if live else RIM, line)
 	for k in GameRun.PRESS_SLICES:
 		_draw_slice(font, k, line)
 	_draw_keys(font, line)
@@ -962,8 +1072,9 @@ func _draw_slice(font: Font, k: int, line: float) -> void:
 	var pack := slice_pack(k)
 	var tint := PackDrawerView.pack_tint(pack) if pack != null else MUTED
 	var label_px := maxi(8, int(card.size.y * 0.13))
-	if k == _active and _cer.is_empty():
-		draw_rect(_local(card).grow(line * 3.0), GOLD, false, line * 2.0)
+	var blind := _blind and pack != null and not pack.is_catalyst()
+	if _cer.is_empty() and (k == _active or blind):
+		draw_rect(_local(card).grow(line * 3.0), accent(), false, line * 2.0)
 	_box(card, Color(0.04, 0.04, 0.05), tint if pack != null else Color(tint, 0.3), line * 1.5)
 	draw_string(font, _local(card).position + Vector2(0.0, label_px * 1.2), str(k + 1),
 		HORIZONTAL_ALIGNMENT_RIGHT, card.size.x - card.size.y * 0.08, int(label_px * 1.3), MUTED)
@@ -989,8 +1100,8 @@ func _draw_slice(font: Font, k: int, line: float) -> void:
 	var switch := switch_rect(k)
 	var color := MUTED
 	if pack != null:
-		color = GOLD if (k == _active and not slice_ready(k)) else tint
-	_box(switch, SWITCH_FILL, color, line)
+		color = VIOLET if blind else (GOLD if (k == _active and not slice_ready(k)) else tint)
+	_box(switch, Color(0.09, 0.05, 0.14) if blind else SWITCH_FILL, color, line)
 	var px := _fit(font, switch_text(k), switch.size.x * 0.92, maxi(8, int(switch.size.y * 0.38)))
 	draw_string(font, _local(switch).position + Vector2(0.0, switch.size.y * 0.5 + float(px) * 0.35),
 		switch_text(k), HORIZONTAL_ALIGNMENT_CENTER, switch.size.x, px, color)
@@ -1004,26 +1115,63 @@ func _draw_keys(font: Font, line: float) -> void:
 		var at := ceremony_progress()
 		title = RUNNING_TEXT % [at.x, at.y]
 		sub = SKIP_TEXT
+	elif _blind:
+		title = DISCHARGE_TEXT % discharge_cost() if discharge_count() > 0 else MODE_BLIND
+		if ready:
+			sub = DISCHARGE_SUB % discharge_line()
 	elif ready:
 		var count := 0
 		for s in _slices:
 			count += 0 if s.is_empty() else 1
 		sub = PRESS_READY % [count, "Karte" if count == 1 else "Karten", _row + 1]
-	var accent := GOLD if ready or not _cer.is_empty() else MUTED
-	_box(press, Color(0.1, 0.08, 0.02) if ready else Color(0.06, 0.06, 0.07), accent, line * 2.0)
+	var hot := VIOLET if discharging() else GOLD
+	var accent := hot if ready or not _cer.is_empty() else MUTED
+	var fill := Color(0.06, 0.06, 0.07)
+	if ready:
+		fill = Color(0.09, 0.04, 0.15) if _blind else Color(0.1, 0.08, 0.02)
+	_box(press, fill, accent, line * 2.0)
 	var title_px := _fit(font, title, press.size.x * 0.9, maxi(10, int(press.size.y * 0.36)))
 	draw_string(font, _local(press).position + Vector2(0.0, press.size.y * 0.48), title,
 		HORIZONTAL_ALIGNMENT_CENTER, press.size.x, title_px, accent)
 	var sub_px := _fit(font, sub, press.size.x * 0.9, maxi(8, int(press.size.y * 0.17)))
 	draw_string(font, _local(press).position + Vector2(0.0, press.size.y * 0.8), sub,
 		HORIZONTAL_ALIGNMENT_CENTER, press.size.x, sub_px, INK if ready else MUTED)
+	_draw_mode(font, line)
 	var toggle := toggle_rect()
 	var tone := TOGGLE_ON if _result else MUTED
+	if _blind:
+		tone = Color(MUTED, 0.5)
 	_box(toggle, Color(0.04, 0.09, 0.11) if _result else Color(0.05, 0.06, 0.08), tone, line)
 	var text := RESULT_TEXT if _result else ORIGINAL_TEXT
+	if _blind:
+		text = RESULT_UNKNOWN
 	var px := _fit(font, text, toggle.size.x * 0.9, maxi(8, int(toggle.size.y * 0.34)))
 	draw_string(font, _local(toggle).position + Vector2(0.0, toggle.size.y * 0.5 + float(px) * 0.35), text,
 		HORIZONTAL_ALIGNMENT_CENTER, toggle.size.x, px, tone)
+
+## Der Gruppen-Schalter: zwei Hälften, die gewählte gefüllt in ihrer Farbe.
+func _draw_mode(font: Font, line: float) -> void:
+	var rect := mode_rect()
+	var locked := not discharge_allowed()
+	_box(rect, SWITCH_FILL, accent(), line * 2.0)
+	var half := Vector2(rect.size.x * 0.5, rect.size.y)
+	var sides := [
+		[Rect2(rect.position, half), MODE_PRECISE, MODE_PRECISE_SUB, GOLD, not _blind],
+		[Rect2(rect.position + Vector2(half.x, 0.0), half), MODE_BLIND,
+			MODE_LOCKED_SUB if locked else MODE_BLIND_SUB, VIOLET, _blind]]
+	for side: Array in sides:
+		var box: Rect2 = (side[0] as Rect2).grow(-line * 2.5)
+		var tone: Color = side[3]
+		var on: bool = side[4]
+		var ink := Color(0.03, 0.03, 0.05) if on else (Color(MUTED, 0.45) if locked and tone == VIOLET else MUTED)
+		if on:
+			draw_rect(_local(box), tone)
+		var px := _fit(font, String(side[1]), box.size.x * 0.9, maxi(9, int(box.size.y * 0.3)))
+		draw_string(font, _local(box).position + Vector2(0.0, box.size.y * 0.48), String(side[1]),
+			HORIZONTAL_ALIGNMENT_CENTER, box.size.x, px, ink)
+		var sub_px := _fit(font, String(side[2]), box.size.x * 0.9, maxi(8, int(box.size.y * 0.17)))
+		draw_string(font, _local(box).position + Vector2(0.0, box.size.y * 0.8), String(side[2]),
+			HORIZONTAL_ALIGNMENT_CENTER, box.size.x, sub_px, ink)
 
 ## Größter Grad bis start, bei dem text in width paßt.
 static func _fit(font: Font, text: String, width: float, start: int) -> int:

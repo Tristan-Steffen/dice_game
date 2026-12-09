@@ -1222,9 +1222,21 @@ const PRESS_SLICES := 3
 const PRESS_PRECISE := "precise"
 const PRESS_BLIND := "blind"
 
+## Entladen kostet je Stempel-Karte so viel Energie.
+const PRESS_DISCHARGE_ENERGY := 1
+
 ## Blind entlädt alle Ladungen: Ladungen² Stempelungen.
 static func blind_count(charges: int) -> int:
 	return maxi(0, charges) * maxi(0, charges)
+
+## Die Energie, die dieser Plan beim Prägen kostet: je blinder Stempel-Karte eine.
+func discharge_cost(plan: Array) -> int:
+	var cost := 0
+	for entry in _press_entries(plan):
+		var pack: Pack = entry["pack"]
+		if pack != null and pack.needs_placement() and String(entry["mode"]) == PRESS_BLIND:
+			cost += PRESS_DISCHARGE_ENERGY
+	return cost
 
 ## Die Zulagen jeder Karten-Stempelung: Glasglocke und Lötkolben.
 func card_stamp_terms() -> Dictionary:
@@ -1267,10 +1279,10 @@ func _press_entry_error(entry: Dictionary, previous: Dictionary, block: Array[in
 	var mode := String(entry["mode"])
 	if mode != PRESS_PRECISE and mode != PRESS_BLIND:
 		return "mode"
-	if mode == PRESS_BLIND and not pack.blind_allowed():
-		return "blind_forbidden"
 	if pack.is_catalyst():
 		return ""
+	if mode == PRESS_BLIND and not pack.blind_allowed():
+		return "blind_forbidden"
 	if pack.operator_id == StampNet.OP_BLUEPRINT:
 		var before: Pack = previous.get("pack")
 		if before == null or before.is_catalyst():
@@ -1300,6 +1312,7 @@ func press_plan_error(plan: Array, row: int) -> String:
 	var slices: Array[int] = []
 	var grounded := false
 	var stamps := false
+	var group := ""
 	var previous := {}
 	for entry in entries:
 		var slice := int(entry["slice"])
@@ -1317,6 +1330,11 @@ func press_plan_error(plan: Array, row: int) -> String:
 			grounded = true
 		elif not pack.is_catalyst():
 			stamps = true
+			# GRUPPE: alle Karten genau oder alle blind (die Blaupause folgt ihrer Vorgängerin).
+			if pack.needs_placement():
+				if group != "" and group != String(entry["mode"]):
+					return "mixed"
+				group = String(entry["mode"])
 		previous = entry
 	if not stamps:
 		return "empty"
@@ -1324,6 +1342,8 @@ func press_plan_error(plan: Array, row: int) -> String:
 		return "banned"
 	if not press_allowed() and not grounded:
 		return "spent"
+	if energy < discharge_cost(plan):
+		return "energy"
 	return ""
 
 ## VORSCHAU: Kopien der Block-Würfel nach allen GENAUEN Scheiben in Reihenfolge; blinde
@@ -1394,12 +1414,14 @@ static func _rand_index(rng: RandomNumberGenerator, count: int) -> int:
 ## auf den Stand der vorigen. Genau kostet eine Ladung, blind alle (Ladungen²
 ## Stempelungen); die Blaupause wiederholt die Scheibe vor ihr, die Erdungsklemme läßt
 ## die Prägung der Runde stehen. Ungültig = {} und nichts gebucht.
-## {steps, free, burned: uids, kept: uids, die die Zwinge vor dem Ausbrennen bewahrte}.
+## Die Karten prägen als GRUPPE (alle genau oder alle blind), blind kostet je Karte
+## PRESS_DISCHARGE_ENERGY. {steps, free, burned: uids, kept: uids (Zwinge), energy}.
 func press_cards(plan: Array, row: int, rng: RandomNumberGenerator = null) -> Dictionary:
 	if press_plan_error(plan, row) != "":
 		return {}
 	var block := _block_indices(row)
 	var terms := card_stamp_terms()
+	var cost := discharge_cost(plan)
 	var steps: Array[Dictionary] = []
 	var used := {}
 	var grounded := false
@@ -1453,10 +1475,13 @@ func press_cards(plan: Array, row: int, rng: RandomNumberGenerator = null) -> Di
 		owned_packs.remove_at(pack_index_of(uid))
 	if not grounded:
 		presses_this_round += 1
+	if cost > 0:
+		spend_energy(cost)
 	packs_changed.emit()
 	press_changed.emit()
 	note_pool_changed()
-	return {"steps": steps, "free": grounded, "burned": burned, "kept": kept}
+	return {"steps": steps, "free": grounded, "burned": burned, "kept": kept,
+		"energy": cost}
 
 # --- Steckplätze: Module auf den Kombinations-Chips -------------------------
 
