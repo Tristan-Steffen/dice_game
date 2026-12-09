@@ -28,11 +28,18 @@ func test_the_pool_is_five_blocks_of_six() -> void:
 func test_swap_pool_exchanges_two_dice_and_nothing_else() -> void:
 	var before := run.owned_pool.duplicate()
 	watch_signals(run)
-	assert_true(run.swap_pool(1, 20))
+	assert_true(run.swap_pool(13, 16))
 	assert_signal_emit_count(run, "pool_changed", 1)
 	for i in before.size():
-		var expected: DieDefinition = before[20] if i == 1 else (before[1] if i == 20 else before[i])
+		var expected: DieDefinition = before[16] if i == 13 else (before[13] if i == 16 else before[i])
 		assert_same(run.owned_pool[i], expected, "Sitz %d" % i)
+
+func test_swap_pool_refuses_foreign_blocks() -> void:
+	var before := run.owned_pool.duplicate()
+	watch_signals(run)
+	assert_false(run.swap_pool(1, 20))
+	assert_signal_emit_count(run, "pool_changed", 0)
+	assert_eq(run.owned_pool, before)
 
 func test_swap_pool_refuses_bad_indices() -> void:
 	assert_false(run.swap_pool(2, 2))

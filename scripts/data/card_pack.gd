@@ -232,8 +232,10 @@ static func _roll_unique(pack_sort: String, tier: int, rng: RandomNumberGenerato
 ## Der Inhalts-Schlüssel einer Karte: zwei Karten mit gleichem gelten als Dublette.
 static func content_key(card: Pack) -> String:
 	var fixed := card.fixed_engraving.id if card.fixed_engraving != null else ""
-	return "%s|%s|%s|%s|%s" % [card.type, card.catalyst_id, card.operator_id, fixed,
-		var_to_str(card.stamp_net)]
+	var stamp := ""
+	if card.stamp != null:
+		stamp = "%s:%s" % [card.stamp.shape_id, var_to_str(card.stamp.cells)]
+	return "%s|%s|%s|%s|%s" % [card.type, card.catalyst_id, card.operator_id, fixed, stamp]
 
 static func _roll_card(pack_sort: String, tier: int, rng: RandomNumberGenerator) -> Pack:
 	if pack_sort == SORT_SPECIAL:

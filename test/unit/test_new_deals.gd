@@ -15,9 +15,9 @@ func _shyster() -> void:
 	run.owned_charms.append(Charm.shyster())
 
 func _stamp() -> Dictionary:
-	run.grant_pack(Pack.number_pack())
-	var uids: Array[int] = [run.owned_packs[run.owned_packs.size() - 1].pack_uid]
-	return run.apply_series(uids, run.owned_pool[0])
+	var pack := run.grant_pack(Pack.number_pack())
+	return run.press_cards([{"uid": pack.pack_uid, "mode": GameRun.PRESS_PRECISE, "die": 0,
+		"face": 0, "cell": 0, "turns": 0}], 0)
 
 func _fill_chip(key: String, count: int) -> void:
 	var sockets: Array = [null, null, null]
@@ -85,10 +85,11 @@ func test_workshop_ban_blocks_every_press():
 	assert_true(_stamp().is_empty())
 	run.grant_pack(Pack.catalyst(Pack.CATALYST_GROUND))
 	run.grant_pack(Pack.number_pack())
-	var uids: Array[int] = []
+	var plan: Array = []
 	for pack in run.owned_packs:
-		uids.append(pack.pack_uid)
-	assert_false(run.series_press_allowed(uids), "auch keine Erdungsklemme")
+		plan.append({"uid": pack.pack_uid, "mode": GameRun.PRESS_PRECISE, "die": 0, "face": 0,
+			"cell": 0, "turns": 0})
+	assert_true(run.press_cards(plan, 0).is_empty(), "auch keine Erdungsklemme")
 
 func test_presses_reset_with_the_round():
 	_stamp()

@@ -467,34 +467,6 @@ func test_the_lock_bars_the_tidy() -> void:
 	drawer._on_well_input(_click(true, Vector2.ZERO, true))
 	assert_eq(fired.size(), 0)
 
-## Die VERDICHTETE Karte traegt STAHLBLAU, auch am KOERPER: die Farbe ist das einzige,
-## woran der Spieler sie im Magazin erkennt.
-func test_a_compressed_card_is_steel_blue() -> void:
-	var net := StampNet.empty_net()
-	net[0] = StampNet.compound_cell(4, 9)
-	var blank := Pack.compressed_card(net)
-	assert_eq(PackDrawerView.pack_tint(blank), PackDrawerView.BLANK_TINT)
-	assert_eq(PackDrawerView.card_shade(Pack.shelf_of(blank), blank.tier, true),
-		PackDrawerView.BLANK_TINT,
-		"groessenlos wie das Gold: keine Stufe wuescht den Ton zu Grau")
-	assert_ne(PackDrawerView.BLANK_TINT, PackDrawerView.COLORS[Pack.SHELF_SPECIAL],
-		"und liest nicht als Sonderbestand")
-	var cell := DataCellView.new()
-	add_child_autofree(cell)
-	cell.setup(Pack.shelf_of(blank), blank.tier, blank.stamp_net, true)
-	assert_eq(cell.tint, PackDrawerView.BLANK_TINT, "der Koerper traegt denselben Ton")
-
-## Die Faktor-Zelle schreibt ihren Faktor, im Karten-Netz wie in der Summe.
-func test_a_factor_cell_reads_as_its_factor() -> void:
-	var net := StampNet.empty_net()
-	net[2] = StampNet.factor_cell(4)
-	var card := PressNetView.stamp_net(net, 30.0)
-	add_child_autofree(card)
-	assert_true(_texts(card).has("×4"), "die Karte zeigt ×4")
-	var sum := PressNetView.sum_net(SeriesResolver.resolve([net], null), 30.0)
-	add_child_autofree(sum)
-	assert_true(_texts(sum).has("×4"), "die Summe ohne Bonus zeigt den Faktor")
-
 func _texts(node: Node) -> Array[String]:
 	var out: Array[String] = []
 	if node is Label:

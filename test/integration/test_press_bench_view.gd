@@ -1,0 +1,333 @@
+extends GutTest
+## Die PRÄGEBANK als Fenster: Layout, Scheiben, Geist, Plan, Vorschau, Zeremonie.
+
+const POOL := Rect2(2916.4, 1994.8, 585.0, 487.5)
+const U := 5.042
+## Die Würfelkante im Spiel (1,92 Welt × 37,5 px).
+const EDGE := 72.0
+
+var run: GameRun
+var view: PressBenchView
+
+func before_each() -> void:
+	run = GameRun.new_run()
+	run.route_offers.clear()
+	var pool: Array[DieDefinition] = []
+	for i in 30:
+		pool.append(DieDefinition.fixed(3, "fest %d" % i))
+	run.owned_pool = pool
+	view = PressBenchView.new()
+	add_child_autofree(view)
+	view.place(POOL, U, 0.0, EDGE)
+	view.set_run(run)
+	view.show_block(1)
+
+func _card(cell: Dictionary, charges := 1, shape := BossStamp.PUNKT) -> Pack:
+	var pack := Pack.number_pack()
+	var cells: Array = []
+	for i in (BossStamp.SHAPES[shape] as Array).size():
+		cells.append(cell)
+	pack.stamp = BossStamp.make(shape, cells)
+	pack.charges = charges
+	pack.charges_max = charges
+	return run.grant_pack(pack)
+
+func _rng(seed_value := 3) -> RandomNumberGenerator:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	return rng
+
+# --- Layout --------------------------------------------------------------------------------
+
+func test_bench_is_as_high_as_the_pool_and_flush_on_top() -> void:
+	var bench := view.part_rect("bench")
+	assert_almost_eq(bench.position.y, POOL.position.y, 0.01)
+	assert_almost_eq(bench.size.y, POOL.size.y, 0.01)
+	assert_true(bench.position.x > POOL.end.x, "rechts am Vorrat")
+
+func test_six_beds_do_not_overlap_and_stay_inside() -> void:
+	var bench := view.part_rect("bench")
+	for i in 6:
+		assert_true(bench.encloses(view.net_rect(i)), "Netz %d in der Bank" % i)
+		assert_true(view.bay_rect(i).encloses(view.net_rect(i)))
+		assert_eq(view.bed_rect(i), view.net_rect(i), "das Bett ist das Kreuz")
+		assert_true(view.net_rect(i).encloses(view.socket_rect(i)))
+		assert_true(view.net_rect(i).encloses(view.plate_rect(i)))
+		for j in range(i + 1, 6):
+			assert_false(view.bay_rect(i).intersects(view.bay_rect(j)), "Buchten %d/%d" % [i, j])
+	assert_almost_eq(view.cell_size(), EDGE, 0.01, "Zelle = Würfelkante, nichts schrumpft")
+	assert_true(view.hint_in_strip(), "das Kreuz samt Zeile paßt nicht - die Zeile zieht um")
+	assert_true(view.part_rect("strip").encloses(view.hint_rect()), "Hinweis-Zeile im Streifen")
+	assert_false(view.hint_rect().intersects(view.matrix_rect()))
+
+func test_socket_and_plate_sit_in_the_free_corners() -> void:
+	var cell := view.cell_size()
+	var net := view.net_rect(0)
+	assert_eq(view.socket_rect(0), Rect2(net.position, Vector2.ONE * cell))
+	assert_eq(view.plate_rect(0), Rect2(net.position + Vector2(2.0 * cell, 0.0), Vector2(2.0 * cell, cell)))
+	assert_true(view.cell_at(view.socket_rect(0).get_center()).is_empty(), "die Fassung ist keine Seite")
+
+func test_hint_stays_in_the_bench_when_it_fits() -> void:
+	var small := PressBenchView.layout(POOL, U, 0.0, 50.0)
+	assert_false(bool(small["hint_in_strip"]))
+	assert_true((small["bench"] as Rect2).encloses(small["hint"]))
+
+func test_strip_holds_three_slices_matrix_and_keys() -> void:
+	var strip := view.part_rect("strip")
+	assert_true(strip.position.y > POOL.end.y)
+	var drum := view.part_rect("drum")
+	for k in GameRun.PRESS_SLICES:
+		assert_true(drum.encloses(view.slice_rect(k)))
+		assert_true(view.slice_rect(k).encloses(view.switch_rect(k)))
+		assert_true(view.switch_rect(k).position.y >= view.card_rect(k).end.y, "Schalter unter der Scheibe")
+	for part in [view.matrix_rect(), view.press_rect(), view.toggle_rect(), drum]:
+		assert_true(strip.grow(0.01).encloses(part))
+	assert_false(drum.intersects(view.matrix_rect()))
+	assert_false(view.matrix_rect().intersects(view.part_rect("keys")))
+	assert_false(view.press_rect().intersects(view.toggle_rect()))
+	assert_almost_eq(strip.end.x, view.part_rect("bench").end.x, 0.01)
+
+func test_derived_width_hangs_the_cell_on_the_height() -> void:
+	var snug := PressBenchView.layout(POOL, U)
+	var wide := PressBenchView.layout(POOL, U, 2000.0)
+	assert_almost_eq(float(snug["cell"]), float(wide["cell"]), 0.01)
+	assert_true((snug["bench"] as Rect2).size.x < 1026.0)
+	var edged := PressBenchView.layout(POOL, U, 0.0, EDGE)
+	assert_almost_eq((edged["bench"] as Rect2).size.x,
+		(EDGE * 4.0 + U * PressBenchView.BAY_PAD_UNITS * 2.0) * 3.0
+		+ U * (PressBenchView.FRAME_UNITS + PressBenchView.BAY_GAP_UNITS) * 2.0, 0.5)
+
+func test_net_cell_rect_matches_the_cross() -> void:
+	for face in 6:
+		var rect := view.net_cell_rect(2, face)
+		var hit := view.cell_at(rect.get_center())
+		assert_eq(int(hit["die"]), 2)
+		assert_eq(int(hit["face"]), face)
+	var net := view.net_rect(2)
+	assert_eq(view.net_cell_rect(2, 0).position, net.position + Vector2(1, 1) * EDGE, "ohne Fuge")
+
+func test_bay_state_reports_number_die_and_ghost() -> void:
+	var state := view.bay_state(0)
+	assert_eq(int(state["index"]), 6, "Block 1, Sitz 0")
+	assert_true(bool(state["exists"]))
+	assert_true(state["ghost"].is_empty())
+	view.lay_card(_card(StampNet.value_cell(2)).pack_uid)
+	view.hover_cell(0, 3)
+	var ghost: Dictionary = view.bay_state(0)["ghost"]
+	assert_eq(ghost["faces"], [3])
+	assert_true(view.bay_state(1)["ghost"].is_empty(), "der Geist liegt auf EINER Bucht")
+	view.pin()
+	var pins: Array = view.bay_state(0)["pins"]
+	assert_eq(pins.size(), 1)
+	assert_eq(pins[0]["faces"], [3])
+	view.show_block(-1)
+	assert_true(view.bay_state(0).is_empty())
+
+# --- Scheiben ------------------------------------------------------------------------------
+
+func test_lay_take_and_activate() -> void:
+	var a := _card(StampNet.value_cell(2), 2)
+	var b := _card(StampNet.value_cell(1), 1)
+	assert_eq(view.lay_card(a.pack_uid), 0)
+	assert_eq(view.lay_card(a.pack_uid), -1, "liegt schon")
+	assert_eq(view.lay_card(b.pack_uid), 1)
+	assert_eq(view.active_slice(), 1, "die neue trägt den Geist")
+	assert_eq(view.switch_text(1), PressBenchView.PLACE_TEXT)
+	assert_eq(view.switch_text(2), PressBenchView.EMPTY_TEXT)
+	var returned: Array = []
+	view.card_returned.connect(func(uid: int) -> void: returned.append(uid))
+	assert_true(view.take_card(0))
+	assert_eq(returned, [a.pack_uid])
+	assert_true(view.slice_state(0).is_empty())
+
+func test_no_free_slice_and_no_charges() -> void:
+	for i in 3:
+		view.lay_card(_card(StampNet.value_cell(1)).pack_uid)
+	assert_eq(view.lay_card(_card(StampNet.value_cell(1)).pack_uid), -1)
+	view.clear()
+	var empty := _card(StampNet.value_cell(1))
+	empty.charges = 0
+	assert_eq(view.lay_card(empty.pack_uid), -1)
+
+func test_hover_rotate_and_pin() -> void:
+	var card := _card(StampNet.value_cell(2), 1, BossStamp.LINIE3)
+	view.lay_card(card.pack_uid)
+	view.hover_cell(2, 0)
+	var g := view.ghost()
+	assert_true(bool(g["valid"]))
+	assert_eq((g["faces"] as Array).size(), 3)
+	var before: Array = g["faces"]
+	view.rotate(1)
+	assert_ne(view.ghost()["faces"], before, "gedreht trifft andere Seiten")
+	assert_true(view.pin())
+	var s := view.slice_state(0)
+	assert_true(bool(s["pinned"]))
+	assert_eq(int(s["die"]), 2)
+	assert_eq(int(s["turns"]), 1)
+	assert_eq(view.switch_text(0), PressBenchView.PRECISE_TEXT % 3)
+	assert_eq(view.active_slice(), -1)
+
+func test_pin_needs_a_hovered_cell_and_a_living_die() -> void:
+	var card := _card(StampNet.value_cell(1))
+	view.lay_card(card.pack_uid)
+	assert_false(view.pin(), "ohne Zeiger nichts")
+	view.show_block(4)
+	view.hover_cell(0, 0)
+	assert_true(view.ghost().is_empty() == false)
+	view.show_block(5)
+	view.hover_cell(0, 0)
+	assert_true(view.ghost().is_empty(), "Block 6 hat keine Würfel")
+	assert_false(view.pin())
+
+func test_a_click_on_a_pinned_slice_makes_it_active_again() -> void:
+	view.lay_card(_card(StampNet.value_cell(1)).pack_uid)
+	view.hover_cell(0, 0)
+	view.pin()
+	assert_eq(view.active_slice(), -1)
+	assert_true(view.click(view.card_rect(0).get_center()))
+	assert_eq(view.active_slice(), 0)
+	view.click(view.net_cell_rect(4, 3).get_center())
+	assert_eq(int(view.slice_state(0)["die"]), 4, "ein weiterer Klick versetzt")
+
+func test_blind_mode_and_special_cards() -> void:
+	var card := _card(StampNet.value_cell(1), 2)
+	view.lay_card(card.pack_uid)
+	assert_true(view.set_mode(0, GameRun.PRESS_BLIND))
+	assert_true(view.slice_ready(0), "blind braucht keine Lage")
+	assert_eq(view.switch_text(0), PressBenchView.BLIND_TEXT % 4)
+	var special := run.grant_pack(Pack.operator_pack(StampNet.OP_DOUBLER))
+	assert_false(special.blind_allowed())
+	var k := view.lay_card(special.pack_uid)
+	assert_false(view.set_mode(k, GameRun.PRESS_BLIND), "Sonderkarte nie blind")
+	assert_eq(String(view.slice_state(k)["mode"]), GameRun.PRESS_PRECISE)
+
+# --- Plan ----------------------------------------------------------------------------------
+
+func test_three_cards_on_three_dice() -> void:
+	var cards: Array[Pack] = []
+	for i in 3:
+		cards.append(_card(StampNet.value_cell(i + 1)))
+		view.lay_card(cards[i].pack_uid)
+		view.hover_cell(i * 2, 0)
+		assert_true(view.pin())
+	var plan := view.plan()
+	assert_eq(plan.size(), 3)
+	for i in 3:
+		var entry: Dictionary = plan[i]
+		assert_eq(int(entry["uid"]), cards[i].pack_uid)
+		assert_eq(String(entry["mode"]), GameRun.PRESS_PRECISE)
+		assert_eq(int(entry["die"]), 6 + i * 2, "Pool-Index")
+		assert_eq(int(entry["slice"]), i)
+		for field in ["face", "cell", "turns"]:
+			assert_true(entry.has(field))
+	assert_eq(run.press_plan_error(plan, 1), "")
+	assert_true(view.plan_ready())
+	assert_eq(view.plan_error(), "")
+
+func test_unpinned_plan_names_its_error() -> void:
+	assert_eq(view.plan_error(), "empty")
+	assert_eq(view.error_text(), PressBenchView.ERROR_TEXTS["empty"])
+	view.lay_card(_card(StampNet.value_cell(1)).pack_uid)
+	assert_false(view.plan_ready())
+	assert_eq(view.plan_error(), "die")
+	for key: String in ["row", "empty", "too_many", "slice", "duplicate", "unknown_card", "no_charges",
+			"mode", "blind_forbidden", "blueprint_nothing", "no_stamp", "die", "placement", "banned",
+			"spent"]:
+		assert_true(PressBenchView.ERROR_TEXTS.has(key), key)
+
+func test_a_new_block_releases_the_lays() -> void:
+	view.lay_card(_card(StampNet.value_cell(1)).pack_uid)
+	view.hover_cell(0, 0)
+	view.pin()
+	view.show_block(2)
+	assert_false(bool(view.slice_state(0)["pinned"]))
+	assert_eq(view.active_slice(), 0)
+
+# --- Vorschau ------------------------------------------------------------------------------
+
+func test_result_changes_only_cells_of_precise_slices() -> void:
+	var precise := _card(StampNet.value_cell(2))
+	var blind := _card(StampNet.value_cell(5), 3)
+	view.lay_card(precise.pack_uid)
+	view.hover_cell(1, 0)
+	view.pin()
+	view.lay_card(blind.pack_uid)
+	view.set_mode(1, GameRun.PRESS_BLIND)
+	view.hover_cell(-1, -1)
+	view.set_toggle(true)
+	var shown := view.shown_dice()
+	assert_eq((shown[1] as DieDefinition).faces[0], 5)
+	assert_eq(view.changed_faces(1), [0])
+	for slot in 6:
+		if slot != 1:
+			assert_eq(view.changed_faces(slot), [], "Sitz %d bleibt" % slot)
+	assert_eq(run.owned_pool[7].faces[0], 3, "nichts gebucht")
+	view.set_toggle(false)
+	assert_eq((view.shown_dice()[1] as DieDefinition).faces[0], 3, "ORIGINAL = gebucht")
+
+# --- Zeremonie -----------------------------------------------------------------------------
+
+func _press_blind_plan() -> Dictionary:
+	var a := _card(StampNet.value_cell(1), 3)
+	var b := _card(StampNet.value_cell(2))
+	view.lay_card(a.pack_uid)
+	view.set_mode(0, GameRun.PRESS_BLIND)
+	view.lay_card(b.pack_uid)
+	view.hover_cell(3, 0)
+	view.pin()
+	var asked: Array = []
+	view.press_requested.connect(func() -> void: asked.append(true))
+	assert_true(view.request_press())
+	assert_eq(asked.size(), 1)
+	return run.press_cards(view.plan(), 1, _rng())
+
+func _booked_faces() -> Array:
+	var out: Array = []
+	for die in run.block_dice(1):
+		out.append(die.faces.duplicate())
+	return out
+
+func _shown_faces() -> Array:
+	var out: Array = []
+	for die in view.shown_dice():
+		out.append((die as DieDefinition).faces.duplicate())
+	return out
+
+func test_skip_lands_on_the_booked_state() -> void:
+	var result := _press_blind_plan()
+	assert_eq((result["steps"] as Array).size(), 10)
+	var finished: Array = []
+	view.play_steps(result["steps"], func() -> void: finished.append(true))
+	assert_true(view.ceremony_running())
+	var total := 0
+	for faces: Array in _shown_faces():
+		for v: int in faces:
+			total += v
+	assert_eq(total, 6 * 6 * 3, "die Anzeige hält den alten Stand")
+	view.skip()
+	assert_false(view.ceremony_running())
+	assert_eq(finished.size(), 1)
+	assert_eq(_shown_faces(), _booked_faces())
+
+func test_running_ceremony_replays_to_the_same_state() -> void:
+	var result := _press_blind_plan()
+	var finished: Array = []
+	view.play_steps(result["steps"], func() -> void: finished.append(true))
+	var replay: Array = []
+	var guard := 0
+	while view.ceremony_running() and guard < 400:
+		view._process(1.0 / 60.0)
+		if view.ceremony_running() and view.ceremony_progress().x == (result["steps"] as Array).size() \
+				and replay.is_empty():
+			replay = _shown_faces()
+		guard += 1
+	assert_eq(finished.size(), 1)
+	assert_eq(replay, _booked_faces(), "die Einschläge rechnen dasselbe")
+	assert_eq(_shown_faces(), _booked_faces())
+	assert_true(view.slice_state(0).is_empty(), "die Karten sind verbraucht")
+
+func test_twenty_seven_blind_stamps_stay_under_six_seconds() -> void:
+	var steps: Array = []
+	for i in 27:
+		steps.append({"mode": GameRun.PRESS_BLIND})
+	assert_true(PressBenchView.ceremony_time(steps) < 6.0)

@@ -20,5 +20,5 @@ func test_every_card_lies_on_its_own() -> void:
 func test_every_card_shows_its_net() -> void:
 	var stack := _stack(2)
 	for i in 2:
-		assert_eq(stack.cards[i].stamp_net, stack.packs[i].stamp_net, "die Karte trägt ihr Netz")
+		assert_eq(stack.cards[i].card_face(), StampShapeView.face_of(stack.packs[i]), "die Karte trägt ihren Stempel")
 		assert_true(stack.cards[i].visible)

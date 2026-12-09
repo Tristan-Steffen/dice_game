@@ -10,8 +10,6 @@ const M := 16
 const ESTIMATE_SEED := 7177
 ## Ein Kauf muß die Schätzung mindestens so weit heben.
 const MIN_GAIN := 0.5
-## So viele der stärksten Würfel prüft die Prägung als Ziel.
-const PRESS_CANDIDATES := 4
 
 ## Wie oft jede Kombination genommen wurde (Ziel für Module).
 var combo_takes := {}
@@ -266,32 +264,45 @@ func install_module(sim, _part_index: int) -> Dictionary:
 
 # --- Werkstatt ---------------------------------------------------------------------
 
-func workshop_buy_slot(sim) -> bool:
-	return sim.run.can_buy_drum_slot()
-
-## Die stärksten Karten auf den Würfel (unter den vier stärksten), der die Schätzung am
-## meisten hebt; ohne Gewinn wird nicht geprägt.
+## Bis zu drei der stärksten Karten GENAU: je Karte die Lage (Würfel × Stempel-Lage) mit der
+## größten Augensumme des Blocks nach press_preview; der Block mit dem größten Zuwachs prägt.
 func workshop_press(sim) -> Dictionary:
 	var run: GameRun = sim.run
 	var cards := press_cards(run)
 	if cards.is_empty():
 		return {}
 	cards.sort_custom(func(a, b): return card_value(a) > card_value(b))
-	var uids: Array[int] = []
-	for k in mini(cards.size(), run.series_slots()):
-		uids.append(cards[k].pack_uid)
-	var seats := free_seats(run)
-	seats.sort_custom(func(a, b): return die_score(run.owned_pool[a]) > die_score(run.owned_pool[b]))
-	var base := estimate(run)
+	cards = cards.slice(0, GameRun.PRESS_SLICES)
 	var best := {}
-	var best_gain := 0.0
-	for seat in seats.slice(0, PRESS_CANDIDATES):
-		var copy := run.owned_pool[seat].instantiate()
-		run._project(copy, run.resolve_series(uids, run.owned_pool[seat]))
-		var gain := estimate_with_die(run, seat, copy) - base
-		if gain > best_gain:
-			best_gain = gain
-			best = {"uids": uids, "die": seat}
+	var best_gain := 0
+	for row in run.block_count():
+		var base := eye_sum(run.block_dice(row))
+		var plan: Array = []
+		var sum := base
+		for pack in cards:
+			var pick := _best_lay(run, plan, row, pack)
+			if pick.is_empty():
+				continue
+			plan.append(pick["entry"])
+			sum = int(pick["sum"])
+		if not plan.is_empty() and sum - base > best_gain:
+			best_gain = sum - base
+			best = {"plan": plan, "row": row}
+	return best
+
+## Die genaue Lage einer Karte mit der größten Augensumme ({entry, sum} oder {}).
+static func _best_lay(run: GameRun, plan: Array, row: int, pack: Pack) -> Dictionary:
+	var best := {}
+	var top := -1
+	var lages := pack.stamp.placements()
+	for die in range(row * GameRun.BLOCK_SIZE, mini((row + 1) * GameRun.BLOCK_SIZE, run.owned_pool.size())):
+		for lage: Dictionary in lages:
+			var entry := {"slice": plan.size(), "uid": pack.pack_uid, "mode": GameRun.PRESS_PRECISE,
+				"die": die, "face": lage["face"], "cell": lage["cell"], "turns": lage["turns"]}
+			var sum := eye_sum(run.press_preview(plan + [entry], row)["dice"])
+			if sum > top:
+				top = sum
+				best = {"entry": entry, "sum": sum}
 	return best
 
 # --- Schwarzmarkt --------------------------------------------------------------------

@@ -38,12 +38,12 @@ func test_the_front_card_is_always_the_first_option() -> void:
 			var card_pack := CardPack.make(pack_sort, CardPack.SIZE_NORMAL, DicePack.QUALITY_FINE)
 			var shown := card_pack.front_card(_rng(seed_value))
 			assert_eq(card_pack.front_card(), shown, "einmal gewürfelt, dann fest")
-			var net := shown.stamp_net.duplicate(true)
+			var face := StampShapeView.face_of(shown)
 			var first := CardPack.roll_contents(card_pack, _rng(seed_value + 100))
 			var again := CardPack.roll_contents(card_pack, _rng(seed_value + 200))
 			assert_eq(first[0], shown, "%s: Option 0 ist die sichtbare Karte" % pack_sort)
 			assert_eq(again[0], shown, "auch nach Neu mischen")
-			assert_eq(shown.stamp_net, net, "und sie bleibt, wie sie ist")
+			assert_eq(StampShapeView.face_of(shown), face, "und sie bleibt, wie sie ist")
 			assert_eq(Pack.shelf_of(shown), CardPackView.stair_shelf(pack_sort), "ihre Sorte")
 
 func test_the_front_card_survives_a_copy_of_the_pack() -> void:
@@ -95,13 +95,6 @@ func _max_tier(cards: Array[Pack]) -> int:
 	for card in cards:
 		best = maxi(best, card.tier)
 	return best
-
-func test_never_a_blank() -> void:
-	for seed_value in 80:
-		var cards := CardPack.roll_contents(CardPack.make(CardPack.SORT_SPECIAL,
-			CardPack.SIZE_LARGE), _rng(seed_value))
-		for card in cards:
-			assert_false(card.is_compressed(), "nie eine Verdichtete")
 
 func test_no_duplicate_net_inside_one_pack() -> void:
 	for seed_value in 60:

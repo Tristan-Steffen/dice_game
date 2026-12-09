@@ -4,11 +4,11 @@ extends GutTest
 ## Träger, der Deckel des Stapels, die Leuchtzustände und das Netz auf jedem Träger.
 ## Die Tween-Zeit selbst ist nie Gegenstand: geprüft werden Zielwerte.
 
-func _cell(sort: String, net: Array = [], tier := Pack.TIER_NORMAL) -> DataCellView:
+func _cell(sort: String, pack: Pack = null, tier := Pack.TIER_NORMAL) -> DataCellView:
 	var cell := DataCellView.new()
 	# Erst in den Baum, dann bauen: der Siegel-Ofen ist ein SubViewport.
 	add_child_autofree(cell)
-	cell.setup(sort, tier, net)
+	cell.setup(sort, tier, pack)
 	return cell
 
 func test_every_shelf_sort_builds() -> void:
@@ -22,7 +22,7 @@ func test_every_shelf_sort_builds() -> void:
 
 func test_the_tint_comes_from_the_single_shelf_table() -> void:
 	for sort: String in Pack.SHELF_ORDER:
-		var cell := _cell(sort, [], Pack.TIER_KOLOSSAL)
+		var cell := _cell(sort, null, Pack.TIER_KOLOSSAL)
 		var expected: Color = PackDrawerView.COLORS[sort]
 		assert_eq(cell.tint, expected, "%s trägt die Regal-Farbe" % sort)
 		# Kolossal ist die volle Sättigung - dort steht die Sortenfarbe unverändert.
@@ -94,10 +94,10 @@ func test_the_carrier_models_are_loaded_once() -> void:
 ## Das NETZ liegt auf jedem Träger an DERSELBEN Stelle in DERSELBEN Größe - auf seiner
 ## Oberseite, eine Spur darüber.
 func test_the_net_lies_at_the_same_spot_on_every_carrier() -> void:
-	var plain := _cell(Engraving.CATEGORY_NUMBER, _number_net())
+	var plain := _cell(Engraving.CATEGORY_NUMBER, _number_pack())
 	var at := (plain.get_node("Body/Cell0/StampNet") as Node3D).position
 	for sort: String in Pack.SHELF_ORDER:
-		var cell := _cell(sort, _number_net())
+		var cell := _cell(sort, _number_pack())
 		var plate: Node3D = cell.get_node("Body/Cell0/StampNet")
 		assert_eq(cell.net_size(), plain.net_size(), "%s: dieselbe Größe" % sort)
 		assert_almost_eq(plate.position.x, at.x, 0.0001, "%s: dieselbe Stelle" % sort)
@@ -109,7 +109,7 @@ func test_the_net_lies_at_the_same_spot_on_every_carrier() -> void:
 ## Das SERVICE-MODUL trägt sein Netz wie jeder andere Träger: immer sichtbar, flach auf der
 ## Platine - im Magazin, auf dem Leser und im Griff (der Holo-Emitter ist gestorben).
 func test_the_service_module_always_shows_its_net_on_the_board() -> void:
-	var cell := _cell(Pack.SHELF_SPECIAL, _number_net())
+	var cell := _cell(Pack.SHELF_SPECIAL, _number_pack())
 	var plate: Node3D = cell.get_node("Body/Cell0/StampNet")
 	var flat := -DataCellView.DEPTH * 0.5 + float(
 		DataCellView.CARRIER_TOPS[DataCellView.CARRIER_MODULE]) + DataCellView.NET_PROUD
@@ -142,7 +142,7 @@ func test_the_rest_glow_stays_under_the_bloom_threshold() -> void:
 	assert_gt(DataCellView.FLARE_ENERGY, Rune.IDLE_CEILING, "der Ausbruch SOLL blühen")
 	assert_lt(DataCellView.DIM_ENERGY, DataCellView.REST_ENERGY)
 	for tier: int in [Pack.TIER_NORMAL, Pack.TIER_GROSS, Pack.TIER_KOLOSSAL]:
-		var cell := _cell(Engraving.CATEGORY_DICE, [], tier)
+		var cell := _cell(Engraving.CATEGORY_DICE, null, tier)
 		assert_almost_eq(cell.glow_energy(),
 			DataCellView.REST_ENERGY * cell.tier_energy(), 0.001)
 		assert_lt(cell.glow_energy(), Rune.IDLE_CEILING, "Stufe %d bleibt darunter" % tier)
@@ -243,10 +243,23 @@ func test_the_crystal_glass_sorts_below_its_net() -> void:
 	assert_null(_cell(Engraving.CATEGORY_NUMBER).get_node("Body/Cell0/Huelle") \
 		.find_child("Glas", true, false), "nur der Kristall ist aus Glas")
 
+## Die Kreuz-Platte des Kristalls (Saum, Dunkel) steht nur ohne Stempel.
+func test_the_crystal_hides_its_cross_plates_under_a_stamp() -> void:
+	var blank := _cell(Engraving.CATEGORY_MATERIAL)
+	var stamped := _cell(Engraving.CATEGORY_MATERIAL, Pack.material_pack())
+	assert_true(stamped.stamped())
+	for role: String in ["Saum", "Dunkel"]:
+		var plate := blank.get_node("Body/Cell0/Huelle").find_child(role, true, false) 			as MeshInstance3D
+		if plate == null:
+			continue
+		assert_true(plate.visible, "leer: %s steht" % role)
+		var gone := stamped.get_node("Body/Cell0/Huelle").find_child(role, true, false) 			as MeshInstance3D
+		assert_false(gone.visible, "gestempelt: %s fort" % role)
+
 func test_the_edge_rests_below_the_bloom_and_burns_only_when_socketed() -> void:
 	# Die volle Stufe (Kolossal) trägt die authored Energien - dort binden die
 	# beiden Deckel, und die kleineren Größen bleiben darunter.
-	var cell := _cell(Engraving.CATEGORY_NUMBER, [], Pack.TIER_KOLOSSAL)
+	var cell := _cell(Engraving.CATEGORY_NUMBER, null, Pack.TIER_KOLOSSAL)
 	assert_almost_eq(cell.tier_energy(), 1.0, 0.0001)
 	assert_lt(DataCellView.EDGE_REST_ENERGY, Rune.IDLE_CEILING, "im Regal kein Ruhe-Bloom")
 	assert_gt(DataCellView.EDGE_LIVE_ENERGY, DataCellView.EDGE_REST_ENERGY)
@@ -363,7 +376,7 @@ func test_a_glide_without_time_seats_the_cell_hard() -> void:
 func test_die_sorte_sagt_die_farbe() -> void:
 	var seen: Array[Color] = []
 	for sort: String in Pack.SHELF_ORDER:
-		var cell := _cell(sort, [], Pack.TIER_KOLOSSAL)
+		var cell := _cell(sort, null, Pack.TIER_KOLOSSAL)
 		assert_eq(cell.tint, PackDrawerView.COLORS[sort] as Color,
 			"%s aus PackDrawerView.COLORS" % sort)
 		assert_false(seen.has(cell.tier_tint()), "%s hat einen eigenen Ton" % sort)
@@ -371,7 +384,7 @@ func test_die_sorte_sagt_die_farbe() -> void:
 	assert_eq(seen.size(), Pack.SHELF_ORDER.size(), "vier Sorten, vier Töne")
 	# Die eine Farbtrennung der Serie: eine Operator-Karte rechnet und liest amber.
 	var op := _cell(Engraving.CATEGORY_NUMBER,
-		StampNet.operator_net(StampNet.OP_DOUBLER), Pack.TIER_KOLOSSAL)
+		Pack.operator_pack(StampNet.OP_MIRROR), Pack.TIER_KOLOSSAL)
 	assert_eq(op.tier_tint(), PressNetView.OPERATOR_TINT)
 
 ## Und die GRÖSSE ihre INTENSITÄT: derselbe Farbton, steigende Sättigung UND
@@ -382,7 +395,7 @@ func test_die_groesse_sagt_die_intensitaet() -> void:
 	var last_sat := -1.0
 	var last_gain := -1.0
 	for tier: int in [Pack.TIER_NORMAL, Pack.TIER_GROSS, Pack.TIER_KOLOSSAL]:
-		var cell := _cell(sort, [], tier)
+		var cell := _cell(sort, null, tier)
 		var shade := cell.tier_tint()
 		assert_almost_eq(shade.h, base.h, 0.002, "Stufe %d: derselbe Farbton" % tier)
 		assert_gt(shade.s, last_sat, "Stufe %d: satter als die kleinere" % tier)
@@ -431,7 +444,7 @@ func test_no_cell_carries_a_cap_any_more() -> void:
 	# Die KAPPE ist am 2026-09-04 gestorben: ihr Zeichen sagte nur die Sorte, und
 	# die sagt jetzt die Farbe. Über dem Blech steht nur noch die Kopfkante.
 	for sort: String in Pack.SHELF_ORDER:
-		var cell := _cell(sort, [], Pack.TIER_KOLOSSAL)
+		var cell := _cell(sort, null, Pack.TIER_KOLOSSAL)
 		for gone in ["Cap", "CapGlyph", "TierStripe0", "Glass", "Back", "EdgeStrip",
 				"Connector"]:
 			assert_null(cell.get_node_or_null("Body/Cell0/%s" % gone),
@@ -492,14 +505,16 @@ func test_a_lying_cell_is_deliberately_not_mirrored() -> void:
 # --- Das PRÄGENETZ auf der Fläche -------------------------------------------------
 # Die Karte trägt ihr Netz, der Rahmen ihre Sorte und dessen Stärke ihre Größe.
 
-func _number_net(amount := 2) -> Array:
-	var net := StampNet.empty_net()
-	net[0] = StampNet.value_cell(amount)
-	net[3] = StampNet.value_cell(amount)
-	return net
+func _number_pack(amount := 2) -> Pack:
+	var pack := Pack.number_pack()
+	var cells: Array[Dictionary] = [StampNet.value_cell(amount), StampNet.value_cell(amount)]
+	pack.stamp = BossStamp.make(BossStamp.PAAR, cells)
+	pack.charges_max = 2
+	pack.charges = 2
+	return pack
 
 func test_die_flaeche_traegt_das_praegenetz_ihres_pakets() -> void:
-	var cell := _cell(Engraving.CATEGORY_NUMBER, _number_net())
+	var cell := _cell(Engraving.CATEGORY_NUMBER, _number_pack())
 	var plate: MeshInstance3D = cell.get_node_or_null("Body/Cell0/StampNet")
 	assert_not_null(plate, "das Netz liegt auf der Karte")
 	assert_not_null(cell.net_texture(), "und ist gebacken")
@@ -514,56 +529,56 @@ func test_die_flaeche_traegt_das_praegenetz_ihres_pakets() -> void:
 
 func test_gleiche_netze_teilen_EINE_backung() -> void:
 	# Das Netz steht ab der Erzeugung fest - gebacken wird EINMAL, je Inhalt.
-	var first := _cell(Engraving.CATEGORY_NUMBER, _number_net())
-	var second := _cell(Engraving.CATEGORY_NUMBER, _number_net())
+	var first := _cell(Engraving.CATEGORY_NUMBER, _number_pack())
+	var second := _cell(Engraving.CATEGORY_NUMBER, _number_pack())
 	assert_eq(first.net_texture(), second.net_texture(), "dasselbe Bild, EIN Ofen")
-	var other := _cell(Engraving.CATEGORY_NUMBER, _number_net(5))
+	var other := _cell(Engraving.CATEGORY_NUMBER, _number_pack(5))
 	assert_ne(other.net_texture(), first.net_texture(), "ein anderes Netz backt neu")
 
 func test_der_aufgenommene_zustand_dunkelt_die_zellen_und_kehrt_zurueck() -> void:
 	# Der Block nimmt Zellen auf: sie verglimmen, sie verschwinden nicht.
-	var cell := _cell(Engraving.CATEGORY_NUMBER, _number_net())
+	var cell := _cell(Engraving.CATEGORY_NUMBER, _number_pack())
 	var resting := cell.net_texture()
-	cell.set_net_drained([true, false, false, false, false, false])
+	cell.set_net_drained(true)
 	var drained := cell.net_texture()
 	assert_ne(drained, resting, "abgedunkelt ist ein anderes Bild")
-	assert_eq(cell.net_drained(), [true, false, false, false, false, false])
-	cell.set_net_drained([true, false, false, false, false, false])
+	assert_true(cell.net_drained())
+	cell.set_net_drained(true)
 	assert_eq(cell.net_texture(), drained, "derselbe Ruf schreibt nichts (idempotent)")
 	cell.clear_net_drained()
 	assert_eq(cell.net_texture(), resting, "und der Ruhestand ist wieder der geteilte")
-	assert_true(cell.net_drained().is_empty())
+	assert_false(cell.net_drained())
 
-func test_eine_kassette_ohne_paket_zeigt_das_leere_kreuz_ihrer_sorte() -> void:
-	# Der Wett-Gewinn kennt Sorte und Größe, aber noch kein Netz.
+func test_eine_kassette_ohne_paket_zeigt_eine_leere_flaeche_ihrer_sorte() -> void:
+	# Der Wett-Gewinn kennt Sorte und Größe, aber noch keinen Inhalt: kein Kreuz mehr.
 	var cell := _cell(Engraving.CATEGORY_MATERIAL)
-	assert_true(StampNet.is_blank(cell.stamp_net), "leer, nicht ungebaut")
+	assert_false(cell.stamped(), "eine leere Fläche ohne Stempel")
+	assert_eq(StampShapeView.cell_count(cell.card_face()), 0, "ohne Zellen")
 	assert_not_null(cell.get_node_or_null("Body/Cell0/StampNet"))
-	assert_not_null(cell.net_texture(), "das leere Kreuz steht trotzdem da")
+	assert_not_null(cell.net_texture(), "die Fläche steht trotzdem da")
 	assert_eq(cell.net_accent(), PackDrawerView.COLORS[Engraving.CATEGORY_MATERIAL],
 		"und trägt die Sortenfarbe")
 
 func test_eine_operator_karte_liest_amber() -> void:
 	# Die eine Farbtrennung der Serie: Wert cyan, Operator amber.
-	var net := StampNet.operator_net(StampNet.OP_DOUBLER)
-	var cell := _cell(Pack.SHELF_SPECIAL, net)
+	var cell := _cell(Pack.SHELF_SPECIAL, Pack.operator_pack(StampNet.OP_MIRROR))
 	assert_true(cell.has_operator())
 	assert_eq(cell.net_accent(), PressNetView.OPERATOR_TINT)
-	var plain := _cell(Pack.SHELF_SPECIAL, _number_net())
+	var plain := _cell(Pack.SHELF_SPECIAL, _number_pack())
 	assert_false(plain.has_operator())
 	assert_eq(plain.net_accent(), PackDrawerView.COLORS[Pack.SHELF_SPECIAL])
 
 ## Der Backschlüssel kennt den TRÄGER: dasselbe Netz auf zwei Trägern sind zwei Bilder.
 func test_dasselbe_netz_auf_zwei_traegern_backt_zweimal() -> void:
-	var net := _number_net()
+	var face := StampShapeView.face_of(_number_pack())
 	var accent := PackDrawerView.COLORS[Engraving.CATEGORY_NUMBER] as Color
-	assert_ne(StampNetOven.signature(net, accent, [], DataCellView.CARRIER_PUNCH),
-		StampNetOven.signature(net, accent, [], DataCellView.CARRIER_MODULE))
-	var oven := StampNetOven.bake(net, accent, [], DataCellView.CARRIER_PUNCH)
+	assert_ne(StampNetOven.face_signature(face, accent, DataCellView.CARRIER_PUNCH),
+		StampNetOven.face_signature(face, accent, DataCellView.CARRIER_MODULE))
+	var oven := StampNetOven.bake_face(face, accent, DataCellView.CARRIER_PUNCH)
 	add_child_autofree(oven)
 	var holes := oven.find_children("Stanzung*", "ColorRect", true, false)
 	assert_eq(holes.size(), 4, "die Lochkarte stanzt je Wert so viele Löcher (+2, +2)")
-	var plain := StampNetOven.bake(net, accent, [], DataCellView.CARRIER_MODULE)
+	var plain := StampNetOven.bake_face(face, accent, DataCellView.CARRIER_MODULE)
 	add_child_autofree(plain)
 	assert_eq(plain.find_children("Stanzung*", "ColorRect", true, false).size(), 0,
 		"das Service-Modul stanzt nicht")
@@ -578,7 +593,7 @@ func _quad(cell: DataCellView) -> QuadMesh:
 ## LIEGEND ist die Karte quer gerollt und flach gekippt: ihre Breite zeigt nach
 ## Bild-oben (lokal -Z), ihre Fläche nach oben. Die EINE hochkante Backung bleibt.
 func test_liegend_quer() -> void:
-	var cell := _cell(Engraving.CATEGORY_NUMBER, _number_net())
+	var cell := _cell(Engraving.CATEGORY_NUMBER, _number_pack())
 	var body: Node3D = cell.get_node("Body")
 	cell.lie_on_glass(Vector3.ZERO)
 	assert_almost_eq(body.transform.basis.x.normalized().z, -1.0, 0.001,
@@ -592,7 +607,7 @@ func test_liegend_quer() -> void:
 ## ihm, also liegt sie in der Auslage richtig herum auf der Karte - und liest von
 ## hinten durchs Glas gespiegelt mit.
 func test_die_marke_schaut_mit_der_flaeche() -> void:
-	var cell := _cell(Engraving.CATEGORY_NUMBER, _number_net())
+	var cell := _cell(Engraving.CATEGORY_NUMBER, _number_pack())
 	cell.set_count(3)
 	cell.badge_on_face = true
 	cell.lie_on_glass(Vector3.ZERO)
@@ -666,7 +681,7 @@ func test_ein_trage_bogen_ohne_zeit_landet_hart() -> void:
 
 ## Und das gedrehte Netz füllt die Karte fast ganz - dafür ist es gedreht.
 func test_das_gedrehte_netz_fuellt_die_karte_fast_ganz() -> void:
-	var cell := _cell(Engraving.CATEGORY_NUMBER, _number_net())
+	var cell := _cell(Engraving.CATEGORY_NUMBER, _number_pack())
 	var opening := DataCellView.opening_size()
 	var net := cell.net_size()
 	assert_gt(net.y / opening.y, 0.9, "es deckt die Karte fast ganz")
@@ -675,7 +690,7 @@ func test_das_gedrehte_netz_fuellt_die_karte_fast_ganz() -> void:
 	assert_eq(_quad(cell).size, net, "die Fläche folgt dem Maß")
 
 func test_ein_sonderbestands_stueck_fuellt_sein_fenster_wie_jedes_andere() -> void:
-	var cell := _cell(Pack.SHELF_SPECIAL, _number_net())
+	var cell := _cell(Pack.SHELF_SPECIAL, _number_pack())
 	var opening := DataCellView.opening_size()
 	assert_lte(cell.net_size().y * 0.5, opening.y * 0.5 + 0.001, "es bleibt im Fenster")
 	assert_gt(cell.net_size().y / opening.y, 0.9, "und deckt es fast ganz")
@@ -690,8 +705,44 @@ func _aim(camera: Camera3D, at: Vector3) -> Vector2:
 func _net_plate(cell: DataCellView) -> MeshInstance3D:
 	return cell.get_node("Body/Cell0/StampNet") as MeshInstance3D
 
-func test_the_card_reports_the_net_cell_under_the_pointer() -> void:
-	var cell := _cell(Engraving.CATEGORY_NUMBER, _number_net())
+# --- Die KARTEN-FLÄCHE: Stempel und Ladungen (Welle 2a) ----------------------------
+
+func _pack_cell(pack: Pack) -> DataCellView:
+	var cell := DataCellView.new()
+	add_child_autofree(cell)
+	cell.setup(Pack.shelf_of(pack), pack.tier, pack)
+	return cell
+
+func _stamped_pack(shape: String, charges := 3) -> Pack:
+	var pack := Pack.number_pack()
+	var cells: Array[Dictionary] = []
+	for i in BossStamp.SHAPES[shape].size():
+		cells.append(StampNet.value_cell(i + 1))
+	pack.stamp = BossStamp.make(shape, cells)
+	pack.charges_max = charges
+	pack.charges = charges
+	return pack
+
+func test_eine_karte_mit_paket_zeigt_ihren_stempel() -> void:
+	var cell := _pack_cell(_stamped_pack(BossStamp.KREUZ))
+	assert_true(cell.stamped())
+	assert_eq(StampShapeView.cell_count(cell.card_face()), 5, "fünf Zellen, kein Kreuz aus sechs Seiten")
+	assert_not_null(cell.net_texture())
+
+func test_eine_verbrauchte_ladung_backt_die_flaeche_neu() -> void:
+	var pack := _stamped_pack(BossStamp.LINIE3, 3)
+	var cell := _pack_cell(pack)
+	var full := cell.net_texture()
+	assert_false(cell.set_pack(pack), "derselbe Stand schreibt nichts")
+	pack.charges = 2
+	assert_true(cell.set_pack(pack), "eine Ladung weniger ist eine neue Fläche")
+	assert_ne(cell.net_texture(), full, "und ein neues Bild")
+	assert_eq(int(cell.card_face()["charges"]), 2)
+	var twin := _pack_cell(pack)
+	assert_eq(twin.net_texture(), cell.net_texture(), "gleiche Flächen teilen EINE Backung")
+
+func test_die_karte_nennt_die_stempel_zelle_unter_dem_zeiger() -> void:
+	var cell := _pack_cell(_stamped_pack(BossStamp.T4))
 	cell.lie_on_glass(Vector3.ZERO)
 	var camera := Camera3D.new()
 	add_child_autofree(camera)
@@ -700,33 +751,12 @@ func test_the_card_reports_the_net_cell_under_the_pointer() -> void:
 	await wait_frames(1)
 	var plate := _net_plate(cell)
 	var span: Vector2 = (plate.mesh as QuadMesh).size
-	for face in StampNet.FACES:
-		# Der Anteil der Zellmitte, aus der EINEN 2D-Rechnung geholt ...
-		var share := _share_of(face)
-		# ... in Plattenkoordinaten und von dort in die Welt.
+	var flat := StampShapeView.field_size(1.0)
+	var rects := StampShapeView.cell_rects(cell.card_face(), Rect2(Vector2.ZERO, flat))
+	for i in rects.size():
+		var middle := rects[i].get_center()
+		var share := Vector2((flat.y - middle.y) / flat.y, middle.x / flat.x)
 		var local := Vector3((share.x - 0.5) * span.x, (0.5 - share.y) * span.y, 0.0)
-		var world: Vector3 = plate.global_transform * local
-		assert_eq(cell.net_face_at(camera, _aim(camera, world)), face,
-			"Seite %d wird unter dem Zeiger erkannt" % face)
-
-func test_beside_the_card_the_pointer_hits_nothing() -> void:
-	var cell := _cell(Engraving.CATEGORY_NUMBER, _number_net())
-	cell.lie_on_glass(Vector3.ZERO)
-	var camera := Camera3D.new()
-	add_child_autofree(camera)
-	camera.global_position = Vector3(0.0, 6.0, 0.0)
-	camera.look_at(Vector3.ZERO, Vector3.FORWARD)
-	await wait_frames(1)
-	var plate := _net_plate(cell)
-	var span: Vector2 = (plate.mesh as QuadMesh).size
-	var outside: Vector3 = plate.global_transform * Vector3(span.x, span.y, 0.0)
-	assert_eq(cell.net_face_at(camera, _aim(camera, outside)), -1,
-		"neben der Netz-Fläche liegt keine Zelle")
-	assert_eq(cell.net_face_at(null, Vector2.ZERO), -1, "und ohne Kamera erst recht")
-
-## Die Mitte einer Zelle als Anteil der HOCHKANTEN Fläche - dieselbe Drehung wie
-## in stamp_net_upright, nur einmal ausgeschrieben.
-func _share_of(face: int) -> Vector2:
-	var flat := DieNetView.net_size(1.0)
-	var middle := DieNetView.cell_position(face, 1.0) + Vector2.ONE * 0.5
-	return Vector2((flat.y - middle.y) / flat.y, middle.x / flat.x)
+		var at := _aim(camera, plate.global_transform * local)
+		assert_eq(cell.stamp_cell_at(camera, at), i, "Zelle %d unter dem Zeiger" % i)
+		assert_eq(cell.cell_hint_at(camera, at), "Zahl: +%d auf diese Seite" % (i + 1))

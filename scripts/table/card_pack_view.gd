@@ -191,7 +191,7 @@ func setup_module_bag(pack_size: int, pack_grade: int) -> void:
 
 func _finish_setup() -> void:
 	tier = Pack.TIER_KOLOSSAL  # volle Intensität: die Hülle kennt keine Kartengröße
-	stamp_net = StampNet.empty_net()
+	_face = StampShapeView.blank_face()
 	_build_materials()
 	_body = Node3D.new()
 	_body.name = "Body"
@@ -475,7 +475,7 @@ func _build_stair(cell: Node3D) -> void:
 		card.name = "Card"
 		holder.add_child(card)
 		if i == count - 1 and front != null:
-			card.setup(Pack.shelf_of(front), front.tier, front.stamp_net)
+			card.setup(Pack.shelf_of(front), front.tier, front)
 		else:
 			card.setup(shelf, Pack.TIER_NORMAL)
 		card.transform = Transform3D(into_cell, Vector3.ZERO)

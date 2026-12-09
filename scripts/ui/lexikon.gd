@@ -114,14 +114,14 @@ const SUMMARIES := {
 	VERTRAG: "Ein Angebot des Hauses: ein Stempel für den Boss-Würfel, Bonus- und Malusklauseln.",
 	NEBENWETTE: "Ein Einsatz auf eine Bedingung dieser Runde.",
 	MAGAZIN: "Die Grube der Werkstatt, in der deine Karten liegen.",
-	PRESSE: "Prägt die gesteckte Serie auf einen gewählten Würfel.",
+	PRESSE: "Prägt bis zu drei Karten auf die Würfel eines Blocks.",
 	PRAEGENETZ: "Das Würfelnetz einer Karte: was sie auf jede Seite prägt.",
 	SERIE: "Die gesteckten Karten, seitenweise aufaddiert.",
 	SCHWARZMARKT: "Unter der Theke: seltene Ware gegen ⚡.",
 	LADEN: "Die Theke am Tisch: oben das Regal gegen Geld, darunter der Schwarzmarkt gegen ⚡.",
 	STECKPLATZ: "Platz für ein Modul auf einem Kombinations-Chip.",
 	GLUECK: "Steigt je geschaffter Runde und hebt die Qualität im Laden.",
-	KARTE: "Eine Data-Card mit Prägenetz, die die Presse auf einen Würfel prägt.",
+	KARTE: "Eine Data-Card mit Stempel und Ladungen, die die Prägebank auf Würfel prägt.",
 	PAKET: "Versiegelte Ladenware: geöffnet zeigt es Optionen, du nimmst eine Zahl davon.",
 	OPTION: "Was ein geöffnetes Paket zeigt; die Wahlen sagen, wie viele du nimmst.",
 	RAMPENLICHT: "Je Runde pulst eine Kombination golden; gewertet wächst sie dauerhaft um +1 Mult und +5 Basispunkte.",
@@ -318,13 +318,13 @@ static func _build_concepts() -> void:
 		"Die Grube der Werkstatt, in der jede Karte als eigene Kassette liegt. Die Kapazität ist gemessen, nicht gesetzt - ist das Magazin voll, zerfällt eine zugesprochene Prämie zu Geld. Tippen öffnet die Kassette, Ziehen sortiert um.",
 		CAT_BEGRIFFE)
 	_add(PRESSE, "Presse",
-		"Die Maschine der Werkstatt: die gesteckten Kassetten bilden eine Serie, und EIN Prägen projiziert ihr Summen-Netz auf einen selbst gewählten Würfel. Es wird nichts mehr gewürfelt - die Vorschau zeigt vorher genau das Ergebnis. Geprägt wird so oft man will.",
+		"Die Prägebank der Werkstatt: bis zu drei Karten liegen auf den Scheiben, und EIN Prägen je Runde legt ihre Stempel auf die Würfel EINES Blocks. Genau gelegt kostet eine Ladung und zeigt vorher das Ergebnis; blind kostet alle Ladungen und stempelt Ladungen² Mal zufällig.",
 		CAT_BEGRIFFE)
 	_add(PRAEGENETZ, "Prägenetz",
-		"Das aufgedruckte Würfelnetz einer Kassette: sechs Zellen, eine je Würfelseite, und je Zelle genau eines - ein Zahl-Bonus, ein Material, eine Rune, eine Veredelung, ein Pointer oder ein Operator. Es wird bei der Herstellung gewürfelt, steht ab da fest und liegt im Laden offen: der Zufall lebt im Angebot, nicht an der Maschine. Wie dicht und wie stark ein Netz besetzt ist, entscheidet die Kartengröße (Standard, Groß, Kolossal).",
+		"Der Stempel einer Karte: eine Form aus ein bis fünf Zellen, und je Zelle genau eines - Augen, ein Material, eine Rune, eine Veredelung, ein Faktor, ein Pfeil oder ein Operator. Er wird bei der Herstellung gewürfelt, steht ab da fest und liegt im Laden offen. Gelegt läuft er über die Kanten des Würfels; die Ladungen sagen, wie oft er noch prägt.",
 		CAT_BEGRIFFE)
 	_add(SERIE, "Serie",
-		"Die Schaltung der Werkstatt: bis zu mehrere Kassetten stecken nebeneinander, und ihre Prägenetze werden seitenweise von links nach rechts aufaddiert. Der Verdoppler verdoppelt die ganze Seite samt den Augen des Würfels (10, +2, ×2 = 24), Spiegel und Sammler bewegen nur die aufgelaufene Summe - die Reihenfolge ist darum die Entscheidung. Das Raster rundet jede Seite auf die nächste Zahl mit seiner Endziffer, die Blaupause wiederholt die Karte vor ihr, und das Prisma breitet das Material seiner Seite auf alle vier Nachbarseiten aus. Die Reihe hat SECHS Slots, und das Prägen zündet schon mit einer Karte.",
+		"Die drei Scheiben der Prägebank wirken von links nach rechts. Der Verdoppler verdoppelt die ganze Seite samt den Augen des Würfels (10, +2, ×2 = 24), der Spiegel kopiert sie auf die Gegenseite - die Reihenfolge ist darum die Entscheidung. Das Raster rundet jede Seite auf die nächste Zahl mit seiner Endziffer, die Blaupause wiederholt die Scheibe vor ihr, und das Prisma breitet das Material seiner Seite auf alle vier Nachbarseiten aus.",
 		CAT_BEGRIFFE)
 	_add(SCHWARZMARKT, "Schwarzmarkt",
 		"Unter der Theke, offen ab Runde 1 und auch während der Runde. Drei Schubfächer - legendärer Charm, Sonderbestand, Wildcard - bezahlt in Energie statt Geld. Jedes Fach würfelt für 1 Energie neu, auch ein verkauftes; verkaufte Fächer füllt der Händler nach jeder geschafften Boss-Runde gratis auf. Geheime Essenzen gibt es nur hier.",

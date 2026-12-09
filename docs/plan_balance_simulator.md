@@ -501,3 +501,16 @@ Kasse klemmen, kann ein knapper Geldstand anders ausgehen als im Spiel.
 - **Wo die Zeit liegt** (gierig, Seed 1: 17,2 s): 9,5 s Neuwurf-Stichprobe, 5,2 s Schätzung, 2,5 s das Spiel selbst. Beides ist `RoundEngine.preview` zu rund 4 ms je Hand: `DiceScoring.best_hand` 1,6 ms, `ScoreBreakdown.build` 1,4 ms, `score_ctx_for` 0,5 ms.
 - **Summe ohne Zerlegung** (`sim_bot_gierig.gd` `quick`): der Bot liest Schlüssel und Summe direkt aus `DiceScoring.best_hand` statt über `RoundEngine.preview` samt `ScoreBreakdown.build`. Seeds 1–12 bytegleich mit dem Grundlauf; je Lauf unter vier Prozessen rund 10 s statt 30 s, zusammen mit `--jobs 4` etwa 4 s je Lauf Wandzeit (12 Läufe in 46 s) gegen 23 s zuvor.
 - **Offen**: `best_hand` rechnet neben der Punktzahl noch `_total_mult` - schneller ginge es nur im Spielcode.
+
+## Karten-Stempel (2026-12-09, Plan `docs/plan_karten_stempel.md`)
+
+Die Bots prägen über `GameRun.press_cards` (Scheiben kauft niemand mehr, es gibt keine): bis zu drei
+Karten mit Stempel und Ladung je Prägung. `zufall` legt sie BLIND auf einen zufälligen Block
+(Sonderkarten genau auf eine zufällige Lage), `gierig` GENAU: je Karte die Lage (Würfel × Stempel-Lage
+aus `stamp.placements()`) mit der größten Augensumme des Blocks nach `press_preview`, geprägt wird der
+Block mit dem größten Zuwachs. Katalysator und Blaupause legt kein Bot. Nicht nachgeeicht.
+
+Kurzlauf Seeds 1–24 je Bot (Höchstrunde 30): `gierig` im Mittel Runde 12,4 (Median 11, höchstens 24,
+90 Prägungen), `zufall` 3,5 (Median 3, höchstens 13, 6 Prägungen); kein `error`. Davor (erster
+Lauf, 200 Läufe, vor Blöcken und Stempeln): 16,1 bzw. 2,6 - wegen anderer Seeds, Stichprobe und der
+Regeländerungen dazwischen nicht direkt vergleichbar.

@@ -336,14 +336,6 @@ func test_ware_roll_respects_minimum_values():
 	assert_false(kinds.has(SideBet.Payout.PACK), "Sonderposten erst ab $18")
 	assert_true(kinds.has(SideBet.Payout.MONEY) and kinds.has(SideBet.Payout.PACKS))
 
-func test_ware_roll_never_pays_a_blank():
-	var rich := {"id": "z", "condition": SideBet.Condition.CLEARED, "stake": 30,
-		"odds": SideBet.ODDS_HARD, "name": "z", "desc": "z"}
-	for i in 300:
-		var bet := SideBet._from_template(rich)
-		for card in bet.reward_cards():
-			assert_false(card.is_compressed(), "keine Verdichtete")
-
 ## Größte Größe, die der Wert trägt; immer genau EINE Karte (Spieler-Entscheid 2026-12-01).
 func test_card_amount_rule():
 	var bet := _with("full_house", SideBet.Payout.PACKS, Pack.TYPE_MATERIAL)  # Ware $19

@@ -66,21 +66,28 @@ func install_module(_sim, _part_index: int) -> Dictionary:
 	return {"key": String(keys[pick / GameRun.SOCKETS_PER_COMBO]),
 		"slot": pick % GameRun.SOCKETS_PER_COMBO}
 
-func workshop_buy_slot(sim) -> bool:
-	return sim.run.can_buy_drum_slot() and randi() % 2 == 0
-
+## Bis zu drei zufällige Karten BLIND auf einen zufälligen Block (Sonderkarten nur genau,
+## dann auf eine zufällige Lage).
 func workshop_press(sim) -> Dictionary:
 	var run: GameRun = sim.run
 	var cards := press_cards(run)
 	if cards.is_empty() or randi() % 2 == 0:
 		return {}
 	cards.shuffle()
-	var count := 1 + randi() % mini(cards.size(), run.series_slots())
-	var uids: Array[int] = []
-	for k in count:
-		uids.append(cards[k].pack_uid)
-	var seats := free_seats(run)
-	return {"uids": uids, "die": seats[randi() % seats.size()]}
+	var row := randi() % run.block_count()
+	var dice := run.block_dice(row)
+	var plan: Array = []
+	for k in 1 + randi() % mini(cards.size(), GameRun.PRESS_SLICES):
+		var pack: Pack = cards[k]
+		if pack.blind_allowed():
+			plan.append({"slice": k, "uid": pack.pack_uid, "mode": GameRun.PRESS_BLIND})
+			continue
+		var lages := pack.stamp.placements()
+		var lage: Dictionary = lages[randi() % lages.size()]
+		plan.append({"slice": k, "uid": pack.pack_uid, "mode": GameRun.PRESS_PRECISE,
+			"die": row * GameRun.BLOCK_SIZE + randi() % dice.size(), "face": lage["face"],
+			"cell": lage["cell"], "turns": lage["turns"]})
+	return {"plan": plan, "row": row}
 
 func secret_buys(sim) -> Dictionary:
 	var legal := legal_secret_actions(sim.run)

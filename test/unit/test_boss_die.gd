@@ -123,7 +123,7 @@ func test_a_dope_without_material_fizzles() -> void:
 	_offer(_stamp(BossStamp.PUNKT, [StampNet.dope_cell()]))
 	var preview := run.stamp_preview(0, 1, 0, 0)
 	assert_eq((preview["fizzled"] as Array).size(), 1, "die Vorschau sagt es vorher")
-	assert_eq(String(preview["fizzled"][0]["reason"]), SeriesResolver.FIZZLE_NAKED)
+	assert_eq(String(preview["fizzled"][0]["reason"]), CardStamping.FIZZLE_NAKED)
 	assert_true(run.take_route(0, 1, 0, 0), "die Lage ist trotzdem gültig")
 	assert_eq(run.boss_die.material_level(1), 0)
 	_offer(_stamp(BossStamp.PAAR, [StampNet.material_cell(DieMaterial.all()[0].id), StampNet.dope_cell()]))

@@ -266,8 +266,11 @@ func bay_info(i: int) -> Dictionary:
 		_:
 			var card: Pack = offer[GameRun.OFFER_ITEM]
 			var engraving := card.fixed_engraving
-			data["body"] = "%s · %d Seiten" % [String(SHORT_LINES.get(engraving.id,
-				engraving.description)), StampNet.filled_count(card.stamp_net)]
+			var parts: Array[String] = [String(SHORT_LINES.get(engraving.id, engraving.description))]
+			if card.stamp != null:
+				parts.append("%d %s" % [card.stamp.size(), "Zelle" if card.stamp.size() == 1 else "Zellen"])
+			parts.append(Pack.charge_text(card))
+			data["body"] = " · ".join(parts)
 	return data
 
 ## Ob ein Platz an einem vollen Lager hängt (buy_secret_offer prüft dasselbe).

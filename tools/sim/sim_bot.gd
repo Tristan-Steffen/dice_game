@@ -38,11 +38,7 @@ func assign_dice(_sim, _choice: PackChoice) -> Dictionary:
 func install_module(_sim, _part_index: int) -> Dictionary:
 	return {}
 
-## Werkstatt: eine Scheibe kaufen?
-func workshop_buy_slot(_sim) -> bool:
-	return false
-
-## Werkstatt: {"uids": Array[int], "die": Pool-Index} oder {} = nicht prägen.
+## Werkstatt: {"plan": Array (GameRun.press_cards), "row": Block} oder {} = nicht prägen.
 func workshop_press(_sim) -> Dictionary:
 	return {}
 
@@ -119,22 +115,21 @@ static func secret_buyable(run: GameRun, offer: Dictionary) -> bool:
 			return run.powerbank_price() >= 0
 	return true
 
-## Karten des Magazins, die eine Serie tragen können (keine Katalysatoren allein).
+## Karten des Magazins mit Stempel und Ladung (Katalysator und Blaupause legt kein Bot).
 static func press_cards(run: GameRun) -> Array[Pack]:
 	var out: Array[Pack] = []
 	for pack in run.owned_packs:
-		if pack != null and not pack.stamp_net.is_empty():
+		if pack != null and pack.stamp != null and pack.charges > 0:
 			out.append(pack)
 	return out
 
-## Grobe Kartenstärke aus dem Netz (nur Reihenfolge, keine Regel).
+## Grobe Kartenstärke aus dem Stempel (nur Reihenfolge, keine Regel).
 static func card_value(pack: Pack) -> float:
-	if pack == null:
+	if pack == null or pack.stamp == null:
 		return 0.0
 	var total := 0.0
-	for cell in pack.stamp_net:
-		if not (cell is Dictionary):
-			continue
+	for i in pack.stamp.size():
+		var cell := pack.stamp.cell_at(i)
 		match StampNet.kind_of(cell):
 			StampNet.KIND_VALUE:
 				total += float(cell.get("value", 0))
@@ -150,8 +145,14 @@ static func card_value(pack: Pack) -> float:
 				total += 6.0
 			StampNet.KIND_POINTER:
 				total += 3.0
-			StampNet.KIND_COMPOUND:
-				total += 8.0
+	return total
+
+## Augensumme einer Würfel-Liste (die Messung der genauen Lage).
+static func eye_sum(dice: Array) -> int:
+	var total := 0
+	for def: DieDefinition in dice:
+		for v in def.faces:
+			total += int(v)
 	return total
 
 ## Grobe Würfelstärke (Seitenwahl beim Tausch, keine Regel).

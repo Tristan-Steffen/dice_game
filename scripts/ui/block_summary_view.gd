@@ -30,7 +30,6 @@ const TOTAL_ROWS := 1.1
 const DELTA_ROWS := 0.85
 ## Die Helligkeit einer Zelle nach der Zahl ihrer Seiten (1, 2, 3+).
 const COUNT_GLOW: Array[float] = [0.5, 0.78, 1.0]
-const PICK_HINT := "Erst einen Würfel des Blocks wählen"
 
 var _dice: Array = []
 var _hover := -1
@@ -164,10 +163,8 @@ func lines() -> Array[String]:
 	out.append(foot_text())
 	return out
 
-## Die Fußzeile: ein Kandidat ohne Wahl bittet um die Wahl, sonst Seelen/Material/Runen.
+## Die Fußzeile: Seelen/Material/Runen.
 func foot_text() -> String:
-	if _candidate != null and _pick < 0:
-		return PICK_HINT
 	return BlockCardView.trait_line(shown_dice())
 
 ## Die zwei Kacheln: Überschrift, Wert, Nachsatz.
@@ -238,8 +235,7 @@ func _draw() -> void:
 		line_px -= 1
 	var line_top := tile_rect(0).end.y
 	draw_string(font, Vector2(pad, line_top + (size.y - line_top) * 0.5 + float(line_px) * 0.35),
-		text, HORIZONTAL_ALIGNMENT_CENTER, size.x - pad * 2.0, line_px,
-		CANDIDATE if text == PICK_HINT else INK)
+		text, HORIZONTAL_ALIGNMENT_CENTER, size.x - pad * 2.0, line_px, INK)
 
 ## Eine Zelle: gefüllt nach der Zahl ihrer Seiten (ab zwei steht die Zahl darin); unter einem
 ## Kandidaten bleibt, was der gewählte trug, als goldener Umriß.

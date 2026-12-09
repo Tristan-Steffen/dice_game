@@ -95,12 +95,11 @@ func _act(action: String) -> void:
 			# Die vier Träger nebeneinander, schwebend über dem Magazin.
 			var sorts := [Engraving.CATEGORY_NUMBER, Engraving.CATEGORY_MATERIAL,
 				Engraving.CATEGORY_DICE, ""]
-			var nets := [Pack.number_pack().stamp_net, Pack.material_pack().stamp_net,
-				Pack.dice_mod_pack().stamp_net, []]
+			var packs := [Pack.number_pack(), Pack.material_pack(), Pack.dice_mod_pack(), null]
 			for i in 4:
 				var cell := DataCellView.new()
 				game.add_child(cell)
-				cell.setup(String(sorts[i]), Pack.TIER_KOLOSSAL, nets[i])
+				cell.setup(String(sorts[i]), Pack.TIER_KOLOSSAL, packs[i])
 				cell.set_body_scale(PackDrawerView.CASSETTE_SCALE)
 				cell.lie_on_glass(lift + Vector3(0.0, 0.0, (float(i) - 1.5) * pitch))
 				row.append(cell)

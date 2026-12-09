@@ -14,11 +14,11 @@ func test_there_is_no_dice_pack_sort_any_more() -> void:
 	assert_eq(Pack.shelf_for_pack_type("dice"), Engraving.CATEGORY_NUMBER,
 		"eine unbekannte Sorte fällt auf die Zahlen zurück, sie bekommt kein Fach")
 
-func test_every_engraving_pack_carries_exactly_one_net() -> void:
+func test_every_engraving_pack_carries_a_stamp() -> void:
 	for pack in Pack.all_engraving_packs():
 		assert_eq(pack.count, Pack.ENGRAVING_PACK_COUNT, "%s trägt genau eins" % pack.type)
-		assert_eq(pack.stamp_net.size(), StampNet.FACES, "sechs Zellen, eine je Seite")
-		assert_gt(StampNet.filled_count(pack.stamp_net), 0, "und mindestens eine gefüllt")
+		assert_not_null(pack.stamp, "ein Stempel")
+		assert_gt(pack.stamp.size(), 0, "mit mindestens einer Zelle")
 
 func test_the_mixed_pack_is_gone() -> void:
 	# Vielfalt ist jetzt der gemischte BATCH, keine eigene Sorte mehr.
@@ -83,7 +83,7 @@ func test_a_strong_fixed_pack_is_one_card_with_several_cells() -> void:
 	var pack := Pack.fixed_engraving_pack(Engraving.pointer_engraving(), 1, 0, null, 3)
 	assert_eq(pack.count, 1)
 	assert_eq(pack.fixed_engraving.id, Engraving.POINTER)
-	assert_eq(StampNet.filled_count(pack.stamp_net), 3)
+	assert_eq(pack.stamp.size(), 1, "der Pointer prägt als Punkt")
 	assert_true(pack.description.contains("3 Seiten"), "die Stärke steht auf der Karte")
 	assert_eq(pack.type, Pack.TYPE_DICE_MOD)
 
@@ -170,7 +170,7 @@ func test_the_special_roll_weights_are_the_documented_table() -> void:
 	for id in Pack.catalyst_ids() + StampNet.OPERATOR_IDS:
 		assert_eq(int(Pack.SPECIAL_ROLL_WEIGHTS[id]), 10, "%s" % id)
 		rest += int(Pack.SPECIAL_ROLL_WEIGHTS[id])
-	assert_eq(rest, 70, "ein Katalysator und sechs Operatoren")
+	assert_eq(rest, 60, "ein Katalysator und fünf Operatoren")
 
 # --- Die drei Paketgrößen -------------------------------------------------------
 
@@ -227,24 +227,26 @@ func test_the_shop_roll_carries_the_size_through() -> void:
 	assert_eq(Pack.roll_engraving_pack().tier, Pack.TIER_NORMAL,
 		"ohne Angabe prägt jede Quelle Standard")
 
-## Die Netz-Zeile liest das Netz der KARTE, nie eine zweite Tabelle.
+## Die Zeile der Fläche nennt Form, Wirkung und Ladungen (stamp_line) - kein Kreuz mehr.
 func test_the_net_line_reads_the_card() -> void:
 	var pack := Pack.number_pack()
-	assert_eq(Pack.net_line(pack), StampNet.line(pack.stamp_net))
+	assert_eq(Pack.net_line(pack), Pack.stamp_line(pack))
+	pack.charges = pack.charges_max - 1
+	assert_string_contains(Pack.net_line(pack), "%d/%d Ladungen" % [pack.charges, pack.charges_max])
 	assert_eq(Pack.net_line(Pack.catalyst(Pack.CATALYST_GROUND)),
-		Pack.catalyst_effect(Pack.CATALYST_GROUND), "ein Katalysator nennt seine Wirkung")
-	assert_eq(Pack.net_line(Pack.operator_pack(StampNet.OP_MIRROR)),
+		Pack.catalyst_effect(Pack.CATALYST_GROUND) + " · 1 Ladung", "ein Katalysator nennt seine Wirkung")
+	assert_string_contains(Pack.net_line(Pack.operator_pack(StampNet.OP_MIRROR)),
 		StampNet.operator_name(StampNet.OP_MIRROR))
 
 func test_a_raster_card_names_its_digit() -> void:
 	var card := Pack.operator_pack(StampNet.OP_RASTER, null, 6)
 	assert_eq(card.display_name, "Raster 6")
 	assert_true(card.description.contains("Endziffer 6"))
-	assert_eq(StampNet.net_glyph(card.stamp_net), "≈6")
+	assert_eq(StampNet.operator_cell_glyph(card.stamp.cell_at(0)), "≈6")
 
 func test_a_rolled_raster_digit_lies_between_one_and_six() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
 	for i in 30:
-		var cell := StampNet.operator_of(Pack.operator_pack(StampNet.OP_RASTER, rng).stamp_net)
+		var cell := Pack.operator_pack(StampNet.OP_RASTER, rng).stamp.cell_at(0)
 		assert_between(int(cell["value"]), 1, 6)

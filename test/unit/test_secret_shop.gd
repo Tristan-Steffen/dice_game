@@ -229,7 +229,7 @@ func test_stock_slots_are_charm_special_wildcard() -> void:
 	var card: Pack = run.secret_stock[1][GameRun.OFFER_ITEM]
 	assert_true(Engraving.is_special_id(card.fixed_engraving.id), "Sonderbestand statt Regalware")
 	assert_true(_is_grade_price(int(run.secret_stock[1][GameRun.OFFER_PRICE]),
-		StampNet.filled_count(card.stamp_net)), "Stärke und Preis kommen als Paar")
+		_grade_cells(card)), "Stärke und Preis kommen als Paar")
 	assert_false(bool(run.secret_stock[0][GameRun.OFFER_SOLD]))
 
 # --- Katalysatoren im Hinterzimmer ---------------------------------------------
@@ -265,6 +265,9 @@ func test_the_stock_never_lists_a_catalyst_twice() -> void:
 
 func test_buying_a_catalyst_stocks_the_sealed_cassette() -> void:
 	var run := _run()
+	# Liegt der eine Katalysator schon aus, gäbe es keinen zweiten.
+	run.secret_stock[1] = run._secret_engraving_offer()
+	run.secret_stock[2] = run._secret_engraving_offer()
 	run.secret_stock[1] = run._secret_catalyst_offer()
 	run.energy = 99
 	var pack: Pack = run.secret_stock[1][GameRun.OFFER_ITEM]
@@ -437,6 +440,13 @@ func test_buying_a_charm_spends_energy_and_docks_it() -> void:
 
 ## Stärke und Preis eines Angebots stammen aus DERSELBEN Zeile der Tabelle - eine
 ## Vierer-Karte zum Zweier-Preis wäre ein stiller Fehler.
+## Die Stärke steht in der Aufschrift ("auf n Seiten"); Veredelung und Pointer prägen als Punkt.
+func _grade_cells(card: Pack) -> int:
+	var at := card.description.find(" auf ")
+	if at < 0:
+		return 1
+	return int(card.description.substr(at + 5).get_slice(" ", 0))
+
 func _is_grade_price(price: int, cells: int) -> bool:
 	for grade: Dictionary in GameRun.SECRET_SPECIAL_GRADES + GameRun.SECRET_POINTER_GRADES:
 		if int(grade["cells"]) == cells and int(grade["price"]) == price:
@@ -458,7 +468,7 @@ func test_buying_a_special_engraving_stocks_one_strong_card() -> void:
 	assert_eq(pack, shown, "gekauft wird die Karte, die ausliegt - samt ihrem Netz")
 	assert_eq(pack.count, 1)
 	if pack.fixed_engraving.id != Engraving.POINTER:
-		assert_gt(StampNet.filled_count(pack.stamp_net), 1, "und sie ist STARK: mehrere Zellen")
+		assert_gt(_grade_cells(pack), 1, "und sie ist STARK: mehrere Seiten")
 
 ## Der Pointer kopiert eine ganze Seite: selten, und fast immer nur EIN Pfeil.
 func test_pointer_is_rare_and_mostly_single_arrow() -> void:
@@ -478,8 +488,7 @@ func test_every_grade_is_one_card_with_distinct_faces() -> void:
 	for grade: Dictionary in GameRun.SECRET_SPECIAL_GRADES + GameRun.SECRET_POINTER_GRADES:
 		for engraving in [Engraving.pointer_engraving(), Engraving.doping()]:
 			var card := Pack.fixed_engraving_pack(engraving, 1, 0, null, int(grade["cells"]))
-			assert_eq(StampNet.filled_count(card.stamp_net), int(grade["cells"]),
-				"so viele Seiten, wie die Stärke sagt - nie zwei Zellen auf einer")
+			assert_eq(_grade_cells(card), int(grade["cells"]), "die Aufschrift nennt die Stärke")
 
 func test_sold_slot_cannot_be_bought_twice() -> void:
 	var run := _run()

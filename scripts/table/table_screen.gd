@@ -211,9 +211,8 @@ var secret_shop_window: SecretShopView
 var shop_window: ShopController
 ## Werkstatt rechts vom Hub: das Lager der versiegelten Pakete.
 var workshop_window: WorkshopView
-## Der INFO-SCHIRM in der Lücke über dem Streifen: er trägt jede Auskunft der
-## Werkstatt-Station und des Pools (2026-09-11, er ersetzt die CAPTION).
-var workshop_info_window: WorkshopInfoView
+## Die PRÄGEBANK rechts am Pool samt ihrem Streifen unter ihm.
+var press_bench: PressBenchView
 ## Das Netz-Raster des Vorrats auf dem geschlossenen Gruben-Glas (Glas-Ansicht);
 ## es liegt auf dem Pool-Loch und steht nur, solange die Ansicht offen ist. Es
 ## wohnt in seinem EIGENEN SubViewport (siehe _build_content): nicht-HDR und
@@ -679,10 +678,12 @@ func _build_content() -> void:
 	workshop_window.visible = false
 	add_child(workshop_window)
 
-	# Der INFO-SCHIRM der Werkstatt: er liegt in der Lücke über dem Streifen,
-	# Position/Größe setzt scene_root über place_workshop_info_window.
-	workshop_info_window = WorkshopInfoView.new()
-	add_child(workshop_info_window)
+	# Die PRÄGEBANK: Position/Größe setzt scene_root über place_press_bench.
+	press_bench = PressBenchView.new()
+	press_bench.name = "PressBench"
+	press_bench.visible = false
+	add_child(press_bench)
+	workshop_window.bench = press_bench
 
 	# Glas-Ansicht: Sie zieht in einen EIGENEN, NICHT-HDR-SubViewport mit
 	# transparent_bg - dort trägt sie echtes Per-Pixel-Alpha (der HDR-Haupt-Viewport
@@ -1176,14 +1177,10 @@ func place_workshop_window(rect: Rect2) -> void:
 	workshop_window.refresh()
 	_sync_reflection_windows()
 
-## Spannt den INFO-SCHIRM über rect auf (die Lücke zwischen Pool und Streifen).
-## Er steht NICHT in den window_*-Uniformen des Glases: er gehört zum Streifen, und
-## der hat keinen Schirm-Hintergrund.
-func place_workshop_info_window(rect: Rect2, unit_px: float) -> void:
-	workshop_info_window.unit_px = unit_px
-	workshop_info_window.position = rect.position
-	workshop_info_window.size = rect.size
-	workshop_info_window.visible = rect.size.x > 0.0 and rect.size.y > 0.0
+## Stellt die PRÄGEBANK auf die gerechnete Kette (PressBenchView.layout).
+func place_press_bench(layout: Dictionary) -> void:
+	press_bench.place_layout(layout)
+	press_bench.visible = true
 
 ## Spannt die Fassung des Chip-Trays über rect auf und schneidet seine Grube.
 func place_treasure_window(rect: Rect2) -> void:
@@ -1330,7 +1327,7 @@ func deck_furniture(extra: Array = []) -> Array:
 		raw.append(["HUB", Rect2(hub.position, hub.size), PcbDeckView.KIND_HUB])
 	for entry in [["WETTEN", side_bet_window], ["MARKT", secret_shop_window],
 			["CHIPS", treasure_window],
-			["GLÜCK", luck_station_window], ["ENERGIE", null], ["INFO", workshop_info_window]]:
+			["GLÜCK", luck_station_window], ["ENERGIE", null]]:
 		if entry[0] == "ENERGIE":
 			if energy_bank_rect.size.x > 4.0:
 				raw.append(["ENERGIE", energy_bank_rect])
@@ -1342,6 +1339,8 @@ func deck_furniture(extra: Array = []) -> Array:
 			if entry[0] == "MARKT":
 				kind = PcbDeckView.KIND_MARKET
 			raw.append([entry[0], Rect2(control.position, control.size), kind])
+	if press_bench != null and press_bench.visible:
+		raw.append(["PRÄGEBANK", press_bench.part_rect("bench"), ""])
 	raw.append_array(extra)
 	for slot in MAX_PITS:
 		if pit_open(slot):
@@ -1509,7 +1508,7 @@ const PERMANENT_PITS: Array[int] = [PIT_MAGAZIN, PIT_MAGAZIN_TAIL0, PIT_MAGAZIN_
 	PIT_SHOP_BAY0, PIT_SHOP_BAY0 + 1, PIT_SHOP_BAY0 + 2, 2,
 	PIT_SHOP_BAY_TAIL0, PIT_SHOP_BAY_TAIL0 + 1,
 	PIT_TRAY, 3, 4, 9,
-	PIT_SOCKET, PIT_CHAMBER, PIT_NET_TRAY, PIT_ENERGY,
+	PIT_SOCKET, PIT_ENERGY,
 	PIT_BET_HOLDER0, PIT_BET_HOLDER0 + 1, PIT_BET_HOLDER0 + 2,
 	PIT_AUSLAGE_SEAT0, PIT_AUSLAGE_SEAT0 + 1, PIT_AUSLAGE_SEAT0 + 2, PIT_AUSLAGE_SEAT0 + 3,
 	PIT_AUSLAGE_SEAT0 + 4, PIT_AUSLAGE_SEAT0 + 5]

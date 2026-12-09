@@ -1,6 +1,6 @@
 extends SceneTree
 ## Sichtprobe ÖFFNUNG IM HUB (docs/plan_oeffnung_im_hub.md, Welle 1): Würfel-Paket mit 2 und 6
-## Optionen, Karten-Paket mit 3 und 5, die BLOCK-ANSICHT. Jeder Schritt wartet auf seinen
+## Optionen, Karten-Paket mit 3 und 5. Jeder Schritt wartet auf seinen
 ## Zustand, mißt und macht ein Bild. Aufruf:
 ##   Godot --path . --resolution 1280x720 --position 4000,2400 --quit-after 5000 \
 ##     --script tools/godot_hub_opening_probe.gd
@@ -50,9 +50,7 @@ func _occlusion(label: String) -> void:
 	var screen: TableScreen = game.get("table_screen")
 	var cam := root.get_viewport().get_camera_3d()
 	var hulls: Array[PackedVector2Array] = []
-	var bodies: Array = (game.get("_block_view_ghosts") as Dictionary).values()
-	if bodies.is_empty():
-		bodies = game.get("_choice_bodies")
+	var bodies: Array = game.get("_choice_bodies")
 	for body: Variant in bodies:
 		if not (body is Node3D) or not is_instance_valid(body):
 			continue
@@ -68,7 +66,7 @@ func _occlusion(label: String) -> void:
 			hulls.append(Geometry2D.convex_hull(points))
 	var cell := pcv.net_cell()
 	var total := 0
-	var count := pcv.block_dice().size() if pcv.block_mode() else pcv.choice.option_count()
+	var count := pcv.choice.option_count()
 	for i in count:
 		var net := pcv.net_rect(i)
 		for face in 6:
@@ -93,8 +91,6 @@ func _shows(mode: String, count: int) -> bool:
 		return false
 	if (game.get("camera_rig") as CameraRig).is_animating:
 		return false
-	if mode == PackChoiceView.MODE_BLOCK:
-		return pcv.block_dice().size() == count
 	return pcv.choice.option_count() == count and pcv.choosing()
 
 func _closed() -> bool:
@@ -127,10 +123,7 @@ func _steps() -> Array:
 			pcv._on_slot_hover(1, false)
 			pcv.confirmed.emit([]),
 			_closed],
-		["8_block", func() -> void: game.call("_open_block_view", 0),
-			func() -> bool: return _shows(PackChoiceView.MODE_BLOCK, 6)],
 		["9_werkstatt_ruhe", func() -> void:
-			game.call("_close_block_view_hard")
 			game.call("_zoom_to_mode", CameraRig.Mode.WORKSHOP, true),
 			func() -> bool:
 				var cam: CameraRig = game.get("camera_rig")
@@ -139,7 +132,7 @@ func _steps() -> Array:
 
 ## Das Maß des INFO-SCHIRMS der Werkstatt (Display- und Bildschirm-px).
 func _measure_info() -> void:
-	var info: Rect2 = game.get("_info_rect")
+	var info: Rect2 = (game.get("table_screen") as TableScreen).press_bench.get_global_rect()
 	var ratio := _screen_px(info.get_center(), 100.0) / 100.0
 	print("MASS info: %s (%.1f × %.1f display-px = %.1f × %.1f bildschirm-px)" % [info,
 		info.size.x, info.size.y, info.size.x * ratio, info.size.y * ratio])
@@ -170,7 +163,7 @@ func _process(_delta: float) -> bool:
 	if ready_at >= 0 and wait - ready_at >= SETTLE:
 		_measure(name)
 		_measure_info()
-		if _pcv().mode() == PackChoiceView.MODE_DICE or _pcv().mode() == PackChoiceView.MODE_BLOCK:
+		if _pcv().mode() == PackChoiceView.MODE_DICE:
 			_occlusion(name)
 		_shot(name)
 		step += 1

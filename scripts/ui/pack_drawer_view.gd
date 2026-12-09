@@ -39,14 +39,8 @@ const COLORS := {
 ## Faktor-Zellen (Boss-Stempel, verdichtete Zellen) tragen LILA.
 const MULTIPLIER_TINT := Color("#9a4dff")
 
-## Die verdichtete Karte: ein kühles Stahlblau - sie gehören keiner
-## Sorte, denn ihr Inhalt kommt aus mehreren.
-const BLANK_TINT := Color("#5fa8c8")
-
-## Die Farbe einer Kassette - die Sortenfarbe, die Verdichtete stahlblau.
-static func tint_of(shelf: String, blank := false) -> Color:
-	if blank:
-		return BLANK_TINT
+## Die Farbe einer Kassette: die Sortenfarbe.
+static func tint_of(shelf: String) -> Color:
 	return COLORS.get(shelf, GOLD)
 
 ## Die Farbe eines PAKETS (CardPack-Sorte): die Sortenfarbe seiner Karten.
@@ -72,14 +66,11 @@ static func dice_pack_tint(dice_pack_sort: String) -> Color:
 static func pack_tint(pack: Pack) -> Color:
 	if pack == null:
 		return GOLD
-	return tint_of(Pack.shelf_of(pack), pack.is_compressed())
+	return tint_of(Pack.shelf_of(pack))
 
-## ... nach Größe getönt (DataCellView.tier_shade); Stahlblau kennt keine
-## Stufe - seine Karten sind GRÖSSENLOS, und die Entsättigung wüsche ihren Ton zu Grau.
-static func card_shade(shelf: String, tier: int, blank := false) -> Color:
-	if blank:
-		return BLANK_TINT
-	return DataCellView.tier_shade(tint_of(shelf, blank), tier)
+## ... nach Größe getönt (DataCellView.tier_shade).
+static func card_shade(shelf: String, tier: int) -> Color:
+	return DataCellView.tier_shade(tint_of(shelf), tier)
 
 ## Der EINE Anzeige-Maßstab einer Kassette - ÜBERALL.
 const CASSETTE_SCALE := 3.2

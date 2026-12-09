@@ -33,8 +33,8 @@ var _leds: Array[StandardMaterial3D] = []
 var _boxes: Array = []
 var _host: Node3D
 
-## Baut die Sitze aus den Teilen der PackChoiceView (Display-Pixel, parts_px; Würfel und
-## Block) - nur ein Wechsel baut neu. Karten bauen nichts.
+## Baut die Sitze aus den Teilen der PackChoiceView (Display-Pixel, parts_px; Würfel) - nur
+## ein Wechsel baut neu. Karten bauen nichts.
 func setup(parts: Dictionary, to_world: Callable) -> void:
 	var key := [parts]
 	if key == _layout_key and _shell != null and is_instance_valid(_shell):
@@ -52,7 +52,7 @@ func setup(parts: Dictionary, to_world: Callable) -> void:
 	_leds.clear()
 	_boxes.clear()
 	var mode := String(parts.get("mode", ""))
-	if mode != PackChoiceView.MODE_DICE and mode != PackChoiceView.MODE_BLOCK:
+	if mode != PackChoiceView.MODE_DICE:
 		return
 	var i := 0
 	while parts.has("seat%d" % i):

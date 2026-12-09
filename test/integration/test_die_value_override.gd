@@ -36,16 +36,6 @@ func _top_label(slot: int) -> Label3D:
 			return display.labels[axis]
 	return null
 
-func test_the_green_is_the_same_hue_the_workbench_uses() -> void:
-	# "Grün heißt vorläufig" ist überall dieselbe LESART. Auf der hellen Netz-Zelle
-	# trägt die Ziffer dafür einen DUNKLEN Umriß (Spieler-Meldung 2026-10-24).
-	var die_green := DieFaceDisplay.PREVIEW_NUMBER_COLOR
-	assert_almost_eq(PressNetView.PREVIEW_UP.h, die_green.h, 0.03,
-		"derselbe Farbton - grün heißt weiter vorläufig")
-	assert_almost_eq(PressNetView.PREVIEW_UP_RIM.h, die_green.h, 0.03, "der Umriß ebenso")
-	assert_lt(PressNetView.PREVIEW_UP_RIM.v, 0.3, "und dunkel, sonst trägt er nicht auf Weiß")
-	assert_lt(PressNetView.PREVIEW_DOWN_RIM.v, 0.3, "das Sinken-Rot ebenso")
-
 func test_override_writes_the_top_face_in_green() -> void:
 	dice.set_value_overrides({0: 6})
 	assert_eq(_top_label(0).text, "6")

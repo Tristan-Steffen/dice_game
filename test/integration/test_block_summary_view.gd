@@ -76,7 +76,7 @@ func test_pick_and_candidate_share_a_row() -> void:
 	assert_eq(view.delta_text(9), "+1")
 	assert_eq(view.tiles()[0]["value"], str(BlockCardView.eye_total(shown)))
 
-## Ohne Wahl ändert ein Kandidat nichts am Block: die Fußzeile bittet um die Wahl.
+## Ohne Wahl ändert ein Kandidat nichts am Block.
 func test_a_candidate_without_a_pick_changes_nothing() -> void:
 	var view := BlockSummaryView.new()
 	add_child_autofree(view)
@@ -86,7 +86,7 @@ func test_a_candidate_without_a_pick_changes_nothing() -> void:
 	assert_false(view.comparing())
 	assert_eq(view.shown_dice().size(), dice.size(), "kein siebter Würfel")
 	assert_eq(view.tiles()[0]["value"], str(BlockCardView.eye_total(dice)))
-	assert_eq(view.foot_text(), BlockSummaryView.PICK_HINT)
+	assert_eq(view.foot_text(), BlockCardView.trait_line(dice))
 	view.show_block(dice, -1, -1, null, 2)
 	assert_eq(view.hovered_row(), 2)
 	assert_eq(view.foot_text(), BlockCardView.trait_line(dice))

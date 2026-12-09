@@ -14,14 +14,13 @@ from collections import Counter, defaultdict
 
 MIN_N = 15  # darunter gilt eine Zahl als unzuverlässig
 KIND_ORDER = ["charm", "soul", "module", "clause", "card", "card_pack", "dice_pack",
-              "module_pack", "secret", "boss_soul", "deal_tier", "forced_die", "press", "drum_slot"]
+              "module_pack", "secret", "boss_soul", "deal_tier", "forced_die", "press"]
 KIND_TITLES = {
     "charm": "Charms", "soul": "Souls (dice-pack options)", "module": "Modules",
     "clause": "Deal clauses", "card": "Cards (by type:size)", "card_pack": "Card packs",
     "dice_pack": "Dice packs", "module_pack": "Module packs", "secret": "Black market offers",
     "boss_soul": "Boss-deal souls", "deal_tier": "Deal tier (0 Standard, 1 Risk, 2 Gag, 3 Boss)",
     "forced_die": "Forced dice (soul)", "press": "Workshop presses (cards per press)",
-    "drum_slot": "Drum slots bought",
 }
 SHARE_KINDS = {"charm", "module", "soul"}  # Arten, die in score_share eine Quelle haben
 LANDMARKS = [(3, 6), (6, 12)]  # (bis Runde L genommen, überlebt bis Runde C)
@@ -246,9 +245,9 @@ def lists_block(rows_by_kind):
             elif r["offers"] > 0 and r["takes"] == 0:
                 untaken.append(f"{label} ({r['offers']}×)")
             if r["diff"] is not None and min(r["n_with"], r["n_without"]) >= MIN_N \
-                    and kind not in ("deal_tier", "press", "drum_slot"):
+                    and kind not in ("deal_tier", "press"):
                 ranked.append((r["diff"], label, r["n_with"], r["n_without"], r["sig"]))
-            if r["s12_w"] is not None and r["s12_wo"] is not None                     and min(r["s12_nw"], r["s12_nwo"]) >= MIN_N                     and kind not in ("deal_tier", "press", "drum_slot"):
+            if r["s12_w"] is not None and r["s12_wo"] is not None                     and min(r["s12_nw"], r["s12_nwo"]) >= MIN_N                     and kind not in ("deal_tier", "press"):
                 landmark.append((r["s12_w"] - r["s12_wo"], label, r["s12_nw"], r["s12_nwo"]))
     ranked.sort(reverse=True)
     landmark.sort(reverse=True)

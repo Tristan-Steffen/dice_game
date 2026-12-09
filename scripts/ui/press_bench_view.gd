@@ -1,0 +1,1019 @@
+class_name PressBenchView
+extends Control
+## Die PRÄGEBANK (Plan docs/plan_karten_stempel.md, Abschnitte 6 und 9): rechts am Vorrat die
+## sechs Buchten des gewählten Blocks (3 × 2) - darin liegen die AUFGEKLAPPTEN Würfel
+## (DieBloom, Plan docs/plan_wuerfel_abwicklung.md) -, darunter EIN Streifen mit der Walze
+## (drei Scheiben samt Schalter), der Ziffern-Matrix und den Tasten PRÄGEN und ORIGINAL/ERGEBNIS.
+## Zustand, Layout und 2D-Zeichnung des Streifens; Körper faßt sie keine an: sie MELDET Rechtecke
+## und bay_state(i), gebucht wird in scene_root (press_requested → GameRun.press_cards → play_steps).
+## Alle Rechtecke in Display-Pixeln.
+
+signal plan_changed
+signal press_requested
+signal card_returned(uid: int)
+signal slice_activated(slice: int)
+signal toggle_changed(on: bool)
+## Ein Schlag der Zeremonie trifft Seite face des Sitzes slot.
+signal struck(slot: int, face: int)
+
+const BLOCK := 6
+## Maße in Einheiten u (im Spiel u = 5,042 Display-px bei 1280 × 720).
+const SIDE_GAP_UNITS := 4.0
+const FRAME_UNITS := 1.2
+const BAY_GAP_UNITS := 1.2
+const BAY_PAD_UNITS := 1.6
+## Die Hinweis-Zeile unter den Netzen: ein schmales Band, die Bank bleibt so hoch wie der Vorrat.
+const HINT_UNITS := 5.0
+const STRIP_GAP_UNITS := 4.0
+const STRIP_UNITS := 42.0
+const SLICE_PAD_UNITS := 1.6
+const SWITCH_UNITS := 9.0
+const SWITCH_GAP_UNITS := 1.6
+const PART_GAP_UNITS := 4.0
+const KEYS_UNITS := 68.0
+const KEY_GAP_UNITS := 2.4
+const PRESS_SHARE := 0.62
+## Liegende Karte 1,62 × 1,08.
+const CARD_ASPECT := 1.5
+
+const WELL := Color(0.08, 0.09, 0.13)
+const BAY_RIM := Color(0.2, 0.25, 0.32)
+const RIM := Color(0.3, 0.75, 0.9, 0.5)
+const DRUM_FILL := Color(0.03, 0.03, 0.05)
+const DRUM_RIM := Color(0.35, 0.38, 0.45)
+const SWITCH_FILL := Color(0.06, 0.07, 0.1)
+const INK := Color(0.89, 0.9, 0.96)
+const MUTED := Color(0.55, 0.58, 0.7)
+const GOLD := Color(1.0, 0.72, 0.15)
+const TOGGLE_ON := Color(0.3, 0.85, 0.95)
+const GHOST_RIM := Color("#ffcc00")
+const HOVER_RIM := Color("#fff2b3")
+const INVALID_RIM := Color("#ff4d4d")
+const FLASH := Color(1.0, 0.97, 0.8)
+const HINT_FILL := Color(0.03, 0.035, 0.05)
+## Der Geist auf den getroffenen Zellen: Füllung in der Farbe der Scheibe.
+const GHOST_FILL_ALPHA := 0.26
+
+const EMPTY_TEXT := "—"
+const PLACE_TEXT := "Klick auf ein Netz"
+const PRECISE_TEXT := "GENAU · Würfel %d"
+const READY_TEXT := "GENAU"
+const BLIND_TEXT := "BLIND · %d×"
+const PRESS_TEXT := "PRÄGEN"
+const PRESS_READY := "%d %s · Block %d"
+const RUNNING_TEXT := "PRÄGT %d / %d"
+const SKIP_TEXT := "Klick springt ans Ende"
+const RESULT_TEXT := "+  ERGEBNIS"
+const ORIGINAL_TEXT := "+  ORIGINAL"
+const STEP_CARD := "Karte aus dem Magazin wählen"
+const STEP_PLACE := "Klick auf ein Netz · Rad dreht"
+const STEP_READY := "Bereit – PRÄGEN drücken"
+const ERROR_TEXTS := {
+	"row": "Erst einen Block wählen",
+	"empty": "Erst eine Karte auf die Walze legen",
+	"too_many": "Höchstens drei Karten",
+	"slice": "Scheibe ungültig",
+	"duplicate": "Karte liegt doppelt",
+	"unknown_card": "Karte nicht mehr im Magazin",
+	"no_charges": "Karte ohne Ladung",
+	"mode": "Weg unbekannt",
+	"blind_forbidden": "Sonderkarten nur genau",
+	"blueprint_nothing": "Blaupause braucht eine Karte davor",
+	"no_stamp": "Karte ohne Stempel",
+	"die": "Stempel auf ein Netz heften",
+	"placement": "Lage ungültig – drehen oder versetzen",
+	"banned": "Werkstattsperre",
+	"spent": "Prägung dieser Runde verbraucht",
+}
+
+## Zeremonie: genaue Schläge schnell, blinde im Takt - 27 bleiben unter ~6 s.
+const PRECISE_STEP := 0.22
+const BLIND_STEP_MAX := 0.3
+const BLIND_BUDGET := 5.0
+const LINGER := 0.3
+const FLASH_TIME := 0.35
+
+var run: GameRun
+var _layout: Dictionary = {}
+var _origin := Vector2.ZERO
+var _row := -1
+var _slices: Array[Dictionary] = [{}, {}, {}]
+var _active := -1
+var _hover_die := -1
+var _hover_face := -1
+var _result := false
+var _shown: Array = []
+var _changed: Dictionary = {}
+var _matrix: BlockSummaryView
+var _before: Array = []
+var _press_stamps: Dictionary = {}
+var _press_terms: Dictionary = {}
+var _cer: Dictionary = {}
+var _flash: Dictionary = {}
+var _hint := ""
+
+func _init() -> void:
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	_matrix = BlockSummaryView.new()
+	_matrix.name = "Matrix"
+	add_child(_matrix)
+	mouse_exited.connect(func() -> void: hover_cell(-1, -1))
+	set_process(false)
+
+# --- LAYOUT (rein gerechnet) --------------------------------------------------------------
+
+## Die ganze Bank aus dem Vorrats-Rechteck: Bank rechts am Vorrat (eine Fuge, oben bündig,
+## genau so hoch), darunter der Streifen von der Vorrats- bis zur Bank-Kante. Die Netz-Zelle
+## ist die übergebene Würfelkante (edge, ohne Fuge - die Platten des aufgeklappten Würfels);
+## edge <= 0 = aus der Höhe gerechnet. Paßt das Kreuz samt Hinweis-Zeile nicht, zieht die
+## Zeile in den Streifen und der Bucht-Rand schrumpft, nie die Zelle. width <= 0 = so schmal
+## wie die Buchten.
+static func layout(pool: Rect2, u: float, width := 0.0, edge := 0.0) -> Dictionary:
+	var frame := u * FRAME_UNITS
+	var bay_gap := u * BAY_GAP_UNITS
+	var pad := u * BAY_PAD_UNITS
+	var hint_h := u * HINT_UNITS
+	var with_hint := maxf((pool.size.y - frame * 2.0 - bay_gap * 2.0 - hint_h) * 0.5, 1.0)
+	var without := maxf((pool.size.y - frame * 2.0 - bay_gap) * 0.5, 1.0)
+	var cell := edge
+	if cell <= 0.0:
+		cell = maxf((with_hint - pad * 2.0) / float(DieNet.ROWS), 1.0)
+		if width > 0.0:
+			cell = minf(cell, maxf(((width - frame * 2.0 - bay_gap * 2.0) / 3.0 - pad * 2.0)
+				/ float(DieNet.COLUMNS), 1.0))
+	var hint_in_strip := cell * float(DieNet.ROWS) + pad * 2.0 > with_hint + 0.01
+	var bay_h := without if hint_in_strip else with_hint
+	pad = clampf((bay_h - cell * float(DieNet.ROWS)) * 0.5, 0.0, pad)
+	if width <= 0.0:
+		width = (cell * float(DieNet.COLUMNS) + pad * 2.0) * 3.0 + frame * 2.0 + bay_gap * 2.0
+	var bench := Rect2(pool.end.x + u * SIDE_GAP_UNITS, pool.position.y, width, pool.size.y)
+	var bay_w := maxf((width - frame * 2.0 - bay_gap * 2.0) / 3.0, 1.0)
+	var span := Vector2(DieNet.COLUMNS, DieNet.ROWS) * cell
+	var bays: Array[Rect2] = []
+	var nets: Array[Rect2] = []
+	var sockets: Array[Rect2] = []
+	var plates: Array[Rect2] = []
+	for i in BLOCK:
+		var bay := Rect2(bench.position + Vector2(frame + float(i % 3) * (bay_w + bay_gap),
+			frame + floorf(i / 3.0) * (bay_h + bay_gap)), Vector2(bay_w, bay_h))
+		var net := Rect2(bay.position + (bay.size - span) * 0.5, span)
+		bays.append(bay)
+		nets.append(net)
+		sockets.append(Rect2(net.position + Vector2(DieNet.SOUL_CELL) * cell, Vector2.ONE * cell))
+		plates.append(Rect2(net.position + Vector2(2.0 * cell, 0.0), Vector2(2.0 * cell, cell)))
+	var strip_h := u * STRIP_UNITS
+	var strip := Rect2(pool.position.x, pool.end.y + u * STRIP_GAP_UNITS,
+		bench.end.x - pool.position.x, strip_h)
+	var slice_pad := u * SLICE_PAD_UNITS
+	var switch_h := u * SWITCH_UNITS
+	var slice_h := strip_h - frame * 2.0
+	var card_h := maxf(slice_h - slice_pad * 3.0 - switch_h, 1.0)
+	var card_w := card_h * CARD_ASPECT
+	var slice_w := card_w + slice_pad * 2.0
+	var drum := Rect2(strip.position, Vector2(slice_w * float(GameRun.PRESS_SLICES) + frame * 2.0, strip_h))
+	var slices: Array[Rect2] = []
+	var cards: Array[Rect2] = []
+	var switches: Array[Rect2] = []
+	for k in GameRun.PRESS_SLICES:
+		var slice := Rect2(drum.position + Vector2(frame + float(k) * slice_w, frame), Vector2(slice_w, slice_h))
+		var card := Rect2(slice.position + Vector2(slice_pad, slice_pad), Vector2(card_w, card_h))
+		slices.append(slice)
+		cards.append(card)
+		switches.append(Rect2(Vector2(slice.position.x + slice_pad, card.end.y + slice_pad),
+			Vector2(card_w, switch_h)))
+	var part_gap := u * PART_GAP_UNITS
+	var keys := Rect2(Vector2(strip.end.x - u * KEYS_UNITS, strip.position.y), Vector2(u * KEYS_UNITS, strip_h))
+	var matrix := Rect2(Vector2(drum.end.x + part_gap, strip.position.y),
+		Vector2(maxf(keys.position.x - part_gap - drum.end.x - part_gap, 1.0), strip_h))
+	var key_gap := u * KEY_GAP_UNITS
+	var hint := Rect2(bench.position.x + frame, bench.end.y - frame - hint_h, width - frame * 2.0, hint_h)
+	if hint_in_strip:
+		# Die Zeile führt die Matrix-Spalte an.
+		hint = Rect2(matrix.position, Vector2(matrix.size.x, hint_h))
+		matrix = Rect2(matrix.position + Vector2(0.0, hint_h + key_gap),
+			Vector2(matrix.size.x, maxf(matrix.size.y - hint_h - key_gap, 1.0)))
+	var press := Rect2(keys.position, Vector2(keys.size.x, (strip_h - key_gap) * PRESS_SHARE))
+	var toggle := Rect2(Vector2(keys.position.x, press.end.y + key_gap),
+		Vector2(keys.size.x, strip_h - press.size.y - key_gap))
+	return {"bench": bench, "bays": bays, "nets": nets, "beds": nets, "sockets": sockets,
+		"plates": plates, "names": plates, "cell": cell, "hint": hint, "hint_in_strip": hint_in_strip,
+		"strip": strip, "drum": drum, "slices": slices, "cards": cards, "switches": switches,
+		"matrix": matrix, "keys": keys, "press": press, "toggle": toggle,
+		"area": bench.merge(strip)}
+
+## Stellt das Fenster: es deckt Bank ∪ Streifen, Klicks nimmt es nur auf hit_rects().
+func place(pool: Rect2, u: float, width := 0.0, edge := 0.0) -> void:
+	place_layout(layout(pool, u, width, edge))
+
+## Dasselbe mit einer schon gerechneten Kette (WorkshopView.drum_layout["bank"]).
+func place_layout(computed: Dictionary) -> void:
+	if computed.is_empty():
+		return
+	_layout = computed
+	var area: Rect2 = _layout["area"]
+	_origin = area.position
+	position = area.position
+	size = area.size
+	_matrix.position = matrix_rect().position - _origin
+	_matrix.size = matrix_rect().size
+	_refresh()
+
+func part_rect(part: String) -> Rect2:
+	var rect: Variant = _layout.get(part)
+	return rect if rect is Rect2 else Rect2()
+
+func bay_rect(i: int) -> Rect2:
+	return _pick(_layout.get("bays", []), i)
+
+func net_rect(i: int) -> Rect2:
+	return _pick(_layout.get("nets", []), i)
+
+## Das kreuzförmige Kontaktbett einer Bucht (sein Umriß = das Kreuz).
+func bed_rect(i: int) -> Rect2:
+	return _pick(_layout.get("beds", []), i)
+
+## Die Fassung der Seele in der freien Ecke oben links.
+func socket_rect(i: int) -> Rect2:
+	return _pick(_layout.get("sockets", []), i)
+
+## Das Nummern-Schild in der freien Ecke oben rechts.
+func plate_rect(i: int) -> Rect2:
+	return _pick(_layout.get("plates", []), i)
+
+func name_rect(i: int) -> Rect2:
+	return plate_rect(i)
+
+func hint_in_strip() -> bool:
+	return bool(_layout.get("hint_in_strip", false))
+
+## Die Netz-Zelle = eine Würfelkante, ohne Fuge.
+func cell_size() -> float:
+	return float(_layout.get("cell", 0.0))
+
+func net_cell_rect(i: int, face: int) -> Rect2:
+	var net := net_rect(i)
+	return Rect2(net.position + Vector2(DieNet.cell_of(face)) * cell_size(), Vector2.ONE * cell_size())
+
+func slice_rect(k: int) -> Rect2:
+	return _pick(_layout.get("slices", []), k)
+
+func card_rect(k: int) -> Rect2:
+	return _pick(_layout.get("cards", []), k)
+
+func switch_rect(k: int) -> Rect2:
+	return _pick(_layout.get("switches", []), k)
+
+func hint_rect() -> Rect2:
+	return part_rect("hint")
+
+## Die Hinweis-Zeile; scene_root schreibt sie je Bild, nur der Wechsel malt neu.
+func set_hint(text: String) -> void:
+	if text == _hint:
+		return
+	_hint = text
+	queue_redraw()
+
+func hint() -> String:
+	return _hint
+
+## Der nächste Schritt der Bank, wenn der Zeiger nichts Eigenes trifft.
+func next_step_text() -> String:
+	if not _cer.is_empty():
+		return SKIP_TEXT
+	var laid := false
+	for k in _slices.size():
+		laid = laid or not _slices[k].is_empty()
+	if not laid:
+		return STEP_CARD
+	if _active >= 0 and _wants_lay(_active) and not bool(_slices[_active]["pinned"]):
+		return STEP_PLACE
+	if plan_ready():
+		return STEP_READY
+	var err := error_text()
+	return err if err != "" else STEP_PLACE
+
+## Was die Netz-Zelle unter pixel sagt ("" = keine), über den gezeigten Würfel.
+func net_hint_at(pixel: Vector2) -> String:
+	var hit := cell_at(pixel)
+	if hit.is_empty():
+		return ""
+	var slot := int(hit["die"])
+	var def: DieDefinition = _shown[slot] if slot < _shown.size() else null
+	return DieNetView.hint_for(def, int(hit["face"])) if def != null else ""
+
+func matrix_rect() -> Rect2:
+	return part_rect("matrix")
+
+func press_rect() -> Rect2:
+	return part_rect("press")
+
+func toggle_rect() -> Rect2:
+	return part_rect("toggle")
+
+## Was Klick und Zeiger trägt (Display-Pixel): Bank, Walze, Matrix, Tasten.
+func hit_rects() -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	for part: String in ["bench", "drum", "matrix", "keys", "hint"]:
+		if _layout.has(part):
+			out.append(part_rect(part))
+	return out
+
+static func _pick(list: Array, i: int) -> Rect2:
+	return list[i] if i >= 0 and i < list.size() else Rect2()
+
+func _has_point(point: Vector2) -> bool:
+	for rect in hit_rects():
+		if rect.has_point(point + _origin):
+			return true
+	return false
+
+# --- ZUSTAND ------------------------------------------------------------------------------
+
+func set_run(game_run: GameRun) -> void:
+	run = game_run
+	clear()
+
+## Zeigt Block row (-1 = leer). Ein neuer Block löst alle Lagen; die Karten bleiben liegen.
+func show_block(row: int) -> void:
+	if row == _row:
+		_refresh()
+		return
+	_row = row
+	for s in _slices:
+		if not s.is_empty():
+			s["pinned"] = false
+			s["die"] = -1
+			s["face"] = -1
+	_hover_die = -1
+	_hover_face = -1
+	_active = _next_unpinned(-1)
+	_refresh()
+	plan_changed.emit()
+
+func block_row() -> int:
+	return _row
+
+## Hart: Scheiben, Geist, Zeremonie und Umschalter fort.
+func clear() -> void:
+	_slices = [{}, {}, {}]
+	_active = -1
+	_hover_die = -1
+	_hover_face = -1
+	_result = false
+	_cer = {}
+	_flash.clear()
+	_before = []
+	_press_stamps.clear()
+	set_process(false)
+	_refresh()
+
+## Legt die Karte auf die nächste freie Scheibe und macht sie aktiv (-1 = keine frei, sie liegt
+## schon, unbekannt oder ohne Ladung).
+func lay_card(uid: int) -> int:
+	if run == null or not _cer.is_empty():
+		return -1
+	var pack := run.pack_by_uid(uid)
+	if pack == null or pack.charges < 1 or slice_of(uid) >= 0:
+		return -1
+	var k := -1
+	for i in _slices.size():
+		if _slices[i].is_empty():
+			k = i
+			break
+	if k < 0:
+		return -1
+	var stamp := pack.stamp
+	_slices[k] = {"uid": uid, "mode": GameRun.PRESS_PRECISE, "die": -1, "face": -1,
+		"cell": _grip(stamp), "turns": 0, "pinned": false}
+	activate(k)
+	plan_changed.emit()
+	return k
+
+## Nimmt die Karte von der Scheibe (meldet sie zurück ans Magazin).
+func take_card(k: int) -> bool:
+	if k < 0 or k >= _slices.size() or _slices[k].is_empty() or not _cer.is_empty():
+		return false
+	var uid := int(_slices[k]["uid"])
+	_slices[k] = {}
+	if _active == k:
+		_active = _next_unpinned(k)
+	_refresh()
+	card_returned.emit(uid)
+	plan_changed.emit()
+	return true
+
+func slice_of(uid: int) -> int:
+	for k in _slices.size():
+		if not _slices[k].is_empty() and int(_slices[k]["uid"]) == uid:
+			return k
+	return -1
+
+func slice_pack(k: int) -> Pack:
+	if run == null or k < 0 or k >= _slices.size() or _slices[k].is_empty():
+		return null
+	return run.pack_by_uid(int(_slices[k]["uid"]))
+
+## Reine Daten einer Scheibe ({} = leer): uid, mode, die (Sitz im Block), face, cell, turns, pinned.
+func slice_state(k: int) -> Dictionary:
+	return _slices[k].duplicate() if k >= 0 and k < _slices.size() else {}
+
+func active_slice() -> int:
+	return _active
+
+## Macht eine belegte Scheibe aktiv (sie trägt den Geist).
+func activate(k: int) -> void:
+	if k < 0 or k >= _slices.size() or _slices[k].is_empty():
+		return
+	_active = k
+	_refresh()
+	slice_activated.emit(k)
+
+## GENAU oder BLIND; blind nur, wenn die Karte es darf, und blind braucht keine Lage.
+func set_mode(k: int, mode: String) -> bool:
+	var pack := slice_pack(k)
+	if pack == null or not _cer.is_empty():
+		return false
+	if mode == GameRun.PRESS_BLIND and not pack.blind_allowed():
+		return false
+	if mode != GameRun.PRESS_BLIND and mode != GameRun.PRESS_PRECISE:
+		return false
+	_slices[k]["mode"] = mode
+	if mode == GameRun.PRESS_PRECISE and not bool(_slices[k]["pinned"]):
+		_active = k
+	elif _active == k and mode == GameRun.PRESS_BLIND:
+		_active = _next_unpinned(k)
+	_refresh()
+	plan_changed.emit()
+	return true
+
+func slice_ready(k: int) -> bool:
+	var pack := slice_pack(k)
+	if pack == null:
+		return false
+	var s := _slices[k]
+	return not pack.needs_placement() or String(s["mode"]) == GameRun.PRESS_BLIND or bool(s["pinned"])
+
+## Braucht die Scheibe noch eine Lage?
+func _wants_lay(k: int) -> bool:
+	var pack := slice_pack(k)
+	return pack != null and pack.needs_placement() and pack.stamp != null \
+		and String(_slices[k]["mode"]) == GameRun.PRESS_PRECISE
+
+func _next_unpinned(after: int) -> int:
+	for step in range(1, GameRun.PRESS_SLICES + 1):
+		var k := posmod(after + step, GameRun.PRESS_SLICES)
+		if _wants_lay(k) and not bool(_slices[k]["pinned"]):
+			return k
+	return -1
+
+## Die Zelle des Stempels, die unter dem Zeiger liegt: die der Mitte nächste (wie am Boss-Würfel).
+static func _grip(stamp: BossStamp) -> int:
+	if stamp == null or stamp.size() == 0:
+		return 0
+	var offs := stamp.base_offsets()
+	var low := Vector2(1e9, 1e9)
+	var high := Vector2(-1e9, -1e9)
+	for at in offs:
+		low = low.min(Vector2(at))
+		high = high.max(Vector2(at))
+	var mid := (low + high) * 0.5
+	var best := 0
+	for i in offs.size():
+		if Vector2(offs[i]).distance_to(mid) < Vector2(offs[best]).distance_to(mid) - 0.001:
+			best = i
+	return best
+
+func _die_exists(slot: int) -> bool:
+	return run != null and _row >= 0 and slot >= 0 and slot < BLOCK \
+		and _row * BLOCK + slot < run.owned_pool.size()
+
+## Der Zeiger über einer Netz-Zelle (Sitz im Block, Seite; -1 = keine).
+func hover_cell(die_slot: int, face: int) -> void:
+	if not _die_exists(die_slot) or face < 0:
+		die_slot = -1
+		face = -1
+	if die_slot == _hover_die and face == _hover_face:
+		return
+	_hover_die = die_slot
+	_hover_face = face
+	_refresh()
+
+## Dreht den Geist der aktiven Scheibe (dir 1 = im Uhrzeigersinn); eine geheftete an Ort.
+func rotate(dir := 1) -> void:
+	if _active < 0 or not _wants_lay(_active) or not _cer.is_empty():
+		return
+	_slices[_active]["turns"] = posmod(int(_slices[_active]["turns"]) + dir, 4)
+	_refresh()
+	if bool(_slices[_active]["pinned"]):
+		plan_changed.emit()
+
+## Der Geist der aktiven Scheibe: {slice, die, face, cell, turns, faces, valid, hover}; {} = keiner.
+func ghost() -> Dictionary:
+	if _active < 0 or not _wants_lay(_active):
+		return {}
+	var s := _slices[_active]
+	var lay := {}
+	if _hover_die >= 0 and _hover_face >= 0:
+		lay = {"die": _hover_die, "face": _hover_face, "cell": int(s["cell"]), "hover": true}
+	elif bool(s["pinned"]):
+		lay = {"die": int(s["die"]), "face": int(s["face"]), "cell": int(s["cell"]), "hover": false}
+	else:
+		return {}
+	lay["slice"] = _active
+	lay["turns"] = int(s["turns"])
+	var faces := slice_pack(_active).stamp.faces_for(int(lay["face"]), int(lay["cell"]), int(lay["turns"]))
+	lay["faces"] = faces
+	lay["valid"] = not faces.is_empty()
+	return lay
+
+## Heftet den Geist an (nur eine gültige Lage) und gibt die nächste ungeheftete Scheibe frei.
+func pin() -> bool:
+	var g := ghost()
+	if g.is_empty() or not bool(g["hover"]) or not bool(g["valid"]):
+		return false
+	var k := _active
+	_slices[k]["die"] = int(g["die"])
+	_slices[k]["face"] = int(g["face"])
+	_slices[k]["cell"] = int(g["cell"])
+	_slices[k]["pinned"] = true
+	_active = _next_unpinned(k)
+	_refresh()
+	plan_changed.emit()
+	return true
+
+## Der Plan nach Abschnitt 9: je belegter Scheibe {uid, mode, die (Pool-Index), face, cell, turns, slice}.
+func plan() -> Array:
+	var out: Array = []
+	for k in _slices.size():
+		var s := _slices[k]
+		if s.is_empty():
+			continue
+		var blind := String(s["mode"]) == GameRun.PRESS_BLIND
+		var pinned := bool(s["pinned"]) and not blind
+		out.append({"uid": int(s["uid"]), "mode": String(s["mode"]),
+			"die": _row * BLOCK + int(s["die"]) if pinned else -1,
+			"face": int(s["face"]) if pinned else -1,
+			"cell": int(s["cell"]) if pinned else 0,
+			"turns": int(s["turns"]) if pinned else 0, "slice": k})
+	return out
+
+func plan_error() -> String:
+	if run == null:
+		return "row"
+	return run.press_plan_error(plan(), _row)
+
+func error_text() -> String:
+	return String(ERROR_TEXTS.get(plan_error(), ""))
+
+func plan_ready() -> bool:
+	var any := false
+	for k in _slices.size():
+		if _slices[k].is_empty():
+			continue
+		any = true
+		if not slice_ready(k):
+			return false
+	return any and plan_error() == ""
+
+## Text des Schalters unter Scheibe k.
+func switch_text(k: int) -> String:
+	var pack := slice_pack(k)
+	if pack == null:
+		return EMPTY_TEXT
+	var s := _slices[k]
+	if String(s["mode"]) == GameRun.PRESS_BLIND:
+		return BLIND_TEXT % GameRun.blind_count(pack.charges)
+	if not pack.needs_placement():
+		return READY_TEXT
+	if bool(s["pinned"]):
+		return PRECISE_TEXT % (int(s["die"]) + 1)
+	return PLACE_TEXT
+
+# --- UMSCHALTER und ANZEIGE ---------------------------------------------------------------
+
+func set_toggle(on: bool) -> void:
+	if on == _result:
+		return
+	_result = on
+	_refresh()
+	toggle_changed.emit(on)
+
+func showing_result() -> bool:
+	return _result
+
+## Die gezeigten Würfel je Sitz (null = leer): Zeremonie > ERGEBNIS > gebucht.
+func shown_dice() -> Array:
+	return _shown.duplicate()
+
+## Je Sitz die Seiten, die ERGEBNIS gegenüber dem gebuchten Stand ändert.
+func changed_faces(slot: int) -> Array:
+	return _changed.get(slot, [])
+
+func _booked() -> Array:
+	var out: Array = []
+	for slot in BLOCK:
+		out.append(run.owned_pool[_row * BLOCK + slot] if _die_exists(slot) else null)
+	return out
+
+## Die Vorschau samt Geist der aktiven Scheibe; blinde Scheiben ändern nichts.
+func _preview() -> Array:
+	var p := plan()
+	var g := ghost()
+	if not g.is_empty() and bool(g["hover"]) and bool(g["valid"]):
+		for entry: Dictionary in p:
+			if int(entry["slice"]) == _active:
+				entry["die"] = _row * BLOCK + int(g["die"])
+				entry["face"] = int(g["face"])
+				entry["cell"] = int(g["cell"])
+				entry["turns"] = int(g["turns"])
+	var dice: Array = run.press_preview(p, _row)["dice"]
+	var out: Array = []
+	for slot in BLOCK:
+		out.append(dice[slot] if slot < dice.size() else null)
+	return out
+
+static func _differs(a: DieDefinition, b: DieDefinition, face: int) -> bool:
+	return a.faces[face] != b.faces[face] or a.materials[face] != b.materials[face] \
+		or a.levels[face] != b.levels[face] or a.runes[face] != b.runes[face] \
+		or a.second_runes[face] != b.second_runes[face]
+
+static func _signature(def: DieDefinition) -> String:
+	if def == null:
+		return "-"
+	return var_to_str([def.faces, def.materials, def.levels, def.runes, def.second_runes,
+		def.third_runes, def.essence_id])
+
+func _refresh() -> void:
+	_changed.clear()
+	if run == null or _row < 0:
+		_shown = []
+		for slot in BLOCK:
+			_shown.append(null)
+	elif not _cer.is_empty():
+		_shown = (_cer["dice"] as Array).duplicate()
+	elif _result:
+		_shown = _preview()
+		var booked := _booked()
+		for slot in BLOCK:
+			if _shown[slot] == null or booked[slot] == null:
+				continue
+			var faces: Array = []
+			for face in 6:
+				if _differs(_shown[slot], booked[slot], face):
+					faces.append(face)
+			if not faces.is_empty():
+				_changed[slot] = faces
+	else:
+		_shown = _booked()
+	_matrix.show_block(_shown)
+	queue_redraw()
+
+# --- MELDUNG je Bucht --------------------------------------------------------------------
+
+## Was die Platten der Bucht slot zeigen sollen (scene_root schreibt sie): die (Pool-)Nummer,
+## der gezeigte Würfel (Zeremonie > ERGEBNIS > gebucht), geänderte Seiten, der Geist {faces,
+## valid, hover, tint, face}, je angehefteter Scheibe {slice, faces, tint} und die gerade
+## schlagenden Seiten {face: Anteil}. {} ohne Block.
+func bay_state(slot: int) -> Dictionary:
+	if slot < 0 or slot >= BLOCK or _row < 0 or run == null:
+		return {}
+	var out := {"slot": slot, "index": _row * BLOCK + slot, "exists": _die_exists(slot),
+		"die": _shown[slot] if slot < _shown.size() else null,
+		"changed": (_changed.get(slot, []) as Array).duplicate(), "ghost": {}, "pins": [],
+		"flash": {}}
+	if not _cer.is_empty():
+		for key: String in _flash:
+			var parts := key.split(":")
+			if int(parts[0]) == slot:
+				out["flash"][int(parts[1])] = clampf(float(_flash[key]), 0.0, 1.0)
+		return out
+	for k in _slices.size():
+		if _slices[k].is_empty() or not bool(_slices[k]["pinned"]) or not _wants_lay(k) \
+				or int(_slices[k]["die"]) != slot:
+			continue
+		var s := _slices[k]
+		out["pins"].append({"slice": k, "tint": PackDrawerView.pack_tint(slice_pack(k)),
+			"faces": slice_pack(k).stamp.faces_for(int(s["face"]), int(s["cell"]), int(s["turns"]))})
+	var g := ghost()
+	if not g.is_empty() and int(g["die"]) == slot:
+		out["ghost"] = {"faces": g["faces"], "valid": g["valid"], "hover": g["hover"],
+			"face": int(g["face"]), "tint": PackDrawerView.pack_tint(slice_pack(_active))}
+	return out
+
+# --- ZEREMONIE (nur 2D) -------------------------------------------------------------------
+
+## Merkt den Stand vor der Buchung und meldet PRÄGEN; gebucht wird in scene_root.
+func request_press() -> bool:
+	if not plan_ready() or not _cer.is_empty():
+		return false
+	_before = []
+	for def: Variant in _booked():
+		_before.append((def as DieDefinition).instantiate() if def != null else null)
+	_press_stamps.clear()
+	var last: BossStamp = null
+	for k in _slices.size():
+		var pack := slice_pack(k)
+		if pack == null:
+			continue
+		if pack.is_catalyst():
+			last = null
+		elif pack.operator_id == StampNet.OP_BLUEPRINT:
+			_press_stamps[k] = last
+		else:
+			_press_stamps[k] = pack.stamp
+			last = pack.stamp
+	_press_terms = run.card_stamp_terms()
+	press_requested.emit()
+	return true
+
+## Läßt die Stempelungen aus press_cards nacheinander einschlagen; der Lauf ist schon gebucht,
+## die Anzeige hält den alten Stand bis zum Einschlag. done läuft am Ende (auch nach skip).
+func play_steps(steps: Array, done: Callable = Callable()) -> void:
+	var dice: Array = _before
+	if dice.size() != BLOCK:
+		dice = []
+		for def: Variant in _booked():
+			dice.append((def as DieDefinition).instantiate() if def != null else null)
+	var blind := 0
+	for step: Dictionary in steps:
+		if String(step.get("mode", "")) == GameRun.PRESS_BLIND:
+			blind += 1
+	_slices = [{}, {}, {}]
+	_active = -1
+	_hover_die = -1
+	_hover_face = -1
+	_cer = {"steps": steps.duplicate(), "index": 0, "time": 0.0, "next": 0.0, "done": done,
+		"dice": dice, "blind_step": minf(BLIND_STEP_MAX, BLIND_BUDGET / float(maxi(blind, 1)))}
+	_before = []
+	plan_changed.emit()
+	if steps.is_empty():
+		_finish()
+		return
+	set_process(true)
+	_refresh()
+
+func ceremony_running() -> bool:
+	return not _cer.is_empty()
+
+## Wie viele Stempelungen schon eingeschlagen sind / insgesamt.
+func ceremony_progress() -> Vector2i:
+	if _cer.is_empty():
+		return Vector2i.ZERO
+	return Vector2i(int(_cer["index"]), (_cer["steps"] as Array).size())
+
+## Springt ans Ende: der gebuchte Stand steht.
+func skip() -> void:
+	if not _cer.is_empty():
+		_finish()
+
+func _finish() -> void:
+	var done: Callable = _cer.get("done", Callable())
+	_cer = {}
+	_flash.clear()
+	_press_stamps.clear()
+	set_process(false)
+	_refresh()
+	if done.is_valid():
+		done.call()
+
+func _impact(step: Dictionary) -> void:
+	var slot := int(step.get("die", -1)) - _row * BLOCK
+	var dice: Array = _cer["dice"]
+	var stamp: BossStamp = _press_stamps.get(int(step.get("slice", -1)))
+	if slot >= 0 and slot < dice.size() and dice[slot] != null and stamp != null:
+		CardStamping.apply(dice[slot], stamp, int(step["face"]), int(step["cell"]), int(step["turns"]),
+			_press_terms)
+	var hits: Array = step.get("touched", step.get("faces", []))
+	for face in hits:
+		_flash["%d:%d" % [slot, int(face)]] = 1.0
+		struck.emit(slot, int(face))
+	_refresh()
+
+func _process(delta: float) -> void:
+	for key in _flash.keys():
+		_flash[key] = float(_flash[key]) - delta / FLASH_TIME
+		if float(_flash[key]) <= 0.0:
+			_flash.erase(key)
+	if _cer.is_empty():
+		set_process(not _flash.is_empty())
+		return
+	_cer["time"] = float(_cer["time"]) + delta
+	var steps: Array = _cer["steps"]
+	while int(_cer["index"]) < steps.size() and float(_cer["time"]) >= float(_cer["next"]):
+		var step: Dictionary = steps[int(_cer["index"])]
+		_cer["index"] = int(_cer["index"]) + 1
+		var blind := String(step.get("mode", "")) == GameRun.PRESS_BLIND
+		_cer["next"] = float(_cer["next"]) + (float(_cer["blind_step"]) if blind else PRECISE_STEP)
+		_impact(step)
+	if int(_cer["index"]) >= steps.size() and float(_cer["time"]) >= float(_cer["next"]) + LINGER:
+		_finish()
+		return
+	queue_redraw()
+
+## Gesamtdauer einer Zeremonie (für Tests und den Aufrufer).
+static func ceremony_time(steps: Array) -> float:
+	var blind := 0
+	for step: Dictionary in steps:
+		if String(step.get("mode", "")) == GameRun.PRESS_BLIND:
+			blind += 1
+	var beat := minf(BLIND_STEP_MAX, BLIND_BUDGET / float(maxi(blind, 1)))
+	return float(blind) * beat + float(steps.size() - blind) * PRECISE_STEP + LINGER
+
+# --- EINGABE ------------------------------------------------------------------------------
+
+## Die Netz-Zelle unter einem Display-Pixel: {die, face}; {} = keine. Die Zelle ist eine
+## Platte des aufgeklappten Würfels, Zelle an Zelle ohne Fuge.
+func cell_at(pixel: Vector2) -> Dictionary:
+	var cell := cell_size()
+	if cell <= 0.0:
+		return {}
+	for slot in BLOCK:
+		var net := net_rect(slot)
+		if not net.has_point(pixel) or not _die_exists(slot):
+			continue
+		var at := Vector2i(((pixel - net.position) / cell).floor())
+		var face := DieNet.face_at(at)
+		if face >= 0:
+			return {"die": slot, "face": face}
+	return {}
+
+## Was unter einem Display-Pixel liegt: {kind: net/slice/switch/press/toggle, index, face}.
+func hit_at(pixel: Vector2) -> Dictionary:
+	var hit := cell_at(pixel)
+	if not hit.is_empty():
+		return {"kind": "net", "index": int(hit["die"]), "face": int(hit["face"])}
+	for k in GameRun.PRESS_SLICES:
+		if switch_rect(k).has_point(pixel):
+			return {"kind": "switch", "index": k}
+		if slice_rect(k).has_point(pixel):
+			return {"kind": "slice", "index": k}
+	if press_rect().has_point(pixel):
+		return {"kind": "press", "index": 0}
+	if toggle_rect().has_point(pixel):
+		return {"kind": "toggle", "index": 0}
+	return {}
+
+## Ein Linksklick (Display-Pixel): anheften, Scheibe wählen, Schalter, PRÄGEN, Umschalter.
+func click(pixel: Vector2) -> bool:
+	if not _cer.is_empty():
+		skip()
+		return true
+	var hit := hit_at(pixel)
+	match String(hit.get("kind", "")):
+		"net":
+			hover_cell(int(hit["index"]), int(hit["face"]))
+			return pin()
+		"slice":
+			activate(int(hit["index"]))
+			return true
+		"switch":
+			var k := int(hit["index"])
+			var pack := slice_pack(k)
+			if pack == null:
+				return false
+			var blind := String(_slices[k]["mode"]) == GameRun.PRESS_BLIND
+			return set_mode(k, GameRun.PRESS_PRECISE if blind else GameRun.PRESS_BLIND)
+		"press":
+			return request_press()
+		"toggle":
+			set_toggle(not _result)
+			return true
+	return false
+
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion:
+		var hit := cell_at((event as InputEventMouseMotion).position + _origin)
+		hover_cell(int(hit.get("die", -1)), int(hit.get("face", -1)))
+	elif event is InputEventMouseButton:
+		var button := event as InputEventMouseButton
+		if not button.pressed:
+			return
+		var pixel := button.position + _origin
+		match button.button_index:
+			MOUSE_BUTTON_LEFT:
+				if click(pixel):
+					accept_event()
+			MOUSE_BUTTON_RIGHT:
+				# Rechtsklick auf eine Scheibe legt die Karte zurück ins Magazin.
+				var hit := hit_at(pixel)
+				if String(hit.get("kind", "")) in ["slice", "switch"] and take_card(int(hit["index"])):
+					accept_event()
+			MOUSE_BUTTON_WHEEL_UP:
+				rotate(-1)
+				accept_event()
+			MOUSE_BUTTON_WHEEL_DOWN:
+				rotate(1)
+				accept_event()
+
+# --- ZEICHNUNG ----------------------------------------------------------------------------
+
+func _local(rect: Rect2) -> Rect2:
+	return Rect2(rect.position - _origin, rect.size)
+
+func _box(rect: Rect2, fill: Color, border: Color, width: float) -> void:
+	draw_rect(_local(rect), fill)
+	if width > 0.0:
+		draw_rect(_local(rect).grow(-width * 0.5), border, false, width)
+
+func _draw() -> void:
+	if _layout.is_empty():
+		return
+	var font := get_theme_default_font()
+	var line := maxf(1.5, cell_size() * 0.03)
+	# Die Buchten malt niemand: dort steht das Bett (PressBenchBody) mit den Würfeln darauf.
+	_draw_hint(font, line)
+	_box(part_rect("drum"), DRUM_FILL, DRUM_RIM, line * 1.5)
+	_box(matrix_rect(), Color(0.05, 0.06, 0.08), RIM, line)
+	for k in GameRun.PRESS_SLICES:
+		_draw_slice(font, k, line)
+	_draw_keys(font, line)
+
+## Die Zeile schrumpft, bis sie paßt, statt abgeschnitten zu werden.
+func _draw_hint(font: Font, line: float) -> void:
+	var rect := hint_rect()
+	if rect.size.x <= 0.0:
+		return
+	_box(rect, HINT_FILL, BAY_RIM, line)
+	if _hint == "":
+		return
+	var pad := rect.size.y * 0.3
+	var px := maxi(8, int(rect.size.y * 0.52))
+	while px > 8 and font.get_string_size(_hint, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x 			> rect.size.x - pad * 2.0:
+		px -= 1
+	draw_string(font, _local(rect).position + Vector2(pad, rect.size.y * 0.5 + float(px) * 0.35),
+		_hint, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - pad * 2.0, px, INK)
+
+func _draw_slice(font: Font, k: int, line: float) -> void:
+	var card := card_rect(k)
+	var pack := slice_pack(k)
+	var tint := PackDrawerView.pack_tint(pack) if pack != null else MUTED
+	var label_px := maxi(8, int(card.size.y * 0.13))
+	if k == _active and _cer.is_empty():
+		draw_rect(_local(card).grow(line * 3.0), GOLD, false, line * 2.0)
+	_box(card, Color(0.04, 0.04, 0.05), tint if pack != null else Color(tint, 0.3), line * 1.5)
+	draw_string(font, _local(card).position + Vector2(0.0, label_px * 1.2), str(k + 1),
+		HORIZONTAL_ALIGNMENT_RIGHT, card.size.x - card.size.y * 0.08, int(label_px * 1.3), MUTED)
+	if pack != null:
+		var inset := card.size.y * 0.1
+		if pack.stamp != null:
+			var offs := pack.stamp.offsets(int(_slices[k]["turns"]))
+			var side := card.size.y * 0.2
+			for at in offs:
+				var cell := Rect2(_local(card).position + Vector2(inset, inset) + Vector2(at) * side * 1.1,
+					Vector2.ONE * side)
+				draw_rect(cell, Color(tint, 0.85))
+		draw_string(font, _local(card).position + Vector2(inset, card.size.y * 0.72), pack.display_name,
+			HORIZONTAL_ALIGNMENT_LEFT, card.size.x - inset * 2.0, label_px, tint)
+		var dot := card.size.y * 0.06
+		for i in pack.charges_max:
+			var center := _local(card).position + Vector2(inset + dot + float(i) * dot * 3.0,
+				card.size.y - inset - dot)
+			if i < pack.charges:
+				draw_circle(center, dot, tint)
+			else:
+				draw_arc(center, dot, 0.0, TAU, 16, tint, maxf(1.0, dot * 0.35))
+	var switch := switch_rect(k)
+	var color := MUTED
+	if pack != null:
+		color = GOLD if (k == _active and not slice_ready(k)) else tint
+	_box(switch, SWITCH_FILL, color, line)
+	var px := _fit(font, switch_text(k), switch.size.x * 0.92, maxi(8, int(switch.size.y * 0.38)))
+	draw_string(font, _local(switch).position + Vector2(0.0, switch.size.y * 0.5 + float(px) * 0.35),
+		switch_text(k), HORIZONTAL_ALIGNMENT_CENTER, switch.size.x, px, color)
+
+func _draw_keys(font: Font, line: float) -> void:
+	var press := press_rect()
+	var ready := plan_ready()
+	var title := PRESS_TEXT
+	var sub := error_text()
+	if not _cer.is_empty():
+		var at := ceremony_progress()
+		title = RUNNING_TEXT % [at.x, at.y]
+		sub = SKIP_TEXT
+	elif ready:
+		var count := 0
+		for s in _slices:
+			count += 0 if s.is_empty() else 1
+		sub = PRESS_READY % [count, "Karte" if count == 1 else "Karten", _row + 1]
+	var accent := GOLD if ready or not _cer.is_empty() else MUTED
+	_box(press, Color(0.1, 0.08, 0.02) if ready else Color(0.06, 0.06, 0.07), accent, line * 2.0)
+	var title_px := _fit(font, title, press.size.x * 0.9, maxi(10, int(press.size.y * 0.36)))
+	draw_string(font, _local(press).position + Vector2(0.0, press.size.y * 0.48), title,
+		HORIZONTAL_ALIGNMENT_CENTER, press.size.x, title_px, accent)
+	var sub_px := _fit(font, sub, press.size.x * 0.9, maxi(8, int(press.size.y * 0.17)))
+	draw_string(font, _local(press).position + Vector2(0.0, press.size.y * 0.8), sub,
+		HORIZONTAL_ALIGNMENT_CENTER, press.size.x, sub_px, INK if ready else MUTED)
+	var toggle := toggle_rect()
+	var tone := TOGGLE_ON if _result else MUTED
+	_box(toggle, Color(0.04, 0.09, 0.11) if _result else Color(0.05, 0.06, 0.08), tone, line)
+	var text := RESULT_TEXT if _result else ORIGINAL_TEXT
+	var px := _fit(font, text, toggle.size.x * 0.9, maxi(8, int(toggle.size.y * 0.34)))
+	draw_string(font, _local(toggle).position + Vector2(0.0, toggle.size.y * 0.5 + float(px) * 0.35), text,
+		HORIZONTAL_ALIGNMENT_CENTER, toggle.size.x, px, tone)
+
+## Größter Grad bis start, bei dem text in width paßt.
+static func _fit(font: Font, text: String, width: float, start: int) -> int:
+	var px := start
+	while px > 8 and font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > width:
+		px -= 1
+	return px

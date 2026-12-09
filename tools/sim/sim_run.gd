@@ -515,8 +515,6 @@ func _card_id(pack: Pack) -> String:
 		return "catalyst:" + pack.catalyst_id
 	if pack.operator_id != "":
 		return "operator:" + pack.operator_id
-	if pack.is_compressed():
-		return "compressed"
 	if pack.fixed_engraving != null:
 		return "special:" + pack.fixed_engraving.id
 	return "%s:t%d" % [pack.type, pack.tier]
@@ -565,22 +563,14 @@ func _secret_id(offer: Dictionary) -> String:
 # --- Werkstatt -------------------------------------------------------------------
 
 func _workshop() -> bool:
-	var guard := 0
-	while bot.workshop_buy_slot(self):
-		guard += 1
-		if guard > GameRun.SERIES_SLOT_CAP or not run.buy_drum_slot():
-			_fail("Scheiben-Kauf verweigert")
-			return false
-		_take("drum_slot", str(run.drum_slots))
 	var press: Dictionary = bot.workshop_press(self)
 	if press.is_empty():
 		return true
-	var uids: Array[int] = []
-	uids.assign(press["uids"])
-	if not run.series_press_allowed(uids):
+	var plan: Array = press["plan"]
+	var row := int(press["row"])
+	if run.press_plan_error(plan, row) != "":
 		return true  # Prägung verbraucht bzw. gesperrt: der Bot fragt, das Spiel verweigert
-	var die := run.owned_pool[int(press["die"])]
-	if run.apply_series(uids, die).is_empty():
-		return true  # nur Katalysatoren: prägt nicht
-	_take("press", str(uids.size()))
+	if run.press_cards(plan, row).is_empty():
+		return true
+	_take("press", str(plan.size()))
 	return true

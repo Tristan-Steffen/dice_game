@@ -185,51 +185,59 @@ func test_the_clamp_chance_stacks_and_caps():
 	var four := _ids([Charm.CLAMP, Charm.CLAMP, Charm.CLAMP, Charm.CLAMP])
 	assert_almost_eq(CharmEffects.pack_survive_chance(four), CharmEffects.CLAMP_SURVIVE_CAP, 0.0001)
 
-## Sucht einen Seed mit dem gewünschten Ausgang - der Überlebens-Wurf liegt in der
-## Serie, also liest man ihn nur an einem echten Griff ab.
+## Eine Karte mit genau EINER Ladung, damit die Prägung sie leert.
+static func _last_charge(target: GameRun) -> Pack:
+	var pack := target.grant_pack(Pack.material_pack())
+	pack.charges = 1
+	pack.charges_max = 1
+	return pack
+
+static func _plan(target: GameRun) -> Array:
+	var plan: Array = []
+	for pack in target.owned_packs:
+		plan.append({"uid": pack.pack_uid, "mode": GameRun.PRESS_PRECISE, "die": 0,
+			"face": 0, "cell": 0, "turns": 0})
+	return plan
+
+## Sucht einen Seed mit dem gewünschten Ausgang des Überlebens-Wurfs.
 func _press_seed(keeps: bool) -> RandomNumberGenerator:
 	for seed_value in 200:
 		var probe := GameRun.new_run()
 		probe.owned_charms.append(Charm.bench_clamp())
-		var pack := probe.grant_pack(Pack.material_pack())
-		var result := probe.apply_series([pack.pack_uid] as Array[int],
-			probe.owned_pool[0], _rng(seed_value))
-		if (int(result.get("kept", 0)) > 0) == keeps:
+		_last_charge(probe)
+		var result := probe.press_cards(_plan(probe), 0, _rng(seed_value))
+		if not (result.get("kept", []) as Array).is_empty() == keeps:
 			return _rng(seed_value)
 	return _rng(0)
 
 func _press(rng: RandomNumberGenerator) -> Dictionary:
-	var uids: Array[int] = []
-	for pack in run.owned_packs:
-		uids.append(pack.pack_uid)
-	return run.apply_series(uids, run.owned_pool[0], rng)
+	return run.press_cards(_plan(run), 0, rng)
 
 func test_a_surviving_cell_stays_in_the_shelf_and_still_pays():
 	run.owned_charms.append(Charm.bench_clamp())
-	run.grant_pack(Pack.material_pack())
+	_last_charge(run)
 	var result := _press(_press_seed(true))
-	assert_false(SeriesResolver.is_empty(result["projection"]),
-		"die volle Projektion fällt trotzdem")
-	assert_eq(int(result.get("kept", 0)), 1)
+	assert_false((result["steps"] as Array).is_empty(), "die Prägung fällt trotzdem")
+	assert_eq((result["kept"] as Array).size(), 1)
 	assert_eq(run.owned_packs.size(), 1, "die Zelle liegt wieder im Regal")
 
 func test_a_burnt_cell_is_gone():
 	run.owned_charms.append(Charm.bench_clamp())
-	run.grant_pack(Pack.material_pack())
+	_last_charge(run)
 	var result := _press(_press_seed(false))
-	assert_false(SeriesResolver.is_empty(result["projection"]))
-	assert_eq(int(result.get("kept", 0)), 0)
+	assert_false((result["steps"] as Array).is_empty())
+	assert_eq((result["kept"] as Array).size(), 0)
 	assert_eq(run.owned_packs.size(), 0)
 
 func test_without_the_clamp_every_cell_burns():
-	run.grant_pack(Pack.material_pack())
+	_last_charge(run)
 	var result := _press(_press_seed(true))
-	assert_eq(int(result.get("kept", 0)), 0, "ohne Zwinge überlebt nichts")
+	assert_eq((result["kept"] as Array).size(), 0, "ohne Zwinge überlebt nichts")
 	assert_eq(run.owned_packs.size(), 0)
 
 func test_a_survivor_can_be_used_again():
 	run.owned_charms.append(Charm.bench_clamp())
-	run.grant_pack(Pack.material_pack())
+	_last_charge(run)
 	_press(_press_seed(true))
 	assert_eq(run.owned_packs.size(), 1)
 	run.apply_round_start_charms()

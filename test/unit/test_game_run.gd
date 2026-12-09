@@ -298,12 +298,12 @@ func test_purchase_pack_deducts_and_stores_sealed():
 	assert_signal_emitted(run, "packs_changed")
 
 func test_a_pack_leaves_the_stock_only_through_the_press():
-	# Es gibt keinen zweiten Weg mehr, ein Paket zu öffnen - die Serie ist es.
+	# Blind entlädt alle Ladungen - danach ist die Karte fort.
 	run.purchase_pack(Pack.number_pack(), 0)
 	assert_eq(run.owned_packs.size(), 1)
-	var uids: Array[int] = [run.owned_packs[0].pack_uid]
-	run.apply_series(uids, run.owned_pool[0], _seeded(4))
-	assert_eq(run.owned_packs.size(), 0, "die Pressung verbraucht es")
+	run.press_cards([{"uid": run.owned_packs[0].pack_uid, "mode": GameRun.PRESS_BLIND}], 0,
+		_seeded(4))
+	assert_eq(run.owned_packs.size(), 0, "die Prägung verbraucht sie")
 
 # --- Das Magazin: uid, Ordnung, Deckel -------------------------------------------
 
@@ -361,10 +361,9 @@ func test_a_delivery_lands_among_its_own_type():
 
 func _material_card(material_id: String) -> Pack:
 	var pack := Pack.material_pack()
-	var net := StampNet.empty_net()
-	net[0] = StampNet.material_cell(material_id)
-	net[3] = StampNet.material_cell(material_id)
-	pack.stamp_net = net
+	var cells: Array[Dictionary] = [StampNet.material_cell(material_id),
+		StampNet.material_cell(material_id)]
+	pack.stamp = BossStamp.make(BossStamp.PAAR, cells)
 	return pack
 
 # --- Das SORTEN-MODELL des Magazins (Welle 29) -------------------------------------
@@ -1099,6 +1098,9 @@ func test_offers_never_repeat_a_clause_taken_this_block():
 	var seen: Array[String] = []
 	for i in DealClause.ids_for(DealClause.Tier.ONE).size() / 3:
 		run.roll_route_offers()
+		# Das Werbegeschenk streicht den Malus: neu auslegen.
+		while (run.route_offers[0][GameRun.CARD_MALUS] as Array).is_empty():
+			run.roll_route_offers()
 		var card: Dictionary = run.route_offers[0]
 		var offer := String(card[GameRun.CARD_MALUS][0])
 		assert_false(seen.has(offer), "%s wurde zweimal angeboten" % offer)
@@ -1634,23 +1636,6 @@ func test_the_odds_bonus_spares_unique_goods():
 	run.resolve_side_bets({"cleared": true, "stages_cleared": bet.target})
 	assert_eq(run.owned_packs.size(), 1, "ein Sonderposten bleibt einer")
 
-# --- Die SERIENLÄNGE: fester Sockel und gekaufte Scheiben -------------------------
-
-## Die Serienlänge hängt an keiner Stufe: ZWEI Scheiben ab Runde 1, mehr nur gekauft
-## (Spieler-Entscheid 2026-11-23).
-func test_the_series_length_does_not_follow_the_tier():
-	for tier: int in range(1, GameRun.TIER_MAX + 1):
-		run.luck = (tier - 1) * GameRun.LUCK_PER_TIER
-		assert_eq(run.series_slots(), GameRun.START_DRUM_SLOTS, "Stufe %d" % tier)
-
-## Der DECKEL sind die sechs Scheiben der Walze (Layout E, 2026-11-25).
-func test_more_than_six_slots_never_exist():
-	run.owned_charms.append(Charm.shyster())
-	run.drum_slots = 9
-	assert_eq(GameRun.SERIES_SLOT_CAP, 6, "sechs Scheiben hat die Walze")
-	assert_eq(run.series_slots(), 6)
-	assert_eq(run.drum_slot_price(), -1)
-
 ## Die Presse steht im LADEN der Runde - eine ROUND-Klausel muss dort noch leben,
 ## sonst wären die Serien-Klauseln tote Buchstaben.
 func test_a_round_clause_still_reaches_the_shop_of_its_round():
@@ -1697,11 +1682,6 @@ func test_die_payout_waits_in_the_tray():
 	assert_eq(run.pending_dice.size(), 1, "der Würfel wartet im Ausgabefach")
 	assert_same(bet.awarded_die, run.pending_dice[0])
 	assert_eq(run.owned_pool, pool_before, "der Vorrat bleibt unberührt")
-
-func test_a_plain_catalyst_alone_still_does_nothing():
-	var uid := run.grant_pack(Pack.catalyst(Pack.CATALYST_GROUND)).pack_uid
-	var uids: Array[int] = [uid]
-	assert_true(run.apply_series(uids, run.owned_pool[0], _seeded(4)).is_empty())
 
 func _seeded(value: int) -> RandomNumberGenerator:
 	var rng := RandomNumberGenerator.new()

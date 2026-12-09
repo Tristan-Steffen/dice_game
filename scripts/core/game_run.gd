@@ -603,77 +603,15 @@ func boss_has_undoped_material() -> bool:
 ## etwas zu buchen: {valid, faces (getroffene Seiten je Zelle), after: [{value, material,
 ## doped, rune}], fizzled: [{cell, face, reason}]}.
 func stamp_preview(index: int, face: int, cell: int, turns: int) -> Dictionary:
-	var stamp := _offer_stamp(index)
-	var faces: Array[int] = []
-	if stamp != null:
-		faces = stamp.faces_for(face, cell, turns)
 	var die := boss_die.instantiate()
-	var fizzled: Array[Dictionary] = []
-	var targets := _stamp_targets(stamp, face, cell, turns)
-	if not faces.is_empty():
-		fizzled = _apply_stamp(die, stamp, faces, targets)
-	return {"valid": not faces.is_empty(), "faces": faces, "after": _face_states(die),
-		"fizzled": fizzled, "targets": targets}
-
-## Je Zelle die Seite, auf die ihr Pfeil zeigt (-1 = kein Pfeil); leer ohne gültige Lage.
-func _stamp_targets(stamp: BossStamp, face: int, cell: int, turns: int) -> Array[int]:
-	var out: Array[int] = []
-	if stamp == null or stamp.faces_for(face, cell, turns).is_empty():
-		return out
-	for i in stamp.size():
-		out.append(stamp.pointer_target(face, cell, turns, i))
-	return out
+	var result := CardStamping.apply(die, _offer_stamp(index), face, cell, turns)
+	return {"valid": result["valid"], "faces": result["faces"], "after": _face_states(die),
+		"fizzled": result["fizzled"], "targets": result["targets"]}
 
 func _offer_stamp(index: int) -> BossStamp:
 	if index < 0 or index >= route_offers.size():
 		return null
 	return route_offers[index].get(CARD_STAMP)
-
-## Je Zelle ihre Kanalregel (wie in der Serienschaltung): Augen addieren, Material übermalt
-## (dasselbe zweimal veredelt), die Rune nimmt den Platz, Veredelung braucht Material. Danach
-## vervielfachen die Faktoren ihre Seite, zuletzt hebt jeder Pfeil seine Nachbarseite
-## (targets) auf die Augen seiner Seite.
-func _apply_stamp(die: DieDefinition, stamp: BossStamp, faces: Array[int],
-		targets: Array[int] = []) -> Array[Dictionary]:
-	var fizzled: Array[Dictionary] = []
-	var count := mini(faces.size(), stamp.size())
-	for i in count:
-		var face := faces[i]
-		var cell := stamp.cell_at(i)
-		var reason := ""
-		match StampNet.kind_of(cell):
-			StampNet.KIND_VALUE:
-				die.faces[face] += int(cell.get("value", 0))
-			StampNet.KIND_MATERIAL:
-				var id := String(cell.get("id", ""))
-				if die.materials[face] == id:
-					die.dope(face)
-				else:
-					die.set_face_material(face, id)
-			StampNet.KIND_RUNE:
-				die.set_rune(face, String(cell.get("id", "")))
-			StampNet.KIND_DOPE:
-				if die.materials[face] == "":
-					reason = SeriesResolver.FIZZLE_NAKED
-				elif not die.dope(face):
-					reason = SeriesResolver.FIZZLE_DOPED
-		if reason != "":
-			fizzled.append({"cell": i, "face": face, "reason": reason})
-	for i in count:
-		var cell := stamp.cell_at(i)
-		if StampNet.kind_of(cell) == StampNet.KIND_FACTOR:
-			die.faces[faces[i]] *= maxi(1, int(cell.get("value", 1)))
-	for i in count:
-		if StampNet.kind_of(stamp.cell_at(i)) != StampNet.KIND_POINTER:
-			continue
-		var to := targets[i] if i < targets.size() else -1
-		if to < 0:
-			fizzled.append({"cell": i, "face": faces[i], "reason": SeriesResolver.FIZZLE_POINTER})
-		elif die.faces[faces[i]] <= die.faces[to]:
-			fizzled.append({"cell": i, "face": faces[i], "reason": BossStamp.FIZZLE_LOW})
-		else:
-			die.faces[to] = die.faces[faces[i]]
-	return fizzled
 
 func _face_states(die: DieDefinition) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
@@ -1193,7 +1131,7 @@ func _tidy_key(pack: Pack) -> Array:
 
 ## Der TYP eines Pakets: Sorten-Rang, Inhalts-id und - für Material- und Runen-Karten,
 ## deren Inhalt sonst gleich hieße - das häufigste Material bzw. die häufigste Rune
-## ihres Netzes. So liegen Glas-Karten bei Glas-Karten.
+## ihres Stempels. So liegen Glas-Karten bei Glas-Karten.
 func _type_key(pack: Pack) -> Array:
 	var shelf_rank := Pack.SHELF_ORDER.find(Pack.shelf_of(pack))
 	if shelf_rank < 0:
@@ -1203,13 +1141,15 @@ func _type_key(pack: Pack) -> Array:
 		content = pack.catalyst_id
 	elif pack.is_operator():
 		content = pack.operator_id
-	elif pack.is_compressed():
-		content = Pack.COMPRESSED
 	elif pack.fixed_engraving != null:
 		content = pack.fixed_engraving.id
-	return [shelf_rank, content, _dominant_id(pack.stamp_net)]
+	var cells: Array = []
+	if pack.stamp != null:
+		for entry in pack.stamp.cells:
+			cells.append(entry["cell"])
+	return [shelf_rank, content, _dominant_id(cells)]
 
-## Die häufigste Material- bzw. Runen-id eines Netzes ("" = keine); gleich häufige
+## Die häufigste Material- bzw. Runen-id dieser Zellen ("" = keine); gleich häufige
 ## entscheidet die id selbst, damit der Schlüssel fest steht.
 static func _dominant_id(net: Array) -> String:
 	var counts := {}
@@ -1243,38 +1183,6 @@ func grant_packs(packs: Array[Pack]) -> Array[Pack]:
 		packs_changed.emit()
 	return landed
 
-# --- Die SERIENSCHALTUNG: Kassetten in Reihe, EINE Projektion -----------------
-
-## --- Die SERIENLÄNGE ----------------------------------------------------------
-## Die Walze hat sechs Scheiben; ein Lauf beginnt mit ZWEI freigeschalteten, jede
-## weitere kostet Energie = bisherige Scheiben + 1.
-const START_DRUM_SLOTS := 2
-## Deckel = Scheiben der Walze.
-const SERIES_SLOT_CAP := 6
-
-var drum_slots: int = START_DRUM_SLOTS
-
-func series_slots() -> int:
-	return clampi(drum_slots, 1, SERIES_SLOT_CAP)
-
-## ⚡-Preis der nächsten Scheibe (-1 = alle frei).
-func drum_slot_price() -> int:
-	if drum_slots >= SERIES_SLOT_CAP:
-		return -1
-	return drum_slots + 1
-
-func can_buy_drum_slot() -> bool:
-	var price := drum_slot_price()
-	return price > 0 and energy >= price
-
-func buy_drum_slot() -> bool:
-	if not can_buy_drum_slot():
-		return false
-	spend_energy(drum_slot_price())
-	drum_slots += 1
-	press_changed.emit()
-	return true
-
 ## --- EINE Prägung je Runde ---------------------------------------------------------
 ## Zurückgesetzt beim Rundenstart; die Erdungsklemme prägt, ohne sie zu verbrauchen -
 ## auch dann noch, wenn sie schon verbraucht ist.
@@ -1300,136 +1208,255 @@ func press_banned() -> bool:
 func press_allowed() -> bool:
 	return presses_this_round < press_limit()
 
-## Darf DIESE Serie jetzt prägen? (Prägung frei oder eine Erdungsklemme steckt.)
-func series_press_allowed(pack_uids: Array[int]) -> bool:
-	if press_banned():
-		return false
-	if press_allowed():
-		return true
-	var parts := _series_parts(_series_indices(pack_uids))
-	return bool(series_terms(parts["catalysts"]).get("free", false))
-
-## --- Die KATALYSATOREN einer Serie --------------------------------------------
-## Eine Katalysator-Kassette prägt nichts; sie besetzt einen Serien-Slot als Preis
-## und legt der EINEN Serie, in der sie steckt, ihre Terme bei.
-
-## Was die Katalysatoren dieser Serie zulegen: {free}. "free" = dieses
-## Prägen verbraucht die Prägung der Runde nicht (Erdungsklemme).
-static func catalyst_terms(packs: Array[Pack]) -> Dictionary:
-	var terms := {"free": false}
-	for pack in packs:
-		if pack == null:
-			continue
-		match pack.catalyst_id:
-			Pack.CATALYST_GROUND:
-				terms["free"] = true
-	return terms
-
-## Die EINE Quelle der Serien-Terme für Vorschau, Buchung und Übertragung: die
-## Katalysatoren plus der Lötkolben aus dem Dock (pointer_add).
-func series_terms(catalysts: Array[Pack]) -> Dictionary:
-	var terms := catalyst_terms(catalysts)
-	terms["pointer_add"] = charm_ids().has(Charm.SOLDERING_IRON)
-	return terms
-
 ## Zusätzliche Runen-Plätze aus dem Dock: die Glasglocke gibt dem Vakuum einen
 ## dritten.
 func extra_rune_slots() -> int:
 	return 1 if charm_ids().has(Charm.BELL_JAR) else 0
 
-## Die Karten dieser Serie in STECKREIHENFOLGE - uids, weil Magazin-Indizes beim
-## Umsortieren brechen. Doppelte fallen heraus, die Länge deckelt series_slots().
-func _series_indices(pack_uids: Array[int]) -> Array[int]:
-	var chosen: Array[int] = []
-	for uid in pack_uids:
-		var index := pack_index_of(uid)
-		if index < 0 or chosen.has(index):
+# --- Die PRÄGUNG mit KARTEN-STEMPELN (2026-12-09) ------------------------------------
+# Ein PLAN ist ein Array je Scheibe: {uid, mode, die, face, cell, turns} (leere Scheiben
+# fehlen oder sind leer; "slice" darf die Scheibe ausdrücklich nennen). Alle Würfel
+# gehören zu EINEM Block row; die = Pool-Index.
+
+const PRESS_SLICES := 3
+const PRESS_PRECISE := "precise"
+const PRESS_BLIND := "blind"
+
+## Blind entlädt alle Ladungen: Ladungen² Stempelungen.
+static func blind_count(charges: int) -> int:
+	return maxi(0, charges) * maxi(0, charges)
+
+## Die Zulagen jeder Karten-Stempelung: Glasglocke und Lötkolben.
+func card_stamp_terms() -> Dictionary:
+	return {"extra_rune_slots": extra_rune_slots(),
+		"pointer_add": charm_ids().has(Charm.SOLDERING_IRON)}
+
+## Der Plan in Scheiben-Reihenfolge: [{slice, uid, pack, mode, die, face, cell, turns}].
+## Ein Eintrag ohne Karte bleibt mit pack = null stehen, damit die Prüfung ihn nennt.
+func _press_entries(plan: Array) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for i in plan.size():
+		var raw: Variant = plan[i]
+		if not (raw is Dictionary) or (raw as Dictionary).is_empty():
 			continue
-		chosen.append(index)
-		if chosen.size() >= series_slots():
-			break
-	return chosen
+		var entry: Dictionary = raw
+		var uid := int(entry.get("uid", 0))
+		out.append({"slice": int(entry.get("slice", i)), "uid": uid, "pack": pack_by_uid(uid),
+			"mode": String(entry.get("mode", PRESS_PRECISE)), "die": int(entry.get("die", -1)),
+			"face": int(entry.get("face", -1)), "cell": int(entry.get("cell", 0)),
+			"turns": int(entry.get("turns", 0))})
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["slice"]) < int(b["slice"]))
+	return out
 
-## Serie in Netze und Katalysatoren zerlegt: {"nets", "catalysts"}.
-func _series_parts(indices: Array[int]) -> Dictionary:
-	var nets: Array = []
-	var catalysts: Array[Pack] = []
-	for index in indices:
-		var pack := owned_packs[index]
+## Pool-Indizes des Blocks row.
+func _block_indices(row: int) -> Array[int]:
+	var out: Array[int] = []
+	for i in range(row * BLOCK_SIZE, mini((row + 1) * BLOCK_SIZE, owned_pool.size())):
+		if i >= 0:
+			out.append(i)
+	return out
+
+## Der Fehler EINES Eintrags ("" = er taugt), ohne Runden-Prüfung. previous = der
+## Eintrag davor (oder {}), für die Blaupause.
+func _press_entry_error(entry: Dictionary, previous: Dictionary, block: Array[int]) -> String:
+	var pack: Pack = entry["pack"]
+	if pack == null:
+		return "unknown_card"
+	if pack.charges < 1:
+		return "no_charges"
+	var mode := String(entry["mode"])
+	if mode != PRESS_PRECISE and mode != PRESS_BLIND:
+		return "mode"
+	if mode == PRESS_BLIND and not pack.blind_allowed():
+		return "blind_forbidden"
+	if pack.is_catalyst():
+		return ""
+	if pack.operator_id == StampNet.OP_BLUEPRINT:
+		var before: Pack = previous.get("pack")
+		if before == null or before.is_catalyst():
+			return "blueprint_nothing"
+		return ""
+	if pack.stamp == null:
+		return "no_stamp"
+	if mode == PRESS_BLIND:
+		return ""
+	if not block.has(int(entry["die"])):
+		return "die"
+	if pack.stamp.faces_for(int(entry["face"]), int(entry["cell"]), int(entry["turns"])).is_empty():
+		return "placement"
+	return ""
+
+## Ist dieser Plan jetzt prägbar? "" = ja, sonst ein Grund-Schlüssel.
+func press_plan_error(plan: Array, row: int) -> String:
+	var block := _block_indices(row)
+	if row < 0 or block.is_empty():
+		return "row"
+	var entries := _press_entries(plan)
+	if entries.is_empty():
+		return "empty"
+	if entries.size() > PRESS_SLICES:
+		return "too_many"
+	var uids: Array[int] = []
+	var slices: Array[int] = []
+	var grounded := false
+	var stamps := false
+	var previous := {}
+	for entry in entries:
+		var slice := int(entry["slice"])
+		if slice < 0 or slice >= PRESS_SLICES or slices.has(slice):
+			return "slice"
+		slices.append(slice)
+		if uids.has(int(entry["uid"])):
+			return "duplicate"
+		uids.append(int(entry["uid"]))
+		var err := _press_entry_error(entry, previous, block)
+		if err != "":
+			return err
+		var pack: Pack = entry["pack"]
+		if pack.catalyst_id == Pack.CATALYST_GROUND:
+			grounded = true
+		elif not pack.is_catalyst():
+			stamps = true
+		previous = entry
+	if not stamps:
+		return "empty"
+	if press_banned():
+		return "banned"
+	if not press_allowed() and not grounded:
+		return "spent"
+	return ""
+
+## VORSCHAU: Kopien der Block-Würfel nach allen GENAUEN Scheiben in Reihenfolge; blinde
+## Scheiben (und Blaupausen hinter ihnen) fallen aus, ungültige Einträge ebenso.
+## {dice, steps}; steps wie bei press_cards.
+func press_preview(plan: Array, row: int) -> Dictionary:
+	var block := _block_indices(row)
+	var dice: Array[DieDefinition] = []
+	for i in block:
+		dice.append(owned_pool[i].instantiate())
+	var steps: Array[Dictionary] = []
+	var terms := card_stamp_terms()
+	var previous := {}
+	var repeat := {}
+	for entry in _press_entries(plan):
+		if _press_entry_error(entry, previous, block) != "":
+			previous = entry
+			repeat = {}
+			continue
+		previous = entry
+		var pack: Pack = entry["pack"]
 		if pack.is_catalyst():
-			catalysts.append(pack)
+			repeat = {}
+			continue
+		var shot := entry
+		if pack.operator_id == StampNet.OP_BLUEPRINT:
+			if repeat.is_empty():
+				continue
+			shot = repeat.duplicate()
+			shot["slice"] = entry["slice"]
+			shot["uid"] = entry["uid"]
+		elif String(entry["mode"]) == PRESS_BLIND:
+			repeat = {}
+			continue
 		else:
-			nets.append(pack.stamp_net)
-	return {"nets": nets, "catalysts": catalysts}
+			repeat = entry
+		var stamp: BossStamp = (repeat["pack"] as Pack).stamp
+		var local := block.find(int(shot["die"]))
+		steps.append(_stamp_step(dice[local], stamp, shot, PRESS_PRECISE, terms))
+	return {"dice": dice, "steps": steps}
 
-## VORSCHAU: was diese Serie auf diesem Würfel ergäbe. Mutiert nichts und ist
-## buchstäblich dieselbe Rechnung, die apply_series bucht.
-func resolve_series(pack_uids: Array[int], die: DieDefinition) -> Dictionary:
-	var parts := _series_parts(_series_indices(pack_uids))
-	return SeriesResolver.resolve(parts["nets"], die,
-		series_terms(parts["catalysts"]))
+## Eine Stempelung samt Bericht für die Zeremonie.
+func _stamp_step(die: DieDefinition, stamp: BossStamp, shot: Dictionary, mode: String,
+		terms: Dictionary) -> Dictionary:
+	var face := int(shot["face"])
+	var cell := int(shot["cell"])
+	var turns := int(shot["turns"])
+	var result := CardStamping.apply(die, stamp, face, cell, turns, terms)
+	return {"slice": int(shot["slice"]), "uid": int(shot["uid"]), "mode": mode,
+		"die": int(shot["die"]), "face": face, "cell": cell, "turns": turns,
+		"faces": result["faces"], "targets": result["targets"], "touched": result["touched"],
+		"fizzled": result["fizzled"]}
 
-## DAS PRÄGEN: eine Serie, EINE atomare Buchung - prüfen, rechnen, schreiben,
-## Karten verbrauchen. EINMAL je Runde (press_allowed), mit jeder Kartenzahl ab 1;
-## ohne prägende Karte oder ohne freie Prägung geschieht NICHTS (leeres Dictionary).
-## Liefert {"projection", "cards", "kept"}.
-func apply_series(pack_uids: Array[int], die: DieDefinition,
-		rng: RandomNumberGenerator = null) -> Dictionary:
-	if die == null:
+## Eine zufällige Stempelung: Würfel und Lage gleichverteilt.
+func _blind_shot(stamp: BossStamp, block: Array[int], entry: Dictionary,
+		rng: RandomNumberGenerator) -> Dictionary:
+	var lages := stamp.placements()
+	var lage: Dictionary = lages[_rand_index(rng, lages.size())]
+	return {"slice": entry["slice"], "uid": entry["uid"], "die": block[_rand_index(rng, block.size())],
+		"face": lage["face"], "cell": lage["cell"], "turns": lage["turns"]}
+
+static func _rand_index(rng: RandomNumberGenerator, count: int) -> int:
+	if count <= 1:
+		return 0
+	return rng.randi_range(0, count - 1) if rng != null else randi_range(0, count - 1)
+
+## DIE PRÄGUNG: bucht den ganzen Plan atomar in Scheiben-Reihenfolge, jede Stempelung
+## auf den Stand der vorigen. Genau kostet eine Ladung, blind alle (Ladungen²
+## Stempelungen); die Blaupause wiederholt die Scheibe vor ihr, die Erdungsklemme läßt
+## die Prägung der Runde stehen. Ungültig = {} und nichts gebucht.
+## {steps, free, burned: uids, kept: uids, die die Zwinge vor dem Ausbrennen bewahrte}.
+func press_cards(plan: Array, row: int, rng: RandomNumberGenerator = null) -> Dictionary:
+	if press_plan_error(plan, row) != "":
 		return {}
-	var chosen := _series_indices(pack_uids)
-	if chosen.is_empty():
-		return {}
-	var parts := _series_parts(chosen)
-	var nets: Array = parts["nets"]
-	var terms := series_terms(parts["catalysts"])
-	if press_banned() or (not press_allowed() and not bool(terms.get("free", false))):
-		return {}
-	if nets.is_empty():
-		return {}  # eine Serie aus lauter Katalysatoren prägt nicht
-	var projection := SeriesResolver.resolve(nets, die, terms)
-	_project(die, projection)
-	if not bool(terms.get("free", false)):
+	var block := _block_indices(row)
+	var terms := card_stamp_terms()
+	var steps: Array[Dictionary] = []
+	var used := {}
+	var grounded := false
+	var repeat := {}
+	for entry in _press_entries(plan):
+		var pack: Pack = entry["pack"]
+		var mode := String(entry["mode"])
+		if pack.is_catalyst():
+			grounded = grounded or pack.catalyst_id == Pack.CATALYST_GROUND
+			used[pack] = 1
+			repeat = {}
+			continue
+		var source := pack
+		var shots: Array[Dictionary] = []
+		if pack.operator_id == StampNet.OP_BLUEPRINT:
+			source = repeat["pack"]
+			mode = String(repeat["mode"])
+			if mode == PRESS_BLIND:
+				shots.append(_blind_shot(source.stamp, block, entry, rng))
+			else:
+				var again: Dictionary = repeat.duplicate()
+				again["slice"] = entry["slice"]
+				again["uid"] = entry["uid"]
+				shots.append(again)
+			used[pack] = 1
+		elif mode == PRESS_BLIND:
+			for k in blind_count(pack.charges):
+				shots.append(_blind_shot(pack.stamp, block, entry, rng))
+			used[pack] = pack.charges
+			repeat = entry
+		else:
+			shots.append(entry)
+			used[pack] = 1
+			repeat = entry
+		for shot in shots:
+			steps.append(_stamp_step(owned_pool[int(shot["die"])], source.stamp, shot, mode, terms))
+	var burned: Array[int] = []
+	var kept: Array[int] = []
+	var survive := CharmEffects.pack_survive_chance(charm_ids())
+	for pack: Pack in used:
+		pack.charges -= int(used[pack])
+		if pack.charges > 0:
+			continue
+		var roll := rng.randf() if rng != null else randf()
+		if survive > 0.0 and roll < survive:
+			pack.charges = 1  # Zwinge: die letzte Ladung bleibt
+			kept.append(pack.pack_uid)
+		else:
+			burned.append(pack.pack_uid)
+	for uid in burned:
+		owned_packs.remove_at(pack_index_of(uid))
+	if not grounded:
 		presses_this_round += 1
-	var kept := _consume_series_cards(chosen, rng)
 	packs_changed.emit()
 	press_changed.emit()
 	note_pool_changed()
-	return {"projection": projection, "cards": chosen.size(), "kept": kept}
-
-## Der EINE Schreibweg einer Projektion: über die vorhandenen DieDefinition-Wege,
-## damit Veredelung, Runen-Plätze und Schild-Regel gelten wie überall.
-func _project(die: DieDefinition, projection: Dictionary) -> void:
-	var extra := extra_rune_slots()
-	for face in SeriesResolver.FACES:
-		die.faces[face] = int(projection["faces_after"][face])
-		var material := String(projection["materials"][face])
-		if material != "":
-			die.set_face_material(face, material)
-		if bool(projection["doped"][face]):
-			die.dope(face)
-		var runes: Array = projection["runes"][face]
-		for slot in runes.size():
-			if String(runes[slot]) != "":
-				die.set_rune(face, String(runes[slot]), slot, extra)
-
-## Karten verbrauchen: je Karte ein Überlebens-Wurf der Zwinge - eine Überlebende
-## hat trotzdem voll gewirkt und bleibt im Magazin. Gilt für JEDE Karte der Serie,
-## Fixinhalte und Katalysatoren eingeschlossen: eine Karte ist eine Karte.
-func _consume_series_cards(indices: Array[int], rng: RandomNumberGenerator) -> int:
-	var survive := CharmEffects.pack_survive_chance(charm_ids())
-	var kept := 0
-	var burned: Array[int] = []
-	for index in indices:
-		var roll := rng.randf() if rng != null else randf()
-		if survive > 0.0 and roll < survive:
-			kept += 1
-		else:
-			burned.append(index)
-	burned.sort()
-	for k in range(burned.size() - 1, -1, -1):
-		owned_packs.remove_at(burned[k])
-	return kept
+	return {"steps": steps, "free": grounded, "burned": burned, "kept": kept}
 
 # --- Steckplätze: Module auf den Kombinations-Chips -------------------------
 
@@ -2142,9 +2169,8 @@ func take_route(index: int, face := -1, cell := 0, turns := 0) -> bool:
 	block_log[round_number] = {"tier": int(card.get(CARD_TIER, DealClause.Tier.ONE))}
 	route_offers.clear()
 	if stamp != null:
-		var targets := _stamp_targets(stamp, face, cell, turns)
-		_apply_stamp(boss_die, stamp, faces, targets)
-		for to in targets:
+		var targets: Array = CardStamping.apply(boss_die, stamp, face, cell, turns)["targets"]
+		for to: int in targets:
 			if to >= 0 and not faces.has(to):
 				faces.append(to)
 	var soul := String(card.get(CARD_SOUL, ""))
@@ -3648,9 +3674,11 @@ func round_blocks() -> Array:
 func short_time_blocks() -> int:
 	return 1 if _clause_active(DealClause.SHORT_TIME) else 0
 
-## Zwei Würfel tauschen die Sitze (Anordnung, nie Ersetzung).
+## Zwei Würfel DESSELBEN Blocks tauschen die Sitze (Anordnung, nie Ersetzung).
 func swap_pool(a: int, b: int) -> bool:
 	if a == b or a < 0 or b < 0 or a >= owned_pool.size() or b >= owned_pool.size():
+		return false
+	if block_of(a) != block_of(b):
 		return false
 	var held := owned_pool[a]
 	owned_pool[a] = owned_pool[b]

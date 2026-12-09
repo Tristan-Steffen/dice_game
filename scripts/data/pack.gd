@@ -4,11 +4,8 @@ extends Resource
 ## ist CardPack). Würfel sind nie Karten: sie liegen offen im Laden und fahren
 ## gekauft ins Ausgabefach. ids sind Konstanten, damit Tippfehler Compilerfehler sind.
 ##
-## Jede Kassette trägt ein PRÄGENETZ (StampNet): sechs Zellen, eine je Würfelseite,
-## bei der ERZEUGUNG gewürfelt und ab da fix und sichtbar. Mehrere Kassetten in
-## Serie gesteckt summieren ihre Netze und projizieren sie in EINEM Akt auf einen
-## Würfel (SeriesResolver) - die Größe entscheidet, wie dicht und wie stark ein
-## Netz besetzt ist.
+## Jede Karte trägt einen STEMPEL (BossStamp) mit LADUNGEN, bei der Erzeugung gewürfelt;
+## gelegt wird er an der Prägebank (GameRun.press_cards).
 
 ## Paketsorten - alle drei bilden auf Engraving-Kategorien ab (siehe
 ## engraving_category). Würfel werden NIE versiegelt: sie gehen als Ware direkt
@@ -24,8 +21,7 @@ const TYPE_DICE_MOD := "dice_mod"
 const ENGRAVING_PACK_COUNT := 1
 
 ## Die drei PAKETGRÖSSEN. Standard ist die unmarkierte Norm, Groß und Kolossal
-## stehen als Adjektiv im Namen. Die Größe entscheidet allein die WURFTABELLE des
-## Prägenetzes (StampNet): Dichte und Magnitude der Zellen, sonst nichts.
+## stehen als Adjektiv im Namen. Die Größe entscheidet das Rezept des Stempels.
 const TIER_NORMAL := 0
 const TIER_GROSS := 1
 const TIER_KOLOSSAL := 2
@@ -39,9 +35,7 @@ const TIER_ADJECTIVES_PLURAL := {TIER_GROSS: "Große", TIER_KOLOSSAL: "Kolossale
 const TIER_LABELS := {TIER_NORMAL: "Standard", TIER_GROSS: "Groß",
 	TIER_KOLOSSAL: "Kolossal"}
 
-## Preisfaktoren der Größen. Der Aufschlag ist der Preis der DICHTE: mehr Zellen
-## und höhere Werte auf EINER Karte, also aus einem Magazin-Platz und einem
-## Serien-Slot (und die Serie ist kurz).
+## Preisfaktoren der Größen: mehr Zellen und höhere Werte auf EINER Karte.
 const TIER_PRICE_FACTORS := [1.0, 2.5, 4.5]
 ## Auslage-Gewichte der Größen: die Norm liegt meistens da, das Kolossale selten.
 const TIER_WEIGHTS := [0.6, 0.3, 0.1]
@@ -80,19 +74,92 @@ const TYPE_NAMES := {
 ## Sonderposten). Ihr Phantomwürfel landet FEST auf diesem Icon und lässt sich
 ## nicht nachwürfeln - er spielt in der Hand trotzdem mit.
 @export var fixed_engraving: Engraving = null
-## KATALYSATOR-Kassette (CATALYST_*, "" = keine). Sie trägt gar keinen Inhalt: sie
-## verändert die EINE Serie, in der sie steckt, und wird mit ihr verbraucht.
+## KATALYSATOR-Kassette (CATALYST_*, "" = keine). Sie trägt keinen Stempel: sie verändert
+## die Prägung, in der sie steckt.
 @export var catalyst_id: String = ""
-## OPERATOR-Kassette (StampNet.OP_*, "" = keine). Ihr Netz trägt genau eine
-## Operator-Zelle; sie ist Sonderbestand, kein Regal-Paket.
+## OPERATOR-Kassette (StampNet.OP_*, "" = keine). Sonderbestand, kein Regal-Paket.
 @export var operator_id: String = ""
 
-## VERDICHTET: aus mehreren Karten gepresst (SeriesResolver.compress).
-@export var compressed: bool = false
-## Das PRÄGENETZ: sechs Zellen (StampNet), bei der Erzeugung gewürfelt und ab da
-## fix - es reist mit der Kassette und ist im Laden schon lesbar. Katalysatoren
-## tragen ein leeres Netz.
-@export var stamp_net: Array = []
+## Der STEMPEL der Karte (null = sie wird nicht gelegt: Katalysator, Blaupause).
+@export var stamp: BossStamp = null
+## LADUNGEN: übrig und ursprünglich. Genau kostet eine, blind alle; bei 0 brennt sie aus.
+@export var charges: int = 1
+@export var charges_max: int = 1
+
+## Ladungen 1..3 je Zellzahl (Gewichte): Budget Zellen × Ladungen, ein Punkt trägt eher drei.
+const CHARGE_WEIGHTS := {
+	1: [20, 35, 45],
+	2: [30, 45, 25],
+	3: [45, 40, 15],
+	4: [60, 32, 8],
+	5: [75, 22, 3],
+}
+
+static func roll_charges(cells: int, rng: RandomNumberGenerator = null) -> int:
+	var weights: Array = CHARGE_WEIGHTS.get(clampi(cells, 1, 5), CHARGE_WEIGHTS[1])
+	var total := 0
+	for w: int in weights:
+		total += w
+	var pick := (rng.randi_range(1, total) if rng != null else randi_range(1, total))
+	for i in weights.size():
+		pick -= int(weights[i])
+		if pick <= 0:
+			return i + 1
+	return 1
+
+static func _set_stamp(pack: Pack, card_stamp: BossStamp, amount: int) -> void:
+	pack.stamp = card_stamp
+	pack.charges_max = clampi(amount, 1, 3)
+	pack.charges = pack.charges_max
+
+## Stempel und Ladungen einer Regal-Karte nach Sorte und Größe.
+static func _roll_card_stamp(pack: Pack, pack_tier: int, rng: RandomNumberGenerator) -> void:
+	var card_stamp := BossStamp.roll_card(pack.engraving_category(), pack_tier, rng)
+	_set_stamp(pack, card_stamp, roll_charges(card_stamp.size(), rng))
+
+## Darf die Karte blind auf einen Block? Nie aus dem Sonderbestand.
+func blind_allowed() -> bool:
+	return shelf_of(self) != SHELF_SPECIAL
+
+## Braucht die Karte eine Lage? Katalysator und Blaupause nicht.
+func needs_placement() -> bool:
+	return not is_catalyst() and operator_id != StampNet.OP_BLUEPRINT
+
+## „Linie · 3 Zellen · +3 Augen · 2 Ladungen“ - Form, Wirkung, Ladungen.
+static func stamp_line(pack: Pack) -> String:
+	if pack == null:
+		return ""
+	var parts: Array[String] = []
+	if pack.stamp != null:
+		parts.append(String(BossStamp.SHAPE_NAMES.get(pack.stamp.shape_id, "")))
+		parts.append(pack.stamp.summary())
+		for entry in pack.stamp.cells:
+			var name := _stamp_cell_name(entry["cell"])
+			if name != "":
+				parts.append(name)
+	elif pack.is_catalyst():
+		parts.append(catalyst_name(pack.catalyst_id))
+	else:
+		parts.append(pack.display_name)
+	parts.append(charge_text(pack))
+	return " · ".join(parts)
+
+## „2 Ladungen“, teilverbraucht „1/3 Ladungen“.
+static func charge_text(pack: Pack) -> String:
+	if pack.charges == pack.charges_max:
+		return "%d %s" % [pack.charges, "Ladung" if pack.charges == 1 else "Ladungen"]
+	return "%d/%d Ladungen" % [pack.charges, pack.charges_max]
+
+## Was summary() nicht nennt: Faktor, Pfeil, Operator.
+static func _stamp_cell_name(cell: Dictionary) -> String:
+	match StampNet.kind_of(cell):
+		StampNet.KIND_FACTOR:
+			return StampNet.factor_glyph(int(cell.get("value", 1)))
+		StampNet.KIND_POINTER:
+			return "Pfeil"
+		StampNet.KIND_OPERATOR:
+			return StampNet.operator_cell_title(cell)
+	return ""
 
 static func _make(pack_type: String, amount: int, cost: int, desc: String) -> Pack:
 	var pack := Pack.new()
@@ -101,7 +168,6 @@ static func _make(pack_type: String, amount: int, cost: int, desc: String) -> Pa
 	pack.count = amount
 	pack.price = cost
 	pack.description = desc
-	pack.stamp_net = StampNet.empty_net()
 	return pack
 
 ## --- Die Paketgröße ---------------------------------------------------------
@@ -138,23 +204,20 @@ static func tier_price_factor(pack_tier: int) -> float:
 		return 1.0
 	return float(TIER_PRICE_FACTORS[pack_tier])
 
-## Darf dieses Paket überhaupt eine Größe tragen? Ein Fixinhalt trägt genau seinen
-## Inhalt, ein Katalysator gar keinen, ein Operator genau eine Zelle und eine
-## Verdichtete das Netz ihrer Karten - alle vier sind größenlos.
+## Darf dieses Paket überhaupt eine Größe tragen? Fixinhalt, Katalysator und Operator
+## sind größenlos.
 static func tierable(pack: Pack) -> bool:
 	return pack != null and pack.fixed_engraving == null and pack.catalyst_id == "" \
-		and pack.operator_id == "" and not pack.compressed
+		and pack.operator_id == ""
 
-## Setzt einem Gravur-Paket seine Größe auf: Name, Preis UND Prägenetz wachsen mit.
-## Der eine Weg - ein anderswo gesetztes tier bliebe ohne Aufschrift, ohne Preis
-## und mit dem Netz der kleinen Größe.
+## Setzt einem Gravur-Paket seine Größe auf: Name, Preis UND Stempel wachsen mit.
 static func tiered(pack: Pack, pack_tier: int, rng: RandomNumberGenerator = null) -> Pack:
 	if not tierable(pack) or pack_tier == TIER_NORMAL:
 		return pack
 	pack.tier = pack_tier
 	pack.display_name = "%s %s" % [tier_adjective(pack_tier), pack.display_name]
 	pack.price = int(roundf(float(pack.price) * tier_price_factor(pack_tier)))
-	pack.stamp_net = StampNet.roll(pack.engraving_category(), pack_tier, rng)
+	_roll_card_stamp(pack, pack_tier, rng)
 	return pack
 
 ## Gewichteter Griff in die Größen-Tabelle (60 / 30 / 10 %, der Großauftrag reicht
@@ -184,16 +247,16 @@ static func type_price(pack_type: String) -> int:
 static func tier_price(base_price: int, pack_tier: int) -> int:
 	return int(roundf(float(base_price) * tier_price_factor(pack_tier)))
 
-## Was auf dem Netz dieser Kassette steht - eine Zeile für Laden und Werkbank.
+## Was auf der Fläche dieser Karte steht - Form, Wirkung, Ladungen (stamp_line).
 static func net_line(pack: Pack) -> String:
 	if pack == null:
 		return ""
 	if pack.is_catalyst():
-		return catalyst_effect(pack.catalyst_id)
-	return StampNet.line(pack.stamp_net)
+		return "%s · %s" % [catalyst_effect(pack.catalyst_id), charge_text(pack)]
+	return stamp_line(pack)
 
-## Was eine Kassette WIRKT, in voller Länge: ihre Beschreibung und die Zeile ihres
-## Prägenetzes. EINE Quelle - Laden-Flanke wie Werkstatt-Info lesen sie.
+## Was eine Karte WIRKT, in voller Länge: ihre Beschreibung und die Zeile ihres
+## Stempels (net_line). EINE Quelle - Laden, Paket-Auskunft und Werkstatt-Info lesen sie.
 static func info_body(pack: Pack) -> String:
 	if pack == null:
 		return ""
@@ -204,27 +267,27 @@ static func info_body(pack: Pack) -> String:
 
 static func number_pack(rng: RandomNumberGenerator = null) -> Pack:
 	var pack := _make(TYPE_NUMBER, ENGRAVING_PACK_COUNT, NUMBER_PRICE,
-		"Ein Prägenetz aus Zahl-Zellen, versiegelt.")
-	pack.stamp_net = StampNet.roll(Engraving.CATEGORY_NUMBER, TIER_NORMAL, rng)
+		"Ein Stempel aus Zahl-Zellen, versiegelt.")
+	_roll_card_stamp(pack, TIER_NORMAL, rng)
 	return pack
 
 static func material_pack(rng: RandomNumberGenerator = null) -> Pack:
 	var pack := _make(TYPE_MATERIAL, ENGRAVING_PACK_COUNT, MATERIAL_PRICE,
-		"Ein Prägenetz aus Material-Zellen, versiegelt.")
-	pack.stamp_net = StampNet.roll(Engraving.CATEGORY_MATERIAL, TIER_NORMAL, rng)
+		"Ein Stempel aus Material-Zellen, versiegelt.")
+	_roll_card_stamp(pack, TIER_NORMAL, rng)
 	return pack
 
 static func dice_mod_pack(rng: RandomNumberGenerator = null) -> Pack:
 	var pack := _make(TYPE_DICE_MOD, ENGRAVING_PACK_COUNT, DICE_MOD_PRICE,
-		"Ein Prägenetz aus Runen-Zellen, versiegelt.")
-	pack.stamp_net = StampNet.roll(Engraving.CATEGORY_DICE, TIER_NORMAL, rng)
+		"Ein Stempel aus Runen-Zellen, versiegelt.")
+	_roll_card_stamp(pack, TIER_NORMAL, rng)
 	return pack
 
 ## Fester Goldpreis eines Sonderposten-Einzelstücks im normalen Regal - er hängt
 ## weder an der Sorte noch an der Fortschrittsstufe. Bündel gibt es nur im Hinterzimmer.
 const SPECIAL_PRICE := 18
 
-## Fixinhalt-Paket: sein Netz trägt cells Zellen dieses Inhalts - in der Regel
+## Fixinhalt-Paket: sein Stempel trägt cells Zellen dieses Inhalts - in der Regel
 ## eine, die STARKE Karte des Hinterzimmers mehr. amount > 1 ist nur noch ein
 ## Anzeige-Stapel. Preis 0 ist der Regelfall: so etwas wird gefunden oder
 ## abgegossen; nur der Handel setzt einen.
@@ -233,7 +296,7 @@ static func fixed_engraving_pack(engraving: Engraving, amount := ENGRAVING_PACK_
 	if engraving == null:
 		return number_pack(rng)
 	var many := maxi(amount, 1)
-	var faces := clampi(cells, 1, StampNet.FACES)
+	var faces := clampi(cells, 1, 5)
 	var piece := engraving.display_name if faces == 1 \
 		else "%s auf %d Seiten" % [engraving.display_name, faces]
 	var text := "%s, versiegelt." % piece if many == 1 \
@@ -241,37 +304,60 @@ static func fixed_engraving_pack(engraving: Engraving, amount := ENGRAVING_PACK_
 	var pack := _make(pack_type_for_category(engraving.category), many, cost, text)
 	pack.display_name = engraving.display_name
 	pack.fixed_engraving = engraving
-	pack.stamp_net = StampNet.fixed_net(engraving, rng, faces)
+	_fixed_stamp(pack, engraving, faces, rng)
 	return pack
 
+## Der Stempel eines Fixinhalts: Veredelung und Pointer als Punkt mit EINER Ladung, Material
+## und Rune als Form aus cells Zellen.
+static func _fixed_stamp(pack: Pack, engraving: Engraving, cells: int,
+		rng: RandomNumberGenerator) -> void:
+	match engraving.id:
+		Engraving.DOPING:
+			_set_stamp(pack, BossStamp.dope_card(), 1)
+			return
+		Engraving.POINTER:
+			_set_stamp(pack, BossStamp.pointer_card(), 1)
+			return
+	var cell := StampNet.value_cell(1)
+	var rune_id := Engraving.rune_id_of(engraving.id)
+	if rune_id != "":
+		cell = StampNet.rune_cell(rune_id)
+	elif engraving.material_id() != "":
+		cell = StampNet.material_cell(engraving.material_id())
+	var card_stamp := BossStamp.filled(cell, cells)
+	_set_stamp(pack, card_stamp, roll_charges(card_stamp.size(), rng))
+
 ## --- Die OPERATOR-KASSETTEN ---------------------------------------------------
-## Sonderbestand mit genau EINER Operator-Zelle (StampNet.OPERATORS). Sie wirken
-## auf den bis dahin aufgelaufenen Stand - ihre Position in der Serie IST ihre Stärke.
+## Sonderbestand mit genau EINER Operator-Zelle (StampNet.OPERATORS).
 
 ## digit nur beim Raster (0 = gewürfelt).
 static func operator_pack(op_id: String, rng: RandomNumberGenerator = null,
 		digit := 0) -> Pack:
 	if not StampNet.is_operator_id(op_id):
 		return null
-	var net := StampNet.operator_net(op_id, rng, digit)
-	var cell := StampNet.operator_of(net)
+	if op_id == StampNet.OP_RASTER and digit <= 0:
+		digit = StampNet._range(rng, int(StampNet.RASTER_DIGITS[0]), int(StampNet.RASTER_DIGITS[1]))
+	var cell := StampNet.operator_cell(op_id, digit)
 	var pack := _make(TYPE_NUMBER, 1, StampNet.operator_price(op_id),
-		"%s. Wirkt an seiner Stelle in der Serie auf den aufgelaufenen Stand." \
-			% StampNet.operator_cell_effect(cell))
+		"%s." % StampNet.operator_cell_effect(cell))
 	pack.display_name = StampNet.operator_cell_title(cell)
 	pack.operator_id = op_id
-	pack.stamp_net = net
+	match op_id:
+		StampNet.OP_DOUBLER:
+			_set_stamp(pack, BossStamp.factor_card(2), 1)
+		StampNet.OP_BLUEPRINT:
+			_set_stamp(pack, null, 1)
+		_:
+			_set_stamp(pack, BossStamp.operator_card(op_id, int(cell.get("value", 0))), 1)
 	return pack
 
 ## --- Die KATALYSATOR-KASSETTEN ------------------------------------------------
-## Sonderbestand wie die Gravur-Sonderposten, aber ohne jedes Netz: eine solche
-## Kassette prägt nichts, sie verändert die EINE Serie, in der sie steckt, und
-## brennt mit ihr aus. Ihr Preis ist der Serien-Slot, den sie besetzt - deshalb
-## gibt es keinen eigenen Katalysator-Schacht.
+## Sonderbestand ohne Stempel: eine solche Karte prägt nichts, sie belegt eine Scheibe
+## und verändert die Prägung.
 
 const CATALYST_GROUND := "ground"
 ## Die EINE Tabelle der Karten: Name, Wirkzeile und Geldpreis. Die Wirkung
-## selbst liegt in GameRun.catalyst_terms - hier steht nur, was auf dem Schild
+## selbst liegt in GameRun.press_cards - hier steht nur, was auf dem Schild
 ## steht (und die Reihenfolge, in der sie ausgewürfelt werden). "secret" = nur im
 ## Schwarzmarkt.
 const CATALYSTS := {
@@ -281,7 +367,7 @@ const CATALYSTS := {
 
 ## Der Satz, der jede Katalysator-Karte beschließt - eine Quelle, damit Regal,
 ## Magazin und Hinterzimmer dieselbe Zusage geben.
-const CATALYST_SCOPE := "Wirkt auf die Serie, in der sie steckt, und wird mit ihr verbraucht."
+const CATALYST_SCOPE := "Wirkt auf die Prägung, in der sie steckt, und wird mit ihr verbraucht."
 
 static func catalyst_scope(id: String) -> String:
 	return String(Dictionary(CATALYSTS.get(id, {})).get("scope", CATALYST_SCOPE))
@@ -312,20 +398,6 @@ static func catalyst(id: String) -> Pack:
 	pack.catalyst_id = id
 	return pack
 
-## --- Die VERDICHTETE Karte ------------------------------------------------------
-
-const COMPRESSED := "compressed"
-const COMPRESSED_NAME := "Verdichtete Karte"
-const COMPRESSED_TEXT := "Aus mehreren Karten gepresst. Lässt sich nicht noch einmal pressen."
-
-## Die Karte, die die Karten-Presse aus mehreren macht (net = SeriesResolver.compress).
-static func compressed_card(net: Array) -> Pack:
-	var pack := _make(TYPE_NUMBER, 1, 0, COMPRESSED_TEXT)
-	pack.display_name = COMPRESSED_NAME
-	pack.compressed = true
-	pack.stamp_net = net.duplicate(true)
-	return pack
-
 ## Schlüssel des Sonderposten-Wurfs, der KEIN Katalysator und kein Operator ist.
 const SPECIAL_ENGRAVING := "engraving"
 
@@ -336,7 +408,6 @@ const SPECIAL_ROLL_WEIGHTS := {
 	CATALYST_GROUND: 10,
 	StampNet.OP_DOUBLER: 10,
 	StampNet.OP_MIRROR: 10,
-	StampNet.OP_COLLECTOR: 10,
 	StampNet.OP_RASTER: 10,
 	StampNet.OP_BLUEPRINT: 10,
 	StampNet.OP_PRISM: 10,
@@ -415,7 +486,7 @@ const SHELF_ORDER := [Engraving.CATEGORY_NUMBER, Engraving.CATEGORY_MATERIAL,
 static func pack_belongs(pack: Pack, shelf: String) -> bool:
 	if pack == null:
 		return false
-	if pack.is_catalyst() or pack.is_operator() or pack.compressed:
+	if pack.is_catalyst() or pack.is_operator():
 		return shelf == SHELF_SPECIAL
 	var fixed := pack.fixed_engraving
 	if fixed != null and Engraving.is_special_id(fixed.id):
@@ -485,16 +556,13 @@ func engraving_category() -> String:
 			return Engraving.CATEGORY_DICE
 	return ""
 
-## Eine Katalysator-Kassette? Sie prägt nichts - sie verändert die Serie, in der
+## Eine Katalysator-Kassette? Sie prägt nichts - sie verändert die Prägung, in der
 ## sie steckt.
 func is_catalyst() -> bool:
 	return catalyst_id != ""
 
 ## Eine VERDICHTETE Karte liegt im Sonderbestand (ihr Inhalt stammt aus mehreren Sorten),
 ## trägt Stahlblau und taugt nicht als Futter einer weiteren Pressung.
-func is_compressed() -> bool:
-	return compressed
-
 ## Eine Operator-Kassette? Ihr Netz trägt genau eine Rechen-Zelle.
 func is_operator() -> bool:
 	return operator_id != ""

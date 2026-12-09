@@ -7,15 +7,8 @@ class_name DieNetView
 
 const GAP_FACTOR := 0.1  # Zellabstand relativ zur Zellgröße
 
-# Kreuz-Layout Zelle -> physischer Face-Index (DiceController.AXIS_FACE_INDEX):
-#          [OBEN=3]
-# [LINKS=1][VORNE=0][RECHTS=4][HINTEN=5]
-#          [UNTEN=2]
-const NET_LAYOUT := [
-	[-1, 3, -1, -1],
-	[1, 0, 4, 5],
-	[-1, 2, -1, -1],
-]
+## Kreuz-Layout Zelle -> physischer Face-Index: die EINE Quelle ist DieNet (data/).
+const NET_LAYOUT := DieNet.LAYOUT
 
 ## face_at-Sonderwert für den Kanten-Chip (kein Seiten-Index, kleiner als -1).
 const EDGE := -2
@@ -406,12 +399,10 @@ class LevelBadge:
 
 ## Zellposition eines Seiten-Index im Kreuz.
 static func _cell_pos(face_index: int, cell: float) -> Vector2:
-	var gap := cell * GAP_FACTOR
-	for row in NET_LAYOUT.size():
-		for col in NET_LAYOUT[row].size():
-			if NET_LAYOUT[row][col] == face_index:
-				return Vector2(col * (cell + gap), row * (cell + gap))
-	return Vector2.ZERO
+	var at := DieNet.cell_of(face_index)
+	if at.x < 0:
+		return Vector2.ZERO
+	return Vector2(at) * cell * (1.0 + GAP_FACTOR)
 
 ## Der Pfeil selbst: Schaft + Spitze mit dunklem Unterzug, damit er auch auf
 ## hellen Material-Zellen lesbar bleibt.

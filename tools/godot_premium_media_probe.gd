@@ -43,7 +43,7 @@ func _initialize() -> void:
 		for i in 3:
 			var cell := DataCellView.new()
 			root.add_child(cell)
-			cell.setup(sort, i, StampNet.roll(sort, i, rng))
+			cell.setup(sort, i, Pack.tiered(Pack.by_type(Pack.pack_type_for_category(sort)), i, rng))
 			cell.rotation.y = -PI / 2.0
 			cell.set_body_scale(PackDrawerView.CASSETTE_SCALE)
 			cell.position = Vector3(6.0 - k * 5.0, 0.0, -7.0 + i * 6.0)

@@ -101,13 +101,3 @@ func test_no_two_parts_share_a_face() -> void:
 				if clashes < 4:
 					gut.p("Fläche geteilt: %s / %s" % [boxes[i][0], boxes[j][0]])
 	assert_eq(clashes, 0)
-
-func test_a_block_builds_a_seat_per_bay() -> void:
-	var view := _view()
-	var run := GameRun.new_run()
-	var dice: Array = run.owned_pool.slice(0, 6)
-	dice[1] = null
-	view.open_block(dice, 1, Vector2.ONE * DIE_EDGE)
-	var body := _body(view)
-	assert_eq(body.bay_count(), 6)
-	assert_eq(body.edge_of(1), AuslageBody.EDGE_SPENT, "ein leerer Sitz bleibt dunkel")

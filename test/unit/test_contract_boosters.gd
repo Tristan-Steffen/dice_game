@@ -215,11 +215,6 @@ func test_betting_tax_takes_energy_stakes_too():
 
 # --- Werkstatt & Energie --------------------------------------------------------
 
-func _stamp(die: DieDefinition) -> void:
-	run.grant_pack(Pack.number_pack())
-	var uids: Array[int] = [run.owned_packs[0].pack_uid]
-	run.apply_series(uids, die)
-
 func test_big_storage_is_not_offered_at_a_full_bank():
 	run.storage_rows = run.max_storage_rows()
 	for i in 40:

@@ -123,11 +123,11 @@ func test_the_front_card_shows_the_pack_card() -> void:
 		var hull := _hull(pack_sort, card_pack.size, false, card_pack.quality, shown)
 		var front := hull.front_cell()
 		assert_eq(front, _stair_card(_stair(hull).back()), "die oberste Karte")
-		assert_eq(front.stamp_net, shown.stamp_net, "%s: ihr Netz" % pack_sort)
+		assert_eq(front.card_face(), StampShapeView.face_of(shown), "%s: ihr Stempel" % pack_sort)
 		assert_eq(front.tier, shown.tier, "ihre Größe")
 		assert_eq(front.sort, Pack.shelf_of(shown), "ihre Sorte")
 		for holder in _stair(hull).slice(0, -1):
-			assert_eq(_stair_card(holder).stamp_net, StampNet.empty_net(), "darunter leer")
+			assert_false(_stair_card(holder).stamped(), "darunter leer")
 
 ## Der Sortendruck trägt Hover und Flare; die GÜTE ist Folie bzw. Metall.
 func test_the_print_carries_sort_and_quality() -> void:

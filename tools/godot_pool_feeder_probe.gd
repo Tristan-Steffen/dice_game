@@ -44,7 +44,7 @@ func _raw_obstacles(screen: TableScreen) -> Array:
 	var workshop: WorkshopView = screen.workshop_window
 	for rect in workshop.hit_rects():
 		out.append(["werkstatt", rect])
-	out.append(["vorschau", workshop.preview_rect_px()])
+	out.append(["praegebank", screen.press_bench.get_global_rect()])
 	for slot in TableScreen.MAX_PITS:
 		if slot != TableScreen.PIT_POOL and screen.pit_open(slot):
 			out.append(["loch%d" % slot, screen.pit_rect(slot)])
@@ -218,13 +218,13 @@ func _process(_delta: float) -> bool:
 		2:
 			_shot("2_pool_station")
 			_numbers("pool")
-			workshop.choose_index(8)
+			screen.press_bench.show_block(GameRun.block_of(8))
 			game.call("_zoom_to_mode", CameraRig.Mode.WORKSHOP)
 		3:
 			_shot("3_podest")
 			var sled: PoolFeederSled = game.get("pool_feeder_sled")
 			print("MASS podest zustaende %s" % [sled.get("_states")])
-			workshop.clear_choice()
+			screen.press_bench.clear()
 			game.call("_zoom_to_mode", CameraRig.Mode.POOL)
 		4:
 			run.money += 100

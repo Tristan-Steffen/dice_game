@@ -49,7 +49,7 @@ func _initialize() -> void:
 	for i in 3:
 		var cell := DataCellView.new()
 		root.add_child(cell)
-		cell.setup(sort, i, StampNet.roll(Engraving.CATEGORY_DICE, i, rng))
+		cell.setup(sort, i, Pack.tiered(Pack.dice_mod_pack(), i, rng))
 		cell.rotation.y = -PI / 2.0
 		cell.set_body_scale(PackDrawerView.CASSETTE_SCALE)
 		cell.position = Vector3(-1.0, 0.0, -12.0 + i * 6.0)

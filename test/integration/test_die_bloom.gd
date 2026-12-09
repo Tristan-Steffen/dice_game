@@ -1,0 +1,116 @@
+extends GutTest
+## Der aufklappbare Würfel: Pose 0/1, Seiten im Kreuz = Netz, Scharnier-Kette, Kugel, harter Weg.
+
+var bloom: DieBloom
+
+func _def(soul := true) -> DieDefinition:
+	var def := DieDefinition.standard()
+	def.faces = [3, 8, 5, 12, 6, 4]
+	def.set_face_material(3, "ruby")
+	def.essence_id = Essence.NEON if soul else ""
+	return def
+
+func before_each() -> void:
+	bloom = DieBloom.new()
+	add_child_autofree(bloom)
+	bloom.setup(_def())
+	bloom.configure(2.0, 0.2)
+
+func _normal(face: int) -> Vector3:
+	return bloom.relative(bloom.quad_of(face)).basis.z.normalized()
+
+func test_closed_is_a_cube_with_face_zero_on_top() -> void:
+	bloom.settle(false)
+	assert_almost_eq(_normal(0).distance_to(Vector3.UP), 0.0, 0.001, "Mitte oben")
+	for face in 6:
+		var expected := DieBloom.open_basis() * DieBloom.face_normal(face)
+		assert_almost_eq(_normal(face).distance_to(expected), 0.0, 0.001, "Seite %d" % face)
+	assert_almost_eq(bloom.center_offset().y, 2.0, 0.001)
+
+func test_open_lays_every_face_flat_in_its_net_cell() -> void:
+	bloom.settle(true)
+	var edge := DieBuilder.HALF_EXTENT * 2.0 * bloom.die_scale
+	var top := bloom.cell_center(0).y
+	for face in 6:
+		assert_almost_eq(_normal(face).distance_to(Vector3.UP), 0.0, 0.001, "Seite %d liegt" % face)
+		var at := bloom.relative(bloom.quad_of(face)).origin
+		var want := bloom.cell_center(face)
+		assert_almost_eq(Vector2(at.x, at.z).distance_to(Vector2(want.x, want.z)), 0.0, 0.001,
+			"Seite %d in ihrer Zelle" % face)
+		assert_almost_eq(at.y, top, 0.001, "alle auf einer Höhe")
+		# Dieselbe Zelle wie im 2D-Netz.
+		var net := DieNetView.cell_position(face, 1.0) / (1.0 + DieNetView.GAP_FACTOR)
+		var cell := Vector2(at.x, at.z) / edge + Vector2(DieNet.CENTER)
+		assert_almost_eq(cell.distance_to(net), 0.0, 0.001, "Netz-Zelle der Seite %d" % face)
+
+func test_hinges_join_neighbours_on_the_die_and_in_the_net() -> void:
+	for face in 6:
+		var parent := DieNet.hinge_parent(face)
+		if parent < 0:
+			assert_eq(face, DieNet.face_at(DieNet.CENTER))
+			continue
+		assert_almost_eq(DieBloom.face_normal(face).dot(DieBloom.face_normal(parent)), 0.0, 0.001,
+			"%d hängt an einer Nachbarseite" % face)
+		var step := DieNet.cell_of(face) - DieNet.cell_of(parent)
+		assert_eq(absi(step.x) + absi(step.y), 1, "%d liegt neben %d" % [face, parent])
+
+func test_unfolding_keeps_the_stamp_frames() -> void:
+	# Bild-rechts und Bild-unten jeder Seite (BossStamp.FACE_FRAMES) zeigen im Kreuz nach
+	# Netz-rechts (+x) und Netz-unten (+z): Stempel-Geist und Buchung meinen dieselbe Seite.
+	var closed := {}
+	bloom.set_open(0.0)
+	for face in 6:
+		closed[face] = bloom.relative(bloom.quad_of(face)).basis
+	bloom.set_open(0.6)  # flach, noch nicht aufgerichtet
+	for face in 6:
+		var turn: Basis = bloom.relative(bloom.quad_of(face)).basis * (closed[face] as Basis).inverse()
+		var frame: Array = BossStamp.FACE_FRAMES[face]
+		var right := turn * (DieBloom.open_basis() * Vector3(frame[1]))
+		var down := turn * (DieBloom.open_basis() * Vector3(frame[2]))
+		assert_almost_eq(right.normalized().distance_to(Vector3(1, 0, 0)), 0.0, 0.001, "rechts %d" % face)
+		assert_almost_eq(down.normalized().distance_to(Vector3(0, 0, 1)), 0.0, 0.001, "unten %d" % face)
+
+func test_open_digits_read_upright() -> void:
+	bloom.settle(true)
+	for face in 6:
+		var up := bloom.relative(bloom.quad_of(face)).basis.y.normalized()
+		assert_almost_eq(up.distance_to(Vector3(0, 0, -1)), 0.0, 0.001, "Ziffer %d aufrecht" % face)
+
+func test_orb_wanders_into_its_socket() -> void:
+	bloom.settle(false)
+	assert_false(bloom.orb_shown(), "geschlossen im Körper")
+	bloom.settle(true)
+	assert_true(bloom.orb_shown())
+	assert_almost_eq(bloom.orb_position().distance_to(bloom.socket_offset()), 0.0, 0.001)
+	var socket := bloom.socket_offset()
+	var edge := DieBuilder.HALF_EXTENT * 2.0 * bloom.die_scale
+	assert_almost_eq(socket.x, -edge, 0.001, "freie Ecke oben links")
+	assert_almost_eq(socket.z, -edge, 0.001)
+	bloom.apply_definition(_def(false))
+	assert_false(bloom.orb_shown(), "ohne Seele keine Kugel")
+
+func test_open_rests_on_the_bed() -> void:
+	bloom.settle(true)
+	var plate_bottom := bloom.center_offset().y + (DieBuilder.HALF_EXTENT - DieBloom.THICK) * bloom.die_scale
+	assert_almost_eq(plate_bottom, 0.2, 0.001)
+
+func test_settle_is_the_hard_way() -> void:
+	bloom.open(0.6)
+	await wait_process_frames(3)
+	assert_true(bloom.opening())
+	bloom.settle(false)
+	assert_true(bloom.is_closed())
+	assert_false(bloom.opening())
+	await wait_process_frames(3)
+	assert_true(bloom.is_closed(), "kein Tween schuldet etwas")
+
+func test_plate_lift_and_rim() -> void:
+	bloom.settle(true)
+	var before := bloom.relative(bloom.quad_of(4)).origin.y
+	bloom.set_plate_lift(4, 0.3)
+	assert_almost_eq(bloom.relative(bloom.quad_of(4)).origin.y - before, 0.3, 0.001)
+	bloom.set_plate_rim(4, Color.RED, 3.0)
+	assert_eq(bloom.plate_rim(4), Color.RED)
+	bloom.reset_plate(4)
+	assert_almost_eq(bloom.relative(bloom.quad_of(4)).origin.y, before, 0.001)
+	assert_ne(bloom.plate_rim(4), Color.RED)

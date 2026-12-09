@@ -2,7 +2,8 @@ class_name BossStamp
 extends Resource
 ## Der STEMPEL eines Deals: eine Form aus 1-4 Zellen, jede trägt genau EINE Wirkung
 ## (eine StampNet-Zelle). Gelegt wird er mit der Unterschrift auf den ECHTEN Würfel: er
-## darf über jede Kante laufen, gedreht in Vierteldrehungen, nie gespiegelt.
+## darf über jede Kante laufen, gedreht in Vierteldrehungen, nie gespiegelt. Seit dem
+## 2026-12-09 trägt auch jede Karte (Pack.stamp) einen; gebucht wird in CardStamping.
 
 const PUNKT := "punkt"
 const PAAR := "paar"
@@ -277,6 +278,57 @@ static func _special_cell(kind: String, factors: Array, rng: RandomNumberGenerat
 			return pointer_cell(DIRECTIONS[StampNet._range(rng, 0, DIRECTIONS.size() - 1)])
 		_:
 			return StampNet.dope_cell()
+
+## --- Die KARTEN-Stempel ---------------------------------------------------------
+## Je Paketgröße (Pack.TIER_*): Zellzahl, Augen JE Zelle (wie StampNet.NUMBER_VALUES) und
+## die Chance, daß eine Material-Karte all ihre Zellen in EIN Material gießt.
+const CARD_RECIPES := [
+	{"cells": Vector2i(1, 2), "values": Vector2i(1, 2), "monolith": 0.0},
+	{"cells": Vector2i(2, 4), "values": Vector2i(1, 3), "monolith": 0.0},
+	{"cells": Vector2i(3, 5), "values": Vector2i(2, 5), "monolith": 0.3},
+]
+
+## Stempel einer Regal-Karte: category ist die Engraving-Kategorie (Zahl, Material, Rune),
+## tier die Paketgröße; jede Zelle trägt eine Wirkung ihrer Sorte.
+static func roll_card(category: String, card_tier: int, rng: RandomNumberGenerator = null) -> BossStamp:
+	var recipe: Dictionary = CARD_RECIPES[clampi(card_tier, 0, CARD_RECIPES.size() - 1)]
+	var count := StampNet._range(rng, recipe["cells"].x, recipe["cells"].y)
+	var shapes: Array = SIZE_SHAPES[count]
+	var shape: String = shapes[StampNet._range(rng, 0, shapes.size() - 1)]
+	var monolith := ""
+	if category == Engraving.CATEGORY_MATERIAL and StampNet._roll_float(rng) < float(recipe["monolith"]):
+		monolith = StampNet._pick_material(rng)
+	var cell_list: Array[Dictionary] = []
+	for i in count:
+		match category:
+			Engraving.CATEGORY_MATERIAL:
+				cell_list.append(StampNet.material_cell(monolith if monolith != "" else StampNet._pick_material(rng)))
+			Engraving.CATEGORY_DICE:
+				cell_list.append(StampNet.rune_cell(StampNet._pick_rune(rng)))
+			_:
+				cell_list.append(StampNet.value_cell(StampNet._range(rng, recipe["values"].x, recipe["values"].y)))
+	return make(shape, cell_list, card_tier)
+
+## Ein Stempel aus count Zellen derselben Wirkung (Fixinhalt); Form nach Zellzahl, höchstens fünf.
+static func filled(cell: Dictionary, count := 1) -> BossStamp:
+	var n := clampi(count, 1, 5)
+	var cell_list: Array[Dictionary] = []
+	for i in n:
+		cell_list.append(cell)
+	return make(SIZE_SHAPES[n][0], cell_list)
+
+static func dope_card() -> BossStamp:
+	return filled(StampNet.dope_cell())
+
+## Die Pfeil-Karte (Pointer): der Spieler dreht sie in die Richtung, die er will.
+static func pointer_card(dir := Vector2i(1, 0)) -> BossStamp:
+	return filled(pointer_cell(dir))
+
+static func factor_card(factor := 2) -> BossStamp:
+	return filled(StampNet.factor_cell(factor))
+
+static func operator_card(op_id: String, digit := 0) -> BossStamp:
+	return filled(StampNet.operator_cell(op_id, digit))
 
 ## Ein Pfeil des Stempels: hebt die Nachbarseite in Richtung dir auf die Augen seiner Seite.
 static func pointer_cell(dir: Vector2i) -> Dictionary:

@@ -584,11 +584,9 @@ func test_die_schacht_loecher_kommen_und_gehen_die_grube_bleibt():
 			"und die Grube von Plot %d auch" % i)
 	assert_true(screen.pit_open(TableScreen.PIT_MAGAZIN))
 	assert_false(screen.pit_open(TableScreen.PIT_PAYOUT), "was nie auffuhr")
-	# Möbel: der Graben der Walze und die KAMMER samt der Wanne von ORIGINAL stehen dauerhaft.
+	# Möbel: der Graben der Walze steht dauerhaft; die Kammer ist mit der Prägebank gestorben.
 	var graben := Rect2(640, 480, 210, 164)
-	var kammer := Rect2(880, 300, 206, 206)
 	screen.set_pit(TableScreen.PIT_DRUM, graben)
-	screen.set_pit(TableScreen.PIT_CHAMBER, kammer)
 	# Der EINE Aufräum-Pfad: jeder Schacht zu, die Möbel-Gruben unberührt.
 	screen.clear_lift_pits()
 	for slot in range(TableScreen.PIT_MAGAZIN + 1, TableScreen.MAX_PITS):
@@ -599,8 +597,7 @@ func test_die_schacht_loecher_kommen_und_gehen_die_grube_bleibt():
 		"die Magazin-Grube ist Möbel, kein Auftritt")
 	assert_eq(screen.pit_rect(TableScreen.magazin_pit(3)), tray, "jeder Tray")
 	assert_eq(screen.pit_rect(TableScreen.PIT_DRUM), graben, "der Graben ebenso")
-	assert_eq(screen.pit_rect(TableScreen.PIT_CHAMBER), kammer,
-		"die Kammer steht seit 2026-11-23 dauerhaft offen - Möbel")
+	assert_false(TableScreen.PERMANENT_PITS.has(TableScreen.PIT_CHAMBER), "keine Kammer mehr")
 
 func test_ein_schacht_wird_in_weltmassen_genannt():
 	# Der Körper steht in der Welt, das Loch wird in Pixeln geschnitten - die

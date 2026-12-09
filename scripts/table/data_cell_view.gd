@@ -146,8 +146,8 @@ var sort: String = Engraving.CATEGORY_NUMBER
 ## Paketgröße (Pack.TIER_*): sie sagt die INTENSITÄT der Sortenfarbe.
 var tier: int = Pack.TIER_NORMAL
 var tint: Color = PackDrawerView.GOLD
-## Das Prägenetz, das die Fläche zeigt (Pack.stamp_net). Leer = leeres Kreuz.
-var stamp_net: Array = []
+## Die FLÄCHE der Karte (StampShapeView: Stempel und Ladungen); ohne Karte leer.
+var _face: Dictionary = {}
 
 ## Alles Gebaute hängt unter _body: der Ursprung liegt auf dem Glas, _body trägt Lage und Hub.
 var _body: Node3D
@@ -185,21 +185,19 @@ var _glass_material: ShaderMaterial
 ## Die Netz-Fläche und ihr EIGENER Ofen (nur abgedunkelt bzw. als Rückfall).
 var _net_material: StandardMaterial3D
 var _net_oven: SubViewport
-var _drained: Array[bool] = []
+var _drained := false
 
 func _init() -> void:
 	name = "DataCell"
 
-## Einziger Eingang: baut die Zelle einer Sorte (Pack.SHELF_ORDER) in ihrer Paketgröße mit
-## dem Prägenetz ihres Pakets. blank = eine verdichtete Karte.
-func setup(cell_sort: String, cell_tier: int = 0, net: Array = [],
-		blank := false) -> void:
+## Einziger Eingang: baut die Zelle einer Sorte (Pack.SHELF_ORDER) in ihrer Paketgröße. Mit
+## pack zeigt sie dessen Stempel und Ladungen, ohne bleibt die Fläche leer.
+func setup(cell_sort: String, cell_tier: int = 0, pack: Pack = null) -> void:
 	sort = cell_sort
 	_carrier = carrier_of(sort)
-	# Die VERDICHTETE ist GRÖSSENLOS: volle Stufe, sein Ton IST sein Zeichen.
-	tier = Pack.TIER_KOLOSSAL if blank else maxi(cell_tier, 0)
-	stamp_net = net.duplicate() if not net.is_empty() else StampNet.empty_net()
-	tint = PackDrawerView.tint_of(sort, blank)
+	tier = maxi(cell_tier, 0)
+	_face = StampShapeView.face_of(pack) if pack != null else StampShapeView.blank_face()
+	tint = PackDrawerView.tint_of(sort)
 	_build_materials()
 	_body = Node3D.new()
 	_body.name = "Body"
@@ -238,10 +236,7 @@ func tier_energy() -> float:
 	return TIER_ENERGY[clampi(tier, 0, TIER_ENERGY.size() - 1)]
 
 func has_operator() -> bool:
-	for face in StampNet.FACES:
-		if StampNet.kind_of(StampNet.cell_at(stamp_net, face)) == StampNet.KIND_OPERATOR:
-			return true
-	return false
+	return StampShapeView.has_operator(_face)
 
 ## Maß der Netz-Fläche: quer in die Breite des Netz-Raums, längs nach dem Seitenverhältnis
 ## der Backung.
@@ -258,26 +253,62 @@ func net_size() -> Vector2:
 		span *= room / span.y
 	return span
 
-## Welche Zelle ihres PRÄGENETZES der Zeiger trifft (-1 = keine). Geschnitten wird im
-## WELTRAUM gegen die Ebene der Netz-Platte - so antwortet die Karte in JEDER Lage.
-func net_face_at(camera: Camera3D, screen_pos: Vector2) -> int:
-	if camera == null or not visible or _cells.is_empty():
+## Welche Zelle ihres STEMPELS der Zeiger trifft (-1 = keine).
+func stamp_cell_at(camera: Camera3D, screen_pos: Vector2) -> int:
+	if not stamped():
 		return -1
+	var share := _plate_share(camera, screen_pos)
+	return StampShapeView.upright_cell_at(_face, share) if share.x >= 0.0 else -1
+
+## Was die Zelle unter dem Zeiger tut ("" = keine).
+func cell_hint_at(camera: Camera3D, screen_pos: Vector2) -> String:
+	var i := stamp_cell_at(camera, screen_pos)
+	return StampShapeView.cell_hint(StampShapeView.entry(_face, i)) if i >= 0 else ""
+
+## Der Treffer auf der Netz-Platte als Anteil der Backung (oben links 0,0; (-1,-1) = keiner).
+## Geschnitten wird im WELTRAUM gegen ihre Ebene - so antwortet die Karte in JEDER Lage.
+func _plate_share(camera: Camera3D, screen_pos: Vector2) -> Vector2:
+	var none := Vector2(-1.0, -1.0)
+	if camera == null or not visible or _cells.is_empty():
+		return none
 	var plate := _cells[0].get_node_or_null("StampNet") as MeshInstance3D
 	if plate == null or not plate.visible or not (plate.mesh is QuadMesh):
-		return -1
+		return none
 	var span := (plate.mesh as QuadMesh).size
 	if span.x <= 0.0 or span.y <= 0.0:
-		return -1
+		return none
 	var world := plate.global_transform
 	var hit = Plane(world.basis.z.normalized(), world.origin).intersects_ray(
 		camera.project_ray_origin(screen_pos), camera.project_ray_normal(screen_pos))
 	if hit == null:
-		return -1
+		return none
 	var local := world.affine_inverse() * (hit as Vector3)
 	# Das Quad mißt von seiner MITTE und sein y zeigt nach oben, die Backung von oben links.
-	return PressNetView.upright_face_at(Vector2(local.x / span.x + 0.5,
-		0.5 - local.y / span.y))
+	var share := Vector2(local.x / span.x + 0.5, 0.5 - local.y / span.y)
+	if share.x < 0.0 or share.x > 1.0 or share.y < 0.0 or share.y > 1.0:
+		return none
+	return share
+
+## Trägt die Karte einen Stempel (eine leere Fläche zählt nicht)?
+func stamped() -> bool:
+	return not _face.is_empty() and not (_face.get("cells", []) as Array).is_empty()
+
+func card_face() -> Dictionary:
+	return _face.duplicate(true)
+
+## Die Karte zeigt diese Karte (Stempel, Ladungen) - neu gebacken nur beim WECHSEL, z.B.
+## wenn eine Ladung verbraucht ist. Liefert, ob sich etwas geändert hat.
+func set_pack(pack: Pack) -> bool:
+	if pack == null:
+		return false
+	var face := StampShapeView.face_of(pack)
+	var accent := tier_tint()
+	if stamped() and StampNetOven.face_signature(face, accent, _carrier) \
+			== StampNetOven.face_signature(_face, accent, _carrier):
+		return false
+	_face = face
+	_apply_net_texture()
+	return true
 
 ## Hält die GEHOVERTE Karte den Zeiger noch? Ihr Netz plus slack je Seite.
 func holds_pointer(camera: Camera3D, screen_pos: Vector2, slack := HOVER_HOLD_SLACK) -> bool:
@@ -297,47 +328,54 @@ func holds_pointer(camera: Camera3D, screen_pos: Vector2, slack := HOVER_HOLD_SL
 	var local := world.affine_inverse() * (hit as Vector3)
 	return absf(local.x / span.x) <= 0.5 + slack and absf(local.y / span.y) <= 0.5 + slack
 
-## Die genannten Seiten sind AUFGENOMMEN und dunkeln ab - neu gebacken, nicht animiert.
-## Idempotent.
-func set_net_drained(faces: Array) -> void:
-	var mask := _drain_mask(faces)
-	if mask == _drained:
+## Die Fläche dunkelt als Ganzes ab (ausgebrannt) - neu gebacken, nicht animiert. Idempotent.
+func set_net_drained(on: bool) -> void:
+	if on == _drained:
 		return
-	_drained = mask
+	_drained = on
 	_apply_net_texture()
 
 func clear_net_drained() -> void:
-	set_net_drained([])
+	set_net_drained(false)
 
-func net_drained() -> Array:
-	return _drained.duplicate()
+func net_drained() -> bool:
+	return _drained
 
 func net_texture() -> Texture2D:
 	return _net_material.albedo_texture if _net_material != null else null
 
-static func _drain_mask(faces: Array) -> Array[bool]:
-	var mask: Array[bool] = []
-	for face in StampNet.FACES:
-		mask.append(face < faces.size() and bool(faces[face]))
-	if not mask.has(true):
-		mask.clear()  # nichts aufgenommen heißt: der geteilte Ruhestand
-	return mask
-
 ## Der EINE Schreiber der Netz-Fläche: die Ruhe-Backung ist geteilt (je Inhalt UND Träger),
 ## die abgedunkelte gehört dieser Karte.
 func _apply_net_texture() -> void:
+	_sync_cross_plates()
 	if _net_material == null:
 		return
-	if _drained.is_empty():
-		var shared := StampNetOven.texture(stamp_net, tier_tint(), _carrier)
+	if not _drained:
+		var shared := StampNetOven.face_texture(_face, tier_tint(), _carrier)
 		if shared != null:
 			_drop_net_oven()
 			_net_material.albedo_texture = shared
 			return
 	_drop_net_oven()
-	_net_oven = StampNetOven.bake(stamp_net, tier_tint(), _drained, _carrier)
+	_net_oven = StampNetOven.bake_face(_face, tier_tint(), _carrier, _drained)
 	add_child(_net_oven)
 	_net_material.albedo_texture = _net_oven.get_texture()
+
+## Die Kreuz-Platte des Kristalls (Rollen Saum und Dunkel) paßt zum alten Netz, nicht zum
+## Stempel: mit Stempel fort.
+func _sync_cross_plates() -> void:
+	if _carrier != CARRIER_CRYSTAL:
+		return
+	for cell in _cells:
+		if cell == null or not is_instance_valid(cell):
+			continue
+		var hull := cell.get_node_or_null("Huelle")
+		if hull == null:
+			continue
+		for node in hull.find_children("*", "MeshInstance3D", true, false):
+			var role := String(node.name).rstrip("0123456789")
+			if role == "Saum" or role == "Dunkel":
+				(node as MeshInstance3D).visible = not stamped()
 
 func _drop_net_oven() -> void:
 	if _net_oven == null:
@@ -363,6 +401,7 @@ func set_count(n: int) -> void:
 		cell.position = Vector3(step * STACK_STAGGER, 0.0, step * STACK_PITCH)
 		_body.add_child(cell)
 		_cells.append(cell)
+	_sync_cross_plates()
 	_place_badge()
 
 func count() -> int:

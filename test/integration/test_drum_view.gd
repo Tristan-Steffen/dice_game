@@ -44,6 +44,11 @@ func test_seat_is_idempotent() -> void:
 	drum.seat([pack])
 	assert_false(drum.turning(0))
 
+func test_the_drum_has_three_slices_and_no_hoods() -> void:
+	assert_eq(DrumView.SLICES, 3)
+	assert_eq(drum.find_children("Scheibe*", "Node3D", false, false).size(), 3)
+	assert_eq(drum.find_children("Haube*", "", false, false).size(), 0)
+
 func test_top_point_is_on_glass() -> void:
 	assert_almost_eq(drum.top_point(2).y, 0.0, 0.0001)
 	assert_almost_eq(drum.top_point(2).z, 11.0, 0.0001)
@@ -55,26 +60,6 @@ func test_slices_turn_about_the_drum_axis() -> void:
 	var pivot := drum.get_node("Scheibe1") as Node3D
 	assert_almost_eq(pivot.rotation.x, 0.0, 0.0001)
 	assert_almost_eq(pivot.rotation.z, DrumView.face_angle(Pack.shelf_rank(pack)), 0.0001)
-
-func test_the_stream_runs_from_slice_one_to_the_right() -> void:
-	for i in range(1, DrumView.SLICES + 1):
-		assert_gt(drum.light_stop(i).z, drum.light_stop(i - 1).z, "Stopp %d liegt weiter rechts" % i)
-	assert_gt(drum.light_stop(0).y, 0.0, "über der liegenden Karte")
-
-## Das Ende der Walze liegt hinter Scheibe 6, auf dem Glas.
-func test_the_end_point_follows_the_last_slice() -> void:
-	assert_gt(drum.end_point().z, drum.top_point(DrumView.SLICES - 1).z)
-	assert_almost_eq(drum.end_point().y, 0.0, 0.0001)
-
-func test_the_same_geometry_keeps_the_light_rider() -> void:
-	var rider := Node3D.new()
-	drum.attach_to_light(rider)
-	var centers: Array[Vector3] = []
-	for i in DrumView.SLICES:
-		centers.append(drum.top_point(i))
-	drum.setup(centers, 3.6, 5.5)
-	assert_true(is_instance_valid(rider) and rider.is_inside_tree(),
-		"ein gleicher Abgleich baut nichts neu - das Licht-Netz reitet weiter")
 
 # --- Der Körper: Lichtkanten statt Leser -------------------------------------------------
 
@@ -105,14 +90,6 @@ func test_an_empty_slice_shows_its_up_sort_and_a_number_card_rewrites() -> void:
 	assert_eq(drum.rank_of(0), 0)
 	assert_gt(drum.edge_color(0, 0).get_luminance(), empty.get_luminance())
 	assert_false(drum.turning(0), "derselbe Winkel dreht nicht")
-
-## Von Hand gedreht liegt eine andere Sorte oben - und ihre Lichtkante leuchtet.
-func test_spinning_an_empty_slice_lights_the_new_up_face() -> void:
-	drum.spin_by(0, 2)
-	assert_eq(drum.up_face(0), 2, "Endzustand zuerst")
-	assert_gt(drum.edge_color(0, 2).get_luminance(), drum.edge_color(0, 0).get_luminance() * 2.0)
-	drum.spin_by(0, -3)
-	assert_eq(drum.up_face(0), 3)
 
 ## Jede Seite trägt das Bild IHRER Sorte: Umriß, Gravur, Wort und Lichtkante mit Takt.
 func test_each_face_carries_its_sort() -> void:
@@ -181,71 +158,6 @@ func test_spacers_sit_between_the_slices() -> void:
 	assert_not_null(drum.get_node_or_null("LagerL"))
 	assert_not_null(drum.get_node_or_null("LagerR"))
 
-func test_an_empty_slice_spins_by_hand_and_snaps_to_an_edge() -> void:
-	assert_true(drum.spinnable(0))
-	drum.spin_drag(0, 1.3)
-	drum.spin_release(0)
-	await wait_seconds(0.5)
-	assert_almost_eq(drum.shown_angle(0), DrumView.EMPTY_ANGLE + PI * 0.5, 0.001)
-	drum.spin_by(0, 1)
-	await wait_seconds(0.5)
-	assert_almost_eq(drum.shown_angle(0), DrumView.EMPTY_ANGLE + PI, 0.001)
-
-func test_a_seated_slice_does_not_spin_and_forgets_the_hand() -> void:
-	drum.spin_by(0, 3)
-	await wait_seconds(1.0)
-	var pack := _pack(Engraving.CATEGORY_NUMBER)
-	drum.seat([pack])
-	assert_false(drum.spinnable(0))
-	await wait_seconds(1.0)
-	assert_almost_eq(drum.shown_angle(0), DrumView.angle_for(pack), 0.001)
-	drum.spin_by(0, 1)
-	drum.spin_drag(0, 1.0)
-	assert_almost_eq(drum.shown_angle(0), DrumView.angle_for(pack), 0.001)
-	drum.seat([])
-	await wait_seconds(1.0)
-	assert_almost_eq(drum.shown_angle(0), DrumView.EMPTY_ANGLE, 0.001)
-
-# --- Sperre und Strom (2026-11-23) ------------------------------------------------
-
-func test_locked_slices_lie_flat_under_a_hood() -> void:
-	drum.set_lock_state(2, 3, false)
-	drum.seat_hard([])
-	for i in DrumView.SLICES:
-		assert_eq(drum.locked(i), i >= 2)
-		assert_eq(drum.hood_shown(i), i >= 2, "Haube nur ueber gesperrten")
-		assert_almost_eq(drum.shown_angle(i),
-			DrumView.LOCKED_ANGLE if i >= 2 else DrumView.EMPTY_ANGLE, 0.0001)
-	assert_false(drum.spinnable(3), "eine gesperrte Scheibe dreht nicht")
-
-func test_only_the_next_hood_names_the_price() -> void:
-	drum.set_lock_state(2, 3, true)
-	assert_string_contains(drum.hood_price_text(2), "3")
-	assert_eq(drum.hood_price_text(3), "")
-	assert_eq(drum.hood_price_text(1), "", "eine freie Scheibe traegt nichts")
-
-## Nur die NÄCHSTE warnt; die übrigen sind ruhig, "GESPERRT" klein und gedämpft.
-func test_only_the_next_hood_warns() -> void:
-	drum.set_lock_state(2, 3, true)
-	assert_true(drum.hood_warns(2), "die nächste trägt die Schraffur")
-	assert_eq(drum.hood_word(2).text, "FREISCHALTEN")
-	for i in range(3, DrumView.SLICES):
-		assert_false(drum.hood_warns(i), "Haube %d ist ruhig" % (i + 1))
-		assert_eq(drum.hood_word(i).text, "GESPERRT")
-		assert_lt(drum.hood_word(i).pixel_size, drum.hood_word(2).pixel_size, "klein")
-		assert_lt(drum.hood_word(i).modulate.get_luminance(),
-			drum.hood_word(2).modulate.get_luminance(), "gedämpft")
-	drum.set_lock_state(3, 4, true)
-	assert_true(drum.hood_warns(3), "die Warnung wandert mit")
-	assert_false(drum.hood_warns(4))
-
-func test_an_unlocked_slice_ends_free_whatever_the_ride() -> void:
-	drum.set_lock_state(2, 3, true)
-	drum.set_lock_state(3, 4, false)
-	assert_false(drum.locked(2))
-	assert_almost_eq(drum.target_angle(2), DrumView.EMPTY_ANGLE, 0.0001, "Endzustand zuerst")
-	assert_string_contains(drum.hood_price_text(3), "4")
-
 func test_power_off_dims_the_light_edges() -> void:
 	var pack := _pack(Pack.SHELF_ORDER[0])
 	drum.seat_hard([pack])
@@ -255,11 +167,3 @@ func test_power_off_dims_the_light_edges() -> void:
 	assert_lt(drum.edge_color(0, 0).get_luminance(), on * 0.2)
 	drum.set_powered(true, true)
 	assert_almost_eq(drum.edge_color(0, 0).get_luminance(), on, 0.001)
-
-func test_locked_slices_glow_amber_and_dim() -> void:
-	drum.set_lock_state(2, 3, false)
-	var up := drum.edge_color(3, drum.up_face(3))
-	assert_gt(up.r, up.b, "bernstein")
-	assert_lt(up.get_luminance(), DrumView.EDGE_EMPTY * 0.5)
-	for face in 4:
-		assert_lt(drum.edge_color(3, face).get_luminance(), up.get_luminance() + 0.0001)

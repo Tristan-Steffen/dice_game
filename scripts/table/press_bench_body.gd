@@ -1,0 +1,203 @@
+class_name PressBenchBody
+extends Node3D
+## Der Körper der PRÄGEBANK (Plan docs/plan_wuerfel_abwicklung.md): Klavierlack-Rahmen mit
+## Stahl-Fase und Messingkante um sechs Buchten, je Bucht ein kreuzförmiges KONTAKTBETT
+## (sechs Felder mit Federkontakten, Lichtfugen ums Kreuz), oben links die Fassung der Seele
+## mit Gravur, oben rechts das Nummern-Schild. Die aufgeklappten Würfel (DieBloom) liegen
+## darauf; sie gehören scene_root. Gebaut aus den gemeldeten Display-Rechtecken der
+## PressBenchView, geschrieben nur über seat(). Unbeleuchtet, unter der Bloom-Schwelle.
+
+## Oberkante des Betts über dem Tisch - darauf ruht die Unterseite der Platten.
+const BED_TOP := 0.05
+const FRAME_HEIGHT := 0.07
+const BRASS_HEIGHT := 0.085
+const BEVEL := 0.06
+## Rand des Lackrahmens in Welt.
+const FRAME_BAND := 0.16
+const FIELD_INSET := 0.06
+const SEAM := 0.035
+const SEAM_HEIGHT := 0.056
+const PIN_SIZE := 0.07
+const PIN_HEIGHT := 0.018
+const PIN_GRID := 3
+const SOCKET_SHARE := 0.36
+const LABEL_SHARE := 0.32
+
+const BED_COLOR := Color(0.05, 0.055, 0.07)
+const FIELD_COLOR := Color(0.085, 0.09, 0.11)
+const BRASS := Color(0.78, 0.6, 0.3)
+const PIN_COLOR := Color(0.7, 0.56, 0.3)
+const SEAM_IDLE := Color(0.12, 0.3, 0.36)
+const SEAM_ON := Color(0.3, 0.75, 0.88)
+const SEAM_EMPTY := Color(0.05, 0.06, 0.08)
+const SOCKET_DARK := Color(0.12, 0.12, 0.14)
+const INK := Color(0.75, 0.78, 0.86)
+const MUTED := Color(0.4, 0.42, 0.5)
+
+var _built_key := ""
+var _bays: Array[Dictionary] = []
+var _state: Array = []
+var _writes := 0
+
+## parts: {bench, beds[6], sockets[6], plates[6], cell} in Display-Pixeln; to_world(px) ->
+## Weltpunkt auf dem Tisch. Nur ein neuer Grundriß baut.
+func setup(parts: Dictionary, to_world: Callable) -> void:
+	var key := var_to_str([parts.get("bench"), parts.get("beds"), parts.get("cell")])
+	if key == _built_key:
+		return
+	_built_key = key
+	for child in get_children():
+		child.free()
+	_bays.clear()
+	_state.clear()
+	var bench: Rect2 = parts.get("bench", Rect2())
+	if bench.size.x <= 0.0:
+		return
+	var lacquer := MagazinTrayDress.lacquer()
+	var steel := StationParts.steel()
+	var brass := StationParts.steel(BRASS, 0.25, 0.15)
+	var w := _world_rect(bench, to_world)
+	var frame := Node3D.new()
+	frame.name = "Rahmen"
+	add_child(frame)
+	var inner := w.size - Vector2.ONE * FRAME_BAND * 2.0
+	StationParts.swarm(frame, "Lack", StationParts.frame_boxes(w.get_center(), w.size, inner,
+		FRAME_HEIGHT * 0.5, FRAME_HEIGHT), lacquer)
+	StationParts.swarm(frame, "Fase", StationParts.frame_boxes(w.get_center(), inner + Vector2.ONE * BEVEL * 2.0,
+		inner, FRAME_HEIGHT + 0.006, 0.012), steel)
+	StationParts.swarm(frame, "Messingkante", StationParts.frame_boxes(w.get_center(), w.size,
+		w.size - Vector2.ONE * 0.05, BRASS_HEIGHT * 0.5, BRASS_HEIGHT), brass)
+	# Der Grund deckt nur die Buchten: eine Hinweis-Zeile in der Bank bleibt Anzeige.
+	var bay_rects: Array = parts.get("bays", [])
+	if not bay_rects.is_empty():
+		var area: Rect2 = bay_rects[0]
+		for rect: Rect2 in bay_rects:
+			area = area.merge(rect)
+		var g := _world_rect(area, to_world)
+		StationParts.box(frame, "Grund", Vector3(g.size.x, 0.02, g.size.y),
+			Vector3(g.get_center().x, 0.01, g.get_center().y), StationParts.lit(BED_COLOR))
+	var beds: Array = parts.get("beds", [])
+	var sockets: Array = parts.get("sockets", [])
+	var plates: Array = parts.get("plates", [])
+	var cell_px := float(parts.get("cell", 0.0))
+	for i in beds.size():
+		_bays.append(_build_bay(i, beds[i], sockets[i] if i < sockets.size() else Rect2(),
+			plates[i] if i < plates.size() else Rect2(), cell_px, to_world, brass))
+		_state.append({})
+
+## Display-Rechteck -> Welt-Rechteck (x = Welt-X, y = Welt-Z).
+static func _world_rect(rect: Rect2, to_world: Callable) -> Rect2:
+	var a: Vector3 = to_world.call(rect.position)
+	var b: Vector3 = to_world.call(rect.end)
+	var lo := Vector2(minf(a.x, b.x), minf(a.z, b.z))
+	var hi := Vector2(maxf(a.x, b.x), maxf(a.z, b.z))
+	return Rect2(lo, hi - lo)
+
+func _build_bay(i: int, bed: Rect2, socket: Rect2, plate: Rect2, cell_px: float,
+		to_world: Callable, brass: Material) -> Dictionary:
+	var node := Node3D.new()
+	node.name = "Bucht%d" % i
+	add_child(node)
+	var field := StationParts.lit(FIELD_COLOR)
+	var pins: Array[Transform3D] = []
+	var seams: Array[Transform3D] = []
+	var cell_w := 0.0
+	for face in 6:
+		var at := DieNet.cell_of(face)
+		var px := Rect2(bed.position + Vector2(at) * cell_px, Vector2.ONE * cell_px)
+		var r := _world_rect(px, to_world)
+		cell_w = r.size.x
+		var c := r.get_center()
+		StationParts.box(node, "Feld%d" % face, Vector3(r.size.x - FIELD_INSET * 2.0, BED_TOP,
+			r.size.y - FIELD_INSET * 2.0), Vector3(c.x, BED_TOP * 0.5, c.y), field)
+		var step := (r.size.x - FIELD_INSET * 4.0) / float(PIN_GRID)
+		for gx in PIN_GRID:
+			for gz in PIN_GRID:
+				pins.append(StationParts.cube(Vector3(PIN_SIZE, PIN_HEIGHT, PIN_SIZE),
+					Vector3(c.x + (float(gx) - 1.0) * step, BED_TOP - PIN_HEIGHT * 0.25,
+						c.y + (float(gz) - 1.0) * step)))
+		# Lichtfuge: wo das Kreuz an ein Nicht-Feld grenzt.
+		for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			if DieNet.face_at(at + d) >= 0:
+				continue
+			# Display +x = Welt +Z, Display +y = Welt -X.
+			var off := Vector3(-float(d.y) * r.size.x * 0.5, SEAM_HEIGHT * 0.5, float(d.x) * r.size.y * 0.5)
+			var size := Vector3(SEAM, SEAM_HEIGHT, r.size.y) if d.y != 0 else Vector3(r.size.x, SEAM_HEIGHT, SEAM)
+			if d.y != 0:
+				size.z = r.size.y + SEAM
+			else:
+				size.x = r.size.x + SEAM
+			seams.append(StationParts.cube(size, Vector3(c.x, 0.0, c.y) + off))
+	StationParts.swarm(node, "Kontakte", pins, StationParts.steel(PIN_COLOR, 0.2, 0.1))
+	var seam_material := StationParts.lit(SEAM_IDLE)
+	StationParts.swarm(node, "Lichtfuge", seams, seam_material)
+	var s := _world_rect(socket, to_world)
+	var sc := s.get_center()
+	var ring_material := StationParts.lit(SOCKET_DARK)
+	StationParts.cyl(node, "Fassung", s.size.x * SOCKET_SHARE + 0.05, BED_TOP,
+		Vector3(sc.x, BED_TOP * 0.5, sc.y), StationParts.lit(BED_COLOR))
+	StationParts.ring(node, "FassungRing", s.size.x * SOCKET_SHARE, 0.07,
+		Vector3(sc.x, BED_TOP, sc.y), ring_material)
+	var engrave := StationParts.label(node, "Gravur", "", Vector3(sc.x - s.size.x * 0.4, BED_TOP + 0.01, sc.y),
+		s.size.x * 0.16, MUTED)
+	var p := _world_rect(plate, to_world)
+	var pc := p.get_center()
+	# x = Bild-oben/unten, y = Bild-rechts: das Schild liegt quer über zwei Zellen.
+	var plate_w := Vector2(p.size.x * 0.62, p.size.y * 0.62)
+	StationParts.box(node, "Schild", Vector3(plate_w.x, 0.03, plate_w.y), Vector3(pc.x, 0.015, pc.y), brass)
+	StationParts.box(node, "SchildGrund", Vector3(plate_w.x - 0.08, 0.034, plate_w.y - 0.08),
+		Vector3(pc.x, 0.017, pc.y), StationParts.lit(BED_COLOR))
+	var number := StationParts.label(node, "Nummer", "", Vector3(pc.x, 0.036, pc.y),
+		plate_w.x * LABEL_SHARE * 2.2, INK)
+	return {"node": node, "seam": seam_material, "ring": ring_material, "engrave": engrave,
+		"number": number, "cell": cell_w}
+
+func bay_count() -> int:
+	return _bays.size()
+
+## state: {bays: [{exists, number, soul_tint (Color oder null), symbol, lit}]} - der EINE
+## Schreiber; nur der Wechsel schreibt.
+func seat(state: Dictionary, _hard := false) -> void:
+	var bays: Array = state.get("bays", [])
+	for i in _bays.size():
+		var want: Dictionary = bays[i] if i < bays.size() else {}
+		if want == _state[i]:
+			continue
+		_state[i] = want.duplicate()
+		_writes += 1
+		_write_bay(i, want)
+
+func _write_bay(i: int, want: Dictionary) -> void:
+	var bay := _bays[i]
+	var exists := bool(want.get("exists", false))
+	var seam: StandardMaterial3D = bay["seam"]
+	seam.albedo_color = SEAM_EMPTY if not exists else (SEAM_ON if bool(want.get("lit", false)) else SEAM_IDLE)
+	var tint: Variant = want.get("soul_tint")
+	var ring: StandardMaterial3D = bay["ring"]
+	ring.albedo_color = (tint as Color) * 0.85 if tint is Color and exists else SOCKET_DARK
+	var engrave: Label3D = bay["engrave"]
+	engrave.text = str(want.get("symbol", "")) if exists else ""
+	engrave.modulate = (tint as Color).lerp(INK, 0.35) if tint is Color else MUTED
+	var number: Label3D = bay["number"]
+	number.text = str(want.get("number", ""))
+	number.modulate = INK if exists else MUTED
+
+func seam_color(i: int) -> Color:
+	return (_bays[i]["seam"] as StandardMaterial3D).albedo_color
+
+func ring_color(i: int) -> Color:
+	return (_bays[i]["ring"] as StandardMaterial3D).albedo_color
+
+func engraving(i: int) -> String:
+	return (_bays[i]["engrave"] as Label3D).text
+
+func number_text(i: int) -> String:
+	return (_bays[i]["number"] as Label3D).text
+
+func writes() -> int:
+	return _writes
+
+## Harter Weg: nichts fährt, also nur die Zustände vergessen und neu schreiben lassen.
+func settle_hard() -> void:
+	for i in _state.size():
+		_state[i] = {"_": true}

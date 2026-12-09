@@ -37,7 +37,7 @@ func test_a_tight_row_keeps_a_lip_between_bays() -> void:
 func test_a_card_holds_the_pointer_a_little_beyond_its_net() -> void:
 	var cell := DataCellView.new()
 	add_child_autofree(cell)
-	cell.setup(Engraving.CATEGORY_NUMBER, Pack.TIER_NORMAL, StampNet.empty_net())
+	cell.setup(Engraving.CATEGORY_NUMBER, Pack.TIER_NORMAL)
 	cell.set_body_scale(SCALE)
 	cell.lie_on_glass(Vector3.ZERO)
 	var camera := Camera3D.new()
