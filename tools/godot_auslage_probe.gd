@@ -144,7 +144,7 @@ func _shot(name: String) -> void:
 	root.get_texture().get_image().save_png(OUT + name + ".png")
 
 func _riding() -> bool:
-	return bool(game.call("_zone_riding"))
+	return false
 
 func _shows(mode: String, count: int) -> bool:
 	var pcv := _pcv()
@@ -165,7 +165,7 @@ func _at_workshop() -> bool:
 
 ## Die Zone ist wieder Werkstatt, und die Kamera steht dort.
 func _home_again() -> bool:
-	return not _riding() and not bool(game.get("_zone_swapped")) and _at_workshop()
+	return _at_workshop()
 
 ## Die Schritte: Name, Handlung, Bedingung (danach SETTLE Bilder), Bildfolge ja/nein.
 func _steps() -> Array:

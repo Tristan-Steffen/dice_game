@@ -484,8 +484,7 @@ func test_the_secret_shop_strip_runs_from_its_contacts_to_the_hub():
 	assert_gt(path.size(), 1, "eine verlegte Ader")
 	assert_almost_eq(path[0].x, contacts.end.x, 0.01, "sie beginnt an der Kontaktleiste rechts")
 	var market := screen.secret_shop_window
-	assert_almost_eq(contacts.get_center().y, market.position.y + market.size.y * 0.5, 0.5,
-		"auf halber Höhe des Schwarzmarkts")
+	assert_true(market.get_rect().grow(0.5).encloses(contacts), "die Kontaktleiste sitzt auf der Theke")
 	assert_eq(path[path.size() - 1].x, screen.hub.position.x, "und endet an der linken Hub-Kante")
 	for point in path:
 		assert_almost_eq(point.y, contacts.get_center().y, 0.01, "gerade waagerecht")
@@ -498,39 +497,6 @@ func test_the_secret_shop_is_a_component_not_a_glass_window():
 	for entry: Array in screen.deck_furniture():
 		assert_ne(String(entry[0]), "AUTOMAT", "die Automaten stehen nicht im Druck")
 		assert_ne(String(entry[0]), "NICHT BESTÜCKT", "die alte Tasche trägt keinen Umriß")
-
-# --- Das LABOR unter dem Schwarzmarkt --------------------------------------------------
-
-func test_the_labor_window_stays_hidden_until_it_is_shown():
-	var rect := Rect2(Vector2(1500, 2800), LaborView.UNITS * 37.5)
-	screen.place_labor_window(rect)
-	assert_false(screen.labor_window.visible, "platziert, aber noch zu")
-	assert_eq(Rect2(screen.labor_window.position, screen.labor_window.size), rect)
-	screen.set_labor_shown(true)
-	assert_true(screen.labor_window.visible, "geöffnet steht es")
-	screen.set_labor_shown(false)
-	assert_false(screen.labor_window.visible)
-
-func test_labor_parts_are_reported_in_display_pixels():
-	var rect := Rect2(Vector2(1500, 2800), LaborView.UNITS * 37.5)
-	screen.place_labor_window(rect)
-	for key: String in ["dish", "chamber", "console", "pad", "start", "status", "name"]:
-		var part := screen.labor_part_px(key)
-		assert_true(rect.grow(0.5).encloses(part), "%s liegt im Labor" % key)
-	assert_almost_eq(screen.labor_part_px("chamber").size.x,
-		LaborView.WORK_SIZE.x * 37.5, 0.5, "der Arbeitsbereich in Welt-Maßen")
-
-func test_the_labor_is_a_standing_component_without_print_or_quiet_field():
-	var rect := Rect2(Vector2(1500, 2800), LaborView.UNITS * 37.5)
-	screen.place_labor_window(rect)
-	assert_true(PcbDeckView.STANDING.has(PcbDeckView.KIND_LABOR), "es steht für sich")
-	var found := false
-	for entry: Array in screen.deck_furniture():
-		if String(entry[0]) == "LABOR":
-			found = true
-			assert_eq(String(entry[2]), PcbDeckView.KIND_LABOR)
-	assert_true(found, "das Deck kennt das Labor")
-	assert_false(screen.deck_quiet_rects().has(rect), "kein ruhiges Feld")
 
 func test_the_energy_travels_from_the_hub_to_the_secret_shop():
 	_place_secret_corner()
@@ -623,9 +589,6 @@ func test_die_schacht_loecher_kommen_und_gehen_die_grube_bleibt():
 	var kammer := Rect2(880, 300, 206, 206)
 	screen.set_pit(TableScreen.PIT_DRUM, graben)
 	screen.set_pit(TableScreen.PIT_CHAMBER, kammer)
-	# Die Öffnungs-Fläche ist seit 2026-11-13 eine flache Vertiefung - Möbel wie das Lager.
-	var oeffnung := Rect2(1200, 600, 300, 310)
-	screen.set_pit(TableScreen.PIT_OPENING, oeffnung)
 	# Der EINE Aufräum-Pfad: jeder Schacht zu, die Möbel-Gruben unberührt.
 	screen.clear_lift_pits()
 	for slot in range(TableScreen.PIT_MAGAZIN + 1, TableScreen.MAX_PITS):
@@ -638,8 +601,6 @@ func test_die_schacht_loecher_kommen_und_gehen_die_grube_bleibt():
 	assert_eq(screen.pit_rect(TableScreen.PIT_DRUM), graben, "der Graben ebenso")
 	assert_eq(screen.pit_rect(TableScreen.PIT_CHAMBER), kammer,
 		"die Kammer steht seit 2026-11-23 dauerhaft offen - Möbel")
-	assert_eq(screen.pit_rect(TableScreen.PIT_OPENING), oeffnung,
-		"und die Vertiefung der Öffnungs-Fläche")
 
 func test_ein_schacht_wird_in_weltmassen_genannt():
 	# Der Körper steht in der Welt, das Loch wird in Pixeln geschnitten - die

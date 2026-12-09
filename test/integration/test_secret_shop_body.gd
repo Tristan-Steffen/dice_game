@@ -138,6 +138,8 @@ func test_a_projector_offer_fills_one_bay() -> void:
 	GameRun.secret_projector_chance = 0.0
 	_seat(true)
 	assert_true(body.ware(1) is CharmReaderView, "ein leerer Projektor")
+	assert_lt(CharmReaderView.SIZE.y + SecretShopBody.FLOOR_TOP + LiftShaftView.FLOOR_CLEAR - SecretShopBody.SINK,
+		SecretShopBody.DECK - 0.16, "im versenkten Fach paßt er durchs Maul der Theke")
 	assert_eq(body.share(2), 1.0, "das dritte Fach trägt seine Ware")
 	assert_not_null(body.ware(2))
 
@@ -145,7 +147,7 @@ func test_a_projector_offer_fills_one_bay() -> void:
 func test_the_drawer_is_one_solid_piece() -> void:
 	_seat(true)
 	var slide := body.slide(0)
-	assert_not_null(slide.get_node_or_null("Boden"))
+	assert_not_null(slide.get_node_or_null("Wanne/Boden"), "die Wanne hängt versenkt am Schub")
 	assert_not_null(slide.get_node_or_null("Nase"))
 	assert_not_null(slide.get_node_or_null("Neuwurf"), "die Taste sitzt auf der Nase")
 	assert_eq(body.get_node("Fach0").find_children("Aussen").size(), 0, "das Teleskop ist tot")
@@ -190,11 +192,10 @@ func test_a_ware_is_never_shown_behind_the_back_wall() -> void:
 		for step in 51:
 			var share := float(step) / 50.0
 			if body.ware_shown(kind, share):
-				assert_lte(body.ware_center(kind, share) + SecretShopBody.ware_reach(kind),
+				assert_lte(body.ware_back(kind, share),
 					body.housing_back() + 0.001, "%s sichtbar bei %.2f, aber hinter der Wand" % [kind, share])
 		assert_true(body.ware_shown(kind, 1.0), "%s zeigt sich ganz draußen" % kind)
 		assert_false(body.ware_shown(kind, 0.0), "%s ist eingefahren verborgen" % kind)
-	assert_gt(body.ware_shown_share(GameRun.KIND_PROJECTOR), 0.99, "der Projektor zeigt sich nur ganz draußen")
 
 func test_each_key_reads_its_price_and_dims_without_energy() -> void:
 	_seat(true)

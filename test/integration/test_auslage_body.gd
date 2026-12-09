@@ -1,9 +1,10 @@
 extends GutTest
-## Die AUSLAGE als Bauteil: EIN Schreiber (nur der Wechsel), ein harter Weg, nichts höher als
-## ein liegender Würfel, keine zwei Teile teilen eine Fläche.
+## Die versenkten WÜRFEL-SITZE der Auslage: EIN Schreiber (nur der Wechsel), ein harter Weg,
+## nichts höher als ein liegender Würfel, keine zwei Teile teilen eine Fläche; Karten bauen
+## nichts.
 
 const PX_PER_WORLD := 37.5
-const DIE_EDGE := 72.0
+const DIE_EDGE := 63.75
 
 func _to_world(p: Vector2) -> Vector3:
 	return Vector3(-p.y / PX_PER_WORLD, 0.0, p.x / PX_PER_WORLD)
@@ -11,9 +12,9 @@ func _to_world(p: Vector2) -> Vector3:
 func _view() -> PackChoiceView:
 	var view := PackChoiceView.new()
 	add_child_autofree(view)
-	view.position = Vector2(3600, 1995)
-	view.size = Vector2(1330, 513)
-	view.podium_cell = 64.9
+	view.position = Vector2(1830, 2020)
+	view.size = Vector2(1030, 1090)
+	view.luck_side = 92.0
 	return view
 
 func _dice_view(count: int) -> PackChoiceView:
@@ -54,62 +55,59 @@ func test_one_writer_writes_only_the_change() -> void:
 	assert_eq(body.writes(), 2)
 	assert_eq(body.edge_of(2), AuslageBody.EDGE_PICKED, "gewählt leuchtet golden")
 	assert_eq(body.bay_count(), 4)
-	assert_eq(body.plate_text("plate_count"), "WÄHLE %d VON 4" % view.choice.picks)
 
 func test_a_rebuild_only_on_a_new_layout() -> void:
 	var view := _dice_view(3)
 	var body := _body(view)
-	var shell := body.get_node("Auslage")
+	var shell := body.get_node("Sitze")
 	body.setup(view.parts_px(), _to_world)
-	assert_same(body.get_node("Auslage"), shell, "dieselben Teile bauen nicht neu")
+	assert_same(body.get_node("Sitze"), shell, "dieselben Teile bauen nicht neu")
 
-func test_a_hovered_key_lifts_and_the_hard_path_seats_it() -> void:
+func test_the_hard_path_forgets_the_state() -> void:
 	var view := _dice_view(2)
 	var body := _body(view)
-	view._hover_key = 0
-	body.seat(view.body_state())
-	assert_true(body.key_lifted(0), "die Kappe hebt sich")
 	body.settle_hard()
-	assert_false(body.key_lifted(0))
 	body.seat(view.body_state())
-	assert_true(body.key_lifted(0), "der harte Weg vergißt den Zustand, der nächste schreibt")
+	assert_eq(body.writes(), 2, "der harte Weg vergißt den Zustand, der nächste schreibt")
+
+func test_cards_build_no_seats() -> void:
+	var body := _body(_card_view())
+	assert_eq(body.bay_count(), 0, "Karten liegen flach auf dem Glas")
+	assert_eq(body.boxes().size(), 0)
 
 func test_nothing_is_taller_than_a_lying_die() -> void:
-	for view in [_dice_view(6), _card_view()]:
-		var body := _body(view)
-		assert_lt(body.top_height(), DieBuilder.HALF_EXTENT * DiceTrayView.DIE_SCALE * 2.0)
-		assert_lt(body.top_height(), 0.3, "flach wie eine Fassung")
+	var body := _body(_dice_view(6))
+	assert_lt(body.top_height(), DieBuilder.HALF_EXTENT * DiceTrayView.DIE_SCALE * 2.0)
+	assert_lt(body.top_height(), 0.1, "nur der Messingrand ragt heraus")
 
 ## Zwei Teile, die sich im Grundriß überlappen, teilen weder Ober- noch Unterkante.
 func test_no_two_parts_share_a_face() -> void:
-	for view in [_dice_view(6), _card_view()]:
-		var body := _body(view)
-		var boxes := body.boxes()
-		assert_gt(boxes.size(), 20)
-		var clashes := 0
-		for i in boxes.size():
-			var a: AABB = boxes[i][1]
-			for j in range(i + 1, boxes.size()):
-				if String(boxes[i][0]) == String(boxes[j][0]):
-					continue
-				var b: AABB = boxes[j][1]
-				var overlap := a.position.x < b.end.x - 0.001 and b.position.x < a.end.x - 0.001 \
-					and a.position.z < b.end.z - 0.001 and b.position.z < a.end.z - 0.001
-				if not overlap:
-					continue
-				if absf(a.end.y - b.end.y) < 0.0005 or absf(a.position.y - b.position.y) < 0.0005:
-					clashes += 1
-					if clashes < 4:
-						gut.p("Fläche geteilt: %s / %s" % [boxes[i][0], boxes[j][0]])
-		assert_eq(clashes, 0)
+	var body := _body(_dice_view(6))
+	var boxes := body.boxes()
+	assert_gt(boxes.size(), 20)
+	var clashes := 0
+	for i in boxes.size():
+		var a: AABB = boxes[i][1]
+		for j in range(i + 1, boxes.size()):
+			if String(boxes[i][0]) == String(boxes[j][0]):
+				continue
+			var b: AABB = boxes[j][1]
+			var overlap := a.position.x < b.end.x - 0.001 and b.position.x < a.end.x - 0.001 \
+				and a.position.z < b.end.z - 0.001 and b.position.z < a.end.z - 0.001
+			if not overlap:
+				continue
+			if absf(a.end.y - b.end.y) < 0.0005 or absf(a.position.y - b.position.y) < 0.0005:
+				clashes += 1
+				if clashes < 4:
+					gut.p("Fläche geteilt: %s / %s" % [boxes[i][0], boxes[j][0]])
+	assert_eq(clashes, 0)
 
-func test_a_labor_bay_names_itself() -> void:
+func test_a_block_builds_a_seat_per_bay() -> void:
 	var view := _view()
 	var run := GameRun.new_run()
 	var dice: Array = run.owned_pool.slice(0, 6)
 	dice[1] = null
-	view.open_block(dice, 1, Vector2.ONE * DIE_EDGE, [false, true, false, false, false, false])
+	view.open_block(dice, 1, Vector2.ONE * DIE_EDGE)
 	var body := _body(view)
-	assert_eq(body.edge_of(1), AuslageBody.EDGE_LABOR)
-	assert_eq(body.plate_text("plate_name"), "BLOCK 1")
-	assert_eq(body.plate_text("plate_energy"), "", "der Block hat keine Energie")
+	assert_eq(body.bay_count(), 6)
+	assert_eq(body.edge_of(1), AuslageBody.EDGE_SPENT, "ein leerer Sitz bleibt dunkel")

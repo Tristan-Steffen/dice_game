@@ -135,7 +135,7 @@ func quick(engine: RoundEngine, slots: Array[int]) -> Dictionary:
 ## Mittel der besten Hand über M Stichproben-Würfe aus dem Vorrat, mit den Charms und
 ## Modulen von jetzt. Eigener Generator, fester Seed: rührt den Lauf-Zufall nicht an.
 func estimate(run: GameRun) -> float:
-	var pool := run.playable_pool()
+	var pool := run.owned_pool
 	if pool.is_empty():
 		return 0.0
 	var rng := RandomNumberGenerator.new()

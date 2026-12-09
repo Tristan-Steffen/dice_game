@@ -95,7 +95,7 @@ func test_a_clause_text_splits_into_value_and_word() -> void:
 		"+1 ⚡ je geöffnetem Paket.": ["+1 ⚡", "je geöffnetem Paket"],
 		"Auszahlung −25 %.": ["−25 %", "Auszahlung"],
 		"Fumble: +$15.": ["+$15", "Fumble"],
-		"Blättern 3× gratis.": ["3×", "Blättern gratis"],
+		"Nachschub 3× gratis.": ["3×", "Nachschub gratis"],
 		"Module ×2.": ["×2", "Module"],
 		"+$1 je $10 Besitz.": ["+$1", "je $10 Besitz"],
 		"Kein Geld.": ["", "Kein Geld"],

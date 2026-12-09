@@ -39,7 +39,6 @@ CREDITS_PER_SECOND = 40
 CREDITS_AUTO = 200
 
 
-
 def tag_folder(rel: str, tag: str) -> None:
     """Ordner-Tag der Klang-Tafel (GEN_DIR/_tags.json): alles darin gehört zum Platz tag, z. B. game/ui_click."""
     path = GEN_DIR / "_tags.json"
@@ -50,6 +49,7 @@ def tag_folder(rel: str, tag: str) -> None:
     data.setdefault("files", {})
     data.setdefault("folders", {})[rel] = tag
     path.write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
+
 
 def _load_state() -> dict:
     if not STATE_FILE.exists():

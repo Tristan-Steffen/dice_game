@@ -313,7 +313,6 @@ var charm_library: CharmLibraryView
 
 ## Der Shop lebt als Neon-Panel auf der Hub-Fläche (ohne Screen-Mesh als
 ## Fenster-UI); scene_root spricht ihn nur über open()/closed an.
-const SHOP_SCENE := preload("res://scenes/shop_panel.tscn")
 var charm_shop: ShopController
 var debug_parts: DebugPartsView
 ## Die Ladungs-Bank in der Geld-Ecke - das physische Gegenstück der ⚡-Börse.
@@ -321,7 +320,6 @@ var energy_bank: EnergyBankView
 var _energy_bank_px := Rect2()
 ## Klickzone des Schwarzmarkt-Fensters; erst mit der Entdeckung anfassbar.
 var secret_shop_click_zone: StaticBody3D
-var labor_click_zone: StaticBody3D
 ## Deal-Wahl auf dem Grubenboden; sie erscheint beim ersten Grubenzoom der Runde.
 ## route_pending = der Deal dieser Runde fehlt noch: bis dahin ruhen die
 ## Rundenbeginn-Wirkungen und der Wurf ist gesperrt.
@@ -331,13 +329,9 @@ var route_pending := false
 ## ohne Auslage - der erste Wurf ist gefallen. Bis dahin bleibt die Werkbank offen
 ## (siehe _dice_editing_locked), danach sind die Würfel tabu.
 var round_committed := false
-## Der Laden darf noch einmal aufmachen: gesetzt beim ERSTEN Schließen eines
-## Besuchs, gelöscht mit der Unterschrift (bzw. dem ersten Wurf) - dasselbe
-## Fenster wie die Werkbank. Der Wieder-Eintritt würfelt NICHTS neu.
+## Das Regal verkauft noch im Vorlauf der Runde: gesetzt mit FERTIG, gelöscht mit der
+## Unterschrift (bzw. dem ersten Wurf) - dasselbe Fenster wie die Werkbank.
 var shop_reopen_allowed := false
-## Der offene Laden ist ein Wieder-Eintritt: sein Schließen zieht die Runde NICHT
-## noch einmal weiter.
-var shop_reopened := false
 ## Rand des Rückblicks und der Deal-Wahl als Anteil der Grubenbreite (rundum gleich).
 const PIT_FLOOR_INSET := 0.04
 
@@ -510,36 +504,22 @@ var drum_pit: PackPitView
 ## Das SORTEN-MAGAZIN in seinen Gruben: vier Trays nebeneinander, jeder rollt für sich.
 ## Es TRÄGT die Karten (sie sind Kinder ihres Faches), also fahren sie mit.
 var shelf_stack: ShelfStackView
-## Zuletzt entschiedener Stand der Auslage - der Entscheider läuft je Bild.
-var _vitrine_curtain := false
-## Wie beim Zellen-Abgleich: nur der ZULETZT angestoßene Aufbau misst weiter.
-var _vitrine_gen := 0
-## Der aufgesparte Ankunfts-Grad: bei abgedeckter Auslage wird lautlos umgebaut,
-## der Auftritt wartet aufs Aufdecken. Er wird EINMAL gefahren.
-var _vitrine_grade := ShopController.GRADE_STAND
-## Solange die Auslage ihre Körper baut, bleibt sie abgedeckt: sonst deckte sie
-## halb gestellt auf.
-var _vitrine_building := false
-## Die SCHLUCK-ZEREMONIE läuft: der Laden ist zu, die Ware fährt noch hinaus. EIN
-## Schreiber (_play_vitrine_exit setzt, _hide_vitrine_hard löscht) - sonst startete
-## der Entscheider je Bild eine neue Zeremonie oder verstecke die laufende sofort.
-var _vitrine_leaving := false
-## Laufende Nummer des Abgangs - nur der jüngste darf am Ende den Vorhang fallen
-## lassen.
-var _vitrine_exit := 0
-
-## Die PAKET-FLÄCHE des Ladens: je belegtem Platz eine LIEGENDE Hülle bzw. Karte
-## (Platz-Index -> Körper). Der Laden markiert den Stellplatz, die Körper gehören
-## scene_root.
+## Die PAKET-WANNEN der Theke: je belegtem Platz eine LIEGENDE Hülle bzw. Karte
+## (Platz-Index -> Körper). Das Regal meldet den Stellplatz, die Körper gehören scene_root.
 var shop_pack_cells: Dictionary = {}
-## Identität des Pakets je Platz: eine neue Doppelseite bringt neue Körper.
+## Identität des Pakets je Platz: ein Nachschub bringt neue Körper.
 var _shop_pack_keys: Dictionary = {}
 var _shop_pack_gen := 0
-## Die sechs Plätze wechseln überlappend, je Platz um diesen Versatz später.
+## Die Wannen wechseln überlappend, je Wanne um diesen Versatz später.
 const SHOP_PACK_STAGGER := 0.05
-## Das GERÄT je Paket-Platz (Platz -> ShopPlaceBody): Kragen, Kopfteil mit Schirm,
-## Rolltor. Es steht fest; die Ware wechselt unter dem geschlossenen Tor.
+## Das GERÄT je Paket-Platz (Platz -> ShopPlaceBody): Schild, Kragen, Torkasten, Rolltor.
+## Es steht fest; die Ware wechselt unter dem geschlossenen Tor.
 var shop_place_bodies: Dictionary = {}
+## Dasselbe Gerät je Charm-Platz (Platz -> ShopPlaceBody).
+var shop_charm_bodies: Dictionary = {}
+## Der Charm, den eine Charm-Wanne gerade zeigt (Platz -> Charm oder null): er wechselt nur
+## unter dem geschlossenen Tor.
+var _shop_charm_shown: Dictionary = {}
 ## Die VERTIEFUNG je Paket-Platz: die Mulde des Magazins in der Tischfläche.
 var _shop_pack_recesses: Array[CardRecessView] = []
 ## Wie schnell ein Paket nach einer Fahrt in seine Mulde sinkt.
@@ -674,8 +654,9 @@ var _secret_depart_px := Vector2(-1, -1)
 ## Der nächste Abgleich stellt hart (Laufwechsel); der zuletzt gesehene Neuwurf-Stand.
 var _secret_hard := true
 var _secret_rolls_seen := 0
-## Welches Fach das INFO-DISPLAY zeigt und bis wann es ohne Zeiger verweilt.
-var _secret_info_bay := -1
+## Was das INFO-DISPLAY zeigt ({} = Ruhe; sonst {kind, index, key} wie ShopController.hit_at,
+## ein Schubfach als kind "bay") und bis wann es ohne Zeiger verweilt.
+var _secret_info_src: Dictionary = {}
 var _secret_info_until := 0.0
 const SECRET_INFO_LINGER := 0.5
 
@@ -864,17 +845,9 @@ var charm_drag_index: int = -1
 var _incoming_charm_disks := {}
 var _shop_charm_disks := {}
 var _shop_charm_projectors: Array[CharmProjectorView] = []
-## Charm -> Platz, Charms im Anflug, abgehende Körper und offene Schlitze des Blätterns.
-var _shop_charm_seat := {}
-var _shop_charm_arriving := {}
-var _shop_charm_leaving: Array = []
-var _shop_charm_slits: Array = []
-## Der Schlitz eines Charm-Platzes (Welt-X ab Platzmitte) und die Takte des Tauschs.
-const SHOP_SLIT := -2.2
-const SHOP_DISK_TILT := 0.32
-const SHOP_DISK_SINK := 0.3
 ## Der gekaufte Projektor des Schwarzmarkts auf dem Weg zum Port.
 var _flying_projector: CharmReaderView
+var secret_trenches: Array[PackPitView] = []
 const PROJECTOR_CARRY_TIME := 0.7
 const PROJECTOR_CARRY_PEAK := 6.0
 var _charm_sinking: CharmDiskView
@@ -1177,19 +1150,18 @@ func _setup_table_screen() -> void:
 	table_screen.link_hub_to_treasure()
 	_setup_energy_bank(_energy_bank_px)
 
-	# Der SCHWARZMARKT als Bauteil: oben links in der Spalte des Kombi-Clusters, bündig
-	# mit der alten Hub-Oberkante (ohne sein Wachstum zur Grube), in Welt-Maßen.
+	# Die THEKE (Regal + Schwarzmarkt) als Bauteil: in der Spalte des Kombi-Clusters, unten
+	# bündig mit dem Hub und bis knapp unter die Kombinationen, in Welt-Maßen.
 	var hub_r := Rect2(table_screen.hub.position, table_screen.hub.size)
 	var secret_rect := Rect2(Vector2(table_screen.cluster_anchor_rect.position.x,
-			hub_r.position.y + _hub_grow() * ppw),
+			hub_r.end.y - SecretShopView.UNITS.y * ppw),
 		SecretShopView.UNITS * ppw)
 	table_screen.place_secret_shop_window(secret_rect)
 	secret_shop_click_zone = _screen_zoom_zone("SecretShopClickZone", secret_rect,
-		camera_rig.configure_secret_shop_target)
-	camera_rig.configure_secret_shop_target(table_screen.pixel_to_world(secret_rect.get_center()),
+		camera_rig.configure_shop_target)
+	camera_rig.configure_shop_target(table_screen.pixel_to_world(secret_rect.get_center()),
 		secret_rect.size / ppw * 0.5)
 	_setup_secret_body()
-	_place_labor(secret_rect, hub_r, ppw)
 
 	# Werkstatt: unter dem Pool, linksbündig mit ihm; rechts von Pool und Schale der
 	# Podest-Platz und die Öffnungs-Fläche. Alle Kanten leiten sich aus den echten
@@ -1274,21 +1246,10 @@ var _pool_seam_px := 0.0
 var _info_rect := Rect2()
 ## Die GLEICHUNG (Vorschau, Prägen, Info, Podest-Spalte) in Display-Pixeln.
 var _equation_px := Rect2()
-## Die VORSCHAU rechts am Pool (Display-Pixel) - eine Fuge rechts davon beginnt die
-## Öffnungs-Zone.
+## Die VORSCHAU rechts am Pool (Display-Pixel).
 var _preview_px := Rect2()
 ## Der PRÄGE-Sitz (Display-Pixel) - rechts daneben steht die Schale.
 var _stamp_px := Rect2()
-## Wo die Öffnungs-Zone endet (Display-y): zwischen Podest-Die-View und "+".
-var _zone_bottom_px := 0.0
-## Der Schacht des AUSKUNFT-DISPLAYS unter der Zone, darin Display und Tasten (Display-px).
-var _lift_px := Rect2()
-var _auslage_info_px := Rect2()
-var _auslage_keys_px := Rect2()
-## Die Maße aus drum_layout - _widen_lift streckt sie bis an die rechte Kante der Zone.
-var _lift_base_px := Rect2()
-var _auslage_info_base_px := Rect2()
-var _auslage_keys_base_px := Rect2()
 
 ## Der EINE Schreiber der WERKSTATT: die Kette (WorkshopView.drum_layout) unter und neben
 ## dem Pool, Fenster, Info-Schirm, Gruben, Klickzone und die beiden Kamera-Rahmen. Das
@@ -1299,16 +1260,10 @@ func _place_workshop_strip() -> Rect2:
 	var u := _workshop_unit()
 	var card := PackDrawerView.lie_cell(_data_cell_apparent_px())
 	var hub_bottom := table_screen.hub.position.y + table_screen.hub.size.y
-	var frame := WorkshopView.drum_layout(_pool_row_px, card, _die_face_px(), u, hub_bottom,
-		_world_len_px(DieViewDress.COLLAR_OUT + LiftShaftView.WALL))
-	_lift_base_px = frame["lift"]
-	_auslage_info_base_px = frame["auslage_info"]
-	_auslage_keys_base_px = frame["auslage_keys"]
-	_widen_lift()
+	var frame := WorkshopView.drum_layout(_pool_row_px, card, _die_face_px(), u, hub_bottom)
 	_equation_px = frame["equation"]
 	_preview_px = frame["preview"]
 	_stamp_px = frame["stamp"]
-	_zone_bottom_px = frame["zone_bottom"]
 	var bounds: Rect2 = frame["bounds"]
 	if workshop != null:
 		# Die Maße ZUERST: das Fenster legt seine Kette damit aus.
@@ -1319,11 +1274,13 @@ func _place_workshop_strip() -> Rect2:
 	table_screen.place_workshop_window(bounds)
 	_info_rect = frame["info"]
 	table_screen.place_workshop_info_window(_info_rect, u)
-	_sync_info_shown()
-	_workshop_quiet.clear()
+	var info: WorkshopInfoView = table_screen.workshop_info_window
+	if info != null and is_instance_valid(info):
+		info.visible = _info_rect.size.x > 0.0 and _info_rect.size.y > 0.0
+	var quiet: Array[Rect2] = []
 	for part: String in ["preview", "info", "upgrades", "podium_stage", "podium_net"]:
-		_workshop_quiet.append((frame[part] as Rect2).grow(u))
-	_sync_deck_quiet()
+		quiet.append((frame[part] as Rect2).grow(u))
+	table_screen.set_deck_quiet_rects(quiet)
 	var bench_rect := workshop.bench_rect() if workshop != null else bounds
 	# Die Gruben des Magazins enden auf der Hub-Unterkante, Fassung und Lichtleisten
 	# darunter bleiben auf der Anzeige.
@@ -1368,30 +1325,6 @@ func _place_workshop_strip() -> Rect2:
 	camera_rig.configure_workshop_close_target(
 		table_screen.pixel_to_world(close_frame.get_center()), _world_half(close_frame))
 	return bench_rect.grow(seam)
-
-## Die ruhigen Felder der Werkstatt (Display-Pixel, gemeldet von _place_workshop_strip).
-var _workshop_quiet: Array[Rect2] = []
-
-## Der EINE Schreiber der ruhigen Deck-Felder der Werkstatt: was unter der offenen Zone
-## liegt, meldet er nicht - sonst stünde sein Umriß unter der Auswahl.
-func _sync_deck_quiet() -> void:
-	if table_screen == null:
-		return
-	var quiet: Array[Rect2] = []
-	for rect in _workshop_quiet:
-		if _zone_picture_open and rect.intersects(_opening_rect):
-			continue
-		quiet.append(rect)
-	table_screen.set_deck_quiet_rects(quiet)
-
-## Der INFO-SCHIRM ist während einer Paket-Öffnung fort - die Auswahl hat ihre eigene
-## Auskunft.
-func _sync_info_shown() -> void:
-	var info: WorkshopInfoView = table_screen.workshop_info_window if table_screen != null \
-		else null
-	if info != null and is_instance_valid(info):
-		info.visible = _info_rect.size.x > 0.0 and _info_rect.size.y > 0.0 \
-			and not _zone_picture_open
 
 ## Der Platz der SCHALE in Display-Pixeln, gerechnet (auch bevor sie steht): eine Fuge
 ## rechts neben PRÄGEN, oben bündig mit dem Pool.
@@ -1693,27 +1626,19 @@ func _on_debug_part_chosen(part_id: String) -> void:
 		run.stash_part(part)
 
 func _setup_panels() -> void:
-	# Shop als Hub-Seite; ohne Screen-Mesh ersatzweise als Fenster-UI.
-	charm_shop = SHOP_SCENE.instantiate()
-	if table_screen != null and table_screen.hub != null:
-		table_screen.hub.attach_panel(charm_shop)
+	# Das REGAL liegt auf dem Grundriß der Theke; ohne Screen-Mesh ersatzweise als Fenster-UI.
+	if table_screen != null and table_screen.shop_window != null:
+		charm_shop = table_screen.shop_window
 	else:
+		charm_shop = ShopController.new()
 		$UI.add_child(charm_shop)
 	charm_shop.closed.connect(_on_shop_closed)
-	# Schlüsselwörter: der Laden-Fuß und der Tip an der Diskette schlagen nach.
-	charm_shop.lexikon_requested.connect(open_lexikon)
 	charm_shop.charm_purchasing.connect(_on_shop_charm_purchasing)
-	# Die Paket-Fläche: der Laden MELDET seine Auslage, die Körper stellt scene_root.
+	# Das Regal MELDET seine Auslage, die Körper stellt scene_root.
 	charm_shop.vitrine_changed.connect(_on_vitrine_changed)
 	charm_shop.purchase_denied.connect(_sfx.bind(&"ui_denied", 0.0, 1.0))
-	# Der Vorhang hängt an der SEITENREGEL des Hubs, nicht nur am Laden-Ablauf:
-	# verdrängt eine andere Seite (Lexikon, Titel) die Ladenseite, muss das Loch zu
-	# sein - sonst stünde es offen unter fremdem Inhalt. GEFRAGT je Bild, nie
-	# gemeldet: ShopController.close() versteckt die Seite, BEVOR es sein
-	# closed-Signal wirft, und ein Melder an visibility_changed hätte den Vorhang
-	# dort hart fallen lassen, ehe der Phasenwechsel die Schluck-Zeremonie erlaubt.
-	# Die Stellplätze der Paket-Fläche sind auf den ECHTEN liegenden Grundriß und die
-	# breiteste Schatulle geschnitten - der Laden muss beides kennen, bevor er auslegt.
+	# Die Stellplätze sind auf den ECHTEN liegenden Grundriß und die breiteste Schale
+	# geschnitten - das Regal muss beides kennen, bevor es auslegt.
 	charm_shop.data_cell_lie_px = _data_cell_lying_px()
 	charm_shop.charm_disk_px = _charm_disk_px()
 	if table_screen != null:
@@ -1798,6 +1723,13 @@ func _setup_panels() -> void:
 		table_screen.hub.attach_panel(deal_desk)
 		deal_desk.layout()
 		deal_desk.deal_signed.connect(_on_deal_signed)
+		# Die Seite ÖFFNUNG: ein leerer Platzhalter trägt die Eine-Seite-Regel, die Auslage
+		# (pack_choice_view) steht darüber im Hub-Rechteck.
+		opening_page = Control.new()
+		opening_page.name = "OpeningPage"
+		opening_page.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		opening_page.visible = false
+		table_screen.hub.attach_panel(opening_page)
 
 ## Einstellungs-Menü, Charm-Bibliothek und Testmodus-Knopf verdrahten. Das
 ## Menü lebt auf dem Display (HubView); die 2D-Knöpfe bleiben als Rückfall
@@ -1823,12 +1755,8 @@ func _setup_settings_ui() -> void:
 		table_screen.hub.debug_random_faces_requested.connect(func() -> void:
 			if run != null:
 				run.debug_randomize_faces())
-		table_screen.hub.debug_labor_requested.connect(func() -> void:
-			if run != null:
-				run.debug_open_labor())
 		table_screen.hub.test_materials_requested.connect(_on_test_materials_pressed)
 		table_screen.hub.test_engravings_requested.connect(_on_test_engravings_pressed)
-		table_screen.hub.shop_reopen_requested.connect(_on_shop_reopen_requested)
 		table_screen.hub.lexikon_requested.connect(func() -> void: open_lexikon())
 
 	charm_library = CharmLibraryView.new()
@@ -2088,7 +2016,6 @@ func _on_charms_changed() -> void:
 	if phase == Phase.SHOP and run.owned_charms.size() > _sfx_charm_count:
 		_sfx(&"shop_buy")
 	_sfx_charm_count = run.owned_charms.size()
-	_adopt_labor_copy_disk()
 	charm_row.set_charms(run.owned_charms, _incoming_charm_disks)
 	_incoming_charm_disks.clear()
 	_update_charm_badges()
@@ -2617,13 +2544,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		_toggle_title()
 		return
 
-	# Der Wurf des LABORS: ein Klick springt ans Ende.
-	var labor_click := event as InputEventMouseButton
-	if _labor_roll_face >= 0 and labor_click != null and labor_click.pressed \
-			and labor_click.button_index == MOUSE_BUTTON_LEFT:
-		_skip_labor_roll()
-		return
-
 	# DER ZWANG ist MODAL: solange ein Neuzugang seinen Platz schuldet, gehört jede
 	# Geste dem Raster - Rad, Zoom-Klick und jedes andere Fenster schweigen.
 	if _exchange_forced():
@@ -2643,10 +2563,6 @@ func _unhandled_input(event: InputEvent) -> void:
 	# DER EINBAU ebenso: ein wartendes Modul will seinen Steckplatz.
 	if _part_install_forced() or _install_seating:
 		_handle_part_install_input(event)
-		return
-
-	# Die WAHL des Labors: Tipps auf gültige Dinge gehen ans Labor statt an ihre Geste.
-	if _labor_picking and _handle_labor_pick_input(event):
 		return
 
 	# Die Freikamera hat KEINEN eigenen Zweig mehr: sie durchläuft dieselbe Kette
@@ -3380,8 +3296,9 @@ func _wanted_bench_die() -> DieDefinition:
 	var workshop: WorkshopView = table_screen.workshop_window if table_screen != null else null
 	if workshop == null or not is_instance_valid(workshop) or not workshop.visible:
 		return null
-	# Braucht eine Öffnung die Zone, wartet er gewählt in seinem Pool-Sitz.
-	if _zone_busy():
+	# Würfel-Öffnung und Block-Ansicht brauchen jeden Sitz: er wartet gewählt im Pool.
+	if _opening_in_use() and pack_choice_view != null \
+			and pack_choice_view.mode() != PackChoiceView.MODE_CARDS:
 		return null
 	return workshop.seated_die()
 
@@ -3463,7 +3380,7 @@ func _rebuild_podium_puck() -> void:
 	podium_stage = _seat_podium_puck(podium_stage, "PodiumStage",
 		_bench_hover_target(workshop.podium_stage_center(), CLAMP_HOVER)
 			if workshop.podium_stage_center().x >= 0.0 else Vector3.ZERO,
-		_bench_die == null and not _zone_picture_open)
+		_bench_die == null)
 
 ## Der EINE Schreiber des Pucks. Die Station steht auf der Fläche (Y=0) - der
 ## Anker ist der Projektor, nicht ein schwebender Körper (_bench_hover_target).
@@ -3477,12 +3394,8 @@ func _seat_podium_puck(puck: StasisEmitter, puck_name: String, at: Vector3,
 		add_child(puck)
 		puck.build(CLAMP_HOVER, DiceTrayView.DIE_SCALE, CLAMP_EMITTER_TINT)
 		ScreenReflection.mark_reflective(puck)
-	# Fährt er mit der Zone, gehört sein Ort der Hebebühne; wer nicht mitfährt, taucht
-	# während der Fahrt nicht über dem offenen Loch auf.
-	var riding := _zone_ride_bodies.has(puck)
-	if not riding:
-		puck.global_position = at - Vector3.UP * CLAMP_HOVER
-	puck.visible = shown and (riding or not _zone_riding())
+	puck.global_position = at - Vector3.UP * CLAMP_HOVER
+	puck.visible = shown
 	return puck
 
 # --- Die FAHRT Pool <-> Bühne (TRAGE-BOGEN) --------------------------------------
@@ -4072,19 +3985,13 @@ func _ride_chamber_doors(share: float, time: float) -> void:
 			_chamber_floor_tween = null
 		_seat_chamber_hard())
 
-## Kammer und Wanne stehen OFFEN, solange die Zone oben ist - fährt sie oder steht die
-## Auswahl, sind beide Löcher zu und die Körper fort (das Podest liegt unter der Zone).
-func _chamber_shown() -> bool:
-	return not _zone_busy() and not _zone_picture_open
-
-## Der EINE Schreiber des Endzustands: Löcher, Grube und Gerüst nach _chamber_shown, die
-## Brücke zu (Ruhepunkt) bzw. beim Prägen auseinandergefahren.
+## Der EINE Schreiber des Endzustands: die Kammer steht dauerhaft offen, die Brücke zu
+## (Ruhepunkt) bzw. beim Prägen auseinandergefahren.
 func _seat_chamber_hard() -> void:
 	if _chamber_floor_tween != null and _chamber_floor_tween.is_valid():
 		_chamber_floor_tween.kill()
 	_chamber_floor_tween = null
-	var shown := _chamber_shown() and table_screen != null \
-		and table_screen.workshop_window != null
+	var shown := table_screen != null and table_screen.workshop_window != null
 	if table_screen != null:
 		if shown:
 			table_screen.set_pit(TableScreen.PIT_CHAMBER,
@@ -4232,201 +4139,64 @@ func _fly_pack_to_magazine(workshop: WorkshopView, uid: int, from_px: Vector2,
 			_land_pack_in_magazine(workshop, uid, tint))
 	return travel
 
-# --- Die Laden-Auslage: die PAKET-FLÄCHE ------------------------------------
-# Der Laden MELDET seine sechs Stellplätze (zwei Reihen zu drei), scene_root stellt
-# die Hüllen darauf - jede Art auf jedem Platz. EINE Hebebühne fährt beide Reihen.
+# --- Die THEKE: das REGAL ----------------------------------------------------
+# Das Regal (ShopController) MELDET drei Charm- und vier Paket-Wannen samt Schildern,
+# scene_root stellt die Geräte (ShopPlaceBody) und die Ware darin. Die Tore folgen der
+# Runde: offen vom Kassieren bis zur Unterschrift, sonst zu. Gewechselt wird unter dem Tor.
 
-## Stellt die Auslage auf die Ladenseite. Zwei Bilder Geduld: das Rechteck steht
-## erst, wenn die Seite ausgelegt ist. reveal deckt sie danach auf - erst messen,
-## dann zeigen.
-func _sync_shop_vitrine(reveal := false) -> void:
-	if table_screen == null or charm_shop == null:
-		return
-	# Solange gebaut wird, bleibt die Auslage abgedeckt.
-	_vitrine_building = true
-	_vitrine_gen += 1
-	var generation := _vitrine_gen
-	await get_tree().process_frame
-	await get_tree().process_frame
-	if generation != _vitrine_gen or not is_instance_valid(charm_shop):
-		return
-	_vitrine_building = false
-	if reveal:
-		_sync_vitrine_curtain()
-	# Erst aufdecken, dann die Ware: der aufgesparte Grad IST der Auftritt des
-	# Aufdeckens. Abgedeckt bleibt es beim harten Stellen.
-	var grade := ShopController.GRADE_STAND
-	if _vitrine_curtain:
-		grade = _vitrine_grade
-		_vitrine_grade = ShopController.GRADE_STAND
-	_write_shop_packs(grade)
+## Verkauft das Regal? Im Laden und im Vorlauf der Runde bis zur Unterschrift.
+func _shop_selling() -> bool:
+	return run != null and (phase == Phase.SHOP
+		or (phase == Phase.IDLE and shop_reopen_allowed and not round_committed))
 
-## Der EINE Aufräum-Pfad für die Löcher: nach jedem Auftritt, jedem Vorhangfall und
-## jedem Laufwechsel ist JEDER Schacht zu. Ein offen gebliebenes Loch wäre der
-## schlimmste denkbare Rest - deshalb räumen alle Abbrüche hier durch.
+## Der EINE Aufräum-Pfad für die Löcher: nach jedem Laufwechsel ist JEDER Schacht zu.
 func _close_lift_shafts() -> void:
 	_settle_shop_pack_shaft()
 	_settle_bet_shafts()
 	if table_screen != null:
 		table_screen.clear_lift_pits()
 
-## Liegt auf der Paket-Fläche überhaupt noch ein KÖRPER? Gefragt im Vorhangfall -
-## dort ist die Antwort noch wahr.
-func _shop_bay_occupied() -> bool:
-	return not shop_pack_cells.is_empty()
-
-## Aufgedeckt wird nach der SEITENREGEL des Hubs - und erst, wenn die Auslage
-## fertig gebaut ist. Sichtbar nur, solange die Ladenseite die sichtbare Seite ist
-## und der Laden offen hat.
-## Der VORHANGFALL ist ZWEIGETEILT, und das ist die Regel: schließt der LADEN
-## (Phasenwechsel - Fertig, Grubenausgang), schluckt die Maschine die Ware, und zwar
-## auf der STEHENDEN Ladenseite - die gibt ihre Fläche erst danach ab; fällt der
-## Vorhang aus jedem anderen Grund (Seite verdrängt durch Lexikon oder Titel,
-## Vorbau, Laufwechsel), bleibt der harte Sofort-Weg - und derselbe harte Weg ist
-## der ABBRUCH einer laufenden Zeremonie.
-## Der EINE Entscheider; er merkt sich seinen Stand, damit ein Aufruf je Bild nichts
-## umsonst schreibt, und die laufende Zeremonie hält ihn still.
-func _sync_vitrine_curtain() -> void:
-	if charm_shop == null or not is_instance_valid(charm_shop):
-		return
-	var want := not _vitrine_building and phase == Phase.SHOP and charm_shop.visible
-	if _vitrine_leaving:
-		# Der Abgang hält die Ladenseite stehen, bis die Ware hinaus ist. Ihn brechen
-		# nur zwei Dinge ab: ein WIEDER-Aufdecken und eine fremde Seite, die die
-		# Ladenseite verdrängt - dann stünde die Ware auf der falschen Anzeige.
-		if not want and charm_shop.visible:
-			return
-		_hide_vitrine_hard()
-		if not want:
-			return
-	elif want == _vitrine_curtain:
-		return
-	_vitrine_curtain = want
-	if want:
-		return
-	if phase == Phase.SHOP:
-		_hide_vitrine_hard()  # nur VERDRÄNGT: sofort fort, gar nicht da
-		return
-	_play_vitrine_exit()  # der Laden schließt: die Maschine schluckt
-
-## Der harte Sofort-Weg - und zugleich der ABBRUCH jeder Schluck-Zeremonie: jede
-## Maschine still, jedes Loch zu, kein Körper mehr sichtbar (auch keiner, der noch
-## hinausfuhr), und die Ladenseite gibt ihre Fläche ab. Der EINE Aufräum-Pfad des
-## Vorhangs. fade: der Abgang ist wirklich durch, die Startseite darf weich
-## zurückkommen - jeder Abbruch wechselt hart.
-func _hide_vitrine_hard(fade := false) -> void:
-	_vitrine_leaving = false
-	_vitrine_exit += 1  # eine laufende Zeremonie stellt nichts mehr
-	_close_lift_shafts()  # keine Maschine bleibt mit offenem Loch stehen
-	_close_shop_page(fade)
-	_sync_shop_pack_visibility()
-	# Die PHYSISCHE Regel, gestellt im EINEN Augenblick, in dem sie zu stellen ist:
-	# ist die Fläche jetzt körperlich LEER (der Abgang hat die Ware hinausgefahren),
-	# schuldet das nächste Aufdecken eine ANKUNFT. Eine bloß VERDRÄNGTE Auslage
-	# behält ihre Körper und bleibt liegen.
-	_vitrine_grade = ShopController.grade_on_stand(_vitrine_grade, _shop_bay_occupied())
-
-## Die Ladenseite gibt ihre Fläche ab - erst hier greift die Seitenregel des Hubs
-## und die Startseite kommt zurück. Ein Laden, der gar nicht abräumt, hat nichts
-## abzugeben.
-func _close_shop_page(fade: bool) -> void:
-	if charm_shop == null or not is_instance_valid(charm_shop) or not charm_shop.leaving():
-		return
-	charm_shop.finish_close()
-	var hub: HubView = table_screen.hub if table_screen != null else null
-	if hub == null:
-		return
-	# Ein Laden, den eine fremde Seite eben verdrängt hat, schließt UNSICHTBAR - die
-	# Seitenregel dürfte ihn danach nicht als totes Standbild zurückholen.
-	hub.forget_page(charm_shop)
-	if fade:
-		hub.fade_current_in()  # die Startseite kommt weich zurück
-
-## Die SCHLUCK-ZEREMONIE: der Laden schließt, und die Maschine zieht die Ware ein -
-## senken mit der Ware, vorn hinaus, Platte LEER herauf, Loch zu. Sie spielt auf der
-## STEHENDEN Ladenseite: gebucht ist längst, Runde und Kamera laufen unbeirrt
-## weiter, nur der SEITENWECHSEL wartet. Jede Verdeckung wie jeder Laufwechsel
-## bricht sie hart ab.
-func _play_vitrine_exit() -> void:
-	_vitrine_exit += 1
-	var token := _vitrine_exit
-	var launched := run
-	var cap := _exit_shop_packs()
-	if cap <= 0.0:
-		_hide_vitrine_hard()  # nichts zu schlucken: der Vorhang fällt sofort
-		return
-	_vitrine_leaving = true
-	await get_tree().create_timer(cap).timeout
-	if token != _vitrine_exit or run != launched:
-		return
-	_hide_vitrine_hard(true)
-
-## Der Laden zeigt eine Seite. Bei ZUGEDECKTER Auslage wird lautlos umgebaut und der
-## Grad fürs Aufdecken aufgehoben; bei offener ist das Blättern ein sichtbarer
-## WARENUMSCHLAG, ein Kauf läßt der harte Schreiber allein laufen.
+## Das Regal meldet einen Wechsel: ein Auftritt oder Nachschub tauscht gestaffelt unter
+## den Toren, alles andere stellt hart (die Schilder ziehen die Tore nach).
 func _on_vitrine_changed() -> void:
 	if charm_shop == null or not is_instance_valid(charm_shop):
 		return
-	var grade := charm_shop.vitrine_grade()
-	if _vitrine_leaving:
-		_vitrine_grade = ShopController.louder_grade(_vitrine_grade, grade)
-		return
-	if not _vitrine_curtain:
-		_vitrine_grade = ShopController.louder_grade(_vitrine_grade, grade)
-		_sync_shop_packs()  # nicht erwartet
-		return
-	if grade == ShopController.GRADE_STAND:
-		_sync_shop_packs()  # nicht erwartet
-		return
-	_write_shop_packs(ShopController.GRADE_RISE, true)
-	_sfx(&"shop_flip")
-
-## Der Anstoß: zwei Bilder Geduld, denn die Plätze haben erst nach dem Layout der
-## Seite ein Rechteck.
-func _sync_shop_packs() -> void:
-	if table_screen == null or charm_shop == null or not is_instance_valid(charm_shop):
-		_drop_shop_packs()
-		return
-	_shop_pack_gen += 1
-	var generation := _shop_pack_gen
-	var launched := run
-	await get_tree().process_frame
-	await get_tree().process_frame
-	if generation != _shop_pack_gen or run != launched or not is_instance_valid(charm_shop):
+	if charm_shop.vitrine_grade() == ShopController.GRADE_RISE:
+		_write_shop_packs(ShopController.GRADE_RISE)
+		_sfx(&"shop_flip")
 		return
 	_write_shop_packs()
 
-## Der EINE idempotente Schreiber der Paket-Fläche. Jeder Platz ist ein festes Gerät
-## (ShopPlaceBody): steht die Seite, liegt die Ware hart; wechselt sie (Auftritt,
-## Blättern), schließt je Platz das ROLLTOR, darunter wird nachgefüllt, und es öffnet
-## mit dem neuen Angebot - im Tisch öffnet sich nichts.
-func _write_shop_packs(grade := ShopController.GRADE_STAND, swap := false) -> void:
-	if charm_shop == null or not is_instance_valid(charm_shop) or table_screen == null:
-		return
-	if _vitrine_leaving:
-		return  # die Tore schließen: der Abgleich stellt nichts nach
-	# Eine eben gebaute Fläche hat noch kein Rechteck: gemessen wird, WENN ES
-	# SOWEIT IST - sonst lägen alle Anker aufeinander.
-	if not charm_shop.places_laid_out():
-		_write_shop_packs_when_laid(grade, swap)  # nicht erwartet
+## Der EINE idempotente Schreiber der Wannen. Steht das Regal, liegt die Ware hart; wechselt
+## es (Auftritt, Nachschub), schließt je Wanne das ROLLTOR, darunter wird nachgefüllt, und es
+## öffnet mit dem neuen Angebot - im Tisch öffnet sich nichts.
+func _write_shop_packs(grade := ShopController.GRADE_STAND) -> void:
+	if charm_shop == null or not is_instance_valid(charm_shop) or table_screen == null \
+			or not charm_shop.places_laid_out():
 		return
 	_settle_shop_pack_shaft()
-	_write_shop_places(_shop_packs_visible())
-	var restock := swap or grade == ShopController.GRADE_RISE
+	_write_shop_places()
+	var restock := grade == ShopController.GRADE_RISE
+	var step := 0
 	for seat in charm_shop.place_count():
 		var body: ShopPlaceBody = shop_place_bodies.get(seat)
-		if body == null:
-			_restock_shop_seat(seat, true)
-			continue
 		# Verkaufte Sonder-Karte: das Tor deckt sie, bevor sie geht.
 		var leaving := not restock and _shop_seat_stale(seat) and shop_pack_cells.has(seat)
-		if restock or leaving:
-			body.restock(SHOP_PACK_STAGGER * float(seat) if restock else 0.0,
+		if body != null and (restock or leaving):
+			body.restock(SHOP_PACK_STAGGER * float(step) if restock else 0.0,
 				_restock_shop_seat.bind(seat, false))
 		else:
 			_restock_shop_seat(seat, true)
+		step += 1
+	for i in SecretShopView.CHARMS:
+		var body: ShopPlaceBody = shop_charm_bodies.get(i)
+		if body != null and restock:
+			body.restock(SHOP_PACK_STAGGER * float(step), _restock_shop_charm.bind(i))
+		else:
+			_restock_shop_charm(i)
+		step += 1
 
-## Liegt auf dem Platz noch ein anderes Paket als das der Seite?
+## Liegt auf dem Platz noch ein anderes Paket als das des Regals?
 func _shop_seat_stale(seat: int) -> bool:
 	var wanted: Resource = charm_shop.place_stock()[seat] if seat < charm_shop.place_count() else null
 	var cell: DataCellView = shop_pack_cells.get(seat)
@@ -4434,8 +4204,8 @@ func _shop_seat_stale(seat: int) -> bool:
 		return wanted != null
 	return wanted == null or int(_shop_pack_keys.get(seat, 0)) != wanted.get_instance_id()
 
-## Ein Platz bekommt die Ware der Seite: das alte Paket ist fort, das neue liegt in der
-## Mulde, das Schild nennt es. hard = ohne Materialisieren (unter dem Tor sieht es keiner).
+## Ein Platz bekommt die Ware des Regals: das alte Paket ist fort, das neue liegt in der
+## Mulde, das Schild nennt es. visible_now = vor Augen (sonst unter dem Tor).
 func _restock_shop_seat(seat: int, visible_now: bool) -> void:
 	if charm_shop == null or not is_instance_valid(charm_shop) or table_screen == null:
 		return
@@ -4451,7 +4221,7 @@ func _restock_shop_seat(seat: int, visible_now: bool) -> void:
 		if old != null and is_instance_valid(old):
 			_free_data_cell(old)
 	if wanted != null and not shop_pack_cells.has(seat):
-		var target := _data_cell_seat(anchors[seat])
+		var target := _data_cell_seat(anchors[seat]) + _shop_well()
 		var cell := _spawn_shop_pack(wanted, target)
 		shop_pack_cells[seat] = cell
 		_shop_pack_keys[seat] = wanted.get_instance_id()
@@ -4463,56 +4233,85 @@ func _restock_shop_seat(seat: int, visible_now: bool) -> void:
 	if body != null and is_instance_valid(body):
 		body.show_sign(charm_shop.place_sign(seat))
 
-## Die Geräte der Plätze: je ausgelegtem Platz eines, es bleibt über Seiten und Besuche
-## stehen und zieht nur nach, wenn sich der Grundriß ändert.
-func _write_shop_places(show: bool) -> void:
-	for seat in charm_shop.place_count():
-		var frame := _shop_place_frame(seat)
-		var body: ShopPlaceBody = shop_place_bodies.get(seat)
-		if frame.is_empty():
-			continue
-		if body == null or not is_instance_valid(body):
-			body = ShopPlaceBody.new()
-			body.name = "ShopPlace%d" % seat
-			add_child(body)
-			body.setup(frame["size"], frame["pad"])
-			body.shut_to(1.0, 0.0)  # ein neues Gerät steht zu, bis es bestückt ist
-			shop_place_bodies[seat] = body
-		elif body.plate != frame["size"]:
-			body.setup(frame["size"], frame["pad"])
-		body.global_position = frame["seat"]
-		body.visible = show
+## Eine Charm-Wanne bekommt den Charm des Regals (unter dem Tor bzw. hart).
+func _restock_shop_charm(index: int) -> void:
+	if charm_shop == null or not is_instance_valid(charm_shop):
+		return
+	var stock := charm_shop.charm_stock()
+	_shop_charm_shown[index] = stock[index] if index < stock.size() else null
+	var body: ShopPlaceBody = shop_charm_bodies.get(index)
+	if body != null and is_instance_valid(body):
+		body.show_sign(charm_shop.charm_sign(index))
+	_sync_shop_charm_disks()
 
-## Grundriß eines Platzes in Welt: Mitte auf dem Tisch, Größe (Bild-oben, Bild-rechts)
-## und die Mulde relativ dazu. Leer = noch nicht ausgelegt.
-func _shop_place_frame(seat: int) -> Dictionary:
+## Die Geräte der Wannen: je Wanne eines, es steht über Besuche und Läufe und zieht nur
+## nach, wenn sich der Grundriß ändert.
+func _write_shop_places() -> void:
 	var plates := charm_shop.place_plate_rects()
 	var pads := charm_shop.place_rects()
-	if table_screen == null or seat >= plates.size() or seat >= pads.size():
+	for seat in charm_shop.place_count():
+		_seat_place_body(shop_place_bodies, seat, "ShopPlace%d" % seat, plates[seat], pads[seat], -1.0)
+	var wells := pads.duplicate()
+	plates = charm_shop.charm_plate_rects()
+	pads = charm_shop.charm_seat_rects()
+	for i in SecretShopView.CHARMS:
+		_seat_place_body(shop_charm_bodies, i, "ShopCharm%d" % i, plates[i], pads[i],
+			_shop_charm_height())
+	wells.append_array(pads)
+	_sync_shop_deck_pads(wells)
+
+## Der Sockel läßt die Schächte der Wannen offen.
+func _sync_shop_deck_pads(pads: Array[Rect2]) -> void:
+	var market := _secret_window()
+	if secret_body == null or not is_instance_valid(secret_body) or market == null:
+		return
+	var center := market.position + market.size * 0.5
+	var ppw := table_screen.pixels_per_world()
+	var local: Array[Rect2] = []
+	for pad in pads:
+		local.append(Rect2((pad.position - center) / ppw, pad.size / ppw).grow(0.06))
+	secret_body.set_pads(local)
+
+func _seat_place_body(bodies: Dictionary, key: int, part: String, plate: Rect2, pad: Rect2,
+		gate_top: float) -> void:
+	var frame := _shop_place_frame(plate, pad)
+	if frame.is_empty():
+		return
+	var body: ShopPlaceBody = bodies.get(key)
+	var sign_depth := charm_shop.part_px("pack_sign0").size.y / table_screen.pixels_per_world()
+	if body == null or not is_instance_valid(body):
+		body = ShopPlaceBody.new()
+		body.name = part
+		add_child(body)
+		body.setup(frame["size"], frame["pad"], sign_depth, gate_top)
+		body.shut_to(1.0, 0.0)  # ein neues Gerät steht zu, bis es bestückt ist
+		bodies[key] = body
+	elif body.plate != frame["size"]:
+		body.setup(frame["size"], frame["pad"], sign_depth, gate_top)
+	body.global_position = frame["seat"]
+
+## Das Regal steht auf dem Sockel der Theke.
+func _shop_deck() -> Vector3:
+	return Vector3.UP * SecretShopBody.DECK
+
+## Die Ware steht im Schacht ihrer Wanne, unter dem bündigen Tor.
+func _shop_well(ware_height := -1.0) -> Vector3:
+	return Vector3.UP * (SecretShopBody.DECK - ShopPlaceBody.well_for(ware_height))
+
+func _shop_charm_height() -> float:
+	return CharmProjectorView.TOP + LiftShaftView.FLOOR_CLEAR
+
+## Grundriß einer Wanne in Welt: Mitte auf dem Sockel, Größe (Bild-oben, Bild-rechts)
+## und die Mulde relativ dazu. Leer = noch nicht ausgelegt.
+func _shop_place_frame(plate: Rect2, pad: Rect2) -> Dictionary:
+	if table_screen == null or plate.size.x <= 0.0 or pad.size.x <= 0.0:
 		return {}
-	var plate: Rect2 = plates[seat]
-	var pad: Rect2 = pads[seat]
-	if plate.size.x <= 0.0 or pad.size.x <= 0.0:
-		return {}
-	var origin := table_screen.pixel_to_world(plate.get_center())
+	var origin := table_screen.pixel_to_world(plate.get_center()) + _shop_deck()
 	var per_px := absf(table_screen.pixel_to_world(plate.get_center() + Vector2(1, 0)).z - origin.z)
 	var offset := (pad.get_center() - plate.get_center()) * per_px
 	return {"seat": origin, "size": Vector2(plate.size.y, plate.size.x) * per_px,
 		"pad": Rect2(Vector2(-offset.y, offset.x) - Vector2(pad.size.y, pad.size.x) * per_px * 0.5,
 			Vector2(pad.size.y, pad.size.x) * per_px)}
-
-## Nachgesetzt, sobald die Fläche ausgelegt ist - Generations- und Lauf-Marke wie
-## überall: ein neuerer Abgleich entwertet den wartenden.
-func _write_shop_packs_when_laid(grade: String, swap: bool) -> void:
-	_shop_pack_gen += 1
-	var generation := _shop_pack_gen
-	var launched := run
-	await get_tree().process_frame
-	await get_tree().process_frame
-	if generation != _shop_pack_gen or run != launched or charm_shop == null \
-			or not is_instance_valid(charm_shop) or not charm_shop.places_laid_out():
-		return
-	_write_shop_packs(grade, swap)
 
 ## Das Paket LIEGT auf seinem Platz - flach, die große Fläche nach oben, seine
 ## ×n-Marke auf der Fläche statt daneben.
@@ -4521,7 +4320,7 @@ func _lay_shop_pack(cell: DataCellView, target: Vector3) -> void:
 	cell.set_body_scale(PackDrawerView.CASSETTE_SCALE)
 	cell.lie_on_glass(target)
 
-## Ein Stück der Fläche: Karten-, Würfel- und Modul-Paket als HÜLLE (EINE Größe je
+## Ein Stück der Wanne: Karten-, Würfel- und Modul-Paket als HÜLLE (EINE Größe je
 ## Ding, dieselbe wie im Lager), die Sonder-Karte als Karte.
 func _spawn_shop_pack(ware: Resource, at: Vector3) -> DataCellView:
 	if ware is CardPack:
@@ -4539,64 +4338,54 @@ func _spawn_shop_pack(ware: Resource, at: Vector3) -> DataCellView:
 	cell.set_count(maxi(pack.count, 1))
 	return cell
 
-## Wechselt gerade irgendein Platz unter seinem Tor?
+## Wechselt gerade irgendeine Wanne unter ihrem Tor?
 func _shop_packs_riding() -> bool:
-	for seat: int in shop_place_bodies:
-		var body: ShopPlaceBody = shop_place_bodies[seat]
-		if is_instance_valid(body) and (body.held or body.riding()):
-			return true
+	for bodies: Dictionary in [shop_place_bodies, shop_charm_bodies]:
+		for key: int in bodies:
+			var body: ShopPlaceBody = bodies[key]
+			if is_instance_valid(body) and (body.held or body.riding()):
+				return true
 	return false
 
 ## Der Abbruch: jeder schwebende Wechsel läuft nach, jedes Tor steht. Der EINE Aufräum-Pfad.
 func _settle_shop_pack_shaft() -> void:
-	for seat: int in shop_place_bodies:
-		var body: ShopPlaceBody = shop_place_bodies[seat]
-		if is_instance_valid(body):
-			body.settle_hard()
+	for bodies: Dictionary in [shop_place_bodies, shop_charm_bodies]:
+		for key: int in bodies:
+			var body: ShopPlaceBody = bodies[key]
+			if is_instance_valid(body):
+				body.settle_hard()
 
-## Der ABGANG der Fläche (Laden zu): jedes Tor schließt über seiner Ware, die Ware ist
-## danach fort - der nächste Auftritt bestückt neu.
-func _exit_shop_packs() -> float:
-	if shop_place_bodies.is_empty():
-		return 0.0
-	_shop_pack_gen += 1  # ein schwebender Abgleich stellt nichts mehr nach
-	_settle_shop_pack_shaft()
-	for seat: int in shop_place_bodies:
-		var body: ShopPlaceBody = shop_place_bodies[seat]
-		if is_instance_valid(body):
-			body.restock(SHOP_PACK_STAGGER * float(seat), _clear_shop_seat.bind(seat), false)
-	return SHOP_PACK_STAGGER * float(GameRun.SHOP_PACK_PLACES - 1) + ShopPlaceBody.SHUT_TIME
-
-func _clear_shop_seat(seat: int) -> void:
-	var cell: DataCellView = shop_pack_cells.get(seat)
-	shop_pack_cells.erase(seat)
-	_shop_pack_keys.erase(seat)
-	if cell != null and is_instance_valid(cell):
-		_free_data_cell(cell)
-
-## Die Körper der Ladenseite stehen nur, solange sie wirklich zu sehen ist - derselbe
-## Entscheider wie der Vorhang. Die SCHLUCK-ZEREMONIE hält sie sichtbar, bis sie
-## hinaus sind: sie ist der Abgang, nicht das Abdecken.
+## Die Theke ist ein Möbel: ihre Körper stehen, solange ein Lauf läuft.
 func _shop_packs_visible() -> bool:
-	if _vitrine_leaving:
-		return true
-	return charm_shop != null and is_instance_valid(charm_shop) \
-		and phase == Phase.SHOP and charm_shop.visible
+	return run != null and charm_shop != null and is_instance_valid(charm_shop)
 
+## Je Bild: Tore folgen der Runde, Schilder lesen Preis und Kaufkraft, die Mulden folgen.
 func _sync_shop_pack_visibility() -> void:
+	if charm_shop == null or not is_instance_valid(charm_shop):
+		return
+	charm_shop.set_selling(_shop_selling())
+	# Vor dem ersten Kassieren stehen die Wannen schon - leer, mit geschlossenem Tor.
+	if shop_place_bodies.is_empty() and _shop_packs_visible():
+		_write_shop_packs()
 	var show := _shop_packs_visible()
 	for seat: int in shop_pack_cells:
 		var cell: DataCellView = shop_pack_cells[seat]
 		if cell != null and is_instance_valid(cell) and cell.visible != show:
 			cell.visible = show
-	# Das Schild liest je Bild den Stand: Preis, Kaufkraft, verkauft - nicht mitten im Wechsel.
 	for seat: int in shop_place_bodies:
 		var body: ShopPlaceBody = shop_place_bodies[seat]
 		if not is_instance_valid(body):
 			continue
 		body.visible = show
-		if show and not body.held and not _vitrine_leaving:
+		if show and not body.held:
 			body.show_sign(charm_shop.place_sign(seat))
+	for i: int in shop_charm_bodies:
+		var body: ShopPlaceBody = shop_charm_bodies[i]
+		if not is_instance_valid(body):
+			continue
+		body.visible = show
+		if show and not body.held:
+			body.show_sign(charm_shop.charm_sign(i))
 	_sync_shop_pack_recesses(show)
 
 ## Der Ruheplatz eines Pakets in seiner Mulde: die Oberkante der Karte bündig mit der
@@ -4604,8 +4393,8 @@ func _sync_shop_pack_visibility() -> void:
 func _shop_pack_rest(glass_point: Vector3) -> Vector3:
 	return glass_point - Vector3.UP * DataCellView.DEPTH * PackDrawerView.CASSETTE_SCALE
 
-## Die Mulden der Paket-Plätze: je Platz Körper, Saumfarbe und Loch; ist die Fahrt
-## durch, sinkt jedes Paket in seine Mulde.
+## Die Mulden der Paket-Wannen: je Platz Körper, Saumfarbe und Loch; steht kein Wechsel,
+## liegt jedes Paket in seiner Mulde.
 func _sync_shop_pack_recesses(show: bool) -> void:
 	if table_screen == null:
 		return
@@ -4614,7 +4403,7 @@ func _sync_shop_pack_recesses(show: bool) -> void:
 		var anchors := charm_shop.place_anchors()
 		var stock := charm_shop.place_stock()
 		for i in anchors.size():
-			slots.append({"point": _data_cell_seat(anchors[i]),
+			slots.append({"point": _data_cell_seat(anchors[i]) + _shop_well(),
 				"pack": stock[i] if i < stock.size() else null})
 	var no_shafts: Array[int] = []
 	_sync_recess_row(_shop_pack_recesses, TableScreen.SHOP_BAY_PITS, slots, no_shafts)
@@ -4676,15 +4465,13 @@ func _recess_covered(rect: Rect2, covering: Array[int]) -> bool:
 			return true
 	return false
 
-## Der Griff auf einen Platz: das liegende Paket hebt sich an und leuchtet auf -
-## dieselbe Geste wie im Magazin; eine Auskunft erscheint nicht.
+## Der Griff auf eine offene Wanne: das liegende Paket hebt sich an und leuchtet auf.
 ## GEFRAGT je Bild (der Zeiger liegt auf dem Tisch).
 func _sync_shop_pack_hover() -> void:
 	if charm_shop == null or not is_instance_valid(charm_shop):
 		return
 	var pixel := Vector2(-1, -1)
-	# Während einer Fahrt hebt der Griff nichts: die Sektion trägt den Körper.
-	if _shop_packs_visible() and _table_operable() and not _shop_packs_riding():
+	if _shop_packs_visible() and charm_shop.selling and _table_operable() and not _shop_packs_riding():
 		pixel = _screen_pixel(get_viewport().get_mouse_position())
 	var rects := charm_shop.place_rects()
 	var hovered := -1
@@ -4692,7 +4479,6 @@ func _sync_shop_pack_hover() -> void:
 		if pixel.x >= 0.0 and seat < rects.size() and rects[seat].has_point(pixel):
 			hovered = seat
 			break
-	# Der SPIELRAUM: ohne neuen Platz hält das gehoverte Paket den Zeiger noch.
 	if hovered < 0 and pixel.x >= 0.0:
 		for seat: int in shop_pack_cells:
 			if _cell_holds_pointer(shop_pack_cells[seat], get_viewport().get_mouse_position()):
@@ -4703,16 +4489,20 @@ func _sync_shop_pack_hover() -> void:
 		if cell != null and is_instance_valid(cell):
 			cell.set_hovered(seat == hovered)
 
-## Laufwechsel: die Ware des alten Ladens liegt nirgends mehr.
+## Laufwechsel: die Ware des alten Ladens liegt nirgends mehr, die Tore stehen zu.
 func _drop_shop_packs() -> void:
+	_settle_shop_pack_shaft()
 	for seat: int in shop_pack_cells:
 		_free_data_cell(shop_pack_cells[seat])
 	shop_pack_cells.clear()
 	_shop_pack_keys.clear()
-	for seat: int in shop_place_bodies:
-		if is_instance_valid(shop_place_bodies[seat]):
-			shop_place_bodies[seat].queue_free()
-	shop_place_bodies.clear()
+	_shop_charm_shown.clear()
+	for bodies: Dictionary in [shop_place_bodies, shop_charm_bodies]:
+		for key: int in bodies:
+			var body: ShopPlaceBody = bodies[key]
+			if is_instance_valid(body):
+				body.show_sign({})
+				body.shut_to(1.0, 0.0)
 	if table_screen != null:
 		for pit: int in TableScreen.SHOP_BAY_PITS:
 			table_screen.clear_pit(pit)
@@ -5055,12 +4845,7 @@ func _carrier_park() -> Vector3:
 
 ## Der erste Sitz der ABLAGE: gleich hinter dem letzten Pool-Sitz.
 func _ablage_base() -> int:
-	return round_pool_kinds.size() + _labor_seat_room()
-
-## Gezurrt ist der Stapel gemischt, ein Labor-Würfel hat darin keinen Platz: der Träger
-## hält je einen leeren Sitz hinter dem Stapel frei, damit der Vorrat seine Lücke zeigt.
-func _labor_seat_room() -> int:
-	return run.labor_dice().size() if run != null else 0
+	return round_pool_kinds.size()
 
 ## Wieviele Träger-Reihen schon leer sind - eine Reihe zählt erst, wenn sie GANZ leer ist.
 func _wanted_carrier_shift() -> int:
@@ -5108,7 +4893,7 @@ func _sink_pool_tray() -> void:
 	if not _pool_standing or pool_tray_view == null or table_screen == null:
 		return
 	# Der Träger braucht seinen ganzen Sitz-Plan, bevor sein Loch daran gemessen wird.
-	pool_tray_view.ensure_capacity(maxi(round_pool_kinds.size() + _labor_seat_room(), 1))
+	pool_tray_view.ensure_capacity(maxi(round_pool_kinds.size(), 1))
 	var field := _pool_field()
 	if field.is_empty():
 		return
@@ -5156,8 +4941,6 @@ func _carrier_seats() -> Array[DieDefinition]:
 			seats.append(null)
 		else:
 			seats.append(def)
-	for _gap in _labor_seat_room():
-		seats.append(null)
 	return seats
 
 # --- Der SCHLUCK: der Tisch zieht den abgelegten Würfel an Ort und Stelle ein ----
@@ -5655,15 +5438,7 @@ func _show_deck_glass_window() -> void:
 	var die := _deck_glass_die()
 	var head := "Wohin mit %s? Kein Zwischenlager." % die.display_name \
 		if die != null else DECK_GLASS_TITLE
-	# Ein Würfel im LABOR ist kein Ziel: sein Sitz steht leer und sagt, wo er ist.
-	var defs: Array[DieDefinition] = []
-	var marks := {}
-	for i in run.owned_pool.size():
-		var in_labor := run.die_in_labor(run.owned_pool[i])
-		defs.append(null if in_labor else run.owned_pool[i])
-		if in_labor:
-			marks[i] = LABOR_SEAT_MARK
-	window.show_pool(head, defs, pool_tray_view.columns, _deck_glass_target(), marks)
+	window.show_pool(head, run.owned_pool, pool_tray_view.columns, _deck_glass_target())
 
 ## Die Auflösung des Glas-Viewports: GEMESSEN an der stehenden Kamera. Die vier
 ## Weltecken des Lochs werden projiziert, und der Viewport bekommt so viele Pixel,
@@ -5864,36 +5639,15 @@ func _pool_feeder_palette() -> Dictionary:
 		PoolFeederSled.NAECHSTER: WorkshopView.GOLD * 1.5,
 		PoolFeederSled.GEWAEHLT: WorkshopView.GOLD,
 		PoolFeederSled.ERSATZ: ASSIGN_DOOMED_RIM,
-		PoolFeederSled.LABOR: LaborBody.VIOLET,
 	}
 
-## Sitz -> GEWAEHLT/ERSATZ/LABOR aus Podest, Heftung, Paket-Entwurf und Labor.
+## Sitz -> GEWAEHLT/ERSATZ aus Podest, Heftung und Paket-Entwurf.
 func _pool_feeder_marks() -> Dictionary:
 	var marks := {}
 	for die: DieDefinition in [_bench_die, _bench_homing, _pool_pin]:
 		var seat := _feeder_seat_of(die)
 		if seat >= 0:
 			marks[seat] = PoolFeederSled.GEWAEHLT
-	if run != null:
-		if _pool_seated_standing():
-			for die in run.labor_dice():
-				var seat := _feeder_seat_of(die)
-				if seat >= 0:
-					marks[seat] = PoolFeederSled.LABOR
-		else:
-			# Gezurrt hält der Träger die Labor-Sitze als Lücken hinter dem Stapel.
-			for k in _labor_seat_room():
-				marks[round_pool_kinds.size() + k] = PoolFeederSled.LABOR
-		for die in _labor_homing_dice:
-			var seat := _feeder_seat_of(die)
-			if seat >= 0:
-				marks[seat] = PoolFeederSled.LABOR
-	if _labor_picking:
-		for thing in _labor_staged:
-			if thing is DieDefinition:
-				var seat := pool_tray_view.slot_defs.find(thing)
-				if seat >= 0:
-					marks[seat] = PoolFeederSled.LABOR
 	for key in _assign_marked:
 		marks[int(key)] = PoolFeederSled.ERSATZ
 	return marks
@@ -7355,7 +7109,6 @@ func _throw_bet_stake(bet: SideBet, pack_anchors: Array[Vector2],
 func _sync_vitrine_hover() -> void:
 	# Der Tausch-Wähler hat kein Signal und der Kamera-Fokus keinen eigenen Ruf -
 	# also wird beides hier je Bild mitgefragt.
-	_sync_vitrine_curtain()
 	_sync_shop_pack_visibility()
 	_sync_shop_pack_hover()
 	_sync_bet_counter()
@@ -7713,6 +7466,23 @@ func _setup_secret_body() -> void:
 	var at := table_screen.pixel_to_world(center)
 	secret_body.global_position = Vector3(at.x, 0.0, at.z)
 	secret_body.setup(parts)
+	var shelf := table_screen.secret_part_px("housing").merge(table_screen.secret_part_px("leiste"))
+	table_screen.set_raised_floor(shelf, SecretShopBody.DECK)
+	# Je Schubfach ein Graben im Tisch: dunkle Wand, eine violette Lichtlinie.
+	for i in SecretShopView.BAYS:
+		var trench := SecretShopBody.trench_rect(parts["bay%d" % i])
+		var px := Rect2(center + trench.position * ppw, trench.size * ppw)
+		table_screen.set_pit(TableScreen.SECRET_TRENCH_PITS[i], px)
+		while secret_trenches.size() <= i:
+			var pit := PackPitView.new("Schubgraben%d" % secret_trenches.size())
+			pit.rimmed = false
+			pit.seams = false
+			pit.wall_color = Color(0.03, 0.028, 0.045)
+			pit.glow_color = CasinoStyle.ENERGY.darkened(0.35)
+			add_child(pit)
+			secret_trenches.append(pit)
+		secret_trenches[i].setup(table_screen.pixel_to_world(px.get_center()), _pit_half(px),
+			SecretShopBody.SINK + 0.03)
 	if not market.offer_buying.is_connected(_on_secret_offer_buying):
 		market.offer_buying.connect(_on_secret_offer_buying)
 		market.charm_buying.connect(_claim_secret_charm_disk)
@@ -7726,6 +7496,8 @@ func _sync_secret_body() -> void:
 		return
 	var shown := market.visible and run != null
 	secret_body.visible = shown
+	# Unter der Theke öffnet erst nach der ersten Runde.
+	market.held_back = run != null and run.round_number <= 1 and phase != Phase.SHOP
 	var bays: Array = []
 	for i in SecretShopView.BAYS:
 		var bay := market.bay_state(i)
@@ -7740,35 +7512,76 @@ func _sync_secret_body() -> void:
 		_sfx(&"shop_flip")
 	_secret_rolls_seen = run.secret_rerolls if run != null else 0
 	secret_body.seat(bays, hard)
+	if charm_shop != null and is_instance_valid(charm_shop):
+		var keys := {}
+		for key: String in ShopController.KEYS:
+			keys[key] = charm_shop.key_state(key)
+		secret_body.set_keys(keys)
 	var hovered := _secret_bay_under_pointer(market) if shown else -1
 	secret_body.set_hovered(hovered)
 	_sync_secret_info(market, hovered if shown else -2)
 
-## Das INFO-DISPLAY: der Zeiger darf vom Fach hinauf zum Display wandern, ohne daß die
-## Auskunft fällt - über dem Display hält sie, sonst verweilt sie SECRET_INFO_LINGER.
-## Über dem Netz eines Würfels spricht die überfahrene Seite. -2 = harter Abbau.
+## Das INFO-DISPLAY spricht für JEDE Ware der Theke: der Zeiger darf von Fach oder Wanne
+## hinauf zum Display wandern, ohne daß die Auskunft fällt - über dem Display hält sie, sonst
+## verweilt sie SECRET_INFO_LINGER. Über dem Netz eines Würfels spricht die überfahrene Seite.
+## Ohne Ware die Ruhe-Zeilen des Regals (samt Wett-Ergebnis). -2 = harter Abbau.
 func _sync_secret_info(market: SecretShopView, hovered: int) -> void:
 	if secret_info == null:
 		return
 	var now := Time.get_ticks_msec() / 1000.0
 	var info_px := _secret_info_pixel() if hovered > -2 else Vector2(-1, -1)
-	if hovered >= 0:
-		_secret_info_bay = hovered
+	var src: Dictionary = {"kind": "bay", "index": hovered} if hovered >= 0 else {}
+	if src.is_empty() and hovered > -2:
+		src = _shop_item_under_pointer()
+	if not src.is_empty():
+		_secret_info_src = src
 		_secret_info_until = now + SECRET_INFO_LINGER
 	elif hovered == -2:
-		_secret_info_bay = -1
-	elif info_px.x >= 0.0 and _secret_info_bay >= 0:
+		_secret_info_src = {}
+	elif info_px.x >= 0.0 and not _secret_info_src.is_empty():
 		_secret_info_until = now + SECRET_INFO_LINGER
 	elif now >= _secret_info_until:
-		_secret_info_bay = -1
-	var data := market.bay_info(_secret_info_bay) if _secret_info_bay >= 0 else {}
-	var face := secret_info.face_at(info_px) if info_px.x >= 0.0 and hovered < 0 else -1
+		_secret_info_src = {}
+	var data := _secret_info_data(market, _secret_info_src)
+	if data.is_empty():
+		secret_info.clear()
+		if charm_shop != null and is_instance_valid(charm_shop):
+			var idle := charm_shop.idle_info()
+			secret_info.show_idle(String(idle.get("title", "")), String(idle.get("sub", "")))
+		return
+	var face := secret_info.face_at(info_px) if info_px.x >= 0.0 and src.is_empty() else -1
 	secret_info.show_info(data, face)
+
+## Die Auskunft einer Quelle des INFO-DISPLAYS ({} = Ruhe).
+func _secret_info_data(market: SecretShopView, src: Dictionary) -> Dictionary:
+	if src.is_empty():
+		return {}
+	var index := int(src.get("index", -1))
+	match String(src.get("kind", "")):
+		"bay":
+			return market.bay_info(index)
+		"charm":
+			return charm_shop.charm_info(index) if charm_shop != null else {}
+		"pack":
+			return charm_shop.pack_info(index) if charm_shop != null else {}
+		"key":
+			return charm_shop.key_info(String(src.get("key", ""))) if charm_shop != null else {}
+	return {}
+
+## Die Regal-Ware (Wanne samt Schild oder Gehäuse-Taste) unter dem Zeiger; {} = nichts.
+func _shop_item_under_pointer() -> Dictionary:
+	if charm_shop == null or not is_instance_valid(charm_shop) or not _table_operable():
+		return {}
+	var pixel := _screen_pixel(get_viewport().get_mouse_position())
+	if pixel.x < 0.0:
+		return {}
+	return charm_shop.hit_at(pixel)
 
 ## Das Pixel des INFO-DISPLAYS unter dem Zeiger ((-1, -1) = daneben).
 func _secret_info_pixel() -> Vector2:
 	var camera := get_viewport().get_camera_3d()
-	if camera == null or not _table_operable() or secret_body == null 			or not is_instance_valid(secret_body):
+	if camera == null or not _table_operable() or secret_body == null \
+			or not is_instance_valid(secret_body):
 		return Vector2(-1, -1)
 	var mouse := get_viewport().get_mouse_position()
 	return secret_body.info_pixel(camera.project_ray_origin(mouse),
@@ -8394,30 +8207,7 @@ var _choice_rest: Array[Vector3] = []
 var _choice_landed := false
 ## Die gekaufte Hülle zwischen Kauf und Öffnen: sie hat ihren Laden-Platz verlassen.
 var _case_bought: CardPackView = null
-## Die VERWANDLUNG der Gleichung in die Öffnungs-Zone: _zone_swapped ist der Endzustand
-## (sofort geschrieben), die Hebebühne fährt nur den Weg und den Tausch-Zeitpunkt.
-## So tief, daß ein schwebender Würfel auf dem Podest ganz unter dem Tisch stünde.
-const ZONE_SHAFT_DEPTH := 3.0
-var zone_shaft: LiftShaftView
-var _zone_swapped := false
-## Welches Bild die Platte gerade trägt (true = die Öffnung) - es kippt unten.
-var _zone_picture_open := false
-var _zone_tween: Tween
-var _zone_gen := 0
-## Was _sync_zone_bodies zuletzt geschrieben hat - nur der Wechsel schreibt.
-var _zone_bodies_key: Array = []
-## Die Mitfahrer der laufenden Fahrt und ihre bündigen Plätze.
-var _zone_ride_bodies: Array[Node3D] = []
-var _zone_ride_seats: Array[Vector3] = []
-## Der zweite Schacht unter der Zone (UPGRADES weicht, das AUSKUNFT-DISPLAY steigt): er fährt
-## im Gleichschritt mit ihr, seine Mitfahrer (Energiezellen) führt er selbst.
-var info_shaft: LiftShaftView
-var _lift_tween: Tween
-var _lift_ride_bodies: Array[Node3D] = []
-var _lift_ride_seats: Array[Vector3] = []
-## Ein leerer Mitfahrer: ohne Körper fährt keine Bühne.
-var _lift_marker: Node3D
-## Wo das Fenster der Auswahl gerade steht (die Zone).
+## Wo das Fenster der Auswahl gerade steht (die Seite im Hub).
 var _choice_window_rect := Rect2()
 ## Die Show läuft (ein Klick springt an ihr Ende).
 var _case_show_on := false
@@ -8443,7 +8233,7 @@ var _assign_dragging := false
 var _assign_marked := {}
 var _assign_hidden: Array[DieDefinition] = []
 ## ANHEFTEN: der angeheftete Vorrats-Würfel, sein Platz und sein Hub (Welt).
-## Gehoben vom SITZ um eine halbe Würfelkante: klar über den Nachbarn (auch die Labor-Wahl).
+## Gehoben vom SITZ um eine halbe Würfelkante: klar über den Nachbarn.
 const POOL_PIN_LIFT := DiceTrayView.DIE_SCALE * DieBuilder.HALF_EXTENT
 const POOL_PIN_SPEED := 4.0
 var _pool_pin: DieDefinition = null
@@ -8533,7 +8323,7 @@ func _deliver_shop_special(from_px: Vector2, uid: int) -> void:
 func _pack_choice_modal() -> bool:
 	return _choice != null and not _choice_leaving
 
-## Fenster, Display und Tasten der Auslage (Display und Tasten stehen unter der Zone).
+## Fenster, Display und Tasten der Auslage.
 func _pack_choice_hit(pixel: Vector2) -> bool:
 	return pack_choice_view != null and pack_choice_view.visible \
 		and pack_choice_view.has_pixel(pixel)
@@ -8542,8 +8332,6 @@ func _pack_choice_hit(pixel: Vector2) -> bool:
 ## es sich auf der Öffnungs-Fläche. Würfel, die noch ihren Platz suchen, und ein
 ## wartendes Modul gehen vor - eines nach dem anderen.
 func _sync_pack_choice() -> void:
-	_sync_workshop_browse()
-	_sync_option_tray()  # ohne Öffnung erlischt die Hervorhebung von selbst
 	if _choice != null:
 		if _choice_leaving:
 			return
@@ -8571,7 +8359,7 @@ func _pack_opening_ready() -> bool:
 			or not _card_carries.is_empty() or _bag_sinking != null or _transferring:
 		return false
 	if not _table_operable() or camera_rig.die_focus or _deck_glass or log_open \
-			or camera_rig.mode == CameraRig.Mode.TITLE:
+			or _hub_page_blocked():
 		return false
 	return run.pending_dice.is_empty() and not _part_install_forced() and not _install_seating
 
@@ -8630,65 +8418,23 @@ func _frame_snug(rect: Rect2, margin: float) -> void:
 	camera_rig.frame_rect_snug((a + b) * 0.5,
 		Vector2(absf(a.z - b.z), absf(a.x - b.x)) * 0.5, margin, PACK_FRAME_RISE)
 
-## Die Zone samt dem Display-Schacht darunter (Display-Pixel).
-func _zone_with_lift() -> Rect2:
-	return _opening_rect.merge(_lift_px) if _lift_attached() else _opening_rect
+## Das Hub-Rechteck in Display-Pixeln - dort steht die Seite ÖFFNUNG.
+func _hub_rect_px() -> Rect2:
+	return _window_rect(table_screen.hub) if table_screen != null else Rect2()
 
-## Pool-Feld ∪ Zone ∪ Display-Schacht ∪ Wurfplatz - in Display-Pixeln.
+## Hub ∪ Pool-Feld (samt Saum) - in Display-Pixeln: gewählt wird, indem man einsetzt.
 func _dice_opening_frame_px() -> Rect2:
-	var rect := _zone_with_lift()
-	# Die Vorrats-Würfel projizieren nach außen: links ein Saum dazu.
+	var rect := _hub_rect_px()
+	# Die Vorrats-Würfel projizieren nach außen: rechts ein Saum dazu.
 	var pool := _deck_glass_rect().abs()
-	pool = pool.grow_individual(_die_edge_px() * PACK_DICE_FRAME_POOL_SEAM, 0.0, 0.0, 0.0)
+	pool = pool.grow_individual(0.0, 0.0, _die_edge_px() * PACK_DICE_FRAME_POOL_SEAM, 0.0)
 	if pool.size.x > 0.0 and pool.size.y > 0.0:
 		rect = rect.merge(pool)
-	return _merge_luck_die_place(rect)
-
-## Der Glückswürfel würfelt am Wurfplatz - jeder Öffnungs-Rahmen sieht ihn.
-func _merge_luck_die_place(rect: Rect2) -> Rect2:
-	var luck := _luck_die_roll_px()
-	return rect.merge(luck) if luck.size.x > 0.0 else rect
-
-## Öffnungs-Fläche ∪ Display-Schacht ∪ die vier Trays des Magazins, in Display-Pixeln.
-func _card_opening_frame_px() -> Rect2:
-	var rect := _merge_luck_die_place(_zone_with_lift())
-	var workshop: WorkshopView = table_screen.workshop_window
-	if workshop == null or not is_instance_valid(workshop) or not workshop.visible:
-		return rect
-	var pit := workshop.shelf_rect_global().abs()
-	if pit.size.x > 0.0 and pit.size.y > 0.0:
-		rect = rect.merge(pit)
 	return rect
 
-## Das Magazin während einer Karten-Öffnung: BLÄTTERN ja (Rollen, Griff),
-## Stecken und Aufräumen nein - die benannte Ausnahme zu Sichtbar-heißt-bedienbar.
-func _card_opening_browse() -> bool:
-	return _pack_choice_modal() and not _choice.is_dice()
-
-## Die Fläche, in der das Magazin bei einer Karten-Öffnung Klick und Zug nimmt.
-func _magazin_browse_rect() -> Rect2:
-	var workshop: WorkshopView = table_screen.workshop_window if table_screen != null else null
-	if workshop == null or not is_instance_valid(workshop) or not workshop.visible:
-		return Rect2()
-	return workshop.shelf_rect_global()
-
-## Je Bild und vor jeder weitergereichten Geste: das Fenster erfährt, ob es nur blättert.
-func _sync_workshop_browse() -> void:
-	var workshop: WorkshopView = table_screen.workshop_window if table_screen != null else null
-	if workshop != null and is_instance_valid(workshop):
-		workshop.browse_only = _card_opening_browse()
-
-## Der Zeiger über einer Karten-Option hebt im Magazin die Spalte ihrer Sorte hervor
-## (nur Anzeige; ohne Option oder Öffnung keine).
-func _sync_option_tray() -> void:
-	if shelf_stack == null or not is_instance_valid(shelf_stack):
-		return
-	var column := -1
-	if _card_opening_browse() and _table_operable():
-		var pixel := _screen_pixel(get_viewport().get_mouse_position())
-		if pixel.x >= 0.0:
-			column = pack_choice_view.option_shelf_column(pack_choice_view.option_at_px(pixel))
-	shelf_stack.set_highlight(column)
+## Ein Karten-Paket rahmt NUR den Hub (das Magazin bliebe zu klein).
+func _card_opening_frame_px() -> Rect2:
+	return _hub_rect_px()
 
 ## Die Öffnung endet: die Kamera kehrt heim.
 func _leave_opening_frame() -> void:
@@ -8739,11 +8485,6 @@ func _open_pack_choice(choice: PackChoice) -> void:
 		_choice_hull.materialize()
 		_choice_hull.glide_to(rest, PACK_HULL_FALL)
 		await get_tree().create_timer(PACK_HULL_FALL).timeout
-	# Die Hülle darf fliegen, aber aufgehen erst, wenn die Zone bündig steht.
-	while _zone_riding():
-		await get_tree().process_frame
-		if generation != _choice_gen or run != launched:
-			return
 	if generation != _choice_gen or run != launched:
 		return
 	var from := _choice_hull.global_position if is_instance_valid(_choice_hull) else rest
@@ -8821,10 +8562,8 @@ func _drop_pack_options(choice: PackChoice, from: Vector3) -> void:
 func _pack_front(pack: Resource) -> Pack:
 	return (pack as CardPack).front_card() if pack is CardPack else null
 
-## Die ÖFFNUNGS-ZONE ist EINE Hebebühne (zone_shaft, die Maschine des Ladens): solange ein
-## Paket sie braucht, fährt die Gleichung samt ihrer Körper ganz hinab, unten tauscht das
-## Bild, und die Auswahl fährt BÜNDIG herauf - für Karten wie Würfel. Danach derselbe Weg
-## zurück. Idempotent je Bild.
+## Die ÖFFNUNG ist eine SEITE im HUB (docs/plan_oeffnung_im_hub.md): die Auslage steht im
+## Hub-Rechteck, die Werkstatt verwandelt sich nie. Idempotent je Bild.
 func _sync_pack_areas() -> void:
 	if table_screen == null or pack_choice_view == null or table_screen.hub == null:
 		return
@@ -8832,66 +8571,68 @@ func _sync_pack_areas() -> void:
 	if rect.size.x <= 0.0 or rect.size.y <= 0.0:
 		return
 	_opening_rect = rect
-	_widen_lift()
 	_place_choice_window()
-	# Eine laufende Prägung braucht die Kammer unter der Zone - erst danach verwandelt sie sich.
-	var wanted := _opening_in_use() and (_zone_swapped or not _transferring)
-	if wanted != _zone_swapped:
-		_zone_swapped = wanted
-		_ride_zone(wanted)
-	if not _zone_riding():
-		var key := [_zone_swapped, pack_choice_view.choice != null, rect]
-		if key != _zone_seat_key:
-			_seat_zone_hard()
-	_sync_zone_bodies()
+	_sync_opening_page()
 	_sync_auslage_body()
+	_sync_magazin_counts()
 
-## Was der harte Schreiber zuletzt gesetzt hat - nur ein Wechsel schreibt neu.
-var _zone_seat_key: Array = []
+## Die Seite ÖFFNUNG: ein Platzhalter im Hub trägt die Eine-Seite-Regel und die Blende.
+var opening_page: Control
+## Steht die Seite (oder blendet sie gerade ein)? Der EINE Schreiber ist _sync_opening_page.
+var _opening_page_up := false
 
-## Vor dem Tausch trägt die sinkende Platte noch die Gleichung - ein frisch geöffnetes
-## Fenster wartet bis unten.
-func _hold_zone_picture() -> void:
-	if table_screen != null and _zone_riding() and not _zone_picture_open:
-		table_screen.show_opening_window(false)
+## Der EINE Abgleich der Seite, je Bild: sie steht, solange die Auslage etwas zeigt; Titel
+## und Lexikon verdrängen sie - dann geht die Öffnung den harten Weg (die Auswahl bleibt in
+## GameRun und öffnet neu).
+func _sync_opening_page() -> void:
+	var hub := table_screen.hub
+	if opening_page == null or not is_instance_valid(opening_page):
+		table_screen.show_opening_window(pack_choice_view.mode() != PackChoiceView.MODE_NONE)
+		return
+	var want := pack_choice_view.mode() != PackChoiceView.MODE_NONE
+	if want and _hub_page_blocked():
+		_settle_pack_openings()
+		_close_block_view_hard()
+		want = false
+	if want != _opening_page_up:
+		_opening_page_up = want
+		if want:
+			hub.fade_page_in(opening_page)
+		else:
+			hub.fade_page_out(opening_page)
+	if not _opening_page_up:
+		# Verdrängt oder ausgeblendet kehrt sie nie als totes Standbild zurück.
+		hub.forget_page(opening_page)
+	var shown := opening_page.visible and (_opening_page_up or opening_page.modulate.a > 0.0)
+	table_screen.show_opening_window(shown)
+	pack_choice_view.modulate.a = opening_page.modulate.a if shown else 1.0
 
-## Fährt die Zone gerade?
-func _zone_riding() -> bool:
-	return _zone_tween != null and _zone_tween.is_valid() and _zone_tween.is_running()
+## Titel und Lexikon schlagen die Seite ÖFFNUNG.
+func _hub_page_blocked() -> bool:
+	return (title_view != null and title_view.visible) \
+		or (lexikon_view != null and lexikon_view.visible) \
+		or (camera_rig != null and camera_rig.mode == CameraRig.Mode.TITLE)
 
-## Die Gleichung ist fort oder auf dem Weg (Endzustand oder Fahrt).
-func _zone_busy() -> bool:
-	return _zone_swapped or _zone_riding()
+## Die Auskunft einer Karten-Option nennt, wie viele Karten ihrer Sorte das Magazin hält.
+func _sync_magazin_counts() -> void:
+	var workshop: WorkshopView = table_screen.workshop_window
+	if pack_choice_view.mode() != PackChoiceView.MODE_CARDS or workshop == null \
+			or not is_instance_valid(workshop):
+		return
+	var counts := []
+	for column in PackDrawerView.COLUMNS:
+		counts.append(workshop.shelf_column_count(column))
+	pack_choice_view.magazin_counts = counts
 
-## ALLE Körper der Gleichung, die mit ihr hinab- und heraufahren - neue kommen HIER dazu.
-## Podest, Vorschau, UPGRADES samt Bussen und Umschalter (DieViewDress) und die Auslage; die
-## Energiezellen fahren mit dem Display-Schacht (_lift_riders).
-func _zone_riders() -> Array[Node3D]:
-	var out: Array[Node3D] = []
-	if podium_stage != null and is_instance_valid(podium_stage):
-		out.append(podium_stage)
-	if die_view_dress != null and is_instance_valid(die_view_dress):
-		out.append_array(die_view_dress.zone_bodies())
-	if auslage_body != null and is_instance_valid(auslage_body):
-		out.append(auslage_body)
-	return out
-
-## Was mit dem Display-Schacht fährt: die Energiezellen (und ein leerer Mitfahrer).
-func _lift_riders() -> Array[Node3D]:
-	if _lift_marker == null or not is_instance_valid(_lift_marker):
-		_lift_marker = Node3D.new()
-		_lift_marker.name = "InfoShaftMarker"
-		add_child(_lift_marker)
-	var out: Array[Node3D] = [_lift_marker]
-	if storage_bank != null and is_instance_valid(storage_bank):
-		out.append(storage_bank)
-	return out
-
-## Die AUSLAGE als Körper: steht nur, solange die Zone sie trägt, und fährt mit ihr.
+## Die versenkten WÜRFEL-SITZE der Auslage: stehen, solange die Seite Würfel-Sitze zeigt.
 var auslage_body: AuslageBody
 
-## Der EINE Abgleich des Körpers (je Bild): gebaut aus den Teilen des Fensters, nur der
-## Wechsel baut bzw. schreibt; ohne Inhalt behält er sein Bild (er sinkt gerade).
+## Steht die Auslage als Seite im Hub?
+func _auslage_page_shown() -> bool:
+	return _opening_page_up and pack_choice_view != null and pack_choice_view.visible
+
+## Der EINE Abgleich der Sitze (je Bild): gebaut aus den Teilen des Fensters, nur der
+## Wechsel baut bzw. schreibt.
 func _sync_auslage_body() -> void:
 	if table_screen == null or pack_choice_view == null:
 		return
@@ -8899,19 +8640,20 @@ func _sync_auslage_body() -> void:
 		auslage_body = AuslageBody.new()
 		auslage_body.name = "Auslage"
 		add_child(auslage_body)
-	auslage_body.visible = _zone_picture_open
+	auslage_body.visible = _auslage_page_shown() and pack_choice_view.mode() in [
+		PackChoiceView.MODE_DICE, PackChoiceView.MODE_BLOCK]
 	_sync_auslage_seat_pits()
 	if pack_choice_view.mode() == PackChoiceView.MODE_NONE or not pack_choice_view.visible:
 		return
 	auslage_body.setup(pack_choice_view.parts_px(), table_screen.pixel_to_world)
 	auslage_body.seat(pack_choice_view.body_state())
 
-## Die SITZE der Würfel sind Löcher in der Anzeige (und in der Deckhaut der Zone), offen
+## Die SITZE der Würfel sind Löcher in der Anzeige, offen
 ## solange das Bild der Auslage steht; darunter liegt die Mulde des Körpers. Nur der
 ## Wechsel schreibt.
 func _sync_auslage_seat_pits() -> void:
 	var seats: Array[Rect2] = []
-	if _zone_picture_open and pack_choice_view.visible and pack_choice_view.mode() in [
+	if _auslage_page_shown() and pack_choice_view.mode() in [
 			PackChoiceView.MODE_DICE, PackChoiceView.MODE_BLOCK]:
 		seats = pack_choice_view.sunk_seats_px()
 	for i in TableScreen.AUSLAGE_SEAT_PIT_COUNT:
@@ -8934,8 +8676,6 @@ func _sync_storage_bank() -> void:
 	var tints := workshop.storage_tints()
 	var chips := workshop.storage_chips_px()
 	var key := [seats, tints, chips]
-	if storage_bank != null and is_instance_valid(storage_bank):
-		storage_bank.visible = not seats.is_empty() and not _zone_picture_open
 	if key == _storage_bank_key:
 		return
 	_storage_bank_key = key
@@ -8943,7 +8683,7 @@ func _sync_storage_bank() -> void:
 		storage_bank = StorageBankView.new()
 		storage_bank.name = "StorageBank"
 		add_child(storage_bank)
-	storage_bank.visible = not seats.is_empty() and not _zone_picture_open
+	storage_bank.visible = not seats.is_empty()
 	if seats.is_empty():
 		return
 	var centers: Array[Vector3] = []
@@ -8955,19 +8695,13 @@ func _sync_storage_bank() -> void:
 
 ## Die BAUTEILE der Gleichung (DieViewDress): Schilder, Kragen, Wanne, Koppler, Marken.
 var die_view_dress: DieViewDress
-var _chamber_shown_key := true
 
 ## Der EINE Schreiber der Bauteile (je Bild gefragt, nur der Wechsel baut): alles aus den
-## gemeldeten Rechtecken des Fensters. Führt auch Schild, Umschalter, die Teile der Zone
-## und die Oben-Marke.
+## gemeldeten Rechtecken des Fensters. Führt auch Schild, Umschalter und die Oben-Marke.
 func _sync_die_view_dress() -> void:
 	var workshop: WorkshopView = table_screen.workshop_window if table_screen != null else null
 	if workshop == null or not is_instance_valid(workshop):
 		return
-	var shown := _chamber_shown()
-	if shown != _chamber_shown_key and not _chamber_riding():
-		_chamber_shown_key = shown
-		_seat_chamber_hard()
 	var chips := workshop.storage_chips_px()
 	if chips.is_empty() or workshop.chamber_rect_px().size.x <= 0.0:
 		return
@@ -8975,15 +8709,10 @@ func _sync_die_view_dress() -> void:
 		die_view_dress = DieViewDress.new()
 		die_view_dress.name = "DieViewDress"
 		add_child(die_view_dress)
-	die_view_dress.set_zone_shown(not _zone_picture_open)
 	var toggle := workshop.sign_rects_px()
 	die_view_dress.set_coupler(workshop.result_shown, not toggle.is_empty()
 		and workshop.visible and _table_operable()
 		and toggle[0].has_point(_screen_pixel(get_viewport().get_mouse_position())))
-	# Solange die Zone fort oder unterwegs ist, tragen die Podest-Teile den Hub bzw. liegen
-	# unten - neu gebaut wird erst danach.
-	if _zone_busy():
-		return
 	var seated := _bench_die != null
 	var buses := workshop.bus_paths_px()
 	var spec := {
@@ -8992,7 +8721,6 @@ func _sync_die_view_dress() -> void:
 		"mouth": workshop.chamber_rect_px(),
 		"net": workshop._global(workshop.podium_net_rect()),
 		"entries": buses["entries"], "feeds": buses["feeds"], "pitch": buses["pitch"],
-		"lift": _lift_px,
 		"bus_tints": workshop.bus_tints(),
 		"signs": toggle, "stamp": workshop.stamp_seat_px(),
 		"cell": workshop.podium_cell(),
@@ -9010,257 +8738,7 @@ func _sync_die_view_dress() -> void:
 			(bench_stage.die.global_basis.inverse() * Vector3.UP).normalized())
 	die_view_dress.mark_up(up)
 
-## Die Hebebühne der Zone, gestellt und verdrahtet (idempotent): Loch = die Zone, Tiefe
-## ZONE_SHAFT_DEPTH, Hohlräume nur so weit, wie vor und hinter ihr kein Loch steht.
-func _zone_shaft_on() -> LiftShaftView:
-	if table_screen == null or _opening_rect.size.x <= 0.0:
-		return null
-	if zone_shaft == null or not is_instance_valid(zone_shaft):
-		zone_shaft = LiftShaftView.new("ZoneShaft")
-		add_child(zone_shaft)
-		zone_shaft.opened.connect(func(at: Vector3, hole: Vector2) -> void:
-			table_screen.set_lift_pit(TableScreen.PIT_OPENING, at, hole))
-		zone_shaft.closed.connect(func() -> void:
-			table_screen.clear_pit(TableScreen.PIT_OPENING))
-	# Die Deckhaut trägt die Löcher der Sitze; ohne Platte darunter sieht man in die Mulden.
-	zone_shaft.deck_skin = table_screen.holed_skin(TableScreen.PIT_OPENING)
-	zone_shaft.deck_plate = false
-	zone_shaft.order_skin(PIT_SKIN)
-	var reach := _zone_cavity_reach()
-	zone_shaft.cavity_reach = reach.x
-	zone_shaft.front_cavity_reach = reach.y
-	var center := table_screen.pixel_to_world(_opening_rect.get_center())
-	zone_shaft.front_gap = _lift_gap(center)
-	zone_shaft.setup(center, _pit_half(_opening_rect), ZONE_SHAFT_DEPTH)
-	return zone_shaft
-
-## Wo der Display-Schacht an die Zone stößt: seine Breite samt Wänden, lokal zur Zone (z).
-func _lift_gap(center: Vector3) -> Vector2:
-	if not _lift_attached():
-		return Vector2.ZERO
-	var wall := LiftShaftView.WALL
-	var a := table_screen.pixel_to_world(Vector2(_lift_px.position.x, _lift_px.position.y)).z
-	var b := table_screen.pixel_to_world(Vector2(_lift_px.end.x, _lift_px.position.y)).z
-	return Vector2(minf(a, b) - center.z - wall, maxf(a, b) - center.z + wall)
-
-## Der Display-Schacht reicht bis an die rechte Kante der Zone (um seinen Rand eingerückt):
-## das Display wächst, die Tasten behalten ihre Breite.
-func _widen_lift() -> void:
-	_lift_px = _lift_base_px
-	_auslage_info_px = _auslage_info_base_px
-	_auslage_keys_px = _auslage_keys_base_px
-	if _lift_px.size.x <= 0.0 or _opening_rect.size.x <= 0.0:
-		return
-	var rim := _auslage_info_base_px.position.x - _lift_base_px.position.x
-	var grow := _opening_rect.end.x - rim - _lift_px.end.x
-	if grow <= 0.0:
-		return
-	_lift_px.size.x += grow
-	_auslage_info_px.size.x += grow
-	_auslage_keys_px.position.x += grow
-
-## Schließt der Display-Schacht bündig unten an die Zone an?
-func _lift_attached() -> bool:
-	return _lift_px.size.x > 0.0 and _lift_px.size.y > 0.0 \
-		and absf(_lift_px.position.y - _opening_rect.end.y) < 0.5 \
-		and _lift_px.position.x >= _opening_rect.position.x \
-		and _lift_px.end.x <= _opening_rect.end.x
-
-## Der Display-Schacht, gestellt und verdrahtet (idempotent): ohne Rückwand, denn dort
-## schließt die Zone an; vorn ein Hohlraum nur bis ans Magazin.
-func _info_shaft_on() -> LiftShaftView:
-	if table_screen == null or not _lift_attached():
-		return null
-	if info_shaft == null or not is_instance_valid(info_shaft):
-		info_shaft = LiftShaftView.new("InfoShaft")
-		add_child(info_shaft)
-		info_shaft.opened.connect(func(at: Vector3, hole: Vector2) -> void:
-			table_screen.set_lift_pit(TableScreen.PIT_INFO_SHAFT, at, hole))
-		info_shaft.closed.connect(func() -> void:
-			table_screen.clear_pit(TableScreen.PIT_INFO_SHAFT))
-	info_shaft.deck_skin = table_screen.display_skin()
-	info_shaft.order_skin(PIT_SKIN)
-	info_shaft.back_open = true
-	var reach := _cavity_reach(_lift_px, TableScreen.PIT_INFO_SHAFT)
-	info_shaft.cavity_reach = reach.x
-	info_shaft.front_cavity_reach = reach.y
-	info_shaft.setup(table_screen.pixel_to_world(_lift_px.get_center()), _pit_half(_lift_px),
-		ZONE_SHAFT_DEPTH)
-	return info_shaft
-
-## Wieviel Platz die Hohlräume haben (Welt, x = hinten/Bild-oben, y = vorn/Bild-unten):
-## bis an das nächste Möbel-Loch darüber bzw. darunter (Chip-Tray, Energie, Graben der
-## Walze ...), samt dessen Wand.
-func _zone_cavity_reach() -> Vector2:
-	return _cavity_reach(_opening_rect, TableScreen.PIT_OPENING)
-
-## Dieselbe Rechnung für jedes Schacht-Rechteck (own = sein eigenes Loch).
-func _cavity_reach(zone: Rect2, own: int) -> Vector2:
-	var reach := Vector2(ZONE_SHAFT_DEPTH * 2.0, ZONE_SHAFT_DEPTH * 2.0)
-	for slot in TableScreen.PERMANENT_PITS:
-		var pit := table_screen.pit_rect(slot)
-		if slot == own or pit.size.x <= 0.0 \
-				or pit.position.x >= zone.end.x or pit.end.x <= zone.position.x:
-			continue
-		if pit.end.y <= zone.position.y:
-			reach.x = minf(reach.x, _px_to_world_x(zone.position.y - pit.end.y)
-				- LiftShaftView.WALL * 2.0)
-		elif pit.position.y >= zone.end.y:
-			reach.y = minf(reach.y, _px_to_world_x(pit.position.y - zone.end.y)
-				- LiftShaftView.WALL * 2.0)
-	return Vector2(maxf(reach.x, 0.05), maxf(reach.y, 0.05))
-
-## Eine senkrechte Display-Strecke in Welt (Bild-oben ist Welt +X).
-func _px_to_world_x(px: float) -> float:
-	return absf(table_screen.pixel_to_world(Vector2(0.0, px)).x
-		- table_screen.pixel_to_world(Vector2.ZERO).x)
-
-## Die FAHRT: die Platte sinkt mit den Mitfahrern auf ZONE_SHAFT_DEPTH, unten tauscht das
-## Bild (und die Körper der Gleichung sind fort bzw. wieder da), dann hebt sie bündig.
-## Endzustand zuerst: _zone_swapped steht schon, gefahren wird nur der Weg.
-func _ride_zone(open: bool) -> void:
-	_zone_gen += 1
-	var generation := _zone_gen
-	var shaft := _zone_shaft_on()
-	if shaft == null:
-		_seat_zone_hard()
-		return
-	if not _zone_riding():
-		_zone_ride_bodies = _zone_riders()
-		_zone_ride_seats.clear()
-		for body in _zone_ride_bodies:
-			_zone_ride_seats.append(body.global_position)
-	var bodies: Array = []
-	var seats: Array = []
-	for i in _zone_ride_bodies.size():
-		if is_instance_valid(_zone_ride_bodies[i]):
-			bodies.append(_zone_ride_bodies[i])
-			seats.append(_zone_ride_seats[i])
-	_zone_tween = shaft.run_park([], [], [], [], 0.0, _zone_bottom.bind(open, generation),
-		bodies, seats)
-	if _zone_tween == null:
-		_seat_zone_hard()
-		return
-	_ride_lift_down()
-	_zone_tween.finished.connect(func() -> void:
-		if generation == _zone_gen:
-			_rise_zone(generation, bodies, seats))
-
-## Unten: das Bild tauscht, und die Körper der Gleichung sind fort (bzw. wieder da).
-func _zone_bottom(open: bool, generation: int) -> void:
-	if generation != _zone_gen:
-		return
-	_zone_picture_open = open
-	_apply_zone_picture()
-	_sync_zone_bodies()
-	# Im selben Bild: sonst stehen Energiezellen und Umschalter ein Bild über dem neuen.
-	_sync_storage_bank()
-	_sync_die_view_dress()
-
-func _rise_zone(generation: int, bodies: Array, seats: Array) -> void:
-	if zone_shaft == null or not is_instance_valid(zone_shaft):
-		_seat_zone_hard()
-		return
-	var live: Array = []
-	var live_seats: Array = []
-	for i in bodies.size():
-		if is_instance_valid(bodies[i]):
-			live.append(bodies[i])
-			live_seats.append(seats[i])
-	_zone_tween = zone_shaft.run_rise(live, live_seats, 0.0)
-	if _zone_tween == null:
-		_seat_zone_hard()
-		return
-	_ride_lift_up()
-	_zone_tween.finished.connect(func() -> void:
-		if generation == _zone_gen:
-			_seat_zone_hard())
-
-## Der Display-Schacht im Gleichschritt: dieselbe Tiefe, dieselben Takte wie die Zone.
-func _ride_lift_down() -> void:
-	var lift := _info_shaft_on()
-	if lift == null:
-		return
-	if _lift_ride_bodies.is_empty():
-		_lift_ride_bodies = _lift_riders()
-		_lift_ride_seats.clear()
-		for body in _lift_ride_bodies:
-			_lift_ride_seats.append(body.global_position)
-	var live := _live_lift_riders()
-	_lift_tween = lift.run_park([], [], [], [], 0.0, Callable(), live[0], live[1])
-
-func _ride_lift_up() -> void:
-	if info_shaft == null or not is_instance_valid(info_shaft) or _lift_ride_bodies.is_empty():
-		return
-	var live := _live_lift_riders()
-	_lift_tween = info_shaft.run_rise(live[0], live[1], 0.0)
-
-func _live_lift_riders() -> Array:
-	var bodies: Array = []
-	var seats: Array = []
-	for i in _lift_ride_bodies.size():
-		if is_instance_valid(_lift_ride_bodies[i]):
-			bodies.append(_lift_ride_bodies[i])
-			seats.append(_lift_ride_seats[i])
-	return [bodies, seats]
-
-## Der EINE harte Schreiber der Zone: Fahrt aus, Schacht hart zu (Loch frei), jeder
-## Mitfahrer auf seinem Platz, Bild und Körper ohne Fahrt.
-func _seat_zone_hard() -> void:
-	_zone_gen += 1
-	if _zone_tween != null and _zone_tween.is_valid():
-		_zone_tween.kill()
-	_zone_tween = null
-	if zone_shaft != null and is_instance_valid(zone_shaft):
-		zone_shaft.settle_hard()
-	if _lift_tween != null and _lift_tween.is_valid():
-		_lift_tween.kill()
-	_lift_tween = null
-	if info_shaft != null and is_instance_valid(info_shaft):
-		info_shaft.settle_hard()
-	for i in _zone_ride_bodies.size():
-		var body: Node3D = _zone_ride_bodies[i]
-		if body != null and is_instance_valid(body):
-			body.global_position = _zone_ride_seats[i]
-	for i in _lift_ride_bodies.size():
-		var body: Node3D = _lift_ride_bodies[i]
-		if body != null and is_instance_valid(body):
-			body.global_position = _lift_ride_seats[i]
-	_zone_ride_bodies.clear()
-	_zone_ride_seats.clear()
-	_lift_ride_bodies.clear()
-	_lift_ride_seats.clear()
-	if table_screen == null or _opening_rect.size.x <= 0.0:
-		return
-	_zone_seat_key = [_zone_swapped, pack_choice_view.choice != null, _opening_rect]
-	_zone_picture_open = _zone_swapped
-	_apply_zone_picture()
-	_sync_zone_bodies()
-	_sync_storage_bank()
-	_sync_die_view_dress()
-
-## Welches Bild die Zone trägt: die Gleichung oder die Öffnung samt ihrem Fenster.
-func _apply_zone_picture() -> void:
-	var workshop: WorkshopView = table_screen.workshop_window
-	if workshop != null and is_instance_valid(workshop):
-		workshop.opening_shown = _zone_picture_open
-	_sync_info_shown()
-	_sync_deck_quiet()
-	table_screen.show_opening_window(_zone_picture_open)
-	_sync_auslage_body()
-
-## Der gewählte Würfel fliegt heim, solange die Zone gebraucht wird, und kommt danach
-## wieder (_wanted_bench_die); der Puck fährt mit der Zone hinab und ist fort,
-## solange die Auswahl steht.
-func _sync_zone_bodies() -> void:
-	var key := [_zone_busy(), _zone_picture_open]
-	if key == _zone_bodies_key:
-		return
-	_zone_bodies_key = key
-	_rebuild_podium_puck()
-	_sync_bench_migration()
-
-## Gebraucht wird die Zone, solange ein Paket unterwegs oder offen ist - und bis der letzte
+## Gebraucht wird die Auslage, solange ein Paket unterwegs oder offen ist - und bis der letzte
 ## Körper der Auswahl sie verlassen hat.
 func _opening_in_use() -> bool:
 	if run != null and run.current_pack_choice() != null:
@@ -9269,22 +8747,18 @@ func _opening_in_use() -> bool:
 		or not _case_flights.is_empty() or not _card_carries.is_empty() \
 		or _block_view_row >= 0 or not _block_view_homing.is_empty()
 
-## Die ÖFFNUNGS-ZONE in Display-Pixeln: sie beginnt eine Fuge rechts neben dem POOL (und
-## deckt damit Vorschau und Info-Schirm), oben bündig mit der Pool-Reihe und hinab bis über
-## die Nummern der Walze (zone_bottom); samt Wurfplatz des Glückswürfels endet sie vor dem Rand der Anzeige (leer = kein
-## Platz).
+## Die Seite ÖFFNUNG in Display-Pixeln: das Hub-Rechteck, eingerückt um den Deckelrahmen
+## (oben um den Sims zur Grube) und etwas Luft (leer = kein Hub).
 func _opening_area_rect() -> Rect2:
-	if table_screen == null or _preview_px.size.x <= 0.0:
+	var hub := _hub_rect_px()
+	if hub.size.x <= 0.0 or hub.size.y <= 0.0:
 		return Rect2()
-	var gap := _workshop_unit() * WorkshopView.DRUM_SHELF_GAP
-	var luck := _world_len_px(LuckDieView.half_edge() * 2.0) * LUCK_DIE_ROOM
-	var rows := _pool_row_px
-	# Die Zone reicht bis über die Nummern der Walze - so groß, wie Graben und Magazin lassen.
-	if _zone_bottom_px > rows.position.y:
-		rows.size.y = _zone_bottom_px - rows.position.y
-	return PackChoiceView.zone_rect(rows, gap,
-		_world_len_px(DieViewDress.COLLAR_OUT + LiftShaftView.WALL), _die_edge_px(),
-		gap * 2.0 + luck, float(TableScreen.RESOLUTION.x))
+	var side := _world_len_px(HUB_LID_IN + OPENING_PAGE_AIR)
+	var top := _world_len_px(ChipFrameView.SILL_WIDE * 0.5 + OPENING_PAGE_AIR)
+	return hub.grow_individual(-side, -top, -side, -side)
+
+## Luft zwischen dem Deckelrahmen des Hubs und der Seite ÖFFNUNG (Welt).
+const OPENING_PAGE_AIR := 0.25
 
 func _drop_bought_case() -> void:
 	if _case_bought != null and is_instance_valid(_case_bought):
@@ -9301,30 +8775,20 @@ func _case_frame(hull: CardPackView, at: Vector3) -> Transform3D:
 ## Glutkern bleibt, solange noch einer herausfallen könnte. Dann gleiten alle auf ihre
 ## Plätze, und die Walze dreht. Ein Klick springt ans Ende (_end_case_show).
 
-## Das Fenster der Auswahl IST die Zone - für jede Art. Idempotent; gebaut wird erst
-## danach (open), denn die Ansicht mißt am Fenster.
+## Das Fenster der Auswahl steht im Hub-Rechteck - für jede Art. Idempotent; gebaut wird
+## erst danach (open), denn die Ansicht mißt am Fenster.
 func _place_choice_window() -> void:
 	if table_screen == null or pack_choice_view == null:
 		return
-	pack_choice_view.podium_cell = _podium_cell_px()
+	pack_choice_view.luck_side = _luck_side_px()
 	var rect := _opening_rect
-	var lift := _lift_px if _lift_attached() else Rect2()
-	if (rect == _choice_window_rect and pack_choice_view.lift_px == lift) \
-			or rect.size.x <= 0.0:
+	if rect == _choice_window_rect or rect.size.x <= 0.0:
 		return
 	_choice_window_rect = rect
+	var shown := pack_choice_view.visible
 	table_screen.place_opening_window(pack_choice_view, rect)
-	# Display und Tasten stehen im Schacht unter der Zone (nur wenn er dort anschließt).
-	var attached := _lift_attached()
-	pack_choice_view.info_px = _auslage_info_px if attached else Rect2()
-	pack_choice_view.keys_px = _auslage_keys_px if attached else Rect2()
-	pack_choice_view.lift_px = _lift_px if attached else Rect2()
+	table_screen.show_opening_window(shown)
 	pack_choice_view.relayout()
-
-## Die Zelle der Podest-Die-View - ihr Vielfaches deckelt die Netze der Auslage.
-func _podium_cell_px() -> float:
-	var workshop: WorkshopView = table_screen.workshop_window if table_screen != null else null
-	return workshop.podium_cell() if workshop != null and is_instance_valid(workshop) else 0.0
 
 ## Steht gerade (oder gleich) ein Würfel-Paket zur Wahl?
 func _dice_choice_shown() -> bool:
@@ -9382,11 +8846,6 @@ func _open_dice_burst(choice: PackChoice, generation: int, launched: GameRun) ->
 		hull.lie_on_glass(_burst_at)
 		hull.materialize()
 		await get_tree().create_timer(DataCellView.MATERIALIZE_TIME).timeout
-	# Geplatzt wird erst über der bündigen Zone.
-	while _zone_riding():
-		await get_tree().process_frame
-		if not _case_show_live(generation, launched):
-			return
 	if not _case_show_live(generation, launched):
 		return
 	_play_case_show(generation, launched)
@@ -9630,7 +9089,7 @@ func _case_ghost(index: int) -> Node3D:
 	return ghost
 
 ## Die LANDEFLÄCHE: ein unsichtbarer Boden auf dem Boden der Vertiefung über die
-## Aufstellung samt Saum (nie über die Zone hinaus), dazu vier Wände - nur für die
+## Aufstellung samt Saum (nie über die Seite hinaus), dazu vier Wände - nur für die
 ## Wegwerf-Würfel.
 func _build_case_ground() -> void:
 	_drop_case_ground()
@@ -9935,11 +9394,6 @@ func _handle_pack_choice_input(event: InputEvent) -> void:
 	if camera_rig.is_animating:
 		return
 	var pixel := _screen_pixel(mouse.position)
-	# Beim Karten-Paket blättert das Magazin mit: Tasten und ein laufender Zug zuerst.
-	_sync_workshop_browse()
-	if _card_opening_browse():
-		if _forward_shelf_drag_mouse(mouse, pixel):
-			return
 	if pixel.x < 0.0 or not _screen_forwards_pixel(pixel, mouse is InputEventMouseButton):
 		last_screen_pixel = Vector2(-1, -1)
 		return
@@ -10458,10 +9912,6 @@ func _settle_pack_openings() -> void:
 	_restore_assign_marks()
 	if not _choice_home.is_empty():
 		_leave_opening_frame()
-	# Die Zone steht ohne Fahrt in dem Zustand, den eine noch offene Auswahl verlangt.
-	if pack_choice_view != null and table_screen != null:
-		_zone_swapped = _opening_in_use() and not _transferring
-		_seat_zone_hard()
 
 ## Das Kleingedruckte hat den Kaufpreis zurückgegeben: er fährt vom Kaufknopf in
 ## das Chip-Tray. Rein visuell - gebucht hat purchase_pack, sonst zahlte eine
@@ -10747,11 +10197,11 @@ func _block_row_under_pointer() -> int:
 func _block_shown_row() -> int:
 	return _block_view_row
 
-## Die sechs Würfel des Blocks einer Reihe in Sitz-Reihenfolge; null = leerer Sitz (Labor).
+## Die sechs Würfel des Blocks einer Reihe in Sitz-Reihenfolge; null = leerer Sitz.
 func _block_dice_of_row(row: int) -> Array:
 	return _block_dice(_block_of_row(row) if row >= 0 else -1)
 
-## Die sechs Sitze eines Blocks (null = leer oder im Labor).
+## Die sechs Sitze eines Blocks (null = leer).
 func _block_dice(block: int) -> Array:
 	if block < 0 or run == null:
 		return []
@@ -10759,7 +10209,7 @@ func _block_dice(block: int) -> Array:
 	for k in GameRun.BLOCK_SIZE:
 		var index := block * GameRun.BLOCK_SIZE + k
 		var die: DieDefinition = run.owned_pool[index] if index < run.owned_pool.size() else null
-		out.append(null if die == null or run.die_in_labor(die) else die)
+		out.append(die)
 	return out
 
 # --- Die BLOCK-ANSICHT: ein Tipp aufs Seitenband legt den Block in die AUSLAGE ----------
@@ -10778,15 +10228,15 @@ var _block_view_home := {}
 var _block_view_ghosts := {}
 var _block_view_homing := {}
 
-## Darf die Block-Ansicht stehen? Nie im Raster, im Zwang, in einer Öffnung, im Einbau, in
-## der Wahl des Labors oder der Deal-Wahl und nur, solange der Vorrat steht.
+## Darf die Block-Ansicht stehen? Nie im Raster, im Zwang, in einer Öffnung, im Einbau
+## oder in der Deal-Wahl und nur, solange der Vorrat steht.
 func _block_view_allowed() -> bool:
 	if run == null or not _pool_standing or _deck_glass or camera_rig.die_focus:
 		return false
 	if pool_feeder_frame == null or not is_instance_valid(pool_feeder_frame):
 		return false
 	if _exchange_forced() or _pack_choice_modal() or _case_bought != null \
-			or run.current_pack_choice() != null or _labor_picking or _deal_desk_live():
+			or run.current_pack_choice() != null or _deal_desk_live():
 		return false
 	return not _part_install_forced() and not _install_seating
 
@@ -10804,7 +10254,7 @@ func _toggle_block_view(row: int) -> void:
 	else:
 		_open_block_view(row)
 
-## Öffnet die Ansicht (oder wechselt den Block ohne Fahrt der Zone).
+## Öffnet die Ansicht (oder wechselt den Block ohne Fahrt).
 func _open_block_view(row: int) -> void:
 	if not _block_view_allowed() or _opening_rect.size.x <= 0.0:
 		return
@@ -10813,15 +10263,9 @@ func _open_block_view(row: int) -> void:
 	_block_view_gen += 1
 	_send_block_dice_home(false)
 	var block := _block_of_row(row)
-	var labor := []
-	for k in GameRun.BLOCK_SIZE:
-		var index := block * GameRun.BLOCK_SIZE + k
-		var die: DieDefinition = run.owned_pool[index] if index < run.owned_pool.size() else null
-		labor.append(die != null and run.die_in_labor(die))
 	_place_choice_window()
-	pack_choice_view.podium_cell = _podium_cell_px()
 	pack_choice_view.open_block(_block_dice_of_row(row), block + 1,
-		Vector2.ONE * _die_edge_px(), labor)
+		Vector2.ONE * _die_edge_px())
 	_block_view_flown = false
 	if not switching:
 		_frame_block_view()
@@ -10850,14 +10294,14 @@ func _close_block_view_hard(hand_over := false) -> void:
 	if was:
 		_leave_block_frame(hand_over)
 
-## Je Bild: was nicht mehr stehen darf, schließt hart; steht die Zone, fliegen die Würfel ein.
+## Je Bild: was nicht mehr stehen darf, schließt hart; steht die Seite, fliegen die Würfel ein.
 func _sync_block_view() -> void:
 	# Die Sitze des gezeigten Blocks sind leer (seine Würfel liegen in der Auslage) - gefragt
 	# wird darum nur, ob die Ansicht stehen darf.
 	if _block_view_row >= 0 and not _block_view_allowed():
 		_close_block_view_hard()
 		return
-	if _block_view_row < 0 or _block_view_flown or _zone_riding() or not _zone_picture_open:
+	if _block_view_row < 0 or _block_view_flown or not _auslage_page_shown():
 		return
 	_block_view_flown = true
 	var centers := pack_choice_view.slot_centers()
@@ -10941,18 +10385,13 @@ func _arc_block_die(ghost: Node3D, from: Vector3, to: Vector3, done: Callable) -
 func _block_view_holds(def: DieDefinition) -> bool:
 	return _block_view_ghosts.has(def) or _block_view_homing.has(def)
 
-## Der temporäre Rahmen: Pool ∪ Zone ∪ Display-Schacht, oben bündig, ohne Moduswechsel;
-## die Lage davor wird gemerkt.
+## Der temporäre Rahmen: Hub ∪ Pool-Feld, oben bündig, ohne Moduswechsel; die Lage davor
+## wird gemerkt.
 func _frame_block_view() -> void:
 	if _block_view_home.is_empty():
 		_block_view_home = camera_rig.camera_pose()
 	camera_rig.set_tilt_locked(true)
-	var rect := _zone_with_lift()
-	var pool := _deck_glass_rect().abs()
-	if pool.size.x > 0.0 and pool.size.y > 0.0:
-		rect = rect.merge(pool.grow_individual(_die_edge_px() * PACK_DICE_FRAME_POOL_SEAM,
-			0.0, 0.0, 0.0))
-	_frame_snug(rect, PACK_DICE_FRAME_MARGIN)
+	_frame_snug(_dice_opening_frame_px(), PACK_DICE_FRAME_MARGIN)
 
 func _leave_block_frame(hand_over: bool) -> void:
 	var home := _block_view_home
@@ -11483,7 +10922,7 @@ func _update_charm_hover() -> void:
 
 # --- Disketten im LADEN und im SCHWARZMARKT ---------------------------------
 
-## Der Laden meldet: gleich bucht GameRun den Charm dieses Platzes - seine Diskette
+## Das Regal meldet: gleich bucht GameRun den Charm dieses Platzes - seine Diskette
 ## wird zur ankommenden der Reihe (set_charms fliegt sie hinein).
 func _on_shop_charm_purchasing(index: int) -> void:
 	if index < 0 or index >= charm_shop.charm_options.size():
@@ -11493,8 +10932,7 @@ func _on_shop_charm_purchasing(index: int) -> void:
 	if disk == null or not is_instance_valid(disk):
 		return
 	_shop_charm_disks.erase(charm)
-	_shop_charm_seat.erase(charm)
-	_shop_charm_arriving.erase(charm)
+	_shop_charm_shown[index] = null
 	disk.visible = true
 	_incoming_charm_disks[charm] = disk
 	if index < _shop_charm_projectors.size():
@@ -11502,23 +10940,16 @@ func _on_shop_charm_purchasing(index: int) -> void:
 		disk.set_meta(&"pull_out", projector.mouth_global_transform())
 		projector.set_charm(null)
 
-## Je Bild: auf jedem Charm-Platz des Ladens steht ein Projektor, in dem die Diskette
-## des unverkauften Charms steckt. Der EINE Schreiber der Laden-Disketten.
+## Je Bild: in jeder Charm-Wanne steht ein Projektor, in dem die Diskette des Charms steckt,
+## den die Wanne zeigt (_shop_charm_shown - er wechselt nur unter dem geschlossenen Tor).
+## Das Hologramm steht nur bei offenem Tor. Der EINE Schreiber der Laden-Disketten.
 func _sync_shop_charm_disks() -> void:
 	if charm_shop == null or not is_instance_valid(charm_shop) or table_screen == null:
 		return
-	if phase != Phase.SHOP or not charm_shop.is_visible_in_tree():
+	if run == null or not charm_shop.charm_seats_laid_out():
 		_drop_shop_charm_disks()
 		return
-	# Ein Neuaufbau der Seite (Blättern) hat kurz keine Rechtecke - die Körper bleiben.
-	if not charm_shop.charm_seats_laid_out():
-		return
-	var stock := charm_shop.charm_stock()
 	var rects := charm_shop.charm_seat_rects()
-	var wanted := {}
-	var seats := {}
-	while _shop_charm_projectors.size() > rects.size():
-		_shop_charm_projectors.pop_back().queue_free()
 	for i in rects.size():
 		if i >= _shop_charm_projectors.size():
 			var fresh := CharmProjectorView.new()
@@ -11526,112 +10957,36 @@ func _sync_shop_charm_disks() -> void:
 			add_child(fresh)
 			_shop_charm_projectors.append(fresh)
 		_shop_charm_projectors[i].global_position = CharmProjectorView.origin_for(
-			table_screen.pixel_to_world(rects[i].get_center()))
-	for i in stock.size():
-		if stock[i] != null and i < rects.size():
-			wanted[stock[i]] = rects[i]
-			seats[stock[i]] = i
-	# Was der Laden nicht mehr führt, zieht aus und geht durch den Abgangs-Schlitz.
-	var leaving_seats := {}
+			table_screen.pixel_to_world(rects[i].get_center())) + _shop_well(_shop_charm_height())
+	var wanted := {}
+	for i in rects.size():
+		var shown: Variant = _shop_charm_shown.get(i)
+		if shown is Charm:
+			wanted[shown] = i
 	for charm: Charm in _shop_charm_disks.keys():
 		if not wanted.has(charm):
 			var gone: CharmDiskView = _shop_charm_disks[charm]
-			var seat: int = _shop_charm_seat.get(charm, -1)
 			_shop_charm_disks.erase(charm)
-			_shop_charm_seat.erase(charm)
-			_shop_charm_arriving.erase(charm)
 			if is_instance_valid(gone):
-				if seat >= 0 and seat < rects.size():
-					leaving_seats[seat] = true
-					_send_shop_disk_off(gone, seat)
-				else:
-					gone.queue_free()
-	var hover := _hovered_disk_rect(wanted.values())
-	for charm: Charm in wanted:
-		var rect: Rect2 = wanted[charm]
-		var seat: int = seats[charm]
-		var projector := _shop_charm_projectors[seat]
-		var disk: CharmDiskView = _shop_charm_disks.get(charm)
+				gone.queue_free()
+	var hover := _hovered_disk_rect(rects) if charm_shop.selling else Rect2()
+	for i in rects.size():
+		var projector := _shop_charm_projectors[i]
+		var shown: Variant = _shop_charm_shown.get(i)
+		var body: ShopPlaceBody = shop_charm_bodies.get(i)
+		var open := body != null and is_instance_valid(body) and body.shut() < 0.05
+		projector.set_charm(shown as Charm if shown is Charm else null)
+		projector.set_projecting(open)
+		projector.set_price("")
+		projector.set_hovered(open and rects[i] == hover)
+		if not shown is Charm:
+			continue
+		var disk: CharmDiskView = _shop_charm_disks.get(shown)
 		if disk == null or not is_instance_valid(disk):
-			disk = _spawn_lying_disk(charm)
-			_shop_charm_disks[charm] = disk
-			_bring_shop_disk_in(charm, disk, seat, leaving_seats.has(seat))
-		_shop_charm_seat[charm] = seat
-		if not disk.carrying() and not _shop_charm_arriving.has(charm):
+			disk = _spawn_lying_disk(shown as Charm)
+			_shop_charm_disks[shown] = disk
+		if not disk.carrying():
 			disk.global_transform = projector.disk_global_transform()
-		projector.set_price(charm_shop.charm_tag_text(seat), charm_shop.charm_tag_muted(seat))
-		projector.set_hovered(rect == hover)
-	for i in _shop_charm_projectors.size():
-		var held: Charm = stock[i] if i < stock.size() else null
-		_shop_charm_projectors[i].set_charm(null if _shop_charm_arriving.has(held) else held)
-
-## Die senkrechte Lage einer Diskette über (sunk: unter) einem Schlitz, Text zum Betrachter.
-func _shop_disk_upright(slit: Vector3, sunk: bool) -> Transform3D:
-	var half := CharmDiskView.SIZE.x * 0.5
-	return Transform3D(Basis(Vector3(0, 0, 1), PI * 0.5), Vector3(
-		slit.x + CharmDiskView.SIZE.y * 0.5, -half - 0.3 if sunk else half + 0.15, slit.z))
-
-## Der Schlitz mißt am PROJEKTOR: das Rechteck einer frisch gebauten Seite steht noch nicht.
-func _shop_slit_point(seat: int, offset: float) -> Vector3:
-	var at := _shop_charm_projectors[seat].global_position
-	return Vector3(at.x - (CharmDiskView.SIZE.x - CharmDiskView.INSERT_DEPTH) * 0.5 + offset, 0.0, at.z)
-
-func _open_shop_slit(at: Vector3, hold: float) -> void:
-	var slit := CharmSlitView.new()
-	add_child(slit)
-	slit.global_position = at
-	slit.play(hold)
-	for i in range(_shop_charm_slits.size() - 1, -1, -1):
-		if not is_instance_valid(_shop_charm_slits[i]):
-			_shop_charm_slits.remove_at(i)
-	_shop_charm_slits.append(slit)
-
-## Abgang beim Blättern: ausstecken, aufrichten, im Schlitz versinken.
-func _send_shop_disk_off(disk: CharmDiskView, seat: int) -> void:
-	_shop_charm_leaving.append(disk)
-	var here := func() -> Vector3:
-		return _shop_slit_point(mini(seat, _shop_charm_projectors.size() - 1), SHOP_SLIT)
-	var sink := func() -> void:
-		var down := disk.carry_to(_shop_disk_upright(here.call(), true), SHOP_DISK_SINK, 0.0)
-		down.finished.connect(func() -> void:
-			_shop_charm_leaving.erase(disk)
-			disk.queue_free())
-	var rise := func() -> void:
-		# Der Schlitz bleibt offen, bis auch die neue Diskette heraus ist.
-		_open_shop_slit(here.call(), SHOP_DISK_TILT + SHOP_DISK_SINK * 2.0 + SHOP_DISK_TILT * 0.5)
-		disk.carry_to(_shop_disk_upright(here.call(), false), SHOP_DISK_TILT, 0.0).finished.connect(sink)
-	disk.carry_to(_shop_charm_projectors[seat].mouth_global_transform(),
-		CharmRowView.SLIDE_TIME, 0.0).finished.connect(rise)
-
-## Ankunft: aus demselben Schlitz steigen, hinlegen, einstecken - erst dann projiziert er.
-func _bring_shop_disk_in(charm: Charm, disk: CharmDiskView, seat: int, wait: bool) -> void:
-	_shop_charm_arriving[charm] = true
-	disk.visible = false
-	var mine := func() -> bool:
-		return is_instance_valid(disk) and _shop_charm_disks.get(charm) == disk \
-			and _shop_charm_arriving.has(charm) and seat < _shop_charm_projectors.size()
-	var plug := func() -> void:
-		if not mine.call():
-			return
-		disk.carry_to(_shop_charm_projectors[seat].disk_global_transform(),
-			CharmRowView.SLIDE_TIME, 0.0).finished.connect(func() -> void:
-				if _shop_charm_disks.get(charm) == disk:
-					_shop_charm_arriving.erase(charm))
-	var lie := func() -> void:
-		if mine.call():
-			disk.carry_to(_shop_charm_projectors[seat].mouth_global_transform(),
-				SHOP_DISK_TILT, 0.0).finished.connect(plug)
-	var rise := func() -> void:
-		if mine.call():
-			var slit := _shop_slit_point(seat, SHOP_SLIT)
-			disk.global_transform = _shop_disk_upright(slit, true)
-			disk.visible = true
-			if not wait:
-				_open_shop_slit(slit, SHOP_DISK_SINK + SHOP_DISK_TILT * 0.5)
-			disk.carry_to(_shop_disk_upright(slit, false), SHOP_DISK_SINK, 0.0).finished.connect(lie)
-	# Erst wenn die alte Diskette versunken ist, steigt die neue aus demselben Schlitz.
-	var lead := (CharmRowView.SLIDE_TIME + SHOP_DISK_TILT + SHOP_DISK_SINK) if wait else 0.02
-	disk.create_tween().tween_interval(lead).finished.connect(rise)
 
 func _drop_flying_projector() -> void:
 	if _flying_projector != null and is_instance_valid(_flying_projector):
@@ -11663,13 +11018,6 @@ func _drop_shop_charm_disks() -> void:
 		if is_instance_valid(disk):
 			disk.queue_free()
 	_shop_charm_disks.clear()
-	_shop_charm_seat.clear()
-	_shop_charm_arriving.clear()
-	for node: Variant in _shop_charm_leaving + _shop_charm_slits:
-		if is_instance_valid(node):
-			node.queue_free()
-	_shop_charm_leaving.clear()
-	_shop_charm_slits.clear()
 	for projector in _shop_charm_projectors:
 		if is_instance_valid(projector):
 			projector.queue_free()
@@ -11948,11 +11296,9 @@ func _screen_forwards_pixel(pixel: Vector2, is_click: bool) -> bool:
 	# Und der ZWANG auch: wer einen Neuzugang schuldet, bedient nur das Raster.
 	if _exchange_forced() or _part_install_forced():
 		return false
-	# Die PAKET-AUSWAHL nimmt allein ihr eigenes Fenster - beim Karten-Paket dazu das
-	# Magazin zum Blättern (stecken darf es dort nicht, browse_only).
+	# Die PAKET-AUSWAHL nimmt allein ihre Seite im Hub - von jeder Station aus.
 	if _pack_choice_modal():
-		return _pack_choice_hit(pixel) \
-			or (_card_opening_browse() and _magazin_browse_rect().has_point(pixel))
+		return _pack_choice_hit(pixel)
 	# Die BLOCK-ANSICHT nimmt allein die Auslage.
 	if _block_view_row >= 0:
 		return _pack_choice_hit(pixel)
@@ -11974,18 +11320,12 @@ func _screen_forwards_pixel(pixel: Vector2, is_click: bool) -> bool:
 			_window_rect(table_screen.side_bet_window), pixel, is_click,
 			bets_focused, flying):
 		return true
-	# Der Schwarzmarkt KAUFT nur an der eigenen Station (benannte Ausnahme): aus der Ferne
+	# Die THEKE verkauft nur an der eigenen Station (benannte Ausnahme): aus der Ferne
 	# wird der Klick zum Zoom; Bewegungen laufen überall.
-	var market_focused := camera_rig.mode == CameraRig.Mode.SECRET_SHOP
-	if (not is_click or market_focused) and TableScreen.window_takes_pixel(
+	var shop_focused := camera_rig.mode == CameraRig.Mode.SHOP
+	if (not is_click or shop_focused) and TableScreen.window_takes_pixel(
 			table_screen.secret_shop_window, _window_rect(table_screen.secret_shop_window),
-			pixel, is_click, market_focused, flying):
-		return true
-	# Das LABOR wird nur an der eigenen Station bedient (wie der Schwarzmarkt).
-	var labor_focused := camera_rig.mode == CameraRig.Mode.LABOR
-	if (not is_click or labor_focused) and TableScreen.window_takes_pixel(
-			table_screen.labor_window, _window_rect(table_screen.labor_window),
-			pixel, is_click, labor_focused, flying):
+			pixel, is_click, shop_focused, flying):
 		return true
 	# Die Werkbank mißt sich samt SCHÜRZE - Konsole und Regal-Buchten hängen unter
 	# der Fensterkante und müssen Klicks bekommen. BEDIENT wird sie nur an der
@@ -12000,10 +11340,6 @@ func _screen_forwards_pixel(pixel: Vector2, is_click: bool) -> bool:
 			if TableScreen.window_takes_pixel(workshop, rect, pixel, is_click,
 					workshop_focused, flying):
 				return not is_click or workshop_focused
-	# Der Laden RÄUMT AB: seine Seite steht noch, ist aber tot - kein Kauf aus einem
-	# schließenden Laden. Sie deckt den ganzen Hub, also schweigt der ganze Hub.
-	if charm_shop != null and is_instance_valid(charm_shop) and charm_shop.leaving():
-		return false
 	return TableScreen.window_takes_pixel(hub, _window_rect(hub), pixel, is_click,
 		camera_rig.mode == CameraRig.Mode.HUB, flying)
 
@@ -12115,9 +11451,7 @@ func _zone_mode_at(screen_pos: Vector2) -> int:
 	elif collider == bank_click_zone:
 		station = CameraRig.Mode.BANK
 	elif collider == secret_shop_click_zone:
-		station = CameraRig.Mode.SECRET_SHOP
-	elif collider == labor_click_zone:
-		station = CameraRig.Mode.LABOR
+		station = CameraRig.Mode.SHOP
 	elif collider == jukebox_click_zone:
 		station = CameraRig.Mode.JUKEBOX
 	return station
@@ -12248,7 +11582,6 @@ func _process(delta: float) -> void:
 	_update_charm_hover()
 	_sync_shop_charm_disks()
 	_sync_secret_body()
-	_sync_labor_body()
 	_update_pit_hover(delta)
 	_update_workshop_hover()
 	_sync_vitrine_hover()
@@ -12261,7 +11594,6 @@ func _process(delta: float) -> void:
 	_sync_part_install()  # ein wartendes Modul holt die Kamera an die Chips
 	_sync_pack_areas()  # die Öffnungs-Fläche unter dem Vorrat
 	_sync_pack_choice()  # und ein geöffnetes Paket die Kamera an die Öffnungs-Fläche
-	_hold_zone_picture()
 	_sync_luck_die()  # danach der Glückswürfel: Station, Wurfplatz oder Grube
 	_sync_chip_dress()  # und die Fassung des Chip-Trays folgt seinen Schritten
 	_sync_house_bank()  # und der Schirm der Bank nennt, was der Zeiger trifft
@@ -12377,11 +11709,11 @@ func _write_workshop_info(workshop: WorkshopView, pixel: Vector2) -> void:
 	var info: WorkshopInfoView = table_screen.workshop_info_window \
 		if table_screen != null else null
 	var pool_die := _workshop_hover_die(pixel)
-	# Während einer Würfel-Öffnung und der Block-Ansicht hat ein Vorrats-Würfel nirgends ein
-	# Netz: er spricht im Auskunft-Display der AUSLAGE.
-	var in_opening := pack_choice_view != null and _zone_picture_open \
+	# Während einer Würfel-Öffnung und der Block-Ansicht spricht ein Vorrats-Würfel auch im
+	# Auskunft-Display der AUSLAGE; der Inspektor der Werkstatt antwortet weiter.
+	var in_opening := pack_choice_view != null and _auslage_page_shown() \
 		and (_dice_choice_shown() or _block_view_row >= 0)
-	workshop.hover_die = null if in_opening else pool_die
+	workshop.hover_die = pool_die
 	if pack_choice_view != null:
 		var shown := pool_die if in_opening else null
 		var index := run.owned_pool.find(shown) if shown != null and run != null else -1
@@ -12456,7 +11788,7 @@ func _workshop_info_data(workshop: WorkshopView, pixel: Vector2) -> Dictionary:
 			"sub_tint": WorkshopView.MUTED_COLOR,
 			"body": "Die Die-View zeigt das Original oder das Ergebnis der Serie.",
 			"action": INFO_ACT_TOGGLE}
-	if not workshop.opening_shown and workshop.stamp_seat_px().has_point(pixel):
+	if workshop.stamp_seat_px().has_point(pixel):
 		var blocker := workshop.stamp_blocker()
 		return {"title": "Prägen", "sub": workshop.stamp_label(),
 			"sub_tint": WorkshopView.MUTED_COLOR,
@@ -13236,7 +12568,7 @@ func _refresh_deck_trays() -> void:
 		return
 	# Geparkt trägt das Tray den SITZ-PLAN: Platz i IST Deck-Eintrag i, gezogene
 	# hinterlassen Lücken - nichts rückt einzeln nach, nur der ganze Träger.
-	pool_tray_view.ensure_capacity(maxi(round_pool_kinds.size() + _labor_seat_room(), 1))
+	pool_tray_view.ensure_capacity(maxi(round_pool_kinds.size(), 1))
 	pool_tray_view.fill(_carrier_seats())
 	_sync_carrier_shift()
 
@@ -13247,10 +12579,6 @@ func _pool_tray_source() -> Array[DieDefinition]:
 	if run == null:
 		return [] as Array[DieDefinition]
 	if phase == Phase.SHOP:
-		return run.owned_pool
-	# Vor dem Zurren ist der Stapel der Pool ohne die Labor-Würfel: sie behalten
-	# trotzdem ihren Sitz (als Lücke, _tray_shows), statt die Reihe aufrücken zu lassen.
-	if not round_committed and next_draw_index == 0 and not run.labor_dice().is_empty():
 		return run.owned_pool
 	return round_pool_kinds.slice(next_draw_index, round_pool_kinds.size())
 
@@ -13271,9 +12599,6 @@ func _tray_shows(def: DieDefinition) -> bool:
 		return false
 	# Ein Würfel in der BLOCK-ANSICHT liegt in der Auslage.
 	if def != null and _block_view_holds(def):
-		return false
-	# Ein Würfel im LABOR liegt in der Kammer; sein Sitz bleibt leer.
-	if def != null and run != null and (run.die_in_labor(def) or _labor_homing_dice.has(def)):
 		return false
 	return DiceTrayView.seat_shows(def, def != null and def == _bench_die)
 
@@ -15307,7 +14632,6 @@ func _reset_game() -> void:
 	full_reroll_stacks = 0
 	# Der Laden des alten Laufs ist zu; _start_new_round zieht den Knopf nach.
 	shop_reopen_allowed = false
-	shop_reopened = false
 	run = GameRun.new_run()
 	_connect_run()
 	# Reveal-Auslage des alten Laufs abräumen; ihr Ablauf merkt den Lauf-Wechsel
@@ -15319,9 +14643,9 @@ func _reset_game() -> void:
 	if table_screen != null:
 		table_screen.clear_fumble_marks()
 	betting_open = false  # frische Auslage eröffnet die erste Runde
-	charm_shop.visible = false  # Fenster-UI-Rückfall ohne Hub
 	if table_screen != null and table_screen.hub != null:
 		table_screen.hub.reset_pages()
+	_opening_page_up = false
 	if lexikon_view != null:
 		lexikon_view.reset()  # die Verweis-Historie stirbt mit dem Lauf
 	if payout_ledger != null:
@@ -15346,10 +14670,6 @@ func _reset_game() -> void:
 ## gereicht, seine Signale halten die Anzeigen aktuell. Der alte Run wird
 ## mitsamt Verbindungen freigegeben (RefCounted).
 func _connect_run() -> void:
-	# Ein Laden, der noch abräumt, gibt seine Fläche JETZT ab - der run-Setter gleich
-	# darunter löscht seinen Abgangs-Zustand, danach weiß niemand mehr davon.
-	if charm_shop != null and is_instance_valid(charm_shop):
-		charm_shop.finish_close()
 	charm_shop.run = run
 	if table_screen != null and table_screen.secret_shop_window != null:
 		table_screen.secret_shop_window.run = run
@@ -15401,16 +14721,10 @@ func _connect_run() -> void:
 	if ausgabefach != null and is_instance_valid(ausgabefach):
 		ausgabefach.clear()
 	_drop_fach_drag_hard()  # ein Tausch des alten Laufs schuldet nichts mehr
-	# Ein frischer Lauf steht vor geschlossenem Laden: der Vorhang springt zu.
-	_vitrine_curtain = false
-	_vitrine_grade = ShopController.GRADE_STAND
-	_vitrine_gen += 1   # und ein Vorbau mitten im Bauen gibt den Vorhang nicht frei
-	_vitrine_building = false
 	_shop_pack_gen += 1
 	_drop_shop_packs()  # die Ware des alten Ladens liegt nirgends mehr
 	_drop_bet_bodies()  # und der Wett-Tresen des alten Laufs ebenso
 	_drop_payout_bodies()  # samt der Ablage seiner Auszahlungs-Seite
-	_hide_vitrine_hard()  # ein Abgang des alten Laufs endet hier, Loch und Ware fort
 	# Und die Schubfächer stellen die neue Auslage hart, ohne Fahrt.
 	_secret_depart_px = Vector2(-1, -1)
 	_secret_buying = -1
@@ -15418,7 +14732,6 @@ func _connect_run() -> void:
 	_secret_rolls_seen = run.secret_rerolls if run != null else 0
 	if secret_body != null and is_instance_valid(secret_body):
 		secret_body.settle_hard()
-	_labor_reset_hard()  # die Wahl und der Wurf des alten Laufs sind fort
 	_close_block_view_hard()
 	if charm_shop != null \
 			and not charm_shop.shop_pack_purchased.is_connected(_on_shop_pack_purchased):
@@ -15621,6 +14934,9 @@ func _sync_deal_desk(delta: float) -> void:
 	if deal_desk == null or table_screen == null or table_screen.hub == null:
 		return
 	if _route_choice_open():
+		# Die ÖFFNUNG schlägt die Seite: sie wartet und kehrt danach zurück.
+		if _opening_page_up:
+			return
 		if not _deal_desk_shown:
 			_deal_desk_shown = true
 			_deal_desk_linger = 0.0
@@ -15639,6 +14955,7 @@ func _sync_deal_desk(delta: float) -> void:
 		return
 	_deal_desk_shown = false
 	table_screen.hub.fade_page_out(deal_desk)
+	table_screen.hub.forget_page(deal_desk)
 	_leave_deal_frame()
 
 ## Deal-Karten in der Grube ∪ der Rahmen der Seite BOSS-WÜRFEL, in Display-Pixeln.
@@ -15705,7 +15022,6 @@ func _start_new_round() -> void:
 	# Unterschrift (bzw. bis zum ersten Wurf) bearbeitbar.
 	round_committed = false
 	_sync_editing_lock()
-	_sync_shop_reopen_button()
 	hands_taken_this_round = 0
 	chimney_sweep_used_this_round = false
 	anchor_clause_used_this_round = false
@@ -15772,9 +15088,8 @@ func _commit_round() -> void:
 		return
 	round_committed = true
 	_sfx(&"round_commit")
-	# Mit der Unterschrift ist die Ladenzeit vorbei - der Knopf geht mit.
+	# Mit der Unterschrift ist die Ladenzeit vorbei - die Tore des Regals schließen.
 	shop_reopen_allowed = false
-	_sync_shop_reopen_button()
 	_sync_editing_lock()
 	# Das RASTER darf nur stehen, solange der Vorrat stehen dürfte: das Zurren
 	# schließt es HART, sonst fände _sink_pool_tray einen schon versenkten Vorrat.
@@ -15980,21 +15295,17 @@ func _on_round_complete() -> void:
 		_set_gameplay_ui_visible(false)
 		# Die letzte Ablage-Reihe fährt ein, und dann hebt der Träger seinen Inhalt als NEUEN Pool heraus (_play_tray_return).
 		_play_tray_return()
-		# Kamera auf den Hub, dann den Shop öffnen.
-		camera_rig.zoom_to(CameraRig.Mode.HUB)
-		# Nebenwetten werden ZUGLEICH mit dem Shop verfügbar.
+		# Kamera an die THEKE: das Regal würfelt und öffnet seine Tore gestaffelt.
+		camera_rig.zoom_to(CameraRig.Mode.SHOP)
+		# Nebenwetten werden ZUGLEICH mit dem Laden verfügbar.
 		_open_side_bet_betting()
 		charm_shop.open()
-		# Der Laden deckt seine Bucht auf - gemessen wird erst, wenn die Seite steht.
-		_sync_shop_vitrine(true)
-		# Erst jetzt steht der Hub im Bild - der Preis zeigt sich darüber. Nicht
-		# awaiten: der Spieler soll den Laden sofort bedienen können.
+		# Nicht awaiten: der Spieler soll den Laden sofort bedienen können.
 		if not stress_reward.is_empty():
 			_play_reward_dice_ceremony(stress_reward)
 	else:
 		phase = Phase.GAME_OVER
 		shop_reopen_allowed = false
-		_sync_shop_reopen_button()
 		if table_screen != null:
 			table_screen.set_round_pulse(false)
 		_show_game_over(hand_total)
@@ -16786,61 +16097,25 @@ func _on_pool_changed() -> void:
 	if _deck_glass:
 		_show_deck_glass_window()  # das Raster auf dem Glas folgt der Buchung
 
-## Shop geschlossen. Beim ERSTEN Mal beginnt damit die nächste Runde; ein
-## Wieder-Eintritt (Hub-Knopf) macht beim Schließen nur die Anzeige zu. Nur der
-## "Fertig"-Knopf fährt zurück in die Übersicht (dort ist das Wettannahme-Fenster
-## im Blick); wer den Laden per Grubenzoom verlässt, ist schon unterwegs und
-## bleibt es.
+## FERTIG an der Theke (oder der Grubenzoom aus dem Laden): die nächste Runde beginnt, die
+## Kamera fährt an die Grube, und die Tore bleiben bis zur Unterschrift offen. Ein FERTIG im
+## Vorlauf der Runde fährt nur an die Grube.
 func _on_shop_closed() -> void:
-	# Zwei Modi: das ERSTE Schließen eines Besuchs zieht die Runde weiter, ein
-	# Wieder-Eintritt macht nur die Anzeige zu. Sonst rückte jeder Blick in den
-	# Laden die Runde eine Stelle vor.
-	var reopened := shop_reopened
-	shop_reopened = false
-	phase = Phase.IDLE
-	# Die Anzeige kehrt über die Bucht zurück; die Ware bleibt wortlos unten stehen.
-	_sync_vitrine_curtain()
-	if reopened:
-		_set_gameplay_ui_visible(true)
-		_sync_editing_lock()
-		_refresh_dice_trays()
-		_sync_shop_reopen_button()
-		if camera_rig.mode == CameraRig.Mode.HUB:
-			camera_rig.zoom_out()
+	if phase != Phase.SHOP:
+		if phase == Phase.IDLE and camera_rig.mode != CameraRig.Mode.PIT:
+			camera_rig.zoom_to(CameraRig.Mode.PIT)
 		return
+	phase = Phase.IDLE
 	run.advance_round()  # würfelt zugleich die Auslage der neuen Runde
 	_set_gameplay_ui_visible(true)
 	# Der Deal der neuen Runde wartet in der Grube - ihr Lockruf ruft „DEAL WÄHLEN“.
-	if camera_rig.mode == CameraRig.Mode.HUB:
-		camera_rig.zoom_out()
+	if camera_rig.mode != CameraRig.Mode.PIT:
+		camera_rig.zoom_to(CameraRig.Mode.PIT)
 	_start_new_round()
 	_sfx(&"round_start")
-	# Erst NACH dem Rundenstart (der die Sperren zurücksetzt): ab hier steht der
-	# Knopf, bis die Runde festgezurrt ist.
+	# Erst NACH dem Rundenstart (der die Sperren zurücksetzt): ab hier verkauft das Regal
+	# weiter, bis die Runde festgezurrt ist.
 	shop_reopen_allowed = true
-	_sync_shop_reopen_button()
-
-## Der Laden macht noch einmal auf - dieselbe Auslage, kein neuer Wurf und keine
-## neue Wettannahme (die gehören dem Besuch).
-func _on_shop_reopen_requested() -> void:
-	if run == null or not shop_reopen_allowed or phase != Phase.IDLE or charm_shop == null:
-		return
-	shop_reopened = true
-	phase = Phase.SHOP
-	_sync_editing_lock()
-	_set_gameplay_ui_visible(false)
-	_return_dice_to_pool_tray()
-	_sync_shop_reopen_button()
-	if camera_rig.mode != CameraRig.Mode.HUB:
-		camera_rig.zoom_to(CameraRig.Mode.HUB)
-	charm_shop.reopen()
-	_sync_shop_vitrine(true)
-
-## Zeigt den Laden-Knopf genau im Vorlauf der Runde (Laden zu, noch nichts
-## unterschrieben) - sonst nie.
-func _sync_shop_reopen_button() -> void:
-	if table_screen != null and table_screen.hub != null:
-		table_screen.hub.set_shop_reopen_visible(shop_reopen_allowed and phase == Phase.IDLE)
 
 ## Öffnet das Lexikon auf entry_id ("" = Index) und merkt sich die Herkunft:
 ## Schließen fliegt dorthin zurück. Kamera und Seite starten im selben Frame,
@@ -17032,7 +16307,7 @@ func _log_socket_state() -> Dictionary:
 		var parts := run.parts_of(key)
 		var off: Array = []
 		for part in parts:
-			off.append(run.is_part_disabled(part))
+			off.append(false)
 		layout[key] = parts
 		dimmed[key] = off
 	return {"layout": ComboPart.copy_layout(layout), "dimmed": dimmed}
@@ -17462,14 +16737,7 @@ func _sync_combo_sockets(key: String) -> void:
 	if run == null or not combo_chips.has(key) or log_open:
 		return  # der Rückblick malt die aufgezeichnete Belegung
 	var parts := run.parts_of(key).duplicate()
-	var dimmed: Array = []
-	for i in parts.size():
-		var part: ComboPart = parts[i]
-		# Ein Modul im Labor oder auf dem Heimflug liegt DORT: sein Fach steht leer.
-		if part != null and (run.part_in_labor(part) or part == _labor_homing_part):
-			parts[i] = null
-		dimmed.append(parts[i] != null and run.is_part_disabled(parts[i]))
-	combo_chips[key].set_sockets(parts, dimmed)
+	combo_chips[key].set_sockets(parts)
 	_sync_part_state(key, hands_taken_this_round == 0)
 
 ## Was die Module am Körper zeigen und nur der Lauf weiß: erste Hand der Runde (Anlasser),
@@ -18522,7 +17790,6 @@ const PIT_LUCK_SHARE := 0.62
 const LUCK_HOME := 0
 const LUCK_ROLL := 1
 const LUCK_PIT := 2
-const LUCK_LABOR := 3
 
 var luck_die_view: LuckDieView
 ## Der Körper der Station: Sockel, Hebel, Chip, Schalterbank, Steckbrücken.
@@ -18613,17 +17880,16 @@ func _luck_die_place_px() -> Rect2:
 	var side := _world_len_px(LuckDieView.half_edge() * 2.0) * LUCK_DIE_ROOM
 	return Rect2(seat - Vector2.ONE * side * 0.5, Vector2(side, side))
 
-## Der WURFPLATZ der Karten- und Würfel-Pakete: eine Fuge rechts neben der Öffnungs-Fläche,
-## oben bündig mit dem Pool (leer = noch keiner).
+## Der WURFPLATZ der Karten- und Würfel-Pakete: rechts im Kopf der Seite ÖFFNUNG, wie die
+## Auslage ihn meldet (leer = noch keiner).
 func _luck_die_roll_px() -> Rect2:
-	if table_screen == null:
+	if table_screen == null or pack_choice_view == null:
 		return Rect2()
-	var area := _opening_area_rect()
-	if area.size.x <= 0.0:
-		return Rect2()
-	var gap := _workshop_unit() * WorkshopView.DRUM_SHELF_GAP
-	var side := _world_len_px(LuckDieView.half_edge() * 2.0) * LUCK_DIE_ROOM
-	return Rect2(Vector2(area.end.x + gap, area.position.y), Vector2(side, side))
+	return pack_choice_view.luck_px()
+
+## Die Kante des Glückswürfels samt Luft in Display-Pixeln - so groß ist sein Wurfplatz.
+func _luck_side_px() -> float:
+	return _world_len_px(LuckDieView.half_edge() * 2.0) * LUCK_DIE_ROOM
 
 ## Zu Hause ruht er auf dem Sitz des Sockels.
 func _luck_die_home() -> Vector3:
@@ -18634,8 +17900,6 @@ func _luck_die_home() -> Vector3:
 func _luck_spot(where: int) -> Vector3:
 	if where == LUCK_PIT:
 		return _pit_luck_rest()
-	if where == LUCK_LABOR and labor_body != null and is_instance_valid(labor_body):
-		return labor_body.lid_point()
 	if where == LUCK_ROLL:
 		var roll := _luck_die_roll_px()
 		if roll.size.x > 0.0:
@@ -18647,7 +17911,7 @@ func _luck_spot(where: int) -> Vector3:
 func _luck_wanted() -> int:
 	if _choice != null:
 		return LUCK_ROLL
-	return LUCK_LABOR if _labor_roll_face >= 0 else LUCK_HOME
+	return LUCK_HOME
 
 ## Sein Platz in der Wurfgrube, auf ihrem versenkten Boden.
 func _pit_luck_rest() -> Vector3:
@@ -18679,7 +17943,7 @@ func _sync_luck_die() -> void:
 		if luck_die_view.global_position != spot:
 			luck_die_view.global_position = spot
 
-## Der WURFPLATZ neben der Öffnungs-Zone: eine flache Marke mit Goldsaum, auf der er
+## Der WURFPLATZ im Kopf der Seite ÖFFNUNG: eine flache Marke mit Goldsaum, auf der er
 ## würfelt und liegen bleibt. Sie steht nur, solange er dorthin gehört.
 var _luck_pad: Node3D
 const LUCK_PAD_RIM := 0.08
@@ -18779,9 +18043,6 @@ func _land_luck_roll_hard(choice: PackChoice) -> void:
 
 func _on_luck_die_rolled(face: int) -> void:
 	_luck_last_face = face
-	if _labor_roll_started:
-		_labor_roll_face = -1  # gewürfelt: er fliegt heim
-		_labor_roll_started = false
 	if case_show != null and run != null:
 		case_show.play_roll_land(run.luck_die.value(face))
 	var choice := _luck_roll_choice
@@ -18858,827 +18119,5 @@ func _handle_luck_drag_input(event: InputEvent) -> void:
 	if button != null and not button.pressed and button.button_index == MOUSE_BUTTON_LEFT:
 		_luck_grabbed = false
 		luck_die_view.release()
-
-#endregion
-
-#region Das LABOR
-## Das LABOR unter dem Schwarzmarkt (Plan docs/archive/plan_labor.md): das Fenster meldet Teile und
-## Zustand, der Körper (LaborBody) stellt Konsole, Arbeitsbereich und Einsatz. Gebucht wird über
-## GameRun; die WAHL des Einsatzes ist reine Anzeige, bis START bucht.
-
-var labor_body: LaborBody
-var _labor_px := Rect2()
-var _labor_hard := true
-## Die WAHL: gerüstet, und was gewählt ist (Würfel, Charm, Modul bzw. Karten-uids).
-var _labor_picking := false
-var _labor_staged: Array = []
-var _labor_staged_station := ""
-## Der Wurf des Auftrags: die gebuchte Seite, bis der Glückswürfel liegt (-1 = keiner).
-var _labor_roll_face := -1
-var _labor_roll_started := false
-
-const LABOR_PROJECTOR_TEXT := "PROJEKTOR FREI MACHEN"
-const LABOR_ROLL_TEXT := "WÜRFELT"
-const LABOR_SEAT_MARK := "IM LABOR"
-## Der Gold-Saum der Wahl (überhell wie der rote Saum des Einsetzens).
-const LABOR_PICK_RIM := Color(1.6, 1.15, 0.2)
-var _labor_marked_dice := {}
-var _labor_was_open := false
-const LABOR_FLY_TIME := 0.55
-## Heimflüge nach dem Abholen: je {body, tween, land}; die Plätze daheim bleiben bis dahin leer.
-var _labor_flights: Array = []
-var _labor_homing_dice: Array[DieDefinition] = []
-var _labor_homing_charm: Charm = null
-var _labor_homing_part: ComboPart = null
-## Die Diskette der Charm-Kopie, bereit vor der Buchung (_on_charms_changed übernimmt sie).
-var _labor_copy_disk: CharmDiskView = null
-## Gewählte Karten liegen schon im Labor: ihr Magazin-Platz ist derweil zurückgehalten.
-var _labor_held_cards := {}
-
-## Eine Fuge unter dem Schwarzmarkt, links bündig, in Welt-Maßen; reicht die Fuge nicht bis
-## zur Hub-Unterkante, rückt es näher heran.
-func _place_labor(market: Rect2, hub_r: Rect2, ppw: float) -> void:
-	var size := LaborView.UNITS * ppw
-	var gap := TableScreen.LAYOUT_SIZE.x * STATION_GAP_SHARE
-	gap = clampf(hub_r.end.y - market.end.y - size.y, 0.0, gap)
-	var rect := Rect2(Vector2(market.position.x, market.end.y + gap), size)
-	if rect.end.y > hub_r.end.y + 0.5 or rect.end.y > float(TableScreen.RESOLUTION.y):
-		push_warning("Labor reicht unter die Hub-Unterkante: %s (Hub bis %.1f)" % [rect, hub_r.end.y])
-	_labor_px = rect
-	table_screen.place_labor_window(rect)
-	labor_click_zone = _screen_zoom_zone("LaborClickZone", rect, camera_rig.configure_labor_target)
-	labor_click_zone.collision_layer = 0
-	camera_rig.configure_labor_target(table_screen.pixel_to_world(rect.get_center()),
-		rect.size / ppw * 0.5)
-	_setup_labor_body()
-
-func _labor_window() -> LaborView:
-	if table_screen == null or table_screen.labor_window == null \
-			or not is_instance_valid(table_screen.labor_window):
-		return null
-	return table_screen.labor_window
-
-func labor_rect_px() -> Rect2:
-	return _labor_px
-
-func _setup_labor_body() -> void:
-	var view := _labor_window()
-	if view == null:
-		return
-	if labor_body == null or not is_instance_valid(labor_body):
-		labor_body = LaborBody.new()
-		labor_body.name = "Labor"
-		add_child(labor_body)
-	var center := view.position + view.size * 0.5
-	var ppw := table_screen.pixels_per_world()
-	var parts := {}
-	for key: String in LaborView.PARTS:
-		var rect := table_screen.labor_part_px(key)
-		parts[key] = Rect2((rect.position - center) / ppw, rect.size / ppw)
-	var at := table_screen.pixel_to_world(center)
-	labor_body.global_position = Vector3(at.x, 0.0, at.z)
-	labor_body.setup(parts)
-	labor_body.visible = false
-	if not view.chamber_pressed.is_connected(_on_labor_chamber_pressed):
-		view.chamber_pressed.connect(_on_labor_chamber_pressed)
-		view.start_pressed.connect(_on_labor_start_pressed)
-
-## Je Bild der EINE Abgleich: Sichtbarkeit, Zustand samt Wahl, Einsatz im Arbeitsbereich, Hover,
-## Hinweis und der Wurf. Ungesehen (und nach einem Laufwechsel) wird hart gestellt.
-func _sync_labor_body() -> void:
-	var view := _labor_window()
-	if view == null or labor_body == null or not is_instance_valid(labor_body):
-		return
-	var open := run != null and run.labor_open()
-	table_screen.set_labor_shown(open)
-	if labor_click_zone != null:
-		labor_click_zone.collision_layer = 8 if open else 0
-	var shown := open and view.visible and camera_rig.mode != CameraRig.Mode.TITLE
-	labor_body.visible = shown
-	# Das erste Öffnen im Lauf leuchtet auf, statt aufzuploppen (nach dem Schreiber unten).
-	var appear := open and not _labor_was_open and shown and _table_operable()
-	_labor_was_open = open
-	if charm_row != null:
-		charm_row.set_withheld(run.labor_job.charm if run != null and run.labor_job != null \
-			else _labor_homing_charm)
-	if not shown:
-		if _labor_picking or not _labor_staged.is_empty() or _labor_roll_face >= 0:
-			_labor_reset_hard()
-		_labor_hard = true
-		table_screen.hide_labor_hint()
-		return
-	# Die Wahl gehört ihrer Station; ein laufender Auftrag oder ein Wechsel räumt sie.
-	if run.labor_job != null or _labor_staged_station != run.labor_station:
-		if _labor_picking or not _labor_staged.is_empty():
-			_drop_labor_pick()
-	_sync_labor_marks()
-	view.set_state(_labor_view_state())
-	var hard := _labor_hard or not _table_operable()
-	_labor_hard = false
-	var shown_state := view.body_state()
-	labor_body.seat(shown_state, hard)
-	if appear:
-		labor_body.appear()
-	labor_body.set_items(_labor_items())
-	var part := _labor_part_under_pointer(view)
-	labor_body.set_hovered(part)
-	labor_body.set_hover_card(_labor_card_hovered())
-	labor_body.set_hover_face(_labor_face_under_pointer(part))
-	_sync_labor_hint(view, part)
-	_sync_labor_roll()
-
-## Der Zustand für das Fenster: GameRun plus die Wahl des Tisches.
-func _labor_view_state() -> Dictionary:
-	var state := run.labor_state()
-	state["staged"] = _labor_staged.size()
-	state["staged_max"] = _labor_stage_max(run.labor_station) if run.labor_job == null else 0
-	state["staged_ready"] = run.labor_job == null and not _labor_picking \
-		and _labor_staged_station == run.labor_station and run.labor_inputs_valid(_labor_inputs())
-	state["blocked_text"] = LABOR_PROJECTOR_TEXT if bool(state.get("needs_projector", false)) else ""
-	state["info"] = _labor_info()
-	# Bis der Glückswürfel liegt, stehen die Felder dunkel und der Fortschritt auf null.
-	if _labor_roll_face >= 0 and run.labor_job != null:
-		state["phase"] = LaborView.PHASE_RUNNING
-		state["die_value"] = 0
-		state["rounds_left"] = Labor.LABOR_ROUNDS
-		state["blocked_text"] = LABOR_ROLL_TEXT
-	return state
-
-## Was der Arbeitsbereich der Station zeigt, als reine Texte und Farben: der laufende Auftrag,
-## sonst die Wahl des Tisches.
-func _labor_info() -> Dictionary:
-	var job: Labor = run.labor_job
-	match run.labor_station if job == null else job.station:
-		Labor.SEELE:
-			var pair: Array = job.dice if job != null else _labor_staged
-			if pair.is_empty():
-				return {}
-			var out := {"source": _labor_soul_info((pair[0] as DieDefinition).essence_id)}
-			if pair.size() > 1:
-				out["target"] = _labor_soul_info((pair[1] as DieDefinition).essence_id)
-			return out
-		Labor.CHARM:
-			var charm: Charm = job.charm if job != null else (_labor_staged[0] as Charm if not _labor_staged.is_empty() else null)
-			if charm == null:
-				return {}
-			return {"name": charm.display_name, "color": _labor_tint(charm.rarity_color()),
-				"rarity": String(CharmDiskView.RARITY_WORDS.get(charm.rarity, "")),
-				"projector_free": run.owned_charms.size() < run.charm_capacity()}
-		Labor.MODUL:
-			var part: ComboPart = job.part if job != null else (_labor_staged[0] as ComboPart if not _labor_staged.is_empty() else null)
-			if part == null:
-				return {}
-			var origin := ""
-			for key: String in DiceScoring.HAND_PRIORITY:
-				var at := run.parts_of(key).find(part)
-				if at >= 0:
-					origin = "Aus: %s · Platz %d" % [DiceScoring.label_for(key), at + 1]
-			return {"name": part.display_name, "color": _labor_tint(part.tint()), "rarity": part.rarity_name(),
-				"rarity_color": _labor_tint(part.rarity_color()), "origin": origin}
-		Labor.KARTEN:
-			var packs: Array = []
-			if job != null:
-				packs.assign(job.packs)
-			else:
-				for uid in _labor_staged:
-					var pack := run.pack_by_uid(int(uid))
-					if pack != null:
-						packs.append(pack)
-			var sorts: Array = []
-			for pack: Pack in packs:
-				sorts.append(_labor_tint(PackDrawerView.pack_tint(pack)))
-			var out := {"count": packs.size(), "sorts": sorts}
-			var net: Array = GameRun.labor_merge(packs).get("net", [])
-			if not net.is_empty():
-				out["net"] = net
-				var faces: Array = []
-				for face in StampNet.FACES:
-					faces.append({"rows": _labor_cell_rows(StampNet.cell_at(net, face))})
-				out["faces"] = faces
-			return out
-	return {}
-
-## Eine Farbe, die als Eigenlicht unter der Bloom-Schwelle bleibt.
-static func _labor_tint(color: Color) -> Color:
-	var peak := maxf(maxf(color.r, color.g), maxf(color.b, 0.001))
-	var k := minf(1.0, 0.92 / peak)
-	return Color(color.r * k, color.g * k, color.b * k)
-
-func _labor_soul_info(essence_id: String) -> Dictionary:
-	if essence_id == "":
-		return {"name": "", "symbol": ""}
-	var essence := Essence.by_id(essence_id)
-	if essence == null:
-		return {"name": "", "symbol": ""}
-	return {"name": essence.display_name, "symbol": Essence.symbol_of(essence_id),
-		"number": Essence.number_of(essence_id), "rarity": Essence.rarity_name(essence.rarity),
-		"color": _labor_tint(DieInfoBand.readable(Essence.glow_for(essence_id))),
-		"text": essence.short if essence.short != "" else essence.description}
-
-## Die Zeilen der Seiten-Auskunft: Faktor, Augen, Material, Rune - in den Farben der Netz-Zellen.
-static func _labor_cell_rows(cell: Dictionary) -> Array:
-	var rows: Array = []
-	if not StampNet.is_filled(cell):
-		return rows
-	var factor := int(cell.get("factor", 1))
-	if factor > 1:
-		rows.append({"value": StampNet.factor_glyph(factor), "word": "Multiplikator",
-			"color": _labor_tint(PackDrawerView.MULTIPLIER_TINT.lightened(0.35))})
-	var value := int(cell.get("value", 0))
-	if value != 0:
-		rows.append({"value": "%+d" % value, "word": "Augen",
-			"color": _labor_tint(PressNetView.VALUE_TINT)})
-	var material := DieMaterial.by_id(String(cell.get("id", "")))
-	if material != null:
-		var doped := bool(cell.get("dope", false))
-		rows.append({"value": material.display_name, "word": "veredelt" if doped else "Material",
-			"color": _labor_tint(DieInfoBand.readable(DieMaterial.tint_for(material.id,
-				DieMaterial.MAX_LEVEL if doped else 1)))})
-	var rune := Rune.by_id(String(cell.get("rune", "")))
-	if rune != null:
-		rows.append({"value": rune.display_name, "word": "Rune",
-			"color": _labor_tint(DieInfoBand.readable(rune.tint))})
-	return rows
-
-static func _labor_stage_max(station: String) -> int:
-	match station:
-		Labor.SEELE:
-			return 2
-		Labor.KARTEN:
-			return Labor.MAX_CARDS
-	return 1
-
-## Der Einsatz eines laufenden oder fertigen Auftrags liegt in der Kammer; ohne Auftrag
-## liegen dort schon die gewählten Karten (jede Wahl fliegt sofort hinüber).
-func _labor_items() -> Array:
-	var out: Array = []
-	var job: Labor = run.labor_job if run != null else null
-	if job == null:
-		if run != null and _labor_staged_station == Labor.KARTEN and run.labor_station == Labor.KARTEN:
-			for uid in _labor_staged:
-				var pack := run.pack_by_uid(int(uid))
-				if pack != null:
-					out.append({"kind": GameRun.KIND_ENGRAVING, "item": pack})
-		return out
-	for die in job.dice:
-		out.append({"kind": GameRun.KIND_DIE, "item": die})
-	if job.charm != null:
-		out.append({"kind": GameRun.KIND_CHARM, "item": job.charm})
-	if job.part != null:
-		out.append({"kind": GameRun.KIND_PART, "item": job.part})
-	for pack in job.packs:
-		out.append({"kind": GameRun.KIND_ENGRAVING, "item": pack})
-	return out
-
-## Das Teil unter dem Zeiger ("" = keins). Hover antwortet überall, wo es zu sehen ist.
-func _labor_part_under_pointer(view: LaborView) -> String:
-	if not _table_operable():
-		return ""
-	var pixel := _screen_pixel(get_viewport().get_mouse_position())
-	if pixel.x < 0.0 or not Rect2(view.position, view.size).has_point(pixel):
-		return ""
-	return view.part_at(pixel - view.position)
-
-## Die Seite der Ergebnis-Karte unter dem Zeiger (-1 = keine): die Seiten-Auskunft nennt sie.
-func _labor_face_under_pointer(part: String) -> int:
-	if part != "chamber" or run.labor_station != Labor.KARTEN:
-		return -1
-	var at: Variant = _mouse_on_plane(get_viewport().get_mouse_position(), LaborBody.DECK + 0.32)
-	return labor_body.result_face_at(at) if at != null else -1
-
-func _sync_labor_hint(view: LaborView, part: String) -> void:
-	var pixel := _screen_pixel(get_viewport().get_mouse_position())
-	var text := view.hint_at(pixel - view.position) if part != "" else ""
-	# Über der Ergebnis-Karte spricht die Seiten-Auskunft, nicht die Hinweis-Karte.
-	if text == "" or labor_body.hover_face() >= 0:
-		table_screen.hide_labor_hint()
-		return
-	table_screen.show_labor_hint(table_screen.labor_hint_box(), LaborView.station_name(run.labor_station), text,
-		CasinoStyle.ENERGY)
-
-# --- Die WAHL ---------------------------------------------------------------------------
-
-func _on_labor_chamber_pressed() -> void:
-	if run == null or not run.labor_open():
-		return
-	if run.labor_job != null:
-		if run.labor_job.done and _labor_roll_face < 0:
-			_collect_labor()
-		return
-	# Ein Klick auf eine gewählte Karte schickt sie zurück ins Magazin.
-	var card := _labor_card_under_pointer()
-	if card >= 0:
-		_unstage_labor_card(int(_labor_staged[card]))
-		return
-	_arm_labor_pick()
-
-## Die gewählte Karte unter dem Zeiger (Index in der Wahl, -1 = keine).
-func _labor_card_under_pointer() -> int:
-	if run.labor_job != null or _labor_staged_station != Labor.KARTEN or _labor_staged.is_empty():
-		return -1
-	var hit := _labor_card_hovered()
-	return hit if hit < _labor_staged.size() else -1
-
-## Die Karte im Labor, deren Riegel (oder die gezeigte Karte selbst) unter dem Zeiger liegt:
-## sie steigt aus ihrem Schlitz und wird lesbar. Antwortet überall, wo sie zu sehen ist.
-func _labor_card_hovered() -> int:
-	if labor_body == null or not is_instance_valid(labor_body) or not labor_body.visible \
-			or not _table_operable() or _labor_picking:
-		return -1
-	var camera := get_viewport().get_camera_3d()
-	if camera == null:
-		return -1
-	var pos := get_viewport().get_mouse_position()
-	return labor_body.card_under_ray(camera.project_ray_origin(pos), camera.project_ray_normal(pos))
-
-## Die Station, an der der Einsatz dieser Labor-Station wohnt.
-static func _labor_pick_mode(station: String) -> int:
-	match station:
-		Labor.SEELE:
-			return CameraRig.Mode.POOL
-		Labor.CHARM:
-			return CameraRig.Mode.CHARMS
-		Labor.MODUL:
-			return CameraRig.Mode.COMBOS
-	return CameraRig.Mode.WORKSHOP
-
-## Darf jetzt gewählt werden? Nie im Zwang, nie in einer Öffnung oder im Einbau, und nur, wo
-## der Vorrat bzw. die Steckplätze bearbeitbar wären.
-func _labor_pick_allowed() -> bool:
-	if run == null or _exchange_forced() or _pack_choice_modal() or _part_install_forced() \
-			or _install_seating or _opening_in_use() or log_open:
-		return false
-	if phase != Phase.IDLE and phase != Phase.SHOP:
-		return false
-	match run.labor_station:
-		Labor.SEELE:
-			return _pool_editable()
-		Labor.MODUL:
-			return not _dice_editing_locked()
-		Labor.KARTEN:
-			return not _transferring
-	return true
-
-func _arm_labor_pick() -> void:
-	if not _labor_pick_allowed():
-		_sfx(&"ui_denied")
-		return
-	# Gewählte Karten bleiben im Labor liegen; weitere kommen dazu.
-	if _labor_staged_station != run.labor_station or run.labor_station != Labor.KARTEN:
-		_labor_staged.clear()
-	_labor_staged_station = run.labor_station
-	_labor_picking = true
-	_zoom_to_mode(_labor_pick_mode(run.labor_station))
-
-## true = die Geste gehörte der Wahl. Bewegungen und Tipps neben jeden Kandidaten laufen
-## weiter wie immer (Rollen, Zoom, Hover).
-func _handle_labor_pick_input(event: InputEvent) -> bool:
-	var button := event as InputEventMouseButton
-	if button == null or not button.pressed:
-		return false
-	if button.button_index == MOUSE_BUTTON_RIGHT:
-		_finish_labor_pick()
-		return true
-	if button.button_index != MOUSE_BUTTON_LEFT or camera_rig.is_animating:
-		return false
-	var pos := button.position
-	match _labor_staged_station:
-		Labor.SEELE:
-			var slot := _pool_tray_slot_at(pos)
-			if slot < 0:
-				return false
-			_stage_labor_die(pool_tray_view.slot_defs[slot])
-		Labor.CHARM:
-			var index := charm_row.charm_index_at_screen_pos(camera_rig, pos) if charm_row != null else -1
-			if index < 0 or index >= run.owned_charms.size():
-				return false
-			_stage_labor_thing(run.owned_charms[index])
-		Labor.MODUL:
-			var pick := _part_pick_at(pos)
-			if pick.is_empty() or int(pick["slot"]) < 0:
-				return false
-			var part: ComboPart = run.parts_of(String(pick["key"]))[int(pick["slot"])]
-			if part == null:
-				return false
-			_stage_labor_thing(part)
-		Labor.KARTEN:
-			var workshop: WorkshopView = table_screen.workshop_window
-			var pixel := _screen_pixel(pos)
-			var uid := workshop.shelf_hover_uid_at(pixel) if workshop != null and pixel.x >= 0.0 else 0
-			if uid <= 0:
-				return false
-			_stage_labor_card(uid)
-		_:
-			return false
-	return true
-
-## Seele: erst die Quelle (sie trägt eine Seele), dann das Ziel.
-func _stage_labor_die(die: DieDefinition) -> void:
-	if die == null or run.die_in_labor(die):
-		_sfx(&"ui_denied")
-		return
-	if _labor_staged.is_empty():
-		if die.essence_id == "":
-			_sfx(&"ui_denied")
-			return
-		_labor_staged.append(die)
-		_sfx(&"raster_toggle")
-		return
-	var source: DieDefinition = _labor_staged[0]
-	if die == source:
-		_labor_staged.clear()  # die Quelle noch einmal: zurückgenommen
-		return
-	if die.essence_id == source.essence_id:
-		_sfx(&"ui_denied")
-		return
-	_labor_staged.append(die)
-	_finish_labor_pick()
-
-## Charm und Modul: ein Tipp, und die Wahl steht.
-func _stage_labor_thing(thing: Object) -> void:
-	_labor_staged = [thing]
-	_finish_labor_pick()
-
-## Karten: bis sechs, und jede gewählte fliegt SOFORT ins Labor; ein Tipp auf eine gewählte
-## nimmt sie zurück.
-func _stage_labor_card(uid: int) -> void:
-	if _labor_staged.has(uid):
-		_unstage_labor_card(uid)
-		return
-	var pack := run.pack_by_uid(uid)
-	var workshop: WorkshopView = table_screen.workshop_window
-	if not GameRun.labor_card_valid(pack) or _labor_staged.size() >= Labor.MAX_CARDS \
-			or (workshop != null and workshop.press_slot_uids().has(uid)):
-		_sfx(&"ui_denied")
-		return
-	# Wo sie liegt - gemessen, bevor das Magazin ihren Körper abgibt.
-	var cell: DataCellView = shelf_cells.get(uid)
-	var from: Variant = null
-	if cell != null and is_instance_valid(cell) and cell.is_visible_in_tree():
-		from = cell.global_transform
-	_labor_staged.append(uid)
-	_sync_labor_marks()
-	labor_body.set_items(_labor_items())
-	if from != null and _table_operable():
-		labor_body.fly_in(_labor_staged.size() - 1, from)
-	_sfx(&"card_lift")
-	if _labor_staged.size() >= Labor.MAX_CARDS:
-		_finish_labor_pick()
-
-## Eine gewählte Karte fliegt aus dem Labor zurück auf ihren Magazin-Platz und WIRD dort
-## wieder die Magazin-Karte (der Rückweg der Walze).
-func _unstage_labor_card(uid: int) -> void:
-	var index := _labor_staged.find(uid)
-	if index < 0:
-		return
-	_labor_staged.remove_at(index)
-	var body := labor_body.release_item(index, self) as DataCellView \
-		if labor_body != null and is_instance_valid(labor_body) else null
-	labor_body.set_items(_labor_items())
-	_release_labor_card(uid)
-	_sfx(&"card_lift")
-	if body == null:
-		return
-	if not _table_operable() or not labor_body.visible:
-		_free_data_cell(body)
-		return
-	body.badge_on_face = true
-	body.set_body_scale(PackDrawerView.CASSETTE_SCALE)
-	# Sie richtet sich im Flug flach - die Lage jeder Magazin-Karte.
-	create_tween().tween_property(body, "quaternion", Quaternion(Vector3.UP, -PI * 0.5), CARRY_TIME) \
-		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	_cell_returns[uid] = body
-	_return_data_cell(body, uid)
-
-## Das Magazin hält gewählte Karten zurück (ihr Platz bleibt, der Körper liegt im Labor).
-func _hold_labor_card(uid: int) -> void:
-	_labor_held_cards[uid] = true
-	var workshop: WorkshopView = table_screen.workshop_window if table_screen != null else null
-	if workshop != null and is_instance_valid(workshop):
-		workshop.expect_pack_delivery(uid)
-
-func _release_labor_card(uid: int) -> void:
-	if not _labor_held_cards.erase(uid):
-		return
-	var workshop: WorkshopView = table_screen.workshop_window if table_screen != null else null
-	if workshop != null and is_instance_valid(workshop):
-		workshop.release_pack(uid)
-
-## Rechtsklick oder volle Wahl: steht ein vollständiger Einsatz, fährt die Kamera ans Labor
-## zurück und START leuchtet; sonst ist die Wahl verworfen.
-func _finish_labor_pick() -> void:
-	_labor_picking = false
-	if _labor_staged.size() < (2 if _labor_staged_station == Labor.SEELE else 1):
-		_labor_staged.clear()
-	_zoom_to_mode(CameraRig.Mode.LABOR)
-
-func _drop_labor_pick() -> void:
-	_labor_picking = false
-	_labor_staged.clear()
-	_sync_labor_marks()
-
-## Der GOLD-SAUM der Wahl, je Bild: gewählte Vorrats-Würfel tragen ihn und schweben höher;
-## gewählte Karten liegen im Labor, ihr Magazin-Platz ist zurückgehalten. Charm und Modul
-## brauchen keinen - ihr Tipp schließt die Wahl sofort. Nur der Wechsel stellt zurück.
-func _sync_labor_marks() -> void:
-	var dice := {}
-	var cards := {}
-	for thing in _labor_staged:
-		if thing is int:
-			cards[thing] = true
-		elif _labor_picking and thing is DieDefinition and pool_tray_view != null:
-			var seat := pool_tray_view.slot_defs.find(thing)
-			if seat >= 0:
-				dice[seat] = thing
-	for uid: int in _labor_held_cards.keys():
-		if not cards.has(uid):
-			_release_labor_card(uid)
-	for uid: int in cards:
-		if not _labor_held_cards.has(uid):
-			_hold_labor_card(uid)
-	for seat: int in _labor_marked_dice.keys():
-		if dice.get(seat) != (_labor_marked_dice[seat] as Dictionary)["def"]:
-			_unmark_labor_die(seat, _labor_marked_dice[seat])
-			_labor_marked_dice.erase(seat)
-	for seat: int in dice:
-		if not _labor_marked_dice.has(seat):
-			var emitter := _doomed_emitter(seat)
-			_labor_marked_dice[seat] = {"def": dice[seat],
-				"tint": emitter.tint if emitter != null else Color.WHITE}
-		var display := _doomed_display(seat)
-		if display != null:
-			display.set_edge_tint(LABOR_PICK_RIM)
-		var lit := _doomed_emitter(seat)
-		if lit != null:
-			lit.set_tint(LABOR_PICK_RIM)
-		pool_tray_view.set_slot_lift(seat, POOL_PIN_LIFT)
-
-func _unmark_labor_die(seat: int, mark: Dictionary) -> void:
-	var def: DieDefinition = mark["def"]
-	var display := _doomed_display(seat)
-	if display != null and def != null:
-		display.set_tint(DiceController.KIND_TINTS.get(def.style_id, Color.WHITE))
-	var emitter := _doomed_emitter(seat)
-	if emitter != null:
-		emitter.set_tint(mark["tint"])
-	if pool_tray_view != null and seat != _pin_seat:
-		pool_tray_view.set_slot_lift(seat, 0.0)
-
-func labor_staged() -> Array:
-	return _labor_staged
-
-func labor_picking() -> bool:
-	return _labor_picking
-
-## Die Wahl als Einsatz für GameRun (Indizes erst jetzt, die Dinge können gewandert sein).
-func _labor_inputs() -> Dictionary:
-	match _labor_staged_station:
-		Labor.SEELE:
-			if _labor_staged.size() == 2:
-				return {"dice": [run.owned_pool.find(_labor_staged[0]),
-					run.owned_pool.find(_labor_staged[1])]}
-		Labor.CHARM:
-			if _labor_staged.size() == 1:
-				return {"charm": run.owned_charms.find(_labor_staged[0])}
-		Labor.MODUL:
-			if _labor_staged.size() == 1:
-				for key: String in DiceScoring.HAND_PRIORITY:
-					var at := run.parts_of(key).find(_labor_staged[0])
-					if at >= 0:
-						return {"part": {"key": key, "slot": at}}
-		Labor.KARTEN:
-			if not _labor_staged.is_empty():
-				return {"packs": _labor_staged.duplicate()}
-	return {}
-
-# --- START und Abholen ------------------------------------------------------------------
-
-## START bucht zuerst; der Einsatz liegt danach im Arbeitsbereich, und der
-## Glückswürfel fliegt herbei und würfelt die gebuchte Seite.
-func _on_labor_start_pressed() -> void:
-	if run == null or _labor_picking:
-		_sfx(&"ui_denied")
-		return
-	var inputs := _labor_inputs()
-	var workshop: WorkshopView = table_screen.workshop_window
-	# Wo der Einsatz jetzt steht - gemessen VOR der Buchung, die ihn dort verschwinden läßt.
-	var origins := _labor_stake_origins()
-	if not run.start_labor_job(inputs):
-		_sfx(&"ui_denied")
-		_labor_staged.clear()
-		return
-	_labor_staged.clear()
-	# Ein Würfel auf dem Podest geht mit ins Labor: abwählen, sonst stünde er zweimal.
-	if workshop != null and is_instance_valid(workshop) \
-			and run.die_in_labor(workshop.chosen_die()):
-		workshop.clear_choice()
-	_labor_roll_face = run.labor_job.die_face
-	_labor_roll_started = false
-	# Gebucht ist; jetzt fliegt der Einsatz im Trage-Bogen in die Kammer.
-	labor_body.set_items(_labor_items())
-	if _table_operable():
-		for i in origins.size():
-			if origins[i] != null:
-				labor_body.fly_in(i, origins[i])
-
-## Je Einsatz (Reihenfolge wie _labor_items) sein Weltpunkt am Tisch; null = keiner zu sehen.
-func _labor_stake_origins() -> Array:
-	var out: Array = []
-	for thing in _labor_staged:
-		var at: Variant = null
-		if thing is DieDefinition and pool_tray_view != null:
-			var seat := pool_tray_view.slot_defs.find(thing)
-			if seat >= 0:
-				at = pool_tray_view.slot_global_position(seat)
-		elif thing is Charm and charm_row != null:
-			var index := run.owned_charms.find(thing)
-			if index >= 0 and index < charm_row.readers.size():
-				at = charm_row.readers[index].disk_global_transform().origin
-		elif thing is ComboPart:
-			for key: String in combo_chips:
-				var slot := run.parts_of(key).find(thing)
-				if slot >= 0:
-					at = (combo_chips[key] as ComboChipView).pin_world(slot)
-		# Karten liegen schon im Labor (null = sie fliegen nicht noch einmal).
-		out.append(at)
-	return out
-
-## Liegt der Glückswürfel auf dem Wurfplatz, würfelt er.
-func _sync_labor_roll() -> void:
-	if _labor_roll_face < 0 or _labor_roll_started or luck_die_view == null:
-		return
-	if run == null or run.labor_job == null:
-		_labor_roll_face = -1
-		return
-	if _luck_at != LUCK_LABOR or luck_die_view.carrying():
-		return
-	_labor_roll_started = true
-	luck_die_view.roll_to(_labor_roll_face)
-
-## Der Klick ans Ende: der Würfel liegt sofort auf dem Wurfplatz, mit der gebuchten Seite oben.
-func _skip_labor_roll() -> void:
-	if luck_die_view == null or not luck_die_view.visible:
-		_labor_roll_face = -1
-		_labor_roll_started = false
-		return
-	var face := _labor_roll_face
-	_labor_roll_started = true
-	if _luck_at != LUCK_LABOR or luck_die_view.carrying():
-		_luck_land_hard(LUCK_LABOR)
-	luck_die_view.roll_to(face, 0.0)
-
-func _collect_labor() -> void:
-	if not run.labor_collectable():
-		_sfx(&"ui_denied")  # der Status nennt den Grund (PROJEKTOR FREI MACHEN)
-		return
-	_settle_labor_flights()
-	var job := run.labor_job
-	var spots: Array[Transform3D] = []
-	for body in labor_body.items():
-		spots.append(body.global_transform)
-	var seen := _table_operable() and labor_body.visible
-	# Die Kopie eines Charms fliegt wie ein gekaufter: ihre Diskette steht vor der Buchung bereit.
-	if seen and job.charm != null and not spots.is_empty():
-		_labor_copy_disk = CharmDiskView.new(job.charm)
-		add_child(_labor_copy_disk)
-		_labor_copy_disk.global_transform = spots[0]
-	var out := run.collect_labor()
-	_drop_labor_copy_disk()  # wer nicht übernommen wurde, ist fort
-	if out.is_empty():
-		return
-	_sfx(&"shop_buy")
-	labor_body.set_items(_labor_items())  # die Kammer ist leer, bevor etwas heimfliegt
-	if seen:
-		_fly_labor_home(out, spots)
-	# Würfel, Charm-Kopie, Modul-Kopie (EINBAU) und Karten kommen über ihre Signale an.
-	_refresh_dice_trays()
-
-## Nach der Buchung fliegt das Ergebnis heim: Würfel auf ihre Sitze, das Charm-Original in
-## seinen Projektor, Karten wie jede Lieferung ins Magazin; bis zur Landung bleibt der Platz
-## daheim leer. Das Modul-Original fliegt in sein Fach, seine Kopie geht in den EINBAU.
-func _fly_labor_home(out: Dictionary, spots: Array[Transform3D]) -> void:
-	match String(out.get("station", "")):
-		Labor.SEELE:
-			var pair := [out.get("source"), out.get("target")]
-			for i in mini(pair.size(), spots.size()):
-				var die: DieDefinition = pair[i]
-				var seat := _pool_tray_source().find(die)
-				if die == null or seat < 0 or pool_tray_view == null:
-					continue
-				_labor_homing_dice.append(die)
-				var ghost := _spawn_deck_ghost(die)
-				ghost.global_position = spots[i].origin
-				var home := pool_tray_view.slot_global_position(seat)
-				_labor_fly(ghost, _labor_arc(ghost, home), func() -> void:
-					_labor_homing_dice.erase(die)
-					_refresh_dice_trays())
-		Labor.CHARM:
-			var charm: Charm = out.get("charm")
-			var index := run.owned_charms.find(charm)
-			if charm_row == null or spots.is_empty() or index < 0 \
-					or index >= charm_row.readers.size():
-				return
-			var disk := CharmDiskView.new(charm)
-			add_child(disk)
-			disk.global_transform = spots[0]
-			_labor_homing_charm = charm
-			var tween := disk.carry_to(charm_row.readers[index].disk_global_transform(),
-				LABOR_FLY_TIME, LaborBody.FLY_PEAK)
-			_labor_fly(disk, tween, func() -> void:
-				_labor_homing_charm = null)
-		Labor.MODUL:
-			var part: ComboPart = out.get("part")
-			var key := String(out.get("key", ""))
-			var slot := int(out.get("slot", -1))
-			if part == null or spots.is_empty() or slot < 0 or not combo_chips.has(key):
-				return
-			var body := _spawn_pit_part(part, spots[0].origin)
-			_labor_homing_part = part
-			_sync_combo_sockets(key)
-			_labor_fly(body, _labor_arc(body, combo_chips[key].pin_world(slot)), func() -> void:
-				_labor_homing_part = null
-				_sync_combo_sockets(key))
-		Labor.KARTEN:
-			var workshop: WorkshopView = table_screen.workshop_window
-			var from := table_screen.world_to_pixel(labor_body.output_point())
-			for pack: Pack in out.get("cards", []):
-				if pack != null and pack.pack_uid > 0:
-					_fly_pack_to_magazine(workshop, pack.pack_uid, from,
-						PackIconRenderer.COLORS.get(pack.type, CasinoStyle.GOLD_INTENSE))
-
-## Ein schlichter Trage-Bogen für einen Körper ohne eigenen (der Würfel-Geist).
-func _labor_arc(body: Node3D, to: Vector3) -> Tween:
-	var from := body.global_position
-	var hump := maxf(from.y, to.y) + LaborBody.FLY_PEAK - (from.y + to.y) * 0.5
-	var tween := create_tween()
-	tween.tween_method(func(share: float) -> void:
-		if is_instance_valid(body):
-			var at := from.lerp(to, share)
-			at.y += 4.0 * hump * share * (1.0 - share)
-			body.global_position = at, 0.0, 1.0, LABOR_FLY_TIME) \
-		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	return tween
-
-## Merkt einen Heimflug; seine Landung (oder der harte Weg) gibt den Körper frei und zeigt
-## den Platz daheim wieder.
-func _labor_fly(body: Node3D, tween: Tween, land: Callable) -> void:
-	var flight := {"body": body, "tween": tween, "land": land}
-	_labor_flights.append(flight)
-	if tween == null:
-		_land_labor_flight(flight)
-		return
-	tween.finished.connect(func() -> void: _land_labor_flight(flight))
-
-func _land_labor_flight(flight: Dictionary) -> void:
-	if not _labor_flights.has(flight):
-		return
-	_labor_flights.erase(flight)
-	var tween: Tween = flight["tween"]
-	if tween != null and tween.is_valid():
-		tween.kill()
-	var body: Node3D = flight["body"]
-	if is_instance_valid(body):
-		body.queue_free()
-	(flight["land"] as Callable).call()
-
-## Der EINE harte Weg der Heimflüge: jeder ist gelandet, nichts bleibt daheim verborgen.
-func _settle_labor_flights() -> void:
-	for flight in _labor_flights.duplicate():
-		_land_labor_flight(flight)
-	_labor_homing_dice.clear()
-	_labor_homing_charm = null
-	_drop_labor_copy_disk()
-
-## Die Kopie aus dem Labor ist der neue Charm, den die Reihe noch nicht kennt: seine
-## Diskette fliegt hinein wie eine gekaufte.
-func _adopt_labor_copy_disk() -> void:
-	if _labor_copy_disk == null or not is_instance_valid(_labor_copy_disk) or charm_row == null:
-		return
-	for charm: Charm in run.owned_charms:
-		if charm.id == _labor_copy_disk.charm.id and charm != _labor_copy_disk.charm \
-				and not charm_row.current_charms.has(charm):
-			_labor_copy_disk.charm = charm
-			_incoming_charm_disks[charm] = _labor_copy_disk
-			_labor_copy_disk = null
-			return
-
-func _drop_labor_copy_disk() -> void:
-	if _labor_copy_disk != null and is_instance_valid(_labor_copy_disk) \
-			and _labor_copy_disk.get_parent() == self:
-		_labor_copy_disk.queue_free()
-	_labor_copy_disk = null
-
-## Der harte Weg: keine Wahl, kein Wurf, der Glückswürfel zu Hause, der Körper im Endzustand.
-func _labor_reset_hard() -> void:
-	_drop_labor_pick()
-	_settle_labor_flights()
-	_labor_roll_started = false
-	if _labor_roll_face >= 0:
-		_labor_roll_face = -1
-		if _luck_at == LUCK_LABOR:
-			_luck_die_home_hard()
-	_labor_hard = true
-	if labor_body != null and is_instance_valid(labor_body):
-		labor_body.settle_hard()
 
 #endregion

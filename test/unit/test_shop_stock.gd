@@ -12,34 +12,53 @@ func _sign(ids: Array) -> void:
 	typed.assign(ids)
 	run.sign_clauses(typed)
 
-func test_a_spread_carries_charms_and_six_places() -> void:
+func test_a_spread_carries_charms_and_four_places() -> void:
 	var spread := ShopStock.roll(run)
 	assert_eq(spread.charm_options.size(), run.shop_charm_slots())
 	assert_eq(spread.charm_bought.size(), spread.charm_options.size())
+	assert_eq(GameRun.SHOP_PACK_PLACES, 4)
 	assert_eq(spread.packs.size(), GameRun.SHOP_PACK_PLACES)
 	assert_eq(spread.pack_prices.size(), spread.packs.size())
 	assert_eq(spread.pack_bought.size(), spread.packs.size())
-	assert_false(spread.presented)
 	for bought in spread.pack_bought:
 		assert_false(bought, "ohne Klausel liegt jeder Platz aus")
 
-func test_empty_shelves_mark_the_back_places_sold() -> void:
+func test_every_place_holds_its_lane() -> void:
+	assert_eq(GameRun.SHOP_PACK_LANES.size(), GameRun.SHOP_PACK_PLACES)
+	assert_eq(GameRun.shop_pack_kind_for(0), GameRun.LANE_CARDS)
+	assert_eq(GameRun.shop_pack_kind_for(1), GameRun.LANE_CARDS)
+	assert_eq(GameRun.shop_pack_kind_for(2), GameRun.LANE_DICE)
+	assert_eq(GameRun.shop_pack_kind_for(3), GameRun.LANE_MODULES)
+	for i in 30:
+		var spread := ShopStock.roll(run)
+		for seat in spread.packs.size():
+			var pack: Resource = spread.packs[seat]
+			if pack is Pack:
+				assert_eq(GameRun.shop_pack_kind_for(seat), GameRun.LANE_CARDS, "Sonder nur in Kartenbahnen")
+				continue
+			assert_eq(GameRun.pack_kind_of(pack), GameRun.shop_pack_kind_for(seat), "Platz %d" % seat)
+
+func test_empty_shelves_empty_lanes_two_and_four() -> void:
 	_sign([DealClause.EMPTY_SHELVES])
 	var spread := ShopStock.roll(run)
 	assert_eq(spread.packs.size(), GameRun.SHOP_PACK_PLACES, "die Plätze bleiben")
-	for seat in spread.packs.size():
-		assert_eq(spread.pack_bought[seat], seat >= run.shop_packs_offered(), "Platz %d" % seat)
+	assert_eq(run.shop_packs_offered(), 2)
+	assert_eq(spread.pack_bought, [false, true, false, true] as Array[bool])
+	assert_false(run.shop_seat_offered(1))
+	assert_false(run.shop_seat_offered(3))
 
-func test_a_special_replaces_an_occupied_place() -> void:
+func test_a_special_replaces_an_occupied_card_lane() -> void:
 	run.luck = GameRun.TIER_MAX * GameRun.LUCK_PER_TIER
+	_sign([DealClause.EMPTY_SHELVES])
 	var found := 0
 	for i in 80:
 		var spread := ShopStock.roll(run)
 		assert_eq(spread.packs.size(), GameRun.SHOP_PACK_PLACES)
 		var specials := 0
-		for pack in spread.packs:
-			if pack is Pack:
+		for seat in spread.packs.size():
+			if spread.packs[seat] is Pack:
 				specials += 1
+				assert_eq(seat, 0, "nur die belegte Kartenbahn")
 		assert_lte(specials, 1, "höchstens ein Sonderposten")
 		found += specials
 	assert_gt(found, 0, "auf hoher Stufe liegt einer aus")
@@ -72,3 +91,15 @@ func test_the_same_seed_rolls_the_same_spread() -> void:
 	var b := ShopStock.roll(run)
 	assert_eq(a.charm_options.map(func(c): return c.id), b.charm_options.map(func(c): return c.id))
 	assert_eq(a.pack_prices, b.pack_prices)
+
+func test_a_passed_boss_restocks_sold_drawers_free() -> void:
+	assert_eq(run.secret_stock.size(), 3)
+	var kept: Dictionary = run.secret_stock[1]
+	run.secret_stock[0][GameRun.OFFER_SOLD] = true
+	run.secret_stock[2][GameRun.OFFER_SOLD] = true
+	var energy := run.energy
+	run.grant_stress_reward()
+	assert_eq(run.energy, energy, "gratis")
+	assert_false(bool(run.secret_stock[0][GameRun.OFFER_SOLD]), "verkauftes Fach neu bestückt")
+	assert_false(bool(run.secret_stock[2][GameRun.OFFER_SOLD]))
+	assert_same(run.secret_stock[1], kept, "unverkauftes behält seine Ware")

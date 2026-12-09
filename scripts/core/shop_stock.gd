@@ -1,26 +1,22 @@
 class_name ShopStock
 extends RefCounted
 
-## Die Laden-Auslage als reine Regel: würfelt eine Doppelseite und nennt die Preise.
+## Die Laden-Auslage als reine Regel: würfelt das Regal und nennt die Preise.
 ## ShopController zeigt sie nur; der Balance-Simulator ruft sie ohne Fenster.
 
-## Eine aufgeschlagene Doppelseite: bleibt für den ganzen Besuch bestehen -
-## Zurückblättern zeigt exakt diese Seite wieder.
+## Ein bestücktes Regal: es steht, bis NACHSCHUB oder der nächste Besuch es ersetzt.
 class Spread:
 	extends RefCounted
 
 	var charm_options: Array[Charm] = []
 	var charm_bought: Array[bool] = []
-	## Die sechs PAKET-PLÄTZE, index-treu: CardPack, DicePack, ModulePack oder die
-	## einzelne Sonder-Karte (Pack). Verkauft = Lücke.
+	## Die vier PAKET-PLÄTZE in ihren Bahnen (GameRun.SHOP_PACK_LANES), index-treu:
+	## CardPack, DicePack, ModulePack oder die einzelne Sonder-Karte (Pack). Verkauft = Lücke.
 	var packs: Array[Resource] = []
 	var pack_prices: Array[int] = []
 	var pack_bought: Array[bool] = []
-	## Hat diese Seite schon einmal körperlich gelegen? Genau daran hängt der
-	## Ankunfts-Grad: was noch nie da war, wird gewürfelt, nicht abgerufen.
-	var presented := false
 
-## Frische Doppelseite. Die Reihenfolge der Zufalls-Aufrufe ist Teil der Regel.
+## Frisches Regal. Die Reihenfolge der Zufalls-Aufrufe ist Teil der Regel.
 static func roll(run: GameRun) -> Spread:
 	var spread := Spread.new()
 	# Besitz SPERRT: was im Dock steht, liegt nicht noch einmal aus; Essenz-Charms
@@ -56,18 +52,21 @@ static func roll(run: GameRun) -> Spread:
 	spread.charm_bought.resize(spread.charm_options.size())
 	spread.charm_bought.fill(false)
 
-	# Jeder Paket-Platz würfelt seine Art unabhängig.
-	for i in run.shop_pack_places():
-		spread.packs.append(roll_pack(run, GameRun.shop_pack_kind_for(randf())))
+	# Jeder Paket-Platz würfelt ein Paket SEINER Bahn.
+	for seat in run.shop_pack_places():
+		spread.packs.append(roll_pack(run, GameRun.shop_pack_kind_for(seat)))
 	spread.pack_bought.resize(spread.packs.size())
 	spread.pack_bought.fill(false)
-	# Leere Regale: die hinteren Plätze stehen leer - wie verkauft.
-	var offered := mini(run.shop_packs_offered(), spread.packs.size())
-	for i in range(offered, spread.packs.size()):
-		spread.pack_bought[i] = true
-	# Sonderposten ERSETZT einen zufälligen belegten Platz.
-	if offered > 0 and randf() < run.shop_special_chance():
-		spread.packs[randi_range(0, offered - 1)] = Pack.roll_special_pack()
+	# Leere Regale: ihre Bahnen stehen leer - wie verkauft.
+	var card_seats: Array[int] = []
+	for seat in spread.packs.size():
+		if not run.shop_seat_offered(seat):
+			spread.pack_bought[seat] = true
+		elif GameRun.shop_pack_kind_for(seat) == GameRun.LANE_CARDS:
+			card_seats.append(seat)
+	# Sonderposten ERSETZT einen zufälligen belegten KARTEN-Platz.
+	if not card_seats.is_empty() and randf() < run.shop_special_chance():
+		spread.packs[card_seats[randi_range(0, card_seats.size() - 1)]] = Pack.roll_special_pack()
 	for pack in spread.packs:
 		spread.pack_prices.append(pack_price(run, pack))
 	return spread

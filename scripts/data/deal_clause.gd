@@ -320,7 +320,7 @@ static func soul_market() -> DealClause:
 		Scope.ROUND, Tier.TWO, [TAG_SHOP])
 
 static func free_flip() -> DealClause:
-	return _bonus(FREE_FLIP, "Freies Blättern", "Blättern 3× gratis.",
+	return _bonus(FREE_FLIP, "Freier Nachschub", "Nachschub 3× gratis.",
 		Scope.ROUND, Tier.ONE, [TAG_SHOP])
 
 static func buyback() -> DealClause:
@@ -403,7 +403,7 @@ static func soulless() -> DealClause:
 		Scope.ROUND, Tier.ONE, [TAG_SHOP])
 
 static func flip_surcharge() -> DealClause:
-	return _malus(FLIP_SURCHARGE, "Blätter-Aufschlag", "Blättern kostet doppelt.",
+	return _malus(FLIP_SURCHARGE, "Nachschub-Aufschlag", "Nachschub kostet doppelt.",
 		Scope.ROUND, Tier.ONE, [TAG_SHOP])
 
 static func quota_surcharge() -> DealClause:
@@ -679,7 +679,7 @@ static func text_for(clause_id: String, bonus_factor: int = 1) -> String:
 		SPECIAL_DELIVERY:
 			return "Glück +20 diese Runde."
 		FREE_FLIP:
-			return "Blättern 6× gratis."
+			return "Nachschub 6× gratis."
 		REGULAR_CUSTOMER:
 			return "Laden −28 % bis zum Boss."
 		BACK_ROOM_CONTACT:

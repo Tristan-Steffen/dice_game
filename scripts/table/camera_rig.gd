@@ -7,7 +7,7 @@ extends Camera3D
 ## Das leichte Maus-Rundschauen läuft überall außer an den drei Stationen, deren
 ## Fenster das Bild füllt (Hub, Werkstatt, Titel) - dort verschöbe es nur.
 
-enum Mode { OVERVIEW, PIT, POOL, COMBOS, CHARMS, HUB, SIDE_BETS, SCORE, CHIPS, WORKSHOP, SECRET_SHOP, TITLE, BANK, LABOR, JUKEBOX }
+enum Mode { OVERVIEW, PIT, POOL, COMBOS, CHARMS, HUB, SIDE_BETS, SCORE, CHIPS, WORKSHOP, SHOP, TITLE, BANK, JUKEBOX }
 
 signal mode_changed(new_mode: Mode)
 
@@ -36,8 +36,8 @@ const PIT_ZOOM_DISTANCE_BONUS := 6.0
 ## Der Chip-Haufen ist klein - deutlich näher heranfahren als an die Fenster.
 const CHIPS_ZOOM_DISTANCE_CUT := 8.0
 
-## Der Schwarzmarkt ist seit 2026-11-26 ein Bauteil: die Station rahmt seinen Grundriß.
-const SECRET_SHOP_MARGIN := 1.04
+## Die THEKE (Laden samt Schwarzmarkt) ist ein Bauteil: die Station rahmt ihren Grundriß.
+const SHOP_MARGIN := 1.04
 
 ## Untergrenze der weiten Werkbank-Sicht. Sie ist seit der WELLE X eine reine
 ## SICHERUNG, kein Maß: der Streifen ist zu EINER flachen Zeile geworden und paßt
@@ -96,17 +96,14 @@ var hub_target := Vector3(-24, 0, 0)
 var hub_half := Vector2(14.25, 15.0)
 var side_bets_target := Vector3(0, 0, 24)
 var score_target := Vector3(-4, 0, 0)
-var secret_shop_target := Vector3(-24, 0, -12)
+var shop_target := Vector3(-24, 0, -12)
 var chips_target := Vector3(0, 1.5, 10)
 var chips_half := Vector2.ZERO
 ## Die BANK des Hauses im linken Band: die Station rahmt ihre BIBLIOTHEK (Würfel, Schirm, Module).
 var bank_target := Vector3(-7, 0, -60)
 var bank_half := Vector2.ZERO
 const BANK_MARGIN := 1.04
-var secret_shop_half := Vector2.ZERO
-## Das LABOR unter dem Schwarzmarkt: gerahmt wie er.
-var labor_target := Vector3(-24, 0, -2)
-var labor_half := Vector2.ZERO
+var shop_half := Vector2.ZERO
 ## Die JUKEBOX in der Ecke oben rechts: die Station rahmt Bühne und Tasten.
 var jukebox_target := Vector3(20, 0, 70)
 var jukebox_half := Vector2.ZERO
@@ -338,8 +335,7 @@ func felt_pick_live(station: int) -> bool:
 ## gefallen (Spieler: es erschwert das Arbeiten) - Nahsicht und Werkstück-Sicht
 ## bleiben WORKSHOP und stehen damit mit still. WASD bleibt: das ist Absicht.
 func _tilt_frozen_mode() -> bool:
-	return mode == Mode.HUB or mode == Mode.TITLE or mode == Mode.WORKSHOP \
-		or mode == Mode.SECRET_SHOP or mode == Mode.LABOR
+	return mode in [Mode.HUB, Mode.TITLE, Mode.WORKSHOP, Mode.SHOP]
 
 func _process(delta: float) -> void:
 	if is_animating or tilt_locked or _tilt_frozen_mode():
@@ -444,14 +440,9 @@ func configure_score_target(target: Vector3) -> void:
 	score_target = target
 
 ## half = halbe Ausmaße des Bauteils (Welt-Z, Welt-X); ZERO läßt den festen Abstand stehen.
-func configure_secret_shop_target(target: Vector3, half := Vector2.ZERO) -> void:
-	secret_shop_target = target
-	secret_shop_half = half
-
-## half = halbe Ausmaße des Labors (Welt-Z, Welt-X); ZERO läßt den festen Abstand stehen.
-func configure_labor_target(target: Vector3, half := Vector2.ZERO) -> void:
-	labor_target = target
-	labor_half = half
+func configure_shop_target(target: Vector3, half := Vector2.ZERO) -> void:
+	shop_target = target
+	shop_half = half
 
 ## half = halbe Ausmaße der Jukebox-Bühne (Welt-Z, Welt-X); eye = eigene Lage der Station
 ## (sie blickt die Jukebox GERADE an, nicht in der steilen Draufsicht der übrigen).
@@ -642,14 +633,12 @@ func station_target(target_mode: Mode) -> Vector3:
 			return side_bets_target
 		Mode.SCORE:
 			return score_target
-		Mode.SECRET_SHOP:
-			return secret_shop_target
+		Mode.SHOP:
+			return shop_target
 		Mode.CHIPS:
 			return chips_target
 		Mode.BANK:
 			return bank_target
-		Mode.LABOR:
-			return labor_target
 		Mode.JUKEBOX:
 			return jukebox_target
 		Mode.WORKSHOP:
@@ -675,10 +664,8 @@ func zoom_to(target_mode: Mode, duration := ZOOM_DURATION,
 			distance = maxf(distance, tilted_fit_distance(chips_half, CHIPS_MARGIN))
 	if target_mode == Mode.BANK and bank_half != Vector2.ZERO:
 		distance = tilted_fit_distance(bank_half, BANK_MARGIN)
-	if target_mode == Mode.SECRET_SHOP and secret_shop_half != Vector2.ZERO:
-		distance = tilted_fit_distance(secret_shop_half, SECRET_SHOP_MARGIN)
-	if target_mode == Mode.LABOR and labor_half != Vector2.ZERO:
-		distance = tilted_fit_distance(labor_half, SECRET_SHOP_MARGIN)
+	if target_mode == Mode.SHOP and shop_half != Vector2.ZERO:
+		distance = tilted_fit_distance(shop_half, SHOP_MARGIN)
 	if target_mode == Mode.JUKEBOX and jukebox_half != Vector2.ZERO:
 		distance = tilted_fit_distance(jukebox_half, JUKEBOX_MARGIN)
 	if target_mode == Mode.COMBOS and combos_half != Vector2.ZERO:

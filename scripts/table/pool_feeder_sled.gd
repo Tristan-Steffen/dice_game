@@ -10,7 +10,7 @@ extends Node3D
 ## der letzten Zeile ebenso viele LEERE Lamellen. Kind des Pool-Trays: er sinkt, rückt vor und
 ## steigt mit ihm. Ursprung = Tray-Ursprung, x Bild-oben, z Bild-rechts, y = 0 die Fläche.
 
-enum { LEER, DA, NAECHSTER, GEWAEHLT, ERSATZ, LABOR }
+enum { LEER, DA, NAECHSTER, GEWAEHLT, ERSATZ }
 
 ## Die Kontakte schnappen sichtbar zu oder auf (nie beim harten Setzen).
 signal latch_moved(seat_index: int, shut: bool)
@@ -457,7 +457,7 @@ func bed_color(state: int) -> Color:
 	return BED_DARK if state == LEER else state_color(state) * BED_GLOW
 
 ## Die reine Zustands-Rechnung, ohne scene_root. shown: je Sitz, ob er einen Würfel zeigt;
-## marks: Sitz -> GEWAEHLT/ERSATZ/LABOR; live: die Runde läuft (der Vorrat ist Träger);
+## marks: Sitz -> GEWAEHLT/ERSATZ; live: die Runde läuft (der Vorrat ist Träger);
 ## shift: die gefahrenen Träger-Reihen. Rückgabe: seats (je Sitz), count, next_seat,
 ## next_row (die Reihe der Fassung, also um shift versetzt), next_col, lamps (je Reihe der
 ## Fassung: NAECHSTER, DA oder LEER), cells (je Reihe der Fassung und Spalte der Sitz-Zustand),
@@ -529,7 +529,7 @@ func _build_materials() -> void:
 		"epoxy": _mat.get("epoxy", StationParts.lit(EPOXY)),
 		"gold": _mat.get("gold", StationParts.steel(GOLD, 0.3)),
 	}
-	for state in [LEER, DA, NAECHSTER, GEWAEHLT, ERSATZ, LABOR]:
+	for state in [LEER, DA, NAECHSTER, GEWAEHLT, ERSATZ]:
 		_mat[state] = StationParts.lit(state_color(state))
 		_mat["bed%d" % state] = StationParts.lit(bed_color(state))
 		_mat["edge%d" % state] = StationParts.lit(edge_color(state))

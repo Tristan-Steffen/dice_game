@@ -42,8 +42,8 @@ const MAGAZIN := "magazin"
 const PRESSE := "presse"
 const PRAEGENETZ := "praegenetz"
 const SERIE := "serie"
-const VERDICHTUNG := "verdichtung"
 const SCHWARZMARKT := "schwarzmarkt"
+const LADEN := "laden"
 const STECKPLATZ := "steckplatz"
 const GLUECK := "glueck"
 const RAMPENLICHT := "rampenlicht"
@@ -55,7 +55,7 @@ const OPTION := "option"
 const CONCEPT_IDS: Array[String] = [KRIT, MULT, BASISPUNKTE, ENERGIE, AUSLOESUNG,
 	RUNE, GRAVUR, MATERIAL, VEREDELUNG, POINTER, ESSENZ, CHARM, KOMBINATION,
 	QUOTA, UEBERLADUNG, FUMBLE, STRESSTEST, VERTRAG, NEBENWETTE, MAGAZIN,
-	PRESSE, PRAEGENETZ, SERIE, VERDICHTUNG, SCHWARZMARKT, STECKPLATZ, GLUECK, RAMPENLICHT,
+	PRESSE, PRAEGENETZ, SERIE, SCHWARZMARKT, LADEN, STECKPLATZ, GLUECK, RAMPENLICHT,
 	KARTE, PAKET, OPTION]
 
 ## Oberflächenformen -> Eintrags-id, NUR für Formen abseits der Titel (Flexion,
@@ -81,11 +81,11 @@ const EXTRA_SURFACES := {
 	"Verträge": VERTRAG, "Klausel": VERTRAG, "Klauseln": VERTRAG,
 	"Nebenwetten": NEBENWETTE,
 	"Pressung": PRESSE, "Prägen": PRESSE,
-	"Verdichten": VERDICHTUNG, "verdichtet": VERDICHTUNG, "Karten-Presse": VERDICHTUNG,
 	"Prägenetz": PRAEGENETZ, "Prägenetze": PRAEGENETZ, "Prägenetzes": PRAEGENETZ,
 	"Serien": SERIE, "Serienschaltung": SERIE, "Serienlänge": SERIE,
 	"Operator": SERIE, "Operatoren": SERIE,
 	"Karten": KARTE, "Pakete": PAKET, "Option": OPTION, "Optionen": OPTION,
+	"Theke": LADEN, "Regal": LADEN, "Nachschub": LADEN,
 	"Steckplätze": STECKPLATZ, "Modul": STECKPLATZ, "Module": STECKPLATZ,
 	# Längste Form gewinnt: der Voll-Kompositum schlägt das nackte "Krit(s)".
 	"Tscherenkow-Krit": "essence:cherenkov", "Tscherenkow-Krits": "essence:cherenkov",
@@ -117,8 +117,8 @@ const SUMMARIES := {
 	PRESSE: "Prägt die gesteckte Serie auf einen gewählten Würfel.",
 	PRAEGENETZ: "Das Würfelnetz einer Karte: was sie auf jede Seite prägt.",
 	SERIE: "Die gesteckten Karten, seitenweise aufaddiert.",
-	VERDICHTUNG: "Die Karten-Presse des Labors presst mehrere Karten zu einer.",
-	SCHWARZMARKT: "Das Hinterzimmer: seltene Ware gegen ⚡.",
+	SCHWARZMARKT: "Unter der Theke: seltene Ware gegen ⚡.",
+	LADEN: "Die Theke am Tisch: oben das Regal gegen Geld, darunter der Schwarzmarkt gegen ⚡.",
 	STECKPLATZ: "Platz für ein Modul auf einem Kombinations-Chip.",
 	GLUECK: "Steigt je geschaffter Runde und hebt die Qualität im Laden.",
 	KARTE: "Eine Data-Card mit Prägenetz, die die Presse auf einen Würfel prägt.",
@@ -326,11 +326,11 @@ static func _build_concepts() -> void:
 	_add(SERIE, "Serie",
 		"Die Schaltung der Werkstatt: bis zu mehrere Kassetten stecken nebeneinander, und ihre Prägenetze werden seitenweise von links nach rechts aufaddiert. Der Verdoppler verdoppelt die ganze Seite samt den Augen des Würfels (10, +2, ×2 = 24), Spiegel und Sammler bewegen nur die aufgelaufene Summe - die Reihenfolge ist darum die Entscheidung. Das Raster rundet jede Seite auf die nächste Zahl mit seiner Endziffer, die Blaupause wiederholt die Karte vor ihr, und das Prisma breitet das Material seiner Seite auf alle vier Nachbarseiten aus. Die Reihe hat SECHS Slots, und das Prägen zündet schon mit einer Karte.",
 		CAT_BEGRIFFE)
-	_add(VERDICHTUNG, "Verdichtung",
-		"Die KARTEN-PRESSE des Labors presst 2 bis 6 Karten zu EINER dichteren; die eingelegten Karten sind verbraucht. Die Zahlen einer Seite ADDIEREN sich dabei (+5 und +4 werden +9). Material und Rune dürfen zusammen auf einer Seite liegen; ein zweites Material verdrängt das erste. Operatoren, Pointer und Katalysatoren lassen sich nicht verdichten, und eine verdichtete Karte nicht noch einmal.",
-		CAT_BEGRIFFE)
 	_add(SCHWARZMARKT, "Schwarzmarkt",
-		"Das Hinterzimmer des Casinos, offen ab Runde 1. Drei Schubfächer - legendärer Charm, Sonderbestand, Wildcard - bezahlt in Energie statt Geld. Jedes Fach würfelt für 1 Energie neu, auch ein verkauftes. Geheime Essenzen gibt es nur hier.",
+		"Unter der Theke, offen ab Runde 1 und auch während der Runde. Drei Schubfächer - legendärer Charm, Sonderbestand, Wildcard - bezahlt in Energie statt Geld. Jedes Fach würfelt für 1 Energie neu, auch ein verkauftes; verkaufte Fächer füllt der Händler nach jeder geschafften Boss-Runde gratis auf. Geheime Essenzen gibt es nur hier.",
+		CAT_BEGRIFFE)
+	_add(LADEN, "Laden",
+		"Die Theke steht fest am Tisch. Oben das Regal gegen Geld: drei Charms und vier Pakete auf festen Bahnen - zwei Karten, Würfel, Module. Nach dem Kassieren öffnen die Rolltore, und sie schließen erst mit der Unterschrift des nächsten Deals. Nachschub füllt das Regal neu (ab $2, jedes Mal $1 mehr), Sperre hält das Sortiment für die nächste Runde, Fertig beginnt die Runde. Darunter liegt der Schwarzmarkt.",
 		CAT_BEGRIFFE)
 	_add(GLUECK, "Glück",
 		"Der Gradmesser des Laufs: jede geschaffte Runde bringt +1 Glück, Glücks-Klauseln in den Verträgen mehr oder weniger. Je 3 Glück steigt die Fortschrittsstufe - sie hebt die Seltenheit im Laden, die Wetten und die Würfel-Angebote. Dazu wächst der goldene Glückswürfel: bei Glück 1, 3, 6, 10 … bekommt eine zufällige Seite ein Auge mehr (höchstens 6), und sinkt das Glück, geht das zuletzt gewonnene wieder.",

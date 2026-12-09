@@ -29,7 +29,7 @@ const DOUBLED := {
 	DealClause.CONNOISSEUR_EYE: "Laden: 2 legendäre Charms.",
 	DealClause.MATH_WEEK: "Glück +12 diese Runde.",
 	DealClause.SPECIAL_DELIVERY: "Glück +20 diese Runde.",
-	DealClause.FREE_FLIP: "Blättern 6× gratis.",
+	DealClause.FREE_FLIP: "Nachschub 6× gratis.",
 	DealClause.REGULAR_CUSTOMER: "Laden −28 % bis zum Boss.",
 	DealClause.BACK_ROOM_CONTACT: "Schwarzmarkt: −2 ⚡ je Ware.",
 	DealClause.BIG_STORAGE: "+10 ⚡ Platz.",

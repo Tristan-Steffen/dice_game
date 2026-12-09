@@ -5,7 +5,7 @@ extends Node3D
 ## um jede Netz-Zelle der Rahmen eines CHIPS mit Beinchen (die Zelle selbst bleibt das Bild
 ## der Anzeige). Halter und Zellen meldet das Fenster (WorkshopView.storage_cells_px,
 ## storage_chips_px); seat() und seat_chips() sind die EINEN Schreiber. Der Knoten bleibt im
-## Ursprung - die Hebebühne der Zone fährt ihn als Ganzes.
+## Ursprung.
 
 ## Rohr-Durchmesser als Anteil der Halterbreite, Längen als Anteile der Halterlänge.
 const TUBE_SHARE := 0.86

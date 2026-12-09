@@ -1,13 +1,13 @@
 class_name SecretShopInfoView
 extends Control
-## Das INFO-DISPLAY auf dem Dach des Schwarzmarkts: der frühere INFO-FUSS in einem eigenen
-## SubViewport (scene_root reicht ihn dem Körper). In Ruhe steht allein „SCHWARZMARKT“, beim
-## Hover Titel und Wirkung der Ware. Ein Würfel spricht wie in der Werkstatt: die
+## Das INFO-DISPLAY auf dem schrägen Schirm der Theke, in einem eigenen SubViewport
+## (scene_root reicht ihn dem Körper). Es spricht für JEDE Ware - Regal wie Schubfach: in
+## Ruhe Titel und Zeile (show_idle), beim Hover Titel, Preis und Wirkung. Ein Würfel spricht wie in der Werkstatt: die
 ## Würfel-Auskunft (DieCardView) neben seinem Netz, und eine überfahrene Seite des Netzes
 ## tauscht sie gegen die Seiten-Auskunft (FaceCardView). Lexikon-Wörter trägt es nicht (OFFEN).
 
 ## Die Pixelgröße des Viewports: dasselbe Verhältnis wie das Display am Körper.
-const PIXELS := Vector2i(1600, 254)
+const PIXELS := Vector2i(1600, 304)
 const PAD := 10.0
 const TITLE_PX := 64
 const BODY_STEPS := [56, 50, 44, 38, 32, 26]
@@ -27,6 +27,8 @@ var _idle: Label
 var _idle_sub: Label
 const IDLE_SUB := "Zeiger auf ein Fach"
 var _hint: Label
+var _price: Label
+var _idle_key := ""
 var _die_card: DieCardView
 var _face_card: FaceCardView
 var _net_host: Control
@@ -57,6 +59,10 @@ func _init() -> void:
 	_body.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	_hint = _label(HINT_PX, HINT_COLOR)
 	_hint.text = HINT
+	_price = _label(TITLE_PX, CasinoStyle.MONEY)
+	_price.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_price.position = Vector2(PAD, PAD * 0.5)
+	_price.size = Vector2(size.x - PAD * 2.0, TITLE_PX * 1.3)
 	_die_card = DieCardView.new()
 	add_child(_die_card)
 	_face_card = FaceCardView.new()
@@ -87,8 +93,8 @@ func show_info(data: Dictionary, face := -1) -> void:
 	var net: DieDefinition = data.get("net")
 	if net == null or face < 0:
 		face = -1
-	var key := "%s|%s|%d|%d" % [String(data.get("title", "")), String(data.get("body", "")),
-		net.get_instance_id() if net != null else 0, face]
+	var key := "%s|%s|%s|%d|%d" % [String(data.get("title", "")), String(data.get("body", "")),
+		String(data.get("price", "")), net.get_instance_id() if net != null else 0, face]
 	if key == _key:
 		return
 	_key = key
@@ -104,6 +110,10 @@ func show_info(data: Dictionary, face := -1) -> void:
 		_face_card.visible = false
 		_face_card.show_face(null, -1)
 		_hint.visible = false
+	_price.text = String(data.get("price", ""))
+	_price.add_theme_color_override("font_color", data.get("price_color", CasinoStyle.MONEY))
+	_price.size = Vector2(width, TITLE_PX * 1.3)
+	_price.visible = _price.text != ""
 	_title.text = String(data.get("title", ""))
 	_title.position = Vector2(PAD, PAD * 0.5)
 	_title.size = Vector2(width, TITLE_PX * 1.3)
@@ -165,13 +175,29 @@ static func body_px(text: String, room: Vector2) -> int:
 			return px
 	return BODY_STEPS[BODY_STEPS.size() - 1]
 
-## Ruhe: dunkel bis auf „SCHWARZMARKT“.
+## Die Ruhe-Zeilen (Titel groß, darunter eine Zeile); gezeigt, sobald nichts überfahren ist.
+func show_idle(title: String, sub: String) -> void:
+	var key := title + "|" + sub
+	if key == _idle_key:
+		return
+	_idle_key = key
+	_idle.text = title
+	_idle_sub.text = sub
+	_idle_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var px := body_px(sub, _idle_sub.size) if sub.length() > 40 else HINT_PX + 4
+	_idle_sub.add_theme_font_size_override("font_size", px)
+
+func idle_text() -> String:
+	return _idle.text + " " + _idle_sub.text
+
+## Ruhe: dunkel bis auf die Ruhe-Zeilen.
 func clear() -> void:
 	if _key == "":
 		return
 	_key = ""
 	_idle.visible = true
 	_idle_sub.visible = true
+	_price.visible = false
 	_title.visible = false
 	_body.visible = false
 	_hint.visible = false

@@ -63,8 +63,7 @@ func _process(_delta: float) -> bool:
 			phase = 1
 			wait = 0
 		1:
-			if pcv.mode() == PackChoiceView.MODE_DICE and pcv.visible \
-					and not bool(game.call("_zone_riding")) and wait > 120:
+			if pcv.mode() == PackChoiceView.MODE_DICE and pcv.visible and wait > 120:
 				pcv.skip_to_pick()
 				game.set("_pool_pin", run.owned_pool[2])
 				phase = 2

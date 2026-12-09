@@ -3,8 +3,6 @@ extends GutTest
 ## den drei Plätzen des Chips, der Weg aus pending_parts in einen Platz, Tausch und
 ## Umstecken nur im Bearbeitungs-Fenster, die Ware des Schwarzmarkts und das Feld.
 
-const ShopPanelScene := preload("res://scenes/shop_panel.tscn")
-
 var run: GameRun
 
 func before_each() -> void:
@@ -31,10 +29,7 @@ func _real_chip(key: String) -> ComboChipView:
 	return chip
 
 func _sync(chip: ComboChipView) -> void:
-	var dimmed: Array = []
-	for part in run.parts_of(chip.combo_key):
-		dimmed.append(run.is_part_disabled(part))
-	chip.set_sockets(run.parts_of(chip.combo_key), dimmed)
+	chip.set_sockets(run.parts_of(chip.combo_key))
 
 func _fill_every_socket() -> void:
 	for key: String in DiceScoring.HAND_PRIORITY:
@@ -44,22 +39,14 @@ func _fill_every_socket() -> void:
 
 # --- Der Laden ------------------------------------------------------------------
 
-func _shop() -> ShopController:
-	var shop: ShopController = ShopPanelScene.instantiate()
-	add_child_autofree(shop)
-	shop.run = run
-	shop.open()
-	return shop
-
-## Ein Modul-Paket liegt auf der Paket-Fläche wie jede andere Art.
+## Ein Modul-Paket liegt in seiner festen Bahn des Regals.
 func test_the_shop_can_lay_out_a_module_pack() -> void:
-	var shop := _shop()
 	var seen := false
-	for i in 40:
-		for pack in shop._build_spread().packs:
+	for i in 20:
+		for pack in ShopStock.roll(run).packs:
 			if pack is ModulePack:
 				seen = true
-	assert_true(seen, "die Fläche würfelt auch Modul-Pakete")
+	assert_true(seen, "die Modul-Bahn trägt Modul-Pakete")
 
 func test_the_module_has_one_size_everywhere() -> void:
 	assert_eq(ComboPartBody.SIDE, ComboPartBody.HULL.x, "die lange Kante des Pins")
@@ -97,19 +84,6 @@ func test_the_three_places_lie_at_the_right_edge() -> void:
 	assert_lt(chip.row_z(0) - ComboPartBody.HULL.y * 0.5 - chip._z_shift, 0.0, "oben")
 	assert_gt(chip.row_z(0) - ComboPartBody.HULL.y * 0.5,
 		chip._z_shift - ComboChipView.BODY_WIDTH * chip._s * 0.5, "und noch vor der Gehäusekante")
-
-func test_a_part_in_the_labor_dims() -> void:
-	var key := _key()
-	var chip := _chip(key)
-	run.stash_part(ComboPart.resistor())
-	run.install_pending_part(key, 0)
-	var job := Labor.new()
-	job.part = run.parts_of(key)[0]
-	run.labor_job = job
-	_sync(chip)
-	assert_true(chip.socket_dimmed(0), "stillgelegt liest stumpf")
-	assert_true(chip.pin_body(0).dimmed())
-	assert_false(chip.socket_dimmed(1))
 
 func test_a_plugged_module_is_its_pin() -> void:
 	var key := _key()

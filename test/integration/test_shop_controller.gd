@@ -1,16 +1,10 @@
 extends GutTest
-## Tier-2-Integrationstests des Shops (ShopController auf shop_panel.tscn).
-## Der Shop wird als eigene Szene instanziiert und mit einem ECHTEN GameRun
-## verdrahtet (seit der GameRun-Extraktion braucht es kein Spiel-Double mehr,
-## das die Kauflogik nachbauen müsste) - die Tests prüfen die Wirkung jedes
-## Kaufs direkt am Run-Zustand (Geld, Pool, Charms) bzw. an seinen Signalen.
+## Das REGAL der Theke (ShopController) mit einem ECHTEN GameRun: es malt nichts, meldet
+## Wannen, Schilder und Tasten und bucht jeden Kauf über GameRun.
 
-const ShopPanelScene := preload("res://scenes/shop_panel.tscn")
-
-var shop
+var shop: ShopController
 var run: GameRun
 
-## Glück der gewünschten Fortschrittsstufe.
 static func _luck_of(tier: int) -> int:
 	return (tier - 1) * GameRun.LUCK_PER_TIER
 
@@ -18,29 +12,71 @@ func before_each() -> void:
 	run = GameRun.new_run()
 	run.money = 100
 	run.luck = _luck_of(7)
-	shop = ShopPanelScene.instantiate()
-	add_child_autofree(shop)  # löst _ready aus (baut Würfel-Angebot, verbindet Signale)
+	shop = ShopController.new()
+	add_child_autofree(shop)
+	shop.size = SecretShopView.UNITS * 37.5
 	shop.run = run
+	shop.refresh()
 	shop.open()
 
-## Anzahl Pool-Würfel, die KEIN Standardwürfel ("normal") sind - also eingesetzte
-## Spezialwürfel (jede Vorlage vergibt nicht-"normale" style_ids, siehe DiceOffer).
-func _count_special() -> int:
-	var count := 0
-	for def in run.owned_pool:
-		if def.style_id != "normal":
-			count += 1
-	return count
+## Stellt die Paket-Plätze fest - das echte Angebot ist zufällig.
+func _force_packs(list: Array) -> void:
+	var typed: Array[Resource] = []
+	typed.assign(list)
+	shop.spread.packs = typed
+	var prices: Array[int] = []
+	for pack in typed:
+		prices.append(ShopStock.pack_price(run, pack))
+	shop.spread.pack_prices = prices
+	var bought: Array[bool] = []
+	bought.resize(typed.size())
+	bought.fill(false)
+	shop.spread.pack_bought = bought
+	shop._show()
+
+func _force_charm_options(charms: Array) -> void:
+	var typed: Array[Charm] = []
+	typed.assign(charms)
+	shop.spread.charm_options = typed
+	var bought: Array[bool] = []
+	bought.resize(typed.size())
+	bought.fill(false)
+	shop.spread.charm_bought = bought
+	shop._show()
+
+## Karten, Karten, Würfel, Module - die festen Bahnen.
+func _mixed() -> Array:
+	return [CardPack.make(CardPack.SORT_NUMBER, CardPack.SIZE_SMALL),
+		CardPack.make(CardPack.SORT_MATERIAL, CardPack.SIZE_SMALL),
+		DicePack.make(DicePack.SORT_SOUL, 3),
+		ModulePack.make(CardPack.SIZE_SMALL, ModulePack.GRADE_COMMON)]
+
+func _sign(ids: Array) -> void:
+	var typed: Array[String] = []
+	typed.assign(ids)
+	run.sign_clauses(typed)
+	shop.spread = null
+	shop.open()
 
 # --- Angebot ------------------------------------------------------------------
 
-func test_open_shows_panel_and_offers_up_to_three_charms():
-	assert_true(shop.visible)
-	assert_gt(shop.charm_options.size(), 0, "mindestens ein Charm im Angebot")
-	assert_true(shop.charm_options.size() <= run.shop_charm_slots(), "höchstens so viele wie die Stufe erlaubt")
+func test_the_shelf_carries_three_charms_and_four_lanes() -> void:
+	for tier in [1, 7, GameRun.TIER_MAX]:
+		run.luck = _luck_of(tier)
+		shop.open()
+		assert_eq(shop.charm_options.size(), 3, "Stufe %d: drei Charms" % tier)
+		assert_eq(shop.packs.size(), GameRun.SHOP_PACK_PLACES, "Stufe %d: vier Pakete" % tier)
+		assert_eq(shop.place_count(), 4)
+		for seat in shop.packs.size():
+			var pack: Resource = shop.packs[seat]
+			if pack is Pack:
+				assert_eq(GameRun.shop_pack_kind_for(seat), GameRun.LANE_CARDS,
+					"die Sonder-Karte nur in einer Karten-Bahn")
+			else:
+				assert_eq(GameRun.pack_kind_of(pack), GameRun.shop_pack_kind_for(seat),
+					"Platz %d trägt seine Bahn" % seat)
 
-func test_owned_charms_never_appear_again():
-	# Besitz SPERRT: was im Dock steht, liegt nicht wieder aus.
+func test_owned_charms_never_appear_again() -> void:
 	run.owned_charms.append(Charm.rabbits_foot())
 	for i in 10:
 		shop.open()
@@ -48,75 +84,28 @@ func test_owned_charms_never_appear_again():
 		for option in shop.charm_options:
 			assert_ne(option.id, Charm.RABBITS_FOOT, "besessener Charm liegt wieder aus")
 
+func test_an_all_owned_pool_falls_back_instead_of_leaving_slots_empty() -> void:
+	for charm in Charm.all():
+		run.owned_charms.append(charm)
+	shop.open()
+	assert_gt(shop.charm_options.size(), 0, "kein leerer Platz")
+	var seen := {}
+	for option in shop.charm_options:
+		assert_false(seen.has(option.id), "Archetyp '%s' liegt doppelt aus" % option.id)
+		seen[option.id] = true
 
-## Die Paket-Fläche: sechs Plätze, jede Art auf jedem Platz.
-func test_the_pack_area_carries_six_places_on_every_tier():
-	for tier in [1, 7, GameRun.TIER_MAX]:
-		run.luck = _luck_of(tier)
-		shop.spreads.clear()
-		shop.open()
-		assert_eq(shop.charm_options.size(), 3, "Stufe %d: drei Charms" % tier)
-		assert_eq(shop.packs.size(), GameRun.SHOP_PACK_PLACES, "Stufe %d: sechs Pakete" % tier)
-		assert_eq(shop.pack_prices.size(), shop.packs.size(), "je Platz ein Preis")
-		assert_eq(shop.place_count(), 6)
-		for pack in shop.packs:
-			assert_true(pack is CardPack or pack is DicePack or pack is ModulePack or pack is Pack,
-				"jeder Platz trägt ein Paket")
-
-## Jeder Platz würfelt seine Art unabhängig, im Mittel 3 : 2 : 1.
-func test_every_place_rolls_its_kind_three_two_one():
-	assert_eq(GameRun.shop_pack_kind_for(0.0), GameRun.LANE_CARDS)
-	assert_eq(GameRun.shop_pack_kind_for(0.49), GameRun.LANE_CARDS)
-	assert_eq(GameRun.shop_pack_kind_for(0.51), GameRun.LANE_DICE)
-	assert_eq(GameRun.shop_pack_kind_for(0.82), GameRun.LANE_DICE)
-	assert_eq(GameRun.shop_pack_kind_for(0.84), GameRun.LANE_MODULES)
-	assert_eq(GameRun.shop_pack_kind_for(0.999), GameRun.LANE_MODULES)
-	run.luck = _luck_of(1)
-	var counts := {GameRun.LANE_CARDS: 0, GameRun.LANE_DICE: 0, GameRun.LANE_MODULES: 0}
-	for i in 100:
-		var spread = shop._build_spread()
-		for pack in spread.packs:
-			counts[GameRun.pack_kind_of(pack)] += 1
-	var total := 600.0
-	assert_almost_eq(counts[GameRun.LANE_CARDS] / total, 0.5, 0.08, "Karten ~1/2")
-	assert_almost_eq(counts[GameRun.LANE_DICE] / total, 1.0 / 3.0, 0.08, "Würfel ~1/3")
-	assert_almost_eq(counts[GameRun.LANE_MODULES] / total, 1.0 / 6.0, 0.06, "Module ~1/6")
+func test_tier_six_spread_contains_a_non_common_charm() -> void:
+	run.luck = _luck_of(6)
+	shop.open()
+	var has_premium := false
+	for charm in shop.charm_options:
+		if charm.rarity != Charm.RARITY_COMMON:
+			has_premium = true
+	assert_true(has_premium, "Stufe 6 garantiert einen besseren Charm")
 
 # --- Paketkauf ----------------------------------------------------------------
-# Ein gekauftes Paket wandert ins LAGER; erst das Öffnen würfelt Optionen und Wahlen.
 
-## Stellt die Paket-Plätze der aktuellen Seite fest - das echte Angebot ist zufällig.
-func _force_packs(list: Array) -> void:
-	var spread = shop.spreads[shop.current_spread_index]
-	var typed: Array[Resource] = []
-	typed.assign(list)
-	spread.packs = typed
-	var prices: Array[int] = []
-	for pack in typed:
-		prices.append(shop._price_of(pack))
-	spread.pack_prices = prices
-	var bought: Array[bool] = []
-	bought.resize(typed.size())
-	bought.fill(false)
-	spread.pack_bought = bought
-	shop._show_spread()
-
-## Karten, Karten, Würfel, Würfel, Modul, Karten - jede Art auf zwei Reihen.
-func _mixed() -> Array:
-	return [CardPack.make(CardPack.SORT_NUMBER, CardPack.SIZE_SMALL),
-		CardPack.make(CardPack.SORT_MATERIAL, CardPack.SIZE_SMALL),
-		DicePack.make(DicePack.SORT_NORMAL, 2),
-		DicePack.make(DicePack.SORT_SOUL, 3),
-		ModulePack.make(CardPack.SIZE_SMALL, ModulePack.GRADE_COMMON),
-		CardPack.make(CardPack.SORT_RUNE, CardPack.SIZE_SMALL)]
-
-## Die Auswahl des zuletzt gekauften Pakets (gekauft ist geöffnet).
-func _open_last(dice: bool) -> PackChoice:
-	var choice: PackChoice = run.pending_pack_choices.back()
-	assert_eq(choice.is_dice(), dice)
-	return choice
-
-func test_buying_a_card_pack_opens_it():
+func test_buying_a_card_pack_opens_it() -> void:
 	_force_packs(_mixed())
 	var pack: CardPack = shop.packs[0]
 	var seats: Array = []
@@ -127,94 +116,61 @@ func test_buying_a_card_pack_opens_it():
 	var choice := run.current_pack_choice()
 	assert_not_null(choice, "gekauft ist geöffnet")
 	assert_eq(choice.option_count(), CardPack.option_count(pack.size))
-	run.confirm_pack_choice(choice, [0])
-	assert_eq(run.owned_packs.size(), 1, "bestätigt liegt die Karte da")
 
-## Jede Art geht über DENSELBEN Kaufweg: Karten und Würfel öffnen, Module warten im Einbau.
-func test_every_kind_buys_through_the_one_path():
+func test_every_lane_buys_through_the_one_path() -> void:
 	run.money = 500
 	_force_packs(_mixed())
 	var seats: Array = []
 	shop.shop_pack_purchased.connect(func(seat: int) -> void: seats.append(seat))
-	for seat in 6:
+	for seat in 4:
 		shop.buy_pack(seat)
-	assert_eq(run.pending_pack_choices.size(), 5, "drei Karten- und zwei Würfel-Pakete")
+	assert_eq(run.pending_pack_choices.size(), 3, "zwei Karten- und ein Würfel-Paket")
 	assert_false(run.pending_parts.is_empty(), "das Modul-Paket legt seine Module hin")
-	assert_eq(seats, [0, 1, 2, 3, 4, 5], "EIN Signal für jede Art")
+	assert_eq(seats, [0, 1, 2, 3], "EIN Signal für jede Art")
 
-func test_pack_offer_is_single_use():
+func test_pack_offer_is_single_use() -> void:
 	_force_packs(_mixed())
 	shop.buy_pack(0)
 	var money_after: int = run.money
-	shop.buy_pack(0)  # zweiter Kauf desselben Angebots
+	shop.buy_pack(0)
 	assert_eq(run.money, money_after, "nur einmal abgezogen")
 	assert_true(shop.pack_bought[0], "als gekauft vermerkt")
 
-## Ein Kauf läßt den Laden stehen: kein Abgang, kein closed, dieselbe Seite.
-func test_a_purchase_leaves_the_shop_untouched():
-	run.money = 500
-	_force_packs(_mixed())
-	var heard: Array = []
-	shop.closed.connect(func() -> void: heard.append(true))
-	var page: int = shop.current_spread_index
-	shop.buy_pack(0)
-	shop.buy_pack(2)
-	assert_eq(run.pending_pack_choices.size(), 2, "zwei Käufe hintereinander gehen")
-	assert_false(shop.leaving(), "der Laden tritt nicht ab")
-	assert_true(shop.visible)
-	assert_eq(heard.size(), 0)
-	assert_eq(shop.current_spread_index, page)
-	assert_eq(shop.vitrine_grade(), ShopController.GRADE_STAND,
-		"ein Kauf blättert nicht - die Seite bleibt liegen")
-
-## Jeder Platz nennt seinen Preis und läßt sich kaufen.
-func test_every_place_names_its_price_and_sells():
-	run.money = 5000
-	shop.size = Vector2(1068, 1125)
-	shop.open()
-	_force_packs(_mixed())
-	await wait_frames(2)
-	assert_eq(shop.place_sign(0)["price"], ShopController.price_text(shop.pack_prices[0]),
-		"das Schild nennt den Preis")
-	for seat in [0, 2, 4]:
-		shop.buy_pack(seat)
-		assert_true(shop.pack_bought[seat], "Platz %d verkauft" % seat)
-
-func test_cannot_buy_pack_without_funds():
+func test_cannot_buy_pack_without_funds() -> void:
 	_force_packs(_mixed())
 	run.money = 0
 	var denied: Array = []
 	shop.purchase_denied.connect(func() -> void: denied.append(true))
-	for seat in 6:
+	for seat in 4:
 		shop.buy_pack(seat)
 	assert_eq(run.money, 0, "kein Abzug bei zu wenig Geld")
 	assert_null(run.current_pack_choice(), "nichts geöffnet")
-	assert_true(run.pending_parts.is_empty(), "keine Module")
-	assert_eq(denied.size(), 6, "jeder Versuch klingt abgelehnt")
+	assert_eq(denied.size(), 4, "jeder Versuch klingt abgelehnt")
 
-func test_con_artist_cuff_discounts_the_dice_pack_price():
+func test_closed_gates_sell_nothing() -> void:
+	_force_packs(_mixed())
+	shop.set_selling(false)
+	shop.buy_pack(0)
+	shop.buy_charm(0)
+	assert_eq(run.money, 100, "während der Runde verkauft das Regal nichts")
+	assert_true(shop.place_sign(0)["closed"], "das Schild sagt es")
+	assert_true(shop.charm_sign(0)["closed"])
+	assert_true(shop.pack_buttons[0].disabled)
+	assert_true(shop.charm_buttons[0].disabled)
+
+func test_con_artist_cuff_discounts_the_dice_pack_price() -> void:
 	run.owned_charms.append(Charm.con_artist_cuff())
 	_force_packs(_mixed())
 	var dice_pack: DicePack = shop.packs[2]
-	var price: int = shop.pack_prices[2]
-	assert_eq(price, run.shop_price(CharmEffects.die_price(dice_pack.price, run.charm_ids())),
+	assert_eq(shop.pack_prices[2], run.shop_price(CharmEffects.die_price(dice_pack.price, run.charm_ids())),
 		"die Würfel-Rabatte greifen am Würfel-Paket")
-	shop.buy_pack(2)
-	assert_eq(run.money, 100 - price)
 
-func test_pack_price_is_raw_price_without_discount():
-	_force_packs(_mixed())
-	assert_eq(shop.pack_prices[0], shop.packs[0].price, "Karten-Pakete haben feste Preise")
-	assert_eq(shop.pack_prices[4], run.module_pack_shop_price(shop.packs[4]),
-		"das Modul-Paket seinen Ladenpreis")
-
-func test_bargain_hunter_discounts_every_card_pack():
+func test_bargain_hunter_discounts_every_card_pack() -> void:
 	run.owned_charms.append(Charm.bargain_hunter())
 	_force_packs(_mixed())
-	for seat in [0, 1, 5]:
+	for seat in [0, 1]:
 		var pack: CardPack = shop.packs[seat]
-		assert_eq(shop.pack_prices[seat], maxi(1, roundi(pack.price * 0.7)),
-			"%s: 30 %% guenstiger" % pack.sort)
+		assert_eq(shop.pack_prices[seat], maxi(1, roundi(pack.price * 0.7)))
 
 func test_the_module_pack_sells_even_without_a_free_socket() -> void:
 	_force_packs(_mixed())
@@ -222,473 +178,233 @@ func test_the_module_pack_sells_even_without_a_free_socket() -> void:
 		for slot in run.socket_count(key):
 			run.stash_part(ComboPart.resistor())
 			run.install_pending_part(key, slot)
-	assert_eq(run.free_socket_count(), 0)
-	shop.buy_pack(4)
-	assert_true(shop.pack_bought[4], "volle Steckplätze sperren das Paket nicht")
+	shop.buy_pack(3)
+	assert_true(shop.pack_bought[3], "volle Steckplätze sperren das Paket nicht")
 	assert_false(run.pending_parts.is_empty(), "die Module warten im EINBAU")
-	assert_null(run.current_pack_choice(), "ohne Auswahl")
+
+func test_the_special_card_goes_straight_to_the_magazine() -> void:
+	run.money = 999
+	var list := _mixed()
+	list[1] = Pack.catalyst(Pack.CATALYST_GROUND)
+	_force_packs(list)
+	shop.buy_pack(1)
+	assert_eq(run.owned_packs.size(), 1, "die Karte liegt im Magazin")
+	assert_eq(shop.pack_at(1).pack_uid, run.owned_packs[0].pack_uid)
+	assert_null(run.current_pack_choice(), "keine Auswahl - sie ist eine Einzelkarte")
+	assert_true(shop.pack_bought[1])
+
+func test_the_pack_button_is_a_real_buy_button() -> void:
+	_force_packs(_mixed())
+	shop.pack_buttons[2].pressed.emit()
+	assert_true(shop.pack_bought[2], "der Klick auf die Wanne kauft")
 
 # --- Charmkauf ----------------------------------------------------------------
 
-func test_buy_charm_grants_and_deducts():
-	var charm = shop.charm_options[0]
-	shop._on_charm_clicked(0)
-	assert_eq(run.money, 100 - charm.price, "der Preis seiner Seltenheit")
-	assert_eq(run.owned_charms.size(), 1)
-	# owned_charm_ids statt charm_ids: Totems lösen sich in charm_ids() zu
-	# ihren Nachbarn auf - der Test war sonst flaky, wenn ein Totem gezogen wurde.
+func test_buy_charm_grants_and_deducts() -> void:
+	var charm := shop.charm_options[0]
+	var price := ShopStock.charm_price(run, charm)
+	shop.buy_charm(0)
+	assert_eq(run.money, 100 - price)
 	assert_true(run.owned_charm_ids().has(charm.id))
+	assert_null(shop.charm_stock()[0], "verkauft liegt keine Diskette mehr")
+	assert_eq(shop.charm_tag_text(0), "gekauft")
 
-func test_an_all_owned_pool_falls_back_instead_of_leaving_slots_empty():
-	# Erschöpfter Topf: eine Dublette ist besser als ein leerer Platz. Innerhalb
-	# EINER Doppelseite bleibt jeder Archetyp trotzdem einmalig.
-	for charm in Charm.all():
-		run.owned_charms.append(charm)
-	shop.open()
-	assert_gt(shop.charm_options.size(), 0, "kein leerer Platz")
-	var seen := {}
-	for option in shop.charm_options:
-		assert_false(seen.has(option.id), "Archetyp '%s' liegt doppelt aus" % option.id)
-		seen[option.id] = true
-
-func test_owning_a_charm_does_not_lock_its_card():
-	# Besitz allein sperrt nichts - erst der VOLLE Dock tut das.
-	run.owned_charms.append(shop.charm_options[0])
-	shop.open()
-	for button in shop.charm_buttons:
-		assert_false(button.disabled, "Besitz sperrt den Kauf nicht")
-
-func test_a_full_dock_locks_every_charm_card():
-	# Harte Obergrenze, keine Warteschlange: bei sechs Charms ist kein Kauf mehr
-	# möglich, egal wie viel Geld liegt.
-	for i in GameRun.START_PROJECTORS:
-		run.owned_charms.append(Charm.rabbits_foot())
-	shop.open()
-	for button in shop.charm_buttons:
-		assert_true(button.disabled, "voller Dock sperrt jede Charm-Karte")
-	var money_before: int = run.money
-	shop._on_charm_clicked(0)
-	assert_eq(run.money, money_before, "kein Abzug am vollen Dock")
-	assert_eq(run.owned_charms.size(), GameRun.START_PROJECTORS)
-
-func test_selling_a_charm_re_enables_the_cards():
-	for i in GameRun.START_PROJECTORS:
-		run.owned_charms.append(Charm.rabbits_foot())
-	shop.open()
-	run.sell_charm(0)  # der Erlös meldet money_changed - die Karten frischen auf
-	for button in shop.charm_buttons:
-		assert_false(button.disabled, "ein freier Platz macht die Karten wieder kaufbar")
-
-## Preisschild einer Charm-Karte ("voll" / "gekauft" / "gratis" / "$n").
-func _charm_price_tags() -> Array[String]:
-	var tags: Array[String] = []
-	for button in shop.charm_buttons:
-		var tag := _first_tag_label(button)
-		if tag != "":
-			tags.append(tag)
-	return tags
-
-func _first_tag_label(node: Node) -> String:
-	for child in node.get_children():
-		if child is Label:
-			var text: String = (child as Label).text
-			if text == "voll" or text == "gekauft" or text == "gratis" or text.begins_with("$"):
-				return text
-		var nested := _first_tag_label(child)
-		if nested != "":
-			return nested
-	return ""
-
-func test_selling_a_charm_rebuilds_the_cards_and_the_click_works():
-	# Regression: die Karte backt den "voll"-Zustand ein (Schild + Hinweis) und
-	# bekam bei vollem Dock gar keinen pressed-Handler. Nach einem Verkauf muss
-	# beides wieder stimmen, nicht nur der disabled-Zustand.
-	run.money = 300
-	for i in GameRun.START_PROJECTORS:
-		run.owned_charms.append(Charm.rabbits_foot())
-	shop.open()
-	await wait_frames(2)
-	assert_true(_charm_price_tags().has("voll"), "voller Dock: das Schild sagt es")
-	run.sell_charm(0)
-	await wait_frames(2)
-	assert_false(_charm_price_tags().has("voll"), "nach dem Verkauf steht wieder ein Preis da")
-	var owned_before := run.owned_charms.size()
-	shop.charm_buttons[0].pressed.emit()  # der ECHTE Klickweg, nicht der Handler
-	assert_eq(run.owned_charms.size(), owned_before + 1, "der Klick kauft wirklich")
-
-func test_charm_cannot_be_bought_twice():
-	shop._on_charm_clicked(0)
-	var money_after_first: int = run.money
-	shop._on_charm_clicked(0)  # schon gekauft
-	assert_eq(run.money, money_after_first, "zweiter Klick zieht nichts weiter ab")
+func test_charm_cannot_be_bought_twice() -> void:
+	shop.buy_charm(0)
+	var money_after: int = run.money
+	shop.buy_charm(0)
+	assert_eq(run.money, money_after)
 	assert_eq(run.owned_charms.size(), 1)
 
-func test_charm_buttons_disabled_when_broke():
-	run.money = 5  # unter dem billigsten Charm ($6)
-	shop.open()  # neu bestücken mit wenig Geld
+func test_a_full_dock_locks_every_charm() -> void:
+	for i in run.charm_capacity():
+		run.owned_charms.append(Charm.rabbits_foot())
+	shop.open()
 	for button in shop.charm_buttons:
-		assert_true(button.disabled, "Charm bei zu wenig Geld nicht kaufbar")
+		assert_true(button.disabled, "voller Dock sperrt jede Charm-Wanne")
+	assert_eq(shop.charm_tag_text(0), "voll")
+	shop.buy_charm(0)
+	assert_eq(run.owned_charms.size(), run.charm_capacity())
 
-## Das Übertakten ist tot - die Auslage kennt seine Angebote nicht mehr.
-func test_the_shop_no_longer_sells_overclocks():
-	assert_false(shop.has_method("_on_overclock_buy_pressed"))
-	var spread = shop.spreads[shop.current_spread_index]
-	assert_false("overclock_offers" in spread, "auch die Auslage kennt sie nicht mehr")
+func test_selling_a_charm_re_enables_the_buttons() -> void:
+	for i in run.charm_capacity():
+		run.owned_charms.append(Charm.rabbits_foot())
+	shop.open()
+	run.sell_charm(0)
+	var any_free := false
+	for button in shop.charm_buttons:
+		any_free = any_free or not button.disabled
+	assert_true(any_free, "ein freier Platz macht die Wannen wieder kaufbar")
 
-func test_packs_persist_when_flipping_back():
-	var first_types: Array = []
-	for pack in shop.packs:
-		first_types.append(pack.display_name)
-	shop._on_page_next_pressed()  # neue Doppelseite (kostet Gebühr)
-	shop._on_page_back_pressed()
-	var back_types: Array = []
-	for pack in shop.packs:
-		back_types.append(pack.display_name)
-	assert_eq(back_types, first_types, "zurückgeblättert = dasselbe Sortiment")
-
-# --- Rabatt-Charms im Shop (Rabattmarke, Trickdieb-Manschette, Mengenrabatt) -----
-
-## Zwingt bestimmte Charms als Angebot auf die aktuelle Doppelseite (das echte
-## Angebot ist zufällig) - für Tests, die einen Shop-Charm IM Besuch kaufen.
-func _force_charm_options(charms: Array) -> void:
-	var spread = shop.spreads[shop.current_spread_index]
-	var typed: Array[Charm] = []
-	typed.assign(charms)
-	spread.charm_options = typed
-	var bought: Array[bool] = []
-	bought.resize(typed.size())
-	bought.fill(false)
-	spread.charm_bought = bought
-	shop._show_spread()
-
-func test_cash_discount_lowers_the_second_charm_in_the_same_visit():
-	# Rabattmarke kaufen ($8, ungewöhnlich), danach kostet der Hasenfuß ($6) sofort $4.
+func test_cash_discount_lowers_the_second_charm_in_the_same_visit() -> void:
 	_force_charm_options([Charm.cash_discount(), Charm.rabbits_foot()])
-	shop._on_charm_clicked(0)
+	shop.buy_charm(0)
 	assert_eq(run.money, 92, "die Rabattmarke selbst kostet den vollen Preis")
-	shop._on_charm_clicked(1)
+	shop.buy_charm(1)
 	assert_eq(run.money, 88, "der nächste Charm kostet im selben Besuch 40 % weniger")
-	assert_true(shop.charm_bought[0] and shop.charm_bought[1], "beide als gekauft vermerkt")
 
-func test_cash_discount_lowers_charm_price():
-	run.owned_charms.append(Charm.cash_discount())
-	shop.open()  # Seite mit Rabatt neu bestücken
+func test_the_purchase_is_announced_before_it_is_booked() -> void:
+	var owned_then: Array[int] = []
+	shop.charm_purchasing.connect(func(_index: int) -> void: owned_then.append(run.owned_charms.size()))
+	var before: int = run.owned_charms.size()
+	shop.buy_charm(0)
+	assert_eq(owned_then, [before], "die Diskette wird übergeben, BEVOR GameRun bucht")
+
+# --- NACHSCHUB ----------------------------------------------------------------
+
+func test_restock_replaces_the_shelf_with_a_rising_fee() -> void:
+	var old_packs := shop.packs
+	assert_true(shop.restock())
+	assert_eq(run.money, 98, "der erste Nachschub kostet $2")
+	assert_false(shop.packs == old_packs, "neue Ware")
+	assert_eq(shop.vitrine_grade(), ShopController.GRADE_RISE, "unter den Toren getauscht")
+	assert_true(shop.restock())
+	assert_eq(run.money, 95, "der zweite $3")
+
+func test_restock_refills_sold_places() -> void:
+	_force_packs(_mixed())
+	shop.buy_pack(0)
+	shop.restock()
+	assert_false(shop.pack_bought[0], "ein verkaufter Platz ist neu bestückt")
+
+func test_restock_needs_money_and_open_gates() -> void:
+	run.money = 1
+	assert_false(shop.restock(), "zu wenig Geld")
+	assert_eq(run.money, 1)
 	run.money = 100
-	if shop.charm_options.is_empty():
-		pass_test("keine Charm-Angebote auf dieser Seite ausgewürfelt")
-		return
-	var full: int = shop.charm_options[0].price
-	shop._on_charm_clicked(0)
-	assert_eq(run.money, 100 - roundi(full * 0.6), "Rabattmarke: 40 % weniger")
+	shop.set_selling(false)
+	assert_false(shop.restock(), "zu bei laufender Runde")
+	assert_false(bool(shop.key_state("key_restock")["enabled"]))
 
+func test_the_fee_resets_with_the_next_visit() -> void:
+	shop.restock()
+	shop.open()
+	assert_eq(shop.next_restock_fee(), ShopController.FLIP_FEE_BASE)
 
-# --- Kaufbarkeit bei Geldänderung ----------------------------------------------
-# Der Shop hört auf run.money_changed: steigt das Geld, während der Shop offen
-# ist, werden zuvor gesperrte Käufe SOFORT wieder freigeschaltet - ohne dass der
-# Shop neu öffnet.
-
-func test_money_gain_re_enables_flip_corner():
-	run.money = 1  # unter der Blätter-Gebühr ($2)
-	assert_true(shop.page_next_button.disabled, "Umblättern erst gesperrt")
+func test_money_gain_re_enables_the_restock_key() -> void:
+	run.money = 1
+	assert_true(shop.key_buttons["key_restock"].disabled)
 	run.add_money(10)
-	assert_false(shop.page_next_button.disabled, "nach Geldzuwachs wieder umblätterbar")
+	assert_false(shop.key_buttons["key_restock"].disabled, "nach Geldzuwachs wieder frei")
 
-# --- Blättern (Menü-Seiten) -----------------------------------------------------
-
-func test_open_starts_on_first_spread():
-	assert_eq(shop.spreads.size(), 1, "eine Doppelseite beim Öffnen")
-	assert_eq(shop.current_spread_index, 0)
-
-func test_flip_to_new_page_energys_increasing_fee():
-	shop._on_page_next_pressed()  # neue Seite: -$2
-	assert_eq(run.money, 98)
-	assert_eq(shop.spreads.size(), 2)
-	assert_eq(shop.current_spread_index, 1)
-	shop._on_page_next_pressed()  # nächste neue Seite: -$3
-	assert_eq(run.money, 95)
-	assert_eq(shop.spreads.size(), 3)
-
-
-func test_flip_back_is_free_and_shows_same_offers():
-	var first_packs = shop.packs
-	shop._on_page_next_pressed()  # -$2
-	var second_packs = shop.packs
-	shop._on_page_back_pressed()
-	assert_eq(run.money, 98, "Zurückblättern kostet nichts")
-	assert_true(shop.packs == first_packs, "dieselben Angebote wie zuvor (gleiche Instanz)")
-	shop._on_page_next_pressed()  # vor auf BEREITS gesehene Seite
-	assert_eq(run.money, 98, "Vorblättern auf bekannte Seite kostet nichts")
-	assert_true(shop.packs == second_packs)
-	assert_eq(shop.spreads.size(), 2, "keine neue Seite ausgewürfelt")
+func test_restock_has_no_way_back() -> void:
+	assert_false(shop.has_method("flip_back"), "Blättern zurück ist gestorben")
+	assert_false("spreads" in shop, "es gibt keine Seiten mehr")
 
 # --- Sortiment-Sperre ----------------------------------------------------------
 
-func test_locked_shop_keeps_the_same_offers_on_reopen():
-	var charms = shop.charm_options
-	var packs = shop.packs
-	shop._on_lock_pressed()
-	assert_true(shop.sortiment_locked)
-	shop._on_done_pressed()
-	shop.open()
-	assert_true(shop.charm_options == charms, "dieselben Charms (gleiche Instanzen)")
-	assert_true(shop.packs == packs, "dieselben Pakete")
-
-func test_locked_shop_keeps_bought_marks_on_reopen():
+func test_locked_shop_keeps_the_same_offers_and_marks() -> void:
 	_force_packs(_mixed())
-	shop._on_charm_clicked(0)
 	shop.buy_pack(0)
-	shop._on_lock_pressed()
-	shop._on_done_pressed()
+	var charms := shop.charm_options
+	shop.toggle_lock()
 	shop.open()
-	assert_true(shop.charm_bought[0], "der gekaufte Charm bleibt vermerkt")
+	assert_true(shop.charm_options == charms, "dieselben Charms")
 	assert_true(shop.pack_bought[0], "das gekaufte Paket bleibt verkauft")
-	var money_after: int = run.money
-	shop._on_charm_clicked(0)
-	shop.buy_pack(0)
-	assert_eq(run.money, money_after, "kein zweiter Kauf über den Besuch hinweg")
+	assert_eq(shop.key_state("key_lock")["text"], "GESPERRT")
 
-func test_locked_shop_keeps_every_flipped_page():
-	shop._on_page_next_pressed()  # -$2, zweite Seite
-	var second = shop.packs
-	shop._on_lock_pressed()
-	shop._on_done_pressed()
+func test_unlocking_resumes_the_reroll() -> void:
+	shop.toggle_lock()
+	shop.toggle_lock()
+	var charms := shop.charm_options
 	shop.open()
-	assert_eq(shop.spreads.size(), 2, "beide Seiten bleiben stehen")
-	assert_eq(shop.current_spread_index, 1, "der Laden öffnet, wo er zuging")
-	assert_true(shop.packs == second)
-func test_cannot_flip_to_new_page_without_money():
-	run.money = 1
-	shop._on_page_next_pressed()
-	assert_eq(run.money, 1, "keine Gebühr abgezogen")
-	assert_eq(shop.spreads.size(), 1, "keine neue Seite")
-	assert_eq(shop.current_spread_index, 0)
+	assert_false(shop.charm_options == charms, "frisch gewürfelt")
 
-func test_fee_resets_on_reopen():
-	shop._on_page_next_pressed()  # -$2
-	shop._on_done_pressed()
-	shop.open()
-	assert_eq(shop.spreads.size(), 1, "frisches Menü beim nächsten Besuch")
-	shop._on_page_next_pressed()
-	assert_eq(run.money, 96, "Gebühr beginnt wieder bei $2 (100 - 2 - 2)")
-
-func test_charm_bought_stays_bought_after_flipping():
-	shop._on_charm_clicked(0)  # Kauf auf Seite 1
-	var money_after := run.money
-	shop._on_page_next_pressed()  # -$2, neue Seite
-	shop._on_page_back_pressed()  # zurück zu Seite 1
-	assert_true(shop.charm_bought[0], "Kauf bleibt auf der Seite vermerkt")
-	shop._on_charm_clicked(0)  # erneuter Klick darf nichts abziehen
-	assert_eq(run.money, money_after - 2, "nur die Blätter-Gebühr, kein Doppelkauf")
-
-func test_each_archetype_appears_at_most_once_per_spread():
-	# Besitz sperrt NICHTS (Duplikate sind erlaubt) - die Auslage zieht nur
-	# INNERHALB einer Doppelseite ohne Zurücklegen.
-	shop._on_charm_clicked(0)  # jetzt besessen
-	shop._on_page_next_pressed()  # frische Doppelseite
-	var seen: Array[String] = []
-	for charm in shop.charm_options:
-		assert_false(seen.has(charm.id), "jeder Archetyp höchstens einmal je Seite")
-		seen.append(charm.id)
-
-
-func test_unlocking_resumes_the_reroll():
-	var charms = shop.charm_options
-	shop._on_lock_pressed()
-	shop._on_lock_pressed()  # wieder offen
+func test_a_new_run_clears_the_lock() -> void:
+	shop.toggle_lock()
+	shop.run = GameRun.new_run()
 	assert_false(shop.sortiment_locked)
-	shop._on_done_pressed()
-	shop.open()
-	assert_false(shop.charm_options == charms, "frische Auslage")
-	assert_eq(shop.spreads.size(), 1)
 
-func test_lock_button_labels_the_action():
-	assert_true("sperren" in shop.lock_button.text, "offen: der Knopf bietet das Sperren an")
-	shop._on_lock_pressed()
-	assert_true("lösen" in shop.lock_button.text, "gesperrt: der Knopf bietet das Lösen an")
+# --- Geometrie und Schilder ------------------------------------------------------
 
-func test_a_new_run_clears_the_lock():
-	shop._on_lock_pressed()
-	var fresh := GameRun.new_run()
-	fresh.money = 100
-	shop.run = fresh
-	assert_false(shop.sortiment_locked, "ein frischer Lauf startet mit offenem Sortiment")
-	shop.open()
-	assert_eq(shop.spreads.size(), 1)
-
-# --- Wieder-Eintritt: derselbe Laden, nichts gewürfelt --------------------------
-
-func test_reopen_keeps_the_same_offers_without_rolling():
-	var charms = shop.charm_options
-	var packs = shop.packs
-	shop._on_done_pressed()
-	shop.reopen()
-	assert_true(shop.visible)
-	assert_true(shop.charm_options == charms, "dieselben Charms (gleiche Instanzen)")
-	assert_true(shop.packs == packs)
-	assert_eq(shop.spreads.size(), 1, "keine zweite Auslage")
-
-func test_reopen_keeps_bought_marks_and_the_page():
+func test_every_place_reports_its_tub_and_sign() -> void:
 	_force_packs(_mixed())
-	shop._on_charm_clicked(0)
-	shop.buy_pack(0)
-	shop._on_page_next_pressed()  # zweite Seite
-	shop._on_done_pressed()
-	shop.reopen()
-	assert_eq(shop.current_spread_index, 1, "der Laden öffnet, wo er zuging")
-	assert_true(shop.spreads[0].charm_bought[0], "der gekaufte Charm bleibt vermerkt")
-	assert_true(shop.spreads[0].pack_bought[0])
-## Das Abtreten für eine Paket-Öffnung ist gestorben (2026-11-13): es gibt keinen Weg dorthin.
-func test_the_shop_no_longer_suspends():
-	assert_false(shop.has_method("suspend"))
-	assert_false(shop.has_method("suspended"))
-	assert_false(shop.has_method("cancel_suspend"))
-
-func test_reopen_without_a_spread_rolls_like_a_first_visit():
-	# Kommt der Knopf je vor dem ersten Öffnen, darf der Laden nicht leer sein.
-	var fresh := GameRun.new_run()
-	fresh.money = 100
-	shop.run = fresh  # der Setter räumt die Auslage
-	shop.close()
-	shop.reopen()
-	assert_gt(shop.spreads.size(), 0)
-	assert_gt(shop.charm_options.size(), 0)
-
-# --- Blätter-Ecken (Navigation auf den Seiten) --------------------------------
-
-func test_back_corner_disabled_on_first_spread():
-	assert_true(shop.page_back_button.disabled, "auf Seite 1 kein Zurückblättern")
-	shop._on_page_next_pressed()  # neue Doppelseite
-	assert_false(shop.page_back_button.disabled, "ab Seite 2 zurückblätterbar")
-
-func test_next_corner_shows_increasing_flip_fee():
-	assert_true("$2" in shop.page_next_button.text, "Blätter-Ecke zeigt die fällige Gebühr")
-	shop._on_page_next_pressed()  # jetzt letzte Seite; nächste NEUE kostet $3
-	assert_true("$3" in shop.page_next_button.text)
-
-func test_next_corner_is_free_on_already_seen_page():
-	shop._on_page_next_pressed()  # -$2, neue Seite 2
-	shop._on_page_back_pressed()  # zurück auf Seite 1
-	assert_false(shop.page_next_button.disabled, "Vor auf bekannte Seite immer möglich")
-	assert_false("$" in shop.page_next_button.text, "keine Gebühr für eine bereits gesehene Seite")
-
-# --- Kein Überlauf (der Fuß mit "Fertig" bleibt auf JEDER Stufe im Panel) -------
-
-func test_the_footer_stays_inside_the_panel_on_every_tier() -> void:
-	# Regression: auf hohen Stufen schob das Lager (bis zu 7 Pakete) den Fuß aus
-	# dem Panel - der Shop war ohne "Fertig" nicht mehr verlassbar.
-	shop.size = Vector2(1068, 1125)  # Maß der Hub-Fläche auf dem Tisch-Display
-	for level in range(1, GameRun.TIER_MAX + 1):
-		run.luck = _luck_of(level)
-		shop.open()
-		await wait_frames(2)
-		var vroot: Control = shop.done_button.get_parent().get_parent()  # Footer -> Root
-		var need: Vector2 = vroot.get_combined_minimum_size()
-		assert_true(need.y <= vroot.size.y + 0.5,
-			"Stufe %d: Inhalt (%d) höher als das Panel (%d)" % [level, need.y, vroot.size.y])
-		assert_true(need.x <= vroot.size.x + 0.5,
-			"Stufe %d: Inhalt (%d) breiter als das Panel (%d)" % [level, need.x, vroot.size.x])
-		assert_true(shop.done_button.get_global_rect().end.y
-			<= shop.get_global_rect().end.y + 0.5,
-			"Stufe %d: Fertig liegt im Panel" % level)
-
-# --- Abschluss ----------------------------------------------------------------
-
-func test_done_hides_panel_and_emits_closed():
-	watch_signals(shop)
-	shop._on_done_pressed()
-	assert_signal_emitted(shop, "closed")
-	# Die SEITE steht noch: auf ihr spielt die Abräum-Zeremonie der Auslage. Erst
-	# finish_close() gibt die Fläche ab.
-	assert_true(shop.visible)
-	shop.finish_close()
-	assert_false(shop.visible)
-
-
-func test_every_change_of_the_area_is_reported() -> void:
-	_force_packs(_mixed())
-	var beats := []
-	shop.vitrine_changed.connect(func() -> void: beats.append(1))
-	shop.buy_pack(0)
-	assert_gt(beats.size(), 0, "der Kauf meldet die neue Auslage")
-	beats.clear()
-	shop._on_page_next_pressed()
-	assert_gt(beats.size(), 0, "und das Blättern auch")
-
-# --- Die PAKET-FLÄCHE: zwei Reihen zu drei Plätzen ------------------------------
-
-## Gemessen an der echten Werkbank (scene_root._data_cell_lying_px).
-const LIE_PX := Vector2(60.75, 40.5)
-
-func _lay_out_page() -> void:
-	shop.size = Vector2(1069, 1125)
-	shop.data_cell_lie_px = LIE_PX
-	shop.open()
-
-## Die Bänder der Seite in globalen Display-Pixeln (Kopfzeile inbegriffen) - der
-## jüngste Aufbau zählt, der alte hängt bis zum Frame-Ende noch im Baum.
-func _band_rects() -> Array[Rect2]:
-	var out: Array[Rect2] = []
-	var margin: Control = shop.get_child(shop.get_child_count() - 1)
-	for band in margin.get_child(0).get_children():
-		out.append((band as Control).get_global_rect())
-	return out
-
-func test_the_bands_stand_on_every_tier() -> void:
-	shop.size = Vector2(1068, 1125)
-	run.luck = _luck_of(1)
-	shop.sortiment_locked = false
-	shop.spreads.clear()
-	shop.open()
-	await wait_frames(2)
-	var low := _band_rects()
-	assert_eq(low.size(), 8, "Kopf, Schiene, Luft, Charms, Luft, Pakete, Auskunfts-Band, Fuß")
-	run.luck = _luck_of(GameRun.TIER_MAX)
-	shop.spreads.clear()
-	shop.open()
-	await wait_frames(2)
-	var high := _band_rects()
-	assert_eq(high.size(), low.size(), "dieselben Bänder")
-	for i in low.size():
-		assert_true(high[i].is_equal_approx(low[i]),
-			"Band %d steht auf jeder Stufe gleich (%s vs %s)" % [i, low[i], high[i]])
-	assert_eq(shop.charm_options.size(), 3, "auch auf Stufe 10 ist das Regal voll")
-
-## Zwei Reihen zu drei Plätzen auf dem Spaltenraster der Charms.
-func test_the_places_stand_in_two_rows_of_three() -> void:
-	assert_almost_eq(ShopController.column_width_in(320.0, 10.0), 100.0, 0.001)
-	assert_almost_eq(ShopController.column_x(320.0, 10.0, 2), 220.0, 0.001)
-	_lay_out_page()
-	await wait_frames(2)
-	var anchors: Array[Vector2] = shop.place_anchors()
-	assert_eq(anchors.size(), 6, "sechs Plätze")
-	for i in 3:
-		var card: Rect2 = shop.charm_buttons[i].get_global_rect()
-		assert_almost_eq(anchors[i].x, card.get_center().x, 0.5, "Platz %d unter Karte %d" % [i, i])
-		assert_almost_eq(anchors[i + 3].x, anchors[i].x, 0.5, "Spalte %d in beiden Reihen" % i)
-		assert_almost_eq(anchors[i + 3].y - anchors[3].y, 0.0, 0.5, "die untere Reihe liegt gerade")
-		assert_almost_eq(anchors[i].y - anchors[0].y, 0.0, 0.5, "die obere auch")
-	assert_gt(anchors[3].y, anchors[0].y, "die zweite Reihe liegt UNTER der ersten")
-	var charms: Rect2 = shop.content_root.get_global_rect()
-	assert_lte(charms.end.y, shop.place_rects()[0].position.y, "die Charms stehen über den Paketen")
-	assert_null(shop.find_child("DieNets", true, false), "die Würfel-Bucht ist fort")
-	assert_null(shop.find_child("SlitRow", true, false), "und die Gravuren-Zeile")
-
-## Das Schild nennt Sorte, Größe, Preis und Güte; die Platte trägt die Mulde samt Scharnier.
-func test_every_place_reports_its_sign_and_plate() -> void:
-	_lay_out_page()
-	_force_packs(_mixed())
-	await wait_frames(2)
-	var rects: Array[Rect2] = shop.place_rects()
-	var plates: Array[Rect2] = shop.place_plate_rects()
-	for seat in 6:
-		var pack: Resource = shop.packs[seat]
+	var rects := shop.place_rects()
+	var plates := shop.place_plate_rects()
+	for seat in 4:
 		var sign: Dictionary = shop.place_sign(seat)
-		assert_ne(String(sign["word"]), "", "die Sorte (%d)" % seat)
-		assert_eq(sign["tint"], ShopController.ware_tint(pack), "in ihrer Farbe (%d)" % seat)
-		assert_eq(sign["price"], ShopController.price_text(shop.pack_prices[seat]), "der Preis (%d)" % seat)
-		assert_true(plates[seat].encloses(rects[seat]), "die Platte trägt die Mulde (%d)" % seat)
-		assert_gt(rects[seat].position.y - plates[seat].position.y, 1.0,
-			"hinter der Mulde steht das Scharnier (%d)" % seat)
+		assert_eq(sign["word"], ShopController.LANE_WORDS[GameRun.shop_pack_kind_for(seat)])
+		assert_eq(sign["price"], ShopController.price_text(shop.pack_prices[seat]))
+		assert_true(plates[seat].encloses(rects[seat]), "die Mulde liegt im Bauteil (%d)" % seat)
+		assert_true(rects[seat].has_point(shop.place_anchor(seat)))
+
+func test_the_places_stand_apart_in_one_row() -> void:
+	var anchors := shop.place_anchors()
+	for i in range(1, anchors.size()):
+		assert_gt(anchors[i].x, anchors[i - 1].x, "Platz %d liegt rechts von seinem Nachbarn" % i)
+		assert_almost_eq(anchors[i].y, anchors[0].y, 0.01)
+
+func test_the_charm_seats_fit_the_disk() -> void:
+	shop.charm_disk_px = Vector2(240, 250)
+	var tubs := shop.charm_plate_rects()
+	var seats := shop.charm_seat_rects()
+	for i in seats.size():
+		assert_true(seats[i].size.x >= 240.0 and seats[i].size.y >= 250.0)
+		assert_true(tubs[i].encloses(seats[i]), "die Diskette liegt in ihrer Wanne (%d)" % i)
+
+func test_the_sign_dims_when_the_purse_is_short() -> void:
+	_force_packs(_mixed())
+	run.money = 999
+	assert_true(shop.place_sign(0)["affordable"])
+	assert_eq(shop.place_sign(0)["price_color"], CasinoStyle.MONEY)
+	run.money = 0
+	assert_false(shop.place_sign(0)["affordable"], "der Geldstand gilt sofort")
+
+func test_the_place_stock_stays_index_true_across_a_purchase() -> void:
+	_force_packs(_mixed())
+	var before := shop.place_stock()
+	shop.buy_pack(2)
+	var after := shop.place_stock()
+	assert_eq(after.size(), before.size())
+	assert_null(after[2], "verkauft = leerer Platz")
+	assert_eq(after[3], before[3], "der Nachbar rückt nicht auf")
+	assert_true(shop.place_sign(2)["sold"])
+
+func test_hit_at_names_every_part() -> void:
+	assert_eq(shop.hit_at(shop.part_px("charm1").get_center())["kind"], "charm")
+	assert_eq(shop.hit_at(shop.part_px("pack_sign2").get_center()), {"kind": "pack", "index": 2})
+	assert_eq(shop.hit_at(shop.part_px("key_done").get_center())["key"], "key_done")
+	assert_true(shop.hit_at(shop.part_px("bay0").get_center()).is_empty(),
+		"die Schubfächer gehören dem Schwarzmarkt")
+
+func test_the_display_speaks_for_every_ware() -> void:
+	_force_packs(_mixed())
+	assert_string_contains(String(shop.pack_info(0)["title"]), "Karten-Paket")
+	assert_eq(shop.charm_info(0)["title"], shop.charm_options[0].display_name)
+	assert_string_contains(String(shop.key_info("key_restock")["title"]), "NACHSCHUB")
+	shop.set_selling(false)
+	assert_eq(shop.idle_info()["title"], ShopController.ROUND_TITLE)
+
+func test_the_bet_notice_stands_while_nothing_is_hovered() -> void:
+	shop.pending_bet_notice = "Wette gewonnen"
+	shop.open()
+	assert_eq(shop.idle_info()["sub"], "Wette gewonnen")
+	shop.set_selling(false)
+	assert_eq(shop.bet_notice, "", "mit der Runde ist sie fort")
+
+# --- Fertig und Grade ------------------------------------------------------------
+
+func test_done_emits_closed_only_while_selling() -> void:
+	var heard: Array = []
+	shop.closed.connect(func() -> void: heard.append(true))
+	shop.press_key("key_done")
+	assert_eq(heard.size(), 1)
+	shop.set_selling(false)
+	shop.press_key("key_done")
+	assert_eq(heard.size(), 1, "zu ist FERTIG stumm")
+
+func test_a_fresh_shop_raises_its_goods() -> void:
+	assert_eq(shop.vitrine_grade(), ShopController.GRADE_RISE)
+
+func test_a_purchase_leaves_the_shelf_standing() -> void:
+	_force_packs(_mixed())
+	shop.buy_pack(0)
+	assert_eq(shop.vitrine_grade(), ShopController.GRADE_STAND, "ein Kauf tauscht nichts")
+
+func test_the_price_line_is_a_pure_function() -> void:
+	assert_eq(ShopController.price_text(7), "$7")
+	assert_eq(ShopController.price_tint(5, 4), CasinoStyle.RED, "zu teuer")
+	assert_eq(ShopController.price_tint(5, 5), CasinoStyle.MONEY)
 
 func test_sign_words_name_each_kind() -> void:
 	var dice := DicePack.new()
@@ -699,468 +415,23 @@ func test_sign_words_name_each_kind() -> void:
 	assert_eq(words["word"], "MATERIAL")
 	assert_eq(words["line"], "4er Würfel-Paket")
 	assert_eq(words["grade"], "ROYAL")
-	assert_true(words["grade_wide"])
 
-## Jeder Platz ist für das GRÖSSTE Paket bemessen: Karte wie Schatulle quer.
-func test_every_place_fits_the_largest_pack() -> void:
-	_lay_out_page()
-	await wait_frames(2)
-	var small: Vector2 = shop.place_pad_size()
-	assert_almost_eq(small.x, LIE_PX.x * PackDrawerView.CASSETTE_SCALE * ShopController.PLACE_ROOM,
-		0.01, "die liegende Karte samt Luft")
-	shop.dice_case_across_px = small.y * 2.0
-	await wait_frames(2)
-	assert_almost_eq(shop.place_pad_size().y, small.y * 2.0 * ShopController.CASE_ROOM, 0.01,
-		"eine breitere Schatulle macht den Platz tiefer")
-	for rect in shop.place_rects():
-		assert_almost_eq(rect.size.y, shop.place_pad_size().y, 0.5, "und jeden Platz gleich")
+# --- Verträge im Laden ------------------------------------------------------------
 
-func test_the_place_stock_stays_index_true_across_a_purchase() -> void:
-	_lay_out_page()
-	_force_packs(_mixed())
-	await wait_frames(2)
-	run.money = 500
-	var before: Array = shop.place_stock()
-	shop.buy_pack(2)
-	await wait_frames(2)
-	var after: Array = shop.place_stock()
-	assert_eq(after.size(), before.size(), "der Platz verschwindet nicht, er wird leer")
-	assert_null(after[2], "verkauft = leerer Platz")
-	assert_eq(after[3], before[3], "der Nachbar rückt nicht auf")
-	assert_true(shop.place_sign(2)["sold"], "verkauft heißt: das Schild meldet es")
-
-func test_the_places_are_byte_stable_across_purchase_and_flip() -> void:
-	_lay_out_page()
-	await wait_frames(2)
-	var before: Array[Rect2] = shop.place_rects()
-	assert_eq(before.size(), 6)
-	run.money = 500
-	shop.buy_pack(0)
-	await wait_frames(2)
-	for i in before.size():
-		assert_true(shop.place_rects()[i].is_equal_approx(before[i]),
-			"ein verkaufter Platz bleibt stehen (%d)" % i)
-	shop._on_page_next_pressed()
-	await wait_frames(2)
-	shop._on_page_back_pressed()
-	await wait_frames(2)
-	for i in before.size():
-		assert_true(shop.place_rects()[i].is_equal_approx(before[i]),
-			"geblättert wird die Ware, nicht das Möbel (%d)" % i)
-
-func test_the_sign_dims_when_the_purse_is_short() -> void:
-	_lay_out_page()
-	_force_packs(_mixed())
-	await wait_frames(2)
-	run.money = 999
-	await wait_frames(2)
-	assert_true(shop.place_sign(0)["affordable"], "bezahlbar")
-	assert_eq(shop.place_sign(0)["price_color"], CasinoStyle.MONEY)
-	run.money = 0
-	assert_false(shop.place_sign(0)["affordable"], "der Geldstand gilt sofort")
-	assert_ne(shop.place_sign(0)["price_color"], CasinoStyle.MONEY, "der Preis dimmt")
-
-## Der Laden meldet die Stellplatz-Mitte - dort startet ein gekauftes Stück.
-func test_a_pack_purchase_starts_at_its_own_place() -> void:
-	_lay_out_page()
-	await wait_frames(2)
-	var rects: Array[Rect2] = shop.place_rects()
-	for seat in 6:
-		assert_true(rects[seat].has_point(shop.place_anchor(seat)), "Platz %d" % seat)
-
-func test_the_pack_seat_is_a_real_buy_button() -> void:
-	_lay_out_page()
-	_force_packs(_mixed())
-	await wait_frames(2)
-	var button: Button = shop._place_pads[3].get_parent()
-	button.pressed.emit()  # der ECHTE Klickweg
-	assert_true(shop.pack_bought[3], "der Klick auf den Platz kauft")
-
-# --- Sonder-Karte ---------------------------------------------------------------
-
-## Die Sonder-Karte ERSETZT einen zufälligen Platz - die Fläche bleibt gleich voll.
-func test_a_special_card_replaces_a_random_place() -> void:
-	run.luck = _luck_of(GameRun.TIER_MAX)
-	var seen := {}
-	for i in 120:
-		var spread = shop._build_spread()
-		assert_eq(spread.packs.size(), GameRun.SHOP_PACK_PLACES, "die Fläche behält ihre Plätze")
-		var specials := 0
-		for seat in spread.packs.size():
-			if spread.packs[seat] is Pack:
-				specials += 1
-				seen[seat] = true
-		assert_lte(specials, 1, "höchstens eine je Auslage")
-	assert_gt(seen.size(), 2, "sie liegt mal hier, mal dort - nicht immer hinten")
-
-## Unter der Schwelle nie - die Sonder-Karte kommt erst mit der Stufe.
-func test_a_low_tier_shop_never_carries_one() -> void:
-	run.luck = _luck_of(GameRun.SHOP_SPECIAL_TIER - 1)
-	for i in 60:
-		for pack in shop._build_spread().packs:
-			assert_false(pack is Pack, "vor Stufe %d keine Sonder-Karte" % GameRun.SHOP_SPECIAL_TIER)
-
-## Der Kauf zahlt und liefert die Karte versiegelt ins Magazin.
-func test_the_special_card_goes_straight_to_the_magazine() -> void:
-	run.money = 999
-	var list := _mixed()
-	list[3] = Pack.catalyst(Pack.CATALYST_GROUND)
-	_force_packs(list)
-	var seats: Array = []
-	shop.shop_pack_purchased.connect(func(seat: int) -> void: seats.append(seat))
-	var before := run.money
-	shop.buy_pack(3)
-	assert_eq(run.owned_packs.size(), 1, "die Karte liegt im Magazin")
-	assert_eq(seats, [3], "derselbe Melder wie jede Art")
-	assert_eq(shop.pack_at(3).pack_uid, run.owned_packs[0].pack_uid,
-		"scene_root findet die Karte über ihren Platz")
-	assert_null(run.current_pack_choice(), "keine Auswahl - sie ist eine Einzelkarte")
-	assert_lt(run.money, before, "und sie ist bezahlt")
-	assert_true(shop.pack_bought[3], "sie liegt nicht mehr aus")
-
-# --- Die frisch gebaute Fläche hat noch kein Rechteck --------------------------
-
-func test_a_freshly_built_area_says_it_does_not_stand_yet() -> void:
-	_lay_out_page()
-	await wait_frames(2)
-	assert_true(shop.places_laid_out(), "die ausgelegte Fläche steht")
-	shop.rebuild_places()
-	assert_false(shop.places_laid_out(),
-		"frische Knöpfe haben noch kein Rechteck - hier darf niemand messen")
-	await wait_frames(2)
-	assert_true(shop.places_laid_out(), "und im nächsten Layout steht sie wieder")
-
-func test_after_a_rebuild_the_places_stand_apart() -> void:
-	_lay_out_page()
-	await wait_frames(2)
-	shop.rebuild_places()
-	await wait_frames(2)
-	var anchors: Array = shop.place_anchors()
-	assert_eq(anchors.size(), 6)
-	for i in [1, 2, 4, 5]:
-		assert_gt((anchors[i] as Vector2).x, (anchors[i - 1] as Vector2).x,
-			"Platz %d liegt NEBEN seinem Nachbarn, nicht auf ihm" % i)
-# --- Die zwei Ankunfts-Grade ---------------------------------------------------
-# Steigen heißt Auftritt, Liegenbleiben heißt: nichts geschah. Der Laden
-# entscheidet nur - gefahren wird die Auslage von scene_root.
-
-func test_a_fresh_shop_raises_its_goods() -> void:
-	assert_eq(shop.vitrine_grade(), ShopController.GRADE_RISE,
-		"die erste Auslage steigt auf")
-
-func test_every_page_change_raises_its_goods() -> void:
-	shop._on_page_next_pressed()  # frische Doppelseite
-	assert_eq(shop.spreads.size(), 2, "eine zweite Seite liegt auf")
-	assert_eq(shop.vitrine_grade(), ShopController.GRADE_RISE,
-		"eine neue Seite steigt auf")
-	shop._on_page_back_pressed()
-	assert_eq(shop.vitrine_grade(), ShopController.GRADE_RISE,
-		"zurückgeblättert kehrt DIESELBE Ware zurück")
-	shop._on_page_next_pressed()  # schon gesehene Seite
-	assert_eq(shop.spreads.size(), 2, "kein neuer Wurf")
-	assert_eq(shop.vitrine_grade(), ShopController.GRADE_RISE,
-		"auch vorwärts auf Bekanntes wird abgerufen")
-
-func test_the_sortiment_lock_is_the_visible_promise() -> void:
-	# Aufdecken, und alles liegt unangetastet da - genau das verspricht die Sperre.
-	shop.sortiment_locked = true
-	shop.close()
-	shop.open()
-	assert_eq(shop.vitrine_grade(), ShopController.GRADE_STAND,
-		"gesperrt wird nichts gewürfelt und nichts gehoben")
-	# Die Ware ist dieselbe - aber wenn die Bucht seit dem Abgang körperlich LEER
-	# ist, kommt sie trotzdem an. Die physische Regel schlägt die Seiten-Regel.
-	assert_eq(ShopController.grade_on_stand(shop.vitrine_grade(), false),
-		ShopController.GRADE_RISE, "eine leere Bucht zeigt sie als Ankunft")
-
-func test_a_reentry_shows_the_same_standing_shop() -> void:
-	shop.close()
-	shop.reopen()
-	assert_eq(shop.vitrine_grade(), ShopController.GRADE_STAND,
-		"der Laden ist derselbe, der Spieler geht nur noch einmal hinein")
-	assert_eq(ShopController.grade_on_stand(shop.vitrine_grade(), false),
-		ShopController.GRADE_RISE,
-		"aber seine Ware ist hinausgefahren - der Wiedereintritt ist eine Ankunft")
-	assert_eq(ShopController.grade_on_stand(shop.vitrine_grade(), true),
-		ShopController.GRADE_STAND,
-		"eine bloß verdrängte Auslage behält ihre Körper und bleibt liegen")
-
-func test_an_unlocked_visit_raises_again() -> void:
-	shop.close()
-	shop.open()  # ohne Sperre würfelt jeder Besuch frisch
-	assert_eq(shop.vitrine_grade(), ShopController.GRADE_RISE)
-
-
-func test_a_fresh_run_forgets_which_page_was_standing() -> void:
-	shop.run = GameRun.new_run()
-	shop.open()
-	assert_eq(shop.vitrine_grade(), ShopController.GRADE_RISE,
-		"ein frischer Lauf bekommt einen frisch gewürfelten Laden - er tritt auf")
-
-# --- Die Preiszeile ------------------------------------------------------------
-
-func test_the_price_line_is_a_pure_function() -> void:
-	assert_eq(ShopController.price_text(7), "$7")
-	assert_eq(ShopController.price_text(0), "$0")
-
-func test_the_price_tint_says_whether_it_is_payable() -> void:
-	assert_eq(ShopController.price_tint(5, 10), CasinoStyle.MONEY, "bezahlbar")
-	assert_eq(ShopController.price_tint(5, 5), CasinoStyle.MONEY, "genau genug reicht")
-	assert_eq(ShopController.price_tint(5, 4), CasinoStyle.RED, "zu teuer")
-
-
-func test_a_dark_glow_is_lifted_to_a_readable_tint() -> void:
-	# Vakuum glüht schwarz - als Schriftfarbe wäre das ein Loch auf dunklem Grund.
-	var raw := Essence.glow_for(Essence.VACUUM)
-	var lifted := ShopController.soul_tint(Essence.VACUUM)
-	assert_lt(raw.get_luminance(), ShopController.SOUL_MIN_LUMINANCE, "wirklich dunkel")
-	assert_gt(lifted.get_luminance(), raw.get_luminance(), "und wird angehoben")
-	# Ein helles Glühen bleibt, wie es ist - der Ton IST die Auskunft.
-	var bright := Essence.glow_for(Essence.ARGON)
-	if bright.get_luminance() >= ShopController.SOUL_MIN_LUMINANCE:
-		assert_eq(ShopController.soul_tint(Essence.ARGON), bright)
-
-# --- Die Charm-Karte ist die FASSUNG einer Diskette (2026-11-18) -----------------
-# Name und Wirkung trägt die Diskette, die scene_root auf den gemeldeten Stellplatz legt.
-
-func test_every_charm_place_reports_a_disk_seat() -> void:
-	shop.size = Vector2(1068, 1125)
-	shop.charm_disk_px = Vector2(240, 250)
-	shop.open()
-	await wait_frames(2)
-	assert_true(shop.charm_seats_laid_out())
-	var rects: Array = shop.charm_seat_rects()
-	assert_eq(rects.size(), shop.charm_options.size(), "je Platz ein Stellplatz")
-	for i in rects.size():
-		var rect: Rect2 = rects[i]
-		assert_true(rect.size.x >= 240.0 and rect.size.y >= 250.0,
-			"die Diskette paßt in ihrer EINEN Größe (%d)" % i)
-		assert_true(shop.charm_buttons[i].get_global_rect().encloses(rect),
-			"und liegt in ihrer Karte (%d)" % i)
-
-func test_the_band_grows_for_the_disk_and_never_shrinks_it() -> void:
-	shop.size = Vector2(1068, 1125)
-	shop.charm_disk_px = Vector2(240, 400)
-	shop.open()
-	await wait_frames(2)
-	assert_gte(shop.charm_band_height(), 400.0, "das Band wächst mit der Diskette")
-	assert_almost_eq(shop.charm_pad_size().y, 400.0 * ShopController.CHARM_PAD_ROOM, 0.01)
-
-func test_a_bought_place_reports_no_disk_and_says_so() -> void:
-	shop.size = Vector2(1068, 1125)
-	shop.open()
-	await wait_frames(2)
-	shop._on_charm_clicked(0)
-	await wait_frames(2)
-	assert_null(shop.charm_stock()[0], "verkauft liegt keine Diskette mehr")
-	assert_eq(shop.charm_tag_text(0), "gekauft")
-
-func test_the_purchase_is_announced_before_it_is_booked() -> void:
-	shop.size = Vector2(1068, 1125)
-	shop.open()
-	await wait_frames(2)
-	var owned_then: Array[int] = []
-	shop.charm_purchasing.connect(func(_index: int) -> void: owned_then.append(run.owned_charms.size()))
-	var before: int = run.owned_charms.size()
-	shop._on_charm_clicked(0)
-	assert_eq(owned_then, [before], "die Diskette wird übergeben, BEVOR GameRun bucht")
-
-# --- Die Hierarchie des Fußes ---------------------------------------------------
-
-func test_done_is_the_one_gold_button_of_the_page() -> void:
-	await wait_frames(2)
-	var done: StyleBoxFlat = shop.done_button.get_theme_stylebox("normal")
-	assert_almost_eq(done.border_color.r, ShopController.NEON_GOLD.r, 0.01,
-		"Fertig trägt den vollen Gold-Saum")
-	var pager: StyleBoxFlat = shop.page_next_button.get_theme_stylebox("normal")
-	assert_gt(done.border_width_top, pager.border_width_top, "und den breitesten - die Umkehr IST der Rang")
-
-func test_an_open_pager_carries_its_fee() -> void:
-	# Die Pfeile tragen ihre Gebühr selbst - mehr sagt niemand dazu.
-	run.luck = _luck_of(1)
-	shop.spreads.clear()
-	shop.open()
-	await wait_frames(2)
-	assert_eq(shop.page_next_button.text, "Neue Seite · $2 ›", "offen: die Gebühr steht am Pfeil")
-
-# --- Das Hinterlegen und der Tausch -------------------------------------------------
-# Der Laden BUCHT weiter; gewählt wird der Pool-Platz am VORRAT - der Neuzugang
-# wird aus dem Ausgabefach auf den Sitz gezogen, den er ersetzt.
-
-func _stash_one() -> DieDefinition:
-	# Paket-Würfel gehen nicht mehr durchs Ausgabefach - der Tausch lebt für die übrigen Quellen.
-	run.stash_die(run.owned_pool[0], 0)
-	return run.pending_dice[0]
-
-func test_the_exchange_writes_into_the_chosen_pool_instance() -> void:
-	# Ein Pool-Eintrag wird NIE getauscht, nur überschrieben - Rundendeck, Trays
-	# und Raster halten dieselbe Referenz.
-	var stashed := _stash_one()
-	var target: DieDefinition = run.owned_pool[3]
-	var identity := target.get_instance_id()
-	assert_true(run.exchange_pending_die(0, 3))
-	assert_eq(run.owned_pool[3].get_instance_id(), identity, "dieselbe Instanz")
-	assert_eq(run.owned_pool[3].style_id, stashed.style_id, "mit dem neuen Inhalt")
-	assert_eq(run.owned_pool[3].essence_id, stashed.essence_id, "Seele inklusive")
-	assert_eq(run.pending_dice.size(), 0, "das Regal ist wieder leer")
-
-func test_the_exchange_signals_both_changes() -> void:
-	_stash_one()
-	var pool_emits := []
-	var stash_emits := []
-	run.pool_changed.connect(func() -> void: pool_emits.append(1))
-	run.pending_dice_changed.connect(func() -> void: stash_emits.append(1))
-	run.exchange_pending_die(0, 0)
-	assert_eq(pool_emits.size(), 1, "der Vorrat hat sich geändert")
-	assert_eq(stash_emits.size(), 1, "und das Regal auch")
-
-func test_a_bad_exchange_index_changes_nothing() -> void:
-	_stash_one()
-	assert_false(run.exchange_pending_die(5, 0), "kein solcher Platz im Regal")
-	assert_false(run.exchange_pending_die(0, 99), "kein solcher Platz im Vorrat")
-	assert_eq(run.pending_dice.size(), 1, "beides bleibt unberührt")
-
-func test_the_shop_has_no_picker_of_its_own_any_more() -> void:
-	# Der Hub kauft, der Vorrat nimmt auf: der Laden kennt keinen Wähler.
-	_stash_one()
-	await wait_frames(2)
-	assert_false(shop.has_method("open_pending_exchange"),
-		"der Laden schlägt keine Tausch-Auswahl mehr auf")
-	assert_null(shop.get_node_or_null("ExchangePicker"), "und hält kein Overlay")
-	assert_eq(run.pending_dice.size(), 1, "der Würfel bleibt hinterlegt")
-
-func test_the_stash_survives_a_reroll_and_the_lock() -> void:
-	_stash_one()
-	shop._show_spread()
-	await wait_frames(2)
-	assert_eq(run.pending_dice.size(), 1, "ein Neuaufbau leert das Regal nicht")
-	shop.sortiment_locked = true
-	shop.open()
-	await wait_frames(2)
-	assert_eq(run.pending_dice.size(), 1, "und ein neuer Besuch auch nicht")
-
-func test_a_fresh_run_has_an_empty_shelf() -> void:
-	assert_eq(GameRun.new_run().pending_dice.size(), 0, "ein neuer Lauf schuldet nichts")
-# --- Der Laden schließt, seine SEITE bleibt stehen ------------------------------
-# Auf ihr spielt die Abräum-Zeremonie der Auslage. Die Spiel-Logik wartet nicht,
-# nur der Seitenwechsel.
-
-func test_closing_keeps_the_page_standing_and_dead() -> void:
-	_lay_out_page()
-	await wait_frames(2)
-	var heard: Array = []
-	shop.closed.connect(func() -> void: heard.append(true))
-	shop.close()
-	assert_eq(heard.size(), 1, "die Spiel-Logik hört sofort")
-	assert_true(shop.visible, "die Ladenseite steht noch - dort spielt der Abgang")
-	assert_true(shop.leaving(), "und sie ist tot")
-	shop.close()
-	assert_eq(heard.size(), 1, "ein Laden schließt nur einmal")
-	shop.finish_close()
-	assert_false(shop.visible, "erst finish_close gibt die Fläche ab")
-	assert_false(shop.leaving())
-
-func test_a_reopening_shop_aborts_a_standing_page_hard() -> void:
-	_lay_out_page()
-	await wait_frames(2)
-	shop.close()
-	assert_true(shop.leaving())
-	shop.reopen()
-	assert_false(shop.leaving(), "ein Wieder-Eintritt bricht den Abgang hart ab")
-	assert_true(shop.visible, "und deckt frisch auf")
-	shop.finish_close()
-	assert_true(shop.visible, "ein Nachzügler des alten Abgangs schließt nichts mehr")
-
-func test_a_displaced_page_that_closes_never_comes_back() -> void:
-	# Der Laden raeumt ab, eine fremde Seite verdraengt ihn - danach ist er WIRKLICH
-	# zu und die Seitenregel holt kein totes Standbild zurueck.
-	var hub := HubView.new()
-	add_child_autofree(hub)
-	hub.size = Vector2(600, 600)
-	await wait_frames(2)
-	var other := Panel.new()
-	other.visible = false
-	hub.attach_panel(other)
-	var page := Panel.new()
-	page.visible = true
-	hub.attach_panel(page)
-	other.visible = true  # verdraengt die Seite
-	assert_false(page.visible, "die Seite ist verdrängt")
-	hub.forget_page(page)
-	other.visible = false
-	assert_false(page.visible, "und sie kehrt nicht zurück")
-
-func test_a_closing_shop_stops_pulling_anything_after() -> void:
-	_lay_out_page()
-	await wait_frames(2)
-	var pages: Array = []
-	shop.vitrine_changed.connect(func() -> void: pages.append(true))
-	shop.close()
-	run.add_money(50)
-	run.charms_changed.emit()
-	await wait_frames(2)
-	assert_eq(pages.size(), 0, "eine abräumende Seite baut nichts mehr um")
-
-# --- Verträge im Laden (Seite 42) -------------------------------------------------
-
-func _sign(ids: Array) -> void:
-	var typed: Array[String] = []
-	typed.assign(ids)
-	run.sign_clauses(typed)
-	shop.spreads.clear()
-	shop.open()
-
-## Leere Regale: die hinteren Plätze stehen leer wie verkauft, die Fläche bleibt.
-func test_empty_shelves_leave_the_last_places_empty() -> void:
+func test_empty_shelves_leave_lanes_one_and_three_empty() -> void:
 	_sign([DealClause.EMPTY_SHELVES])
-	assert_eq(run.shop_packs_offered(), GameRun.SHOP_PACK_PLACES - GameRun.EMPTY_SHELVES_CUT)
-	assert_eq(shop.packs.size(), GameRun.SHOP_PACK_PLACES, "die Plätze bleiben")
+	assert_eq(shop.packs.size(), GameRun.SHOP_PACK_PLACES, "die Bahnen bleiben")
 	for seat in GameRun.SHOP_PACK_PLACES:
-		assert_eq(shop.pack_bought[seat], seat >= run.shop_packs_offered(),
-			"Platz %d" % seat)
-	assert_null(shop.place_stock()[GameRun.SHOP_PACK_PLACES - 1], "der letzte steht leer")
-
-## Die Sonder-Karte meidet die geleerten Plätze.
-func test_a_special_never_lands_on_an_emptied_place() -> void:
-	_sign([DealClause.EMPTY_SHELVES])
-	run.luck = GameRun.TIER_MAX * GameRun.LUCK_PER_TIER  # Sonderposten liegen oft aus
-	for i in 40:
-		var spread = shop._build_spread()
-		for seat in range(run.shop_packs_offered(), spread.packs.size()):
-			assert_false(spread.packs[seat] is Pack, "kein Sonderposten auf Platz %d" % seat)
+		assert_eq(shop.pack_bought[seat], seat in GameRun.EMPTY_SHELVES_SEATS, "Platz %d" % seat)
 
 func test_shelf_warmer_lays_out_only_common_charms() -> void:
 	_sign([DealClause.SHELF_WARMER])
 	for charm in shop.charm_options:
 		assert_eq(charm.rarity, Charm.RARITY_COMMON)
 
-func test_soul_market_fills_the_dice_packs_with_souls() -> void:
-	_sign([DealClause.SOUL_MARKET])
-	run.money = 500
-	_force_packs(_mixed())
-	shop.buy_pack(2)
-	for die in _open_last(true).options:
-		assert_ne((die as DieDefinition).essence_id, "")
-
-func test_free_flip_costs_nothing() -> void:
+func test_free_restocks_run_out_after_three() -> void:
 	_sign([DealClause.FREE_FLIP])
-	assert_eq(shop._next_flip_fee(), 0)
-
-func test_connoisseur_eye_lays_out_a_legendary() -> void:
-	_sign([DealClause.CONNOISSEUR_EYE])
-	for i in 20:
-		var spread = shop._build_spread()
-		var legendary := 0
-		for charm in spread.charm_options:
-			if charm.rarity == Charm.RARITY_LEGENDARY:
-				legendary += 1
-		assert_gte(legendary, 1, "jede Doppelseite führt einen legendären Charm")
-
-func test_free_flips_run_out_after_three() -> void:
-	_sign([DealClause.FREE_FLIP])
-	run.money = 100
 	for i in GameRun.FREE_FLIPS:
-		assert_eq(shop._next_flip_fee(), 0, "Seite %d gratis" % (i + 1))
-		shop.current_spread_index = shop.spreads.size() - 1
-		shop._on_page_next_pressed()
-	assert_gt(shop._next_flip_fee(), 0, "die vierte kostet")
+		assert_eq(shop.next_restock_fee(), 0, "Nachschub %d gratis" % (i + 1))
+		shop.restock()
+	assert_gt(shop.next_restock_fee(), 0, "danach kostet er wieder")

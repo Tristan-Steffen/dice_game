@@ -281,15 +281,6 @@ var _built_travel := -1.0
 ## ein versenkter Boden (Wurfgrube), ragte er sonst als dunkler Kasten darüber.
 var back_cavity_sink := 0.0
 var _built_back_sink := -1.0
-## Ein ANSCHLUSS-Schacht (RUNDE 2 der Auslage): front_gap ist die lokale z-Spanne (x bis y),
-## in der die Vorderwand fehlt - dort schließt ein zweiter Schacht mit back_open an, der
-## keine Rückwand trägt. Ohne Spanne bleibt alles beim Alten. Mit Anschluß ist die
-## Vorderwand geschlossen (kein Öffnungsband, kein Hohlraum).
-var front_gap := Vector2.ZERO
-var back_open := false
-## Ohne Platte unter der Deckhaut: Löcher in der Haut (Sitze) geben den Blick nach unten frei.
-var deck_plate := true
-var _built_shape: Array = []
 ## Der EINE Tween des Zyklus - Platte und Ware fahren darin gemeinsam.
 var _tween: Tween
 
@@ -368,8 +359,7 @@ func setup(at: Vector3, half_extents: Vector2, shaft_depth: float) -> void:
 			and is_equal_approx(_built_reach, cavity_reach) \
 			and is_equal_approx(_built_front_reach, front_cavity_reach) \
 			and is_equal_approx(_built_travel, travel_share) \
-			and is_equal_approx(_built_back_sink, back_cavity_sink) \
-			and _built_shape == [front_gap, back_open, deck_plate]:
+			and is_equal_approx(_built_back_sink, back_cavity_sink):
 		return
 	center = at
 	half = wanted
@@ -378,7 +368,6 @@ func setup(at: Vector3, half_extents: Vector2, shaft_depth: float) -> void:
 	_built_front_reach = front_cavity_reach
 	_built_travel = travel_share
 	_built_back_sink = back_cavity_sink
-	_built_shape = [front_gap, back_open, deck_plate]
 	global_position = center
 	for child in get_children():
 		remove_child(child)
@@ -791,8 +780,8 @@ func _build_shutters() -> void:
 	add_child(_shutters)
 	var top := -WALL_SINK
 	var lintel := maxf(drop() - mouth_height(), 0.01)
-	_shutter_back = null if back_open else _build_shutter("Hinten", 1.0, top, lintel)
-	_shutter_front = null if _front_gapped() else _build_shutter("Vorn", -1.0, top, lintel)
+	_shutter_back = _build_shutter("Hinten", 1.0, top, lintel)
+	_shutter_front = _build_shutter("Vorn", -1.0, top, lintel)
 
 ## EINE Blende: eine Platte in der Wandhaut, bündig in der Ebene ihres Sturzes und
 ## genau so breit wie er. Sie hängt am Sturz-Rand und rollt per scale.y in ihn hinein -
@@ -1388,9 +1377,8 @@ func _build_body() -> void:
 	var span := Vector2(half.x * 2.0, half.y * 2.0)
 	var top := -WALL_SINK
 	var mouth := mouth_height()
-	var gapped := _front_gapped()
-	var back_cavity := 0.0 if back_open else cavity_span(1.0)
-	var front_cavity := 0.0 if gapped else cavity_span(-1.0)
+	var back_cavity := cavity_span(1.0)
+	var front_cavity := cavity_span(-1.0)
 	# Der ganze Kasten reicht bis auf die BAND-EBENE: Öffnungsband, Hohlraum und Sohle
 	# sitzen dort, oberhalb steht die Wand geschlossen. Was man im Park sieht, deckt
 	# ohnehin die Platte.
@@ -1404,27 +1392,15 @@ func _build_body() -> void:
 	TableProps.box(self, "WallRight", Vector3(span.x, deep, WALL),
 		Vector3(0.0, top - deep * 0.5, half.y + WALL * 0.5), _wall_material)
 	var lintel := maxf(deep - mouth, 0.01)
-	if not back_open:
-		TableProps.box(self, "BackLintel", Vector3(WALL, lintel, span.y + WALL * 2.0),
-			Vector3(half.x + WALL * 0.5, top - lintel * 0.5, 0.0), _wall_material)
-	if gapped:
-		# Geschlossen bis auf die Sohle, nur über dem Anschluß offen.
-		var reach := deep + SOLE_CLEAR + DECK
-		for piece: Vector2 in _gap_pieces(-half.y - WALL, half.y + WALL):
-			TableProps.box(self, "FrontWall%d" % int(piece.x > front_gap.x),
-				Vector3(WALL, reach, piece.y - piece.x),
-				Vector3(-half.x - WALL * 0.5, top - reach * 0.5, (piece.x + piece.y) * 0.5),
-				_wall_material)
-	else:
-		TableProps.box(self, "FrontLintel", Vector3(WALL, lintel, span.y + WALL * 2.0),
-			Vector3(-half.x - WALL * 0.5, top - lintel * 0.5, 0.0), _wall_material)
+	TableProps.box(self, "BackLintel", Vector3(WALL, lintel, span.y + WALL * 2.0),
+		Vector3(half.x + WALL * 0.5, top - lintel * 0.5, 0.0), _wall_material)
+	TableProps.box(self, "FrontLintel", Vector3(WALL, lintel, span.y + WALL * 2.0),
+		Vector3(-half.x - WALL * 0.5, top - lintel * 0.5, 0.0), _wall_material)
 
 	# Je Band ein Hohlraum: Stirnwand, zwei Flanken und eine Decke, damit der Blick
 	# durch keines der beiden Öffnungsbänder ins Freie fällt.
-	if not back_open:
-		_build_cavity("Back", 1.0, span, top, mouth, back_cavity)
-	if not gapped:
-		_build_cavity("Front", -1.0, span, top, mouth, front_cavity)
+	_build_cavity("Back", 1.0, span, top, mouth, back_cavity)
+	_build_cavity("Front", -1.0, span, top, mouth, front_cavity)
 
 	# Die SOHLE unter Schacht und BEIDEN Hohlräumen - und die können verschieden
 	# lang sein, also steht sie außermittig.
@@ -1437,16 +1413,10 @@ func _build_body() -> void:
 		var glow_y := -GLOW_DROP - GLOW_H * 0.5
 		# Rundum, denn beide Stürze stehen hoch genug: der Saum liegt auf ihnen, nicht
 		# im Öffnungsband - und er liegt IM Schacht, er umrandet die Fläche nicht.
-		var fronts: Array[Vector2] = [Vector2(-half.y, half.y)]
-		if gapped:
-			fronts = _gap_pieces(-half.y, half.y)
-		for piece: Vector2 in fronts:
-			TableProps.box(self, "GlowFront%d" % int(piece.x > -half.y), Vector3(GLOW_IN,
-				GLOW_H, piece.y - piece.x), Vector3(-half.x + GLOW_IN * 0.5, glow_y,
-				(piece.x + piece.y) * 0.5), _glow_material)
-		if not back_open:
-			TableProps.box(self, "GlowBack", Vector3(GLOW_IN, GLOW_H, span.y),
-				Vector3(half.x - GLOW_IN * 0.5, glow_y, 0.0), _glow_material)
+		TableProps.box(self, "GlowFront", Vector3(GLOW_IN, GLOW_H, span.y),
+			Vector3(-half.x + GLOW_IN * 0.5, glow_y, 0.0), _glow_material)
+		TableProps.box(self, "GlowBack", Vector3(GLOW_IN, GLOW_H, span.y),
+			Vector3(half.x - GLOW_IN * 0.5, glow_y, 0.0), _glow_material)
 		TableProps.box(self, "GlowLeft", Vector3(span.x, GLOW_H, GLOW_IN),
 			Vector3(0.0, glow_y, -half.y + GLOW_IN * 0.5), _glow_material)
 		TableProps.box(self, "GlowRight", Vector3(span.x, GLOW_H, GLOW_IN),
@@ -1462,18 +1432,6 @@ func _build_body() -> void:
 	if _skin_wanted:
 		_build_shutters()
 		_seat_shutters(_back_open, _front_open)
-
-func _front_gapped() -> bool:
-	return front_gap.y > front_gap.x
-
-## Die Stücke der Spanne a..b, die NICHT im Anschluß liegen (je Vector2(von, bis)).
-func _gap_pieces(a: float, b: float) -> Array[Vector2]:
-	var out: Array[Vector2] = []
-	if front_gap.x > a:
-		out.append(Vector2(a, minf(front_gap.x, b)))
-	if front_gap.y < b:
-		out.append(Vector2(maxf(front_gap.y, a), b))
-	return out
 
 ## Ein HOHLRAUM hinter einem Öffnungsband, gespiegelt über dir (+1 = hinten, der
 ## Eingang; -1 = vorn, der Ausgang). Stirnwand, zwei Flanken und eine Decke - durch
@@ -1522,8 +1480,6 @@ func _build_platform(span: Vector2) -> void:
 	_deck_top.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_platform.add_child(_deck_top)
 	_apply_deck_skin()
-	if not deck_plate:
-		return
 	var deck := BoxMesh.new()
 	deck.size = Vector3(span.x, DECK, span.y)
 	var plate := MeshInstance3D.new()

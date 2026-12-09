@@ -95,7 +95,7 @@ func _process(_delta: float) -> bool:
 	if pointing:
 		_point_at_seat()
 	wait += 1
-	var block_up := _pcv().mode() == PackChoiceView.MODE_BLOCK and not bool(game.call("_zone_riding"))
+	var block_up := _pcv().mode() == PackChoiceView.MODE_BLOCK
 	if step == 0:
 		block_up = not (game.get("camera_rig") as CameraRig).is_animating
 	if wait >= SETTLE + (240 if step == 1 else 0) and (block_up or wait > 1500):

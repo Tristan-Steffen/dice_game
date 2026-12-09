@@ -39,7 +39,7 @@ func test_shyster_texts_are_written_out():
 		DealClause.CONNOISSEUR_EYE: "Laden: 2 legendäre Charms.",
 		DealClause.MATH_WEEK: "Glück +12 diese Runde.",
 		DealClause.SPECIAL_DELIVERY: "Glück +20 diese Runde.",
-		DealClause.FREE_FLIP: "Blättern 6× gratis.",
+		DealClause.FREE_FLIP: "Nachschub 6× gratis.",
 		DealClause.REGULAR_CUSTOMER: "Laden −28 % bis zum Boss.",
 		DealClause.BACK_ROOM_CONTACT: "Schwarzmarkt: −2 ⚡ je Ware.",
 		DealClause.BIG_STORAGE: "+10 ⚡ Platz.",
@@ -126,7 +126,7 @@ func test_regular_customer_is_applied_twice_under_the_shyster():
 func test_empty_shelves_leave_two_places_empty():
 	assert_eq(run.shop_packs_offered(), GameRun.SHOP_PACK_PLACES)
 	_sign([DealClause.EMPTY_SHELVES])
-	assert_eq(run.shop_packs_offered(), GameRun.SHOP_PACK_PLACES - GameRun.EMPTY_SHELVES_CUT)
+	assert_eq(run.shop_packs_offered(), GameRun.SHOP_PACK_PLACES - GameRun.EMPTY_SHELVES_SEATS.size())
 	assert_eq(run.shop_pack_places(), GameRun.SHOP_PACK_PLACES, "die Plätze bleiben stehen")
 
 func test_shelf_warmer_flags_common_charms():

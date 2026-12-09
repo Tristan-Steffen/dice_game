@@ -192,7 +192,7 @@ func _build_materials() -> void:
 		"arrow_next": StationParts.lit(_color(PoolFeederSled.NAECHSTER)),
 	}
 	for state in [PoolFeederSled.LEER, PoolFeederSled.DA, PoolFeederSled.NAECHSTER,
-			PoolFeederSled.GEWAEHLT, PoolFeederSled.ERSATZ, PoolFeederSled.LABOR]:
+			PoolFeederSled.GEWAEHLT, PoolFeederSled.ERSATZ]:
 		_mat[state] = StationParts.lit(_color(state))
 
 func _restyle() -> void:

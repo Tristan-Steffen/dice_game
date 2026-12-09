@@ -84,21 +84,6 @@ func test_the_equation_stands_on_the_chain() -> void:
 		"der Info-Schirm liegt über der Walze")
 	assert_true(view.preview_rect_px().is_equal_approx(frame["preview"]))
 
-## Vorschau, Podest, Prägen und seit der AUSLAGE (Runde 2) auch UPGRADES, Umschalter und Busse
-## bleiben nach einem Neuaufbau fort, solange die Öffnung steht.
-func test_an_opening_hides_the_equation_across_a_rebuild() -> void:
-	await wait_frames(2)
-	view.opening_shown = true
-	view.refresh()
-	await wait_frames(1)
-	for node_name in ["ActionSeat", "PodiumPlate", "PreviewScreen", "Traces", "ResultToggle",
-			"UpgradesScreen"]:
-		assert_false((view.get_node("Street/%s" % node_name) as CanvasItem).visible,
-			"%s auch nach einem Neuaufbau fort" % node_name)
-	assert_false(view._podium_view_host.visible, "die Die-View des Podests auch")
-	view.opening_shown = false
-	assert_true((view.get_node("Street/ActionSeat") as CanvasItem).visible)
-
 func test_the_magazine_stands_under_the_drum_with_four_columns() -> void:
 	await wait_frames(2)
 	var shelf: Rect2 = frame["shelf"]
@@ -182,40 +167,6 @@ func test_the_hit_rects_cover_column_magazine_and_podium() -> void:
 	assert_true(covered.call(view.sign_rects_px()[0].get_center()), "der Umschalter")
 	assert_true(covered.call(view.preview_rect_px().get_center()), "die Vorschau")
 	assert_true(view.bench_rect().encloses(_drawer_rect()), "bench_rect deckt das Magazin")
-
-## Eine Öffnung braucht die Zone: Vorschau, Podest, Prägen, Info-Schirm und seit der AUSLAGE
-## (Runde 2) auch UPGRADES samt Umschalter sind fort und nehmen keinen Klick; Walze und
-## Magazin bleiben und antworten.
-func test_an_opening_hides_preview_podium_and_stamp() -> void:
-	await wait_frames(2)
-	var before := view.hit_rects().size()
-	view.opening_shown = true
-	var street := view.get_node("Street")
-	for node_name in WorkshopView.EQUATION_NODES:
-		var node := street.get_node_or_null(node_name) as CanvasItem
-		assert_not_null(node, "%s steht im Fenster" % node_name)
-		if node != null:
-			assert_false(node.visible, "%s ist fort" % node_name)
-	var hits := view.hit_rects()
-	assert_eq(hits.size(), before - 5, "Vorschau, Info, Podest, Präge-Sitz und UPGRADES melden nichts")
-	for point: Vector2 in [view.podium_plate_px().get_center(), _seat_rect().get_center(),
-			view.preview_rect_px().get_center(), (frame["upgrades"] as Rect2).get_center(),
-			view.sign_rects_px()[0].get_center()]:
-		for rect in hits:
-			assert_false(rect.has_point(point), "die Zone nimmt keinen Klick")
-	for point: Vector2 in [(frame["slices"][0] as Rect2).get_center(),
-			(frame["trays"][0] as Rect2).get_center()]:
-		var hit := false
-		for rect in hits:
-			hit = hit or rect.has_point(point)
-		assert_true(hit, "außerhalb der Zone nimmt es weiter")
-	assert_false(view._podium_view_host.visible, "die Die-View des Podests ist fort")
-	view.opening_shown = false
-	for node_name in WorkshopView.EQUATION_NODES:
-		var node := street.get_node_or_null(node_name) as CanvasItem
-		if node != null:
-			assert_true(node.visible, "%s kommt zurück" % node_name)
-	assert_eq(view.hit_rects().size(), before)
 
 func test_the_strip_has_no_window_background() -> void:
 	await wait_frames(2)
@@ -465,8 +416,8 @@ func test_the_preview_shows_the_hovered_die_and_the_podium_keeps_the_chosen() ->
 	view.hover_die = null
 	assert_null(view.preview_die(), "ohne Zeiger wieder das leere Kreuz")
 
-## Während einer Öffnung schweigen Vorschau und Podest - die Auslage der Zone spricht.
-func test_preview_and_podium_are_silent_during_an_opening() -> void:
+## Vorschau und Podest sprechen über ihre Zellen.
+func test_preview_and_podium_answer_with_their_cells() -> void:
 	_target_with_card()
 	run.owned_pool[1].set_face_material(0, DieMaterial.GOLD)
 	view.chosen_die().set_face_material(0, DieMaterial.GOLD)
@@ -474,14 +425,10 @@ func test_preview_and_podium_are_silent_during_an_opening() -> void:
 	await wait_frames(2)
 	var podium_px := view._net.get_global_rect().position + DieNetView.cell_position(0,
 		view.podium_cell()) + Vector2.ONE * view.podium_cell() * 0.5
-	assert_ne(view.net_hint_at(podium_px), "", "ohne Öffnung spricht das Podest")
+	assert_ne(view.net_hint_at(podium_px), "", "das Podest spricht")
 	var face_px := view._preview_net.get_global_rect().position + DieNetView.cell_position(0,
 		view.podium_cell()) + Vector2.ONE * view.podium_cell() * 0.5
 	assert_string_starts_with(view.net_hint_owner_at(face_px), "Vorschau · ")
-	view.opening_shown = true
-	assert_eq(view.net_hint_at(face_px), "", "die Vorschau schweigt unter der Zone")
-	assert_true(view.face_hit_at(face_px).is_empty())
-	assert_eq(view.net_hint_at(podium_px), "", "das Podest schweigt unter der Zone")
 
 ## Eine überfahrene Magazin-Karte zeigt ihr Prägenetz in der Vorschau.
 func test_a_hovered_card_shows_its_net_in_the_preview() -> void:

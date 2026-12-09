@@ -205,9 +205,10 @@ var _pit_impulse_tweens: Array = []
 var _pit_impulse_next := 0
 ## Nebenwetten-Fenster rechts vom Becher (eigenständige Anzeige, kein Hub-Panel).
 var side_bet_window: SideBetPanel
-## Schwarzmarkt links vom Hub; steht immer da und ist ab Runde 1 offen.
+## Die THEKE links vom Hub: Grundriß und Schubfächer (SecretShopView) und auf demselben
+## Rechteck das Regal (ShopController). Beide malen nichts.
 var secret_shop_window: SecretShopView
-var labor_window: LaborView
+var shop_window: ShopController
 ## Werkstatt rechts vom Hub: das Lager der versiegelten Pakete.
 var workshop_window: WorkshopView
 ## Der INFO-SCHIRM in der Lücke über dem Streifen: er trägt jede Auskunft der
@@ -307,14 +308,15 @@ const SHOP_PACK_PITS: Array[int] = [PIT_SHOP_PACK0, PIT_SHOP_PACK_TAIL0, PIT_SHO
 
 ## Der EINZUG einer ausgeworfenen Charm-Diskette.
 const PIT_CHARM := 31
+## Die Gräben der drei Schubfächer unter der Theke.
+const SECRET_TRENCH_PITS: Array[int] = [3, 4, 9]
 ## Die Mulden der drei Einsatz-Halter am Wett-Tresen (28-30).
 const PIT_BET_HOLDER0 := 28
 
 ## Die Grube des CHIP-TRAYS - Möbel, ans Ende gehängt.
 const PIT_TRAY := 32
 
-## Die ÖFFNUNGS-FLÄCHE: eine flache Vertiefung - Möbel, ans Ende gehängt.
-const PIT_OPENING := 36
+## 36 ist frei (die Öffnungs-Zone ist am 2026-12-08 in den Hub gezogen).
 ## Der versenkte Schacht der Akku-Bank (Möbel).
 const PIT_ENERGY := 34
 
@@ -325,11 +327,10 @@ const PIT_BAG := 44
 const PIT_MAGAZIN_TAIL0 := 45
 ## Das Dauer-Loch der WURFGRUBE: ihr Boden liegt versenkt (DicePit.FLOOR_DROP).
 const PIT_SOCKET := 48
-## Die SITZE der Würfel in der AUSLAGE (je Bucht ein Loch, offen solange ihr Bild steht) und
-## der Schacht ihres AUSKUNFT-DISPLAYS unter der Zone - hinten angehängt.
+## Die SITZE der Würfel in der AUSLAGE (je Bucht ein Loch, offen solange ihr Bild steht).
 const PIT_AUSLAGE_SEAT0 := 49
 const AUSLAGE_SEAT_PIT_COUNT := 6
-const PIT_INFO_SHAFT := 55
+## 55 ist frei (der Schacht des alten Auskunft-Displays).
 const MAGAZIN_PITS: Array[int] = [PIT_MAGAZIN, PIT_MAGAZIN_TAIL0, PIT_MAGAZIN_TAIL0 + 1,
 	PIT_MAGAZIN_TAIL0 + 2]
 
@@ -667,11 +668,10 @@ func _build_content() -> void:
 	secret_shop_window.name = "SecretShopWindow"
 	secret_shop_window.visible = false
 	add_child(secret_shop_window)
-	# Das LABOR: Platz setzt scene_root über place_labor_window, sichtbar erst ab Öffnung.
-	labor_window = LaborView.new()
-	labor_window.name = "LaborWindow"
-	labor_window.visible = false
-	add_child(labor_window)
+	shop_window = ShopController.new()
+	shop_window.name = "ShopWindow"
+	shop_window.visible = false
+	add_child(shop_window)
 
 	# Werkstatt: Position/Größe setzt scene_root über place_workshop_window.
 	workshop_window = WorkshopView.new()
@@ -1123,13 +1123,17 @@ func _sync_deck_glass_skin() -> void:
 		Vector4(a.z, b.z - a.z, a.x, a.x - b.x))
 	_deck_glass_skin.set_shader_parameter("emission_energy", EMISSION_ENERGY)
 
-## Spannt den Schwarzmarkt über rect auf.
-## Er ist ein Bauteil: kein Schirm im Glas, das Deck läuft unter ihm durch.
+## Spannt die THEKE über rect auf: Fächer und Regal auf demselben Grundriß.
+## Sie ist ein Bauteil: kein Schirm im Glas, das Deck läuft unter ihr durch.
 func place_secret_shop_window(rect: Rect2) -> void:
 	secret_shop_window.position = rect.position
 	secret_shop_window.size = rect.size
 	secret_shop_window.visible = true
 	secret_shop_window.refresh()
+	shop_window.position = rect.position
+	shop_window.size = rect.size
+	shop_window.visible = true
+	shop_window.refresh()
 	_link_secret_shop_to_hub()
 	if secret_hub_strip != null:
 		secret_hub_strip.visible = true
@@ -1141,49 +1145,7 @@ func secret_part_px(key: String) -> Rect2:
 	part.position += secret_shop_window.position
 	return part
 
-## Spannt das LABOR über rect auf - ein Bauteil wie der Schwarzmarkt; sichtbar macht es
-## erst set_labor_shown.
-func place_labor_window(rect: Rect2) -> void:
-	labor_window.position = rect.position
-	labor_window.size = rect.size
-	labor_window.refresh()
-
-func set_labor_shown(shown: bool) -> void:
-	if labor_window != null:
-		labor_window.visible = shown and labor_window.size.x > 0.0
-
-## Der Hinweis des Labors: eine kleine Karte im freien Feld unten rechts (labor_hint_box) -
-## darüber stehen die Fächer des Schwarzmarkts, sonst überall Körper des Labors.
-func show_labor_hint(box: Rect2, title: String, body: String, accent: Color) -> void:
-	if title == "":
-		hide_labor_hint()
-		return
-	if labor_hint == null:
-		labor_hint = HintCard.new(LABOR_HINT_U)
-		labor_hint.name = "LaborHint"
-		add_child(labor_hint)
-	labor_hint.fit_width(box.size.x, LABOR_HINT_U)
-	labor_hint.show_at(Rect2(box.position, Vector2(box.size.x, 0.0)), Vector2(size), title, body,
-		accent, 0.0)
-	labor_hint.position.y = box.position.y - labor_hint.size.y - LABOR_HINT_U * 0.5
-
-## Der Platz des Hinweises: über der Konsole, an der Oberkante des Labors (die Karte steht
-## darüber - im Labor selbst ist jedes Feld ein Körper).
-func labor_hint_box() -> Rect2:
-	var console := labor_part_px("console")
-	return Rect2(Vector2(console.position.x, labor_window.position.y), Vector2(console.size.x, 0.0))
-
-func hide_labor_hint() -> void:
-	if labor_hint != null:
-		labor_hint.hide_card()
-
-## Ein Teil des Labors in Display-Pixeln.
-func labor_part_px(key: String) -> Rect2:
-	var part := labor_window.part_rect(key)
-	part.position += labor_window.position
-	return part
-
-## Ader Schwarzmarkt -> Hub: von der Kontaktleiste rechts auf halber Höhe waagerecht an die Hub-Kante.
+## Ader Theke -> Hub: von den Kontakten rechts auf der Thekenleiste waagerecht an die Hub-Kante.
 func _link_secret_shop_to_hub() -> void:
 	if secret_hub_strip == null or hub == null or hub.size.x <= 0.0 \
 			or secret_shop_window == null or secret_shop_window.size.x <= 0.0:
@@ -1366,7 +1328,7 @@ func deck_furniture(extra: Array = []) -> Array:
 	raw.append(["ROM BANK", combo_card_rect(), PcbDeckView.KIND_CARD])
 	if hub != null and hub.size.x > 4.0:
 		raw.append(["HUB", Rect2(hub.position, hub.size), PcbDeckView.KIND_HUB])
-	for entry in [["WETTEN", side_bet_window], ["MARKT", secret_shop_window], ["LABOR", labor_window],
+	for entry in [["WETTEN", side_bet_window], ["MARKT", secret_shop_window],
 			["CHIPS", treasure_window],
 			["GLÜCK", luck_station_window], ["ENERGIE", null], ["INFO", workshop_info_window]]:
 		if entry[0] == "ENERGIE":
@@ -1379,8 +1341,6 @@ func deck_furniture(extra: Array = []) -> Array:
 			var kind := ""
 			if entry[0] == "MARKT":
 				kind = PcbDeckView.KIND_MARKET
-			elif entry[0] == "LABOR":
-				kind = PcbDeckView.KIND_LABOR
 			raw.append([entry[0], Rect2(control.position, control.size), kind])
 	raw.append_array(extra)
 	for slot in MAX_PITS:
@@ -1548,11 +1508,11 @@ const PERMANENT_PITS: Array[int] = [PIT_MAGAZIN, PIT_MAGAZIN_TAIL0, PIT_MAGAZIN_
 	PIT_MAGAZIN_TAIL0 + 2, PIT_DRUM,
 	PIT_SHOP_BAY0, PIT_SHOP_BAY0 + 1, PIT_SHOP_BAY0 + 2, 2,
 	PIT_SHOP_BAY_TAIL0, PIT_SHOP_BAY_TAIL0 + 1,
-	PIT_TRAY,
-	PIT_OPENING, PIT_SOCKET, PIT_CHAMBER, PIT_NET_TRAY, PIT_ENERGY,
+	PIT_TRAY, 3, 4, 9,
+	PIT_SOCKET, PIT_CHAMBER, PIT_NET_TRAY, PIT_ENERGY,
 	PIT_BET_HOLDER0, PIT_BET_HOLDER0 + 1, PIT_BET_HOLDER0 + 2,
 	PIT_AUSLAGE_SEAT0, PIT_AUSLAGE_SEAT0 + 1, PIT_AUSLAGE_SEAT0 + 2, PIT_AUSLAGE_SEAT0 + 3,
-	PIT_AUSLAGE_SEAT0 + 4, PIT_AUSLAGE_SEAT0 + 5, PIT_INFO_SHAFT]
+	PIT_AUSLAGE_SEAT0 + 4, PIT_AUSLAGE_SEAT0 + 5]
 
 func clear_lift_pits() -> void:
 	for slot in range(PIT_MAGAZIN + 1, MAX_PITS):
@@ -1782,6 +1742,8 @@ func _lay_combo_wiring() -> void:
 				"branch": LedStripView.RAIL_TRACKS, "rail": LedStripView.RAIL_TRACKS})
 	var cross := xs[xs.size() - 2] if xs.size() > 2 else mid
 	for end: Array in [[ys.x, Vector2(0, -1)], [ys.y, Vector2(0, 1)]]:
+		if end[1].y > 0.0 and _hub_joined():
+			continue  # unten zapft nichts mehr: der Haupt-Bus ist dort gefallen
 		knots.append({"at": Vector2(cross, end[0]), "dir": end[1], "reach": reach,
 			"branch": LedStripView.TRACKS, "rail": LedStripView.RAIL_TRACKS})
 	var stubs: Array[PackedVector2Array] = []
@@ -2679,12 +2641,12 @@ func link_main_bus() -> void:
 		taps.append([Vector2(at.x, lane), Vector2(0, -1), at])
 	var pads: Array[Rect2] = []
 	main_bus_tail.visible = joined
+	# Vereint mündet links nichts mehr in den Hub: dort steht der Laden.
+	main_bus.visible = not joined
 	if joined:
-		main_bus.link_bus(PackedVector2Array([first, Vector2(first.x, lane),
-			Vector2(hub.position.x, lane)]), [], pads, HUB_STRIP_WIDTH)
+		_lay_combo_wiring()
 		main_bus_tail.link_bus(PackedVector2Array([Vector2(hub.position.x + hub.size.x, lane),
 			Vector2(last.x, lane), last]), taps, pads, HUB_STRIP_WIDTH)
-		main_bus.trim_start = _combo_knot_trim() if not combo_cells.is_empty() else 0.0
 		return
 	var hub_x := _hub_strip_exit_x()
 	taps.append([Vector2(hub_x, lane), Vector2(0, 1), Vector2(hub_x, hub.position.y)])
@@ -3759,6 +3721,14 @@ func set_sunk_floor(slot: int, rect: Rect2, drop: float) -> void:
 	else:
 		_sunk_floors[slot] = [rect, drop]
 
+## Ein erhöhtes Deck (der Sockel des Ladens): dort zählt der Zeiger auf SEINER Höhe.
+var _raised_rect := Rect2()
+var _raised_lift := 0.0
+
+func set_raised_floor(rect: Rect2, lift: float) -> void:
+	_raised_rect = rect
+	_raised_lift = lift
+
 func pixel_from_ray(origin: Vector3, direction: Vector3) -> Vector2:
 	if absf(direction.y) < 0.0001:
 		return Vector2(-1, -1)  # Strahl (fast) parallel zur Tischebene
@@ -3775,6 +3745,10 @@ func pixel_from_ray(origin: Vector3, direction: Vector3) -> Vector2:
 		var low := origin + direction * ((_surface_y - float(sunk[1]) - origin.y) / direction.y)
 		if (sunk[0] as Rect2).has_point(world_to_pixel(low)):
 			hit = low
+	if _raised_lift > 0.0:
+		var high := origin + direction * ((_surface_y + _raised_lift - origin.y) / direction.y)
+		if _raised_rect.has_point(world_to_pixel(high)):
+			hit = high
 	var pixel := world_to_pixel(hit)
 	if pixel.x < 0.0 or pixel.y < 0.0 or pixel.x > float(size.x) or pixel.y > float(size.y):
 		return Vector2(-1, -1)
@@ -3824,12 +3798,9 @@ func pixels_per_world() -> float:
 
 ## Grundmaß der Modul-Karten (HintCard-u): groß, denn der freie Platz gibt es her.
 const PART_HINT_U := 3.0 * SUPERSAMPLE
-## Kleiner als die Teil-Hinweise: das freie Feld am Labor ist knapp.
-const LABOR_HINT_U := 1.8 * SUPERSAMPLE
 ## Die Karte wächst aus ihrem Platz nach unten in den freien Filz.
 const PART_HINT_TALL := 2.25
 var part_hint: HintCard
-var labor_hint: HintCard
 var install_banner: HintCard
 var _install_banner_wanted := false
 

@@ -71,12 +71,11 @@ static func can_reroll(engine: RoundEngine, keep: Array[int]) -> bool:
 			return true
 	return false
 
-## Pool-Sitze, die ein Tausch treffen darf (nicht im Labor).
+## Pool-Sitze, die ein Tausch treffen darf.
 static func free_seats(run: GameRun) -> Array[int]:
 	var seats: Array[int] = []
 	for i in run.owned_pool.size():
-		if not run.die_in_labor(run.owned_pool[i]):
-			seats.append(i)
+		seats.append(i)
 	return seats
 
 ## Kaufbare Laden-Plätze: {"type", "index"} je bezahlbarem, unverkauftem Angebot.

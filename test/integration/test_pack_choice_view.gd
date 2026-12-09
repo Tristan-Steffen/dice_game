@@ -1,15 +1,16 @@
 extends GutTest
-## Die AUSLAGE in der ÖFFNUNGS-ZONE: das Fenster malt keinen Schirm, es meldet Teile und
-## Buchten (Sitz, Chip, Netz) und trägt Netze und Auskunft-Display. Würfel- und Karten-Pakete
+## Die AUSLAGE als Seite im HUB: das Fenster malt seinen Schirm, meldet Teile und Buchten
+## (Sitz, Chip, Netz) und trägt Netze, Auskunft-Display und Tasten. Würfel- und Karten-Pakete
 ## und die BLOCK-ANSICHT teilen EINE Rechnung.
 
 const DIE_PX := Vector2(45, 45)
 ## Die Würfelkante am echten Tisch (Display-px, DIE_SCALE 0,96 bei 37,5 px/Welt).
 const DIE_EDGE := 72.0
-## Gemessen 1280 × 720: Pool-Reihe, die liegende Karte, die Zelle der Podest-Die-View.
-const POOL := Rect2(2916.358, 1994.776, 585.0, 487.5)
+## Gemessen 1280 × 720: die liegende Karte.
 const CARD := Vector2(194.4, 129.6)
-const PODIUM_CELL := 64.9
+## Die Seite im Hub (gerechnet am echten Tisch, 1280 × 720) und der Wurfplatz im Kopf.
+const PAGE := Rect2(1830.0, 2020.0, 1030.0, 1090.0)
+const LUCK_SIDE := 92.0
 
 func _open_pack(run: GameRun, pack: Resource) -> PackChoice:
 	if pack is DicePack:
@@ -46,13 +47,12 @@ func _view() -> PackChoiceView:
 	view.size = Vector2(1040, 530)
 	return view
 
-## Das Fenster IST die Zone - so stellt scene_root es für jede Art.
-func _zone_view() -> PackChoiceView:
+## Das Fenster IST die Seite im Hub - so stellt scene_root es für jede Art.
+func _page_view() -> PackChoiceView:
 	var view := _view()
-	var zone: Rect2 = _zone()["area"]
-	view.position = zone.position
-	view.size = zone.size
-	view.podium_cell = PODIUM_CELL
+	view.position = PAGE.position
+	view.size = PAGE.size
+	view.luck_side = LUCK_SIDE
 	return view
 
 func _dice(view: PackChoiceView, count: int, footprint := DIE_PX) -> PackChoice:
@@ -74,9 +74,9 @@ func test_the_bay_layout_takes_the_largest_cell() -> void:
 
 ## Block und Sechser-Paket teilen dieselbe Bucht.
 func test_block_and_six_dice_share_one_bay() -> void:
-	var dice := _zone_view()
+	var dice := _page_view()
 	_dice(dice, 6, Vector2.ONE * DIE_EDGE)
-	var block := _zone_view()
+	var block := _page_view()
 	block.open_block(_block_dice(), 1, Vector2.ONE * DIE_EDGE)
 	assert_eq(block.bay_rect(0), dice.bay_rect(0))
 	assert_almost_eq(block.net_cell(), dice.net_cell(), 0.01)
@@ -102,13 +102,13 @@ func test_bays_lie_inside_the_area_without_overlap() -> void:
 				assert_false(bay.intersects(bays[j]), "Bucht %d und %d überlappen nicht" % [i, j])
 
 ## Am echten Tisch: sechs Würfel tragen Netze ab 48 Display-px, eine bis drei ab 65; der
-## Deckel ist 1,3 × die Podest-Zelle.
+## Deckel ist CELL_CAP_UNITS.
 func test_dice_cells_reach_the_targets_in_the_real_zone() -> void:
 	for count in range(1, 7):
-		var view := _zone_view()
+		var view := _page_view()
 		_dice(view, count, Vector2.ONE * DIE_EDGE)
 		var cell := view.net_cell()
-		assert_lte(cell, PODIUM_CELL * PackChoiceView.CELL_CAP_GAIN + 0.01, "%d: der Deckel" % count)
+		assert_lte(cell, view._unit() * PackChoiceView.CELL_CAP_UNITS + 0.01, "%d: der Deckel" % count)
 		if count <= 3:
 			assert_gte(cell, 65.0, "%d Würfel: Zelle %.1f" % [count, cell])
 		else:
@@ -117,43 +117,52 @@ func test_dice_cells_reach_the_targets_in_the_real_zone() -> void:
 ## Der Würfel und die Karte schrumpfen nie: nur die Zelle ändert sich.
 func test_seats_never_shrink() -> void:
 	for count in [2, 6]:
-		var view := _zone_view()
+		var view := _page_view()
 		_dice(view, count, Vector2.ONE * DIE_EDGE)
 		for i in count:
 			assert_almost_eq(view.slot_rect(i).size.x, DIE_EDGE * PackChoiceView.SEAT_EDGES, 0.01)
 	for count in [3, 5]:
-		var view := _zone_view()
+		var view := _page_view()
 		view.open(_card_choice_of(count), CARD, 1, 5)
 		for i in count:
 			assert_almost_eq(view.slot_rect(i).size.x, CARD.x * PackChoiceView.CARD_ROOM, 0.01,
 				"die Karte schrumpft nie")
 		assert_gt(view.net_cell(), 30.0, "%d Karten tragen ein lesbares Netz" % count)
 
-## Würfel und Block: das Display steht als Spalte rechts, die Taste darunter; Karten: unten
-## ein Streifen, links die Auskunft, rechts zwei Tasten.
-func test_the_info_display_and_keys_have_their_place() -> void:
-	var dice := _zone_view()
+## Das hohe Format: oben der Kopf mit dem Wurfplatz rechts, unten der Fuß - links das
+## Display, rechts die Tasten (Karten zwei übereinander); dazwischen die Buchten.
+func test_head_and_foot_have_their_place() -> void:
+	var dice := _page_view()
 	_dice(dice, 6, Vector2.ONE * DIE_EDGE)
 	var bounds := Rect2(Vector2.ZERO, dice.size).grow(0.01)
 	var info := dice.part_rect("info")
 	var key := dice.part_rect("key0")
-	assert_true(bounds.encloses(info) and bounds.encloses(key))
-	assert_gte(key.position.y, info.end.y, "die Taste unter dem Display")
-	assert_gte(info.position.x, dice.lineup_area().end.x, "das Display rechts der Buchten")
+	var luck := dice.part_rect("luck")
+	assert_true(bounds.encloses(info) and bounds.encloses(key) and bounds.encloses(luck))
+	assert_almost_eq(luck.size.x, LUCK_SIDE, 0.01, "der Wurfplatz so groß wie gemeldet")
+	assert_lte(luck.end.y, dice.lineup_area().position.y, "der Wurfplatz im Kopf")
+	assert_gt(luck.position.x, dice.part_rect("plate_count").end.x, "rechts neben dem Zähler")
+	assert_true(dice.luck_px().is_equal_approx(Rect2(dice.position + luck.position, luck.size)))
+	assert_gte(info.position.y, dice.lineup_area().end.y, "das Display unter den Buchten")
+	assert_gte(key.position.x, info.end.x, "die Taste rechts daneben")
 	assert_eq(dice.part_rect("key1"), Rect2(), "Würfel mischen nicht neu")
 	assert_eq(dice.part_rect("plate_energy"), Rect2(), "und zeigen keine Energie")
-	var cards := _zone_view()
+	assert_true(dice.get_node("Taste0") is Button, "eine echte, gemalte Taste")
+	var cards := _page_view()
 	cards.open(_card_choice(), CARD, 1, 5)
-	var strip := cards.part_rect("info")
-	assert_gte(strip.position.y, cards.lineup_area().end.y, "die Auskunft unter den Buchten")
-	assert_gte(cards.part_rect("key0").position.x, strip.end.x, "die Tasten rechts daneben")
-	assert_gt(cards.part_rect("key1").position.x, cards.part_rect("key0").end.x)
+	assert_gte(cards.part_rect("key0").position.x, cards.part_rect("info").end.x)
+	assert_gt(cards.part_rect("key1").position.y, cards.part_rect("key0").end.y - 0.01,
+		"Neu mischen unter Nehmen")
 	assert_true(cards.part_rect("plate_energy").size.x > 0.0)
+	var none := _page_view()
+	none.luck_side = 0.0
+	none.open(_card_choice(), CARD, 1, 5)
+	assert_eq(none.luck_px(), Rect2(), "ohne Meldung kein Wurfplatz")
 
 ## Die Teile in Display-Pixeln samt Fenstern: Würfel sieben je Chip (Seele und sechs
 ## Seiten), Karten sechs.
 func test_parts_report_display_pixels_and_chip_windows() -> void:
-	var view := _zone_view()
+	var view := _page_view()
 	_dice(view, 4, Vector2.ONE * DIE_EDGE)
 	var parts := view.parts_px()
 	for name in ["frame", "plate_name", "plate_count", "info", "key0", "bay3", "seat3", "chip3"]:
@@ -164,24 +173,24 @@ func test_parts_report_display_pixels_and_chip_windows() -> void:
 	assert_eq((holes[0] as Array).size(), 7)
 	for hole: Rect2 in holes[2]:
 		assert_true((parts["chip2"] as Rect2).encloses(hole), "das Fenster im Chip")
-	var cards := _zone_view()
+	var cards := _page_view()
 	cards.open(_card_choice_of(3), CARD, 1, 5)
 	assert_eq((cards.parts_px()["holes"][0] as Array).size(), 6)
 	assert_eq((cards.parts_px()["ranks"] as Array).size(), 3)
 
 func test_dice_report_their_seats_in_display_pixels() -> void:
-	var view := _zone_view()
+	var view := _page_view()
 	_dice(view, 6, Vector2.ONE * DIE_EDGE)
 	var centers := view.slot_centers()
 	assert_eq(centers.size(), 6)
 	for i in 6:
 		assert_true(centers[i].is_equal_approx(view.position + view.slot_rect(i).get_center()))
-		assert_true((_zone()["area"] as Rect2).has_point(centers[i]), "Platz %d liegt in der Zone" % i)
+		assert_true(PAGE.has_point(centers[i]), "Platz %d liegt auf der Seite" % i)
 
 # --- Die BÜHNE ---------------------------------------------------------------------
 
 func test_the_nets_open_with_the_lineup() -> void:
-	var view := _zone_view()
+	var view := _page_view()
 	_dice(view, 4)
 	for i in 4:
 		assert_false(view.net_shown(i), "beim Fall steht kein Netz")
@@ -192,7 +201,7 @@ func test_the_nets_open_with_the_lineup() -> void:
 	assert_true(view.choosing())
 
 func test_the_launch_shows_no_slots_and_no_counter() -> void:
-	var view := _zone_view()
+	var view := _page_view()
 	_dice(view, 5)
 	assert_eq(view.stage(), PackChoiceView.STAGE_LAUNCH)
 	assert_false(view.slots_shown(), "beim Fall zählt niemand mit")
@@ -203,7 +212,7 @@ func test_the_launch_shows_no_slots_and_no_counter() -> void:
 
 ## Der Glückswürfel rollt (scene_root), und erst sein Stillstand nennt die Wahlen.
 func test_the_opening_waits_for_the_luck_die_then_picks() -> void:
-	var view := _zone_view()
+	var view := _page_view()
 	var choice := _dice_choice(4)
 	choice.picks = 2
 	view.open(choice, DIE_PX, 1, 5, false, 2)
@@ -223,7 +232,7 @@ func test_the_opening_waits_for_the_luck_die_then_picks() -> void:
 	assert_eq(events, ["done"], "idempotent")
 
 func test_cards_wait_for_the_luck_die_and_a_click_asks_to_skip() -> void:
-	var view := _zone_view()
+	var view := _page_view()
 	view.open(_card_choice(), CARD, 1, 5)
 	assert_false(view.net_shown(0), "die Netze gehen erst mit dem Wurf auf")
 	var asked: Array = []
@@ -238,7 +247,7 @@ func test_cards_wait_for_the_luck_die_and_a_click_asks_to_skip() -> void:
 	assert_eq(view.body_state()["count"], view.counter_text().to_upper())
 
 func test_free_hand_names_itself_in_the_counter() -> void:
-	var view := _zone_view()
+	var view := _page_view()
 	var choice := _card_choice()
 	choice.free_bonus = 1
 	choice.picks = 2
@@ -246,7 +255,7 @@ func test_free_hand_names_itself_in_the_counter() -> void:
 	assert_string_contains(view.counter_text(), "Freie Hand +1")
 
 func test_a_net_cell_names_its_face() -> void:
-	var view := _zone_view()
+	var view := _page_view()
 	_dice(view, 3)
 	var net := view.net_rect(0)
 	var cell := view.net_cell()
@@ -265,20 +274,25 @@ func test_a_card_option_names_its_shelf_column() -> void:
 	for i in choice.option_count():
 		assert_eq(view.option_shelf_column(i), Pack.shelf_rank(choice.options[i] as Pack))
 	assert_eq(view.option_shelf_column(-1), -1)
-	var dice := _zone_view()
+	view.magazin_counts = [3, 1, 0, 2]
+	assert_eq(view.magazin_line(0), "Im Magazin: %d dieser Sorte"
+		% [3, 1, 0, 2][view.option_shelf_column(0)])
+	view._on_slot_hover(0, true)
+	assert_string_contains(view.info_text(), "Im Magazin:", "die Auskunft nennt das Magazin")
+	var dice := _page_view()
 	_dice(dice, 3)
 	assert_eq(dice.option_shelf_column(0), -1)
 
 ## Neu mischen ist eine Taste der Karten, Würfel haben keine.
 func test_the_reshuffle_key_belongs_to_cards() -> void:
-	var view := _zone_view()
+	var view := _page_view()
 	view.open(_card_choice(), CARD, 2, 7, true)
 	var keys := view.key_states()
 	assert_eq(keys.size(), 2)
 	assert_string_contains(String(keys[1]["text"]), "NEU MISCHEN")
 	assert_true(bool(keys[1]["enabled"]))
 	assert_eq(view.body_state()["energy"], "ENERGIE 7")
-	var dice := _zone_view()
+	var dice := _page_view()
 	dice.open(_dice_choice(3), DIE_PX, -1, 7, true, 2)
 	assert_eq(dice.key_states().size(), 1)
 	assert_eq(dice.body_state()["energy"], "")
@@ -288,7 +302,7 @@ func test_the_reshuffle_key_belongs_to_cards() -> void:
 ## Ein Vorrats-Würfel hat kein Netz: er spricht im Display über die Würfel-Auskunft; eine
 ## überfahrene Option geht vor, ihre Zelle zeigt die Seiten-Auskunft.
 func test_the_display_speaks_for_pool_dice_and_options() -> void:
-	var view := _zone_view()
+	var view := _page_view()
 	var choice := _dice(view, 3, Vector2.ONE * DIE_EDGE)
 	view.skip_to_pick()
 	var pool_die := _dice_choice(1).options[0] as DieDefinition
@@ -313,7 +327,7 @@ func test_the_display_speaks_for_pool_dice_and_options() -> void:
 
 ## Karten sprechen in Worten: die überfahrene Option, ihre Zelle - kein Text je Seite sonst.
 func test_cards_speak_their_name_and_cell() -> void:
-	var view := _zone_view()
+	var view := _page_view()
 	var choice := _card_choice_of(3)
 	choice.picks = 2
 	view.open(choice, CARD, 1, 5, true)
@@ -338,23 +352,23 @@ func _block_dice() -> Array:
 	dice[4] = null
 	return dice
 
-## Ein Block: sechs Buchten, Schild „BLOCK n“, ein Labor-Sitz leer und als solcher gemeldet,
+## Ein Block: sechs Buchten, Schild „BLOCK n“, ein leerer Sitz als solcher gemeldet,
 ## im Display die Zusammenfassung, rechts daneben statt der Tasten die Würfel-Karte.
 func test_the_block_view_lays_out_six_bays() -> void:
-	var view := _zone_view()
-	var labor := [false, false, false, false, true, false]
-	view.open_block(_block_dice(), 2, Vector2.ONE * DIE_EDGE, labor)
+	var view := _page_view()
+	view.open_block(_block_dice(), 2, Vector2.ONE * DIE_EDGE)
 	assert_true(view.block_mode())
 	assert_eq(view.mode(), PackChoiceView.MODE_BLOCK)
 	assert_eq(view.slot_centers().size(), 6)
 	var state := view.body_state()
 	assert_eq(state["name"], "BLOCK 2")
 	assert_eq(state["count"], "5 WÜRFEL")
-	assert_eq(state["bays"][4]["state"], "labor")
+	assert_eq(state["bays"][4]["state"], "empty")
 	assert_eq(state["bays"][0]["state"], "idle")
 	assert_true(view.info_view() is BlockSummaryView, "die Zusammenfassung")
 	assert_true(view.key_states().is_empty(), "keine Taste")
 	assert_eq(view.part_rect("key0"), Rect2())
+	assert_null(view.get_node_or_null("Taste0"), "der Block baut keine Taste")
 	var card := view.part_rect("card")
 	assert_gt(card.size.x, 0.0, "die Würfel-Karte hat ihr Display")
 	assert_false(card.intersects(view.part_rect("info")))
@@ -364,7 +378,7 @@ func test_the_block_view_lays_out_six_bays() -> void:
 ## Unter dem Zeiger spricht ein Würfel des Blocks in der Karte rechts; die Zusammenfassung
 ## bleibt stehen.
 func test_a_block_die_speaks_under_the_pointer() -> void:
-	var view := _zone_view()
+	var view := _page_view()
 	var dice := _block_dice()
 	view.open_block(dice, 1, Vector2.ONE * DIE_EDGE)
 	view._on_slot_hover(2, true)
@@ -378,7 +392,7 @@ func test_a_block_die_speaks_under_the_pointer() -> void:
 ## Ein Klick wählt einen Würfel des Blocks (Gold), derselbe wählt ab; ein Vorrats-Würfel ist
 ## der Kandidat: die Zusammenfassung zeigt den Block nach dem Tausch, die Karte spricht von ihm.
 func test_a_picked_die_compares_with_a_pool_die() -> void:
-	var view := _zone_view()
+	var view := _page_view()
 	var dice := _block_dice()
 	view.open_block(dice, 1, Vector2.ONE * DIE_EDGE)
 	view._on_slot_pressed(1)
@@ -418,7 +432,7 @@ func test_a_picked_die_compares_with_a_pool_die() -> void:
 ## Eine überfahrene Ziffer rahmt in allen Netzen die passenden Seiten hell und dimmt die
 ## übrigen.
 func test_a_hovered_digit_marks_the_faces() -> void:
-	var view := _zone_view()
+	var view := _page_view()
 	var dice := _block_dice()
 	view.open_block(dice, 1, Vector2.ONE * DIE_EDGE)
 	var def := dice[0] as DieDefinition
@@ -434,68 +448,16 @@ func test_a_hovered_digit_marks_the_faces() -> void:
 	assert_eq(view.digit_marks(0), Vector2i.ZERO)
 
 func test_close_leaves_no_block() -> void:
-	var view := _zone_view()
+	var view := _page_view()
 	view.open_block(_block_dice(), 1, Vector2.ONE * DIE_EDGE)
 	view.close()
 	assert_eq(view.mode(), PackChoiceView.MODE_NONE)
 	assert_true(view.block_dice().is_empty())
 
-# --- Die ZONE -----------------------------------------------------------------------
-
-## Kragen des Podests plus Schachtwand der Zone (0,4 Welt) und Fuge, Wurfplatz und Luft
-## rechts davon - gemessen am echten Tisch (1280 × 720).
-const ZONE_CLEAR := 15.0
-const ZONE_TAIL := 132.1
-const RIGHT_EDGE := 5094.0
-
-## Die ZONE an der echten Kette (1280 × 720, Layout E): ab einer Fuge rechts vom Pool.
-func _zone() -> Dictionary:
-	var lay := WorkshopView.drum_layout(POOL, CARD, 55.46, 5.042)
-	var rows := Rect2(POOL.position, Vector2(POOL.size.x, float(lay["zone_bottom"]) - POOL.position.y))
-	return {"lay": lay, "area": PackChoiceView.zone_rect(rows, 5.042 * WorkshopView.DRUM_SHELF_GAP,
-		ZONE_CLEAR, DIE_EDGE, ZONE_TAIL, RIGHT_EDGE)}
-
-## Die reine Regel: die Zone beginnt bei left_x, oben bündig mit der Pool-Reihe und so hoch
-## wie sie, und endet bei end_x.
-func test_the_zone_rule_starts_at_left_x() -> void:
-	var area := PackChoiceView.area_beside(POOL, 3835.0, 4822.0)
-	assert_almost_eq(area.position.x, 3835.0, 0.01, "links ab left_x")
-	assert_almost_eq(area.position.y, POOL.position.y, 0.01, "oben bündig mit dem Pool")
-	assert_almost_eq(area.size.y, POOL.size.y, 0.01, "so hoch wie er")
-	assert_almost_eq(area.end.x, 4822.0, 0.01, "rechts bis end_x")
-	assert_eq(PackChoiceView.area_beside(Rect2(), 3835.0, 4822.0), Rect2(), "ohne Pool keine Zone")
-	assert_eq(PackChoiceView.area_beside(POOL, 3835.0, 3835.0), Rect2(), "ohne Breite keine Zone")
-
-## Die Zone beginnt eine Fuge rechts vom Pool, deckt Vorschau, Info-Schirm, Prägen und
-## Podest und endet samt Wurfplatz vor dem Rand der Anzeige; UPGRADES und Umschalter liegen
-## darunter.
-func test_the_zone_starts_beside_the_pool_and_ends_before_the_edge() -> void:
-	var zone := _zone()
-	var lay: Dictionary = zone["lay"]
-	var area: Rect2 = zone["area"]
-	assert_almost_eq(area.position.x, POOL.end.x + 5.042 * WorkshopView.DRUM_SHELF_GAP
-		+ ZONE_CLEAR, 0.01, "eine Fuge rechts vom Pool")
-	# Links bleibt nur die Schachtwand (clear) - der Info-Schirm ist dann ohnehin fort.
-	var reach := area.grow_individual(ZONE_CLEAR, 0.0, 0.0, 0.0)
-	for key in ["preview", "info", "podium", "podium_stage", "podium_net", "stamp"]:
-		# Nach unten endet die Zone über dem "+"-Feld (zone_bottom, am Tisch die Pool-Unterkante).
-		var part: Rect2 = lay[key]
-		part.size.y = minf(part.size.y, area.end.y - part.position.y)
-		assert_true(reach.encloses(part), "die Zone deckt %s: %s in %s" % [key, part, reach])
-	# Runde 2: UPGRADES fährt im Schacht unter der Zone, der Umschalter in Zone oder Schacht.
-	var lift: Rect2 = lay["lift"]
-	assert_false(area.intersects(lay["upgrades"]), "UPGRADES liegt unter der Zone")
-	assert_true(lift.intersects(lay["upgrades"]), "im Schacht")
-	var sign: Rect2 = (lay["signs"] as Array)[0]
-	assert_true(area.intersects(sign) or lift.intersects(sign), "der Umschalter fährt mit")
-	assert_false(area.intersects(POOL), "nicht über dem Pool")
-	assert_false(area.intersects(lay["bounds"]), "nicht über Band, Walze und Magazin")
-	assert_lte(area.end.x + ZONE_TAIL, RIGHT_EDGE + 0.01, "samt Wurfplatz vor dem Rand")
-
 # --- ZUORDNEN: beim Würfel-Paket ist Wählen Einsetzen -------------------------------
 
 func _picking(count: int, picks: int) -> PackChoiceView:
-	var view := _zone_view()
+	var view := _page_view()
 	var choice := _dice_choice(count)
 	choice.picks = picks
 	view.open(choice, DIE_PX, 1, 5, false, 2)
@@ -520,8 +482,6 @@ func test_a_dice_pack_assigns_instead_of_picking() -> void:
 ## BEIDE - links die Würfel-Karte, rechts die Matrix seines Blocks mit dem Tausch zur Probe.
 func test_an_armed_option_compares_with_the_hovered_pool_die() -> void:
 	var view := _picking(4, 2)
-	view.info_px = Rect2(view.global_position + Vector2(0, view.size.y + 10), Vector2(900, 260))
-	view.keys_px = Rect2(view.global_position + Vector2(920, view.size.y + 10), Vector2(120, 260))
 	var block: Array = []
 	for i in GameRun.BLOCK_SIZE:
 		block.append(_dice_choice(1).options[0])
@@ -548,7 +508,7 @@ func test_an_armed_option_compares_with_the_hovered_pool_die() -> void:
 	assert_eq(view.compare_option(), 0, "die schon gesetzte Option vergleicht")
 
 func test_cards_do_not_assign() -> void:
-	var view := _zone_view()
+	var view := _page_view()
 	view.open(_card_choice(), CARD, 1, 5)
 	assert_false(view.assigning())
 	assert_false(view.assign(0, 0, "Platz 1"))
@@ -594,7 +554,7 @@ func test_the_draft_books_through_game_run() -> void:
 	var run := GameRun.new_run()
 	run.money = 999
 	var choice := run.purchase_dice_pack(DicePack.make(DicePack.SORT_NORMAL, 6), 1)
-	var view := _zone_view()
+	var view := _page_view()
 	view.open(choice, DIE_PX, 1, 5, false, 2)
 	view.skip_to_pick()
 	var target := run.owned_pool[2]

@@ -1,20 +1,32 @@
 class_name SecretShopBody
 extends Node3D
-## Der Körper des SCHWARZMARKTS (2026-11-26, Spieler-Wahl „C · Schubfächer“ aus
-## tools/blender_secret_shop_variants.py build_c; Runde 2: massive Fächer, Neuwurf je Fach,
-## Haut „A · Graphit“ aus drei Entwürfen, Spieler-Wahl): hinten das GEHÄUSE mit Zierleiste, Namens-Schildern und dem
-## INFO-DISPLAY auf dem Dach, davor drei SCHUBFÄCHER aus EINEM Stück mit Leuchtboden, vorn je
-## die NASE mit Griff, Preis, Kauf-Leiste und Neuwurf-Taste; rechts auf halber Höhe die Kontaktleiste der
-## Hub-Ader. Ursprung = Stationsmitte auf dem Tisch, lokal +X = Bild-oben, +Z = Bild-rechts.
-## Eingefahren reicht ein Fach hinten über das Gehäuse hinaus: was hinter der Rückwand läge,
-## schneidet der Shader ab (clip_plane), die Ware ist dann schon verborgen.
+## Der Körper der THEKE (2026-12-08, Plan docs/plan_laden_theke.md; Haut „A · Graphit“ und
+## Schubfächer aus dem Schwarzmarkt vom 2026-11-26): hinten das GEHÄUSE als Pult mit SCHRÄGEM
+## Schirm (INFO-DISPLAY links, Tasten NACHSCHUB, SPERRE, FERTIG rechts), vorn die THEKENLEISTE
+## mit der Gravur „UNTER DER THEKE“ und den Kontakten der Hub-Ader, darunter drei SCHUBFÄCHER
+## zum Spieler hin. Die Wannen des Regals dazwischen sind eigene Geräte (ShopPlaceBody).
+## Ursprung = Stationsmitte auf dem Tisch, lokal +X = Bild-oben, +Z = Bild-rechts.
+## Eingefahren liegt ein Fach hinter der Thekenleiste: was dahinter läge, schneidet der
+## Shader ab (clip_plane), die Ware ist dann schon verborgen.
 
 const BAYS := 3
-const HOUSING_HEIGHT := 1.95
+## Das Pult: vorn niedrig, hinten hoch - der Schirm liegt schräg zur Kamera.
+const HOUSING_FRONT := 0.55
+const HOUSING_BACK := 2.0
+## Der Sockel: so hoch steht das Regal, darunter fahren die Schubfächer ein.
+const DECK := 1.25
+const PLATE := 0.03
+const PLATE_MARGIN := 0.45
+const LEISTE_HEIGHT := 0.14
+const KEY_LIFT := 0.06
+const ENGRAVING := "UNTER DER THEKE"
 const FLOOR_TOP := 0.12
 const RIM_HEIGHT := 0.5
+## Die Schubfächer laufen VERSENKT in einem Graben: so tief, daß der Projektor unter die Theke paßt.
+const SINK := 1.3
 const RIM := 0.25
-const NOSE_HEIGHT := 0.7
+const NOSE_HEIGHT := 0.66
+const GRIP_DEPTH := 0.08
 const PLATE_HEIGHT := 0.08
 const KEY_HEIGHT := 0.12
 const OPEN_TIME := 0.42
@@ -65,6 +77,11 @@ var _clip_mats: Array[ShaderMaterial] = []
 var _info_quad: MeshInstance3D
 var _info_viewport: SubViewport
 var _info_rect := Rect2()
+var _key_labels := {}
+var _key_prices_top := {}
+var _key_frames := {}
+var _slope := Basis()
+var _slope_front := 0.0
 var _mat := {}
 var _look := {}
 
@@ -80,6 +97,10 @@ var _tweens: Array = [null, null, null]
 var _hovered := -1
 var _writes := 0
 var _travel := 9.2
+var _top: Node3D
+var _shelf := Rect2()
+var _band := Rect2()
+var _pads: Array[Rect2] = []
 var _seat_x := 0.0
 var _housing_back := 4.6
 var _built := false
@@ -102,6 +123,9 @@ func setup(parts: Dictionary) -> void:
 	for list: Array in [_drawers, _slides, _lifts, _names, _prices, _bolts, _bars, _floor_mats,
 			_dot_mats, _key_prices, _key_rims, _key_arrows, _key_bolts, _clip_mats]:
 		list.clear()
+	_key_labels.clear()
+	_key_prices_top.clear()
+	_key_frames.clear()
 	_ware = [null, null, null]
 	_ware_key = ["", "", ""]
 	_ware_kind = ["", "", ""]
@@ -110,17 +134,30 @@ func setup(parts: Dictionary) -> void:
 	_share = [0.0, 0.0, 0.0]
 	_look = LOOK
 	var housing: Rect2 = parts["housing"]
-	_housing_back = -housing.position.y
+	var leiste: Rect2 = parts["leiste"]
+	# Die Schnittebene: die Vorderkante der Thekenleiste, dahinter liegt ein eingefahrenes Fach.
+	_housing_back = -leiste.end.y
 	var bay0: Rect2 = parts["bay0"]
 	_travel = bay0.size.y
 	_seat_x = -bay0.get_center().y
 	_build_materials()
+	_top = Node3D.new()
+	_top.name = "Deck"
+	_top.position.y = DECK
+	add_child(_top)
 	var bays: Array[Rect2] = []
 	for i in BAYS:
 		bays.append(parts["bay%d" % i])
-	_build_housing(housing, parts["info"], bays)
+	_build_housing(housing, parts["info"])
+	for key: String in ShopController.KEYS:
+		_build_counter_key(key, parts[key])
+	_build_leiste(leiste, bays)
+	var shelf := Rect2(housing.position, Vector2(housing.size.x, leiste.end.y - housing.position.y))
+	var tub: Rect2 = parts["pack0"]
+	_build_plinth(shelf, Rect2(shelf.position.x, tub.position.y, shelf.size.x, tub.size.y),
+		shelf.merge(parts["nose0"]), bays)
 	for i in BAYS:
-		_build_name_plate(i, parts["label%d" % i])
+		_build_engraving(i, parts["label%d" % i])
 		_build_drawer(i, parts["bay%d" % i], parts["nose%d" % i], parts["reroll%d" % i])
 	_build_foot(parts["contacts"])
 	_built = true
@@ -318,8 +355,8 @@ static func ware_reach(kind: String) -> float:
 	return DataCellView.WIDTH * PackDrawerView.CASSETTE_SCALE * 0.5
 
 ## Ob eine Ware höher ist, als das Gehäuse sie verbergen kann (dann zeigt sie sich nur ganz draußen).
-static func ware_too_tall(kind: String) -> bool:
-	return kind == GameRun.KIND_PROJECTOR
+static func ware_too_tall(_kind: String) -> bool:
+	return false
 
 func _lay_ware(i: int) -> void:
 	var body := _ware[i]
@@ -331,7 +368,7 @@ func _lay_ware(i: int) -> void:
 			body.position = Vector3(0, base + DieBuilder.HALF_EXTENT * DiceTrayView.DIE_SCALE, 0)
 		GameRun.KIND_PROJECTOR:
 			var mid := CharmReaderView.local_bounds().get_center()
-			body.position = Vector3(-mid.x, base, -mid.z)
+			body.position = Vector3(-mid.x + _tuck(GameRun.KIND_PROJECTOR) * 0.5, base, -mid.z)
 		GameRun.KIND_CHARM:
 			body.position = Vector3(CharmProjectorView.origin_for(Vector3.ZERO).x, base, 0)
 		_:
@@ -345,6 +382,14 @@ func _lay_ware(i: int) -> void:
 func ware_shown_share(kind: String) -> float:
 	return 0.999 if ware_too_tall(kind) else 0.0
 
+## Was länger ist als die Schale, steckt hinten unter der Thekenleiste (das Kabel des Projektors).
+func _tuck(kind: String) -> float:
+	return maxf(ware_reach(kind) * 2.0 - (_travel - RIM * 2.0), 0.0)
+
+## Sichtbare Hinterkante der Ware längs der Fahrt.
+func ware_back(kind: String, share: float) -> float:
+	return ware_center(kind, share) + ware_reach(kind) - _tuck(kind) * 0.5
+
 ## Mitte der Ware längs der Fahrt: sie fährt mit ihrem Fach.
 func ware_center(_kind: String, share: float) -> float:
 	return _seat_x + _travel * (1.0 - share)
@@ -356,9 +401,9 @@ func ware_shown(kind: String, share: float) -> bool:
 		return false
 	var at := ware_center(kind, share)
 	var reach := ware_reach(kind)
-	if at + reach > _housing_back + 0.001:
+	if ware_back(kind, share) > _housing_back + 0.001:
 		return false
-	var edge := at + reach if kind == GameRun.KIND_DIE else at - reach
+	var edge := at + reach if kind == GameRun.KIND_DIE else at - reach + _tuck(kind) * 0.5
 	return edge <= housing_front()
 
 # --- Stellen ------------------------------------------------------------------------------
@@ -454,7 +499,8 @@ func reroll_price_shown(i: int) -> String:
 	return _key_prices[i].text
 
 func reroll_lit(i: int) -> bool:
-	return (_key_rims[i].material_override as StandardMaterial3D).albedo_color == Color(_look["trim"])
+	var base: Color = (_key_rims[i].material_override as ShaderMaterial).get_shader_parameter("base")
+	return base == Color(_look["trim"])
 
 ## Der Schub eines Fachs (ein Stück) - für Proben und Tests.
 func slide(i: int) -> Node3D:
@@ -484,7 +530,7 @@ func clips(mesh: GeometryInstance3D) -> bool:
 	return material != null and material.shader == SKIN_SHADER \
 		and bool(material.get_shader_parameter("clip_on"))
 
-## Die Rückwand des Gehäuses in Welt: Normale (Bild-oben) und Abstand.
+## Die Schnittebene an der Vorderkante der Thekenleiste in Welt: Normale (Bild-oben) und Abstand.
 func clip_plane() -> Plane:
 	if not is_inside_tree():
 		return Plane(Vector3.RIGHT, _housing_back)
@@ -499,7 +545,7 @@ func housing_front() -> float:
 
 # --- INFO-DISPLAY -------------------------------------------------------------------------
 
-## Hängt den Inhalt des INFO-DISPLAYS in einen eigenen SubViewport und legt ihn aufs Dach.
+## Hängt den Inhalt des INFO-DISPLAYS in einen eigenen SubViewport und legt ihn auf den Schirm.
 func mount_info(content: Control) -> void:
 	if _info_viewport == null:
 		_info_viewport = SubViewport.new()
@@ -518,7 +564,8 @@ func info_pixel(origin: Vector3, direction: Vector3) -> Vector2:
 	if _info_viewport == null or _info_quad == null or not is_visible_in_tree() \
 			or _info_rect.size.x <= 0.0:
 		return Vector2(-1, -1)
-	var hit: Variant = Plane(Vector3.UP, _info_quad.global_position.y).intersects_ray(
+	var normal := (_info_quad.global_basis.y).normalized()
+	var hit: Variant = Plane(normal, normal.dot(_info_quad.global_position)).intersects_ray(
 		origin, direction)
 	if hit == null:
 		return Vector2(-1, -1)
@@ -580,86 +627,237 @@ func _build_materials() -> void:
 
 # --- Bau ----------------------------------------------------------------------------------
 
-func _build_housing(rect: Rect2, info: Rect2, bays: Array[Rect2]) -> void:
+func _build_housing(rect: Rect2, info: Rect2) -> void:
 	var c := rect.get_center()
-	StationParts.box(self, "Gehaeuse", Vector3(rect.size.y, HOUSING_HEIGHT, rect.size.x),
-		_at(c, HOUSING_HEIGHT * 0.5), _mat["body"])
-	StationParts.box(self, "Dach", Vector3(rect.size.y - 0.3, 0.02, rect.size.x - 0.3),
-		_at(c, HOUSING_HEIGHT + 0.01), _mat["top"])
-	# Glanzgrat rings um die Dachkante.
-	StationParts.swarm(self, "Glanzgrat", StationParts.frame_boxes(Vector2(-c.y, c.x),
-		Vector2(rect.size.y - 0.04, rect.size.x - 0.04), Vector2(rect.size.y - 0.14, rect.size.x - 0.14),
-		HOUSING_HEIGHT + 0.012, 0.024), _mat["bevel"])
-	StationParts.box(self, "Zierleiste", Vector3(0.1, 0.03, rect.size.x - 0.7),
-		_at(Vector2(c.x, rect.end.y - 0.12), HOUSING_HEIGHT + 0.02), _mat["trim"])
-	# Die Front: dunkle Mäuler über den Fächern, dazwischen Paneelfugen, darüber Lüftung.
-	var front_x := -rect.end.y
-	StationParts.box(self, "Front", Vector3(0.04, HOUSING_HEIGHT - 0.06, rect.size.x - 0.06),
-		Vector3(front_x - 0.02, HOUSING_HEIGHT * 0.5, c.x), _mat["front"])
-	var vents: Array[Transform3D] = []
-	var seams: Array[Transform3D] = []
-	for bay in bays:
-		StationParts.box(self, "Maul", Vector3(0.05, 0.9, bay.size.x + 0.08),
-			Vector3(front_x - 0.035, 0.45, bay.get_center().x), _mat["mouth"])
-		var across := int((bay.size.x - 1.6) / 0.32)
-		for k in across:
-			var z := bay.get_center().x + (float(k) - float(across - 1) * 0.5) * 0.32
-			vents.append(StationParts.cube(Vector3(0.03, 0.42, 0.12), Vector3(front_x - 0.045, 1.4, z)))
-	for k in range(1, bays.size()):
-		var z := (bays[k - 1].end.x + bays[k].position.x) * 0.5
-		seams.append(StationParts.cube(Vector3(0.03, HOUSING_HEIGHT - 0.2, 0.05), Vector3(front_x - 0.045, HOUSING_HEIGHT * 0.5, z)))
-	StationParts.swarm(self, "Lueftung", vents, _mat["vent"])
-	StationParts.swarm(self, "Fugen", seams, _mat["seam"])
-	StationParts.box(self, "FrontGrat", Vector3(0.03, 0.03, rect.size.x - 0.1),
-		Vector3(front_x - 0.03, HOUSING_HEIGHT - 0.03, c.x), _mat["bevel"])
-	# Schrauben an den Dachecken und auf der Front zwischen den Lüftungsfeldern.
-	var screws: Array[Vector3] = []
-	for sx in [-1.0, 1.0]:
-		for sz in [-1.0, 1.0]:
-			screws.append(_at(Vector2(c.x + sx * (rect.size.x * 0.5 - 0.3), c.y + sz * (rect.size.y * 0.5 - 0.25)),
-				HOUSING_HEIGHT + 0.02))
-	for k in range(1, bays.size()):
-		var z := (bays[k - 1].end.x + bays[k].position.x) * 0.5
-		for fy in [0.35, 1.6]:
-			_screw_front(Vector3(front_x - 0.04, fy, z))
-	for at in screws:
-		StationParts.cyl(self, "Schraube", SCREW, 0.03, at, _mat["screw"], 12)
+	var x0 := -rect.end.y
+	var x1 := -rect.position.y
+	var hw := rect.size.x * 0.5
+	var angle := atan2(HOUSING_BACK - HOUSING_FRONT, x1 - x0)
+	_slope_front = x0
+	_slope = Basis(Vector3(cos(angle), sin(angle), 0.0), Vector3(-sin(angle), cos(angle), 0.0),
+		Vector3(0.0, 0.0, 1.0))
+	var v := PackedVector3Array([
+		Vector3(x0, 0, c.x - hw), Vector3(x0, 0, c.x + hw), Vector3(x1, 0, c.x + hw), Vector3(x1, 0, c.x - hw),
+		Vector3(x0, HOUSING_FRONT, c.x - hw), Vector3(x0, HOUSING_FRONT, c.x + hw),
+		Vector3(x1, HOUSING_BACK, c.x + hw), Vector3(x1, HOUSING_BACK, c.x - hw)])
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for q in [[4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [3, 0, 4, 7], [2, 3, 7, 6]]:
+		for idx: int in [q[0], q[2], q[1], q[0], q[3], q[2]]:
+			st.add_vertex(v[idx])
+	st.generate_normals()
+	var body := MeshInstance3D.new()
+	body.name = "Gehaeuse"
+	body.mesh = st.commit()
+	body.material_override = _mat["body"]
+	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_top.add_child(body)
+	# Kanten: vorn ein Glanzgrat, hinten die violette Zierleiste.
+	StationParts.box(_top, "FrontGrat", Vector3(0.04, 0.04, rect.size.x - 0.1),
+		Vector3(x0, HOUSING_FRONT - 0.02, c.x), _mat["bevel"])
+	StationParts.box(_top, "Zierleiste", Vector3(0.08, 0.03, rect.size.x - 0.7),
+		Vector3(x1 - 0.12, HOUSING_BACK - 0.03, c.x), _mat["trim"])
 	_info_rect = info
 	var ic := info.get_center()
-	StationParts.swarm(self, "InfoRahmen", StationParts.frame_boxes(Vector2(-ic.y, ic.x),
-		Vector2(info.size.y + 0.16, info.size.x + 0.16), Vector2(info.size.y, info.size.x),
-		HOUSING_HEIGHT + 0.03, 0.04), _mat["metal"])
+	var long := info.size.y / cos(angle)
+	var at := _slope_point(ic, 0.012)
+	var frame := MeshInstance3D.new()
+	frame.name = "InfoRahmen"
+	var frame_mesh := BoxMesh.new()
+	frame_mesh.size = Vector3(long + 0.2, 0.02, info.size.x + 0.2)
+	frame.mesh = frame_mesh
+	frame.material_override = _mat["metal"]
+	# Die Oberseite des Rahmens liegt unter dem Schirm (0,012), sonst deckt er ihn zu.
+	frame.transform = Transform3D(_slope, _slope_point(ic, -0.004))
+	_top.add_child(frame)
 	var quad := PlaneMesh.new()
-	quad.size = Vector2(info.size.x, info.size.y)
+	quad.size = Vector2(info.size.x, long)
 	_info_quad = MeshInstance3D.new()
 	_info_quad.name = "InfoDisplay"
 	_info_quad.mesh = quad
-	# PlaneMesh liegt in XZ mit Breite längs X: so gedreht läuft u Bild-rechts, v Bild-unten.
-	_info_quad.transform = Transform3D(Basis(Vector3.UP, -PI * 0.5), _at(ic, HOUSING_HEIGHT + 0.025))
+	# PlaneMesh liegt in XZ mit Breite längs X: so gedreht läuft u Bild-rechts, v die Schräge hinab.
+	_info_quad.transform = Transform3D(_slope * Basis(Vector3.UP, -PI * 0.5), at)
 	var screen := StandardMaterial3D.new()
 	screen.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	screen.albedo_color = Color(0.92, 0.92, 0.92)
-	screen.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	# Ein SubViewport hat keine Mip-Stufen: aus der Ferne läse der Schirm sonst grau.
+	screen.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+	# Ein Neubau behält das schon gemountete Bild.
+	if _info_viewport != null:
+		screen.albedo_texture = _info_viewport.get_texture()
 	_info_quad.material_override = screen
 	_info_quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(_info_quad)
+	_top.add_child(_info_quad)
 
-## Eine Schraube in einer senkrechten Fläche (Achse Bild-oben).
-func _screw_front(at: Vector3) -> void:
-	var node := StationParts.cyl(self, "FrontSchraube", SCREW, 0.03, at, _mat["screw"], 12)
-	node.rotation.z = PI * 0.5
+## Ein Punkt auf dem Schirm über der Ebene p (x Bild-rechts, y Bild-unten), lift über der Schräge.
+func _slope_point(p: Vector2, lift: float) -> Vector3:
+	var x := -p.y
+	var h := HOUSING_FRONT + (x - _slope_front) * tan(atan2(_slope.x.y, _slope.x.x))
+	return Vector3(x, h, p.x) + _slope.y * lift
 
-func _build_name_plate(i: int, rect: Rect2) -> void:
+## Eine TASTE des Gehäuses auf der Schräge: Glas, Leuchtrahmen, Aufschrift und Preis.
+func _build_counter_key(key: String, rect: Rect2) -> void:
 	var c := rect.get_center()
-	StationParts.box(self, "Schild%d" % i, Vector3(rect.size.y, PLATE_HEIGHT, rect.size.x),
-		_at(c, HOUSING_HEIGHT + PLATE_HEIGHT * 0.5), _mat["glass"])
-	StationParts.swarm(self, "SchildRahmen%d" % i, StationParts.frame_boxes(Vector2(-c.y, c.x),
-		Vector2(rect.size.y, rect.size.x), Vector2(rect.size.y - 0.12, rect.size.x - 0.12),
-		HOUSING_HEIGHT + PLATE_HEIGHT + 0.01, 0.03), _mat["metal"])
-	var label := StationParts.label(self, "Name%d" % i, "", _at(c, HOUSING_HEIGHT + PLATE_HEIGHT + 0.015),
-		rect.size.y * 0.48, LABEL)
-	label.set_meta(&"room", rect.size.x * 0.92)
-	_names.append(label)
+	var long := rect.size.y / _slope.x.x
+	var node := Node3D.new()
+	node.name = "Taste_" + key
+	node.transform = Transform3D(_slope, _slope_point(c, KEY_LIFT))
+	_top.add_child(node)
+	StationParts.box(node, "Kappe", Vector3(long, KEY_LIFT * 2.0, rect.size.x), Vector3.ZERO, _mat["glass"])
+	var rim := StationParts.swarm(node, "Rahmen", StationParts.frame_boxes(Vector2.ZERO,
+		Vector2(long, rect.size.x), Vector2(long - 0.1, rect.size.x - 0.1), KEY_LIFT + 0.008, 0.016),
+		StationParts.lit(_look["trim_dim"]))
+	_key_frames[key] = rim
+	var label := StationParts.label(node, "Aufschrift", "", Vector3(long * 0.12, KEY_LIFT + 0.012, 0.0),
+		long * 0.42, LABEL)
+	label.set_meta(&"room", rect.size.x * 0.9)
+	_key_labels[key] = label
+	var price := StationParts.label(node, "Preis", "", Vector3(-long * 0.3, KEY_LIFT + 0.012, 0.0),
+		long * 0.28, CasinoStyle.MONEY)
+	_key_prices_top[key] = price
+
+## Die Tasten: je Taste {text, price, enabled, lit} (ShopController.key_state).
+func set_keys(states: Dictionary) -> void:
+	for key: String in states:
+		if not _key_labels.has(key):
+			continue
+		var state: Dictionary = states[key]
+		var label: Label3D = _key_labels[key]
+		label.text = String(state.get("text", ""))
+		label.font_size = _fit(label, float(label.get_meta(&"room")))
+		var on := bool(state.get("enabled", false))
+		label.modulate = LABEL if on else LABEL_DIM
+		var price: Label3D = _key_prices_top[key]
+		price.text = String(state.get("price", ""))
+		price.modulate = CasinoStyle.MONEY if on else LABEL_DIM
+		var lit := bool(state.get("lit", false))
+		var tint: Color = CasinoStyle.MONEY if lit and key != "key_lock" else (CasinoStyle.GOLD if lit
+			else _look["trim_dim"])
+		((_key_frames[key] as MultiMeshInstance3D).material_override as StandardMaterial3D).albedo_color = tint
+
+func key_text(key: String) -> String:
+	return (_key_labels[key] as Label3D).text if _key_labels.has(key) else ""
+
+func key_price(key: String) -> String:
+	return (_key_prices_top[key] as Label3D).text if _key_prices_top.has(key) else ""
+
+## Die THEKENLEISTE: niedriger Lack mit Stahlkante, vorn je Fach ein dunkles Maul.
+func _build_leiste(rect: Rect2, bays: Array[Rect2]) -> void:
+	var c := rect.get_center()
+	StationParts.box(_top, "Thekenleiste", Vector3(rect.size.y, LEISTE_HEIGHT, rect.size.x),
+		_at(c, LEISTE_HEIGHT * 0.5), MagazinTrayDress.lacquer())
+	StationParts.box(_top, "Leistenkante", Vector3(0.05, 0.04, rect.size.x - 0.06),
+		Vector3(-rect.end.y + 0.025, LEISTE_HEIGHT - 0.02, c.x), _mat["bevel"])
+	# Die Mäuler der Schubfächer in der Sockelfront, darüber eine Lichtlinie.
+	for bay in bays:
+		StationParts.box(self, "Maul", Vector3(0.03, DECK - 0.16 + SINK, bay.size.x + 0.08),
+			Vector3(-rect.end.y - 0.015, (DECK - 0.16 - SINK) * 0.5, bay.get_center().x), _mat["mouth"])
+	StationParts.box(self, "Sockellicht", Vector3(0.03, 0.05, rect.size.x - 0.5),
+		Vector3(-rect.end.y - 0.016, DECK - 0.07, c.x), StationParts.lit(CasinoStyle.ENERGY))
+
+## Der SOCKEL trägt das Regal: volle Blöcke hinter und vor dem Paket-Band, im Band bleiben
+## die Mulden offen (set_pads). Davor und darunter die GRUNDPLATTE auf dem Tisch.
+func _build_plinth(shelf: Rect2, band: Rect2, area: Rect2, bays: Array[Rect2]) -> void:
+	_shelf = shelf
+	_band = band
+	var lack: Material = MagazinTrayDress.lacquer()
+	# Stahlkante rund um die Deckfläche, an den Flanken eine grüne Lichtlinie.
+	var sc := shelf.get_center()
+	for side: float in [-1.0, 1.0]:
+		StationParts.box(self, "Deckkante", Vector3(shelf.size.y, 0.03, 0.06),
+			_at(Vector2(sc.x + side * (shelf.size.x * 0.5 - 0.03), sc.y), DECK + 0.015), _mat["bevel"])
+		StationParts.box(self, "Flankenlicht", Vector3(shelf.size.y - 0.6, 0.05, 0.03),
+			_at(Vector2(sc.x + side * (shelf.size.x * 0.5 + 0.016), sc.y), DECK - 0.07),
+			StationParts.lit(CasinoStyle.MONEY))
+	# Grundplatte: Lack mit Stahlrahmen, je Schubfach ein violett gesäumtes Stellfeld.
+	var plate := area.grow(PLATE_MARGIN)
+	var pc := plate.get_center()
+	var trenches: Array[Rect2] = []
+	for bay in bays:
+		trenches.append(trench_rect(bay))
+	for piece in _cut(plate, trenches):
+		StationParts.box(self, "Grundplatte", Vector3(piece.size.y, PLATE, piece.size.x),
+			_at(piece.get_center(), PLATE * 0.5), lack)
+	for side: float in [-1.0, 1.0]:
+		StationParts.box(self, "Plattenrahmen", Vector3(plate.size.y, PLATE + 0.02, 0.08),
+			_at(Vector2(pc.x + side * (plate.size.x * 0.5 - 0.04), pc.y), (PLATE + 0.02) * 0.5), _mat["bevel"])
+		StationParts.box(self, "Plattenrahmen", Vector3(0.08, PLATE + 0.02, plate.size.x),
+			_at(Vector2(pc.x, pc.y + side * (plate.size.y * 0.5 - 0.04)), (PLATE + 0.02) * 0.5), _mat["bevel"])
+	StationParts.box(self, "Plattenlicht", Vector3(0.05, 0.012, plate.size.x - 0.5),
+		_at(Vector2(pc.x, plate.end.y - 0.22), PLATE + 0.008), StationParts.lit(CasinoStyle.ENERGY))
+	var dim := StationParts.lit(CasinoStyle.ENERGY.darkened(0.55))
+	for bay in bays:
+		var trench := trench_rect(bay)
+		var fc := trench.get_center()
+		# Stahlfase um die Grabenkante, auf dem Grabenboden Pfeile zur Theke.
+		StationParts.swarm(self, "Grabenfase", StationParts.frame_boxes(Vector2(-fc.y, fc.x),
+			Vector2(trench.size.y + 0.1, trench.size.x + 0.1), Vector2(trench.size.y, trench.size.x),
+			PLATE + 0.01, 0.02), _mat["bevel"])
+		for k in 3:
+			StationParts.box(self, "Stellpfeil", Vector3(0.08, 0.01, 1.6 - float(k) * 0.45),
+				_at(Vector2(fc.x, fc.y + 1.2 - float(k) * 1.2), -SINK + 0.006), dim)
+	_lay_band()
+
+## Der Graben eines Schubfachs im Tisch (Ebene, um die Stationsmitte).
+static func trench_rect(bay: Rect2) -> Rect2:
+	return Rect2(bay.position.x - 0.03, bay.position.y, bay.size.x + 0.06, bay.size.y)
+
+## rect ohne die Löcher, in Streifen zerlegt.
+static func _cut(rect: Rect2, holes_in: Array[Rect2]) -> Array[Rect2]:
+	var holes: Array[Rect2] = []
+	var cuts: Array[float] = [rect.position.y, rect.end.y]
+	for raw: Rect2 in holes_in:
+		var hole := raw.intersection(rect)
+		if hole.size.x > 0.0 and hole.size.y > 0.0:
+			holes.append(hole)
+			cuts.append(hole.position.y)
+			cuts.append(hole.end.y)
+	cuts.sort()
+	holes.sort_custom(func(a: Rect2, b: Rect2) -> bool: return a.position.x < b.position.x)
+	var pieces: Array[Rect2] = []
+	for k in cuts.size() - 1:
+		var y0 := cuts[k]
+		var y1 := cuts[k + 1]
+		if y1 - y0 <= 0.001:
+			continue
+		var x := rect.position.x
+		for hole in holes:
+			if hole.position.y < y1 - 0.0005 and hole.end.y > y0 + 0.0005:
+				if hole.position.x - x > 0.001:
+					pieces.append(Rect2(x, y0, hole.position.x - x, y1 - y0))
+				x = hole.end.x
+		if rect.end.x - x > 0.001:
+			pieces.append(Rect2(x, y0, rect.end.x - x, y1 - y0))
+	return pieces
+
+## Die Schächte der Wannen im Sockel (Ebene, um die Stationsmitte); baut nur den Wechsel.
+func set_pads(pads: Array[Rect2]) -> void:
+	if pads == _pads:
+		return
+	_pads = pads.duplicate()
+	if _built:
+		_lay_band()
+
+func _lay_band() -> void:
+	var old := get_node_or_null("Sockelband")
+	if old != null:
+		remove_child(old)
+		old.queue_free()
+	var band := Node3D.new()
+	band.name = "Sockelband"
+	add_child(band)
+	var lack: Material = MagazinTrayDress.lacquer()
+	var pieces := _cut(_shelf, _pads)
+	for piece in pieces:
+		if piece.size.x > 0.001 and piece.size.y > 0.001:
+			StationParts.box(band, "Bandstueck", Vector3(piece.size.y, DECK, piece.size.x),
+				_at(piece.get_center(), DECK * 0.5), lack)
+
+## Die violette Gravur „UNTER DER THEKE“ über einem Fach.
+func _build_engraving(i: int, rect: Rect2) -> void:
+	var label := StationParts.label(_top, "Gravur%d" % i, ENGRAVING, _at(rect.get_center(), LEISTE_HEIGHT + 0.005),
+		rect.size.y * 0.6, CasinoStyle.ENERGY)
+	label.font_size = _fit(label, rect.size.x)
 
 func _build_drawer(i: int, bay: Rect2, nose: Rect2, key: Rect2) -> void:
 	var drawer := Node3D.new()
@@ -669,21 +867,25 @@ func _build_drawer(i: int, bay: Rect2, nose: Rect2, key: Rect2) -> void:
 	_drawers.append(drawer)
 	var back := bay.position.y
 	var width := bay.size.x
-	# Die Schienen auf dem Deck (fest, unter dem Fach).
+	# Die Schienen auf dem Grabenboden (fest, unter dem Fach).
 	for side in [-1.0, 1.0]:
 		StationParts.box(drawer, "Schiene%d" % int(side + 1.0),
-			Vector3(nose.end.y - back, 0.012, 0.28),
-			_at(Vector2(side * width * 0.32, (back + nose.end.y) * 0.5), 0.006), _mat["metal"])
+			Vector3(bay.size.y, 0.012, 0.28),
+			_at(Vector2(side * width * 0.32, bay.get_center().y), -SINK + 0.006), _mat["metal"])
 	# Der SCHUB: Boden, Wände, Raster und Nase fahren als EIN Stück.
 	var slide := Node3D.new()
 	slide.name = "Schub"
 	drawer.add_child(slide)
 	_slides.append(slide)
-	_build_tray(slide, Rect2(-width * 0.5, back, width, bay.size.y))
+	var tub := Node3D.new()
+	tub.name = "Wanne"
+	tub.position = Vector3(0, -SINK, 0)
+	slide.add_child(tub)
+	_build_tray(tub, Rect2(-width * 0.5, back, width, bay.size.y))
 	_build_nose(i, slide, nose, Rect2(key.position - Vector2(bay.get_center().x, 0.0), key.size))
 	var lift := Node3D.new()
 	lift.name = "Hub"
-	lift.position = Vector3(_seat_x, 0, 0)
+	lift.position = Vector3(_seat_x, -SINK, 0)
 	slide.add_child(lift)
 	_lifts.append(lift)
 
@@ -697,13 +899,17 @@ func _build_tray(host: Node3D, rect: Rect2) -> void:
 		_at(c, FLOOR_TOP * 0.5), floor_mat)
 	var walls: Array[Transform3D] = []
 	var grat: Array[Transform3D] = []
+	# Die Wände reichen vom versenkten Boden bis über den Tisch, vorn schließt die Stirn unter der Nase.
+	var wall_h := SINK + RIM_HEIGHT
 	for side in [-1.0, 1.0]:
 		var z: float = c.x + side * (rect.size.x - RIM) * 0.5
-		walls.append(StationParts.cube(Vector3(rect.size.y, RIM_HEIGHT, RIM), _at(Vector2(z, c.y), RIM_HEIGHT * 0.5)))
+		walls.append(StationParts.cube(Vector3(rect.size.y, wall_h, RIM), _at(Vector2(z, c.y), wall_h * 0.5)))
 		grat.append(StationParts.cube(Vector3(rect.size.y, 0.012, 0.04),
-			_at(Vector2(z - side * (RIM * 0.5 - 0.03), c.y), RIM_HEIGHT + 0.006)))
-	walls.append(StationParts.cube(Vector3(RIM, RIM_HEIGHT, rect.size.x),
-		_at(Vector2(c.x, rect.position.y + RIM * 0.5), RIM_HEIGHT * 0.5)))
+			_at(Vector2(z - side * (RIM * 0.5 - 0.03), c.y), wall_h + 0.006)))
+	walls.append(StationParts.cube(Vector3(RIM, wall_h, rect.size.x),
+		_at(Vector2(c.x, rect.position.y + RIM * 0.5), wall_h * 0.5)))
+	walls.append(StationParts.cube(Vector3(RIM, SINK, rect.size.x),
+		_at(Vector2(c.x, rect.end.y - RIM * 0.5), SINK * 0.5)))
 	StationParts.swarm(host, "Wand", walls, _mat["wall_clip"])
 	StationParts.swarm(host, "WandGrat", grat, _mat["bevel_clip"])
 	var dots: Array[Transform3D] = []
@@ -728,41 +934,40 @@ func _build_tray(host: Node3D, rect: Rect2) -> void:
 		var z: float = c.x + side * (rect.size.x - RIM) * 0.5
 		for k in screws:
 			var y := rect.position.y + 0.6 + float(k) * (rect.size.y - 1.2) / float(screws - 1)
-			StationParts.cyl(host, "WandSchraube", 0.06, 0.02, _at(Vector2(z, y), RIM_HEIGHT + 0.01),
+			StationParts.cyl(host, "WandSchraube", 0.06, 0.02, _at(Vector2(z, y), SINK + RIM_HEIGHT + 0.01),
 				_mat["screw_clip"], 10)
 
-## Die Nase: Griff, Preisfenster, Kauf-Leiste, Glanzgrat, Lüftung und die NEUWURF-TASTE.
+## Die Nase: Name links, Preisfenster mit Blitz, Kauf-Leiste, Glanzgrat, vorn der Griff und
+## rechts die NEUWURF-TASTE.
 func _build_nose(i: int, host: Node3D, nose: Rect2, key: Rect2) -> void:
 	var nc := Vector2(0.0, nose.get_center().y)
 	var width := nose.size.x - 0.05
-	StationParts.box(host, "Nase", Vector3(nose.size.y, NOSE_HEIGHT, width),
-		_at(nc, NOSE_HEIGHT * 0.5), _mat["body"])
+	# Der Griff liegt im Grundriß der Nase - vor ihr endet die Theke.
+	var face := nose.end.y - GRIP_DEPTH
+	StationParts.box(host, "Nase", Vector3(face - nose.position.y, NOSE_HEIGHT, width),
+		_at(Vector2(0.0, (nose.position.y + face) * 0.5), NOSE_HEIGHT * 0.5), _mat["body"])
 	StationParts.box(host, "NaseGrat", Vector3(0.04, 0.03, width),
-		_at(Vector2(0.0, nose.end.y - 0.02), NOSE_HEIGHT - 0.01), _mat["bevel"])
-	StationParts.box(host, "Griff", Vector3(0.22, 0.08, 3.2),
-		_at(Vector2(0.0, nose.end.y - 0.3), NOSE_HEIGHT + 0.04), _mat["metal"])
-	for side in [-1.0, 1.0]:
-		StationParts.box(host, "GriffFuss", Vector3(0.22, 0.06, 0.18),
-			_at(Vector2(side * 1.5, nose.end.y - 0.3), NOSE_HEIGHT + 0.01), _mat["metal"])
-	var bar := StationParts.box(host, "Leiste", Vector3(0.12, 0.02, nose.size.x - 0.5),
-		_at(Vector2(0.0, nose.position.y + 0.18), NOSE_HEIGHT + 0.01), StationParts.lit(_look["trim"]))
+		_at(Vector2(0.0, face - 0.02), NOSE_HEIGHT - 0.01), _mat["bevel"])
+	StationParts.box(host, "Griff", Vector3(GRIP_DEPTH, 0.12, 3.2),
+		_at(Vector2(0.0, face + GRIP_DEPTH * 0.5), NOSE_HEIGHT * 0.5), _mat["metal"])
+	var bar := StationParts.box(host, "Leiste", Vector3(0.08, 0.02, nose.size.x - 0.5),
+		_at(Vector2(0.0, nose.position.y + 0.1), NOSE_HEIGHT + 0.01), StationParts.lit(_look["trim"]))
 	_bars.append(bar)
-	var price_at := Vector2(-2.1, nc.y + 0.05)
-	StationParts.box(host, "PreisGlas", Vector3(0.9, 0.04, 2.6), _at(price_at, NOSE_HEIGHT + 0.02), _mat["glass"])
-	var price := StationParts.label(host, "Preis", "", _at(price_at, NOSE_HEIGHT + 0.045), 0.62, CasinoStyle.ENERGY)
+	var name_at := Vector2(-width * 0.5 + 0.3, nc.y + 0.06)
+	var label := StationParts.label(host, "Name", "", _at(name_at, NOSE_HEIGHT + 0.015),
+		nose.size.y * 0.42, LABEL, HORIZONTAL_ALIGNMENT_LEFT)
+	label.set_meta(&"room", 3.6)
+	_names.append(label)
+	var price_at := Vector2(0.55, nc.y + 0.06)
+	StationParts.box(host, "PreisGlas", Vector3(0.62, 0.04, 1.5), _at(price_at, NOSE_HEIGHT + 0.02), _mat["glass"])
+	var price := StationParts.label(host, "Preis", "", _at(price_at, NOSE_HEIGHT + 0.045), 0.46, CasinoStyle.ENERGY)
 	price.outline_size = 8
 	price.outline_modulate = Color(CasinoStyle.ENERGY.r, CasinoStyle.ENERGY.g, CasinoStyle.ENERGY.b) * 0.5
 	_prices.append(price)
-	_bolts.append(_bolt(host, "Blitz", Vector2(-0.3, nc.y + 0.05), NOSE_HEIGHT + 0.03, BOLT))
-	# Schrauben an den Nasen-Ecken, Lüftungsschlitze links neben dem Preis.
+	_bolts.append(_bolt(host, "Blitz", Vector2(1.55, nc.y + 0.06), NOSE_HEIGHT + 0.03, BOLT * 0.8))
 	for side in [-1.0, 1.0]:
 		StationParts.cyl(host, "NasenSchraube", SCREW, 0.02,
-			_at(Vector2(side * (width * 0.5 - 0.3), nc.y - 0.55), NOSE_HEIGHT + 0.01), _mat["screw"], 12)
-	var slots: Array[Transform3D] = []
-	for k in 4:
-		slots.append(StationParts.cube(Vector3(0.6, 0.012, 0.08),
-			_at(Vector2(-3.95 + float(k) * 0.16, nc.y + 0.05), NOSE_HEIGHT + 0.006)))
-	StationParts.swarm(host, "NasenSchlitze", slots, _mat["vent"])
+			_at(Vector2(side * (width * 0.5 - 0.15), nc.y + 0.3), NOSE_HEIGHT + 0.01), _mat["screw"], 12)
 	_build_key(i, host, key)
 
 ## Die NEUWURF-TASTE: dunkle Glas-Taste mit Leuchtrahmen, Kreispfeil, Preis und Blitz.
@@ -773,7 +978,7 @@ func _build_key(_i: int, host: Node3D, key: Rect2) -> void:
 		_at(kc, NOSE_HEIGHT + KEY_HEIGHT * 0.5), _mat["glass"])
 	var rim := StationParts.swarm(host, "NeuwurfRahmen", StationParts.frame_boxes(Vector2(-kc.y, kc.x),
 		Vector2(key.size.y, key.size.x), Vector2(key.size.y - 0.1, key.size.x - 0.1), top + 0.008, 0.016),
-		StationParts.lit(_look["trim"]))
+		_skin(_look["trim"], true, true))
 	_key_rims.append(rim)
 	var arrow := _arrow(host, "Kreispfeil", Vector2(kc.x - key.size.x * 0.26, kc.y), top + 0.01, 0.27)
 	_key_arrows.append(arrow)
@@ -850,9 +1055,10 @@ func _build_foot(contacts: Rect2) -> void:
 	var cc := contacts.get_center()
 	var pads: Array[Transform3D] = []
 	for k in 4:
-		pads.append(StationParts.cube(Vector3(0.18, 0.03, contacts.size.x),
-			_at(Vector2(cc.x, contacts.position.y + 0.15 + float(k) * (contacts.size.y - 0.3) / 3.0), 0.015)))
-	StationParts.swarm(self, "Kontakte", pads, _mat["gold"])
+		pads.append(StationParts.cube(Vector3(0.1, 0.03, contacts.size.x),
+			_at(Vector2(cc.x, contacts.position.y + 0.1 + float(k) * (contacts.size.y - 0.2) / 3.0),
+				LEISTE_HEIGHT + 0.015)))
+	StationParts.swarm(_top, "Kontakte", pads, _mat["gold"])
 
 # --- Schrift und Licht --------------------------------------------------------------------
 
@@ -860,13 +1066,14 @@ func _write_labels(i: int, bay: Dictionary) -> void:
 	var state := String(bay.get("state", SecretShopView.STATE_EMPTY))
 	var title := String(bay.get("name", SecretShopView.EMPTY_NAME))
 	_names[i].text = title.to_upper()
+	_names[i].horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_names[i].font_size = _fit(_names[i], float(_names[i].get_meta(&"room")))
 	_names[i].modulate = LABEL if state == SecretShopView.STATE_AFFORD else (RED
 		if state == SecretShopView.STATE_SOLD else LABEL_DIM)
 	var blocked := state == SecretShopView.STATE_BLOCKED
 	var tag := SecretShopView.blocked_tag(String(bay.get("kind", ""))) if blocked else ""
 	_prices[i].text = tag if blocked and tag != "" else String(bay.get("price", ""))
-	_prices[i].font_size = _fit(_prices[i], 2.4)
+	_prices[i].font_size = _fit(_prices[i], 1.4)
 	_prices[i].modulate = RED if blocked else (CasinoStyle.ENERGY if state == SecretShopView.STATE_AFFORD
 		else CasinoStyle.ENERGY.darkened(0.6))
 	_bolts[i].visible = not blocked and _prices[i].text != ""
@@ -890,5 +1097,5 @@ func _write_reroll(i: int, reroll: Dictionary) -> void:
 	(_key_bolts[i].material_override as StandardMaterial3D).albedo_color = CasinoStyle.ENERGY \
 		if afford else CasinoStyle.ENERGY.darkened(0.6)
 	(_key_arrows[i].material_override as StandardMaterial3D).albedo_color = LABEL if afford else LABEL_DIM
-	(_key_rims[i].material_override as StandardMaterial3D).albedo_color = _look["trim"] if afford \
-		else _look["trim_dim"]
+	(_key_rims[i].material_override as ShaderMaterial).set_shader_parameter("base",
+		_look["trim"] if afford else _look["trim_dim"])

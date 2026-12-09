@@ -20,15 +20,12 @@ signal debug_energy_cap_requested
 signal debug_parts_requested
 signal debug_runes_requested
 signal debug_random_faces_requested
-signal debug_labor_requested
 signal library_requested
 signal test_materials_requested
 signal test_engravings_requested
 
 ## Aufschrift der Testlieferung - scene_root beschriftet seinen Zwilling damit.
 const TEST_PACKS_LABEL := "🧪 +20 Datenkarten je Sorte"
-## Der Laden soll noch einmal aufmachen (Vorlauf der Runde, siehe scene_root).
-signal shop_reopen_requested
 ## Das Lexikon soll aufschlagen (scene_root öffnet die Seite am Index).
 signal lexikon_requested
 
@@ -60,7 +57,6 @@ var money_label: Label
 ## Energie-Börse (N/Deckel) hinter dem gezeichneten Blitz.
 var energy_label: Label
 var energy_bolt: HubGlyph
-var shop_button: Button
 var lexikon_button: Button
 var _tier := 1
 var _tier_shown := 0  # 0 = noch nie angewandt
@@ -235,7 +231,7 @@ func layout() -> void:
 	roadmap_stage.resized.connect(_on_stage_resized)
 	_build_rim_stage(u)
 
-	# Fußzeile: kleine Stahl-Knöpfe, der Laden nur im Vorlauf der Runde.
+	# Fußzeile: kleine Stahl-Knöpfe.
 	var footer := HBoxContainer.new()
 	footer.name = "Footer"
 	footer.add_theme_constant_override("separation", int(u * 1.2))
@@ -243,9 +239,6 @@ func layout() -> void:
 	lexikon_button = make_steel_button(footer, "LexikonButton", "Lexikon", HubGlyph.BOOK, u)
 	lexikon_button.pressed.connect(func() -> void: lexikon_requested.emit())
 	footer.add_child(_make_h_spacer())
-	shop_button = make_steel_button(footer, "ShopButton", "Laden", HubGlyph.SHOP, u, CasinoStyle.MONEY.clamp())
-	shop_button.visible = false  # nur im Vorlauf der Runde, bis der Vertrag steht
-	shop_button.pressed.connect(func() -> void: shop_reopen_requested.emit())
 	debug_button = make_steel_button(footer, "DebugButton", "Debug", HubGlyph.TOOL, u)
 	debug_button.pressed.connect(_toggle_debug_menu)
 	debug_button.visible = OS.is_debug_build()  # im Export kein Debug-Knopf
@@ -354,8 +347,6 @@ func _build_debug_menu(u: float) -> void:
 		u, debug_luck_requested.emit, true)
 	_make_menu_button(box, "+5 ⚡-Speicher", CasinoStyle.BLUE, CasinoStyle.BLUE_DARK,
 		u, debug_energy_cap_requested.emit, true)
-	_make_menu_button(box, "Labor öffnen", CasinoStyle.PURPLE, CasinoStyle.PURPLE_DARK,
-		u, debug_labor_requested.emit)
 	_make_menu_button(box, "Runen auf alle Würfel", CasinoStyle.GOLD, CasinoStyle.GOLD_DARK,
 		u, debug_runes_requested.emit, true)
 	_make_menu_button(box, "Seiten 1–2000", CasinoStyle.PURPLE, CasinoStyle.PURPLE_DARK,
@@ -668,13 +659,6 @@ func set_progress_tier(tier: int) -> void:
 	_tier_shown = tier
 	_apply_frame_tier()
 
-## Zeigt den Laden-Knopf. Er steht NUR im Vorlauf der Runde: nach dem Schließen
-## des Ladens bis zur Unterschrift (bzw. bis zum ersten Wurf) - dasselbe Fenster,
-## in dem auch die Werkbank offen ist.
-func set_shop_reopen_visible(shown: bool) -> void:
-	if _built and shop_button != null:
-		shop_button.visible = shown
-
 ## Voller Re-Skin des Hubs aus der Stufe: Rahmenfarbe = Signaturfarbe der Stufe,
 ## Rahmen dicker, Hintergrund leicht in die Farbe getönt (Fern-Erkennung).
 ## Höchststufe blüht überhell (Krone).
@@ -897,7 +881,6 @@ class HubGlyph extends Control:
 	const BOOK := "book"
 	const MENU := "menu"
 	const TOOL := "tool"
-	const SHOP := "shop"
 	const LOCK := "lock"
 	const UNLOCK := "unlock"
 	const CHECK := "check"
@@ -949,8 +932,3 @@ class HubGlyph extends Control:
 				draw_circle(_p(0.5, 0.68), minf(size.x, size.y) * 0.06, tint)
 			CHECK:
 				_path([Vector2(0.14, 0.52), Vector2(0.4, 0.78), Vector2(0.88, 0.22)])
-			SHOP:
-				_path([Vector2(0.08, 0.2), Vector2(0.24, 0.2), Vector2(0.36, 0.66), Vector2(0.8, 0.66),
-					Vector2(0.9, 0.32), Vector2(0.28, 0.32)])
-				draw_circle(_p(0.42, 0.84), minf(size.x, size.y) * 0.07, tint)
-				draw_circle(_p(0.74, 0.84), minf(size.x, size.y) * 0.07, tint)

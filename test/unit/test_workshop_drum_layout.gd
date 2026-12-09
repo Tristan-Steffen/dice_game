@@ -276,20 +276,12 @@ func _cross(a: PackedVector2Array, b: PackedVector2Array) -> bool:
 				return true
 	return false
 
-## AUSLAGE Runde 2: der Info-Schirm liegt ganz in der Zone, und unter ihr (am Walzen-Ende)
-## steht der Schacht des Auslage-Displays, darin Display und Tasten.
-func test_the_info_screen_fits_the_zone_and_the_lift_holds_the_display() -> void:
-	var clear := 8.0
-	var frame := WorkshopView.drum_layout(POOL, CARD, FACE, U, HUB_BOTTOM, clear)
-	var bottom: float = frame["zone_bottom"]
-	var info: Rect2 = frame["info"]
-	var lift: Rect2 = frame["lift"]
-	assert_lte(info.end.y, bottom, "der Info-Schirm endet über der Zonen-Unterkante")
-	assert_gt(info.position.x, POOL.end.x + clear, "und rückt um die Schachtwand ein")
-	assert_almost_eq(lift.position.y, bottom, 0.01, "der Schacht hängt an der Zone")
-	assert_true((frame["upgrades"] as Rect2).intersects(lift), "UPGRADES liegt darin")
-	assert_true(lift.encloses(frame["auslage_info"]), "das Display steht im Schacht")
-	assert_true(lift.encloses(frame["auslage_keys"]), "die Tasten auch")
-	assert_lt((frame["auslage_info"] as Rect2).end.x, (frame["auslage_keys"] as Rect2).position.x,
-		"Tasten rechts vom Display")
-	assert_lt(lift.end.y, (frame["shelf"] as Rect2).position.y, "das Magazin bleibt frei")
+## Die Öffnung steht im Hub: der INFO-SCHIRM reicht als Block bis zur Pool-Unterkante und
+## beginnt eine Fuge rechts vom Pool, ohne Einrückung um eine Schachtwand.
+func test_the_info_screen_reaches_the_pool_bottom() -> void:
+	var info: Rect2 = lay["info"]
+	assert_almost_eq(info.end.y, POOL.end.y, 0.01, "bis zur Pool-Unterkante")
+	assert_almost_eq(info.position.x, POOL.end.x + U * WorkshopView.DRUM_SHELF_GAP, 0.01,
+		"eine Fuge rechts vom Pool")
+	for key: String in ["zone_bottom", "lift", "auslage_info", "auslage_keys"]:
+		assert_false(lay.has(key), "%s ist gestorben" % key)

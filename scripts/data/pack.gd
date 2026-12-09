@@ -87,7 +87,7 @@ const TYPE_NAMES := {
 ## Operator-Zelle; sie ist Sonderbestand, kein Regal-Paket.
 @export var operator_id: String = ""
 
-## VERDICHTET: von der Karten-Presse des Labors aus mehreren Karten gepresst.
+## VERDICHTET: aus mehreren Karten gepresst (SeriesResolver.compress).
 @export var compressed: bool = false
 ## Das PRÄGENETZ: sechs Zellen (StampNet), bei der Erzeugung gewürfelt und ab da
 ## fix - es reist mit der Kassette und ist im Laden schon lesbar. Katalysatoren

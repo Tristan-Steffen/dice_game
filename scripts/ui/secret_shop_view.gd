@@ -1,10 +1,11 @@
 class_name SecretShopView
 extends Control
-## Der SCHWARZMARKT (seit 2026-11-26): ein Bauteil aus
-## Gehäuse und drei SCHUBFÄCHERN, Fach i trägt Angebot i. Das Fenster malt nichts - es
-## MELDET die Teile in Stations-Einheiten und je Fach Name, Preis und Zustand als reine
-## Daten; den Körper (SecretShopBody) stellt scene_root. Unsichtbare Knöpfe über Fächern
-## und den Neuwurf-Tasten der Nasen tragen den Klick. Gebucht wird ausschließlich über GameRun.
+## Die THEKE des Ladens (2026-12-08, Plan docs/plan_laden_theke.md): EIN Bauteil aus Gehäuse
+## mit INFO-DISPLAY und Tasten, dem REGAL (drei Charm- und vier Paket-Wannen, Geld) und
+## UNTER DER THEKE drei SCHUBFÄCHERN des Schwarzmarkts (Energie). Dieses Fenster ist die EINE
+## Quelle des Grundrisses (PARTS) und führt die Schubfächer; das Regal führt ShopController
+## auf denselben Teilen. Gemalt wird nichts: unsichtbare Knöpfe tragen den Klick, den Körper
+## (SecretShopBody, ShopPlaceBody) stellt scene_root. Gebucht wird ausschließlich über GameRun.
 
 ## Energie ist geflossen (Kauf oder Neuwurf) - erst gebucht, dann gemeldet.
 signal energy_spent(amount: int)
@@ -24,30 +25,53 @@ signal charm_buying
 signal projector_buying
 
 const BAYS := 3
+const CHARMS := 3
+const PACKS := 4
 ## Der Grundriß in Stations-Einheiten (= Welt bei unit() = Pixel je Welt).
-const UNITS := Vector2(28.0, 19.05)
+const UNITS := Vector2(28.0, 32.0)
 ## Innenmaß eines Fachs: der größte Körper (Projektor samt Kabel) liegt ganz darin.
-const BAY_INNER := Vector2(8.7, 8.7)
-## Die Teile als (Mitte x, Mitte y, Breite, Höhe) in Stations-Einheiten, y Bild-OBEN;
-## je Fach "bay<i>" (Schale samt Rand, ausgefahren), "nose<i>", "label<i>" und die
-## Neuwurf-Taste "reroll<i>" auf der Nase (ausgefahren gemessen).
+const BAY_INNER := Vector2(8.7, 7.5)
+const CHARM_X: Array[float] = [-9.4, 0.0, 9.4]
+const PACK_X: Array[float] = [-10.35, -3.45, 3.45, 10.35]
+## Die Teile als (Mitte x, Mitte y, Breite, Höhe) in Stations-Einheiten, y Bild-OBEN, von
+## hinten nach vorn: Gehäuse (Display, Tasten), Charm-Wannen und ihre Schilder davor,
+## Paket-Wannen und ihre Schilder davor, Thekenleiste (Gravur „label<i>“, Kontakte), je Fach Schale und Nase
+## (ausgefahren gemessen) samt Neuwurf-Taste.
 const PARTS := {
-	"housing": Rect2(0.0, 6.3375, 28.0, 6.175),
-	"info": Rect2(0.0, 7.1, 26.8, 4.25),
-	"label0": Rect2(-9.4, 4.2, 8.6, 0.95),
-	"label1": Rect2(0.0, 4.2, 8.6, 0.95),
-	"label2": Rect2(9.4, 4.2, 8.6, 0.95),
-	"bay0": Rect2(-9.4, -1.35, 9.2, 9.2),
-	"bay1": Rect2(0.0, -1.35, 9.2, 9.2),
-	"bay2": Rect2(9.4, -1.35, 9.2, 9.2),
-	"nose0": Rect2(-9.4, -6.95, 9.2, 2.0),
-	"nose1": Rect2(0.0, -6.95, 9.2, 2.0),
-	"nose2": Rect2(9.4, -6.95, 9.2, 2.0),
-	"reroll0": Rect2(-6.3, -6.95, 2.0, 1.2),
-	"reroll1": Rect2(3.1, -6.95, 2.0, 1.2),
-	"reroll2": Rect2(12.5, -6.95, 2.0, 1.2),
-	# Rechts neben dem Gehäuse auf halber Höhe: dort mündet die Hub-Ader.
-	"contacts": Rect2(14.45, 0.0, 0.9, 1.1),
+	"housing": Rect2(0.0, 13.5, 28.0, 5.0),
+	"info": Rect2(-4.15, 13.5, 18.9, 4.2),
+	"key_restock": Rect2(9.6, 14.5, 7.6, 1.9),
+	"key_lock": Rect2(7.75, 12.4, 3.7, 1.7),
+	"key_done": Rect2(11.6, 12.4, 3.7, 1.7),
+	"charm_sign0": Rect2(-9.4, 1.7, 8.8, 1.4),
+	"charm_sign1": Rect2(0.0, 1.7, 8.8, 1.4),
+	"charm_sign2": Rect2(9.4, 1.7, 8.8, 1.4),
+	"charm0": Rect2(-9.4, 6.5, 8.8, 8.2),
+	"charm1": Rect2(0.0, 6.5, 8.8, 8.2),
+	"charm2": Rect2(9.4, 6.5, 8.8, 8.2),
+	"pack_sign0": Rect2(-10.35, -4.8, 6.5, 1.4),
+	"pack_sign1": Rect2(-3.45, -4.8, 6.5, 1.4),
+	"pack_sign2": Rect2(3.45, -4.8, 6.5, 1.4),
+	"pack_sign3": Rect2(10.35, -4.8, 6.5, 1.4),
+	"pack0": Rect2(-10.35, -1.8, 6.5, 4.6),
+	"pack1": Rect2(-3.45, -1.8, 6.5, 4.6),
+	"pack2": Rect2(3.45, -1.8, 6.5, 4.6),
+	"pack3": Rect2(10.35, -1.8, 6.5, 4.6),
+	"leiste": Rect2(0.0, -6.4, 28.0, 1.2),
+	"label0": Rect2(-9.4, -6.4, 7.0, 0.8),
+	"label1": Rect2(0.0, -6.4, 7.0, 0.8),
+	"label2": Rect2(9.4, -6.4, 7.0, 0.8),
+	# Rechts auf der Thekenleiste: dort mündet die Hub-Ader.
+	"contacts": Rect2(13.55, -6.4, 0.9, 0.7),
+	"bay0": Rect2(-9.4, -11.0, 9.2, 8.0),
+	"bay1": Rect2(0.0, -11.0, 9.2, 8.0),
+	"bay2": Rect2(9.4, -11.0, 9.2, 8.0),
+	"nose0": Rect2(-9.4, -15.5, 9.2, 1.0),
+	"nose1": Rect2(0.0, -15.5, 9.2, 1.0),
+	"nose2": Rect2(9.4, -15.5, 9.2, 1.0),
+	"reroll0": Rect2(-6.25, -15.5, 2.4, 0.76),
+	"reroll1": Rect2(3.15, -15.5, 2.4, 0.76),
+	"reroll2": Rect2(12.55, -15.5, 2.4, 0.76),
 }
 
 const STATE_AFFORD := "bezahlbar"
@@ -56,8 +80,9 @@ const STATE_BLOCKED := "voll"
 const STATE_SOLD := "verkauft"
 const STATE_EMPTY := "leer"
 const EMPTY_NAME := "— — —"
+const HELD_NAME := "AB RUNDE 2"
 const SOLD_NAME := "VERKAUFT"
-const IDLE_TITLE := "SCHWARZMARKT"
+const IDLE_TITLE := "LADEN"
 
 var run: GameRun:
 	set(value):
@@ -76,6 +101,8 @@ var run: GameRun:
 		refresh()
 
 ## Je Fach ein unsichtbarer Knopf über Schale und Nase und einer über seiner Neuwurf-Taste.
+## Die Fächer bleiben eingefahren und verkaufen nichts (Runde 1).
+var held_back := false
 var bay_buttons: Array[Button] = []
 var reroll_buttons: Array[Button] = []
 
@@ -84,13 +111,20 @@ func _ready() -> void:
 
 ## Pixel je Stations-Einheit (die knappere Achse gewinnt).
 func unit() -> float:
-	return minf(size.x / UNITS.x, size.y / UNITS.y)
+	return unit_of(size)
+
+static func unit_of(area: Vector2) -> float:
+	return minf(area.x / UNITS.x, area.y / UNITS.y)
 
 ## Ein Teil in eigenen Pixeln.
 func part_rect(key: String) -> Rect2:
+	return layout_rect(size, key)
+
+## Ein Teil in den Pixeln eines Fensters der Größe area - dieselbe Rechnung für Regal und Fächer.
+static func layout_rect(area: Vector2, key: String) -> Rect2:
 	var part: Rect2 = PARTS[key]
-	var k := unit()
-	var mid := size * 0.5 + Vector2(part.position.x, -part.position.y) * k
+	var k := unit_of(area)
+	var mid := area * 0.5 + Vector2(part.position.x, -part.position.y) * k
 	return Rect2(mid - part.size * k * 0.5, part.size * k)
 
 func bay_rect(i: int) -> Rect2:
@@ -137,7 +171,7 @@ func refresh() -> void:
 
 ## Ob Fach i ausgefahren steht: es trägt eine unverkaufte Ware.
 func bay_open(i: int) -> bool:
-	return run != null and i >= 0 and i < run.secret_stock.size() \
+	return run != null and not held_back and i >= 0 and i < run.secret_stock.size() \
 		and not bool(run.secret_stock[i][GameRun.OFFER_SOLD])
 
 func offer_at(i: int) -> Dictionary:
@@ -148,6 +182,9 @@ func offer_at(i: int) -> Dictionary:
 ## Name, Preis und Zustand eines Fachs - was das Schild, die Nase und die Leiste tragen.
 func bay_state(i: int) -> Dictionary:
 	var offer := offer_at(i)
+	if held_back:
+		return {"kind": "", "item": null, "name": HELD_NAME, "price": "", "state": STATE_EMPTY,
+			"open": false}
 	if offer.is_empty():
 		return {"kind": "", "item": null, "name": EMPTY_NAME, "price": "", "state": STATE_EMPTY,
 			"open": false}
@@ -157,7 +194,7 @@ func bay_state(i: int) -> Dictionary:
 		else (STATE_AFFORD if run.energy >= price else STATE_DEAR))
 	return {"kind": String(offer[GameRun.OFFER_KIND]), "item": offer[GameRun.OFFER_ITEM],
 		"name": SOLD_NAME if sold else ware_name(offer), "price": "" if sold else str(price),
-		"state": state, "open": not sold}
+		"state": state, "open": not sold and not held_back}
 
 ## Der Name einer Ware auf ihrem Schild.
 static func ware_name(offer: Dictionary) -> String:
@@ -193,7 +230,7 @@ static func blocked_tag(kind: String) -> String:
 
 ## Preis und Zustand der Neuwurf-Taste von Fach i.
 func reroll_state(i: int) -> Dictionary:
-	if run == null or i < 0 or i >= run.secret_stock.size():
+	if run == null or held_back or i < 0 or i >= run.secret_stock.size():
 		return {"price": "", "afford": false}
 	var cost := run.secret_reroll_cost()
 	return {"price": str(cost), "afford": run.energy >= cost}
@@ -288,7 +325,7 @@ func buy_offer(index: int) -> void:
 	_on_offer_pressed(index)
 
 func _on_offer_pressed(index: int) -> void:
-	if run == null or index < 0 or index >= run.secret_stock.size():
+	if run == null or held_back or index < 0 or index >= run.secret_stock.size():
 		return
 	var offer := run.secret_stock[index]
 	var price := run.secret_offer_price(offer)
@@ -323,7 +360,7 @@ func reroll_offer(index: int) -> void:
 	_on_reroll_pressed(index)
 
 func _on_reroll_pressed(index: int) -> void:
-	if run == null:
+	if run == null or held_back:
 		return
 	var cost := run.secret_reroll_cost()
 	if run.reroll_secret_offer(index):

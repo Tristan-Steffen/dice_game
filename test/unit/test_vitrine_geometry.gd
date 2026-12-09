@@ -39,7 +39,6 @@ func test_die_magazin_grube_bleibt_auf_platz_null() -> void:
 	for pit: int in TableScreen.SHOP_PACK_PITS:
 		slots.append(pit)
 	slots.append(TableScreen.PIT_TRAY)
-	slots.append(TableScreen.PIT_OPENING)
 	slots.append(TableScreen.PIT_BAG)
 	slots.append(TableScreen.PIT_CHARM)
 	for column in range(1, PackDrawerView.COLUMNS):
@@ -47,11 +46,10 @@ func test_die_magazin_grube_bleibt_auf_platz_null() -> void:
 	slots.append(TableScreen.PIT_SOCKET)
 	for i in TableScreen.AUSLAGE_SEAT_PIT_COUNT:
 		slots.append(TableScreen.PIT_AUSLAGE_SEAT0 + i)
-	slots.append(TableScreen.PIT_INFO_SHAFT)
 	for slot: int in slots:
 		assert_lt(slot, TableScreen.MAX_PITS, "jeder Schacht hat seinen Platz")
-	assert_eq(slots.size(), TableScreen.MAX_PITS - 16,
-		"und mehr gibt es nicht (3, 4, 9, 10-15, 28-30 und 33-35 frei)")
+	assert_eq(slots.size(), TableScreen.MAX_PITS - 18,
+		"und mehr gibt es nicht (3, 4, 9, 10-15, 28-30, 33-36 und 55 frei)")
 	# Die KAMMER haengt hinter den Schluck-Bahnen an (der Platz der toten Tischsektion).
 	assert_eq(TableScreen.PIT_CHAMBER,
 		TableScreen.swallow_pit(TableScreen.SWALLOW_PIT_COUNT - 1) + 1)
@@ -68,11 +66,10 @@ func test_die_magazin_grube_bleibt_auf_platz_null() -> void:
 	assert_eq(TableScreen.SHOP_BAY_PITS[0], TableScreen.PIT_CHAMBER + 1)
 	# Die vierte Mulde nimmt den frei gewordenen Platz 2, die letzten zwei hängen hinten an.
 	assert_eq(TableScreen.SHOP_BAY_PITS[3], 2)
-	assert_eq(TableScreen.SHOP_BAY_PITS[4], TableScreen.PIT_OPENING + 1)
+	assert_eq(TableScreen.SHOP_BAY_PITS[4], 37, "36 ist frei")
 	assert_eq(TableScreen.PIT_CHARM, 31, "Platz 31 zieht seit 2026-11-18 die ausgeworfene Diskette ein")
 	assert_eq(TableScreen.PIT_CHARM + 1, TableScreen.PIT_TRAY)
 	assert_false(TableScreen.PERMANENT_PITS.has(TableScreen.PIT_CHARM), "ein Einzug ist kein Möbel")
-	assert_eq(TableScreen.PIT_TRAY + 4, TableScreen.PIT_OPENING, "33-35 sind frei")
 	assert_eq(TableScreen.SHOP_PACK_PITS[1], TableScreen.SHOP_BAY_PITS[TableScreen.SHOP_BAY_PIT_COUNT - 1] + 1,
 		"dahinter die Sektionen der Paket-Fläche")
 	assert_eq(TableScreen.SHOP_PACK_PITS[5] + 1, TableScreen.PIT_BAG, "dahinter der Beutel-Einzug")
@@ -83,9 +80,8 @@ func test_die_magazin_grube_bleibt_auf_platz_null() -> void:
 		"dahinter das Dauer-Loch der Wurfgrube")
 	assert_eq(TableScreen.PIT_SOCKET + 1, TableScreen.PIT_AUSLAGE_SEAT0,
 		"dahinter die versenkten Würfel-Sitze der Auslage")
-	assert_eq(TableScreen.PIT_AUSLAGE_SEAT0 + TableScreen.AUSLAGE_SEAT_PIT_COUNT,
-		TableScreen.PIT_INFO_SHAFT, "dahinter der Schacht des Auslage-Displays")
-	assert_eq(TableScreen.PIT_INFO_SHAFT + 1, TableScreen.MAX_PITS, "und er zuletzt")
+	assert_eq(TableScreen.PIT_AUSLAGE_SEAT0 + TableScreen.AUSLAGE_SEAT_PIT_COUNT + 1,
+		TableScreen.MAX_PITS, "dahinter nur der freie Platz 55")
 	for column in PackDrawerView.COLUMNS:
 		assert_true(TableScreen.PERMANENT_PITS.has(TableScreen.magazin_pit(column)),
 			"Tray %d ist Möbel" % (column + 1))
@@ -94,7 +90,6 @@ func test_die_magazin_grube_bleibt_auf_platz_null() -> void:
 		assert_false(TableScreen.PERMANENT_PITS.has(pit), "eine Sektion ist kein Möbel")
 	for i in TableScreen.SHOP_BAY_PIT_COUNT:
 		assert_true(TableScreen.PERMANENT_PITS.has(TableScreen.SHOP_BAY_PITS[i]), "Mulde %d ist Möbel" % i)
-	assert_true(TableScreen.PERMANENT_PITS.has(TableScreen.PIT_OPENING), "sie ist Möbel")
 	assert_true(TableScreen.PERMANENT_PITS.has(TableScreen.PIT_TRAY), "sie ist Möbel")
 	assert_eq(TableScreen.SWALLOW_PIT_COUNT, 6, "je Grubenwürfel eine Bahn")
 	var source: String = load("res://scripts/table/table_screen.gd").source_code
@@ -220,14 +215,6 @@ func test_ohne_vordere_meldung_bleibt_der_schacht_symmetrisch() -> void:
 		"beide Hohlräume sind gleich tief")
 	var sole: MeshInstance3D = shaft.get_node("Sole")
 	assert_almost_eq(sole.position.x, 0.0, 0.0001, "und die Sohle steht mittig")
-
-func test_die_charm_zeile_blaettert_mit_der_ware() -> void:
-	# ui/ greift nicht in table/ - also spiegelt der Laden die Zahl, und dieser
-	# Test hält die beiden gleich.
-	assert_almost_eq(ShopController.FLIP_DELAY, LiftShaftView.SINK_TIME, 0.0001,
-		"die neuen Karten erscheinen im Augenblick des Band-Schritts")
-	assert_lt(ShopController.FLIP_DELAY, LiftShaftView.swap_cycle_time(),
-		"und die Seite ist gewechselt, bevor der Umschlag steht")
 
 # --- Die Ankunft --------------------------------------------------------------
 

@@ -7,7 +7,6 @@ const PALETTE := {
 	PoolFeederSled.NAECHSTER: Color(1.5, 1.24, 0.15),
 	PoolFeederSled.GEWAEHLT: Color(1.0, 0.83, 0.1),
 	PoolFeederSled.ERSATZ: Color(1.6, 0.18, 0.12),
-	PoolFeederSled.LABOR: Color(0.6, 0.4, 0.92),
 }
 
 func _sled(rows := 5, columns := 6) -> PoolFeederSled:
@@ -87,7 +86,7 @@ func test_seat_is_idempotent_and_colours_each_state() -> void:
 	states[0] = PoolFeederSled.NAECHSTER
 	states[1] = PoolFeederSled.GEWAEHLT
 	states[2] = PoolFeederSled.ERSATZ
-	states[3] = PoolFeederSled.LABOR
+	states[3] = PoolFeederSled.ERSATZ
 	states[4] = PoolFeederSled.LEER
 	sled.seat(states)
 	var writes := sled.writes()
@@ -132,13 +131,13 @@ func test_the_state_rule_without_scene_root() -> void:
 	var shown: Array = []
 	for i in 30:
 		shown.append(i >= 7)
-	var marks := {12: PoolFeederSled.LABOR, 13: PoolFeederSled.GEWAEHLT, 8: PoolFeederSled.ERSATZ}
+	var marks := {12: PoolFeederSled.ERSATZ, 13: PoolFeederSled.GEWAEHLT, 8: PoolFeederSled.ERSATZ}
 	var round_state := PoolFeederSled.feeder_state(5, 6, shown, marks, true, 1)
 	var seats: Array = round_state["seats"]
 	assert_eq(seats[0], PoolFeederSled.LEER, "gezogen")
 	assert_eq(seats[7], PoolFeederSled.NAECHSTER, "der erste belegte Träger-Sitz")
 	assert_eq(seats[8], PoolFeederSled.ERSATZ)
-	assert_eq(seats[12], PoolFeederSled.LABOR)
+	assert_eq(seats[12], PoolFeederSled.ERSATZ)
 	assert_eq(seats[13], PoolFeederSled.GEWAEHLT)
 	assert_eq(seats[20], PoolFeederSled.DA)
 	assert_eq(round_state["count"], 23, "gezählt wird, was einen Würfel zeigt")
@@ -152,15 +151,15 @@ func test_the_state_rule_without_scene_root() -> void:
 	assert_eq(shop["next_seat"], -1, "im Laden gibt es keinen Nächsten")
 	assert_eq(shop["next_row"], -1)
 	assert_eq((shop["seats"] as Array)[7], PoolFeederSled.DA)
-	var labor_over_next := PoolFeederSled.feeder_state(5, 6, shown, {7: PoolFeederSled.LABOR}, true, 0)
-	assert_eq((labor_over_next["seats"] as Array)[7], PoolFeederSled.LABOR, "die Markierung schlägt den Nächsten")
+	var mark_over_next := PoolFeederSled.feeder_state(5, 6, shown, {7: PoolFeederSled.GEWAEHLT}, true, 0)
+	assert_eq((mark_over_next["seats"] as Array)[7], PoolFeederSled.GEWAEHLT, "die Markierung schlägt den Nächsten")
 
 func test_the_frame_counts_points_and_lights() -> void:
 	var frame := _frame()
 	var shown: Array[bool] = []
 	for i in 30:
 		shown.append(i >= 4 and i < 18)
-	var round_state := PoolFeederSled.feeder_state(5, 6, shown, {9: PoolFeederSled.LABOR}, true, 0)
+	var round_state := PoolFeederSled.feeder_state(5, 6, shown, {9: PoolFeederSled.GEWAEHLT}, true, 0)
 	var state := {"count": 23, "live": true, "next_col": round_state["next_col"], "lamps": round_state["lamps"]}
 	frame.seat(state, true)
 	assert_eq(frame.count_shown(), "23")

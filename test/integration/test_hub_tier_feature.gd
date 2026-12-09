@@ -54,32 +54,29 @@ func test_side_bet_fork_always_present() -> void:
 	# Der Fork liegt immer, weil das Fenster immer sichtbar ist.
 	assert_true(ts.treasure_strip.branch_path.size() >= 2, "Fork immer vorhanden")
 
-# --- Der Laden wächst mit der Stufe (ShopController) ---------------------------
-
-const ShopPanelScene := preload("res://scenes/shop_panel.tscn")
+# --- Das Regal der Theke auf jeder Stufe (ShopController) ----------------------
 
 func _shop(tier: int) -> ShopController:
 	var run := GameRun.new_run()
 	run.money = 999
 	run.luck = (tier - 1) * GameRun.LUCK_PER_TIER
-	var shop: ShopController = ShopPanelScene.instantiate()
+	var shop := ShopController.new()
 	add_child_autofree(shop)
+	shop.size = SecretShopView.UNITS * 37.5
 	shop.run = run
 	shop.open()
 	return shop
 
-func test_every_tier_lays_out_three_of_each() -> void:
-	# Drei Charms und sechs Paket-Plätze, auf jeder Stufe.
+func test_every_tier_lays_out_three_charms_and_four_packs() -> void:
 	for tier in [1, 2, 3, 7, 10]:
 		var shop := _shop(tier)
 		assert_eq(shop.charm_options.size(), 3, "Stufe %d: 3 Charms" % tier)
-		assert_eq(shop.packs.size(), 6, "Stufe %d: 6 Pakete" % tier)
+		assert_eq(shop.packs.size(), 4, "Stufe %d: 4 Pakete" % tier)
 
-func test_flipping_is_open_from_round_one() -> void:
+func test_restock_is_open_from_round_one() -> void:
 	var shop := _shop(1)
-	assert_true(shop.page_next_button.visible, "Stufe 1: Blättern frei")
-	assert_false(shop.page_next_button.disabled, "und bezahlbar")
-	assert_string_contains(shop.page_next_button.text, "›")
+	assert_true(shop.restock_allowed(), "Stufe 1: Nachschub frei und bezahlbar")
+	assert_true(bool(shop.key_state("key_restock")["enabled"]))
 
 func test_tier_six_spread_contains_a_non_common_charm() -> void:
 	# Über mehrere Läufe stabil: der erste Platz ist garantiert nicht-gewöhnlich.
@@ -90,22 +87,13 @@ func test_tier_six_spread_contains_a_non_common_charm() -> void:
 			has_premium = true
 	assert_true(has_premium, "Stufe 6 garantiert einen besseren Charm")
 
-# --- Elastisches Layout (wenige, große Karten -> viele, kleine) --------------
-
-## Jedes Paket liegt körperlich auf seinem Platz - der Bildschirm führt allein die
-## Charm-Karten.
-func test_every_offer_has_its_own_charm_card() -> void:
+## Jedes Stück liegt körperlich in seiner Wanne - das Regal malt nichts.
+func test_every_offer_has_its_own_tub() -> void:
 	var shop := _shop(7)
-	assert_eq(shop.charm_buttons.size(), shop.charm_options.size(),
-		"jeder Charm im Regal ist eine Karte")
+	assert_eq(shop.charm_seat_rects().size(), shop.charm_options.size(),
+		"jeder Charm hat seine Wanne")
 	assert_eq(shop.place_stock().size(), shop.place_count(),
-		"jedes Paket liegt auf seinem Platz, nicht auf dem Bildschirm")
-
-## Die Karte füllt ihren Platz - zwischen den Karten bleibt nur die Spaltenfuge.
-func test_charm_cards_fill_their_column() -> void:
-	var shop := _shop(1)
-	shop.size = Vector2(1068, 1125)
-	assert_almost_eq(shop._charm_card_width(), shop.column_width(), 0.01)
+		"jedes Paket liegt in seiner Wanne")
 
 # --- Startseite: laufende Runde, Leiter, Boss-Prämie, Laufwerte -------------------
 
@@ -190,8 +178,7 @@ func test_the_header_names_block_and_round() -> void:
 
 func test_the_footer_carries_no_emoji() -> void:
 	var hub := _hub()
-	hub.set_shop_reopen_visible(true)
-	for button: Button in [hub.lexikon_button, hub.shop_button, hub.debug_button, hub.settings_button]:
+	for button: Button in [hub.lexikon_button, hub.debug_button, hub.settings_button]:
 		for c in button.text:
 			assert_lt(c.unicode_at(0), 0x2000, "%s: nur Schrift" % button.name)
 		assert_not_null(button.get_node_or_null("Glyph"), "das Zeichen ist gezeichnet")

@@ -26,8 +26,6 @@ signal projectors_changed
 signal press_changed
 ## Pfandflasche: so viel ⚡ ist gerade gebucht worden - scene_root schickt das Licht.
 signal deposit_energy(count: int)
-## Das LABOR hat sich geändert (geöffnet, Auftrag gestartet, Runde vergangen, abgeholt).
-signal labor_changed
 
 const POOL_SIZE := 30
 ## Je PROJEKTOR ein Charm-Platz; jeder hängt an einem der USB-Ports des Tisches.
@@ -121,7 +119,7 @@ const TEMP_LUCK_CLAUSES := {
 	DealClause.MATH_WEEK: 6,
 	DealClause.SPECIAL_DELIVERY: 10,
 }
-## Freies Blättern: so viele Doppelseiten gratis.
+## Freier Nachschub: so oft gratis.
 const FREE_FLIPS := 3
 ## Bonus-Klauseln je Karte; der Knebelvertrag trägt keine.
 const STANDARD_BONUSES := 2
@@ -141,12 +139,12 @@ const UNLIMITED_OVERCHARGE_STAGES := 99
 const LUCK_PER_TIER := 3
 const TIER_MAX := 10
 
-## Feste Shop-Platzzahlen: drei Charms und EINE Paket-Fläche zu sechs Plätzen.
-## Mit der Stufe wächst nur die Qualität.
+## Feste Shop-Platzzahlen: drei Charms und vier Paket-Plätze in festen Bahnen
+## (SHOP_PACK_LANES). Mit der Stufe wächst nur die Qualität.
 const SHOP_CHARM_SLOTS := 3
-const SHOP_PACK_PLACES := 6
-## Leere Regale lassen so viele Plätze leer.
-const EMPTY_SHELVES_CUT := 2
+const SHOP_PACK_PLACES := 4
+## Leere Regale lassen die zweite und vierte Bahn leer.
+const EMPTY_SHELVES_SEATS: Array[int] = [1, 3]
 
 ## Ab dieser Fortschrittsstufe führt auch das normale Regal Sonderposten - vorher
 ## gibt es sie einzig im Hinterzimmer.
@@ -211,7 +209,7 @@ var throttled_combos: Array[String] = []
 var free_charm_pending: bool = false
 ## Glück auf Zeit, das der nächste Rundenstart wieder abzieht.
 var temp_luck: int = 0
-## Freies Blättern: verbrauchte Gratis-Seiten dieser Runde.
+## Freier Nachschub: verbrauchte Gratis-Nachschübe dieser Runde.
 var free_flips_used: int = 0
 
 ## Immer genau POOL_SIZE Einträge, jeder eine EIGENE DieDefinition-Instanz,
@@ -321,9 +319,8 @@ func charm_slots() -> Array[int]:
 func _resolved_charms() -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	var dark := dark_charm_slot()
-	var lab := labor_charm_slot()
 	for i in owned_charms.size():
-		if i == dark or i == lab:
+		if i == dark:
 			continue
 		var charm_id := owned_charms[i].id
 		match charm_id:
@@ -349,8 +346,7 @@ func owned_charm_ids() -> Array[String]:
 	return ids
 
 func _neighbor_id(index: int) -> String:
-	if index < 0 or index >= owned_charms.size() or index == dark_charm_slot() \
-			or index == labor_charm_slot():
+	if index < 0 or index >= owned_charms.size() or index == dark_charm_slot():
 		return ""
 	var neighbor_id := owned_charms[index].id
 	if neighbor_id == Charm.PARROT_TOTEM or neighbor_id == Charm.ECHO_TOTEM:
@@ -457,8 +453,8 @@ func max_overcharge_stages() -> int:
 func overcharge_frame() -> int:
 	return OVERCHARGE_STAGES
 
-## Halbierte Blätter-Gebühr ab TIER_CHEAP_FLIP (stapelt mit dem Wechselgeld-Charm);
-## Freies Blättern macht sie 0, solange Gratis-Seiten übrig sind, der Blätter-Aufschlag verdoppelt sie.
+## Halbierte Nachschub-Gebühr ab TIER_CHEAP_FLIP (stapelt mit dem Wechselgeld-Charm);
+## Freier Nachschub macht sie 0, solange Gratis-Nachschübe übrig sind, der Aufschlag verdoppelt sie.
 func shop_flip_fee_factor() -> float:
 	if free_flips_left() > 0:
 		return 0.0
@@ -472,7 +468,7 @@ func free_flips_left() -> int:
 		return 0
 	return maxi(0, FREE_FLIPS * deal_bonus_factor() - free_flips_used)
 
-## Eine neue Doppelseite ist aufgeschlagen: eine Gratis-Seite verbraucht, falls übrig.
+## Ein Nachschub ist gezogen: ein Gratis-Nachschub verbraucht, falls übrig.
 func note_shop_flip() -> void:
 	if free_flips_left() > 0:
 		free_flips_used += 1
@@ -482,7 +478,7 @@ func note_shop_flip() -> void:
 func shop_tier() -> int:
 	return progress_tier()
 
-## Kennerblick: so viele legendäre Charms führt jede Doppelseite sicher (0 = keine Garantie).
+## Kennerblick: so viele legendäre Charms führt jede Auslage sicher (0 = keine Garantie).
 func shop_guaranteed_legendaries() -> int:
 	return deal_bonus_factor() if _clause_active(DealClause.CONNOISSEUR_EYE) else 0
 
@@ -499,26 +495,24 @@ func shop_soul_rule() -> Dictionary:
 		return {"chance": 1.0, "boost": 2.0}
 	return {}
 
-## Wie viele Paket-Plätze der Laden belegt - die Plätze bleiben stehen, Leere Regale
-## lassen die hinteren leer wie verkauft.
-func shop_packs_offered() -> int:
-	if shop_closed():
-		return 0
-	if _clause_active(DealClause.EMPTY_SHELVES):
-		return maxi(1, SHOP_PACK_PLACES - EMPTY_SHELVES_CUT)
-	return SHOP_PACK_PLACES
+## Ob ein Paket-Platz belegt wird - die Plätze bleiben stehen, Leere Regale lassen
+## ihre Bahnen leer wie verkauft.
+func shop_seat_offered(seat: int) -> bool:
+	if shop_closed() or seat < 0 or seat >= SHOP_PACK_PLACES:
+		return false
+	return not (_clause_active(DealClause.EMPTY_SHELVES) and EMPTY_SHELVES_SEATS.has(seat))
 
-## Die Art eines Paket-Platzes (LANE_*) aus einem Wurf in [0, 1).
-static func shop_pack_kind_for(roll: float) -> int:
-	var total := 0
-	for lane: int in SHOP_PACK_KIND_WEIGHTS:
-		total += int(SHOP_PACK_KIND_WEIGHTS[lane])
-	var at := roll * float(total)
-	for lane: int in SHOP_PACK_KIND_WEIGHTS:
-		at -= float(SHOP_PACK_KIND_WEIGHTS[lane])
-		if at < 0.0:
-			return lane
-	return LANE_CARDS
+## Wie viele Paket-Plätze der Laden belegt.
+func shop_packs_offered() -> int:
+	var count := 0
+	for seat in SHOP_PACK_PLACES:
+		if shop_seat_offered(seat):
+			count += 1
+	return count
+
+## Die Bahn (LANE_*) eines Paket-Platzes - fest, nie gewürfelt.
+static func shop_pack_kind_for(seat: int) -> int:
+	return SHOP_PACK_LANES[clampi(seat, 0, SHOP_PACK_LANES.size() - 1)]
 
 ## Raritäts-Stufe der Shop-Ware: 0 keine, 1 ungewöhnlich, 2 selten, 3 legendär.
 ## Steuert den garantierten Premium-Charm + die Gravur-Mindestrarität.
@@ -535,7 +529,7 @@ func shop_rarity_tier() -> int:
 func shop_charm_slots() -> int:
 	return 0 if shop_closed() else SHOP_CHARM_SLOTS
 
-## Ladenschluss: der Laden dieser Runde führt nichts, Blättern bringt nichts Neues.
+## Ladenschluss: der Laden dieser Runde führt nichts, Nachschub bringt nichts Neues.
 func shop_closed() -> bool:
 	return _clause_active(DealClause.SHOP_CLOSED)
 
@@ -578,11 +572,11 @@ func stash_die(def: DieDefinition, price: int) -> void:
 ## nur im Schwarzmarkt); danach liegt der Rohling des nächsten Blocks aus. Ein Eintrag.
 func grant_stress_reward() -> Array[DieDefinition]:
 	stress_tests_passed += 1
-	open_labor()
 	var dice: Array[DieDefinition] = []
 	stash_die(_finished_boss_die(), 0)
 	dice.append(pending_dice[pending_dice.size() - 1])
 	_new_boss_die()
+	restock_sold_secret_offers()
 	return dice
 
 ## Der Rohling eines Blocks: sechs Seiten mit 1, ohne Material, Rune und Seele.
@@ -707,7 +701,7 @@ func _finished_boss_die() -> DieDefinition:
 func exchange_pending_die(pending_index: int, pool_index: int) -> bool:
 	if pending_index < 0 or pending_index >= pending_dice.size():
 		return false
-	if pool_index < 0 or pool_index >= owned_pool.size() or die_in_labor(owned_pool[pool_index]):
+	if pool_index < 0 or pool_index >= owned_pool.size():
 		return false
 	owned_pool[pool_index].become(pending_dice[pending_index])
 	pending_dice.remove_at(pending_index)
@@ -762,10 +756,7 @@ func move_charm(from_index: int, to_index: int) -> void:
 			or from_index < 0 or from_index >= owned_charms.size() \
 			or to_index < 0 or to_index >= owned_charms.size():
 		return
-	# Der Charm im Labor bleibt auf seinem Platz; die anderen rücken um ihn herum.
 	var fixed: Array[int] = []
-	if labor_charm_slot() >= 0:
-		fixed.append(labor_charm_slot())
 	var order := _order_around(owned_charms.size(), from_index, to_index, fixed)
 	if order.is_empty():
 		return
@@ -786,7 +777,7 @@ func charm_sell_value(index: int) -> int:
 
 ## Verkauft den Charm auf Platz index: entfernt ihn, Erlös aufs Konto.
 func sell_charm(index: int) -> void:
-	if index < 0 or index >= owned_charms.size() or index == labor_charm_slot():
+	if index < 0 or index >= owned_charms.size():
 		return
 	var value := charm_sell_value(index)
 	owned_charms.remove_at(index)
@@ -955,8 +946,8 @@ func _choice_picks(choice: PackChoice) -> int:
 const LANE_CARDS := 0
 const LANE_DICE := 1
 const LANE_MODULES := 2
-## Jeder Platz würfelt seine Art unabhängig: Karten 3 : Würfel 2 : Module 1, keine Garantie.
-const SHOP_PACK_KIND_WEIGHTS := {LANE_CARDS: 3, LANE_DICE: 2, LANE_MODULES: 1}
+## Die festen Bahnen der Paket-Plätze, von links: Karten, Karten, Würfel, Module.
+const SHOP_PACK_LANES: Array[int] = [LANE_CARDS, LANE_CARDS, LANE_DICE, LANE_MODULES]
 
 ## Die Art eines Pakets (LANE_*).
 static func pack_kind_of(pack: Resource) -> int:
@@ -1100,7 +1091,6 @@ func confirm_dice_choice(choice: PackChoice, assignments: Dictionary) -> Array:
 	for key in assignments:
 		var seat := int(assignments[key])
 		if seat < 0 or seat >= owned_pool.size() or seats.has(seat) \
-				or die_in_labor(owned_pool[seat]) \
 				or not (choice.options[int(key)] is DieDefinition):
 			return out
 		seats[seat] = true
@@ -1385,7 +1375,7 @@ func resolve_series(pack_uids: Array[int], die: DieDefinition) -> Dictionary:
 ## Liefert {"projection", "cards", "kept"}.
 func apply_series(pack_uids: Array[int], die: DieDefinition,
 		rng: RandomNumberGenerator = null) -> Dictionary:
-	if die == null or die_in_labor(die):
+	if die == null:
 		return {}
 	var chosen := _series_indices(pack_uids)
 	if chosen.is_empty():
@@ -1470,18 +1460,10 @@ func free_socket_count() -> int:
 func parts_room() -> bool:
 	return free_socket_count() - pending_parts.size() >= 1
 
-## Die Belegung, mit der gewertet wird: das Modul im Labor fehlt.
+## Die Belegung, mit der gewertet wird.
 func scoring_parts() -> Dictionary:
 	_stamp_clause_parts()
-	if labor_part() == null:
-		return combo_parts
-	var out := {}
-	for key in combo_parts:
-		var sockets: Array = []
-		for part in combo_parts[key]:
-			sockets.append(null if is_part_disabled(part) else part)
-		out[key] = sockets
-	return out
+	return combo_parts
 
 ## Vollbestückung und Überstunden schreiben ihre Wirkung an die gesteckten Module -
 ## gelesen wird sie in ComboPartEffects (weight, die_retriggers) wie die Kopplung.
@@ -1570,8 +1552,6 @@ func install_pending_part_at(pending_index: int, combo_key: String, slot: int) -
 	var part := pending_parts[pending_index]
 	var sockets := parts_of(combo_key).duplicate()
 	var displaced: ComboPart = sockets[slot]
-	if part_in_labor(displaced):
-		return false  # das Modul im Labor wird nicht verdrängt
 	sockets[slot] = part
 	combo_parts[combo_key] = _fit_sockets(sockets)
 	var from_pack := part.from_pack
@@ -1627,7 +1607,7 @@ func install_target(combo_key: String, slot: int, editable: bool) -> int:
 		return -1
 	if slot < 0:
 		return first_free_socket(combo_key)
-	if not _valid_socket(combo_key, slot) or part_in_labor(parts_of(combo_key)[slot]):
+	if not _valid_socket(combo_key, slot):
 		return -1
 	if parts_of(combo_key)[slot] == null or editable:
 		return slot
@@ -1648,7 +1628,7 @@ func move_part(from_key: String, from_slot: int, to_key: String, to_slot: int, e
 	if from_key == to_key and from_slot == to_slot:
 		return false
 	var part: ComboPart = parts_of(from_key)[from_slot]
-	if part == null or part_in_labor(part) or part_in_labor(parts_of(to_key)[to_slot]):
+	if part == null:
 		return false
 	if from_key == to_key:
 		var sockets := parts_of(from_key).duplicate()
@@ -1824,7 +1804,7 @@ func _destroy_random_part(rng: RandomNumberGenerator = null) -> ComboPart:
 			continue
 		var sockets: Array = combo_parts.get(key, [])
 		for slot in sockets.size():
-			if sockets[slot] != null and not part_in_labor(sockets[slot]):
+			if sockets[slot] != null:
 				spots.append([key, slot])
 	if spots.is_empty():
 		return null
@@ -1843,8 +1823,7 @@ func fumble_charm_loss(rng: RandomNumberGenerator = null) -> int:
 		return -1
 	var slots: Array[int] = []
 	for i in owned_charms.size():
-		if i != labor_charm_slot():
-			slots.append(i)
+		slots.append(i)
 	if slots.is_empty():
 		return -1
 	return slots[rng.randi_range(0, slots.size() - 1) if rng != null \
@@ -1856,10 +1835,6 @@ func destroy_charm(index: int) -> void:
 		return
 	owned_charms.remove_at(index)
 	charms_changed.emit()
-
-## Ist dieses Teil stillgelegt (im Labor)?
-func is_part_disabled(part: ComboPart) -> bool:
-	return part_in_labor(part)
 
 ## Paritäts-Filter der Boss-Konditionen (DiceScoring.PARITY_*).
 func parity_filter() -> int:
@@ -2353,8 +2328,6 @@ static func round_blind_factor(clause_id: String, boost: int = 1) -> float:
 func auction_charm_index() -> int:
 	var best := -1
 	for i in owned_charms.size():
-		if i == labor_charm_slot():
-			continue
 		if best < 0 or owned_charms[i].price > owned_charms[best].price:
 			best = i
 	return best
@@ -3129,9 +3102,6 @@ func advance_round() -> void:
 		block_log.clear()
 	blind_value *= 1.0 + blind_growth(round_number)
 	round_goal = floor_to_blind(blind_value)
-	if labor_job != null and not labor_job.done:
-		labor_job.tick()
-		labor_changed.emit()
 	roll_route_offers()
 
 ## --- Überladung (Overcharge) --------------------------------------------------
@@ -3357,6 +3327,18 @@ func reroll_secret_offer(index: int) -> bool:
 	secret_stock[index] = _secret_offer_for(index)
 	secret_stock_changed.emit()
 	return true
+
+## Nach einer bestandenen Boss-Runde: verkaufte Schubfächer werden gratis neu bestückt,
+## unverkaufte behalten ihre Ware. Liefert, wie viele nachgefüllt wurden.
+func restock_sold_secret_offers() -> int:
+	var count := 0
+	for index in secret_stock.size():
+		if bool(secret_stock[index][OFFER_SOLD]):
+			secret_stock[index] = _secret_offer_for(index)
+			count += 1
+	if count > 0:
+		secret_stock_changed.emit()
+	return count
 
 ## Kauft Platz index; je Auslage einmal, der verkaufte Platz bleibt leer.
 func buy_secret_offer(index: int) -> bool:
@@ -3635,53 +3617,6 @@ func clear_all_essences() -> void:
 		die.second_runes = ["", "", "", "", "", ""] as Array[String]
 	pool_changed.emit()
 
-# --- Das LABOR ----------------------------------------------------------------------
-# Öffnet nach der ersten Boss-Runde, EIN Auftrag zur Zeit. Einsatz (inputs) je Station:
-# seele {"dice": [Quell-, Ziel-Pool-Index]}, charm {"charm": Index}, modul {"part":
-# {"key": Kombi, "slot": Platz}}, karten {"packs": [uid, ...]} (1..6).
-
-## Die Station, die gerade steht ("" = Labor noch zu).
-var labor_station: String = ""
-## Der laufende oder fertige Auftrag (null = leer).
-var labor_job: Labor = null
-## Gestartete Aufträge des Laufs - zugleich der Preis des nächsten.
-var labor_uses: int = 0
-
-func labor_open() -> bool:
-	return stress_tests_passed >= 1 and labor_station != ""
-
-## Öffnet das Labor mit seiner ersten Station (idempotent).
-func open_labor(rng: RandomNumberGenerator = null) -> void:
-	if stress_tests_passed < 1 or labor_station != "":
-		return
-	labor_station = Labor.next_station("", rng)
-	labor_changed.emit()
-
-## Debug: das Labor sofort öffnen, als wäre die erste Boss-Runde geschafft.
-func debug_open_labor(rng: RandomNumberGenerator = null) -> void:
-	stress_tests_passed = maxi(stress_tests_passed, 1)
-	open_labor(rng)
-
-func labor_price() -> int:
-	return labor_uses
-
-func labor_dice() -> Array[DieDefinition]:
-	var out: Array[DieDefinition] = []
-	if labor_job != null:
-		out.assign(labor_job.dice)
-	return out
-
-func die_in_labor(die: DieDefinition) -> bool:
-	return die != null and labor_job != null and labor_job.dice.has(die)
-
-## Die Vorrats-Würfel, die eine Hand ziehen darf: alle außer denen im Labor, in Pool-Ordnung.
-func playable_pool() -> Array[DieDefinition]:
-	var out: Array[DieDefinition] = []
-	for die in owned_pool:
-		if not die_in_labor(die):
-			out.append(die)
-	return out
-
 # --- Blöcke: Pool-Sitz i liegt in Block i / BLOCK_SIZE, ein Block ist eine Hand ----
 const BLOCK_SIZE := 6
 
@@ -3691,12 +3626,12 @@ static func block_of(pool_index: int) -> int:
 func block_count() -> int:
 	return (owned_pool.size() + BLOCK_SIZE - 1) / BLOCK_SIZE
 
-## Die spielbaren Würfel eines Blocks in Sitz-Ordnung; ein Labor-Würfel läßt seinen Sitz leer.
+## Die Würfel eines Blocks in Sitz-Ordnung.
 func block_dice(block: int) -> Array[DieDefinition]:
 	var out: Array[DieDefinition] = []
 	var from := block * BLOCK_SIZE
 	for i in range(from, mini(from + BLOCK_SIZE, owned_pool.size())):
-		if i >= 0 and not die_in_labor(owned_pool[i]):
+		if i >= 0:
 			out.append(owned_pool[i])
 	return out
 
@@ -3713,11 +3648,9 @@ func round_blocks() -> Array:
 func short_time_blocks() -> int:
 	return 1 if _clause_active(DealClause.SHORT_TIME) else 0
 
-## Zwei Würfel tauschen die Sitze (Anordnung, nie Ersetzung); Labor-Sitze sind tabu.
+## Zwei Würfel tauschen die Sitze (Anordnung, nie Ersetzung).
 func swap_pool(a: int, b: int) -> bool:
 	if a == b or a < 0 or b < 0 or a >= owned_pool.size() or b >= owned_pool.size():
-		return false
-	if die_in_labor(owned_pool[a]) or die_in_labor(owned_pool[b]):
 		return false
 	var held := owned_pool[a]
 	owned_pool[a] = owned_pool[b]
@@ -3725,7 +3658,7 @@ func swap_pool(a: int, b: int) -> bool:
 	pool_changed.emit()
 	return true
 
-## Zwei ganze Blöcke tauschen die Plätze. Ein Block mit Labor-Würfel bleibt stehen.
+## Zwei ganze Blöcke tauschen die Plätze.
 func swap_blocks(a: int, b: int) -> bool:
 	if a == b or a < 0 or b < 0 or a >= block_count() or b >= block_count():
 		return false
@@ -3733,248 +3666,9 @@ func swap_blocks(a: int, b: int) -> bool:
 	var from_b := b * BLOCK_SIZE
 	if from_a + BLOCK_SIZE > owned_pool.size() or from_b + BLOCK_SIZE > owned_pool.size():
 		return false
-	for seat in _labor_pool_seats():
-		if block_of(seat) == a or block_of(seat) == b:
-			return false
 	for k in BLOCK_SIZE:
 		var held := owned_pool[from_a + k]
 		owned_pool[from_a + k] = owned_pool[from_b + k]
 		owned_pool[from_b + k] = held
 	pool_changed.emit()
 	return true
-
-func _labor_pool_seats() -> Array[int]:
-	var seats: Array[int] = []
-	if labor_job == null:
-		return seats
-	for i in owned_pool.size():
-		if labor_job.dice.has(owned_pool[i]):
-			seats.append(i)
-	return seats
-
-## Besitz-Platz des Charms im Labor (−1 = keiner).
-func labor_charm_slot() -> int:
-	if labor_job == null or labor_job.charm == null:
-		return -1
-	return owned_charms.find(labor_job.charm)
-
-func labor_part() -> ComboPart:
-	return labor_job.part if labor_job != null else null
-
-func part_in_labor(part: ComboPart) -> bool:
-	return part != null and labor_part() == part
-
-## Wo das Modul im Labor steckt ({key, slot}; leer = keins).
-func labor_part_socket() -> Dictionary:
-	var part := labor_part()
-	if part == null:
-		return {}
-	for key: String in DiceScoring.HAND_PRIORITY:
-		var at := parts_of(key).find(part)
-		if at >= 0:
-			return {"key": key, "slot": at}
-	return {}
-
-func labor_packs() -> Array[Pack]:
-	var out: Array[Pack] = []
-	if labor_job != null:
-		out.assign(labor_job.packs)
-	return out
-
-## Taugt diese Karte als Futter der Karten-Presse? Verdichtete, Katalysator, Operator
-## und Pointer nicht (labor_card_blocker nennt den Grund, "" = taugt).
-static func labor_card_valid(pack: Pack) -> bool:
-	return labor_card_blocker(pack) == ""
-
-static func labor_card_blocker(pack: Pack) -> String:
-	if pack == null or Pack.shelf_of(pack) == "":
-		return "empty"
-	if pack.is_catalyst():
-		return "catalyst"
-	if pack.is_operator():
-		return "operator"
-	if pack.is_compressed():
-		return "compressed"
-	if not SeriesResolver.compressible([pack.stamp_net]):
-		return "pointer"
-	if StampNet.is_blank(pack.stamp_net):
-		return "empty"
-	return ""
-
-## VORSCHAU der Karten-Presse: {net, fizzled, cards} - leer, wenn die Karten nicht taugen.
-## Faktoren und Zahlen addieren, die Reihenfolge ist gleichgültig (SeriesResolver.compress).
-static func labor_merge(packs: Array) -> Dictionary:
-	if packs.size() < Labor.MIN_CARDS or packs.size() > Labor.MAX_CARDS:
-		return {}
-	var nets: Array = []
-	for pack: Pack in packs:
-		if not labor_card_valid(pack):
-			return {}
-		nets.append(pack.stamp_net)
-	var out := SeriesResolver.compress(nets)
-	out["cards"] = nets.size()
-	return out
-
-## Ist der Einsatz für die stehende Station gültig (ohne Preis und Auftrags-Sperre)?
-func labor_inputs_valid(inputs: Dictionary) -> bool:
-	return not _labor_resolve(inputs).is_empty()
-
-func can_start_labor(inputs: Dictionary) -> bool:
-	return labor_open() and labor_job == null and energy >= labor_price() \
-		and labor_inputs_valid(inputs)
-
-## Löst den Einsatz in seine Dinge auf ({dice|charm|part|packs}; leer = ungültig).
-func _labor_resolve(inputs: Dictionary) -> Dictionary:
-	match labor_station:
-		Labor.SEELE:
-			var picks = inputs.get("dice")
-			if not (picks is Array) or (picks as Array).size() != 2:
-				return {}
-			var source := int(picks[0])
-			var target := int(picks[1])
-			if source == target or source < 0 or target < 0 \
-					or source >= owned_pool.size() or target >= owned_pool.size():
-				return {}
-			var dice: Array[DieDefinition] = [owned_pool[source], owned_pool[target]]
-			if dice[0].essence_id == "" or dice[0].essence_id == dice[1].essence_id \
-					or die_in_labor(dice[0]) or die_in_labor(dice[1]):
-				return {}
-			return {"dice": dice}
-		Labor.CHARM:
-			if not inputs.has("charm"):
-				return {}
-			var index := int(inputs["charm"])
-			if index < 0 or index >= owned_charms.size():
-				return {}
-			return {"charm": owned_charms[index]}
-		Labor.MODUL:
-			var at = inputs.get("part")
-			if not (at is Dictionary):
-				return {}
-			var key := String((at as Dictionary).get("key", ""))
-			var slot := int((at as Dictionary).get("slot", -1))
-			if not _valid_socket(key, slot) or parts_of(key)[slot] == null:
-				return {}
-			return {"part": parts_of(key)[slot]}
-		Labor.KARTEN:
-			var uids = inputs.get("packs")
-			if not (uids is Array) or (uids as Array).size() < Labor.MIN_CARDS \
-					or (uids as Array).size() > Labor.MAX_CARDS:
-				return {}
-			var packs: Array[Pack] = []
-			for uid in uids:
-				var pack := pack_by_uid(int(uid))
-				if not labor_card_valid(pack) or packs.has(pack):
-					return {}
-				packs.append(pack)
-			return {"packs": packs}
-	return {}
-
-## START: prüfen, zahlen, Einsatz binden, den Glückswürfel werfen (Güte-Glück gilt nicht).
-## false = nichts gebucht.
-func start_labor_job(inputs: Dictionary, rng: RandomNumberGenerator = null) -> bool:
-	if not can_start_labor(inputs):
-		return false
-	var things := _labor_resolve(inputs)
-	var price := labor_price()
-	if price > 0:
-		spend_energy(price)
-	labor_uses += 1
-	var face := _luck_roll(rng)
-	var job := Labor.make(labor_station, inputs, face, _luck_value(face))
-	job.dice.assign(things.get("dice", []))
-	job.charm = things.get("charm")
-	job.part = things.get("part")
-	job.packs.assign(things.get("packs", []))
-	labor_job = job
-	match job.station:
-		Labor.SEELE:
-			pool_changed.emit()
-		Labor.CHARM:
-			charms_changed.emit()
-		Labor.MODUL:
-			combo_parts_changed.emit(String(labor_part_socket().get("key", "")))
-		Labor.KARTEN:
-			_consume_packs(job.packs)
-	labor_changed.emit()
-	return true
-
-## Fertig und abholbar? Eine Charm-Kopie braucht einen freien Projektor.
-func labor_collectable() -> bool:
-	if labor_job == null or not labor_job.done:
-		return false
-	if labor_job.station == Labor.CHARM:
-		return owned_charms.size() < charm_capacity()
-	return true
-
-## ABHOLEN: das Ergebnis buchen, den Auftrag leeren, eine andere Station würfeln.
-## Liefert, was herauskam (leer = nicht abholbar): immer "station", dazu je Station
-## seele {source, target, essence}, charm {charm, copy}, modul {part, key, slot, copy},
-## karten {spent, cards}.
-func collect_labor(rng: RandomNumberGenerator = null) -> Dictionary:
-	if not labor_collectable():
-		return {}
-	var job := labor_job
-	var out := {"station": job.station}
-	match job.station:
-		Labor.SEELE:
-			var source := job.dice[0]
-			var target := job.dice[1]
-			target.essence_id = source.essence_id
-			out.merge({"source": source, "target": target, "essence": source.essence_id})
-		Labor.CHARM:
-			var copy := job.charm.duplicate() as Charm
-			labor_job = null  # das Original wirkt wieder, bevor die Kopie einzieht
-			_grant_charm(copy)
-			out.merge({"charm": job.charm, "copy": copy})
-		Labor.MODUL:
-			out.merge(labor_part_socket())
-			stash_part(job.part)
-			out.merge({"part": job.part, "copy": pending_parts[pending_parts.size() - 1]})
-		Labor.KARTEN:
-			var merged := Pack.compressed_card(labor_merge(job.packs).get("net", StampNet.empty_net()))
-			var cards: Array[Pack] = [_stash_pack(merged)]
-			out.merge({"spent": job.packs.duplicate(), "cards": cards})
-	labor_job = null
-	labor_station = Labor.next_station(job.station, rng)
-	match job.station:
-		Labor.SEELE:
-			pool_changed.emit()
-		Labor.MODUL:
-			combo_parts_changed.emit(String(out.get("key", "")))
-		Labor.KARTEN:
-			packs_changed.emit()
-	labor_changed.emit()
-	return out
-
-## Alles, was eine Ansicht vom Labor braucht, als reine Daten.
-func labor_state() -> Dictionary:
-	var job := labor_job
-	var socket := labor_part_socket()
-	return {
-		"open": labor_open(),
-		"station": labor_station,
-		"name": Labor.station_name(labor_station),
-		"text": Labor.station_text(labor_station),
-		"phase": Labor.PHASE_READY if job == null else job.phase(),
-		"die_face": job.die_face if job != null else -1,
-		"die_value": job.die_value if job != null else 0,
-		"rounds_left": job.rounds_left if job != null else 0,
-		"wait": Labor.wait_for(job.die_value) if job != null else 0,
-		"price": labor_price(),
-		"affordable": energy >= labor_price(),
-		"collectable": labor_collectable(),
-		"needs_projector": job != null and job.done and job.station == Labor.CHARM \
-			and not labor_collectable(),
-		"dice": labor_dice(),
-		"charm": job.charm if job != null else null,
-		"charm_slot": labor_charm_slot(),
-		"part": labor_part(),
-		"part_key": String(socket.get("key", "")),
-		"part_slot": int(socket.get("slot", -1)),
-		"packs": labor_packs(),
-		"merged_net": labor_merge(labor_packs()).get("net", []),
-	}
-
-
-

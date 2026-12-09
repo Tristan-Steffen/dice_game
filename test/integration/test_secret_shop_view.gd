@@ -28,16 +28,15 @@ func before_each() -> void:
 func test_the_unit_is_one_world_unit_at_the_table() -> void:
 	assert_almost_eq(view.unit(), 37.5, 0.001, "die Teile stehen in Welt-Maßen")
 
-## Nur die Kontaktleiste liegt rechts daneben auf dem Deck, auf halber Höhe: dort mündet die Ader.
+## Die ganze Theke liegt im Grundriß; die Kontaktleiste sitzt rechts auf der Thekenleiste.
 func test_every_part_lies_inside_the_footprint() -> void:
 	var frame := Rect2(Vector2.ZERO, view.size).grow(0.01)
 	for key: String in SecretShopView.PARTS:
-		if key == "contacts":
-			continue
 		assert_true(frame.encloses(view.part_rect(key)), "%s liegt im Grundriß" % key)
 	var contacts := view.part_rect("contacts")
-	assert_gte(contacts.position.x, frame.end.x - 0.02, "die Kontaktleiste liegt rechts daneben")
-	assert_almost_eq(contacts.get_center().y, view.size.y * 0.5, 0.5, "auf halber Höhe")
+	var leiste := view.part_rect("leiste")
+	assert_true(leiste.grow(0.01).encloses(contacts), "die Kontaktleiste liegt auf der Thekenleiste")
+	assert_gt(contacts.get_center().x, leiste.get_center().x, "rechts, wo die Ader mündet")
 
 func test_the_rects_are_stable_through_every_state() -> void:
 	var before := view.layout()
@@ -47,21 +46,22 @@ func test_the_rects_are_stable_through_every_state() -> void:
 	assert_eq(view.layout(), before, "kein Zustand verschiebt ein Teil")
 
 func test_three_equal_bays_side_by_side_under_the_housing() -> void:
-	var housing := view.part_rect("housing")
+	var leiste := view.part_rect("leiste")
 	for i in SecretShopView.BAYS:
 		var bay := view.bay_rect(i)
 		assert_eq(bay.size, view.bay_rect(0).size, "gleich groß")
-		assert_almost_eq(bay.position.y, housing.end.y, 0.01, "es fährt aus der Gehäusefront")
+		assert_almost_eq(bay.position.y, leiste.end.y, 0.01, "es fährt unter der Thekenleiste hervor")
 		assert_almost_eq(view.nose_rect(i).position.y, bay.end.y, 0.01, "die Nase vorn daran")
 		if i > 0:
 			assert_false(bay.intersects(view.bay_rect(i - 1)), "Fächer berühren sich nicht")
 
-## EINE Größe je Ding: der größte Körper liegt ganz im Fach, nichts wird skaliert.
+## EINE Größe je Ding: der größte Körper liegt ganz im Fach (das Kabel des Projektors steckt
+## unter der Thekenleiste), nichts wird skaliert.
 func test_the_largest_ware_fits_a_bay() -> void:
 	var inner := SecretShopView.BAY_INNER
 	var reader := CharmReaderView.local_bounds()
 	assert_lte(reader.size.z, inner.x, "der Projektor quer")
-	assert_lte(reader.size.x, inner.y, "und längs")
+	assert_lte(CharmReaderView.SIZE.x, inner.y, "und längs")
 	assert_lte(CharmDiskView.SIZE.z, inner.x, "die Diskette quer")
 	assert_lte(CharmDiskView.SIZE.x, inner.y, "und längs")
 
