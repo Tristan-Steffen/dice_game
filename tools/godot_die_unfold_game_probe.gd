@@ -6,7 +6,7 @@ extends SceneTree
 ##   Godot --path . --resolution 1280x720 --position 4000,2400 --quit-after 2400 \
 ##     --script tools/godot_die_unfold_game_probe.gd
 
-const OUT := "E:/Generated Images/Fumble/wuerfel_abwicklung_spiel_2026-12-09/"
+const OUT := "E:/Generated Images/Fumble/werkstatt_umbau_2026-12-09/"
 const SETTLE := 50
 const CAP := 600
 
@@ -56,7 +56,7 @@ func _flying() -> bool:
 ## Bildschirm-Rechteck der Bank (zum Ausschnitt).
 func _bench_screen_rect() -> Rect2:
 	var cam := root.get_viewport().get_camera_3d()
-	var rect := _bench().part_rect("bench")
+	var rect: Rect2 = _bench().part_rect("area").merge(game.get("_pool_row_px"))
 	var scale := Vector2(root.get_texture().get_size()) / root.get_visible_rect().size
 	var points: Array[Vector2] = []
 	for c in [rect.position, rect.end, Vector2(rect.position.x, rect.end.y), Vector2(rect.end.x, rect.position.y)]:
@@ -89,8 +89,14 @@ func _measure(label: String) -> void:
 	var at := _screen().pixel_to_world(bench.net_cell_rect(0, 0).get_center())
 	var shift := Vector3(0.0, 0.0, bench.cell_size() / _screen().pixels_per_world())
 	var px := cam.unproject_position(at).distance_to(cam.unproject_position(at + shift))
-	print("MASS %s: bank %s zelle %.1f display-px = %.1f bildschirm-px, wuerfel %d, hinweis im streifen %s" % [
-		label, bench.part_rect("bench"), bench.cell_size(), px, _blooms().size(), bench.hint_in_strip()])
+	print("MASS %s: bank %s zelle %.1f display-px = %.1f bildschirm-px, wuerfel %d, info %s, schild rechts %s, pool %s" % [
+		label, bench.part_rect("bench"), bench.cell_size(), px, _blooms().size(), bench.hint(),
+		(game.get("pool_feeder_sled") as PoolFeederSled).label_on_right(), game.get("_pool_row_px")])
+
+## Der Zeiger auf einen Display-Pixel (der INFO-SCHIRM fragt ihn je Bild).
+func _warp(pixel: Vector2) -> void:
+	var cam := root.get_viewport().get_camera_3d()
+	Input.warp_mouse(cam.unproject_position(_screen().pixel_to_world(pixel)))
 
 func _soul_first() -> void:
 	var run: GameRun = game.get("run")
@@ -120,7 +126,8 @@ func _steps() -> Array:
 		["3_geist", func() -> void:
 			_grant_cards()
 			_lay(0)
-			bench.hover_cell(1, 0),
+			bench.hover_cell(1, 0)
+			_warp(bench.net_cell_rect(4, 0).get_center()),
 			func() -> bool: return not bench.ghost().is_empty()],
 		["4_angeheftet", func() -> void:
 			bench.pin()

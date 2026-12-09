@@ -1,7 +1,8 @@
 extends GutTest
 ## Die PRÄGEBANK als Fenster: Layout, Scheiben, Geist, Plan, Vorschau, Zeremonie.
 
-const POOL := Rect2(2916.4, 1994.8, 585.0, 487.5)
+## Der Vorrat im Spiel (1280 × 720, Würfel 0,96).
+const POOL := Rect2(2916.4, 1994.8, 664.2, 551.2)
 const U := 5.042
 ## Die Würfelkante im Spiel (1,92 Welt × 37,5 px).
 const EDGE := 72.0
@@ -45,6 +46,12 @@ func test_bench_is_as_high_as_the_pool_and_flush_on_top() -> void:
 	assert_almost_eq(bench.size.y, POOL.size.y, 0.01)
 	assert_true(bench.position.x > POOL.end.x, "rechts am Vorrat")
 
+func test_rise_lifts_the_bench_top_to_the_pool_frame() -> void:
+	var raised := PressBenchView.layout(POOL, U, 0.0, EDGE, 34.5)
+	var bench: Rect2 = raised["bench"]
+	assert_almost_eq(bench.position.y, POOL.position.y - 34.5, 0.01, "oben bündig mit der Fassung")
+	assert_almost_eq(bench.end.y, POOL.end.y, 0.01, "unten bündig mit dem Loch")
+
 func test_six_beds_do_not_overlap_and_stay_inside() -> void:
 	var bench := view.part_rect("bench")
 	for i in 6:
@@ -56,9 +63,8 @@ func test_six_beds_do_not_overlap_and_stay_inside() -> void:
 		for j in range(i + 1, 6):
 			assert_false(view.bay_rect(i).intersects(view.bay_rect(j)), "Buchten %d/%d" % [i, j])
 	assert_almost_eq(view.cell_size(), EDGE, 0.01, "Zelle = Würfelkante, nichts schrumpft")
-	assert_true(view.hint_in_strip(), "das Kreuz samt Zeile paßt nicht - die Zeile zieht um")
-	assert_true(view.part_rect("strip").encloses(view.hint_rect()), "Hinweis-Zeile im Streifen")
-	assert_false(view.hint_rect().intersects(view.matrix_rect()))
+	for i in 6:
+		assert_false(view.bay_rect(i).intersects(view.part_rect("keys")), "Tasten unter den Buchten")
 
 func test_socket_and_plate_sit_in_the_free_corners() -> void:
 	var cell := view.cell_size()
@@ -67,12 +73,25 @@ func test_socket_and_plate_sit_in_the_free_corners() -> void:
 	assert_eq(view.plate_rect(0), Rect2(net.position + Vector2(2.0 * cell, 0.0), Vector2(2.0 * cell, cell)))
 	assert_true(view.cell_at(view.socket_rect(0).get_center()).is_empty(), "die Fassung ist keine Seite")
 
-func test_hint_stays_in_the_bench_when_it_fits() -> void:
-	var small := PressBenchView.layout(POOL, U, 0.0, 50.0)
-	assert_false(bool(small["hint_in_strip"]))
-	assert_true((small["bench"] as Rect2).encloses(small["hint"]))
+func test_keys_sit_at_the_bottom_of_the_bench() -> void:
+	var bench := view.part_rect("bench")
+	for part in [view.press_rect(), view.toggle_rect()]:
+		assert_true(bench.encloses(part), "Taste in der Bank")
+	assert_gt(view.toggle_rect().position.x, view.press_rect().end.x, "PRÄGEN links, Umschalter rechts")
+	assert_false(view.press_rect().intersects(view.toggle_rect()))
 
-func test_strip_holds_three_slices_matrix_and_keys() -> void:
+func test_info_screen_closes_the_strip_and_speaks() -> void:
+	var info := view.info_rect()
+	assert_true(view.part_rect("strip").grow(0.01).encloses(info))
+	assert_almost_eq(info.end.x, view.part_rect("strip").end.x, 0.01)
+	assert_false(info.intersects(view.matrix_rect()))
+	view.show_idle_info()
+	assert_eq(view.hint(), view.next_step_text())
+	view.show_die_info(run.owned_pool[6], 2)
+	assert_eq(view.hint(), "", "ein Würfel spricht über die Karten")
+	assert_true(view.info_view().face_card().visible)
+
+func test_strip_holds_three_slices_matrix_and_info() -> void:
 	var strip := view.part_rect("strip")
 	assert_true(strip.position.y > POOL.end.y)
 	var drum := view.part_rect("drum")
@@ -80,11 +99,9 @@ func test_strip_holds_three_slices_matrix_and_keys() -> void:
 		assert_true(drum.encloses(view.slice_rect(k)))
 		assert_true(view.slice_rect(k).encloses(view.switch_rect(k)))
 		assert_true(view.switch_rect(k).position.y >= view.card_rect(k).end.y, "Schalter unter der Scheibe")
-	for part in [view.matrix_rect(), view.press_rect(), view.toggle_rect(), drum]:
+	for part in [view.matrix_rect(), view.info_rect(), drum]:
 		assert_true(strip.grow(0.01).encloses(part))
 	assert_false(drum.intersects(view.matrix_rect()))
-	assert_false(view.matrix_rect().intersects(view.part_rect("keys")))
-	assert_false(view.press_rect().intersects(view.toggle_rect()))
 	assert_almost_eq(strip.end.x, view.part_rect("bench").end.x, 0.01)
 
 func test_derived_width_hangs_the_cell_on_the_height() -> void:

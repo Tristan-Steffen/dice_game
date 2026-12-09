@@ -27,6 +27,8 @@ const YAW_REST := -PI / 2.0
 @export var seat_floor := 0.0
 ## Die Würfel stehen in Blöcken (siehe BLOCK_PITCH).
 @export var blocked := false
+## Der Versatz der Blöcke längs der Reihe (das Schild wechselt die Seite, die Sitze gleiten).
+var block_shift := 0.0
 
 ## Die Farbe der Sitze (Zustand DA des Ladestreifens).
 @export var tray_color: Color = Color(0.15, 0.35, 0.75)
@@ -66,8 +68,8 @@ func _process(_delta: float) -> void:
 	for i in slot_roots.size():
 		if not slot_roots[i].visible or slot_riding[i]:
 			continue
-		slot_roots[i].position.y = slot_base_y[i] + slot_lift[i]
-		slot_roots[i].position.x = slot_offset(i).x + slot_slide[i]
+		var seat := slot_offset(i)
+		slot_roots[i].position = Vector3(seat.x + slot_slide[i], slot_base_y[i] + slot_lift[i], seat.z)
 
 ## Die EINE Quelle der Ruhehöhe der Würfelmitte über der Tray-Fläche: auf dem Bett.
 ## Jede Rechnung am Vorrat fragt hier, nie die Konstante.
@@ -79,7 +81,7 @@ func rest_height() -> float:
 func slot_offset(index: int) -> Vector3:
 	if not blocked:
 		return field_offset(index)
-	return Vector3(field_offset(index).x, 0.0, block_column_z(index % columns, columns))
+	return Vector3(field_offset(index).x, 0.0, block_column_z(index % columns, columns) + block_shift)
 
 ## Der Platz im GRUNDRISS-Raster: an ihm messen Loch und Werkstatt, nie an den Würfeln.
 func field_offset(index: int) -> Vector3:

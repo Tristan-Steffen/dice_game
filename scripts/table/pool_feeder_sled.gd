@@ -60,6 +60,9 @@ const SWAP_MOVE := Vector2(0.24, 0.24)
 const SWAP_DOWN := Vector2(0.48, 0.14)
 const SWAP_SINK := Vector2(0.52, 0.2)
 const SWAP_TIME := 0.72
+## Der Seitenwechsel des Schilds: Dauer und Anteil je Klapp-Schritt (Schrumpfen, Wachsen).
+const SIDE_TIME := 0.42
+const SIDE_FOLD := 0.28
 ## Die Würfelseite liegt bei DIE_HALF um die Sitzmitte (Kante 1,92).
 const DIE_HALF := DiceTrayView.DIE_SCALE * DieBuilder.HALF_EXTENT
 const BED_TOP := 0.09
@@ -133,6 +136,18 @@ var _carry_row := -1
 var _carry_over := -1
 var _motion: Tween
 var _swapping := false
+## Je Kassette die Sitze (verschiebbar) und das Schild (klappt die Seite).
+var _seat_hosts: Array[Node3D] = []
+var _label_hosts: Array[Node3D] = []
+var _label_z := 0.0
+var _label_half := 0.0
+var _steg_off := 0.0
+## Die SEITE des Schilds: 0 links, 1 rechts; je Bild geführt, nie getweent.
+var _side_share := 0.0
+var _side_target := 0.0
+
+func _init() -> void:
+	set_process(false)
 
 ## Baut neu, wenn sich das Raster geändert hat (ensure_capacity läßt die Spalten wachsen).
 func build(tray_rows: int, tray_columns: int) -> void:
@@ -162,6 +177,8 @@ func build(tray_rows: int, tray_columns: int) -> void:
 	_floors.clear()
 	_labels.clear()
 	_row_states.clear()
+	_seat_hosts.clear()
+	_label_hosts.clear()
 	_build_materials()
 	for r in rows * 2:
 		_build_lamella(r)
@@ -169,6 +186,7 @@ func build(tray_rows: int, tray_columns: int) -> void:
 	_write()
 	_write_edges()
 	_place_travel()
+	_apply_side()
 
 func key() -> String:
 	return "%dx%d" % [rows, columns]
@@ -305,6 +323,75 @@ func settle_rows_hard() -> void:
 	_carry_over = -1
 	_stop_motion()
 	_zero_poses()
+
+## Der EINE Schreiber der SEITE: right = das Schild rechts der Würfel (an der Werkstatt).
+## Endzustand zuerst: das Ziel steht sofort, _process führt den Anteil linear hin; hard setzt.
+func set_label_side(right: bool, hard := false) -> void:
+	_side_target = 1.0 if right else 0.0
+	if hard or not is_inside_tree() or not is_visible_in_tree():
+		_side_share = _side_target
+		_apply_side()
+	set_process(not is_equal_approx(_side_share, _side_target))
+
+func label_on_right() -> bool:
+	return _side_target > 0.5
+
+func side_share() -> float:
+	return _side_share
+
+## Wie weit die Sitze (und ihre Würfel) gerade längs der Reihe versetzt sind (lokal z).
+func seat_shift() -> float:
+	return float(side_pose(_side_share)["shift"])
+
+## Die Lage zum Anteil s (rein): erst schrumpft das Schild links fort, dann gleiten die Sitze
+## um die doppelte Block-Verschiebung, dann wächst es rechts wieder auf.
+## {scale (0..1), side (-1 links, 1 rechts), shift (z der Sitze)}.
+static func side_pose(s: float) -> Dictionary:
+	s = clampf(s, 0.0, 1.0)
+	var full := -2.0 * DiceTrayView.BLOCK_SHIFT
+	if s <= SIDE_FOLD:
+		return {"scale": 1.0 - s / SIDE_FOLD, "side": -1.0, "shift": 0.0}
+	if s >= 1.0 - SIDE_FOLD:
+		return {"scale": (s - (1.0 - SIDE_FOLD)) / SIDE_FOLD, "side": 1.0, "shift": full}
+	var t := (s - SIDE_FOLD) / (1.0 - 2.0 * SIDE_FOLD)
+	return {"scale": 0.0, "side": -1.0 if t < 0.5 else 1.0, "shift": full * _ease(t)}
+
+## Die Kassette, deren Schild unter local liegt (Schlitten-Koordinaten; -1 = keins). Nur ein
+## ganz stehendes Schild nimmt den Tipp.
+func label_row_at(local: Vector3) -> int:
+	if rows <= 0 or _label_hosts.is_empty():
+		return -1
+	var pose := side_pose(_side_share)
+	if float(pose["scale"]) < 0.99:
+		return -1
+	var center := float(pose["side"]) * absf(_label_z)
+	if absf(local.z - center) > _label_half:
+		return -1
+	for r in rows:
+		if absf(local.x - (_row_x(r) + _pose[r].x)) <= LAMELLA_DEPTH * 0.5:
+			return r
+	return -1
+
+func _process(delta: float) -> void:
+	_side_share = move_toward(_side_share, _side_target, delta / SIDE_TIME)
+	_apply_side()
+	if is_equal_approx(_side_share, _side_target):
+		_side_share = _side_target
+		set_process(false)
+
+func _apply_side() -> void:
+	var pose := side_pose(_side_share)
+	var side := float(pose["side"])
+	var scale_v := maxf(float(pose["scale"]), 0.001)
+	for host in _seat_hosts:
+		host.position.z = float(pose["shift"])
+	for host in _label_hosts:
+		host.position.z = side * absf(_label_z)
+		host.scale = Vector3.ONE * scale_v
+		host.visible = float(pose["scale"]) > 0.01
+		var steg := host.get_node_or_null("Steg") as Node3D
+		if steg != null:
+			steg.position.z = -side * _steg_off
 
 ## Die Lagen des Tauschs zur Zeit t (rein): (a, b) je als (x, Hub).
 static func swap_poses(t: float, start_a: Vector2, start_b: Vector2) -> Array[Vector2]:
@@ -560,7 +647,12 @@ func _build_lamella(r: int) -> void:
 	_edges.append(_swarm(node, "Kante", StationParts.frame_boxes(Vector2.ZERO,
 		outer - Vector2.ONE * 0.01, inner + Vector2.ONE * 0.01, LIP_TOP + EDGE_HEIGHT * 0.5, EDGE_HEIGHT),
 		_mat["edge%d" % LEER]))
-	_build_label(node, r, inner)
+	var seats := Node3D.new()
+	seats.name = "Sitze"
+	node.add_child(seats)
+	_seat_hosts.append(seats)
+	_build_label(node, seats, r, inner)
+	node = seats
 	var walls: Array[Transform3D] = []
 	var rims: Array[Transform3D] = []
 	for c in columns:
@@ -609,30 +701,39 @@ func _build_lamella(r: int) -> void:
 	_swarm(node, "Wand", walls, _mat["epoxy"])
 	_swarm(node, "Goldrand", rims, _mat["gold"])
 
-## Links das NUMMERNSCHILD hinter einem Steg, rechts davon der Leuchtboden unter den Sitzen.
-func _build_label(node: Node3D, r: int, inner: Vector2) -> void:
+## Das NUMMERNSCHILD hinter einem Steg (links; side_pose klappt es nach rechts), daneben der
+## Leuchtboden unter den Sitzen.
+func _build_label(node: Node3D, seats: Node3D, r: int, inner: Vector2) -> void:
 	var first := _col_z(0) - WALL_OUT
 	var steg := first - STEG_AIR - STEG_WIDTH * 0.5
 	var inside := inner.y * 0.5
-	StationParts.box(node, "Steg", Vector3(inner.x - 0.01, STEG_TOP - PLATE_TOP, STEG_WIDTH),
-		Vector3(0.0, (STEG_TOP + PLATE_TOP) * 0.5, steg), _mat["plate"])
 	var ground_from := steg + STEG_WIDTH * 0.5 + 0.01
 	var ground_run := inside - 0.01 - ground_from
-	_floors.append(StationParts.box(node, "Boden", Vector3(inner.x - 0.01, FLOOR_HEIGHT, ground_run),
+	_floors.append(StationParts.box(seats, "Boden", Vector3(inner.x - 0.01, FLOOR_HEIGHT, ground_run),
 		Vector3(0.0, PLATE_TOP + FLOOR_LIFT + FLOOR_HEIGHT * 0.5, ground_from + ground_run * 0.5),
 		_mat["floor%d" % LEER]))
 	var from := -inside + SIGN_AIR + SIGN_RIM
 	var to := steg - STEG_WIDTH * 0.5 - SIGN_AIR - SIGN_RIM
 	var size := Vector2(inner.x - (SIGN_AIR + SIGN_RIM) * 2.0, to - from)
-	var at := Vector2(0.0, (from + to) * 0.5)
-	StationParts.box(node, "Schild", Vector3(size.x, SIGN_TOP - PLATE_TOP, size.y),
-		Vector3(at.x, (SIGN_TOP + PLATE_TOP) * 0.5, at.y), _mat["epoxy"])
-	_swarm(node, "Schildrand", StationParts.frame_boxes(at, size + Vector2.ONE * SIGN_RIM * 2.0, size,
-		(SIGN_RIM_TOP + PLATE_TOP) * 0.5, SIGN_RIM_TOP - PLATE_TOP), _mat["gold"])
-	var word := StationParts.label(node, "Wort", "BLOCK" if r < rows else "",
-		Vector3(size.x * 0.5 - WORD_HEIGHT * 1.1, SIGN_TOP + 0.004, at.y), WORD_HEIGHT, OFF)
-	var digit := StationParts.label(node, "Nummer", str(r + 1) if r < rows else "",
-		Vector3(-WORD_HEIGHT * 0.9, SIGN_TOP + 0.004, at.y), DIGIT_HEIGHT, OFF)
+	_label_z = (from + to) * 0.5
+	_label_half = size.y * 0.5 + SIGN_RIM
+	_steg_off = steg - _label_z
+	var host := Node3D.new()
+	host.name = "Schild"
+	host.position = Vector3(0.0, PLATE_TOP, _label_z)
+	node.add_child(host)
+	_label_hosts.append(host)
+	var y := -PLATE_TOP
+	StationParts.box(host, "Steg", Vector3(inner.x - 0.01, STEG_TOP - PLATE_TOP, STEG_WIDTH),
+		Vector3(0.0, y + (STEG_TOP + PLATE_TOP) * 0.5, _steg_off), _mat["plate"])
+	StationParts.box(host, "Tafel", Vector3(size.x, SIGN_TOP - PLATE_TOP, size.y),
+		Vector3(0.0, y + (SIGN_TOP + PLATE_TOP) * 0.5, 0.0), _mat["epoxy"])
+	_swarm(host, "Schildrand", StationParts.frame_boxes(Vector2.ZERO, size + Vector2.ONE * SIGN_RIM * 2.0, size,
+		y + (SIGN_RIM_TOP + PLATE_TOP) * 0.5, SIGN_RIM_TOP - PLATE_TOP), _mat["gold"])
+	var word := StationParts.label(host, "Wort", "BLOCK" if r < rows else "",
+		Vector3(size.x * 0.5 - WORD_HEIGHT * 1.1, y + SIGN_TOP + 0.004, 0.0), WORD_HEIGHT, OFF)
+	var digit := StationParts.label(host, "Nummer", str(r + 1) if r < rows else "",
+		Vector3(-WORD_HEIGHT * 0.9, y + SIGN_TOP + 0.004, 0.0), DIGIT_HEIGHT, OFF)
 	_labels.append([word, digit])
 
 ## Ein Quader längs dir: radial um at, depth tief, quer und hoch je wide.

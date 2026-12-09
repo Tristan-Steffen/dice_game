@@ -189,10 +189,11 @@ static func slice_length_px(card: Vector2) -> float:
 ## Die ganze Kette in Display-px: die BANK samt Streifen aus PressBenchView.layout, der
 ## GRABEN der Walze um ihre drei Karten-Felder, darunter das MAGAZIN (ist pit_floor gesetzt,
 ## enden seine Gruben dort). die_edge = Würfelkante = Netz-Zelle der Bank (<= 0: aus der Höhe).
-## bounds ist das Fenster: Streifen und Magazin.
+## bounds ist das Fenster: Streifen und Magazin. rise = so weit steht die Fassung des Vorrats
+## über seinem Loch (die Bank ist oben bündig mit ihr).
 static func drum_layout(pool: Rect2, card: Vector2, die_edge: float, u: float,
-		pit_floor := 0.0) -> Dictionary:
-	var bank := PressBenchView.layout(pool, u, 0.0, die_edge)
+		pit_floor := 0.0, rise := 0.0) -> Dictionary:
+	var bank := PressBenchView.layout(pool, u, 0.0, die_edge, rise)
 	var strip: Rect2 = bank["strip"]
 	var cards: Array = bank["cards"]
 	var pad := u * PressBenchView.SLICE_PAD_UNITS * 0.5

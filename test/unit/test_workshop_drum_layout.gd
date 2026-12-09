@@ -35,7 +35,7 @@ func test_the_strip_lies_under_pool_and_bank() -> void:
 	assert_gt(strip.position.y, POOL.end.y)
 	assert_almost_eq(strip.position.x, POOL.position.x, 0.01)
 	assert_almost_eq(strip.end.x, (bank["bench"] as Rect2).end.x, 0.01)
-	for key in ["drum", "matrix", "keys"]:
+	for key in ["drum", "matrix", "info"]:
 		assert_true(strip.grow(0.01).encloses(bank[key]), "%s im Streifen" % key)
 
 func test_the_shelf_is_unchanged_four_trays_ending_on_the_hub_floor() -> void:

@@ -30,7 +30,7 @@ func test_one_lamella_per_row_and_as_many_empty_ones_behind() -> void:
 	var sled := _sled()
 	assert_eq(sled.lamella_count(), 10, "fünf Zeilen, fünf leere dahinter")
 	for r in 10:
-		var lamella := sled.lamella(r)
+		var lamella := sled.lamella(r).get_node("Sitze")
 		for c in 6:
 			assert_not_null(lamella.get_node_or_null("Bett%d" % c), "Bett je Sitz")
 			assert_null(lamella.get_node_or_null("Kachel%d" % c), "keine Kachel")
@@ -167,13 +167,11 @@ func test_the_frame_counts_points_and_lights() -> void:
 	assert_eq((frame.arrow_material(4) as StandardMaterial3D).albedo_color, PALETTE[PoolFeederSled.NAECHSTER])
 	assert_ne(frame.arrow_material(3), frame.arrow_material(4))
 	assert_almost_eq(frame.arrow(4).position.z, frame.col_z(4), 0.001, "über seiner Spalte")
-	assert_eq(_albedo(frame.lamp(0)), PALETTE[PoolFeederSled.NAECHSTER], "die Reihe des Nächsten")
-	assert_eq(_albedo(frame.lamp(0, true)), PALETTE[PoolFeederSled.NAECHSTER], "links wie rechts")
-	assert_eq(frame.number(0).text, "1", "die Blocknummer")
-	assert_eq(frame.number(4).text, "5")
-	assert_eq(_albedo(frame.lamp(2)), PALETTE[PoolFeederSled.DA])
-	assert_eq(_albedo(frame.lamp(3)), PoolFeederSled.OFF, "ohne Würfel dunkel")
-	assert_true(frame.lamp(0).position.x > frame.lamp(4).position.x, "Reihe 0 an der Mündung")
+	var shifted := state.duplicate()
+	shifted["col_shift"] = -3.08
+	frame.seat(shifted, true)
+	assert_almost_eq(frame.arrow(4).position.z, frame.col_z(4) - 3.08, 0.001, "die Pfeile folgen den Sitzen")
+	frame.seat(state, true)
 	var live := _albedo(frame.bar())
 	var writes := frame.writes()
 	frame.seat(state.duplicate())
@@ -276,28 +274,47 @@ func _share_face(a: AABB, b: AABB) -> bool:
 				return true
 	return false
 
-func test_the_frame_names_the_row_under_a_point_and_grips_only_at_its_sides() -> void:
+func test_the_frame_names_the_row_under_a_point() -> void:
 	var frame := _frame()
 	for r in 5:
-		var inside := Vector3(frame.row_x(r), 0.0, 0.0)
-		assert_eq(frame.row_at(inside), r, "die Reihe unter dem Punkt")
-		assert_eq(frame.grip_row(inside), -1, "über den Würfeln greift nichts")
-		for side: float in [-1.0, 1.0]:
-			var band := Vector3(frame.row_x(r), 0.0, side * (frame.half.y + PoolFeederFrame.SIDE * 0.5))
-			assert_eq(frame.grip_row(band), r, "das Seitenband ist der Griff")
+		assert_eq(frame.row_at(Vector3(frame.row_x(r), 0.0, 0.0)), r, "die Reihe unter dem Punkt")
 	assert_eq(frame.row_at(Vector3(frame.row_x(0) + PoolFeederFrame.PITCH, 0.0, 0.0)), -1, "über der ersten Reihe")
 	assert_eq(frame.row_at(Vector3(0.0, 0.0, frame.half.y + PoolFeederFrame.SIDE + 0.1)), -1, "neben der Fassung")
 
-func test_the_block_numbers_follow_the_carrier() -> void:
-	var frame := _frame()
-	frame.seat({"count": 18, "live": true, "next_col": 0, "shift": 2,
-		"lamps": [PoolFeederSled.NAECHSTER, PoolFeederSled.DA, PoolFeederSled.DA, PoolFeederSled.LEER, PoolFeederSled.LEER]}, true)
-	assert_eq(frame.number(0).text, "3", "zwei Blöcke sind schon über die Mündung")
-	assert_eq(frame.number(2).text, "5")
-	assert_eq(frame.number(3).text, "", "dahinter liegt kein Block")
-	assert_true(frame.number(0).position.z < -frame.half.y, "links neben dem Loch")
-	assert_eq(frame.number(0, true).text, "3", "rechts dieselbe")
-	assert_true(frame.number(0, true).position.z > frame.half.y)
+func test_the_number_plate_is_the_grip_of_its_block() -> void:
+	var sled := _sled()
+	var left := sled.lamella(0).get_node("Schild") as Node3D
+	for r in 5:
+		var x := sled.lamella(r).position.x
+		assert_eq(sled.label_row_at(Vector3(x, 0.0, left.position.z)), r, "das Schild greift seinen Block")
+		assert_eq(sled.label_row_at(Vector3(x, 0.0, DiceTrayView.block_column_z(2, 6))), -1,
+			"über den Würfeln greift nichts")
+
+func test_the_plate_changes_sides_and_the_seats_follow() -> void:
+	var sled := _sled()
+	var plate := sled.lamella(0).get_node("Schild") as Node3D
+	var left_z := plate.position.z
+	assert_lt(left_z, 0.0, "das Schild steht links")
+	sled.set_label_side(true, true)
+	assert_almost_eq(plate.position.z, -left_z, 0.0001, "und dann rechts")
+	assert_almost_eq(sled.seat_shift(), -2.0 * DiceTrayView.BLOCK_SHIFT, 0.0001, "die Sitze rücken nach links")
+	assert_almost_eq(DiceTrayView.block_column_z(0, 6) + sled.seat_shift(),
+		-DiceTrayView.block_column_z(5, 6), 0.0001, "die Sitze stehen gespiegelt")
+	var x := sled.lamella(1).position.x
+	assert_eq(sled.label_row_at(Vector3(x, 0.0, -left_z)), 1, "rechts greift es ebenso")
+	assert_eq(sled.label_row_at(Vector3(x, 0.0, left_z)), -1, "links ist nichts mehr")
+	for s in [0.1, 0.5, 0.9]:
+		var pose := PoolFeederSled.side_pose(s)
+		assert_lt(float(pose["scale"]), 1.0, "im Wechsel ist das Schild fort oder klein, %.1f" % s)
+	assert_eq(float(PoolFeederSled.side_pose(0.5)["scale"]), 0.0, "die Sitze gleiten ohne Schild")
+
+func test_the_pool_dice_follow_the_block_shift() -> void:
+	var pool := (load("res://scenes/dice_pool_tray.tscn") as PackedScene).instantiate() as DiceTrayView
+	add_child_autofree(pool)
+	var z := pool.slot_offset(3).z
+	pool.block_shift = -3.08
+	assert_almost_eq(pool.slot_offset(3).z, z - 3.08, 0.0001)
+	assert_almost_eq(pool.field_offset(3).z, pool.field_offset(3).z, 0.0001, "der Grundriß bleibt")
 
 func test_a_grabbed_tray_rides_over_its_target() -> void:
 	var sled := _sled()
@@ -390,9 +407,10 @@ func test_the_dice_sit_close_in_their_cassette_and_the_footprint_stays() -> void
 	assert_lt(last, inner, "der letzte Sitz bleibt in der Kassette")
 	assert_gt(DiceTrayView.BLOCK_PITCH - PoolFeederSled.WALL_OUT * 2.0, 0.05,
 		"Luft zwischen zwei Sitzen")
-	var steg := lamella.get_node("Steg") as MeshInstance3D
-	var schild := lamella.get_node("Schild") as MeshInstance3D
-	assert_lt(steg.position.z, DiceTrayView.block_column_z(0, 6) - PoolFeederSled.WALL_OUT, "Steg vor dem ersten Sitz")
-	assert_lt(schild.position.z, steg.position.z, "das Schild links davon")
+	var schild := lamella.get_node("Schild") as Node3D
+	var steg := schild.get_node("Steg") as MeshInstance3D
+	var steg_z := schild.position.z + steg.position.z
+	assert_lt(steg_z, DiceTrayView.block_column_z(0, 6) - PoolFeederSled.WALL_OUT, "Steg vor dem ersten Sitz")
+	assert_lt(schild.position.z, steg_z, "das Schild links davon")
 	assert_eq(sled.label(0).text, "1", "die Nummer nennt den Block")
 	assert_eq(sled.label(7).text, "", "leere Kassetten tragen keine")

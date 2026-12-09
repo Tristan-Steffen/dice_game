@@ -2,8 +2,9 @@ class_name PressBenchView
 extends Control
 ## Die PRÄGEBANK (Plan docs/plan_karten_stempel.md, Abschnitte 6 und 9): rechts am Vorrat die
 ## sechs Buchten des gewählten Blocks (3 × 2) - darin liegen die AUFGEKLAPPTEN Würfel
-## (DieBloom, Plan docs/plan_wuerfel_abwicklung.md) -, darunter EIN Streifen mit der Walze
-## (drei Scheiben samt Schalter), der Ziffern-Matrix und den Tasten PRÄGEN und ORIGINAL/ERGEBNIS.
+## (DieBloom, Plan docs/plan_wuerfel_abwicklung.md) - und unter ihnen die Tasten PRÄGEN und
+## ORIGINAL/ERGEBNIS; darunter EIN Streifen mit der Walze (drei Scheiben samt Schalter), der
+## Ziffern-Matrix und dem INFO-SCHIRM (Würfel, Seele, Seite, Karte, nächster Schritt).
 ## Zustand, Layout und 2D-Zeichnung des Streifens; Körper faßt sie keine an: sie MELDET Rechtecke
 ## und bay_state(i), gebucht wird in scene_root (press_requested → GameRun.press_cards → play_steps).
 ## Alle Rechtecke in Display-Pixeln.
@@ -22,15 +23,16 @@ const SIDE_GAP_UNITS := 4.0
 const FRAME_UNITS := 1.2
 const BAY_GAP_UNITS := 1.2
 const BAY_PAD_UNITS := 1.6
-## Die Hinweis-Zeile unter den Netzen: ein schmales Band, die Bank bleibt so hoch wie der Vorrat.
-const HINT_UNITS := 5.0
+## Die Tasten-Zeile unten in der Bank (PRÄGEN links, ORIGINAL/ERGEBNIS rechts).
+const KEYS_ROW_UNITS := 11.0
 const STRIP_GAP_UNITS := 4.0
 const STRIP_UNITS := 42.0
 const SLICE_PAD_UNITS := 1.6
 const SWITCH_UNITS := 9.0
 const SWITCH_GAP_UNITS := 1.6
 const PART_GAP_UNITS := 4.0
-const KEYS_UNITS := 68.0
+## Der INFO-SCHIRM am rechten Ende des Streifens.
+const INFO_UNITS := 90.0
 const KEY_GAP_UNITS := 2.4
 const PRESS_SHARE := 0.62
 ## Liegende Karte 1,62 × 1,08.
@@ -50,7 +52,6 @@ const GHOST_RIM := Color("#ffcc00")
 const HOVER_RIM := Color("#fff2b3")
 const INVALID_RIM := Color("#ff4d4d")
 const FLASH := Color(1.0, 0.97, 0.8)
-const HINT_FILL := Color(0.03, 0.035, 0.05)
 ## Der Geist auf den getroffenen Zellen: Füllung in der Farbe der Scheibe.
 const GHOST_FILL_ALPHA := 0.26
 
@@ -111,42 +112,46 @@ var _press_terms: Dictionary = {}
 var _cer: Dictionary = {}
 var _flash: Dictionary = {}
 var _hint := ""
+var _info: WorkshopInfoView
+var _info_key := ""
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_matrix = BlockSummaryView.new()
 	_matrix.name = "Matrix"
 	add_child(_matrix)
+	_info = WorkshopInfoView.new()
+	_info.name = "InfoSchirm"
+	_info.visible = true
+	add_child(_info)
 	mouse_exited.connect(func() -> void: hover_cell(-1, -1))
 	set_process(false)
 
 # --- LAYOUT (rein gerechnet) --------------------------------------------------------------
 
-## Die ganze Bank aus dem Vorrats-Rechteck: Bank rechts am Vorrat (eine Fuge, oben bündig,
-## genau so hoch), darunter der Streifen von der Vorrats- bis zur Bank-Kante. Die Netz-Zelle
-## ist die übergebene Würfelkante (edge, ohne Fuge - die Platten des aufgeklappten Würfels);
-## edge <= 0 = aus der Höhe gerechnet. Paßt das Kreuz samt Hinweis-Zeile nicht, zieht die
-## Zeile in den Streifen und der Bucht-Rand schrumpft, nie die Zelle. width <= 0 = so schmal
-## wie die Buchten.
-static func layout(pool: Rect2, u: float, width := 0.0, edge := 0.0) -> Dictionary:
+## Die ganze Bank aus dem Vorrats-Rechteck: Bank rechts am Vorrat (eine Fuge, oben bündig mit
+## der Fassung des Vorrats - rise über dem Loch -, unten mit dem Loch), unten in ihr die Tasten
+## PRÄGEN und ORIGINAL/ERGEBNIS; darunter der Streifen von der Vorrats- bis zur Bank-Kante mit
+## Walze, Matrix und INFO-SCHIRM. Die Netz-Zelle ist die übergebene Würfelkante (edge, ohne
+## Fuge - die Platten des aufgeklappten Würfels); edge <= 0 = aus der Höhe gerechnet. Der
+## Bucht-Rand schrumpft, nie die Zelle. width <= 0 = so schmal wie die Buchten.
+static func layout(pool: Rect2, u: float, width := 0.0, edge := 0.0, rise := 0.0) -> Dictionary:
 	var frame := u * FRAME_UNITS
 	var bay_gap := u * BAY_GAP_UNITS
 	var pad := u * BAY_PAD_UNITS
-	var hint_h := u * HINT_UNITS
-	var with_hint := maxf((pool.size.y - frame * 2.0 - bay_gap * 2.0 - hint_h) * 0.5, 1.0)
-	var without := maxf((pool.size.y - frame * 2.0 - bay_gap) * 0.5, 1.0)
+	var keys_h := u * KEYS_ROW_UNITS
+	var bench_h := pool.size.y + rise
+	var bay_h := maxf((bench_h - frame * 2.0 - bay_gap * 2.0 - keys_h) * 0.5, 1.0)
 	var cell := edge
 	if cell <= 0.0:
-		cell = maxf((with_hint - pad * 2.0) / float(DieNet.ROWS), 1.0)
+		cell = maxf((bay_h - pad * 2.0) / float(DieNet.ROWS), 1.0)
 		if width > 0.0:
 			cell = minf(cell, maxf(((width - frame * 2.0 - bay_gap * 2.0) / 3.0 - pad * 2.0)
 				/ float(DieNet.COLUMNS), 1.0))
-	var hint_in_strip := cell * float(DieNet.ROWS) + pad * 2.0 > with_hint + 0.01
-	var bay_h := without if hint_in_strip else with_hint
 	pad = clampf((bay_h - cell * float(DieNet.ROWS)) * 0.5, 0.0, pad)
 	if width <= 0.0:
 		width = (cell * float(DieNet.COLUMNS) + pad * 2.0) * 3.0 + frame * 2.0 + bay_gap * 2.0
-	var bench := Rect2(pool.end.x + u * SIDE_GAP_UNITS, pool.position.y, width, pool.size.y)
+	var bench := Rect2(pool.end.x + u * SIDE_GAP_UNITS, pool.position.y - rise, width, bench_h)
 	var bay_w := maxf((width - frame * 2.0 - bay_gap * 2.0) / 3.0, 1.0)
 	var span := Vector2(DieNet.COLUMNS, DieNet.ROWS) * cell
 	var bays: Array[Rect2] = []
@@ -182,23 +187,19 @@ static func layout(pool: Rect2, u: float, width := 0.0, edge := 0.0) -> Dictiona
 		switches.append(Rect2(Vector2(slice.position.x + slice_pad, card.end.y + slice_pad),
 			Vector2(card_w, switch_h)))
 	var part_gap := u * PART_GAP_UNITS
-	var keys := Rect2(Vector2(strip.end.x - u * KEYS_UNITS, strip.position.y), Vector2(u * KEYS_UNITS, strip_h))
+	var info := Rect2(Vector2(strip.end.x - u * INFO_UNITS, strip.position.y), Vector2(u * INFO_UNITS, strip_h))
 	var matrix := Rect2(Vector2(drum.end.x + part_gap, strip.position.y),
-		Vector2(maxf(keys.position.x - part_gap - drum.end.x - part_gap, 1.0), strip_h))
+		Vector2(maxf(info.position.x - part_gap - drum.end.x - part_gap, 1.0), strip_h))
 	var key_gap := u * KEY_GAP_UNITS
-	var hint := Rect2(bench.position.x + frame, bench.end.y - frame - hint_h, width - frame * 2.0, hint_h)
-	if hint_in_strip:
-		# Die Zeile führt die Matrix-Spalte an.
-		hint = Rect2(matrix.position, Vector2(matrix.size.x, hint_h))
-		matrix = Rect2(matrix.position + Vector2(0.0, hint_h + key_gap),
-			Vector2(matrix.size.x, maxf(matrix.size.y - hint_h - key_gap, 1.0)))
-	var press := Rect2(keys.position, Vector2(keys.size.x, (strip_h - key_gap) * PRESS_SHARE))
-	var toggle := Rect2(Vector2(keys.position.x, press.end.y + key_gap),
-		Vector2(keys.size.x, strip_h - press.size.y - key_gap))
+	var keys := Rect2(Vector2(bench.position.x + frame, bench.end.y - frame - keys_h),
+		Vector2(width - frame * 2.0, keys_h))
+	var press := Rect2(keys.position, Vector2((keys.size.x - key_gap) * PRESS_SHARE, keys_h))
+	var toggle := Rect2(Vector2(press.end.x + key_gap, keys.position.y),
+		Vector2(keys.size.x - press.size.x - key_gap, keys_h))
 	return {"bench": bench, "bays": bays, "nets": nets, "beds": nets, "sockets": sockets,
-		"plates": plates, "names": plates, "cell": cell, "hint": hint, "hint_in_strip": hint_in_strip,
+		"plates": plates, "names": plates, "cell": cell, "u": u,
 		"strip": strip, "drum": drum, "slices": slices, "cards": cards, "switches": switches,
-		"matrix": matrix, "keys": keys, "press": press, "toggle": toggle,
+		"matrix": matrix, "info": info, "keys": keys, "press": press, "toggle": toggle,
 		"area": bench.merge(strip)}
 
 ## Stellt das Fenster: es deckt Bank ∪ Streifen, Klicks nimmt es nur auf hit_rects().
@@ -216,6 +217,9 @@ func place_layout(computed: Dictionary) -> void:
 	size = area.size
 	_matrix.position = matrix_rect().position - _origin
 	_matrix.size = matrix_rect().size
+	_info.position = info_rect().position - _origin
+	_info.size = info_rect().size
+	_info.unit_px = float(_layout.get("u", 0.0))
 	_refresh()
 
 func part_rect(part: String) -> Rect2:
@@ -243,9 +247,6 @@ func plate_rect(i: int) -> Rect2:
 func name_rect(i: int) -> Rect2:
 	return plate_rect(i)
 
-func hint_in_strip() -> bool:
-	return bool(_layout.get("hint_in_strip", false))
-
 ## Die Netz-Zelle = eine Würfelkante, ohne Fuge.
 func cell_size() -> float:
 	return float(_layout.get("cell", 0.0))
@@ -263,18 +264,47 @@ func card_rect(k: int) -> Rect2:
 func switch_rect(k: int) -> Rect2:
 	return _pick(_layout.get("switches", []), k)
 
-func hint_rect() -> Rect2:
-	return part_rect("hint")
+func info_rect() -> Rect2:
+	return part_rect("info")
 
-## Die Hinweis-Zeile; scene_root schreibt sie je Bild, nur der Wechsel malt neu.
-func set_hint(text: String) -> void:
-	if text == _hint:
+func info_view() -> WorkshopInfoView:
+	return _info
+
+## Der INFO-SCHIRM spricht über einen Würfel (face < 0) bzw. eine seiner Seiten.
+func show_die_info(def: DieDefinition, face := -1) -> void:
+	var key := "die|%d|%d" % [def.get_instance_id() if def != null else 0, face]
+	if key == _info_key:
 		return
-	_hint = text
-	queue_redraw()
+	_info_key = key
+	_hint = ""
+	_info.set_info("", "", WorkshopView.MUTED_COLOR, "")
+	_info.set_die(def, face)
 
+## Der INFO-SCHIRM in Worten: {title, sub, sub_tint, body, action} (WorkshopInfoView.*_info).
+func show_text_info(info: Dictionary) -> void:
+	var key := "text|%s" % var_to_str(info)
+	if key == _info_key:
+		return
+	_info_key = key
+	_hint = String(info.get("body", ""))
+	_info.set_die(null)
+	_info.set_info(String(info.get("title", "")), String(info.get("sub", "")),
+		info.get("sub_tint", WorkshopView.MUTED_COLOR), _hint, String(info.get("action", "")))
+
+## Die Ruhe des INFO-SCHIRMS: der nächste Schritt.
+func show_idle_info() -> void:
+	show_text_info({"title": WorkshopInfoView.IDLE_TITLE, "body": next_step_text()})
+
+## Der Text, den der INFO-SCHIRM gerade spricht ("" bei einem Würfel).
 func hint() -> String:
 	return _hint
+
+## Der Sitz, über dessen Bucht pixel liegt (-1 = keiner).
+func die_at(pixel: Vector2) -> int:
+	for slot in BLOCK:
+		if bay_rect(slot).has_point(pixel) and _die_exists(slot):
+			return slot
+	return -1
 
 ## Der nächste Schritt der Bank, wenn der Zeiger nichts Eigenes trifft.
 func next_step_text() -> String:
@@ -313,7 +343,7 @@ func toggle_rect() -> Rect2:
 ## Was Klick und Zeiger trägt (Display-Pixel): Bank, Walze, Matrix, Tasten.
 func hit_rects() -> Array[Rect2]:
 	var out: Array[Rect2] = []
-	for part: String in ["bench", "drum", "matrix", "keys", "hint"]:
+	for part: String in ["bench", "drum", "matrix"]:
 		if _layout.has(part):
 			out.append(part_rect(part))
 	return out
@@ -921,27 +951,11 @@ func _draw() -> void:
 	var font := get_theme_default_font()
 	var line := maxf(1.5, cell_size() * 0.03)
 	# Die Buchten malt niemand: dort steht das Bett (PressBenchBody) mit den Würfeln darauf.
-	_draw_hint(font, line)
 	_box(part_rect("drum"), DRUM_FILL, DRUM_RIM, line * 1.5)
 	_box(matrix_rect(), Color(0.05, 0.06, 0.08), RIM, line)
 	for k in GameRun.PRESS_SLICES:
 		_draw_slice(font, k, line)
 	_draw_keys(font, line)
-
-## Die Zeile schrumpft, bis sie paßt, statt abgeschnitten zu werden.
-func _draw_hint(font: Font, line: float) -> void:
-	var rect := hint_rect()
-	if rect.size.x <= 0.0:
-		return
-	_box(rect, HINT_FILL, BAY_RIM, line)
-	if _hint == "":
-		return
-	var pad := rect.size.y * 0.3
-	var px := maxi(8, int(rect.size.y * 0.52))
-	while px > 8 and font.get_string_size(_hint, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x 			> rect.size.x - pad * 2.0:
-		px -= 1
-	draw_string(font, _local(rect).position + Vector2(pad, rect.size.y * 0.5 + float(px) * 0.35),
-		_hint, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - pad * 2.0, px, INK)
 
 func _draw_slice(font: Font, k: int, line: float) -> void:
 	var card := card_rect(k)

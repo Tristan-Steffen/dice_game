@@ -1190,7 +1190,8 @@ func _place_workshop_strip() -> Rect2:
 	var u := _workshop_unit()
 	var card := PackDrawerView.lie_cell(_data_cell_apparent_px())
 	var hub_bottom := table_screen.hub.position.y + table_screen.hub.size.y
-	var frame := WorkshopView.drum_layout(_pool_row_px, card, _die_edge_px(), u, hub_bottom)
+	var frame := WorkshopView.drum_layout(_pool_row_px, card, _die_edge_px(), u, hub_bottom,
+		_world_len_px(PoolFeederFrame.TOP))
 	_bank_px = frame["bank"]
 	var bounds: Rect2 = frame["bounds"]
 	if workshop != null:
@@ -1203,7 +1204,7 @@ func _place_workshop_strip() -> Rect2:
 	table_screen.place_press_bench(_bank_px)
 	_place_press_bench_body()
 	var quiet: Array[Rect2] = []
-	for part: String in ["bench", "matrix", "keys"]:
+	for part: String in ["bench", "matrix", "info"]:
 		quiet.append((_bank_px[part] as Rect2).grow(u))
 	table_screen.set_deck_quiet_rects(quiet)
 	var bench_rect := workshop.bench_rect() if workshop != null else bounds
@@ -2601,6 +2602,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			pit_is_dragging = false
 			camera_rig.set_tilt_locked(true)
 			return
+
+	if not _dice_in_motion() and _try_remote_block_click(event.position):
+		return
 
 	if not _dice_in_motion() and _try_start_pool_tray_drag(event.position):
 		return
@@ -4515,6 +4519,9 @@ func _sync_pool_feeder(hard := false) -> void:
 	elif pool_feeder_sled.rows_moved():
 		pool_feeder_sled.settle_rows_hard()
 	pool_feeder_sled.set_muted(_deck_glass and not _deck_glass_closing)
+	# An der Werkstatt steht das Schild rechts der Würfel, zur Bank hin.
+	pool_feeder_sled.set_label_side(camera_rig.mode == CameraRig.Mode.WORKSHOP, hard)
+	pool_tray_view.block_shift = pool_feeder_sled.seat_shift()
 	var held: Array[bool] = []
 	for i in rows * columns:
 		held.append(shown[i] and pool_tray_view.slot_roots[i].visible
@@ -4535,7 +4542,7 @@ func _sync_pool_feeder(hard := false) -> void:
 		lamps[block_drag_over] = PoolFeederSled.NAECHSTER
 	pool_feeder_sled.set_row_states(lamps, shift)
 	pool_feeder_frame.seat({"count": state["count"], "live": not _pool_standing and not _deck_glass,
-		"next_col": state["next_col"], "lamps": lamps, "shift": shift}, hard)
+		"next_col": state["next_col"], "col_shift": pool_feeder_sled.seat_shift()}, hard)
 
 func _on_feeder_row_posed(row: int, _pose: Vector2) -> void:
 	var columns := pool_tray_view.columns
@@ -8936,8 +8943,17 @@ func _feeder_local(screen_pos: Vector2) -> Variant:
 func _block_grip_under_pointer() -> int:
 	if not _block_swap_live() or tray_drag_index != -1:
 		return -1
-	var local: Variant = _feeder_local(get_viewport().get_mouse_position())
-	return pool_feeder_frame.grip_row(local) if local != null else -1
+	return _label_row_at(get_viewport().get_mouse_position())
+
+## Die Reihe, deren NUMMERNSCHILD unter dem Zeiger liegt (-1 = keins): der Griff des Blocks.
+func _label_row_at(screen_pos: Vector2) -> int:
+	if pool_feeder_sled == null or not is_instance_valid(pool_feeder_sled):
+		return -1
+	var hit: Variant = _mouse_on_plane(screen_pos,
+		pool_feeder_sled.global_position.y + PoolFeederSled.SIGN_TOP)
+	if hit == null:
+		return -1
+	return pool_feeder_sled.label_row_at(pool_feeder_sled.to_local(hit))
 
 ## Der Block, dessen Würfel in dieser Reihe des Trays sitzen (-1 = leer).
 func _block_of_row(row: int) -> int:
@@ -8957,8 +8973,7 @@ func _block_of_row(row: int) -> int:
 func _try_start_block_drag(screen_pos: Vector2) -> bool:
 	if not _block_swap_live() and not _block_tap_live():
 		return false
-	var local: Variant = _feeder_local(screen_pos)
-	var row: int = pool_feeder_frame.grip_row(local) if local != null else -1
+	var row := _label_row_at(screen_pos)
 	if row < 0 or _block_of_row(row) < 0:
 		return false
 	block_drag_row = row
@@ -9002,6 +9017,7 @@ func _end_block_drag() -> void:
 const BENCH_DIE_FLIGHT := 0.42
 const BENCH_DIE_PEAK := 2.2
 const BENCH_DIE_OPEN := 0.5
+const BENCH_DIE_CLOSE := 0.3
 ## Der Geist hebt seine Platten (Welt), die Heftung leuchtet gold.
 const BENCH_GHOST_LIFT := 0.2
 const BENCH_PIN_RIM := Color(1.0, 0.72, 0.15)
@@ -9155,23 +9171,27 @@ func _send_bloom_home(def: DieDefinition) -> void:
 	if stale is Node and is_instance_valid(stale):
 		(stale as Node).queue_free()
 	_bench_homing[def] = bloom
-	var seat := pool_tray_view.slot_defs.find(def)
-	if seat < 0:
+	# Der Sitz steht im Tray als LÜCKE (er bleibt leer, solange der Würfel unterwegs ist):
+	# gesucht wird im Vorrat, nicht im Tray.
+	var seat := run.owned_pool.find(def) if run != null else -1
+	if seat < 0 or seat >= pool_tray_view.slot_roots.size():
 		_land_bloom(def, bloom)
 		return
 	for face in 6:
 		bloom.reset_plate(face)
 	bloom.faces.reset_number_tints()
 	bloom.apply_definition(def)
-	var home := pool_tray_view.slot_home_position(seat, true)
 	bloom.lean_from(pool_tray_view.slot_bodies[seat].global_basis)
-	var shut := bloom.share() * BENCH_DIE_OPEN
-	bloom.close(BENCH_DIE_OPEN)
+	# Erst ZUSAMMENKLAPPEN, dann heim; die Klappe ist kürzer als das Aufblühen.
+	var shut := bloom.share() * BENCH_DIE_CLOSE
+	bloom.close(BENCH_DIE_CLOSE)
 	var tween := bloom.create_tween()
 	tween.tween_interval(shut)
 	var start := bloom.global_position
-	var to := Vector3(home.x, 0.0, home.z)
 	tween.tween_method(func(t: float) -> void:
+		# Das Ziel je Bild: gleiten die Sitze (Schild wechselt die Seite), folgt die Landung.
+		var home := pool_tray_view.slot_home_position(seat, true)
+		var to := Vector3(home.x, 0.0, home.z)
 		bloom.global_position = start.lerp(to, t) + Vector3.UP * BENCH_DIE_PEAK * 4.0 * t * (1.0 - t)
 		bloom.set_lean(1.0 - t),
 		0.0, 1.0, BENCH_DIE_FLIGHT).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
@@ -9357,6 +9377,39 @@ func _bench_show_block(index: int) -> void:
 	if bench == null or index < 0 or bench.ceremony_running():
 		return
 	bench.show_block(GameRun.block_of(index))
+
+## Ein Klick auf einen Vorrats-Würfel oder ein Nummernschild von AUSSERHALB der Pool- und
+## Werkstatt-Station (Hub, Übersicht …): sein Block blüht in der Bank auf, und die Kamera
+## fährt an die Werkstatt (true = verbraucht).
+func _try_remote_block_click(screen_pos: Vector2) -> bool:
+	if _felt_pick_live(CameraRig.Mode.POOL) or _felt_pick_live(CameraRig.Mode.WORKSHOP):
+		return false
+	if not _table_operable() or not _bench_dice_allowed() or tray_drag_index != -1:
+		return false
+	var bench := table_screen.press_bench if table_screen != null else null
+	if bench == null or bench.ceremony_running():
+		return false
+	var block := -1
+	var slot := _pool_tray_slot_at(screen_pos)
+	if slot >= 0 and pool_tray_view.slot_defs[slot] != null:
+		block = GameRun.block_of(run.owned_pool.find(pool_tray_view.slot_defs[slot]))
+	else:
+		var row := _label_row_at(screen_pos)
+		block = _block_of_row(row) if row >= 0 else -1
+	if block < 0:
+		return false
+	_go_to_bench_block(block)
+	return true
+
+## Legt einen Block auf die Bank (ein anderer klappt zusammen und fliegt heim) und fährt
+## an die Werkstatt, falls die Kamera nicht schon dort steht.
+func _go_to_bench_block(block: int) -> void:
+	var bench := table_screen.press_bench
+	if block != bench.block_row():
+		bench.show_block(block)
+		_sfx(&"pack_pick")
+	if camera_rig.mode != CameraRig.Mode.WORKSHOP or camera_rig.free_camera:
+		_zoom_to_mode(CameraRig.Mode.WORKSHOP, true)
 
 ## Der Block VOR einem Pool-Tipp - ein folgender Doppelklick nimmt den Tipp zurück.
 var _pool_tap_undo: Dictionary = {}
@@ -10516,8 +10569,9 @@ func _update_workshop_hover() -> void:
 	_write_workshop_info(workshop, pixel)
 	_write_press_bench_hint(pixel, mouse, hover_uid, step)
 
-## Die Hinweis-Zeile der Prägebank (je Bild): Karte unter dem Zeiger samt Stempel-Zelle,
-## sonst eine Netz-Zelle der Bank, sonst der nächste Schritt.
+## Der INFO-SCHIRM der Prägebank (je Bild): Karte unter dem Zeiger samt Stempel-Zelle, sonst
+## eine Seite eines Bank-Würfels, sonst ein ganzer Würfel (Bank oder Vorrat), sonst der
+## nächste Schritt.
 func _write_press_bench_hint(pixel: Vector2, mouse: Vector2, hover_uid: int, step: int) -> void:
 	var bench := table_screen.press_bench if table_screen != null else null
 	if bench == null or not is_instance_valid(bench) or run == null:
@@ -10525,16 +10579,30 @@ func _write_press_bench_hint(pixel: Vector2, mouse: Vector2, hover_uid: int, ste
 	var cell: DataCellView = shelf_cells.get(hover_uid) if hover_uid != 0 else _socket_cell(step)
 	var pack: Pack = run.pack_by_uid(hover_uid) if hover_uid != 0 else bench.slice_pack(step)
 	if pack != null:
-		var text := "%s · %s" % [pack.display_name, Pack.stamp_line(pack)]
+		var info := WorkshopInfoView.pack_info(pack)
+		info["body"] = Pack.stamp_line(pack)
 		var camera := get_viewport().get_camera_3d()
 		if cell != null and is_instance_valid(cell) and camera != null:
 			var cell_hint := cell.cell_hint_at(camera, mouse)
 			if cell_hint != "":
-				text = "%s · %s" % [pack.display_name, cell_hint]
-		bench.set_hint(text)
+				info["body"] = cell_hint
+		bench.show_text_info(info)
 		return
-	var net := bench.net_hint_at(pixel) if pixel.x >= 0.0 else ""
-	bench.set_hint(net if net != "" else bench.next_step_text())
+	if pixel.x >= 0.0:
+		var shown := bench.shown_dice()
+		var hit := bench.cell_at(pixel)
+		if not hit.is_empty() and shown[int(hit["die"])] != null:
+			bench.show_die_info(shown[int(hit["die"])], int(hit["face"]))
+			return
+		var slot := bench.die_at(pixel)
+		if slot >= 0 and shown[slot] != null:
+			bench.show_die_info(shown[slot])
+			return
+		var pool_die := _workshop_hover_die(pixel)
+		if pool_die != null:
+			bench.show_die_info(pool_die)
+			return
+	bench.show_idle_info()
 
 ## Hält die gehoverte Karte den Zeiger noch (ihr Spielraum, DataCellView.holds_pointer)?
 func _cell_holds_pointer(cell: DataCellView, mouse: Vector2) -> bool:

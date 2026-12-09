@@ -1,15 +1,15 @@
 class_name PoolFeederFrame
 extends Node3D
 ## Die FASSUNG des Vorrats (PRÄZISIONSRAHMEN), fest auf dem Deck um das Pool-Loch: ein Rahmen aus
-## Lack mit einer Stahl-FASE an der Lochkante, je Reihe links und rechts der REITER (ein
-## Leuchtfenster mit der Blocknummer) zwischen zwei REIHEN-LAMPEN in der Farbe der Reihe, über
-## der Mündung (Welt +X) die Kopfleiste: vorn die LICHTLEISTE mit einem PFEIL je Spalte (der der
-## nächsten Spalte leuchtet gold), dahinter „VORRAT“ und „UNBENUTZT“, rechts das ZÄHLER-Fenster.
+## Lack mit einer Stahl-FASE an der Lochkante, seitlich schmal (die Blocknummer trägt das Schild
+## der Kassette, siehe PoolFeederSled), über der Mündung (Welt +X) die Kopfleiste: vorn die
+## LICHTLEISTE mit einem PFEIL je Spalte (der der nächsten Spalte leuchtet gold), dahinter
+## „VORRAT“ und „UNBENUTZT“, rechts das ZÄHLER-Fenster.
 ## Nichts davon steht im Loch. Ursprung = Mitte des Lochs auf der Fläche, x Bild-oben, z Bild-rechts.
 
 const PITCH := DiceTrayView.SPACING.x
-## Rahmenbreiten (gemessen frei: links 0,50, rechts 0,53, unten 0,60, oben 1,04 bis zum Haupt-Bus).
-const SIDE := 0.45
+## Rahmenbreiten (die Seiten seit dem 2026-12-09 ohne Reiter: mehr Luft zum Hub).
+const SIDE := 0.14
 const BOTTOM := 0.45
 const TOP := 0.92
 const FRAME_TOP := 0.24
@@ -17,13 +17,6 @@ const FOOT := 0.004
 ## Die Fase hängt an der Lochkante und steht eine Spur über dem Lack.
 const BEVEL := 0.078
 const BEVEL_TOP := 0.27
-const LAMP_SIZE := Vector2(1.6, 0.14)
-const LAMP_HEIGHT := 0.02
-## Der Reiter: Glas (x längs der Reihe, y quer), Stahlrand, Ziffer.
-const TAB_SIZE := Vector2(0.52, 0.26)
-const TAB_DIGIT := 0.34
-## Je Seite zwei Lampen-Stücke neben dem Reiter.
-const LAMP_PART := 0.42
 ## Die Lichtleiste liegt vorn in der Kopfleiste, Druck und Zähler dahinter.
 const BAR_FROM := 0.14
 const BAR_DEPTH := 0.26
@@ -51,9 +44,7 @@ var _palette := {}
 var _state := {}
 var _writes := 0
 var _mat := {}
-## Je Reihe die Lampen-Stücke und die Blocknummern (erst links, dann rechts), je Spalte ein Pfeil.
-var _lamps: Array = []
-var _numbers: Array = []
+## Je Spalte ein Pfeil.
 var _arrows: Array[Node3D] = []
 var _arrow_strokes: Array = []
 var _bar: MeshInstance3D
@@ -76,8 +67,6 @@ func setup(hole_half: Vector2, tray_rows: int, tray_columns: int) -> void:
 	for child in get_children():
 		remove_child(child)
 		child.queue_free()
-	_lamps.clear()
-	_numbers.clear()
 	_arrows.clear()
 	_arrow_strokes.clear()
 	_build_materials()
@@ -99,8 +88,8 @@ func set_palette(palette: Dictionary) -> void:
 		_state = {}
 		seat(state, true)
 
-## Der EINE Schreiber: count, live, next_col (-1 = kein Pfeil), lamps (je Reihe der Fassung ein
-## PoolFeederSled-Zustand), shift (so viele Blöcke sind schon über die Mündung). Nur der Wechsel schreibt.
+## Der EINE Schreiber: count, live, next_col (-1 = kein Pfeil), col_shift (der Versatz der
+## Spalten längs der Reihe, die Pfeile folgen ihm). Nur der Wechsel schreibt.
 func seat(state: Dictionary, hard := false) -> void:
 	if state == _state and not hard:
 		return
@@ -111,16 +100,11 @@ func seat(state: Dictionary, hard := false) -> void:
 	_digits.text = str(int(_state.get("count", 0)))
 	var live := bool(_state.get("live", false))
 	_bar.material_override = _mat["bar_live"] if live else _mat["bar_idle"]
-	var lamps: Array = _state.get("lamps", [])
-	for r in _lamps.size():
-		var lamp := int(lamps[r]) if r < lamps.size() else PoolFeederSled.LEER
-		for node: MeshInstance3D in _lamps[r]:
-			node.material_override = _mat.get(lamp, _mat[PoolFeederSled.LEER])
-		var block := r + int(_state.get("shift", 0))
-		for digit: Label3D in _numbers[r]:
-			digit.text = str(block + 1) if block < rows else ""
-			digit.modulate = _color(lamp) * (1.3 if lamp != PoolFeederSled.LEER else 2.0)
 	_next_col = int(_state.get("next_col", -1)) if live else -1
+	var col_shift := float(_state.get("col_shift", 0.0))
+	_bar.position.z = (col_z(0) + col_z(columns - 1)) * 0.5 + col_shift
+	for c in _arrows.size():
+		_arrows[c].position.z = col_z(c) + col_shift
 	for c in _arrow_strokes.size():
 		for stroke: MeshInstance3D in _arrow_strokes[c]:
 			stroke.material_override = _mat["arrow_next"] if c == _next_col else _mat["arrow"]
@@ -146,24 +130,12 @@ func arrow(col: int) -> Node3D:
 func arrow_material(col: int) -> Material:
 	return (_arrow_strokes[col][0] as MeshInstance3D).material_override
 
-## Eine Reihen-Lampe (Reihe der Fassung) links bzw. rechts.
-func lamp(row: int, right := false) -> MeshInstance3D:
-	return _lamps[row][2 if right else 0]
-
-## Die Blocknummer im Reiter der Reihe, links bzw. rechts.
-func number(row: int, right := false) -> Label3D:
-	return _numbers[row][1 if right else 0]
-
 ## Die Reihe auf Höhe local (-1 = neben der Fassung).
 func row_at(local: Vector3) -> int:
 	if rows <= 0 or absf(local.z) > half.y + SIDE:
 		return -1
 	var r := int(floor((row_x(0) + PITCH * 0.5 - local.x) / PITCH))
 	return r if r >= 0 and r < rows else -1
-
-## Die Reihe, an deren Seitenband local liegt (-1 = keine): der Griff des Block-Tauschs.
-func grip_row(local: Vector3) -> int:
-	return row_at(local) if absf(local.z) >= half.y else -1
 
 func bar() -> MeshInstance3D:
 	return _bar
@@ -215,31 +187,6 @@ func _build_frame() -> void:
 	_swarm(self, "Rahmen", boxes, _mat["lacquer"])
 	_swarm(self, "Fase", StationParts.frame_boxes(Vector2.ZERO, Vector2(half.x, half.y) * 2.0 + Vector2.ONE * BEVEL * 2.0,
 		Vector2(half.x, half.y) * 2.0, (BEVEL_TOP + FOOT) * 0.5, BEVEL_TOP - FOOT), _mat["steel"])
-	var lamp_z := half.y + inner + (SIDE - inner) * 0.5
-	var rims: Array[Transform3D] = []
-	for r in rows:
-		var parts: Array[MeshInstance3D] = []
-		var digits: Array[Label3D] = []
-		for side: float in [-1.0, 1.0]:
-			var tag := "%d%s" % [r, "Links" if side < 0.0 else "Rechts"]
-			for end: float in [-1.0, 1.0]:
-				parts.append(StationParts.box(self, "Reihe%s%s" % [tag, "A" if end < 0.0 else "B"],
-					Vector3(LAMP_PART, LAMP_HEIGHT, LAMP_SIZE.y),
-					Vector3(row_x(r) + end * (LAMP_SIZE.x - LAMP_PART) * 0.5, FRAME_TOP + 0.004 + LAMP_HEIGHT * 0.5,
-					side * lamp_z), _mat[PoolFeederSled.LEER]))
-			StationParts.box(self, "Reiter%sGlas" % tag, Vector3(TAB_SIZE.x, WINDOW_RISE, TAB_SIZE.y),
-				Vector3(row_x(r), FRAME_TOP + WINDOW_RISE * 0.5 + 0.002, side * lamp_z), _mat["glass"])
-			rims.append_array(StationParts.frame_boxes(Vector2(row_x(r), side * lamp_z),
-				TAB_SIZE + Vector2.ONE * WINDOW_RIM * 2.0, TAB_SIZE, FRAME_TOP + 0.024, 0.044))
-			var digit := StationParts.label(self, "Reiter%s" % tag, "",
-				Vector3(row_x(r), FRAME_TOP + WINDOW_RISE + 0.006, side * lamp_z), TAB_DIGIT, OFF)
-			digit.font = DieFaceDisplay.NUMBER_FONT
-			# Links nennt das Schild der Kassette den Block schon groß.
-			digit.visible = side > 0.0
-			digits.append(digit)
-		_lamps.append(parts)
-		_numbers.append(digits)
-	_swarm(self, "ReiterRahmen", rims, _mat["steel"])
 
 ## Ein Lack-Quader von x0 bis x1, z0 bis z1, vom Fuß bis zur Rahmenhöhe.
 func _slab(x0: float, x1: float, z0: float, z1: float) -> Transform3D:
