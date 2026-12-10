@@ -28,7 +28,7 @@ func _feed(points: int) -> void:
 	hub.set_run_info(run.round_number, run.money, GameRun.STRESS_NAME if run.is_boss_round() else "")
 	hub.set_energy_display(run.energy, run.energy_cap())
 	hub.set_block_state(run.block_strip_state())
-	hub.set_boss_die(run.boss_die_state())
+	hub.set_round_reward(GameRun.reward_view(run.signed_reward))
 	hub.set_deal_tokens(run.active_deal_sides())
 	hub.set_round_progress(points)
 	var entries := []
@@ -45,8 +45,7 @@ func _feed(points: int) -> void:
 	hub.set_run_values(entries)
 
 func _play_round(tier: int, factor: float) -> void:
-	var lay: Dictionary = (run.route_view_state()["cards"][tier]["stamp"]["placements"] as Array)[run.round_number % 5]
-	run.take_route(tier, int(lay["face"]), int(lay["cell"]), int(lay["turns"]))
+	run.take_route(tier)
 	run.round_points = int(run.effective_goal() * factor)
 	run.advance_round()
 
@@ -63,8 +62,7 @@ func _process(_delta: float) -> bool:
 			run.money = 34
 			_play_round(0, 1.39)
 			_play_round(2, 1.12)
-			var lay: Dictionary = (run.route_view_state()["cards"][0]["stamp"]["placements"] as Array)[3]
-			run.take_route(0, int(lay["face"]), int(lay["cell"]), int(lay["turns"]))
+			run.take_route(0)
 			_feed(60)
 		24:
 			_shot("2_runde3.png")

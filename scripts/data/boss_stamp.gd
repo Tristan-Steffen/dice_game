@@ -255,6 +255,117 @@ static func roll(stamp_tier: int, frame_factor: float = 1.0, rng: RandomNumberGe
 			next_value += 1
 	return make(shape, cell_list, stamp_tier)
 
+## --- Der WERT eines Stempels (Deal-Karten) --------------------------------------------
+## Augen zählen ihren Betrag, jede Sonder-Zelle einen festen Wert.
+const VALUE_MATERIAL := 6
+const VALUE_RUNE := 6
+const VALUE_DOPE := 8
+const VALUE_POINTER := 8
+const VALUE_OPERATOR := 10
+const VALUE_FACTORS := {2: 12, 3: 20}
+
+static func cell_value(cell: Dictionary) -> int:
+	match StampNet.kind_of(cell):
+		StampNet.KIND_VALUE:
+			return int(cell.get("value", 0))
+		StampNet.KIND_MATERIAL:
+			return VALUE_MATERIAL
+		StampNet.KIND_RUNE:
+			return VALUE_RUNE
+		StampNet.KIND_DOPE:
+			return VALUE_DOPE
+		StampNet.KIND_POINTER:
+			return VALUE_POINTER
+		StampNet.KIND_FACTOR:
+			return int(VALUE_FACTORS.get(int(cell.get("value", 2)), VALUE_FACTORS[2]))
+		StampNet.KIND_OPERATOR:
+			return VALUE_OPERATOR
+	return 0
+
+## Summe der Zell-Werte.
+func value() -> int:
+	var total := 0
+	for entry in cells:
+		total += cell_value(entry["cell"])
+	return total
+
+## Wert einer Sonder-Zelle dieser Art vor dem Wurf (der Faktor mit seinem kleinsten).
+static func _kind_value(kind: String, factors: Array) -> int:
+	match kind:
+		StampNet.KIND_MATERIAL:
+			return VALUE_MATERIAL
+		StampNet.KIND_RUNE:
+			return VALUE_RUNE
+		StampNet.KIND_DOPE:
+			return VALUE_DOPE
+		StampNet.KIND_POINTER:
+			return VALUE_POINTER
+		StampNet.KIND_FACTOR:
+			var low := 99
+			for f in factors:
+				low = mini(low, int(VALUE_FACTORS.get(int(f), 99)))
+			return low
+	return 0
+
+## Ein Stempel auf einen WERT: Form und Sonder-Zellen nach STAMP_RECIPES (nur, was in den
+## Wert paßt; die Veredelung ist immer erlaubt), die Augen füllen den Rest. eye_factor hebt
+## die Augen (Fortschrittsstufe); jede Augen-Zelle trägt mindestens 1.
+static func roll_valued(stamp_tier: int, target: float, eye_factor: float = 1.0,
+		rng: RandomNumberGenerator = null) -> BossStamp:
+	var recipe: Dictionary = STAMP_RECIPES.get(stamp_tier, STAMP_RECIPES[DealClause.Tier.TWO])
+	var count := StampNet._range(rng, recipe["cells"].x, recipe["cells"].y)
+	var shapes: Array = SIZE_SHAPES[count]
+	var shape: String = shapes[StampNet._range(rng, 0, shapes.size() - 1)]
+	var factors: Array = recipe["factors"]
+	var wanted: Array[bool] = []
+	if StampNet._roll_float(rng) < float(recipe["special"]):
+		wanted.append(true)
+		if StampNet._roll_float(rng) < float(recipe["second"]):
+			wanted.append(true)
+	var specials: Array[Dictionary] = []
+	var spent := 0
+	for i in mini(wanted.size(), count - 1):
+		# Die Augen-Zellen brauchen je mindestens 1; nur Arten, die noch hineinpassen.
+		var room := target - float(spent) - float(count - specials.size() - 1)
+		var kinds: Dictionary = {}
+		for kind: String in recipe["kinds"]:
+			if float(_kind_value(kind, factors)) <= room:
+				kinds[kind] = recipe["kinds"][kind]
+		if kinds.is_empty():
+			break
+		var cell := _special_cell(_pick_kind(kinds, rng), _fitting_factors(factors, room), rng)
+		spent += cell_value(cell)
+		specials.append(cell)
+	var special_at: Array[int] = []
+	while special_at.size() < specials.size():
+		var at := StampNet._range(rng, 0, count - 1)
+		if not special_at.has(at):
+			special_at.append(at)
+	var value_cells := count - specials.size()
+	var eyes := maxi(value_cells, roundi(maxf(target - float(spent), 0.0) * maxf(eye_factor, 1.0)))
+	var shares: Array[int] = []
+	for i in value_cells:
+		shares.append(1)
+	for i in eyes - value_cells:
+		shares[StampNet._range(rng, 0, value_cells - 1)] += 1
+	var cell_list: Array[Dictionary] = []
+	var next_value := 0
+	for i in count:
+		var slot := special_at.find(i)
+		if slot >= 0:
+			cell_list.append(specials[slot])
+		else:
+			cell_list.append(StampNet.value_cell(shares[next_value]))
+			next_value += 1
+	return make(shape, cell_list, stamp_tier)
+
+static func _fitting_factors(factors: Array, room: float) -> Array:
+	var out: Array = []
+	for f in factors:
+		if float(VALUE_FACTORS.get(int(f), 99)) <= room:
+			out.append(f)
+	return out if not out.is_empty() else factors
+
 static func _pick_kind(kinds: Dictionary, rng: RandomNumberGenerator) -> String:
 	var total := 0
 	for kind: String in kinds:

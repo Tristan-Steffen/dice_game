@@ -15,7 +15,6 @@ signal menu_requested
 signal debug_win_round_requested
 signal debug_money_requested
 signal debug_energy_requested
-signal debug_luck_requested
 signal debug_energy_cap_requested
 signal debug_parts_requested
 signal debug_runes_requested
@@ -62,14 +61,16 @@ var _tier := 1
 var _tier_shown := 0  # 0 = noch nie angewandt
 
 ## Die Bühne der Startseite ist EINE Seite: oben die laufende Runde, darunter links die
-## Runden-Leiter und rechts die Boss-Prämie, am Fuß die Laufwerte.
+## Runden-Leiter und rechts die Belohnung des laufenden Deals, am Fuß die Laufwerte.
 var roadmap_stage: Control
 var round_hero: RoundHeroView
 var hand_band: Control
 var header: HBoxContainer
 var reroll_panel: RerollPanelView
 var reroll_risk: RerollPanelView
-var boss_die: BossDieView
+## Die Belohnung des laufenden Deals („Diese Runde: <Karte>“); leer = fort.
+var round_reward: Control
+var _round_reward: Dictionary = {}
 var block_strip: BlockStripView
 var strip_title: Label
 var values_grid: RunValuesGrid
@@ -91,6 +92,11 @@ const CARD_BG := Color(0.07, 0.065, 0.16, 0.85)
 const HEADER_TEXT := "Akt %d · Runde %d/%d"
 const HEADER_BOSS_TEXT := "Akt %d · Boss-Runde"
 const STRIP_TITLE := "Akt %d · Punkte gegen den Blind"
+const REWARD_TITLE := "Diese Runde: %s"
+## Das Feld der Belohnung: Anteil der Spaltenhöhe, Titel- und Zeilenhöhe (u).
+const REWARD_SHARE := 0.62
+const REWARD_TITLE_UNITS := 2.2
+const REWARD_LINE_UNITS := 1.8
 const VALUES_NOTE := "Deine Laufwerte stehen hier nach der ersten Runde."
 const BOSS_COLOR := Color("#ff3b3b")
 ## Hinweis-Karte der Klausel-Zeilen und der Laufwerte (Hover).
@@ -343,8 +349,6 @@ func _build_debug_menu(u: float) -> void:
 	# Der Speicherdeckel bleibt in Kraft.
 	_make_menu_button(box, "+10 ⚡", CasinoStyle.BLUE, CasinoStyle.BLUE_DARK,
 		u, debug_energy_requested.emit, true)
-	_make_menu_button(box, "+5 Glück", CasinoStyle.GOLD, CasinoStyle.GOLD_DARK,
-		u, debug_luck_requested.emit, true)
 	_make_menu_button(box, "+5 ⚡-Speicher", CasinoStyle.BLUE, CasinoStyle.BLUE_DARK,
 		u, debug_energy_cap_requested.emit, true)
 	_make_menu_button(box, "Runen auf alle Würfel", CasinoStyle.GOLD, CasinoStyle.GOLD_DARK,
@@ -696,15 +700,67 @@ func set_round_progress(points: int) -> void:
 		block_strip.set_progress(points)
 		round_hero.set_progress(points)
 
-## Setzt die Boss-Prämie (GameRun.boss_die_state).
-func set_boss_die(view_state: Dictionary) -> void:
-	if _built and boss_die != null:
-		boss_die.set_state(view_state)
+## Die Belohnung des unterschriebenen Deals ({pack, name, line, …} wie route_view_state
+## sie trägt, bei der Boss-Runde {soul: {id, name, rarity}}); leer = das Feld ist fort.
+func set_round_reward(reward: Dictionary) -> void:
+	if reward == _round_reward:
+		return
+	_round_reward = reward.duplicate()
+	_build_round_reward()
 
-## Die frisch geprägte Seite blitzt auf.
-func flash_boss_face(face: int) -> void:
-	if _built and boss_die != null:
-		boss_die.flash_face(face)
+func round_reward_shown() -> bool:
+	return round_reward != null and round_reward.visible
+
+## Der Text des Felds (prüfbar): „Diese Runde: <Name>“.
+func round_reward_title() -> String:
+	if round_reward == null:
+		return ""
+	var title := round_reward.get_node_or_null("Title") as Label
+	return title.text if title != null else ""
+
+static func reward_name(reward: Dictionary) -> String:
+	var soul: Dictionary = reward.get("soul", {})
+	if not soul.is_empty() and String(reward.get("name", "")) == "":
+		return String(soul.get("name", ""))
+	return String(reward.get("name", ""))
+
+func _build_round_reward() -> void:
+	if round_reward == null:
+		return
+	for child in round_reward.get_children():
+		round_reward.remove_child(child)
+		child.queue_free()
+	round_reward.visible = not _round_reward.is_empty()
+	if _round_reward.is_empty() or round_reward.size.x < 4.0:
+		return
+	var u := size.x / 100.0
+	var rect := Rect2(Vector2.ZERO, round_reward.size)
+	var title_h := u * REWARD_TITLE_UNITS * 1.5
+	var line_h := u * REWARD_LINE_UNITS * 1.5
+	var title := CasinoStyle.label(REWARD_TITLE % reward_name(_round_reward), u * REWARD_TITLE_UNITS,
+		CasinoStyle.DEAL_TEXT, HORIZONTAL_ALIGNMENT_CENTER, 2)
+	title.name = "Title"
+	title.clip_text = true
+	title.position = Vector2.ZERO
+	title.size = Vector2(rect.size.x, title_h)
+	round_reward.add_child(title)
+	var face_area := Rect2(Vector2(0.0, title_h), Vector2(rect.size.x,
+		maxf(rect.size.y - title_h - line_h, 1.0)))
+	var face := RouteChoiceView.reward_face({"reward": _round_reward})
+	var soul: Dictionary = _round_reward.get("soul", {})
+	if not StampShapeView.has_content(face) and not soul.is_empty():
+		face = StampShapeView.soul_face(String(soul.get("id", "")))
+	var tint := RouteChoiceView.reward_tint({"reward": _round_reward})
+	var drawing := StampShapeView.build(face, StampShapeView.cell_for(face_area.size), tint)
+	drawing.position = face_area.position + (face_area.size - drawing.size) * 0.5
+	round_reward.add_child(drawing)
+	var line := CasinoStyle.label(String(_round_reward.get("line", "")), u * REWARD_LINE_UNITS,
+		CasinoStyle.DEAL_MUTED, HORIZONTAL_ALIGNMENT_CENTER, 2)
+	line.name = "Line"
+	line.clip_text = true
+	line.position = Vector2(0.0, rect.size.y - line_h)
+	line.size = Vector2(rect.size.x, line_h)
+	round_reward.add_child(line)
 
 ## Das Rad über den Laufwerten rollt sie (true = verbraucht).
 func wheel_at(pixel: Vector2, up: bool) -> bool:
@@ -750,10 +806,11 @@ func _build_rim_stage(u: float) -> void:
 	block_strip.name = "BlockStrip"
 	block_strip.unit_px = u
 	roadmap_stage.add_child(block_strip)
-	boss_die = BossDieView.new()
-	boss_die.name = "BossDie"
-	boss_die.unit_px = u
-	roadmap_stage.add_child(boss_die)
+	round_reward = Control.new()
+	round_reward.name = "RoundReward"
+	round_reward.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	round_reward.visible = false
+	roadmap_stage.add_child(round_reward)
 	values_note = CasinoStyle.label(VALUES_NOTE, u * CAPTION_UNITS, CasinoStyle.DEAL_MUTED, HORIZONTAL_ALIGNMENT_CENTER)
 	values_note.name = "ValuesNote"
 	values_note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -833,7 +890,7 @@ func _hide_marker_hint() -> void:
 func _on_stage_resized() -> void:
 	_layout_stage()
 
-## Rechtecke der Bühne (Bühnen-Koordinaten): strip_title, strip, boss_die, grid.
+## Rechtecke der Bühne (Bühnen-Koordinaten): strip_title, strip, reward, grid.
 func stage_rects() -> Dictionary:
 	var s := roadmap_stage.size
 	var u := size.x / 100.0
@@ -848,7 +905,8 @@ func stage_rects() -> Dictionary:
 	var caption_h := u * CAPTION_UNITS * 1.6
 	rects["strip_title"] = Rect2(0.0, top, ladder_w, caption_h)
 	rects["strip"] = Rect2(0.0, top + caption_h, ladder_w, maxf(mid_h - caption_h, 1.0))
-	rects["boss_die"] = Rect2(ladder_w + col_gap, top, maxf(s.x - ladder_w - col_gap, 1.0), mid_h)
+	rects["reward"] = Rect2(ladder_w + col_gap, top, maxf(s.x - ladder_w - col_gap, 1.0),
+		mid_h * REWARD_SHARE)
 	return rects
 
 ## Stellt alles auf der Bühne nach stage_rects.
@@ -859,7 +917,10 @@ func _layout_stage() -> void:
 	var r := stage_rects()
 	_place(strip_title, r["strip_title"])
 	_place(block_strip, r["strip"])
-	_place(boss_die, r["boss_die"])
+	var moved: bool = round_reward != null and round_reward.size != (r["reward"] as Rect2).size
+	_place(round_reward, r["reward"])
+	if moved:
+		_build_round_reward()
 	_place(values_grid, r["grid"])
 	_place(values_note, r["grid"])
 

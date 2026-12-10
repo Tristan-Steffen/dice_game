@@ -77,7 +77,8 @@ static func dress_face(drawing: Control, face: Dictionary, accent: Color, carrie
 ## Der Schlüssel einer Fläche: Träger, Ton, Ladungen und jede Zelle samt Lage.
 static func face_signature(face: Dictionary, accent: Color, carrier := -1, dim := false) -> String:
 	var parts: Array[String] = ["face", "%d" % carrier, accent.to_html(false),
-		"%d/%d" % [int(face.get("charges", 0)), int(face.get("charges_max", 0))], str(dim)]
+		"%d/%d" % [int(face.get("charges", 0)), int(face.get("charges_max", 0))], str(dim),
+		"soul:" + StampShapeView.soul_id(face)]
 	for item: Dictionary in face.get("cells", []):
 		var cell: Dictionary = item["cell"]
 		parts.append("%s:%s:%s:%s:%s" % [str(item["at"]), StampNet.kind_of(cell),

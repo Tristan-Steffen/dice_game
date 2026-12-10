@@ -1,6 +1,7 @@
 extends GutTest
 ## Die Deal-Wahl in der Grube (RouteChoiceView): drei Karten aus GameRun.route_view_state,
-## Kopf mit Risiko-Stufe, der Stempel für den Boss-Würfel, volle Klausel-Texte, Fuß mit Blind.
+## Kopf mit Risiko-Stufe, die Belohnungs-Karte samt Fläche, volle Klausel-Texte, Fuß mit Blind
+## und die Taste „Unterschreiben“ an der gewählten Karte.
 
 var view: RouteChoiceView
 var run: GameRun
@@ -18,9 +19,7 @@ func _open() -> void:
 	view.open(run.route_view_state())
 
 func _cards() -> Array:
-	var found := []
-	_collect(view, found, "Button")
-	return found
+	return view.cards()
 
 func _collect(node: Node, out: Array, kind: String) -> void:
 	for child in node.get_children():
@@ -52,32 +51,29 @@ func test_the_head_names_the_risk_tier() -> void:
 	for name in ["Standardvertrag", "Risikovertrag", "Knebelvertrag"]:
 		assert_true(_label_texts().has(name), "Stufenname %s" % name)
 
-func test_every_card_shows_its_stamp() -> void:
+func test_every_card_shows_its_reward() -> void:
 	_open()
 	await wait_frames(2)
 	var state := run.route_view_state()
 	for i in 3:
 		var card: Dictionary = state["cards"][i]
-		var grid := (_cards()[i] as Node).find_child("Grid", true, false) as Control
-		assert_not_null(grid, "Karte %d trägt ihren Stempel" % i)
-		var cells: Array = card["stamp"]["cells"]
-		assert_eq(grid.get_child_count(), cells.size())
-		for c in cells.size():
-			var entry: Dictionary = cells[c]
-			if entry["kind"] == StampNet.KIND_VALUE:
-				var value := grid.get_child(c).find_child("Value", true, false) as Label
-				assert_eq(value.text, "+%d" % int(entry["value"]))
-		var column := grid.get_parent() as Control
-		assert_true(Rect2(Vector2.ZERO, column.size).grow(0.5).encloses(Rect2(grid.position, grid.size)),
-			"das Gitter bleibt in seinem Feld")
+		var node := _cards()[i] as Node
+		var reward: Dictionary = card["reward"]
+		assert_false(reward.is_empty(), "Karte %d trägt eine Belohnung" % i)
+		assert_eq((node.find_child("RewardName", true, false) as Label).text, String(reward["name"]))
+		assert_eq((node.find_child("RewardLine", true, false) as Label).text, String(reward["line"]))
+		assert_eq((node.find_child("AfterRound", true, false) as Label).text, RouteChoiceView.AFTER_ROUND)
+		var face := node.find_child("StampFace", true, false) as Control
+		assert_not_null(face, "die echte Fläche der Karte")
+		assert_eq(face.find_children("StampCell*", "", true, false).size(),
+			(RouteChoiceView.reward_face(card)["cells"] as Array).size())
 
-func test_a_material_cell_wears_its_baked_side() -> void:
-	var tile := DealDeskView.stamp_cell({"kind": StampNet.KIND_MATERIAL,
-		"material": DieMaterial.all()[0].id}, 80.0)
-	add_child_autofree(tile)
-	var picture := tile.find_child("Material", true, false) as TextureRect
-	assert_not_null(picture)
-	assert_not_null(picture.texture)
+func test_a_soul_reward_shows_its_tile() -> void:
+	var face := RouteChoiceView.reward_face({"reward": {"pack": Pack.essence_card(Essence.ARGON)}})
+	assert_eq(StampShapeView.soul_id(face), Essence.ARGON)
+	var built := StampShapeView.build(face, 30.0, Color.WHITE)
+	add_child_autofree(built)
+	assert_not_null(built.find_child("SoulTile", true, false))
 
 func test_every_clause_stands_with_value_and_word() -> void:
 	run.owned_charms.append(Charm.shyster())
@@ -91,7 +87,7 @@ func test_every_clause_stands_with_value_and_word() -> void:
 
 func test_a_clause_text_splits_into_value_and_word() -> void:
 	var cases := {
-		"Glück +10 diese Runde.": ["+10", "Glück diese Runde"],
+		"Mult +10 diese Runde.": ["+10", "Mult diese Runde"],
 		"+1 ⚡ je geöffnetem Paket.": ["+1 ⚡", "je geöffnetem Paket"],
 		"Auszahlung −25 %.": ["−25 %", "Auszahlung"],
 		"Fumble: +$15.": ["+$15", "Fumble"],
@@ -140,7 +136,8 @@ func test_two_bonuses_a_malus_and_the_stamp_fit() -> void:
 	var malus_views: Array = [{"id": DealClause.BETTING_TAX, "name": "",
 		"text": DealClause.text_for(DealClause.BETTING_TAX)}]
 	for card: Dictionary in state["cards"]:
-		card["stamp"] = big_stamp
+		card["reward"] = {"name": "Kolossal", "line": "Kreuz · 5 Zellen", "stamp": big_stamp,
+			"charges": 3, "charges_max": 3}
 		card["bonus"] = bonus_views
 		card["malus"] = malus_views
 	view.open(state)
@@ -190,6 +187,19 @@ func test_clicking_a_card_selects_instead_of_signing() -> void:
 	assert_ne(old_rim, RouteChoiceView.SELECTED_RIM)
 	assert_true(run.route_offers.size() == 3, "gebucht ist nichts")
 
+func test_the_selected_card_signs() -> void:
+	_open()
+	var signed: Array[int] = []
+	view.route_signed.connect(func(index: int) -> void: signed.append(index))
+	assert_false(view.sign_selected(), "ohne Wahl nichts")
+	for i in 3:
+		assert_false(view.sign_button(i).visible, "die Taste steht nur an der gewählten")
+	(_cards()[2] as Button).pressed.emit()
+	assert_true(view.sign_button(2).visible)
+	assert_false(view.sign_button(0).visible)
+	view.sign_button(2).pressed.emit()
+	assert_eq(signed, [2] as Array[int])
+
 func test_the_boss_round_announces_itself() -> void:
 	run.round_number = GameRun.GOAL_BLOCK
 	run.roll_route_offers()
@@ -225,7 +235,10 @@ func test_a_stamp_cell_answers_under_the_pointer() -> void:
 	_open()
 	await wait_frames(2)
 	var card: Dictionary = run.route_view_state()["cards"][0]
-	var grid := (_cards()[0] as Node).find_child("Grid", true, false) as Control
-	var tile := grid.find_child("Cell_0", false, false) as Control
-	assert_eq(view.stamp_entry_at(tile.get_global_rect().get_center()), card["stamp"]["cells"][0])
+	var face := RouteChoiceView.reward_face(card)
+	var tile := (_cards()[0] as Node).find_child("StampCell0", true, false) as Control
+	if tile == null:
+		pass_test("Belohnung ohne Stempel-Zelle")
+		return
+	assert_eq(view.stamp_entry_at(tile.get_global_rect().get_center()), StampShapeView.entry(face, 0))
 	assert_eq(view.stamp_entry_at(Vector2(-50, -50)), {})

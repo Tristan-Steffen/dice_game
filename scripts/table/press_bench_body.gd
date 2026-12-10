@@ -34,11 +34,23 @@ const SEAM_EMPTY := Color(0.05, 0.06, 0.08)
 const SOCKET_DARK := Color(0.12, 0.12, 0.14)
 const INK := Color(0.75, 0.78, 0.86)
 const MUTED := Color(0.4, 0.42, 0.5)
+## Der Würfel-Geist einer Seelen-Karte: angeheftet voll, unter dem Zeiger gedämpft.
+const SOUL_PREVIEW_PINNED := 1.0
+const SOUL_PREVIEW_HOVER := 0.6
+const IGNITE_TIME := 0.5
+const IGNITE_FLASH := Color(1.0, 0.97, 0.85)
 
 var _built_key := ""
 var _bays: Array[Dictionary] = []
 var _state: Array = []
 var _writes := 0
+## Je Bucht die vorgeführte Seele {essence, pinned}; {} = keine.
+var _soul_preview: Array = []
+## Je Bucht der Rest des Zünd-Blitzes (1 → 0).
+var _ignite: Array = []
+
+func _ready() -> void:
+	set_process(false)
 
 ## parts: {bench, beds[6], sockets[6], plates[6], cell} in Display-Pixeln; to_world(px) ->
 ## Weltpunkt auf dem Tisch. Nur ein neuer Grundriß baut.
@@ -51,6 +63,8 @@ func setup(parts: Dictionary, to_world: Callable) -> void:
 		child.free()
 	_bays.clear()
 	_state.clear()
+	_soul_preview.clear()
+	_ignite.clear()
 	var bench: Rect2 = parts.get("bench", Rect2())
 	if bench.size.x <= 0.0:
 		return
@@ -85,6 +99,8 @@ func setup(parts: Dictionary, to_world: Callable) -> void:
 		_bays.append(_build_bay(i, beds[i], sockets[i] if i < sockets.size() else Rect2(),
 			plates[i] if i < plates.size() else Rect2(), cell_px, to_world, brass))
 		_state.append({})
+		_soul_preview.append({})
+		_ignite.append(0.0)
 
 ## Display-Rechteck -> Welt-Rechteck (x = Welt-X, y = Welt-Z).
 static func _world_rect(rect: Rect2, to_world: Callable) -> Rect2:
@@ -174,15 +190,76 @@ func _write_bay(i: int, want: Dictionary) -> void:
 	var seam: StandardMaterial3D = bay["seam"]
 	var on := SEAM_DISCHARGE if bool(want.get("discharge", false)) else SEAM_ON
 	seam.albedo_color = SEAM_EMPTY if not exists else (on if bool(want.get("lit", false)) else SEAM_IDLE)
-	var tint: Variant = want.get("soul_tint")
-	var ring: StandardMaterial3D = bay["ring"]
-	ring.albedo_color = (tint as Color) * 0.85 if tint is Color and exists else SOCKET_DARK
-	var engrave: Label3D = bay["engrave"]
-	engrave.text = str(want.get("symbol", "")) if exists else ""
-	engrave.modulate = (tint as Color).lerp(INK, 0.35) if tint is Color else MUTED
+	_write_socket(i)
 	var number: Label3D = bay["number"]
 	number.text = str(want.get("number", ""))
 	number.modulate = INK if exists else MUTED
+
+## Fassung und Gravur der Seele: die vorgeführte Seele schlägt die gebuchte, der Zünd-Blitz
+## liegt obenauf.
+func _write_socket(i: int) -> void:
+	var bay := _bays[i]
+	var want: Dictionary = _state[i]
+	var exists := bool(want.get("exists", false))
+	var tint: Variant = want.get("soul_tint")
+	var symbol := str(want.get("symbol", ""))
+	var share := 0.85
+	var preview: Dictionary = _soul_preview[i]
+	if exists and not preview.is_empty():
+		var essence := String(preview["essence"])
+		tint = StampShapeView.soul_glow(essence)
+		symbol = Essence.symbol_of(essence)
+		share = SOUL_PREVIEW_PINNED if bool(preview["pinned"]) else SOUL_PREVIEW_HOVER
+	var ring: StandardMaterial3D = bay["ring"]
+	var color := (tint as Color) * share if tint is Color and exists else SOCKET_DARK
+	ring.albedo_color = Color(color, 1.0).lerp(IGNITE_FLASH, clampf(float(_ignite[i]), 0.0, 1.0))
+	var engrave: Label3D = bay["engrave"]
+	engrave.text = symbol if exists else ""
+	engrave.modulate = (tint as Color).lerp(INK, 0.35) if tint is Color else MUTED
+
+## Der Würfel-Geist einer Seelen-Karte über Bucht slot ("" = fort). Der EINE Schreiber der
+## Vorschau; nur der Wechsel schreibt.
+func set_soul_preview(slot: int, essence_id: String, pinned: bool) -> void:
+	if slot < 0 or slot >= _bays.size():
+		return
+	var want := {} if essence_id == "" else {"essence": essence_id, "pinned": pinned}
+	if want == _soul_preview[slot]:
+		return
+	_soul_preview[slot] = want
+	_writes += 1
+	_write_socket(slot)
+
+func soul_preview(slot: int) -> Dictionary:
+	return _soul_preview[slot] if slot >= 0 and slot < _soul_preview.size() else {}
+
+## Der ZÜND-MOMENT: die neue Seele steht sofort in der Fassung (Endzustand zuerst), ein
+## Blitz klingt darüber aus.
+func ignite_soul(slot: int, essence_id: String) -> void:
+	if slot < 0 or slot >= _bays.size():
+		return
+	_soul_preview[slot] = {}
+	var want: Dictionary = (_state[slot] as Dictionary).duplicate()
+	want["soul_tint"] = StampShapeView.soul_glow(essence_id)
+	want["symbol"] = Essence.symbol_of(essence_id)
+	_state[slot] = want
+	_ignite[slot] = 1.0
+	_writes += 1
+	_write_socket(slot)
+	set_process(true)
+
+func igniting(slot: int) -> bool:
+	return slot >= 0 and slot < _ignite.size() and float(_ignite[slot]) > 0.0
+
+func _process(delta: float) -> void:
+	var busy := false
+	for i in _ignite.size():
+		if float(_ignite[i]) <= 0.0:
+			continue
+		_ignite[i] = maxf(0.0, float(_ignite[i]) - delta / IGNITE_TIME)
+		_write_socket(i)
+		busy = busy or float(_ignite[i]) > 0.0
+	if not busy:
+		set_process(false)
 
 func seam_color(i: int) -> Color:
 	return (_bays[i]["seam"] as StandardMaterial3D).albedo_color
@@ -203,3 +280,6 @@ func writes() -> int:
 func settle_hard() -> void:
 	for i in _state.size():
 		_state[i] = {"_": true}
+		_soul_preview[i] = {}
+		_ignite[i] = 0.0
+	set_process(false)

@@ -19,11 +19,8 @@ const CHIP_LEAN := 0.66      # so weit lehnen die Chips aus der Senkrechten (rad
 const CHIP_SUNK := 0.62      # so tief steht ihr unterer Rand im Tablett
 const CELL_PITCH := 0.43
 const CELLS := 10
-const CRYSTAL_PITCH := 0.54
-const CRYSTALS_PER_ROW := 8
 const MONEY := Color(0.36, 1.0, 0.62)
 const ENERGY := Color(0.66, 0.44, 1.0)
-const LUCK := Color(0.62, 1.0, 0.42)
 const DARK := Color(0.02, 0.022, 0.03)
 const WELL := Color(0.015, 0.016, 0.022)
 const OFF := Color(0.08, 0.08, 0.1)
@@ -33,8 +30,6 @@ const MONEY_DECK := Color(0.05, 0.3, 0.19)      # Spieltisch-Grün unter Messing
 const MONEY_FLANK := Color(0.5, 0.36, 0.14)
 const ENERGY_DECK := Color(0.2, 0.17, 0.36)     # violett eloxiertes Aluminium unter Kupfer
 const ENERGY_FLANK := Color(0.42, 0.44, 0.5)
-const LUCK_DECK := Color(0.56, 0.41, 0.15)      # vergoldete Platine wie der Glückswürfel
-const LUCK_FLANK := Color(0.3, 0.22, 0.09)
 const INK_LIGHT := Color(0.82, 0.86, 0.82)
 const INK_DARK := Color(0.1, 0.075, 0.03)
 ## EINZELSTÜCKE: ein Würfel, eine Karte, ein Modul - je in einem Sockel, der es mißt.
@@ -85,12 +80,6 @@ static func energy(count: int) -> BetRewardBody:
 	var body := BetRewardBody.new()
 	body.name = "EnergieTablett"
 	body._build_energy(count)
-	return body
-
-static func luck(count: int) -> BetRewardBody:
-	var body := BetRewardBody.new()
-	body.name = "GlueckTablett"
-	body._build_luck(count)
 	return body
 
 # --- das gemeinsame Tablett --------------------------------------------------------------
@@ -551,41 +540,4 @@ func _build_energy(count: int) -> void:
 	for side: float in [-1.0, 1.0]:
 		StationParts.box(self, "Stromschiene", Vector3(0.16, 0.014, STORE_Z.y - STORE_Z.x + 0.2),
 			Vector3(side * 1.5, DECK + 0.007, mid + 0.1), copper)
-	_close_deck()
-
-# --- GLÜCK: Quarzbank eines Zufallsgenerators, jeder Quarz steckt in seinem Sockel -----------
-
-func _build_luck(count: int) -> void:
-	_tray(LUCK, "+%d" % count, "GLÜCK", "QUARZBANK", "RNG", LUCK_DECK, LUCK_FLANK, INK_DARK)
-	_left = count
-	top = DECK + 0.12
-	var gold := StationParts.steel(ChipFrameView.GOLD, 0.3)
-	var can := StationParts.steel(Color(0.66, 0.69, 0.74), 0.15)
-	var pads: Array[Transform3D] = []
-	var placed := 0
-	var right := STORE_Z.y - 0.28
-	for i in CRYSTALS_PER_ROW:
-		var z := right - float(i) * CRYSTAL_PITCH
-		for r in 2:
-			var x := (0.5 - float(r)) * 1.7
-			_well(x - 0.58, x + 0.58, z - 0.2, z + 0.2, 0.3)
-			for side: float in [-1.0, 1.0]:
-				pads.append(StationParts.cube(Vector3(0.2, 0.02, 0.28), Vector3(x + side * 0.4, DECK - 0.28, z)))
-			# gefüllt wird von RECHTS, am Wandler; ein leerer Sockel zeigt seine Gold-Pads
-			if placed < count:
-				placed += 1
-				# Quarzbecher: ein Stadion aus Quader und zwei runden Enden, obenauf das Schwingfenster
-				var mid_y := DECK - 0.3 + 0.21
-				StationParts.box(self, "Quarz", Vector3(0.72, 0.42, 0.34), Vector3(x, mid_y, z), can)
-				for side: float in [-1.0, 1.0]:
-					StationParts.cyl(self, "Quarzende", 0.17, 0.42, Vector3(x + side * 0.36, mid_y, z), can, 16)
-				StationParts.box(self, "Quarzsaum", Vector3(0.74, 0.012, 0.2), Vector3(x, DECK + 0.126, z), StationParts.lit(DARK))
-				var glow := StationParts.box(self, "Quarzlicht", Vector3(0.66, 0.012, 0.12), Vector3(x, DECK + 0.132, z), StationParts.lit(LUCK))
-				_units.append({"move": null, "lights": [glow], "value": 1})
-	StationParts.swarm(self, "Sockelpads", pads, gold)
-	# Taktleitung je Reihe, bündig im Deck
-	var clock := StationParts.lit(Color(LUCK.r * 0.45, LUCK.g * 0.45, LUCK.b * 0.45))
-	for r in 2:
-		var x := (0.5 - float(r)) * 1.7
-		StationParts.box(self, "Taktleitung", Vector3(0.07, 0.012, STORE_Z.y - STORE_Z.x), Vector3(x - 0.7, DECK + 0.006, (STORE_Z.x + STORE_Z.y) * 0.5), clock)
 	_close_deck()

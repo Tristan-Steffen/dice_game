@@ -262,6 +262,9 @@ func stamp_cell_at(camera: Camera3D, screen_pos: Vector2) -> int:
 
 ## Was die Zelle unter dem Zeiger tut ("" = keine).
 func cell_hint_at(camera: Camera3D, screen_pos: Vector2) -> String:
+	var soul := StampShapeView.soul_id(_face)
+	if soul != "":
+		return Essence.hint(soul) if _plate_share(camera, screen_pos).x >= 0.0 else ""
 	var i := stamp_cell_at(camera, screen_pos)
 	return StampShapeView.cell_hint(StampShapeView.entry(_face, i)) if i >= 0 else ""
 
@@ -289,9 +292,9 @@ func _plate_share(camera: Camera3D, screen_pos: Vector2) -> Vector2:
 		return none
 	return share
 
-## Trägt die Karte einen Stempel (eine leere Fläche zählt nicht)?
+## Trägt die Karte einen Stempel oder eine Seele (eine leere Fläche zählt nicht)?
 func stamped() -> bool:
-	return not _face.is_empty() and not (_face.get("cells", []) as Array).is_empty()
+	return StampShapeView.has_content(_face)
 
 func card_face() -> Dictionary:
 	return _face.duplicate(true)

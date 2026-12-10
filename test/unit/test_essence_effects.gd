@@ -395,12 +395,10 @@ func test_rolled_essences_are_tradeable_and_priced():
 		var essence := Essence.by_id(id)
 		assert_not_null(essence, "gerollte id ist ein echter Archetyp: %s" % id)
 		assert_false(essence.secret, "Schwarzmarkt-Essenzen liegen nie im Handel")
-		assert_gt(DiceOffer.essence_surcharge(id), 0, "jede Seele kostet Aufpreis")
-	assert_eq(DiceOffer.essence_surcharge(""), 0, "ohne Seele kein Aufpreis")
 
-func test_the_surcharge_climbs_with_the_rarity():
-	assert_lt(DiceOffer.essence_surcharge(Essence.NEON), DiceOffer.essence_surcharge(Essence.PHOTON_GAS))
-	assert_lt(DiceOffer.essence_surcharge(Essence.PHOTON_GAS), DiceOffer.essence_surcharge(Essence.SOLAR_WIND))
+func test_the_soul_card_price_climbs_with_the_rarity():
+	assert_lt(Pack.essence_card(Essence.NEON).price, Pack.essence_card(Essence.PHOTON_GAS).price)
+	assert_lt(Pack.essence_card(Essence.PHOTON_GAS).price, Pack.essence_card(Essence.SOLAR_WIND).price)
 
 func test_a_unique_is_never_offered_twice():
 	var owned := _ids([Essence.ANTIMATTER])
@@ -423,19 +421,6 @@ func test_owned_essence_ids_lists_every_soul_once():
 	var ids := run.owned_essence_ids()
 	assert_eq(ids.size(), 2, "keine Dubletten")
 	assert_true(ids.has(Essence.ARGON) and ids.has(Essence.NEON))
-
-func test_a_purchase_prefers_a_soulless_pool_slot():
-	# Eine Essenz ist angeboren und nicht wiederbeschaffbar - welcher Platz sie
-	# verliert, entscheidet seit 2026-08-31 der SPIELER am Ausgabefach.
-	var run := GameRun.new_run()
-	for die in run.owned_pool:
-		die.essence_id = Essence.NEON
-	run.owned_pool[7].essence_id = ""
-	var fresh := DieDefinition.standard()
-	fresh.display_name = "Neuling"
-	run.stash_die(fresh, 0)
-	assert_true(run.exchange_pending_die(0, 7))
-	assert_eq(run.owned_pool[7].display_name, "Neuling", "der gewählte Platz nimmt ihn auf")
 
 # --- Kohlendioxid: das Löschgas schluckt jeden Fumble ----------------------------
 

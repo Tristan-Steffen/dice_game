@@ -67,13 +67,8 @@ func _process(_delta: float) -> bool:
 		print("PROBE blocktausch ", game.call("_swap_block_rows", 0, 2), " sitz ", run.owned_pool.find(head),
 			" zurueck ", game.call("_swap_block_rows", 2, 0), " sitz ", run.owned_pool.find(head))
 		pool_before = run.owned_pool.duplicate()
-		var stamp: BossStamp = run.route_offers[0].get(GameRun.CARD_STAMP)
-		var done := false
-		for face in 6:
-			for turns in 4:
-				if not done and not stamp.faces_for(face, 0, turns).is_empty():
-					done = true
-					game.call("_on_deal_signed", 0, face, 0, turns)
+		game.call("_on_deal_signed", 0)
+		var done := not bool(game.get("route_pending"))
 		game.call("_zoom_to_mode", CameraRig.Mode.PIT)
 		print("PROBE bloecke ", game.get("round_block_sizes"), " pending ", game.get("route_pending"), " done ", done)
 		return false

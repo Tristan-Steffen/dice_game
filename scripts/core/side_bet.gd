@@ -29,10 +29,10 @@ enum Condition { COMBO, HAND_SCORE, FEW_DICE, NO_FARKLE, FIRST_HAND, OVERCHARGE,
 enum Stake { MONEY, PACKS, MONEY_PER_HAND, MONEY_PER_DIE, ENERGY }
 ## In welcher WARE der Gewinnwert ausgezahlt wird. PACKS = Regal-Karten einer Sorte,
 ## PACK = EIN gewürfelter Sonderposten, SPECIAL =
-## der feste Sonderposten (Pointer, Veredelung), PART = ein Modul, DIE = ein Würfel,
-## CARD_PACK/DICE_PACK = EIN Laden-Paket, das nach dem Kassieren in der Grube öffnet.
+## der feste Sonderposten (Pointer, Veredelung), PART = ein Modul, DIE = eine Seelen-Karte,
+## CARD_PACK = EIN Karten-Paket, DICE_PACK = EIN Seelen-Paket; Pakete öffnen nach dem Kassieren.
 enum Payout { PACKS, MONEY, SPECIAL, ENERGY, PACK, PART, DIE, CATALYST, OPERATOR,
-	CARD_PACK, DICE_PACK, LUCK }
+	CARD_PACK, DICE_PACK }
 
 ## Quoten je Schwierigkeit.
 const ODDS_EASY := 2.0
@@ -46,8 +46,6 @@ const PER_DIE_DICE := 10
 const ENERGY_STAKE_MONEY := 10
 ## Energie als Gewinn: 1 ⚡ je so viel Gewinnwert (besser als der Hauskurs $10).
 const ENERGY_PRICE := 8
-## Gewinnwert je Punkt Glück.
-const LUCK_PRICE := 12
 ## Höchstens so viele Karten zahlt eine Wette aus.
 const MAX_REWARD_CARDS := 1  # ein Gewinn ist EIN Stück
 
@@ -59,14 +57,12 @@ const WARES := [
 	{"kind": Payout.PACKS, "type": Pack.TYPE_DICE_MOD, "weight": 8, "min": 6},
 	{"kind": Payout.PART, "weight": 10, "min": 5},
 	{"kind": Payout.ENERGY, "weight": 8, "min": 8},
-	{"kind": Payout.LUCK, "weight": 6, "min": LUCK_PRICE},
 	{"kind": Payout.CATALYST, "weight": 5, "min": 8},
 	{"kind": Payout.OPERATOR, "weight": 4, "min": 11},
 	{"kind": Payout.PACK, "weight": 3, "min": 18},
 ]
 ## Sorten-Gewichte des Paket-Gewinns: die Auslage-Gewichte des Ladens.
 const CARD_PACK_SORT_WEIGHTS := CardPack.SHOP_SORT_WEIGHTS
-const DICE_PACK_SORT_WEIGHTS := DicePack.SHOP_SORT_WEIGHTS
 ## Die Katalysatoren, die eine Wette zahlen darf.
 const BET_CATALYSTS := [Pack.CATALYST_GROUND]
 
@@ -103,9 +99,8 @@ var special_id: String = ""    # nur Payout.SPECIAL: Engraving.SPECIAL_IDS
 var reward_item_id: String = ""
 ## nur Payout.PART: das Modul, beim Auswürfeln der Auslage festgelegt.
 var reward_part_id: String = ""
-## nur Payout.CARD_PACK/DICE_PACK: die Paket-Sorte; die Größe folgt dem Gewinnwert.
+## nur Payout.CARD_PACK: die Paket-Sorte; die Güte folgt dem Gewinnwert (auch beim Seelen-Paket).
 var reward_card_pack_sort: String = CardPack.SORT_NUMBER
-var reward_dice_pack_sort: String = DicePack.SORT_NORMAL
 var unlock_level: int = UNLOCK_BASE
 var display_name: String = ""
 var description: String = ""
@@ -121,17 +116,15 @@ var awarded_packs: Array[Pack] = []
 var paid_money: int = 0
 var paid_energy: int = 0
 var paid_packs: Array[Pack] = []
-## Der gewonnene Würfel, wie er im Ausgabefach wartet (Payout.DIE).
-var awarded_die: DieDefinition = null
 ## Das gewonnene Paket (CARD_PACK/DICE_PACK), sofort geöffnet.
 var awarded_choice: PackChoice = null
-## Lauf-Daten für den Würfel-Gewinn (charm_ids, owned_essences, tier).
+## Lauf-Daten für den Seelen-Gewinn (charm_ids, owned_essences, tier).
 var _context: Dictionary = {}
 var _rolled_cards: Dictionary = {}  # Größe -> gewürfelte Karten
-var _card_packs: Dictionary = {}  # (Größe, Güte) -> CardPack bzw. DicePack
+var _card_packs: Dictionary = {}  # (Güte, Art) -> CardPack
 var _fixed_card: Pack = null
-var _reward_die: DieDefinition = null
-var _die_rarity: int = -2
+var _soul_card: Pack = null
+var _soul_rarity: int = -2
 
 ## Vorlagen der Auslage (id -> Parameter). Fehlende Schlüssel = Standard
 ## (Geld-Einsatz, Quote mittel, unlock UNLOCK_BASE). Die WARE würfelt das Auslegen.
@@ -271,7 +264,7 @@ static func _nice_target(raw: float) -> int:
 
 ## quota = die GESPEICHERTE Rundenquota (nicht effective_goal): eine
 ## erst nach der Wettannahme unterschriebene Klausel darf ein aufgedrucktes Ziel
-## nicht mehr verschieben. context = Lauf-Daten für den Würfel-Gewinn
+## nicht mehr verschieben. context = Lauf-Daten für den Seelen-Gewinn
 ## (GameRun.side_bet_context).
 static func _from_template(t: Dictionary, quota: int = 0, context: Dictionary = {}) -> SideBet:
 	var bet := SideBet.new()
@@ -395,8 +388,8 @@ func roll_reward() -> void:
 	reward_pack_type = String(pick.get("type", Pack.TYPE_NUMBER))
 	_rolled_cards.clear()
 	_fixed_card = null
-	_reward_die = null
-	_die_rarity = -2
+	_soul_card = null
+	_soul_rarity = -2
 	match payout_kind:
 		Payout.CATALYST:
 			reward_item_id = String(_affordable_ids(BET_CATALYSTS, ware, true).pick_random())
@@ -411,7 +404,6 @@ func roll_reward() -> void:
 			reward_card_pack_sort = String(_pick_pack_sort(CARD_PACK_SORT_WEIGHTS, ware, false))
 		Payout.DICE_PACK:
 			_card_packs.clear()
-			reward_dice_pack_sort = String(_pick_pack_sort(DICE_PACK_SORT_WEIGHTS, ware, true))
 
 ## Gibt es für diese Art überhaupt eine Ware bis zu diesem Wert?
 func _ware_fits(kind: int, ware: int) -> bool:
@@ -425,27 +417,22 @@ func _ware_fits(kind: int, ware: int) -> bool:
 		Payout.CARD_PACK:
 			return not _affordable_pack_sorts(CARD_PACK_SORT_WEIGHTS, ware, false).is_empty()
 		Payout.DICE_PACK:
-			return not _affordable_pack_sorts(DICE_PACK_SORT_WEIGHTS, ware, true).is_empty()
+			return CardPack.price_of(CardPack.SORT_SOUL) <= ware
 	return true
 
-static func _pack_price(pack_sort: String, pack_size: int, dice: bool) -> int:  # Standard-Güte
-	return DicePack.price_of(pack_sort, pack_size) if dice \
-		else CardPack.price_of(pack_sort, pack_size)
-
-## Die Paket-Sorten, deren kleinstes Paket der Wert trägt.
-static func _affordable_pack_sorts(weights: Dictionary, ware: int, dice: bool) -> Array:
+## Die Paket-Sorten, deren Standard-Paket der Wert trägt.
+static func _affordable_pack_sorts(weights: Dictionary, ware: int, _dice := false) -> Array:
 	var out: Array = []
 	for pack_sort: String in weights:
-		var smallest: int = DicePack.SIZES[0] if dice else CardPack.SIZE_TINY
-		if _pack_price(pack_sort, smallest, dice) <= ware:
+		if CardPack.price_of(pack_sort) <= ware:
 			out.append(pack_sort)
 	out.sort()
 	return out
 
-static func _pick_pack_sort(weights: Dictionary, ware: int, dice: bool) -> String:
-	var sorts := _affordable_pack_sorts(weights, ware, dice)
+static func _pick_pack_sort(weights: Dictionary, ware: int, _dice := false) -> String:
+	var sorts := _affordable_pack_sorts(weights, ware)
 	if sorts.is_empty():
-		return DicePack.SORT_NORMAL if dice else CardPack.SORT_NUMBER
+		return CardPack.SORT_NUMBER
 	var total := 0
 	for pack_sort: String in sorts:
 		total += int(weights[pack_sort])
@@ -456,52 +443,34 @@ static func _pick_pack_sort(weights: Dictionary, ware: int, dice: bool) -> Strin
 			return pack_sort
 	return String(sorts.back())
 
-## Das gewonnene KARTEN-PAKET: das teuerste bezahlbare Paar aus Kartenzahl und Güte.
-## Je Paar einmal gebaut, damit Knopf, Grube und Abrechnung dasselbe meinen.
+## Das gewonnene KARTEN-PAKET: die beste bezahlbare Güte.
+## Je Güte einmal gebaut, damit Knopf, Grube und Abrechnung dasselbe meinen.
 func reward_card_pack(factor: float = 1.0) -> CardPack:
 	if payout_kind != Payout.CARD_PACK:
 		return null
-	var pair := reward_card_pair(reward_card_pack_sort, payout_value(factor))
-	var key := Vector3i(pair.x, pair.y, 0)
+	var quality := reward_card_quality(reward_card_pack_sort, payout_value(factor))
+	var key := Vector2i(quality, 0)
 	if not _card_packs.has(key):
-		_card_packs[key] = CardPack.make(reward_card_pack_sort, pair.x, pair.y)
+		_card_packs[key] = CardPack.make(reward_card_pack_sort, quality)
 	return _card_packs[key]
 
-## (Kartenzahl-Stufe, Güte) des teuersten Karten-Pakets bis zu diesem Wert (gleicher
-## Preis: mehr Karten); keines: 2er/Standard.
-static func reward_card_pair(pack_sort: String, value: int) -> Vector2i:
-	var best := Vector2i(CardPack.SIZE_TINY, DicePack.QUALITY_STANDARD)
-	var best_price := -1
-	for pack_size in CardPack.SIZES:
-		for pack_quality in DicePack.QUALITIES:
-			var price := CardPack.price_of(pack_sort, pack_size, pack_quality)
-			if price <= value and price >= best_price:
-				best = Vector2i(pack_size, pack_quality)
-				best_price = price
+## Die beste Güte eines Karten-Pakets bis zu diesem Wert; keine: Standard.
+static func reward_card_quality(pack_sort: String, value: int) -> int:
+	var best := CardPack.QUALITY_STANDARD
+	for pack_quality in CardPack.qualities_of(pack_sort):
+		if CardPack.price_of(pack_sort, pack_quality) <= value:
+			best = pack_quality
 	return best
 
-## Das gewonnene WÜRFEL-PAKET: das teuerste bezahlbare Paar aus Größe und Güte
-## (gleicher Preis: mehr Augen). Je Paar einmal gebaut.
-func reward_dice_pack(factor: float = 1.0) -> DicePack:
+## Das gewonnene SEELEN-PAKET (Payout.DICE_PACK): die beste bezahlbare Güte. Je Güte einmal gebaut.
+func reward_soul_pack(factor: float = 1.0) -> CardPack:
 	if payout_kind != Payout.DICE_PACK:
 		return null
-	var pair := reward_dice_pair(reward_dice_pack_sort, payout_value(factor))
-	var key := Vector2i(pair.x, pair.y)
+	var quality := reward_card_quality(CardPack.SORT_SOUL, payout_value(factor))
+	var key := Vector2i(quality, 1)
 	if not _card_packs.has(key):
-		_card_packs[key] = DicePack.make(reward_dice_pack_sort, pair.x, pair.y)
+		_card_packs[key] = CardPack.make(CardPack.SORT_SOUL, quality)
 	return _card_packs[key]
-
-## (Augen, Güte) des teuersten Würfel-Pakets bis zu diesem Wert; keines: 2er/Standard.
-static func reward_dice_pair(pack_sort: String, value: int) -> Vector2i:
-	var best := Vector2i(DicePack.SIZES[0], DicePack.QUALITY_STANDARD)
-	var best_price := -1
-	for pack_size in DicePack.SIZES:
-		for pack_quality in DicePack.QUALITIES:
-			var price := DicePack.price_of(pack_sort, pack_size, pack_quality)
-			if price <= value and price >= best_price:
-				best = Vector2i(pack_size, pack_quality)
-				best_price = price
-	return best
 
 static func _affordable_ids(ids: Array, ware: int, catalysts: bool) -> Array:
 	var out: Array = []
@@ -551,7 +520,7 @@ func reward_count(factor: float = 1.0) -> int:
 			var price := maxi(card_price(reward_tier(factor)), 1)
 			return clampi(payout_value(factor) / price, 1, MAX_REWARD_CARDS)
 		Payout.SPECIAL, Payout.PACK, Payout.CATALYST, Payout.OPERATOR, Payout.CARD_PACK, \
-				Payout.DICE_PACK:
+				Payout.DICE_PACK, Payout.DIE:
 			return 1
 	return 0
 
@@ -562,10 +531,6 @@ func reward_money(factor: float = 1.0) -> int:
 ## Der Energie-Gewinn (Payout.ENERGY).
 func reward_energy(factor: float = 1.0) -> int:
 	return payout_value(factor) / ENERGY_PRICE if payout_kind == Payout.ENERGY else 0
-
-## Der Glücks-Gewinn (Payout.LUCK), mindestens 1.
-func reward_luck(factor: float = 1.0) -> int:
-	return maxi(1, payout_value(factor) / LUCK_PRICE) if payout_kind == Payout.LUCK else 0
 
 ## Prüft die Wette gegen die Rundenbilanz (siehe scene_root._round_result).
 ## Eine nicht geräumte Runde (Game Over) und eine verfallene Wette verlieren immer.
@@ -793,6 +758,10 @@ func reward_cards(factor: float = 1.0) -> Array[Pack]:
 			var card := _single_card()
 			if card != null:
 				out.append(card)
+		Payout.DIE:
+			var soul := reward_soul_card(factor)
+			if soul != null:
+				out.append(soul)
 	return out
 
 ## Der EINE feste Karten-Gewinn (Sonderposten, Katalysator, Operator).
@@ -810,10 +779,11 @@ func _single_card() -> Pack:
 			_fixed_card = Pack.operator_pack(reward_item_id)
 	return _fixed_card
 
-## Zählt die Grube als KARTEN? Jede Karten-Art ja, Geld, Energie, Modul, Würfel nicht.
+## Zählt die Grube als KARTEN? Jede Karten-Art ja (auch die Seelen-Karte), Geld, Energie,
+## Modul und Pakete nicht.
 func pays_cards() -> bool:
 	return payout_kind in [Payout.PACKS, Payout.PACK, Payout.SPECIAL, Payout.CATALYST,
-		Payout.OPERATOR]
+		Payout.OPERATOR, Payout.DIE]
 
 ## Die Magazin-Sorte der Gewinn-Karten (für Körper und Sammel-Zeile).
 func reward_shelf(factor: float = 1.0) -> String:
@@ -835,22 +805,19 @@ func special_engraving() -> Engraving:
 			return engraving
 	return null
 
-## Der gewonnene WÜRFEL: seine Seele hängt am Gewinnwert. Gewürfelt wird je
-## Seelen-Stufe einmal - ein Quotenbonus kann ihn also noch heben.
-func reward_die(factor: float = 1.0) -> DieDefinition:
+## Die gewonnene SEELEN-KARTE (Payout.DIE): ihre Seltenheit hängt am Gewinnwert
+## (bet_soul_rarity, darunter gewöhnlich). Je Seltenheit einmal gewürfelt - ein
+## Quotenbonus kann sie also noch heben.
+func reward_soul_card(factor: float = 1.0) -> Pack:
 	if payout_kind != Payout.DIE:
 		return null
-	var value := payout_value(factor)
-	var rarity := DiceOffer.bet_soul_rarity(value)
-	if _reward_die == null or rarity != _die_rarity:
-		var charms: Array[String] = []
-		charms.assign(_context.get("charm_ids", []))
+	var rarity := maxi(DiceOffer.bet_soul_rarity(payout_value(factor)), int(Essence.Rarity.COMMON))
+	if _soul_card == null or rarity != _soul_rarity:
 		var owned: Array[String] = []
 		owned.assign(_context.get("owned_essences", []))
-		_reward_die = DiceOffer.roll_bet_die(value, charms, owned,
-			int(_context.get("tier", 1)))
-		_die_rarity = rarity
-	return _reward_die
+		_soul_card = DiceOffer.soul_card_of_rarity(owned, rarity)
+		_soul_rarity = rarity
+	return _soul_card
 
 ## Einsatz-Etikett: Geld, die BENANNTEN Pakete (Sorte + Größe aus dem Besitz gezogen),
 ## Energie oder laufende Steuer. factor = Deal-Aufschlag (Wettsteuer, Hoher Tisch) -
@@ -880,29 +847,19 @@ func reward_label(factor: float = 1.0, charm_ids: Array[String] = []) -> String:
 			return "$%d" % CharmEffects.side_bet_money(reward_money(factor), charm_ids)
 		Payout.ENERGY:
 			return "%d ⚡" % reward_energy(factor)
-		Payout.LUCK:
-			return "+%d Glück" % reward_luck(factor)
 		Payout.PART:
 			var part := reward_part()
 			return "1 %s" % (part.display_name if part != null else "Modul")
 		Payout.DIE:
-			return "1 %s" % die_name(reward_die(factor))
+			var soul := reward_soul_card(factor)
+			return "1 %s" % (soul.display_name if soul != null else "Seelen-Karte")
 		Payout.PACKS:
 			return Pack.amount_phrase(reward_pack_type, reward_tier(factor), reward_count(factor))
 		Payout.CARD_PACK:
 			var card_pack := reward_card_pack(factor)
 			return "1 %s" % (card_pack.display_name if card_pack != null else "Paket")
 		Payout.DICE_PACK:
-			var dice_pack := reward_dice_pack(factor)
-			return "1 %s" % (dice_pack.display_name if dice_pack != null else "Paket")
+			var soul_pack := reward_soul_pack(factor)
+			return "1 %s" % (soul_pack.display_name if soul_pack != null else "Paket")
 	var card := _single_card()
 	return "1 %s" % (card.display_name if card != null else special_id)
-
-## Name eines Würfel-Gewinns samt Seele ("Kraftwürfel · Neon").
-static func die_name(die: DieDefinition) -> String:
-	if die == null:
-		return "Würfel"
-	var essence := Essence.by_id(die.essence_id) if die.essence_id != "" else null
-	if essence == null:
-		return die.display_name
-	return "%s · %s" % [die.display_name, essence.display_name]

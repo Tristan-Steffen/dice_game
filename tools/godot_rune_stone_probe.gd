@@ -40,7 +40,7 @@ func _initialize() -> void:
 	for i in 5:
 		var hull := CardPackView.new()
 		root.add_child(hull)
-		hull.setup_pack(CardPack.SORT_RUNE, i + 2, false, mini(i, 2))
+		hull.setup_pack(CardPack.SORT_RUNE, false, mini(i, 2))
 		hull.rotation.y = -PI / 2.0
 		hull.set_body_scale(PackDrawerView.CASSETTE_SCALE)
 		hull.position = Vector3(5.0, 0.0, -12.0 + i * 6.0)

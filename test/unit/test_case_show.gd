@@ -11,8 +11,3 @@ func test_every_extra_die_is_bigger_than_the_one_before() -> void:
 		assert_gt(CaseShow.glow(level), CaseShow.glow(level - 1), "heller")
 		assert_gt(CaseShow.launch_gain(level), CaseShow.launch_gain(level - 1), "höher")
 		assert_gt(CaseShow.pitch(level), CaseShow.pitch(level - 1), "höherer Ton")
-
-func test_the_luck_die_rises_in_pitch_with_its_pips() -> void:
-	for value in range(2, LuckDie.CAP + 1):
-		assert_gte(CaseShow.roll_pitch(value), CaseShow.roll_pitch(value - 1))
-	assert_gt(CaseShow.roll_pitch(LuckDie.CAP), CaseShow.roll_pitch(1))

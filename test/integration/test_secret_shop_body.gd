@@ -187,7 +187,7 @@ func test_nothing_is_visible_behind_the_back_wall() -> void:
 
 ## Die Ware fährt mit dem Fach und ist fort, bevor sie die Rückwand erreicht.
 func test_a_ware_is_never_shown_behind_the_back_wall() -> void:
-	for kind: String in [GameRun.KIND_CHARM, GameRun.KIND_DIE, GameRun.KIND_PART,
+	for kind: String in [GameRun.KIND_CHARM, GameRun.KIND_SOUL_PACK, GameRun.KIND_PART,
 			GameRun.KIND_ENGRAVING, GameRun.KIND_POWERBANK, GameRun.KIND_PROJECTOR]:
 		for step in 51:
 			var share := float(step) / 50.0

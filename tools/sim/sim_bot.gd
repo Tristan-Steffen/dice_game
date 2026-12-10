@@ -13,10 +13,6 @@ func begin_run(_sim) -> void:
 func pick_deal(_sim, _state: Dictionary) -> int:
 	return 0
 
-## Eine der gültigen Lagen {face, cell, turns, faces} des Stempels dieser Karte.
-func place_stamp(_sim, _index: int, placements: Array) -> Dictionary:
-	return placements[0]
-
 ## Nach jedem Wurf: {"action": "take"|"reroll"|"bank", "slots": Array[int]}.
 ## take: slots = gewertete Auswahl; reroll: slots = gehaltene Würfel.
 func after_throw(sim) -> Dictionary:
@@ -30,10 +26,6 @@ func shop_buys(_sim, _spread) -> Dictionary:
 func pick_cards(_sim, _choice: PackChoice) -> Array:
 	return []
 
-## Würfel-Paket: {Options-Index: Pool-Index}, leer = nichts nehmen.
-func assign_dice(_sim, _choice: PackChoice) -> Dictionary:
-	return {}
-
 ## Einbau des wartenden Moduls part_index: {"key", "slot"} oder {} = verwerfen/liegen lassen.
 func install_module(_sim, _part_index: int) -> Dictionary:
 	return {}
@@ -45,10 +37,6 @@ func workshop_press(_sim) -> Dictionary:
 ## Schwarzmarkt: {"action": "buy"|"reroll", "index": i} oder {} = fertig.
 func secret_buys(_sim) -> Dictionary:
 	return {}
-
-## Zwang: Pool-Sitz für den wartenden Würfel pending_index.
-func resolve_forced_die(sim, _pending_index: int) -> int:
-	return free_seats(sim.run)[0]
 
 # --- Legale Antworten (für alle Bots) -----------------------------------------
 
@@ -67,7 +55,7 @@ static func can_reroll(engine: RoundEngine, keep: Array[int]) -> bool:
 			return true
 	return false
 
-## Pool-Sitze, die ein Tausch treffen darf.
+## Pool-Sitze, die eine Seelen-Karte treffen darf.
 static func free_seats(run: GameRun) -> Array[int]:
 	var seats: Array[int] = []
 	for i in run.owned_pool.size():
@@ -122,6 +110,30 @@ static func press_cards(run: GameRun) -> Array[Pack]:
 		if pack != null and pack.stamp != null and pack.charges > 0:
 			out.append(pack)
 	return out
+
+## Seelen-Karten des Magazins, die seltenste zuerst.
+static func soul_cards(run: GameRun) -> Array[Pack]:
+	var out: Array[Pack] = []
+	for pack in run.owned_packs:
+		if pack != null and pack.targets_die():
+			out.append(pack)
+	out.sort_custom(func(a: Pack, b: Pack) -> bool: return a.essence_rarity() > b.essence_rarity())
+	return out
+
+## Der schwächste Würfel des Blocks ohne Seele (sonst mit der seltensten-schwächsten), -1 = keiner.
+static func soul_target(run: GameRun, row: int, card: Pack) -> int:
+	var best := -1
+	var best_key := INF
+	for die in range(row * GameRun.BLOCK_SIZE, mini((row + 1) * GameRun.BLOCK_SIZE, run.owned_pool.size())):
+		var def := run.owned_pool[die]
+		var old := Essence.by_id(def.essence_id)
+		if old != null and int(old.rarity) >= card.essence_rarity():
+			continue
+		var key := die_score(def) + (100.0 * (1 + int(old.rarity)) if old != null else 0.0)
+		if key < best_key:
+			best_key = key
+			best = die
+	return best
 
 ## Grobe Kartenstärke aus dem Stempel (nur Reihenfolge, keine Regel).
 static func card_value(pack: Pack) -> float:

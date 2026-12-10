@@ -81,8 +81,6 @@ class TakeReport:
 	var harvest: int = 0
 	## Slots, deren Ernte geschrieben hat.
 	var harvests: Array[int] = []
-	## Los: je Eintrag {slot, die, face, luck} - GameRun.claim_lot bucht mit Runden-Sperre.
-	var lots: Array[Dictionary] = []
 	## Materiallose Würfel dieser Hand - der Neonmarker schreibt sie als Runden-
 	## zähler fort (GameRun bucht, der Bericht meldet nur).
 	var bare_dice: int = 0
@@ -429,14 +427,11 @@ static func apply_take_effects(defs: Array[DieDefinition], face_indices: Array[i
 		var rune_ids := defs[i].runes_on(face)
 		# Retrigger prüft den VERWANDELTEN Wert - wie in der Wertung.
 		var shown: int = charm_values[i] if i < charm_values.size() else 0
-		# Ernte und Los schreiben EINMAL je Zug, nie je Zündung.
+		# Ernte schreibt EINMAL je Zug, nie je Zündung.
 		var harvest := RuneEffects.harvest_points(rune_ids, shown, charm_ids)
 		if harvest > 0:
 			report.harvest += harvest
 			report.harvests.append(i)
-		var luck := RuneEffects.luck_for_take(rune_ids, charm_ids)
-		if luck > 0:
-			report.lots.append({"slot": i, "die": defs[i], "face": face, "luck": luck})
 		# Die beiden Achsen, exakt wie DiceScoring sie zählt.
 		var die_triggers := die_trigger_count(i, charm_ids, echo_slot, essence_ids, is_stress,
 			EssenceEffects.extra_activations(i, order, essences, charm_ids, shown_values, hands_taken),

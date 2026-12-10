@@ -166,12 +166,10 @@ var led_strip: LedStripView
 ## Fassung des Chip-Trays (Geldstand als Rinnen-Börse) rechts des Wett-Tresens, plus die
 ## LED-Leiste Hub <-> Tray (Geld-Lichtläufe).
 var treasure_window: TreasureChestView
-## Die GLÜCKS-STATION rechts neben dem Tray (Zuhause des Glückswürfels).
-var luck_station_window: LuckStationView
 ## Die ÖFFNUNGS-FLÄCHE rechts vom Pool.
 var opening_window: PackChoiceView
 var treasure_strip: LedStripView
-## Der HAUPT-BUS im Korridor über dem Hub: Kombi-Karte, Grube, Hub, Wetten, Chips, Glück und
+## Der HAUPT-BUS im Korridor über dem Hub: Kombi-Karte, Grube, Hub, Wetten, Chips und
 ## Energie hängen daran. Die Kometen-Träger led_strip, treasure_strip und pit_hub_strip malen
 ## nicht selbst - ihre Routen liegen auf ihm.
 var main_bus: LedStripView
@@ -195,7 +193,6 @@ var _fumble_wave_tween: Tween
 var _deck_material: ShaderMaterial
 var _deck_quiet: Array[Rect2] = []
 var _quiet_asked: Array[Rect2] = []
-var _station_quiet: Array[Rect2] = []
 ## Punkt-Pulse: CPU-seitiger Spiegel der Impuls-Uniform-Arrays (je Bahn Ort,
 ## Farbe, Fortschritt) - ein Tween je Bahn schreibt nur seinen eigenen Eintrag.
 var _pit_impulse_pos := PackedVector2Array()
@@ -326,9 +323,6 @@ const PIT_BAG := 44
 const PIT_MAGAZIN_TAIL0 := 45
 ## Das Dauer-Loch der WURFGRUBE: ihr Boden liegt versenkt (DicePit.FLOOR_DROP).
 const PIT_SOCKET := 48
-## Die SITZE der Würfel in der AUSLAGE (je Bucht ein Loch, offen solange ihr Bild steht).
-const PIT_AUSLAGE_SEAT0 := 49
-const AUSLAGE_SEAT_PIT_COUNT := 6
 ## 55 ist frei (der Schacht des alten Auskunft-Displays).
 const MAGAZIN_PITS: Array[int] = [PIT_MAGAZIN, PIT_MAGAZIN_TAIL0, PIT_MAGAZIN_TAIL0 + 1,
 	PIT_MAGAZIN_TAIL0 + 2]
@@ -581,10 +575,6 @@ func _build_content() -> void:
 	treasure_window.name = "TreasureWindow"
 	treasure_window.visible = false
 	add_child(treasure_window)
-	luck_station_window = LuckStationView.new()
-	luck_station_window.name = "LuckStationWindow"
-	luck_station_window.visible = false
-	add_child(luck_station_window)
 
 	# Gruben-Fenster: bewusst früh gebaut - hinter allem, was später dazukommt.
 	# Position/Größe setzt scene_root über place_pit_window; bis dahin unsichtbar.
@@ -1190,31 +1180,6 @@ func place_treasure_window(rect: Rect2) -> void:
 	set_pit(PIT_TRAY, tray_pit_rect(), treasure_window.pit_radius())
 	_sync_reflection_windows()
 
-func place_luck_station(rect: Rect2) -> void:
-	luck_station_window.position = rect.position
-	luck_station_window.size = rect.size
-	luck_station_window.visible = rect.size.x > 0.0 and rect.size.y > 0.0
-	_station_quiet.clear()
-	_apply_deck_quiet()
-	_sync_reflection_windows()
-
-## Ein Teil der Glücks-Station in Display-Pixeln.
-func luck_part_px(key: String) -> Rect2:
-	var part := luck_station_window.part_rect(key)
-	part.position += luck_station_window.position
-	return part
-
-func luck_cell_px(face: int) -> Rect2:
-	var cell := luck_station_window.cell_rect(face)
-	cell.position += luck_station_window.position
-	return cell
-
-## Der Sitz des Glückswürfels in Display-Pixeln (leer = keine Station).
-func luck_seat_px() -> Vector2:
-	if luck_station_window == null or not luck_station_window.visible:
-		return Vector2(-1.0, -1.0)
-	return luck_station_window.position + luck_station_window.seat_px()
-
 ## Die PAKET-AUSWAHL als Fenster auf der Öffnungs-Fläche unter dem Vorrat: bei Karten
 ## mit Schirm (sein Bild trägt der Boden ihrer Vertiefung), bei Würfeln die Schiene. Den
 ## Schirm (backdrop) setzt scene_root.
@@ -1295,12 +1260,11 @@ func set_deck_quiet_rects(rects: Array[Rect2]) -> void:
 	_quiet_asked = rects.duplicate()
 	_apply_deck_quiet()
 
-## Die gemeldeten Felder, danach die der Stationen (die Glücks-Station hat keinen Schirm mehr).
+## Die gemeldeten Felder.
 func _apply_deck_quiet() -> void:
 	if _deck_material == null:
 		return
 	var rects: Array[Rect2] = _quiet_asked.duplicate()
-	rects.append_array(_station_quiet)
 	var packed: Array[Vector4] = []
 	for rect in rects.slice(0, MAX_QUIET):
 		packed.append(Vector4(rect.position.x, rect.position.y, rect.end.x, rect.end.y))
@@ -1326,8 +1290,7 @@ func deck_furniture(extra: Array = []) -> Array:
 	if hub != null and hub.size.x > 4.0:
 		raw.append(["HUB", Rect2(hub.position, hub.size), PcbDeckView.KIND_HUB])
 	for entry in [["WETTEN", side_bet_window], ["MARKT", secret_shop_window],
-			["CHIPS", treasure_window],
-			["GLÜCK", luck_station_window], ["ENERGIE", null]]:
+			["CHIPS", treasure_window], ["ENERGIE", null]]:
 		if entry[0] == "ENERGIE":
 			if energy_bank_rect.size.x > 4.0:
 				raw.append(["ENERGIE", energy_bank_rect])
@@ -1509,9 +1472,7 @@ const PERMANENT_PITS: Array[int] = [PIT_MAGAZIN, PIT_MAGAZIN_TAIL0, PIT_MAGAZIN_
 	PIT_SHOP_BAY_TAIL0, PIT_SHOP_BAY_TAIL0 + 1,
 	PIT_TRAY, 3, 4, 9,
 	PIT_SOCKET, PIT_ENERGY,
-	PIT_BET_HOLDER0, PIT_BET_HOLDER0 + 1, PIT_BET_HOLDER0 + 2,
-	PIT_AUSLAGE_SEAT0, PIT_AUSLAGE_SEAT0 + 1, PIT_AUSLAGE_SEAT0 + 2, PIT_AUSLAGE_SEAT0 + 3,
-	PIT_AUSLAGE_SEAT0 + 4, PIT_AUSLAGE_SEAT0 + 5]
+	PIT_BET_HOLDER0, PIT_BET_HOLDER0 + 1, PIT_BET_HOLDER0 + 2]
 
 func clear_lift_pits() -> void:
 	for slot in range(PIT_MAGAZIN + 1, MAX_PITS):
@@ -1586,7 +1547,7 @@ func _sync_reflection_windows() -> void:
 	# Die WERKSTATT ist KEIN Fenster mehr: ihr Streifen hat seit 2026-09-03 keinen
 	# Schirm-Hintergrund, ihre Teile liegen auf dem Filz (wie der Kombi-Cluster).
 	# Die REPARATUR-BUCHT teilt diese Grammatik und steht darum ebenfalls nicht hier.
-	# Chip-Tray und Glücks-Station sind Bauteile (ChipTrayDress, LuckStationBody), keine Fenster.
+	# Das Chip-Tray ist ein Bauteil (ChipTrayDress), kein Fenster.
 	if hub != null and hub.size.x > 0.0:
 		rects.append(Vector4(hub.position.x, hub.position.y,
 			hub.position.x + hub.size.x, hub.position.y + hub.size.y))
@@ -2624,9 +2585,6 @@ func link_main_bus() -> void:
 	if treasure_window != null and treasure_window.visible:
 		devices.append(Vector2(treasure_window.position.x + treasure_window.rail_x(),
 			treasure_window.position.y + treasure_window.size.y))
-	if luck_station_window != null and luck_station_window.visible:
-		devices.append(Vector2(luck_station_window.position.x + luck_station_window.size.x * 0.5,
-			luck_station_window.position.y + luck_station_window.size.y))
 	if energy_bank_rect.size.x > 0.0:
 		devices.append(Vector2(energy_bank_rect.get_center().x, energy_bank_rect.end.y))
 	if devices.size() < 2:

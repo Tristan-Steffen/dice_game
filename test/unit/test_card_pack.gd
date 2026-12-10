@@ -1,41 +1,42 @@
 extends GutTest
-## Die KARTEN-PAKETE des Ladens: Optionen je Sorte und Kartenzahl, Güte, Garantien, Preise.
+## Die KARTEN-PAKETE des Ladens: drei Optionen, eine Wahl, Güte, Garantien, Preise -
+## und das SEELEN-Paket (drei Seelen-Karten, die Güte hebt die Seltenheit).
+
+## Die Regal-Sorten (das Seelen-Paket würfelt DiceOffer).
+func _card_sorts() -> Array:
+	var out: Array = CardPack.SORTS.duplicate()
+	out.erase(CardPack.SORT_SOUL)
+	return out
 
 func _rng(seed_value: int) -> RandomNumberGenerator:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	return rng
 
-func test_option_count_follows_the_card_count() -> void:
-	for pack_size in CardPack.SIZES:
-		var card_pack := CardPack.make(CardPack.SORT_NUMBER, pack_size)
-		var cards := CardPack.roll_contents(card_pack, _rng(pack_size + 1))
-		assert_eq(cards.size(), [2, 3, 4, 5, 6][pack_size], "Größe %d" % pack_size)
+func test_every_card_pack_shows_three_options() -> void:
+	assert_eq(CardPack.OPTIONS, 3)
+	for pack_sort: String in _card_sorts():
+		for pack_quality in CardPack.qualities_of(pack_sort):
+			var card_pack := CardPack.make(pack_sort, pack_quality)
+			var cards := CardPack.roll_contents(card_pack, _rng(pack_quality + 1))
+			assert_eq(cards.size(), 3, "%s / %d" % [pack_sort, pack_quality])
 
-func test_card_packs_run_from_two_to_six() -> void:
-	assert_eq(CardPack.option_count(CardPack.SIZE_TINY), 2)
-	assert_eq(CardPack.option_count(CardPack.SIZE_HUGE), 6)
-	assert_eq(CardPack.make(CardPack.SORT_NUMBER, 9).size, CardPack.SIZE_HUGE, "geklemmt")
+func test_shop_packs_carry_a_known_quality() -> void:
 	for i in 60:
 		var pack := CardPack.roll_shop(_rng(i))
-		assert_true(CardPack.SIZES.has(pack.size))
-		assert_true(DicePack.QUALITIES.has(pack.quality))
-
-func test_quality_is_the_dice_pack_quality() -> void:
-	for pack_quality in DicePack.QUALITIES:
-		assert_eq(CardPack.quality_luck(pack_quality), DicePack.quality_luck(pack_quality))
+		assert_true(CardPack.qualities_of(pack.sort).has(pack.quality))
 
 func test_one_pack_sort_per_card_sort() -> void:
-	assert_eq(CardPack.SORTS.size(), Pack.SHELF_ORDER.size(), "je Kartensorte ein Paket")
+	assert_eq(_card_sorts().size(), Pack.SHELF_ORDER.size(), "je Kartensorte ein Paket")
 	assert_false(CardPack.SORTS.has("mixed"), "kein Misch-Paket mehr")
 	for i in 40:
-		assert_true(CardPack.SORTS.has(CardPack.roll_shop().sort))
+		assert_true(_card_sorts().has(CardPack.roll_shop().sort), "Seelen haben ihre eigene Bahn")
 
 ## Die vorderste Karte steht fest und ist IMMER Option 0 - auch nach einem neuen Wurf.
 func test_the_front_card_is_always_the_first_option() -> void:
-	for pack_sort: String in CardPack.SORTS:
+	for pack_sort: String in _card_sorts():
 		for seed_value in 20:
-			var card_pack := CardPack.make(pack_sort, CardPack.SIZE_NORMAL, DicePack.QUALITY_FINE)
+			var card_pack := CardPack.make(pack_sort, CardPack.QUALITY_FINE)
 			var shown := card_pack.front_card(_rng(seed_value))
 			assert_eq(card_pack.front_card(), shown, "einmal gewürfelt, dann fest")
 			var face := StampShapeView.face_of(shown)
@@ -47,45 +48,44 @@ func test_the_front_card_is_always_the_first_option() -> void:
 			assert_eq(Pack.shelf_of(shown), CardPackView.stair_shelf(pack_sort), "ihre Sorte")
 
 func test_the_front_card_survives_a_copy_of_the_pack() -> void:
-	var card_pack := CardPack.make(CardPack.SORT_RUNE, CardPack.SIZE_SMALL)
+	var card_pack := CardPack.make(CardPack.SORT_RUNE)
 	var shown := card_pack.front_card()
 	assert_eq((card_pack.duplicate() as CardPack).front_card(), shown, "der Kauf kopiert das Paket")
 
 func test_special_packs_hold_only_special_cards() -> void:
 	for seed_value in 40:
-		for card in CardPack.roll_contents(CardPack.make(CardPack.SORT_SPECIAL,
-				CardPack.SIZE_LARGE, DicePack.QUALITY_ROYAL), _rng(seed_value)):
+		for card in CardPack.roll_contents(CardPack.make(CardPack.SORT_SPECIAL), _rng(seed_value)):
 			assert_eq(Pack.shelf_of(card), Pack.SHELF_SPECIAL, "nur Sonderbestand")
-	assert_eq(CardPack.make(CardPack.SORT_SPECIAL, 0, DicePack.QUALITY_ROYAL).guaranteed_tier(),
-		-1, "Sonder-Karten kennen keine Größe, also keine Garantie")
+	assert_eq(CardPack.make(CardPack.SORT_SPECIAL, CardPack.QUALITY_ROYAL).quality,
+		CardPack.QUALITY_STANDARD, "das Sonder-Paket gibt es nur in Standard")
+	assert_eq(CardPack.make(CardPack.SORT_SPECIAL).guaranteed_tier(), -1,
+		"Sonder-Karten kennen keine Größe, also keine Garantie")
 
 func test_regular_sorts_hold_only_their_own_cards() -> void:
 	var expected := {CardPack.SORT_NUMBER: Pack.TYPE_NUMBER,
 		CardPack.SORT_MATERIAL: Pack.TYPE_MATERIAL, CardPack.SORT_RUNE: Pack.TYPE_DICE_MOD}
 	for pack_sort: String in expected:
 		for seed_value in 30:
-			var cards := CardPack.roll_contents(CardPack.make(pack_sort, CardPack.SIZE_LARGE),
-				_rng(seed_value))
-			for card in cards:
+			for card in CardPack.roll_contents(CardPack.make(pack_sort), _rng(seed_value)):
 				assert_eq(card.type, String(expected[pack_sort]), pack_sort)
 				assert_false(card.is_catalyst() or card.is_operator(), "keine Sonderware")
 
 func test_fine_and_royal_keep_their_guarantee_among_the_options() -> void:
 	for pack_sort: String in [CardPack.SORT_NUMBER, CardPack.SORT_MATERIAL]:
 		for seed_value in 60:
-			var fine := CardPack.roll_contents(CardPack.make(pack_sort, CardPack.SIZE_SMALL,
-				DicePack.QUALITY_FINE), _rng(seed_value))
-			var royal := CardPack.roll_contents(CardPack.make(pack_sort, CardPack.SIZE_SMALL,
-				DicePack.QUALITY_ROYAL), _rng(seed_value + 1000))
+			var fine := CardPack.roll_contents(CardPack.make(pack_sort, CardPack.QUALITY_FINE),
+				_rng(seed_value))
+			var royal := CardPack.roll_contents(CardPack.make(pack_sort, CardPack.QUALITY_ROYAL),
+				_rng(seed_value + 1000))
 			assert_true(_max_tier(fine) >= Pack.TIER_GROSS, "Edel: mindestens eine Große")
 			assert_true(_max_tier(royal) >= Pack.TIER_KOLOSSAL, "Royal: eine Kolossale")
 
 func test_quality_lifts_the_card_sizes() -> void:
 	var sums := [0, 0, 0]
-	for pack_quality in DicePack.QUALITIES:
-		for seed_value in 150:
-			for card in CardPack.roll_contents(CardPack.make(CardPack.SORT_NUMBER,
-					CardPack.SIZE_LARGE, pack_quality), _rng(seed_value)):
+	for pack_quality in CardPack.QUALITIES:
+		for seed_value in 200:
+			for card in CardPack.roll_contents(CardPack.make(CardPack.SORT_NUMBER, pack_quality),
+					_rng(seed_value)):
 				sums[pack_quality] += card.tier
 	assert_gt(sums[1], sums[0], "Edel größer als Standard")
 	assert_gt(sums[2], sums[1], "Royal größer als Edel")
@@ -96,85 +96,50 @@ func _max_tier(cards: Array[Pack]) -> int:
 		best = maxi(best, card.tier)
 	return best
 
-func test_no_duplicate_net_inside_one_pack() -> void:
+func test_no_duplicate_card_inside_one_pack() -> void:
 	for seed_value in 60:
 		var cards := CardPack.roll_contents(CardPack.make(CardPack.SORT_RUNE,
-			CardPack.SIZE_LARGE, DicePack.QUALITY_ROYAL), _rng(seed_value))
+			CardPack.QUALITY_ROYAL), _rng(seed_value))
 		var keys := {}
 		for card in cards:
 			keys[CardPack.content_key(card)] = true
 		assert_eq(keys.size(), cards.size(), "keine Dublette (Seed %d)" % seed_value)
 
-## Der Preis ist die Formel: Preis-Wahlen × Ladenwert einer Option × Auswahl-Prämie.
-## Sonder rechnet mit dem Regalpreis der Sonder-Karte.
-func test_price_follows_the_formula() -> void:
-	for pack_sort: String in CardPack.SORTS:
-		for pack_size in CardPack.SIZES:
-			for pack_quality in DicePack.QUALITIES:
-				var premium := CardPack.CHOICE_PREMIUM + CardPack.OPTION_PREMIUM_STEP \
-					* float(CardPack.option_count(pack_size) - 3)
-				var expected := float(CardPack.PRICE_PICKS[pack_size][pack_quality]) \
-					* _option_value(pack_sort, pack_quality) * premium
-				assert_almost_eq(float(CardPack.price_of(pack_sort, pack_size, pack_quality)),
-					expected, 1.0, "%s / %d / %d" % [pack_sort, pack_size, pack_quality])
-
-## Der Glückswürfel hat die Preise nicht bewegt (2026-11-21): Zahl für Zahl wie vorher -
-## Sorte, dann Kartenzahl 3er/4er/5er, dann Güte Standard/Edel/Royal.
-const FROZEN_PRICES := [9, 12, 17, 10, 13, 19, 17, 24, 34, 11, 15, 21, 12, 17, 24, 22, 30, 42,
-	13, 18, 25, 15, 20, 29, 26, 36, 51, 25, 30, 38, 28, 34, 43, 51, 61, 76]
-
-func test_prices_stay_frozen() -> void:
-	var i := 0
-	for pack_sort: String in CardPack.SORTS:
-		for pack_size in [CardPack.SIZE_SMALL, CardPack.SIZE_NORMAL, CardPack.SIZE_LARGE]:
-			for pack_quality in DicePack.QUALITIES:
-				assert_eq(CardPack.price_of(pack_sort, pack_size, pack_quality),
-					int(FROZEN_PRICES[i]), "%s / %d / %d" % [pack_sort, pack_size, pack_quality])
-				i += 1
-
-func test_more_cards_and_better_quality_cost_more() -> void:
-	for pack_sort: String in CardPack.SORTS:
-		for pack_quality in DicePack.QUALITIES:
-			for pack_size in range(1, CardPack.SIZES.size()):
-				assert_true(CardPack.price_of(pack_sort, pack_size - 1, pack_quality)
-					< CardPack.price_of(pack_sort, pack_size, pack_quality), "mehr Karten kosten mehr")
-		for pack_size in CardPack.SIZES:
-			assert_true(CardPack.price_of(pack_sort, pack_size, DicePack.QUALITY_STANDARD)
-				< CardPack.price_of(pack_sort, pack_size, DicePack.QUALITY_FINE))
-			assert_true(CardPack.price_of(pack_sort, pack_size, DicePack.QUALITY_FINE)
-				< CardPack.price_of(pack_sort, pack_size, DicePack.QUALITY_ROYAL))
-
-func _option_value(pack_sort: String, pack_quality: int) -> float:
-	var weights: Array = CardPack.QUALITY_TIER_WEIGHTS[pack_quality]
-	var tier_factor := 0.0
-	for i in weights.size():
-		tier_factor += float(weights[i]) * Pack.tier_price_factor(i)
-	if pack_sort == CardPack.SORT_SPECIAL:
-		return float(Pack.SPECIAL_PRICE) * float(CardPack.SPECIAL_QUALITY_FACTORS[pack_quality])
-	return Pack.type_price(String(CardPack.SORT_TYPES[pack_sort])) * tier_factor
+## Die Preise Zahl für Zahl: Sorte, dann Güte Standard/Edel/Royal (Sonder nur Standard).
+func test_prices_are_the_table() -> void:
+	var expected := {
+		CardPack.SORT_NUMBER: [9, 12, 17],
+		CardPack.SORT_MATERIAL: [11, 15, 21],
+		CardPack.SORT_RUNE: [13, 18, 25],
+		CardPack.SORT_SPECIAL: [25],
+		CardPack.SORT_SOUL: [27, 46, 76],
+	}
+	for pack_sort: String in expected:
+		var row: Array = expected[pack_sort]
+		assert_eq(CardPack.qualities_of(pack_sort).size(), row.size(), pack_sort)
+		for pack_quality in row.size():
+			assert_eq(CardPack.price_of(pack_sort, pack_quality), int(row[pack_quality]),
+				"%s / %d" % [pack_sort, pack_quality])
+			assert_eq(CardPack.make(pack_sort, pack_quality).price, int(row[pack_quality]))
 
 func test_names_and_info_never_tell_the_contents() -> void:
-	assert_eq(CardPack.make(CardPack.SORT_SPECIAL, CardPack.SIZE_LARGE).display_name,
-		"5er Sonder-Paket")
-	assert_eq(CardPack.make(CardPack.SORT_MATERIAL, CardPack.SIZE_NORMAL,
-		DicePack.QUALITY_FINE).display_name, "4er Material-Paket · Edel")
-	var info := CardPack.info_body(CardPack.make(CardPack.SORT_NUMBER, CardPack.SIZE_LARGE,
-		DicePack.QUALITY_ROYAL))
-	assert_string_contains(info, "5 Optionen")
-	assert_string_contains(info, CardPack.DIE_SAYS)
+	assert_eq(CardPack.make(CardPack.SORT_SPECIAL).display_name, CardPack.sort_name(CardPack.SORT_SPECIAL))
+	assert_eq(CardPack.make(CardPack.SORT_MATERIAL, CardPack.QUALITY_FINE).display_name,
+		"%s · Edel" % CardPack.sort_name(CardPack.SORT_MATERIAL))
+	var info := CardPack.info_body(CardPack.make(CardPack.SORT_NUMBER, CardPack.QUALITY_ROYAL))
+	assert_string_contains(info, CardPack.CHOICE_LINE)
 	assert_string_contains(info, "Kolossale")
-	assert_string_contains(info, "+12 Glück")
+	assert_false(info.contains("Glück"), "kein Glück mehr")
 
 func test_bargain_hunter_works_on_packs() -> void:
 	var ids: Array[String] = [Charm.BARGAIN_HUNTER]
 	assert_eq(CharmEffects.pack_price(20, "", ids), 14, "30 % weniger")
 
-## Die Debug-Lieferung würfelt bei hohem Glück: je Sorte die verlangte Zahl, und
-## deutlich mehr große Karten als bei Glück 0.
-func test_debug_cards_roll_at_the_given_luck() -> void:
+## Die Debug-Lieferung würfelt auf hoher Stufe deutlich mehr große Karten als auf Stufe 1.
+func test_debug_cards_roll_at_the_given_tier() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
-	var cards := GameRun.debug_cards(60, 35, rng)
+	var cards := GameRun.debug_cards(60, GameRun.TIER_MAX, rng)
 	assert_eq(cards.size(), 180)
 	var big := 0
 	for card in cards:
@@ -182,7 +147,80 @@ func test_debug_cards_roll_at_the_given_luck() -> void:
 			big += 1
 	rng.seed = 7
 	var low := 0
-	for card in GameRun.debug_cards(60, 0, rng):
+	for card in GameRun.debug_cards(60, 1, rng):
 		if card.tier > Pack.TIER_NORMAL:
 			low += 1
 	assert_gt(big, low)
+
+# --- Das SEELEN-PAKET ---------------------------------------------------------------
+
+func _souls(card_pack: CardPack, seed_value: int, owned: Array[String] = []) -> Array[Pack]:
+	return DiceOffer.roll_soul_cards(card_pack, owned, 0, _rng(seed_value))
+
+func test_a_soul_pack_holds_three_soul_cards_pick_one() -> void:
+	var card_pack := CardPack.make(CardPack.SORT_SOUL)
+	assert_true(card_pack.is_soul())
+	assert_null(card_pack.front_card(), "das Seelen-Paket zeigt keine Karte")
+	assert_true(CardPack.roll_contents(card_pack).is_empty(), "den Inhalt würfelt core/")
+	assert_string_contains(CardPack.info_body(card_pack), CardPack.CHOICE_LINE)
+	for seed_value in 60:
+		var cards := _souls(card_pack, seed_value)
+		assert_eq(cards.size(), 3)
+		var ids := {}
+		for card in cards:
+			assert_true(card.targets_die())
+			assert_false(Essence.by_id(card.essence_id).secret, "keine Schwarzmarkt-Seele im Laden")
+			ids[card.essence_id] = true
+		assert_eq(ids.size(), 3, "ohne Dublette")
+	var run := GameRun.new_run()
+	run.money = 200
+	var choice := run.purchase_card_pack(card_pack, card_pack.price)
+	assert_eq(choice.options.size(), 3)
+	assert_eq(choice.picks, 1)
+	assert_true(choice.is_souls())
+	var booked := run.confirm_pack_choice(choice, [2])
+	assert_eq((booked["cards"] as Array).size(), 1)
+	assert_true(run.owned_packs.has(choice.options[2]))
+
+func _rarity_sum(pack_quality: int) -> int:
+	var total := 0
+	for seed_value in 200:
+		for card in _souls(CardPack.make(CardPack.SORT_SOUL, pack_quality), seed_value):
+			total += card.essence_rarity()
+	return total
+
+func test_quality_lifts_the_rarity() -> void:
+	var standard := _rarity_sum(CardPack.QUALITY_STANDARD)
+	var fine := _rarity_sum(CardPack.QUALITY_FINE)
+	var royal := _rarity_sum(CardPack.QUALITY_ROYAL)
+	assert_gt(fine, standard, "Edel hebt")
+	assert_gt(royal, standard, "Royal hebt")
+
+func test_royal_guarantees_an_epic() -> void:
+	for seed_value in 100:
+		var best := -1
+		for card in _souls(CardPack.make(CardPack.SORT_SOUL, CardPack.QUALITY_ROYAL), seed_value):
+			best = maxi(best, card.essence_rarity())
+		assert_true(best >= int(Essence.Rarity.EPIC), "Seed %d" % seed_value)
+
+func test_the_back_room_pack_starts_at_rare_and_knows_secret_souls() -> void:
+	var card_pack := CardPack.secret_soul_pack()
+	assert_true(card_pack.secret)
+	assert_string_contains(card_pack.display_name, CardPack.SECRET_NAME)
+	var secret := false
+	for seed_value in 200:
+		for card in _souls(card_pack, seed_value):
+			assert_true(card.essence_rarity() >= int(Essence.Rarity.RARE), "ab selten")
+			secret = secret or Essence.by_id(card.essence_id).secret
+	assert_true(secret, "Schwarzmarkt-Seelen eingeschlossen")
+
+func test_the_soul_market_lifts_the_shop_souls() -> void:
+	var plain := 0
+	var lifted := 0
+	var card_pack := CardPack.make(CardPack.SORT_SOUL)
+	for seed_value in 150:
+		for card in DiceOffer.roll_soul_cards(card_pack, [], 0, _rng(seed_value)):
+			plain += card.essence_rarity()
+		for card in DiceOffer.roll_soul_cards(card_pack, [], 1, _rng(seed_value)):
+			lifted += card.essence_rarity()
+	assert_gt(lifted, plain)

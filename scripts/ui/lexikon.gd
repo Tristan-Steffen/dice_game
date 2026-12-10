@@ -45,7 +45,6 @@ const SERIE := "serie"
 const SCHWARZMARKT := "schwarzmarkt"
 const LADEN := "laden"
 const STECKPLATZ := "steckplatz"
-const GLUECK := "glueck"
 const RAMPENLICHT := "rampenlicht"
 const KARTE := "karte"
 const PAKET := "paket"
@@ -55,7 +54,7 @@ const OPTION := "option"
 const CONCEPT_IDS: Array[String] = [KRIT, MULT, BASISPUNKTE, ENERGIE, AUSLOESUNG,
 	RUNE, GRAVUR, MATERIAL, VEREDELUNG, POINTER, ESSENZ, CHARM, KOMBINATION,
 	QUOTA, UEBERLADUNG, FUMBLE, STRESSTEST, VERTRAG, NEBENWETTE, MAGAZIN,
-	PRESSE, PRAEGENETZ, SERIE, SCHWARZMARKT, LADEN, STECKPLATZ, GLUECK, RAMPENLICHT,
+	PRESSE, PRAEGENETZ, SERIE, SCHWARZMARKT, LADEN, STECKPLATZ, RAMPENLICHT,
 	KARTE, PAKET, OPTION]
 
 ## Oberflächenformen -> Eintrags-id, NUR für Formen abseits der Titel (Flexion,
@@ -120,10 +119,9 @@ const SUMMARIES := {
 	SCHWARZMARKT: "Unter der Theke: seltene Ware gegen ⚡.",
 	LADEN: "Die Theke am Tisch: oben das Regal gegen Geld, darunter der Schwarzmarkt gegen ⚡.",
 	STECKPLATZ: "Platz für ein Modul auf einem Kombinations-Chip.",
-	GLUECK: "Steigt je geschaffter Runde und hebt die Qualität im Laden.",
 	KARTE: "Eine Data-Card mit Stempel und Ladungen, die die Prägebank auf Würfel prägt.",
-	PAKET: "Versiegelte Ladenware: geöffnet zeigt es Optionen, du nimmst eine Zahl davon.",
-	OPTION: "Was ein geöffnetes Paket zeigt; die Wahlen sagen, wie viele du nimmst.",
+	PAKET: "Versiegelte Ladenware: geöffnet zeigt es drei Optionen, du nimmst eine.",
+	OPTION: "Was ein geöffnetes Paket zeigt: drei, und eine davon nimmst du.",
 	RAMPENLICHT: "Je Runde pulst eine Kombination golden; gewertet wächst sie dauerhaft um +1 Mult und +5 Basispunkte.",
 }
 
@@ -309,7 +307,7 @@ static func _build_concepts() -> void:
 		"Die letzte Runde jedes Akts (Runde 6, 12, ...). Statt der üblichen Verträge liegen nur Malus-Konditionen aus - die Wahl ist, WIE gekämpft wird, nicht wofür. Wer besteht, bekommt einen Würfel mit garantierter Essenz.",
 		CAT_BEGRIFFE)
 	_add(VERTRAG, "Vertrag",
-		"Jede Runde bietet das Haus drei Verträge: Standardvertrag, Risikovertrag, Knebelvertrag - je ein Stempel für den Boss-Würfel und eine Malusklausel derselben Stufe. Dazu kommen Bonusklauseln: der Standardvertrag trägt immer eine, manchmal zwei, der Risikovertrag manchmal eine, der Knebelvertrag keine - je stärker ein Bonus, desto seltener liegt er aus. Die meisten Klauseln gelten nur ihre Runde, Glücks-Klauseln drehen am Glück. Gelegentlich liegt der mittlere Vertrag als Werbegeschenk ohne Malus aus.",
+		"Jede Runde bietet das Haus drei Verträge: Standardvertrag, Risikovertrag, Knebelvertrag - je ein Stempel für den Boss-Würfel und eine Malusklausel derselben Stufe. Dazu kommen Bonusklauseln: der Standardvertrag trägt immer eine, manchmal zwei, der Risikovertrag manchmal eine, der Knebelvertrag keine - je stärker ein Bonus, desto seltener liegt er aus. Die meisten Klauseln gelten nur ihre Runde. Gelegentlich liegt der mittlere Vertrag als Werbegeschenk ohne Malus aus.",
 		CAT_BEGRIFFE)
 	_add(NEBENWETTE, "Nebenwette",
 		"Eine Wette neben dem Rundenziel: ein Einsatz auf eine Bedingung dieser Runde, ihre Zielwerte skalieren mit dem Blind. Manche Einsätze kosten nichts im Voraus und besteuern stattdessen jede Hand oder jeden Würfel - reicht das Geld nicht mehr, platzt die Wette.",
@@ -332,9 +330,6 @@ static func _build_concepts() -> void:
 	_add(LADEN, "Laden",
 		"Die Theke steht fest am Tisch. Oben das Regal gegen Geld: drei Charms und vier Pakete auf festen Bahnen - zwei Karten, Würfel, Module. Nach dem Kassieren öffnen die Rolltore, und sie schließen erst mit der Unterschrift des nächsten Deals. Nachschub füllt das Regal neu (ab $2, jedes Mal $1 mehr), Sperre hält das Sortiment für die nächste Runde, Fertig beginnt die Runde. Darunter liegt der Schwarzmarkt.",
 		CAT_BEGRIFFE)
-	_add(GLUECK, "Glück",
-		"Der Gradmesser des Laufs: jede geschaffte Runde bringt +1 Glück, Glücks-Klauseln in den Verträgen mehr oder weniger. Je 3 Glück steigt die Fortschrittsstufe - sie hebt die Seltenheit im Laden, die Wetten und die Würfel-Angebote. Dazu wächst der goldene Glückswürfel: bei Glück 1, 3, 6, 10 … bekommt eine zufällige Seite ein Auge mehr (höchstens 6), und sinkt das Glück, geht das zuletzt gewonnene wieder.",
-		CAT_BEGRIFFE)
 	_add(STECKPLATZ, "Steckplatz",
 		"Jeder Kombinations-Chip hat drei Steckplätze für Module - Punkte, Mult, zusätzliche Auslösungen und mehr. Flache Module gibt es im Laden, vervielfachende nur im Schwarzmarkt. Gesteckt wird nach dem Kauf, umgesteckt im Laden und vor der Unterschrift.",
 		CAT_BEGRIFFE)
@@ -342,10 +337,10 @@ static func _build_concepts() -> void:
 		"Eine einzelne Data-Card: sie trägt ein Prägenetz und liegt im Magazin, bis die Presse sie auf einen Würfel prägt. Karten gibt es als Zahlen-, Material- und Runen-Karte in drei Größen - Standard, Groß, Kolossal -, dazu Sonderposten, Operatoren und Katalysatoren. Der Laden verkauft sie in Paketen und auf dem Sonderposten-Platz einzeln; Schwarzmarkt, Automaten, Nebenwetten und Charms liefern auch einzelne.",
 		CAT_BEGRIFFE)
 	_add(PAKET, "Paket",
-		"Versiegelte Ware des Ladens: von außen sieht man Art, Sorte und Größe. Karten-Pakete (Zahlen, Material, Runen, Sonder) zeigen vorn EINE Karte - sie ist beim Öffnen sicher unter den Optionen, genau so, auch nach Neu mischen - und Würfel-Pakete (Kraft, Serien, Seelen, Material, Misch). Gekauft öffnet es sich und zeigt Optionen - Karten-Pakete 3, 4 oder 5, Modul-Pakete 3 bis 5. Wie viele du nehmen darfst, würfelt der Glückswürfel neben der Öffnungs-Fläche: seine Augen sind die Wahlen, höchstens so viele, wie Optionen liegen. Gewählte Karten gehen ins Magazin, gewählte Würfel sofort in den Vorrat; Ungewähltes verfällt. Nebenwetten zahlen manchmal ein Paket aus.",
+		"Versiegelte Ware des Ladens: von außen sieht man Art, Sorte und Güte. Karten-Pakete (Zahlen, Material, Runen, Sonder) zeigen vorn EINE Karte - sie ist beim Öffnen sicher unter den Optionen, genau so, auch nach Neu mischen -, dazu Würfel- und Modul-Pakete. Gekauft öffnet es sich und zeigt immer drei Optionen, eine davon nimmst du. Die Güte (Standard, Edel, Royal) macht den Inhalt besser. Gewählte Karten gehen ins Magazin, gewählte Würfel sofort in den Vorrat; Ungewähltes verfällt.",
 		CAT_BEGRIFFE)
 	_add(OPTION, "Option",
-		"Was ein geöffnetes Paket in der Wurfgrube zeigt. Erst fallen die Optionen hinein, dann rollt der Glückswürfel - seine Augen sind die Zahl der Wahlen, so viele darfst du nehmen, weniger auch. Neu mischen würfelt die Optionen einmal je Paket neu (1 Energie), die Zahl der Wahlen bleibt.",
+		"Was ein geöffnetes Paket zeigt: immer drei, und eine davon nimmst du. Neu mischen würfelt die Optionen eines Karten-Pakets einmal neu (1 Energie).",
 		CAT_BEGRIFFE)
 	_add(RAMPENLICHT, "Rampenlicht",
 		"Je Runde pulst eine Kombination golden. Wertest du sie, wächst sie dauerhaft um +1 Mult und +5 Basispunkte - einmal je Runde. Das Rampenlicht kommt vom gleichnamigen Charm oder aus einer Klausel; eine gedrosselte Kombination steht nie darin.",

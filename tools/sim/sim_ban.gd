@@ -1,11 +1,11 @@
 extends RefCounted
 ## Ablation: sperrt Dinge aus dem Lauf. Eine Sperre heißt "art:id" wie im Protokoll
 ## (charm:top_hat, soul:argon, module:relay, clause:quota_shock, card:number:t1,
-## card_pack:rune:q0, dice_pack:normal:q0, module_pack:grade0, secret:powerbank).
+## card_pack:rune:q0, soul_pack:soul:q0, module_pack:grade0, secret:powerbank).
 ## Gefiltert wird NACH dem Würfeln des Spiels; ersetzt wird nur, wo eine Sperre trifft -
 ## ein Lauf ohne Treffer zieht darum exakt dieselben Zufallszahlen wie ohne Sperre.
 
-const KINDS := ["charm", "soul", "module", "clause", "card", "card_pack", "dice_pack",
+const KINDS := ["charm", "soul", "module", "clause", "card", "card_pack", "soul_pack",
 	"module_pack", "secret"]
 ## So oft wird nachgewürfelt, bevor ein Platz leer bleibt bzw. die Option fällt.
 const RETRIES := 30
@@ -41,17 +41,16 @@ func is_banned(kind: String, id: String) -> bool:
 static func aliases(kind: String, id: String) -> Array:
 	var out := [kind + ":" + id]
 	match kind:
-		"boss_soul", "forced_die":
+		"boss_soul":
 			out.append("soul:" + id)
 		"secret":
 			var parts := id.split(":", true, 1)
 			if parts.size() == 2 and parts[0] == GameRun.KIND_CHARM:
 				out.append("charm:" + parts[1])
-			elif parts.size() == 2 and parts[0] == GameRun.KIND_DIE:
-				out.append("soul:" + parts[1])
 			elif parts.size() == 2 and parts[0] == GameRun.KIND_PART:
 				out.append("module:" + parts[1])
-			elif id != GameRun.KIND_PROJECTOR and id != GameRun.KIND_POWERBANK:
+			elif id != GameRun.KIND_PROJECTOR and id != GameRun.KIND_POWERBANK \
+					and not id.begins_with(GameRun.KIND_SOUL_PACK):
 				out.append("card:" + id)
 	return out
 
@@ -142,7 +141,7 @@ func filter_spread(sim, spread) -> void:
 func _charm_pool(run: GameRun, spread) -> Array[Charm]:
 	var pool: Array[Charm] = []
 	var owned := run.owned_charm_ids()
-	for charm in Charm.offerable(Charm.all(), run.owned_essence_ids()):
+	for charm in Charm.offerable(Charm.all(), run.pool_essence_ids()):
 		if owned.has(charm.id) or is_banned("charm", charm.id):
 			continue
 		var listed := false
@@ -179,18 +178,17 @@ func filter_choice(sim, choice: PackChoice) -> void:
 	choice.picks = mini(choice.picks, choice.options.size())
 
 func _option_banned(sim, option) -> bool:
-	if option is DieDefinition:
-		return is_banned("soul", sim._soul_id(option))
+	if option is Pack and (option as Pack).targets_die():
+		return is_banned("soul", (option as Pack).essence_id)
 	if option is Pack:
 		return is_banned("card", sim._card_id(option))
 	return false
 
 func _roll_option(run: GameRun, choice: PackChoice, old):
-	if old is DieDefinition:
-		var dice_pack := choice.pack as DicePack
-		return DiceOffer.roll_pack_die(dice_pack.sort, run.shop_tier(), run.charm_ids(),
-			run.owned_essence_ids(), run.shop_soul_rule(), run.pack_luck(dice_pack))
 	var card_pack := choice.pack as CardPack
+	if card_pack != null and card_pack.is_soul():
+		var souls := DiceOffer.roll_soul_cards(card_pack, run.owned_essence_ids())
+		return souls[0] if not souls.is_empty() else null
 	if card_pack == null:
 		return null
 	return CardPack._roll_card(card_pack.sort, (old as Pack).tier, null)

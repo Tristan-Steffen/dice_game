@@ -28,23 +28,23 @@ func test_the_bake_is_cached_per_glyph_only() -> void:
 		"genau eine Textur je Zeichen")
 	# Ein Vakuum-Würfel trug früher seine eigene schwarze Kopie je Kombination.
 	# Farblos gebacken kostet er nichts extra - das ist der ganze Sinn der Umstellung.
-	_display(_die([Rune.ECHO, Rune.LOT], Essence.VACUUM))
+	_display(_die([Rune.ECHO, Rune.HARVEST], Essence.VACUUM))
 	_display(_die([Rune.SHIELD], Essence.NEON))
 	assert_lte(RuneTextures.cache_size(), Rune.all_glyphs().size(),
 		"auch mit Essenzen und zwei Zeichen je Seite bleibt es bei einer je Zeichen")
 
 func test_the_same_glyph_hands_back_the_same_texture() -> void:
-	assert_same(RuneTextures.for_glyph(Rune.GLYPH_PERTHRO),
-		RuneTextures.for_glyph(Rune.GLYPH_PERTHRO), "gecacht, nicht neu gebacken")
-	assert_same(RuneTextures.for_rune(Rune.LOT),
-		RuneTextures.for_glyph(Rune.GLYPH_PERTHRO), "Rune und Zeichen teilen die Maske")
+	assert_same(RuneTextures.for_glyph(Rune.GLYPH_JERA),
+		RuneTextures.for_glyph(Rune.GLYPH_JERA), "gecacht, nicht neu gebacken")
+	assert_same(RuneTextures.for_rune(Rune.HARVEST),
+		RuneTextures.for_glyph(Rune.GLYPH_JERA), "Rune und Zeichen teilen die Maske")
 
 func test_an_unknown_glyph_bakes_nothing() -> void:
 	assert_null(RuneTextures.for_glyph(""))
 	assert_null(RuneTextures.for_glyph("kein_zeichen"))
 
 func test_the_mask_carries_all_four_channels() -> void:
-	var image := RuneTextures.for_glyph(Rune.GLYPH_PERTHRO).get_image()
+	var image := RuneTextures.for_glyph(Rune.GLYPH_JERA).get_image()
 	image.clear_mipmaps()
 	var arc_low := 1.0
 	var arc_high := 0.0
@@ -99,14 +99,14 @@ func test_an_unbroken_face_shows_nothing() -> void:
 	assert_false(_overlay(faces, 3).visible, "eine leere Seite trägt kein Zeichen")
 
 func test_the_seam_colour_reaches_the_shader_normalized() -> void:
-	var faces := _display(_die([Rune.LOT]))
+	var faces := _display(_die([Rune.HARVEST]))
 	var seam: Vector3 = _material(faces, 0).get_shader_parameter("seam_color")
 	assert_almost_eq(maxf(seam.x, maxf(seam.y, seam.z)), 1.0, 0.001,
 		"energy heißt in jedem Profil dasselbe")
-	assert_almost_eq(seam.y, 1.0, 0.01, "und es bleibt das Glück-Grün")
+	assert_almost_eq(seam.z, 1.0, 0.01, "und es bleibt das Ernte-Cyan")
 
 func test_the_vacuum_swallows_every_rune_and_nests_the_second() -> void:
-	var faces := _display(_die([Rune.ECHO, Rune.LOT], Essence.VACUUM))
+	var faces := _display(_die([Rune.ECHO, Rune.HARVEST], Essence.VACUUM))
 	assert_eq(_material(faces, 0).get_shader_parameter("motion"), Rune.MOTION_INTAKE,
 		"auf einem Vakuum-Würfel saugt auch das Nachglühen")
 	var second: MeshInstance3D = faces.rune_overlays_second.get(_axis_of(faces, 0))
@@ -127,7 +127,7 @@ func test_a_single_rune_builds_no_second_overlay() -> void:
 
 func test_the_flare_reaches_only_the_named_face() -> void:
 	var def := _die([Rune.ECHO])
-	def.set_rune(3, Rune.LOT)
+	def.set_rune(3, Rune.HARVEST)
 	var faces := _display(def)
 	faces.flare_runes(1.0, 0)
 	assert_almost_eq(float(_material(faces, 0).get_shader_parameter("flare")), 1.0, 0.001,
@@ -149,7 +149,7 @@ func test_the_digit_sits_in_front_of_every_rune_slot() -> void:
 	# Spieler-Entscheid 2026-10-24: überschneiden sich Zahl und Grundform, gewinnt
 	# die ZAHL. Sie schreibt Tiefe (ALPHA_CUT_OPAQUE_PREPASS), also deckt sie mitsamt
 	# ihrem dunklen Saum, was hinter ihr liegt - auch eine dreistellige.
-	var def := _die([Rune.ECHO, Rune.LOT], Essence.VACUUM)
+	var def := _die([Rune.ECHO, Rune.HARVEST], Essence.VACUUM)
 	def.faces[0] = 800
 	var faces := _display(def)
 	var axis := _axis_of(faces, 0)
@@ -201,7 +201,7 @@ func _material(faces: DieFaceDisplay, face_index: int) -> ShaderMaterial:
 # --- Das 2D-Netz: still, außer auf der Grubenkarte ----------------------------------
 
 func test_the_net_draws_one_glyph_per_rune_and_knows_its_face() -> void:
-	var def := _die([Rune.ECHO, Rune.LOT], Essence.VACUUM)
+	var def := _die([Rune.ECHO, Rune.HARVEST], Essence.VACUUM)
 	def.set_rune(4, Rune.HARVEST)
 	var cracks := DieNetView.rune_glyphs(def, 40.0)
 	assert_eq(cracks.size(), 3, "zwei Zeichen auf Seite 1, eines auf Seite 5")
@@ -211,7 +211,7 @@ func test_the_net_draws_one_glyph_per_rune_and_knows_its_face() -> void:
 	assert_true(faces.has(0) and faces.has(4), "jede Rune kennt ihre Zelle")
 
 func test_the_net_carries_one_full_stroke() -> void:
-	var cracks := DieNetView.rune_glyphs(_die([Rune.LOT]), 40.0)
+	var cracks := DieNetView.rune_glyphs(_die([Rune.HARVEST]), 40.0)
 	var crack := cracks[0] as DieNetView.RuneGlyph
 	assert_eq(crack.weights.size(), crack.lines.size(), "je Linie ein Gewicht")
 	assert_almost_eq(crack.weights[0], 1.0, 0.001, "eine Grundform ist EIN Strich")

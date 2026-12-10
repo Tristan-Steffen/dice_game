@@ -10,6 +10,12 @@ const FIZZLE_DOPED := "doped"        # Veredelung auf einer schon veredelten Sei
 const FIZZLE_POINTER := "pointer"    # Pfeil ohne Nachbarseite
 const FIZZLE_OPERATOR := "operator"  # Operator, den ein Stempel nicht tragen kann (Blaupause)
 
+## Gibt dem Würfel die Seele einer Seelen-Karte; liefert die alte ("" = keine), sie ist verloren.
+static func apply_essence(die: DieDefinition, essence_id: String) -> String:
+	if die == null:
+		return ""
+	return die.set_essence(essence_id)
+
 ## Legt stamp mit Zelle cell auf Seite face, um turns gedreht, und schreibt die Wirkung in
 ## die. terms: {extra_rune_slots: int, pointer_add: bool}. Ungültige Lage = nichts gebucht.
 ## Liefert {valid, faces (je Zelle), targets (je Zelle die Fremdseite, -1 = keine), fizzled,

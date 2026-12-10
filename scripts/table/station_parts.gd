@@ -1,5 +1,5 @@
 class_name StationParts
-## Bausteine der Platinen-Stationen (Energie, Glück, Chips): Stahl mit festem Schlüssellicht
+## Bausteine der Platinen-Stationen (Energie, Chips): Stahl mit festem Schlüssellicht
 ## (ChipFrameView), Eigenlicht unbeleuchtet unter der Bloom-Schwelle, viele Quader als EIN
 ## MultiMesh und flache Schrift in der Disketten-Schrift. Der Tisch beleuchtet nichts.
 

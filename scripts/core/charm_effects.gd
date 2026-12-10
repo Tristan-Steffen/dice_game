@@ -946,7 +946,7 @@ static func forces_refinement(charm_ids: Array[String]) -> bool:
 ## Zwinge: Chance, dass eine gepresste Datenzelle die Pressung ÜBERSTEHT - sie
 ## wirft ihre volle Beute ab und bleibt trotzdem im Regal. Je Vorkommen 25 %,
 ## gedeckelt wie das Kleingedruckte: eine Zelle, die nie ausbrennt, wäre kein
-## Glück mehr, sondern ein zweites Testmodus-Häkchen.
+## Zufall mehr, sondern ein zweites Testmodus-Häkchen.
 const CLAMP_SURVIVE_CHANCE := 0.25
 const CLAMP_SURVIVE_CAP := 0.75
 

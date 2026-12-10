@@ -101,7 +101,7 @@ func test_the_factory_finish_lands_in_the_score():
 func test_luminous_paint_counts_every_rune_of_the_scored_dice():
 	var ids := _ids([Charm.LUMINOUS_PAINT])
 	var ctx := {DiceScoring.CTX_RUNES: {
-		0: _ids([Rune.ECHO, Rune.LOT]),
+		0: _ids([Rune.ECHO, Rune.SHIELD]),
 		1: _ids([Rune.HARVEST]),
 		2: _ids([Rune.SHIELD]),
 	}}

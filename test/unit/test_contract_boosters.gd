@@ -21,9 +21,9 @@ func _bet(id: String) -> SideBet:
 			return SideBet._from_template(t)
 	return null
 
-const NEW_IDS := [DealClause.LUCKY_DAY, DealClause.CONNOISSEUR_EYE,
-	DealClause.SOUL_MARKET, DealClause.FREE_FLIP, DealClause.BUYBACK, DealClause.MATH_WEEK,
-	DealClause.REGULAR_CUSTOMER, DealClause.SPECIAL_DELIVERY, DealClause.BACK_ROOM_CONTACT,
+const NEW_IDS := [DealClause.CONNOISSEUR_EYE,
+	DealClause.SOUL_MARKET, DealClause.FREE_FLIP, DealClause.BUYBACK,
+	DealClause.REGULAR_CUSTOMER, DealClause.BACK_ROOM_CONTACT,
 	DealClause.REINSURANCE, DealClause.BIG_STORAGE, DealClause.EMPTY_SHELVES,
 	DealClause.SHELF_WARMER, DealClause.SOULLESS, DealClause.FLIP_SURCHARGE]
 
@@ -35,10 +35,7 @@ func test_every_new_clause_is_in_the_catalogue():
 ## Jede neue Bonus-Klausel mit Zahl hat ihre ausgeschriebene Winkeladvokat-Fassung.
 func test_shyster_texts_are_written_out():
 	var expected := {
-		DealClause.LUCKY_DAY: "Glück +6 diese Runde.",
 		DealClause.CONNOISSEUR_EYE: "Laden: 2 legendäre Charms.",
-		DealClause.MATH_WEEK: "Glück +12 diese Runde.",
-		DealClause.SPECIAL_DELIVERY: "Glück +20 diese Runde.",
 		DealClause.FREE_FLIP: "Nachschub 6× gratis.",
 		DealClause.REGULAR_CUSTOMER: "Laden −28 % bis zum Boss.",
 		DealClause.BACK_ROOM_CONTACT: "Schwarzmarkt: −2 ⚡ je Ware.",
@@ -50,26 +47,6 @@ func test_shyster_texts_are_written_out():
 
 # --- Laden ----------------------------------------------------------------------
 
-## Glück auf Zeit: mit der Unterschrift dazu, beim nächsten Rundenstart wieder fort.
-func test_temporary_luck_is_lent_for_one_round():
-	for pair in [[DealClause.LUCKY_DAY, 3], [DealClause.MATH_WEEK, 6], [DealClause.SPECIAL_DELIVERY, 10]]:
-		run = GameRun.new_run()
-		run.luck = 2
-		_sign([pair[0]])
-		assert_eq(run.luck, 2 + int(pair[1]), "%s leiht Glück" % pair[0])
-		assert_eq(run.progress_tier(), 1 + (2 + int(pair[1])) / GameRun.LUCK_PER_TIER,
-			"es wirkt wie echtes Glück")
-		run.advance_round()
-		assert_eq(run.luck, 3, "zurückgegeben, nur die +1 der geschafften Runde bleibt")
-
-func test_temporary_luck_doubles_under_the_shyster():
-	_shyster()
-	run.luck = 0
-	_sign([DealClause.SPECIAL_DELIVERY])
-	assert_eq(run.luck, 20)
-	run.advance_round()
-	assert_eq(run.luck, 1)
-
 func test_connoisseur_eye_guarantees_legendaries():
 	assert_eq(run.shop_guaranteed_legendaries(), 0)
 	_sign([DealClause.CONNOISSEUR_EYE])
@@ -77,18 +54,6 @@ func test_connoisseur_eye_guarantees_legendaries():
 	assert_eq(DealClause.find(DealClause.CONNOISSEUR_EYE).tier, DealClause.Tier.THREE)
 	_shyster()
 	assert_eq(run.shop_guaranteed_legendaries(), 2)
-
-func test_soul_market_always_sells_a_soul():
-	_sign([DealClause.SOUL_MARKET])
-	var rule := run.shop_soul_rule()
-	assert_eq(float(rule["chance"]), 1.0)
-	for offer in DiceOffer.roll_offers(6, [], [], 1, rule):
-		assert_ne(offer.dice[0].essence_id, "", "jeder Laden-Würfel trägt eine Seele")
-
-func test_soulless_sells_no_soul():
-	_sign([DealClause.SOULLESS])
-	for offer in DiceOffer.roll_offers(6, [], [], 1, run.shop_soul_rule()):
-		assert_eq(offer.dice[0].essence_id, "", "kein Laden-Würfel trägt eine Seele")
 
 func test_flip_fee_clauses():
 	assert_eq(run.shop_flip_fee_factor(), 1.0)

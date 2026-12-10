@@ -52,7 +52,8 @@ func test_offerable_hides_charms_whose_soul_is_missing():
 	var without := Charm.offerable(Charm.all(), none)
 	for charm in without:
 		assert_eq(Charm.essence_requirement(charm.id), "", "%s liegt ohne Seele aus" % charm.id)
-	assert_eq(without.size(), Charm.all().size() - Charm.ESSENCE_REQUIREMENT.size())
+	assert_eq(without.size(), Charm.all().size() - Charm.ESSENCE_REQUIREMENT.size()
+		- Charm.NOT_OFFERED.size())
 
 func test_offerable_lets_the_owned_soul_through():
 	var owned := _ids([Essence.OZONE])
@@ -67,7 +68,8 @@ func test_offerable_lets_the_owned_soul_through():
 func test_the_shop_pool_follows_the_pool_of_dice():
 	var run := GameRun.new_run()
 	assert_eq(Charm.offerable(Charm.all(), run.owned_essence_ids()).size(),
-		Charm.all().size() - Charm.ESSENCE_REQUIREMENT.size(), "seelenloser Start")
+		Charm.all().size() - Charm.ESSENCE_REQUIREMENT.size() - Charm.NOT_OFFERED.size(),
+		"seelenloser Start (ohne die Charms ohne Ziel)")
 	run.owned_pool[0].essence_id = Essence.OZONE
 	var pool := Charm.offerable(Charm.all(), run.owned_essence_ids())
 	var ids: Array[String] = []

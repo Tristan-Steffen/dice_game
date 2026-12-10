@@ -162,16 +162,17 @@ func test_finish_with_a_stage_pays_blind_dice_and_energy() -> void:
 	assert_eq(result["energy"], 1, "je Stufe eine Energie")
 	assert_eq(run.energy, 1)
 
-func test_a_passed_boss_round_stashes_the_boss_die() -> void:
+func test_a_passed_boss_round_pays_a_soul_card() -> void:
 	run.round_number = GameRun.GOAL_BLOCK
 	assert_true(run.is_boss_round())
 	engine.begin_round()
 	engine.hand_total = run.cumulative_threshold(1)
 	var result := engine.finish_round()
 	assert_true(result["won"])
-	assert_eq(result["reward_dice"].size(), 1)
-	assert_eq(run.pending_dice.size(), 1, "der Boss-Würfel wartet im Ausgabefach")
-	assert_eq(run.pending_dice[0].style_id, "boss")
+	var card: Pack = result["soul_card"]
+	assert_not_null(card, "die Boss-Runde zahlt eine Seelen-Karte")
+	assert_true(card.targets_die())
+	assert_true(run.owned_packs.has(card))
 
 func test_finish_does_not_advance_the_round() -> void:
 	engine.begin_round()

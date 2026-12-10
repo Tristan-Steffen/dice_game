@@ -5,13 +5,13 @@ extends GutTest
 var shop: ShopController
 var run: GameRun
 
-static func _luck_of(tier: int) -> int:
-	return (tier - 1) * GameRun.LUCK_PER_TIER
+static func _round_of(tier: int) -> int:
+	return 1 + (tier - 1) * GameRun.ROUNDS_PER_TIER
 
 func before_each() -> void:
 	run = GameRun.new_run()
 	run.money = 100
-	run.luck = _luck_of(7)
+	run.round_number = _round_of(7)
 	shop = ShopController.new()
 	add_child_autofree(shop)
 	shop.size = SecretShopView.UNITS * 37.5
@@ -44,12 +44,12 @@ func _force_charm_options(charms: Array) -> void:
 	shop.spread.charm_bought = bought
 	shop._show()
 
-## Karten, Karten, Würfel, Module - die festen Bahnen.
+## Karten, Karten, Seelen, Module - die festen Bahnen.
 func _mixed() -> Array:
-	return [CardPack.make(CardPack.SORT_NUMBER, CardPack.SIZE_SMALL),
-		CardPack.make(CardPack.SORT_MATERIAL, CardPack.SIZE_SMALL),
-		DicePack.make(DicePack.SORT_SOUL, 3),
-		ModulePack.make(CardPack.SIZE_SMALL, ModulePack.GRADE_COMMON)]
+	return [CardPack.make(CardPack.SORT_NUMBER),
+		CardPack.make(CardPack.SORT_MATERIAL),
+		CardPack.make(CardPack.SORT_SOUL),
+		ModulePack.make(ModulePack.GRADE_COMMON)]
 
 func _sign(ids: Array) -> void:
 	var typed: Array[String] = []
@@ -62,7 +62,7 @@ func _sign(ids: Array) -> void:
 
 func test_the_shelf_carries_three_charms_and_four_lanes() -> void:
 	for tier in [1, 7, GameRun.TIER_MAX]:
-		run.luck = _luck_of(tier)
+		run.round_number = _round_of(tier)
 		shop.open()
 		assert_eq(shop.charm_options.size(), 3, "Stufe %d: drei Charms" % tier)
 		assert_eq(shop.packs.size(), GameRun.SHOP_PACK_PLACES, "Stufe %d: vier Pakete" % tier)
@@ -95,7 +95,7 @@ func test_an_all_owned_pool_falls_back_instead_of_leaving_slots_empty() -> void:
 		seen[option.id] = true
 
 func test_tier_six_spread_contains_a_non_common_charm() -> void:
-	run.luck = _luck_of(6)
+	run.round_number = _round_of(6)
 	shop.open()
 	var has_premium := false
 	for charm in shop.charm_options:
@@ -115,7 +115,7 @@ func test_buying_a_card_pack_opens_it() -> void:
 	assert_eq(seats, [0], "der Kauf meldet SEINEN Platz")
 	var choice := run.current_pack_choice()
 	assert_not_null(choice, "gekauft ist geöffnet")
-	assert_eq(choice.option_count(), CardPack.option_count(pack.size))
+	assert_eq(choice.option_count(), PackChoice.OPTIONS)
 
 func test_every_lane_buys_through_the_one_path() -> void:
 	run.money = 500
@@ -124,7 +124,7 @@ func test_every_lane_buys_through_the_one_path() -> void:
 	shop.shop_pack_purchased.connect(func(seat: int) -> void: seats.append(seat))
 	for seat in 4:
 		shop.buy_pack(seat)
-	assert_eq(run.pending_pack_choices.size(), 3, "zwei Karten- und ein Würfel-Paket")
+	assert_eq(run.pending_pack_choices.size(), 3, "zwei Karten- und ein Seelen-Paket")
 	assert_false(run.pending_parts.is_empty(), "das Modul-Paket legt seine Module hin")
 	assert_eq(seats, [0, 1, 2, 3], "EIN Signal für jede Art")
 
@@ -158,12 +158,10 @@ func test_closed_gates_sell_nothing() -> void:
 	assert_true(shop.pack_buttons[0].disabled)
 	assert_true(shop.charm_buttons[0].disabled)
 
-func test_con_artist_cuff_discounts_the_dice_pack_price() -> void:
-	run.owned_charms.append(Charm.con_artist_cuff())
+func test_the_soul_pack_is_priced_like_a_card_pack() -> void:
 	_force_packs(_mixed())
-	var dice_pack: DicePack = shop.packs[2]
-	assert_eq(shop.pack_prices[2], run.shop_price(CharmEffects.die_price(dice_pack.price, run.charm_ids())),
-		"die Würfel-Rabatte greifen am Würfel-Paket")
+	assert_true((shop.packs[2] as CardPack).is_soul(), "die dritte Bahn trägt Seelen")
+	assert_eq(shop.pack_prices[2], ShopStock.card_pack_price(run, shop.packs[2]))
 
 func test_bargain_hunter_discounts_every_card_pack() -> void:
 	run.owned_charms.append(Charm.bargain_hunter())
@@ -407,13 +405,9 @@ func test_the_price_line_is_a_pure_function() -> void:
 	assert_eq(ShopController.price_tint(5, 5), CasinoStyle.MONEY)
 
 func test_sign_words_name_each_kind() -> void:
-	var dice := DicePack.new()
-	dice.sort = DicePack.SORT_MATERIAL
-	dice.size = 4
-	dice.quality = DicePack.QUALITY_ROYAL
-	var words := ShopController.sign_words(dice)
-	assert_eq(words["word"], "MATERIAL")
-	assert_eq(words["line"], "4er Würfel-Paket")
+	var words := ShopController.sign_words(CardPack.make(CardPack.SORT_SOUL, CardPack.QUALITY_ROYAL))
+	assert_eq(words["word"], ShopController._sort_word(CardPack.sort_name(CardPack.SORT_SOUL)))
+	assert_eq(words["line"], "Karten-Paket")
 	assert_eq(words["grade"], "ROYAL")
 
 # --- Verträge im Laden ------------------------------------------------------------

@@ -4,16 +4,13 @@ class_name RuneEffects
 ## Seite oben liegt; Glieder (fremde Seiten) feuern sie NICHT (siehe DiceScoring).
 ##
 ## Materialien sagen, WAS eine Seite beim Werten zahlt; Runen sagen, WIE der Würfel
-## sich über die Zeit verhält: Echo öfter, Schild länger, Ernte für den Lauf, Los
-## für den Fortschritt. Der Schild wohnt in MaterialEffects.loss_shield.
+## sich über die Zeit verhält: Echo öfter, Schild länger, Ernte für den Lauf.
+## Der Schild wohnt in MaterialEffects.loss_shield.
 
 ## Ernte schreibt diesen Anteil der Augen in die genommene Kombination.
 const HARVEST_PERCENT := 20
 
-## Los: Glück je Auslösung (höchstens einmal je Runde und Seite, gebucht in GameRun).
-const LOT_LUCK := 1
-
-## Stichel: JEDE Rune wirkt doppelt - Echo, Schild, Ernte und Los.
+## Stichel: JEDE Rune wirkt doppelt - Echo, Schild und Ernte.
 static func burin_factor(charm_ids: Array[String]) -> int:
 	return 2 if charm_ids.has(Charm.BURIN) else 1
 
@@ -30,10 +27,6 @@ static func harvest_points(rune_ids: Array[String], eyes: int, charm_ids: Array[
 		return 0
 	var once := maxi(1, ceili(float(maxi(0, eyes)) * HARVEST_PERCENT * burin_factor(charm_ids) / 100.0))
 	return once * count
-
-## Glück, das eine gewertete Seite abgibt (Los); die Runden-Sperre hält GameRun.
-static func luck_for_take(rune_ids: Array[String], charm_ids: Array[String] = []) -> int:
-	return rune_ids.count(Rune.LOT) * LOT_LUCK * burin_factor(charm_ids)
 
 ## Runen eines Slots aus dem ctx-Dictionary ([] = keine).
 static func runes_at(runes: Dictionary, slot: int) -> Array[String]:

@@ -61,11 +61,6 @@ func test_new_clauses_carry_their_tiers_and_tags() -> void:
 	assert_eq(DealClause.find(DealClause.BAD_STREAK).tier, DealClause.Tier.TWO)
 	assert_eq(DealClause.find(DealClause.BAD_STREAK).kind, DealClause.Kind.MALUS)
 	assert_eq(DealClause.find(DealClause.PENALTY_FEE).tier, DealClause.Tier.BOSS)
-	assert_eq(DealClause.find(DealClause.UNLUCKY_NUMBER).kind, DealClause.Kind.MALUS)
-	for clause_id in [DealClause.LUCKY_PENNY, DealClause.LUCKY_STREAK, DealClause.LUCKY_CHILD,
-			DealClause.UNLUCKY_NUMBER, DealClause.UNLUCKY_PACT]:
-		assert_true(DealClause.tags_of(clause_id).has(DealClause.TAG_LUCK), clause_id)
-		assert_eq(DealClause.find(clause_id).scope, DealClause.Scope.INSTANT, clause_id)
 
 # --- Charms ------------------------------------------------------------------------
 

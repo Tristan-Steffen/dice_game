@@ -36,7 +36,7 @@ const CHARM_PAD_ROOM := 1.02
 const BOX_ROOM := 0.22
 
 const KEYS := ["key_restock", "key_lock", "key_done"]
-const LANE_WORDS := {GameRun.LANE_CARDS: "KARTEN", GameRun.LANE_DICE: "WÜRFEL", GameRun.LANE_MODULES: "MODULE"}
+const LANE_WORDS := {GameRun.LANE_CARDS: "KARTEN", GameRun.LANE_SOULS: "SEELEN", GameRun.LANE_MODULES: "MODULE"}
 const NEON_TEXT := Color(1.35, 1.35, 1.3)
 const SOUL_MIN_LUMINANCE := 0.45
 const SOUL_LIFT := 0.6
@@ -354,26 +354,18 @@ func charm_tag_text(index: int) -> String:
 func charm_tag_muted(index: int) -> bool:
 	return index < 0 or index >= charm_buttons.size() or charm_buttons[index].disabled
 
-## Sorte groß, Größe und Art klein, dazu die Güte. Rein und prüfbar.
+## Sorte groß, Art klein, dazu die Güte. Rein und prüfbar.
 static func sign_words(pack: Resource) -> Dictionary:
 	if pack is CardPack:
 		var card_pack := pack as CardPack
 		return {"word": _sort_word(CardPack.sort_name(card_pack.sort)),
-			"line": "%der Karten-Paket" % CardPack.option_count(card_pack.size),
+			"line": "Karten-Paket",
 			"grade": CardPackView.SASH_NAMES[card_pack.quality],
 			"grade_color": CardPackView.QUALITY_TINTS[card_pack.quality],
-			"grade_wide": card_pack.quality >= DicePack.QUALITY_ROYAL}
-	if pack is DicePack:
-		var dice_pack := pack as DicePack
-		var word := "WÜRFEL" if dice_pack.sort == DicePack.SORT_NORMAL \
-			else _sort_word(DicePack.sort_name(dice_pack.sort))
-		return {"word": word, "line": "%der Würfel-Paket" % dice_pack.size,
-			"grade": CardPackView.SASH_NAMES[dice_pack.quality],
-			"grade_color": CardPackView.QUALITY_TINTS[dice_pack.quality],
-			"grade_wide": dice_pack.quality >= DicePack.QUALITY_ROYAL}
+			"grade_wide": card_pack.quality >= CardPack.QUALITY_ROYAL}
 	if pack is ModulePack:
 		var module_pack := pack as ModulePack
-		return {"word": "MODULE", "line": "%der Modul-Paket" % ModulePack.option_count(module_pack.size),
+		return {"word": "MODULE", "line": "Modul-Paket",
 			"grade": CardPackView.GRADE_SASH_NAMES[module_pack.grade],
 			"grade_color": ModulePack.grade_tint(module_pack.grade),
 			"grade_wide": module_pack.grade >= 3}
@@ -394,13 +386,9 @@ func pack_info(seat: int) -> Dictionary:
 	var words := sign_words(pack)
 	var body := ""
 	if pack is CardPack:
-		body = "%d Karten zur Wahl · der Glückswürfel sagt, wie viele du nimmst." \
-			% CardPack.option_count((pack as CardPack).size)
-	elif pack is DicePack:
-		body = "%d Würfel · jeder ersetzt einen Würfel deines Vorrats." % (pack as DicePack).size
+		body = CardPack.info_body(pack as CardPack)
 	elif pack is ModulePack:
-		body = "%d Module zur Wahl · der Glückswürfel sagt, wie viele du einbaust." \
-			% ModulePack.option_count((pack as ModulePack).size)
+		body = ModulePack.CHOICE_LINE
 	elif pack is Pack:
 		body = (pack as Pack).description
 	var grade := String(words.get("grade", ""))
@@ -540,8 +528,6 @@ func buy_pack(seat: int) -> void:
 		var bought := false
 		if pack is CardPack:
 			bought = run.purchase_card_pack(pack as CardPack, price) != null
-		elif pack is DicePack:
-			bought = run.purchase_dice_pack(pack as DicePack, price) != null
 		elif pack is ModulePack:
 			bought = not run.purchase_module_pack(pack as ModulePack, price).is_empty()
 		if not bought:
@@ -578,8 +564,6 @@ func buy_charm(index: int) -> void:
 static func ware_tint(item: Object) -> Color:
 	if item is ModulePack:
 		return ModulePack.TINT
-	if item is DicePack:
-		return PackDrawerView.dice_pack_tint((item as DicePack).sort)
 	if item is CardPack:
 		return PackDrawerView.card_pack_tint((item as CardPack).sort)
 	if item is Pack:

@@ -43,9 +43,6 @@ func play(p_seed: int, p_bot, max_rounds: int, banned: Array) -> Dictionary:
 	var reached := 0
 	while error_reason == "":
 		step = "round %d start" % run.round_number
-		if not run.pending_dice.is_empty():
-			_fail("pending_dice nicht leer vor der Runde")
-			break
 		engine.begin_round()
 		if not _sign_deal() or not _check():
 			break
@@ -130,14 +127,7 @@ func _sign_deal() -> bool:
 		_log_card(card, false)
 	var index: int = bot.pick_deal(self, state)
 	var card: Dictionary = state["cards"][index]
-	var placements: Array = (card["stamp"] as Dictionary).get("placements", [])
-	var signed := false
-	if placements.is_empty():
-		signed = engine.sign_deal(index)
-	else:
-		var p: Dictionary = bot.place_stamp(self, index, placements)
-		signed = engine.sign_deal(index, int(p["face"]), int(p["cell"]), int(p["turns"]))
-	if not signed:
+	if not engine.sign_deal(index):
 		_fail("Deal %d nicht unterschrieben" % index)
 		return false
 	_log_card(card, true)
@@ -326,7 +316,7 @@ func _add_share(source: String, base: float, mult: float) -> void:
 
 func _between_rounds() -> bool:
 	step = "round %d shop" % run.round_number
-	if not _resolve_forced() or not _shop() or not _check():
+	if not _shop() or not _check():
 		return false
 	step = "round %d secret" % run.round_number
 	if not _secret_shop() or not _check():
@@ -335,23 +325,7 @@ func _between_rounds() -> bool:
 	if not _workshop() or not _check():
 		return false
 	_discard_pack_parts()
-	return _resolve_forced() and _check()
-
-## Der ZWANG: jeder wartende Würfel braucht SOFORT einen Sitz.
-func _resolve_forced() -> bool:
-	var guard := 0
-	while not run.pending_dice.is_empty():
-		guard += 1
-		if guard > 50:
-			_fail("Zwang löst sich nicht")
-			return false
-		var die := run.pending_dice[0]
-		var seat: int = bot.resolve_forced_die(self, 0)
-		if not run.exchange_pending_die(0, seat):
-			_fail("Tausch auf Sitz %d verweigert" % seat)
-			return false
-		_take("forced_die", _soul_id(die))
-	return true
+	return _check()
 
 func _soul_id(die: DieDefinition) -> String:
 	return die.essence_id if die.essence_id != "" else "none"
@@ -405,10 +379,8 @@ func _buy_pack(spread, index: int) -> bool:
 	_take(_pack_kind(pack), _pack_id(pack))
 	if pack is Pack:
 		run.purchase_pack(pack as Pack, price)
-	elif pack is CardPack or pack is DicePack:
-		var choice: PackChoice = run.purchase_card_pack(pack as CardPack, price) if pack is CardPack \
-			else run.purchase_dice_pack(pack as DicePack, price)
-		if choice == null:
+	elif pack is CardPack:
+		if run.purchase_card_pack(pack as CardPack, price) == null:
 			_fail("Paket-Kauf verweigert")
 			return false
 	elif pack is ModulePack:
@@ -429,33 +401,18 @@ func _resolve_choices() -> bool:
 			return false
 		var choice: PackChoice = run.pending_pack_choices[0]
 		ban.filter_choice(self, choice)
-		for option in choice.options:
-			if option is DieDefinition:
-				_offer("soul", _soul_id(option))
-			elif option is Pack:
-				_offer("card", _card_id(option))
-		if choice.is_dice():
-			var assignments: Dictionary = bot.assign_dice(self, choice)
-			if assignments.is_empty():
-				run.confirm_dice_choice(choice, {})  # "Nichts nehmen" schließt die Auswahl
-				continue
-			var booked := run.confirm_dice_choice(choice, assignments)
-			if booked.is_empty():
-				_fail("Würfel-Wahl verweigert")
-				return false
-			for entry: Dictionary in booked:
-				_take("soul", _soul_id(entry["option"]))
-		else:
-			var indices: Array = bot.pick_cards(self, choice)
-			if indices.is_empty():
-				run.confirm_pack_choice(choice, [])
-				continue
-			var result := run.confirm_pack_choice(choice, indices)
-			if (result["cards"] as Array).is_empty():
-				_fail("Karten-Wahl verweigert")
-				return false
-			for card: Pack in result["cards"]:
-				_take("card", _card_id(card))
+		for option: Pack in choice.options:
+			_offer(_option_kind(option), _card_id(option))
+		var indices: Array = bot.pick_cards(self, choice)
+		if indices.is_empty():
+			run.confirm_pack_choice(choice, [])
+			continue
+		var result := run.confirm_pack_choice(choice, indices)
+		if (result["cards"] as Array).is_empty():
+			_fail("Karten-Wahl verweigert")
+			return false
+		for card: Pack in result["cards"]:
+			_take(_option_kind(card), _card_id(card))
 	return true
 
 ## Wartende Module: der Bot steckt oder läßt sie; Paket-Module, die keiner steckt, verfallen.
@@ -489,9 +446,13 @@ func _discard_pack_parts() -> void:
 		if run.pending_parts[i].from_pack:
 			run.discard_pending_part(i)
 
+## Eine Seelen-Karte zählt als Seele, jede andere als Karte.
+func _option_kind(card: Pack) -> String:
+	return "soul" if card != null and card.targets_die() else "card"
+
 func _pack_kind(pack: Resource) -> String:
-	if pack is DicePack:
-		return "dice_pack"
+	if pack is CardPack and (pack as CardPack).is_soul():
+		return "soul_pack"
 	if pack is ModulePack:
 		return "module_pack"
 	if pack is CardPack:
@@ -499,8 +460,6 @@ func _pack_kind(pack: Resource) -> String:
 	return "card"
 
 func _pack_id(pack: Resource) -> String:
-	if pack is DicePack:
-		return "%s:q%d" % [(pack as DicePack).sort, (pack as DicePack).quality]
 	if pack is ModulePack:
 		return "grade%d" % (pack as ModulePack).grade
 	if pack is CardPack:
@@ -511,6 +470,8 @@ func _pack_id(pack: Resource) -> String:
 func _card_id(pack: Pack) -> String:
 	if pack == null:
 		return "?"
+	if pack.targets_die():
+		return pack.essence_id
 	if pack.catalyst_id != "":
 		return "catalyst:" + pack.catalyst_id
 	if pack.operator_id != "":
@@ -543,7 +504,7 @@ func _secret_shop() -> bool:
 			_fail("Schwarzmarkt-Kauf %d verweigert" % index)
 			return false
 		_take("secret", _secret_id(offer))
-		if not _resolve_forced() or not _install_modules() or not _check():
+		if not _install_modules() or not _check():
 			return false
 	return true
 
@@ -552,8 +513,8 @@ func _secret_id(offer: Dictionary) -> String:
 	var kind := String(offer[GameRun.OFFER_KIND])
 	if item is Charm:
 		return kind + ":" + (item as Charm).id
-	if item is DieDefinition:
-		return kind + ":" + _soul_id(item)
+	if item is CardPack:
+		return kind + ((":" + (item as CardPack).sort) if not (item as CardPack).secret else ":secret")
 	if item is ComboPart:
 		return kind + ":" + (item as ComboPart).id
 	if item is Pack:

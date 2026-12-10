@@ -29,8 +29,6 @@ const TAG_SHOP := "shop"
 const TAG_ENERGY := "energie"
 const TAG_THROTTLE := "drossel"
 const TAG_MONEY := "geld"
-## Alles, was am GLÜCK des Laufs dreht.
-const TAG_LUCK := "glück"
 const TAG_WORKSHOP := "werkstatt"
 const TAG_CHARM := "charm"
 const TAG_MODULE := "modul"
@@ -45,8 +43,6 @@ const SPOTLIGHT := "spotlight"
 const CASH_DISCOUNT := "cash_discount"
 const INSURANCE_FRAUD := "insurance_fraud"
 const SEED_CAPITAL := "seed_capital"
-const LUCKY_PENNY := "lucky_penny"
-const LUCKY_DAY := "lucky_day"
 const FREE_FLIP := "free_flip"
 const BUYBACK := "buyback"
 const REINSURANCE := "reinsurance"
@@ -64,9 +60,7 @@ const DOUBLE_LOADER := "double_loader"
 const CALIBRATION := "calibration"
 const GOLDEN_HANDSHAKE := "golden_handshake"
 const WORK_HARDENING := "work_hardening"
-const LUCKY_STREAK := "lucky_streak"
 const SOUL_MARKET := "soul_market"
-const MATH_WEEK := "math_week"
 const BACK_ROOM_CONTACT := "back_room_contact"
 const BIG_STORAGE := "big_storage"
 const OVERTIME := "overtime"
@@ -77,12 +71,8 @@ const ALL_ON_RED := "all_on_red"
 const BLANK_CHEQUE := "blank_cheque"
 const SUPERCONDUCTOR := "superconductor"
 const GOLD_VEIN := "gold_vein"
-const LUCKY_CHILD := "lucky_child"
 const REGULAR_CUSTOMER := "regular_customer"
-const SPECIAL_DELIVERY := "special_delivery"
-const FREE_HAND := "free_hand"
 const CONNOISSEUR_EYE := "connoisseur_eye"
-const LOADED_LUCK_DIE := "loaded_luck_die"
 const MASTER_PRESS := "master_press"
 const FULL_LOADOUT := "full_loadout"
 
@@ -107,11 +97,9 @@ const STAGE_CAP := "stage_cap"
 const DISCHARGE := "discharge"
 const HEAT_WARNING := "heat_warning"
 const RIP_OFF := "rip_off"
-const UNLUCKY_NUMBER := "unlucky_number"
 const BAD_STREAK := "bad_streak"
 const SHELF_WARMER := "shelf_warmer"
 const FUSE_FAILURE := "fuse_failure"
-const LOOSE_CONTACT := "loose_contact"
 const PROJECTOR_FAILURE := "projector_failure"
 const SHORT_TIME := "short_time"
 
@@ -124,7 +112,6 @@ const SEIZURE := "seizure"
 const FORCED_AUCTION := "forced_auction"
 const SHOP_CLOSED := "shop_closed"
 const SCRAP_PRESS := "scrap_press"
-const UNLUCKY_PACT := "unlucky_pact"
 
 # Stresstest-Konditionen (reiner Malus)
 const HIGH_EXPECTATIONS := "high_expectations"
@@ -147,7 +134,6 @@ const TAG_COLORS := {
 	TAG_ENERGY: "#7ef9ff",
 	TAG_THROTTLE: "#ff8c42",
 	TAG_MONEY: "#ffd319",
-	TAG_LUCK: "#9dff6b",
 	TAG_WORKSHOP: "#f1fa8c",
 	TAG_CHARM: "#e6e6ff",
 	TAG_MODULE: "#3ddc97",
@@ -159,15 +145,14 @@ const BONUS_WEIGHTS := [12, 8, 5, 3, 1]
 ## Klasse je Bonus - die EINE Tabelle zum Drehen.
 const BONUS_CLASS := {
 	SAVINGS_BONUS: 0, ADVANCE_PAYMENT: 0, SPOTLIGHT: 0, INSURANCE_FRAUD: 0,
-	SEED_CAPITAL: 0, LUCKY_DAY: 0, FREE_FLIP: 0, BUYBACK: 0, REINSURANCE: 0,
+	SEED_CAPITAL: 0, FREE_FLIP: 0, BUYBACK: 0, REINSURANCE: 0,
 	HAND_WAGE: 0, DEPOSIT: 0,
-	FREE_CHARM: 1, CASH_DISCOUNT: 1, LUCKY_PENNY: 1, TRIAL_RUN: 1,
+	FREE_CHARM: 1, CASH_DISCOUNT: 1, TRIAL_RUN: 1,
 	ANCHOR_CLAUSE: 1, ODDS_BONUS: 1, INTEREST: 1, DOUBLE_LOADER: 1, CALIBRATION: 1,
-	SOUL_MARKET: 1, MATH_WEEK: 1, BACK_ROOM_CONTACT: 1, OVERTIME: 1, EXCHANGE_OFFICE: 1,
+	SOUL_MARKET: 1, BACK_ROOM_CONTACT: 1, OVERTIME: 1, EXCHANGE_OFFICE: 1,
 	HIGH_VOLTAGE: 2, HAPPY_HOUR: 2, GOLDEN_HANDSHAKE: 2, WORK_HARDENING: 2,
-	LUCKY_STREAK: 2, BIG_STORAGE: 2,
-	ALL_ON_RED: 3, BLANK_CHEQUE: 3, GOLD_VEIN: 3, LUCKY_CHILD: 3, REGULAR_CUSTOMER: 3,
-	SPECIAL_DELIVERY: 3, FREE_HAND: 3, LOADED_LUCK_DIE: 3,
+	BIG_STORAGE: 2,
+	ALL_ON_RED: 3, BLANK_CHEQUE: 3, GOLD_VEIN: 3, REGULAR_CUSTOMER: 3,
 	SUPERCONDUCTOR: 4, CONNOISSEUR_EYE: 4, MASTER_PRESS: 4, FULL_LOADOUT: 4,
 }
 
@@ -269,18 +254,6 @@ static func calibration() -> DealClause:
 	return _bonus(CALIBRATION, "Eichung", "Blind −10 %.",
 		Scope.ROUND, Tier.TWO, [TAG_QUOTA])
 
-static func lucky_penny() -> DealClause:
-	return _bonus(LUCKY_PENNY, "Glückspfennig", "Glück +1.",
-		Scope.INSTANT, Tier.ONE, [TAG_LUCK])
-
-static func lucky_streak() -> DealClause:
-	return _bonus(LUCKY_STREAK, "Glückssträhne", "Glück +2.",
-		Scope.INSTANT, Tier.TWO, [TAG_LUCK])
-
-static func lucky_child() -> DealClause:
-	return _bonus(LUCKY_CHILD, "Glückskind", "Glück +3.",
-		Scope.INSTANT, Tier.THREE, [TAG_LUCK])
-
 static func golden_handshake() -> DealClause:
 	return _bonus(GOLDEN_HANDSHAKE, "Goldener Handschlag",
 		"Blind mit 1 Hand: 1 Würfel wird Gold.",
@@ -307,16 +280,12 @@ static func gold_vein() -> DealClause:
 	return _bonus(GOLD_VEIN, "Goldader", "+$10 je Überladung.",
 		Scope.ROUND, Tier.THREE, [TAG_ENERGY, TAG_MONEY])
 
-static func lucky_day() -> DealClause:
-	return _bonus(LUCKY_DAY, "Glückstag", "Glück +3 diese Runde.",
-		Scope.ROUND, Tier.ONE, [TAG_LUCK])
-
 static func connoisseur_eye() -> DealClause:
 	return _bonus(CONNOISSEUR_EYE, "Kennerblick", "Laden: 1 legendärer Charm.",
 		Scope.ROUND, Tier.THREE, [TAG_SHOP])
 
 static func soul_market() -> DealClause:
-	return _bonus(SOUL_MARKET, "Seelenmarkt", "Laden-Würfel mit Seele.",
+	return _bonus(SOUL_MARKET, "Seelenmarkt", "Seelen-Pakete im Laden: eine Seltenheit höher.",
 		Scope.ROUND, Tier.TWO, [TAG_SHOP])
 
 static func free_flip() -> DealClause:
@@ -327,18 +296,10 @@ static func buyback() -> DealClause:
 	return _bonus(BUYBACK, "Rückkaufrecht", "Charms: voller Verkaufspreis.",
 		Scope.ROUND, Tier.ONE, [TAG_MONEY])
 
-static func math_week() -> DealClause:
-	return _bonus(MATH_WEEK, "Rechenwoche", "Glück +6 diese Runde.",
-		Scope.ROUND, Tier.TWO, [TAG_LUCK])
-
 ## Die einzige BLOCK-Klausel: sie gilt bis zur Abrechnung nach der Boss-Runde.
 static func regular_customer() -> DealClause:
 	return _bonus(REGULAR_CUSTOMER, "Stammkunde", "Laden −15 % bis zum Boss.",
 		Scope.BLOCK, Tier.THREE, [TAG_SHOP])
-
-static func special_delivery() -> DealClause:
-	return _bonus(SPECIAL_DELIVERY, "Sonderlieferung", "Glück +10 diese Runde.",
-		Scope.ROUND, Tier.THREE, [TAG_LUCK])
 
 static func back_room_contact() -> DealClause:
 	return _bonus(BACK_ROOM_CONTACT, "Hinterzimmer-Kontakt",
@@ -351,10 +312,6 @@ static func reinsurance() -> DealClause:
 static func big_storage() -> DealClause:
 	return _bonus(BIG_STORAGE, "Großer Speicher", "+5 ⚡ Platz.",
 		Scope.INSTANT, Tier.TWO, [TAG_ENERGY])
-
-static func free_hand() -> DealClause:
-	return _bonus(FREE_HAND, "Freie Hand", "Pakete: +1 Wahl.",
-		Scope.ROUND, Tier.THREE, [TAG_SHOP])
 
 static func trial_run() -> DealClause:
 	return _bonus(TRIAL_RUN, "Probelauf", "Prägen: +1 Mal.",
@@ -376,10 +333,6 @@ static func exchange_office() -> DealClause:
 	return _bonus(EXCHANGE_OFFICE, "Wechselstube", "+$3 je ⚡.",
 		Scope.ROUND, Tier.TWO, [TAG_MONEY, TAG_ENERGY])
 
-static func loaded_luck_die() -> DealClause:
-	return _bonus(LOADED_LUCK_DIE, "Gezinkter Glückswürfel",
-		"1. Paket: Glückswürfel maximal.", Scope.ROUND, Tier.THREE, [TAG_LUCK])
-
 static func master_press() -> DealClause:
 	return _bonus(MASTER_PRESS, "Meisterprägung", "Prägen unbegrenzt.",
 		Scope.ROUND, Tier.THREE, [TAG_WORKSHOP])
@@ -399,7 +352,7 @@ static func shelf_warmer() -> DealClause:
 		Scope.ROUND, Tier.TWO, [TAG_SHOP])
 
 static func soulless() -> DealClause:
-	return _malus(SOULLESS, "Seelenlos", "Laden-Würfel ohne Seele.",
+	return _malus(SOULLESS, "Seelenlos", "Laden ohne Seelen-Paket.",
 		Scope.ROUND, Tier.ONE, [TAG_SHOP])
 
 static func flip_surcharge() -> DealClause:
@@ -433,10 +386,6 @@ static func inflation() -> DealClause:
 static func quota_surcharge_ii() -> DealClause:
 	return _malus(QUOTA_SURCHARGE_II, "Blind-Aufschlag II", "Blind +20 %.",
 		Scope.ROUND, Tier.TWO, [TAG_QUOTA])
-
-static func unlucky_number() -> DealClause:
-	return _malus(UNLUCKY_NUMBER, "Unglückszahl", "Glück −2.",
-		Scope.INSTANT, Tier.TWO, [TAG_LUCK])
 
 static func bad_streak() -> DealClause:
 	return _malus(BAD_STREAK, "Pechsträhne", "Fumble: Blind +5 %.",
@@ -494,10 +443,6 @@ static func workshop_ban() -> DealClause:
 	return _malus(WORKSHOP_BAN, "Werkstattsperre", "Prägen gesperrt.",
 		Scope.ROUND, Tier.ONE, [TAG_WORKSHOP])
 
-static func loose_contact() -> DealClause:
-	return _malus(LOOSE_CONTACT, "Wackelkontakt", "Glückswürfel max. 2.",
-		Scope.ROUND, Tier.TWO, [TAG_LUCK])
-
 static func projector_failure() -> DealClause:
 	return _malus(PROJECTOR_FAILURE, "Projektor-Ausfall", "1 Charm aus.",
 		Scope.ROUND, Tier.TWO, [TAG_CHARM])
@@ -521,10 +466,6 @@ static func shop_closed() -> DealClause:
 static func scrap_press() -> DealClause:
 	return _malus(SCRAP_PRESS, "Schrottpresse", "1 Modul zerstört.",
 		Scope.INSTANT, Tier.THREE, [TAG_MODULE])
-
-static func unlucky_pact() -> DealClause:
-	return _malus(UNLUCKY_PACT, "Pechvogel-Pakt", "Glück −4.",
-		Scope.INSTANT, Tier.THREE, [TAG_LUCK])
 
 # --- Stresstest-Konditionen ---------------------------------------------------
 
@@ -571,17 +512,16 @@ static func all() -> Array[DealClause]:
 		quota_shock(), usury_clause(), blackout(), fuse_failure(), heat_buildup(),
 		high_expectations(), all_in(), standard_protocol(), all_rounder(),
 		tilted_floor(), balanced_scales(), penalty_fee(),
-		lucky_penny(), lucky_streak(), lucky_child(), unlucky_number(), bad_streak(),
-		lucky_day(), connoisseur_eye(), soul_market(), free_flip(),
-		buyback(), math_week(), regular_customer(), special_delivery(),
+		bad_streak(),
+		connoisseur_eye(), soul_market(), free_flip(),
+		buyback(), regular_customer(),
 		back_room_contact(), reinsurance(),
 		big_storage(),
 		empty_shelves(), shelf_warmer(), soulless(), flip_surcharge(),
-		free_hand(),
 		trial_run(), hand_wage(), deposit(), overtime(), exchange_office(),
-		loaded_luck_die(), master_press(), full_loadout(),
-		slow_start(), workshop_ban(), loose_contact(), projector_failure(), short_time(),
-		seizure(), forced_auction(), shop_closed(), scrap_press(), unlucky_pact(),
+		master_press(), full_loadout(),
+		slow_start(), workshop_ban(), projector_failure(), short_time(),
+		seizure(), forced_auction(), shop_closed(), scrap_press(),
 	]
 
 ## Alle Klausel-ids eines Topfes.
@@ -634,8 +574,6 @@ static func text_for(clause_id: String, bonus_factor: int = 1) -> String:
 	match clause_id:
 		ADVANCE_PAYMENT:
 			return "+$24 sofort."
-		FREE_HAND:
-			return "Pakete: +2 Wahlen."
 		BLANK_CHEQUE:
 			return "+$80 sofort."
 		SEED_CAPITAL:
@@ -658,26 +596,16 @@ static func text_for(clause_id: String, bonus_factor: int = 1) -> String:
 			return "+4 ⚡ je Überladung."
 		CALIBRATION:
 			return "Blind −19 %."
-		LUCKY_PENNY:
-			return "Glück +2."
-		LUCKY_STREAK:
-			return "Glück +4."
-		LUCKY_CHILD:
-			return "Glück +6."
+		SOUL_MARKET:
+			return "Seelen-Pakete im Laden: zwei Seltenheiten höher."
 		CASH_DISCOUNT:
 			return "Laden −36 %."
 		GOLD_VEIN:
 			return "+$20 je Überladung."
 		WORK_HARDENING:
 			return "Ausgelöste Seiten +2."
-		LUCKY_DAY:
-			return "Glück +6 diese Runde."
 		CONNOISSEUR_EYE:
 			return "Laden: 2 legendäre Charms."
-		MATH_WEEK:
-			return "Glück +12 diese Runde."
-		SPECIAL_DELIVERY:
-			return "Glück +20 diese Runde."
 		FREE_FLIP:
 			return "Nachschub 6× gratis."
 		REGULAR_CUSTOMER:
@@ -696,8 +624,6 @@ static func text_for(clause_id: String, bonus_factor: int = 1) -> String:
 			return "3 Module: +2 Auslösungen."
 		EXCHANGE_OFFICE:
 			return "+$6 je ⚡."
-		LOADED_LUCK_DIE:
-			return "2 Pakete: Glückswürfel maximal."
 		FULL_LOADOUT:
 			return "Module ×3."
 	return clause.text

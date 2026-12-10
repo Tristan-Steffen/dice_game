@@ -8,8 +8,7 @@ extends Resource
 @export var faces: Array[int] = [1, 2, 3, 4, 5, 6]
 ## Seiten-Material je physischer Seite (DieMaterial-id, "" = keins), parallel zu faces.
 @export var materials: Array[String] = ["", "", "", "", "", ""]
-## Essenz des GANZEN Würfels ("" = keine). ANGEBOREN: beim Guss versiegelt, es
-## gibt keinen Auftragsweg - nur Würfelfabriken und Angebote schreiben sie.
+## Essenz des GANZEN Würfels ("" = keine). Geschrieben über set_essence (Seelen-Karte).
 @export var essence_id: String = ""
 ## Zustand des Materials DIESER Seite (0 = keins, 1 = normal, 2 = veredelt).
 ## Er wohnt in der Glasur, nicht in der Seite - ein neues Material fängt wieder
@@ -68,6 +67,12 @@ func set_face_material(face: int, material_id: String) -> void:
 	materials[face] = material_id
 	if face < levels.size():
 		levels[face] = 0 if material_id == "" else 1
+
+## Der EINE Schreibweg der Seele (Seelen-Karte); liefert die alte ("" = keine). Die alte ist verloren.
+func set_essence(new_id: String) -> String:
+	var old := essence_id
+	essence_id = new_id
+	return old
 
 ## Zustand des Materials auf dieser Seite (0 = keins/außerhalb).
 func material_level(face: int) -> int:

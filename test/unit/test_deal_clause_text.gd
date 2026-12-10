@@ -7,7 +7,6 @@ extends GutTest
 ## Klauseln, die der Winkeladvokat sichtbar verändert: id -> verdoppelter Text.
 const DOUBLED := {
 	DealClause.ADVANCE_PAYMENT: "+$24 sofort.",
-	DealClause.FREE_HAND: "Pakete: +2 Wahlen.",
 	DealClause.BLANK_CHEQUE: "+$80 sofort.",
 	DealClause.SEED_CAPITAL: "+2 ⚡ sofort.",
 	DealClause.SAVINGS_BONUS: "+$2 je übrigem Würfel.",
@@ -19,16 +18,10 @@ const DOUBLED := {
 	DealClause.INTEREST: "+$2 je $10 Besitz.",
 	DealClause.DOUBLE_LOADER: "+4 ⚡ je Überladung.",
 	DealClause.CALIBRATION: "Blind −19 %.",
-	DealClause.LUCKY_PENNY: "Glück +2.",
-	DealClause.LUCKY_STREAK: "Glück +4.",
-	DealClause.LUCKY_CHILD: "Glück +6.",
 	DealClause.CASH_DISCOUNT: "Laden −36 %.",
 	DealClause.GOLD_VEIN: "+$20 je Überladung.",
 	DealClause.WORK_HARDENING: "Ausgelöste Seiten +2.",
-	DealClause.LUCKY_DAY: "Glück +6 diese Runde.",
 	DealClause.CONNOISSEUR_EYE: "Laden: 2 legendäre Charms.",
-	DealClause.MATH_WEEK: "Glück +12 diese Runde.",
-	DealClause.SPECIAL_DELIVERY: "Glück +20 diese Runde.",
 	DealClause.FREE_FLIP: "Nachschub 6× gratis.",
 	DealClause.REGULAR_CUSTOMER: "Laden −28 % bis zum Boss.",
 	DealClause.BACK_ROOM_CONTACT: "Schwarzmarkt: −2 ⚡ je Ware.",
@@ -38,8 +31,8 @@ const DOUBLED := {
 	DealClause.DEPOSIT: "+2 ⚡ je geöffnetem Paket.",
 	DealClause.OVERTIME: "3 Module: +2 Auslösungen.",
 	DealClause.EXCHANGE_OFFICE: "+$6 je ⚡.",
-	DealClause.LOADED_LUCK_DIE: "2 Pakete: Glückswürfel maximal.",
 	DealClause.FULL_LOADOUT: "Module ×3.",
+	DealClause.SOUL_MARKET: "Seelen-Pakete im Laden: zwei Seltenheiten höher.",
 }
 
 func test_text_for_returns_the_plain_text_without_the_charm():

@@ -14,7 +14,7 @@ func before_each() -> void:
 	GameRun.secret_projector_chance = 0.0
 	GameRun.secret_powerbank_chance = 0.0
 	run = GameRun.new_run()
-	run.luck = (GameRun.TIER_MAX - 1) * GameRun.LUCK_PER_TIER
+	run.round_number = 1 + (GameRun.TIER_MAX - 1) * GameRun.ROUNDS_PER_TIER
 	run.storage_rows = 4
 	run.energy = run.energy_cap()
 	view = SecretShopView.new()
@@ -112,14 +112,18 @@ func test_a_purchase_reports_its_goods() -> void:
 	view.buy_offer(1)
 	assert_eq(reported.size(), 1, "die Karte reist als Licht ins Magazin")
 
-func test_a_die_offer_reports_the_die_and_its_net() -> void:
-	run.secret_stock[2] = run._secret_die_offer()
+func test_a_soul_pack_offer_reports_its_opening() -> void:
+	run.secret_stock[2] = run._secret_offer(GameRun.KIND_SOUL_PACK, CardPack.secret_soul_pack(),
+		GameRun.SECRET_SOUL_PACK_ENERGY)
+	view.refresh()
 	var info := view.bay_info(2)
-	assert_eq(info["net"], run.secret_stock[2][GameRun.OFFER_ITEM], "das INFO-DISPLAY zeigt sein Netz")
+	assert_null(info["net"], "ein Paket hat kein Netz")
+	assert_eq(String(info["body"]), CardPack.info_body(run.secret_stock[2][GameRun.OFFER_ITEM]))
 	var bought: Array = []
-	view.die_purchased.connect(func(def: DieDefinition) -> void: bought.append(def))
+	view.soul_pack_purchased.connect(func(choice: PackChoice) -> void: bought.append(choice))
 	view.buy_offer(2)
-	assert_eq(bought.size(), 1)
+	assert_eq(bought.size(), 1, "geöffnet, die Wahl wartet")
+	assert_true(run.pending_pack_choices.has(bought[0]))
 
 func test_a_projector_offer_takes_one_bay() -> void:
 	GameRun.secret_projector_chance = 1.0

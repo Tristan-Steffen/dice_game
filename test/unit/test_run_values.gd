@@ -109,7 +109,7 @@ func _card_with(index: int, bonus: Array, malus: Array) -> void:
 
 func _assert_preview_books(index: int) -> void:
 	var preview := run.blind_after_offer(index)
-	assert_true(run.take_route(index, 0, 0, 0))
+	assert_true(run.take_route(index))
 	assert_eq(preview, run.effective_goal(), "die Vorschau ist die Buchung")
 
 func test_a_plain_deal_previews_the_blind_of_this_round() -> void:

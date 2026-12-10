@@ -1,9 +1,8 @@
 class_name CaseShow
 extends Node
 ## Die KLANG-SHOW des Aufplatzens: die Grund-Würfel fallen, danach pulst der Glutkern - und
-## jeder Zusatz-Würfel fällt heller, höher und schneller heraus als der vorige. Dazu die
-## Töne des GLÜCKSWÜRFELS (Aufsetzer und Landung). Die Stufen sind reine Funktionen; die Töne sind synthetisierte
-## Platzhalter, eine Datei gleichen Namens unter SFX_DIR (.wav/.ogg) ersetzt sie.
+## jeder Zusatz-Würfel fällt heller, höher und schneller heraus als der vorige. Die Stufen
+## sind reine Funktionen; die Töne sind synthetisierte Platzhalter, eine Datei gleichen Namens unter SFX_DIR (.wav/.ogg) ersetzt sie.
 
 const SFX_DIR := "res://assets/sfx/case/"
 const BUS_NAME := "Score"
@@ -13,7 +12,6 @@ const OPEN_DB := -7.0
 const DIE_DB := -9.0
 const CLIMAX_DB := -4.0
 const SHUT_DB := -6.0
-const TICK_DB := -14.0
 ## Die Spannung vor jedem Urteil.
 const RATTLE_TIME := 0.8
 ## Stufe 0 = Grund-Würfel, Stufe k = der k-te Zusatz-Würfel.
@@ -42,12 +40,6 @@ static func pitch_step(level: int) -> int:
 static func pitch(level: int) -> float:
 	return _semis(pitch_step(level))
 
-## Der Ton der Augen des Glückswürfels (1 … LuckDie.CAP): je mehr, desto höher.
-static func roll_pitch(value: int) -> float:
-	var last := ScoreAudio.LADDER.size() - 1
-	var share := clampf(float(value - 1) / float(LuckDie.CAP - 1), 0.0, 1.0)
-	return _semis(roundi(share * float(last - 2)) + 2)
-
 static func _semis(step: int) -> float:
 	return pow(2.0, float(ScoreAudio.LADDER[clampi(step, 0, ScoreAudio.LADDER.size() - 1)]) / 12.0)
 
@@ -58,7 +50,6 @@ func _ready() -> void:
 		"climax": _load_or(&"climax", _synth_climax),
 		"shut": _load_or(&"shut", _synth_shut),
 		"rattle": _load_or(&"rattle", _synth_rattle),
-		"tick": _load_or(&"tick", _synth_tick),
 	}
 	var poly := AudioStreamPolyphonic.new()
 	poly.polyphony = 16
@@ -81,19 +72,6 @@ func play_launch(level: int) -> void:
 
 func play_shut() -> void:
 	_play("shut", SHUT_DB)
-
-## Der Glückswürfel setzt auf (step = der wievielte Hüpfer).
-func play_roll_hop(step: int) -> void:
-	_play("tick", TICK_DB + 2.0, 1.0 + 0.12 * float(step))
-
-## Er liegt: Schlag und der Ton seiner Augen.
-func play_roll_land(value: int) -> void:
-	_play("shut", SHUT_DB + 2.0, 0.9)
-	_play("die", DIE_DB + 2.0, roll_pitch(value))
-
-## Ein Auge kommt (gain) oder geht.
-func play_pip(gain: bool, value: int) -> void:
-	_play("die", DIE_DB + (0.0 if gain else -5.0), roll_pitch(value) * (1.0 if gain else 0.5))
 
 func _play(key: String, db: float, pitch_scale := 1.0) -> void:
 	if _playback == null or not _streams.has(key):
@@ -145,7 +123,7 @@ func _synth_climax() -> AudioStreamWAV:
 		var sparkle := sin(TAU * 1567.98 * t) * exp(-t / 0.6) * (0.5 + 0.5 * sin(TAU * 9.0 * t))
 		return (thump * 0.4 + chord * 0.07 + sparkle * 0.08) * clampf(t / 0.003, 0.0, 1.0))
 
-## Ein kurzer, dumpfer Schlag (der Kern verlischt, der Glückswürfel liegt).
+## Ein kurzer, dumpfer Schlag (der Kern verlischt).
 func _synth_shut() -> AudioStreamWAV:
 	return SfxBank.render(0.3, func(t: float) -> float:
 		var thud := sin(TAU * (90.0 + 60.0 * exp(-t / 0.03)) * t) * exp(-t / 0.08)
@@ -166,10 +144,5 @@ func _synth_rattle() -> AudioStreamWAV:
 		phase[0] += TAU * (70.0 + 90.0 * share) / MIX_RATE
 		var hum := sin(phase[0]) * share * 0.25
 		return (click * 0.5 + hum) * minf(share * 4.0, 1.0))
-
-## Ein kurzes, helles Klicken (ein Aufsetzer des Glückswürfels).
-func _synth_tick() -> AudioStreamWAV:
-	return SfxBank.render(0.08, func(t: float) -> float:
-		return sin(TAU * 1320.0 * t) * exp(-t / 0.018) * 0.6)
 
 #endregion

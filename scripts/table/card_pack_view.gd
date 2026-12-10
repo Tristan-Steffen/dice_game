@@ -7,11 +7,11 @@ extends DataCellView
 ## KASSETTENFACH (Rauchglas-Klappe, Laufwerkstasten), Runen die TONHÜLLE (aufgebrochen,
 ## leuchtende Keile, Siegel), Sonder der BLISTER (Euro-Loch, klare Haube). Darin liegen
 ## ECHTE Data-Cards; die VORDERSTE ist die Karte, die das Paket garantiert (CardPack.front).
-## Ein WÜRFEL-Paket ist die
+## Ein SEELEN-Paket ist die
 ## SCHALE (Spieler-Wahl 2026-11-16, tools/blender_dice_tray_export.py): sechs Mulden in der
-## Sortenfarbe unter einer Klarsicht-Haube, darin so viele Würfel wie die Grundzahl - leere
-## Mulden bleiben sichtbar -, am Fuß eine Banderole mit Name und Augen, die Güte als
-## Prägefolie. Bewegt wird sie wie eine Karte.
+## Sortenfarbe unter einer Klarsicht-Haube, in drei davon ein leuchtender KERN (eine
+## Seelen-Karte je Kern), am Fuß eine Banderole mit Name und Augen, die Güte als
+## Prägefolie. Bewegt und geöffnet wird sie wie ein Karten-Paket.
 ## Ein MODUL-Paket ist ein silberner ESD-BEUTEL: Siegelnaht mit Quetschrillen, darunter ein
 ## Streifen in der Farbe der Stufe, schwarzes Etikett mit Warndreieck und „ESD“, goldene
 ## Kontakte = Grund-Optionen, Reißkerbe rechts; die Größe macht ihn nur dicker.
@@ -98,22 +98,11 @@ const DICE_CASE_SCENE := "res://assets/models/hardware/dice_tray.glb"
 const DICE_THICKNESS := DataCellView.DEPTH * 3.2
 ## Die Schale in der Sortenfarbe: glänzender Kunststoff mit etwas Eigenlicht.
 const TRAY_ENERGY := 0.35
-## Die Würfel der Mulden: dunkler Körper, leuchtende Ziffer, die obere Seite spricht die Sorte.
-const TRAY_DIE_ALBEDO := Color(0.03, 0.03, 0.045)
-const TRAY_DIGIT := Color(1.0, 0.97, 0.92)
-const TRAY_DIGIT_SOUL := Color(0.9, 0.84, 1.0)
-const TRAY_DIGIT_ENERGY := 2.2
-const TRAY_EDGE_TINTS := {DicePack.SORT_NORMAL: Color("#cfe6ff"),
-	DicePack.SORT_SOUL: Color("#b47bff")}
-const TRAY_EDGE_ENERGIES := {DicePack.SORT_NORMAL: 1.2, DicePack.SORT_SOUL: 3.0}
-## Je Mulde ein Material bzw. eine Rune, in der Reihenfolge des Modells (Rubin, Gold, Glas,
-## Bernstein, Kupfer, Knochen; Ring, Dreieck, Quadrat, Stern, Raute, Ring).
-const TRAY_MATERIAL_TINTS := [Color("#e0115f"), Color("#f2c14e"), Color("#9fdcff"),
-	Color("#ffa20a"), Color("#d07a3c"), Color("#e6dcc2")]
-const TRAY_MATERIAL_ENERGIES := [0.6, 0.4, 0.5, 0.6, 0.3, 0.0]
-const TRAY_RUNE_TINTS := [Color("#ffffff"), Color("#ffc23a"), Color("#ff7a1f"),
-	Color("#35e8ff"), Color("#b77bff"), Color("#ffffff")]
-const TRAY_RUNE_ENERGY := 3.0
+## Die KERNE der Mulden: je Seelen-Karte eine leuchtende Kugel in der Seelenfarbe.
+const CORE_COLOR := Color(0.85, 0.72, 1.0)
+const CORE_ENERGY := 2.6
+## Radius eines Kerns: Anteil der kleineren Grundriß-Kante seiner Mulde.
+const CORE_SHARE := 0.34
 static var _dice_case_scenes := {}
 ## Das STANGENMAGAZIN des Modul-Pakets: EIN Modell für jede Größe und Stufe, für alle gleich dick.
 const MODULE_CASE_SCENE := "res://assets/models/hardware/module_tubes.glb"
@@ -136,8 +125,8 @@ const GRADE_SHIMMER := [0.0, 0.3, 0.4, 0.5]
 const GRADE_GLITTER := [0.0, 0.0, 0.0, 0.9]
 var _case_model: Node3D
 var _tray: StandardMaterial3D
-var _tray_materials := {}
-var _tray_dice: Array[MeshInstance3D] = []
+var _core_glow: StandardMaterial3D
+var _cores: Array[MeshInstance3D] = []
 var _case_materials := {}
 var _lid := 0.0
 ## Ein Modul-Paket (das Stangenmagazin) und seine Seltenheits-Stufe.
@@ -148,13 +137,12 @@ var _tear_rest := Transform3D()
 var _tear_tween: Tween
 var _torn := false
 var card_pack_sort: String = CardPack.SORT_NUMBER
-var card_pack_size: int = CardPack.SIZE_NORMAL
 ## Die vorderste Karte eines Karten-Pakets (null = eine leere Karte seiner Sorte).
 var front: Pack
-## Ein Würfel-Paket (dieselbe Hülle, andere Kennung).
-var dice_pack := false
-## Die Güte (Würfel- und Karten-Paket): die Prägefolie.
-var quality: int = DicePack.QUALITY_STANDARD
+## Ein Seelen-Paket (die Schale mit Kernen statt einer Karten-Hülle).
+var soul_pack := false
+## Die Güte: die Prägefolie.
+var quality: int = CardPack.QUALITY_STANDARD
 ## Augen der Würfel-Kennung: eine Würfelseite mit drei Augen.
 const PIP_SIZE := DataCellView.HEIGHT * 0.06
 const DIE_FACE_SHARE := 0.5
@@ -165,24 +153,22 @@ var _gold_material: StandardMaterial3D
 func _init() -> void:
 	name = "CardPack"
 
-## Einziger Eingang: baut die Hülle eines Pakets dieser Sorte und Größe (Würfel: und Güte).
-func setup_pack(pack_sort: String, pack_size: int, dice := false,
-		pack_quality := DicePack.QUALITY_STANDARD, front_card: Pack = null) -> void:
+## Einziger Eingang: baut die Hülle eines Pakets dieser Sorte und Güte (das Seelen-Paket
+## ist die Schale).
+func setup_pack(pack_sort: String, pack_quality := CardPack.QUALITY_STANDARD,
+		front_card: Pack = null) -> void:
 	front = front_card
 	card_pack_sort = pack_sort
-	card_pack_size = pack_size
-	dice_pack = dice
-	quality = clampi(pack_quality, DicePack.QUALITY_STANDARD, DicePack.QUALITY_ROYAL)
+	soul_pack = pack_sort == CardPack.SORT_SOUL
+	quality = clampi(pack_quality, CardPack.QUALITY_STANDARD, CardPack.QUALITY_ROYAL)
 	sort = pack_sort
-	tint = PackDrawerView.dice_pack_tint(pack_sort) if dice \
-		else PackDrawerView.card_pack_tint(pack_sort)
+	tint = PackDrawerView.card_pack_tint(pack_sort)
 	_finish_setup()
 
-## Das STANGENMAGAZIN eines Modul-Pakets dieser Größe und Stufe.
-func setup_module_bag(pack_size: int, pack_grade: int) -> void:
+## Das STANGENMAGAZIN eines Modul-Pakets dieser Stufe.
+func setup_module_bag(pack_grade: int) -> void:
 	module_bag = true
-	dice_pack = false
-	card_pack_size = pack_size
+	soul_pack = false
 	grade = clampi(pack_grade, ModulePack.GRADE_COMMON, ModulePack.GRADE_LEGENDARY)
 	card_pack_sort = ""
 	sort = ""
@@ -208,7 +194,7 @@ static func lying_height(cell_scale: float) -> float:
 func thickness() -> float:
 	if module_bag:
 		return MODULE_CASE_THICKNESS
-	if dice_pack:
+	if soul_pack:
 		return DICE_THICKNESS if dice_case_model() != null else THICKNESS
 	return CASSETTE_THICKNESS
 
@@ -222,6 +208,7 @@ func _lying_body_transform() -> Transform3D:
 ## Der Moment des Aufbrechens: das Siegel lodert, dann zerfällt die Hülle.
 func burst() -> void:
 	flare()
+	_flare_cores()
 	dematerialize()
 
 func _build_materials() -> void:
@@ -267,7 +254,7 @@ func _metal(albedo: Color, glow: Color, energy: float) -> StandardMaterial3D:
 func _build_cell() -> Node3D:
 	if module_bag:
 		return _build_bag()
-	if not dice_pack:
+	if not soul_pack:
 		return _build_cassette()
 	var case := _build_dice_case()
 	if case != null:
@@ -286,7 +273,7 @@ func _build_cell() -> Node3D:
 	var seal := length * SEAL_SHARE
 	var seal_y := length * 0.18
 	var band_z := lid + LID_PROUD * 0.5
-	if dice_pack:
+	if soul_pack:
 		_build_die_face(cell, width, length * 0.16, band_z)
 	elif _stripe_materials.is_empty():
 		TableProps.box(cell, "Seal", Vector3(width, seal, LID_PROUD), Vector3(0.0, seal_y,
@@ -298,16 +285,16 @@ func _build_cell() -> Node3D:
 				Vector3(0.0, seal_y - seal * 0.5 + stripe * (float(i) + 0.5), band_z),
 				_stripe_materials[i])
 	# Die GRÖSSE als Strich-Marken in der Fußhälfte.
-	var marks := clampi(card_pack_size + 1, 1, MARK_COUNT_MAX)
+	var marks := clampi(CardPack.OPTIONS, 1, MARK_COUNT_MAX)
 	var span := float(marks) * MARK_WIDTH + float(marks - 1) * MARK_GAP
 	for i in marks:
-		var y := -length * (0.30 if dice_pack else 0.22) - span * 0.5 + MARK_WIDTH * 0.5 \
+		var y := -length * (0.30 if soul_pack else 0.22) - span * 0.5 + MARK_WIDTH * 0.5 \
 			+ float(i) * (MARK_WIDTH + MARK_GAP)
 		TableProps.box(cell, "Mark%d" % i, Vector3(width * MARK_LENGTH_SHARE, MARK_WIDTH,
 			LID_PROUD), Vector3(0.0, y, band_z), _core_material)
 	return cell
 
-## Die Kennung des Würfel-Pakets: ein quadratischer Saum mit drei Augen diagonal.
+## Die Kennung der Schale ohne Modell: ein quadratischer Saum mit drei Augen diagonal.
 func _build_die_face(cell: Node3D, width: float, center_y: float, z: float) -> void:
 	var side := width * DIE_FACE_SHARE
 	var rim := width * RIM_SHARE
@@ -327,7 +314,7 @@ func _build_die_face(cell: Node3D, width: float, center_y: float, z: float) -> v
 func _build_cassette() -> Node3D:
 	var cell := Node3D.new()
 	cell.name = "Hull%d" % _cells.size()
-	var scene := pack_model(card_pack_sort, CardPack.option_count(card_pack_size))
+	var scene := pack_model(card_pack_sort, CardPack.OPTIONS)
 	if scene == null:
 		# Ohne Import: ein schlichtes Gehäuse, damit nichts fehlt.
 		TableProps.box(cell, "Shell", Vector3(DataCellView.WIDTH * FOOT_ROOM,
@@ -355,7 +342,7 @@ func _build_cassette() -> Node3D:
 ## Die SCHÄRPE: ein Band schräg über die Kopf-Ecke (Bild-oben-links), darauf der Name der
 ## Güte; Royal ist breiter und trägt zwei dunkle Säume. seat = Höhe der Ecke über dem Boden.
 func _build_quality_sash(cell: Node3D, seat: float) -> void:
-	if quality <= DicePack.QUALITY_STANDARD:
+	if quality <= CardPack.QUALITY_STANDARD:
 		return
 	var foot := Vector2(DataCellView.WIDTH, DataCellView.HEIGHT) * FOOT_ROOM * 0.5
 	var reach: float = SASH_REACH[quality]
@@ -369,7 +356,7 @@ func _build_quality_sash(cell: Node3D, seat: float) -> void:
 	var length := reach * 2.0 - width
 	TableProps.box(band, "Band", Vector3(length, width, SASH_HEIGHT),
 		Vector3(0.0, 0.0, SASH_HEIGHT * 0.5), _quality_sash_material())
-	if quality >= DicePack.QUALITY_ROYAL:
+	if quality >= CardPack.QUALITY_ROYAL:
 		for side in [-1.0, 1.0]:
 			TableProps.box(band, "Seam", Vector3(length, width * 0.07, 0.003),
 				Vector3(0.0, side * width * 0.38, SASH_HEIGHT + 0.0015), _sash_ink_material())
@@ -406,7 +393,7 @@ func _sash_ink_material() -> StandardMaterial3D:
 
 ## Der SCHIMMER der Hülle (null bei Standard): ein Overlay über allen ihren Flächen.
 func _shimmer_material() -> ShaderMaterial:
-	if quality <= DicePack.QUALITY_STANDARD or not ResourceLoader.exists(SHIMMER_SHADER):
+	if quality <= CardPack.QUALITY_STANDARD or not ResourceLoader.exists(SHIMMER_SHADER):
 		return null
 	if _shimmer == null:
 		_shimmer = ShaderMaterial.new()
@@ -427,7 +414,7 @@ func _pack_material(source: Material) -> Material:
 	if part.begins_with("Praegung"):
 		# Auf hellem Manila ist der Standard-Druck schwarz statt weiß.
 		return _black_ink_material() if card_pack_sort == CardPack.SORT_NUMBER \
-			and quality == DicePack.QUALITY_STANDARD else _foil_material()
+			and quality == CardPack.QUALITY_STANDARD else _foil_material()
 	if part.begins_with("MetallGuete"):
 		return [_graphite_material(), _steel_material, _gold_material][quality]
 	if part.begins_with("Klar_Rauchglas"):
@@ -461,7 +448,7 @@ func _build_stair(cell: Node3D) -> void:
 		return
 	_stair.clear()
 	_stair_holders.clear()
-	var count := CardPack.option_count(card_pack_size)
+	var count := CardPack.OPTIONS
 	var shelf := stair_shelf(card_pack_sort)
 	var layout: Dictionary = STAIRS.get(card_pack_sort, STAIRS[CardPack.SORT_NUMBER])
 	# Die Karte LIEGT in ihrem eigenen Rahmen; diese Drehung legt ihren in den der Hülle.
@@ -632,7 +619,7 @@ static func module_case_model() -> PackedScene:
 
 ## Wie viele Module in den Röhren liegen.
 func case_modules() -> int:
-	return CardPack.option_count(card_pack_size) if module_bag else 0
+	return CardPack.OPTIONS if module_bag else 0
 
 ## Ein Teil des Magazins: zeigt es sich für dieses Paket, und was trägt es?
 func _dress_case_part(mesh: MeshInstance3D) -> void:
@@ -800,9 +787,9 @@ static func dice_case_model() -> PackedScene:
 static func max_case_across() -> float:
 	return DataCellView.WIDTH * FOOT_ROOM
 
-## Wie viele Mulden gefüllt sind: die Grund-Würfelzahl des Pakets.
-static func case_pips(pack_size: int) -> int:
-	return DicePack.base_count(pack_size)
+## Wie viele Mulden einen Kern tragen: so viele, wie das Paket Optionen zeigt.
+static func case_pips() -> int:
+	return CardPack.OPTIONS
 
 func _build_dice_case() -> Node3D:
 	var scene := dice_case_model()
@@ -828,19 +815,18 @@ func _build_dice_case() -> Node3D:
 ## Ein Teil der Schale: zeigt es sich für dieses Paket, und was trägt es?
 func _dress_tray_part(mesh: MeshInstance3D) -> void:
 	var part := String(mesh.name)
-	var count := case_pips(card_pack_size)
+	var count := case_pips()
 	if part.begins_with("AugeBand") or part.begins_with("AugeKopf"):
 		mesh.visible = part.substr(8).begins_with("%d_" % count)
 		# Am Kopf leuchten sie in der Sortenfarbe - dort liest das Lager.
 		mesh.material_override = _edge_material if part.begins_with("AugeKopf") \
 			else _black_ink_material()
 	elif part.begins_with("Wuerfel") or part.begins_with("Ziffer") or part.begins_with("Deko"):
-		var well := int(part.trim_prefix("Wuerfel").trim_prefix("Ziffer").trim_prefix("Deko")
-			.substr(0, 1))
-		mesh.visible = well < count and (not part.begins_with("Deko")
-			or part.contains("_%s_" % card_pack_sort))
-		mesh.material_override = _tray_die_material(part, well)
-		_tray_dice.append(mesh)
+		# Statt der Würfel liegt in den ersten Mulden je ein leuchtender Kern.
+		mesh.visible = false
+		var well := int(part.trim_prefix("Wuerfel").substr(0, 1))
+		if part.begins_with("Wuerfel") and well < count:
+			_add_core(mesh, well)
 	elif part.begins_with("Haube"):
 		mesh.material_override = _film_material()
 	elif part.begins_with("Schale") or part.begins_with("Muldenboden"):
@@ -870,46 +856,48 @@ func _tray_material() -> StandardMaterial3D:
 		_tray.emission_energy_multiplier = TRAY_ENERGY
 	return _tray
 
-## Was ein Teil des Mulden-Würfels trägt: Körper, Ziffer oder die Zeichnung seiner Sorte.
-func _tray_die_material(part: String, well: int) -> StandardMaterial3D:
-	var key := "body"
-	var color := TRAY_DIE_ALBEDO
-	var energy := 0.0
-	var at := clampi(well, 0, TRAY_MATERIAL_TINTS.size() - 1)
-	if part.begins_with("Ziffer"):
-		key = "digit"
-		color = TRAY_DIGIT_SOUL if card_pack_sort == DicePack.SORT_SOUL else TRAY_DIGIT
-		energy = TRAY_DIGIT_ENERGY
-	elif part.ends_with("Hof") or part.contains("RuneInnen"):
-		pass
-	elif part.contains("_Kante"):
-		key = "edge"
-		color = TRAY_EDGE_TINTS.get(card_pack_sort, TRAY_DIGIT)
-		energy = TRAY_EDGE_ENERGIES.get(card_pack_sort, 1.2)
-	elif part.contains("_Seite"):
-		key = "face%d" % at
-		color = TRAY_MATERIAL_TINTS[at]
-		energy = TRAY_MATERIAL_ENERGIES[at]
-	elif part.contains("_Rune"):
-		key = "rune%d" % at
-		color = TRAY_RUNE_TINTS[at]
-		energy = TRAY_RUNE_ENERGY
-	if not _tray_materials.has(key):
-		var material := StandardMaterial3D.new()
-		material.albedo_color = color
-		material.roughness = 0.3
-		if energy > 0.0:
-			material.emission_enabled = true
-			material.emission = color
-			material.emission_energy_multiplier = energy
-		_tray_materials[key] = material
-	return _tray_materials[key]
+## Ein KERN in der Mulde des (verborgenen) Modell-Würfels: Kugel auf seiner Mitte.
+func _add_core(die: MeshInstance3D, well: int) -> void:
+	if die.mesh == null or die.get_parent() == null:
+		return
+	var box := die.mesh.get_aabb()
+	var radius := minf(box.size.x, minf(box.size.y, box.size.z)) * CORE_SHARE * 1.4
+	var core := MeshInstance3D.new()
+	core.name = "Kern%d" % well
+	var sphere := SphereMesh.new()
+	sphere.radius = radius
+	sphere.height = radius * 2.0
+	sphere.radial_segments = 16
+	sphere.rings = 8
+	core.mesh = sphere
+	core.material_override = _core_material_glow()
+	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	core.transform = die.transform * Transform3D(Basis(), box.get_center())
+	die.get_parent().add_child(core)
+	_cores.append(core)
 
-## Wie viele Würfel die Schale in ihren Mulden zeigt.
-func tray_dice_shown() -> int:
+func _core_material_glow() -> StandardMaterial3D:
+	if _core_glow == null:
+		_core_glow = StandardMaterial3D.new()
+		_core_glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_core_glow.albedo_color = CORE_COLOR
+		_core_glow.emission_enabled = true
+		_core_glow.emission = CORE_COLOR
+		_core_glow.emission_energy_multiplier = CORE_ENERGY
+	return _core_glow
+
+func _flare_cores() -> void:
+	if _core_glow == null:
+		return
+	var tween := create_tween()
+	tween.tween_property(_core_glow, "emission_energy_multiplier", CORE_ENERGY * 2.5, 0.12)
+	tween.tween_property(_core_glow, "emission_energy_multiplier", CORE_ENERGY, 0.3)
+
+## Wie viele Kerne die Schale in ihren Mulden zeigt.
+func soul_cores_shown() -> int:
 	var shown := 0
-	for mesh in _tray_dice:
-		if is_instance_valid(mesh) and mesh.visible and String(mesh.name).begins_with("Wuerfel"):
+	for core in _cores:
+		if is_instance_valid(core) and core.visible:
 			shown += 1
 	return shown
 

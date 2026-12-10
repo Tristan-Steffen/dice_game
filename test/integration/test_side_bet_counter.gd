@@ -224,10 +224,9 @@ func test_the_longest_die_prize_fits_its_button():
 			continue
 		var bet := SideBet._from_template(t, 3225)
 		bet.payout_kind = SideBet.Payout.DIE
-		var die := DiceOffer.make_die(DiceOffer.TEMPLATES[3])
-		die.essence_id = Essence.BACKGROUND_RADIATION  # der längste Seelen-Name
-		bet._reward_die = die
-		bet._die_rarity = DiceOffer.bet_soul_rarity(bet.payout_value())
+		var rarity := maxi(DiceOffer.bet_soul_rarity(bet.payout_value()), int(Essence.Rarity.COMMON))
+		bet._soul_card = Pack.essence_card(Essence.BACKGROUND_RADIATION)  # der längste Seelen-Name
+		bet._soul_rarity = rarity
 		var bets: Array[SideBet] = [bet]
 		panel.open_betting(bets)
 		_assert_band_fits("upper_class")

@@ -76,7 +76,7 @@ func test_the_superconductor_cuts_the_part_price():
 	assert_eq(CharmEffects.part_price(1, _ids([Charm.SUPERCONDUCTOR])), 1, "nie unter 1")
 
 func test_the_shop_price_of_a_module_pack_carries_the_charm():
-	var bag := ModulePack.make(CardPack.SIZE_LARGE, ModulePack.GRADE_EPIC)
+	var bag := ModulePack.make(ModulePack.GRADE_EPIC)
 	var plain := run.module_pack_shop_price(bag)
 	run.owned_charms.append(Charm.superconductor())
 	assert_lt(run.module_pack_shop_price(bag), plain, "der Laden liest dieselbe Abfrage")
@@ -306,10 +306,9 @@ func test_the_jackpot_bell_measures_against_the_effective_goal():
 
 # --- Stichel: JEDE Rune wirkt doppelt ---------------------------------------------
 
-func test_the_burin_doubles_the_harvest_and_the_lot():
+func test_the_burin_doubles_the_harvest():
 	assert_eq(RuneEffects.harvest_points(_ids([Rune.HARVEST]), 10), 2, "20 % von 10")
 	assert_eq(RuneEffects.harvest_points(_ids([Rune.HARVEST]), 10, _ids([Charm.BURIN])), 4, "40 %")
-	assert_eq(RuneEffects.luck_for_take(_ids([Rune.LOT]), _ids([Charm.BURIN])), 2)
 
 func test_the_burin_doubles_the_shield():
 	assert_eq(MaterialEffects.loss_shield([], _ids([Rune.SHIELD]), _ids([Charm.BURIN])), 6)

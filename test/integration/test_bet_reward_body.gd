@@ -9,15 +9,12 @@ func test_the_trays_carry_their_amount_as_units():
 	var energy := BetRewardBody.energy(3)
 	add_child_autofree(energy)
 	assert_eq(energy.unit_count(), 3)
-	var luck := BetRewardBody.luck(5)
-	add_child_autofree(luck)
-	assert_eq(luck.unit_count(), 5)
-	for tray: BetRewardBody in [money, energy, luck]:
+	for tray: BetRewardBody in [money, energy]:
 		assert_almost_eq(tray.span.x, BetRewardBody.TRAY.x, 0.001, "das Tablett füllt den Plot")
 
 ## Das Digitalisieren leert das Tablett: die Anzeige steht auf 0, nichts leuchtet mehr.
 func test_discharge_empties_the_tray():
-	for tray: BetRewardBody in [BetRewardBody.money(23), BetRewardBody.energy(6), BetRewardBody.luck(2)]:
+	for tray: BetRewardBody in [BetRewardBody.money(23), BetRewardBody.energy(6)]:
 		add_child_autofree(tray)
 		var time := tray.discharge()
 		assert_gt(time, 0.0, "%s braucht Zeit" % tray.name)

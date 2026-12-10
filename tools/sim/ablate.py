@@ -129,17 +129,15 @@ def strip(line):
 def aliases(kind, id_):
     """Spiegel von SimBan.aliases: dieselbe Sache unter anderer Art."""
     out = [f"{kind}:{id_}"]
-    if kind in ("boss_soul", "forced_die"):
+    if kind == "boss_soul":
         out.append("soul:" + id_)
     elif kind == "secret":
         head, _, rest = id_.partition(":")
         if rest and head == "charm":
             out.append("charm:" + rest)
-        elif rest and head == "die":
-            out.append("soul:" + rest)
         elif rest and head == "part":
             out.append("module:" + rest)
-        elif id_ not in ("projector", "powerbank"):
+        elif id_ not in ("projector", "powerbank") and head != "soul_pack":
             out.append("card:" + id_)
     return out
 

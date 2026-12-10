@@ -190,7 +190,7 @@ func test_moving_a_part_reaches_both_chips() -> void:
 # --- Der SCHWARZMARKT ------------------------------------------------------------
 
 func test_a_secret_part_offer_lies_as_a_pin_and_sells() -> void:
-	run.luck = (GameRun.TIER_MAX - 1) * GameRun.LUCK_PER_TIER
+	run.round_number = 1 + (GameRun.TIER_MAX - 1) * GameRun.ROUNDS_PER_TIER
 	run.storage_rows = 4  # volle Börse (25)
 	run.energy = run.energy_cap()
 	var view := SecretShopView.new()

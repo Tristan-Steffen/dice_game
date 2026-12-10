@@ -7,7 +7,7 @@ extends SceneTree
 
 const OUT := "E:/Generated Images/Fumble/modul_stange_spiel_2026-11-23/"
 const VIEWS := ["oben", "schraeg", "nah_offen", "nah_legendaer"]
-const SETS := [[0, 0], [2, 1], [3, 2], [4, 3]]  # Größe, Stufe
+const SETS := [0, 1, 2, 3]  # Stufe
 
 var game: Node
 var cam: Camera3D
@@ -33,7 +33,7 @@ func _place() -> void:
 	for i in SETS.size():
 		var hull := CardPackView.new()
 		game.add_child(hull)
-		hull.setup_module_bag(SETS[i][0], SETS[i][1])
+		hull.setup_module_bag(SETS[i])
 		hull.rotation.y = -PI / 2.0
 		hull.set_body_scale(PackDrawerView.CASSETTE_SCALE)
 		hull.position = at + Vector3((i / 2 - 0.5) * -5.0, 0.0, (i % 2 - 0.5) * 7.0)

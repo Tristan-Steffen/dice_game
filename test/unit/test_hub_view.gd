@@ -162,17 +162,17 @@ func test_debug_energy_button_emits_and_keeps_menu_open() -> void:
 	assert_signal_emit_count(hub, "debug_energy_requested", 2, "je Klick ein Signal")
 	assert_true(hub.debug_menu.visible, "Menü bleibt für Mehrfach-Klick offen")
 
-func test_debug_luck_and_storage_buttons_emit_and_keep_menu_open() -> void:
+func test_debug_storage_button_emits_and_keeps_menu_open() -> void:
 	watch_signals(hub)
 	hub.debug_button.pressed.emit()
 	var box: VBoxContainer = hub.debug_menu.get_node("Box")
 	var found := 0
 	for button: Button in box.get_children():
-		if button.text == "+5 Glück" or button.text == "+5 ⚡-Speicher":
+		assert_ne(button.text, "+5 Glück", "das Glück ist gestorben")
+		if button.text == "+5 ⚡-Speicher":
 			found += 1
 			button.pressed.emit()
-	assert_eq(found, 2, "beide Knöpfe sind im Menü")
-	assert_signal_emit_count(hub, "debug_luck_requested", 1)
+	assert_eq(found, 1, "der Knopf ist im Menü")
 	assert_signal_emit_count(hub, "debug_energy_cap_requested", 1)
 	assert_true(hub.debug_menu.visible, "Menü bleibt für Mehrfach-Klick offen")
 

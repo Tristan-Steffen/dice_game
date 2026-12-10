@@ -30,7 +30,7 @@ func _initialize() -> void:
 	camera.look_at_from_position(camera.position, Vector3(0, 0, 0.6))
 	camera.fov = 40
 	world.add_child(camera)
-	var runes := [Rune.ECHO, Rune.SHIELD, Rune.HARVEST, Rune.LOT]
+	var runes := [Rune.ECHO, Rune.SHIELD, Rune.HARVEST]
 	for i in runes.size():
 		var def := DieDefinition.standard()
 		for face in 6:

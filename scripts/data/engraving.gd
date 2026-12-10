@@ -94,7 +94,6 @@ static func _make(engraving_id: String, name: String, desc: String, rarity: Rari
 ## Ernte die begehrten Zeichen.
 const RUNE_RARITY := {
 	Rune.SHIELD: Rarity.UNCOMMON,
-	Rune.LOT: Rarity.UNCOMMON,
 	Rune.ECHO: Rarity.RARE,
 	Rune.HARVEST: Rarity.RARE,
 }

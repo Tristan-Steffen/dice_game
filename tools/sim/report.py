@@ -13,14 +13,14 @@ import statistics
 from collections import Counter, defaultdict
 
 MIN_N = 15  # darunter gilt eine Zahl als unzuverlässig
-KIND_ORDER = ["charm", "soul", "module", "clause", "card", "card_pack", "dice_pack",
-              "module_pack", "secret", "boss_soul", "deal_tier", "forced_die", "press"]
+KIND_ORDER = ["charm", "soul", "module", "clause", "card", "card_pack", "soul_pack",
+              "module_pack", "secret", "boss_soul", "deal_tier", "press"]
 KIND_TITLES = {
-    "charm": "Charms", "soul": "Souls (dice-pack options)", "module": "Modules",
+    "charm": "Charms", "soul": "Souls (soul cards)", "module": "Modules",
     "clause": "Deal clauses", "card": "Cards (by type:size)", "card_pack": "Card packs",
-    "dice_pack": "Dice packs", "module_pack": "Module packs", "secret": "Black market offers",
+    "soul_pack": "Soul packs", "module_pack": "Module packs", "secret": "Black market offers",
     "boss_soul": "Boss-deal souls", "deal_tier": "Deal tier (0 Standard, 1 Risk, 2 Gag, 3 Boss)",
-    "forced_die": "Forced dice (soul)", "press": "Workshop presses (cards per press)",
+    "press": "Workshop presses (cards per press)",
 }
 SHARE_KINDS = {"charm", "module", "soul"}  # Arten, die in score_share eine Quelle haben
 LANDMARKS = [(3, 6), (6, 12)]  # (bis Runde L genommen, überlebt bis Runde C)
@@ -315,14 +315,14 @@ round 6 (resp. 12).</li>
 <li><b>% of base / mult</b> = the thing's share of the additive base points resp. mult a run scored
 (from <code>score_share</code>), averaged over runs (each run weighs the same — pooled sums were
 dominated by a single run with glass crits). Crits count with the mult they add on top of the
-running mult. Charms that pay money, energy or luck score 0 here.</li>
+running mult. Charms that pay money or energy score 0 here.</li>
 <li>Every figure carries its <b>n</b>. Grey = n &lt; {MIN_N}: do not read anything into it. Green/red rows:
 the reach difference exceeds 2 standard errors with n ≥ {MIN_N} on both sides (still correlation).</li>
 <li><b>Ablation</b> (same seeds, the thing removed from every pool) is the referee for anything
 that looks striking here.</li>
 </ul><h3>Known bot quirks</h3><ul>
 <li><b>gierig</b> (greedy) values only the <i>immediate</i> hand score (an estimate of the best hand
-from sample throws with the current charms and modules). Economy charms (money, energy, luck,
+from sample throws with the current charms and modules). Economy charms (money, energy,
 late or conditional hands) are worth 0 to it and therefore look unused or weak.</li>
 <li><b>gierig</b> always signs the deal with the lowest blind, so it lands on Gag (Knebel) deals and
 their malus clauses far more than a human would; clause figures say more about the bot than about the clause.</li>

@@ -76,3 +76,33 @@ func test_settle_hard_rewrites() -> void:
 	body.settle_hard()
 	body.seat(_state())
 	assert_eq(body.writes(), before + 6)
+
+## Der Würfel-Geist einer Seelen-Karte färbt die Fassung; nur der Wechsel schreibt.
+func test_the_soul_preview_tints_the_socket() -> void:
+	body.seat(_state())
+	var dark := body.ring_color(2)
+	var writes := body.writes()
+	body.set_soul_preview(2, Essence.ARGON, false)
+	assert_eq(body.writes(), writes + 1)
+	assert_ne(body.ring_color(2), dark, "die Fassung trägt die neue Seele")
+	assert_eq(body.engraving(2), Essence.symbol_of(Essence.ARGON))
+	var hover := body.ring_color(2)
+	body.set_soul_preview(2, Essence.ARGON, false)
+	assert_eq(body.writes(), writes + 1, "derselbe Stand schreibt nicht")
+	body.set_soul_preview(2, Essence.ARGON, true)
+	assert_gt(body.ring_color(2).get_luminance(), hover.get_luminance(), "angeheftet heller")
+	body.set_soul_preview(2, "", false)
+	assert_eq(body.ring_color(2), dark, "fort ist die gebuchte zurück")
+
+## Der Zünd-Moment: die Seele steht sofort, ein Blitz klingt aus.
+func test_ignite_writes_the_soul_first_and_flashes() -> void:
+	body.seat(_state())
+	body.ignite_soul(1, Essence.ARGON)
+	assert_true(body.igniting(1))
+	assert_eq(body.engraving(1), Essence.symbol_of(Essence.ARGON), "Endzustand zuerst")
+	for i in 60:
+		body._process(1.0 / 60.0)
+	assert_false(body.igniting(1), "der Blitz ist aus")
+	assert_eq(body.ring_color(1), Color(StampShapeView.soul_glow(Essence.ARGON) * 0.85, 1.0))
+	body.settle_hard()
+	assert_true(body.soul_preview(1).is_empty())

@@ -45,23 +45,15 @@ static func tint_of(shelf: String) -> Color:
 
 ## Die Farbe eines PAKETS (CardPack-Sorte): die Sortenfarbe seiner Karten.
 static func card_pack_tint(card_pack_sort: String) -> Color:
+	if card_pack_sort == CardPack.SORT_SOUL:
+		return SOUL_PACK_TINT
 	if not CardPack.SORT_TYPES.has(card_pack_sort):
 		return COLORS[Pack.SHELF_SPECIAL]
 	var pack_type := String(CardPack.SORT_TYPES[card_pack_sort])
 	return COLORS.get(Pack.shelf_for_pack_type(pack_type), GOLD)
 
-## Die WÜRFEL-PAKETE: die Farbe ihrer BANDEROLE (Material und Runen wie ihre Karten);
-## das normale Paket trägt keine, sein neutraler Stahlton färbt nur Naht und Hover.
-const DICE_PACK_TINTS := {
-	DicePack.SORT_NORMAL: Color("#9aa6ba"),
-	DicePack.SORT_SOUL: Color("#a66bff"),
-	# Material und Runen tragen die Farben ihrer Karten: eine Farbe meint überall dieselbe Sorte.
-	DicePack.SORT_MATERIAL: COLORS[Engraving.CATEGORY_MATERIAL],
-	DicePack.SORT_RUNE: COLORS[Engraving.CATEGORY_DICE],
-}
-
-static func dice_pack_tint(dice_pack_sort: String) -> Color:
-	return DICE_PACK_TINTS.get(dice_pack_sort, DICE_PACK_TINTS[DicePack.SORT_NORMAL])
+## Das SEELEN-Paket: die Schale in Seelen-Violett.
+const SOUL_PACK_TINT := Color("#a66bff")
 
 static func pack_tint(pack: Pack) -> Color:
 	if pack == null:

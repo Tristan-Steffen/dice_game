@@ -68,14 +68,13 @@ func test_no_pack_reaches_through_the_gate() -> void:
 	var rest := -DataCellView.DEPTH * s
 	var hulls: Array[CardPackView] = []
 	for sort in [CardPack.SORT_NUMBER, CardPack.SORT_MATERIAL, CardPack.SORT_RUNE, CardPack.SORT_SPECIAL]:
-		for size in [2, 6]:
-			var hull := CardPackView.new()
-			add_child_autofree(hull)
-			hull.setup_pack(sort, size, false, DicePack.QUALITY_ROYAL, null)
-			hulls.append(hull)
+		var hull := CardPackView.new()
+		add_child_autofree(hull)
+		hull.setup_pack(sort, CardPack.QUALITY_ROYAL, null)
+		hulls.append(hull)
 	var case := CardPackView.new()
 	add_child_autofree(case)
-	case.setup_pack("soul", 6, true, DicePack.QUALITY_ROYAL, null)
+	case.setup_pack(CardPack.SORT_SOUL, CardPack.QUALITY_ROYAL, null)
 	hulls.append(case)
 	for hull in hulls:
 		hull.rotation.y = -PI / 2.0

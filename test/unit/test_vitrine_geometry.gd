@@ -44,12 +44,10 @@ func test_die_magazin_grube_bleibt_auf_platz_null() -> void:
 	for column in range(1, PackDrawerView.COLUMNS):
 		slots.append(TableScreen.magazin_pit(column))
 	slots.append(TableScreen.PIT_SOCKET)
-	for i in TableScreen.AUSLAGE_SEAT_PIT_COUNT:
-		slots.append(TableScreen.PIT_AUSLAGE_SEAT0 + i)
 	for slot: int in slots:
 		assert_lt(slot, TableScreen.MAX_PITS, "jeder Schacht hat seinen Platz")
-	assert_eq(slots.size(), TableScreen.MAX_PITS - 18,
-		"und mehr gibt es nicht (3, 4, 9, 10-15, 28-30, 33-36 und 55 frei)")
+	assert_eq(slots.size(), TableScreen.MAX_PITS - 24,
+		"und mehr gibt es nicht (3, 4, 9, 10-15, 28-30, 33-36 und 49-55 frei)")
 	# Die KAMMER haengt hinter den Schluck-Bahnen an (der Platz der toten Tischsektion).
 	assert_eq(TableScreen.PIT_CHAMBER,
 		TableScreen.swallow_pit(TableScreen.SWALLOW_PIT_COUNT - 1) + 1)
@@ -78,10 +76,8 @@ func test_die_magazin_grube_bleibt_auf_platz_null() -> void:
 	assert_eq(TableScreen.magazin_pit(0), TableScreen.PIT_MAGAZIN, "Tray 1 bleibt Platz null")
 	assert_eq(TableScreen.magazin_pit(PackDrawerView.COLUMNS - 1) + 1, TableScreen.PIT_SOCKET,
 		"dahinter das Dauer-Loch der Wurfgrube")
-	assert_eq(TableScreen.PIT_SOCKET + 1, TableScreen.PIT_AUSLAGE_SEAT0,
-		"dahinter die versenkten Würfel-Sitze der Auslage")
-	assert_eq(TableScreen.PIT_AUSLAGE_SEAT0 + TableScreen.AUSLAGE_SEAT_PIT_COUNT + 1,
-		TableScreen.MAX_PITS, "dahinter nur der freie Platz 55")
+	assert_eq(TableScreen.PIT_SOCKET + 8, TableScreen.MAX_PITS,
+		"dahinter frei (die Würfel-Sitze der Auslage sind mit den Würfel-Paketen gestorben)")
 	for column in PackDrawerView.COLUMNS:
 		assert_true(TableScreen.PERMANENT_PITS.has(TableScreen.magazin_pit(column)),
 			"Tray %d ist Möbel" % (column + 1))

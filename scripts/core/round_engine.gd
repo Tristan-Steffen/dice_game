@@ -153,13 +153,10 @@ func _append_block(dice: Array) -> void:
 	block_sizes.append(dice.size())
 
 ## _on_deal_signed: take_route, Zurren, Kurzarbeit, Rundenbeginn-Wirkungen.
-func sign_deal(index: int, face := -1, cell := 0, turns := 0) -> bool:
+func sign_deal(index: int) -> bool:
 	if not route_pending or index < 0 or index >= run.route_offers.size():
 		return false
-	var card_stamp: BossStamp = run.route_offers[index].get(GameRun.CARD_STAMP)
-	if card_stamp != null and card_stamp.faces_for(face, cell, turns).is_empty():
-		return false
-	var signed := run.take_route(index, face, cell, turns)
+	var signed := run.take_route(index)
 	if run.last_scrapped_part != null:
 		run.last_scrapped_part = null
 	refresh_pool()
@@ -767,9 +764,9 @@ func finish_round() -> Dictionary:
 	var money_before := run.money
 	var energy_before := run.energy
 	var stages := run.stages_cleared(hand_total)
-	var reward_dice: Array[DieDefinition] = []
 	if stages < 1:
-		return {"won": false, "stages": stages, "money": 0, "energy": 0, "reward_dice": reward_dice}
+		return {"won": false, "stages": stages, "money": 0, "energy": 0,
+			"reward_card": null, "soul_card": null}
 	if not run.active_side_bets.is_empty():
 		var stats := side_bet_stats()
 		stats["cleared"] = true
@@ -800,11 +797,13 @@ func finish_round() -> Dictionary:
 	_book_round_end_charms(ids, stages)
 	if ids.has(Charm.OLD_PENNY):
 		run.old_penny_payouts += 1
+	var reward_card := run.grant_deal_reward()
+	var soul_card: Pack = null
 	if run.is_boss_round():
 		run.settle_block_deals()
-		reward_dice = run.grant_stress_reward()
+		soul_card = run.grant_stress_reward()
 	return {"won": true, "stages": stages, "money": run.money - money_before,
-		"energy": run.energy - energy_before, "reward_dice": reward_dice}
+		"energy": run.energy - energy_before, "reward_card": reward_card, "soul_card": soul_card}
 
 ## _play_bank_discharge: je Stufe (oberste zuerst) die Energie, die noch paßt, dazu die Goldader.
 func _book_bank_discharge(stored: int, comets: int) -> void:

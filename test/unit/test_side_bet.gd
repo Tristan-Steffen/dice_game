@@ -385,28 +385,29 @@ func test_catalyst_and_operator_labels():
 	assert_eq(op.reward_label(), "1 Spiegel")
 	assert_true(op.pays_cards() and cat.pays_cards())
 
-## Die Seele eines Wett-Würfels hängt am Wert.
-func test_die_soul_follows_the_value():
+## Die Seele einer Wett-Seelen-Karte hängt am Wert.
+func test_soul_card_rarity_follows_the_value():
 	assert_eq(DiceOffer.bet_soul_rarity(11), -1)
 	assert_eq(DiceOffer.bet_soul_rarity(12), Essence.Rarity.RARE)
 	assert_eq(DiceOffer.bet_soul_rarity(20), Essence.Rarity.EPIC)
 	assert_eq(DiceOffer.bet_soul_rarity(32), Essence.Rarity.LEGENDARY)
 	for i in 20:
-		var low := DiceOffer.roll_bet_die(9)
-		if low.essence_id != "":
-			assert_eq(Essence.by_id(low.essence_id).rarity, Essence.Rarity.COMMON,
-				"unter $12 höchstens gewöhnlich")
-		var top := DiceOffer.roll_bet_die(40)
-		assert_eq(Essence.by_id(top.essence_id).rarity, Essence.Rarity.LEGENDARY)
+		var low := DiceOffer.soul_card_of_rarity([], Essence.Rarity.COMMON)
+		assert_eq(low.essence_rarity(), int(Essence.Rarity.COMMON))
+		var top := DiceOffer.soul_card_of_rarity([], Essence.Rarity.LEGENDARY)
+		assert_eq(top.essence_rarity(), int(Essence.Rarity.LEGENDARY))
+		assert_false(Essence.by_id(top.essence_id).secret, "nie eine Schwarzmarkt-Seele")
 
-func test_die_reward_is_named_and_stays():
+func test_die_payout_is_a_named_soul_card_that_stays():
 	var bet := _with("shipment", SideBet.Payout.DIE)  # Ware $38: legendär
-	var die := bet.reward_die()
-	assert_not_null(die)
-	assert_eq(bet.reward_die(), die, "ein Würfel, einmal gewürfelt")
-	assert_eq(bet.reward_label(), "1 %s" % SideBet.die_name(die))
-	assert_true(bet.reward_label().contains(" · "), "der Knopf nennt die Seele")
-	assert_false(bet.pays_cards())
+	var card := bet.reward_soul_card()
+	assert_not_null(card)
+	assert_true(card.targets_die())
+	assert_eq(card.essence_rarity(), int(Essence.Rarity.LEGENDARY))
+	assert_same(bet.reward_soul_card(), card, "eine Karte, einmal gewürfelt")
+	assert_eq(bet.reward_label(), "1 %s" % card.display_name)
+	assert_true(bet.pays_cards(), "die Grube zeigt sie als Karte")
+	assert_eq(bet.reward_cards(), [card] as Array[Pack])
 
 # --- Wett-Sorten und Etiketten --------------------------------------------------
 
@@ -465,19 +466,7 @@ func test_every_template_has_a_short_goal():
 			"%s: nie länger als der volle Satz" % t["id"])
 
 
-## Glück als Gewinn: der Wert geteilt durch LUCK_PRICE, mindestens 1, und die Buchung hebt das Glück.
-func test_a_luck_bet_pays_luck():
-	var bet := SideBet._from_template(SideBet.TEMPLATES[0], 3225)
-	bet.payout_kind = SideBet.Payout.LUCK
-	assert_eq(bet.reward_luck(), maxi(1, bet.payout_value() / SideBet.LUCK_PRICE))
-	assert_eq(bet.reward_label(), "+%d Glück" % bet.reward_luck())
-	var run := GameRun.new_run()
-	var before := run.luck
-	run._pay_side_bet(bet, 1.0)
-	assert_eq(run.luck, before + bet.reward_luck(), "das Glück ist gebucht")
-
-
-## Nebenwetten zahlen keine Pakete mehr, nur Einzelstücke (Spieler-Entscheid 2026-12-01).
+## Nebenwetten würfeln keine Pakete aus ihrem Katalog, nur Einzelstücke (Spieler-Entscheid 2026-12-01).
 func test_side_bets_never_pay_packs():
 	for entry: Dictionary in SideBet.WARES:
 		assert_false(int(entry["kind"]) in [SideBet.Payout.CARD_PACK, SideBet.Payout.DICE_PACK],

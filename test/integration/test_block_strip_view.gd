@@ -21,7 +21,7 @@ func test_six_columns_stand_side_by_side() -> void:
 		assert_true(Rect2(Vector2.ZERO, view.size).encloses(rects[i]))
 
 func test_a_row_names_round_and_blind_only() -> void:
-	run.take_route(2, 0, 0, 0)
+	run.take_route(2)
 	run.advance_round()
 	var stops: Array = run.block_strip_state()["stops"]
 	var done := BlockStripView.stop_lines(stops[0])
@@ -29,7 +29,7 @@ func test_a_row_names_round_and_blind_only() -> void:
 	assert_eq(BlockStripView.stop_lines(stops[5])[0], BlockStripView.BOSS_NAME)
 
 func test_done_rows_wear_the_colour_of_their_deal_tier() -> void:
-	run.take_route(2, 0, 0, 0)
+	run.take_route(2)
 	run.advance_round()
 	view.set_state(run.block_strip_state())
 	var stops := view.stops()
@@ -37,7 +37,7 @@ func test_done_rows_wear_the_colour_of_their_deal_tier() -> void:
 	assert_eq(view.stop_color(stops[1]), CasinoStyle.DEAL_TEXT, "die laufende ohne Deal hell")
 	assert_eq(view.stop_color(stops[2]), CasinoStyle.DEAL_MUTED, "kommende gedämpft")
 	assert_eq(view.stop_color(stops[5]), CasinoStyle.BOSS_COLOR)
-	run.take_route(0, 0, 0, 0)
+	run.take_route(0)
 	view.set_state(run.block_strip_state())
 	assert_eq(view.stop_color(view.stops()[1]), CasinoStyle.contract_tier_color(DealClause.Tier.ONE),
 		"unterschrieben trägt auch die laufende ihre Stufe")
@@ -45,7 +45,7 @@ func test_done_rows_wear_the_colour_of_their_deal_tier() -> void:
 func test_a_finished_round_ignites() -> void:
 	view.set_state(run.block_strip_state())
 	assert_false(view.igniting(1))
-	run.take_route(1, 0, 0, 0)
+	run.take_route(1)
 	run.advance_round()
 	view.set_state(run.block_strip_state())
 	assert_true(view.igniting(1), "die eben geschaffte Runde zündet")
@@ -53,7 +53,7 @@ func test_a_finished_round_ignites() -> void:
 	assert_false(view.igniting(1), "und klingt ab")
 
 func test_draws_without_errors() -> void:
-	run.take_route(1, 0, 0, 0)
+	run.take_route(1)
 	view.set_state(run.block_strip_state())
 	await wait_frames(2)
 	assert_eq(view.stops().size(), GameRun.GOAL_BLOCK)

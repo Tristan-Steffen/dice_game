@@ -26,7 +26,7 @@ const OPERATOR_TINT := PressNetView.OPERATOR_TINT
 const U_PER_FACE := 11.0
 const STREET_GAP := 1.8
 const CARD_ASPECT := PackDrawerView.CARD_ASPECT
-## Die Breite der Schale neben der Bank in u (AusgabefachView, 2,3 Welt).
+## Die Breite des freien Platzes neben der Bank in u (einst die Schale, 2,3 Welt).
 const FACH_UNITS := 15.2
 const SPENT_TEXT := "GEPRÄGT"
 const BANNED_TEXT := "GESPERRT"

@@ -76,13 +76,3 @@ func test_a_face_never_shrinks_below_its_template_value() -> void:
 		var def := DiceOffer.make_die(DiceOffer.TEMPLATES[4], 6)  # Niedrige Serie [1, 2]
 		for value in def.faces:
 			assert_gte(value, 1)
-
-# --- Der Weg durch die Angebote -----------------------------------------------------
-
-func test_offers_carry_the_tier_through() -> void:
-	var top := 0
-	for _i in 40:
-		for offer in DiceOffer.roll_offers(3, [], [], 10):
-			for die in offer.dice:
-				top = maxi(top, _max_face(die))
-	assert_gt(top, DiceOffer.MAX_TEMPLATE_FACE, "die Auslage reicht die Stufe durch")

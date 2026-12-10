@@ -381,3 +381,98 @@ func test_twenty_seven_blind_stamps_stay_under_six_seconds() -> void:
 	for i in 27:
 		steps.append({"mode": GameRun.PRESS_BLIND})
 	assert_true(PressBenchView.ceremony_time(steps) < 6.0)
+
+# --- Seelen-Karten -----------------------------------------------------------------------
+
+func _soul_card(soul := Essence.ARGON) -> Pack:
+	return run.grant_pack(Pack.essence_card(soul))
+
+## Eine Seelen-Karte führt den WÜRFEL-GEIST: die Bucht unter dem Zeiger, kein Stempel, das Rad
+## dreht nichts, ENTLADEN ist gesperrt.
+func test_a_soul_card_carries_the_die_ghost() -> void:
+	var card := _soul_card()
+	assert_eq(view.lay_card(card.pack_uid), 0)
+	assert_false(view.discharge_allowed(), "Seelen prägen nur genau")
+	assert_false(view.set_blind(true))
+	assert_eq(view.switch_text(0), PressBenchView.SOUL_PLACE_TEXT)
+	assert_eq(view.next_step_text(), PressBenchView.STEP_SOUL)
+	view.hover_cell(2, -1)
+	var ghost := view.soul_ghost()
+	assert_eq(int(ghost["die"]), 2)
+	assert_eq(String(ghost["essence"]), Essence.ARGON)
+	assert_true(bool(ghost["hover"]))
+	assert_true(view.ghost().is_empty(), "kein Stempel-Geist")
+	assert_eq(String(view.bay_state(2)["soul_ghost"]["essence"]), Essence.ARGON)
+	assert_true((view.bay_state(1)["soul_ghost"] as Dictionary).is_empty(), "nur die Bucht unter dem Zeiger")
+	view.rotate(1)
+	assert_eq(int(view.slice_state(0)["turns"]), 0, "das Rad dreht nichts")
+
+## Der Klick heftet die Seele an ihren Würfel; der Plan trägt nur den Würfel.
+func test_a_click_pins_the_soul_to_its_die() -> void:
+	var card := _soul_card()
+	view.lay_card(card.pack_uid)
+	assert_true(view.click(view.bay_rect(3).get_center()), "ein Klick auf die Bucht genügt")
+	var s := view.slice_state(0)
+	assert_true(bool(s["pinned"]))
+	assert_eq(int(s["die"]), 3)
+	assert_eq(view.active_slice(), -1)
+	assert_eq(view.switch_text(0), PressBenchView.SOUL_TEXT % 4)
+	assert_eq(String(view.bay_state(3)["soul_pin"]["essence"]), Essence.ARGON)
+	var entry: Dictionary = view.plan()[0]
+	assert_eq(int(entry["die"]), 1 * PressBenchView.BLOCK + 3)
+	assert_eq(String(entry["mode"]), GameRun.PRESS_PRECISE)
+	assert_eq(view.plan_error(), "")
+	assert_true(view.plan_ready())
+
+## ERGEBNIS zeigt die neue Seele, ORIGINAL die alte; der Vergleich nennt, was verloren geht.
+func test_result_shows_the_new_soul_and_compare_names_the_old() -> void:
+	run.owned_pool[PressBenchView.BLOCK + 2].set_essence(Essence.OZONE)
+	view.lay_card(_soul_card().pack_uid)
+	view.hover_cell(2, -1)
+	view.pin()
+	view.hover_cell(-1, -1)
+	assert_eq((view.shown_dice()[2] as DieDefinition).essence_id, Essence.OZONE, "ORIGINAL")
+	view.set_toggle(true)
+	assert_eq((view.shown_dice()[2] as DieDefinition).essence_id, Essence.ARGON, "ERGEBNIS")
+	assert_true(bool(view.bay_state(2)["soul_changed"]))
+	assert_false(bool(view.bay_state(1)["soul_changed"]))
+	var compare := view.soul_compare(2)
+	assert_eq(String(compare["old"]), Essence.OZONE)
+	assert_eq(String(compare["fresh"]), Essence.ARGON)
+	assert_eq(String(compare["replaces"]), PressBenchView.SOUL_REPLACES % Essence.by_id(Essence.OZONE).display_name)
+	assert_eq(String(view.soul_compare(1)["fresh"]), "", "kein Tausch am Nachbarn")
+
+## Der INFO-SCHIRM vergleicht vorher und nachher und nennt rot, welche Seele weicht.
+func test_info_screen_compares_the_soul_swap() -> void:
+	var old := run.owned_pool[PressBenchView.BLOCK + 2]
+	old.set_essence(Essence.OZONE)
+	var fresh := old.instantiate()
+	fresh.essence_id = Essence.ARGON
+	view.show_soul_compare(old, fresh, "Ersetzt Ozon")
+	await wait_frames(2)
+	var info := view.info_view()
+	assert_true(info.die_card().visible, "die Würfel-Karte steht")
+	assert_true(info.die_card().comparing(), "und vergleicht")
+	assert_eq(info.compare_note(), "Ersetzt Ozon")
+	view.show_die_info(old)
+	assert_false(info.die_card().comparing(), "ein schlichter Würfel vergleicht nicht mehr")
+	assert_eq(info.compare_note(), "")
+
+## Die Zeremonie zündet die Seele im Einschlag und landet auf dem gebuchten Stand.
+func test_the_ceremony_ignites_the_soul() -> void:
+	view.lay_card(_soul_card().pack_uid)
+	view.hover_cell(4, -1)
+	view.pin()
+	assert_true(view.request_press())
+	var result := run.press_cards(view.plan(), 1, _rng())
+	assert_false(result.is_empty(), "gebucht")
+	assert_eq(run.owned_pool[PressBenchView.BLOCK + 4].essence_id, Essence.ARGON)
+	var struck: Array = []
+	view.soul_struck.connect(func(slot: int, soul: String) -> void: struck.append([slot, soul]))
+	view.play_steps(result["steps"])
+	var guard := 0
+	while view.ceremony_running() and guard < 200:
+		view._process(1.0 / 60.0)
+		guard += 1
+	assert_eq(struck, [[4, Essence.ARGON]])
+	assert_eq((view.shown_dice()[4] as DieDefinition).essence_id, Essence.ARGON)

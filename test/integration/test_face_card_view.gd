@@ -60,7 +60,7 @@ func test_a_plain_face_says_what_is_missing() -> void:
 
 func test_several_runes_share_the_slot() -> void:
 	card.show_face(_die(12, DieMaterial.COPPER, 1,
-		[Rune.SHIELD, Rune.LOT, Rune.HARVEST]), 0)
+		[Rune.SHIELD, Rune.ECHO, Rune.HARVEST]), 0)
 	for i in 3:
 		assert_not_null(card.get_node_or_null("Runen/Rune%d" % i), "Streifen %d" % i)
 

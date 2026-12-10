@@ -226,25 +226,8 @@ func _process(_delta: float) -> bool:
 			print("MASS podest zustaende %s" % [sled.get("_states")])
 			screen.press_bench.clear()
 			game.call("_zoom_to_mode", CameraRig.Mode.POOL)
-		4:
-			run.money += 100
-			run.purchase_dice_pack(DicePack.roll_shop(), 0)
-		5, 6, 7:
-			pass
-		8:
-			print("MASS oeffnung zuordnen %s stufe %d" % [pcv.assigning(), pcv.stage()])
-			pcv.assign(0, 3, "Platz 4")
-			game.call("_toggle_pool_pin", run.owned_pool[22])
-		9:
-			var pool: DiceTrayView = game.get("pool_tray_view")
-			print("MASS angeheftet y %.3f nachbar %.3f, entwurf %s" % [pool.slot_roots[22].position.y,
-				pool.slot_roots[21].position.y, pcv.assignments()])
-			_shot("4_entwurf_und_heftung")
-			_detail(Vector3(-11.0, 12.0, 0.0), Vector3(2.0, 0.0, 0.0))
-		10:
-			_shot("5_entwurf_nah")
-			_rig_view()
-			pcv.confirmed.emit([])
+		4, 5, 6, 7, 8, 9, 10:
+			pass  # die Würfel-Paket-Öffnung ist gestorben
 		11:
 			_detail(Vector3(-19.0, 14.0, 0.0))
 		12:

@@ -1,5 +1,5 @@
 extends GutTest
-## Die Klauseln vom 2026-11-25 (Welle 2): Werkstatt, Module, Charms, Glückswürfel.
+## Die Klauseln vom 2026-11-25 (Welle 2): Werkstatt, Module, Charms.
 
 var run: GameRun
 
@@ -32,19 +32,16 @@ const NEW := {
 	DealClause.DEPOSIT: [DealClause.Tier.ONE, DealClause.Kind.BONUS],
 	DealClause.OVERTIME: [DealClause.Tier.TWO, DealClause.Kind.BONUS],
 	DealClause.EXCHANGE_OFFICE: [DealClause.Tier.TWO, DealClause.Kind.BONUS],
-	DealClause.LOADED_LUCK_DIE: [DealClause.Tier.THREE, DealClause.Kind.BONUS],
 	DealClause.MASTER_PRESS: [DealClause.Tier.THREE, DealClause.Kind.BONUS],
 	DealClause.FULL_LOADOUT: [DealClause.Tier.THREE, DealClause.Kind.BONUS],
 	DealClause.SLOW_START: [DealClause.Tier.ONE, DealClause.Kind.MALUS],
 	DealClause.WORKSHOP_BAN: [DealClause.Tier.ONE, DealClause.Kind.MALUS],
-	DealClause.LOOSE_CONTACT: [DealClause.Tier.TWO, DealClause.Kind.MALUS],
 	DealClause.PROJECTOR_FAILURE: [DealClause.Tier.TWO, DealClause.Kind.MALUS],
 	DealClause.SHORT_TIME: [DealClause.Tier.TWO, DealClause.Kind.MALUS],
 	DealClause.SEIZURE: [DealClause.Tier.THREE, DealClause.Kind.MALUS],
 	DealClause.FORCED_AUCTION: [DealClause.Tier.THREE, DealClause.Kind.MALUS],
 	DealClause.SHOP_CLOSED: [DealClause.Tier.THREE, DealClause.Kind.MALUS],
 	DealClause.SCRAP_PRESS: [DealClause.Tier.THREE, DealClause.Kind.MALUS],
-	DealClause.UNLUCKY_PACT: [DealClause.Tier.THREE, DealClause.Kind.MALUS],
 }
 
 func test_every_new_clause_sits_in_its_pot():
@@ -115,7 +112,7 @@ func test_exchange_office_pays_per_energy():
 func test_deposit_mints_energy_per_opened_pack():
 	_sign([DealClause.DEPOSIT])
 	watch_signals(run)
-	run.purchase_card_pack(CardPack.make(CardPack.SORT_NUMBER, CardPack.SIZE_SMALL), 0)
+	run.purchase_card_pack(CardPack.make(CardPack.SORT_NUMBER), 0)
 	assert_eq(run.energy, 1)
 	assert_signal_emitted_with_parameters(run, "deposit_energy", [1])
 	run.purchase_module_pack(ModulePack.new(), 0)
@@ -129,26 +126,6 @@ func test_seizure_takes_half_the_money():
 func test_seizure_is_not_offered_without_money():
 	run.money = 0
 	assert_false(run._clause_offerable(DealClause.SEIZURE))
-
-# --- Glückswürfel -----------------------------------------------------------------
-
-func test_loaded_luck_die_shows_the_best_face_first():
-	run.luck_die.faces.assign([1, 2, 5, 1, 3, 1])
-	_sign([DealClause.LOADED_LUCK_DIE])
-	var first := run.purchase_card_pack(CardPack.make(CardPack.SORT_NUMBER, CardPack.SIZE_HUGE), 0)
-	assert_eq(first.die_face, 2)
-	assert_eq(first.die_value, 5)
-
-func test_loose_contact_caps_the_luck_die():
-	run.luck_die.faces.assign([6, 6, 6, 6, 6, 2])
-	_sign([DealClause.LOOSE_CONTACT])
-	for i in 6:
-		var choice := run.purchase_card_pack(CardPack.make(CardPack.SORT_NUMBER, CardPack.SIZE_HUGE), 0)
-		assert_eq(choice.die_face, 5, "nur die kleine Seite")
-		assert_eq(choice.die_value, 2)
-	run.luck_die.faces.assign([6, 6, 6, 6, 6, 6])
-	var clamped := run.purchase_card_pack(CardPack.make(CardPack.SORT_NUMBER, CardPack.SIZE_HUGE), 0)
-	assert_eq(clamped.die_value, 2, "ohne kleine Seite klemmt der Wert")
 
 # --- Module -----------------------------------------------------------------------
 
@@ -207,7 +184,7 @@ func test_slow_start_halves_only_the_first_hand():
 # --- Charms -----------------------------------------------------------------------
 
 func test_projector_failure_switches_one_charm_off_for_the_round():
-	run.owned_charms.append(Charm.lucky_mushroom())
+	run.owned_charms.append(Charm.odds_sheet())
 	run.owned_charms.append(Charm.shyster())
 	_sign([DealClause.PROJECTOR_FAILURE])
 	var dark := run.dark_charm_slot()
@@ -219,7 +196,7 @@ func test_projector_failure_switches_one_charm_off_for_the_round():
 	assert_eq(run.charm_ids().size(), 2)
 
 func test_forced_auction_sells_the_most_expensive_charm():
-	var cheap := Charm.lucky_mushroom()
+	var cheap := Charm.odds_sheet()
 	var dear := Charm.shyster()
 	cheap.price = 3
 	dear.price = 9
@@ -249,7 +226,21 @@ func test_short_time_rests_one_block():
 	_sign([DealClause.SHORT_TIME])
 	assert_eq(run.short_time_blocks(), 1)
 
-func test_unlucky_pact_costs_four_luck():
-	run.luck = 10
-	_sign([DealClause.UNLUCKY_PACT])
-	assert_eq(run.luck, 6)
+# --- Seelenmarkt und Seelenlos (seit den Seelen-Karten) --------------------------------
+
+func test_soul_market_lifts_the_shop_soul_packs():
+	assert_eq(run.shop_soul_lift(), 0)
+	_sign([DealClause.SOUL_MARKET])
+	assert_eq(run.shop_soul_lift(), 1, "eine Seltenheit höher")
+	_shyster()
+	assert_eq(run.shop_soul_lift(), 2, "der Winkeladvokat doppelt")
+	assert_string_contains(DealClause.text_for(DealClause.SOUL_MARKET, 2), "zwei Seltenheiten")
+	assert_string_contains(DealClause.find(DealClause.SOUL_MARKET).text, "Seelen-Pakete")
+
+func test_soulless_takes_the_soul_pack_off_the_shelf():
+	assert_true(run.shop_souls_offered())
+	_sign([DealClause.SOULLESS])
+	assert_false(run.shop_souls_offered())
+	var seat := GameRun.SHOP_PACK_LANES.find(GameRun.LANE_SOULS)
+	assert_false(run.shop_seat_offered(seat))
+	assert_string_contains(DealClause.find(DealClause.SOULLESS).text, "Seelen-Paket")

@@ -6,7 +6,8 @@ extends RefCounted
 ## (StampNetOven) und jede 2D-Ansicht einer Karte.
 ##
 ## Eine FLÄCHE ist ein Dictionary {cells: [{at, cell}], charges, charges_max}; at in
-## Ausgangslage (Drehung 0), cell eine StampNet-Zelle.
+## Ausgangslage (Drehung 0), cell eine StampNet-Zelle. Eine SEELEN-Karte trägt statt Zellen
+## "soul" = Essenz-Id: ihre Element-Kachel mittig im Feld.
 
 const COLUMNS := 4
 const ROWS := 3
@@ -25,11 +26,16 @@ const ARROW_SHARE := 0.78
 ## Die Sorte des Katalysator-Zeichens (er trägt keinen Stempel).
 const KIND_CATALYST := "catalyst"
 const CATALYST_TINT := Color("#ffb347")
+## Die Element-Kachel einer Seelen-Karte: Anteil der Feldhöhe.
+const SOUL_TILE_SHARE := 0.82
 
 ## Die Fläche einer Karte. Ohne Stempel (Katalysator, Blaupause) bleibt ihr Zeichen als Punkt.
 static func face_of(pack: Pack) -> Dictionary:
 	if pack == null:
 		return blank_face()
+	var soul := soul_of(pack)
+	if soul != "":
+		return {"cells": [], "soul": soul, "charges": pack.charges, "charges_max": pack.charges_max}
 	var cells: Array = []
 	if pack.stamp != null:
 		var offs := pack.stamp.offsets(0)
@@ -40,6 +46,21 @@ static func face_of(pack: Pack) -> Dictionary:
 	elif pack.is_operator():
 		cells.append({"at": Vector2i.ZERO, "cell": StampNet.operator_cell(pack.operator_id)})
 	return {"cells": cells, "charges": pack.charges, "charges_max": pack.charges_max}
+
+## Die Seele einer Seelen-Karte ("" = keine).
+static func soul_of(pack: Pack) -> String:
+	return pack.essence_id if pack != null else ""
+
+## Die Fläche einer Seelen-Karte ohne Karte (Deal-Lohn, Vorschau).
+static func soul_face(essence_id: String, charges := 1, charges_max := 1) -> Dictionary:
+	return {"cells": [], "soul": essence_id, "charges": charges, "charges_max": charges_max}
+
+static func soul_id(face: Dictionary) -> String:
+	return String(face.get("soul", ""))
+
+## Trägt die Fläche etwas (Stempel-Zellen oder eine Seele)?
+static func has_content(face: Dictionary) -> bool:
+	return soul_id(face) != "" or not (face.get("cells", []) as Array).is_empty()
 
 static func face_from(stamp: BossStamp, charges: int, charges_max: int) -> Dictionary:
 	var cells: Array = []
@@ -105,6 +126,18 @@ static func cell_rects(face: Dictionary, area: Rect2) -> Array[Rect2]:
 		out.append(Rect2(origin + Vector2(Vector2i(item["at"])) * pitch, Vector2.ONE * cell))
 	return out
 
+## Die Element-Kachel einer Seelen-Fläche: ein Quadrat mittig im Feld.
+static func soul_rect(area: Rect2) -> Rect2:
+	var field := field_rect(area)
+	var side := field.size.y * SOUL_TILE_SHARE
+	return Rect2(field.get_center() - Vector2.ONE * side * 0.5, Vector2.ONE * side)
+
+## Das Leuchten einer Seele, auf höchstens 1 gedeckelt (die Kachel ist kein Bloom).
+static func soul_glow(essence_id: String) -> Color:
+	var glow := Essence.glow_for(essence_id)
+	var top := maxf(glow.r, maxf(glow.g, glow.b))
+	return Color(glow / top, 1.0) if top > 1.0 else Color(glow, 1.0)
+
 ## Die Ladungs-Punkte, rechtsbündig in der unteren rechten Ecke des Felds.
 static func pip_rects(total: int, area: Rect2) -> Array[Rect2]:
 	var out: Array[Rect2] = []
@@ -160,6 +193,12 @@ static func build(face: Dictionary, cell: float, accent: Color, dim := false) ->
 		chip.position = rects[i].position
 		chip.size = rects[i].size
 		root.add_child(chip)
+	var soul := soul_id(face)
+	if soul != "":
+		var place := soul_rect(area)
+		var tile := soul_tile(soul, place.size.x, dim)
+		tile.position = place.position
+		root.add_child(tile)
 	var total := int(face.get("charges_max", 0))
 	var left := int(face.get("charges", 0))
 	var pips := pip_rects(total, area)
@@ -188,6 +227,36 @@ static func build(face: Dictionary, cell: float, accent: Color, dim := false) ->
 			pip.modulate = PressNetView.DRAINED_MODULATE
 		root.add_child(pip)
 	return root
+
+## Die ELEMENT-KACHEL einer Seele: Ordnungszahl oben links, Kürzel groß, im Leuchten der Seele.
+static func soul_tile(essence_id: String, side: float, dim := false) -> Panel:
+	var glow := soul_glow(essence_id)
+	var tile := Panel.new()
+	tile.name = "SoulTile"
+	tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tile.size = Vector2.ONE * side
+	tile.custom_minimum_size = tile.size
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color(glow.r * 0.26, glow.g * 0.18, glow.b * 0.14)
+	box.border_color = glow
+	box.set_border_width_all(maxi(1, int(side * 0.06)))
+	box.set_corner_radius_all(maxi(1, int(side * 0.1)))
+	tile.add_theme_stylebox_override("panel", box)
+	var number := CasinoStyle.label(str(Essence.number_of(essence_id)), side * 0.2, glow)
+	number.name = "Ordnungszahl"
+	number.position = Vector2(side * 0.1, side * 0.05)
+	number.size = Vector2(side * 0.6, side * 0.26)
+	tile.add_child(number)
+	var symbol := CasinoStyle.label(Essence.symbol_of(essence_id), side * 0.44, glow,
+		HORIZONTAL_ALIGNMENT_CENTER)
+	symbol.name = "Kuerzel"
+	symbol.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	symbol.position = Vector2(0.0, side * 0.24)
+	symbol.size = Vector2(side, side * 0.66)
+	tile.add_child(symbol)
+	if dim:
+		tile.modulate = PressNetView.DRAINED_MODULATE
+	return tile
 
 ## Dieselbe Fläche im HOCHKANTEN Rahmen, wie die Karte sie trägt (Vierteldrehung im
 ## Uhrzeigersinn).

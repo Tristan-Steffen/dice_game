@@ -325,3 +325,80 @@ func test_discharge_needs_its_energy() -> void:
 	assert_true(run.press_cards([_blind(a)], 0, _rng()).is_empty())
 	assert_eq(a.charges, 2)
 	assert_eq(run.press_plan_error([_precise(a, 0, 0)], 0), "", "genau geht ohne Energie")
+
+# --- Seelen-Karten -----------------------------------------------------------------
+
+func _soul(soul_id := Essence.NEON) -> Pack:
+	return run.grant_pack(Pack.essence_card(soul_id))
+
+func _soul_entry(pack: Pack, die: int, mode := GameRun.PRESS_PRECISE) -> Dictionary:
+	return {"uid": pack.pack_uid, "mode": mode, "die": die}
+
+func test_a_soul_card_gives_its_die_the_soul() -> void:
+	var soul := _soul(Essence.NEON)
+	var result := run.press_cards([_soul_entry(soul, 4)], 0)
+	assert_false(result.is_empty())
+	assert_eq(run.owned_pool[4].essence_id, Essence.NEON)
+	var step: Dictionary = (result["steps"] as Array)[0]
+	assert_eq(int(step["die"]), 4)
+	assert_eq(String(step["essence"]), Essence.NEON)
+	assert_eq(String(step["replaced"]), "")
+	assert_true((result["burned"] as Array).has(soul.pack_uid))
+	assert_eq(run.pack_index_of(soul.pack_uid), -1, "eine Ladung, dann fort")
+	assert_eq(run.presses_this_round, 1, "sie verbraucht die Prägung der Runde")
+
+func test_a_new_soul_replaces_the_old_and_clears_its_state() -> void:
+	var die := run.owned_pool[2]
+	die.essence_id = Essence.PHOSPHORESCENCE
+	run.essence_phosphor_store[die.get_instance_id()] = 40
+	run.essence_phosphor_mult[die.get_instance_id()] = 2.0
+	var result := run.press_cards([_soul_entry(_soul(Essence.ARGON), 2)], 0)
+	assert_eq(die.essence_id, Essence.ARGON)
+	assert_eq(String((result["steps"] as Array)[0]["replaced"]), Essence.PHOSPHORESCENCE)
+	assert_false(run.essence_phosphor_store.has(die.get_instance_id()), "der Laufzustand ist fort")
+	assert_false(run.essence_phosphor_mult.has(die.get_instance_id()))
+
+func test_the_clamp_never_saves_a_soul() -> void:
+	for k in 3:
+		run.owned_charms.append(Charm.bench_clamp())
+	for i in 30:
+		var soul := _soul(Essence.NEON)
+		run.presses_this_round = 0
+		var result := run.press_cards([_soul_entry(soul, 0)], 0, _rng(i))
+		assert_true((result["burned"] as Array).has(soul.pack_uid))
+		assert_false((result["kept"] as Array).has(soul.pack_uid))
+
+func test_the_blueprint_does_not_repeat_a_soul() -> void:
+	var soul := _soul()
+	var blueprint := run.grant_pack(Pack.operator_pack(StampNet.OP_BLUEPRINT))
+	assert_eq(run.press_plan_error([_soul_entry(soul, 0), {"uid": blueprint.pack_uid}], 0),
+		"blueprint_nothing")
+
+func test_a_soul_is_precise_only_and_needs_a_die_of_the_block() -> void:
+	var soul := _soul()
+	assert_true(soul.targets_die())
+	assert_false(soul.blind_allowed())
+	assert_eq(run.press_plan_error([_soul_entry(soul, 0, GameRun.PRESS_BLIND)], 0),
+		GameRun.PRESS_SOUL_PRECISE_ONLY)
+	assert_eq(run.press_plan_error([{"uid": soul.pack_uid, "mode": GameRun.PRESS_PRECISE}], 0),
+		GameRun.PRESS_SOUL_NEEDS_DIE)
+	assert_eq(run.press_plan_error([_soul_entry(soul, 9)], 0), GameRun.PRESS_SOUL_NEEDS_DIE,
+		"nur ein Würfel des Blocks")
+	assert_eq(run.press_plan_error([_soul_entry(soul, 0)], 0), "")
+
+func test_a_soul_on_the_drum_blocks_discharge() -> void:
+	var soul := _soul()
+	var card := _card(StampNet.value_cell(1), 2)
+	assert_eq(run.press_plan_error([_soul_entry(soul, 0), _blind(card)], 0), "mixed",
+		"Entladen ist gesperrt, solange eine Seele auf der Walze liegt")
+	assert_eq(run.discharge_cost([_soul_entry(soul, 0)]), 0)
+
+func test_the_preview_shows_the_new_soul_without_booking() -> void:
+	var soul := _soul(Essence.XENON)
+	var card := _card(StampNet.value_cell(2), 1)
+	var preview := run.press_preview([_soul_entry(soul, 1), _precise(card, 1, 0)], 0)
+	var dice: Array = preview["dice"]
+	assert_eq((dice[1] as DieDefinition).essence_id, Essence.XENON)
+	assert_eq((dice[1] as DieDefinition).faces[0], 5)
+	assert_eq(run.owned_pool[1].essence_id, "", "die Vorschau bucht nichts")
+	assert_eq(String((preview["steps"] as Array)[0]["essence"]), Essence.XENON)

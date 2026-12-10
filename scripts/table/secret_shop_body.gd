@@ -289,12 +289,14 @@ static func spawn_ware(kind: String, item: Variant, host: Node) -> Node3D:
 			disk.position = CharmProjectorView.disk_offset()
 			projector.set_charm(item as Charm)
 			return projector
-		GameRun.KIND_DIE:
-			var die := FloatingDie.build_ghost(item as DieDefinition)
-			host.add_child(die)
-			var faces: DieFaceDisplay = die.get_node("RigidBody3D/Faces")
-			faces.set_pool_enabled(false)
-			return die
+		GameRun.KIND_SOUL_PACK:
+			var card_pack := item as CardPack
+			var hull := CardPackView.new()
+			hull.name = "SeelenPaket"
+			host.add_child(hull)
+			hull.setup_pack(CardPack.SORT_SOUL, card_pack.quality)
+			hull.rotation.y = -PI / 2.0
+			return hull
 		GameRun.KIND_PART:
 			var part := ComboPartBody.new()
 			part.name = "Modul"
@@ -344,8 +346,8 @@ static func ware_reach(kind: String) -> float:
 	match kind:
 		GameRun.KIND_CHARM:
 			return CharmProjectorView.assembly_reach()
-		GameRun.KIND_DIE:
-			return DieBuilder.HALF_EXTENT * DiceTrayView.DIE_SCALE * LiftShaftView.DIE_SILHOUETTE
+		GameRun.KIND_SOUL_PACK:
+			return DataCellView.WIDTH * PackDrawerView.CASSETTE_SCALE * 0.5 * CardPackView.FOOT_ROOM
 		GameRun.KIND_PART:
 			return ComboPartBody.HULL.x * 0.5
 		GameRun.KIND_PROJECTOR:
@@ -364,8 +366,6 @@ func _lay_ware(i: int) -> void:
 		return
 	var base := FLOOR_TOP + LiftShaftView.FLOOR_CLEAR
 	match _ware_kind[i]:
-		GameRun.KIND_DIE:
-			body.position = Vector3(0, base + DieBuilder.HALF_EXTENT * DiceTrayView.DIE_SCALE, 0)
 		GameRun.KIND_PROJECTOR:
 			var mid := CharmReaderView.local_bounds().get_center()
 			body.position = Vector3(-mid.x + _tuck(GameRun.KIND_PROJECTOR) * 0.5, base, -mid.z)
@@ -394,8 +394,7 @@ func ware_back(kind: String, share: float) -> float:
 func ware_center(_kind: String, share: float) -> float:
 	return _seat_x + _travel * (1.0 - share)
 
-## Ob die Ware bei diesem Anteil zu sehen ist: unter dem Dach ist sie fort (ein Würfel schon
-## beim ersten Stück, er zeichnet durch das Dach), hinter der Rückwand nie.
+## Ob die Ware bei diesem Anteil zu sehen ist: unter dem Dach ist sie fort, hinter der Rückwand nie.
 func ware_shown(kind: String, share: float) -> bool:
 	if share < ware_shown_share(kind):
 		return false
@@ -403,7 +402,7 @@ func ware_shown(kind: String, share: float) -> bool:
 	var reach := ware_reach(kind)
 	if ware_back(kind, share) > _housing_back + 0.001:
 		return false
-	var edge := at + reach if kind == GameRun.KIND_DIE else at - reach + _tuck(kind) * 0.5
+	var edge := at - reach + _tuck(kind) * 0.5
 	return edge <= housing_front()
 
 # --- Stellen ------------------------------------------------------------------------------

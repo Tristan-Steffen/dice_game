@@ -59,7 +59,7 @@ func test_side_bet_fork_always_present() -> void:
 func _shop(tier: int) -> ShopController:
 	var run := GameRun.new_run()
 	run.money = 999
-	run.luck = (tier - 1) * GameRun.LUCK_PER_TIER
+	run.round_number = 1 + (tier - 1) * GameRun.ROUNDS_PER_TIER
 	var shop := ShopController.new()
 	add_child_autofree(shop)
 	shop.size = SecretShopView.UNITS * 37.5
@@ -110,14 +110,14 @@ func test_the_start_page_is_one_page() -> void:
 	await wait_frames(2)
 	var run := GameRun.new_run()
 	hub.set_block_state(run.block_strip_state())
-	hub.set_boss_die(run.boss_die_state())
+	hub.set_round_reward(_reward())
 	await wait_frames(2)
-	for part: Control in [hub.round_hero, hub.block_strip, hub.boss_die, hub.values_grid]:
+	for part: Control in [hub.round_hero, hub.block_strip, hub.round_reward, hub.values_grid]:
 		assert_true(part.is_visible_in_tree(), "%s steht auf der einen Seite" % part.name)
 	assert_null(hub.find_child("RoundTab", true, false), "kein Umschalter mehr")
 	assert_null(hub.find_child("RunChart", true, false), "das Diagramm steckt in der Leiter")
-	assert_lt(hub.block_strip.position.x + hub.block_strip.size.x, hub.boss_die.position.x + 0.5,
-		"Leiter links, Boss-Prämie rechts")
+	assert_lt(hub.block_strip.position.x + hub.block_strip.size.x, hub.round_reward.position.x + 0.5,
+		"Leiter links, die Belohnung rechts")
 	assert_lt(hub.round_hero.get_global_rect().end.y, hub.block_strip.get_global_rect().position.y + 0.5,
 		"die laufende Runde steht oben")
 	assert_eq(hub.block_strip.stops().size(), GameRun.GOAL_BLOCK)
@@ -146,7 +146,7 @@ func test_the_hero_names_the_deal_tier() -> void:
 	hub.set_block_state(run.block_strip_state())
 	assert_eq(hub.round_hero.tier_label.text, RoundHeroView.NO_DEAL)
 	assert_eq(hub.round_hero.note_label.text, RoundHeroView.NO_DEAL_HINT)
-	run.take_route(1, 0, 0, 0)
+	run.take_route(1)
 	hub.set_block_state(run.block_strip_state())
 	assert_eq(hub.round_hero.tier_label.text, "Risikovertrag")
 	assert_eq(hub.round_hero.tier_label.modulate, CasinoStyle.contract_tier_color(DealClause.Tier.TWO))
@@ -203,17 +203,23 @@ func test_the_stage_parts_never_overlap() -> void:
 	assert_gt((rects["strip"] as Rect2).size.y, hub.size.x / 100.0 * 15.0, "die Leiter hat Platz")
 	assert_almost_eq(hub.content_root.size.x, hub.size.x, 0.5, "nichts drückt die Seite über den Rahmen")
 
-func test_the_boss_prize_says_what_it_is() -> void:
+## Die Belohnung einer Seelen-Karte, wie route_view_state sie trägt.
+func _reward() -> Dictionary:
+	var pack := Pack.essence_card(Essence.ARGON)
+	return {"pack": pack, "name": pack.display_name, "line": "Seelen-Karte"}
+
+func test_the_round_reward_says_what_it_is() -> void:
 	var hub := _hub()
 	await wait_frames(2)
-	var run := GameRun.new_run()
-	hub.set_boss_die(run.boss_die_state())
-	assert_eq(BossDieView.TITLE, "Boss-Prämie")
-	assert_eq(hub.boss_die.progress_text(), "0 von 5 Stempeln · Summe 6")
-	assert_string_contains(hub.boss_die.soul_text(), "Boss-Runde")
-	run.take_route(0, 0, 0, 0)
-	hub.set_boss_die(run.boss_die_state())
-	assert_string_contains(hub.boss_die.progress_text(), "1 von 5 Stempeln")
+	assert_false(hub.round_reward_shown(), "ohne Deal kein Feld")
+	var reward := _reward()
+	hub.set_round_reward(reward)
+	await wait_frames(1)
+	assert_true(hub.round_reward_shown())
+	assert_eq(hub.round_reward_title(), HubView.REWARD_TITLE % reward["name"])
+	assert_not_null(hub.round_reward.find_child("SoulTile", true, false), "die Seele als Kachel")
+	hub.set_round_reward({})
+	assert_false(hub.round_reward_shown(), "leer ist es fort")
 
 func test_the_values_row_holds_four_tiles() -> void:
 	var hub := _hub()

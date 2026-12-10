@@ -79,7 +79,7 @@ func test_no_projector_lies_out_once_all_ports_are_taken() -> void:
 
 ## Erste Runde der gewünschten Fortschrittsstufe.
 func _at_tier(run: GameRun, tier: int) -> void:
-	run.luck = (tier - 1) * GameRun.LUCK_PER_TIER
+	run.round_number = 1 + (tier - 1) * GameRun.ROUNDS_PER_TIER
 
 ## Die legendären Charms, die ein frischer Lauf überhaupt angeboten bekommt -
 ## Essenz-Charms fallen raus, solange ihre Seele nicht im Pool steckt.
@@ -218,7 +218,7 @@ func test_stock_slots_are_charm_special_wildcard() -> void:
 	# Der dritte Platz ist die Wildcard - und sie würfelt nur noch WARE.
 	var wildcard: String = run.secret_stock[2][GameRun.OFFER_KIND]
 	assert_true(wildcard == GameRun.KIND_ENGRAVING or wildcard == GameRun.KIND_CATALYST
-		or wildcard == GameRun.KIND_DIE
+		or wildcard == GameRun.KIND_SOUL_PACK
 		or wildcard == GameRun.KIND_PART,
 		"unbekannte Wildcard-Ware: %s" % wildcard)
 
@@ -542,82 +542,51 @@ func test_rag_collector_rolls_its_number_on_either_path() -> void:
 	assert_true(market.buy_secret_offer(0))
 	assert_between(market.lumpensammler_value, 1, 6)
 
-# --- Essenzwürfel: der einzige Weg an eine Schwarzmarkt-Seele --------------------
+# --- Seelen-Paket „Hinterzimmer“: der einzige Weg an eine Schwarzmarkt-Seele ------
 
-func test_the_wildcard_can_offer_an_essence_die() -> void:
-	# Über viele Auslagen muss der Würfel-Platz vorkommen - er ist die einzige
-	# Quelle der geheimen Essenzen. 50 Würfe verfehlen bei 34 % nur mit ~1e-9.
+func test_the_wildcard_can_offer_a_back_room_soul_pack() -> void:
+	# 50 Würfe verfehlen bei 34 % nur mit ~1e-9.
 	var run := _run()
-	run._roll_secret_stock()
-	var seen_die := false
+	var seen := false
 	for i in 50:
 		run._roll_secret_stock()
-		if run.secret_stock[2][GameRun.OFFER_KIND] == GameRun.KIND_DIE:
-			seen_die = true
-			var die: DieDefinition = run.secret_stock[2][GameRun.OFFER_ITEM]
-			var essence := Essence.by_id(die.essence_id)
-			assert_not_null(essence, "der Würfel trägt eine echte Seele")
-			assert_true(essence.secret, "und zwar eine, die es nur hier gibt")
-			assert_gt(int(run.secret_stock[2][GameRun.OFFER_PRICE]), 0, "und sie kostet ⚡")
-	assert_true(seen_die, "der Wildcard-Platz zeigt auch Essenzwürfel")
+		if run.secret_stock[2][GameRun.OFFER_KIND] == GameRun.KIND_SOUL_PACK:
+			seen = true
+			var card_pack: CardPack = run.secret_stock[2][GameRun.OFFER_ITEM]
+			assert_true(card_pack.is_soul())
+			assert_true(card_pack.secret, "das Hinterzimmer-Paket")
+			assert_eq(int(run.secret_stock[2][GameRun.OFFER_PRICE]), GameRun.SECRET_SOUL_PACK_ENERGY)
+	assert_true(seen, "der Wildcard-Platz zeigt auch das Seelen-Paket")
 
-func test_the_die_price_climbs_with_the_rarity() -> void:
-	assert_lt(int(GameRun.SECRET_DIE_PRICES[Essence.Rarity.RARE]),
-		int(GameRun.SECRET_DIE_PRICES[Essence.Rarity.EPIC]))
-	assert_lt(int(GameRun.SECRET_DIE_PRICES[Essence.Rarity.EPIC]),
-		int(GameRun.SECRET_DIE_PRICES[Essence.Rarity.LEGENDARY]))
-
-## Der gekaufte Würfel geht als WARE ins Ausgabefach - dort sucht der Spieler den
-## Platz selbst, statt dass der Laden still einen überschreibt.
-func _run_with_secret_die() -> GameRun:
+func _run_with_soul_pack() -> GameRun:
 	var run := _run()
 	run.energy = 40
 	run._roll_secret_stock()
-	var die := DiceOffer.make_die(DiceOffer.TEMPLATES[0])
-	die.essence_id = Essence.RADON
 	run.secret_stock[2] = {
-		GameRun.OFFER_KIND: GameRun.KIND_DIE, GameRun.OFFER_ITEM: die,
-		GameRun.OFFER_PRICE: 6, GameRun.OFFER_SOLD: false,
+		GameRun.OFFER_KIND: GameRun.KIND_SOUL_PACK, GameRun.OFFER_ITEM: CardPack.secret_soul_pack(),
+		GameRun.OFFER_PRICE: GameRun.SECRET_SOUL_PACK_ENERGY, GameRun.OFFER_SOLD: false,
 	}
 	return run
 
-func test_buying_an_essence_die_stashes_it_in_the_tray() -> void:
-	var run := _run_with_secret_die()
+func test_buying_the_soul_pack_opens_it_at_once() -> void:
+	var run := _run_with_soul_pack()
 	var before := run.energy
-	var pool_souls: Array[String] = []
-	for pool_die in run.owned_pool:
-		pool_souls.append(pool_die.essence_id)
 	assert_true(run.buy_secret_offer(2))
-	assert_eq(run.pending_dice.size(), 1, "die Ware liegt im Ausgabefach")
-	assert_eq(run.owned_packs.size(), 0, "ein Würfel wird nie versiegelt")
-	assert_eq(run.energy, before - 6, "der Preis ist abgebucht")
+	assert_eq(run.energy, before - GameRun.SECRET_SOUL_PACK_ENERGY, "der Preis ist abgebucht")
 	assert_true(bool(run.secret_stock[2][GameRun.OFFER_SOLD]), "der Platz bleibt leer")
-	for i in run.owned_pool.size():
-		assert_eq(run.owned_pool[i].essence_id, pool_souls[i], "der Pool bleibt unangetastet")
+	var choice := run.current_pack_choice()
+	assert_not_null(choice, "es öffnet sofort")
+	assert_true(choice.is_souls())
+	assert_eq(choice.option_count(), 3)
+	assert_eq(choice.picks, 1)
+	for card: Pack in choice.options:
+		assert_true(card.essence_rarity() >= int(Essence.Rarity.RARE), "ab selten")
+	assert_eq(run.owned_packs.size(), 0, "gebucht wird erst mit der Wahl")
 
-func test_the_stashed_secret_die_is_exactly_the_bought_die() -> void:
-	var run := _run_with_secret_die()
-	var bought: DieDefinition = run.secret_stock[2][GameRun.OFFER_ITEM]
-	assert_true(run.buy_secret_offer(2))
-	var stashed := run.pending_dice[0]
-	assert_eq(stashed.essence_id, Essence.RADON, "die gesehene Seele wird geliefert")
-	assert_eq(stashed.faces, bought.faces)
-	assert_ne(stashed, bought, "eine eigene Instanz, kein geteilter Datensatz")
-
-func test_buying_the_secret_die_reports_the_tray() -> void:
-	var run := _run_with_secret_die()
-	var fired: Array = []
-	run.pending_dice_changed.connect(func() -> void: fired.append(true))
-	assert_true(run.buy_secret_offer(2))
-	assert_eq(fired.size(), 1)
-
-func test_an_owned_unique_never_returns_to_the_black_market() -> void:
-	var run := _run()
-	run._roll_secret_stock()
+func test_an_owned_unique_never_returns_from_the_back_room() -> void:
+	var run := _run_with_soul_pack()
 	run.owned_pool[0].essence_id = Essence.ANTIMATTER
-	for i in 50:
-		run._roll_secret_stock()
-		if run.secret_stock[2][GameRun.OFFER_KIND] != GameRun.KIND_DIE:
-			continue
-		var die: DieDefinition = run.secret_stock[2][GameRun.OFFER_ITEM]
-		assert_ne(die.essence_id, Essence.ANTIMATTER, "Unikat schon im Besitz")
+	for i in 60:
+		var cards := DiceOffer.roll_soul_cards(CardPack.secret_soul_pack(), run.owned_essence_ids())
+		for card in cards:
+			assert_ne(card.essence_id, Essence.ANTIMATTER, "Unikat schon im Besitz")

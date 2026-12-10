@@ -313,8 +313,6 @@ static func stake_tint(bet: SideBet) -> Color:
 
 static func prize_tint(bet: SideBet) -> Color:
 	match bet.payout_kind:
-		SideBet.Payout.LUCK:
-			return Color(DealClause.TAG_COLORS[DealClause.TAG_LUCK])
 		SideBet.Payout.MONEY:
 			return CasinoStyle.MONEY
 		SideBet.Payout.ENERGY:

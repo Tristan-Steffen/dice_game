@@ -1,5 +1,5 @@
 extends GutTest
-## Tests der Fortschrittsstufe (GameRun.progress_tier): die Abbildung aus dem Glück,
+## Tests der Fortschrittsstufe (GameRun.progress_tier): die Abbildung aus der Runde,
 ## die Leitern, die an ihr hängen, und der Überladungs-Deckel.
 
 func _run(money: int = 0) -> GameRun:
@@ -7,21 +7,23 @@ func _run(money: int = 0) -> GameRun:
 	run.money = money
 	return run
 
-## Kleinstes Glück der gewünschten Stufe.
+## Erste Runde der gewünschten Stufe.
 func _run_at(tier: int) -> GameRun:
 	var run := _run(9999)
-	run.luck = (tier - 1) * GameRun.LUCK_PER_TIER
+	run.round_number = 1 + (tier - 1) * GameRun.ROUNDS_PER_TIER
 	return run
 
-func test_the_tier_follows_the_luck() -> void:
+func test_the_tier_follows_the_round() -> void:
+	assert_eq(GameRun.ROUNDS_PER_TIER, 3)
+	var expected := {1: 1, 3: 1, 4: 2, 6: 2, 7: 3, 25: 9, 27: 9, 28: 10, 40: 10, 999: 10}
 	var run := _run()
-	var expected := {0: 1, 2: 1, 3: 2, 5: 2, 6: 3, 24: 9, 26: 9, 27: 10, 39: 10, 998: 10}
-	for luck: int in expected:
-		run.luck = luck
-		assert_eq(run.progress_tier(), int(expected[luck]), "Glück %d" % luck)
+	for round_number: int in expected:
+		assert_eq(GameRun.tier_for_round(round_number), int(expected[round_number]),
+			"Runde %d" % round_number)
+		run.round_number = round_number
+		assert_eq(run.progress_tier(), int(expected[round_number]), "Runde %d" % round_number)
 
-func test_without_luck_clauses_the_old_ladder_holds() -> void:
-	# Ohne Glücks-Klauseln ist Glück = Runde − 1, also die alte Leiter 1 + (Runde − 1) / 3.
+func test_the_tier_climbs_with_advance_round() -> void:
 	var run := _run()
 	for i in 30:
 		assert_eq(run.progress_tier(), clampi(1 + (run.round_number - 1) / 3, 1, GameRun.TIER_MAX),
@@ -29,47 +31,8 @@ func test_without_luck_clauses_the_old_ladder_holds() -> void:
 		run.advance_round()
 
 func test_the_tier_never_drops_below_one() -> void:
-	var run := _run()
-	run.add_luck(-5)
-	assert_eq(run.luck, 0, "Glück sinkt nie unter 0")
-	assert_eq(run.progress_tier(), 1)
-
-func test_the_tier_climbs_with_advance_round() -> void:
-	var run := _run()
-	for i in GameRun.LUCK_PER_TIER:
-		run.advance_round()
-	assert_eq(run.progress_tier(), 2, "nach drei Runden die zweite Stufe")
-
-func test_next_tier_luck_names_the_next_step() -> void:
-	var run := _run()
-	assert_eq(run.next_tier_luck(), 3)
-	run.luck = 4
-	assert_eq(run.next_tier_luck(), 6)
-	run.luck = 99
-	assert_eq(run.next_tier_luck(), -1, "die letzte Stufe hat keine nächste")
-
-func test_luck_clauses_move_the_luck() -> void:
-	var run := _run()
-	run.sign_clauses([DealClause.LUCKY_PENNY] as Array[String])
-	assert_eq(run.luck, 1)
-	run.sign_clauses([DealClause.LUCKY_STREAK] as Array[String])
-	assert_eq(run.luck, 3)
-	assert_eq(run.progress_tier(), 2, "Glück hebt die Stufe sofort")
-	run.sign_clauses([DealClause.LUCKY_CHILD] as Array[String])
-	assert_eq(run.luck, 6)
-	run.sign_clauses([DealClause.UNLUCKY_NUMBER] as Array[String])
-	assert_eq(run.luck, 4)
-	run.luck = 1
-	run.sign_clauses([DealClause.UNLUCKY_NUMBER] as Array[String])
-	assert_eq(run.luck, 0, "nie unter 0")
-
-func test_the_shyster_doubles_the_luck_bonuses_only() -> void:
-	var run := _run()
-	run.owned_charms.append(Charm.shyster())
-	run.sign_clauses([DealClause.LUCKY_CHILD] as Array[String])
-	assert_eq(run.luck, 6)
-	run.sign_clauses([DealClause.UNLUCKY_NUMBER] as Array[String])
-	assert_eq(run.luck, 4, "der Malus bleibt −2")
+	assert_eq(GameRun.tier_for_round(0), 1)
+	assert_eq(GameRun.tier_for_round(-4), 1)
 
 func test_rarity_tiers_scale_with_the_tier() -> void:
 	assert_eq(_run_at(1).shop_rarity_tier(), 0, "Stufe 1: keine")
@@ -169,5 +132,5 @@ func test_the_special_chance_climbs_with_the_tier() -> void:
 func test_a_round_beyond_the_cap_keeps_the_top_chance() -> void:
 	var top := _run_at(GameRun.TIER_MAX).shop_special_chance()
 	var run := _run()
-	run.luck = 999
+	run.round_number = 999
 	assert_eq(run.shop_special_chance(), top)

@@ -40,25 +40,6 @@ func pick_deal(_sim, state: Dictionary) -> int:
 			best = int(card["index"])
 	return best
 
-## Die Lage mit der höchsten Augensumme des Boss-Würfels danach.
-func place_stamp(sim, index: int, placements: Array) -> Dictionary:
-	var run: GameRun = sim.run
-	var best: Dictionary = placements[0]
-	var best_sum := -INF
-	for p: Dictionary in placements:
-		var preview := run.stamp_preview(index, int(p["face"]), int(p["cell"]), int(p["turns"]))
-		var total := 0.0
-		for face: Dictionary in preview.get("after", []):
-			total += float(face["value"])
-			if String(face["material"]) != "":
-				total += 3.0
-			if String(face["rune"]) != "":
-				total += 2.0
-		if total > best_sum:
-			best_sum = total
-			best = p
-	return best
-
 # --- Hand ------------------------------------------------------------------------
 
 func after_throw(sim) -> Dictionary:
@@ -178,14 +159,6 @@ func estimate_with_charm(run: GameRun, charm: Charm) -> float:
 	run.owned_charms.remove_at(run.owned_charms.size() - 1)
 	return value
 
-## Schätzung mit def auf Pool-Sitz seat (vorübergehend getauscht).
-func estimate_with_die(run: GameRun, seat: int, def: DieDefinition) -> float:
-	var old := run.owned_pool[seat]
-	run.owned_pool[seat] = def
-	var value := estimate(run)
-	run.owned_pool[seat] = old
-	return value
-
 # --- Laden -----------------------------------------------------------------------
 
 ## Erst der Charm mit dem größten Gewinn, dann Pakete, das billigste zuerst.
@@ -222,33 +195,11 @@ func shop_buys(sim, spread) -> Dictionary:
 			cheapest = option
 	return cheapest
 
-## Die stärksten Karten nach Netz, so viele wie erlaubt.
+## Die stärksten Karten nach Stempel (Seelen nach Seltenheit), so viele wie erlaubt.
 func pick_cards(_sim, choice: PackChoice) -> Array:
 	var order: Array = range(choice.options.size())
-	order.sort_custom(func(a, b): return card_value(choice.options[a]) > card_value(choice.options[b]))
+	order.sort_custom(func(a, b): return _option_value(choice.options[a]) > _option_value(choice.options[b]))
 	return order.slice(0, choice.picks)
-
-## Je Option (stärkste zuerst) der schwächste freie Sitz - wenn die Schätzung steigt oder
-## die Option grob stärker ist (die Stichprobe sieht einen einzelnen Würfel selten).
-func assign_dice(sim, choice: PackChoice) -> Dictionary:
-	var run: GameRun = sim.run
-	var order: Array = range(choice.options.size())
-	order.sort_custom(func(a, b): return die_score(choice.options[a]) > die_score(choice.options[b]))
-	var out := {}
-	var used: Array = []
-	var base := estimate(run)
-	for index in order:
-		if out.size() >= choice.picks:
-			break
-		var seat := weakest_seat(run, used)
-		if seat < 0:
-			break
-		var option := choice.options[index] as DieDefinition
-		if estimate_with_die(run, seat, option) - base > MIN_GAIN \
-				or die_score(option) > die_score(run.owned_pool[seat]):
-			out[index] = seat
-			used.append(seat)
-	return out
 
 ## In die meistgenommene Kombination mit freiem Platz; sonst verwerfen bzw. liegen lassen.
 func install_module(sim, _part_index: int) -> Dictionary:
@@ -262,13 +213,32 @@ func install_module(sim, _part_index: int) -> Dictionary:
 				return {"key": String(key), "slot": slot}
 	return {}
 
+static func _option_value(card: Pack) -> float:
+	if card != null and card.targets_die():
+		return 10.0 * (1 + card.essence_rarity())
+	return card_value(card)
+
 # --- Werkstatt ---------------------------------------------------------------------
 
 ## Bis zu drei der stärksten Karten GENAU: je Karte die Lage (Würfel × Stempel-Lage) mit der
 ## größten Augensumme des Blocks nach press_preview; der Block mit dem größten Zuwachs prägt.
+## Eine Seelen-Karte geht zuerst auf den schwächsten Würfel ohne bessere Seele dieses Blocks.
 func workshop_press(sim) -> Dictionary:
 	var run: GameRun = sim.run
 	var cards := press_cards(run)
+	var souls := soul_cards(run)
+	if not souls.is_empty():
+		for row in run.block_count():
+			var die := soul_target(run, row, souls[0])
+			if die >= 0:
+				var plan: Array = [{"slice": 0, "uid": souls[0].pack_uid,
+					"mode": GameRun.PRESS_PRECISE, "die": die}]
+				cards.sort_custom(func(a, b): return card_value(a) > card_value(b))
+				for pack in cards.slice(0, GameRun.PRESS_SLICES - 1):
+					var pick := _best_lay(run, plan, row, pack)
+					if not pick.is_empty():
+						plan.append(pick["entry"])
+				return {"plan": plan, "row": row}
 	if cards.is_empty():
 		return {}
 	cards.sort_custom(func(a, b): return card_value(a) > card_value(b))
@@ -307,7 +277,8 @@ static func _best_lay(run: GameRun, plan: Array, row: int, pack: Pack) -> Dictio
 
 # --- Schwarzmarkt --------------------------------------------------------------------
 
-## Charm oder Würfel mit Gewinn, ein Projektor bei vollem Dock; kein Neuwurf.
+## Charm mit Gewinn, ein Projektor bei vollem Dock, das Seelen-Paket, solange ein Würfel
+## ohne Seele ist; kein Neuwurf.
 func secret_buys(sim) -> Dictionary:
 	var run: GameRun = sim.run
 	var base := -1.0
@@ -324,13 +295,8 @@ func secret_buys(sim) -> Dictionary:
 					base = estimate(run)
 				if estimate_with_charm(run, offer[GameRun.OFFER_ITEM]) - base > MIN_GAIN:
 					return {"action": "buy", "index": i}
-			GameRun.KIND_DIE:
-				if base < 0.0:
-					base = estimate(run)
-				var seat := weakest_seat(run, [])
-				if seat >= 0 and estimate_with_die(run, seat, offer[GameRun.OFFER_ITEM]) - base > MIN_GAIN:
+			GameRun.KIND_SOUL_PACK:
+				if not run.owned_pool.all(func(d): return d.essence_id != ""):
 					return {"action": "buy", "index": i}
 	return {}
 
-func resolve_forced_die(sim, _pending_index: int) -> int:
-	return weakest_seat(sim.run, [])

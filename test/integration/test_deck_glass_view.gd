@@ -16,7 +16,7 @@ func before_each() -> void:
 	view.size = RECT
 	add_child_autofree(view)
 	view.visible = true
-	view.show_pool("Wohin mit Sechser?", run.owned_pool, 6)
+	view.show_pool("Vorrat", run.owned_pool, 6)
 
 func test_das_raster_zeigt_den_GANZEN_vorrat_in_buch_ordnung() -> void:
 	await wait_frames(2)
@@ -28,9 +28,9 @@ func test_das_raster_zeigt_den_GANZEN_vorrat_in_buch_ordnung() -> void:
 
 func test_die_frage_steht_ueber_dem_raster() -> void:
 	await wait_frames(2)
-	assert_eq(view.title(), "Wohin mit Sechser?")
+	assert_eq(view.title(), "Vorrat")
 	var head: Label = view.get_node("Frage")
-	assert_eq(head.text, "Wohin mit Sechser?")
+	assert_eq(head.text, "Vorrat")
 	assert_lt(head.get_global_rect().end.y,
 		view.get_node("RasterHost").get_global_rect().position.y + 1.0,
 		"der Kopf steht über dem Raster, nicht darin")
@@ -66,13 +66,12 @@ func test_das_raster_folgt_der_buchung() -> void:
 	await wait_frames(2)
 	assert_eq(view.grid()._defs[4], moved, "Zelle 4 trägt jetzt den getauschten Würfel")
 
-func test_das_raster_sieht_den_TAUSCH_obwohl_die_referenzen_bleiben() -> void:
-	# Der Tausch schreibt per become IN die Vorrats-Instanz: die Referenzliste ist
-	# danach byteweise dieselbe. Die Frische muß darum den INHALT sehen.
+func test_das_raster_sieht_die_PRAEGUNG_obwohl_die_referenzen_bleiben() -> void:
+	# Eine Prägung schreibt IN die Vorrats-Instanz: die Referenzliste ist danach
+	# byteweise dieselbe. Die Frische muß darum den INHALT sehen.
 	await wait_frames(2)
 	var before: String = view.grid().tiles[5].tooltip_text
-	run.stash_die(DieDefinition.fixed(6, "Immer 6"), 0)
-	assert_true(run.exchange_pending_die(0, 5))
+	run.owned_pool[5].become(DieDefinition.fixed(6, "Immer 6"))
 	view.show_pool(view.title(), run.owned_pool, 6)
 	await wait_frames(2)
 	assert_ne(view.grid().tiles[5].tooltip_text, before,
@@ -132,7 +131,7 @@ func test_die_zellen_nennen_ihre_seele_im_tooltip() -> void:
 	fresh.size = RECT
 	add_child_autofree(fresh)
 	fresh.visible = true
-	fresh.show_pool("Wohin mit Probe?", run.owned_pool, 6)
+	fresh.show_pool("Vorrat", run.owned_pool, 6)
 	await wait_frames(2)
 	assert_true(fresh.grid().tiles[3].tooltip_text.contains(
 		Essence.by_id(Essence.NEON).display_name), "die Seele steht an der Kachel")

@@ -101,16 +101,15 @@ static func section_rects(tray: Rect2) -> Dictionary:
 	return out
 
 ## Die Pakete des Ladens in ihrer Grundstufe (Spieler-Wunsch 2026-11-23: ohne Edel und Royal):
-## je Stapel eine Sorte, darin alle Größen.
+## je Stapel eine Sorte, gestapelt zu STACK_HULLS gleichen Hüllen.
+const STACK_HULLS := 3
+
 static func pack_stacks() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for sort: String in [CardPack.SORT_NUMBER, CardPack.SORT_MATERIAL, CardPack.SORT_RUNE,
-			CardPack.SORT_SPECIAL]:
-		out.append({"kind": "card", "sort": sort, "level": DicePack.QUALITY_STANDARD, "sizes": CardPack.SIZES})
-	for sort: String in [DicePack.SORT_NORMAL, DicePack.SORT_SOUL, DicePack.SORT_MATERIAL,
-			DicePack.SORT_RUNE]:
-		out.append({"kind": "dice", "sort": sort, "level": DicePack.QUALITY_STANDARD, "sizes": DicePack.SIZES})
-	out.append({"kind": "module", "sort": "", "level": ModulePack.GRADE_COMMON, "sizes": CardPack.SIZES})
+			CardPack.SORT_SPECIAL, CardPack.SORT_SOUL]:
+		out.append({"kind": "card", "sort": sort, "level": CardPack.QUALITY_STANDARD, "count": STACK_HULLS})
+	out.append({"kind": "module", "sort": "", "level": ModulePack.GRADE_COMMON, "count": STACK_HULLS})
 	return out
 
 ## Ein schlichter Würfel und einer je Seele.
@@ -205,22 +204,22 @@ func _build_packs(rect: Rect2) -> void:
 		var x := rect.end.x - rect.size.x * (row + 0.5) / rows
 		var z := rect.position.y + rect.size.y * (i % PACK_COLUMNS + 0.5) / PACK_COLUMNS
 		var y := BED_Y
-		var sizes: Array = stack["sizes"]
-		for k in sizes.size():
+		var count: int = stack["count"]
+		for k in count:
 			var hull := CardPackView.new()
 			hull.name = "Paket%d_%d" % [i, k]
 			add_child(hull)
 			if stack["kind"] == "module":
-				hull.setup_module_bag(sizes[k], stack["level"])
+				hull.setup_module_bag(stack["level"])
 			else:
-				hull.setup_pack(stack["sort"], sizes[k], stack["kind"] == "dice", stack["level"])
+				hull.setup_pack(stack["sort"], stack["level"])
 			hull.rotation.y = -PI / 2.0
 			hull.badge_on_face = true
 			hull.set_body_scale(PackDrawerView.CASSETTE_SCALE)
 			hull.position = Vector3(x, y, z)
 			hull.set_process(false)
 			hulls.append(hull)
-			covered.append(k < sizes.size() - 1)
+			covered.append(k < count - 1)
 			y += _hull_height(stack)
 	# Die Hüllen bauen Teile verzögert (Netz-Öfen, Karten): erst danach steht ihr Bild.
 	await get_tree().process_frame

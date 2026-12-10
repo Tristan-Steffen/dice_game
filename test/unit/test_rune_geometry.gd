@@ -198,12 +198,6 @@ func test_the_seam_color_is_normalized() -> void:
 		assert_almost_eq(maxf(seam.r, maxf(seam.g, seam.b)), 1.0, 0.001,
 			"%s: Naht-Farbe auf max == 1 normiert" % rune.display_name)
 
-func test_the_lot_keeps_its_hue_when_normalized() -> void:
-	var seam := Rune.by_id(Rune.LOT).normalized_seam()
-	assert_almost_eq(seam.r, 0.62, 0.01)
-	assert_almost_eq(seam.g, 1.00, 0.01)
-	assert_almost_eq(seam.b, 0.42, 0.01)
-
 func test_the_vacuum_profile_overrides_every_rune() -> void:
 	for rune in Rune.all():
 		var profile := Rune.profile_for(rune.id, Essence.VACUUM)

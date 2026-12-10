@@ -81,13 +81,3 @@ func test_the_soldering_iron_adds_the_pointer() -> void:
 	CardStamping.apply(die, stamp, 0, 0, 0, {"pointer_add": true})
 	assert_eq(die.faces[to], 7)
 
-func test_the_boss_preview_still_matches_the_booking() -> void:
-	var run := GameRun.new_run()
-	var stamp := BossStamp.make(BossStamp.WINKEL3, [StampNet.value_cell(3), StampNet.factor_cell(2),
-		BossStamp.pointer_cell(Vector2i(1, 0))], DealClause.Tier.TWO)
-	run.route_offers = [{GameRun.CARD_TIER: DealClause.Tier.TWO, GameRun.CARD_STAMP: stamp}] as Array[Dictionary]
-	var preview := run.stamp_preview(0, 0, 0, 0)
-	assert_true(preview["valid"])
-	assert_true(run.take_route(0, 0, 0, 0))
-	for f in 6:
-		assert_eq(run.boss_die.faces[f], int(preview["after"][f]["value"]), "Seite %d" % f)

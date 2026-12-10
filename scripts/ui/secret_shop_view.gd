@@ -11,8 +11,8 @@ extends Control
 signal energy_spent(amount: int)
 ## Eine Karte ist gekauft: sie liegt schon im Magazin.
 signal goods_purchased(uids: Array[int])
-## Ein Seelenwürfel ist gekauft: er liegt schon in pending_dice.
-signal die_purchased(def: DieDefinition)
+## Ein Seelen-Paket ist gekauft: es ist schon geöffnet, die Wahl wartet in pending_pack_choices.
+signal soul_pack_purchased(choice: PackChoice)
 ## Ein Modul ist gekauft: es wartet in pending_parts.
 signal part_purchased(part: ComboPart)
 ## Eine Powerbank ist gekauft (Display-Pixel des Fachs).
@@ -202,11 +202,8 @@ static func ware_name(offer: Dictionary) -> String:
 	match String(offer.get(GameRun.OFFER_KIND, "")):
 		GameRun.KIND_CHARM:
 			return (item as Charm).display_name
-		GameRun.KIND_DIE:
-			var die := item as DieDefinition
-			if die.essence_id != "":
-				return "%s-Würfel" % Essence.by_id(die.essence_id).display_name
-			return "Würfel"
+		GameRun.KIND_SOUL_PACK:
+			return (item as CardPack).display_name
 		GameRun.KIND_PART:
 			return (item as ComboPart).display_name
 		GameRun.KIND_PROJECTOR:
@@ -250,11 +247,8 @@ func bay_info(i: int) -> Dictionary:
 	match String(offer[GameRun.OFFER_KIND]):
 		GameRun.KIND_CHARM:
 			data["body"] = (offer[GameRun.OFFER_ITEM] as Charm).description
-		GameRun.KIND_DIE:
-			var die: DieDefinition = offer[GameRun.OFFER_ITEM]
-			var essence := Essence.by_id(die.essence_id)
-			data["body"] = essence.short
-			data["net"] = die
+		GameRun.KIND_SOUL_PACK:
+			data["body"] = CardPack.info_body(offer[GameRun.OFFER_ITEM] as CardPack)
 		GameRun.KIND_PART:
 			data["body"] = (offer[GameRun.OFFER_ITEM] as ComboPart).description
 		GameRun.KIND_PROJECTOR:
@@ -333,7 +327,7 @@ func _on_offer_pressed(index: int) -> void:
 	var offer := run.secret_stock[index]
 	var price := run.secret_offer_price(offer)
 	var stocked := run.owned_packs.size()
-	var stashed := run.pending_dice.size()
+	var choices := run.pending_pack_choices.size()
 	var parts_waiting := run.pending_parts.size()
 	# Dieselben Bremsen wie die Buchung - erst dann gibt das Fach seine Ware ab.
 	if not bool(offer[GameRun.OFFER_SOLD]) and run.energy >= price and not _offer_blocked(offer):
@@ -353,8 +347,8 @@ func _on_offer_pressed(index: int) -> void:
 		for i in range(stocked, run.owned_packs.size()):
 			uids.append(run.owned_packs[i].pack_uid)
 		goods_purchased.emit(uids)
-	elif run.pending_dice.size() > stashed:
-		die_purchased.emit(run.pending_dice.back())
+	elif run.pending_pack_choices.size() > choices:
+		soul_pack_purchased.emit(run.pending_pack_choices.back())
 	elif run.pending_parts.size() > parts_waiting:
 		part_purchased.emit(run.pending_parts.back())
 

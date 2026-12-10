@@ -125,51 +125,29 @@ func test_the_round_state_never_rewrites_a_soul():
 	run.roll_essence_round_state()
 	assert_eq(_souls_of(run), before, "Rundenmarken hängen neben der Seele, nicht darin")
 
-# --- Der EINE legale Schreibweg: der ganze Würfel wird ersetzt ---------------------
+# --- Der EINE legale Schreibweg: die Seelen-Karte -----------------------------------
 
-func test_replacing_a_pool_entry_is_the_only_way_a_soul_changes():
+func _press_soul(run: GameRun, die: int, soul_id: String) -> void:
+	var card := run.grant_pack(Pack.essence_card(soul_id))
+	run.presses_this_round = 0
+	assert_false(run.press_cards([{"uid": card.pack_uid, "mode": GameRun.PRESS_PRECISE, "die": die}],
+		die / GameRun.BLOCK_SIZE).is_empty())
+
+func test_a_soul_card_is_the_only_way_a_soul_changes():
 	var run := _souled_run()
 	run.owned_pool[5].essence_id = ""
-	var fresh := DieDefinition.standard()
-	fresh.essence_id = Essence.XENON
-	fresh.display_name = "Neuling"
-	run.stash_die(fresh, 0)
-	assert_true(run.exchange_pending_die(0, 5))
-	assert_eq(run.owned_pool[5].essence_id, Essence.XENON, "become() trägt die neue Seele ein")
-	assert_eq(run.owned_pool[5].display_name, "Neuling")
+	_press_soul(run, 5, Essence.XENON)
+	assert_eq(run.owned_pool[5].essence_id, Essence.XENON, "die Karte setzt die neue Seele")
 
-func test_the_exchange_replaces_the_whole_die():
-	# Der EINE Weg eines gekauften Würfels in den Pool: hinterlegt, dann getauscht.
-	var run := _souled_run()
-	var fresh := DieDefinition.standard()
-	fresh.essence_id = Essence.OZONE
-	run.stash_die(fresh, 0)
-	assert_true(run.exchange_pending_die(0, 2))
-	assert_eq(run.owned_pool[2].essence_id, Essence.OZONE, "der Fach-Würfel bringt seine Seele mit")
-
-func test_an_exchange_touches_exactly_the_chosen_slot():
-	# Kein Kauf greift mehr blind in den Pool: genau der GEWÄHLTE Platz wechselt
-	# seine Seele, jeder andere behält seine.
+func test_a_soul_card_touches_exactly_the_chosen_die():
 	var run := _souled_run()
 	run.owned_pool[7].essence_id = ""
 	var before := _souls_of(run)
-	var fresh := DieDefinition.standard()
-	fresh.essence_id = Essence.PHOTON_GAS
-	run.stash_die(fresh, 0)
-	assert_true(run.exchange_pending_die(0, 7))
+	_press_soul(run, 7, Essence.PHOTON_GAS)
 	var after := _souls_of(run)
 	for i in before.size():
 		if i == 7:
-			assert_eq(after[i], Essence.PHOTON_GAS, "der gewählte Platz nimmt sie auf")
+			assert_eq(after[i], Essence.PHOTON_GAS, "der gewählte Würfel nimmt sie auf")
 		else:
 			assert_eq(after[i], before[i], "Platz %d behält seine Seele" % i)
 
-# --- Angebote schreiben nur auf FRISCHEN Instanzen ---------------------------------
-
-func test_offers_never_hand_out_a_pool_instance():
-	var run := _souled_run()
-	var offers := DiceOffer.roll_offers(3, _ids([]), run.owned_essence_ids())
-	for offer in offers:
-		for die in offer.dice:
-			for owned in run.owned_pool:
-				assert_ne(die, owned, "ein Angebot ist nie ein Pool-Würfel")

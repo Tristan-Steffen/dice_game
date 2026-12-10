@@ -1,8 +1,7 @@
 class_name ModulePack
 extends Resource
-## Ein MODUL-PAKET des Ladens: ein silberner ESD-Beutel, von außen nur Größe und
-## SELTENHEITS-STUFE (die Farbe des Streifens unter der Siegelnaht). Es zeigt Optionen nach
-## Größe (CardPack.OPTION_COUNTS), und der Glückswürfel sagt, wie viele man EINBAUEN darf.
+## Ein MODUL-PAKET des Ladens: von außen nur die SELTENHEITS-STUFE (die Farbe der Schärpe).
+## Darin liegen drei Module, und genau eines darf EINGEBAUT werden.
 
 const GRADE_COMMON := 0
 const GRADE_RARE := 1
@@ -19,30 +18,26 @@ const GRADE_WEIGHTS := [[1.0, 0.45, 0.2, 0.08], [0.6, 0.8, 0.35, 0.15],
 	[0.3, 0.7, 0.8, 0.3], [0.15, 0.5, 1.0, 0.6]]
 ## Die Stufe hebt den Preis wie die Güte das Würfel-Paket.
 const GRADE_PRICE_FACTORS := [1.0, 1.4, 1.9, 2.6]
-## Grundpreis je Größe 2er..6er (Gewöhnlich) - vorläufig, bis das Balancing ihn neu setzt.
-const PRICES := [7, 10, 18, 20, 24]
+## Grundpreis (Gewöhnlich), × GRADE_PRICE_FACTORS.
+const PRICE := 10
 
 ## Laden: Gewichte der Stufen; je Fortschrittsstufe über 1 wandern sie nach oben.
 const SHOP_GRADE_WEIGHTS := [70, 22, 7, 1]
 const SHOP_GRADE_SHIFT := [-5, 2, 2, 1]
-const SHOP_SIZE_WEIGHTS := CardPack.SHOP_SIZE_WEIGHTS
 
-@export var size: int = CardPack.SIZE_NORMAL
 @export var grade: int = GRADE_COMMON
 
-static func make(pack_size: int, pack_grade: int) -> ModulePack:
+static func make(pack_grade: int) -> ModulePack:
 	var module_pack := ModulePack.new()
-	module_pack.size = clampi(pack_size, 0, CardPack.SIZES.size() - 1)
 	module_pack.grade = clampi(pack_grade, GRADE_COMMON, GRADE_LEGENDARY)
 	return module_pack
 
-static func price_of(pack_size: int, pack_grade: int) -> int:
-	var base := float(PRICES[clampi(pack_size, 0, PRICES.size() - 1)])
-	return roundi(base * float(GRADE_PRICE_FACTORS[clampi(pack_grade, 0, GRADES.size() - 1)]))
+static func price_of(pack_grade: int) -> int:
+	return roundi(float(PRICE) * float(GRADE_PRICE_FACTORS[clampi(pack_grade, 0, GRADES.size() - 1)]))
 
 var price: int:
 	get:
-		return price_of(size, grade)
+		return price_of(grade)
 
 static func grade_name(pack_grade: int) -> String:
 	return String(GRADE_NAMES[clampi(pack_grade, 0, GRADE_NAMES.size() - 1)])
@@ -58,25 +53,19 @@ const TINT := Color("#3fb8d6")
 static func grade_tint(pack_grade: int) -> Color:
 	return ComboPart.RARITY_COLORS[grade_rarity(pack_grade)]
 
-## "4er Modul-Paket · Selten" (Gewöhnlich unmarkiert).
+## "Modul-Paket · Selten" (Gewöhnlich unmarkiert).
 var display_name: String:
 	get:
-		var base := "%der Modul-Paket" % option_count(size)
-		return base if grade == GRADE_COMMON else "%s · %s" % [base, grade_name(grade)]
+		return "Modul-Paket" if grade == GRADE_COMMON else "Modul-Paket · %s" % grade_name(grade)
 
-## Was der Beutel von außen sagt: Optionen und Stufe - nie die Module.
+## Die Auskunft der Wahl jedes Modul-Pakets.
+const CHOICE_LINE := "3 Module. Baue 1 ein."
+
+## Was das Paket von außen sagt: Wahl und Stufe - nie die Module.
 static func info_body(module_pack: ModulePack) -> String:
 	if module_pack == null:
 		return ""
-	return "Module für die Steckplätze.\n%s · %s" % [content_line(module_pack.size),
-		grade_name(module_pack.grade)]
-
-static func content_line(pack_size: int) -> String:
-	return "%d Module. %s" % [option_count(pack_size), CardPack.DIE_SAYS]
-
-## Wie viele Module in den Beutel fallen: die Options-Tabelle der Pakete.
-static func option_count(pack_size: int) -> int:
-	return CardPack.option_count(pack_size)
+	return "Module für die Steckplätze.\n%s · %s" % [CHOICE_LINE, grade_name(module_pack.grade)]
 
 # --- Die Auslage ------------------------------------------------------------------
 
@@ -90,7 +79,7 @@ static func shop_grade_weights(tier: int) -> Array:
 ## grade_weights leer = die Gewichte der Stufe 1.
 static func roll_shop(rng: RandomNumberGenerator = null, grade_weights: Array = []) -> ModulePack:
 	var weights := grade_weights if not grade_weights.is_empty() else SHOP_GRADE_WEIGHTS
-	return make(CardPack._pick_index(SHOP_SIZE_WEIGHTS, rng), CardPack._pick_index(weights, rng))
+	return make(CardPack._pick_index(weights, rng))
 
 # --- Der Inhalt -------------------------------------------------------------------
 
@@ -102,14 +91,14 @@ static func weight_of(part: ComboPart, pack_grade: int) -> float:
 
 ## Würfelt count Module aus den Laden-Modulen, ohne Dublette (gehen die Teile aus,
 ## darf eines doppelt liegen - ein leerer Platz wäre schlimmer). Jedes ist eine
-## EIGENE Instanz; count < 0 = die Optionen der Größe.
+## EIGENE Instanz; count < 0 = CardPack.OPTIONS.
 static func roll_contents(module_pack: ModulePack, count := -1,
 		rng: RandomNumberGenerator = null) -> Array[ComboPart]:
 	var out: Array[ComboPart] = []
 	if module_pack == null:
 		return out
 	if count < 0:
-		count = option_count(module_pack.size)
+		count = CardPack.OPTIONS
 	var pool := ComboPart.pool(false)
 	var left := pool.duplicate()
 	for i in count:

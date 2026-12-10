@@ -1,6 +1,5 @@
 extends SceneTree
-## Sichtprobe ÖFFNUNG IM HUB (docs/plan_oeffnung_im_hub.md, Welle 1): Würfel-Paket mit 2 und 6
-## Optionen, Karten-Paket mit 3 und 5. Jeder Schritt wartet auf seinen
+## Sichtprobe ÖFFNUNG IM HUB (docs/plan_oeffnung_im_hub.md): Seelen-Paket, Karten-Pakete. Jeder Schritt wartet auf seinen
 ## Zustand, mißt und macht ein Bild. Aufruf:
 ##   Godot --path . --resolution 1280x720 --position 4000,2400 --quit-after 5000 \
 ##     --script tools/godot_hub_opening_probe.gd
@@ -39,47 +38,10 @@ func _measure(label: String) -> void:
 		return
 	var net := pcv.net_rect(0)
 	var ratio := _screen_px(pcv.global_position + net.get_center(), 100.0) / 100.0
-	print("MASS %s: seite %s raster %s vertikal %s bucht %s sitz %s zelle %.1f display-px = %.1f bildschirm-px, display %s, wurfplatz %s" % [
+	print("MASS %s: seite %s raster %s vertikal %s bucht %s sitz %s zelle %.1f display-px = %.1f bildschirm-px, display %s" % [
 		label, pcv.get_global_rect(), pcv.bay_grid(), pcv._layout_bays()["vertical"],
 		pcv.bay_rect(0).size, pcv.slot_rect(0).size, pcv.net_cell(), pcv.net_cell() * ratio,
-		pcv.part_rect("info").size, pcv.luck_px()])
-
-## Deckt ein Würfel-Körper eine Netz-Zelle? Je Bucht die Zahl verdeckter Prüfpunkte (9 je Zelle).
-func _occlusion(label: String) -> void:
-	var pcv := _pcv()
-	var screen: TableScreen = game.get("table_screen")
-	var cam := root.get_viewport().get_camera_3d()
-	var hulls: Array[PackedVector2Array] = []
-	var bodies: Array = game.get("_choice_bodies")
-	for body: Variant in bodies:
-		if not (body is Node3D) or not is_instance_valid(body):
-			continue
-		var points := PackedVector2Array()
-		for mesh: Node in (body as Node3D).find_children("*", "MeshInstance3D", true, false):
-			var mi := mesh as MeshInstance3D
-			if not mi.is_visible_in_tree():
-				continue
-			var box := mi.get_aabb()
-			for c in 8:
-				points.append(cam.unproject_position(mi.global_transform * box.get_endpoint(c)))
-		if points.size() >= 3:
-			hulls.append(Geometry2D.convex_hull(points))
-	var cell := pcv.net_cell()
-	var total := 0
-	var count := pcv.choice.option_count()
-	for i in count:
-		var net := pcv.net_rect(i)
-		for face in 6:
-			var at := pcv.global_position + net.position + DieNetView.cell_position(face, cell)
-			for sx in 3:
-				for sy in 3:
-					var p := at + Vector2(cell * (0.15 + 0.35 * sx), cell * (0.15 + 0.35 * sy))
-					var s := cam.unproject_position(screen.pixel_to_world(p))
-					for hull in hulls:
-						if Geometry2D.is_point_in_polygon(s, hull):
-							total += 1
-							break
-	print("VERDECKT %s: %d Prüfpunkte (Körper %d)" % [label, total, hulls.size()])
+		pcv.part_rect("info").size])
 
 func _shot(name: String) -> void:
 	root.get_texture().get_image().save_png(OUT + name + ".png")
@@ -87,7 +49,7 @@ func _shot(name: String) -> void:
 ## Steht die Seite mit dieser Art und Zahl, und ist gewählt werden dürfen?
 func _shows(mode: String, count: int) -> bool:
 	var pcv := _pcv()
-	if pcv.mode() != mode or not bool(game.call("_auslage_page_shown")):
+	if pcv.mode() != mode or not bool(game.get("_opening_page_up")):
 		return false
 	if (game.get("camera_rig") as CameraRig).is_animating:
 		return false
@@ -99,24 +61,20 @@ func _closed() -> bool:
 func _steps() -> Array:
 	var run: GameRun = game.get("run")
 	var pcv := _pcv()
-	var card := func(sort: String, size: int) -> void:
+	var card := func(sort: String, quality: int) -> void:
 		pcv.confirmed.emit([])
-		run.purchase_card_pack(CardPack.make(sort, size), 0)
+		run.purchase_card_pack(CardPack.make(sort, quality), 0)
 	return [
-		["1_wuerfel_2", func() -> void: run.purchase_dice_pack(DicePack.make(DicePack.SORT_NORMAL, 2), 0),
-			func() -> bool: return _shows(PackChoiceView.MODE_DICE, 2)],
-		["2_wuerfel_6", func() -> void:
-			pcv.confirmed.emit([])
-			run.purchase_dice_pack(DicePack.make(DicePack.SORT_SOUL, 6, DicePack.QUALITY_FINE), 0),
-			func() -> bool: return _shows(PackChoiceView.MODE_DICE, 6)],
-		["3_wuerfel_6_hover", func() -> void: pcv._on_slot_hover(2, true),
+		["1_seelen", func() -> void: run.purchase_card_pack(CardPack.make(CardPack.SORT_SOUL), 0),
+			func() -> bool: return _shows(PackChoiceView.MODE_CARDS, 3)],
+		["3_seelen_hover", func() -> void: pcv._on_slot_hover(2, true),
 			func() -> bool: return true],
 		["4_karten_3", func() -> void:
 			pcv._on_slot_hover(2, false)
-			card.call(CardPack.SORT_NUMBER, CardPack.SIZE_SMALL),
+			card.call(CardPack.SORT_NUMBER, CardPack.QUALITY_STANDARD),
 			func() -> bool: return _shows(PackChoiceView.MODE_CARDS, 3)],
-		["5_karten_5", func() -> void: card.call(CardPack.SORT_MATERIAL, CardPack.SIZE_LARGE),
-			func() -> bool: return _shows(PackChoiceView.MODE_CARDS, 5)],
+		["5_karten_5", func() -> void: card.call(CardPack.SORT_MATERIAL, CardPack.QUALITY_ROYAL),
+			func() -> bool: return _shows(PackChoiceView.MODE_CARDS, 3)],
 		["6_karten_5_hover", func() -> void: pcv._on_slot_hover(1, true),
 			func() -> bool: return true],
 		["7_nach_der_oeffnung", func() -> void:
@@ -163,8 +121,6 @@ func _process(_delta: float) -> bool:
 	if ready_at >= 0 and wait - ready_at >= SETTLE:
 		_measure(name)
 		_measure_info()
-		if _pcv().mode() == PackChoiceView.MODE_DICE:
-			_occlusion(name)
 		_shot(name)
 		step += 1
 		wait = 0

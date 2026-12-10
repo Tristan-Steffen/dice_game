@@ -18,6 +18,8 @@ signal toggle_changed(on: bool)
 signal mode_changed(blind: bool)
 ## Ein Schlag der Zeremonie trifft Seite face des Sitzes slot.
 signal struck(slot: int, face: int)
+## Eine Seelen-Karte zündet am Sitz slot (der Zünd-Moment für PressBenchBody.ignite_soul).
+signal soul_struck(slot: int, essence_id: String)
 
 const BLOCK := 6
 ## Maße in Einheiten u (im Spiel u = 5,042 Display-px bei 1280 × 720).
@@ -63,6 +65,10 @@ const GHOST_FILL_ALPHA := 0.26
 
 const EMPTY_TEXT := "—"
 const PLACE_TEXT := "Klick auf ein Netz"
+const SOUL_PLACE_TEXT := "Klick auf einen Würfel"
+const SOUL_TEXT := "SEELE · Würfel %d"
+const STEP_SOUL := "Klick auf einen Würfel · die Seele zieht ein"
+const SOUL_REPLACES := "Ersetzt %s"
 const PRECISE_TEXT := "GENAU · Würfel %d"
 const READY_TEXT := "GENAU"
 const BLIND_TEXT := "ENTLADEN · %d×"
@@ -104,6 +110,8 @@ const ERROR_TEXTS := {
 	"no_stamp": "Karte ohne Stempel",
 	"die": "Stempel auf ein Netz heften",
 	"placement": "Lage ungültig – drehen oder versetzen",
+	"soul_needs_die": "Seele auf einen Würfel legen",
+	"soul_precise_only": "Seelen-Karten nur genau",
 	"banned": "Werkstattsperre",
 	"spent": "Prägung dieser Runde verbraucht",
 }
@@ -127,6 +135,8 @@ var _result := false
 var _blind := false
 var _shown: Array = []
 var _changed: Dictionary = {}
+## Sitze, deren Seele ERGEBNIS gegenüber dem gebuchten Stand wechselt.
+var _soul_changed: Dictionary = {}
 var _matrix: BlockSummaryView
 var _before: Array = []
 var _press_stamps: Dictionary = {}
@@ -304,6 +314,17 @@ func show_die_info(def: DieDefinition, face := -1) -> void:
 	_info.set_info("", "", WorkshopView.MUTED_COLOR, "")
 	_info.set_die(def, face)
 
+## Der INFO-SCHIRM vergleicht einen Würfel vor und nach einer Seelen-Karte (note rot darunter).
+func show_soul_compare(old_def: DieDefinition, new_def: DieDefinition, note := "") -> void:
+	var key := "soul|%d|%s|%s" % [old_def.get_instance_id() if old_def != null else 0,
+		new_def.essence_id if new_def != null else "", note]
+	if key == _info_key:
+		return
+	_info_key = key
+	_hint = ""
+	_info.set_info("", "", WorkshopView.MUTED_COLOR, "")
+	_info.set_compare(old_def, new_def, note)
+
 ## Der INFO-SCHIRM in Worten: {title, sub, sub_tint, body, action} (WorkshopInfoView.*_info).
 func show_text_info(info: Dictionary) -> void:
 	var key := "text|%s" % var_to_str(info)
@@ -351,6 +372,8 @@ func next_step_text() -> String:
 		laid = laid or not _slices[k].is_empty()
 	if not laid:
 		return STEP_CARD
+	if _active >= 0 and _wants_die(_active) and not bool(_slices[_active]["pinned"]):
+		return STEP_SOUL
 	if _active >= 0 and _wants_lay(_active) and not bool(_slices[_active]["pinned"]):
 		return STEP_PLACE
 	if plan_ready():
@@ -514,7 +537,7 @@ func blind_mode() -> bool:
 func discharge_allowed() -> bool:
 	for k in _slices.size():
 		var pack := slice_pack(k)
-		if pack != null and not pack.is_catalyst() and not pack.blind_allowed():
+		if pack != null and not pack.is_catalyst() and (pack.targets_die() or not pack.blind_allowed()):
 			return false
 	return true
 
@@ -586,13 +609,21 @@ func slice_ready(k: int) -> bool:
 ## Braucht die Scheibe noch eine Lage?
 func _wants_lay(k: int) -> bool:
 	var pack := slice_pack(k)
-	return pack != null and pack.needs_placement() and pack.stamp != null \
+	return pack != null and not pack.targets_die() and pack.needs_placement() and pack.stamp != null \
 		and String(_slices[k]["mode"]) == GameRun.PRESS_PRECISE
+
+## Eine Seelen-Karte: sie braucht einen ganzen Würfel, keine Lage; das Rad dreht nichts.
+func _wants_die(k: int) -> bool:
+	var pack := slice_pack(k)
+	return pack != null and pack.targets_die()
+
+func _needs_pin(k: int) -> bool:
+	return _wants_lay(k) or _wants_die(k)
 
 func _next_unpinned(after: int) -> int:
 	for step in range(1, GameRun.PRESS_SLICES + 1):
 		var k := posmod(after + step, GameRun.PRESS_SLICES)
-		if _wants_lay(k) and not bool(_slices[k]["pinned"]):
+		if _needs_pin(k) and not bool(_slices[k]["pinned"]):
 			return k
 	return -1
 
@@ -618,8 +649,9 @@ func _die_exists(slot: int) -> bool:
 		and _row * BLOCK + slot < run.owned_pool.size()
 
 ## Der Zeiger über einer Netz-Zelle (Sitz im Block, Seite; -1 = keine).
+## face -1 = nur die Bucht (der Würfel-Geist einer Seelen-Karte).
 func hover_cell(die_slot: int, face: int) -> void:
-	if not _die_exists(die_slot) or face < 0:
+	if not _die_exists(die_slot):
 		die_slot = -1
 		face = -1
 	if die_slot == _hover_die and face == _hover_face:
@@ -658,6 +690,17 @@ func ghost() -> Dictionary:
 
 ## Heftet den Geist an (nur eine gültige Lage) und gibt die nächste ungeheftete Scheibe frei.
 func pin() -> bool:
+	if _active >= 0 and _wants_die(_active):
+		var sg := soul_ghost()
+		if sg.is_empty() or not bool(sg["hover"]):
+			return false
+		var at := _active
+		_slices[at]["die"] = int(sg["die"])
+		_slices[at]["pinned"] = true
+		_active = _next_unpinned(at)
+		_refresh()
+		plan_changed.emit()
+		return true
 	var g := ghost()
 	if g.is_empty() or not bool(g["hover"]) or not bool(g["valid"]):
 		return false
@@ -670,6 +713,43 @@ func pin() -> bool:
 	_refresh()
 	plan_changed.emit()
 	return true
+
+## Der WÜRFEL-GEIST der aktiven Seelen-Karte: {slice, die, essence, tint, hover}; {} = keiner.
+func soul_ghost() -> Dictionary:
+	if _active < 0 or not _wants_die(_active):
+		return {}
+	var s := _slices[_active]
+	var die := -1
+	var hover := false
+	if _hover_die >= 0:
+		die = _hover_die
+		hover = true
+	elif bool(s["pinned"]):
+		die = int(s["die"])
+	if die < 0:
+		return {}
+	var essence := slice_pack(_active).essence_id
+	return {"slice": _active, "die": die, "essence": essence,
+		"tint": StampShapeView.soul_glow(essence), "hover": hover}
+
+## Seelen-Tausch am Sitz slot: {old, fresh, replaces}; fresh "" = keine Seele kommt.
+## Es gilt die zuletzt gelegte Seele (Scheiben in Reihenfolge, der Geist zuletzt).
+func soul_compare(slot: int) -> Dictionary:
+	var booked: Array = _booked() if run != null and _row >= 0 else []
+	var def: DieDefinition = booked[slot] if slot >= 0 and slot < booked.size() else null
+	var old := def.essence_id if def != null else ""
+	var fresh := ""
+	for k in _slices.size():
+		if _wants_die(k) and bool(_slices[k]["pinned"]) and int(_slices[k]["die"]) == slot:
+			fresh = slice_pack(k).essence_id
+	var g := soul_ghost()
+	if not g.is_empty() and bool(g["hover"]) and int(g["die"]) == slot:
+		fresh = String(g["essence"])
+	var replaces := ""
+	if fresh != "" and old != "" and old != fresh:
+		var essence := Essence.by_id(old)
+		replaces = SOUL_REPLACES % (essence.display_name if essence != null else old)
+	return {"old": old, "fresh": fresh, "replaces": replaces}
 
 ## Der Plan nach Abschnitt 9: je belegter Scheibe {uid, mode, die (Pool-Index), face, cell, turns, slice}.
 func plan() -> Array:
@@ -713,6 +793,8 @@ func switch_text(k: int) -> String:
 	var s := _slices[k]
 	if String(s["mode"]) == GameRun.PRESS_BLIND:
 		return BLIND_TEXT % GameRun.blind_count(pack.charges)
+	if pack.targets_die():
+		return SOUL_TEXT % (int(s["die"]) + 1) if bool(s["pinned"]) else SOUL_PLACE_TEXT
 	if not pack.needs_placement():
 		return READY_TEXT
 	if bool(s["pinned"]):
@@ -759,6 +841,11 @@ func _preview() -> Array:
 				entry["face"] = int(g["face"])
 				entry["cell"] = int(g["cell"])
 				entry["turns"] = int(g["turns"])
+	var sg := soul_ghost()
+	if not sg.is_empty() and bool(sg["hover"]):
+		for entry: Dictionary in p:
+			if int(entry["slice"]) == _active:
+				entry["die"] = _row * BLOCK + int(sg["die"])
 	var dice: Array = run.press_preview(p, _row)["dice"]
 	var out: Array = []
 	for slot in BLOCK:
@@ -778,6 +865,7 @@ static func _signature(def: DieDefinition) -> String:
 
 func _refresh() -> void:
 	_changed.clear()
+	_soul_changed.clear()
 	if run == null or _row < 0:
 		_shown = []
 		for slot in BLOCK:
@@ -796,6 +884,8 @@ func _refresh() -> void:
 					faces.append(face)
 			if not faces.is_empty():
 				_changed[slot] = faces
+			if (_shown[slot] as DieDefinition).essence_id != (booked[slot] as DieDefinition).essence_id:
+				_soul_changed[slot] = true
 	else:
 		_shown = _booked()
 	_matrix.show_block(_shown)
@@ -813,7 +903,8 @@ func bay_state(slot: int) -> Dictionary:
 	var out := {"slot": slot, "index": _row * BLOCK + slot, "exists": _die_exists(slot),
 		"die": _shown[slot] if slot < _shown.size() else null,
 		"changed": (_changed.get(slot, []) as Array).duplicate(), "ghost": {}, "pins": [],
-		"flash": {}, "discharge": discharging()}
+		"flash": {}, "discharge": discharging(), "soul_changed": _soul_changed.has(slot),
+		"soul_ghost": {}, "soul_pin": {}}
 	if not _cer.is_empty():
 		for key: String in _flash:
 			var parts := key.split(":")
@@ -821,12 +912,19 @@ func bay_state(slot: int) -> Dictionary:
 				out["flash"][int(parts[1])] = clampf(float(_flash[key]), 0.0, 1.0)
 		return out
 	for k in _slices.size():
+		if _wants_die(k) and bool(_slices[k]["pinned"]) and int(_slices[k]["die"]) == slot:
+			var essence := slice_pack(k).essence_id
+			out["soul_pin"] = {"slice": k, "essence": essence, "tint": StampShapeView.soul_glow(essence)}
+			continue
 		if _slices[k].is_empty() or not bool(_slices[k]["pinned"]) or not _wants_lay(k) \
 				or int(_slices[k]["die"]) != slot:
 			continue
 		var s := _slices[k]
 		out["pins"].append({"slice": k, "tint": PackDrawerView.pack_tint(slice_pack(k)),
 			"faces": slice_pack(k).stamp.faces_for(int(s["face"]), int(s["cell"]), int(s["turns"]))})
+	var sg := soul_ghost()
+	if not sg.is_empty() and bool(sg["hover"]) and int(sg["die"]) == slot:
+		out["soul_ghost"] = {"essence": sg["essence"], "tint": sg["tint"]}
 	var g := ghost()
 	if not g.is_empty() and int(g["die"]) == slot:
 		out["ghost"] = {"faces": g["faces"], "valid": g["valid"], "hover": g["hover"],
@@ -854,7 +952,7 @@ func request_press() -> bool:
 		var pack := slice_pack(k)
 		if pack == null:
 			continue
-		if pack.is_catalyst():
+		if pack.is_catalyst() or pack.targets_die():
 			last = null
 		elif pack.operator_id == StampNet.OP_BLUEPRINT:
 			_press_stamps[k] = last
@@ -922,7 +1020,11 @@ func _impact(step: Dictionary) -> void:
 	var slot := int(step.get("die", -1)) - _row * BLOCK
 	var dice: Array = _cer["dice"]
 	var stamp: BossStamp = _press_stamps.get(int(step.get("slice", -1)))
-	if slot >= 0 and slot < dice.size() and dice[slot] != null and stamp != null:
+	var essence := String(step.get("essence", ""))
+	if essence != "" and slot >= 0 and slot < dice.size() and dice[slot] != null:
+		CardStamping.apply_essence(dice[slot], essence)
+		soul_struck.emit(slot, essence)
+	elif slot >= 0 and slot < dice.size() and dice[slot] != null and stamp != null:
 		CardStamping.apply(dice[slot], stamp, int(step["face"]), int(step["cell"]), int(step["turns"]),
 			_press_terms)
 	var hits: Array = step.get("touched", step.get("faces", []))
@@ -979,11 +1081,14 @@ func cell_at(pixel: Vector2) -> Dictionary:
 			return {"die": slot, "face": face}
 	return {}
 
-## Was unter einem Display-Pixel liegt: {kind: net/slice/switch/press/toggle, index, face}.
+## Was unter einem Display-Pixel liegt: {kind: net/bay/slice/switch/press/toggle, index, face}.
 func hit_at(pixel: Vector2) -> Dictionary:
 	var hit := cell_at(pixel)
 	if not hit.is_empty():
 		return {"kind": "net", "index": int(hit["die"]), "face": int(hit["face"])}
+	var bay := die_at(pixel)
+	if bay >= 0:
+		return {"kind": "bay", "index": bay, "face": -1}
 	for k in GameRun.PRESS_SLICES:
 		if switch_rect(k).has_point(pixel):
 			return {"kind": "switch", "index": k}
@@ -1007,6 +1112,9 @@ func click(pixel: Vector2) -> bool:
 		"net":
 			hover_cell(int(hit["index"]), int(hit["face"]))
 			return pin()
+		"bay":
+			hover_cell(int(hit["index"]), -1)
+			return pin()
 		"slice", "switch":
 			activate(int(hit["index"]))
 			return true
@@ -1021,8 +1129,9 @@ func click(pixel: Vector2) -> bool:
 
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
-		var hit := cell_at((event as InputEventMouseMotion).position + _origin)
-		hover_cell(int(hit.get("die", -1)), int(hit.get("face", -1)))
+		var pixel := (event as InputEventMouseMotion).position + _origin
+		var hit := cell_at(pixel)
+		hover_cell(int(hit.get("die", die_at(pixel))), int(hit.get("face", -1)))
 	elif event is InputEventMouseButton:
 		var button := event as InputEventMouseButton
 		if not button.pressed:

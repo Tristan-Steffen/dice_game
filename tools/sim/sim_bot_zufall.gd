@@ -8,9 +8,6 @@ func _init() -> void:
 func pick_deal(_sim, state: Dictionary) -> int:
 	return randi() % maxi(1, (state["cards"] as Array).size())
 
-func place_stamp(_sim, _index: int, placements: Array) -> Dictionary:
-	return placements[randi() % placements.size()]
-
 ## Nehmen (beste Auswahl), Halten + Neuwurf (zufällige Teilmenge der Auswahl) oder Kassieren.
 func after_throw(sim) -> Dictionary:
 	var engine: RoundEngine = sim.engine
@@ -45,17 +42,6 @@ func pick_cards(_sim, choice: PackChoice) -> Array:
 	indices.shuffle()
 	return indices.slice(0, randi() % (choice.picks + 1))
 
-func assign_dice(sim, choice: PackChoice) -> Dictionary:
-	var options: Array = range(choice.options.size())
-	options.shuffle()
-	var seats: Array = free_seats(sim.run)
-	seats.shuffle()
-	var count := mini(randi() % (choice.picks + 1), mini(options.size(), seats.size()))
-	var out := {}
-	for k in count:
-		out[options[k]] = seats[k]
-	return out
-
 ## Gleichverteilt über alle Steckplätze plus "verwerfen".
 func install_module(_sim, _part_index: int) -> Dictionary:
 	var keys := DiceScoring.HAND_PRIORITY
@@ -72,10 +58,15 @@ func install_module(_sim, _part_index: int) -> Dictionary:
 func workshop_press(sim) -> Dictionary:
 	var run: GameRun = sim.run
 	var cards := press_cards(run)
-	if cards.is_empty() or randi() % 2 == 0:
+	var souls := soul_cards(run)
+	if (cards.is_empty() and souls.is_empty()) or randi() % 2 == 0:
 		return {}
-	cards.shuffle()
 	var row := randi() % run.block_count()
+	if not souls.is_empty() and (cards.is_empty() or randi() % 2 == 0):
+		var soul: Pack = souls[randi() % souls.size()]
+		return {"plan": [{"slice": 0, "uid": soul.pack_uid, "mode": GameRun.PRESS_PRECISE,
+			"die": row * GameRun.BLOCK_SIZE + randi() % run.block_dice(row).size()}], "row": row}
+	cards.shuffle()
 	var dice := run.block_dice(row)
 	var plan: Array = []
 	var count := 1 + randi() % mini(cards.size(), GameRun.PRESS_SLICES)
@@ -100,6 +91,3 @@ func secret_buys(sim) -> Dictionary:
 	var pick := randi() % (legal.size() + 1)
 	return legal[pick] if pick < legal.size() else {}
 
-func resolve_forced_die(sim, _pending_index: int) -> int:
-	var seats := free_seats(sim.run)
-	return seats[randi() % seats.size()]

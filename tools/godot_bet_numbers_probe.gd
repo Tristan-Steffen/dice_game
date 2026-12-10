@@ -32,7 +32,7 @@ func _initialize() -> void:
 func _build() -> void:
 	var stakes := ["$9", "$16", "1 Große Zahlen-Karte"]
 	var tints := [Color(0.47, 1.0, 0.75), Color(0.47, 1.0, 0.75), Color(1, 1, 1)]
-	var trays: Array[BetRewardBody] = [BetRewardBody.money(168), BetRewardBody.energy(6), BetRewardBody.luck(11)]
+	var trays: Array[BetRewardBody] = [BetRewardBody.money(168), BetRewardBody.energy(6)]
 	for i in 3:
 		var x := (1.0 - float(i)) * PITCH
 		var chip := BetChipBody.new()

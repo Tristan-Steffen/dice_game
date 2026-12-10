@@ -41,51 +41,10 @@ func test_add_money_accumulates_and_emits():
 	assert_eq(run.money, 8)
 	assert_signal_emit_count(run, "money_changed", 2)
 
-# --- Ein Würfel nimmt einen Pool-Platz ein --------------------------------------
-## EIN Weg für JEDEN Würfel: er wird hinterlegt (stash_die) und erst der Tausch am
-## Vorrat gibt ihm einen Platz - still in den Pool schreibt niemand mehr.
-
-## Gewinnt einen Würfel (Boss-Prämie, Wette).
-func _win_die(def: DieDefinition) -> void:
-	run.stash_die(def, 0)
-
-func test_a_won_die_waits_in_the_out_tray():
-	_win_die(DieDefinition.fixed(6, "Immer 6"))
-	assert_eq(run.pending_dice.size(), 1, "er liegt im Ausgabefach")
-	assert_eq(run.pending_dice[0].style_id, "fixed_6")
-	assert_eq(_count_style("fixed_6"), 0, "und NICHTS im Vorrat wurde still überschrieben")
-
-func test_a_won_die_stores_an_independent_copy():
-	var template := DieDefinition.fixed(6, "Immer 6")
-	_win_die(template)
-	run.pending_dice[0].faces[0] = 1  # spätere Aufwertung des gewonnenen Würfels
-	assert_eq(template.faces[0], 6, "die Vorlage des Gewinns bleibt unverändert")
-
 ## --- Ein Weg für alle Würfel-Anzeigen: pool_changed --------------------------
 ## Die Instanz wird NIE getauscht (become) - wer sie hält (Rundendeck, Trays,
 ## Raster, Dossier), zeigt den neuen Würfel sofort; das Signal löst nur das
 ## Neuzeichnen aus.
-
-func test_the_exchange_overwrites_the_instance_in_place():
-	var kept := run.owned_pool.duplicate()
-	_win_die(DieDefinition.fixed(6, "Immer 6"))
-	assert_true(run.exchange_pending_die(0, 4))
-	for i in GameRun.POOL_SIZE:
-		assert_same(run.owned_pool[i], kept[i], "kein Instanz-Tausch im Pool")
-	assert_eq(kept[4].style_id, "fixed_6", "der gehaltene Würfel IST der gewonnene")
-
-func test_a_won_die_emits_pending_dice_changed():
-	watch_signals(run)
-	_win_die(DieDefinition.fixed(6, "Immer 6"))
-	assert_signal_emit_count(run, "pending_dice_changed", 1)
-	assert_signal_emit_count(run, "pool_changed", 0)
-
-func test_the_exchange_emits_pool_changed():
-	run.stash_die(DieDefinition.fixed(3, "Drei"), 0)
-	watch_signals(run)
-	assert_true(run.exchange_pending_die(0, 4))
-	assert_eq(run.owned_pool[4].style_id, "fixed_3")
-	assert_signal_emit_count(run, "pool_changed", 1)
 
 func test_note_pool_changed_reports_outside_mutations():
 	# Gravur-Station und Nehmen-Effekte mutieren die Instanz direkt und melden
@@ -254,37 +213,33 @@ func _fill(key: String, n: int) -> void:
 		sockets.append(ComboPart.resistor())
 	run.combo_parts[key] = sockets
 
-# --- Stresstest-Belohnung: EIN beseelter Würfel ins Ausgabefach -------------------
+# --- Boss-Belohnung: EINE Seelen-Karte ins Magazin -------------------------------
 
-func test_stress_reward_books_a_souled_die_into_the_tray():
-	watch_signals(run)
-	var die := run.grant_stress_reward()[0]
-	assert_not_null(die, "der Stresstest zahlt einen Würfel")
-	assert_eq(run.pending_dice.size(), 1, "er liegt im Ausgabefach")
-	assert_eq(run.pending_dice[0], die, "gemeldet wird genau das hinterlegte Exemplar")
-	assert_ne(die.essence_id, "", "garantiert beseelt")
-	assert_eq(run.owned_packs.size(), 0, "nichts wird versiegelt")
-	assert_signal_emitted(run, "pending_dice_changed")
+func test_stress_reward_books_a_soul_card_into_the_magazine():
+	var card := run.grant_stress_reward()
+	assert_not_null(card, "die Boss-Runde zahlt eine Seelen-Karte")
+	assert_true(card.targets_die())
+	assert_true(run.owned_packs.has(card))
+	assert_eq(run.stress_tests_passed, 1)
 
 func test_stress_reward_costs_nothing_and_leaves_the_pool_alone():
 	run.money = 40
 	var before: Array[String] = []
 	for pool_die in run.owned_pool:
-		before.append(pool_die.style_id)
+		before.append(pool_die.essence_id)
 	run.grant_stress_reward()
 	assert_eq(run.money, 40, "gewonnen, nicht gekauft")
 	assert_eq(run.owned_pool.size(), GameRun.POOL_SIZE, "der Pool bleibt gleich groß")
 	for i in run.owned_pool.size():
-		assert_eq(run.owned_pool[i].style_id, before[i], "und unangetastet")
+		assert_eq(run.owned_pool[i].essence_id, before[i], "und unangetastet")
 
-func test_the_stress_die_never_carries_a_secret_soul():
+func test_the_stress_soul_never_is_a_secret_one_without_a_shown_soul():
 	for _i in 20:
 		var fresh := GameRun.new_run()
-		var die := fresh.grant_stress_reward()[0]
-		var essence := Essence.by_id(die.essence_id)
-		assert_ne(die.essence_id, "", "garantiert beseelt")
-		assert_false(essence != null and essence.secret,
-			"Schwarzmarkt-Seelen liegen nie im normalen Preis")
+		var card := fresh.grant_stress_reward()
+		var essence := Essence.by_id(card.essence_id)
+		assert_not_null(essence)
+		assert_false(essence.secret, "Schwarzmarkt-Seelen liegen nie im normalen Preis")
 
 # --- Pakete (Kauf, Lager, Öffnen) ------------------------------------------------
 
@@ -438,8 +393,8 @@ func test_a_multi_grant_lands_everything():
 func test_the_stress_reward_never_fizzles():
 	run.grant_pack(Pack.number_pack())
 	var before := run.money
-	assert_eq(run.grant_stress_reward().size(), 1, "der Preis kommt immer an")
-	assert_eq(run.pending_dice.size(), 1)
+	assert_not_null(run.grant_stress_reward(), "der Preis kommt immer an")
+	assert_eq(run.owned_packs.size(), 2)
 	assert_eq(run.money, before, "und zerfällt nie zu Geld")
 
 ## Der Einsatz verzehrt GENAU die benannte Sorte und Größe - und von hinten, wo die
@@ -494,45 +449,6 @@ func test_the_pack_stock_counts_by_type_and_tier():
 	assert_eq(int(stock.get(SideBet.pack_stock_key(Pack.TYPE_NUMBER,
 		Pack.TIER_NORMAL), 0)), 1)
 
-func test_the_exchange_replaces_the_chosen_slot_only():
-	run.stash_die(DieDefinition.fixed(6, "Immer 6"), 0)
-	assert_true(run.exchange_pending_die(0, 7))
-	assert_eq(run.owned_pool[7].style_id, "fixed_6", "gewählter Platz getauscht")
-	assert_eq(_count_style("fixed_6"), 1, "nur dieser eine Platz")
-	assert_eq(run.owned_pool.size(), GameRun.POOL_SIZE)
-	assert_eq(run.pending_dice.size(), 0, "und das Fach ist wieder leer")
-
-func test_the_stashed_die_is_an_independent_copy():
-	var die := DieDefinition.fixed(6, "Immer 6")
-	run.stash_die(die, 0)
-	run.exchange_pending_die(0, 3)
-	run.owned_pool[3].faces[0] = 1
-	assert_eq(die.faces[0], 6, "die Auslage-Vorlage bleibt unverändert")
-
-func test_die_serie_reicht_immer_den_OBERSTEN_neuzugang_nach():
-	# Die SERIEN-Platzierung setzt einen nach dem anderen: nach jedem Tausch
-	# rutschen die pending-Indizes, offen liegt darum IMMER Index 0.
-	run.stash_die(DieDefinition.fixed(6, "Immer 6"), 0)
-	run.stash_die(DieDefinition.fixed(5, "Immer 5"), 0)
-	run.stash_die(DieDefinition.fixed(4, "Immer 4"), 0)
-	assert_eq(run.pending_dice.size(), 3, "drei Neuzugänge warten")
-	assert_true(run.exchange_pending_die(0, 2))
-	assert_eq(run.owned_pool[2].style_id, "fixed_6", "der erste sitzt")
-	assert_eq(run.pending_dice.size(), 2, "zwei stehen noch aus")
-	assert_eq(run.pending_dice[0].style_id, "fixed_5", "und der nächste ist Index 0")
-	assert_true(run.exchange_pending_die(0, 9))
-	assert_eq(run.owned_pool[9].style_id, "fixed_5")
-	assert_eq(run.pending_dice[0].style_id, "fixed_4", "der letzte rückt nach")
-	assert_true(run.exchange_pending_die(0, 11))
-	assert_true(run.pending_dice.is_empty(), "erst jetzt ist die Serie zu Ende")
-
-func test_the_exchange_ignores_slots_outside_the_pool():
-	run.stash_die(DieDefinition.fixed(6, "Immer 6"), 0)
-	assert_false(run.exchange_pending_die(0, GameRun.POOL_SIZE))
-	assert_eq(_count_style("fixed_6"), 0)
-	assert_eq(run.owned_pool.size(), GameRun.POOL_SIZE, "Pool unverändert")
-	assert_eq(run.pending_dice.size(), 1, "und der Würfel bleibt liegen")
-
 # --- Rundenfortschritt -----------------------------------------------------------
 
 func test_advance_round_increments_number_and_goal():
@@ -569,12 +485,11 @@ func test_projected_blind_reads_the_curve_ahead():
 	assert_eq(run.projected_blind(3), 295)
 	assert_eq(run.projected_blind(7), GameRun.floor_to_blind(225.0 * pow(1.15, 5) * 1.2))
 
-func test_advance_round_remembers_the_played_blind_and_adds_luck():
+func test_advance_round_remembers_the_played_blind():
 	_sign([DealClause.HIGH_EXPECTATIONS])
 	var played := run.effective_goal()
 	run.advance_round()
 	assert_eq(run.blind_history, [played] as Array[int], "die Historie merkt den wirklich gespielten")
-	assert_eq(run.luck, 1, "eine geschaffte Runde = +1 Glück")
 	assert_eq(run.roadmap_goal(1), played)
 	assert_eq(run.roadmap_goal(2), run.effective_goal())
 	assert_eq(run.roadmap_goal(3), run.projected_blind(3))
@@ -935,7 +850,7 @@ func test_signing_a_card_clears_the_offers_and_signals():
 			slot = i
 			break
 	var signed := GameRun.card_clauses(run.route_offers[slot])
-	assert_true(run.take_route(slot, 0, 0, 0))
+	assert_true(run.take_route(slot))
 	assert_true(run.route_offers.is_empty(), "die Auslage ist verbraucht")
 	assert_eq(run.active_deals.size(), signed.size(), "Boni UND Kleingedrucktes ziehen ein")
 	assert_signal_emitted(run, "deals_changed")
@@ -945,7 +860,7 @@ func test_signing_a_card_clears_the_offers_and_signals():
 func test_the_first_round_already_offers_deals():
 	var fresh := GameRun.new_run()
 	assert_eq(fresh.route_offers.size(), GameRun.ROUTE_OFFER_COUNT, "auch Runde 1 wählt einen Deal")
-	fresh.take_route(1, 0, 0, 0)
+	fresh.take_route(1)
 	fresh.advance_round()
 	assert_eq(fresh.route_offers.size(), GameRun.ROUTE_OFFER_COUNT, "und jede weitere")
 
@@ -1106,7 +1021,7 @@ func test_offers_never_repeat_a_clause_taken_this_block():
 		var offer := String(card[GameRun.CARD_MALUS][0])
 		assert_false(seen.has(offer), "%s wurde zweimal angeboten" % offer)
 		seen.append(offer)
-		run.take_route(0, 0, 0, 0)
+		run.take_route(0)
 
 func test_a_signed_raise_does_not_block_later_raises():
 	# Der Wächter gilt nur der Boss-Klausel.
@@ -1182,7 +1097,7 @@ func test_boss_cards_never_carry_a_bonus():
 
 func test_every_bonus_carries_a_weight_class():
 	var weights: Array = DealClause.BONUS_WEIGHTS
-	assert_eq(DealClause.bonus_ids().size(), 43, "alle 43 Boni sind zurück")
+	assert_eq(DealClause.bonus_ids().size(), 35, "43 Boni minus die acht Glücks-Klauseln")
 	for clause_id in DealClause.bonus_ids():
 		assert_true(DealClause.BONUS_CLASS.has(clause_id), "%s hat eine Klasse" % clause_id)
 		assert_true(weights.has(DealClause.find(clause_id).weight), clause_id)
@@ -1224,7 +1139,7 @@ func test_taking_a_route_signs_bonus_and_malus_together():
 			continue
 		var ids := GameRun.card_clauses(card)
 		run.active_deals.clear()
-		assert_true(run.take_route(0, 0, 0, 0))
+		assert_true(run.take_route(0))
 		var signed: Array[String] = []
 		for entry in run.active_deals:
 			signed.append(String(entry["id"]))
@@ -1673,15 +1588,16 @@ func test_every_ware_can_lie_out_from_round_one():
 			SideBet.Payout.CATALYST, SideBet.Payout.OPERATOR, SideBet.Payout.PACK]:
 		assert_true(kinds.has(kind), "Ware %d kommt vor" % kind)
 
-## Der Würfel-Gewinn geht den Weg des Ladenkaufs: ins Ausgabefach, nie direkt in den Vorrat.
-func test_die_payout_waits_in_the_tray():
+## Der Seelen-Gewinn (Payout.DIE) ist eine Seelen-Karte im Magazin; der Vorrat bleibt.
+func test_die_payout_is_a_soul_card():
 	var bet := _ware("shipment", SideBet.Payout.DIE)
 	run.money = 100
 	run.place_side_bet(bet)
 	var pool_before := run.owned_pool.duplicate()
 	run.resolve_side_bets({"cleared": true, "dice_taken": bet.target})
-	assert_eq(run.pending_dice.size(), 1, "der Würfel wartet im Ausgabefach")
-	assert_same(bet.awarded_die, run.pending_dice[0])
+	assert_not_null(bet.awarded_pack)
+	assert_true(bet.awarded_pack.targets_die())
+	assert_true(run.owned_packs.has(bet.awarded_pack))
 	assert_eq(run.owned_pool, pool_before, "der Vorrat bleibt unberührt")
 
 func _seeded(value: int) -> RandomNumberGenerator:

@@ -15,13 +15,11 @@ extends Resource
 const GLYPH_EHWAZ := "glyph_ehwaz"      # ᛖ das Gespann
 const GLYPH_ALGIZ := "glyph_algiz"      # ᛉ Schutz
 const GLYPH_JERA := "glyph_jera"        # ᛃ Jahr, Ernte
-const GLYPH_PERTHRO := "glyph_perthro"  # ᛈ Losbecher
 
 # --- Runen-ids (Single Source of Truth) ---
 const ECHO := "echo"        # Echo: +1 Auslösung
 const SHIELD := "shield"    # Schild: mindert Augen-Verluste der Seite um 3
 const HARVEST := "harvest"  # Ernte: die genommene Kombination wächst um 20 % der Augen
-const LOT := "lot"          # Los: +1 Glück, einmal je Runde
 
 const NONE := ""
 
@@ -30,7 +28,7 @@ const NONE := ""
 ## Kurzwirkung für Karten und Hover-Zeilen ("+1 Auslösung").
 @export var short: String = ""
 @export var description: String = ""
-## Klasse: Wertung, Schutz, Wachstum oder Glück - reine Flavor-
+## Klasse: Wertung, Schutz oder Wachstum - reine Flavor-
 ## Einordnung für die Anzeige, die Wirkung hängt an der id.
 @export var kind: String = ""
 ## Tönung des Zeichens - die TÖNUNG IST die Wirkung (Ernte trägt das Cyan der Basis).
@@ -42,7 +40,7 @@ const NONE := ""
 const MOTION_ECHO := 0      # Echo: eine Bande wandert, der Blitz wiederholt sich
 const MOTION_SCATTER := 1   # Ernte: kein Lauf, nur Glitzern an Ort und Stelle
 const MOTION_EMBER := 2     # Schild: Glut kriecht die Strahlen hoch und zurück
-const MOTION_SPARK := 3     # Los: ein Kopf läuft die Bahn und verlässt sie
+const MOTION_SPARK := 3     # ohne Träger, seit die Rune Los gestorben ist
 const MOTION_INTAKE := 4    # Vakuum: die Naht saugt sich zu, statt zu strahlen
 
 ## Die BLOOM-SCHWELLE des Renderers. Data-Cells und Gruben-Licht messen ihr
@@ -100,7 +98,7 @@ static func echo() -> Rune:
 		"Wertung", Color(1.0, 1.0, 1.0), GLYPH_EHWAZ)
 	rune.motion = MOTION_ECHO
 	rune.core = Color(1.0, 1.0, 1.0)
-	# Die farblose der vier: sie liest über Helligkeit, nicht über den Ton.
+	# Die farblose der drei: sie liest über Helligkeit, nicht über den Ton.
 	rune.idle_low = 1.30
 	rune.idle_high = 2.50
 	rune.idle_period = 4.2
@@ -141,21 +139,6 @@ static func harvest() -> Rune:
 	rune.halo_flare = 2.5
 	return rune
 
-static func lot() -> Rune:
-	var rune := _make(LOT, "Los", "+1 Glück je Runde",
-		"Wird diese Seite gewertet, fällt ihr Los: +1 Glück, dauerhaft. Höchstens einmal je Runde.",
-		"Glück", Color(0.62, 1.0, 0.42), GLYPH_PERTHRO)
-	rune.motion = MOTION_SPARK
-	rune.core = Color(0.9, 1.0, 0.82)
-	rune.idle_low = 1.15
-	rune.idle_high = 2.70
-	rune.idle_period = 2.6
-	rune.flare_peak = 7.0
-	rune.core_share = 0.80
-	rune.halo_width = 0.68
-	rune.halo_flare = 3.5
-	return rune
-
 ## Profil des Vakuum-Würfels: keine eigene id, sondern die Umkehrung, die JEDEN
 ## Rune eines solchen Würfels überschreibt - Licht fällt hinein statt heraus.
 ## Der violette Saum ist nicht Zierrat: eine schwarze Naht auf schwarzer Seite
@@ -190,7 +173,7 @@ static func profile_for(rune_id: String, essence_id: String) -> Rune:
 
 ## Kanonische Registrierung aller Runen.
 static func all() -> Array[Rune]:
-	return [echo(), shield(), harvest(), lot()]
+	return [echo(), shield(), harvest()]
 
 static func by_id(rune_id: String) -> Rune:
 	for rune in all():
@@ -269,11 +252,6 @@ static func glyph_lines(glyph_id: String) -> Array[PackedVector2Array]:
 			# ᛃ: zwei versetzte Winkel - Saat und Ernte.
 			return [PackedVector2Array([Vector2(0.44, 0.06), Vector2(0.14, 0.30), Vector2(0.44, 0.54)]),
 				PackedVector2Array([Vector2(0.56, 0.46), Vector2(0.86, 0.70), Vector2(0.56, 0.94)])]
-		GLYPH_PERTHRO:
-			# ᛈ: ein Stab, oben und unten je ein Winkel nach rechts - der liegende Losbecher.
-			return [_stroke(Vector2(0.24, 0.06), Vector2(0.24, 0.94)),
-				PackedVector2Array([Vector2(0.24, 0.06), Vector2(0.54, 0.34), Vector2(0.84, 0.08)]),
-				PackedVector2Array([Vector2(0.24, 0.94), Vector2(0.54, 0.66), Vector2(0.84, 0.92)])]
 	return []
 
 ## Strichstärke je Polylinie: jeder Strich einer Rune ist gleich tief geritzt.
@@ -314,4 +292,4 @@ static func fit_to_bounds(point: Vector2, box: Rect2) -> Vector2:
 
 ## Alle Zeichenschlüssel - der Bake und der Geometrie-Test laufen darüber.
 static func all_glyphs() -> Array[String]:
-	return [GLYPH_EHWAZ, GLYPH_ALGIZ, GLYPH_JERA, GLYPH_PERTHRO]
+	return [GLYPH_EHWAZ, GLYPH_ALGIZ, GLYPH_JERA]

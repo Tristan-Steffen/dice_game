@@ -1,32 +1,25 @@
 class_name PackChoiceView
 extends Control
-## Die AUSLAGE als Seite im HUB: Würfel-Paket und Karten-Paket. Der Schirm malt
-## Buchten, Schilder, Display-Grund und Tasten selbst; nur die Würfel-Sitze sind echte Mulden
-## (AuslageBody). Es MELDET in Fenster-Pixeln die Teile (part_rect) und je Bucht Sitz und Chip.
-## Gebucht ist schon (GameRun.pending_pack_choices); das Fenster sammelt nur die Wahl. Erst der
-## Inhalt, dann die Zahl: erst der Stillstand des Glückswürfels (die_landed) nennt die Wahlen.
+## Die AUSLAGE als Seite im HUB: nur noch Karten-Pakete (auch Seelen-Pakete). Der Schirm malt
+## Buchten, Schilder, Display-Grund und Tasten selbst. Es MELDET in Fenster-Pixeln die Teile
+## (part_rect) und je Bucht Sitz und Chip.
+## Gebucht ist schon (GameRun.pending_pack_choices); das Fenster sammelt nur die Wahl: drei
+## Optionen, eine davon. Liegen die Optionen (options_landed), ist Wahl.
 
 signal confirmed(indices: Array)
 signal reshuffle_requested
 ## Eine Option wurde gewählt oder abgewählt (scene_root spielt den Ton).
 signal pick_toggled(index: int, picked: bool)
-## Ein Klick will den rollenden Glückswürfel ans Ende springen lassen (scene_root führt ihn).
-signal roll_skip_requested
-signal opening_finished
 
 const TEXT_COLOR := Color(1.3, 1.3, 1.25)
 const MUTED_COLOR := Color(0.75, 0.78, 0.9)
-## Höchstens so viele Buchten nebeneinander: 4 stehen 2 + 2, 5 stehen 3 + 2, 6 stehen 3 + 3.
-const CARDS_PER_ROW := 3
 ## Die Seite im Hub mißt in u = Breite / PAGE_UNIT_DIV (wie der Hub selbst).
 const PAGE_UNIT_DIV := 100.0
 ## Rand, Kopf (mindestens), Fugen (u).
 const FRAME_UNITS := 1.2
 const HEAD_UNITS := 6.0
 const GAP_UNITS := 0.8
-## Der Fuß: Display links, rechts die Tasten-Spalte (u).
-const FOOT_UNITS := 30.0
-# Karten sprechen in drei Zeilen: der Fuß ist flacher, die Netze größer.
+## Der Fuß: Display links, rechts die Tasten-Spalte (u); Karten sprechen in drei Zeilen.
 const CARD_FOOT_UNITS := 20.0
 const KEY_COLUMN_UNITS := 27.0
 const KEY_UNITS := 7.0
@@ -44,8 +37,7 @@ const PLATE_GROUND := Color(0.02, 0.024, 0.034, 0.95)
 const BAY_PAD_UNITS := 0.6
 const BAY_GAP_UNITS := 0.2
 const CHIP_RIM_UNITS := 0.3
-## Der Sitz eines Würfels in Würfelkanten, die Mulde einer Karte in Kartenmaß.
-const SEAT_EDGES := 1.2
+## Die Mulde einer Karte in Kartenmaß.
 const CARD_ROOM := 1.06
 const NET_POP_TIME := 0.25
 ## Kein Hover auf einer Netz-Zelle.
@@ -58,34 +50,24 @@ const TAFEL_SPACING := 2
 ## Das Auskunft-Display trägt einen eigenen dunklen Grund (Text braucht Ruhe).
 const DISPLAY_GROUND := Color(0.018, 0.022, 0.03)
 const SEAT_GROUND := Color(0.008, 0.009, 0.012)
-## Die Würfel-Auskunft liest am besten etwa in diesem Seitenverhältnis.
-const CARD_ASPECT := 1.25
-## VERGLEICH einer Würfel-Öffnung: so breit ist die Würfel-Karte links, rechts die Block-Matrix.
-const COMPARE_CARD_SHARE := 0.6
-
-## Die BÜHNE der Würfel-Pakete: Auswurf → Aufstellung (die Netze gehen auf) → der
-## Glückswürfel rollt → Wahl.
-const STAGE_LAUNCH := 0
-const STAGE_LINEUP := 1
-const STAGE_ROLL := 2
-const STAGE_PICK := 3
+## Gezeigte Bucht-Rahmen je Zustand.
+const EDGE_HOVER := Color(0.55, 0.93, 0.93)
+const EDGE_PICKED := Color(0.9, 0.74, 0.1)
+const EDGE_SPENT := Color(0.04, 0.045, 0.05)
+const EDGE_IDLE := Color(0.08, 0.1, 0.12)
 
 const MODE_NONE := ""
-const MODE_DICE := "dice"
 const MODE_CARDS := "cards"
 
 var choice: PackChoice = null
-## Der Fußabdruck eines Körpers in Display-Pixeln: Würfelkante bzw. liegende Karte.
+## Der Fußabdruck einer liegenden Karte in Display-Pixeln.
 var item_px := Vector2(60, 60)
 var reshuffle_cost := -1
 var energy := 0
-## Welche Seite der liegende Würfel oben zeigt.
-var up_face := -1
 
 var _selected: Array[int] = []
 var _slots: Array[Button] = []
 var _keys: Array[Button] = []
-var _counting := false
 var _counted := false
 var _hovered := -1
 var _hover_face := NO_FACE
@@ -93,36 +75,12 @@ var _hover_key := -1
 var _nets: Array[Control] = []
 var _net_cell := 0.0
 var _layout := {}
-## Der ENTWURF: je Option ihr Vorrats-Platz und dessen Name. Gebucht ist nichts.
-var _assign := {}
-var _assign_label := {}
-var _armed := -1
-var _stage := STAGE_PICK
 ## Das Auskunft-Display: Wirt, was es zeigt, der überfahrene Vorrats-Würfel.
 var _info_host: Control
 var _info_key := ""
 var _info_shown: Control
-var _pool_die: DieDefinition = null
-## Der überfahrene Vorrats-Würfel: sein Pool-Index und sein Block (6 Sitze, null = leer).
-var _pool_index := -1
-var _pool_block: Array = []
-## Die gerade gezogene Option (scene_root meldet sie, -1 = keine).
-var held_option := -1:
-	set(value):
-		if value == held_option:
-			return
-		held_option = value
-		_refresh_info()
 ## Die Schilder im Kopf (Name, Zähler, Energie).
 var _plates := {}
-## Die Kante des Glückswürfels samt Luft (Display-Pixel, scene_root meldet sie): so groß ist
-## sein WURFPLATZ rechts im Kopf.
-var luck_side := 0.0:
-	set(value):
-		if is_equal_approx(luck_side, value):
-			return
-		luck_side = value
-		relayout()
 ## Je Magazin-Spalte (Sorte) die Zahl der Karten darin (scene_root meldet sie).
 var magazin_counts: Array = []:
 	set(value):
@@ -148,19 +106,16 @@ func _unit() -> float:
 func mode() -> String:
 	if choice == null:
 		return MODE_NONE
-	return MODE_DICE if choice.is_dice() else MODE_CARDS
-
-func lineup() -> bool:
-	return choice != null and choice.is_dice()
+	return MODE_CARDS
 
 func _count() -> int:
 	return choice.option_count() if choice != null else 0
 
 # --- Die BUCHTEN (rein, prüfbar) ------------------------------------------------------
 
-## Die Buchten in area: je Bucht Sitz (seat groß) und Chip mit Netz. Gesucht wird über alle
-## Spaltenzahlen und beide Lagen (Sitz neben oder über dem Chip) die größte Zelle; sie ist
-## höchstens cap. Was übrig bleibt, verteilt sich gleich zwischen Rand und Buchten.
+## Die Buchten in area: je Bucht Sitz (seat groß) und Chip mit Netz, alle in EINER Reihe (ein
+## Paket zeigt drei Optionen). Gesucht wird über beide Lagen (Sitz neben oder über dem Chip) die
+## größte Zelle; sie ist höchstens cap. Was übrig bleibt, verteilt sich gleich.
 ## Rückgabe: cell, vertical, grid, bays/seats/chips/nets (je Bucht ein Rect2).
 static func bay_layout(area: Rect2, seat: Vector2, count: int, u: float, cap: float) -> Dictionary:
 	var out := {"cell": 0.0, "vertical": false, "grid": Vector2i(1, 1), "bays": [], "seats": [],
@@ -173,23 +128,16 @@ static func bay_layout(area: Rect2, seat: Vector2, count: int, u: float, cap: fl
 	var grid := Vector2i(count, 1)
 	var cell := -1.0
 	var vertical := false
-	for columns in range(count, 0, -1):
-		var rows := int(ceil(float(count) / float(columns)))
-		# Keine halbleere letzte Reihe, die eine Spalte mehr bräuchte als nötig.
-		if columns > 1 and int(ceil(float(count) / float(columns - 1))) == rows:
-			continue
-		var slot := Vector2((area.size.x - gap * float(columns - 1)) / float(columns),
-			(area.size.y - gap * float(rows - 1)) / float(rows))
-		for stacked: bool in [false, true]:
-			var found := _bay_cell(Vector2(slot.x - pad * 2.0 - rim * 2.0 - (0.0 if stacked
-				else seat.x + pad), slot.y - pad * 2.0 - rim * 2.0 - (seat.y + pad * 2.0 if stacked
-				else 0.0)), slot.y - pad * 2.0 >= seat.y and slot.x - pad * 2.0 >= seat.x)
-			if cap > 0.0:
-				found = minf(found, cap)
-			if found > cell + 0.01:
-				cell = found
-				grid = Vector2i(columns, rows)
-				vertical = stacked
+	var room := Vector2((area.size.x - gap * float(count - 1)) / float(count), area.size.y)
+	for stacked: bool in [false, true]:
+		var found := _bay_cell(Vector2(room.x - pad * 2.0 - rim * 2.0 - (0.0 if stacked
+			else seat.x + pad), room.y - pad * 2.0 - rim * 2.0 - (seat.y + pad * 2.0 if stacked
+			else 0.0)), room.y - pad * 2.0 >= seat.y and room.x - pad * 2.0 >= seat.x)
+		if cap > 0.0:
+			found = minf(found, cap)
+		if found > cell + 0.01:
+			cell = found
+			vertical = stacked
 	cell = maxf(cell, 0.0)
 	var slot := Vector2((area.size.x - gap * float(grid.x - 1)) / float(grid.x),
 		(area.size.y - gap * float(grid.y - 1)) / float(grid.y))
@@ -234,26 +182,20 @@ static func _bay_cell(avail: Vector2, seat_fits: bool) -> float:
 
 # --- Die TEILE (Fenster-Pixel) --------------------------------------------------------
 
-## Der Sitz eines Körpers: Würfel im Quadrat, Karte in ihrer Mulde.
+## Der Sitz einer Karte: ihre Mulde.
 func seat_size() -> Vector2:
-	if mode() == MODE_CARDS:
-		return item_px * CARD_ROOM
-	return Vector2.ONE * item_px.y * SEAT_EDGES
+	return item_px * CARD_ROOM
 
-## Die festen Felder im hohen Format des Hubs: oben der Kopf (Name, Zähler, Energie, rechts
-## der Wurfplatz des Glückswürfels), unten der Fuß (Display, Tasten bzw. Würfel-Karte),
-## dazwischen die Buchten-Fläche.
+## Die festen Felder im hohen Format des Hubs: oben der Kopf (Name, Zähler, Energie), unten
+## der Fuß (Display, Tasten), dazwischen die Buchten-Fläche.
 func _frame_rects() -> Dictionary:
 	var u := _unit()
 	var f := u * FRAME_UNITS
 	var g := u * GAP_UNITS
 	var inner_w := maxf(size.x - f * 2.0, u)
-	var luck := maxf(luck_side, 0.0)
-	var head_h := maxf(u * HEAD_UNITS, luck + g)
+	var head_h := u * HEAD_UNITS
 	var head := Rect2(Vector2(f, f), Vector2(inner_w, head_h))
-	var luck_rect := Rect2(Vector2(head.end.x - luck, head.position.y + (head_h - luck) * 0.5),
-		Vector2(luck, luck))
-	var text_w := maxf(luck_rect.position.x - (g if luck > 0.0 else 0.0) - head.position.x, u)
+	var text_w := inner_w
 	var line_h := (head_h - g) * 0.5
 	var count_y := head.position.y + line_h + g
 	var out := {
@@ -261,20 +203,15 @@ func _frame_rects() -> Dictionary:
 		"head": head,
 		"plate_name": Rect2(head.position, Vector2(text_w, line_h)),
 	}
-	if luck > 0.0:
-		out["luck"] = luck_rect
-	if mode() == MODE_CARDS:
-		var energy_w := text_w * ENERGY_SHARE
-		out["plate_count"] = Rect2(Vector2(head.position.x, count_y),
-			Vector2(text_w - energy_w - g, line_h))
-		out["plate_energy"] = Rect2(Vector2(head.position.x + text_w - energy_w, count_y),
-			Vector2(energy_w, line_h))
-	else:
-		out["plate_count"] = Rect2(Vector2(head.position.x, count_y), Vector2(text_w, line_h))
-	var foot_h := minf(u * (CARD_FOOT_UNITS if mode() == MODE_CARDS else FOOT_UNITS), size.y * 0.4)
+	var energy_w := text_w * ENERGY_SHARE
+	out["plate_count"] = Rect2(Vector2(head.position.x, count_y),
+		Vector2(text_w - energy_w - g, line_h))
+	out["plate_energy"] = Rect2(Vector2(head.position.x + text_w - energy_w, count_y),
+		Vector2(energy_w, line_h))
+	var foot_h := minf(u * CARD_FOOT_UNITS, size.y * 0.4)
 	var foot := Rect2(Vector2(f, size.y - f - foot_h), Vector2(inner_w, foot_h))
 	var key_w := minf(u * KEY_COLUMN_UNITS, inner_w * 0.45)
-	var keys := 2 if mode() == MODE_CARDS else 1
+	var keys := 2
 	var key_h := minf(u * KEY_UNITS, (foot_h - g) * 0.5)
 	var y0 := foot.position.y + (foot_h - key_h * float(keys) - g * float(keys - 1)) * 0.5
 	out["info"] = Rect2(foot.position, Vector2(inner_w - key_w - g, foot_h))
@@ -287,17 +224,13 @@ func _frame_rects() -> Dictionary:
 
 ## Die Buchten (gerechnet, solange das Fenster mißt).
 func _bays() -> Dictionary:
-	return bay_layout(_frame_rects()["area"], seat_size(), _count(), _unit(),
-		_unit() * CELL_CAP_UNITS)
+	var area: Rect2 = _frame_rects()["area"]
+	return bay_layout(area, seat_size(), _count(), _unit(), _unit() * CELL_CAP_UNITS)
 
 ## Die Namen aller Teile.
 func part_names() -> Array[String]:
-	var out: Array[String] = ["frame", "plate_name", "plate_count", "info"]
-	out.append("key0")
-	if mode() == MODE_CARDS:
-		out.append_array(["plate_energy", "key1"] as Array[String])
-	if luck_side > 0.0:
-		out.append("luck")
+	var out: Array[String] = ["frame", "plate_name", "plate_count", "info", "key0", "key1",
+		"plate_energy"]
 	for i in _count():
 		out.append_array(["bay%d" % i, "seat%d" % i, "chip%d" % i] as Array[String])
 	return out
@@ -310,14 +243,9 @@ func part_rect(part: String) -> Rect2:
 	for prefix: String in ["bay", "seat", "chip"]:
 		if part.begins_with(prefix) and part.substr(prefix.length()).is_valid_int():
 			var i := int(part.substr(prefix.length()))
-			var list: Array = _layout_bays()[prefix + "s"]
+			var list: Array = _layout_bays().get(prefix + "s", [])
 			return list[i] if i >= 0 and i < list.size() else Rect2()
 	return Rect2()
-
-## Der WURFPLATZ des Glückswürfels im Kopf, in Display-Pixeln (Rect2() = keiner gemeldet).
-func luck_px() -> Rect2:
-	var rect := part_rect("luck")
-	return Rect2(global_position + rect.position, rect.size) if rect.size.x > 0.0 else Rect2()
 
 func _layout_bays() -> Dictionary:
 	if _layout.is_empty():
@@ -343,15 +271,12 @@ func net_rect(index: int, _count_unused := 0) -> Rect2:
 func net_cell(_count_unused := 0) -> float:
 	return float(_layout_bays()["cell"])
 
-## Die Fenster des Chips einer Bucht (Fenster-Pixel): bei Würfeln die Ecke der Seele und
-## die sechs Seiten, bei Karten die Zellen ihres Stempels.
+## Die Fenster des Chips einer Bucht (Fenster-Pixel): die Zellen des Stempels.
 func chip_holes(index: int) -> Array[Rect2]:
 	var net := net_rect(index)
 	if net.size.x <= 0.0:
 		return [] as Array[Rect2]
-	if mode() == MODE_CARDS:
-		return StampShapeView.cell_rects(_card_face(index), net)
-	return DieViewDress.net_holes(net.position, net_cell())
+	return StampShapeView.cell_rects(_card_face(index), net)
 
 ## Die Fläche der Karten-Option index (leer bei allem anderen).
 func _card_face(index: int) -> Dictionary:
@@ -379,7 +304,7 @@ func parts_px() -> Dictionary:
 		holes.append(list)
 	out["holes"] = holes
 	out["mode"] = mode()
-	if mode() == MODE_CARDS:
+	if choice != null:
 		var ranks := []
 		for option: Variant in choice.options:
 			ranks.append(Pack.shelf_rank(option as Pack) if option is Pack else 0)
@@ -399,16 +324,6 @@ func has_pixel(pixel: Vector2) -> bool:
 		if rect.has_point(pixel):
 			return true
 	return false
-
-## Die SITZE der Würfel als Löcher in der Anzeige (Display-Pixel); Karten liegen auf.
-func sunk_seats_px() -> Array[Rect2]:
-	var out: Array[Rect2] = []
-	if mode() == MODE_CARDS or mode() == MODE_NONE:
-		return out
-	for i in _count():
-		var seat := slot_rect(i)
-		out.append(Rect2(global_position + seat.position, seat.size))
-	return out
 
 ## Die Fläche der Buchten (Fenster-Pixel).
 func lineup_area() -> Rect2:
@@ -434,31 +349,20 @@ func slot_centers() -> Array[Vector2]:
 ## Baut die Auslage für ein Paket. counted = der Zähler steht schon (Neuaufbau nach dem
 ## Neumischen, Wiedereintritt).
 func open(open_choice: PackChoice, footprint: Vector2, cost: int, have_energy: int,
-		counted := false, die_up_face := -1) -> void:
+		counted := false) -> void:
 	choice = open_choice
 	item_px = footprint
 	reshuffle_cost = cost
 	energy = have_energy
-	up_face = die_up_face
 	_selected.clear()
-	_assign.clear()
-	_assign_label.clear()
-	_armed = -1
 	_counted = counted
-	_counting = false
-	_stage = STAGE_LAUNCH if lineup() and not counted else STAGE_PICK
 	_build()
 	visible = true
 
 func close() -> void:
 	choice = null
 	_counted = false
-	_counting = false
 	_selected.clear()
-	_assign.clear()
-	_assign_label.clear()
-	_armed = -1
-	held_option = -1
 	_build()
 
 func _notification(what: int) -> void:
@@ -468,7 +372,7 @@ func _notification(what: int) -> void:
 			_build()
 
 ## Der Schirm: Schilder, Display-Grund, je Bucht Grund und Saum im Zustand, Chip-Grund und
-## (Karten) der Mulden-Grund. Die Würfel-Sitze sind Löcher - was darauf fiele, fehlt.
+## der Mulden-Grund.
 func _draw() -> void:
 	if mode() == MODE_NONE:
 		return
@@ -481,30 +385,41 @@ func _draw() -> void:
 	for part: String in ["info", "card"]:
 		if frame.has(part):
 			draw_style_box(_box(DISPLAY_GROUND, BAY_RIM_IDLE, u * 0.18, u * 0.6), frame[part])
-	if not slots_shown():
-		return
 	var states: Array = body_state()["bays"]
 	for i in _count():
 		var spec: Dictionary = states[i]
 		var state := String(spec["state"])
 		var tint: Color = spec["tint"]
-		var rim := AuslageBody.edge_color(state, tint).lightened(0.15) if state != "idle" \
+		var rim := edge_color(state, tint).lightened(0.15) if state != "idle" \
 			else (Color(tint, 1.0).darkened(0.35) if tint.a > 0.0 else BAY_RIM_IDLE)
 		var ground := BAY_GROUND
 		match state:
 			"picked":
-				ground = BAY_GROUND.lerp(Color(AuslageBody.EDGE_PICKED, 0.92), 0.14)
-			"assigned":
-				ground = BAY_GROUND.lerp(Color(AuslageBody.EDGE_ASSIGNED, 0.92), 0.1)
+				ground = BAY_GROUND.lerp(Color(EDGE_PICKED, 0.92), 0.14)
 			"spent", "empty":
 				ground = BAY_GROUND.darkened(0.4)
-		var wide := state == "picked" or state == "hover" or state == "assigned"
+		var wide := state == "picked" or state == "hover"
 		draw_style_box(_box(ground, rim, u * (0.35 if wide else 0.18), u * 0.8), bay_rect(i))
 		draw_rect(part_rect("chip%d" % i), CHIP_GROUND)
-		if mode() == MODE_CARDS:
-			var seat := slot_rect(i)
-			draw_rect(seat, SEAT_GROUND)
-			draw_rect(seat, Color(rim, 0.6), false, maxf(1.0, u * 0.12))
+		var seat := slot_rect(i)
+		draw_rect(seat, SEAT_GROUND)
+		draw_rect(seat, Color(rim, 0.6), false, maxf(1.0, u * 0.12))
+
+## Die Saumfarbe einer Bucht je Zustand (tint.a > 0: in der Farbe ihrer Sorte).
+static func edge_color(state: String, tint: Color) -> Color:
+	var sort := tint.a > 0.0
+	match state:
+		"hover":
+			return _cap(tint) if sort else EDGE_HOVER
+		"picked":
+			return EDGE_PICKED
+		"spent", "empty":
+			return EDGE_SPENT
+	return _cap(tint).darkened(0.55) if sort else EDGE_IDLE
+
+static func _cap(color: Color) -> Color:
+	var top := maxf(color.r, maxf(color.g, color.b))
+	return Color(color, 1.0) * (0.9 / top) if top > 0.9 else Color(color, 1.0)
 
 func _box(ground: Color, rim: Color, width: float, radius: float) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
@@ -535,19 +450,12 @@ func _build() -> void:
 		return
 	_net_cell = net_cell()
 	var count := _count()
-	# Ein Klick ins Leere überspringt die Enthüllung.
-	var skip := _invisible_button("Skip")
-	skip.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	skip.pressed.connect(skip_count)
-	add_child(skip)
 	for i in count:
 		var net := _net_for(i)
 		if net != null:
 			net.name = "Netz%d" % i
 			net.position = net_rect(i).position
-			net.visible = mode() != MODE_DICE or _stage >= STAGE_LINEUP
-			if mode() == MODE_CARDS:
-				net.visible = _counting or _counted
+			net.visible = _counted
 			add_child(net)
 		_nets.append(net if net != null else Control.new())
 	_info_host = Control.new()
@@ -581,8 +489,8 @@ func _build() -> void:
 			color = CasinoStyle.GOLD
 		elif plate == "plate_energy":
 			color = CasinoStyle.ENERGY
-		var label := CasinoStyle.label("", int(rect.size.y * 0.8), color,
-			HORIZONTAL_ALIGNMENT_LEFT if plate != "plate_energy" else HORIZONTAL_ALIGNMENT_RIGHT)
+		var label := CasinoStyle.label("", int(rect.size.y * 0.8),
+			color, HORIZONTAL_ALIGNMENT_LEFT if plate != "plate_energy" else HORIZONTAL_ALIGNMENT_RIGHT)
 		label.name = "Schild_" + plate
 		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		label.clip_text = true
@@ -590,7 +498,7 @@ func _build() -> void:
 		label.size = rect.size - Vector2(_unit() * 1.6, 0.0)
 		add_child(label)
 		_plates[plate] = label
-	for k in (2 if mode() == MODE_CARDS else 1):
+	for k in 2:
 		var rect := part_rect("key%d" % k)
 		var accent := CasinoStyle.GOLD if k == 0 else CasinoStyle.ENERGY
 		var key := HubView.make_steel_button(self, "Taste%d" % k, "", "", _unit(), accent,
@@ -626,94 +534,26 @@ func _invisible_button(part: String) -> Button:
 		button.add_theme_stylebox_override(state, StyleBoxEmpty.new())
 	return button
 
-## Das Netz einer Bucht: der Würfel bzw. das Prägenetz der Karte.
+## Die Fläche einer Bucht: Stempel bzw. Seele der Karte.
 func _net_for(index: int) -> Control:
 	var cell := _net_cell
 	if cell <= 0.0:
 		return null
 	var option: Variant = choice.options[index]
-	if option is DieDefinition:
-		return DieNetView.build(option as DieDefinition, up_face, cell)
 	var pack := option as Pack
 	return StampShapeView.build(StampShapeView.face_of(pack), cell,
 		PackDrawerView.pack_tint(pack) if pack != null else PackDrawerView.GOLD)
 
-# --- ZUORDNEN (Würfel-Pakete) -------------------------------------------------------
-
-func assigning() -> bool:
-	return lineup()
-
-func assignments() -> Dictionary:
-	return _assign.duplicate()
-
-func assigned_count() -> int:
-	return _assign.size()
-
-func assignment_of(option: int) -> int:
-	return int(_assign.get(option, -1))
-
-func assignment_label(option: int) -> String:
-	return String(_assign_label.get(option, ""))
-
-func option_on_seat(seat: int) -> int:
-	for key in _assign:
-		if int(_assign[key]) == seat:
-			return int(key)
-	return -1
-
-## Setzt eine Option auf einen Platz. Ein belegter Platz schickt seine Option zurück; mehr
-## als K Zuordnungen gibt es nicht (false = nichts geändert).
-func assign(option: int, seat: int, label: String) -> bool:
-	if not assigning() or option < 0 or option >= choice.option_count() or seat < 0:
-		return false
-	var held := option_on_seat(seat)
-	if held == option:
-		_armed = -1
-		_refresh()
-		return true
-	var count := _assign.size() - (1 if held >= 0 else 0)
-	if not _assign.has(option) and count >= choice.picks:
-		return false
-	if held >= 0:
-		_assign.erase(held)
-		_assign_label.erase(held)
-	_assign[option] = seat
-	_assign_label[option] = label
-	_armed = -1
-	pick_toggled.emit(option, true)
-	_refresh()
-	return true
-
-func unassign(option: int) -> void:
-	if not _assign.has(option):
-		return
-	_assign.erase(option)
-	_assign_label.erase(option)
-	pick_toggled.emit(option, false)
-	_refresh()
-
-## Getippt wählt aus: die Option trägt Gold, bis ein Vorrats-Würfel sie nimmt.
-func arm(option: int) -> void:
-	if not assigning() or option < -1 or option >= choice.option_count():
-		return
-	_armed = -1 if option == _armed else option
-	_refresh()
-
-func armed_index() -> int:
-	return _armed
-
 func selected_indices() -> Array[int]:
-	if assigning():
-		var out: Array[int] = []
-		for key in _assign:
-			out.append(int(key))
-		out.sort()
-		return out
 	return _selected.duplicate()
+
+## Die gewählte Option (-1 = keine).
+func selected_index() -> int:
+	return _selected[0] if not _selected.is_empty() else -1
 
 ## Die Option, deren Bucht unter einem Display-Pixel liegt (-1 = keine).
 func option_at_px(pixel: Vector2) -> int:
-	if choice == null or not slots_shown():
+	if choice == null:
 		return -1
 	var local := pixel - global_position
 	for i in choice.option_count():
@@ -738,56 +578,15 @@ func option_shelf_column(index: int) -> int:
 func choosing() -> bool:
 	return visible and _counted and choice != null
 
-# --- Der ZÄHLER und der GLÜCKSWÜRFEL --------------------------------------------
+# --- Die WAHL beginnt -----------------------------------------------------------
 
-## Die Optionen liegen: jetzt rollt der Glückswürfel. Dabei gehen die Netze auf.
-func await_roll() -> void:
-	if choice == null or _counted:
-		return
-	if lineup():
-		_stage = STAGE_ROLL
-	for i in _nets.size():
-		reveal_net(i)
-	_counting = true
-	_refresh()
-
-func awaiting_roll() -> bool:
-	return choice != null and _counting and not _counted
-
-## Der Glückswürfel liegt: das Fenster nennt die Wahlen (Endzustand, idempotent).
-func die_landed() -> void:
+## Die Optionen liegen: die Netze gehen auf, und es ist Zeit zu wählen (idempotent).
+func options_landed() -> void:
 	if choice == null or _counted:
 		return
 	for i in _nets.size():
-		_show_net_hard(i)
-	if lineup():
-		_finish_opening()
-	else:
-		_counting = false
-		_counted = true
-		_refresh()
-
-## Ein Klick: der rollende Glückswürfel soll liegen (das führt scene_root).
-func skip_count() -> void:
-	if _counted or choice == null or lineup():
-		return
-	roll_skip_requested.emit()
-
-# --- Die BÜHNE der Würfel-Pakete --------------------------------------------------
-
-func stage() -> int:
-	return _stage
-
-## Buchten gibt es erst ab der Aufstellung - beim Auswurf soll niemand mitzählen.
-func slots_shown() -> bool:
-	return not lineup() or _stage >= STAGE_LINEUP
-
-func show_lineup() -> void:
-	if not lineup() or _stage != STAGE_LAUNCH:
-		return
-	_stage = STAGE_LINEUP
-	for i in _nets.size():
 		reveal_net(i)
+	_counted = true
 	_refresh()
 
 ## Ein Netz geht auf.
@@ -808,40 +607,10 @@ func reveal_net(index: int) -> void:
 func net_shown(index: int) -> bool:
 	return index >= 0 and index < _nets.size() and _nets[index].visible
 
-func _show_net_hard(index: int) -> void:
-	if index < 0 or index >= _nets.size():
-		return
-	var net := _nets[index]
-	var pop: Variant = net.get_meta("pop") if net.has_meta("pop") else null
-	if pop is Tween and (pop as Tween).is_valid():
-		(pop as Tween).kill()
-	net.visible = true
-	net.scale = Vector2.ONE
-	net.modulate.a = 1.0
-
-func _finish_opening() -> void:
-	_stage = STAGE_PICK
-	_counting = false
-	_counted = true
-	_refresh()
-	opening_finished.emit()
-
-## Endzustand zuerst: jedes Netz steht, die Zahl der Wahlen auch.
-func skip_to_pick() -> void:
-	if choice == null or not lineup() or _stage == STAGE_PICK:
-		return
-	for i in _nets.size():
-		_show_net_hard(i)
-	_finish_opening()
-
 # --- Wählen -----------------------------------------------------------------------
 
 func _on_slot_pressed(index: int) -> void:
 	if not _counted:
-		skip_count()
-		return
-	if assigning():
-		arm(index)
 		return
 	toggle(index)
 
@@ -855,6 +624,11 @@ func toggle(index: int) -> void:
 	elif _selected.size() < choice.picks:
 		_selected.append(index)
 		pick_toggled.emit(index, true)
+	elif choice.picks == 1:
+		# Eine Wahl: die neue löst die alte ab.
+		pick_toggled.emit(_selected[0], false)
+		_selected[0] = index
+		pick_toggled.emit(index, true)
 	_refresh()
 
 func _on_key_pressed(key: int) -> void:
@@ -866,7 +640,6 @@ func _on_key_pressed(key: int) -> void:
 
 func _on_take_pressed() -> void:
 	if not choosing():
-		skip_count()
 		return
 	confirmed.emit(selected_indices())
 
@@ -895,12 +668,8 @@ func net_face_at(index: int, local: Vector2) -> int:
 	var rect := net_rect(index)
 	if not rect.has_point(local):
 		return NO_FACE
-	if mode() == MODE_CARDS:
-		# Bei Karten: die Zelle des Stempels.
-		var at := StampShapeView.cell_at(_card_face(index), rect, local)
-		return at if at >= 0 else NO_FACE
-	var face := DieNetView.face_at(local - rect.position, net_cell())
-	return face if face >= 0 or face == DieNetView.EDGE else NO_FACE
+	var at := StampShapeView.cell_at(_card_face(index), rect, local)
+	return at if at >= 0 else NO_FACE
 
 func hover_face() -> int:
 	return _hover_face
@@ -908,59 +677,7 @@ func hover_face() -> int:
 
 # --- Die AUSKUNFT -----------------------------------------------------------------
 
-## Je Bild von scene_root: der überfahrene bzw. angeheftete VORRATS-Würfel (null = keiner).
-## Er hat nirgends ein Netz - er spricht im Auskunft-Display.
-func set_pool_die(die: DieDefinition, pool_index := -1, block: Array = []) -> void:
-	if die == _pool_die and pool_index == _pool_index and block == _pool_block:
-		return
-	_pool_die = die
-	_pool_index = pool_index if die != null else -1
-	_pool_block = block.duplicate() if die != null else []
-	_refresh_info()
-
-## VERGLEICH: die Option, die der überfahrene Vorrats-Würfel bekäme - die gezogene, sonst die
-## angetippte, sonst die schon auf ihn gesetzte (-1 = kein Vergleich).
-func compare_option() -> int:
-	if mode() != MODE_DICE or not assigning() or _pool_die == null or _hovered >= 0:
-		return -1
-	if held_option >= 0 and held_option < choice.option_count():
-		return held_option
-	if _armed >= 0:
-		return _armed
-	return option_on_seat(_pool_index) if _pool_index >= 0 else -1
-
-func compare_die() -> DieDefinition:
-	var option := compare_option()
-	if option < 0 or not (choice.options[option] is DieDefinition):
-		return null
-	return choice.options[option] as DieDefinition
-
-## Der Sitz des überfahrenen Würfels in seinem Block (-1 = unbekannt).
-func compare_seat() -> int:
-	if _pool_index < 0 or _pool_block.is_empty():
-		return -1
-	var seat := _pool_index % GameRun.BLOCK_SIZE
-	return seat if seat < _pool_block.size() and _pool_block[seat] == _pool_die else -1
-
-func pool_die() -> DieDefinition:
-	return _pool_die
-
-## Der Würfel, über den das Display gerade spricht (null = keiner), und seine Seite.
-func info_die() -> DieDefinition:
-	if mode() == MODE_NONE:
-		return null
-	if _hovered >= 0 and _hovered < _count():
-		var item: Variant = choice.options[_hovered]
-		if item is DieDefinition:
-			return item as DieDefinition
-	if mode() == MODE_DICE and _pool_die != null:
-		return _pool_die
-	return null
-
-func info_face() -> int:
-	return _hover_face if _hover_face >= 0 and info_die() != null and _hovered >= 0 else -1
-
-## Was im Display steht (prüfbar): die Zusammenfassung, eine Würfel- bzw. Seiten-Karte oder Text.
+## Was im Display steht (prüfbar): die Tafel.
 func info_view() -> Control:
 	return _info_shown
 
@@ -979,84 +696,17 @@ func _refresh_info() -> void:
 	queue_redraw()
 	if _info_host == null or not is_instance_valid(_info_host) or mode() == MODE_NONE:
 		return
-	var die := info_die()
-	var face := info_face()
-	var fresh := compare_die()
-	var text := ""
-	var key := ""
-	if fresh != null:
-		key = "cmp|%s|%s|%d|%s" % [_die_key(die, -1), _die_key(fresh, -1), compare_seat(),
-			str(_pool_block.map(func(d: Variant) -> int:
-				return d.get_instance_id() if d != null else 0))]
-	elif die != null:
-		key = _die_key(die, face)
-	else:
-		var panel := _idle_panel()
-		text = "\n".join(PackedStringArray([String(panel["title"])] + Array(panel["lines"])))
-		key = "text|" + text
+	var panel := _idle_panel()
+	var key := "\n".join(PackedStringArray([String(panel["title"])] + Array(panel["lines"])))
 	if key == _info_key:
 		return
 	_info_key = key
 	for child in _info_host.get_children():
 		_info_host.remove_child(child)
 		child.queue_free()
-	var rect := Rect2(Vector2.ZERO, _info_host.size)
-	if fresh != null:
-		_info_shown = _build_compare(_info_host, die, fresh)
-	elif die != null:
-		_info_shown = _build_card(_info_host, die, face)
-	else:
-		var tafel := _build_tafel(_idle_panel(), rect)
-		_info_host.add_child(tafel)
-		_info_shown = tafel
-
-func _die_key(die: DieDefinition, face: int) -> String:
-	return "die|%d|%s|%d" % [die.get_instance_id(),
-		str(DeckGlassView.pool_signature([die] as Array[DieDefinition])), face]
-
-## Eine Würfel- bzw. Seiten-Karte mittig im Wirt.
-func _build_card(host: Control, die: DieDefinition, face: int) -> Control:
-	var card: FaceCardView = FaceCardView.new() if face >= 0 else DieCardView.new()
-	card.name = "Seite" if face >= 0 else "Wuerfel"
-	var room := Rect2(Vector2.ZERO, host.size).grow(-_unit() * 0.6)
-	var card_size := room.size
-	card_size.y = minf(card_size.y, card_size.x / CARD_ASPECT)
-	card.position = room.position + (room.size - card_size) * 0.5
-	card.size = card_size
-	host.add_child(card)
-	if face >= 0:
-		card.show_face(die, face)
-	else:
-		(card as DieCardView).show_die(die)
-	return card
-
-## VERGLEICH: links die Würfel-Karte beider Würfel übereinander (Gold = jetzt, Grün = neu),
-## rechts die Matrix seines Blocks, in dem der neue den alten zur Probe ersetzt.
-func _build_compare(host: Control, old_die: DieDefinition, fresh: DieDefinition) -> Control:
-	var both := Control.new()
-	both.name = "Vergleich"
-	both.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	both.size = host.size
-	host.add_child(both)
-	var room := Rect2(Vector2.ZERO, host.size).grow(-_unit() * 0.6)
-	var seat := compare_seat()
-	var card_w := room.size.x * (COMPARE_CARD_SHARE if seat >= 0 else 1.0)
-	var card := DieCardView.new()
-	card.name = "Wuerfel"
-	var card_size := Vector2(card_w, minf(room.size.y, card_w / CARD_ASPECT))
-	card.position = room.position + Vector2(0.0, (room.size.y - card_size.y) * 0.5)
-	card.size = card_size
-	both.add_child(card)
-	card.show_compare(old_die, fresh)
-	if seat >= 0:
-		var gap := _unit() * 0.8
-		var summary := BlockSummaryView.new()
-		summary.name = "Block"
-		summary.position = room.position + Vector2(card_w + gap, 0.0)
-		summary.size = Vector2(room.size.x - card_w - gap, room.size.y)
-		both.add_child(summary)
-		summary.show_block(_pool_block, -1, seat, fresh)
-	return both
+	var tafel := _build_tafel(panel, Rect2(Vector2.ZERO, _info_host.size))
+	_info_host.add_child(tafel)
+	_info_shown = tafel
 
 ## Die Ruhe-Tafel: Titel, Lichtstrich, Zeilen - so groß, wie das Display es trägt.
 func _build_tafel(panel: Dictionary, rect: Rect2) -> Control:
@@ -1114,7 +764,7 @@ func _build_tafel(panel: Dictionary, rect: Rect2) -> Control:
 	tafel.add_child(text)
 	return tafel
 
-## Was die Tafel ohne Würfel sagt: die überfahrene Karte, ihre Zelle oder die Ruhe.
+## Was die Tafel sagt: die überfahrene Karte, ihre Zelle oder die Ruhe.
 func _idle_panel() -> Dictionary:
 	var out := {"title": "", "lines": [], "color": TEXT_COLOR}
 	if choice == null:
@@ -1137,17 +787,12 @@ func _idle_panel() -> Dictionary:
 		return out
 	out["color"] = CasinoStyle.GOLD
 	if not _counted:
-		out["title"] = "Der Glückswürfel sagt, wie viele."
+		out["title"] = CardPack.CHOICE_LINE
 		out["lines"] = [pack_line()]
 		return out
-	if assigning():
-		out["title"] = "Zieh eine Option auf einen Vorrats-Würfel."
-		out["lines"] = [assign_text(), pack_line()]
-		return out
 	var left := choice.picks - _selected.size()
-	out["title"] = "Wähle deine Karten."
-	out["lines"] = ["Noch %d %s" % [left, "Wahl" if left == 1 else "Wahlen"],
-		"Ungewähltes verfällt.", pack_line()]
+	out["title"] = "Wähle deine Karte." if left > 0 else "Gewählt."
+	out["lines"] = ["Ungewähltes verfällt.", pack_line()]
 	return out
 
 ## Das Schild: Sorte und Güte, die Zahl als eigene Ziffer dahinter - „6er“ las in der
@@ -1155,32 +800,29 @@ func _idle_panel() -> Dictionary:
 func plate_name() -> String:
 	if choice == null:
 		return ""
-	var sort := ""
-	var unit := "Karten"
-	if choice.pack is CardPack:
-		sort = CardPack.sort_name((choice.pack as CardPack).sort)
-	elif choice.pack is DicePack:
-		sort = DicePack.sort_name((choice.pack as DicePack).sort)
-		unit = "Würfel"
-	else:
+	if not (choice.pack is CardPack):
 		return choice.display_name
-	if choice.quality != DicePack.QUALITY_STANDARD:
-		sort += " " + DicePack.quality_name(choice.quality)
-	return "%s · %d %s" % [sort, choice.option_count(), unit]
+	var sort := CardPack.sort_name((choice.pack as CardPack).sort)
+	if choice.quality != CardPack.QUALITY_STANDARD:
+		sort += " " + CardPack.quality_name(choice.quality)
+	return "%s · %d Karten" % [sort, choice.option_count()]
 
-## Die Paket-Zeile: Name samt Güte und ihr Glück.
+## Die Paket-Zeile: Name samt Güte.
 func pack_line() -> String:
 	if choice == null:
 		return ""
-	var line := choice.display_name
-	var luck := DicePack.quality_luck(choice.quality)
-	return line + (" · +%d Glück" % luck if luck > 0 else "")
+	return choice.display_name
+
+## Der Kontostand ändert sich während der Wahl: Tasten und Ruhe-Text folgen.
+func set_energy(value: int) -> void:
+	if value == energy:
+		return
+	energy = value
+	_refresh()
 
 func _refresh() -> void:
 	if mode() == MODE_NONE:
 		return
-	for slot in _slots:
-		slot.visible = slots_shown()
 	var state := body_state()
 	for plate: String in _plates:
 		var label := _plates[plate] as Label
@@ -1198,19 +840,13 @@ func _refresh() -> void:
 
 # --- Was der KÖRPER zeigt -----------------------------------------------------------
 
-## Der Zustand einer Bucht: idle, hover, picked (Gold), assigned, spent (keine Wahl mehr),
-## empty.
+## Der Zustand einer Bucht: idle, hover, picked (Gold), spent (keine Wahl mehr), empty.
 func bay_state(index: int) -> String:
-	if choice == null or not slots_shown():
+	if choice == null:
 		return "idle"
-	var placed := assigning() and _assign.has(index)
-	var picked := _armed == index if assigning() else _selected.has(index)
-	if picked:
+	if _selected.has(index):
 		return "picked"
-	if placed:
-		return "assigned"
-	var taken := _assign.size() if assigning() else _selected.size()
-	if _counted and taken >= choice.picks:
+	if _counted and _selected.size() >= choice.picks:
 		return "spent"
 	return "hover" if index == _hovered else "idle"
 
@@ -1219,16 +855,14 @@ func key_states() -> Array:
 	var out := []
 	if choice == null:
 		return out
-	var taken := _assign.size() if assigning() else _selected.size()
-	var verb := "EINSETZEN" if assigning() else "NEHMEN"
-	out.append({"text": "%s (%d)" % [verb, taken] if taken > 0 else "NICHTS NEHMEN",
+	var taken := _selected.size()
+	out.append({"text": "NEHMEN (%d)" % taken if taken > 0 else "NICHTS NEHMEN",
 		"enabled": _counted, "primary": true, "hovered": _hover_key == 0})
-	if mode() == MODE_CARDS:
-		var free := reshuffle_cost == 0
-		out.append({"text": "NEU MISCHEN" + (" · GRATIS" if free
-				else " · %d ENERGIE" % maxi(reshuffle_cost, 1)),
-			"enabled": _counted and reshuffle_cost >= 0 and energy >= reshuffle_cost,
-			"primary": false, "hovered": _hover_key == 1})
+	var free := reshuffle_cost == 0
+	out.append({"text": "NEU MISCHEN" + (" · GRATIS" if free
+			else " · %d ENERGIE" % maxi(reshuffle_cost, 1)),
+		"enabled": _counted and reshuffle_cost >= 0 and energy >= reshuffle_cost,
+		"primary": false, "hovered": _hover_key == 1})
 	return out
 
 ## Was der Körper je Bild liest: Schilder, Buchten, Tasten.
@@ -1236,7 +870,7 @@ func body_state() -> Dictionary:
 	var bays := []
 	for i in _count():
 		var tint := Color(0.0, 0.0, 0.0, 0.0)
-		if mode() == MODE_CARDS and choice.options[i] is Pack:
+		if choice.options[i] is Pack:
 			tint = PackDrawerView.pack_tint(choice.options[i] as Pack)
 		bays.append({"state": bay_state(i), "tint": tint})
 	var name_text := ""
@@ -1252,15 +886,7 @@ func body_state() -> Dictionary:
 func counter_text() -> String:
 	if choice == null:
 		return ""
-	var text := "Wähle %d von %d" % [choice.picks, choice.option_count()]
-	if choice.free_bonus > 0:
-		text += " · Freie Hand +%d" % choice.free_bonus
-	return text
-
-func assign_text() -> String:
-	if choice == null:
-		return ""
-	return "%d von %d eingesetzt" % [_assign.size(), choice.picks]
+	return "Wähle %d von %d" % [choice.picks, choice.option_count()]
 
 ## Die Auskunft einer Option in EINER Zeile - aus den Quellen, die überall sprechen.
 static func option_text(option: Variant) -> String:

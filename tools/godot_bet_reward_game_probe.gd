@@ -1,14 +1,14 @@
 extends SceneTree
 ## Sichtprobe der GEWINN-TABLETTS im echten Spiel (2026-12-01): die drei Angebote werden auf
-## Geld-Einsatz und die Gewinne Geld, Energie, Glück gestellt und gesetzt; die Tabletts warten
+## Geld-Einsatz und die Gewinne Geld und Energie gestellt und gesetzt; die Tabletts warten
 ## dann unter dem Schirm ihrer Grube. Zum Ansehen hebt die Probe sie danach aus der Grube. Aufruf:
 ##   Godot --path . --resolution 1280x720 --position 4000,2400 --quit-after 3500 \
 ##     --script tools/godot_bet_reward_game_probe.gd
 ## Bilder: E:/Generated Images/Fumble/wetten_gewinn_2026-12-01/spiel/
 
 const OUT := "E:/Generated Images/Fumble/wetten_gewinn_2026-12-01/spiel/"
-## "-- stuecke" stellt Karte, Modul und Operator-Karte statt Geld, Energie und Glück.
-var KINDS := [SideBet.Payout.MONEY, SideBet.Payout.ENERGY, SideBet.Payout.LUCK]
+## "-- stuecke" stellt Karte, Modul und Operator-Karte statt Geld und Energie.
+var KINDS := [SideBet.Payout.MONEY, SideBet.Payout.ENERGY]
 var tag := ""
 
 var game: Node

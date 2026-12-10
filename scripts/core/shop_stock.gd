@@ -11,7 +11,7 @@ class Spread:
 	var charm_options: Array[Charm] = []
 	var charm_bought: Array[bool] = []
 	## Die vier PAKET-PLÄTZE in ihren Bahnen (GameRun.SHOP_PACK_LANES), index-treu:
-	## CardPack, DicePack, ModulePack oder die einzelne Sonder-Karte (Pack). Verkauft = Lücke.
+	## CardPack (auch das Seelen-Paket), ModulePack oder die einzelne Sonder-Karte (Pack). Verkauft = Lücke.
 	var packs: Array[Resource] = []
 	var pack_prices: Array[int] = []
 	var pack_bought: Array[bool] = []
@@ -23,7 +23,7 @@ static func roll(run: GameRun) -> Spread:
 	# nur, wenn ihre Seele im Pool steckt.
 	var owned := run.owned_charm_ids()
 	var available := without_owned(
-		Charm.offerable(Charm.all(), run.owned_essence_ids()), owned)
+		Charm.offerable(Charm.all(), run.pool_essence_ids()), owned)
 	var common_only := run.shop_common_charms_only()
 	if common_only:
 		available = common_charms(available)
@@ -74,8 +74,9 @@ static func roll(run: GameRun) -> Spread:
 ## Ein Paket der gewürfelten Art (GameRun.LANE_*).
 static func roll_pack(run: GameRun, lane: int) -> Resource:
 	match lane:
-		GameRun.LANE_DICE:
-			return DicePack.roll_shop(null, run.shop_dice_pack_quality_weights())
+		GameRun.LANE_SOULS:
+			return CardPack.make(CardPack.SORT_SOUL,
+				CardPack._pick_index(run.shop_card_pack_quality_weights(), null))
 		GameRun.LANE_MODULES:
 			return ModulePack.roll_shop(null, run.shop_module_pack_grade_weights())
 	var card_pack := CardPack.roll_shop(null, run.shop_card_pack_quality_weights())
@@ -121,8 +122,6 @@ static func charm_rank(charm: Charm) -> int:
 
 ## Der Preis eines Pakets je Art - dieselbe Quelle für Schild und Kauf.
 static func pack_price(run: GameRun, pack: Resource) -> int:
-	if pack is DicePack:
-		return dice_pack_price(run, pack as DicePack)
 	if pack is ModulePack:
 		return run.module_pack_shop_price(pack as ModulePack)
 	return card_pack_price(run, pack)
@@ -130,12 +129,6 @@ static func pack_price(run: GameRun, pack: Resource) -> int:
 ## Tabellenpreis minus Schnäppchenjäger, danach Inflation/Skonto; auch die Sonder-Karte.
 static func card_pack_price(run: GameRun, pack: Resource) -> int:
 	return run.shop_price(CharmEffects.pack_price(int(pack.get("price")), "", run.charm_ids()))
-
-## Schnäppchenjäger, dann die Würfel-Rabatte (Trickdieb, Mengenrabatt).
-static func dice_pack_price(run: GameRun, dice_pack: DicePack) -> int:
-	var ids := run.charm_ids()
-	return run.shop_price(CharmEffects.die_price(
-		CharmEffects.pack_price(dice_pack.price, "", ids), ids))
 
 ## Der Hausgutschein schenkt den ERSTEN Charm des Blocks.
 static func charm_price(run: GameRun, charm: Charm) -> int:

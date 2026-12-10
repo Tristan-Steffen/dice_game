@@ -18,7 +18,6 @@ signal deals_changed
 ## die Grubenwürfel und die Gravur-Station hängen alle hier - Instanzen werden
 ## NIE getauscht (become), also reicht ein Signal ohne Index.
 signal pool_changed
-signal pending_dice_changed
 signal energy_changed(value: int)
 signal secret_stock_changed
 signal projectors_changed
@@ -59,9 +58,28 @@ const TREAT_CHANCE := 0.3
 ## Das Werbegeschenk trifft einen der ersten so vielen Deals (Standard oder Risiko).
 const TREAT_SLOTS := 2
 
-## --- Der BOSS-WÜRFEL ------------------------------------------------------------
-const BOSS_DIE_NAME := "Boss-Würfel"
-const BOSS_DIE_FACES := 6
+## --- Deals zahlen KARTEN -------------------------------------------------------
+## Wert-BUDGET einer Deal-Karte je Stufe (Augen gehoben mit tier_face_factor).
+const DEAL_BUDGETS := {
+	DealClause.Tier.ONE: 5.0,
+	DealClause.Tier.TWO: 20.0,
+	DealClause.Tier.THREE: 45.0,
+}
+## Ladungs-Gewichte (1/2/3 Ladungen) je Stufe.
+const DEAL_CHARGE_WEIGHTS := {
+	DealClause.Tier.ONE: [80, 20, 0],
+	DealClause.Tier.TWO: [50, 40, 10],
+	DealClause.Tier.THREE: [25, 40, 35],
+}
+## Wertfaktor je Ladungszahl: Kartenwert = Stempelwert × Faktor.
+const DEAL_CHARGE_FACTORS := {1: 1.0, 2: 1.7, 3: 2.3}
+## Größe der Deal-Karte je Stufe (Leuchtkraft und Name).
+const DEAL_CARD_TIERS := {
+	DealClause.Tier.ONE: Pack.TIER_NORMAL,
+	DealClause.Tier.TWO: Pack.TIER_GROSS,
+	DealClause.Tier.THREE: Pack.TIER_KOLOSSAL,
+}
+
 ## Zahlen der Klausel-Wirkungen - hier, nicht in DealClause: dort stehen Daten
 ## und Texte, die Wirkung lösen die Abfragen unten auf.
 const ADVANCE_PAYMENT_MONEY := 12
@@ -81,8 +99,6 @@ const HAND_WAGE_MONEY := 2
 const DEPOSIT_ENERGY := 1
 const OVERTIME_RETRIGGERS := 1
 const EXCHANGE_MONEY_PER_ENERGY := 3
-## Wackelkontakt: höchstens so viele Augen zählt der Glückswürfel.
-const LOOSE_CONTACT_CAP := 2
 ## Eichung: −10 % auf den Blind IHRER Runde (der Winkeladvokat wendet sie zweimal an).
 const CALIBRATION_FACTOR := 0.9
 ## Skalierung der Überladungs-Stufen: der Sicherungsfall schlägt das Netzbrummen.
@@ -105,20 +121,6 @@ const QUOTA_MALUS := {
 }
 ## Pechsträhne: jeder echte Fumble hebt den Blind der laufenden Runde.
 const BAD_STREAK_RAISE := 0.05
-## Glücks-Klauseln: Glück je Unterschrift (Malus negativ).
-const LUCK_CLAUSES := {
-	DealClause.LUCKY_PENNY: 1,
-	DealClause.LUCKY_STREAK: 2,
-	DealClause.LUCKY_CHILD: 3,
-	DealClause.UNLUCKY_NUMBER: -2,
-	DealClause.UNLUCKY_PACT: -4,
-}
-## Glück auf Zeit: mit der Unterschrift dazu, mit dem Start der nächsten Runde wieder fort.
-const TEMP_LUCK_CLAUSES := {
-	DealClause.LUCKY_DAY: 3,
-	DealClause.MATH_WEEK: 6,
-	DealClause.SPECIAL_DELIVERY: 10,
-}
 ## Freier Nachschub: so oft gratis.
 const FREE_FLIPS := 3
 ## Bonus-Klauseln je Karte; der Knebelvertrag trägt keine.
@@ -134,9 +136,9 @@ const OVERCHARGE_STAGES := 5
 ## großer Platzhalter begrenzt sich also von selbst.
 const UNLIMITED_OVERCHARGE_STAGES := 99
 
-## FORTSCHRITTSSTUFE: aus dem GLÜCK gerechnet (progress_tier). Sie trägt jede
+## FORTSCHRITTSSTUFE: aus der Rundenzahl gerechnet (progress_tier). Sie trägt jede
 ## Leiter, die mit dem Lauf wächst - Laden, Wetten, Börse.
-const LUCK_PER_TIER := 3
+const ROUNDS_PER_TIER := 3
 const TIER_MAX := 10
 
 ## Feste Shop-Platzzahlen: drei Charms und vier Paket-Plätze in festen Bahnen
@@ -176,15 +178,6 @@ var round_scores: Array[int] = []
 var round_points: int = 0
 ## Höchste Punktzahl einer einzelnen Hand im Lauf.
 var best_hand: int = 0
-## GLÜCK: +1 je geschaffter Runde, Glücks-Klauseln drehen daran; trägt progress_tier.
-## Jede Änderung gleicht den Glückswürfel an (Buchung vor dem Licht).
-var luck: int = 0:
-	set(value):
-		luck = value
-		sync_luck_die()
-## Der GLÜCKSWÜRFEL: seine Augen wachsen mit dem wirkenden Glück, sein Wurf sind die Wahlen.
-signal luck_die_changed(changes: Array)
-var luck_die := LuckDie.new()
 
 ## Unterschriebene Klauseln des laufenden Blocks als {id, round}; round entscheidet,
 ## wie lange die Klausel wirkt (_scope_reaches). Geleert erst bei der Abrechnung: die
@@ -193,11 +186,12 @@ var active_deals: Array[Dictionary] = []
 ## Auslage der laufenden Runde als Deal-Karten (CARD_*); leer = unterschrieben.
 var route_offers: Array[Dictionary] = []
 
-## Der BOSS-WÜRFEL des Blocks: jede Unterschrift legt ihren STEMPEL in einem Zug; die
-## Boss-Runde gibt die Seele, bestanden ist er die Prämie.
-## faces = die getroffenen Seiten (leer = neuer Rohling oder nur die Seele).
-signal boss_die_changed(faces: Array[int])
-var boss_die: DieDefinition
+## Die Karte des unterschriebenen Deals (null = keine); gebucht erst am Ende einer
+## GESCHAFFTEN Runde (grant_deal_reward).
+var signed_reward: Pack = null
+## Die Seele der unterschriebenen Boss-Kondition ("" = keine); bestanden zahlt sie
+## grant_stress_reward als Seelen-Karte.
+var signed_soul: String = ""
 ## Gewählte Deals des laufenden Blocks: Runde -> {tier}; leert mit dem Blockwechsel.
 var block_log: Dictionary = {}
 
@@ -207,8 +201,6 @@ var block_log: Dictionary = {}
 var throttled_combos: Array[String] = []
 ## Hausgutschein: der nächste Charm im Laden ist gratis (verbraucht sich).
 var free_charm_pending: bool = false
-## Glück auf Zeit, das der nächste Rundenstart wieder abzieht.
-var temp_luck: int = 0
 ## Freier Nachschub: verbrauchte Gratis-Nachschübe dieser Runde.
 var free_flips_used: int = 0
 
@@ -223,17 +215,13 @@ var owned_packs: Array[Pack] = []
 ## Laufende Paket-Nummer: _stash_pack stempelt sie beim Einlagern. An ihr hängen
 ## Magazin-Platz, Vormerkung und Körper - Indizes brechen beim Umsortieren.
 var pack_serial: int = 0
-## Beim Händler hinterlegte Würfel: in der Chip-Schale gekauft, aber noch nicht
-## eingetauscht. Sie liegen im Laden, bis der Spieler selbst bestimmt, welchen
-## Pool-Platz sie übernehmen - eine Essenz ist angeboren und nicht wiederbeschaffbar.
-var pending_dice: Array[DieDefinition] = []
 ## Platzierte Nebenwetten der kommenden Runde; am Rundenende geprüft und geleert.
 var active_side_bets: Array[SideBet] = []
 ## Steckplätze je Kombination (Key -> Array aus ComboPart oder null, Länge =
 ## socket_count). Gelesen wird über parts_of, geschrieben nur hier.
 var combo_parts: Dictionary = {}
-## Gekaufte oder gewonnene Module, die noch ihren Steckplatz suchen (wie
-## pending_dice: die Strecke bis zur Wahl, kein Lager).
+## Gekaufte oder gewonnene Module, die noch ihren Steckplatz suchen (die Strecke bis
+## zur Wahl, kein Lager).
 var pending_parts: Array[ComboPart] = []
 ## Bestandene Stresstests - jeder hebt den Energie-Deckel um eine Fünfergruppe.
 var stress_tests_passed: int = 0
@@ -256,8 +244,6 @@ var spotlight_combo: String = ""
 var spotlight_claimed_this_round: bool = false
 ## Dauerhaftes Wachstum je Kombination (key -> Vector2i(Basispunkte, Mult)).
 var combo_growth: Dictionary = {}
-## Los: welche Würfel-Seiten in dieser Runde schon Glück gegeben haben ("id:seite").
-var lot_claimed: Dictionary = {}
 const SPOTLIGHT_POINTS := 5
 const SPOTLIGHT_MULT := 1
 ## Goldener Handschlag: die Klausel vergoldet je Runde genau EINEN Würfel.
@@ -283,10 +269,6 @@ var round_bare_dice: int = 0
 ## ist keine Erstwertung mehr (Sternschnuppe, Gammablitz).
 var die_scored_this_round: Dictionary = {}
 
-
-func _init() -> void:
-	charms_changed.connect(sync_luck_die)  # Glückspilz & Co. drehen am wirkenden Glück
-	_new_boss_die()
 
 static func new_run() -> GameRun:
 	var run := GameRun.new()
@@ -383,46 +365,12 @@ func refund_money(amount: int) -> void:
 
 # --- Fortschrittsstufe ---------------------------------------------------------
 
-## 1..TIER_MAX aus dem Glück - ohne Glücks-Klauseln zwei Stufen je Block.
+## 1..TIER_MAX aus der Rundenzahl: eine Stufe je ROUNDS_PER_TIER Runden.
 func progress_tier() -> int:
-	return clampi(1 + effective_luck() / LUCK_PER_TIER, 1, TIER_MAX)
+	return tier_for_round(round_number)
 
-## Glückspilz: so viel Glück legt er drauf, solange er im Dock steht.
-const LUCKY_MUSHROOM_LUCK := 5
-
-## Das WIRKENDE Glück: der Laufzustand plus, was gehaltene Charms dazulegen.
-func effective_luck() -> int:
-	return luck + LUCKY_MUSHROOM_LUCK * charm_ids().count(Charm.LUCKY_MUSHROOM)
-
-## Glück, ab dem die nächste Stufe kommt (-1 = schon die letzte).
-func next_tier_luck() -> int:
-	if progress_tier() >= TIER_MAX:
-		return -1
-	return progress_tier() * LUCK_PER_TIER
-
-## Glück ändern (nie unter 0).
-func add_luck(amount: int) -> void:
-	luck = maxi(0, luck + amount)
-
-## Der EINE Schreiber des Glückswürfels: Augen ans wirkende Glück angleichen und jede
-## Änderung melden (die Zeremonie zeigt sie nur).
-func sync_luck_die(rng: RandomNumberGenerator = null) -> Array:
-	var changes := luck_die.sync(effective_luck(), rng)
-	if not changes.is_empty():
-		luck_die_changed.emit(changes)
-	return changes
-
-## Was die GLÜCKS-STATION zeigt, als reine Daten (free_bonus 0 = nichts zu holen).
-func luck_station_state() -> Dictionary:
-	var lucky := effective_luck()
-	return {
-		"luck": lucky,
-		"prev": LuckDie.prev_threshold(lucky),
-		"next": LuckDie.next_threshold(lucky),
-		"expected": luck_die.expected(),
-		"free_bonus": _free_hand_bonus(),
-		"keeps": module_keeps,
-	}
+static func tier_for_round(round_n: int) -> int:
+	return clampi(1 + (round_n - 1) / ROUNDS_PER_TIER, 1, TIER_MAX)
 
 func fumble_hint() -> String:
 	var lines := fumble_readers()
@@ -486,19 +434,20 @@ func shop_guaranteed_legendaries() -> int:
 func shop_common_charms_only() -> bool:
 	return _clause_active(DealClause.SHELF_WARMER)
 
-## Seelen-Regel der Laden-Würfel ({"chance", "boost"}): Seelenmarkt immer mit Seele
-## und seltene ×2, Seelenlos nie.
-func shop_soul_rule() -> Dictionary:
-	if _clause_active(DealClause.SOULLESS):
-		return {"chance": 0.0, "boost": 1.0}
-	if _clause_active(DealClause.SOUL_MARKET):
-		return {"chance": 1.0, "boost": 2.0}
-	return {}
+## Seelenmarkt: die Seelen-Pakete des Ladens sind so viele Seltenheiten höher (0 = keine).
+func shop_soul_lift() -> int:
+	return deal_bonus_factor() if _clause_active(DealClause.SOUL_MARKET) else 0
+
+## Seelenlos: der Laden führt diese Runde kein Seelen-Paket.
+func shop_souls_offered() -> bool:
+	return not _clause_active(DealClause.SOULLESS)
 
 ## Ob ein Paket-Platz belegt wird - die Plätze bleiben stehen, Leere Regale lassen
 ## ihre Bahnen leer wie verkauft.
 func shop_seat_offered(seat: int) -> bool:
 	if shop_closed() or seat < 0 or seat >= SHOP_PACK_PLACES:
+		return false
+	if shop_pack_kind_for(seat) == LANE_SOULS and not shop_souls_offered():
 		return false
 	return not (_clause_active(DealClause.EMPTY_SHELVES) and EMPTY_SHELVES_SEATS.has(seat))
 
@@ -545,107 +494,74 @@ func shop_special_chance() -> float:
 	return float(SHOP_SPECIAL_CHANCE.get(tier, 0.0))
 
 ## Debug-Lieferung: count Regal-Karten je Sorte (Zahl, Material, Rune), gewürfelt wie
-## aus Laden-Paketen bei at_luck Glück - Güte und Kartengröße der Stufe, die dieses
-## Glück ergäbe. Bucht nichts.
-static func debug_cards(count: int, at_luck: int,
+## aus Laden-Paketen auf dieser Fortschrittsstufe. Bucht nichts.
+static func debug_cards(count: int, tier: int,
 		rng: RandomNumberGenerator = null) -> Array[Pack]:
-	var tier := clampi(1 + at_luck / LUCK_PER_TIER, 1, TIER_MAX)
-	var qualities := DicePack.shop_quality_weights(tier)
+	tier = clampi(tier, 1, TIER_MAX)
+	var qualities := CardPack.shop_quality_weights(tier)
 	var out: Array[Pack] = []
 	for sort in [CardPack.SORT_NUMBER, CardPack.SORT_MATERIAL, CardPack.SORT_RUNE]:
 		for i in count:
-			var pack := CardPack.make(sort, CardPack.SIZE_NORMAL,
-				CardPack._pick_index(qualities, rng))
+			var pack := CardPack.make(sort, CardPack._pick_index(qualities, rng))
 			out.append(pack.front_card(rng))
 	return out
 
-## Kauf aus der Chip-Schale: bezahlt und SOFORT einzusetzen - pending_dice ist kein
-## Zwischenlager, sondern die Strecke bis zum Raster (scene_root erzwingt die Wahl,
-## siehe *Der ZWANG*). Hinterlegt wird eine eigene Instanz, denn die Auslage hält
-## das Original weiter (Referenz-Regel).
-func stash_die(def: DieDefinition, price: int) -> void:
-	add_money(-price)
-	pending_dice.append(def.instantiate())
-	pending_dice_changed.emit()
-
-## Bestandene Boss-Runde: der geprägte BOSS-WÜRFEL geht ins Ausgabefach (Projektoren gibt es
-## nur im Schwarzmarkt); danach liegt der Rohling des nächsten Blocks aus. Ein Eintrag.
-func grant_stress_reward() -> Array[DieDefinition]:
+## Bestandene Boss-Runde: die Seelen-Karte der unterschriebenen Boss-Kondition geht ins
+## Magazin (Buchung vor dem Licht); verkaufte Schubfächer füllen sich nach. null = keine Seele.
+func grant_stress_reward() -> Pack:
 	stress_tests_passed += 1
-	var dice: Array[DieDefinition] = []
-	stash_die(_finished_boss_die(), 0)
-	dice.append(pending_dice[pending_dice.size() - 1])
-	_new_boss_die()
+	var soul := signed_soul
+	signed_soul = ""
+	if soul == "":
+		soul = DiceOffer.roll_essence(owned_essence_ids(), true, true)
+	var card := Pack.essence_card(soul)
+	if card != null:
+		grant_pack(card)
 	restock_sold_secret_offers()
-	return dice
+	return card
 
-## Der Rohling eines Blocks: sechs Seiten mit 1, ohne Material, Rune und Seele.
-func _new_boss_die() -> void:
-	var die := DieDefinition.new()
-	die.faces = [1, 1, 1, 1, 1, 1] as Array[int]
-	die.style_id = "boss"
-	die.display_name = BOSS_DIE_NAME
-	boss_die = die
-	boss_die_changed.emit([] as Array[int])
+## Die Deal-Karte einer Stufe: erst die Ladungen, dann der Stempel auf Budget ÷ Ladungs-
+## Faktor; die Augen hebt die Fortschrittsstufe.
+func roll_deal_reward(tier: int, rng: RandomNumberGenerator = null) -> Pack:
+	var amount := roll_deal_charges(tier, rng)
+	var target := deal_budget(tier) / float(DEAL_CHARGE_FACTORS[amount])
+	var stamp := BossStamp.roll_valued(tier, target, DiceOffer.tier_face_factor(progress_tier()), rng)
+	return Pack.deal_card(stamp, amount, int(DEAL_CARD_TIERS.get(tier, Pack.TIER_NORMAL)))
 
-## Wie die Unterschrift den Stempel würfelt: Stufe der Karte, Augen im Rahmen der Fortschrittsstufe.
-func roll_boss_stamp(tier: int) -> BossStamp:
-	return BossStamp.roll(tier, DiceOffer.tier_face_factor(progress_tier()), null, boss_has_undoped_material())
+static func deal_budget(tier: int) -> float:
+	return float(DEAL_BUDGETS.get(tier, DEAL_BUDGETS[DealClause.Tier.ONE]))
 
-## Ob eine Veredelung auf dem Boss-Würfel überhaupt etwas fände.
-func boss_has_undoped_material() -> bool:
-	for f in BOSS_DIE_FACES:
-		if boss_die.materials[f] != "" and boss_die.material_level(f) < DieMaterial.MAX_LEVEL:
-			return true
-	return false
+## Ladungen 1..3 nach DEAL_CHARGE_WEIGHTS der Stufe.
+static func roll_deal_charges(tier: int, rng: RandomNumberGenerator = null) -> int:
+	var weights: Array = DEAL_CHARGE_WEIGHTS.get(tier, DEAL_CHARGE_WEIGHTS[DealClause.Tier.ONE])
+	var total := 0
+	for w in weights:
+		total += int(w)
+	var pick := (rng.randi_range(1, total) if rng != null else randi_range(1, total))
+	for i in weights.size():
+		pick -= int(weights[i])
+		if pick <= 0:
+			return i + 1
+	return 1
 
-## Die Seiten nach dem Legen des Stempels der Auslage-Karte index in dieser Lage, ohne
-## etwas zu buchen: {valid, faces (getroffene Seiten je Zelle), after: [{value, material,
-## doped, rune}], fizzled: [{cell, face, reason}]}.
-func stamp_preview(index: int, face: int, cell: int, turns: int) -> Dictionary:
-	var die := boss_die.instantiate()
-	var result := CardStamping.apply(die, _offer_stamp(index), face, cell, turns)
-	return {"valid": result["valid"], "faces": result["faces"], "after": _face_states(die),
-		"fizzled": result["fizzled"], "targets": result["targets"]}
+## Wert einer Deal-Karte: Stempelwert × Ladungs-Faktor (0 ohne Stempel).
+static func deal_card_value(card: Pack) -> float:
+	if card == null or card.stamp == null:
+		return 0.0
+	return float(card.stamp.value()) * float(DEAL_CHARGE_FACTORS.get(card.charges_max, 1.0))
 
-func _offer_stamp(index: int) -> BossStamp:
-	if index < 0 or index >= route_offers.size():
+## Ist die laufende Runde geschafft (mindestens die erste Überladungs-Stufe)?
+func round_cleared() -> bool:
+	return stages_cleared(round_points) >= 1
+
+## Bucht die Karte des unterschriebenen Deals ins Magazin - nur am Ende einer GESCHAFFTEN
+## Runde, und nur einmal. null = keine Karte (oder die Runde ist nicht geschafft).
+func grant_deal_reward() -> Pack:
+	if signed_reward == null or not round_cleared():
 		return null
-	return route_offers[index].get(CARD_STAMP)
-
-func _face_states(die: DieDefinition) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	for f in BOSS_DIE_FACES:
-		out.append({"value": die.faces[f], "material": die.materials[f],
-			"doped": die.material_level(f) >= DieMaterial.MAX_LEVEL, "rune": die.runes[f]})
-	return out
-
-## Die Prämie: eine fehlende Seele (nur in Tests denkbar) wird garantiert; das Gütesiegel
-## veredelt eine Material-Seite.
-func _finished_boss_die() -> DieDefinition:
-	if boss_die.essence_id == "":
-		boss_die.essence_id = DiceOffer.roll_essence(owned_essence_ids(), true, true)
-	if CharmEffects.forces_refinement(charm_ids()) and not DiceOffer.has_doped_side(boss_die):
-		for f in BOSS_DIE_FACES:
-			if boss_die.dope(f):
-				break
-	return boss_die
-
-## Löst einen hinterlegten Würfel gegen einen Pool-Platz ein - der EINE Weg, auf dem
-## ein Würfel den Vorrat je erreicht, und der Spieler geht ihn SOFORT. Der Pool-Eintrag
-## wird IN SEINER Instanz überschrieben (become), nie getauscht - Rundendeck,
-## Trays und Raster halten dieselbe Referenz. Gewarnt wird nicht: der Essenz-Chip
-## im Raster zeigt vorher, welche Seele hier überschrieben würde.
-func exchange_pending_die(pending_index: int, pool_index: int) -> bool:
-	if pending_index < 0 or pending_index >= pending_dice.size():
-		return false
-	if pool_index < 0 or pool_index >= owned_pool.size():
-		return false
-	owned_pool[pool_index].become(pending_dice[pending_index])
-	pending_dice.remove_at(pending_index)
-	pool_changed.emit()
-	pending_dice_changed.emit()
-	return true
+	var card := signed_reward
+	signed_reward = null
+	return grant_pack(card)
 
 ## Kauft einen Charm - der Preis wird nur fällig, wenn der Dock ihn auch aufnimmt.
 func purchase_charm(charm: Charm, price: int) -> bool:
@@ -764,7 +680,7 @@ var last_card_pack_refund := 0
 
 ## Geöffnete Pakete, die noch auf ihre Wahl warten - eines nach dem anderen.
 var pending_pack_choices: Array[PackChoice] = []
-## In dieser Runde geöffnete Pakete (der Gezinkte Glückswürfel zählt sie).
+## In dieser Runde geöffnete Pakete.
 var packs_opened_this_round: int = 0
 ## Neu gemischt (Charm): der Gratis-Neuwurf dieser Runde ist verbraucht.
 var free_reshuffle_used_this_round: bool = false
@@ -773,16 +689,11 @@ const PACK_RESHUFFLE_ENERGY := 1
 ## Sammelalbum: so viel Geld je geöffnetem Paket und Kopie.
 const ALBUM_MONEY := 1
 
-## Kauft ein KARTEN-PAKET: zahlen, Kleingedrucktes würfeln, sofort ÖFFNEN.
-## null = nichts gebucht.
+## Kauft ein KARTEN-PAKET (auch das Seelen-Paket): zahlen, Kleingedrucktes würfeln, sofort
+## ÖFFNEN. null = nichts gebucht.
 func purchase_card_pack(card_pack: CardPack, price: int,
 		rng: RandomNumberGenerator = null) -> PackChoice:
 	return _purchase_open(card_pack, price, rng)
-
-## Kauft ein WÜRFEL-PAKET - derselbe Weg.
-func purchase_dice_pack(dice_pack: DicePack, price: int,
-		rng: RandomNumberGenerator = null) -> PackChoice:
-	return _purchase_open(dice_pack, price, rng)
 
 func _purchase_open(pack: Resource, price: int, rng: RandomNumberGenerator) -> PackChoice:
 	last_card_pack_refund = 0
@@ -792,16 +703,16 @@ func _purchase_open(pack: Resource, price: int, rng: RandomNumberGenerator) -> P
 	_roll_purchase_refund(price, rng)
 	return _open_pack(pack.duplicate(), false, rng)
 
-## Das Kleingedruckte: volle Erstattung mit Glück (gemerkt in last_card_pack_refund).
+## Das Kleingedruckte: volle Erstattung mit einer Chance (gemerkt in last_card_pack_refund).
 func _roll_purchase_refund(price: int, rng: RandomNumberGenerator) -> void:
 	var chance := CharmEffects.pack_refund_chance(charm_ids())
 	if price > 0 and chance > 0.0 and (rng.randf() if rng != null else randf()) < chance:
 		refund_money(price)
 		last_card_pack_refund = price
 
-## Kauft ein MODUL-PAKET: zahlen, die Optionen der Größe würfeln - ALLE fallen nach
-## pending_parts -, und der Glückswürfel sagt, wie viele davon EINGEBAUT werden dürfen
-## (module_keeps; der Rest verfällt mit dem Beutel). Leer = nichts gekauft.
+## Kauft ein MODUL-PAKET: zahlen, drei Module würfeln - ALLE fallen nach pending_parts -,
+## und genau eines darf EINGEBAUT werden (module_keeps; der Rest verfällt mit dem Beutel).
+## Leer = nichts gekauft.
 func purchase_module_pack(module_pack: ModulePack, price: int,
 		rng: RandomNumberGenerator = null) -> Array[ComboPart]:
 	var out: Array[ComboPart] = []
@@ -810,61 +721,17 @@ func purchase_module_pack(module_pack: ModulePack, price: int,
 		return out
 	add_money(-price)
 	_roll_purchase_refund(price, rng)
-	var face := _luck_roll(rng)
-	var bonus := _free_hand_bonus()
 	_note_pack_opened()
-	for part in ModulePack.roll_contents(module_pack, ModulePack.option_count(module_pack.size), rng):
+	for part in ModulePack.roll_contents(module_pack, PackChoice.OPTIONS, rng):
 		stash_part(part, true)
 		out.append(pending_parts[pending_parts.size() - 1])
-	var keeps := mini(_luck_value(face) + bonus, out.size())
-	module_keeps += keeps
-	last_module_roll = {"face": face, "value": _luck_value(face), "keeps": keeps}
+	module_keeps += mini(PackChoice.PICKS, out.size())
 	return out
 
 ## Wie viele Paket-Module noch EINGEBAUT werden dürfen (die Würfe aller offenen Beutel).
 var module_keeps := 0
-## Der letzte Wurf eines Modul-Pakets {face, value, keeps} - die Zeremonie liest ihn.
-var last_module_roll := {}
 ## Was der letzte Einbau verfallen ließ (der Wurf ist aufgebraucht) - für die Zeremonie.
 var last_lapsed_parts: Array[ComboPart] = []
-
-## Freie Hand: jedes geöffnete Paket der Runde bekommt Wahlen dazu.
-func _free_hand_bonus() -> int:
-	if _clause_active(DealClause.FREE_HAND):
-		return deal_bonus_factor()
-	return 0
-
-## Der Glückswürfel fällt beim Öffnen (gebucht in der Auswahl).
-func _roll_luck_die(choice: PackChoice, rng: RandomNumberGenerator) -> void:
-	choice.die_face = _luck_roll(rng)
-	choice.die_value = _luck_value(choice.die_face)
-	choice.free_bonus = _free_hand_bonus()
-
-## Der Wurf des Glückswürfels samt Klauseln: der Gezinkte legt den ersten Paketen der
-## Runde die beste Seite hin, der Wackelkontakt läßt nur Seiten bis LOOSE_CONTACT_CAP zu.
-func _luck_roll(rng: RandomNumberGenerator) -> int:
-	if _clause_active(DealClause.LOADED_LUCK_DIE) and packs_opened_this_round < deal_bonus_factor():
-		var best := 0
-		for face in LuckDie.FACES:
-			if luck_die.value(face) > luck_die.value(best):
-				best = face
-		return best
-	var face := luck_die.roll(rng)
-	if not _clause_active(DealClause.LOOSE_CONTACT) or luck_die.value(face) <= LOOSE_CONTACT_CAP:
-		return face
-	var low: Array[int] = []
-	for f in LuckDie.FACES:
-		if luck_die.value(f) <= LOOSE_CONTACT_CAP:
-			low.append(f)
-	if low.is_empty():
-		return face  # keine kleine Seite mehr: _luck_value klemmt
-	return low[rng.randi_range(0, low.size() - 1) if rng != null else randi_range(0, low.size() - 1)]
-
-func _luck_value(face: int) -> int:
-	var value := luck_die.value(face)
-	if _clause_active(DealClause.LOOSE_CONTACT):
-		return mini(value, LOOSE_CONTACT_CAP)
-	return value
 
 ## Jedes geöffnete Paket zählt; die Pfandflasche bucht ihr ⚡ sofort.
 func _note_pack_opened() -> void:
@@ -876,21 +743,18 @@ func _note_pack_opened() -> void:
 	if energy > before:
 		deposit_energy.emit(energy - before)
 
-func _choice_picks(choice: PackChoice) -> int:
-	return mini(choice.die_value + choice.free_bonus, choice.options.size())
-
 # --- Die PAKET-ARTEN ---------------------------------------------------------------
 
 const LANE_CARDS := 0
-const LANE_DICE := 1
+const LANE_SOULS := 1
 const LANE_MODULES := 2
-## Die festen Bahnen der Paket-Plätze, von links: Karten, Karten, Würfel, Module.
-const SHOP_PACK_LANES: Array[int] = [LANE_CARDS, LANE_CARDS, LANE_DICE, LANE_MODULES]
+## Die festen Bahnen der Paket-Plätze, von links: Karten, Karten, Seelen, Module.
+const SHOP_PACK_LANES: Array[int] = [LANE_CARDS, LANE_CARDS, LANE_SOULS, LANE_MODULES]
 
 ## Die Art eines Pakets (LANE_*).
 static func pack_kind_of(pack: Resource) -> int:
-	if pack is DicePack:
-		return LANE_DICE
+	if pack is CardPack and (pack as CardPack).is_soul():
+		return LANE_SOULS
 	if pack is ModulePack:
 		return LANE_MODULES
 	return LANE_CARDS
@@ -906,13 +770,8 @@ func _open_pack(pack: Resource, from_bet: bool, rng: RandomNumberGenerator) -> P
 	var choice := PackChoice.new()
 	choice.pack = pack
 	choice.from_bet = from_bet
-	choice.kind = PackChoice.KIND_DICE if pack is DicePack else PackChoice.KIND_CARDS
-	_roll_luck_die(choice, rng)
-	if pack is DicePack:
-		_roll_dice_choice(choice, rng)
-	else:
-		choice.options = _roll_pack_options(pack, CardPack.option_count(int(pack.get("size"))), rng)
-	choice.picks = _choice_picks(choice)
+	choice.options = _roll_pack_options(pack, PackChoice.OPTIONS, rng, from_bet)
+	choice.picks = mini(PackChoice.PICKS, choice.options.size())
 	return _queue_opened(choice)
 
 func _queue_opened(choice: PackChoice) -> PackChoice:
@@ -923,43 +782,26 @@ func _queue_opened(choice: PackChoice) -> PackChoice:
 		add_money(ALBUM_MONEY * album)
 	return choice
 
-## Die Optionen eines KARTEN-Pakets nach seiner Sorte.
-func _roll_pack_options(pack: Resource, count: int, rng: RandomNumberGenerator) -> Array:
+## Die Optionen eines KARTEN-Pakets nach seiner Sorte. Seelen-Pakete würfelt DiceOffer:
+## ohne Unikat im Besitz, der Seelenmarkt hebt nur Laden-Pakete.
+func _roll_pack_options(pack: Resource, count: int, rng: RandomNumberGenerator,
+		from_bet := false) -> Array:
 	var out: Array = []
-	if pack is CardPack:
-		for card in CardPack.roll_contents(pack as CardPack, rng, count):
+	if not (pack is CardPack):
+		return out
+	var card_pack := pack as CardPack
+	if card_pack.is_soul():
+		var lift := 0 if from_bet or card_pack.secret else shop_soul_lift()
+		for card in DiceOffer.roll_soul_cards(card_pack, owned_essence_ids(), lift, rng):
 			out.append(card)
+		return out.slice(0, count)
+	for card in CardPack.roll_contents(card_pack, rng, count):
+		out.append(card)
 	return out
 
-## Ein WÜRFEL-Paket würfelt GENAU so viele Würfel wie Augen - gebucht in der Auswahl,
-## mit dem Glück der Güte obendrauf. Die Wahlen sagt der Glückswürfel.
-func _roll_dice_choice(choice: PackChoice, rng: RandomNumberGenerator) -> void:
-	var dice_pack := choice.pack as DicePack
-	var luck := pack_luck(dice_pack)
-	var count := DicePack.base_count(dice_pack.size)
-	choice.base_count = count
-	var souls := owned_essence_ids()
-	choice.options = []
-	for i in count:
-		var die := DiceOffer.roll_pack_die(dice_pack.sort, shop_tier(), charm_ids(), souls,
-			shop_soul_rule(), luck)
-		if die != null:
-			choice.options.append(die)
-
-## Das Glück, mit dem ein Paket seinen INHALT würfelt: das wirkende Glück plus das seiner
-## Güte (Würfel- und Karten-Pakete; Modul-Pakete haben keine). Den Glückswürfel hebt es nicht.
-func pack_luck(pack: Resource) -> int:
-	if pack is DicePack or pack is CardPack:
-		return effective_luck() + DicePack.quality_luck(int(pack.get("quality")))
-	return effective_luck()
-
-## Die Güte-Gewichte der Würfel-Pakete im Laden (Haken für künftige Klauseln).
-func shop_dice_pack_quality_weights() -> Array:
-	return DicePack.shop_quality_weights(shop_tier())
-
-## Die Güte-Gewichte der Karten-Pakete - dieselbe Leiter wie bei den Würfel-Paketen.
+## Die Güte-Gewichte der Karten- und Seelen-Pakete im Laden.
 func shop_card_pack_quality_weights() -> Array:
-	return DicePack.shop_quality_weights(shop_tier())
+	return CardPack.shop_quality_weights(shop_tier())
 
 ## Die Auswahl, die gerade dran ist (null = keine).
 func current_pack_choice() -> PackChoice:
@@ -967,8 +809,7 @@ func current_pack_choice() -> PackChoice:
 
 ## Was Neu mischen gerade kostet (0 = gratis, -1 = nicht mehr erlaubt).
 func pack_reshuffle_cost(choice: PackChoice) -> int:
-	# Würfel-Pakete mischen nie neu.
-	if choice == null or choice.rerolled or choice.is_dice():
+	if choice == null or choice.rerolled:
 		return -1
 	if charm_ids().has(Charm.RESHUFFLE) and not free_reshuffle_used_this_round:
 		return 0
@@ -978,8 +819,7 @@ func can_reshuffle_pack(choice: PackChoice) -> bool:
 	var cost := pack_reshuffle_cost(choice)
 	return cost >= 0 and energy >= cost
 
-## NEU MISCHEN: Karten-Pakete tauschen die Optionen (Zahl und Wahlen bleiben),
-## Würfel-Pakete würfeln ALLES neu - Zahl, Würfel, Wahlen.
+## NEU MISCHEN: Karten-Pakete tauschen die Optionen (Zahl und Wahlen bleiben).
 func reshuffle_pack_choice(choice: PackChoice, rng: RandomNumberGenerator = null) -> bool:
 	if not can_reshuffle_pack(choice) or not pending_pack_choices.has(choice):
 		return false
@@ -988,22 +828,16 @@ func reshuffle_pack_choice(choice: PackChoice, rng: RandomNumberGenerator = null
 		free_reshuffle_used_this_round = true
 	else:
 		spend_energy(cost)
-	if choice.is_dice():
-		_roll_dice_choice(choice, rng)
-		choice.picks = _choice_picks(choice)
-		choice.rerolled = true
-		return true
-	choice.options = _roll_pack_options(choice.pack, choice.options.size(), rng)
+	choice.options = _roll_pack_options(choice.pack, choice.options.size(), rng, choice.from_bet)
 	choice.picks = mini(choice.picks, choice.options.size())
 	choice.rerolled = true
 	return true
 
-## BESTÄTIGEN eines KARTEN-Pakets: jede gewählte Karte geht ins Magazin, Ungewähltes
-## verfällt (Würfel-Pakete bucht confirm_dice_choice). Liefert {"cards": Array[Pack]}
-## (leer bei ungültiger Wahl).
+## BESTÄTIGEN eines Pakets: jede gewählte Karte geht ins Magazin, Ungewähltes verfällt.
+## Liefert {"cards": Array[Pack]} (leer bei ungültiger Wahl).
 func confirm_pack_choice(choice: PackChoice, indices: Array) -> Dictionary:
 	var result := {"cards": [] as Array[Pack]}
-	if choice == null or choice.is_dice() or not pending_pack_choices.has(choice) \
+	if choice == null or not pending_pack_choices.has(choice) \
 			or not choice.valid_selection(indices):
 		return result
 	pending_pack_choices.erase(choice)
@@ -1014,37 +848,6 @@ func confirm_pack_choice(choice: PackChoice, indices: Array) -> Dictionary:
 		if card != null:
 			(result["cards"] as Array[Pack]).append(card)
 	return result
-
-## WÄHLEN IST EINSETZEN: assignments = {Options-Index: Pool-Index}. Bucht ALLE Paare
-## atomar per become in die Pool-Instanzen (ein pool_changed) und liefert je Paar
-## {option (die Pool-Instanz), option_index, pool_index, replaced (Kopie des alten
-## Würfels)}. Ungültig =
-## nichts gebucht, leeres Array; ein leeres Dictionary schließt die Auswahl ("Nichts nehmen").
-func confirm_dice_choice(choice: PackChoice, assignments: Dictionary) -> Array:
-	var out: Array = []
-	if choice == null or not choice.is_dice() or not pending_pack_choices.has(choice) \
-			or not choice.valid_selection(assignments.keys()):
-		return out
-	var seats := {}
-	for key in assignments:
-		var seat := int(assignments[key])
-		if seat < 0 or seat >= owned_pool.size() or seats.has(seat) \
-				or not (choice.options[int(key)] is DieDefinition):
-			return out
-		seats[seat] = true
-	pending_pack_choices.erase(choice)
-	var keys := assignments.keys()
-	keys.sort()
-	for key in keys:
-		var seat := int(assignments[key])
-		var option := (choice.options[int(key)] as DieDefinition).instantiate()
-		var replaced := owned_pool[seat].instantiate()
-		owned_pool[seat].become(option)
-		out.append({"option": owned_pool[seat], "option_index": int(key), "pool_index": seat,
-			"replaced": replaced})
-	if not out.is_empty():
-		pool_changed.emit()
-	return out
 
 ## Der EINE Einlagerungsweg: stempelt die uid und legt das Paket an seinen Platz
 ## in der Magazin-Ordnung - die ist IMMER nach Typ sortiert, eine Lieferung landet also mitten unter ihresgleichen.
@@ -1131,11 +934,14 @@ func _tidy_key(pack: Pack) -> Array:
 
 ## Der TYP eines Pakets: Sorten-Rang, Inhalts-id und - für Material- und Runen-Karten,
 ## deren Inhalt sonst gleich hieße - das häufigste Material bzw. die häufigste Rune
-## ihres Stempels. So liegen Glas-Karten bei Glas-Karten.
+## ihres Stempels. So liegen Glas-Karten bei Glas-Karten. Seelen-Karten stehen hinter
+## den übrigen Sonderkarten, nach Seltenheit, dann id.
 func _type_key(pack: Pack) -> Array:
 	var shelf_rank := Pack.SHELF_ORDER.find(Pack.shelf_of(pack))
 	if shelf_rank < 0:
 		shelf_rank = Pack.SHELF_ORDER.size()
+	if pack.targets_die():
+		return [shelf_rank, 1, pack.essence_rarity(), pack.essence_id, ""]
 	var content := pack.type
 	if pack.is_catalyst():
 		content = pack.catalyst_id
@@ -1147,7 +953,7 @@ func _type_key(pack: Pack) -> Array:
 	if pack.stamp != null:
 		for entry in pack.stamp.cells:
 			cells.append(entry["cell"])
-	return [shelf_rank, content, _dominant_id(cells)]
+	return [shelf_rank, 0, 0, content, _dominant_id(cells)]
 
 ## Die häufigste Material- bzw. Runen-id dieser Zellen ("" = keine); gleich häufige
 ## entscheidet die id selbst, damit der Schlüssel fest steht.
@@ -1215,8 +1021,9 @@ func extra_rune_slots() -> int:
 
 # --- Die PRÄGUNG mit KARTEN-STEMPELN (2026-12-09) ------------------------------------
 # Ein PLAN ist ein Array je Scheibe: {uid, mode, die, face, cell, turns} (leere Scheiben
-# fehlen oder sind leer; "slice" darf die Scheibe ausdrücklich nennen). Alle Würfel
-# gehören zu EINEM Block row; die = Pool-Index.
+# fehlen oder sind leer; "slice" darf die Scheibe ausdrücklich nennen); eine SEELEN-Karte
+# braucht nur {uid, mode: PRESS_PRECISE, die}. Alle Würfel gehören zu EINEM Block row;
+# die = Pool-Index.
 
 const PRESS_SLICES := 3
 const PRESS_PRECISE := "precise"
@@ -1224,6 +1031,10 @@ const PRESS_BLIND := "blind"
 
 ## Entladen kostet je Stempel-Karte so viel Energie.
 const PRESS_DISCHARGE_ENERGY := 1
+
+## Plan-Fehler der Seelen-Karte.
+const PRESS_SOUL_NEEDS_DIE := "soul_needs_die"
+const PRESS_SOUL_PRECISE_ONLY := "soul_precise_only"
 
 ## Blind entlädt alle Ladungen: Ladungen² Stempelungen.
 static func blind_count(charges: int) -> int:
@@ -1281,11 +1092,18 @@ func _press_entry_error(entry: Dictionary, previous: Dictionary, block: Array[in
 		return "mode"
 	if pack.is_catalyst():
 		return ""
+	if pack.targets_die():
+		if mode != PRESS_PRECISE:
+			return PRESS_SOUL_PRECISE_ONLY
+		if not block.has(int(entry["die"])):
+			return PRESS_SOUL_NEEDS_DIE
+		return ""
 	if mode == PRESS_BLIND and not pack.blind_allowed():
 		return "blind_forbidden"
 	if pack.operator_id == StampNet.OP_BLUEPRINT:
+		# Eine Seele wiederholt sie nie: ein Unikat stünde sonst zweimal im Vorrat.
 		var before: Pack = previous.get("pack")
-		if before == null or before.is_catalyst():
+		if before == null or before.is_catalyst() or before.targets_die():
 			return "blueprint_nothing"
 		return ""
 	if pack.stamp == null:
@@ -1368,6 +1186,11 @@ func press_preview(plan: Array, row: int) -> Dictionary:
 		if pack.is_catalyst():
 			repeat = {}
 			continue
+		if pack.targets_die():
+			var at := block.find(int(entry["die"]))
+			steps.append(_soul_step(dice[at], pack, entry, false))
+			repeat = {}
+			continue
 		var shot := entry
 		if pack.operator_id == StampNet.OP_BLUEPRINT:
 			if repeat.is_empty():
@@ -1397,6 +1220,25 @@ func _stamp_step(die: DieDefinition, stamp: BossStamp, shot: Dictionary, mode: S
 		"faces": result["faces"], "targets": result["targets"], "touched": result["touched"],
 		"fizzled": result["fizzled"]}
 
+## Eine Seelen-Prägung samt Bericht: die neue Seele, die alte ist verloren. book = auf
+## dem echten Würfel (dann leert sich sein Laufzustand).
+func _soul_step(die: DieDefinition, pack: Pack, entry: Dictionary, book: bool) -> Dictionary:
+	var replaced := CardStamping.apply_essence(die, pack.essence_id)
+	if book:
+		clear_essence_state(die)
+	return {"slice": int(entry["slice"]), "uid": int(entry["uid"]), "mode": PRESS_PRECISE,
+		"die": int(entry["die"]), "essence": pack.essence_id, "replaced": replaced,
+		"face": -1, "cell": 0, "turns": 0, "faces": [] as Array[int],
+		"targets": [] as Array[int], "touched": [] as Array[int],
+		"fizzled": [] as Array[Dictionary]}
+
+## Leert den Laufzustand einer Seele an diesem Würfel (Phosphor-Speicher).
+func clear_essence_state(die: DieDefinition) -> void:
+	if die == null:
+		return
+	essence_phosphor_store.erase(die.get_instance_id())
+	essence_phosphor_mult.erase(die.get_instance_id())
+
 ## Eine zufällige Stempelung: Würfel und Lage gleichverteilt.
 func _blind_shot(stamp: BossStamp, block: Array[int], entry: Dictionary,
 		rng: RandomNumberGenerator) -> Dictionary:
@@ -1413,7 +1255,8 @@ static func _rand_index(rng: RandomNumberGenerator, count: int) -> int:
 ## DIE PRÄGUNG: bucht den ganzen Plan atomar in Scheiben-Reihenfolge, jede Stempelung
 ## auf den Stand der vorigen. Genau kostet eine Ladung, blind alle (Ladungen²
 ## Stempelungen); die Blaupause wiederholt die Scheibe vor ihr, die Erdungsklemme läßt
-## die Prägung der Runde stehen. Ungültig = {} und nichts gebucht.
+## die Prägung der Runde stehen. Eine Seelen-Karte gibt ihrem Würfel die Seele (Schritt
+## {die, essence, replaced}) und brennt IMMER aus. Ungültig = {} und nichts gebucht.
 ## Die Karten prägen als GRUPPE (alle genau oder alle blind), blind kostet je Karte
 ## PRESS_DISCHARGE_ENERGY. {steps, free, burned: uids, kept: uids (Zwinge), energy}.
 func press_cards(plan: Array, row: int, rng: RandomNumberGenerator = null) -> Dictionary:
@@ -1431,6 +1274,11 @@ func press_cards(plan: Array, row: int, rng: RandomNumberGenerator = null) -> Di
 		var mode := String(entry["mode"])
 		if pack.is_catalyst():
 			grounded = grounded or pack.catalyst_id == Pack.CATALYST_GROUND
+			used[pack] = 1
+			repeat = {}
+			continue
+		if pack.targets_die():
+			steps.append(_soul_step(owned_pool[int(entry["die"])], pack, entry, true))
 			used[pack] = 1
 			repeat = {}
 			continue
@@ -1464,6 +1312,9 @@ func press_cards(plan: Array, row: int, rng: RandomNumberGenerator = null) -> Di
 	for pack: Pack in used:
 		pack.charges -= int(used[pack])
 		if pack.charges > 0:
+			continue
+		if pack.targets_die():
+			burned.append(pack.pack_uid)  # die Zwinge rettet keine Seele
 			continue
 		var roll := rng.randf() if rng != null else randf()
 		if survive > 0.0 and roll < survive:
@@ -1773,7 +1624,6 @@ func apply_round_start_charms() -> void:
 		_roll_lumpensammler_value()
 	throttled_combos = _round_throttled_combos()
 	spotlight_claimed_this_round = false
-	lot_claimed.clear()
 	golden_handshake_used_this_round = false
 	packs_opened_this_round = 0
 	free_reshuffle_used_this_round = false
@@ -2009,10 +1859,10 @@ func trend_hint() -> String:
 	return head + " - bei diesem Tempo holt dich das Haus in %d %s ein." % [caught, "Runde" if caught == 1 else "Runden"]
 
 # --- Die Deals: Auslage, Unterschrift ----------------------------------------------
-## Eine Deal-Karte: Risiko-Stufe, der Stempel für den Boss-Würfel (Boss-Karten statt
-## dessen die Seele), und die Klausel-Listen.
+## Eine Deal-Karte: Risiko-Stufe, ihre BELOHNUNG (eine fertige Karte mit Stempel und
+## Ladungen; Boss-Karten statt dessen die Seele), und die Klausel-Listen.
 const CARD_TIER := "tier"
-const CARD_STAMP := "stamp"
+const CARD_REWARD := "reward"
 const CARD_SOUL := "soul"
 const CARD_BONUS := "bonus"
 const CARD_MALUS := "malus"
@@ -2023,7 +1873,7 @@ const STOP_DONE := "done"
 const STOP_NOW := "now"
 const STOP_AHEAD := "ahead"
 
-## Würfelt die Auslage der Runde: Standard, Risiko, Knebel - je ein Stempel der Stufe.
+## Würfelt die Auslage der Runde: Standard, Risiko, Knebel - je eine Belohnungs-Karte der Stufe.
 ## Die Boss-Runde legt drei Boss-Konditionen aus.
 func roll_route_offers() -> void:
 	route_offers.clear()
@@ -2034,7 +1884,7 @@ func roll_route_offers() -> void:
 	for slot in ROUTE_OFFER_COUNT:
 		var tier: DealClause.Tier = OFFER_TIERS[slot]
 		var card := _draw_card(tier, slot == treat_slot)
-		card[CARD_STAMP] = roll_boss_stamp(tier)
+		card[CARD_REWARD] = roll_deal_reward(tier)
 		route_offers.append(card)
 
 ## Chance, dass der linke oder mittlere Deal ohne Malus ausliegt - die Werbetrommel verdreifacht
@@ -2044,7 +1894,7 @@ func treat_chance() -> float:
 	return minf(1.0, TREAT_CHANCE * factor)
 
 ## Drei Boss-Konditionen, ohne einen zweiten rundenweisen Blind-Aufschlag - jede mit einer
-## eigenen, garantierten Seele und ohne Stempel.
+## eigenen, garantierten Seele (bestanden: ihre Seelen-Karte) und ohne Belohnungs-Karte.
 func _roll_boss_offers() -> void:
 	var pool: Array[String] = []
 	for clause_id in DealClause.ids_for(DealClause.Tier.BOSS):
@@ -2087,7 +1937,7 @@ func _draw_card(tier: DealClause.Tier, treat: bool) -> Dictionary:
 		CARD_MALUS: malus}
 
 ## Wie viele Boni eine Karte der Stufe trägt: Standard 2, Risiko 1, Knebel und Boss keinen -
-## der Knebel zahlt allein mit seinem Stempel.
+## der Knebel zahlt allein mit seiner Karte.
 static func bonus_count_for(tier: DealClause.Tier) -> int:
 	match tier:
 		DealClause.Tier.ONE:
@@ -2177,32 +2027,17 @@ static func card_clauses(card: Dictionary) -> Array[String]:
 				ids.append(String(clause_id))
 	return ids
 
-## Unterschreibt die Karte index der Auslage und legt ihren Stempel in EINEM Zug: Zelle
-## cell auf Seite face, um turns gedreht. Eine Boss-Karte trägt keinen Stempel und gibt die
-## Seele. Ungültige Lage = nichts gebucht, die Auslage bleibt liegen.
-func take_route(index: int, face := -1, cell := 0, turns := 0) -> bool:
+## Unterschreibt die Karte index der Auslage: ihre Belohnungs-Karte wird signed_reward (gebucht
+## erst am Ende einer geschafften Runde, grant_deal_reward), eine Boss-Karte merkt ihre Seele.
+func take_route(index: int) -> bool:
 	if index < 0 or index >= route_offers.size():
 		return false
 	var card := route_offers[index]
-	var stamp: BossStamp = card.get(CARD_STAMP)
-	var faces: Array[int] = []
-	if stamp != null:
-		faces = stamp.faces_for(face, cell, turns)
-		if faces.is_empty():
-			return false
 	var ids := card_clauses(card)
 	block_log[round_number] = {"tier": int(card.get(CARD_TIER, DealClause.Tier.ONE))}
 	route_offers.clear()
-	if stamp != null:
-		var targets: Array = CardStamping.apply(boss_die, stamp, face, cell, turns)["targets"]
-		for to: int in targets:
-			if to >= 0 and not faces.has(to):
-				faces.append(to)
-	var soul := String(card.get(CARD_SOUL, ""))
-	if soul != "":
-		boss_die.essence_id = soul
-	if stamp != null or soul != "":
-		boss_die_changed.emit(faces)
+	signed_reward = card.get(CARD_REWARD)
+	signed_soul = String(card.get(CARD_SOUL, ""))
 	sign_clauses(ids)
 	return true
 
@@ -2235,31 +2070,9 @@ func block_strip_state() -> Dictionary:
 	return {"stops": stops, "block": block + 1, "tier": int(now.get("tier", -1)),
 		"pending": not route_offers.is_empty(), "round": round_number, "blind": effective_goal(),
 		"step_percent": roundi(blind_growth(round_number) * 100.0),
-		"boss_round": is_stress_round(round_number), "boss_sum": boss_die_sum()}
+		"boss_round": is_stress_round(round_number)}
 
-## Die Augensumme des Boss-Würfels.
-func boss_die_sum() -> int:
-	var total := 0
-	for value in boss_die.faces:
-		total += value
-	return total
-
-## Der Boss-Würfel als reine Werte: je Seite {value, material, doped, rune}, die Seele
-## ("" = noch keine) und die Augensumme.
-func boss_die_state() -> Dictionary:
-	return {"faces": _face_states(boss_die), "soul": boss_die.essence_id, "sum": boss_die_sum(),
-		"stamps": boss_stamps(), "stamp_slots": GOAL_BLOCK - 1}
-
-## Unterschriebene Stempel-Runden dieses Blocks (die Boss-Runde stempelt nicht).
-func boss_stamps() -> int:
-	var first := block_of_round(round_number) * GOAL_BLOCK + 1
-	var count := 0
-	for r in range(first, first + GOAL_BLOCK - 1):
-		if block_log.has(r):
-			count += 1
-	return count
-
-## Die Auslage fertig für die Ansicht: je Karte Stufe, Stempel, Seele, Boni und Malus
+## Die Auslage fertig für die Ansicht: je Karte Stufe, Belohnung, Seele, Boni und Malus
 ## mit Namen und vollem Text (Boni mit dem Faktor des Winkeladvokats), Blind danach samt
 ## Ampel. Die Ansicht rechnet nichts.
 func route_view_state() -> Dictionary:
@@ -2269,9 +2082,8 @@ func route_view_state() -> Dictionary:
 	for i in route_offers.size():
 		var card := route_offers[i]
 		var after := blind_after_offer(i)
-		var stamp: BossStamp = card.get(CARD_STAMP)
 		cards.append({"index": i, "tier": int(card.get(CARD_TIER, DealClause.Tier.ONE)),
-			"stamp": _stamp_view(stamp),
+			"reward": reward_view(card.get(CARD_REWARD)),
 			"soul": _soul_view(String(card.get(CARD_SOUL, ""))),
 			"boss": bool(card.get(CARD_BOSS, false)), "treat": bool(card.get(CARD_TREAT, false)),
 			"bonus": _clause_views(card.get(CARD_BONUS, []), boost),
@@ -2279,13 +2091,17 @@ func route_view_state() -> Dictionary:
 			"blind_after": after, "typical": typical, "margin": margin_of(typical, after)})
 	return {"cards": cards, "boss": is_stress_round(round_number), "round": round_number}
 
-## Der Stempel einer Karte für die Ansicht, samt seinen gültigen Lagen.
-func _stamp_view(stamp: BossStamp) -> Dictionary:
-	if stamp == null:
+## Eine Belohnungs-Karte für die Ansicht: {pack, name, sort (Magazin-Sorte), charges,
+## charges_max, stamp (BossStamp.view), line „3 Zellen · +10 Augen · Rubin · 2 Ladungen“}; {} = keine.
+static func reward_view(card: Pack) -> Dictionary:
+	if card == null:
 		return {}
-	var view := stamp.view()
-	view["placements"] = stamp.placements()
-	return view
+	var line := Pack.charge_text(card)
+	if card.stamp != null:
+		line = "%s · %s" % [card.stamp.summary(), line]
+	return {"pack": card, "name": card.display_name, "sort": Pack.shelf_of(card),
+		"charges": card.charges, "charges_max": card.charges_max,
+		"stamp": card.stamp.view() if card.stamp != null else {}, "line": line}
 
 func _soul_view(soul_id: String) -> Dictionary:
 	var essence := Essence.by_id(soul_id)
@@ -2329,13 +2145,6 @@ func sign_clauses(clause_ids: Array[String]) -> void:
 ## Zähler, die eine Runden-Klausel beim Einzug aufstellt.
 func _apply_instant_clause(clause_id: String) -> void:
 	var boost := deal_bonus_factor()
-	if LUCK_CLAUSES.has(clause_id):
-		var amount := int(LUCK_CLAUSES[clause_id])
-		add_luck(amount * boost if amount > 0 else amount)
-	if TEMP_LUCK_CLAUSES.has(clause_id):
-		var lent := int(TEMP_LUCK_CLAUSES[clause_id]) * boost
-		temp_luck += lent
-		add_luck(lent)
 	match clause_id:
 		DealClause.ADVANCE_PAYMENT:
 			add_money(ADVANCE_PAYMENT_MONEY * boost)
@@ -2362,7 +2171,6 @@ func _apply_instant_clause(clause_id: String) -> void:
 			last_scrapped_part = _destroy_random_part()
 		DealClause.PROJECTOR_FAILURE:
 			dark_charm = owned_charms.pick_random() if not owned_charms.is_empty() else null
-			sync_luck_die()  # ein abgeschalteter Glückspilz dreht am wirkenden Glück
 
 ## Faktor einer Klausel auf den Blind IHRER Runde (1 = keiner) - Wirkung und Vorschau
 ## teilen ihn. Die Eichung ist ein Nachlass: mit dem Winkeladvokat zweimal angewandt.
@@ -2712,25 +2520,9 @@ func harvest_combo(combo_key: String, points: int) -> void:
 		return
 	combo_growth[combo_key] = growth_of(combo_key) + Vector2i(points, 0)
 
-## Los: Glück einer Würfel-Seite, höchstens einmal je Runde. Liefert das gebuchte Glück.
-func claim_lot(die: DieDefinition, face: int, amount: int) -> int:
-	if die == null or amount <= 0:
-		return 0
-	var key := "%d:%d" % [die.get_instance_id(), face]
-	if lot_claimed.has(key):
-		return 0
-	lot_claimed[key] = true
-	add_luck(amount)
-	return amount
-
-## Bucht Ernte und Los eines Zuges. Liefert die Slots, deren Los wirklich gab.
-func book_take_runes(report: MaterialEffects.TakeReport, combo_key: String) -> Array[int]:
+## Bucht die Ernte eines Zuges.
+func book_take_runes(report: MaterialEffects.TakeReport, combo_key: String) -> void:
 	harvest_combo(combo_key, report.harvest)
-	var lucky: Array[int] = []
-	for lot: Dictionary in report.lots:
-		if claim_lot(lot["die"], int(lot["face"]), int(lot["luck"])) > 0:
-			lucky.append(int(lot["slot"]))
-	return lucky
 
 ## Dauerhaftes Wachstum einer Kombination (Basispunkte, Mult).
 func growth_of(combo_key: String) -> Vector2i:
@@ -2906,8 +2698,17 @@ func pool_material_faces() -> int:
 				count += 1
 	return count
 
-## Alle Essenzen im Besitz - Grundlage der Unikat-Sperre im Angebot.
+## Alle Seelen im Besitz - auf Würfeln UND als Seelen-Karte im Magazin; Grundlage der
+## Unikat-Sperre im Angebot.
 func owned_essence_ids() -> Array[String]:
+	var ids := pool_essence_ids()
+	for pack in owned_packs:
+		if pack.targets_die() and not ids.has(pack.essence_id):
+			ids.append(pack.essence_id)
+	return ids
+
+## Die Seelen auf den Würfeln des Vorrats (Essenz-Charms liegen nur mit ihrer Seele im Pool aus).
+func pool_essence_ids() -> Array[String]:
 	var ids: Array[String] = []
 	for die in owned_pool:
 		if die.essence_id != "" and not ids.has(die.essence_id):
@@ -3099,15 +2900,12 @@ func _pay_side_bet(bet: SideBet, factor: float) -> void:
 	bet.awarded_choice = null
 	bet.awarded_packs.clear()
 	bet.awarded_pack = null
-	bet.awarded_die = null
 	match bet.payout_kind:
 		SideBet.Payout.MONEY:
 			# Quotenblatt hebt NUR das Bargeld.
 			add_money(CharmEffects.side_bet_money(bet.reward_money(factor), charm_ids()))
 		SideBet.Payout.ENERGY:
 			add_energy(bet.reward_energy(factor))  # was nicht paßt, verfällt
-		SideBet.Payout.LUCK:
-			add_luck(bet.reward_luck(factor))
 		SideBet.Payout.PART:
 			var part := bet.reward_part()
 			if part != null:
@@ -3115,13 +2913,7 @@ func _pay_side_bet(bet: SideBet, factor: float) -> void:
 		SideBet.Payout.CARD_PACK:
 			bet.awarded_choice = _award_pack(bet.reward_card_pack(factor), null)
 		SideBet.Payout.DICE_PACK:
-			bet.awarded_choice = _award_pack(bet.reward_dice_pack(factor), null)
-		SideBet.Payout.DIE:
-			# Der Weg des Ladenkaufs: ins Ausgabefach, und von dort SOFORT in den Vorrat.
-			var die := bet.reward_die(factor)
-			if die != null:
-				stash_die(die, 0)
-				bet.awarded_die = pending_dice[pending_dice.size() - 1]
+			bet.awarded_choice = _award_pack(bet.reward_soul_pack(factor), null)
 		_:
 			# Genau die Karten, die in der Grube lagen.
 			for pack in bet.reward_cards(factor):
@@ -3130,8 +2922,8 @@ func _pay_side_bet(bet: SideBet, factor: float) -> void:
 				bet.awarded_pack = bet.awarded_packs[0]
 
 
-## Nächste Runde (läuft nur nach einer geschafften): gespielten Blind merken, Glück
-## +1, Blind wachsen lassen und die Deal-Auslage würfeln.
+## Nächste Runde (läuft nur nach einer geschafften): gespielten Blind merken,
+## Blind wachsen lassen und die Deal-Auslage würfeln.
 func advance_round() -> void:
 	while blind_history.size() < round_number - 1:
 		blind_history.append(floor_to_blind(float(BASE_GOAL)))
@@ -3140,11 +2932,7 @@ func advance_round() -> void:
 		round_scores.append(0)
 	round_scores.append(round_points)
 	round_points = 0
-	if temp_luck > 0:
-		add_luck(-temp_luck)
-		temp_luck = 0
 	dark_charm = null
-	add_luck(1)
 	free_flips_used = 0
 	var old_block := block_of_round(round_number)
 	round_number += 1
@@ -3153,6 +2941,8 @@ func advance_round() -> void:
 		block_log.clear()
 	blind_value *= 1.0 + blind_growth(round_number)
 	round_goal = floor_to_blind(blind_value)
+	signed_reward = null
+	signed_soul = ""
 	roll_route_offers()
 
 ## --- Überladung (Overcharge) --------------------------------------------------
@@ -3243,16 +3033,10 @@ const SECRET_POINTER_GRADES := [
 ]
 ## Preis des Neuwurfs EINES Fachs - flach, jedes Mal derselbe (seit 2026-11-26 je Fach).
 const SECRET_REROLL_BASE := 1
-## Aufteilung des Wildcard-Platzes: ein Drittel Essenzwürfel, sonst Sonderbestand.
-const SECRET_WILDCARD_DIE_CHANCE := 0.34
-
-## Preis eines Essenzwürfels je Seltenheit seiner Seele - die Leiter des Ladens
-## (5 ⚡ = eine volle Grundreihe) nach oben verlängert.
-const SECRET_DIE_PRICES := {
-	Essence.Rarity.RARE: 6,
-	Essence.Rarity.EPIC: 9,
-	Essence.Rarity.LEGENDARY: 13,
-}
+## Aufteilung des Wildcard-Platzes: ein Drittel Seelen-Paket „Hinterzimmer“, sonst Sonderbestand.
+const SECRET_WILDCARD_SOUL_CHANCE := 0.34
+## ⚡-Preis des Seelen-Pakets „Hinterzimmer“ (vorläufig).
+const SECRET_SOUL_PACK_ENERGY := 6
 
 ## Schlüssel eines Angebots (Single Source of Truth wie die id-Konstanten).
 const OFFER_KIND := "kind"
@@ -3261,7 +3045,8 @@ const OFFER_PRICE := "price"
 const OFFER_SOLD := "sold"
 const KIND_CHARM := "charm"
 const KIND_ENGRAVING := "engraving"
-const KIND_DIE := "die"
+## Das Seelen-Paket „Hinterzimmer“ (CardPack, secret); gekauft öffnet es sofort.
+const KIND_SOUL_PACK := "soul_pack"
 ## Katalysator-Kassette: die zweite Familie des Sonderbestands, also auch die
 ## zweite Ware des Sonderposten-Platzes.
 const KIND_CATALYST := "catalyst"
@@ -3418,11 +3203,9 @@ func buy_secret_offer(index: int) -> bool:
 		KIND_CHARM:
 			var charm: Charm = offer[OFFER_ITEM]
 			_grant_charm(charm)
-		KIND_DIE:
-			# Ware wie jeder gekaufte Würfel: ab ins Ausgabefach, den Pool-Platz
-			# sucht der Spieler selbst - kein stiller Tausch.
-			var die: DieDefinition = offer[OFFER_ITEM]
-			stash_die(die, 0)
+		KIND_SOUL_PACK:
+			# Öffnet sofort; die Wahl wartet in pending_pack_choices.
+			_open_pack((offer[OFFER_ITEM] as CardPack).duplicate(), false, null)
 		KIND_PART:
 			stash_part(offer[OFFER_ITEM] as ComboPart)
 		_:
@@ -3501,36 +3284,17 @@ func _secret_part_offer() -> Dictionary:
 
 
 
-## Der dritte Platz würfelt nur noch WARE: Essenzwürfel oder Sonderbestand. Der
-## Würfel ist der EINZIGE Weg an eine Schwarzmarkt-Seele - im normalen Handel
+## Der dritte Platz würfelt nur noch WARE: Seelen-Paket „Hinterzimmer“ oder Sonderbestand.
+## Das Paket ist der EINZIGE Weg an eine Schwarzmarkt-Seele - im normalen Handel
 ## liegen sie nie. Kein Charm-Zweig mehr: das Hinterzimmer hat genau EINEN
 ## Karten-Sitz, und der gehört dem legendären Platz - nie zwei Karten, nie null
 ## (nur der Erschöpfungs-Rückfall des legendären Topfes lässt ihn leer).
 func _secret_wildcard_offer() -> Dictionary:
 	if powerbank_price() >= 0 and randf() < secret_powerbank_chance:
 		return _secret_offer(KIND_POWERBANK, null, powerbank_price())
-	if randf() < SECRET_WILDCARD_DIE_CHANCE:
-		var die_offer := _secret_die_offer()
-		if not die_offer.is_empty():
-			return die_offer
+	if randf() < SECRET_WILDCARD_SOUL_CHANCE:
+		return _secret_offer(KIND_SOUL_PACK, CardPack.secret_soul_pack(), SECRET_SOUL_PACK_ENERGY)
 	return _secret_special_offer()
-
-## Essenzwürfel: ein frischer Würfel mit einer Schwarzmarkt-Seele. Unikate, die
-## der Spieler schon besitzt, fallen weg; ist der Topf leer, liefert der Platz
-## {} und der Aufrufer weicht auf Charm/Gravur aus.
-func _secret_die_offer() -> Dictionary:
-	var owned := owned_essence_ids()
-	var pool: Array[Essence] = []
-	for essence in Essence.all():
-		if essence.secret and not (essence.unique and owned.has(essence.id)):
-			pool.append(essence)
-	if pool.is_empty():
-		return {}
-	var essence: Essence = pool.pick_random()
-	var die := DiceOffer.make_die(DiceOffer.TEMPLATES.pick_random(), progress_tier())
-	die.essence_id = essence.id
-	die.display_name = essence.display_name
-	return _secret_offer(KIND_DIE, die, int(SECRET_DIE_PRICES.get(essence.rarity, SECRET_CHARM_PRICE)))
 
 ## Legendärer Charm, den der Spieler weder besitzt noch schon in der Auslage
 ## liegen hat. Ist der Topf leer, rückt eine Spezial-Gravur nach - die sind
@@ -3543,7 +3307,7 @@ func _secret_charm_offer() -> Dictionary:
 			taken.append(listed.id)
 	var pool: Array[Charm] = []
 	# Auch das Hinterzimmer führt keinen Essenz-Charm, dessen Seele fehlt.
-	for charm in Charm.offerable(Charm.all(), owned_essence_ids()):
+	for charm in Charm.offerable(Charm.all(), pool_essence_ids()):
 		if charm.rarity == Charm.RARITY_LEGENDARY and not taken.has(charm.id):
 			pool.append(charm)
 	if pool.is_empty():

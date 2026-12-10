@@ -75,11 +75,6 @@ func _draw() -> void:
 			_ring(0.5, 0.64, 0.36, PI, TAU)
 			_line([Vector2(0.5, 0.64), Vector2(0.7, 0.38)])
 			_line([Vector2(0.14, 0.64), Vector2(0.86, 0.64)])
-		DealClause.TAG_LUCK:
-			for at: Vector2 in [Vector2(0.36, 0.34), Vector2(0.64, 0.34), Vector2(0.36, 0.6),
-					Vector2(0.64, 0.6)]:
-				_dot(at.x, at.y, 0.15)
-			_line([Vector2(0.5, 0.5), Vector2(0.6, 0.9)])
 		DealClause.TAG_WORKSHOP:
 			_box(0.3, 0.14, 0.4, 0.24, true)
 			_line([Vector2(0.5, 0.38), Vector2(0.5, 0.6)])

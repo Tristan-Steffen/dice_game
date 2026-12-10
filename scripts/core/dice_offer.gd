@@ -1,13 +1,9 @@
 class_name DiceOffer
 extends RefCounted
-## Ein Würfel-Angebot im Shop: 1..3 frisch ausgewürfelte Würfel für EINEN
-## Preis. Grundregel: je mehr Würfel ein Bündel hat, desto schwächer sind sie
-## einzeln - Menge gegen Qualität. Anzeige baut der ShopController.
+## Würfel-Vorlagen, der Augen-Rahmen der Fortschrittsstufe und der Zug der SEELEN
+## (Seelen-Karten, Seelen-Pakete). Würfel werden nicht mehr verkauft.
 
-## Vorlagen: count = Bündelgröße; values = erlaubte Augenzahlen je Seite;
-## pasch=true erzeugt gehäufte hohe Seiten. price gilt je WÜRFEL (der Laden
-## verkauft nur noch Einzelwürfel; Seite 41). style_id (≠ "normal") schützt
-## gekaufte Würfel vor Verdrängung im Pool.
+## Vorlagen: values = erlaubte Augenzahlen je Seite; pasch=true erzeugt gehäufte hohe Seiten.
 const TEMPLATES := [
 	{"name": "Kraftwürfel", "style_id": "power", "count": 1, "price": 11, "values": [3, 4, 5, 6]},
 	{"name": "Paschwürfel", "style_id": "pasch", "count": 1, "price": 12, "pasch": true},
@@ -39,14 +35,7 @@ static func max_face_for(tier: int) -> int:
 	return maxi(MAX_TEMPLATE_FACE,
 		int(round(float(MAX_TEMPLATE_FACE) * tier_face_factor(tier) * (1.0 + FACE_JITTER))))
 
-# Material-Chancen; jede belegte Seite schlägt je Würfel auf den Preis auf.
-const FACE_MATERIAL_CHANCE := 0.35
-const SECOND_FACE_CHANCE := 0.35
-const FACE_MATERIAL_SURCHARGE := 3
-
-## Essenz-Rollen: die MEISTEN Angebots-Würfel tragen eine Seele. Damit ist der
-## Würfelkauf kein Stat-Kauf mehr, sondern ein Persönlichkeitskauf - ein
-## seelenloser Würfel ist die Ausnahme, nicht die Regel.
+## Chance von roll_essence ohne guaranteed.
 const ESSENCE_CHANCE := 0.75
 
 ## Gewichte innerhalb der Träger - Handelsgase sind Flaschenware, Phänomene die
@@ -58,88 +47,12 @@ const ESSENCE_RARITY_WEIGHTS := {
 	Essence.Rarity.LEGENDARY: 2,
 }
 
-## Aufpreis je Würfel; ein Legendäres kostet mehr als jeder Würfel selbst.
-const ESSENCE_SURCHARGE := {
-	Essence.Rarity.COMMON: 4,
-	Essence.Rarity.RARE: 8,
-	Essence.Rarity.EPIC: 12,
-	Essence.Rarity.LEGENDARY: 20,
-}
-
-var display_name: String = ""
-var dice: Array[DieDefinition] = []
-var price: int = 0
-
-func size() -> int:
-	return dice.size()
-
-## Würfelt count verschiedene Angebote aus. Gütesiegel erzwingt mindestens
-## eine Material-Seite, und eine davon veredelt.
-## soul = die Seelen-Regel des Ladens ({"chance", "boost"}, GameRun.shop_soul_rule).
-static func roll_offers(count: int, charm_ids: Array[String] = [], owned_essences: Array[String] = [], tier: int = 1,
-		soul: Dictionary = {}) -> Array[DiceOffer]:
-	var offers: Array[DiceOffer] = []
-	for t in pick_templates(count):
-		offers.append(_from_template(t, charm_ids, owned_essences, tier, soul))
-	return offers
-
-## Zieht count verschiedene Vorlagen (auch die Paket-Auslage nutzt das).
-static func pick_templates(count: int) -> Array[Dictionary]:
-	var templates := TEMPLATES.duplicate()
-	templates.shuffle()
-	var picked: Array[Dictionary] = []
-	for i in mini(count, templates.size()):
-		picked.append(templates[i])
-	return picked
-
-## Ein Angebot bündelt immer nur EINEN Würfeltyp: ein Würfel wird ausgewürfelt
-## und count-mal als unabhängige Kopie ins Bündel gelegt.
-static func _from_template(t: Dictionary, charm_ids: Array[String] = [], owned_essences: Array[String] = [], tier: int = 1,
-		soul: Dictionary = {}) -> DiceOffer:
-	var offer := DiceOffer.new()
-	offer.display_name = t["name"]
-	offer.dice = []
-	var base := make_die(t, tier)
-	var surcharge := roll_refinements(base)
-	# Gütesiegel: ging der Würfel leer aus, garantiert eine Material-Seite - und
-	# mindestens eine ist veredelt. Die Veredelung kostet wie das Material, das sie
-	# aufwertet.
-	if CharmEffects.forces_refinement(charm_ids):
-		if base.materials.count("") == base.materials.size():
-			base.set_face_material(randi() % base.materials.size(), DieMaterial.all().pick_random().id)
-			surcharge += FACE_MATERIAL_SURCHARGE
-		if not has_doped_side(base):
-			for f in base.materials.size():
-				if base.dope(f):
-					surcharge += FACE_MATERIAL_SURCHARGE
-					break
-	# Ein Unikat nur im Einzel-Bündel: drei Kopien derselben Legende gäbe es nicht.
-	base.essence_id = roll_essence(owned_essences, int(t["count"]) == 1, false,
-		float(soul.get("chance", ESSENCE_CHANCE)), float(soul.get("boost", 1.0)))
-	surcharge += essence_surcharge(base.essence_id)
-	offer.price = int(t["price"]) + surcharge
-	for i in int(t["count"]):
-		offer.dice.append(base.instantiate())
-	return offer
-
-## Trägt der Würfel schon eine veredelte Seite? (Gütesiegel, hier und im Paket.)
+## Trägt der Würfel schon eine veredelte Seite?
 static func has_doped_side(def: DieDefinition) -> bool:
 	for f in def.levels.size():
 		if def.levels[f] >= DieMaterial.MAX_LEVEL:
 			return true
 	return false
-
-## Würfelt 1-2 Material-Seiten aus; liefert den Aufpreis je Würfel.
-static func roll_refinements(def: DieDefinition) -> int:
-	var surcharge := 0
-	if randf() < FACE_MATERIAL_CHANCE:
-		var face_count := 2 if randf() < SECOND_FACE_CHANCE else 1
-		var face_indices := range(6)
-		face_indices.shuffle()
-		for i in face_count:
-			def.set_face_material(face_indices[i], DieMaterial.all().pick_random().id)
-			surcharge += FACE_MATERIAL_SURCHARGE
-	return surcharge
 
 ## Einzelner Würfel gemäß Vorlage: Seiten aus values, oder bei pasch=true
 ## 3..4 gleiche hohe Seiten plus Rest zufällig.
@@ -209,69 +122,6 @@ static func _essence_weight(essence: Essence, boost: float) -> float:
 	var weight := float(ESSENCE_RARITY_WEIGHTS.get(essence.rarity, 1))
 	return weight * boost if essence.rarity != Essence.Rarity.COMMON else weight
 
-# --- WÜRFEL-PAKETE -----------------------------------------------------------------
-
-## Seelen-Chance eines Paket-Würfels: 15 % + 3 Punkte je Glück, Deckel 75 %.
-const PACK_SOUL_CHANCE := 0.15
-const PACK_SOUL_LUCK_STEP := 0.03
-const PACK_SOUL_CAP := 0.75
-
-static func pack_soul_chance(luck: int) -> float:
-	return minf(PACK_SOUL_CHANCE + PACK_SOUL_LUCK_STEP * float(maxi(luck, 0)), PACK_SOUL_CAP)
-
-## Runen-Chance eines Paket-Würfels: 15 % + 1,5 Punkte je Glück, Deckel 50 %.
-const PACK_RUNE_CHANCE := 0.15
-const PACK_RUNE_LUCK_STEP := 0.015
-const PACK_RUNE_CAP := 0.5
-
-static func pack_rune_chance(luck: int) -> float:
-	return minf(PACK_RUNE_CHANCE + PACK_RUNE_LUCK_STEP * float(maxi(luck, 0)), PACK_RUNE_CAP)
-
-## EINE Option eines Würfel-Pakets. Jede Sorte kann Seele, Material und Rune bringen und
-## GARANTIERT nur ihre eigene: Seele (eine Seltenheit gehoben), zwei Material-Seiten,
-## eine Rune (mit der Runen-Chance eine zweite). luck enthält schon das Glück der Güte.
-## soul = die Seelen-Regel des Ladens (Seelenmarkt 1, Seelenlos 0); owned_essences wächst
-## mit: ein Unikat kommt je Paket einmal.
-static func roll_pack_die(pack_sort: String, tier: int, charm_ids: Array[String],
-		owned_essences: Array[String], soul: Dictionary, luck: int) -> DieDefinition:
-	var die := make_die(TEMPLATES.pick_random(), tier)
-	roll_refinements(die)
-	if pack_sort == DicePack.SORT_MATERIAL:
-		_force_material_faces(die, DicePack.MATERIAL_MIN_FACES)
-	var rune_chance := pack_rune_chance(luck)
-	if pack_sort == DicePack.SORT_RUNE:
-		_add_rune(die)
-		if randf() < rune_chance:
-			_add_rune(die)
-	elif randf() < rune_chance:
-		_add_rune(die)
-	if CharmEffects.forces_refinement(charm_ids):
-		if die.materials.count("") == die.materials.size():
-			die.set_face_material(randi() % die.materials.size(), DieMaterial.all().pick_random().id)
-		if not has_doped_side(die):
-			for f in die.materials.size():
-				if die.dope(f):
-					break
-	var boost := float(soul.get("boost", 1.0))
-	if pack_sort == DicePack.SORT_SOUL:
-		die.essence_id = roll_essence_of_rarity(owned_essences, _lifted_rarity(1, boost))
-	else:
-		die.essence_id = roll_essence(owned_essences, true, false,
-			float(soul.get("chance", pack_soul_chance(luck))), boost)
-	var essence := Essence.by_id(die.essence_id)
-	if essence != null and essence.unique:
-		owned_essences.append(die.essence_id)
-	return die
-
-## Eine Rune auf eine noch runenlose Seite.
-static func _add_rune(die: DieDefinition) -> void:
-	var bare: Array[int] = []
-	for f in die.runes.size():
-		if die.runes[f] == Rune.NONE:
-			bare.append(f)
-	if not bare.is_empty():
-		die.set_rune(bare.pick_random(), Rune.all().pick_random().id)
-
 ## Die Seltenheit einer gehobenen Seele: gewürfelt wie im Laden (boost hebt alles über
 ## gewöhnlich), dann um lift Stufen höher.
 static func _lifted_rarity(lift: int = 1, boost: float = 1.0) -> int:
@@ -291,52 +141,16 @@ static func _rarity_weight(rarity: int, boost: float) -> float:
 	var weight := float(ESSENCE_RARITY_WEIGHTS[rarity])
 	return weight * boost if rarity != int(Essence.Rarity.COMMON) else weight
 
-## Mindestens count Seiten tragen ein Material.
-static func _force_material_faces(die: DieDefinition, count: int) -> void:
-	var bare: Array[int] = []
-	for f in die.materials.size():
-		if die.materials[f] == "":
-			bare.append(f)
-	bare.shuffle()
-	var have := die.materials.size() - bare.size()
-	while have < count and not bare.is_empty():
-		die.set_face_material(bare.pop_back(), DieMaterial.all().pick_random().id)
-		have += 1
-
-## Wett-Gewinn: ab diesem Gewinnwert (in $) trägt der Würfel diese Seltenheit.
+## Wett-Gewinn: ab diesem Gewinnwert (in $) trägt die Seelen-Karte diese Seltenheit.
 const BET_SOUL_STEPS := [[32, Essence.Rarity.LEGENDARY], [20, Essence.Rarity.EPIC],
 	[12, Essence.Rarity.RARE]]
 
-## Seltenheit der Seele eines Wett-Würfels zum Gewinnwert (-1 = höchstens gewöhnlich).
+## Seltenheit der Seelen-Karte einer Wette zum Gewinnwert (-1 = gewöhnlich).
 static func bet_soul_rarity(value: int) -> int:
 	for step: Array in BET_SOUL_STEPS:
 		if value >= int(step[0]):
 			return int(step[1])
 	return -1
-
-## EIN Laden-Würfel als Wett-Gewinn: die Seele hängt am Wert. Darunter wie ein
-## Laden-Wurf, aber höchstens gewöhnlich.
-static func roll_bet_die(value: int, charm_ids: Array[String] = [],
-		owned_essences: Array[String] = [], tier: int = 1) -> DieDefinition:
-	var templates := pick_templates(1)
-	if templates.is_empty():
-		return null
-	var die := make_die(templates[0], tier)
-	roll_refinements(die)
-	if CharmEffects.forces_refinement(charm_ids):
-		if die.materials.count("") == die.materials.size():
-			die.set_face_material(randi() % die.materials.size(), DieMaterial.all().pick_random().id)
-		if not has_doped_side(die):
-			for f in die.materials.size():
-				if die.dope(f):
-					break
-	var rarity := bet_soul_rarity(value)
-	if rarity < 0:
-		die.essence_id = roll_essence_of_rarity(owned_essences, Essence.Rarity.COMMON) \
-			if randf() < ESSENCE_CHANCE else ""
-	else:
-		die.essence_id = roll_essence_of_rarity(owned_essences, rarity)
-	return die
 
 ## Eine handelbare Seele GENAU dieser Seltenheit; ist der Topf leer (Unikate im
 ## Besitz), eine Seltenheit tiefer.
@@ -353,7 +167,90 @@ static func roll_essence_of_rarity(owned_essences: Array[String], rarity: int) -
 			return pool.pick_random().id
 	return ""
 
-## Preisaufschlag einer Essenz je Würfel (0 ohne Essenz).
-static func essence_surcharge(essence_id: String) -> int:
-	var essence := Essence.by_id(essence_id)
-	return int(ESSENCE_SURCHARGE.get(essence.rarity, 0)) if essence != null else 0
+# --- SEELEN-PAKETE ---------------------------------------------------------------------
+
+## Edel hebt jede Karte mit dieser Chance um eine Seltenheit.
+const SOUL_FINE_LIFT_CHANCE := 0.5
+
+## Die Seltenheiten der Optionen eines Seelen-Pakets: Standard nach ESSENCE_RARITY_WEIGHTS,
+## Edel hebt je Karte mit 50 % um eine Stufe, Royal garantiert eine ab episch, das
+## Hinterzimmer würfelt ab selten; lift (Seelenmarkt) hebt danach jede Karte.
+static func soul_pack_rarities(card_pack: CardPack, lift: int = 0,
+		rng: RandomNumberGenerator = null) -> Array[int]:
+	var out: Array[int] = []
+	var floor_rarity := int(Essence.Rarity.RARE) if card_pack.secret else int(Essence.Rarity.COMMON)
+	for i in CardPack.OPTIONS:
+		var rarity := _roll_rarity(floor_rarity, rng)
+		if not card_pack.secret and card_pack.quality == CardPack.QUALITY_FINE \
+				and _unit(rng) < SOUL_FINE_LIFT_CHANCE:
+			rarity += 1
+		out.append(rarity)
+	if not card_pack.secret and card_pack.quality == CardPack.QUALITY_ROYAL \
+			and out.max() < int(Essence.Rarity.EPIC):
+		out[mini(int(_unit(rng) * out.size()), out.size() - 1)] = _roll_rarity(int(Essence.Rarity.EPIC), rng)
+	for i in out.size():
+		out[i] = mini(out[i] + maxi(lift, 0), int(Essence.Rarity.LEGENDARY))
+	return out
+
+## Die drei Seelen-Karten eines Seelen-Pakets: ohne Dublette, kein Unikat aus owned und
+## keines zweimal. owned = GameRun.owned_essence_ids (Würfel UND Karten).
+static func roll_soul_cards(card_pack: CardPack, owned: Array[String], lift: int = 0,
+		rng: RandomNumberGenerator = null) -> Array[Pack]:
+	var out: Array[Pack] = []
+	if card_pack == null:
+		return out
+	var taken: Array[String] = owned.duplicate()
+	var chosen: Array[String] = []
+	var floor_rarity := int(Essence.Rarity.RARE) if card_pack.secret else int(Essence.Rarity.COMMON)
+	for rarity in soul_pack_rarities(card_pack, lift, rng):
+		var soul := _soul_for(rarity, floor_rarity, card_pack.secret, taken, chosen, rng)
+		if soul == "":
+			continue
+		chosen.append(soul)
+		if Essence.by_id(soul).unique:
+			taken.append(soul)
+		out.append(Pack.essence_card(soul))
+	return out
+
+## Eine Seelen-Karte genau dieser Seltenheit (Wett-Gewinn); null = Topf leer.
+static func soul_card_of_rarity(owned: Array[String], rarity: int) -> Pack:
+	var soul := roll_essence_of_rarity(owned, rarity)
+	return Pack.essence_card(soul) if soul != "" else null
+
+## Eine Seele dieser Seltenheit; leer weicht sie nach unten bis floor, dann nach oben aus.
+static func _soul_for(rarity: int, floor_rarity: int, secret: bool, taken: Array[String],
+		chosen: Array[String], rng: RandomNumberGenerator) -> String:
+	var order: Array[int] = []
+	for r in range(rarity, floor_rarity - 1, -1):
+		order.append(r)
+	for r in range(rarity + 1, int(Essence.Rarity.LEGENDARY) + 1):
+		order.append(r)
+	for r in order:
+		var pool: Array[Essence] = []
+		for essence in (Essence.all() if secret else Essence.tradeable()):
+			if int(essence.rarity) != r or chosen.has(essence.id):
+				continue
+			if essence.unique and taken.has(essence.id):
+				continue
+			pool.append(essence)
+		if not pool.is_empty():
+			return pool[mini(int(_unit(rng) * pool.size()), pool.size() - 1)].id
+	return ""
+
+## Eine Seltenheit nach ESSENCE_RARITY_WEIGHTS, ab floor_rarity.
+static func _roll_rarity(floor_rarity: int, rng: RandomNumberGenerator) -> int:
+	var total := 0.0
+	for key in ESSENCE_RARITY_WEIGHTS:
+		if int(key) >= floor_rarity:
+			total += float(ESSENCE_RARITY_WEIGHTS[key])
+	var pick := _unit(rng) * total
+	for key in ESSENCE_RARITY_WEIGHTS:
+		if int(key) < floor_rarity:
+			continue
+		pick -= float(ESSENCE_RARITY_WEIGHTS[key])
+		if pick < 0.0:
+			return int(key)
+	return int(Essence.Rarity.LEGENDARY)
+
+static func _unit(rng: RandomNumberGenerator) -> float:
+	return rng.randf() if rng != null else randf()

@@ -30,8 +30,8 @@ func _rune_ctx(slot: int, rune_ids: Array) -> Dictionary:
 
 # --- Datensatz ---------------------------------------------------------------------
 
-func test_all_four_runes_are_registered_and_filled():
-	assert_eq(Rune.all().size(), 4)
+func test_all_three_runes_are_registered_and_filled():
+	assert_eq(Rune.all().size(), 3)
 	var seen := {}
 	for rune in Rune.all():
 		assert_false(seen.has(rune.id), "doppelte id: %s" % rune.id)
@@ -97,12 +97,12 @@ func test_only_vacuum_carries_a_second_rune():
 	vacuum.essence_id = Essence.VACUUM
 	assert_eq(vacuum.rune_slots(), 2)
 	assert_true(vacuum.set_rune(0, Rune.ECHO, 0))
-	assert_true(vacuum.set_rune(0, Rune.LOT, 1))
-	assert_eq(vacuum.runes_on(0), _ids([Rune.ECHO, Rune.LOT]))
+	assert_true(vacuum.set_rune(0, Rune.SHIELD, 1))
+	assert_eq(vacuum.runes_on(0), _ids([Rune.ECHO, Rune.SHIELD]))
 
 func test_vacuum_cracks_are_black_whatever_the_rune():
-	assert_ne(RuneEffects.glyph_color(Rune.LOT, ""), Color(0.02, 0.02, 0.04))
-	assert_eq(RuneEffects.glyph_color(Rune.LOT, Essence.VACUUM), Color(0.02, 0.02, 0.04),
+	assert_ne(RuneEffects.glyph_color(Rune.SHIELD, ""), Color(0.02, 0.02, 0.04))
+	assert_eq(RuneEffects.glyph_color(Rune.SHIELD, Essence.VACUUM), Color(0.02, 0.02, 0.04),
 		"das Vakuum saugt das Kernlicht nach innen")
 
 func test_vacuum_is_an_essence_without_its_own_effect():
@@ -217,28 +217,10 @@ func test_harvest_grows_the_taken_combination():
 	assert_eq(run.growth_of(DiceScoring.TWO_KIND), Vector2i(4, 0))
 	assert_eq(run.growth_of(DiceScoring.THREE_KIND), Vector2i.ZERO, "nur die genommene")
 
-# --- Los: +1 Glück, einmal je Runde ---------------------------------------------------
-
-func test_the_lot_gives_luck_once_per_round_per_face():
-	var run := GameRun.new_run()
-	var def := DieDefinition.new()
-	def.set_rune(0, Rune.LOT)
-	var defs: Array[DieDefinition] = [def]
-	var report := MaterialEffects.apply_take_effects(defs, _p([0]), _m([""]), _p([0]))
-	var luck := run.luck
-	assert_eq(run.book_take_runes(report, DiceScoring.TWO_KIND), _p([0]))
-	assert_eq(run.luck, luck + 1)
-	assert_eq(run.book_take_runes(report, DiceScoring.TWO_KIND), _p([]), "dieselbe Runde: nichts")
-	assert_eq(run.luck, luck + 1)
-	run.apply_round_start_charms()
-	run.book_take_runes(report, DiceScoring.TWO_KIND)
-	assert_eq(run.luck, luck + 2, "neue Runde, neues Los")
-
 func test_a_take_without_runes_books_nothing():
 	var defs: Array[DieDefinition] = [DieDefinition.new()]
 	var report := MaterialEffects.apply_take_effects(defs, _p([0]), _m([""]), _p([0]))
 	assert_eq(report.harvest, 0)
-	assert_true(report.lots.is_empty())
 
 # --- Rune: die Würfel-Kategorie ------------------------------------------------
 

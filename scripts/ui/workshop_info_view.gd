@@ -59,6 +59,10 @@ var _shown := {"title": "", "sub": "", "sub_tint": Color.WHITE, "body": "", "act
 ## den Platz der Wirkung.
 var _die: DieDefinition = null
 var _die_face := -1
+## Der VERGLEICH einer Seelen-Karte: der alte Stand (null = keiner) und die rote Zeile darunter.
+var _compare_old: DieDefinition = null
+var _compare_note := ""
+var _note: Label
 var _band: DieInfoBand
 ## Die SEITEN-AUSKUNFT: steht eine Seite (face >= 0), trägt sie den ganzen Schirm.
 var _card: FaceCardView
@@ -97,6 +101,22 @@ func set_info(title: String, sub: String, sub_tint: Color, body: String,
 func set_die(def: DieDefinition, face := -1) -> void:
 	_die = def
 	_die_face = face
+	_compare_old = null
+	_compare_note = ""
+	_apply_die()
+
+## Der VERGLEICH: links die Würfel-Karte beider Stände, darunter rot, welche Seele weicht.
+func set_compare(old_def: DieDefinition, new_def: DieDefinition, note := "") -> void:
+	_die = new_def
+	_die_face = -1
+	_compare_old = old_def
+	_compare_note = note
+	_apply_die()
+
+func compare_note() -> String:
+	return _note.text if _note != null and is_instance_valid(_note) and _note.visible else ""
+
+func _apply_die() -> void:
 	if _band == null or not is_instance_valid(_band):
 		return
 	_band.show_info(_die, _die_face)
@@ -118,7 +138,13 @@ func _sync_card() -> void:
 	_card.visible = face_shown
 	_card.show_face(_die if face_shown else null, _die_face)
 	_die_card.visible = die_shown
-	_die_card.show_die(_die if die_shown else null)
+	if die_shown and _compare_old != null:
+		_die_card.show_compare(_compare_old, _die)
+	else:
+		_die_card.show_die(_die if die_shown else null)
+	if _note != null and is_instance_valid(_note):
+		_note.text = _compare_note
+		_note.visible = die_shown and _compare_note != ""
 	for label: Label in labels():
 		label.visible = not (face_shown or die_shown) and (label != _body or not _band.visible)
 	if face_shown or die_shown:
@@ -210,6 +236,7 @@ func _rebuild() -> void:
 	_band = null
 	_card = null
 	_die_card = null
+	_note = null
 	if size.x <= 0.0 or size.y <= 0.0:
 		return
 	var head := head_rect()
@@ -238,7 +265,10 @@ func _rebuild() -> void:
 	add_child(_die_card)
 	_die_card.position = inner.position
 	_die_card.size = inner.size
-	set_die(_die, _die_face)
+	_note = _line("Ersetzt", action_rect(), CasinoStyle.RED, false)
+	_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_note.visible = false
+	_apply_die()
 	_paint()
 
 ## Eine Zeile des Schirms - Umbruch und clip_text VOR dem Maß, sonst klemmt die

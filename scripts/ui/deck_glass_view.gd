@@ -2,12 +2,10 @@ class_name DeckGlassView
 extends Control
 ## Die GLAS-ANSICHT: das Netz-Raster des ganzen Vorrats, wie es auf dem
 ## geschlossenen Gruben-Glas liegt. Sie ist ein DAUER-MODUS des Vorrats, den der
-## RASTER-UMSCHALTER am Grubenrand umlegt - und derselbe Weg, den der Tipp auf einen
-## Neuzugang im Ausgabefach fährt: der Vorrat versinkt darunter, das Glas fährt zu.
+## Doppelklick aufs Pool-Feld umlegt: der Vorrat versinkt darunter, das Glas fährt zu.
 ## Sitz i = Zelle i: das Raster liest in POOL-SPALTEN, also steht jede Kachel dort,
 ## wo ihr Würfel schwebt - die räumliche Entsprechung ist der Sinn.
-## Bedienung wie am Pool-Tray: TIPPEN wählt (Tausch-Ziel, solange ein Neuzugang
-## wartet, sonst das Werkstatt-Ziel), ZIEHEN legt um.
+## Bedienung wie am Pool-Tray: TIPPEN wählt einen Würfel, ZIEHEN legt um.
 ## Das Fenster malt nur - gebucht wird draußen (scene_root -> GameRun).
 
 ## Eine Kachel wurde getippt: dieser POOL-Platz ist gewählt.

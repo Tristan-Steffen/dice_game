@@ -113,3 +113,25 @@ func test_die_backung_haengt_an_ladungen_und_stempel() -> void:
 	assert_eq(oven.size, StampNetOven.size_px(), "dasselbe Maß wie die alte Backung")
 	assert_eq(oven.find_children("Stanzung*", "ColorRect", true, false).size(), 6,
 		"die Lochkarte stanzt je Wert (+1, +2, +3)")
+
+## Die SEELEN-KARTE: keine Zellen, mittig die Element-Kachel, eine Ladung.
+func test_eine_seelen_karte_zeigt_ihre_kachel() -> void:
+	var pack := Pack.essence_card(Essence.ARGON)
+	var face := StampShapeView.face_of(pack)
+	assert_eq(StampShapeView.soul_id(face), Essence.ARGON)
+	assert_true((face["cells"] as Array).is_empty())
+	assert_eq(int(face["charges_max"]), 1, "eine Ladung")
+	assert_true(StampShapeView.has_content(face))
+	assert_false(StampShapeView.has_content(StampShapeView.blank_face()))
+	var tile := StampShapeView.soul_rect(_area())
+	assert_true(StampShapeView.field_rect(_area()).encloses(tile), "die Kachel im Feld")
+	assert_almost_eq(tile.get_center(), StampShapeView.field_rect(_area()).get_center(), Vector2.ONE * 0.01)
+	var built := StampShapeView.build(face, CELL, Color.WHITE)
+	add_child_autofree(built)
+	var kachel := built.find_child("SoulTile", true, false)
+	assert_not_null(kachel)
+	assert_eq((kachel.find_child("Kuerzel", true, false) as Label).text,
+		Essence.symbol_of(Essence.ARGON))
+	assert_ne(StampNetOven.face_signature(face, Color.WHITE),
+		StampNetOven.face_signature(StampShapeView.soul_face(Essence.OZONE), Color.WHITE),
+		"jede Seele backt ihre eigene Fläche")

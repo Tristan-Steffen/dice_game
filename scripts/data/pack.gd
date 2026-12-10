@@ -1,15 +1,13 @@
 class_name Pack
 extends Resource
 ## Eine einzelne Data-Card - im Spiel "Karte", im Code Pack (das PAKET des Ladens
-## ist CardPack). Würfel sind nie Karten: sie liegen offen im Laden und fahren
-## gekauft ins Ausgabefach. ids sind Konstanten, damit Tippfehler Compilerfehler sind.
+## ist CardPack). Würfel sind nie Karten; eine SEELEN-Karte gibt einem Würfel seine
+## Seele. ids sind Konstanten, damit Tippfehler Compilerfehler sind.
 ##
 ## Jede Karte trägt einen STEMPEL (BossStamp) mit LADUNGEN, bei der Erzeugung gewürfelt;
 ## gelegt wird er an der Prägebank (GameRun.press_cards).
 
-## Paketsorten - alle drei bilden auf Engraving-Kategorien ab (siehe
-## engraving_category). Würfel werden NIE versiegelt: sie gehen als Ware direkt
-## ins Ausgabefach (GameRun.stash_die), egal ob gekauft, gewonnen oder gewährt.
+## Paketsorten - alle drei bilden auf Engraving-Kategorien ab (siehe engraving_category).
 const TYPE_NUMBER := "number"
 const TYPE_MATERIAL := "material"
 ## Runen-Paket.
@@ -85,6 +83,76 @@ const TYPE_NAMES := {
 ## LADUNGEN: übrig und ursprünglich. Genau kostet eine, blind alle; bei 0 brennt sie aus.
 @export var charges: int = 1
 @export var charges_max: int = 1
+## SEELEN-KARTE: die Seele, die sie einem Würfel gibt ("" = keine Seelen-Karte).
+@export var essence_id: String = ""
+## Sonderbestand nach Inhalt (Deal-Karten mit Veredelung, Faktor, Pfeil oder Operator).
+@export var special: bool = false
+
+## Preis einer Seelen-Karte je Seltenheit der Seele.
+const ESSENCE_CARD_PRICES := {
+	Essence.Rarity.COMMON: 8,
+	Essence.Rarity.RARE: 14,
+	Essence.Rarity.EPIC: 22,
+	Essence.Rarity.LEGENDARY: 34,
+}
+
+## Die SEELEN-KARTE einer Seele: Sonderbestand, kein Stempel, eine Ladung, nur genau (null = unbekannte id).
+static func essence_card(soul_id: String) -> Pack:
+	var essence := Essence.by_id(soul_id)
+	if essence == null:
+		return null
+	var pack := _make(TYPE_NUMBER, 1, int(ESSENCE_CARD_PRICES.get(essence.rarity, 8)),
+		"%s." % essence.description.trim_suffix("."))
+	pack.display_name = essence.display_name
+	pack.essence_id = essence.id
+	_set_stamp(pack, null, 1)
+	return pack
+
+## Eine Seelen-Karte? Ihr Ziel ist ein ganzer Würfel, keine Seite.
+func targets_die() -> bool:
+	return essence_id != ""
+
+## Seltenheit der Seele einer Seelen-Karte (-1 = keine).
+func essence_rarity() -> int:
+	var essence := Essence.by_id(essence_id)
+	return int(essence.rarity) if essence != null else -1
+
+## Die DEAL-KARTE: Stempel und Ladungen; die Sorte folgt den Zellen (Sonder > Rune >
+## Material > Zahl), die Stufe des Deals gibt die Größe (Standard/Groß/Kolossal).
+static func deal_card(card_stamp: BossStamp, amount: int, pack_tier := TIER_NORMAL) -> Pack:
+	var kind := deal_sort_of(card_stamp)
+	var pack := _make(TYPE_NUMBER if kind == SHELF_SPECIAL else pack_type_for_category(kind), 1, 0,
+		"Lohn eines Deals.")
+	pack.special = kind == SHELF_SPECIAL
+	pack.display_name = SHELF_NAME_DEAL_SPECIAL if pack.special else String(TYPE_NAMES[pack.type])
+	pack.tier = clampi(pack_tier, TIER_NORMAL, TIER_KOLOSSAL)
+	var adjective := tier_adjective(pack.tier)
+	if adjective != "":
+		pack.display_name = "%s %s" % [adjective, pack.display_name]
+	_set_stamp(pack, card_stamp, amount)
+	return pack
+
+## Name einer Deal-Karte des Sonderbestands.
+const SHELF_NAME_DEAL_SPECIAL := "Sonder-Karte"
+
+## Die Magazin-Sorte eines Stempels nach seinen Zellen.
+static func deal_sort_of(card_stamp: BossStamp) -> String:
+	var has_rune := false
+	var has_material := false
+	if card_stamp != null:
+		for entry in card_stamp.cells:
+			match StampNet.kind_of(entry["cell"]):
+				StampNet.KIND_DOPE, StampNet.KIND_FACTOR, StampNet.KIND_POINTER, StampNet.KIND_OPERATOR:
+					return SHELF_SPECIAL
+				StampNet.KIND_RUNE:
+					has_rune = true
+				StampNet.KIND_MATERIAL:
+					has_material = true
+	if has_rune:
+		return Engraving.CATEGORY_DICE
+	if has_material:
+		return Engraving.CATEGORY_MATERIAL
+	return Engraving.CATEGORY_NUMBER
 
 ## Ladungen 1..3 je Zellzahl (Gewichte): Budget Zellen × Ladungen, ein Punkt trägt eher drei.
 const CHARGE_WEIGHTS := {
@@ -130,7 +198,12 @@ static func stamp_line(pack: Pack) -> String:
 	if pack == null:
 		return ""
 	var parts: Array[String] = []
-	if pack.stamp != null:
+	if pack.targets_die():
+		parts.append("Seele")
+		var essence := Essence.by_id(pack.essence_id)
+		if essence != null:
+			parts.append(Essence.rarity_name(essence.rarity))
+	elif pack.stamp != null:
 		parts.append(String(BossStamp.SHAPE_NAMES.get(pack.stamp.shape_id, "")))
 		parts.append(pack.stamp.summary())
 		for entry in pack.stamp.cells:
@@ -208,7 +281,7 @@ static func tier_price_factor(pack_tier: int) -> float:
 ## sind größenlos.
 static func tierable(pack: Pack) -> bool:
 	return pack != null and pack.fixed_engraving == null and pack.catalyst_id == "" \
-		and pack.operator_id == ""
+		and pack.operator_id == "" and pack.essence_id == "" and not pack.special
 
 ## Setzt einem Gravur-Paket seine Größe auf: Name, Preis UND Stempel wachsen mit.
 static func tiered(pack: Pack, pack_tier: int, rng: RandomNumberGenerator = null) -> Pack:
@@ -486,7 +559,7 @@ const SHELF_ORDER := [Engraving.CATEGORY_NUMBER, Engraving.CATEGORY_MATERIAL,
 static func pack_belongs(pack: Pack, shelf: String) -> bool:
 	if pack == null:
 		return false
-	if pack.is_catalyst() or pack.is_operator():
+	if pack.is_catalyst() or pack.is_operator() or pack.targets_die() or pack.special:
 		return shelf == SHELF_SPECIAL
 	var fixed := pack.fixed_engraving
 	if fixed != null and Engraving.is_special_id(fixed.id):

@@ -944,14 +944,6 @@ func test_shop_price_hooks():
 	assert_eq(CharmEffects.die_price(20, _ids([Charm.BULK_DISCOUNT])), 14, "-30 %")
 	assert_almost_eq(CharmEffects.pack_refund_chance(_ids([Charm.FINE_PRINT])), 0.2, 0.001)
 
-func test_seal_of_quality_forces_refinements():
-	for offer in DiceOffer.roll_offers(DiceOffer.TEMPLATES.size(), _ids([Charm.SEAL_OF_QUALITY])):
-		for die in offer.dice:
-			assert_lt(die.materials.count(""), die.materials.size(),
-				"%s trägt mindestens eine Material-Seite" % offer.display_name)
-			assert_true(DiceOffer.has_doped_side(die),
-				"%s trägt mindestens eine VEREDELTE Seite" % offer.display_name)
-
 # --- GameRun: Totems, Stammgast, Rundenbeginn ---------------------------------------------
 
 func test_parrot_totem_copies_left_neighbor():

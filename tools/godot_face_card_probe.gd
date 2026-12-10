@@ -20,7 +20,7 @@ func _initialize() -> void:
 	root.add_child(back)
 	var cases := [
 		[560, DieMaterial.AMBER, 2, [Rune.HARVEST]],
-		[7, DieMaterial.RUBY, 1, [Rune.LOT]],
+		[7, DieMaterial.RUBY, 1, [Rune.ECHO]],
 		[3, "", 0, []],
 		[7, DieMaterial.GLASS, 2, [Rune.SHIELD, Rune.ECHO]],
 		[12, DieMaterial.COPPER, 1, [Rune.SHIELD, Rune.ECHO, Rune.HARVEST]],

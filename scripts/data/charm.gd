@@ -93,7 +93,6 @@ const STAMP_MACHINE := "stamp_machine"
 const FINE_PRINT := "fine_print"
 const ALBUM := "album"
 const RESHUFFLE := "reshuffle"
-const LUCKY_MUSHROOM := "lucky_mushroom"
 # Pool & Trays
 const RECYCLING := "recycling"
 const SEDIMENT := "sediment"
@@ -221,9 +220,15 @@ static func essence_requirement(charm_id: String) -> String:
 ## Die Charms, die dem Spieler überhaupt angeboten werden dürfen: alles ohne
 ## Essenz-Bedingung plus die, deren Seele er besitzt. EINE Quelle für Auslage
 ## und Schwarzmarkt.
+## Charms ohne Ziel seit dem festen Vorrat (Würfel liegen nicht mehr im Laden): bleiben im
+## Katalog, liegen aber nirgends aus - offene Spieler-Entscheidung.
+const NOT_OFFERED: Array[String] = [SEAL_OF_QUALITY, BULK_DISCOUNT, CON_ARTIST_CUFF]
+
 static func offerable(pool: Array[Charm], owned_essence_ids: Array[String]) -> Array[Charm]:
 	var out: Array[Charm] = []
 	for charm in pool:
+		if NOT_OFFERED.has(charm.id):
+			continue
 		var needed := essence_requirement(charm.id)
 		if needed != "" and not owned_essence_ids.has(needed):
 			continue
@@ -327,7 +332,6 @@ const RARITIES := {
 	FINE_PRINT: RARITY_UNCOMMON,
 	ALBUM: RARITY_COMMON,
 	RESHUFFLE: RARITY_UNCOMMON,
-	LUCKY_MUSHROOM: RARITY_RARE,
 	# Pool & Trays
 	RECYCLING: RARITY_UNCOMMON,
 	SEDIMENT: RARITY_UNCOMMON,
@@ -756,9 +760,6 @@ static func album() -> Charm:
 static func reshuffle() -> Charm:
 	return _make(RESHUFFLE, "Neu gemischt", "Einmal je Runde: Neu mischen gratis.")
 
-static func lucky_mushroom() -> Charm:
-	return _make(LUCKY_MUSHROOM, "Glückspilz", "Glück +5.")
-
 # --- Pool & Trays ---
 
 static func recycling() -> Charm:
@@ -1011,7 +1012,7 @@ static func all() -> Array[Charm]:
 		blood_diamond(), bone_glue(), bone_marrow(), glassblower_lung(), mercury_vapor(),
 		display_case(), jewelry_box(), rectifier(),
 		bargain_hunter(), stamp_machine(), fine_print(),
-		album(), reshuffle(), lucky_mushroom(),
+		album(), reshuffle(),
 		recycling(), sediment(),
 		seal_of_quality(), bulk_discount(),
 		ad_drum(), shyster(),

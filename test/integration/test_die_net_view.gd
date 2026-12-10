@@ -199,7 +199,7 @@ func _cracks(net: Control) -> Array:
 func test_gebrochene_seiten_zeigen_ihre_risslinien() -> void:
 	var def := _def_with_materials()
 	def.set_rune(0, Rune.ECHO)
-	def.set_rune(4, Rune.LOT)
+	def.set_rune(4, Rune.SHIELD)
 	var net := DieNetView.build(def, -1, 40.0)
 	add_child_autofree(net)
 	assert_eq(_cracks(net).size(), 2, "je gebrochener Seite ein Linienzug")
@@ -223,12 +223,12 @@ func test_der_riss_traegt_die_runefarbe_und_sitzt_in_seiner_zelle() -> void:
 func test_vakuum_bricht_schwarz() -> void:
 	var def := _def_with_materials()
 	def.essence_id = Essence.VACUUM
-	def.set_rune(0, Rune.LOT)
+	def.set_rune(0, Rune.SHIELD)
 	var net := DieNetView.build(def, -1, 40.0)
 	add_child_autofree(net)
 	var crack: DieNetView.RuneGlyph = _cracks(net)[0]
-	assert_ne(crack.tint, Rune.tint_for(Rune.LOT), "nicht die Runefarbe")
-	assert_eq(crack.tint, RuneEffects.glyph_color(Rune.LOT, Essence.VACUUM))
+	assert_ne(crack.tint, Rune.tint_for(Rune.SHIELD), "nicht die Runefarbe")
+	assert_eq(crack.tint, RuneEffects.glyph_color(Rune.SHIELD, Essence.VACUUM))
 
 func test_der_vakuum_doppelriss_zeigt_zwei_linienzuege() -> void:
 	var def := _def_with_materials()
