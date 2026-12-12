@@ -1,8 +1,7 @@
 class_name RouteChoiceView
 extends Control
-## Die Deal-Wahl IN DER GRUBE: drei Deals liegen auf dem Grubenboden (Standard, Risiko,
-## Knebel), jeder mit der KARTE, die er nach der Runde zahlt (echte Kartenfläche), darunter
-## seine Boni (grün) und sein Malus (rot). Ein Klick WÄHLT (Gold-Saum), die gewählte Karte
+## Die Wahl der BOSS-RUNDE IN DER GRUBE: drei Boss-Konditionen liegen auf dem Grubenboden,
+## jede mit ihrer Seele und ihrem Malus (rot). Ein Klick WÄHLT (Gold-Saum), die gewählte Karte
 ## trägt am Fuß „Unterschreiben“. Gespeist aus GameRun.route_view_state(); gerechnet wird nichts.
 
 ## Der gewählte Platz der Auslage (Index in GameRun.route_offers).
@@ -76,44 +75,6 @@ func stress_round() -> bool:
 func cards() -> Array[Control]:
 	return _cards
 
-## Die Stempel-Zelle einer Belohnungs-Karte unter einem Punkt in Display-Pixeln ({} = keine).
-func stamp_entry_at(pixel: Vector2) -> Dictionary:
-	if not visible:
-		return {}
-	var offers: Array = state.get("cards", [])
-	for i in mini(_cards.size(), offers.size()):
-		var face_node := _cards[i].find_child("StampFace", true, false) as Control
-		if face_node == null or not face_node.get_global_rect().has_point(pixel):
-			continue
-		var face := reward_face(offers[i])
-		var local := pixel - face_node.get_global_rect().position
-		var at := StampShapeView.cell_at(face, Rect2(Vector2.ZERO, face_node.size), local)
-		return StampShapeView.entry(face, at) if at >= 0 else {}
-	return {}
-
-## Die Kartenfläche der Belohnung einer Deal-Karte (leer bei Boss-Karten).
-static func reward_face(card: Dictionary) -> Dictionary:
-	var reward: Dictionary = card.get("reward", {})
-	if reward.is_empty():
-		return StampShapeView.blank_face()
-	var pack: Variant = reward.get("pack")
-	if pack is Pack:
-		return StampShapeView.face_of(pack as Pack)
-	var cells: Array = []
-	for entry: Dictionary in (reward.get("stamp", {}) as Dictionary).get("cells", []):
-		var cell := {"kind": entry.get("kind", StampNet.KIND_VALUE), "value": entry.get("value", 0)}
-		for key: String in ["material", "rune"]:
-			if String(entry.get(key, "")) != "":
-				cell["id"] = entry[key]
-		cells.append({"at": entry["at"], "cell": cell})
-	return {"cells": cells, "charges": int(reward.get("charges", 1)),
-		"charges_max": int(reward.get("charges_max", 1))}
-
-## Die Farbe der Belohnungs-Karte: die ihrer Sorte.
-static func reward_tint(card: Dictionary) -> Color:
-	var pack: Variant = (card.get("reward", {}) as Dictionary).get("pack")
-	return PackDrawerView.pack_tint(pack as Pack) if pack is Pack else PackDrawerView.GOLD
-
 ## Maßeinheit aus BEIDEN Achsen: die Grube ist breit und flach.
 func _unit() -> float:
 	return minf(size.x / 100.0, size.y / 46.0)
@@ -177,26 +138,10 @@ const FOOT_WORD := "Blind"
 const SOUL_TILE_UNITS := 8.0
 const SOUL_NAME_UNITS := 2.6
 const SOUL_RARITY_UNITS := 2.0
-## Die Kartenfläche der Belohnung: höchste Zelle und höchste Höhe des Felds (u).
-const FACE_CELL_UNITS := 6.0
-const FACE_HEIGHT_UNITS := 10.0
-## Name, Zeile und „nach der Runde“ der Belohnung (u).
-const REWARD_NAME_UNITS := 2.3
+## Zeile „nach der Runde“ unter der Seele (u).
 const REWARD_LINE_UNITS := 1.9
 ## Die Taste „Unterschreiben“ (u).
 const SIGN_UNITS := 4.4
-
-## Zellkante der Kartenfläche: so groß, wie Breite und Höhe der Karte erlauben.
-func _face_cell(u: float, count: int) -> float:
-	return minf(u * FACE_CELL_UNITS,
-		StampShapeView.cell_for(Vector2(_card_inner_width(u, count), u * FACE_HEIGHT_UNITS)))
-
-func _reward_height(card: Dictionary, u: float, count: int, font: Font) -> float:
-	var gap := float(int(u * CARD_GAP_UNITS))
-	if (card.get("reward", {}) as Dictionary).is_empty():
-		return 0.0
-	return StampShapeView.field_size(_face_cell(u, count)).y + gap * 3.0 \
-		+ font.get_height(int(u * REWARD_NAME_UNITS)) + font.get_height(int(u * REWARD_LINE_UNITS)) * 2.0
 
 func _card_inner_width(u: float, count: int) -> float:
 	var card_w := (size.x - float(int(u * 2.0)) * 2.0 - float(int(u * 1.4)) * float(count - 1)) / float(count)
@@ -212,7 +157,6 @@ func _fit_units(card: Dictionary, u: float, count: int) -> float:
 	var card_h := size.y - float(int(u)) * 2.0 - font.get_height(int(u * TITLE_UNITS)) - float(int(u * 0.8))
 	var fixed := float(int(u * 0.8)) * 2.0 + font.get_height(int(u * 3.4)) \
 		+ font.get_height(int(u * 2.2)) + 2.0 + gap * 4.0 + u * SIGN_UNITS
-	fixed += _reward_height(card, u, count, font)
 	if not (card.get("soul", {}) as Dictionary).is_empty():
 		fixed += u * SOUL_TILE_UNITS + gap * 2.0 + font.get_height(int(u * REWARD_LINE_UNITS))
 	var budget := (card_h - fixed) * FIT_SLACK
@@ -291,9 +235,6 @@ func _make_card(card: Dictionary, index: int, u: float, text_units: float) -> Co
 	var title := CasinoStyle.label(tier_name(card), u * 3.4, accent, HORIZONTAL_ALIGNMENT_CENTER, 3)
 	title.name = "Head"
 	column.add_child(title)
-	var count := maxi(1, (state.get("cards", []) as Array).size())
-	if not (card.get("reward", {}) as Dictionary).is_empty():
-		column.add_child(_reward_block(card, u, count))
 	var soul: Dictionary = card.get("soul", {})
 	if not soul.is_empty():
 		column.add_child(_soul_tile(soul, u))
@@ -347,32 +288,6 @@ static func tier_name(card: Dictionary) -> String:
 ## Fuß einer Karte: der Blind als Zahl - die Ampelfarbe sagt, wie er zum Schnitt steht.
 static func foot_text(card: Dictionary) -> String:
 	return BigNumber.short(int(card.get("blind_after", 0)))
-
-## Die Belohnung: Name der Karte, ihre echte Fläche (Form, Ladungs-Punkte), Zeile, „nach der Runde“.
-func _reward_block(card: Dictionary, u: float, count: int) -> Control:
-	var reward: Dictionary = card.get("reward", {})
-	var tint := reward_tint(card)
-	var block := VBoxContainer.new()
-	block.name = "Reward"
-	block.add_theme_constant_override("separation", int(u * CARD_GAP_UNITS))
-	block.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var title := CasinoStyle.label(String(reward.get("name", "")), u * REWARD_NAME_UNITS, tint,
-		HORIZONTAL_ALIGNMENT_CENTER, 2)
-	title.name = "RewardName"
-	title.clip_text = true
-	block.add_child(title)
-	var holder := CenterContainer.new()
-	holder.name = "Face"
-	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	holder.add_child(StampShapeView.build(reward_face(card), _face_cell(u, count), tint))
-	block.add_child(holder)
-	var line := CasinoStyle.label(String(reward.get("line", "")), u * REWARD_LINE_UNITS,
-		CasinoStyle.DEAL_TEXT, HORIZONTAL_ALIGNMENT_CENTER, 2)
-	line.name = "RewardLine"
-	line.clip_text = true
-	block.add_child(line)
-	block.add_child(_after_label(u))
-	return block
 
 func _after_label(u: float) -> Label:
 	var after := CasinoStyle.label(AFTER_ROUND, u * REWARD_LINE_UNITS, CasinoStyle.DEAL_MUTED,

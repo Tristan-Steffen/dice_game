@@ -26,6 +26,7 @@ const GRADE_RISE := "rise"
 
 ## Gebühr des ersten NACHSCHUBS eines Besuchs: $2, dann $3, $4 ...
 const FLIP_FEE_BASE := 2
+const FREE_TEXT := "GRATIS"
 
 ## Der STELLPLATZ eines Pakets: liegender Kartengrundriß plus Stellluft, mindestens so tief
 ## wie die breiteste Schale quer; die Diskette liegt auf ihrem Grundriß plus Luft.
@@ -145,8 +146,15 @@ func restock_allowed() -> bool:
 func next_restock_fee() -> int:
 	if run == null:
 		return FLIP_FEE_BASE
+	if restocks == 0 and run.circuit_active(Circuit.FREE_RESTOCK):
+		return 0
 	var base := maxi(1, FLIP_FEE_BASE + restocks)
 	return maxi(0, roundi(base * run.shop_flip_fee_factor()))
+
+## „$3“, oder „GRATIS“, solange ein Nachschub nichts kostet (Gratis-Nachschub, Freiblättern).
+func restock_price_text() -> String:
+	var fee := next_restock_fee()
+	return FREE_TEXT if fee <= 0 else "$%d" % fee
 
 func toggle_lock() -> void:
 	sortiment_locked = not sortiment_locked
@@ -433,7 +441,7 @@ func idle_info() -> Dictionary:
 func key_state(key: String) -> Dictionary:
 	match key:
 		"key_restock":
-			return {"text": "NACHSCHUB", "price": "$%d" % next_restock_fee() if selling else "gesperrt",
+			return {"text": "NACHSCHUB", "price": restock_price_text() if selling else "gesperrt",
 				"enabled": restock_allowed(), "lit": selling}
 		"key_lock":
 			return {"text": "GESPERRT" if sortiment_locked else "SPERRE", "price": "",

@@ -4,14 +4,16 @@ class_name DieNet
 ##          [3]
 ##     [1]  [0]  [4]  [5]
 ##          [2]
-## Die Mitte (Seite 0) liegt am aufgeklappten Würfel OBEN; die Lagen folgen
-## BossStamp.FACE_FRAMES (rechts/unten im Bild jeder Seite).
+## Die Mitte (Seite 0) liegt am aufgeklappten Würfel OBEN.
 
 const LAYOUT := [
 	[-1, 3, -1, -1],
 	[1, 0, 4, 5],
 	[-1, 2, -1, -1],
 ]
+## Die SPALTE eines Würfels auf dem BRETT der Prägebank: Reihe r von oben trägt Seite
+## LINE[r] (S1..S6 = Seite 0..5). BossStamp-Reihen sind Indizes in diese Liste.
+const LINE := [0, 1, 2, 3, 4, 5]
 const COLUMNS := 4
 const ROWS := 3
 const CENTER := Vector2i(1, 1)

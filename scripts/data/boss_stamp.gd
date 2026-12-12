@@ -40,16 +40,11 @@ const DIRECTIONS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1
 ## Ein Pfeil hebt die Nachbarseite nur, wenn seine Seite mehr Augen trägt.
 const FIZZLE_LOW := "low"
 
-## Bezugssystem jeder Seite, wie sie im Netz gezeichnet ist: [Normale, Bild-rechts,
-## Bild-unten] als Würfel-Vektoren. Ein Test hält es gegen DieNetView und DieDefinition.
-const FACE_FRAMES := {
-	0: [Vector3i(0, 0, 1), Vector3i(1, 0, 0), Vector3i(0, -1, 0)],
-	1: [Vector3i(-1, 0, 0), Vector3i(0, 0, 1), Vector3i(0, -1, 0)],
-	2: [Vector3i(0, -1, 0), Vector3i(1, 0, 0), Vector3i(0, 0, -1)],
-	3: [Vector3i(0, 1, 0), Vector3i(1, 0, 0), Vector3i(0, 0, 1)],
-	4: [Vector3i(1, 0, 0), Vector3i(0, 0, -1), Vector3i(0, -1, 0)],
-	5: [Vector3i(0, 0, -1), Vector3i(-1, 0, 0), Vector3i(0, -1, 0)],
-}
+## Das BRETT eines Blocks: Spalte = Würfel des Blocks, Reihe = Seite (S1..S6).
+const BOARD_COLUMNS := 6
+const BOARD_ROWS := 6
+## Kein Feld (Pfeil ins Leere, ungültige Lage).
+const NO_CELL := Vector2i(-1, -1)
 
 ## Was die Stufe hergibt (vorläufig): Zellzahl, Augen gesamt auf Stufe 1 (verteilt auf die
 ## Augen-Zellen - wenige Zellen heißt starke Zellen), Sonder-Zellen nach Gewicht.
@@ -133,86 +128,62 @@ static func rotate_dir(dir: Vector2i, turns: int) -> Vector2i:
 		out = Vector2i(-out.y, out.x)
 	return out
 
-## Die Seite mit dieser Normalen (-1 = keine).
-static func face_of_normal(normal: Vector3i) -> int:
-	for face: int in FACE_FRAMES:
-		if FACE_FRAMES[face][0] == normal:
-			return face
-	return -1
-
-## Kippt ein Bezugssystem [n, r, d] um einen Schritt im Bild der Seite über die Kante.
-static func roll_frame(frame: Array, step: Vector2i) -> Array:
-	var n: Vector3i = frame[0]
-	var r: Vector3i = frame[1]
-	var d: Vector3i = frame[2]
-	if step == Vector2i(1, 0):
-		return [r, -n, d]
-	if step == Vector2i(-1, 0):
-		return [-r, n, d]
-	if step == Vector2i(0, 1):
-		return [d, r, -n]
-	if step == Vector2i(0, -1):
-		return [-d, r, n]
-	return frame
-
-## Je Zelle die getroffene Seite, wenn Zelle cell auf Seite face liegt und der Stempel um
-## turns Vierteldrehungen gedreht ist (im Bild dieser Seite). Leer = ungültig.
-func faces_for(face: int, cell: int, turns: int) -> Array[int]:
-	var out: Array[int] = []
-	for frame: Array in frames_for(face, cell, turns):
-		out.append(face_of_normal(frame[0]))
-	return out
-
-## Je Zelle ihr Bezugssystem [Normale, rechts, unten] in dieser Lage; leer = ungültig.
-func frames_for(face: int, cell: int, turns: int) -> Array:
-	var none: Array = []
+## Je Zelle ihr Brettfeld (Spalte, Reihe), wenn Zelle cell auf (col, row) liegt und der
+## Stempel um turns Vierteldrehungen gedreht ist; leer = ein Feld läge neben dem Brett.
+func board_cells(col: int, row: int, cell: int, turns: int) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
 	var offs := offsets(turns)
-	if not FACE_FRAMES.has(face) or cell < 0 or cell >= offs.size():
-		return none
-	var frames := {cell: FACE_FRAMES[face]}
-	var queue: Array[int] = [cell]
-	while not queue.is_empty():
-		var at: int = queue.pop_front()
-		for other in offs.size():
-			var step: Vector2i = offs[other] - offs[at]
-			if frames.has(other) or absi(step.x) + absi(step.y) != 1:
-				continue
-			frames[other] = roll_frame(frames[at], step)
-			queue.append(other)
-	var out: Array = []
-	var seen: Array[int] = []
-	for i in offs.size():
-		if not frames.has(i):
-			return none
-		var hit := face_of_normal(frames[i][0])
-		if hit < 0 or seen.has(hit):
-			return none
-		seen.append(hit)
-		out.append(frames[i])
+	if cell < 0 or cell >= offs.size():
+		return out
+	var anchor := Vector2i(col, row) - offs[cell]
+	for off in offs:
+		var at := anchor + off
+		if not on_board(at):
+			out.clear()
+			return out
+		out.append(at)
 	return out
 
-## Die Seite, auf die der Pfeil der Zelle i in dieser Lage zeigt (-1 = kein Pfeil, ungültig).
-func pointer_target(face: int, cell: int, turns: int, i: int) -> int:
+static func on_board(at: Vector2i) -> bool:
+	return at.x >= 0 and at.x < BOARD_COLUMNS and at.y >= 0 and at.y < BOARD_ROWS
+
+## Das Brettfeld, auf das der Pfeil der Zelle i in dieser Lage zeigt (NO_CELL = kein Pfeil,
+## ungültige Lage oder neben dem Brett).
+func board_pointer_target(col: int, row: int, cell: int, turns: int, i: int) -> Vector2i:
 	var dir: Variant = cell_at(i).get("dir")
 	if dir == null:
-		return -1
-	var frames := frames_for(face, cell, turns)
-	if i < 0 or i >= frames.size():
-		return -1
-	return face_of_normal(roll_frame(frames[i], rotate_dir(dir, turns))[0])
+		return NO_CELL
+	var at := board_cells(col, row, cell, turns)
+	if i < 0 or i >= at.size():
+		return NO_CELL
+	var to: Vector2i = at[i] + rotate_dir(dir, turns)
+	return to if on_board(to) else NO_CELL
 
-## Alle gültigen Lagen {face, cell, turns, faces}; Zelle 0 dient als Anker - so liegt jede
-## physische Lage genau einmal in der Liste.
-func placements() -> Array[Dictionary]:
+## Alle gültigen Lagen {col, row, cell, turns, cells}; Zelle 0 ist der Anker, gleiche
+## Feldmengen (symmetrische Formen) stehen nur einmal in der Liste.
+func board_placements() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	if cells.is_empty():
 		return out
+	var seen := {}
 	for turns in 4:
-		for face: int in FACE_FRAMES:
-			var faces := faces_for(face, 0, turns)
-			if not faces.is_empty():
-				out.append({"face": face, "cell": 0, "turns": turns, "faces": faces})
+		for row in BOARD_ROWS:
+			for col in BOARD_COLUMNS:
+				var at := board_cells(col, row, 0, turns)
+				if at.is_empty():
+					continue
+				var key := str(at)
+				if seen.has(key) and not _has_pointer():
+					continue
+				seen[key] = true
+				out.append({"col": col, "row": row, "cell": 0, "turns": turns, "cells": at})
 	return out
+
+func _has_pointer() -> bool:
+	for entry in cells:
+		if (entry["cell"] as Dictionary).has("dir"):
+			return true
+	return false
 
 ## Würfelt einen Stempel nach STAMP_RECIPES; frame_factor hebt die Augen wie jeden Laden-Würfel.
 ## Eine Veredelung fällt nur, wenn allow_dope sagt, daß der Boss-Würfel ein unveredeltes Material trägt.

@@ -41,46 +41,45 @@ func _rng(seed_value := 3) -> RandomNumberGenerator:
 
 # --- Layout --------------------------------------------------------------------------------
 
-func test_bench_is_as_high_as_the_pool_and_flush_on_top() -> void:
+func test_bench_is_flush_on_top_and_grows_for_the_board() -> void:
 	var bench := view.part_rect("bench")
 	assert_almost_eq(bench.position.y, POOL.position.y, 0.01)
-	assert_almost_eq(bench.size.y, POOL.size.y, 0.01)
+	assert_true(bench.size.y >= POOL.size.y - 0.01, "nie niedriger als der Vorrat")
+	assert_true(bench.encloses(view.part_rect("board")), "das Brett paßt, die Zelle schrumpft nicht")
 	assert_true(bench.position.x > POOL.end.x, "rechts am Vorrat")
 
 func test_rise_lifts_the_bench_top_to_the_pool_frame() -> void:
 	var raised := PressBenchView.layout(POOL, U, 0.0, EDGE, 34.5)
 	var bench: Rect2 = raised["bench"]
 	assert_almost_eq(bench.position.y, POOL.position.y - 34.5, 0.01, "oben bündig mit der Fassung")
-	assert_almost_eq(bench.end.y, POOL.end.y, 0.01, "unten bündig mit dem Loch")
+	assert_true(bench.end.y >= POOL.end.y - 0.01, "reicht bis ans Loch")
 
-func test_six_beds_do_not_overlap_and_stay_inside() -> void:
+func test_six_columns_stand_side_by_side() -> void:
 	var bench := view.part_rect("bench")
 	for i in 6:
-		assert_true(bench.encloses(view.net_rect(i)), "Netz %d in der Bank" % i)
+		assert_true(bench.encloses(view.net_rect(i)), "Spalte %d in der Bank" % i)
 		assert_true(view.bay_rect(i).encloses(view.net_rect(i)))
-		assert_eq(view.bed_rect(i), view.net_rect(i), "das Bett ist das Kreuz")
-		assert_true(view.net_rect(i).encloses(view.socket_rect(i)))
-		assert_true(view.net_rect(i).encloses(view.plate_rect(i)))
-		for j in range(i + 1, 6):
-			assert_false(view.bay_rect(i).intersects(view.bay_rect(j)), "Buchten %d/%d" % [i, j])
+		assert_eq(view.net_rect(i).size, Vector2(EDGE, EDGE * 6.0), "sechs Seiten untereinander")
+		assert_almost_eq(view.socket_rect(i).end.y, view.net_rect(i).position.y, 0.01, "Fassung oben")
+		assert_almost_eq(view.plate_rect(i).position.y, view.net_rect(i).end.y, 0.01, "Schild unten")
+		if i > 0:
+			assert_gt(view.net_rect(i).position.x, view.net_rect(i - 1).end.x, "nebeneinander")
+			assert_almost_eq(view.net_rect(i).position.y, view.net_rect(0).position.y, 0.01, "auf einer Höhe")
 	assert_almost_eq(view.cell_size(), EDGE, 0.01, "Zelle = Würfelkante, nichts schrumpft")
-	for i in 6:
-		assert_false(view.bay_rect(i).intersects(view.part_rect("keys")), "Tasten unter den Buchten")
 
-func test_socket_and_plate_sit_in_the_free_corners() -> void:
-	var cell := view.cell_size()
-	var net := view.net_rect(0)
-	assert_eq(view.socket_rect(0), Rect2(net.position, Vector2.ONE * cell))
-	assert_eq(view.plate_rect(0), Rect2(net.position + Vector2(2.0 * cell, 0.0), Vector2(2.0 * cell, cell)))
-	assert_true(view.cell_at(view.socket_rect(0).get_center()).is_empty(), "die Fassung ist keine Seite")
+func test_row_marks_stand_left_of_the_board() -> void:
+	for r in 6:
+		var mark := view.mark_rect(r)
+		assert_true(mark.end.x <= view.net_rect(0).position.x + 0.01)
+		assert_almost_eq(mark.get_center().y, view.net_cell_rect(0, r).get_center().y, 0.01, "S%d" % (r + 1))
 
-func test_keys_sit_at_the_bottom_of_the_bench() -> void:
+func test_keys_stand_right_of_the_board() -> void:
 	var bench := view.part_rect("bench")
 	for part in [view.mode_rect(), view.press_rect(), view.toggle_rect()]:
 		assert_true(bench.encloses(part), "Taste in der Bank")
-	assert_gt(view.press_rect().position.x, view.mode_rect().end.x, "Schalter links von PRÄGEN")
-	assert_gt(view.toggle_rect().position.x, view.press_rect().end.x, "PRÄGEN links, Umschalter rechts")
-	assert_false(view.press_rect().intersects(view.toggle_rect()))
+		assert_gt(part.position.x, view.part_rect("board").end.x, "rechts am Brett")
+	assert_gt(view.press_rect().position.y, view.mode_rect().end.y, "Schalter über PRÄGEN")
+	assert_gt(view.toggle_rect().position.y, view.press_rect().end.y, "Umschalter unter PRÄGEN")
 	assert_eq(String(view.hit_at(view.mode_rect().get_center())["kind"]), "mode")
 
 func test_info_screen_closes_the_strip_and_speaks() -> void:
@@ -111,20 +110,18 @@ func test_derived_width_hangs_the_cell_on_the_height() -> void:
 	var snug := PressBenchView.layout(POOL, U)
 	var wide := PressBenchView.layout(POOL, U, 2000.0)
 	assert_almost_eq(float(snug["cell"]), float(wide["cell"]), 0.01)
-	assert_true((snug["bench"] as Rect2).size.x < 1026.0)
-	var edged := PressBenchView.layout(POOL, U, 0.0, EDGE)
-	assert_almost_eq((edged["bench"] as Rect2).size.x,
-		(EDGE * 4.0 + U * PressBenchView.BAY_PAD_UNITS * 2.0) * 3.0
-		+ U * (PressBenchView.FRAME_UNITS + PressBenchView.BAY_GAP_UNITS) * 2.0, 0.5)
+	assert_almost_eq((wide["bench"] as Rect2).size.x, 2000.0, 0.01)
 
-func test_net_cell_rect_matches_the_cross() -> void:
+func test_net_cell_rect_is_the_column() -> void:
 	for face in 6:
 		var rect := view.net_cell_rect(2, face)
 		var hit := view.cell_at(rect.get_center())
 		assert_eq(int(hit["die"]), 2)
 		assert_eq(int(hit["face"]), face)
 	var net := view.net_rect(2)
-	assert_eq(view.net_cell_rect(2, 0).position, net.position + Vector2(1, 1) * EDGE, "ohne Fuge")
+	assert_eq(view.net_cell_rect(2, 0).position, net.position)
+	assert_eq(view.net_cell_rect(2, 5).position, net.position + Vector2(0.0, 5.0 * EDGE), "ohne Fuge")
+	assert_true(view.cell_at(view.socket_rect(2).get_center()).is_empty(), "die Fassung ist keine Seite")
 
 func test_bay_state_reports_number_die_and_ghost() -> void:
 	var state := view.bay_state(0)
@@ -135,7 +132,7 @@ func test_bay_state_reports_number_die_and_ghost() -> void:
 	view.hover_cell(0, 3)
 	var ghost: Dictionary = view.bay_state(0)["ghost"]
 	assert_eq(ghost["faces"], [3])
-	assert_true(view.bay_state(1)["ghost"].is_empty(), "der Geist liegt auf EINER Bucht")
+	assert_true(view.bay_state(1)["ghost"].is_empty(), "ein Punkt liegt auf EINER Spalte")
 	view.pin()
 	var pins: Array = view.bay_state(0)["pins"]
 	assert_eq(pins.size(), 1)
@@ -172,20 +169,50 @@ func test_no_free_slice_and_no_charges() -> void:
 func test_hover_rotate_and_pin() -> void:
 	var card := _card(StampNet.value_cell(2), 1, BossStamp.LINIE3)
 	view.lay_card(card.pack_uid)
-	view.hover_cell(2, 0)
+	view.hover_cell(2, 2)
 	var g := view.ghost()
 	assert_true(bool(g["valid"]))
-	assert_eq((g["faces"] as Array).size(), 3)
-	var before: Array = g["faces"]
+	assert_eq((g["cells"] as Array).size(), 3)
+	var before: Array = g["cells"]
 	view.rotate(1)
-	assert_ne(view.ghost()["faces"], before, "gedreht trifft andere Seiten")
+	assert_ne(view.ghost()["cells"], before, "gedreht trifft andere Felder")
 	assert_true(view.pin())
 	var s := view.slice_state(0)
 	assert_true(bool(s["pinned"]))
-	assert_eq(int(s["die"]), 2)
+	assert_eq(int(s["col"]), 2)
+	assert_eq(int(s["row"]), 2)
 	assert_eq(int(s["turns"]), 1)
-	assert_eq(view.switch_text(0), PressBenchView.PRECISE_TEXT % 3)
+	assert_eq(view.switch_text(0), PressBenchView.PRECISE_TEXT)
 	assert_eq(view.active_slice(), -1)
+
+func test_a_line_spans_three_columns() -> void:
+	view.lay_card(_card(StampNet.value_cell(2), 1, BossStamp.LINIE3).pack_uid)
+	view.hover_cell(2, 4)
+	for slot in [1, 2, 3]:
+		assert_eq(view.bay_state(slot)["ghost"]["faces"], [4], "Spalte %d" % slot)
+	assert_true(view.bay_state(0)["ghost"].is_empty())
+	assert_true(view.bay_state(4)["ghost"].is_empty())
+
+func test_over_the_edge_is_invalid_and_red() -> void:
+	view.lay_card(_card(StampNet.value_cell(2), 1, BossStamp.LINIE3).pack_uid)
+	view.hover_cell(0, 0)
+	var g := view.ghost()
+	assert_false(bool(g["valid"]), "kein Umlauf über den Rand")
+	assert_false(view.pin())
+
+func test_a_swap_under_a_pin_releases_it() -> void:
+	view.lay_card(_card(StampNet.value_cell(2), 1, BossStamp.PAAR).pack_uid)
+	view.hover_cell(2, 0)
+	assert_true(view.pin())
+	view.check_pins()
+	assert_true(bool(view.slice_state(0)["pinned"]), "ohne Tausch bleibt sie")
+	run.swap_pool(6 + 4, 6 + 5)
+	view.check_pins()
+	assert_true(bool(view.slice_state(0)["pinned"]), "ein Tausch außerhalb rührt sie nicht")
+	run.swap_pool(6 + 2, 6 + 5)
+	view.check_pins()
+	assert_false(bool(view.slice_state(0)["pinned"]), "ein anderer Würfel darunter löst sie")
+	assert_eq(view.active_slice(), 0, "die gelöste Scheibe führt wieder den Geist")
 
 func test_pin_needs_a_hovered_cell_and_a_living_die() -> void:
 	var card := _card(StampNet.value_cell(1))
@@ -207,7 +234,8 @@ func test_a_click_on_a_pinned_slice_makes_it_active_again() -> void:
 	assert_true(view.click(view.card_rect(0).get_center()))
 	assert_eq(view.active_slice(), 0)
 	view.click(view.net_cell_rect(4, 3).get_center())
-	assert_eq(int(view.slice_state(0)["die"]), 4, "ein weiterer Klick versetzt")
+	assert_eq(int(view.slice_state(0)["col"]), 4, "ein weiterer Klick versetzt")
+	assert_eq(int(view.slice_state(0)["row"]), 3)
 
 func test_the_group_switch_sets_every_card() -> void:
 	var a := _card(StampNet.value_cell(1), 2)
@@ -271,9 +299,9 @@ func test_three_cards_on_three_dice() -> void:
 		var entry: Dictionary = plan[i]
 		assert_eq(int(entry["uid"]), cards[i].pack_uid)
 		assert_eq(String(entry["mode"]), GameRun.PRESS_PRECISE)
-		assert_eq(int(entry["die"]), 6 + i * 2, "Pool-Index")
+		assert_eq(int(entry["col"]), i * 2, "Spalte")
 		assert_eq(int(entry["slice"]), i)
-		for field in ["face", "cell", "turns"]:
+		for field in ["row", "cell", "turns"]:
 			assert_true(entry.has(field))
 	assert_eq(run.press_plan_error(plan, 1), "")
 	assert_true(view.plan_ready())

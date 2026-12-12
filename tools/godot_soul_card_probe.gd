@@ -117,7 +117,7 @@ func _process(_delta: float) -> bool:
 	var steps := _steps()
 	if step >= steps.size():
 		var hub: HubView = (game.get("table_screen") as TableScreen).hub
-		print("PROBE fertig, Hub-Belohnung '%s', Seele Wuerfel 2: %s" % [hub.round_reward_title(),
+		print("PROBE fertig, Hub-Schaltung '%s', Seele Wuerfel 2: %s" % [hub.round_circuit_title(),
 			_run().owned_pool[1].essence_id])
 		return true
 	var entry: Array = steps[step]

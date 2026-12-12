@@ -110,14 +110,14 @@ func test_the_start_page_is_one_page() -> void:
 	await wait_frames(2)
 	var run := GameRun.new_run()
 	hub.set_block_state(run.block_strip_state())
-	hub.set_round_reward(_reward())
+	hub.set_round_circuit(_circuit())
 	await wait_frames(2)
-	for part: Control in [hub.round_hero, hub.block_strip, hub.round_reward, hub.values_grid]:
+	for part: Control in [hub.round_hero, hub.block_strip, hub.round_circuit, hub.values_grid]:
 		assert_true(part.is_visible_in_tree(), "%s steht auf der einen Seite" % part.name)
 	assert_null(hub.find_child("RoundTab", true, false), "kein Umschalter mehr")
 	assert_null(hub.find_child("RunChart", true, false), "das Diagramm steckt in der Leiter")
-	assert_lt(hub.block_strip.position.x + hub.block_strip.size.x, hub.round_reward.position.x + 0.5,
-		"Leiter links, die Belohnung rechts")
+	assert_lt(hub.block_strip.position.x + hub.block_strip.size.x, hub.round_circuit.position.x + 0.5,
+		"Leiter links, die Schaltung rechts")
 	assert_lt(hub.round_hero.get_global_rect().end.y, hub.block_strip.get_global_rect().position.y + 0.5,
 		"die laufende Runde steht oben")
 	assert_eq(hub.block_strip.stops().size(), GameRun.GOAL_BLOCK)
@@ -146,7 +146,7 @@ func test_the_hero_names_the_deal_tier() -> void:
 	hub.set_block_state(run.block_strip_state())
 	assert_eq(hub.round_hero.tier_label.text, RoundHeroView.NO_DEAL)
 	assert_eq(hub.round_hero.note_label.text, RoundHeroView.NO_DEAL_HINT)
-	run.take_route(1)
+	run.take_path(1)
 	hub.set_block_state(run.block_strip_state())
 	assert_eq(hub.round_hero.tier_label.text, "Risikovertrag")
 	assert_eq(hub.round_hero.tier_label.modulate, CasinoStyle.contract_tier_color(DealClause.Tier.TWO))
@@ -203,23 +203,22 @@ func test_the_stage_parts_never_overlap() -> void:
 	assert_gt((rects["strip"] as Rect2).size.y, hub.size.x / 100.0 * 15.0, "die Leiter hat Platz")
 	assert_almost_eq(hub.content_root.size.x, hub.size.x, 0.5, "nichts drückt die Seite über den Rahmen")
 
-## Die Belohnung einer Seelen-Karte, wie route_view_state sie trägt.
-func _reward() -> Dictionary:
-	var pack := Pack.essence_card(Essence.ARGON)
-	return {"pack": pack, "name": pack.display_name, "line": "Seelen-Karte"}
+## Die Schaltung einer Runde, wie round_circuit_view sie trägt.
+func _circuit() -> Dictionary:
+	return GameRun.new_run().circuit_view(Circuit.all()[0].id)
 
-func test_the_round_reward_says_what_it_is() -> void:
+func test_the_round_circuit_says_what_it_is() -> void:
 	var hub := _hub()
 	await wait_frames(2)
-	assert_false(hub.round_reward_shown(), "ohne Deal kein Feld")
-	var reward := _reward()
-	hub.set_round_reward(reward)
+	assert_false(hub.round_circuit_shown(), "ohne Knoten kein Feld")
+	var view := _circuit()
+	hub.set_round_circuit(view)
 	await wait_frames(1)
-	assert_true(hub.round_reward_shown())
-	assert_eq(hub.round_reward_title(), HubView.REWARD_TITLE % reward["name"])
-	assert_not_null(hub.round_reward.find_child("SoulTile", true, false), "die Seele als Kachel")
-	hub.set_round_reward({})
-	assert_false(hub.round_reward_shown(), "leer ist es fort")
+	assert_true(hub.round_circuit_shown())
+	assert_eq(hub.round_circuit_title(), HubView.CIRCUIT_TITLE % view["name"])
+	assert_not_null(hub.round_circuit.find_child("Icon", true, false), "das Zeichen der Schaltung")
+	hub.set_round_circuit({})
+	assert_false(hub.round_circuit_shown(), "leer ist es fort")
 
 func test_the_values_row_holds_four_tiles() -> void:
 	var hub := _hub()

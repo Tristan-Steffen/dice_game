@@ -36,11 +36,11 @@ func test_builds_six_bays_once() -> void:
 		for face in 6:
 			assert_not_null(bay.get_node_or_null("Feld%d" % face), "Feld %d/%d" % [i, face])
 
-func test_fields_lie_under_the_net_cells() -> void:
-	var bed: Rect2 = (parts["beds"] as Array)[0]
+func test_fields_lie_under_the_column_cells() -> void:
+	var net: Rect2 = (parts["nets"] as Array)[0]
 	var cell := float(parts["cell"])
 	for face in 6:
-		var px := bed.position + (Vector2(DieNet.cell_of(face)) + Vector2.ONE * 0.5) * cell
+		var px := net.position + (Vector2(0, DieNet.LINE.find(face)) + Vector2.ONE * 0.5) * cell
 		var want := _to_world(px)
 		var field: MeshInstance3D = body.get_node("Bucht0/Feld%d" % face)
 		assert_almost_eq(field.position.x, want.x, 0.01)

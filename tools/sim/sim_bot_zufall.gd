@@ -79,11 +79,16 @@ func workshop_press(sim) -> Dictionary:
 		if blind:
 			plan.append({"slice": k, "uid": pack.pack_uid, "mode": GameRun.PRESS_BLIND})
 			continue
-		var lages := pack.stamp.placements()
+		var lages: Array[Dictionary] = []
+		for lage: Dictionary in pack.stamp.board_placements():
+			var fits := true
+			for at: Vector2i in lage["cells"]:
+				fits = fits and at.x < dice.size()
+			if fits:
+				lages.append(lage)
 		var lage: Dictionary = lages[randi() % lages.size()]
 		plan.append({"slice": k, "uid": pack.pack_uid, "mode": GameRun.PRESS_PRECISE,
-			"die": row * GameRun.BLOCK_SIZE + randi() % dice.size(), "face": lage["face"],
-			"cell": lage["cell"], "turns": lage["turns"]})
+			"col": lage["col"], "row": lage["row"], "cell": lage["cell"], "turns": lage["turns"]})
 	return {"plan": plan, "row": row}
 
 func secret_buys(sim) -> Dictionary:

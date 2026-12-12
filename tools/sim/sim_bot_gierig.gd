@@ -40,6 +40,31 @@ func pick_deal(_sim, state: Dictionary) -> int:
 			best = int(card["index"])
 	return best
 
+## Leiterbahn: der niedrigste Blind danach, bei Gleichstand die höhere Bahn.
+func pick_path(_sim, state: Dictionary) -> int:
+	var best := -1
+	var best_key := INF
+	for node: Dictionary in state["rows"][int(state["row"])]:
+		if String(node.get("state", "")) != GameRun.PATH_REACHABLE:
+			continue
+		var key := float(node.get("blind_after", 0)) - 0.001 * float(node.get("lane", 0))
+		if key < best_key:
+			best_key = key
+			best = int(node["lane"])
+	return best
+
+## Löten: die Schaltung der höchsten Klasse, bei Gleichstand die spätere Reihe.
+func pick_solder(sim) -> int:
+	var best := -1
+	var best_klass := -1
+	for row: int in sim.run.solder_candidates():
+		var c := Circuit.by_id(sim.run.akt_circuits[row])
+		var klass := c.klass if c != null else 0
+		if klass >= best_klass:
+			best_klass = klass
+			best = row
+	return best
+
 # --- Hand ------------------------------------------------------------------------
 
 func after_throw(sim) -> Dictionary:
@@ -264,15 +289,15 @@ func workshop_press(sim) -> Dictionary:
 static func _best_lay(run: GameRun, plan: Array, row: int, pack: Pack) -> Dictionary:
 	var best := {}
 	var top := -1
-	var lages := pack.stamp.placements()
-	for die in range(row * GameRun.BLOCK_SIZE, mini((row + 1) * GameRun.BLOCK_SIZE, run.owned_pool.size())):
-		for lage: Dictionary in lages:
-			var entry := {"slice": plan.size(), "uid": pack.pack_uid, "mode": GameRun.PRESS_PRECISE,
-				"die": die, "face": lage["face"], "cell": lage["cell"], "turns": lage["turns"]}
-			var sum := eye_sum(run.press_preview(plan + [entry], row)["dice"])
-			if sum > top:
-				top = sum
-				best = {"entry": entry, "sum": sum}
+	for lage: Dictionary in pack.stamp.board_placements():
+		var entry := {"slice": plan.size(), "uid": pack.pack_uid, "mode": GameRun.PRESS_PRECISE,
+			"col": lage["col"], "row": lage["row"], "cell": lage["cell"], "turns": lage["turns"]}
+		if run.press_plan_error(plan + [entry], row) == "placement":
+			continue
+		var sum := eye_sum(run.press_preview(plan + [entry], row)["dice"])
+		if sum > top:
+			top = sum
+			best = {"entry": entry, "sum": sum}
 	return best
 
 # --- Schwarzmarkt --------------------------------------------------------------------

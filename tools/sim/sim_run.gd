@@ -57,6 +57,8 @@ func play(p_seed: int, p_bot, max_rounds: int, banned: Array) -> Dictionary:
 			ended = ENDED_GAME_OVER
 			break
 		reached = run.round_number
+		if not _solder() or not _check():
+			break
 		if run.round_number >= max_rounds:
 			ended = ENDED_MAX
 			break
@@ -118,6 +120,8 @@ func _note_leak(kind: String, id: String) -> void:
 # --- Deal ------------------------------------------------------------------------
 
 func _sign_deal() -> bool:
+	if run.path_pending():
+		return _take_path()
 	if run.route_offers.is_empty():
 		return true
 	step = "round %d deal" % run.round_number
@@ -131,6 +135,36 @@ func _sign_deal() -> bool:
 		_fail("Deal %d nicht unterschrieben" % index)
 		return false
 	_log_card(card, true)
+	return true
+
+func _take_path() -> bool:
+	step = "round %d path" % run.round_number
+	var state := run.path_view_state()
+	var lane: int = bot.pick_path(self, state)
+	for node: Dictionary in state["rows"][int(state["row"])]:
+		if String(node["state"]) == GameRun.PATH_REACHABLE:
+			_offer("circuit", String(node["circuit"].get("id", "")))
+	if not engine.sign_path(lane):
+		_fail("Knoten %d nicht genommen" % lane)
+		return false
+	var node: Dictionary = state["rows"][int(state["row"])][lane]
+	_take("circuit", String(node["circuit"].get("id", "")))
+	_take("deal_tier", str(int(node.get("tier", 0))))
+	for clause: Dictionary in node.get("malus", []):
+		_take("clause", String(clause["id"]))
+	return true
+
+## Nach bestandener Boss-Runde: der Bot lötet eine Akt-Schaltung.
+func _solder() -> bool:
+	if not run.solder_pending:
+		return true
+	step = "round %d solder" % run.round_number
+	var row: int = bot.pick_solder(self)
+	var circuit_id := run.akt_circuits[row] if row >= 0 else ""
+	if not run.solder(row):
+		_fail("Löten %d verweigert" % row)
+		return false
+	_take("solder", circuit_id)
 	return true
 
 func _log_card(card: Dictionary, chosen: bool) -> void:

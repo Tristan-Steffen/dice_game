@@ -1,9 +1,9 @@
 class_name PressBenchBody
 extends Node3D
-## Der Körper der PRÄGEBANK (Plan docs/plan_wuerfel_abwicklung.md): Klavierlack-Rahmen mit
-## Stahl-Fase und Messingkante um sechs Buchten, je Bucht ein kreuzförmiges KONTAKTBETT
-## (sechs Felder mit Federkontakten, Lichtfugen ums Kreuz), oben links die Fassung der Seele
-## mit Gravur, oben rechts das Nummern-Schild. Die aufgeklappten Würfel (DieBloom) liegen
+## Der Körper der PRÄGEBANK (Pläne docs/plan_wuerfel_abwicklung.md, docs/plan_block_brett.md):
+## Klavierlack-Rahmen mit Stahl-Fase und Messingkante um das BRETT, je Würfel eine SPALTE als
+## KONTAKTBETT (sechs Felder mit Federkontakten untereinander, Lichtfugen um die Spalte),
+## darüber die Fassung der Seele mit Gravur, darunter das Nummern-Schild. Die aufgeklappten Würfel (DieBloom) liegen
 ## darauf; sie gehören scene_root. Gebaut aus den gemeldeten Display-Rechtecken der
 ## PressBenchView, geschrieben nur über seat(). Unbeleuchtet, unter der Bloom-Schwelle.
 
@@ -52,10 +52,11 @@ var _ignite: Array = []
 func _ready() -> void:
 	set_process(false)
 
-## parts: {bench, beds[6], sockets[6], plates[6], cell} in Display-Pixeln; to_world(px) ->
+## parts: {bench, bays[6], nets[6] (die sechs Zellen einer Spalte), sockets[6], plates[6],
+## cell} in Display-Pixeln; to_world(px) ->
 ## Weltpunkt auf dem Tisch. Nur ein neuer Grundriß baut.
 func setup(parts: Dictionary, to_world: Callable) -> void:
-	var key := var_to_str([parts.get("bench"), parts.get("beds"), parts.get("cell")])
+	var key := var_to_str([parts.get("bench"), parts.get("nets"), parts.get("cell")])
 	if key == _built_key:
 		return
 	_built_key = key
@@ -91,7 +92,7 @@ func setup(parts: Dictionary, to_world: Callable) -> void:
 		var g := _world_rect(area, to_world)
 		StationParts.box(frame, "Grund", Vector3(g.size.x, 0.02, g.size.y),
 			Vector3(g.get_center().x, 0.01, g.get_center().y), StationParts.lit(BED_COLOR))
-	var beds: Array = parts.get("beds", [])
+	var beds: Array = parts.get("nets", parts.get("beds", []))
 	var sockets: Array = parts.get("sockets", [])
 	var plates: Array = parts.get("plates", [])
 	var cell_px := float(parts.get("cell", 0.0))
@@ -120,7 +121,7 @@ func _build_bay(i: int, bed: Rect2, socket: Rect2, plate: Rect2, cell_px: float,
 	var seams: Array[Transform3D] = []
 	var cell_w := 0.0
 	for face in 6:
-		var at := DieNet.cell_of(face)
+		var at := Vector2i(0, DieNet.LINE.find(face))
 		var px := Rect2(bed.position + Vector2(at) * cell_px, Vector2.ONE * cell_px)
 		var r := _world_rect(px, to_world)
 		cell_w = r.size.x
@@ -133,9 +134,10 @@ func _build_bay(i: int, bed: Rect2, socket: Rect2, plate: Rect2, cell_px: float,
 				pins.append(StationParts.cube(Vector3(PIN_SIZE, PIN_HEIGHT, PIN_SIZE),
 					Vector3(c.x + (float(gx) - 1.0) * step, BED_TOP - PIN_HEIGHT * 0.25,
 						c.y + (float(gz) - 1.0) * step)))
-		# Lichtfuge: wo das Kreuz an ein Nicht-Feld grenzt.
+		# Lichtfuge: wo die Spalte an ein Nicht-Feld grenzt.
 		for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
-			if DieNet.face_at(at + d) >= 0:
+			var next := at + d
+			if next.x == 0 and next.y >= 0 and next.y < DieNet.LINE.size():
 				continue
 			# Display +x = Welt +Z, Display +y = Welt -X.
 			var off := Vector3(-float(d.y) * r.size.x * 0.5, SEAM_HEIGHT * 0.5, float(d.x) * r.size.y * 0.5)
@@ -159,7 +161,7 @@ func _build_bay(i: int, bed: Rect2, socket: Rect2, plate: Rect2, cell_px: float,
 		s.size.x * 0.16, MUTED)
 	var p := _world_rect(plate, to_world)
 	var pc := p.get_center()
-	# x = Bild-oben/unten, y = Bild-rechts: das Schild liegt quer über zwei Zellen.
+	# x = Bild-oben/unten, y = Bild-rechts: das Schild liegt quer unter der Spalte.
 	var plate_w := Vector2(p.size.x * 0.62, p.size.y * 0.62)
 	StationParts.box(node, "Schild", Vector3(plate_w.x, 0.03, plate_w.y), Vector3(pc.x, 0.015, pc.y), brass)
 	StationParts.box(node, "SchildGrund", Vector3(plate_w.x - 0.08, 0.034, plate_w.y - 0.08),

@@ -1,11 +1,11 @@
 class_name DieBloom
 extends Node3D
 ## Der Würfel BLÜHT AUF (Plan docs/plan_wuerfel_abwicklung.md): ein echter Würfel, dessen
-## sechs Seiten an Scharnieren hängen. Offen liegt er als Kreuz flach - der aufgeklappte
-## Würfel IST sein Netz, jede Seite in der Zelle von DieNet. Die Seele wandert als Kugel
-## in die freie Ecke oben links. Die Pose ist eine REINE Funktion des Anteils (set_open).
-## Lokal: x = Netz-rechts, z = Netz-unten, y = oben; der Ursprung liegt unter der Mitte der
-## Kreuz-Zelle (1, 1) auf der Standfläche.
+## sechs Seiten an Scharnieren hängen. Offen liegt er erst als Kreuz flach, dann gleiten die
+## Platten in die SPALTE des Bretts (Plan docs/plan_block_brett.md): Reihe r = Seite
+## DieNet.LINE[r], die Seele als Kugel darüber. Die Pose ist eine REINE Funktion zweier
+## Anteile (set_open, set_line). Lokal: x = rechts, z = unten, y = oben; der Ursprung liegt
+## unter der Mitte des Kreuzes bzw. der Spalte auf der Standfläche.
 
 ## Platte unter jeder Seite (Würfel-Einheiten, Kante 2): die Fuge ist der Spalt dazwischen.
 const PLATE := 1.9
@@ -27,6 +27,10 @@ const PLATE_COLOR := Color(0.02, 0.02, 0.03)
 const KNUCKLE_COLOR := Color(0.62, 0.64, 0.68)
 const CAGE_COLOR := Color(0.78, 0.62, 0.32)
 const OPEN_TIME := 0.6
+## Vom Kreuz in die Spalte.
+const LINE_TIME := 0.35
+## Die Spalte in Zellen: Fassung darüber, sechs Seiten, Schild darunter.
+const LINE_SOCKET_CELLS := 1.0
 
 var die: Node3D
 var faces: DieFaceDisplay
@@ -50,6 +54,7 @@ var _strike := {}
 var _strike_tweens := {}
 var _plate_parts: Array[Node3D] = []
 var _share := 0.0
+var _line := 0.0
 var _target := 0.0
 var _tween: Tween
 var _hover_y := DiceTrayView.FLOAT_HEIGHT
@@ -124,8 +129,17 @@ func center_offset() -> Vector3:
 func share() -> float:
 	return _share
 
+## Wie weit die Platten vom Kreuz in die Spalte geglitten sind.
+func line_share() -> float:
+	return _line
+
+## Ganz offen heißt: in der Spalte.
 func is_open() -> bool:
-	return _share >= 1.0
+	return _share >= 1.0 and _line >= 1.0
+
+## So lange dauert das Zuklappen vom jetzigen Stand aus.
+func close_time(time := OPEN_TIME) -> float:
+	return _share * time + _line * LINE_TIME
 
 func is_closed() -> bool:
 	return _share <= 0.0
@@ -140,23 +154,39 @@ func open(time := OPEN_TIME) -> void:
 func close(time := OPEN_TIME) -> void:
 	_run_to(0.0, time)
 
-## Hart: offen oder zu, ohne Fahrt.
+## Hart: offen (in der Spalte) oder zu, ohne Fahrt.
 func settle(to_open: bool) -> void:
 	_kill_tween()
 	_target = 1.0 if to_open else 0.0
 	set_open(_target)
+	set_line(_target)
 
+## Auf: erst das Kreuz, dann in die Spalte. Zu: erst ins Kreuz, dann zuklappen.
 func _run_to(target: float, time: float) -> void:
 	if is_equal_approx(_target, target) and _tween != null and _tween.is_valid() and _tween.is_running():
 		return
 	_kill_tween()
 	_target = target
-	var span := absf(target - _share)
-	if span <= 0.0 or time <= 0.0 or not is_inside_tree():
+	var cross_span := absf(target - _share)
+	var line_span := absf(target - _line)
+	if (cross_span <= 0.0 and line_span <= 0.0) or time <= 0.0 or not is_inside_tree():
 		set_open(target)
+		set_line(target)
 		return
 	_tween = create_tween()
-	_tween.tween_method(set_open, _share, target, time * span)
+	if target >= 1.0:
+		if cross_span > 0.0:
+			_tween.tween_method(set_open, _share, 1.0, time * cross_span)
+		_tween.tween_method(set_line, _line, 1.0, LINE_TIME * maxf(line_span, 0.001))
+	else:
+		if line_span > 0.0:
+			_tween.tween_method(set_line, _line, 0.0, LINE_TIME * line_span)
+		_tween.tween_method(set_open, _share, 0.0, time * maxf(cross_span, 0.001))
+
+## Vom Kreuz (0) in die Spalte (1); nur am ganz offenen Würfel.
+func set_line(share_value: float) -> void:
+	_line = clampf(share_value, 0.0, 1.0) if _share >= 1.0 else 0.0
+	set_open(_share)
 
 func _kill_tween() -> void:
 	if _tween != null and _tween.is_valid():
@@ -167,6 +197,8 @@ func _kill_tween() -> void:
 ## Kreuz senkt sich aufs Bett, die Ziffern richten sich auf.
 func set_open(share_value: float) -> void:
 	_share = clampf(share_value, 0.0, 1.0)
+	if _share < 1.0:
+		_line = 0.0
 	if faces == null:
 		return
 	var opened := _share > 0.01
@@ -205,6 +237,11 @@ func _apply_quad(face: int, upright := -1.0) -> void:
 	var push := (float(_lift.get(face, 0.0)) + float(_strike.get(face, 0.0))) / maxf(die_scale, 0.01)
 	quad.transform = Transform3D(home.basis * Basis(Vector3(0, 0, 1), turn),
 		home.origin + home.basis.z * push)
+	if _line > 0.0:
+		# Die Gleitstrecke in Wurzel-Koordinaten, umgerechnet in den Rahmen des Scharniers.
+		var slide := (_line_cell(face) - _cross_cell(face)) * _line
+		var parent := relative(quad.get_parent() as Node3D)
+		quad.position += parent.basis.inverse() * slide
 
 # --- Platten: Geist, Säume, Schlag -------------------------------------------------------
 
@@ -266,18 +303,33 @@ func _write_rim(face: int) -> void:
 
 # --- Geometrie ------------------------------------------------------------------------------
 
-## Die Mitte der Zelle einer Seite im offenen Kreuz, lokal, auf der Plattenoberfläche.
+## Die Mitte der Zelle einer Seite, lokal, auf der Plattenoberfläche (Kreuz bzw. Spalte).
 func cell_center(face: int) -> Vector3:
-	var at := DieNet.cell_of(face)
-	var edge := DieBuilder.HALF_EXTENT * 2.0 * die_scale
 	var top := _rest_y + (DieBuilder.HALF_EXTENT + DieBuilder.FACE_MARGIN) * die_scale
-	return Vector3(float(at.x - DieNet.CENTER.x) * edge, top, float(at.y - DieNet.CENTER.y) * edge)
+	var flat := _cross_cell(face).lerp(_line_cell(face), _line)
+	return Vector3(flat.x, top, flat.z)
 
-## Der Sitz der Kugel in der freien Ecke oben links, lokal.
+func edge_length() -> float:
+	return DieBuilder.HALF_EXTENT * 2.0 * die_scale
+
+## Die Zelle einer Seite im Kreuz (y = 0).
+func _cross_cell(face: int) -> Vector3:
+	var at := DieNet.cell_of(face)
+	return Vector3(float(at.x - DieNet.CENTER.x), 0.0, float(at.y - DieNet.CENTER.y)) * edge_length()
+
+## Die Zelle einer Seite in der Spalte, die sechs Seiten mittig um den Ursprung (y = 0).
+func _line_cell(face: int) -> Vector3:
+	var row := DieNet.LINE.find(face)
+	return Vector3(0.0, 0.0, (float(row) - (DieNet.LINE.size() - 1) * 0.5) * edge_length())
+
+## Der Sitz der Kugel: im Kreuz die freie Ecke oben links, in der Spalte über Reihe 0.
 func socket_offset() -> Vector3:
-	var edge := DieBuilder.HALF_EXTENT * 2.0 * die_scale
-	return Vector3(float(DieNet.SOUL_CELL.x - DieNet.CENTER.x) * edge, _bed_y + ORB_SEAT * die_scale,
+	var edge := edge_length()
+	var cross := Vector3(float(DieNet.SOUL_CELL.x - DieNet.CENTER.x) * edge, 0.0,
 		float(DieNet.SOUL_CELL.y - DieNet.CENTER.y) * edge)
+	var line := Vector3(0.0, 0.0, -((DieNet.LINE.size() - 1) * 0.5 + LINE_SOCKET_CELLS) * edge)
+	var at := cross.lerp(line, _line)
+	return Vector3(at.x, _bed_y + ORB_SEAT * die_scale, at.z)
 
 func orb_position() -> Vector3:
 	return _orb.position

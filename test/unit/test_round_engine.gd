@@ -6,7 +6,8 @@ var engine: RoundEngine
 
 func before_each() -> void:
 	run = GameRun.new_run()
-	run.route_offers.clear()  # ohne Auslage greifen die Rundenbeginn-Wirkungen sofort
+	run.route_offers.clear()  # ohne Auslage und Leiterbahn greifen die Rundenbeginn-Wirkungen sofort
+	run.path_enabled = false
 	run.money = 0
 	engine = RoundEngine.new(run)
 
@@ -189,6 +190,7 @@ func _play(seed_value: int) -> Array:
 	seed(seed_value)
 	var r := GameRun.new_run()
 	r.route_offers.clear()
+	r.path_enabled = false
 	var e := RoundEngine.new(r)
 	var log: Array = []
 	e.begin_round()

@@ -38,5 +38,10 @@ Each type's ids are `const` string constants (single source of truth) so a typo 
 
 
 
+- **Das BRETT** (2026-12-11, Plan `docs/plan_block_brett.md`): `BossStamp` rechnet Lagen auf dem 6 × 6-Brett (`BOARD_COLUMNS`/`BOARD_ROWS`, `NO_CELL`, `board_cells(col, row, cell, turns)` leer = ungültig, `on_board`, `board_pointer_target`, `board_placements()`); `FACE_FRAMES`, `face_of_normal`, `roll_frame`, `faces_for`, `frames_for`, `pointer_target` und `placements` sind gestorben. `DieNet.LINE` ist die Reihenfolge der Seiten in einer Brett-Spalte; `DieNet.LAYOUT` (das Kreuz) bleibt für jedes 2D-Netz.
+
 ### Seelen sind KARTEN (2026-12-10)
 `DicePack` ist gestorben. `Pack.essence_card(soul)` ist die Seelen-Karte (Sonderbestand, eine Ladung, nur genau, `targets_die()`), `CardPack.SORT_SOUL` das Seelen-Paket (3 / 1, Preise 27/46/76), `Charm.NOT_OFFERED` hält Gütesiegel, Mengenrabatt und Trickdieb-Manschette aus jeder Auslage (Katalog bleibt; Spieler-Entscheid offen). Siehe die Wurzel-CLAUDE.md.
+
+### `Circuit` (2026-12-12)
+Die SCHALTUNG der Leiterbahn (Plan `docs/plan_leiterbahn.md`): `id`, `display_name`, `short` (Knoten-Name, für die Kombinations-Familien „Full House +20 Basis“ aus `COMBO_SHORT`; `short_name()` fällt auf den Namen zurück), `text`, `kind` (Farbe der Wertungsart), `glyph`, `klass` (Bahn), `param`, `needs_port`. Feste ids als `const`, Familien `combo_mult:<key>`, `combo_base:<key>`, `wage:<action>` (`family_id`, `family_of`, `param_of`, `is_combo`). `ids_for_klass`, `fixed_ids_for_klass`, `combo_ids_for_klass` lassen `NOT_OFFERED` (Doppelblock) aus. Zahlen sind vorläufig.

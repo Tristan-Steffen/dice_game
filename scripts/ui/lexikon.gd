@@ -15,8 +15,9 @@ const CAT_RUNEN := "Runen"
 const CAT_GRAVUREN := "Gravuren"
 const CAT_KLAUSELN := "Klauseln"
 const CAT_MODULE := "Module"
+const CAT_SCHALTUNGEN := "Schaltungen"
 const CATEGORIES: Array[String] = [CAT_BEGRIFFE, CAT_CHARMS, CAT_ESSENZEN,
-	CAT_MATERIALIEN, CAT_RUNEN, CAT_GRAVUREN, CAT_KLAUSELN, CAT_MODULE]
+	CAT_MATERIALIEN, CAT_RUNEN, CAT_GRAVUREN, CAT_KLAUSELN, CAT_MODULE, CAT_SCHALTUNGEN]
 
 # --- Konzept-ids (Konvention: Konzepte prefixlos, Items "typ:id") ---
 const KRIT := "krit"
@@ -49,13 +50,16 @@ const RAMPENLICHT := "rampenlicht"
 const KARTE := "karte"
 const PAKET := "paket"
 const OPTION := "option"
+const SCHALTUNG := "schaltung"
+const SCHALTFELD := "schaltfeld"
+const LEITERBAHN := "leiterbahn"
 
 ## Alle Konzept-ids - test_lexikon hält Liste und _build_concepts() im Gleichschritt.
 const CONCEPT_IDS: Array[String] = [KRIT, MULT, BASISPUNKTE, ENERGIE, AUSLOESUNG,
 	RUNE, GRAVUR, MATERIAL, VEREDELUNG, POINTER, ESSENZ, CHARM, KOMBINATION,
 	QUOTA, UEBERLADUNG, FUMBLE, STRESSTEST, VERTRAG, NEBENWETTE, MAGAZIN,
 	PRESSE, PRAEGENETZ, SERIE, SCHWARZMARKT, LADEN, STECKPLATZ, RAMPENLICHT,
-	KARTE, PAKET, OPTION]
+	KARTE, PAKET, OPTION, SCHALTUNG, SCHALTFELD, LEITERBAHN]
 
 ## Oberflächenformen -> Eintrags-id, NUR für Formen abseits der Titel (Flexion,
 ## Verb, Kompositum) - Titel und display_names ergänzt _build() automatisch.
@@ -85,6 +89,7 @@ const EXTRA_SURFACES := {
 	"Operator": SERIE, "Operatoren": SERIE,
 	"Karten": KARTE, "Pakete": PAKET, "Option": OPTION, "Optionen": OPTION,
 	"Theke": LADEN, "Regal": LADEN, "Nachschub": LADEN,
+	"Schaltungen": SCHALTUNG,
 	"Steckplätze": STECKPLATZ, "Modul": STECKPLATZ, "Module": STECKPLATZ,
 	# Längste Form gewinnt: der Voll-Kompositum schlägt das nackte "Krit(s)".
 	"Tscherenkow-Krit": "essence:cherenkov", "Tscherenkow-Krits": "essence:cherenkov",
@@ -110,7 +115,7 @@ const SUMMARIES := {
 	UEBERLADUNG: "Jede volle Stufe über dem Blind bringt bei der Auszahlung ⚡.",
 	FUMBLE: "Ein Wurf ohne bessere Kombination: die Hand verfällt.",
 	STRESSTEST: "Die letzte Runde jedes Akts, unter einer Boss-Kondition.",
-	VERTRAG: "Ein Angebot des Hauses: ein Stempel für den Boss-Würfel, Bonus- und Malusklauseln.",
+	VERTRAG: "Ein Angebot des Hauses: ein Knoten der Leiterbahn mit Malus, in der Boss-Runde eine Boss-Kondition.",
 	NEBENWETTE: "Ein Einsatz auf eine Bedingung dieser Runde.",
 	MAGAZIN: "Die Grube der Werkstatt, in der deine Karten liegen.",
 	PRESSE: "Prägt bis zu drei Karten auf die Würfel eines Blocks.",
@@ -122,8 +127,14 @@ const SUMMARIES := {
 	KARTE: "Eine Data-Card mit Stempel und Ladungen, die die Prägebank auf Würfel prägt.",
 	PAKET: "Versiegelte Ladenware: geöffnet zeigt es drei Optionen, du nimmst eine.",
 	OPTION: "Was ein geöffnetes Paket zeigt: drei, und eine davon nimmst du.",
+	SCHALTUNG: "Eine Wirkung, die ein Knoten der Leiterbahn zahlt: sie gilt den ganzen Akt.",
+	SCHALTFELD: "Die Station neben dem Chip-Tray, in der deine Schaltungen als Kartuschen stecken.",
+	LEITERBAHN: "Der Weg eines Akts: fünf Runden zu drei Knoten, oben der Boss.",
 	RAMPENLICHT: "Je Runde pulst eine Kombination golden; gewertet wächst sie dauerhaft um +1 Mult und +5 Basispunkte.",
 }
+
+## Klasse einer Schaltung = Bahn der Leiterbahn.
+const CIRCUIT_KLASS_NAMES := ["Standard", "Risiko", "Knebel"]
 
 ## Rarität der Charms als Spielerwort (Charm.rarity ist ein String).
 const CHARM_RARITY_NAMES := {
@@ -168,8 +179,7 @@ static func summary(id: String) -> String:
 	var key := String(e["id"])
 	if SUMMARIES.has(key):
 		return SUMMARIES[key]
-	return String(e["body"]).get_slice("
-", 0)
+	return String(e["body"]).get_slice("\n", 0)
 
 static func has_entry(id: String) -> bool:
 	return not entry(id).is_empty()
@@ -345,6 +355,15 @@ static func _build_concepts() -> void:
 	_add(RAMPENLICHT, "Rampenlicht",
 		"Je Runde pulst eine Kombination golden. Wertest du sie, wächst sie dauerhaft um +1 Mult und +5 Basispunkte - einmal je Runde. Das Rampenlicht kommt vom gleichnamigen Charm oder aus einer Klausel; eine gedrosselte Kombination steht nie darin.",
 		CAT_BEGRIFFE)
+	_add(SCHALTUNG, "Schaltung",
+		"Jeder Knoten der Leiterbahn zahlt eine Schaltung: eine Wirkung, die den ganzen Akt gilt. Sie steckt als Kartusche im Schaltfeld. Nach der Boss-Runde lötest du eine davon fest - sie bleibt den Lauf über, die übrigen verfallen.",
+		CAT_BEGRIFFE)
+	_add(SCHALTFELD, "Schaltfeld",
+		"Die Station zwischen Wetten und Chip-Tray: links die fünf Plätze des Akts, rechts die vier gelöteten. Unter dem Zeiger nennt eine Kartusche ihre Wirkung.",
+		CAT_BEGRIFFE)
+	_add(LEITERBAHN, "Leiterbahn",
+		"Der Weg eines Akts im Hub: fünf Reihen zu drei Knoten, unten der Start, oben der Boss. Jede Runde wählst du einen erreichbaren Knoten - links Standard, in der Mitte Risiko, rechts Knebel - und unterschreibst seinen Malus samt Schaltung.",
+		CAT_BEGRIFFE)
 
 ## Item-Einträge aus den data/-Katalogen. Spiegel-Gravuren (Material/Rune/
 ## Sonderposten) werden ALIAS statt Dublette: ihr Eintrag IST der des Ziels.
@@ -387,6 +406,11 @@ static func _build_items() -> void:
 			CAT_KLAUSELN)
 	for part in ComboPart.all():
 		_add("part:%s" % part.id, part.display_name, part_body(part), CAT_MODULE)
+	for circuit in Circuit.all():
+		if Circuit.NOT_OFFERED.has(circuit.id):
+			continue
+		_add("circuit:%s" % circuit.id, circuit.display_name, "%s\nSchaltung, %s." % [circuit.text,
+			CIRCUIT_KLASS_NAMES[circuit.klass]], CAT_SCHALTUNGEN)
 
 ## Wirkung, Phase, Seltenheit und Bezugsquelle eines Moduls.
 static func part_body(part: ComboPart) -> String:

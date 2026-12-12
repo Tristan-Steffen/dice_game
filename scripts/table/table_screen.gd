@@ -166,6 +166,8 @@ var led_strip: LedStripView
 ## Fassung des Chip-Trays (Geldstand als Rinnen-Börse) rechts des Wett-Tresens, plus die
 ## LED-Leiste Hub <-> Tray (Geld-Lichtläufe).
 var treasure_window: TreasureChestView
+## Das SCHALTFELD zwischen Wett-Tresen und Chip-Tray (malt nichts, meldet die Teile).
+var circuit_board_window: CircuitBoardView
 ## Die ÖFFNUNGS-FLÄCHE rechts vom Pool.
 var opening_window: PackChoiceView
 var treasure_strip: LedStripView
@@ -575,6 +577,10 @@ func _build_content() -> void:
 	treasure_window.name = "TreasureWindow"
 	treasure_window.visible = false
 	add_child(treasure_window)
+	circuit_board_window = CircuitBoardView.new()
+	circuit_board_window.name = "CircuitBoardWindow"
+	circuit_board_window.visible = false
+	add_child(circuit_board_window)
 
 	# Gruben-Fenster: bewusst früh gebaut - hinter allem, was später dazukommt.
 	# Position/Größe setzt scene_root über place_pit_window; bis dahin unsichtbar.
@@ -1201,6 +1207,18 @@ func show_opening_window(shown: bool) -> void:
 	opening_window.visible = shown
 	_sync_reflection_windows()
 
+## Stellt das SCHALTFELD auf rect (Display-Pixel); es hängt am Haupt-Bus.
+func place_circuit_board(rect: Rect2) -> void:
+	circuit_board_window.position = rect.position
+	circuit_board_window.size = rect.size
+	circuit_board_window.visible = rect.size.x > 0.0 and rect.size.y > 0.0
+
+## Wo die Ader am Schaltfeld mündet: Mitte seiner Kontaktleiste (Display-Pixel).
+func circuit_contact_px() -> Vector2:
+	if circuit_board_window == null or not circuit_board_window.visible:
+		return Vector2(-1, -1)
+	return circuit_board_window.part_px("contacts").get_center()
+
 ## Die Grube des Trays in Display-Pixeln.
 func tray_pit_rect() -> Rect2:
 	if treasure_window == null or not treasure_window.visible:
@@ -1290,7 +1308,7 @@ func deck_furniture(extra: Array = []) -> Array:
 	if hub != null and hub.size.x > 4.0:
 		raw.append(["HUB", Rect2(hub.position, hub.size), PcbDeckView.KIND_HUB])
 	for entry in [["WETTEN", side_bet_window], ["MARKT", secret_shop_window],
-			["CHIPS", treasure_window], ["ENERGIE", null]]:
+			["SCHALTFELD", circuit_board_window], ["CHIPS", treasure_window], ["ENERGIE", null]]:
 		if entry[0] == "ENERGIE":
 			if energy_bank_rect.size.x > 4.0:
 				raw.append(["ENERGIE", energy_bank_rect])
@@ -1299,7 +1317,7 @@ func deck_furniture(extra: Array = []) -> Array:
 		if control != null and control.size.x > 4.0:
 			# Der Schwarzmarkt trägt seinen eigenen Körper: kein Druck um ihn.
 			var kind := ""
-			if entry[0] == "MARKT":
+			if entry[0] == "MARKT" or entry[0] == "SCHALTFELD":
 				kind = PcbDeckView.KIND_MARKET
 			raw.append([entry[0], Rect2(control.position, control.size), kind])
 	if press_bench != null and press_bench.visible:
@@ -2585,6 +2603,9 @@ func link_main_bus() -> void:
 	if treasure_window != null and treasure_window.visible:
 		devices.append(Vector2(treasure_window.position.x + treasure_window.rail_x(),
 			treasure_window.position.y + treasure_window.size.y))
+	if circuit_board_window != null and circuit_board_window.visible:
+		devices.append(Vector2(circuit_contact_px().x,
+			circuit_board_window.position.y + circuit_board_window.size.y))
 	if energy_bank_rect.size.x > 0.0:
 		devices.append(Vector2(energy_bank_rect.get_center().x, energy_bank_rect.end.y))
 	if devices.size() < 2:

@@ -841,14 +841,10 @@ func test_instant_energy_clauses_book_immediately():
 	assert_eq(run.energy, 0, "unter null geht die Börse nie")
 
 func test_signing_a_card_clears_the_offers_and_signals():
+	run.round_number = GameRun.GOAL_BLOCK
 	run.roll_route_offers()
 	watch_signals(run)
-	# Der mittlere Deal kann als Werbegeschenk ohne Kleingedrucktes liegen.
 	var slot := 1
-	for i in run.route_offers.size():
-		if not run.route_offers[i][GameRun.CARD_MALUS].is_empty():
-			slot = i
-			break
 	var signed := GameRun.card_clauses(run.route_offers[slot])
 	assert_true(run.take_route(slot))
 	assert_true(run.route_offers.is_empty(), "die Auslage ist verbraucht")
@@ -857,44 +853,22 @@ func test_signing_a_card_clears_the_offers_and_signals():
 
 # --- Deals: Auslage ----------------------------------------------------------------
 
-func test_the_first_round_already_offers_deals():
+func test_only_the_boss_round_offers_deals():
 	var fresh := GameRun.new_run()
-	assert_eq(fresh.route_offers.size(), GameRun.ROUTE_OFFER_COUNT, "auch Runde 1 wählt einen Deal")
-	fresh.take_route(1)
-	fresh.advance_round()
-	assert_eq(fresh.route_offers.size(), GameRun.ROUTE_OFFER_COUNT, "und jede weitere")
+	assert_true(fresh.route_offers.is_empty(), "Runde 1 wählt einen Knoten der Leiterbahn")
+	assert_true(fresh.path_pending())
+	fresh.round_number = GameRun.GOAL_BLOCK
+	fresh.roll_route_offers()
+	assert_eq(fresh.route_offers.size(), GameRun.ROUTE_OFFER_COUNT, "die Boss-Runde legt drei aus")
 
 func test_every_offered_clause_is_valid():
+	run.round_number = GameRun.GOAL_BLOCK
 	for i in 40:
 		run.roll_route_offers()
 		assert_eq(run.route_offers.size(), GameRun.ROUTE_OFFER_COUNT)
 		for card in run.route_offers:
 			for clause_id in GameRun.card_clauses(card):
 				assert_true(DealClause.is_valid_id(clause_id))
-
-func test_a_werbegeschenk_strikes_the_left_or_middle_deal():
-	run.owned_charms.append(Charm.ad_drum())  # 90 %: fast jede Auslage trägt eins
-	var seen := {0: 0, 1: 0}
-	for i in 80:
-		run.roll_route_offers()
-		var treats := 0
-		for slot in 3:
-			if bool(run.route_offers[slot][GameRun.CARD_TREAT]):
-				assert_ne(slot, 2, "der Knebel verliert sein Kleingedrucktes nie")
-				assert_true(run.route_offers[slot][GameRun.CARD_MALUS].is_empty())
-				seen[slot] += 1
-				treats += 1
-		assert_lte(treats, 1, "höchstens ein Werbegeschenk je Auslage")
-	assert_gt(seen[0], 15, "auch der linke Deal")
-	assert_gt(seen[1], 15, "und der mittlere")
-
-# --- Werbetrommel: der erste Charm am Vertragswesen -------------------------------
-
-func test_the_ad_drum_triples_the_treat_chance():
-	assert_almost_eq(run.treat_chance(), GameRun.TREAT_CHANCE, 0.0001, "ohne Charm die Grundchance")
-	run.owned_charms.append(Charm.ad_drum())
-	assert_almost_eq(run.treat_chance(), GameRun.TREAT_CHANCE * 3.0, 0.0001)
-	assert_lte(run.treat_chance(), 1.0, "die Chance bleibt eine Chance")
 
 # --- Winkeladvokat: Bonus-Klauseln doppelt ----------------------------------------
 
@@ -984,23 +958,14 @@ func test_active_deal_sides_carry_the_doubled_text():
 		assert_eq(String(side["text"]), expected, "Marke und Buchung lesen dieselbe Quelle")
 
 func test_a_card_carries_at_most_one_malus():
+	run.round_number = GameRun.GOAL_BLOCK
 	for i in 60:
 		run.roll_route_offers()
 		for card in run.route_offers:
 			assert_lte((card[GameRun.CARD_MALUS] as Array).size(), 1)
 
-func test_a_card_never_pairs_two_clauses_of_the_same_tag():
-	for i in 60:
-		run.roll_route_offers()
-		for card in run.route_offers:
-			var malus_tags: Array[String] = []
-			for malus_id in card[GameRun.CARD_MALUS]:
-				malus_tags.append_array(DealClause.tags_of(String(malus_id)))
-			for bonus_id in card[GameRun.CARD_BONUS]:
-				for tag in DealClause.tags_of(String(bonus_id)):
-					assert_false(malus_tags.has(tag), "%s teilt das Tag %s mit einem Malus" % [bonus_id, tag])
-
 func test_no_clause_appears_twice_in_one_offer():
+	run.round_number = GameRun.GOAL_BLOCK
 	for i in 40:
 		run.roll_route_offers()
 		var seen: Array[String] = []
@@ -1008,31 +973,6 @@ func test_no_clause_appears_twice_in_one_offer():
 			for clause_id in GameRun.card_clauses(card):
 				assert_false(seen.has(clause_id), "%s liegt doppelt aus" % clause_id)
 				seen.append(clause_id)
-
-func test_offers_never_repeat_a_clause_taken_this_block():
-	# Den Stufe-1-Malustopf leerspielen (der Standard-Deal links trägt einen ONE-Malus).
-	var seen: Array[String] = []
-	for i in DealClause.ids_for(DealClause.Tier.ONE).size() / 3:
-		run.roll_route_offers()
-		# Das Werbegeschenk streicht den Malus: neu auslegen.
-		while (run.route_offers[0][GameRun.CARD_MALUS] as Array).is_empty():
-			run.roll_route_offers()
-		var card: Dictionary = run.route_offers[0]
-		var offer := String(card[GameRun.CARD_MALUS][0])
-		assert_false(seen.has(offer), "%s wurde zweimal angeboten" % offer)
-		seen.append(offer)
-		run.take_route(0)
-
-func test_a_signed_raise_does_not_block_later_raises():
-	# Der Wächter gilt nur der Boss-Klausel.
-	_sign([DealClause.QUOTA_SURCHARGE])
-	var found := false
-	for i in 40:
-		run.roll_route_offers()
-		for card in run.route_offers:
-			for clause_id in GameRun.card_clauses(card):
-				found = found or GameRun.BLIND_RAISE.has(clause_id)
-	assert_true(found, "ein weiterer Aufschlag darf ausliegen")
 
 func test_the_boss_pool_gates_a_second_round_raise():
 	_sign([DealClause.HIGH_EXPECTATIONS], GameRun.GOAL_BLOCK)
@@ -1049,44 +989,6 @@ func test_stress_round_offers_the_boss_conditions():
 		assert_true(bool(card[GameRun.CARD_BOSS]))
 		assert_true(card[GameRun.CARD_BONUS].is_empty(), "Boss-Karten haben keinen Bonus")
 		assert_eq(DealClause.find(String(card[GameRun.CARD_MALUS][0])).tier, DealClause.Tier.BOSS)
-
-func test_exhausted_pool_falls_back_to_repeats():
-	# Lieber eine bekannte Klausel als ein leerer Platz.
-	var ids: Array[String] = []
-	ids.assign(DealClause.ids_for(DealClause.Tier.TWO))
-	_sign(ids)
-	run.round_number = 2
-	var repeated := false
-	for i in 40:
-		run.roll_route_offers()
-		if not run.route_offers[1][GameRun.CARD_MALUS].is_empty():
-			repeated = true
-			break
-	assert_true(repeated, "der gleiche Deal hat trotzdem ein Kleingedrucktes")
-
-# --- Boni auf den Deal-Karten: Zahl je Stufe, EIN gewichteter Topf -------------------
-
-func test_bonus_counts_follow_the_tier():
-	seed(11)
-	var seen := {DealClause.Tier.ONE: {}, DealClause.Tier.TWO: {}, DealClause.Tier.THREE: {}}
-	for i in 300:
-		run.roll_route_offers()
-		for card in run.route_offers:
-			var tier := int(card[GameRun.CARD_TIER])
-			seen[tier][(card[GameRun.CARD_BONUS] as Array).size()] = true
-	assert_eq(seen[DealClause.Tier.ONE].keys(), [2], "Standard: immer zwei")
-	assert_eq(seen[DealClause.Tier.TWO].keys(), [1], "Risiko: immer einer")
-	assert_eq(seen[DealClause.Tier.THREE].keys(), [0], "Knebel: nie einer")
-
-func test_no_bonus_lies_out_twice():
-	seed(5)
-	for i in 300:
-		run.roll_route_offers()
-		var listed := {}
-		for card in run.route_offers:
-			for bonus_id in card[GameRun.CARD_BONUS]:
-				assert_false(listed.has(bonus_id), "%s liegt zweimal aus" % bonus_id)
-				listed[bonus_id] = true
 
 func test_boss_cards_never_carry_a_bonus():
 	run.round_number = GameRun.GOAL_BLOCK
@@ -1118,46 +1020,9 @@ func test_the_draw_follows_the_weight():
 	assert_eq(DealClause.find(DealClause.SUPERCONDUCTOR).weight, 1)
 	assert_gt(common, rare * 5, "die schwache Klausel fällt viel öfter (%d gegen %d)" % [common, rare])
 
-func test_every_bonus_can_appear_on_a_card():
-	seed(7)
-	var seen := {}
-	for i in 2500:
-		run.active_deals.clear()
-		run.roll_route_offers()
-		for card in run.route_offers:
-			for bonus_id in card[GameRun.CARD_BONUS]:
-				seen[String(bonus_id)] = true
-	for clause_id in DealClause.bonus_ids():
-		assert_true(seen.has(clause_id), "%s lag nie aus" % clause_id)
-
-func test_taking_a_route_signs_bonus_and_malus_together():
-	seed(3)
-	for i in 40:
-		run.roll_route_offers()
-		var card: Dictionary = run.route_offers[0]
-		if (card[GameRun.CARD_BONUS] as Array).is_empty() or (card[GameRun.CARD_MALUS] as Array).is_empty():
-			continue
-		var ids := GameRun.card_clauses(card)
-		run.active_deals.clear()
-		assert_true(run.take_route(0))
-		var signed: Array[String] = []
-		for entry in run.active_deals:
-			signed.append(String(entry["id"]))
-		assert_eq(signed, ids, "Boni und Malus in EINEM Zug")
-		return
-	fail_test("kein Standardvertrag mit Bonus und Malus gefallen")
-
-func test_the_view_state_names_the_bonuses_with_the_shyster_text():
-	run.owned_charms.append(Charm.shyster())
-	run.roll_route_offers()
-	var card: Dictionary = run.route_view_state()["cards"][0]
-	assert_false((card["bonus"] as Array).is_empty(), "der Standardvertrag trägt immer einen")
-	for view: Dictionary in card["bonus"]:
-		assert_eq(String(view["text"]), DealClause.text_for(String(view["id"]), 2))
-
 func test_calibration_lowers_the_offer_preview():
 	run.route_offers = [{GameRun.CARD_TIER: DealClause.Tier.TWO, GameRun.CARD_BOSS: false,
-		GameRun.CARD_TREAT: false, GameRun.CARD_BONUS: [DealClause.CALIBRATION] as Array[String],
+		GameRun.CARD_BONUS: [DealClause.CALIBRATION] as Array[String],
 		GameRun.CARD_MALUS: [] as Array[String]}]
 	assert_eq(run.blind_after_offer(0), roundi(225.0 * 0.9), "die Eichung rechnet als Runden-Faktor mit")
 

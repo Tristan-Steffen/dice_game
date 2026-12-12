@@ -195,8 +195,8 @@ static func _last_charge(target: GameRun) -> Pack:
 static func _plan(target: GameRun) -> Array:
 	var plan: Array = []
 	for pack in target.owned_packs:
-		plan.append({"uid": pack.pack_uid, "mode": GameRun.PRESS_PRECISE, "die": 0,
-			"face": 0, "cell": 0, "turns": 0})
+		plan.append({"uid": pack.pack_uid, "mode": GameRun.PRESS_PRECISE, "col": 0,
+			"row": 0, "cell": 0, "turns": 0})
 	return plan
 
 ## Sucht einen Seed mit dem gewünschten Ausgang des Überlebens-Wurfs.

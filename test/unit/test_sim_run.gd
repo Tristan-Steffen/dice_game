@@ -43,7 +43,8 @@ func test_round_log_holds_the_invariants() -> void:
 ## Ablation: was gesperrt ist, liegt nie aus und wird nie genommen; derselbe Seed mit
 ## derselben Sperre ergibt dieselbe Zeile.
 func test_banned_ids_never_show_and_stay_reproducible() -> void:
-	var base := _play(Zufall.new(), 41)
+	# Seed 42: der Grundlauf muß Runde 1 überleben, sonst liegt nichts Sperrbares aus.
+	var base := _play(Zufall.new(), 42)
 	var targets: Array = []
 	for entry: Dictionary in base["offered"]:
 		var key := "%s:%s" % [entry["kind"], entry["id"]]
@@ -54,7 +55,7 @@ func test_banned_ids_never_show_and_stay_reproducible() -> void:
 	var lines: Array = []
 	for _i in 2:
 		var sim = SimRun.new()
-		lines.append(sim.play(41, Zufall.new(), MAX_ROUNDS, banned))
+		lines.append(sim.play(42, Zufall.new(), MAX_ROUNDS, banned))
 		assert_true(sim.completed)
 	var line: Dictionary = lines[0]
 	_assert_clean(line)

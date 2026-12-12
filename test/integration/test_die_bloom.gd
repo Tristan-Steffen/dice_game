@@ -1,5 +1,5 @@
 extends GutTest
-## Der aufklappbare Würfel: Pose 0/1, Seiten im Kreuz = Netz, Scharnier-Kette, Kugel, harter Weg.
+## Der aufklappbare Würfel: Pose 0/1, Kreuz = Netz, dann die Spalte des Bretts, Kugel, harter Weg.
 
 var bloom: DieBloom
 
@@ -28,7 +28,8 @@ func test_closed_is_a_cube_with_face_zero_on_top() -> void:
 	assert_almost_eq(bloom.center_offset().y, 2.0, 0.001)
 
 func test_open_lays_every_face_flat_in_its_net_cell() -> void:
-	bloom.settle(true)
+	bloom.set_open(1.0)
+	bloom.set_line(0.0)
 	var edge := DieBuilder.HALF_EXTENT * 2.0 * bloom.die_scale
 	var top := bloom.cell_center(0).y
 	for face in 6:
@@ -54,21 +55,27 @@ func test_hinges_join_neighbours_on_the_die_and_in_the_net() -> void:
 		var step := DieNet.cell_of(face) - DieNet.cell_of(parent)
 		assert_eq(absi(step.x) + absi(step.y), 1, "%d liegt neben %d" % [face, parent])
 
-func test_unfolding_keeps_the_stamp_frames() -> void:
-	# Bild-rechts und Bild-unten jeder Seite (BossStamp.FACE_FRAMES) zeigen im Kreuz nach
-	# Netz-rechts (+x) und Netz-unten (+z): Stempel-Geist und Buchung meinen dieselbe Seite.
-	var closed := {}
-	bloom.set_open(0.0)
-	for face in 6:
-		closed[face] = bloom.relative(bloom.quad_of(face)).basis
-	bloom.set_open(0.6)  # flach, noch nicht aufgerichtet
-	for face in 6:
-		var turn: Basis = bloom.relative(bloom.quad_of(face)).basis * (closed[face] as Basis).inverse()
-		var frame: Array = BossStamp.FACE_FRAMES[face]
-		var right := turn * (DieBloom.open_basis() * Vector3(frame[1]))
-		var down := turn * (DieBloom.open_basis() * Vector3(frame[2]))
-		assert_almost_eq(right.normalized().distance_to(Vector3(1, 0, 0)), 0.0, 0.001, "rechts %d" % face)
-		assert_almost_eq(down.normalized().distance_to(Vector3(0, 0, 1)), 0.0, 0.001, "unten %d" % face)
+## Danach gleiten die Platten in die SPALTE: Reihe r = Seite DieNet.LINE[r], von oben nach unten.
+func test_the_column_holds_the_faces_in_line_order() -> void:
+	bloom.settle(true)
+	assert_true(bloom.is_open())
+	var edge := bloom.edge_length()
+	var top := bloom.cell_center(0).y
+	for row in 6:
+		var face: int = DieNet.LINE[row]
+		var at := bloom.relative(bloom.quad_of(face)).origin
+		assert_almost_eq(at.x, 0.0, 0.001, "Seite %d in der Spalte" % face)
+		assert_almost_eq(at.z, (float(row) - 2.5) * edge, 0.001, "Reihe %d" % row)
+		assert_almost_eq(at.y, top, 0.001, "alle auf einer Höhe")
+		assert_almost_eq(_normal(face).distance_to(Vector3.UP), 0.0, 0.001, "liegt")
+
+func test_the_line_needs_the_open_cross() -> void:
+	bloom.set_open(0.5)
+	bloom.set_line(1.0)
+	assert_eq(bloom.line_share(), 0.0, "erst aufklappen, dann gleiten")
+	bloom.settle(true)
+	bloom.set_open(0.9)
+	assert_eq(bloom.line_share(), 0.0, "zuklappen holt die Platten ins Kreuz")
 
 func test_open_digits_read_upright() -> void:
 	bloom.settle(true)
@@ -83,9 +90,11 @@ func test_orb_wanders_into_its_socket() -> void:
 	assert_true(bloom.orb_shown())
 	assert_almost_eq(bloom.orb_position().distance_to(bloom.socket_offset()), 0.0, 0.001)
 	var socket := bloom.socket_offset()
-	var edge := DieBuilder.HALF_EXTENT * 2.0 * bloom.die_scale
-	assert_almost_eq(socket.x, -edge, 0.001, "freie Ecke oben links")
-	assert_almost_eq(socket.z, -edge, 0.001)
+	var edge := bloom.edge_length()
+	assert_almost_eq(socket.x, 0.0, 0.001, "über der Spalte")
+	assert_almost_eq(socket.z, -3.5 * edge, 0.001, "eine Zelle über Reihe 0")
+	bloom.set_line(0.0)
+	assert_almost_eq(bloom.socket_offset().x, -edge, 0.001, "im Kreuz die freie Ecke oben links")
 	bloom.apply_definition(_def(false))
 	assert_false(bloom.orb_shown(), "ohne Seele keine Kugel")
 

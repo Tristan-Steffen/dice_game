@@ -13,6 +13,28 @@ func begin_run(_sim) -> void:
 func pick_deal(_sim, _state: Dictionary) -> int:
 	return 0
 
+## Leiterbahn: eine erreichbare Bahn der laufenden Reihe (state = run.path_view_state()).
+func pick_path(_sim, state: Dictionary) -> int:
+	var lanes := reachable_lanes(state)
+	return lanes[randi() % lanes.size()] if not lanes.is_empty() else -1
+
+## Nach der Boss-Runde: die Akt-Reihe, deren Schaltung gelötet wird (-1 = keine).
+func pick_solder(sim) -> int:
+	var rows: Array[int] = sim.run.solder_candidates()
+	return rows[randi() % rows.size()] if not rows.is_empty() else -1
+
+## Die erreichbaren Knoten der laufenden Reihe als Bahnen.
+static func reachable_lanes(state: Dictionary) -> Array[int]:
+	var out: Array[int] = []
+	var rows: Array = state.get("rows", [])
+	var row := int(state.get("row", -1))
+	if row < 0 or row >= rows.size():
+		return out
+	for node: Dictionary in rows[row]:
+		if String(node.get("state", "")) == GameRun.PATH_REACHABLE:
+			out.append(int(node["lane"]))
+	return out
+
 ## Nach jedem Wurf: {"action": "take"|"reroll"|"bank", "slots": Array[int]}.
 ## take: slots = gewertete Auswahl; reroll: slots = gehaltene Würfel.
 func after_throw(sim) -> Dictionary:

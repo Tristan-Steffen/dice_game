@@ -6,7 +6,8 @@ var engine: RoundEngine
 
 func before_each() -> void:
 	run = GameRun.new_run()
-	run.route_offers.clear()
+	run.route_offers.clear()  # ohne Auslage und Leiterbahn greifen die Rundenbeginn-Wirkungen sofort
+	run.path_enabled = false
 	engine = RoundEngine.new(run)
 
 func _fixed_pool(values: Array) -> void:

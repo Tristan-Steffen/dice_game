@@ -99,6 +99,9 @@ func test_the_margin_light_has_three_steps() -> void:
 
 ## Setzt die Klauseln einer Karte der Auslage von Hand.
 func _card_with(index: int, bonus: Array, malus: Array) -> void:
+	# Runde 1-5 legt keine Deals mehr aus: die Karte von Hand.
+	while run.route_offers.size() <= index:
+		run.route_offers.append({GameRun.CARD_TIER: GameRun.OFFER_TIERS[run.route_offers.size()]})
 	var card: Dictionary = run.route_offers[index]
 	var bonus_ids: Array[String] = []
 	bonus_ids.assign(bonus)
@@ -136,6 +139,7 @@ func test_a_round_wise_boss_raise_counts_in_the_preview() -> void:
 
 func test_the_route_state_carries_the_numbers_of_each_card() -> void:
 	_scores([800])
+	run.round_number = GameRun.GOAL_BLOCK - 1
 	run.advance_round()
 	var state := run.route_view_state()
 	assert_eq((state["cards"] as Array).size(), GameRun.ROUTE_OFFER_COUNT)

@@ -222,7 +222,8 @@ static func essence_requirement(charm_id: String) -> String:
 ## und Schwarzmarkt.
 ## Charms ohne Ziel seit dem festen Vorrat (Würfel liegen nicht mehr im Laden): bleiben im
 ## Katalog, liegen aber nirgends aus - offene Spieler-Entscheidung.
-const NOT_OFFERED: Array[String] = [SEAL_OF_QUALITY, BULK_DISCOUNT, CON_ARTIST_CUFF]
+## Winkeladvokat und Werbetrommel haben mit der Leiterbahn keine Boni bzw. Werbegeschenke mehr.
+const NOT_OFFERED: Array[String] = [SEAL_OF_QUALITY, BULK_DISCOUNT, CON_ARTIST_CUFF, SHYSTER, AD_DRUM]
 
 static func offerable(pool: Array[Charm], owned_essence_ids: Array[String]) -> Array[Charm]:
 	var out: Array[Charm] = []

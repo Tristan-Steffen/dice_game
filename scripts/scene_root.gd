@@ -1004,9 +1004,16 @@ func _setup_table_screen() -> void:
 	table_screen.side_bet_window.bet_selected.connect(_on_side_bet_selected)
 	table_screen.side_bet_window.bet_placed.connect(_on_side_bet_placed)
 
-	# Das CHIP-TRAY RECHTS des Wett-Tresens, genau so groß wie er.
+	# Das SCHALTFELD eine Fuge rechts des Wett-Tresens, so hoch wie er; dahinter das
+	# CHIP-TRAY, genau so groß wie der Tresen.
 	var side_r := Rect2(table_screen.side_bet_window.position, table_screen.side_bet_window.size)
-	var t_rect := TreasureChestView.placed_beside(side_r, TableScreen.LAYOUT_SIZE.x * STATION_GAP_SHARE)
+	var station_gap := TableScreen.LAYOUT_SIZE.x * STATION_GAP_SHARE
+	var board_rect := Rect2(Vector2(side_r.end.x + station_gap, side_r.position.y),
+		Vector2(CircuitBoardView.UNITS.x * ppw, side_r.size.y))
+	table_screen.place_circuit_board(board_rect)
+	_setup_circuit_board(board_rect)
+	var t_rect := TreasureChestView.placed_beside(side_r, station_gap)
+	t_rect.position.x = board_rect.end.x + station_gap
 	table_screen.place_treasure_window(t_rect)
 	var tray_pit := table_screen.tray_pit_rect()
 	var pit_a := table_screen.pixel_to_world(tray_pit.position)
@@ -1020,8 +1027,9 @@ func _setup_table_screen() -> void:
 	if not chip_tray.chip_entered.is_connected(_on_tray_chip_entered):
 		chip_tray.chip_entered.connect(_on_tray_chip_entered)
 		chip_tray.chip_left.connect(_on_tray_chip_left)
-	# Die AKKU-BANK eine Fuge rechts neben dem Tray; Klickzone und Station CHIPS rahmen beide.
-	var chips_rect := t_rect
+	# Die AKKU-BANK eine Fuge rechts neben dem Tray; Klickzone und Station CHIPS rahmen
+	# Schaltfeld, Tray und Bank.
+	var chips_rect := t_rect.merge(board_rect)
 	var bank_x := t_rect.end.x + TableScreen.LAYOUT_SIZE.x * STATION_GAP_SHARE
 	_energy_bank_px = Rect2(Vector2(bank_x, t_rect.position.y),
 		Vector2(maxf(minf(t_rect.size.x * ENERGY_BANK_WIDTH_SHARE,
@@ -1591,6 +1599,14 @@ func _setup_panels() -> void:
 		opening_page.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		opening_page.visible = false
 		table_screen.hub.attach_panel(opening_page)
+		# Die LEITERBAHN: Knoten der Runden 1-5 und nach der Boss-Runde das LÖTEN.
+		path_map = PathMapView.new()
+		path_map.name = "PathMap"
+		path_map.visible = false
+		table_screen.hub.attach_panel(path_map)
+		path_map.node_signed.connect(_on_path_signed)
+		path_map.node_selected.connect(func(_lane: int) -> void: _sfx(&"pack_pick"))
+		path_map.solder_chosen.connect(_on_solder_chosen)
 
 ## Einstellungs-Menü, Charm-Bibliothek und Testmodus-Knopf verdrahten. Das
 ## Menü lebt auf dem Display (HubView); die 2D-Knöpfe bleiben als Rückfall
@@ -1775,8 +1791,8 @@ func _refresh_combo_display(key: String) -> void:
 	if not combo_labels.has(key):
 		return
 	var row: ComboCellView = combo_labels[key]
-	var values := ComboPartEffects.display_values(run.scoring_parts(), key) + run.growth_of(key)
-	row.set_score(values.x, values.y, ComboPartEffects.display_values({}, key) + run.growth_of(key))
+	var values := ComboPartEffects.display_values(run.scoring_parts(), key) + run.combo_bonus_of(key)
+	row.set_score(values.x, values.y, ComboPartEffects.display_values({}, key) + run.combo_bonus_of(key))
 	_sync_combo_chip(key)
 	_sync_combo_sockets(key)
 
@@ -2249,22 +2265,10 @@ func _refresh_hub_info() -> void:
 		return
 	table_screen.hub.set_run_info(run.round_number, run.money, _round_note())
 	table_screen.hub.set_block_state(run.block_strip_state())
-	_sync_round_reward()
+	table_screen.hub.set_round_circuit(run.round_circuit_view())
 	_refresh_deal_tokens()
 	table_screen.hub.set_progress_tier(run.progress_tier())
 	table_screen.hub.set_run_values(_run_value_entries())
-
-## Die Belohnung der laufenden Runde am Hub: die Deal-Karte, in der Boss-Runde die Seele.
-func _sync_round_reward() -> void:
-	if run == null or table_screen == null or table_screen.hub == null:
-		return
-	var reward := GameRun.reward_view(run.signed_reward)
-	if reward.is_empty() and run.signed_soul != "":
-		var essence := Essence.by_id(run.signed_soul)
-		if essence != null:
-			reward = {"name": "", "soul": {"id": essence.id, "name": essence.display_name,
-				"rarity": int(essence.rarity)}}
-	table_screen.hub.set_round_reward(reward)
 
 ## Die LAUFWERTE der Startseite: höchstens vier Kacheln, jede erst, wenn sie etwas sagt.
 func _run_value_entries() -> Array:
@@ -6778,6 +6782,7 @@ func _sync_pack_areas() -> void:
 	_opening_rect = rect
 	_place_choice_window()
 	_sync_opening_page()
+	_sync_path_page()
 	_sync_magazin_counts()
 
 ## Die Seite ÖFFNUNG: ein Platzhalter im Hub trägt die Eine-Seite-Regel und die Blende.
@@ -6809,6 +6814,127 @@ func _sync_opening_page() -> void:
 	var shown := opening_page.visible and (_opening_page_up or opening_page.modulate.a > 0.0)
 	table_screen.show_opening_window(shown)
 	pack_choice_view.modulate.a = opening_page.modulate.a if shown else 1.0
+
+## Die Seite LEITERBAHN.
+var path_map: PathMapView
+var _path_page_mode := PathMapView.MODE_NONE
+## Der LÖT-Halt nach der Boss-Runde steht (gesetzt in _on_round_complete).
+var _solder_open := false
+
+## Der EINE Abgleich der Leiterbahn, je Bild: offen, solange ein Knoten fehlt oder gelötet
+## wird; Titel, Lexikon und eine Öffnung gehen vor, dann wartet sie.
+func _sync_path_page() -> void:
+	if path_map == null or not is_instance_valid(path_map) or run == null:
+		return
+	var hub := table_screen.hub
+	var want := PathMapView.MODE_NONE
+	if _solder_open and run.solder_pending:
+		want = PathMapView.MODE_SOLDER
+	elif route_pending and run.path_pending() and phase == Phase.IDLE:
+		want = PathMapView.MODE_PATH
+	if want != PathMapView.MODE_NONE and (_hub_page_blocked() or _opening_page_up):
+		want = PathMapView.MODE_NONE
+	if want != _path_page_mode:
+		_path_page_mode = want
+		if want == PathMapView.MODE_NONE:
+			hub.fade_page_out(path_map)
+		else:
+			if want == PathMapView.MODE_SOLDER:
+				path_map.open_solder(run.circuit_board_state(), run.solder_candidates(),
+					GameRun.block_of_round(run.round_number) + 1)
+			else:
+				path_map.open(run.path_view_state(), run.circuit_board_state())
+			hub.fade_page_in(path_map)
+			if camera_rig.mode != CameraRig.Mode.HUB:
+				camera_rig.zoom_to(CameraRig.Mode.HUB)
+	elif want == PathMapView.MODE_PATH:
+		# Die offene Seite zieht nach, sobald sich der Stand ändert (Blind, Schaltungen, Typisch).
+		var fresh := run.path_view_state()
+		if fresh != path_map.state:
+			path_map.open(fresh, run.circuit_board_state())
+	if _path_page_mode == PathMapView.MODE_NONE:
+		hub.forget_page(path_map)
+
+## LÖTEN gewählt: GameRun bucht, der Halt in _on_round_complete läßt den Laden kommen.
+func _on_solder_chosen(row: int) -> void:
+	if not _solder_open or not run.solder(row):
+		return
+	_sfx(&"pack_confirm")
+	_refresh_hub_info()
+
+# --- Das SCHALTFELD: Kartuschen der Schaltungen am Tisch -------------------------
+
+var circuit_board: CircuitBoardBody
+## Akt-Reihen, deren Kartusche noch als Licht unterwegs ist: der Sockel hält sie zurück.
+var _circuit_held := {}
+## Der nächste Abgleich setzt hart (Aufbau, Laufwechsel).
+var _circuit_hard := true
+
+func _setup_circuit_board(rect: Rect2) -> void:
+	if circuit_board == null:
+		circuit_board = CircuitBoardBody.new()
+		circuit_board.name = "CircuitBoard"
+		add_child(circuit_board)
+	var center := table_screen.pixel_to_world(rect.get_center())
+	circuit_board.position = Vector3(center.x, 0.0, center.z)
+	circuit_board.setup(CircuitBoardView.PARTS,
+		table_screen.circuit_board_window.unit() / table_screen.pixels_per_world())
+	_circuit_hard = true
+
+## Der Zustand, den das Feld zeigen soll: gebucht, nur unterwegs Geliefertes fehlt noch.
+func _circuit_shown_state() -> Dictionary:
+	var state := run.circuit_board_state()
+	var akt: Array = state["akt"]
+	for row: int in _circuit_held:
+		if row < akt.size():
+			akt[row] = {}
+	return state
+
+## Der EINE Abgleich je Bild: Kartuschen in die Sockel, die Auskunft unter dem Zeiger.
+func _sync_circuit_board() -> void:
+	if circuit_board == null or run == null or table_screen == null:
+		return
+	var state := _circuit_shown_state()
+	var hard := _circuit_hard or camera_rig.mode == CameraRig.Mode.TITLE
+	_circuit_hard = false
+	circuit_board.seat(state, hard)
+	var info := {}
+	var board := table_screen.circuit_board_window
+	if board.visible and camera_rig.mode != CameraRig.Mode.TITLE:
+		var pixel := _screen_pixel(get_viewport().get_mouse_position())
+		if pixel.x >= 0.0:
+			info = CircuitBoardView.socket_info(state, board.socket_at(pixel - board.position))
+	circuit_board.set_info(info)
+
+## Nach der Unterschrift eines Knotens: jede neue Akt-Schaltung reist als Licht vom Hub
+## an die Kontaktleiste, erst dort steigt ihre Kartusche (gebucht ist längst).
+func _deliver_new_circuits(before: Array[String]) -> void:
+	for row in run.akt_circuits.size():
+		var circuit_id := run.akt_circuits[row]
+		if circuit_id != "" and (row >= before.size() or before[row] != circuit_id):
+			_deliver_circuit(row, circuit_id)
+
+func _deliver_circuit(row: int, circuit_id: String) -> void:
+	var to := table_screen.circuit_contact_px()
+	if to.x < 0.0 or camera_rig.mode == CameraRig.Mode.TITLE:
+		return
+	var view := run.circuit_view(circuit_id)
+	var travel := table_screen.energy_comet(to,
+		CircuitCartBody.tint_of(String(view.get("kind", ""))))
+	if travel <= 0.0:
+		return
+	_circuit_held[row] = true
+	var launched := run
+	get_tree().create_timer(travel).timeout.connect(func() -> void:
+		if run == launched:
+			_circuit_held.erase(row))
+
+## Laufwechsel: nichts ist mehr unterwegs, das Feld steht hart.
+func _settle_circuit_board_hard() -> void:
+	_circuit_held.clear()
+	_circuit_hard = true
+	if circuit_board != null:
+		circuit_board.settle_hard()
 
 ## Titel und Lexikon schlagen die Seite ÖFFNUNG.
 func _hub_page_blocked() -> bool:
@@ -7259,8 +7385,9 @@ func _end_block_drag() -> void:
 	camera_rig.release_tilt_immediately()
 
 # --- Die AUFGEKLAPPTEN WÜRFEL der PRÄGEBANK (Plan docs/plan_wuerfel_abwicklung.md) ---------
-# Der Block der Bank kommt als ECHTE Würfel: Trage-Bogen vom Sitz in die Bucht, dort klappt
-# er zum Kreuz auf (DieBloom); zurück klappt er zu und fliegt heim. Sein Pool-Sitz bleibt
+# Der Block der Bank kommt als ECHTE Würfel: Trage-Bogen vom Sitz in seine Spalte des Bretts,
+# dort klappt er zum Kreuz auf und gleitet in die Spalte (DieBloom, Plan docs/plan_block_brett.md);
+# zurück klappt er zu und fliegt heim. Sein Pool-Sitz bleibt
 # derweil leer. Der EINE Abgleich ist _sync_bench_dice, der EINE harte Weg
 # _bench_dice_home_hard.
 
@@ -7268,6 +7395,7 @@ const BENCH_DIE_FLIGHT := 0.42
 const BENCH_DIE_PEAK := 2.2
 const BENCH_DIE_OPEN := 0.5
 const BENCH_DIE_CLOSE := 0.3
+const BENCH_DIE_SLIDE := 0.28
 ## Der Geist hebt seine Platten (Welt), die Heftung leuchtet gold.
 const BENCH_GHOST_LIFT := 0.2
 const BENCH_PIN_RIM := Color(1.0, 0.72, 0.15)
@@ -7352,10 +7480,10 @@ func _bench_cards_laid() -> bool:
 func _bench_holds(def: DieDefinition) -> bool:
 	return _bench_blooms.has(def) or _bench_homing.has(def)
 
-## Der Ursprung eines aufgeklappten Würfels: unter der Mitte seines Kreuzes (Seite 0).
+## Der Ursprung eines aufgeklappten Würfels: unter der Mitte seiner Spalte.
 func _bench_bay_origin(bay: int) -> Vector3:
 	var bench := table_screen.press_bench
-	return table_screen.pixel_to_world(bench.net_cell_rect(bay, 0).get_center())
+	return table_screen.pixel_to_world(bench.net_rect(bay).get_center())
 
 ## Je Bild: der gewünschte Block gegen die Würfel in der Bank; dann Platten und Bett.
 func _sync_bench_dice() -> void:
@@ -7370,8 +7498,11 @@ func _sync_bench_dice() -> void:
 	var want: Array = _block_dice(bench.block_row())
 	for def: DieDefinition in _bench_blooms.keys():
 		var bloom: DieBloom = _bench_blooms[def]
-		if want.find(def) != int(bloom.get_meta("bay", -1)):
+		var bay := want.find(def)
+		if bay < 0:
 			_send_bloom_home(def)
+		elif bay != int(bloom.get_meta("bay", -1)):
+			_slide_bloom(bloom, bay)
 	if bench.cell_size() > 0.0:
 		for bay in want.size():
 			var def := want[bay] as DieDefinition
@@ -7410,6 +7541,22 @@ func _bring_bloom(def: DieDefinition, bay: int) -> void:
 	bloom.set_meta("tween", tween)
 	_sfx(&"pack_pick", 0.0, 1.1)
 
+## Ein Tausch im Block: der Würfel gleitet offen in seine neue Spalte (Endzustand zuerst:
+## die Spalte ist sofort seine).
+func _slide_bloom(bloom: DieBloom, bay: int) -> void:
+	bloom.set_meta("bay", bay)
+	bloom.name = "BankWuerfel%d" % bay
+	_bench_plate_keys.erase(bloom)
+	var old: Variant = bloom.get_meta("tween", null)
+	if old is Tween and (old as Tween).is_valid():
+		(old as Tween).kill()
+		bloom.set_lean(1.0)
+		bloom.open(BENCH_DIE_OPEN)
+	var tween := bloom.create_tween()
+	tween.tween_property(bloom, "global_position", _bench_bay_origin(bay), BENCH_DIE_SLIDE) \
+		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	bloom.set_meta("tween", tween)
+
 ## Klappt zu und fliegt heim; erst die Landung zeigt den Sitz wieder.
 func _send_bloom_home(def: DieDefinition) -> void:
 	var bloom: DieBloom = _bench_blooms[def]
@@ -7434,7 +7581,7 @@ func _send_bloom_home(def: DieDefinition) -> void:
 	bloom.apply_definition(def)
 	bloom.lean_from(pool_tray_view.slot_bodies[seat].global_basis)
 	# Erst ZUSAMMENKLAPPEN, dann heim; die Klappe ist kürzer als das Aufblühen.
-	var shut := bloom.share() * BENCH_DIE_CLOSE
+	var shut := bloom.close_time(BENCH_DIE_CLOSE)
 	bloom.close(BENCH_DIE_CLOSE)
 	var tween := bloom.create_tween()
 	tween.tween_interval(shut)
@@ -7518,15 +7665,17 @@ func _sync_bench_plates() -> void:
 		for pin: Dictionary in state.get("pins", []):
 			for face: int in pin["faces"]:
 				marks[face] = [BENCH_PIN_RIM, 0.0]
+		# Der Geist meldet je Spalte nur die Seiten, die in ihr liegen; ungültig rot ohne Hub.
 		var ghost: Dictionary = state.get("ghost", {})
 		if not ghost.is_empty():
-			if bool(ghost["valid"]):
-				var tint: Color = ghost["tint"]
-				for face: int in ghost["faces"]:
+			var valid := bool(ghost["valid"])
+			var tint: Color = ghost["tint"]
+			for face: int in ghost["faces"]:
+				if valid:
 					marks[face] = [PressBenchView.HOVER_RIM if bool(ghost["hover"]) else tint,
 						BENCH_GHOST_LIFT]
-			else:
-				marks[int(ghost["face"])] = [PressBenchView.INVALID_RIM, 0.0]
+				else:
+					marks[face] = [PressBenchView.INVALID_RIM, 0.0]
 		# ENTLADEN: jede Platte kann getroffen werden - ein violetter Schimmer wandert.
 		var discharge := bool(state.get("discharge", false))
 		var beat := Time.get_ticks_msec() * 0.001 * BENCH_DISCHARGE_SPEED
@@ -8759,6 +8908,7 @@ func _process(delta: float) -> void:
 	_sync_pack_areas()  # die Öffnungs-Fläche unter dem Vorrat
 	_sync_pack_choice()  # und ein geöffnetes Paket die Kamera an die Öffnungs-Fläche
 	_sync_chip_dress()  # und die Fassung des Chip-Trays folgt seinen Schritten
+	_sync_circuit_board()  # und das Schaltfeld zeigt die Schaltungen des Laufs
 	_sync_house_bank()  # und der Schirm der Bank nennt, was der Zeiger trifft
 	_sync_jukebox()
 	_sync_drum_state()
@@ -8788,6 +8938,8 @@ func _pit_beckons() -> bool:
 ## Vor dem ersten Wurf fehlt noch der Deal der Runde: das Schild der Grube ruft zur Wahl,
 ## statt zum Würfeln (die Wände atmen dann nicht). Liegt die Auslage, gehört ihr der Boden.
 const PIT_MOVE_TITLE := "DEAL WÄHLEN"
+const PIT_PATH_TITLE := "LEITERBAHN"
+const PIT_PATH_SUB := "Knoten am Hub wählen"
 const PIT_READY_TITLE := "BEREIT"
 
 func _pit_awaits_move() -> bool:
@@ -8810,8 +8962,9 @@ func _sync_pit_beckon(delta: float) -> void:
 		dice_pit.set_beckon(_pit_beckon_share, breath, CasinoStyle.GREEN)
 		return
 	if awaits_move:
-		table_screen.set_pit_beckon(_pit_beckon_share, breath, sub, PIT_MOVE_TITLE,
-			CasinoStyle.GOLD)
+		var path := run.path_pending()
+		table_screen.set_pit_beckon(_pit_beckon_share, breath, PIT_PATH_SUB if path else sub,
+			PIT_PATH_TITLE if path else PIT_MOVE_TITLE, CasinoStyle.GOLD)
 		dice_pit.set_beckon(0.0, breath, CasinoStyle.GREEN)
 		return
 	table_screen.set_pit_beckon(_pit_beckon_share, breath, sub)
@@ -9437,7 +9590,7 @@ func _score_ctx() -> Dictionary:
 		# Leer, sobald das Rampenlicht diese Runde kassiert ist - dann bekommt
 		# es auch keinen Schritt mehr in der Zähl-Animation.
 		CharmEffects.CTX_SPOTLIGHT: "" if run.spotlight_claimed_this_round else run.spotlight_combo,
-		DiceScoring.CTX_COMBO_GROWTH: run.combo_growth,
+		DiceScoring.CTX_COMBO_GROWTH: run.scoring_combo_growth(),
 		DiceScoring.CTX_THROTTLED: run.throttled_combos,  # Klausel-/Boss-Drossel
 		DiceScoring.CTX_SHUNTED: ComboPartEffects.shunted_keys(run.scoring_parts(), run.throttled_combos, run.energy),
 		DiceScoring.CTX_PARITY: run.parity_filter(),  # Schieflage/Gleichgewicht
@@ -11678,6 +11831,10 @@ func _reset_game() -> void:
 	if table_screen != null and table_screen.hub != null:
 		table_screen.hub.reset_pages()
 	_opening_page_up = false
+	_path_page_mode = PathMapView.MODE_NONE
+	_solder_open = false
+	if path_map != null:
+		path_map.close()
 	if lexikon_view != null:
 		lexikon_view.reset()  # die Verweis-Historie stirbt mit dem Lauf
 	if payout_ledger != null:
@@ -11763,6 +11920,7 @@ func _connect_run() -> void:
 	_settle_part_install_hard()  # ein Einbau des alten Laufs schuldet nichts mehr
 	if chip_dress != null:
 		chip_dress.settle_hard()  # und die Fassung des Trays trägt keinen Blitz hinüber
+	_settle_circuit_board_hard()  # und das Schaltfeld trägt keine Lieferung hinüber
 	charm_library.run = run
 	run.money_changed.connect(_on_money_changed)
 	_sfx_charm_count = run.owned_charms.size()
@@ -11880,6 +12038,11 @@ func _open_route_choice() -> void:
 
 ## Ohne Display-Fläche (2D-Rückfall): der erste Deal.
 func _sign_first_deal() -> void:
+	if run.path_pending():
+		var lanes := run.path_reachable()
+		if not lanes.is_empty():
+			_on_path_signed(lanes[0])
+		return
 	_on_deal_signed(0)
 
 ## Eine Deal-Karte in der Grube ist gewählt: sie trägt Gold-Saum und „Unterschreiben“.
@@ -11889,28 +12052,53 @@ func _on_route_selected(index: int) -> void:
 		route_choice.select(index)
 	_sfx(&"pack_pick")
 
-## Deal unterschrieben: GameRun bucht Klauseln und merkt die Belohnungs-Karte, Karten weg,
+## Deal unterschrieben (Boss-Runde): GameRun bucht Klauseln und merkt die Seele, Karten weg,
 ## JETZT erst greifen die Rundenbeginn-Wirkungen (die Boss-Kondition muss vor der Drossel stehen).
 func _on_deal_signed(index: int) -> void:
 	if not route_pending or phase != Phase.IDLE:
 		return  # nie zweimal unterschreiben
 	if index < 0 or index >= run.route_offers.size():
 		return
+	_sign_round(_route_card_has(index, DealClause.FORCED_AUCTION),
+		func() -> bool:
+			run.take_route(index)
+			return true)
+	_deal_pick = -1
+
+## Knoten der LEITERBAHN unterschrieben (Runde 1-5): derselbe Weg wie ein Deal.
+func _on_path_signed(lane: int) -> void:
+	if not route_pending or phase != Phase.IDLE or not run.path_pending():
+		return
+	if not run.path_reachable().has(lane):
+		return
+	var node := run.path_node(run.path_round_row(), lane)
+	var before := run.akt_circuits.duplicate()
+	_sign_round(String(node.get("malus", "")) == DealClause.FORCED_AUCTION,
+		func() -> bool: return run.take_path(lane))
+	_deliver_new_circuits(before)
+
+## Die EINE Unterschrift einer Runde: bucht über take (Deal oder Knoten), dann Zurren und
+## Rundenbeginn-Wirkungen. auction = die Zwangsversteigerung liegt auf dem Gewählten.
+func _sign_round(auction: bool, take: Callable) -> void:
 	var energy_before := run.energy
 	# Zwangsversteigerung: die Diskette muss heraus, BEVOR GameRun den Charm verkauft.
 	var auction_disk: CharmDiskView = null
 	var auction_from := Vector2.INF
-	if _route_card_has(index, DealClause.FORCED_AUCTION) and charm_row != null:
+	if auction and charm_row != null:
 		var at := run.auction_charm_index()
 		if at >= 0:
 			auction_from = _charm_anchor_px(at)
 			auction_disk = charm_row.release_disk(at)
 	_money_comet_origin = auction_from
-	run.take_route(index)
+	var booked: bool = take.call()
 	_money_comet_origin = Vector2.INF
-	_deal_pick = -1
 	if auction_disk != null:
-		_eject_charm_disk(auction_disk)
+		if booked:
+			_eject_charm_disk(auction_disk)
+		else:
+			charm_row.set_charms(run.owned_charms, _incoming_charm_disks, true)
+	if not booked:
+		return
 	if run.last_scrapped_part != null:
 		hand_note = "Schrottpresse: %s ist zerstört." % run.last_scrapped_part.display_name
 		run.last_scrapped_part = null
@@ -11978,11 +12166,12 @@ func _start_new_round() -> void:
 
 	# Liegt eine Auslage bereit, warten die Rundenbeginn-Wirkungen auf die
 	# Unterschrift: sonst stünde die Drossel fest, bevor die Boss-Kondition gewählt ist.
-	route_pending = not run.route_offers.is_empty()
+	# Runde 1-5 wartet auf einen Knoten der LEITERBAHN, die Boss-Runde auf ihren Deal.
+	route_pending = not run.route_offers.is_empty() or run.path_pending()
 	if not route_pending:
 		_apply_round_start_effects()
 	elif table_screen == null:
-		_sign_first_deal.call_deferred()  # ohne Display-Fläche der erste Deal
+		_sign_first_deal.call_deferred()  # ohne Display-Fläche der erste Deal bzw. Knoten
 
 	if test_materials_enabled:
 		run.randomize_all_materials()
@@ -12179,12 +12368,9 @@ func _on_round_complete() -> void:
 		await _sweep_deal_tokens()
 		if phase != Phase.PAYOUT:
 			return  # Spiel wurde während des Wischs zurückgesetzt
-		# Die Belohnungs-Karte des Deals (Boss-Runde: die Seelen-Karte) - gebucht zuerst,
-		# dann fliegt sie als Licht vom Hub auf ihren Magazin-Platz.
+		# Boss-Runde: die Seelen-Karte - gebucht zuerst, dann fliegt sie als Licht vom Hub
+		# auf ihren Magazin-Platz.
 		var reward_cards: Array[Pack] = []
-		var deal_card := run.grant_deal_reward()
-		if deal_card != null:
-			reward_cards.append(deal_card)
 		if run.is_boss_round():
 			run.settle_block_deals()
 			var soul_card := run.grant_stress_reward()
@@ -12219,6 +12405,18 @@ func _on_round_complete() -> void:
 			await get_tree().create_timer(HubView.PAGE_FADE + 0.05).timeout
 			if phase != Phase.PAYOUT:
 				return
+		# LÖTEN: nach der Boss-Runde wird eine Akt-Schaltung dauerhaft - erst danach der Laden.
+		if run.solder_pending and table_screen != null:
+			_solder_open = true
+			while phase == Phase.PAYOUT and run.solder_pending:
+				await get_tree().process_frame
+			_solder_open = false
+			if phase != Phase.PAYOUT:
+				return
+			# Die Kartusche fährt auf ihren B-Sockel, erst dann kommt der Laden.
+			await get_tree().create_timer(CircuitBoardBody.solder_time()).timeout
+			if phase != Phase.PAYOUT:
+				return
 		phase = Phase.SHOP
 		# Die Ladenzeit ist Werkbankzeit: die Sperre hängt an der Phase, also muss
 		# jeder Phasenwechsel sie nachziehen.
@@ -12243,7 +12441,7 @@ func _on_round_complete() -> void:
 			table_screen.set_round_pulse(false)
 		_show_game_over(hand_total)
 
-## Die gebuchten Belohnungs-Karten reisen vom Hub ins Magazin, leicht gestaffelt.
+## Die gebuchten Seelen-Karten reisen vom Hub ins Magazin, leicht gestaffelt.
 func _fly_reward_cards(cards: Array[Pack]) -> void:
 	var workshop: WorkshopView = table_screen.workshop_window if table_screen != null else null
 	if workshop == null or not is_instance_valid(workshop):
@@ -13041,6 +13239,8 @@ func _on_pool_changed() -> void:
 	_sync_transform_previews()  # refresh_faces malte gerade den rohen Wert zurück
 	if _deck_glass:
 		_show_deck_glass_window()  # das Raster auf dem Glas folgt der Buchung
+	if table_screen != null and table_screen.press_bench != null:
+		table_screen.press_bench.check_pins()  # das Brett folgt einem Tausch im selben Bild
 
 ## FERTIG an der Theke (oder der Grubenzoom aus dem Laden): die nächste Runde beginnt, die
 ## Kamera fährt an die Grube, und die Tore bleiben bis zur Unterschrift offen. Ein FERTIG im

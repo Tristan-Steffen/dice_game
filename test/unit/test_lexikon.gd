@@ -161,8 +161,7 @@ func test_every_concept_has_a_one_sentence_summary() -> void:
 	for id in Lexikon.CONCEPT_IDS:
 		var s := Lexikon.summary(id)
 		assert_ne(s, "", "Hover-Satz fehlt: %s" % id)
-		assert_false(s.contains("
-"), "ein Satz, keine Zeilen: %s" % id)
+		assert_false(s.contains("\n"), "ein Satz, keine Zeilen: %s" % id)
 
 func test_item_summary_is_its_effect_line() -> void:
 	var charm := Charm.spotlight()
@@ -171,3 +170,18 @@ func test_item_summary_is_its_effect_line() -> void:
 func test_rampenlicht_in_the_charm_text_links_the_concept() -> void:
 	assert_string_contains(Lexikon.linkify(Charm.spotlight().description),
 		"[url=%s]" % Lexikon.RAMPENLICHT)
+
+
+func test_every_offered_circuit_has_an_entry() -> void:
+	var offered := 0
+	for circuit in Circuit.all():
+		if Circuit.NOT_OFFERED.has(circuit.id):
+			continue
+		offered += 1
+		var e := Lexikon.entry("circuit:%s" % circuit.id)
+		assert_false(e.is_empty(), circuit.id)
+		assert_eq(e.get("category", ""), Lexikon.CAT_SCHALTUNGEN)
+		assert_string_contains(String(e.get("body", "")), circuit.text)
+	assert_eq(Lexikon.ids_in_category(Lexikon.CAT_SCHALTUNGEN).size(), offered)
+	for id in [Lexikon.SCHALTUNG, Lexikon.SCHALTFELD, Lexikon.LEITERBAHN]:
+		assert_true(Lexikon.has_entry(id), id)

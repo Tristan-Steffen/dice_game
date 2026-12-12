@@ -124,7 +124,7 @@ func begin_round() -> void:
 	min_hand_dice = NO_HAND_DICE
 	discarded = []
 	discarded_faces = []
-	route_pending = not run.route_offers.is_empty()
+	route_pending = not run.route_offers.is_empty() or run.path_pending()
 	if not route_pending:
 		run.apply_round_start_charms()
 	short_time_dice.clear()
@@ -165,6 +165,19 @@ func sign_deal(index: int) -> bool:
 	_apply_short_time()
 	run.apply_round_start_charms()
 	return signed
+
+## Leiterbahn: take_path statt take_route, sonst derselbe Weg wie sign_deal.
+func sign_path(lane: int) -> bool:
+	if not route_pending or not run.take_path(lane):
+		return false
+	if run.last_scrapped_part != null:
+		run.last_scrapped_part = null
+	refresh_pool()
+	route_pending = false
+	_commit_round()
+	_apply_short_time()
+	run.apply_round_start_charms()
+	return true
 
 func _commit_round() -> void:
 	round_committed = true
@@ -765,8 +778,7 @@ func finish_round() -> Dictionary:
 	var energy_before := run.energy
 	var stages := run.stages_cleared(hand_total)
 	if stages < 1:
-		return {"won": false, "stages": stages, "money": 0, "energy": 0,
-			"reward_card": null, "soul_card": null}
+		return {"won": false, "stages": stages, "money": 0, "energy": 0, "soul_card": null}
 	if not run.active_side_bets.is_empty():
 		var stats := side_bet_stats()
 		stats["cleared"] = true
@@ -797,13 +809,12 @@ func finish_round() -> Dictionary:
 	_book_round_end_charms(ids, stages)
 	if ids.has(Charm.OLD_PENNY):
 		run.old_penny_payouts += 1
-	var reward_card := run.grant_deal_reward()
 	var soul_card: Pack = null
 	if run.is_boss_round():
 		run.settle_block_deals()
 		soul_card = run.grant_stress_reward()
 	return {"won": true, "stages": stages, "money": run.money - money_before,
-		"energy": run.energy - energy_before, "reward_card": reward_card, "soul_card": soul_card}
+		"energy": run.energy - energy_before, "soul_card": soul_card}
 
 ## _play_bank_discharge: je Stufe (oberste zuerst) die Energie, die noch paßt, dazu die Goldader.
 func _book_bank_discharge(stored: int, comets: int) -> void:
@@ -977,7 +988,7 @@ func score_ctx() -> Dictionary:
 		CharmEffects.CTX_LATE_SLOTS: _late_slots(),
 		DiceScoring.CTX_PLAYER_ORDER: player_order.duplicate(),
 		CharmEffects.CTX_SPOTLIGHT: "" if run.spotlight_claimed_this_round else run.spotlight_combo,
-		DiceScoring.CTX_COMBO_GROWTH: run.combo_growth,
+		DiceScoring.CTX_COMBO_GROWTH: run.scoring_combo_growth(),
 		DiceScoring.CTX_THROTTLED: run.throttled_combos,
 		DiceScoring.CTX_SHUNTED: ComboPartEffects.shunted_keys(run.scoring_parts(), run.throttled_combos, run.energy),
 		DiceScoring.CTX_PARITY: run.parity_filter(),

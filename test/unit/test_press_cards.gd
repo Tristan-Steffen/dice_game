@@ -22,9 +22,10 @@ func _card(cell: Dictionary, charges := 1) -> Pack:
 	pack.charges_max = charges
 	return run.grant_pack(pack)
 
+## Ein Punkt aufs Brett: Spalte = Würfel des Blocks (Pool-Index % 6), Reihe = Seite.
 func _precise(pack: Pack, die: int, face: int, slice := -1) -> Dictionary:
-	var entry := {"uid": pack.pack_uid, "mode": GameRun.PRESS_PRECISE, "die": die, "face": face,
-		"cell": 0, "turns": 0}
+	var entry := {"uid": pack.pack_uid, "mode": GameRun.PRESS_PRECISE,
+		"col": die % GameRun.BLOCK_SIZE, "row": face, "cell": 0, "turns": 0}
 	if slice >= 0:
 		entry["slice"] = slice
 	return entry
@@ -75,7 +76,8 @@ func test_blind_spends_every_charge_on_the_block() -> void:
 	var steps: Array = result["steps"]
 	assert_eq(steps.size(), 9, "drei Ladungen = neun Stempelungen")
 	for step: Dictionary in steps:
-		assert_true(int(step["die"]) >= 12 and int(step["die"]) < 18, "nur der Block")
+		for hit: Dictionary in step["hits"]:
+			assert_true(int(hit["die"]) >= 12 and int(hit["die"]) < 18, "nur der Block")
 		assert_eq(String(step["mode"]), GameRun.PRESS_BLIND)
 	assert_eq(_block_sum(2), before + 9)
 	assert_eq(_block_sum(1), others, "andere Blöcke bleiben")
@@ -162,7 +164,11 @@ func test_more_than_three_slices_are_refused() -> void:
 
 func test_the_block_is_the_border() -> void:
 	var card := _card(StampNet.value_cell(1), 1)
-	assert_eq(run.press_plan_error([_precise(card, 6, 0)], 0), "die", "Würfel aus Block 1")
+	var off := {"uid": card.pack_uid, "mode": GameRun.PRESS_PRECISE, "col": 6, "row": 0,
+		"cell": 0, "turns": 0}
+	assert_eq(run.press_plan_error([off], 0), "placement", "Spalte 7 gibt es nicht")
+	assert_eq(run.press_plan_error([{"uid": card.pack_uid, "mode": GameRun.PRESS_PRECISE}], 0),
+		"die", "ohne Lage kein Stempel")
 	assert_eq(run.press_plan_error([_precise(card, 0, 0)], 5), "row")
 	assert_eq(run.press_plan_error([_precise(card, 0, 0)], -1), "row")
 	assert_eq(run.press_plan_error([_precise(card, 6, 0)], 1), "")
@@ -173,7 +179,8 @@ func test_an_incomplete_block_spreads_over_its_dice() -> void:
 	var steps: Array = run.press_cards([_blind(card)], 1, _rng())["steps"]
 	assert_eq(steps.size(), 9)
 	for step: Dictionary in steps:
-		assert_true(int(step["die"]) == 6 or int(step["die"]) == 7)
+		for hit: Dictionary in step["hits"]:
+			assert_true(int(hit["die"]) == 6 or int(hit["die"]) == 7)
 	assert_eq(_block_sum(1), 2 * 6 * 3 + 9)
 
 # --- Prägung der Runde ---------------------------------------------------------------
@@ -402,3 +409,24 @@ func test_the_preview_shows_the_new_soul_without_booking() -> void:
 	assert_eq((dice[1] as DieDefinition).faces[0], 5)
 	assert_eq(run.owned_pool[1].essence_id, "", "die Vorschau bucht nichts")
 	assert_eq(String((preview["steps"] as Array)[0]["essence"]), Essence.XENON)
+
+# --- Das BRETT --------------------------------------------------------------------------
+
+func test_a_line_books_on_neighbour_dice_of_the_block() -> void:
+	var pack := Pack.number_pack()
+	pack.stamp = BossStamp.make(BossStamp.LINIE3, [StampNet.value_cell(1), StampNet.value_cell(2),
+		StampNet.value_cell(3)])
+	pack.charges = 1
+	pack.charges_max = 1
+	run.grant_pack(pack)
+	var entry := {"uid": pack.pack_uid, "mode": GameRun.PRESS_PRECISE, "col": 3, "row": 4,
+		"cell": 0, "turns": 0}
+	assert_eq(run.press_plan_error([{"uid": pack.pack_uid, "mode": GameRun.PRESS_PRECISE,
+		"col": 4, "row": 4, "cell": 0, "turns": 0}], 1), "placement", "über die rechte Kante")
+	var result := run.press_cards([entry], 1)
+	assert_eq(run.owned_pool[9].faces[4], 4)
+	assert_eq(run.owned_pool[10].faces[4], 5)
+	assert_eq(run.owned_pool[11].faces[4], 6)
+	var hits: Array = (result["steps"] as Array)[0]["hits"]
+	assert_eq(hits.size(), 3)
+	assert_eq(int(hits[2]["die"]), 11)

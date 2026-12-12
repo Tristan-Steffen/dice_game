@@ -16,8 +16,8 @@ func _shyster() -> void:
 
 func _stamp() -> Dictionary:
 	var pack := run.grant_pack(Pack.number_pack())
-	return run.press_cards([{"uid": pack.pack_uid, "mode": GameRun.PRESS_PRECISE, "die": 0,
-		"face": 0, "cell": 0, "turns": 0}], 0)
+	return run.press_cards([{"uid": pack.pack_uid, "mode": GameRun.PRESS_PRECISE, "col": 0,
+		"row": 0, "cell": 0, "turns": 0}], 0)
 
 func _fill_chip(key: String, count: int) -> void:
 	var sockets: Array = [null, null, null]
