@@ -96,6 +96,9 @@ Plan `docs/plan_karten_stempel.md` (Regeln Abschnitte 2–6, Schnittstelle 9, St
 ## Der BLOCK ist das BRETT (2026-12-11)
 `PressBenchView` legt die sechs Würfel als Spalten eines Bretts (siehe die Wurzel-CLAUDE.md): `layout` meldet `board`, `nets` (die Spalten), `bays`/`beds` (Spalte samt Fuge), `sockets` darüber, `plates` darunter, `marks` (S1–S6 links), die Tasten rechts am Brett; die Bank wächst in der Höhe, nie die Zelle; `hint`/`hint_in_strip` sind gestorben. Neu: `board_rect`, `mark_rect`, `check_pins`; Scheiben tragen `col`/`row`/`ids`, `ghost()["cells"]` statt `faces`, `PRECISE_TEXT` ohne Zahl.
 
+## Die ADRESSMATRIX (2026-12-12)
+Siehe die Wurzel-CLAUDE.md. `PressBenchView.layout` meldet neu `bus`, `bus_y`, `riser_x`, `lane`, `digits`; `switches`/`toggle` sind fort, ebenso `switch_rect`, `switch_text`, `set_toggle`, `showing_result`, `toggle_rect`, `toggle_changed` und die Schalter-Texte. Neu: `lane_state`/`lane_paths`/`bus_y`, `digits_rect`/`set_digits`/`digits_only`/`digit_copy`/`show_digits_info`, `can_rotate`/`rotate_rect`; `bay_state` trägt `digits`. Die Spalten-Bänder der Bahnen liegen unter den Würfel-Platten und lesen nur am Rand.
+
 ## Seelen sind KARTEN (2026-12-10)
 Siehe die Wurzel-CLAUDE.md. Gestorben: `DealDeskView`, `BossDieView`, `LuckStationView`, die Würfel-Öffnung von `PackChoiceView` (`MODE_DICE`, Tausch-Buchten, `set_pool_die`, `opening_finished`), `SecretShopView.die_purchased` (jetzt `soul_pack_purchased(choice)`). Neu: `RouteChoiceView` wählt (`route_selected`) und unterschreibt selbst (`route_signed`, Taste auf der gewählten Karte), `PressBenchView` kennt Seelen-Karten (`soul_ghost`, `soul_compare`, `bay_state` `soul_ghost`/`soul_pin`, Signal `soul_struck`, `show_soul_compare`), `WorkshopInfoView.set_compare(old, new, note)` (Würfel-Karte im Vergleich, darunter rot `compare_note()`). Was die Punkte oben über Ausgabefach, Zwang, Deal-Desk und Würfel-Öffnung sagen, ist Geschichte.
 

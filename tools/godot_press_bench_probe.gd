@@ -98,10 +98,10 @@ func _process(_delta: float) -> bool:
 			bench.hover_cell(-1, -1)
 		50:
 			_shot("3_zwei_geheftet_eine_blind.png")
-			bench.set_toggle(true)
+			bench.set_digits(true)
 		65:
 			_shot("4_ergebnis.png")
-			bench.set_toggle(false)
+			bench.set_digits(false)
 			bench.request_press()
 			var rng := RandomNumberGenerator.new()
 			rng.seed = 11

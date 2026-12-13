@@ -1,19 +1,23 @@
 class_name PressBenchBody
 extends Node3D
 ## Der Körper der PRÄGEBANK (Pläne docs/plan_wuerfel_abwicklung.md, docs/plan_block_brett.md):
-## Klavierlack-Rahmen mit Stahl-Fase und Messingkante um das BRETT, je Würfel eine SPALTE als
-## KONTAKTBETT (sechs Felder mit Federkontakten untereinander, Lichtfugen um die Spalte),
-## darüber die Fassung der Seele mit Gravur, darunter das Nummern-Schild. Die aufgeklappten Würfel (DieBloom) liegen
-## darauf; sie gehören scene_root. Gebaut aus den gemeldeten Display-Rechtecken der
+## ein Träger mit Stahlkante nur unter dem BRETT (kein Rahmen um die Bank), je Würfel eine
+## SPALTE als KONTAKTBETT, darüber die Fassung der Seele, darunter die STECKLEISTE mit
+## Goldfingern und Nummer (dort münden die Leiterbahnen der Walze), links je Reihe ein
+## Kontakt-Pad, rechts die drei TASTEN als eigene Körper. Die aufgeklappten Würfel (DieBloom)
+## liegen darauf; sie gehören scene_root. Gebaut aus den gemeldeten Display-Rechtecken der
 ## PressBenchView, geschrieben nur über seat(). Unbeleuchtet, unter der Bloom-Schwelle.
 
 ## Oberkante des Betts über dem Tisch - darauf ruht die Unterseite der Platten.
 const BED_TOP := 0.05
-const FRAME_HEIGHT := 0.07
-const BRASS_HEIGHT := 0.085
 const BEVEL := 0.06
-## Rand des Lackrahmens in Welt.
-const FRAME_BAND := 0.16
+const FINGERS := 7
+const FINGER_HEIGHT := 0.03
+## Fassung einer Taste: Breite und Höhe des Stahlrings, die Schutzbügel von PRÄGEN höher.
+const KEY_BEZEL := 0.12
+const KEY_HEIGHT := 0.16
+const GUARD_HEIGHT := 0.3
+const KEYS: Array[String] = ["mode", "press", "digits"]
 const FIELD_INSET := 0.06
 const SEAM := 0.035
 const SEAM_HEIGHT := 0.056
@@ -21,7 +25,6 @@ const PIN_SIZE := 0.07
 const PIN_HEIGHT := 0.018
 const PIN_GRID := 3
 const SOCKET_SHARE := 0.36
-const LABEL_SHARE := 0.32
 
 const BED_COLOR := Color(0.05, 0.055, 0.07)
 const FIELD_COLOR := Color(0.085, 0.09, 0.11)
@@ -42,6 +45,7 @@ const IGNITE_FLASH := Color(1.0, 0.97, 0.85)
 
 var _built_key := ""
 var _bays: Array[Dictionary] = []
+var _key_rects := {}
 var _state: Array = []
 var _writes := 0
 ## Je Bucht die vorgeführte Seele {essence, pinned}; {} = keine.
@@ -56,10 +60,12 @@ func _ready() -> void:
 ## cell} in Display-Pixeln; to_world(px) ->
 ## Weltpunkt auf dem Tisch. Nur ein neuer Grundriß baut.
 func setup(parts: Dictionary, to_world: Callable) -> void:
-	var key := var_to_str([parts.get("bench"), parts.get("nets"), parts.get("cell")])
+	var key := var_to_str([parts.get("bench"), parts.get("nets"), parts.get("cell"),
+		parts.get("mode"), parts.get("press"), parts.get("digits")])
 	if key == _built_key:
 		return
 	_built_key = key
+	_key_rects.clear()
 	for child in get_children():
 		child.free()
 	_bays.clear()
@@ -69,20 +75,11 @@ func setup(parts: Dictionary, to_world: Callable) -> void:
 	var bench: Rect2 = parts.get("bench", Rect2())
 	if bench.size.x <= 0.0:
 		return
-	var lacquer := MagazinTrayDress.lacquer()
 	var steel := StationParts.steel()
 	var brass := StationParts.steel(BRASS, 0.25, 0.15)
-	var w := _world_rect(bench, to_world)
 	var frame := Node3D.new()
 	frame.name = "Rahmen"
 	add_child(frame)
-	var inner := w.size - Vector2.ONE * FRAME_BAND * 2.0
-	StationParts.swarm(frame, "Lack", StationParts.frame_boxes(w.get_center(), w.size, inner,
-		FRAME_HEIGHT * 0.5, FRAME_HEIGHT), lacquer)
-	StationParts.swarm(frame, "Fase", StationParts.frame_boxes(w.get_center(), inner + Vector2.ONE * BEVEL * 2.0,
-		inner, FRAME_HEIGHT + 0.006, 0.012), steel)
-	StationParts.swarm(frame, "Messingkante", StationParts.frame_boxes(w.get_center(), w.size,
-		w.size - Vector2.ONE * 0.05, BRASS_HEIGHT * 0.5, BRASS_HEIGHT), brass)
 	# Der Grund deckt nur die Buchten: eine Hinweis-Zeile in der Bank bleibt Anzeige.
 	var bay_rects: Array = parts.get("bays", [])
 	if not bay_rects.is_empty():
@@ -92,6 +89,19 @@ func setup(parts: Dictionary, to_world: Callable) -> void:
 		var g := _world_rect(area, to_world)
 		StationParts.box(frame, "Grund", Vector3(g.size.x, 0.02, g.size.y),
 			Vector3(g.get_center().x, 0.01, g.get_center().y), StationParts.lit(BED_COLOR))
+		StationParts.swarm(frame, "Kante", StationParts.frame_boxes(g.get_center(),
+			g.size + Vector2.ONE * BEVEL * 2.0, g.size, 0.02, 0.04), steel)
+	# Je Reihe ein Kontakt-Pad am linken Rand ihrer Marke: dort kommt der Reihen-Abgriff an.
+	var pads: Array[Transform3D] = []
+	for mark: Rect2 in parts.get("marks", []):
+		var m := _world_rect(mark, to_world)
+		pads.append(StationParts.cube(Vector3(m.size.x * 0.34, FINGER_HEIGHT, 0.1),
+			Vector3(m.get_center().x, FINGER_HEIGHT * 0.5, m.position.y + 0.05)))
+	if not pads.is_empty():
+		StationParts.swarm(frame, "Reihenpads", pads, brass)
+	for name: String in KEYS:
+		if parts.has(name):
+			_build_key(name, _world_rect(parts[name], to_world), steel, brass)
 	var beds: Array = parts.get("nets", parts.get("beds", []))
 	var sockets: Array = parts.get("sockets", [])
 	var plates: Array = parts.get("plates", [])
@@ -161,15 +171,45 @@ func _build_bay(i: int, bed: Rect2, socket: Rect2, plate: Rect2, cell_px: float,
 		s.size.x * 0.16, MUTED)
 	var p := _world_rect(plate, to_world)
 	var pc := p.get_center()
-	# x = Bild-oben/unten, y = Bild-rechts: das Schild liegt quer unter der Spalte.
-	var plate_w := Vector2(p.size.x * 0.62, p.size.y * 0.62)
-	StationParts.box(node, "Schild", Vector3(plate_w.x, 0.03, plate_w.y), Vector3(pc.x, 0.015, pc.y), brass)
-	StationParts.box(node, "SchildGrund", Vector3(plate_w.x - 0.08, 0.034, plate_w.y - 0.08),
-		Vector3(pc.x, 0.017, pc.y), StationParts.lit(BED_COLOR))
-	var number := StationParts.label(node, "Nummer", "", Vector3(pc.x, 0.036, pc.y),
-		plate_w.x * LABEL_SHARE * 2.2, INK)
+	# Display +y = Welt -X: die Goldfinger liegen in der unteren Hälfte, die Nummer darüber.
+	StationParts.box(node, "Schild", Vector3(p.size.x * 0.9, 0.02, p.size.y - FIELD_INSET * 2.0),
+		Vector3(pc.x, 0.01, pc.y), StationParts.lit(BED_COLOR))
+	var fingers: Array[Transform3D] = []
+	var pitch := (p.size.y - FIELD_INSET * 4.0) / float(FINGERS)
+	for f in FINGERS:
+		fingers.append(StationParts.cube(Vector3(p.size.x * 0.38, FINGER_HEIGHT, pitch * 0.5),
+			Vector3(pc.x - p.size.x * 0.24, FINGER_HEIGHT * 0.5,
+				pc.y + (float(f) - float(FINGERS - 1) * 0.5) * pitch)))
+	StationParts.swarm(node, "Goldfinger", fingers, brass)
+	var number := StationParts.label(node, "Nummer", "", Vector3(pc.x + p.size.x * 0.2, 0.026, pc.y),
+		p.size.x * 0.42, INK)
 	return {"node": node, "seam": seam_material, "ring": ring_material, "engrave": engrave,
 		"number": number, "cell": cell_w}
+
+## Eine Taste als Körper: Stahlfassung um ihr Feld der Anzeige; PRÄGEN trägt zwei Schutzbügel.
+func _build_key(part: String, w: Rect2, steel: Material, brass: Material) -> void:
+	if w.size.x <= 0.0:
+		return
+	var node := Node3D.new()
+	node.name = "Taste_%s" % part
+	add_child(node)
+	var c := w.get_center()
+	StationParts.swarm(node, "Fassung", StationParts.frame_boxes(c,
+		w.size + Vector2.ONE * KEY_BEZEL * 2.0, w.size, KEY_HEIGHT * 0.5, KEY_HEIGHT), steel)
+	StationParts.swarm(node, "Sockel", StationParts.frame_boxes(c,
+		w.size + Vector2.ONE * (KEY_BEZEL * 2.0 + 0.1), w.size + Vector2.ONE * KEY_BEZEL * 2.0,
+		0.02, 0.04), brass)
+	if part == "press":
+		var bars: Array[Transform3D] = []
+		for side: float in [-1.0, 1.0]:
+			bars.append(StationParts.cube(Vector3(w.size.x + KEY_BEZEL, GUARD_HEIGHT, KEY_BEZEL * 0.6),
+				Vector3(c.x, GUARD_HEIGHT * 0.5, c.y + side * (w.size.y * 0.5 + KEY_BEZEL * 0.5))))
+		StationParts.swarm(node, "Buegel", bars, brass)
+	_key_rects[part] = w
+
+## Die Fassung einer Taste in Welt (x = Welt-X, y = Welt-Z); leer = nicht gebaut.
+func key_rect(part: String) -> Rect2:
+	return _key_rects.get(part, Rect2())
 
 func bay_count() -> int:
 	return _bays.size()

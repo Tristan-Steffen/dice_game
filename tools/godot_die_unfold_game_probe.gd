@@ -137,8 +137,8 @@ func _steps() -> Array:
 		["5_ergebnis", func() -> void:
 			bench.pin()
 			bench.hover_cell(-1, -1)
-			bench.set_toggle(true),
-			func() -> bool: return bench.showing_result()],
+			bench.set_digits(true),
+			func() -> bool: return bench.digits_only()],
 		["6_schlag", func() -> void: bench.request_press(),
 			func() -> bool: return bench.ceremony_running()],
 		["7_nach_dem_praegen", func() -> void: pass,

@@ -75,11 +75,12 @@ func test_row_marks_stand_left_of_the_board() -> void:
 
 func test_keys_stand_right_of_the_board() -> void:
 	var bench := view.part_rect("bench")
-	for part in [view.mode_rect(), view.press_rect(), view.toggle_rect()]:
+	for part in [view.mode_rect(), view.press_rect(), view.digits_rect()]:
 		assert_true(bench.encloses(part), "Taste in der Bank")
 		assert_gt(part.position.x, view.part_rect("board").end.x, "rechts am Brett")
 	assert_gt(view.press_rect().position.y, view.mode_rect().end.y, "Schalter über PRÄGEN")
-	assert_gt(view.toggle_rect().position.y, view.press_rect().end.y, "Umschalter unter PRÄGEN")
+	assert_gt(view.digits_rect().position.y, view.press_rect().end.y, "ENDZIFFER unter PRÄGEN")
+	assert_eq(String(view.hit_at(view.digits_rect().get_center())["kind"]), "digits")
 	assert_eq(String(view.hit_at(view.mode_rect().get_center())["kind"]), "mode")
 
 func test_info_screen_closes_the_strip_and_speaks() -> void:
@@ -99,8 +100,10 @@ func test_strip_holds_three_slices_matrix_and_info() -> void:
 	var drum := view.part_rect("drum")
 	for k in GameRun.PRESS_SLICES:
 		assert_true(drum.encloses(view.slice_rect(k)))
-		assert_true(view.slice_rect(k).encloses(view.switch_rect(k)))
-		assert_true(view.switch_rect(k).position.y >= view.card_rect(k).end.y, "Schalter unter der Scheibe")
+		assert_true(view.slice_rect(k).grow(0.01).encloses(view.card_rect(k)))
+		assert_gt(view.slice_rect(k).position.y, view.bus_y(k), "die Bahn liegt über der Scheibe")
+	assert_almost_eq(drum.position.x, view.part_rect("bench").position.x, 0.01, "Walze unter dem Brett")
+	assert_almost_eq(view.part_rect("bus").end.y, drum.position.y, 0.01, "der Bus-Korridor endet an der Walze")
 	for part in [view.matrix_rect(), view.info_rect(), drum]:
 		assert_true(strip.grow(0.01).encloses(part))
 	assert_false(drum.intersects(view.matrix_rect()))
@@ -149,8 +152,8 @@ func test_lay_take_and_activate() -> void:
 	assert_eq(view.lay_card(a.pack_uid), -1, "liegt schon")
 	assert_eq(view.lay_card(b.pack_uid), 1)
 	assert_eq(view.active_slice(), 1, "die neue trägt den Geist")
-	assert_eq(view.switch_text(1), PressBenchView.PLACE_TEXT)
-	assert_eq(view.switch_text(2), PressBenchView.EMPTY_TEXT)
+	assert_eq(String(view.lane_state(1)["state"]), PressBenchView.LANE_LAID)
+	assert_eq(String(view.lane_state(2)["state"]), PressBenchView.LANE_OFF)
 	var returned: Array = []
 	view.card_returned.connect(func(uid: int) -> void: returned.append(uid))
 	assert_true(view.take_card(0))
@@ -182,7 +185,7 @@ func test_hover_rotate_and_pin() -> void:
 	assert_eq(int(s["col"]), 2)
 	assert_eq(int(s["row"]), 2)
 	assert_eq(int(s["turns"]), 1)
-	assert_eq(view.switch_text(0), PressBenchView.PRECISE_TEXT)
+	assert_eq(String(view.lane_state(0)["state"]), PressBenchView.LANE_LIVE)
 	assert_eq(view.active_slice(), -1)
 
 func test_a_line_spans_three_columns() -> void:
@@ -249,7 +252,8 @@ func test_the_group_switch_sets_every_card() -> void:
 	view.lay_card(b.pack_uid)
 	for k in 2:
 		assert_eq(String(view.slice_state(k)["mode"]), GameRun.PRESS_BLIND, "die Gruppe teilt den Modus")
-	assert_eq(view.switch_text(1), PressBenchView.BLIND_TEXT % 9)
+	assert_eq(String(view.lane_state(1)["state"]), PressBenchView.LANE_FLOOD)
+	assert_eq((view.lane_state(1)["cols"] as Array).size(), PressBenchView.BLOCK, "Entladen flutet jede Spalte")
 	assert_eq(view.discharge_counts(), [4, 9] as Array[int])
 	assert_eq(view.discharge_line(), "4 + 9 Stempel")
 	assert_eq(view.discharge_cost(), 2)
@@ -257,8 +261,6 @@ func test_the_group_switch_sets_every_card() -> void:
 	assert_true(bool(view.bay_state(0)["discharge"]))
 	assert_true(view.ghost().is_empty(), "kein Geist im Entladen")
 	assert_eq(view.accent(), PressBenchView.VIOLET)
-	view.set_toggle(true)
-	assert_false(view.showing_result(), "kein Ergebnis vorab")
 	assert_true(view.set_blind(false))
 	assert_eq(String(view.slice_state(0)["mode"]), GameRun.PRESS_PRECISE)
 	assert_eq(view.accent(), PressBenchView.GOLD)
@@ -334,7 +336,6 @@ func test_result_changes_only_cells_of_precise_slices() -> void:
 	view.hover_cell(1, 0)
 	view.pin()
 	view.hover_cell(-1, -1)
-	view.set_toggle(true)
 	var shown := view.shown_dice()
 	assert_eq((shown[1] as DieDefinition).faces[0], 5)
 	assert_eq(view.changed_faces(1), [0])
@@ -342,8 +343,53 @@ func test_result_changes_only_cells_of_precise_slices() -> void:
 		if slot != 1:
 			assert_eq(view.changed_faces(slot), [], "Sitz %d bleibt" % slot)
 	assert_eq(run.owned_pool[7].faces[0], 3, "nichts gebucht")
-	view.set_toggle(false)
-	assert_eq((view.shown_dice()[1] as DieDefinition).faces[0], 3, "ORIGINAL = gebucht")
+	assert_true(view.take_card(0))
+	assert_eq((view.shown_dice()[1] as DieDefinition).faces[0], 3, "ohne Karte der gebuchte Stand")
+
+# --- Leiterbahnen, Drehen, Endziffer --------------------------------------------------------
+
+func test_a_pinned_stamp_addresses_its_columns_and_rows() -> void:
+	var card := _card(StampNet.value_cell(2))
+	view.lay_card(card.pack_uid)
+	assert_eq((view.lane_state(0)["cols"] as Array).size(), 0, "ungeheftet nur der Stumpf")
+	view.hover_cell(1, 0)
+	view.pin()
+	var lane := view.lane_state(0)
+	assert_eq(lane["cols"], [1])
+	assert_eq(lane["rows"], [0])
+	var paths: Array = view.lane_paths(0, lane["cols"], lane["rows"])
+	assert_gt(paths.size(), 2, "Stamm, Spalten-Abgang und Reihen-Abgriff")
+	assert_almost_eq(view.lane_col_x(0, 1), view.net_rect(1).get_center().x, view.net_rect(1).size.x * 0.5)
+	assert_almost_eq(view.lane_row_y(0, 0), view.mark_rect(0).get_center().y, view.mark_rect(0).size.y * 0.5)
+
+func test_right_click_over_the_board_turns_the_ghost() -> void:
+	assert_false(view.can_rotate(), "ohne Karte dreht nichts")
+	var card := _card(StampNet.value_cell(2))
+	view.lay_card(card.pack_uid)
+	assert_true(view.can_rotate())
+	assert_true(view.rotate_rect().encloses(view.part_rect("board")))
+	view.hover_cell(1, 1)
+	var before := int(view.ghost()["turns"])
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_RIGHT
+	click.pressed = true
+	click.position = view.net_cell_rect(1, 1).get_center() - view.global_position
+	view._gui_input(click)
+	assert_eq(int(view.ghost()["turns"]), (before + 1) % 4)
+	assert_eq(int(view.slice_state(0)["uid"]), card.pack_uid, "die Karte bleibt liegen")
+
+func test_the_digit_key_shows_only_the_last_digit() -> void:
+	var def := DieDefinition.new()
+	def.faces = [157, 20, 3, 80008, 9, 10] as Array[int]
+	assert_eq(PressBenchView.digit_copy(def).faces, [7, 0, 3, 8, 9, 0] as Array[int])
+	assert_eq(def.faces[0], 157, "der Würfel selbst bleibt")
+	assert_false(view.digits_only())
+	var seen: Array = []
+	view.digits_changed.connect(func(on: bool) -> void: seen.append(on))
+	assert_true(view.click(view.digits_rect().get_center()))
+	assert_true(view.digits_only())
+	assert_true(bool(view.bay_state(0)["digits"]))
+	assert_eq(seen, [true])
 
 # --- Zeremonie -----------------------------------------------------------------------------
 
@@ -422,7 +468,6 @@ func test_a_soul_card_carries_the_die_ghost() -> void:
 	assert_eq(view.lay_card(card.pack_uid), 0)
 	assert_false(view.discharge_allowed(), "Seelen prägen nur genau")
 	assert_false(view.set_blind(true))
-	assert_eq(view.switch_text(0), PressBenchView.SOUL_PLACE_TEXT)
 	assert_eq(view.next_step_text(), PressBenchView.STEP_SOUL)
 	view.hover_cell(2, -1)
 	var ghost := view.soul_ghost()
@@ -444,7 +489,6 @@ func test_a_click_pins_the_soul_to_its_die() -> void:
 	assert_true(bool(s["pinned"]))
 	assert_eq(int(s["die"]), 3)
 	assert_eq(view.active_slice(), -1)
-	assert_eq(view.switch_text(0), PressBenchView.SOUL_TEXT % 4)
 	assert_eq(String(view.bay_state(3)["soul_pin"]["essence"]), Essence.ARGON)
 	var entry: Dictionary = view.plan()[0]
 	assert_eq(int(entry["die"]), 1 * PressBenchView.BLOCK + 3)
@@ -452,15 +496,14 @@ func test_a_click_pins_the_soul_to_its_die() -> void:
 	assert_eq(view.plan_error(), "")
 	assert_true(view.plan_ready())
 
-## ERGEBNIS zeigt die neue Seele, ORIGINAL die alte; der Vergleich nennt, was verloren geht.
+## Die Bank zeigt immer das ERGEBNIS, also die neue Seele; der Vergleich nennt, was verloren geht.
 func test_result_shows_the_new_soul_and_compare_names_the_old() -> void:
 	run.owned_pool[PressBenchView.BLOCK + 2].set_essence(Essence.OZONE)
 	view.lay_card(_soul_card().pack_uid)
 	view.hover_cell(2, -1)
 	view.pin()
 	view.hover_cell(-1, -1)
-	assert_eq((view.shown_dice()[2] as DieDefinition).essence_id, Essence.OZONE, "ORIGINAL")
-	view.set_toggle(true)
+	assert_eq(run.owned_pool[PressBenchView.BLOCK + 2].essence_id, Essence.OZONE, "gebucht ist nichts")
 	assert_eq((view.shown_dice()[2] as DieDefinition).essence_id, Essence.ARGON, "ERGEBNIS")
 	assert_true(bool(view.bay_state(2)["soul_changed"]))
 	assert_false(bool(view.bay_state(1)["soul_changed"]))

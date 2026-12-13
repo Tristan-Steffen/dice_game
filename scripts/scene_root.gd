@@ -1165,7 +1165,12 @@ func _place_workshop_strip() -> Rect2:
 	table_screen.place_press_bench(_bank_px)
 	_place_press_bench_body()
 	var quiet: Array[Rect2] = []
-	for part: String in ["bench", "matrix", "info"]:
+	# Ruhig liegt nur, was die Bank wirklich belegt: Brett samt Steigleitung, Tasten, Streifen.
+	var bank_bench: Rect2 = _bank_px["bench"]
+	var bank_board: Rect2 = _bank_px["board"]
+	quiet.append(Rect2(bank_bench.position, Vector2(bank_board.end.x - bank_bench.position.x,
+		bank_bench.size.y)).grow(u))
+	for part: String in ["keys", "bus", "drum", "matrix", "info"]:
 		quiet.append((_bank_px[part] as Rect2).grow(u))
 	table_screen.set_deck_quiet_rects(quiet)
 	var bench_rect := workshop.bench_rect() if workshop != null else bounds
@@ -2772,8 +2777,8 @@ func _drum_packs(workshop: WorkshopView) -> Array:
 		packs[i] = run.pack_by_uid(uids[i]) if run != null and uids[i] > 0 else null
 	return packs
 
-## Rechtsklick auf Scheibe oder Schalter der Bank: die Karte geht zurück (nur an der
-## Werkstatt-Station, wie jeder Klick der Werkstatt).
+## Rechtsklick an der Bank: über dem Brett dreht er den Stempel, auf einer Scheibe geht
+## die Karte zurück (nur an der Werkstatt-Station).
 func _bench_right_click(screen_pos: Vector2) -> bool:
 	var bench := table_screen.press_bench if table_screen != null else null
 	if bench == null or not bench.visible or camera_rig.mode != CameraRig.Mode.WORKSHOP \
@@ -2783,8 +2788,13 @@ func _bench_right_click(screen_pos: Vector2) -> bool:
 	if workshop != null and workshop.shelf_locked():
 		return false
 	var pixel := _screen_pixel(screen_pos)
+	# Über dem Brett dreht der Rechtsklick den geführten Stempel.
+	if bench.can_rotate() and bench.rotate_rect().has_point(pixel):
+		bench.rotate(1)
+		_sfx(&"pack_pick", 0.0, 1.2)
+		return true
 	var hit := bench.hit_at(pixel)
-	if String(hit.get("kind", "")) not in ["slice", "switch"]:
+	if String(hit.get("kind", "")) != "slice":
 		# Über der Bank wählt der Rechtsklick den Block ab - nur ohne liegende Karte.
 		if bench.part_rect("bench").has_point(pixel) and bench.block_row() >= 0 \
 				and not _bench_cards_laid():
@@ -7652,12 +7662,13 @@ func _sync_bench_plates() -> void:
 			continue
 		var shown := state.get("die") as DieDefinition
 		var changed: Array = state.get("changed", [])
-		var key := "%d|%s|%s" % [shown.get_instance_id() if shown != null else 0,
-			PressBenchView._signature(shown) if shown != null else "", str(changed)]
+		var digits := bool(state.get("digits", false))
+		var key := "%d|%s|%s|%s" % [shown.get_instance_id() if shown != null else 0,
+			PressBenchView._signature(shown) if shown != null else "", str(changed), digits]
 		if _bench_plate_keys.get(bloom) != key:
 			_bench_plate_keys[bloom] = key
 			if shown != null:
-				bloom.apply_definition(shown)
+				bloom.apply_definition(PressBenchView.digit_copy(shown) if digits else shown)
 			bloom.faces.reset_number_tints()
 			for face: int in changed:
 				bloom.faces.set_face_number_tint(face, DieFaceDisplay.PREVIEW_NUMBER_COLOR)
@@ -9049,6 +9060,9 @@ func _write_press_bench_hint(pixel: Vector2, mouse: Vector2, hover_uid: int, ste
 			return
 		if bench.mode_rect().has_point(pixel):
 			bench.show_mode_info()
+			return
+		if bench.digits_rect().has_point(pixel):
+			bench.show_digits_info()
 			return
 	bench.show_idle_info()
 

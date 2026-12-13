@@ -75,8 +75,8 @@ func _steps() -> Array:
 			bench.set_mode(2, GameRun.PRESS_BLIND)
 			bench.hover_cell(-1, -1),
 			func() -> bool: return bench.plan_ready()],
-		["4_ergebnis_an", func() -> void: bench.set_toggle(true),
-			func() -> bool: return bench.showing_result()],
+		["4_ergebnis_an", func() -> void: bench.set_digits(true),
+			func() -> bool: return bench.digits_only()],
 		["5_zeremonie_mitten", func() -> void: bench.request_press(),
 			func() -> bool:
 				var p := bench.ceremony_progress()
