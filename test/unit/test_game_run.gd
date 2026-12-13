@@ -213,11 +213,11 @@ func _fill(key: String, n: int) -> void:
 		sockets.append(ComboPart.resistor())
 	run.combo_parts[key] = sockets
 
-# --- Boss-Belohnung: EINE Seelen-Karte ins Magazin -------------------------------
+# --- Boss-Belohnung: EINE Seelen-Stempel ins Magazin -------------------------------
 
 func test_stress_reward_books_a_soul_card_into_the_magazine():
 	var card := run.grant_stress_reward()
-	assert_not_null(card, "die Boss-Runde zahlt eine Seelen-Karte")
+	assert_not_null(card, "die Boss-Runde zahlt eine Seelen-Stempel")
 	assert_true(card.targets_die())
 	assert_true(run.owned_packs.has(card))
 	assert_eq(run.stress_tests_passed, 1)
@@ -298,7 +298,7 @@ func test_tidy_packs_sorts_by_shelf_then_content_then_uid():
 
 ## Das Magazin ist IMMER nach Typ sortiert (Spieler-Wunsch 2026-10-28): eine
 ## Lieferung landet unter ihresgleichen, ohne Aufräum-Doppelklick - Material- und
-## Runen-Karten nach dem häufigsten Material bzw. der häufigsten Rune ihres Netzes.
+## Runen-Stempel nach dem häufigsten Material bzw. der häufigsten Rune ihres Netzes.
 func test_a_delivery_lands_among_its_own_type():
 	var glass_a := _material_card(DieMaterial.GLASS)
 	var bone := _material_card(DieMaterial.BONE)
@@ -410,7 +410,7 @@ func test_a_pack_stake_consumes_exactly_the_named_packs():
 	bet.stake_packs = 2
 	bet.stake_pack_type = Pack.TYPE_MATERIAL
 	bet.stake_pack_tier = Pack.TIER_NORMAL
-	assert_true(run.can_place_side_bet(bet), "drei Material-Karten liegen da")
+	assert_true(run.can_place_side_bet(bet), "drei Material-Stempel liegen da")
 	var doomed := run.stake_packs_for(bet)
 	assert_eq(doomed.size(), 2, "genau zwei werden geopfert")
 	run.place_side_bet(bet)
@@ -429,7 +429,7 @@ func test_a_pack_stake_checks_the_named_type_not_the_shelf_size():
 	bet.stake_packs = 1
 	bet.stake_pack_type = Pack.TYPE_MATERIAL
 	bet.stake_pack_tier = Pack.TIER_NORMAL
-	assert_false(run.can_place_side_bet(bet), "drei Zahlen-Karten zahlen kein Material")
+	assert_false(run.can_place_side_bet(bet), "drei Zahlen-Stempel zahlen kein Material")
 	run.grant_packs([Pack.material_pack()] as Array[Pack])
 	assert_true(run.can_place_side_bet(bet), "eines genügt")
 	bet.stake_pack_tier = Pack.TIER_GROSS
@@ -1453,7 +1453,7 @@ func test_every_ware_can_lie_out_from_round_one():
 			SideBet.Payout.CATALYST, SideBet.Payout.OPERATOR, SideBet.Payout.PACK]:
 		assert_true(kinds.has(kind), "Ware %d kommt vor" % kind)
 
-## Der Seelen-Gewinn (Payout.DIE) ist eine Seelen-Karte im Magazin; der Vorrat bleibt.
+## Der Seelen-Gewinn (Payout.DIE) ist eine Seelen-Stempel im Magazin; der Vorrat bleibt.
 func test_die_payout_is_a_soul_card():
 	var bet := _ware("shipment", SideBet.Payout.DIE)
 	run.money = 100

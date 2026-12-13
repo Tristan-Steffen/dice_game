@@ -25,7 +25,7 @@ func test_jedes_paket_des_ladens_liegt_in_einem_stapel() -> void:
 		seen[key] = true
 		packs += int(stack["count"])
 	assert_eq(stacks.size(), CardPack.SORTS.size() + 1,
-		"Karten-Pakete je Sorte samt Seelen, ein Modul-Paket - nur die Grundstufe")
+		"Stempel-Pakete je Sorte samt Seelen, ein Modul-Paket - nur die Grundstufe")
 	assert_eq(packs, stacks.size() * TableBankView.STACK_HULLS, "je Stapel gleich viele Hüllen")
 	for stack in stacks:
 		assert_eq(stack["level"], 0, "weder Edel noch Royal")

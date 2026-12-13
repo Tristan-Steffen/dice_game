@@ -45,7 +45,7 @@ const ROWS := [
 ]
 
 const PACK_COLUMNS := 4
-const PACK_THICKNESS := CardPackView.CASSETTE_THICKNESS * PackDrawerView.CASSETTE_SCALE
+const PACK_THICKNESS := CardPackView.CASSETTE_THICKNESS * CardPackView.BODY_SCALE
 const DICE_ACROSS := 9
 const DIE_HALF := DieBuilder.HALF_EXTENT * DiceTrayView.DIE_SCALE
 const MODULES_ACROSS := 4
@@ -214,14 +214,13 @@ func _build_packs(rect: Rect2) -> void:
 			else:
 				hull.setup_pack(stack["sort"], stack["level"])
 			hull.rotation.y = -PI / 2.0
-			hull.badge_on_face = true
-			hull.set_body_scale(PackDrawerView.CASSETTE_SCALE)
+			hull.set_body_scale(CardPackView.BODY_SCALE)
 			hull.position = Vector3(x, y, z)
 			hull.set_process(false)
 			hulls.append(hull)
 			covered.append(k < count - 1)
 			y += _hull_height(stack)
-	# Die Hüllen bauen Teile verzögert (Netz-Öfen, Karten): erst danach steht ihr Bild.
+	# Die Hüllen bauen Teile verzögert: erst danach steht ihr Bild.
 	await get_tree().process_frame
 	await get_tree().process_frame
 	if is_inside_tree():
@@ -229,7 +228,7 @@ func _build_packs(rect: Rect2) -> void:
 
 static func _hull_height(stack: Dictionary) -> float:
 	if stack["kind"] == "module":
-		return CardPackView.MODULE_CASE_THICKNESS * PackDrawerView.CASSETTE_SCALE
+		return CardPackView.MODULE_CASE_THICKNESS * CardPackView.BODY_SCALE
 	return PACK_THICKNESS
 
 func _build_dice(rect: Rect2) -> void:

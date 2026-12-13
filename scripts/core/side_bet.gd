@@ -506,9 +506,12 @@ func card_price(pack_tier: int) -> int:
 	return Pack.tier_price(Pack.type_price(reward_pack_type), pack_tier)
 
 ## Die größte Größe, deren Preis der Gewinnwert trägt (Regal-Karten).
+## Wett-Stempel sind KLEIN (höchstens 3 × 2): größere passen nicht ins Lesegerät des Tresens.
+const MAX_REWARD_TIER := Pack.TIER_NORMAL
+
 func reward_tier(factor: float = 1.0) -> int:
 	var value := payout_value(factor)
-	for pack_tier in range(Pack.TIER_KOLOSSAL, Pack.TIER_NORMAL, -1):
+	for pack_tier in range(mini(Pack.loose_tier(Pack.TIER_KOLOSSAL), MAX_REWARD_TIER), Pack.TIER_NORMAL, -1):
 		if card_price(pack_tier) <= value:
 			return pack_tier
 	return Pack.TIER_NORMAL
@@ -852,7 +855,7 @@ func reward_label(factor: float = 1.0, charm_ids: Array[String] = []) -> String:
 			return "1 %s" % (part.display_name if part != null else "Modul")
 		Payout.DIE:
 			var soul := reward_soul_card(factor)
-			return "1 %s" % (soul.display_name if soul != null else "Seelen-Karte")
+			return "1 %s" % (soul.display_name if soul != null else "Seelen-Stempel")
 		Payout.PACKS:
 			return Pack.amount_phrase(reward_pack_type, reward_tier(factor), reward_count(factor))
 		Payout.CARD_PACK:

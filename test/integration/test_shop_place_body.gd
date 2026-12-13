@@ -64,8 +64,8 @@ func test_restock_without_reopen_stays_shut() -> void:
 
 ## Kein Paket ragt durch das geschlossene Tor: gemessen am echten Modell, wie der Laden es legt.
 func test_no_pack_reaches_through_the_gate() -> void:
-	var s := PackDrawerView.CASSETTE_SCALE
-	var rest := -DataCellView.DEPTH * s
+	var s := CardPackView.BODY_SCALE
+	var rest := -CardPackView.RAW_DEPTH * s
 	var hulls: Array[CardPackView] = []
 	for sort in [CardPack.SORT_NUMBER, CardPack.SORT_MATERIAL, CardPack.SORT_RUNE, CardPack.SORT_SPECIAL]:
 		var hull := CardPackView.new()
@@ -78,7 +78,6 @@ func test_no_pack_reaches_through_the_gate() -> void:
 	hulls.append(case)
 	for hull in hulls:
 		hull.rotation.y = -PI / 2.0
-		hull.badge_on_face = true
 		hull.set_body_scale(s)
 		hull.lie_on_glass(Vector3(0.0, rest, 0.0))
 	await wait_frames(1)

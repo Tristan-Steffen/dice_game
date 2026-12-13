@@ -125,7 +125,7 @@ func test_the_round_state_never_rewrites_a_soul():
 	run.roll_essence_round_state()
 	assert_eq(_souls_of(run), before, "Rundenmarken hängen neben der Seele, nicht darin")
 
-# --- Der EINE legale Schreibweg: die Seelen-Karte -----------------------------------
+# --- Der EINE legale Schreibweg: die Seelen-Stempel -----------------------------------
 
 func _press_soul(run: GameRun, die: int, soul_id: String) -> void:
 	var card := run.grant_pack(Pack.essence_card(soul_id))

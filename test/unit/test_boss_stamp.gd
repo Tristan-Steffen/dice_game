@@ -122,3 +122,68 @@ func test_the_summary_and_view() -> void:
 	assert_eq((view["cells"] as Array)[2]["material"], material.id)
 	assert_eq((view["cells"] as Array)[0]["value"], 3)
 	assert_eq(BossStamp.make(BossStamp.PUNKT, [StampNet.dope_cell()]).summary(), "1 Zelle · Veredelung")
+
+# --- Größenklassen (2026-12-13) ------------------------------------------------------
+
+func test_every_shape_has_a_class_that_matches_its_bounds() -> void:
+	for shape: String in BossStamp.SHAPES:
+		assert_true(BossStamp.SHAPE_CLASS.has(shape), "%s hat eine Klasse" % shape)
+		assert_true(BossStamp.SHAPE_NAMES.has(shape), "%s hat einen Namen" % shape)
+		var stamp := BossStamp.make(shape, [])
+		var box := stamp.bounds()
+		var wide := maxi(box.x, box.y)
+		var expected := BossStamp.CLASS_MITTEL
+		if wide >= 4:
+			expected = BossStamp.CLASS_GROSS
+		elif stamp.size() <= 3 and wide <= 3 and mini(box.x, box.y) <= 2:
+			expected = BossStamp.CLASS_KLEIN
+		assert_eq(BossStamp.shape_class(shape), expected, shape)
+		assert_true((BossStamp.CLASS_SHAPES[expected] as Array).has(shape), "%s steht in seiner Klasse" % shape)
+
+func test_the_new_shapes_carry_their_cells() -> void:
+	var counts := {BossStamp.RING3: 8, BossStamp.X3: 5, BossStamp.RAUTE3: 4, BossStamp.U5: 5,
+		BossStamp.ECKE5: 5, BossStamp.RING4: 12, BossStamp.SCHACH4: 8, BossStamp.DIAG4: 4,
+		BossStamp.X4: 8}
+	for shape: String in counts:
+		assert_eq((BossStamp.SHAPES[shape] as Array).size(), int(counts[shape]), shape)
+	assert_eq(BossStamp.make(BossStamp.RING4, []).bounds(), Vector2i(4, 4))
+	assert_eq(BossStamp.make(BossStamp.U5, []).bounds(), Vector2i(3, 2))
+
+func test_every_shape_rotates_into_valid_offsets() -> void:
+	for shape: String in BossStamp.SHAPES:
+		var stamp := BossStamp.make(shape, [])
+		for turns in 4:
+			var offs := stamp.offsets(turns)
+			assert_eq(offs.size(), stamp.size(), shape)
+			var low := Vector2i(99, 99)
+			var seen := {}
+			for at in offs:
+				low = Vector2i(mini(low.x, at.x), mini(low.y, at.y))
+				seen[at] = true
+			assert_eq(low, Vector2i.ZERO, "%s Drehung %d liegt bei (0,0)" % [shape, turns])
+			assert_eq(seen.size(), offs.size(), "%s Drehung %d ohne doppelte Zelle" % [shape, turns])
+		assert_eq(_sorted(stamp.offsets(4)), _sorted(stamp.offsets(0)))
+
+func test_cells_overlap() -> void:
+	var a: Array[Vector2i] = [Vector2i(0, 0), Vector2i(1, 0)]
+	var b: Array[Vector2i] = [Vector2i(1, 0), Vector2i(2, 0)]
+	var c: Array[Vector2i] = [Vector2i(0, 1)]
+	assert_true(BossStamp.cells_overlap(a, b))
+	assert_false(BossStamp.cells_overlap(a, c))
+	assert_false(BossStamp.cells_overlap(a, [] as Array[Vector2i]))
+
+func test_card_tiers_pick_the_class() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 13
+	var classes := [BossStamp.CLASS_KLEIN, BossStamp.CLASS_MITTEL, BossStamp.CLASS_GROSS]
+	for tier in 3:
+		var seen := {}
+		for i in 200:
+			var stamp := BossStamp.roll_card(Engraving.CATEGORY_NUMBER, tier, rng)
+			assert_eq(BossStamp.shape_class(stamp.shape_id), String(classes[tier]))
+			seen[stamp.shape_id] = true
+			var values: Vector2i = BossStamp.CARD_RECIPES[tier]["values"]
+			for c in stamp.size():
+				assert_between(int(stamp.cell_at(c)["value"]), values.x, values.y)
+		assert_eq(seen.size(), (BossStamp.CLASS_SHAPES[classes[tier]] as Array).size(),
+			"jede Form der Klasse fällt")

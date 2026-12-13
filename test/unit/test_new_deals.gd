@@ -226,7 +226,7 @@ func test_short_time_rests_one_block():
 	_sign([DealClause.SHORT_TIME])
 	assert_eq(run.short_time_blocks(), 1)
 
-# --- Seelenmarkt und Seelenlos (seit den Seelen-Karten) --------------------------------
+# --- Seelenmarkt und Seelenlos (seit den Seelen-Stempel) --------------------------------
 
 func test_soul_market_lifts_the_shop_soul_packs():
 	assert_eq(run.shop_soul_lift(), 0)

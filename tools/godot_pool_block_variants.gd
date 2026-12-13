@@ -103,7 +103,7 @@ func _centers(pitch: float, mid: float) -> Array[float]:
 
 ## Der gemeinsame Rahmen um das Loch (ersetzt die Fassung, deren Pfeile die alte Teilung zeigen).
 func _frame(host: Node3D, half: Vector2) -> void:
-	var lac := MagazinTrayDress.lacquer()
+	var lac := DrumView.lacquer()
 	var steel := StationParts.steel(ChipFrameView.STEEL, 0.4)
 	var outer := Vector2(half.x * 2.0 + 0.45 + 0.92, half.y * 2.0 + 0.9)
 	var center := Vector2((0.92 - 0.45) * 0.5, 0.0)
@@ -134,7 +134,7 @@ func _build_kassette() -> void:
 	var dice_from := -LANE_HALF + plate_w + 0.25
 	var mid := (dice_from + LANE_HALF) * 0.5
 	_place_dice(_centers(pitch, mid))
-	var lac := MagazinTrayDress.lacquer()
+	var lac := DrumView.lacquer()
 	var epoxy := _lit(PoolFeederSled.EPOXY)
 	var depth := 2.6
 	for r in ROWS:
@@ -168,7 +168,7 @@ func _build_schublade() -> void:
 	var pitch := 2.40
 	var mid := 1.2
 	_place_dice(_centers(pitch, mid))
-	var lac := MagazinTrayDress.lacquer()
+	var lac := DrumView.lacquer()
 	var steel := StationParts.steel(ChipFrameView.STEEL, 0.4)
 	var felt := _lit(Color(0.03, 0.035, 0.045))
 	var frame: PoolFeederFrame = game.get("pool_feeder_frame")

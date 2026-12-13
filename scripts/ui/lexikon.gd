@@ -39,7 +39,7 @@ const FUMBLE := "fumble"
 const STRESSTEST := "stresstest"
 const VERTRAG := "vertrag"
 const NEBENWETTE := "nebenwette"
-const MAGAZIN := "magazin"
+const LAGER := "lager"
 const PRESSE := "presse"
 const PRAEGENETZ := "praegenetz"
 const SERIE := "serie"
@@ -57,7 +57,7 @@ const LEITERBAHN := "leiterbahn"
 ## Alle Konzept-ids - test_lexikon hält Liste und _build_concepts() im Gleichschritt.
 const CONCEPT_IDS: Array[String] = [KRIT, MULT, BASISPUNKTE, ENERGIE, AUSLOESUNG,
 	RUNE, GRAVUR, MATERIAL, VEREDELUNG, POINTER, ESSENZ, CHARM, KOMBINATION,
-	QUOTA, UEBERLADUNG, FUMBLE, STRESSTEST, VERTRAG, NEBENWETTE, MAGAZIN,
+	QUOTA, UEBERLADUNG, FUMBLE, STRESSTEST, VERTRAG, NEBENWETTE, LAGER,
 	PRESSE, PRAEGENETZ, SERIE, SCHWARZMARKT, LADEN, STECKPLATZ, RAMPENLICHT,
 	KARTE, PAKET, OPTION, SCHALTUNG, SCHALTFELD, LEITERBAHN]
 
@@ -84,10 +84,10 @@ const EXTRA_SURFACES := {
 	"Verträge": VERTRAG, "Klausel": VERTRAG, "Klauseln": VERTRAG,
 	"Nebenwetten": NEBENWETTE,
 	"Pressung": PRESSE, "Prägen": PRESSE,
-	"Prägenetz": PRAEGENETZ, "Prägenetze": PRAEGENETZ, "Prägenetzes": PRAEGENETZ,
+	"Stempelform": PRAEGENETZ, "Prägenetz": PRAEGENETZ, "Prägenetze": PRAEGENETZ,
 	"Serien": SERIE, "Serienschaltung": SERIE, "Serienlänge": SERIE,
 	"Operator": SERIE, "Operatoren": SERIE,
-	"Karten": KARTE, "Pakete": PAKET, "Option": OPTION, "Optionen": OPTION,
+	"Stempel": KARTE, "Pakete": PAKET, "Option": OPTION, "Optionen": OPTION,
 	"Theke": LADEN, "Regal": LADEN, "Nachschub": LADEN,
 	"Schaltungen": SCHALTUNG,
 	"Steckplätze": STECKPLATZ, "Modul": STECKPLATZ, "Module": STECKPLATZ,
@@ -104,7 +104,7 @@ const SUMMARIES := {
 	ENERGIE: "Die Zweitwährung ⚡ für Schwarzmarkt und Werkstatt.",
 	AUSLOESUNG: "Ein Feuern eines gewerteten Würfels: Augen, Material und Charms zählen einmal.",
 	RUNE: "Ein Zeichen auf einer Würfelseite mit eigener Wirkung.",
-	GRAVUR: "Eine Aufwertung für Würfel, getragen von einer Karte.",
+	GRAVUR: "Eine Aufwertung für Würfel, getragen von einem Stempel.",
 	MATERIAL: "Die Belegung einer Würfelseite, etwa Rubin, Gold oder Glas.",
 	VEREDELUNG: "Die starke Form eines Materials.",
 	POINTER: "Eine Netz-Zelle, die den Stand ihrer Seite auf die Nachbarseite kopiert.",
@@ -117,14 +117,14 @@ const SUMMARIES := {
 	STRESSTEST: "Die letzte Runde jedes Akts, unter einer Boss-Kondition.",
 	VERTRAG: "Ein Angebot des Hauses: ein Knoten der Leiterbahn mit Malus, in der Boss-Runde eine Boss-Kondition.",
 	NEBENWETTE: "Ein Einsatz auf eine Bedingung dieser Runde.",
-	MAGAZIN: "Die Grube der Werkstatt, in der deine Karten liegen.",
-	PRESSE: "Prägt bis zu drei Karten auf die Würfel eines Blocks.",
-	PRAEGENETZ: "Das Würfelnetz einer Karte: was sie auf jede Seite prägt.",
-	SERIE: "Die gesteckten Karten, seitenweise aufaddiert.",
+	LAGER: "Das Stempellager der Werkstatt, in dem deine Stempel liegen.",
+	PRESSE: "Prägt deine Stempel auf die Würfel eines Blocks.",
+	PRAEGENETZ: "Die Form eines Stempels: was er auf welche Seite prägt.",
+	SERIE: "Die gelegten Stempel, nacheinander gebucht.",
 	SCHWARZMARKT: "Unter der Theke: seltene Ware gegen ⚡.",
 	LADEN: "Die Theke am Tisch: oben das Regal gegen Geld, darunter der Schwarzmarkt gegen ⚡.",
 	STECKPLATZ: "Platz für ein Modul auf einem Kombinations-Chip.",
-	KARTE: "Eine Data-Card mit Stempel und Ladungen, die die Prägebank auf Würfel prägt.",
+	KARTE: "Ein gläserner Körper aus Zellen mit Ladungen, den die Prägebank auf Würfel prägt.",
 	PAKET: "Versiegelte Ladenware: geöffnet zeigt es drei Optionen, du nimmst eine.",
 	OPTION: "Was ein geöffnetes Paket zeigt: drei, und eine davon nimmst du.",
 	SCHALTUNG: "Eine Wirkung, die ein Knoten der Leiterbahn zahlt: sie gilt den ganzen Akt.",
@@ -281,10 +281,10 @@ static func _build_concepts() -> void:
 		"Ein volles Feuern eines gewerteten Würfels: Augen, Material und Charms zählen einmal. Essenzen wie Argon lassen den ganzen Würfel mehrfach auslösen, die Rune Echo legt je Seite eine Auslösung obendrauf - Würfel-Faktor und Seiten-Faktor multiplizieren sich.",
 		CAT_BEGRIFFE)
 	_add(RUNE, "Rune",
-		"Ein uraltes Zeichen aus dem Futhark, in die Würfelschale geschlagen. Materialien sagen, was eine Seite beim Werten zahlt; Runen sagen, wie der Würfel sich über die Zeit verhält. Jede Seite trägt höchstens eine Rune; nur das Vakuum erlaubt zwei. Runen kommen als Gravur von Runen-Karten über die Presse.",
+		"Ein uraltes Zeichen aus dem Futhark, in die Würfelschale geschlagen. Materialien sagen, was eine Seite beim Werten zahlt; Runen sagen, wie der Würfel sich über die Zeit verhält. Jede Seite trägt höchstens eine Rune; nur das Vakuum erlaubt zwei. Runen kommen von Runen-Stempeln über die Prägebank.",
 		CAT_BEGRIFFE)
 	_add(GRAVUR, "Gravur",
-		"Die Aufwertungs-Art der Werkstatt. Zahl-Gravuren verändern Augen, Material-Gravuren belegen eine Seite, Würfel-Gravuren (Pointer, Runen) wirken über die Seite hinaus. Eine Gravur existiert nur auf einer Karte oder angewendet - gepresst in der Presse und von Hand auf die eingespannten Würfel gesetzt.",
+		"Die Aufwertungs-Art der Werkstatt. Zahl-Gravuren verändern Augen, Material-Gravuren belegen eine Seite, Würfel-Gravuren (Pointer, Runen) wirken über die Seite hinaus. Eine Gravur existiert nur in einem Stempel oder angewendet - auf der Prägebank auf die Würfel eines Blocks gelegt.",
 		CAT_BEGRIFFE)
 	_add(MATERIAL, "Material",
 		"Die Belegung einer einzelnen Würfelseite: Rubin, Bernstein, Gold, Knochen, Glas oder Kupfer. Ein Material wirkt, wenn seine Seite in der Kombination liegt. Die Veredelung hebt es in seine starke Form.",
@@ -293,7 +293,7 @@ static func _build_concepts() -> void:
 		"Der starke Zustand eines Materials: die Veredelung sättigt die Glasur einer Seite, die schon ein Material trägt - es wirkt fortan in seiner starken Form (Rubin etwa kritet ×2, statt Mult zu addieren). Nackte und schon veredelte Seiten sind kein Ziel. Zu haben als Sonderposten im Laden und im Schwarzmarkt.",
 		CAT_BEGRIFFE)
 	_add(POINTER, "Pointer",
-		"Eine Zelle im Prägenetz, die über eine Kante zur Nachbarseite zeigt: Beim Prägen kopiert sie alles, was die Serie bis zu ihrer Etage auf ihre Seite gelegt hat - Zahl, Material, Runen, Veredelung, nie die Grundaugen - auf die Zielseite und überdeckt dort. Alle Pointer einer Karte lesen den Stand vor der Karte; über mehrere Etagen lassen sie sich zu Ketten legen. Trägt die Seite noch nichts, verpufft er. Zu haben als epischer Sonderposten.",
+		"Eine Pfeil-Zelle eines Stempels: Beim Prägen hebt sie die Nachbarseite auf dem Brett in Pfeilrichtung auf die Augen ihrer Seite. Liegt dort keine Seite, verpufft er. Zu haben als epischer Sonderposten.",
 		CAT_BEGRIFFE)
 	_add(ESSENZ, "Essenz",
 		"Die Seele eines Würfels: ein Leuchtgas, beim Guss in der Schale versiegelt. Sie ist angeboren - kein Auftragen, kein Entfernen, kein Tauschen. Die Essenz ist der einzige Faktor auf der Würfel-Achse der Auslösungen, und ihr Glühen färbt die Kanten. Geheime Seelen führt nur der Schwarzmarkt.",
@@ -322,35 +322,35 @@ static func _build_concepts() -> void:
 	_add(NEBENWETTE, "Nebenwette",
 		"Eine Wette neben dem Rundenziel: ein Einsatz auf eine Bedingung dieser Runde, ihre Zielwerte skalieren mit dem Blind. Manche Einsätze kosten nichts im Voraus und besteuern stattdessen jede Hand oder jeden Würfel - reicht das Geld nicht mehr, platzt die Wette.",
 		CAT_BEGRIFFE)
-	_add(MAGAZIN, "Magazin",
-		"Die Grube der Werkstatt, in der jede Karte als eigene Kassette liegt. Die Kapazität ist gemessen, nicht gesetzt - ist das Magazin voll, zerfällt eine zugesprochene Prämie zu Geld. Tippen öffnet die Kassette, Ziehen sortiert um.",
+	_add(LAGER, "Stempellager",
+		"Das Lager der Werkstatt: jeder Stempel liegt dort 1:1, nach Sorten sortiert und dicht gepackt. Ziehen oder das Rad rollt es seitwärts; ein Tipp nimmt den Stempel in die Hand der Prägebank.",
 		CAT_BEGRIFFE)
 	_add(PRESSE, "Presse",
-		"Die Prägebank der Werkstatt: bis zu drei Karten liegen auf den Scheiben, und EIN Prägen je Runde legt ihre Stempel auf die Würfel EINES Blocks. Genau gelegt kostet eine Ladung und zeigt vorher das Ergebnis; blind kostet alle Ladungen und stempelt Ladungen² Mal zufällig.",
+		"Die Prägebank der Werkstatt: Stempel liegen auf dem Brett oder im Dock, und EIN Prägen je Runde legt sie auf die Würfel EINES Blocks. Auf dem Brett gelegt kostet ein Stempel eine Ladung und zeigt vorher das Ergebnis; im Dock entlädt er alle Ladungen und stempelt Ladungen² Mal zufällig.",
 		CAT_BEGRIFFE)
-	_add(PRAEGENETZ, "Prägenetz",
-		"Der Stempel einer Karte: eine Form aus ein bis fünf Zellen, und je Zelle genau eines - Augen, ein Material, eine Rune, eine Veredelung, ein Faktor, ein Pfeil oder ein Operator. Er wird bei der Herstellung gewürfelt, steht ab da fest und liegt im Laden offen. Gelegt läuft er über die Kanten des Würfels; die Ladungen sagen, wie oft er noch prägt.",
+	_add(PRAEGENETZ, "Stempelform",
+		"Die Form eines Stempels: ein bis sechzehn Zellen, und je Zelle genau eines - Augen, ein Material, eine Rune, eine Veredelung, ein Faktor, ein Pfeil oder ein Operator. Er wird bei der Herstellung gewürfelt, steht ab da fest und liegt im Laden offen. Gelegt trifft er die Seiten des Bretts unter seinen Zellen; die Ladungen sagen, wie oft er noch prägt.",
 		CAT_BEGRIFFE)
 	_add(SERIE, "Serie",
-		"Die drei Scheiben der Prägebank wirken von links nach rechts. Der Verdoppler verdoppelt die ganze Seite samt den Augen des Würfels (10, +2, ×2 = 24), der Spiegel kopiert sie auf die Gegenseite - die Reihenfolge ist darum die Entscheidung. Das Raster rundet jede Seite auf die nächste Zahl mit seiner Endziffer, die Blaupause wiederholt die Scheibe vor ihr, und das Prisma breitet das Material seiner Seite auf alle vier Nachbarseiten aus.",
+		"Die gelegten Stempel wirken nacheinander. Der Verdoppler verdoppelt die ganze Seite samt den Augen des Würfels (10, +2, ×2 = 24), der Spiegel kopiert sie auf die Gegenseite - die Reihenfolge ist darum die Entscheidung. Das Raster rundet jede Seite auf die nächste Zahl mit seiner Endziffer, und das Prisma breitet das Material seiner Seite auf alle vier Nachbarseiten aus.",
 		CAT_BEGRIFFE)
 	_add(SCHWARZMARKT, "Schwarzmarkt",
 		"Unter der Theke, offen ab Runde 1 und auch während der Runde. Drei Schubfächer - legendärer Charm, Sonderbestand, Wildcard - bezahlt in Energie statt Geld. Jedes Fach würfelt für 1 Energie neu, auch ein verkauftes; verkaufte Fächer füllt der Händler nach jeder geschafften Boss-Runde gratis auf. Geheime Essenzen gibt es nur hier.",
 		CAT_BEGRIFFE)
 	_add(LADEN, "Laden",
-		"Die Theke steht fest am Tisch. Oben das Regal gegen Geld: drei Charms und vier Pakete auf festen Bahnen - zwei Karten, Würfel, Module. Nach dem Kassieren öffnen die Rolltore, und sie schließen erst mit der Unterschrift des nächsten Deals. Nachschub füllt das Regal neu (ab $2, jedes Mal $1 mehr), Sperre hält das Sortiment für die nächste Runde, Fertig beginnt die Runde. Darunter liegt der Schwarzmarkt.",
+		"Die Theke steht fest am Tisch. Oben das Regal gegen Geld: drei Charms und vier Pakete auf festen Bahnen - zwei Stempel-Pakete, Seelen, Module. Nach dem Kassieren öffnen die Rolltore, und sie schließen erst mit der Unterschrift des nächsten Deals. Nachschub füllt das Regal neu (ab $2, jedes Mal $1 mehr), Sperre hält das Sortiment für die nächste Runde, Fertig beginnt die Runde. Darunter liegt der Schwarzmarkt.",
 		CAT_BEGRIFFE)
 	_add(STECKPLATZ, "Steckplatz",
 		"Jeder Kombinations-Chip hat drei Steckplätze für Module - Punkte, Mult, zusätzliche Auslösungen und mehr. Flache Module gibt es im Laden, vervielfachende nur im Schwarzmarkt. Gesteckt wird nach dem Kauf, umgesteckt im Laden und vor der Unterschrift.",
 		CAT_BEGRIFFE)
-	_add(KARTE, "Karte",
-		"Eine einzelne Data-Card: sie trägt ein Prägenetz und liegt im Magazin, bis die Presse sie auf einen Würfel prägt. Karten gibt es als Zahlen-, Material- und Runen-Karte in drei Größen - Standard, Groß, Kolossal -, dazu Sonderposten, Operatoren und Katalysatoren. Der Laden verkauft sie in Paketen und auf dem Sonderposten-Platz einzeln; Schwarzmarkt, Automaten, Nebenwetten und Charms liefern auch einzelne.",
+	_add(KARTE, "Stempel",
+		"Ein gläserner Körper aus Zellen: er liegt im Stempellager, bis die Prägebank ihn auf die Würfel eines Blocks prägt. Stempel gibt es als Zahlen-, Material- und Runen-Stempel in drei Größen - Standard, Groß, Kolossal -, dazu Sonderposten, Operatoren und Katalysatoren. Der Laden verkauft sie in Paketen und auf dem Sonderposten-Platz einzeln; Schwarzmarkt, Nebenwetten und Charms liefern auch einzelne.",
 		CAT_BEGRIFFE)
 	_add(PAKET, "Paket",
-		"Versiegelte Ware des Ladens: von außen sieht man Art, Sorte und Güte. Karten-Pakete (Zahlen, Material, Runen, Sonder) zeigen vorn EINE Karte - sie ist beim Öffnen sicher unter den Optionen, genau so, auch nach Neu mischen -, dazu Würfel- und Modul-Pakete. Gekauft öffnet es sich und zeigt immer drei Optionen, eine davon nimmst du. Die Güte (Standard, Edel, Royal) macht den Inhalt besser. Gewählte Karten gehen ins Magazin, gewählte Würfel sofort in den Vorrat; Ungewähltes verfällt.",
+		"Versiegelte Ware des Ladens: von außen sieht man Art, Sorte und Güte. Stempel-Pakete (Zahlen, Material, Runen, Sonder) zeigen im Sichtfenster EINEN Stempel - er ist beim Öffnen sicher unter den Optionen, genau so, auch nach Neu mischen -, dazu Seelen- und Modul-Pakete. Gekauft öffnet es sich und zeigt immer drei Optionen, eine davon nimmst du. Die Güte (Standard, Edel, Royal) macht den Inhalt besser. Der gewählte Stempel fliegt ins Stempellager; Ungewähltes verfällt.",
 		CAT_BEGRIFFE)
 	_add(OPTION, "Option",
-		"Was ein geöffnetes Paket zeigt: immer drei, und eine davon nimmst du. Neu mischen würfelt die Optionen eines Karten-Pakets einmal neu (1 Energie).",
+		"Was ein geöffnetes Paket zeigt: immer drei, und eine davon nimmst du. Neu mischen würfelt die Optionen eines Stempel-Pakets einmal neu (1 Energie).",
 		CAT_BEGRIFFE)
 	_add(RAMPENLICHT, "Rampenlicht",
 		"Je Runde pulst eine Kombination golden. Wertest du sie, wächst sie dauerhaft um +1 Mult und +5 Basispunkte - einmal je Runde. Das Rampenlicht kommt vom gleichnamigen Charm oder aus einer Klausel; eine gedrosselte Kombination steht nie darin.",

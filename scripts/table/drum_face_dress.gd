@@ -145,7 +145,7 @@ static func _etch(face: Node3D, batch: Dictionary, rank: int, tint: Color, hx: f
 				for s: float in [-1.0, 1.0]:
 					_rect(etch, chip + Vector2((leg - 3) * 0.17, s * 0.75) * k,
 						Vector2(0.06, 0.16) * k, y)
-			var gold := _tool(batch, DataCellView.neutral_material("Gold"))
+			var gold := _tool(batch, _gold())
 			var ends: Array[float] = [-0.7, -0.35, 0.45, 0.8]
 			for n in ends.size():
 				var row := 0.05 + (float(n) - 1.5) * 0.3
@@ -331,3 +331,17 @@ static func _inlay(rank: int) -> Material:
 
 static func _lit(tint: Color, energy: float) -> Color:
 	return Color(tint.r * energy, tint.g * energy, tint.b * energy, 1.0)
+
+static var _gold_material: StandardMaterial3D
+
+## Gold mit etwas Eigenlicht (ohne Umgebung läse Metall schwarz).
+static func _gold() -> StandardMaterial3D:
+	if _gold_material == null:
+		_gold_material = StandardMaterial3D.new()
+		_gold_material.albedo_color = Color(0.86, 0.62, 0.3)
+		_gold_material.metallic = 0.35
+		_gold_material.roughness = 0.3
+		_gold_material.emission_enabled = true
+		_gold_material.emission = Color(0.86, 0.62, 0.3)
+		_gold_material.emission_energy_multiplier = 0.55
+	return _gold_material

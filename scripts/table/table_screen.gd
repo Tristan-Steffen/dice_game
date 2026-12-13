@@ -178,6 +178,8 @@ var main_bus: LedStripView
 var main_bus_tail: LedStripView
 ## Die Akku-Bank (Display-Pixel), gemeldet von scene_root.
 var energy_bank_rect := Rect2()
+## Das Stempellager samt Fassung, Hauben, Leiste und Schiene (Display-Pixel), gemeldet von scene_root.
+var store_rect := Rect2()
 var pit_window: Panel
 var pit_beckon: VBoxContainer
 ## Schriftgrade des Lockruf-Schilds als Anteil der Grubenhöhe.
@@ -245,15 +247,15 @@ var _pit_net_cell := 0.0
 ## Display-Glas-Material: bekommt über _sync_reflection_windows die Fenster-
 ## Rechtecke - NUR dort spiegelt das Glas, der Filz dazwischen bleibt matt.
 var _glass_material: ShaderMaterial
-## Die LÖCHER der Anzeige in Display-Pixeln (leeres Rechteck = keins): Platz 0 und die
-## drei letzten gehören DAUERHAFT den Trays des Magazins, die übrigen sind die flüchtigen SCHÄCHTE
+## Die LÖCHER der Anzeige in Display-Pixeln (leeres Rechteck = keins): Platz 0 gehört
+## DAUERHAFT dem Fenster des Stempellagers, die Möbel stehen in PERMANENT_PITS, die übrigen sind die flüchtigen SCHÄCHTE
 ## der Hebebühnen - offen nur, solange eine Auslage auffährt. Keine Fenster: sie
 ## fressen keinen der MAX_WINDOWS-Plätze und haben eigene Uniforms - ein Loch
 ## spiegelt nicht, es ist weg. EIN Schreiber für Glas UND Filzboden: ein zweiter
 ## ließe irgendwann eines offen stehen.
 const MAX_PITS := 56
-## Der erste Tray des Magazins (Zahl); die drei übrigen hängen hinten an.
-const PIT_MAGAZIN := 0
+## Das FENSTER des Stempellagers.
+const PIT_STORE := 0
 ## Die PAKET-FLÄCHE des Ladens: je Platz SEINE Sektion - die erste auf Platz 1,
 ## die übrigen fünf hängen hinten an (SHOP_PACK_PITS).
 const PIT_SHOP_PACK0 := 1
@@ -281,8 +283,8 @@ const PIT_POOL := 16
 const PIT_SWALLOW0 := 17
 const SWALLOW_PIT_COUNT := 6
 
-## Der GRABEN der WALZE: ein Dauer-Loch für sich.
-const PIT_DRUM := 20
+## 20 ist frei (der Graben der Walze); die Schluck-Bahnen 3-5 hängen dahinter an.
+const SWALLOW_HEAD := 3
 const PIT_SWALLOW_TAIL0 := 21
 
 ## Die KAMMER unter dem Podest: offen nur, während der Würfel beim Prägen darin steht.
@@ -321,18 +323,10 @@ const PIT_ENERGY := 34
 ## Der EINZUG des leeren Modul-Beutels in der Wurfgrube - ein eigenes Loch.
 const PIT_BAG := 44
 
-## Die Trays 2-4 des Magazins (Material, Rune, Sonder) - Möbel, ans Ende gehängt.
-const PIT_MAGAZIN_TAIL0 := 45
+## 45-47 sind frei (die Trays 2-4 des Magazins).
 ## Das Dauer-Loch der WURFGRUBE: ihr Boden liegt versenkt (DicePit.FLOOR_DROP).
 const PIT_SOCKET := 48
 ## 55 ist frei (der Schacht des alten Auskunft-Displays).
-const MAGAZIN_PITS: Array[int] = [PIT_MAGAZIN, PIT_MAGAZIN_TAIL0, PIT_MAGAZIN_TAIL0 + 1,
-	PIT_MAGAZIN_TAIL0 + 2]
-
-## Der Löcher-Platz des Magazin-Trays einer Sorte.
-static func magazin_pit(column: int) -> int:
-	return MAGAZIN_PITS[clampi(column, 0, MAGAZIN_PITS.size() - 1)]
-
 ## Der Löcher-Platz EINES Wett-Plots.
 static func side_bet_pit(index: int) -> int:
 	return PIT_SIDE_BET0 + clampi(index, 0, 2)
@@ -340,9 +334,9 @@ static func side_bet_pit(index: int) -> int:
 ## Der Löcher-Platz EINER Schluck-Bahn.
 static func swallow_pit(lane: int) -> int:
 	var clamped := clampi(lane, 0, SWALLOW_PIT_COUNT - 1)
-	if clamped < PIT_DRUM - PIT_SWALLOW0:
+	if clamped < SWALLOW_HEAD:
 		return PIT_SWALLOW0 + clamped
-	return PIT_SWALLOW_TAIL0 + clamped - (PIT_DRUM - PIT_SWALLOW0)
+	return PIT_SWALLOW_TAIL0 + clamped - SWALLOW_HEAD
 
 var _pit_rects: Array[Rect2] = []
 var _pit_radii := PackedFloat32Array()
@@ -1322,6 +1316,8 @@ func deck_furniture(extra: Array = []) -> Array:
 			raw.append([entry[0], Rect2(control.position, control.size), kind])
 	if press_bench != null and press_bench.visible:
 		raw.append(["PRÄGEBANK", press_bench.part_rect("bench"), ""])
+	if store_rect.size.x > 4.0:
+		raw.append(["LAGER", store_rect, PcbDeckView.KIND_MARKET])
 	raw.append_array(extra)
 	for slot in MAX_PITS:
 		if pit_open(slot):
@@ -1427,11 +1423,12 @@ func bake_deck(extra: Array = [], reserved: Array[Rect2] = []) -> void:
 	_deck_view.names = labels
 	_deck_view.kinds = kinds
 	_deck_view.reserved = corridors
-	# Die Gruben des Magazins tragen ihre eigene Fassung - kein Bestückungsdruck darum.
+	# Das Stempellager trägt seine eigene Fassung - kein Bestückungsdruck darum.
 	var bare: Array[Rect2] = []
-	for slot in MAGAZIN_PITS:
-		if pit_open(slot):
-			bare.append(pit_rect(slot))
+	if pit_open(PIT_STORE):
+		bare.append(pit_rect(PIT_STORE))
+	if store_rect.size.x > 0.0:
+		bare.append(store_rect)
 	_deck_view.bare = bare
 	_deck_view.plan()
 	_deck_oven.render_target_update_mode = SubViewport.UPDATE_ONCE
@@ -1447,11 +1444,6 @@ func _ensure_pits() -> void:
 	for i in MAX_PITS:
 		_pit_rects[i] = Rect2()
 		_pit_radii[i] = 0.0
-
-## Schneidet das Loch eines Magazin-Trays ins Display-Glas (leeres Rechteck = keins).
-## Der Körper darunter gehört scene_root (PackPitView), hier fällt nur die Anzeige weg.
-func set_magazin_pit(column: int, rect: Rect2, radius: float = 0.0) -> void:
-	set_pit(magazin_pit(column), rect, radius)
 
 ## Ein Loch setzen (leeres Rechteck = keins). Idempotent - dasselbe Rechteck
 ## schreibt keine Uniform neu.
@@ -1484,8 +1476,7 @@ func clear_pit(slot: int) -> void:
 
 ## Der EINE Aufräum-Pfad: jeder Schacht ist zu. Die Gruben der Möbel bleiben - sie sind
 ## kein Auftritt, und ihre Löcher werden nur beim Fenster-Neuaufbau geschrieben.
-const PERMANENT_PITS: Array[int] = [PIT_MAGAZIN, PIT_MAGAZIN_TAIL0, PIT_MAGAZIN_TAIL0 + 1,
-	PIT_MAGAZIN_TAIL0 + 2, PIT_DRUM,
+const PERMANENT_PITS: Array[int] = [PIT_STORE,
 	PIT_SHOP_BAY0, PIT_SHOP_BAY0 + 1, PIT_SHOP_BAY0 + 2, 2,
 	PIT_SHOP_BAY_TAIL0, PIT_SHOP_BAY_TAIL0 + 1,
 	PIT_TRAY, 3, 4, 9,
@@ -1493,7 +1484,7 @@ const PERMANENT_PITS: Array[int] = [PIT_MAGAZIN, PIT_MAGAZIN_TAIL0, PIT_MAGAZIN_
 	PIT_BET_HOLDER0, PIT_BET_HOLDER0 + 1, PIT_BET_HOLDER0 + 2]
 
 func clear_lift_pits() -> void:
-	for slot in range(PIT_MAGAZIN + 1, MAX_PITS):
+	for slot in range(PIT_STORE + 1, MAX_PITS):
 		if not PERMANENT_PITS.has(slot):
 			clear_pit(slot)
 

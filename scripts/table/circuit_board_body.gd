@@ -56,7 +56,7 @@ func setup(parts: Dictionary, k := 1.0) -> void:
 		if not child is CircuitCartBody:
 			child.free()
 	_sockets.clear()
-	var lacquer := MagazinTrayDress.lacquer()
+	var lacquer := DrumView.lacquer()
 	var steel := StationParts.steel()
 	var brass := StationParts.steel(BRASS, 0.25, 0.15)
 	var gold := StationParts.steel(CONTACT, 0.25, 0.2)

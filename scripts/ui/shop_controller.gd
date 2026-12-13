@@ -76,7 +76,7 @@ var restocks := 0
 ## Sortiment-Sperre: solange sie steht, würfelt open() NICHTS neu.
 var sortiment_locked := false
 ## Gemeldete Grundrisse in Display-Pixeln (scene_root).
-var data_cell_lie_px := Vector2.ZERO
+var pack_lie_px := Vector2.ZERO
 var dice_case_across_px := 0.0
 var charm_disk_px := Vector2.ZERO
 ## Wett-Ergebnis der geräumten Runde: scene_root setzt es vor open(), das Display zeigt es.
@@ -223,9 +223,9 @@ func charm_seats_laid_out() -> bool:
 func place_pad_size() -> Vector2:
 	var tub := SecretShopView.layout_rect(size, "pack0").size
 	var room := tub - Vector2(0.5, 0.5 + BOX_ROOM) * unit()
-	if data_cell_lie_px == Vector2.ZERO:
+	if pack_lie_px == Vector2.ZERO:
 		return room * 0.9
-	var card := data_cell_lie_px * PackDrawerView.CASSETTE_SCALE * PLACE_ROOM
+	var card := pack_lie_px * PLACE_ROOM
 	return Vector2(minf(card.x, room.x), minf(maxf(card.y, dice_case_across_px * CASE_ROOM), room.y))
 
 ## Die Mitte der Mulde einer Wanne: vor dem Torkasten.
@@ -367,7 +367,7 @@ static func sign_words(pack: Resource) -> Dictionary:
 	if pack is CardPack:
 		var card_pack := pack as CardPack
 		return {"word": _sort_word(CardPack.sort_name(card_pack.sort)),
-			"line": "Karten-Paket",
+			"line": "Stempel-Paket",
 			"grade": CardPackView.SASH_NAMES[card_pack.quality],
 			"grade_color": CardPackView.QUALITY_TINTS[card_pack.quality],
 			"grade_wide": card_pack.quality >= CardPack.QUALITY_ROYAL}
@@ -573,9 +573,9 @@ static func ware_tint(item: Object) -> Color:
 	if item is ModulePack:
 		return ModulePack.TINT
 	if item is CardPack:
-		return PackDrawerView.card_pack_tint((item as CardPack).sort)
+		return StampStoreView.card_pack_tint((item as CardPack).sort)
 	if item is Pack:
-		return PackDrawerView.pack_tint(item as Pack)
+		return StampStoreView.pack_tint(item as Pack)
 	return NEON_TEXT
 
 ## Der Ton einer Seelen-Zeile; ein dunkler Ton wird auf ein lesbares Maß gehoben.

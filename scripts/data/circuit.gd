@@ -160,7 +160,7 @@ static func wage_money(action: String) -> int:
 static func all() -> Array[Circuit]:
 	var out: Array[Circuit] = [
 		_make(SECOND_PRESS, "Zweite Prägung", "+1 Prägung je Runde.", KIND_NEUTRAL, "press", KLASS_RISK),
-		_make(ASH_PAYS, "Aschegeld", "Ausgebrannte Karte: +$%d." % ASH_MONEY, KIND_MONEY, "ash", KLASS_STANDARD),
+		_make(ASH_PAYS, "Aschegeld", "Ausgebrannter Stempel: +$%d." % ASH_MONEY, KIND_MONEY, "ash", KLASS_STANDARD),
 		_make(BLOCK_TWICE, "Doppelblock", "Block 1 spielt zweimal, Block 5 ruht.", KIND_NEUTRAL, "twice", KLASS_GAG),
 		_make(FREE_RESTOCK, "Gratis-Nachschub", "Erster Nachschub je Besuch gratis.", KIND_MONEY, "restock", KLASS_STANDARD),
 		_make(FREE_REROLL, "Freier Neuwurf", "Ein Schwarzmarkt-Neuwurf je Runde gratis.", KIND_ENERGY, "reroll", KLASS_STANDARD),
@@ -168,7 +168,7 @@ static func all() -> Array[Circuit]:
 			roundi(OVERSHOOT_BLIND * 100.0)], KIND_ENERGY, "overshoot", KLASS_GAG),
 		_make(BET_BONUS, "Wettbonus", "Nebenwetten zahlen %d %% mehr." % roundi((BET_BONUS_FACTOR - 1.0) * 100.0),
 			KIND_MONEY, "bet", KLASS_RISK),
-		_make(OVERLOAD, "Überspannung", "Entladen: +%d Ladung und +%d Energie je Karte." % [OVERLOAD_CHARGES,
+		_make(OVERLOAD, "Überspannung", "Entladen: +%d Ladung und +%d Energie je Stempel." % [OVERLOAD_CHARGES,
 			OVERLOAD_ENERGY], KIND_ENERGY, "overload", KLASS_GAG),
 		_make(family_id(WAGE, WAGE_HAND), "Akkordlohn", "Genommene Hand: +$%d." % wage_money(WAGE_HAND),
 			KIND_MONEY, "wage", KLASS_STANDARD, WAGE_HAND),

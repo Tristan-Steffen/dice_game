@@ -1,49 +1,93 @@
 class_name CardPackView
-extends DataCellView
-## Der Körper eines PAKETS, eine Spur größer als die liegende Karte. Ein KARTEN-Paket kommt
-## seit dem 2026-11-20 aus der Welt seines Datenträgers (Spieler-Wahl aus je drei Entwürfen,
-## tools/blender_card_pack_media.py, Export tools/blender_card_pack_export.py): Zahlen die
-## LOCHTASCHE (Manila, schräg aufgeschnitten, die Kartenzahl als Stanzlöcher), Material das
-## KASSETTENFACH (Rauchglas-Klappe, Laufwerkstasten), Runen die TONHÜLLE (aufgebrochen,
-## leuchtende Keile, Siegel), Sonder der BLISTER (Euro-Loch, klare Haube). Darin liegen
-## ECHTE Data-Cards; die VORDERSTE ist die Karte, die das Paket garantiert (CardPack.front).
-## Ein SEELEN-Paket ist die
-## SCHALE (Spieler-Wahl 2026-11-16, tools/blender_dice_tray_export.py): sechs Mulden in der
-## Sortenfarbe unter einer Klarsicht-Haube, in drei davon ein leuchtender KERN (eine
-## Seelen-Karte je Kern), am Fuß eine Banderole mit Name und Augen, die Güte als
-## Prägefolie. Bewegt und geöffnet wird sie wie ein Karten-Paket.
-## Ein MODUL-Paket ist ein silberner ESD-BEUTEL: Siegelnaht mit Quetschrillen, darunter ein
-## Streifen in der Farbe der Stufe, schwarzes Etikett mit Warndreieck und „ESD“, goldene
-## Kontakte = Grund-Optionen, Reißkerbe rechts; die Größe macht ihn nur dicker.
+extends Node3D
+## Der Körper eines PAKETS (EIN Grundriß für jede Art). Ein KARTEN-Paket kommt aus der Welt seines
+## Datenträgers (tools/blender_card_pack_media.py, Export tools/blender_card_pack_export.py):
+## Zahlen die LOCHTASCHE, Material das KASSETTENFACH, Runen die STEINHÜLLE, Sonder der BLISTER.
+## Ein SICHTFENSTER zeigt die Form des vordersten Stempels (CardPack.front) als Druck in der
+## Sortenfarbe, drei Punkte die Optionen, die Schärpe die Güte. Ein SEELEN-Paket ist die SCHALE
+## mit leuchtenden Kernen, ein MODUL-Paket das STANGENMAGAZIN. Ursprung = Glaspunkt, der Körper
+## (_body) trägt Lage und Hub.
 
-## Grundriß gegenüber der Karte und Dicke der Hülle (Kartenmaß, vor CASSETTE_SCALE).
+## Das Roh-Maß der Hülle (vor BODY_SCALE): Breite x, Länge y, Dicke z.
+const RAW_HEIGHT := DieBuilder.HALF_EXTENT * 2.0 * 0.6 * 1.35
+const RAW_WIDTH := RAW_HEIGHT * 2.0 / 3.0
+const RAW_DEPTH := RAW_HEIGHT * 0.28 / 3.0
+## Der EINE Anzeige-Maßstab jeder Paket-Hülle - überall gleich (EINE Größe je Ding).
+const BODY_SCALE := 3.2
+## Ruhelicht und Ausbruch des Kerns (unter der Bloom-Schwelle; der Ausbruch gibt Kopfraum aus).
+const REST_ENERGY := 0.88
+const FLARE_ENERGY := 3.2
+const FLARE_TIME := 0.55
+const DIM_ENERGY := 0.16
+const HOVER_ENERGY := 1.75
+const EDGE_REST_ENERGY := 0.62
+const EDGE_DIM_ENERGY := 0.12
+const EDGE_FLARE_SHARE := 0.75
+const CORE_ALBEDO_SHARE := 0.22
+const HOVER_LIFT := 0.42
+const HOVER_TIME := 0.16
+const MATERIALIZE_FROM := 0.12
+const MATERIALIZE_TIME := 0.26
+const DEMATERIALIZE_TIME := 0.16
+const PRIORITY_BODY := -2
+const PRIORITY_PANE := 0
+const PRIORITY_FRAME := 1
+const PRIORITY_NET := 2
+## Das SICHTFENSTER (Roh-Maß): Seite, Mitte (Breite x, Länge y), Rahmen, Zelle für 4 × 4.
+const WINDOW_SIDE := 0.64
+const WINDOW_CENTER := Vector2(0.06, -0.2)
+const WINDOW_FRAME := 0.035
+const WINDOW_GRID := 4
+const WINDOW_PROUD := 0.006
+const PRINT_FILL := 0.78
+const PRINT_ENERGY := 0.9
+const WINDOW_GROUND := Color(0.02, 0.022, 0.03)
+const WINDOW_GLASS := Color(0.75, 0.85, 1.0, 0.1)
+const DOT_SIZE := 0.07
+const DOT_PITCH := 0.12
+const DOT_X := -0.39
+
+var sort: String = ""
+var tint: Color = StampStoreView.GOLD
+var _body: Node3D
+var _hull: Node3D
+var _body_scale := 1.0
+var _dimmed := false
+var _hovered := false
+var _hover_share := 0.0
+var _hover_tween: Tween
+var _flare_tween: Tween
+var _scale_tween: Tween
+var _glide_tween: Tween
+var _body_scale_tween: Tween
+var _arc_from := Vector3.ZERO
+var _arc_to := Vector3.ZERO
+var _arc_hump := 0.0
+var _shell_material: StandardMaterial3D
+var _core_material: StandardMaterial3D
+var _edge_material: StandardMaterial3D
+var _print_material: StandardMaterial3D
+## Die Zellen des Drucks im Sichtfenster (Versatz im Bild, Ausgangslage).
+var _print_cells: Array[Vector2i] = []
+var _window: Node3D
+
+## Grundriß gegenüber der Karte und Dicke der Hülle (Roh-Maß, vor BODY_SCALE).
 const FOOT_ROOM := 1.04
-const THICKNESS := DataCellView.DEPTH * 2.6
+const THICKNESS := RAW_DEPTH * 2.6
 const SHELL_ALBEDO := Color(0.10, 0.10, 0.14)
 const SHELL_EMISSION_ENERGY := 0.12
 const SEAL_SHARE := 0.16
 const RIM_SHARE := 0.035
 const MARK_COUNT_MAX := 4
 const MARK_LENGTH_SHARE := 0.42
-const MARK_WIDTH := DataCellView.HEIGHT * 0.035
-const MARK_GAP := DataCellView.HEIGHT * 0.035
-const LID_PROUD := DataCellView.DEPTH * 0.06
-const RIM_PROUD := DataCellView.DEPTH * 0.02
+const MARK_WIDTH := RAW_HEIGHT * 0.035
+const MARK_GAP := RAW_HEIGHT * 0.035
+const LID_PROUD := RAW_DEPTH * 0.06
+const RIM_PROUD := RAW_DEPTH * 0.02
 ## EINE Dicke für jedes Karten-Paket, so dick wie die Schale.
 const CASSETTE_THICKNESS := DICE_THICKNESS
 ## Je Sorte und Kartenzahl ein Modell (Roh-Maß der Zelle, Ursprung = Mitte der Grundfläche).
 const PACK_SCENE := "res://assets/models/hardware/card_pack_%s_%d.glb"
-## Die TREPPE der Karten je Sorte, im Roh-Maß des Modells: Kartenmaßstab, Mitte längs,
-## Oberkante ("top") oder Unterkante ("bottom") des Stapels über dem Paketboden, Teilung
-## ("pitch", sonst die Dicke des Trägers), Platz in der Höhe ("room" - mehr Karten liegen
-## flacher) und Versatz je Karte zum Fuß ("step").
-const STAIRS := {
-	CardPack.SORT_NUMBER: {"scale": 0.9, "y": 0.0, "top": 0.448},
-	CardPack.SORT_MATERIAL: {"scale": 0.72, "y": 0.17, "bottom": 0.024, "room": 0.44},
-	CardPack.SORT_RUNE: {"scale": 0.72, "y": 0.2, "top": 0.409, "room": 0.359},
-	CardPack.SORT_SPECIAL: {"scale": 0.68, "y": -0.2, "bottom": 0.14, "pitch": 0.055,
-		"step": 0.025},
-}
 ## Anthrazit statt Schwarz: auf dem dunklen Tisch las Schwarz als Loch (Spieler-Wunsch).
 const BOARD_ALBEDO := Color(0.2, 0.2, 0.23)
 const BOARD_GLOW_ENERGY := 0.35
@@ -90,12 +134,10 @@ var _foil: StandardMaterial3D
 var _black_ink: StandardMaterial3D
 var _graphite: StandardMaterial3D
 var _plain := {}
-var _stair: Array[DataCellView] = []
-var _stair_holders: Array[Node3D] = []
 
 ## Die SCHALE: EIN Modell für jedes Würfel-Paket; Godot zeigt je Paket die passenden Teile.
 const DICE_CASE_SCENE := "res://assets/models/hardware/dice_tray.glb"
-const DICE_THICKNESS := DataCellView.DEPTH * 3.2
+const DICE_THICKNESS := RAW_DEPTH * 3.2
 ## Die Schale in der Sortenfarbe: glänzender Kunststoff mit etwas Eigenlicht.
 const TRAY_ENERGY := 0.35
 ## Die KERNE der Mulden: je Seelen-Karte eine leuchtende Kugel in der Seelenfarbe.
@@ -106,7 +148,7 @@ const CORE_SHARE := 0.34
 static var _dice_case_scenes := {}
 ## Das STANGENMAGAZIN des Modul-Pakets: EIN Modell für jede Größe und Stufe, für alle gleich dick.
 const MODULE_CASE_SCENE := "res://assets/models/hardware/module_tubes.glb"
-const MODULE_CASE_THICKNESS := DataCellView.DEPTH * 3.0
+const MODULE_CASE_THICKNESS := RAW_DEPTH * 3.0
 const CASE_MODULE := Color(0.17, 0.17, 0.22)
 const CASE_MODULE_GLOW := 0.55
 const CASE_DARK := Color(0.03, 0.03, 0.04)
@@ -144,7 +186,7 @@ var soul_pack := false
 ## Die Güte: die Prägefolie.
 var quality: int = CardPack.QUALITY_STANDARD
 ## Augen der Würfel-Kennung: eine Würfelseite mit drei Augen.
-const PIP_SIZE := DataCellView.HEIGHT * 0.06
+const PIP_SIZE := RAW_HEIGHT * 0.06
 const DIE_FACE_SHARE := 0.5
 var _stripe_materials: Array[StandardMaterial3D] = []
 var _steel_material: StandardMaterial3D
@@ -162,7 +204,7 @@ func setup_pack(pack_sort: String, pack_quality := CardPack.QUALITY_STANDARD,
 	soul_pack = pack_sort == CardPack.SORT_SOUL
 	quality = clampi(pack_quality, CardPack.QUALITY_STANDARD, CardPack.QUALITY_ROYAL)
 	sort = pack_sort
-	tint = PackDrawerView.card_pack_tint(pack_sort)
+	tint = StampStoreView.card_pack_tint(pack_sort)
 	_finish_setup()
 
 ## Das STANGENMAGAZIN eines Modul-Pakets dieser Stufe.
@@ -176,16 +218,15 @@ func setup_module_bag(pack_grade: int) -> void:
 	_finish_setup()
 
 func _finish_setup() -> void:
-	tier = Pack.TIER_KOLOSSAL  # volle Intensität: die Hülle kennt keine Kartengröße
-	_face = StampShapeView.blank_face()
+	for child in get_children():
+		child.free()
 	_build_materials()
 	_body = Node3D.new()
 	_body.name = "Body"
 	add_child(_body)
-	_badge = _build_badge()
-	_body.add_child(_badge)
+	_hull = _build_cell()
+	_body.add_child(_hull)
 	_apply_pose()
-	set_count(1)
 
 ## Wie hoch die HÖCHSTE liegende Hülle über ihrem Glaspunkt aufragt - das Maß der Schächte.
 static func lying_height(cell_scale: float) -> float:
@@ -203,7 +244,182 @@ func rise_depth() -> float:
 
 ## Die Lage, in der sie LIEGT (ohne Griff) - der Grundriß gilt für sie, nicht für den Stand.
 func _lying_body_transform() -> Transform3D:
-	return Transform3D(_lying_basis(), Vector3(0.0, DataCellView.DEPTH * 0.5 * _body_scale, 0.0))
+	return Transform3D(_lying_basis(), Vector3(0.0, RAW_DEPTH * 0.5 * _body_scale, 0.0))
+
+# --- Lage, Hub, Licht ------------------------------------------------------------------
+
+## Anzeige-Maßstab des Körpers (Zeit 0 = hart); der Ursprung liegt auf dem Glas.
+func set_body_scale(value: float, time := 0.0) -> void:
+	var wanted := maxf(value, 0.01)
+	_kill(_body_scale_tween)
+	if time <= 0.0 or is_equal_approx(_body_scale, wanted):
+		_apply_body_scale(wanted)
+		return
+	_body_scale_tween = create_tween()
+	_body_scale_tween.tween_method(_apply_body_scale, _body_scale, wanted, time) .set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+func body_scale() -> float:
+	return _body_scale
+
+func _apply_body_scale(value: float) -> void:
+	_body_scale = value
+	_apply_pose()
+
+func _apply_pose() -> void:
+	if _body == null:
+		return
+	var lift := RAW_DEPTH * 0.5 * _body_scale + RAW_HEIGHT * HOVER_LIFT * _hover_share * _body_scale
+	_body.transform = Transform3D(_lying_basis(), Vector3(0.0, lift, 0.0))
+
+## Die LIEGE-Drehung samt Maßstab: der ROLL legt sie QUER, die Kippung flach.
+func _lying_basis() -> Basis:
+	return Basis(Vector3.RIGHT, -PI * 0.5).scaled(Vector3.ONE * _body_scale) * Basis(Vector3.BACK, PI * 0.5)
+
+## Der EINE harte Schreiber ihres Platzes: sie LIEGT auf dem genannten GLASPUNKT.
+func lie_on_glass(at: Vector3) -> void:
+	_kill(_glide_tween)
+	_apply_pose()
+	global_position = at
+
+func glass_position() -> Vector3:
+	return global_position
+
+func busy() -> bool:
+	return gliding()
+
+## Gedimmt verglimmt der Kern; der Körper bleibt stehen.
+func set_dimmed(on: bool) -> void:
+	_dimmed = on
+	_kill(_flare_tween)
+	_set_glow(rest_energy())
+
+func dimmed() -> bool:
+	return _dimmed
+
+## Der Zeiger liegt auf ihr: sie hebt sich ein Stück und leuchtet auf. Idempotent.
+func set_hovered(on: bool) -> void:
+	if _hovered == on:
+		return
+	_hovered = on
+	_kill(_flare_tween)
+	_set_glow(rest_energy())
+	_kill(_hover_tween)
+	if not is_inside_tree():
+		_set_hover_share(1.0 if on else 0.0)
+		return
+	_hover_tween = create_tween()
+	_hover_tween.tween_method(_set_hover_share, _hover_share, 1.0 if on else 0.0, HOVER_TIME) .set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+
+func hovered() -> bool:
+	return _hovered
+
+func _set_hover_share(value: float) -> void:
+	_hover_share = clampf(value, 0.0, 1.0)
+	_apply_pose()
+
+## Der Lese-Moment: der Kern schießt über die Ruhegrenze und klingt zurück.
+func flare() -> void:
+	_kill(_flare_tween)
+	_set_glow(FLARE_ENERGY)
+	if not is_inside_tree():
+		_set_glow(rest_energy())
+		return
+	_flare_tween = create_tween()
+	_flare_tween.set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
+	_flare_tween.tween_method(_set_glow, FLARE_ENERGY, rest_energy(), FLARE_TIME)
+
+func rest_energy() -> float:
+	if _dimmed:
+		return DIM_ENERGY
+	return HOVER_ENERGY if _hovered else REST_ENERGY
+
+func glow_energy() -> float:
+	return _core_material.emission_energy_multiplier if _core_material != null else 0.0
+
+func _set_glow(energy: float) -> void:
+	if _core_material != null:
+		_core_material.emission_energy_multiplier = energy
+	if _edge_material != null:
+		var rest := EDGE_DIM_ENERGY if _dimmed else EDGE_REST_ENERGY
+		_edge_material.emission_energy_multiplier = rest + maxf(energy - rest_energy(), 0.0) * EDGE_FLARE_SHARE
+	if _print_material != null:
+		_print_material.emission_energy_multiplier = PRINT_ENERGY * (0.2 if _dimmed else 1.0)
+
+## Aus dem Nichts an ihren Platz - delay: nur das Wachsen wartet.
+func materialize(delay: float = 0.0) -> void:
+	_kill(_scale_tween)
+	visible = true
+	scale = Vector3.ONE * MATERIALIZE_FROM
+	if not is_inside_tree():
+		scale = Vector3.ONE
+		return
+	_scale_tween = create_tween()
+	if delay > 0.0:
+		_scale_tween.tween_interval(delay)
+	_scale_tween.tween_property(self, "scale", Vector3.ONE, MATERIALIZE_TIME) .set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+## Abtreten, ohne freigegeben zu werden.
+func dematerialize() -> void:
+	if not visible:
+		return
+	_kill(_scale_tween)
+	if not is_inside_tree():
+		visible = false
+		return
+	_scale_tween = create_tween()
+	_scale_tween.tween_property(self, "scale", Vector3.ONE * MATERIALIZE_FROM, DEMATERIALIZE_TIME) .set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	_scale_tween.tween_callback(func() -> void: visible = false)
+
+## Gleitet auf einen anderen GLASPUNKT; Zeit 0 setzt hart.
+func glide_to(glass_target: Vector3, time: float) -> void:
+	_kill(_glide_tween)
+	if time <= 0.0 or not is_inside_tree():
+		global_position = glass_target
+		return
+	_glide_tween = create_tween()
+	_glide_tween.tween_property(self, "global_position", glass_target, time) .set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+func gliding() -> bool:
+	return _glide_tween != null and _glide_tween.is_valid()
+
+## DER TRAGE-BOGEN: XZ gerade, Y als Parabel über dem höheren Ende.
+func arc_to(glass_target: Vector3, time: float, peak: float) -> void:
+	_kill(_glide_tween)
+	_arc_from = global_position
+	_arc_to = glass_target
+	var chord := (_arc_from.y + glass_target.y) * 0.5
+	var high := maxf(_arc_from.y, glass_target.y) + maxf(peak, 0.0)
+	_arc_hump = minf(maxf(high - chord, 0.0),
+		StampBody.arc_hump_cap(_arc_from.y, glass_target.y, maxf(peak, 0.0)))
+	if time <= 0.0 or not is_inside_tree():
+		global_position = glass_target
+		return
+	_glide_tween = create_tween()
+	_glide_tween.tween_method(_set_arc_share, 0.0, 1.0, time) .set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+
+func _set_arc_share(share: float) -> void:
+	var seat := _arc_from.lerp(_arc_to, share)
+	seat.y += 4.0 * _arc_hump * share * (1.0 - share)
+	global_position = seat
+
+func _prio(base: int) -> int:
+	return base
+
+func _lit_material(color: Color) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = _scaled(color, CORE_ALBEDO_SHARE)
+	material.roughness = 0.62
+	material.emission_enabled = true
+	material.emission = _scaled(color, 1.0)
+	material.emission_energy_multiplier = REST_ENERGY
+	return material
+
+static func _scaled(color: Color, factor: float) -> Color:
+	return Color(color.r * factor, color.g * factor, color.b * factor, 1.0)
+
+func _kill(tween: Tween) -> void:
+	if tween != null and tween.is_valid():
+		tween.kill()
 
 ## Der Moment des Aufbrechens: das Siegel lodert, dann zerfällt die Hülle.
 func burst() -> void:
@@ -227,6 +443,8 @@ func _build_materials() -> void:
 	_edge_material.emission_energy_multiplier = EDGE_REST_ENERGY
 	_edge_material.render_priority = _prio(PRIORITY_FRAME)
 	_stripe_materials.clear()
+	_print_material = _lit_material(tint)
+	_print_material.emission_energy_multiplier = PRINT_ENERGY
 	_build_cassette_materials()
 
 func _build_cassette_materials() -> void:
@@ -260,10 +478,10 @@ func _build_cell() -> Node3D:
 	if case != null:
 		return case
 	var cell := Node3D.new()
-	cell.name = "Hull%d" % _cells.size()
-	var width := DataCellView.WIDTH * FOOT_ROOM
-	var length := DataCellView.HEIGHT * FOOT_ROOM
-	var bottom := -DataCellView.DEPTH * 0.5
+	cell.name = "Hull"
+	var width := RAW_WIDTH * FOOT_ROOM
+	var length := RAW_HEIGHT * FOOT_ROOM
+	var bottom := -RAW_DEPTH * 0.5
 	var lid := bottom + THICKNESS
 	TableProps.box(cell, "Shell", Vector3(width, length, THICKNESS),
 		Vector3(0.0, 0.0, bottom + THICKNESS * 0.5), _shell_material)
@@ -313,19 +531,19 @@ func _build_die_face(cell: Node3D, width: float, center_y: float, z: float) -> v
 ## Das KARTEN-PAKET: die Hülle seiner Sorte aus Blender, darin die Treppe der Karten.
 func _build_cassette() -> Node3D:
 	var cell := Node3D.new()
-	cell.name = "Hull%d" % _cells.size()
+	cell.name = "Hull"
 	var scene := pack_model(card_pack_sort, CardPack.OPTIONS)
 	if scene == null:
 		# Ohne Import: ein schlichtes Gehäuse, damit nichts fehlt.
-		TableProps.box(cell, "Shell", Vector3(DataCellView.WIDTH * FOOT_ROOM,
-			DataCellView.HEIGHT * FOOT_ROOM, thickness()), Vector3(0.0, 0.0,
-			-DataCellView.DEPTH * 0.5 + thickness() * 0.5), _shell_material)
+		TableProps.box(cell, "Shell", Vector3(RAW_WIDTH * FOOT_ROOM,
+			RAW_HEIGHT * FOOT_ROOM, thickness()), Vector3(0.0, 0.0,
+			-RAW_DEPTH * 0.5 + thickness() * 0.5), _shell_material)
 		return cell
 	var model := scene.instantiate() as Node3D
 	model.name = "Cassette"
 	# Blender baut Z nach oben, die Zelle liest Z als Höhe: +90° um X stellt es gleich.
 	model.rotation_degrees = Vector3(90.0, 0.0, 0.0)
-	model.position = Vector3(0.0, 0.0, -DataCellView.DEPTH * 0.5)
+	model.position = Vector3(0.0, 0.0, -RAW_DEPTH * 0.5)
 	cell.add_child(model)
 	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -333,9 +551,8 @@ func _build_cassette() -> Node3D:
 		for surface in mesh.mesh.get_surface_count():
 			mesh.set_surface_override_material(surface,
 				_pack_material(mesh.mesh.surface_get_material(surface)))
-	if _cells.is_empty():
-		_cassette_model = model
-	_build_stair(cell)
+	_cassette_model = model
+	_build_window(cell)
 	_build_quality_sash(cell, float(SASH_SEATS.get(card_pack_sort, CASSETTE_THICKNESS)))
 	return cell
 
@@ -344,14 +561,14 @@ func _build_cassette() -> Node3D:
 func _build_quality_sash(cell: Node3D, seat: float) -> void:
 	if quality <= CardPack.QUALITY_STANDARD:
 		return
-	var foot := Vector2(DataCellView.WIDTH, DataCellView.HEIGHT) * FOOT_ROOM * 0.5
+	var foot := Vector2(RAW_WIDTH, RAW_HEIGHT) * FOOT_ROOM * 0.5
 	var reach: float = SASH_REACH[quality]
 	var width: float = SASH_WIDTH[quality]
 	var band := Node3D.new()
 	band.name = "QualitySash"
 	cell.add_child(band)
 	band.position = Vector3(foot.x - reach * 0.7071, foot.y - reach * 0.7071,
-		-DataCellView.DEPTH * 0.5 + seat + 0.002)
+		-RAW_DEPTH * 0.5 + seat + 0.002)
 	band.rotation.z = -PI * 0.25
 	var length := reach * 2.0 - width
 	TableProps.box(band, "Band", Vector3(length, width, SASH_HEIGHT),
@@ -440,72 +657,86 @@ func _plain_material(part: String, source: Material) -> StandardMaterial3D:
 		_plain[part] = material
 	return _plain[part]
 
-## Die TREPPE: eine echte Karte je Option. Die VORDERSTE (oberste) ist die Karte des
-## Pakets mit ihrem Netz, die übrigen sind leer - ihr Inhalt fällt erst beim Öffnen.
-## Nur die erste Hülle trägt sie - ein Stapel zeigt nur sie.
-func _build_stair(cell: Node3D) -> void:
-	if not _cells.is_empty():
-		return
-	_stair.clear()
-	_stair_holders.clear()
-	var count := CardPack.OPTIONS
-	var shelf := stair_shelf(card_pack_sort)
-	var layout: Dictionary = STAIRS.get(card_pack_sort, STAIRS[CardPack.SORT_NUMBER])
-	# Die Karte LIEGT in ihrem eigenen Rahmen; diese Drehung legt ihren in den der Hülle.
-	var into_cell := (Basis(Vector3.RIGHT, -PI * 0.5) * Basis(Vector3.BACK, PI * 0.5)).inverse()
-	for i in count:
-		var holder := Node3D.new()
-		holder.name = "StairCard%d" % i
-		cell.add_child(holder)
-		holder.transform = stair_pose(card_pack_sort, i, count)
-		var card := DataCellView.new()
-		card.name = "Card"
-		holder.add_child(card)
-		if i == count - 1 and front != null:
-			card.setup(Pack.shelf_of(front), front.tier, front)
-		else:
-			card.setup(shelf, Pack.TIER_NORMAL)
-		card.transform = Transform3D(into_cell, Vector3.ZERO)
-		card.set_body_scale(float(layout["scale"]))
-		# Die obere (die höchste i) zeichnet zuletzt - sonst stanzte jedes Netz durch.
-		card.set_layer_depth(count - 1 - i)
-		_stair_holders.append(holder)
-		_stair.append(card)
-
-## Die vorderste Karte der Treppe (null ohne Modell).
-func front_cell() -> DataCellView:
-	return _stair[_stair.size() - 1] if not _stair.is_empty() else null
-
 ## Die Regal-Sorte der Karten eines Pakets.
 static func stair_shelf(pack_sort: String) -> String:
 	if not CardPack.SORT_TYPES.has(pack_sort):
 		return Pack.SHELF_SPECIAL
 	return Pack.shelf_for_pack_type(String(CardPack.SORT_TYPES[pack_sort]))
 
-## Der Platz der i-ten Karte im Paket (Zell-Rahmen, Ursprung der Karte = ihre Unterseite):
-## die oberste ist die vorderste; reicht die Höhe nicht, liegen alle flacher.
-static func stair_pose(pack_sort: String, index: int, count: int) -> Transform3D:
-	var layout: Dictionary = STAIRS.get(pack_sort, STAIRS[CardPack.SORT_NUMBER])
-	var card_scale := float(layout["scale"])
-	var rank := maxi(Pack.SHELF_ORDER.find(stair_shelf(pack_sort)), 0)
-	var thick := float(DataCellView.CARRIER_TOPS[rank]) * card_scale
-	var pitch := float(layout.get("pitch", thick))
-	if layout.has("room"):
-		pitch = minf(pitch, float(layout["room"]) / float(maxi(count, 1)))
-	var squash := minf(pitch / thick, 1.0)
-	var bottom := float(layout["bottom"]) + pitch * float(index) if layout.has("bottom") \
-		else float(layout["top"]) - thick * squash - pitch * float(count - 1 - index)
-	var along := float(layout["y"]) \
-		- (float(index) - float(count - 1) * 0.5) * float(layout.get("step", 0.0))
-	return Transform3D(Basis.IDENTITY.scaled(Vector3(1.0, 1.0, squash)),
-		Vector3(0.0, along, -DataCellView.DEPTH * 0.5 + bottom))
+# --- Das SICHTFENSTER ----------------------------------------------------------------------
 
-## Die Karten leuchten mit, wenn das Paket aufflammt.
-func flare() -> void:
-	super.flare()
-	for card in _stair:
-		if is_instance_valid(card):
-			card.flare()
+## Die Zellen des Drucks für einen Stempel (Ausgangslage; ohne Stempel eine Zelle).
+static func print_cells_of(card: Pack) -> Array[Vector2i]:
+	return StampBody.offsets_of(card)
+
+## Mitten der Druck-Zellen im Fenster als Anteil der Fensterseite (Bild-Achsen, Mitte 0,0) -
+## mittig, Teilung 1/4: ein 4 × 4 füllt es, jede kleinere Form liegt in der Mitte.
+static func print_layout(cells: Array[Vector2i]) -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	if cells.is_empty():
+		return out
+	var lo := cells[0]
+	var hi := cells[0]
+	for at in cells:
+		lo = Vector2i(mini(lo.x, at.x), mini(lo.y, at.y))
+		hi = Vector2i(maxi(hi.x, at.x), maxi(hi.y, at.y))
+	var mid := (Vector2(lo) + Vector2(hi)) * 0.5
+	var pitch := 1.0 / float(WINDOW_GRID)
+	for at in cells:
+		out.append((Vector2(at) - mid) * pitch)
+	return out
+
+## Das Fenster auf der Hülle: dunkler Grund, Lichtrahmen, der Druck der vordersten Form unter
+## Glas, darunter drei Punkte für die Optionen.
+func _build_window(cell: Node3D) -> void:
+	_print_cells = print_cells_of(front) if front != null else ([] as Array[Vector2i])
+	if front == null:
+		_print_cells = [Vector2i.ZERO] as Array[Vector2i]
+	var top := -RAW_DEPTH * 0.5 + CASSETTE_THICKNESS + WINDOW_PROUD
+	_window = Node3D.new()
+	_window.name = "Sichtfenster"
+	cell.add_child(_window)
+	_window.position = Vector3(WINDOW_CENTER.x, WINDOW_CENTER.y, top)
+	var side := WINDOW_SIDE
+	var ground := StandardMaterial3D.new()
+	ground.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	ground.albedo_color = WINDOW_GROUND
+	TableProps.box(_window, "Grund", Vector3(side, side, 0.006), Vector3(0, 0, 0.003), ground)
+	var frame := WINDOW_FRAME
+	for edge: Vector2 in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
+		var size := Vector3(frame, side + frame * 2.0, 0.012) if edge.x != 0.0 else Vector3(side + frame * 2.0, frame, 0.012)
+		TableProps.box(_window, "Rahmen", size,
+			Vector3(edge.x * (side + frame) * 0.5, edge.y * (side + frame) * 0.5, 0.006), _edge_material)
+	# Bild-rechts = Karte -y, Bild-unten = Karte -x.
+	var pitch := side / float(WINDOW_GRID)
+	var fill := pitch * PRINT_FILL
+	var i := 0
+	for at in print_layout(_print_cells):
+		TableProps.box(_window, "Druck%d" % i, Vector3(fill, fill, 0.008),
+			Vector3(-at.y * side, -at.x * side, 0.01), _print_material)
+		i += 1
+	var glass := StandardMaterial3D.new()
+	glass.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass.albedo_color = WINDOW_GLASS
+	glass.render_priority = PRIORITY_PANE
+	TableProps.box(_window, "Glas", Vector3(side, side, 0.002), Vector3(0, 0, 0.02), glass)
+	for k in CardPack.OPTIONS:
+		var dot := TableProps.box(cell, "Option%d" % k, Vector3(DOT_SIZE, DOT_SIZE, 0.01),
+			Vector3(DOT_X, WINDOW_CENTER.y + (float(k) - float(CardPack.OPTIONS - 1) * 0.5) * DOT_PITCH,
+				top + 0.005), _core_material)
+		dot.name = "Option%d" % k
+
+## Wie viele Zellen der Druck im Sichtfenster zeigt.
+func print_count() -> int:
+	return _print_cells.size()
+
+func print_cells() -> Array[Vector2i]:
+	return _print_cells.duplicate()
+
+## Die Seite des Fensters in Welt (bei BODY_SCALE).
+static func window_world() -> float:
+	return WINDOW_SIDE * BODY_SCALE
 
 ## Klarsichtfolie im Fenster: kaum Farbe, nur Glanz.
 func _film_material() -> StandardMaterial3D:
@@ -553,14 +784,6 @@ func _black_ink_material() -> StandardMaterial3D:
 		_black_ink.roughness = 0.5
 	return _black_ink
 
-## Die Folie zieht beim Ebenen-Versatz mit.
-func _apply_layer_bias() -> void:
-	super._apply_layer_bias()
-	if _film != null:
-		_film.render_priority = _prio(PRIORITY_PANE)
-	if _smoke != null:
-		_smoke.render_priority = _prio(PRIORITY_PANE)
-
 ## Das Blender-Modell eines Karten-Pakets (null = kein Import, dann das schlichte Gehäuse).
 ## Kein eigener Zwischenspeicher: der des ResourceLoaders hält es, solange ein Paket lebt
 ## - ein statischer hielte es bis nach dem Beenden (Godot meldet das als Leck).
@@ -590,7 +813,7 @@ func _build_rims(cell: Node3D, width: float, length: float, lid: float) -> void:
 ## Kappe zählen die Augen sie mit.
 func _build_bag() -> Node3D:
 	var cell := Node3D.new()
-	cell.name = "Hull%d" % _cells.size()
+	cell.name = "Hull"
 	var scene := module_case_model()
 	if scene == null:
 		return cell
@@ -598,18 +821,17 @@ func _build_bag() -> Node3D:
 	model.name = "Case"
 	# Blender baut Z nach oben, die Zelle liest Z als Höhe: +90° um X stellt es gleich.
 	model.rotation_degrees = Vector3(90.0, 0.0, 0.0)
-	model.position = Vector3(0.0, 0.0, -DataCellView.DEPTH * 0.5)
+	model.position = Vector3(0.0, 0.0, -RAW_DEPTH * 0.5)
 	cell.add_child(model)
 	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_dress_case_part(mesh)
 	_build_grade_sash(cell)
-	if _cells.is_empty():
-		_case_model = model
-		_tear_strip = model.find_child("Kappe", true, false) as Node3D
-		if _tear_strip != null:
-			_tear_rest = _tear_strip.transform
-		_apply_torn()
+	_case_model = model
+	_tear_strip = model.find_child("Kappe", true, false) as Node3D
+	if _tear_strip != null:
+		_tear_rest = _tear_strip.transform
+	_apply_torn()
 	return cell
 
 static func module_case_model() -> PackedScene:
@@ -679,14 +901,14 @@ func _grade_shimmer() -> ShaderMaterial:
 func _build_grade_sash(cell: Node3D) -> void:
 	if grade <= ModulePack.GRADE_COMMON:
 		return
-	var foot := Vector2(DataCellView.WIDTH, DataCellView.HEIGHT) * FOOT_ROOM * 0.5
+	var foot := Vector2(RAW_WIDTH, RAW_HEIGHT) * FOOT_ROOM * 0.5
 	var reach: float = GRADE_SASH_REACH[grade]
 	var width: float = GRADE_SASH_WIDTH[grade]
 	var band := Node3D.new()
 	band.name = "QualitySash"
 	cell.add_child(band)
 	band.position = Vector3(foot.x - reach * 0.7071, foot.y - reach * 0.7071,
-		-DataCellView.DEPTH * 0.5 + MODULE_CASE_THICKNESS + 0.012)
+		-RAW_DEPTH * 0.5 + MODULE_CASE_THICKNESS + 0.012)
 	band.rotation.z = -PI * 0.25
 	var material := StandardMaterial3D.new()
 	material.albedo_color = grade_color()
@@ -785,7 +1007,7 @@ static func dice_case_model() -> PackedScene:
 
 ## Was die Schale QUER mißt (Roh-Maß) - daran messen Rinne, Laden-Platz und Öffnungs-Fläche.
 static func max_case_across() -> float:
-	return DataCellView.WIDTH * FOOT_ROOM
+	return RAW_WIDTH * FOOT_ROOM
 
 ## Wie viele Mulden einen Kern tragen: so viele, wie das Paket Optionen zeigt.
 static func case_pips() -> int:
@@ -796,19 +1018,18 @@ func _build_dice_case() -> Node3D:
 	if scene == null:
 		return null
 	var cell := Node3D.new()
-	cell.name = "Hull%d" % _cells.size()
+	cell.name = "Hull"
 	var model := scene.instantiate() as Node3D
 	model.name = "Case"
 	# Blender baut Z nach oben, die Zelle liest Z als Höhe: +90° um X stellt es gleich.
 	model.rotation_degrees = Vector3(90.0, 0.0, 0.0)
-	model.position = Vector3(0.0, 0.0, -DataCellView.DEPTH * 0.5)
+	model.position = Vector3(0.0, 0.0, -RAW_DEPTH * 0.5)
 	cell.add_child(model)
 	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mesh.material_overlay = _shimmer_material()
 		_dress_tray_part(mesh)
-	if _cells.is_empty():
-		_case_model = model
+	_case_model = model
 	_build_quality_sash(cell, SASH_SEAT_DICE)
 	return cell
 
@@ -906,7 +1127,7 @@ func soul_cores_shown() -> int:
 ## Der Außen-Grundriß auf der Unterseite im EIGENEN Raum der Hülle (ohne ihre Skalierung) -
 ## der Zuschnitt einer Sektion; der Aufrufer rechnet ihn auf jede Lage um.
 func case_outline_local() -> Array[Vector3]:
-	var half := Vector2(DataCellView.WIDTH, DataCellView.HEIGHT) * FOOT_ROOM * 0.5
+	var half := Vector2(RAW_WIDTH, RAW_HEIGHT) * FOOT_ROOM * 0.5
 	return _case_corners(half, 0.0)
 
 func _case_corners(half_raw: Vector2, height: float) -> Array[Vector3]:

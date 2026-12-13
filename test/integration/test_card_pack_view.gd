@@ -1,6 +1,6 @@
 extends GutTest
-## Die Hülle eines Pakets: EIN Grundriß für Karten-Paket, Schale und Beutel, Sorte als Farbe.
-## Das Karten-Paket kommt aus der Welt seines Datenträgers (Lochtasche, Kassettenfach,
+## Die Hülle eines Pakets: EIN Grundriß für Stempel-Paket, Schale und Beutel, Sorte als Farbe.
+## Das Stempel-Paket kommt aus der Welt seines Datenträgers (Lochtasche, Kassettenfach,
 ## Steinhülle, Blister) und zeigt vorn die Karte, die es garantiert; das SEELEN-Paket ist die
 ## Schale mit drei glühenden Kernen unter einer Klarsicht-Haube.
 
@@ -13,17 +13,17 @@ func _hull(pack_sort: String, quality := CardPack.QUALITY_STANDARD,
 	var hull := CardPackView.new()
 	add_child_autofree(hull)
 	hull.setup_pack(pack_sort, quality, front)
-	hull.set_body_scale(PackDrawerView.CASSETTE_SCALE)
+	hull.set_body_scale(CardPackView.BODY_SCALE)
 	return hull
 
 func _marks(hull: CardPackView) -> int:
 	var count := 0
-	for child in hull.find_child("Hull0", true, false).get_children():
+	for child in hull.find_child("Hull", true, false).get_children():
 		if String(child.name).begins_with("Mark"):
 			count += 1
 	return count
 
-## Das EINE Netz des Karten-Pakets.
+## Das EINE Netz des Stempel-Pakets.
 func _pack_mesh(hull: CardPackView) -> MeshInstance3D:
 	return (hull.find_child("Cassette", true, false) as Node3D).find_children("*",
 		"MeshInstance3D", true, false)[0] as MeshInstance3D
@@ -52,13 +52,6 @@ func _materials(hull: CardPackView) -> Array:
 		out.append(mesh.get_surface_override_material(surface))
 	return out
 
-## Die Halter der Treppe (je einer eine echte Karte, "Card").
-func _stair(hull: CardPackView) -> Array[Node]:
-	return hull.find_children("StairCard*", "Node3D", true, false)
-
-func _stair_card(holder: Node) -> DataCellView:
-	return holder.get_node("Card") as DataCellView
-
 ## Wie viele Teile mit diesem Namensanfang sichtbar sind.
 func _visible_parts(hull: CardPackView, prefix: String) -> int:
 	var count := 0
@@ -69,11 +62,11 @@ func _visible_parts(hull: CardPackView, prefix: String) -> int:
 
 ## Die Lage der Zelle: x Breite, y Kopf, z Deckel-Normale.
 func _cell_basis(hull: CardPackView) -> Basis:
-	return (hull.find_child("Hull0", true, false) as Node3D).global_basis
+	return (hull.find_child("Hull", true, false) as Node3D).global_basis
 
 ## EIN Grundriß und EINE Dicke für jede Sorte und Kartenzahl (Zierteile ragen eine Spur vor).
 func test_every_card_pack_has_one_footprint_and_one_thickness() -> void:
-	var foot := Vector2(DataCellView.WIDTH, DataCellView.HEIGHT) * CardPackView.FOOT_ROOM
+	var foot := Vector2(CardPackView.RAW_WIDTH, CardPackView.RAW_HEIGHT) * CardPackView.FOOT_ROOM
 	for pack_sort: String in CARD_SORTS:
 		var box := _shell(_hull(pack_sort))
 		assert_almost_eq(box.x, foot.x, 0.02, "%s quer" % pack_sort)
@@ -82,9 +75,9 @@ func test_every_card_pack_has_one_footprint_and_one_thickness() -> void:
 
 func test_the_hull_is_a_touch_bigger_than_a_lying_card() -> void:
 	var box := _shell(_hull(CardPack.SORT_NUMBER))
-	assert_gt(box.x, DataCellView.WIDTH)
-	assert_gt(box.y, DataCellView.HEIGHT)
-	assert_lt(box.y, DataCellView.HEIGHT * ShopController.PLACE_ROOM, "paßt in den Stellplatz")
+	assert_gt(box.x, CardPackView.RAW_WIDTH)
+	assert_gt(box.y, CardPackView.RAW_HEIGHT)
+	assert_lt(box.y, CardPackView.RAW_HEIGHT * ShopController.PLACE_ROOM, "paßt in den Stellplatz")
 
 ## Je Sorte und Kartenzahl liegt ein Modell bereit.
 func test_every_sort_and_count_has_its_model() -> void:
@@ -92,45 +85,35 @@ func test_every_sort_and_count_has_its_model() -> void:
 		for count in [3, 4, 5]:
 			assert_not_null(CardPackView.pack_model(pack_sort, count), "%s %d" % [pack_sort, count])
 
-## Im Inneren liegt je Option eine echte Karte in der Sorte des Pakets, und keine ragt
-## durch Boden, Deckel oder Wand.
-func test_the_stair_lies_inside_the_pack() -> void:
-	var half := Vector2(DataCellView.WIDTH, DataCellView.HEIGHT) * CardPackView.FOOT_ROOM * 0.5
-	var bottom := -DataCellView.DEPTH * 0.5
-	for pack_sort: String in CARD_SORTS:
-		var rank := Pack.SHELF_ORDER.find(CardPackView.stair_shelf(pack_sort))
-		for _once in 1:
-			var hull := _hull(pack_sort)
-			var holders := _stair(hull)
-			assert_eq(holders.size(), CardPack.OPTIONS, "eine Karte je Option")
-			var last_z := -INF
-			for holder: Node3D in holders:
-				var card := _stair_card(holder)
-				assert_eq(card.sort, CardPackView.stair_shelf(pack_sort), pack_sort)
-				var thick := float(DataCellView.CARRIER_TOPS[rank]) * card.body_scale() \
-					* holder.basis.get_scale().z
-				assert_gt(holder.position.z, bottom, "%s über dem Boden" % pack_sort)
-				assert_lt(holder.position.z + thick, bottom + CardPackView.CASSETTE_THICKNESS,
-					"%s unter dem Deckel" % pack_sort)
-				assert_gt(holder.position.z, last_z, "jede liegt höher als die davor")
-				last_z = holder.position.z
-				var reach := Vector2(DataCellView.WIDTH, DataCellView.HEIGHT) * card.body_scale() * 0.5
-				assert_lt(reach.x, half.x, "%s quer" % pack_sort)
-				assert_lt(absf(holder.position.y) + reach.y, half.y, "%s längs" % pack_sort)
-
-## Die VORDERSTE Karte ist die des Pakets, mit ihrem Netz; die übrigen sind leer.
-func test_the_front_card_shows_the_pack_card() -> void:
+## Das SICHTFENSTER zeigt die Form der vordersten Karte als Druck, mittig, und jede Form
+## bis 4 × 4 paßt hinein; darunter drei Punkte für die drei Optionen.
+func test_the_window_prints_the_front_stamp() -> void:
 	for pack_sort: String in CARD_SORTS:
 		var card_pack := CardPack.make(pack_sort, CardPack.QUALITY_ROYAL)
 		var shown := card_pack.front_card()
 		var hull := _hull(pack_sort, card_pack.quality, shown)
-		var front := hull.front_cell()
-		assert_eq(front, _stair_card(_stair(hull).back()), "die oberste Karte")
-		assert_eq(front.card_face(), StampShapeView.face_of(shown), "%s: ihr Stempel" % pack_sort)
-		assert_eq(front.tier, shown.tier, "ihre Größe")
-		assert_eq(front.sort, Pack.shelf_of(shown), "ihre Sorte")
-		for holder in _stair(hull).slice(0, -1):
-			assert_false(_stair_card(holder).stamped(), "darunter leer")
+		assert_eq(hull.print_count(), StampBody.offsets_of(shown).size(), pack_sort)
+		assert_not_null(hull.find_child("Sichtfenster", true, false), pack_sort)
+		for k in CardPack.OPTIONS:
+			assert_not_null(hull.find_child("Option%d" % k, true, false), "Punkt %d" % k)
+
+func test_every_shape_fits_the_window() -> void:
+	for shape: String in BossStamp.SHAPES:
+		var cells: Array[Vector2i] = []
+		for at in BossStamp.SHAPES[shape]:
+			cells.append(Vector2i(at))
+		var spots := CardPackView.print_layout(cells)
+		assert_eq(spots.size(), cells.size(), shape)
+		var half := 0.5 - 0.5 / float(CardPackView.WINDOW_GRID) + 0.001
+		for spot in spots:
+			assert_lte(absf(spot.x), half, "%s quer" % shape)
+			assert_lte(absf(spot.y), half, "%s längs" % shape)
+
+func test_the_window_lies_on_the_hull() -> void:
+	var half := Vector2(CardPackView.RAW_WIDTH, CardPackView.RAW_HEIGHT) * 0.5
+	var reach := CardPackView.WINDOW_SIDE * 0.5 + CardPackView.WINDOW_FRAME
+	assert_lt(absf(CardPackView.WINDOW_CENTER.x) + reach, half.x)
+	assert_lt(absf(CardPackView.WINDOW_CENTER.y) + reach, half.y)
 
 ## Der Sortendruck trägt Hover und Flare; die GÜTE ist Folie bzw. Metall.
 func test_the_print_carries_sort_and_quality() -> void:
@@ -183,10 +166,10 @@ func test_every_pack_shows_its_quality_the_same_way() -> void:
 
 func test_the_sort_reads_as_colour() -> void:
 	assert_eq(_hull(CardPack.SORT_MATERIAL).tint,
-		PackDrawerView.COLORS[Engraving.CATEGORY_MATERIAL])
-	assert_eq(_hull(CardPack.SORT_SPECIAL).tint, PackDrawerView.COLORS[Pack.SHELF_SPECIAL])
-	assert_eq(_hull(CardPack.SORT_SOUL).tint, PackDrawerView.card_pack_tint(CardPack.SORT_SOUL))
-	assert_eq(PackDrawerView.card_pack_tint(CardPack.SORT_SOUL), PackDrawerView.SOUL_PACK_TINT)
+		StampStoreView.COLORS[Engraving.CATEGORY_MATERIAL])
+	assert_eq(_hull(CardPack.SORT_SPECIAL).tint, StampStoreView.COLORS[Pack.SHELF_SPECIAL])
+	assert_eq(_hull(CardPack.SORT_SOUL).tint, StampStoreView.card_pack_tint(CardPack.SORT_SOUL))
+	assert_eq(StampStoreView.card_pack_tint(CardPack.SORT_SOUL), StampStoreView.SOUL_PACK_TINT)
 
 ## Das SEELEN-Paket ist die Schale in seiner Farbe, mit einem glühenden Kern je Option.
 func test_the_soul_pack_is_the_tray_with_glowing_cores() -> void:
@@ -195,7 +178,7 @@ func test_the_soul_pack_is_the_tray_with_glowing_cores() -> void:
 	assert_not_null(hull.find_child("Case", true, false), "die Schale aus Blender")
 	var tray := (hull.find_child("Schale", true, false) as MeshInstance3D).material_override \
 		as StandardMaterial3D
-	assert_eq(tray.albedo_color, PackDrawerView.SOUL_PACK_TINT, "die Schale trägt die Seelenfarbe")
+	assert_eq(tray.albedo_color, StampStoreView.SOUL_PACK_TINT, "die Schale trägt die Seelenfarbe")
 	assert_eq(CardPackView.case_pips(), PackChoice.OPTIONS)
 	assert_eq(hull.soul_cores_shown(), PackChoice.OPTIONS, "ein Kern je Option")
 	assert_eq(_shown(hull, "Wuerfel"), 0, "keine Würfel mehr in den Mulden")
@@ -213,7 +196,7 @@ func _across(hull: CardPackView) -> float:
 
 func test_the_soul_tray_is_as_wide_as_any_case() -> void:
 	assert_almost_eq(_across(_hull(CardPack.SORT_SOUL)),
-		CardPackView.max_case_across() * PackDrawerView.CASSETTE_SCALE, 0.2)
+		CardPackView.max_case_across() * CardPackView.BODY_SCALE, 0.2)
 
 func _quality_hull(quality: int) -> CardPackView:
 	var hull := CardPackView.new()
@@ -289,15 +272,13 @@ func _share_face(a: AABB, b: AABB) -> bool:
 func test_footprint_and_height_of_the_case() -> void:
 	var hull := _hull(CardPack.SORT_SOUL)
 	assert_almost_eq(hull.thickness(), CardPackView.DICE_THICKNESS, 0.0001)
-	assert_lte(hull.rise_depth(), CardPackView.lying_height(PackDrawerView.CASSETTE_SCALE))
+	assert_lte(hull.rise_depth(), CardPackView.lying_height(CardPackView.BODY_SCALE))
 
 func test_it_rises_by_its_own_height() -> void:
 	var hull := _hull(CardPack.SORT_RUNE)
-	assert_almost_eq(hull.rise_depth(), hull.thickness() * PackDrawerView.CASSETTE_SCALE, 0.0001)
-	assert_lte(hull.rise_depth(), CardPackView.lying_height(PackDrawerView.CASSETTE_SCALE),
+	assert_almost_eq(hull.rise_depth(), hull.thickness() * CardPackView.BODY_SCALE, 0.0001)
+	assert_lte(hull.rise_depth(), CardPackView.lying_height(CardPackView.BODY_SCALE),
 		"die Schächte messen am dicksten Paket")
-	assert_gt(hull.rise_depth(), DataCellView.lying_over(PackDrawerView.CASSETTE_SCALE),
-		"ein Paket ist dicker als eine Karte")
 
 func test_the_hood_and_the_upper_band_hang_on_the_hinge() -> void:
 	var hull := _hull(CardPack.SORT_SOUL)
@@ -319,14 +300,14 @@ func test_the_hood_and_the_upper_band_hang_on_the_hinge() -> void:
 func test_burst_takes_the_hull_away() -> void:
 	var hull := _hull(CardPack.SORT_NUMBER)
 	hull.burst()
-	await wait_seconds(DataCellView.DEMATERIALIZE_TIME + 0.1)
+	await wait_seconds(CardPackView.DEMATERIALIZE_TIME + 0.1)
 	assert_false(hull.visible, "aufgebrochen ist die Hülle fort")
 
 ## Zwei Flächen verschiedener Teile in DERSELBEN Ebene, gleich gerichtet und überlappend,
 ## streiten im Tiefenpuffer - das Flimmern der Kassette im Lager.
 func _coplanar_fights(hull: CardPackView) -> Array[String]:
 	var boxes: Array[MeshInstance3D] = []
-	for child in hull.find_child("Hull0", true, false).get_children():
+	for child in hull.find_child("Hull", true, false).get_children():
 		if child is MeshInstance3D and (child as MeshInstance3D).mesh is BoxMesh:
 			boxes.append(child)
 	var fights: Array[String] = []
@@ -366,7 +347,7 @@ func _bag(grade: int) -> CardPackView:
 	var bag := CardPackView.new()
 	add_child_autofree(bag)
 	bag.setup_module_bag(grade)
-	bag.set_body_scale(PackDrawerView.CASSETTE_SCALE)
+	bag.set_body_scale(CardPackView.BODY_SCALE)
 	return bag
 
 func _case_shown(bag: CardPackView, prefix: String) -> int:
@@ -387,8 +368,8 @@ func _case_box(bag: CardPackView) -> AABB:
 	return box
 
 func test_the_case_shares_the_one_footprint_and_one_thickness() -> void:
-	var cassette := Vector2(DataCellView.WIDTH, DataCellView.HEIGHT) * CardPackView.FOOT_ROOM \
-		* PackDrawerView.CASSETTE_SCALE
+	var cassette := Vector2(CardPackView.RAW_WIDTH, CardPackView.RAW_HEIGHT) * CardPackView.FOOT_ROOM \
+		* CardPackView.BODY_SCALE
 	for _once in 1:
 		var bag := _bag(ModulePack.GRADE_COMMON)
 		var box := _case_box(bag)
@@ -397,7 +378,7 @@ func test_the_case_shares_the_one_footprint_and_one_thickness() -> void:
 		assert_almost_eq(float(foot[0]), cassette.x, 0.12, "dieselbe Breite wie jede Hülle")
 		assert_almost_eq(float(foot[1]), cassette.y, 0.12, "dieselbe Länge wie jede Hülle")
 		assert_eq(bag.thickness(), CardPackView.MODULE_CASE_THICKNESS, "für jede Größe gleich dick")
-		assert_lte(box.size.y, CardPackView.lying_height(PackDrawerView.CASSETTE_SCALE) + 0.05,
+		assert_lte(box.size.y, CardPackView.lying_height(CardPackView.BODY_SCALE) + 0.05,
 			"nie höher als die höchste Hülle")
 
 func test_the_case_shows_one_module_per_option_and_counts_them() -> void:

@@ -314,16 +314,34 @@ static func spawn_ware(kind: String, item: Variant, host: Node) -> Node3D:
 			host.add_child(bank)
 			return bank
 	if item is Pack:
-		var pack := item as Pack
-		var cell := DataCellView.new()
-		cell.name = "Karte"
-		host.add_child(cell)
-		cell.setup(Pack.shelf_of(pack), pack.tier, pack)
-		cell.rotation.y = -PI / 2.0
-		cell.badge_on_face = true
-		cell.set_count(maxi(pack.count, 1))
-		return cell
+		return dock_card(item as Pack, host, DRAWER_GRID)
 	return null
+
+## Das Raster einer Schublade: 4 × 3 Würfelkanten, der Stempel liegt angedockt in 1:1.
+const DRAWER_GRID := Vector2i(4, 3)
+## Die Stift-Platte eines Sonder-Stempels in seiner Paket-Wanne (6,5 × 4,6 Welt).
+const SPECIAL_GRID := Vector2i(3, 2)
+
+## Eine lose Karte als Ware: Stift-Raster mit dem angedockten Stempel darauf (Knoten "Karte").
+static func dock_card(pack: Pack, host: Node, grid_size: Vector2i) -> Node3D:
+	var root := Node3D.new()
+	root.name = "Karte"
+	host.add_child(root)
+	var grid := PinGridBody.new()
+	grid.name = "Stifte"
+	root.add_child(grid)
+	grid.setup(grid_size.x, grid_size.y, StampBody.default_cell())
+	var stamp := StampBody.new()
+	stamp.name = "Stempel"
+	stamp.setup(pack)
+	grid.dock(stamp, true)
+	return root
+
+## Der Stempel einer Karten-Ware (null = keine Karte).
+static func stamp_of(ware: Node) -> StampBody:
+	if ware == null or not is_instance_valid(ware):
+		return null
+	return ware.find_child("Stempel", true, false) as StampBody
 
 ## Die Powerbank: ein silberner Einschub wie die Batterien des Racks, flach liegend.
 static func _powerbank_body() -> Node3D:
@@ -347,14 +365,14 @@ static func ware_reach(kind: String) -> float:
 		GameRun.KIND_CHARM:
 			return CharmProjectorView.assembly_reach()
 		GameRun.KIND_SOUL_PACK:
-			return DataCellView.WIDTH * PackDrawerView.CASSETTE_SCALE * 0.5 * CardPackView.FOOT_ROOM
+			return CardPackView.RAW_WIDTH * CardPackView.BODY_SCALE * 0.5 * CardPackView.FOOT_ROOM
 		GameRun.KIND_PART:
 			return ComboPartBody.HULL.x * 0.5
 		GameRun.KIND_PROJECTOR:
 			return CharmReaderView.local_bounds().size.x * 0.5
 		GameRun.KIND_POWERBANK:
 			return 0.8
-	return DataCellView.WIDTH * PackDrawerView.CASSETTE_SCALE * 0.5
+	return float(DRAWER_GRID.y) * StampBody.default_cell() * 0.5
 
 ## Ob eine Ware höher ist, als das Gehäuse sie verbergen kann (dann zeigt sie sich nur ganz draußen).
 static func ware_too_tall(_kind: String) -> bool:
@@ -373,10 +391,10 @@ func _lay_ware(i: int) -> void:
 			body.position = Vector3(CharmProjectorView.origin_for(Vector3.ZERO).x, base, 0)
 		_:
 			body.position = Vector3(0, base, 0)
-	if body is DataCellView:
-		var cell := body as DataCellView
-		cell.set_body_scale(PackDrawerView.CASSETTE_SCALE)
-		cell.lie_on_glass(cell.global_position)
+	if body is CardPackView:
+		var hull := body as CardPackView
+		hull.set_body_scale(CardPackView.BODY_SCALE)
+		hull.lie_on_glass(hull.global_position)
 
 ## Der Anteil, ab dem die Ware sichtbar ist: nur was höher ist als das Gehäuse, zeigt sich erst ganz draußen.
 func ware_shown_share(kind: String) -> float:
@@ -744,7 +762,7 @@ func key_price(key: String) -> String:
 func _build_leiste(rect: Rect2, bays: Array[Rect2]) -> void:
 	var c := rect.get_center()
 	StationParts.box(_top, "Thekenleiste", Vector3(rect.size.y, LEISTE_HEIGHT, rect.size.x),
-		_at(c, LEISTE_HEIGHT * 0.5), MagazinTrayDress.lacquer())
+		_at(c, LEISTE_HEIGHT * 0.5), DrumView.lacquer())
 	StationParts.box(_top, "Leistenkante", Vector3(0.05, 0.04, rect.size.x - 0.06),
 		Vector3(-rect.end.y + 0.025, LEISTE_HEIGHT - 0.02, c.x), _mat["bevel"])
 	# Die Mäuler der Schubfächer in der Sockelfront, darüber eine Lichtlinie.
@@ -759,7 +777,7 @@ func _build_leiste(rect: Rect2, bays: Array[Rect2]) -> void:
 func _build_plinth(shelf: Rect2, band: Rect2, area: Rect2, bays: Array[Rect2]) -> void:
 	_shelf = shelf
 	_band = band
-	var lack: Material = MagazinTrayDress.lacquer()
+	var lack: Material = DrumView.lacquer()
 	# Stahlkante rund um die Deckfläche, an den Flanken eine grüne Lichtlinie.
 	var sc := shelf.get_center()
 	for side: float in [-1.0, 1.0]:
@@ -845,7 +863,7 @@ func _lay_band() -> void:
 	var band := Node3D.new()
 	band.name = "Sockelband"
 	add_child(band)
-	var lack: Material = MagazinTrayDress.lacquer()
+	var lack: Material = DrumView.lacquer()
 	var pieces := _cut(_shelf, _pads)
 	for piece in pieces:
 		if piece.size.x > 0.001 and piece.size.y > 0.001:

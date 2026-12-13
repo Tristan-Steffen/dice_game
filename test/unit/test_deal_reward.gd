@@ -1,6 +1,6 @@
 extends GutTest
 ## Seit der LEITERBAHN legt nur die Boss-Runde Deals aus: drei Boss-Konditionen mit je einer
-## Seele, bestanden zahlt sie die Seelen-Karte. Deal-Karten der Runden 1-5 gibt es nicht mehr.
+## Seele, bestanden zahlt sie die Seelen-Stempel. Deal-Karten der Runden 1-5 gibt es nicht mehr.
 
 var run: GameRun
 

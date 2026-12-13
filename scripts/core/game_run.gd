@@ -958,13 +958,20 @@ func press_allowed() -> bool:
 func extra_rune_slots() -> int:
 	return 1 if charm_ids().has(Charm.BELL_JAR) else 0
 
-# --- Die PRÄGUNG mit KARTEN-STEMPELN (2026-12-09) ------------------------------------
-# Ein PLAN ist ein Array je Scheibe: {uid, mode, die, face, cell, turns} (leere Scheiben
-# fehlen oder sind leer; "slice" darf die Scheibe ausdrücklich nennen); eine SEELEN-Karte
-# braucht nur {uid, mode: PRESS_PRECISE, die}. Alle Würfel gehören zu EINEM Block row;
-# die = Pool-Index.
+# --- Die PRÄGUNG mit KARTEN-STEMPELN (2026-12-09, Brett und Dock seit dem 2026-12-13) --
+# Ein PLAN ist ein Array von Einträgen {uid, seat, col, row, cell, turns, die}: seat BOARD =
+# genau aufs Brett (col = Würfel des Blocks, row = Seite), DOCK = entladen (oder ein
+# Katalysator), SOUL = eine Seelen-Karte auf den Würfel die (Pool-Index). Die Reihenfolge im
+# Array ist die Folge innerhalb einer Sitz-Art. Alter Plan ohne seat: mode PRESS_BLIND =
+# Dock, Seele = SOUL, Katalysator = Dock, sonst Brett; "slice" ordnet weiter.
 
-const PRESS_SLICES := 3
+const PRESS_SEAT_BOARD := "board"
+const PRESS_SEAT_DOCK := "dock"
+const PRESS_SEAT_SOUL := "soul"
+## So viele Karten faßt das Dock.
+const PRESS_DOCK_SLOTS := 3
+## Alte Leser zählen noch Scheiben.
+const PRESS_SLICES := PRESS_DOCK_SLOTS
 const PRESS_PRECISE := "precise"
 const PRESS_BLIND := "blind"
 
@@ -984,7 +991,7 @@ func discharge_shots(pack: Pack) -> int:
 	var extra := Circuit.OVERLOAD_CHARGES if circuit_active(Circuit.OVERLOAD) else 0
 	return blind_count(pack.charges + extra)
 
-## Die Energie, die dieser Plan beim Prägen kostet: je blinder Stempel-Karte eine.
+## Die Energie, die dieser Plan beim Prägen kostet: je Stempel-Karte im Dock eine.
 func discharge_cost(plan: Array) -> int:
 	var per_card := PRESS_DISCHARGE_ENERGY
 	if circuit_active(Circuit.OVERLOAD):
@@ -992,7 +999,8 @@ func discharge_cost(plan: Array) -> int:
 	var cost := 0
 	for entry in _press_entries(plan):
 		var pack: Pack = entry["pack"]
-		if pack != null and pack.needs_placement() and String(entry["mode"]) == PRESS_BLIND:
+		var stamp_card := pack != null and pack.needs_placement() and not pack.targets_die()
+		if stamp_card and String(entry["seat"]) == PRESS_SEAT_DOCK:
 			cost += per_card
 	return cost
 
@@ -1001,9 +1009,7 @@ func card_stamp_terms() -> Dictionary:
 	return {"extra_rune_slots": extra_rune_slots(),
 		"pointer_add": charm_ids().has(Charm.SOLDERING_IRON)}
 
-## Der Plan in Scheiben-Reihenfolge: [{slice, uid, pack, mode, die, col, row, cell, turns}].
-## Eine Stempel-Karte liegt aufs BRETT (col = Würfel des Blocks, row = Seite); die = der
-## Pool-Index nur bei Seelen-Karten.
+## Der Plan, normalisiert und geordnet: [{slice, uid, pack, seat, mode, die, col, row, cell, turns}].
 ## Ein Eintrag ohne Karte bleibt mit pack = null stehen, damit die Prüfung ihn nennt.
 func _press_entries(plan: Array) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
@@ -1013,12 +1019,37 @@ func _press_entries(plan: Array) -> Array[Dictionary]:
 			continue
 		var entry: Dictionary = raw
 		var uid := int(entry.get("uid", 0))
-		out.append({"slice": int(entry.get("slice", i)), "uid": uid, "pack": pack_by_uid(uid),
-			"mode": String(entry.get("mode", PRESS_PRECISE)), "die": int(entry.get("die", -1)),
+		var pack := pack_by_uid(uid)
+		var mode := String(entry.get("mode", ""))
+		var seat := String(entry.get("seat", _legacy_seat(pack, mode)))
+		if mode == "":
+			mode = PRESS_BLIND if seat == PRESS_SEAT_DOCK else PRESS_PRECISE
+		out.append({"slice": int(entry.get("slice", i)), "index": i, "uid": uid, "pack": pack, "seat": seat,
+			"mode": mode, "die": int(entry.get("die", -1)),
 			"col": int(entry.get("col", -1)), "row": int(entry.get("row", -1)),
-			"cell": int(entry.get("cell", 0)),
-			"turns": int(entry.get("turns", 0))})
-	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["slice"]) < int(b["slice"]))
+			"cell": int(entry.get("cell", 0)), "turns": int(entry.get("turns", 0))})
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if int(a["slice"]) != int(b["slice"]):
+			return int(a["slice"]) < int(b["slice"])
+		return int(a["index"]) < int(b["index"]))
+	return out
+
+## Der Sitz eines alten Eintrags ohne seat.
+static func _legacy_seat(pack: Pack, mode: String) -> String:
+	if mode == PRESS_BLIND:
+		return PRESS_SEAT_DOCK
+	if pack != null and pack.targets_die():
+		return PRESS_SEAT_SOUL
+	if pack != null and pack.is_catalyst():
+		return PRESS_SEAT_DOCK
+	return PRESS_SEAT_BOARD
+
+## Die Einträge eines Sitzes, in Reihenfolge.
+static func _seated(entries: Array[Dictionary], seat: String) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for entry in entries:
+		if String(entry["seat"]) == seat:
+			out.append(entry)
 	return out
 
 ## Pool-Indizes des Blocks row.
@@ -1029,9 +1060,8 @@ func _block_indices(row: int) -> Array[int]:
 			out.append(i)
 	return out
 
-## Der Fehler EINES Eintrags ("" = er taugt), ohne Runden-Prüfung. previous = der
-## Eintrag davor (oder {}), für die Blaupause.
-func _press_entry_error(entry: Dictionary, previous: Dictionary, block: Array[int]) -> String:
+## Der Fehler EINES Eintrags ("" = er taugt), ohne Runden- und Überlappungs-Prüfung.
+func _press_entry_error(entry: Dictionary, block: Array[int]) -> String:
 	var pack: Pack = entry["pack"]
 	if pack == null:
 		return "unknown_card"
@@ -1040,36 +1070,40 @@ func _press_entry_error(entry: Dictionary, previous: Dictionary, block: Array[in
 	var mode := String(entry["mode"])
 	if mode != PRESS_PRECISE and mode != PRESS_BLIND:
 		return "mode"
-	if pack.is_catalyst():
-		return ""
+	var seat := String(entry["seat"])
 	if pack.targets_die():
-		if mode != PRESS_PRECISE:
+		if seat == PRESS_SEAT_DOCK:
 			return PRESS_SOUL_PRECISE_ONLY
+		if seat != PRESS_SEAT_SOUL:
+			return "seat"
 		if not block.has(int(entry["die"])):
 			return PRESS_SOUL_NEEDS_DIE
 		return ""
-	if mode == PRESS_BLIND and not pack.blind_allowed():
-		return "blind_forbidden"
-	if pack.operator_id == StampNet.OP_BLUEPRINT:
-		# Eine Seele wiederholt sie nie: ein Unikat stünde sonst zweimal im Vorrat.
-		var before: Pack = previous.get("pack")
-		if before == null or before.is_catalyst() or before.targets_die():
-			return "blueprint_nothing"
-		return ""
+	if pack.is_catalyst():
+		return "" if seat == PRESS_SEAT_DOCK else "seat"
+	if seat == PRESS_SEAT_DOCK:
+		if not pack.blind_allowed():
+			return "blind_forbidden"
+		return "" if pack.stamp != null else "no_stamp"
+	if seat != PRESS_SEAT_BOARD:
+		return "seat"
 	if pack.stamp == null:
 		return "no_stamp"
-	if mode == PRESS_BLIND:
-		return ""
 	if int(entry["col"]) < 0 or int(entry["row"]) < 0:
 		return "die"
-	var fields := pack.stamp.board_cells(int(entry["col"]), int(entry["row"]),
-		int(entry["cell"]), int(entry["turns"]))
-	if fields.is_empty():
+	if _board_fields(pack.stamp, entry, block).is_empty():
 		return "placement"
+	return ""
+
+## Die Brettfelder eines Eintrags; leer = ungültig oder über den Block hinaus.
+static func _board_fields(stamp: BossStamp, entry: Dictionary, block: Array[int]) -> Array[Vector2i]:
+	var fields := stamp.board_cells(int(entry["col"]), int(entry["row"]),
+		int(entry["cell"]), int(entry["turns"]))
 	for field in fields:
 		if field.x >= block.size():
-			return "placement"
-	return ""
+			fields.clear()
+			break
+	return fields
 
 ## Ist dieser Plan jetzt prägbar? "" = ja, sonst ein Grund-Schlüssel.
 func press_plan_error(plan: Array, row: int) -> String:
@@ -1079,23 +1113,18 @@ func press_plan_error(plan: Array, row: int) -> String:
 	var entries := _press_entries(plan)
 	if entries.is_empty():
 		return "empty"
-	if entries.size() > PRESS_SLICES:
+	if _seated(entries, PRESS_SEAT_DOCK).size() > PRESS_DOCK_SLOTS:
 		return "too_many"
 	var uids: Array[int] = []
-	var slices: Array[int] = []
+	var taken: Array[Vector2i] = []
+	var souls: Array[int] = []
 	var grounded := false
 	var stamps := false
-	var group := ""
-	var previous := {}
 	for entry in entries:
-		var slice := int(entry["slice"])
-		if slice < 0 or slice >= PRESS_SLICES or slices.has(slice):
-			return "slice"
-		slices.append(slice)
 		if uids.has(int(entry["uid"])):
 			return "duplicate"
 		uids.append(int(entry["uid"]))
-		var err := _press_entry_error(entry, previous, block)
+		var err := _press_entry_error(entry, block)
 		if err != "":
 			return err
 		var pack: Pack = entry["pack"]
@@ -1103,12 +1132,16 @@ func press_plan_error(plan: Array, row: int) -> String:
 			grounded = true
 		elif not pack.is_catalyst():
 			stamps = true
-			# GRUPPE: alle Karten genau oder alle blind (die Blaupause folgt ihrer Vorgängerin).
-			if pack.needs_placement():
-				if group != "" and group != String(entry["mode"]):
-					return "mixed"
-				group = String(entry["mode"])
-		previous = entry
+		match String(entry["seat"]):
+			PRESS_SEAT_BOARD:
+				var fields := _board_fields(pack.stamp, entry, block)
+				if BossStamp.cells_overlap(fields, taken):
+					return "overlap"
+				taken.append_array(fields)
+			PRESS_SEAT_SOUL:
+				if souls.has(int(entry["die"])):
+					return "soul_twice"
+				souls.append(int(entry["die"]))
 	if not stamps:
 		return "empty"
 	if press_banned():
@@ -1119,9 +1152,36 @@ func press_plan_error(plan: Array, row: int) -> String:
 		return "energy"
 	return ""
 
-## VORSCHAU: Kopien der Block-Würfel nach allen GENAUEN Scheiben in Reihenfolge; blinde
-## Scheiben (und Blaupausen hinter ihnen) fallen aus, ungültige Einträge ebenso.
-## {dice, steps}; steps wie bei press_cards.
+## Brettfeld -> uid für jeden gültigen Brett-Eintrag des Plans (bei Überlappung gewinnt der erste).
+func press_board_fields(plan: Array, row: int) -> Dictionary:
+	var block := _block_indices(row)
+	var out := {}
+	for entry in _seated(_press_entries(plan), PRESS_SEAT_BOARD):
+		if _press_entry_error(entry, block) != "":
+			continue
+		for field in _board_fields((entry["pack"] as Pack).stamp, entry, block):
+			if not out.has(field):
+				out[field] = int(entry["uid"])
+	return out
+
+## Paßt die Karte uid in dieser Lage aufs Brett, ohne einen ANDEREN Brett-Eintrag zu überlappen?
+func press_fits(plan: Array, row: int, uid: int, col: int, row_at: int, cell: int, turns: int) -> bool:
+	var pack := pack_by_uid(uid)
+	if pack == null or pack.stamp == null:
+		return false
+	var block := _block_indices(row)
+	var fields := _board_fields(pack.stamp,
+		{"col": col, "row": row_at, "cell": cell, "turns": turns}, block)
+	if fields.is_empty():
+		return false
+	var others := press_board_fields(plan, row)
+	for field in fields:
+		if others.has(field) and int(others[field]) != uid:
+			return false
+	return true
+
+## VORSCHAU: Kopien der Block-Würfel nach allen Brett-Einträgen in Reihenfolge, dann den
+## Seelen; das Dock fällt aus, ungültige Einträge ebenso. {dice, steps}; steps wie bei press_cards.
 func press_preview(plan: Array, row: int) -> Dictionary:
 	var block := _block_indices(row)
 	var dice: Array[DieDefinition] = []
@@ -1129,37 +1189,15 @@ func press_preview(plan: Array, row: int) -> Dictionary:
 		dice.append(owned_pool[i].instantiate())
 	var steps: Array[Dictionary] = []
 	var terms := card_stamp_terms()
-	var previous := {}
-	var repeat := {}
-	for entry in _press_entries(plan):
-		if _press_entry_error(entry, previous, block) != "":
-			previous = entry
-			repeat = {}
-			continue
-		previous = entry
-		var pack: Pack = entry["pack"]
-		if pack.is_catalyst():
-			repeat = {}
-			continue
-		if pack.targets_die():
+	var entries := _press_entries(plan)
+	for entry in _seated(entries, PRESS_SEAT_BOARD):
+		if _press_entry_error(entry, block) == "":
+			steps.append(_stamp_step(dice, block, (entry["pack"] as Pack).stamp, entry,
+				PRESS_PRECISE, terms))
+	for entry in _seated(entries, PRESS_SEAT_SOUL):
+		if _press_entry_error(entry, block) == "":
 			var at := block.find(int(entry["die"]))
-			steps.append(_soul_step(dice[at], pack, entry, false))
-			repeat = {}
-			continue
-		var shot := entry
-		if pack.operator_id == StampNet.OP_BLUEPRINT:
-			if repeat.is_empty():
-				continue
-			shot = repeat.duplicate()
-			shot["slice"] = entry["slice"]
-			shot["uid"] = entry["uid"]
-		elif String(entry["mode"]) == PRESS_BLIND:
-			repeat = {}
-			continue
-		else:
-			repeat = entry
-		var stamp: BossStamp = (repeat["pack"] as Pack).stamp
-		steps.append(_stamp_step(dice, block, stamp, shot, PRESS_PRECISE, terms))
+			steps.append(_soul_step(dice[at], entry["pack"], entry, false))
 	return {"dice": dice, "steps": steps}
 
 ## Eine Stempelung aufs Brett samt Bericht für die Zeremonie; dice = die Würfel des Blocks
@@ -1220,13 +1258,11 @@ static func _rand_index(rng: RandomNumberGenerator, count: int) -> int:
 		return 0
 	return rng.randi_range(0, count - 1) if rng != null else randi_range(0, count - 1)
 
-## DIE PRÄGUNG: bucht den ganzen Plan atomar in Scheiben-Reihenfolge, jede Stempelung
-## auf den Stand der vorigen. Genau kostet eine Ladung, blind alle (Ladungen²
-## Stempelungen); die Blaupause wiederholt die Scheibe vor ihr, die Erdungsklemme läßt
-## die Prägung der Runde stehen. Eine Seelen-Karte gibt ihrem Würfel die Seele (Schritt
-## {die, essence, replaced}) und brennt IMMER aus. Ungültig = {} und nichts gebucht.
-## Die Karten prägen als GRUPPE (alle genau oder alle blind), blind kostet je Karte
-## PRESS_DISCHARGE_ENERGY. {steps, free, burned: uids, kept: uids (Zwinge), energy}.
+## DIE PRÄGUNG: bucht den ganzen Plan atomar - erst das Brett in Reihenfolge (jede Stempelung
+## auf den Stand der vorigen, je eine Ladung), dann die Seelen (sie brennen IMMER aus), dann
+## das Dock (alle Ladungen als discharge_shots zufällige Stempelungen, je Stempel-Karte
+## PRESS_DISCHARGE_ENERGY). Die Erdungsklemme im Dock läßt die Prägung der Runde stehen.
+## Ungültig = {} und nichts gebucht. {steps, free, burned: uids, kept: uids (Zwinge), energy, ash}.
 func press_cards(plan: Array, row: int, rng: RandomNumberGenerator = null) -> Dictionary:
 	if press_plan_error(plan, row) != "":
 		return {}
@@ -1239,44 +1275,25 @@ func press_cards(plan: Array, row: int, rng: RandomNumberGenerator = null) -> Di
 	var steps: Array[Dictionary] = []
 	var used := {}
 	var grounded := false
-	var repeat := {}
-	for entry in _press_entries(plan):
+	var entries := _press_entries(plan)
+	for entry in _seated(entries, PRESS_SEAT_BOARD):
 		var pack: Pack = entry["pack"]
-		var mode := String(entry["mode"])
+		steps.append(_stamp_step(block_dice, block, pack.stamp, entry, PRESS_PRECISE, terms))
+		used[pack] = 1
+	for entry in _seated(entries, PRESS_SEAT_SOUL):
+		var pack: Pack = entry["pack"]
+		steps.append(_soul_step(owned_pool[int(entry["die"])], pack, entry, true))
+		used[pack] = 1
+	for entry in _seated(entries, PRESS_SEAT_DOCK):
+		var pack: Pack = entry["pack"]
 		if pack.is_catalyst():
 			grounded = grounded or pack.catalyst_id == Pack.CATALYST_GROUND
 			used[pack] = 1
-			repeat = {}
 			continue
-		if pack.targets_die():
-			steps.append(_soul_step(owned_pool[int(entry["die"])], pack, entry, true))
-			used[pack] = 1
-			repeat = {}
-			continue
-		var source := pack
-		var shots: Array[Dictionary] = []
-		if pack.operator_id == StampNet.OP_BLUEPRINT:
-			source = repeat["pack"]
-			mode = String(repeat["mode"])
-			if mode == PRESS_BLIND:
-				shots.append(_blind_shot(source.stamp, block, entry, rng))
-			else:
-				var again: Dictionary = repeat.duplicate()
-				again["slice"] = entry["slice"]
-				again["uid"] = entry["uid"]
-				shots.append(again)
-			used[pack] = 1
-		elif mode == PRESS_BLIND:
-			for k in discharge_shots(pack):
-				shots.append(_blind_shot(pack.stamp, block, entry, rng))
-			used[pack] = pack.charges
-			repeat = entry
-		else:
-			shots.append(entry)
-			used[pack] = 1
-			repeat = entry
-		for shot in shots:
-			steps.append(_stamp_step(block_dice, block, source.stamp, shot, mode, terms))
+		for k in discharge_shots(pack):
+			steps.append(_stamp_step(block_dice, block, pack.stamp,
+				_blind_shot(pack.stamp, block, entry, rng), PRESS_BLIND, terms))
+		used[pack] = pack.charges
 	var burned: Array[int] = []
 	var kept: Array[int] = []
 	var survive := CharmEffects.pack_survive_chance(charm_ids())

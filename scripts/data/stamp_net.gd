@@ -18,12 +18,11 @@ const KIND_POINTER := "pointer"    # {"to": Nachbarseite}
 
 const OP_DOUBLER := "doubler"
 const OP_MIRROR := "mirror"
-## Seit dem 2026-12-06 (Spieler-Entscheid): Raster, Blaupause, Prisma.
+## Seit dem 2026-12-06 (Spieler-Entscheid): Raster, Prisma; die Blaupause ist am 2026-12-13 gestorben.
 const OP_RASTER := "raster"
-const OP_BLUEPRINT := "blueprint"
 const OP_PRISM := "prism"
 
-const OPERATOR_IDS := [OP_DOUBLER, OP_MIRROR, OP_RASTER, OP_BLUEPRINT, OP_PRISM]
+const OPERATOR_IDS := [OP_DOUBLER, OP_MIRROR, OP_RASTER, OP_PRISM]
 
 ## Die Ziel-Endziffer eines Rasters steht in der Zelle ("value"), gewürfelt 1-6.
 const RASTER_DIGITS := [1, 6]
@@ -35,8 +34,6 @@ const OPERATORS := {
 		"effect": "Kopiert die Summe dieser Seite auf die Gegenseite"},
 	OP_RASTER: {"name": "Raster", "glyph": "≈", "price": 12,
 		"effect": "Rundet jede Seite auf die nächste Zahl mit der Endziffer %d"},
-	OP_BLUEPRINT: {"name": "Blaupause", "glyph": "❐", "price": 13,
-		"effect": "Wiederholt die Karte vor ihr in der Serie"},
 	OP_PRISM: {"name": "Prisma", "glyph": "❖", "price": 15,
 		"effect": "Breitet das Material dieser Seite auf alle vier Nachbarseiten aus"},
 }

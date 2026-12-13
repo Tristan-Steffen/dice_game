@@ -171,7 +171,7 @@ func test_a_passed_boss_round_pays_a_soul_card() -> void:
 	var result := engine.finish_round()
 	assert_true(result["won"])
 	var card: Pack = result["soul_card"]
-	assert_not_null(card, "die Boss-Runde zahlt eine Seelen-Karte")
+	assert_not_null(card, "die Boss-Runde zahlt eine Seelen-Stempel")
 	assert_true(card.targets_die())
 	assert_true(run.owned_packs.has(card))
 

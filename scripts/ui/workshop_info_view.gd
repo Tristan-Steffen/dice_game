@@ -27,7 +27,7 @@ const ACTION_COLOR := Color(0.55, 0.58, 0.7)
 ## Die RUHE sagt den NÄCHSTEN SCHRITT.
 const IDLE_TITLE := "Nächster Schritt"
 const STEP_DIE_FIRST := "Würfel im Vorrat antippen"
-const STEP_CARD := "Karte aus dem Magazin auf die Walze legen"
+const STEP_CARD := "Stempel aus dem Lager wählen"
 const STEP_DIE := "Würfel wählen"
 const STEP_READY := "Prägen bereit"
 const STEP_SPENT := "Geprägt — die nächste Prägung gibt es in der nächsten Runde"
@@ -375,7 +375,7 @@ static func pack_info(pack: Pack, action := "") -> Dictionary:
 	var tier := Pack.tier_label(pack.tier)
 	return {"title": pack.display_name,
 		"sub": tier if sort == pack.display_name else "%s%s%s" % [tier, JOIN, sort],
-		"sub_tint": PackDrawerView.pack_tint(pack),
+		"sub_tint": StampStoreView.pack_tint(pack),
 		"body": Pack.info_body(pack), "action": action}
 
 ## Eine NETZ-ZELLE: sie gehört jemandem, und der steht im Titel.

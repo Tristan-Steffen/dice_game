@@ -62,8 +62,10 @@ const PRICES := {
 	SORT_SOUL: [27, 46, 76],
 }
 
-## Kartengrößen (Standard/Groß/Kolossal) je GÜTE.
-const QUALITY_TIER_WEIGHTS := [[0.70, 0.25, 0.05], [0.45, 0.40, 0.15], [0.20, 0.45, 0.35]]
+## Kartengrößen (Standard/Groß/Kolossal) je GÜTE; Kolossal (4 × 4) nur aus Royal.
+const QUALITY_TIER_WEIGHTS := [[0.75, 0.25, 0.0], [0.45, 0.55, 0.0], [0.20, 0.45, 0.35]]
+## Wie groß die Stempel der Güte werden.
+const QUALITY_SIZE_LINES := ["Stempel bis 3 Zellen.", "Stempel bis 3 × 3.", "Stempel bis 4 × 4."]
 ## Garantie unter den Optionen je Güte: so groß ist mindestens eine Karte (-1 = keine).
 const QUALITY_GUARANTEE := [-1, Pack.TIER_GROSS, Pack.TIER_KOLOSSAL]
 ## Auslage-Gewichte: Zahlen/Material/Runen wie Pack.SHELF_WEIGHTS (×3), Sonder selten.
@@ -149,30 +151,33 @@ static func info_body(card_pack: CardPack) -> String:
 			line += " Mindestens eine Große."
 		Pack.TIER_KOLOSSAL:
 			line += " Mindestens eine Kolossale."
-	return "%s\n%s" % [_content_line(card_pack.sort) + " Die sichtbare Karte ist dabei.", line]
+	var content := _content_line(card_pack.sort) + " Der sichtbare Stempel ist dabei."
+	if SORT_TYPES.has(card_pack.sort):
+		content += " " + String(QUALITY_SIZE_LINES[_quality(card_pack.quality)])
+	return "%s\n%s" % [content, line]
 
 ## Die Auskunft der Wahl jedes Karten-Pakets.
-const CHOICE_LINE := "3 Karten. Wähle 1."
+const CHOICE_LINE := "3 Stempel. Wähle 1."
 
 static func _soul_line(card_pack: CardPack) -> String:
 	if card_pack.secret:
-		return "Seelen-Karten ab selten, auch Schwarzmarkt-Seelen."
+		return "Seelen-Stempel ab selten, auch Schwarzmarkt-Seelen."
 	match _quality(card_pack.quality):
 		QUALITY_FINE:
-			return "Seelen-Karten, oft eine Stufe seltener."
+			return "Seelen-Stempel, oft eine Stufe seltener."
 		QUALITY_ROYAL:
-			return "Seelen-Karten, mindestens eine epische."
-	return "Seelen-Karten."
+			return "Seelen-Stempel, mindestens eine epische Seele."
+	return "Seelen-Stempel."
 
 static func _content_line(pack_sort: String) -> String:
 	match pack_sort:
 		SORT_MATERIAL:
-			return "Nur Material-Karten."
+			return "Nur Material-Stempel."
 		SORT_RUNE:
-			return "Nur Runen-Karten."
+			return "Nur Runen-Stempel."
 		SORT_SPECIAL:
-			return "Nur Sonder-Karten."
-	return "Zahlen-Karten, manchmal ein Multiplikator."
+			return "Nur Sonder-Stempel."
+	return "Zahlen-Stempel, manchmal ein Multiplikator."
 
 # --- Die Auslage ------------------------------------------------------------------
 

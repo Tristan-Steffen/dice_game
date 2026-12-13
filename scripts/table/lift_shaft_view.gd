@@ -53,7 +53,7 @@ const PUSH_TIME := 0.35
 const LIFT_TIME := 0.45
 ## Der Dip ist ein festes Körpermaß, kein Anteil der Fahrt: eine kurze Bahn setzte
 ## sonst unsichtbar ein, und der Tisch blickt fast senkrecht darauf.
-const DIP := DataCellView.HEIGHT * 0.075
+const DIP := CardPackView.RAW_HEIGHT * 0.075
 const DIP_TIME := 0.08
 
 ## Wie weit die Wände unter die Schnittkante rücken - so sieht man ihre Oberkante
@@ -107,7 +107,7 @@ const DIE_SILHOUETTE := 1.25
 ## Was die höchste liegende Ware über der Fläche einnimmt: Würfel samt Silhouette oder Data-Card.
 static func content_depth() -> float:
 	var die_top := DieBuilder.HALF_EXTENT * DiceTrayView.DIE_SCALE * (1.0 + DIE_SILHOUETTE)
-	return FLOOR_CLEAR + maxf(die_top, DataCellView.lying_over(PackDrawerView.CASSETTE_SCALE))
+	return FLOOR_CLEAR + maxf(die_top, CardPackView.lying_height(CardPackView.BODY_SCALE))
 
 ## Die EINE Schachttiefe: das höchste Stück plus Kopffreiheit.
 static func standard_depth() -> float:

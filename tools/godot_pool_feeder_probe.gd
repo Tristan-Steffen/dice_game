@@ -96,7 +96,7 @@ func _measure() -> void:
 				var seg := Rect2(path[i], Vector2.ZERO).expand(path[i + 1]).grow(8.0)
 				if seg.intersects(band):
 					print("MASS ader %s %s -> %s (drawn %s)" % [strip.name, path[i], path[i + 1], strip.drawn])
-	var graben: Rect2 = screen.workshop_window.drum_pit_rect()
+	var graben: Rect2 = screen.workshop_window.shelf_pit_rect()
 	print("MASS graben %s, Abstand unter dem Loch %.2f Welt" % [graben, (graben.position.y - hole.end.y) / ppw])
 	var shaft: LiftShaftView = game.get("pool_shaft")
 	if shaft != null:

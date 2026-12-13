@@ -298,7 +298,7 @@ func test_stake_value_per_stake_kind():
 	var two := _bet("collateral")
 	two.stake_pack_type = Pack.TYPE_MATERIAL
 	two.stake_pack_tier = Pack.TIER_GROSS
-	assert_eq(two.stake_value(), 26, "zwei Große Material-Karten zum Ladenpreis")
+	assert_eq(two.stake_value(), 26, "zwei Große Material-Stempel zum Ladenpreis")
 
 func test_payout_value_is_stake_times_odds_and_ware_bonus():
 	var easy := _with("two_pair", SideBet.Payout.MONEY)
@@ -336,23 +336,24 @@ func test_ware_roll_respects_minimum_values():
 	assert_false(kinds.has(SideBet.Payout.PACK), "Sonderposten erst ab $18")
 	assert_true(kinds.has(SideBet.Payout.MONEY) and kinds.has(SideBet.Payout.PACKS))
 
-## Größte Größe, die der Wert trägt; immer genau EINE Karte (Spieler-Entscheid 2026-12-01).
+## Immer genau EIN Stempel (Spieler-Entscheid 2026-12-01), und KLEIN: größere passen nicht
+## ins Lesegerät des Tresens (2026-12-13).
 func test_card_amount_rule():
 	var bet := _with("full_house", SideBet.Payout.PACKS, Pack.TYPE_MATERIAL)  # Ware $19
-	assert_eq(bet.reward_tier(), Pack.TIER_GROSS)
+	assert_eq(bet.reward_tier(), Pack.TIER_NORMAL)
 	assert_eq(bet.reward_count(), 1)
-	assert_eq(bet.reward_label(), "1 Große Material-Karte")
+	assert_eq(bet.reward_label(), "1 Material-Stempel")
 	var runes := _with("two_pair", SideBet.Payout.PACKS, Pack.TYPE_DICE_MOD)  # Ware $10
-	assert_eq(runes.reward_label(), "1 Runen-Karte")
+	assert_eq(runes.reward_label(), "1 Runen-Stempel")
 	var ship := _with("shipment", SideBet.Payout.PACKS)  # Ware $38
-	assert_eq(ship.reward_label(), "1 Kolossale Zahlen-Karte")
+	assert_eq(ship.reward_label(), "1 Zahlen-Stempel", "klein, was der Wert auch trägt")
 	var whale := _with("whale", SideBet.Payout.PACKS)  # Ware $94
 	assert_eq(whale.reward_count(), 1, "nie mehr als eine Karte")
 	var cards := ship.reward_cards()
 	assert_eq(cards.size(), 1)
 	for card in cards:
 		assert_eq(card.type, Pack.TYPE_NUMBER)
-		assert_eq(card.tier, Pack.TIER_KOLOSSAL)
+		assert_eq(card.tier, Pack.TIER_NORMAL)
 
 ## Die Karten stehen fest: dieselben bei jeder Frage, der Faktor legt nach.
 func test_reward_cards_are_rolled_once():
@@ -363,10 +364,10 @@ func test_reward_cards_are_rolled_once():
 func test_payout_factor_lifts_every_ware():
 	assert_eq(_with("jackpot", SideBet.Payout.MONEY).reward_label(2.0), "$30")
 	var cards := _with("full_house", SideBet.Payout.PACKS)
-	assert_eq(cards.reward_label(), "1 Kolossale Zahlen-Karte")
-	assert_eq(cards.reward_label(2.0), "1 Kolossale Zahlen-Karte", "mehr Wert, trotzdem eine Karte")
+	assert_eq(cards.reward_label(), "1 Zahlen-Stempel")
+	assert_eq(cards.reward_label(2.0), "1 Zahlen-Stempel", "mehr Wert, trotzdem ein Stempel")
 	var mats := _with("full_house", SideBet.Payout.PACKS, Pack.TYPE_MATERIAL)
-	assert_eq(mats.reward_label(2.0), "1 Kolossale Material-Karte", "eine größere Karte")
+	assert_eq(mats.reward_label(2.0), "1 Material-Stempel", "höchstens klein")
 	assert_eq(_with("feedback_loop", SideBet.Payout.ENERGY).reward_label(), "15 ⚡")
 	assert_eq(_with("feedback_loop", SideBet.Payout.ENERGY).reward_label(2.0), "31 ⚡")
 	assert_eq(_bet("circuit_contract").reward_label(2.0), "1 Pointer")
@@ -385,7 +386,7 @@ func test_catalyst_and_operator_labels():
 	assert_eq(op.reward_label(), "1 Spiegel")
 	assert_true(op.pays_cards() and cat.pays_cards())
 
-## Die Seele einer Wett-Seelen-Karte hängt am Wert.
+## Die Seele einer Wett-Seelen-Stempel hängt am Wert.
 func test_soul_card_rarity_follows_the_value():
 	assert_eq(DiceOffer.bet_soul_rarity(11), -1)
 	assert_eq(DiceOffer.bet_soul_rarity(12), Essence.Rarity.RARE)
@@ -438,11 +439,11 @@ func test_pack_stake_label_names_type_and_size():
 	assert_eq(bet.stake_kind, SideBet.Stake.PACKS)
 	bet.stake_pack_type = Pack.TYPE_MATERIAL
 	bet.stake_pack_tier = Pack.TIER_NORMAL
-	assert_eq(bet.stake_label(), "1 Material-Karte")
+	assert_eq(bet.stake_label(), "1 Material-Stempel")
 	var two := _bet("collateral")  # 2 Pakete
 	two.stake_pack_type = Pack.TYPE_MATERIAL
 	two.stake_pack_tier = Pack.TIER_GROSS
-	assert_eq(two.stake_label(), "2 Große Material-Karten")
+	assert_eq(two.stake_label(), "2 Große Material-Stempel")
 	assert_eq(two.stake_label(),
 		Pack.amount_phrase(Pack.TYPE_MATERIAL, Pack.TIER_GROSS, 2),
 		"und zwar aus der EINEN Quelle")

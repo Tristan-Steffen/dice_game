@@ -2,7 +2,7 @@ extends GutTest
 ## Das Zell-Vokabular der Stempel: Operator-Katalog und Zell-Auskunft.
 
 func test_every_operator_is_named_and_priced() -> void:
-	assert_eq(StampNet.OPERATOR_IDS.size(), 5, "fünf Operatoren, der Sammler ist tot")
+	assert_eq(StampNet.OPERATOR_IDS.size(), 4, "vier Operatoren, Sammler und Blaupause sind tot")
 	for op_id: String in StampNet.OPERATOR_IDS:
 		assert_true(StampNet.is_operator_id(op_id))
 		assert_ne(StampNet.operator_name(op_id), "", op_id)

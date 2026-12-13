@@ -1,6 +1,6 @@
 extends GutTest
 ## Die KARTEN-PAKETE des Ladens: drei Optionen, eine Wahl, Güte, Garantien, Preise -
-## und das SEELEN-Paket (drei Seelen-Karten, die Güte hebt die Seltenheit).
+## und das SEELEN-Paket (drei Seelen-Stempel, die Güte hebt die Seltenheit).
 
 ## Die Regal-Sorten (das Seelen-Paket würfelt DiceOffer).
 func _card_sorts() -> Array:
@@ -59,7 +59,7 @@ func test_special_packs_hold_only_special_cards() -> void:
 	assert_eq(CardPack.make(CardPack.SORT_SPECIAL, CardPack.QUALITY_ROYAL).quality,
 		CardPack.QUALITY_STANDARD, "das Sonder-Paket gibt es nur in Standard")
 	assert_eq(CardPack.make(CardPack.SORT_SPECIAL).guaranteed_tier(), -1,
-		"Sonder-Karten kennen keine Größe, also keine Garantie")
+		"Sonder-Stempel kennen keine Größe, also keine Garantie")
 
 func test_regular_sorts_hold_only_their_own_cards() -> void:
 	var expected := {CardPack.SORT_NUMBER: Pack.TYPE_NUMBER,
@@ -129,6 +129,8 @@ func test_names_and_info_never_tell_the_contents() -> void:
 	var info := CardPack.info_body(CardPack.make(CardPack.SORT_NUMBER, CardPack.QUALITY_ROYAL))
 	assert_string_contains(info, CardPack.CHOICE_LINE)
 	assert_string_contains(info, "Kolossale")
+	assert_string_contains(info, "4 × 4")
+	assert_string_contains(CardPack.info_body(CardPack.make(CardPack.SORT_RUNE, CardPack.QUALITY_FINE)), "3 × 3")
 	assert_false(info.contains("Glück"), "kein Glück mehr")
 
 func test_bargain_hunter_works_on_packs() -> void:
@@ -224,3 +226,21 @@ func test_the_soul_market_lifts_the_shop_souls() -> void:
 		for card in DiceOffer.roll_soul_cards(card_pack, [], 1, _rng(seed_value)):
 			lifted += card.essence_rarity()
 	assert_gt(lifted, plain)
+
+## Kolossal (4 × 4) kommt NUR aus einem Royal-Paket; alle losen Quellen enden bei Groß.
+func test_only_royal_mints_kolossal() -> void:
+	for pack_quality in [CardPack.QUALITY_STANDARD, CardPack.QUALITY_FINE]:
+		for seed_value in 150:
+			for pack_sort: String in [CardPack.SORT_NUMBER, CardPack.SORT_MATERIAL, CardPack.SORT_RUNE]:
+				var cards := CardPack.roll_contents(CardPack.make(pack_sort, pack_quality), _rng(seed_value))
+				assert_lt(_max_tier(cards), Pack.TIER_KOLOSSAL, "%s / %d" % [pack_sort, pack_quality])
+	var rng := _rng(5)
+	for i in 300:
+		assert_lt(Pack.roll_engraving_pack(Pack.roll_tier(rng), rng).tier, Pack.TIER_KOLOSSAL)
+	for template: Dictionary in SideBet.TEMPLATES:
+		var bet := SideBet._from_template(template)
+		bet.payout_kind = SideBet.Payout.PACKS
+		for factor in [1.0, 2.0, 5.0]:
+			assert_lt(bet.reward_tier(factor), Pack.TIER_KOLOSSAL)
+			for card in bet.reward_cards(factor):
+				assert_lt(card.tier, Pack.TIER_KOLOSSAL)

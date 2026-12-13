@@ -52,9 +52,9 @@ const SHELF_WEIGHTS := {
 }
 
 const TYPE_NAMES := {
-	TYPE_NUMBER: "Zahlen-Karte",
-	TYPE_MATERIAL: "Material-Karte",
-	TYPE_DICE_MOD: "Runen-Karte",
+	TYPE_NUMBER: "Zahlen-Stempel",
+	TYPE_MATERIAL: "Material-Stempel",
+	TYPE_DICE_MOD: "Runen-Stempel",
 }
 
 @export var type: String = TYPE_NUMBER
@@ -78,7 +78,7 @@ const TYPE_NAMES := {
 ## OPERATOR-Kassette (StampNet.OP_*, "" = keine). Sonderbestand, kein Regal-Paket.
 @export var operator_id: String = ""
 
-## Der STEMPEL der Karte (null = sie wird nicht gelegt: Katalysator, Blaupause).
+## Der STEMPEL der Karte (null = sie wird nicht gelegt: Katalysator, Seelen-Karte).
 @export var stamp: BossStamp = null
 ## LADUNGEN: übrig und ursprünglich. Genau kostet eine, blind alle; bei 0 brennt sie aus.
 @export var charges: int = 1
@@ -125,7 +125,7 @@ static func deal_card(card_stamp: BossStamp, amount: int, pack_tier := TIER_NORM
 		"Lohn eines Deals.")
 	pack.special = kind == SHELF_SPECIAL
 	pack.display_name = SHELF_NAME_DEAL_SPECIAL if pack.special else String(TYPE_NAMES[pack.type])
-	pack.tier = clampi(pack_tier, TIER_NORMAL, TIER_KOLOSSAL)
+	pack.tier = loose_tier(pack_tier)
 	var adjective := tier_adjective(pack.tier)
 	if adjective != "":
 		pack.display_name = "%s %s" % [adjective, pack.display_name]
@@ -133,7 +133,7 @@ static func deal_card(card_stamp: BossStamp, amount: int, pack_tier := TIER_NORM
 	return pack
 
 ## Name einer Deal-Karte des Sonderbestands.
-const SHELF_NAME_DEAL_SPECIAL := "Sonder-Karte"
+const SHELF_NAME_DEAL_SPECIAL := "Sonder-Stempel"
 
 ## Die Magazin-Sorte eines Stempels nach seinen Zellen.
 static func deal_sort_of(card_stamp: BossStamp) -> String:
@@ -154,17 +154,25 @@ static func deal_sort_of(card_stamp: BossStamp) -> String:
 		return Engraving.CATEGORY_MATERIAL
 	return Engraving.CATEGORY_NUMBER
 
-## Ladungen 1..3 je Zellzahl (Gewichte): Budget Zellen × Ladungen, ein Punkt trägt eher drei.
+## Ladungen 1..3 je Zellzahl (Gewichte): Budget Zellen × Ladungen, ein Punkt trägt eher drei;
+## ab 6 Zellen meist eine, selten zwei (vorläufig).
 const CHARGE_WEIGHTS := {
 	1: [20, 35, 45],
 	2: [30, 45, 25],
 	3: [45, 40, 15],
 	4: [60, 32, 8],
 	5: [75, 22, 3],
+	6: [85, 15, 0],
+	7: [85, 15, 0],
+	8: [88, 12, 0],
+	9: [90, 10, 0],
+	10: [90, 10, 0],
+	11: [92, 8, 0],
+	12: [92, 8, 0],
 }
 
 static func roll_charges(cells: int, rng: RandomNumberGenerator = null) -> int:
-	var weights: Array = CHARGE_WEIGHTS.get(clampi(cells, 1, 5), CHARGE_WEIGHTS[1])
+	var weights: Array = CHARGE_WEIGHTS.get(clampi(cells, 1, 12), CHARGE_WEIGHTS[1])
 	var total := 0
 	for w: int in weights:
 		total += w
@@ -189,9 +197,9 @@ static func _roll_card_stamp(pack: Pack, pack_tier: int, rng: RandomNumberGenera
 func blind_allowed() -> bool:
 	return shelf_of(self) != SHELF_SPECIAL
 
-## Braucht die Karte eine Lage? Katalysator und Blaupause nicht.
+## Braucht die Karte eine Lage? Der Katalysator nicht.
 func needs_placement() -> bool:
-	return not is_catalyst() and operator_id != StampNet.OP_BLUEPRINT
+	return not is_catalyst()
 
 ## „Linie · 3 Zellen · +3 Augen · 2 Ladungen“ - Form, Wirkung, Ladungen.
 static func stamp_line(pack: Pack) -> String:
@@ -254,8 +262,8 @@ static func tier_adjective(pack_tier: int, amount: int = 1) -> String:
 	var table: Dictionary = TIER_ADJECTIVES if amount == 1 else TIER_ADJECTIVES_PLURAL
 	return String(table.get(pack_tier, ""))
 
-## Die EINE Formulierung einer Karten-MENGE: Zahl, Größe, Sorte ("2 Große
-## Material-Karten", "1 Zahlen-Karte"). Namensquellen sind TYPE_NAMES und
+## Die EINE Formulierung einer Stempel-MENGE: Zahl, Größe, Sorte ("2 Große
+## Material-Stempel", "1 Zahlen-Stempel"). Namensquellen sind TYPE_NAMES und
 ## tier_adjective - wer Ware in Worten nennt, nennt sie hier und nirgends sonst.
 static func amount_phrase(pack_type: String, pack_tier: int, amount: int) -> String:
 	return named_phrase(String(TYPE_NAMES.get(pack_type, pack_type)), pack_tier, amount)
@@ -268,8 +276,10 @@ static func named_phrase(singular: String, pack_tier: int, amount: int) -> Strin
 		return "%d %s" % [amount, sort]
 	return "%d %s %s" % [amount, adjective, sort]
 
-## Mehrzahl eines Karten- oder Paketnamens ("Karte" -> "Karten", "Paket" -> "Pakete").
+## Mehrzahl eines Namens ("Karte" -> "Karten", "Paket" -> "Pakete", "Stempel" bleibt).
 static func plural(singular: String) -> String:
+	if singular.ends_with("Stempel"):
+		return singular
 	return singular + ("n" if singular.ends_with("e") else "e")
 
 static func tier_price_factor(pack_tier: int) -> float:
@@ -292,6 +302,10 @@ static func tiered(pack: Pack, pack_tier: int, rng: RandomNumberGenerator = null
 	pack.price = int(roundf(float(pack.price) * tier_price_factor(pack_tier)))
 	_roll_card_stamp(pack, pack_tier, rng)
 	return pack
+
+## Die Größe einer Karte, die NICHT aus einem Karten-Paket kommt: Kolossal (4 × 4) gibt nur Royal.
+static func loose_tier(pack_tier: int) -> int:
+	return clampi(pack_tier, TIER_NORMAL, TIER_GROSS)
 
 ## Gewichteter Griff in die Größen-Tabelle (60 / 30 / 10 %, der Großauftrag reicht
 ## eine eigene herein).
@@ -373,7 +387,7 @@ static func fixed_engraving_pack(engraving: Engraving, amount := ENGRAVING_PACK_
 	var piece := engraving.display_name if faces == 1 \
 		else "%s auf %d Seiten" % [engraving.display_name, faces]
 	var text := "%s, versiegelt." % piece if many == 1 \
-		else "%d Karten %s, versiegelt." % [many, piece]
+		else "%d Stempel %s, versiegelt." % [many, piece]
 	var pack := _make(pack_type_for_category(engraving.category), many, cost, text)
 	pack.display_name = engraving.display_name
 	pack.fixed_engraving = engraving
@@ -418,8 +432,6 @@ static func operator_pack(op_id: String, rng: RandomNumberGenerator = null,
 	match op_id:
 		StampNet.OP_DOUBLER:
 			_set_stamp(pack, BossStamp.factor_card(2), 1)
-		StampNet.OP_BLUEPRINT:
-			_set_stamp(pack, null, 1)
 		_:
 			_set_stamp(pack, BossStamp.operator_card(op_id, int(cell.get("value", 0))), 1)
 	return pack
@@ -482,7 +494,6 @@ const SPECIAL_ROLL_WEIGHTS := {
 	StampNet.OP_DOUBLER: 10,
 	StampNet.OP_MIRROR: 10,
 	StampNet.OP_RASTER: 10,
-	StampNet.OP_BLUEPRINT: 10,
 	StampNet.OP_PRISM: 10,
 }
 
@@ -543,7 +554,7 @@ static func by_type(pack_type: String) -> Pack:
 
 # --- Magazin-Taxonomie: welcher Sorte ein Paket im Lager zugehört -----------------
 # Wohnt in data/, weil auch GameRun (tidy_packs) danach sortiert; die Farben dazu
-# hält die UI (PackDrawerView.COLORS spiegelt die Schlüssel, Rune.tint-Regel).
+# hält die UI (StampStoreView.COLORS spiegelt die Schlüssel, Rune.tint-Regel).
 
 ## Pseudo-Sorte der Sonderposten (Engraving.SPECIAL_IDS): sie trägt keine
 ## Gravur-Kategorie, braucht aber ihren Platz im Magazin.
@@ -643,10 +654,10 @@ func is_operator() -> bool:
 ## Zufällige Gravur-Paketsorte für einen Auslage-Platz. Bewusst OHNE Fortschrittsstufe:
 ## die Sorte entscheiden allein die Regal-Gewichte - stark wird eine Kassette an
 ## ihrem Netz (Größe, Seltenheits-Gewichte).
-## Die GRÖSSE kommt von außen: der Laden würfelt sie, jede Prämie prägt Standard.
+## Die GRÖSSE kommt von außen, höchstens Groß (loose_tier).
 static func roll_engraving_pack(pack_tier: int = TIER_NORMAL,
 		rng: RandomNumberGenerator = null) -> Pack:
-	return tiered(by_type(roll_engraving_type()), pack_tier, rng)
+	return tiered(by_type(roll_engraving_type()), loose_tier(pack_tier), rng)
 
 ## Nur die SORTE, ohne ein Paket zu bauen - dieselben Regal-Gewichte. Der Wett-Tresen
 ## würfelt sie beim Auslegen und NENNT seinen Gewinn danach beim Namen.

@@ -29,8 +29,8 @@ const ELKO_COLS := 4
 const ELKO_CAP := 16
 
 ## Die geprägte MARKE: eine flache runde Platte mit vertiefter Aufschrift.
-const TOKEN_RADIUS := DataCellView.WIDTH * 0.5
-const TOKEN_HEIGHT := DataCellView.DEPTH * 1.6
+const TOKEN_RADIUS := CardPackView.RAW_WIDTH * 0.5
+const TOKEN_HEIGHT := CardPackView.RAW_DEPTH * 1.6
 const TOKEN_RIM := TOKEN_RADIUS * 0.18
 const TOKEN_FONT := 64
 const TOKEN_INK := Color(0.05, 0.045, 0.08)
@@ -38,7 +38,7 @@ const TOKEN_INK := Color(0.05, 0.045, 0.08)
 const TOKEN_ENERGY := 1.05
 
 ## Griff: der Körper hebt sich ein Stück und leuchtet auf - die Magazin-Geste.
-const HOVER_LIFT := DataCellView.HOVER_LIFT * 0.5
+const HOVER_LIFT := CardPackView.HOVER_LIFT * 0.5
 const HOVER_TIME := 0.16
 const HOVER_ENERGY := 1.7
 

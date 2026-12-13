@@ -51,6 +51,6 @@ func test_the_gauge_lights_with_the_share():
 func test_the_price_window_names_the_stake():
 	body.set_stake("$6", Color.WHITE)
 	assert_eq(body.price_text(), "$6")
-	body.set_stake("1 Kolossale Material-Karte", Color.WHITE)
+	body.set_stake("1 Kolossale Material-Stempel", Color.WHITE)
 	assert_lt(body._price.pixel_size, BetChipBody.PRICE_MAX / float(StationParts.FONT_SIZE),
 		"ein langer Einsatz steht kleiner")

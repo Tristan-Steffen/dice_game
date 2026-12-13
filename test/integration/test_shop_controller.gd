@@ -71,7 +71,7 @@ func test_the_shelf_carries_three_charms_and_four_lanes() -> void:
 			var pack: Resource = shop.packs[seat]
 			if pack is Pack:
 				assert_eq(GameRun.shop_pack_kind_for(seat), GameRun.LANE_CARDS,
-					"die Sonder-Karte nur in einer Karten-Bahn")
+					"die Sonder-Stempel nur in einer Karten-Bahn")
 			else:
 				assert_eq(GameRun.pack_kind_of(pack), GameRun.shop_pack_kind_for(seat),
 					"Platz %d trägt seine Bahn" % seat)
@@ -367,7 +367,7 @@ func test_hit_at_names_every_part() -> void:
 
 func test_the_display_speaks_for_every_ware() -> void:
 	_force_packs(_mixed())
-	assert_string_contains(String(shop.pack_info(0)["title"]), "Karten-Paket")
+	assert_string_contains(String(shop.pack_info(0)["title"]), "Stempel-Paket")
 	assert_eq(shop.charm_info(0)["title"], shop.charm_options[0].display_name)
 	assert_string_contains(String(shop.key_info("key_restock")["title"]), "NACHSCHUB")
 	shop.set_selling(false)
@@ -407,7 +407,7 @@ func test_the_price_line_is_a_pure_function() -> void:
 func test_sign_words_name_each_kind() -> void:
 	var words := ShopController.sign_words(CardPack.make(CardPack.SORT_SOUL, CardPack.QUALITY_ROYAL))
 	assert_eq(words["word"], ShopController._sort_word(CardPack.sort_name(CardPack.SORT_SOUL)))
-	assert_eq(words["line"], "Karten-Paket")
+	assert_eq(words["line"], "Stempel-Paket")
 	assert_eq(words["grade"], "ROYAL")
 
 # --- Verträge im Laden ------------------------------------------------------------

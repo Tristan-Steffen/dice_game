@@ -1,11 +1,11 @@
 class_name PressBenchBody
 extends Node3D
-## Der Körper der PRÄGEBANK (Pläne docs/plan_wuerfel_abwicklung.md, docs/plan_block_brett.md):
-## ein Träger mit Stahlkante nur unter dem BRETT (kein Rahmen um die Bank), je Würfel eine
-## SPALTE als KONTAKTBETT, darüber die Fassung der Seele, darunter die STECKLEISTE mit
-## Goldfingern und Nummer (dort münden die Leiterbahnen der Walze), links je Reihe ein
-## Kontakt-Pad, rechts die drei TASTEN als eigene Körper. Die aufgeklappten Würfel (DieBloom)
-## liegen darauf; sie gehören scene_root. Gebaut aus den gemeldeten Display-Rechtecken der
+## Der Körper der PRÄGEBANK (Pläne docs/plan_block_brett.md, docs/plan_stempel_koerper.md):
+## das BRETT ist ein TRAY - Stahlrahmen so hoch wie Würfelseite plus Stempel -, je Würfel eine
+## SPALTE als KONTAKTBETT, darüber die Fassung der Seele, darunter die STECKLEISTE, links je
+## Reihe ein Kontakt-Pad, rechts die TASTEN; an jeder Kreuzung des Bretts ein Federstift
+## (PinGridBody), darunter das violette DOCK als eigenes Stift-Tray. Die aufgeklappten Würfel
+## und die Stempel gehören scene_root. Gebaut aus den gemeldeten Display-Rechtecken der
 ## PressBenchView, geschrieben nur über seat(). Unbeleuchtet, unter der Bloom-Schwelle.
 
 ## Oberkante des Betts über dem Tisch - darauf ruht die Unterseite der Platten.
@@ -17,7 +17,18 @@ const FINGER_HEIGHT := 0.03
 const KEY_BEZEL := 0.12
 const KEY_HEIGHT := 0.16
 const GUARD_HEIGHT := 0.3
-const KEYS: Array[String] = ["mode", "press", "digits"]
+const KEYS: Array[String] = ["press", "digits"]
+## Der Tray-Rahmen um das Brett: Würfelseite plus Stempel, eine Spur darüber.
+const TRAY_RIM := BED_TOP + DieBloom.THICK + StampBody.THICK + 0.05
+const TRAY_WALL := 0.14
+## Stempel und Stifte stehen auf der Würfelseite bzw. dem Dock-Boden.
+const BOARD_FLOOR := BED_TOP + DieBloom.THICK
+const DOCK_FLOOR := 0.04
+const DOCK_RIM := DOCK_FLOOR + StampBody.THICK + 0.05
+const DOCK_COLOR := Color(0.07, 0.05, 0.1)
+const DOCK_EDGE := Color(0.68, 0.45, 1.0)
+const DOCK_EDGE_REST := 0.45
+const DENY_COLOR := Color(1.0, 0.3, 0.3)
 const FIELD_INSET := 0.06
 const SEAM := 0.035
 const SEAM_HEIGHT := 0.056
@@ -52,6 +63,13 @@ var _writes := 0
 var _soul_preview: Array = []
 ## Je Bucht der Rest des Zünd-Blitzes (1 → 0).
 var _ignite: Array = []
+var _board_pins: PinGridBody
+var _dock_pins: PinGridBody
+var _dock_edge: StandardMaterial3D
+var _board_center := Vector2.ZERO
+var _dock_center := Vector2.ZERO
+var _cell_world := 1.0
+var _pins_key := []
 
 func _ready() -> void:
 	set_process(false)
@@ -61,7 +79,7 @@ func _ready() -> void:
 ## Weltpunkt auf dem Tisch. Nur ein neuer Grundriß baut.
 func setup(parts: Dictionary, to_world: Callable) -> void:
 	var key := var_to_str([parts.get("bench"), parts.get("nets"), parts.get("cell"),
-		parts.get("mode"), parts.get("press"), parts.get("digits")])
+		parts.get("press"), parts.get("digits"), parts.get("dock_grid"), parts.get("dock_cols")])
 	if key == _built_key:
 		return
 	_built_key = key
@@ -72,6 +90,10 @@ func setup(parts: Dictionary, to_world: Callable) -> void:
 	_state.clear()
 	_soul_preview.clear()
 	_ignite.clear()
+	_board_pins = null
+	_dock_pins = null
+	_dock_edge = null
+	_pins_key = []
 	var bench: Rect2 = parts.get("bench", Rect2())
 	if bench.size.x <= 0.0:
 		return
@@ -112,6 +134,65 @@ func setup(parts: Dictionary, to_world: Callable) -> void:
 		_state.append({})
 		_soul_preview.append({})
 		_ignite.append(0.0)
+	_build_tray(parts, to_world, steel)
+	_build_dock(parts, to_world, steel)
+
+## Das Brett als TRAY: Stahlrahmen ums Brett, Stifte an allen Kreuzungen der Würfelseiten.
+func _build_tray(parts: Dictionary, to_world: Callable, steel: Material) -> void:
+	var nets: Array = parts.get("nets", [])
+	if nets.is_empty():
+		return
+	var grid: Rect2 = nets[0]
+	for rect: Rect2 in nets:
+		grid = grid.merge(rect)
+	var whole := grid
+	for key: String in ["sockets", "plates"]:
+		for rect: Rect2 in parts.get(key, []):
+			whole = whole.merge(rect)
+	var w := _world_rect(whole, to_world)
+	var tray := Node3D.new()
+	tray.name = "Tray"
+	add_child(tray)
+	StationParts.swarm(tray, "TrayRahmen", StationParts.frame_boxes(w.get_center(),
+		w.size + Vector2.ONE * TRAY_WALL * 2.0, w.size, TRAY_RIM * 0.5, TRAY_RIM), steel)
+	StationParts.swarm(tray, "TrayFase", StationParts.frame_boxes(w.get_center(),
+		w.size + Vector2.ONE * (TRAY_WALL * 2.0 + 0.08), w.size + Vector2.ONE * TRAY_WALL * 2.0,
+		0.015, 0.03), StationParts.steel(BRASS, 0.25, 0.15))
+	var g := _world_rect(grid, to_world)
+	_board_center = g.get_center()
+	_cell_world = g.size.y / float(nets.size())
+	_board_pins = PinGridBody.new()
+	_board_pins.name = "Brettstifte"
+	tray.add_child(_board_pins)
+	_board_pins.setup(nets.size(), DieNet.LINE.size(), _cell_world)
+	_board_pins.position = Vector3(_board_center.x, BOARD_FLOOR, _board_center.y)
+
+## Das DOCK: violettes Stift-Tray unter dem Brett, Schild „ENTLADEN“ malt die Anzeige.
+func _build_dock(parts: Dictionary, to_world: Callable, steel: Material) -> void:
+	var grid_px: Rect2 = parts.get("dock_grid", Rect2())
+	var cols := int(parts.get("dock_cols", 0))
+	if grid_px.size.x <= 0.0 or cols <= 0:
+		return
+	var rows := PressBenchView.DOCK_ROWS
+	var dock := Node3D.new()
+	dock.name = "Dock"
+	add_child(dock)
+	var g := _world_rect(grid_px, to_world)
+	_dock_center = g.get_center()
+	var cell := g.size.x / float(rows)
+	StationParts.box(dock, "DockBoden", Vector3(g.size.x, DOCK_FLOOR, g.size.y),
+		Vector3(_dock_center.x, DOCK_FLOOR * 0.5, _dock_center.y), StationParts.lit(DOCK_COLOR))
+	StationParts.swarm(dock, "DockRahmen", StationParts.frame_boxes(_dock_center,
+		g.size + Vector2.ONE * TRAY_WALL * 2.0, g.size, DOCK_RIM * 0.5, DOCK_RIM), steel)
+	_dock_edge = StationParts.lit(DOCK_EDGE * DOCK_EDGE_REST)
+	StationParts.swarm(dock, "DockLicht", StationParts.frame_boxes(_dock_center,
+		g.size + Vector2.ONE * (TRAY_WALL * 2.0 + 0.1), g.size + Vector2.ONE * TRAY_WALL * 2.0,
+		0.02, 0.04), _dock_edge)
+	_dock_pins = PinGridBody.new()
+	_dock_pins.name = "Dockstifte"
+	dock.add_child(_dock_pins)
+	_dock_pins.setup(cols, rows, cell)
+	_dock_pins.position = Vector3(_dock_center.x, DOCK_FLOOR, _dock_center.y)
 
 ## Display-Rechteck -> Welt-Rechteck (x = Welt-X, y = Welt-Z).
 static func _world_rect(rect: Rect2, to_world: Callable) -> Rect2:
@@ -214,9 +295,34 @@ func key_rect(part: String) -> Rect2:
 func bay_count() -> int:
 	return _bays.size()
 
-## state: {bays: [{exists, number, soul_tint (Color oder null), symbol, lit}]} - der EINE
-## Schreiber; nur der Wechsel schreibt.
-func seat(state: Dictionary, _hard := false) -> void:
+## Die Stifte von Brett und Dock: je Kreuzung (Display-Achsen) die Farbe des Kopfs.
+func board_pins() -> PinGridBody:
+	return _board_pins
+
+func dock_pins() -> PinGridBody:
+	return _dock_pins
+
+## Das Licht des Docks: glow 0..1 (Entladen), deny 0..1 (rotes Blinken).
+func set_dock_light(glow: float, deny: float) -> void:
+	if _dock_edge == null:
+		return
+	var tone := (DOCK_EDGE * lerpf(DOCK_EDGE_REST, 1.0, clampf(glow, 0.0, 1.0))).lerp(DENY_COLOR, clampf(deny, 0.0, 1.0))
+	tone.a = 1.0
+	_dock_edge.albedo_color = tone
+
+func dock_light() -> Color:
+	return _dock_edge.albedo_color if _dock_edge != null else Color.BLACK
+
+## state: {bays: [{exists, number, soul_tint (Color oder null), symbol, lit}], board_pins,
+## dock_pins (Kreuzung → Farbe)} - der EINE Schreiber; nur der Wechsel schreibt.
+func seat(state: Dictionary, hard := false) -> void:
+	var pins := [state.get("board_pins", {}), state.get("dock_pins", {})]
+	if pins != _pins_key or hard:
+		_pins_key = pins.duplicate(true)
+		if _board_pins != null:
+			_board_pins.seat(pins[0], hard)
+		if _dock_pins != null:
+			_dock_pins.seat(pins[1], hard)
 	var bays: Array = state.get("bays", [])
 	for i in _bays.size():
 		var want: Dictionary = bays[i] if i < bays.size() else {}
@@ -320,6 +426,10 @@ func writes() -> int:
 
 ## Harter Weg: nichts fährt, also nur die Zustände vergessen und neu schreiben lassen.
 func settle_hard() -> void:
+	if _board_pins != null:
+		_board_pins.settle_hard()
+	if _dock_pins != null:
+		_dock_pins.settle_hard()
 	for i in _state.size():
 		_state[i] = {"_": true}
 		_soul_preview[i] = {}

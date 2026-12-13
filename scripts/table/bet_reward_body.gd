@@ -36,6 +36,10 @@ const INK_DARK := Color(0.1, 0.075, 0.03)
 const ITEM_DISPLAY_Z := Vector2(-4.2, -2.75)
 const ITEM_STORE_Z := Vector2(-2.6, 2.75)
 const ITEM_CONVERT_Z := Vector2(2.9, 3.65)
+## Das Stempel-Tablett: ein Bett für 3 × 1 Würfelkanten (5,76) längs.
+const CARD_DISPLAY_Z := Vector2(-4.2, -3.1)
+const CARD_STORE_Z := Vector2(-3.0, 3.05)
+const CARD_CONVERT_Z := Vector2(3.15, 3.72)
 const ITEM_DRAIN := 0.5
 const CARD_DECK := Color(0.12, 0.13, 0.16)      # Graphit eines Lesegeräts
 const CARD_FLANK := Color(0.45, 0.47, 0.52)
@@ -320,11 +324,11 @@ func _unit_done(index: int) -> void:
 
 # --- EINZELSTÜCKE -----------------------------------------------------------------------
 
-## KARTE: ein Lesegerät; die Karte liegt bündig in ihrem Bett zwischen zwei Führungsschienen.
-static func card(pack: Pack, sort: String, tint: Color, scale: float, title: String) -> BetRewardBody:
+## STEMPEL: ein Lesegerät; der Stempel liegt 1:1 in seinem Bett zwischen zwei Führungsschienen.
+static func card(pack: Pack, _sort: String, tint: Color, title: String) -> BetRewardBody:
 	var body := BetRewardBody.new()
 	body.name = "KartenTablett"
-	body._build_card(pack, sort, tint, scale, title)
+	body._build_card(pack, tint, title)
 	return body
 
 ## MODUL: ein Steckplatz wie am Kombinations-Chip; das Modul steckt bis über die Beinchen.
@@ -353,6 +357,12 @@ static func item_bounds(item: Node3D) -> AABB:
 		if mesh != null and mesh.mesh != null and mesh.visible:
 			var box: AABB = xf * mesh.mesh.get_aabb()
 			out = box if first else out.merge(box)
+			first = false
+		var multi := node as MultiMeshInstance3D
+		if multi != null and multi.multimesh != null and multi.visible \
+				and multi.multimesh.instance_count > 0:
+			var mbox: AABB = xf * multi.multimesh.get_aabb()
+			out = mbox if first else out.merge(mbox)
 			first = false
 		for child in node.get_children():
 			if child is Node3D:
@@ -385,14 +395,21 @@ func _seat_item(item: Node3D, bounds: AABB, above: float, rim: Color) -> void:
 func unit_sinks(index: int) -> bool:
 	return _units[index].has("sink")
 
-func _build_card(pack: Pack, sort: String, tint: Color, scale: float, title: String) -> void:
+func _build_card(pack: Pack, tint: Color, title: String) -> void:
 	_single_layout()
-	_tray(tint, title, "", "KARTENLESER", "LESER", CARD_DECK, CARD_FLANK, INK_LIGHT)
+	# Der Stempel liegt 1:1: das Bett wächst längs auf Kosten von Anzeige und Wandler.
+	_display_z = CARD_DISPLAY_Z
+	_store_z = CARD_STORE_Z
+	_convert_z = CARD_CONVERT_Z
+	_tray(tint, title, "", "STEMPELLESER", "LESER", CARD_DECK, CARD_FLANK, INK_LIGHT)
 	_left = 1
-	var cell := DataCellView.new()
-	cell.setup(sort, pack.tier, pack)
-	cell.set_body_scale(scale)
-	cell.rotation.y = -PI / 2.0
+	var cell := StampBody.new()
+	cell.name = "Stempel"
+	cell.setup(pack)
+	cell.set_state(StampBody.STATE_LOOSE)
+	var raw := cell.footprint_local().size
+	if raw.x > raw.y:
+		cell.set_turns(1)  # die Langseite längs des Tabletts
 	var bounds := item_bounds(cell)
 	_seat_item(cell, bounds, 0.03, tint)
 	var mid_z := (_store_z.x + _store_z.y) * 0.5

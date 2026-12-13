@@ -2,17 +2,6 @@ extends GutTest
 ## Gruben, Schächte und Reihen auf der Tischfläche: ihre Maße sind gerechnet, nicht
 ## getippt (die Vitrine selbst ist am 2026-12-07 gestorben).
 
-func test_das_loch_liegt_in_der_fassung() -> void:
-	# pit_rect_in ist die eine Rechnung, die Magazin UND Auslage teilen.
-	var strip := Rect2(120.0, 40.0, 800.0, 400.0)
-	var unit := 10.0
-	var hole := PackDrawerView.pit_rect_in(strip, unit)
-	var inset := PackDrawerView.rim_inset(unit)
-	assert_true(strip.encloses(hole), "das Feld bleibt im Streifen")
-	assert_almost_eq(hole.position.x - strip.position.x, inset, 0.0001)
-	assert_almost_eq(strip.end.y - hole.end.y, inset, 0.0001)
-	assert_almost_eq(hole.size.x, strip.size.x - inset * 2.0, 0.0001)
-
 func test_das_glas_fuehrt_die_loecherliste() -> void:
 	var glass: String = load("res://assets/shaders/screen_glass.gdshader").code
 	assert_true(glass.contains("pit_rects[MAX_PITS]"), "das Glas kennt die Liste")
@@ -22,17 +11,16 @@ func test_das_glas_fuehrt_die_loecherliste() -> void:
 	assert_false(glass.contains("uniform float pit_radius"),
 		"und das Glas keinen einzelnen Radius")
 
-func test_die_magazin_grube_bleibt_auf_platz_null() -> void:
-	# Sie ist Möbel, kein Auftritt: ihr Platz wird nie geräumt.
-	assert_eq(TableScreen.PIT_MAGAZIN, 0)
-	assert_gt(TableScreen.PIT_SHOP_PACK0, TableScreen.PIT_MAGAZIN)
+func test_das_lager_fenster_bleibt_auf_platz_null() -> void:
+	# Es ist Möbel, kein Auftritt: sein Platz wird nie geräumt.
+	assert_eq(TableScreen.PIT_STORE, 0)
+	assert_gt(TableScreen.PIT_SHOP_PACK0, TableScreen.PIT_STORE)
 	var slots := [
 		TableScreen.PIT_SIDE_BET0, TableScreen.PIT_SIDE_BET1,
 		TableScreen.PIT_SIDE_BET2, TableScreen.PIT_PAYOUT]
 	slots.append(TableScreen.PIT_POOL)
 	for lane in TableScreen.SWALLOW_PIT_COUNT:
 		slots.append(TableScreen.swallow_pit(lane))
-	slots.append(TableScreen.PIT_DRUM)
 	slots.append(TableScreen.PIT_CHAMBER)
 	for i in TableScreen.SHOP_BAY_PIT_COUNT:
 		slots.append(TableScreen.SHOP_BAY_PITS[i])
@@ -41,23 +29,18 @@ func test_die_magazin_grube_bleibt_auf_platz_null() -> void:
 	slots.append(TableScreen.PIT_TRAY)
 	slots.append(TableScreen.PIT_BAG)
 	slots.append(TableScreen.PIT_CHARM)
-	for column in range(1, PackDrawerView.COLUMNS):
-		slots.append(TableScreen.magazin_pit(column))
 	slots.append(TableScreen.PIT_SOCKET)
 	for slot: int in slots:
 		assert_lt(slot, TableScreen.MAX_PITS, "jeder Schacht hat seinen Platz")
-	assert_eq(slots.size(), TableScreen.MAX_PITS - 24,
-		"und mehr gibt es nicht (3, 4, 9, 10-15, 28-30, 33-36 und 49-55 frei)")
+	assert_eq(slots.size(), TableScreen.MAX_PITS - 28,
+		"und mehr gibt es nicht (3, 4, 9, 10-15, 20, 28-30, 33-36, 45-47 und 49-55 frei)")
 	# Die KAMMER haengt hinter den Schluck-Bahnen an (der Platz der toten Tischsektion).
 	assert_eq(TableScreen.PIT_CHAMBER,
 		TableScreen.swallow_pit(TableScreen.SWALLOW_PIT_COUNT - 1) + 1)
 	# Der Schluck fährt je Grubenwürfel eine eigene Bahn.
 	assert_eq(TableScreen.PIT_SWALLOW0, TableScreen.PIT_POOL + 1)
-	# Die TURM-BUCHT hängt ganz hinten dran - die vier toten Aufspann-Plätze sind
-	# mit der Bühnen-Fahrt gestorben (Welle Y).
-	assert_eq(TableScreen.PIT_DRUM, TableScreen.swallow_pit(2) + 1)
-	# Die Bahnen 3-5 hängen hinter der Bucht an (Spieler-Wunsch 2026-10-25: alle zugleich).
-	assert_eq(TableScreen.swallow_pit(3), TableScreen.PIT_DRUM + 1)
+	# Die Bahnen 3-5 hängen hinter dem freien Platz 20 an (der Graben der Walze ist tot).
+	assert_eq(TableScreen.swallow_pit(3), TableScreen.swallow_pit(2) + 2)
 	assert_eq(TableScreen.swallow_pit(TableScreen.SWALLOW_PIT_COUNT - 1),
 		TableScreen.PIT_CHAMBER - 1)
 	# Die Mulden der Kassetten-Plätze hängen ganz hinten an (2026-10-29).
@@ -71,16 +54,13 @@ func test_die_magazin_grube_bleibt_auf_platz_null() -> void:
 	assert_eq(TableScreen.SHOP_PACK_PITS[1], TableScreen.SHOP_BAY_PITS[TableScreen.SHOP_BAY_PIT_COUNT - 1] + 1,
 		"dahinter die Sektionen der Paket-Fläche")
 	assert_eq(TableScreen.SHOP_PACK_PITS[5] + 1, TableScreen.PIT_BAG, "dahinter der Beutel-Einzug")
-	assert_eq(TableScreen.PIT_BAG + 1, TableScreen.PIT_MAGAZIN_TAIL0,
-		"dahinter die Trays 2-4 des Magazins")
-	assert_eq(TableScreen.magazin_pit(0), TableScreen.PIT_MAGAZIN, "Tray 1 bleibt Platz null")
-	assert_eq(TableScreen.magazin_pit(PackDrawerView.COLUMNS - 1) + 1, TableScreen.PIT_SOCKET,
-		"dahinter das Dauer-Loch der Wurfgrube")
+	assert_eq(TableScreen.PIT_BAG + 4, TableScreen.PIT_SOCKET,
+		"dahinter frei (die Trays 2-4 des Magazins), dann das Dauer-Loch der Wurfgrube")
 	assert_eq(TableScreen.PIT_SOCKET + 8, TableScreen.MAX_PITS,
 		"dahinter frei (die Würfel-Sitze der Auslage sind mit den Würfel-Paketen gestorben)")
-	for column in PackDrawerView.COLUMNS:
-		assert_true(TableScreen.PERMANENT_PITS.has(TableScreen.magazin_pit(column)),
-			"Tray %d ist Möbel" % (column + 1))
+	assert_true(TableScreen.PERMANENT_PITS.has(TableScreen.PIT_STORE), "das Lager ist Möbel")
+	for free_pit: int in [20, 45, 46, 47]:
+		assert_false(TableScreen.PERMANENT_PITS.has(free_pit), "%d ist frei" % free_pit)
 	assert_false(TableScreen.PERMANENT_PITS.has(TableScreen.PIT_BAG), "ein Einzug ist kein Möbel")
 	for pit: int in TableScreen.SHOP_PACK_PITS:
 		assert_false(TableScreen.PERMANENT_PITS.has(pit), "eine Sektion ist kein Möbel")
@@ -218,12 +198,6 @@ func test_ankommen_darf_sich_setzen() -> void:
 	assert_gt(LiftShaftView.LIFT_TIME, LiftShaftView.SINK_TIME,
 		"Aufsteigen dauert länger als Absinken - die Ankunft ist die Aussage")
 	assert_gt(LiftShaftView.DIP, 0.0, "und sie rastet mit einem Setz-Dip ein")
-	# Die alte Morph-Hebebühne der Zelle ist ersetzt: es gibt nur noch die Maschine.
-	var cell: DataCellView = autofree(DataCellView.new())
-	assert_false(cell.has_method("lift_through_glass"),
-		"eine Kassette steigt nicht mehr von selbst durch die Fläche")
-	assert_false(cell.has_method("sink_through_glass"),
-		"und sie sinkt auch nicht mehr von selbst hindurch - sie fährt")
 
 # --- Die PHYSISCHE Regel des Ankunfts-Grades -----------------------------------
 
@@ -391,8 +365,6 @@ func test_die_wandhaut_hat_eine_quelle_und_deckt_jede_grube() -> void:
 	var root: String = FileAccess.get_file_as_string("res://scripts/scene_root.gd")
 	assert_true(root.contains("shaft.order_skin(PIT_SKIN)"),
 		"die Paket-Fläche des Ladens trägt sie")
-	assert_true(root.contains("pit.wall_color = MagazinTrayDress.wall_color(column)"),
-		"die Trays selbst tragen die Wand ihres Geräts (Plan magazin_trays)")
 	assert_true(root.contains("shaft.order_skin(PIT_SKIN)"),
 		"und die Sektion eines Wett-Plots ebenso")
 	for foreign: String in ["res://scripts/table/pack_pit_view.gd",

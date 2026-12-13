@@ -26,7 +26,11 @@ const KEY_UNITS := 7.0
 ## Bei Karten nimmt die Energie diesen Anteil der Zähler-Zeile.
 const ENERGY_SHARE := 0.32
 ## Die Netz-Zelle wächst höchstens so groß (u).
-const CELL_CAP_UNITS := 13.0
+## Ein Tablett: Raster GRID × GRID Würfelkanten, Rand höchstens BAY_PAD_MAX_UNITS, Schild darunter.
+const GRID := 4
+const BAY_PAD_MAX_UNITS := 1.2
+const BAY_LABEL_UNITS := 6.5
+const BAY_LABEL_FONT_UNITS := 2.3
 ## Der Schirm: Buchten-Grund, Ruhe-Saum, Chip-Grund, Schild-Grund.
 const BAY_GROUND := Color(0.03, 0.035, 0.05, 0.92)
 const BAY_RIM_IDLE := Color(0.3, 0.34, 0.44)
@@ -72,8 +76,7 @@ var _counted := false
 var _hovered := -1
 var _hover_face := NO_FACE
 var _hover_key := -1
-var _nets: Array[Control] = []
-var _net_cell := 0.0
+var _bay_labels: Array[Label] = []
 var _layout := {}
 ## Das Auskunft-Display: Wirt, was es zeigt, der überfahrene Vorrats-Würfel.
 var _info_host: Control
@@ -81,7 +84,7 @@ var _info_key := ""
 var _info_shown: Control
 ## Die Schilder im Kopf (Name, Zähler, Energie).
 var _plates := {}
-## Je Magazin-Spalte (Sorte) die Zahl der Karten darin (scene_root meldet sie).
+## Je Sorte die Zahl der Stempel im Lager (scene_root meldet sie).
 var magazin_counts: Array = []:
 	set(value):
 		if value == magazin_counts:
@@ -113,78 +116,75 @@ func _count() -> int:
 
 # --- Die BUCHTEN (rein, prüfbar) ------------------------------------------------------
 
-## Die Buchten in area: je Bucht Sitz (seat groß) und Chip mit Netz, alle in EINER Reihe (ein
-## Paket zeigt drei Optionen). Gesucht wird über beide Lagen (Sitz neben oder über dem Chip) die
-## größte Zelle; sie ist höchstens cap. Was übrig bleibt, verteilt sich gleich.
-## Rückgabe: cell, vertical, grid, bays/seats/chips/nets (je Bucht ein Rect2).
-static func bay_layout(area: Rect2, seat: Vector2, count: int, u: float, cap: float) -> Dictionary:
-	var out := {"cell": 0.0, "vertical": false, "grid": Vector2i(1, 1), "bays": [], "seats": [],
-		"chips": [], "nets": []}
-	if count <= 0 or area.size.x <= 0.0 or area.size.y <= 0.0:
+## Die Buchten in area: je Option ein TABLETT mit einem Stift-Raster GRID × GRID in der
+## Würfelkante cell (nie kleiner), darunter das Schild. Was neben den Rastern übrig bleibt,
+## teilt sich in gleiche Ränder und Luft - schrumpfen dürfen nur sie.
+## Rückgabe: cell, pad, bays/grids/labels (je Bucht ein Rect2), fits (alle Raster passen).
+static func tray_layout(area: Rect2, count: int, cell: float, u: float) -> Dictionary:
+	var out := {"cell": cell, "pad": 0.0, "bays": [], "grids": [], "labels": [], "fits": false}
+	if count <= 0 or area.size.x <= 0.0 or area.size.y <= 0.0 or cell <= 0.0:
 		return out
-	var pad := u * BAY_PAD_UNITS
-	var gap := u * BAY_GAP_UNITS
-	var rim := u * CHIP_RIM_UNITS
-	var grid := Vector2i(count, 1)
-	var cell := -1.0
-	var vertical := false
-	var room := Vector2((area.size.x - gap * float(count - 1)) / float(count), area.size.y)
-	for stacked: bool in [false, true]:
-		var found := _bay_cell(Vector2(room.x - pad * 2.0 - rim * 2.0 - (0.0 if stacked
-			else seat.x + pad), room.y - pad * 2.0 - rim * 2.0 - (seat.y + pad * 2.0 if stacked
-			else 0.0)), room.y - pad * 2.0 >= seat.y and room.x - pad * 2.0 >= seat.x)
-		if cap > 0.0:
-			found = minf(found, cap)
-		if found > cell + 0.01:
-			cell = found
-			vertical = stacked
-	cell = maxf(cell, 0.0)
-	var slot := Vector2((area.size.x - gap * float(grid.x - 1)) / float(grid.x),
-		(area.size.y - gap * float(grid.y - 1)) / float(grid.y))
-	var chip := DieNetView.net_size(cell) + Vector2.ONE * rim * 2.0
-	var bay := Vector2(pad * 2.0 + maxf(seat.x, chip.x), pad * 4.0 + seat.y + chip.y) \
-		if vertical else Vector2(pad * 3.0 + seat.x + chip.x,
-			pad * 2.0 + maxf(seat.y, chip.y))
-	bay = bay.min(slot)
-	out["cell"] = cell
-	out["vertical"] = vertical
-	out["grid"] = grid
-	var rows := grid.y
-	# Gleiche Luft an Rand und zwischen den Buchten, quer wie längs.
-	var air := Vector2((area.size.x - float(grid.x) * bay.x) / float(grid.x + 1),
-		(area.size.y - float(rows) * bay.y) / float(rows + 1))
+	var side := cell * float(GRID)
+	var free := area.size.x - side * float(count)
+	var pad := clampf(free / float(3 * count + 1), 0.0, u * BAY_PAD_MAX_UNITS)
+	var bay_w := side + pad * 2.0
+	var air := (area.size.x - bay_w * float(count)) / float(count + 1)
+	var label_h := u * BAY_LABEL_UNITS
+	var bay_h := pad * 3.0 + side + label_h
+	if bay_h > area.size.y:
+		label_h = maxf(area.size.y - pad * 3.0 - side, 0.0)
+		bay_h = pad * 3.0 + side + label_h
+	var top := area.position.y + maxf((area.size.y - bay_h) * 0.5, 0.0)
+	out["pad"] = pad
+	out["fits"] = free >= 0.0 and pad * 3.0 + side <= area.size.y + 0.01
 	for i in count:
-		var row := i / grid.x
-		var in_row := mini(grid.x, count - row * grid.x)
-		var x0 := area.get_center().x - (float(in_row) * (bay.x + air.x) - air.x) * 0.5
-		var center := Vector2(x0 + float(i - row * grid.x) * (bay.x + air.x) + bay.x * 0.5,
-			area.position.y + air.y + float(row) * (bay.y + air.y) + bay.y * 0.5)
-		var rect := Rect2(center - bay * 0.5, bay)
-		var seat_rect: Rect2
-		var chip_rect: Rect2
-		if vertical:
-			seat_rect = Rect2(Vector2(center.x - seat.x * 0.5, rect.position.y + pad), seat)
-			chip_rect = Rect2(Vector2(center.x - chip.x * 0.5, rect.end.y - pad - chip.y), chip)
-		else:
-			seat_rect = Rect2(Vector2(rect.position.x + pad, center.y - seat.y * 0.5), seat)
-			chip_rect = Rect2(Vector2(rect.end.x - pad - chip.x, center.y - chip.y * 0.5), chip)
+		var rect := Rect2(Vector2(area.position.x + air + float(i) * (bay_w + air), top),
+			Vector2(bay_w, bay_h))
+		var grid := Rect2(rect.position + Vector2(pad, pad), Vector2(side, side))
 		(out["bays"] as Array).append(rect)
-		(out["seats"] as Array).append(seat_rect)
-		(out["chips"] as Array).append(chip_rect)
-		(out["nets"] as Array).append(chip_rect.grow(-rim))
+		(out["grids"] as Array).append(grid)
+		(out["labels"] as Array).append(Rect2(Vector2(grid.position.x, grid.end.y + pad * 0.5),
+			Vector2(side, label_h)))
 	return out
 
-static func _bay_cell(avail: Vector2, seat_fits: bool) -> float:
-	if not seat_fits or avail.x <= 0.0 or avail.y <= 0.0:
-		return 0.0
-	var span := DieNetView.net_size(1.0)
-	return minf(avail.x / span.x, avail.y / span.y)
+## Der Grad des Schilds: BAY_LABEL_FONT_UNITS, kleiner, bis die längste Zeile in die Bucht paßt.
+func _label_font_size(text: String, width: float) -> int:
+	var size := int(maxf(_unit() * BAY_LABEL_FONT_UNITS, 8.0))
+	var font := get_theme_default_font()
+	if font == null:
+		return size
+	while size > 8:
+		var widest := 0.0
+		for line in text.split("\n"):
+			widest = maxf(widest, font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x)
+		if widest <= width * 0.96:
+			break
+		size -= 1
+	return size
+
+## Die Zellen, die ein Stempel mittig im Raster belegt (wie PinGridBody.centered_cells).
+static func centered_cells(offs: Array[Vector2i], n_cols: int, n_rows: int) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	if offs.is_empty():
+		return out
+	var lo := offs[0]
+	var hi := offs[0]
+	for d in offs:
+		lo = Vector2i(mini(lo.x, d.x), mini(lo.y, d.y))
+		hi = Vector2i(maxi(hi.x, d.x), maxi(hi.y, d.y))
+	var span := hi - lo + Vector2i.ONE
+	if span.x > n_cols or span.y > n_rows:
+		return out
+	var start := Vector2i((n_cols - span.x) / 2, (n_rows - span.y) / 2)
+	for d in offs:
+		out.append(start + d - lo)
+	return out
 
 # --- Die TEILE (Fenster-Pixel) --------------------------------------------------------
 
-## Der Sitz einer Karte: ihre Mulde.
+## Die Würfelkante in Fenster-Pixeln - die Zelle jedes Rasters.
 func seat_size() -> Vector2:
-	return item_px * CARD_ROOM
+	return item_px
 
 ## Die festen Felder im hohen Format des Hubs: oben der Kopf (Name, Zähler, Energie), unten
 ## der Fuß (Display, Tasten), dazwischen die Buchten-Fläche.
@@ -225,14 +225,14 @@ func _frame_rects() -> Dictionary:
 ## Die Buchten (gerechnet, solange das Fenster mißt).
 func _bays() -> Dictionary:
 	var area: Rect2 = _frame_rects()["area"]
-	return bay_layout(area, seat_size(), _count(), _unit(), _unit() * CELL_CAP_UNITS)
+	return tray_layout(area, _count(), item_px.x, _unit())
 
 ## Die Namen aller Teile.
 func part_names() -> Array[String]:
 	var out: Array[String] = ["frame", "plate_name", "plate_count", "info", "key0", "key1",
 		"plate_energy"]
 	for i in _count():
-		out.append_array(["bay%d" % i, "seat%d" % i, "chip%d" % i] as Array[String])
+		out.append_array(["bay%d" % i, "grid%d" % i, "label%d" % i] as Array[String])
 	return out
 
 ## Ein Teil in Fenster-Pixeln (Rect2() = gibt es nicht).
@@ -240,7 +240,7 @@ func part_rect(part: String) -> Rect2:
 	var frame := _frame_rects()
 	if frame.has(part) and part != "area" and part != "head":
 		return frame[part]
-	for prefix: String in ["bay", "seat", "chip"]:
+	for prefix: String in ["bay", "grid", "label"]:
 		if part.begins_with(prefix) and part.substr(prefix.length()).is_valid_int():
 			var i := int(part.substr(prefix.length()))
 			var list: Array = _layout_bays().get(prefix + "s", [])
@@ -255,28 +255,25 @@ func _layout_bays() -> Dictionary:
 func bay_rect(index: int) -> Rect2:
 	return part_rect("bay%d" % index)
 
-## Der Sitz einer Option (Fenster-Pixel) - dort liegt ihr Körper.
+## Das Raster einer Option (Fenster-Pixel) - dort liegt ihr Stempel.
+func grid_rect(index: int) -> Rect2:
+	return part_rect("grid%d" % index)
+
 func slot_rect(index: int, _count_unused := 0) -> Rect2:
-	return part_rect("seat%d" % index)
+	return grid_rect(index)
 
-## Das Netz im Chip einer Bucht (Fenster-Pixel).
-func net_rect(index: int, _count_unused := 0) -> Rect2:
-	var nets: Array = _layout_bays()["nets"]
-	if index < 0 or index >= nets.size():
-		return Rect2()
-	var cell := net_cell()
-	return Rect2(DieViewDress.net_origin(nets[index], cell), DieNetView.net_size(cell))
+## Passen alle Raster in voller Würfelkante auf die Seite?
+func bays_fit() -> bool:
+	return bool(_layout_bays().get("fits", false))
 
-## Die EINE Netz-Zelle der Auslage.
-func net_cell(_count_unused := 0) -> float:
-	return float(_layout_bays()["cell"])
-
-## Die Fenster des Chips einer Bucht (Fenster-Pixel): die Zellen des Stempels.
-func chip_holes(index: int) -> Array[Rect2]:
-	var net := net_rect(index)
-	if net.size.x <= 0.0:
-		return [] as Array[Rect2]
-	return StampShapeView.cell_rects(_card_face(index), net)
+## Die Zellen der Karten-Option im Raster (Drehung 0, mittig; leer = keine Karte).
+func option_cells(index: int) -> Array[Vector2i]:
+	if choice == null or index < 0 or index >= choice.option_count():
+		return [] as Array[Vector2i]
+	var option: Variant = choice.options[index]
+	if not (option is Pack):
+		return [] as Array[Vector2i]
+	return centered_cells(StampBody.offsets_of(option as Pack), GRID, GRID)
 
 ## Die Fläche der Karten-Option index (leer bei allem anderen).
 func _card_face(index: int) -> Dictionary:
@@ -285,30 +282,39 @@ func _card_face(index: int) -> Dictionary:
 	var option: Variant = choice.options[index]
 	return StampShapeView.face_of(option as Pack) if option is Pack else StampShapeView.blank_face()
 
-## Spalten und Reihen der Buchten, wie die Rechnung sie gewählt hat.
-func bay_grid() -> Vector2i:
-	return _layout_bays()["grid"]
+## Das Schild unter einer Bucht: Form samt Rahmen und Zellen, darunter die Ladungen.
+func bay_label(index: int) -> String:
+	if choice == null or index < 0 or index >= choice.option_count():
+		return ""
+	var pack := choice.options[index] as Pack
+	if pack == null:
+		return ""
+	if pack.essence_id != "":
+		var soul := Essence.by_id(pack.essence_id)
+		return "%s\nSeelen-Stempel · %s" % [soul.display_name if soul != null else "Seele",
+			Pack.charge_text(pack)]
+	var cells := StampBody.offsets_of(pack).size()
+	var line := "Punkt"
+	if pack.stamp != null:
+		var box := pack.stamp.bounds()
+		line = "%s %d × %d" % [String(BossStamp.SHAPE_NAMES.get(pack.stamp.shape_id, "Stempel")),
+			box.x, box.y]
+	return "%s · %d %s\n%s" % [line, cells, "Zelle" if cells == 1 else "Zellen",
+		Pack.charge_text(pack)]
 
-## Alle Teile in Display-Pixeln samt Fenstern der Chips - die Bauregel des Körpers.
+## Spalten und Reihen der Buchten: alle in EINER Reihe.
+func bay_grid() -> Vector2i:
+	return Vector2i(maxi(_count(), 1), 1)
+
+## Alle Teile in Display-Pixeln - die Bauregel der Tabletts.
 func parts_px() -> Dictionary:
 	var out := {}
 	for part in part_names():
 		var rect := part_rect(part)
 		if rect.size.x > 0.0:
 			out[part] = Rect2(global_position + rect.position, rect.size)
-	var holes := []
-	for i in _count():
-		var list: Array[Rect2] = []
-		for hole in chip_holes(i):
-			list.append(Rect2(global_position + hole.position, hole.size))
-		holes.append(list)
-	out["holes"] = holes
 	out["mode"] = mode()
-	if choice != null:
-		var ranks := []
-		for option: Variant in choice.options:
-			ranks.append(Pack.shelf_rank(option as Pack) if option is Pack else 0)
-		out["ranks"] = ranks
+	out["grid_cells"] = GRID
 	return out
 
 func page_rect_px() -> Rect2:
@@ -337,11 +343,19 @@ func lineup_area_px() -> Rect2:
 func hull_seat_px() -> Vector2:
 	return global_position + lineup_area().get_center()
 
-## Die MITTEN der Sitze in Display-Pixeln - dort stellt scene_root die Körper hin.
+## Die MITTEN der Raster in Display-Pixeln - dort stellt scene_root die Tabletts hin.
 func slot_centers() -> Array[Vector2]:
 	var out: Array[Vector2] = []
 	for i in _count():
-		out.append(global_position + slot_rect(i).get_center())
+		out.append(global_position + grid_rect(i).get_center())
+	return out
+
+## Die Raster in Display-Pixeln.
+func grid_rects_px() -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	for i in _count():
+		var rect := grid_rect(i)
+		out.append(Rect2(global_position + rect.position, rect.size))
 	return out
 
 # --- Öffnen und Schließen ---------------------------------------------------------
@@ -400,10 +414,16 @@ func _draw() -> void:
 				ground = BAY_GROUND.darkened(0.4)
 		var wide := state == "picked" or state == "hover"
 		draw_style_box(_box(ground, rim, u * (0.35 if wide else 0.18), u * 0.8), bay_rect(i))
-		draw_rect(part_rect("chip%d" % i), CHIP_GROUND)
-		var seat := slot_rect(i)
-		draw_rect(seat, SEAT_GROUND)
-		draw_rect(seat, Color(rim, 0.6), false, maxf(1.0, u * 0.12))
+		var grid := grid_rect(i)
+		draw_rect(grid, SEAT_GROUND)
+		var cell := grid.size.x / float(GRID)
+		var line := Color(rim, 0.35)
+		for k in GRID + 1:
+			var t := float(k) * cell
+			draw_line(grid.position + Vector2(t, 0.0), grid.position + Vector2(t, grid.size.y), line,
+				maxf(1.0, u * 0.06))
+			draw_line(grid.position + Vector2(0.0, t), grid.position + Vector2(grid.size.x, t), line,
+				maxf(1.0, u * 0.06))
 
 ## Die Saumfarbe einer Bucht je Zustand (tint.a > 0: in der Farbe ihrer Sorte).
 static func edge_color(state: String, tint: Color) -> Color:
@@ -437,7 +457,7 @@ func _build() -> void:
 		child.queue_free()
 	_slots.clear()
 	_keys.clear()
-	_nets.clear()
+	_bay_labels.clear()
 	_hovered = -1
 	_hover_face = NO_FACE
 	_hover_key = -1
@@ -448,16 +468,19 @@ func _build() -> void:
 	queue_redraw()
 	if mode() == MODE_NONE:
 		return
-	_net_cell = net_cell()
 	var count := _count()
 	for i in count:
-		var net := _net_for(i)
-		if net != null:
-			net.name = "Netz%d" % i
-			net.position = net_rect(i).position
-			net.visible = _counted
-			add_child(net)
-		_nets.append(net if net != null else Control.new())
+		var rect := part_rect("label%d" % i)
+		var label := CasinoStyle.label(bay_label(i), _label_font_size(bay_label(i), rect.size.x),
+			TEXT_COLOR, HORIZONTAL_ALIGNMENT_CENTER)
+		label.name = "Schild%d" % i
+		label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+		label.clip_text = true
+		label.position = rect.position
+		label.size = rect.size
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(label)
+		_bay_labels.append(label)
 	_info_host = Control.new()
 	_info_host.name = "Auskunft"
 	_info_host.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -534,16 +557,6 @@ func _invisible_button(part: String) -> Button:
 		button.add_theme_stylebox_override(state, StyleBoxEmpty.new())
 	return button
 
-## Die Fläche einer Bucht: Stempel bzw. Seele der Karte.
-func _net_for(index: int) -> Control:
-	var cell := _net_cell
-	if cell <= 0.0:
-		return null
-	var option: Variant = choice.options[index]
-	var pack := option as Pack
-	return StampShapeView.build(StampShapeView.face_of(pack), cell,
-		PackDrawerView.pack_tint(pack) if pack != null else PackDrawerView.GOLD)
-
 func selected_indices() -> Array[int]:
 	return _selected.duplicate()
 
@@ -561,14 +574,14 @@ func option_at_px(pixel: Vector2) -> int:
 			return i
 	return -1
 
-## Wie viele Karten der Sorte einer Option das Magazin schon hält („" = unbekannt).
+## Wie viele Stempel der Sorte einer Option das Lager schon hält („" = unbekannt).
 func magazin_line(index: int) -> String:
 	var column := option_shelf_column(index)
 	if column < 0 or column >= magazin_counts.size():
 		return ""
-	return "Im Magazin: %d dieser Sorte" % int(magazin_counts[column])
+	return "Im Lager: %d dieser Sorte" % int(magazin_counts[column])
 
-## Die Magazin-Spalte einer Karten-Option (ihre Sorte, -1 = keine Karte).
+## Der Lager-Abschnitt einer Karten-Option (ihre Sorte, -1 = keine Karte).
 func option_shelf_column(index: int) -> int:
 	if choice == null or index < 0 or index >= choice.option_count():
 		return -1
@@ -580,32 +593,12 @@ func choosing() -> bool:
 
 # --- Die WAHL beginnt -----------------------------------------------------------
 
-## Die Optionen liegen: die Netze gehen auf, und es ist Zeit zu wählen (idempotent).
+## Die Optionen liegen: es ist Zeit zu wählen (idempotent).
 func options_landed() -> void:
 	if choice == null or _counted:
 		return
-	for i in _nets.size():
-		reveal_net(i)
 	_counted = true
 	_refresh()
-
-## Ein Netz geht auf.
-func reveal_net(index: int) -> void:
-	if index < 0 or index >= _nets.size() or _nets[index].visible:
-		return
-	var net := _nets[index]
-	net.visible = true
-	net.pivot_offset = net.size * 0.5
-	net.scale = Vector2.ONE * 0.4
-	net.modulate.a = 0.0
-	var pop := net.create_tween().set_parallel(true)
-	pop.tween_property(net, "scale", Vector2.ONE, NET_POP_TIME) \
-		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	pop.tween_property(net, "modulate:a", 1.0, NET_POP_TIME * 0.6)
-	net.set_meta("pop", pop)
-
-func net_shown(index: int) -> bool:
-	return index >= 0 and index < _nets.size() and _nets[index].visible
 
 # --- Wählen -----------------------------------------------------------------------
 
@@ -651,7 +644,7 @@ func _on_slot_hover(index: int, inside: bool) -> void:
 		_hover_face = NO_FACE
 	_refresh_info()
 
-## Über dem Netz nennt die Zelle unter dem Zeiger sich selbst.
+## Über dem Raster nennt die Stempel-Zelle unter dem Zeiger sich selbst.
 func _on_slot_input(event: InputEvent, index: int) -> void:
 	var motion := event as InputEventMouseMotion
 	if motion == null or index >= _slots.size():
@@ -661,15 +654,17 @@ func _on_slot_input(event: InputEvent, index: int) -> void:
 		_hover_face = face
 		_refresh_info()
 
-## Die Netz-Zelle unter einem Fenster-Pixel (NO_FACE = keine, auch bei verdecktem Netz).
+## Die Stempel-Zelle unter einem Fenster-Pixel (NO_FACE = keine; erst wenn die Optionen liegen).
 func net_face_at(index: int, local: Vector2) -> int:
-	if not net_shown(index):
+	if not _counted:
 		return NO_FACE
-	var rect := net_rect(index)
+	var rect := grid_rect(index)
 	if not rect.has_point(local):
 		return NO_FACE
-	var at := StampShapeView.cell_at(_card_face(index), rect, local)
-	return at if at >= 0 else NO_FACE
+	var cell := rect.size.x / float(GRID)
+	var at := Vector2i(int((local.x - rect.position.x) / cell), int((local.y - rect.position.y) / cell))
+	var i := option_cells(index).find(at)
+	return i if i >= 0 else NO_FACE
 
 func hover_face() -> int:
 	return _hover_face
@@ -791,7 +786,7 @@ func _idle_panel() -> Dictionary:
 		out["lines"] = [pack_line()]
 		return out
 	var left := choice.picks - _selected.size()
-	out["title"] = "Wähle deine Karte." if left > 0 else "Gewählt."
+	out["title"] = "Wähle deinen Stempel." if left > 0 else "Gewählt."
 	out["lines"] = ["Ungewähltes verfällt.", pack_line()]
 	return out
 
@@ -805,7 +800,7 @@ func plate_name() -> String:
 	var sort := CardPack.sort_name((choice.pack as CardPack).sort)
 	if choice.quality != CardPack.QUALITY_STANDARD:
 		sort += " " + CardPack.quality_name(choice.quality)
-	return "%s · %d Karten" % [sort, choice.option_count()]
+	return "%s · %d Stempel" % [sort, choice.option_count()]
 
 ## Die Paket-Zeile: Name samt Güte.
 func pack_line() -> String:
@@ -871,7 +866,7 @@ func body_state() -> Dictionary:
 	for i in _count():
 		var tint := Color(0.0, 0.0, 0.0, 0.0)
 		if choice.options[i] is Pack:
-			tint = PackDrawerView.pack_tint(choice.options[i] as Pack)
+			tint = StampStoreView.pack_tint(choice.options[i] as Pack)
 		bays.append({"state": bay_state(i), "tint": tint})
 	var name_text := ""
 	var count_text := ""

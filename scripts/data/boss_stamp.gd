@@ -1,6 +1,6 @@
 class_name BossStamp
 extends Resource
-## Der STEMPEL eines Deals: eine Form aus 1-4 Zellen, jede trägt genau EINE Wirkung
+## Der STEMPEL eines Deals: eine Form aus 1-12 Zellen, jede trägt genau EINE Wirkung
 ## (eine StampNet-Zelle). Gelegt wird er mit der Unterschrift auf den ECHTEN Würfel: er
 ## darf über jede Kante laufen, gedreht in Vierteldrehungen, nie gespiegelt. Seit dem
 ## 2026-12-09 trägt auch jede Karte (Pack.stamp) einen; gebucht wird in CardStamping.
@@ -15,6 +15,15 @@ const KREUZ := "kreuz"
 const L5 := "l5"
 const Y5 := "y5"
 const T5 := "t5"
+const RING3 := "ring3"
+const X3 := "x3"
+const RAUTE3 := "raute3"
+const U5 := "u5"
+const ECKE5 := "ecke5"
+const RING4 := "ring4"
+const SCHACH4 := "schach4"
+const DIAG4 := "diag4"
+const X4 := "x4"
 
 ## Form -> Zell-Versätze (Spalte, Zeile; Zeile wächst nach Bild-unten) in Ausgangslage.
 const SHAPES := {
@@ -28,10 +37,43 @@ const SHAPES := {
 	L5: [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(3, 0), Vector2i(0, 1)],
 	Y5: [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(3, 0), Vector2i(1, 1)],
 	T5: [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(1, 1), Vector2i(1, 2)],
+	RING3: [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(0, 1), Vector2i(2, 1),
+		Vector2i(0, 2), Vector2i(1, 2), Vector2i(2, 2)],
+	X3: [Vector2i(0, 0), Vector2i(2, 0), Vector2i(1, 1), Vector2i(0, 2), Vector2i(2, 2)],
+	RAUTE3: [Vector2i(1, 0), Vector2i(0, 1), Vector2i(2, 1), Vector2i(1, 2)],
+	U5: [Vector2i(0, 0), Vector2i(2, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(2, 1)],
+	ECKE5: [Vector2i(0, 0), Vector2i(0, 1), Vector2i(0, 2), Vector2i(1, 2), Vector2i(2, 2)],
+	RING4: [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(3, 0), Vector2i(0, 1),
+		Vector2i(3, 1), Vector2i(0, 2), Vector2i(3, 2), Vector2i(0, 3), Vector2i(1, 3),
+		Vector2i(2, 3), Vector2i(3, 3)],
+	SCHACH4: [Vector2i(0, 0), Vector2i(2, 0), Vector2i(1, 1), Vector2i(3, 1), Vector2i(0, 2),
+		Vector2i(2, 2), Vector2i(1, 3), Vector2i(3, 3)],
+	DIAG4: [Vector2i(0, 0), Vector2i(1, 1), Vector2i(2, 2), Vector2i(3, 3)],
+	X4: [Vector2i(0, 0), Vector2i(3, 0), Vector2i(1, 1), Vector2i(2, 1), Vector2i(1, 2),
+		Vector2i(2, 2), Vector2i(0, 3), Vector2i(3, 3)],
 }
 const SHAPE_NAMES := {
 	PUNKT: "Punkt", PAAR: "Paar", LINIE3: "Linie", WINKEL3: "Winkel", T4: "T-Stück", LINIE4: "Linie",
-	KREUZ: "Kreuz", L5: "Haken", Y5: "Gabel", T5: "Anker",
+	KREUZ: "Kreuz", L5: "Haken", Y5: "Gabel", T5: "Anker", RING3: "Ring", X3: "Kreuzstich",
+	RAUTE3: "Raute", U5: "Bügel", ECKE5: "Ecke", RING4: "Rahmen", SCHACH4: "Schachbrett",
+	DIAG4: "Diagonale", X4: "Andreaskreuz",
+}
+## GRÖSSENKLASSE nach Umriß: klein = höchstens 3 Zellen in 3 × 2, mittel = bis 3 × 3, groß = eine Seite 4.
+const CLASS_KLEIN := "klein"
+const CLASS_MITTEL := "mittel"
+const CLASS_GROSS := "gross"
+const SHAPE_CLASS := {
+	PUNKT: CLASS_KLEIN, PAAR: CLASS_KLEIN, LINIE3: CLASS_KLEIN, WINKEL3: CLASS_KLEIN,
+	T4: CLASS_MITTEL, KREUZ: CLASS_MITTEL, T5: CLASS_MITTEL, RING3: CLASS_MITTEL, X3: CLASS_MITTEL,
+	RAUTE3: CLASS_MITTEL, U5: CLASS_MITTEL, ECKE5: CLASS_MITTEL,
+	LINIE4: CLASS_GROSS, L5: CLASS_GROSS, Y5: CLASS_GROSS, RING4: CLASS_GROSS, SCHACH4: CLASS_GROSS,
+	DIAG4: CLASS_GROSS, X4: CLASS_GROSS,
+}
+## Die Formen je Klasse, in Tabellen-Reihenfolge (der Zug ist gleichverteilt).
+const CLASS_SHAPES := {
+	CLASS_KLEIN: [PUNKT, PAAR, LINIE3, WINKEL3],
+	CLASS_MITTEL: [T4, KREUZ, T5, RING3, X3, RAUTE3, U5, ECKE5],
+	CLASS_GROSS: [LINIE4, L5, Y5, RING4, SCHACH4, DIAG4, X4],
 }
 const SIZE_SHAPES := {1: [PUNKT], 2: [PAAR], 3: [LINIE3, WINKEL3], 4: [T4, LINIE4],
 	5: [KREUZ, L5, Y5, T5]}
@@ -83,6 +125,23 @@ func size() -> int:
 
 func cell_at(i: int) -> Dictionary:
 	return cells[i]["cell"] if i >= 0 and i < cells.size() else {}
+
+static func shape_class(shape: String) -> String:
+	return String(SHAPE_CLASS.get(shape, CLASS_KLEIN))
+
+## Umriß des Stempels in Ausgangslage (Breite, Höhe).
+func bounds() -> Vector2i:
+	var high := Vector2i(-1, -1)
+	for at in base_offsets():
+		high = Vector2i(maxi(high.x, at.x), maxi(high.y, at.y))
+	return high + Vector2i.ONE
+
+## Teilen zwei Feldlisten ein Feld?
+static func cells_overlap(a: Array[Vector2i], b: Array[Vector2i]) -> bool:
+	for at in a:
+		if b.has(at):
+			return true
+	return false
 
 func base_offsets() -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
@@ -362,21 +421,22 @@ static func _special_cell(kind: String, factors: Array, rng: RandomNumberGenerat
 			return StampNet.dope_cell()
 
 ## --- Die KARTEN-Stempel ---------------------------------------------------------
-## Je Paketgröße (Pack.TIER_*): Zellzahl, Augen JE Zelle (wie StampNet.NUMBER_VALUES) und
+## Je Paketgröße (Pack.TIER_*): die Größenklasse der Form, Augen JE Zelle (vorläufig) und
 ## die Chance, daß eine Material-Karte all ihre Zellen in EIN Material gießt.
 const CARD_RECIPES := [
-	{"cells": Vector2i(1, 2), "values": Vector2i(1, 2), "monolith": 0.0},
-	{"cells": Vector2i(2, 4), "values": Vector2i(1, 3), "monolith": 0.0},
-	{"cells": Vector2i(3, 5), "values": Vector2i(2, 5), "monolith": 0.3},
+	{"class": CLASS_KLEIN, "values": Vector2i(1, 2), "monolith": 0.0},
+	{"class": CLASS_MITTEL, "values": Vector2i(1, 3), "monolith": 0.0},
+	{"class": CLASS_GROSS, "values": Vector2i(2, 3), "monolith": 0.3},
 ]
 
 ## Stempel einer Regal-Karte: category ist die Engraving-Kategorie (Zahl, Material, Rune),
-## tier die Paketgröße; jede Zelle trägt eine Wirkung ihrer Sorte.
+## tier die Paketgröße (sie wählt die Klasse, die Form fällt gleichverteilt darin);
+## jede Zelle trägt eine Wirkung ihrer Sorte.
 static func roll_card(category: String, card_tier: int, rng: RandomNumberGenerator = null) -> BossStamp:
 	var recipe: Dictionary = CARD_RECIPES[clampi(card_tier, 0, CARD_RECIPES.size() - 1)]
-	var count := StampNet._range(rng, recipe["cells"].x, recipe["cells"].y)
-	var shapes: Array = SIZE_SHAPES[count]
+	var shapes: Array = CLASS_SHAPES[recipe["class"]]
 	var shape: String = shapes[StampNet._range(rng, 0, shapes.size() - 1)]
+	var count: int = (SHAPES[shape] as Array).size()
 	var monolith := ""
 	if category == Engraving.CATEGORY_MATERIAL and StampNet._roll_float(rng) < float(recipe["monolith"]):
 		monolith = StampNet._pick_material(rng)

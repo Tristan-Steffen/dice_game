@@ -69,14 +69,14 @@ func test_a_sold_bay_retracts_with_its_ware_and_stays_closed() -> void:
 	run.secret_stock[1] = run._secret_engraving_offer()
 	_seat(true)
 	var ware := body.ware(1)
-	assert_true(ware is DataCellView, "die Karte liegt im Fach")
+	assert_not_null(SecretShopBody.stamp_of(ware), "der Stempel liegt im Fach")
 	view.buy_offer(1)
 	_seat()
 	assert_true(body.riding(), "das Fach fährt ein")
 	assert_eq(body.ware(1), ware, "MIT der Ware")
 	await wait_seconds(SecretShopBody.close_time() + 0.2)
 	assert_eq(body.share(1), 0.0, "verkauft bleibt es zu")
-	assert_null(body.ware(1), "die Ware ist fort - sie reist als Licht")
+	assert_null(body.ware(1), "die Ware ist fort")
 	assert_eq(body.name_shown(1), SecretShopView.SOLD_NAME)
 	assert_eq(body.bar_color(1), SecretShopBody.RED, "die Leiste ist rot")
 
@@ -220,3 +220,28 @@ func _forgive_hologram_frees() -> void:
 		if error.is_engine_error() and "material_get_instance_shader_parameters" in str(error.code) \
 				+ str(error.function) + str(error.rationale):
 			error.handled = true
+
+## Eine Karte liegt angedockt auf einem Stift-Raster 4 × 3 im Fach, 1:1.
+func test_a_card_lies_docked_on_a_four_by_three_grid() -> void:
+	_seat(true)
+	run.secret_stock[1] = run._secret_engraving_offer()
+	_seat(true)
+	var ware := body.ware(1)
+	var grid := ware.find_child("Stifte", true, false) as PinGridBody
+	assert_not_null(grid)
+	assert_eq(Vector2i(grid.cols, grid.rows), SecretShopBody.DRAWER_GRID)
+	var stamp := SecretShopBody.stamp_of(ware)
+	assert_eq(stamp.state(), StampBody.STATE_LOOSE, "ohne Würfel darunter: große Marken")
+	assert_almost_eq(stamp.cell, StampBody.default_cell(), 0.0001, "1:1")
+	assert_eq(grid.up_count(), _corner_count(stamp),
+		"die Stifte stehen an seinen Ecken")
+	var side := Vector2(float(grid.cols), float(grid.rows)) * StampBody.default_cell()
+	assert_lte(side.x, SecretShopView.BAY_INNER.x, "quer im Fach")
+	assert_lte(side.y, SecretShopView.BAY_INNER.y, "längs im Fach")
+
+func _corner_count(stamp: StampBody) -> int:
+	var keys := {}
+	for d in StampBody.offsets_of(stamp.pack):
+		for key in PinGridBody.corners_of(d):
+			keys[key] = true
+	return keys.size()

@@ -558,7 +558,7 @@ func test_every_plot_uses_its_own_pit_slot():
 	var seen: Array[int] = []
 	for i in SideBetPanel.OFFER_COUNT:
 		var slot := TableScreen.side_bet_pit(i)
-		assert_ne(slot, TableScreen.PIT_MAGAZIN, "die Magazin-Grube bleibt Platz null")
+		assert_ne(slot, TableScreen.PIT_STORE, "das Lager-Fenster bleibt Platz null")
 		assert_false(seen.has(slot), "Plot %d hat sein EIGENES Loch" % i)
 		seen.append(slot)
 		# Und die Ablage der Auszahlungs-Seite teilt keinen Platz mit dem Tresen:

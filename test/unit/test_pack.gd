@@ -170,7 +170,7 @@ func test_the_special_roll_weights_are_the_documented_table() -> void:
 	for id in Pack.catalyst_ids() + StampNet.OPERATOR_IDS:
 		assert_eq(int(Pack.SPECIAL_ROLL_WEIGHTS[id]), 10, "%s" % id)
 		rest += int(Pack.SPECIAL_ROLL_WEIGHTS[id])
-	assert_eq(rest, 60, "ein Katalysator und fünf Operatoren")
+	assert_eq(rest, 50, "ein Katalysator und vier Operatoren")
 
 # --- Die drei Paketgrößen -------------------------------------------------------
 
@@ -181,11 +181,11 @@ func test_a_fresh_pack_is_a_standard_one() -> void:
 
 func test_the_size_stands_in_the_name() -> void:
 	assert_eq(Pack.tiered(Pack.number_pack(), Pack.TIER_GROSS).display_name,
-		"Große Zahlen-Karte")
+		"Große Zahlen-Stempel")
 	assert_eq(Pack.tiered(Pack.material_pack(), Pack.TIER_KOLOSSAL).display_name,
-		"Kolossale Material-Karte")
+		"Kolossale Material-Stempel")
 	assert_eq(Pack.tiered(Pack.dice_mod_pack(), Pack.TIER_NORMAL).display_name,
-		"Runen-Karte", "der Standard bleibt unmarkiert")
+		"Runen-Stempel", "der Standard bleibt unmarkiert")
 
 func test_the_price_climbs_with_the_size() -> void:
 	assert_eq(Pack.tiered(Pack.number_pack(), Pack.TIER_GROSS).price, 10)
@@ -221,9 +221,11 @@ func test_the_roll_hands_out_every_size_and_prefers_the_norm() -> void:
 		assert_true(seen.has(tier), "Größe %d fällt überhaupt" % tier)
 
 func test_the_shop_roll_carries_the_size_through() -> void:
-	var pack := Pack.roll_engraving_pack(Pack.TIER_KOLOSSAL)
-	assert_eq(pack.tier, Pack.TIER_KOLOSSAL)
-	assert_true(pack.display_name.begins_with("Kolossale "))
+	var pack := Pack.roll_engraving_pack(Pack.TIER_GROSS)
+	assert_eq(pack.tier, Pack.TIER_GROSS)
+	assert_true(pack.display_name.begins_with("Große "))
+	assert_eq(Pack.roll_engraving_pack(Pack.TIER_KOLOSSAL).tier, Pack.TIER_GROSS,
+		"Kolossal gibt nur ein Royal-Paket")
 	assert_eq(Pack.roll_engraving_pack().tier, Pack.TIER_NORMAL,
 		"ohne Angabe prägt jede Quelle Standard")
 
@@ -250,3 +252,22 @@ func test_a_rolled_raster_digit_lies_between_one_and_six() -> void:
 	for i in 30:
 		var cell := Pack.operator_pack(StampNet.OP_RASTER, rng).stamp.cell_at(0)
 		assert_between(int(cell["value"]), 1, 6)
+
+func test_loose_cards_stop_at_gross() -> void:
+	assert_eq(Pack.loose_tier(Pack.TIER_NORMAL), Pack.TIER_NORMAL)
+	assert_eq(Pack.loose_tier(Pack.TIER_GROSS), Pack.TIER_GROSS)
+	assert_eq(Pack.loose_tier(Pack.TIER_KOLOSSAL), Pack.TIER_GROSS)
+	assert_eq(Pack.deal_card(BossStamp.make(BossStamp.PUNKT, []), 1, Pack.TIER_KOLOSSAL).tier,
+		Pack.TIER_GROSS)
+
+func test_charges_cover_every_cell_count() -> void:
+	for cells in range(1, 13):
+		assert_true(Pack.CHARGE_WEIGHTS.has(cells), "%d Zellen" % cells)
+		for i in 20:
+			assert_between(Pack.roll_charges(cells), 1, 3)
+	assert_eq(int(Pack.CHARGE_WEIGHTS[12][2]), 0, "große Stempel tragen nie drei")
+
+func test_the_blueprint_is_gone() -> void:
+	assert_false(StampNet.OPERATOR_IDS.has("blueprint"))
+	assert_false(StampNet.OPERATORS.has("blueprint"))
+	assert_null(Pack.operator_pack("blueprint"))

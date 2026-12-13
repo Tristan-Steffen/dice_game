@@ -611,7 +611,7 @@ func _build_materials() -> void:
 	var plate: Material = _mat.get("plate")
 	var steel: Material = _mat.get("steel")
 	_mat = {
-		"plate": plate if plate != null else MagazinTrayDress.lacquer(),
+		"plate": plate if plate != null else DrumView.lacquer(),
 		"steel": steel if steel != null else StationParts.steel(ChipFrameView.STEEL, 0.4),
 		"epoxy": _mat.get("epoxy", StationParts.lit(EPOXY)),
 		"gold": _mat.get("gold", StationParts.steel(GOLD, 0.3)),

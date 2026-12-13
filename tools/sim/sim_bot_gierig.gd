@@ -292,7 +292,7 @@ static func _best_lay(run: GameRun, plan: Array, row: int, pack: Pack) -> Dictio
 	for lage: Dictionary in pack.stamp.board_placements():
 		var entry := {"slice": plan.size(), "uid": pack.pack_uid, "mode": GameRun.PRESS_PRECISE,
 			"col": lage["col"], "row": lage["row"], "cell": lage["cell"], "turns": lage["turns"]}
-		if run.press_plan_error(plan + [entry], row) == "placement":
+		if not run.press_fits(plan, row, pack.pack_uid, lage["col"], lage["row"], lage["cell"], lage["turns"]):
 			continue
 		var sum := eye_sum(run.press_preview(plan + [entry], row)["dice"])
 		if sum > top:

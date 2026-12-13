@@ -550,29 +550,23 @@ func test_the_arrival_flash_stands_on_the_spot_and_ignores_a_missing_one():
 
 # --- Die Löcher der Anzeige -------------------------------------------------------
 # Keine Fenster: sie kosten keinen der MAX_WINDOWS-Plätze und haben eigene
-# Uniforms. Die vier Trays des Magazins sind DAUERHAFT (Platz 0 und die letzten drei),
-# die übrigen sind die flüchtigen Schächte der Hebebühnen.
+# Uniforms. Das Fenster des Stempellagers ist DAUERHAFT (Platz 0), die übrigen sind die
+# flüchtigen Schächte der Hebebühnen.
 
-func test_each_magazin_tray_keeps_its_own_hole():
-	for column in PackDrawerView.COLUMNS:
-		var hole := Rect2(120 + 300 * column, 640, 280, 150)
-		screen.set_magazin_pit(column, hole, 7.0)
-		assert_eq(screen.pit_rect(TableScreen.magazin_pit(column)), hole,
-			"Tray %d behält sein Rechteck" % (column + 1))
-		assert_almost_eq(screen.pit_radius(TableScreen.magazin_pit(column)), 7.0, 0.0001)
-	screen.set_magazin_pit(2, Rect2(), 0.0)
-	assert_false(screen.pit_open(TableScreen.magazin_pit(2)), "ein Null-Rechteck heißt: kein Loch")
-	assert_true(screen.pit_open(TableScreen.magazin_pit(3)), "die anderen bleiben")
+func test_the_store_window_keeps_its_hole():
+	var hole := Rect2(120, 640, 900, 288)
+	screen.set_pit(TableScreen.PIT_STORE, hole, 0.0)
+	assert_eq(screen.pit_rect(TableScreen.PIT_STORE), hole)
+	screen.set_pit(TableScreen.PIT_STORE, Rect2(), 0.0)
+	assert_false(screen.pit_open(TableScreen.PIT_STORE), "ein Null-Rechteck heißt: kein Loch")
 
 func test_a_negative_pit_radius_is_refused():
-	screen.set_magazin_pit(0, Rect2(10, 10, 20, 20), -4.0)
-	assert_almost_eq(screen.pit_radius(TableScreen.PIT_MAGAZIN), 0.0, 0.0001)
+	screen.set_pit(TableScreen.PIT_STORE, Rect2(10, 10, 20, 20), -4.0)
+	assert_almost_eq(screen.pit_radius(TableScreen.PIT_STORE), 0.0, 0.0001)
 
 func test_die_schacht_loecher_kommen_und_gehen_die_grube_bleibt():
-	var magazin := Rect2(120, 640, 900, 150)
-	screen.set_magazin_pit(0, magazin, 7.0)
-	var tray := Rect2(1100, 640, 280, 150)
-	screen.set_magazin_pit(3, tray, 7.0)
+	var store := Rect2(120, 640, 900, 150)
+	screen.set_pit(TableScreen.PIT_STORE, store)
 	screen.set_pit(TableScreen.PIT_SHOP_PACK0, Rect2(200, 300, 400, 80))
 	# Jeder Wett-Plot hat seinen EIGENEN Platz - drei Gruben stehen unabhängig offen.
 	for i in SideBetPanel.OFFER_COUNT:
@@ -582,21 +576,17 @@ func test_die_schacht_loecher_kommen_und_gehen_die_grube_bleibt():
 	for i in SideBetPanel.OFFER_COUNT:
 		assert_true(screen.pit_open(TableScreen.side_bet_pit(i)),
 			"und die Grube von Plot %d auch" % i)
-	assert_true(screen.pit_open(TableScreen.PIT_MAGAZIN))
+	assert_true(screen.pit_open(TableScreen.PIT_STORE))
 	assert_false(screen.pit_open(TableScreen.PIT_PAYOUT), "was nie auffuhr")
-	# Möbel: der Graben der Walze steht dauerhaft; die Kammer ist mit der Prägebank gestorben.
-	var graben := Rect2(640, 480, 210, 164)
-	screen.set_pit(TableScreen.PIT_DRUM, graben)
 	# Der EINE Aufräum-Pfad: jeder Schacht zu, die Möbel-Gruben unberührt.
 	screen.clear_lift_pits()
-	for slot in range(TableScreen.PIT_MAGAZIN + 1, TableScreen.MAX_PITS):
+	for slot in range(TableScreen.PIT_STORE + 1, TableScreen.MAX_PITS):
 		if TableScreen.PERMANENT_PITS.has(slot):
 			continue
 		assert_false(screen.pit_open(slot), "Platz %d ist zu" % slot)
-	assert_eq(screen.pit_rect(TableScreen.PIT_MAGAZIN), magazin,
-		"die Magazin-Grube ist Möbel, kein Auftritt")
-	assert_eq(screen.pit_rect(TableScreen.magazin_pit(3)), tray, "jeder Tray")
-	assert_eq(screen.pit_rect(TableScreen.PIT_DRUM), graben, "der Graben ebenso")
+	assert_eq(screen.pit_rect(TableScreen.PIT_STORE), store,
+		"das Lager-Fenster ist Möbel, kein Auftritt")
+	assert_false(TableScreen.PERMANENT_PITS.has(20), "kein Graben mehr")
 	assert_false(TableScreen.PERMANENT_PITS.has(TableScreen.PIT_CHAMBER), "keine Kammer mehr")
 
 func test_ein_schacht_wird_in_weltmassen_genannt():

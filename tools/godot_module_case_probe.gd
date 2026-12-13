@@ -35,7 +35,7 @@ func _place() -> void:
 		game.add_child(hull)
 		hull.setup_module_bag(SETS[i])
 		hull.rotation.y = -PI / 2.0
-		hull.set_body_scale(PackDrawerView.CASSETTE_SCALE)
+		hull.set_body_scale(CardPackView.BODY_SCALE)
 		hull.position = at + Vector3((i / 2 - 0.5) * -5.0, 0.0, (i % 2 - 0.5) * 7.0)
 		hulls.append(hull)
 	hulls[2].set_torn(true)

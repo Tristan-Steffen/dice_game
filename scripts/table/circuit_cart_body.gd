@@ -55,7 +55,7 @@ func setup(view: Dictionary, permanent: bool) -> void:
 	_tint = tint_of(String(view.get("kind", "")))
 	var lit := _lit(light_of(_tint))
 	_box("Koerper", Vector3(DEPTH, BODY_HEIGHT, WIDTH), Vector3(0.0, BODY_HEIGHT * 0.5, 0.0),
-		MagazinTrayDress.lacquer())
+		DrumView.lacquer())
 	var steel := _steel()
 	for item in _frame(Vector2(2.0, 3.0), LID, BODY_HEIGHT + 0.025, 0.05):
 		_box("Deckelrahmen", item[0], item[1], steel)

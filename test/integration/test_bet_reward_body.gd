@@ -32,9 +32,9 @@ func test_discharge_empties_the_tray():
 
 ## Karte und Modul stehen IN ihrem Sockel: die Mulde faßt die Hülle, oben ragt nur ein Teil.
 func test_single_items_sit_in_their_seat():
-	var card := Pack.tiered(Pack.by_type(Pack.TYPE_MATERIAL), Pack.TIER_KOLOSSAL, null)
+	var card := Pack.tiered(Pack.by_type(Pack.TYPE_MATERIAL), Pack.TIER_NORMAL, null)
 	var trays: Array[BetRewardBody] = [
-		BetRewardBody.card(card, Pack.shelf_of(card), Color.WHITE, 3.2, card.display_name),
+		BetRewardBody.card(card, Pack.shelf_of(card), Color.WHITE, card.display_name),
 		BetRewardBody.module(ComboPart.all()[0])]
 	for tray in trays:
 		add_child_autofree(tray)

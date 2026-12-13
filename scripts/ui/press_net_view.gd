@@ -1,7 +1,7 @@
 class_name PressNetView
 extends RefCounted
 ## Die EINE Zelle eines Stempels: je Sorte Füllung und Zeichen. Die Karten-Fläche
-## (StampShapeView) und die Backung (StampNetOven) zeichnen damit.
+## (StampShapeView) liest damit.
 
 ## Zahl-Zellen cyan, Operatoren amber.
 const VALUE_TINT := Color("#8be9fd")
@@ -38,8 +38,8 @@ static func stamp_cell(entry: Dictionary, cell: float, accent: Color, dim := fal
 			tint = VALUE_TINT
 		StampNet.KIND_FACTOR:
 			text = StampNet.factor_glyph(int(entry.get("value", 1)))
-			rim = PackDrawerView.MULTIPLIER_TINT
-			tint = PackDrawerView.MULTIPLIER_TINT.lightened(0.35)
+			rim = StampStoreView.MULTIPLIER_TINT
+			tint = StampStoreView.MULTIPLIER_TINT.lightened(0.35)
 		StampNet.KIND_OPERATOR:
 			text = StampNet.operator_cell_glyph(entry)
 			rim = OPERATOR_TINT

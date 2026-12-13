@@ -67,7 +67,7 @@ func setup(plate_size: Vector2, pad: Rect2, sign_depth := 1.0, gate_top := -1.0)
 	plate = plate_size
 	_sign_depth = sign_depth
 	var steel := StationParts.steel()
-	var lacquer := MagazinTrayDress.lacquer()
+	var lacquer := DrumView.lacquer()
 	var x0 := -plate.x * 0.5
 	var x1 := plate.x * 0.5
 	var tub0 := x0 + sign_depth
@@ -369,8 +369,8 @@ func _slat_at(u: float) -> Transform3D:
 
 ## Die Oberkante des höchsten liegenden Pakets über dem Tisch.
 static func ware_top() -> float:
-	var s := PackDrawerView.CASSETTE_SCALE
-	return CardPackView.lying_height(s) + WARE_PROUD - DataCellView.DEPTH * s
+	var s := CardPackView.BODY_SCALE
+	return CardPackView.lying_height(s) + WARE_PROUD - CardPackView.RAW_DEPTH * s
 
 ## Lamellen über der Mulde (kopflos liest die MultiMesh nichts zurück).
 func slats_shown() -> int:

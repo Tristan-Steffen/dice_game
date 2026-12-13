@@ -67,7 +67,6 @@ func workshop_press(sim) -> Dictionary:
 		return {"plan": [{"slice": 0, "uid": soul.pack_uid, "mode": GameRun.PRESS_PRECISE,
 			"die": row * GameRun.BLOCK_SIZE + randi() % run.block_dice(row).size()}], "row": row}
 	cards.shuffle()
-	var dice := run.block_dice(row)
 	var plan: Array = []
 	var count := 1 + randi() % mini(cards.size(), GameRun.PRESS_SLICES)
 	# GRUPPE: entladen nur, wenn jede Karte es darf und die Energie reicht.
@@ -81,11 +80,10 @@ func workshop_press(sim) -> Dictionary:
 			continue
 		var lages: Array[Dictionary] = []
 		for lage: Dictionary in pack.stamp.board_placements():
-			var fits := true
-			for at: Vector2i in lage["cells"]:
-				fits = fits and at.x < dice.size()
-			if fits:
+			if run.press_fits(plan, row, pack.pack_uid, lage["col"], lage["row"], lage["cell"], lage["turns"]):
 				lages.append(lage)
+		if lages.is_empty():
+			continue
 		var lage: Dictionary = lages[randi() % lages.size()]
 		plan.append({"slice": k, "uid": pack.pack_uid, "mode": GameRun.PRESS_PRECISE,
 			"col": lage["col"], "row": lage["row"], "cell": lage["cell"], "turns": lage["turns"]})

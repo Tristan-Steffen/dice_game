@@ -125,7 +125,7 @@ static func secret_buyable(run: GameRun, offer: Dictionary) -> bool:
 			return run.powerbank_price() >= 0
 	return true
 
-## Karten des Magazins mit Stempel und Ladung (Katalysator und Blaupause legt kein Bot).
+## Karten des Magazins mit Stempel und Ladung (Katalysatoren legt kein Bot).
 static func press_cards(run: GameRun) -> Array[Pack]:
 	var out: Array[Pack] = []
 	for pack in run.owned_packs:

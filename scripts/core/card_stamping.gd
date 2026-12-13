@@ -8,7 +8,7 @@ extends RefCounted
 const FIZZLE_NAKED := "naked"        # Veredelung auf einer Seite ohne Material
 const FIZZLE_DOPED := "doped"        # Veredelung auf einer schon veredelten Seite
 const FIZZLE_POINTER := "pointer"    # Pfeil vom Brett hinaus
-const FIZZLE_OPERATOR := "operator"  # Operator, den ein Stempel nicht tragen kann (Blaupause)
+const FIZZLE_OPERATOR := "operator"  # Operator, den ein Stempel nicht tragen kann (tote ids)
 
 ## Gibt dem Würfel die Seele einer Seelen-Karte; liefert die alte ("" = keine), sie ist verloren.
 static func apply_essence(die: DieDefinition, essence_id: String) -> String:

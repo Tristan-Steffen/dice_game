@@ -77,7 +77,7 @@ func test_settle_hard_rewrites() -> void:
 	body.seat(_state())
 	assert_eq(body.writes(), before + 6)
 
-## Der Würfel-Geist einer Seelen-Karte färbt die Fassung; nur der Wechsel schreibt.
+## Der Würfel-Geist einer Seelen-Stempel färbt die Fassung; nur der Wechsel schreibt.
 func test_the_soul_preview_tints_the_socket() -> void:
 	body.seat(_state())
 	var dark := body.ring_color(2)
@@ -106,3 +106,36 @@ func test_ignite_writes_the_soul_first_and_flashes() -> void:
 	assert_eq(body.ring_color(1), Color(StampShapeView.soul_glow(Essence.ARGON) * 0.85, 1.0))
 	body.settle_hard()
 	assert_true(body.soul_preview(1).is_empty())
+
+## Das Brett ist ein TRAY: Rahmen über die Würfelseiten, Stifte an den Kreuzungen.
+func test_board_tray_and_pins_are_built() -> void:
+	assert_not_null(body.get_node_or_null("Tray"))
+	var pins := body.board_pins()
+	assert_not_null(pins)
+	assert_eq(pins.cols, (parts["nets"] as Array).size())
+	assert_eq(pins.rows, 6)
+	assert_almost_eq(pins.position.y, PressBenchBody.BOARD_FLOOR, 0.001)
+	assert_gt(PressBenchBody.TRAY_RIM, PressBenchBody.BOARD_FLOOR + StampBody.THICK,
+		"der Rahmen steht über dem angedockten Stempel")
+
+func test_dock_has_its_own_pin_grid() -> void:
+	var pins := body.dock_pins()
+	assert_not_null(pins)
+	assert_eq(pins.cols, int(parts["dock_cols"]))
+	assert_eq(pins.rows, PressBenchView.DOCK_ROWS)
+	var grid: Rect2 = parts["dock_grid"]
+	var want := _to_world(grid.get_center())
+	assert_almost_eq(pins.global_position.x, want.x, 0.01)
+	assert_almost_eq(pins.global_position.z, want.z, 0.01)
+
+func test_seat_raises_pins_and_dock_light_blinks() -> void:
+	body.seat({"bays": [], "board_pins": {Vector2i(1, 1): Color.RED},
+		"dock_pins": {Vector2i(0, 0): Color.BLUE}}, true)
+	assert_eq(body.board_pins().up_count(), 1)
+	assert_eq(body.dock_pins().up_count(), 1)
+	body.set_dock_light(0.0, 0.0)
+	var rest := body.dock_light()
+	body.set_dock_light(0.0, 1.0)
+	assert_eq(body.dock_light(), Color(PressBenchBody.DENY_COLOR, 1.0), "rot bei Abweisung")
+	body.set_dock_light(1.0, 0.0)
+	assert_gt(body.dock_light().get_luminance(), rest.get_luminance(), "Entladen leuchtet")

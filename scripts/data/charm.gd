@@ -739,7 +739,7 @@ static func display_case() -> Charm:
 	return _make(DISPLAY_CASE, "Vitrine", "+2 Mult je oberer Material-Seite, veredelt +6.")
 
 static func jewelry_box() -> Charm:
-	return _make(JEWELRY_BOX, "Schmuckkästchen", "Rundenende: je übrigem Würfel 10 % Chance auf eine Material-Karte.")
+	return _make(JEWELRY_BOX, "Schmuckkästchen", "Rundenende: je übrigem Würfel 10 % Chance auf einen Material-Stempel.")
 
 static func rectifier() -> Charm:
 	return _make(RECTIFIER, "Gleichrichter", "Nach jeder Hand: obere Seiten der gewerteten Würfel werden dauerhaft ihr Mittelwert (aufgerundet).")
@@ -750,7 +750,7 @@ static func bargain_hunter() -> Charm:
 	return _make(BARGAIN_HUNTER, "Schnäppchenjäger", "Pakete kosten 30 % weniger.")
 
 static func stamp_machine() -> Charm:
-	return _make(STAMP_MACHINE, "Frankiermaschine", "Rundenende: 1 zufällige Upgrade-Karte.")
+	return _make(STAMP_MACHINE, "Frankiermaschine", "Rundenende: 1 zufälliger Stempel.")
 
 static func fine_print() -> Charm:
 	return _make(FINE_PRINT, "Kleingedrucktes", "Paket-Kauf: 20 % Chance auf volle Erstattung.")
@@ -835,7 +835,7 @@ static func bell_jar() -> Charm:
 	return _make(BELL_JAR, "Glasglocke", "Vakuum-Würfel: jede Seite trägt eine dritte Rune.")
 
 static func glaze_brush() -> Charm:
-	return _make(GLAZE_BRUSH, "Lasurpinsel", "Firnis trifft veredelte Seite: stattdessen eine Veredelungs-Karte.")
+	return _make(GLAZE_BRUSH, "Lasurpinsel", "Firnis trifft veredelte Seite: stattdessen ein Veredelungs-Stempel.")
 
 static func fluorescent_tube() -> Charm:
 	return _make(FLUORESCENT_TUBE, "Leuchtstoffröhre", "Phosphoreszenz speichert auch ihren Mult und zahlt ihn erneut aus.")
@@ -912,7 +912,7 @@ static func kiln() -> Charm:
 
 ## bench_clamp statt clamp: clamp() ist eine eingebaute Godot-Funktion.
 static func bench_clamp() -> Charm:
-	return _make(CLAMP, "Zwinge", "Upgrade-Karten brennen mit 25 % Chance nicht aus.")
+	return _make(CLAMP, "Zwinge", "Stempel brennen mit 25 % Chance nicht aus.")
 
 static func encore() -> Charm:
 	return _make(ENCORE, "Füllhorn", "Überladungs-Stufe 5 erreicht: ein Sonderbestand gratis.")
@@ -929,7 +929,7 @@ static func jackpot_bell() -> Charm:
 	return _make(JACKPOT_BELL, "Jackpotglocke", "Erste Hand der Runde über dem Blind: +$10.")
 
 static func deposit_shelf() -> Charm:
-	return _make(DEPOSIT_SHELF, "Pfandregal", "Rundenende: +$1 je 3 Karten im Magazin (max. $15).")
+	return _make(DEPOSIT_SHELF, "Pfandregal", "Rundenende: +$1 je 3 Stempel im Lager (max. $15).")
 
 static func tip_jar() -> Charm:
 	return _make(TIP_JAR, "Trinkgeldglas", "Jeder Krit zahlt seinen ×-Wert in $ (aufgerundet).")

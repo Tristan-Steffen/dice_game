@@ -81,9 +81,9 @@ func test_hard_seat_of_an_empty_run_clears_everything() -> void:
 	assert_false(board.riding())
 
 func test_info_writes_name_and_text_and_falls_back() -> void:
-	board.set_info({"name": "Aschegeld", "text": "Ausgebrannte Karte: +$2.", "kind": Circuit.KIND_MONEY})
+	board.set_info({"name": "Aschegeld", "text": "Ausgebrannter Stempel: +$2.", "kind": Circuit.KIND_MONEY})
 	assert_eq(board.info_title(), "Aschegeld")
-	assert_eq(board.info_text(), "Ausgebrannte Karte: +$2.")
+	assert_eq(board.info_text(), "Ausgebrannter Stempel: +$2.")
 	board.set_info({})
 	assert_eq(board.info_title(), CircuitBoardView.IDLE_TITLE)
 
