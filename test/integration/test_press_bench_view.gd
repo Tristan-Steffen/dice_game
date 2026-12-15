@@ -1,5 +1,5 @@
 extends GutTest
-## Die PRÄGEBANK als Fenster: Layout, Hand, Andocken, Dock, Plan, Vorschau, Zeremonie.
+## Die PRÄGEBANK als Fenster: Layout, Leser, Hand, Andocken, Entlade-Schlitz, Plan, Vorschau, Zeremonie.
 
 ## Der Vorrat im Spiel (1280 × 720, Würfel 0,96).
 const POOL := Rect2(2916.4, 1994.8, 664.2, 551.2)
@@ -50,25 +50,29 @@ func _dock_on_board(pack: Pack, col: int, row: int) -> bool:
 
 # --- Layout --------------------------------------------------------------------------------
 
-func test_bench_is_flush_on_top_and_holds_board_and_dock() -> void:
+func test_bench_is_flush_on_top_and_holds_board_band_and_keys() -> void:
 	var bench := view.part_rect("bench")
 	assert_almost_eq(bench.position.y, POOL.position.y, 0.01)
 	assert_true(bench.size.y >= POOL.size.y - 0.01)
-	for part in [view.board_rect(), view.dock_rect(), view.press_rect(), view.digits_rect()]:
+	for part in [view.board_rect(), view.band_rect(), view.press_rect(), view.digits_rect()]:
 		assert_true(bench.grow(0.01).encloses(part), "in der Bank")
-	assert_gt(view.dock_rect().position.x, view.board_rect().end.x, "das Dock rechts am Brett")
-	assert_gt(view.press_rect().position.y, view.dock_rect().end.y, "die Tasten unter dem Dock")
-	assert_almost_eq(view.press_rect().end.y, view.digits_rect().end.y, 0.01, "unten bündig")
+	assert_almost_eq(view.band_rect().position.y, view.board_rect().end.y, 0.01, "das Band an der Vorderkante")
+	assert_gt(view.press_rect().position.x, view.board_rect().end.x, "die Tasten rechts am Brett")
+	assert_gt(view.digits_rect().position.y, view.press_rect().end.y, "ENDZIFFER unter PRÄGEN")
+	assert_true(view.sockel_rect().encloses(view.board_rect()), "das Brett steht auf dem Sockel")
 
 func test_rise_lifts_the_bench_top_to_the_pool_frame() -> void:
 	var raised := PressBenchView.layout(POOL, U, 0.0, EDGE, 34.5)
 	assert_almost_eq((raised["bench"] as Rect2).position.y, POOL.position.y - 34.5, 0.01)
 
 func test_board_is_one_even_grid_of_die_edges() -> void:
-	assert_almost_eq(view.cell_size(), EDGE, 0.01, "Zelle = Würfelkante")
-	assert_almost_eq(view.board_rect().size.x, EDGE * 6.0, 0.01, "ohne Spaltenfuge")
+	var pitch := EDGE * DieBloom.LINE_PITCH
+	assert_almost_eq(view.cell_size(), pitch, 0.01, "Zelle = Würfelkante samt Luft")
+	assert_gt(view.cell_size(), EDGE, "die Platten stehen mit Luft")
+	assert_almost_eq(view.board_rect().size.x, pitch * 6.0, 0.01, "ohne Spaltenfuge")
 	for col in 6:
-		assert_eq(view.net_rect(col).size, Vector2(EDGE, EDGE * 6.0))
+		assert_almost_eq(view.net_rect(col).size.x, pitch, 0.01)
+		assert_almost_eq(view.net_rect(col).size.y, pitch * 6.0, 0.01)
 		for row in 6:
 			var hit := view.cell_at(_over(col, row))
 			assert_eq(int(hit["die"]), col)
@@ -76,12 +80,18 @@ func test_board_is_one_even_grid_of_die_edges() -> void:
 	assert_almost_eq(view.board_cell_rect(Vector2i(1, 0)).position.x,
 		view.board_cell_rect(Vector2i(0, 0)).end.x, 0.01, "Kante an Kante")
 
-func test_dock_grid_has_four_rows_and_grows_to_twelve() -> void:
-	assert_eq(view.dock_cols(), PressBenchView.DOCK_MIN_COLS)
-	assert_eq(view.dock_grid_rect().size, Vector2(EDGE * 8.0, EDGE * 4.0))
+func test_band_holds_four_readers() -> void:
+	var band := view.band_rect()
+	for k in PressBenchView.READERS:
+		var window := view.window_rect(k)
+		assert_true(band.grow(0.01).encloses(window), "Fenster %d im Band" % k)
+		assert_true(view.reader_rect(k).encloses(window))
+		assert_almost_eq(view.stub_rect(k).position.y, band.end.y, 0.01, "der Stummel vor dem Band")
+		if k > 0:
+			assert_gt(window.position.x, view.window_rect(k - 1).end.x, "nebeneinander")
 	var wide := PressBenchView.layout(POOL, U, 0.0, EDGE, 0.0, 99999.0)
-	assert_eq(int(wide["dock_cols"]), PressBenchView.DOCK_MAX_COLS)
-	assert_almost_eq((wide["dock_grid"] as Rect2).size.y, EDGE * 4.0, 0.01, "die Zelle bleibt")
+	assert_lt((wide["info"] as Rect2).position.y, (wide["strip"] as Rect2).position.y,
+		"mit Platz steht der Info-Schirm unter den Tasten")
 
 func test_strip_holds_matrix_and_info() -> void:
 	var strip := view.part_rect("strip")
@@ -102,7 +112,14 @@ func test_pick_up_takes_the_card_into_the_hand() -> void:
 	var returned: Array = []
 	view.card_returned.connect(func(uid: int) -> void: returned.append(uid))
 	assert_true(view.pick_up(b.pack_uid))
-	assert_eq(returned, [a.pack_uid], "die alte fliegt heim")
+	assert_true(returned.is_empty(), "die alte bleibt in ihrem Leser stecken")
+	assert_eq(view.active_uid(), b.pack_uid, "der zuletzt gesteckte ist aktiv")
+	assert_eq(view.reader_of(a.pack_uid), 0)
+	assert_eq(view.reader_of(b.pack_uid), 1)
+	assert_true(view.plan().is_empty(), "ohne Lage prägt keiner")
+	assert_true(view.click(view.window_rect(0).get_center()), "ein Klick aufs Fenster macht ihn aktiv")
+	assert_eq(view.active_uid(), a.pack_uid)
+	assert_eq(view.reader_of(a.pack_uid), 0, "er behält seinen Leser")
 
 func test_empty_card_cannot_be_held() -> void:
 	var empty := _card(StampNet.value_cell(1))
@@ -153,13 +170,12 @@ func test_over_the_edge_is_invalid_and_does_not_dock() -> void:
 	assert_true(view.laid().is_empty(), "ungültig dockt nichts an")
 	assert_false(view.held().is_empty(), "bleibt in der Hand")
 
-func test_overlap_is_refused() -> void:
+func test_stamps_may_stack() -> void:
 	var a := _card(StampNet.value_cell(2))
 	var b := _card(StampNet.value_cell(1))
 	assert_true(_dock_on_board(a, 1, 1))
-	view.pick_up(b.pack_uid)
-	view.hover_at(_over(1, 1))
-	assert_eq(String(view.held()["reason"]), "overlap")
+	assert_true(_dock_on_board(b, 1, 1), "der zweite liegt auf dem ersten")
+	assert_eq(view.laid().size(), 2)
 
 func test_click_on_docked_lifts_it_back_into_the_hand() -> void:
 	var a := _card(StampNet.value_cell(2))
@@ -173,59 +189,90 @@ func test_right_click_sends_docked_home() -> void:
 	_dock_on_board(a, 3, 3)
 	var returned: Array = []
 	view.card_returned.connect(func(uid: int) -> void: returned.append(uid))
-	assert_true(view.right_click(_over(3, 3)))
+	assert_true(view.right_click(view.window_rect(view.reader_of(a.pack_uid)).get_center()),
+		"ein Rechtsklick auf sein Fenster wirft ihn aus")
 	assert_eq(returned, [a.pack_uid])
 	assert_true(view.laid().is_empty())
 
-func test_right_click_over_board_turns_else_sends_home() -> void:
+func test_right_click_over_board_turns_over_a_reader_ejects() -> void:
 	var a := _card(StampNet.value_cell(2), 1, BossStamp.LINIE3)
 	view.pick_up(a.pack_uid)
 	assert_true(view.right_click(_over(2, 2)))
 	assert_eq(int(view.held()["turns"]), 1, "über dem Brett dreht er")
-	assert_true(view.right_click(Vector2(5, 5)))
-	assert_true(view.held().is_empty(), "außerhalb fliegt er heim")
+	var returned: Array = []
+	view.card_returned.connect(func(uid: int) -> void: returned.append(uid))
+	assert_true(view.right_click(view.stub_rect(0).get_center()))
+	assert_eq(returned, [a.pack_uid], "über dem Leser fährt er heraus und heim")
+	assert_true(view.reserved_uids().is_empty())
 
-# --- Dock ------------------------------------------------------------------------------------
+# --- Der ENTLADER ---------------------------------------------------------------------------
 
-func test_dock_takes_three_and_the_game_picks_the_spot() -> void:
-	for i in 3:
-		var card := _card(StampNet.value_cell(1))
-		view.pick_up(card.pack_uid)
-		view.hover_at(view.dock_grid_rect().get_center())
-		assert_eq(String(view.held()["over"]), "dock")
-		assert_true(view.click(view.dock_grid_rect().get_center()), "Stempel %d" % i)
-	assert_eq(view.dock_count(), 3)
-	assert_true(view.discharging())
-	var cells: Array = []
-	for entry in view.laid():
-		cells.append_array(entry["cells"])
-	for i in cells.size():
-		for j in range(i + 1, cells.size()):
-			var a: Vector2i = cells[i]
-			var b: Vector2i = cells[j]
-			assert_gt(absi(a.x - b.x) + absi(a.y - b.y), 1, "nie Kante an Kante")
+func test_entlader_stamps_follow_the_bench_entries_in_the_plan() -> void:
+	run.station = Station.DISCHARGER
+	var a := _card(StampNet.value_cell(1))
+	assert_true(_dock_on_board(a, 0, 0))
+	var b := _card(StampNet.value_cell(1))
+	var c := _card(StampNet.value_cell(1))
+	view.set_discharge_uids([b.pack_uid, -1, c.pack_uid])
+	var plan := view.plan()
+	assert_eq(plan.size(), 3)
+	assert_eq(String(plan[0]["seat"]), GameRun.PRESS_SEAT_BOARD, "erst die Bank")
+	for i in [1, 2]:
+		assert_eq(String(plan[i]["seat"]), GameRun.PRESS_SEAT_DOCK, "dann der Entlader")
+		assert_eq(String(plan[i]["mode"]), GameRun.PRESS_BLIND)
+	assert_eq(view.plan_error(), "")
+	assert_false(bool(view.reader_state(0)["discharge"]), "die Leser prägen genau")
+
+func test_entlader_alone_makes_the_press_ready() -> void:
+	run.station = Station.DISCHARGER
+	var b := _card(StampNet.value_cell(1))
+	view.set_discharge_uids([b.pack_uid])
+	assert_true(view.laid().is_empty())
+	assert_true(view.plan_ready(), "PRÄGEN entlädt auch ohne Brett")
+
+func test_entlader_without_station_is_refused() -> void:
+	run.station = ""
+	var b := _card(StampNet.value_cell(1))
+	view.set_discharge_uids([b.pack_uid])
+	assert_eq(view.plan_error(), "no_station")
+	assert_ne(String(PressBenchView.ERROR_TEXTS.get("no_station", "")), "")
+
+func test_bench_has_no_mode_key() -> void:
+	assert_false(view.has_method("mode_rect"))
+	assert_false(view.has_method("set_discharge"))
+
+func test_the_bench_takes_four_stamps_at_most() -> void:
+	for i in GameRun.PRESS_READERS:
+		assert_true(_dock_on_board(_card(StampNet.value_cell(1)), i, 0), "Stempel %d" % i)
 	var fourth := _card(StampNet.value_cell(1))
-	view.pick_up(fourth.pack_uid)
-	view.hover_at(view.dock_grid_rect().get_center())
-	assert_eq(String(view.held()["reason"]), "too_many")
-	view.click(view.dock_grid_rect().get_center())
-	assert_eq(view.deny_reason(), "too_many", "rotes Blinken samt Grund")
-	assert_gt(view.deny_share(), 0.0)
-
-func test_soul_card_cannot_enter_the_dock() -> void:
-	var soul := run.grant_pack(Pack.essence_card(Essence.ARGON))
-	view.pick_up(soul.pack_uid)
-	view.hover_at(view.dock_grid_rect().get_center())
-	assert_eq(String(view.held()["reason"]), "soul_precise_only")
+	assert_false(view.pick_up(fourth.pack_uid), "ein fünfter wird abgewiesen")
+	assert_true(view.held().is_empty())
+	assert_eq(view.deny_reason(), "readers")
+	assert_ne(String(PressBenchView.ERROR_TEXTS.get("readers", "")), "")
 
 func test_dock_line_counts_shots_and_energy() -> void:
+	run.station = Station.DISCHARGER
 	var card := _card(StampNet.value_cell(1), 2)
-	view.pick_up(card.pack_uid)
-	view.hover_at(view.dock_grid_rect().get_center())
-	view.click(view.dock_grid_rect().get_center())
+	view.set_discharge_uids([card.pack_uid])
 	assert_eq(view.discharge_count(), run.discharge_shots(card))
 	assert_eq(view.discharge_cost(), run.discharge_cost(view.plan()))
 	assert_true(view.dock_line().contains("Energie"))
+
+func test_hovering_a_pinned_stamp_shows_only_its_change() -> void:
+	var a := _card(StampNet.value_cell(3))
+	var b := _card(StampNet.value_cell(2))
+	assert_true(_dock_on_board(a, 0, 0))
+	assert_true(_dock_on_board(b, 1, 0))
+	var both: DieDefinition = view.shown_dice()[1]
+	view.hover_at(view.board_cell_rect(Vector2i(0, 0)).get_center())
+	assert_eq(view.focus_uid(), a.pack_uid)
+	var face := int(DieNet.LINE[0])
+	var booked: DieDefinition = run.owned_pool[1]
+	assert_eq((view.shown_dice()[1] as DieDefinition).faces[face], booked.faces[face], "der andere schweigt")
+	assert_eq(view.bay_state(1)["pins"], [], "seine Heftung auch")
+	view.hover_at(Vector2(-1e9, -1e9))
+	assert_eq(view.focus_uid(), -1)
+	assert_eq((view.shown_dice()[1] as DieDefinition).faces[face], both.faces[face])
 
 # --- Plan und Vorschau -----------------------------------------------------------------------
 
@@ -233,16 +280,13 @@ func test_plan_uses_the_seat_format() -> void:
 	var a := _card(StampNet.value_cell(2))
 	var b := _card(StampNet.value_cell(1))
 	_dock_on_board(a, 1, 2)
-	view.pick_up(b.pack_uid)
-	view.hover_at(view.dock_grid_rect().get_center())
-	view.click(view.dock_grid_rect().get_center())
+	_dock_on_board(b, 3, 0)
 	var plan := view.plan()
 	assert_eq(plan.size(), 2)
 	assert_eq(String(plan[0]["seat"]), GameRun.PRESS_SEAT_BOARD)
 	assert_eq(int(plan[0]["col"]), 1)
 	assert_eq(int(plan[0]["row"]), 2)
-	assert_eq(String(plan[1]["seat"]), GameRun.PRESS_SEAT_DOCK)
-	assert_eq(String(plan[1]["mode"]), GameRun.PRESS_BLIND)
+	assert_eq(String(plan[1]["mode"]), GameRun.PRESS_PRECISE)
 	assert_eq(view.plan_error(), "")
 	assert_true(view.plan_ready())
 
@@ -256,12 +300,27 @@ func test_docked_stamp_shows_the_result_in_its_tint() -> void:
 	assert_eq(view.bay_state(1)["pins"][0]["faces"], [int(DieNet.LINE[2])])
 	assert_true(view.face_state(0, 2)["under"] == null)
 
-func test_a_held_stamp_changes_nothing() -> void:
+## Der aktive Stempel zeigt unter dem Zeiger Geist und Ergebnis; gebucht und geheftet ist nichts.
+func test_a_held_stamp_previews_under_the_pointer() -> void:
 	var a := _card(StampNet.value_cell(2))
 	view.pick_up(a.pack_uid)
 	view.hover_at(_over(1, 2))
-	assert_eq(int(view.face_state(1, 2)["value"]), 3, "unter der Hand bleibt der Stand")
-	assert_false(bool(view.face_state(1, 2)["changed"]))
+	assert_eq(int(view.face_state(1, 2)["value"]), 5, "die Vorschau unter dem Geist")
+	var ghost: Dictionary = view.bay_state(1)["ghost"]
+	assert_eq(ghost["faces"], [int(DieNet.LINE[2])])
+	assert_true(bool(ghost["valid"]))
+	assert_true(view.bay_state(1)["pins"].is_empty(), "noch nicht geheftet")
+	assert_true(view.plan().is_empty())
+	view.hover_at(_over(3, 4))
+	assert_eq(int(view.face_state(1, 2)["value"]), 3, "der Geist zog weiter")
+	assert_true(view.bay_state(1)["ghost"].is_empty())
+	assert_false(view.bay_state(3)["ghost"].is_empty())
+	# Heften, dann über den Leser wieder lösen: der Geist folgt erneut.
+	view.click(_over(3, 4))
+	assert_eq(view.plan().size(), 1)
+	assert_true(view.click(view.window_rect(view.reader_of(a.pack_uid)).get_center()))
+	assert_eq(view.active_uid(), a.pack_uid)
+	assert_true(view.plan().is_empty(), "gelöst")
 
 func test_check_pins_releases_a_stamp_over_a_swapped_die() -> void:
 	var a := _card(StampNet.value_cell(2))
@@ -328,3 +387,20 @@ func test_digits_toggle() -> void:
 func test_press_title_counts_presses() -> void:
 	assert_eq(view.press_title(), PressBenchView.PRESS_TEXT if run.press_limit() == 1
 		else PressBenchView.PRESS_COUNT_TEXT % [run.presses_this_round + 1, run.press_limit()])
+
+func test_the_matrix_numbers_the_dice_of_its_block() -> void:
+	var matrix := view.get_node("Matrix") as BlockSummaryView
+	assert_eq(matrix.first_number, 7, "Block 2 zeigt die Würfel 7-12")
+	view.show_block(3)
+	assert_eq(matrix.first_number, 19)
+
+func test_a_hovered_pool_block_takes_over_the_matrix() -> void:
+	var matrix := view.get_node("Matrix") as BlockSummaryView
+	view.peek_block(4)
+	assert_eq(view.matrix_row(), 4)
+	assert_eq(matrix.first_number, 25)
+	assert_eq(matrix.shown_dice()[0], run.owned_pool[24])
+	view.peek_block(-1)
+	assert_eq(view.matrix_row(), 1)
+	assert_eq(matrix.first_number, 7)
+	assert_eq(matrix.shown_dice()[0], view.shown_dice()[0])

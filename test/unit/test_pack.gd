@@ -257,8 +257,6 @@ func test_loose_cards_stop_at_gross() -> void:
 	assert_eq(Pack.loose_tier(Pack.TIER_NORMAL), Pack.TIER_NORMAL)
 	assert_eq(Pack.loose_tier(Pack.TIER_GROSS), Pack.TIER_GROSS)
 	assert_eq(Pack.loose_tier(Pack.TIER_KOLOSSAL), Pack.TIER_GROSS)
-	assert_eq(Pack.deal_card(BossStamp.make(BossStamp.PUNKT, []), 1, Pack.TIER_KOLOSSAL).tier,
-		Pack.TIER_GROSS)
 
 func test_charges_cover_every_cell_count() -> void:
 	for cells in range(1, 13):

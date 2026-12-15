@@ -1,6 +1,6 @@
 extends GutTest
-## Die ZUSAMMENFASSUNG eines Blocks: eine Matrix Würfel × Ziffer, der Zeiger trifft Spalte und
-## Zeile, darunter Augen, häufigste Ziffer und Seelen/Material/Runen.
+## Die ZUSAMMENFASSUNG eines Blocks: eine Matrix Ziffer × Würfel (Spalte = Würfel), der Zeiger
+## trifft Spalte und Zeile, darunter Augen, häufigste Ziffer und Seelen/Material/Runen.
 
 func _dice() -> Array:
 	var run := GameRun.new_run()
@@ -15,13 +15,17 @@ func test_columns_answer_the_pointer() -> void:
 	view.show_block(_dice(), 4)
 	assert_eq(view.hovered_digit(), 4)
 	for d in 10:
-		assert_eq(view.digit_at(view.column_rect(d).get_center()), d)
+		assert_eq(view.digit_at(view.digit_rect(d).get_center()), d)
 	assert_eq(view.digit_at(Vector2(view.size.x * 0.5, view.size.y - 2.0)), -1,
-		"unter den Spalten keine Ziffer")
-	for row in 6:
-		assert_eq(view.row_at(view.cell_rect(row, 3).get_center()), row)
-		assert_true(view.columns_rect().encloses(view.row_rect(row)), "jede Zeile in der Matrix")
-	assert_eq(view.row_at(view.tile_rect(0).get_center()), -1)
+		"unter der Matrix keine Ziffer")
+	# Je Würfel eine SPALTE wie auf dem Brett: Sitz 1 steht rechts von Sitz 0, Ziffern laufen abwärts.
+	for seat in 6:
+		assert_eq(view.die_at(view.cell_rect(seat, 3).get_center()), seat)
+		assert_true(view.columns_rect().encloses(view.die_rect(seat)), "jede Spalte in der Matrix")
+	assert_gt(view.cell_rect(1, 0).position.x, view.cell_rect(0, 0).position.x)
+	assert_almost_eq(view.cell_rect(1, 0).position.y, view.cell_rect(0, 0).position.y, 0.01)
+	assert_gt(view.cell_rect(0, 1).position.y, view.cell_rect(0, 0).position.y)
+	assert_eq(view.die_at(view.tile_rect(0).get_center()), -1)
 	assert_eq(view.cell(3, 4)["kind"], "empty", "der leere Sitz")
 	var first := _dice()[0] as DieDefinition
 	assert_eq(int(view.cell(0, 4)["count"]), BlockCardView._count(first, 4))
@@ -44,9 +48,9 @@ func test_an_empty_block_says_so() -> void:
 	view.show_block([null, null], -1)
 	assert_eq(view.lines()[1], "Kein Würfel im Block")
 
-## Die Zeile des gewählten Würfels ist golden; ein Kandidat schreibt sie zur Probe neu, und
+## Die Spalte des gewählten Würfels ist golden; ein Kandidat schreibt sie zur Probe neu, und
 ## was der gewählte trug, bleibt als Umriß.
-func test_pick_and_candidate_share_a_row() -> void:
+func test_pick_and_candidate_share_a_column() -> void:
 	var view := BlockSummaryView.new()
 	add_child_autofree(view)
 	view.size = Vector2(290, 380)

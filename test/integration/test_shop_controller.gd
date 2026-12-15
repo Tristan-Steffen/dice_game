@@ -348,6 +348,24 @@ func test_the_sign_dims_when_the_purse_is_short() -> void:
 	run.money = 0
 	assert_false(shop.place_sign(0)["affordable"], "der Geldstand gilt sofort")
 
+func test_a_full_store_closes_card_and_soul_packs_but_not_modules() -> void:
+	_force_packs(_mixed())
+	run.owned_packs.clear()
+	var packs: Array[Pack] = []
+	for i in GameRun.STORE_CAPACITY:
+		packs.append(Pack.number_pack())
+	run.grant_packs(packs)
+	shop._show()
+	var money := run.money
+	for seat in 3:
+		assert_eq(shop.place_sign(seat)["price"], ShopController.STORE_FULL_TEXT)
+		assert_false(shop.place_sign(seat)["affordable"])
+		assert_true(shop.pack_buttons[seat].disabled)
+		shop.buy_pack(seat)
+		assert_false(shop.pack_bought[seat], "nichts gekauft (%d)" % seat)
+	assert_eq(run.money, money, "kein Geld abgezogen")
+	assert_ne(shop.place_sign(3)["price"], ShopController.STORE_FULL_TEXT, "Module bleiben kaufbar")
+
 func test_the_place_stock_stays_index_true_across_a_purchase() -> void:
 	_force_packs(_mixed())
 	var before := shop.place_stock()

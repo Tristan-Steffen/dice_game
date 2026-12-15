@@ -82,12 +82,7 @@ func _steps() -> Array:
 			bench.hover_cell(0, 1)
 			bench.rotate(1),
 			func() -> bool: return not bench.ghost().is_empty()],
-		["5_entladen", func() -> void:
-			bench.hover_cell(-1, -1)
-			bench.click(bench.mode_rect().get_center()),
-			func() -> bool: return bench.discharging()],
 		["6_genau_gepraegt", func() -> void:
-			bench.set_blind(false)
 			bench.hover_cell(0, 1)
 			bench.pin()
 			bench.hover_cell(-1, -1)

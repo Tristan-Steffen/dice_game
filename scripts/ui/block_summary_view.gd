@@ -1,10 +1,10 @@
 class_name BlockSummaryView
 extends Control
-## Die ZUSAMMENFASSUNG eines Blocks im Auskunft-Display der Auslage: eine MATRIX Würfel × End-
-## Ziffer (Zeile = Sitz, Spalte = Ziffer 0-9, die Zelle leuchtet nach der Zahl ihrer Seiten),
-## darunter je Ziffer die Summe und ihre Änderung, zwei Kacheln (Augen, häufigste Ziffer) und
+## Die ZUSAMMENFASSUNG eines Blocks im Auskunft-Display der Auslage: eine MATRIX End-Ziffer ×
+## Würfel (Spalte = Sitz wie auf dem Brett der Prägebank, Zeile = Ziffer 0-9, die Zelle leuchtet
+## nach der Zahl ihrer Seiten), rechts je Ziffer die Summe und ihre Änderung, darunter zwei Kacheln (Augen, häufigste Ziffer) und
 ## eine Zeile Seelen/Material/Runen. Die Rechnung steht in BlockCardView; hier wird gemalt.
-## VERGLEICH: die Zeile des gewählten Würfels ist golden; ein Kandidat aus dem Vorrat schreibt
+## VERGLEICH: die Spalte des gewählten Würfels ist golden; ein Kandidat aus dem Vorrat schreibt
 ## sie grün neu (was der gewählte trug, bleibt als goldener Umriß) - Gold geht, Grün kommt.
 ## Ohne Wahl ändert ein Kandidat nichts.
 
@@ -24,10 +24,12 @@ const TILE_RIM := Color(0.3, 0.75, 0.9, 0.35)
 const COLUMNS_SHARE := 0.68
 const PAD_SHARE := 0.04
 const TILES_SHARE := 0.18
-## Zeilen der Matrix in Zell-Höhen: Kopf (Ziffern), je Sitz eine, Summe, Änderung.
-const HEAD_ROWS := 1.25
-const TOTAL_ROWS := 1.1
-const DELTA_ROWS := 0.85
+## Kopfzeile (Würfel-Nummern) in Zeilenhöhen; Spalten in Würfel-Spaltenbreiten: Ziffer, je
+## Sitz eine, Summe, Änderung.
+const HEAD_ROWS := 1.15
+const LABEL_COLS := 0.7
+const TOTAL_COLS := 0.8
+const DELTA_COLS := 0.7
 ## Die Helligkeit einer Zelle nach der Zahl ihrer Seiten (1, 2, 3+).
 const COUNT_GLOW: Array[float] = [0.5, 0.78, 1.0]
 
@@ -36,15 +38,18 @@ var _hover := -1
 var _pick := -1
 var _hover_row := -1
 var _candidate: DieDefinition = null
+## Die Nummer des ersten Würfels im Vorrat (Block 2 zeigt 7-12).
+var first_number := 1
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 ## Der EINE Schreiber: die Würfel (null = leerer Sitz), die überfahrene Ziffer, der gewählte
-## Sitz, der Kandidat aus dem Vorrat und der überfahrene Sitz.
+## Sitz, der Kandidat aus dem Vorrat, der überfahrene Sitz und die Nummer des ersten Würfels.
 func show_block(dice: Array, hover_digit := -1, pick := -1,
-		candidate: DieDefinition = null, hover_row := -1) -> void:
+		candidate: DieDefinition = null, hover_row := -1, first := 1) -> void:
 	_dice = dice.duplicate()
+	first_number = first
 	_hover = hover_digit
 	_pick = pick if pick >= 0 and pick < _dice.size() and _dice[pick] != null else -1
 	_candidate = candidate
@@ -83,7 +88,7 @@ func cell(row: int, digit: int) -> Dictionary:
 		return {"count": own, "ghost": 0, "kind": "pick"}
 	return {"count": BlockCardView._count(_candidate, digit), "ghost": own, "kind": "candidate"}
 
-## Die Summe einer Spalte, wie sie stünde, und ihre Änderung durch den Kandidaten.
+## Die Summe einer Ziffer, wie sie stünde, und ihre Änderung durch den Kandidaten.
 func column_total(digit: int) -> int:
 	return BlockCardView.digit_total(shown_dice(), digit)
 
@@ -99,17 +104,20 @@ func delta_text(digit: int) -> String:
 func hovered_digit() -> int:
 	return _hover
 
-func row_count() -> int:
+func die_count() -> int:
 	return maxi(_dice.size(), 1)
 
-## Das Feld der Matrix samt Kopf, Summe und Änderung (lokal).
+## Das Feld der Matrix samt Kopf, Ziffern-Spalte, Summe und Änderung (lokal).
 func columns_rect() -> Rect2:
 	var pad := size.y * PAD_SHARE
 	return Rect2(Vector2(pad, pad), Vector2(maxf(size.x - pad * 2.0, 1.0),
 		maxf(size.y * COLUMNS_SHARE - pad, 1.0)))
 
 func _row_height() -> float:
-	return columns_rect().size.y / (HEAD_ROWS + float(row_count()) + TOTAL_ROWS + DELTA_ROWS)
+	return columns_rect().size.y / (HEAD_ROWS + 10.0)
+
+func _col_width() -> float:
+	return columns_rect().size.x / (LABEL_COLS + float(die_count()) + TOTAL_COLS + DELTA_COLS)
 
 ## Die zwei Kacheln unter der Matrix (lokal).
 func tile_rect(index: int) -> Rect2:
@@ -118,37 +126,39 @@ func tile_rect(index: int) -> Rect2:
 	var w := (size.x - pad * 3.0) * 0.5
 	return Rect2(Vector2(pad + float(index) * (w + pad), top), Vector2(w, size.y * TILES_SHARE))
 
-## Die Spalte einer Ziffer (lokal).
-func column_rect(digit: int) -> Rect2:
-	var field := columns_rect()
-	var step := field.size.x / 10.0
-	return Rect2(Vector2(field.position.x + step * float(digit), field.position.y),
-		Vector2(step, field.size.y))
-
-## Die Zeile eines Sitzes über alle Spalten (lokal).
-func row_rect(row: int) -> Rect2:
+## Die Zeile einer Ziffer über die Würfel-Spalten (lokal).
+func digit_rect(digit: int) -> Rect2:
 	var field := columns_rect()
 	var high := _row_height()
-	return Rect2(Vector2(field.position.x, field.position.y + high * (HEAD_ROWS + float(row))),
-		Vector2(field.size.x, high))
+	var wide := _col_width()
+	return Rect2(Vector2(field.position.x + wide * LABEL_COLS,
+		field.position.y + high * (HEAD_ROWS + float(digit))), Vector2(wide * float(die_count()), high))
 
-func cell_rect(row: int, digit: int) -> Rect2:
-	var line := row_rect(row)
-	var col := column_rect(digit)
+## Die Spalte eines Sitzes über alle Ziffern (lokal).
+func die_rect(seat: int) -> Rect2:
+	var field := columns_rect()
+	var high := _row_height()
+	var wide := _col_width()
+	return Rect2(Vector2(field.position.x + wide * (LABEL_COLS + float(seat)),
+		field.position.y + high * HEAD_ROWS), Vector2(wide, high * 10.0))
+
+func cell_rect(seat: int, digit: int) -> Rect2:
+	var col := die_rect(seat)
+	var line := digit_rect(digit)
 	return Rect2(Vector2(col.position.x, line.position.y), Vector2(col.size.x, line.size.y))
 
 ## Die Ziffer unter einem lokalen Punkt (-1 = keine).
 func digit_at(local: Vector2) -> int:
-	var field := columns_rect()
-	if not field.has_point(local):
-		return -1
-	return clampi(int((local.x - field.position.x) / (field.size.x / 10.0)), 0, 9)
+	for d in 10:
+		if digit_rect(d).has_point(local):
+			return d
+	return -1
 
 ## Der Sitz unter einem lokalen Punkt (-1 = keiner).
-func row_at(local: Vector2) -> int:
-	for row in _dice.size():
-		if row_rect(row).has_point(local):
-			return row
+func die_at(local: Vector2) -> int:
+	for seat in _dice.size():
+		if die_rect(seat).has_point(local):
+			return seat
 	return -1
 
 ## Die drei Aussagen: Augen, häufigste Ziffer, Seelen/Material/Runen.
@@ -190,40 +200,46 @@ func _draw() -> void:
 	if font == null:
 		return
 	var high := _row_height()
-	var head_px := maxi(9, int(high * HEAD_ROWS * 0.82))
-	var total_px := maxi(8, int(high * TOTAL_ROWS * 0.8))
-	var delta_px := maxi(8, int(high * DELTA_ROWS * 0.85))
-	var count_px := maxi(7, int(high * 0.74))
+	var wide := _col_width()
 	var field := columns_rect()
-	var rows_top := field.position.y + high * HEAD_ROWS
-	var rows_end := rows_top + high * float(row_count())
+	var head_px := maxi(9, int(minf(high * HEAD_ROWS * 0.8, wide * 0.6)))
+	var digit_px := maxi(8, int(minf(high * 0.8, wide * LABEL_COLS * 0.9)))
+	var count_px := maxi(7, int(minf(high * 0.74, wide * 0.5)))
 	var line := maxf(1.5, high * 0.1)
+	var dice_end := field.position.x + wide * (LABEL_COLS + float(die_count()))
+	for seat in _dice.size():
+		var col := die_rect(seat)
+		var tone := MUTED if _dice[seat] == null else INK
+		if seat == _pick:
+			tone = CANDIDATE if _candidate != null else PICK
+		draw_string(font, Vector2(col.position.x, field.position.y + float(head_px) * 0.95),
+			str(first_number + seat), HORIZONTAL_ALIGNMENT_CENTER, col.size.x, head_px, tone)
 	for d in 10:
-		var col := column_rect(d)
+		var row := digit_rect(d)
 		var lit := d == _hover
 		var delta := column_delta(d)
 		var total := column_total(d)
+		var base := row.get_center().y
 		if lit:
-			draw_rect(Rect2(Vector2(col.position.x, field.position.y),
-				Vector2(col.size.x, rows_end - field.position.y + high * TOTAL_ROWS)),
-				Color(HOVER, 0.12))
-		draw_string(font, Vector2(col.position.x, field.position.y + float(head_px) * 0.95), str(d),
-			HORIZONTAL_ALIGNMENT_CENTER, col.size.x, head_px,
+			draw_rect(Rect2(Vector2(field.position.x, row.position.y),
+				Vector2(dice_end + wide * TOTAL_COLS - field.position.x, row.size.y)), Color(HOVER, 0.12))
+		draw_string(font, Vector2(field.position.x, base + float(digit_px) * 0.36), str(d),
+			HORIZONTAL_ALIGNMENT_CENTER, wide * LABEL_COLS, digit_px,
 			HOVER if lit else (INK if total > 0 else MUTED))
-		for row in _dice.size():
-			_draw_cell(font, cell_rect(row, d), cell(row, d), count_px, line)
+		for seat in _dice.size():
+			_draw_cell(font, cell_rect(seat, d), cell(seat, d), count_px, line)
 		var total_color := INK if total > 0 else MUTED
 		if delta != 0:
 			total_color = CANDIDATE if delta > 0 else PICK
-		draw_string(font, Vector2(col.position.x, rows_end + float(total_px) * 1.05), str(total),
-			HORIZONTAL_ALIGNMENT_CENTER, col.size.x, total_px, total_color)
+		draw_string(font, Vector2(dice_end, base + float(digit_px) * 0.36), str(total),
+			HORIZONTAL_ALIGNMENT_CENTER, wide * TOTAL_COLS, digit_px, total_color)
 		if delta != 0:
-			draw_string(font, Vector2(col.position.x, field.end.y - float(delta_px) * 0.1),
-				delta_text(d), HORIZONTAL_ALIGNMENT_CENTER, col.size.x, delta_px, total_color)
+			draw_string(font, Vector2(dice_end + wide * TOTAL_COLS, base + float(digit_px) * 0.36),
+				delta_text(d), HORIZONTAL_ALIGNMENT_CENTER, wide * DELTA_COLS, digit_px, total_color)
 	if _hover_row >= 0 and _hover_row != _pick:
-		draw_rect(row_rect(_hover_row).grow(-line * 0.5), HOVER, false, line)
+		draw_rect(die_rect(_hover_row).grow(-line * 0.5), HOVER, false, line)
 	if _pick >= 0:
-		draw_rect(row_rect(_pick).grow(-line * 0.5), CANDIDATE if _candidate != null else PICK,
+		draw_rect(die_rect(_pick).grow(-line * 0.5), CANDIDATE if _candidate != null else PICK,
 			false, line)
 	_draw_tiles(font)
 	var pad := size.y * PAD_SHARE

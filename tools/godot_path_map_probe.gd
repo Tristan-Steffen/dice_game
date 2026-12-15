@@ -5,7 +5,7 @@ extends SceneTree
 ##   Godot --path . --resolution 1280x720 --position 4000,2400 --quit-after 1800 \
 ##     --script tools/godot_path_map_probe.gd
 
-const OUT := "E:/Generated Images/Fumble/leiterbahn_welle4_2026-12-12/"
+const OUT := "E:/Generated Images/Fumble/leiterbahn_info_2026-12-15/"
 const SETTLE := 50
 const CAP := 600
 
@@ -69,10 +69,17 @@ func _steps() -> Array:
 			nodes[1][1]["circuit"] = Circuit.family_id(Circuit.COMBO_BASE, "four_kind_and_pair")
 			nodes[2][2]["circuit"] = Circuit.family_id(Circuit.COMBO_MULT, "double_three_kind"),
 			func() -> bool: return _ready_hub()],
+		["1b_karte", func() -> void:
+			var nodes: Array = _run().path_map["nodes"]
+			nodes[0][1]["circuit"] = Circuit.family_id(Circuit.COMBO_MULT, "three_pairs")
+			nodes[0][1]["malus"] = DealClause.FUSE_FAILURE
+			_map().open(_run().path_view_state(), _run().circuit_board_state())
+			_map().select(1),
+			func() -> bool: return _ready_hub()],
 		["2_knoten_gewaehlt", func() -> void:
 			var reach := _run().path_reachable()
-			_map().select(reach[0])
-			_map().hover_at(PathMapView.node_rect(_map().size, 2, 1).get_center()),
+			_map().select(reach[1])
+			_map().hover_at(_map().node_rect(2, 1).get_center()),
 			func() -> bool: return _ready_hub()],
 		["3_runde_4", func() -> void:
 			_map().hover_at(Vector2(-1, -1))
@@ -87,7 +94,10 @@ func _steps() -> Array:
 						game.set("route_pending", true)
 						game.call("_refresh_hub_info")
 					return false
-				return _ready_hub() and _map().mode == PathMapView.MODE_PATH],
+				if not (_ready_hub() and _map().mode == PathMapView.MODE_PATH):
+					return false
+				_map().select(_run().path_reachable()[0])
+				return true],
 		["4_loeten", func() -> void:
 			_play_rows(2)
 			var run := _run()

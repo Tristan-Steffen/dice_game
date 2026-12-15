@@ -788,6 +788,10 @@ func pays_cards() -> bool:
 	return payout_kind in [Payout.PACKS, Payout.PACK, Payout.SPECIAL, Payout.CATALYST,
 		Payout.OPERATOR, Payout.DIE]
 
+## Braucht der Gewinn einen Platz im Lager? Jede Karte und jedes Karten-/Seelen-Paket (eine Wahl).
+func needs_store_place() -> bool:
+	return pays_cards() or payout_kind in [Payout.CARD_PACK, Payout.DICE_PACK]
+
 ## Die Magazin-Sorte der Gewinn-Karten (für Körper und Sammel-Zeile).
 func reward_shelf(factor: float = 1.0) -> String:
 	var cards := reward_cards(factor)

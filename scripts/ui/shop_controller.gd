@@ -328,10 +328,18 @@ func place_sign(seat: int) -> Dictionary:
 		return out
 	var price := pack_prices[seat]
 	var money: int = run.money if run != null else 0
-	out.merge({"price": price_text(price), "affordable": money >= price,
-		"price_color": CasinoStyle.MONEY if money >= price else CasinoStyle.MONEY.darkened(0.55),
+	var full := _store_blocked(pack)
+	var afford := money >= price and not full
+	out.merge({"price": STORE_FULL_TEXT if full else price_text(price), "affordable": afford,
+		"price_color": CasinoStyle.MONEY if afford else CasinoStyle.MONEY.darkened(0.55),
 		"sold": seat < pack_bought.size() and pack_bought[seat]}, true)
 	return out
+
+## Am vollen Lager ist kein Stempel und kein Karten-/Seelen-Paket kaufbar.
+const STORE_FULL_TEXT := "Lager voll"
+
+func _store_blocked(pack: Resource) -> bool:
+	return run != null and GameRun.takes_store_place(pack) and run.store_full()
 
 ## Das SCHILD eines Charm-Platzes: „CHARM“, die Raritätslampe, der Preis.
 func charm_sign(index: int) -> Dictionary:
@@ -404,7 +412,8 @@ func pack_info(seat: int) -> Dictionary:
 	if grade != "" and grade != CardPackView.SASH_NAMES[0]:
 		title += " · " + grade
 	var price := pack_prices[seat] if seat < pack_prices.size() else 0
-	return {"title": title, "body": body, "price": price_text(price),
+	return {"title": title, "body": body,
+		"price": STORE_FULL_TEXT if _store_blocked(pack) else price_text(price),
 		"price_color": CasinoStyle.MONEY, "net": null}
 
 ## Die Auskunft eines Charm-Platzes ({} = leer).
@@ -490,7 +499,8 @@ func _refresh_buttons() -> void:
 		charm_buttons[i].disabled = not selling or not free or run.charms_full() \
 			or run.money < _charm_price(charm_options[i])
 	for seat in pack_buttons.size():
-		pack_buttons[seat].disabled = not selling or _shown_pack(seat) == null
+		pack_buttons[seat].disabled = not selling or _shown_pack(seat) == null \
+			or _store_blocked(_shown_pack(seat))
 	for key: String in key_buttons:
 		(key_buttons[key] as Button).disabled = not bool(key_state(key).get("enabled", false))
 
@@ -526,7 +536,7 @@ func buy_pack(seat: int) -> void:
 	if pack == null or run == null or not selling:
 		return
 	var price := pack_prices[seat]
-	if run.money < price:
+	if run.money < price or _store_blocked(pack):
 		purchase_denied.emit()
 		return
 	var refund := 0

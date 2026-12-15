@@ -208,6 +208,9 @@ func meter_line(index: int) -> String:
 const OFFER_TONE := Color("#ffb347")
 const RUNNING_TONE := Color("#8be9fd")
 
+## Eine Wette mit Karten-Lohn am vollen Lager: das Preisfenster sagt es.
+const STORE_FULL_TEXT := "Lager voll"
+
 ## Was der KÖRPER eines Plots zeigt: tone = Zustandsfarbe (Alpha 0 = dunkel), share = Stand
 ## 0..1, holds = der Geld-Einsatz steht noch im Halter, stake = der Einsatz im Preisfenster
 ## (rot, solange er nicht bezahlbar ist; nach dem Setzen, was er gekostet hat).
@@ -224,6 +227,8 @@ func plot_state(index: int) -> Dictionary:
 			out["stake"] = bet.stake_label(run.side_bet_stake_factor() if run != null else 1.0)
 			if run == null or not run.can_place_side_bet(bet):
 				out["stake_tone"] = CasinoStyle.RED
+			if run != null and run.side_bet_store_blocked(bet):
+				out["stake"] = STORE_FULL_TEXT
 		return out
 	out["stake"] = String(_stake_texts.get(index, bet.stake_label()))
 	var live := bet.live_state(_result)

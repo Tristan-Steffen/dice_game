@@ -78,12 +78,8 @@ func _steps() -> Array:
 			bench.hover_cell(-1, -1)
 			bench.set_digits(true),
 			func() -> bool: return bench.digits_only()],
-		["4_entladen", func() -> void:
-			bench.set_digits(false)
-			bench.click(bench.mode_rect().get_center()),
-			func() -> bool: return bench.discharging()],
 		["5_genau_schlag", func() -> void:
-			bench.click(bench.mode_rect().get_center())
+			bench.set_digits(false)
 			bench.request_press(),
 			func() -> bool:
 				var p := bench.ceremony_progress()

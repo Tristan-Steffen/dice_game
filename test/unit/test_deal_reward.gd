@@ -7,9 +7,6 @@ var run: GameRun
 func before_each() -> void:
 	run = GameRun.new_run()
 
-func _special_stamp(cell: Dictionary) -> BossStamp:
-	return BossStamp.make(BossStamp.PAAR, [StampNet.value_cell(2), cell])
-
 func _to_boss_round() -> void:
 	run.round_number = GameRun.GOAL_BLOCK
 	run.roll_route_offers()
@@ -33,27 +30,6 @@ func test_normal_rounds_lay_out_no_deals() -> void:
 		run.round_number = r
 		run.roll_route_offers()
 		assert_true(run.route_offers.is_empty(), "Runde %d ohne Deal" % r)
-
-func test_the_sort_follows_the_cells() -> void:
-	var number := Pack.deal_card(BossStamp.make(BossStamp.PUNKT, [StampNet.value_cell(4)]), 1)
-	assert_eq(Pack.shelf_of(number), Engraving.CATEGORY_NUMBER)
-	var material := Pack.deal_card(_special_stamp(StampNet.material_cell(DieMaterial.all()[0].id)), 1)
-	assert_eq(Pack.shelf_of(material), Engraving.CATEGORY_MATERIAL)
-	var rune_stamp := BossStamp.make(BossStamp.LINIE3, [StampNet.value_cell(2),
-		StampNet.material_cell(DieMaterial.all()[0].id), StampNet.rune_cell(Rune.all()[0].id)])
-	assert_eq(Pack.shelf_of(Pack.deal_card(rune_stamp, 2)), Engraving.CATEGORY_DICE)
-	for cell in [StampNet.dope_cell(), StampNet.factor_cell(2), BossStamp.pointer_cell(Vector2i(1, 0))]:
-		var card := Pack.deal_card(_special_stamp(cell), 1)
-		assert_eq(Pack.shelf_of(card), Pack.SHELF_SPECIAL)
-		assert_false(card.blind_allowed(), "Sonderbestand nur genau")
-
-func test_the_eyes_grow_with_the_progress_tier() -> void:
-	var plain := 0
-	var grown := 0
-	for i in 40:
-		plain += BossStamp.roll_valued(DealClause.Tier.ONE, 5.0, 1.0).eye_total()
-		grown += BossStamp.roll_valued(DealClause.Tier.ONE, 5.0, DiceOffer.tier_face_factor(5)).eye_total()
-	assert_gt(grown, plain)
 
 func test_the_boss_round_offers_three_souls() -> void:
 	run.round_number = GameRun.GOAL_BLOCK

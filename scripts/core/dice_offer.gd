@@ -167,6 +167,24 @@ static func roll_essence_of_rarity(owned_essences: Array[String], rarity: int) -
 			return pool.pick_random().id
 	return ""
 
+## Bis zu count verschiedene handelbare Seelen GENAU dieser Seltenheit, ohne exclude und ohne
+## Unikate im Besitz (Seelenschmiede); weniger, wenn der Topf nicht reicht.
+static func soul_options(owned_essences: Array[String], rarity: int, exclude: String, count: int,
+		rng: RandomNumberGenerator = null) -> Array[String]:
+	var pool: Array[String] = []
+	for essence in Essence.tradeable():
+		if int(essence.rarity) != rarity or essence.id == exclude:
+			continue
+		if essence.unique and owned_essences.has(essence.id):
+			continue
+		pool.append(essence.id)
+	var out: Array[String] = []
+	while out.size() < count and not pool.is_empty():
+		var at := rng.randi_range(0, pool.size() - 1) if rng != null else randi_range(0, pool.size() - 1)
+		out.append(pool[at])
+		pool.remove_at(at)
+	return out
+
 # --- SEELEN-PAKETE ---------------------------------------------------------------------
 
 ## Edel hebt jede Karte mit dieser Chance um eine Seltenheit.

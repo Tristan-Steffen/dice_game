@@ -26,7 +26,8 @@ const KEY_UNITS := 7.0
 ## Bei Karten nimmt die Energie diesen Anteil der Zähler-Zeile.
 const ENERGY_SHARE := 0.32
 ## Die Netz-Zelle wächst höchstens so groß (u).
-## Ein Tablett: Raster GRID × GRID Würfelkanten, Rand höchstens BAY_PAD_MAX_UNITS, Schild darunter.
+## Eine Bucht: der DRUCK der Form im Raster GRID × GRID Würfelkanten, darunter das BETT mit dem
+## quer liegenden Riegel, dann das Schild; Rand höchstens BAY_PAD_MAX_UNITS.
 const GRID := 4
 const BAY_PAD_MAX_UNITS := 1.2
 const BAY_LABEL_UNITS := 6.5
@@ -116,36 +117,47 @@ func _count() -> int:
 
 # --- Die BUCHTEN (rein, prüfbar) ------------------------------------------------------
 
-## Die Buchten in area: je Option ein TABLETT mit einem Stift-Raster GRID × GRID in der
-## Würfelkante cell (nie kleiner), darunter das Schild. Was neben den Rastern übrig bleibt,
-## teilt sich in gleiche Ränder und Luft - schrumpfen dürfen nur sie.
-## Rückgabe: cell, pad, bays/grids/labels (je Bucht ein Rect2), fits (alle Raster passen).
-static func tray_layout(area: Rect2, count: int, cell: float, u: float) -> Dictionary:
-	var out := {"cell": cell, "pad": 0.0, "bays": [], "grids": [], "labels": [], "fits": false}
+## Die Buchten in area: je Option der DRUCK ihrer Form im Raster GRID × GRID in der Würfelkante
+## cell (nie kleiner), darunter das BETT des Riegels (bed, Display-px, nie kleiner), dann das
+## Schild. Was übrig bleibt, teilt sich in gleiche Ränder und Luft - schrumpfen dürfen nur sie.
+## Rückgabe: cell, pad, bays/grids/beds/labels (je Bucht ein Rect2), fits (alles paßt).
+static func tray_layout(area: Rect2, count: int, cell: float, u: float, bed := Vector2.ZERO) -> Dictionary:
+	var out := {"cell": cell, "pad": 0.0, "bays": [], "grids": [], "beds": [], "labels": [], "fits": false}
 	if count <= 0 or area.size.x <= 0.0 or area.size.y <= 0.0 or cell <= 0.0:
 		return out
 	var side := cell * float(GRID)
-	var free := area.size.x - side * float(count)
+	var inner_w := maxf(side, bed.x)
+	var free := area.size.x - inner_w * float(count)
 	var pad := clampf(free / float(3 * count + 1), 0.0, u * BAY_PAD_MAX_UNITS)
-	var bay_w := side + pad * 2.0
+	var bay_w := inner_w + pad * 2.0
 	var air := (area.size.x - bay_w * float(count)) / float(count + 1)
+	var bed_h := bed.y + (pad if bed.y > 0.0 else 0.0)
 	var label_h := u * BAY_LABEL_UNITS
-	var bay_h := pad * 3.0 + side + label_h
+	var bay_h := pad * 3.0 + side + bed_h + label_h
 	if bay_h > area.size.y:
-		label_h = maxf(area.size.y - pad * 3.0 - side, 0.0)
-		bay_h = pad * 3.0 + side + label_h
+		label_h = maxf(area.size.y - pad * 3.0 - side - bed_h, 0.0)
+		bay_h = pad * 3.0 + side + bed_h + label_h
 	var top := area.position.y + maxf((area.size.y - bay_h) * 0.5, 0.0)
 	out["pad"] = pad
-	out["fits"] = free >= 0.0 and pad * 3.0 + side <= area.size.y + 0.01
+	out["fits"] = free >= 0.0 and pad * 3.0 + side + bed_h <= area.size.y + 0.01
 	for i in count:
 		var rect := Rect2(Vector2(area.position.x + air + float(i) * (bay_w + air), top),
 			Vector2(bay_w, bay_h))
-		var grid := Rect2(rect.position + Vector2(pad, pad), Vector2(side, side))
+		var mid_x := rect.position.x + bay_w * 0.5
+		var grid := Rect2(Vector2(mid_x - side * 0.5, rect.position.y + pad), Vector2(side, side))
+		var bed_rect := Rect2(Vector2(mid_x - bed.x * 0.5, grid.end.y + pad), bed)
 		(out["bays"] as Array).append(rect)
 		(out["grids"] as Array).append(grid)
-		(out["labels"] as Array).append(Rect2(Vector2(grid.position.x, grid.end.y + pad * 0.5),
-			Vector2(side, label_h)))
+		(out["beds"] as Array).append(bed_rect)
+		(out["labels"] as Array).append(Rect2(Vector2(rect.position.x + pad, grid.end.y + bed_h + pad * 0.5),
+			Vector2(inner_w, label_h)))
 	return out
+
+## Das Bett des quer liegenden Riegels in Display-px, gemessen an der Würfelkante cell.
+static func bed_px(cell: float) -> Vector2:
+	var size := StampStick.bed_size(true)
+	var scale := cell / StampStick.board_cell()
+	return Vector2(size.y, size.x) * scale
 
 ## Der Grad des Schilds: BAY_LABEL_FONT_UNITS, kleiner, bis die längste Zeile in die Bucht paßt.
 func _label_font_size(text: String, width: float) -> int:
@@ -162,7 +174,7 @@ func _label_font_size(text: String, width: float) -> int:
 		size -= 1
 	return size
 
-## Die Zellen, die ein Stempel mittig im Raster belegt (wie PinGridBody.centered_cells).
+## Die Zellen, die ein Stempel mittig im Raster belegt.
 static func centered_cells(offs: Array[Vector2i], n_cols: int, n_rows: int) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
 	if offs.is_empty():
@@ -225,14 +237,14 @@ func _frame_rects() -> Dictionary:
 ## Die Buchten (gerechnet, solange das Fenster mißt).
 func _bays() -> Dictionary:
 	var area: Rect2 = _frame_rects()["area"]
-	return tray_layout(area, _count(), item_px.x, _unit())
+	return tray_layout(area, _count(), item_px.x, _unit(), bed_px(item_px.x))
 
 ## Die Namen aller Teile.
 func part_names() -> Array[String]:
 	var out: Array[String] = ["frame", "plate_name", "plate_count", "info", "key0", "key1",
 		"plate_energy"]
 	for i in _count():
-		out.append_array(["bay%d" % i, "grid%d" % i, "label%d" % i] as Array[String])
+		out.append_array(["bay%d" % i, "grid%d" % i, "bed%d" % i, "label%d" % i] as Array[String])
 	return out
 
 ## Ein Teil in Fenster-Pixeln (Rect2() = gibt es nicht).
@@ -240,7 +252,7 @@ func part_rect(part: String) -> Rect2:
 	var frame := _frame_rects()
 	if frame.has(part) and part != "area" and part != "head":
 		return frame[part]
-	for prefix: String in ["bay", "grid", "label"]:
+	for prefix: String in ["bay", "grid", "bed", "label"]:
 		if part.begins_with(prefix) and part.substr(prefix.length()).is_valid_int():
 			var i := int(part.substr(prefix.length()))
 			var list: Array = _layout_bays().get(prefix + "s", [])
@@ -262,6 +274,18 @@ func grid_rect(index: int) -> Rect2:
 func slot_rect(index: int, _count_unused := 0) -> Rect2:
 	return grid_rect(index)
 
+## Das Bett einer Option (Fenster-Pixel) - dort liegt ihr Riegel.
+func bed_rect(index: int) -> Rect2:
+	return part_rect("bed%d" % index)
+
+## Die Betten in Display-Pixeln.
+func bed_rects_px() -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	for i in _count():
+		var rect := bed_rect(i)
+		out.append(Rect2(global_position + rect.position, rect.size))
+	return out
+
 ## Passen alle Raster in voller Würfelkante auf die Seite?
 func bays_fit() -> bool:
 	return bool(_layout_bays().get("fits", false))
@@ -273,7 +297,7 @@ func option_cells(index: int) -> Array[Vector2i]:
 	var option: Variant = choice.options[index]
 	if not (option is Pack):
 		return [] as Array[Vector2i]
-	return centered_cells(StampBody.offsets_of(option as Pack), GRID, GRID)
+	return centered_cells(StampStick.cells_of(option as Pack), GRID, GRID)
 
 ## Die Fläche der Karten-Option index (leer bei allem anderen).
 func _card_face(index: int) -> Dictionary:
@@ -293,7 +317,7 @@ func bay_label(index: int) -> String:
 		var soul := Essence.by_id(pack.essence_id)
 		return "%s\nSeelen-Stempel · %s" % [soul.display_name if soul != null else "Seele",
 			Pack.charge_text(pack)]
-	var cells := StampBody.offsets_of(pack).size()
+	var cells := StampStick.cells_of(pack).size()
 	var line := "Punkt"
 	if pack.stamp != null:
 		var box := pack.stamp.bounds()
@@ -306,7 +330,7 @@ func bay_label(index: int) -> String:
 func bay_grid() -> Vector2i:
 	return Vector2i(maxi(_count(), 1), 1)
 
-## Alle Teile in Display-Pixeln - die Bauregel der Tabletts.
+## Alle Teile in Display-Pixeln - die Bauregel der Betten.
 func parts_px() -> Dictionary:
 	var out := {}
 	for part in part_names():
@@ -343,7 +367,7 @@ func lineup_area_px() -> Rect2:
 func hull_seat_px() -> Vector2:
 	return global_position + lineup_area().get_center()
 
-## Die MITTEN der Raster in Display-Pixeln - dort stellt scene_root die Tabletts hin.
+## Die MITTEN der Raster in Display-Pixeln.
 func slot_centers() -> Array[Vector2]:
 	var out: Array[Vector2] = []
 	for i in _count():
@@ -418,6 +442,10 @@ func _draw() -> void:
 		draw_rect(grid, SEAT_GROUND)
 		var cell := grid.size.x / float(GRID)
 		var line := Color(rim, 0.35)
+		# Der DRUCK der Form in ihrer Sortenfarbe; der Riegel darunter trägt sie im Kleinen.
+		var ink := Color(tint, 0.85) if tint.a > 0.0 else Color(EDGE_HOVER, 0.6)
+		for at in option_cells(i):
+			draw_rect(Rect2(grid.position + Vector2(at) * cell, Vector2.ONE * cell).grow(-cell * 0.06), ink)
 		for k in GRID + 1:
 			var t := float(k) * cell
 			draw_line(grid.position + Vector2(t, 0.0), grid.position + Vector2(t, grid.size.y), line,

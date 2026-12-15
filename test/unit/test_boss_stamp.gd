@@ -29,74 +29,6 @@ func test_rotation_turns_clockwise_and_four_turns_return() -> void:
 	var turned := angle.rotated(1)
 	assert_eq(turned.offsets(0), angle.offsets(1))
 
-func test_the_roll_follows_the_recipes() -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 7
-	var specials := {DealClause.Tier.TWO: 0, DealClause.Tier.THREE: 0}
-	var seconds := 0
-	var rolls := 400
-	for tier: int in [DealClause.Tier.ONE, DealClause.Tier.TWO, DealClause.Tier.THREE]:
-		var recipe: Dictionary = BossStamp.STAMP_RECIPES[tier]
-		for i in rolls:
-			var stamp := BossStamp.roll(tier, 1.0, rng)
-			assert_between(stamp.size(), recipe["cells"].x, recipe["cells"].y)
-			assert_true(BossStamp.SIZE_SHAPES[stamp.size()].has(stamp.shape_id))
-			assert_between(stamp.eye_total(), recipe["eyes"].x, recipe["eyes"].y)
-			assert_lt(stamp.special_count(), stamp.size(), "mindestens eine Augen-Zelle")
-			for c in stamp.size():
-				var cell := stamp.cell_at(c)
-				var kind := StampNet.kind_of(cell)
-				if kind == StampNet.KIND_VALUE:
-					assert_gt(int(cell["value"]), 0)
-				else:
-					assert_true((recipe["kinds"] as Dictionary).has(kind), "%s erlaubt auf Stufe %d" % [kind, tier])
-			if tier == DealClause.Tier.ONE:
-				assert_eq(stamp.special_count(), 0)
-			elif stamp.size() >= 2:
-				assert_gte(stamp.special_count(), 1, "ab zwei Zellen eine Sonder-Zelle sicher")
-			else:
-				assert_eq(stamp.special_count(), 0, "eine einzelne Zelle trägt die Augen")
-			if tier == DealClause.Tier.THREE and stamp.special_count() >= 2:
-				seconds += 1
-			if tier != DealClause.Tier.ONE and stamp.special_count() > 0:
-				specials[tier] += 1
-	# Risiko: alle ab zwei Zellen (3 von 4 Größen); Knebel: ab drei Zellen mit 75 %.
-	assert_between(float(specials[DealClause.Tier.TWO]) / rolls, 0.65, 0.85)
-	assert_between(float(seconds) / rolls, 0.35, 0.55)
-
-func test_every_size_appears() -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 21
-	var sizes := {}
-	for i in 300:
-		sizes[BossStamp.roll(DealClause.Tier.THREE, 1.0, rng).size()] = true
-	assert_eq(_sorted(sizes.keys()), [1, 2, 3, 4, 5], "der Knebel kennt eins bis fünf Zellen")
-
-func test_a_veredelung_needs_a_material_to_find() -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 9
-	var doped := 0
-	for i in 400:
-		var stamp := BossStamp.roll(DealClause.Tier.THREE, 1.0, rng, false)
-		for c in stamp.size():
-			assert_ne(StampNet.kind_of(stamp.cell_at(c)), StampNet.KIND_DOPE, "ohne Material keine Veredelung")
-		stamp = BossStamp.roll(DealClause.Tier.THREE, 1.0, rng, true)
-		for c in stamp.size():
-			if StampNet.kind_of(stamp.cell_at(c)) == StampNet.KIND_DOPE:
-				doped += 1
-	assert_gt(doped, 0, "mit Material darf sie fallen")
-
-func test_factors_and_pointers_appear_on_big_deals() -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 13
-	var kinds := {}
-	for i in 400:
-		var stamp := BossStamp.roll(DealClause.Tier.THREE, 1.0, rng)
-		for c in stamp.size():
-			kinds[StampNet.kind_of(stamp.cell_at(c))] = true
-	assert_true(kinds.has(StampNet.KIND_FACTOR))
-	assert_true(kinds.has(StampNet.KIND_POINTER))
-
 func test_a_pointer_turns_with_the_stamp() -> void:
 	var stamp := BossStamp.make(BossStamp.PAAR, [StampNet.value_cell(2), BossStamp.pointer_cell(Vector2i(1, 0))])
 	for turns in 4:
@@ -104,13 +36,6 @@ func test_a_pointer_turns_with_the_stamp() -> void:
 		var target := stamp.board_pointer_target(2, 2, 0, turns, 1)
 		assert_eq(target - cells[1], cells[1] - cells[0], "geradeaus, nicht zurück")
 	assert_eq(stamp.board_pointer_target(2, 2, 0, 0, 0), BossStamp.NO_CELL, "Augen-Zellen zeigen nirgends hin")
-
-func test_the_eyes_grow_with_the_frame() -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 3
-	for i in 50:
-		var stamp := BossStamp.roll(DealClause.Tier.ONE, 3.0, rng)
-		assert_between(stamp.eye_total(), 9, 15)
 
 func test_the_summary_and_view() -> void:
 	var material := DieMaterial.all()[0]
@@ -141,13 +66,26 @@ func test_every_shape_has_a_class_that_matches_its_bounds() -> void:
 		assert_true((BossStamp.CLASS_SHAPES[expected] as Array).has(shape), "%s steht in seiner Klasse" % shape)
 
 func test_the_new_shapes_carry_their_cells() -> void:
-	var counts := {BossStamp.RING3: 8, BossStamp.X3: 5, BossStamp.RAUTE3: 4, BossStamp.U5: 5,
-		BossStamp.ECKE5: 5, BossStamp.RING4: 12, BossStamp.SCHACH4: 8, BossStamp.DIAG4: 4,
-		BossStamp.X4: 8}
+	var counts := {BossStamp.RING3: 8, BossStamp.QUADRAT: 4, BossStamp.S4: 4, BossStamp.U5: 5,
+		BossStamp.ECKE5: 5, BossStamp.RING4: 12, BossStamp.BARREN: 8, BossStamp.TREPPE4: 7,
+		BossStamp.BLITZ5: 5}
 	for shape: String in counts:
 		assert_eq((BossStamp.SHAPES[shape] as Array).size(), int(counts[shape]), shape)
 	assert_eq(BossStamp.make(BossStamp.RING4, []).bounds(), Vector2i(4, 4))
 	assert_eq(BossStamp.make(BossStamp.U5, []).bounds(), Vector2i(3, 2))
+
+func test_every_shape_hangs_together_by_edges() -> void:
+	for shape: String in BossStamp.SHAPES:
+		var cells: Array = BossStamp.SHAPES[shape]
+		var seen := {cells[0]: true}
+		var open: Array = [cells[0]]
+		while not open.is_empty():
+			var at: Vector2i = open.pop_back()
+			for d: Vector2i in BossStamp.DIRECTIONS:
+				if cells.has(at + d) and not seen.has(at + d):
+					seen[at + d] = true
+					open.append(at + d)
+		assert_eq(seen.size(), cells.size(), "%s hängt über Kanten zusammen" % shape)
 
 func test_every_shape_rotates_into_valid_offsets() -> void:
 	for shape: String in BossStamp.SHAPES:
@@ -182,8 +120,53 @@ func test_card_tiers_pick_the_class() -> void:
 			var stamp := BossStamp.roll_card(Engraving.CATEGORY_NUMBER, tier, rng)
 			assert_eq(BossStamp.shape_class(stamp.shape_id), String(classes[tier]))
 			seen[stamp.shape_id] = true
-			var values: Vector2i = BossStamp.CARD_RECIPES[tier]["values"]
-			for c in stamp.size():
-				assert_between(int(stamp.cell_at(c)["value"]), values.x, values.y)
+			var budget: Vector2i = BossStamp.CARD_RECIPES[tier]["budget"]
+			assert_between(int(stamp.cell_at(0)["value"]), BossStamp.card_value(budget.x, stamp.size()),
+				BossStamp.card_value(budget.y, stamp.size()))
 		assert_eq(seen.size(), (BossStamp.CLASS_SHAPES[classes[tier]] as Array).size(),
 			"jede Form der Klasse fällt")
+
+## Das Budget der Klasse teilt sich auf die Zellen: breit heißt flach, nie unter 1.
+func test_the_budget_spreads_over_the_cells() -> void:
+	assert_eq(BossStamp.card_value(4, 1), 4)
+	assert_eq(BossStamp.card_value(12, 4), 3)
+	assert_eq(BossStamp.card_value(12, 12), 1)
+	assert_eq(BossStamp.card_value(2, 3), 1, "mindestens 1")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	for i in 200:
+		var punkt := BossStamp.roll_card(Engraving.CATEGORY_NUMBER, Pack.TIER_NORMAL, rng)
+		var rahmen := BossStamp.roll_card(Engraving.CATEGORY_NUMBER, Pack.TIER_KOLOSSAL, rng)
+		if punkt.size() == 1:
+			assert_gt(int(punkt.cell_at(0)["value"]), 1, "ein Punkt bündelt sein Budget")
+		if rahmen.shape_id == BossStamp.RING4:
+			assert_eq(int(rahmen.cell_at(0)["value"]), 1, "der Rahmen ist breit und flach")
+
+## EIN Wert je Stempel: jede gewürfelte Karte jeder Sorte und Größe trägt in allen Zellen
+## dieselbe Wirkung, Sonder-Wirkungen gibt es nur einzellig.
+func test_every_card_carries_one_value() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 21
+	var sorts := [Engraving.CATEGORY_NUMBER, Engraving.CATEGORY_MATERIAL, Engraving.CATEGORY_DICE]
+	for sort: String in sorts:
+		for tier in [Pack.TIER_NORMAL, Pack.TIER_GROSS, Pack.TIER_KOLOSSAL]:
+			for i in 60:
+				var stamp := BossStamp.roll_card(sort, tier, rng)
+				assert_true(stamp.uniform(), "%s Größe %d: %s" % [sort, tier, str(stamp.cells)])
+				assert_false(BossStamp.is_special_kind(StampNet.kind_of(stamp.cell_at(0))))
+	var cards: Array[Pack] = []
+	for tier in [Pack.TIER_NORMAL, Pack.TIER_GROSS, Pack.TIER_KOLOSSAL]:
+		for factory: Callable in [Pack.number_pack, Pack.material_pack, Pack.dice_mod_pack]:
+			cards.append(Pack.tiered(factory.call(rng), tier, rng))
+	for op_id: String in StampNet.OPERATOR_IDS:
+		cards.append(Pack.operator_pack(op_id, rng))
+	for engraving in Engraving.all():
+		cards.append(Pack.fixed_engraving_pack(engraving, 1, 0, rng, 3))
+	for i in 40:
+		cards.append(Pack.roll_special_pack())
+	for card in cards:
+		if card.stamp == null:
+			continue
+		assert_true(card.stamp.uniform(), "%s trägt EINE Wirkung" % card.display_name)
+		if BossStamp.is_special_kind(StampNet.kind_of(card.stamp.cell_at(0))):
+			assert_eq(card.stamp.size(), 1, "%s: Sonder-Wirkung nur einzellig" % card.display_name)

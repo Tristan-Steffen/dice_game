@@ -17,6 +17,8 @@ signal debug_money_requested
 signal debug_energy_requested
 signal debug_energy_cap_requested
 signal debug_parts_requested
+## Dito für die Stationen der Werkstatt.
+signal debug_stations_requested
 signal debug_runes_requested
 signal debug_random_faces_requested
 signal library_requested
@@ -122,6 +124,8 @@ var settings_menu: PanelContainer
 ## Debug-Knopf samt eigenem Menü: alle Test-Abkürzungen der Entwicklung.
 var debug_button: Button
 var debug_menu: PanelContainer
+## Der Debug-Knopf über der Leiterbahn: dort ist die Fußzeile verdeckt, die Werkbank aber offen.
+var page_debug_button: Button
 var _test_materials_button: Button
 var _test_engravings_button: Button
 var _menu_u := 1.0  # Breiteneinheit, für die Neupositionierung gemerkt
@@ -249,6 +253,10 @@ func layout() -> void:
 	debug_button = make_steel_button(footer, "DebugButton", "Debug", HubGlyph.TOOL, u)
 	debug_button.pressed.connect(_toggle_debug_menu)
 	debug_button.visible = OS.is_debug_build()  # im Export kein Debug-Knopf
+	page_debug_button = make_steel_button(self, "PageDebugButton", "Debug", HubGlyph.TOOL, u)
+	page_debug_button.pressed.connect(func() -> void:
+		_toggle_popup(debug_menu, page_debug_button, settings_menu))
+	page_debug_button.visible = false
 	settings_button = make_steel_button(footer, "SettingsButton", "Menü", HubGlyph.MENU, u)
 	settings_button.pressed.connect(_toggle_settings_menu)
 
@@ -359,6 +367,8 @@ func _build_debug_menu(u: float) -> void:
 	if OS.is_debug_build():
 		_make_menu_button(box, "Module", CasinoStyle.GOLD, CasinoStyle.GOLD_DARK,
 			u, debug_parts_requested.emit)
+		_make_menu_button(box, "Stationen", CasinoStyle.GOLD, CasinoStyle.GOLD_DARK,
+			u, debug_stations_requested.emit)
 	_test_materials_button = _make_menu_button(box, "🧪 Testmaterialien: aus",
 		CasinoStyle.GOLD, CasinoStyle.GOLD_DARK, u, test_materials_requested.emit)
 	# Kein Schalter, eine Lieferung - und sie bleibt offen fürs Nachlegen.
@@ -391,6 +401,23 @@ func _toggle_settings_menu() -> void:
 	settings_pressed.emit()
 	_toggle_popup(settings_menu, settings_button, debug_menu)
 
+## Nur in Debug-Builds: der Knopf steht oben rechts über der offenen Seite.
+func set_page_debug(shown: bool) -> void:
+	if page_debug_button == null:
+		return
+	var want := shown and OS.is_debug_build()
+	if want:
+		var at := Vector2(size.x - page_debug_button.size.x - _menu_u * 2.0, _menu_u * 1.0)
+		if page_debug_button.position != at:
+			page_debug_button.position = at
+	if page_debug_button.visible == want:
+		return
+	page_debug_button.visible = want
+	if want:
+		page_debug_button.move_to_front()
+	else:
+		debug_menu.visible = false
+
 func _toggle_debug_menu() -> void:
 	_toggle_popup(debug_menu, debug_button, settings_menu)
 
@@ -402,15 +429,18 @@ func _toggle_popup(menu: Control, anchor_button: Button, other: Control) -> void
 		other.visible = false
 	menu.visible = not menu.visible
 	if menu.visible:
+		menu.move_to_front()
 		_position_popup(menu, anchor_button)
 
-## Rechtsbündig ÜBER dem Knopf (klappt nach oben, bleibt im Rahmen).
+## Rechtsbündig ÜBER dem Knopf; ist dort kein Platz, darunter.
 func _position_popup(menu: Control, anchor_button: Button) -> void:
 	menu.reset_size()
 	var anchor := anchor_button.get_global_rect()
 	var top_left := Vector2(
 		anchor.end.x - menu.size.x,
 		anchor.position.y - menu.size.y - _menu_u * 1.2)
+	if top_left.y < global_position.y:
+		top_left.y = anchor.end.y + _menu_u * 1.2
 	menu.position = top_left - global_position  # Viewport -> Hub-lokal
 
 ## Ob unter dem Display-Pixel ein sichtbarer, aktiver Knopf liegt - so

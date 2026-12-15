@@ -1,12 +1,19 @@
 extends GutTest
-## Lose Stempel (Schubfach, Sonder-Platz der Theke, Wett-Gewinn) liegen 1:1 auf ihren
-## Stift-Rastern: keiner aus der GROSS-Klasse, und jeder paßt in sein Raster.
+## Lose Stempel (Schubfach, Sonder-Platz der Theke, Wett-Gewinn) liegen als Riegel in ihren
+## Betten: das Hinterzimmer würfelt keinen aus der GROSS-Klasse, Wett-Stempel sind klein, und das
+## Mini-Raster jeder Form paßt auf den Deckel.
 
 const ROUNDS := 120
 
-func _fits(pack: Pack, grid: Vector2i) -> bool:
-	var box := pack.stamp.bounds() if pack.stamp != null else Vector2i.ONE
-	return (box.x <= grid.x and box.y <= grid.y)
+func _fits_deck(pack: Pack) -> void:
+	var cells := StampStick.cells_of(pack)
+	for across: bool in [false, true]:
+		var box := Vector2(StampStick.SCREEN_LEN, StampStick.SCREEN_W) if across \
+			else Vector2(StampStick.SCREEN_W, StampStick.SCREEN_LEN)
+		var pitch := StampStick.fit_pitch(cells, box, StampStick.PIXEL_CAP)
+		var bounds := pack.stamp.bounds() if pack.stamp != null else Vector2i.ONE
+		assert_lte(float(bounds.x) * pitch, box.x + 0.001, pack.display_name)
+		assert_lte(float(bounds.y) * pitch, box.y + 0.001, pack.display_name)
 
 func test_the_back_room_never_offers_a_large_stamp() -> void:
 	var run := GameRun.new_run()
@@ -18,16 +25,23 @@ func test_the_back_room_never_offers_a_large_stamp() -> void:
 		if pack.stamp != null:
 			assert_ne(BossStamp.shape_class(pack.stamp.shape_id), BossStamp.CLASS_GROSS,
 				pack.display_name)
-		assert_true(_fits(pack, SecretShopBody.DRAWER_GRID), "%s paßt ins Fach" % pack.display_name)
+		_fits_deck(pack)
 
-func test_the_shop_special_fits_its_small_plate() -> void:
+func test_the_shop_special_fits_its_deck() -> void:
 	for _i in ROUNDS:
-		var pack := Pack.roll_special_pack()
-		assert_true(_fits(pack, SecretShopBody.SPECIAL_GRID), "%s paßt in die Wanne" % pack.display_name)
+		_fits_deck(Pack.roll_special_pack())
 
 func test_bet_stamps_are_small() -> void:
 	assert_eq(SideBet.MAX_REWARD_TIER, Pack.TIER_NORMAL)
 	for _i in ROUNDS:
 		var pack := Pack.roll_engraving_pack(SideBet.MAX_REWARD_TIER)
 		assert_eq(BossStamp.shape_class(pack.stamp.shape_id), BossStamp.CLASS_KLEIN)
-		assert_true(_fits(pack, Vector2i(3, 2)) or _fits(pack, Vector2i(2, 3)), pack.display_name)
+		_fits_deck(pack)
+
+func test_a_bed_holds_its_stick() -> void:
+	for across: bool in [false, true]:
+		var size := StampStick.bed_size(across)
+		var stick := Vector2(StampStick.WIDTH, StampStick.LENGTH) if across \
+			else Vector2(StampStick.LENGTH, StampStick.WIDTH)
+		assert_gt(size.x, stick.x, "das Bett ist größer als sein Riegel")
+		assert_gt(size.y, stick.y)

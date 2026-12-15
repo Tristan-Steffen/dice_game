@@ -1,7 +1,7 @@
 class_name StampShapeView
 extends RefCounted
 ## Die FLÄCHE einer Karte als reine Daten: Zellen des Stempels samt Ladungen, oder die Seele.
-## Gezeichnet wird sie nirgends mehr - der Stempel ist ein Körper (StampBody).
+## Gezeichnet wird sie nirgends mehr - der Stempel ist ein Körper (StampStick).
 ##
 ## Eine FLÄCHE ist ein Dictionary {cells: [{at, cell}], charges, charges_max}; at in
 ## Ausgangslage (Drehung 0), cell eine StampNet-Zelle. Eine SEELEN-Karte trägt statt Zellen

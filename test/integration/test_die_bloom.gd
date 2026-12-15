@@ -65,7 +65,7 @@ func test_the_column_holds_the_faces_in_line_order() -> void:
 		var face: int = DieNet.LINE[row]
 		var at := bloom.relative(bloom.quad_of(face)).origin
 		assert_almost_eq(at.x, 0.0, 0.001, "Seite %d in der Spalte" % face)
-		assert_almost_eq(at.z, (float(row) - 2.5) * edge, 0.001, "Reihe %d" % row)
+		assert_almost_eq(at.z, (float(row) - 2.5) * edge * DieBloom.LINE_PITCH, 0.001, "Reihe %d" % row)
 		assert_almost_eq(at.y, top, 0.001, "alle auf einer Höhe")
 		assert_almost_eq(_normal(face).distance_to(Vector3.UP), 0.0, 0.001, "liegt")
 
@@ -92,7 +92,7 @@ func test_orb_wanders_into_its_socket() -> void:
 	var socket := bloom.socket_offset()
 	var edge := bloom.edge_length()
 	assert_almost_eq(socket.x, 0.0, 0.001, "über der Spalte")
-	assert_almost_eq(socket.z, -3.5 * edge, 0.001, "eine Zelle über Reihe 0")
+	assert_almost_eq(socket.z, -3.5 * edge * DieBloom.LINE_PITCH, 0.001, "eine Zelle über Reihe 0")
 	bloom.set_line(0.0)
 	assert_almost_eq(bloom.socket_offset().x, -edge, 0.001, "im Kreuz die freie Ecke oben links")
 	bloom.apply_definition(_def(false))

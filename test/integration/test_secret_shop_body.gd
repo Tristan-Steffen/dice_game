@@ -221,27 +221,17 @@ func _forgive_hologram_frees() -> void:
 				+ str(error.function) + str(error.rationale):
 			error.handled = true
 
-## Eine Karte liegt angedockt auf einem Stift-Raster 4 × 3 im Fach, 1:1.
-func test_a_card_lies_docked_on_a_four_by_three_grid() -> void:
+## Eine Karte liegt als Riegel flach in ihrem Bett im Fach, das Bett paßt hinein.
+func test_a_card_lies_as_a_stick_in_its_bed() -> void:
 	_seat(true)
 	run.secret_stock[1] = run._secret_engraving_offer()
 	_seat(true)
 	var ware := body.ware(1)
-	var grid := ware.find_child("Stifte", true, false) as PinGridBody
-	assert_not_null(grid)
-	assert_eq(Vector2i(grid.cols, grid.rows), SecretShopBody.DRAWER_GRID)
-	var stamp := SecretShopBody.stamp_of(ware)
-	assert_eq(stamp.state(), StampBody.STATE_LOOSE, "ohne Würfel darunter: große Marken")
-	assert_almost_eq(stamp.cell, StampBody.default_cell(), 0.0001, "1:1")
-	assert_eq(grid.up_count(), _corner_count(stamp),
-		"die Stifte stehen an seinen Ecken")
-	var side := Vector2(float(grid.cols), float(grid.rows)) * StampBody.default_cell()
-	assert_lte(side.x, SecretShopView.BAY_INNER.x, "quer im Fach")
-	assert_lte(side.y, SecretShopView.BAY_INNER.y, "längs im Fach")
-
-func _corner_count(stamp: StampBody) -> int:
-	var keys := {}
-	for d in StampBody.offsets_of(stamp.pack):
-		for key in PinGridBody.corners_of(d):
-			keys[key] = true
-	return keys.size()
+	assert_not_null(ware.find_child("Bett", true, false), "das Bett")
+	var stick := SecretShopBody.stamp_of(ware)
+	assert_not_null(stick)
+	assert_eq(stick.state(), StampStick.STATE_LOOSE)
+	assert_false(stick.across, "im Fach liegt er längs, das freie Ende Bild-oben")
+	var size := StampStick.bed_size(false)
+	assert_lte(size.y, SecretShopView.BAY_INNER.x, "quer im Fach")
+	assert_lte(size.x, SecretShopView.BAY_INNER.y, "längs im Fach")

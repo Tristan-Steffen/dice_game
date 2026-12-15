@@ -185,3 +185,17 @@ func test_every_offered_circuit_has_an_entry() -> void:
 	assert_eq(Lexikon.ids_in_category(Lexikon.CAT_SCHALTUNGEN).size(), offered)
 	for id in [Lexikon.SCHALTUNG, Lexikon.SCHALTFELD, Lexikon.LEITERBAHN]:
 		assert_true(Lexikon.has_entry(id), id)
+
+func test_every_station_has_an_entry() -> void:
+	for station in Station.all():
+		var e := Lexikon.entry("station:%s" % station.id)
+		assert_false(e.is_empty(), station.id)
+		assert_eq(e.get("category", ""), Lexikon.CAT_STATIONEN)
+		var body := String(e.get("body", ""))
+		for word in ["Einlage:", "Ausgabe:", "Kosten:", "Einmal je Runde"]:
+			assert_string_contains(body, word, station.id)
+		assert_true(Lexikon.STATION_FACTS.has(station.id), station.id)
+	assert_eq(Lexikon.ids_in_category(Lexikon.CAT_STATIONEN).size(), Station.IDS.size())
+	assert_true(Lexikon.has_entry(Lexikon.STATION))
+	assert_false(String(Lexikon.entry(Lexikon.PRESSE).get("body", "")).contains("Dock"),
+		"entladen wird im Entlader")

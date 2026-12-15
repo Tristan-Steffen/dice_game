@@ -223,7 +223,7 @@ static func blocked_tag(kind: String) -> String:
 			return "SPEICHER VOLL"
 		GameRun.KIND_PART:
 			return "MODULE VOLL"
-	return ""
+	return "LAGER VOLL"
 
 ## Preis und Zustand der Neuwurf-Taste von Fach i.
 func reroll_state(i: int) -> Dictionary:
@@ -261,9 +261,7 @@ func bay_info(i: int) -> Dictionary:
 			var card: Pack = offer[GameRun.OFFER_ITEM]
 			var engraving := card.fixed_engraving
 			var parts: Array[String] = [String(SHORT_LINES.get(engraving.id, engraving.description))]
-			if card.stamp != null:
-				parts.append("%d %s" % [card.stamp.size(), "Zelle" if card.stamp.size() == 1 else "Zellen"])
-			parts.append(Pack.charge_text(card))
+			parts.append(Pack.stamp_line(card) if card.stamp != null else Pack.charge_text(card))
 			data["body"] = " · ".join(parts)
 	return data
 
@@ -280,7 +278,7 @@ func _offer_blocked(offer: Dictionary) -> bool:
 			return run.projectors >= GameRun.MAX_PROJECTORS
 		GameRun.KIND_POWERBANK:
 			return run.powerbank_price() < 0
-	return false
+	return run.secret_offer_store_blocked(offer)
 
 # --- Knöpfe -----------------------------------------------------------------------------
 

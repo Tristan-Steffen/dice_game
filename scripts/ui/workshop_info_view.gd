@@ -138,6 +138,11 @@ func _sync_card() -> void:
 	_card.visible = face_shown
 	_card.show_face(_die if face_shown else null, _die_face)
 	_die_card.visible = die_shown
+	# Unter dem Vergleich bleibt die rote Zeile frei.
+	var inner := inner_rect()
+	if die_shown and _compare_note != "":
+		inner.size.y = maxf(action_rect().position.y - inner.position.y, 1.0)
+	_die_card.size = inner.size
 	if die_shown and _compare_old != null:
 		_die_card.show_compare(_compare_old, _die)
 	else:

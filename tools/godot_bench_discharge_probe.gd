@@ -1,6 +1,6 @@
 extends SceneTree
-## Sichtprobe GRUPPEN-MODUS der Prägebank: GENAU (Geist, Heftung) gegen ENTLADEN (violett,
-## Schimmer, Energiepreis), mitten in der Entladung, danach. Aufruf:
+## Sichtprobe ENTLADER: zwei Stempel genau auf dem Brett, der dritte im ENTLADER, mitten in der
+## Entladung, danach. Aufruf:
 ##   Godot --path . --resolution 1280x720 --position 4000,2400 --quit-after 1500 \
 ##     --script tools/godot_bench_discharge_probe.gd
 
@@ -52,7 +52,7 @@ func _measure(label: String) -> void:
 	var px := cam.unproject_position(at).distance_to(cam.unproject_position(at + shift))
 	print("MASS %s: bank %s zelle %.1f display-px = %.1f bildschirm-px, plan %d, fehler '%s'" % [
 		label, bench.get_global_rect(), bench.cell_size(), px, bench.plan().size(), bench.error_text()])
-	print("  modus blind %s, entladung %s, kosten %d, energie %d" % [bench.blind_mode(), bench.discharge_line(), bench.discharge_cost(), (game.get("run") as GameRun).energy])
+	print("  entladung '%s', kosten %d, energie %d" % [bench.dock_line(), bench.discharge_cost(), (game.get("run") as GameRun).energy])
 
 func _steps() -> Array:
 	var bench := _bench()
@@ -75,8 +75,10 @@ func _steps() -> Array:
 			func() -> bool: return not bench.ghost().is_empty()],
 		["3_entladen", func() -> void:
 			bench.hover_cell(-1, -1)
-			bench.click(bench.mode_rect().get_center()),
-			func() -> bool: return bench.plan_ready() and bench.discharging()],
+			bench.eject(uids[2])
+			(game.get("run") as GameRun).station = Station.DISCHARGER
+			bench.set_discharge_uids([uids[2]]),
+			func() -> bool: return bench.plan_ready() and bench.discharge_count() > 0],
 		["4_entladung_mitten", func() -> void: bench.request_press(),
 			func() -> bool:
 				var p := bench.ceremony_progress()

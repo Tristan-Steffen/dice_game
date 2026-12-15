@@ -16,15 +16,16 @@ const L5 := "l5"
 const Y5 := "y5"
 const T5 := "t5"
 const RING3 := "ring3"
-const X3 := "x3"
-const RAUTE3 := "raute3"
+const QUADRAT := "quadrat"
+const S4 := "s4"
 const U5 := "u5"
 const ECKE5 := "ecke5"
 const RING4 := "ring4"
-const SCHACH4 := "schach4"
-const DIAG4 := "diag4"
-const X4 := "x4"
+const BARREN := "barren"
+const TREPPE4 := "treppe4"
+const BLITZ5 := "blitz5"
 
+## Jede Form hängt über KANTEN zusammen (nie nur über Ecken).
 ## Form -> Zell-Versätze (Spalte, Zeile; Zeile wächst nach Bild-unten) in Ausgangslage.
 const SHAPES := {
 	PUNKT: [Vector2i(0, 0)],
@@ -39,24 +40,24 @@ const SHAPES := {
 	T5: [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(1, 1), Vector2i(1, 2)],
 	RING3: [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(0, 1), Vector2i(2, 1),
 		Vector2i(0, 2), Vector2i(1, 2), Vector2i(2, 2)],
-	X3: [Vector2i(0, 0), Vector2i(2, 0), Vector2i(1, 1), Vector2i(0, 2), Vector2i(2, 2)],
-	RAUTE3: [Vector2i(1, 0), Vector2i(0, 1), Vector2i(2, 1), Vector2i(1, 2)],
+	QUADRAT: [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)],
+	S4: [Vector2i(1, 0), Vector2i(2, 0), Vector2i(0, 1), Vector2i(1, 1)],
 	U5: [Vector2i(0, 0), Vector2i(2, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(2, 1)],
 	ECKE5: [Vector2i(0, 0), Vector2i(0, 1), Vector2i(0, 2), Vector2i(1, 2), Vector2i(2, 2)],
 	RING4: [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(3, 0), Vector2i(0, 1),
 		Vector2i(3, 1), Vector2i(0, 2), Vector2i(3, 2), Vector2i(0, 3), Vector2i(1, 3),
 		Vector2i(2, 3), Vector2i(3, 3)],
-	SCHACH4: [Vector2i(0, 0), Vector2i(2, 0), Vector2i(1, 1), Vector2i(3, 1), Vector2i(0, 2),
-		Vector2i(2, 2), Vector2i(1, 3), Vector2i(3, 3)],
-	DIAG4: [Vector2i(0, 0), Vector2i(1, 1), Vector2i(2, 2), Vector2i(3, 3)],
-	X4: [Vector2i(0, 0), Vector2i(3, 0), Vector2i(1, 1), Vector2i(2, 1), Vector2i(1, 2),
-		Vector2i(2, 2), Vector2i(0, 3), Vector2i(3, 3)],
+	BARREN: [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(3, 0), Vector2i(0, 1),
+		Vector2i(1, 1), Vector2i(2, 1), Vector2i(3, 1)],
+	TREPPE4: [Vector2i(0, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(1, 2), Vector2i(2, 2),
+		Vector2i(2, 3), Vector2i(3, 3)],
+	BLITZ5: [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(2, 1), Vector2i(3, 1)],
 }
 const SHAPE_NAMES := {
 	PUNKT: "Punkt", PAAR: "Paar", LINIE3: "Linie", WINKEL3: "Winkel", T4: "T-Stück", LINIE4: "Linie",
-	KREUZ: "Kreuz", L5: "Haken", Y5: "Gabel", T5: "Anker", RING3: "Ring", X3: "Kreuzstich",
-	RAUTE3: "Raute", U5: "Bügel", ECKE5: "Ecke", RING4: "Rahmen", SCHACH4: "Schachbrett",
-	DIAG4: "Diagonale", X4: "Andreaskreuz",
+	KREUZ: "Kreuz", L5: "Haken", Y5: "Gabel", T5: "Anker", RING3: "Ring", QUADRAT: "Quadrat",
+	S4: "Stufe", U5: "Bügel", ECKE5: "Ecke", RING4: "Rahmen", BARREN: "Barren",
+	TREPPE4: "Treppe", BLITZ5: "Blitz",
 }
 ## GRÖSSENKLASSE nach Umriß: klein = höchstens 3 Zellen in 3 × 2, mittel = bis 3 × 3, groß = eine Seite 4.
 const CLASS_KLEIN := "klein"
@@ -64,16 +65,16 @@ const CLASS_MITTEL := "mittel"
 const CLASS_GROSS := "gross"
 const SHAPE_CLASS := {
 	PUNKT: CLASS_KLEIN, PAAR: CLASS_KLEIN, LINIE3: CLASS_KLEIN, WINKEL3: CLASS_KLEIN,
-	T4: CLASS_MITTEL, KREUZ: CLASS_MITTEL, T5: CLASS_MITTEL, RING3: CLASS_MITTEL, X3: CLASS_MITTEL,
-	RAUTE3: CLASS_MITTEL, U5: CLASS_MITTEL, ECKE5: CLASS_MITTEL,
-	LINIE4: CLASS_GROSS, L5: CLASS_GROSS, Y5: CLASS_GROSS, RING4: CLASS_GROSS, SCHACH4: CLASS_GROSS,
-	DIAG4: CLASS_GROSS, X4: CLASS_GROSS,
+	T4: CLASS_MITTEL, KREUZ: CLASS_MITTEL, T5: CLASS_MITTEL, RING3: CLASS_MITTEL, QUADRAT: CLASS_MITTEL,
+	S4: CLASS_MITTEL, U5: CLASS_MITTEL, ECKE5: CLASS_MITTEL,
+	LINIE4: CLASS_GROSS, L5: CLASS_GROSS, Y5: CLASS_GROSS, RING4: CLASS_GROSS, BARREN: CLASS_GROSS,
+	TREPPE4: CLASS_GROSS, BLITZ5: CLASS_GROSS,
 }
 ## Die Formen je Klasse, in Tabellen-Reihenfolge (der Zug ist gleichverteilt).
 const CLASS_SHAPES := {
 	CLASS_KLEIN: [PUNKT, PAAR, LINIE3, WINKEL3],
-	CLASS_MITTEL: [T4, KREUZ, T5, RING3, X3, RAUTE3, U5, ECKE5],
-	CLASS_GROSS: [LINIE4, L5, Y5, RING4, SCHACH4, DIAG4, X4],
+	CLASS_MITTEL: [T4, KREUZ, T5, RING3, QUADRAT, S4, U5, ECKE5],
+	CLASS_GROSS: [LINIE4, L5, Y5, RING4, BARREN, TREPPE4, BLITZ5],
 }
 const SIZE_SHAPES := {1: [PUNKT], 2: [PAAR], 3: [LINIE3, WINKEL3], 4: [T4, LINIE4],
 	5: [KREUZ, L5, Y5, T5]}
@@ -87,23 +88,6 @@ const BOARD_COLUMNS := 6
 const BOARD_ROWS := 6
 ## Kein Feld (Pfeil ins Leere, ungültige Lage).
 const NO_CELL := Vector2i(-1, -1)
-
-## Was die Stufe hergibt (vorläufig): Zellzahl, Augen gesamt auf Stufe 1 (verteilt auf die
-## Augen-Zellen - wenige Zellen heißt starke Zellen), Sonder-Zellen nach Gewicht.
-## special = Chance der ersten, second = Chance der zweiten Sonder-Zelle; factors = die
-## möglichen Faktoren einer Faktor-Zelle.
-const STAMP_RECIPES := {
-	DealClause.Tier.ONE: {"cells": Vector2i(1, 3), "eyes": Vector2i(3, 5),
-		"special": 0.0, "second": 0.0, "kinds": {}, "factors": [2]},
-	DealClause.Tier.TWO: {"cells": Vector2i(1, 4), "eyes": Vector2i(10, 14),
-		"special": 1.0, "second": 0.0, "factors": [2],
-		"kinds": {StampNet.KIND_MATERIAL: 4, StampNet.KIND_RUNE: 3, StampNet.KIND_FACTOR: 1,
-			StampNet.KIND_POINTER: 1}},
-	DealClause.Tier.THREE: {"cells": Vector2i(1, 5), "eyes": Vector2i(20, 26),
-		"special": 1.0, "second": 0.75, "factors": [2, 3],
-		"kinds": {StampNet.KIND_MATERIAL: 2, StampNet.KIND_RUNE: 2, StampNet.KIND_DOPE: 1,
-			StampNet.KIND_FACTOR: 2, StampNet.KIND_POINTER: 2}},
-}
 
 @export var shape_id: String = PUNKT
 @export var tier: int = DealClause.Tier.ONE
@@ -244,212 +228,65 @@ func _has_pointer() -> bool:
 			return true
 	return false
 
-## Würfelt einen Stempel nach STAMP_RECIPES; frame_factor hebt die Augen wie jeden Laden-Würfel.
-## Eine Veredelung fällt nur, wenn allow_dope sagt, daß der Boss-Würfel ein unveredeltes Material trägt.
-static func roll(stamp_tier: int, frame_factor: float = 1.0, rng: RandomNumberGenerator = null,
-		allow_dope := false) -> BossStamp:
-	var recipe: Dictionary = STAMP_RECIPES.get(stamp_tier, STAMP_RECIPES[DealClause.Tier.TWO])
-	var count := StampNet._range(rng, recipe["cells"].x, recipe["cells"].y)
-	var shapes: Array = SIZE_SHAPES[count]
-	var shape: String = shapes[StampNet._range(rng, 0, shapes.size() - 1)]
-	var kinds: Dictionary = (recipe["kinds"] as Dictionary).duplicate()
-	if not allow_dope:
-		kinds.erase(StampNet.KIND_DOPE)
-	var specials: Array[String] = []
-	if not kinds.is_empty() and StampNet._roll_float(rng) < float(recipe["special"]):
-		specials.append(_pick_kind(kinds, rng))
-		if StampNet._roll_float(rng) < float(recipe["second"]):
-			specials.append(_pick_kind(kinds, rng))
-	# Eine Sonder-Zelle ersetzt eine Augen-Zelle, mindestens eine Augen-Zelle bleibt.
-	specials = specials.slice(0, count - 1)
-	var special_at: Array[int] = []
-	while special_at.size() < specials.size():
-		var at := StampNet._range(rng, 0, count - 1)
-		if not special_at.has(at):
-			special_at.append(at)
-	var eyes := roundi(float(StampNet._range(rng, recipe["eyes"].x, recipe["eyes"].y)) * maxf(frame_factor, 1.0))
-	var value_cells := count - specials.size()
-	var shares: Array[int] = []
-	for i in value_cells:
-		shares.append(1)
-	for i in maxi(0, eyes - value_cells):
-		shares[StampNet._range(rng, 0, value_cells - 1)] += 1
-	var cell_list: Array[Dictionary] = []
-	var next_value := 0
-	for i in count:
-		var slot := special_at.find(i)
-		if slot >= 0:
-			cell_list.append(_special_cell(specials[slot], recipe["factors"], rng))
-		else:
-			cell_list.append(StampNet.value_cell(shares[next_value]))
-			next_value += 1
-	return make(shape, cell_list, stamp_tier)
-
-## --- Der WERT eines Stempels (Deal-Karten) --------------------------------------------
-## Augen zählen ihren Betrag, jede Sonder-Zelle einen festen Wert.
-const VALUE_MATERIAL := 6
-const VALUE_RUNE := 6
-const VALUE_DOPE := 8
-const VALUE_POINTER := 8
-const VALUE_OPERATOR := 10
-const VALUE_FACTORS := {2: 12, 3: 20}
-
-static func cell_value(cell: Dictionary) -> int:
-	match StampNet.kind_of(cell):
-		StampNet.KIND_VALUE:
-			return int(cell.get("value", 0))
-		StampNet.KIND_MATERIAL:
-			return VALUE_MATERIAL
-		StampNet.KIND_RUNE:
-			return VALUE_RUNE
-		StampNet.KIND_DOPE:
-			return VALUE_DOPE
-		StampNet.KIND_POINTER:
-			return VALUE_POINTER
-		StampNet.KIND_FACTOR:
-			return int(VALUE_FACTORS.get(int(cell.get("value", 2)), VALUE_FACTORS[2]))
-		StampNet.KIND_OPERATOR:
-			return VALUE_OPERATOR
-	return 0
-
-## Summe der Zell-Werte.
-func value() -> int:
-	var total := 0
-	for entry in cells:
-		total += cell_value(entry["cell"])
-	return total
-
-## Wert einer Sonder-Zelle dieser Art vor dem Wurf (der Faktor mit seinem kleinsten).
-static func _kind_value(kind: String, factors: Array) -> int:
-	match kind:
-		StampNet.KIND_MATERIAL:
-			return VALUE_MATERIAL
-		StampNet.KIND_RUNE:
-			return VALUE_RUNE
-		StampNet.KIND_DOPE:
-			return VALUE_DOPE
-		StampNet.KIND_POINTER:
-			return VALUE_POINTER
-		StampNet.KIND_FACTOR:
-			var low := 99
-			for f in factors:
-				low = mini(low, int(VALUE_FACTORS.get(int(f), 99)))
-			return low
-	return 0
-
-## Ein Stempel auf einen WERT: Form und Sonder-Zellen nach STAMP_RECIPES (nur, was in den
-## Wert paßt; die Veredelung ist immer erlaubt), die Augen füllen den Rest. eye_factor hebt
-## die Augen (Fortschrittsstufe); jede Augen-Zelle trägt mindestens 1.
-static func roll_valued(stamp_tier: int, target: float, eye_factor: float = 1.0,
-		rng: RandomNumberGenerator = null) -> BossStamp:
-	var recipe: Dictionary = STAMP_RECIPES.get(stamp_tier, STAMP_RECIPES[DealClause.Tier.TWO])
-	var count := StampNet._range(rng, recipe["cells"].x, recipe["cells"].y)
-	var shapes: Array = SIZE_SHAPES[count]
-	var shape: String = shapes[StampNet._range(rng, 0, shapes.size() - 1)]
-	var factors: Array = recipe["factors"]
-	var wanted: Array[bool] = []
-	if StampNet._roll_float(rng) < float(recipe["special"]):
-		wanted.append(true)
-		if StampNet._roll_float(rng) < float(recipe["second"]):
-			wanted.append(true)
-	var specials: Array[Dictionary] = []
-	var spent := 0
-	for i in mini(wanted.size(), count - 1):
-		# Die Augen-Zellen brauchen je mindestens 1; nur Arten, die noch hineinpassen.
-		var room := target - float(spent) - float(count - specials.size() - 1)
-		var kinds: Dictionary = {}
-		for kind: String in recipe["kinds"]:
-			if float(_kind_value(kind, factors)) <= room:
-				kinds[kind] = recipe["kinds"][kind]
-		if kinds.is_empty():
-			break
-		var cell := _special_cell(_pick_kind(kinds, rng), _fitting_factors(factors, room), rng)
-		spent += cell_value(cell)
-		specials.append(cell)
-	var special_at: Array[int] = []
-	while special_at.size() < specials.size():
-		var at := StampNet._range(rng, 0, count - 1)
-		if not special_at.has(at):
-			special_at.append(at)
-	var value_cells := count - specials.size()
-	var eyes := maxi(value_cells, roundi(maxf(target - float(spent), 0.0) * maxf(eye_factor, 1.0)))
-	var shares: Array[int] = []
-	for i in value_cells:
-		shares.append(1)
-	for i in eyes - value_cells:
-		shares[StampNet._range(rng, 0, value_cells - 1)] += 1
-	var cell_list: Array[Dictionary] = []
-	var next_value := 0
-	for i in count:
-		var slot := special_at.find(i)
-		if slot >= 0:
-			cell_list.append(specials[slot])
-		else:
-			cell_list.append(StampNet.value_cell(shares[next_value]))
-			next_value += 1
-	return make(shape, cell_list, stamp_tier)
-
-static func _fitting_factors(factors: Array, room: float) -> Array:
-	var out: Array = []
-	for f in factors:
-		if float(VALUE_FACTORS.get(int(f), 99)) <= room:
-			out.append(f)
-	return out if not out.is_empty() else factors
-
-static func _pick_kind(kinds: Dictionary, rng: RandomNumberGenerator) -> String:
-	var total := 0
-	for kind: String in kinds:
-		total += int(kinds[kind])
-	var roll := StampNet._range(rng, 1, total)
-	for kind: String in kinds:
-		roll -= int(kinds[kind])
-		if roll <= 0:
-			return kind
-	return kinds.keys().back()
-
-static func _special_cell(kind: String, factors: Array, rng: RandomNumberGenerator) -> Dictionary:
-	match kind:
-		StampNet.KIND_MATERIAL:
-			return StampNet.material_cell(StampNet._pick_material(rng))
-		StampNet.KIND_RUNE:
-			return StampNet.rune_cell(StampNet._pick_rune(rng))
-		StampNet.KIND_FACTOR:
-			return StampNet.factor_cell(int(factors[StampNet._range(rng, 0, factors.size() - 1)]))
-		StampNet.KIND_POINTER:
-			return pointer_cell(DIRECTIONS[StampNet._range(rng, 0, DIRECTIONS.size() - 1)])
-		_:
-			return StampNet.dope_cell()
-
 ## --- Die KARTEN-Stempel ---------------------------------------------------------
-## Je Paketgröße (Pack.TIER_*): die Größenklasse der Form, Augen JE Zelle (vorläufig) und
-## die Chance, daß eine Material-Karte all ihre Zellen in EIN Material gießt.
+## Je Paketgröße (Pack.TIER_*): die Größenklasse der Form und das AUGEN-BUDGET der ganzen
+## Form (vorläufig); es teilt sich gleich auf die Zellen, mindestens 1 je Zelle.
 const CARD_RECIPES := [
-	{"class": CLASS_KLEIN, "values": Vector2i(1, 2), "monolith": 0.0},
-	{"class": CLASS_MITTEL, "values": Vector2i(1, 3), "monolith": 0.0},
-	{"class": CLASS_GROSS, "values": Vector2i(2, 3), "monolith": 0.3},
+	{"class": CLASS_KLEIN, "budget": Vector2i(2, 4)},
+	{"class": CLASS_MITTEL, "budget": Vector2i(8, 12)},
+	{"class": CLASS_GROSS, "budget": Vector2i(12, 18)},
 ]
+
+## Augen je Zelle aus Budget und Zellzahl (große Formen breit, aber flach).
+static func card_value(budget: int, count: int) -> int:
+	return maxi(1, budget / maxi(count, 1))
 
 ## Stempel einer Regal-Karte: category ist die Engraving-Kategorie (Zahl, Material, Rune),
 ## tier die Paketgröße (sie wählt die Klasse, die Form fällt gleichverteilt darin);
-## jede Zelle trägt eine Wirkung ihrer Sorte.
+## ALLE Zellen tragen dieselbe EINE Wirkung.
 static func roll_card(category: String, card_tier: int, rng: RandomNumberGenerator = null) -> BossStamp:
 	var recipe: Dictionary = CARD_RECIPES[clampi(card_tier, 0, CARD_RECIPES.size() - 1)]
 	var shapes: Array = CLASS_SHAPES[recipe["class"]]
 	var shape: String = shapes[StampNet._range(rng, 0, shapes.size() - 1)]
 	var count: int = (SHAPES[shape] as Array).size()
-	var monolith := ""
-	if category == Engraving.CATEGORY_MATERIAL and StampNet._roll_float(rng) < float(recipe["monolith"]):
-		monolith = StampNet._pick_material(rng)
+	var cell: Dictionary
+	match category:
+		Engraving.CATEGORY_MATERIAL:
+			cell = StampNet.material_cell(StampNet._pick_material(rng))
+		Engraving.CATEGORY_DICE:
+			cell = StampNet.rune_cell(StampNet._pick_rune(rng))
+		_:
+			var budget: Vector2i = recipe["budget"]
+			cell = StampNet.value_cell(card_value(StampNet._range(rng, budget.x, budget.y), count))
 	var cell_list: Array[Dictionary] = []
 	for i in count:
-		match category:
-			Engraving.CATEGORY_MATERIAL:
-				cell_list.append(StampNet.material_cell(monolith if monolith != "" else StampNet._pick_material(rng)))
-			Engraving.CATEGORY_DICE:
-				cell_list.append(StampNet.rune_cell(StampNet._pick_rune(rng)))
-			_:
-				cell_list.append(StampNet.value_cell(StampNet._range(rng, recipe["values"].x, recipe["values"].y)))
+		cell_list.append(cell.duplicate())
 	return make(shape, cell_list, card_tier)
+
+## Tragen alle Zellen dieselbe Wirkung?
+func uniform() -> bool:
+	for entry in cells:
+		if entry["cell"] != cells[0]["cell"]:
+			return false
+	return true
+
+## Sonder-Wirkungen (Pfeil, Veredelung, Operator, Faktor) gibt es nur einzellig.
+static func is_special_kind(kind: String) -> bool:
+	return kind in [StampNet.KIND_POINTER, StampNet.KIND_DOPE, StampNet.KIND_OPERATOR, StampNet.KIND_FACTOR]
+
+## Der EINE Wert der Karte im Klartext: „+2 Augen“, „Rubin“, „Echo“, „×2“, „Pfeil“ …
+func value_word() -> String:
+	var cell := cell_at(0)
+	match StampNet.kind_of(cell):
+		StampNet.KIND_VALUE:
+			return "+%d Augen" % int(cell.get("value", 0))
+		StampNet.KIND_FACTOR:
+			return StampNet.factor_glyph(int(cell.get("value", 1)))
+		StampNet.KIND_POINTER:
+			return "Pfeil"
+		StampNet.KIND_OPERATOR:
+			return StampNet.operator_cell_title(cell)
+	return cell_name(cell)
 
 ## Ein Stempel aus count Zellen derselben Wirkung (Fixinhalt); Form nach Zellzahl, höchstens fünf.
 static func filled(cell: Dictionary, count := 1) -> BossStamp:
@@ -529,3 +366,192 @@ func view() -> Dictionary:
 			"name": cell_name(cell)})
 	return {"cells": list, "size": size(), "shape": shape_id,
 		"shape_name": SHAPE_NAMES.get(shape_id, ""), "summary": summary(), "tier": tier}
+
+## --- Formen ändern (Stationen der Werkstatt) ----------------------------------------
+## Eine Form, die keine benannte ist (Formfräse).
+const CUSTOM := "custom"
+## Größte Seite einer Form (4 × 4).
+const MAX_SIDE := 4
+const CLASS_ORDER := [CLASS_KLEIN, CLASS_MITTEL, CLASS_GROSS]
+const NEIGHBOURS := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
+
+func shape_name() -> String:
+	return String(SHAPE_NAMES.get(shape_id, "Form"))
+
+## Die Klasse dieses Stempels; eine freie Form nach ihrem Umriß.
+func klass() -> String:
+	if SHAPE_CLASS.has(shape_id):
+		return String(SHAPE_CLASS[shape_id])
+	return class_of_offsets(base_offsets())
+
+## Klasse beliebiger Zellen: eine Seite 4 = groß, höchstens 3 Zellen in 3 × 2 = klein, sonst mittel.
+static func class_of_offsets(list: Array) -> String:
+	var box := box_of(list)
+	if maxi(box.x, box.y) >= MAX_SIDE:
+		return CLASS_GROSS
+	if list.size() <= 3 and mini(box.x, box.y) <= 2 and maxi(box.x, box.y) <= 3:
+		return CLASS_KLEIN
+	return CLASS_MITTEL
+
+static func next_class(k: String) -> String:
+	var i := CLASS_ORDER.find(k)
+	return CLASS_ORDER[clampi(i + 1, 0, CLASS_ORDER.size() - 1)]
+
+static func class_rank(k: String) -> int:
+	return maxi(CLASS_ORDER.find(k), 0)
+
+## Breite und Höhe des Umrisses.
+static func box_of(list: Array) -> Vector2i:
+	if list.is_empty():
+		return Vector2i.ZERO
+	var lo := Vector2i(list[0])
+	var hi := Vector2i(list[0])
+	for at: Vector2i in list:
+		lo = Vector2i(mini(lo.x, at.x), mini(lo.y, at.y))
+		hi = Vector2i(maxi(hi.x, at.x), maxi(hi.y, at.y))
+	return hi - lo + Vector2i.ONE
+
+## Auf (0,0) geschoben, Reihenfolge bleibt.
+static func normalized(list: Array) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	if list.is_empty():
+		return out
+	var lo := Vector2i(list[0])
+	for at: Vector2i in list:
+		lo = Vector2i(mini(lo.x, at.x), mini(lo.y, at.y))
+	for at: Vector2i in list:
+		out.append(at - lo)
+	return out
+
+## Hängen die Zellen über Kanten zusammen?
+static func connected(list: Array) -> bool:
+	if list.is_empty():
+		return false
+	var seen := {Vector2i(list[0]): true}
+	var todo: Array[Vector2i] = [Vector2i(list[0])]
+	while not todo.is_empty():
+		var at: Vector2i = todo.pop_back()
+		for step: Vector2i in NEIGHBOURS:
+			var next := at + step
+			if list.has(next) and not seen.has(next):
+				seen[next] = true
+				todo.append(next)
+	return seen.size() == list.size()
+
+## Die benannte Form genau dieser Zellen (gleiche Lage), sonst CUSTOM.
+static func shape_of_offsets(list: Array) -> String:
+	var mine := normalized(list)
+	for id: String in SHAPES:
+		var theirs: Array = SHAPES[id]
+		if theirs.size() != mine.size():
+			continue
+		var same := true
+		for at: Vector2i in mine:
+			if not theirs.has(at):
+				same = false
+				break
+		if same:
+			return id
+	return CUSTOM
+
+## Eine echte Kopie (Zellen samt Wirkung).
+func copy() -> BossStamp:
+	var out := BossStamp.new()
+	out.shape_id = shape_id
+	out.tier = tier
+	for entry in cells:
+		out.cells.append({"at": entry["at"], "cell": (entry["cell"] as Dictionary).duplicate(true)})
+	return out
+
+## Ein Stempel mit diesen Zellen, jede trägt cell (gleichförmig).
+static func of_offsets(list: Array, cell: Dictionary, stamp_tier: int = DealClause.Tier.ONE) -> BossStamp:
+	var out := BossStamp.new()
+	var offs := normalized(list)
+	out.shape_id = shape_of_offsets(offs)
+	out.tier = stamp_tier
+	for at in offs:
+		out.cells.append({"at": at, "cell": cell.duplicate(true)})
+	return out
+
+## Freie Nachbarfelder (Koordinaten der Ausgangslage, auch negativ), an denen eine Zelle
+## ansetzen darf, ohne den Umriß über 4 × 4 zu heben.
+func add_spots() -> Array[Vector2i]:
+	var own := base_offsets()
+	var out: Array[Vector2i] = []
+	for at in own:
+		for step: Vector2i in NEIGHBOURS:
+			var spot := at + step
+			if own.has(spot) or out.has(spot):
+				continue
+			var grown: Array = own.duplicate()
+			grown.append(spot)
+			var box := box_of(grown)
+			if box.x <= MAX_SIDE and box.y <= MAX_SIDE:
+				out.append(spot)
+	return out
+
+## Zellen, die abgenommen werden dürfen: nie die letzte, der Rest bleibt verbunden.
+func remove_spots() -> Array[Vector2i]:
+	var own := base_offsets()
+	var out: Array[Vector2i] = []
+	if own.size() < 2:
+		return out
+	for at in own:
+		var rest: Array = own.duplicate()
+		rest.erase(at)
+		if connected(rest):
+			out.append(at)
+	return out
+
+## Augen je Zelle (0 = keine Zahl-Wirkung).
+func value() -> int:
+	var cell := cell_at(0)
+	return int(cell.get("value", 0)) if StampNet.kind_of(cell) == StampNet.KIND_VALUE else 0
+
+## Augen der ganzen Form.
+func budget() -> int:
+	return value() * size()
+
+## Eine Form der Klasse, gleichverteilt.
+static func roll_class_shape(k: String, rng: RandomNumberGenerator = null) -> String:
+	var shapes: Array = CLASS_SHAPES.get(k, CLASS_SHAPES[CLASS_KLEIN])
+	return String(shapes[StampNet._range(rng, 0, shapes.size() - 1)])
+
+## Drei neue Wirkungen derselben Sorte (Wandler), nie die alte: Zahl drei Werte um den alten,
+## Material drei andere, Rune die übrigen.
+func effect_options(rng: RandomNumberGenerator = null) -> Array[Dictionary]:
+	var cell := cell_at(0)
+	var out: Array[Dictionary] = []
+	var pool: Array = []
+	match StampNet.kind_of(cell):
+		StampNet.KIND_VALUE:
+			var v := value()
+			for step in [1, -1, 2, -2, 3, 4]:
+				if v + step >= 1:
+					pool.append(v + step)
+			pool = _shuffled(pool, rng).slice(0, 3)
+			pool.sort()
+			for amount: int in pool:
+				out.append(StampNet.value_cell(amount))
+		StampNet.KIND_MATERIAL:
+			for material in DieMaterial.all():
+				if material.id != String(cell.get("id", "")):
+					pool.append(material.id)
+			for id: String in _shuffled(pool, rng).slice(0, 3):
+				out.append(StampNet.material_cell(id))
+		StampNet.KIND_RUNE:
+			for rune in Rune.all():
+				if rune.id != String(cell.get("id", "")):
+					pool.append(rune.id)
+			for id: String in _shuffled(pool, rng).slice(0, 3):
+				out.append(StampNet.rune_cell(id))
+	return out
+
+static func _shuffled(list: Array, rng: RandomNumberGenerator) -> Array:
+	var out := list.duplicate()
+	for i in range(out.size() - 1, 0, -1):
+		var j := StampNet._range(rng, 0, i)
+		var held: Variant = out[i]
+		out[i] = out[j]
+		out[j] = held
+	return out

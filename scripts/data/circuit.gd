@@ -215,6 +215,13 @@ static func is_valid_id(circuit_id: String) -> bool:
 ## zeigen kann (der Träger koppelt Sitz und Stapel-Eintrag).
 const NOT_OFFERED: Array[String] = [BLOCK_TWICE]
 
+## Schaltungen, die nur ausliegen, wenn ihre Station steht oder im Akt angeboten wird.
+const NEEDS_STATION := {OVERLOAD: Station.DISCHARGER}
+
+## Die Station, die diese Schaltung braucht ("" = keine).
+static func needed_station(circuit_id: String) -> String:
+	return String(NEEDS_STATION.get(circuit_id, ""))
+
 static func ids_for_klass(circuit_klass: int) -> Array[String]:
 	var ids: Array[String] = []
 	for c in all():

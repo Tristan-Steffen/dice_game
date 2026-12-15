@@ -27,6 +27,8 @@ signal press_changed
 signal deposit_energy(count: int)
 ## Akt- oder dauerhafte Schaltungen, Karte oder Löt-Wahl haben sich geändert.
 signal circuits_changed
+## Die STATION der Werkstatt hat gewechselt (station).
+signal station_changed
 
 const POOL_SIZE := 30
 ## Je PROJEKTOR ein Charm-Platz; jeder hängt an einem der USB-Ports des Tisches.
@@ -598,6 +600,8 @@ func grant_material_pack(material: DieMaterial) -> Pack:
 ## das zurückgegebene Geld (0 = keins); rng injizierbar, damit ein Test beide
 ## Ausgänge erzwingt.
 func purchase_pack(pack: Pack, price: int, rng: RandomNumberGenerator = null) -> int:
+	if pack == null or store_full():
+		return -1  # nichts gebucht
 	add_money(-price)
 	grant_pack(pack)
 	var chance := CharmEffects.pack_refund_chance(charm_ids())
@@ -627,10 +631,53 @@ const PACK_RESHUFFLE_ENERGY := 1
 const ALBUM_MONEY := 1
 
 ## Kauft ein KARTEN-PAKET (auch das Seelen-Paket): zahlen, Kleingedrucktes würfeln, sofort
-## ÖFFNEN. null = nichts gebucht.
+## ÖFFNEN. null = nichts gebucht (auch bei vollem Lager).
 func purchase_card_pack(card_pack: CardPack, price: int,
 		rng: RandomNumberGenerator = null) -> PackChoice:
+	if store_full():
+		last_card_pack_refund = 0
+		return null
 	return _purchase_open(card_pack, price, rng)
+
+# --- Das LAGER faßt STORE_CAPACITY Stempel ------------------------------------------
+# Gemeinsame Plätze für jede Karte; eine offene Karten-/Seelen-Wahl und eine laufende Wette mit
+# Karten-Lohn reservieren je einen. Freie Quellen (Charms, Boss-Prämie, Erstattung) legen
+# trotzdem ein - Wegwerfen gibt es nicht.
+
+const STORE_CAPACITY := 24
+## Freie Lieferungen am vollen Lager (älteste zuerst); sie zählen nicht als Reservierung und
+## rücken nach, sobald ein Platz frei wird (_admit_waiting).
+var store_waiting: Array[Pack] = []
+signal store_admitted(uid: int)
+
+func store_waiting_count() -> int:
+	return store_waiting.size()
+
+## Nimmt diese Ware einen Platz im Lager (einzelne Karte, Karten- oder Seelen-Paket)?
+static func takes_store_place(ware: Resource) -> bool:
+	return ware is Pack or ware is CardPack
+
+## Reservierte Plätze: offene Karten-Wahlen und laufende Wetten mit Karten-Lohn.
+func store_reserved() -> int:
+	var count := 0
+	for choice in pending_pack_choices:
+		if choice != null and choice.pack is CardPack:
+			count += choice.picks
+	for bet in active_side_bets:
+		if bet.needs_store_place():
+			count += 1
+	return count
+
+## Freie Plätze nach Bestand und Reservierungen.
+func store_free() -> int:
+	return maxi(0, STORE_CAPACITY - owned_packs.size() - store_reserved())
+
+func store_full() -> bool:
+	return store_free() < 1
+
+## Altname: das Lager ist voll.
+func packs_full() -> bool:
+	return store_full()
 
 func _purchase_open(pack: Resource, price: int, rng: RandomNumberGenerator) -> PackChoice:
 	last_card_pack_refund = 0
@@ -793,9 +840,24 @@ func confirm_pack_choice(choice: PackChoice, indices: Array) -> Dictionary:
 func _stash_pack(pack: Pack) -> Pack:
 	pack_serial += 1
 	pack.pack_uid = pack_serial
+	if owned_packs.size() >= STORE_CAPACITY:
+		store_waiting.append(pack)  # volles Lager: die Lieferung wartet, nichts geht verloren
+		return pack
 	owned_packs.append(pack)
 	_sort_packs()
 	return pack
+
+## Rückt wartende Lieferungen nach, solange Platz ist (älteste zuerst). Der EINE Schreiber der
+## Warteschlange; meldet je Nachrücker store_admitted. true = es rückte einer nach.
+func _admit_waiting() -> bool:
+	var moved := false
+	while not store_waiting.is_empty() and owned_packs.size() < STORE_CAPACITY:
+		var pack: Pack = store_waiting.pop_front()
+		owned_packs.append(pack)
+		_sort_packs()
+		moved = true
+		store_admitted.emit(pack.pack_uid)
+	return moved
 
 # --- Das SORTEN-MODELL des Magazins -----------------------------------------------
 # Je Sorte (Pack.SHELF_ORDER) EIN Tablett; eine Karte liegt IMMER im Tablett ihrer
@@ -968,10 +1030,12 @@ func extra_rune_slots() -> int:
 const PRESS_SEAT_BOARD := "board"
 const PRESS_SEAT_DOCK := "dock"
 const PRESS_SEAT_SOUL := "soul"
-## So viele Karten faßt das Dock.
-const PRESS_DOCK_SLOTS := 3
+## Höchstens so viele Leser je Prägung (Brett, Seele, Erdungsklemme zusammen).
+const PRESS_READERS := 4
+## Entladen wird nur im ENTLADER, höchstens so viele Stempel (seine Schlitze); sie zählen nicht als Leser.
+const PRESS_DOCK_SLOTS := Station.MAX_SLOTS
 ## Alte Leser zählen noch Scheiben.
-const PRESS_SLICES := PRESS_DOCK_SLOTS
+const PRESS_SLICES := PRESS_READERS
 const PRESS_PRECISE := "precise"
 const PRESS_BLIND := "blind"
 
@@ -1113,10 +1177,17 @@ func press_plan_error(plan: Array, row: int) -> String:
 	var entries := _press_entries(plan)
 	if entries.is_empty():
 		return "empty"
-	if _seated(entries, PRESS_SEAT_DOCK).size() > PRESS_DOCK_SLOTS:
+	var discharging := 0
+	for entry in _seated(entries, PRESS_SEAT_DOCK):
+		var pack: Pack = entry["pack"]
+		discharging += 0 if pack != null and pack.is_catalyst() else 1
+	if entries.size() - discharging > PRESS_READERS:
+		return "readers"
+	if discharging > 0 and station != Station.DISCHARGER:
+		return "no_station"
+	if discharging > PRESS_DOCK_SLOTS:
 		return "too_many"
 	var uids: Array[int] = []
-	var taken: Array[Vector2i] = []
 	var souls: Array[int] = []
 	var grounded := false
 	var stamps := false
@@ -1133,11 +1204,6 @@ func press_plan_error(plan: Array, row: int) -> String:
 		elif not pack.is_catalyst():
 			stamps = true
 		match String(entry["seat"]):
-			PRESS_SEAT_BOARD:
-				var fields := _board_fields(pack.stamp, entry, block)
-				if BossStamp.cells_overlap(fields, taken):
-					return "overlap"
-				taken.append_array(fields)
 			PRESS_SEAT_SOUL:
 				if souls.has(int(entry["die"])):
 					return "soul_twice"
@@ -1152,7 +1218,8 @@ func press_plan_error(plan: Array, row: int) -> String:
 		return "energy"
 	return ""
 
-## Brettfeld -> uid für jeden gültigen Brett-Eintrag des Plans (bei Überlappung gewinnt der erste).
+## Brettfeld -> uid für jeden gültigen Brett-Eintrag des Plans; Stempel stapeln, der zuletzt
+## gelegte (oberste) gewinnt.
 func press_board_fields(plan: Array, row: int) -> Dictionary:
 	var block := _block_indices(row)
 	var out := {}
@@ -1160,25 +1227,17 @@ func press_board_fields(plan: Array, row: int) -> Dictionary:
 		if _press_entry_error(entry, block) != "":
 			continue
 		for field in _board_fields((entry["pack"] as Pack).stamp, entry, block):
-			if not out.has(field):
-				out[field] = int(entry["uid"])
+			out[field] = int(entry["uid"])
 	return out
 
-## Paßt die Karte uid in dieser Lage aufs Brett, ohne einen ANDEREN Brett-Eintrag zu überlappen?
-func press_fits(plan: Array, row: int, uid: int, col: int, row_at: int, cell: int, turns: int) -> bool:
+## Paßt die Karte uid in dieser Lage aufs Brett? Andere Stempel darunter stören nicht (sie stapeln).
+func press_fits(_plan: Array, row: int, uid: int, col: int, row_at: int, cell: int, turns: int) -> bool:
 	var pack := pack_by_uid(uid)
 	if pack == null or pack.stamp == null:
 		return false
-	var block := _block_indices(row)
 	var fields := _board_fields(pack.stamp,
-		{"col": col, "row": row_at, "cell": cell, "turns": turns}, block)
-	if fields.is_empty():
-		return false
-	var others := press_board_fields(plan, row)
-	for field in fields:
-		if others.has(field) and int(others[field]) != uid:
-			return false
-	return true
+		{"col": col, "row": row_at, "cell": cell, "turns": turns}, _block_indices(row))
+	return not fields.is_empty()
 
 ## VORSCHAU: Kopien der Block-Würfel nach allen Brett-Einträgen in Reihenfolge, dann den
 ## Seelen; das Dock fällt aus, ungültige Einträge ebenso. {dice, steps}; steps wie bei press_cards.
@@ -1259,9 +1318,9 @@ static func _rand_index(rng: RandomNumberGenerator, count: int) -> int:
 	return rng.randi_range(0, count - 1) if rng != null else randi_range(0, count - 1)
 
 ## DIE PRÄGUNG: bucht den ganzen Plan atomar - erst das Brett in Reihenfolge (jede Stempelung
-## auf den Stand der vorigen, je eine Ladung), dann die Seelen (sie brennen IMMER aus), dann
-## das Dock (alle Ladungen als discharge_shots zufällige Stempelungen, je Stempel-Karte
-## PRESS_DISCHARGE_ENERGY). Die Erdungsklemme im Dock läßt die Prägung der Runde stehen.
+## auf den Stand der vorigen, je eine Ladung), dann die Seelen (sie brennen IMMER aus), zuletzt
+## die Schlitze des ENTLADERS in ihrer Reihenfolge (alle Ladungen als discharge_shots zufällige
+## Stempelungen, je Stempel PRESS_DISCHARGE_ENERGY). Die Erdungsklemme läßt die Prägung stehen.
 ## Ungültig = {} und nichts gebucht. {steps, free, burned: uids, kept: uids (Zwinge), energy, ash}.
 func press_cards(plan: Array, row: int, rng: RandomNumberGenerator = null) -> Dictionary:
 	if press_plan_error(plan, row) != "":
@@ -1312,6 +1371,7 @@ func press_cards(plan: Array, row: int, rng: RandomNumberGenerator = null) -> Di
 			burned.append(pack.pack_uid)
 	for uid in burned:
 		owned_packs.remove_at(pack_index_of(uid))
+	_admit_waiting()
 	if not grounded:
 		presses_this_round += 1
 	if cost > 0:
@@ -1624,6 +1684,8 @@ func apply_round_start_charms() -> void:
 	if presses_this_round > 0:
 		presses_this_round = 0
 		press_changed.emit()
+	station_used_this_round = false
+	clear_station_options()
 	# Rampenlicht per Charm ODER Klausel - nie auf einem gedrosselten Chip
 	# (der wertet nicht, das Licht wäre verschenkt).
 	if CharmEffects.has_spotlight(ids) or _clause_active(DealClause.SPOTLIGHT):
@@ -2702,6 +2764,8 @@ func stake_packs_for(bet: SideBet) -> Array[Pack]:
 ## Ob der Einsatz einer Wette bezahlbar ist. Steuerwetten sind immer platzierbar -
 ## sie kosten erst beim Nehmen (und reißen dort ab, siehe tax_side_bets).
 func can_place_side_bet(bet: SideBet) -> bool:
+	if side_bet_store_blocked(bet):
+		return false
 	match bet.stake_kind:
 		SideBet.Stake.PACKS:
 			# Der Knopf NENNT seine Ware, also wird genau sie geprüft - die Werkstatt
@@ -2713,9 +2777,19 @@ func can_place_side_bet(bet: SideBet) -> bool:
 			return true
 	return money >= side_bet_stake(bet)
 
+## Zahlt die Wette einen Stempel, braucht sie einen freien Platz im Lager. Ein Paket-Einsatz
+## gibt seine Plätze erst beim Setzen frei - er zählt hier mit.
+func side_bet_store_blocked(bet: SideBet) -> bool:
+	if bet == null or not bet.needs_store_place():
+		return false
+	var freed := stake_packs_for(bet).size() if bet.stake_kind == SideBet.Stake.PACKS else 0
+	return STORE_CAPACITY - owned_packs.size() - store_reserved() + freed < 1
+
 ## Platziert eine Nebenwette: Einsatz sofort fällig (Geld, geopferte Pakete
-## oder Energie), Auswertung am Rundenende.
+## oder Energie), Auswertung am Rundenende. Ein volles Lager sperrt Wetten mit Karten-Lohn.
 func place_side_bet(bet: SideBet) -> void:
+	if side_bet_store_blocked(bet):
+		return
 	bet.paid_money = 0
 	bet.paid_energy = 0
 	bet.paid_packs.clear()
@@ -2773,6 +2847,7 @@ func _consume_packs(packs: Array[Pack]) -> void:
 			owned_packs.remove_at(index)
 			removed = true
 	if removed:
+		_admit_waiting()
 		packs_changed.emit()
 
 ## Wertet alle platzierten Wetten gegen die Rundenbilanz aus, schüttet die
@@ -3109,6 +3184,11 @@ func restock_sold_secret_offers() -> int:
 		secret_stock_changed.emit()
 	return count
 
+## Ein Stempel oder Seelen-Paket des Schwarzmarkts braucht einen freien Platz im Lager.
+func secret_offer_store_blocked(offer: Dictionary) -> bool:
+	var item: Variant = offer.get(OFFER_ITEM)
+	return item is Resource and takes_store_place(item) and store_full()
+
 ## Kauft Platz index; je Auslage einmal, der verkaufte Platz bleibt leer.
 func buy_secret_offer(index: int) -> bool:
 	if index < 0 or index >= secret_stock.size():
@@ -3125,6 +3205,8 @@ func buy_secret_offer(index: int) -> bool:
 	if offer[OFFER_KIND] == KIND_PROJECTOR and projectors >= MAX_PROJECTORS:
 		return false
 	if offer[OFFER_KIND] == KIND_POWERBANK and powerbank_price() < 0:
+		return false
+	if secret_offer_store_blocked(offer):
 		return false
 	spend_energy(price)
 	match offer[OFFER_KIND]:
@@ -3455,6 +3537,515 @@ var solder_pending: bool = false
 
 const PATH_ROWS := 5
 const PATH_LANES := 3
+## Gewichte der Malus-Stufen 1/2/3 je Bahn: ihre eigene Stufe ist die Regel, die daneben der
+## Glücksgriff bzw. der Haken. Schaltung und Vertragsname hängen weiter allein an der Bahn.
+const PATH_MALUS_WEIGHTS := [[75, 25, 0], [20, 60, 20], [0, 25, 75]]
+## Reihe 4 (Index 3) trägt STATIONEN statt Schaltungen und führt nur geradeaus weiter.
+const STATION_ROW := 3
+
+# --- Die STATION der Werkstatt (Plan docs/plan_stationen.md) -----------------------
+
+## Die stehende Station ("" = keine, die Bucht ist zu).
+var station := ""
+## Die drei Stationen der Reihe 4 dieses Akts, je Bahn eine.
+var station_offers: Array[String] = []
+## Eine Benutzung je Runde, zurück am Rundenbeginn wie die Prägung.
+var station_used_this_round := false
+
+func set_station(station_id: String) -> void:
+	if station == station_id:
+		return
+	station = station_id
+	clear_station_options()
+	station_changed.emit()
+
+func station_view() -> Dictionary:
+	return Station.view(station)
+
+## Darf die Station diese Runde noch auslösen?
+func station_ready() -> bool:
+	return station != "" and not station_used_this_round
+
+# --- Die HANDLUNGEN der Stationen (Welle 3/4) ----------------------------------------
+# Jede Handlung: reine Vorschau station_preview, Buchung station_book (prüft und bucht atomar,
+# ungültig = {} und nichts gebucht). Eine Benutzung je Runde; der Wandler zählt beim Würfeln.
+
+const STATION_CHARGE_ENERGY := 2
+const STATION_CHARGE_CAP := 3
+const STATION_CONVERT_ENERGY := 1
+const STATION_COPY_PRICES := {BossStamp.CLASS_KLEIN: 6, BossStamp.CLASS_MITTEL: 12,
+	BossStamp.CLASS_GROSS: 20}
+## Deckel der Zellen²-Preise (Umpräger, Formfräse).
+const STATION_PRICE_CAP := 64
+## Seelenschmiede: Energie je Seltenheit der alten Seele (gewöhnlich .. legendär), drei Optionen.
+const STATION_SOUL_ENERGY: Array[int] = [1, 2, 3, 4]
+const STATION_SOUL_OPTIONS := 3
+
+## Die gewürfelten Optionen des Wandlers (Zellen) und der Stempel, dem sie gelten.
+var station_options: Array[Dictionary] = []
+var station_option_uid := 0
+## Der Pool-Index, dem die Seelen-Optionen der Seelenschmiede gelten (-1 = keiner).
+var station_option_die := -1
+
+## Zellen² Geld, gedeckelt.
+static func station_square_price(cells: int) -> int:
+	return mini(cells * cells, STATION_PRICE_CAP)
+
+## Energie aus dem Schredder: ceil(Zellen × Ladungen / 3), mindestens 1.
+static func shred_energy(pack: Pack) -> int:
+	var cells := pack.stamp.size() if pack != null and pack.stamp != null else 1
+	var charges := maxi(pack.charges, 1) if pack != null else 1
+	return maxi(1, ceili(float(cells * charges) / 3.0))
+
+## Die Stempel zu den uids (null für fehlende).
+func _station_packs(uids: Array) -> Array[Pack]:
+	var out: Array[Pack] = []
+	for uid in uids:
+		out.append(pack_by_uid(int(uid)))
+	return out
+
+## Wandler-Optionen gelten nur ihrem Stempel; alles andere räumt sie.
+func clear_station_options() -> void:
+	station_options.clear()
+	station_option_uid = 0
+	station_option_die = -1
+
+## Reine Vorschau: {ok, error, money, energy, gain, consumes, result (Pack-Kopie oder null),
+## new_shape, options, soul}. uids in Schlitz-Reihenfolge (-1/0 = leer); arg je Station:
+## Formfräse {cell: Vector2i, add: bool}, Wandler {option: int}, Seelenschmiede {die, option}.
+## Der Entlader bucht nie selbst: seine Vorschau nennt nur die Kosten der gesteckten Stempel.
+func station_preview(uids: Array, arg: Dictionary = {}) -> Dictionary:
+	var out := {"ok": false, "error": "", "money": 0, "energy": 0, "gain": 0,
+		"consumes": [] as Array[int], "result": null, "new_shape": false, "options": [], "soul": {}}
+	if station == "":
+		out["error"] = "none"
+		return out
+	var packs := _station_packs(uids)
+	match station:
+		Station.CHARGER:
+			_preview_charge(packs, out)
+		Station.SHREDDER:
+			_preview_shred(packs, out)
+		Station.COPIER:
+			_preview_copy(packs, out)
+		Station.CONVERTER:
+			_preview_convert(packs, arg, out)
+		Station.FUSER:
+			_preview_fuse(packs, out)
+		Station.RESHAPER:
+			_preview_reshape(packs, out)
+		Station.MILL:
+			_preview_mill(packs, arg, out)
+		Station.DISCHARGER:
+			_preview_discharge(packs, out)
+		Station.SOULFORGE:
+			_preview_soulforge(arg, out)
+		_:
+			out["error"] = "none"
+	if out["error"] == "":
+		_station_affordable(out)
+	out["ok"] = out["error"] == ""
+	return out
+
+## Benutzt, Geld, Energie - in dieser Reihenfolge.
+func _station_affordable(out: Dictionary) -> void:
+	var repick := bool(out.get("repick", false))
+	if station == Station.DISCHARGER:
+		if not press_allowed():
+			out["error"] = "used"
+		elif energy < int(out["energy"]):
+			out["error"] = "energy"
+		return
+	if station_used_this_round and not repick:
+		out["error"] = "used"
+	elif money < int(out["money"]):
+		out["error"] = "money"
+	elif energy < int(out["energy"]):
+		out["error"] = "energy"
+
+func _first(packs: Array[Pack], out: Dictionary) -> Pack:
+	var pack: Pack = packs[0] if not packs.is_empty() else null
+	if pack == null:
+		out["error"] = "empty"
+	return pack
+
+func _preview_charge(packs: Array[Pack], out: Dictionary) -> void:
+	var pack := _first(packs, out)
+	if pack == null:
+		return
+	out["energy"] = STATION_CHARGE_ENERGY
+	if Pack.station_sort(pack) == "":
+		out["error"] = "sort"
+		return
+	if pack.charges >= STATION_CHARGE_CAP:
+		out["error"] = "max"
+		return
+	var after := _station_copy_of(pack)
+	after.charges = pack.charges + 1
+	after.charges_max = maxi(pack.charges_max, after.charges)
+	out["result"] = after
+
+func _preview_shred(packs: Array[Pack], out: Dictionary) -> void:
+	var pack := _first(packs, out)
+	if pack == null:
+		return
+	out["gain"] = mini(shred_energy(pack), energy_cap())
+	out["consumes"] = [pack.pack_uid] as Array[int]
+
+func _preview_copy(packs: Array[Pack], out: Dictionary) -> void:
+	var pack := _first(packs, out)
+	if pack == null:
+		return
+	if pack.stamp == null or pack.targets_die():
+		out["error"] = "sort"
+		return
+	out["money"] = int(STATION_COPY_PRICES.get(pack.stamp.klass(), 6))
+	if store_free() < 1:
+		out["error"] = "store"
+		return
+	var copy := Pack.copied(pack)
+	copy.charges = 1
+	copy.charges_max = 1
+	out["result"] = copy
+
+func _preview_convert(packs: Array[Pack], arg: Dictionary, out: Dictionary) -> void:
+	var pack := _first(packs, out)
+	if pack == null:
+		return
+	if Pack.station_sort(pack) == "":
+		out["error"] = "sort"
+		return
+	var rolled := station_option_uid == pack.pack_uid and not station_options.is_empty()
+	out["options"] = station_options.duplicate() if rolled else []
+	out["repick"] = rolled
+	if not rolled:
+		out["energy"] = STATION_CONVERT_ENERGY
+		return
+	var pick := int(arg.get("option", -1))
+	if pick < 0 or pick >= station_options.size():
+		out["error"] = "pick"
+		return
+	var after := _station_copy_of(pack)
+	_fill_uniform(after.stamp, station_options[pick])
+	out["result"] = after
+
+func _preview_fuse(packs: Array[Pack], out: Dictionary) -> void:
+	for i in 3:
+		if i >= packs.size() or packs[i] == null:
+			out["error"] = "empty"
+			return
+	var sort := Pack.station_sort(packs[0])
+	var rank := 0
+	var budget := 0
+	var charges := 0
+	for pack in packs.slice(0, 3):
+		if Pack.station_sort(pack) == "":
+			out["error"] = "sort"
+			return
+		if Pack.station_sort(pack) != sort:
+			out["error"] = "mixed"
+			return
+		rank = maxi(rank, BossStamp.class_rank(pack.stamp.klass()))
+		budget += pack.stamp.budget()
+		charges = maxi(charges, pack.charges)
+	var klass := BossStamp.next_class(BossStamp.CLASS_ORDER[rank])
+	var after := _station_copy_of(packs[0])
+	after.charges = charges
+	after.charges_max = maxi(charges, after.charges_max)
+	Pack.retier(after, Pack.tier_of_class(klass))
+	after.set_meta("fuse_class", klass)
+	after.set_meta("fuse_budget", budget)
+	out["result"] = after
+	out["new_shape"] = true
+	out["consumes"] = [packs[0].pack_uid, packs[1].pack_uid, packs[2].pack_uid] as Array[int]
+
+func _preview_reshape(packs: Array[Pack], out: Dictionary) -> void:
+	var donor: Pack = packs[0] if packs.size() > 0 else null
+	var form: Pack = packs[1] if packs.size() > 1 else null
+	if donor == null or form == null:
+		out["error"] = "empty"
+		return
+	if Pack.station_sort(donor) == "":
+		out["error"] = "donor"
+		return
+	if Pack.station_sort(form) == "":
+		out["error"] = "form"
+		return
+	out["money"] = station_square_price(form.stamp.size())
+	var after := _reshaped(donor, form)
+	out["result"] = after
+	out["consumes"] = [donor.pack_uid] as Array[int]
+
+func _preview_mill(packs: Array[Pack], arg: Dictionary, out: Dictionary) -> void:
+	var pack := _first(packs, out)
+	if pack == null:
+		return
+	if Pack.station_sort(pack) == "":
+		out["error"] = "sort"
+		return
+	if not arg.has("cell"):
+		out["error"] = "cell"
+		return
+	var cell: Vector2i = arg["cell"]
+	var adding := bool(arg.get("add", true))
+	var spots := pack.stamp.add_spots() if adding else pack.stamp.remove_spots()
+	if not spots.has(cell):
+		out["error"] = "cell"
+		return
+	var offs: Array = pack.stamp.base_offsets()
+	if adding:
+		offs.append(cell)
+		out["money"] = station_square_price(offs.size())
+	else:
+		offs.erase(cell)
+	var budget := pack.stamp.budget()
+	var effect := pack.stamp.cell_at(0).duplicate(true)
+	if StampNet.kind_of(effect) == StampNet.KIND_VALUE:
+		effect = StampNet.value_cell(BossStamp.card_value(budget, offs.size()))
+	var after := _station_copy_of(pack)
+	after.stamp = BossStamp.of_offsets(offs, effect, pack.stamp.tier)
+	after.set_meta("budget", budget)
+	out["result"] = after
+
+## Entlader: jeder Stempel im Schlitz muß entladbar sein; die Energie zahlt das Prägen.
+func _preview_discharge(packs: Array[Pack], out: Dictionary) -> void:
+	var count := 0
+	for pack in packs:
+		if pack == null:
+			continue
+		var err := discharge_refusal(pack)
+		if err != "":
+			out["error"] = err
+			return
+		count += 1
+	if count == 0:
+		out["error"] = "empty"
+		return
+	out["energy"] = count * discharge_energy_per_stamp()
+	var shots := 0
+	for pack in packs:
+		if pack != null:
+			shots += discharge_shots(pack)
+	out["gain"] = shots
+
+## Warum dieser Stempel nicht in den Entlader darf ("" = er darf).
+static func discharge_refusal(pack: Pack) -> String:
+	if pack == null:
+		return "empty"
+	if pack.targets_die():
+		return "soul"
+	if pack.is_catalyst() or pack.stamp == null or not pack.blind_allowed():
+		return "blind_forbidden"
+	return ""
+
+## Energie je entladenem Stempel samt Überspannung.
+func discharge_energy_per_stamp() -> int:
+	return PRESS_DISCHARGE_ENERGY + (Circuit.OVERLOAD_ENERGY if circuit_active(Circuit.OVERLOAD) else 0)
+
+## Seelenschmiede: das Ziel ist ein beseelter Würfel; Energie nach seiner Seltenheit.
+func _preview_soulforge(arg: Dictionary, out: Dictionary) -> void:
+	var index := int(arg.get("die", -1))
+	if index < 0 or index >= owned_pool.size():
+		out["error"] = "die"
+		return
+	var die := owned_pool[index]
+	var old := Essence.by_id(die.essence_id) if Essence.is_valid_id(die.essence_id) else null
+	if old == null:
+		out["error"] = "soulless"
+		return
+	var rolled := station_option_die == index and not station_options.is_empty()
+	out["options"] = station_options.duplicate() if rolled else []
+	out["repick"] = rolled
+	if not rolled:
+		out["energy"] = soulforge_price(die.essence_id)
+		if soulforge_candidates(index).is_empty():
+			out["error"] = "no_souls"
+		return
+	var pick := int(arg.get("option", -1))
+	if pick < 0 or pick >= station_options.size():
+		out["error"] = "pick"
+		return
+	out["soul"] = {"die": index, "old": die.essence_id, "new": String(station_options[pick]["essence"])}
+
+## Energie der Seelenschmiede für diese Seele (nach Seltenheit).
+static func soulforge_price(essence_id: String) -> int:
+	var essence := Essence.by_id(essence_id) if Essence.is_valid_id(essence_id) else null
+	if essence == null:
+		return 0
+	return STATION_SOUL_ENERGY[clampi(int(essence.rarity), 0, STATION_SOUL_ENERGY.size() - 1)]
+
+## Die Seelen gleicher Seltenheit, die der Würfel bekommen könnte (ohne seine, ohne Unikate im Besitz).
+func soulforge_candidates(index: int, count := 99, rng: RandomNumberGenerator = null) -> Array[String]:
+	if index < 0 or index >= owned_pool.size():
+		return []
+	var essence_id := owned_pool[index].essence_id
+	if not Essence.is_valid_id(essence_id):
+		return []
+	return DiceOffer.soul_options(owned_essence_ids(), int(Essence.by_id(essence_id).rarity), essence_id,
+		count, rng)
+
+## Kopie mit DERSELBEN uid (eine Veränderung am Ort).
+func _station_copy_of(pack: Pack) -> Pack:
+	var copy := Pack.copied(pack)
+	copy.pack_uid = pack.pack_uid
+	return copy
+
+## Jede Zelle trägt cell (gleichförmig).
+static func _fill_uniform(stamp: BossStamp, cell: Dictionary) -> void:
+	for entry in stamp.cells:
+		entry["cell"] = cell.duplicate(true)
+
+## Die Wirkung des Spenders auf der Form; Zahl = Spender-Budget / Zellen der Form.
+func _reshaped(donor: Pack, form: Pack) -> Pack:
+	var after := Pack.copied(donor)
+	after.pack_uid = form.pack_uid
+	after.stamp = form.stamp.copy()
+	var effect := donor.stamp.cell_at(0).duplicate(true)
+	if StampNet.kind_of(effect) == StampNet.KIND_VALUE:
+		effect = StampNet.value_cell(BossStamp.card_value(donor.stamp.budget(), form.stamp.size()))
+	_fill_uniform(after.stamp, effect)
+	after.charges = form.charges
+	after.charges_max = form.charges_max
+	Pack.retier(after, form.tier)
+	return after
+
+## Bucht die Handlung der stehenden Station. {} = ungültig, nichts gebucht. Sonst
+## {result: Pack (verändert oder neu, null beim Schredder), consumed: [uid], gain, money, energy,
+## options} - result.pack_uid ist der Platz im Lager.
+func station_book(uids: Array, arg: Dictionary = {}, rng: RandomNumberGenerator = null) -> Dictionary:
+	if station == Station.CONVERTER:
+		return _book_convert(uids, arg, rng)
+	if station == Station.SOULFORGE:
+		return _book_soulforge(arg, rng)
+	if station == Station.DISCHARGER:
+		return {}  # der Entlader bucht mit dem Prägen (press_cards)
+	var preview := station_preview(uids, arg)
+	if not bool(preview["ok"]):
+		return {}
+	var packs := _station_packs(uids)
+	var result: Pack = preview["result"]
+	var consumed: Array[int] = preview["consumes"]
+	match station:
+		Station.FUSER:
+			var klass := String(result.get_meta("fuse_class"))
+			var budget := int(result.get_meta("fuse_budget"))
+			result.remove_meta("fuse_class")
+			result.remove_meta("fuse_budget")
+			var effect := packs[0].stamp.cell_at(0).duplicate(true)
+			var shape := BossStamp.roll_class_shape(klass, rng)
+			var offsets: Array = BossStamp.SHAPES[shape]
+			if StampNet.kind_of(effect) == StampNet.KIND_VALUE:
+				effect = StampNet.value_cell(BossStamp.card_value(budget, offsets.size()))
+			result.stamp = BossStamp.of_offsets(offsets, effect, packs[0].stamp.tier)
+			result.pack_uid = 0
+		Station.MILL:
+			result.remove_meta("budget")
+	add_money(-int(preview["money"]))
+	spend_energy(int(preview["energy"]))
+	station_used_this_round = true
+	_station_remove(consumed)
+	var gain := 0
+	if station == Station.SHREDDER:
+		gain = int(preview["gain"]) - add_energy(int(preview["gain"]))
+		result = null
+	elif result != null and result.pack_uid > 0:
+		_station_replace(result)
+	elif result != null:
+		result = _stash_pack(result)
+	_sort_packs()
+	packs_changed.emit()
+	station_changed.emit()
+	return {"result": result, "consumed": consumed, "gain": gain,
+		"money": int(preview["money"]), "energy": int(preview["energy"]), "options": []}
+
+func _station_remove(uids: Array[int]) -> void:
+	for uid in uids:
+		var index := pack_index_of(uid)
+		if index >= 0:
+			owned_packs.remove_at(index)
+	if not uids.is_empty():
+		_admit_waiting()
+
+## Ersetzt den Stempel derselben uid (Ort bleibt, Inhalt neu).
+func _station_replace(pack: Pack) -> void:
+	var index := pack_index_of(pack.pack_uid)
+	if index >= 0:
+		owned_packs[index] = pack
+
+## Wandler: erst WÜRFELN (zahlt, zählt als benutzt), dann WÄHLEN (frei).
+func _book_convert(uids: Array, arg: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
+	var preview := station_preview(uids, arg)
+	var packs := _station_packs(uids)
+	var pack: Pack = packs[0] if not packs.is_empty() else null
+	if pack == null:
+		return {}
+	var rolled := station_option_uid == pack.pack_uid and not station_options.is_empty()
+	if not rolled:
+		if not bool(preview["ok"]):
+			return {}
+		spend_energy(STATION_CONVERT_ENERGY)
+		station_used_this_round = true
+		station_options = pack.stamp.effect_options(rng)
+		station_option_uid = pack.pack_uid
+		station_changed.emit()
+		return {"result": null, "consumed": [] as Array[int], "gain": 0, "money": 0,
+			"energy": STATION_CONVERT_ENERGY, "options": station_options.duplicate()}
+	if not bool(preview["ok"]):
+		return {}
+	var result: Pack = preview["result"]
+	_station_replace(result)
+	clear_station_options()
+	_sort_packs()
+	packs_changed.emit()
+	station_changed.emit()
+	return {"result": result, "consumed": [] as Array[int], "gain": 0, "money": 0, "energy": 0,
+		"options": []}
+
+## Seelenschmiede: erst WÜRFELN (zahlt nach Seltenheit, zählt als benutzt), dann WÄHLEN (frei,
+## die neue Seele ersetzt die alte). Ergebnis wie station_book, dazu soul {die, old, new}.
+func _book_soulforge(arg: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
+	var preview := station_preview([], arg)
+	if not bool(preview["ok"]):
+		return {}
+	var index := int(arg.get("die", -1))
+	if station_options.is_empty() or station_option_die != index:
+		var price := int(preview["energy"])
+		spend_energy(price)
+		station_used_this_round = true
+		station_options.clear()
+		for essence_id in soulforge_candidates(index, STATION_SOUL_OPTIONS, rng):
+			station_options.append({"essence": essence_id})
+		station_option_die = index
+		station_changed.emit()
+		return {"result": null, "consumed": [] as Array[int], "gain": 0, "money": 0,
+			"energy": price, "options": station_options.duplicate(), "soul": {}}
+	var soul: Dictionary = preview["soul"]
+	var die := owned_pool[index]
+	CardStamping.apply_essence(die, String(soul["new"]))
+	clear_essence_state(die)
+	clear_station_options()
+	note_pool_changed()
+	station_changed.emit()
+	return {"result": null, "consumed": [] as Array[int], "gain": 0, "money": 0, "energy": 0,
+		"options": [], "soul": soul}
+
+## Die drei Angebote: die stehende Station immer dabei, die übrigen ohne Zurücklegen, Bahnen gemischt.
+func _roll_station_offers(rng: RandomNumberGenerator) -> Array[String]:
+	var pool: Array = Station.IDS.duplicate()
+	var offers: Array[String] = []
+	if station != "" and pool.has(station):
+		offers.append(station)
+		pool.erase(station)
+	while offers.size() < PATH_LANES and not pool.is_empty():
+		var picked: Variant = _rng_pick(pool, rng)
+		pool.erase(picked)
+		offers.append(String(picked))
+	for i in range(offers.size() - 1, 0, -1):
+		var j := rng.randi_range(0, i) if rng != null else randi_range(0, i)
+		var held := offers[i]
+		offers[i] = offers[j]
+		offers[j] = held
+	return offers
 ## Chance je Seite, daß ein Knoten schräg zum Nachbarn weiterführt.
 const PATH_DIAGONAL_CHANCE := 0.5
 const PATH_TAKEN := "taken"
@@ -3500,27 +4091,39 @@ func _rng_pick(pool: Array, rng: RandomNumberGenerator) -> Variant:
 	return pool[i]
 
 ## Würfelt die Karte des laufenden Akts: Wege, je Knoten eine Schaltung seiner Bahn und ein
-## Malus ihrer Stufe. Auf einer Karte liegt jede Schaltung höchstens einmal, gelötete nie,
+## Malus, dessen Stufe um die der Bahn streut. Auf einer Karte liegt jede Schaltung höchstens einmal, gelötete nie,
 ## höchstens Circuit.MAX_COMBOS_PER_MAP aus den Kombinations-Familien, je Kombination eine.
 func roll_path_map(rng: RandomNumberGenerator = null) -> void:
 	var used: Array[String] = []
 	for circuit_id in permanent_circuits:
 		if circuit_id != "":
 			used.append(circuit_id)
+	# Erst die Stationen: eine Schaltung, die eine Station braucht, liegt nur mit ihr aus.
+	station_offers = _roll_station_offers(rng)
 	var combo_rows := _plan_combo_rows(used, rng)
 	var used_malus: Array[String] = []
 	var nodes: Array = []
 	for row in PATH_ROWS:
 		var line: Array = []
 		for lane in PATH_LANES:
-			var circuit_id := _draw_path_circuit(lane, (combo_rows[lane] as Array).has(row), used, rng)
-			used.append(circuit_id)
-			var malus := _draw_path_malus(OFFER_TIERS[lane], used_malus, rng)
+			var circuit_id := ""
+			var station_id := ""
+			if row == STATION_ROW:
+				station_id = station_offers[lane] if lane < station_offers.size() else ""
+			else:
+				circuit_id = _draw_path_circuit(lane, (combo_rows[lane] as Array).has(row), used, rng)
+				used.append(circuit_id)
+			var malus := _draw_path_malus(lane, used_malus, rng)
 			if malus != "":
 				used_malus.append(malus)
-			line.append({"circuit": circuit_id, "malus": malus, "links": [] as Array[int]})
+			line.append({"circuit": circuit_id, "station": station_id, "malus": malus, "links": [] as Array[int]})
 		nodes.append(line)
 	for row in PATH_ROWS - 1:
+		if row == STATION_ROW:
+			# Nach der Stations-Reihe verzweigt nichts mehr.
+			for lane in PATH_LANES:
+				nodes[row][lane]["links"] = [lane] as Array[int]
+			continue
 		var right: Array[bool] = []
 		var left: Array[bool] = []
 		for lane in PATH_LANES:
@@ -3558,13 +4161,13 @@ func _plan_combo_rows(used: Array[String], rng: RandomNumberGenerator) -> Array:
 	for lane in PATH_LANES:
 		var fixed := 0
 		for circuit_id in Circuit.fixed_ids_for_klass(lane):
-			if not used.has(circuit_id):
+			if not used.has(circuit_id) and circuit_station_ready(circuit_id):
 				fixed += 1
 		var keys := {}
 		for circuit_id in Circuit.combo_ids_for_klass(lane):
 			keys[Circuit.param_of(circuit_id)] = true
-		caps.append(mini(PATH_ROWS, keys.size()))
-		var need := mini(maxi(0, PATH_ROWS - fixed), caps[lane])
+		caps.append(mini(PATH_ROWS - 1, keys.size()))
+		var need := mini(maxi(0, PATH_ROWS - 1 - fixed), caps[lane])
 		counts.append(need)
 		budget -= need
 	# Fehlen mehr feste, als das Budget deckt, leiht die Bahn feste aus anderen Klassen.
@@ -3588,6 +4191,7 @@ func _plan_combo_rows(used: Array[String], rng: RandomNumberGenerator) -> Array:
 	var out: Array = []
 	for lane in PATH_LANES:
 		var rows: Array = range(PATH_ROWS)
+		rows.erase(STATION_ROW)
 		var chosen: Array = []
 		for i in counts[lane]:
 			var row: Variant = _rng_pick(rows, rng)
@@ -3614,11 +4218,18 @@ func _draw_path_circuit(klass: int, combo: bool, used: Array[String], rng: Rando
 		for circuit_id: String in source:
 			if used.has(circuit_id) or (Circuit.is_combo(circuit_id) and used_keys.has(Circuit.param_of(circuit_id))):
 				continue
+			if not circuit_station_ready(circuit_id):
+				continue
 			pool.append(circuit_id)
 		var picked: Variant = _rng_pick(pool, rng)
 		if picked != null:
 			return String(picked)
 	return ""
+
+## Liegt die Station, die diese Schaltung braucht, im Akt (stehend oder angeboten)?
+func circuit_station_ready(circuit_id: String) -> bool:
+	var need := Circuit.needed_station(circuit_id)
+	return need == "" or station == need or station_offers.has(need)
 
 func _all_klass_ids(combo: bool) -> Array[String]:
 	var out: Array[String] = []
@@ -3627,15 +4238,36 @@ func _all_klass_ids(combo: bool) -> Array[String]:
 	return out
 
 ## Ein Malus der Stufe, möglichst keiner, der schon auf der Karte liegt.
-func _draw_path_malus(tier: DealClause.Tier, used: Array[String], rng: RandomNumberGenerator) -> String:
-	var all_ids := DealClause.ids_for(tier)
-	var pool: Array = []
-	for clause_id in all_ids:
-		if not used.has(clause_id) and not _quota_blocked(clause_id) and _clause_offerable(clause_id):
-			pool.append(clause_id)
-	if pool.is_empty():
-		pool.assign(all_ids)
-	var picked: Variant = _rng_pick(pool, rng)
+## Stärke eines Malus 1..3 nach seiner Stufe, 0 ohne Malus.
+static func malus_level_of(clause_id: String) -> int:
+	var clause := DealClause.find(clause_id) if clause_id != "" else null
+	return OFFER_TIERS.find(clause.tier) + 1 if clause != null else 0
+
+## Ein Malus für einen Knoten der Bahn: erst die Stufe nach PATH_MALUS_WEIGHTS, dann die
+## Klausel. Eine leergezogene Stufe fällt aus der Wahl, statt sich zu wiederholen.
+func _draw_path_malus(lane: int, used: Array[String], rng: RandomNumberGenerator) -> String:
+	var pools: Array = []
+	var weights: Array[float] = []
+	var total := 0.0
+	for i in OFFER_TIERS.size():
+		var pool: Array = []
+		if int(PATH_MALUS_WEIGHTS[lane][i]) > 0:
+			for clause_id in DealClause.ids_for(OFFER_TIERS[i]):
+				if not used.has(clause_id) and not _quota_blocked(clause_id) and _clause_offerable(clause_id):
+					pool.append(clause_id)
+		pools.append(pool)
+		weights.append(0.0 if pool.is_empty() else float(PATH_MALUS_WEIGHTS[lane][i]))
+		total += weights[i]
+	var pick: Array = DealClause.ids_for(OFFER_TIERS[lane])
+	var roll := _rng_float(rng) * total
+	for i in weights.size():
+		if weights[i] <= 0.0:
+			continue
+		pick = pools[i]
+		roll -= weights[i]
+		if roll < 0.0:
+			break
+	var picked: Variant = _rng_pick(pick, rng)
 	return String(picked) if picked != null else ""
 
 ## Ein Knoten der laufenden Runde ist offen: der Schalter steht, Runde 1-5, noch nichts genommen.
@@ -3675,6 +4307,8 @@ func take_path(lane: int) -> bool:
 	path_at = Vector2i(row, lane)
 	path_lanes[row] = lane
 	akt_circuits[row] = String(node["circuit"])
+	if row == STATION_ROW and String(node.get("station", "")) != "":
+		set_station(String(node["station"]))
 	block_log[round_number] = {"tier": int(OFFER_TIERS[lane])}
 	var malus: Array[String] = []
 	if String(node["malus"]) != "":
@@ -3685,16 +4319,50 @@ func take_path(lane: int) -> bool:
 
 ## Der Blind der Runde von Knoten (row, lane): Kurve, Malus der Runde, Schaltungen samt
 ## der des Knotens - dieselbe Rechnung wie die Wirkung, ohne Buchung.
-func blind_after_path(row: int, lane: int) -> int:
+func blind_after_path(row: int, lane: int, with_malus := true) -> int:
 	var node := path_node(row, lane)
 	if node.is_empty():
 		return effective_goal()
 	var r := block_of_round(round_number) * GOAL_BLOCK + 1 + row
 	var base := floor_to_blind(blind_value) if r == round_number else projected_blind(r)
-	var factor := round_blind_factor(String(node["malus"]), deal_bonus_factor())
+	var factor := round_blind_factor(String(node["malus"]), deal_bonus_factor()) if with_malus else 1.0
 	if circuit_active(Circuit.OVERSHOOT) or String(node["circuit"]) == Circuit.OVERSHOOT:
 		factor *= 1.0 + Circuit.OVERSHOOT_BLIND
 	return roundi(base * factor * _round_goal_factor_reprieve())
+
+## Vorher und nachher eines offenen Knotens als reine Zahlen, nur wo es ehrliche gibt: combo
+## [Basis, Mult, Basis, Mult] wie am Chip; der Malus nur für die laufende Runde - blind, stage
+## (Schwelle der zweiten Überladungs-Stufe), money, energy als [vorher, nachher], charm = Name.
+func path_calc(row: int, lane: int) -> Dictionary:
+	var out := {}
+	var node := path_node(row, lane)
+	if node.is_empty() or path_lanes[row] >= 0:
+		return out
+	var circuit_id := String(node["circuit"])
+	if Circuit.is_combo(circuit_id):
+		var key := Circuit.param_of(circuit_id)
+		var now := ComboPartEffects.display_values(scoring_parts(), key) + combo_bonus_of(key)
+		var add := Vector2i(0, Circuit.combo_mult_amount(key)) \
+			if Circuit.family_of(circuit_id) == Circuit.COMBO_MULT else Vector2i(Circuit.combo_base_amount(key), 0)
+		out["combo"] = [now.x, now.y, now.x + add.x, now.y + add.y]
+	if row != path_round_row():
+		return out
+	var clause_id := String(node["malus"])
+	if BLIND_RAISE.has(clause_id):
+		out["blind"] = [blind_after_path(row, lane, false), blind_after_path(row, lane)]
+	match clause_id:
+		DealClause.MAINS_HUM, DealClause.FUSE_FAILURE:
+			var goal := blind_after_path(row, lane)
+			var scale := FUSE_FAILURE_SCALE if clause_id == DealClause.FUSE_FAILURE else MAINS_HUM_SCALE
+			out["stage"] = [goal + roundi(goal * 2.0), goal + roundi(goal * scale)]
+		DealClause.SEIZURE:
+			out["money"] = [money, money - money / 2]
+		DealClause.DISCHARGE:
+			out["energy"] = [energy, maxi(0, energy - DISCHARGE_ENERGY)]
+		DealClause.FORCED_AUCTION:
+			if auction_charm_index() >= 0:
+				out["charm"] = owned_charms[auction_charm_index()].display_name
+	return out
 
 ## Alle Knoten, die von path_at aus noch zu erreichen sind: {Vector2i(Reihe, Bahn): true}.
 func _path_open_set() -> Dictionary:
@@ -3750,7 +4418,11 @@ func path_view_state() -> Dictionary:
 					malus.append(String(node["malus"]))
 				line.append({"row": row, "lane": lane, "tier": int(OFFER_TIERS[lane]),
 					"circuit": circuit_view(String(node["circuit"])),
-					"malus": _clause_views(malus, 1), "links": (node["links"] as Array).duplicate(),
+					"station": Station.view(String(node.get("station", ""))),
+					"current_station": String(node.get("station", "")) != "" and String(node.get("station", "")) == station,
+					"malus": _clause_views(malus, 1), "malus_level": malus_level_of(String(node["malus"])),
+					"calc": path_calc(row, lane),
+					"links": (node["links"] as Array).duplicate(),
 					"blind_after": blind, "typical": typical, "margin": margin_of(typical, blind),
 					"state": state})
 			rows.append(line)
@@ -3761,7 +4433,8 @@ func path_view_state() -> Dictionary:
 		var n := first + row
 		played.append(blind_history[n - 1] if n < round_number and n - 1 < blind_history.size() else -1)
 	return {"akt": block_of_round(round_number) + 1, "round": round_number, "row": path_round_row(),
-		"pending": pending, "at": path_at, "rows": rows, "boss": is_boss_round(), "played": played}
+		"pending": pending, "at": path_at, "rows": rows, "boss": is_boss_round(), "played": played,
+		"station": station_view()}
 
 ## Das Schaltfeld als reine Werte: R-Plätze des Akts und B-Plätze der Gelöteten.
 func circuit_board_state() -> Dictionary:

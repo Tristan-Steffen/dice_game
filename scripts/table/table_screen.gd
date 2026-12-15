@@ -247,15 +247,13 @@ var _pit_net_cell := 0.0
 ## Display-Glas-Material: bekommt über _sync_reflection_windows die Fenster-
 ## Rechtecke - NUR dort spiegelt das Glas, der Filz dazwischen bleibt matt.
 var _glass_material: ShaderMaterial
-## Die LÖCHER der Anzeige in Display-Pixeln (leeres Rechteck = keins): Platz 0 gehört
-## DAUERHAFT dem Fenster des Stempellagers, die Möbel stehen in PERMANENT_PITS, die übrigen sind die flüchtigen SCHÄCHTE
+## Die LÖCHER der Anzeige in Display-Pixeln (leeres Rechteck = keins): Platz 0 ist frei
+## (das Lager ist seit der Speicherbank kein Loch mehr), die Möbel stehen in PERMANENT_PITS, die übrigen sind die flüchtigen SCHÄCHTE
 ## der Hebebühnen - offen nur, solange eine Auslage auffährt. Keine Fenster: sie
 ## fressen keinen der MAX_WINDOWS-Plätze und haben eigene Uniforms - ein Loch
 ## spiegelt nicht, es ist weg. EIN Schreiber für Glas UND Filzboden: ein zweiter
 ## ließe irgendwann eines offen stehen.
 const MAX_PITS := 56
-## Das FENSTER des Stempellagers.
-const PIT_STORE := 0
 ## Die PAKET-FLÄCHE des Ladens: je Platz SEINE Sektion - die erste auf Platz 1,
 ## die übrigen fünf hängen hinten an (SHOP_PACK_PITS).
 const PIT_SHOP_PACK0 := 1
@@ -1315,7 +1313,7 @@ func deck_furniture(extra: Array = []) -> Array:
 				kind = PcbDeckView.KIND_MARKET
 			raw.append([entry[0], Rect2(control.position, control.size), kind])
 	if press_bench != null and press_bench.visible:
-		raw.append(["PRÄGEBANK", press_bench.part_rect("bench"), ""])
+		raw.append(["PRÄGEBANK", press_bench.board_side_rect(), ""])
 	if store_rect.size.x > 4.0:
 		raw.append(["LAGER", store_rect, PcbDeckView.KIND_MARKET])
 	raw.append_array(extra)
@@ -1425,8 +1423,6 @@ func bake_deck(extra: Array = [], reserved: Array[Rect2] = []) -> void:
 	_deck_view.reserved = corridors
 	# Das Stempellager trägt seine eigene Fassung - kein Bestückungsdruck darum.
 	var bare: Array[Rect2] = []
-	if pit_open(PIT_STORE):
-		bare.append(pit_rect(PIT_STORE))
 	if store_rect.size.x > 0.0:
 		bare.append(store_rect)
 	_deck_view.bare = bare
@@ -1476,7 +1472,7 @@ func clear_pit(slot: int) -> void:
 
 ## Der EINE Aufräum-Pfad: jeder Schacht ist zu. Die Gruben der Möbel bleiben - sie sind
 ## kein Auftritt, und ihre Löcher werden nur beim Fenster-Neuaufbau geschrieben.
-const PERMANENT_PITS: Array[int] = [PIT_STORE,
+const PERMANENT_PITS: Array[int] = [
 	PIT_SHOP_BAY0, PIT_SHOP_BAY0 + 1, PIT_SHOP_BAY0 + 2, 2,
 	PIT_SHOP_BAY_TAIL0, PIT_SHOP_BAY_TAIL0 + 1,
 	PIT_TRAY, 3, 4, 9,
@@ -1484,7 +1480,7 @@ const PERMANENT_PITS: Array[int] = [PIT_STORE,
 	PIT_BET_HOLDER0, PIT_BET_HOLDER0 + 1, PIT_BET_HOLDER0 + 2]
 
 func clear_lift_pits() -> void:
-	for slot in range(PIT_STORE + 1, MAX_PITS):
+	for slot in range(1, MAX_PITS):
 		if not PERMANENT_PITS.has(slot):
 			clear_pit(slot)
 
@@ -3690,13 +3686,15 @@ func set_sunk_floor(slot: int, rect: Rect2, drop: float) -> void:
 	else:
 		_sunk_floors[slot] = [rect, drop]
 
-## Ein erhöhtes Deck (der Sockel des Ladens): dort zählt der Zeiger auf SEINER Höhe.
-var _raised_rect := Rect2()
-var _raised_lift := 0.0
+## Erhöhte Decks (Sockel der Theke, Sockel der Prägebank): dort zählt der Zeiger auf IHRER Höhe.
+## key -> [Rect2, lift]; ein leeres Rechteck oder lift <= 0 nimmt den Eintrag fort.
+var _raised_floors := {}
 
-func set_raised_floor(rect: Rect2, lift: float) -> void:
-	_raised_rect = rect
-	_raised_lift = lift
+func set_raised_floor(rect: Rect2, lift: float, key := &"shop") -> void:
+	if rect.size.x <= 0.0 or rect.size.y <= 0.0 or lift <= 0.0:
+		_raised_floors.erase(key)
+	else:
+		_raised_floors[key] = [rect, lift]
 
 func pixel_from_ray(origin: Vector3, direction: Vector3) -> Vector2:
 	if absf(direction.y) < 0.0001:
@@ -3714,9 +3712,9 @@ func pixel_from_ray(origin: Vector3, direction: Vector3) -> Vector2:
 		var low := origin + direction * ((_surface_y - float(sunk[1]) - origin.y) / direction.y)
 		if (sunk[0] as Rect2).has_point(world_to_pixel(low)):
 			hit = low
-	if _raised_lift > 0.0:
-		var high := origin + direction * ((_surface_y + _raised_lift - origin.y) / direction.y)
-		if _raised_rect.has_point(world_to_pixel(high)):
+	for raised: Array in _raised_floors.values():
+		var high := origin + direction * ((_surface_y + float(raised[1]) - origin.y) / direction.y)
+		if (raised[0] as Rect2).has_point(world_to_pixel(high)):
 			hit = high
 	var pixel := world_to_pixel(hit)
 	if pixel.x < 0.0 or pixel.y < 0.0 or pixel.x > float(size.x) or pixel.y > float(size.y):

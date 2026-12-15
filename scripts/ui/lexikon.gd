@@ -16,8 +16,9 @@ const CAT_GRAVUREN := "Gravuren"
 const CAT_KLAUSELN := "Klauseln"
 const CAT_MODULE := "Module"
 const CAT_SCHALTUNGEN := "Schaltungen"
+const CAT_STATIONEN := "Stationen"
 const CATEGORIES: Array[String] = [CAT_BEGRIFFE, CAT_CHARMS, CAT_ESSENZEN,
-	CAT_MATERIALIEN, CAT_RUNEN, CAT_GRAVUREN, CAT_KLAUSELN, CAT_MODULE, CAT_SCHALTUNGEN]
+	CAT_MATERIALIEN, CAT_RUNEN, CAT_GRAVUREN, CAT_KLAUSELN, CAT_MODULE, CAT_SCHALTUNGEN, CAT_STATIONEN]
 
 # --- Konzept-ids (Konvention: Konzepte prefixlos, Items "typ:id") ---
 const KRIT := "krit"
@@ -53,13 +54,14 @@ const OPTION := "option"
 const SCHALTUNG := "schaltung"
 const SCHALTFELD := "schaltfeld"
 const LEITERBAHN := "leiterbahn"
+const STATION := "station"
 
 ## Alle Konzept-ids - test_lexikon hält Liste und _build_concepts() im Gleichschritt.
 const CONCEPT_IDS: Array[String] = [KRIT, MULT, BASISPUNKTE, ENERGIE, AUSLOESUNG,
 	RUNE, GRAVUR, MATERIAL, VEREDELUNG, POINTER, ESSENZ, CHARM, KOMBINATION,
 	QUOTA, UEBERLADUNG, FUMBLE, STRESSTEST, VERTRAG, NEBENWETTE, LAGER,
 	PRESSE, PRAEGENETZ, SERIE, SCHWARZMARKT, LADEN, STECKPLATZ, RAMPENLICHT,
-	KARTE, PAKET, OPTION, SCHALTUNG, SCHALTFELD, LEITERBAHN]
+	KARTE, PAKET, OPTION, SCHALTUNG, SCHALTFELD, LEITERBAHN, STATION]
 
 ## Oberflächenformen -> Eintrags-id, NUR für Formen abseits der Titel (Flexion,
 ## Verb, Kompositum) - Titel und display_names ergänzt _build() automatisch.
@@ -118,7 +120,7 @@ const SUMMARIES := {
 	VERTRAG: "Ein Angebot des Hauses: ein Knoten der Leiterbahn mit Malus, in der Boss-Runde eine Boss-Kondition.",
 	NEBENWETTE: "Ein Einsatz auf eine Bedingung dieser Runde.",
 	LAGER: "Das Stempellager der Werkstatt, in dem deine Stempel liegen.",
-	PRESSE: "Prägt deine Stempel auf die Würfel eines Blocks.",
+	PRESSE: "Prägt deine Stempel genau auf die Würfel eines Blocks.",
 	PRAEGENETZ: "Die Form eines Stempels: was er auf welche Seite prägt.",
 	SERIE: "Die gelegten Stempel, nacheinander gebucht.",
 	SCHWARZMARKT: "Unter der Theke: seltene Ware gegen ⚡.",
@@ -130,6 +132,7 @@ const SUMMARIES := {
 	SCHALTUNG: "Eine Wirkung, die ein Knoten der Leiterbahn zahlt: sie gilt den ganzen Akt.",
 	SCHALTFELD: "Die Station neben dem Chip-Tray, in der deine Schaltungen als Kartuschen stecken.",
 	LEITERBAHN: "Der Weg eines Akts: fünf Runden zu drei Knoten, oben der Boss.",
+	STATION: "Das Gerät in der Werkstatt-Bucht: einmal je Runde formt es Stempel oder Seelen um.",
 	RAMPENLICHT: "Je Runde pulst eine Kombination golden; gewertet wächst sie dauerhaft um +1 Mult und +5 Basispunkte.",
 }
 
@@ -323,10 +326,10 @@ static func _build_concepts() -> void:
 		"Eine Wette neben dem Rundenziel: ein Einsatz auf eine Bedingung dieser Runde, ihre Zielwerte skalieren mit dem Blind. Manche Einsätze kosten nichts im Voraus und besteuern stattdessen jede Hand oder jeden Würfel - reicht das Geld nicht mehr, platzt die Wette.",
 		CAT_BEGRIFFE)
 	_add(LAGER, "Stempellager",
-		"Das Lager der Werkstatt: jeder Stempel liegt dort 1:1, nach Sorten sortiert und dicht gepackt. Ziehen oder das Rad rollt es seitwärts; ein Tipp nimmt den Stempel in die Hand der Prägebank.",
+		"Das Lager der Werkstatt: eine Speicherbank mit 40 Plätzen, jeder Stempel steckt dort als Riegel, nach Sorten sortiert. Ein Tipp steckt ihn in den nächsten freien Leser der Prägebank.",
 		CAT_BEGRIFFE)
 	_add(PRESSE, "Presse",
-		"Die Prägebank der Werkstatt: Stempel liegen auf dem Brett oder im Dock, und EIN Prägen je Runde legt sie auf die Würfel EINES Blocks. Auf dem Brett gelegt kostet ein Stempel eine Ladung und zeigt vorher das Ergebnis; im Dock entlädt er alle Ladungen und stempelt Ladungen² Mal zufällig.",
+		"Die Prägebank der Werkstatt: bis zu vier Stempel stecken in den Lesern und liegen auf dem Brett, und EIN Prägen je Runde legt sie auf die Würfel EINES Blocks. Jeder kostet eine Ladung und zeigt vorher das Ergebnis. Steht der Entlader in der Bucht, entladen seine Stempel beim selben Prägen alle Ladungen zufällig im Block.",
 		CAT_BEGRIFFE)
 	_add(PRAEGENETZ, "Stempelform",
 		"Die Form eines Stempels: ein bis sechzehn Zellen, und je Zelle genau eines - Augen, ein Material, eine Rune, eine Veredelung, ein Faktor, ein Pfeil oder ein Operator. Er wird bei der Herstellung gewürfelt, steht ab da fest und liegt im Laden offen. Gelegt trifft er die Seiten des Bretts unter seinen Zellen; die Ladungen sagen, wie oft er noch prägt.",
@@ -361,8 +364,11 @@ static func _build_concepts() -> void:
 	_add(SCHALTFELD, "Schaltfeld",
 		"Die Station zwischen Wetten und Chip-Tray: links die fünf Plätze des Akts, rechts die vier gelöteten. Unter dem Zeiger nennt eine Kartusche ihre Wirkung.",
 		CAT_BEGRIFFE)
+	_add(STATION, "Station",
+		"Das Gerät in der Bucht der Werkstatt. In Reihe 4 jedes Akts liegen drei Stationen auf der Leiterbahn; wer dort unterschreibt, stellt sie in die Bucht, und sie bleibt, bis eine andere sie ablöst. Eine Station löst einmal je Runde aus: Stempel in die Einlage stecken, die Taste drücken, das Ergebnis liegt in der Ausgabe.",
+		CAT_BEGRIFFE)
 	_add(LEITERBAHN, "Leiterbahn",
-		"Der Weg eines Akts im Hub: fünf Reihen zu drei Knoten, unten der Start, oben der Boss. Jede Runde wählst du einen erreichbaren Knoten - links Standard, in der Mitte Risiko, rechts Knebel - und unterschreibst seinen Malus samt Schaltung.",
+		"Der Weg eines Akts im Hub: fünf Reihen zu drei Knoten, unten der Start, oben der Boss. Jede Runde wählst du einen erreichbaren Knoten - links Standard, in der Mitte Risiko, rechts Knebel - und unterschreibst seinen Malus samt Schaltung. Voraus siehst du vom Malus nur die Stärke, ein bis drei rote Balken: Standard trägt 1 bis 2, Risiko 1 bis 3, Knebel 2 bis 3.",
 		CAT_BEGRIFFE)
 
 ## Item-Einträge aus den data/-Katalogen. Spiegel-Gravuren (Material/Rune/
@@ -411,6 +417,26 @@ static func _build_items() -> void:
 			continue
 		_add("circuit:%s" % circuit.id, circuit.display_name, "%s\nSchaltung, %s." % [circuit.text,
 			CIRCUIT_KLASS_NAMES[circuit.klass]], CAT_SCHALTUNGEN)
+	for station in Station.all():
+		_add("station:%s" % station.id, station.display_name, station_body(station), CAT_STATIONEN)
+
+## Je Station: Einlage, Ausgabe, Kosten (die Zahlen stehen in GameRun, ein Test hält sie).
+const STATION_FACTS := {
+	Station.FUSER: ["3 Stempel derselben Sorte und Klasse", "1 Stempel der nächsten Klasse", "frei"],
+	Station.CHARGER: ["1 Stempel", "derselbe mit +1 Ladung, höchstens 3", "2 Energie"],
+	Station.RESHAPER: ["2 Stempel: Wirkung und Form", "1 Stempel, der Formgeber verfällt", "Zellen² Geld der Form, höchstens $64"],
+	Station.DISCHARGER: ["bis 3 Stempel", "Ladungen² zufällige Stempelungen im Block der Bank, beim PRÄGEN", "1 Energie je Stempel"],
+	Station.MILL: ["1 Stempel", "eine Zelle mehr oder weniger", "Zellen² Geld der neuen Form, höchstens $64"],
+	Station.COPIER: ["1 Stempel", "Original und Kopie mit 1 Ladung", "$6 / $12 / $20 nach Klasse"],
+	Station.CONVERTER: ["1 Stempel", "neue Wirkung derselben Sorte, Wahl aus drei", "1 Energie beim Würfeln"],
+	Station.SHREDDER: ["1 Stempel", "Energie: Zellen × Ladungen / 3, mindestens 1", "frei, gibt Energie"],
+	Station.SOULFORGE: ["ein beseelter Würfel der Bank", "neue Seele gleicher Seltenheit, Wahl aus drei", "1 / 2 / 3 / 4 Energie nach Seltenheit"],
+}
+
+static func station_body(station: Station) -> String:
+	var facts: Array = STATION_FACTS.get(station.id, ["", "", station.cost_text])
+	return "%s\nEinlage: %s\nAusgabe: %s\nKosten: %s\nEinmal je Runde." % [station.description,
+		facts[0], facts[1], facts[2]]
 
 ## Wirkung, Phase, Seltenheit und Bezugsquelle eines Moduls.
 static func part_body(part: ComboPart) -> String:

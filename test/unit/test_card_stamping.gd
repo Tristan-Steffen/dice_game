@@ -39,6 +39,17 @@ func test_eyes_add_on_every_hit_face() -> void:
 		var die: DieDefinition = dice[int(hit["slot"])]
 		assert_eq(die.faces[int(hit["face"])], 3 + [2, 5][i])
 
+## Ein Stempel mit EINEM Wert schreibt auf jede getroffene Seite dasselbe.
+func test_one_value_lands_on_every_hit_face() -> void:
+	var dice := _block()
+	var material := DieMaterial.all()[0]
+	var stamp := BossStamp.filled(StampNet.material_cell(material.id), 3)
+	var result := CardStamping.apply_board(dice, stamp, 1, 2, 0, 0)
+	assert_true(result["valid"])
+	assert_eq((result["hits"] as Array).size(), 3)
+	for hit: Dictionary in result["hits"]:
+		assert_eq((dice[int(hit["slot"])] as DieDefinition).materials[int(hit["face"])], material.id)
+
 func test_the_doubler_doubles_like_a_factor() -> void:
 	var dice := _block(4)
 	_at(dice, BossStamp.operator_card(StampNet.OP_DOUBLER), 1, 2)

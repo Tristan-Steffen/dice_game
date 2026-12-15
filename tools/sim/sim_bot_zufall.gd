@@ -69,8 +69,9 @@ func workshop_press(sim) -> Dictionary:
 	cards.shuffle()
 	var plan: Array = []
 	var count := 1 + randi() % mini(cards.size(), GameRun.PRESS_SLICES)
-	# GRUPPE: entladen nur, wenn jede Karte es darf und die Energie reicht.
-	var blind := run.energy >= count * GameRun.PRESS_DISCHARGE_ENERGY
+	# ENTLADER: entladen nur, wenn er steht, jede Karte es darf und die Energie reicht.
+	var blind := run.station == Station.DISCHARGER and count <= GameRun.PRESS_DOCK_SLOTS \
+		and run.energy >= count * run.discharge_energy_per_stamp()
 	for k in count:
 		blind = blind and (cards[k] as Pack).blind_allowed()
 	for k in count:

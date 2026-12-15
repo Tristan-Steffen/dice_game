@@ -92,7 +92,7 @@ func test_the_window_prints_the_front_stamp() -> void:
 		var card_pack := CardPack.make(pack_sort, CardPack.QUALITY_ROYAL)
 		var shown := card_pack.front_card()
 		var hull := _hull(pack_sort, card_pack.quality, shown)
-		assert_eq(hull.print_count(), StampBody.offsets_of(shown).size(), pack_sort)
+		assert_eq(hull.print_count(), StampStick.cells_of(shown).size(), pack_sort)
 		assert_not_null(hull.find_child("Sichtfenster", true, false), pack_sort)
 		for k in CardPack.OPTIONS:
 			assert_not_null(hull.find_child("Option%d" % k, true, false), "Punkt %d" % k)

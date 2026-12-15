@@ -31,6 +31,8 @@ const OPEN_TIME := 0.6
 const LINE_TIME := 0.35
 ## Die Spalte in Zellen: Fassung darüber, sechs Seiten, Schild darunter.
 const LINE_SOCKET_CELLS := 1.0
+## Teilung der Spalte in Würfelkanten: 2,3 Welt wie eine Spalte des Lagers (Brett = sechs Lager-Spalten).
+const LINE_PITCH := 2.3 / 1.92
 
 var die: Node3D
 var faces: DieFaceDisplay
@@ -53,6 +55,7 @@ var _lift := {}
 var _strike := {}
 var _strike_tweens := {}
 var _plate_parts: Array[Node3D] = []
+var _knuckles: Array[Node3D] = []
 var _share := 0.0
 var _line := 0.0
 var _target := 0.0
@@ -212,6 +215,9 @@ func set_open(share_value: float) -> void:
 			part.visible = not opened and (part_name != "CornerCaps" or faces.essence_id != "")
 	for part in _plate_parts:
 		part.visible = opened
+	# In der Spalte hängen die Platten an keiner Kante mehr: die Scharnier-Stifte sind fort.
+	for pin in _knuckles:
+		pin.visible = opened and _line <= 0.0
 	for face: int in _hinges:
 		(_hinges[face] as Node3D).basis = Basis(_axes[face], angle)
 	for face in 6:
@@ -320,14 +326,14 @@ func _cross_cell(face: int) -> Vector3:
 ## Die Zelle einer Seite in der Spalte, die sechs Seiten mittig um den Ursprung (y = 0).
 func _line_cell(face: int) -> Vector3:
 	var row := DieNet.LINE.find(face)
-	return Vector3(0.0, 0.0, (float(row) - (DieNet.LINE.size() - 1) * 0.5) * edge_length())
+	return Vector3(0.0, 0.0, (float(row) - (DieNet.LINE.size() - 1) * 0.5) * edge_length() * LINE_PITCH)
 
 ## Der Sitz der Kugel: im Kreuz die freie Ecke oben links, in der Spalte über Reihe 0.
 func socket_offset() -> Vector3:
 	var edge := edge_length()
 	var cross := Vector3(float(DieNet.SOUL_CELL.x - DieNet.CENTER.x) * edge, 0.0,
 		float(DieNet.SOUL_CELL.y - DieNet.CENTER.y) * edge)
-	var line := Vector3(0.0, 0.0, -((DieNet.LINE.size() - 1) * 0.5 + LINE_SOCKET_CELLS) * edge)
+	var line := Vector3(0.0, 0.0, -((DieNet.LINE.size() - 1) * 0.5 + LINE_SOCKET_CELLS) * edge * LINE_PITCH)
 	var at := cross.lerp(line, _line)
 	return Vector3(at.x, _bed_y + ORB_SEAT * die_scale, at.z)
 
@@ -409,7 +415,7 @@ func _rig() -> void:
 				pin.position = line * along
 				pin.material_override = knuckle
 				hinge.add_child(pin)
-				_plate_parts.append(pin)
+				_knuckles.append(pin)
 	for face in 6:
 		var quad: Node3D = faces.quads[face_axis(face)]
 		_quads[face] = quad

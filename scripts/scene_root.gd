@@ -278,6 +278,7 @@ var charm_library: CharmLibraryView
 ## Fenster-UI); scene_root spricht ihn nur über open()/closed an.
 var charm_shop: ShopController
 var debug_parts: DebugPartsView
+var debug_stations: DebugStationsView
 ## Die Ladungs-Bank in der Geld-Ecke - das physische Gegenstück der ⚡-Börse.
 var energy_bank: EnergyBankView
 var _energy_bank_px := Rect2()
@@ -401,19 +402,14 @@ var _transferring := false
 ## Stempel, die beim nächsten Abgleich auf ihrem Lager-Platz ERSCHEINEN (die eine Ankunft des
 ## Lagers, wer auch immer liefert; uid -> true).
 var _rising_packs: Dictionary = {}
-## uid → StampBody, der gerade selbst ins Lager fliegt.
+## uid → Körper (Riegel oder gläserner Stempel), der gerade selbst ins Lager fliegt.
 var _flying_stamps: Dictionary = {}
 ## Die Pakete, die der laufende Einsatz gleich verzehrt (gefragt vor der Buchung).
 var _bet_stake_packs: Array[Pack] = []
-## Das STEMPELLAGER: der Körper (Schlitten, Fassung, Hauben, Leiste, Schiene) und je gelagerter
-## Karte EIN StampBody (uid -> Körper). Ein Körper gehört immer genau einem von store_stamps,
-## _bench_stamps und _bench_stamps_homing.
+## Das STEMPELLAGER: das Pult und je gelagertem Stempel EIN StampStick (uid -> Riegel). Ein
+## Riegel gehört immer genau einem von store_stamps, _bench_stamps und _bench_stamps_homing.
 var store_body: StampStoreBody
 var store_stamps: Dictionary = {}
-## Der Platz je gelagertem Körper beim letzten Abgleich (uid -> Vector2i) und das Gleiten,
-## das nach einem Umpacken noch aussteht (uid -> Welt-Versatz).
-var _store_places: Dictionary = {}
-var _store_slide: Dictionary = {}
 ## Die PAKET-WANNEN der Theke: je belegtem Platz eine LIEGENDE Hülle bzw. Karte
 ## (Platz-Index -> Körper). Das Regal meldet den Stellplatz, die Körper gehören scene_root.
 var shop_pack_cells: Dictionary = {}
@@ -1139,13 +1135,12 @@ func _place_workshop_strip() -> Rect2:
 	var bank_board: Rect2 = _bank_px["board"]
 	quiet.append(Rect2(bank_bench.position, Vector2(bank_board.end.x - bank_bench.position.x,
 		bank_bench.size.y)).grow(u))
-	for part: String in ["keys", "dock", "matrix", "info"]:
+	for part: String in ["keys", "band", "matrix", "info"]:
 		quiet.append((_bank_px[part] as Rect2).grow(u))
 	quiet.append((frame["store"] as Rect2).grow(u))
-	table_screen.set_deck_quiet_rects(quiet)
 	table_screen.store_rect = frame["store"]
 	var bench_rect := workshop.bench_rect() if workshop != null else bounds
-	bench_rect = bench_rect.merge(_bank_px["bench"])
+	bench_rect = bench_rect.merge(_bank_px["bench"]).merge(frame["station"])
 	# Das Fenster des Lagers endet auf der Hub-Unterkante, Leiste und Schiene darunter.
 	var window_end := (frame["store_window"] as Rect2).end.y
 	if window_end > hub_bottom + 0.5:
@@ -1156,8 +1151,11 @@ func _place_workshop_strip() -> Rect2:
 			% (frame["store"] as Rect2).end.y)
 	if bench_rect.end.x > float(TableScreen.RESOLUTION.x) - WORKSHOP_RIGHT_MARGIN:
 		push_warning("Werkstatt reicht über die Anzeige: %.1f px" % bench_rect.end.x)
+	quiet.append((frame["station"] as Rect2).grow(u))
+	table_screen.set_deck_quiet_rects(quiet)
 	if workshop != null:
 		_place_store_body(workshop)
+		_place_station_bay(workshop)
 	_free_own_child("WorkshopClickZone")  # eine Neuplatzierung ersetzt sie
 	var hits: Array[Rect2] = workshop.hit_rects() if workshop != null \
 		else [bench_rect] as Array[Rect2]
@@ -1189,32 +1187,13 @@ func _world_half(rect: Rect2) -> Vector2:
 	var b := table_screen.pixel_to_world(rect.end)
 	return Vector2(absf(a.z - b.z), absf(a.x - b.x)) * 0.5
 
-## Solange ein Zug über das Lager rollt, bekommt das Fenster JEDE Bewegung und
-## das Loslassen - auch jenseits seines Rechtecks, sonst bliebe der Zug hängen.
-func _forward_store_drag_mouse(event: InputEventMouse, pixel: Vector2) -> bool:
-	var workshop: WorkshopView = table_screen.workshop_window if table_screen != null else null
-	if workshop == null or not is_instance_valid(workshop) or not workshop.store_dragging():
-		return false
-	var at := pixel if pixel.x >= 0.0 else last_screen_pixel
-	if at.x < 0.0:
-		return false
-	var forwarded := event.duplicate() as InputEventMouse
-	forwarded.position = at
-	forwarded.global_position = at
-	if forwarded is InputEventMouseMotion:
-		forwarded.relative = (at - last_screen_pixel) if last_screen_pixel.x >= 0.0 \
-			else Vector2.ZERO
-	last_screen_pixel = at
-	table_screen.push_input(forwarded)
-	return true
-
 ## Der Kopfraum über der Werkstatt-Nahsicht: so hoch schwebt ein Stempel in der Hand
 ## (Display-Pixel) - der Nahblick schaut gerade nach unten.
 func _lifted_card_head_px() -> float:
 	if table_screen == null:
 		return 0.0
 	var origin := table_screen.world_to_pixel(Vector3.ZERO)
-	var over := BENCH_STAMP_HAND + StampBody.THICK
+	var over := BENCH_STAMP_HAND + StampStick.THICK
 	return absf(table_screen.world_to_pixel(Vector3(over, 0.0, 0.0)).y - origin.y)
 
 ## Die Maßeinheit u der Werkstatt: sie folgt der WÜRFELFLÄCHE (WELLE X).
@@ -1437,6 +1416,27 @@ func _setup_debug_parts() -> void:
 		debug_parts.center_in(table_screen.hub.size)
 		debug_parts.move_to_front()
 		debug_parts.toggle_list())
+	debug_stations = DebugStationsView.new()
+	table_screen.hub.add_child(debug_stations)
+	debug_stations.station_chosen.connect(_on_debug_station_chosen)
+	table_screen.hub.debug_stations_requested.connect(func() -> void:
+		debug_stations.center_in(table_screen.hub.size)
+		debug_stations.move_to_front()
+		debug_stations.toggle_list())
+
+## Die Station steht sofort und ist wieder frei; "" schließt die Bucht.
+func _on_debug_station_chosen(station_id: String) -> void:
+	if run == null:
+		return
+	run.station_used_this_round = false
+	run.clear_station_options()
+	run.set_station(station_id)
+	if table_screen.workshop_window != null:
+		table_screen.workshop_window.refresh()
+	if debug_stations.is_open():
+		debug_stations.toggle_list()
+	if phase == Phase.IDLE or phase == Phase.SHOP:
+		_zoom_to_mode(CameraRig.Mode.WORKSHOP)
 
 ## Das gewählte Modul nimmt den normalen Weg: es wartet, der EINBAU fragt nach dem Platz.
 func _on_debug_part_chosen(part_id: String) -> void:
@@ -2141,7 +2141,7 @@ func _bet_stake_height(bet: SideBet, chips: Array[int]) -> float:
 	match bet.stake_kind:
 		SideBet.Stake.PACKS:
 			return BetPrizeView.FLOOR_CLEAR \
-				+ StampBody.body_height()
+				+ StampStick.THICK
 		SideBet.Stake.ENERGY:
 			return BetPrizeView.FLOOR_CLEAR + ElkoBody.height()
 	return BetPrizeView.FLOOR_CLEAR + ChipStackView.CHIP_HEIGHT \
@@ -2410,6 +2410,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_leave_die_focus()
 			return
 		# Rechtsklick an der Prägebank: drehen, heimschicken oder den Block abwählen.
+		if _station_right_click(event.position):
+			return
 		if _bench_right_click(event.position):
 			return
 		# Die Grube ist während der Runde frei begehbar - der Spieler darf sich
@@ -2548,8 +2550,12 @@ func _on_bench_press_requested() -> void:
 	var bench := table_screen.press_bench if table_screen != null else null
 	if bench == null or run == null or bench.ceremony_running():
 		return
+	var workshop: WorkshopView = table_screen.workshop_window
+	if workshop != null:
+		workshop.hold_station = true  # die Entlader-Stempel brennen erst nach der Zeremonie
 	var result := run.press_cards(bench.plan(), bench.block_row())
 	if result.is_empty():
+		_release_station_hold()
 		return
 	_sfx(&"bench_press")
 	_press_gen += 1
@@ -2562,7 +2568,16 @@ func _on_bench_press_requested() -> void:
 		if run != launched or generation != _press_gen:
 			return
 		_transferring = false
+		_release_station_hold()
 		_on_pool_changed())
+
+## Die Entlader-Schlitze dürfen wieder vergessen, was die Prägung verbraucht hat.
+func _release_station_hold() -> void:
+	var workshop: WorkshopView = table_screen.workshop_window if table_screen != null else null
+	if workshop == null or not workshop.hold_station:
+		return
+	workshop.hold_station = false
+	workshop.refresh()
 
 ## Der EINE Aufräum-Pfad, HART: die Bank springt ans Ende, die Stempel liegen sofort daheim.
 func _settle_transfer() -> void:
@@ -2572,6 +2587,7 @@ func _settle_transfer() -> void:
 	_press_gen += 1
 	_bench_stamps_home_hard()
 	_transferring = false
+	_release_station_hold()
 
 #endregion
 
@@ -2601,9 +2617,9 @@ func _sync_data_cells() -> void:
 		return
 	_place_store_body(workshop)
 
-## Rechtsklick an der Bank (nur an der Werkstatt-Station): der Stempel in der Hand dreht über
-## dem Brett, sonst fliegt er heim; mit leerer Hand fliegt der angedockte unter dem Zeiger heim,
-## über der leeren Bank wählt er den Block ab.
+## Rechtsklick an der Bank (nur an der Werkstatt-Station): über einem Leser fährt sein Riegel
+## heraus und heim, über dem Brett dreht der geführte Stempel, über der leeren Bank wählt er den
+## Block ab.
 func _bench_right_click(screen_pos: Vector2) -> bool:
 	var bench := table_screen.press_bench if table_screen != null else null
 	if bench == null or not bench.visible or bench.ceremony_running():
@@ -2611,6 +2627,8 @@ func _bench_right_click(screen_pos: Vector2) -> bool:
 	if camera_rig.mode != CameraRig.Mode.WORKSHOP:
 		return false
 	var pixel := _screen_pixel(screen_pos)
+	if bench.reader_at(pixel) >= 0:
+		return bench.right_click(pixel)  # der Riegel unter dem Zeiger fährt heraus und heim
 	if not bench.held().is_empty():
 		var turning := bench.can_rotate() and bench.rotate_rect().has_point(pixel)
 		bench.right_click(pixel)
@@ -2618,7 +2636,7 @@ func _bench_right_click(screen_pos: Vector2) -> bool:
 		return true
 	if int(bench.laid_at(pixel)["index"]) >= 0:
 		return bench.right_click(pixel)
-	var over := bench.part_rect("bench").has_point(pixel)
+	var over := bench.board_side_rect().has_point(pixel)
 	if over and bench.block_row() >= 0 and not _bench_cards_laid():
 		bench.show_block(-1)
 		_sfx(&"pack_pick", 0.0, 0.75)
@@ -2637,182 +2655,139 @@ func _pit_half(rect: Rect2) -> Vector2:
 	var b := table_screen.pixel_to_world(rect.end)
 	return Vector2(absf(a.x - b.x), absf(a.z - b.z)) * 0.5
 
-# --- Das STEMPELLAGER (Plan docs/plan_stempel_koerper.md, Welle 3) ---------------------------
-# Das Fenster (StampStoreView) packt und rollt, der Körper (StampStoreBody) steht unter dem Loch,
-# und je gelagerter Karte liegt EIN StampBody auf seinem Platz. _sync_store_stamps ist der EINE
-# Abgleich je Bild, _store_stamps_hard der EINE harte Weg.
+# --- Das STEMPELLAGER (Plan docs/plan_stempel_riegel.md, Welle 2) ---------------------------
+# Das Fenster (StampStoreView) ordnet 40 feste Plätze, der Körper (StampStoreBody) ist das Pult,
+# und je gelagertem Stempel steckt EIN StampStick schräg in seinem Maul. _sync_store_stamps ist
+# der EINE Abgleich je Bild, _store_stamps_hard der EINE harte Weg.
 
-## So weit hebt sich ein überfahrener Stempel (er bleibt unter der Tischfläche).
-const STORE_STAMP_HOVER := 0.035
-## So schnell gleitet ein umgepackter Stempel auf seinen neuen Platz.
-const STORE_SLIDE_RATE := 11.0
 var _store_hover_uid := 0
+## Der Platz je gelagertem Riegel beim letzten Abgleich (uid -> Vector2i(row, col)).
+var _store_slots: Dictionary = {}
 
-## Loch und Körper des Lagers. Möbel, idempotent.
+## Das Pult der Speicherbank (kein Loch). Möbel, idempotent.
 func _place_store_body(workshop: WorkshopView) -> void:
 	if table_screen == null:
 		return
 	var rect := workshop.store_rect_global()
 	if rect.size.x <= 0.0 or rect.size.y <= 0.0:
 		return
-	table_screen.set_pit(TableScreen.PIT_STORE, workshop.store_window_rect())
 	if store_body == null or not is_instance_valid(store_body):
 		store_body = StampStoreBody.new()
 		store_body.name = "Stempellager"
 		add_child(store_body)
-	store_body.setup(StampStoreView.parts_in(rect, workshop.store_cell_px()),
-		table_screen.pixel_to_world)
-	var pins := store_body.pins()
-	if pins != null and not pins.latched.is_connected(_on_bench_pins_latched):
-		pins.latched.connect(_on_bench_pins_latched)
+	store_body.setup(rect, workshop.store_cell_px(), table_screen.pixel_to_world)
+	table_screen.set_raised_floor(rect, StampStoreBody.TOP, &"store")
 
-## Je Bild: die gelagerten Stempel gegen run.owned_packs, Packung, Roll-Stand und das, was auf
-## der Bank, im Heimflug oder unterwegs ist. Endzustand zuerst: der Platz steht, der Körper gleitet.
+## Je Bild: die gelagerten Riegel gegen run.owned_packs und die festen Plätze; was auf der Bank,
+## im Heimflug oder unterwegs ist, fehlt im Lager (sein Fenster dimmt).
 func _sync_store_stamps() -> void:
 	var workshop: WorkshopView = table_screen.workshop_window if table_screen != null else null
 	if (workshop == null or not is_instance_valid(workshop) or run == null
 			or store_body == null or not store_body.built()):
 		return
 	var store := workshop.store()
-	var scroll := store.scroll_live()
-	var places: Dictionary = store.layout()["places"]
-	var away := workshop.slice_uids()
-	var cells := {}
-	var reserved := {}
+	store.set_hover(_store_hover_uid)
+	var slots: Array = []
 	var wanted := {}
-	for pack in run.owned_packs:
-		var uid := pack.pack_uid
-		var place: Dictionary = places.get(uid, {})
-		if place.is_empty():
-			continue
-		var tint := StampBody.tint_of(pack)
-		if away.has(uid):
-			for at: Vector2i in place["cells"]:
-				reserved[at] = tint
-			continue
-		if workshop.withheld(uid):
-			continue
-		wanted[uid] = pack
-		for at: Vector2i in place["cells"]:
-			cells[at] = tint
+	for row in StampStoreView.ROWS:
+		for col in StampStoreView.COLS:
+			var state := store.slot_state(row, col)
+			slots.append(state)
+			var uid := int(state["uid"])
+			if uid != 0 and not bool(state["away"]):
+				wanted[uid] = Vector2i(row, col)
+	store_body.seat({"slots": slots})
 	for uid: int in store_stamps.keys():
-		if wanted.has(uid) or (away.has(uid) and run.pack_by_uid(uid) != null):
+		if wanted.has(uid):
 			continue
-		var gone: StampBody = store_stamps[uid]
+		var gone: StampStick = store_stamps[uid]
 		store_stamps.erase(uid)
-		_store_places.erase(uid)
-		_store_slide.erase(uid)
+		_store_slots.erase(uid)
 		if gone != null and is_instance_valid(gone):
-			gone.dematerialize()
-	var cell_w := store_body.cell_world()
-	var decay := exp(-STORE_SLIDE_RATE * get_process_delta_time())
+			gone.queue_free()
 	for uid: int in wanted:
-		var pack: Pack = wanted[uid]
-		var anchor: Vector2i = (places[uid]["cells"] as Array)[0]
-		var target := store_body.cell_center(float(anchor.x), anchor.y, scroll)
-		var body: StampBody = store_stamps.get(uid)
-		if body == null or not is_instance_valid(body):
-			body = _spawn_store_stamp(uid, pack, cell_w, target)
-		elif _store_places.has(uid) and _store_places[uid] != anchor:
-			var old: Vector2i = _store_places[uid]
-			var moved := store_body.cell_center(float(old.x), old.y, scroll) - target
-			_store_slide[uid] = (_store_slide.get(uid, Vector3.ZERO) as Vector3) + moved
-		_store_places[uid] = anchor
-		var slide: Vector3 = _store_slide.get(uid, Vector3.ZERO) * decay
-		if slide.length() < 0.004:
-			_store_slide.erase(uid)
-			slide = Vector3.ZERO
-		else:
-			_store_slide[uid] = slide
-		var lift := STORE_STAMP_HOVER if uid == _store_hover_uid else 0.0
-		body.global_position = target + slide + Vector3.UP * lift
-		body.set_hovered(uid == _store_hover_uid)
-		var shown := false
-		for at: Vector2i in places[uid]["cells"]:
-			if StampStoreBody.col_visible(float(at.x) + slide.z / cell_w, scroll):
-				shown = true
-				break
-		body.visible = shown
-	var sections: Array = store.sections()
-	store_body.seat({"scroll": scroll, "cols_total": store.cols_total(), "sections": sections,
-		"cells": cells, "reserved": reserved})
+		var at: Vector2i = wanted[uid]
+		var pack := run.pack_by_uid(uid)
+		var stick: StampStick = store_stamps.get(uid)
+		if stick == null or not is_instance_valid(stick):
+			stick = _spawn_store_stick(uid, pack)
+		elif stick.pack != pack or stick.lit_lamps() != pack.charges:
+			stick.set_pack(pack)
+		if stick.moving():
+			continue
+		_store_slots[uid] = at
+		var grown := stick.scale
+		stick.global_transform = store_body.slot_pose(at.x, at.y, store_body.slot_out(at.x, at.y))
+		stick.scale = grown
 
-func _spawn_store_stamp(uid: int, pack: Pack, cell_w: float, at: Vector3) -> StampBody:
-	var body := StampBody.new()
-	body.name = "Lagerstempel%d" % uid
-	add_child(body)
-	body.setup(pack, cell_w)
-	body.set_state(StampBody.STATE_LOOSE)
-	body.global_position = at
-	store_stamps[uid] = body
-	# Die eine Ankunft: geliefert erscheint er auf seinem Platz (hinausgerollt liegt er still).
+func _spawn_store_stick(uid: int, pack: Pack) -> StampStick:
+	var stick := StampStick.new()
+	stick.name = "Lagerriegel%d" % uid
+	add_child(stick)
+	stick.setup(pack)
+	_store_stick(stick)
+	store_stamps[uid] = stick
+	# Die eine Ankunft: geliefert erscheint er in seinem Maul.
 	if _rising_packs.erase(uid):
-		body.materialize()
-	return body
+		stick.materialize()
+	return stick
 
-## Gibt einen gelagerten Körper an die Bank ab (null = es gab keinen).
-func _take_store_stamp(uid: int) -> StampBody:
-	var body: StampBody = store_stamps.get(uid)
+## Ein Riegel steckt im Pult: gelagert, unter der Pult-Oberseite abgeschnitten.
+func _store_stick(stick: StampStick) -> void:
+	stick.set_state(StampStick.STATE_STORED)
+	stick.set_clip(store_body.clip_plane())
+
+## Gibt einen gelagerten Riegel an die Bank ab (null = es gab keinen).
+func _take_store_stamp(uid: int) -> StampStick:
+	var stick: StampStick = store_stamps.get(uid)
 	store_stamps.erase(uid)
-	_store_places.erase(uid)
-	_store_slide.erase(uid)
-	if body != null and is_instance_valid(body):
-		body.visible = true
-		body.settle_scale()
-		return body
+	_store_slots.erase(uid)
+	if stick != null and is_instance_valid(stick):
+		stick.visible = true
+		stick.settle_scale()
+		stick.set_state(StampStick.STATE_LOOSE)
+		return stick
 	return null
 
-## Ein heimgekehrter Körper wird wieder Lager-Körper.
-func _give_store_stamp(uid: int, body: StampBody) -> void:
-	var old: StampBody = store_stamps.get(uid)
-	if old != null and is_instance_valid(old) and old != body:
+## Ein heimgekehrter Riegel steckt wieder im Pult.
+func _give_store_stamp(uid: int, stick: StampStick) -> void:
+	var old: StampStick = store_stamps.get(uid)
+	if old != null and is_instance_valid(old) and old != stick:
 		old.queue_free()
-	body.set_state(StampBody.STATE_LOOSE)
-	body.set_turns(0)
-	store_stamps[uid] = body
+	if run != null and run.pack_by_uid(uid) != null:
+		stick.set_pack(run.pack_by_uid(uid))
+	_store_stick(stick)
+	store_stamps[uid] = stick
 
-## Die Mitte des Lager-Platzes einer Karte (Zelle 0) in Welt; hinausgerollt über der Haube jener
-## Seite, auf Tischhöhe. {} = kein Platz.
+## Wo ein Riegel im Lager steckt (Welt-Lage) und wo sein Maul ist. {} = kein Platz.
 func _store_home(uid: int) -> Dictionary:
 	var workshop: WorkshopView = table_screen.workshop_window if table_screen != null else null
 	if workshop == null or store_body == null or not store_body.built():
 		return {}
-	var store := workshop.store()
-	var place := store.place_of(uid)
-	if place.is_empty():
+	var at := workshop.store().slot_of(uid)
+	if at.is_empty():
 		return {}
-	var anchor: Vector2i = (place["cells"] as Array)[0]
-	var scroll := float(store.scroll())
-	if store.col_shown(anchor.x):
-		return {"at": store_body.cell_center(float(anchor.x), anchor.y, scroll), "seen": true}
-	var edge := clampf(float(anchor.x), scroll - 0.5, scroll + float(StampStoreView.WINDOW_COLS) - 0.5)
-	var at := store_body.cell_center(edge, anchor.y, scroll)
-	at.y = 0.05
-	return {"at": at, "seen": false}
+	var row := int(at["row"])
+	var col := int(at["col"])
+	return {"at": store_body.slot_point(row, col), "seen": true,
+		"pose": store_body.slot_pose(row, col, StampStoreBody.OUT_REST)}
 
-func _on_store_scrolled() -> void:
-	_sfx(&"pool_latch")
-
-## Der EINE harte Weg: jeder Lager-Körper fort, der Schlitten vorn - der nächste Abgleich stellt neu.
+## Der EINE harte Weg: jeder Lager-Riegel fort - der nächste Abgleich stellt neu.
 func _store_stamps_hard() -> void:
 	for uid: int in store_stamps:
 		var body: Variant = store_stamps[uid]
 		if body is Node and is_instance_valid(body):
 			(body as Node).queue_free()
 	store_stamps.clear()
-	_store_places.clear()
-	_store_slide.clear()
+	_store_slots.clear()
 	_store_hover_uid = 0
-	var workshop: WorkshopView = table_screen.workshop_window if table_screen != null else null
-	if workshop != null and is_instance_valid(workshop):
-		workshop.reset_store_scroll()
 	if store_body != null and is_instance_valid(store_body):
 		store_body.settle_hard()
 
 # --- Die EINE Ankunft des Lagers --------------------------------------------
 # Wer auch immer liefert - Laden, Hub-Prämie, Charm, Nebenwette, Hinterzimmer -,
 # die Landung ist derselbe Vorgang: das Licht endet auf dem reservierten Platz
-# (hinausgerollt an der Haube), und dort erscheint der Stempel auf seinen Stiften.
+# (sein Schlitz in der Speicherbank), und dort erscheint der Riegel in seinem Maul.
 
 ## Wohin ein Liefer-Licht fliegt: auf den ANKER seines reservierten Platzes.
 func _pack_arrival_px(workshop: WorkshopView, uid: int) -> Vector2:
@@ -2830,57 +2805,55 @@ func _land_pack_in_store(workshop: WorkshopView, uid: int, tint: Color) -> void:
 	if table_screen != null:
 		table_screen.pack_arrival_flash(_pack_arrival_px(workshop, uid), tint)
 
-## Ein Stempel-KÖRPER fliegt SELBST im Trage-Bogen an seinen Lager-Platz und wird dort der
-## Lager-Körper - dieselbe Ankunft wie das Licht, nur ohne neu zu erscheinen. Gebucht war längst.
-func _fly_stamp_home(body: StampBody, uid: int, delay := 0.0) -> void:
+## Ein RIEGEL fliegt SELBST im Trage-Bogen an seinen Lager-Platz und steckt dort ein - von der
+## Bank, aus der Theke, aus einer Wette. Gebucht war längst.
+func _fly_stamp_home(stick: StampStick, uid: int, delay := 0.0) -> void:
 	var workshop: WorkshopView = table_screen.workshop_window if table_screen != null else null
-	if body == null or not is_instance_valid(body):
+	if stick == null or not is_instance_valid(stick):
 		return
 	if workshop == null or not is_instance_valid(workshop) or run == null or run.pack_by_uid(uid) == null:
-		body.queue_free()
+		stick.queue_free()
 		return
 	workshop.expect_pack_delivery(uid)
-	var keep := body.global_transform
-	if body.get_parent() != self:
-		if body.get_parent() != null:
-			body.get_parent().remove_child(body)
-		add_child(body)
-	body.global_transform = keep
-	body.visible = true
-	body.set_state(StampBody.STATE_LOOSE)
-	_flying_stamps[uid] = body
+	var keep := stick.global_transform
+	if stick.get_parent() != self:
+		if stick.get_parent() != null:
+			stick.get_parent().remove_child(stick)
+		add_child(stick)
+	stick.global_transform = keep
+	stick.visible = true
+	stick.set_hovered(false)
+	stick.set_state(StampStick.STATE_LOOSE)
+	_flying_stamps[uid] = stick
 	if delay > 0.0:
 		await get_tree().create_timer(delay).timeout
-		if _flying_stamps.get(uid) != body or not is_instance_valid(body):
+		if _flying_stamps.get(uid) != stick or not is_instance_valid(stick):
 			return
 	var home := _store_home(uid)
 	if home.is_empty():
 		_land_flying_stamp(uid)
 		return
-	var target: Vector3 = home["at"]
-	body.arc_to(body.origin_for(target, 0, 0), STAMP_HOME_TIME, CARRY_PEAK, func() -> void:
+	var pose: Transform3D = home["pose"]
+	stick.arc_to(pose.origin, pose.basis, STAMP_HOME_TIME, CARRY_PEAK, func() -> void:
 		_land_flying_stamp(uid))
 
-## Die Landung (auch der harte Weg): der Körper wird Lager-Körper, der Platz zeigt ihn.
+## Die Landung (auch der harte Weg): der Riegel steckt wieder ein.
 func _land_flying_stamp(uid: int) -> void:
-	var body: StampBody = _flying_stamps.get(uid)
+	var held: Variant = _flying_stamps.get(uid)
 	_flying_stamps.erase(uid)
 	var workshop: WorkshopView = table_screen.workshop_window if table_screen != null else null
-	if body == null or not is_instance_valid(body):
+	if not is_instance_valid(held) or not (held is StampStick):
 		return
+	var stick := held as StampStick
 	if workshop == null or not is_instance_valid(workshop) or run == null or run.pack_by_uid(uid) == null:
-		body.queue_free()
+		stick.queue_free()
 		return
-	body.settle()
-	body.set_turns(0)
-	if store_body != null and store_body.built() and not is_equal_approx(body.cell, store_body.cell_world()):
-		body.setup(body.pack, store_body.cell_world())
-		body.set_state(StampBody.STATE_LOOSE)
-	_give_store_stamp(uid, body)
+	stick.settle()
+	_give_store_stamp(uid, stick)
 	workshop.deliver_pack(uid)
 	_sfx(&"pool_latch")
 	if table_screen != null:
-		table_screen.pack_arrival_flash(_pack_arrival_px(workshop, uid), StampBody.tint_of(body.pack))
+		table_screen.pack_arrival_flash(_pack_arrival_px(workshop, uid), StampStick.tint_of(run.pack_by_uid(uid)))
 
 ## Jeder fliegende Stempel landet sofort (Abbruch einer Zeremonie).
 func _land_flying_stamps_hard() -> void:
@@ -3082,8 +3055,7 @@ func _shop_place_frame(plate: Rect2, pad: Rect2) -> Dictionary:
 		"pad": Rect2(Vector2(-offset.y, offset.x) - Vector2(pad.size.y, pad.size.x) * per_px * 0.5,
 			Vector2(pad.size.y, pad.size.x) * per_px)}
 
-## Das Paket LIEGT auf seinem Platz, flach; ein Sonder-Stempel liegt angedockt auf seiner
-## Stift-Platte.
+## Das Paket LIEGT auf seinem Platz, flach; ein Sonder-Stempel liegt als Riegel in seinem Bett.
 func _lay_shop_pack(body: Node3D, target: Vector3) -> void:
 	var hull := body as CardPackView
 	if hull != null:
@@ -3093,14 +3065,14 @@ func _lay_shop_pack(body: Node3D, target: Vector3) -> void:
 		body.global_position = target
 
 ## Ein Stück der Wanne: Karten- und Modul-Paket als HÜLLE (EINE Größe je Ding), der
-## Sonder-Stempel 1:1 auf einer Stift-Platte (SHOP_SPECIAL_GRID).
+## Sonder-Stempel als Riegel quer in seinem Bett.
 func _spawn_shop_pack(ware: Resource, at: Vector3) -> Node3D:
 	if ware is CardPack:
 		var card_pack := ware as CardPack
 		return _spawn_hull(card_pack.sort, at, card_pack.quality, card_pack.front_card())
 	if ware is ModulePack:
 		return _spawn_bag(ware as ModulePack, at)
-	var root := SecretShopBody.dock_card(ware as Pack, self, SecretShopBody.SPECIAL_GRID)
+	var root := SecretShopBody.dock_card(ware as Pack, self, true)
 	root.global_position = at
 	return root
 
@@ -3175,7 +3147,7 @@ func _sync_shop_pack_visibility() -> void:
 ## Fläche. Gefahren wird auf der Fläche (die Hebebühne trägt es dort), gelegen tiefer.
 func _shop_pack_rest(glass_point: Vector3, body: Node3D = null) -> Vector3:
 	if body != null and not body is CardPackView:
-		return glass_point  # die Stift-Platte steht auf dem Schachtboden
+		return glass_point  # das Bett steht auf dem Schachtboden
 	return glass_point - Vector3.UP * CardPackView.RAW_DEPTH * CardPackView.BODY_SCALE
 
 ## Die Mulden der Paket-Wannen: je Platz Körper, Saumfarbe und Loch; steht kein Wechsel,
@@ -3439,16 +3411,18 @@ func _throw_energy_body() -> Node3D:
 	holder.add_child(ElkoBody.build())
 	return holder
 
-## Ein Stempel als Wurfkörper - genau der, der im Lager lag, in 1:1: geopfert wird, was
-## der Knopf genannt hat.
+## Ein Stempel als Wurfkörper - sein Riegel, quer liegend: geopfert wird, was der Knopf
+## genannt hat.
 func _throw_cell_body(at: Vector3, pack: Pack) -> Node3D:
-	var stamp := StampBody.new()
-	stamp.name = "WurfStempel"
-	add_child(stamp)
-	stamp.setup(pack)
-	stamp.set_state(StampBody.STATE_LOOSE)
-	stamp.global_position = at
-	return stamp
+	var holder := Node3D.new()
+	holder.name = "WurfStempel"
+	add_child(holder)
+	holder.global_position = at
+	var stick := StampStick.new()
+	holder.add_child(stick)
+	stick.setup(pack, true)
+	stick.lay_in_bed()
+	return holder
 
 ## Der EINE Aufräum-Pfad des Wurfs: jede Fahrt aus, jeder Flugkörper fort. Ein
 ## Abbruch mitten im Flug hinterläßt weder Körper noch offene Schuld - gebucht war
@@ -3544,14 +3518,14 @@ func _field_of(lo: Vector2, hi: Vector2) -> Dictionary:
 	}
 
 ## Wie weit der vordere Hohlraum des Vorrats reichen darf: bis vor die Prägebank - darunter
-## liegen Brett und Dock. Zwilling von _bet_cavity_reach.
+## liegt die Prägebank. Zwilling von _bet_cavity_reach.
 func _pool_cavity_reach(field: Dictionary) -> float:
 	if table_screen == null or field.is_empty():
 		return 0.0
 	var workshop: WorkshopView = table_screen.workshop_window
 	if workshop == null or not is_instance_valid(workshop):
 		return 0.0
-	var area := workshop.store_window_rect()
+	var area := workshop.store_rect_global()
 	if area.size.x <= 0.0 or area.size.y <= 0.0:
 		return 0.0
 	var at: Vector3 = field["at"]
@@ -6029,6 +6003,7 @@ func _drop_data_cells() -> void:
 		if flying is Node and is_instance_valid(flying):
 			(flying as Node).queue_free()
 	_flying_stamps.clear()
+	_station_hard()
 	_store_stamps_hard()
 	_hovered_pack_uid = 0
 
@@ -6062,13 +6037,8 @@ const PACK_DROP_HEIGHT := 9.0
 const PACK_HULL_REST := 3.2
 const PACK_HULL_FALL := 0.35
 const PACK_OPTION_FALL := 0.5
-## Die FERTIGUNG der Stempel in den Buchten: je Zelle, höchstens, versetzt je Option.
-const PACK_FAB_PER_CELL := 0.08
-const PACK_FAB_MAX := 0.6
+## Die Riegel der Buchten erscheinen versetzt je Option.
 const PACK_FAB_STAGGER := 0.18
-## Rahmen eines Buchten-Tabletts (Welt).
-const PACK_TRAY_RIM := 0.16
-const PACK_TRAY_RIM_H := 0.12
 const PACK_OPTION_STAGGER := 0.07
 const PACK_OPTION_PEAK := 1.6
 const PACK_LEAVE_TIME := 0.4
@@ -6104,7 +6074,7 @@ var _opening_rect := Rect2()
 var _choice_bodies: Array[Node3D] = []
 var _choice_rest: Array[Vector3] = []
 var _choice_landed := false
-## Die Tabletts der Buchten (je Option eines, mit dem Stift-Raster "Stifte").
+## Die Betten der Buchten (je Option eines, der Riegel "Stempel" darauf).
 var _choice_trays: Array[Node3D] = []
 ## Die gekaufte Hülle zwischen Kauf und Öffnen: sie hat ihren Laden-Platz verlassen.
 var _case_bought: CardPackView = null
@@ -6357,82 +6327,49 @@ func _await_fabrication(generation: int, launched: GameRun, time: float) -> void
 			return
 		left -= get_process_delta_time()
 
-## Die Optionen werden GEFERTIGT: je Bucht ein Tablett mit Stift-Raster 4 × 4, darauf baut
-## sich der Stempel Zelle für Zelle auf (gestaffelt), dann gehen die Stifte hoch. Endzustand
-## zuerst: jeder Stempel liegt schon angedockt, nur die Fertigung läuft.
+## Je Bucht ein BETT mit dem quer liegenden Riegel der Option; die Riegel erscheinen versetzt.
+## Endzustand zuerst: jeder Riegel liegt schon in seinem Bett, nur das Erscheinen läuft.
 func _drop_pack_options(choice: PackChoice, _from: Vector3) -> void:
 	_clear_choice_bodies()
-	var grids := pack_choice_view.grid_rects_px()
+	var beds := pack_choice_view.bed_rects_px()
 	var generation := _choice_gen
 	for i in choice.option_count():
 		var pack := choice.options[i] as Pack
-		if pack == null or i >= grids.size():
+		if pack == null or i >= beds.size():
 			_choice_bodies.append(null)
 			continue
-		var tray := _build_choice_tray(grids[i])
-		var grid := tray.get_node("Stifte") as PinGridBody
-		var stamp := StampBody.new()
-		stamp.name = "Option%d" % i
-		stamp.setup(pack)
-		grid.dock(stamp, true)
-		grid.seat({}, true)
-		var time := _fab_time(stamp)
-		var delay := PACK_FAB_STAGGER * float(i)
-		stamp.fabricate(delay, time)
-		_choice_bodies.append(stamp)
-		_choice_rest.append(tray.global_position)
-		get_tree().create_timer(delay + time).timeout.connect(func() -> void:
-			if generation == _choice_gen and is_instance_valid(grid) and is_instance_valid(stamp) \
-					and stamp.get_parent() == grid:
-				grid.dock(stamp, false))
+		var root := StampStick.bedded(pack, self, true)
+		root.name = "Bett%d" % i
+		root.global_position = _data_cell_seat(beds[i].get_center())
+		_choice_trays.append(root)
+		var stick := StampStick.stick_of(root)
+		stick.visible = false
+		_choice_bodies.append(stick)
+		_choice_rest.append(root.global_position)
+		get_tree().create_timer(PACK_FAB_STAGGER * float(i)).timeout.connect(func() -> void:
+			if generation == _choice_gen and is_instance_valid(stick) and not stick.visible:
+				stick.materialize()
+				_sfx(&"pool_latch"))
 
-## Wie lange ein Stempel zur Fertigung braucht (höchstens PACK_FAB_MAX).
-func _fab_time(stamp: StampBody) -> float:
-	return clampf(PACK_FAB_PER_CELL * float(stamp.cell_count()), PACK_FAB_PER_CELL, PACK_FAB_MAX)
-
-## Wie lange die Fertigung aller Optionen dauert.
+## Wie lange das Erscheinen aller Optionen dauert.
 func _fab_total(choice: PackChoice) -> float:
-	return PACK_FAB_STAGGER * float(maxi(choice.option_count() - 1, 0)) + PACK_FAB_MAX
+	return PACK_FAB_STAGGER * float(maxi(choice.option_count() - 1, 0)) + StampStick.MATERIALIZE_TIME
 
-## Ein Tablett einer Bucht: Stahlrahmen, dunkles Bett, das Stift-Raster.
-func _build_choice_tray(grid_px: Rect2) -> Node3D:
-	var root := Node3D.new()
-	root.name = "Tablett"
-	add_child(root)
-	root.global_position = _data_cell_seat(grid_px.get_center())
-	var cell := StampBody.default_cell()
-	var side := cell * float(PackChoiceView.GRID)
-	StationParts.box(root, "Bett", Vector3(side, 0.02, side), Vector3(0, 0.01, 0),
-		StationParts.lit(Color(0.02, 0.025, 0.035)))
-	StationParts.swarm(root, "Rahmen", StationParts.frame_boxes(Vector2.ZERO,
-		Vector2.ONE * (side + PACK_TRAY_RIM * 2.0), Vector2.ONE * (side + 0.04), 0.0, PACK_TRAY_RIM_H),
-		StationParts.steel(ChipFrameView.STEEL, 0.35))
-	var grid := PinGridBody.new()
-	grid.name = "Stifte"
-	root.add_child(grid)
-	grid.position = Vector3(0, 0.02, 0)
-	grid.setup(PackChoiceView.GRID, PackChoiceView.GRID, cell)
-	grid.latched.connect(func(up: bool) -> void:
-		_sfx(&"pool_latch" if up else &"pool_release"))
-	_choice_trays.append(root)
-	return root
-
-## Ein Klick überspringt die Fertigung: jeder Stempel steht, jeder Stift ist oben.
+## Ein Klick überspringt das Erscheinen: jeder Riegel liegt.
 func _skip_choice_fabrication() -> void:
 	for body in _choice_bodies:
-		var stamp := body as StampBody
-		if stamp == null or not is_instance_valid(stamp):
+		var stick := body as StampStick
+		if stick == null or not is_instance_valid(stick):
 			continue
-		stamp.settle_fabricate()
-		var grid := stamp.get_parent() as PinGridBody
-		if grid != null:
-			grid.dock(stamp, true)
+		if not stick.visible:
+			stick.materialize()
+		stick.settle_scale()
 
-## Steht noch eine Fertigung?
+## Erscheint noch ein Riegel?
 func _choice_fabricating() -> bool:
 	for body in _choice_bodies:
-		var stamp := body as StampBody
-		if stamp != null and is_instance_valid(stamp) and stamp.fabricating():
+		var stick := body as StampStick
+		if stick != null and is_instance_valid(stick) and (not stick.visible or stick.scale.x < 0.999):
 			return true
 	return false
 
@@ -6523,6 +6460,7 @@ func _sync_path_page() -> void:
 			path_map.open(fresh, run.circuit_board_state())
 	if _path_page_mode == PathMapView.MODE_NONE:
 		hub.forget_page(path_map)
+	hub.set_page_debug(_path_page_mode == PathMapView.MODE_PATH)
 
 ## LÖTEN gewählt: GameRun bucht, der Halt in _on_round_complete läßt den Laden kommen.
 func _on_solder_chosen(row: int) -> void:
@@ -6750,9 +6688,9 @@ func _on_pack_choice_confirmed(indices: Array) -> void:
 		if card_index < cards.size():
 			var card := cards[card_index]
 			card_index += 1
-			if body is StampBody and is_instance_valid(body) and workshop != null \
+			if body is StampStick and is_instance_valid(body) and workshop != null \
 					and is_instance_valid(workshop):
-				_carry_choice_card(body as StampBody, card, workshop, delay)
+				_carry_choice_card(body as StampStick, card, workshop, delay)
 				delay += PACK_CARD_CARRY_STAGGER
 				continue
 			if workshop != null and is_instance_valid(workshop):
@@ -6776,7 +6714,7 @@ func _on_pack_choice_confirmed(indices: Array) -> void:
 ## Je Bogen {cell, uid, tint, run, tween}; der harte Weg ist _settle_card_carries.
 var _card_carries: Array[Dictionary] = []
 
-func _carry_choice_card(cell: StampBody, card: Pack, workshop: WorkshopView,
+func _carry_choice_card(cell: StampStick, card: Pack, workshop: WorkshopView,
 		delay: float) -> void:
 	var uid := card.pack_uid
 	var entry := {"cell": cell, "uid": uid, "tint": StampStoreView.pack_tint(card),
@@ -6798,26 +6736,23 @@ func _carry_choice_card(cell: StampBody, card: Pack, workshop: WorkshopView,
 	flight.tween_interval(maxf(delay, 0.001))
 	flight.tween_callback(func() -> void:
 		if is_instance_valid(cell):
-			# Die Stifte geben ihn frei, er löst sich vom Tablett und fliegt.
-			var grid := cell.get_parent() as PinGridBody
-			if grid != null:
-				grid.seat({}, false)
+			# Er hebt sich aus seinem Bett und fliegt vor sein Lager-Maul.
 			var keep := cell.global_transform
 			cell.get_parent().remove_child(cell)
 			add_child(cell)
 			cell.global_transform = keep
-			cell.set_state(StampBody.STATE_LOOSE)
-			cell.arc_to(cell.origin_for(target, 0, 0), PACK_CARD_CARRY_TIME, PACK_CARD_CARRY_PEAK)
+			cell.set_state(StampStick.STATE_LOOSE)
+			cell.arc_to(target.origin, target.basis, PACK_CARD_CARRY_TIME, PACK_CARD_CARRY_PEAK)
 			_sfx(&"card_lift"))
 	flight.tween_interval(PACK_CARD_CARRY_TIME)
 	flight.tween_callback(_land_choice_card.bind(entry, false))
 
-## Das Ziel des Bogens: die Mitte von Zelle 0 auf dem Lager-Platz.
-func _card_carry_target(workshop: WorkshopView, uid: int) -> Vector3:
+## Das Ziel des Bogens: die Lage des Riegels in seinem Lager-Schlitz.
+func _card_carry_target(workshop: WorkshopView, uid: int) -> Transform3D:
 	var home := _store_home(uid)
 	if home.is_empty():
-		return _data_cell_seat(_pack_arrival_px(workshop, uid))
-	return home["at"]
+		return Transform3D(StampStick.basis_flat(), _data_cell_seat(_pack_arrival_px(workshop, uid)))
+	return home["pose"]
 
 ## Gelandet (oder hart gesetzt): der Körper zerfällt, der Stempel erscheint auf seinem Platz.
 func _land_choice_card(entry: Dictionary, hard: bool) -> void:
@@ -6828,7 +6763,7 @@ func _land_choice_card(entry: Dictionary, hard: bool) -> void:
 	if tween != null and tween.is_valid():
 		tween.kill()
 	var held: Variant = entry["cell"]
-	var cell: StampBody = held as StampBody if is_instance_valid(held) else null
+	var cell: StampStick = held as StampStick if is_instance_valid(held) else null
 	var uid := int(entry["uid"])
 	var workshop: WorkshopView = table_screen.workshop_window if table_screen != null else null
 	var live: bool = entry["run"] == run and run != null and run.pack_by_uid(uid) != null \
@@ -6864,8 +6799,8 @@ func _settle_card_carries() -> void:
 func _vanish_choice_body(body: Node3D) -> void:
 	if body == null or not is_instance_valid(body):
 		return
-	if body is StampBody:
-		(body as StampBody).dematerialize()
+	if body is StampStick:
+		(body as StampStick).dematerialize()
 	else:
 		var shrink := create_tween()
 		shrink.tween_property(body, "scale", Vector3.ONE * 0.01, PACK_LEAVE_TIME * 0.6) \
@@ -7142,10 +7077,10 @@ func _bench_cards_laid() -> bool:
 func _bench_holds(def: DieDefinition) -> bool:
 	return _bench_blooms.has(def) or _bench_homing.has(def)
 
-## Der Ursprung eines aufgeklappten Würfels: unter der Mitte seiner Spalte.
+## Der Ursprung eines aufgeklappten Würfels: unter der Mitte seiner Spalte, auf dem Sockel.
 func _bench_bay_origin(bay: int) -> Vector3:
 	var bench := table_screen.press_bench
-	return table_screen.pixel_to_world(bench.net_rect(bay).get_center())
+	return table_screen.pixel_to_world(bench.net_rect(bay).get_center()) + Vector3.UP * PressBenchBody.SOCKEL
 
 ## Je Bild: der gewünschte Block gegen die Würfel in der Bank; dann Platten und Bett.
 func _sync_bench_dice() -> void:
@@ -7389,7 +7324,8 @@ func _on_bench_struck(slot: int, face: int) -> void:
 		if int(bloom.get_meta("bay", -1)) == slot:
 			bloom.strike(face)
 
-## Das Bett: je Bucht Nummer, Seele und Lichtfuge (an, sobald der Würfel offen liegt).
+## Das Bett: je Bucht Nummer, Seele und Lichtfuge (an, sobald der Würfel offen liegt), dazu je
+## Leser Fenster und Lampe und je Reihe die Marke.
 func _sync_bench_body() -> void:
 	if press_bench_body == null or not is_instance_valid(press_bench_body):
 		return
@@ -7410,13 +7346,17 @@ func _sync_bench_body() -> void:
 			"soul_tint": Essence.by_id(def.essence_id).glow if soul else null,
 			"symbol": "%s %d" % [Essence.symbol_of(def.essence_id), Essence.number_of(def.essence_id)]
 				if soul else "", "lit": lit, "discharge": bench.discharging()})
-	press_bench_body.seat({"bays": bays, "board_pins": _bench_pin_corners(GameRun.PRESS_SEAT_BOARD),
-		"dock_pins": _bench_pin_corners(GameRun.PRESS_SEAT_DOCK)})
-	var deny := bench.deny_share() if bench.deny_reason() in BENCH_DOCK_DENIALS else 0.0
-	var glow := maxf(bench.dock_flash(), BENCH_DOCK_LOADED if bench.discharge_count() > 0 else 0.0)
-	press_bench_body.set_dock_light(glow, deny)
+	var readers: Array = []
+	for k in PressBenchView.READERS:
+		var state := bench.reader_state(k)
+		# Ein Fenster zeigt erst, wenn sein Riegel steckt.
+		if int(state["uid"]) >= 0 and _bench_gliding.has(int(state["uid"])):
+			state = {"uid": -1, "deny": state.get("deny", 0.0), "discharge": state.get("discharge", false)}
+		readers.append(state)
+	press_bench_body.seat({"bays": bays, "readers": readers})
 
-## Baut das Bett der Bank aus den gemeldeten Rechtecken (nur ein neuer Grundriß baut).
+## Baut Sockel, Band und Leser der Bank aus den gemeldeten Rechtecken (nur ein neuer Grundriß
+## baut); über dem Sockel mißt der Zeiger auf seiner Höhe.
 func _place_press_bench_body() -> void:
 	if table_screen == null or _bank_px.is_empty():
 		return
@@ -7425,162 +7365,151 @@ func _place_press_bench_body() -> void:
 		press_bench_body.name = "PressBenchBody"
 		add_child(press_bench_body)
 	press_bench_body.setup(_bank_px, table_screen.pixel_to_world)
-	for pins: PinGridBody in [press_bench_body.board_pins(), press_bench_body.dock_pins()]:
-		if pins != null and not pins.latched.is_connected(_on_bench_pins_latched):
-			pins.latched.connect(_on_bench_pins_latched)
+	table_screen.set_raised_floor(_bank_px.get("sockel", Rect2()), PressBenchBody.SOCKEL, &"bench")
 
-func _on_bench_pins_latched(up: bool) -> void:
-	_sfx(&"pool_latch" if up else &"pool_release")
+# --- Die RIEGEL der PRÄGEBANK (Plan docs/plan_stempel_riegel.md, Welle 2) ----------------------
+# Jeder Stempel auf der Bank steckt als StampStick in einem LESER bzw. im ENTLADE-Schlitz; auf dem
+# Brett liegt kein Körper, die Platten zeigen die Lage. Die Bank meldet, was wo steckt
+# (reader_state); _sync_bench_stamps ist der EINE Abgleich je Bild, _bench_stamps_home_hard der
+# EINE harte Weg. Was die Bank verläßt, fährt heraus und fliegt im Trage-Bogen heim ins Lager bzw.
+# brennt nach dem Prägen aus.
 
-# --- Die STEMPEL der PRÄGEBANK (Plan docs/plan_stempel_koerper.md) ---------------------------
-# Jede Karte auf der Bank ist ein StampBody: in der Hand (folgt dem Zeiger zellweise), auf dem
-# Brett oder im Dock angedockt. Die Bank meldet held()/laid(); der EINE Abgleich je Bild ist
-# _sync_bench_stamps, der EINE harte Weg _bench_stamps_home_hard. Was die Bank verläßt, fliegt
-# im Trage-Bogen heim ins Lager bzw. brennt nach dem Prägen an Ort aus. Der Körper ist derselbe
-# wie im Lager: er wechselt nur den Besitzer (store_stamps ⇄ _bench_stamps ⇄ _bench_stamps_homing).
-
-## So hoch schwebt ein Stempel in der Hand über seinem Platz, so hoch folgt er dem Zeiger.
-const BENCH_STAMP_HELD := 0.36
+## Der Trage-Bogen vom Lager vor den Leser, das Hineingleiten, das Umstecken.
+const BENCH_STICK_FLIGHT := 0.42
+const BENCH_STICK_GLIDE := 0.16
+## So hoch über dem Tisch denkt die Nahsicht die Hand (Kopfraum der Kamera).
 const BENCH_STAMP_HAND := 0.9
-const BENCH_STAMP_FOLLOW := 22.0
-## Das Dock glimmt, solange etwas darin liegt; so blinkt es bei diesen Abweisungen rot.
-const BENCH_DOCK_LOADED := 0.4
-const BENCH_DOCK_DENIALS := ["dock_room", "too_many", "blind_forbidden", "soul_precise_only"]
+## So hoch schwebt ein Riegel über seinem Stations-Schlitz, bevor er sich hineinsenkt.
+const STATION_STICK_HOVER := 1.2
+## So lange liegt ein Ergebnis in der Ausgabe, bevor es ins Lager fliegt.
+const STATION_OUTPUT_HOLD := 0.35
 
-## Auf der Bank (Hand oder angedockt): uid → StampBody.
+## In der Bank: uid → StampStick, und der Leser, in dem er steckt bzw. den er anfährt.
 var _bench_stamps := {}
-## Auf dem Heimflug: uid → StampBody; ihr Lager-Platz bleibt bis zur Landung frei.
+var _bench_slots := {}
+## Riegel, die noch zu ihrem Leser unterwegs sind (uid → true): ihr Fenster bleibt dunkel.
+var _bench_gliding := {}
+## Auf dem Heimflug: uid → StampStick; ihr Lager-Platz bleibt bis zur Landung frei.
 var _bench_stamps_homing := {}
-## Nach dem Prägen verbrauchte Karten (uid → true): sie brennen an Ort aus.
+## Nach dem Prägen verbrauchte Karten (uid → true): sie fahren heraus und brennen aus.
 var _press_burned := {}
 
-func _bench_stamp_cell_world() -> float:
-	var bench := table_screen.press_bench
-	return _world_span(Vector2(bench.cell_size(), 0.0)).y
-
-## Je Bild: Hand und angedockte Stempel der Bank gegen die Körper.
+## Je Bild: was in den Lesern stecken soll, gegen die Riegel.
 func _sync_bench_stamps() -> void:
 	var bench := table_screen.press_bench if table_screen != null else null
-	if bench == null or run == null or bench.cell_size() <= 0.0:
+	if bench == null or run == null or press_bench_body == null or not is_instance_valid(press_bench_body) \
+			or press_bench_body.reader_count() == 0:
 		return
 	var want := {}
-	var held := bench.held()
-	if not held.is_empty():
-		want[int(held["uid"])] = held
-	for entry in bench.laid():
-		want[int(entry["uid"])] = entry
+	for k in PressBenchView.READERS:
+		var uid := int(bench.reader_state(k)["uid"])
+		if uid >= 0:
+			want[uid] = k
 	for uid: int in _bench_stamps.keys():
 		if not want.has(uid):
 			_release_bench_stamp(uid)
-	var step := 1.0 - exp(-BENCH_STAMP_FOLLOW * get_process_delta_time())
 	for uid: int in want:
 		var pack := run.pack_by_uid(uid)
 		if pack == null:
 			continue
-		var body: StampBody = _bench_stamps.get(uid)
-		if body == null or not is_instance_valid(body):
-			body = _spawn_bench_stamp(uid, pack)
-		_pose_bench_stamp(body, want[uid], uid == int(held.get("uid", -1)), step)
+		var stick: StampStick = _bench_stamps.get(uid)
+		if stick == null or not is_instance_valid(stick):
+			_spawn_bench_stamp(uid, pack, int(want[uid]))
+		elif int(_bench_slots.get(uid, -1)) != int(want[uid]):
+			_plug_bench_stick(stick, uid, int(want[uid]), true)
+		elif stick.lit_lamps() != pack.charges:
+			stick.set_pack(pack)
 	_sync_stamp_homing()
 
-## Der Lager-Körper dieser Karte hebt von seinen Stiften ab und fliegt in die Hand (ohne Lager-Körper
-## entsteht einer am Zeiger).
-func _spawn_bench_stamp(uid: int, pack: Pack) -> StampBody:
-	var hand := table_screen.pixel_to_world(table_screen.press_bench.pointer()) + Vector3.UP * BENCH_STAMP_HAND
-	var body := _take_store_stamp(uid)
-	if body == null:
-		body = StampBody.new()
-		body.name = "Stempel%d" % uid
-		add_child(body)
-		body.setup(pack, _bench_stamp_cell_world())
-		body.global_position = hand
-	else:
-		body.set_hovered(false)
-		body.global_position.y = 0.05  # aus dem Schlitten heraus über die Tischfläche
-		body.arc_to(hand, CARRY_TIME * 0.7, CARRY_PEAK)
-	body.set_state(StampBody.STATE_HELD)
-	_bench_stamps[uid] = body
+## Der Lager-Riegel dieser Karte fliegt vor seinen Leser und gleitet hinein (ohne Lager-Riegel
+## entsteht einer vor dem Leser).
+func _spawn_bench_stamp(uid: int, pack: Pack, reader: int) -> StampStick:
+	var stick := _take_store_stamp(uid)
+	var fresh := stick == null
+	if fresh:
+		stick = StampStick.new()
+		stick.name = "Riegel%d" % uid
+		add_child(stick)
+		stick.setup(pack)
+		stick.global_transform = press_bench_body.reader_approach(reader)
+	stick.clear_clip()
+	stick.set_state(StampStick.STATE_LOOSE)
+	_bench_stamps[uid] = stick
+	_plug_bench_stick(stick, uid, reader, not fresh)
+	if fresh:
+		stick.materialize()
 	_sfx(&"card_lift")
-	return body
+	return stick
 
-## Der Platz eines Stempels: Zelle anchor auf dem Feld (col, row) von Brett, Dock oder Fassung.
-func _bench_stamp_target(entry: Dictionary, in_hand: bool) -> Dictionary:
-	var bench := table_screen.press_bench
-	var over := String(entry.get("over", entry.get("seat", "")))
-	var col := int(entry.get("col", -1))
-	var row := int(entry.get("row", -1))
-	var lift := BENCH_STAMP_HELD if in_hand else 0.0
-	match over:
-		GameRun.PRESS_SEAT_BOARD:
-			if col >= 0:
-				var px := bench.board_cell_rect(Vector2i(col, row)).get_center()
-				return {"at": table_screen.pixel_to_world(px) + Vector3.UP * (PressBenchBody.BOARD_FLOOR + lift),
-					"anchor": int(entry["cell"])}
-		GameRun.PRESS_SEAT_DOCK:
-			if col >= 0:
-				var px := bench.dock_cell_rect(Vector2i(col, row)).get_center()
-				return {"at": table_screen.pixel_to_world(px) + Vector3.UP * (PressBenchBody.DOCK_FLOOR + lift),
-					"anchor": int(entry["cell"])}
-		GameRun.PRESS_SEAT_SOUL:
-			var slot := col if in_hand else int(entry.get("die", -1))
-			if slot >= 0:
-				var px := bench.soul_rect(slot).get_center()
-				return {"at": table_screen.pixel_to_world(px) + Vector3.UP * (PressBenchBody.BOARD_FLOOR + lift),
-					"anchor": 0}
-	var pointer: Vector2 = entry.get("pixel", Vector2(-1e9, -1e9))
-	if not in_hand or pointer.x < 0.0:
-		return {}
-	return {"at": table_screen.pixel_to_world(pointer) + Vector3.UP * BENCH_STAMP_HAND,
-		"anchor": int(entry.get("cell", 0))}
+## Fährt einen Riegel in Leser reader: im Bogen vor den Schlitz, dann hinein; die Klemme rastet.
+## Endzustand zuerst: sein Leser steht sofort, das Fenster folgt beim Einrasten.
+func _plug_bench_stick(stick: StampStick, uid: int, reader: int, fly: bool) -> void:
+	_bench_slots[uid] = reader
+	_bench_gliding[uid] = true
+	var approach := press_bench_body.reader_approach(reader)
+	var seat := press_bench_body.reader_pose(reader)
+	var launched := run
+	var glide := func() -> void:
+		if run != launched or _bench_stamps.get(uid) != stick or int(_bench_slots.get(uid, -1)) != reader:
+			return
+		stick.slide_to(seat.origin, BENCH_STICK_GLIDE, func() -> void:
+			if _bench_stamps.get(uid) != stick:
+				return
+			_bench_gliding.erase(uid)
+			stick.set_state(StampStick.STATE_PLUGGED)
+			_sfx(&"pool_latch"))
+	if fly:
+		stick.arc_to(approach.origin, approach.basis, BENCH_STICK_FLIGHT, CARRY_PEAK, glide)
+	else:
+		stick.global_transform = approach
+		glide.call()
 
-func _pose_bench_stamp(body: StampBody, entry: Dictionary, in_hand: bool, step: float) -> void:
-	body.set_state(StampBody.STATE_HELD if in_hand else StampBody.STATE_DOCKED)
-	body.set_valid(not in_hand or bool(entry.get("valid", false)) or String(entry.get("over", "")) == "")
-	var target := _bench_stamp_target(entry, in_hand)
-	if target.is_empty() or body.moving():
-		return
-	var turns := int(entry.get("turns", 0))
-	body.set_turns(turns)
-	var goal := body.origin_for(target["at"], int(target["anchor"]), turns)
-	body.global_position = body.global_position.lerp(goal, clampf(step, 0.0, 1.0))
-
-## Ein Stempel verläßt die Bank: verbraucht brennt er an Ort aus, sonst fliegt er heim.
+## Ein Riegel verläßt die Bank: er fährt aus dem Schlitz; verbraucht brennt er aus, sonst fliegt
+## er im Trage-Bogen heim.
 func _release_bench_stamp(uid: int) -> void:
-	var body: StampBody = _bench_stamps.get(uid)
+	var stick: StampStick = _bench_stamps.get(uid)
+	var reader := int(_bench_slots.get(uid, 0))
 	_bench_stamps.erase(uid)
-	if body == null or not is_instance_valid(body):
+	_bench_slots.erase(uid)
+	_bench_gliding.erase(uid)
+	if stick == null or not is_instance_valid(stick):
 		return
 	var pack := run.pack_by_uid(uid) if run != null else null
+	var out := press_bench_body.reader_approach(reader).origin
+	_sfx(&"pool_release")
 	if pack == null or _press_burned.has(uid):
 		_press_burned.erase(uid)
-		_sfx(&"card_burnout")
-		body.dematerialize()
+		stick.slide_to(out, BENCH_STICK_GLIDE, func() -> void:
+			_sfx(&"card_burnout")
+			stick.burn_out())
 		return
-	body.set_pack(pack)  # die Ladungslampen zeigen, was blieb
-	body.set_state(StampBody.STATE_LOOSE)
-	body.set_valid(true)
-	body.set_turns(0)
-	var home := body.global_position
-	var spot := _store_home(uid)
-	if not spot.is_empty():
-		home = spot["at"]
-	_bench_stamps_homing[uid] = body
+	stick.set_pack(pack)  # die Ladungslampen zeigen, was blieb
+	stick.set_state(StampStick.STATE_LOOSE)
+	_bench_stamps_homing[uid] = stick
 	_sync_stamp_homing()
 	var launched := run
-	body.arc_to(home, CARRY_TIME, CARRY_PEAK, func() -> void:
-		if run != launched or _bench_stamps_homing.get(uid) != body:
+	stick.slide_to(out, BENCH_STICK_GLIDE, func() -> void:
+		if run != launched or _bench_stamps_homing.get(uid) != stick:
 			return
-		_land_bench_stamp(uid))
+		var home := _store_home(uid)
+		if home.is_empty():
+			_land_bench_stamp(uid)
+			return
+		var pose: Transform3D = home["pose"]
+		stick.arc_to(pose.origin, pose.basis, CARRY_TIME, CARRY_PEAK, func() -> void:
+			if run != launched or _bench_stamps_homing.get(uid) != stick:
+				return
+			_land_bench_stamp(uid)))
 
-## Gelandet: der Körper dockt wieder im Lager an (die Stifte fahren mit dem nächsten Abgleich).
+## Gelandet: der Riegel steckt wieder im Lager.
 func _land_bench_stamp(uid: int) -> void:
-	var body: StampBody = _bench_stamps_homing.get(uid)
+	var stick: StampStick = _bench_stamps_homing.get(uid)
 	_bench_stamps_homing.erase(uid)
-	if body != null and is_instance_valid(body):
+	if stick != null and is_instance_valid(stick):
 		if run != null and run.pack_by_uid(uid) != null:
-			_give_store_stamp(uid, body)
+			_give_store_stamp(uid, stick)
 		else:
-			body.queue_free()
+			stick.queue_free()
 	_sfx(&"card_drop")
 	_sync_stamp_homing()
 
@@ -7594,23 +7523,8 @@ func _sync_stamp_homing() -> void:
 		uids.append(uid)
 	workshop.set_homing(uids)
 
-## Die Stifte je Feld eines Sitzes: Kreuzung → Farbe des Stempels darüber.
-func _bench_pin_corners(seat: String) -> Dictionary:
-	var out := {}
-	var bench := table_screen.press_bench
-	if bench == null or run == null:
-		return out
-	for entry in bench.laid():
-		if String(entry["seat"]) != seat:
-			continue
-		var tint := StampBody.tint_of(run.pack_by_uid(int(entry["uid"])))
-		for at: Vector2i in entry["cells"]:
-			for corner in PinGridBody.corners_of(at):
-				out[corner] = tint
-	return out
-
-## Der EINE harte Weg: die Bank leer, jeder Stempel sofort fort - die Karten liegen wieder im
-## Lager (der nächste Abgleich stellt ihre Körper neu).
+## Der EINE harte Weg: die Bank leer, jeder Riegel sofort fort - die Karten stecken wieder im
+## Lager (der nächste Abgleich stellt ihre Riegel neu).
 func _bench_stamps_home_hard() -> void:
 	var bench := table_screen.press_bench if table_screen != null else null
 	if bench != null and is_instance_valid(bench) and not bench.ceremony_running():
@@ -7619,11 +7533,218 @@ func _bench_stamps_home_hard() -> void:
 		if body is Node and is_instance_valid(body):
 			(body as Node).queue_free()
 	_bench_stamps.clear()
+	_bench_slots.clear()
+	_bench_gliding.clear()
 	_bench_stamps_homing.clear()
 	_press_burned.clear()
 	if press_bench_body != null and is_instance_valid(press_bench_body):
 		press_bench_body.settle_hard()
 	_sync_stamp_homing()
+
+# --- Die STATION der Werkstatt (Plan docs/plan_stationen.md) ----------------------------------
+# Die Bucht rechts unter Tasten und Info: StationView (ui/) meldet Teile und Schlitze,
+# StationBayBody ist ihr Körper. _sync_station_bay ist der EINE Abgleich je Bild, _station_hard der
+# EINE harte Weg. Ein Riegel in einem Schlitz kommt im Trage-Bogen aus dem Lager wie in einen Leser.
+
+var station_bay_body: StationBayBody
+## Im Schlitz: uid → StampStick und der Schlitz, in dem er liegt.
+var _station_sticks := {}
+var _station_slots := {}
+
+func _place_station_bay(workshop: WorkshopView) -> void:
+	if table_screen == null or workshop == null:
+		return
+	if station_bay_body == null or not is_instance_valid(station_bay_body):
+		station_bay_body = StationBayBody.new()
+		station_bay_body.name = "StationBayBody"
+		add_child(station_bay_body)
+	# Nur ein neuer Grundriß setzt hart; ein Wechsel der Station fährt sein Gitter.
+	_sync_station_bay(station_bay_body.setup(workshop.station_rect_global(), table_screen.pixel_to_world))
+
+## Je Bild: Gitter und Einsatz nach der Station, die Riegel nach den Schlitzen.
+func _sync_station_bay(hard := false) -> void:
+	var workshop: WorkshopView = table_screen.workshop_window if table_screen != null else null
+	if workshop == null or not is_instance_valid(workshop) or station_bay_body == null \
+			or not is_instance_valid(station_bay_body) or not station_bay_body.built():
+		return
+	var view := workshop.station_view()
+	if view == null:
+		return
+	view.set_locked(workshop.store_locked())
+	view.used = run != null and run.station_used_this_round
+	workshop.sync_station_preview()
+	if not view.key_pressed.is_connected(_on_station_key):
+		view.key_pressed.connect(_on_station_key)
+	var pixel := _screen_pixel(get_viewport().get_mouse_position())
+	view.set_hover(pixel if camera_rig.mode == CameraRig.Mode.WORKSHOP else Vector2(-1, -1))
+	var state := view.body_state()
+	state["parts"] = view.parts()
+	station_bay_body.seat(state, hard)
+	_sync_station_sticks(view)
+
+func _sync_station_sticks(view: StationView) -> void:
+	if run == null:
+		return
+	var want := {}
+	# Erst wenn der Einsatz der neuen Station steht, hat ein Schlitz einen Ort.
+	if not station_bay_body.changing() and station_bay_body.shown_station() == view.station_id():
+		var slots := view.slots()
+		for k in slots.size():
+			if slots[k] >= 0:
+				want[slots[k]] = k
+	for uid: int in _station_sticks.keys():
+		if not want.has(uid) or int(_station_slots.get(uid, -1)) != int(want[uid]):
+			_release_station_stick(uid)
+	for uid: int in want:
+		if _station_sticks.has(uid):
+			continue
+		var pack := run.pack_by_uid(uid)
+		if pack != null:
+			_plug_station_stick(uid, pack, int(want[uid]))
+
+## Der Lager-Riegel fliegt über seinen Schlitz und senkt sich hinein.
+func _plug_station_stick(uid: int, pack: Pack, slot: int) -> void:
+	var stick := _take_store_stamp(uid)
+	var seat := station_bay_body.slot_pose(slot)
+	var above := Transform3D(seat.basis, seat.origin + Vector3.UP * STATION_STICK_HOVER)
+	var fresh := stick == null
+	if fresh:
+		stick = StampStick.new()
+		stick.name = "Stationsriegel%d" % uid
+		add_child(stick)
+		stick.setup(pack)
+		stick.global_transform = above
+	stick.clear_clip()
+	stick.set_state(StampStick.STATE_LOOSE)
+	_station_sticks[uid] = stick
+	_station_slots[uid] = slot
+	var launched := run
+	var settle := func() -> void:
+		if run != launched or _station_sticks.get(uid) != stick:
+			return
+		stick.slide_to(seat.origin, BENCH_STICK_GLIDE, func() -> void:
+			if _station_sticks.get(uid) == stick:
+				stick.set_state(StampStick.STATE_PLUGGED)
+				_sfx(&"pool_latch"))
+	if fresh:
+		stick.materialize()
+		settle.call()
+	else:
+		stick.arc_to(above.origin, above.basis, BENCH_STICK_FLIGHT, CARRY_PEAK, settle)
+	_sfx(&"card_lift")
+
+## Ein Riegel verläßt seinen Schlitz: er hebt sich und fliegt im Trage-Bogen heim ins Lager.
+func _release_station_stick(uid: int) -> void:
+	var stick: StampStick = _station_sticks.get(uid)
+	_station_sticks.erase(uid)
+	_station_slots.erase(uid)
+	if stick == null or not is_instance_valid(stick):
+		return
+	var pack := run.pack_by_uid(uid) if run != null else null
+	if pack == null:
+		stick.burn_out()
+		return
+	stick.set_state(StampStick.STATE_LOOSE)
+	_bench_stamps_homing[uid] = stick
+	_sync_stamp_homing()
+	_sfx(&"pool_release")
+	var launched := run
+	stick.slide_to(stick.global_position + Vector3.UP * STATION_STICK_HOVER, BENCH_STICK_GLIDE, func() -> void:
+		if run != launched or _bench_stamps_homing.get(uid) != stick:
+			return
+		var home := _store_home(uid)
+		if home.is_empty():
+			_land_bench_stamp(uid)
+			return
+		var pose: Transform3D = home["pose"]
+		stick.arc_to(pose.origin, pose.basis, CARRY_TIME, CARRY_PEAK, func() -> void:
+			if run != launched or _bench_stamps_homing.get(uid) != stick:
+				return
+			_land_bench_stamp(uid)))
+
+## Rechtsklick über der Station (nur an der Werkstatt): ein Riegel fährt heim, ein Ziel erlischt.
+func _station_right_click(screen_pos: Vector2) -> bool:
+	if camera_rig.mode != CameraRig.Mode.WORKSHOP or table_screen == null:
+		return false
+	var workshop: WorkshopView = table_screen.workshop_window
+	if workshop == null or not is_instance_valid(workshop) or workshop.station_view() == null:
+		return false
+	var view := workshop.station_view()
+	if view.locked():
+		return false
+	if not view.right_click(_screen_pixel(screen_pos)):
+		return false
+	workshop.refresh()
+	return true
+
+## Die Taste: GameRun bucht zuerst, dann spielt die Bucht (Ergebnis aus der Ausgabe ins Lager,
+## Verbrauchte brennen in ihrem Schlitz aus - das macht _sync_station_sticks).
+func _on_station_key() -> void:
+	var workshop: WorkshopView = table_screen.workshop_window if table_screen != null else null
+	if run == null or workshop == null or not is_instance_valid(workshop) or workshop.station_view() == null:
+		return
+	var view := workshop.station_view()
+	var station_id := run.station
+	var out := run.station_book(view.slots(), view.action_arg())
+	if out.is_empty():
+		_sfx(&"ui_denied")
+		return
+	view.reset_choice()
+	var result: Pack = out.get("result")
+	var soul: Dictionary = out.get("soul", {})
+	if not soul.is_empty():
+		# Die Seelenschmiede hat eine neue Seele eingesetzt: die Kugel über der Spalte zündet neu.
+		var bench := table_screen.press_bench
+		var slot := int(soul["die"]) - bench.block_row() * GameRun.BLOCK_SIZE if bench != null else -1
+		if slot >= 0 and slot < GameRun.BLOCK_SIZE:
+			_on_bench_soul_struck(slot, String(soul["new"]))
+		else:
+			_sfx(&"pack_confirm")
+		view.clear_soul_target()
+	elif result != null and result.pack_uid > 0 and run.pack_by_uid(result.pack_uid) != null:
+		_station_output(view, result.pack_uid, station_id == Station.COPIER or station_id == Station.FUSER)
+	elif station_id == Station.SHREDDER:
+		_sfx(&"energy_gain")
+	else:
+		_sfx(&"pool_latch")
+	workshop.refresh()
+
+## Ein Ergebnis kommt aus der Ausgabe und fliegt ins Lager; ein veränderter Stempel verläßt
+## dazu seinen Schlitz.
+func _station_output(view: StationView, uid: int, fresh: bool) -> void:
+	var pack := run.pack_by_uid(uid)
+	var stick: StampStick = null if fresh else _station_sticks.get(uid)
+	_station_sticks.erase(uid)
+	_station_slots.erase(uid)
+	if stick == null or not is_instance_valid(stick):
+		stick = StampStick.new()
+		stick.name = "Stationsergebnis%d" % uid
+		add_child(stick)
+		stick.setup(pack)
+		stick.global_transform = station_bay_body.output_pose()
+		stick.materialize()
+	else:
+		stick.set_pack(pack)
+		stick.global_transform = station_bay_body.output_pose()
+	if not fresh:
+		view.forget(uid)
+	_sfx(&"card_lift")
+	_fly_stamp_home(stick, uid, STATION_OUTPUT_HOLD)
+
+## Der EINE harte Weg (Laufwechsel): Riegel fort, Schlitze leer, Gitter und Einsatz am Ziel.
+func _station_hard() -> void:
+	for body: Variant in _station_sticks.values():
+		if body is Node and is_instance_valid(body):
+			(body as Node).queue_free()
+	_station_sticks.clear()
+	_station_slots.clear()
+	var workshop: WorkshopView = table_screen.workshop_window if table_screen != null else null
+	if workshop != null and is_instance_valid(workshop) and workshop.station_view() != null:
+		workshop.station_view().clear()
+		workshop.station_view().reset_choice()
+	if station_bay_body != null and is_instance_valid(station_bay_body):
+		_sync_station_bay(true)
+		station_bay_body.settle_hard()
 
 ## Zwei Reihen des Vorrats tauschen als ganze Blöcke (false = abgelehnt).
 func _swap_block_rows(from_row: int, to_row: int) -> bool:
@@ -8427,8 +8548,6 @@ func _forward_screen_mouse(event: InputEventMouse) -> bool:
 	if _deck_glass and pixel.x >= 0.0 and table_screen.push_deck_glass_input(event, pixel):
 		last_screen_pixel = Vector2(-1, -1)
 		return true
-	if _forward_store_drag_mouse(event, pixel):
-		return true
 	if pixel.x < 0.0 or not _screen_forwards_pixel(pixel, event is InputEventMouseButton):
 		last_screen_pixel = Vector2(-1, -1)  # Hover-Verlauf neu ansetzen
 		return false
@@ -8717,9 +8836,6 @@ func _wheel_station(screen_pos: Vector2, up: bool) -> void:
 	var bench := table_screen.press_bench
 	if bench != null and bench.visible and bench.can_rotate():
 		bench.rotate(-1 if up else 1)  # mit einem Stempel in der Hand dreht das Rad ihn
-		return
-	if workshop.store_rect_global().has_point(pixel):
-		workshop.wheel_store(-1 if up else 1)  # das Lager rollt eine Spalte
 
 func _wheel_hub(screen_pos: Vector2, up: bool) -> void:
 	if table_screen == null or table_screen.hub == null:
@@ -8783,6 +8899,7 @@ func _process(delta: float) -> void:
 	_sync_jukebox()
 	_sync_bench_dice()  # die Würfel der Prägebank fliegen und klappen auf
 	_sync_bench_stamps()  # und die Stempel liegen in der Hand, auf dem Brett oder im Dock
+	_sync_station_bay()  # und die Station der Werkstatt samt ihren Riegeln
 	_sync_store_stamps()  # und die übrigen auf ihren Plätzen im Lager
 	_sync_part_hover()  # und der Steckplatz unter dem Zeiger erklärt sich
 	_sync_deck_glass_hint()  # und die Hinweis-Zeile des Rasters, was der Zeiger trifft
@@ -8855,10 +8972,14 @@ func _update_workshop_hover() -> void:
 		_sync_pack_hover(0)
 		workshop.sync_hover_at(Vector2(-1, -1))
 		_write_press_bench_hint(Vector2(-1, -1), Vector2.ZERO, 0)
+		if table_screen.press_bench != null and is_instance_valid(table_screen.press_bench):
+			table_screen.press_bench.peek_block(-1)
 		return
 	var mouse := get_viewport().get_mouse_position()
 	var pixel := _screen_pixel(mouse)
 	var bench := table_screen.press_bench
+	if bench != null and is_instance_valid(bench):
+		bench.peek_block(_pool_hover_block(pixel, mouse))
 	# Die Hand folgt dem Zeiger auch außerhalb der Bank, aber nicht aus dem Fenster hinaus.
 	if bench != null and is_instance_valid(bench) and get_viewport().get_visible_rect().has_point(mouse):
 		bench.hover_at(pixel)
@@ -8879,6 +9000,10 @@ func _write_press_bench_hint(pixel: Vector2, mouse: Vector2, hover_uid: int) -> 
 	if pack == null and not held.is_empty():
 		pack = run.pack_by_uid(int(held["uid"]))
 	if pack == null and pixel.x >= 0.0:
+		var reader := bench.reader_at(pixel)
+		if reader >= 0:
+			pack = run.pack_by_uid(int(bench.reader_state(reader)["uid"]))
+	if pack == null and pixel.x >= 0.0:
 		var on := bench.laid_at(pixel)
 		if int(on["index"]) >= 0:
 			pack = run.pack_by_uid(int(bench.laid()[int(on["index"])]["uid"]))
@@ -8897,6 +9022,8 @@ func _write_press_bench_hint(pixel: Vector2, mouse: Vector2, hover_uid: int) -> 
 			reason = bench.deny_reason()
 		if reason != "":
 			info["body"] = String(PressBenchView.ERROR_TEXTS.get(reason, reason))
+		elif hover_uid != 0 and bench.readers_full():
+			info["action"] = String(PressBenchView.ERROR_TEXTS["readers"])
 		elif not held.is_empty() and hover_uid == 0:
 			info["action"] = PressBenchView.STEP_PLACE
 		bench.show_text_info(info)
@@ -8926,6 +9053,17 @@ func _write_press_bench_hint(pixel: Vector2, mouse: Vector2, hover_uid: int) -> 
 		if bench.digits_rect().has_point(pixel):
 			bench.show_digits_info()
 			return
+	var workshop_now: WorkshopView = table_screen.workshop_window
+	if pixel.x >= 0.0 and workshop_now != null and workshop_now.station_view() != null:
+		var station_info := workshop_now.station_view().hint_info(pixel)
+		if station_info.get("compare_new") is DieDefinition:
+			bench.show_soul_compare(station_info["compare_old"], station_info["compare_new"],
+				String(station_info.get("note", "")))
+			return
+		if not station_info.is_empty():
+			bench.show_text_info(station_info)
+			return
+	bench.store_waiting = workshop_now.store_waiting() if workshop_now != null else 0
 	bench.show_idle_info()
 
 ## Der überfahrene Vorrats-Würfel (null = keiner).
@@ -8936,7 +9074,18 @@ func _workshop_hover_die(pixel: Vector2) -> DieDefinition:
 			return pool_tray_view.slot_defs[seat]
 	return null
 
-## Der Stempel unter dem Zeiger hebt sich ein Stück (geschrieben in _sync_store_stamps).
+## Der Block des Vorrats unter dem Zeiger (Würfel oder Nummernschild, -1 = keiner): die Matrix zeigt ihn.
+func _pool_hover_block(pixel: Vector2, mouse: Vector2) -> int:
+	var die := _workshop_hover_die(pixel)
+	if die != null:
+		var seat := run.owned_pool.find(die)
+		return run.block_of(seat) if seat >= 0 else -1
+	if _deck_glass or pixel.x < 0.0:
+		return -1
+	var row := _label_row_at(mouse)
+	return _block_of_row(row) if row >= 0 else -1
+
+## Der Riegel unter dem Zeiger fährt aus seinem Maul (geschrieben in _sync_store_stamps).
 func _sync_pack_hover(uid: int) -> void:
 	_hovered_pack_uid = uid
 	_store_hover_uid = uid
@@ -11728,9 +11877,6 @@ func _connect_run() -> void:
 		if bench != null and not bench.press_requested.is_connected(_on_bench_press_requested):
 			bench.press_requested.connect(_on_bench_press_requested)
 			bench.docked.connect(func(_uid: int) -> void: _sfx(&"card_drop"))
-		# Das Lager rastet: ein leises Klicken.
-		if not table_screen.workshop_window.store_scrolled.is_connected(_on_store_scrolled):
-			table_screen.workshop_window.store_scrolled.connect(_on_store_scrolled)
 		_drop_data_cells()  # die Ware des alten Laufs liegt nicht mehr auf der Bank
 		table_screen.workshop_window.run = run
 		if bench != null:

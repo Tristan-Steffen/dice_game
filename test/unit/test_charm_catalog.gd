@@ -1012,7 +1012,8 @@ func test_jewelry_box_grants_sealed_material_packs_and_leaves_the_dice_alone():
 		many.append(DieDefinition.standard())
 	var grants := run.apply_jewelry_box(many)
 	assert_gt(grants.size(), 0, "bei 300 Würfeln findet das Schmuckkästchen praktisch sicher")
-	assert_eq(run.owned_packs.size(), grants.size(), "je Fund ein versiegeltes Mini-Paket")
+	assert_eq(run.owned_packs.size() + run.store_waiting_count(), grants.size(),
+		"je Fund ein versiegeltes Mini-Paket (am vollen Lager wartet es)")
 	for pack in run.owned_packs:
 		assert_eq(pack.type, Pack.TYPE_MATERIAL)
 		assert_not_null(pack.fixed_engraving, "Fixinhalt: genau das gefundene Material")

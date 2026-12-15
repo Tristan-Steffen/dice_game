@@ -397,19 +397,19 @@ func unit_sinks(index: int) -> bool:
 
 func _build_card(pack: Pack, tint: Color, title: String) -> void:
 	_single_layout()
-	# Der Stempel liegt 1:1: das Bett wächst längs auf Kosten von Anzeige und Wandler.
+	# Der Riegel liegt quer: das Bett wächst längs auf Kosten von Anzeige und Wandler.
 	_display_z = CARD_DISPLAY_Z
 	_store_z = CARD_STORE_Z
 	_convert_z = CARD_CONVERT_Z
 	_tray(tint, title, "", "STEMPELLESER", "LESER", CARD_DECK, CARD_FLANK, INK_LIGHT)
 	_left = 1
-	var cell := StampBody.new()
-	cell.name = "Stempel"
-	cell.setup(pack)
-	cell.set_state(StampBody.STATE_LOOSE)
-	var raw := cell.footprint_local().size
-	if raw.x > raw.y:
-		cell.set_turns(1)  # die Langseite längs des Tabletts
+	var cell := Node3D.new()
+	cell.name = "Karte"
+	var stick := StampStick.new()
+	stick.name = "Stempel"
+	cell.add_child(stick)
+	stick.setup(pack, true)
+	stick.lay_in_bed()
 	var bounds := item_bounds(cell)
 	_seat_item(cell, bounds, 0.03, tint)
 	var mid_z := (_store_z.x + _store_z.y) * 0.5

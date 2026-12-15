@@ -172,6 +172,7 @@ func test_overload_adds_a_charge_and_an_energy_per_card() -> void:
 	assert_eq(run.discharge_cost([_blind(card)]), GameRun.PRESS_DISCHARGE_ENERGY + Circuit.OVERLOAD_ENERGY)
 	assert_eq(run.discharge_shots(card), GameRun.blind_count(1 + Circuit.OVERLOAD_CHARGES))
 	run.energy = 5
+	run.station = Station.DISCHARGER
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 3
 	var result := run.press_cards([_blind(card)], 0, rng)
@@ -311,7 +312,7 @@ func test_boss_pass_asks_for_solder_and_solder_keeps_one() -> void:
 	var akt := run.akt_circuits.duplicate()
 	run.grant_stress_reward()
 	assert_true(run.solder_pending)
-	assert_eq(run.solder_candidates(), [0, 1, 2, 3, 4] as Array[int])
+	assert_eq(run.solder_candidates(), [0, 1, 2, 4] as Array[int], "Reihe 4 trägt eine Station")
 	assert_false(run.solder(7), "keine solche Reihe")
 	assert_true(run.solder(2))
 	assert_eq(run.permanent_circuits[0], akt[2])
@@ -328,7 +329,7 @@ func test_boss_pass_asks_for_solder_and_solder_keeps_one() -> void:
 func test_akt_circuits_expire_at_the_akt_change() -> void:
 	run = _path_run()
 	_play_akt(run)
-	assert_eq(run.akt_circuits.count(""), 0)
+	assert_eq(run.akt_circuits.count(""), 1, "nur die Stations-Reihe ist leer")
 	run.grant_stress_reward()
 	run.advance_round()  # ohne Löten
 	assert_eq(run.akt_circuits, ["", "", "", "", ""] as Array[String])

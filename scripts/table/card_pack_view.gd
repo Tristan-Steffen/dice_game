@@ -390,7 +390,7 @@ func arc_to(glass_target: Vector3, time: float, peak: float) -> void:
 	var chord := (_arc_from.y + glass_target.y) * 0.5
 	var high := maxf(_arc_from.y, glass_target.y) + maxf(peak, 0.0)
 	_arc_hump = minf(maxf(high - chord, 0.0),
-		StampBody.arc_hump_cap(_arc_from.y, glass_target.y, maxf(peak, 0.0)))
+		StampStick.arc_hump_cap(_arc_from.y, glass_target.y, maxf(peak, 0.0)))
 	if time <= 0.0 or not is_inside_tree():
 		global_position = glass_target
 		return
@@ -667,7 +667,7 @@ static func stair_shelf(pack_sort: String) -> String:
 
 ## Die Zellen des Drucks für einen Stempel (Ausgangslage; ohne Stempel eine Zelle).
 static func print_cells_of(card: Pack) -> Array[Vector2i]:
-	return StampBody.offsets_of(card)
+	return StampStick.cells_of(card)
 
 ## Mitten der Druck-Zellen im Fenster als Anteil der Fensterseite (Bild-Achsen, Mitte 0,0) -
 ## mittig, Teilung 1/4: ein 4 × 4 füllt es, jede kleinere Form liegt in der Mitte.

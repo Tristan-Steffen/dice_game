@@ -555,18 +555,18 @@ func test_the_arrival_flash_stands_on_the_spot_and_ignores_a_missing_one():
 
 func test_the_store_window_keeps_its_hole():
 	var hole := Rect2(120, 640, 900, 288)
-	screen.set_pit(TableScreen.PIT_STORE, hole, 0.0)
-	assert_eq(screen.pit_rect(TableScreen.PIT_STORE), hole)
-	screen.set_pit(TableScreen.PIT_STORE, Rect2(), 0.0)
-	assert_false(screen.pit_open(TableScreen.PIT_STORE), "ein Null-Rechteck heißt: kein Loch")
+	screen.set_pit(0, hole, 0.0)
+	assert_eq(screen.pit_rect(0), hole)
+	screen.set_pit(0, Rect2(), 0.0)
+	assert_false(screen.pit_open(0), "ein Null-Rechteck heißt: kein Loch")
 
 func test_a_negative_pit_radius_is_refused():
-	screen.set_pit(TableScreen.PIT_STORE, Rect2(10, 10, 20, 20), -4.0)
-	assert_almost_eq(screen.pit_radius(TableScreen.PIT_STORE), 0.0, 0.0001)
+	screen.set_pit(0, Rect2(10, 10, 20, 20), -4.0)
+	assert_almost_eq(screen.pit_radius(0), 0.0, 0.0001)
 
 func test_die_schacht_loecher_kommen_und_gehen_die_grube_bleibt():
 	var store := Rect2(120, 640, 900, 150)
-	screen.set_pit(TableScreen.PIT_STORE, store)
+	screen.set_pit(0, store)
 	screen.set_pit(TableScreen.PIT_SHOP_PACK0, Rect2(200, 300, 400, 80))
 	# Jeder Wett-Plot hat seinen EIGENEN Platz - drei Gruben stehen unabhängig offen.
 	for i in SideBetPanel.OFFER_COUNT:
@@ -576,15 +576,15 @@ func test_die_schacht_loecher_kommen_und_gehen_die_grube_bleibt():
 	for i in SideBetPanel.OFFER_COUNT:
 		assert_true(screen.pit_open(TableScreen.side_bet_pit(i)),
 			"und die Grube von Plot %d auch" % i)
-	assert_true(screen.pit_open(TableScreen.PIT_STORE))
+	assert_true(screen.pit_open(0))
 	assert_false(screen.pit_open(TableScreen.PIT_PAYOUT), "was nie auffuhr")
 	# Der EINE Aufräum-Pfad: jeder Schacht zu, die Möbel-Gruben unberührt.
 	screen.clear_lift_pits()
-	for slot in range(TableScreen.PIT_STORE + 1, TableScreen.MAX_PITS):
+	for slot in range(0 + 1, TableScreen.MAX_PITS):
 		if TableScreen.PERMANENT_PITS.has(slot):
 			continue
 		assert_false(screen.pit_open(slot), "Platz %d ist zu" % slot)
-	assert_eq(screen.pit_rect(TableScreen.PIT_STORE), store,
+	assert_eq(screen.pit_rect(0), store,
 		"das Lager-Fenster ist Möbel, kein Auftritt")
 	assert_false(TableScreen.PERMANENT_PITS.has(20), "kein Graben mehr")
 	assert_false(TableScreen.PERMANENT_PITS.has(TableScreen.PIT_CHAMBER), "keine Kammer mehr")

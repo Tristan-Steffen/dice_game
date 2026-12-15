@@ -1,0 +1,73 @@
+extends GutTest
+## Der RIEGEL: ein Maß für jeden Stempel, Lampen je Ladung, Mini-Form und EIN Wert, Lagen für
+## Leser und Lager, Clip-Ebene, Bogen und Ausbrennen.
+
+func _stick(pack: Pack) -> StampStick:
+	var stick := StampStick.new()
+	add_child_autofree(stick)
+	stick.setup(pack)
+	return stick
+
+func _number(value: int, charges: int, shape := BossStamp.LINIE3) -> Pack:
+	var pack := Pack.number_pack()
+	var cells: Array = []
+	for i in (BossStamp.SHAPES[shape] as Array).size():
+		cells.append(StampNet.value_cell(value))
+	pack.stamp = BossStamp.make(shape, cells)
+	pack.charges = charges
+	pack.charges_max = 3
+	return pack
+
+func test_one_size_for_every_stamp() -> void:
+	var small := _stick(_number(2, 1, BossStamp.PUNKT))
+	var big := _stick(_number(2, 1, BossStamp.QUADRAT))
+	for stick in [small, big]:
+		var box := (stick.get_node("Platine") as MeshInstance3D).get_aabb()
+		assert_almost_eq(box.size.x, StampStick.LENGTH, 0.001)
+		assert_almost_eq(box.size.z, StampStick.WIDTH, 0.001)
+
+func test_lamps_count_the_charges() -> void:
+	var pack := _number(2, 2)
+	var stick := _stick(pack)
+	assert_eq(stick.lamp_count(), 3)
+	assert_eq(stick.lit_lamps(), 2)
+	pack.charges = 1
+	stick.set_pack(pack)
+	assert_eq(stick.lit_lamps(), 1, "eine verbrauchte Ladung löscht ihre Lampe")
+
+func test_display_names_the_one_value_and_the_shape() -> void:
+	var stick := _stick(_number(4, 1))
+	assert_eq(stick.word(), "+4")
+	assert_eq(stick.raster_cells().size(), 3)
+	assert_eq(StampStick.cells_of(_number(4, 1), 1).size(), 3, "gedreht bleibt die Form")
+
+func test_plugged_pose_points_the_free_end_at_the_viewer() -> void:
+	var stick := _stick(_number(2, 1))
+	var b := StampStick.basis_plugged()
+	var end := Vector3(0.0, 0.5, 3.0)
+	stick.global_transform = Transform3D(b, StampStick.origin_for_end(end, b))
+	assert_almost_eq(stick.end_point().x, end.x, 0.001)
+	assert_almost_eq(stick.global_position.x - stick.end_point().x, StampStick.LENGTH, 0.001,
+		"das Steckende liegt eine Länge dahinter")
+	assert_gt(stick.global_position.x, stick.end_point().x, "das freie Ende zeigt zum Betrachter")
+
+func test_clip_plane_is_written_into_every_skin() -> void:
+	var stick := _stick(_number(2, 1))
+	stick.set_state(StampStick.STATE_STORED)
+	stick.set_clip(Plane(Vector3.DOWN, -0.15))
+	assert_true(stick.clipped())
+	stick.set_state(StampStick.STATE_LOOSE)
+	assert_false(stick.clipped(), "lose wird nichts abgeschnitten")
+
+func test_arc_lands_on_target_and_burn_out_frees_it() -> void:
+	var stick := StampStick.new()
+	add_child(stick)
+	stick.setup(_number(2, 1))
+	var done := [false]
+	stick.arc_to(Vector3(2, 1, 3), StampStick.basis_plugged(), 0.0, 1.0, func() -> void: done[0] = true)
+	assert_true(done[0])
+	assert_almost_eq(stick.global_position.distance_to(Vector3(2, 1, 3)), 0.0, 0.001)
+	stick.burn_out()
+	assert_true(stick.burning())
+	await wait_seconds(StampStick.BURN_TIME + 0.2)
+	assert_false(is_instance_valid(stick), "ausgebrannt ist er fort")

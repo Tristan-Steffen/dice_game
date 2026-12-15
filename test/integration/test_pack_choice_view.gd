@@ -37,7 +37,7 @@ func _page_view() -> PackChoiceView:
 
 # --- Die BUCHTEN ------------------------------------------------------------------
 
-## Drei Tabletts 4 × 4 in voller Würfelkante passen auf die Seite, in EINER Reihe.
+## Drei Buchten (Druck 4 × 4 in voller Würfelkante, Bett darunter) passen auf die Seite, in EINER Reihe.
 func test_three_full_trays_fit_the_page() -> void:
 	var view := _page_view()
 	view.open(_card_choice_of(3), CELL, 1, 5)
@@ -49,6 +49,10 @@ func test_three_full_trays_fit_the_page() -> void:
 		assert_almost_eq(grid.size.y, CELL.x * PackChoiceView.GRID, 0.01)
 		assert_true(area.grow(0.01).encloses(view.bay_rect(i)), "Bucht %d in der Fläche" % i)
 		assert_true(view.bay_rect(i).encloses(grid), "Raster in seiner Bucht")
+		var bed := view.bed_rect(i)
+		assert_true(view.bay_rect(i).encloses(bed), "Bett in seiner Bucht")
+		assert_false(bed.intersects(grid), "Bett unter dem Druck")
+		assert_almost_eq(bed.size, PackChoiceView.bed_px(CELL.x), Vector2.ONE * 0.01, "Bett im Riegel-Maß")
 		assert_true(view.bay_rect(i).encloses(view.part_rect("label%d" % i)), "Schild in seiner Bucht")
 		if i > 0:
 			assert_false(view.bay_rect(i).intersects(view.bay_rect(i - 1)), "keine Überlappung")
@@ -63,7 +67,7 @@ func test_tight_pages_shrink_margins_not_cells() -> void:
 	var none := PackChoiceView.tray_layout(Rect2(0, 0, 800.0, 500.0), 3, 72.0, 10.0)
 	assert_false(bool(none["fits"]), "zu schmal: gemeldet, nicht geschrumpft")
 
-## Jede Form liegt mittig im Raster, so wie das Tablett sie andockt.
+## Jede Form liegt mittig im Raster.
 func test_every_shape_sits_centered_in_the_grid() -> void:
 	for shape: String in BossStamp.SHAPES:
 		var offs: Array[Vector2i] = []
@@ -71,10 +75,13 @@ func test_every_shape_sits_centered_in_the_grid() -> void:
 			offs.append(Vector2i(at))
 		var cells := PackChoiceView.centered_cells(offs, PackChoiceView.GRID, PackChoiceView.GRID)
 		assert_eq(cells.size(), offs.size(), shape)
-		var grid := PinGridBody.new()
-		grid.setup(PackChoiceView.GRID, PackChoiceView.GRID, 1.0)
-		assert_eq(grid.centered_cells(offs), cells, "%s: dieselbe Regel wie das Tablett" % shape)
-		grid.free()
+		var low := Vector2i(PackChoiceView.GRID, PackChoiceView.GRID)
+		var high := Vector2i(-1, -1)
+		for c in cells:
+			low = Vector2i(mini(low.x, c.x), mini(low.y, c.y))
+			high = Vector2i(maxi(high.x, c.x), maxi(high.y, c.y))
+		var span := high - low + Vector2i.ONE
+		assert_eq(low, Vector2i((PackChoiceView.GRID - span.x) / 2, (PackChoiceView.GRID - span.y) / 2), shape)
 
 ## Das Schild unter der Bucht nennt Form, Rahmen, Zellen und Ladungen.
 func test_the_label_names_shape_and_charges() -> void:
@@ -87,12 +94,12 @@ func test_the_label_names_shape_and_charges() -> void:
 	assert_string_contains(text, "%d × %d" % [pack.stamp.bounds().x, pack.stamp.bounds().y])
 	assert_string_contains(text, Pack.charge_text(pack))
 
-## Die Teile in Display-Pixeln: je Bucht Tablett, Raster, Schild.
+## Die Teile in Display-Pixeln: je Bucht Rahmen, Raster, Bett, Schild.
 func test_parts_report_display_pixels() -> void:
 	var cards := _page_view()
 	cards.open(_card_choice_of(3), CELL, 1, 5)
 	var parts := cards.parts_px()
-	for name in ["frame", "plate_name", "plate_count", "info", "key0", "bay2", "grid2", "label2"]:
+	for name in ["frame", "plate_name", "plate_count", "info", "key0", "bay2", "grid2", "bed2", "label2"]:
 		assert_true(parts.has(name), name)
 	assert_eq((parts["frame"] as Rect2).position, cards.position)
 	assert_eq(int(parts["grid_cells"]), PackChoiceView.GRID)

@@ -11,10 +11,10 @@ func test_das_glas_fuehrt_die_loecherliste() -> void:
 	assert_false(glass.contains("uniform float pit_radius"),
 		"und das Glas keinen einzelnen Radius")
 
-func test_das_lager_fenster_bleibt_auf_platz_null() -> void:
-	# Es ist Möbel, kein Auftritt: sein Platz wird nie geräumt.
-	assert_eq(TableScreen.PIT_STORE, 0)
-	assert_gt(TableScreen.PIT_SHOP_PACK0, TableScreen.PIT_STORE)
+func test_platz_null_ist_frei() -> void:
+	# Das Lager ist seit der Speicherbank kein Loch mehr; Platz 0 nutzt niemand.
+	assert_false(TableScreen.PERMANENT_PITS.has(0))
+	assert_gt(TableScreen.PIT_SHOP_PACK0, 0)
 	var slots := [
 		TableScreen.PIT_SIDE_BET0, TableScreen.PIT_SIDE_BET1,
 		TableScreen.PIT_SIDE_BET2, TableScreen.PIT_PAYOUT]
@@ -58,7 +58,6 @@ func test_das_lager_fenster_bleibt_auf_platz_null() -> void:
 		"dahinter frei (die Trays 2-4 des Magazins), dann das Dauer-Loch der Wurfgrube")
 	assert_eq(TableScreen.PIT_SOCKET + 8, TableScreen.MAX_PITS,
 		"dahinter frei (die Würfel-Sitze der Auslage sind mit den Würfel-Paketen gestorben)")
-	assert_true(TableScreen.PERMANENT_PITS.has(TableScreen.PIT_STORE), "das Lager ist Möbel")
 	for free_pit: int in [20, 45, 46, 47]:
 		assert_false(TableScreen.PERMANENT_PITS.has(free_pit), "%d ist frei" % free_pit)
 	assert_false(TableScreen.PERMANENT_PITS.has(TableScreen.PIT_BAG), "ein Einzug ist kein Möbel")

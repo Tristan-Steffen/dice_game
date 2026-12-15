@@ -73,9 +73,6 @@ static func operator_price(op_id: String) -> int:
 static func is_operator_id(op_id: String) -> bool:
 	return OPERATORS.has(op_id)
 
-## Augen-Spannen je Paketgröße (BossStamp.CARD_RECIPES liest sie).
-const NUMBER_VALUES := [[1, 2], [1, 3], [2, 5]]
-
 ## --- Zellen --------------------------------------------------------------------
 
 static func value_cell(amount: int) -> Dictionary:

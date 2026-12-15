@@ -257,6 +257,7 @@ func test_a_pack_leaves_the_stock_only_through_the_press():
 	run.purchase_pack(Pack.number_pack(), 0)
 	assert_eq(run.owned_packs.size(), 1)
 	run.energy = 1
+	run.station = Station.DISCHARGER
 	run.press_cards([{"uid": run.owned_packs[0].pack_uid, "mode": GameRun.PRESS_BLIND}], 0,
 		_seeded(4))
 	assert_eq(run.owned_packs.size(), 0, "die Prägung verbraucht sie")
@@ -372,15 +373,16 @@ func test_the_next_spot_is_the_end_of_its_type():
 	assert_eq(run.next_pack_spot(Pack.operator_pack(StampNet.OP_DOUBLER)), Vector2i(3, 0),
 		"ein Operator ist Sonderbestand")
 
-## UNBEGRENZT: nichts zerfällt mehr, keine Kasse blockiert am Magazin.
-func test_the_magazine_is_unbounded():
+## Freie Quellen zerfallen nie; nur der KAUF hält am vollen Lager (STORE_CAPACITY).
+func test_free_grants_never_fizzle_but_a_full_store_stops_the_purchase():
 	for i in 120:
 		assert_not_null(run.grant_pack(Pack.number_pack()), "Platz %d" % i)
 	run.money = 500
 	var before := run.money
-	run.purchase_pack(Pack.number_pack(), 5)
-	assert_eq(run.money, before - 5, "der Kauf geht durch")
-	assert_eq(run.owned_packs.size(), 121)
+	assert_eq(run.purchase_pack(Pack.number_pack(), 5), -1)
+	assert_eq(run.money, before, "am vollen Lager wird nichts gebucht")
+	assert_eq(run.owned_packs.size(), GameRun.STORE_CAPACITY, "das Lager ist voll")
+	assert_eq(run.store_waiting_count(), 120 - GameRun.STORE_CAPACITY, "der Rest wartet")
 
 func test_a_multi_grant_lands_everything():
 	var landed := run.grant_packs([Pack.number_pack(), Pack.material_pack(),

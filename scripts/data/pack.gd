@@ -117,43 +117,6 @@ func essence_rarity() -> int:
 	var essence := Essence.by_id(essence_id)
 	return int(essence.rarity) if essence != null else -1
 
-## Die DEAL-KARTE: Stempel und Ladungen; die Sorte folgt den Zellen (Sonder > Rune >
-## Material > Zahl), die Stufe des Deals gibt die Größe (Standard/Groß/Kolossal).
-static func deal_card(card_stamp: BossStamp, amount: int, pack_tier := TIER_NORMAL) -> Pack:
-	var kind := deal_sort_of(card_stamp)
-	var pack := _make(TYPE_NUMBER if kind == SHELF_SPECIAL else pack_type_for_category(kind), 1, 0,
-		"Lohn eines Deals.")
-	pack.special = kind == SHELF_SPECIAL
-	pack.display_name = SHELF_NAME_DEAL_SPECIAL if pack.special else String(TYPE_NAMES[pack.type])
-	pack.tier = loose_tier(pack_tier)
-	var adjective := tier_adjective(pack.tier)
-	if adjective != "":
-		pack.display_name = "%s %s" % [adjective, pack.display_name]
-	_set_stamp(pack, card_stamp, amount)
-	return pack
-
-## Name einer Deal-Karte des Sonderbestands.
-const SHELF_NAME_DEAL_SPECIAL := "Sonder-Stempel"
-
-## Die Magazin-Sorte eines Stempels nach seinen Zellen.
-static func deal_sort_of(card_stamp: BossStamp) -> String:
-	var has_rune := false
-	var has_material := false
-	if card_stamp != null:
-		for entry in card_stamp.cells:
-			match StampNet.kind_of(entry["cell"]):
-				StampNet.KIND_DOPE, StampNet.KIND_FACTOR, StampNet.KIND_POINTER, StampNet.KIND_OPERATOR:
-					return SHELF_SPECIAL
-				StampNet.KIND_RUNE:
-					has_rune = true
-				StampNet.KIND_MATERIAL:
-					has_material = true
-	if has_rune:
-		return Engraving.CATEGORY_DICE
-	if has_material:
-		return Engraving.CATEGORY_MATERIAL
-	return Engraving.CATEGORY_NUMBER
-
 ## Ladungen 1..3 je Zellzahl (Gewichte): Budget Zellen × Ladungen, ein Punkt trägt eher drei;
 ## ab 6 Zellen meist eine, selten zwei (vorläufig).
 const CHARGE_WEIGHTS := {
@@ -201,7 +164,7 @@ func blind_allowed() -> bool:
 func needs_placement() -> bool:
 	return not is_catalyst()
 
-## „Linie · 3 Zellen · +3 Augen · 2 Ladungen“ - Form, Wirkung, Ladungen.
+## „Linie · 3 Zellen · +2 Augen je Zelle · 2 Ladungen“ - Form, der EINE Wert, Ladungen.
 static func stamp_line(pack: Pack) -> String:
 	if pack == null:
 		return ""
@@ -211,8 +174,17 @@ static func stamp_line(pack: Pack) -> String:
 		var essence := Essence.by_id(pack.essence_id)
 		if essence != null:
 			parts.append(Essence.rarity_name(essence.rarity))
+	elif pack.stamp != null and pack.stamp.uniform() and pack.stamp.size() > 0:
+		var count := pack.stamp.size()
+		parts.append(pack.stamp.shape_name())
+		if count > 1:
+			parts.append("%d Zellen" % count)
+		var word := pack.stamp.value_word()
+		if count > 1 and StampNet.kind_of(pack.stamp.cell_at(0)) == StampNet.KIND_VALUE:
+			word += " je Zelle"
+		parts.append(word)
 	elif pack.stamp != null:
-		parts.append(String(BossStamp.SHAPE_NAMES.get(pack.stamp.shape_id, "")))
+		parts.append(pack.stamp.shape_name())
 		parts.append(pack.stamp.summary())
 		for entry in pack.stamp.cells:
 			var name := _stamp_cell_name(entry["cell"])
@@ -676,3 +648,46 @@ static func roll_engraving_type() -> String:
 		if pick < 0:
 			return pool[i]
 	return TYPE_NUMBER
+
+## --- Stationen der Werkstatt -------------------------------------------------------
+## Sorten, an denen eine Station formen darf (gleichförmige Regal-Stempel).
+const STATION_SORT_VALUE := "value"
+const STATION_SORT_MATERIAL := "material"
+const STATION_SORT_RUNE := "rune"
+
+## Die Sorte für Stationen: Zahl, Material oder Rune; "" für Sonderbestand, Seelen und Gemischtes.
+static func station_sort(pack: Pack) -> String:
+	if pack == null or pack.stamp == null or pack.stamp.size() == 0 or not pack.stamp.uniform():
+		return ""
+	if shelf_of(pack) == SHELF_SPECIAL:
+		return ""
+	match StampNet.kind_of(pack.stamp.cell_at(0)):
+		StampNet.KIND_VALUE:
+			return STATION_SORT_VALUE
+		StampNet.KIND_MATERIAL:
+			return STATION_SORT_MATERIAL
+		StampNet.KIND_RUNE:
+			return STATION_SORT_RUNE
+	return ""
+
+## Eine Kopie mit eigenem Stempel; die uid stempelt das Lager.
+static func copied(pack: Pack) -> Pack:
+	var out := pack.duplicate() as Pack
+	out.pack_uid = 0
+	if pack.stamp != null:
+		out.stamp = pack.stamp.copy()
+	return out
+
+## Paketgröße einer Klasse (klein = Normal, mittel = Groß, groß = Kolossal).
+static func tier_of_class(k: String) -> int:
+	return clampi(BossStamp.class_rank(k), TIER_NORMAL, TIER_KOLOSSAL)
+
+## Setzt Größe samt Namens-Beiwort (der Preis bleibt).
+static func retier(pack: Pack, pack_tier: int) -> void:
+	var old := tier_adjective(pack.tier)
+	var name := pack.display_name
+	if old != "" and name.begins_with(old + " "):
+		name = name.substr(old.length() + 1)
+	pack.tier = pack_tier
+	var fresh := tier_adjective(pack_tier)
+	pack.display_name = name if fresh == "" else "%s %s" % [fresh, name]

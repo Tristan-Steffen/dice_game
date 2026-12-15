@@ -314,34 +314,19 @@ static func spawn_ware(kind: String, item: Variant, host: Node) -> Node3D:
 			host.add_child(bank)
 			return bank
 	if item is Pack:
-		return dock_card(item as Pack, host, DRAWER_GRID)
+		return dock_card(item as Pack, host)
 	return null
 
-## Das Raster einer Schublade: 4 × 3 Würfelkanten, der Stempel liegt angedockt in 1:1.
-const DRAWER_GRID := Vector2i(4, 3)
-## Die Stift-Platte eines Sonder-Stempels in seiner Paket-Wanne (6,5 × 4,6 Welt).
-const SPECIAL_GRID := Vector2i(3, 2)
+## Eine lose Karte als Ware: das BETT mit dem liegenden Riegel (Knoten "Karte"); quer = freies
+## Ende Bild-rechts (die flache Sonder-Wanne des Regals).
+static func dock_card(pack: Pack, host: Node, across := false) -> Node3D:
+	return StampStick.bedded(pack, host, across)
 
-## Eine lose Karte als Ware: Stift-Raster mit dem angedockten Stempel darauf (Knoten "Karte").
-static func dock_card(pack: Pack, host: Node, grid_size: Vector2i) -> Node3D:
-	var root := Node3D.new()
-	root.name = "Karte"
-	host.add_child(root)
-	var grid := PinGridBody.new()
-	grid.name = "Stifte"
-	root.add_child(grid)
-	grid.setup(grid_size.x, grid_size.y, StampBody.default_cell())
-	var stamp := StampBody.new()
-	stamp.name = "Stempel"
-	stamp.setup(pack)
-	grid.dock(stamp, true)
-	return root
-
-## Der Stempel einer Karten-Ware (null = keine Karte).
-static func stamp_of(ware: Node) -> StampBody:
+## Der Riegel einer Karten-Ware (null = keine Karte).
+static func stamp_of(ware: Node) -> StampStick:
 	if ware == null or not is_instance_valid(ware):
 		return null
-	return ware.find_child("Stempel", true, false) as StampBody
+	return StampStick.stick_of(ware)
 
 ## Die Powerbank: ein silberner Einschub wie die Batterien des Racks, flach liegend.
 static func _powerbank_body() -> Node3D:
@@ -372,7 +357,7 @@ static func ware_reach(kind: String) -> float:
 			return CharmReaderView.local_bounds().size.x * 0.5
 		GameRun.KIND_POWERBANK:
 			return 0.8
-	return float(DRAWER_GRID.y) * StampBody.default_cell() * 0.5
+	return StampStick.bed_size(false).x * 0.5
 
 ## Ob eine Ware höher ist, als das Gehäuse sie verbergen kann (dann zeigt sie sich nur ganz draußen).
 static func ware_too_tall(_kind: String) -> bool:
