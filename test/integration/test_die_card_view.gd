@@ -92,3 +92,14 @@ func test_compare_overlays_both_dice() -> void:
 	assert_eq((card.get_node("Summe/Vorher") as Label).text, "jetzt 21")
 	card.show_die(fresh)
 	assert_false(card.comparing(), "show_die beendet den Vergleich")
+
+## Hoch und schmal (der Info-Schirm der Werkstatt): kein Wort der Wirkung bricht mittendrin.
+func test_a_tall_card_never_breaks_a_word() -> void:
+	card.size = Vector2(360, 360)
+	for essence: Essence in Essence.all():
+		card.show_die(_die(essence.id))
+		var label := card.get_node("Seele/Platte/Wirkung") as Label
+		var px := label.get_theme_font_size("font_size")
+		for word in label.text.split(" "):
+			assert_lte(label.get_theme_font("font").get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x,
+				label.size.x, "%s: %s" % [essence.id, word])

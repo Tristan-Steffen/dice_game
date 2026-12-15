@@ -1121,7 +1121,9 @@ var _bank_px: Dictionary = {}
 func _place_workshop_strip() -> Rect2:
 	var workshop: WorkshopView = table_screen.workshop_window
 	var u := _workshop_unit()
-	var hub_bottom := table_screen.hub.position.y + table_screen.hub.size.y
+	# Die sichtbare Unterkante des Hubs ist die Außenkante seines Deckelrahmens.
+	var hub_bottom := table_screen.hub.position.y + table_screen.hub.size.y \
+		+ _world_len_px(ChipFrameView.LID_OUT)
 	var frame := WorkshopView.drum_layout(_pool_row_px, _die_edge_px(), u, hub_bottom,
 		_world_len_px(PoolFeederFrame.TOP),
 		float(TableScreen.RESOLUTION.x) - WORKSHOP_RIGHT_MARGIN)
@@ -1147,7 +1149,7 @@ func _place_workshop_strip() -> Rect2:
 	table_screen.store_rect = frame["store"]
 	var bench_rect := workshop.bench_rect() if workshop != null else bounds
 	bench_rect = bench_rect.merge(_bank_px["bench"]).merge(frame["station"])
-	# Das Fenster des Lagers endet auf der Hub-Unterkante, Leiste und Schiene darunter.
+	# Das Lager endet auf der Hub-Unterkante.
 	var window_end := (frame["store_window"] as Rect2).end.y
 	if window_end > hub_bottom + 0.5:
 		push_warning("Lager-Fenster reicht unter den Hub: %.1f gegen %.1f px"

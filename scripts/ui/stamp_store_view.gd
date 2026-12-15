@@ -24,11 +24,11 @@ const SOUL_PACK_TINT := Color("#a66bff")
 ## Der kühle Leerton eines unbelegten Platzes.
 const EMPTY_TINT := Color(0.34, 0.38, 0.58)
 
-const ROWS := 4
+const ROWS := 5
 const COLS := 6
 ## Maße in Welt (1 Brettzelle = 1,92 Welt = cell Display-px).
 const COL_PITCH := 1.92 * DieBloom.LINE_PITCH
-const ROW_PITCH := 1.85
+const ROW_PITCH := 2.05
 const MARGIN_X := 0.8
 const MARGIN_BACK := 0.3
 const MARGIN_FRONT := 0.2

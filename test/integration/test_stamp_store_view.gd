@@ -1,5 +1,5 @@
 extends GutTest
-## Die SPEICHERBANK: 4 × 10 feste Plätze in Sorten- und Listenordnung, je Platz ein Schlitz samt
+## Die SPEICHERBANK: 5 × 6 feste Plätze in Sorten- und Listenordnung, je Platz ein Schlitz samt
 ## Fenster; das Fenster meldet Plätze, Treffer und Liefer-Anker in Display-Pixeln.
 
 const CELL := 72.0
@@ -32,7 +32,7 @@ func _view(packs: Array) -> StampStoreView:
 	view.set_packs(packs)
 	return view
 
-func test_order_is_by_sort_then_list_and_capped_at_forty() -> void:
+func test_order_is_by_sort_then_list_and_capped_at_the_capacity() -> void:
 	var packs := [_stamp(BossStamp.PAAR, Engraving.CATEGORY_MATERIAL), _stamp(BossStamp.KREUZ),
 		_stamp(BossStamp.PUNKT)]
 	var order := StampStoreView.order_of(packs)

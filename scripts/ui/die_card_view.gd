@@ -395,10 +395,13 @@ func _stat_compare(stat_name: String, rect: Rect2, value: String, before: String
 		Vector2(rect.size.x, rect.size.y * 0.22)), Color(0.67, 0.7, 0.84), false,
 		rect.size.y * 0.14)
 
-## Der größte Grad bis top_px, in dem der umbrochene Text in sein Label paßt.
+## Der größte Grad bis top_px, in dem der umbrochene Text in sein Label paßt, ohne ein Wort zu brechen.
 func _wrapped_size(label: Label, top_px: float) -> int:
 	var font: Font = label.get_theme_font("font")
 	var px := maxi(6, int(top_px))
+	for word in label.text.split(" "):
+		while px > 6 and font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > label.size.x * 0.96:
+			px -= 1
 	while px > 6 and ShopController.wrapped_height(font, label.text, label.size.x, px, 0) \
 			> label.size.y:
 		px -= 1

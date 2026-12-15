@@ -644,7 +644,7 @@ func purchase_card_pack(card_pack: CardPack, price: int,
 # Karten-Lohn reservieren je einen. Freie Quellen (Charms, Boss-Prämie, Erstattung) legen
 # trotzdem ein - Wegwerfen gibt es nicht.
 
-const STORE_CAPACITY := 24
+const STORE_CAPACITY := 30
 ## Freie Lieferungen am vollen Lager (älteste zuerst); sie zählen nicht als Reservierung und
 ## rücken nach, sobald ein Platz frei wird (_admit_waiting).
 var store_waiting: Array[Pack] = []

@@ -1,5 +1,5 @@
 extends GutTest
-## Der Körper der SPEICHERBANK: ein Pult mit 4 × 10 Schlitzen samt Fenster, seat() der EINE
+## Der Körper der SPEICHERBANK: ein Pult mit 5 × 6 Schlitzen samt Fenster, seat() der EINE
 ## Schreiber (nur der Wechsel baut), der überfahrene Platz fährt seinen Riegel heraus.
 
 const CELL := 72.0

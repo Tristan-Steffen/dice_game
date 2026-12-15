@@ -353,6 +353,8 @@ fordert der Schirm des Entladers kurz „Stempel einlegen“ (die Stempel sind g
 noch).
 
 ### HOCHKANT und Debug-Knöpfe (2026-12-15, Spieler-Wünsche)
+- Danach geändert: die Bucht ist so hoch wie die Matrix (y 2593,3–3146,0), der Info-Schirm 371,1 hoch,
+  alles endet auf der Hub-Kante; die Maße unten sind Geschichte.
 - Info-Schirm unter den Tasten (`PressBenchView.COLUMN_WORLD` 11,5, `INFO_COLUMN_UNITS` 50), darunter die
   Bucht (`WorkshopView.station_rect_for`). Gemessen (1280 × 720): Info 417,2 × 284,7 Display-px ab
   x 4175,5 | y 2166,4, Bucht 417,2 × 575,8 ab y 2462,5 (davor 898,5 × 296,3), unten bündig mit dem Lager.

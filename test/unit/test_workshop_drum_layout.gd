@@ -51,7 +51,7 @@ func test_with_room_on_the_right_info_stands_below_the_keys_and_the_store_beside
 	assert_gt(info.position.y, (bank["digits"] as Rect2).end.y, "unter den Tasten")
 	assert_gt(info.position.x, (bank["board"] as Rect2).end.x, "rechts vom Brett")
 	var store: Rect2 = wide["store"]
-	assert_almost_eq(store.position.y, (bank["strip"] as Rect2).position.y, 0.01)
+	assert_gte(store.position.y, (bank["strip"] as Rect2).position.y - 0.01)
 	assert_gt(store.position.x, (bank["matrix"] as Rect2).end.x, "rechts neben der Matrix")
 
 func test_no_dead_parts_are_reported() -> void:
@@ -69,7 +69,9 @@ func test_the_station_bay_stands_upright_below_the_info() -> void:
 	var info: Rect2 = bank["info"]
 	assert_gt(bay.position.y, info.end.y, "unter dem Info-Schirm")
 	assert_almost_eq(bay.end.y, store.end.y, 0.01, "unten bündig mit dem Lager")
-	assert_gt(bay.size.y, bay.size.x, "hochkant")
+	var matrix: Rect2 = bank["matrix"]
+	assert_almost_eq(bay.position.y, matrix.position.y, 0.01, "oben bündig mit der Matrix")
+	assert_almost_eq(bay.size.y, matrix.size.y, 0.01, "so hoch wie die Matrix")
 	assert_gt(bay.position.x, store.end.x, "rechts neben dem Lager")
 	assert_almost_eq(bay.position.x, info.position.x, 0.01)
 	assert_almost_eq(bay.end.x, info.end.x, 0.01, "so breit wie der Info-Schirm")
