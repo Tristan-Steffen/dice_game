@@ -95,6 +95,8 @@ const PIT_SCORE_HEIGHT_WORLD := 3.8  # = Höhe des Wertungs-Bildschirms (die Orb
 const CHIP_FRAME_RADIUS := 0.3  # Eckenradius der Fenster unter den Heatspreadern (Welt)
 const HUB_LID_IN := 0.3  # so weit greift der Deckel über Grube und Hub; dort beginnt der Schacht
 const HUB_WIDTH_WORLD := 28.5
+## So weit steht die Theke links vor der Kante der Kombinationen: Luft zum Hub.
+const SHOP_LEFT_WORLD := 0.8
 const HUB_BASE_HEIGHT_WORLD := 30.0  # ohne das Wachstum bis zur Grube (_hub_grow)
 const REROLL_ODDS_BUDGET_USEC := 5000
 
@@ -1019,7 +1021,7 @@ func _setup_table_screen() -> void:
 	# Die THEKE (Regal + Schwarzmarkt) als Bauteil: in der Spalte des Kombi-Clusters, unten
 	# bündig mit dem Hub und bis knapp unter die Kombinationen, in Welt-Maßen.
 	var hub_r := Rect2(table_screen.hub.position, table_screen.hub.size)
-	var secret_rect := Rect2(Vector2(table_screen.cluster_anchor_rect.position.x,
+	var secret_rect := Rect2(Vector2(table_screen.cluster_anchor_rect.position.x - SHOP_LEFT_WORLD * ppw,
 			hub_r.end.y - SecretShopView.UNITS.y * ppw),
 		SecretShopView.UNITS * ppw)
 	table_screen.place_secret_shop_window(secret_rect)
@@ -1086,7 +1088,11 @@ func _bake_deck_soon() -> void:
 			row = row.expand(Vector2(at.x - row.size.y * 0.5, row.position.y))
 			row = row.expand(Vector2(at.x + row.size.y * 0.5, row.end.y))
 		reserved.append(row.expand(Vector2(row.position.x, table_screen.score_rect.position.y)))
-	table_screen.bake_deck([["POOL", _pool_feeder_px(), PcbDeckView.KIND_POOL]], reserved)
+	var furniture: Array = [["POOL", _pool_feeder_px(), PcbDeckView.KIND_POOL]]
+	var bay := table_screen.workshop_window.station_rect_global()
+	if bay.size.x > 0.0:
+		furniture.append(["STATION", bay, PcbDeckView.KIND_MARKET])
+	table_screen.bake_deck(furniture, reserved)
 
 ## Loch samt Fassung des Ladestreifens in Display-Pixeln - unter ihr druckt das Deck nichts.
 func _pool_feeder_px() -> Rect2:

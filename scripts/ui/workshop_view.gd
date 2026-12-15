@@ -20,7 +20,7 @@ const BANNED_TEXT := "GESPERRT"
 ## Fuge zwischen Streifen und Lager, in u.
 const DRUM_SHELF_GAP := 4.0
 ## Mindestfuge zwischen Lager und Stations-Bucht, in u.
-const STATION_GAP := 2.0
+const STATION_GAP := PressBenchView.COLUMN_GAP_UNITS
 ## Rückfall-Zelle des Lagers ohne gemeldete Würfelkante, in u.
 const CELL_FALLBACK_UNITS := 14.4
 
@@ -211,7 +211,7 @@ static func drum_layout(pool: Rect2, die_edge: float, u: float, pit_floor := 0.0
 		var store_x := board.position.x - StampStoreView.MARGIN_X * StampStoreView.px_per_world(cell)
 		store = Rect2(Vector2(store_x, strip.position.y), size)
 		# Die Matrix reicht dann von knapp unter dem Vorrat bis zur Unterkante des Lagers.
-		var top := pool.end.y + u * PressBenchView.STRIP_GAP_UNITS
+		var top := pool.end.y + u * PressBenchView.MATRIX_GAP_UNITS
 		var matrix := Rect2(Vector2(pool.position.x, top), Vector2(pool.size.x, maxf(store.end.y - top, 1.0)))
 		bank["matrix"] = matrix
 		bank["area"] = (bank["area"] as Rect2).merge(matrix)

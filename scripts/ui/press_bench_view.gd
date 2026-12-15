@@ -25,22 +25,29 @@ signal socket_pressed(slot: int)
 
 const BLOCK := 6
 ## Maße in Einheiten u (im Spiel u = 5,042 Display-px bei 1280 × 720).
-const SIDE_GAP_UNITS := 4.0
+## Breiter als jede andere Fuge: der Sockel steht hoch und verdeckt sie aus der Schräge.
+const SIDE_GAP_UNITS := 9.5
 const FRAME_UNITS := 1.2
 const BAY_PAD_UNITS := 1.6
 ## Die Tasten stehen rechts am Brett (PRÄGEN breit, ENDZIFFER darunter).
 const KEYS_ROW_UNITS := 11.0
 const PRESS_KEY_SHARE := 1.6
 const PRESS_WIDTH_SHARE := 0.6
-const KEY_GAP_UNITS := 2.4
+const KEY_GAP_UNITS := 4.0
+## Vom Brett zu den Tasten: so beginnen sie bündig mit Info-Schirm und Station rechts des Lagers.
+const KEYS_SIDE_UNITS := 10.6
+## Fuge zwischen den Teilen der rechten Spalte (0,8 Welt).
+const COLUMN_GAP_UNITS := 5.3
 ## Das Brett: Schild (= halbe Zelle) über der Fassung der Seele.
 const SOCKET_CELLS := 1.0
 const PLATE_CELLS := 0.5
 const STRIP_GAP_UNITS := 4.0
+## Vom Vorrat zur Matrix: seine Fassung steht unten noch über die Reihe hinaus.
+const MATRIX_GAP_UNITS := 8.3
 const STRIP_UNITS := 42.0
 const PART_GAP_UNITS := 4.0
 ## Die rechte Spalte unter den Tasten: Breite (Welt) und Höhe des INFO-SCHIRMS darin.
-const COLUMN_WORLD := 11.5
+const COLUMN_WORLD := 10.2
 const INFO_COLUMN_UNITS := 50.0
 ## Maße der Leser in Welt (Plan docs/plan_stempel_riegel.md): eine Brettzelle ist die Würfelkante
 ## 1,92 Welt mal die Teilung der Spalte (Luft zwischen den Platten).
@@ -200,7 +207,7 @@ static func layout(pool: Rect2, u: float, width := 0.0, edge := 0.0, rise := 0.0
 	var side_gap := u * SIDE_GAP_UNITS
 	var part_gap := u * PART_GAP_UNITS
 	var bench_x := pool.end.x + side_gap
-	var keys_x := bench_x + frame + pad + board_w + key_gap * 2.0
+	var keys_x := bench_x + frame + pad + board_w + u * KEYS_SIDE_UNITS
 	var keys_w := READER_PITCH_WORLD * 2.4 * w
 	width = maxf(width, keys_x + keys_w + frame + pad - bench_x)
 	var bench := Rect2(bench_x, pool.position.y - rise, width, bench_h)
@@ -242,7 +249,7 @@ static func layout(pool: Rect2, u: float, width := 0.0, edge := 0.0, rise := 0.0
 	# nur die Matrix, darunter ist Platz für die Station.
 	var column_w := minf(COLUMN_WORLD * w, right_edge - keys_x)
 	if right_edge > 0.0 and column_w >= COLUMN_WORLD * w * 0.6:
-		info = Rect2(Vector2(keys_x, digits.end.y + key_gap), Vector2(column_w, u * INFO_COLUMN_UNITS))
+		info = Rect2(Vector2(keys_x, digits.end.y + u * COLUMN_GAP_UNITS), Vector2(column_w, u * INFO_COLUMN_UNITS))
 		strip = Rect2(strip.position, Vector2(matrix.size.x, strip.size.y))
 	return {"bench": bench, "board": board, "bays": bays, "nets": nets, "beds": bays,
 		"sockets": sockets, "plates": plates, "names": plates, "cell": cell, "u": u,
