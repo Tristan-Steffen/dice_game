@@ -4,11 +4,16 @@ extends Control
 ## neutral, in der Mitte das Material auf seiner echten Würfelseite, rechts je Rune ein
 ## Streifen mit ihrem Zeichen im Grund. Jeder Wert steht in der Farbe, in der er in der
 ## Grube aufploppt. `show_face` ist der EINE Schreiber, nur der Wechsel baut.
+## Ist die Karte höher als breit, liegen die Fächer als ZEILEN untereinander.
 
 ## Die Hintergründe des Material-Fachs (gebacken von tools/godot_face_material_probe.gd).
 const FACE_DIR := "res://assets/textures/ui/face_cards/"
 const SLOT_GAP_UNITS := 1.4
 const NUMBER_SHARE := 0.24
+## ZEILEN: der Anteil der Zahl an der Höhe, den Rest teilen sich Material und Rune.
+const NUMBER_ROW_SHARE := 0.2
+const NOTE_COLOR := Color(0.89, 0.9, 0.96)
+const CAPTION_COLOR := Color(0.67, 0.7, 0.84)
 const RADIUS_SHARE := 0.07
 const NUMBER_BG := Color(0.13, 0.145, 0.27)
 const NUMBER_RIM := Color(0.35, 0.38, 0.59)
@@ -149,6 +154,9 @@ func _rebuild_from_key(key: String) -> void:
 	var level := int(parts[2])
 	var runes := Array(parts[3].split(",", false))
 	var essence := parts[4]
+	if tall():
+		_build_rows(value, parts[5] if parts.size() > 5 else "", material_id, level, runes, essence)
+		return
 	var u := size.y / 30.0
 	var gap := u * SLOT_GAP_UNITS
 	var number_w := size.x * NUMBER_SHARE
@@ -160,6 +168,195 @@ func _rebuild_from_key(key: String) -> void:
 		level, value)
 	_build_runes(Rect2(Vector2(number_w + gap * 2.0 + rest, 0.0), Vector2(rest, high)),
 		runes, essence)
+
+## Höher als breit: die Fächer liegen untereinander.
+func tall() -> bool:
+	return size.y > size.x
+
+## Die Fuge zwischen zwei Zeilen.
+func row_gap() -> float:
+	return size.x / 30.0
+
+# --- Die Zeilen ---------------------------------------------------------------
+
+func _build_rows(value: int, own_text: String, material_id: String, level: int, runes: Array,
+		essence: String) -> void:
+	var gap := row_gap()
+	var number_h := size.y * NUMBER_ROW_SHARE
+	var rest := (size.y - number_h - gap * 2.0) * 0.5
+	_build_number_row(Rect2(Vector2.ZERO, Vector2(size.x, number_h)), value, own_text)
+	_build_material_row(Rect2(Vector2(0.0, number_h + gap), Vector2(size.x, rest)), material_id,
+		level, value)
+	var rune_rect := Rect2(Vector2(0.0, number_h + rest + gap * 2.0), Vector2(size.x, rest))
+	if runes.size() == 1:
+		_build_rune_row(rune_rect, String(runes[0]), essence)
+	else:
+		_build_runes(rune_rect, runes, essence)
+
+## Die Zahl und rechts daneben ihr Wort, als Paar mittig.
+func _build_number_row(rect: Rect2, value: int, own_text: String) -> void:
+	var slot := _panel("Zahl", rect, NUMBER_BG, NUMBER_RIM, 3.0)
+	var text := own_text if own_text != "" else str(value)
+	_value_line(slot, text, "Augen", Rect2(Vector2(rect.size.x * 0.05, rect.size.y * 0.06),
+		Vector2(rect.size.x * 0.9, rect.size.y * 0.88)), Color.WHITE, CAPTION_COLOR, true)
+
+## Wert groß, Einheit klein daneben auf derselben Grundlinie; beide schrumpfen gemeinsam.
+func _value_line(parent: Control, value: String, unit: String, rect: Rect2, color: Color,
+		unit_color: Color, centered := false) -> void:
+	var font: Font = DieFaceDisplay.NUMBER_FONT
+	var plain: Font = ThemeDB.fallback_font
+	var px := fit_size(font, value, rect.size, rect.size.y * 0.86)
+	var unit_share := 0.42
+	var value_w := 0.0
+	var unit_w := 0.0
+	while true:
+		value_w = font.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x + px * 0.16
+		unit_w = plain.get_string_size(unit, HORIZONTAL_ALIGNMENT_LEFT, -1, int(px * unit_share)).x \
+			+ px * 0.22 if unit != "" else 0.0
+		if px <= 10 or value_w + unit_w <= rect.size.x:
+			break
+		px -= 1
+	var left := rect.position.x + ((rect.size.x - value_w - unit_w) * 0.5 if centered else 0.0)
+	var number := _text(parent, "Wert", value, Rect2(Vector2(left, rect.position.y),
+		Vector2(value_w, rect.size.y)), color, true, px)
+	number.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	number.clip_text = false
+	number.add_theme_font_size_override("font_size", px)
+	if unit == "":
+		return
+	var small := int(px * unit_share)
+	var base := rect.position.y + (rect.size.y - font.get_height(px)) * 0.5 + font.get_ascent(px)
+	var high := plain.get_height(small)
+	var word := _text(parent, "Einheit", unit, Rect2(Vector2(left + value_w + px * 0.1,
+		base - plain.get_ascent(small)), Vector2(unit_w, high)), unit_color, false, small)
+	word.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	word.clip_text = false
+	word.add_theme_font_size_override("font_size", small)
+
+## Eine Zeile mit Bild: links das Quadrat (zurückgegeben), rechts Name, Wert samt Einheit und die
+## umbrochene Bedingung. Ohne Bedingung bekommt der Wert ihren Platz.
+func _picture_row(slot: Control, title: String, title_color: Color, value: String, unit: String,
+		color: Color, note: String, title_room := 1.0) -> Rect2:
+	var pad := slot.size.y * 0.07
+	var side := minf(slot.size.y - pad * 2.0, slot.size.x * 0.4)
+	var picture := Rect2(Vector2(pad, (slot.size.y - side) * 0.5), Vector2.ONE * side)
+	var left := picture.end.x + pad * 1.2
+	var wide := slot.size.x - left - pad
+	var high := slot.size.y - pad * 2.0
+	_text(slot, "Name", title, Rect2(Vector2(left, pad), Vector2(wide * title_room, high * 0.2)),
+		title_color, false, high * 0.16).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	var value_h := high * (0.76 if note == "" else 0.42)
+	_value_line(slot, value, unit, Rect2(Vector2(left, pad + high * 0.22), Vector2(wide, value_h)),
+		color, color)
+	if note != "":
+		var line := _wrapped(slot, "Bedingung", note, Rect2(Vector2(left, pad + high * 0.66),
+			Vector2(wide, high * 0.34)), NOTE_COLOR, high * 0.14)
+		line.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		line.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	return picture
+
+func _build_material_row(rect: Rect2, material_id: String, level: int, value: int) -> void:
+	var effect := material_effect(material_id, level, value)
+	if effect.is_empty():
+		_empty_slot("Material", rect, "Material")
+		return
+	var color := kind_color(String(effect[1]))
+	var slot := _panel("Material", rect, RUNE_BG, color, 3.0)
+	var material := DieMaterial.by_id(material_id)
+	var label := (material.display_name if material != null else material_id) \
+		+ (" · veredelt" if level >= DieMaterial.MAX_LEVEL else "")
+	var picture := _picture_row(slot, label, Color.WHITE, String(effect[0]), String(effect[2]),
+		color, String(effect[3]))
+	var texture := face_texture(material_id, level)
+	if texture == null:
+		var tint := DieMaterial.tint_for(material_id, level)
+		_panel("Seite", picture, tint, tint, 0.0, slot)
+		return
+	var back := TextureRect.new()
+	back.name = "Seite"
+	back.texture = texture
+	back.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	back.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	slot.add_child(back)
+	back.position = picture.position
+	back.size = picture.size
+
+## Eine einzelne Rune über die volle Zeile, gebaut wie das Material.
+func _build_rune_row(rect: Rect2, rune_id: String, essence: String) -> void:
+	var rune := Rune.by_id(rune_id)
+	if rune == null:
+		_empty_slot("Runen", rect, "Rune")
+		return
+	var host := Control.new()
+	host.name = "Runen"
+	host.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(host)
+	host.position = rect.position
+	host.size = rect.size
+	var tone := _rune_tone(rune, essence)
+	var slot := _panel("Rune0", Rect2(Vector2.ZERO, rect.size), RUNE_BG, tone, 3.0, host)
+	var effect: Array = RUNE_EFFECTS.get(rune_id, [rune.short, KIND_PLAIN, ""])
+	var kind := String(effect[1])
+	var color := kind_color(kind) if kind != KIND_PLAIN else tone
+	var picture := _picture_row(slot, rune.display_name, tone, String(effect[0]), "", color,
+		String(effect[2]), 0.55)
+	var tile := _panel("Kachel", picture, NUMBER_BG, EMPTY_RIM, 2.0, slot)
+	_add_glyph(tile, rune, tone, Rect2(Vector2.ZERO, picture.size).grow(-picture.size.x * 0.1))
+	var tags: Array = KIND_TAGS.get(rune.kind, [TAG_BG, Color.WHITE])
+	var pad := rect.size.y * 0.07
+	var tag_h := rect.size.y * 0.14
+	var tag := _text(slot, "Klasse", rune.kind, Rect2(Vector2(rect.size.x * 0.7, pad),
+		Vector2(rect.size.x * 0.3 - pad, tag_h)), tags[1], false, tag_h * 0.72)
+	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_tag_box(tag, tags[0], true)
+
+## ZEILEN, mehrere Runen: je Rune ein Streifen - Zeichen, Wert, rechts Name über Wirkung.
+func _build_rune_stripe(host: Control, rect: Rect2, rune_id: String, essence: String,
+		index: int) -> void:
+	var rune := Rune.by_id(rune_id)
+	if rune == null:
+		return
+	var tone := _rune_tone(rune, essence)
+	var stripe := _panel("Rune%d" % index, rect, RUNE_BG, tone, 3.0, host)
+	var side := minf(rect.size.y * 0.8, rect.size.x * 0.2)
+	var pad := rect.size.x * 0.03
+	_add_glyph(stripe, rune, tone, Rect2(Vector2(pad, (rect.size.y - side) * 0.5),
+		Vector2.ONE * side))
+	var effect: Array = RUNE_EFFECTS.get(rune_id, [rune.short, KIND_PLAIN, ""])
+	var kind := String(effect[1])
+	var value_x := pad * 2.0 + side
+	var value_w := rect.size.x * 0.3
+	_text(stripe, "Wert", String(effect[0]), Rect2(Vector2(value_x, 0.0),
+		Vector2(value_w, rect.size.y)), kind_color(kind) if kind != KIND_PLAIN else tone, true,
+		minf(rect.size.y, rect.size.x * 0.2) * 0.66)
+	var left := value_x + value_w + pad
+	var wide := rect.size.x - left - pad
+	var line_h := minf(rect.size.y, rect.size.x * 0.2) * 0.44
+	var top := rect.size.y * 0.5 - line_h
+	_text(stripe, "Name", rune.display_name, Rect2(Vector2(left, top), Vector2(wide, line_h)), tone,
+		false, line_h * 0.76).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_text(stripe, "Wirkung", String(effect[2]), Rect2(Vector2(left, top + line_h),
+		Vector2(wide, line_h)), NOTE_COLOR, false, line_h * 0.7).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+
+static func _rune_tone(rune: Rune, essence: String) -> Color:
+	if essence == Essence.VACUUM:
+		return _peak_one(rune.core)
+	return _peak_one(RuneEffects.glyph_color(rune.id, essence))
+
+func _add_glyph(parent: Control, rune: Rune, tone: Color, rect: Rect2) -> Control:
+	var glyph := DieNetView.RuneGlyph.new()
+	glyph.name = "Zeichen"
+	glyph.lines = Rune.glyph_lines(rune.glyph)
+	glyph.weights = Rune.glyph_weights(rune.glyph)
+	glyph.bounds = Rune.glyph_bounds(rune.glyph)
+	glyph.tint = tone
+	glyph.core = tone
+	glyph.size = rect.size
+	glyph.position = rect.position
+	glyph.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(glyph)
+	return glyph
 
 # --- Die Fächer ---------------------------------------------------------------
 
@@ -241,6 +438,10 @@ func _build_runes(rect: Rect2, runes: Array, essence: String) -> void:
 	var count := runes.size()
 	var high := (rect.size.y - gap * float(count - 1)) / float(count)
 	for i in count:
+		if tall():
+			_build_rune_stripe(host, Rect2(Vector2(0.0, (high + gap) * float(i)),
+				Vector2(rect.size.x, high)), String(runes[i]), essence, i)
+			continue
 		_build_rune(host, Rect2(Vector2(0.0, (high + gap) * float(i)),
 			Vector2(rect.size.x, high)), String(runes[i]), essence, i)
 
@@ -249,24 +450,12 @@ func _build_rune(host: Control, rect: Rect2, rune_id: String, essence: String,
 	var rune := Rune.by_id(rune_id)
 	if rune == null:
 		return
-	var tone := _peak_one(RuneEffects.glyph_color(rune_id, essence))
-	if essence == Essence.VACUUM:
-		tone = _peak_one(rune.core)
+	var tone := _rune_tone(rune, essence)
 	var stripe := _panel("Rune%d" % index, rect, RUNE_BG, tone, 3.0, host)
 	stripe.clip_contents = true
 	var side := minf(rect.size.x, rect.size.y) * 0.92
-	var glyph := DieNetView.RuneGlyph.new()
-	glyph.name = "Zeichen"
-	glyph.lines = Rune.glyph_lines(rune.glyph)
-	glyph.weights = Rune.glyph_weights(rune.glyph)
-	glyph.bounds = Rune.glyph_bounds(rune.glyph)
-	glyph.tint = tone
-	glyph.core = tone
-	glyph.size = Vector2.ONE * side
-	glyph.position = (rect.size - glyph.size) * 0.5
-	glyph.modulate = Color(1.0, 1.0, 1.0, GLYPH_ALPHA)
-	glyph.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	stripe.add_child(glyph)
+	_add_glyph(stripe, rune, tone, Rect2((rect.size - Vector2.ONE * side) * 0.5,
+		Vector2.ONE * side)).modulate = Color(1.0, 1.0, 1.0, GLYPH_ALPHA)
 	var effect: Array = RUNE_EFFECTS.get(rune_id, [rune.short, KIND_PLAIN, ""])
 	var kind := String(effect[1])
 	var color := kind_color(kind) if kind != KIND_PLAIN else tone

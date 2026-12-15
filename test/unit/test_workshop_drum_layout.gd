@@ -69,9 +69,7 @@ func test_the_station_bay_stands_upright_below_the_info() -> void:
 	var info: Rect2 = bank["info"]
 	assert_gt(bay.position.y, info.end.y, "unter dem Info-Schirm")
 	assert_almost_eq(bay.end.y, store.end.y, 0.01, "unten bündig mit dem Lager")
-	var matrix: Rect2 = bank["matrix"]
-	assert_almost_eq(bay.position.y, matrix.position.y, 0.01, "oben bündig mit der Matrix")
-	assert_almost_eq(bay.size.y, matrix.size.y, 0.01, "so hoch wie die Matrix")
+	assert_almost_eq(bay.position.y, store.position.y, 0.01, "oben bündig mit dem Lager")
 	assert_gt(bay.position.x, store.end.x, "rechts neben dem Lager")
 	assert_almost_eq(bay.position.x, info.position.x, 0.01)
 	assert_almost_eq(bay.end.x, info.end.x, 0.01, "so breit wie der Info-Schirm")

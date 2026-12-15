@@ -270,13 +270,13 @@ func _swap_now() -> void:
 	_key_cap = StationParts.box(_insert, "Taste", Vector3(key.size.x - 0.16, KEY_H, key.size.y - 0.16),
 		Vector3(key.get_center().x, FLOOR_H + 0.04 + KEY_H * 0.5, key.get_center().y), StationParts.lit(DARK))
 	var key_label := StationParts.label(_insert, "Tastenwort", String(view.get("key", "")),
-		Vector3(key.get_center().x + key.size.x * 0.12, FLOOR_H + 0.05 + KEY_H, key.get_center().y),
-		minf(key.size.x * 0.34, 0.95), tint * 1.05)
+		Vector3(key.get_center().x + key.size.x * 0.17, FLOOR_H + 0.05 + KEY_H, key.get_center().y),
+		minf(key.size.x * 0.42, 0.95), tint * 1.05)
 	_fit(key_label, key.size.y * 0.85)
 	var price := String(_state.get("price", ""))
 	var cost_label := StationParts.label(_insert, "Preis", price,
-		Vector3(key.get_center().x - key.size.x * 0.24, FLOOR_H + 0.05 + KEY_H, key.get_center().y),
-		minf(key.size.x * 0.24, 0.62), _cost_tint(price))
+		Vector3(key.get_center().x - key.size.x * 0.25, FLOOR_H + 0.05 + KEY_H, key.get_center().y),
+		minf(key.size.x * 0.32, 0.62), _cost_tint(price))
 	cost_label.set_meta("room", key.size.y * 0.85)
 	cost_label.set_meta("size", cost_label.pixel_size)
 	_fit(cost_label, key.size.y * 0.85)

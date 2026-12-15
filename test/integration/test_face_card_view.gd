@@ -72,3 +72,18 @@ func test_only_a_change_rebuilds() -> void:
 	assert_same(card.get_node("Zahl"), slot)
 	card.show_face(null, -1)
 	assert_eq(card.get_child_count(), 0, "ohne Seite leer")
+
+func test_a_tall_card_stacks_its_slots_as_rows() -> void:
+	card.size = Vector2(358, 507)
+	for runes: Array in [[], [Rune.ECHO], [Rune.SHIELD, Rune.ECHO, Rune.HARVEST]]:
+		card.show_face(_die(1154, DieMaterial.GLASS, 1, runes), 0)
+		var last := 0.0
+		for slot_name in ["Zahl", "Material", "Runen"]:
+			var slot := card.get_node(slot_name) as Control
+			assert_almost_eq(slot.size.x, card.size.x, 0.01, "%s über die volle Breite" % slot_name)
+			assert_gte(slot.position.y, last, "%s darunter" % slot_name)
+			last = slot.position.y + slot.size.y
+		assert_lte(last, card.size.y + 0.01)
+		assert_eq((card.get_node("Material/Wert") as Label).text, "+1154")
+		for i in runes.size():
+			assert_not_null(card.get_node_or_null("Runen/Rune%d/Wert" % i))

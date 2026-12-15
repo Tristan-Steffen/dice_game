@@ -2,7 +2,8 @@ extends GutTest
 ## Die STATION als Fenster (StationView): Teile in der Bucht, Schlitze je Station, Stecken,
 ## Auswerfen und das Ziel des nächsten Lager-Tipps.
 
-const BAY := Rect2(4190.0, 2400.0, 430.0, 640.0)
+## Die Bucht im Spiel: so hoch wie das Lager.
+const BAY := Rect2(4248.3, 2742.9, 382.5, 403.1)
 const CELL := 72.0
 
 var view: StationView
@@ -33,10 +34,18 @@ func test_every_part_lies_inside_the_bay() -> void:
 		assert_eq(slots.size(), Station.by_id(id).slots, id)
 		for r: Rect2 in slots:
 			assert_true(BAY.encloses(r), "%s: Schlitz" % id)
-			assert_false(r.intersects(parts["screen"]), "der Schirm bleibt frei")
+			for other in ["screen", "key", "lamp", "output"]:
+				assert_false(r.intersects(parts[other]), "%s: Schlitz auf %s" % [id, other])
 		for i in slots.size():
 			for j in range(i + 1, slots.size()):
 				assert_false((slots[i] as Rect2).intersects(slots[j]))
+
+func test_the_bay_in_the_game_keeps_the_stick_at_full_size() -> void:
+	for id in Station.IDS:
+		view.set_station(id)
+		assert_gt(float(view.parts()["scale"]), StationView.px_per_world(CELL) * 0.99, id)
+		assert_false(view.part_rect("key").intersects(view.part_rect("lamp")), id)
+		assert_false(view.part_rect("key").intersects(view.part_rect("output")), id)
 
 func test_the_screen_content_stays_inside_the_screen() -> void:
 	for id in Station.IDS:

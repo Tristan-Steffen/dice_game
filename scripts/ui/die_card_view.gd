@@ -5,6 +5,7 @@ extends FaceCardView
 ## auf einer Platte), in der Mitte die SEITEN (je End-Ziffer eine Reihe aus sechs Feldern,
 ## so viele leuchten, wie oft sie vorkommt, jedes in der Farbe seines Materials), rechts
 ## SUMME und SCHNITT der Augen. `show_die` ist der EINE Schreiber, nur der Wechsel baut.
+## Höher als breit liegen Seele, Seiten und Augen als ZEILEN untereinander.
 
 const SOUL_SHARE := 0.34
 const STATS_SHARE := 0.24
@@ -18,6 +19,9 @@ const WORSE_TONE := BlockSummaryView.WORSE
 ## Im VERGLEICH tragen die Seiten das meiste: zwei Felder für 6 Zellen samt Änderung.
 const COMPARE_SOUL_SHARE := 0.28
 const COMPARE_STATS_SHARE := 0.18
+## ZEILEN: die Anteile von Seele und Augen an der Höhe, den Rest tragen die Seiten.
+const SOUL_ROW_SHARE := 0.4
+const STATS_ROW_SHARE := 0.2
 ## Nur das Seelen-Fach - wo die Seiten nichts sagen (die Bank: alle schlicht).
 var soul_only := false
 
@@ -134,6 +138,9 @@ func _rebuild_from_key(key: String) -> void:
 	if soul_only:
 		_build_soul_wide(Rect2(Vector2.ZERO, size))
 		return
+	if tall():
+		_build_die_rows()
+		return
 	var gap := size.y / 30.0 * SLOT_GAP_UNITS
 	var soul_w := size.x * (COMPARE_SOUL_SHARE if _old != null else SOUL_SHARE)
 	var stats_w := size.x * (COMPARE_STATS_SHARE if _old != null else STATS_SHARE)
@@ -144,6 +151,64 @@ func _rebuild_from_key(key: String) -> void:
 		_build_soul(Rect2(Vector2.ZERO, Vector2(soul_w, size.y)))
 	_build_faces(Rect2(Vector2(soul_w + gap, 0.0), Vector2(faces_w, size.y)))
 	_build_stats(Rect2(Vector2(soul_w + faces_w + gap * 2.0, 0.0), Vector2(stats_w, size.y)))
+
+# --- Die Zeilen ---------------------------------------------------------------
+
+func _build_die_rows() -> void:
+	var gap := row_gap()
+	var soul_h := size.y * SOUL_ROW_SHARE
+	var stats_h := size.y * STATS_ROW_SHARE
+	var soul_rect := Rect2(Vector2.ZERO, Vector2(size.x, soul_h))
+	if _old != null:
+		_build_soul_pair(soul_rect)
+	else:
+		_build_soul_tall(soul_rect)
+	_build_faces(Rect2(Vector2(0.0, soul_h + gap),
+		Vector2(size.x, size.y - soul_h - stats_h - gap * 2.0)))
+	_build_stats(Rect2(Vector2(0.0, size.y - stats_h), Vector2(size.x, stats_h)))
+
+## Die Seele als Zeile: oben Kachel, Seltenheit und Name, darunter die Platte über die volle
+## Breite - links der Wert, rechts die Wirkung.
+func _build_soul_tall(rect: Rect2) -> void:
+	var essence := Essence.by_id(_def.essence_id)
+	if essence == null:
+		_build_soul(rect)
+		return
+	var glow := _peak_one(essence.glow)
+	var slot := _panel("Seele", rect, Color(glow.r * 0.16, glow.g * 0.12, glow.b * 0.12),
+		glow, 3.0)
+	var pad := rect.size.y * 0.06
+	var side := rect.size.y * 0.42
+	var tile := _panel("Kachel", Rect2(Vector2(pad, pad), Vector2.ONE * side),
+		Color(glow.r * 0.26, glow.g * 0.18, glow.b * 0.14), glow, 3.0, slot)
+	_text(tile, "Ordnungszahl", str(Essence.number_of(essence.id)), Rect2(Vector2(side * 0.07,
+		side * 0.04), Vector2(side * 0.5, side * 0.26)), glow, true, side * 0.22).horizontal_alignment \
+		= HORIZONTAL_ALIGNMENT_LEFT
+	_text(tile, "Kuerzel", Essence.symbol_of(essence.id), Rect2(Vector2(0, side * 0.26),
+		Vector2(side, side * 0.66)), glow, false, side * 0.5)
+	var left := pad * 2.2 + side
+	var beside := rect.size.x - left - pad
+	_text(slot, "Seltenheit", Essence.rarity_name(essence.rarity), Rect2(Vector2(left, pad),
+		Vector2(beside, side * 0.36)), CAPTION_COLOR, false, side * 0.24).horizontal_alignment \
+		= HORIZONTAL_ALIGNMENT_LEFT
+	_text(slot, "Name", essence.display_name, Rect2(Vector2(left, pad + side * 0.36),
+		Vector2(beside, side * 0.6)), glow, false, side * 0.42).horizontal_alignment \
+		= HORIZONTAL_ALIGNMENT_LEFT
+	var parts := effect_parts(essence.short)
+	var top := pad * 2.0 + side
+	var plate_rect := Rect2(Vector2(pad, top), Vector2(rect.size.x - pad * 2.0,
+		rect.size.y - top - pad))
+	var value := String(parts[0])
+	var color := kind_color(String(parts[1])) if value != "" else glow
+	var plate := _panel("Platte", plate_rect, PLATE_BG, color, 3.0, slot)
+	var high := plate_rect.size.y
+	var value_w := plate_rect.size.x * 0.34 if value != "" else 0.0
+	if value != "":
+		_text(plate, "Wert", value, Rect2(Vector2(pad * 0.5, 0), Vector2(value_w, high)), color,
+			true, high * 0.62)
+	_wrapped(plate, "Wirkung", String(parts[2]), Rect2(Vector2(value_w + pad, high * 0.06),
+		Vector2(plate_rect.size.x - value_w - pad * 2.0, high * 0.88)), NOTE_COLOR, high * 0.27) \
+		.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if value != "" else HORIZONTAL_ALIGNMENT_CENTER
 
 # --- Die Fächer ---------------------------------------------------------------
 
@@ -246,6 +311,15 @@ func _build_soul_wide(rect: Rect2) -> void:
 
 ## VERGLEICH: die zwei Seelen untereinander, oben die alte (Gold), unten die neue (Grün).
 func _build_soul_pair(rect: Rect2) -> void:
+	if tall():
+		# In der Zeile stehen sie nebeneinander: links die alte, rechts die neue.
+		var seam := row_gap()
+		var wide := (rect.size.x - seam) * 0.5
+		_build_soul_row(Rect2(rect.position, Vector2(wide, rect.size.y)), _old, "JETZT", OLD_TONE,
+			"SeeleJetzt")
+		_build_soul_row(Rect2(rect.position + Vector2(wide + seam, 0.0), Vector2(wide, rect.size.y)),
+			_def, "NEU", NEW_TONE, "SeeleNeu")
+		return
 	var gap := rect.size.y * 0.04
 	var high := (rect.size.y - gap) * 0.5
 	_build_soul_row(Rect2(rect.position, Vector2(rect.size.x, high)), _old, "JETZT", OLD_TONE,
@@ -298,6 +372,7 @@ func _build_faces_compare(rect: Rect2) -> void:
 	var label_w := rect.size.x * 0.13
 	var delta_w := rect.size.x * 0.15
 	var cell := minf(row_h * 0.6, (rect.size.x - label_w - delta_w - side * 2.0) / 6.5)
+	var wide := (rect.size.x - label_w - delta_w - side * 2.0) / 6.8 if tall() else cell
 	var rim := maxf(2.0, cell * 0.14)
 	for i in order.size():
 		var digit := int(order[i])
@@ -316,8 +391,8 @@ func _build_faces_compare(rect: Rect2) -> void:
 				var material_id := String(_def.materials[face])
 				fill = DieMaterial.tint_for(material_id, _def.material_level(face)) \
 					if material_id != "" else PIP_PLAIN
-			var box := Rect2(Vector2(label_w + pad + float(k) * cell * 1.1,
-				y + (row_h - cell) * 0.5), Vector2.ONE * cell)
+			var box := Rect2(Vector2(label_w + pad + float(k) * wide * 1.1,
+				y + (row_h - cell) * 0.5), Vector2(wide, cell))
 			var field := _panel("Feld%d_%d" % [i, k], box, fill, fill.darkened(0.35), 1.0, slot)
 			if k < had:
 				_panel("Vorher", Rect2(Vector2.ZERO, box.size), Color(0, 0, 0, 0), OLD_TONE, rim,
@@ -337,8 +412,10 @@ func _build_faces(rect: Rect2) -> void:
 	var pad := rect.size.y * 0.06
 	var row_h := (rect.size.y - pad * 2.0) / float(maxi(groups.size(), 3))
 	var top := pad + (rect.size.y - pad * 2.0 - row_h * float(groups.size())) * 0.5
-	var label_w := rect.size.x * 0.3
+	var label_w := rect.size.x * (0.15 if tall() else 0.3)
 	var cell := minf(row_h * 0.56, (rect.size.x - label_w - pad * 2.0) / 6.6)
+	# In der Zeile füllen die Felder die Breite.
+	var wide := (rect.size.x - label_w - pad * 2.0) / 6.6 if tall() else cell
 	for i in groups.size():
 		var value := int(groups[i][0])
 		var faces: Array = groups[i][1]
@@ -352,27 +429,29 @@ func _build_faces(rect: Rect2) -> void:
 				var material_id := String(_def.materials[face])
 				fill = DieMaterial.tint_for(material_id, _def.material_level(face)) \
 					if material_id != "" else PIP_PLAIN
-			var box := Rect2(Vector2(label_w + pad + float(k) * cell * 1.1,
-				y + (row_h - cell) * 0.5), Vector2.ONE * cell)
+			var box := Rect2(Vector2(label_w + pad + float(k) * wide * 1.1,
+				y + (row_h - cell) * 0.5), Vector2(wide, cell))
 			_panel("Feld%d_%d" % [i, k], box, fill, fill.darkened(0.35), 1.0, slot)
 
 func _build_stats(rect: Rect2) -> void:
-	var gap := rect.size.y * 0.05
-	var high := (rect.size.y - gap) * 0.5
+	var gap := row_gap() if tall() else rect.size.y * 0.05
+	var box := Vector2((rect.size.x - gap) * 0.5, rect.size.y) if tall() \
+		else Vector2(rect.size.x, (rect.size.y - gap) * 0.5)
+	var first := Rect2(rect.position, box)
+	var second := Rect2(rect.position + (Vector2(box.x + gap, 0.0) if tall()
+		else Vector2(0.0, box.y + gap)), box)
 	var total := eye_total(_def)
 	if _old != null:
 		var before := eye_total(_old)
-		_stat_compare("Summe", Rect2(rect.position, Vector2(rect.size.x, high)), str(total),
+		_stat_compare("Summe", first, str(total),
 			str(before), signf(total - before), "Augen gesamt")
 		var avg_new := float(total) / float(maxi(_def.faces.size(), 1))
 		var avg_old := float(before) / float(maxi(_old.faces.size(), 1))
-		_stat_compare("Schnitt", Rect2(rect.position + Vector2(0, high + gap),
-			Vector2(rect.size.x, high)), average_text(_def), average_text(_old),
+		_stat_compare("Schnitt", second, average_text(_def), average_text(_old),
 			signf(avg_new - avg_old), "Ø je Seite")
 		return
-	_stat("Summe", Rect2(rect.position, Vector2(rect.size.x, high)), str(total), "Augen gesamt")
-	_stat("Schnitt", Rect2(rect.position + Vector2(0, high + gap), Vector2(rect.size.x, high)),
-		average_text(_def), "Ø je Seite")
+	_stat("Summe", first, str(total), "Augen gesamt")
+	_stat("Schnitt", second, average_text(_def), "Ø je Seite")
 
 func _stat(stat_name: String, rect: Rect2, value: String, caption: String) -> void:
 	var slot := _panel(stat_name, rect, NUMBER_BG, NUMBER_RIM, 3.0)

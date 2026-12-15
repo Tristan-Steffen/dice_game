@@ -51,10 +51,13 @@ const TOP_WORLD := 0.65
 ## Ein Schlitz faßt einen quer liegenden Riegel samt Luft.
 const SLOT_WORLD := Vector2(StampStick.LENGTH + 0.3, StampStick.WIDTH + 0.2)
 const KEY_WORLD := 2.4
+## Die Taste neben oder unter den Schlitzen, und die Lampe rechts neben ihr.
+const KEY_ROW_WORLD := 1.45
+const LAMP_SIDE_WORLD := 3.0
 const LAMP_WORLD := 0.7
 const SIGN_WORLD := Vector2(7.0, 1.6)
 ## So hoch bleibt der Schirm mindestens, sonst schrumpft alles.
-const SCREEN_MIN_WORLD := 4.0
+const SCREEN_MIN_WORLD := 2.4
 ## Schriftgrad des Schirms (Welt): der größte, bei dem alles hineinpaßt.
 const EM_STEPS: Array[float] = [0.72, 0.66, 0.6, 0.54, 0.48, 0.42, 0.36, 0.3]
 const FONT_PX := 64
@@ -100,14 +103,22 @@ func _init() -> void:
 static func px_per_world(cell_px: float) -> float:
 	return StampStoreView.px_per_world(cell_px)
 
+## So hoch ist der Bedienteil unter dem Schirm bei count Schlitzen (Welt).
+static func zone_world(count: int) -> float:
+	match count:
+		0: return KEY_WORLD + GAP_WORLD + LAMP_WORLD
+		1: return SLOT_WORLD.y + GAP_WORLD + KEY_ROW_WORLD
+		2: return SLOT_WORLD.y + GAP_WORLD * 2.0 + LAMP_WORLD + KEY_ROW_WORLD
+	return SLOT_WORLD.y * 2.0 + GAP_WORLD * 2.0 + KEY_ROW_WORLD
+
 ## Die Teile einer Bucht bay (Display-px) mit count Einlage-Schlitzen: oben das Schild, darunter der
-## Schirm über die volle Breite, unten links die Schlitze, rechts Taste, Lampe und Ausgabe. Ohne
-## Schlitze steht die Taste quer und es gibt keine Ausgabe. Was nicht paßt, schrumpft gleichmäßig.
+## Schirm über die volle Breite, unten der Bedienteil. Ohne Schlitz: Taste quer, Lampe darunter.
+## Einer: Schlitz | Ausgabe, darunter Taste | Lampe. Zwei: links die Schlitze, rechts Taste, Lampe,
+## Ausgabe. Drei: 2 × 2 (die Ausgabe zuletzt), darunter Taste | Lampe. Was nicht paßt, schrumpft.
 static func layout(bay: Rect2, cell_px: float, count: int) -> Dictionary:
 	count = clampi(count, 0, Station.MAX_SLOTS)
-	var stack := float(Station.MAX_SLOTS) * SLOT_WORLD.y + float(Station.MAX_SLOTS - 1) * GAP_WORLD
-	var need := Vector2(FRAME_WORLD * 2.0 + SLOT_WORLD.x * 2.0 + GAP_WORLD * 2.0,
-		TOP_WORLD + FRAME_WORLD + PLATE_WORLD + SCREEN_MIN_WORLD + stack + GAP_WORLD * 2.0)
+	var need := Vector2(FRAME_WORLD * 2.0 + SLOT_WORLD.x * 2.0 + GAP_WORLD,
+		TOP_WORLD + FRAME_WORLD + PLATE_WORLD + SCREEN_MIN_WORLD + zone_world(count) + GAP_WORLD * 2.0)
 	var s := minf(px_per_world(cell_px), minf(bay.size.x / need.x, bay.size.y / need.y))
 	var gap := GAP_WORLD * s
 	var inner := Rect2(bay.position + Vector2(FRAME_WORLD, TOP_WORLD) * s,
@@ -115,22 +126,31 @@ static func layout(bay: Rect2, cell_px: float, count: int) -> Dictionary:
 	var slot := SLOT_WORLD * s
 	var lamp_h := LAMP_WORLD * s
 	var plate := Rect2(inner.position, Vector2(inner.size.x, PLATE_WORLD * s))
-	var zone_h := stack * s if count > 0 else KEY_WORLD * s + gap + lamp_h
+	var zone_h := zone_world(count) * s
 	var zone := Rect2(Vector2(inner.position.x, inner.end.y - zone_h), Vector2(inner.size.x, zone_h))
 	var screen := Rect2(Vector2(inner.position.x, plate.end.y + gap),
 		Vector2(inner.size.x, zone.position.y - plate.end.y - gap * 2.0))
+	var right_x := zone.end.x - slot.x
 	var slots: Array[Rect2] = []
 	for k in count:
-		slots.append(Rect2(zone.position + Vector2(0.0, float(k) * (slot.y + gap)), slot))
-	var right_x := zone.position.x + (slot.x + gap * 2.0 if count > 0 else 0.0)
-	var right_w := zone.end.x - right_x
+		var col := k % 2 if count == 3 else 0
+		var row := k / 2 if count == 3 else k
+		slots.append(Rect2(Vector2(right_x if col == 1 else zone.position.x,
+			zone.position.y + float(row) * (slot.y + gap)), slot))
+	var key := Rect2(zone.position, Vector2(zone.size.x, KEY_WORLD * s))
+	var lamp := Rect2(Vector2(zone.position.x, zone.end.y - lamp_h), Vector2(zone.size.x, lamp_h))
 	var output := Rect2()
-	var lamp_y := zone.end.y - lamp_h
-	if count > 0:
-		output = Rect2(Vector2(right_x + (right_w - slot.x) * 0.5, zone.end.y - slot.y), slot)
-		lamp_y = output.position.y - gap - lamp_h
-	var lamp := Rect2(Vector2(right_x, lamp_y), Vector2(right_w, lamp_h))
-	var key := Rect2(Vector2(right_x, zone.position.y), Vector2(right_w, lamp_y - gap - zone.position.y))
+	if count == 2:
+		output = Rect2(zone.end - slot, slot)
+		key = Rect2(Vector2(right_x, zone.position.y), Vector2(slot.x, KEY_ROW_WORLD * s))
+		lamp = Rect2(Vector2(right_x, key.end.y + gap), Vector2(slot.x, lamp_h))
+	elif count > 0:
+		var row_y := zone.end.y - KEY_ROW_WORLD * s
+		output = Rect2(Vector2(right_x, row_y - gap - slot.y), slot)
+		var lamp_w := LAMP_SIDE_WORLD * s
+		key = Rect2(Vector2(zone.position.x, row_y),
+			Vector2(zone.size.x - lamp_w - gap, KEY_ROW_WORLD * s))
+		lamp = Rect2(Vector2(zone.end.x - lamp_w, key.get_center().y - lamp_h * 0.5), Vector2(lamp_w, lamp_h))
 	var sign_size := SIGN_WORLD * s
 	var sign := Rect2(bay.get_center() - sign_size * 0.5, sign_size)
 	return {"bay": bay, "inner": inner, "plate": plate, "slots": slots, "screen": screen, "key": key,
@@ -575,16 +595,17 @@ func screen_items() -> Array[Dictionary]:
 	if not is_open() or screen.size.x <= 0.0:
 		return out
 	var s := float(_parts.get("scale", px_per_world(cell)))
-	var area := screen.grow(-0.4 * s)
+	var area := screen.grow_individual(-0.4 * s, -0.25 * s, -0.4 * s, -0.25 * s)
 	var lines := screen_lines()
 	var options: Array = preview.get("options", [])
 	if not (station_id() in [Station.CONVERTER, Station.SOULFORGE]):
 		options = []
 	if station_id() == Station.MILL and _pack(0) != null and _pack(0).stamp != null:
-		var grid := Rect2(area.position, Vector2(area.size.x, area.size.y * 0.58))
+		# Links das Raster in voller Höhe, rechts daneben die Zeilen.
+		var grid := Rect2(area.position, Vector2(area.size.x * 0.48, area.size.y))
 		out.append_array(_grid_items(grid))
-		area = Rect2(Vector2(area.position.x, grid.end.y + 0.3 * s),
-			Vector2(area.size.x, area.size.y - grid.size.y - 0.3 * s))
+		area = Rect2(Vector2(grid.end.x + 0.4 * s, area.position.y),
+			Vector2(area.size.x - grid.size.x - 0.4 * s, area.size.y))
 	var em := EM_STEPS[EM_STEPS.size() - 1] * s
 	for step in EM_STEPS:
 		if _stack_height(lines, options.size(), step * s, area.size.x) <= area.size.y:

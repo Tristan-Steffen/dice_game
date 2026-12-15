@@ -219,16 +219,15 @@ static func drum_layout(pool: Rect2, die_edge: float, u: float, pit_floor := 0.0
 		strip = strip.merge(matrix)
 		# Info-Schirm und Station teilen sich die Spalte rechts neben Brett und Lager.
 		var left := maxf(info.position.x, store.end.x + u * STATION_GAP)
-		# Die Station steht oben bündig mit der Matrix, der Info-Schirm füllt die Spalte darüber.
-		var info_end := maxf(top - u * STATION_GAP, info.position.y + 1.0)
+		# Die Station steht oben bündig mit dem Lager, der Info-Schirm füllt die Spalte darüber.
+		var info_end := maxf(store.position.y - u * STATION_GAP, info.position.y + 1.0)
 		bank["info"] = Rect2(left, info.position.y, info.end.x - left, info_end - info.position.y)
 	var station := station_rect_for(bank, store, u)
 	return {"stamp": bank["press"], "store": store, "store_window": store,
 		"store_cell": cell, "bank": bank, "equation": bank["area"], "station": station,
 		"bounds": strip.merge(store).merge(station)}
 
-## Die BUCHT der Station: unter dem Info-Schirm, so breit wie er und so hoch wie die Matrix, bis zur
-## Unterkante des Lagers. Steht der Info-Schirm im Streifen, liegt sie rechts neben dem Lager.
+## Die BUCHT der Station: unter dem Info-Schirm, so breit wie er und so hoch wie das Lager. Steht der Info-Schirm im Streifen, liegt sie rechts neben dem Lager.
 static func station_rect_for(bank: Dictionary, store: Rect2, u: float) -> Rect2:
 	var info: Rect2 = bank.get("info", Rect2())
 	var strip: Rect2 = bank.get("strip", Rect2())
