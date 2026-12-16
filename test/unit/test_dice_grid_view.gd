@@ -27,8 +27,8 @@ func _defs(list: Array) -> Array[DieDefinition]:
 func test_tile_per_slot_shows_the_eye_total() -> void:
 	grid.fill(_defs([_die([1, 1, 1, 1, 1, 1]), _die([6, 6, 6, 6, 6, 6])]))
 	assert_eq(grid.tiles.size(), 2)
-	assert_eq(grid.tiles[0].text, "6", "sechs Einsen = 6")
-	assert_eq(grid.tiles[1].text, "36")
+	assert_eq(grid._totals[0].text, "6", "sechs Einsen = 6")
+	assert_eq(grid._totals[1].text, "36")
 
 func test_empty_slots_stay_silent() -> void:
 	grid.fill(_defs([_die([1, 2, 3, 4, 5, 6]), null]))
@@ -97,7 +97,7 @@ func test_a_soulless_tile_says_nothing() -> void:
 
 ## Auch die DETAIL-Kachel füllt nichts auf: ohne Seele schweigt sie.
 func test_a_soulless_detail_tile_says_nothing_either() -> void:
-	grid.place(3, grid.u, true)
+	grid.place(3, grid.u)
 	grid.fill(_defs([_die([1, 2, 3, 4, 5, 6])]))
 	await wait_frames(2)
 	var at := grid.tiles[0].get_global_rect().get_center()
@@ -108,7 +108,7 @@ func test_a_soulless_detail_tile_says_nothing_either() -> void:
 func test_a_detail_cell_explains_itself() -> void:
 	var die := _die([1, 2, 3, 4, 5, 6])
 	die.set_face_material(0, DieMaterial.GOLD)
-	grid.place(3, grid.u, true)
+	grid.place(3, grid.u)
 	grid.fill(_defs([die]))
 	await wait_frames(2)
 	var net: Control = grid._nets[0]
@@ -134,7 +134,7 @@ func test_empty_slots_and_the_space_outside_stay_silent() -> void:
 func _detail_grid() -> DiceGridView:
 	var detail := DiceGridView.new()
 	add_child_autofree(detail)
-	detail.place(6, 8.0, true)
+	detail.place(6, 8.0)
 	return detail
 
 ## Alle Nachfahren der Kachel, die Zellen des Würfelnetzes sein könnten.

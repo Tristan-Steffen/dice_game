@@ -15,7 +15,7 @@ const CATEGORY_NUMBER := "number"
 const CATEGORY_MATERIAL := "material"
 const CATEGORY_DICE := "dice"
 
-# --- Würfel-Gravur ohne Material: der Pointer (die Kopie im Prägenetz) ---
+# --- Würfel-Gravur ohne Material: der Pointer (die Kopie im Stempel) ---
 const POINTER := "pointer"
 
 # --- Material-Gravur ohne eigenes Material: die Veredelung ---
@@ -54,7 +54,7 @@ static func roll_special_id(among: Array = []) -> String:
 ## Die drei käuflichen/ziehbaren Kategorien.
 const CATEGORIES := [CATEGORY_NUMBER, CATEGORY_MATERIAL, CATEGORY_DICE]
 
-## CATEGORY_NUMBER hat keine Gravuren: eine Zahl-Zelle im Prägenetz ist ein nackter
+## CATEGORY_NUMBER hat keine Gravuren: eine Zahl-Zelle im Stempel ist ein nackter
 ## Bonus; die Kategorie lebt als Regal- und Paketsorte.
 
 ## Konvention: Textur-Dateiname = Gravur-id (gold.jpg, ...).

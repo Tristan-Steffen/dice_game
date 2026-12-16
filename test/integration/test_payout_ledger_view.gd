@@ -279,7 +279,7 @@ func test_the_payout_bodies_never_book() -> void:
 	var code := FileAccess.get_file_as_string("res://scripts/scene_root.gd")
 	var start := code.find("# --- Die ABLAGE der AUSZAHLUNGS-SEITE")
 	assert_gt(start, 0, "die Region steht")
-	var stop := code.find("## Die Magazin-Plätze der Pakete", start)
+	var stop := code.find("func _bet_stake_pack_anchors", start)
 	assert_gt(stop, start)
 	var region := code.substr(start, stop - start)
 	for booking in ["run.add_money", "run.add_energy", "run.spend_energy",

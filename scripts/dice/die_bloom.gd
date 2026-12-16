@@ -112,9 +112,6 @@ func configure(hover: float, bed: float) -> void:
 	_rest_y = bed - (DieBuilder.HALF_EXTENT - THICK) * die_scale
 	set_open(_share)
 
-func hover_height() -> float:
-	return _hover_y
-
 ## Die Lage, aus der der Würfel kommt (Welt-Basis eines Vorrats-Würfels); set_lean(0) zeigt
 ## ihn so, 1 in der Lage des Kreuzes.
 func lean_from(global_from: Basis) -> void:
@@ -258,9 +255,6 @@ func set_plate_lift(face: int, lift: float) -> void:
 	_lift[face] = lift
 	_apply_quad(face)
 
-func plate_lift(face: int) -> float:
-	return float(_lift.get(face, 0.0))
-
 ## Färbt die Lichtkante einer Platte (Geist, Heftung); reset_plate stellt sie zurück.
 func set_plate_rim(face: int, color: Color, energy: float) -> void:
 	var want := [color, energy]
@@ -355,9 +349,6 @@ func relative(node: Node3D) -> Transform3D:
 ## Die Seiten-Quads samt Lage (für Tests: Normale, Ziffern-oben).
 func quad_of(face: int) -> Node3D:
 	return _quads.get(face)
-
-func hinge_parent_of(face: int) -> int:
-	return DieNet.hinge_parent(face)
 
 static func face_axis(face: int) -> String:
 	for axis: String in DiceController.AXIS_FACE_INDEX:

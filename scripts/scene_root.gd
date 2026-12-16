@@ -124,11 +124,6 @@ const CLUSTER_SPILL_FACTOR := 2.6
 ## fetter schwarzer Ring zwischen Glas und Filz.
 const TABLE_HIDDEN_MESHES: Array[String] = ["Rail", "Skirt", "SkirtBottom", "Underglow", "LEDStrip", "ChromeTrim"]
 
-## Lieferungs-Licht von Ware und Würfeln: zyan, auf jedem Weg zur Werkbank.
-const DELIVERY_COLOR := Color(0.7, 1.7, 2.0, 0.9)
-## Die WÜRFEL-Marke eines Wett-Gewinns.
-const BET_DIE_TINT := Color(0.55, 0.9, 1.0)
-
 ## Wuchs-Faktor des Wett-Tresens: die Fenster-
 ## EINHEIT ist seine eigene Breite (SideBetPanel: size.x/UNIT_DIV), also wachsen
 ## Plots, Fassungen, Löcher UND Schrift gemeinsam um dieses Maß.
@@ -139,20 +134,9 @@ const WETTEN_ROOM := 1.3
 ## Ein Würfel schwebt über der Werkbank wie ein Tray-Würfel, auf derselben Höhe
 ## und über derselben Stasis-Station - er liegt nicht auf, er steht IM Feld.
 const ENGRAVE_HOVER := DiceTrayView.FLOAT_HEIGHT
-## Schwebehöhe NUR der Zwingen: sie stehen als einzige über einem Diagramm, und
-## der seitliche Versatz gegen dieses Netz wächst linear mit der Höhe, sobald die
-## Kamera nicht in der kanonischen Werkbank-Lage steht (Nahsicht). Aus der
-## Würfelgeometrie gelöst statt geschätzt: die Mitte steht eine ganze Kantenlänge
-## über dem Glas, die freie Feldsäule darunter ist damit genau eine halbe
-## Würfelhöhe - kürzer wäre kein Feld mehr, nur noch ein Sockel.
-const CLAMP_HOVER := DiceTrayView.DIE_SCALE * DieBuilder.HALF_EXTENT * 2.0
 
-## Die Datenzellen der Werkbank: Staffel, mit der eine Regal-Zeile aufgeht, und der
-## Takt, in dem eine umsortierte Karte auf ihren neuen Platz gleitet.
-const DATA_CELL_STAGGER := 0.06
-const DATA_CELL_SLIDE_TIME := 0.32
 ## DER TRAGE-BOGEN: was der SPIELER bewegt, fliegt ÜBER dem Tisch -
-## Magazin <-> Walze ist ein Spieler-Zug, die Karte liegt dabei.
+## Lager <-> Leser ist ein Spieler-Zug.
 const CARRY_TIME := 0.45
 const CARRY_PEAK := CardPackView.RAW_HEIGHT * 1.2
 ## Die zwei Sitze, auf denen ein Trage-Bogen endet - danach richtet sich sein
@@ -428,7 +412,7 @@ var shop_charm_bodies: Dictionary = {}
 ## Der Charm, den eine Charm-Wanne gerade zeigt (Platz -> Charm oder null): er wechselt nur
 ## unter dem geschlossenen Tor.
 var _shop_charm_shown: Dictionary = {}
-## Die VERTIEFUNG je Paket-Platz: die Mulde des Magazins in der Tischfläche.
+## Die VERTIEFUNG je Paket-Platz der Theke.
 var _shop_pack_recesses: Array[CardRecessView] = []
 ## Wie schnell ein Paket nach einer Fahrt in seine Mulde sinkt.
 const SHOP_PACK_SETTLE_TIME := 0.14
@@ -481,8 +465,7 @@ var _bet_leaving: Dictionary = {}
 ## Löcherliste. Drei Wetten parken, fahren auf und gehen ab, ohne einander zu stören.
 var bet_shafts: Array[LiftShaftView] = []
 ## Die WANDHAUT, die NUR sie bestellen: matte schwarze Paneele mit versenkten
-## Lichtleisten (tools/gen_pit_skin.py). JEDE Grube des Tisches trägt sie - Wett-Tresen, Laden, Hinterzimmer,
-## Paket-Fläche und Magazin -, damit keine Vertiefung anders liest als die nächste.
+## Lichtleisten (tools/gen_pit_skin.py). JEDE Grube des Tisches trägt sie - Wett-Tresen und Theke -, damit keine Vertiefung anders liest als die nächste.
 const PIT_SKIN: Texture2D = preload("res://assets/textures/gruben_lichtleisten.png")
 ## Und die TIEFFAHRT, die ebenfalls nur sie bestellen: zum Ein- und Ausfahren sinkt
 ## eine Wett-Grube doppelt so tief wie sie aussieht. Nur hier steht die Nachbargrube
@@ -540,7 +523,7 @@ var payout_shaft: LiftShaftView = null
 ## Ihre Tiefe, einmal am tiefsten Stück genommen: ein Neuschnitt mitten in der Reihe
 ## setzte die schon stehende Ware zurück.
 var _payout_depth := 0.0
-## Die zurückgehaltenen Gewinn-Pakete: ihre Kassette steigt erst NACH dem Kassieren.
+## Die zurückgehaltenen Gewinn-Pakete: sie erscheinen erst NACH dem Kassieren im Lager.
 var _payout_packs: Array[int] = []
 ## Was beim Kassieren noch als Licht an sein Ziel reist: je Wette {bet, money, energy}.
 var _payout_claims: Array[Dictionary] = []
@@ -566,11 +549,8 @@ var _secret_info_src: Dictionary = {}
 var _secret_info_until := 0.0
 const SECRET_INFO_LINGER := 0.5
 
-## Die Kassette, die der Zeiger gerade aus der Grube zieht (0 = keine).
+## Der Stempel, den der Zeiger gerade im Lager anhebt (0 = keiner).
 var _hovered_pack_uid := 0
-
-## Die Kamera-Lage vor der INSPEKTION - dorthin geht es beim Verlassen zurück.
-var _die_focus_home: Dictionary = {}
 
 var phase: Phase = Phase.IDLE
 var has_rolled_current_hand: bool = false
@@ -815,9 +795,6 @@ func _setup_score_audio() -> void:
 	score_audio = ScoreAudio.new()
 	score_audio.name = "ScoreAudio"
 	add_child(score_audio)
-	case_show = CaseShow.new()
-	case_show.name = "CaseShow"
-	add_child(case_show)
 	var scoring := func() -> bool: return phase == Phase.SCORING
 	table_screen.pit_score_raised.connect(func(base_up: bool, mult_up: bool) -> void:
 		if scoring.call(): score_audio.on_score_raised(base_up, mult_up))
@@ -1031,8 +1008,7 @@ func _setup_table_screen() -> void:
 		secret_rect.size / ppw * 0.5)
 	_setup_secret_body()
 
-	# Werkstatt: unter dem Pool, linksbündig mit ihm; rechts von Pool und Schale der
-	# Podest-Platz und die Öffnungs-Fläche. Alle Kanten leiten sich aus den echten
+	# Werkstatt: unter dem Pool, linksbündig mit ihm, rechts daneben die Prägebank. Alle Kanten leiten sich aus den echten
 	# Pool-Slot-Positionen ab.
 	var pool_bounds := Rect2()
 	var first_pool_slot := true
@@ -1046,7 +1022,7 @@ func _setup_table_screen() -> void:
 	pool_bounds = pool_bounds.grow(slot_half)
 	_pool_seam_px = slot_half  # dieselbe Naht trennt den Streifen von der Reihe
 
-	# Rechts am Pool die GLEICHUNG samt Podest, die Schale rechts neben ERGEBNIS.
+	# Rechts am Pool die Prägebank.
 	_pool_row_px = pool_bounds
 	var corner := _place_workshop_strip()
 	_place_pit_net_field()
@@ -1172,7 +1148,7 @@ func _place_workshop_strip() -> Rect2:
 	for i in range(1, hits.size()):
 		if hits[i].size.x > 0.0 and hits[i].size.y > 0.0:
 			_add_zone_shape(workshop_click_zone, hits[i])
-	# Die Weitsicht rahmt Werkstatt samt Bank und Schale, die Nahsicht die Werkstatt allein,
+	# Die Weitsicht rahmt Werkstatt samt Bank, die Nahsicht die Werkstatt allein,
 	# oben dazu den Kopfraum einer gegriffenen Karte.
 	var seam := _pool_seam_px
 	var station := bench_rect
@@ -1941,7 +1917,7 @@ var _encore_packs: Array[Pack] = []
 ## Unterdrückt das generische Tray<->Hub-Geld-Licht, während eine Nebenwetten-
 ## Transaktion (Einsatz/Auszahlung) ihr eigenes Licht fährt.
 var _suppress_money_light := false
-## Die Magazin-Plätze der Pakete, die der nächste Einsatz verzehrt, und die Chips
+## Die Lager-Plätze der Pakete, die der nächste Einsatz verzehrt, und die Chips
 ## seines Zahlplans - gemerkt VOR der Buchung, denn danach steht an beiden Orten
 ## nichts mehr, das sich werfen ließe.
 var _pending_bet_packs: Array[Vector2] = []
@@ -2077,7 +2053,7 @@ func _on_payment_comet_arrived(chip_color: Color) -> void:
 
 ## Wette angeklickt (VOR der Zahlung): das generische Geld-Licht unterdrücken und
 ## merken, was gleich fliegt - die Stückelung des Einsatzes und, solange die Pakete
-## noch liegen, ihre Magazin-Plätze. Danach steht an beiden Orten nichts mehr.
+## noch liegen, ihre Lager-Plätze. Danach steht an beiden Orten nichts mehr.
 func _on_side_bet_selected(index: int) -> void:
 	_suppress_money_light = true
 	_pending_bet_packs.clear()
@@ -2100,7 +2076,7 @@ func _bet_stake_chips(bet: SideBet) -> Array[int]:
 
 ## Wette platziert (nach der Zahlung): der Einsatz WIRD GEWORFEN - Geld als
 ## gestapelte Salve von der Einlauf seiner Rinne im Chip-Tray, jedes geopferte Paket von seinem
-## Magazin-Sitz, ⚡ als lose Zelle von der Bank. Er landet auf der PLATTFORM, und die
+## Lager-Sitz, ⚡ als lose Zelle von der Bank. Er landet auf der PLATTFORM, und die
 ## senkt ihn ein: vom Einsatz liegt danach nie mehr etwas. In derselben Fahrt kommt
 ## der GEWINN in Sicht. Reines Schmuckwerk - gebucht ist der Einsatz längst.
 func _on_side_bet_placed(index: int) -> void:
@@ -2412,11 +2388,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		if log_open:
 			_close_round_log()
 			return
-		# Aus der Inspektion führt Rechtsklick EINE Stufe zurück aufs Podest: der
-		# Würfel legt sich in seine Schwebe-Ruhelage, abgewählt ist er noch nicht.
-		if camera_rig.die_focus:
-			_leave_die_focus()
-			return
 		# Rechtsklick an der Prägebank: drehen, heimschicken oder den Block abwählen.
 		if _station_right_click(event.position):
 			return
@@ -2544,7 +2515,7 @@ func _mouse_on_plane(screen_pos: Vector2, height: float) -> Variant:
 ## und zwei Dinge in einer Ebene treffen unter JEDER Kamera dasselbe Pixel. Darum
 ## braucht dieser Platz keine Kamera und keinen Ausgleich.
 ## height: die Höhe der KÖRPERMITTE über der Fläche; ein Körper, der auf dem Glas
-## LIEGEN soll, übergibt seine halbe Kantenlänge (0 = die Kassette hebt sich selbst).
+## LIEGEN soll, übergibt seine halbe Kantenlänge (0 = der Körper hebt sich selbst).
 func _bench_hover_target(px: Vector2, height: float = ENGRAVE_HOVER) -> Vector3:
 	return table_screen.pixel_to_world(px) + Vector3.UP * height
 
@@ -2599,23 +2570,9 @@ func _settle_transfer() -> void:
 
 #endregion
 
-## Eine Stufe zurück aus der INSPEKTION: die Kamera an die gemerkte Station. Idempotent.
-func _leave_die_focus() -> void:
-	var home := _die_focus_home
-	_die_focus_home = {}
-	if not camera_rig.die_focus:
-		return
-	camera_rig.zoom_die_focus_out()
-	camera_rig.release_tilt_immediately()
-	if not home.is_empty():
-		camera_rig.restore_pose(home)
-
-# --- Die Datenzellen der Werkbank ------------------------------------------------
-# Ein versiegeltes Paket ist ein DING: es liegt als Kassette auf dem Glas, im
-# Regal als Stapel und auf der Walze als gestecktes Stück. Die Körper gehören
-# scene_root wie die Zwingen, ihre PLÄTZE nennt das Fenster (stack_anchor_px,
-# press_slot_anchors). Sie tragen keine Kollision: geklickt wird der leere Knopf
-# unter ihnen, es gibt keinen zweiten Trefferweg.
+# --- Die Stempel im Lager --------------------------------------------------------
+# Die Körper gehören scene_root, ihre Plätze nennt das Fenster. Sie tragen keine
+# Kollision: getroffen wird allein das Fenster unter ihnen.
 
 ## Nach jedem Neuaufbau des Werkstatt-Fensters: Loch und Körper des Lagers stehen.
 func _sync_data_cells() -> void:
@@ -2650,12 +2607,6 @@ func _bench_right_click(screen_pos: Vector2) -> bool:
 		_sfx(&"pack_pick", 0.0, 0.75)
 		return true
 	return false
-
-## Ein Display-Rechteck in WELT-Spannen: x quer (Bild-hoch), y längs (Bild-breit).
-func _world_span(px: Vector2) -> Vector2:
-	var origin := table_screen.pixel_to_world(Vector2.ZERO)
-	var span := table_screen.pixel_to_world(px) - origin
-	return Vector2(absf(span.x), absf(span.z))
 
 ## Die halbe Welt-Ausdehnung eines Display-Rechtecks (x quer, y längs).
 func _pit_half(rect: Rect2) -> Vector2:
@@ -2863,11 +2814,6 @@ func _land_flying_stamp(uid: int) -> void:
 	if table_screen != null:
 		table_screen.pack_arrival_flash(_pack_arrival_px(workshop, uid), StampStick.tint_of(run.pack_by_uid(uid)))
 
-## Jeder fliegende Stempel landet sofort (Abbruch einer Zeremonie).
-func _land_flying_stamps_hard() -> void:
-	for uid: int in _flying_stamps.keys():
-		_land_flying_stamp(uid)
-
 ## Ein Abbruch mitten in einer Zeremonie darf keinen Stempel vergessen: was noch
 ## schwebt, kommt sofort an.
 func _land_pending_packs(workshop: WorkshopView, uids: Array[int]) -> void:
@@ -2898,13 +2844,6 @@ func _fly_pack_to_store(workshop: WorkshopView, uid: int, from_px: Vector2,
 func _shop_selling() -> bool:
 	return run != null and (phase == Phase.SHOP
 		or (phase == Phase.IDLE and shop_reopen_allowed and not round_committed))
-
-## Der EINE Aufräum-Pfad für die Löcher: nach jedem Laufwechsel ist JEDER Schacht zu.
-func _close_lift_shafts() -> void:
-	_settle_shop_pack_shaft()
-	_settle_bet_shafts()
-	if table_screen != null:
-		table_screen.clear_lift_pits()
 
 ## Das Regal meldet einen Wechsel: ein Auftritt oder Nachschub tauscht gestaffelt unter
 ## den Toren, alles andere stellt hart (die Schilder ziehen die Tore nach).
@@ -3486,24 +3425,6 @@ func _swallow_shaft_depth() -> float:
 	var lying := DiceTrayView.DIE_SCALE * DieBuilder.HALF_EXTENT * 2.0
 	return maxf(LiftShaftView.standard_depth(), lying * LiftShaftView.SHAFT_ROOM)
 
-## Der Fußabdruck einer Platz-Spanne: ihr Slotraster plus einen halben Platz Saum.
-## Gerechnet aus den SITZEN, nie an Körpern gemessen - wer gerade fährt, steht
-## woanders.
-func _tray_span_field(tray: DiceTrayView, slots: Array) -> Dictionary:
-	if tray == null or slots.is_empty() or tray.slot_roots.is_empty():
-		return {}
-	var lo := Vector2(INF, INF)
-	var hi := Vector2(-INF, -INF)
-	for i: int in slots:
-		if i < 0 or i >= tray.slot_roots.size():
-			continue
-		var at := tray.slot_home_position(i)
-		lo = Vector2(minf(lo.x, at.x), minf(lo.y, at.z))
-		hi = Vector2(maxf(hi.x, at.x), maxf(hi.y, at.z))
-	if lo.x > hi.x:
-		return {}
-	return _field_of(lo, hi)
-
 ## Der Grundriß des Vorrats-Platzes - und damit des offenen PITs: das ganze
 ## Slotraster des Trays plus Saum, gerechnet vom HEIMAT-Ort. Der Träger rückt
 ## darunter vor, das Loch bleibt stehen.
@@ -3916,8 +3837,7 @@ func _stand_pool_tray_hard() -> void:
 	_seat_carrier_hard()
 	if pool_shaft != null and is_instance_valid(pool_shaft):
 		pool_shaft.settle_hard()
-	# Wieder oben: die Aufspannung liegt jetzt sichtbar im Pool (Ort == POOL), die Bank
-	# steht leer, bis der Spieler die Werkstatt öffnet oder den Laden schließt.
+	# Wieder oben: alle Würfel stehen im Pool, die Bank ist leer.
 	if run != null:
 		_refresh_dice_trays()
 	# Der Vorrat spiegelt wieder - NACH dem Auffüllen, damit neu gebaute Slots die
@@ -3955,10 +3875,6 @@ func _reset_tray_stage_hard() -> void:
 ## Der Akzent des Glases: das Teal der Maschine, keine Wett-Farbe.
 const DECK_GLASS_TINT := LiftShaftView.GLOW_COLOR
 
-## Wie eng die Ansicht gerahmt wird: der Kehrwert ist die Bildfüllung der KNAPPEREN
-## Kante (1,08 ≈ 93 %, Saum ~7 %); der geneigte Blick bildet die fernere Kante
-## kleiner ab, gemessen füllt der ganze Rahmen darum ~81 % der Bildhöhe.
-const DECK_GLASS_FRAME_MARGIN := 1.08
 ## Die Draufsicht füllt fast randlos - das Raster steht unverzerrt im Bild.
 const DECK_GLASS_TOP_MARGIN := 1.01
 ## Anteil der Lochhöhe, den die Kopfzeile oben belegt - er bleibt außerhalb des Bildes.
@@ -3975,9 +3891,8 @@ const DECK_GLASS_MAX_EDGE := 2048.0
 const DECK_GLASS_TITLE := "Tippen legt den Block auf die Prägebank"
 
 ## Steht die Ansicht? Dieses Bit ist der EINE Schreiber, und die Marke schützt jede
-## Fahrt. _deck_glass_pinned: die Ansicht schließt sich nach einer Wahl nicht selbst.
+## Fahrt.
 var _deck_glass := false
-var _deck_glass_pinned := false
 var _deck_glass_gen := 0
 ## Fährt der Vorrat schon wieder herauf? Der Abbruch kommt aus zwei Richtungen
 ## (Rechtsklick UND Kamerawechsel), und zweimal schließen hieße zweimal fahren.
@@ -4019,38 +3934,17 @@ func _deck_glass_rect() -> Rect2:
 	var b := table_screen.world_to_pixel(Vector3(at.x - half.x, 0.0, at.z + half.y))
 	return Rect2(a, b - a)
 
-## Der Rahmen der Ansicht in Welt-XZ: das Pool-Loch. half = (halbe Bildbreite, halbe Bildhöhe).
-func _deck_glass_frame() -> Dictionary:
-	if table_screen == null:
-		return {}
-	var field := _pool_parked_field if not _pool_parked_field.is_empty() else _pool_field()
-	if field.is_empty():
-		return {}
-	var at: Vector3 = field["at"]
-	var half: Vector2 = field["half"]
-	var lo := Vector2(at.x - half.x, at.z - half.y)
-	var hi := Vector2(at.x + half.x, at.z + half.y)
-	var middle := (lo + hi) * 0.5
-	return {"at": Vector3(middle.x, 0.0, middle.y),
-		"half": Vector2((hi.y - lo.y) * 0.5, (hi.x - lo.x) * 0.5)}
-
 ## Die Kamera eng auf diesen Rahmen (kein Moduswechsel - die Station bleibt).
 ## Die Ansicht schaut senkrecht von oben allein aufs Raster.
 func _frame_deck_glass() -> void:
-	if _deck_glass_pinned:
-		var field := _pool_parked_field if not _pool_parked_field.is_empty() else _pool_field()
-		if field.is_empty():
-			return
-		var half: Vector2 = field["half"]
-		# Die Kopfzeile darf aus dem Bild fallen: oben (Welt +X) wird ihr Band abgeschnitten.
-		var at: Vector3 = field["at"] - Vector3(half.x * DECK_GLASS_TOP_CROP, 0.0, 0.0)
-		camera_rig.frame_rect_top(at, Vector2(half.y, half.x * (1.0 - DECK_GLASS_TOP_CROP)),
-			DECK_GLASS_TOP_MARGIN)
+	var field := _pool_parked_field if not _pool_parked_field.is_empty() else _pool_field()
+	if field.is_empty():
 		return
-	var frame := _deck_glass_frame()
-	if frame.is_empty():
-		return
-	camera_rig.frame_rect(frame["at"], frame["half"], DECK_GLASS_FRAME_MARGIN)
+	var half: Vector2 = field["half"]
+	# Die Kopfzeile darf aus dem Bild fallen: oben (Welt +X) wird ihr Band abgeschnitten.
+	var at: Vector3 = field["at"] - Vector3(half.x * DECK_GLASS_TOP_CROP, 0.0, 0.0)
+	camera_rig.frame_rect_top(at, Vector2(half.y, half.x * (1.0 - DECK_GLASS_TOP_CROP)),
+		DECK_GLASS_TOP_MARGIN)
 
 ## Zurück an die gemerkte Station - idempotent, denn Wahl, Abbruch und der harte
 ## Weg gehen alle hier durch.
@@ -4069,10 +3963,7 @@ func _deck_glass_target() -> int:
 ## ÖFFNEN: der Vorrat sinkt TIEF und mit bestelltem Schirm, und erst wenn das Glas
 ## GESCHLOSSEN steht, geht das Raster darauf auf. Fire-and-forget mit Lauf- und
 ## Generationsmarke; jeder Abbruch landet hart.
-## BEIDE Wege hinein fahren ENG heran: das Raster ist zu
-## lesen, nicht zu erahnen. pinned sagt seither nur noch, ob die Ansicht sich nach
-## der letzten Wahl selbst schließt.
-func _open_deck_glass(pinned: bool) -> void:
+func _open_deck_glass() -> void:
 	if _deck_glass or run == null or not _fach_swap_live():
 		return
 	if pool_tray_view == null or table_screen == null:
@@ -4081,7 +3972,6 @@ func _open_deck_glass(pinned: bool) -> void:
 	if field.is_empty():
 		return
 	_deck_glass = true
-	_deck_glass_pinned = pinned
 	_deck_glass_closing = false
 	_deck_glass_gen += 1
 	var generation := _deck_glass_gen
@@ -4207,7 +4097,6 @@ func _settle_deck_glass_hard() -> void:
 	_hide_deck_glass_window()
 	_restore_deck_glass_camera()
 	_deck_glass = false
-	_deck_glass_pinned = false
 	_deck_glass_closing = false
 	if pool_shaft != null and is_instance_valid(pool_shaft):
 		pool_shaft.settle_hard()
@@ -4477,7 +4366,7 @@ func _bet_stock() -> Dictionary:
 
 ## Der Körper eines GEWINNS - was die Wette NENNT, liegt da: Geld als echte
 ## Stückelung, Energie als lose Elkos, ein Einzelstück als geprägte
-## Marke. Und jedes Paket als versiegelte Kassette IHRER Sorte und Größe: die stehen
+## Marke. Und jedes Paket als versiegelte Karte IHRER Sorte und Größe: die stehen
 ## seit dem Auswürfeln der Auslage fest, also wirbt der Tresen mit dem, was er wirklich
 ## ausschüttet.
 func _bet_price_spec(bet: SideBet) -> Dictionary:
@@ -4502,7 +4391,7 @@ func _bet_price_spec(bet: SideBet) -> Dictionary:
 				"count": 1, "quality": soul_pack.quality}
 	return _bet_pack_spec(bet, factor)
 
-## Die Kassetten eines Karten-Gewinns in ihrer echten Sorte und Größe.
+## Die Karten eines Karten-Gewinns in ihrer echten Sorte und Größe.
 func _bet_pack_spec(bet: SideBet, factor: float) -> Dictionary:
 	var packs := bet.reward_cards(factor)
 	var tier := packs[0].tier if not packs.is_empty() else Pack.TIER_NORMAL
@@ -5136,7 +5025,7 @@ func _drop_bet_bodies() -> void:
 	_settle_throws()
 
 ## Je Bild: die Körper stehen nur, solange der Tresen zu sehen ist, und der Griff
-## hebt an, was OBEN unter dem Zeiger steht (die Magazin-Geste - gefragt, nie
+## hebt an, was OBEN unter dem Zeiger steht (gefragt, nie
 ## gemeldet); geparkte Ware bleibt liegen, ihre Hover-Antwort ist der Schirm.
 ## Und die GEPARKTEN Gruben stehen, solange das Fenster steht: sie sind Möbel, nicht
 ## Zeremonie - ein fremder Aufräum-Pfad (Vorhangfall, Laufwechsel) schließt sie, und
@@ -5257,7 +5146,7 @@ func _play_bet_money_payouts() -> void:
 			return
 
 ## Phase KARTEN: erst jetzt erscheinen Namen und Plattform der Seite, dann versinkt
-## je Ware-Gewinn seine Kassette (bzw. Marke) am Tresen, reist als Meteor zum Hub
+## je Ware-Gewinn seine Karte (bzw. Marke) am Tresen, reist als Meteor zum Hub
 ## und steigt dort in ihrer Zelle aus der Fläche - eine nach der anderen.
 func _play_bet_goods_payouts() -> void:
 	if payout_ledger != null:
@@ -5405,14 +5294,14 @@ func _note_bet_progress(stats: Dictionary) -> void:
 # --- Die ABLAGE der AUSZAHLUNGS-SEITE -------------------------------------------
 # Der gewonnene Preis wird am Tresen geschluckt (die Take-Fahrt) und taucht auf der
 # Auszahlungs-Seite wieder auf: je Wette EIN Licht über die Nebenwetten->Hub-Ader, und
-# bei seiner Ankunft tickt ihre Zeile. Einen KÖRPER stellt dabei nur WARE (Kassette,
+# bei seiner Ankunft tickt ihre Zeile. Einen KÖRPER stellt dabei nur WARE (Karte,
 # Marke) - als Ablage-ZEILE unter GESAMT, links ihr Name, rechts die Fassung, aus der
 # er steigt; Geld und ⚡ sind Zeilen wie jede andere Quelle. Das KASSIEREN senkt die
 # Körper wieder ein, und erst DANN reist der Gewinn als Licht an sein Ziel. Die Körper
 # sind reine ANZEIGE - jede Zahl steht längst in GameRun, keine Buchung hängt an ihnen.
 
 ## Ob der Gewinn dieser Wette als Körper auf der Ablage steht: Ware ja, Geld und ⚡
-## nein. Ein am vollen Magazin GANZ zu Geld zerfallener Paket-Gewinn stellt nichts.
+## nein.
 func _payout_body_wanted(bet: SideBet) -> bool:
 	if bet.pays_cards():
 		return not bet.awarded_packs.is_empty()
@@ -5556,8 +5445,8 @@ func _sink_payout_bodies() -> void:
 	_settle_payout_shafts()
 
 ## Und DANN je Gewinnart ihr ZIEL-Licht (gebucht ist alles längst): Geld zum Chip-Tray,
-## ⚡ zur Bank, Paket und Sonderposten auf ihren reservierten Magazin-Platz, wo die
-## zurückgehaltene Kassette aus dem Grubenboden steigt, ein Modul fährt zu den
+## ⚡ zur Bank, Paket und Sonderposten auf ihren reservierten Lager-Platz, wo der
+## zurückgehaltene Stempel erscheint, ein Modul fährt zu den
 ## Chips. Die Presse-Marke zeigt sich selbst.
 func _fly_payout_targets() -> void:
 	if table_screen == null:
@@ -5583,9 +5472,8 @@ func _fly_payout_targets() -> void:
 	_payout_claims.clear()
 	_payout_packs.clear()
 
-## Das Licht EINER kassierten Wette. Ein Paket und sein Geld schließen einander nicht
-## aus: ein am vollen Magazin zerfallener Gewinn zahlt bar. JEDES gewährte Paket
-## bekommt seinen eigenen Kometen auf seinen reservierten Magazin-Platz.
+## Das Licht EINER kassierten Wette. JEDES gewährte Paket
+## bekommt seinen eigenen Kometen auf seinen reservierten Lager-Platz.
 func _fly_payout_claim(bet: SideBet, claim: Dictionary, workshop: WorkshopView,
 		hub_px: Vector2) -> void:
 	if workshop != null and is_instance_valid(workshop):
@@ -5626,7 +5514,7 @@ func _fly_payout_money() -> void:
 			table_screen.treasure_window.glint())
 
 ## Gewinn-Pakete bleiben ZURÜCKGEHALTEN: gebucht sind sie mit der Abrechnung, aber
-## ihre Kassette steigt erst nach dem Kassieren im Magazin. Armiert wird im selben
+## sie erscheinen erst nach dem Kassieren im Lager. Armiert wird im selben
 ## synchronen Zug wie die Buchung - dazwischen liegt kein Bild.
 func _withhold_payout_packs(won: Array[SideBet]) -> void:
 	var workshop: WorkshopView = table_screen.workshop_window if table_screen != null else null
@@ -5649,8 +5537,7 @@ func _settle_payout_shafts() -> void:
 		payout_shaft.settle_hard()
 
 ## Der EINE Aufräum-Pfad der Ablage: jeder Körper frei, jede Sektion bündig, jedes Loch
-## zu - und eine zurückgehaltene Kassette kommt sofort an, damit keine unter dem
-## Grubenboden vergessen wird. Reset und Laufwechsel laufen hier durch.
+## zu - und ein zurückgehaltener Stempel kommt sofort an, damit keiner vergessen wird. Reset und Laufwechsel laufen hier durch.
 func _drop_payout_bodies() -> void:
 	_payout_gen += 1
 	for index: int in payout_bodies:
@@ -5668,7 +5555,7 @@ func _drop_payout_bodies() -> void:
 	_payout_depth = 0.0  # die nächste Ablage mißt ihre Tiefe neu
 	_settle_payout_shafts()
 
-## Die Magazin-Plätze der Pakete, die dieser Einsatz gleich verzehrt - gefragt VOR
+## Die Lager-Plätze der Pakete, die dieser Einsatz gleich verzehrt - gefragt VOR
 ## der Buchung, denn danach steht dort nichts mehr. WELCHE es sind, sagt GameRun
 ## (typ- und größengenau); hier wird nicht zweitgewählt.
 func _bet_stake_pack_anchors(bet: SideBet) -> Array[Vector2]:
@@ -5685,7 +5572,7 @@ func _bet_stake_pack_anchors(bet: SideBet) -> Array[Vector2]:
 ## Der EINSATZ wird GEWORFEN: was der Spieler zahlt, fliegt als Körper von seinem
 ## echten Zuhause MITTIG auf den Plot - Geld als gestaffelte Salve vom Einlauf seiner
 ## Rinne im Chip-Tray, die sich dort zu EINEM flachen Turm stapelt, jedes geopferte Paket von
-## SEINEM Magazin-Sitz, ⚡ als lose Zelle vom Energie-Ring. Erst wenn der
+## SEINEM Lager-Sitz, ⚡ als lose Zelle vom Energie-Ring. Erst wenn der
 ## Stapel VOLL steht, bekommt on_land die gelandeten Körper - und die Sektion senkt
 ## sie ein. Liefert die Laufzeit der Salve.
 func _throw_bet_stake(bet: SideBet, pack_anchors: Array[Vector2],
@@ -5697,11 +5584,11 @@ func _throw_bet_stake(bet: SideBet, pack_anchors: Array[Vector2],
 	var entries: Array = []
 	match bet.stake_kind:
 		SideBet.Stake.PACKS:
-			# Je geopfertem Paket EINE Kassette, jede von IHREM Sitz - ohne Magazin
+			# Je geopfertem Paket EIN Stempel, jeder von SEINEM Sitz - ohne Lager
 			# (Werkbank nicht gestellt) wirft das Chip-Tray vom Hub-Rand her.
 			var anchors := pack_anchors.duplicate()
 			if anchors.is_empty():
-				anchors.append(Vector2(-1, -1))  # kein Magazin: der Hub zahlt
+				anchors.append(Vector2(-1, -1))  # kein Lager: der Hub zahlt
 			for i in anchors.size():
 				var from := _data_cell_seat(anchors[i]) if anchors[i].x >= 0.0 \
 					else _treasure_throw_point()
@@ -5730,7 +5617,7 @@ func _throw_bet_stake(bet: SideBet, pack_anchors: Array[Vector2],
 # --- Griff und Beschriftung in der Auslage -------------------------------------
 
 ## Das Stück unter dem Zeiger: pro Bild gefragt, nie gemeldet - der Zeiger liegt
-## auf dem Tisch, mouse_entered erreicht die Auslage nie (die Magazin-Grammatik).
+## auf dem Tisch, mouse_entered erreicht die Auslage nie.
 ## Der Griff hebt das Stück, das Fenster schreibt seine Beschriftung.
 func _sync_vitrine_hover() -> void:
 	# Der Tausch-Wähler hat kein Signal und der Kamera-Fokus keinen eigenen Ruf -
@@ -5996,9 +5883,9 @@ func _on_secret_goods_purchased(uids: Array[int]) -> void:
 		if i < uids.size() - 1:
 			await get_tree().create_timer(STAMP_METEOR_GAP).timeout
 
-## Standplatz einer Zelle über einem Display-Pixel: OHNE Hub. Die Kassette hebt
-## ihren Körper selbst auf halbe Dicke, ihr Ursprung liegt also schon auf dem
-## Glas - und damit projiziert sie unter jeder Kamera auf genau diesen Punkt.
+## Standplatz einer Zelle über einem Display-Pixel: OHNE Hub. Der Körper hebt
+## sich selbst auf halbe Dicke, sein Ursprung liegt also schon auf dem
+## Glas - und damit projiziert er unter jeder Kamera auf genau diesen Punkt.
 func _data_cell_seat(px: Vector2) -> Vector3:
 	return _bench_hover_target(px, 0.0)
 
@@ -6044,11 +5931,8 @@ func _pack_lying_px() -> Vector2:
 const PACK_DROP_HEIGHT := 9.0
 const PACK_HULL_REST := 3.2
 const PACK_HULL_FALL := 0.35
-const PACK_OPTION_FALL := 0.5
 ## Die Riegel der Buchten erscheinen versetzt je Option.
 const PACK_FAB_STAGGER := 0.18
-const PACK_OPTION_STAGGER := 0.07
-const PACK_OPTION_PEAK := 1.6
 const PACK_LEAVE_TIME := 0.4
 ## Der Trage-Bogen einer gekauften Hülle aus ihrem Laden-Platz; der Saum ihrer Sektion.
 const PACK_CASE_FLIGHT := 0.85
@@ -6062,7 +5946,7 @@ const PACK_OPENING_MARGIN := 1.06
 const PACK_FRAME_RISE := 2.1
 ## Luft über der oberen Würfelreihe des Vorrats (Welt, quer zur Tischkante).
 const PACK_FRAME_HEAD_AIR := 1.2
-## Karten-Paket: Fläche ∪ Magazin, und die Gewählten tragen sich im Bogen auf ihren Platz.
+## Karten-Paket: Fläche ∪ Lager, und die Gewählten tragen sich im Bogen auf ihren Platz.
 const PACK_CARD_FRAME_MARGIN := 1.03
 const PACK_CARD_CARRY_TIME := 0.6
 const PACK_CARD_CARRY_PEAK := 1.4
@@ -6088,8 +5972,6 @@ var _choice_trays: Array[Node3D] = []
 var _case_bought: CardPackView = null
 ## Wo das Fenster der Auswahl gerade steht (die Seite im Hub).
 var _choice_window_rect := Rect2()
-## Ton der Show (Töne beim Aufbau synthetisiert).
-var case_show: CaseShow
 
 ## Die Hülle eines Pakets, liegend im Anzeigemaß der Karten.
 func _spawn_hull(pack_sort: String, at: Vector3,
@@ -6115,7 +5997,7 @@ func _spawn_bag(module_pack: ModulePack, at: Vector3) -> CardPackView:
 ## Ein Paket-Platz ist gekauft. Ein Karten- oder Seelen-Paket ist damit schon geöffnet
 ## (GameRun): seine Hülle wird die Hülle der Öffnung und fliegt im Trage-Bogen in die
 ## Fläche (_open_pack_choice). Die Sonder-Karte sinkt mit ihrer Sektion (der Schreiber
-## fährt sie), und ein Komet bringt sie ins Magazin. Gebucht ist längst.
+## fährt sie), und ein Komet bringt sie ins Lager. Gebucht ist längst.
 func _on_shop_pack_purchased(seat: int) -> void:
 	_sfx(&"shop_buy")
 	if run == null or charm_shop == null or not is_instance_valid(charm_shop):
@@ -6153,7 +6035,7 @@ func _on_shop_pack_purchased(seat: int) -> void:
 		_free_body(cell)
 
 ## Die Sonder-Karte: nach dem Absinken fährt ein Komet die Werkstatt-Ader entlang,
-## und auf dem Magazin-Platz steigt sie.
+## und auf dem Lager-Platz erscheint sie.
 func _deliver_shop_special(from_px: Vector2, uid: int) -> void:
 	var workshop: WorkshopView = table_screen.workshop_window if table_screen != null else null
 	if workshop == null or not is_instance_valid(workshop) or run == null:
@@ -6207,7 +6089,7 @@ func _pack_opening_ready() -> bool:
 		return false
 	if not _card_carries.is_empty() or _bag_sinking != null or _transferring:
 		return false
-	if not _table_operable() or camera_rig.die_focus or _deck_glass or log_open \
+	if not _table_operable() or _deck_glass or log_open \
 			or _hub_page_blocked():
 		return false
 	return not _part_install_forced() and not _install_seating
@@ -6264,7 +6146,7 @@ func _frame_snug(rect: Rect2, margin: float) -> void:
 func _hub_rect_px() -> Rect2:
 	return _window_rect(table_screen.hub) if table_screen != null else Rect2()
 
-## Ein Karten-Paket rahmt NUR den Hub (das Magazin bliebe zu klein).
+## Ein Karten-Paket rahmt NUR den Hub (das Lager bliebe zu klein).
 func _card_opening_frame_px() -> Rect2:
 	return _hub_rect_px()
 
@@ -6605,16 +6487,6 @@ func _place_choice_window() -> void:
 	table_screen.show_opening_window(shown)
 	pack_choice_view.relayout()
 
-## Eine Weltlänge aus Display-Pixeln (quer, Welt Z).
-func _world_len_from_px(px: float) -> float:
-	var per := _world_len_px(1.0)
-	return px / per if per > 0.0 else 0.0
-
-## Ein Ring auf der Seite, wo etwas geschieht.
-func _case_impulse(px: Vector2, color: Color) -> void:
-	if table_screen != null:
-		table_screen.pack_arrival_flash(px, color)
-
 ## Der Modal-Weg: nur das Fenster der Auswahl bekommt den Zeiger.
 func _handle_pack_choice_input(event: InputEvent) -> void:
 	var mouse := event as InputEventMouse
@@ -6671,7 +6543,7 @@ func _on_pack_choice_reshuffle() -> void:
 		_choice_landed = true
 		pack_choice_view.options_landed()
 
-## BESTÄTIGT: GameRun bucht die Wahl, dann fliegt die Karte im Trage-Bogen ins Magazin
+## BESTÄTIGT: GameRun bucht die Wahl, dann fliegt die Karte im Trage-Bogen ins Lager
 ## und Ungewähltes zerfällt.
 func _on_pack_choice_confirmed(indices: Array) -> void:
 	if not _pack_choice_modal() or run == null:
@@ -7006,7 +6878,6 @@ const BENCH_DIE_CLOSE := 0.3
 const BENCH_DIE_SLIDE := 0.28
 ## Der Geist hebt seine Platten (Welt), die Heftung leuchtet gold.
 const BENCH_GHOST_LIFT := 0.2
-const BENCH_PIN_RIM := Color(1.0, 0.72, 0.15)
 const BENCH_RIM_ENERGY := 3.0
 const BENCH_DISCHARGE_SPEED := 4.0
 const BENCH_DISCHARGE_LOW := 0.8
@@ -7030,10 +6901,6 @@ func _block_shown_row() -> int:
 			return row
 	return -1
 
-## Die sechs Würfel des Blocks einer Reihe in Sitz-Reihenfolge; null = leerer Sitz.
-func _block_dice_of_row(row: int) -> Array:
-	return _block_dice(_block_of_row(row) if row >= 0 else -1)
-
 ## Die sechs Sitze eines Blocks (null = leer).
 func _block_dice(block: int) -> Array:
 	if block < 0 or run == null:
@@ -7047,7 +6914,7 @@ func _block_dice(block: int) -> Array:
 
 ## Dürfen die Würfel in der Bank liegen? Nie im Raster, einer Öffnung oder im Einbau, und nur, solange der Vorrat steht.
 func _bench_dice_allowed() -> bool:
-	if run == null or not _pool_standing or _deck_glass or camera_rig.die_focus:
+	if run == null or not _pool_standing or _deck_glass:
 		return false
 	if pool_feeder_frame == null or not is_instance_valid(pool_feeder_frame):
 		return false
@@ -7376,7 +7243,7 @@ func _place_press_bench_body() -> void:
 	table_screen.set_raised_floor(_bank_px.get("sockel", Rect2()), PressBenchBody.SOCKEL, &"bench")
 
 # --- Die RIEGEL der PRÄGEBANK (Plan docs/plan_stempel_riegel.md, Welle 2) ----------------------
-# Jeder Stempel auf der Bank steckt als StampStick in einem LESER bzw. im ENTLADE-Schlitz; auf dem
+# Jeder Stempel auf der Bank steckt als StampStick in einem LESER; auf dem
 # Brett liegt kein Körper, die Platten zeigen die Lage. Die Bank meldet, was wo steckt
 # (reader_state); _sync_bench_stamps ist der EINE Abgleich je Bild, _bench_stamps_home_hard der
 # EINE harte Weg. Was die Bank verläßt, fährt heraus und fliegt im Trage-Bogen heim ins Lager bzw.
@@ -7793,17 +7660,6 @@ func _handle_tray_drag_input(event: InputEvent) -> void:
 		_note_pool_tap()
 		_bench_show_block(run.owned_pool.find(tapped) if run != null else -1)
 
-## Das Feld einer würfelgroßen Sektion unter Pool-Sitz seat (leer = keiner): der Sitz,
-## um Wand und Luft eingerückt.
-func _bench_pool_field(seat: int) -> Dictionary:
-	var field := _tray_span_field(pool_tray_view, [seat])
-	if field.is_empty():
-		return {}
-	var cut := LiftShaftView.WALL + 0.06
-	var h: Vector2 = (field["half"] as Vector2) - Vector2(cut, cut)
-	field["half"] = Vector2(maxf(h.x, 0.05), maxf(h.y, 0.05))
-	return field
-
 ## Die Prägebank zeigt den Block des Vorrats-Würfels index (-1 = nichts).
 func _bench_show_block(index: int) -> void:
 	var bench := table_screen.press_bench if table_screen != null else null
@@ -7861,7 +7717,7 @@ func _try_pool_double_click(event: InputEvent) -> bool:
 			or button.button_index != MOUSE_BUTTON_LEFT:
 		return false
 	if _deck_glass or _pack_choice_modal() or not _fach_swap_live() \
-			or camera_rig.workshop_close or camera_rig.die_focus:
+			or camera_rig.workshop_close:
 		return false
 	var field := _deck_glass_rect()
 	var pixel := _screen_pixel(button.position)
@@ -7869,7 +7725,7 @@ func _try_pool_double_click(event: InputEvent) -> bool:
 		return false
 	_undo_pool_tap()
 	_sfx(&"raster_toggle")
-	_open_deck_glass(true)
+	_open_deck_glass()
 	return true
 
 ## Der erste Klick des Doppelklicks hat schon einen Block gezeigt - zurück auf den davor.
@@ -8613,10 +8469,6 @@ func _screen_forwards_pixel(pixel: Vector2, is_click: bool) -> bool:
 	# nichts mehr etwas an.
 	if camera_rig.mode == CameraRig.Mode.TITLE:
 		return hub != null and hub.get_rect().has_point(pixel)
-	# Die INSPEKTION ist ebenfalls modal: im Bild steht nur noch der Würfel, und was
-	# zufällig hinter ihm liegt, ist kein Klickziel.
-	if camera_rig.die_focus:
-		return false
 	# Und der EINBAU: wer ein Modul schuldet, bedient nur die Chips.
 	if _part_install_forced():
 		return false
@@ -8652,7 +8504,7 @@ func _screen_forwards_pixel(pixel: Vector2, is_click: bool) -> bool:
 	var workshop: WorkshopView = table_screen.workshop_window
 	var workshop_focused := camera_rig.mode == CameraRig.Mode.WORKSHOP
 	if workshop != null and is_instance_valid(workshop):
-		# Walze, Präge-Sitz, Magazin und Podest - der leere Filz dazwischen gehört nicht dazu.
+		# Nur ihre Bauteile - der leere Filz dazwischen gehört nicht dazu.
 		for rect in workshop.hit_rects():
 			if TableScreen.window_takes_pixel(workshop, rect, pixel, is_click,
 					workshop_focused, flying):
@@ -8679,8 +8531,7 @@ func _pit_forwards_pixel(pixel: Vector2) -> bool:
 ## Trays aus dem Bild, Kamera steht still). Auf einem Knopf passiert nichts -
 ## der Doppelklick ist dort schon der zweite Klick auf die Karte.
 func _try_workshop_close_zoom(event: InputEvent) -> bool:
-	if camera_rig.mode != CameraRig.Mode.WORKSHOP or camera_rig.workshop_close \
-			or camera_rig.die_focus:
+	if camera_rig.mode != CameraRig.Mode.WORKSHOP or camera_rig.workshop_close:
 		return false
 	var button := event as InputEventMouseButton
 	if button == null or not button.pressed or not button.double_click \
@@ -8735,7 +8586,7 @@ func _try_zoom_click(screen_pos: Vector2) -> void:
 ## dort geht es eine Stufe zurück, nicht an eine andere Station.
 func _workshop_exits_to_pool() -> bool:
 	return camera_rig != null and camera_rig.mode == CameraRig.Mode.WORKSHOP \
-		and not camera_rig.workshop_close and not camera_rig.die_focus \
+		and not camera_rig.workshop_close \
 		and not _deck_glass
 
 ## Zoom-Ziel unter einem Bildschirmpunkt (Klickzonen-Layer 8); -1 = keines.
@@ -8811,7 +8662,7 @@ func _handle_zoom_wheel(event: InputEventMouseButton) -> void:
 		return
 
 	wheel_accum = 0.0
-	if camera_rig.mode != CameraRig.Mode.OVERVIEW or camera_rig.die_focus \
+	if camera_rig.mode != CameraRig.Mode.OVERVIEW \
 			or camera_rig.workshop_close:
 		_wheel_station(event.position, up)
 		return
@@ -8827,10 +8678,10 @@ func _wheel_station(screen_pos: Vector2, up: bool) -> void:
 	if camera_rig.mode == CameraRig.Mode.JUKEBOX and jukebox != null:
 		jukebox.scroll(-1 if up else 1)
 		return
-	if camera_rig.mode == CameraRig.Mode.HUB and not camera_rig.die_focus:
+	if camera_rig.mode == CameraRig.Mode.HUB:
 		_wheel_hub(screen_pos, up)
 		return
-	if camera_rig.mode != CameraRig.Mode.WORKSHOP or camera_rig.die_focus or _deck_glass:
+	if camera_rig.mode != CameraRig.Mode.WORKSHOP or _deck_glass:
 		return
 	var workshop: WorkshopView = table_screen.workshop_window if table_screen != null else null
 	var camera := get_viewport().get_camera_3d()
@@ -8862,7 +8713,7 @@ func _free_camera_allowed() -> bool:
 		return false
 	# Der TITEL ist modal und die INSPEKTION auch; die Werkstatt-NAHSICHT nicht (die
 	# Werkstatt-Kamera bewegt sich wie die Übersicht).
-	if camera_rig.mode == CameraRig.Mode.TITLE or camera_rig.die_focus:
+	if camera_rig.mode == CameraRig.Mode.TITLE:
 		return false
 	if _part_install_forced() or _install_seating or _pack_choice_modal():
 		return false  # der Einbau hält die Kamera an den Chips, die Öffnung am Hub
@@ -9076,7 +8927,7 @@ func _write_press_bench_hint(pixel: Vector2, mouse: Vector2, hover_uid: int) -> 
 
 ## Der überfahrene Vorrats-Würfel (null = keiner).
 func _workshop_hover_die(pixel: Vector2) -> DieDefinition:
-	if pixel.x >= 0.0 and not _deck_glass and not camera_rig.die_focus:
+	if pixel.x >= 0.0 and not _deck_glass:
 		var seat := _pool_tray_slot_at(get_viewport().get_mouse_position())
 		if seat >= 0:
 			return pool_tray_view.slot_defs[seat]
@@ -12347,7 +12198,7 @@ func _on_round_complete() -> void:
 			run.old_penny_payouts += 1
 			_update_charm_badges()  # sein Chip zeigt ab jetzt die nächste Summe
 		# NACH dem Geld der Runde werden die Wett-Gewinne gezählt: erst die
-		# Geld-/⚡-Wetten (Preis versinkt, Meteor, Zeile), dann die KARTEN (Kassette
+		# Geld-/⚡-Wetten (Preis versinkt, Meteor, Zeile), dann die KARTEN (Karte
 		# versinkt, Meteor, Auftritt auf der Seite) - eine nach der anderen.
 		await _play_bet_money_payouts()
 		if phase != Phase.PAYOUT:
@@ -12364,7 +12215,7 @@ func _on_round_complete() -> void:
 		if phase != Phase.PAYOUT:
 			return  # Spiel wurde während des Wischs zurückgesetzt
 		# Boss-Runde: die Seelen-Karte - gebucht zuerst, dann fliegt sie als Licht vom Hub
-		# auf ihren Magazin-Platz.
+		# auf ihren Lager-Platz.
 		var reward_cards: Array[Pack] = []
 		if run.is_boss_round():
 			run.settle_block_deals()
@@ -12388,7 +12239,7 @@ func _on_round_complete() -> void:
 			if phase != Phase.PAYOUT:
 				return  # Spiel wurde vor dem Kassieren zurückgesetzt
 			# Das KASSIEREN räumt die Ablage: erst versinken die Körper in der Fläche,
-			# dann erst reist jeder Gewinn als Licht an sein Ziel - eine Kassette, die
+			# dann erst reist jeder Gewinn als Licht an sein Ziel - eine Karte, die
 			# steigt, während ihr Körper noch auf der Seite steht, wäre zweimal da.
 			await _sink_payout_bodies()
 			if phase != Phase.PAYOUT:
@@ -12436,7 +12287,7 @@ func _on_round_complete() -> void:
 			table_screen.set_round_pulse(false)
 		_show_game_over(hand_total)
 
-## Die gebuchten Seelen-Karten reisen vom Hub ins Magazin, leicht gestaffelt.
+## Die gebuchten Seelen-Karten reisen vom Hub ins Lager, leicht gestaffelt.
 func _fly_reward_cards(cards: Array[Pack]) -> void:
 	var workshop: WorkshopView = table_screen.workshop_window if table_screen != null else null
 	if workshop == null or not is_instance_valid(workshop):
@@ -12480,7 +12331,7 @@ func _resolve_side_bets(cleared: bool) -> void:
 	_suppress_money_light = true
 	var won := run.resolve_side_bets(result)
 	_suppress_money_light = false
-	# Im SELBEN synchronen Zug wie die Buchung: das Magazin hält die Gewinn-Kassette
+	# Im SELBEN synchronen Zug wie die Buchung: das Lager hält die Gewinn-Karte
 	# zurück, bis kassiert ist - dazwischen liegt kein Bild, sie blitzt also nie auf.
 	_withhold_payout_packs(won)
 	var plan := _bet_ledger_plan(won, factor, ids, energy_room)
@@ -12566,8 +12417,7 @@ func _note_bet_refund() -> void:
 
 ## Was JEDE gewonnene Wette der Auszahlungs-Seite meldet: dieselben Formeln wie
 ## GameRun._pay_side_bet, gerechnet gegen den Stand VOR der Buchung. Sachgewinne
-## (Karten, Modul, Würfel) melden nichts - nur was am vollen Magazin zu Geld
-## zerfallen ist, steht ehrlich in der Zeile SEINER Wette.
+## (Karten, Modul, Seele) melden nichts.
 func _bet_ledger_plan(won: Array[SideBet], factor: float, ids: Array[String],
 		energy_room: int) -> Array[Dictionary]:
 	var plan: Array[Dictionary] = []
@@ -12593,7 +12443,7 @@ func _open_side_bet_betting() -> void:
 	if table_screen != null and table_screen.side_bet_window != null:
 		# Ziele frieren HIER ein: die GESPEICHERTE Quota, nicht die wirksame -
 		# eine später unterschriebene Klausel darf kein gedrucktes Ziel verschieben.
-		# Und das MAGAZIN reicht seine Inventar-Sicht mit: eine Paket-Einsatz-Vorlage
+		# Und das LAGER reicht seine Inventar-Sicht mit: eine Paket-Einsatz-Vorlage
 		# liegt nur aus, wenn der Spieler die genannte Ware wirklich besitzt.
 		table_screen.side_bet_window.open_betting(
 			SideBet.roll_offers(SideBetPanel.OFFER_COUNT, run.progress_tier(), run.round_goal,
@@ -12752,8 +12602,7 @@ func _play_round_end_charm_ceremony(ids: Array[String], cleared_stages: int) -> 
 
 ## Füllhorn: ab fünf geräumten Überladungs-Stufen fällt je Exemplar ein
 ## versiegelter Sonderposten an. Gebucht ist er, bevor das Licht startet - der
-## Komet fliegt hinterher auf den Magazin-Platz, und dort steigt seine Kassette
-## durch die Fläche (die eine Ankunft des Magazins).
+## Komet fliegt hinterher auf den Lager-Platz, und dort erscheint sein Stempel.
 func _play_encore_meteor(index: int, copy: int) -> void:
 	if copy >= _encore_packs.size():
 		return
@@ -12797,8 +12646,8 @@ func _play_jewelry_box_meteors(index: int, copy: int) -> void:
 		return
 	await get_tree().create_timer(CHARM_PAYOUT_STEP_INTERVAL).timeout
 
-## EIN Meteor der Salve: Dock-Pad -> Magazin-Platz seines Pakets. Das
-## Schmuckkästchen schenkt ein FIXINHALT-PAKET, kein loses Stück - die Kassette
+## EIN Meteor der Salve: Dock-Pad -> Lager-Platz seines Pakets. Das
+## Schmuckkästchen schenkt ein FIXINHALT-PAKET, kein loses Stück - es
 ## bleibt verdeckt, bis das Licht ankommt. Liefert die Flugzeit.
 func _fire_jewelry_box_meteor(grant: Dictionary, from_px: Vector2) -> float:
 	var workshop: WorkshopView = table_screen.workshop_window if table_screen != null else null
@@ -12959,8 +12808,7 @@ func _play_stamp_machine_meteors(index: int) -> void:
 		return
 	await get_tree().create_timer(CHARM_PAYOUT_STEP_INTERVAL).timeout
 
-## Schickt EIN versiegeltes Paket über die Werkstatt-Ader ins Magazin und bucht es
-## bei ANKUNFT; dort steigt es als Kassette durch die Fläche. Liefert die Flugzeit.
+## Schickt EIN Paket als Kometen ins Lager und bucht es bei ANKUNFT. Liefert die Flugzeit.
 ## Die Ankunft vergleicht die Lauf-INSTANZ, nicht nur die Phase: ein "Neues Spiel"
 ## im Flug bekäme sonst das Paket des alten Laufs gutgeschrieben.
 func _fire_charm_pack(pack: Pack, from_px: Vector2) -> float:
@@ -12977,8 +12825,7 @@ func _fire_charm_pack(pack: Pack, from_px: Vector2) -> float:
 	get_tree().create_timer(maxf(travel, 0.05)).timeout.connect(func() -> void:
 		if run != launched or phase != Phase.PAYOUT or table_screen == null:
 			return
-		# Gebucht wird bei Ankunft - die Kassette steigt danach durch die Fläche,
-		# statt auf ihrem Platz aufzuploppen.
+		# Gebucht wird bei Ankunft.
 		var stashed := run.grant_pack(pack)
 		_rising_packs[stashed.pack_uid] = true
 		if is_instance_valid(workshop):
@@ -13180,11 +13027,6 @@ func _on_camera_mode_changed(new_mode: CameraRig.Mode) -> void:
 	if _deck_glass:
 		_deck_glass_home = {}
 		_close_deck_glass()
-	# Wer aus der INSPEKTION wegzoomt, hat sie zugeklappt gemeint - das Zuhause wird
-	# VERGESSEN, der Spieler ist schon unterwegs. Der eigene Fokus-Rahmen meldet
-	# keinen Wechsel und kommt hier gar nicht an. Die ZIELWAHL überlebt den Wechsel:
-	# das Podest gehört dem Fenster, nicht der Station.
-	_die_focus_home = {}
 	# Ebenso eine Öffnung, die schon abgeht: ihr Rückflug risse die neue Fahrt zurück.
 	if _choice_leaving or pack_choice_view == null \
 			or pack_choice_view.mode() == PackChoiceView.MODE_NONE:
@@ -13940,7 +13782,7 @@ func _sync_part_install() -> void:
 		if _part_install_framed and not camera_rig.is_animating \
 				and _part_install_frame_pit != _pit_install_mode():
 			_frame_part_install(true)  # Wett-Modul fertig, die Paket-Module folgen (oder umgekehrt)
-		if not _part_install_framed and _table_operable() and not camera_rig.die_focus:
+		if not _part_install_framed and _table_operable():
 			_frame_part_install()
 		if _pit_install_mode():
 			_drop_install_ghost()
@@ -14237,7 +14079,7 @@ func _sync_part_hover() -> void:
 	if table_screen == null or camera_rig == null:
 		return
 	var pick := {}
-	if _table_operable() and not camera_rig.die_focus and not _deck_glass and not log_open:
+	if _table_operable() and not _deck_glass and not log_open:
 		pick = _part_pick_at(get_viewport().get_mouse_position())
 	var key := String(pick.get("key", ""))
 	var slot := int(pick.get("slot", -1))
@@ -14492,7 +14334,7 @@ func _pit_part_rest(i: int, n: int) -> Vector3:
 		(float(i - column * per_column) - float(in_column - 1) * 0.5) * pitch))
 	return Vector3(at.x, DicePit.FLOOR_TOP + LiftShaftView.FLOOR_CLEAR, at.z)
 
-## Der Grundriß des liegenden Beutels in Display-Pixeln (wie eine liegende Kassette).
+## Der Grundriß des liegenden Beutels in Display-Pixeln.
 func _bag_footprint_px() -> Vector2:
 	return _pack_lying_px() * CardPackView.FOOT_ROOM
 

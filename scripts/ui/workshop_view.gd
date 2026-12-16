@@ -12,11 +12,8 @@ signal pack_unslotted(slot_index: int, uid: int)
 const TEXT_COLOR := Color(1.35, 1.35, 1.3)
 const MUTED_COLOR := Color(0.75, 0.78, 0.9)
 const GOLD := Color("#ffd319")
-const OPERATOR_TINT := PressNetView.OPERATOR_TINT
 ## So viele u ist eine Würfelfläche breit.
 const U_PER_FACE := 11.0
-const SPENT_TEXT := "GEPRÄGT"
-const BANNED_TEXT := "GESPERRT"
 ## Fuge zwischen Streifen und Lager, in u.
 const DRUM_SHELF_GAP := 4.0
 ## Mindestfuge zwischen Lager und Stations-Bucht, in u.
@@ -116,13 +113,6 @@ static func text_block_lines(font: Font, text: String, width: float, px: int) ->
 		width, px, -1, TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND
 			| TextServer.BREAK_ADAPTIVE)
 	return maxi(int(round(block.y / line)), 1)
-
-static func text_block_height(font: Font, text: String, width: float, px: int,
-		spacing: int) -> float:
-	var lines := text_block_lines(font, text, width, px)
-	if lines <= 0:
-		return 0.0
-	return float(lines) * font.get_height(px) + float(lines - 1) * float(spacing)
 
 func refresh() -> void:
 	if not is_inside_tree() or _store == null:
@@ -394,10 +384,6 @@ func store_rect() -> Rect2:
 func store_rect_global() -> Rect2:
 	return _global(store_rect())
 
-## Das Pult der Speicherbank in Display-Pixeln (dort steht der Körper, kein Loch).
-func store_window_rect() -> Rect2:
-	return _global(drum().get("store_window", Rect2()))
-
 ## Die Zelle des Lagers in Display-Pixeln (= die Brettzelle).
 func store_cell_px() -> float:
 	return float(drum().get("store_cell", unit() * CELL_FALLBACK_UNITS))
@@ -430,9 +416,6 @@ func deliver_pack(uid: int) -> bool:
 	refresh()
 	return true
 
-func withheld(uid: int) -> bool:
-	return _pending_arrivals.has(uid)
-
 ## Der PLATZ eines Stempels (Zelle 0, Display-Pixel) - auch hinausgerollt.
 func pack_seat_px(uid: int) -> Vector2:
 	return _store.pack_seat_px(uid) if _store != null else Vector2(-1, -1)
@@ -460,11 +443,3 @@ func arrival_anchor_px(pack: Pack, extra: int = 0) -> Vector2:
 ## Der Zeiger je Bild: die überfahrene Karte (Lager oder ein Stempel der Bank, uid).
 func sync_hover_at(pixel: Vector2, pack_uid := -1) -> void:
 	_hover_pack_uid = pack_uid if pack_uid >= 0 else store_hover_uid_at(pixel)
-
-## Die überfahrene Karte (null = keine).
-func hover_pack() -> Pack:
-	if run == null:
-		return null
-	if _hover_pack_uid > 0:
-		return run.pack_by_uid(_hover_pack_uid)
-	return null

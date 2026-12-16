@@ -13,7 +13,7 @@ const TYPE_MATERIAL := "material"
 ## Runen-Paket.
 const TYPE_DICE_MOD := "dice_mod"
 
-## Ein Gravur-Paket = ein Prägenetz. Die Zahl steht als Konstante, damit niemand
+## Ein Gravur-Paket = ein Stempel. Die Zahl steht als Konstante, damit niemand
 ## sie an einer Fabrik wieder aufbläht; > 1 heißt Bündel: so viele EINZELNE Karten
 ## (nur die Hinterzimmer-Auslage), nie mehr Zellen auf einer.
 const ENGRAVING_PACK_COUNT := 1
@@ -66,16 +66,16 @@ const TYPE_NAMES := {
 @export var count: int = 1
 @export var price: int = 0
 ## Identität im Lager: GameRun stempelt sie beim Einlagern (_stash_pack). 0 = noch
-## nie eingelagert. An ihr hängen Magazin-Platz, Liefer-Vormerkung und Körper.
+## nie eingelagert. An ihr hängen Lager-Platz, Liefer-Vormerkung und Körper.
 @export var pack_uid: int = 0
 ## Genau DIESE Gravur liegt im Paket (Schmuckkästchen, Schwarzmarkt-
 ## Sonderposten). Ihr Phantomwürfel landet FEST auf diesem Icon und lässt sich
 ## nicht nachwürfeln - er spielt in der Hand trotzdem mit.
 @export var fixed_engraving: Engraving = null
-## KATALYSATOR-Kassette (CATALYST_*, "" = keine). Sie trägt keinen Stempel: sie verändert
+## KATALYSATOR-Karte (CATALYST_*, "" = keine). Sie trägt keinen Stempel: sie verändert
 ## die Prägung, in der sie steckt.
 @export var catalyst_id: String = ""
-## OPERATOR-Kassette (StampNet.OP_*, "" = keine). Sonderbestand, kein Regal-Paket.
+## OPERATOR-Karte (StampNet.OP_*, "" = keine). Sonderbestand, kein Regal-Paket.
 @export var operator_id: String = ""
 
 ## Der STEMPEL der Karte (null = sie wird nicht gelegt: Katalysator, Seelen-Karte).
@@ -386,7 +386,7 @@ static func _fixed_stamp(pack: Pack, engraving: Engraving, cells: int,
 	var card_stamp := BossStamp.filled(cell, cells)
 	_set_stamp(pack, card_stamp, roll_charges(card_stamp.size(), rng))
 
-## --- Die OPERATOR-KASSETTEN ---------------------------------------------------
+## --- Die OPERATOR-KARTEN ---------------------------------------------------
 ## Sonderbestand mit genau EINER Operator-Zelle (StampNet.OPERATORS).
 
 ## digit nur beim Raster (0 = gewürfelt).
@@ -408,8 +408,8 @@ static func operator_pack(op_id: String, rng: RandomNumberGenerator = null,
 			_set_stamp(pack, BossStamp.operator_card(op_id, int(cell.get("value", 0))), 1)
 	return pack
 
-## --- Die KATALYSATOR-KASSETTEN ------------------------------------------------
-## Sonderbestand ohne Stempel: eine solche Karte prägt nichts, sie belegt eine Scheibe
+## --- Die KATALYSATOR-KARTEN ------------------------------------------------
+## Sonderbestand ohne Stempel: eine solche Karte prägt nichts, sie belegt einen Leser
 ## und verändert die Prägung.
 
 const CATALYST_GROUND := "ground"
@@ -423,7 +423,7 @@ const CATALYSTS := {
 }
 
 ## Der Satz, der jede Katalysator-Karte beschließt - eine Quelle, damit Regal,
-## Magazin und Hinterzimmer dieselbe Zusage geben.
+## Lager und Hinterzimmer dieselbe Zusage geben.
 const CATALYST_SCOPE := "Wirkt auf die Prägung, in der sie steckt, und wird mit ihr verbraucht."
 
 static func catalyst_scope(id: String) -> String:
@@ -444,8 +444,8 @@ static func catalyst_effect(id: String) -> String:
 static func catalyst_price(id: String) -> int:
 	return int(Dictionary(CATALYSTS.get(id, {})).get("price", 0))
 
-## Eine Katalysator-Kassette (null bei unbekannter id - eine namenlose Karte im
-## Magazin wäre schlimmer als gar keine).
+## Eine Katalysator-Karte (null bei unbekannter id - eine namenlose Karte im
+## Lager wäre schlimmer als gar keine).
 static func catalyst(id: String) -> Pack:
 	if not CATALYSTS.has(id):
 		return null
@@ -483,7 +483,7 @@ static func roll_special_pack() -> Pack:
 
 ## Nur die Gravur-Familie des Sonderbestands. Der Weg jeder QUELLE, die einen
 ## Sonderposten VERSPRICHT (Füllhorn, Reinraum): dort ist "ein Sonderposten" die
-## Zusage, und eine Katalysator-Kassette hielte sie nicht.
+## Zusage, und eine Katalysator-Karte hielte sie nicht.
 static func roll_special_engraving_pack() -> Pack:
 	var special := Engraving.by_id(Engraving.roll_special_id())
 	if special == null:
@@ -524,15 +524,15 @@ static func by_type(pack_type: String) -> Pack:
 			return dice_mod_pack()
 	return number_pack()
 
-# --- Magazin-Taxonomie: welcher Sorte ein Paket im Lager zugehört -----------------
+# --- Lager-Taxonomie: welcher Sorte ein Paket im Lager zugehört -----------------
 # Wohnt in data/, weil auch GameRun (tidy_packs) danach sortiert; die Farben dazu
 # hält die UI (StampStoreView.COLORS spiegelt die Schlüssel, Rune.tint-Regel).
 
 ## Pseudo-Sorte der Sonderposten (Engraving.SPECIAL_IDS): sie trägt keine
-## Gravur-Kategorie, braucht aber ihren Platz im Magazin.
+## Gravur-Kategorie, braucht aber ihren Platz im Lager.
 const SHELF_SPECIAL := "special"
 
-## Kanonische Sorten-Reihenfolge - EINE Quelle für Magazin, tidy und Siegel.
+## Kanonische Sorten-Reihenfolge - EINE Quelle für Lager, tidy und Siegel.
 const SHELF_ORDER := [Engraving.CATEGORY_NUMBER, Engraving.CATEGORY_MATERIAL,
 	Engraving.CATEGORY_DICE, SHELF_SPECIAL]
 
@@ -549,14 +549,14 @@ static func pack_belongs(pack: Pack, shelf: String) -> bool:
 		return shelf == SHELF_SPECIAL
 	return pack.engraving_category() == shelf
 
-## Die Magazin-Sorte dieses Pakets ("" = keine).
+## Die Lager-Sorte dieses Pakets ("" = keine).
 static func shelf_of(pack: Pack) -> String:
 	for shelf: String in SHELF_ORDER:
 		if pack_belongs(pack, shelf):
 			return shelf
 	return ""
 
-## Ihr RANG in SHELF_ORDER - zugleich das TABLETT des Magazins (eine Sorte, ein
+## Ihr RANG in SHELF_ORDER - zugleich das TABLETT des Lagers (eine Sorte, ein
 ## Tablett). Ohne Sorte das letzte.
 static func shelf_rank(pack: Pack) -> int:
 	var rank := SHELF_ORDER.find(shelf_of(pack))
@@ -581,20 +581,9 @@ static func shelf_for_pack_type(pack_type: String) -> String:
 			return Engraving.CATEGORY_DICE
 	return Engraving.CATEGORY_NUMBER
 
-## Name einer Magazin-Sorte: die Paketsorte, die dort wohnt - der Sonderbestand
+## Name einer Lager-Sorte: die Paketsorte, die dort wohnt - der Sonderbestand
 ## trägt keine und nennt sich selbst.
 const SHELF_NAME_SPECIAL := "Sonderbestand"
-
-## Das KÜRZEL einer Sorte - die Aufschrift ihrer Taste an der Knopfleiste.
-const SHELF_SHORT := {
-	Engraving.CATEGORY_NUMBER: "Zahl",
-	Engraving.CATEGORY_MATERIAL: "Mat",
-	Engraving.CATEGORY_DICE: "Rune",
-	SHELF_SPECIAL: "Sonder",
-}
-
-static func shelf_short(shelf: String) -> String:
-	return String(SHELF_SHORT.get(shelf, shelf))
 
 static func shelf_name(shelf: String) -> String:
 	if shelf == SHELF_SPECIAL:
@@ -612,19 +601,19 @@ func engraving_category() -> String:
 			return Engraving.CATEGORY_DICE
 	return ""
 
-## Eine Katalysator-Kassette? Sie prägt nichts - sie verändert die Prägung, in der
+## Eine Katalysator-Karte? Sie prägt nichts - sie verändert die Prägung, in der
 ## sie steckt.
 func is_catalyst() -> bool:
 	return catalyst_id != ""
 
 ## Eine VERDICHTETE Karte liegt im Sonderbestand (ihr Inhalt stammt aus mehreren Sorten),
 ## trägt Stahlblau und taugt nicht als Futter einer weiteren Pressung.
-## Eine Operator-Kassette? Ihr Netz trägt genau eine Rechen-Zelle.
+## Eine Operator-Karte? Ihr Netz trägt genau eine Rechen-Zelle.
 func is_operator() -> bool:
 	return operator_id != ""
 
 ## Zufällige Gravur-Paketsorte für einen Auslage-Platz. Bewusst OHNE Fortschrittsstufe:
-## die Sorte entscheiden allein die Regal-Gewichte - stark wird eine Kassette an
+## die Sorte entscheiden allein die Regal-Gewichte - stark wird eine Karte an
 ## ihrem Netz (Größe, Seltenheits-Gewichte).
 ## Die GRÖSSE kommt von außen, höchstens Groß (loose_tier).
 static func roll_engraving_pack(pack_tier: int = TIER_NORMAL,

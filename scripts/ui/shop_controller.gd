@@ -46,8 +46,6 @@ const ROUND_TITLE := "RUNDE LÄUFT"
 const FIRST_ROUND_LINE := "Das Regal öffnet nach dem Kassieren - dann auch die Fächer unter der Theke."
 const ROUND_LINE := "Das Regal öffnet nach dem Kassieren. Unter der Theke wird weiter verkauft."
 
-const MenuSpread := ShopStock.Spread
-
 var run: GameRun:
 	set(value):
 		if run != null and run.money_changed.is_connected(_on_run_changed):
@@ -367,9 +365,6 @@ func charm_tag_text(index: int) -> String:
 	var price := _charm_price(charm_options[index])
 	return "gratis" if price <= 0 else "$%d" % price
 
-func charm_tag_muted(index: int) -> bool:
-	return index < 0 or index >= charm_buttons.size() or charm_buttons[index].disabled
-
 ## Sorte groß, Art klein, dazu die Güte. Rein und prüfbar.
 static func sign_words(pack: Resource) -> Dictionary:
 	if pack is CardPack:
@@ -530,7 +525,7 @@ func _charm_price(charm: Charm) -> int:
 	return ShopStock.charm_price(run, charm)
 
 ## Der EINE Kaufweg eines Paket-Platzes: Pakete buchen Preis und Öffnung zugleich, die
-## Sonder-Karte geht versiegelt ins Magazin.
+## Sonder-Karte geht versiegelt ins Lager.
 func buy_pack(seat: int) -> void:
 	var pack := _shown_pack(seat)
 	if pack == null or run == null or not selling:

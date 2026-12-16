@@ -1,7 +1,7 @@
 class_name CardRecessView
 extends Node3D
 
-## Die VERTIEFUNG eines Kassetten-Platzes im Laden (Spieler-Wunsch 2026-10-29):
+## Die VERTIEFUNG eines Paket-Platzes im Laden (Spieler-Wunsch 2026-10-29):
 ## eine Mulde - Saum, Boden, ausgekleidete Wände -, in die Tischfläche gesenkt. Die
 ## liegende Karte ist darin bündig mit der Anzeige. Das LOCH darüber schneidet
 ## scene_root; dieser Körper meldet nur seine Öffnung.

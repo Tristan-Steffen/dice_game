@@ -27,7 +27,6 @@ const SINK := 1.3
 const RIM := 0.25
 const NOSE_HEIGHT := 0.66
 const GRIP_DEPTH := 0.08
-const PLATE_HEIGHT := 0.08
 const KEY_HEIGHT := 0.12
 const OPEN_TIME := 0.42
 const CLOSE_TIME := 0.42
@@ -491,9 +490,6 @@ func writes() -> int:
 func name_shown(i: int) -> String:
 	return _names[i].text
 
-func price_shown(i: int) -> String:
-	return _prices[i].text
-
 func bar_color(i: int) -> Color:
 	return (_bars[i].material_override as StandardMaterial3D).albedo_color
 
@@ -736,12 +732,6 @@ func set_keys(states: Dictionary) -> void:
 		var tint: Color = CasinoStyle.MONEY if lit and key != "key_lock" else (CasinoStyle.GOLD if lit
 			else _look["trim_dim"])
 		((_key_frames[key] as MultiMeshInstance3D).material_override as StandardMaterial3D).albedo_color = tint
-
-func key_text(key: String) -> String:
-	return (_key_labels[key] as Label3D).text if _key_labels.has(key) else ""
-
-func key_price(key: String) -> String:
-	return (_key_prices_top[key] as Label3D).text if _key_prices_top.has(key) else ""
 
 ## Die THEKENLEISTE: niedriger Lack mit Stahlkante, vorn je Fach ein dunkles Maul.
 func _build_leiste(rect: Rect2, bays: Array[Rect2]) -> void:

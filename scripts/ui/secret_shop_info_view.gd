@@ -187,9 +187,6 @@ func show_idle(title: String, sub: String) -> void:
 	var px := body_px(sub, _idle_sub.size) if sub.length() > 40 else HINT_PX + 4
 	_idle_sub.add_theme_font_size_override("font_size", px)
 
-func idle_text() -> String:
-	return _idle.text + " " + _idle_sub.text
-
 ## Ruhe: dunkel bis auf die Ruhe-Zeilen.
 func clear() -> void:
 	if _key == "":

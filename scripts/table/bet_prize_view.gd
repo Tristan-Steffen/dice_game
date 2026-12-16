@@ -1,6 +1,6 @@
 class_name BetPrizeView
 extends Node3D
-## Der Körper eines Nebenwetten-GEWINNS, der keine Kassette ist:
+## Der Körper eines Nebenwetten-GEWINNS, der kein Stempel ist:
 ## ein Chip-Stapel (Geld), ein Häuflein Elkos (Energie) oder eine geprägte
 ## MARKE (Modul, Press-Schub). Rein per Code gebaut wie alles auf dem Tisch -
 ## kein .tscn, kein Panel darunter.
@@ -37,7 +37,7 @@ const TOKEN_INK := Color(0.05, 0.045, 0.08)
 
 const TOKEN_ENERGY := 1.05
 
-## Griff: der Körper hebt sich ein Stück und leuchtet auf - die Magazin-Geste.
+## Griff: der Körper hebt sich ein Stück und leuchtet auf.
 const HOVER_LIFT := CardPackView.HOVER_LIFT * 0.5
 const HOVER_TIME := 0.16
 const HOVER_ENERGY := 1.7
@@ -189,7 +189,7 @@ func seat_hard(at: Vector3) -> void:
 	scale = Vector3.ONE
 	_set_hover_share(1.0 if _hovered else 0.0)
 
-## Sein Entstehen an Ort und Stelle - dieselbe Geste, mit der eine Kassette in einer
+## Sein Entstehen an Ort und Stelle - dieselbe Geste, mit der ein Paket in einer
 ## Auslage auftaucht.
 func materialize() -> void:
 	_kill(_scale_tween)

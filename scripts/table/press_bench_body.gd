@@ -35,7 +35,6 @@ const KEY_HEIGHT := 0.16
 const GUARD_HEIGHT := 0.3
 const KEYS: Array[String] = ["press", "digits"]
 const DOCK_EDGE := Color(0.68, 0.45, 1.0)
-const DOCK_EDGE_REST := 0.45
 const DENY_COLOR := Color(1.0, 0.3, 0.3)
 const FIELD_INSET := 0.06
 const SEAM := 0.035
@@ -72,7 +71,7 @@ var _soul_preview: Array = []
 ## Je Bucht der Rest des Zünd-Blitzes (1 → 0).
 var _ignite: Array = []
 var _sockel: Node3D
-## Je Leser (der letzte ist der Entlade-Schlitz): {window (Node3D), lamp, maw, center}.
+## Je Leser: {window (Node3D), lamp, maw, center}.
 var _readers: Array[Dictionary] = []
 var _reader_keys: Array = []
 var _front_x := 0.0

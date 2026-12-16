@@ -9,7 +9,6 @@ extends RefCounted
 
 ## Die Sorte des Katalysator-Zeichens (er trägt keinen Stempel).
 const KIND_CATALYST := "catalyst"
-const CATALYST_TINT := Color("#ffb347")
 
 ## Die Fläche einer Karte. Ohne Stempel (Katalysator) bleibt ihr Zeichen als Punkt.
 static func face_of(pack: Pack) -> Dictionary:
@@ -32,10 +31,6 @@ static func face_of(pack: Pack) -> Dictionary:
 ## Die Seele einer Seelen-Karte ("" = keine).
 static func soul_of(pack: Pack) -> String:
 	return pack.essence_id if pack != null else ""
-
-## Die Fläche einer Seelen-Karte ohne Karte (Deal-Lohn, Vorschau).
-static func soul_face(essence_id: String, charges := 1, charges_max := 1) -> Dictionary:
-	return {"cells": [], "soul": essence_id, "charges": charges, "charges_max": charges_max}
 
 static func soul_id(face: Dictionary) -> String:
 	return String(face.get("soul", ""))
@@ -62,12 +57,6 @@ static func cell_count(face: Dictionary) -> int:
 static func entry(face: Dictionary, i: int) -> Dictionary:
 	var cells: Array = face.get("cells", [])
 	return cells[i]["cell"] if i >= 0 and i < cells.size() else {}
-
-static func has_operator(face: Dictionary) -> bool:
-	for item: Dictionary in face.get("cells", []):
-		if StampNet.kind_of(item["cell"]) == StampNet.KIND_OPERATOR:
-			return true
-	return false
 
 # --- Die RECHNUNG -----------------------------------------------------------------
 

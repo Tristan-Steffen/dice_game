@@ -182,10 +182,10 @@ var owned_pool: Array[DieDefinition] = []
 var owned_charms: Array[Charm] = []
 ## Versiegelte Pakete im Werkstatt-Lager; sie warten dort beliebig lange. Eine
 ## Aufwertung existiert nur SO oder angewendet - einen losen Vorrat gibt es nicht.
-## Das Magazin ist UNBEGRENZT: je Sorte ein Tablett, und jede Reihe rollt.
+## Es faßt STORE_CAPACITY; was nicht paßt, wartet in store_waiting.
 var owned_packs: Array[Pack] = []
 ## Laufende Paket-Nummer: _stash_pack stempelt sie beim Einlagern. An ihr hängen
-## Magazin-Platz, Vormerkung und Körper - Indizes brechen beim Umsortieren.
+## Lager-Platz, Vormerkung und Körper - Indizes brechen beim Umsortieren.
 var pack_serial: int = 0
 ## Platzierte Nebenwetten der kommenden Runde; am Rundenende geprüft und geleert.
 var active_side_bets: Array[SideBet] = []
@@ -195,8 +195,6 @@ var combo_parts: Dictionary = {}
 ## Gekaufte oder gewonnene Module, die noch ihren Steckplatz suchen (die Strecke bis
 ## zur Wahl, kein Lager).
 var pending_parts: Array[ComboPart] = []
-## Bestandene Stresstests - jeder hebt den Energie-Deckel um eine Fünfergruppe.
-var stress_tests_passed: int = 0
 
 # Zustand der Effektkatalog-Charms:
 ## Echte Fumbles des Laufs (sinkt nie) und des laufenden Blocks.
@@ -480,9 +478,8 @@ static func debug_cards(count: int, tier: int,
 	return out
 
 ## Bestandene Boss-Runde: die Seelen-Karte der unterschriebenen Boss-Kondition geht ins
-## Magazin (Buchung vor dem Licht); verkaufte Schubfächer füllen sich nach. null = keine Seele.
+## Lager (Buchung vor dem Licht); verkaufte Schubfächer füllen sich nach. null = keine Seele.
 func grant_stress_reward() -> Pack:
-	stress_tests_passed += 1
 	var soul := signed_soul
 	signed_soul = ""
 	if soul == "":
@@ -497,10 +494,6 @@ func grant_stress_reward() -> Pack:
 			_end_akt_circuits()
 		circuits_changed.emit()
 	return card
-
-## Ist die laufende Runde geschafft (mindestens die erste Überladungs-Stufe)?
-func round_cleared() -> bool:
-	return stages_cleared(round_points) >= 1
 
 ## Kauft einen Charm - der Preis wird nur fällig, wenn der Dock ihn auch aufnimmt.
 func purchase_charm(charm: Charm, price: int) -> bool:
@@ -579,7 +572,7 @@ func sell_charm(index: int) -> void:
 
 # --- Pakete (Kauf im Laden, Öffnen in der Werkstatt) --------------------------
 
-## Legt ein Fixinhalt-Paket mit genau dieser Gravur ins Magazin - der Weg jeder
+## Legt ein Fixinhalt-Paket mit genau dieser Gravur ins Lager - der Weg jeder
 ## Quelle, die eine Gravur schenkt.
 func grant_engraving_pack(engraving: Engraving) -> Pack:
 	if engraving == null:
@@ -817,7 +810,7 @@ func reshuffle_pack_choice(choice: PackChoice, rng: RandomNumberGenerator = null
 	choice.rerolled = true
 	return true
 
-## BESTÄTIGEN eines Pakets: jede gewählte Karte geht ins Magazin, Ungewähltes verfällt.
+## BESTÄTIGEN eines Pakets: jede gewählte Karte geht ins Lager, Ungewähltes verfällt.
 ## Liefert {"cards": Array[Pack]} (leer bei ungültiger Wahl).
 func confirm_pack_choice(choice: PackChoice, indices: Array) -> Dictionary:
 	var result := {"cards": [] as Array[Pack]}
@@ -834,9 +827,9 @@ func confirm_pack_choice(choice: PackChoice, indices: Array) -> Dictionary:
 	return result
 
 ## Der EINE Einlagerungsweg: stempelt die uid und legt das Paket an seinen Platz
-## in der Magazin-Ordnung - die ist IMMER nach Typ sortiert, eine Lieferung landet also mitten unter ihresgleichen.
+## in der Lager-Ordnung - die ist IMMER nach Typ sortiert, eine Lieferung landet also mitten unter ihresgleichen.
 ## Bewusst ohne Signal: das setzt der Aufrufer, damit eine Sammellieferung nur
-## einmal meldet. Das Magazin ist unbegrenzt - null kommt hier nie mehr zurück.
+## einmal meldet. Ist das Lager voll, wartet das Paket (store_waiting).
 func _stash_pack(pack: Pack) -> Pack:
 	pack_serial += 1
 	pack.pack_uid = pack_serial
@@ -859,7 +852,7 @@ func _admit_waiting() -> bool:
 		store_admitted.emit(pack.pack_uid)
 	return moved
 
-# --- Das SORTEN-MODELL des Magazins -----------------------------------------------
+# --- Das SORTEN-MODELL des Lagers -----------------------------------------------
 # Je Sorte (Pack.SHELF_ORDER) EIN Tablett; eine Karte liegt IMMER im Tablett ihrer
 # Sorte, ihr PLATZ ist ihr Rang unter den Paketen dieser Sorte in Listenordnung.
 
@@ -913,9 +906,8 @@ func pack_index_of(uid: int) -> int:
 			return i
 	return -1
 
-## Räumt das Magazin auf: nach Typ (_type_key), dann uid. Seit die Ordnung immer
-## sortiert ist (2026-10-28), ändert das nur noch etwas, wenn sich ein Netz geändert
-## hat.
+## Räumt das Lager auf: nach Typ (_type_key), dann uid. Ändert nur etwas,
+## wenn sich ein Stempel geändert hat.
 func tidy_packs() -> void:
 	if owned_packs.size() < 2:
 		return
@@ -972,7 +964,7 @@ static func _dominant_id(net: Array) -> String:
 			most = count
 	return best
 
-## Legt ein Paket ohne Zahlung ins Magazin und liefert es samt uid.
+## Legt ein Paket ohne Zahlung ins Lager und liefert es samt uid.
 func grant_pack(pack: Pack) -> Pack:
 	var stashed := _stash_pack(pack)
 	packs_changed.emit()
@@ -2355,11 +2347,6 @@ func side_bet_payout_factor() -> float:
 		factor *= Circuit.BET_BONUS_FACTOR
 	return factor
 
-## Faktor auf den Einsatz - Anzeige UND Abbuchung lesen das hier, gerundet wird
-## aufwärts (SideBet.scaled). Keine Klausel dreht mehr daran.
-func side_bet_stake_factor() -> float:
-	return 1.0
-
 ## Wettsteuer: jede laufende Wette zahlt ihren Einsatz noch einmal. Was nicht reicht,
 ## entfällt - die Wette läuft trotzdem weiter, als wäre gezahlt. Steuerwetten zahlen
 ## beim Setzen nichts und hier darum auch nichts.
@@ -2394,15 +2381,15 @@ func repay_side_bet_stakes() -> void:
 
 ## Fälliger Bar-Einsatz einer Wette.
 func side_bet_stake(bet: SideBet) -> int:
-	return SideBet.scaled(bet.stake, side_bet_stake_factor())
+	return bet.stake
 
 ## Fälliger Paket-Einsatz einer Wette.
 func side_bet_stake_packs(bet: SideBet) -> int:
-	return SideBet.scaled(bet.stake_packs, side_bet_stake_factor())
+	return bet.stake_packs
 
 ## Fälliger Ladungs-Einsatz einer Wette (⚡).
 func side_bet_stake_energy(bet: SideBet) -> int:
-	return SideBet.scaled(bet.stake_energy, side_bet_stake_factor())
+	return bet.stake_energy
 
 ## Lauf-Daten, mit denen eine Wette ihren Würfel-Gewinn würfelt (reine Daten).
 func side_bet_context() -> Dictionary:
@@ -2436,8 +2423,7 @@ func _roll_lumpensammler_value() -> void:
 ## (wie beim Überflieger), und der Ort erledigt das "einmal je Runde".
 const ENCORE_STAGES := 5
 
-## Bucht die Prämie und liefert je Exemplar seinen Platz (leer = nichts, null =
-## volles Magazin, das Paket ist zu Geld zerfallen). Die Plätze bleiben stehen,
+## Bucht die Prämie und liefert je Exemplar sein Paket (leer = nichts). Die Plätze bleiben stehen,
 ## damit die Zeremonie ihr Exemplar am Dock weiter wiederfindet.
 func apply_encore(cleared_stages: int) -> Array[Pack]:
 	var granted: Array[Pack] = []
@@ -2454,7 +2440,7 @@ func apply_encore(cleared_stages: int) -> Array[Pack]:
 ## Fixinhalt-Mini-Paket des gefundenen Materials - nie auf den Würfel selbst.
 ## Liefert je Fund {material_id, copy, pack} für die Zeremonie; "copy" ist das
 ## Exemplar, dem er gehört (der Dock-Platz, von dem er ausgeht), "pack" das
-## gelandete Paket - null heißt volles Magazin, der Fund ist zu Geld zerfallen.
+## gelandete Paket.
 func apply_jewelry_box(unused_dice: Array[DieDefinition]) -> Array[Dictionary]:
 	var grants: Array[Dictionary] = []
 	for i in charm_ids().count(Charm.JEWELRY_BOX):
@@ -2682,7 +2668,7 @@ func pool_material_faces() -> int:
 				count += 1
 	return count
 
-## Alle Seelen im Besitz - auf Würfeln UND als Seelen-Karte im Magazin; Grundlage der
+## Alle Seelen im Besitz - auf Würfeln UND als Seelen-Karte im Lager; Grundlage der
 ## Unikat-Sperre im Angebot.
 func owned_essence_ids() -> Array[String]:
 	var ids := pool_essence_ids()
@@ -2872,7 +2858,7 @@ func resolve_side_bets(result: Dictionary) -> Array[SideBet]:
 	return won
 
 ## Rückversicherung: Geld, ⚡ und gezahlte Steuer zurück, die geopferten Karten
-## (dieselben Exemplare) zurück ins Magazin. Eine Erstattung ist keine Einnahme.
+## (dieselben Exemplare) zurück ins Lager. Eine Erstattung ist keine Einnahme.
 func _refund_side_bet(bet: SideBet) -> void:
 	if bet.paid_money > 0:
 		refund_money(bet.paid_money)
@@ -2891,7 +2877,7 @@ func _refund_side_bet(bet: SideBet) -> void:
 	bet.paid_packs.clear()
 
 ## Schüttet EINEN gewonnenen Einsatz in seiner Ware aus; factor hebt den
-## Gewinnwert. JEDES gewährte Paket wird in awarded_packs GEMERKT: die Auszahlungs-Seite hält die Kassetten
+## Gewinnwert. JEDES gewährte Paket wird in awarded_packs GEMERKT: die Auszahlungs-Seite hält die Karten
 ## bis zum Kassieren zurück und zielt dann auf ihre uids.
 func _pay_side_bet(bet: SideBet, factor: float) -> void:
 	bet.awarded_choice = null
@@ -3047,7 +3033,7 @@ const KIND_CHARM := "charm"
 const KIND_ENGRAVING := "engraving"
 ## Das Seelen-Paket „Hinterzimmer“ (CardPack, secret); gekauft öffnet es sofort.
 const KIND_SOUL_PACK := "soul_pack"
-## Katalysator-Kassette: die zweite Familie des Sonderbestands, also auch die
+## Katalysator-Karte: die zweite Familie des Sonderbestands, also auch die
 ## zweite Ware des Sonderposten-Platzes.
 const KIND_CATALYST := "catalyst"
 ## Ein Modul (nur die vervielfachenden Schwarzmarkt-Teile).
@@ -3224,7 +3210,7 @@ func buy_secret_offer(index: int) -> bool:
 		KIND_PART:
 			stash_part(offer[OFFER_ITEM] as ComboPart)
 		_:
-			# Jede versiegelte Ware liegt als fertige Kassette im Angebot - sie geht,
+			# Jede versiegelte Ware liegt als fertige Karte im Angebot - sie geht,
 			# wie sie ist, also bekommt der Spieler genau das gezeigte Netz.
 			grant_pack(offer[OFFER_ITEM] as Pack)
 	offer[OFFER_SOLD] = true
@@ -3254,7 +3240,7 @@ func _secret_projector_listed() -> bool:
 	return false
 
 ## Der Sonderposten-Platz führt beide Familien des Sonderbestands: meist ein
-## starke Gravur-Karte, manchmal eine Katalysator-Kassette.
+## starke Gravur-Karte, manchmal eine Katalysator-Karte.
 ## EIN Eingang, damit der Wildcard-Platz dieselbe Auswahl bekommt.
 func _secret_special_offer() -> Dictionary:
 	if randf() < SECRET_PART_CHANCE:
@@ -3265,7 +3251,7 @@ func _secret_special_offer() -> Dictionary:
 			return card
 	return _secret_engraving_offer()
 
-## Eine Katalysator-Kassette, die nicht schon in der Auslage liegt - zwei gleiche
+## Eine Katalysator-Karte, die nicht schon in der Auslage liegt - zwei gleiche
 ## Plätze lesen sich als Fehler. Liegen alle, weicht der Platz auf eine
 ## Gravur aus statt leer zu bleiben.
 func _secret_catalyst_offer() -> Dictionary:
@@ -3561,10 +3547,6 @@ func set_station(station_id: String) -> void:
 
 func station_view() -> Dictionary:
 	return Station.view(station)
-
-## Darf die Station diese Runde noch auslösen?
-func station_ready() -> bool:
-	return station != "" and not station_used_this_round
 
 # --- Die HANDLUNGEN der Stationen (Welle 3/4) ----------------------------------------
 # Jede Handlung: reine Vorschau station_preview, Buchung station_book (prüft und bucht atomar,

@@ -3,8 +3,7 @@ extends Node3D
 ## Die Stasis-Station unter einem schwebenden Würfel: Dial-Puck (flache
 ## Leuchtscheibe) + Iris (Dunkelglas-Port) + Kraftfeld-Säule bis zur Würfel-
 ## Unterseite. Die Station steht IMMER auf der Tischfläche - nur der Würfel
-## schwebt, die Säule trägt ihn. Genutzt von FloatingDie und dem Puck des Podests;
-## der sitzende Vorrat hält je Slot eine ungebaute als Ort.
+## schwebt, die Säule trägt ihn. Der sitzende Vorrat hält je Slot eine ungebaute als Ort.
 
 const PUCK_SHADER := preload("res://assets/shaders/stasis_puck.gdshader")
 const BEAM_SHADER := preload("res://assets/shaders/stasis_beam.gdshader")
@@ -99,13 +98,6 @@ func set_tint(emitter_tint: Color) -> void:
 func set_engaged(value: float) -> void:
 	if beam_material != null:
 		beam_material.set_shader_parameter("engaged", value)
-
-## Last des Feldes (siehe load_for): Säule und Iris pulsen gemeinsam.
-func set_load(value: float) -> void:
-	if beam_material == null:
-		return
-	beam_material.set_shader_parameter("load", value)
-	lens_material.set_shader_parameter("pulse", value)
 
 ## Last aus der Wipp-Phase des Würfels: sinkt er (bob < 0), arbeitet das Feld
 ## sichtbar härter. Diese Rückkopplung macht Emitter und Würfel zu EINER Maschine.

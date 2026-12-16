@@ -657,12 +657,6 @@ func _plain_material(part: String, source: Material) -> StandardMaterial3D:
 		_plain[part] = material
 	return _plain[part]
 
-## Die Regal-Sorte der Karten eines Pakets.
-static func stair_shelf(pack_sort: String) -> String:
-	if not CardPack.SORT_TYPES.has(pack_sort):
-		return Pack.SHELF_SPECIAL
-	return Pack.shelf_for_pack_type(String(CardPack.SORT_TYPES[pack_sort]))
-
 # --- Das SICHTFENSTER ----------------------------------------------------------------------
 
 ## Die Zellen des Drucks für einen Stempel (Ausgangslage; ohne Stempel eine Zelle).
@@ -730,13 +724,6 @@ func _build_window(cell: Node3D) -> void:
 ## Wie viele Zellen der Druck im Sichtfenster zeigt.
 func print_count() -> int:
 	return _print_cells.size()
-
-func print_cells() -> Array[Vector2i]:
-	return _print_cells.duplicate()
-
-## Die Seite des Fensters in Welt (bei BODY_SCALE).
-static func window_world() -> float:
-	return WINDOW_SIDE * BODY_SCALE
 
 ## Klarsichtfolie im Fenster: kaum Farbe, nur Glanz.
 func _film_material() -> StandardMaterial3D:

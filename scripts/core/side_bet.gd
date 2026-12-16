@@ -110,7 +110,7 @@ var voided: bool = false
 ## Sorte für ihren Farbton).
 var awarded_pack: Pack = null
 ## ALLE bei der Abrechnung gewährten Pakete dieser Wette - die Auszahlungs-Seite
-## hält genau diese Kassetten bis zum Kassieren zurück und zielt dann auf ihre uids.
+## hält genau diese Karten bis zum Kassieren zurück und zielt dann auf ihre uids.
 var awarded_packs: Array[Pack] = []
 ## Was der Einsatz WIRKLICH gekostet hat - die Rückversicherung gibt genau das zurück.
 var paid_money: int = 0
@@ -300,7 +300,7 @@ static func pack_stock_key(pack_type: String, pack_tier: int) -> String:
 ## Würfelt count verschiedene Wett-Angebote aus (ohne Zurücklegen). tier
 ## filtert die Auslage (jede Vorlage hat ihre Freischalt-Stufe), quota füllt
 ## die skalierten Punktziele - beide werden HIER eingefroren. stock ist die
-## Inventar-Sicht des Magazins (GameRun.pack_stock, reine Daten): eine
+## Inventar-Sicht des Lagers (GameRun.pack_stock, reine Daten): eine
 ## Paket-Einsatz-Vorlage liegt nur aus, wenn der Spieler die genannte Ware WIRKLICH
 ## besitzt - sonst rückt die nächste Vorlage nach.
 const OVERCHARGE_ANY := 99
@@ -742,7 +742,7 @@ func goal_parts() -> PackedStringArray:
 func goal_text() -> String:
 	return "".join(goal_parts())
 
-## Die GEWINN-KARTEN samt Prägenetz, je Größe einmal gewürfelt und dann fest: die
+## Die GEWINN-KARTEN samt Stempel, je Größe einmal gewürfelt und dann fest: die
 ## Grube zeigt genau die Karten, die die Abrechnung gewährt. factor hebt den Wert -
 ## mehr Karten oder eine größere.
 func reward_cards(factor: float = 1.0) -> Array[Pack]:
@@ -792,7 +792,7 @@ func pays_cards() -> bool:
 func needs_store_place() -> bool:
 	return pays_cards() or payout_kind in [Payout.CARD_PACK, Payout.DICE_PACK]
 
-## Die Magazin-Sorte der Gewinn-Karten (für Körper und Sammel-Zeile).
+## Die Lager-Sorte der Gewinn-Karten (für Körper und Sammel-Zeile).
 func reward_shelf(factor: float = 1.0) -> String:
 	var cards := reward_cards(factor)
 	if cards.is_empty():
@@ -827,26 +827,20 @@ func reward_soul_card(factor: float = 1.0) -> Pack:
 	return _soul_card
 
 ## Einsatz-Etikett: Geld, die BENANNTEN Pakete (Sorte + Größe aus dem Besitz gezogen),
-## Energie oder laufende Steuer. factor = Deal-Aufschlag (Wettsteuer, Hoher Tisch) -
-## der Knopf muss den WIRKLICH fälligen Einsatz zeigen.
-func stake_label(factor: float = 1.0) -> String:
+## Energie oder laufende Steuer.
+func stake_label() -> String:
 	match stake_kind:
 		Stake.PACKS:
-			return Pack.amount_phrase(stake_pack_type, stake_pack_tier,
-				scaled(stake_packs, factor))
+			return Pack.amount_phrase(stake_pack_type, stake_pack_tier, stake_packs)
 		Stake.MONEY_PER_HAND:
-			return "$%d je Hand" % scaled(stake, factor)
+			return "$%d je Hand" % stake
 		Stake.MONEY_PER_DIE:
-			return "$%d je Würfel" % scaled(stake, factor)
+			return "$%d je Würfel" % stake
 		Stake.ENERGY:
-			return "%d ⚡" % scaled(stake_energy, factor)
-	return "$%d" % scaled(stake, factor)
+			return "%d ⚡" % stake_energy
+	return "$%d" % stake
 
-## Ein Einsatz mal Deal-Faktor, aufgerundet - EINE Rundung für Knopf und Buchung.
-static func scaled(amount: int, factor: float) -> int:
-	return ceili(float(amount) * factor - 0.0001)
-
-## Gewinn-Etikett: was die Wette in ihrer Ware wirklich zahlt. factor wie oben;
+## Gewinn-Etikett: was die Wette in ihrer Ware wirklich zahlt. factor = Quotenbonus;
 ## charm_ids nur für den Barbetrag (das Quotenblatt muss auf dem Knopf stehen).
 func reward_label(factor: float = 1.0, charm_ids: Array[String] = []) -> String:
 	match payout_kind:

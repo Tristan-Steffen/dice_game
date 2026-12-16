@@ -33,7 +33,7 @@ var names: Array[String] = []
 var kinds: Array[String] = []
 ## Korridore der Licht-Adern: dort liegt kein BGA-Feld.
 var reserved: Array[Rect2] = []
-## Gruben mit eigener Fassung (das Magazin): kein Bestückungsdruck um ihr Bauteil.
+## Gruben mit eigener Fassung: kein Bestückungsdruck um ihr Bauteil.
 var bare: Array[Rect2] = []
 
 var _ghosts := 0  # die letzten n Einträge von comps sind unbestückte BGA-Felder

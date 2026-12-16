@@ -164,10 +164,6 @@ static func energized(color: Color, energy: float) -> Color:
 static func face_point(bx: float, by: float, lift := FACE_LIFT) -> Vector3:
 	return Vector3(by * BLENDER_SCALE, FACE_Y + lift, bx * BLENDER_SCALE)
 
-## Die Vorderkante (lokal -X): dort, wo der Text endet.
-static func front_x() -> float:
-	return -SIZE.x * 0.5
-
 ## Wieviele LEDs leuchten.
 func led_lit_count() -> int:
 	return rarity_tier(charm.rarity) if charm != null else 0

@@ -336,9 +336,6 @@ func set_label_side(right: bool, hard := false) -> void:
 func label_on_right() -> bool:
 	return _side_target > 0.5
 
-func side_share() -> float:
-	return _side_share
-
 ## Wie weit die Sitze (und ihre Würfel) gerade längs der Reihe versetzt sind (lokal z).
 func seat_shift() -> float:
 	return float(side_pose(_side_share)["shift"])

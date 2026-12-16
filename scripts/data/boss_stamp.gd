@@ -321,13 +321,6 @@ func eye_total() -> int:
 			total += int(cell.get("value", 0))
 	return total
 
-func special_count() -> int:
-	var count := 0
-	for entry in cells:
-		if StampNet.kind_of(entry["cell"]) != StampNet.KIND_VALUE:
-			count += 1
-	return count
-
 ## Name einer Sonder-Zelle („Rubin“, „Echo“, „Veredelung“, „×2“, „Pfeil“; "" für Augen).
 static func cell_name(cell: Dictionary) -> String:
 	match StampNet.kind_of(cell):

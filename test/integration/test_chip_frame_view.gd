@@ -1,6 +1,5 @@
 extends GutTest
-## Die Prozessor-Fassungen: der Ring folgt dem gerundeten Rechteck, der Sockel-Rahmen bleibt
-## vor der Kollisionswand der Grube, und ein zweiter Aufbau läßt nichts doppelt stehen.
+## Die Prozessor-Fassungen: der Ring folgt dem gerundeten Rechteck, und ein zweiter Aufbau läßt nichts doppelt stehen.
 
 const HALF := Vector2(7.6, 14.28)
 const RADIUS := 2.0
@@ -26,12 +25,6 @@ func test_ring_mesh_spans_its_profile() -> void:
 	assert_almost_eq(box.size.x, (HALF.x + 0.3) * 2.0, 0.001)
 	assert_almost_eq(box.size.z, (HALF.y + 0.3) * 2.0, 0.001)
 
-func test_socket_frame_stays_in_front_of_the_collision_wall() -> void:
-	assert_lt(ChipFrameView.SOCKET_IN, DicePit.WALL_THICKNESS * 0.5)
-	frame.setup_socket(HALF, RADIUS, Color.CYAN)
-	assert_not_null(frame.get_node_or_null("Rahmen"))
-	assert_not_null(frame.get_node_or_null("Hebel"))
-
 func test_spreader_carries_lid_flange_and_etch() -> void:
 	frame.setup_spreader(Vector2(15.0, 14.25), 0.3, "FX-6", 0.3, 0.7)
 	for part in ["Flansch", "Deckel", "Gravur", "Pin1"]:
@@ -40,6 +33,6 @@ func test_spreader_carries_lid_flange_and_etch() -> void:
 
 func test_second_setup_replaces_the_first() -> void:
 	frame.setup_spreader(Vector2(15.0, 14.25), 0.3, "A")
-	frame.setup_socket(HALF, RADIUS, Color.CYAN)
+	frame.setup_pit_well(HALF, Color.CYAN, 1.0)
 	assert_null(frame.get_node_or_null("Deckel"))
-	assert_eq(frame.find_children("Rahmen", "", false, false).size(), 1)
+	assert_eq(frame.find_children("Wand", "", false, false).size(), 1)

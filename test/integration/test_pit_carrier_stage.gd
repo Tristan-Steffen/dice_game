@@ -61,25 +61,12 @@ func test_der_geparkte_traeger_bleibt_stehen_und_der_schirm_liegt_zu() -> void:
 		"die Plattform steht auf Park-Tiefe - der Träger darauf")
 	assert_almost_eq(shaft.cover_share(), 1.0, 0.0001, "und das Glas darüber")
 
-# --- Das BAND im Stand: die Ablage-Reihe schiebt herein -------------------------
-
-func test_das_hintere_band_faehrt_im_stand_auf_und_wieder_zu() -> void:
-	var shaft := _shaft()
-	shaft.park_hard()
-	assert_almost_eq(shaft.shutter_open(true), 0.0, 0.0001, "geparkt steht alles zu")
-	shaft.run_band(LiftShaftView.BAND_BACK, true, 0.0)  # ohne Takt springt es hart
-	assert_almost_eq(shaft.shutter_open(true), 1.0, 0.0001, "die Reihe kann herein")
-	assert_almost_eq(shaft.shutter_open(false), 0.0, 0.0001,
-		"und nur das Band, das der Schritt benutzt")
-	# Die Plattform hat sich dabei NICHT gerührt - das Band ist kein Fahrplan.
-	assert_almost_eq(shaft.platform_y(), -shaft.park_y(), 0.0001)
-	shaft.run_band(LiftShaftView.BAND_BACK, false, 0.0)
-	assert_almost_eq(shaft.shutter_open(true), 0.0, 0.0001)
+# --- Ein offenes Band überlebt keinen harten Weg --------------------------------
 
 func test_der_harte_aufraeum_pfad_nimmt_das_offene_band_mit() -> void:
 	var shaft := _shaft()
 	shaft.park_hard()
-	shaft.run_band(LiftShaftView.BAND_BACK, true, 0.0)
+	shaft._seat_shutters(1.0, 0.0)
 	shaft.settle_hard()
 	assert_almost_eq(shaft.shutter_open(true), 0.0, 0.0001, "kein Loch in der Wand")
 	assert_almost_eq(shaft.cover_share(), 0.0, 0.0001, "der Schirm ist eingefahren")
@@ -88,18 +75,10 @@ func test_der_harte_aufraeum_pfad_nimmt_das_offene_band_mit() -> void:
 func test_der_park_stellt_das_band_hart_wieder_zu() -> void:
 	var shaft := _shaft()
 	shaft.park_hard()
-	shaft.run_band(LiftShaftView.BAND_BACK, true, 0.0)
+	shaft._seat_shutters(1.0, 0.0)
 	shaft.park_hard()
 	assert_almost_eq(shaft.shutter_open(true), 0.0, 0.0001,
 		"ein Endzustand duldet kein halb offenes Band")
-
-func test_ohne_wandhaut_gibt_es_kein_band_zu_fahren() -> void:
-	var shaft := LiftShaftView.new()
-	add_child_autofree(shaft)
-	shaft.setup(Vector3.ZERO, POOL_HALF, _tray_depth())
-	assert_null(shaft.run_band(LiftShaftView.BAND_BACK, true))
-	assert_almost_eq(shaft.shutter_open(true), 0.0, 0.0001,
-		"was es nicht gibt, steht auch nicht offen")
 
 # --- Der SITZ-PLAN: Buch-Ordnung, und er reicht HINTER den Pool -----------------
 

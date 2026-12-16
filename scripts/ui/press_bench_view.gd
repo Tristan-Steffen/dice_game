@@ -2,7 +2,7 @@ class_name PressBenchView
 extends Control
 ## Die PRÄGEBANK (Plan docs/plan_stempel_koerper.md): rechts am Vorrat das BRETT des gewählten
 ## Blocks (sechs Würfel als Spalten, Reihe r = Seite DieNet.LINE[r]) auf einem Sockel, davor vier
-## LESER und der ENTLADE-Schlitz (Plan docs/plan_stempel_riegel.md), daneben die Tasten, darunter
+## LESER (Plan docs/plan_stempel_riegel.md), daneben die Tasten, darunter
 ## EIN Streifen: Ziffern-Matrix und INFO-SCHIRM. Stempel stecken als RIEGEL (StampStick, gestellt
 ## von scene_root) in den Lesern: die Bank MELDET nur, welcher aktiv ist (held), was geheftet ist
 ## (laid) und was in welchem Leser steckt, samt Rechtecken in Display-Pixeln; Sockel, Band und Leser
@@ -12,7 +12,7 @@ signal plan_changed
 signal press_requested
 ## Ein Stempel verläßt die Bank und fliegt heim ins Lager.
 signal card_returned(uid: int)
-## Ein Stempel rastet ein (Brett, Entlade-Schlitz oder Fassung der Seele).
+## Ein Stempel rastet ein (Leser, Brett oder Fassung der Seele).
 signal docked(uid: int)
 ## Der ENDZIFFER-Schalter rastet (nur Anzeige).
 signal digits_changed(on: bool)
@@ -32,7 +32,6 @@ const BAY_PAD_UNITS := 1.6
 ## Die Tasten stehen rechts am Brett (PRÄGEN breit, ENDZIFFER darunter).
 const KEYS_ROW_UNITS := 11.0
 const PRESS_KEY_SHARE := 1.6
-const PRESS_WIDTH_SHARE := 0.6
 const KEY_GAP_UNITS := 4.0
 ## Vom Brett zu den Tasten: so beginnen sie bündig mit Info-Schirm und Station rechts des Lagers.
 const KEYS_SIDE_UNITS := 10.6
@@ -74,7 +73,6 @@ const STEP_SOUL := "Klick auf einen Würfel · die Seele zieht ein"
 const SOUL_REPLACES := "Ersetzt %s"
 const PRESS_TEXT := "PRÄGEN"
 const PRESS_COUNT_TEXT := "PRÄGEN %d/%d"
-const PRESS_ENERGY := "%d Energie"
 const PRESS_DISCHARGE := "%d Energie · %d zufällig"
 const DOCK_LINE := "Entlader: %d Stempel · %d zufällig im Block · %d Energie"
 const DOCK_EMPTY := ""
@@ -301,9 +299,6 @@ func soul_rect(i: int) -> Rect2:
 func plate_rect(i: int) -> Rect2:
 	return _pick(_layout.get("plates", []), i)
 
-func name_rect(i: int) -> Rect2:
-	return plate_rect(i)
-
 ## Die Netz-Zelle = eine Würfelkante, ohne Fuge.
 func cell_size() -> float:
 	return float(_layout.get("cell", 0.0))
@@ -434,13 +429,6 @@ func show_idle_info() -> void:
 func readers_full() -> bool:
 	return reserved_uids().size() >= GameRun.PRESS_READERS
 
-## Der INFO-SCHIRM über einem Stempel (in der Hand oder angedockt): Name, Stempel-Zeile, Schritt.
-func show_pack_info(pack: Pack, action := "") -> void:
-	if pack == null:
-		return
-	show_text_info({"title": pack.display_name, "sub": Pack.stamp_line(pack),
-		"sub_tint": StampStoreView.pack_tint(pack), "body": next_step_text(), "action": action})
-
 func hint() -> String:
 	return _hint
 
@@ -466,15 +454,6 @@ func next_step_text() -> String:
 		return STEP_READY
 	var err := error_text()
 	return err if err != "" else STEP_PLACE
-
-## Was die Brett-Zelle unter pixel sagt ("" = keine), über den gezeigten Würfel.
-func net_hint_at(pixel: Vector2) -> String:
-	var hit := cell_at(pixel)
-	if hit.is_empty():
-		return ""
-	var slot := int(hit["die"])
-	var def: DieDefinition = _shown[slot] if slot < _shown.size() else null
-	return DieNetView.hint_for(def, int(hit["face"])) if def != null else ""
 
 # --- ZUSTAND ------------------------------------------------------------------------------
 
@@ -771,31 +750,6 @@ func _soul_on(slot: int) -> int:
 			return i
 	return -1
 
-## Alle belegten Brett-Felder: Vector2i → uid.
-func board_fields() -> Dictionary:
-	var out := {}
-	for entry in laid():
-		if String(entry["seat"]) == GameRun.PRESS_SEAT_BOARD:
-			for field: Vector2i in entry["cells"]:
-				out[field] = int(entry["uid"])
-	return out
-
-func dock_count() -> int:
-	var n := 0
-	for entry in laid():
-		n += 1 if String(entry["seat"]) == GameRun.PRESS_SEAT_DOCK else 0
-	return n
-
-## Entladende Stempel im Dock (ohne Katalysatoren).
-func dock_stamp_count() -> int:
-	var n := 0
-	for entry in laid():
-		if String(entry["seat"]) != GameRun.PRESS_SEAT_DOCK or run == null:
-			continue
-		var pack := run.pack_by_uid(int(entry["uid"]))
-		n += 0 if pack != null and pack.is_catalyst() else 1
-	return n
-
 ## Meldet die Stempel des ENTLADERS (leer = keiner); sie hängen hinter den Plan der Bank.
 func set_discharge_uids(uids: Array) -> void:
 	var fresh: Array[int] = []
@@ -879,16 +833,6 @@ func deny(reason: String) -> void:
 
 func deny_reason() -> String:
 	return _deny if _deny_left > 0.0 else ""
-
-## Wie stark gerade rot geblinkt wird (0..1).
-func deny_share() -> float:
-	if _deny_left <= 0.0:
-		return 0.0
-	return 0.5 + 0.5 * cos((DENY_TIME - _deny_left) * TAU * 3.0)
-
-## Wie stark das Dock gerade entlädt (Blitz je blindem Schlag, 0..1).
-func dock_flash() -> float:
-	return _dock_flash
 
 ## Stempelungen je Dock-Stempel (Dock-Reihenfolge).
 func discharge_counts() -> Array[int]:
@@ -1173,9 +1117,6 @@ func rotate_rect() -> Rect2:
 
 func shown_dice() -> Array:
 	return _shown.duplicate()
-
-func changed_faces(slot: int) -> Array:
-	return _changed.get(slot, [])
 
 func _booked() -> Array:
 	var out: Array = []

@@ -21,17 +21,6 @@ const POINTER_COLOR := Color("#8be9fd")
 ## Veredelungs-Plakette in der unteren RECHTEN Zellecke - Kantenanteil.
 ## Die Ecke ist frei: die Zeiger-Pfeile sitzen mittig auf den Zellrändern.
 const LEVEL_BADGE := 0.34
-## Je Seite: welcher Zellrand der gequerten Würfelkante zum Nachbarn entspricht,
-## wenn das Kreuz gefaltet wird. Nachbarzellen liegen im Netz nicht immer
-## nebeneinander (5->1 wickelt herum) - darum Pfeil AM Rand, kein Verbindungsstrich.
-const POINTER_SIDES := {
-	0: {3: Vector2.UP, 2: Vector2.DOWN, 1: Vector2.LEFT, 4: Vector2.RIGHT},
-	1: {3: Vector2.UP, 2: Vector2.DOWN, 5: Vector2.LEFT, 0: Vector2.RIGHT},
-	2: {0: Vector2.UP, 5: Vector2.DOWN, 1: Vector2.LEFT, 4: Vector2.RIGHT},
-	3: {5: Vector2.UP, 0: Vector2.DOWN, 1: Vector2.LEFT, 4: Vector2.RIGHT},
-	4: {3: Vector2.UP, 2: Vector2.DOWN, 0: Vector2.LEFT, 5: Vector2.RIGHT},
-	5: {3: Vector2.UP, 2: Vector2.DOWN, 4: Vector2.LEFT, 1: Vector2.RIGHT},
-}
 
 ## Gesamtgröße des Netzes bei Zellgröße cell (4 Spalten × 3 Zeilen + Lücken).
 ## Ab vier Stellen (FaceValue): Höhe des Größen-Bands je Zelle und Grad der Ziffer.
@@ -245,31 +234,6 @@ static func total_badge(def: DieDefinition, cell: float) -> Label:
 	badge.position = Vector2(2.0 * (cell + gap), 2.0 * (cell + gap))
 	badge.size = Vector2(2.0 * cell + gap, cell)
 	return badge
-
-## Der Kanten-Chip einzeln, für denselben Zweck.
-static func edge_chip(def: DieDefinition, cell: float) -> Panel:
-	return _edge_chip(def, cell)
-
-## Der Pfeil EINER Seite in NETZ-Koordinaten: mittig auf dem Zellrand zur
-## Nachbarseite, also HALB über ihn hinaus, und ins Netz geklemmt (ein Pfeil auf
-## einer Außenkante ragte sonst um ein Viertel Zelle über net_size - das Netz
-## wirkte zu hoch für seine Kachel). Kassetten- und Summen-Netz setzen ihn
-## genauso. null für einen Nicht-Nachbarn: ein ungültiger Zeiger bleibt stumm.
-static func net_pointer(face: int, target: int, cell: float) -> PointerArrow:
-	var sides: Dictionary = POINTER_SIDES.get(face, {})
-	if not sides.has(target):
-		return null
-	var dir: Vector2 = sides[target]
-	var arrow := PointerArrow.new()
-	arrow.name = "PointerMark%d" % face
-	arrow.dir = dir
-	var side := cell * 0.5
-	arrow.size = Vector2(side, side)
-	arrow.position = (_cell_pos(face, cell) + Vector2(cell, cell) * 0.5
-		+ dir * cell * 0.5 - Vector2(side, side) * 0.5) \
-		.clamp(Vector2.ZERO, net_size(cell) - Vector2(side, side))
-	arrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return arrow
 
 ## Je veredelter Seite eine Plakette in ihrer unteren rechten Zellecke. Der normale
 ## Zustand bleibt unmarkiert - er ist der Regelfall, und eine Marke auf jeder

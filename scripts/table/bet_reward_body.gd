@@ -31,7 +31,6 @@ const MONEY_FLANK := Color(0.5, 0.36, 0.14)
 const ENERGY_DECK := Color(0.2, 0.17, 0.36)     # violett eloxiertes Aluminium unter Kupfer
 const ENERGY_FLANK := Color(0.42, 0.44, 0.5)
 const INK_LIGHT := Color(0.82, 0.86, 0.82)
-const INK_DARK := Color(0.1, 0.075, 0.03)
 ## EINZELSTÜCKE: ein Würfel, eine Karte, ein Modul - je in einem Sockel, der es mißt.
 const ITEM_DISPLAY_Z := Vector2(-4.2, -2.75)
 const ITEM_STORE_Z := Vector2(-2.6, 2.75)

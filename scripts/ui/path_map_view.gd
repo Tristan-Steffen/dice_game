@@ -49,8 +49,6 @@ const MALUS_IDLE := "Was du dafür in Kauf nimmst"
 const MALUS_HIDDEN := "Was genau, siehst du in Runde %d"
 const COST_TEXT := "Kosten: %s"
 const AVERAGE_TEXT := " · dein Schnitt %s"
-const TAKEN_TEXT := "genommen"
-const HERE_TEXT := "hier"
 
 const SIGNAL := Color(0.45, 1.0, 0.95)
 const TRACE := Color(0.2, 0.55, 0.42)
@@ -338,12 +336,6 @@ func node(row: int, lane: int) -> Dictionary:
 	if row < 0 or row >= rows.size() or lane < 0 or lane >= (rows[row] as Array).size():
 		return {}
 	return rows[row][lane]
-
-func _taken_lane(row: int) -> int:
-	for lane in GameRun.PATH_LANES:
-		if String(node(row, lane).get("state", "")) == GameRun.PATH_TAKEN:
-			return lane
-	return -1
 
 ## Die Karte, deren Weg voraus leuchtet: die überfahrene, sonst die gewählte (-1 = keine).
 func focus_lane() -> int:

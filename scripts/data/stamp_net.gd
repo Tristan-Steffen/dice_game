@@ -102,9 +102,6 @@ static func pointer_cell(to_face: int) -> Dictionary:
 static func kind_of(cell: Dictionary) -> String:
 	return String(cell.get("kind", ""))
 
-static func is_filled(cell: Dictionary) -> bool:
-	return kind_of(cell) != ""
-
 static func factor_glyph(factor: int) -> String:
 	return "×%d" % factor
 

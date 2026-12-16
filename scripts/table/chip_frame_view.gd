@@ -21,11 +21,6 @@ const FLANGE_BEVEL := 0.04
 const ETCH_SIZE := 0.3
 const PIN_MARK := 0.24
 
-## Sockel: die Kollisionswand der Grube steht eine halbe Wandstärke innen, der Rahmen davor.
-const SOCKET_OUT := 0.3
-const SOCKET_IN := 0.45
-const SOCKET_HEIGHT := 0.3
-const SOCKET_BEVEL := 0.11
 const LIP := 0.035
 ## Der Gruben-Schacht: Ecken wie die Innenkante des Deckels, der Sims unten.
 const WELL_RADIUS := 0.02
@@ -33,9 +28,6 @@ const SILL_WIDE := 0.5
 const SILL_HEIGHT := 0.18
 const SILL_BEVEL := 0.07
 const SILL_GLOW := 0.025
-const LEVER_RADIUS := 0.09
-const LEVER_OFFSET := 0.14
-const LEVER_HEIGHT := 0.2
 
 static var _skins := {}
 
@@ -70,31 +62,6 @@ func setup_spreader(half: Vector2, radius: float, mark: String, lid_in := 0.3,
 	pin.transform = Transform3D(flat,
 		Vector3(-half.x - rim, LID_HEIGHT + 0.006, -half.y + maxf(radius, 0.6)))
 	add_child(pin)
-
-## drop = so tief liegt der Grubenboden unter dem Tisch; die Innenwand reicht bis dorthin.
-func setup_socket(half: Vector2, radius: float, glow: Color, drop := 0.0) -> void:
-	_clear()
-	var profile := collar(-SOCKET_OUT, SOCKET_IN, SOCKET_HEIGHT, SOCKET_BEVEL)
-	profile[profile.size() - 1] = Vector2(SOCKET_IN, -drop)
-	_ring("Rahmen", half, radius, profile, _skin(STEEL, 0.4))
-	_ring("Lippe", half, radius, [Vector2(SOCKET_IN - LIP, 0.02 - drop),
-		Vector2(SOCKET_IN - LIP, 0.09 - drop)], _skin(glow, 0.0, 0.5))
-	# Der Hebel liegt Bild-oben neben dem Rahmen, sein Griff am rechten Ende.
-	var x := half.x + SOCKET_OUT + LEVER_OFFSET
-	var reach := half.y - radius
-	_rod("Hebel", Vector3(x, LEVER_HEIGHT, 0.0), reach * 2.0, LEVER_RADIUS, _skin(STEEL, 0.2))
-	_rod("Griff", Vector3(x, LEVER_HEIGHT, reach - 0.5), 1.0, LEVER_RADIUS * 1.5,
-		_skin(STEEL_DARK, 0.0))
-	for s in [-0.5, 0.5]:
-		var block := MeshInstance3D.new()
-		block.name = "Lager"
-		var box := BoxMesh.new()
-		box.size = Vector3(LEVER_RADIUS * 3.4, LEVER_HEIGHT + LEVER_RADIUS * 1.5, 0.5)
-		block.mesh = box
-		block.material_override = _skin(STEEL_DARK, 0.2)
-		block.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		block.position = Vector3(x - LEVER_RADIUS * 0.4, box.size.y * 0.5, reach * s)
-		add_child(block)
 
 ## Die Grube als Schacht im Deckelrahmen: half = das Loch. Links, oben und rechts setzt
 ## die Wand die Innenkante des Deckels nach unten fort; unten trennt ein eigener SIMS
@@ -180,20 +147,6 @@ func _ring(part: String, half: Vector2, radius: float, profile: Array, material:
 	body.mesh = ring_mesh(half, radius, profile)
 	body.material_override = material
 	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(body)
-
-func _rod(part: String, at: Vector3, length: float, radius: float, material: Material) -> void:
-	var body := MeshInstance3D.new()
-	body.name = part
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = radius
-	mesh.bottom_radius = radius
-	mesh.height = length
-	mesh.radial_segments = 12
-	body.mesh = mesh
-	body.material_override = material
-	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	body.transform = Transform3D(Basis(Vector3.RIGHT, PI * 0.5), at)
 	add_child(body)
 
 func _clear() -> void:

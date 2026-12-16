@@ -17,8 +17,6 @@ const COLORS := {
 	Engraving.CATEGORY_DICE: Color("#ffd319"),
 	Pack.SHELF_SPECIAL: Color("#bd93f9"),
 }
-## Faktor-Zellen (Boss-Stempel) tragen LILA.
-const MULTIPLIER_TINT := Color("#9a4dff")
 ## Das SEELEN-Paket: die Schale in Seelen-Violett.
 const SOUL_PACK_TINT := Color("#a66bff")
 ## Der kühle Leerton eines unbelegten Platzes.
@@ -41,12 +39,6 @@ const WINDOW_AT := 1.23
 const WINDOW := Vector2(2.1, 0.96)
 ## Ab so vielen Display-px Weg ist aus dem Druck kein Tipp mehr.
 const DRAG_THRESHOLD := 8.0
-const BAR_NAMES := {
-	Engraving.CATEGORY_NUMBER: "Zahl",
-	Engraving.CATEGORY_MATERIAL: "Material",
-	Engraving.CATEGORY_DICE: "Rune",
-	Pack.SHELF_SPECIAL: "Sonder",
-}
 
 ## Die Farbe einer Sorte.
 static func tint_of(shelf: String) -> Color:
@@ -77,24 +69,6 @@ static func card_pack_tint(card_pack_sort: String) -> Color:
 		return COLORS[Pack.SHELF_SPECIAL]
 	var pack_type := String(CardPack.SORT_TYPES[card_pack_sort])
 	return COLORS.get(Pack.shelf_for_pack_type(pack_type), GOLD)
-
-## Name und Zahl einer Sorte („Zahl 8“).
-static func bar_text(section: int, count: int) -> String:
-	var shelf := String(Pack.SHELF_ORDER[clampi(section, 0, Pack.SHELF_ORDER.size() - 1)])
-	return "%s %d" % [String(BAR_NAMES.get(shelf, Pack.shelf_short(shelf))), maxi(count, 0)]
-
-## Die Zellen einer Karte in Ausgangslage, auf (0,0) geschoben; ohne Form eine.
-static func shape_of(pack: Pack) -> Array[Vector2i]:
-	if pack != null and pack.stamp != null and pack.stamp.size() > 0:
-		return pack.stamp.offsets(0)
-	return [Vector2i.ZERO] as Array[Vector2i]
-
-## Der Umriß einer Form (Breite, Höhe) in Zellen.
-static func shape_box(shape: Array[Vector2i]) -> Vector2i:
-	var box := Vector2i.ONE
-	for at in shape:
-		box = Vector2i(maxi(box.x, at.x + 1), maxi(box.y, at.y + 1))
-	return box
 
 ## Der EINE Wert im Klartext (Augen je Zelle, sonst die benannte Wirkung, sonst der Name).
 static func lip_text(pack: Pack) -> String:
@@ -204,9 +178,6 @@ func set_absent(uids: Array) -> void:
 	_absent.clear()
 	for uid: Variant in uids:
 		_absent[int(uid)] = true
-
-func absent(uid: int) -> bool:
-	return _absent.has(uid)
 
 func set_hover(uid: int) -> void:
 	_hover = uid

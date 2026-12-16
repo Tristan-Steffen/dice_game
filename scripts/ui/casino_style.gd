@@ -148,31 +148,6 @@ static func rail(accent: Color, u: float) -> TextureRect:
 	out.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return out
 
-## Weicher radialer Lichtfleck (peak/mid = Alpha in der Mitte und auf halbem Weg).
-## side > 0 ist sein Mindestmaß; sonst füllt er den Platz, den ihm sein Wirt gibt.
-static func glow_disc(tint: Color, side: float, peak := 0.38, mid := 0.14) -> TextureRect:
-	var gradient := Gradient.new()
-	gradient.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
-	gradient.colors = PackedColorArray([
-		Color(tint.r, tint.g, tint.b, peak), Color(tint.r, tint.g, tint.b, mid),
-		Color(tint.r, tint.g, tint.b, 0.0)])
-	var texture := GradientTexture2D.new()
-	texture.gradient = gradient
-	texture.fill = GradientTexture2D.FILL_RADIAL
-	texture.fill_from = Vector2(0.5, 0.5)
-	texture.fill_to = Vector2(1.0, 0.5)
-	texture.width = 96
-	texture.height = 96
-	var disc := TextureRect.new()
-	disc.texture = texture
-	disc.stretch_mode = TextureRect.STRETCH_SCALE
-	if side > 0.0:
-		disc.custom_minimum_size = Vector2(side, side)
-	else:
-		disc.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	disc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return disc
-
 ## Dunkler oder heller Text je nach Hintergrund-Helligkeit.
 static func _readable_text(bg: Color) -> Color:
 	var luma := bg.r * 0.299 + bg.g * 0.587 + bg.b * 0.114

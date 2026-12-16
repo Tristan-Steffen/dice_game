@@ -47,13 +47,6 @@ const ESSENCE_RARITY_WEIGHTS := {
 	Essence.Rarity.LEGENDARY: 2,
 }
 
-## Trägt der Würfel schon eine veredelte Seite?
-static func has_doped_side(def: DieDefinition) -> bool:
-	for f in def.levels.size():
-		if def.levels[f] >= DieMaterial.MAX_LEVEL:
-			return true
-	return false
-
 ## Einzelner Würfel gemäß Vorlage: Seiten aus values, oder bei pasch=true
 ## 3..4 gleiche hohe Seiten plus Rest zufällig.
 static func make_die(t: Dictionary, tier: int = 1) -> DieDefinition:
@@ -121,25 +114,6 @@ static func roll_essence(owned_essences: Array[String] = [], allow_unique: bool 
 static func _essence_weight(essence: Essence, boost: float) -> float:
 	var weight := float(ESSENCE_RARITY_WEIGHTS.get(essence.rarity, 1))
 	return weight * boost if essence.rarity != Essence.Rarity.COMMON else weight
-
-## Die Seltenheit einer gehobenen Seele: gewürfelt wie im Laden (boost hebt alles über
-## gewöhnlich), dann um lift Stufen höher.
-static func _lifted_rarity(lift: int = 1, boost: float = 1.0) -> int:
-	var total := 0.0
-	for key in ESSENCE_RARITY_WEIGHTS:
-		total += _rarity_weight(int(key), boost)
-	var pick := randf() * total
-	var rarity := int(Essence.Rarity.COMMON)
-	for key in ESSENCE_RARITY_WEIGHTS:
-		pick -= _rarity_weight(int(key), boost)
-		if pick < 0.0:
-			rarity = int(key)
-			break
-	return mini(rarity + lift, int(Essence.Rarity.LEGENDARY))
-
-static func _rarity_weight(rarity: int, boost: float) -> float:
-	var weight := float(ESSENCE_RARITY_WEIGHTS[rarity])
-	return weight * boost if rarity != int(Essence.Rarity.COMMON) else weight
 
 ## Wett-Gewinn: ab diesem Gewinnwert (in $) trägt die Seelen-Karte diese Seltenheit.
 const BET_SOUL_STEPS := [[32, Essence.Rarity.LEGENDARY], [20, Essence.Rarity.EPIC],

@@ -1,24 +1,21 @@
 class_name PackPitView
 extends Node3D
-## Die GRUBE des MAGAZINS: eine echte Vertiefung in der Schürze der Werkbank, in
-## der die Kassetten versenkt STEHEN. Das Loch selbst schneidet der Shader
+## Eine stehende GRUBE mit Auskleidung (Chip-Tray, Gräben der Schubfächer). Das Loch selbst schneidet der Shader
 ## (screen_glass.pit_rect verwirft die Anzeige) - dieser Körper ist, was man durch das Loch sieht: vier nach innen
 ## blickende Wände, ein Boden und ein Kragen, der die harte Schnittkante deckt.
 ## Rein per Code gebaut wie EnergyBankView - kein .tscn.
 ## Drei Tischregeln gelten auch hier: nur EMISSION (die Bodenkacheln vertragen
 ## 16 Lichter), das Ruhelicht bleibt unter Rune.IDLE_CEILING, und gespiegelt wird
 ## sie NICHT - ein Loch hat kein Spiegelbild.
-## Die Sorte gehört den Kassetten, nie der Grube: ihre Auskleidung
-## (pit_lining.gdshader) ist ARCHIV - Samtboden, dunkles Metall, eine Neon-Fuge.
+## Ihre Auskleidung (pit_lining.gdshader) ist ARCHIV - Samtboden, dunkles Metall, eine Neon-Fuge.
 
-## Wandstärke und Bodenplatte in Weltmaß (die Grube ist so tief wie eine stehende
-## Kassette, das setzt der Aufrufer).
+## Wandstärke und Bodenplatte in Weltmaß (die Tiefe setzt der Aufrufer).
 const WALL := 0.10
 const FLOOR := 0.08
 
 ## Der Kragen: eine schmale Platte DIREKT UNTER dem Glas, die die Schnittkante
 ## des Lochs von innen deckt. Unter dem Glas, nicht darüber - ein aufgesetzter
-## Wulst verdeckte bei 15° die vorderste Kassettenreihe.
+## Wulst verdeckte bei 15° den Inhalt.
 const RIM_IN := 0.16
 const RIM_OUT := 0.34
 const RIM_H := 0.05
@@ -55,7 +52,7 @@ const SKIN_FIELD_ENERGY := 1.2
 const FLOOR_FIELD_ENERGY := 2.4
 const SEAM_ENERGY := 0.55
 ## Paneelbreite als Anteil der LÄNGSTEN Grubenkante: an der kurzen gemessen
-## bekäme eine flache, breite Grube (das Magazin) ein dichtes Streifenmuster auf
+## bekäme eine flache, breite Grube ein dichtes Streifenmuster auf
 ## ihrer langen Wand statt weniger ruhiger Platten.
 const PANEL_SHARE := 0.22
 const PANEL_MIN := 0.9
@@ -96,17 +93,17 @@ var half := Vector2.ZERO
 var depth := 0.0
 
 ## Trimmung der Grube - VOR dem ersten setup zu setzen (die Materialien entstehen
-## dort). Die Vorgaben SIND das Magazin.
+## dort).
 var wall := WALL
 var floor_plate := FLOOR
 var glow_color := GLOW_COLOR
 var glow_energy := GLOW_ENERGY
-## Der Grundton der Wände (die Magazin-Trays tragen ihr Gerät).
+## Der Grundton der Wände.
 var wall_color := WALL_ALBEDO
-## Der Ton des Kragens (der Walzen-Graben trägt eine Stahlfase).
+## Der Ton des Kragens.
 var rim_albedo := RIM_ALBEDO
 var rim_emission := RIM_EMISSION
-## Tragen die Wände Paneel-Fugen im Ton des Saums? Der Walzen-Graben nicht.
+## Tragen die Wände Paneel-Fugen im Ton des Saums?
 var seams := true
 ## Trägt die Grube einen KRAGEN über ihrer Schnittkante? Die Vertiefung unter der
 ## Tischsektion trägt keinen: dort deckt die bündige Platte die Kante selbst, und ein
@@ -123,7 +120,7 @@ var slot_walls: Array[int] = []
 ## Seine Lage: x = Tiefe der OBERKANTE unter der Schnittkante, y = die der Unterkante.
 var slot := Vector2.ZERO
 ## Die SCHACHT-Aussparung: so weit stehen die Wände oben und unten (Welt ±X) hinter der
-## Lochkante - dort kippen die Lamellen des Magazins über die Kante. Eine Decke unter dem
+## Lochkante - dort kippt der Inhalt über die Kante. Eine Decke unter dem
 ## Filz schließt den Streifen, der Lichtsaum dort fällt weg.
 var x_room := 0.0
 ## Ihre Dicke unter der Schnittkante.

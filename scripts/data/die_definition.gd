@@ -118,9 +118,6 @@ func runes_on(face: int) -> Array[String]:
 		out.append(third_runes[face])
 	return out
 
-func has_rune(face: int, rune_id: String) -> bool:
-	return runes_on(face).has(rune_id)
-
 ## Ätzt ein Zeichen in eine Seite. Slot 1 und 2 gehören dem Vakuum (2 nur unter der
 ## Glasglocke, darum extra) und werden an jedem anderen Würfel abgewiesen; ein
 ## besetzter Platz wird ersetzt (neu ätzen ist erlaubt). true, wenn die Rune sitzt.
@@ -148,12 +145,6 @@ static func adjacent_faces(face: int) -> Array[int]:
 		if i != face and i != opposite_face(face):
 			result.append(i)
 	return result
-
-## Darf eine Pointer-Zelle von from_face nach to_face führen? Nur zu Nachbarn.
-func can_point(from_face: int, to_face: int) -> bool:
-	if from_face < 0 or from_face >= 6 or to_face < 0 or to_face >= 6:
-		return false
-	return to_face != from_face and to_face != opposite_face(from_face)
 
 static func standard() -> DieDefinition:
 	return DieDefinition.new()

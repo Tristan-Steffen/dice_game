@@ -266,7 +266,7 @@ static func glyph_weights(glyph_id: String) -> PackedFloat32Array:
 ## um eine Ziffer herum, und die Mitte gehört ihr. Auf KARTE und WÜRFELNETZ zieht
 ## der Kasten sich auf die ganze Kachel (das Netz seit 2026-09-11, die Ziffer
 ## liegt dort über der Figur), sonst
-## verschenkte eine Prägenetz-Zelle den leeren Kranz (gemessen: eine Rune stand
+## verschenkte eine Stempel-Zelle den leeren Kranz (gemessen: eine Rune stand
 ## als 3-px-Strich am Rand einer 34-px-Zelle).
 static func glyph_bounds(glyph_id: String) -> Rect2:
 	if _bounds_cache.has(glyph_id):

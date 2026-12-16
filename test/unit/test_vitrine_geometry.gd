@@ -14,46 +14,32 @@ func test_das_glas_fuehrt_die_loecherliste() -> void:
 func test_platz_null_ist_frei() -> void:
 	# Das Lager ist seit der Speicherbank kein Loch mehr; Platz 0 nutzt niemand.
 	assert_false(TableScreen.PERMANENT_PITS.has(0))
-	assert_gt(TableScreen.PIT_SHOP_PACK0, 0)
 	var slots := [
 		TableScreen.PIT_SIDE_BET0, TableScreen.PIT_SIDE_BET1,
 		TableScreen.PIT_SIDE_BET2, TableScreen.PIT_PAYOUT]
 	slots.append(TableScreen.PIT_POOL)
 	for lane in TableScreen.SWALLOW_PIT_COUNT:
 		slots.append(TableScreen.swallow_pit(lane))
-	slots.append(TableScreen.PIT_CHAMBER)
 	for i in TableScreen.SHOP_BAY_PIT_COUNT:
 		slots.append(TableScreen.SHOP_BAY_PITS[i])
-	for pit: int in TableScreen.SHOP_PACK_PITS:
-		slots.append(pit)
 	slots.append(TableScreen.PIT_TRAY)
 	slots.append(TableScreen.PIT_BAG)
 	slots.append(TableScreen.PIT_CHARM)
 	slots.append(TableScreen.PIT_SOCKET)
 	for slot: int in slots:
 		assert_lt(slot, TableScreen.MAX_PITS, "jeder Schacht hat seinen Platz")
-	assert_eq(slots.size(), TableScreen.MAX_PITS - 28,
-		"und mehr gibt es nicht (3, 4, 9, 10-15, 20, 28-30, 33-36, 45-47 und 49-55 frei)")
-	# Die KAMMER haengt hinter den Schluck-Bahnen an (der Platz der toten Tischsektion).
-	assert_eq(TableScreen.PIT_CHAMBER,
-		TableScreen.swallow_pit(TableScreen.SWALLOW_PIT_COUNT - 1) + 1)
+	for slot: int in slots:
+		assert_eq(slots.count(slot), 1, "Platz %d gehört nur EINEM Schacht" % slot)
 	# Der Schluck fährt je Grubenwürfel eine eigene Bahn.
 	assert_eq(TableScreen.PIT_SWALLOW0, TableScreen.PIT_POOL + 1)
 	# Die Bahnen 3-5 hängen hinter dem freien Platz 20 an (der Graben der Walze ist tot).
 	assert_eq(TableScreen.swallow_pit(3), TableScreen.swallow_pit(2) + 2)
-	assert_eq(TableScreen.swallow_pit(TableScreen.SWALLOW_PIT_COUNT - 1),
-		TableScreen.PIT_CHAMBER - 1)
-	# Die Mulden der Kassetten-Plätze hängen ganz hinten an (2026-10-29).
-	assert_eq(TableScreen.SHOP_BAY_PITS[0], TableScreen.PIT_CHAMBER + 1)
 	# Die vierte Mulde nimmt den frei gewordenen Platz 2, die letzten zwei hängen hinten an.
 	assert_eq(TableScreen.SHOP_BAY_PITS[3], 2)
 	assert_eq(TableScreen.SHOP_BAY_PITS[4], 37, "36 ist frei")
 	assert_eq(TableScreen.PIT_CHARM, 31, "Platz 31 zieht seit 2026-11-18 die ausgeworfene Diskette ein")
 	assert_eq(TableScreen.PIT_CHARM + 1, TableScreen.PIT_TRAY)
 	assert_false(TableScreen.PERMANENT_PITS.has(TableScreen.PIT_CHARM), "ein Einzug ist kein Möbel")
-	assert_eq(TableScreen.SHOP_PACK_PITS[1], TableScreen.SHOP_BAY_PITS[TableScreen.SHOP_BAY_PIT_COUNT - 1] + 1,
-		"dahinter die Sektionen der Paket-Fläche")
-	assert_eq(TableScreen.SHOP_PACK_PITS[5] + 1, TableScreen.PIT_BAG, "dahinter der Beutel-Einzug")
 	assert_eq(TableScreen.PIT_BAG + 4, TableScreen.PIT_SOCKET,
 		"dahinter frei (die Trays 2-4 des Magazins), dann das Dauer-Loch der Wurfgrube")
 	assert_eq(TableScreen.PIT_SOCKET + 8, TableScreen.MAX_PITS,
@@ -61,8 +47,6 @@ func test_platz_null_ist_frei() -> void:
 	for free_pit: int in [20, 45, 46, 47]:
 		assert_false(TableScreen.PERMANENT_PITS.has(free_pit), "%d ist frei" % free_pit)
 	assert_false(TableScreen.PERMANENT_PITS.has(TableScreen.PIT_BAG), "ein Einzug ist kein Möbel")
-	for pit: int in TableScreen.SHOP_PACK_PITS:
-		assert_false(TableScreen.PERMANENT_PITS.has(pit), "eine Sektion ist kein Möbel")
 	for i in TableScreen.SHOP_BAY_PIT_COUNT:
 		assert_true(TableScreen.PERMANENT_PITS.has(TableScreen.SHOP_BAY_PITS[i]), "Mulde %d ist Möbel" % i)
 	assert_true(TableScreen.PERMANENT_PITS.has(TableScreen.PIT_TRAY), "sie ist Möbel")
@@ -70,7 +54,7 @@ func test_platz_null_ist_frei() -> void:
 	var source: String = load("res://scripts/table/table_screen.gd").source_code
 	assert_false(source.contains("clamp_pit"), "clamp_pit ist tot")
 	# Jede Schluck-Bahn hat SEIN Loch.
-	assert_eq(TableScreen.swallow_pit(99), TableScreen.PIT_CHAMBER - 1, "geklemmt")
+	assert_eq(TableScreen.swallow_pit(99), TableScreen.swallow_pit(TableScreen.SWALLOW_PIT_COUNT - 1), "geklemmt")
 	# Die Ablage der Auszahlungs-Seite ist EINE Plattform, also EIN Loch - und ein
 	# eigenes: die drei Wett-Gruben dürfen derweil offen stehen.
 	for i in SideBetPanel.OFFER_COUNT:

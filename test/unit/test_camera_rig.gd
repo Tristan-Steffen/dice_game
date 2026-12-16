@@ -254,7 +254,7 @@ func test_stepping_back_returns_to_the_wide_workshop_not_the_overview() -> void:
 ## liegt näher an der geneigten Kamera und bildet sich darum größer ab.
 func test_the_wide_step_frames_the_whole_corner_including_the_near_edge() -> void:
 	_aim_at_workshop()
-	assert_gt(rig.workshop_wide_distance(), CameraRig.WORKSHOP_MIN_DISTANCE,
+	assert_gt(rig.workshop_target.distance_to(rig.workshop_wide_origin()), CameraRig.WORKSHOP_MIN_DISTANCE,
 		"die gerechnete Rahmung schlägt die bloße Untergrenze")
 	assert_lte(absf(_frame_height(WIDE_BOTTOM)), 1.0001, "die Buchten stehen im Bild")
 	assert_lte(absf(_frame_height(WIDE_TOP)), 1.0001, "und die Trays ebenso")
@@ -556,64 +556,3 @@ func test_the_remembered_free_camera_is_noted() -> void:
 	assert_true(bool(home["free"]), "die Freikamera stand - das merkt sich die Lage")
 	rig.frame_rect(FRAME_CENTER, FRAME_HALF, 1.18)
 	assert_false(rig.free_camera, "jede gerechnete Fahrt beendet sie")
-
-
-# --- Die INSPEKTION: der Würfel allein im Bild ------------------------------------
-# Ein TEMPORÄRER Rahmen wie frame_rect - kein Moduswechsel, keine Meldung, sonst
-# bräche der eigene Zoom die Podest-Wahl ab, die er zeigen soll.
-
-## Halbe Raumdiagonale eines Tray-Würfels - so paßt er in JEDER Drehung ins Bild.
-const DIE_HALF := DieBuilder.HALF_EXTENT * DiceTrayView.DIE_SCALE * 1.7320508
-
-func test_the_die_focus_stands_close_enough_to_fill_half_the_image() -> void:
-	get_viewport().size = Vector2i(1600, 900)
-	_stand_at(CameraRig.Mode.POOL)
-	var die_at := Vector3(-20.0, 2.22, 12.0)
-	rig.zoom_die_focus(die_at, DIE_HALF)
-	assert_true(rig.die_focus, "die Nahsicht steht")
-	var distance := rig.anchor_origin.distance_to(die_at)
-	assert_almost_eq(distance, rig._fit_distance(Vector2(DIE_HALF, DIE_HALF),
-		CameraRig.DIE_FOCUS_MARGIN), 0.001, "der Abstand ist gerechnet, nicht gesetzt")
-	assert_lt(distance, CameraRig.ZOOM_DISTANCE,
-		"und er steht deutlich näher als jede Station")
-
-func test_the_die_focus_keeps_the_station_and_says_nothing() -> void:
-	_stand_at(CameraRig.Mode.POOL)
-	var seen: Array[int] = []
-	rig.mode_changed.connect(func(m: CameraRig.Mode) -> void: seen.append(int(m)))
-	rig.zoom_die_focus(Vector3(-20.0, 2.22, 12.0), DIE_HALF)
-	assert_eq(rig.mode, CameraRig.Mode.POOL, "die Station bleibt, wo sie war")
-	assert_eq(seen, [], "kein gemeldeter Wechsel - sonst wählte der eigene Zoom ab")
-
-func test_leaving_the_die_focus_returns_to_the_remembered_pose() -> void:
-	_stand_at(CameraRig.Mode.POOL)
-	var home := rig.camera_pose()
-	rig.zoom_die_focus(Vector3(-20.0, 2.22, 12.0), DIE_HALF)
-	assert_ne(rig.anchor_origin, home["origin"] as Vector3, "die Nahsicht steht woanders")
-	rig.zoom_die_focus_out()
-	rig.restore_pose(home)
-	assert_false(rig.die_focus, "der Fokus ist aus")
-	assert_almost_eq(rig.anchor_origin, home["origin"] as Vector3, Vector3.ONE * 0.001,
-		"und die Kamera steht wieder auf dem Podest-Blick")
-
-func test_a_station_flight_clears_the_die_focus() -> void:
-	_stand_at(CameraRig.Mode.POOL)
-	rig.zoom_die_focus(Vector3(-20.0, 2.22, 12.0), DIE_HALF)
-	rig.zoom_to(CameraRig.Mode.PIT)
-	assert_false(rig.die_focus, "jede gerechnete Stationsfahrt verläßt sie")
-	rig.zoom_die_focus(Vector3(-20.0, 2.22, 12.0), DIE_HALF)
-	rig.zoom_out()
-	assert_false(rig.die_focus, "und die Heimfahrt ebenso")
-
-func test_the_free_camera_is_dead_in_the_die_focus() -> void:
-	_stand_at(CameraRig.Mode.POOL)
-	rig.zoom_die_focus(Vector3(-20.0, 2.22, 12.0), DIE_HALF)
-	rig.is_animating = false
-	assert_false(rig.begin_free(), "der Rahmen ist randvoll - WASD zöge nur Fremdes herein")
-
-func test_the_die_focus_pose_shows_three_faces() -> void:
-	# Eine reine Draufsicht wäre ein Quadrat: die Ausgangslage ist gekippt.
-	var basis := CameraRig.die_focus_basis()
-	assert_almost_eq(basis.get_scale(), Vector3.ONE, Vector3.ONE * 0.001,
-		"eine reine Drehung, keine Skalierung")
-	assert_ne(basis, CameraRig.ZOOM_BASIS, "und sie ist gegen die Kamera verdreht")

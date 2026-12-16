@@ -203,14 +203,8 @@ func body_text() -> String:
 func action_text() -> String:
 	return _action.text if _action != null and is_instance_valid(_action) else ""
 
-func title_font_size() -> int:
-	return _font_of(_title)
-
 func body_font_size() -> int:
 	return _font_of(_body)
-
-func action_font_size() -> int:
-	return _font_of(_action)
 
 func _font_of(label: Label) -> int:
 	if label == null or not is_instance_valid(label):
@@ -370,7 +364,7 @@ static func die_info(def: DieDefinition, action := "") -> Dictionary:
 	return {"title": title, "sub": "", "sub_tint": WorkshopView.MUTED_COLOR,
 		"body": body, "action": action, "die": def}
 
-## Eine KASSETTE: Name, Größe·Sorte in der Sortenfarbe, Wirkung plus Netz-Zeile.
+## Ein STEMPEL: Name, Größe·Sorte in der Sortenfarbe, Wirkung plus Netz-Zeile.
 ## Die Sorte fällt weg, wenn sie schon der Titel ist (Standard-Pakete heißen so).
 static func pack_info(pack: Pack, action := "") -> Dictionary:
 	if pack == null:

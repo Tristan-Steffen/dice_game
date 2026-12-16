@@ -24,7 +24,6 @@ const RAIL := 0.08               # Führungsrahmen
 const DARK := Color(0.012, 0.012, 0.018)
 const SCREEN := Color(0.035, 0.04, 0.075)
 const LAMP_OK := Color("#5dff9a")
-const LAMP_NO := Color("#ff4d5e")
 const AMBER := Color("#ff9d3c")
 const GREY := Color("#8a90a8")
 const CYAN := Color("#7fd8ff")
@@ -160,9 +159,6 @@ func show_sign(info: Dictionary) -> void:
 		shut_to(wanted_shut(), SHUT_TIME, SOLD_DELAY)
 	else:
 		shut_to(wanted_shut(), SHUT_TIME)
-
-func sign_info() -> Dictionary:
-	return _info
 
 ## Das Tor, das das Schild verlangt: zu, wenn leer, verkauft oder der Laden zu hat.
 func wanted_shut() -> float:

@@ -430,7 +430,6 @@ func test_money_stake_label():
 	var bet := _bet("two_pair")
 	assert_eq(bet.stake_kind, SideBet.Stake.MONEY)
 	assert_eq(bet.stake_label(), "$%d" % bet.stake)
-	assert_eq(bet.stake_label(1.5), "$6", "Hoher Tisch rundet auf")
 
 ## Der Einsatz NENNT seine Ware: Zahl, Größe, Sorte. Aus den EINEN Namensquellen
 ## (Pack.TYPE_NAMES + tier_adjective) - eine zweite Formulierung gibt es nicht.
@@ -452,7 +451,6 @@ func test_tax_and_energy_stake_labels():
 	assert_eq(_bet("table_fee").stake_label(), "$3 je Hand")
 	assert_eq(_bet("dice_toll").stake_label(), "$1 je Würfel")
 	assert_eq(_bet("feedback_loop").stake_label(), "4 ⚡")
-	assert_eq(_bet("table_fee").stake_label(2.0), "$6 je Hand", "Wettsteuer verdoppelt auch die Gebühr")
 
 
 ## Der Setzen-Knopf nennt die Bedingung KURZ: jede Vorlage hat einen Kern und bleibt knapp.

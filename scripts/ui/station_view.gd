@@ -21,7 +21,6 @@ const INPUT_TEXT := "EINLAGE"
 const OUTPUT_TEXT := "AUSGABE"
 const READY_TEXT := "1× je Runde"
 const USED_TEXT := "benutzt"
-const TARGET_TEXT := "Tipp im Lager steckt hierher"
 ## Ablehnungen (rot) und Aufforderungen (blaß) je Fehler-Schlüssel von GameRun.station_preview.
 const REFUSALS := {"used": "Diese Runde schon benutzt.", "sort": "Nur Zahl, Material oder Rune.",
 	"store": "Lager voll.", "money": "Zu wenig Geld.", "energy": "Zu wenig Energie.",
@@ -355,9 +354,6 @@ func screen_text() -> String:
 	if not is_open():
 		return ""
 	return String(station.get("text", ""))
-
-func lamp_text() -> String:
-	return USED_TEXT if used else READY_TEXT
 
 ## Alles, was der Körper zeigt, als reine Werte.
 func body_state() -> Dictionary:

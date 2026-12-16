@@ -42,17 +42,3 @@ static func row_spots(count: int, span: float, pitch: float) -> PackedFloat32Arr
 	for i in count:
 		out.append(first + step * float(i))
 	return out
-
-## Das Stück über diesem WELT-Punkt der Tischebene ({} = keins): je Eintrag
-## {spot: Vector3, radius: float, ...}, gemessen in der XZ-Ebene.
-static func nearest_item(items: Array, world: Vector3) -> Dictionary:
-	var best := {}
-	var best_distance := INF
-	for item in items:
-		var spot: Vector3 = item["spot"]
-		var radius: float = item["radius"]
-		var distance := Vector2(world.x - spot.x, world.z - spot.z).length()
-		if distance <= radius and distance < best_distance:
-			best_distance = distance
-			best = item
-	return best

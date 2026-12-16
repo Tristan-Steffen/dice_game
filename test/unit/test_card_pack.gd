@@ -45,7 +45,12 @@ func test_the_front_card_is_always_the_first_option() -> void:
 			assert_eq(first[0], shown, "%s: Option 0 ist die sichtbare Karte" % pack_sort)
 			assert_eq(again[0], shown, "auch nach Neu mischen")
 			assert_eq(StampShapeView.face_of(shown), face, "und sie bleibt, wie sie ist")
-			assert_eq(Pack.shelf_of(shown), CardPackView.stair_shelf(pack_sort), "ihre Sorte")
+			assert_eq(Pack.shelf_of(shown), _shelf_of_sort(pack_sort), "ihre Sorte")
+
+func _shelf_of_sort(pack_sort: String) -> String:
+	if not CardPack.SORT_TYPES.has(pack_sort):
+		return Pack.SHELF_SPECIAL
+	return Pack.shelf_for_pack_type(String(CardPack.SORT_TYPES[pack_sort]))
 
 func test_the_front_card_survives_a_copy_of_the_pack() -> void:
 	var card_pack := CardPack.make(CardPack.SORT_RUNE)

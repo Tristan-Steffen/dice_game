@@ -254,9 +254,6 @@ var _glass_material: ShaderMaterial
 ## spiegelt nicht, es ist weg. EIN Schreiber für Glas UND Filzboden: ein zweiter
 ## ließe irgendwann eines offen stehen.
 const MAX_PITS := 56
-## Die PAKET-FLÄCHE des Ladens: je Platz SEINE Sektion - die erste auf Platz 1,
-## die übrigen fünf hängen hinten an (SHOP_PACK_PITS).
-const PIT_SHOP_PACK0 := 1
 ## 3 und 4 sind frei.
 ## Der Wett-Tresen: je Angebots-Plot EIN eigener Schacht, denn drei Wetten können
 ## gleichzeitig und UNABHÄNGIG geparkt stehen (eine parkt, während die nächste
@@ -281,14 +278,9 @@ const PIT_POOL := 16
 const PIT_SWALLOW0 := 17
 const SWALLOW_PIT_COUNT := 6
 
-## 20 ist frei (der Graben der Walze); die Schluck-Bahnen 3-5 hängen dahinter an.
+## 20 ist frei; die Schluck-Bahnen 3-5 hängen dahinter an.
 const SWALLOW_HEAD := 3
 const PIT_SWALLOW_TAIL0 := 21
-
-## Die KAMMER unter dem Podest: offen nur, während der Würfel beim Prägen darin steht.
-const PIT_CHAMBER := 24
-## Die WANNE der Die-View von ORIGINAL unter der Kammer (der frei gewordene Lager-Platz).
-const PIT_NET_TRAY := 33
 
 ## Die VERTIEFUNGEN der Paket-Plätze im Laden, je Platz eine - offen, solange die
 ## Ladenseite steht. Die ersten drei liegen hier, die vierte auf dem frei gewordenen
@@ -298,11 +290,6 @@ const SHOP_BAY_PIT_COUNT := 6
 const PIT_SHOP_BAY_TAIL0 := 37
 const SHOP_BAY_PITS: Array[int] = [PIT_SHOP_BAY0, PIT_SHOP_BAY0 + 1, PIT_SHOP_BAY0 + 2,
 	2, PIT_SHOP_BAY_TAIL0, PIT_SHOP_BAY_TAIL0 + 1]
-
-## Die Sektions-Löcher der Paket-Fläche, je Platz eines.
-const PIT_SHOP_PACK_TAIL0 := 39
-const SHOP_PACK_PITS: Array[int] = [PIT_SHOP_PACK0, PIT_SHOP_PACK_TAIL0, PIT_SHOP_PACK_TAIL0 + 1,
-	PIT_SHOP_PACK_TAIL0 + 2, PIT_SHOP_PACK_TAIL0 + 3, PIT_SHOP_PACK_TAIL0 + 4]
 
 ## Der EINZUG einer ausgeworfenen Charm-Diskette.
 const PIT_CHARM := 31
@@ -321,7 +308,7 @@ const PIT_ENERGY := 34
 ## Der EINZUG des leeren Modul-Beutels in der Wurfgrube - ein eigenes Loch.
 const PIT_BAG := 44
 
-## 45-47 sind frei (die Trays 2-4 des Magazins).
+## 45-47 sind frei.
 ## Das Dauer-Loch der WURFGRUBE: ihr Boden liegt versenkt (DicePit.FLOOR_DROP).
 const PIT_SOCKET := 48
 ## 55 ist frei (der Schacht des alten Auskunft-Displays).
@@ -1064,10 +1051,6 @@ func hide_deck_glass_window() -> void:
 	deck_glass_window.visible = false
 	deck_glass_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 
-## Das Rechteck der Glas-Ansicht auf der ANZEIGE (leer = sie steht nicht).
-func deck_glass_rect_px() -> Rect2:
-	return _deck_glass_rect
-
 ## Ein Display-Pixel in die Pixel des Glas-Viewports (rect -> Viewport, reine
 ## Streckung; außerhalb des Rechtecks kommt (-1,-1) zurück).
 func deck_glass_pixel(pixel: Vector2) -> Vector2:
@@ -1284,9 +1267,6 @@ func _apply_deck_quiet() -> void:
 		packed.append(Vector4.ZERO)
 	_deck_material.set_shader_parameter("quiet_count", count)
 	_deck_material.set_shader_parameter("quiet_rects", packed)
-
-func deck_quiet_rects() -> Array[Rect2]:
-	return _deck_quiet
 
 ## Die Möbel des Decks als [Name, Rechteck, Art] in Display-Pixeln: Fenster, Kombi-Feld,
 ## offene Gruben und was scene_root dazu meldet; was sich fast berührt, ist EIN Bauteil -
@@ -2669,8 +2649,8 @@ func celebrate_workshop_delivery(color: Color) -> void:
 	add_child(wave)
 	wave.setup(center, Color(color.r, color.g, color.b, 0.9), workshop_window.size.x * 0.5, 0.7)
 
-## Die Ankunft am Magazin-Platz: ein kurzer, kleiner Ring - was danach geschieht,
-## geschieht körperlich, die Kassette steigt dort durch die Fläche.
+## Die Ankunft am Lager-Platz: ein kurzer, kleiner Ring - was danach geschieht,
+## geschieht körperlich.
 const ARRIVAL_FLASH_RADIUS := 44.0 * SUPERSAMPLE
 const ARRIVAL_FLASH_TIME := 0.32
 
@@ -2822,8 +2802,7 @@ func relink_charm_strips() -> void:
 ## --- Lichtlauf Hub -> Chip (Rampenlicht) --------------------------------------
 
 ## EINE Licht-Geschwindigkeit für alle Leisten-Läufe zwischen Screens (px/s): die
-## Dauer folgt aus der Pfadlänge, damit jede Verbindung gleich schnell wirkt. Die
-## einzige Ausnahme ist der Weg eines NEUZUGANGS in die Schale (DIE_COMET_GAIN).
+## Dauer folgt aus der Pfadlänge, damit jede Verbindung gleich schnell wirkt.
 const PULSE_SPEED := 680.0 * SUPERSAMPLE
 ## Kurzer, gedämpfter Komet (deutlich dünner/dunkler als die Wertungs-Trails).
 const LINK_PULSE_COLOR := Color(1.3, 1.0, 0.3, 0.6)
@@ -2996,9 +2975,9 @@ func _border_route(rect: Rect2, from: Vector2, to: Vector2) -> PackedVector2Arra
 		path.append(_perimeter_point(rect, fposmod(t0 + dir * ahead, perim)))
 	return path
 
-## Liefer-Komet ins MAGAZIN: das gekaufte oder gewonnene Paket fliegt als reiner
-## METEOR-BOGEN auf seinen Magazin-Platz (target); ohne Angabe die Fenstermitte.
-## Die Hub->Magazin-Ader ist gefallen - fire-and-forget.
+## Liefer-Komet ins LAGER: das gekaufte oder gewonnene Paket fliegt als reiner
+## METEOR-BOGEN auf seinen Lager-Platz (target); ohne Angabe die Fenstermitte.
+## Fire-and-forget.
 ## Liefert die Laufzeit.
 func pack_delivery_comet(from_px: Vector2, color: Color,
 		target := Vector2(-1, -1), spread_index := 0) -> float:
@@ -3012,29 +2991,16 @@ func pack_delivery_comet(from_px: Vector2, color: Color,
 	_pulse_along(path, travel, color)
 	return travel
 
-## Liefer-Komet ins AUSGABEFACH: der gekaufte oder gewonnene Würfel fliegt als
-## reiner METEOR-BOGEN auf die Schale (an die Schale reicht keine Ader) - und als
-## einziger im SCHNELLGANG (DIE_COMET_GAIN). Liefert die Laufzeit.
-func fach_delivery_comet(from_px: Vector2, color: Color, to_px: Vector2,
-		spread_index := 0) -> float:
-	var path := _meteor_launch(from_px, to_px, spread_index)
-	var travel := _die_travel_time(path)
-	_pulse_along(path, travel, color)
-	return travel
-
-## Hehlerware Hinterzimmer -> Werkbank/Ausgabefach: die Schwarzmarkt-Ader in den
-## Hub, von dort als reiner METEOR-BOGEN aufs Ziel (Magazin-Platz oder Schale) - die
-## Hub->Magazin-Ader ist gefallen. Liefert die Laufzeit.
-## to_die = die Ware ist ein Würfel und fährt darum im Schnellgang in die Schale.
-func secret_delivery_comet(from_px: Vector2, to_px: Vector2, color: Color,
-		to_die := false) -> float:
+## Ware der Theke ins Lager: über die Schwarzmarkt-Ader in den Hub, von dort als
+## METEOR-BOGEN auf den Lager-Platz. Liefert die Laufzeit.
+func secret_delivery_comet(from_px: Vector2, to_px: Vector2, color: Color) -> float:
 	var launch := from_px
 	if secret_hub_strip != null and secret_hub_strip.strip_path.size() >= 2:
 		launch = secret_hub_strip.strip_path[secret_hub_strip.strip_path.size() - 1]
 	var path := _route_via_strips(from_px, [secret_hub_strip], launch)
 	for p in _meteor_launch(launch, to_px, 0):
 		path.append(p)
-	var travel := _die_travel_time(path) if to_die else _travel_time(path)
+	var travel := _travel_time(path)
 	_pulse_along(path, travel, color)
 	return travel
 
@@ -3106,12 +3072,6 @@ const METEOR_SWING := 0.5
 const METEOR_RISE := 0.3
 const METEOR_STEPS := 24
 
-## Flugbahn eines Meteors: aus dem zerbrochenen Siegel geschleudert und in freiem
-## Bogen auf seinen Platz zu - ohne Ader, nur der Wurf.
-func meteor_route(from_px: Vector2, slot_px: Vector2,
-		spread_index: int) -> PackedVector2Array:
-	return _meteor_launch(from_px, slot_px, spread_index)
-
 ## Der geschleuderte Teil: quadratische Bézier vom Siegel über einen seitlich
 ## versetzten, höher liegenden Kontrollpunkt zum Ader-Kopf.
 func _meteor_launch(from_px: Vector2, head: Vector2, spread_index: int) -> PackedVector2Array:
@@ -3142,14 +3102,6 @@ func _path_length(path: PackedVector2Array) -> float:
 ## Laufzeit eines Pfads bei der einheitlichen Licht-Geschwindigkeit.
 func _travel_time(path: PackedVector2Array) -> float:
 	return maxf(0.12, _path_length(path) / PULSE_SPEED)
-
-## Die EINE benannte Ausnahme von der einheitlichen Licht-Geschwindigkeit:
-## ein NEUZUGANG fliegt schneller, denn im ZWANG steht der Spieler schon am Raster
-## und wartet auf ihn - nur der Weg in die SCHALE zählt dazu.
-const DIE_COMET_GAIN := 3.5
-
-func _die_travel_time(path: PackedVector2Array) -> float:
-	return maxf(0.12, _path_length(path) / (PULSE_SPEED * DIE_COMET_GAIN))
 
 ## Gemeinsame Rundenende-Bahn eines Charm-Kometen bis zur Hub-Oberkante:
 ## Konsole -> Sammelschiene -> Stamm in den Punkte-Bildschirm, an dessen
@@ -3254,7 +3206,7 @@ func take_money_comet(color := SIDE_MONEY_COLOR, from_px := Vector2.INF, rank :=
 	return travel
 
 ## Rundenende-Meteor bis in einen Platz der Werkbank: als reiner METEOR-BOGEN ins
-## Magazin (die Hub->Magazin-Ader ist gefallen). Liefert die Laufzeit.
+## Lager. Liefert die Laufzeit.
 func charm_engraving_comet(from_px: Vector2, slot_px: Vector2, color: Color) -> float:
 	if workshop_window == null or not workshop_window.visible:
 		return 0.0
@@ -3674,18 +3626,6 @@ func _clear_pit_net() -> void:
 	for child in pit_net_holder.get_children():
 		child.queue_free()
 
-## Schneidet einen Kamerastrahl mit der Bildschirm-Ebene und liefert den
-## Display-Pixel - (-1,-1) bei Verfehlen oder außerhalb der Fläche.
-## Weitere versenkte Böden je Loch-Platz (die Wanne von ORIGINAL): dort zählt der
-## Zeiger auf IHREM Boden. Leeres Rechteck = fort.
-var _sunk_floors := {}
-
-func set_sunk_floor(slot: int, rect: Rect2, drop: float) -> void:
-	if rect.size.x <= 0.0 or rect.size.y <= 0.0 or drop <= 0.0:
-		_sunk_floors.erase(slot)
-	else:
-		_sunk_floors[slot] = [rect, drop]
-
 ## Erhöhte Decks (Sockel der Theke, Sockel der Prägebank): dort zählt der Zeiger auf IHRER Höhe.
 ## key -> [Rect2, lift]; ein leeres Rechteck oder lift <= 0 nimmt den Eintrag fort.
 var _raised_floors := {}
@@ -3708,10 +3648,6 @@ func pixel_from_ray(origin: Vector3, direction: Vector3) -> Vector2:
 		var deep := origin + direction * ((_surface_y - _sunk_drop - origin.y) / direction.y)
 		if _sunk_rect.has_point(world_to_pixel(deep)):
 			hit = deep
-	for sunk: Array in _sunk_floors.values():
-		var low := origin + direction * ((_surface_y - float(sunk[1]) - origin.y) / direction.y)
-		if (sunk[0] as Rect2).has_point(world_to_pixel(low)):
-			hit = low
 	for raised: Array in _raised_floors.values():
 		var high := origin + direction * ((_surface_y + float(raised[1]) - origin.y) / direction.y)
 		if (raised[0] as Rect2).has_point(world_to_pixel(high)):

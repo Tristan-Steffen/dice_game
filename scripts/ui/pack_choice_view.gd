@@ -35,16 +35,10 @@ const BAY_LABEL_FONT_UNITS := 2.3
 ## Der Schirm: Buchten-Grund, Ruhe-Saum, Chip-Grund, Schild-Grund.
 const BAY_GROUND := Color(0.03, 0.035, 0.05, 0.92)
 const BAY_RIM_IDLE := Color(0.3, 0.34, 0.44)
-const CHIP_GROUND := Color(0.012, 0.014, 0.02)
 const PLATE_GROUND := Color(0.02, 0.024, 0.034, 0.95)
 ## Eine Bucht: Rand (so breit wie ihr Saum, zugleich die Fuge zwischen Sitz und Chip), Fuge
 ## zwischen zwei Buchten, Rand des Chips um sein Netz (u). Knapp - die Zelle bekommt den Rest.
 const BAY_PAD_UNITS := 0.6
-const BAY_GAP_UNITS := 0.2
-const CHIP_RIM_UNITS := 0.3
-## Die Mulde einer Karte in Kartenmaß.
-const CARD_ROOM := 1.06
-const NET_POP_TIME := 0.25
 ## Kein Hover auf einer Netz-Zelle.
 const NO_FACE := -99
 ## Die Ruhe-Tafel im Display, je Anteil seiner Höhe: Rand, Titel, Zeile.
@@ -194,10 +188,6 @@ static func centered_cells(offs: Array[Vector2i], n_cols: int, n_rows: int) -> A
 
 # --- Die TEILE (Fenster-Pixel) --------------------------------------------------------
 
-## Die Würfelkante in Fenster-Pixeln - die Zelle jedes Rasters.
-func seat_size() -> Vector2:
-	return item_px
-
 ## Die festen Felder im hohen Format des Hubs: oben der Kopf (Name, Zähler, Energie), unten
 ## der Fuß (Display, Tasten), dazwischen die Buchten-Fläche.
 func _frame_rects() -> Dictionary:
@@ -299,13 +289,6 @@ func option_cells(index: int) -> Array[Vector2i]:
 		return [] as Array[Vector2i]
 	return centered_cells(StampStick.cells_of(option as Pack), GRID, GRID)
 
-## Die Fläche der Karten-Option index (leer bei allem anderen).
-func _card_face(index: int) -> Dictionary:
-	if choice == null or index < 0 or index >= choice.option_count():
-		return StampShapeView.blank_face()
-	var option: Variant = choice.options[index]
-	return StampShapeView.face_of(option as Pack) if option is Pack else StampShapeView.blank_face()
-
 ## Das Schild unter einer Bucht: Form samt Rahmen und Zellen, darunter die Ladungen.
 func bay_label(index: int) -> String:
 	if choice == null or index < 0 or index >= choice.option_count():
@@ -359,10 +342,6 @@ func has_pixel(pixel: Vector2) -> bool:
 func lineup_area() -> Rect2:
 	return _frame_rects()["area"]
 
-func lineup_area_px() -> Rect2:
-	var area := lineup_area()
-	return Rect2(global_position + area.position, area.size)
-
 ## Wo die Hülle eines Karten-Pakets aufgeht: über der Mitte der Buchten.
 func hull_seat_px() -> Vector2:
 	return global_position + lineup_area().get_center()
@@ -372,14 +351,6 @@ func slot_centers() -> Array[Vector2]:
 	var out: Array[Vector2] = []
 	for i in _count():
 		out.append(global_position + grid_rect(i).get_center())
-	return out
-
-## Die Raster in Display-Pixeln.
-func grid_rects_px() -> Array[Rect2]:
-	var out: Array[Rect2] = []
-	for i in _count():
-		var rect := grid_rect(i)
-		out.append(Rect2(global_position + rect.position, rect.size))
 	return out
 
 # --- Öffnen und Schließen ---------------------------------------------------------
@@ -694,10 +665,6 @@ func net_face_at(index: int, local: Vector2) -> int:
 	var i := option_cells(index).find(at)
 	return i if i >= 0 else NO_FACE
 
-func hover_face() -> int:
-	return _hover_face
-
-
 # --- Die AUSKUNFT -----------------------------------------------------------------
 
 ## Was im Display steht (prüfbar): die Tafel.
@@ -910,11 +877,3 @@ func counter_text() -> String:
 	if choice == null:
 		return ""
 	return "Wähle %d von %d" % [choice.picks, choice.option_count()]
-
-## Die Auskunft einer Option in EINER Zeile - aus den Quellen, die überall sprechen.
-static func option_text(option: Variant) -> String:
-	if option is Pack:
-		var info := WorkshopInfoView.pack_info(option as Pack)
-		return "%s · %s - %s" % [info["title"], info["sub"],
-			String(info["body"]).replace("\n", " ")]
-	return ""

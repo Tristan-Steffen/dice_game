@@ -222,7 +222,7 @@ func _fit_grid() -> void:
 	if is_equal_approx(unit, _unit) and _grid.get_child_count() > 0:
 		return  # resized feuert während des Layouts mehrfach
 	_unit = unit
-	_grid.place(_columns, unit, true)
+	_grid.place(_columns, unit)
 	_grid.add_theme_constant_override("v_separation", int(unit * gap))
 	_grid.fill(_defs, _target)
 	_center_grid.call_deferred()

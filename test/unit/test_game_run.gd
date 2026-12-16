@@ -220,7 +220,6 @@ func test_stress_reward_books_a_soul_card_into_the_magazine():
 	assert_not_null(card, "die Boss-Runde zahlt eine Seelen-Stempel")
 	assert_true(card.targets_die())
 	assert_true(run.owned_packs.has(card))
-	assert_eq(run.stress_tests_passed, 1)
 
 func test_stress_reward_costs_nothing_and_leaves_the_pool_alone():
 	run.money = 40

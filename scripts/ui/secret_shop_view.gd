@@ -9,7 +9,7 @@ extends Control
 
 ## Energie ist geflossen (Kauf oder Neuwurf) - erst gebucht, dann gemeldet.
 signal energy_spent(amount: int)
-## Eine Karte ist gekauft: sie liegt schon im Magazin.
+## Eine Karte ist gekauft: sie liegt schon im Lager.
 signal goods_purchased(uids: Array[int])
 ## Ein Seelen-Paket ist gekauft: es ist schon geöffnet, die Wahl wartet in pending_pack_choices.
 signal soul_pack_purchased(choice: PackChoice)
@@ -31,8 +31,6 @@ const PACKS := 4
 const UNITS := Vector2(28.0, 32.0)
 ## Innenmaß eines Fachs: der größte Körper (Projektor samt Kabel) liegt ganz darin.
 const BAY_INNER := Vector2(8.7, 7.5)
-const CHARM_X: Array[float] = [-9.4, 0.0, 9.4]
-const PACK_X: Array[float] = [-10.35, -3.45, 3.45, 10.35]
 ## Die Teile als (Mitte x, Mitte y, Breite, Höhe) in Stations-Einheiten, y Bild-OBEN, von
 ## hinten nach vorn: Gehäuse (Display, Tasten), Charm-Wannen und ihre Schilder davor,
 ## Paket-Wannen und ihre Schilder davor, Thekenleiste (Gravur „label<i>“, Kontakte), je Fach Schale und Nase

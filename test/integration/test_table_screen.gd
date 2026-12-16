@@ -438,14 +438,6 @@ func test_route_starts_at_the_source_and_ends_at_the_target():
 	assert_eq(route[0], from)
 	assert_eq(route[route.size() - 1], to)
 
-## Der Würfel ans Ausgabefach fliegt als reiner Meteor-Bogen (an die Schale reicht
-## keine Ader) - er bekommt eine echte Laufzeit.
-func test_the_fach_delivery_is_a_pure_arc():
-	_place_workbench_corner()
-	var travel := screen.fach_delivery_comet(Vector2(2000, 2400), Color.WHITE,
-		Vector2(3100, 1500))
-	assert_gt(travel, 0.0, "sie bekommt eine echte Laufzeit")
-
 func test_route_without_a_strip_falls_back_to_a_straight_line():
 	var route := screen._route_via_strip(Vector2(100, 100), null, Vector2(400, 400))
 	assert_eq(route.size(), 2, "ohne verlegte Ader bleibt die direkte Verbindung")
@@ -454,7 +446,7 @@ func test_meteor_flies_from_the_seal_into_its_slot():
 	_place_workbench_corner()
 	var from := Vector2(3400, 2000)
 	var slot := Vector2(3900, 2400)
-	var route := screen.meteor_route(from, slot, 0)
+	var route := screen._meteor_launch(from, slot, 0)
 	assert_eq(route[0], from, "der Meteor startet am Siegel")
 	assert_eq(route[route.size() - 1], slot, "und endet genau im Chip")
 
@@ -464,7 +456,7 @@ func test_meteor_swings_out_instead_of_flying_straight():
 	_place_workbench_corner()
 	var from := Vector2(3400, 2100)
 	var slot := Vector2(3900, 2400)
-	var route := screen.meteor_route(from, slot, 0)
+	var route := screen._meteor_launch(from, slot, 0)
 	assert_gt(route.size(), 2, "der Wurf ist eine Kurve, keine Luftlinie")
 	var straight := from.lerp(slot, 0.5)
 	assert_gt(route[route.size() / 2].distance_to(straight), 1.0, "und weicht sichtbar aus")
@@ -492,7 +484,7 @@ func test_the_secret_shop_strip_runs_from_its_contacts_to_the_hub():
 func test_the_secret_shop_is_a_component_not_a_glass_window():
 	_place_secret_corner()
 	var market := screen.secret_shop_window
-	assert_false(screen.deck_quiet_rects().has(Rect2(market.position, market.size)),
+	assert_false(screen._deck_quiet.has(Rect2(market.position, market.size)),
 		"das Deck läuft unter ihm durch, kein dunkles Feld")
 	for entry: Array in screen.deck_furniture():
 		assert_ne(String(entry[0]), "AUTOMAT", "die Automaten stehen nicht im Druck")
@@ -512,8 +504,8 @@ func test_two_meteors_fling_in_different_directions():
 	_place_workbench_corner()
 	var from := Vector2(3400, 2000)
 	var slot := Vector2(3900, 2400)
-	var first := screen.meteor_route(from, slot, 0)
-	var second := screen.meteor_route(from, slot, 1)
+	var first := screen._meteor_launch(from, slot, 0)
+	var second := screen._meteor_launch(from, slot, 1)
 	# Gleicher Start, gleiches Ziel - aber der Ausbruch muss sichtbar auseinander
 	# laufen, sonst wirken mehrere Stücke wie ein einziger Strahl.
 	assert_gt(first[6].distance_to(second[6]), 1.0, "die Bahnen brechen verschieden aus")
@@ -567,12 +559,12 @@ func test_a_negative_pit_radius_is_refused():
 func test_die_schacht_loecher_kommen_und_gehen_die_grube_bleibt():
 	var store := Rect2(120, 640, 900, 150)
 	screen.set_pit(0, store)
-	screen.set_pit(TableScreen.PIT_SHOP_PACK0, Rect2(200, 300, 400, 80))
+	screen.set_pit(TableScreen.PIT_POOL, Rect2(200, 300, 400, 80))
 	# Jeder Wett-Plot hat seinen EIGENEN Platz - drei Gruben stehen unabhängig offen.
 	for i in SideBetPanel.OFFER_COUNT:
 		screen.set_pit(TableScreen.side_bet_pit(i),
 			Rect2(900, 200 + 140 * i, 300, 120))
-	assert_true(screen.pit_open(TableScreen.PIT_SHOP_PACK0), "der Schacht steht offen")
+	assert_true(screen.pit_open(TableScreen.PIT_POOL), "der Schacht steht offen")
 	for i in SideBetPanel.OFFER_COUNT:
 		assert_true(screen.pit_open(TableScreen.side_bet_pit(i)),
 			"und die Grube von Plot %d auch" % i)
@@ -587,7 +579,6 @@ func test_die_schacht_loecher_kommen_und_gehen_die_grube_bleibt():
 	assert_eq(screen.pit_rect(0), store,
 		"das Lager-Fenster ist Möbel, kein Auftritt")
 	assert_false(TableScreen.PERMANENT_PITS.has(20), "kein Graben mehr")
-	assert_false(TableScreen.PERMANENT_PITS.has(TableScreen.PIT_CHAMBER), "keine Kammer mehr")
 
 func test_ein_schacht_wird_in_weltmassen_genannt():
 	# Der Körper steht in der Welt, das Loch wird in Pixeln geschnitten - die
@@ -609,8 +600,8 @@ func test_ein_schacht_traegt_den_gemeldeten_eckenradius():
 	var at := screen.pixel_to_world(Vector2(500, 400))
 	screen.set_lift_pit(TableScreen.PIT_SIDE_BET0, at, Vector2(3.0, 5.0), 12.0)
 	assert_almost_eq(screen.pit_radius(TableScreen.PIT_SIDE_BET0), 12.0, 0.0001)
-	screen.set_lift_pit(TableScreen.PIT_SHOP_PACK0, at, Vector2(3.0, 5.0))
-	assert_almost_eq(screen.pit_radius(TableScreen.PIT_SHOP_PACK0), 0.0, 0.0001,
+	screen.set_lift_pit(TableScreen.PIT_PAYOUT, at, Vector2(3.0, 5.0))
+	assert_almost_eq(screen.pit_radius(TableScreen.PIT_PAYOUT), 0.0, 0.0001,
 		"ohne Meldung bleibt das Loch eckig")
 
 # --- Die GLAS-ANSICHT hat ihren EIGENEN Viewport ----------------------------------
@@ -631,7 +622,7 @@ func test_der_glas_viewport_bekommt_die_gemeldete_aufloesung():
 	assert_eq(screen.deck_glass_viewport.size, Vector2i(1215, 1011))
 	assert_eq(screen.deck_glass_window.size, Vector2(1215, 1011),
 		"das Raster fuellt seinen Viewport ganz aus")
-	assert_eq(screen.deck_glass_rect_px(), rect, "und meldet sein Display-Rechteck")
+	assert_eq(screen._deck_glass_rect, rect, "und meldet sein Display-Rechteck")
 	assert_eq(screen.deck_glass_viewport.render_target_update_mode,
 		SubViewport.UPDATE_ALWAYS)
 
@@ -646,7 +637,7 @@ func test_geschlossen_rendert_der_glas_viewport_nicht_mehr():
 	screen.place_deck_glass_window(Rect2(Vector2(400, 300), Vector2(400, 300)),
 		Vector2i(800, 600))
 	screen.hide_deck_glass_window()
-	assert_eq(screen.deck_glass_rect_px(), Rect2(), "kein Rechteck mehr")
+	assert_eq(screen._deck_glass_rect, Rect2(), "kein Rechteck mehr")
 	assert_false(screen.deck_glass_window.visible)
 	assert_eq(screen.deck_glass_viewport.render_target_update_mode,
 		SubViewport.UPDATE_DISABLED, "und er malt nicht ins Leere")
@@ -673,17 +664,3 @@ func test_die_schirm_haut_bildet_genau_das_glas_rechteck_ab():
 func test_das_filz_loch_der_vorwelle_ist_gestorben():
 	assert_false(screen.has_method("set_felt_hole"),
 	"der Schirm liest echtes Alpha - der Filz muss seinen Grund nicht mehr schwaerzen")
-
-## Die Wanne von ORIGINAL: der Zeiger zählt dort auf IHREM Boden, nicht in der Tischebene.
-func test_der_zeiger_misst_auf_einem_versenkten_boden():
-	var rect := Rect2(1000, 1000, 300, 200)
-	var at := screen.pixel_to_world(rect.get_center())
-	var origin := at + Vector3(-6.0, 20.0, 0.0)
-	var direction := (at + Vector3.DOWN * 0.85 - origin).normalized()
-	var flat := screen.pixel_from_ray(origin, direction)
-	assert_gt(flat.distance_to(rect.get_center()), 2.0, "ohne Boden trifft der Strahl daneben")
-	screen.set_sunk_floor(TableScreen.PIT_NET_TRAY, rect, 0.85)
-	assert_lt(screen.pixel_from_ray(origin, direction).distance_to(rect.get_center()), 0.5,
-		"mit Boden genau die Mitte")
-	screen.set_sunk_floor(TableScreen.PIT_NET_TRAY, Rect2(), 0.0)
-	assert_eq(screen.pixel_from_ray(origin, direction), flat, "abgemeldet wie zuvor")

@@ -939,14 +939,8 @@ static func pack_refund_chance(charm_ids: Array[String]) -> float:
 			chance += 0.2
 	return minf(chance, 0.8)
 
-## Gütesiegel: Shop-Würfel tragen immer eine Material-Seite, eine davon veredelt.
-static func forces_refinement(charm_ids: Array[String]) -> bool:
-	return charm_ids.has(Charm.SEAL_OF_QUALITY)
-
-## Zwinge: Chance, dass eine gepresste Datenzelle die Pressung ÜBERSTEHT - sie
-## wirft ihre volle Beute ab und bleibt trotzdem im Regal. Je Vorkommen 25 %,
-## gedeckelt wie das Kleingedruckte: eine Zelle, die nie ausbrennt, wäre kein
-## Zufall mehr, sondern ein zweites Testmodus-Häkchen.
+## Zwinge: Chance, daß ein Stempel mit der letzten Ladung nicht ausbrennt. Je Vorkommen
+## 25 %, gedeckelt, damit es Zufall bleibt.
 const CLAMP_SURVIVE_CHANCE := 0.25
 const CLAMP_SURVIVE_CAP := 0.75
 

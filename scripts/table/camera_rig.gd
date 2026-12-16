@@ -42,7 +42,7 @@ const SHOP_MARGIN := 1.04
 ## Untergrenze der weiten Werkbank-Sicht. Sie ist seit der WELLE X eine reine
 ## SICHERUNG, kein Maß: der Streifen ist zu EINER flachen Zeile geworden und paßt
 ## weit unter ZOOM_DISTANCE ganz ins Bild - der alte Boden hielt ihn auf halber
-## Bildbreite fest. Gerechnet wird der Abstand in workshop_wide_distance.
+## Bildbreite fest. Gerechnet wird die Lage in workshop_wide_origin.
 const WORKSHOP_MIN_DISTANCE := 7.0
 ## Zugabe der weiten Werkbank-Sicht: reine Rahmungs-Luft. Einst deckte sie den
 ## ±5°-Schwenk des Rundschauens - das ruht in den Stationen, die Rahmung bleibt.
@@ -64,15 +64,6 @@ const WORKSHOP_CLOSE_SIDE_MARGIN := 1.01
 ## Fußzeile aus dem Bild. Der Abstand wird darum gerechnet (hub_distance), diese
 ## Zahl ist nur die Luft darum herum.
 const HUB_MARGIN := 1.04
-
-## Werkstück-Sicht: der Würfel steht mit seiner Raumdiagonale im Bild, die Zugabe
-## lässt ringsum Luft - er soll sich frei drehen lassen, ohne an den Rand zu
-## stoßen. Über 2 heißt: der Würfel füllt knapp die halbe Bildhöhe.
-const DIE_FOCUS_MARGIN := 2.2
-## Ausgangslage des gegriffenen Würfels, in KAMERA-Achsen: erst um die Bildhoch-,
-## dann um die Bildquerachse gedreht. Diese Dreiviertel-Ansicht zeigt drei Seiten
-## auf einmal - eine Draufsicht allein sähe aus wie ein Quadrat.
-const DIE_FOCUS_POSE := Vector3(-24.0, 32.0, 0.0)
 
 ## HANDVERSCHIEBUNG der Nahsicht, falls der Ausschnitt anders sitzen soll: die
 ## Kamera wandert um x nach rechts und y nach oben (Weltmeter, in Bildrichtung),
@@ -128,10 +119,6 @@ var workshop_close_target := Vector3(-24, 0, 22)
 var workshop_close_half := Vector2(12.0, 10.0)
 ## Steht die Werkbank in der Nahsicht? Dort steht die Kamera zusätzlich STILL.
 var workshop_close: bool = false
-## Steht die Nahsicht auf einem schwebenden WÜRFEL? Sie ist ein TEMPORÄRER Rahmen
-## wie frame_rect: kein Moduswechsel, keine Meldung - sonst bräche sie die Wahl ab,
-## die sie zeigt. Der Aufrufer merkt sich die Lage davor selbst (camera_pose).
-var die_focus: bool = false
 ## Titelziel + halbe Fenstermaße (x = entlang Welt-Z, y = entlang Welt-X).
 var title_target := Vector3(-26, 0, 0)
 var title_half := Vector2(14.25, 15.0)
@@ -332,8 +319,8 @@ func felt_pick_live(station: int) -> bool:
 
 ## Hub, Titel und WERKSTATT stehen STILL: ihr Fenster füllt das Bild, ein Schwenk
 ## verschöbe es nur. Das Rundschauen an der Werkstatt ist am 2026-09-04 wieder
-## gefallen (Spieler: es erschwert das Arbeiten) - Nahsicht und Werkstück-Sicht
-## bleiben WORKSHOP und stehen damit mit still. WASD bleibt: das ist Absicht.
+## gefallen (Spieler: es erschwert das Arbeiten) - die Nahsicht
+## bleibt WORKSHOP und steht damit mit still. WASD bleibt: das ist Absicht.
 func _tilt_frozen_mode() -> bool:
 	return mode in [Mode.HUB, Mode.TITLE, Mode.WORKSHOP, Mode.SHOP]
 
@@ -539,12 +526,6 @@ func workshop_close_distance() -> float:
 		_fit_distance(Vector2(workshop_close_half.x, 0.0), WORKSHOP_CLOSE_SIDE_MARGIN),
 		_fit_distance(Vector2(0.0, workshop_close_half.y), WORKSHOP_CLOSE_MARGIN))
 
-## Abstand der WEITEN Werkbank-Sicht: sie rahmt die ganze Ecke - Trays oben,
-## Fenster und Schürze darunter. Der alte feste Abstand bleibt Untergrenze: näher
-## als früher kommt sie nie.
-func workshop_wide_distance() -> float:
-	return workshop_target.distance_to(workshop_wide_origin())
-
 ## Kamerastandort der WEITEN Werkbank-Sicht, exakt gelöst wie die Nahsicht: Ober- und
 ## Unterkante liegen beide am Bildrand (Oberkante um workshop_wide_rise angehoben - dort
 ## schweben die Würfel des Vorrats), die Breite ist Untergrenze, die Luft verteilt sich gleich.
@@ -589,7 +570,6 @@ func _workshop_close_origin() -> Vector3:
 func show_title(instant := false) -> void:
 	var target_origin := title_target + Vector3.UP * title_distance()
 	workshop_close = false
-	die_focus = false
 	mode = Mode.TITLE
 	mode_changed.emit(mode)
 	anchor_basis = TITLE_BASIS
@@ -684,7 +664,6 @@ func zoom_to(target_mode: Mode, duration := ZOOM_DURATION,
 		target_origin = jukebox_eye.origin
 		target_basis = jukebox_eye.basis
 	workshop_close = false  # jeder Moduswechsel verlässt die Werkbank-Stufe
-	die_focus = false  # und die Würfel-Nahsicht
 	mode = target_mode
 	mode_changed.emit(mode)
 	anchor_basis = target_basis
@@ -779,33 +758,6 @@ func frame_rect_top(center: Vector3, half: Vector2, margin: float,
 	_tilt_resume_time = -1.0
 	_animate_to(target_origin, TITLE_BASIS, duration)
 
-## Die WERKSTÜCK-Sicht: der schwebende Würfel allein im Bild. center ist seine
-## Weltmitte, half seine halbe Raumdiagonale - so passt er in JEDER Drehung ins
-## Bild, und der Ausschnitt springt beim Drehen nicht. Wie frame_rect ein
-## TEMPORÄRER Rahmen: kein Moduswechsel, keine Meldung. Die Kamera steht still,
-## der Spieler dreht den WÜRFEL, nicht den Blick.
-func zoom_die_focus(center: Vector3, half: float) -> void:
-	if die_focus:
-		return
-	die_focus = true
-	var target_origin := center - ZOOM_FORWARD * _fit_distance(Vector2(half, half), DIE_FOCUS_MARGIN)
-	anchor_basis = ZOOM_BASIS
-	anchor_origin = target_origin
-	tilt_offset = Vector2.ZERO
-	_applied_offset = Vector2.ZERO
-	_tilt_resume_time = -1.0
-	_animate_to(target_origin, ZOOM_BASIS)
-
-## Der Fokus endet - die Fahrt zurück gehört dem Aufrufer (restore_pose).
-func zoom_die_focus_out() -> void:
-	die_focus = false
-
-## Ruhelage des gegriffenen Würfels: die Dreiviertel-Ansicht aus DIE_FOCUS_POSE,
-## in den Achsen der Werkstück-Kamera. Der Spieler dreht von hier aus weiter.
-static func die_focus_basis() -> Basis:
-	return ZOOM_BASIS * Basis.from_euler(Vector3(
-		deg_to_rad(DIE_FOCUS_POSE.x), deg_to_rad(DIE_FOCUS_POSE.y), deg_to_rad(DIE_FOCUS_POSE.z)))
-
 ## Die gemerkte Lage: Anker-Ursprung, Anker-Achsen und ob die Freikamera stand.
 func camera_pose() -> Dictionary:
 	return {"origin": anchor_origin, "basis": anchor_basis, "free": free_camera}
@@ -844,7 +796,6 @@ func zoom_out(duration := ZOOM_DURATION, ease_mode := Tween.EASE_IN_OUT) -> void
 	if mode == Mode.OVERVIEW and not free_camera:
 		return
 	workshop_close = false
-	die_focus = false
 	var changed := mode != Mode.OVERVIEW
 	mode = Mode.OVERVIEW
 	if changed:
@@ -865,7 +816,7 @@ func configure_glide_bounds(bounds: Rect2) -> void:
 func begin_free() -> bool:
 	if free_camera:
 		return true
-	if workshop_close or die_focus or mode == Mode.TITLE or is_animating:
+	if workshop_close or mode == Mode.TITLE or is_animating:
 		return false
 	var origin := global_transform.origin
 	var hit: Variant = Plane(Vector3.UP, 0.0).intersects_ray(origin, -global_transform.basis.z)

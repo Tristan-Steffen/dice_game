@@ -255,10 +255,6 @@ static func _quad_mesh(side: float) -> QuadMesh:
 		_meshes[key] = mesh
 	return _meshes[key]
 
-## Ein Mesh ist geteilt, wenn zwei Kartuschen dieselbe Instanz tragen (Test).
-static func shared_mesh_count() -> int:
-	return _meshes.size()
-
 static func _lit(color: Color) -> StandardMaterial3D:
 	var key := "lit:" + color.to_html(true)
 	if not _materials.has(key):

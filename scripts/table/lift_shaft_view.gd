@@ -37,9 +37,7 @@ extends Node3D
 ## Ebenso bestellt wird die WANDHAUT (order_skin): eine gemeldete Textur auf allen
 ## vier Wänden, beiden Stürzen und den BLENDEN vor den Öffnungsbändern. Geschlossen
 ## liest die Maschine damit auf allen vier Seiten gleich; ein Band öffnet nur für
-## seinen Schritt, und nur das, welches der Schritt wirklich benutzt - oder im
-## STAND per run_band, dem einen Handgriff, der KEIN Fahrplan ist (eine Ablage-
-## Reihe schiebt in die geparkte Grube, die Plattform rührt sich nicht).
+## seinen Schritt, und nur das, welches der Schritt wirklich benutzt.
 
 ## Wandstärke und Dicke der Plattformplatte.
 const WALL := 0.10
@@ -330,8 +328,6 @@ var _shutter_front: Node3D
 ## 0 = zu (das Band ist blind), 1 = ganz offen.
 var _back_open := 0.0
 var _front_open := 0.0
-## Der eigene Tween des Bandes im STAND (run_band) - er gehört zu keinem Fahrplan.
-var _band_tween: Tween
 
 func _init(shaft_name := "LiftShaft") -> void:
 	name = shaft_name
@@ -565,46 +561,6 @@ func run_take(bodies: Array, seats: Array, delay: float,
 	_tween.tween_callback(_shut)
 	return _tween
 
-## Die WENDE: Abgang, Auftritt oder Tausch durch EINE Öffnung (side +1 = hinten,
-## -1 = vorn). Die alte Ware fährt dort hinaus, DANACH kommt die neue von dort herein -
-## so nimmt der Schacht nur den Raum auf EINER Seite in Anspruch. Bestellt von einer
-## Fläche, deren Reihen gegeneinander liegen: jede Reihe wendet zu ihrer freien Seite.
-func run_turn(side: float, old_bodies: Array, old_seats: Array, new_bodies: Array,
-		new_seats: Array, delay: float, on_swept := Callable()) -> Tween:
-	settle_hard()
-	if (old_bodies.is_empty() and new_bodies.is_empty()) or _platform == null \
-			or old_bodies.size() != old_seats.size() or new_bodies.size() != new_seats.size():
-		return null
-	var band := BAND_BACK if side > 0.0 else BAND_FRONT
-	var reach := (waiting_offset() if side > 0.0 else exit_offset()) * signf(side)
-	for i in new_bodies.size():
-		var body: Node3D = new_bodies[i]
-		if body != null and is_instance_valid(body):
-			body.global_position = (new_seats[i] as Vector3) + Vector3(reach, -drop(), 0.0)
-	_tween = create_tween()
-	_tween.tween_interval(maxf(delay, 0.0))
-	_tween.tween_callback(_open)
-	_together(old_bodies, old_seats, -drop(), SINK_TIME, Tween.TRANS_LINEAR,
-		Tween.EASE_IN_OUT)
-	_shutter_step(band, 0.0, 1.0, true)
-	if not old_bodies.is_empty():
-		for i in old_bodies.size():
-			var step := _tween if i == 0 else _tween.parallel()
-			step.tween_property(old_bodies[i], "global_position",
-				(old_seats[i] as Vector3) + Vector3(reach, -drop(), 0.0), PUSH_TIME) \
-				.set_trans(Tween.TRANS_LINEAR)
-		if on_swept.is_valid():
-			_tween.tween_callback(on_swept)
-	if not new_bodies.is_empty():
-		_belt_step([], [], 0.0, new_bodies, new_seats)
-	_lift_and_seat(new_bodies, new_seats, band)
-	_tween.tween_callback(_shut)
-	return _tween
-
-## Der Deckel der WENDE: ein Tausch braucht zwei Band-Schritte nacheinander.
-static func turn_cycle_time(swap: bool) -> float:
-	return SINK_TIME + PUSH_TIME * (2.0 if swap else 1.0) + LIFT_TIME + DIP_TIME
-
 ## Der PARK-ZYKLUS: wie der Warenumschlag, nur endet er UNTEN. Loch auf, Platte und
 ## alte Ware auf die BAND-EBENE senken, EIN Band-Schritt (die alte vorn hinaus, die
 ## neue von hinten auf ihren Platz), dann zurück auf den PARKSTAND - und dort bleibt
@@ -702,7 +658,7 @@ func park_hard() -> void:
 
 # --- Die WANDHAUT und ihre BLENDEN ----------------------------------------------
 # Die Haut wird BESTELLT wie der Schirm; wer nichts bestellt, fährt die nackte
-# Maschine mit ihren offenen Bändern (Laden, Hinterzimmer, Paket-Fläche, Magazin).
+# Maschine mit ihren offenen Bändern (Charm-Verkauf, Modul-Paket).
 # Mit Haut bekommt jedes Öffnungsband eine BLENDE in genau derselben Haut: geschlossen
 # liest die Wand durchgehend wie die Seitenwände, und das ist der ganze Zweck.
 
@@ -813,33 +769,9 @@ func _drop_shutters() -> void:
 	_shutter_back = null
 	_shutter_front = null
 
-## Die BLENDE im Stand fahren - der einzige Handgriff der Maschine, der KEIN
-## Fahrplan ist: die Plattform rührt sich nicht, nur das Band gibt den Weg frei
-## (eine Ablage-Reihe schiebt in die geparkte Grube). Ohne Wandhaut gibt es keine
-## Blende und darum nichts zu fahren.
-func run_band(bands: int, open: bool, time := SHUTTER_TIME) -> Tween:
-	if not _skin_wanted or bands == 0:
-		return null
-	_stop(_band_tween)
-	_band_tween = null
-	var back := (bands & BAND_BACK) != 0
-	var front := (bands & BAND_FRONT) != 0
-	var goal := 1.0 if open else 0.0
-	var setter := func(share: float) -> void:
-		_seat_shutters(share if back else _back_open, share if front else _front_open)
-	var from := _back_open if back else _front_open
-	if time <= 0.0 or is_equal_approx(from, goal):
-		setter.call(goal)
-		return null
-	_band_tween = create_tween()
-	_band_tween.tween_method(setter, from, goal, time).set_trans(Tween.TRANS_SINE)
-	return _band_tween
-
 ## Der harte Schreiber des Blenden-Zustands: BEIDE zu. Jeder Endzustand und jeder
 ## Abbruch geht durch ihn - eine offen gebliebene Blende wäre ein Loch in der Wand.
 func _shutters_hard() -> void:
-	_stop(_band_tween)  # ein offenes Band ist ein Zustand, kein Anspruch
-	_band_tween = null
 	_seat_shutters(0.0, 0.0)
 
 func _seat_shutters(back_share: float, front_share: float) -> void:
@@ -1033,7 +965,7 @@ func _set_hover_share(share: float) -> void:
 
 func _seat_cover(share: float) -> void:
 	# Ungebeten gibt es keinen Schirm - und darum auch keinen Zustand, der einen
-	# behauptet (Laden und Magazin fahren dieselbe Maschine).
+	# behauptet.
 	_cover_share = clampf(share, 0.0, 1.0) if _cover_wanted else 0.0
 	if _cover == null or not is_instance_valid(_cover):
 		return

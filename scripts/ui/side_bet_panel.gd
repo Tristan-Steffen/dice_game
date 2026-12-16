@@ -224,7 +224,7 @@ func plot_state(index: int) -> Dictionary:
 	if index >= placed.size() or not placed[index]:
 		if mode == Mode.BETTING:
 			out["tone"] = OFFER_TONE
-			out["stake"] = bet.stake_label(run.side_bet_stake_factor() if run != null else 1.0)
+			out["stake"] = bet.stake_label()
 			if run == null or not run.can_place_side_bet(bet):
 				out["stake_tone"] = CasinoStyle.RED
 			if run != null and run.side_bet_store_blocked(bet):
@@ -352,7 +352,7 @@ func _on_bet_pressed(index: int) -> void:
 	if not run.can_place_side_bet(offers[index]):
 		return
 	bet_selected.emit(index)  # scene_root: Geld-Licht unterdrücken, Wurfgut merken
-	_stake_texts[index] = offers[index].stake_label(run.side_bet_stake_factor())
+	_stake_texts[index] = offers[index].stake_label()
 	run.place_side_bet(offers[index])
 	placed[index] = true
 	_lay_counter()
@@ -614,17 +614,14 @@ func _sync_seats() -> void:
 		if not open:
 			_style_seat_frame(button, i, u)
 			continue
-		# Deal-Faktoren gehören auf den Sitz: sonst verspricht er einen Preis, den
-		# die Buchung nicht einhält (Quotenpaket).
-		var stake_factor := run.side_bet_stake_factor() if run != null else 1.0
 		var parts := bet.goal_parts()
 		_seat_goals[i].text = "[center]%s[color=#%s]%s[/color]%s[/center]" % [
 			parts[0], GOLD.to_html(false), parts[1], parts[2]]
-		_seat_stakes[i].text = bet.stake_label(stake_factor)
+		_seat_stakes[i].text = bet.stake_label()
 		_seat_prizes[i].text = prize_label(i)
 		_seat_prizes[i].modulate = prize_tint(bet)
 		_seat_bands[i].add_theme_stylebox_override("panel", _band_box(u))
-		_lay_chips(i, bet, stake_factor)
+		_lay_chips(i, bet)
 		_fit_seat(i, u)
 		_sync_affordability(i, bet)  # stellt Grund, Saum und Bezahlbarkeit
 
@@ -637,14 +634,14 @@ func _seat_inner() -> Vector2:
 		maxf(plot.y - u * SEAT_PAD_Y_UNITS * 2.0, u))
 
 ## Ein Geld-Einsatz liegt als Chip-Scheiben in seinen echten Stückelungen im Band.
-func _lay_chips(index: int, bet: SideBet, factor: float) -> void:
+func _lay_chips(index: int, bet: SideBet) -> void:
 	var host := _seat_chips[index]
 	for child in host.get_children():
 		host.remove_child(child)
 		child.queue_free()
 	if bet.stake_kind != SideBet.Stake.MONEY:
 		return
-	var values := ChipStackView.split_greedy(SideBet.scaled(bet.stake, factor))
+	var values := ChipStackView.split_greedy(bet.stake)
 	var disc := _seat_bands[index].size.y * CHIP_SHARE
 	for i in mini(values.size(), CHIP_LIMIT):
 		var chip := Panel.new()
@@ -727,7 +724,7 @@ func _fit_note(index: int, u: float, wide: float) -> void:
 	note.add_theme_font_size_override("font_size", maxi(8, int(u * grade)))
 
 ## Ein Sitz als FASSUNG: nur ein Saum, kein Grund - unter einem physischen Ding
-## steht kein Panel (die Magazin-Regel). Ein angekommener Einsatz läßt ihn glühen.
+## steht kein Panel. Ein angekommener Einsatz läßt ihn glühen.
 func _style_seat_frame(button: Button, index: int, u: float) -> void:
 	button.disabled = true
 	var accent := MUTED_COLOR

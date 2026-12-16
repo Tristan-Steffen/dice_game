@@ -15,7 +15,7 @@ const BLOCK_PITCH := 2.4
 const BLOCK_SHIFT := 1.54
 const DIE_SCALE := 0.96  # gemeinsame Würfelgröße (Tray + Grube)
 ## Schwebehöhe der Würfel-MITTE über der Tischfläche für schwebende Würfel
-## (FloatingDie) - hoch genug, dass der Emitter darunter sichtbar bleibt.
+## - hoch genug, dass der Emitter darunter sichtbar bleibt.
 const FLOAT_HEIGHT := 2.22
 ## 90° aus der Draufsicht: die Ziffer der Oben-Seite steht für den Spieler
 ## aufrecht. Die EINE Quelle - Bau und die liegende Pit-Ablage.
@@ -162,7 +162,7 @@ func ensure_capacity(capacity: int) -> void:
 
 ## Zeigt ein Tray den Körper dieses Würfels, oder steht der gerade WOANDERS? Die
 ## eine Quelle der Lücken-Regel (scene_root fragt sie für beide Trays). Ein
-## Pool-Würfel LIEGT im Pool, bis er auf das PODEST der Werkstatt fährt - erst dort
+## Pool-Würfel LIEGT im Pool, bis er auf die PRÄGEBANK fliegt - erst dort
 ## (on_bench) bleibt sein Sitz leer.
 static func seat_shows(def: DieDefinition, on_bench: bool = false) -> bool:
 	return def != null and not on_bench

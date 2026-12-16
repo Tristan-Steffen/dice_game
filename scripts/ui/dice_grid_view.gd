@@ -1,13 +1,7 @@
 class_name DiceGridView
 extends GridContainer
-## Gemeinsames Würfel-Raster in zwei Ausführungen, dieselbe Geste:
-##   kompakt   - nur die AUGENSUMME je Kachel, Seiten im Tooltip. Für die enge
-##               Pool-Auswahl beim Öffnen eines Würfel-Pakets.
-##   detailliert - Augensumme ÜBER einem 3×2-Raster der Seiten in Material-
-##               farbe, Rahmen im Essenzglühen. Für den Würfel-Editor,
-##               wo man die Seiten vergleicht, bevor man graviert.
-## Die Werkstatt wählt damit den Pool-Platz eines Paket-Würfels, die Gravur-
-## Station ihr Bearbeitungs-Ziel.
+## Das Würfel-Raster der Glas-Ansicht: je Kachel das Würfelnetz mit der Augensumme,
+## der Rahmen im Essenzglühen.
 
 ## Kachel index angeklickt (leere Plätze melden nichts).
 signal slot_pressed(index: int)
@@ -43,14 +37,11 @@ const SEPARATION := 0.6
 
 ## Breiteneinheit; setzt der Aufrufer über place().
 var u := 8.0
-## Seiten je Kachel zeigen (Würfel-Editor) statt nur der Augensumme.
-var detailed := false
 var tiles: Array[Button] = []
 
 var _defs: Array[DieDefinition] = []
-## Hervorgehobene Plätze: EIN Ziel im Würfel-Editor, MEHRERE beim Einsetzen
-## eines Würfel-Pakets.
-var _highlights: Array[int] = []
+## Der hervorgehobene Platz (-1 = keiner).
+var _highlight := -1
 ## Augensummen der Detail-Kacheln (nach Index) - so wechselt die Hervorhebung
 ## ihre Farbe, ohne das teure Raster neu zu bauen.
 var _totals: Array[Label] = []
@@ -111,7 +102,7 @@ func info_at(pixel: Vector2) -> Dictionary:
 ## Die NETZ-ZELLE unter pixel auf Kachel index (-1 = keine, EDGE = der Kanten-Chip).
 ## Das Netz liegt mittig in seiner Kachel, also wird an SEINEM Rechteck gemessen.
 func face_at(pixel: Vector2, index: int) -> int:
-	if not detailed or index < 0 or index >= _nets.size():
+	if index < 0 or index >= _nets.size():
 		return -1
 	var net: Control = _nets[index]
 	if net == null or not is_instance_valid(net):
@@ -135,20 +126,17 @@ static func unit_for(column_count: int, row_count: int, avail: Vector2) -> float
 	var span := detail_span(column_count, row_count)
 	return maxf(1.0, minf(avail.x / span.x, avail.y / span.y))
 
-## Spaltenzahl, Maßeinheit und Ausführung festlegen (vor fill).
-func place(column_count: int, unit: float, with_faces: bool = false) -> void:
+## Spaltenzahl und Maßeinheit festlegen (vor fill).
+func place(column_count: int, unit: float) -> void:
 	columns = maxi(column_count, 1)
 	u = unit
-	detailed = with_faces
 	add_theme_constant_override("h_separation", int(u * SEPARATION))
 	add_theme_constant_override("v_separation", int(u * SEPARATION))
 
 ## Füllt das Raster; null-Einträge sind leere Plätze (stille Platzhalter).
 func fill(defs: Array[DieDefinition], highlight_index: int = -1) -> void:
 	_defs = defs
-	_highlights.clear()
-	if highlight_index >= 0:
-		_highlights.append(highlight_index)
+	_highlight = highlight_index
 	tiles.clear()
 	_totals.clear()
 	_totals.resize(defs.size())
@@ -166,22 +154,15 @@ func fill(defs: Array[DieDefinition], highlight_index: int = -1) -> void:
 			add_child(tile)
 			tiles.append(tile)
 
-## Hebt einen anderen Platz hervor, ohne das Raster neu zu bauen.
+## Hebt einen anderen Platz hervor, ohne das Raster neu zu bauen (-1 = keinen).
 func set_highlight(index: int) -> void:
-	var single: Array[int] = []
-	if index >= 0:
-		single.append(index)
-	set_highlights(single)
-
-## Mehrere Plätze zugleich hervorheben (Paket-Würfel suchen ihre Plätze).
-func set_highlights(indices: Array[int]) -> void:
-	if indices == _highlights:
+	if index == _highlight:
 		return
-	_highlights = indices.duplicate()
+	_highlight = index
 	for i in tiles.size():
 		if tiles[i] == null or not is_instance_valid(tiles[i]):
 			continue
-		var on := _highlights.has(i)
+		var on := i == _highlight
 		_style_tile(tiles[i], _defs[i], on)
 		if i < _totals.size() and _totals[i] != null and is_instance_valid(_totals[i]):
 			_totals[i].modulate = GOLD if on else TEXT_COLOR
@@ -196,18 +177,12 @@ func _tile(def: DieDefinition, highlighted: bool, index: int) -> Button:
 	tile.pressed.connect(func() -> void: slot_pressed.emit(index))
 	if reorder_enabled:
 		tile.gui_input.connect(_on_tile_input.bind(index))
-	if detailed:
-		_fill_detailed(tile, def, highlighted, index)
-	else:
-		tile.text = "%d" % DiceRowView.eye_total(def)
-		tile.add_theme_font_size_override("font_size", maxi(8, int(u * 2.0)))
+	_fill_detailed(tile, def, highlighted, index)
 	_style_tile(tile, def, highlighted)
 	return tile
 
 func _tile_size() -> Vector2:
-	if detailed:
-		return detail_tile_size(u)
-	return Vector2(u * 6.4, u * 4.6)
+	return detail_tile_size(u)
 
 ## Detail-Kachel: das WÜRFELNETZ wie im Netzfeld der Grube, damit Materialien
 ## UND Runen hier wie dort gelesen werden - die Augensumme sitzt in der

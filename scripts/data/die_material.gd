@@ -148,7 +148,7 @@ static func copper() -> DieMaterial:
 
 ## Kanonische Registrierung aller ERWERBBAREN Materialien - jede Ziehung, jede
 ## Gravur und jeder Würfelkauf rollt aus dieser Liste. GENAU SECHS: eine je Seite
-## eines Würfels, und genau so weit reicht ein Material-Prägenetz.
+## eines Würfels, und genau so weit reicht ein Material-Stempel.
 static func all() -> Array[DieMaterial]:
 	return [ruby(), amber(), gold(), bone(), glass(), copper()]
 
