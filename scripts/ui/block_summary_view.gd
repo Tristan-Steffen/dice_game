@@ -101,6 +101,10 @@ func delta_text(digit: int) -> String:
 		return ""
 	return ("+%d" if delta > 0 else "–%d") % absi(delta)
 
+## Ist genau EINE Zelle gemeint (Sitz und Ziffer)?
+func cell_hovered() -> bool:
+	return _hover_row >= 0 and _hover >= 0
+
 func hovered_digit() -> int:
 	return _hover
 
@@ -212,6 +216,8 @@ func _draw() -> void:
 		var tone := MUTED if _dice[seat] == null else INK
 		if seat == _pick:
 			tone = CANDIDATE if _candidate != null else PICK
+		elif seat == _hover_row:
+			tone = HOVER
 		draw_string(font, Vector2(col.position.x, field.position.y + float(head_px) * 0.95),
 			str(first_number + seat), HORIZONTAL_ALIGNMENT_CENTER, col.size.x, head_px, tone)
 	for d in 10:
@@ -220,7 +226,7 @@ func _draw() -> void:
 		var delta := column_delta(d)
 		var total := column_total(d)
 		var base := row.get_center().y
-		if lit:
+		if lit and not cell_hovered():
 			draw_rect(Rect2(Vector2(field.position.x, row.position.y),
 				Vector2(dice_end + wide * TOTAL_COLS - field.position.x, row.size.y)), Color(HOVER, 0.12))
 		draw_string(font, Vector2(field.position.x, base + float(digit_px) * 0.36), str(d),
@@ -236,7 +242,9 @@ func _draw() -> void:
 		if delta != 0:
 			draw_string(font, Vector2(dice_end + wide * TOTAL_COLS, base + float(digit_px) * 0.36),
 				delta_text(d), HORIZONTAL_ALIGNMENT_CENTER, wide * DELTA_COLS, digit_px, total_color)
-	if _hover_row >= 0 and _hover_row != _pick:
+	if cell_hovered():
+		draw_rect(cell_rect(_hover_row, _hover).grow(line * 0.5), HOVER, false, line * 1.6)
+	elif _hover_row >= 0 and _hover_row != _pick:
 		draw_rect(die_rect(_hover_row).grow(-line * 0.5), HOVER, false, line)
 	if _pick >= 0:
 		draw_rect(die_rect(_pick).grow(-line * 0.5), CANDIDATE if _candidate != null else PICK,

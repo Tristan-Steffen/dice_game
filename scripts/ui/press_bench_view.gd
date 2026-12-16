@@ -135,6 +135,11 @@ var _held: Dictionary = {}
 var _pointer := Vector2(-1e9, -1e9)
 var _hover_die := -1
 var _hover_face := -1
+## Die VERBINDUNG Matrix <-> Brett: die gemeinte Zelle (Sitz, End-Ziffer; -1 = keine).
+var _link_seat := -1
+var _link_digit := -1
+## Zeigt der Zeiger auf die Matrix (dann leuchten die Platten) oder auf eine Platte?
+var _link_from_matrix := false
 var _digits := false
 var _shown: Array = []
 var _changed: Dictionary = {}
@@ -913,6 +918,58 @@ func hover_at(pixel: Vector2) -> void:
 	if moved and not _held.is_empty():
 		_follow_ghost()
 	_follow_focus()
+	_follow_link()
+
+## Die Matrix-Zelle unter dem Zeiger bzw. die der überfahrenen Platte.
+func _follow_link() -> void:
+	var seat := -1
+	var digit := -1
+	var from_matrix := false
+	if _cer.is_empty() and matrix_row() == _row:
+		var hit := matrix_cell_at(_pointer)
+		if not hit.is_empty():
+			seat = int(hit["die"])
+			digit = int(hit["digit"])
+			from_matrix = true
+		elif _hover_face >= 0 and _hover_die >= 0 and _hover_die < _shown.size() \
+				and _shown[_hover_die] != null:
+			seat = _hover_die
+			digit = absi(int((_shown[_hover_die] as DieDefinition).faces[_hover_face])) % 10
+	_set_link(seat, digit, from_matrix)
+
+func _set_link(seat: int, digit: int, from_matrix: bool) -> void:
+	if seat == _link_seat and digit == _link_digit and from_matrix == _link_from_matrix:
+		return
+	_link_seat = seat
+	_link_digit = digit
+	_link_from_matrix = from_matrix
+	_sync_matrix()
+
+## Löst die Verbindung (der Zeiger ist fort), ohne den Stempel in der Hand zu bewegen.
+func clear_link() -> void:
+	_set_link(-1, -1, false)
+
+## Die Matrix-Zelle unter einem Display-Pixel: {die, digit}; {} = keine.
+func matrix_cell_at(pixel: Vector2) -> Dictionary:
+	var rect := matrix_rect()
+	if not rect.has_point(pixel):
+		return {}
+	var seat := _matrix.die_at(pixel - rect.position)
+	var digit := _matrix.digit_at(pixel - rect.position)
+	if seat < 0 or digit < 0 or not _die_exists(seat):
+		return {}
+	return {"die": seat, "digit": digit}
+
+## Die Seiten der Spalte slot, die die überfahrene Matrix-Zelle meint.
+func linked_faces(slot: int) -> Array[int]:
+	var out: Array[int] = []
+	if not _link_from_matrix or slot != _link_seat or slot >= _shown.size() or _shown[slot] == null:
+		return out
+	var def := _shown[slot] as DieDefinition
+	for face in def.faces.size():
+		if absi(int(def.faces[face])) % 10 == _link_digit:
+			out.append(face)
+	return out
 
 ## Fährt der Zeiger über einen gehefteten Stempel, zeigt die Vorschau nur ihn.
 func _follow_focus() -> void:
@@ -1174,6 +1231,7 @@ func _refresh() -> void:
 				_changed[slot] = faces
 			if (_shown[slot] as DieDefinition).essence_id != (booked[slot] as DieDefinition).essence_id:
 				_soul_changed[slot] = true
+	_follow_link()
 	_sync_matrix()
 	queue_redraw()
 
@@ -1182,6 +1240,7 @@ func peek_block(row: int) -> void:
 	if row == _peek_row:
 		return
 	_peek_row = row
+	_follow_link()
 	_sync_matrix()
 
 func matrix_row() -> int:
@@ -1193,7 +1252,7 @@ func matrix_row() -> int:
 func _sync_matrix() -> void:
 	var row := matrix_row()
 	if row == _row:
-		_matrix.show_block(_shown, -1, -1, null, -1, maxi(_row, 0) * BLOCK + 1)
+		_matrix.show_block(_shown, _link_digit, -1, null, _link_seat, maxi(_row, 0) * BLOCK + 1)
 		return
 	var dice: Array = []
 	for slot in BLOCK:
@@ -1206,7 +1265,7 @@ func _sync_matrix() -> void:
 ## Was die Platten der Spalte slot zeigen sollen: der gezeigte Würfel (Zeremonie > ERGEBNIS >
 ## gebucht), geänderte Seiten, je angedocktem Brett-Stempel {slot, tint, faces} (die Seiten unter
 ## ihm), Schlag-Blitze {face: Anteil}, die Seelen-Vorschau, ghost {faces, valid, tint} = der
-## aktive Stempel unter dem Zeiger. {} ohne Block.
+## aktive Stempel unter dem Zeiger, linked = die Seiten der überfahrenen Matrix-Zelle. {} ohne Block.
 func bay_state(slot: int) -> Dictionary:
 	if slot < 0 or slot >= BLOCK or _row < 0 or run == null:
 		return {}
@@ -1214,7 +1273,7 @@ func bay_state(slot: int) -> Dictionary:
 		"die": _shown[slot] if slot < _shown.size() else null,
 		"changed": (_changed.get(slot, []) as Array).duplicate(), "ghost": {}, "pins": [],
 		"flash": {}, "discharge": discharging(), "soul_changed": _soul_changed.has(slot),
-		"soul_ghost": {}, "soul_pin": {}, "digits": _digits}
+		"soul_ghost": {}, "soul_pin": {}, "digits": _digits, "linked": linked_faces(slot)}
 	if not _cer.is_empty():
 		for key: String in _flash:
 			var parts := key.split(":")

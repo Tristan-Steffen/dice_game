@@ -404,3 +404,43 @@ func test_a_hovered_pool_block_takes_over_the_matrix() -> void:
 	assert_eq(view.matrix_row(), 1)
 	assert_eq(matrix.first_number, 7)
 	assert_eq(matrix.shown_dice()[0], view.shown_dice()[0])
+
+func _matrix_pixel(seat: int, digit: int) -> Vector2:
+	var matrix := view.get_node("Matrix") as BlockSummaryView
+	return view.matrix_rect().position + matrix.cell_rect(seat, digit).get_center()
+
+func test_a_matrix_cell_lights_its_faces() -> void:
+	var die := run.owned_pool[view.block_row() * 6 + 5]
+	for face in 6:
+		die.faces[face] = [5, 15, 4, 235, 1, 50][face]
+	view.show_block(0)
+	view.show_block(1)
+	view.hover_at(_matrix_pixel(5, 5))
+	assert_eq(view.bay_state(5)["linked"], [0, 1, 3] as Array[int], "jede Seite mit End-Ziffer 5")
+	for slot in 5:
+		assert_true((view.bay_state(slot)["linked"] as Array).is_empty(), "nur dieser Würfel")
+	var matrix := view.get_node("Matrix") as BlockSummaryView
+	assert_true(matrix.cell_hovered())
+	view.hover_at(_matrix_pixel(5, 9))
+	assert_true((view.bay_state(5)["linked"] as Array).is_empty(), "eine leere Zelle meint keine Seite")
+	view.hover_at(_matrix_pixel(5, 5))
+	view.clear_link()
+	assert_true((view.bay_state(5)["linked"] as Array).is_empty())
+	assert_false(matrix.cell_hovered())
+
+func test_a_face_lights_its_matrix_cell() -> void:
+	var die := run.owned_pool[view.block_row() * 6 + 2]
+	die.faces[4] = 238
+	view.show_block(0)
+	view.show_block(1)
+	var matrix := view.get_node("Matrix") as BlockSummaryView
+	view.hover_cell(2, 4)
+	assert_eq(matrix.hovered_row(), 2)
+	assert_eq(matrix.hovered_digit(), 8)
+	assert_true((view.bay_state(2)["linked"] as Array).is_empty(), "die Platten bleiben ruhig")
+	view.peek_block(4)
+	assert_false(matrix.cell_hovered(), "ein fremder Block in der Matrix hat keine Verbindung")
+	view.peek_block(-1)
+	assert_true(matrix.cell_hovered())
+	view.hover_cell(-1, -1)
+	assert_false(matrix.cell_hovered())

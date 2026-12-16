@@ -6879,6 +6879,8 @@ const BENCH_DIE_SLIDE := 0.28
 ## Der Geist hebt seine Platten (Welt), die Heftung leuchtet gold.
 const BENCH_GHOST_LIFT := 0.2
 const BENCH_RIM_ENERGY := 3.0
+## Die Seiten der überfahrenen Matrix-Zelle: deren Cyan, satter (ruhige Säume sind weiß).
+const BENCH_LINK_TINT := Color(0.1, 0.75, 1.0)
 const BENCH_DISCHARGE_SPEED := 4.0
 const BENCH_DISCHARGE_LOW := 0.8
 ## Bloom-Lokal (x Netz-rechts, y oben, z Netz-unten) in Welt: Netz-rechts = +Z, Netz-unten = -X.
@@ -7131,14 +7133,17 @@ func _sync_bench_plates() -> void:
 		for pin: Dictionary in state.get("pins", []):
 			for face: int in pin["faces"]:
 				under[face] = pin["tint"]
-		var key := "%d|%s|%s|%s|%s" % [shown.get_instance_id() if shown != null else 0,
+		var linked: Array = state.get("linked", [])
+		var key := "%d|%s|%s|%s|%s|%s" % [shown.get_instance_id() if shown != null else 0,
 			PressBenchView._signature(shown) if shown != null else "", str(changed), digits,
-			str(under)]
+			str(under), str(linked)]
 		if _bench_plate_keys.get(bloom) != key:
 			_bench_plate_keys[bloom] = key
 			if shown != null:
 				bloom.apply_definition(PressBenchView.digit_copy(shown) if digits else shown)
 			bloom.faces.reset_number_tints()
+			for face: int in linked:
+				bloom.faces.set_face_number_tint(face, BENCH_LINK_TINT)
 			for face: int in changed:
 				var tint: Color = under.get(face, DieFaceDisplay.PREVIEW_NUMBER_COLOR)
 				bloom.faces.set_face_number_tint(face, tint)
@@ -7156,6 +7161,9 @@ func _sync_bench_plates() -> void:
 						BENCH_GHOST_LIFT]
 				else:
 					marks[face] = [PressBenchView.INVALID_RIM, 0.0]
+		# Die überfahrene Matrix-Zelle hebt ihre Seiten in der Farbe der Matrix.
+		for face: int in linked:
+			marks[face] = [BENCH_LINK_TINT, BENCH_GHOST_LIFT]
 		# ENTLADEN: jede Platte kann getroffen werden - ein violetter Schimmer wandert.
 		var discharge := bool(state.get("discharge", false))
 		var beat := Time.get_ticks_msec() * 0.001 * BENCH_DISCHARGE_SPEED
@@ -8833,6 +8841,7 @@ func _update_workshop_hover() -> void:
 		_write_press_bench_hint(Vector2(-1, -1), Vector2.ZERO, 0)
 		if table_screen.press_bench != null and is_instance_valid(table_screen.press_bench):
 			table_screen.press_bench.peek_block(-1)
+			table_screen.press_bench.clear_link()
 		return
 	var mouse := get_viewport().get_mouse_position()
 	var pixel := _screen_pixel(mouse)
@@ -8842,6 +8851,8 @@ func _update_workshop_hover() -> void:
 	# Die Hand folgt dem Zeiger auch außerhalb der Bank, aber nicht aus dem Fenster hinaus.
 	if bench != null and is_instance_valid(bench) and get_viewport().get_visible_rect().has_point(mouse):
 		bench.hover_at(pixel)
+	elif bench != null and is_instance_valid(bench):
+		bench.clear_link()
 	var hover_uid := workshop.store_hover_uid_at(pixel)
 	_sync_pack_hover(hover_uid)
 	workshop.sync_hover_at(pixel, hover_uid)
