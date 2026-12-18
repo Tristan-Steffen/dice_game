@@ -116,7 +116,7 @@ const CATALOG := {
 	COLD_STORAGE: {"exp": "backup", "name": "Cold Storage", "firmware": true,
 		"text": "Fumbles zerstören keine Kristalle, der Faktor fällt dabei auf ×1. Nehmen nur in der Entscheidung nach einem Boss."},
 	LIVE_SYSTEM: {"exp": "backup", "name": "Live-System", "firmware": true,
-		"text": "Der Topf wird nie genommen, der Faktor steigt von selbst. Jede Hand zählt +1 % je Kristall. Nach jedem Boss leer."},
+		"text": "Der Topf wird nie genommen, der Faktor steigt von selbst. Jede Hand zählt +1 % je Kristall. Nach jedem Boss leer, die Münzen gehen an die Station."},
 
 	QUICKSTART: {"exp": "bootloader", "name": "Schnellstart", "values": [8, 15, 25, 35, 50],
 		"text": "Erste Hand: bringt doch {v} % ihrer Punkte."},

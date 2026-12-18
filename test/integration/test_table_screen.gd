@@ -104,6 +104,27 @@ func test_pit_info_bar_fuellt_und_leert_das_wuerfelnetz():
 	await wait_frames(2)  # queue_free räumt erst im nächsten Frame
 	assert_eq(screen.pit_net_holder.get_child_count(), 0, "clear_pit_die leert")
 
+## Das Netz ist kleiner als sein Rahmen, unten bündig und mittig; es reicht nie unter die Würfelreihe
+## und nie an die Knöpfe, die den vollen Rahmen flankieren.
+func test_pit_net_shrinks_inside_its_frame_and_below_the_row():
+	var frame := Rect2(Vector2(600, 700), Vector2(400, 300))
+	screen.place_pit_window(Rect2(Vector2(200, 400), Vector2(1200, 700)), 40.0)
+	screen.place_pit_actions(frame)
+	var cell := 90.0
+	var fit := TableScreen.pit_net_fit(frame, cell, 0.0, 0.1)
+	var field: Rect2 = fit["field"]
+	assert_almost_eq(float(fit["cell"]), cell * TableScreen.PIT_NET_SCALE, 0.01, "etwa 80 % der Bank-Zelle")
+	assert_almost_eq(field.end.y, frame.end.y, 0.01, "unten bündig")
+	assert_almost_eq(field.get_center().x, frame.get_center().x, 0.01, "mittig")
+	assert_true(frame.encloses(field))
+	for button: Button in [screen.take_action_button, screen.roll_action_button, screen.bank_action_button]:
+		var r := Rect2(screen.pit_actions_root.position + button.position, button.size)
+		assert_false(r.intersects(field), "%s bleibt frei" % button.name)
+	var low := frame.end.y - DieNetView.net_size(cell * TableScreen.PIT_NET_SCALE).y * 0.9
+	var tight := TableScreen.pit_net_fit(frame, cell, low, 0.1)
+	assert_gte((tight["field"] as Rect2).position.y, low - 0.01, "nie unter die Würfelreihe")
+	assert_lt(float(tight["cell"]), cell * TableScreen.PIT_NET_SCALE)
+
 func test_pit_actions_flankieren_das_wuerfelnetz():
 	# Nehmen dockt links ans Netz-Feld, Würfeln rechts (feste Knopfhöhe, bündig
 	# mit der Feld-Unterkante), "Beenden" über "Nehmen"; die

@@ -32,6 +32,9 @@ const GRID := 4
 const BAY_PAD_MAX_UNITS := 1.2
 const BAY_LABEL_UNITS := 6.5
 const BAY_LABEL_FONT_UNITS := 2.3
+## Ohne Schild (Stempel) wächst der Druck in die freie Höhe, höchstens so weit; der Riegel behält sein Maß.
+const PRINT_GROW_MAX := 1.3
+const PRINT_GROW_STEP := 0.02
 ## Der Schirm: Buchten-Grund, Ruhe-Saum, Chip-Grund, Schild-Grund.
 const BAY_GROUND := Color(0.03, 0.035, 0.05, 0.92)
 const BAY_RIM_IDLE := Color(0.3, 0.34, 0.44)
@@ -113,10 +116,22 @@ func _count() -> int:
 
 ## Die Buchten in area: je Option der DRUCK ihrer Form im Raster GRID × GRID in der Würfelkante
 ## cell (nie kleiner), darunter das BETT des Riegels (bed, Display-px, nie kleiner), dann das
-## Schild. Was übrig bleibt, teilt sich in gleiche Ränder und Luft - schrumpfen dürfen nur sie.
+## Schild (labeled). Was übrig bleibt, teilt sich in gleiche Ränder und Luft - schrumpfen dürfen nur sie.
+## Ohne Schild wächst der Druck bis PRINT_GROW_MAX, solange alles paßt.
 ## Rückgabe: cell, pad, bays/grids/beds/labels (je Bucht ein Rect2), fits (alles paßt).
-static func tray_layout(area: Rect2, count: int, cell: float, u: float, bed := Vector2.ZERO) -> Dictionary:
-	var out := {"cell": cell, "pad": 0.0, "bays": [], "grids": [], "beds": [], "labels": [], "fits": false}
+static func tray_layout(area: Rect2, count: int, cell: float, u: float, bed := Vector2.ZERO,
+		labeled := true) -> Dictionary:
+	if not labeled:
+		var grow := PRINT_GROW_MAX
+		while grow > 1.0:
+			var big := _tray_layout(area, count, cell * grow, u, bed, false)
+			if bool(big["fits"]) and float(big["air"]) >= u * BAY_PAD_UNITS:
+				return big
+			grow -= PRINT_GROW_STEP
+	return _tray_layout(area, count, cell, u, bed, labeled)
+
+static func _tray_layout(area: Rect2, count: int, cell: float, u: float, bed: Vector2, labeled: bool) -> Dictionary:
+	var out := {"cell": cell, "pad": 0.0, "air": 0.0, "bays": [], "grids": [], "beds": [], "labels": [], "fits": false}
 	if count <= 0 or area.size.x <= 0.0 or area.size.y <= 0.0 or cell <= 0.0:
 		return out
 	var side := cell * float(GRID)
@@ -126,13 +141,14 @@ static func tray_layout(area: Rect2, count: int, cell: float, u: float, bed := V
 	var bay_w := inner_w + pad * 2.0
 	var air := (area.size.x - bay_w * float(count)) / float(count + 1)
 	var bed_h := bed.y + (pad if bed.y > 0.0 else 0.0)
-	var label_h := u * BAY_LABEL_UNITS
+	var label_h := u * BAY_LABEL_UNITS if labeled else 0.0
 	var bay_h := pad * 3.0 + side + bed_h + label_h
 	if bay_h > area.size.y:
 		label_h = maxf(area.size.y - pad * 3.0 - side - bed_h, 0.0)
 		bay_h = pad * 3.0 + side + bed_h + label_h
 	var top := area.position.y + maxf((area.size.y - bay_h) * 0.5, 0.0)
 	out["pad"] = pad
+	out["air"] = air
 	out["fits"] = free >= 0.0 and pad * 3.0 + side + bed_h <= area.size.y + 0.01
 	for i in count:
 		var rect := Rect2(Vector2(area.position.x + air + float(i) * (bay_w + air), top),
@@ -227,7 +243,7 @@ func _frame_rects() -> Dictionary:
 ## Die Buchten (gerechnet, solange das Fenster mißt).
 func _bays() -> Dictionary:
 	var area: Rect2 = _frame_rects()["area"]
-	return tray_layout(area, _count(), item_px.x, _unit(), bed_px(item_px.x))
+	return tray_layout(area, _count(), item_px.x, _unit(), bed_px(item_px.x), labeled())
 
 ## Die Namen aller Teile.
 func part_names() -> Array[String]:
@@ -289,12 +305,21 @@ func option_cells(index: int) -> Array[Vector2i]:
 		return [] as Array[Vector2i]
 	return centered_cells(StampStick.cells_of(option as Pack), GRID, GRID)
 
-## Das Schild unter einer Bucht: Form samt Rahmen und Zellen, darunter die Ladungen.
+## Schilder tragen nur Seelen-Stempel; ein Zahlen-Stempel spricht durch Druck und Riegel.
+func labeled() -> bool:
+	if choice == null:
+		return true
+	for option in choice.options:
+		if option is Pack and (option as Pack).essence_id != "":
+			return true
+	return false
+
+## Das Schild unter einer Bucht: Form samt Rahmen und Zellen, darunter die Ladungen (leer ohne Schild).
 func bay_label(index: int) -> String:
 	if choice == null or index < 0 or index >= choice.option_count():
 		return ""
 	var pack := choice.options[index] as Pack
-	if pack == null:
+	if pack == null or not labeled():
 		return ""
 	if pack.essence_id != "":
 		var soul := Essence.by_id(pack.essence_id)
@@ -468,7 +493,7 @@ func _build() -> void:
 	if mode() == MODE_NONE:
 		return
 	var count := _count()
-	for i in count:
+	for i in (count if labeled() else 0):
 		var rect := part_rect("label%d" % i)
 		var label := CasinoStyle.label(bay_label(i), _label_font_size(bay_label(i), rect.size.x),
 			TEXT_COLOR, HORIZONTAL_ALIGNMENT_CENTER)

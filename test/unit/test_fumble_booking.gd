@@ -27,13 +27,15 @@ func test_the_floor_is_the_last_full_bar() -> void:
 
 func test_a_fumble_halves_every_kind_and_lowers_the_factor_by_one() -> void:
 	run.pot.crystals[Pot.WARE_MONEY] = 12
-	run.pot.crystals[Pot.WARE_COIN] = 5
+	run.pot.crystals[Pot.WARE_GOODS] = 5
+	run.pot.coins = 2
 	run.pot.keeps = 3
 	var r := run.book_fumble(false)
 	assert_eq(int(run.pot.crystals[Pot.WARE_MONEY]), 6)
-	assert_eq(int(run.pot.crystals[Pot.WARE_COIN]), 2, "abgerundet behalten")
+	assert_eq(int(run.pot.crystals[Pot.WARE_GOODS]), 2, "abgerundet behalten")
 	assert_eq(int(r["pot_lost"][Pot.WARE_MONEY]), 6)
-	assert_eq(int(r["pot_lost"][Pot.WARE_COIN]), 3)
+	assert_eq(int(r["pot_lost"][Pot.WARE_GOODS]), 3)
+	assert_eq(run.pot.coins, 2, "Münzen bleiben ganz")
 	assert_almost_eq(float(r["factor_before"]), 2.5, 0.0001)
 	assert_almost_eq(float(r["factor"]), 1.5, 0.0001, "−1,0")
 	run.book_fumble(false)

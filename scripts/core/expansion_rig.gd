@@ -9,7 +9,7 @@ extends RefCounted
 ## Krit auf den Mult (1.0 = keiner). Schritt aus final_steps: x multipliziert die ganze Hand.
 
 const MAX_OWNED := 2
-const OFFER_COUNT := 3
+const OFFER_COUNT := 2
 ## Harte Sicherung jeder Zufallskette; im Spiel nie erreicht.
 const FUSE := 500
 

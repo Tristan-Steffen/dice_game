@@ -24,7 +24,7 @@ func _choice_view(count: int, firmware := false) -> ExpansionChoiceView:
 	view.size = Vector2(1500, 800)
 	var entries: Array = []
 	for i in count:
-		entries.append({"title": "Name %d" % i, "sub": "Expansion", "text": Expansion.RULES[Expansion.IDS[i]]})
+		entries.append({"title": "Name %d" % i, "text": Expansion.RULES[Expansion.IDS[i]]})
 	view.open(entries, 280.0, firmware, 1)
 	return view
 
@@ -43,6 +43,67 @@ func test_choice_layout_keeps_bodies_and_texts_inside_their_columns() -> void:
 		assert_false(col.intersects(lay["button"]), "EINSTECKEN liegt über keiner Spalte")
 	assert_false((lay["kicker"] as Rect2).intersects(lay["button"]))
 	assert_eq(lay, ExpansionChoiceView.layout(Vector2(1500, 800), 3, 280.0), "die Lage ist rein")
+
+## Zwei Expansions zur Wahl: Name oben, links die Maschine, rechts die Regel über die volle Höhe.
+func test_expansion_cards_put_the_rule_beside_the_machine() -> void:
+	var lay := ExpansionChoiceView.layout(Vector2(1010, 460), ExpansionRig.OFFER_COUNT, 110.0, true)
+	assert_eq((lay["columns"] as Array).size(), 2)
+	for i in 2:
+		var col: Rect2 = lay["columns"][i]
+		var body: Rect2 = lay["bodies"][i]
+		var text: Rect2 = lay["texts"][i]
+		assert_true(col.encloses(body) and col.encloses(text), "Karte %d hält Körper und Regel" % i)
+		assert_lt(body.end.x, text.position.x, "die Regel steht neben der Maschine")
+		assert_lt((lay["names"][i] as Rect2).end.y, body.position.y, "der Name darüber")
+		assert_gt(text.size.x * text.size.y, col.size.x * col.size.y * 0.45, "die Regel nimmt den größten Teil der Karte")
+
+## Gemessen 1280 × 720 an der Grubenkamera (tools/godot_grube_wahl_probe.gd): die Karte mit liegenden Würfeln oben,
+## Höhe des Sockels und Bildschirm-px je Display-px.
+const PIT_CHOICE := Vector2(1028.0, 389.0)
+const CORE_PX := 112.5
+const SCREEN_PER_DISPLAY := 0.6
+
+## Jede Regel liest mit mindestens 14 Bildschirm-px; die Karte nennt nur Name und Regel.
+func test_every_rule_reads_large_without_slot_line() -> void:
+	var ids: Array = Expansion.IDS
+	for k in range(0, ids.size(), 2):
+		var view := ExpansionChoiceView.new()
+		add_child_autofree(view)
+		view.size = PIT_CHOICE
+		var entries: Array = []
+		for id in [ids[k], ids[(k + 1) % ids.size()]]:
+			entries.append({"title": Expansion.name_of(id), "text": Expansion.RULES[id]})
+		view.open(entries, CORE_PX, false, 1)
+		for i in 2:
+			var card := view.get_node("Card%d" % i)
+			assert_null(card.find_child("Sub", true, false), "keine Steckplatz-Zeile")
+			assert_gte(view.text_px(i) * SCREEN_PER_DISPLAY, 14.0, "Regel von %s lesbar" % entries[i]["title"])
+			var t := card.find_child("Text", true, false) as Label
+			var area: Rect2 = view.current_layout()["texts"][i]
+			var h := ShopController.wrapped_height(t.get_theme_font("font"), t.text, area.size.x, view.text_px(i), 0)
+			assert_lte(h, area.size.y + 1.0, "Regel von %s paßt" % entries[i]["title"])
+
+## Auf der Karte steht nur der Sockel: die Betten der Patches fehlen, im Feld bleiben sie.
+func test_the_choice_body_shows_the_core_only() -> void:
+	var body := ExpansionBody.new()
+	add_child_autofree(body)
+	body.core_only = true
+	body.seat({"id": Expansion.ROLLBACK}, true)
+	var mesh := body.find_children("*", "MeshInstance3D", true, false).filter(
+		func(m: Node) -> bool: return (m as MeshInstance3D).material_override is ShaderMaterial \
+			and ((m as MeshInstance3D).material_override as ShaderMaterial).get_shader_parameter("core_only") == true)
+	assert_false(mesh.is_empty(), "das Modell trägt den Schalter")
+	var core := ExpansionBody.core_bounds()
+	assert_almost_eq(core.size.x, ExpansionBody.CORE * 2.0, 0.001)
+	assert_lt(core.size.y, ExpansionFieldBody.wabe_bounds().size.y, "schmaler als die Wabe")
+	var field := ExpansionBody.new()
+	add_child_autofree(field)
+	assert_false(field.core_only, "im Feld trägt sie ihre Plätze")
+
+func test_bosses_offer_two_expansions() -> void:
+	assert_eq(ExpansionRig.OFFER_COUNT, 2)
+	_win_boss()
+	assert_eq(run.expansion_offers.size(), 2)
 
 func test_the_kicker_names_what_the_boss_gives() -> void:
 	var view := _choice_view(3)

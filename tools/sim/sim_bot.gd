@@ -62,9 +62,9 @@ func take_by_policy(sim, mode: String, at: float) -> bool:
 	return true
 
 ## Dollar je ganzem Stück (grobe Bot-Bewertung, keine Regel).
-const PIECE_DOLLARS := {Pot.WARE_MONEY: 1.0, Pot.WARE_ENERGY: 2.0, Pot.WARE_COIN: 8.0, Pot.WARE_GOODS: 8.0}
+const PIECE_DOLLARS := {Pot.WARE_MONEY: 1.0, Pot.WARE_ENERGY: 2.0, Pot.WARE_GOODS: 8.0}
 
-## Grober Dollarwert der Kristalle im Topf.
+## Grober Dollarwert der Kristalle im Topf (Münzen übersteht jeder Fumble).
 static func pot_dollars(run: GameRun) -> float:
 	var total := 0.0
 	for ware in Pot.WARES:

@@ -50,7 +50,7 @@ Stand nach Runde 7 (Seeds 1–90, `anpassung_2026-12-18/regeln/sim/runs_gierig.j
 
 | Konstante | alt → neu | Grund |
 |---|---|---|
-| `Pot.WARE_CHANCE` | 68/13/11/8 → 69/13/10/8 | Geld-Anteil der Ziehungen nahe 75 %; Zwischenstand 73/13/8/6 gab zu wenig Münzen |
+| `Pot.DRAW_CHANCE` (je Kristall) | 50/28/20/2 (Geld/Energie/Ware/Münze) | Wunsch des Spielers: gemischte Einzahlung, leicht zu Geld hin, etwa jeder fünfzigste eine Münze; ersetzt `WARE_CHANCE` (Sorte je Einzahlung) |
 | `Patch.PRICES` | 8/11/15/21/30 → 10/14/19/26/38 | späte Macht: 10+ Patches je Lauf, Sieg zu leicht |
 | `Patch.FIRMWARE_PRICE` | 50 → 60 | mit den Patches |
 | `GameRun.BASE_GOAL` | 225 → 200 | hält den Blind vor Boss 1 (388 → 390) bei steilerer Rate |
@@ -61,11 +61,23 @@ Die Topf-Zahlen stehen im Abschnitt „Der Topf“.
 
 ## Der Topf (Kristalle, `docs/plan_topf_kristalle.md`)
 
-Regeln vom Spieler (nicht geeicht): Einzahlung `aufrunden(2…5 × n × Faktor)`, Faktor +0,5 je stehen gelassener Runde bis ×3,
-Fumble halbiert jede Sorte und senkt den Faktor um 1,0, Entscheidung nur am Rundenende. Geeicht werden nur `Pot.PRICE` und die
-`[V]`-Patches. Rohdaten `E:/Generated Images/Fumble/balance_sim/kristalle/r<n>/runs_<politik>.jsonl`, Seeds 1–90.
+Regeln vom Spieler (nicht geeicht): Einzahlung `aufrunden(2…5 × n × Faktor)`, jeder Kristall zieht seine Sorte selbst
+(`Pot.DRAW_CHANCE` Geld 50 · Energie 28 · Ware 20 · Münze 2 %; eine „Münze“ ist eine ganze Stations-Münze ohne Preis), Faktor
++0,5 je stehen gelassener Runde bis ×3, Fumble halbiert jede Sorte und senkt den Faktor um 1,0 (Münzen bleiben), Entscheidung
+nur am Rundenende. Geeicht werden nur `Pot.PRICE` ($1 2 · ⚡ 4 · Ware 12 Kristalle) und die `[V]`-Patches.
 
-Stand nach vier Runden (Ende der Eichung): `Pot.PRICE` = $1 2 · ⚡ 4 · Münze 16 · Ware 12 Kristalle; Bot-Vorgabe `take=always`.
+**Stand mit gemischter Einzahlung** (gierig, `take=always`, Seeds 1–90, Rohdaten
+`E:/Generated Images/Fumble/balance_sim/topf_mix/runs_immer.jsonl`): Boss 1 61 %, gewonnen 20 %, Bosse Ø 1,91, Balken Ø 4,19,
+Fumble/Hand 12,0 %. Je Runde fallen 17,6 Geld-, 9,6 Energie-, 6,9 Waren-Kristalle und 0,7 Münzen (Anteile 51/28/20/2 %).
+Der Topf bringt je Runde $8,1 als Geld-Stücke, mit Energie-Überlauf $11,6 Geld gesamt; je 20 Runden ⚡ 42,4, **Münzen 14,0**,
+Waren 8,2. Gegen die Einzahlung EINER Sorte (letzte Zeile „immer, `pot_scale` 80“ unten: $11,5, ⚡ 19,2, Münzen 2,3, Waren 2,8)
+also gleich viel Geld, doppelt so viel Energie, dreimal so viel Ware und sechsmal so viele Münzen: jeder Lauf sieht jetzt in
+fast jeder zweiten Runde eine Münze. Boss 1 fiel um 5 Punkte, der Sieg blieb im Ziel. Hebel, falls die Münzen zu häufig sind:
+`DRAW_CHANCE[COIN]` 2 → 0,5 (ganzzahlig: Gewichte ×4, Münze 1 von 200) trifft wieder rund 3,5 je 20 Runden; die Ware über
+`DRAW_CHANCE[WARE_GOODS]` oder `PRICE[WARE_GOODS]`.
+
+Die Eichrunden der Einzahlung EINER Sorte (`Pot.PRICE` damals mit Münze 16; Rohdaten
+`E:/Generated Images/Fumble/balance_sim/kristalle/r<n>/runs_<politik>.jsonl`, Seeds 1–90):
 
 | Runde | Änderung | Politik | Boss 1 | gewonnen | Bosse Ø | Balken Ø | Topf $/Runde | ⚡/20 R. | Münzen/20 R. | Waren/20 R. | Nehmen |
 |---|---|---|---|---|---|---|---|---|---|---|---|

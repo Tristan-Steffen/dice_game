@@ -1,9 +1,10 @@
 class_name PotFloorBody
 extends Node3D
 ## Der TOPF unter dem GLASBODEN der Wurfgrube (docs/plan_topf_kristalle.md): das Glas trägt das Bild
-## der Anzeige (sunk_floor_skin), darunter ein Hohlraum mit Stahlplatte und je Sorte ein Haufen
-## Kristalle. Lokal: Ursprung = Mitte der Glasfläche, +X Bild-oben, +Z Bild-rechts.
-## Die Haufen sind eine reine Funktion des Zustands (layout), nur ihr Weg dorthin ist Zeremonie.
+## der Anzeige (sunk_floor_skin), darunter ein Hohlraum mit Stahlplatte und EIN Haufen, in dem sich
+## die Kristalle aller Sorten mischen; ganze Stations-Münzen liegen obenauf. Lokal: Ursprung = Mitte
+## der Glasfläche, +X Bild-oben, +Z Bild-rechts. Der Haufen ist eine reine Funktion des Zustands
+## (layout), nur sein Weg dorthin ist Zeremonie.
 
 ## Die Stücke stehen über dem Glas: jetzt starten Lichter und Körper (item_world).
 signal released
@@ -12,24 +13,29 @@ const KIND_MONEY := "money"
 const KIND_ENERGY := "energy"
 const KIND_COIN := "coin"
 const KIND_GOODS := "goods"
-## Reihenfolge der Haufen in Bild-rechts.
-const KINDS: Array[String] = [KIND_MONEY, KIND_ENERGY, KIND_COIN, KIND_GOODS]
+## Sorten der Kristalle in Lege-Folge; die Münze ist ein ganzes Stück und liegt obenauf.
+const CRYSTAL_KINDS: Array[String] = [KIND_MONEY, KIND_ENERGY, KIND_GOODS]
+const KINDS: Array[String] = [KIND_MONEY, KIND_ENERGY, KIND_GOODS, KIND_COIN]
 
 ## Sichtbare Kristalle je Sorte: bis FULL_FROM einer je Kristall, darüber wächst der Haufen mit der Wurzel.
-const FULL_FROM := 12
-const KIND_CAP := 60
-const CAP := KIND_CAP * 4
+const FULL_FROM := 20
+const KIND_CAP := 70
+const COIN_CAP := 12
+const CAP := KIND_CAP * 3 + COIN_CAP
 const PIECE_CAP := 5
+const COIN_SCALE := 1.0
 
-## Haufen: Mitte zwischen Würfelreihe und Knöpfen, gleichmäßig in Bild-rechts verteilt.
-const PILE_CENTER := Vector2(-0.6, 0.0)
-const HEAP_PITCH := 5.6
-const HEAP_RADIUS := 2.2
-const LAYER := 16
+## Der Haufen: EIN Hügel um die Bodenmitte, der den größten Teil des Glases füllen kann.
+const PILE_CENTER := Vector2(-0.4, 0.0)
+const PILE_HALF := Vector2(6.0, 11.5)
+## Platz i liegt auf dem Anteil (i / SPIRAL)^SPREAD_POW des Halbmessers: innen dichter als außen,
+## so wächst der Hügel mit der Zahl nach außen UND nach oben; ab SPIRAL beginnt eine Lage obenauf.
+const SPIRAL := 110
+const SPREAD_POW := 0.56
 const GOLDEN := 2.39996323
 const CELL := 0.3
-const GEM_LENGTH := 1.2
-const GEM_RADIUS := 0.33
+const GEM_LENGTH := 1.7
+const GEM_RADIUS := 0.46
 ## Platte: die oberste Lage bleibt GAP unter dem Glas, nie flacher als MIN_DEPTH.
 const GAP := 0.3
 const MIN_DEPTH := 1.1
@@ -153,7 +159,7 @@ func setup(half_size: Vector2, skin: ShaderMaterial = null) -> void:
 	_build_chamber()
 	_build_platform()
 	for kind in KINDS:
-		_multis[kind] = _make_gems(kind)
+		_multis[kind] = _make_coins() if kind == KIND_COIN else _make_gems(kind)
 		_piece_multis[kind] = _make_pieces(kind)
 	_deck_y = -MIN_DEPTH
 	_deck_to = _deck_y
@@ -195,12 +201,9 @@ func _build_platform() -> void:
 	_plate.name = "Platte"
 	add_child(_plate)
 	StationParts.box(_plate, "Platte", Vector3(half.x * 2.0, PLATE, half.y * 2.0 - 0.08), Vector3(0.0, -PLATE * 0.5, 0.0), plate)
-	var marks: Array[Transform3D] = []
-	for kind in KINDS:
-		var c := heap_center(kind, half)
-		marks.append_array(StationParts.frame_boxes(c, Vector2.ONE * (HEAP_RADIUS * 2.0 + 0.5),
-			Vector2.ONE * (HEAP_RADIUS * 2.0 + 0.36), 0.006, 0.012))
-	StationParts.swarm(_plate, "Mulden", marks, _seam_material)
+	var ext := pile_half(half) * 2.0
+	StationParts.swarm(_plate, "Mulde", StationParts.frame_boxes(PILE_CENTER, ext + Vector2.ONE * 0.9,
+		ext + Vector2.ONE * 0.76, 0.006, 0.012), _seam_material)
 	var grooves: Array[Transform3D] = []
 	for gx: float in [-half.x * 0.62, half.x * 0.62]:
 		grooves.append(StationParts.cube(Vector3(0.06, 0.012, half.y * 2.0 - 2.0), Vector3(gx, 0.004, 0.0)))
@@ -220,6 +223,19 @@ func _make_gems(kind: String) -> MultiMeshInstance3D:
 	material.set_shader_parameter("tint", gem_tint(kind))
 	node.material_override = material
 	_gem_materials[kind] = material
+	add_child(node)
+	return node
+
+## Die Münzen im Haufen: dasselbe Netz wie die Stations-Münze, kleiner.
+func _make_coins() -> MultiMeshInstance3D:
+	var multi := MultiMesh.new()
+	multi.transform_format = MultiMesh.TRANSFORM_3D
+	multi.mesh = StationCoinBody.coin_mesh()
+	multi.instance_count = 0
+	var node := MultiMeshInstance3D.new()
+	node.name = "Muenzen"
+	node.multimesh = multi
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(node)
 	return node
 
@@ -301,7 +317,7 @@ static func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3) -> void:
 
 ## Die Farbe der Sorte, gedämpft unter die Bloom-Schwelle; nur Pulse gehen darüber.
 static func gem_tint(kind: String) -> Color:
-	var c := PotPanelView.tint(kind)
+	var c := PotReadoutView.tint(kind)
 	var top := maxf(c.r, maxf(c.g, c.b))
 	if top > 1.0:
 		c = Color(c.r / top, c.g / top, c.b / top)
@@ -338,7 +354,7 @@ static func kind_of(ware: String) -> String:
 			return KIND_GOODS
 	return KIND_MONEY
 
-## state wie GameRun.pot_state() (crystals: Sorte -> Zahl) oder die Zahlen direkt.
+## state wie GameRun.pot_state() (crystals: Sorte -> Zahl, coins) oder die Zahlen direkt.
 static func normalize(state: Dictionary) -> Dictionary:
 	var source: Dictionary = state.get("crystals", state)
 	var out := {}
@@ -351,6 +367,8 @@ static func normalize(state: Dictionary) -> Dictionary:
 		if v is int or v is float:
 			var kind := kind_of(String(key))
 			out[kind] = int(out[kind]) + maxi(int(v), 0)
+	if state.has("crystals"):
+		out[KIND_COIN] = int(out[KIND_COIN]) + maxi(int(state.get("coins", 0)), 0)
 	return out
 
 ## Wie viele Kristalle einer Sorte zu sehen sind.
@@ -359,13 +377,31 @@ static func shown_for(count: int) -> int:
 		return maxi(count, 0)
 	return mini(KIND_CAP, FULL_FROM + int(sqrt(float(count - FULL_FROM)) * 3.0))
 
-static func heap_center(kind: String, half_size: Vector2) -> Vector2:
-	var i := KINDS.find(kind)
-	var pitch := minf(HEAP_PITCH, (half_size.y * 2.0 - 1.0) / float(KINDS.size()))
-	return PILE_CENTER + Vector2(0.0, (float(i) - (KINDS.size() - 1) * 0.5) * pitch)
+## Halbe Ausdehnung des Haufens in dieser Grube.
+static func pile_half(half_size: Vector2) -> Vector2:
+	return Vector2(minf(PILE_HALF.x, half_size.x - 0.8), minf(PILE_HALF.y, half_size.y - 1.2))
+
+## Platz i der Spirale (Lage für Lage); hängt nur an i, darum bleibt Liegendes liegen.
+static func pile_spot(i: int, half_size: Vector2) -> Vector2:
+	@warning_ignore("integer_division")
+	var layer := i / SPIRAL
+	var k := i % SPIRAL
+	var t := (float(k) + 0.6) / float(SPIRAL)
+	var u := pow(t, SPREAD_POW) * maxf(0.35, 1.0 - 0.25 * float(layer)) * (1.0 + _rand(i, 8) * 0.1)
+	var a := float(k) * GOLDEN + float(layer) * 1.1 + _rand(i, 9) * 0.5
+	var ext := pile_half(half_size)
+	return PILE_CENTER + Vector2(cos(a) * ext.x, sin(a) * ext.y) * minf(u, 1.0)
+
+## Platz der Münze c: auf der Kuppe des Hügels, nach außen im Goldenen Winkel.
+static func coin_spot(c: int, half_size: Vector2) -> Vector2:
+	var ext := pile_half(half_size)
+	var u := minf(0.12 + 0.07 * float(c), 0.6)
+	var a := float(c) * GOLDEN + 0.7 + _rand(c, 4) * 0.3
+	return PILE_CENTER + Vector2(cos(a) * ext.x, sin(a) * ext.y) * u
 
 ## Die ganze Lage: {pieces: key -> {kind, xf (Deck-lokal)}, top, shown, total, overfull, depth}.
-## Kristall j eines Haufens hängt nur an den Kristallen davor: Neues legt sich oben auf.
+## Reihum je Sorte Kristall j auf den nächsten Spiralplatz: die Sorten mischen sich lückenlos, und
+## Neues der größten Sorte legt sich auf. Die Münzen kommen zuletzt und liegen flach obenauf.
 static func layout(state: Dictionary, half_size: Vector2) -> Dictionary:
 	var cols := int(ceil(half_size.x * 2.0 / CELL))
 	var rows := int(ceil(half_size.y * 2.0 / CELL))
@@ -376,21 +412,19 @@ static func layout(state: Dictionary, half_size: Vector2) -> Dictionary:
 	var top := 0.0
 	var shown := 0
 	var total := 0
-	for rank in KINDS.size():
-		var kind := KINDS[rank]
+	var counts := {}
+	var most := 0
+	for kind in CRYSTAL_KINDS:
 		var count := int(state.get(kind, 0))
 		total += count
-		var center := heap_center(kind, half_size)
-		var radius := minf(HEAP_RADIUS, half_size.x - 0.6)
-		for j in shown_for(count):
-			@warning_ignore("integer_division")
-			var layer := j / LAYER
-			var k := j % LAYER
-			var g := rank * 997 + j
-			var spread := radius * maxf(0.25, 1.0 - 0.2 * float(layer))
-			var r := spread * sqrt((float(k) + 0.5) / float(LAYER)) * (1.0 + _rand(g, 8) * 0.15)
-			var a := float(k) * GOLDEN + float(layer) * 1.1 + _rand(g, 9) * 0.6
-			var at := center + Vector2(cos(a), sin(a)) * r
+		counts[kind] = shown_for(count)
+		most = maxi(most, int(counts[kind]))
+	for j in most:
+		for kind in CRYSTAL_KINDS:
+			if j >= int(counts[kind]):
+				continue
+			var g := shown
+			var at := pile_spot(g, half_size)
 			var yaw := _rand(g, 1) * TAU
 			var axis := Vector2(cos(yaw), -sin(yaw))
 			var base := 0.0
@@ -401,14 +435,25 @@ static func layout(state: Dictionary, half_size: Vector2) -> Dictionary:
 			var roll := _rand(g, 3) * PI
 			var basis := Basis(Vector3.UP, yaw) * Basis(Vector3.BACK, tilt) * Basis(Vector3.RIGHT, roll)
 			var lift := GEM_RADIUS * 0.85 + sin(tilt) * GEM_LENGTH * 0.25
-			var xf := Transform3D(basis, Vector3(at.x, base + lift, at.y))
 			for along: float in [-0.3, 0.0, 0.3]:
 				_stamp(heights, cols, rows, half_size, at + axis * along, GEM_RADIUS, base + lift * 1.4)
 			top = maxf(top, base + lift * 2.0)
-			pieces["%s:%d" % [kind, j]] = {"kind": kind, "xf": xf}
+			pieces["%s:%d" % [kind, j]] = {"kind": kind, "xf": Transform3D(basis, Vector3(at.x, base + lift, at.y))}
 			shown += 1
-	return {"pieces": pieces, "top": top, "shown": shown, "total": total, "overfull": shown >= OVERFULL,
-		"depth": maxf(MIN_DEPTH, top + GAP)}
+	var coin_n := mini(int(state.get(KIND_COIN, 0)), COIN_CAP)
+	var r := StationCoinBody.RADIUS * COIN_SCALE
+	for c in coin_n:
+		var at := coin_spot(c, half_size)
+		var base := _peak(heights, cols, rows, half_size, at, r * 0.7)
+		var tilt := 0.18 * (_rand(c, 5) + 0.5) if base > 0.05 else 0.0
+		var basis := (Basis(Vector3.UP, _rand(c, 6) * TAU) * Basis(Vector3.RIGHT, tilt)).scaled(Vector3.ONE * COIN_SCALE)
+		var y := base + StationCoinBody.THICK * COIN_SCALE * 0.5 + 0.02
+		_stamp(heights, cols, rows, half_size, at, r, y + StationCoinBody.THICK * COIN_SCALE * 0.5)
+		top = maxf(top, y + StationCoinBody.THICK * COIN_SCALE + sin(tilt) * r)
+		pieces["%s:%d" % [KIND_COIN, c]] = {"kind": KIND_COIN, "xf": Transform3D(basis, Vector3(at.x, y, at.y))}
+		shown += 1
+	return {"pieces": pieces, "top": top, "shown": shown, "total": total, "coins": int(state.get(KIND_COIN, 0)),
+		"overfull": shown >= OVERFULL, "depth": maxf(MIN_DEPTH, top + GAP)}
 
 static func _cell_range(c: float, r: float, size: float, count: int) -> Vector2i:
 	return Vector2i(clampi(int(floor((c - r + size) / CELL)), 0, count - 1),
@@ -438,12 +483,12 @@ static func _stamp(heights: PackedFloat32Array, cols: int, rows: int, half_size:
 static func _rand(a: int, b: int) -> float:
 	return fposmod(sin(float(a) * 12.9898 + float(b) * 78.233) * 43758.5453, 1.0) - 0.5
 
-## Ein Topf mit etwa n Kristallen über alle Sorten (Proben, Tests).
+## Ein Topf mit etwa n Kristallen über alle Sorten, gemischt wie die Einzahlung (Proben, Tests).
 static func sample_state(n: int) -> Dictionary:
 	if n <= 0:
 		return {}
-	return {"crystals": {KIND_MONEY: int(n * 0.45), KIND_ENERGY: int(n * 0.25), KIND_COIN: int(n * 0.18),
-		KIND_GOODS: int(n * 0.12)}}
+	return {"crystals": {KIND_MONEY: int(n * 0.5), KIND_ENERGY: int(n * 0.28), KIND_GOODS: int(n * 0.2)},
+		"coins": int(n * 0.02)}
 
 # --- Schreiber ---------------------------------------------------------------------------------
 
@@ -502,14 +547,14 @@ func settle_hard() -> void:
 	_write_all()
 	_write_glass()
 
-## EINZAHLEN je Beleg {ware, amount}: über dem Haufen öffnet ein Schlitz, die neuen Kristalle fallen.
-## Mehrere Rufe staffeln sich. Rückgabe = Dauer bis zum letzten Aufschlag.
+## EINZAHLEN je Beleg (GameRun: {added, coins}): über dem Haufen öffnet ein Schlitz, die wartenden
+## Kristalle und Münzen fallen. Mehrere Rufe staffeln sich. Rückgabe = Dauer bis zum letzten Aufschlag.
 func drop(receipt: Dictionary = {}) -> float:
 	var start := maxf(_clock, _last_drop + DROP_STAGGER)
 	_last_drop = start
 	var kind := kind_of(String(receipt.get("ware", ""))) if receipt.has("ware") else ""
-	var claimed := _claim(kind)
-	var slot := heap_center(kind, half) if kind != "" else PILE_CENTER
+	var claimed := _claim(kind) if not receipt.has("added") else _claim_counts(receipt)
+	var slot := PILE_CENTER
 	var end := start + PANE_OPEN
 	for i in claimed.size():
 		var v: Dictionary = _visuals[claimed[i]]
@@ -517,17 +562,34 @@ func drop(receipt: Dictionary = {}) -> float:
 		var to: Transform3D = v["to"]
 		var jitter := Vector3(_rand(seed, 3) * PANE_SIZE.x * 0.5, FALL_FROM, _rand(seed, 4) * PANE_SIZE.y * 0.5)
 		var spin := Basis(Vector3(_rand(seed, 5), 0.4, _rand(seed, 6)).normalized(), _rand(seed, 7) * 3.0)
-		var above := Vector2(to.origin.x, to.origin.z).lerp(slot, 0.6) if kind == "" else slot
+		var above := Vector2(to.origin.x, to.origin.z).lerp(slot, 0.6)
 		v["from"] = Transform3D(spin * to.basis, Vector3(above.x, 0.0, above.y) + jitter)
 		v["mode"] = "fall"
 		v["t0"] = start + PANE_OPEN * 0.6 + PIECE_STAGGER * float(i)
 		v["dur"] = FALL_TIME
 		end = maxf(end, float(v["t0"]) + FALL_TIME)
+	var added: Dictionary = receipt.get("added", {})
+	for key: Variant in added:
+		if int(added[key]) > 0:
+			_glints[kind_of(String(key))] = end - FALL_TIME * 0.3
 	if kind != "":
 		_glints[kind] = end - FALL_TIME * 0.3
 	_pane = {"from": start, "until": end - FALL_TIME * 0.5, "at": slot}
 	_busy = true
 	return end - _clock
+
+## Die wartenden Stücke eines gemischten Belegs: je Sorte so viele, wie er brachte (die ältesten zuerst).
+func _claim_counts(receipt: Dictionary) -> Array[String]:
+	var wanted := {}
+	var added: Dictionary = receipt.get("added", {})
+	for key: Variant in added:
+		wanted[kind_of(String(key))] = int(added[key])
+	wanted[KIND_COIN] = int(receipt.get("coins", 0))
+	var out: Array[String] = []
+	for kind: String in wanted:
+		var keys := _claim(kind)
+		out.append_array(keys.slice(0, maxi(int(wanted[kind]), 0)))
+	return out
 
 ## Welche wartenden Kristalle dieser Beleg bringt (ohne Sorte: alle).
 func _claim(kind: String) -> Array[String]:
@@ -641,7 +703,7 @@ func item_world(kind: String) -> Vector3:
 	var centers: Dictionary = _take.get("centers", {})
 	if centers.has(kind):
 		return to_global((centers[kind] as Vector3) + Vector3(0.0, _deck_y + 0.3, 0.0))
-	var c := heap_center(kind, half)
+	var c := PILE_CENTER
 	return to_global(Vector3(c.x, _deck_y + 0.4, c.y))
 
 # --- Abfragen (Tests) ---------------------------------------------------------------------------
@@ -689,7 +751,8 @@ func veil() -> float:
 	return _veil()
 
 func glow_of(kind: String) -> float:
-	return float((_gem_materials[kind_of(kind)] as ShaderMaterial).get_shader_parameter("glow"))
+	var material: ShaderMaterial = _gem_materials.get(kind_of(kind))
+	return float(material.get_shader_parameter("glow")) if material != null else 0.0
 
 func glass_gap() -> Rect2:
 	var r := _gap_rect()
@@ -889,7 +952,7 @@ func _write_glass() -> void:
 	var pulse_now := _pulse_amount()
 	_ring_material.albedo_color = (RING_COLOR * 0.75).lerp(PULSE_COLOR, pulse_now * 0.8).lerp(ALARM, alarm)
 	_seam_material.albedo_color = (SEAM_COLOR * SEAM_REST).lerp(PULSE_COLOR, pulse_now).lerp(ALARM, alarm)
-	for kind in KINDS:
+	for kind in CRYSTAL_KINDS:
 		var glint := 0.0
 		if _glints.has(kind):
 			var t := _clock - float(_glints[kind])
@@ -951,6 +1014,6 @@ func _write_take_pieces() -> void:
 			var off := (float(i) - float(n - 1) * 0.5) * 0.9
 			var basis := Basis(Vector3.UP, 0.3 + float(i) * 0.4).scaled(Vector3.ONE * maxf(grow, 0.001))
 			if kind == KIND_COIN:
-				basis = basis * Basis(Vector3.RIGHT, PI * 0.5)
+				basis = basis * Basis(Vector3.RIGHT, PI * 0.5).scaled(Vector3.ONE * COIN_SCALE * 1.3)
 			multi.set_instance_transform(i, Transform3D(basis, c + Vector3(0.0, float(i % 2) * 0.12, off)))
 		multi.visible_instance_count = n

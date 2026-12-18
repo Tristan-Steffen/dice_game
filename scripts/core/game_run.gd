@@ -199,7 +199,6 @@ static func new_run() -> GameRun:
 	for i in POOL_SIZE:
 		run.owned_pool.append(DieDefinition.standard())
 	run._roll_secret_stock()  # der Schwarzmarkt steht ab Runde 1 offen
-	run.pot.draw_next()
 	return run
 
 ## Wirkende Charm-ids für Wertungen: Totems (Papagei/Echo) liefern die id ihres
@@ -1494,7 +1493,6 @@ func apply_round_start_charms() -> void:
 	pot_decision_pending = false
 	_pot_decided = false
 	_begin_rig_round()
-	pot.draw_next()
 	pot_changed.emit()
 	if presses_this_round > 0:
 		presses_this_round = 0
@@ -2494,8 +2492,8 @@ func pot_take_refusal() -> String:
 		return "no_decision"
 	return rig.pot_locked(in_boss_round)
 
-## NEHMEN: je Sorte die ganzen Stücke (Snapshot obendrauf), der Rest bleibt, der Faktor fällt
-## auf ×1. Geld durch add_money, Energie über dem Deckel × POT_ENERGY_MONEY als Geld, Münzen,
+## NEHMEN: je Sorte die ganzen Stücke (Snapshot obendrauf), der Rest bleibt, alle Münzen gehen mit,
+## der Faktor fällt auf ×1. Geld durch add_money, Energie über dem Deckel × POT_ENERGY_MONEY als Geld,
 ## Stempel ins Lager (voll: store_waiting), Module nach pending_parts. {} = nichts gebucht.
 func take_pot(rng: RandomNumberGenerator = null) -> Dictionary:
 	if pot_take_refusal() != "":
@@ -2505,10 +2503,11 @@ func take_pot(rng: RandomNumberGenerator = null) -> Dictionary:
 	pot_decision_pending = false
 	_pot_decided = true
 	var got: Dictionary = result["pieces"]
+	var coins := int(result["coins"])
 	var overflow := add_energy(int(got[Pot.WARE_ENERGY]))
 	var energy_money := overflow * POT_ENERGY_MONEY
 	add_money(int(got[Pot.WARE_MONEY]) + energy_money)
-	station_coins += int(got[Pot.WARE_COIN])
+	station_coins += coins
 	var packs: Array[Pack] = []
 	var parts: Array[ComboPart] = []
 	var uids: Array[int] = []
@@ -2527,11 +2526,11 @@ func take_pot(rng: RandomNumberGenerator = null) -> Dictionary:
 		packs_changed.emit()
 	if not parts.is_empty():
 		pending_parts_changed.emit()
-	if int(got[Pot.WARE_COIN]) > 0:
+	if coins > 0:
 		station_changed.emit()
 	pot_changed.emit()
 	return {"money": int(got[Pot.WARE_MONEY]), "energy": int(got[Pot.WARE_ENERGY]),
-		"energy_money": energy_money, "coins": int(got[Pot.WARE_COIN]), "packs": packs, "parts": parts,
+		"energy_money": energy_money, "coins": coins, "packs": packs, "parts": parts,
 		"uids": uids, "pieces": got, "left": result["left"], "factor_before": factor_before}
 
 ## STEHEN LASSEN: Faktor +0,5 (bis ×3), Wartungsvertrag zahlt. {} = keine Entscheidung offen.
@@ -2551,7 +2550,7 @@ func _keep_pot() -> Dictionary:
 	pot_changed.emit()
 	return {"factor_before": factor_before, "factor": pot.factor(), "money": income}
 
-## Topf für Körper und Anzeigen: Kristalle, Stücke, Faktor, nächste Einzahlung, Entscheidung.
+## Topf für Körper und Anzeigen: Kristalle, Münzen, Stücke, Faktor, nächste Einzahlung, Entscheidung.
 func pot_state() -> Dictionary:
 	var next_number := 0
 	if is_boss_round():
@@ -2563,9 +2562,10 @@ func pot_state() -> Dictionary:
 	if next_number > 0 and not is_boss_round():
 		missing = maxi(0, cumulative_threshold(next_number) - round_points)
 	var refusal := pot_take_refusal()
-	return {"crystals": pot.crystals.duplicate(), "pieces": pot.pieces(rig.take_bonus()), "total": pot.total(),
+	return {"crystals": pot.crystals.duplicate(), "coins": pot.coins, "pieces": pot.pieces(rig.take_bonus()),
+		"left": pot.left_after(rig.take_bonus()), "total": pot.total(),
 		"factor": pot.factor(), "factor_next": Pot.factor_of(pot.keeps + 1), "keeps": pot.keeps,
-		"max_keeps": Pot.MAX_KEEPS, "next_ware": pot.next_ware, "next_number": next_number,
+		"max_keeps": Pot.MAX_KEEPS, "next_number": next_number,
 		"next_range": Pot.range_for(next_number, pot.factor(), bonus) if next_number > 0 else Vector2i.ZERO,
 		"prices": Pot.PRICE.duplicate(), "decision": pot_decision_pending,
 		"take_refusal": refusal,
@@ -3607,6 +3607,8 @@ var _rig_round_ended := false
 var _throw_snapshot: Dictionary = {}
 ## Beleg des Topfs, den das Live-System zur neuen Etappe geleert hat ({} = keiner).
 var last_leg_pot_cleared: Dictionary = {}
+## Münzen, die das Live-System beim Leeren ausgab.
+var last_leg_pot_coins := 0
 ## Letzter Wraparound {from, to} ({} = keiner seit Rundenbeginn).
 var last_wraparound: Dictionary = {}
 
@@ -3787,12 +3789,19 @@ func round_end_rig_income(blocks_left: int) -> Array[Dictionary]:
 	expansions_changed.emit()
 	return out
 
-## Neue Etappe nach dem Boss: das Live-System beginnt mit leerem Topf und Faktor ×1.
+## Neue Etappe nach dem Boss: das Live-System beginnt mit leerem Topf und Faktor ×1; seine Münzen
+## gehen an den Spieler, denn genommen wird dort nie.
 func _begin_rig_leg() -> void:
 	last_leg_pot_cleared = {}
+	last_leg_pot_coins = 0
 	if rig.pot_clears_on_leg() and (not pot.is_empty() or pot.keeps > 0):
 		last_leg_pot_cleared = pot.clear()
+		last_leg_pot_coins = pot.coins
+		station_coins += pot.coins
+		pot.coins = 0
 		pot.keeps = 0
+		if last_leg_pot_coins > 0:
+			station_changed.emit()
 		pot_changed.emit()
 
 ## Vor dem ersten Wurf jedes Blocks.

@@ -37,7 +37,7 @@ func _page_view() -> PackChoiceView:
 
 # --- Die BUCHTEN ------------------------------------------------------------------
 
-## Drei Buchten (Druck 4 × 4 in voller Würfelkante, Bett darunter) passen auf die Seite, in EINER Reihe.
+## Drei Buchten (Druck 4 × 4 in mindestens voller Würfelkante, Bett darunter) passen auf die Seite, in EINER Reihe.
 func test_three_full_trays_fit_the_page() -> void:
 	var view := _page_view()
 	view.open(_card_choice_of(3), CELL, 1, 5)
@@ -45,8 +45,8 @@ func test_three_full_trays_fit_the_page() -> void:
 	var area := view.lineup_area()
 	for i in 3:
 		var grid := view.grid_rect(i)
-		assert_almost_eq(grid.size.x, CELL.x * PackChoiceView.GRID, 0.01, "nie kleiner")
-		assert_almost_eq(grid.size.y, CELL.x * PackChoiceView.GRID, 0.01)
+		assert_gte(grid.size.x, CELL.x * PackChoiceView.GRID - 0.01, "nie kleiner")
+		assert_almost_eq(grid.size.y, grid.size.x, 0.01)
 		assert_true(area.grow(0.01).encloses(view.bay_rect(i)), "Bucht %d in der Fläche" % i)
 		assert_true(view.bay_rect(i).encloses(grid), "Raster in seiner Bucht")
 		var bed := view.bed_rect(i)
@@ -83,16 +83,28 @@ func test_every_shape_sits_centered_in_the_grid() -> void:
 		var span := high - low + Vector2i.ONE
 		assert_eq(low, Vector2i((PackChoiceView.GRID - span.x) / 2, (PackChoiceView.GRID - span.y) / 2), shape)
 
-## Das Schild unter der Bucht nennt Form, Rahmen, Zellen und Ladungen.
-func test_the_label_names_shape_and_charges() -> void:
+## Zahlen-Stempel tragen kein Schild: Druck und Riegel sagen alles, der Druck wächst in die freie Höhe.
+func test_stamp_options_show_print_and_bar_without_label() -> void:
 	var view := _page_view()
-	var choice := _card_choice_of(3)
+	view.open(_card_choice_of(3), CELL, 1, 5)
+	assert_false(view.labeled())
+	for i in 3:
+		assert_eq(view.bay_label(i), "", "kein Schild unter Bucht %d" % i)
+		assert_null(view.get_node_or_null("Schild%d" % i))
+		assert_gt(view.grid_rect(i).size.x, CELL.x * PackChoiceView.GRID, "der Druck wächst")
+		assert_almost_eq(view.bed_rect(i).size, PackChoiceView.bed_px(CELL.x), Vector2.ONE * 0.01, "der Riegel behält sein Maß")
+		assert_false(view.bed_rect(i).intersects(view.grid_rect(i)))
+
+## Seelen-Stempel behalten ihr Schild mit Seele und Ladungen.
+func test_soul_options_keep_their_label() -> void:
+	var view := _page_view()
+	var choice := _card_choice(CardPack.SORT_SOUL)
 	view.open(choice, CELL, 1, 5)
+	assert_true(view.labeled())
 	var pack := choice.options[0] as Pack
-	var text := view.bay_label(0)
-	assert_string_contains(text, String(BossStamp.SHAPE_NAMES.get(pack.stamp.shape_id, "")))
-	assert_string_contains(text, "%d × %d" % [pack.stamp.bounds().x, pack.stamp.bounds().y])
-	assert_string_contains(text, Pack.charge_text(pack))
+	assert_string_contains(view.bay_label(0), Pack.charge_text(pack))
+	assert_not_null(view.get_node_or_null("Schild0"))
+	assert_almost_eq(view.grid_rect(0).size.x, CELL.x * PackChoiceView.GRID, 0.01)
 
 ## Die Teile in Display-Pixeln: je Bucht Rahmen, Raster, Bett, Schild.
 func test_parts_report_display_pixels() -> void:
@@ -110,7 +122,7 @@ func test_the_cell_under_the_pointer_is_found_in_the_grid() -> void:
 	view.open(_card_choice_of(3), CELL, 1, 5)
 	var cells := view.option_cells(0)
 	var grid := view.grid_rect(0)
-	var at := grid.position + (Vector2(cells[0]) + Vector2(0.5, 0.5)) * CELL.x
+	var at := grid.position + (Vector2(cells[0]) + Vector2(0.5, 0.5)) * grid.size.x / float(PackChoiceView.GRID)
 	assert_eq(view.net_face_at(0, at), PackChoiceView.NO_FACE, "vor der Landung schweigt sie")
 	view.options_landed()
 	assert_eq(view.net_face_at(0, at), 0)

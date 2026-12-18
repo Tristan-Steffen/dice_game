@@ -68,8 +68,6 @@ var _tier_shown := 0  # 0 = noch nie angewandt
 ## Etappe und rechts die Boss-Leiste des Laufs, am Fuß die Laufwerte.
 var roadmap_stage: Control
 var round_hero: RoundHeroView
-## Links im Band der Topf; liegt ein Wurf, weicht er der Neuwurf-Auskunft.
-var pot_panel: PotPanelView
 var hand_band: Control
 var header: HBoxContainer
 var reroll_panel: RerollPanelView
@@ -738,11 +736,6 @@ func set_round_progress(points: int) -> void:
 	if _built and leg_strip != null:
 		leg_strip.set_progress(points)
 
-## Der Topf (PotPanelView.show_state).
-func set_pot_state(state: Dictionary) -> void:
-	if _built and pot_panel != null:
-		pot_panel.show_state(state)
-
 ## Das Rad über den Laufwerten rollt sie (true = verbraucht).
 func wheel_at(pixel: Vector2, up: bool) -> bool:
 	if not _built or content_root == null or not content_root.visible:
@@ -765,10 +758,6 @@ func _build_rim_stage(u: float) -> void:
 	round_hero.clause_hovered.connect(_show_hint)
 	round_hero.clause_left.connect(_hide_marker_hint)
 	hand_band.add_child(round_hero)
-	pot_panel = PotPanelView.new()
-	pot_panel.name = "PotPanel"
-	pot_panel.unit_px = u
-	hand_band.add_child(pot_panel)
 	reroll_panel = RerollPanelView.new()
 	reroll_panel.name = "RerollPanel"
 	reroll_panel.unit_px = u
@@ -835,19 +824,19 @@ func set_reroll(state: Dictionary) -> void:
 	if reroll_panel.visible != live:
 		reroll_panel.visible = live
 		reroll_risk.visible = live
-		pot_panel.visible = not live
 		_layout_band()
 
 func _layout_band() -> void:
 	if hand_band == null or round_hero == null:
 		return
+	# Ohne Wurf trägt die Karte der Runde das ganze Band, sonst steht links die Neuwurf-Auskunft.
 	_place(round_hero, Rect2(Vector2.ZERO, hand_band.size))
+	round_hero.set_left_share(RoundHeroView.LEFT_SHARE if reroll_panel.visible else 0.0)
 	var left := Rect2(0.0, 0.0, hand_band.size.x * RoundHeroView.LEFT_SHARE
 		- round_hero.unit_px * RoundHeroView.PAD_UNITS * 0.25, hand_band.size.y)
-	_place(pot_panel, left)
 	_place(reroll_panel, left)
 	var pad := round_hero.unit_px * RoundHeroView.PAD_UNITS
-	var x := hand_band.size.x * RoundHeroView.LEFT_SHARE + pad * 0.5
+	var x := round_hero.card_left() + pad * 0.5
 	var head := round_hero.unit_px * HEADER_UNITS
 	_place(header, Rect2(x, pad * 0.6, hand_band.size.x - x - pad, head))
 	_place_credit.call_deferred()

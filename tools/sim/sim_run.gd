@@ -181,7 +181,7 @@ static func _negative_crystals(pot: Pot) -> bool:
 	for ware in Pot.WARES:
 		if int(pot.crystals.get(ware, -1)) < 0:
 			return true
-	return pot.crystals.size() != Pot.WARES.size()
+	return pot.coins < 0 or pot.crystals.size() != Pot.WARES.size()
 
 func _offer(kind: String, id: String) -> void:
 	_note_leak(kind, id)
@@ -263,9 +263,11 @@ func _book_delta(mark: Vector2i, source: String) -> void:
 func _log_deposit(receipt: Dictionary) -> void:
 	if receipt.is_empty():
 		return
-	var ware := String(receipt.get("ware", ""))
-	_bump(ware, 1, "dep_n")
-	_bump(ware, int(receipt["amount"]), "dep")
+	_bump("all", 1, "dep_n")
+	var added: Dictionary = receipt.get("added", {})
+	for ware in added:
+		_bump(String(ware), int(added[ware]), "dep")
+	_bump(Pot.COIN, int(receipt.get("coins", 0)), "dep")
 
 # --- Boss, Ansage, Expansions ---------------------------------------------------------
 
@@ -454,7 +456,7 @@ func _decide_pot(result: Dictionary) -> bool:
 	_book_delta(mark, "pot")
 	cur["coins_in"] += run.station_coins - coins
 	cur["pot"] = {"take": true, "factor_before": factor_before, "crystals": crystals,
-		"pieces": receipt["pieces"], "energy_money": int(receipt["energy_money"])}
+		"pieces": receipt["pieces"], "coins": int(receipt["coins"]), "energy_money": int(receipt["energy_money"])}
 	for pack: Pack in receipt["packs"]:
 		_take("pot_card", _card_id(pack))
 	return _install_modules()

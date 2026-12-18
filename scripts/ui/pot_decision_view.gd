@@ -36,7 +36,7 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	clip_contents = true
 
-## Baut die Karte aus GameRun.pot_state() (dazu keep_range, left_total) neu und zeigt sie.
+## Baut die Karte aus GameRun.pot_state() (dazu keep_range) neu und zeigt sie.
 func open(pot: Dictionary) -> void:
 	state = pot.duplicate(true)
 	_build()
@@ -45,34 +45,37 @@ func open(pot: Dictionary) -> void:
 func close() -> void:
 	visible = false
 
-## Was NEHMEN bringt: [{kind, text}] je Sorte mit ganzen Stücken.
+## Was NEHMEN bringt: [{kind, text}] je Sorte mit ganzen Stücken, dazu die Münzen.
 static func take_entries(pot: Dictionary) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	for kind: String in PotPanelView.KINDS:
-		var n := PotPanelView._by_kind(pot.get("pieces", {}), kind)
+	for kind: String in PotReadoutView.KINDS:
+		var n := PotReadoutView._by_kind(pot.get("pieces", {}), kind)
 		if n > 0:
 			out.append({"kind": kind, "text": piece_phrase(kind, n)})
+	var coins := int(pot.get("coins", 0))
+	if coins > 0:
+		out.append({"kind": PotReadoutView.KIND_COIN, "text": piece_phrase(PotReadoutView.KIND_COIN, coins)})
 	return out
 
 static func piece_phrase(kind: String, n: int) -> String:
 	match kind:
-		PotPanelView.KIND_MONEY:
-			return "$" + PotPanelView.group_digits(n)
-		PotPanelView.KIND_ENERGY:
-			return "%s Energie" % PotPanelView.group_digits(n)
-		PotPanelView.KIND_COIN:
-			return "%s %s" % [PotPanelView.group_digits(n), "Münze" if n == 1 else "Münzen"]
-	return "%s Ware" % PotPanelView.group_digits(n)
+		PotReadoutView.KIND_MONEY:
+			return "$" + PotReadoutView.group_digits(n)
+		PotReadoutView.KIND_ENERGY:
+			return "%s Energie" % PotReadoutView.group_digits(n)
+		PotReadoutView.KIND_COIN:
+			return "%s %s" % [PotReadoutView.group_digits(n), "Münze" if n == 1 else "Münzen"]
+	return "%s Ware" % PotReadoutView.group_digits(n)
 
-## Kristalle, die nach dem Nehmen liegen bleiben.
+## Kristalle, die nach dem Nehmen liegen bleiben (GameRun.pot_state()["left"]).
 static func left_total(pot: Dictionary) -> int:
-	if pot.has("left_total"):
-		return int(pot["left_total"])
+	if pot.has("left"):
+		return int(pot["left"])
 	var rest := 0
-	for kind: String in PotPanelView.KINDS:
-		var have := PotPanelView._by_kind(pot.get("crystals", {}), kind)
-		var price := PotPanelView._by_kind(pot.get("prices", {}), kind)
-		rest += have - PotPanelView._by_kind(pot.get("pieces", {}), kind) * price if price > 0 else have
+	for kind: String in PotReadoutView.KINDS:
+		var have := PotReadoutView._by_kind(pot.get("crystals", {}), kind)
+		var price := PotReadoutView._by_kind(pot.get("prices", {}), kind)
+		rest += have - PotReadoutView._by_kind(pot.get("pieces", {}), kind) * price if price > 0 else have
 	return maxi(rest, 0)
 
 static func take_lines(pot: Dictionary) -> Array[String]:
@@ -83,7 +86,7 @@ static func take_lines(pot: Dictionary) -> Array[String]:
 		out.append(NOTHING)
 	var rest := left_total(pot)
 	if rest > 0:
-		out.append(REST % PotPanelView.group_digits(rest))
+		out.append(REST % PotReadoutView.group_digits(rest))
 	out.append(TAKE_FACTOR)
 	return out
 
@@ -92,10 +95,10 @@ static func keep_lines(pot: Dictionary) -> Array[String]:
 	var next := float(pot.get("factor_next", now))
 	var out: Array[String] = []
 	if int(pot.get("keeps", 0)) >= int(pot.get("max_keeps", 4)) or is_equal_approx(now, next):
-		out.append(KEEP_MAX % PotPanelView.factor_text(now))
+		out.append(KEEP_MAX % PotReadoutView.factor_text(now))
 	else:
-		out.append(KEEP_FACTOR % [PotPanelView.factor_text(now), PotPanelView.factor_text(next)])
-	var span := PotPanelView.range_text(PotPanelView.range_of({"next_range": pot.get("keep_range", Vector2i.ZERO)}))
+		out.append(KEEP_FACTOR % [PotReadoutView.factor_text(now), PotReadoutView.factor_text(next)])
+	var span := PotReadoutView.range_text(PotReadoutView.range_of({"next_range": pot.get("keep_range", Vector2i.ZERO)}))
 	if span != "":
 		out.append(KEEP_RANGE % span)
 	out.append(KEEP_RISK)
@@ -173,12 +176,12 @@ func _take_body(words: VBoxContainer, u: float) -> void:
 		line.alignment = BoxContainer.ALIGNMENT_CENTER
 		line.add_theme_constant_override("separation", int(u * 0.8))
 		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var icon := PotPanelView._PotIcon.new()
+		var icon := PotReadoutView.PotIcon.new()
 		icon.kind = String(entry["kind"])
 		icon.custom_minimum_size = Vector2.ONE * u * LINE_UNITS * 0.9
 		icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		line.add_child(icon)
-		var piece := _label("Piece", String(entry["text"]), u * LINE_UNITS, PotPanelView.tint(String(entry["kind"])))
+		var piece := _label("Piece", String(entry["text"]), u * LINE_UNITS, PotReadoutView.tint(String(entry["kind"])))
 		piece.autowrap_mode = TextServer.AUTOWRAP_OFF
 		piece.custom_minimum_size.x = 0.0
 		line.add_child(piece)
@@ -187,7 +190,7 @@ func _take_body(words: VBoxContainer, u: float) -> void:
 		words.add_child(_label("Line", NOTHING, u * LINE_UNITS, CasinoStyle.CARD_MUTED, HORIZONTAL_ALIGNMENT_CENTER))
 	var rest := left_total(state)
 	if rest > 0:
-		words.add_child(_label("Rest", REST % PotPanelView.group_digits(rest), u * NOTE_UNITS,
+		words.add_child(_label("Rest", REST % PotReadoutView.group_digits(rest), u * NOTE_UNITS,
 			CasinoStyle.CARD_MUTED, HORIZONTAL_ALIGNMENT_CENTER))
 	words.add_child(_label("Factor", TAKE_FACTOR, u * NOTE_UNITS, CasinoStyle.CARD_MUTED, HORIZONTAL_ALIGNMENT_CENTER))
 

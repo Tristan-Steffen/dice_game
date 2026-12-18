@@ -44,22 +44,24 @@ func test_fuenf_stufen_fuenf_farben() -> void:
 		for j in range(i + 1, 5):
 			assert_ne(RerollPanelView.STEP_COLORS[i], RerollPanelView.STEP_COLORS[j])
 
-func test_der_hub_tauscht_stand_gegen_auskunft() -> void:
+func test_die_runde_traegt_das_band_bis_ein_wurf_liegt() -> void:
 	var hub := HubView.new()
 	hub.size = Vector2(1068, 1200)
 	add_child_autofree(hub)
 	hub.layout()
 	await wait_frames(2)
 	assert_false(hub.reroll_panel.visible)
-	assert_true(hub.pot_panel.visible)
+	assert_false("pot_panel" in hub, "der Topf steht nicht mehr im Hub")
+	var band := hub.hand_band.get_global_rect()
+	assert_lt(hub.round_hero.tier_label.get_global_rect().position.x - band.position.x, band.size.x * 0.1,
+		"ohne Wurf beginnt die Runde links im Band")
 	hub.set_reroll({"dice": [{"label": "W1", "digits": [0, 1, 1, 1, 1, 1, 1, 0, 0, 0]}], "risk": 0.3})
 	assert_true(hub.reroll_panel.visible)
-	assert_false(hub.pot_panel.visible, "der Topf weicht")
 	assert_lt(hub.reroll_panel.get_global_rect().end.x, hub.round_hero.tier_label.get_global_rect().position.x + 1.0,
 		"der Vertrag bleibt frei")
 	hub.set_reroll({})
 	assert_false(hub.reroll_panel.visible)
-	assert_true(hub.pot_panel.visible)
+	assert_lt(hub.round_hero.tier_label.get_global_rect().position.x - band.position.x, band.size.x * 0.1)
 
 func test_das_risiko_steht_unter_geld_und_energie() -> void:
 	var hub := HubView.new()

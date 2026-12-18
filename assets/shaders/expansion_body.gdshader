@@ -14,15 +14,19 @@ uniform float open = 0.0;
 // Splitter lösen sich gerastert auf, ohne Sortier-Ärger durchsichtiger Flächen.
 uniform float fade = 1.0;
 uniform float dim = 1.0;
+// Nur der Sockel samt Anschluß: die fünf flachen Betten (Modell-Maß, Sockel-Inkreis 1) fallen weg.
+uniform bool core_only = false;
 
 varying vec3 world_pos;
 varying vec3 world_normal;
+varying vec3 local_pos;
 
 void vertex() {
 	if (open > 0.0) {
 		VERTEX.xz += UV2 * open;
 		VERTEX.y -= smoothstep(0.55, 1.0, open) * 0.4;
 	}
+	local_pos = VERTEX;
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	world_normal = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
 }
@@ -31,7 +35,28 @@ float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
 }
 
+bool in_bed(vec3 p) {
+	if (p.y > 0.06) {
+		return false;
+	}
+	float best = -1.0;
+	int face = 0;
+	for (int k = 0; k < 6; k++) {
+		float a = radians(30.0 + 60.0 * float(k));
+		float d = p.x * sin(a) + p.z * cos(a);
+		if (d > best) {
+			best = d;
+			face = k;
+		}
+	}
+	// Seite 1 (Bild-oben) trägt den Anschluß.
+	return best > 1.02 && face != 1;
+}
+
 void fragment() {
+	if (core_only && in_bed(local_pos)) {
+		discard;
+	}
 	if (fade < 0.999 && hash(floor(FRAGCOORD.xy)) > fade) {
 		discard;
 	}

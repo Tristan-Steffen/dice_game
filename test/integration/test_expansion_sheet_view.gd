@@ -83,6 +83,35 @@ func test_slot_pick_puts_question_and_hint_on_top() -> void:
 	assert_string_contains(head.text, "Klick auf eine Kachel")
 	assert_lt(head.position.y + head.size.y, view.rule_label().position.y, "die Frage steht über dem Blatt")
 
+## Gemessen 1280 × 720 an der Grubenkamera (tools/godot_grube_wahl_probe.gd): das Blatt unter der Reihe am oberen
+## Rand und Bildschirm-px je Display-px auf dem Grubenboden.
+const PIT_SHEET := Vector2(985.3, 422.4)
+const SCREEN_PER_DISPLAY := 0.622
+
+## Die längste Regel (Rollback) mit fünf belegten Plätzen bleibt lesbar, auch mit der Frage der Platzwahl als Kopf.
+func test_rollback_with_five_slots_reads_at_the_pit_camera() -> void:
+	var r := GameRun.new_run()
+	r.rig.add(Expansion.ROLLBACK)
+	for spec: Array in [[Patch.VERSIONING, 2], [Patch.UNDO, 0], [Patch.CRASHDUMP, 3], [Patch.DIFF, 2], [Patch.VERSIONING, 4]]:
+		r.rig.install(Patch.make(String(spec[0]), int(spec[1])))
+	for headline in [false, true]:
+		var data := RigTable.sheet(r, 0, -1, "WELCHER PATCH WEICHT?" if headline else "")
+		if headline:
+			data["hint"] = "Klick auf eine Kachel · Rechtsklick bricht ab"
+		var view := ExpansionSheetView.new()
+		add_child_autofree(view)
+		view.size = PIT_SHEET
+		view.show_sheet(data)
+		var rule := view.rule_label()
+		var rule_px := rule.get_theme_font_size("font_size")
+		assert_gte(rule_px * SCREEN_PER_DISPLAY, 12.0, "Regel lesbar (Kopf %s)" % headline)
+		var h := ShopController.wrapped_height(rule.get_theme_font("font"), rule.text, rule.size.x, rule_px, 0)
+		assert_lte(h * ExpansionSheetView.WRAP_SAFETY, rule.size.y + 1.0, "die Regel steht ganz (Kopf %s)" % headline)
+		for i in Expansion.SLOTS:
+			var row := view.row_label(i)
+			assert_ne(row.text, "", "Platz %d belegt" % i)
+			assert_gte(row.get_theme_font_size("font_size") * SCREEN_PER_DISPLAY, 11.0, "Zeile %d lesbar (Kopf %s)" % [i, headline])
+
 func test_every_patch_text_fits_its_row() -> void:
 	for id: String in Patch.CATALOG:
 		var r := GameRun.new_run()

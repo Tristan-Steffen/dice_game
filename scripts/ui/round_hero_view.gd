@@ -1,6 +1,6 @@
 class_name RoundHeroView
 extends Control
-## Die LAUFENDE RUNDE der Hub-Startseite, rechts im Hand-Band (links steht der Topf bzw. der Wurf):
+## Die LAUFENDE RUNDE der Hub-Startseite: das ganze Hand-Band, liegt ein Wurf, rechts neben ihm:
 ## das Wachstum der nächsten Runde bzw. je wirkende Boss-Kondition eine lesbare Zeile. Den Stand nennt
 ## der Zielbalken. Reine Anzeige aus GameRun.leg_state() und active_clause_sides(); den Hinweis einer
 ## Zeile meldet sie nur.
@@ -15,7 +15,10 @@ const WAIT_HINT := "Annehmen oder aufschieben."
 const OFFER_SOON := "Boss nach dieser Runde"
 const OFFER_ONE := "Boss in 1 Runde"
 const OFFER_IN := "Boss in %d Runden"
+## Anteil links, den die Neuwurf-Auskunft braucht, solange ein Wurf liegt.
 const LEFT_SHARE := 0.46
+## Gesetzt vom Hub: 0 (volle Breite) oder LEFT_SHARE.
+var left_share := 0.0
 ## Platz über den Zeilen für die Kopfzeile des Hubs (px, gesetzt vom Hub).
 var head_room := 0.0
 const PAD_UNITS := 1.8
@@ -155,14 +158,21 @@ func _write() -> void:
 	_lay_out()
 	queue_redraw()
 
-## Wo die Karte beginnt: links davon steht der Topf (lokal).
+## Wo die Karte beginnt: links davon steht der Wurf (lokal).
 func card_left() -> float:
-	return size.x * LEFT_SHARE + unit_px * PAD_UNITS * 0.25
+	return size.x * left_share + (unit_px * PAD_UNITS * 0.25 if left_share > 0.0 else 0.0)
+
+func set_left_share(share: float) -> void:
+	if is_equal_approx(share, left_share):
+		return
+	left_share = share
+	_lay_out()
+	queue_redraw()
 
 func _lay_out() -> void:
 	var u := unit_px
 	var pad := u * PAD_UNITS
-	var x := size.x * LEFT_SHARE + pad * 0.5
+	var x := card_left() + pad * 0.5
 	var w := maxf(size.x - x - pad, 1.0)
 	var tier_h := u * TIER_UNITS * 1.5
 	_put(tier_label, Rect2(x, pad + head_room, w, tier_h), TIER_UNITS)

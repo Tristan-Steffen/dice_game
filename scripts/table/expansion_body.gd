@@ -75,6 +75,11 @@ var _leaving: Array[Node3D] = []
 var _tweens: Array[Tween] = []
 var _flash := 0.0
 var _blink := -1.0
+## Nur Sockel und Maschine, ohne die fünf leeren Betten (die Wahl nach dem Boss).
+var core_only := false:
+	set(value):
+		core_only = value
+		_korpus.set_shader_parameter("core_only", value)
 
 static var _scenes := {}
 
@@ -104,6 +109,14 @@ static func side_dir(slot: int) -> Vector3:
 ## Mitte der Kachel eines Platzes, auf dem Tisch.
 static func slot_center(slot: int) -> Vector3:
 	return side_dir(slot) * (CORE + GAP + PatchTileBody.INRADIUS)
+
+## Grundriß von Sockel und Anschluß (x = Welt-X, y = Welt-Z), ohne die Betten.
+static func core_bounds() -> Rect2:
+	var r := Rect2()
+	for k in 6:
+		var c := PatchTileBody.Build.hex_corner(CORE, k)
+		r = Rect2(Vector2(c.x, c.z), Vector2.ZERO) if k == 0 else r.expand(Vector2(c.x, c.z))
+	return r
 
 ## So weit reicht die volle Wabe von der Sockelmitte (Ecke der äußeren Kacheln).
 static func footprint_radius() -> float:

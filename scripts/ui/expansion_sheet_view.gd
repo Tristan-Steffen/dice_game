@@ -14,9 +14,9 @@ const SUB := Color(0.66, 0.7, 0.8)
 const MUTED := Color(0.42, 0.45, 0.52)
 const LIVE_BG := Color(0.08, 0.09, 0.15, 0.95)
 const FOCUS := CasinoStyle.GOLD
-## Anteile der Blatthöhe; aus der Grubenkamera ist das Blatt etwa 130 px hoch.
+## Anteile der Blatthöhe; aus der Grubenkamera ist das Blatt etwa 260 px hoch (die Würfel liegen oben).
 const PAD_SHARE := 0.035
-const HEAD_SHARE := 0.11
+const HEAD_SHARE := 0.08
 const TITLE_SHARE := 0.15
 const SUB_SHARE := 0.078
 const RULE_SHARE := 0.096

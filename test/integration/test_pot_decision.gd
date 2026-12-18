@@ -16,27 +16,24 @@ func _card(state: Dictionary) -> PotDecisionView:
 	view.open(state)
 	return view
 
-func _fill(money: int, energy: int, coin: int, goods: int) -> void:
-	run.pot.crystals = {Pot.WARE_MONEY: money, Pot.WARE_ENERGY: energy, Pot.WARE_COIN: coin, Pot.WARE_GOODS: goods}
+func _fill(money: int, energy: int, coins: int, goods: int) -> void:
+	run.pot.crystals = {Pot.WARE_MONEY: money, Pot.WARE_ENERGY: energy, Pot.WARE_GOODS: goods}
+	run.pot.coins = coins
 
-## Wie scene_root._pot_decision_state: pot_state samt Rest und Spanne nach dem Stehenlassen.
+## Wie scene_root._pot_decision_state: pot_state samt Spanne nach dem Stehenlassen.
 func _decision_state() -> Dictionary:
 	var state := run.pot_state()
-	var left := 0
-	for ware: String in Pot.WARES:
-		left += int(state["crystals"][ware]) - int(state["pieces"][ware]) * int(Pot.PRICE[ware])
-	state["left_total"] = left
 	state["keep_range"] = Pot.range_for(1, float(state["factor_next"]), run.pot_deposit_bonus())
 	return state
 
 func test_take_side_names_pieces_and_rest() -> void:
-	_fill(38, 9, 21, 5)
+	_fill(38, 9, 1, 5)
 	var lines := PotDecisionView.take_lines(_decision_state())
 	assert_has(lines, "$19")
 	assert_has(lines, "2 Energie")
-	assert_has(lines, "1 Münze")
+	assert_has(lines, "1 Münze", "die ganze Münze geht mit")
 	assert_false(lines.has("0 Ware"), "nur Sorten mit ganzen Stücken")
-	assert_has(lines, PotDecisionView.REST % "11")
+	assert_has(lines, PotDecisionView.REST % "6")
 	assert_has(lines, PotDecisionView.TAKE_FACTOR)
 
 func test_keep_side_names_new_factor_and_next_range() -> void:
@@ -127,7 +124,6 @@ func test_boss_win_deposits_then_decides() -> void:
 	assert_true(run.pot_decision_pending, "danach dieselbe Entscheidung")
 	var state := run.pot_state()
 	assert_true(bool(state["decision"]))
-	assert_eq(PotPanelView.note_text(state), PotPanelView.NOTE_DECIDE)
 
 func test_fumble_receipt_shatters_on_the_floor() -> void:
 	_fill(20, 10, 0, 0)

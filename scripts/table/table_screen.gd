@@ -788,11 +788,12 @@ func _build_pit_beckon() -> void:
 
 func _fit_pit_beckon() -> void:
 	var h := pit_window.size.y
-	pit_beckon.position = Vector2.ZERO
-	pit_beckon.size = pit_window.size
-	# Über dem Netz-Feld, nicht darauf.
+	# Unter der Kopfzeile (Hand-Zähler, Auskunft des Topfs) und über dem Netz-Feld.
+	var head := PIT_WALL_MARGIN * 2.0 + PIT_HAND_FONT * 1.4
+	pit_beckon.position = Vector2(0.0, head)
+	pit_beckon.size = pit_window.size - Vector2(0.0, head)
 	if pit_info_bar != null and pit_info_bar.size.y > 0.0:
-		pit_beckon.size.y = clampf(pit_info_bar.position.y - pit_window.position.y, h * 0.3, h)
+		pit_beckon.size.y = clampf(pit_info_bar.position.y - pit_window.position.y - head, h * 0.3, h - head)
 	var title: Label = pit_beckon.get_child(0)
 	title.add_theme_font_size_override("font_size", int(h * PIT_BECKON_TITLE_SHARE))
 	title.add_theme_constant_override("outline_size", int(h * 0.02))
@@ -3475,6 +3476,21 @@ func set_memory_veil(active: bool) -> void:
 	memory_veil.visible = active
 	if active:
 		move_child(memory_veil, get_child_count() - 1)
+
+## Das Netz-Feld der Grube ist kleiner als der Rahmen, an dem die Knöpfe stehen.
+const PIT_NET_SCALE := 0.82
+
+## Rein: das Netz-Feld im Rahmen frame (bündig unten, mittig) in der Zelle cell × PIT_NET_SCALE;
+## reicht es über row_low (Unterkante der Würfelreihe), schrumpft es weiter. {field, cell}.
+static func pit_net_fit(frame: Rect2, cell: float, row_low: float, pad_cells: float) -> Dictionary:
+	var fit := cell * PIT_NET_SCALE
+	var room := frame.end.y - maxf(row_low, frame.position.y)
+	var need := DieNetView.net_size(fit).y + fit * pad_cells * 2.0
+	if need > room and need > 0.0:
+		fit *= maxf(room, 0.0) / need
+	var size := DieNetView.net_size(fit) + Vector2.ONE * fit * pad_cells * 2.0
+	var field := Rect2(Vector2(frame.get_center().x - size.x * 0.5, frame.end.y - size.y), size)
+	return {"field": field, "cell": fit}
 
 ## Spannt das kompakte Würfelnetz-Feld über rect auf: das Netz sitzt mittig, in
 ## der Zelle cell (sonst füllt es das Feld).

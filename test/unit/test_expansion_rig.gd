@@ -101,7 +101,7 @@ func test_offers_respect_conditions() -> void:
 	for i in 100:
 		var rig := ExpansionRig.new()
 		var offered := rig.offers({"materials": 0, "runes": 0, "retriggers": 0}, rng)
-		assert_eq(offered.size(), 3)
+		assert_eq(offered.size(), ExpansionRig.OFFER_COUNT)
 		for key in offered:
 			assert_false([Expansion.SHADER, Expansion.RUNTIME, Expansion.RECURSION].has(key), key)
 			assert_eq(offered.count(key), 1)
