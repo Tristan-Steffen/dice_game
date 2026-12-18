@@ -6,8 +6,6 @@ var engine: RoundEngine
 
 func before_each() -> void:
 	run = GameRun.new_run()
-	run.route_offers.clear()  # ohne Auslage und Leiterbahn greifen die Rundenbeginn-Wirkungen sofort
-	run.path_enabled = false
 	run.money = 0
 	engine = RoundEngine.new(run)
 
@@ -152,7 +150,7 @@ func test_finish_with_no_stage_loses() -> void:
 	assert_eq(result["stages"], 0)
 	assert_eq(run.money, money, "ein verlorener Lauf bucht nichts")
 
-func test_finish_with_a_stage_pays_blind_dice_and_energy() -> void:
+func test_finish_with_a_stage_pays_blind_and_dice_but_no_energy() -> void:
 	engine.begin_round()
 	engine.hand_total = run.cumulative_threshold(1)
 	var unused := engine.unused_dice().size()
@@ -160,20 +158,87 @@ func test_finish_with_a_stage_pays_blind_dice_and_energy() -> void:
 	assert_true(result["won"])
 	assert_eq(result["stages"], 1)
 	assert_eq(result["money"], RoundEngine.MONEY_PER_ROUND_CLEAR + unused * RoundEngine.MONEY_PER_UNUSED_DIE)
-	assert_eq(result["energy"], 1, "je Stufe eine Energie")
-	assert_eq(run.energy, 1)
+	assert_eq(result["energy"], 0, "Überladung prägt keine Energie mehr")
 
-func test_a_passed_boss_round_pays_a_soul_card() -> void:
-	run.round_number = GameRun.GOAL_BLOCK
-	assert_true(run.is_boss_round())
+## Bis zum Boss-Angebot: vier geschaffte Runden.
+func _to_boss_offer() -> void:
+	for i in GameRun.LEG_ROUNDS:
+		run.advance_round()
+	assert_true(run.boss_pending())
+
+func test_a_boss_offer_waits_for_the_decision() -> void:
+	_to_boss_offer()
 	engine.begin_round()
+	assert_true(engine.boss_pending)
+	assert_true(engine.throw().is_empty(), "erst entscheiden, dann werfen")
+	assert_true(engine.accept_boss())
+	assert_true(run.is_boss_round())
+	assert_false(engine.throw().is_empty())
+
+func test_postponing_starts_a_normal_round() -> void:
+	_to_boss_offer()
+	engine.begin_round()
+	assert_true(engine.postpone_boss())
+	assert_false(run.is_boss_round())
+	assert_eq(run.postponed, 1)
+	assert_eq(run.leg_round, GameRun.LEG_ROUNDS + 1)
+
+func test_a_passed_boss_round_pays_a_soul_card_and_the_pot() -> void:
+	_to_boss_offer()
+	run.postpone_boss()
+	run.advance_round()
+	engine.begin_round()
+	engine.accept_boss()
 	engine.hand_total = run.cumulative_threshold(1)
+	assert_eq(run.max_overcharge_stages(), 1, "die Boss-Runde hat einen Balken")
 	var result := engine.finish_round()
 	assert_true(result["won"])
 	var card: Pack = result["soul_card"]
-	assert_not_null(card, "die Boss-Runde zahlt eine Seelen-Stempel")
+	assert_not_null(card, "die Boss-Runde zahlt eine Seelen-Karte")
 	assert_true(card.targets_die())
 	assert_true(run.owned_packs.has(card))
+	assert_eq(int(result["boss_receipt"]["number"]), GameRun.BOSS_POT_NUMBER + 1, "je Aufschub eine Nummer mehr")
+	assert_eq(run.bosses_beaten, 1)
+
+func test_take_pays_the_reached_bars_into_the_pot() -> void:
+	_fixed_pool([6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6])
+	run.round_goal = 5
+	engine.begin_round()
+	engine.throw()
+	var taken := engine.take(engine.best_selection())
+	var receipts: Array = taken["receipts"]
+	assert_eq(receipts.size(), GameRun.OVERCHARGE_STAGES, "alle fünf Balken auf einmal")
+	assert_eq(int(receipts[0]["number"]), 1)
+	assert_eq(run.pot.steps, 1, "die Reihe steigt NACH der Hand um einen Schritt")
+	assert_false(run.pot.is_empty())
+
+func test_a_fumble_halves_the_points_and_empties_the_pot() -> void:
+	_fixed_pool([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1])
+	run.round_goal = 1000
+	engine.begin_round()
+	engine.hand_total = 300
+	run.pot.money = 9
+	run.pot.steps = 3
+	engine.throw()
+	var result := engine.throw(_slots([0]))
+	assert_true(result["fumble"])
+	assert_eq(engine.hand_total, 150)
+	assert_true(run.pot.is_empty())
+	assert_eq(run.pot.steps, 0)
+	assert_eq(int(result["fumble_booking"]["lost_points"]), 150)
+
+func test_cash_out_only_between_hands() -> void:
+	_fixed_pool([6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6])
+	engine.begin_round()
+	run.pot.money = 6
+	engine.throw()
+	assert_true(engine.cash_out().is_empty(), "nie solange Würfel liegen")
+	engine.take(engine.best_selection())
+	var before := run.money
+	var in_pot := run.pot.money
+	assert_false(engine.cash_out().is_empty())
+	assert_eq(run.money, before + in_pot)
+	assert_true(run.pot.is_empty())
 
 func test_finish_does_not_advance_the_round() -> void:
 	engine.begin_round()
@@ -189,8 +254,6 @@ func test_the_same_seed_plays_the_same_course() -> void:
 func _play(seed_value: int) -> Array:
 	seed(seed_value)
 	var r := GameRun.new_run()
-	r.route_offers.clear()
-	r.path_enabled = false
 	var e := RoundEngine.new(r)
 	var log: Array = []
 	e.begin_round()

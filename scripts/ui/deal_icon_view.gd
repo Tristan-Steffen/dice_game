@@ -1,6 +1,6 @@
 class_name DealIconView
 extends Control
-## Das Zeichen einer Deal-Klausel, gezeichnet nach ihrem Thema (DealClause.TAG_*).
+## Das Zeichen einer Boss-Kondition, gezeichnet nach ihrem Thema (DealClause.TAG_*).
 
 var tag := ""
 var tint := Color.WHITE

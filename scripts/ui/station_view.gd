@@ -1,7 +1,7 @@
 class_name StationView
 extends Control
 ## Die STATION der Werkstatt als Fenster: malt nichts. Sie MELDET die Teile der Bucht in
-## Display-Pixeln (Schild, Einlage-Schlitze, Schirm, Taste, Lampe, Ausgabe, Schild „AB RUNDE 4“)
+## Display-Pixeln (Schild, Einlage-Schlitze, Schirm, Taste, Lampe, Ausgabe, Münz-Schild, Wahl)
 ## und hält reine Daten: welche Station steht, welcher Stempel in welchem Schlitz steckt und
 ## ob die Station gerade das Ziel des nächsten Lager-Tipps ist. Die Körper stellt scene_root.
 
@@ -15,14 +15,33 @@ signal slot_ejected(slot: int, uid: int)
 signal key_pressed
 ## Auf dem Schirm wurde eine Option oder eine Zelle gewählt.
 signal choice_changed
+## Die zue Bucht wurde angeklickt und eine Münze liegt bereit.
+signal coin_pressed
+## Eine der drei ausgelegten Stationen wurde gewählt.
+signal offer_chosen(station_id: String)
 
-const CLOSED_TEXT := "AB RUNDE 4"
+const CLOSED_TEXT := "MÜNZE EINWERFEN"
+const COIN_TEXT := "%d Stations-Münzen"
+const ONE_COIN_TEXT := "1 Stations-Münze"
+const NO_COIN_TEXT := "keine Münze · aus dem Topf"
+const OFFER_TEXT := "STATION WÄHLEN"
+## Keine Station hat ein Ziel: die Münze bleibt.
+const NO_TARGET_TEXT := "KEIN ZIEL"
+const NO_TARGET_LINE := "1 Münze bleibt"
+const NO_TARGET_LINES := "%d Münzen bleiben"
+## Je Station EINE kurze Zeile für die Wahl-Platte (die volle Wirkung nennt der Info-Schirm).
+const OFFER_LINES := {Station.FUSER: "aus 3 gleichen 1 größerer", Station.CHARGER: "+1 Ladung",
+	Station.RESHAPER: "Wirkung auf neue Form", Station.DISCHARGER: "entlädt zufällig im Block",
+	Station.MILL: "Zelle an oder ab", Station.COPIER: "Stempel verdoppeln",
+	Station.CONVERTER: "Wirkung neu, 1 aus 3", Station.SHREDDER: "Stempel gibt Energie",
+	Station.SOULFORGE: "Seele neu, 1 aus 3"}
+## Gemeldete Pseudo-Station, solange die drei Angebote stehen.
+const OFFER_ID := "_wahl"
 const INPUT_TEXT := "EINLAGE"
 const OUTPUT_TEXT := "AUSGABE"
-const READY_TEXT := "1× je Runde"
-const USED_TEXT := "benutzt"
+const READY_TEXT := "1 Benutzung"
 ## Ablehnungen (rot) und Aufforderungen (blaß) je Fehler-Schlüssel von GameRun.station_preview.
-const REFUSALS := {"used": "Diese Runde schon benutzt.", "sort": "Nur Zahl, Material oder Rune.",
+const REFUSALS := {"used": "Diese Runde schon geprägt.", "sort": "Nur Zahl, Material oder Rune.",
 	"store": "Lager voll.", "money": "Zu wenig Geld.", "energy": "Zu wenig Energie.",
 	"max": "Schon 3 Ladungen.", "mixed": "Alle drei aus derselben Sorte.",
 	"donor": "Sonderwirkung kann nicht spenden.", "form": "Form: nur Zahl, Material oder Rune.",
@@ -31,7 +50,6 @@ const REFUSALS := {"used": "Diese Runde schon benutzt.", "sort": "Nur Zahl, Mate
 const PROMPTS := {"empty": "Stempel aus dem Lager einlegen.", "pick": "Eine Wirkung wählen.",
 	"cell": "Zelle wählen.", "die": "Fassung einer Bank-Spalte anklicken."}
 const DISCHARGE_STATUS := "entlädt mit PRÄGEN"
-const FREE_PRICE := "frei"
 ## Wie lange eine Ablehnung am Schlitz rot steht.
 const DENY_TIME := 1.6
 const SLOT_NAMES := {Station.RESHAPER: ["SPENDER", "FORM"]}
@@ -65,8 +83,11 @@ const FONT_PX := 64
 var station: Dictionary = {}
 ## Die Taste darf auslösen (die Handlungen kommen mit Welle 3).
 var key_enabled := false
-## Diese Runde benutzt: die Lampe ist aus.
-var used := false
+## Stations-Münzen im Besitz und die ausgelegte Wahl (Station-Ids, leer = keine).
+var coins := 0
+var offers: Array[String] = []
+## Hat irgendeine Station ein Ziel? Ohne nimmt die Bucht keine Münze.
+var targets := true
 ## Die Zelle der Prägebank in Display-Pixeln (Maßstab der Riegel).
 var cell := 72.0
 var _bay := Rect2()
@@ -153,7 +174,20 @@ static func layout(bay: Rect2, cell_px: float, count: int) -> Dictionary:
 	var sign_size := SIGN_WORLD * s
 	var sign := Rect2(bay.get_center() - sign_size * 0.5, sign_size)
 	return {"bay": bay, "inner": inner, "plate": plate, "slots": slots, "screen": screen, "key": key,
-		"lamp": lamp, "output": output, "sign": sign, "scale": s}
+		"lamp": lamp, "output": output, "sign": sign, "offers": offer_rects(inner, gap), "scale": s}
+
+## Die drei Wahl-Platten nach dem Einwurf: übereinander über die ganze Innenfläche.
+static func offer_rects(inner: Rect2, gap: float) -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	var h := (inner.size.y - gap * float(GameRun.STATION_OFFER_COUNT + 1)) / float(GameRun.STATION_OFFER_COUNT)
+	for k in GameRun.STATION_OFFER_COUNT:
+		out.append(Rect2(Vector2(inner.position.x + gap, inner.position.y + gap + float(k) * (h + gap)),
+			Vector2(inner.size.x - gap * 2.0, h)))
+	return out
+
+func offer_rect(k: int) -> Rect2:
+	var list: Array = _parts.get("offers", [])
+	return list[k] if k >= 0 and k < list.size() else Rect2()
 
 # --- Stellen ---------------------------------------------------------------------------
 
@@ -184,13 +218,43 @@ func set_station(station_id: String) -> void:
 func station_id() -> String:
 	return String(station.get("id", ""))
 
+## Münzen und Wahl aus dem Lauf (reine Werte, die Teile bleiben).
+func set_coins(count: int, offered: Array, any_target := true) -> void:
+	coins = count
+	offers.assign(offered)
+	targets = any_target
+
+## Die zue Bucht nimmt eine Münze an (Gitter zu, keine Wahl offen, eine Münze da, ein Ziel da).
+func takes_coin() -> bool:
+	return not is_open() and offers.is_empty() and coins > 0 and targets and not _locked
+
+## Läge eine Münze bereit, aber keine Station hat ein Ziel?
+func lacks_target() -> bool:
+	return not is_open() and offers.is_empty() and coins > 0 and not targets
+
+func coin_text() -> String:
+	if coins <= 0:
+		return NO_COIN_TEXT
+	if lacks_target():
+		return NO_TARGET_LINE if coins == 1 else NO_TARGET_LINES % coins
+	return ONE_COIN_TEXT if coins == 1 else COIN_TEXT % coins
+
+func sign_text() -> String:
+	if not offers.is_empty():
+		return OFFER_TEXT
+	return NO_TARGET_TEXT if lacks_target() else CLOSED_TEXT
+
+## Die eine Zeile einer Wahl-Platte.
+static func offer_line(station_id: String) -> String:
+	return String(OFFER_LINES.get(station_id, Station.view(station_id).get("text", "")))
+
 func is_open() -> bool:
 	return not station.is_empty()
 
 func slot_count() -> int:
 	return int(station.get("slots", 0))
 
-## Gesperrt (unterschrieben oder die Prägung läuft): kein Einlegen, kein Auswurf.
+## Gesperrt (Runde festgelegt oder die Prägung läuft): kein Einlegen, kein Auswurf.
 func set_locked(on: bool) -> void:
 	_locked = on
 	if on:
@@ -224,7 +288,10 @@ func hit_at(pixel: Vector2) -> Dictionary:
 	if not _bay.has_point(pixel):
 		return {}
 	if not is_open():
-		return {"part": "bay"}
+		for k in offers.size():
+			if offer_rect(k).has_point(pixel):
+				return {"part": "offer", "index": k}
+		return {"part": "coin"} if offers.is_empty() else {"part": "bay"}
 	for k in slot_count():
 		if slot_rect(k).has_point(pixel):
 			return {"part": "slot", "index": k}
@@ -357,32 +424,29 @@ func screen_text() -> String:
 
 ## Alles, was der Körper zeigt, als reine Werte.
 func body_state() -> Dictionary:
-	return {"station": station_id(), "view": station.duplicate(), "slots": slots(), "armed": _armed,
-		"screen": screen_text(), "key_lit": key_enabled, "lamp": not used,
-		"hover": _hover, "sign": CLOSED_TEXT, "items": screen_items(), "price": price_text()}
+	var wahl: Array[Dictionary] = []
+	for k in offers.size():
+		var v := Station.view(offers[k])
+		wahl.append({"id": offers[k], "name": String(v.get("name", offers[k])), "tint": v.get("tint", Color.WHITE),
+			"text": offer_line(offers[k]), "rect": offer_rect(k)})
+	return {"station": OFFER_ID if not is_open() and not offers.is_empty() else station_id(),
+		"view": station.duplicate(), "slots": slots(), "armed": _armed,
+		"screen": screen_text(), "key_lit": key_enabled, "lamp": true,
+		"hover": _hover, "sign": sign_text(), "coins": coin_text(), "coin_ready": takes_coin(),
+		"offers": wahl, "items": screen_items(), "price": price_text()}
 
-## Was die Taste kostet, als kurzes Schild: „$25“, „2 Energie“, „frei“ („“ = nichts zu sagen).
+## Die Münze ist der Preis: die Taste nennt nur, was sie EINBRINGT („+2 Energie“, „“ = nichts).
 func price_text() -> String:
-	if not is_open():
-		return ""
-	var cash := int(preview.get("money", 0))
-	var power := int(preview.get("energy", 0))
-	if cash > 0:
-		return "$%d" % cash
-	if power > 0:
-		return "%d Energie" % power
 	if station_id() == Station.SHREDDER and int(preview.get("gain", 0)) > 0:
 		return "+%d Energie" % int(preview["gain"])
-	if station_id() == Station.DISCHARGER or (station_id() == Station.SOULFORGE and soul_die < 0):
-		return ""
-	return FREE_PRICE
+	return ""
 
 # --- Bedienung ----------------------------------------------------------------------------
 
 func set_hover(pixel: Vector2) -> void:
 	var hit := hit_at(pixel)
 	_hover = String(hit.get("part", ""))
-	if _hover == "slot" or _hover == "option":
+	if _hover == "slot" or _hover == "option" or _hover == "offer":
 		_hover = "%s%d" % [_hover, int(hit["index"])]
 	elif _hover == "cell":
 		_hover = "cell%s" % str(hit["cell"])
@@ -391,6 +455,16 @@ func set_hover(pixel: Vector2) -> void:
 func click(pixel: Vector2) -> bool:
 	var hit := hit_at(pixel)
 	match String(hit.get("part", "")):
+		"coin":
+			if takes_coin():
+				coin_pressed.emit()
+				return true
+			return false
+		"offer":
+			if _locked:
+				return false
+			offer_chosen.emit(offers[int(hit["index"])])
+			return true
 		"slot":
 			var k := int(hit["index"])
 			if _slots[k] < 0:
@@ -530,7 +604,7 @@ func screen_lines() -> Array[Dictionary]:
 		out.append({"text": "→ zerstört · +%d Energie" % int(preview.get("gain", 0)),
 			"color": CasinoStyle.ENERGY * 0.8})
 	elif id == Station.DISCHARGER and not uids().is_empty() and int(preview.get("gain", 0)) > 0:
-		out.append({"text": "→ %d zufällig · %d Energie" % [int(preview["gain"]), int(preview.get("energy", 0))],
+		out.append({"text": "→ %d zufällig" % int(preview["gain"]),
 			"color": CasinoStyle.ENERGY * 0.8})
 	elif result != null:
 		out.append({"text": "→ " + _after_text(result), "color": PICK_COLOR})
@@ -571,17 +645,6 @@ func _after_text(result: Pack) -> String:
 	if station_id() == Station.MILL:
 		return ("ANSETZEN: " if mill_add else "ABNEHMEN: ") + _line_of(result)
 	return _line_of(result)
-
-## „Kosten $6“ bzw. „Kosten 2 Energie“ (nur was die Handlung kostet).
-func _cost_text() -> String:
-	var parts: Array[String] = []
-	var cash := int(preview.get("money", 0))
-	var power := int(preview.get("energy", 0))
-	if cash > 0:
-		parts.append("Kosten $%d" % cash)
-	if power > 0:
-		parts.append("Kosten %d Energie" % power)
-	return " · ".join(parts)
 
 ## Was der Schirm zeigt, in Display-px: Zeilen, Wandler-Optionen, Fräs-Raster.
 ## [{kind: line|option|cell, rect, em, text, color, fill, rim, pickable, index, cell, add}]
@@ -677,8 +740,20 @@ func _grid_items(area: Rect2) -> Array[Dictionary]:
 ## Die Auskunft des Info-Schirms für einen Teil der Bucht ({title, body, action}; {} = nichts).
 func hint_info(pixel: Vector2) -> Dictionary:
 	var hit := hit_at(pixel)
-	if hit.is_empty() or not is_open():
+	if hit.is_empty():
 		return {}
+	if not is_open():
+		if String(hit["part"]) == "offer":
+			var v := Station.view(offers[int(hit["index"])])
+			return {"title": String(v.get("name", "")), "body": String(v.get("text", "")),
+				"action": "Klick: diese Station öffnen"}
+		if not offers.is_empty():
+			return {"title": OFFER_TEXT, "body": "Eine Station wählen und einmal benutzen.", "action": ""}
+		if lacks_target():
+			return {"title": NO_TARGET_TEXT, "body": "Keine Station fände gerade einen Stempel oder Würfel. Die Münze bleibt dir.",
+				"action": ONE_COIN_TEXT if coins == 1 else COIN_TEXT % coins}
+		return {"title": CLOSED_TEXT, "body": coin_text(),
+			"action": "Klick: Münze einwerfen" if takes_coin() else "Münzen kommen aus dem Topf."}
 	var title := String(station.get("name", ""))
 	var error := String(preview.get("error", ""))
 	var reason := String(REFUSALS.get(error, PROMPTS.get(error, "")))
@@ -693,11 +768,10 @@ func hint_info(pixel: Vector2) -> Dictionary:
 			return {"title": name if name != "" else INPUT_TEXT, "body": title,
 				"action": "Klick: Ziel des nächsten Lager-Tipps"}
 		"key":
-			var cost := _cost_text()
 			if station_id() == Station.DISCHARGER:
-				return {"title": String(station.get("key", "")), "body": cost if cost != "" else title,
+				return {"title": String(station.get("key", "")), "body": title,
 					"action": "Entlädt beim PRÄGEN der Bank" if reason == "" else reason}
-			return {"title": String(station.get("key", "")), "body": cost if cost != "" else title,
+			return {"title": String(station.get("key", "")), "body": title,
 				"action": "Klick: ausführen" if key_enabled else reason}
 		"option":
 			var options: Array = preview.get("options", [])

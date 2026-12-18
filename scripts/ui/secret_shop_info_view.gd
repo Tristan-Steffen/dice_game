@@ -176,13 +176,14 @@ static func body_px(text: String, room: Vector2) -> int:
 	return BODY_STEPS[BODY_STEPS.size() - 1]
 
 ## Die Ruhe-Zeilen (Titel groß, darunter eine Zeile); gezeigt, sobald nichts überfahren ist.
-func show_idle(title: String, sub: String) -> void:
-	var key := title + "|" + sub
+func show_idle(title: String, sub: String, sub_color := HINT_COLOR) -> void:
+	var key := title + "|" + sub + "|" + sub_color.to_html()
 	if key == _idle_key:
 		return
 	_idle_key = key
 	_idle.text = title
 	_idle_sub.text = sub
+	_idle_sub.add_theme_color_override("font_color", sub_color)
 	_idle_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var px := body_px(sub, _idle_sub.size) if sub.length() > 40 else HINT_PX + 4
 	_idle_sub.add_theme_font_size_override("font_size", px)

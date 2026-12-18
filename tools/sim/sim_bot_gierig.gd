@@ -1,17 +1,31 @@
 extends "res://tools/sim/sim_bot.gd"
-## GIERIG: nimmt, was die erwartete Punktzahl am meisten hebt. Hand per Stichprobe
-## (K Würfe: jetzt nehmen gegen beste Auswahl halten und neu werfen), Käufe per
-## Vorher/Nachher-Vergleich von estimate() - ohne Kopie des Laufs (siehe Plan).
+## GIERIG: nimmt, was die erwartete Punktzahl am meisten hebt. Hand per Stichprobe (K Würfe:
+## jetzt nehmen gegen beste Auswahl halten und neu werfen, ein Fumble kostet zusätzlich halbe
+## Rundenpunkte und den Topf), Käufe per Vorher/Nachher-Vergleich von estimate() - ohne Kopie
+## des Laufs (siehe Plan).
+##
+## Politik (--policy key=wert,...):
+##   cash=always|threshold|never (Vorgabe always: gemessen am besten), cash_at=<Topf-Wert für threshold>
+##   postpone=never|once|smart, post_margin=<typische Runde ÷ Boss-Ziel, unter dem smart aufschiebt>,
+##   post_hard=<Konditionen, die smart immer aufschiebt, mit / getrennt>, post_max=<Aufschübe je Etappe>
+##   risk=<Gewicht der Fumble-Kosten>, pot_scale=<Topf-Wert, der einen Blind an Punkten wiegt>
+##   patches=1|0, exp=<Vorzugsreihe der Expansions, mit / getrennt>, k=<Stichproben je Neuwurf>
 
-## Stichproben je Hand-Entscheid.
-const K := 24
 ## Stichproben-Hände je Schätzung; feste Saat = gemeinsame Zufallszahlen für Vorher/Nachher.
-const M := 16
+const M := 12
 const ESTIMATE_SEED := 7177
 ## Ein Kauf muß die Schätzung mindestens so weit heben.
 const MIN_GAIN := 0.5
+const LAY_TRIES := 24
+const EXP_ORDER := "overflow/hot_swap/prognose/rollback/shader/bootloader/runtime/recursion/backup"
+const FIRMWARE_ORDER: Array[String] = [Patch.UNDO, Patch.FORK, Patch.CONTINUOUS, Patch.GLOBAL_ILLUMINATION,
+	Patch.AUTOPILOT, Patch.BROADCAST, Patch.PLUG_AND_PLAY, Patch.BINARY_TREE, Patch.WRAPAROUND,
+	Patch.ABSOLUTE, Patch.INSTALLER, Patch.LOOP_COUNTER, Patch.SUSTAINED_LOAD, Patch.MONOCHROME,
+	Patch.COLD_STORAGE, Patch.ENSEMBLE, Patch.LIVE_SYSTEM]
+const STATION_ORDER: Array[String] = [Station.CHARGER, Station.COPIER, Station.FUSER, Station.CONVERTER,
+	Station.MILL, Station.SOULFORGE, Station.RESHAPER, Station.SHREDDER, Station.DISCHARGER]
 
-## Wie oft jede Kombination genommen wurde (Ziel für Module).
+## Wie oft jede Kombination genommen wurde (Ziel für Module, Ansage).
 var combo_takes := {}
 ## Laden-Seite, auf der kein Charm lohnte, samt Dock-Größe - dort nicht neu schätzen.
 var _no_charm_spread: Object = null
@@ -24,66 +38,119 @@ func begin_run(_sim) -> void:
 	combo_takes = {}
 	_no_charm_spread = null
 
-func note_take(key: String) -> void:
+func note_take(key: String, _total: int) -> void:
 	combo_takes[key] = int(combo_takes.get(key, 0)) + 1
 
-# --- Deal ------------------------------------------------------------------------
+# --- Boss, Ansage, Expansions ---------------------------------------------------------
 
-## Der niedrigste Blind danach; bei Gleichstand die ranghöhere Stempel-Stufe.
-func pick_deal(_sim, state: Dictionary) -> int:
-	var best := 0
-	var best_key := INF
-	for card: Dictionary in state["cards"]:
-		var key := float(card.get("blind_after", 0)) - 0.001 * float(card.get("tier", 0))
-		if key < best_key:
-			best_key = key
-			best = int(card["index"])
+## never: immer annehmen. once: je Etappe genau einmal aufschieben. smart: aufschieben, wenn die
+## Kondition als hart gilt oder die typische Runde das Boss-Ziel nicht erreicht, den nächsten Blind aber
+## deutlich (höchstens post_max-mal).
+func decide_boss(sim) -> bool:
+	var run: GameRun = sim.run
+	match p_str("postpone", "never"):
+		"once":
+			return run.postponed >= 1
+		"smart":
+			if run.postponed >= int(p_float("post_max", 1)):
+				return true
+			if Array(p_str("post_hard", "all_in").split("/")).has(String(run.boss_offer.get("clause", ""))):
+				return false
+			var typical := run.typical_score()
+			var goal := float(run.boss_offer.get("goal", 0))
+			var next_blind := run.blind_value * (1.0 + GameRun.blind_growth(run.leg_round + 1))
+			return typical >= goal * p_float("post_margin", 1.2) or typical < next_blind * 1.5
+	return true
+
+## Die Ansage mit dem größten erwarteten Faktor aus den bisher genommenen Kombinationen.
+func pick_calls(_sim, need: int) -> Array:
+	var total := 4.0
+	for key in combo_takes:
+		total += float(combo_takes[key])
+	var keys: Array = ExpansionRig.CALL_FACTORS.keys()
+	var ev := {}
+	for key in keys:
+		var p := (float(combo_takes.get(key, 0)) + _prior(key)) / total
+		ev[key] = p * ExpansionRig.call_factor(key) if need > 1 \
+			else p * ExpansionRig.call_factor(key) + (1.0 - p) * ExpansionRig.MISS_SHARE
+	keys.sort_custom(func(a, b): return float(ev[a]) > float(ev[b]))
+	return keys.slice(0, need)
+
+## Grobe Häufigkeit ohne Erfahrung (je sechs Würfel).
+static func _prior(key: String) -> float:
+	match key:
+		DiceScoring.TWO_KIND:
+			return 1.0
+		DiceScoring.TWO_PAIR, DiceScoring.THREE_KIND:
+			return 0.8
+		DiceScoring.FULL_HOUSE, DiceScoring.SMALL_STRAIGHT:
+			return 0.5
+	return 0.1
+
+func pick_mono(_sim) -> String:
+	var best := DiceScoring.FULL_HOUSE
+	var most := -1
+	for key in combo_takes:
+		if ExpansionRig.CALL_FACTORS.has(key) and int(combo_takes[key]) > most:
+			most = int(combo_takes[key])
+			best = key
 	return best
 
-## Leiterbahn: der niedrigste Blind danach, bei Gleichstand die höhere Bahn.
-func pick_path(_sim, state: Dictionary) -> int:
-	var best := -1
-	var best_key := INF
-	for node: Dictionary in state["rows"][int(state["row"])]:
-		if String(node.get("state", "")) != GameRun.PATH_REACHABLE:
-			continue
-		var key := float(node.get("blind_after", 0)) - 0.001 * float(node.get("lane", 0))
-		if key < best_key:
-			best_key = key
-			best = int(node["lane"])
-	return best
+func pick_expansion(_sim, offers: Array[String]) -> String:
+	for id in p_str("exp", EXP_ORDER).split("/", false):
+		if offers.has(id):
+			return id
+	return offers[0]
 
-## Löten: die Schaltung der höchsten Klasse, bei Gleichstand die spätere Reihe.
-func pick_solder(sim) -> int:
-	var best := -1
-	var best_klass := -1
-	for row: int in sim.run.solder_candidates():
-		var c := Circuit.by_id(sim.run.akt_circuits[row])
-		var klass := c.klass if c != null else 0
-		if klass >= best_klass:
-			best_klass = klass
-			best = row
-	return best
+func pick_firmware(_sim, offers: Array[Patch]) -> int:
+	for id in FIRMWARE_ORDER:
+		for i in offers.size():
+			if offers[i].id == id:
+				return i
+	return 0 if not offers.is_empty() else -1
+
+## threshold: ab cash_at Topf-Wert; always: immer; never: nie.
+func want_cash_out(sim, _where: String) -> bool:
+	var run: GameRun = sim.run
+	match p_str("cash", "always"):
+		"always":
+			return true
+		"never":
+			return false
+	return run.pot.worth() >= p_float("cash_at", 12.0)
+
+func want_undo(sim, before: int) -> bool:
+	var engine: RoundEngine = sim.engine
+	var best := engine.best_selection()
+	var now := int(quick(engine, best).get("total", 0)) if not best.is_empty() else 0
+	return now < before
 
 # --- Hand ------------------------------------------------------------------------
 
 func after_throw(sim) -> Dictionary:
 	var engine: RoundEngine = sim.engine
+	var run: GameRun = sim.run
 	var best := engine.best_selection()
 	if best.is_empty():
 		return take_or_reroll_all(sim)
 	var now := float(quick(engine, best).get("total", 0))
 	if not can_reroll(engine, best):
 		return {"action": "take", "slots": best}
-	if sample_reroll(engine, best) > now:
-		return {"action": "reroll", "slots": best}
+	var sample := sample_reroll(engine, best, int(p_float("k", 12)))
+	var gain := float(sample.x) - now
+	# Ein Fumble kostet außer der Hand halbe Rundenpunkte, den Topf und die Reihe.
+	var points := run.round_points
+	var lost := float(points - run.fumble_points(points))
+	var pot_value := run.pot.worth() * run.pot_loss() + 0.5 * float(run.pot.steps)
+	var pot_cost := pot_value * float(run.effective_goal()) / maxf(1.0, p_float("pot_scale", 10.0))
+	var cost := float(sample.y) * p_float("risk", 1.0) * (lost + pot_cost)
+	if gain > cost:
+		return {"action": "reroll", "slots": best, "now": int(now)}
 	return {"action": "take", "slots": best}
 
-## Mittlere Punkte eines Neuwurfs mit Halt keep: die nicht gehaltenen Würfel rollen neu;
-## ohne höheren Rang und ohne mehr Punkte ist es ein Fumble (0). Die Maschine
-## bleibt danach unverändert; der Zufall läuft über den globalen Generator mit fester
-## Zahl an Aufrufen.
-func sample_reroll(engine: RoundEngine, keep: Array[int]) -> float:
+## Neuwurf mit Halt keep: x = mittlere Punkte (Fumble zählt 0), y = Fumble-Anteil. Die Maschine
+## bleibt danach unverändert; der Zufall läuft über den globalen Generator mit fester Zahl an Aufrufen.
+func sample_reroll(engine: RoundEngine, keep: Array[int], k: int) -> Vector2:
 	var saved_defs := engine.slot_defs.duplicate()
 	var saved_active := engine.active.duplicate()
 	var saved_faces := engine.faces.duplicate()
@@ -97,20 +164,25 @@ func sample_reroll(engine: RoundEngine, keep: Array[int]) -> float:
 		if saved_lying[i] and not keep.has(i) and i < saved_active.size():
 			thrown.append(i)
 	var total := 0.0
-	for _k in K:
+	var fails := 0
+	for _k in k:
 		for i in thrown:
 			var def: DieDefinition = saved_defs[i]
 			engine.faces[i] = randi() % def.faces.size()
 			engine.values[i] = def.faces[engine.faces[i]]
 		var result := quick(engine, engine.visible_slots())
-		if DiceScoring.hand_rank(String(result.get("key", ""))) < old_rank 				or int(result.get("total", 0)) > old_total:
-			total += float(result.get("total", 0))
+		var total_new := int(result.get("total", 0))
+		if total_new > 0 and (DiceScoring.hand_rank(String(result.get("key", ""))) < old_rank \
+				or total_new > old_total):
+			total += float(total_new)
+		else:
+			fails += 1
 	engine.slot_defs.assign(saved_defs)
 	engine.active.assign(saved_active)
 	engine.faces.assign(saved_faces)
 	engine.values.assign(saved_values)
 	engine.lying.assign(saved_lying)
-	return total / K
+	return Vector2(total / k, float(fails) / k)
 
 ## Wie RoundEngine.preview, aber nur Schlüssel und Summe (ohne Zerlegung).
 func quick(engine: RoundEngine, slots: Array[int]) -> Dictionary:
@@ -186,7 +258,7 @@ func estimate_with_charm(run: GameRun, charm: Charm) -> float:
 
 # --- Laden -----------------------------------------------------------------------
 
-## Erst der Charm mit dem größten Gewinn, dann Pakete, das billigste zuerst.
+## Erst der Charm mit dem größten Gewinn, dann der seltenste Patch, dann Pakete, das billigste zuerst.
 func shop_buys(sim, spread) -> Dictionary:
 	var run: GameRun = sim.run
 	var legal := legal_shop_buys(run, spread)
@@ -209,6 +281,20 @@ func shop_buys(sim, spread) -> Dictionary:
 		return best
 	_no_charm_spread = spread
 	_no_charm_dock = run.owned_charms.size()
+	if p_str("patches", "1") == "1":
+		var top := -1
+		for option: Dictionary in legal:
+			if option["type"] != "patch":
+				continue
+			var patch: Patch = spread.patches[option["index"]]
+			var rank := 9 if patch.is_firmware and FIRMWARE_ORDER.slice(0, 12).has(patch.id) else patch.rarity
+			if patch.is_firmware and rank != 9:
+				continue
+			if rank > top:
+				top = rank
+				best = option
+		if not best.is_empty():
+			return best
 	var cheapest := {}
 	var cheapest_price := 1 << 30
 	for option: Dictionary in legal:
@@ -245,7 +331,7 @@ static func _option_value(card: Pack) -> float:
 
 # --- Werkstatt ---------------------------------------------------------------------
 
-## Bis zu drei der stärksten Karten GENAU: je Karte die Lage (Würfel × Stempel-Lage) mit der
+## Bis zu vier der stärksten Karten GENAU: je Karte die Lage (Würfel × Stempel-Lage) mit der
 ## größten Augensumme des Blocks nach press_preview; der Block mit dem größten Zuwachs prägt.
 ## Eine Seelen-Karte geht zuerst auf den schwächsten Würfel ohne bessere Seele dieses Blocks.
 func workshop_press(sim) -> Dictionary:
@@ -270,7 +356,7 @@ func workshop_press(sim) -> Dictionary:
 	cards = cards.slice(0, GameRun.PRESS_SLICES)
 	var best := {}
 	var best_gain := 0
-	for row in run.block_count():
+	for row in _weak_rows(run, 2):
 		var base := eye_sum(run.block_dice(row))
 		var plan: Array = []
 		var sum := base
@@ -285,11 +371,21 @@ func workshop_press(sim) -> Dictionary:
 			best = {"plan": plan, "row": row}
 	return best
 
-## Die genaue Lage einer Karte mit der größten Augensumme ({entry, sum} oder {}).
+## Die count Blöcke mit der kleinsten Augensumme (dort hebt ein Stempel am meisten; spart Rechenzeit).
+static func _weak_rows(run: GameRun, count: int) -> Array:
+	var rows: Array = range(run.block_count())
+	rows.sort_custom(func(a, b): return eye_sum(run.block_dice(a)) < eye_sum(run.block_dice(b)))
+	return rows.slice(0, count)
+
+## Die genaue Lage einer Karte mit der größten Augensumme ({entry, sum} oder {}); höchstens
+## LAY_TRIES Lagen in festem Schritt, sonst frißt die Suche die Laufzeit.
 static func _best_lay(run: GameRun, plan: Array, row: int, pack: Pack) -> Dictionary:
 	var best := {}
 	var top := -1
-	for lage: Dictionary in pack.stamp.board_placements():
+	var lages := pack.stamp.board_placements()
+	var stride := maxi(1, ceili(float(lages.size()) / LAY_TRIES))
+	for li in range(0, lages.size(), stride):
+		var lage: Dictionary = lages[li]
 		var entry := {"slice": plan.size(), "uid": pack.pack_uid, "mode": GameRun.PRESS_PRECISE,
 			"col": lage["col"], "row": lage["row"], "cell": lage["cell"], "turns": lage["turns"]}
 		if not run.press_fits(plan, row, pack.pack_uid, lage["col"], lage["row"], lage["cell"], lage["turns"]):
@@ -300,13 +396,14 @@ static func _best_lay(run: GameRun, plan: Array, row: int, pack: Pack) -> Dictio
 			best = {"entry": entry, "sum": sum}
 	return best
 
-# --- Schwarzmarkt --------------------------------------------------------------------
+# --- Schwarzmarkt und Münzen ----------------------------------------------------------
 
-## Charm mit Gewinn, ein Projektor bei vollem Dock, das Seelen-Paket, solange ein Würfel
-## ohne Seele ist; kein Neuwurf.
+## Legendärer Charm, solange ein Projektor frei ist, sonst ein Projektor; ein Modul, das
+## Seelen-Paket, solange ein Würfel ohne Seele ist; am vollen Speicher eine Sonder-Karte oder
+## Powerbank; kein Neuwurf.
 func secret_buys(sim) -> Dictionary:
 	var run: GameRun = sim.run
-	var base := -1.0
+	var bank := -1
 	for i in run.secret_stock.size():
 		var offer: Dictionary = run.secret_stock[i]
 		if bool(offer[GameRun.OFFER_SOLD]) or not secret_buyable(run, offer):
@@ -316,12 +413,24 @@ func secret_buys(sim) -> Dictionary:
 				if run.charms_full():
 					return {"action": "buy", "index": i}
 			GameRun.KIND_CHARM:
-				if base < 0.0:
-					base = estimate(run)
-				if estimate_with_charm(run, offer[GameRun.OFFER_ITEM]) - base > MIN_GAIN:
-					return {"action": "buy", "index": i}
+				return {"action": "buy", "index": i}
 			GameRun.KIND_SOUL_PACK:
 				if not run.owned_pool.all(func(d): return d.essence_id != ""):
 					return {"action": "buy", "index": i}
+			GameRun.KIND_PART:
+				if run.parts_room():
+					return {"action": "buy", "index": i}
+			GameRun.KIND_POWERBANK:
+				bank = i
+			GameRun.KIND_ENGRAVING:
+				if run.energy >= run.energy_cap():
+					return {"action": "buy", "index": i}
+	if bank >= 0 and run.energy >= run.energy_cap() and run.storage_rows < 2:
+		return {"action": "buy", "index": bank}
 	return {}
 
+func pick_station(_sim, offers: Array[String]) -> String:
+	for id in STATION_ORDER:
+		if offers.has(id):
+			return id
+	return offers[0]

@@ -1,7 +1,7 @@
 class_name Lexikon
 extends RefCounted
 ## Das Nachschlagewerk des Tisches: je Begriff ein Eintrag, dazu einer je Charm,
-## Essenz, Material, Rune, Gravur, Klausel und Modul (aus den data/-Katalogen erzeugt).
+## Essenz, Material, Rune, Gravur, Boss-Kondition, Modul, Station und Expansion (aus den data/-Katalogen erzeugt).
 ## Die Quelltexte in data/ bleiben unmarkiert - linkify() macht bekannte
 ## Wortformen erst beim Rendern zu BBCode-Verweisen. Wohnt in ui/, nicht data/:
 ## der Verweis trägt CasinoStyle.LEXIKON_LINK, und ui/ darf aus data/ lesen.
@@ -13,12 +13,12 @@ const CAT_ESSENZEN := "Essenzen"
 const CAT_MATERIALIEN := "Materialien"
 const CAT_RUNEN := "Runen"
 const CAT_GRAVUREN := "Gravuren"
-const CAT_KLAUSELN := "Klauseln"
+const CAT_KLAUSELN := "Boss-Konditionen"
 const CAT_MODULE := "Module"
-const CAT_SCHALTUNGEN := "Schaltungen"
 const CAT_STATIONEN := "Stationen"
+const CAT_EXPANSIONS := "Expansions"
 const CATEGORIES: Array[String] = [CAT_BEGRIFFE, CAT_CHARMS, CAT_ESSENZEN,
-	CAT_MATERIALIEN, CAT_RUNEN, CAT_GRAVUREN, CAT_KLAUSELN, CAT_MODULE, CAT_SCHALTUNGEN, CAT_STATIONEN]
+	CAT_MATERIALIEN, CAT_RUNEN, CAT_GRAVUREN, CAT_KLAUSELN, CAT_MODULE, CAT_STATIONEN, CAT_EXPANSIONS]
 
 # --- Konzept-ids (Konvention: Konzepte prefixlos, Items "typ:id") ---
 const KRIT := "krit"
@@ -37,13 +37,13 @@ const KOMBINATION := "kombination"
 const QUOTA := "quota"
 const UEBERLADUNG := "ueberladung"
 const FUMBLE := "fumble"
-const STRESSTEST := "stresstest"
-const VERTRAG := "vertrag"
+const BOSS := "boss"
+const KONDITION := "kondition"
 const NEBENWETTE := "nebenwette"
 const LAGER := "lager"
 const PRESSE := "presse"
-const PRAEGENETZ := "praegenetz"
-const SERIE := "serie"
+const PRAEGENETZ := "stempelform"
+const SERIE := "operator"
 const SCHWARZMARKT := "schwarzmarkt"
 const LADEN := "laden"
 const STECKPLATZ := "steckplatz"
@@ -51,17 +51,27 @@ const RAMPENLICHT := "rampenlicht"
 const KARTE := "karte"
 const PAKET := "paket"
 const OPTION := "option"
-const SCHALTUNG := "schaltung"
-const SCHALTFELD := "schaltfeld"
-const LEITERBAHN := "leiterbahn"
 const STATION := "station"
+const ETAPPE := "etappe"
+const TOPF := "topf"
+const REIHE := "reihe"
+const AUSZAHLEN := "auszahlen"
+const MUENZE := "muenze"
+const EXPANSION := "expansion"
+const PATCH := "patch"
+const FIRMWARE := "firmware"
+const SELTENHEIT := "seltenheit"
+const PATCH_FELD := "patch_feld"
+const SCHULDEN := "schulden"
+const ANSAGE := "ansage"
 
 ## Alle Konzept-ids - test_lexikon hält Liste und _build_concepts() im Gleichschritt.
 const CONCEPT_IDS: Array[String] = [KRIT, MULT, BASISPUNKTE, ENERGIE, AUSLOESUNG,
 	RUNE, GRAVUR, MATERIAL, VEREDELUNG, POINTER, ESSENZ, CHARM, KOMBINATION,
-	QUOTA, UEBERLADUNG, FUMBLE, STRESSTEST, VERTRAG, NEBENWETTE, LAGER,
+	QUOTA, UEBERLADUNG, FUMBLE, BOSS, KONDITION, NEBENWETTE, LAGER,
 	PRESSE, PRAEGENETZ, SERIE, SCHWARZMARKT, LADEN, STECKPLATZ, RAMPENLICHT,
-	KARTE, PAKET, OPTION, SCHALTUNG, SCHALTFELD, LEITERBAHN, STATION]
+	KARTE, PAKET, OPTION, STATION, ETAPPE, TOPF, REIHE, AUSZAHLEN, MUENZE, EXPANSION, PATCH,
+	FIRMWARE, SELTENHEIT, PATCH_FELD, SCHULDEN, ANSAGE]
 
 ## Oberflächenformen -> Eintrags-id, NUR für Formen abseits der Titel (Flexion,
 ## Verb, Kompositum) - Titel und display_names ergänzt _build() automatisch.
@@ -83,15 +93,21 @@ const EXTRA_SURFACES := {
 	"Kombinationen": KOMBINATION,
 	"Überladungs-Stufe": UEBERLADUNG, "Überladungs-Stufen": UEBERLADUNG,
 	"Fumbles": FUMBLE,
-	"Verträge": VERTRAG, "Klausel": VERTRAG, "Klauseln": VERTRAG,
+	"Konditionen": KONDITION, "Boss-Kondition": KONDITION, "Boss-Konditionen": KONDITION,
+	"Etappen": ETAPPE, "Überladungen": UEBERLADUNG,
+	"Boss": BOSS, "Bosse": BOSS, "Bosses": BOSS, "Aufschub": BOSS, "Aufschieben": BOSS,
+	"Annehmen": BOSS,
+	"Stations-Münzen": MUENZE, "Münze": MUENZE, "Münzen": MUENZE,
+	"Expansions": EXPANSION, "Patches": PATCH, "Firmwares": FIRMWARE,
+	"Seltenheiten": SELTENHEIT, "Schuldenrahmen": SCHULDEN,
+	"ansagen": ANSAGE, "Ansagen": ANSAGE, "angesagt": ANSAGE, "angesagte": ANSAGE,
+	"Topfs": TOPF, "auszahlst": AUSZAHLEN, "ausgezahlt": AUSZAHLEN,
 	"Nebenwetten": NEBENWETTE,
-	"Pressung": PRESSE, "Prägen": PRESSE,
-	"Stempelform": PRAEGENETZ, "Prägenetz": PRAEGENETZ, "Prägenetze": PRAEGENETZ,
-	"Serien": SERIE, "Serienschaltung": SERIE, "Serienlänge": SERIE,
-	"Operator": SERIE, "Operatoren": SERIE,
+	"Pressung": PRESSE, "Prägen": PRESSE, "Prägebank": PRESSE,
+	"Stempelformen": PRAEGENETZ,
+	"Operatoren": SERIE,
 	"Stempel": KARTE, "Pakete": PAKET, "Option": OPTION, "Optionen": OPTION,
 	"Theke": LADEN, "Regal": LADEN, "Nachschub": LADEN,
-	"Schaltungen": SCHALTUNG,
 	"Steckplätze": STECKPLATZ, "Modul": STECKPLATZ, "Module": STECKPLATZ,
 	# Längste Form gewinnt: der Voll-Kompositum schlägt das nackte "Krit(s)".
 	"Tscherenkow-Krit": "essence:cherenkov", "Tscherenkow-Krits": "essence:cherenkov",
@@ -111,33 +127,39 @@ const SUMMARIES := {
 	VEREDELUNG: "Die starke Form eines Materials.",
 	POINTER: "Eine Netz-Zelle, die den Stand ihrer Seite auf die Nachbarseite kopiert.",
 	ESSENZ: "Die angeborene Seele eines Würfels mit eigener Wirkung.",
-	CHARM: "Ein Glücksbringer am Dock, höchstens sechs zugleich.",
+	CHARM: "Ein Glücksbringer als Diskette in einem Projektor, höchstens zehn zugleich.",
 	KOMBINATION: "Die gewertete Hand eines Wurfs, etwa Paar oder Straße.",
 	QUOTA: "Die Punktzahl, die eine Runde besteht.",
-	UEBERLADUNG: "Jede volle Stufe über dem Blind bringt bei der Auszahlung ⚡.",
-	FUMBLE: "Ein Wurf ohne bessere Kombination: die Hand verfällt.",
-	STRESSTEST: "Die letzte Runde jedes Akts, unter einer Boss-Kondition.",
-	VERTRAG: "Ein Angebot des Hauses: ein Knoten der Leiterbahn mit Malus, in der Boss-Runde eine Boss-Kondition.",
+	UEBERLADUNG: "Jeder volle Balken ab dem Blind legt sofort Ware in den Topf.",
+	FUMBLE: "Ein Neuwurf ohne Verbesserung: die Hand verfällt, Punkte halbieren sich, der Topf ist fort.",
+	BOSS: "Nach jeder Etappe bietet sich der Boss an: annehmen oder aufschieben.",
+	KONDITION: "Die Erschwernis einer Boss-Runde, neu gewürfelt bei jedem Angebot.",
 	NEBENWETTE: "Ein Einsatz auf eine Bedingung dieser Runde.",
 	LAGER: "Das Stempellager der Werkstatt, in dem deine Stempel liegen.",
 	PRESSE: "Prägt deine Stempel genau auf die Würfel eines Blocks.",
 	PRAEGENETZ: "Die Form eines Stempels: was er auf welche Seite prägt.",
-	SERIE: "Die gelegten Stempel, nacheinander gebucht.",
+	SERIE: "Ein Stempel, der die Seite rechnet statt sie zu belegen: Verdoppler, Spiegel, Raster, Prisma.",
 	SCHWARZMARKT: "Unter der Theke: seltene Ware gegen ⚡.",
-	LADEN: "Die Theke am Tisch: oben das Regal gegen Geld, darunter der Schwarzmarkt gegen ⚡.",
+	LADEN: "Die Theke am Tisch: oben Regal und Patch-Feld gegen Geld, darunter der Schwarzmarkt gegen ⚡.",
 	STECKPLATZ: "Platz für ein Modul auf einem Kombinations-Chip.",
-	KARTE: "Ein gläserner Körper aus Zellen mit Ladungen, den die Prägebank auf Würfel prägt.",
+	KARTE: "Ein Riegel mit Form und Ladungen, den die Prägebank auf die Würfel eines Blocks prägt.",
 	PAKET: "Versiegelte Ladenware: geöffnet zeigt es drei Optionen, du nimmst eine.",
 	OPTION: "Was ein geöffnetes Paket zeigt: drei, und eine davon nimmst du.",
-	SCHALTUNG: "Eine Wirkung, die ein Knoten der Leiterbahn zahlt: sie gilt den ganzen Akt.",
-	SCHALTFELD: "Die Station neben dem Chip-Tray, in der deine Schaltungen als Kartuschen stecken.",
-	LEITERBAHN: "Der Weg eines Akts: fünf Runden zu drei Knoten, oben der Boss.",
-	STATION: "Das Gerät in der Werkstatt-Bucht: einmal je Runde formt es Stempel oder Seelen um.",
+	STATION: "Das Gerät in der Werkstatt-Bucht: eine Stations-Münze öffnet es für eine Benutzung.",
+	ETAPPE: "Vier Runden, danach bietet sich der Boss an.",
+	TOPF: "Unter dem Glasboden der Grube: Ware aus den Überladungen, bis du auszahlst oder fumblest.",
+	REIHE: "Der Faktor des Topfs: ×1, je einzahlende Hand +0,2, höchstens ×3.",
+	AUSZAHLEN: "Holt den ganzen Topf heraus und halbiert dafür die Reihe.",
+	MUENZE: "Öffnet die Station für eine Benutzung; kommt nur aus dem Topf.",
+	EXPANSION: "Eine Maschine am Rand der Grube, die eine Regel des Spiels ändert.",
+	PATCH: "Ein Steckteil für eine Expansion, nur im Patch-Feld des Ladens.",
+	FIRMWARE: "Der legendäre Patch, der das Verhalten seiner Expansion grundlegend ändert.",
+	SELTENHEIT: "Die Stufe eines Patches, von Normal bis Legendär: sie setzt seine Zahl und seinen Preis.",
+	PATCH_FELD: "Drei Patches im Laden neben den Charms; einer je Besuch.",
+	SCHULDEN: "Mit Overflow darf das Konto unter null fallen, bis an den Schuldenrahmen.",
+	ANSAGE: "Mit Prognose sagst du vor dem ersten Wurf eine Kombination an.",
 	RAMPENLICHT: "Je Runde pulst eine Kombination golden; gewertet wächst sie dauerhaft um +1 Mult und +5 Basispunkte.",
 }
-
-## Klasse einer Schaltung = Bahn der Leiterbahn.
-const CIRCUIT_KLASS_NAMES := ["Standard", "Risiko", "Knebel"]
 
 ## Rarität der Charms als Spielerwort (Charm.rarity ist ein String).
 const CHARM_RARITY_NAMES := {
@@ -278,7 +300,7 @@ static func _build_concepts() -> void:
 		"Die linke Hälfte der Wertung: Punkte = Basispunkte × Mult. Die Kombination legt ihre Basis, jeder gezählte Würfel wirft seine Augen darauf, und Materialien wie Bernstein legen nach.",
 		CAT_BEGRIFFE)
 	_add(ENERGIE, "Energie",
-		"Die Betriebswährung des Casinos, angezeigt als ⚡ und gelagert im Energie-Ring. Energie entsteht aus abgeräumten Überladungs-Stufen, aus Klauseln, Nebenwetten, Kupfer-Seiten und aus Charms. Ausgegeben wird sie im Schwarzmarkt und in der Werkstatt.",
+		"Die Betriebswährung des Casinos, angezeigt als ⚡ und gelagert in der Akku-Bank. Energie kommt aus dem Topf, aus Nebenwetten, Kupfer-Seiten und aus Charms. Ausgegeben wird sie im Schwarzmarkt und in der Werkstatt.",
 		CAT_BEGRIFFE)
 	_add(AUSLOESUNG, "Auslösung",
 		"Ein volles Feuern eines gewerteten Würfels: Augen, Material und Charms zählen einmal. Essenzen wie Argon lassen den ganzen Würfel mehrfach auslösen, die Rune Echo legt je Seite eine Auslösung obendrauf - Würfel-Faktor und Seiten-Faktor multiplizieren sich.",
@@ -302,25 +324,27 @@ static func _build_concepts() -> void:
 		"Die Seele eines Würfels: ein Leuchtgas, beim Guss in der Schale versiegelt. Sie ist angeboren - kein Auftragen, kein Entfernen, kein Tauschen. Die Essenz ist der einzige Faktor auf der Würfel-Achse der Auslösungen, und ihr Glühen färbt die Kanten. Geheime Seelen führt nur der Schwarzmarkt.",
 		CAT_BEGRIFFE)
 	_add(CHARM, "Charm",
-		"Ein Glücksbringer am Dock des Tisches, höchstens sechs zugleich. Würfelgebundene Charms feuern mit ihrem Würfel, statische nach allen Würfeln in Dock-Reihenfolge - die Reihenfolge ist spielentscheidend. Gekauft im Laden, verkauft am Dock.",
+		"Ein Glücksbringer als Diskette in einem Projektor an der Rückwand: drei Projektoren zu Beginn, höchstens zehn; weitere gibt es nur im Schwarzmarkt. Würfelgebundene Charms feuern mit ihrem Würfel, statische nach allen Würfeln in der Reihenfolge der Projektoren - die Reihenfolge ist spielentscheidend. Gekauft im Laden, verkauft über die Auswurf-Taste des Projektors.",
 		CAT_BEGRIFFE)
 	_add(KOMBINATION, "Kombination",
 		"Die gewertete Hand eines Wurfs: Pasch, Straße, Full House und Verwandte. Was physisch liegt, gewinnt - die höchste Kategorie zählt, nie die punktreichste. Jede Kombination steht als Chip auf dem Filz und trägt drei Steckplätze für Module.",
 		CAT_BEGRIFFE)
 	_add(QUOTA, "Blind",
-		"Die Punktzahl, die eine Runde besteht. Er startet bei 225 und wächst je Runde um 15 % im ersten Akt (sechs Runden), um 20 % im zweiten, 25 % im dritten und so fort; gezeigt wird er abgerundet auf volle 5. Verträge heben oder senken ihn nur in ihrer Runde, jede sechste Runde ist eine Boss-Runde. Was über das Ziel hinausgeht, füllt die Überladungs-Stufen.",
+		"Die Punktzahl, die eine Runde besteht. Er startet bei %d und wächst mit jeder Runde, in der ersten Runde einer Etappe um %d %%, dann um je %d Prozentpunkte mehr; nach einem Boss beginnt das Wachstum wieder unten. Gezeigt wird er abgerundet auf volle %d. Ein verfehlter Blind beendet den Lauf. Der Blind selbst ist die erste Überladung." % [
+			GameRun.BASE_GOAL, roundi(GameRun.BLIND_GROWTH_BASE * 100.0), roundi(GameRun.BLIND_GROWTH_STEP * 100.0),
+			GameRun.BLIND_ROUNDING],
 		CAT_BEGRIFFE)
 	_add(UEBERLADUNG, "Überladung",
-		"Die Stufen über dem Blind: jede volle Stufe über dem Rundenziel prägt bei der Auszahlung eine Energie in den Energie-Ring; was nicht mehr in den Speicher passt, verfällt. Der Rahmen fasst fünf Stufen - nur Klauseln bewegen ihn.",
+		"Die fünf Balken einer Runde: der erste ist der Blind, der zweite die Hälfte des Blinds, danach verdoppelt sich jeder. Jeder volle Balken legt sofort Ware in den Topf, Wert = Reihe × Nummer der Überladung, und zahlt nur einmal je Runde. Nach der fünften endet die Runde.",
 		CAT_BEGRIFFE)
 	_add(FUMBLE, "Fumble",
-		"Ein Neuwurf muß eine höhere Kombination bringen - oder eine Kombination mit mehr Punkten, auch eine tiefere. Sonst verfällt die Hand. Jeder echte Fumble zählt im Lauf mit, der Zähler sinkt nie: Charms wie Pechvogel oder Fumble-Rente lesen ihn. Manche Charms und Klauseln federn den ersten Fumble ab - ein verziehener zählt nicht.",
+		"Ein Neuwurf muß eine höhere Kombination bringen - oder eine Kombination mit mehr Punkten, auch eine tiefere. Sonst verfällt die Hand, dazu die Hälfte der Punkte der Runde - nie unter den letzten vollen Balken. Der ganze Topf ist verloren und die Reihe steht wieder auf ×1. Jeder echte Fumble zählt im Lauf mit: Charms wie Pechvogel oder Fumble-Rente lesen ihn. Rollback, Backup und Undo mildern ihn.",
 		CAT_BEGRIFFE)
-	_add(STRESSTEST, "Boss-Runde",
-		"Die letzte Runde jedes Akts (Runde 6, 12, ...). Statt der üblichen Verträge liegen nur Malus-Konditionen aus - die Wahl ist, WIE gekämpft wird, nicht wofür. Wer besteht, bekommt einen Würfel mit garantierter Essenz.",
+	_add(BOSS, "Boss-Runde",
+		"Nach jeder Etappe bietet sich der Boss als Karte in der Grube an. ANNEHMEN: die Boss-Runde beginnt, ihr Ziel sind 250 % des laufenden Blinds (mit Hohe Erwartungen 500 %), dazu genau eine Boss-Kondition. AUFSCHIEBEN: eine weitere normale Runde, der Blind wächst wie gewohnt, und der Lohn im Topf steigt um eine Überladung; danach liegt ein neues Angebot mit neuer Kondition und Seele. Der Sieg zahlt in den Topf, bringt eine Seelen-Karte, nach Boss 1 bis 3 eine Expansion, nach Boss 4 eine Firmware; Boss 5 ist das Finale des Laufs.",
 		CAT_BEGRIFFE)
-	_add(VERTRAG, "Vertrag",
-		"Jede Runde bietet das Haus drei Verträge: Standardvertrag, Risikovertrag, Knebelvertrag - je ein Stempel für den Boss-Würfel und eine Malusklausel derselben Stufe. Dazu kommen Bonusklauseln: der Standardvertrag trägt immer eine, manchmal zwei, der Risikovertrag manchmal eine, der Knebelvertrag keine - je stärker ein Bonus, desto seltener liegt er aus. Die meisten Klauseln gelten nur ihre Runde. Gelegentlich liegt der mittlere Vertrag als Werbegeschenk ohne Malus aus.",
+	_add(KONDITION, "Kondition",
+		"Die Erschwernis einer Boss-Runde, etwa nur eine Hand oder nur gerade Augen. Sie steht auf der Karte des Bosses in der Grube, wird bei jedem Angebot neu gewürfelt und ist nie zweimal hintereinander dieselbe.",
 		CAT_BEGRIFFE)
 	_add(NEBENWETTE, "Nebenwette",
 		"Eine Wette neben dem Rundenziel: ein Einsatz auf eine Bedingung dieser Runde, ihre Zielwerte skalieren mit dem Blind. Manche Einsätze kosten nichts im Voraus und besteuern stattdessen jede Hand oder jeden Würfel - reicht das Geld nicht mehr, platzt die Wette.",
@@ -332,22 +356,22 @@ static func _build_concepts() -> void:
 		"Die Prägebank der Werkstatt: bis zu vier Stempel stecken in den Lesern und liegen auf dem Brett, und EIN Prägen je Runde legt sie auf die Würfel EINES Blocks. Jeder kostet eine Ladung und zeigt vorher das Ergebnis. Steht der Entlader in der Bucht, entladen seine Stempel beim selben Prägen alle Ladungen zufällig im Block.",
 		CAT_BEGRIFFE)
 	_add(PRAEGENETZ, "Stempelform",
-		"Die Form eines Stempels: ein bis sechzehn Zellen, und je Zelle genau eines - Augen, ein Material, eine Rune, eine Veredelung, ein Faktor, ein Pfeil oder ein Operator. Er wird bei der Herstellung gewürfelt, steht ab da fest und liegt im Laden offen. Gelegt trifft er die Seiten des Bretts unter seinen Zellen; die Ladungen sagen, wie oft er noch prägt.",
+		"Die Form eines Stempels: zusammenhängende Zellen, alle mit derselben Wirkung - Augen, ein Material, eine Rune, eine Veredelung, ein Faktor, ein Pfeil oder ein Operator. Er wird bei der Herstellung gewürfelt, steht ab da fest und liegt im Laden offen. Gelegt trifft er die Seiten des Bretts unter seinen Zellen; die Ladungen sagen, wie oft er noch prägt.",
 		CAT_BEGRIFFE)
-	_add(SERIE, "Serie",
-		"Die gelegten Stempel wirken nacheinander. Der Verdoppler verdoppelt die ganze Seite samt den Augen des Würfels (10, +2, ×2 = 24), der Spiegel kopiert sie auf die Gegenseite - die Reihenfolge ist darum die Entscheidung. Das Raster rundet jede Seite auf die nächste Zahl mit seiner Endziffer, und das Prisma breitet das Material seiner Seite auf alle vier Nachbarseiten aus.",
+	_add(SERIE, "Operator",
+		"Ein Stempel, der eine Seite rechnet statt sie zu belegen. Gelegte Stempel wirken in Planfolge nacheinander. Der Verdoppler verdoppelt die ganze Seite samt den Augen des Würfels (10, +2, ×2 = 24), der Spiegel kopiert sie auf die Gegenseite - die Reihenfolge ist darum die Entscheidung. Das Raster rundet jede Seite auf die nächste Zahl mit seiner Endziffer, und das Prisma breitet das Material seiner Seite auf alle vier Nachbarseiten aus.",
 		CAT_BEGRIFFE)
 	_add(SCHWARZMARKT, "Schwarzmarkt",
-		"Unter der Theke, offen ab Runde 1 und auch während der Runde. Drei Schubfächer - legendärer Charm, Sonderbestand, Wildcard - bezahlt in Energie statt Geld. Jedes Fach würfelt für 1 Energie neu, auch ein verkauftes; verkaufte Fächer füllt der Händler nach jeder geschafften Boss-Runde gratis auf. Geheime Essenzen gibt es nur hier.",
+		"Unter der Theke, offen ab dem ersten Kassieren und danach auch während der Runde. Drei Schubfächer - legendärer Charm, Sonderbestand, Wildcard - bezahlt in Energie statt Geld. Jedes Fach würfelt für 1 Energie neu, auch ein verkauftes; verkaufte Fächer füllt der Händler nach jeder geschafften Boss-Runde gratis auf. Geheime Essenzen gibt es nur hier.",
 		CAT_BEGRIFFE)
 	_add(LADEN, "Laden",
-		"Die Theke steht fest am Tisch. Oben das Regal gegen Geld: drei Charms und vier Pakete auf festen Bahnen - zwei Stempel-Pakete, Seelen, Module. Nach dem Kassieren öffnen die Rolltore, und sie schließen erst mit der Unterschrift des nächsten Deals. Nachschub füllt das Regal neu (ab $2, jedes Mal $1 mehr), Sperre hält das Sortiment für die nächste Runde, Fertig beginnt die Runde. Darunter liegt der Schwarzmarkt.",
+		"Die Theke steht fest am Tisch. Oben das Regal gegen Geld: drei Charms, rechts daneben das Patch-Feld, und vier Pakete auf festen Bahnen - zwei Stempel-Pakete, Seelen, Module. Nach dem Kassieren öffnen die Rolltore, und sie schließen erst mit dem ersten Wurf der nächsten Runde. Nachschub füllt das Regal neu (ab $2, jedes Mal $1 mehr), Sperre hält das Sortiment für die nächste Runde, Fertig beginnt die Runde. Darunter liegt der Schwarzmarkt.",
 		CAT_BEGRIFFE)
 	_add(STECKPLATZ, "Steckplatz",
-		"Jeder Kombinations-Chip hat drei Steckplätze für Module - Punkte, Mult, zusätzliche Auslösungen und mehr. Flache Module gibt es im Laden, vervielfachende nur im Schwarzmarkt. Gesteckt wird nach dem Kauf, umgesteckt im Laden und vor der Unterschrift.",
+		"Jeder Kombinations-Chip hat drei Steckplätze für Module - Punkte, Mult, zusätzliche Auslösungen und mehr. Flache Module gibt es im Laden, vervielfachende nur im Schwarzmarkt. Gesteckt wird nach dem Kauf, umgesteckt im Laden und vor dem ersten Wurf.",
 		CAT_BEGRIFFE)
 	_add(KARTE, "Stempel",
-		"Ein gläserner Körper aus Zellen: er liegt im Stempellager, bis die Prägebank ihn auf die Würfel eines Blocks prägt. Stempel gibt es als Zahlen-, Material- und Runen-Stempel in drei Größen - Standard, Groß, Kolossal -, dazu Sonderposten, Operatoren und Katalysatoren. Der Laden verkauft sie in Paketen und auf dem Sonderposten-Platz einzeln; Schwarzmarkt, Nebenwetten und Charms liefern auch einzelne.",
+		"Ein Riegel mit Form, Wirkung und ein bis drei Ladungen: er steckt im Stempellager, bis die Prägebank ihn auf die Würfel eines Blocks prägt; leer brennt er aus. Sorten: Zahlen, Material, Runen und Sonder. Der Laden verkauft sie in Paketen und auf dem Sonderposten-Platz einzeln; Schwarzmarkt, Nebenwetten und Charms liefern auch einzelne.",
 		CAT_BEGRIFFE)
 	_add(PAKET, "Paket",
 		"Versiegelte Ware des Ladens: von außen sieht man Art, Sorte und Güte. Stempel-Pakete (Zahlen, Material, Runen, Sonder) zeigen im Sichtfenster EINEN Stempel - er ist beim Öffnen sicher unter den Optionen, genau so, auch nach Neu mischen -, dazu Seelen- und Modul-Pakete. Gekauft öffnet es sich und zeigt immer drei Optionen, eine davon nimmst du. Die Güte (Standard, Edel, Royal) macht den Inhalt besser. Der gewählte Stempel fliegt ins Stempellager; Ungewähltes verfällt.",
@@ -356,19 +380,46 @@ static func _build_concepts() -> void:
 		"Was ein geöffnetes Paket zeigt: immer drei, und eine davon nimmst du. Neu mischen würfelt die Optionen eines Stempel-Pakets einmal neu (1 Energie).",
 		CAT_BEGRIFFE)
 	_add(RAMPENLICHT, "Rampenlicht",
-		"Je Runde pulst eine Kombination golden. Wertest du sie, wächst sie dauerhaft um +1 Mult und +5 Basispunkte - einmal je Runde. Das Rampenlicht kommt vom gleichnamigen Charm oder aus einer Klausel; eine gedrosselte Kombination steht nie darin.",
-		CAT_BEGRIFFE)
-	_add(SCHALTUNG, "Schaltung",
-		"Jeder Knoten der Leiterbahn zahlt eine Schaltung: eine Wirkung, die den ganzen Akt gilt. Sie steckt als Kartusche im Schaltfeld. Nach der Boss-Runde lötest du eine davon fest - sie bleibt den Lauf über, die übrigen verfallen.",
-		CAT_BEGRIFFE)
-	_add(SCHALTFELD, "Schaltfeld",
-		"Die Station zwischen Wetten und Chip-Tray: links die fünf Plätze des Akts, rechts die vier gelöteten. Unter dem Zeiger nennt eine Kartusche ihre Wirkung.",
+		"Je Runde pulst eine Kombination golden. Wertest du sie, wächst sie dauerhaft um +1 Mult und +5 Basispunkte - einmal je Runde. Das Rampenlicht kommt vom gleichnamigen Charm; eine gedrosselte Kombination steht nie darin.",
 		CAT_BEGRIFFE)
 	_add(STATION, "Station",
-		"Das Gerät in der Bucht der Werkstatt. In Reihe 4 jedes Akts liegen drei Stationen auf der Leiterbahn; wer dort unterschreibt, stellt sie in die Bucht, und sie bleibt, bis eine andere sie ablöst. Eine Station löst einmal je Runde aus: Stempel in die Einlage stecken, die Taste drücken, das Ergebnis liegt in der Ausgabe.",
+		"Das Gerät in der Bucht der Werkstatt. Eine Stations-Münze öffnet sie: drei der neun Stationen stehen zur Wahl, du nimmst eine und benutzt sie einmal - Stempel in die Einlage, Taste drücken, das Ergebnis liegt in der Ausgabe. Danach schließt das Gitter. Die Münze ist der Preis.",
 		CAT_BEGRIFFE)
-	_add(LEITERBAHN, "Leiterbahn",
-		"Der Weg eines Akts im Hub: fünf Reihen zu drei Knoten, unten der Start, oben der Boss. Jede Runde wählst du einen erreichbaren Knoten - links Standard, in der Mitte Risiko, rechts Knebel - und unterschreibst seinen Malus samt Schaltung. Voraus siehst du vom Malus nur die Stärke, ein bis drei rote Balken: Standard trägt 1 bis 2, Risiko 1 bis 3, Knebel 2 bis 3.",
+	_add(ETAPPE, "Etappe",
+		"Vier Runden, danach bietet sich der Boss an. Wer ihn aufschiebt, spielt eine weitere Runde; nach einem Boss beginnt eine neue Etappe, und wieder vergehen vier Runden bis zum nächsten Angebot. Fünf Bosse sind ein Lauf, der fünfte gewinnt ihn.",
+		CAT_BEGRIFFE)
+	_add(TOPF, "Topf",
+		"Der Schatz unter dem Glasboden der Grube. Jede Überladung legt Ware hinein: meist Geld, seltener Energie, Stations-Münzen, Stempel oder Module; welche als nächste kommt, steht am Zielbalken. Er bleibt über die Runden stehen, bis du auszahlst - ein Fumble leert ihn ganz, mit Backup nur zur Hälfte.",
+		CAT_BEGRIFFE)
+	_add(REIHE, "Reihe",
+		"Der Faktor des Topfs. Sie beginnt bei ×1 und steigt um 0,2 nach jeder Hand, die einzahlt, höchstens bis ×3. Auszahlen halbiert ihre Schritte, ein Fumble setzt sie auf ×1.",
+		CAT_BEGRIFFE)
+	_add(AUSZAHLEN, "Auszahlen",
+		"Holt den ganzen Topf heraus: Geld ins Chip-Tray, Energie in die Bank, Münzen an die Station, Stempel ins Lager, Module auf ihre Chips. Geht zwischen den Händen und im Laden, nie solange Würfel liegen, und halbiert die Reihe. Die Runde endet davon nicht.",
+		CAT_BEGRIFFE)
+	_add(MUENZE, "Stations-Münze",
+		"Ein schwerer Kupfer-Zahnkranz aus dem Topf. Eingeworfen öffnet er die Station für eine Benutzung. Münzen verfallen nicht.",
+		CAT_BEGRIFFE)
+	_add(EXPANSION, "Expansion",
+		"Eine kleine Maschine am Rand der Grube, die eine Regel des Spiels ändert. Höchstens drei je Lauf: nach Boss 1, 2 und 3 liegen bis zu drei zur Wahl, eine steckst du ein. Jede hat fünf Steckplätze für Patches. Alle neun stehen unter Expansions im Index.",
+		CAT_BEGRIFFE)
+	_add(PATCH, "Patch",
+		"Ein Steckteil für eine Expansion, in fünf Seltenheiten; gleiche Patches addieren sich. Patches gibt es nur im Patch-Feld des Ladens. Ist die Expansion voll, wählst du am Feld, welcher Patch weicht.",
+		CAT_BEGRIFFE)
+	_add(FIRMWARE, "Firmware",
+		"Der legendäre Patch einer Expansion: er ändert ihr Verhalten grundlegend und steckt höchstens einmal je Expansion. Nach Boss 4 liegt Firmware zur Wahl, sonst steht sie selten und teuer im Patch-Feld. Manche Firmware schaltet gewöhnliche Patches derselben Expansion ab.",
+		CAT_BEGRIFFE)
+	_add(SELTENHEIT, "Seltenheit",
+		"Die Stufe eines Patches: Normal (grau), Ungewöhnlich (grün), Selten (blau), Episch (violett), Legendär (orange). Sie bestimmt die Zahl des Patches und seinen Preis; die LED an der Kachel zeigt sie.",
+		CAT_BEGRIFFE)
+	_add(PATCH_FELD, "Patch-Feld",
+		"Die Spalte rechts der Charms im Regal: drei Patches für deine Expansions, nie dreimal dasselbe. Je Besuch des Ladens kaufst du einen. Ohne Expansion bleibt das Feld leer. Firmware liegt nur aus, wenn ihre Expansion noch keine trägt.",
+		CAT_BEGRIFFE)
+	_add(SCHULDEN, "Schulden",
+		"Mit der Expansion Overflow darf dein Geld unter null fallen, bis an den Schuldenrahmen: kaufen geht, solange der Preis darin Platz hat. Zu jedem Rundenbeginn wird ein Teil der Schulden erlassen. Gebühren und Abzüge ziehen nie ins Minus. Schulden stehen rot im Hub und über dem Chip-Tray.",
+		CAT_BEGRIFFE)
+	_add(ANSAGE, "Ansage",
+		"Mit der Expansion Prognose sagst du vor dem ersten Wurf jeder Runde eine Kombination an: ein Klick auf ihren Kombi-Chip, änderbar bis zum ersten Wurf. Die angesagte Kombination trägt einen blauen Rahmen samt Schild mit ihrem Faktor. Eine Hand dieser Kombination zählt mehr, jede andere halb.",
 		CAT_BEGRIFFE)
 
 ## Item-Einträge aus den data/-Katalogen. Spiegel-Gravuren (Material/Rune/
@@ -406,37 +457,44 @@ static func _build_items() -> void:
 				"%s\nZahl-Gravur, %s." % [engraving.description,
 					Engraving.rarity_name(engraving.rarity)], CAT_GRAVUREN)
 	for clause in DealClause.all():
-		var kind := "Bonusklausel" if clause.kind == DealClause.Kind.BONUS else "Malusklausel"
 		_add("clause:%s" % clause.id, clause.display_name,
-			"%s\n%s eines Vertrags mit dem Haus." % [DealClause.text_for(clause.id, 1), kind],
-			CAT_KLAUSELN)
+			"%s\nBoss-Kondition." % DealClause.text_for(clause.id, 1), CAT_KLAUSELN)
 	for part in ComboPart.all():
 		_add("part:%s" % part.id, part.display_name, part_body(part), CAT_MODULE)
-	for circuit in Circuit.all():
-		if Circuit.NOT_OFFERED.has(circuit.id):
-			continue
-		_add("circuit:%s" % circuit.id, circuit.display_name, "%s\nSchaltung, %s." % [circuit.text,
-			CIRCUIT_KLASS_NAMES[circuit.klass]], CAT_SCHALTUNGEN)
 	for station in Station.all():
 		_add("station:%s" % station.id, station.display_name, station_body(station), CAT_STATIONEN)
+	for expansion in Expansion.all():
+		_add("expansion:%s" % expansion.id, expansion.display_name, expansion_body(expansion.id), CAT_EXPANSIONS)
 
-## Je Station: Einlage, Ausgabe, Kosten (die Zahlen stehen in GameRun, ein Test hält sie).
+## Regel einer Expansion, dazu ihre Patches und Firmware beim Namen.
+static func expansion_body(expansion_id: String) -> String:
+	var patches: Array[String] = []
+	for patch_id in Patch.ids_for(expansion_id):
+		if not Patch.is_firmware_id(patch_id):
+			patches.append(Patch.name_of(patch_id))
+	var firmware: Array[String] = []
+	for patch_id in Patch.firmware_for(expansion_id):
+		firmware.append(Patch.name_of(patch_id))
+	return "%s\nPatches: %s.\nFirmware: %s." % [Expansion.RULES.get(expansion_id, ""),
+		", ".join(patches), ", ".join(firmware)]
+
+## Je Station: Einlage und Ausgabe; bezahlt wird mit der Münze.
 const STATION_FACTS := {
-	Station.FUSER: ["3 Stempel derselben Sorte und Klasse", "1 Stempel der nächsten Klasse", "frei"],
-	Station.CHARGER: ["1 Stempel", "derselbe mit +1 Ladung, höchstens 3", "2 Energie"],
-	Station.RESHAPER: ["2 Stempel: Wirkung und Form", "1 Stempel, der Formgeber verfällt", "Zellen² Geld der Form, höchstens $64"],
-	Station.DISCHARGER: ["bis 3 Stempel", "Ladungen² zufällige Stempelungen im Block der Bank, beim PRÄGEN", "1 Energie je Stempel"],
-	Station.MILL: ["1 Stempel", "eine Zelle mehr oder weniger", "Zellen² Geld der neuen Form, höchstens $64"],
-	Station.COPIER: ["1 Stempel", "Original und Kopie mit 1 Ladung", "$6 / $12 / $20 nach Klasse"],
-	Station.CONVERTER: ["1 Stempel", "neue Wirkung derselben Sorte, Wahl aus drei", "1 Energie beim Würfeln"],
-	Station.SHREDDER: ["1 Stempel", "Energie: Zellen × Ladungen / 3, mindestens 1", "frei, gibt Energie"],
-	Station.SOULFORGE: ["ein beseelter Würfel der Bank", "neue Seele gleicher Seltenheit, Wahl aus drei", "1 / 2 / 3 / 4 Energie nach Seltenheit"],
+	Station.FUSER: ["3 Stempel derselben Sorte und Klasse", "1 Stempel der nächsten Klasse"],
+	Station.CHARGER: ["1 Stempel", "derselbe mit +1 Ladung, höchstens 3"],
+	Station.RESHAPER: ["2 Stempel: Wirkung und Form", "1 Stempel, der Formgeber verfällt"],
+	Station.DISCHARGER: ["bis 3 Stempel", "Ladungen² zufällige Stempelungen im Block der Bank, beim PRÄGEN"],
+	Station.MILL: ["1 Stempel", "eine Zelle mehr oder weniger"],
+	Station.COPIER: ["1 Stempel", "Original und Kopie mit 1 Ladung"],
+	Station.CONVERTER: ["1 Stempel", "neue Wirkung derselben Sorte, Wahl aus drei"],
+	Station.SHREDDER: ["1 Stempel", "Energie: Zellen × Ladungen / 3, mindestens 1"],
+	Station.SOULFORGE: ["ein beseelter Würfel der Bank", "neue Seele gleicher Seltenheit, Wahl aus drei"],
 }
 
 static func station_body(station: Station) -> String:
-	var facts: Array = STATION_FACTS.get(station.id, ["", "", station.cost_text])
-	return "%s\nEinlage: %s\nAusgabe: %s\nKosten: %s\nEinmal je Runde." % [station.description,
-		facts[0], facts[1], facts[2]]
+	var facts: Array = STATION_FACTS.get(station.id, ["", ""])
+	return "%s\nEinlage: %s\nAusgabe: %s\nKosten: eine Stations-Münze, eine Benutzung." % [station.description,
+		facts[0], facts[1]]
 
 ## Wirkung, Phase, Seltenheit und Bezugsquelle eines Moduls.
 static func part_body(part: ComboPart) -> String:

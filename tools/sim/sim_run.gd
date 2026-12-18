@@ -1,12 +1,14 @@
 extends RefCounted
-## EIN simulierter Lauf: nur core/ und data/, der Bot entscheidet jede Frage. Die
-## Reihenfolge der GameRun-Aufrufe zwischen den Runden folgt scene_root
-## (_on_round_complete → _play_tray_return → Laden … → _on_shop_closed
-## → advance_round → _start_new_round → _on_deal_signed).
+## EIN simulierter Lauf: nur core/ und data/, der Bot entscheidet jede Frage. Reihenfolge wie
+## scene_root: begin_round → (Boss-Angebot annehmen/aufschieben) → Ansage → Hände → finish_round
+## → (Boss-Sieg: Expansion bzw. Firmware) → Topf → Laden → Schwarzmarkt → Werkstatt und Münzen
+## → advance_round.
 
 const SimBan := preload("res://tools/sim/sim_ban.gd")
 
-const ENDED_GAME_OVER := "game_over"
+const ENDED_WON := "won"
+const ENDED_BLIND := "blind"
+const ENDED_BOSS := "boss"
 const ENDED_MAX := "max_rounds"
 const ENDED_ERROR := "error"
 ## Netze gegen Endlosschleifen (ein Lauf, der sie reißt, ist ein Fehler, kein Hänger).
@@ -20,6 +22,9 @@ var ban
 ## Gesperrtes, das trotzdem im Protokoll landete - muß leer bleiben.
 var ban_leaks: Array = []
 var seed_value := 0
+## Lauf-Optionen: grant (Expansions ab Start), grant_patches (zufällige Patches ab Start),
+## force_expansion (erste Wahl erzwungen).
+var options := {}
 var offered: Array = []
 var taken: Array = []
 var rounds: Array = []
@@ -28,36 +33,63 @@ var error_reason := ""
 ## Wo der Lauf gerade steht - ein Skriptfehler hinterläßt hier seine Stelle.
 var step := ""
 var completed := false
+## Protokoll der laufenden Runde.
+var cur := {}
+var expansions_log: Array = []
+var max_debt := 0
+var credit_seen := 0
+## Auszahlungen mitten in einer Phase: ihr Zuwachs zählt nicht zur Phase.
+var _cashed := Vector2i.ZERO
 
 ## Spielt den Lauf und liefert die Protokoll-Zeile.
-func play(p_seed: int, p_bot, max_rounds: int, banned: Array) -> Dictionary:
+func play(p_seed: int, p_bot, max_rounds: int, banned: Array, p_options := {}) -> Dictionary:
 	seed_value = p_seed
 	bot = p_bot
+	options = p_options
 	ban = SimBan.new(banned)
 	seed(p_seed)
 	step = "new_run"
 	run = GameRun.new_run()
 	engine = RoundEngine.new(run)
+	_apply_grants()
 	bot.begin_run(self)
 	var ended := ENDED_MAX
 	var reached := 0
 	while error_reason == "":
+		_open_round_log()
 		step = "round %d start" % run.round_number
 		engine.begin_round()
-		if not _sign_deal() or not _check():
+		if engine.boss_pending and not _decide_boss():
 			break
+		cur["boss"] = run.is_boss_round()
+		cur["leg"] = run.bosses_beaten + 1
+		cur["leg_round"] = run.leg_round
+		if run.is_boss_round():
+			cur["condition"] = run.boss_clause
+		if not _rig_pending() or not _announce() or not _check():
+			break
+		var mark := _mark()
 		if not _play_hands():
 			break
+		_book_delta(mark, "hands")
 		step = "round %d finish" % run.round_number
+		mark = _mark()
 		var result := engine.finish_round()
-		_log_round(result)
+		_book_delta(mark, "round")
+		_log_deposit(result.get("boss_receipt", {}))
+		for entry: Dictionary in engine.last_rig_income:
+			_bump("rig_income", int(entry["money"]))
+		_close_round_log(result)
 		if not _check():
 			break
 		if not bool(result.get("won", false)):
-			ended = ENDED_GAME_OVER
+			ended = ENDED_BOSS if run.is_boss_round() else ENDED_BLIND
 			break
 		reached = run.round_number
-		if not _solder() or not _check():
+		if bool(result.get("run_won", false)):
+			ended = ENDED_WON
+			break
+		if not _rig_choice() or not _check():
 			break
 		if run.round_number >= max_rounds:
 			ended = ENDED_MAX
@@ -73,9 +105,18 @@ func line(ended: String, reached: int, banned: Array) -> Dictionary:
 	var out := {
 		"seed": seed_value,
 		"bot": bot.bot_name,
+		"policy": bot.policy,
+		"options": options,
 		"banned": banned,
 		"reached_round": reached,
 		"ended": ended,
+		"won": ended == ENDED_WON,
+		"bosses": run.bosses_beaten,
+		"postponed": _postponed_total(),
+		"expansions": expansions_log,
+		"rig": run.rig.owned_ids(),
+		"max_debt": max_debt,
+		"pot_left": snappedf(run.pot.worth(), 0.01),
 		"rounds": rounds,
 		"offered": offered,
 		"taken": taken,
@@ -89,20 +130,49 @@ func line(ended: String, reached: int, banned: Array) -> Dictionary:
 		out["step"] = step
 	return out
 
+func _postponed_total() -> int:
+	var n := 0
+	for r: Dictionary in rounds:
+		n += int(r.get("postponed", 0))
+	return n
+
 func _fail(reason: String) -> void:
 	if error_reason == "":
 		error_reason = "%s (%s)" % [reason, step]
 
 ## Die Invarianten nach jedem Schritt.
 func _check() -> bool:
-	if run.money < 0:
-		_fail("Geld < 0: %d" % run.money)
+	credit_seen = maxi(credit_seen, run.credit_limit())
+	max_debt = maxi(max_debt, -run.money)
+	var pot := run.pot
+	if run.money < -credit_seen:
+		_fail("Geld %d unter dem Rahmen −%d" % [run.money, credit_seen])
 	elif run.energy < 0 or run.energy > run.energy_cap():
 		_fail("Energie %d außerhalb 0..%d" % [run.energy, run.energy_cap()])
 	elif run.owned_charms.size() > run.charm_capacity():
 		_fail("Charms %d > Kapazität %d" % [run.owned_charms.size(), run.charm_capacity()])
 	elif run.owned_pool.size() != GameRun.POOL_SIZE:
 		_fail("Vorrat %d statt %d" % [run.owned_pool.size(), GameRun.POOL_SIZE])
+	elif pot.money < 0 or pot.energy < 0 or pot.coins < 0 or pot.steps < 0 or pot.steps > Pot.MAX_STEPS:
+		_fail("Topf kaputt: $%d ⚡%d M%d Reihe %d" % [pot.money, pot.energy, pot.coins, pot.steps])
+	elif run.station_coins < 0:
+		_fail("Münzen %d" % run.station_coins)
+	elif run.round_points < 0:
+		_fail("Punkte %d" % run.round_points)
+	elif run.rig.owned.size() > ExpansionRig.MAX_OWNED:
+		_fail("%d Expansions" % run.rig.owned.size())
+	elif run.bosses_beaten > GameRun.BOSS_COUNT:
+		_fail("%d Bosse" % run.bosses_beaten)
+	else:
+		for e in run.rig.owned:
+			var firmware := 0
+			for p in e.slots:
+				if p != null and p.is_firmware:
+					firmware += 1
+				if p != null and p.expansion != e.id:
+					_fail("Patch %s steckt in %s" % [p.id, e.id])
+			if e.slots.size() != Expansion.SLOTS or firmware > 1:
+				_fail("%s: %d Plätze, %d Firmware" % [e.id, e.slots.size(), firmware])
 	return error_reason == ""
 
 func _offer(kind: String, id: String) -> void:
@@ -117,65 +187,153 @@ func _note_leak(kind: String, id: String) -> void:
 	if ban != null and ban.is_banned(kind, id):
 		ban_leaks.append({"round": run.round_number, "kind": kind, "id": id})
 
-# --- Deal ------------------------------------------------------------------------
+# --- Startgaben (Absturz-Test) ------------------------------------------------------
 
-func _sign_deal() -> bool:
-	if run.path_pending():
-		return _take_path()
-	if run.route_offers.is_empty():
+func _apply_grants() -> void:
+	var grants: Array = options.get("grant", []).duplicate()
+	for k in int(options.get("grant_cycle", 0)):
+		grants.append(Expansion.IDS[(seed_value + k) % Expansion.IDS.size()])
+	for id in grants:
+		if run.rig.add(String(id)) != null:
+			expansions_log.append({"round": 0, "id": String(id), "how": "grant"})
+	var count := int(options.get("grant_patches", 0))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value * 7919 + 13
+	for _i in count:
+		var rolled := run.rig.roll_patches(1, rng)
+		if rolled.is_empty():
+			break
+		var patch: Patch = rolled[0]
+		var slot = bot.patch_slot(run, patch)
+		if run.patch_refusal(patch, slot) == "":
+			run.rig.install(patch, slot)
+	if run.monochrome_pending():
+		run.choose_monochrome(DiceScoring.FULL_HOUSE)
+
+# --- Rundenprotokoll ------------------------------------------------------------------
+
+func _open_round_log() -> void:
+	cur = {"round": run.round_number, "boss": false, "postponed": 0, "fumbles": 0, "rerolls": 0,
+		"forgiven": {}, "dep": {}, "dep_n": {}, "cash": [], "pot_lost": 0.0, "money": {}, "energy": {},
+		"coins_in": 0, "coins_used": 0, "patches": [], "spent": {}}
+
+func _close_round_log(result: Dictionary) -> void:
+	cur["blind"] = run.effective_goal()
+	cur["blind_value"] = snappedf(run.blind_value, 0.1)
+	cur["points"] = run.round_points
+	cur["stages"] = int(result.get("stages", 0))
+	cur["bars"] = run.bars_paid
+	cur["hands"] = engine.hands_taken
+	cur["fumbles"] = run.round_fumbles
+	cur["streak"] = run.pot.steps
+	cur["pot_worth"] = snappedf(run.pot.worth(), 0.01)
+	cur["money_end"] = run.money
+	cur["energy_end"] = run.energy
+	cur["coins"] = run.station_coins
+	cur["charms"] = run.owned_charms.size()
+	rounds.append(cur)
+
+func _bump(key: String, amount: float, field := "") -> void:
+	if field == "":
+		cur[key] = cur.get(key, 0) + amount
+		return
+	var d: Dictionary = cur[field]
+	d[key] = d.get(key, 0) + amount
+
+func _mark() -> Vector2i:
+	return Vector2i(run.money, run.energy)
+
+## Geld- und Energie-Zuwachs einer Phase unter ihrem Namen.
+func _book_delta(mark: Vector2i, source: String) -> void:
+	var dm := run.money - mark.x - _cashed.x
+	var de := run.energy - mark.y - _cashed.y
+	_cashed = Vector2i.ZERO
+	if dm != 0:
+		_bump(source, dm, "money")
+	if de != 0:
+		_bump(source, de, "energy")
+
+func _log_deposit(receipt: Dictionary) -> void:
+	if receipt.is_empty():
+		return
+	var ware := String(receipt.get("ware", ""))
+	_bump(ware, 1, "dep_n")
+	_bump("value", snappedf(float(receipt["value"]), 0.01), "dep")
+	_bump("money", int(receipt["money"]), "dep")
+	_bump("energy", int(receipt["energy"]), "dep")
+	_bump("coins", int(receipt["coins"]), "dep")
+	_bump("goods", (receipt["packs"] as Array).size() + (receipt["parts"] as Array).size(), "dep")
+
+# --- Boss, Ansage, Expansions ---------------------------------------------------------
+
+func _decide_boss() -> bool:
+	step = "round %d boss" % run.round_number
+	ban.filter_boss(self)
+	_offer("condition", String(run.boss_offer.get("clause", "")))
+	var accept: bool = bot.decide_boss(self)
+	var ok := engine.accept_boss() if accept else engine.postpone_boss()
+	if not ok:
+		_fail("Boss-Entscheid verweigert")
+		return false
+	if accept:
+		_take("condition", run.boss_clause)
+	else:
+		cur["postponed"] = 1
+	return true
+
+## Ansage vor dem ersten Wurf (Prognose, Ensemble).
+func _announce() -> bool:
+	if not run.call_pending():
 		return true
-	step = "round %d deal" % run.round_number
-	ban.filter_deals(self)
-	var state := run.route_view_state()
-	for card: Dictionary in state["cards"]:
-		_log_card(card, false)
-	var index: int = bot.pick_deal(self, state)
-	var card: Dictionary = state["cards"][index]
-	if not engine.sign_deal(index):
-		_fail("Deal %d nicht unterschrieben" % index)
+	step = "round %d call" % run.round_number
+	var keys: Array = bot.pick_calls(self, run.call_needed())
+	if not engine.announce(keys):
+		_fail("Ansage %s verweigert" % [keys])
 		return false
-	_log_card(card, true)
+	cur["calls"] = keys
 	return true
 
-func _take_path() -> bool:
-	step = "round %d path" % run.round_number
-	var state := run.path_view_state()
-	var lane: int = bot.pick_path(self, state)
-	for node: Dictionary in state["rows"][int(state["row"])]:
-		if String(node["state"]) == GameRun.PATH_REACHABLE:
-			_offer("circuit", String(node["circuit"].get("id", "")))
-	if not engine.sign_path(lane):
-		_fail("Knoten %d nicht genommen" % lane)
-		return false
-	var node: Dictionary = state["rows"][int(state["row"])][lane]
-	_take("circuit", String(node["circuit"].get("id", "")))
-	_take("deal_tier", str(int(node.get("tier", 0))))
-	for clause: Dictionary in node.get("malus", []):
-		_take("clause", String(clause["id"]))
+## Offene Pflicht-Wahlen des Rigs (Monochrom).
+func _rig_pending() -> bool:
+	if run.monochrome_pending():
+		var key: String = bot.pick_mono(self)
+		if not run.choose_monochrome(key):
+			_fail("Monochrom %s verweigert" % key)
+			return false
 	return true
 
-## Nach bestandener Boss-Runde: der Bot lötet eine Akt-Schaltung.
-func _solder() -> bool:
-	if not run.solder_pending:
-		return true
-	step = "round %d solder" % run.round_number
-	var row: int = bot.pick_solder(self)
-	var circuit_id := run.akt_circuits[row] if row >= 0 else ""
-	if not run.solder(row):
-		_fail("Löten %d verweigert" % row)
-		return false
-	_take("solder", circuit_id)
-	return true
-
-func _log_card(card: Dictionary, chosen: bool) -> void:
-	var record: Callable = _take if chosen else _offer
-	record.call("deal_tier", str(int(card.get("tier", 0))))
-	for side in ["bonus", "malus"]:
-		for clause: Dictionary in card.get(side, []):
-			record.call("clause", String(clause["id"]))
-	var soul: Dictionary = card.get("soul", {})
-	if not soul.is_empty():
-		record.call("boss_soul", String(soul["id"]))
+## Nach dem Boss-Sieg: Expansion (Boss 1–3) oder Firmware (Boss 4).
+func _rig_choice() -> bool:
+	if not run.expansion_offers.is_empty():
+		step = "round %d expansion" % run.round_number
+		var forced := String(options.get("force_expansion", ""))
+		if forced != "" and run.rig.owned.is_empty() and not run.expansion_offers.has(forced):
+			run.expansion_offers[0] = forced
+		ban.filter_expansions(self)
+		for id in run.expansion_offers:
+			_offer("expansion", id)
+		var pick: String = forced if forced != "" and run.rig.owned.is_empty() \
+			else bot.pick_expansion(self, run.expansion_offers)
+		if not run.take_expansion(pick):
+			_fail("Expansion %s verweigert" % pick)
+			return false
+		_take("expansion", pick)
+		expansions_log.append({"round": run.round_number, "id": pick, "how": "boss"})
+	if not run.firmware_offers.is_empty():
+		step = "round %d firmware" % run.round_number
+		for p in run.firmware_offers:
+			_offer("firmware", p.id)
+		var index: int = bot.pick_firmware(self, run.firmware_offers)
+		if index >= 0:
+			var patch := run.firmware_offers[index]
+			var slot: int = bot.patch_slot(run, patch)
+			if not run.take_firmware(index, slot):
+				_fail("Firmware %s verweigert" % patch.id)
+				return false
+			_take("firmware", patch.id)
+		else:
+			run.firmware_offers.clear()
+	return _rig_pending()
 
 # --- Hände -----------------------------------------------------------------------
 
@@ -188,10 +346,13 @@ func _play_hands() -> bool:
 			_fail("Runde endet nicht")
 			return false
 		if not engine.has_rolled:
-			if engine.throw().is_empty():
+			if run.pot_cash_allowed() and bot.want_cash_out(self, "hand"):
+				_cash_out("hand")
+			var first := engine.throw()
+			if first.is_empty():
 				_fail("Erster Wurf verweigert")
 				return false
-			if not _check():
+			if not _note_throw(first) or not _check():
 				return false
 			continue
 		var decision: Dictionary = bot.after_throw(self)
@@ -210,13 +371,26 @@ func _play_hands() -> bool:
 				if result.is_empty():
 					_fail("Nehmen verweigert")
 					return false
+				for receipt: Dictionary in result.get("receipts", []):
+					_log_deposit(receipt)
 				_book_share(result, defs, faces)
 				if bot.has_method("note_take"):
-					bot.note_take(String(result["key"]))
+					bot.note_take(String(result["key"]), int(result["total"]))
 			"reroll":
-				if engine.throw(slots).is_empty():
+				var before := int(decision.get("now", 0))
+				cur["rerolls"] += 1
+				var thrown := engine.throw(slots)
+				if thrown.is_empty():
 					_fail("Neuwurf verweigert")
 					return false
+				if not _note_throw(thrown):
+					return false
+				if not bool(thrown["fumble"]) and not bool(thrown["forgiven"]) \
+						and run.undo_available() and bot.want_undo(self, before):
+					if engine.undo().is_empty():
+						_fail("Undo verweigert")
+						return false
+					_bump("undo_manual", 1, "forgiven")
 			_:
 				_fail("unbekannte Hand-Antwort")
 				return false
@@ -224,22 +398,58 @@ func _play_hands() -> bool:
 			return false
 	return true
 
-func _log_round(result: Dictionary) -> void:
-	rounds.append({
-		"round": run.round_number,
-		"blind": run.effective_goal(),
-		"points": run.round_points,
-		"stages": int(result.get("stages", 0)),
-		"hands": engine.hands_taken,
-		"fumbles": run.round_fumbles,
-		"money": run.money,
-		"energy": run.energy,
-	})
+## Wurf-Ausgang protokollieren und die Fumble-Invarianten prüfen.
+func _note_throw(result: Dictionary) -> bool:
+	if bool(result.get("forgiven", false)):
+		_bump(String(result.get("reason", "")), 1, "forgiven")
+	if not bool(result.get("fumble", false)):
+		return true
+	var booking: Dictionary = result.get("fumble_booking", {})
+	var after := int(booking.get("points", 0))
+	var before := after + int(booking.get("lost_points", 0))
+	if after < before and run.stages_cleared(after) < run.stages_cleared(before):
+		_fail("Fumble warf %d Punkte unter einen vollen Balken (%d)" % [after, before])
+		return false
+	var lost: Dictionary = booking.get("pot_lost", {})
+	if not lost.is_empty():
+		cur["pot_lost"] += float(lost.get("money", 0)) / Pot.MONEY_PER_VALUE + float(lost.get("energy", 0)) \
+			+ float(Pot.WARE_PRICE[Pot.WARE_COIN]) * float(int(lost.get("coins", 0)) + (lost.get("packs", []) as Array).size() \
+			+ (lost.get("parts", []) as Array).size())
+	var receipts: Array = booking.get("receipts", [])
+	for receipt: Dictionary in receipts:
+		_log_deposit(receipt)
+	if not bool(booking.get("pot_halved", false)) and receipts.is_empty() and not run.pot.is_empty():
+		_fail("Fumble ließ den Topf stehen")
+		return false
+	if not bool(booking.get("point_free", false)) and not run.streak_survives_fumble() and run.pot.steps != 0 \
+			and receipts.is_empty():
+		_fail("Fumble ließ die Reihe stehen")
+		return false
+	return true
+
+func _cash_out(where: String) -> void:
+	var mark := _mark()
+	var coins := run.station_coins
+	var receipt := engine.cash_out()
+	if receipt.is_empty():
+		return
+	var held := _cashed
+	_cashed = Vector2i.ZERO
+	_book_delta(mark, "pot")
+	_cashed = held + Vector2i(run.money - mark.x, run.energy - mark.y)
+	cur["coins_in"] += run.station_coins - coins
+	cur["cash"].append({"where": where, "money": int(receipt["money"]) + int(receipt["energy_money"]),
+		"energy": int(receipt["energy"]), "coins": int(receipt["coins"]),
+		"goods": (receipt["packs"] as Array).size() + (receipt["parts"] as Array).size(),
+		"steps": [int(receipt["steps_before"]), int(receipt["steps_after"])]})
+	for pack: Pack in receipt["packs"]:
+		_take("pot_card", _card_id(pack))
+	_install_modules()
 
 # --- Punkt-Anteile ---------------------------------------------------------------
 
 ## Je Quelle die Basis- und Mult-Zuwächse der Schrittliste (wie RoundLog.flatten sie
-## zerlegt): Kombination, Augen, Material, Rune, Seele, Charm-Id, Modul-Id. Krits zählen
+## zerlegt): Kombination, Augen, Material, Rune, Seele, Charm-Id, Modul-Id, Expansion. Krits zählen
 ## mit dem Zuwachs, den sie dem laufenden Mult geben.
 func _book_share(result: Dictionary, defs: Array, faces: Array) -> void:
 	var breakdown: Dictionary = result["breakdown"]
@@ -299,6 +509,12 @@ func _book_share(result: Dictionary, defs: Array, faces: Array) -> void:
 				_add_share(source, nb - base, nm - mult)
 				base = nb
 				mult = nm
+	for e: Dictionary in breakdown.get("expansion_steps", []):
+		var nb := float(e.get("base_after", base))
+		var nm := float(e.get("mult_after", mult))
+		_add_share("expansion:" + String(e.get("expansion", "")), nb - base, nm - mult)
+		base = nb
+		mult = nm
 
 ## Eine Zündung bzw. ein Glied: Augen (bzw. die Glied-Quelle), Material/Seele, Charm-Anteil, Krits.
 func _book_firing(entry: Dictionary, def: DieDefinition, face: int, ids: Array[String],
@@ -349,16 +565,34 @@ func _add_share(source: String, base: float, mult: float) -> void:
 # --- Zwischen den Runden ---------------------------------------------------------
 
 func _between_rounds() -> bool:
+	step = "round %d cash" % run.round_number
+	if run.pot_cash_allowed() and bot.want_cash_out(self, "round"):
+		_cash_out("round")
+	_cashed = Vector2i.ZERO
+	if not _check():
+		return false
 	step = "round %d shop" % run.round_number
+	var mark := _mark()
 	if not _shop() or not _check():
 		return false
+	_book_delta(mark, "shop")
 	step = "round %d secret" % run.round_number
+	mark = _mark()
 	if not _secret_shop() or not _check():
 		return false
+	_book_delta(mark, "secret")
 	step = "round %d workshop" % run.round_number
+	mark = _mark()
+	if not _coins() or not _check():
+		return false
 	if not _workshop() or not _check():
 		return false
+	if not _coins() or not _check():
+		return false
+	_book_delta(mark, "workshop")
 	_discard_pack_parts()
+	if not _rig_pending():
+		return false
 	return _check()
 
 func _soul_id(die: DieDefinition) -> String:
@@ -369,50 +603,72 @@ func _soul_id(die: DieDefinition) -> String:
 func _shop() -> bool:
 	var spread = ShopStock.roll(run)
 	ban.filter_spread(self, spread)
+	ban.filter_patches(self, spread)
 	for charm in spread.charm_options:
 		_offer("charm", charm.id)
 	for i in spread.packs.size():
 		if not spread.pack_bought[i] and spread.packs[i] != null:
 			_offer(_pack_kind(spread.packs[i]), _pack_id(spread.packs[i]))
+	for p in spread.patches:
+		_offer("patch", _patch_id(p))
 	for _a in MAX_SHOP_ACTIONS:
 		var buy: Dictionary = bot.shop_buys(self, spread)
 		if buy.is_empty():
 			return true
 		var index := int(buy["index"])
-		if buy["type"] == "charm":
-			if not _buy_charm(spread, index):
-				return false
-		elif not _buy_pack(spread, index):
+		match String(buy["type"]):
+			"charm":
+				if not _buy_charm(spread, index):
+					return false
+			"patch":
+				if not _buy_patch(spread, index, int(buy.get("slot", -1))):
+					return false
+			_:
+				if not _buy_pack(spread, index):
+					return false
+		if not _rig_pending() or not _check():
 			return false
-		if not _check():
-			return false
+	return true
+
+func _patch_id(p: Patch) -> String:
+	return p.id if p.is_firmware else "%s:%d" % [p.id, p.rarity]
+
+func _buy_patch(spread, index: int, slot: int) -> bool:
+	var patch: Patch = spread.patches[index]
+	var price: int = spread.patch_prices[index]
+	if not ShopStock.buy_patch(run, spread, index, slot):
+		_fail("Patch-Kauf %s verweigert" % _patch_id(patch))
+		return false
+	_take("patch", _patch_id(patch))
+	cur["patches"].append(_patch_id(patch))
+	_bump("patch", price, "spent")
 	return true
 
 func _buy_charm(spread, index: int) -> bool:
 	var charm: Charm = spread.charm_options[index]
 	var price := ShopStock.charm_price(run, charm)
-	if spread.charm_bought[index] or run.charms_full() or run.money < price:
+	if spread.charm_bought[index] or run.charms_full() or not run.can_afford(price):
 		_fail("Charm-Kauf %d unzulässig" % index)
 		return false
-	var was_free := run.charm_is_free()
 	if not run.purchase_charm(charm, price):
 		_fail("Charm-Kauf verweigert")
 		return false
-	if was_free:
-		run.consume_free_charm()
 	spread.charm_bought[index] = true
 	_take("charm", charm.id)
+	_bump("charm", price, "spent")
 	return true
 
 func _buy_pack(spread, index: int) -> bool:
 	var pack: Resource = spread.packs[index]
 	var price := ShopStock.pack_price(run, pack)
-	if spread.pack_bought[index] or pack == null or run.money < price:
+	if spread.pack_bought[index] or pack == null or not run.can_afford(price):
 		_fail("Paket-Kauf %d unzulässig" % index)
 		return false
 	_take(_pack_kind(pack), _pack_id(pack))
 	if pack is Pack:
-		run.purchase_pack(pack as Pack, price)
+		if run.purchase_pack(pack as Pack, price) < 0:
+			_fail("Karten-Kauf verweigert")
+			return false
 	elif pack is CardPack:
 		if run.purchase_card_pack(pack as CardPack, price) == null:
 			_fail("Paket-Kauf verweigert")
@@ -423,6 +679,7 @@ func _buy_pack(spread, index: int) -> bool:
 			return false
 		ban.filter_pack_parts(self, pack as ModulePack)
 	spread.pack_bought[index] = true
+	_bump("pack", price, "spent")
 	return _resolve_choices() and _install_modules()
 
 ## Jede offene Auswahl sofort entscheiden (der Kauf öffnet).
@@ -534,11 +791,14 @@ func _secret_shop() -> bool:
 			_offer("secret", _secret_id(run.secret_stock[index]))
 			continue
 		var offer: Dictionary = run.secret_stock[index]
+		var price := run.secret_offer_price(offer)
 		if not run.buy_secret_offer(index):
 			_fail("Schwarzmarkt-Kauf %d verweigert" % index)
 			return false
 		_take("secret", _secret_id(offer))
-		if not _install_modules() or not _check():
+		_bump("secret_energy", price, "spent")
+		_bump("secret_buys", 1)
+		if not _resolve_choices() or not _install_modules() or not _check():
 			return false
 	return true
 
@@ -555,7 +815,7 @@ func _secret_id(offer: Dictionary) -> String:
 		return _card_id(item)
 	return kind
 
-# --- Werkstatt -------------------------------------------------------------------
+# --- Werkstatt und Stations-Münzen -----------------------------------------------
 
 func _workshop() -> bool:
 	var press: Dictionary = bot.workshop_press(self)
@@ -569,3 +829,86 @@ func _workshop() -> bool:
 		return true
 	_take("press", str(plan.size()))
 	return true
+
+## Münzen einwerfen, eine Station wählen und einmal schlicht benutzen.
+func _coins() -> bool:
+	for _guard in 10:
+		if run.station != "":
+			if not _use_station():
+				return true  # sie wartet, bis sie benutzt ist
+			continue
+		if run.station_coins <= 0 or not bot.want_coin(self):
+			return true
+		var offers := run.insert_station_coin()
+		if offers.is_empty():
+			return true
+		cur["coins_used"] += 1
+		for id in offers:
+			_offer("station", id)
+		var pick: String = bot.pick_station(self, offers)
+		if not run.choose_station(pick):
+			_fail("Station %s verweigert" % pick)
+			return false
+		_take("station", pick)
+	return true
+
+## Die schlichte Benutzung je Station; false = nichts gebucht (die Station wartet).
+func _use_station() -> bool:
+	var packs: Array = bot.press_cards(run)
+	packs.sort_custom(func(a, b) -> bool: return bot.card_value(a) > bot.card_value(b))
+	match run.station:
+		Station.CHARGER, Station.COPIER:
+			for pack in packs:
+				if not run.station_book([pack.pack_uid]).is_empty():
+					return true
+		Station.SHREDDER:
+			for i in range(packs.size() - 1, -1, -1):
+				if not run.station_book([packs[i].pack_uid]).is_empty():
+					return true
+		Station.MILL:
+			for pack in packs:
+				for cell in pack.stamp.add_spots():
+					if not run.station_book([pack.pack_uid], {"cell": cell, "add": true}).is_empty():
+						return true
+		Station.RESHAPER:
+			if packs.size() >= 2 and not run.station_book([packs[0].pack_uid, packs[1].pack_uid]).is_empty():
+				return true
+		Station.FUSER:
+			var by_sort := {}
+			for i in range(packs.size() - 1, -1, -1):
+				var sort := Pack.station_sort(packs[i])
+				if sort == "":
+					continue
+				var group: Array = by_sort.get(sort, [])
+				group.append(packs[i].pack_uid)
+				by_sort[sort] = group
+				if group.size() == 3 and not run.station_book(group).is_empty():
+					return true
+		Station.CONVERTER:
+			for pack in packs:
+				if run.station_book([pack.pack_uid]).is_empty():
+					continue
+				return not run.station_book([pack.pack_uid], {"option": 0}).is_empty()
+		Station.SOULFORGE:
+			for i in run.owned_pool.size():
+				if run.soulforge_candidates(i, 1).is_empty():
+					continue
+				if run.station_book([], {"die": i}).is_empty():
+					continue
+				return not run.station_book([], {"die": i, "option": 0}).is_empty()
+		Station.DISCHARGER:
+			return _discharge()
+	return false
+
+## Entlader: der schwächste entladbare Stempel blind auf den ersten Block.
+func _discharge() -> bool:
+	var packs: Array = bot.press_cards(run)
+	for i in range(packs.size() - 1, -1, -1):
+		if GameRun.discharge_refusal(packs[i]) != "":
+			continue
+		var plan := [{"slice": 0, "uid": packs[i].pack_uid, "seat": GameRun.PRESS_SEAT_DOCK,
+			"mode": GameRun.PRESS_BLIND}]
+		if run.press_plan_error(plan, 0) == "" and not run.press_cards(plan, 0).is_empty():
+			_take("press", "discharge")
+			return true
+	return false

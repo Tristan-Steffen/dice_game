@@ -862,21 +862,6 @@ func test_per_turn_money_stays_out_of_the_activation_plan():
 	assert_eq(report.activation_money, 0, "nichts davon hängt an einer Zündung")
 	assert_eq(report.money, EssenceEffects.BLACK_LIGHT_PER_DIE)
 
-func test_packet_bookings_sum_like_one_booking_under_a_money_factor():
-	# Zündungs-Geld bucht Paket für Paket (Straßenmusiker-Grammatik). Die
-	# Rundenfaktoren sind ganzzahlig, also kann die Stückelung nichts verlieren.
-	var run := GameRun.new_run()
-	run.sign_clauses(_ids([DealClause.HAPPY_HOUR]))
-	var factor := run.money_gain_factor()
-	assert_almost_eq(factor, 2.0, 0.0001)
-	var before := run.money
-	for value in ChipStackView.split_gain(7):
-		run.add_money(value)
-	var packets := run.money - before
-	run.money = before
-	run.add_money(7)
-	assert_eq(packets, run.money - before, "Pakete und Summe landen auf derselben Zahl")
-
 # --- Kaltverfestigung: ein Knochen auf Zeit -------------------------------------
 
 func test_work_hardening_adds_its_eye_to_every_firing():
@@ -897,13 +882,4 @@ func test_work_hardening_lands_in_sim_and_def_alike():
 		NO_CHARMS, -1, {}, _p([0]), false, _p([]), 0, 0, no_defs, _p([]), 1)
 	assert_eq(defs[0].faces[0], 6, "eine Zündung, ein Auge")
 	assert_true(report.grown.has(0), "die Seite meldet sich als gewachsen")
-	# Die Wertung zählt dieselbe Folge: Argon lässt Slot 0 zweimal zünden, die
-	# zweite sieht schon die 6. Basis 10 + 5 + 6 + 5, Mult 2.
-	var ctx := _argon(0)
-	ctx[DiceScoring.CTX_CLAUSE_GROWTH] = 1
-	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, _d([5, 5]), NO_CHARMS, false,
-		_m(["", ""]), {}, ctx), (10 + 5 + 6 + 5) * 2)
-	var breakdown := ScoreBreakdown.build(DiceScoring.TWO_KIND, _d([5, 5]), NO_CHARMS, false,
-		_m(["", ""]), {}, ctx)
-	assert_eq(int(breakdown["total"]), (10 + 5 + 6 + 5) * 2, "die Schrittliste spiegelt sie")
 

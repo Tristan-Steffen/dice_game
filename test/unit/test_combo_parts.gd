@@ -9,7 +9,7 @@ var run: GameRun
 
 func before_each() -> void:
 	run = GameRun.new_run()
-	run.active_deals.clear()
+	run.active_clauses.clear()
 
 func _d(values: Array) -> Array[int]:
 	var typed: Array[int] = []
@@ -356,34 +356,3 @@ func test_the_superconductor_cuts_the_energy_price_too():
 	run.owned_charms.append(Charm.superconductor())
 	assert_lte(run.secret_offer_price(offer), plain)
 	assert_eq(run.secret_offer_price(offer), CharmEffects.part_price(int(offer[GameRun.OFFER_PRICE]), run.charm_ids()))
-
-# --- Hitzestau ------------------------------------------------------------------
-
-func _sign(ids: Array) -> void:
-	var typed: Array[String] = []
-	typed.assign(ids)
-	run.sign_clauses(typed)
-
-func test_heat_buildup_destroys_a_part_per_fumble():
-	_sign([DealClause.HEAT_BUILDUP])
-	run.combo_parts[PAIR] = [ComboPart.resistor(), ComboPart.capacitor(), null]
-	run.note_fumble(false)
-	assert_not_null(run.last_fumble_lost_part, "ein Modul ist fort")
-	assert_eq(ComboPartEffects.part_count(run.parts_of(PAIR)), 1)
-	run.note_fumble(false)
-	run.note_fumble(false)
-	assert_eq(ComboPartEffects.part_count(run.parts_of(PAIR)), 0, "nichts bleibt")
-	assert_null(run.last_fumble_lost_part, "leere Chips verlieren nichts")
-
-func test_heat_buildup_spares_a_guarded_chip():
-	_sign([DealClause.HEAT_BUILDUP])
-	run.combo_parts[PAIR] = [ComboPart.blocking_diode(), ComboPart.resistor(), null]
-	for i in 5:
-		run.note_fumble(false)
-	assert_eq(ComboPartEffects.part_count(run.parts_of(PAIR)), 2, "die Sperrdiode schützt ihren Chip")
-
-func test_heat_buildup_needs_its_clause():
-	run.combo_parts[PAIR] = [ComboPart.resistor(), null, null]
-	run.note_fumble(false)
-	assert_eq(ComboPartEffects.part_count(run.parts_of(PAIR)), 1)
-

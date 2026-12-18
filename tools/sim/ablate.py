@@ -2,8 +2,8 @@
 """Ablation: dieselben Seeds wie ein Grundlauf, je Sperre noch einmal mit --ban gespielt.
 
 Wiederaufnehmbar: jeder Aufruf spielt nur fehlende Seeds (sim_main --resume) und hört nach
---budget Sekunden am Ende eines Häppchens auf. --jobs Godot-Prozesse laufen nebeneinander
-(gemessen auf 4 Kernen: 4 Prozesse = rund 3-facher Durchsatz, Zeilen je Seed bytegleich).
+--budget Sekunden am Ende eines Häppchens auf. Godot läuft über den Wrapper (WRAPPER), der
+über alle Agenten nur einen Prozess zur Zeit zuläßt; --jobs > 1 nur ohne Wrapper.
 
 Beispiel:
   python tools/sim/ablate.py --baseline ".../runs_gierig.jsonl" --bot gierig \
@@ -27,7 +27,9 @@ sys.path.insert(0, HERE)
 import report  # noqa: E402
 
 GODOT = "E:/Godot/Godot_v4.7-stable_win64_console.exe"
-PER_RUN_LIMIT = 60  # Sekunden je Lauf als Netz für den Prozess-Timeout
+WRAPPER = "/e/Godot/fumble-build/godot.sh"
+BASH = "C:/Program Files/Git/bin/bash.exe"
+PER_RUN_LIMIT = 30  # Sekunden je Lauf als Netz für den Prozess-Timeout
 IGNORED_KEYS = {"banned", "ban_hits", "ban_leaks"}
 
 
@@ -53,10 +55,29 @@ def ban_file(out_dir, ban):
     return os.path.join(out_dir, "runs_ban_" + re.sub(r"[^A-Za-z0-9_.-]+", "_", ban) + ".jsonl")
 
 
-def done_seeds(path, bot, ban):
+def done_seeds(path, bot, ban, extra=None):
+    """extra = (policy, options) wie im Protokoll; None = egal."""
     want = [ban] if ban else []
-    return {int(l["seed"]) for l in read_lines(path)
-            if l.get("bot") == bot and l.get("banned") == want}
+    out = set()
+    for l in read_lines(path):
+        if l.get("bot") != bot or l.get("banned") != want:
+            continue
+        if extra is not None and ((l.get("policy") or {}) != extra[0] or (l.get("options") or {}) != extra[1]):
+            continue
+        out.add(int(l["seed"]))
+    return out
+
+
+def sim_args(policy, options):
+    """Die Kommandozeilen-Argumente zu policy und options (Spiegel von sim_main)."""
+    args = []
+    if policy:
+        args += ["--policy", ",".join(f"{k}={v}" for k, v in policy.items())]
+    names = {"grant": "--grant", "grant_cycle": "--grant-cycle", "grant_patches": "--grant-patches",
+             "force_expansion": "--force-expansion", "tag": "--tag"}
+    for k, v in options.items():
+        args += [names[k], "/".join(v) if isinstance(v, list) else str(v)]
+    return args
 
 
 def chunks(missing, size):
@@ -75,21 +96,32 @@ def chunks(missing, size):
 WRITE_LOCK = threading.Lock()
 
 
-def play(ban, bot, seeds, out_path, max_rounds):
+def play(ban, bot, seeds, out_path, max_rounds, extra_args=()):
     """Spielt einen Seed-Block in eine eigene Teil-Datei und hängt sie dann an out_path."""
     part = f"{out_path}.{seeds[0]}.part"
     if os.path.exists(part):
         os.remove(part)
-    cmd = [GODOT, "--headless", "--path", REPO, "--quit-after", "100000",
-           "--script", "res://tools/sim/sim_main.gd", "--",
-           "--runs", str(len(seeds)), "--seed", str(seeds[0]), "--bot", bot,
-           "--max-rounds", str(max_rounds), "--out", part]
+    limit = PER_RUN_LIMIT * len(seeds) + 30
+    godot_args = ["--headless", "--path", REPO, "--quit-after", "1000000",
+                  "--script", "res://tools/sim/sim_main.gd", "--",
+                  "--runs", str(len(seeds)), "--seed", str(seeds[0]), "--bot", bot,
+                  "--max-rounds", str(max_rounds), "--out", part] + list(extra_args)
     if ban:
-        cmd += ["--ban", ban]
+        godot_args += ["--ban", ban]
+    log = part + ".log"
+    if os.path.exists(BASH):
+        cmd = [BASH, WRAPPER, str(limit), log] + godot_args
+    else:
+        cmd = [GODOT] + godot_args
     started = time.time()
     proc = subprocess.run(cmd, cwd=REPO, capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=PER_RUN_LIMIT * len(seeds) + 30)
-    tail = [l for l in proc.stdout.splitlines() if l.startswith(("sim:", "FEHLER"))]
+                          errors="replace", timeout=limit + 600)
+    out_text = proc.stdout
+    if os.path.exists(log):
+        with open(log, encoding="utf-8", errors="replace") as f:
+            out_text += f.read()
+        os.remove(log)
+    tail = [l for l in out_text.splitlines() if l.startswith(("sim:", "FEHLER", "LOCK"))]
     print(f"  {ban} seeds {seeds[0]}-{seeds[-1]}: {time.time() - started:.0f} s "
           f"exit {proc.returncode} {' | '.join(tail)}", flush=True)
     if proc.returncode != 0:
@@ -101,7 +133,7 @@ def play(ban, bot, seeds, out_path, max_rounds):
     return proc.returncode == 0
 
 
-def play_all(tasks, bot, max_rounds, jobs, budget):
+def play_all(tasks, bot, max_rounds, jobs, budget, extra_args=()):
     """tasks = [(ban, block, path)]; liefert die Zahl der Seeds, die das Budget übrig ließ."""
     started = time.time()
     left = 0
@@ -112,7 +144,7 @@ def play_all(tasks, bot, max_rounds, jobs, budget):
         ban, block, path = task
         if failed or time.time() - started > budget:
             left += len(block)
-        elif not play(ban, bot, block, path, max_rounds):
+        elif not play(ban, bot, block, path, max_rounds, extra_args):
             failed = True
 
     with ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:
@@ -168,10 +200,10 @@ def summarise(baseline_path, bot, ids, seeds, out_dir):
             "ban_mean": sum(b["reached_round"] for _, b in pairs) / n,
             "delta": sum(deltas) / n, "sd": sd, "ci95": 1.96 * sd / math.sqrt(n) if n > 1 else 0.0,
             "deltas": deltas,
-            "base_s6": sum(a["reached_round"] >= 6 for a, _ in pairs) / n,
-            "ban_s6": sum(b["reached_round"] >= 6 for _, b in pairs) / n,
-            "base_s12": sum(a["reached_round"] >= 12 for a, _ in pairs) / n,
-            "ban_s12": sum(b["reached_round"] >= 12 for _, b in pairs) / n,
+            "base_s6": sum(a.get("bosses", 0) >= 1 for a, _ in pairs) / n,
+            "ban_s6": sum(b.get("bosses", 0) >= 1 for _, b in pairs) / n,
+            "base_s12": sum(a.get("bosses", 0) >= 3 for a, _ in pairs) / n,
+            "ban_s12": sum(b.get("bosses", 0) >= 3 for _, b in pairs) / n,
             "changed": sum(strip(a) != strip(b) for a, b in pairs),
             "unhit": len(unhit),
             "unhit_identical": sum(strip(a) == strip(b) for a, b in unhit),
@@ -213,8 +245,8 @@ def main():
     ap.add_argument("--out", required=True, help="output folder")
     ap.add_argument("--chunk", type=int, default=6, help="runs per Godot call")
     ap.add_argument("--budget", type=float, default=120, help="stop after this many seconds (checked between chunks)")
-    ap.add_argument("--jobs", type=int, default=3, help="Godot processes side by side")
-    ap.add_argument("--max-rounds", type=int, default=30)
+    ap.add_argument("--jobs", type=int, default=1, help="Godot processes side by side (only without the wrapper)")
+    ap.add_argument("--max-rounds", type=int, default=40)
     ap.add_argument("--summary-only", action="store_true")
     args = ap.parse_args()
     ids = [x.strip() for x in (args.ids or "").split(",") if x.strip()]

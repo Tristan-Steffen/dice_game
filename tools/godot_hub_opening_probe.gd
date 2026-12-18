@@ -36,12 +36,11 @@ func _measure(label: String) -> void:
 	if pcv.mode() == PackChoiceView.MODE_NONE:
 		print("MASS %s: keine Auslage" % label)
 		return
-	var net := pcv.net_rect(0)
-	var ratio := _screen_px(pcv.global_position + net.get_center(), 100.0) / 100.0
-	print("MASS %s: seite %s raster %s vertikal %s bucht %s sitz %s zelle %.1f display-px = %.1f bildschirm-px, display %s" % [
+	var bay := pcv.bay_rect(0)
+	var ratio := _screen_px(pcv.global_position + bay.get_center(), 100.0) / 100.0
+	print("MASS %s: seite %s raster %s vertikal %s bucht %s (%.1f bildschirm-px breit) sitz %s, display %s" % [
 		label, pcv.get_global_rect(), pcv.bay_grid(), pcv._layout_bays()["vertical"],
-		pcv.bay_rect(0).size, pcv.slot_rect(0).size, pcv.net_cell(), pcv.net_cell() * ratio,
-		pcv.part_rect("info").size])
+		bay.size, bay.size.x * ratio, pcv.slot_rect(0).size, pcv.part_rect("info").size])
 
 func _shot(name: String) -> void:
 	root.get_texture().get_image().save_png(OUT + name + ".png")

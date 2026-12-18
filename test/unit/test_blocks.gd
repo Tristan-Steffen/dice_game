@@ -6,8 +6,6 @@ var engine: RoundEngine
 
 func before_each() -> void:
 	run = GameRun.new_run()
-	run.route_offers.clear()  # ohne Auslage und Leiterbahn greifen die Rundenbeginn-Wirkungen sofort
-	run.path_enabled = false
 	engine = RoundEngine.new(run)
 
 func _fixed_pool(values: Array) -> void:
@@ -70,16 +68,6 @@ func test_every_hand_plays_exactly_one_block() -> void:
 		engine.take(engine.best_selection())
 		hands += 1
 	assert_eq(hands, 5)
-
-func test_short_time_rests_the_last_block() -> void:
-	var clause: Array[String] = [DealClause.SHORT_TIME]
-	run.sign_clauses(clause)
-	engine.begin_round()
-	engine._apply_short_time()
-	assert_eq(engine.block_sizes.size(), 4)
-	assert_eq(engine.remaining_in_pool(), 24)
-	assert_eq(engine.short_time_dice.size(), 6)
-	assert_same(engine.short_time_dice[0], run.owned_pool[24])
 
 func test_playing_a_round_never_changes_the_pool_order() -> void:
 	var before := run.owned_pool.duplicate()

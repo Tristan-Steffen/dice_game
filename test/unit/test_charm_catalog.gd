@@ -1125,24 +1125,6 @@ func test_the_capped_charm_refunds_the_full_price_and_reports_it():
 	assert_between(float(hits) / 200.0, 0.7, 0.9, "rund 80 % der Käufe kommen zurück")
 	assert_eq(run.money, 100 - (200 - hits) * 5, "erstattet wird GENAU der Kaufpreis")
 
-func test_a_refund_ignores_the_income_factor():
-	# Eine Erstattung ist die Rücknahme einer AUSGABE - liefe sie durch add_money,
-	# machte die Happy Hour aus jedem Paketkauf ein Geschäft.
-	var run := GameRun.new_run()
-	for _i in 5:
-		run.owned_charms.append(Charm.fine_print())
-	run.sign_clauses([DealClause.HAPPY_HOUR] as Array[String])
-	assert_gt(run.money_gain_factor(), 1.0, "die Happy Hour steht")
-	run.money = 100
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 3
-	for _i in 60:
-		var before := run.money
-		var refunded := run.purchase_pack(Pack.number_pack(), 5, rng)
-		assert_true(refunded == 0 or refunded == 5)
-		assert_lte(run.money, before, "ein Kauf macht nie reicher")
-		run.owned_packs.clear()  # das Magazin ist endlich - hier zählt nur der Wurf
-
 func test_a_free_pack_has_nothing_to_refund():
 	var run := GameRun.new_run()
 	for _i in 5:

@@ -144,8 +144,9 @@ func setup(plate_size: Vector2, pad: Rect2, sign_depth := 1.0, gate_top := -1.0)
 
 # --- Das Schild ---------------------------------------------------------------------
 
-## Der Inhalt des Schilds ({word, price, price_color, affordable, sold, closed, tint, lamp}).
-## Gebaut wird nur, was sich ändert.
+## Der Inhalt des Schilds ({word, line, price, price_color, affordable, sold, closed, state, tint, lamp,
+## word_share}). line = zweite Zeile unter dem Wort; state ersetzt jeden Zustandstext. Gebaut wird nur,
+## was sich ändert.
 func show_sign(info: Dictionary) -> void:
 	if info == _info or _face == null:
 		return
@@ -172,6 +173,8 @@ func state_text() -> String:
 		return BUSY_TEXT
 	if _info.is_empty():
 		return ""
+	if _info.has("state"):
+		return String(_info["state"])
 	if bool(_info.get("closed", false)):
 		return CLOSED_TEXT
 	if bool(_info.get("sold", false)):
@@ -189,24 +192,42 @@ func _write_face() -> void:
 	_light_strip.material_override = StationParts.lit(tint * 1.1 if lit else DARK)
 	_grip.material_override = StationParts.lit(tint * 0.9 if not _info.is_empty() else DARK)
 	_face.position = Vector3(_sign_x, SIGN_HEIGHT + 0.012, 0.0)
-	var room := _width - 0.5
+	var room := _width - 0.3
 	var height := _sign_depth * 0.5
 	var left := -room * 0.5
 	var right := room * 0.5
 	var word := String(_info.get("word", ""))
-	if word != "":
-		_label("Bahn", word, left, height * 0.8, PALE if lit else GREY,
-			HORIZONTAL_ALIGNMENT_LEFT, room * 0.4)
+	var line := String(_info.get("line", ""))
+	var share := float(_info.get("word_share", 0.4))
 	var text := state_text()
 	var color: Color = _info.get("price_color", LAMP_OK)
 	if _busy:
 		color = CYAN
+	elif _info.has("state"):
+		pass
 	elif closed:
 		color = AMBER
 	elif sold:
 		color = GREY
-	if text != "":
-		_label("Preis", text, right, height, color, HORIZONTAL_ALIGNMENT_RIGHT, room * 0.4)
+	if word != "" and line != "" and not sold:
+		# Zwei Zeilen: oben Wort und Preis, darunter die Zeile über die volle Breite in der Farbe der Ware.
+		var row := _sign_depth * 0.22
+		var size := minf(_sign_depth * 0.44, 0.6)
+		var price_wide := 0.0
+		if text != "":
+			price_wide = _label("Preis", text, right, size * 1.05, color, HORIZONTAL_ALIGNMENT_RIGHT, room * 0.5, row)
+		_label("Bahn", word, left, size, PALE if lit else GREY, HORIZONTAL_ALIGNMENT_LEFT,
+			room - price_wide - 0.2, row)
+		_label("Zeile", line, left, size, tint if lit else GREY, HORIZONTAL_ALIGNMENT_LEFT, room, -row)
+		return
+	if word != "":
+		_label("Bahn", word, left, height * 0.8, PALE if lit else GREY,
+			HORIZONTAL_ALIGNMENT_LEFT, room * share)
+	if text != "" and word == "" and _info.get("lamp") == null:
+		_label("Preis", text, 0.0, height * 0.8, color, HORIZONTAL_ALIGNMENT_CENTER, room)
+	elif text != "":
+		_label("Preis", text, right, height, color, HORIZONTAL_ALIGNMENT_RIGHT,
+			room * minf(0.4, 0.96 - share))
 	var lamp: Variant = _info.get("lamp")
 	if lamp is Color:
 		StationParts.cyl(_face, "Lampe", 0.13, 0.02, Vector3(0.0, 0.01, 0.0),
@@ -215,8 +236,8 @@ func _write_face() -> void:
 ## Eine Zeile flach auf dem Schild, lesbar von vorn; schrumpft, bis sie in room paßt.
 ## Meldet ihre Breite.
 func _label(part: String, text: String, z: float, height: float, color: Color,
-		align: HorizontalAlignment, room: float) -> float:
-	var label := StationParts.label(_face, part, text, Vector3(0.0, 0.01, z), height, color, align)
+		align: HorizontalAlignment, room: float, up := 0.0) -> float:
+	var label := StationParts.label(_face, part, text, Vector3(up, 0.01, z), height, color, align)
 	label.font = DieFaceDisplay.NUMBER_FONT
 	var wide := DieFaceDisplay.NUMBER_FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1,
 		StationParts.FONT_SIZE).x * label.pixel_size
@@ -279,13 +300,14 @@ func shut_to(target: float, time: float, delay := 0.0) -> void:
 		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 ## Der WECHSEL: Tor zu, darunter on_closed (der Wirt tauscht Ware und Schild), dann
-## wieder auf - reopen = false läßt es zu. Ein Abbruch holt den Wechsel nach.
-func restock(delay: float, on_closed: Callable, reopen := true) -> void:
+## wieder auf - reopen = false läßt es zu. busy = false: das Schild sagt nicht NACHSCHUB (ein Verkauf
+## räumt). Ein Abbruch holt den Wechsel nach.
+func restock(delay: float, on_closed: Callable, reopen := true, busy := true) -> void:
 	settle_hard()
 	held = true
 	_reopen = reopen
 	_pending = on_closed
-	_set_busy(true)
+	_set_busy(busy)
 	_shut_target = 1.0
 	if not is_inside_tree():
 		settle_hard()

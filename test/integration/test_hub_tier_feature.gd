@@ -105,28 +105,32 @@ func _values(count: int) -> Array:
 			"sub": "Zusatz", "color": Color.WHITE, "hint": "Hinweis %d." % i})
 	return out
 
+func _leg(run: GameRun) -> Dictionary:
+	var leg := run.leg_state()
+	leg["stops"] = LegStripView.leg_stops(run)
+	return leg
+
 func test_the_start_page_is_one_page() -> void:
 	var hub := _hub()
 	await wait_frames(2)
 	var run := GameRun.new_run()
-	hub.set_block_state(run.block_strip_state())
-	hub.set_round_circuit(_circuit())
+	hub.set_leg_state(_leg(run))
 	await wait_frames(2)
-	for part: Control in [hub.round_hero, hub.block_strip, hub.round_circuit, hub.values_grid]:
+	for part: Control in [hub.round_hero, hub.leg_strip, hub.boss_track, hub.values_grid]:
 		assert_true(part.is_visible_in_tree(), "%s steht auf der einen Seite" % part.name)
-	assert_null(hub.find_child("RoundTab", true, false), "kein Umschalter mehr")
-	assert_null(hub.find_child("RunChart", true, false), "das Diagramm steckt in der Leiter")
-	assert_lt(hub.block_strip.position.x + hub.block_strip.size.x, hub.round_circuit.position.x + 0.5,
-		"Leiter links, die Schaltung rechts")
-	assert_lt(hub.round_hero.get_global_rect().end.y, hub.block_strip.get_global_rect().position.y + 0.5,
+	assert_lt(hub.leg_strip.position.x + hub.leg_strip.size.x, hub.boss_track.position.x + 0.5,
+		"Etappe links, die Bosse rechts")
+	assert_lt(hub.round_hero.get_global_rect().end.y, hub.leg_strip.get_global_rect().position.y + 0.5,
 		"die laufende Runde steht oben")
-	assert_eq(hub.block_strip.stops().size(), GameRun.GOAL_BLOCK)
+	assert_eq(hub.leg_strip.stops().size(), GameRun.LEG_ROUNDS + 1)
+	assert_eq(hub.boss_track.title_text(), HubView.BossTrack.TITLE % [1, GameRun.BOSS_COUNT])
+	assert_string_contains(hub.boss_track.reward_text(), "Expansion")
 
 func test_the_hero_names_points_blind_and_rest() -> void:
 	var hub := _hub()
 	await wait_frames(2)
 	var run := GameRun.new_run()
-	hub.set_block_state(run.block_strip_state())
+	hub.set_leg_state(_leg(run))
 	var blind := run.effective_goal()
 	var hero := hub.round_hero
 	assert_eq(hero.score_label.text, "0 / %s" % BigNumber.short(blind))
@@ -139,38 +143,42 @@ func test_the_hero_names_points_blind_and_rest() -> void:
 	assert_string_contains(hero.rest_label.text, "geschafft")
 	assert_eq(hero.kicker_label.text, RoundHeroView.ROUND_KICKER)
 
-func test_the_hero_names_the_deal_tier() -> void:
+func test_the_hero_names_the_growth_of_the_next_round() -> void:
 	var hub := _hub()
 	await wait_frames(2)
 	var run := GameRun.new_run()
-	hub.set_block_state(run.block_strip_state())
-	assert_eq(hub.round_hero.tier_label.text, RoundHeroView.NO_DEAL)
-	assert_eq(hub.round_hero.note_label.text, RoundHeroView.NO_DEAL_HINT)
-	run.take_path(1)
-	hub.set_block_state(run.block_strip_state())
-	assert_eq(hub.round_hero.tier_label.text, "Risikovertrag")
-	assert_eq(hub.round_hero.tier_label.modulate, CasinoStyle.contract_tier_color(DealClause.Tier.TWO))
+	hub.set_leg_state(_leg(run))
+	var growth := int(run.leg_state()["next_growth_percent"])
+	assert_eq(hub.round_hero.tier_label.text, RoundHeroView.GROWTH_TEXT % growth)
+	assert_eq(hub.round_hero.note_label.text, RoundHeroView.OFFER_IN % (GameRun.LEG_ROUNDS - 1))
 
-func test_the_sixth_round_names_the_boss_round() -> void:
+func test_the_boss_offer_and_the_boss_round() -> void:
 	var hub := _hub()
 	await wait_frames(2)
 	var run := GameRun.new_run()
-	for i in GameRun.GOAL_BLOCK - 1:
+	for i in GameRun.LEG_ROUNDS:
 		run.advance_round()
-	hub.set_block_state(run.block_strip_state())
-	hub.set_run_info(run.round_number, run.money, GameRun.STRESS_NAME)
+	hub.set_leg_state(_leg(run))
+	hub.set_run_info(run.leg_state(), run.money)
+	assert_eq(hub.round_label.text, HubView.HEADER_WAIT_TEXT % 1)
+	assert_eq(hub.round_hero.tier_label.text, RoundHeroView.WAIT_TEXT)
+	run.accept_boss()
+	hub.set_leg_state(_leg(run))
+	hub.set_run_info(run.leg_state(), run.money)
 	assert_eq(hub.round_hero.kicker_label.text, RoundHeroView.BOSS_KICKER)
 	assert_eq(hub.round_hero.kicker_label.modulate, CasinoStyle.BOSS_COLOR)
-	assert_eq(hub.round_label.text, "Akt 1 · Boss-Runde")
+	assert_eq(hub.round_hero.tier_label.text, DealClause.find(run.boss_clause).display_name)
+	assert_eq(hub.round_label.text, HubView.HEADER_BOSS_TEXT % 1)
 
-func test_the_header_names_block_and_round() -> void:
+func test_the_header_names_leg_and_round() -> void:
 	var hub := _hub()
 	await wait_frames(2)
-	hub.set_run_info(3, 12)
-	assert_eq(hub.round_label.text, "Akt 1 · Runde 3/6")
+	var run := GameRun.new_run()
+	run.advance_round()
+	run.advance_round()
+	hub.set_run_info(run.leg_state(), 12)
+	assert_eq(hub.round_label.text, "Etappe 1 · Runde 3")
 	assert_eq(hub.money_label.text, "$12")
-	hub.set_run_info(8, 12)
-	assert_eq(hub.round_label.text, "Akt 2 · Runde 2/6")
 	hub.set_energy_display(3, 5)
 	assert_eq(hub.energy_label.text, "3/5", "der Blitz ist gezeichnet, nicht geschrieben")
 	assert_true(hub.energy_bolt.is_visible_in_tree())
@@ -186,7 +194,7 @@ func test_the_footer_carries_no_emoji() -> void:
 func test_the_stage_parts_never_overlap() -> void:
 	var hub := _hub()
 	await wait_frames(2)
-	hub.set_block_state(GameRun.new_run().block_strip_state())
+	hub.set_leg_state(_leg(GameRun.new_run()))
 	hub.set_run_values(_values(4))
 	await wait_frames(2)
 	var hub_rect := Rect2(Vector2.ZERO, hub.size)
@@ -202,23 +210,6 @@ func test_the_stage_parts_never_overlap() -> void:
 			assert_false(a.intersects(rects[keys[j]]), "%s überdeckt %s" % [keys[i], keys[j]])
 	assert_gt((rects["strip"] as Rect2).size.y, hub.size.x / 100.0 * 15.0, "die Leiter hat Platz")
 	assert_almost_eq(hub.content_root.size.x, hub.size.x, 0.5, "nichts drückt die Seite über den Rahmen")
-
-## Die Schaltung einer Runde, wie round_circuit_view sie trägt.
-func _circuit() -> Dictionary:
-	return GameRun.new_run().circuit_view(Circuit.all()[0].id)
-
-func test_the_round_circuit_says_what_it_is() -> void:
-	var hub := _hub()
-	await wait_frames(2)
-	assert_false(hub.round_circuit_shown(), "ohne Knoten kein Feld")
-	var view := _circuit()
-	hub.set_round_circuit(view)
-	await wait_frames(1)
-	assert_true(hub.round_circuit_shown())
-	assert_eq(hub.round_circuit_title(), HubView.CIRCUIT_TITLE % view["name"])
-	assert_not_null(hub.round_circuit.find_child("Icon", true, false), "das Zeichen der Schaltung")
-	hub.set_round_circuit({})
-	assert_false(hub.round_circuit_shown(), "leer ist es fort")
 
 func test_the_values_row_holds_four_tiles() -> void:
 	var hub := _hub()
@@ -252,18 +243,11 @@ func test_a_tile_explains_itself_on_hover() -> void:
 	assert_eq(hub.marker_hint.title_label.text, "Wert 1")
 	assert_string_contains(hub.marker_hint.body_label.text, "Hinweis 1.")
 
-func test_the_ladder_carries_the_score_of_finished_rounds() -> void:
-	var run := GameRun.new_run()
-	var first_blind := run.effective_goal()
-	run.round_points = first_blind * 2
-	run.advance_round()
-	var stops: Array = run.block_strip_state()["stops"]
-	assert_eq(int(stops[0]["score"]), first_blind * 2)
-	assert_eq(int(stops[1]["score"]), -1, "die laufende Runde hat noch keinen Stand")
-	assert_eq(BlockStripView.margin_text({"score": 139, "blind": 100}), "+39 %")
-	assert_eq(BlockStripView.margin_text({"score": -1, "blind": 100}), "")
-	assert_almost_eq(BlockStripView.bar_share(100, 100), BlockStripView.LINE_SHARE, 0.001, "der Blind liegt auf der Linie")
-	assert_almost_eq(BlockStripView.bar_share(100000, 100), 1.0, 0.001, "der Balken bleibt in seiner Bahn")
+func test_the_strip_measures_against_the_blind() -> void:
+	assert_eq(LegStripView.margin_text({"score": 139, "blind": 100}), "+39 %")
+	assert_eq(LegStripView.margin_text({"score": -1, "blind": 100}), "")
+	assert_almost_eq(LegStripView.bar_share(100, 100), LegStripView.LINE_SHARE, 0.001, "der Blind liegt auf der Linie")
+	assert_almost_eq(LegStripView.bar_share(100000, 100), 1.0, 0.001, "der Balken bleibt in seiner Bahn")
 
 func test_the_shop_has_no_etage_button() -> void:
 	var shop := _shop(1)
@@ -277,7 +261,7 @@ func _sides(entries: Array) -> Array[Dictionary]:
 	typed.assign(entries)
 	return typed
 
-## Wie GameRun.active_deal_sides: Bonus/Malus steckt in der Klausel selbst.
+## Wie GameRun.active_clause_sides: Bonus/Malus steckt in der Klausel selbst.
 func _side(clause_id: String) -> Dictionary:
 	var clause := DealClause.find(clause_id)
 	return {"id": clause_id, "bonus": clause.kind == DealClause.Kind.BONUS,
@@ -286,28 +270,20 @@ func _side(clause_id: String) -> Dictionary:
 func test_the_hero_shows_one_line_per_active_side() -> void:
 	var hub := _hub()
 	await wait_frames(2)
-	hub.set_deal_tokens(_sides([
-		_side(DealClause.SAVINGS_BONUS), _side(DealClause.EMPTIES),
-		_side(DealClause.HAPPY_HOUR)]))
-	assert_eq(hub.round_hero.rows().size(), 3)
+	hub.set_clause_rows(_sides([_side(DealClause.ALL_IN), _side(DealClause.TILTED_FLOOR)]))
+	assert_eq(hub.round_hero.rows().size(), 2)
 	assert_eq(hub.round_hero.note_label.text, "")
-	hub.set_deal_tokens(_sides([]))
+	hub.set_clause_rows(_sides([]))
 	assert_eq(hub.round_hero.rows().size(), 0, "Abrechnung räumt die Zeilen")
 
 func test_a_clause_line_reads_as_text() -> void:
 	var hub := _hub()
 	await wait_frames(2)
-	var long_side := _side(DealClause.SAVINGS_BONUS)
-	long_side["scope"] = DealClause.Scope.BLOCK
-	hub.set_deal_tokens(_sides([long_side, _side(DealClause.EMPTIES)]))
+	hub.set_clause_rows(_sides([_side(DealClause.ALL_IN)]))
 	var rows := hub.round_hero.rows()
-	var bonus := rows[0].get_node("Text") as Label
-	var malus := rows[1].get_node("Text") as Label
-	assert_string_contains(bonus.text, DealClause.find(DealClause.SAVINGS_BONUS).text)
-	assert_true(bonus.text.ends_with(RoundHeroView.BLOCK_MARK), "eine Block-Klausel sagt es")
-	assert_eq(malus.text, DealClause.empties().text)
-	assert_eq(bonus.modulate, CasinoStyle.DEAL_BONUS)
-	assert_eq(malus.modulate, CasinoStyle.DEAL_MALUS)
+	var malus := rows[0].get_node("Text") as Label
+	assert_eq(malus.text, DealClause.find(DealClause.ALL_IN).text)
+	assert_eq(malus.modulate, CasinoStyle.CARD_MALUS)
 	assert_not_null(rows[0].get_node_or_null("Icon"))
 	await wait_frames(2)
 	var frame := Rect2(Vector2.ZERO, hub.round_hero.size)
@@ -317,47 +293,28 @@ func test_a_clause_line_reads_as_text() -> void:
 func test_hovering_a_clause_line_explains_that_side() -> void:
 	var hub := _hub()
 	await wait_frames(2)
-	hub.set_deal_tokens(_sides([_side(DealClause.EMPTIES)]))
+	var clause := DealClause.find(DealClause.PENALTY_FEE)
+	hub.set_clause_rows(_sides([_side(clause.id)]))
 	var row := hub.round_hero.rows()[0]
 	row.mouse_entered.emit()
 	assert_true(hub.marker_hint.visible)
-	assert_eq(hub.marker_hint.title_label.text, DealClause.empties().display_name)
-	assert_string_contains(hub.marker_hint.body_label.text, DealClause.empties().text)
-	assert_string_contains(hub.marker_hint.body_label.text,
-		DealClause.scope_label(DealClause.empties().scope), "die Laufzeit steht dabei")
+	assert_eq(hub.marker_hint.title_label.text, clause.display_name)
+	assert_string_contains(hub.marker_hint.body_label.text, clause.text)
 	row.mouse_exited.emit()
 	assert_false(hub.marker_hint.visible)
 
 func test_rebuilding_clause_lines_drops_a_standing_hint() -> void:
 	var hub := _hub()
 	await wait_frames(2)
-	hub.set_deal_tokens(_sides([_side(DealClause.SAVINGS_BONUS)]))
+	hub.set_clause_rows(_sides([_side(DealClause.ALL_IN)]))
 	hub.round_hero.rows()[0].mouse_entered.emit()
 	assert_true(hub.marker_hint.visible)
-	hub.set_deal_tokens(_sides([]))
+	hub.set_clause_rows(_sides([]))
 	assert_false(hub.marker_hint.visible, "kein Geist über der leeren Karte")
 
 func test_the_settlement_sweep_reports_its_duration() -> void:
 	var hub := _hub()
 	await wait_frames(2)
-	assert_eq(hub.sweep_deal_tokens(), 0.0, "ohne Zeilen nichts zu wischen")
-	hub.set_deal_tokens(_sides([
-		_side(DealClause.SAVINGS_BONUS), _side(DealClause.EMPTIES)]))
-	assert_gt(hub.sweep_deal_tokens(), 0.0, "der Aufrufer wartet darauf")
-
-func test_a_fresh_block_restores_swept_lines() -> void:
-	var hub := _hub()
-	await wait_frames(2)
-	hub.set_deal_tokens(_sides([_side(DealClause.SAVINGS_BONUS)]))
-	hub.sweep_deal_tokens()
-	hub.set_deal_tokens(_sides([_side(DealClause.HAPPY_HOUR)]))
-	assert_eq(hub.round_hero.rows()[0].modulate.a, 1.0)
-
-func test_a_quota_deal_lifts_only_the_current_blind() -> void:
-	# Der Aufschlag gilt nur seiner Runde: der nächste Blind bleibt, wo er war.
-	var run := GameRun.new_run()
-	var now := run.effective_goal()
-	var next := run.projected_blind(2)
-	run.sign_clauses([DealClause.QUOTA_SHOCK] as Array[String])
-	assert_gt(run.effective_goal(), now)
-	assert_eq(run.projected_blind(2), next)
+	assert_eq(hub.sweep_clause_rows(), 0.0, "ohne Zeilen nichts zu wischen")
+	hub.set_clause_rows(_sides([_side(DealClause.ALL_IN)]))
+	assert_gt(hub.sweep_clause_rows(), 0.0, "der Aufrufer wartet darauf")

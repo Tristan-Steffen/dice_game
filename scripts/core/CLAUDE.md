@@ -3,25 +3,26 @@
 `core/` kennt nur sich selbst und `data/`. Zahlen stehen in den genannten Konstanten; hier stehen die Regeln.
 
 ## Klassen
-- `GameRun`: der ganze Laufzustand (Geld, Energie, 30 Würfel in `owned_pool`, Charms, Stempel in `owned_packs`, Module, Wetten, Klauseln, Schaltungen, Station) und JEDE Buchung. Views ändern nur über seine Methoden, er meldet über Signale.
+- `GameRun`: der ganze Laufzustand (Geld, Energie, 30 Würfel in `owned_pool`, Charms, Stempel in `owned_packs`, Module, Wetten, Etappe und Boss, Topf `pot`, Expansions `rig`, Stations-Münzen) und JEDE Buchung. Views ändern nur über seine Methoden, er meldet über Signale.
 - `DiceScoring`: Erkennung und Wertung. `CharmEffects`, `MaterialEffects`, `EssenceEffects`, `RuneEffects`, `ComboPartEffects`: die Wirkungen, statisch und über die id verteilt. `EtchingEffects` hält nur `MIN_FACE_VALUE`.
 - `ScoreBreakdown`: dieselbe Wertung als Schrittliste für die Zähl-Zeremonie. `RoundLog`: die Chronik der Runde; `flatten` macht daraus einen Schritt je Auslösung, jeder mit eigenen After-Ständen, damit der Rückblick auch rückwärts springen kann.
 - `CardStamping`: die EINE Buchung eines Stempels oder einer Seele auf Würfel.
 - `PackChoice`: ein geöffnetes Paket. `DiceOffer`: alle Seelen-Würfe (`roll_essence`, `roll_soul_cards`, `soul_options`, `bet_soul_rarity`). `ShopStock`: das Regal der Theke. `SideBet`: eine Nebenwette.
+- `Pot`: der Topf (Ware, Reihe, nächste Ware). `ExpansionRig`: die Regeln der Expansions und Patches, rein, ohne `GameRun`.
 - `RoundEngine`: eine Runde ohne Tisch. `RerollOdds`: die Fumble-Chance eines Neuwurfs. `FaceValue`: Darstellung großer Augenzahlen. `GameSettings`: Lautstärken, Vollbild, Tempo und Jukebox in `user://settings.cfg`.
 
 ## Grundregeln von GameRun
 - Ungültig heißt: nichts gebucht (leeres Dictionary, `null`, `false` oder −1 zurück). Jede Buchung ist atomar und liegt VOR dem Licht.
 - Jede Änderung an einem Pool-Würfel meldet sich über das EINE Signal `pool_changed` (von außen `note_pool_changed()`); `scene_root._on_pool_changed` ist der eine Auffrisch-Weg. Nie eine einzelne Ansicht flicken, sonst zeigen Vorrat und Bank verschiedene Würfel.
 - Trays, Grube und Bank halten DIESELBE Instanz wie `owned_pool[i]`: Inhalt wird in die Instanz geschrieben, nie die Instanz ersetzt. An `get_instance_id()` hängen der Phosphor-Speicher und `die_scored_this_round`. Wer einen Würfel nur vorführt, ruft vorher `instantiate()`.
-- `add_money` hebt EINNAHMEN mit `money_gain_factor()` (Happy Hour, Alles auf Rot). Was dort hebt, darf nicht zusätzlich in `round_payout_factor` stehen, sonst zählt es doppelt. `refund_money` nimmt eine AUSGABE zurück und geht am Faktor vorbei, sonst machte die Happy Hour aus jedem Kauf Gewinn.
+- `add_money` ist der EINE Weg für Einnahmen (Overflow prüft dort den Wraparound); `refund_money` nimmt eine AUSGABE zurück. Kaufen darf, wer `can_afford(price)`: mit Overflow bis `-credit_limit()`. Gebühren und Abzüge bleiben auf vorhandenes Geld geklemmt.
 - `progress_tier()` folgt allein der Rundenzahl (`tier_for_round`, `ROUNDS_PER_TIER`, `TIER_MAX`). Daran hängen Charm-Rarität, Güte-Gewichte, Sonderposten und Wett-Auslage.
-- `apply_round_start_charms()` läuft NACH der Unterschrift, denn Drossel und Rampenlicht brauchen die unterschriebenen Klauseln; es setzt auch Prägung, Station und Paket-Zähler zurück.
-- `advance_round()` läuft nur nach einer geschafften Runde, beim Schließen des Ladens: Historie, `round_scores`, der Blind wächst; am Aktwechsel enden die Akt-Schaltungen und die neue Karte fällt. Der Laden gehört also noch zur Runde davor.
+- `apply_round_start_charms()` läuft NACH der Boss-Entscheidung, denn die Kondition steht dann; es setzt Runden-Marken, Prägung und gezahlte Balken zurück, bucht den Rundenbeginn des Rigs (`rig_round_begin`) und zieht die erste Ware des Topfs.
+- `advance_round()` läuft nur nach einer geschafften Runde, beim Schließen des Ladens (Ablauf unten unter „Etappe und Boss“). Der Laden gehört also noch zur Runde davor.
 - `charm_ids()` löst Totems auf ihr Vorbild auf; wer einen Charm am Dock ANZEIGT, rechnet die Position über `charm_slots()` um.
 
 ## Vorrat und Blöcke (docs/plan_bloecke_neuwurf.md)
-- Sitz i gehört Block i / `BLOCK_SIZE`; Hand k spielt `hand_block(k)`, `round_blocks()` ist der Stapel der Runde. Die Klausel Kurzarbeit läßt `short_time_blocks()` hinten ruhen.
+- Sitz i gehört Block i / `BLOCK_SIZE`; Hand k spielt `hand_block(k)`, `round_blocks()` ist der Stapel der Runde.
 - `swap_pool(a, b)` tauscht nur INNERHALB eines Blocks, `swap_blocks` ändert die Spielreihenfolge; beide melden EIN `pool_changed`. Getauscht werden die Instanzen, der Würfelzustand reist mit. Spielen ändert die Ordnung nie.
 - Der erste Wurf wirft den ganzen Block, ein Neuwurf die ungehaltenen Würfel DESSELBEN Blocks, beliebig oft. Erst am Hand-Ende (Nehmen oder Fumble) geht der Block in die Ablage.
 - Ein Block darf kleiner als sechs sein: die Plätze werden gepolstert, erkannt wird nur, was liegt.
@@ -43,8 +44,8 @@
 - `DiceScoring.is_strictly_better` fragt `options_beat` auf `hand_options` (alle zutreffenden, ungedrosselten Kategorien, ranghöchste zuerst; Eintrag 0 ist `best_hand`).
 - Ein Neuwurf ist SICHER, wenn die neue Lage mehr als 0 Punkte wertet UND eines gilt: vorher lag nichts Wertbares, ihre ranghöchste Kombination steht höher, oder ihr `top_score` ist größer als der alte — auch durch eine tiefere Kombination. Sonst Fumble. Gleichstand ist ein Fumble.
 - Verglichen wird über ALLE liegenden Würfel, die alte Lage mit ihrem eigenen `old_ctx` (in `scene_root` die Schnappschüsse `pre_reroll_values`, `pre_reroll_runes` usw.). Wer einen Würfel-Schlüssel in den ctx nimmt, schnappt ihn dort mit.
-- Verzeihen, in dieser Folge: Anker, Löschgas, Schornsteinfeger, Ankerklausel, Flickenteppich. Löschgas und Flickenteppich nur einmal je HAND, sonst wäre sie unverlierbar; Schornsteinfeger und Ankerklausel einmal je Runde.
-- `note_fumble(volcanic)` ist die eine Buchung: Zähler für Runde, Akt und Lauf, Aschewolke, Nachbrenner scharf, Hitzestau (zerstört ein Modul), Trostpreis-Energie, Schmerzensgeld. Ohne Klausel oder Charm kostet ein Fumble nur die Hand.
+- Verzeihen, in dieser Folge: Anker, Löschgas, Ankerklausel, Flickenteppich, dann `resolve_failed_reroll`: Undo, Rollback (stellen den Tisch aus `_throw_snapshot` zurück, kein Fumble für Charms), sonst der echte Fumble. Löschgas und Flickenteppich nur einmal je HAND, sonst wäre sie unverlierbar; die Ankerklausel einmal je Runde. Verziehen heißt: nichts verloren, auch der Topf nicht.
+- `book_fumble(volcanic, ctx)` ist die EINE Buchung: Zähler für Runde, Etappe und Lauf, Aschewolke, Nachbrenner, Trostpreis, Narbe, Scherbengeld, Strafgebühr (der Aufrufer zerstört den Charm), Punkte (`fumble_points`: der Anteil `fumble_loss()`, nie unter den letzten vollen Balken), Topf (ganz fort, mit Backup halbiert) und Reihe (auf Null, außer `streak_survives_fumble`). Schornsteinfeger: der erste der Runde ist punktfrei, die Reihe hält, der Topf halbiert sich. Standuhr: die Punkte verdoppeln sich. Tests `test_fumble_booking`, `test_fumble_content`.
 - `RerollOdds` rechnet die angezeigte Chance mit derselben Regel: bis `EXACT_LIMIT` Ausgänge vollständig, sonst `SAMPLES` Stichproben, in Scheiben je Bild. Es nimmt den ctx des LIEGENDEN Wurfs und zählt Löschgas und Flickenteppich nicht mit.
 - Tests: `test/unit/test_dice_scoring.gd`, `test/unit/test_reroll_odds.gd`.
 
@@ -59,7 +60,8 @@
 3. **Würfelphase** in `trigger_order`, Würfel für Würfel: Phosphor-Speicher, dann seine Würfel-Trigger, je Trigger alle Seiten-Zündungen und dahinter das Röntgen-Glied.
 4. **Krit-Module** (`chain_crit_steps`), jedes Teil ein eigener Schlag.
 5. **Statische Charms** strikt in Dock-Reihenfolge, Boni UND Krits an ihrer Position. Darum ist die Ordnung am Dock eine Spielentscheidung.
-6. **EINE Rundung** am Schluß: `ceili(Basis × max(1, Mult))`, Basis nie unter 0. Anlaufzeit halbiert die erste Hand erst danach.
+6. **Expansions** (`DiceScoring.rig_hand`): additive Schritte (`hand_steps`), dann die Schluß-Faktoren (`final_steps`).
+7. **EINE Rundung** am Schluß: `ceili(Basis × max(1, Mult) × Schluß-Faktor)`, Basis nie unter 0.
 
 Mult ist durchgehend float; Krits werden nur mit `is_equal_approx` verglichen.
 
@@ -111,13 +113,21 @@ Jeder Krit ist ein eigener Schlag (`crit_steps`), nie ein zusammengefaßtes Prod
 - Würfelgebundene Schlüssel müssen in `scene_root._score_ctx_for_slots` UND `RoundEngine.score_ctx_for` auf die Auswahl umgeschlüsselt werden, sonst urteilt die Vorschau still über falsche Würfel.
 - Die Schrittliste rechnet in Auswahl-Indizes; `RoundEngine.remap_breakdown_to_slots` setzt sie auf echte Plätze zurück. Ein neues Feld mit Würfel-Index gehört dort hinein.
 
+### Expansions in der Wertung
+- Das Rig reist als `CTX_RIG` (nur gelesen) samt `CTX_RIG_FACTS` aus `GameRun.rig_score_ctx()`; ohne Expansion fehlt der Schlüssel und die Wertung kostet nichts.
+- `rig_hand` rechnet je Hand einmal: Runtime-Runen (jede Runen-Abfrage liest sie, die Würfel bleiben), Shader-Wachstum (gespeichert + laufende Hand, vor der Wertung), weitere Zündungen.
+- Weitere Zündungen (Threading, Rekursion, Schleifenzähler) sind eine eigene Gruppe HINTER den Antritten eines Würfels, ohne Glied. Gewürfelt wird beim Nehmen EINMAL (`GameRun.roll_hand_chance` → `CTX_RIG_PLAN`); ohne Plan zählt nur der sichere Teil.
+- Fumble-Vergleich und `RerollOdds` rechnen über `safe_ctx`: ohne Expansion-Schritte, Schluß-Faktoren und Plan.
+- `apply_take_effects` und `plan_activation_money` bekommen das `rig` der Schrittliste (auf dieselben Slots umgerechnet, `RoundEngine.remap_rig_info`).
+- Tests: `test/unit/test_expansion_scoring.gd`, `test/unit/test_expansion_run.gd`.
+
 ## Nehmen: die Buchungsfolge
 `RoundEngine.take` zeigt sie ohne Zeremonie, `scene_root` geht denselben Weg:
 1. Schrittliste bauen und das Zündungs-Geld anheften (`plan_activation_money`, `attach_activation_money`), mit dem Stand VOR jeder Buchung.
 2. `book_combo_scored` (Zählwerk, Schwingkreis, Nachbrenner, Münzprüfer) und `book_part_energy`.
-3. Hand zählen, Gebühr je Hand (`hand_fee`), Lohn je Hand (`hand_wage`), Wettsteuer (`tax_side_bets`).
-4. Die Beträge der Zeremonie: je Würfel Abzocke (`scored_die_fee`), Straßenmusiker und Zündungs-Geld, je Charm Gebühr, Rampenlicht und Trinkgeld.
-5. `apply_take_effects` schreibt die Würfel; danach Phosphor, Runen (`book_take_runes`), verbrannte Energie, Kupfer-Energie, `note_pool_changed`, Geld des Zuges.
+3. Wettsteuer (`tax_side_bets`), dann die erreichten Überladungen in den Topf (`pay_overcharge`).
+4. Die Beträge der Zeremonie: je Würfel Straßenmusiker und Zündungs-Geld, je Charm Gebühr, Rampenlicht und Trinkgeld.
+5. `apply_take_effects` schreibt die Würfel; danach Phosphor, Runen (`book_take_runes`), das Rig (`note_take`), verbrannte Energie, Kupfer-Energie, `note_pool_changed`, Geld des Zuges.
 6. `note_hand_taken`, Block in die Ablage (oder per Bumerang zurück auf den Stapel), Rundenende prüfen.
 
 `TakeReport.money` wird gebucht; `activation_money` und `tip_money` sind dort nur GEMELDET, weil die Zeremonie sie zahlt. Beides zu buchen zahlte doppelt.
@@ -148,7 +158,7 @@ Jeder Krit ist ein eigener Schlag (`crit_steps`), nie ein zusammengefaßtes Prod
 - Tests: `test/unit/test_essence_effects.gd`, `test/unit/test_essence_charms.gd`, `test/unit/test_essence_card.gd`.
 
 ## Module (ComboPart)
-- `combo_parts`: Kombinations-Key → `SOCKETS_PER_COMBO` Plätze. Lesen über `parts_of`; die Wertung bekommt `scoring_parts()`, das die Klauseln Vollbestückung und Überstunden aufstempelt.
+- `combo_parts`: Kombinations-Key → `SOCKETS_PER_COMBO` Plätze. Lesen über `parts_of`; die Wertung bekommt `scoring_parts()`.
 - Weg: `stash_part` → `pending_parts` → `install_pending_part_at`. Ein belegter Platz tauscht; ein Modul aus einem Paket (`from_pack`) VERLIERT das verdrängte, sonst kreiste es ewig. `module_keeps` zählt die erlaubten Einbauten, der Rest verfällt (`last_lapsed_parts`). Umstecken: `move_part`.
 - Brücken (`chain_keys`): die Querbrücke zündet die Kombination rechts, die Längsbrücke die darunter, jede höchstens einmal; gedrosselte leiten nicht. Jede Brücke kostet `CIRCUIT_ENERGY`; was übrig bleibt, speist die Parallelschaltungen der Reihe nach. Ohne Energie bleibt das Teil dunkel.
 - Die Kopplung läßt jedes andere Modul ihres Chips einmal mehr zählen (`weight`, `weighted`); `part_count` zählt weiter die Körper.
@@ -162,7 +172,7 @@ Jeder Krit ist ein eigener Schlag (`crit_steps`), nie ein zusammengefaßtes Prod
 - Pfeil: zielt auf den Brett-Nachbarn, auch auf einem anderen Würfel, und HEBT nur (sonst `BossStamp.FIZZLE_LOW`); mit dem Lötkolben (`pointer_add`) addiert er. Spiegel: Gegenseite desselben Würfels. Dasselbe Material noch einmal veredelt. Was verpufft, meldet seinen Grund als `FIZZLE_*`.
 - Plan-Eintrag: `{uid, seat, col, row, cell, turns, die}`, `seat` ist `PRESS_SEAT_BOARD`, `PRESS_SEAT_SOUL` oder `PRESS_SEAT_DOCK`. `press_plan_error` nennt den Grund als Schlüssel, `press_preview` rechnet Brett und Seelen auf Kopien, `press_cards` bucht alles oder nichts: Brett → Seelen → Entlader.
 - Stempel dürfen sich überlappen; jeder wirkt auf den Stand, den der vorige hinterließ. Die Reihenfolge im Plan ist also eine Spielentscheidung.
-- Kosten: auf dem Brett 1 Ladung; eine Seele brennt immer aus, auch mit Zwinge; Entladen nimmt ALLE Ladungen und Energie (`discharge_cost`) und stempelt Ladungen zum Quadrat mal (`discharge_shots`) an zufälliger gültiger Stelle im Block.
+- Kosten: auf dem Brett 1 Ladung; eine Seele brennt immer aus, auch mit Zwinge; Entladen nimmt ALLE Ladungen und stempelt Ladungen zum Quadrat mal (`discharge_shots`) an zufälliger gültiger Stelle im Block.
 - Höchstens `PRESS_READERS` Einträge; Seele und Erdungsklemme zählen mit, Entlader-Stempel nicht (dort `PRESS_DOCK_SLOTS`). Entladen geht nur mit der Station Entlader.
 - Eine Prägung je Runde (`press_limit`, `press_allowed`). Die Erdungsklemme prägt, ohne sie zu verbrauchen, auch wenn sie schon verbraucht ist. Die Werkstattsperre sperrt alles.
 - Tests: `test/unit/test_block_board.gd`, `test/unit/test_card_stamping.gd`, `test/unit/test_press_cards.gd`.
@@ -174,43 +184,41 @@ Jeder Krit ist ein eigener Schlag (`crit_steps`), nie ein zusammengefaßtes Prod
 - Test: `test/unit/test_store_capacity.gd`.
 
 ## Station der Werkstatt (docs/plan_stationen.md)
-- `Station` (data/) ist das Gerät, `GameRun.station` das stehende. Gewählt wird es in `STATION_ROW` der Leiterbahn und bleibt bis zur nächsten Wahl dort.
-- `station_preview(uids, arg)` ist rein, `station_book(uids, arg, rng)` bucht atomar, einmal je Runde. `arg` trägt bei der Formfräse `{cell, add}`, beim Wandler `{option}`, bei der Seelenschmiede `{die, option}`.
+- `Station` (data/) ist das Gerät, `GameRun.station` das geöffnete. Eine Stations-Münze (`station_coins`, nur aus dem Topf) öffnet die Bucht: `insert_station_coin` legt `STATION_OFFER_COUNT` Stationen mit Ziel aus (`station_offerable`), `choose_station` nimmt eine; nach EINER Benutzung ist die Bucht wieder zu. Test `test_station_coins`.
+- `station_preview(uids, arg)` ist rein, `station_book(uids, arg, rng)` bucht atomar. `arg` trägt bei der Formfräse `{cell, add}`, beim Wandler `{option}`, bei der Seelenschmiede `{die, option}`.
 - Wandler und Seelenschmiede haben zwei Schritte: der erste würfelt, zahlt und gilt als Benutzung, der zweite wählt frei aus `station_options`; die Auswahl verfällt mit Rundenbeginn oder Stationswechsel.
 - Der Entlader bucht nie selbst: er zahlt mit `press_cards` und verbraucht die Prägung.
-- Veränderte Stempel behalten ihre uid, neue laufen durch `_stash_pack`. Kosten: `STATION_*`, `station_square_price`, `shred_energy`, `soulforge_price`.
+- Veränderte Stempel behalten ihre uid, neue laufen durch `_stash_pack`. Der Preis ist die Münze; der Schredder zahlt `shred_energy`.
 - Tests: `test/unit/test_station.gd`, `test/unit/test_station_actions.gd`, `test/unit/test_station_welle5.gd`.
 
-## Leiterbahn und Schaltungen (docs/plan_leiterbahn.md)
-- `path_map` je Akt: `PATH_ROWS` Reihen (Reihe r = Runde r) × `PATH_LANES` Bahnen. Die Bahn ist die Klasse der Schaltung. Die Boss-Runde hat keine Reihe.
-- Jeder Knoten führt geradeaus, dazu schräg mit `PATH_DIAGONAL_CHANCE`; Wege kreuzen nie. `STATION_ROW` trägt statt Schaltungen Stationen und führt nur geradeaus.
-- `roll_path_map` würfelt die Stationen ZUERST, weil eine Schaltung aus `Circuit.NEEDS_STATION` (Überspannung) nur mit ihrer Station ausliegt. Je Karte jede Schaltung höchstens einmal, gelötete nie, höchstens `Circuit.MAX_COMBOS_PER_MAP` aus den Kombinations-Familien, je Kombination eine.
-- Malus je Knoten: erst die Stufe nach `PATH_MALUS_WEIGHTS`, dann eine Klausel, die gerade ein Ziel hat (`_clause_offerable`).
-- `take_path(lane)` prüft und bucht Malus, Schaltung und Station in einem Zug. Nach der Boss-Runde lötet `solder(row)` EINE Schaltung dauerhaft (`permanent_circuits`), die übrigen verfallen (`_end_akt_circuits`).
-- Die Wirkung einer Schaltung ist EINE Abfrage `circuit_active(id)` in der passenden GameRun-Funktion, nie ein Zweig in `scene_root`; die Kombinations-Familien laufen über `scoring_combo_growth`.
-- Ansichten lesen nur `path_view_state()`, `circuit_board_state()` und `path_calc`.
-- Der Doppelblock steht in `Circuit.NOT_OFFERED`, weil der Ladestreifen Sitz und Stapel-Eintrag koppelt.
-- Tests: `test/unit/test_path_map.gd`, `test/unit/test_circuits.gd`.
-
-## Klauseln und Boss-Runde
-- Klauseln kommen aus dem Malus eines Knotens und aus den drei Boss-Konditionen (`route_offers`, `take_route(index)`, jede mit eigener Seele `CARD_SOUL`). Die BONUS-Klauseln sind verdrahtet, liegen aber nirgends aus.
-- `sign_clauses` ist der einzige Weg in `active_deals`. Ob eine Klausel WIRKT, sagt allein `_clause_active`, nie die Mitgliedschaft: Einträge bleiben bis `settle_block_deals` stehen. Reichweite (`_scope_reaches`): `INSTANT` nie, `ROUND` nur ihre Runde, `BLOCK` bis zum Aktende.
-- Jede Wirkung ist eine Abfrage von `GameRun`, nie ein Zweig in `scene_root`. `DealClause.find` liefert geteilte Instanzen: nie verändern.
-- Gebühren fallen an ihrem Auslöser: je Hand (`hand_fee`) beim Nehmen, je Würfel (`scored_die_fee`) in der Zählung, immer geklemmt auf das vorhandene Geld.
-- Allrounder und Standardprotokoll lassen die Drossel mit jeder genommenen Hand wachsen (`note_hand_taken`); ein Neuwurf ohne wertbare Kategorie ist dann ein Fumble.
-- Boss-Runde geschafft: `settle_block_deals`, dann `grant_stress_reward()` — eine Seelen-Karte, Auffüllen der verkauften Schwarzmarkt-Fächer, Löt-Wahl (`solder_pending`).
-- Tests: `test/unit/test_new_deals.gd`, `test/unit/test_deal_reward.gd`, `test/unit/test_deal_clause_text.gd`.
+## Etappe und Boss (docs/plan_apparate_und_topf.md)
+- Eine Etappe sind `LEG_ROUNDS` normale Runden (`leg_round`). `advance_round` schreibt Historie und `round_scores`, dann: nach einer Boss-Runde neue Etappe (`postponed` und Konditionen gelöscht, `_begin_rig_leg`, Runde 1); nach `LEG_ROUNDS` das Boss-Angebot (`_roll_boss_offer`, der Blind wächst noch nicht); sonst die nächste normale Runde.
+- Das Angebot (`boss_offer`: EINE Kondition, nie die vorige, und EINE Seele, beide jedes Mal neu) hält die Runde, bis `accept_boss` (Boss-Runde ohne Wachstum, Ziel `boss_goal`: `BOSS_GOAL_FACTOR`, mit Hohe Erwartungen `BOSS_HIGH_GOAL_FACTOR`) oder `postpone_boss` (normale Runde, `leg_round + 1`, Blind wächst, `postponed + 1`). Hub und Karte lesen `leg_state()`.
+- Die Boss-Runde hat genau eine Überladung (`max_overcharge_stages`) und zahlt erst beim Sieg: `grant_boss_reward` legt die Seelen-Karte ins Lager, füllt verkaufte Schubfächer, zahlt Überladung `BOSS_POT_NUMBER + postponed` in den Topf, zählt `bosses_beaten` und würfelt die Wahl der Expansions bzw. Firmware. Nach `BOSS_COUNT` Bossen ist `run_won()`.
+- Boss-Konditionen: `sign_clauses` ist der einzige Weg in `active_clauses`; ob eine WIRKT, sagt allein `_clause_active` (nur in ihrer Runde). Jede Wirkung ist eine Abfrage von `GameRun` (`max_hands_this_round`, `note_hand_taken` für die Drossel, ...), nie ein Zweig in `scene_root`. `DealClause.find` liefert geteilte Instanzen: nie verändern.
+- Tests: `test/unit/test_game_run.gd`, `test/unit/test_expansion_run.gd`.
 
 ## Blind, Überladung, Laufwerte
-- `blind_value` ist ungerundet und wächst nur in `advance_round` (`blind_growth`); gerundet wird allein das Ziel (`floor_to_blind`, abwärts). Aufschläge, Pechsträhne und Galgenfrist wirken nur auf ihre Runde, in `effective_goal()`.
-- Balken, Stufen und Sieg lesen IMMER `effective_goal()`. Die Vorschau (`blind_after_path`, `blind_after_offer`) ist dieselbe Rechnung.
-- Eine Runde ist mit der ersten Stufe geschafft; Stufen zählt `stages_cleared`, der Rahmen ist `OVERCHARGE_STAGES`, Klauseln drehen über `max_overcharge_stages()`.
+- `blind_value` ist ungerundet und wächst beim Eintritt in eine normale Runde (`_enter_normal_round`, `blind_growth(leg_round)` aus `BLIND_GROWTH_BASE` und `BLIND_GROWTH_STEP`); gerundet wird allein das Ziel (`floor_to_blind`, abwärts). Galgenfrist und Co. wirken nur auf ihre Runde, in `effective_goal()`.
+- Balken, Stufen und Sieg lesen IMMER `effective_goal()`: die erste Stufe ist der Blind, die zweite die Hälfte, danach verdoppelt sich jede (`stage_size`, `cumulative_threshold`). Eine Runde ist mit der ersten Stufe geschafft; der Rahmen ist `OVERCHARGE_STAGES`.
 - `round_points` ist die EINE Quelle der Rundenpunkte. Die Laufwerte (`typical_score`, `score_growth`, `rounds_until_caught`) sind reine Abfragen aus `round_scores`.
 - Tests: `test/unit/test_overcharge.gd`, `test/unit/test_run_values.gd`, `test/unit/test_progress_tier.gd`.
 
+## Der Topf (`Pot`)
+- `pay_overcharge(old, new)` zahlt jede neu erreichte Überladung EINMAL je Runde (`bars_paid`) mit derselben Reihe ein (`pot.deposit(number, streak)`, Wert = Reihe × Nummer), danach steigt die Reihe um einen Schritt (`pot.steps`, `streak_gain()`, höchstens `Pot.MAX_STEPS`). Die Ware jeder Einzahlung ist vorher gezogen (`next_ware`, `draw_next`), die Anzeige liest `pot_state()`.
+- `cash_out_pot` bucht alles auf einmal: Geld durch `add_money`, Energie über dem Deckel × `POT_ENERGY_MONEY` als Geld, Münzen, Stempel über `_stash_pack` (voll: `store_waiting`), Module nach `pending_parts`; die Reihe verliert `cash_cost()` ihrer Schritte. Ob es geht, sagt `pot_cash_allowed` (Regel), wann, prüft `scene_root` (Phase).
+- Beleg überall gleich: `{number, value, ware, money, energy, coins, packs, parts}`. Tests `test/unit/test_pot.gd`.
+
+## Expansions (`ExpansionRig`, Plan-Entscheidungen in docs/plan_apparate_und_topf_bau.md, Abschnitt A)
+- `GameRun.rig` besitzt höchstens `ExpansionRig.MAX_OWNED` Expansions samt Hand-, Runden- und Laufzustand. Fakten kommen als Parameter; gleiche Patches addieren sich (`sum`).
+- Aufruf-Folge (Spiel UND `RoundEngine`, siehe deren Kopf): Rundenbeginn `rig.begin_round` (in `apply_round_start_charms`), dann die Ansage (`announce`, `call_pending`, `choose_monochrome`); je Hand `begin_hand` → Wurf `note_throw` → fehlgeschlagener Neuwurf `resolve_failed_reroll` → Nehmen `roll_hand_chance` (`CTX_RIG_PLAN`) und `note_take`; Rundenende `round_end_rig_income`; neue Etappe `rig.new_leg`.
+- In der Wertung stehen Expansions ganz hinten: nach den statischen Charms die additiven Schritte (`hand_steps`), dann die Schluß-Faktoren (`final_steps`), dann die EINE Rundung. Shader wächst die Kombination VOR der Wertung, Runtime und Rekursion ändern die Zahl der Auslösungen in der Würfelphase.
+- Wahl nach dem Boss: `expansion_offers` → `take_expansion`; nach Boss 4 `firmware_offers` → `take_firmware(index, slot)`. Gekauft wird im Patch-Feld über `buy_patch(patch, price, slot)`; ist die Expansion voll, nennt `slot` den Patch, der weicht. Das Feld liest `expansion_field_state()`.
+- Tests: `test/unit/test_expansion_rig.gd`, `test/unit/test_expansion_rig_dice.gd`, `test/unit/test_rig_hooks.gd`, `test/unit/test_expansion_catalog.gd`.
+
 ## Energie und Schwarzmarkt
 - Der Speicher wächst in ganzen Reihen (`ENERGY_ROW`, `storage_rows`, Powerbanks) bis `ENERGY_CAP_LIMIT`. Überlauf verfällt immer.
-- `energy_split(stages)` nimmt STUFEN, `add_energy` nimmt Energie. Stufen-Energie bucht die Auszahlungs-Zeremonie am Einschlag, ein Komet je STUFE mit `energy_per_stage()`; jede andere Quelle bucht zuerst, ihr Licht bucht nie.
+- `add_energy` bucht zuerst, ihr Licht bucht nie; was über den Deckel geht, meldet sie zurück.
 - `secret_stock` hat immer drei Einträge: legendärer Charm, Sonderbestand, Wildcard (Powerbank, Seelen-Paket „Hinterzimmer“ oder Sonderbestand). Sonderbestand ist ein Modul, ein Katalysator oder eine starke Gravur-Karte. Auf einem der ersten beiden Fächer kann EIN Projektor liegen, nie zwei und nie bei vollen Ports. Nie zwei gleiche Angebote, nie ein leeres.
 - Das gezeigte Stück ist das gekaufte: gewürfelt wird beim Auslegen. `secret_offer_price` ist die einzige Preisquelle; `reroll_secret_offer(index)` würfelt genau ein Fach neu, auch ein verkauftes.
 - Chancen wie `secret_projector_chance` und `secret_powerbank_chance` sind `static var`, damit Tests sie festhalten; wer sie setzt, stellt sie danach zurück.
@@ -226,7 +234,7 @@ Jeder Krit ist ein eigener Schlag (`crit_steps`), nie ein zusammengefaßtes Prod
 
 ## Nebenwetten (SideBet)
 - `TEMPLATES` hält die Vorlagen: Bedingung, Einsatz, Quote. Die WARE des Gewinns würfelt das Auslegen (`roll_reward` aus `WARES`), danach steht sie; `reward_cards` merkt sich die gewürfelten Karten, also zeigen Tresen und Abrechnung dasselbe Stück.
-- Punktziele skalieren aus dem GESPEICHERTEN `round_goal`, nicht aus `effective_goal()`, und sind ab dem Auslegen eingefroren: eine später unterschriebene Klausel darf ein aufgedrucktes Ziel nicht verschieben.
+- Punktziele skalieren aus dem GESPEICHERTEN `round_goal`, nicht aus `effective_goal()`, und sind ab dem Auslegen eingefroren: nichts Späteres verschiebt ein aufgedrucktes Ziel.
 - Gewinnwert = Einsatzwert × Quote, als Ware mal `WARE_BONUS` (`payout_value`). Ein Karten-Gewinn ist EIN Stück; Regal-Stempel sind dabei immer klein (`MAX_REWARD_TIER`), weil größere nicht in das Lesegerät des Tresens passen.
 - Paket-Einsätze nennen Sorte und Größe aus dem BESITZ (`pack_stock`); ohne passenden Besitz liegt die Vorlage nicht aus. Verzehrt wird genau `stake_packs_for(bet)`.
 - Steuerwetten kosten beim Setzen nichts und zahlen je Hand oder Würfel (`tax_side_bets`); reicht das Geld nicht, ist die Wette `voided`. `paid_money`, `paid_energy` und `paid_packs` merken das wirklich Gezahlte, die Rückversicherung gibt genau das zurück.
@@ -236,8 +244,8 @@ Jeder Krit ist ein eigener Schlag (`crit_steps`), nie ein zusammengefaßtes Prod
 
 ## Simulator: RoundEngine und ShopStock (docs/plan_balance_simulator.md)
 - `RoundEngine` spielt eine Runde ohne Tisch und spiegelt Wurf, Fumble, Nehmen und Rundenende von `scene_root`; die Zuordnung steht im Plan. Das Spiel läuft NICHT über sie: wer dort eine Buchung der Hand ändert, zieht sie hier und in der Tabelle nach, sonst mißt der Simulator ein anderes Spiel.
-- Ablauf: `sign_path` bzw. `sign_deal` → `throw(keep)` → `take(slots)` → `finish_round()`. `finish_round` ruft `advance_round` bewußt nicht, das kommt nach dem Laden. `preview(slots)` wertet ohne Buchung.
-- Was im Spiel die Zeremonie bucht (Zündungs-Geld, Stufen-Energie samt Goldader, Rundenende-Charms), buchen hier `_book_take_ceremony`, `_book_bank_discharge` und `_book_round_end_charms`.
+- Ablauf: `begin_round()` (liegt ein Boss-Angebot: `accept_boss`/`postpone_boss`) → `throw(keep)` → `take(slots)` → `finish_round()`. `finish_round` ruft `advance_round` bewußt nicht, das kommt nach dem Laden. `preview(slots)` wertet ohne Buchung.
+- Was im Spiel die Zeremonie bucht (Zündungs-Geld, Rundenende-Charms), buchen hier `_book_take_ceremony` und `_book_round_end_charms`; ausgezahlt wird über `cash_out`.
 - Der Wurf ist ein Zufalls-Index je Würfel aus dem GLOBALEN Generator, ein Lauf also über `seed(n)` wiederholbar, solange ein Faden spielt.
 - Bots, Läufe und Bericht: `tools/sim/sim_main.gd`, `tools/sim/batch.py`, `tools/sim/report.py`. Tests: `test/unit/test_round_engine.gd`, `test/unit/test_sim_run.gd`.
 
@@ -250,8 +258,9 @@ Ab `FaceValue.BIG_FROM` schreibt eine Seite zweiteilig: groß die Kombinationszi
 - **Essenz**: ab `Essence.Rarity.RARE` braucht sie genau EINEN Charm in `Charm.ESSENCE_REQUIREMENT`; derselbe Eintrag sperrt den Charm, solange seine Seele nicht im Pool liegt (`Charm.offerable`, `pool_essence_ids`). Test: `test/unit/test_charm.gd`.
 - **Material**: Wirkung in `MaterialEffects`, für beide Zustände.
 - **Modul**: `ComboPart` (Phase, Rarität, Preis) und Wirkung in `ComboPartEffects`; eine neue Phase gehört in beide Wertungs-Läufe.
-- **Klausel**: id, Fabrik und `all()` in `DealClause` (Stufe, Scope, Tags), die Wirkung als Abfrage in `GameRun`. Kann ihr das Ziel fehlen, einen Fall in `_clause_offerable`. Bonus-Zahlen laufen über `deal_bonus_factor()` und `DealClause.text_for`; einen Nachlaß zweimal anwenden, nie verdoppeln.
-- **Schaltung**: `Circuit.all()` und EINE `circuit_active`-Abfrage.
+- **Boss-Kondition**: id, Fabrik und `all()` in `DealClause`, die Wirkung als Abfrage in `GameRun`. Kann ihr das Ziel fehlen, einen Fall in `_clause_offerable`.
+- **Patch**: Eintrag in `Patch.CATALOG` (Expansion, Name, `values` je Seltenheit, Satz mit `{v}`), Zeichen in `Patch.glyph_lines`, die Wirkung über `sum(id)` bzw. `firmware(id)` im passenden Hook von `ExpansionRig`; eine Firmware braucht `firmware: true` und ggf. `ABOLISHED_BY`. Lexikon und Feld lesen den Katalog von selbst.
+- **Expansion**: id in `Expansion.IDS`, `NAMES`, `RULES`, Zeichen `expansion_<id>` in `Patch.glyph_lines`, Modell `assets/models/expansions/expansion_<id>.glb`, die Regel in `ExpansionRig` (Angebot `offers`, Hooks) und, wo sie die Wertung berührt, in beiden Wertungs-Läufen.
 - **Station**: `Station.all()`, Vorschau und Buchung in `station_preview` und `station_book`.
 - **Nebenwette**: Eintrag in `SideBet.TEMPLATES`; eine neue Bedingung braucht ihren Fall in `evaluate`, `live_state`, `progress_fraction`, `status_label` und `goal_parts`, dazu ihren Zähler in `RoundEngine.side_bet_stats` und `scene_root._side_bet_stats`.
 - **Neuer Wertungs-Schritt**: in alle gespiegelten Läufe, in `RoundLog.flatten` und mit einem Test, der Schrittliste und `score_category` vergleicht.

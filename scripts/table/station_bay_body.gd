@@ -3,7 +3,8 @@ extends Node3D
 ## Die BUCHT der Station als Körper: ein Lackrahmen wie die Theke, darin ein ROLLGITTER (die
 ## Sprache der Rolltore des Ladens, ShopPlaceBody) und dahinter der EINSATZ der stehenden
 ## Station - Schild, Einlage-Schlitze, Schirm, Taste, Lampe, Ausgabe. ZU trägt das Gitter das
-## Schild „AB RUNDE 4“; ein WECHSEL fährt das Gitter zu, tauscht darunter und fährt wieder auf.
+## Schild „MÜNZE EINWERFEN“ samt Münzzahl; nach dem Einwurf hebt es sich über drei Wahl-Platten.
+## Ein WECHSEL fährt das Gitter zu, tauscht darunter und fährt wieder auf.
 ## Steht im Ursprung, alle Teile in Welt (x = Bild-oben, z = Bild-rechts, y = Höhe).
 
 const STATE_CLOSED := "zu"
@@ -129,9 +130,16 @@ func _build_sign(c: Vector2) -> void:
 	StationParts.box(_sign, "Platte", Vector3(h, 0.05, w), Vector3(c.x, y + 0.025, c.y), StationParts.lit(DARK))
 	StationParts.swarm(_sign, "Rand", StationParts.frame_boxes(c, Vector2(h, w), Vector2(h, w) - Vector2.ONE * 0.1,
 		y + 0.05, 0.03), StationParts.lit(GOLD * 0.9))
-	var label := StationParts.label(_sign, "Text", StationView.CLOSED_TEXT, Vector3(c.x, y + 0.07, c.y), h * 0.5,
-		GOLD * 1.1)
+	var label := StationParts.label(_sign, "Text", StationView.CLOSED_TEXT, Vector3(c.x + h * 0.16, y + 0.07, c.y),
+		h * 0.36, GOLD * 1.1)
+	label.set_meta("size", label.pixel_size)
+	label.set_meta("room", w * 0.85)
 	_fit(label, w * 0.85)
+	var coins := StationParts.label(_sign, "Muenzen", StationView.NO_COIN_TEXT, Vector3(c.x - h * 0.26, y + 0.07, c.y),
+		h * 0.3, PALE)
+	coins.set_meta("size", coins.pixel_size)
+	coins.set_meta("room", w * 0.85)
+	_fit(coins, w * 0.85)
 
 ## Eine Zeile schrumpft, bis sie in room (Welt) paßt.
 static func _fit(label: Label3D, room: float) -> void:
@@ -150,6 +158,7 @@ func seat(state: Dictionary, hard := false) -> void:
 	var id := String(state.get("station", ""))
 	var parts: Dictionary = state.get("parts", {})
 	_state = state
+	_write_sign()
 	if id != _target_id:
 		_target_id = id
 		_target_parts = parts
@@ -166,6 +175,30 @@ func seat(state: Dictionary, hard := false) -> void:
 		settle_hard()
 	if not _changing:
 		_write_details()
+
+## Schild und Münzzeile; die Zeile leuchtet, solange ein Klick eine Münze einwirft. „KEIN ZIEL“ steht blaß.
+func _write_sign() -> void:
+	var label := _sign.get_node_or_null("Muenzen") as Label3D if _sign != null else null
+	if label == null:
+		return
+	var text := String(_state.get("coins", ""))
+	if label.text != text:
+		label.text = text
+		label.pixel_size = float(label.get_meta("size", label.pixel_size))
+		_fit(label, float(label.get_meta("room", 1.0)))
+	label.modulate = CasinoStyle.GOLD if bool(_state.get("coin_ready", false)) else MUTED
+	var head := _sign.get_node_or_null("Text") as Label3D
+	var word := String(_state.get("sign", StationView.CLOSED_TEXT))
+	if head != null and head.text != word:
+		head.text = word
+		head.pixel_size = float(head.get_meta("size", head.pixel_size))
+		_fit(head, float(head.get_meta("room", 1.0)))
+		head.modulate = PALE * 0.8 if word == StationView.NO_TARGET_TEXT else GOLD * 1.1
+
+## Wo die Münze einfällt (Welt): die Mitte des Schilds.
+func coin_slot_world() -> Vector3:
+	var c := _bay.get_center()
+	return Vector3(c.x, GRILLE_Y + SLAT_THICK + 0.1, c.y)
 
 ## Der WECHSEL: Gitter zu, darunter der neue Einsatz, dann auf (ohne Station bleibt es zu).
 func _run_change() -> void:
@@ -233,6 +266,9 @@ func _swap_now() -> void:
 	_insert = Node3D.new()
 	_insert.name = "Einsatz"
 	add_child(_insert)
+	if _target_id == StationView.OFFER_ID:
+		_build_offers()
+		return
 	var view: Dictionary = _state.get("view", Station.view(_target_id))
 	var tint: Color = view.get("tint", Color.WHITE)
 	var steel := StationParts.steel()
@@ -287,6 +323,38 @@ func _swap_now() -> void:
 	_add_lamp_text(lamp, lamp_r)
 	_write_details()
 
+## Die WAHL nach dem Einwurf: drei Platten, je Name und Zeile in der Farbe ihrer Station.
+func _build_offers() -> void:
+	var offers: Array = _state.get("offers", [])
+	for k in offers.size():
+		var offer: Dictionary = offers[k]
+		var r := _world_rect(offer.get("rect", Rect2()))
+		if r.size.x <= 0.0:
+			continue
+		var tint: Color = offer.get("tint", Color.WHITE)
+		var c := r.get_center()
+		StationParts.box(_insert, "Wahl%d" % k, Vector3(r.size.x, PLATE_H, r.size.y),
+			Vector3(c.x, FLOOR_H + PLATE_H * 0.5, c.y), StationParts.lit(DARK))
+		StationParts.swarm(_insert, "Wahlrand%d" % k, StationParts.frame_boxes(c, r.size, r.size - Vector2.ONE * 0.1,
+			FLOOR_H + PLATE_H, 0.02), StationParts.lit(tint * 0.9))
+		# Name und EINE Zeile, beide so groß, wie die Platte erlaubt (lesbar an der Werkstatt-Kamera).
+		var title := StationParts.label(_insert, "Wahlname%d" % k, String(offer.get("name", "")).to_upper(),
+			Vector3(c.x + r.size.x * 0.2, FLOOR_H + PLATE_H + 0.01, c.y), r.size.x * 0.34, tint * 1.1)
+		_fit(title, r.size.y * 0.9)
+		var line := StationParts.label(_insert, "Wahltext%d" % k, String(offer.get("text", "")),
+			Vector3(c.x - r.size.x * 0.2, FLOOR_H + PLATE_H + 0.01, c.y), r.size.x * 0.26, PALE)
+		_fit(line, r.size.y * 0.9)
+
+## Die Namen der ausgelegten Wahl (für Proben und Tests).
+func offer_names() -> Array[String]:
+	var out: Array[String] = []
+	if _insert == null:
+		return out
+	for child in _insert.get_children():
+		if child is Label3D and String(child.name).begins_with("Wahlname"):
+			out.append((child as Label3D).text)
+	return out
+
 ## Der Preis auf der Taste (für Proben und Tests).
 func price_text() -> String:
 	var label := _insert.get_node_or_null("Preis") as Label3D if _insert != null else null
@@ -302,9 +370,8 @@ func _add_lamp_text(lamp: Rect2, lamp_r: float) -> void:
 	var label := StationParts.label(_insert, "Lampentext", "", Vector3(lamp.get_center().x, FLOOR_H + 0.01,
 		lamp.position.y + lamp_r * 3.4), lamp.size.x * 0.62, PALE, HORIZONTAL_ALIGNMENT_LEFT)
 	label.name = "Lampentext"
-	for text: String in [StationView.READY_TEXT, StationView.USED_TEXT]:
-		label.text = text
-		_fit(label, lamp.size.y - lamp_r * 3.6)
+	label.text = StationView.READY_TEXT
+	_fit(label, lamp.size.y - lamp_r * 3.6)
 
 ## Ein Bett für einen quer liegenden Riegel: dunkler Grund, Stahlrand, Lichtfuge (gemeldet).
 func _build_bed(host: Node3D, part: String, r: Rect2, steel: Material, tint: Color) -> MultiMeshInstance3D:
@@ -347,7 +414,7 @@ func _write_details() -> void:
 		_lamp.material_override = StationParts.lit(LAMP_OK if on else Color(0.07, 0.07, 0.09))
 	var lamp_label := _insert.get_node_or_null("Lampentext") as Label3D
 	if lamp_label != null:
-		lamp_label.text = StationView.READY_TEXT if on else StationView.USED_TEXT
+		lamp_label.text = StationView.READY_TEXT
 		lamp_label.modulate = PALE if on else MUTED
 	var price_label := _insert.get_node_or_null("Preis") as Label3D
 	var price := String(_state.get("price", ""))

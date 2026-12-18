@@ -1,5 +1,7 @@
 # Plan: Der LADEN als THEKE (Spieler-Entscheid 2026-12-08)
 
+Gebaut. Seit 2026-12-17 steht rechts der Charms das PATCH-FELD als Spalte (`SecretShopView.PATCHES`, `docs/plan_apparate_und_topf.md`); Deals gibt es nicht mehr, die Runde legt sich mit dem ersten Wurf bzw. der Boss-Entscheidung fest.
+
 Der Laden verläßt den Hub und wird EIN festes Bauteil des Tisches, zusammen mit dem
 Schwarzmarkt. Vorlage ist der Blender-Entwurf „A · Theke“, Runde 2:
 `tools/blender_shop_counter_refine.py` (baut auf `tools/blender_shop_counter_variants.py`),
@@ -44,7 +46,7 @@ Der Hub trägt keine Ladenseite mehr. Pakete öffnen weiter in der ÖFFNUNGS-ZON
 
 ## 3. Der Rundenfluß
 
-- **Runde läuft** (ab der Unterschrift bis „Kassieren“): alle sieben Rolltore des Regals sind
+- **Runde läuft** (ab dem ersten Wurf bis „Kassieren“): alle sieben Rolltore des Regals sind
   zu, die Schilder sagen bernstein „ZU“, das Display „RUNDE LÄUFT“, die Nachschub-Taste ist
   gesperrt. Kaufen am Regal ist unmöglich. Die Schubfächer verkaufen weiter.
 - **Nach „Kassieren“**: der Laden würfelt sein Angebot (wie heute `ShopController.open()`),
@@ -52,7 +54,7 @@ Der Hub trägt keine Ladenseite mehr. Pakete öffnen weiter in der ÖFFNUNGS-ZON
 - **„Fertig“** ist eine Stahl-Taste am Gehäuse. Der erste Druck schaltet die Runde weiter,
   genau wie heute (`_on_shop_closed`), und die Kamera fährt zur Grube; die Wurfgrube bleibt
   der zweite Ausgang.
-- **Die Tore bleiben offen, bis der nächste Deal unterschrieben ist** (das Fenster von
+- **Die Tore bleiben offen bis zum ersten Wurf der nächsten Runde bzw. zur Boss-Entscheidung** (das Fenster von
   `shop_reopen_allowed`). In dieser Zeit wird am Regal weiter gekauft, ohne neuen Wurf. Der
   Knopf „Laden“ im Hub-Fuß stirbt; wer zurück will, klickt den Laden an (Zoom auf die Station).
 - Verkauft schließt das Tor seines Platzes („VERKAUFT“), Nachschub tauscht unter dem
@@ -137,7 +139,7 @@ Der gemalte Kopf, Fuß, das Auskunfts-Band und die Charm-Karten der Ladenseite s
 
 - Suite grün ohne `Ignoring`/`Parse Error`, Spiel bootet kopflos.
 - Ein Lauf spielt durch: Runde (Tore zu, Fach kaufbar) → Kassieren (Tore auf) → Charm,
-  Karten-, Würfel- und Modul-Paket kaufen → Nachschub → Fertig → Deal unterschreiben (Tore zu).
+  Karten-, Würfel- und Modul-Paket kaufen → Nachschub → Fertig → erster Wurf (Tore zu).
 - Die Sichtprobe zeigt die Theke im Spiel in den drei Zuständen; keine Ware ragt aus ihrer
   Wanne oder durch ein Tor, kein Schild ist von der Hub- und der Laden-Kamera verdeckt.
 - Offene Punkte und jede Abweichung vom Plan stehen im Abschlußbericht.

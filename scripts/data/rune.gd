@@ -40,7 +40,6 @@ const NONE := ""
 const MOTION_ECHO := 0      # Echo: eine Bande wandert, der Blitz wiederholt sich
 const MOTION_SCATTER := 1   # Ernte: kein Lauf, nur Glitzern an Ort und Stelle
 const MOTION_EMBER := 2     # Schild: Glut kriecht die Strahlen hoch und zurück
-const MOTION_SPARK := 3     # ohne Träger, seit die Rune Los gestorben ist
 const MOTION_INTAKE := 4    # Vakuum: die Naht saugt sich zu, statt zu strahlen
 
 ## Die BLOOM-SCHWELLE des Renderers. Data-Cells und Gruben-Licht messen ihr

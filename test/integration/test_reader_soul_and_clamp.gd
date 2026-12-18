@@ -12,7 +12,6 @@ var view: PressBenchView
 
 func before_each() -> void:
 	run = GameRun.new_run()
-	run.route_offers.clear()
 	run.energy = 3
 	var pool: Array[DieDefinition] = []
 	for i in 30:

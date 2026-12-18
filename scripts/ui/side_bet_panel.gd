@@ -170,8 +170,7 @@ func close_betting() -> void:
 	_lay_counter()
 
 ## Baut die offene Wett-Auslage neu auf (gleiche Angebote, gleiche Einsätze-
-## Marken): ein mitten in der Runde unterschriebener Deal (Quotenpaket) ändert
-## die Preise - der Knopf muss den WIRKLICH fälligen Einsatz zeigen.
+## Marken): ändert sich der Einsatz mitten in der Runde, zeigt der Knopf den WIRKLICH fälligen.
 func refresh_betting() -> void:
 	if mode == Mode.BETTING:
 		_lay_counter()
@@ -462,15 +461,14 @@ static func seat_in(plot: Rect2) -> Vector2:
 	return plot.get_center()
 
 ## Die GEWINN-Beschriftung eines Angebots - die EINE Formulierung des Hauses, samt
-## Deal-Faktor und Quotenblatt. Der Setzen-Knopf nennt sie, und der SCHIRM über der
+## Quotenblatt. Der Setzen-Knopf nennt sie, und der SCHIRM über der
 ## geparkten Grube nennt beim Hover genau dieselbe: was im Gewinn-Fach liegt, wird
 ## nicht zweimal formuliert.
 func prize_label(index: int) -> String:
 	if index < 0 or index >= offers.size() or offers[index] == null:
 		return ""
-	var factor := run.side_bet_payout_factor() if run != null else 1.0
 	var charms := run.charm_ids() if run != null else [] as Array[String]
-	return offers[index].reward_label(factor, charms)
+	return offers[index].reward_label(1.0, charms)
 
 ## Und ihr Akzent - derselbe, den Knopf und Fassung tragen.
 func prize_accent(index: int) -> Color:

@@ -117,7 +117,7 @@ func test_decorate_colors_without_links() -> void:
 
 
 func test_url_tags_balanced() -> void:
-	for id in [Lexikon.ENERGIE, Lexikon.GRAVUR, Lexikon.VERTRAG]:
+	for id in [Lexikon.ENERGIE, Lexikon.GRAVUR, Lexikon.KONDITION]:
 		var body: String = Lexikon.entry(id)["body"]
 		var marked := Lexikon.linkify(body)
 		assert_eq(marked.count("[url="), marked.count("[/url]"), id)
@@ -127,8 +127,8 @@ func test_url_tags_balanced() -> void:
 ## Wortgrenze, sonst bliebe die halbe Klauselprosa stumm.
 func test_a_hyphenated_keyword_still_links() -> void:
 	assert_true(Lexikon.has_entry(Lexikon.SERIE))
-	assert_string_contains(Lexikon.linkify("Serie 2 / 4 Slots"), "[url=serie]")
-	assert_string_contains(Lexikon.linkify("Serienlänge dauerhaft +1"), "[url=serie]")
+	assert_string_contains(Lexikon.linkify("Zwei Operatoren-Stempel"), "[url=operator]")
+	assert_string_contains(Lexikon.linkify("Etappen-Ende"), "[url=etappe]")
 
 
 func test_glyph_surface_links_energie() -> void:
@@ -172,19 +172,20 @@ func test_rampenlicht_in_the_charm_text_links_the_concept() -> void:
 		"[url=%s]" % Lexikon.RAMPENLICHT)
 
 
-func test_every_offered_circuit_has_an_entry() -> void:
-	var offered := 0
-	for circuit in Circuit.all():
-		if Circuit.NOT_OFFERED.has(circuit.id):
-			continue
-		offered += 1
-		var e := Lexikon.entry("circuit:%s" % circuit.id)
-		assert_false(e.is_empty(), circuit.id)
-		assert_eq(e.get("category", ""), Lexikon.CAT_SCHALTUNGEN)
-		assert_string_contains(String(e.get("body", "")), circuit.text)
-	assert_eq(Lexikon.ids_in_category(Lexikon.CAT_SCHALTUNGEN).size(), offered)
-	for id in [Lexikon.SCHALTUNG, Lexikon.SCHALTFELD, Lexikon.LEITERBAHN]:
+func test_the_run_terms_have_entries() -> void:
+	for id in [Lexikon.ETAPPE, Lexikon.TOPF, Lexikon.REIHE, Lexikon.AUSZAHLEN, Lexikon.MUENZE,
+			Lexikon.EXPANSION, Lexikon.PATCH, Lexikon.FIRMWARE, Lexikon.SELTENHEIT, Lexikon.PATCH_FELD,
+			Lexikon.SCHULDEN, Lexikon.ANSAGE, Lexikon.BOSS]:
 		assert_true(Lexikon.has_entry(id), id)
+
+func test_every_expansion_has_an_entry_with_its_rule() -> void:
+	for e in Expansion.all():
+		var entry := Lexikon.entry("expansion:%s" % e.id)
+		assert_false(entry.is_empty(), e.id)
+		assert_string_contains(String(entry["body"]), e.rule)
+		assert_string_contains(String(entry["body"]), "Firmware:")
+	assert_eq(Lexikon.ids_in_category(Lexikon.CAT_EXPANSIONS).size(), Expansion.IDS.size())
+	assert_string_contains(Lexikon.linkify("Mit Prognose."), "[url=expansion:prognose]")
 
 func test_every_station_has_an_entry() -> void:
 	for station in Station.all():
@@ -192,7 +193,7 @@ func test_every_station_has_an_entry() -> void:
 		assert_false(e.is_empty(), station.id)
 		assert_eq(e.get("category", ""), Lexikon.CAT_STATIONEN)
 		var body := String(e.get("body", ""))
-		for word in ["Einlage:", "Ausgabe:", "Kosten:", "Einmal je Runde"]:
+		for word in ["Einlage:", "Ausgabe:", "Stations-Münze"]:
 			assert_string_contains(body, word, station.id)
 		assert_true(Lexikon.STATION_FACTS.has(station.id), station.id)
 	assert_eq(Lexikon.ids_in_category(Lexikon.CAT_STATIONEN).size(), Station.IDS.size())

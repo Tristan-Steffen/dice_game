@@ -1,7 +1,7 @@
 class_name SecretShopView
 extends Control
 ## Die THEKE des Ladens (2026-12-08, Plan docs/plan_laden_theke.md): EIN Bauteil aus Gehäuse
-## mit INFO-DISPLAY und Tasten, dem REGAL (drei Charm- und vier Paket-Wannen, Geld) und
+## mit INFO-DISPLAY und Tasten, dem REGAL (drei Charm-Wannen, das PATCH-FELD, vier Paket-Wannen, Geld) und
 ## UNTER DER THEKE drei SCHUBFÄCHERN des Schwarzmarkts (Energie). Dieses Fenster ist die EINE
 ## Quelle des Grundrisses (PARTS) und führt die Schubfächer; das Regal führt ShopController
 ## auf denselben Teilen. Gemalt wird nichts: unsichtbare Knöpfe tragen den Klick, den Körper
@@ -27,26 +27,34 @@ signal projector_buying
 const BAYS := 3
 const CHARMS := 3
 const PACKS := 4
+const PATCHES := 3
 ## Der Grundriß in Stations-Einheiten (= Welt bei unit() = Pixel je Welt).
 const UNITS := Vector2(28.0, 32.0)
 ## Innenmaß eines Fachs: der größte Körper (Projektor samt Kabel) liegt ganz darin.
 const BAY_INNER := Vector2(8.7, 7.5)
 ## Die Teile als (Mitte x, Mitte y, Breite, Höhe) in Stations-Einheiten, y Bild-OBEN, von
-## hinten nach vorn: Gehäuse (Display, Tasten), Charm-Wannen und ihre Schilder davor,
-## Paket-Wannen und ihre Schilder davor, Thekenleiste (Gravur „label<i>“, Kontakte), je Fach Schale und Nase
-## (ausgefahren gemessen) samt Neuwurf-Taste.
+## hinten nach vorn: Gehäuse (Display, Tasten), Charm-Wannen und ihre Schilder davor, rechts daneben
+## das PATCH-FELD (drei Wannen übereinander, je Schild davor), Paket-Wannen und ihre Schilder davor,
+## Thekenleiste (Gravur „label<i>“, Kontakte), je Fach Schale und Nase (ausgefahren gemessen) samt Neuwurf-Taste.
+## Die Charm-Wannen sind so schmal, wie der Projektor (6,87) es erlaubt: der Rest trägt das Patch-Feld.
 const PARTS := {
 	"housing": Rect2(0.0, 13.5, 28.0, 5.0),
 	"info": Rect2(-4.15, 13.5, 18.9, 4.2),
 	"key_restock": Rect2(9.6, 14.5, 7.6, 1.9),
 	"key_lock": Rect2(7.75, 12.4, 3.7, 1.7),
 	"key_done": Rect2(11.6, 12.4, 3.7, 1.7),
-	"charm_sign0": Rect2(-9.4, 1.7, 8.8, 1.4),
-	"charm_sign1": Rect2(0.0, 1.7, 8.8, 1.4),
-	"charm_sign2": Rect2(9.4, 1.7, 8.8, 1.4),
-	"charm0": Rect2(-9.4, 6.5, 8.8, 8.2),
-	"charm1": Rect2(0.0, 6.5, 8.8, 8.2),
-	"charm2": Rect2(9.4, 6.5, 8.8, 8.2),
+	"charm_sign0": Rect2(-10.25, 1.7, 7.3, 1.4),
+	"charm_sign1": Rect2(-2.7, 1.7, 7.3, 1.4),
+	"charm_sign2": Rect2(4.85, 1.7, 7.3, 1.4),
+	"charm0": Rect2(-10.25, 6.5, 7.3, 8.2),
+	"charm1": Rect2(-2.7, 6.5, 7.3, 8.2),
+	"charm2": Rect2(4.85, 6.5, 7.3, 8.2),
+	"patch0": Rect2(11.35, 9.825, 5.1, 1.95),
+	"patch1": Rect2(11.35, 6.475, 5.1, 1.95),
+	"patch2": Rect2(11.35, 3.125, 5.1, 1.95),
+	"patch_sign0": Rect2(11.35, 8.2, 5.1, 1.3),
+	"patch_sign1": Rect2(11.35, 4.85, 5.1, 1.3),
+	"patch_sign2": Rect2(11.35, 1.5, 5.1, 1.3),
 	"pack_sign0": Rect2(-10.35, -4.8, 6.5, 1.4),
 	"pack_sign1": Rect2(-3.45, -4.8, 6.5, 1.4),
 	"pack_sign2": Rect2(3.45, -4.8, 6.5, 1.4),

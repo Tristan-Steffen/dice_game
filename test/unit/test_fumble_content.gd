@@ -14,53 +14,47 @@ func _ids(values: Array) -> Array[String]:
 
 func _fumble(times: int = 1) -> void:
 	for i in times:
-		run.note_fumble(false)
+		run.book_fumble(false)
 
 # --- Zähler ----------------------------------------------------------------------
 
-func test_note_fumble_counts_run_block_and_round() -> void:
+func test_book_fumble_counts_run_leg_and_round() -> void:
 	_fumble(3)
 	assert_eq(run.farkle_count, 3)
-	assert_eq(run.block_fumbles, 3)
+	assert_eq(run.leg_fumbles, 3)
 	assert_eq(run.round_fumbles, 3)
 
-func test_block_fumbles_reset_at_the_block_edge_only() -> void:
+func test_leg_fumbles_reset_after_the_boss_only() -> void:
 	_fumble(2)
-	for i in GameRun.GOAL_BLOCK - 1:
+	for i in GameRun.LEG_ROUNDS - 1:
 		run.advance_round()
-	assert_eq(run.block_fumbles, 2, "noch im ersten Block")
 	run.advance_round()
-	assert_eq(run.block_fumbles, 0, "neuer Block, neuer Speicher")
+	assert_true(run.boss_pending())
+	assert_eq(run.leg_fumbles, 2, "noch in der ersten Etappe")
+	run.accept_boss()
+	run.grant_boss_reward()
+	run.advance_round()
+	assert_eq(run.leg_fumbles, 0, "neue Etappe, neuer Speicher")
 	assert_eq(run.farkle_count, 2, "der Laufzähler sinkt nie")
 
-# --- Klauseln ----------------------------------------------------------------------
-
-func test_bad_streak_raises_only_its_rounds_blind_per_fumble() -> void:
-	run.sign_clauses(_ids([DealClause.BAD_STREAK]))
-	_fumble(2)
-	assert_almost_eq(run.blind_value, 225.0, 0.001, "der Akkumulator bleibt")
-	assert_eq(run.effective_goal(), roundi(225.0 * 1.05 * 1.05))
-	run.advance_round()
-	_fumble()
-	assert_almost_eq(run.blind_value, 225.0 * 1.15, 0.001)
-	assert_eq(run.effective_goal(), run.round_goal, "nur in ihrer Runde")
+# --- Boss-Konditionen --------------------------------------------------------------
 
 func test_penalty_fee_picks_a_charm_to_destroy() -> void:
-	run.round_number = GameRun.GOAL_BLOCK
 	assert_eq(run.fumble_charm_loss(), -1, "ohne Klausel kein Verlust")
 	run.sign_clauses(_ids([DealClause.PENALTY_FEE]))
 	assert_eq(run.fumble_charm_loss(), -1, "ohne Charm nichts zu verlieren")
 	run.owned_charms.append(Charm.odds_sheet())
-	run.owned_charms.append(Charm.shyster())
+	run.owned_charms.append(Charm.chimney_sweep())
 	var index := run.fumble_charm_loss()
 	assert_between(index, 0, 1)
 	run.destroy_charm(index)
 	assert_eq(run.owned_charms.size(), 1)
 
-func test_new_clauses_carry_their_tiers_and_tags() -> void:
-	assert_eq(DealClause.find(DealClause.BAD_STREAK).tier, DealClause.Tier.TWO)
-	assert_eq(DealClause.find(DealClause.BAD_STREAK).kind, DealClause.Kind.MALUS)
-	assert_eq(DealClause.find(DealClause.PENALTY_FEE).tier, DealClause.Tier.BOSS)
+func test_the_boss_conditions_carry_their_tier() -> void:
+	for clause_id in DealClause.boss_ids():
+		assert_eq(DealClause.find(clause_id).tier, DealClause.Tier.BOSS)
+		assert_eq(DealClause.find(clause_id).kind, DealClause.Kind.MALUS)
+	assert_eq(DealClause.all().size(), 7, "nur die Boss-Konditionen bleiben")
 
 # --- Charms ------------------------------------------------------------------------
 
@@ -83,7 +77,7 @@ func test_gallows_reprieve_lowers_only_this_rounds_blind() -> void:
 	var goal := run.effective_goal()
 	_fumble(2)
 	assert_eq(run.effective_goal(), roundi(goal * 0.97 * 0.97))
-	assert_almost_eq(run.blind_value, 225.0, 0.001, "der Akkumulator bleibt")
+	assert_almost_eq(run.blind_value, float(GameRun.BASE_GOAL), 0.001, "der Akkumulator bleibt")
 	assert_eq(run.stage_size(1), run.effective_goal(), "der Balken zieht mit")
 
 func test_black_cat_discounts_two_percent_per_fumble_capped() -> void:

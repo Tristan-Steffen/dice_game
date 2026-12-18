@@ -3,8 +3,7 @@ extends PanelContainer
 ## Die geteilte Hinweis-Karte: Titel in Akzentfarbe, darunter die Wirkung.
 ## Erscheint nur beim Hover (darf also verdecken, was unter ihr liegt) und setzt
 ## sich unter ihren Anker - notfalls darüber, wenn die Bühne unten endet.
-## Genutzt von den Fahrplan-Stationen, den Deal-Marken am Hub und denen in der
-## Grube; sie muss ein Kind ihrer Bühne sein (position ist bühnenrelativ).
+## Sie muss ein Kind ihrer Bühne sein (position ist bühnenrelativ).
 
 const BODY_WIDTH_U := 30.0  # Breite des Fließtexts in u
 const BODY_COLOR := Color(1.35, 1.35, 1.3)  # überhelles Weiß, wie der Hub-Text

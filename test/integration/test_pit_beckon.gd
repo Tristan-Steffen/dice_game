@@ -24,8 +24,8 @@ func test_floor_sign_shows_only_while_beckoning() -> void:
 	assert_eq((screen.pit_beckon.get_child(0) as Label).text, "WÜRFELN")
 	assert_eq((screen.pit_beckon.get_child(1) as Label).text, "Klick auf die Grube")
 
-## Fehlt der Deal, ruft die Grube golden zur Wahl - aus der Ferne mit „Klick auf die Grube“.
-func test_a_due_deal_calls_for_a_choice() -> void:
+## Liegt eine Wahl offen, ruft die Grube golden - aus der Ferne mit „Klick auf die Grube“.
+func test_a_due_choice_calls_for_the_pit() -> void:
 	var screen := TableScreen.new()
 	add_child_autofree(screen)
 	await wait_frames(1)

@@ -174,8 +174,8 @@ func test_the_volcanic_crit_lands_in_the_score():
 
 func test_game_run_counts_the_fumbles_on_both_ledgers():
 	var run := GameRun.new_run()
-	run.note_fumble(false)
-	run.note_fumble(true)
+	run.book_fumble(false)
+	run.book_fumble(true)
 	assert_eq(run.round_fumbles, 2)
 	assert_eq(run.ash_fumbles, 1, "die Aschewolke zählt nur Fumbles MIT Vulkanblitz")
 	run.roll_essence_round_state()

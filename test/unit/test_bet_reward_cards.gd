@@ -21,7 +21,7 @@ func test_the_won_cards_are_the_shown_cards() -> void:
 	var run := GameRun.new_run()
 	run.money = 100
 	var bet := _bet("large_straight", SideBet.Payout.PACKS)
-	var shown := bet.reward_cards(run.side_bet_payout_factor())
+	var shown := bet.reward_cards()
 	run.place_side_bet(bet)
 	run.resolve_side_bets({"cleared": true,
 		"best_combo_rank": SideBet.combo_rank(DiceScoring.LARGE_STRAIGHT)})

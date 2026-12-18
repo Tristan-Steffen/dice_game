@@ -1,9 +1,9 @@
 class_name RoundHeroView
 extends Control
 ## Die LAUFENDE RUNDE der Hub-Startseite: links groß "Punkte / Blind" mit Balken und Rest,
-## rechts die Deal-Stufe beim Namen und je wirkende Klausel eine lesbare Zeile (Zeichen,
-## Bonus grün, Malus rot). Reine Anzeige aus GameRun.block_strip_state() und
-## active_deal_sides(); den Hinweis einer Zeile meldet sie nur.
+## rechts das Wachstum der nächsten Runde bzw. je wirkende Boss-Kondition
+## eine lesbare Zeile. Reine Anzeige aus GameRun.leg_state() und active_clause_sides(); den
+## Hinweis einer Zeile meldet sie nur.
 
 signal clause_hovered(anchor: Control, title: String, body: String, accent: Color)
 signal clause_left
@@ -12,12 +12,14 @@ const ROUND_KICKER := "Laufende Runde"
 const BOSS_KICKER := "Boss-Runde"
 const REST_TEXT := "noch %s"
 const DONE_TEXT := "Blind geschafft · +%s"
-const NO_DEAL := "Noch kein Deal"
-const NO_DEAL_HINT := "Wähle ihn an der Grube."
-const NO_CLAUSES := "Keine Klausel wirkt."
-const BLOCK_MARK := " · Block"
+const GROWTH_TEXT := "Nächste Runde: Blind +%d %%"
+const WAIT_TEXT := "Der Boss wartet in der Grube"
+const WAIT_HINT := "Annehmen oder aufschieben."
+const OFFER_SOON := "Boss nach dieser Runde"
+const OFFER_ONE := "Boss in 1 Runde"
+const OFFER_IN := "Boss in %d Runden"
 const LEFT_SHARE := 0.46
-## Platz über dem Vertrag für die Kopfzeile des Hubs (px, gesetzt vom Hub).
+## Platz über den Zeilen für die Kopfzeile des Hubs (px, gesetzt vom Hub).
 var head_room := 0.0
 const PAD_UNITS := 1.8
 const KICKER_UNITS := 1.9
@@ -46,12 +48,12 @@ var _score_shown := true
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	kicker_label = _label("Kicker", CasinoStyle.DEAL_MUTED)
-	score_label = _label("Score", CasinoStyle.DEAL_TEXT)
-	rest_label = _label("Rest", CasinoStyle.DEAL_MUTED)
+	kicker_label = _label("Kicker", CasinoStyle.CARD_MUTED)
+	score_label = _label("Score", CasinoStyle.CARD_TEXT)
+	rest_label = _label("Rest", CasinoStyle.CARD_MUTED)
 	rest_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	tier_label = _label("Tier", CasinoStyle.DEAL_TEXT)
-	note_label = _label("Note", CasinoStyle.DEAL_MUTED)
+	tier_label = _label("Tier", CasinoStyle.CARD_TEXT)
+	note_label = _label("Note", CasinoStyle.CARD_MUTED)
 	resized.connect(_lay_out)
 
 func _label(node_name: String, color: Color) -> Label:
@@ -62,7 +64,7 @@ func _label(node_name: String, color: Color) -> Label:
 	add_child(label)
 	return label
 
-## Der Block-Zustand (GameRun.block_strip_state): Runde, Blind, Deal-Stufe.
+## Der Etappen-Zustand (GameRun.leg_state): Runde, Blind, Boss.
 func set_state(view_state: Dictionary) -> void:
 	if view_state == state:
 		return
@@ -111,16 +113,32 @@ func rest_text() -> String:
 func bar_share() -> float:
 	return clampf(float(progress) / float(maxi(1, blind())), 0.0, 1.0)
 
-## Der Vertrag der Runde beim Namen, ohne Unterschrift NO_DEAL.
+func pending() -> bool:
+	return bool(state.get("boss_pending", false))
+
+## Rechts oben: die Boss-Kondition, das wartende Angebot oder das Wachstum der nächsten Runde.
 func tier_text() -> String:
-	var tier := int(state.get("tier", -1))
-	return NO_DEAL if tier < 0 else DealClause.tier_label(tier as DealClause.Tier)
+	if boss():
+		return String((state.get("clause", {}) as Dictionary).get("name", BOSS_KICKER))
+	if pending():
+		return WAIT_TEXT
+	return GROWTH_TEXT % int(state.get("next_growth_percent", 0))
 
 func tier_color() -> Color:
-	var tier := int(state.get("tier", -1))
-	return CasinoStyle.DEAL_MUTED if tier < 0 else CasinoStyle.contract_tier_color(tier)
+	return CasinoStyle.BOSS_COLOR if boss() or pending() else CasinoStyle.CARD_TEXT
 
-## Setzt die wirkenden Deal-Seiten (GameRun.active_deal_sides); immer komplett neu gebaut.
+## Die Zeile darunter, solange keine Klausel wirkt.
+func note_text() -> String:
+	if pending():
+		return WAIT_HINT
+	if boss():
+		return ""
+	var rest := int(state.get("rounds_to_offer", 0))
+	if rest <= 0:
+		return OFFER_SOON
+	return OFFER_ONE if rest == 1 else OFFER_IN % rest
+
+## Setzt die wirkenden Konditionen (GameRun.active_clause_sides); immer komplett neu gebaut.
 func set_sides(sides: Array[Dictionary]) -> void:
 	for row in _rows:
 		remove_child(row)
@@ -135,14 +153,13 @@ func set_sides(sides: Array[Dictionary]) -> void:
 func rows() -> Array[Control]:
 	return _rows
 
-## Der Text einer Zeile: die Wirkung, Block-Klauseln mit Marke.
+## Der Text einer Zeile: die Wirkung.
 static func row_text(clause: DealClause, side: Dictionary) -> String:
-	var text := String(side.get("text", clause.text))
-	return text + BLOCK_MARK if int(side["scope"]) == int(DealClause.Scope.BLOCK) else text
+	return String(side.get("text", clause.text))
 
 func _make_row(clause: DealClause, side: Dictionary) -> Control:
 	var bonus: bool = side["bonus"]
-	var accent := CasinoStyle.DEAL_BONUS if bonus else CasinoStyle.DEAL_MALUS
+	var accent := CasinoStyle.CARD_BONUS if bonus else CasinoStyle.CARD_MALUS
 	var row := Control.new()
 	row.name = "Clause_%s_%s" % [clause.id, "bonus" if bonus else "malus"]
 	row.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -180,14 +197,13 @@ func sweep() -> float:
 
 func _write() -> void:
 	kicker_label.text = BOSS_KICKER if boss() else ROUND_KICKER
-	kicker_label.modulate = CasinoStyle.BOSS_COLOR if boss() else CasinoStyle.DEAL_MUTED
+	kicker_label.modulate = CasinoStyle.BOSS_COLOR if boss() else CasinoStyle.CARD_MUTED
 	score_label.text = score_text()
 	rest_label.text = rest_text()
-	rest_label.modulate = CasinoStyle.DEAL_BONUS if progress >= blind() and blind() > 0 else CasinoStyle.DEAL_MUTED
+	rest_label.modulate = CasinoStyle.CARD_BONUS if progress >= blind() and blind() > 0 else CasinoStyle.CARD_MUTED
 	tier_label.text = tier_text()
 	tier_label.modulate = tier_color()
-	var unsigned := int(state.get("tier", -1)) < 0
-	note_label.text = "" if not _rows.is_empty() else (NO_DEAL_HINT if unsigned else NO_CLAUSES)
+	note_label.text = "" if not _rows.is_empty() else note_text()
 	_lay_out()
 	queue_redraw()
 
@@ -264,9 +280,9 @@ func _draw() -> void:
 	var share := bar_share()
 	if share > 0.0:
 		var fill := StyleBoxFlat.new()
-		fill.bg_color = CasinoStyle.MONEY.clamp() if share >= 1.0 else CasinoStyle.DEAL_TEXT
+		fill.bg_color = CasinoStyle.MONEY.clamp() if share >= 1.0 else CasinoStyle.CARD_TEXT
 		fill.set_corner_radius_all(int(bar.size.y * 0.5))
 		draw_style_box(fill, Rect2(bar.position, Vector2(maxf(bar.size.x * share, bar.size.y), bar.size.y)))
-	# Trennlinie zwischen Stand und Vertrag.
+	# Trennlinie zwischen Stand und Konditionen.
 	var x := size.x * LEFT_SHARE
 	draw_line(Vector2(x, u * PAD_UNITS), Vector2(x, size.y - u * PAD_UNITS), Color(1.0, 1.0, 1.0, 0.08), maxf(1.0, u * 0.15))

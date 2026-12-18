@@ -1,6 +1,6 @@
 class_name DrumView
 extends RefCounted
-## Der KLAVIERLACK von Lager, Prägebank, Schaltfeld, Ladestreifen und Theke.
+## Der KLAVIERLACK von Lager, Prägebank, Ladestreifen und Theke.
 
 const LACQUER_SHADER := preload("res://assets/shaders/drum_lacquer.gdshader")
 

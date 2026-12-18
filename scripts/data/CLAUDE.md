@@ -35,12 +35,15 @@ Jedes zeigt 3 Optionen für 1 Wahl (`CardPack.OPTIONS`, `PackChoice.PICKS` in co
 - **`CardPack`**: Sorte (`SORT_NUMBER/MATERIAL/RUNE/SPECIAL/SOUL`) und Güte. Die Güte hebt die Größen (`QUALITY_TIER_WEIGHTS`) und garantiert eine Mindestgröße (`QUALITY_GUARANTEE`). `front_card()` würfelt die sichtbare vorderste Karte einmal; `roll_contents` stellt sie IMMER als Option 0, auch nach Neu mischen. Das Seelen-Paket zeigt keine.
 - **`ModulePack`**: Seltenheits-Stufe `grade` (Farbe über `grade_tint`), Inhalt ohne Dubletten aus `ComboPart.pool(false)`.
 
-## Module, Charms, Klauseln, Schaltungen, Stationen
+## Module, Charms, Boss-Konditionen, Stationen
 - **`ComboPart`**: ein Modul mit `phase` (wann es wirkt), Rarität, `secret` (nur Schwarzmarkt), Laufzustand `counter`. Ein NEUES Teil braucht: Fabrik und Eintrag in `all()`, seine Zahlen in `ComboPartEffects` (core/), ein Modell `pin_<id>.glb` (Funktion in `tools/blender_pin_models.py`) und, falls es einen Zustand zeigt, einen Fall in `ComboPartBody._write_state` (table/).
 - **`Charm`**: `NOT_OFFERED` hält Charms aus jeder Auslage (der Katalog bleibt), `offerable` zusätzlich solche, deren Essenz man nicht besitzt.
-- **`DealClause`**: Mali je Stufe und Boss-Konditionen (`ids_for`). Ein Blind-Aufschlag gilt nur seiner Runde, seine Zahl steht in `GameRun.BLIND_RAISE`. Die Bonus-Klauseln stehen im Katalog, werden aber nicht mehr ausgelegt: den Bonus eines Knotens trägt die Schaltung.
-- **`Circuit`** (Plan `docs/plan_leiterbahn.md`): `klass` = Bahn, `kind` = Farbe der Wertungsart, `short` = Name am Knoten. Familien tragen ihren Parameter in der id (`family_id`, `family_of`, `param_of`). `NOT_OFFERED` und `NEEDS_STATION` schränken die Auslage ein; die Wirkung fragt `GameRun.circuit_active(id)`.
+- **`DealClause`** ist die Boss-Kondition (der Klassenname ist historisch): Name, Zeile und Tags; `boss_ids()` sind die Auslage. Die Wirkung fragt `GameRun` über die id. Die übrigen Werte von `Tier` hält nur noch `BossStamp.tier`.
 - **`Station`** (Plan `docs/plan_stationen.md`): die neun Geräte, nur Daten und Texte; Kosten stehen in `GameRun.STATION_*`. Der Entlader hat keine Handlung an der Taste, die Seelenschmiede keine Schlitze.
+
+## Expansions und Patches (Plan `docs/plan_apparate_und_topf.md`)
+- **`Expansion`**: die neun Maschinen (`IDS`, `NAMES`, `RULES`), je `SLOTS` Steckplätze (`null` = leer). Nur Daten; die Regeln rechnet `ExpansionRig` (core/) über die id.
+- **`Patch`**: EIN Katalog `CATALOG` (Expansion, Name, Zahl je Seltenheit `values`, Satz `text` mit `{v}`, `firmware`). `ABOLISHED_BY` nennt, welche gewöhnlichen Patches eine Firmware abschaltet. Seltenheit `Rarity` mit `RARITY_NAMES`/`RARITY_COLORS`, Preise `PRICES` bzw. `FIRMWARE_PRICE`. `glyph_lines(key)` zeichnet Maschinen und Patches aus geraden Strichen (Schlüssel `expansion_<id>` bzw. Patch-id).
 
 ## `BigNumber`
 Das EINE Zahlenformat für große Zahlen, hier, damit `ui/` und `table/` es teilen: `short` („123 Tsd“, „1,2 Mio“), `factor` („×3,6“), `grouped`, `decimal`.

@@ -7,7 +7,7 @@ extends Camera3D
 ## Das leichte Maus-Rundschauen läuft überall außer an den drei Stationen, deren
 ## Fenster das Bild füllt (Hub, Werkstatt, Titel) - dort verschöbe es nur.
 
-enum Mode { OVERVIEW, PIT, POOL, COMBOS, CHARMS, HUB, SIDE_BETS, SCORE, CHIPS, WORKSHOP, SHOP, TITLE, BANK, JUKEBOX }
+enum Mode { OVERVIEW, PIT, POOL, COMBOS, CHARMS, HUB, SIDE_BETS, SCORE, CHIPS, WORKSHOP, SHOP, TITLE, BANK, JUKEBOX, EXPANSIONS }
 
 signal mode_changed(new_mode: Mode)
 
@@ -86,6 +86,7 @@ var hub_target := Vector3(-24, 0, 0)
 ## Bildhöhe) - scene_root misst sie am echten Rechteck.
 var hub_half := Vector2(14.25, 15.0)
 var side_bets_target := Vector3(0, 0, 24)
+var expansions_target := Vector3(0, 0, 24)
 var score_target := Vector3(-4, 0, 0)
 var shop_target := Vector3(-24, 0, -12)
 var chips_target := Vector3(0, 1.5, 10)
@@ -423,6 +424,9 @@ func configure_hub_target(target: Vector3, half_extent := Vector2.ZERO) -> void:
 func configure_side_bets_target(target: Vector3) -> void:
 	side_bets_target = target
 
+func configure_expansions_target(target: Vector3) -> void:
+	expansions_target = target
+
 func configure_score_target(target: Vector3) -> void:
 	score_target = target
 
@@ -611,6 +615,8 @@ func station_target(target_mode: Mode) -> Vector3:
 			return hub_target
 		Mode.SIDE_BETS:
 			return side_bets_target
+		Mode.EXPANSIONS:
+			return expansions_target
 		Mode.SCORE:
 			return score_target
 		Mode.SHOP:

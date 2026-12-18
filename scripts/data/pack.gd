@@ -85,7 +85,7 @@ const TYPE_NAMES := {
 @export var charges_max: int = 1
 ## SEELEN-KARTE: die Seele, die sie einem Würfel gibt ("" = keine Seelen-Karte).
 @export var essence_id: String = ""
-## Sonderbestand nach Inhalt (Deal-Karten mit Veredelung, Faktor, Pfeil oder Operator).
+## Sonderbestand nach Inhalt (Stempel mit Veredelung, Faktor, Pfeil oder Operator).
 @export var special: bool = false
 
 ## Preis einer Seelen-Karte je Seltenheit der Seele.

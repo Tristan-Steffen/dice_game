@@ -4,6 +4,17 @@ extends RefCounted
 ## Die Hand- und Runden-Regeln ohne Tisch: Wurf, Neuwurf, Fumble, Nehmen, Rundenende.
 ## Spiegelt scene_root (Tabelle in docs/plan_balance_simulator.md) - wer dort eine
 ## Buchung der Hand ändert, zieht sie hier nach. Der Wurf ist ein Zufalls-Index je Würfel.
+##
+## Expansions, dieselbe Folge wie in scene_root:
+## - Rundenbeginn: apply_round_start_charms bucht das Rig (run.rig_round_begin), danach Ansage
+##   (run.announce) solange run.call_pending(); Monochrom über run.choose_monochrome.
+## - Hand: run.begin_hand() → Wurf landet → run.note_throw(pit) → Fumble-Prüfung (ctx mit
+##   run.rig_score_ctx(), Vergleich sicher) → Anker, Löschgas, Ankerklausel, Flickenteppich →
+##   run.resolve_failed_reroll(...): undo/rollback stellt den Tisch zurück, fumble ist gebucht.
+## - Undo von Hand: run.undo_reroll(), dann den Tisch zurückstellen.
+## - Nehmen: run.roll_hand_chance → ctx[CTX_RIG_PLAN] → Schrittliste, Zündungs-Geld (rig der
+##   Schrittliste) → remap → apply_take_effects(..., breakdown.rig) → run.note_take(...).
+## - Rundenende: run.round_end_rig_income(ungeworfene Blöcke).
 
 const HAND_SIZE := GameRun.BLOCK_SIZE
 ## Einmal für den geschafften Blind.
@@ -18,8 +29,6 @@ const REASON_NONE := ""
 const REASON_REROLL := "reroll"  # Neuwurf ohne Verbesserung
 const REASON_ANCHOR := "anchor"
 const REASON_SMOTHER := "smother"
-const REASON_CHIMNEY := "chimney"
-const REASON_ANCHOR_CLAUSE := "anchor_clause"
 const REASON_PATCHWORK := "patchwork"
 
 var run: GameRun
@@ -47,18 +56,20 @@ var pendulum_acc := 0  # überlebt Runden
 var full_reroll_stacks := 0  # bis zum nächsten Nehmen
 var momentum_streak := 0
 var first_hand_after_farkle := false
-var chimney_sweep_used := false
-var anchor_clause_used := false
 var phoenix_used := false
 var recycling_used := false
 var patchwork_used := false  # je Hand
 var smother_used := false  # je Hand
 ## Die Reihe der Grube - die Aufreihung schreibt sie, wie in scene_root._line_up_settled_dice.
 var player_order: Array[int] = []
-var short_time_dice: Array[DieDefinition] = []
 var taken_dice := 0
 var round_committed := false
-var route_pending := false
+## Ein Boss-Angebot liegt: der Aufrufer nimmt an (accept_boss) oder schiebt auf (postpone_boss).
+var boss_pending := false
+## Was run.note_take beim letzten Nehmen gebucht hat.
+var last_take_rig: Dictionary = {}
+## Geld der Expansions am letzten Rundenende (run.round_end_rig_income).
+var last_rig_income: Array[Dictionary] = []
 var hand_note := ""
 
 # --- Wett-Bilanz der Runde (v1 nur mitgeführt) ---
@@ -83,6 +94,11 @@ var _pre_phosphor := {}
 var _pre_phosphor_mult := {}
 var _pre_first_scoring := {}
 var _pre_order: Array = []
+var _pre_faces: Array[int] = []
+var _pre_selected: Array[bool] = []
+var _last_thrown: Array[int] = []
+## Hot-Swap des letzten Wurfs (run.note_throw).
+var last_swap: Dictionary = {}
 
 var _ended := false
 var _finished := false
@@ -102,13 +118,11 @@ func _init(p_run: GameRun) -> void:
 
 # --- Runde -----------------------------------------------------------------------
 
-## _start_new_round: Rundenzustand leeren, Stapel = Pool-Reihenfolge. Ohne Auslage
-## greifen die Rundenbeginn-Wirkungen sofort, sonst erst mit sign_deal.
+## _start_new_round: Rundenzustand leeren, Stapel = Pool-Reihenfolge. Ohne Boss-Angebot
+## greifen die Rundenbeginn-Wirkungen sofort, sonst erst mit accept_boss/postpone_boss.
 func begin_round() -> void:
 	round_committed = false
 	hands_taken = 0
-	chimney_sweep_used = false
-	anchor_clause_used = false
 	phoenix_used = false
 	taken_dice = 0
 	recycling_used = false
@@ -124,10 +138,9 @@ func begin_round() -> void:
 	min_hand_dice = NO_HAND_DICE
 	discarded = []
 	discarded_faces = []
-	route_pending = not run.route_offers.is_empty() or run.path_pending()
-	if not route_pending:
+	boss_pending = run.boss_pending()
+	if not boss_pending:
 		run.apply_round_start_charms()
-	short_time_dice.clear()
 	next_draw_index = 0
 	_load_blocks()
 	hand_total = 0
@@ -152,44 +165,28 @@ func _append_block(dice: Array) -> void:
 	round_pool.append_array(dice)
 	block_sizes.append(dice.size())
 
-## _on_deal_signed: take_route, Zurren, Kurzarbeit, Rundenbeginn-Wirkungen.
-func sign_deal(index: int) -> bool:
-	if not route_pending or index < 0 or index >= run.route_offers.size():
+## ANNEHMEN: die Boss-Runde beginnt.
+func accept_boss() -> bool:
+	if not boss_pending or not run.accept_boss():
 		return false
-	var signed := run.take_route(index)
-	if run.last_scrapped_part != null:
-		run.last_scrapped_part = null
-	refresh_pool()
-	route_pending = false
-	_commit_round()
-	_apply_short_time()
-	run.apply_round_start_charms()
-	return signed
-
-## Leiterbahn: take_path statt take_route, sonst derselbe Weg wie sign_deal.
-func sign_path(lane: int) -> bool:
-	if not route_pending or not run.take_path(lane):
-		return false
-	if run.last_scrapped_part != null:
-		run.last_scrapped_part = null
-	refresh_pool()
-	route_pending = false
-	_commit_round()
-	_apply_short_time()
-	run.apply_round_start_charms()
+	_start_decided_round()
 	return true
+
+## AUFSCHIEBEN: eine weitere normale Runde beginnt.
+func postpone_boss() -> bool:
+	if not boss_pending or not run.postpone_boss():
+		return false
+	_start_decided_round()
+	return true
+
+func _start_decided_round() -> void:
+	boss_pending = false
+	refresh_pool()
+	_commit_round()
+	run.apply_round_start_charms()
 
 func _commit_round() -> void:
 	round_committed = true
-
-## Kurzarbeit: der letzte Block ruht bis zum Rundenende.
-func _apply_short_time() -> void:
-	var cut := mini(run.short_time_blocks(), block_sizes.size() - next_block - 1)
-	for _k in cut:
-		var size: int = block_sizes.pop_back()
-		var from := round_pool.size() - size
-		short_time_dice.append_array(round_pool.slice(from, round_pool.size()))
-		round_pool.resize(from)
 
 func _start_new_hand() -> void:
 	has_rolled = false
@@ -197,6 +194,7 @@ func _start_new_hand() -> void:
 	rerolls_this_hand = 0
 	patchwork_used = false
 	smother_used = false
+	run.begin_hand()
 	# dice.reset(): die Defs bleiben stehen, nur Wert, Seite und Lage fallen.
 	for i in SLOT_COUNT:
 		selected[i] = false
@@ -230,9 +228,12 @@ func _round_should_end() -> bool:
 ## DESSELBEN Blocks rollen neu, gezogen wird nie. Ergebnis {fumble, forgiven, reason};
 ## leer, wenn nicht geworfen werden darf.
 func throw(keep: Array[int] = []) -> Dictionary:
-	if route_pending or round_over():
+	if boss_pending or round_over():
 		return {}
 	if not has_rolled and remaining_in_pool() <= 0:
+		return {}
+	# Prognose: ohne Ansage fällt der erste Wurf der Runde nicht.
+	if not has_rolled and run.call_pending():
 		return {}
 	var thrown: Array[int] = []
 	if has_rolled:
@@ -245,6 +246,8 @@ func throw(keep: Array[int] = []) -> Dictionary:
 	_commit_round()
 	last_throw_was_reroll = has_rolled
 	var declared_before := player_order.duplicate()
+	var faces_before: Array[int] = faces.duplicate()
+	var first_throw := not has_rolled
 	player_order.clear()
 	if not has_rolled:
 		hand_note = ""
@@ -268,6 +271,8 @@ func throw(keep: Array[int] = []) -> Dictionary:
 		_pre_phosphor_mult = _phosphor_mults()
 		_pre_first_scoring = _first_scoring_flags()
 		_pre_order = declared_before
+		_pre_faces = faces_before
+		_pre_selected = selected.duplicate()
 		rerolls_this_hand += 1
 		pendulum_acc += 2 * thrown.size()
 		if thrown.size() == active.size():
@@ -277,6 +282,19 @@ func throw(keep: Array[int] = []) -> Dictionary:
 		faces[i] = randi() % def.faces.size()
 		values[i] = def.faces[faces[i]]
 		lying[i] = true
+	_last_thrown = thrown
+	var kept: Array[int] = []
+	for i in SLOT_COUNT:
+		if lying[i] and not thrown.has(i):
+			kept.append(i)
+	last_swap = run.note_throw({"defs": slot_defs, "faces_before": faces_before, "faces": faces,
+		"thrown": thrown, "kept": kept, "first_throw": first_throw,
+		"anchored": not first_throw and CharmEffects.anchor_saves(run.charm_ids(), rerolls_this_hand),
+		"order": declared_before})
+	# Hot-Swap kann die Seite der gehaltenen Würfel wachsen lassen.
+	for i in SLOT_COUNT:
+		if lying[i] and faces[i] >= 0:
+			values[i] = slot_defs[i].faces[faces[i]]
 	return _on_roll_finished()
 
 func _set_slot_defs() -> void:
@@ -360,44 +378,42 @@ func _line_up() -> void:
 
 # --- Fumble ----------------------------------------------------------------------
 
-func _on_farkle(forgivable: bool, cause: String) -> Dictionary:
+## Ein Fumble: der Flickenteppich rettet die Hand, sonst bucht GameRun.book_fumble alles
+## (Punkte, Topf, Reihe, Zähler); hier bleiben nur Grube und Stapel. last_fumble = sein Beleg.
+var last_fumble: Dictionary = {}
+
+func _on_farkle(_forgivable: bool, cause: String) -> Dictionary:
 	var ids := run.charm_ids()
-	if forgivable and CharmEffects.forgives_first_farkle(ids) and not chimney_sweep_used:
-		chimney_sweep_used = true
-		hand_note = "Schornsteinfeger"
-		_resume_hand(false)
-		return _result(false, true, REASON_CHIMNEY)
-	if forgivable and run.deal_anchor_active() and not anchor_clause_used:
-		anchor_clause_used = true
-		hand_note = "Ankerklausel"
-		_resume_hand(false)
-		return _result(false, true, REASON_ANCHOR_CLAUSE)
 	if CharmEffects.farkle_keeps_high_die(ids) and not patchwork_used:
 		patchwork_used = true
 		_keep_highest_die_and_continue()
 		return _result(false, true, REASON_PATCHWORK)
+	var thrown_eyes := 0
+	for i in _last_thrown:
+		thrown_eyes += values[i]
+	var resolved := run.resolve_failed_reroll(_volcanic_in_pit(),
+		{"dice": active, "faces": faces, "thrown_eyes": thrown_eyes})
+	if String(resolved["kind"]) != "fumble":
+		_restore_before_reroll()
+		if bool(resolved["fork"]):
+			_append_block(active)
+		hand_note = "Rollback" if resolved["kind"] == "rollback" else "Undo"
+		var saved := _result(false, true, String(resolved["kind"]))
+		saved["rig"] = resolved
+		return saved
 	hand_note = ""
 	farkled = true
-	run.note_fumble(_volcanic_in_pit())
-	var lost := run.fumble_charm_loss()
+	last_fumble = resolved
+	var lost := int(last_fumble["charm_loss"])
 	if lost >= 0:
 		run.destroy_charm(lost)
-	run.scar_fumble_dice(active, faces)
 	momentum_streak = 0
 	first_hand_after_farkle = true
-	var shard_income := CharmEffects.farkle_shard_income(active.size(), ids)
-	if shard_income > 0:
-		run.add_money(shard_income)
-	if CharmEffects.farkle_doubles_points(ids) and hand_total > 0:
-		hand_total *= 2
 	if CharmEffects.has_phoenix(ids) and not phoenix_used:
 		phoenix_used = true
 		_append_block(active)
 	else:
 		_discard_pit()
-	var consolation := run.farkle_consolation()
-	if consolation > 0:
-		run.add_money(consolation)
 	if _round_should_end():
 		_ended = true
 	else:
@@ -405,7 +421,35 @@ func _on_farkle(forgivable: bool, cause: String) -> Dictionary:
 		if income > 0:
 			run.add_money(income)
 		_start_new_hand()
-	return _result(true, false, cause)
+	var out := _result(true, false, cause)
+	out["fumble_booking"] = last_fumble
+	return out
+
+## Rollback und Undo: Werte, Seiten und gehaltene Würfel wie VOR dem Neuwurf.
+func _restore_before_reroll() -> void:
+	values.assign(_pre_values)
+	faces.assign(_pre_faces)
+	selected.assign(_pre_selected)
+	player_order = _pre_order.duplicate()
+	for i in SLOT_COUNT:
+		if lying[i] and faces[i] >= 0:
+			values[i] = slot_defs[i].faces[faces[i]]
+	has_rolled = true
+	last_throw_was_reroll = false
+
+## Undo von Hand (Firmware Undo): nimmt den letzten Neuwurf zurück. {} = nicht erlaubt.
+func undo() -> Dictionary:
+	if not has_rolled or round_over() or _pre_faces.is_empty():
+		return {}
+	var result := run.undo_reroll()
+	if result.is_empty():
+		return {}
+	_restore_before_reroll()
+	return result
+
+## Prognose: die Ansage per Kombi-Chip (keys: 1 oder 3 Kombinationen).
+func announce(keys: Array) -> bool:
+	return run.announce(keys)
 
 ## Flickenteppich: nur der höchste Würfel bleibt gehalten, die Hand läuft weiter.
 func _keep_highest_die_and_continue() -> void:
@@ -545,8 +589,9 @@ func _combination_in(slots: Array[int]) -> Dictionary:
 
 # --- Nehmen ----------------------------------------------------------------------
 
-## Der ganze Rumpf von _on_take_button_pressed samt den Buchungen der Zähl-Animation.
-## Ergebnis {key, total, breakdown, slots}; leer, wenn die Auswahl nichts wertet.
+## Der ganze Rumpf von _on_take_button_pressed samt den Buchungen der Zähl-Animation; die
+## erreichten Überladungen zahlen in den Topf, BEVOR die nächste Hand beginnt.
+## Ergebnis {key, total, breakdown, slots, receipts}; leer, wenn die Auswahl nichts wertet.
 func take(slots: Array[int]) -> Dictionary:
 	if not has_rolled or round_over():
 		return {}
@@ -566,6 +611,9 @@ func take(slots: Array[int]) -> Dictionary:
 	var sel_ctx := score_ctx_for(hand_slots)
 	var hand := DiceScoring.best_hand(sel_values, ids, hands_taken == 0, sel_materials, run.scoring_parts(), sel_ctx)
 	var key := String(hand["key"])
+	var plan := run.roll_hand_chance(key, sel_values, sel_materials, sel_ctx)
+	if not plan.is_empty():
+		sel_ctx[DiceScoring.CTX_RIG_PLAN] = plan
 	var sel_shape := DiceScoring.hand_shape(key, sel_values, ids, sel_ctx)
 	var sel_participating: Array[int] = sel_shape["participating"]
 	var sel_scored: Array[int] = sel_shape["scored"]
@@ -579,7 +627,7 @@ func take(slots: Array[int]) -> Dictionary:
 	ScoreBreakdown.attach_activation_money(breakdown, MaterialEffects.plan_activation_money(
 		sel_defs, sel_faces, sel_materials, sel_scored, ids,
 		int(sel_shape["echo_slot"]), DiceScoring.essence_sets_in(sel_ctx), sel_order,
-		run.is_boss_round(), hands_taken, sel_participating, run.chain_chip(key)))
+		run.is_boss_round(), hands_taken, sel_participating, run.chain_chip(key), breakdown.get("rig", {})))
 	remap_breakdown_to_slots(breakdown, hand_slots)
 	var scored_slots: Array[int] = []
 	for p in sel_scored:
@@ -588,16 +636,12 @@ func take(slots: Array[int]) -> Dictionary:
 	run.book_combo_scored(key)
 	run.book_part_energy(key)
 	hands_taken += 1
+	var old_total := hand_total
 	var new_total: int = hand_total + int(breakdown["total"])
-	var hand_fee := run.hand_fee()
-	if hand_fee > 0:
-		run.add_money(-mini(hand_fee, run.money))
-	var hand_wage := run.hand_wage()
-	if hand_wage > 0:
-		run.add_money(hand_wage)
 	run.tax_side_bets(hand_slots.size())
 	_book_take_ceremony(breakdown, key)
 	hand_total = new_total
+	var receipts := run.pay_overcharge(old_total, new_total)
 	best_combo_rank = maxi(best_combo_rank, SideBet.combo_rank(key))
 	best_hand_score = maxi(best_hand_score, int(breakdown["total"]))
 	var participating: Array[int] = scored_slots.duplicate()
@@ -613,13 +657,14 @@ func take(slots: Array[int]) -> Dictionary:
 		ids, echo_slot, _effective_essence_sets(), take_order,
 		run.is_boss_round(), visible_slots(),
 		hands_taken - 1, run.round_bare_dice, discarded, combination,
-		run.clause_face_growth(), take_parts)
+		0, take_parts, breakdown.get("rig", {}))
 	run.note_dice_scored(active, participating)
 	run.note_bare_dice(report.bare_dice)
 	run.note_phosphor_stores(active, breakdown)
 	run.note_hand_counters(breakdown)
 	run.apply_glaze_brush(active, faces, participating)
 	run.book_take_runes(report, key)
+	last_take_rig = run.note_take(key, breakdown, active, faces)
 	var energy_spent := int(breakdown.get("energy_spent", 0))
 	if energy_spent > 0:
 		run.spend_energy(energy_spent)
@@ -629,9 +674,6 @@ func take(slots: Array[int]) -> Dictionary:
 	if not report.grown.is_empty() or not report.shrunk.is_empty() or report.discard_grown:
 		run.note_pool_changed()
 	run.apply_midas_glove(active, faces, participating)
-	var handshake_slot: int = take_order[0] if not take_order.is_empty() else -1
-	if handshake_slot >= 0 and handshake_slot < active.size():
-		run.apply_golden_handshake(active[handshake_slot], int(breakdown["total"]))
 	take_money += CharmEffects.rag_collector_income(values, run.lumpensammler_value, ids)
 	take_money += CharmEffects.jackpot_income(ids, int(breakdown["total"]),
 		run.effective_goal(), hands_taken == 1)
@@ -655,17 +697,15 @@ func take(slots: Array[int]) -> Dictionary:
 		_ended = true
 	else:
 		_start_new_hand()
-	return {"key": key, "total": int(breakdown["total"]), "breakdown": breakdown, "slots": hand_slots}
+	return {"key": key, "total": int(breakdown["total"]), "breakdown": breakdown, "slots": hand_slots,
+		"receipts": receipts}
 
-## Was _play_take_animation bucht, in Schritt-Reihenfolge: je Würfel-Schritt Abzocke,
-## Straßenmusiker und Zündungs-Geld; je Charm-Schritt Schutzgeld, Rampenlicht, Trinkgeld.
+## Was _play_take_animation bucht, in Schritt-Reihenfolge: je Würfel-Schritt Straßenmusiker
+## und Zündungs-Geld; je Charm-Schritt Schutzgeld, Rampenlicht, Trinkgeld.
 func _book_take_ceremony(breakdown: Dictionary, key: String) -> void:
 	var ids := run.charm_ids()
 	var musicians := ids.count(Charm.STREET_MUSICIAN)
-	var die_fee := run.scored_die_fee()
 	for step: Dictionary in breakdown["die_steps"]:
-		if die_fee > 0:
-			run.add_money(-mini(die_fee, run.money))
 		for _c in musicians:
 			run.add_money(1)
 		var money := _die_step_money(step)
@@ -674,7 +714,7 @@ func _book_take_ceremony(breakdown: Dictionary, key: String) -> void:
 	for step: Dictionary in breakdown["charm_steps"]:
 		var fee := int(step.get("fee", 0))
 		if fee > 0:
-			run.add_money(-mini(fee, run.money))
+			run.add_money(-mini(fee, maxi(0, run.money)))
 		if step.get("spotlight", false):
 			run.claim_spotlight(key)
 			continue
@@ -684,7 +724,6 @@ func _book_take_ceremony(breakdown: Dictionary, key: String) -> void:
 			var tip := int(step.get("tip_money", 0))
 			if tip > 0:
 				run.add_money(tip)
-	run.claim_spotlight(key)  # Rampenlicht aus der Klausel
 
 ## Zündungs-Geld und Trinkgeld eines Würfel-Schritts (Zündungen, Glieder).
 func _die_step_money(step: Dictionary) -> int:
@@ -727,6 +766,37 @@ static func remap_breakdown_to_slots(breakdown: Dictionary, slots: Array[int]) -
 		if step.has("pulses"):
 			for pulse: Dictionary in step["pulses"]:
 				pulse["slot"] = slots[int(pulse["slot"])]
+	var rig: Dictionary = breakdown.get("rig", {})
+	if not rig.is_empty():
+		breakdown["rig"] = remap_rig_info(rig, slots)
+
+## Das "rig" der Schrittliste auf echte Slots (passed, extra, threads, install, Kette).
+static func remap_rig_info(rig: Dictionary, slots: Array[int]) -> Dictionary:
+	var out := rig.duplicate()
+	for field in ["passed", "extra", "threads"]:
+		out[field] = _remap_keys(rig.get(field, {}), slots)
+	var install: Dictionary = rig.get("install", {})
+	if not install.is_empty():
+		out["install"] = {"slot": slots[int(install["slot"])], "rune": install["rune"]}
+	var hits: Array = []
+	for hit: Dictionary in rig.get("hits", []):
+		var mapped := hit.duplicate()
+		mapped["slot"] = slots[int(hit["slot"])]
+		hits.append(mapped)
+	out["hits"] = hits
+	var chain: Dictionary = rig.get("chain", {})
+	if not chain.is_empty():
+		var mapped_chain := chain.duplicate()
+		mapped_chain["extra"] = _remap_keys(chain.get("extra", {}), slots)
+		mapped_chain["misses"] = _remap_keys(chain.get("misses", {}), slots)
+		out["chain"] = mapped_chain
+	return out
+
+static func _remap_keys(source: Dictionary, slots: Array[int]) -> Dictionary:
+	var out := {}
+	for k in source:
+		out[slots[int(k)]] = source[k]
+	return out
 
 func _note_hand_for_side_bets(combo_key: String, score: int, hand_dice: int,
 		shown: Array[int], scored: Array[int]) -> void:
@@ -768,8 +838,16 @@ func side_bet_stats() -> Dictionary:
 
 # --- Rundenende ------------------------------------------------------------------
 
+## Topf auszahlen: nur zwischen den Händen (keine Würfel liegen) oder nach dem Rundenende.
+## {} = nichts gebucht, sonst der Beleg von GameRun.cash_out_pot.
+func cash_out() -> Dictionary:
+	if has_rolled and not round_over():
+		return {}
+	return run.cash_out_pot()
+
 ## _on_round_complete bis vor den Laden. Ruft NICHT advance_round - das tut scene_root
-## erst beim Schließen des Ladens (_on_shop_closed).
+## erst beim Schließen des Ladens (_on_shop_closed). Ein Boss-Sieg zahlt den Topf als
+## Überladung BOSS_POT_NUMBER + Aufschübe und bringt die Seelen-Karte.
 func finish_round() -> Dictionary:
 	if _finished:
 		return {}
@@ -778,19 +856,15 @@ func finish_round() -> Dictionary:
 	var energy_before := run.energy
 	var stages := run.stages_cleared(hand_total)
 	if stages < 1:
-		return {"won": false, "stages": stages, "money": 0, "energy": 0, "soul_card": null}
+		return {"won": false, "stages": stages, "money": 0, "energy": 0, "soul_card": null,
+			"boss_receipt": {}, "run_won": false}
 	if not run.active_side_bets.is_empty():
 		var stats := side_bet_stats()
 		stats["cleared"] = true
 		run.resolve_side_bets(stats)
 		run.last_side_bet_refund = {}
 	var ids := run.charm_ids()
-	var factor := run.round_payout_factor()
-	var base_blind := roundi(MONEY_PER_ROUND_CLEAR * factor)
-	var per_die := 0
-	if run.unused_dice_pay():
-		per_die = roundi((MONEY_PER_UNUSED_DIE + CharmEffects.unused_die_bonus(ids)
-			+ run.deal_unused_die_bonus()) * factor)
+	var per_die := MONEY_PER_UNUSED_DIE + CharmEffects.unused_die_bonus(ids)
 	var leftover := unused_dice()
 	var souls: Array[String] = []
 	for def in leftover:
@@ -798,38 +872,23 @@ func finish_round() -> Dictionary:
 	var per_die_row := EssenceEffects.leftover_die_payouts(souls, per_die, ids)
 	run.apply_jewelry_box(leftover)
 	run.apply_encore(stages)
-	var split := run.energy_split(stages)
-	var interest := run.interest_income()
-	var exchange := run.exchange_income()
+	last_rig_income = run.round_end_rig_income(block_sizes.size() - next_block)
 	# _play_round_clear_payout
-	run.add_money(base_blind + interest + exchange)
-	_book_bank_discharge(int(split["stored"]), stages)
+	run.add_money(MONEY_PER_ROUND_CLEAR)
 	for i in leftover.size():
 		run.add_money(per_die_row[i] if i < per_die_row.size() else 0)
 	_book_round_end_charms(ids, stages)
 	if ids.has(Charm.OLD_PENNY):
 		run.old_penny_payouts += 1
 	var soul_card: Pack = null
+	var boss_receipt := {}
 	if run.is_boss_round():
-		run.settle_block_deals()
-		soul_card = run.grant_stress_reward()
+		var reward := run.grant_boss_reward()
+		soul_card = reward.get("soul_card", null)
+		boss_receipt = reward.get("receipt", {})
 	return {"won": true, "stages": stages, "money": run.money - money_before,
-		"energy": run.energy - energy_before, "soul_card": soul_card}
-
-## _play_bank_discharge: je Stufe (oberste zuerst) die Energie, die noch paßt, dazu die Goldader.
-func _book_bank_discharge(stored: int, comets: int) -> void:
-	if comets <= 0:
-		return
-	var per_stage := maxi(1, run.energy_per_stage())
-	var vein := run.gold_vein_income()
-	var minted := 0
-	for _k in range(comets, 0, -1):
-		var energys := clampi(stored - minted, 0, per_stage)
-		if energys > 0:
-			run.add_energy(energys)
-		minted += per_stage
-		if vein > 0:
-			run.add_money(vein)
+		"energy": run.energy - energy_before, "soul_card": soul_card,
+		"boss_receipt": boss_receipt, "run_won": run.run_won()}
 
 ## _play_round_end_charm_ceremony: strikt in Dock-Reihenfolge, Beträge einmal vorab.
 func _book_round_end_charms(ids: Array[String], stages: int) -> void:
@@ -998,9 +1057,7 @@ func score_ctx() -> Dictionary:
 		DiceScoring.CTX_EQUAL_FACES: equal_face_values(slot_defs, SLOT_COUNT),
 		DiceScoring.CTX_ESSENCE_SET: _effective_essence_sets(),
 		DiceScoring.CTX_RUNES: _slot_runes(),
-		DiceScoring.CTX_STRESS: run.is_boss_round(),
-		DiceScoring.CTX_CLAUSE_GROWTH: run.clause_face_growth(),
-		DiceScoring.CTX_SLOW_START: run.slow_start_active(),
+		DiceScoring.CTX_BOSS: run.is_boss_round(),
 		DiceScoring.CTX_PHOSPHOR_STORE: _phosphor_stores(),
 		DiceScoring.CTX_PHOSPHOR_MULT: _phosphor_mults(),
 		DiceScoring.CTX_ROUND_TRIGGERS: run.round_trigger_count,
@@ -1015,7 +1072,7 @@ func score_ctx() -> Dictionary:
 		DiceScoring.CTX_DISCARD_VALUES: _discard_values(),
 		DiceScoring.CTX_FIRST_SCORING: _first_scoring_flags(),
 		DiceScoring.CTX_POOL_MATERIALS: run.pool_material_faces(),
-	}
+	}.merged(run.rig_score_ctx())
 
 ## Beseelte Würfel in der Ablage (Flaschenregal) - gezählt wird der WÜRFEL.
 static func discard_souls(pile: Array[DieDefinition]) -> int:

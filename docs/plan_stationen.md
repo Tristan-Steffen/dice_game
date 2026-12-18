@@ -1,13 +1,13 @@
 # Plan: Die STATIONEN der Werkstatt
 
-Stand 2026-12-14. Spieler-Entscheide aus dem Gespräch dieses Tages. **Umgesetzt: alle neun Stationen (Wellen 1–6), siehe Abschnitt 11.**
+Stand 2026-12-14. Spieler-Entscheide aus dem Gespräch dieses Tages. **Umgesetzt: alle neun Stationen (Wellen 1–6), siehe Abschnitt 11.** Seit 2026-12-17 gilt für die WAHL Abschnitt 4 (Stations-Münzen); was weiter unten über Leiterbahn, Reihe 4, Akt und „einmal je Runde“ steht, ist Geschichte (`docs/plan_apparate_und_topf.md`).
 
 ## 1. Idee
 
 Rechts unten in der Werkstatt steht eine BUCHT, die ihr Gerät wechselt: die STATION. Eine Station
 verbessert, verändert oder verwertet die Stempel (und in einem Fall die Seelen), die der Spieler
-gesammelt hat. Es steht immer höchstens EINE Station; welche, entscheidet der Spieler in Runde 4
-jedes Akts über die Leiterbahn. Bis zur ersten Wahl ist die Bucht mit einem GITTER verschlossen.
+gesammelt hat. Es steht immer höchstens EINE Station; eine Stations-Münze öffnet sie für EINE Benutzung.
+Ohne Münze ist die Bucht mit einem GITTER verschlossen.
 
 Ziele:
 - Stempel bekommen eine eigene Entwicklung (heute: kaufen, prägen, ausbrennen).
@@ -54,26 +54,13 @@ Lager-Unterkante, beide gleich breit; siehe Abschnitt 11.
 - Die Station wird nur an der WERKSTATT-Station der Kamera bedient (dieselbe Ausnahme wie die
   Prägebank); der Info-Schirm antwortet überall.
 
-## 4. Die Wahl auf der Leiterbahn
+## 4. Die Wahl: Stations-Münzen
 
-- Reihen 1–3 der Karte bleiben, wie sie sind (verzweigt).
-- **Reihe 4 ist die STATIONS-REIHE**: ihre drei Knoten tragen je eine Station und den Malus ihrer
-  Bahn, KEINE Schaltung — die Station ist der Bonus (Spieler-Entscheid).
-- Die Verzweigung bis Reihe 4 bleibt zufällig: vom Start der Karte aus ist jede Station
-  erreichbar, aber wer links beginnt, erreicht die rechte womöglich nicht mehr (Spieler-Entscheid).
-  Die Wahl der Station beginnt also in Runde 1; die Karte zeigt die Stationen von Anfang an.
-- **Nach Reihe 4 verzweigt nichts mehr**: Reihe 4 → Reihe 5 führt nur geradeaus. Wer in Runde 4
-  eine Station nimmt, nimmt den Knoten der Runde 5 derselben Bahn mit. Die Karte zeigt beide
-  zusammen.
-- Die AKTUELLE Station liegt immer auf einem der drei Knoten (Behalten heißt: diesen Knoten
-  nehmen). Die anderen zwei werden ohne Zurücklegen aus den übrigen gezogen. Welche Station auf
-  welcher Bahn liegt, wird je Akt gewürfelt — sonst hinge die rechte Bahn (Knebel) immer an
-  derselben.
-- Die Station wechselt mit der Unterschrift in Runde 4 und steht bis zur Unterschrift der Runde 4
-  des nächsten Akts — also über die Boss-Runde hinweg, rund sechs Runden.
-- Im ersten Akt ist die Bucht in den Runden 1–3 zu.
-- `GameRun`: `station` (Id, leer = keine), `station_offers` (drei Ids je Akt, gewürfelt mit der
-  Karte), `take_path` setzt in Reihe 4 die Station, Signal `station_changed`.
+- Münzen kommen nur aus dem Topf (`GameRun.station_coins`) und verfallen nicht. Zu trägt das Gitter
+  „MÜNZE EINWERFEN“ samt Münzzahl.
+- Ein Einwurf (`insert_station_coin`) legt `STATION_OFFER_COUNT` Stationen mit Ziel aus (`station_offerable`),
+  `choose_station` nimmt eine; sie bleibt offen, bis sie EINMAL benutzt ist, dann schließt das Gitter
+  (`station` wieder leer). Die Münze ist der Preis. Signal `station_changed`.
 
 ## 5. Gemeinsame Regeln aller Stationen
 

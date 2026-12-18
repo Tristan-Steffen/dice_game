@@ -166,8 +166,8 @@ var led_strip: LedStripView
 ## Fassung des Chip-Trays (Geldstand als Rinnen-Börse) rechts des Wett-Tresens, plus die
 ## LED-Leiste Hub <-> Tray (Geld-Lichtläufe).
 var treasure_window: TreasureChestView
-## Das SCHALTFELD zwischen Wett-Tresen und Chip-Tray (malt nichts, meldet die Teile).
-var circuit_board_window: CircuitBoardView
+## Das Feld der EXPANSIONS rechts der Grube (Display-Pixel; leer = nicht gestellt).
+var expansion_field_rect := Rect2()
 ## Die ÖFFNUNGS-FLÄCHE rechts vom Pool.
 var opening_window: PackChoiceView
 var treasure_strip: LedStripView
@@ -556,10 +556,6 @@ func _build_content() -> void:
 	treasure_window.name = "TreasureWindow"
 	treasure_window.visible = false
 	add_child(treasure_window)
-	circuit_board_window = CircuitBoardView.new()
-	circuit_board_window.name = "CircuitBoardWindow"
-	circuit_board_window.visible = false
-	add_child(circuit_board_window)
 
 	# Gruben-Fenster: bewusst früh gebaut - hinter allem, was später dazukommt.
 	# Position/Größe setzt scene_root über place_pit_window; bis dahin unsichtbar.
@@ -721,7 +717,7 @@ func _build_content() -> void:
 	pit_rule_label.add_theme_constant_override("outline_size", 3 * SUPERSAMPLE)
 	pit_rule_label.visible = false
 	add_child(pit_rule_label)
-	pit_hand_label = CasinoStyle.label("", PIT_HAND_FONT, CasinoStyle.DEAL_TEXT)
+	pit_hand_label = CasinoStyle.label("", PIT_HAND_FONT, CasinoStyle.CARD_TEXT)
 	pit_hand_label.name = "PitHand"
 	pit_hand_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pit_hand_label.add_theme_color_override("font_outline_color", CasinoStyle.SHADOW)
@@ -804,13 +800,22 @@ func _build_pit_beckon() -> void:
 		pit_beckon.add_child(label)
 	pit_window.add_child(pit_beckon)
 
+## Oberkante des Schilds im Grubenfenster: darüber steht die Inhaltszeile des Topfs.
+var _beckon_top := 0.0
+
+func set_pit_beckon_top(px: float) -> void:
+	if is_equal_approx(px, _beckon_top):
+		return
+	_beckon_top = px
+	_fit_pit_beckon()
+
 func _fit_pit_beckon() -> void:
 	var h := pit_window.size.y
-	pit_beckon.position = Vector2.ZERO
-	pit_beckon.size = pit_window.size
+	pit_beckon.position = Vector2(0.0, _beckon_top)
+	pit_beckon.size = pit_window.size - Vector2(0.0, _beckon_top)
 	# Über dem Netz-Feld, nicht darauf.
 	if pit_info_bar != null and pit_info_bar.size.y > 0.0:
-		pit_beckon.size.y = clampf(pit_info_bar.position.y - pit_window.position.y, h * 0.3, h)
+		pit_beckon.size.y = clampf(pit_info_bar.position.y - pit_window.position.y - _beckon_top, h * 0.3, h)
 	var title: Label = pit_beckon.get_child(0)
 	title.add_theme_font_size_override("font_size", int(h * PIT_BECKON_TITLE_SHARE))
 	title.add_theme_constant_override("outline_size", int(h * 0.02))
@@ -1182,17 +1187,10 @@ func show_opening_window(shown: bool) -> void:
 	opening_window.visible = shown
 	_sync_reflection_windows()
 
-## Stellt das SCHALTFELD auf rect (Display-Pixel); es hängt am Haupt-Bus.
-func place_circuit_board(rect: Rect2) -> void:
-	circuit_board_window.position = rect.position
-	circuit_board_window.size = rect.size
-	circuit_board_window.visible = rect.size.x > 0.0 and rect.size.y > 0.0
-
-## Wo die Ader am Schaltfeld mündet: Mitte seiner Kontaktleiste (Display-Pixel).
-func circuit_contact_px() -> Vector2:
-	if circuit_board_window == null or not circuit_board_window.visible:
-		return Vector2(-1, -1)
-	return circuit_board_window.part_px("contacts").get_center()
+## Stellt das Feld der Expansions auf rect (Display-Pixel); es hängt am Haupt-Bus.
+func place_expansion_field(rect: Rect2) -> void:
+	expansion_field_rect = rect
+	link_main_bus()
 
 ## Die Grube des Trays in Display-Pixeln.
 func tray_pit_rect() -> Rect2:
@@ -1219,8 +1217,11 @@ func display_skin() -> ShaderMaterial:
 
 ## Die Haut des VERSENKTEN Grubenbodens: das Bild der Anzeige wie display_skin, aber
 ## mit den Löchern der Schächte - nur das eigene Dauer-Loch der Grube zählt nicht.
+## Sie ist GLAS über dem Topf (PotFloorBody stellt veil); vor allem anderen Durchsichtigen.
 func sunk_floor_skin() -> ShaderMaterial:
 	_sunk_skin = holed_skin(PIT_SOCKET)
+	_sunk_skin.shader = preload("res://assets/shaders/display_glass_holes.gdshader")
+	_sunk_skin.render_priority = -1
 	return _sunk_skin
 
 ## Das Bild der Anzeige samt allen Löchern außer dem eigenen (skip) - je Platz EINE Instanz;
@@ -1279,8 +1280,10 @@ func deck_furniture(extra: Array = []) -> Array:
 	raw.append(["ROM BANK", combo_card_rect(), PcbDeckView.KIND_CARD])
 	if hub != null and hub.size.x > 4.0:
 		raw.append(["HUB", Rect2(hub.position, hub.size), PcbDeckView.KIND_HUB])
+	if expansion_field_rect.size.x > 4.0:
+		raw.append(["EXPANSION", expansion_field_rect, PcbDeckView.KIND_MARKET])
 	for entry in [["WETTEN", side_bet_window], ["MARKT", secret_shop_window],
-			["SCHALTFELD", circuit_board_window], ["CHIPS", treasure_window], ["ENERGIE", null]]:
+			["CHIPS", treasure_window], ["ENERGIE", null]]:
 		if entry[0] == "ENERGIE":
 			if energy_bank_rect.size.x > 4.0:
 				raw.append(["ENERGIE", energy_bank_rect])
@@ -1289,7 +1292,7 @@ func deck_furniture(extra: Array = []) -> Array:
 		if control != null and control.size.x > 4.0:
 			# Der Schwarzmarkt trägt seinen eigenen Körper: kein Druck um ihn.
 			var kind := ""
-			if entry[0] == "MARKT" or entry[0] == "SCHALTFELD":
+			if entry[0] == "MARKT":
 				kind = PcbDeckView.KIND_MARKET
 			raw.append([entry[0], Rect2(control.position, control.size), kind])
 	if press_bench != null and press_bench.visible:
@@ -1789,8 +1792,8 @@ func place_score_screen() -> void:
 	var r := Rect2(base_counter.position, base_counter.size)
 	r = r.merge(Rect2(mult_counter.position, mult_counter.size))
 	r = r.merge(Rect2(goal_bar.position, goal_bar.size))
-	# Senkrecht ohne Rand: die Orbs füllen die Höhe, der Bildschirm bleibt flach.
-	score_rect = r.grow_individual(SCORE_SCREEN_PADDING, 0.0, SCORE_SCREEN_PADDING, 0.0)
+	# Senkrecht ohne Rand: die Orbs füllen die Höhe; unten Platz für die Punkte und Restzahl der nächsten Ware.
+	score_rect = r.grow_individual(SCORE_SCREEN_PADDING, 0.0, SCORE_SCREEN_PADDING, NextWareView.BAND)
 	score_frame.position = score_rect.position
 	score_frame.size = score_rect.size
 	score_frame.visible = true
@@ -1800,7 +1803,7 @@ func place_score_screen() -> void:
 ## (mit ×N ab Stufe 1), Lämpchen und - beim frischen Füllen einer Stufe - der
 ## Rollover-Blitz. into_stage/stage_size = Punkte in der Stufe, cleared = gefüllte Stufen.
 ## points/goal (>= 0): die Beschriftung nennt den Rundenstand wie der Hub („300 / 225“),
-## die Überladung hängt als „⚡×n · nächste X“ an; ohne sie der Stand der laufenden Stufe.
+## nach dem Blind gegen die nächste Überladung; ohne sie der Stand der laufenden Stufe.
 func set_goal_progress(into_stage: int, stage_size: int, _stage: int, cleared: int,
 		points := -1, goal := 0, next_at := 0) -> void:
 	var full_w := GOAL_BAR_SIZE.x - GOAL_BAR_INSET * 2.0
@@ -1812,14 +1815,9 @@ func set_goal_progress(into_stage: int, stage_size: int, _stage: int, cleared: i
 	goal_bar_fill.size.x = full_w * fraction
 	goal_bar_fill.color = _stage_fill_color(mini(cleared + 1, GameRun.OVERCHARGE_STAGES))
 	if points >= 0 and goal > 0:
-		var text := "%s / %s" % [BigNumber.short(points), BigNumber.short(goal)]
-		if cleared >= 1:
-			text += "  ⚡×%d" % cleared
-			if next_at > points:
-				text += " · nächste %s" % BigNumber.short(next_at)
-		goal_bar_label.text = text
-	elif cleared >= 1:
-		goal_bar_label.text = "%d / %d  ⚡×%d" % [into_stage, stage_size, cleared]
+		# Nach dem Blind zählt der Balken gegen die nächste Überladung.
+		var target := next_at if cleared >= 1 and next_at > points else goal
+		goal_bar_label.text = "%s / %s" % [BigNumber.short(points), BigNumber.short(target)]
 	else:
 		goal_bar_label.text = "%d / %d" % [into_stage, stage_size]
 	# Rollover: eine Stufe wurde frisch gefüllt -> Blitz + Stoßwelle.
@@ -1840,6 +1838,15 @@ func _goal_rollover() -> void:
 	var wave := ScoreShockwave.new()
 	add_child(wave)
 	wave.setup(center, Color(2.2, 2.0, 1.3, 0.9), GOAL_BAR_SIZE.x * 0.7, 0.55)
+
+## Fumble: der Balken glüht rot, während die Punkte auf den neuen Stand fallen.
+const GOAL_LOSS_TIME := 0.9
+
+func flash_goal_loss() -> void:
+	goal_bar.modulate = Color(2.2, 0.35, 0.35)
+	var tween := create_tween()
+	tween.tween_property(goal_bar, "modulate", Color.WHITE, GOAL_LOSS_TIME) \
+		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 
 func pulse_goal_bar() -> void:
 	goal_bar.scale = Vector2(1.18, 1.18)
@@ -1905,7 +1912,7 @@ func update_pit_score(base: int, mult: float) -> void:
 	if base_up or mult_up:
 		pit_score_raised.emit(base_up, mult_up)
 
-## Nimmt die Wertungs-Orbs vom Grubenboden (die Vertragswahl braucht die Fläche).
+## Nimmt die Wertungs-Orbs vom Grubenboden (Boss-Karte und Wahl brauchen die Fläche).
 ## Der nächste update_pit_score holt sie von selbst zurück.
 func hide_pit_score() -> void:
 	base_counter.visible = false
@@ -2437,18 +2444,6 @@ func _bank_route(to_right: bool) -> PackedVector2Array:
 	path.append(Vector2(hub_cx, hub_top))    # Bank-Leiste in die Hub-Oberkante
 	return path
 
-## Entlädt den Zielbalken auf die gegebene Restfüllung (0..1) in der neuen Farbe -
-## eine Stufe „fließt" mit ihrem Bank-Komet aus dem Balken. Läuft nebenher.
-func drain_goal_bar(fraction: float, color: Color, duration: float) -> void:
-	if goal_bar_base == null:
-		return
-	goal_bar_fill.size.x = 0.0  # Teilstufe zuerst räumen (nur volle Stufen entladen)
-	var full_w := GOAL_BAR_SIZE.x - GOAL_BAR_INSET * 2.0
-	goal_bar_base.color = color
-	var tween := create_tween()
-	tween.tween_property(goal_bar_base, "size:x", full_w * clampf(fraction, 0.0, 1.0), duration) \
-		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
-
 func _score_strip(source: String) -> LedStripView:
 	match source:
 		"combos": return combos_score_strip
@@ -2570,9 +2565,8 @@ func link_main_bus() -> void:
 	if treasure_window != null and treasure_window.visible:
 		devices.append(Vector2(treasure_window.position.x + treasure_window.rail_x(),
 			treasure_window.position.y + treasure_window.size.y))
-	if circuit_board_window != null and circuit_board_window.visible:
-		devices.append(Vector2(circuit_contact_px().x,
-			circuit_board_window.position.y + circuit_board_window.size.y))
+	if expansion_field_rect.size.x > 0.0:
+		devices.append(Vector2(expansion_field_rect.get_center().x, expansion_field_rect.end.y))
 	if energy_bank_rect.size.x > 0.0:
 		devices.append(Vector2(energy_bank_rect.get_center().x, energy_bank_rect.end.y))
 	if devices.size() < 2:
@@ -3443,7 +3437,7 @@ func _place_pit_wing_buttons(side_y: float) -> void:
 	log_action_button.position = Vector2(right - PIT_WALL_MARGIN - PIT_ACTION_SIZE.x,
 		pit_window.position.y - pit_actions_root.position.y + PIT_WALL_MARGIN)
 
-## "Beenden ⚡×N" wächst mit seiner Zahl nach links, rechtsbündig mit "Nehmen".
+## Der Beenden-Knopf wächst mit seinem Text nach links, rechtsbündig mit "Nehmen".
 func set_bank_label(text: String) -> void:
 	if bank_action_button == null or bank_action_button.text == text:
 		return

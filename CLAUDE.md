@@ -60,7 +60,7 @@ E:/Godot/Godot_v4.7-stable_win64_console.exe --path . --resolution 1280x720 --po
 Jeder Ordner hat eine eigene CLAUDE.md, die beim Anfassen seiner Dateien lädt. Wer ein Subsystem anfaßt, liest zuerst dessen Abschnitt dort; Rechtecke und Texte stehen in `ui/`, die Körper dazu in `table/`.
 
 ### `scene_root.gd` — the single coordinator
-Top-level `Node3D`. Owns exactly one `GameRun`, wires its signals to the UI and drives the round: throw → score → take/reroll → Blind geschafft → Auszahlungs-Seite (hält bis „Kassieren“) → Laden → „Fertig“ oder Klick auf die Grube (`_on_shop_closed` → `advance_round`). Views mutate state **only** through `GameRun` methods. It forwards the mouse into the `SubViewport` (`_forward_screen_mouse`; `_screen_forwards_pixel` entscheidet, welchem sichtbaren Fenster ein Pixel gehört). Camera raycasts go through `_ray_pick(pos, mask)`, click zones through `_add_click_zone`; Stationen sind `CameraRig.Mode`.
+Top-level `Node3D`. Owns exactly one `GameRun`, wires its signals to the UI and drives the round: throw → score → take/reroll → Blind geschafft → Auszahlungs-Seite (hält bis „Kassieren“) → Laden → „Fertig“ oder Klick auf die Grube (`_on_shop_closed` → `advance_round`); nach einem Boss-Sieg hält die Wahl der Expansion, nach der letzten Runde der Etappe die Boss-Karte (`_decide_boss`). Views mutate state **only** through `GameRun` methods. It forwards the mouse into the `SubViewport` (`_forward_screen_mouse`; `_screen_forwards_pixel` entscheidet, welchem sichtbaren Fenster ein Pixel gehört). Camera raycasts go through `_ray_pick(pos, mask)`, click zones through `_add_click_zone`; Stationen sind `CameraRig.Mode`.
 
 ### Globale Invarianten
 - **Buchung vor dem Licht**: `GameRun` bucht zuerst und atomar, die Zeremonie zeigt nur an. Ungültig heißt: nichts gebucht. Die wenigen Zeremonien, die am Einschlag buchen, sind phase-/run-guarded.
@@ -69,34 +69,36 @@ Top-level `Node3D`. Owns exactly one `GameRun`, wires its signals to the UI and 
 - **ui/ fasst nie Körper an**: Fenster malen bzw. MELDEN Rechtecke und Zustände in Display-Pixeln, scene_root stellt die Körper aus `table/`.
 - **EINE Größe je Ding, überall**: ein ortsabhängiger Maßstab ist ein Fehler — die Fassung paßt sich an, nicht das Ding. Quellen: `DiceTrayView.DIE_SCALE`, `StampStick` (`LENGTH` × `WIDTH` × `THICK`), `CharmDiskView.SIZE`, `CardPackView` (ein Grundriß für alle Pakete).
 - **Ein Würfel wird nie zweimal gezeigt**: liegt er auf der Prägebank, bleibt sein Sitz im Vorrat leer.
-- **Bewegungs-Gesetz**: was der SPIELER bewegt, fliegt als Körper im Trage-Bogen ÜBER dem Tisch; was der TISCH liefert, reist als LICHT über die Adern; was er präsentiert oder einzieht, fährt per Hebebühne UNTER ihn. Zahlungen sind Licht; nur der Wett-EINSATZ wird geworfen. Neue Ausnahmen werden hier benannt oder es gibt sie nicht; benannt sind: die Wett-Steuer je Hand (ein Licht-Ticken) und Modul-Pakete (der Beutel reißt über der Grube auf).
+- **Bewegungs-Gesetz**: was der SPIELER bewegt, fliegt als Körper im Trage-Bogen ÜBER dem Tisch; was der TISCH liefert, reist als LICHT über die Adern; was er präsentiert oder einzieht, fährt per Hebebühne UNTER ihn. Zahlungen sind Licht; nur der Wett-EINSATZ wird geworfen. Neue Ausnahmen werden hier benannt oder es gibt sie nicht; benannt sind: die Wett-Steuer je Hand (ein Licht-Ticken), Modul-Pakete (der Beutel reißt über der Grube auf), die Stations-Münze (der Spieler wirft sie als Körper ins Schild der Bucht, `_throw_station_coin`), die Wahl nach dem Boss (die Körper steigen durchs Glas der Grube, der gewählte fliegt im Trage-Bogen ans Expansion-Feld, `_fly_rig_choice`), die gekaufte Patch-Kachel (fliegt als Körper von der Theke ins Feld, `_fly_patch_tile`) und der Topf (Ware fällt auf die Platte unter dem Glas; ausgezahlt hebt sie sich und reist dann als Licht).
 - **Sichtbar heißt bedienbar**: Bedienung hängt an Sichtbarkeit, nie an der Kamera-Station. Benannte Ausnahmen:
   - THEKE und WERKSTATT (Prägebank, Lager, Station) nehmen Klicks nur an der eigenen Station; aus der Ferne wird der Klick zum Zoom, Hover antwortet überall. Ein Klick auf einen Vorrats-Würfel oder ein Nummernschild von außen legt dessen Block auf die Bank und fährt hin.
   - Module umstecken nur an der KOMBINATIONEN-Station (`_part_moves_live`).
-  - MODAL sind Titel, Paket-Öffnung und Modul-Einbau: solange sie stehen, schweigt der Rest.
-  - Die ANSAGE: ein Klick auf einen Kombi-Chip, dessen Kombination liegt, wählt ihre Würfel — auch von der Grube aus.
+  - MODAL sind Titel, Paket-Öffnung, Modul-Einbau, die Wahl nach dem Boss und die Wahl der weichenden Patch-Kachel: solange sie stehen, schweigt der Rest.
+  - Kombi-Chips: liegt ihre Kombination, wählt ein Klick ihre Würfel; mit Prognose sagt ein Klick vor dem ersten Wurf an (`_try_rig_call_click`). Beides auch von der Grube aus, die Ansage zudem an der KOMBINATIONEN-Station.
 - **Das Rad zoomt nur aus der Übersicht** (in die Freikamera); an Stationen steht die Kamera fest, zurück führt der Rechtsklick. An der Werkstatt dreht es den geführten Stempel, am Hub rollt es die Laufwerte, an der Jukebox die Cover.
 - **Tisch-Löcher** sind Plätze in `TableScreen` (`PIT_…`, `MAX_PITS` in Skript UND beiden Shadern gleich; stehende Möbel in `PERMANENT_PITS`).
 - **Sichtprüfung** bei 1280 × 720; lesbar ist Schrift ab etwa 10 Bildschirm-px an ihrer Station.
 
 ### Farben
-Jede Wertungsart hat EINE Farbe, überall: Basis cyan (`TableScreen.TRAIL_BASE_COLOR`), Mult gold (`TRAIL_MULT_COLOR`), Krit pink (`CRIT_COLOR`), Geld grün (`CasinoStyle.MONEY`), Energie violett (`CasinoStyle.ENERGY`). Auswahl ist gold, Änderung zum Besseren grün, Verlust und Ungültiges rot. Jede Stempel-Sorte hat ihre eigene Farbe, an Riegel, Paket und Lager dieselbe.
+Jede Wertungsart hat EINE Farbe, überall: Basis cyan (`TableScreen.TRAIL_BASE_COLOR`), Mult gold (`TRAIL_MULT_COLOR`), Krit pink (`CRIT_COLOR`), Geld grün (`CasinoStyle.MONEY`), Energie violett (`CasinoStyle.ENERGY`). Auswahl ist gold, Änderung zum Besseren grün, Verlust und Ungültiges rot, die Reihe des Topfs weiß, die Ansage blau (`RigTable.CALL_COLOR`). Jede Stempel-Sorte hat ihre eigene Farbe, an Riegel, Paket und Lager dieselbe.
 
 ## Das Spiel in Kürze
 Die Regeln bucht `GameRun`; Zahlen stehen als Konstanten dort. Pläne mit Begründung und Offenem in Klammern.
 
-- **Akt und Blind**: ein Akt sind 6 Runden (`GOAL_BLOCK`), die sechste ist die Boss-Runde. `blind_value` wächst je Runde um 15 % + 5 % je Akt, Aufschläge gelten nur ihrer Runde. Ein Fumble kostet nur die Hand. Was mit dem Lauf wächst, liest `progress_tier()` (aus der Runde). Glück gibt es nicht mehr.
+- **Etappe und Boss** (`plan_apparate_und_topf.md`, Entscheidungen in `plan_apparate_und_topf_bau.md` Abschnitt A): eine Etappe sind `LEG_ROUNDS` Runden, danach bietet sich der Boss als Karte in der Grube an (`BossOfferView`). ANNEHMEN startet die Boss-Runde (Ziel `BOSS_GOAL_FACTOR` × Blind, eine Boss-Kondition, Lohn eine Seele und Ware im Topf), AUFSCHIEBEN spielt eine weitere Runde und hebt den Lohn. `BOSS_COUNT` Bosse sind ein Lauf. Der Blind wächst beim Eintritt in jede normale Runde (`blind_growth`). Was mit dem Lauf wächst, liest `progress_tier()`.
+- **Überladung und Topf**: `OVERCHARGE_STAGES` Balken je Runde, der erste ist der Blind; jeder volle Balken zahlt einmal Ware in den TOPF unter dem Glasboden der Grube (`Pot`, Wert = Reihe × Nummer). Die REIHE steigt je einzahlender Hand. AUSZAHLEN (zwischen den Händen und im Laden) holt alles heraus und kostet Schritte der Reihe.
+- **Fumble**: ein Neuwurf ohne Verbesserung kostet die Hand, den Anteil `fumble_loss()` der Rundenpunkte (nie unter den letzten vollen Balken), den ganzen Topf und die Reihe (`book_fumble`).
+- **Expansions** (`ExpansionRig`): nach Boss 1 bis 3 wählt der Spieler eine von bis zu drei Maschinen, die eine Regel ändern (`ExpansionChoiceView`, Feld `ExpansionFieldBody` rechts der Grube); nach Boss 4 eine Firmware. Je Expansion fünf Plätze für Patches (`Patch`, fünf Seltenheiten, gleiche addieren sich), gekauft im PATCH-FELD der Theke.
 - **Vorrat und Blöcke** (`plan_bloecke_neuwurf.md`): 30 feste Würfel, fünf Blöcke zu sechs; Hand k spielt Block k. Der erste Wurf wirft den ganzen Block, ein Neuwurf die ungehaltenen Würfel DESSELBEN Blocks, beliebig oft. Er ist sicher, wenn seine ranghöchste Kombination höher steht oder seine beste mehr Punkte bringt als die liegende, sonst Fumble. Spielen ändert die Ordnung nie; Würfel tauschen nur innerhalb ihres Blocks (`swap_pool`), ganze Blöcke über `swap_blocks`.
-- **Leiterbahn** (`plan_leiterbahn.md`): je Akt eine Karte 5 Reihen × 3 Bahnen (`path_map`, `PathMapView` im Hub), die Bahn ist die Stufe (Standard/Risiko/Knebel). Ein Knoten = eine `Circuit` für den ganzen Akt + höchstens ein Malus; `take_path(lane)` bucht. Reihe 4 trägt statt der Schaltung eine STATION. Die Boss-Runde legt drei Boss-Konditionen in der Grube aus (`RouteChoiceView`), Lohn ist eine Seelen-Karte; danach lötet der Spieler eine Schaltung dauerhaft (`solder`). Gezeigt werden Schaltungen im SCHALTFELD (`CircuitBoardView`/`CircuitBoardBody`).
 - **Stempel** (`plan_stempel_riegel.md`, `plan_block_brett.md`): ein `Pack` trägt `stamp` (`BossStamp`: zusammenhängende Form × EINE Wirkung, alle Zellen gleich) und `charges` (1–3; leer brennt er aus). Sorten: Zahlen, Material, Runen, Sonder. Sein Körper ist der RIEGEL `StampStick`.
 - **Prägebank** (`PressBenchView`/`PressBenchBody`): die sechs Würfel eines Blocks liegen aufgeklappt als Spalten eines 6 × 6-Bretts. Vier LESER (`PRESS_READERS`); ein Tipp im Lager steckt, ein Klick aufs Brett heftet an, Rechtsklick oder Rad dreht. Stempel dürfen sich überlappen, gebucht wird in Planfolge (`press_plan_error`, `press_preview`, `press_cards`), je 1 Ladung. Das Brett zeigt immer das Ergebnis. EINE Prägung je Runde (`press_allowed`).
 - **Lager** (`StampStoreView`/`StampStoreBody`): `STORE_CAPACITY` Plätze; offene Wahlen und Wetten reservieren. Voll sperrt Kauf und Wette, freie Lieferungen warten (`store_waiting`).
-- **Station** (`plan_stationen.md`, `Station`, `StationView`/`StationBayBody`): neun Geräte, einmal je Runde (`station_preview` rein, `station_book` bucht). Entladen (zufällig im Block, kostet Energie) gibt es NUR im Entlader.
+- **Station** (`plan_stationen.md`, `Station`, `StationView`/`StationBayBody`): neun Geräte. Eine STATIONS-MÜNZE (nur aus dem Topf) öffnet die Bucht: drei stehen zur Wahl, die gewählte dient EINMAL (`station_preview` rein, `station_book` bucht). Entladen (zufällig im Block) gibt es NUR im Entlader.
 - **Materialien, Runen, Seelen**: Materialien sagen, was eine Seite beim Werten zahlt (unveredelt/veredelt); Runen Echo, Schild, Ernte, wie der Würfel sich über die Zeit verhält. Eine Seele ist eine Karte für EINEN Würfel und ersetzt dessen alte.
 - **Pakete**: Stempel-, Seelen- und Modul-Pakete zeigen immer 3 Optionen und erlauben 1 Wahl (`PackChoice`), Güte Standard/Edel/Royal bzw. Seltenheit; sie öffnen SOFORT beim Kauf — Stempel und Seelen als Seite im Hub (`PackChoiceView`, `plan_oeffnung_im_hub.md`), Module über der Grube. Würfel-Pakete gibt es nicht.
-- **Theke** (`plan_laden_theke.md`, `ShopController`, `SecretShopView`/`SecretShopBody`): oben das Regal für Geld (Charms, vier Paket-Bahnen `SHOP_PACK_LANES`, Nachschub), zu ab der Unterschrift bis zum Kassieren; darunter der Schwarzmarkt für Energie in drei Schubfächern (ab Runde 2), er verkauft immer.
-- **Charms** sind Disketten (`CharmDiskView`) in Projektoren (`CharmReaderView`): Start 3, höchstens 10, weitere nur im Schwarzmarkt. **Module** (`ComboPart`) stecken in drei Fächern je Kombi-Chip (`ComboChipView`).
-- **Geld und Energie**: das Chip-Tray (`ChipTrayView`) ist eine reine Funktion des Geldes, kein eigener Zustand; die Akku-Bank ist `EnergyBankView`.
+- **Theke** (`plan_laden_theke.md`, `ShopController`, `SecretShopView`/`SecretShopBody`): oben das Regal für Geld (Charms, rechts daneben das Patch-Feld als Spalte, vier Paket-Bahnen `SHOP_PACK_LANES`, Nachschub), zu, solange die Runde läuft, bis zum Kassieren; darunter der Schwarzmarkt für Energie in drei Schubfächern (ab dem ersten Kassieren), er verkauft immer.
+- **Charms** sind Disketten (`CharmDiskView`) in Projektoren (`CharmReaderView`): `START_PROJECTORS` bis `MAX_PROJECTORS`, weitere nur im Schwarzmarkt. **Module** (`ComboPart`) stecken in drei Fächern je Kombi-Chip (`ComboChipView`).
+- **Geld und Energie**: das Chip-Tray (`ChipTrayView`) ist eine reine Funktion des Geldes, kein eigener Zustand; mit Overflow darf das Geld bis zum Schuldenrahmen ins Minus (`credit_limit`, `can_afford`). Die Akku-Bank ist `EnergyBankView`.
 
 ## Wörter: UI ≠ Code
 
@@ -106,13 +108,19 @@ Die Regeln bucht `GameRun`; Zahlen stehen als Konstanten dort. Pläne mit Begrü
 | Lager, Leser | `StampStoreView`, `PRESS_READERS` |
 | Energie (⚡), nie „Ladung“ | `energy` |
 | Ladung (eines Stempels) | `Pack.charges` |
-| Blind; Boss-Runde | `quota`/`blind_value`; `stress` |
-| Akt (6 Runden) | `GOAL_BLOCK`, `block_of_round` |
+| Blind; Boss-Runde | `quota`/`blind_value`; `in_boss_round`/`is_boss_round()` |
+| Boss-Kondition | `DealClause`, `active_clauses` |
+| Etappe | `leg`, `leg_round`, `LEG_ROUNDS` |
+| Topf; Reihe | `Pot` (`run.pot`); `pot.steps`, `pot_streak()` |
+| Überladung (Balken) | `stage`, `OVERCHARGE_STAGES`, `bars_paid` |
+| Expansion; Patch; Firmware | `Expansion`, `ExpansionRig` (`run.rig`); `Patch`; `Patch.is_firmware` |
+| Stations-Münze | `station_coins`, `StationCoinBody` |
+| Ansage | `announce`, `rig.calls` |
 | Block (6 Würfel einer Hand) | `BLOCK_SIZE` |
-| Schaltung, Leiterbahn | `Circuit`, `PathMapView` (Licht-Adern: `LedStripView`) |
+| Licht-Ader | `LedStripView` |
 | Modul | `ComboPart` |
 | Seele | `Essence` |
 | Gravur, veredelt | `Engraving`, `dope` |
 | Diskette, Projektor | `CharmDiskView`, `CharmReaderView` |
 
-Tot im UI: Quota, Punkteziel, Stresstest, Ante, Prägenetz, Serie, Magazin, Data-Card, Dotierung, Bauteil (für Module). Das „Unter der Theke“-Regal heißt im Code `secret_…`.
+Tot im UI: Akt, Leiterbahn (als Karte), Schaltung, Schaltfeld, Löten, Deal, Vertrag, Stresstest, Quota, Punkteziel, Ante, Prägenetz, Serie, Magazin, Data-Card, Datenkarte, Dotierung, Bauteil (für Module). Das „Unter der Theke“-Regal heißt im Code `secret_…`.

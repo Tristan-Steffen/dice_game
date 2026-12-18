@@ -220,28 +220,6 @@ func test_soul_packs_reshuffle_like_card_packs() -> void:
 	for card: Pack in choice.options:
 		assert_true(card.targets_die())
 
-func test_the_soul_market_lifts_shop_packs_but_not_bet_packs() -> void:
-	_sign([DealClause.SOUL_MARKET])
-	assert_eq(run.shop_soul_lift(), 1)
-	var shop := 0
-	var bet := 0
-	for seed_value in 80:
-		var a := _buy_open(CardPack.make(CardPack.SORT_SOUL), 0, _rng(seed_value))
-		for card: Pack in a.options:
-			shop += card.essence_rarity()
-		var b := run._award_pack(CardPack.make(CardPack.SORT_SOUL), _rng(seed_value))
-		for card: Pack in b.options:
-			bet += card.essence_rarity()
-		run.pending_pack_choices.clear()
-	assert_gt(shop, bet, "nur der Laden ist gehoben")
-
-func test_soulless_empties_the_soul_lane() -> void:
-	var seat := GameRun.SHOP_PACK_LANES.find(GameRun.LANE_SOULS)
-	assert_true(run.shop_seat_offered(seat))
-	_sign([DealClause.SOULLESS])
-	assert_false(run.shop_seat_offered(seat), "kein Seelen-Paket diese Runde")
-	assert_true(run.shop_seat_offered(0), "die Karten-Bahnen bleiben")
-
 func test_shop_quality_weights_shift_with_the_tier() -> void:
 	assert_eq(CardPack.shop_quality_weights(1), [65, 27, 8])
 	assert_eq(CardPack.shop_quality_weights(3), [55, 33, 12])

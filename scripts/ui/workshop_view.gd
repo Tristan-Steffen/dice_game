@@ -69,7 +69,7 @@ var _pending_arrivals: Dictionary = {}
 var _homing: Array[int] = []
 var _hover_pack_uid := 0
 
-## Gesperrt, sobald die Runde unterschrieben ist.
+## Gesperrt, sobald die Runde festgelegt ist.
 var editing_locked: bool = false:
 	set(value):
 		if editing_locked == value:
@@ -140,7 +140,8 @@ func _sync_station_view() -> void:
 	_station_view.position = bay.position
 	_station_view.size = bay.size
 	_station_view.set_station(run.station if run != null else "")
-	_station_view.used = run != null and run.station_used_this_round
+	_station_view.set_coins(run.station_coins if run != null else 0,
+		run.station_offers if run != null else [] as Array[String])
 	_station_view.set_locked(store_locked())
 	_station_view.place(station_rect_global(), store_cell_px())
 	# Was aus dem Lauf verschwand, verläßt auch den Schlitz - entladene erst nach der Zeremonie.

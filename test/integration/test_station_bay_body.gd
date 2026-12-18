@@ -35,8 +35,19 @@ func test_closed_without_station() -> void:
 	assert_eq(body.shut(), 1.0)
 	assert_gt(body.slats_shown(), 3, "das Gitter deckt die Bucht")
 	assert_true(body.sign_shown())
-	assert_eq(body.sign_text(), "AB RUNDE 4")
+	assert_eq(body.sign_text(), StationView.CLOSED_TEXT)
 	assert_null(body.get_node_or_null("Einsatz"))
+
+func test_the_sign_counts_coins_and_the_gate_rises_over_the_offers() -> void:
+	view.set_coins(2, [] as Array[String])
+	body.seat(_state(), true)
+	var coins := body.get_node("Schild/Muenzen") as Label3D
+	assert_eq(coins.text, "2 Stations-Münzen")
+	view.set_coins(1, [Station.FUSER, Station.COPIER, Station.MILL] as Array[String])
+	body.seat(_state(), true)
+	assert_eq(body.bay_state(), StationBayBody.STATE_OPEN, "das Gitter hebt sich über der Wahl")
+	assert_eq(body.offer_names().size(), 3)
+	assert_true(body.offer_names().has("VERSCHMELZER"), str(body.offer_names()))
 
 func test_open_with_a_station_shows_its_insert() -> void:
 	view.set_station(Station.FUSER)
@@ -108,23 +119,16 @@ func test_the_screen_shows_the_preview_and_the_lamp_the_state() -> void:
 	assert_true(texts.has(StationView._line_of(pack)), str(texts))
 	var label := body.get_node("Einsatz/Lampentext") as Label3D
 	assert_eq(label.text, StationView.READY_TEXT)
-	view.used = true
-	body.seat(_state())
-	assert_eq(label.text, StationView.USED_TEXT)
 
-func test_the_key_carries_the_real_price() -> void:
+func test_the_key_names_no_cost_only_a_gain() -> void:
 	view.set_station(Station.CHARGER)
-	view.put(7)
-	var pack := Pack.number_pack()
-	pack.stamp = BossStamp.of_offsets(BossStamp.SHAPES[BossStamp.PUNKT], StampNet.value_cell(2))
-	pack.pack_uid = 7
-	view.set_packs([pack])
-	view.set_preview({"ok": true, "error": "", "energy": 2})
+	view.set_preview({"ok": true, "error": "", "energy": 2, "money": 12})
 	body.seat(_state(), true)
-	assert_eq(body.price_text(), "2 Energie")
-	view.set_preview({"ok": true, "error": "", "money": 12})
-	body.seat(_state())
-	assert_eq(body.price_text(), "$12")
+	assert_eq(body.price_text(), "", "die Münze ist der Preis")
+	view.set_station(Station.SHREDDER)
+	view.set_preview({"ok": true, "error": "", "gain": 3})
+	body.seat(_state(), true)
+	assert_eq(body.price_text(), "+3 Energie")
 
 func test_discharger_and_soulforge_build_their_inserts() -> void:
 	view.set_station(Station.DISCHARGER)

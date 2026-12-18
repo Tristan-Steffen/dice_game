@@ -1,7 +1,7 @@
 class_name Station
 extends Resource
 ## Eine STATION der Werkstatt: das Gerät in der Bucht rechts unter Tasten und Info. Nur Daten
-## und Texte - die Handlungen bucht GameRun über die id (Plan docs/plan_stationen.md).
+## und Texte - die Handlungen bucht GameRun über die id; geöffnet wird sie mit einer Münze.
 
 # --- Stations-ids (Single Source of Truth) ---
 const FUSER := "fuser"
@@ -30,8 +30,9 @@ const MAX_SLOTS := 3
 ## Das Wort der EINEN Taste.
 @export var key_word := ""
 @export var description := ""
-## Kosten als Text; die Zahlen stehen in GameRun (STATION_*).
+## Kosten als Text: die Münze ist der Preis jeder Benutzung.
 @export var cost_text := ""
+const COIN_COST := "1 Münze"
 
 static func _make(station_id: String, title: String, glyph_text: String, color: Color, slot_count: int,
 		key: String, text: String, cost: String) -> Station:
@@ -58,24 +59,24 @@ static func by_id(station_id: String) -> Station:
 	if _by_id.is_empty():
 		for s: Station in [
 			_make(FUSER, "Verschmelzer", "VS", Color("#ff8a3d"), 3, "VERSCHMELZEN",
-				"Drei Stempel derselben Sorte werden einer der nächsten Klasse.", "frei"),
+				"Drei Stempel derselben Sorte werden einer der nächsten Klasse.", COIN_COST),
 			_make(CHARGER, "Ladestation", "LS", Color("#ffd319"), 1, "LADEN",
-				"+1 Ladung auf einen Stempel, höchstens 3.", "2 Energie"),
+				"+1 Ladung auf einen Stempel, höchstens 3.", COIN_COST),
 			_make(RESHAPER, "Umpräger", "UP", Color("#3dd6ff"), 2, "UMPRÄGEN",
-				"Die Wirkung eines Stempels geht auf die Form eines anderen.", "Zellen² Geld, höchstens $64"),
+				"Die Wirkung eines Stempels geht auf die Form eines anderen.", COIN_COST),
 			_make(DISCHARGER, "Entlader", "EN", Color("#a66bff"), 3, "ENTLADEN",
-				"Gesteckte Stempel entladen beim PRÄGEN der Bank alle Ladungen zufällig im Block.", "1 Energie je Stempel"),
+				"Gesteckte Stempel entladen beim PRÄGEN der Bank alle Ladungen zufällig im Block.", COIN_COST),
 			_make(MILL, "Formfräse", "FF", Color("#c0c8d8"), 1, "FRÄSEN",
-				"Eine Zelle an die Form setzen oder eine abnehmen.", "Zellen² Geld, höchstens $64"),
+				"Eine Zelle an die Form setzen oder eine abnehmen.", COIN_COST),
 			_make(COPIER, "Kopierer", "KO", Color("#4d9bff"), 1, "KOPIEREN",
-				"Verdoppelt einen Stempel; die Kopie hat 1 Ladung.", "$6 / $12 / $20 nach Klasse"),
+				"Verdoppelt einen Stempel; die Kopie hat 1 Ladung.", COIN_COST),
 			_make(CONVERTER, "Wandler", "WA", Color("#ff5fd2"), 1, "WANDELN",
-				"Würfelt die Wirkung in ihrer Sorte neu, Wahl aus drei.", "1 Energie"),
+				"Würfelt die Wirkung in ihrer Sorte neu, Wahl aus drei.", COIN_COST),
 			_make(SHREDDER, "Schredder", "SR", Color("#ff4d5e"), 1, "SCHREDDERN",
-				"Zerstört einen Stempel für Energie.", "gibt Energie"),
+				"Zerstört einen Stempel für Energie.", "1 Münze, gibt Energie"),
 			_make(SOULFORGE, "Seelenschmiede", "SS", Color("#7dffb0"), 0, "SCHMIEDEN",
 				"Würfelt die Seele eines Würfels der Bank neu, gleiche Seltenheit, Wahl aus drei.",
-				"1–4 Energie nach Seltenheit"),
+				COIN_COST),
 		]:
 			_by_id[s.id] = s
 	return _by_id.get(station_id)

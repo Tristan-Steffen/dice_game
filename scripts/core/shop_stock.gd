@@ -15,6 +15,10 @@ class Spread:
 	var packs: Array[Resource] = []
 	var pack_prices: Array[int] = []
 	var pack_bought: Array[bool] = []
+	## Das Patch-Feld: drei Patches für die eigenen Expansions; ein Kauf leert es bis zum Nachschub.
+	var patches: Array[Patch] = []
+	var patch_prices: Array[int] = []
+	var patch_sold := false
 
 ## Frisches Regal. Die Reihenfolge der Zufalls-Aufrufe ist Teil der Regel.
 static func roll(run: GameRun) -> Spread:
@@ -24,12 +28,9 @@ static func roll(run: GameRun) -> Spread:
 	var owned := run.owned_charm_ids()
 	var available := without_owned(
 		Charm.offerable(Charm.all(), run.pool_essence_ids()), owned)
-	var common_only := run.shop_common_charms_only()
-	if common_only:
-		available = common_charms(available)
 	var rarity_factors := {}
 	var charm_slots := run.shop_charm_slots()
-	var rarity_tier := 0 if common_only else run.shop_rarity_tier()
+	var rarity_tier := run.shop_rarity_tier()
 	# Raritäts-Schub: der erste Platz zieht einen Charm ab der Mindest-Rarität der Stufe.
 	if rarity_tier >= 1 and charm_slots > 0:
 		var premium := charms_at_least(available, rarity_tier)
@@ -37,14 +38,6 @@ static func roll(run: GameRun) -> Spread:
 			var top := Charm.pick_weighted(premium, owned, rarity_factors)
 			spread.charm_options.append(top)
 			available.erase(top)
-	# Kennerblick: so viele Plätze tragen sicher einen legendären Charm.
-	for i in mini(run.shop_guaranteed_legendaries(), charm_slots - spread.charm_options.size()):
-		var legendary := charms_at_least(available, 3)
-		if legendary.is_empty() or legendary[0].rarity != Charm.RARITY_LEGENDARY:
-			break
-		var gem := Charm.pick_weighted(legendary, owned, rarity_factors)
-		spread.charm_options.append(gem)
-		available.erase(gem)
 	while spread.charm_options.size() < charm_slots and not available.is_empty():
 		var pick := Charm.pick_weighted(available, owned, rarity_factors)
 		spread.charm_options.append(pick)
@@ -57,19 +50,45 @@ static func roll(run: GameRun) -> Spread:
 		spread.packs.append(roll_pack(run, GameRun.shop_pack_kind_for(seat)))
 	spread.pack_bought.resize(spread.packs.size())
 	spread.pack_bought.fill(false)
-	# Leere Regale: ihre Bahnen stehen leer - wie verkauft.
 	var card_seats: Array[int] = []
 	for seat in spread.packs.size():
-		if not run.shop_seat_offered(seat):
-			spread.pack_bought[seat] = true
-		elif GameRun.shop_pack_kind_for(seat) == GameRun.LANE_CARDS:
+		if GameRun.shop_pack_kind_for(seat) == GameRun.LANE_CARDS:
 			card_seats.append(seat)
 	# Sonderposten ERSETZT einen zufälligen belegten KARTEN-Platz.
 	if not card_seats.is_empty() and randf() < run.shop_special_chance():
 		spread.packs[card_seats[randi_range(0, card_seats.size() - 1)]] = Pack.roll_special_pack()
 	for pack in spread.packs:
 		spread.pack_prices.append(pack_price(run, pack))
+	# Zuletzt gewürfelt, damit gleiche Seeds ohne Expansion dasselbe Regal behalten.
+	roll_patches(run, spread)
 	return spread
+
+## Würfelt das Patch-Feld (Nachschub und Auslage); ohne Expansion bleibt es leer, ohne Zufall.
+static func roll_patches(run: GameRun, spread: Spread) -> void:
+	spread.patches.clear()
+	spread.patch_prices.clear()
+	spread.patch_sold = false
+	if run.rig.is_empty():
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = randi()
+	spread.patches = run.rig.roll_patches(PATCH_FIELD, rng)
+	for patch in spread.patches:
+		spread.patch_prices.append(patch_price(run, patch))
+
+const PATCH_FIELD := 3
+
+static func patch_price(run: GameRun, patch: Patch) -> int:
+	return run.shop_price(patch.price())
+
+## Kauft Patch index des Feldes; slot nennt bei voller Expansion den, der weicht.
+static func buy_patch(run: GameRun, spread: Spread, index: int, slot := -1) -> bool:
+	if spread.patch_sold or index < 0 or index >= spread.patches.size():
+		return false
+	if not run.buy_patch(spread.patches[index], spread.patch_prices[index], slot):
+		return false
+	spread.patch_sold = true
+	return true
 
 ## Ein Paket der gewürfelten Art (GameRun.LANE_*).
 static func roll_pack(run: GameRun, lane: int) -> Resource:
@@ -89,14 +108,6 @@ static func without_owned(pool: Array[Charm], owned: Array[String]) -> Array[Cha
 	var out: Array[Charm] = []
 	for charm in pool:
 		if not owned.has(charm.id):
-			out.append(charm)
-	return out if not out.is_empty() else pool
-
-## Nur die gewöhnlichen Charms (Ladenhüter); ein leerer Topf fällt auf den vollen zurück.
-static func common_charms(pool: Array[Charm]) -> Array[Charm]:
-	var out: Array[Charm] = []
-	for charm in pool:
-		if charm.rarity == Charm.RARITY_COMMON:
 			out.append(charm)
 	return out if not out.is_empty() else pool
 
@@ -126,12 +137,9 @@ static func pack_price(run: GameRun, pack: Resource) -> int:
 		return run.module_pack_shop_price(pack as ModulePack)
 	return card_pack_price(run, pack)
 
-## Tabellenpreis minus Schnäppchenjäger, danach Inflation/Skonto; auch die Sonder-Karte.
+## Tabellenpreis minus Schnäppchenjäger, danach der Ladenfaktor; auch die Sonder-Karte.
 static func card_pack_price(run: GameRun, pack: Resource) -> int:
 	return run.shop_price(CharmEffects.pack_price(int(pack.get("price")), "", run.charm_ids()))
 
-## Der Hausgutschein schenkt den ERSTEN Charm des Blocks.
 static func charm_price(run: GameRun, charm: Charm) -> int:
-	if run.charm_is_free():
-		return 0
 	return run.shop_price(CharmEffects.charm_price(charm.price, run.charm_ids()))

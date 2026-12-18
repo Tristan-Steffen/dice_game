@@ -21,6 +21,8 @@ const STEP_CHARM := "charm"
 const STEP_CHARM_PULSE := "charm_pulse"
 const STEP_MERGE := "merge"
 const STEP_POST := "post"
+const STEP_EXPANSION := "expansion"  # ein additiver Schritt einer Expansion, auch ihre Krits
+const STEP_FINAL := "final"  # ein Schluß-Faktor auf die ganze Hand
 const STEP_RESULT := "result"
 
 const NO_TOTAL := -1  # Schritt rührt den Gesamt-Orb nicht an
@@ -138,6 +140,19 @@ static func flatten(breakdown: Dictionary, charm_ids: Array[String] = []) -> Arr
 	for charm_step: Dictionary in breakdown.get("charm_steps", []):
 		_append_charm(steps, charm_step, charm_ids, overrides)
 
+	for rig_step: Dictionary in breakdown.get("expansion_steps", []):
+		var rig_parts: Array[String] = [rig_label(rig_step)]
+		_add_amounts(rig_parts, int(rig_step.get("base_add", 0)), float(rig_step.get("mult_add", 0.0)))
+		var rig_x := float(rig_step.get("x", 1.0))
+		if not is_equal_approx(rig_x, 1.0):
+			rig_parts.append(ScoreBreakdown.format_mult(rig_x))
+		var expansion := _step(STEP_EXPANSION, " · ".join(rig_parts), int(rig_step.get("base_after", 0)),
+			float(rig_step.get("mult_after", 1.0)), overrides)
+		expansion["expansion"] = String(rig_step.get("expansion", ""))
+		expansion["patch"] = String(rig_step.get("patch", ""))
+		expansion["crit_x"] = rig_x
+		steps.append(expansion)
+
 	var merge_total := int(breakdown.get("merge_total", 0))
 	var final_base := int(breakdown.get("base", 0))
 	var final_mult := float(breakdown.get("mult", 1.0))
@@ -146,6 +161,17 @@ static func flatten(breakdown: Dictionary, charm_ids: Array[String] = []) -> Arr
 		final_base, final_mult, overrides)
 	merge["total_after"] = merge_total
 	steps.append(merge)
+
+	for final: Dictionary in breakdown.get("final_steps", []):
+		var final_total := int(final.get("total_after", 0))
+		var final_step := _step(STEP_FINAL, "%s · %s → %d" % [rig_label(final),
+				ScoreBreakdown.format_mult(float(final.get("x", 1.0))), final_total],
+			final_base, final_mult, overrides)
+		final_step["total_after"] = final_total
+		final_step["expansion"] = String(final.get("expansion", ""))
+		final_step["patch"] = String(final.get("patch", ""))
+		final_step["crit_x"] = float(final.get("x", 1.0))
+		steps.append(final_step)
 
 	for post: Dictionary in breakdown.get("post_steps", []):
 		var total_after := int(post.get("total_after", 0))
@@ -266,6 +292,13 @@ static func _append_charm(steps: Array[Dictionary], charm_step: Dictionary,
 	step["charm_indices"] = indices
 	step["spotlight"] = bool(charm_step.get("spotlight", false))
 	steps.append(step)
+
+## Name eines Expansion-Schritts: der Patch, sonst die Expansion selbst.
+static func rig_label(step: Dictionary) -> String:
+	var patch_id := String(step.get("patch", ""))
+	if patch_id != "":
+		return Patch.name_of(patch_id)
+	return Expansion.name_of(String(step.get("expansion", "")))
 
 ## Die Steckplätze, die an einem Schritt blitzen.
 static func _mark_parts(step: Dictionary, key: String, slots: Array) -> void:

@@ -40,18 +40,8 @@ func test_every_place_holds_its_lane() -> void:
 			if seat == 2:
 				assert_true((pack as CardPack).is_soul(), "die dritte Bahn führt Seelen-Pakete")
 
-func test_empty_shelves_empty_lanes_two_and_four() -> void:
-	_sign([DealClause.EMPTY_SHELVES])
-	var spread := ShopStock.roll(run)
-	assert_eq(spread.packs.size(), GameRun.SHOP_PACK_PLACES, "die Plätze bleiben")
-	assert_eq(run.shop_packs_offered(), 2)
-	assert_eq(spread.pack_bought, [false, true, false, true] as Array[bool])
-	assert_false(run.shop_seat_offered(1))
-	assert_false(run.shop_seat_offered(3))
-
 func test_a_special_replaces_an_occupied_card_lane() -> void:
 	run.round_number = GameRun.TIER_MAX * GameRun.ROUNDS_PER_TIER
-	_sign([DealClause.EMPTY_SHELVES])
 	var found := 0
 	for i in 80:
 		var spread := ShopStock.roll(run)
@@ -60,15 +50,10 @@ func test_a_special_replaces_an_occupied_card_lane() -> void:
 		for seat in spread.packs.size():
 			if spread.packs[seat] is Pack:
 				specials += 1
-				assert_eq(seat, 0, "nur die belegte Kartenbahn")
+				assert_eq(GameRun.shop_pack_kind_for(seat), GameRun.LANE_CARDS, "nur eine Kartenbahn")
 		assert_lte(specials, 1, "höchstens ein Sonderposten")
 		found += specials
 	assert_gt(found, 0, "auf hoher Stufe liegt einer aus")
-
-func test_soulless_leaves_the_soul_lane_empty() -> void:
-	_sign([DealClause.SOULLESS])
-	var spread := ShopStock.roll(run)
-	assert_eq(spread.pack_bought, [false, false, true, false] as Array[bool], "kein Seelen-Paket")
 
 func test_owned_charms_never_lie_out() -> void:
 	run.owned_charms.append(Charm.rabbits_foot())
@@ -88,7 +73,7 @@ func test_prices_follow_the_old_formulas() -> void:
 	var modules := ModulePack.roll_shop(null, run.shop_module_pack_grade_weights())
 	assert_eq(ShopStock.pack_price(run, modules), run.module_pack_shop_price(modules))
 	var charm := Charm.rabbits_foot()
-	var expected := 0 if run.charm_is_free() else run.shop_price(CharmEffects.charm_price(charm.price, ids))
+	var expected := run.shop_price(CharmEffects.charm_price(charm.price, ids))
 	assert_eq(ShopStock.charm_price(run, charm), expected)
 
 func test_the_same_seed_rolls_the_same_spread() -> void:
@@ -105,7 +90,8 @@ func test_a_passed_boss_restocks_sold_drawers_free() -> void:
 	run.secret_stock[0][GameRun.OFFER_SOLD] = true
 	run.secret_stock[2][GameRun.OFFER_SOLD] = true
 	var energy := run.energy
-	run.grant_stress_reward()
+	run.in_boss_round = true
+	run.grant_boss_reward()
 	assert_eq(run.energy, energy, "gratis")
 	assert_false(bool(run.secret_stock[0][GameRun.OFFER_SOLD]), "verkauftes Fach neu bestückt")
 	assert_false(bool(run.secret_stock[2][GameRun.OFFER_SOLD]))

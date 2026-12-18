@@ -102,8 +102,7 @@ func test_energy_cap_grows_only_with_storage_rows() -> void:
 	var run := _run()
 	assert_eq(run.energy_cap(), GameRun.ENERGY_ROW, "zu Beginn eine Fünfergruppe")
 	_at_tier(run, GameRun.TIER_MAX)
-	run.grant_stress_reward()
-	assert_eq(run.energy_cap(), GameRun.ENERGY_ROW, "weder Stufe noch Stresstest heben ihn")
+	assert_eq(run.energy_cap(), GameRun.ENERGY_ROW, "die Stufe hebt ihn nicht")
 	run.storage_rows = 30
 	assert_eq(run.energy_cap(), GameRun.ENERGY_CAP_LIMIT, "die Bank faßt nicht mehr")
 	assert_eq(run.powerbank_price(), -1)
@@ -174,24 +173,6 @@ func test_spend_energy_clamps_at_zero_and_emits() -> void:
 	assert_eq(run.energy, 0)
 	assert_eq(seen.size(), 1)
 	assert_eq(seen[0], 0)
-
-func test_energy_split_previews_without_mutating() -> void:
-	var run := _run()  # Deckel 5
-	run.energy = 3
-	var split := run.energy_split(5)
-	var stored: int = split["stored"]
-	var overflow: int = split["overflow"]
-	assert_eq(stored, 2)
-	assert_eq(overflow, 3)
-	assert_eq(run.energy, 3, "Vorschau ändert den Stand nicht")
-
-func test_energy_split_on_empty_wallet_stores_everything() -> void:
-	var run := _run()
-	var split := run.energy_split(5)
-	var stored: int = split["stored"]
-	var overflow: int = split["overflow"]
-	assert_eq(stored, 5)
-	assert_eq(overflow, 0)
 
 # --- Offen ab Runde 1 ---------------------------------------------------------
 

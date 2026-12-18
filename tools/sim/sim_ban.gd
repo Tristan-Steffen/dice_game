@@ -1,12 +1,12 @@
 extends RefCounted
 ## Ablation: sperrt Dinge aus dem Lauf. Eine Sperre heißt "art:id" wie im Protokoll
-## (charm:top_hat, soul:argon, module:relay, clause:quota_shock, card:number:t1,
+## (charm:top_hat, soul:argon, module:relay, condition:all_in, expansion:backup, patch:diff, card:number:t1,
 ## card_pack:rune:q0, soul_pack:soul:q0, module_pack:grade0, secret:powerbank).
 ## Gefiltert wird NACH dem Würfeln des Spiels; ersetzt wird nur, wo eine Sperre trifft -
 ## ein Lauf ohne Treffer zieht darum exakt dieselben Zufallszahlen wie ohne Sperre.
 
-const KINDS := ["charm", "soul", "module", "clause", "card", "card_pack", "soul_pack",
-	"module_pack", "secret"]
+const KINDS := ["charm", "soul", "module", "condition", "card", "card_pack", "soul_pack",
+	"module_pack", "secret", "expansion", "patch"]
 ## So oft wird nachgewürfelt, bevor ein Platz leer bleibt bzw. die Option fällt.
 const RETRIES := 30
 
@@ -43,6 +43,8 @@ static func aliases(kind: String, id: String) -> Array:
 	match kind:
 		"boss_soul":
 			out.append("soul:" + id)
+		"patch":
+			out.append("patch:" + id.split(":")[0])
 		"secret":
 			var parts := id.split(":", true, 1)
 			if parts.size() == 2 and parts[0] == GameRun.KIND_CHARM:
@@ -57,46 +59,40 @@ static func aliases(kind: String, id: String) -> Array:
 func _hit(what: String) -> void:
 	hits[what] = int(hits.get(what, 0)) + 1
 
-# --- Deals -------------------------------------------------------------------------
+# --- Boss-Kondition, Expansions, Patches ------------------------------------------------
 
-## Auslage mit gesperrter Klausel oder Seele: ganz neu würfeln (bedingte Verteilung);
-## reißt das Netz, fallen gesperrte Karten bzw. Klauseln heraus.
-func filter_deals(sim) -> void:
+## Gesperrte Kondition im Boss-Angebot: neu würfeln (bedingte Verteilung).
+func filter_boss(sim) -> void:
 	var run: GameRun = sim.run
-	if not _deals_banned(run):
+	if keys.is_empty() or not run.boss_pending():
 		return
 	for _i in RETRIES:
-		_hit("deal_reroll")
-		run.roll_route_offers()
-		if not _deals_banned(run):
+		if not is_banned("condition", String(run.boss_offer.get("clause", ""))) \
+				and not is_banned("boss_soul", String(run.boss_offer.get("soul", ""))):
 			return
-	for i in range(run.route_offers.size() - 1, -1, -1):
-		if run.route_offers.size() > 1 and _card_banned(run.route_offers[i]):
-			_hit("deal_dropped")
-			run.route_offers.remove_at(i)
-	for card: Dictionary in run.route_offers:
-		for side in [GameRun.CARD_BONUS, GameRun.CARD_MALUS]:
-			var kept: Array[String] = []
-			for clause_id in card.get(side, []):
-				if is_banned("clause", clause_id):
-					_hit("clause_stripped")
-				else:
-					kept.append(clause_id)
-			card[side] = kept
+		_hit("boss_reroll")
+		run.last_boss_clause = ""
+		run._roll_boss_offer()
 
-func _deals_banned(run: GameRun) -> bool:
-	for card: Dictionary in run.route_offers:
-		if _card_banned(card):
-			return true
-	return false
+## Gesperrte Expansion fällt aus der Wahl (bleibt eine übrig).
+func filter_expansions(sim) -> void:
+	var run: GameRun = sim.run
+	if keys.is_empty():
+		return
+	for i in range(run.expansion_offers.size() - 1, -1, -1):
+		if run.expansion_offers.size() > 1 and is_banned("expansion", run.expansion_offers[i]):
+			_hit("expansion_dropped")
+			run.expansion_offers.remove_at(i)
 
-func _card_banned(card: Dictionary) -> bool:
-	for side in [GameRun.CARD_BONUS, GameRun.CARD_MALUS]:
-		for clause_id in card.get(side, []):
-			if is_banned("clause", String(clause_id)):
-				return true
-	var soul := String(card.get(GameRun.CARD_SOUL, ""))
-	return soul != "" and is_banned("boss_soul", soul)
+## Gesperrter Patch: der Platz des Feldes fällt weg.
+func filter_patches(sim, spread) -> void:
+	if keys.is_empty():
+		return
+	for i in range(spread.patches.size() - 1, -1, -1):
+		if is_banned("patch", (spread.patches[i] as Patch).id):
+			_hit("patch_dropped")
+			spread.patches.remove_at(i)
+			spread.patch_prices.remove_at(i)
 
 # --- Laden -------------------------------------------------------------------------
 

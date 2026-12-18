@@ -12,7 +12,6 @@ var view: PressBenchView
 
 func before_each() -> void:
 	run = GameRun.new_run()
-	run.route_offers.clear()
 	run.energy = 3
 	var pool: Array[DieDefinition] = []
 	for i in 30:
@@ -250,13 +249,12 @@ func test_the_bench_takes_four_stamps_at_most() -> void:
 	assert_eq(view.deny_reason(), "readers")
 	assert_ne(String(PressBenchView.ERROR_TEXTS.get("readers", "")), "")
 
-func test_dock_line_counts_shots_and_energy() -> void:
+func test_dock_line_counts_shots() -> void:
 	run.station = Station.DISCHARGER
 	var card := _card(StampNet.value_cell(1), 2)
 	view.set_discharge_uids([card.pack_uid])
 	assert_eq(view.discharge_count(), run.discharge_shots(card))
-	assert_eq(view.discharge_cost(), run.discharge_cost(view.plan()))
-	assert_true(view.dock_line().contains("Energie"))
+	assert_false(view.dock_line().contains("Energie"), "entladen kostet nichts")
 
 func test_hovering_a_pinned_stamp_shows_only_its_change() -> void:
 	var a := _card(StampNet.value_cell(3))

@@ -73,8 +73,8 @@ const STEP_SOUL := "Klick auf einen Würfel · die Seele zieht ein"
 const SOUL_REPLACES := "Ersetzt %s"
 const PRESS_TEXT := "PRÄGEN"
 const PRESS_COUNT_TEXT := "PRÄGEN %d/%d"
-const PRESS_DISCHARGE := "%d Energie · %d zufällig"
-const DOCK_LINE := "Entlader: %d Stempel · %d zufällig im Block · %d Energie"
+const PRESS_DISCHARGE := "Entladen · %d zufällig"
+const DOCK_LINE := "Entlader: %d Stempel · %d zufällig im Block"
 const DOCK_EMPTY := ""
 const PRESS_READY := "%d %s · Block %d"
 const RUNNING_TEXT := "PRÄGT %d / %d"
@@ -856,15 +856,12 @@ func discharge_count() -> int:
 		sum += n
 	return sum
 
-func discharge_cost() -> int:
-	return run.discharge_cost(plan()) if run != null else 0
-
-## „Entlader: n Stempel · k zufällig im Block · m Energie“.
+## „Entlader: n Stempel · k zufällig im Block“.
 func dock_line() -> String:
 	var counts := discharge_counts()
 	if counts.is_empty():
 		return DOCK_EMPTY
-	return DOCK_LINE % [counts.size(), discharge_count(), discharge_cost()]
+	return DOCK_LINE % [counts.size(), discharge_count()]
 
 ## Entlädt die Zeremonie gerade (blinde Schläge des ENTLADERS)?
 func discharging() -> bool:
@@ -872,14 +869,11 @@ func discharging() -> bool:
 		return bool(_cer.get("blind", false))
 	return false
 
-## „PRÄGEN“, mit mehr als einer Prägung je Runde „PRÄGEN 1/2“ (Zweite Prägung, Probelauf).
+## „PRÄGEN“, mit mehr als einer Prägung je Runde „PRÄGEN 1/2“.
 func press_title() -> String:
-	if run == null:
+	if run == null or run.press_limit() <= 1:
 		return PRESS_TEXT
-	var limit := run.press_limit()
-	if limit <= 1 or limit >= GameRun.UNLIMITED_PRESSES:
-		return PRESS_TEXT
-	return PRESS_COUNT_TEXT % [mini(run.presses_this_round + 1, limit), limit]
+	return PRESS_COUNT_TEXT % [mini(run.presses_this_round + 1, run.press_limit()), run.press_limit()]
 
 ## Die Zelle des Stempels, die unter dem Zeiger liegt: die der Mitte nächste.
 static func _grip(stamp: BossStamp) -> int:
@@ -1587,10 +1581,9 @@ func _draw_keys(font: Font) -> void:
 		title = RUNNING_TEXT % [at.x, at.y]
 		sub = SKIP_TEXT
 	elif ready:
-		var cost := discharge_cost()
 		sub = PRESS_READY % [_laid.size(), "Stempel", _row + 1]
-		if cost > 0:
-			sub = PRESS_DISCHARGE % [cost, discharge_count()]
+		if discharge_count() > 0:
+			sub = PRESS_DISCHARGE % discharge_count()
 	var accent := (VIOLET if discharging() else GOLD) if ready or not _cer.is_empty() else MUTED
 	var title_px := _fit(font, title, press.size.x * 0.9, maxi(10, int(press.size.y * 0.36)))
 	draw_string(font, _local(press).position + Vector2(0.0, press.size.y * 0.48), title,

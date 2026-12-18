@@ -36,6 +36,7 @@ var sfx_value: Label
 var fullscreen_check: BaseButton
 var speed_slider: HSlider
 var speed_value: Label
+var game_over_heading: Label
 var game_over_result: Label
 var game_over_round: Label
 
@@ -98,10 +99,26 @@ func go_back() -> bool:
 	show_home()
 	return true
 
+const LOST_HEADING := "SPIEL VORBEI"
+const WON_HEADING := "LAUF GEWONNEN"
+
 ## Partie verloren: die Ende-Karte wird zur Heimat, "Weiterspielen" fällt weg.
-func show_game_over(total: int, goal: int, round_number: int) -> void:
-	game_over_result.text = "Blind verfehlt: %d / %d Punkte" % [total, goal]
+func show_game_over(total: int, goal: int, round_number: int, boss := false) -> void:
+	game_over_heading.text = LOST_HEADING
+	game_over_heading.modulate = LOSS
+	game_over_result.text = "%s verfehlt: %d / %d Punkte" % ["Boss" if boss else "Blind", total, goal]
 	game_over_round.text = "in Runde %d" % round_number
+	_end_run()
+
+## Der letzte Boss ist geschlagen: das eigene Ende, wie die Niederlage die neue Heimat.
+func show_run_won(rounds: int, best_hand: int) -> void:
+	game_over_heading.text = WON_HEADING
+	game_over_heading.modulate = CasinoStyle.GOLD
+	game_over_result.text = "Alle %d Bosse geschlagen" % GameRun.BOSS_COUNT
+	game_over_round.text = "%d Runden · beste Hand %s" % [rounds, BigNumber.short(best_hand)]
+	_end_run()
+
+func _end_run() -> void:
 	set_resumable(false)
 	_home_card = Card.GAME_OVER
 	show_card(Card.GAME_OVER)
@@ -209,13 +226,13 @@ func _build_settings(u: float) -> Control:
 func _build_game_over(u: float) -> Control:
 	var column := _make_card(u)
 
-	var heading := Label.new()
-	heading.text = "SPIEL VORBEI"
-	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	heading.add_theme_font_size_override("font_size", int(u * 8.5))
-	heading.modulate = LOSS
-	heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	column.add_child(heading)
+	game_over_heading = Label.new()
+	game_over_heading.text = LOST_HEADING
+	game_over_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	game_over_heading.add_theme_font_size_override("font_size", int(u * 8.5))
+	game_over_heading.modulate = LOSS
+	game_over_heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_child(game_over_heading)
 
 	game_over_result = Label.new()
 	game_over_result.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

@@ -1,7 +1,8 @@
 class_name ShopController
 extends Control
 ## Das REGAL der Theke (2026-12-08, Plan docs/plan_laden_theke.md): drei Charm- und vier
-## Paket-Wannen in festen Bahnen (Karten, Karten, Würfel, Module), dazu die Tasten
+## Paket-Wannen in festen Bahnen (Stempel, Stempel, Seelen, Module), das PATCH-FELD (drei Patches
+## für die eigenen Expansions, ein Kauf leert es bis zum Nachschub), dazu die Tasten
 ## NACHSCHUB, SPERRE und FERTIG auf dem Gehäuse. Das Fenster malt nichts: es liegt auf dem
 ## Grundriß der Theke (SecretShopView.layout_rect), MELDET Rechtecke, Schilder und Auskünfte,
 ## unsichtbare Knöpfe tragen den Klick. Gekauft wird nur, solange die Tore offen sind
@@ -19,6 +20,8 @@ signal vitrine_changed
 signal purchase_denied
 ## Gleich wird der Charm dieses Platzes gebucht: seine Diskette fliegt zum Projektor.
 signal charm_purchasing(index: int)
+## Ein Patch wurde angeklickt: scene_root fragt bei voller Expansion den Platz, dann bucht buy_patch.
+signal patch_pressed(index: int)
 
 ## Die zwei ANKUNFTS-GRADE: STEIGEN = neue Ware kommt unter dem Tor, STEHEN = nichts geschah.
 const GRADE_STAND := "stand"
@@ -42,6 +45,11 @@ const NEON_TEXT := Color(1.35, 1.35, 1.3)
 const SOUL_MIN_LUMINANCE := 0.45
 const SOUL_LIFT := 0.6
 const IDLE_SELLING := "Zeiger auf eine Ware"
+const PATCH_WORD := "PATCH"
+const NO_EXPANSION_TEXT := "KEINE EXPANSION"
+const PATCH_IDLE_BODY := "Patches gibt es erst mit der ersten Expansion: sie kommt nach dem ersten Boss."
+## Die Mulde eines Patches: die Kachel samt Luft (Welt).
+const PATCH_PAD_ROOM := Vector2(0.15, 0.12)
 const ROUND_TITLE := "RUNDE LÄUFT"
 const FIRST_ROUND_LINE := "Das Regal öffnet nach dem Kassieren - dann auch die Fächer unter der Theke."
 const ROUND_LINE := "Das Regal öffnet nach dem Kassieren. Unter der Theke wird weiter verkauft."
@@ -87,9 +95,13 @@ var charm_bought: Array[bool] = []
 var packs: Array[Resource] = []
 var pack_prices: Array[int] = []
 var pack_bought: Array[bool] = []
+var patches: Array[Patch] = []
+var patch_prices: Array[int] = []
+var patch_sold := false
 
 var charm_buttons: Array[Button] = []
 var pack_buttons: Array[Button] = []
+var patch_buttons: Array[Button] = []
 var key_buttons := {}
 var _vitrine_grade := GRADE_STAND
 
@@ -103,7 +115,7 @@ func open() -> void:
 	bet_notice = pending_bet_notice
 	pending_bet_notice = ""
 	restocks = 0
-	if not sortiment_locked or spread == null or run.shop_closed():
+	if not sortiment_locked or spread == null:
 		spread = ShopStock.roll(run)
 	selling = true
 	_vitrine_grade = GRADE_RISE
@@ -130,7 +142,6 @@ func restock() -> bool:
 			purchase_denied.emit()
 		return false
 	run.add_money(-next_restock_fee())
-	run.note_shop_flip()
 	restocks += 1
 	spread = ShopStock.roll(run)
 	_vitrine_grade = GRADE_RISE
@@ -138,14 +149,12 @@ func restock() -> bool:
 	return true
 
 func restock_allowed() -> bool:
-	return run != null and selling and not run.shop_closed() and run.money >= next_restock_fee()
+	return run != null and selling and run.can_afford(next_restock_fee())
 
-## Gebühr des nächsten Nachschubs; Wechselgeld, hohe Stufe und Klauseln drehen daran.
+## Gebühr des nächsten Nachschubs; Wechselgeld und hohe Stufe drehen daran.
 func next_restock_fee() -> int:
 	if run == null:
 		return FLIP_FEE_BASE
-	if restocks == 0 and run.circuit_active(Circuit.FREE_RESTOCK):
-		return 0
 	var base := maxi(1, FLIP_FEE_BASE + restocks)
 	return maxi(0, roundi(base * run.shop_flip_fee_factor()))
 
@@ -171,14 +180,22 @@ func _mirror() -> void:
 		packs = []
 		pack_prices = []
 		pack_bought = []
+		patches = []
+		patch_prices = []
+		patch_sold = false
 		return
 	for i in spread.packs.size():
 		spread.pack_prices[i] = ShopStock.pack_price(run, spread.packs[i])
+	for i in spread.patches.size():
+		spread.patch_prices[i] = ShopStock.patch_price(run, spread.patches[i])
 	charm_options = spread.charm_options
 	charm_bought = spread.charm_bought
 	packs = spread.packs
 	pack_prices = spread.pack_prices
 	pack_bought = spread.pack_bought
+	patches = spread.patches
+	patch_prices = spread.patch_prices
+	patch_sold = spread.patch_sold
 
 # --- Ankunfts-Grade --------------------------------------------------------------
 
@@ -276,13 +293,35 @@ func charm_seat_rects() -> Array[Rect2]:
 		out.append(Rect2(_tub_seat(part_px("charm%d" % i)) - pad * 0.5, pad))
 	return out
 
-## Was unter dem Pixel liegt: {kind: "charm"/"pack"/"key", index}; {} = nichts.
+## Schild und Wanne eines Patch-Platzes.
+func patch_plate_rects() -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	for k in SecretShopView.PATCHES:
+		out.append(part_px("patch_sign%d" % k).merge(part_px("patch%d" % k)))
+	return out
+
+## Die Mulde einer Kachel (Display-Pixel): Spitzen quer, Kanten längs.
+func patch_pad_size() -> Vector2:
+	var tile := Vector2(PatchTileBody.outer_radius() * 2.0, PatchTileBody.INRADIUS * 2.0)
+	return (tile + PATCH_PAD_ROOM) * unit()
+
+func patch_seat_rects() -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	var pad := patch_pad_size()
+	for k in SecretShopView.PATCHES:
+		out.append(Rect2(_tub_seat(part_px("patch%d" % k)) - pad * 0.5, pad))
+	return out
+
+## Was unter dem Pixel liegt: {kind: "charm"/"patch"/"pack"/"key", index}; {} = nichts.
 func hit_at(pixel: Vector2) -> Dictionary:
 	if not places_laid_out():
 		return {}
 	for i in SecretShopView.CHARMS:
 		if part_px("charm_sign%d" % i).merge(part_px("charm%d" % i)).has_point(pixel):
 			return {"kind": "charm", "index": i}
+	for k in SecretShopView.PATCHES:
+		if part_px("patch_sign%d" % k).merge(part_px("patch%d" % k)).has_point(pixel):
+			return {"kind": "patch", "index": k}
 	for seat in place_count():
 		if part_px("pack_sign%d" % seat).merge(part_px("pack%d" % seat)).has_point(pixel):
 			return {"kind": "pack", "index": seat}
@@ -325,10 +364,9 @@ func place_sign(seat: int) -> Dictionary:
 		out["sold"] = true
 		return out
 	var price := pack_prices[seat]
-	var money: int = run.money if run != null else 0
 	var full := _store_blocked(pack)
-	var afford := money >= price and not full
-	out.merge({"price": STORE_FULL_TEXT if full else price_text(price), "affordable": afford,
+	var afford := _affords(price) and not full
+	out.merge({"price": STORE_FULL_TEXT if full else price_tag(price), "affordable": afford,
 		"price_color": CasinoStyle.MONEY if afford else CasinoStyle.MONEY.darkened(0.55),
 		"sold": seat < pack_bought.size() and pack_bought[seat]}, true)
 	return out
@@ -347,7 +385,7 @@ func charm_sign(index: int) -> Dictionary:
 		return out
 	var charm := charm_options[index]
 	var price := _charm_price(charm)
-	var afford := run.money >= price and not run.charms_full()
+	var afford := _affords(price) and not run.charms_full()
 	out.merge({"tint": charm.rarity_color(), "lamp": charm.rarity_color(),
 		"price": charm_tag_text(index), "affordable": afford,
 		"price_color": CasinoStyle.MONEY if afford else CasinoStyle.MONEY.darkened(0.55),
@@ -363,7 +401,7 @@ func charm_tag_text(index: int) -> String:
 	if run.charms_full():
 		return "voll"
 	var price := _charm_price(charm_options[index])
-	return "gratis" if price <= 0 else "$%d" % price
+	return "gratis" if price <= 0 else price_tag(price)
 
 ## Sorte groß, Art klein, dazu die Güte. Rein und prüfbar.
 static func sign_words(pack: Resource) -> Dictionary:
@@ -408,7 +446,7 @@ func pack_info(seat: int) -> Dictionary:
 		title += " · " + grade
 	var price := pack_prices[seat] if seat < pack_prices.size() else 0
 	return {"title": title, "body": body,
-		"price": STORE_FULL_TEXT if _store_blocked(pack) else price_text(price),
+		"price": STORE_FULL_TEXT if _store_blocked(pack) else price_tag(price),
 		"price_color": CasinoStyle.MONEY, "net": null}
 
 ## Die Auskunft eines Charm-Platzes ({} = leer).
@@ -419,6 +457,128 @@ func charm_info(index: int) -> Dictionary:
 	var charm: Charm = stock[index]
 	return {"title": charm.display_name, "body": charm.description,
 		"price": charm_tag_text(index), "price_color": CasinoStyle.MONEY, "net": null}
+
+# --- Das PATCH-FELD -------------------------------------------------------------------
+
+## Hat der Lauf eine Expansion? Ohne bleibt das Feld zu („KEINE EXPANSION“).
+func patch_field_open() -> bool:
+	return run != null and not run.rig.is_empty()
+
+## Je Platz der ausliegende Patch (null = leer, verkauft oder keine Expansion), index-treu.
+func patch_stock() -> Array:
+	var out: Array = []
+	for k in SecretShopView.PATCHES:
+		out.append(patch_at(k))
+	return out
+
+func patch_at(index: int) -> Patch:
+	if patch_sold or index < 0 or index >= patches.size():
+		return null
+	return patches[index]
+
+func patch_price_at(index: int) -> int:
+	return patch_prices[index] if index >= 0 and index < patch_prices.size() else 0
+
+## Warum dieser Patch nicht zu kaufen ist ("" = kaufbar; eine volle Expansion fragt nur den Platz).
+func patch_refusal(index: int) -> String:
+	var patch := patch_at(index)
+	if patch == null or run == null:
+		return "Kein Patch."
+	if not selling:
+		return "Das Regal ist zu."
+	if not _affords(patch_price_at(index)):
+		return "Zu wenig Geld."
+	if patch_slots(index).is_empty():
+		return run.patch_refusal(patch)
+	return ""
+
+## Die Plätze seiner Expansion, auf die der Patch stecken darf (bei freiem Platz: nur der).
+func patch_slots(index: int) -> Array[int]:
+	var out: Array[int] = []
+	var patch := patch_at(index)
+	if patch == null or run == null or run.rig.get_expansion(patch.expansion) == null:
+		return out
+	if run.patch_refusal(patch) == "":
+		out.append(run.rig.get_expansion(patch.expansion).free_slot())
+		return out
+	for slot in Expansion.SLOTS:
+		if run.patch_refusal(patch, slot) == "":
+			out.append(slot)
+	return out
+
+## Muß der Spieler am Feld wählen, welcher Patch weicht?
+func patch_needs_slot(index: int) -> bool:
+	var patch := patch_at(index)
+	return patch != null and run != null and run.patch_refusal(patch) != "" and not patch_slots(index).is_empty()
+
+## Steckende Patches, die diese Firmware abschafft (Namen samt Zahl), leer ohne.
+func patch_conflicts(index: int) -> Array[String]:
+	var out: Array[String] = []
+	var patch := patch_at(index)
+	if patch == null or run == null or not patch.is_firmware:
+		return out
+	for patch_id in run.rig.firmware_conflicts(patch.id):
+		var n := run.rig.copies(patch_id)
+		out.append(Patch.name_of(patch_id) + (" ×%d" % n if n > 1 else ""))
+	return out
+
+## Das SCHILD eines Patch-Platzes: Expansion oben, Patch darunter, Preis rechts; die Seltenheit
+## trägt die Lichtkante.
+func patch_sign(index: int) -> Dictionary:
+	if not patch_field_open():
+		return {"word": "", "state": NO_EXPANSION_TEXT if index == 1 else "", "closed": true,
+			"price_color": ShopPlaceBody.GREY, "tint": NEON_TEXT}
+	var out := {"word": PATCH_WORD, "closed": not selling, "word_share": 0.62}
+	var patch := patch_at(index)
+	if patch == null:
+		out["sold"] = true
+		return out
+	var price := patch_price_at(index)
+	var afford := _affords(price) and patch_refusal(index) in ["", "Das Regal ist zu."]
+	var tint := Patch.FIRMWARE_COLOR if patch.is_firmware else Patch.rarity_color(patch.rarity)
+	out.merge({"word": Expansion.name_of(patch.expansion).to_upper(), "line": patch.display_name,
+		"tint": tint, "price": price_tag(price), "affordable": afford,
+		"price_color": CasinoStyle.MONEY if afford else CasinoStyle.MONEY.darkened(0.55)}, true)
+	return out
+
+## Die Auskunft eines Patch-Platzes: Name, Seltenheit, Expansion, Wirkung; Firmware nennt, was sie abschafft.
+func patch_info(index: int) -> Dictionary:
+	if not patch_field_open():
+		return {"title": "PATCH-FELD · " + NO_EXPANSION_TEXT, "body": PATCH_IDLE_BODY, "price": "", "net": null}
+	var patch := patch_at(index)
+	if patch == null:
+		return {}
+	var lines: Array[String] = [patch.text()]
+	var conflicts := patch_conflicts(index)
+	if not conflicts.is_empty():
+		lines.append("Schafft ab: " + ", ".join(conflicts) + " - sie bleiben ohne Wirkung stecken.")
+	if patch_needs_slot(index):
+		lines.append("Alle Plätze belegt: du wählst am Feld, welcher Patch weicht.")
+	var refusal := patch_refusal(index)
+	if refusal != "" and refusal != "Das Regal ist zu." and refusal != "Zu wenig Geld.":
+		lines.append(refusal)
+	return {"title": "%s · %s · %s" % [patch.display_name, patch.rarity_label(),
+		Expansion.name_of(patch.expansion).to_upper()], "body": " ".join(lines),
+		"price": price_tag(patch_price_at(index)), "price_color": CasinoStyle.MONEY, "net": null}
+
+## Bucht den Patch (slot = der Platz, der weicht; −1 = der freie). Book first: das Feld ist danach leer.
+func buy_patch(index: int, slot := -1) -> bool:
+	if run == null or not selling or spread == null:
+		return false
+	if not ShopStock.buy_patch(run, spread, index, slot):
+		purchase_denied.emit()
+		return false
+	_vitrine_grade = GRADE_STAND
+	_show()
+	return true
+
+func _on_patch_button(index: int) -> void:
+	if patch_at(index) == null or not selling:
+		return
+	if patch_refusal(index) != "":
+		purchase_denied.emit()
+		return
+	patch_pressed.emit(index)
 
 ## Die Auskunft einer Taste.
 func key_info(key: String) -> Dictionary:
@@ -431,15 +591,49 @@ func key_info(key: String) -> Dictionary:
 			return {"title": "SORTIMENT-SPERRE",
 				"body": "Gesperrt würfelt der nächste Besuch nichts neu - das Regal wartet auf dich."}
 		"key_done":
-			return {"title": "FERTIG", "body": "Die Tore schließen nach der Unterschrift; weiter geht es in der Grube."}
+			return {"title": "FERTIG", "body": "Die Tore schließen mit dem ersten Wurf; weiter geht es in der Grube."}
 	return {}
 
-## Die Ruhe-Auskunft: Laden offen (samt Wett-Ergebnis) oder Runde läuft.
+## Die Ruhe-Auskunft: Laden offen (samt Wett-Ergebnis) oder Runde läuft. Mit Schulden nennt
+## die Zeile rot Kontostand und Rahmen.
 func idle_info() -> Dictionary:
+	var debt := debt_line()
 	if not selling:
+		if debt != "":
+			return {"title": ROUND_TITLE, "sub": debt, "sub_color": CasinoStyle.RED}
 		return {"title": ROUND_TITLE,
 			"sub": FIRST_ROUND_LINE if run != null and run.round_number <= 1 else ROUND_LINE}
+	if debt != "":
+		return {"title": SecretShopView.IDLE_TITLE, "sub": debt, "sub_color": CasinoStyle.RED}
 	return {"title": SecretShopView.IDLE_TITLE, "sub": bet_notice if bet_notice != "" else IDLE_SELLING}
+
+## „Kontostand −$23 · Rahmen −$50“ (samt Rabatt), solange Schulden stehen; sonst "".
+func debt_line() -> String:
+	if run == null or run.money >= 0:
+		return ""
+	var line := "Kontostand %s · Rahmen −$%d" % [signed_money(run.money), run.credit_limit()]
+	var off := discount_percent()
+	if off > 0:
+		line += " · Rabattcode −%d %%" % off
+	return line
+
+## Geld mit echtem Minus: „−$23“, „$12“.
+static func signed_money(amount: int) -> String:
+	return "−$%d" % absi(amount) if amount < 0 else "$%d" % amount
+
+## Rabatt der Expansions auf Regal-Preise in ganzen Prozent (0 = keiner).
+func discount_percent() -> int:
+	if run == null:
+		return 0
+	return roundi((1.0 - run.rig.shop_price_factor(run.money)) * 100.0)
+
+## Ein Preisschild; mit Rabattcode als reduziert markiert („$11 -8%“, die Schild-Schrift kennt kein −).
+func price_tag(price: int) -> String:
+	var off := discount_percent()
+	return price_text(price) + (" -%d%%" % off if off > 0 else "")
+
+func _affords(price: int) -> bool:
+	return run != null and run.can_afford(price)
 
 ## Stand einer Taste: Aufschrift, Preis, bedienbar, leuchtend.
 func key_state(key: String) -> Dictionary:
@@ -470,6 +664,11 @@ func refresh() -> void:
 			button.pressed.connect(buy_pack.bind(seat))
 			button.set_meta(&"sfx_silent", true)
 			pack_buttons.append(button)
+		for k in SecretShopView.PATCHES:
+			var button := CasinoStyle.ghost_button(self, "Patch%d" % k)
+			button.pressed.connect(_on_patch_button.bind(k))
+			button.set_meta(&"sfx_silent", true)
+			patch_buttons.append(button)
 		for key: String in KEYS:
 			var button := CasinoStyle.ghost_button(self, key)
 			button.pressed.connect(press_key.bind(key))
@@ -478,6 +677,8 @@ func refresh() -> void:
 		_fit(charm_buttons[i], charm_plate_rects()[i])
 	for seat in pack_buttons.size():
 		_fit(pack_buttons[seat], place_plate_rects()[seat])
+	for k in patch_buttons.size():
+		_fit(patch_buttons[k], patch_plate_rects()[k])
 	for key: String in key_buttons:
 		_fit(key_buttons[key], part_px(key))
 	_refresh_buttons()
@@ -492,10 +693,12 @@ func _refresh_buttons() -> void:
 	for i in charm_buttons.size():
 		var free := i < charm_options.size() and not charm_bought[i]
 		charm_buttons[i].disabled = not selling or not free or run.charms_full() \
-			or run.money < _charm_price(charm_options[i])
+			or not _affords(_charm_price(charm_options[i]))
 	for seat in pack_buttons.size():
 		pack_buttons[seat].disabled = not selling or _shown_pack(seat) == null \
 			or _store_blocked(_shown_pack(seat))
+	for k in patch_buttons.size():
+		patch_buttons[k].disabled = patch_refusal(k) != ""
 	for key: String in key_buttons:
 		(key_buttons[key] as Button).disabled = not bool(key_state(key).get("enabled", false))
 
@@ -518,8 +721,8 @@ func _on_run_changed(_value: Variant = null) -> void:
 static func price_text(price: int) -> String:
 	return "$%d" % price
 
-static func price_tint(price: int, money: int) -> Color:
-	return CasinoStyle.MONEY if money >= price else CasinoStyle.RED
+static func price_tint(price: int, money: int, credit := 0) -> Color:
+	return CasinoStyle.MONEY if money - price >= -credit else CasinoStyle.RED
 
 func _charm_price(charm: Charm) -> int:
 	return ShopStock.charm_price(run, charm)
@@ -531,7 +734,7 @@ func buy_pack(seat: int) -> void:
 	if pack == null or run == null or not selling:
 		return
 	var price := pack_prices[seat]
-	if run.money < price or _store_blocked(pack):
+	if not _affords(price) or _store_blocked(pack):
 		purchase_denied.emit()
 		return
 	var refund := 0
@@ -561,14 +764,11 @@ func buy_charm(index: int) -> void:
 	if charm_bought[index] or run.charms_full():
 		return
 	var price := _charm_price(charm)
-	if run.money < price:
+	if not _affords(price):
 		purchase_denied.emit()
 		return
-	var was_free := run.charm_is_free()
 	charm_purchasing.emit(index)
 	run.purchase_charm(charm, price)
-	if was_free:
-		run.consume_free_charm()
 	charm_bought[index] = true
 	_vitrine_grade = GRADE_STAND
 	_show()

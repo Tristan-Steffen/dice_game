@@ -40,7 +40,7 @@ func test_all_returns_all_charms():
 	# −1: die Beigabe (im Paket liegt genau die aufgedruckte Zahl).
 	# −1: das Freispiel starb mit den Automaten.
 	# −1: der Glückspilz starb mit dem Glück.
-	assert_eq(Charm.all().size(), 146)
+	assert_eq(Charm.all().size(), 144)
 
 func test_all_ids_are_unique():
 	var seen := {}

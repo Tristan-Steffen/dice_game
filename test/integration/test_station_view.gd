@@ -16,8 +16,49 @@ func test_closed_without_station() -> void:
 	assert_false(view.is_open())
 	assert_eq(view.slot_count(), 0)
 	assert_eq(view.slots(), [] as Array[int])
-	assert_eq(String(view.hit_at(BAY.get_center()).get("part", "")), "bay")
-	assert_eq(String(view.body_state()["sign"]), "AB RUNDE 4")
+	assert_eq(String(view.hit_at(BAY.get_center()).get("part", "")), "coin")
+	assert_eq(String(view.body_state()["sign"]), StationView.CLOSED_TEXT)
+	assert_eq(String(view.body_state()["coins"]), StationView.NO_COIN_TEXT)
+
+func test_without_target_the_coin_stays_and_the_sign_says_so() -> void:
+	var pressed := [0]
+	view.coin_pressed.connect(func() -> void: pressed[0] += 1)
+	view.set_coins(2, [] as Array[String], false)
+	assert_false(view.takes_coin())
+	assert_false(view.click(BAY.get_center()), "ohne Ziel nimmt die Bucht keine Münze")
+	assert_eq(pressed[0], 0)
+	assert_eq(String(view.body_state()["sign"]), StationView.NO_TARGET_TEXT)
+	assert_eq(String(view.body_state()["coins"]), StationView.NO_TARGET_LINES % 2)
+
+func test_fewer_offers_lay_fewer_plates_each_with_one_line() -> void:
+	view.set_coins(0, [Station.MILL, Station.COPIER] as Array[String])
+	var wahl: Array = view.body_state()["offers"]
+	assert_eq(wahl.size(), 2)
+	for offer: Dictionary in wahl:
+		assert_eq(String(offer["text"]), StationView.OFFER_LINES[String(offer["id"])])
+		assert_lt(String(offer["text"]).length(), 28, "eine kurze Zeile")
+
+func test_a_coin_click_reports_only_with_a_coin() -> void:
+	var pressed := [0]
+	view.coin_pressed.connect(func() -> void: pressed[0] += 1)
+	assert_false(view.click(BAY.get_center()), "ohne Münze nimmt die Bucht nichts")
+	view.set_coins(1, [] as Array[String])
+	assert_true(view.click(BAY.get_center()))
+	assert_eq(pressed[0], 1)
+
+func test_the_offers_are_three_plates_and_a_click_chooses() -> void:
+	view.set_coins(0, [Station.FUSER, Station.COPIER, Station.MILL] as Array[String])
+	var chosen: Array[String] = []
+	view.offer_chosen.connect(func(id: String) -> void: chosen.append(id))
+	assert_eq(String(view.body_state()["station"]), StationView.OFFER_ID)
+	assert_eq(String(view.body_state()["sign"]), StationView.OFFER_TEXT)
+	for k in 3:
+		var r := view.offer_rect(k)
+		assert_true(BAY.encloses(r), "Platte %d in der Bucht" % k)
+		assert_eq(String(view.hit_at(r.get_center()).get("part", "")), "offer")
+	assert_true(view.click(view.offer_rect(1).get_center()))
+	assert_eq(chosen, [Station.COPIER] as Array[String])
+	assert_false(view.takes_coin(), "eine offene Wahl nimmt keine Münze")
 
 func test_every_part_lies_inside_the_bay() -> void:
 	for id in Station.IDS:
@@ -142,7 +183,7 @@ func _pack(shape: String, value: int, charges := 1) -> Pack:
 	pack.pack_uid = 7
 	return pack
 
-func test_preview_arms_the_key_and_shows_costs() -> void:
+func test_preview_arms_the_key_and_names_no_cost() -> void:
 	view.set_station(Station.COPIER)
 	view.put(7)
 	var pack := _pack(BossStamp.PAAR, 3)
@@ -151,8 +192,7 @@ func test_preview_arms_the_key_and_shows_costs() -> void:
 	view.set_preview({"ok": true, "error": "", "money": 6, "energy": 0, "result": copy, "consumes": []})
 	assert_true(view.key_enabled)
 	assert_true(bool(view.body_state()["key_lit"]))
-	assert_eq(view.price_text(), "$6", "der Preis steht auf der Taste")
-	assert_eq(String(view.body_state()["price"]), "$6")
+	assert_eq(view.price_text(), "", "die Münze ist der Preis")
 	assert_lte(view.screen_lines().size(), 3, "höchstens drei Zeilen")
 	view.set_preview({"ok": false, "error": "money", "money": 6})
 	assert_false(view.key_enabled)
@@ -161,14 +201,13 @@ func test_preview_arms_the_key_and_shows_costs() -> void:
 	assert_eq(refusal["color"], CasinoStyle.RED)
 	assert_eq(String(refusal["text"]), StationView.REFUSALS["money"])
 
-func test_energy_cost_is_violet() -> void:
-	view.set_station(Station.CHARGER)
+func test_a_gain_is_violet() -> void:
+	view.set_station(Station.SHREDDER)
 	view.put(7)
 	view.set_packs([_pack(BossStamp.PUNKT, 2)])
-	view.set_preview({"ok": true, "error": "", "money": 0, "energy": 2, "result": _pack(BossStamp.PUNKT, 2, 2)})
-	assert_eq(view.price_text(), "2 Energie")
+	view.set_preview({"ok": true, "error": "", "gain": 2})
+	assert_eq(view.price_text(), "+2 Energie")
 	assert_eq(StationBayBody._cost_tint(view.price_text()), CasinoStyle.ENERGY, "Energie violett")
-	assert_eq(StationBayBody._cost_tint("$6"), CasinoStyle.MONEY, "Geld grün")
 
 func test_converter_options_are_hit_and_picked() -> void:
 	view.set_station(Station.CONVERTER)
@@ -219,7 +258,7 @@ func test_discharger_key_is_display_only() -> void:
 	assert_false(view.key_enabled, "entladen wird mit PRÄGEN")
 	assert_false(view.click(view.part_rect("key").get_center()))
 	var texts := view.screen_lines().map(func(l: Dictionary) -> String: return String(l["text"]))
-	assert_true(texts.has("→ 4 zufällig · 1 Energie"), str(texts))
+	assert_true(texts.has("→ 4 zufällig"), str(texts))
 	assert_lte(texts.size(), 3)
 
 func test_discharger_slot_refusal_flashes_its_reason() -> void:
@@ -245,7 +284,7 @@ func test_soulforge_targets_a_bench_die_and_lists_options() -> void:
 	view.set_soul_target(4, _souled())
 	assert_eq(view.soul_die, 4)
 	view.set_preview({"ok": true, "error": "", "energy": 2})
-	assert_eq(view.price_text(), "2 Energie")
+	assert_eq(view.price_text(), "")
 	assert_eq(view.action_arg(), {"die": 4, "option": -1})
 	view.set_preview({"ok": false, "error": "pick", "repick": true,
 		"options": [{"essence": Essence.NEON}, {"essence": Essence.ARGON}, {"essence": Essence.XENON}]})

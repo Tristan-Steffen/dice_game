@@ -4,43 +4,57 @@ extends RefCounted
 ## Eigener Zufall läuft über den globalen Generator - ein Lauf bleibt so je Seed gleich.
 
 var bot_name := "basis"
+## Politik-Parameter (--policy key=wert,...); jeder Bot liest nur seine.
+var policy := {}
+
+func set_policy(values: Dictionary) -> void:
+	for key in values:
+		policy[key] = values[key]
+
+func p_str(key: String, fallback: String) -> String:
+	return String(policy.get(key, fallback))
+
+func p_float(key: String, fallback: float) -> float:
+	return float(policy.get(key, fallback))
 
 ## Wird zu Laufbeginn gerufen (Zustand je Lauf zurücksetzen).
 func begin_run(_sim) -> void:
 	pass
 
-## Index der Deal-Karte in run.route_offers.
-func pick_deal(_sim, _state: Dictionary) -> int:
-	return 0
+## Boss-Angebot: true = annehmen, false = aufschieben.
+func decide_boss(_sim) -> bool:
+	return true
 
-## Leiterbahn: eine erreichbare Bahn der laufenden Reihe (state = run.path_view_state()).
-func pick_path(_sim, state: Dictionary) -> int:
-	var lanes := reachable_lanes(state)
-	return lanes[randi() % lanes.size()] if not lanes.is_empty() else -1
+## Prognose: need Kombinationen ansagen (1 oder 3).
+func pick_calls(_sim, need: int) -> Array:
+	return ExpansionRig.CALL_FACTORS.keys().slice(0, need)
 
-## Nach der Boss-Runde: die Akt-Reihe, deren Schaltung gelötet wird (-1 = keine).
-func pick_solder(sim) -> int:
-	var rows: Array[int] = sim.run.solder_candidates()
-	return rows[randi() % rows.size()] if not rows.is_empty() else -1
+## Monochrom: die EINE Kombination, die noch wächst.
+func pick_mono(_sim) -> String:
+	return DiceScoring.FULL_HOUSE
 
-## Die erreichbaren Knoten der laufenden Reihe als Bahnen.
-static func reachable_lanes(state: Dictionary) -> Array[int]:
-	var out: Array[int] = []
-	var rows: Array = state.get("rows", [])
-	var row := int(state.get("row", -1))
-	if row < 0 or row >= rows.size():
-		return out
-	for node: Dictionary in rows[row]:
-		if String(node.get("state", "")) == GameRun.PATH_REACHABLE:
-			out.append(int(node["lane"]))
-	return out
+## Wahl nach Boss 1–3 (ids).
+func pick_expansion(_sim, offers: Array[String]) -> String:
+	return offers[0]
+
+## Firmware nach Boss 4: Index in run.firmware_offers (-1 = keine).
+func pick_firmware(_sim, offers: Array[Patch]) -> int:
+	return 0 if not offers.is_empty() else -1
+
+## Topf auszahlen? where = "hand" (zwischen zwei Händen) oder "round" (nach der Runde).
+func want_cash_out(_sim, _where: String) -> bool:
+	return false
+
+## Nach einem gelungenen Neuwurf: zurücknehmen (Firmware Undo)? before = Punkte davor.
+func want_undo(_sim, _before: int) -> bool:
+	return false
 
 ## Nach jedem Wurf: {"action": "take"|"reroll"|"bank", "slots": Array[int]}.
 ## take: slots = gewertete Auswahl; reroll: slots = gehaltene Würfel.
 func after_throw(sim) -> Dictionary:
 	return take_or_reroll_all(sim)
 
-## Nächster Laden-Kauf {"type": "charm"|"pack", "index": i} oder {} = fertig.
+## Nächster Laden-Kauf {"type": "charm"|"pack"|"patch", "index": i[, "slot": s]} oder {} = fertig.
 func shop_buys(_sim, _spread) -> Dictionary:
 	return {}
 
@@ -59,6 +73,13 @@ func workshop_press(_sim) -> Dictionary:
 ## Schwarzmarkt: {"action": "buy"|"reroll", "index": i} oder {} = fertig.
 func secret_buys(_sim) -> Dictionary:
 	return {}
+
+## Münze einwerfen? Danach wählt pick_station aus den drei Angeboten.
+func want_coin(sim) -> bool:
+	return sim.run.station_coins > 0
+
+func pick_station(_sim, offers: Array[String]) -> String:
+	return offers[0]
 
 # --- Legale Antworten (für alle Bots) -----------------------------------------
 
@@ -90,14 +111,43 @@ static func legal_shop_buys(run: GameRun, spread) -> Array[Dictionary]:
 	for i in spread.charm_options.size():
 		if spread.charm_bought[i] or run.charms_full():
 			continue
-		if run.money >= ShopStock.charm_price(run, spread.charm_options[i]):
+		if run.can_afford(ShopStock.charm_price(run, spread.charm_options[i])):
 			out.append({"type": "charm", "index": i})
 	for i in spread.packs.size():
 		if spread.pack_bought[i] or spread.packs[i] == null:
 			continue
-		if run.money >= ShopStock.pack_price(run, spread.packs[i]):
+		if GameRun.takes_store_place(spread.packs[i]) and run.store_full():
+			continue
+		if run.can_afford(ShopStock.pack_price(run, spread.packs[i])):
 			out.append({"type": "pack", "index": i})
+	if not spread.patch_sold:
+		for i in spread.patches.size():
+			if not run.can_afford(spread.patch_prices[i]):
+				continue
+			var slot := patch_slot(run, spread.patches[i])
+			if run.patch_refusal(spread.patches[i], slot) == "":
+				out.append({"type": "patch", "index": i, "slot": slot})
 	return out
+
+## Platz für einen Patch: frei, sonst der schwächste (nie die Firmware, außer für Firmware).
+static func patch_slot(run: GameRun, patch: Patch) -> int:
+	var e := run.rig.get_expansion(patch.expansion)
+	if e == null:
+		return -1
+	if patch.is_firmware and e.firmware() != null:
+		return e.slots.find(e.firmware())
+	if e.free_slot() >= 0:
+		return -1
+	var best := -1
+	var low := 99
+	for i in e.slots.size():
+		var p: Patch = e.slots[i]
+		if p == null or p.is_firmware:
+			continue
+		if p.rarity < low:
+			low = p.rarity
+			best = i
+	return best
 
 ## Kaufbare und neu würfelbare Schwarzmarkt-Plätze.
 static func legal_secret_actions(run: GameRun) -> Array[Dictionary]:
@@ -114,6 +164,8 @@ static func legal_secret_actions(run: GameRun) -> Array[Dictionary]:
 static func secret_buyable(run: GameRun, offer: Dictionary) -> bool:
 	if run.energy < run.secret_offer_price(offer):
 		return false
+	if run.secret_offer_store_blocked(offer):
+		return false
 	match offer[GameRun.OFFER_KIND]:
 		GameRun.KIND_CHARM:
 			return not run.charms_full()
@@ -129,7 +181,7 @@ static func secret_buyable(run: GameRun, offer: Dictionary) -> bool:
 static func press_cards(run: GameRun) -> Array[Pack]:
 	var out: Array[Pack] = []
 	for pack in run.owned_packs:
-		if pack != null and pack.stamp != null and pack.charges > 0:
+		if pack != null and pack.stamp != null and pack.charges > 0 and not pack.targets_die():
 			out.append(pack)
 	return out
 

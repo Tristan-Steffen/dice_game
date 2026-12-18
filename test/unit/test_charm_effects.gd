@@ -191,6 +191,6 @@ func test_die_price_no_discount():
 
 # --- Farkle-Milderung --------------------------------------------------------
 
-func test_forgives_first_farkle_chimney_sweep():
-	assert_true(CharmEffects.forgives_first_farkle(_ids([Charm.CHIMNEY_SWEEP])))
-	assert_false(CharmEffects.forgives_first_farkle(_ids([])))
+func test_first_fumble_point_free_chimney_sweep():
+	assert_true(CharmEffects.first_fumble_point_free(_ids([Charm.CHIMNEY_SWEEP])))
+	assert_false(CharmEffects.first_fumble_point_free(_ids([])))

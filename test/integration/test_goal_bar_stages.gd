@@ -1,7 +1,7 @@
 extends GutTest
 ## Tests der Überladungs-Anzeige am Zielbalken (TableScreen): Fortschritt der
 ## aktuellen Stufe (obere Bahn), die volle Basis-Bahn der bereits gefüllten
-## Stufen, Stufenfarben, Beschriftung mit/ohne ×N und Rollover-Erkennung.
+## Stufen, Stufenfarben, Beschriftung und Rollover-Erkennung.
 
 func _screen() -> TableScreen:
 	var ts: TableScreen = add_child_autofree(TableScreen.new())
@@ -11,11 +11,10 @@ func _screen() -> TableScreen:
 func _full_w() -> float:
 	return TableScreen.GOAL_BAR_SIZE.x - TableScreen.GOAL_BAR_INSET * 2.0
 
-func test_label_has_multiplier_once_a_stage_is_cleared() -> void:
+func test_label_counts_against_the_next_bar_once_the_blind_is_cleared() -> void:
 	var ts := _screen()
-	ts.set_goal_progress(50, 300, 2, 1)
-	assert_true("50 / 300" in ts.goal_bar_label.text)
-	assert_true("×1" in ts.goal_bar_label.text, "ab Stufe 1 zeigt der Balken ×N")
+	ts.set_goal_progress(50, 100, 2, 1, 250, 200, 300)
+	assert_eq(ts.goal_bar_label.text, "250 / 300", "nach dem Blind zählt der Balken gegen die nächste Überladung")
 
 func test_label_has_no_multiplier_on_first_stage() -> void:
 	var ts := _screen()

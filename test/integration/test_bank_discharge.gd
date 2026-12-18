@@ -1,7 +1,7 @@
 extends GutTest
 ## Tests der Bank-Entladung (Rundenauszahlung): die neue pit_hub_strip wird
 ## verlegt, bank_comet feuert zwei Halb-Kometen mit korrekter, achsenparalleler
-## Route (Zielbalken -> Grube -> Hub), und drain_goal_bar entlädt den Balken.
+## Route (Zielbalken -> Grube -> Hub).
 
 func _screen() -> TableScreen:
 	var ts: TableScreen = add_child_autofree(TableScreen.new())
@@ -58,17 +58,6 @@ func test_bank_route_touches_goal_bar_pit_and_hub() -> void:
 	assert_almost_eq(_min_x(left), ts.pit_window.position.x, 1.0, "linke Route an linker Grubenkante")
 	assert_almost_eq(_max_x(right), ts.pit_window.position.x + ts.pit_window.size.x, 1.0,
 		"rechte Route an rechter Grubenkante")
-
-func test_drain_goal_bar_shrinks_and_recolors() -> void:
-	var ts := _screen()
-	ts.set_goal_progress(600, 600, 3, 3)  # 3 Stufen voll -> volle Breite
-	var full_w := TableScreen.GOAL_BAR_SIZE.x - TableScreen.GOAL_BAR_INSET * 2.0
-	var target_color := ts.stage_fill_color(2)
-	ts.drain_goal_bar(2.0 / 3.0, target_color, 0.0)  # Dauer 0 -> sofort
-	await wait_frames(2)
-	assert_almost_eq(ts.goal_bar_base.size.x, full_w * (2.0 / 3.0), 2.0, "Balken auf 2/3 geschrumpft")
-	assert_eq(ts.goal_bar_base.color, target_color, "Balken in neuer Stufenfarbe")
-	assert_eq(ts.goal_bar_fill.size.x, 0.0, "Teilstufe geräumt")
 
 func _count_pulses(ts: TableScreen) -> int:
 	var n := 0

@@ -100,8 +100,6 @@ const SEDIMENT := "sediment"
 const SEAL_OF_QUALITY := "seal_of_quality"
 const BULK_DISCOUNT := "bulk_discount"
 # Verträge mit dem Haus
-const AD_DRUM := "ad_drum"
-const SHYSTER := "shyster"
 # Meta & Totem-Reihe
 const PARROT_TOTEM := "parrot_totem"
 const ECHO_TOTEM := "echo_totem"
@@ -222,8 +220,7 @@ static func essence_requirement(charm_id: String) -> String:
 ## und Schwarzmarkt.
 ## Charms ohne Ziel seit dem festen Vorrat (Würfel liegen nicht mehr im Laden): bleiben im
 ## Katalog, liegen aber nirgends aus - offene Spieler-Entscheidung.
-## Winkeladvokat und Werbetrommel haben mit der Leiterbahn keine Boni bzw. Werbegeschenke mehr.
-const NOT_OFFERED: Array[String] = [SEAL_OF_QUALITY, BULK_DISCOUNT, CON_ARTIST_CUFF, SHYSTER, AD_DRUM]
+const NOT_OFFERED: Array[String] = [SEAL_OF_QUALITY, BULK_DISCOUNT, CON_ARTIST_CUFF]
 
 static func offerable(pool: Array[Charm], owned_essence_ids: Array[String]) -> Array[Charm]:
 	var out: Array[Charm] = []
@@ -341,8 +338,6 @@ const RARITIES := {
 	SEAL_OF_QUALITY: RARITY_UNCOMMON,
 	BULK_DISCOUNT: RARITY_COMMON,
 	# Verträge mit dem Haus
-	AD_DRUM: RARITY_UNCOMMON,
-	SHYSTER: RARITY_RARE,
 	# Meta & Totem-Reihe
 	COLLECTORS_AMULET: RARITY_UNCOMMON,
 	PARROT_TOTEM: RARITY_LEGENDARY,
@@ -549,7 +544,7 @@ static func crystal_ball() -> Charm:
 # --- Farkle-Charms ---
 
 static func chimney_sweep() -> Charm:
-	return _make(CHIMNEY_SWEEP, "Schornsteinfeger", "Erster Fumble der Runde wird verziehen.")
+	return _make(CHIMNEY_SWEEP, "Schornsteinfeger", "Erster Fumble der Runde: keine Punkte verloren, die Reihe hält, der Topf halbiert sich.")
 
 # --- Pool-/Shop-Charms ---
 
@@ -662,7 +657,7 @@ static func broken_mirror() -> Charm:
 	return _make(BROKEN_MIRROR, "Zerbrochener Spiegel", "Fumble: alle Kombinationen dauerhaft +1 Mult.")
 
 static func grandfather_clock() -> Charm:
-	return _make(GRANDFATHER_CLOCK, "Standuhr", "Fumble: Rundenpunkte verdoppeln sich.")
+	return _make(GRANDFATHER_CLOCK, "Standuhr", "Fumble: Rundenpunkte verdoppeln sich statt sich zu halbieren.")
 
 static func shard_court() -> Charm:
 	return _make(SHARD_COURT, "Scherbengericht", "Fumble: +$2 je verworfenem Würfel.")
@@ -776,14 +771,6 @@ static func seal_of_quality() -> Charm:
 
 static func bulk_discount() -> Charm:
 	return _make(BULK_DISCOUNT, "Mengenrabatt", "Würfel im Laden kosten 30 % weniger.")
-
-# --- Verträge mit dem Haus ---
-
-static func ad_drum() -> Charm:
-	return _make(AD_DRUM, "Werbetrommel", "Werbegeschenke 3× so oft in der Vertragswahl.")
-
-static func shyster() -> Charm:
-	return _make(SHYSTER, "Winkeladvokat", "Bonus-Klauseln wirken doppelt.")
 
 # --- Meta & Totem-Reihe ---
 
@@ -1016,7 +1003,6 @@ static func all() -> Array[Charm]:
 		album(), reshuffle(),
 		recycling(), sediment(),
 		seal_of_quality(), bulk_discount(),
-		ad_drum(), shyster(),
 		parrot_totem(), echo_totem(), hermit_crab(),
 		# Essenz-Charms
 		amalgam(), lead_apron(), storm_glass(), lightning_rod(), darkroom(),

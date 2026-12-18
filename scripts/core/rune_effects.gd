@@ -21,11 +21,11 @@ static func extra_activations(rune_ids: Array[String], charm_ids: Array[String] 
 
 ## Basispunkte, die eine gewertete Seite in DIESEM Zug in ihre Kombination schreibt
 ## (Ernte) - je Zug einmal, unabhängig von der Zahl der Auslösungen.
-static func harvest_points(rune_ids: Array[String], eyes: int, charm_ids: Array[String] = []) -> int:
+static func harvest_points(rune_ids: Array[String], eyes: int, charm_ids: Array[String] = [], percent: float = HARVEST_PERCENT) -> int:
 	var count := rune_ids.count(Rune.HARVEST)
 	if count == 0:
 		return 0
-	var once := maxi(1, ceili(float(maxi(0, eyes)) * HARVEST_PERCENT * burin_factor(charm_ids) / 100.0))
+	var once := maxi(1, ceili(float(maxi(0, eyes)) * percent * burin_factor(charm_ids) / 100.0))
 	return once * count
 
 ## Runen eines Slots aus dem ctx-Dictionary ([] = keine).

@@ -34,7 +34,8 @@ func _init(values: Array[int], materials: Array[String], reroll: Dictionary,
 	_materials = materials.duplicate()
 	_charm_ids = charm_ids
 	_parts = parts
-	_ctx = ctx
+	# Wie der Fumble-Vergleich: ohne Expansion-Schritte, Schluß-Faktoren und Rekursion.
+	_ctx = DiceScoring.safe_ctx(ctx)
 	_first = first_hand
 	_rng.seed = seed_value
 	var outcomes := 1

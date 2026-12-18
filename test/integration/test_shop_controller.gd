@@ -51,13 +51,6 @@ func _mixed() -> Array:
 		CardPack.make(CardPack.SORT_SOUL),
 		ModulePack.make(ModulePack.GRADE_COMMON)]
 
-func _sign(ids: Array) -> void:
-	var typed: Array[String] = []
-	typed.assign(ids)
-	run.sign_clauses(typed)
-	shop.spread = null
-	shop.open()
-
 # --- Angebot ------------------------------------------------------------------
 
 func test_the_shelf_carries_three_charms_and_four_lanes() -> void:
@@ -428,22 +421,3 @@ func test_sign_words_name_each_kind() -> void:
 	assert_eq(words["line"], "Stempel-Paket")
 	assert_eq(words["grade"], "ROYAL")
 
-# --- Verträge im Laden ------------------------------------------------------------
-
-func test_empty_shelves_leave_lanes_one_and_three_empty() -> void:
-	_sign([DealClause.EMPTY_SHELVES])
-	assert_eq(shop.packs.size(), GameRun.SHOP_PACK_PLACES, "die Bahnen bleiben")
-	for seat in GameRun.SHOP_PACK_PLACES:
-		assert_eq(shop.pack_bought[seat], seat in GameRun.EMPTY_SHELVES_SEATS, "Platz %d" % seat)
-
-func test_shelf_warmer_lays_out_only_common_charms() -> void:
-	_sign([DealClause.SHELF_WARMER])
-	for charm in shop.charm_options:
-		assert_eq(charm.rarity, Charm.RARITY_COMMON)
-
-func test_free_restocks_run_out_after_three() -> void:
-	_sign([DealClause.FREE_FLIP])
-	for i in GameRun.FREE_FLIPS:
-		assert_eq(shop.next_restock_fee(), 0, "Nachschub %d gratis" % (i + 1))
-		shop.restock()
-	assert_gt(shop.next_restock_fee(), 0, "danach kostet er wieder")

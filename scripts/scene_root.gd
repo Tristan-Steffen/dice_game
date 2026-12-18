@@ -39,24 +39,13 @@ const RUNE_FLARE_TIME := 0.45
 const PENDULUM_LOSS_COLOR := Color(1.0, 0.35, 0.3)
 const PENDULUM_SWING_FONT := 0.7
 
-## Bank-Entladung: je Überladungs-Stufe ein Komet aus dem Zielbalken (oberste
-## Stufe zuerst). Der Abstand nach jeder Ankunft zieht leicht an (Accelerando).
-const BANK_STAGE_GAP_START := 0.28
-const BANK_STAGE_GAP_DECAY := 0.82
-const BANK_STAGE_GAP_MIN := 0.12
-const BANK_BAR_DRAIN_TIME := 0.45
-## Stufen, die eine Energie prägen, fahren cyan statt in ihrer Stufenfarbe.
+## Energie-Licht fährt violett.
 const ENERGY_COMET_COLOR := CasinoStyle.ENERGY
 
 
 ## Würfel-Blitz beim Auszahlen: schneller Anstieg auf überstrahltes Gold plus
 ## Größen-Pop, langsameres Abklingen - die Blitze überlappen wie eine Welle.
 const DIE_FLASH_PEAK_COLOR := Color(1.9, 1.55, 0.6)
-## Goldener Handschlag: Sweep -> Blitz -> Zurücksetzen, zusammen ~0,8 s.
-const HANDSHAKE_SWEEP_TIME := 0.32
-const HANDSHAKE_FLASH_TIME := 0.16
-const HANDSHAKE_SETTLE_TIME := 0.32
-const HANDSHAKE_SWELL := 1.22
 const DIE_FLASH_RAMP_UP := 0.07
 const DIE_FLASH_RAMP_DOWN := 0.38
 const DIE_FLASH_SCALE := 1.25
@@ -182,10 +171,6 @@ var _eye_planned := {}
 ## Netz-Feld der Grube: Rand um das Netz (Zellen) und Fuge zur Erklärleiste (Welt).
 const PIT_NET_PAD_CELLS := 0.1
 const PIT_NET_HINT_GAP := 0.05
-## Deal-Marken-Streifen am OBEREN Grubenrand (Welt-X), gegenüber der Erklärleiste:
-## zwischen Grubenwand (+7.6) und der Würfelreihe (X = 0). Links aus der Mitte
-## gerückt, weil dort die Daten-Ader des Wertungsfensters in die Grube steigt -
-## auf deren Spur darf keine Marke liegen.
 ## Die Würfel-Auskunft (DieInfoBand, EINE Zeile) IM Gruben-Screen, zwischen Netz-Feld und Grubenwand.
 const PIT_HINT_INSET_X := 6.55  # Leistenmitte, frei vom Sims zwischen Grube und Hub
 const PIT_HINT_HALF_X := 0.5   # halbe Leistenhöhe (Welt-X)
@@ -224,6 +209,8 @@ const LINEUP_DURATION := 0.35
 
 ## Verschiebung des Grubenzooms Richtung Charms (+X = Screen-oben); waagerecht steht die Grube mittig.
 const PIT_ZOOM_UP := 1.9
+## Etwas Richtung Expansion-Feld (Bild-rechts): alle drei Maschinen stehen samt Schild im Bild; mehr kostet nur die linke Chip-Spalte.
+const PIT_ZOOM_RIGHT := 2.5
 
 ## Mausrad-Navigation: EIN Rad-Schritt = EINE Zoomstufe, also genau die Fahrten,
 ## die auch Klick und Rechtsklick auslösen - die Zoom-Distanzen sind gerechnet
@@ -270,21 +257,16 @@ var energy_bank: EnergyBankView
 var _energy_bank_px := Rect2()
 ## Klickzone des Schwarzmarkt-Fensters; erst mit der Entdeckung anfassbar.
 var secret_shop_click_zone: StaticBody3D
-## Deal-Wahl auf dem Grubenboden; sie erscheint beim ersten Grubenzoom der Runde.
-## route_pending = der Deal dieser Runde fehlt noch: bis dahin ruhen die
-## Rundenbeginn-Wirkungen und der Wurf ist gesperrt.
-var route_choice: RouteChoiceView
-## Die gewählte Deal-Karte der Auslage (-1 = keine); sie überlebt ein Wieder-Öffnen.
-var _deal_pick := -1
-var route_pending := false
-## Die Runde ist festgezurrt: der Vertrag ist unterschrieben bzw. - in einer Runde
-## ohne Auslage - der erste Wurf ist gefallen. Bis dahin bleibt die Werkbank offen
-## (siehe _dice_editing_locked), danach sind die Würfel tabu.
+## Das Boss-Angebot auf dem Grubenboden; es erscheint beim Grubenzoom, solange es liegt.
+## Bis zur Entscheidung ruhen die Rundenbeginn-Wirkungen und der Wurf ist gesperrt.
+var boss_offer_view: BossOfferView
+## Die Runde ist festgezurrt: der Boss ist entschieden bzw. der erste Wurf ist gefallen.
+## Bis dahin bleibt die Werkbank offen (siehe _dice_editing_locked), danach sind die Würfel tabu.
 var round_committed := false
 ## Das Regal verkauft noch im Vorlauf der Runde: gesetzt mit FERTIG, gelöscht mit der
-## Unterschrift (bzw. dem ersten Wurf) - dasselbe Fenster wie die Werkbank.
+## Entscheidung bzw. dem ersten Wurf - dasselbe Fenster wie die Werkbank.
 var shop_reopen_allowed := false
-## Rand des Rückblicks und der Deal-Wahl als Anteil der Grubenbreite (rundum gleich).
+## Rand des Rückblicks und des Boss-Angebots als Anteil der Grubenbreite (rundum gleich).
 const PIT_FLOOR_INSET := 0.04
 
 ## Rückblick: die Chronik der laufenden Runde und ihr Fenster in der Grube.
@@ -412,6 +394,17 @@ var shop_charm_bodies: Dictionary = {}
 ## Der Charm, den eine Charm-Wanne gerade zeigt (Platz -> Charm oder null): er wechselt nur
 ## unter dem geschlossenen Tor.
 var _shop_charm_shown: Dictionary = {}
+## Das PATCH-FELD: je Platz ein Gerät (ShopPlaceBody) und die liegende Kachel (Platz -> PatchTileBody).
+var shop_patch_bodies: Dictionary = {}
+var shop_patch_tiles: Dictionary = {}
+## Der Patch, den eine Patch-Wanne zeigt (Platz -> Patch oder null); wechselt nur unter dem Tor.
+var _shop_patch_shown: Dictionary = {}
+## Die fliegende Kachel eines Kaufs: {tile, tween, home, run} oder {}.
+var _patch_flight: Dictionary = {}
+const PATCH_FLIGHT_TIME := 1.0
+const PATCH_FLIGHT_PEAK := 6.0
+const PATCH_DOCK_HOLD := 0.9
+const PATCH_HOVER_GLOW := 1.7
 ## Die VERTIEFUNG je Paket-Platz der Theke.
 var _shop_pack_recesses: Array[CardRecessView] = []
 ## Wie schnell ein Paket nach einer Fahrt in seine Mulde sinkt.
@@ -570,10 +563,7 @@ var points_tween: Tween
 var run: GameRun
 
 var hands_taken_this_round: int = 0
-var chimney_sweep_used_this_round: bool = false
 var phoenix_used_this_round: bool = false
-## Ankerklausel: ihr Freischuss gilt je Runde einmal (wie der Schornsteinfeger).
-var anchor_clause_used_this_round: bool = false
 
 var round_pool_kinds: Array[DieDefinition] = []  # feste Zieh-Reihenfolge der Runde
 ## Kurzarbeit: die vom Stapel-Ende gestrichenen Würfel - sie kehren erst mit dem Rundenende zurück.
@@ -593,6 +583,13 @@ var pre_reroll_phosphor: Dictionary = {}  # Phosphor-Speicher VOR dem Neu-Würfe
 var pre_reroll_phosphor_mult: Dictionary = {}  # dito für den Mult-Speicher
 var pre_reroll_order: Array[int] = []  # angesagte Reihenfolge VOR dem Neu-Würfeln
 var pre_reroll_first_scoring: Dictionary = {}  # Erstwertungs-Marken VOR dem Neu-Würfeln
+## Für Undo und Rollback: Seiten, Wahl und Lage der Würfel VOR dem Neuwurf.
+var pre_reroll_faces: Array[int] = []
+var pre_reroll_selected: Array[bool] = []
+var pre_reroll_poses: Array[Transform3D] = []
+## Was GameRun.note_throw beim Landen braucht: Seiten und Ansage vor dem Wurf.
+var _throw_faces_before: Array[int] = []
+var _throw_order_before: Array[int] = []
 var _part_energy_shown := 0
 ## Vom Spieler gelegte Zählreihenfolge der liegenden Würfel (Slot-Indizes).
 ## Jeder Wurf setzt sie auf die kanonische Reihe zurück; Ziehen permutiert sie,
@@ -926,12 +923,10 @@ func _setup_table_screen() -> void:
 	table_screen.bank_action_button.pressed.connect(_on_bank_button_pressed)
 	table_screen.log_action_button.pressed.connect(_on_log_button_pressed)
 
-	# Wett-Tresen LINKS in der Lücke NEBEN der Grube, das Chip-Tray rechts daneben;
-	# Unterkante bündig mit Grube und
-	# Kombinationen-Fenster. Es IST die Knopf-Spalte und meldet seine Maße selbst
-	# (SideBetPanel.preferred_units); der Zuschnitt wächst um WETTEN_ROOM, und
-	# weil die Fenster-Einheit die eigene Breite ist, wachsen Plots, Löcher und
-	# Schrift gemeinsam mit - breitere Gruben UND größerer Text aus einer Zahl.
+	# Rechts NEBEN der Grube das Feld der EXPANSIONS, eine Fuge weiter der Wett-Tresen, dann
+	# das Chip-Tray. Der Tresen ist die Knopf-Spalte und meldet seine Maße selbst
+	# (SideBetPanel.preferred_units); der Zuschnitt wächst um WETTEN_ROOM, und weil die
+	# Fenster-Einheit die eigene Breite ist, wachsen Plots, Löcher und Schrift gemeinsam mit.
 	var pit_r := Rect2(table_screen.pit_window.position, table_screen.pit_window.size)
 	var win_size := SideBetPanel.preferred_units() \
 		* (table_screen.cluster_anchor_rect.size.x / 100.0) * WETTEN_ROOM
@@ -941,8 +936,16 @@ func _setup_table_screen() -> void:
 	# nach rechts, und alles rechts von ihm rückt mit.
 	var holder_room := maxf((BetChipBody.reach() + BET_HOLDER_CLEAR_WORLD) * ppw
 		- win_size.x * SideBetPanel.MARGIN_UNITS / SideBetPanel.UNIT_DIV, 0.0)
-	var win_pos := Vector2(pit_r.end.x + TableScreen.PIT_SIDE_GAP + holder_room,
-		pit_r.end.y - win_size.y)
+	var station_gap := TableScreen.LAYOUT_SIZE.x * STATION_GAP_SHARE
+	var field_mid := Vector2(pit_r.end.x + TableScreen.PIT_SIDE_GAP + holder_room + win_size.x * 0.5,
+		pit_r.end.y - win_size.y * 0.5)
+	var field_px := Vector2(ExpansionFieldBody.FIELD_SIZE.y, ExpansionFieldBody.FIELD_SIZE.x) * ppw
+	var field_rect := Rect2(field_mid - field_px * 0.5, field_px)
+	field_rect.position.y = minf(field_rect.position.y, pit_r.end.y - field_px.y)
+	table_screen.place_expansion_field(field_rect)
+	_setup_expansion_field(field_rect)
+	_setup_pot_views()
+	var win_pos := Vector2(field_rect.end.x + station_gap + holder_room, pit_r.end.y - win_size.y)
 	table_screen.place_side_bet_window(Rect2(win_pos, win_size))
 	_setup_side_bets_zoom()
 	# Wurf und Auszahlung hängen am Fenster (einmalig verdrahtet - es überlebt
@@ -950,16 +953,9 @@ func _setup_table_screen() -> void:
 	table_screen.side_bet_window.bet_selected.connect(_on_side_bet_selected)
 	table_screen.side_bet_window.bet_placed.connect(_on_side_bet_placed)
 
-	# Das SCHALTFELD eine Fuge rechts des Wett-Tresens, so hoch wie er; dahinter das
-	# CHIP-TRAY, genau so groß wie der Tresen.
+	# Dahinter das CHIP-TRAY, genau so groß wie der Tresen.
 	var side_r := Rect2(table_screen.side_bet_window.position, table_screen.side_bet_window.size)
-	var station_gap := TableScreen.LAYOUT_SIZE.x * STATION_GAP_SHARE
-	var board_rect := Rect2(Vector2(side_r.end.x + station_gap, side_r.position.y),
-		Vector2(CircuitBoardView.UNITS.x * ppw, side_r.size.y))
-	table_screen.place_circuit_board(board_rect)
-	_setup_circuit_board(board_rect)
 	var t_rect := TreasureChestView.placed_beside(side_r, station_gap)
-	t_rect.position.x = board_rect.end.x + station_gap
 	table_screen.place_treasure_window(t_rect)
 	var tray_pit := table_screen.tray_pit_rect()
 	var pit_a := table_screen.pixel_to_world(tray_pit.position)
@@ -974,8 +970,8 @@ func _setup_table_screen() -> void:
 		chip_tray.chip_entered.connect(_on_tray_chip_entered)
 		chip_tray.chip_left.connect(_on_tray_chip_left)
 	# Die AKKU-BANK eine Fuge rechts neben dem Tray; Klickzone und Station CHIPS rahmen
-	# Schaltfeld, Tray und Bank.
-	var chips_rect := t_rect.merge(board_rect)
+	# Tray und Bank.
+	var chips_rect := t_rect
 	var bank_x := t_rect.end.x + TableScreen.LAYOUT_SIZE.x * STATION_GAP_SHARE
 	_energy_bank_px = Rect2(Vector2(bank_x, t_rect.position.y),
 		Vector2(maxf(minf(t_rect.size.x * ENERGY_BANK_WIDTH_SHARE,
@@ -1248,7 +1244,7 @@ func _setup_camera_targets() -> void:
 	# Grubenziel auf Tisch-Screen-Höhe (0), etwas Richtung Charms (+X = oben)
 	# verschoben, damit die Charm-Konsolen mit im Blick sind.
 	camera_rig.configure_pit_target(Vector3(DicePit.PIT_CENTER.x + PIT_ZOOM_UP, 0.0,
-		DicePit.PIT_CENTER.z))
+		DicePit.PIT_CENTER.z + PIT_ZOOM_RIGHT))
 	_setup_charms_zoom()
 	_setup_house_bank()
 	_setup_jukebox()
@@ -1408,13 +1404,14 @@ func _setup_debug_parts() -> void:
 		debug_stations.move_to_front()
 		debug_stations.toggle_list())
 
-## Die Station steht sofort und ist wieder frei; "" schließt die Bucht.
+## Die Station steht sofort, ohne Münze; "" schließt die Bucht.
 func _on_debug_station_chosen(station_id: String) -> void:
 	if run == null:
 		return
-	run.station_used_this_round = false
+	run.station_offers.clear()
 	run.clear_station_options()
-	run.set_station(station_id)
+	run.station = station_id
+	run.station_changed.emit()
 	if table_screen.workshop_window != null:
 		table_screen.workshop_window.refresh()
 	if debug_stations.is_open():
@@ -1437,6 +1434,7 @@ func _setup_panels() -> void:
 		$UI.add_child(charm_shop)
 	charm_shop.closed.connect(_on_shop_closed)
 	charm_shop.charm_purchasing.connect(_on_shop_charm_purchasing)
+	charm_shop.patch_pressed.connect(_on_shop_patch_pressed)
 	# Das Regal MELDET seine Auslage, die Körper stellt scene_root.
 	charm_shop.vitrine_changed.connect(_on_vitrine_changed)
 	charm_shop.purchase_denied.connect(_sfx.bind(&"ui_denied", 0.0, 1.0))
@@ -1449,16 +1447,15 @@ func _setup_panels() -> void:
 			* CardPackView.BODY_SCALE)
 
 
-	# Die Deal-Wahl liegt IN DER GRUBE: sie erscheint beim ersten Grubenzoom der Runde,
-	# direkt über dem Boden, auf dem gleich die Würfel landen.
-	route_choice = RouteChoiceView.new()
+	# Das Boss-Angebot liegt IN DER GRUBE, direkt über dem Boden, auf dem gleich die Würfel landen.
+	boss_offer_view = BossOfferView.new()
 	if table_screen != null:
-		table_screen.add_child(route_choice)
-		_place_route_choice()
+		table_screen.add_child(boss_offer_view)
+		_place_boss_offer()
 	else:
-		$UI.add_child(route_choice)
-	route_choice.route_selected.connect(_on_route_selected)
-	route_choice.route_signed.connect(_on_deal_signed)
+		$UI.add_child(boss_offer_view)
+	boss_offer_view.accepted.connect(_decide_boss.bind(true))
+	boss_offer_view.postponed.connect(_decide_boss.bind(false))
 
 	# Die PAKET-AUSWAHL wohnt auf der ÖFFNUNGS-FLÄCHE unter dem Vorrat (ohne Tisch der
 	# 2D-Rückfall); ihr Rechteck stellt _sync_pack_areas.
@@ -1473,8 +1470,7 @@ func _setup_panels() -> void:
 	pack_choice_view.pick_toggled.connect(func(_index: int, picked: bool) -> void:
 		_sfx(&"pack_pick", 0.0, 1.0 if picked else 0.75))
 
-	# Der Rückblick teilt sich den Grubenboden mit der Vertragswahl - beide sind
-	# Gruben-Mobiliar und reisen mit der Kamera ab.
+	# Der Rückblick ist Gruben-Mobiliar und reist mit der Kamera ab.
 	log_view = LogView.new()
 	if table_screen != null:
 		table_screen.add_child(log_view)
@@ -1526,14 +1522,6 @@ func _setup_panels() -> void:
 		opening_page.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		opening_page.visible = false
 		table_screen.hub.attach_panel(opening_page)
-		# Die LEITERBAHN: Knoten der Runden 1-5 und nach der Boss-Runde das LÖTEN.
-		path_map = PathMapView.new()
-		path_map.name = "PathMap"
-		path_map.visible = false
-		table_screen.hub.attach_panel(path_map)
-		path_map.node_signed.connect(_on_path_signed)
-		path_map.node_selected.connect(func(_lane: int) -> void: _sfx(&"pack_pick"))
-		path_map.solder_chosen.connect(_on_solder_chosen)
 
 ## Einstellungs-Menü, Charm-Bibliothek und Testmodus-Knopf verdrahten. Das
 ## Menü lebt auf dem Display (HubView); die 2D-Knöpfe bleiben als Rückfall
@@ -1702,7 +1690,7 @@ func _set_spotlight_combo(key: String) -> void:
 	for combo_key: String in combo_chips:
 		combo_chips[combo_key].set_spotlight(combo_key == key)
 
-## Stresstest-Drossel auf den genannten Chips (leer = keine).
+## Boss-Drossel (Thermal Throttling) auf den genannten Chips (leer = keine).
 func _set_throttled_combos(keys: Array[String]) -> void:
 	for combo_key: String in combo_chips:
 		combo_chips[combo_key].set_throttled(keys.has(combo_key))
@@ -1718,8 +1706,9 @@ func _refresh_combo_display(key: String) -> void:
 	if not combo_labels.has(key):
 		return
 	var row: ComboCellView = combo_labels[key]
-	var values := ComboPartEffects.display_values(run.scoring_parts(), key) + run.combo_bonus_of(key)
-	row.set_score(values.x, values.y, ComboPartEffects.display_values({}, key) + run.combo_bonus_of(key))
+	var grown := run.combo_bonus_of(key) + _shader_shown(key)
+	var values := ComboPartEffects.display_values(run.scoring_parts(), key) + grown
+	row.set_score(values.x, values.y, ComboPartEffects.display_values({}, key) + grown)
 	_sync_combo_chip(key)
 	_sync_combo_sockets(key)
 
@@ -1831,9 +1820,6 @@ func _update_charm_badges() -> void:
 	var texts := {}
 	var ids := run.charm_ids()
 	var pendulum := CharmEffects.pendulum_mult(_score_ctx())
-	var dark := run.dark_charm_slot()
-	if dark >= 0:
-		texts[dark] = "AUS"
 	for j in ids.size():
 		var slot := _charm_slot(j)
 		if slot < 0:
@@ -2168,7 +2154,7 @@ func _play_rune_energy_volley(count: int, sparks: Array[int] = []) -> void:
 func _launch_rune_spark(slot: int) -> void:
 	if slot >= 0 and slot < dice.count():
 		_flare_runes(slot)
-	_fly_energy_to_capacitor(false)
+	_fly_energy_to_capacitor()
 
 ## Die ⚡-Salve AB HUB: je Energie ein Komet die Hub-Cluster-Ader zur Bank, dicht
 ## gestaffelt wie der Funkenflug. Die ⚡ sind beim Aufruf SCHON gebucht, hier fliegt
@@ -2180,20 +2166,21 @@ func _play_hub_energy_volley(count: int) -> void:
 	var launched := run
 	for i in count:
 		if i == 0:
-			_fly_energy_to_capacitor(false)
+			_fly_energy_to_capacitor()
 		else:
 			get_tree().create_timer(float(i) * STAMP_METEOR_GAP).timeout.connect(func() -> void:
 				if run == launched:
-					_fly_energy_to_capacitor(false))
+					_fly_energy_to_capacitor())
 
 ## Spiegelt die Lauf-Übersicht in den Hub - null-tolerant (kein Run/kein Hub).
 func _refresh_hub_info() -> void:
 	if run == null or table_screen == null or table_screen.hub == null:
 		return
-	table_screen.hub.set_run_info(run.round_number, run.money, _round_note())
-	table_screen.hub.set_block_state(run.block_strip_state())
-	table_screen.hub.set_round_circuit(run.round_circuit_view())
-	_refresh_deal_tokens()
+	var leg := run.leg_state()
+	table_screen.hub.set_run_info(leg, run.money, run.credit_limit())
+	leg["stops"] = LegStripView.leg_stops(run)
+	table_screen.hub.set_leg_state(leg)
+	_refresh_clause_rows()
 	table_screen.hub.set_progress_tier(run.progress_tier())
 	table_screen.hub.set_run_values(_run_value_entries())
 
@@ -2218,7 +2205,7 @@ func _run_value_entries() -> Array:
 		entries.append({"key": HubView.STAT_TREND, "title": HubView.TREND_TITLE,
 			"text": BigNumber.factor(growth, 2),
 			"sub": "Haus %s · %s" % [BigNumber.factor(run.house_growth(), 2), race],
-			"color": colors[HubView.STAT_TREND] if caught < 0 else CasinoStyle.DEAL_MALUS,
+			"color": colors[HubView.STAT_TREND] if caught < 0 else CasinoStyle.CARD_MALUS,
 			"hint": run.trend_hint()})
 	if run.best_hand > 0:
 		entries.append({"key": HubView.STAT_BEST, "title": "Beste Hand",
@@ -2227,26 +2214,20 @@ func _run_value_entries() -> Array:
 	if run.farkle_count > 0:
 		entries.append({"key": HubView.STAT_FUMBLES, "title": "Fumbles",
 			"text": BigNumber.short(run.farkle_count),
-			"sub": "%s in diesem Akt" % BigNumber.short(run.block_fumbles),
+			"sub": "%s in dieser Etappe" % BigNumber.short(run.leg_fumbles),
 			"color": colors[HubView.STAT_FUMBLES], "hint": run.fumble_hint()})
 	return entries
 
-## Die wirkenden Deal-Seiten stehen am Hub (die Marken am Grubenrand sind 2026-12-07 gestorben).
-func _refresh_deal_tokens() -> void:
-	var sides := run.active_deal_sides()
-	table_screen.hub.set_deal_tokens(sides)
+## Die wirkende Boss-Kondition steht als Zeile am Hub.
+func _refresh_clause_rows() -> void:
+	var sides := run.active_clause_sides()
+	table_screen.hub.set_clause_rows(sides)
 
-## Deal unterschrieben oder abgerechnet: Hub (Marken + Fahrplan) und die offene
-## Wett-Auslage nachziehen - das Quotenpaket ändert Einsätze mitten in der
-## Runde, der Setzen-Knopf darf keinen alten Preis versprechen.
-func _on_deals_changed() -> void:
+## Boss-Kondition angenommen oder abgerechnet: Hub und die offene Wett-Auslage nachziehen.
+func _on_clauses_changed() -> void:
 	_refresh_hub_info()
 	if table_screen != null and table_screen.side_bet_window != null:
 		table_screen.side_bet_window.refresh_betting()
-
-## Kopfzeilen-Zusatz der laufenden Runde (die Deals zeigen die Marken).
-func _round_note() -> String:
-	return GameRun.STRESS_NAME if run.is_boss_round() else ""
 
 func _physics_process(delta: float) -> void:
 	if phase != Phase.ROLLING:
@@ -2268,6 +2249,7 @@ func _on_die_wall_contact(other: Node, body: RigidBody3D) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	# Ein Klick, während die Würfel der Prägebank fliegen oder aufklappen, springt ans Ende.
 	_skip_bench_dice(event)
+	_skip_patch_flight(event)
 
 	if tray_drag_index != -1:
 		_handle_tray_drag_input(event)
@@ -2292,6 +2274,14 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	if shell_drag_active:
 		_handle_shell_drag_input(event)
+		return
+
+	# Die Wahl der weichenden Kachel ist modal, ebenso die Wahl nach dem Boss.
+	if not _slot_pick.is_empty():
+		_handle_slot_pick_input(event)
+		return
+	if _rig_choice_open():
+		_handle_rig_choice_input(event)
 		return
 
 	# Im Rückblick gehören die Pfeiltasten dem Cursor und Escape dem Schließen -
@@ -2394,8 +2384,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		if _bench_right_click(event.position):
 			return
 		# Die Grube ist während der Runde frei begehbar - der Spieler darf sich
-		# umsehen (auch bei liegender Auslage); nur das Bearbeiten der Würfel bleibt
-		# bis zum Laden gesperrt und der Wurf bis zur Unterschrift.
+		# umsehen (auch bei liegendem Boss-Angebot); nur das Bearbeiten der Würfel bleibt
+		# bis zum Laden gesperrt und der Wurf bis zur Entscheidung.
 		# Aus der Werkbank-Nahsicht geht es eine Stufe zurück, nicht ganz raus.
 		if camera_rig.workshop_close:
 			camera_rig.zoom_workshop_wide()
@@ -2437,6 +2427,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not _dice_in_motion() and _try_start_block_drag(event.position):
 		return
 
+	if _try_rig_call_click(event.position):
+		return
+
 	if _try_start_part_drag(event.position):
 		return
 
@@ -2475,15 +2468,13 @@ func _setup_chip_frames(pit_rect: Rect2) -> void:
 		DicePit.FLOOR_DROP)
 	# Das Loch endet unter Deckel und Sims, der Boden darunter trägt das Bild der Grube.
 	table_screen.set_sunk_pit(well.grow(0.04 * ppw), 0.0, DicePit.FLOOR_DROP)
-	var pit_floor := MeshInstance3D.new()
-	pit_floor.name = "PitFloor"
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(well.size.y, well.size.x) / ppw + Vector2.ONE * 0.2
-	pit_floor.mesh = plane
-	pit_floor.material_override = table_screen.sunk_floor_skin()
-	pit_floor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(pit_floor)
-	pit_floor.global_position = socket.global_position + Vector3.UP * DicePit.FLOOR_TOP
+	# Der Boden ist Glas, darunter der Topf.
+	if pot_floor == null:
+		pot_floor = PotFloorBody.new()
+		pot_floor.name = "PotFloor"
+		add_child(pot_floor)
+	pot_floor.global_position = socket.global_position + Vector3.UP * DicePit.FLOOR_TOP
+	pot_floor.setup(Vector2(well.size.y, well.size.x) * 0.5 / ppw, table_screen.sunk_floor_skin())
 
 ## Die Höhe der Fläche unter einem Punkt: in der Wurfgrube ihr versenkter Boden.
 func _table_y_at(at: Vector3) -> float:
@@ -2615,7 +2606,7 @@ func _pit_half(rect: Rect2) -> Vector2:
 	return Vector2(absf(a.x - b.x), absf(a.z - b.z)) * 0.5
 
 # --- Das STEMPELLAGER (Plan docs/plan_stempel_riegel.md, Welle 2) ---------------------------
-# Das Fenster (StampStoreView) ordnet 40 feste Plätze, der Körper (StampStoreBody) ist das Pult,
+# Das Fenster (StampStoreView) ordnet die festen Plätze, der Körper (StampStoreBody) ist das Pult,
 # und je gelagertem Stempel steckt EIN StampStick schräg in seinem Maul. _sync_store_stamps ist
 # der EINE Abgleich je Bild, _store_stamps_hard der EINE harte Weg.
 
@@ -2668,6 +2659,13 @@ func _sync_store_stamps() -> void:
 		var at: Vector2i = wanted[uid]
 		var pack := run.pack_by_uid(uid)
 		var stick: StampStick = store_stamps.get(uid)
+		# Ohne packs_changed verschwundener Stempel: das Fenster hängt nach, der Riegel geht jetzt.
+		if pack == null:
+			store_stamps.erase(uid)
+			_store_slots.erase(uid)
+			if stick != null and is_instance_valid(stick):
+				stick.queue_free()
+			continue
 		if stick == null or not is_instance_valid(stick):
 			stick = _spawn_store_stick(uid, pack)
 		elif stick.pack != pack or stick.lit_lamps() != pack.charges:
@@ -2838,9 +2836,9 @@ func _fly_pack_to_store(workshop: WorkshopView, uid: int, from_px: Vector2,
 # --- Die THEKE: das REGAL ----------------------------------------------------
 # Das Regal (ShopController) MELDET drei Charm- und vier Paket-Wannen samt Schildern,
 # scene_root stellt die Geräte (ShopPlaceBody) und die Ware darin. Die Tore folgen der
-# Runde: offen vom Kassieren bis zur Unterschrift, sonst zu. Gewechselt wird unter dem Tor.
+# Runde: offen vom Kassieren bis zum ersten Wurf, sonst zu. Gewechselt wird unter dem Tor.
 
-## Verkauft das Regal? Im Laden und im Vorlauf der Runde bis zur Unterschrift.
+## Verkauft das Regal? Im Laden und im Vorlauf der Runde bis zum ersten Wurf.
 func _shop_selling() -> bool:
 	return run != null and (phase == Phase.SHOP
 		or (phase == Phase.IDLE and shop_reopen_allowed and not round_committed))
@@ -2884,6 +2882,175 @@ func _write_shop_packs(grade := ShopController.GRADE_STAND) -> void:
 		else:
 			_restock_shop_charm(i)
 		step += 1
+	for k in SecretShopView.PATCHES:
+		var body: ShopPlaceBody = shop_patch_bodies.get(k)
+		# Verkauft leert das ganze Feld: die übrigen Kacheln gehen unter dem Tor.
+		var leaving: bool = not restock and _shop_patch_shown.get(k) != null \
+			and charm_shop.patch_stock()[k] != _shop_patch_shown.get(k)
+		if body != null and restock:
+			body.restock(SHOP_PACK_STAGGER * float(step), _restock_shop_patch.bind(k))
+		elif body != null and leaving:
+			body.restock(ShopPlaceBody.SOLD_DELAY, _restock_shop_patch.bind(k), true, false)
+			body.show_sign(charm_shop.patch_sign(k))
+		else:
+			_restock_shop_patch(k)
+		step += 1
+
+## Eine Patch-Wanne bekommt den Patch des Regals (unter dem Tor bzw. hart). Die Kachel eines
+## eben gekauften Patches fliegt schon: hier bleibt nur die leere Mulde.
+func _restock_shop_patch(index: int) -> void:
+	if charm_shop == null or not is_instance_valid(charm_shop) or table_screen == null:
+		return
+	var patch: Patch = charm_shop.patch_stock()[index]
+	_shop_patch_shown[index] = patch
+	var tile: PatchTileBody = shop_patch_tiles.get(index)
+	if patch != null:
+		if tile == null or not is_instance_valid(tile):
+			tile = PatchTileBody.new()
+			tile.name = "LadenKachel%d" % index
+			add_child(tile)
+			shop_patch_tiles[index] = tile
+		tile.setup(_patch_tile_spec(patch))
+		tile.global_position = _shop_patch_seat(index)
+		tile.rotation = Vector3.ZERO
+		tile.visible = _shop_packs_visible()
+	elif tile != null and is_instance_valid(tile):
+		tile.visible = false
+	var body: ShopPlaceBody = shop_patch_bodies.get(index)
+	if body != null and is_instance_valid(body):
+		body.show_sign(charm_shop.patch_sign(index))
+
+## Die Kachel eines Patches, wie sie an der Wabe steckt.
+static func _patch_tile_spec(patch: Patch) -> Dictionary:
+	return {"lines": Patch.glyph_lines(patch.glyph()), "rarity": patch.rarity, "firmware": patch.is_firmware,
+		"color": Patch.FIRMWARE_COLOR if patch.is_firmware else Patch.rarity_color(patch.rarity)}
+
+## Der Fuß einer Kachel im Schacht ihrer Wanne (Welt).
+func _shop_patch_seat(index: int) -> Vector3:
+	var rects := charm_shop.patch_seat_rects()
+	if index < 0 or index >= rects.size():
+		return Vector3.ZERO
+	return _data_cell_seat(rects[index].get_center()) + _shop_well(PatchTileBody.HEIGHT)
+
+## Klick auf einen Patch: bei freiem Platz sofort gebucht, bei voller Expansion wählt der Spieler am
+## Feld, was weicht (Abbruch bucht nichts). Gebucht wird zuerst, dann fliegt die Kachel in ihr Bett.
+func _on_shop_patch_pressed(index: int) -> void:
+	if run == null or charm_shop == null or not is_instance_valid(charm_shop) or not _shop_selling():
+		return
+	_patch_flight_hard(false)
+	var patch := charm_shop.patch_at(index)
+	if patch == null or expansion_field == null:
+		return
+	var launched := run
+	var home := camera_rig.mode
+	var slot := -1
+	if charm_shop.patch_needs_slot(index):
+		# Erst ans Feld: _pick_patch_slot kehrt dann nicht selbst zurück, der Flug folgt dort.
+		if home != CameraRig.Mode.EXPANSIONS:
+			camera_rig.zoom_to(CameraRig.Mode.EXPANSIONS)
+		slot = await _pick_patch_slot(patch.expansion, charm_shop.patch_slots(index))
+		if run != launched:
+			return
+		if slot < 0 or charm_shop.patch_at(index) != patch or not _shop_selling():
+			_patch_camera_home(home)
+			return
+	var place := run.rig.owned_ids().find(patch.expansion)
+	var expansion := run.rig.get_expansion(patch.expansion)
+	var bed := slot if slot >= 0 else (expansion.free_slot() if expansion != null else -1)
+	var replaces := bed >= 0 and expansion != null and expansion.slots[bed] != null
+	var tile: PatchTileBody = shop_patch_tiles.get(index)
+	shop_patch_tiles.erase(index)
+	_field_hold = run.expansion_field_state().duplicate(true)
+	if not charm_shop.buy_patch(index, slot):
+		_field_hold = []
+		if tile != null:
+			shop_patch_tiles[index] = tile
+		_patch_camera_home(home)
+		return
+	_sfx(&"shop_buy")
+	_fly_patch_tile(tile, place, bed, replaces, home)
+
+## Die gekaufte Kachel fliegt im Trage-Bogen von ihrer Wanne zum Bett und endet hochgeklappt am
+## Sockel, wo die Wabe sie übernimmt. Gebucht ist längst; das Feld zeigt bis dahin den alten Stand.
+func _fly_patch_tile(tile: PatchTileBody, place: int, bed: int, replaces: bool, home: CameraRig.Mode) -> void:
+	if tile == null or not is_instance_valid(tile) or place < 0 or bed < 0 \
+			or place >= expansion_field.places.size():
+		if tile != null and is_instance_valid(tile):
+			tile.queue_free()
+		_field_hold = []
+		_patch_camera_home(home)
+		return
+	if camera_rig.mode != CameraRig.Mode.EXPANSIONS:
+		camera_rig.zoom_to(CameraRig.Mode.EXPANSIONS)
+	tile.set_glow(1.0)
+	tile.visible = true
+	var from := tile.global_transform
+	var to := _patch_dock_start(place, bed)
+	var from_q := from.basis.get_rotation_quaternion()
+	var to_q := to.basis.get_rotation_quaternion()
+	var peak := maxf(from.origin.y, to.origin.y) + PATCH_FLIGHT_PEAK
+	# Am Koordinator, nicht an der Kachel: der Takt überlebt ihr Ende (Kamera heim).
+	var tween := create_tween()
+	tween.tween_method(func(t: float) -> void:
+		var at := from.origin.lerp(to.origin, t)
+		at.y = lerpf(from.origin.y, to.origin.y, t) + sin(t * PI) * (peak - maxf(from.origin.y, to.origin.y))
+		tile.global_transform = Transform3D(Basis(from_q.slerp(to_q, clampf(t * 1.4 - 0.4, 0.0, 1.0))), at),
+		0.0, 1.0, PATCH_FLIGHT_TIME).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tween.tween_callback(func() -> void: _field_hold = [])
+	# Ersetzt die Kachel eine alte, wartet sie, bis die alte zerbrochen ist (ExpansionBody._dock).
+	if replaces:
+		tween.tween_interval(ExpansionBody.LEAVE_FOLD / 280.0 + PatchTileBody.BREAK_TIME * 0.6)
+	tween.tween_callback(tile.queue_free)
+	tween.tween_interval(ExpansionBody.DOCK_TIME + PATCH_DOCK_HOLD)
+	tween.tween_callback(_patch_flight_done)
+	_patch_flight = {"tile": tile, "tween": tween, "home": home}
+	_sfx(&"card_lift")
+
+## Die Lage einer Kachel im Augenblick, in dem die Wabe sie andockt (hochgeklappt am Sockelrand).
+func _patch_dock_start(place: int, bed: int) -> Transform3D:
+	var yaw := deg_to_rad(float(ExpansionBody.SIDES[bed]) - 90.0)
+	var hinge := Transform3D(Basis(Vector3.UP, yaw), ExpansionBody.side_dir(bed)
+		* (ExpansionBody.CORE + ExpansionBody.GAP * 0.5) + Vector3.UP * LiftShaftView.FLOOR_CLEAR)
+	var flap := Transform3D(Basis(Vector3.BACK, deg_to_rad(ExpansionBody.DOCK_FOLD)),
+		Vector3.UP * ExpansionBody.DOCK_DROP)
+	var seat := Transform3D(Basis(Vector3.UP, -yaw),
+		Vector3(PatchTileBody.INRADIUS + ExpansionBody.GAP * 0.5, 0.0, 0.0))
+	return expansion_field.places[place].global_transform * hinge * flap * seat
+
+func _patch_flight_done() -> void:
+	var home: CameraRig.Mode = _patch_flight.get("home", CameraRig.Mode.SHOP)
+	_patch_flight = {}
+	_patch_camera_home(home)
+
+## Zurück zur Station, von der der Kauf kam (nur wenn die Kamera noch am Feld steht).
+func _patch_camera_home(home: CameraRig.Mode) -> void:
+	if home != CameraRig.Mode.EXPANSIONS and camera_rig.mode == CameraRig.Mode.EXPANSIONS:
+		camera_rig.zoom_to(home)
+
+## Der harte Weg des Flugs: die Kachel ist fort, das Feld steht am Ziel; return_camera = ein Klick
+## hat übersprungen (sonst Laufwechsel oder neuer Kauf).
+func _patch_flight_hard(return_camera := false) -> void:
+	if _patch_flight.is_empty():
+		return
+	var flight := _patch_flight
+	_patch_flight = {}
+	var tween: Variant = flight.get("tween")
+	if tween is Tween and (tween as Tween).is_valid():
+		(tween as Tween).kill()
+	var tile: Variant = flight.get("tile")
+	if is_instance_valid(tile):
+		(tile as Node).queue_free()
+	_field_hold = []
+	_sync_expansion_field(true)
+	if return_camera:
+		_patch_camera_home(flight.get("home", CameraRig.Mode.SHOP))
+
+## Ein Linksklick springt den Flug einer gekauften Kachel ans Ende.
+func _skip_patch_flight(event: InputEvent) -> void:
+	var button := event as InputEventMouseButton
+	if button != null and button.pressed and button.button_index == MOUSE_BUTTON_LEFT \
+			and not _patch_flight.is_empty():
+		_patch_flight_hard(true)
 
 ## Liegt auf dem Platz noch ein anderes Paket als das des Regals?
 func _shop_seat_stale(seat: int) -> bool:
@@ -2947,6 +3114,12 @@ func _write_shop_places() -> void:
 		_seat_place_body(shop_charm_bodies, i, "ShopCharm%d" % i, plates[i], pads[i],
 			_shop_charm_height())
 	wells.append_array(pads)
+	plates = charm_shop.patch_plate_rects()
+	pads = charm_shop.patch_seat_rects()
+	for k in SecretShopView.PATCHES:
+		_seat_place_body(shop_patch_bodies, k, "ShopPatch%d" % k, plates[k], pads[k],
+			PatchTileBody.HEIGHT, "patch_sign0")
+	wells.append_array(pads)
 	_sync_shop_deck_pads(wells)
 
 ## Der Sockel läßt die Schächte der Wannen offen.
@@ -2962,12 +3135,12 @@ func _sync_shop_deck_pads(pads: Array[Rect2]) -> void:
 	secret_body.set_pads(local)
 
 func _seat_place_body(bodies: Dictionary, key: int, part: String, plate: Rect2, pad: Rect2,
-		gate_top: float) -> void:
+		gate_top: float, sign_part := "pack_sign0") -> void:
 	var frame := _shop_place_frame(plate, pad)
 	if frame.is_empty():
 		return
 	var body: ShopPlaceBody = bodies.get(key)
-	var sign_depth := charm_shop.part_px("pack_sign0").size.y / table_screen.pixels_per_world()
+	var sign_depth := charm_shop.part_px(sign_part).size.y / table_screen.pixels_per_world()
 	if body == null or not is_instance_valid(body):
 		body = ShopPlaceBody.new()
 		body.name = part
@@ -3042,7 +3215,7 @@ func _ware_hover(body: Node3D, on: bool) -> void:
 
 ## Wechselt gerade irgendeine Wanne unter ihrem Tor?
 func _shop_packs_riding() -> bool:
-	for bodies: Dictionary in [shop_place_bodies, shop_charm_bodies]:
+	for bodies: Dictionary in [shop_place_bodies, shop_charm_bodies, shop_patch_bodies]:
 		for key: int in bodies:
 			var body: ShopPlaceBody = bodies[key]
 			if is_instance_valid(body) and (body.held or body.riding()):
@@ -3051,7 +3224,7 @@ func _shop_packs_riding() -> bool:
 
 ## Der Abbruch: jeder schwebende Wechsel läuft nach, jedes Tor steht. Der EINE Aufräum-Pfad.
 func _settle_shop_pack_shaft() -> void:
-	for bodies: Dictionary in [shop_place_bodies, shop_charm_bodies]:
+	for bodies: Dictionary in [shop_place_bodies, shop_charm_bodies, shop_patch_bodies]:
 		for key: int in bodies:
 			var body: ShopPlaceBody = bodies[key]
 			if is_instance_valid(body):
@@ -3088,6 +3261,16 @@ func _sync_shop_pack_visibility() -> void:
 		body.visible = show
 		if show and not body.held:
 			body.show_sign(charm_shop.charm_sign(i))
+	for k: int in shop_patch_bodies:
+		var body: ShopPlaceBody = shop_patch_bodies[k]
+		if not is_instance_valid(body):
+			continue
+		body.visible = show
+		if show and not body.held:
+			body.show_sign(charm_shop.patch_sign(k))
+		var tile: PatchTileBody = shop_patch_tiles.get(k)
+		if tile != null and is_instance_valid(tile):
+			tile.visible = show and _shop_patch_shown.get(k) != null
 	_sync_shop_pack_recesses(show)
 
 ## Der Ruheplatz eines Pakets in seiner Mulde: die Oberkante der Karte bündig mit der
@@ -3191,16 +3374,29 @@ func _sync_shop_pack_hover() -> void:
 		var cell: Node3D = shop_pack_cells[seat]
 		if cell != null and is_instance_valid(cell):
 			_ware_hover(cell, seat == hovered)
+	# Die Kachel unter dem Zeiger leuchtet auf (Wanne samt Schild).
+	var plates := charm_shop.patch_plate_rects()
+	for k: int in shop_patch_tiles:
+		var tile: PatchTileBody = shop_patch_tiles[k]
+		if tile != null and is_instance_valid(tile) and not tile.broken:
+			var on := pixel.x >= 0.0 and k < plates.size() and plates[k].has_point(pixel)
+			tile.set_glow(PATCH_HOVER_GLOW if on else 1.0)
 
 ## Laufwechsel: die Ware des alten Ladens liegt nirgends mehr, die Tore stehen zu.
 func _drop_shop_packs() -> void:
 	_settle_shop_pack_shaft()
+	_patch_flight_hard()
 	for seat: int in shop_pack_cells:
 		_free_body(shop_pack_cells[seat])
 	shop_pack_cells.clear()
 	_shop_pack_keys.clear()
 	_shop_charm_shown.clear()
-	for bodies: Dictionary in [shop_place_bodies, shop_charm_bodies]:
+	_shop_patch_shown.clear()
+	for k: int in shop_patch_tiles:
+		var tile: PatchTileBody = shop_patch_tiles[k]
+		if tile != null and is_instance_valid(tile):
+			tile.visible = false
+	for bodies: Dictionary in [shop_place_bodies, shop_charm_bodies, shop_patch_bodies]:
 		for key: int in bodies:
 			var body: ShopPlaceBody = bodies[key]
 			if is_instance_valid(body):
@@ -4370,32 +4566,31 @@ func _bet_stock() -> Dictionary:
 ## seit dem Auswürfeln der Auslage fest, also wirbt der Tresen mit dem, was er wirklich
 ## ausschüttet.
 func _bet_price_spec(bet: SideBet) -> Dictionary:
-	var factor := run.side_bet_payout_factor()
 	match bet.payout_kind:
 		SideBet.Payout.MONEY:
 			return {"body": "chips", "amount": CharmEffects.side_bet_money(
-				bet.reward_money(factor), run.charm_ids())}
+				bet.reward_money(), run.charm_ids())}
 		SideBet.Payout.ENERGY:
-			return {"body": "energy", "count": bet.reward_energy(factor)}
+			return {"body": "energy", "count": bet.reward_energy()}
 		SideBet.Payout.PART:
 			return {"body": "token", "text": "MODUL", "tint": CasinoStyle.GOLD_INTENSE,
 				"part": bet.reward_part()}
 		SideBet.Payout.CARD_PACK:
 			# Die Hülle: geöffnet wird nach dem Kassieren, in der Grube.
-			var card_pack := bet.reward_card_pack(factor)
+			var card_pack := bet.reward_card_pack()
 			return {"body": "card_pack", "sort": card_pack.sort,
 				"count": 1, "quality": card_pack.quality, "front": card_pack.front_card()}
 		SideBet.Payout.DICE_PACK:
-			var soul_pack := bet.reward_soul_pack(factor)
+			var soul_pack := bet.reward_soul_pack()
 			return {"body": "card_pack", "sort": soul_pack.sort,
 				"count": 1, "quality": soul_pack.quality}
-	return _bet_pack_spec(bet, factor)
+	return _bet_pack_spec(bet)
 
 ## Die Karten eines Karten-Gewinns in ihrer echten Sorte und Größe.
-func _bet_pack_spec(bet: SideBet, factor: float) -> Dictionary:
-	var packs := bet.reward_cards(factor)
+func _bet_pack_spec(bet: SideBet) -> Dictionary:
+	var packs := bet.reward_cards()
 	var tier := packs[0].tier if not packs.is_empty() else Pack.TIER_NORMAL
-	return {"body": "cell", "sort": bet.reward_shelf(factor), "tier": tier,
+	return {"body": "cell", "sort": bet.reward_shelf(), "tier": tier,
 		"count": maxi(packs.size(), 1), "packs": packs}
 
 ## Die Signatur eines Platzes: eine andere heißt ANDERER Körper. Der ORT (unten/oben)
@@ -5641,7 +5836,7 @@ func _pool_editable() -> bool:
 	return run != null and not _dice_editing_locked() and _pool_standing
 
 ## Darf jetzt am Vorrat gerührt werden? Dasselbe Fenster wie das Umlegen im Tray: der
-## Vorrat steht, die Runde ist noch nicht unterschrieben, und das Tray ist die lokale Bühne.
+## Vorrat steht, die Runde ist noch nicht festgelegt, und das Tray ist die lokale Bühne.
 func _fach_swap_live() -> bool:
 	return _pool_editable() \
 		and (_felt_pick_live(CameraRig.Mode.WORKSHOP) or _felt_pick_live(CameraRig.Mode.POOL))
@@ -5758,7 +5953,8 @@ func _sync_secret_info(market: SecretShopView, hovered: int) -> void:
 		secret_info.clear()
 		if charm_shop != null and is_instance_valid(charm_shop):
 			var idle := charm_shop.idle_info()
-			secret_info.show_idle(String(idle.get("title", "")), String(idle.get("sub", "")))
+			secret_info.show_idle(String(idle.get("title", "")), String(idle.get("sub", "")),
+				idle.get("sub_color", SecretShopInfoView.HINT_COLOR))
 		return
 	var face := secret_info.face_at(info_px) if info_px.x >= 0.0 and src.is_empty() else -1
 	secret_info.show_info(data, face)
@@ -5775,6 +5971,8 @@ func _secret_info_data(market: SecretShopView, src: Dictionary) -> Dictionary:
 			return charm_shop.charm_info(index) if charm_shop != null else {}
 		"pack":
 			return charm_shop.pack_info(index) if charm_shop != null else {}
+		"patch":
+			return charm_shop.patch_info(index) if charm_shop != null else {}
 		"key":
 			return charm_shop.key_info(String(src.get("key", ""))) if charm_shop != null else {}
 	return {}
@@ -6094,7 +6292,7 @@ func _pack_opening_ready() -> bool:
 		return false
 	return not _part_install_forced() and not _install_seating
 
-## Geöffnet wird, solange keine Runde läuft: im Laden und vor der Unterschrift -
+## Geöffnet wird, solange keine Runde läuft: im Laden und vor dem ersten Wurf -
 ## genau dann, wenn auch am Vorrat gerührt werden darf.
 func _packs_unlocked() -> bool:
 	return run != null and (phase == Phase.SHOP or phase == Phase.IDLE) and _pool_editable()
@@ -6278,7 +6476,6 @@ func _sync_pack_areas() -> void:
 	_opening_rect = rect
 	_place_choice_window()
 	_sync_opening_page()
-	_sync_path_page()
 	_sync_magazin_counts()
 
 ## Die Seite ÖFFNUNG: ein Platzhalter im Hub trägt die Eine-Seite-Regel und die Blende.
@@ -6310,128 +6507,6 @@ func _sync_opening_page() -> void:
 	var shown := opening_page.visible and (_opening_page_up or opening_page.modulate.a > 0.0)
 	table_screen.show_opening_window(shown)
 	pack_choice_view.modulate.a = opening_page.modulate.a if shown else 1.0
-
-## Die Seite LEITERBAHN.
-var path_map: PathMapView
-var _path_page_mode := PathMapView.MODE_NONE
-## Der LÖT-Halt nach der Boss-Runde steht (gesetzt in _on_round_complete).
-var _solder_open := false
-
-## Der EINE Abgleich der Leiterbahn, je Bild: offen, solange ein Knoten fehlt oder gelötet
-## wird; Titel, Lexikon und eine Öffnung gehen vor, dann wartet sie.
-func _sync_path_page() -> void:
-	if path_map == null or not is_instance_valid(path_map) or run == null:
-		return
-	var hub := table_screen.hub
-	var want := PathMapView.MODE_NONE
-	if _solder_open and run.solder_pending:
-		want = PathMapView.MODE_SOLDER
-	elif route_pending and run.path_pending() and phase == Phase.IDLE:
-		want = PathMapView.MODE_PATH
-	if want != PathMapView.MODE_NONE and (_hub_page_blocked() or _opening_page_up):
-		want = PathMapView.MODE_NONE
-	if want != _path_page_mode:
-		_path_page_mode = want
-		if want == PathMapView.MODE_NONE:
-			hub.fade_page_out(path_map)
-		else:
-			if want == PathMapView.MODE_SOLDER:
-				path_map.open_solder(run.circuit_board_state(), run.solder_candidates(),
-					GameRun.block_of_round(run.round_number) + 1)
-			else:
-				path_map.open(run.path_view_state(), run.circuit_board_state())
-			hub.fade_page_in(path_map)
-			if camera_rig.mode != CameraRig.Mode.HUB:
-				camera_rig.zoom_to(CameraRig.Mode.HUB)
-	elif want == PathMapView.MODE_PATH:
-		# Die offene Seite zieht nach, sobald sich der Stand ändert (Blind, Schaltungen, Typisch).
-		var fresh := run.path_view_state()
-		if fresh != path_map.state:
-			path_map.open(fresh, run.circuit_board_state())
-	if _path_page_mode == PathMapView.MODE_NONE:
-		hub.forget_page(path_map)
-	hub.set_page_debug(_path_page_mode == PathMapView.MODE_PATH)
-
-## LÖTEN gewählt: GameRun bucht, der Halt in _on_round_complete läßt den Laden kommen.
-func _on_solder_chosen(row: int) -> void:
-	if not _solder_open or not run.solder(row):
-		return
-	_sfx(&"pack_confirm")
-	_refresh_hub_info()
-
-# --- Das SCHALTFELD: Kartuschen der Schaltungen am Tisch -------------------------
-
-var circuit_board: CircuitBoardBody
-## Akt-Reihen, deren Kartusche noch als Licht unterwegs ist: der Sockel hält sie zurück.
-var _circuit_held := {}
-## Der nächste Abgleich setzt hart (Aufbau, Laufwechsel).
-var _circuit_hard := true
-
-func _setup_circuit_board(rect: Rect2) -> void:
-	if circuit_board == null:
-		circuit_board = CircuitBoardBody.new()
-		circuit_board.name = "CircuitBoard"
-		add_child(circuit_board)
-	var center := table_screen.pixel_to_world(rect.get_center())
-	circuit_board.position = Vector3(center.x, 0.0, center.z)
-	circuit_board.setup(CircuitBoardView.PARTS,
-		table_screen.circuit_board_window.unit() / table_screen.pixels_per_world())
-	_circuit_hard = true
-
-## Der Zustand, den das Feld zeigen soll: gebucht, nur unterwegs Geliefertes fehlt noch.
-func _circuit_shown_state() -> Dictionary:
-	var state := run.circuit_board_state()
-	var akt: Array = state["akt"]
-	for row: int in _circuit_held:
-		if row < akt.size():
-			akt[row] = {}
-	return state
-
-## Der EINE Abgleich je Bild: Kartuschen in die Sockel, die Auskunft unter dem Zeiger.
-func _sync_circuit_board() -> void:
-	if circuit_board == null or run == null or table_screen == null:
-		return
-	var state := _circuit_shown_state()
-	var hard := _circuit_hard or camera_rig.mode == CameraRig.Mode.TITLE
-	_circuit_hard = false
-	circuit_board.seat(state, hard)
-	var info := {}
-	var board := table_screen.circuit_board_window
-	if board.visible and camera_rig.mode != CameraRig.Mode.TITLE:
-		var pixel := _screen_pixel(get_viewport().get_mouse_position())
-		if pixel.x >= 0.0:
-			info = CircuitBoardView.socket_info(state, board.socket_at(pixel - board.position))
-	circuit_board.set_info(info)
-
-## Nach der Unterschrift eines Knotens: jede neue Akt-Schaltung reist als Licht vom Hub
-## an die Kontaktleiste, erst dort steigt ihre Kartusche (gebucht ist längst).
-func _deliver_new_circuits(before: Array[String]) -> void:
-	for row in run.akt_circuits.size():
-		var circuit_id := run.akt_circuits[row]
-		if circuit_id != "" and (row >= before.size() or before[row] != circuit_id):
-			_deliver_circuit(row, circuit_id)
-
-func _deliver_circuit(row: int, circuit_id: String) -> void:
-	var to := table_screen.circuit_contact_px()
-	if to.x < 0.0 or camera_rig.mode == CameraRig.Mode.TITLE:
-		return
-	var view := run.circuit_view(circuit_id)
-	var travel := table_screen.energy_comet(to,
-		CircuitCartBody.tint_of(String(view.get("kind", ""))))
-	if travel <= 0.0:
-		return
-	_circuit_held[row] = true
-	var launched := run
-	get_tree().create_timer(travel).timeout.connect(func() -> void:
-		if run == launched:
-			_circuit_held.erase(row))
-
-## Laufwechsel: nichts ist mehr unterwegs, das Feld steht hart.
-func _settle_circuit_board_hard() -> void:
-	_circuit_held.clear()
-	_circuit_hard = true
-	if circuit_board != null:
-		circuit_board.settle_hard()
 
 ## Titel und Lexikon schlagen die Seite ÖFFNUNG.
 func _hub_page_blocked() -> bool:
@@ -6753,7 +6828,7 @@ func _on_pack_refunded(from_px: Vector2, amount: int) -> void:
 
 ## Umlegen im Pool-Tray: Drücken merkt sich den Würfel, Loslassen über einem
 ## anderen SETZT ihn dort ein (die anderen rücken auf). Nur im Werkbank-Fenster
-## (vor der Unterschrift bzw. im Laden) - danach ist der Vorrat für die Runde
+## (vor dem ersten Wurf bzw. im Laden) - danach ist der Vorrat für die Runde
 ## gestellt. Die Ablage bleibt außen vor: _return_dice_to_pool_tray leert sie zum
 ## Ladenbeginn, in der Werkbank-Zeit liegt dort also ohnehin nichts.
 ## Erst der Weg entscheidet: gezogen wird umgelegt, bloß getippt geht das Dossier
@@ -7454,14 +7529,22 @@ func _sync_station_bay(hard := false) -> void:
 	if view == null:
 		return
 	view.set_locked(workshop.store_locked())
-	view.used = run != null and run.station_used_this_round
+	if run != null:
+		view.set_coins(run.station_coins, run.station_offers, _station_has_target())
 	workshop.sync_station_preview()
 	if not view.key_pressed.is_connected(_on_station_key):
 		view.key_pressed.connect(_on_station_key)
+		view.coin_pressed.connect(_on_station_coin)
+		view.offer_chosen.connect(_on_station_chosen)
 	var pixel := _screen_pixel(get_viewport().get_mouse_position())
 	view.set_hover(pixel if camera_rig.mode == CameraRig.Mode.WORKSHOP else Vector2(-1, -1))
 	var state := view.body_state()
 	state["parts"] = view.parts()
+	if hard and is_instance_valid(_station_coin):
+		_station_coin.queue_free()
+		_station_coin = null
+	elif is_instance_valid(_station_coin) and String(state["station"]) == StationView.OFFER_ID:
+		state.merge({"station": "", "offers": [], "sign": StationView.CLOSED_TEXT, "coin_ready": false}, true)
 	station_bay_body.seat(state, hard)
 	_sync_station_sticks(view)
 
@@ -7591,6 +7674,73 @@ func _on_station_key() -> void:
 	else:
 		_sfx(&"pool_latch")
 	workshop.refresh()
+
+## Hat irgendeine Station ein Ziel? Gefragt nur, solange eine Münze vor der zuen Bucht wartet.
+func _station_has_target() -> bool:
+	if run == null or run.station_coins <= 0 or run.station != "" or not run.station_offers.is_empty():
+		return true
+	for station_id in Station.IDS:
+		if run.station_offerable(station_id):
+			return true
+	return false
+
+## Klick auf die zue Bucht: GameRun bucht den Einwurf, dann fliegt die Münze ins Schild und das
+## Gitter hebt sich über der Wahl (das folgt dem Zustand von selbst).
+func _on_station_coin() -> void:
+	if run == null or run.insert_station_coin().is_empty():
+		_sfx(&"ui_denied")
+		return
+	_throw_station_coin()
+	_sfx(&"pool_latch")
+	_refresh_station_window()
+
+## Eine der drei Stationen ist gewählt: sie öffnet bis zu ihrer Benutzung.
+func _on_station_chosen(station_id: String) -> void:
+	if run == null or not run.choose_station(station_id):
+		_sfx(&"ui_denied")
+		return
+	_sfx(&"pack_confirm")
+	_refresh_station_window()
+
+func _refresh_station_window() -> void:
+	var workshop: WorkshopView = table_screen.workshop_window if table_screen != null else null
+	if workshop != null and is_instance_valid(workshop):
+		workshop.refresh()
+
+## Die geworfene Münze (reine Anzeige, gebucht ist sie): ein Körper im Trage-Bogen von der Bild-Vorderkante
+## der Bucht ins Schild, dort kippt sie hochkant in den Schlitz und verschwindet.
+func _throw_station_coin() -> void:
+	if station_bay_body == null or not is_instance_valid(station_bay_body) or not station_bay_body.built():
+		return
+	var coin := StationCoinBody.new()
+	coin.name = "Stationsmuenze"
+	add_child(coin)
+	var slot := station_bay_body.coin_slot_world()
+	var bay := station_bay_body.bay_world()
+	var from := Vector3(bay.position.x - COIN_THROW_REACH, slot.y + COIN_LIFT, slot.z)
+	coin.global_position = from
+	coin.scale = Vector3.ONE * COIN_SCALE
+	# Bis die Münze im Schlitz ist, bleibt das Gitter zu und das Schild steht (_sync_station_bay).
+	_station_coin = coin
+	var tween := coin.create_tween()
+	tween.tween_method(func(t: float) -> void:
+		var at := from.lerp(slot, t)
+		at.y += sin(t * PI) * COIN_PEAK
+		coin.global_position = at
+		# Flach im Flug, erst über dem Schlitz kippt sie hochkant.
+		coin.rotation = Vector3(0.0, 0.0, smoothstep(0.65, 1.0, t) * PI * 0.5), 0.0, 1.0, COIN_THROW_TIME) \
+		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tween.tween_property(coin, "position:y", slot.y - StationCoinBody.RADIUS * COIN_SCALE * 2.0, COIN_SINK_TIME)
+	tween.tween_callback(coin.queue_free)
+
+const COIN_SCALE := 0.6
+const COIN_THROW_REACH := -0.8
+const COIN_LIFT := 1.2
+const COIN_PEAK := 2.4
+const COIN_THROW_TIME := 0.7
+const COIN_SINK_TIME := 0.2
+## Die fliegende Münze: solange sie lebt, bleibt die Bucht zu.
+var _station_coin: Node3D
 
 ## Ein Ergebnis kommt aus der Ausgabe und fliegt ins Lager; ein veränderter Stempel verläßt
 ## dazu seinen Schlitz.
@@ -8324,6 +8474,153 @@ func _setup_score_zoom() -> void:
 	score_click_zone = _screen_zoom_zone("ScoreClickZone",
 		table_screen.score_rect, camera_rig.configure_score_target)
 
+## Das Feld der EXPANSIONS rechts der Grube: drei Waben, vor dem ersten Boss drei Deckel.
+var expansion_field: ExpansionFieldBody
+var expansions_click_zone: StaticBody3D
+
+func _setup_expansion_field(rect: Rect2) -> void:
+	if expansion_field == null:
+		expansion_field = ExpansionFieldBody.new()
+		expansion_field.name = "ExpansionField"
+		add_child(expansion_field)
+		expansion_field.set_sources(Patch.glyph_lines, Patch.rarity_color)
+	var center := table_screen.pixel_to_world(rect.get_center())
+	expansion_field.position = Vector3(center.x, 0.0, center.z)
+	expansion_field.seat(_expansion_field_state(), true)
+	expansions_click_zone = _screen_zoom_zone("ExpansionsClickZone", rect,
+		camera_rig.configure_expansions_target)
+
+## Der Zustand der drei Plätze, rein aus GameRun.
+func _expansion_field_state() -> Array:
+	return run.expansion_field_state() if run != null else []
+
+## Der EINE Abgleich je Bild; hart beim Laufwechsel. Während eine gewählte Expansion oder Firmware
+## noch fliegt, zeigt das Feld den Stand davor (_field_hold).
+func _sync_expansion_field(hard := false) -> void:
+	if expansion_field == null:
+		return
+	if hard:
+		_field_hold = []
+	expansion_field.seat(_field_hold if not _field_hold.is_empty() else _expansion_field_state(), hard)
+	_sync_slot_pick_marks()
+
+var _field_hold: Array = []
+
+# --- Patch-Platz wählen: geteilt von Boss-Firmware und Laden ---
+
+const SLOT_PICK_TITLE := "WELCHER PATCH WEICHT?"
+const SLOT_PICK_SUB := "Klick auf eine Kachel · Rechtsklick bricht ab"
+const SLOT_PICK_GLOW := 1.9
+## {expansion, place, allowed: Array[int], result: −2 wartet, −1 Abbruch, 0..4 Platz} oder {}.
+var _slot_pick: Dictionary = {}
+## Die Frage als Schild am Bildschirm neben der Maschine, aufrecht zur Kamera.
+var _slot_pick_sign: HintCard
+var _slot_pick_lit := false
+
+## Wartet, bis der Spieler am Feld die Kachel wählt, die weicht (0..4), oder abbricht (−1).
+## allowed leer = alle Plätze. Die Kamera fährt ans Feld und kehrt danach zurück.
+func _pick_patch_slot(expansion_id: String, allowed: Array = []) -> int:
+	if run == null or expansion_field == null:
+		return -1
+	var place := run.rig.owned_ids().find(expansion_id)
+	if place < 0:
+		return -1
+	if not _slot_pick.is_empty():
+		_slot_pick["result"] = -1
+		await get_tree().process_frame
+	var slots: Array[int] = []
+	for s in Expansion.SLOTS:
+		if allowed.is_empty() or allowed.has(s):
+			slots.append(s)
+	var launched := run
+	var home := camera_rig.mode
+	_slot_pick = {"expansion": expansion_id, "place": place, "allowed": slots, "result": -2}
+	if home != CameraRig.Mode.EXPANSIONS:
+		camera_rig.zoom_to(CameraRig.Mode.EXPANSIONS)
+	while run == launched and not _slot_pick.is_empty() and int(_slot_pick["result"]) == -2:
+		await get_tree().process_frame
+	var result := int(_slot_pick.get("result", -1)) if run == launched else -1
+	_slot_pick = {}
+	_sync_slot_pick_marks()
+	if run == launched and home != CameraRig.Mode.EXPANSIONS and camera_rig.mode == CameraRig.Mode.EXPANSIONS:
+		camera_rig.zoom_to(home)
+	return result
+
+## Modal, solange gewählt wird: Linksklick auf eine erlaubte Kachel wählt, Rechtsklick oder Escape bricht ab.
+func _handle_slot_pick_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		_slot_pick["result"] = -1
+		return
+	var button := event as InputEventMouseButton
+	if button == null or not button.pressed:
+		return
+	if button.button_index == MOUSE_BUTTON_RIGHT:
+		_slot_pick["result"] = -1
+		return
+	if button.button_index != MOUSE_BUTTON_LEFT:
+		return
+	var slot := _slot_pick_at(button.position)
+	if slot >= 0:
+		_slot_pick["result"] = slot
+	else:
+		_sfx(&"ui_denied")
+
+## Erlaubte Kachel unter dem Zeiger oder −1.
+func _slot_pick_at(screen_pos: Vector2) -> int:
+	if _slot_pick.is_empty() or expansion_field == null:
+		return -1
+	var point = _mouse_on_plane(screen_pos, PatchTileBody.HEIGHT)
+	if point == null:
+		return -1
+	var hit := expansion_field.hit(point)
+	if hit.is_empty() or int(hit["place"]) != int(_slot_pick["place"]):
+		return -1
+	var slot := int(hit["slot"])
+	return slot if (_slot_pick["allowed"] as Array).has(slot) else -1
+
+## Erlaubte Kacheln atmen, darüber steht die Frage; ohne Wahl ruht alles.
+func _sync_slot_pick_marks() -> void:
+	if expansion_field == null:
+		return
+	var picking := not _slot_pick.is_empty()
+	if _slot_pick_sign != null and not picking:
+		_slot_pick_sign.hide_card()
+	if not picking and not _slot_pick_lit:
+		return
+	_slot_pick_lit = picking
+	var breath := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.001 * TAU * 0.9)
+	for place in ExpansionFieldBody.PLACES:
+		var body: ExpansionBody = expansion_field.places[place]
+		for s in Expansion.SLOTS:
+			var tile := body.tile(s)
+			if tile == null:
+				continue
+			var lit := picking and place == int(_slot_pick["place"]) and (_slot_pick["allowed"] as Array).has(s)
+			tile.set_glow(lerpf(1.0, SLOT_PICK_GLOW, breath) if lit else 1.0)
+	if picking:
+		_place_slot_pick_sign(expansion_field.place_world(int(_slot_pick["place"])))
+
+## Links neben der wählenden Maschine, mittig zu ihr; ragt sie aus dem Bild, bleibt es am Rand.
+func _place_slot_pick_sign(at: Vector3) -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null or camera_rig.is_animating:
+		if _slot_pick_sign != null:
+			_slot_pick_sign.hide_card()
+		return
+	var stage := get_viewport().get_visible_rect().size
+	var u := stage.y / 110.0
+	if _slot_pick_sign == null:
+		_slot_pick_sign = HintCard.new(u)
+		_slot_pick_sign.name = "SlotPickSign"
+		$UI.add_child(_slot_pick_sign)
+	var r := ExpansionBody.footprint_radius()
+	var center := cam.unproject_position(at)
+	var left := cam.unproject_position(at - Vector3(0.0, 0.0, r)).x
+	_slot_pick_sign.show_at(Rect2(center, Vector2.ZERO), stage, SLOT_PICK_TITLE, SLOT_PICK_SUB, CasinoStyle.GOLD, u * 1.5)
+	var box := _slot_pick_sign.size
+	_slot_pick_sign.position = Vector2(clampf(left - u * 2.0 - box.x, u, stage.x - box.x - u),
+		clampf(center.y - box.y * 0.5, u, stage.y - box.y - u))
+
 ## Zoom-Ziel + Klickzone der Wettannahme (gleiche Mechanik wie der Kombi-Cluster).
 func _setup_side_bets_zoom() -> void:
 	var window := table_screen.side_bet_window
@@ -8483,6 +8780,12 @@ func _screen_forwards_pixel(pixel: Vector2, is_click: bool) -> bool:
 	# Die PAKET-AUSWAHL nimmt allein ihre Seite im Hub - von jeder Station aus.
 	if _pack_choice_modal():
 		return _pack_choice_hit(pixel)
+	# Die Wahl nach dem Boss nimmt allein ihr Feld auf dem Grubenboden.
+	if _rig_choice_open():
+		return rig_choice_view != null and rig_choice_view.visible \
+			and Rect2(rig_choice_view.position, rig_choice_view.size).has_point(pixel)
+	if not _slot_pick.is_empty():
+		return false
 	var flying := camera_rig.is_animating
 	# Die GLAS-ANSICHT wird VOR dieser Kette bedient (_forward_screen_mouse reicht sie
 	# in ihren eigenen Viewport) - hier taucht sie darum nicht mehr auf.
@@ -8526,12 +8829,16 @@ func _window_rect(window: Control) -> Rect2:
 		return Rect2()
 	return Rect2(window.position, window.size)
 
-## Die Bedienteile der Grube: liegt die Deal-Auslage auf dem Boden, gehören die Klicks
-## ihr, der Rückblick nimmt Liste wie Schritt-Leiste, sonst sind es die Aktions-Knöpfe.
+## Die Bedienteile der Grube: liegt das Boss-Angebot auf dem Boden, gehören die Klicks
+## ihm, der Rückblick nimmt Liste wie Schritt-Leiste, sonst sind es die Aktions-Knöpfe.
 func _pit_forwards_pixel(pixel: Vector2) -> bool:
-	if _route_choice_open() and Rect2(route_choice.position, route_choice.size).has_point(pixel):
+	if _boss_offer_open() and Rect2(boss_offer_view.position, boss_offer_view.size).has_point(pixel):
+		return true
+	if _undo_button_hit(pixel):
 		return true
 	if log_view != null and log_view.hit(pixel):
+		return true
+	if pot_glass != null and pot_glass.visible and pot_glass.button_rect().has_point(pixel):
 		return true
 	return table_screen.pit_actions_hit(pixel)
 
@@ -8618,6 +8925,8 @@ func _zone_mode_at(screen_pos: Vector2) -> int:
 		station = CameraRig.Mode.HUB
 	elif collider == side_bets_click_zone:
 		station = CameraRig.Mode.SIDE_BETS
+	elif collider == expansions_click_zone:
+		station = CameraRig.Mode.EXPANSIONS
 	elif collider == workshop_click_zone:
 		station = CameraRig.Mode.WORKSHOP
 	elif collider == score_click_zone:
@@ -8761,7 +9070,10 @@ func _process(delta: float) -> void:
 	_sync_pack_areas()  # die Öffnungs-Fläche unter dem Vorrat
 	_sync_pack_choice()  # und ein geöffnetes Paket die Kamera an die Öffnungs-Fläche
 	_sync_chip_dress()  # und die Fassung des Chip-Trays folgt seinen Schritten
-	_sync_circuit_board()  # und das Schaltfeld zeigt die Schaltungen des Laufs
+	_sync_expansion_field()
+	_sync_rig_choice()  # die Wahl nach dem Boss folgt dem Zeiger
+	_sync_rig_marks()  # Ansage-Marken, ZURÜCK-Taste, Schulden-Schild, Tooltip des Felds
+	_sync_pot()  # und der Topf unter dem Glas samt Anzeige und nächster Ware
 	_sync_house_bank()  # und der Schirm der Bank nennt, was der Zeiger trifft
 	_sync_jukebox()
 	_sync_bench_dice()  # die Würfel der Prägebank fliegen und klappen auf
@@ -8788,28 +9100,34 @@ func _pit_beckons() -> bool:
 		and camera_rig.mode != CameraRig.Mode.TITLE \
 		and next_draw_index == 0 and not has_rolled_current_hand \
 		and _remaining_in_pool() > 0 and not log_open \
-		and not route_pending
+		and not _boss_waits()
 
-## Vor dem ersten Wurf fehlt noch der Deal der Runde: das Schild der Grube ruft zur Wahl,
-## statt zum Würfeln (die Wände atmen dann nicht). Liegt die Auslage, gehört ihr der Boden.
-const PIT_MOVE_TITLE := "DEAL WÄHLEN"
-const PIT_PATH_TITLE := "LEITERBAHN"
-const PIT_PATH_SUB := "Knoten am Hub wählen"
+## Liegt das Boss-Angebot, ruft das Schild der Grube zur Entscheidung statt zum Würfeln
+## (die Wände atmen dann nicht). Liegt die Karte, gehört ihr der Boden.
+const PIT_MOVE_TITLE := "BOSS WARTET"
 const PIT_READY_TITLE := "BEREIT"
 
 func _pit_awaits_move() -> bool:
-	return run != null and route_pending and phase == Phase.IDLE and gameplay_ui_state_visible \
+	return _boss_waits() and phase == Phase.IDLE and gameplay_ui_state_visible \
 		and camera_rig.mode != CameraRig.Mode.TITLE and not log_open \
-		and not _route_choice_open()
+		and not _boss_offer_open()
 
 func _sync_pit_beckon(delta: float) -> void:
 	var awaits_move := _pit_awaits_move()
-	var target := 1.0 if _pit_beckons() or awaits_move else 0.0
+	# Die Ansage ruft vor dem ersten Wurf mit eigenem Schild.
+	var calling := not awaits_move and _call_open() and phase == Phase.IDLE and not has_rolled_current_hand \
+		and not log_open and gameplay_ui_state_visible and camera_rig.mode != CameraRig.Mode.TITLE
+	var target := 1.0 if _pit_beckons() or awaits_move or calling else 0.0
 	_pit_beckon_share = move_toward(_pit_beckon_share, target, PIT_BECKON_FADE * delta)
-	if _route_choice_open():
-		_pit_beckon_share = 0.0  # das Schild verblaßt nicht über den Karten
+	if _boss_offer_open():
+		_pit_beckon_share = 0.0  # das Schild verblaßt nicht über der Karte
 	var breath := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.001 * DicePit.BECKON_RATE)
 	var sub := "" if is_pit_focused else "Klick auf die Grube"
+	if calling:
+		table_screen.set_pit_beckon(_pit_beckon_share, breath, CALL_SUB,
+			MONO_TITLE if _mono_live() else CALL_TITLE, RigTable.CALL_COLOR)
+		dice_pit.set_beckon(_pit_beckon_share, breath, RigTable.CALL_COLOR)
+		return
 	if awaits_move:
 		pass
 	elif is_pit_focused:
@@ -8817,9 +9135,7 @@ func _sync_pit_beckon(delta: float) -> void:
 		dice_pit.set_beckon(_pit_beckon_share, breath, CasinoStyle.GREEN)
 		return
 	if awaits_move:
-		var path := run.path_pending()
-		table_screen.set_pit_beckon(_pit_beckon_share, breath, PIT_PATH_SUB if path else sub,
-			PIT_PATH_TITLE if path else PIT_MOVE_TITLE, CasinoStyle.GOLD)
+		table_screen.set_pit_beckon(_pit_beckon_share, breath, sub, PIT_MOVE_TITLE, CasinoStyle.BOSS_COLOR)
 		dice_pit.set_beckon(0.0, breath, CasinoStyle.GREEN)
 		return
 	table_screen.set_pit_beckon(_pit_beckon_share, breath, sub)
@@ -9020,10 +9336,10 @@ func _hovered_die_index(screen_pos: Vector2) -> int:
 func _sync_screen_action_buttons() -> void:
 	if table_screen == null or table_screen.pit_actions_root == null:
 		return
-	# Die Auslage ist Gruben-Mobiliar: verlässt die Kamera die Grube, geht sie mit
-	# (der nächste Grubenzoom legt sie wieder auf - _on_camera_mode_changed).
-	if _route_choice_open() and not (gameplay_ui_state_visible and is_pit_focused):
-		route_choice.close()
+	# Das Angebot ist Gruben-Mobiliar: verlässt die Kamera die Grube, geht es mit
+	# (der nächste Grubenzoom legt es wieder auf - _on_camera_mode_changed).
+	if _boss_offer_open() and not (gameplay_ui_state_visible and is_pit_focused and _boss_waits()):
+		boss_offer_view.close()
 	# Der Rückblick ist ebenso Gruben-Mobiliar: die Grube zu verlassen schließt
 	# ihn samt Wiederherstellung des lebenden Tisches.
 	if log_open and not (gameplay_ui_state_visible and is_pit_focused):
@@ -9037,8 +9353,8 @@ func _sync_screen_action_buttons() -> void:
 		return
 	# Hier - nicht an den Setz-Stellen -, weil diese Funktion je Frame läuft und damit
 	# auch zurücknimmt, was update_pit_score/_refresh_ui nebenher wieder einschalten.
-	# Die Deal-Wahl braucht den ganzen Grubenboden: solange sie liegt, weicht das Mobiliar.
-	var choosing := _route_choice_open()
+	# Das Boss-Angebot braucht den ganzen Grubenboden: solange es liegt, weicht das Mobiliar.
+	var choosing := _boss_offer_open() or _rig_choice_open()
 	var show := gameplay_ui_state_visible and is_pit_focused and not choosing
 	table_screen.pit_actions_root.visible = show
 	# Das Netz-Feld steht nur, solange es einen Würfel zeigt - leer verstellte es die Grube.
@@ -9046,7 +9362,7 @@ func _sync_screen_action_buttons() -> void:
 	if choosing:
 		table_screen.set_pit_die_info(null)
 		table_screen.hide_pit_score()
-	table_screen.set_pit_rule(_pit_rule_text, PIT_RULE_COLOR, show)
+	table_screen.set_pit_rule(_pit_rule_text + _rig_carry_note(), PIT_RULE_COLOR, show)
 	table_screen.set_pit_hand(_pit_hand_text(), show)
 	if not show:
 		table_screen.clear_fumble_marks()  # Nachglühen ist Gruben-Mobiliar
@@ -9055,7 +9371,7 @@ func _sync_screen_action_buttons() -> void:
 	var can_take := interactable and _hand_scores()
 	table_screen.take_action_button.disabled = not can_take
 	# Der erste Wurf braucht einen Block, ein Neuwurf einen ungehaltenen Würfel.
-	var can_roll := phase == Phase.IDLE and not route_pending \
+	var can_roll := phase == Phase.IDLE and not _boss_waits() \
 		and (not _reroll_slots().is_empty() if has_rolled_current_hand else _remaining_in_pool() > 0)
 	table_screen.roll_action_button.disabled = not can_roll
 	_sync_pit_decision(can_take)
@@ -9064,7 +9380,7 @@ func _sync_screen_action_buttons() -> void:
 	var can_bank := phase == Phase.IDLE and stages >= 1
 	table_screen.bank_action_button.visible = can_bank
 	if can_bank:
-		table_screen.set_bank_label("Runde beenden ⚡×%d" % stages)
+		table_screen.set_bank_label("Runde beenden")
 	# Der Rückblick öffnet nur zwischen zwei Händen - dann liegt nichts, was er
 	# verstellen könnte.
 	table_screen.log_action_button.visible = _log_can_open()
@@ -9073,6 +9389,8 @@ func _sync_screen_action_buttons() -> void:
 const PIT_TAKE_ACCENT := Color("dfe6ee")
 const PIT_TAKE_DARK := Color("8d99a8")
 const PIT_RULE_COLOR := Color("f6efdd")
+
+const POT_AT_RISK_TEXT := " · Topf in Gefahr"
 
 ## Die Aufschriften der Entscheidung: was Nehmen bringt, was ein Neuwurf riskiert.
 func _sync_pit_decision(can_take: bool) -> void:
@@ -9090,6 +9408,8 @@ func _sync_pit_decision(can_take: bool) -> void:
 			roll_accent = RerollPanelView.STEP_COLORS[RerollOdds.risk_step(risk)]
 			roll_dark = roll_accent.darkened(0.35)
 			roll_text = "Neuwurf (%d) · %d %%" % [_reroll_slots().size(), roundi(risk * 100.0)]
+			if risk > 0.0 and not run.pot.is_empty():
+				roll_text += POT_AT_RISK_TEXT
 	table_screen.set_pit_decision(take_text, PIT_TAKE_ACCENT, PIT_TAKE_DARK,
 		roll_text, roll_accent, roll_dark)
 
@@ -9287,12 +9607,11 @@ func _can_toggle_selection() -> bool:
 	return phase == Phase.IDLE and has_rolled_current_hand
 
 ## Sind die Würfel tabu? Bearbeitet wird im Laden UND im Vorlauf der neuen Runde:
-## Die Werkbank bleibt offen, bis der Vertrag der Runde steht (bzw. bis zum ersten
-## Wurf, wenn keine Auslage kommt) - erst dann sind die Würfel im Spiel.
+## Die Werkbank bleibt offen bis zum ersten Wurf der Runde - erst dann sind die Würfel im Spiel.
 func _dice_editing_locked(_def: DieDefinition = null) -> bool:
 	return round_committed and phase != Phase.SHOP
 
-## Zieht die Sperre der Werkbank nach (Unterschrift/erster Wurf).
+## Zieht die Sperre der Werkbank nach (Boss-Entscheidung/erster Wurf).
 func _sync_editing_lock() -> void:
 	if table_screen != null and table_screen.workshop_window != null:
 		table_screen.workshop_window.editing_locked = _dice_editing_locked()
@@ -9469,10 +9788,7 @@ func _score_ctx() -> Dictionary:
 		# anderen liegenden Würfel - danach lesen alle Hooks nur fertige Mengen.
 		DiceScoring.CTX_ESSENCE_SET: _effective_essence_sets(),
 		DiceScoring.CTX_RUNES: _slot_runes(),  # Runen der oben liegenden Seiten
-		DiceScoring.CTX_STRESS: run.is_boss_round(),
-		# Kaltverfestigung: hand-weit, also ohne Umschlüsselung in _score_ctx_for_slots.
-		DiceScoring.CTX_CLAUSE_GROWTH: run.clause_face_growth(),
-		DiceScoring.CTX_SLOW_START: run.slow_start_active(),
+		DiceScoring.CTX_BOSS: run.is_boss_round(),
 		DiceScoring.CTX_PHOSPHOR_STORE: _phosphor_stores(),  # Speicherlicht
 		DiceScoring.CTX_PHOSPHOR_MULT: _phosphor_mults(),  # Speicherlicht + Leuchtstoffröhre
 		# Was die bisherigen Hände der Runde gebracht haben - Dunkelkammer und
@@ -9491,7 +9807,7 @@ func _score_ctx() -> Dictionary:
 		DiceScoring.CTX_DISCARD_VALUES: _discard_values(),
 		DiceScoring.CTX_FIRST_SCORING: _first_scoring_flags(),
 		DiceScoring.CTX_POOL_MATERIALS: run.pool_material_faces(),  # Inventur
-	}
+	}.merged(run.rig_score_ctx())
 
 ## Die oben liegenden Augen der Ablage - LIVE aus den Defs, damit ein späterer
 ## Wertwandel (Knochen, Glas) auch in der Ablage durchschlägt. Die Seite selbst
@@ -9728,8 +10044,14 @@ func _cancel_deck_shift() -> void:
 		ghost.queue_free()
 	deck_shift_ghosts.clear()
 
+## Der Wurf wartet auf die Ansage: das Schild der Grube ruft schon, die Chips nehmen den Klick.
+func _open_rig_call() -> void:
+	_sfx(&"ui_denied")
+	if not is_pit_focused and camera_rig.mode != CameraRig.Mode.COMBOS:
+		camera_rig.zoom_to(CameraRig.Mode.PIT)
+
 func _on_throw_button_pressed() -> void:
-	if phase != Phase.IDLE or route_pending:
+	if phase != Phase.IDLE or _boss_waits():
 		return
 	# Der erste Wurf braucht einen Block, ein Neuwurf einen ungehaltenen Würfel.
 	var reroll_slots := _reroll_slots() if has_rolled_current_hand else ([] as Array[int])
@@ -9737,7 +10059,11 @@ func _on_throw_button_pressed() -> void:
 		return
 	if not has_rolled_current_hand and _remaining_in_pool() <= 0:
 		return
-	# Ohne Auslage (Runde 1) zurrt der erste Wurf die Runde fest.
+	# Prognose und Monochrom: ohne Ansage fällt der erste Wurf nicht.
+	if not has_rolled_current_hand and not _call_complete():
+		_open_rig_call()
+		return
+	# Ohne Boss-Angebot zurrt der erste Wurf die Runde fest.
 	_commit_round()
 	# Eine laufende Aufreihung beenden - der neue Wurf übernimmt die Würfel.
 	_cancel_lineup()
@@ -9783,6 +10109,8 @@ func _on_throw_button_pressed() -> void:
 	# Jeder Wurf setzt die Ansage zurück - die neue Lage legt der Spieler selbst;
 	# der Fumble-Vergleich bekommt vorher noch die ALTE Ansage geschnappt.
 	var declared_before := player_order.duplicate()
+	_throw_order_before = declared_before.duplicate()
+	_throw_faces_before = dice.face_indices.duplicate()
 	player_order.clear()
 	var thrown_indices: Array[int] = []
 	if not has_rolled_current_hand:
@@ -9807,6 +10135,11 @@ func _on_throw_button_pressed() -> void:
 		pre_reroll_phosphor_mult = _phosphor_mults()
 		pre_reroll_first_scoring = _first_scoring_flags()
 		pre_reroll_order = declared_before
+		pre_reroll_faces = dice.face_indices.duplicate()
+		pre_reroll_selected = dice.selected.duplicate()
+		pre_reroll_poses.clear()
+		for body in dice.bodies:
+			pre_reroll_poses.append(body.global_transform)
 		thrown_indices = reroll_slots.duplicate()
 		# Effektkatalog-Zähler: Pendel, Anker, Roter Knopf.
 		rerolls_this_hand += 1
@@ -10012,6 +10345,7 @@ func _play_shell_roll(fly_positions: Array[Vector3], fly_defs: Array[DieDefiniti
 
 func _on_roll_finished() -> void:
 	phase = Phase.IDLE
+	_note_rig_throw()
 
 	# Farkle-Prüfung: nur ein echtes Neu-Würfeln kann farkeln. Die alte Seite
 	# rechnet mit IHREN Essenz-Gliedern (vor dem Neuwurf), wie mit den
@@ -10056,6 +10390,66 @@ func _on_roll_finished() -> void:
 	_refresh_deck_trays()
 	_refresh_ui()
 
+## Was die Expansions am Nehmen gebucht haben (Geld, Wachstum, Runen-Kopien); Welle 3 zeigt es.
+func _note_rig_take(rig_take: Dictionary) -> void:
+	if not (rig_take.get("growth", {}) as Dictionary).is_empty() or not (rig_take.get("rune_copies", []) as Array).is_empty():
+		dice.refresh_faces()
+	for slot in rig_take.get("growth", {}):
+		if int(slot) < dice.count() and dice.roots[int(slot)].visible:
+			table_screen.spawn_gain_number(_die_px_for(int(slot)), "+%d" % int(rig_take["growth"][slot]),
+				TableScreen.TRAIL_BASE_COLOR, 1.0, true)
+	if int(rig_take.get("money", 0)) > 0:
+		_rig_flash(Expansion.PROGNOSE if run.rig.has(Expansion.PROGNOSE) else Expansion.RECURSION)
+	_play_shader_growth(rig_take.get("shader", {}))
+
+## Der Wurf ist gelandet, VOR der Fumble-Prüfung: die Expansions buchen ihn (Hot-Swap), danach
+## gelten die Augen wieder aus den Defs, denn eine gehaltene Seite kann gewachsen sein.
+func _note_rig_throw() -> void:
+	var thrown := last_thrown_slots.duplicate()
+	var kept: Array[int] = []
+	for i in dice.count():
+		if dice.roots[i].visible and dice.face_indices[i] >= 0 and not thrown.has(i):
+			kept.append(i)
+	var first := not last_throw_was_reroll
+	var result := run.note_throw({"defs": dice.slot_defs, "faces_before": _throw_faces_before, "faces": dice.face_indices,
+		"thrown": thrown, "kept": kept, "first_throw": first,
+		"anchored": not first and CharmEffects.anchor_saves(run.charm_ids(), rerolls_this_hand),
+		"order": _throw_order_before})
+	_reread_pit_values()
+	_play_rig_throw(result)
+
+func _reread_pit_values() -> void:
+	for i in dice.count():
+		var face := dice.face_indices[i]
+		if dice.roots[i].visible and face >= 0 and dice.slot_defs[i] != null:
+			dice.values[i] = dice.slot_defs[i].faces[face]
+	dice.refresh_faces()
+
+## Undo und Rollback: Werte, Seiten, Wahl und Ansage wie VOR dem Neuwurf; die Würfel gleiten zurück.
+func _restore_before_reroll() -> void:
+	_cancel_lineup()
+	for i in mini(dice.count(), pre_reroll_faces.size()):
+		dice.face_indices[i] = pre_reroll_faces[i]
+		dice.selected[i] = pre_reroll_selected[i] if i < pre_reroll_selected.size() else false
+	player_order = pre_reroll_order.duplicate()
+	_reread_pit_values()
+	if not pre_reroll_poses.is_empty():
+		lineup_tween = create_tween()
+		lineup_tween.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT).set_parallel(true)
+		for i in mini(dice.count(), pre_reroll_poses.size()):
+			if not dice.roots[i].visible:
+				continue
+			var body := dice.bodies[i]
+			body.freeze = true
+			lineup_tween.tween_property(body, "global_transform", pre_reroll_poses[i], RESTORE_GLIDE_TIME)
+	has_rolled_current_hand = true
+	last_throw_was_reroll = false
+	_log_record_throw()
+	_refresh_deck_trays()
+	_refresh_ui()
+
+const RESTORE_GLIDE_TIME := 0.45
+
 ## Die Hand läuft nach einem VERZIEHENEN Fumble weiter: beste Kombination neu
 ## vorschlagen, wahlweise aufreihen, den Wurf buchen und alles neu zeichnen.
 func _resume_hand(line_up: bool) -> void:
@@ -10069,27 +10463,11 @@ func _resume_hand(line_up: bool) -> void:
 	_refresh_deck_trays()
 	_refresh_ui()
 
-## Fumble: der ganze Block geht ohne Punkte in die Ablage. Charms mildern:
-## Schornsteinfeger verzeiht den ersten je Runde, Phönixfeder schickt den Block
-## ans Stapel-Ende, Kristallkugel zahlt fürs Überleben.
+## Fumble: der ganze Block geht ohne Punkte in die Ablage, GameRun.resolve_failed_reroll bucht alles
+## Übrige (Punkte, Topf, Reihe, Zähler, Charms) - wie RoundEngine._on_farkle. Der Flickenteppich
+## rettet die Hand, die Phönixfeder schickt den Block ans Stapel-Ende.
 func _on_farkle() -> void:
 	var ids := run.charm_ids()
-
-	# Schornsteinfeger: die Hand läuft mit den aktuellen Würfeln weiter;
-	# ein verziehener Farkle löst KEINE Farkle-Effekte aus.
-	if CharmEffects.forgives_first_farkle(ids) and not chimney_sweep_used_this_round:
-		chimney_sweep_used_this_round = true
-		hand_note = "Schornsteinfeger: Fumble verziehen – die Hand darf weiterlaufen."
-		_resume_hand(false)
-		return
-
-	# Ankerklausel: der erste Farkle JEDER Runde ist verziehen - dieselbe
-	# Mechanik wie der Schornsteinfeger, nur aus dem Vertrag.
-	if run.deal_anchor_active() and not anchor_clause_used_this_round:
-		anchor_clause_used_this_round = true
-		hand_note = "Ankerklausel: Der erste Fumble dieser Runde zählt nicht."
-		_resume_hand(false)
-		return
 
 	# Flickenteppich: einmal je Hand bleibt der höchste Würfel gehalten liegen,
 	# und die Hand läuft mit ihm weiter.
@@ -10098,54 +10476,65 @@ func _on_farkle() -> void:
 		_keep_highest_die_and_continue(ids)
 		return
 
-	# Kein 2D-Text mehr - die Fumble-Zeremonie (rotes Neon + Tisch-Stoßwelle)
-	# quittiert den echten Farkle (verziehene oben raus). Charm-Meldungen
-	# (Standuhr/Phönixfeder) dürfen die Leiste weiter nutzen.
+	# Undo und Rollback der Expansions retten die Hand; sonst ist der Fumble schon gebucht.
+	var thrown_eyes := 0
+	for i in last_thrown_slots:
+		thrown_eyes += dice.values[i]
+	var booking := run.resolve_failed_reroll(_volcanic_in_pit(),
+		{"dice": active_kinds, "faces": dice.face_indices, "thrown_eyes": thrown_eyes})
+	if String(booking["kind"]) != "fumble":
+		_restore_before_reroll()
+		if bool(booking["fork"]):
+			_append_block(active_kinds)
+		hand_note = ("Rollback" if booking["kind"] == "rollback" else "Undo") \
+			+ ": Der Neuwurf ist zurückgenommen."
+		_play_rig_rescue(booking)
+		_play_pot_fumble(booking)
+		_refresh_ui()
+		return
+
 	hand_note = ""
 	# Der Fumble geht in die Chronik, solange die Würfel noch liegen.
 	_log_record_farkle()
 	_sfx(&"round_fumble")
 	if table_screen != null:
 		table_screen.pit_fumble()
-
-	# Ein verziehener Farkle (oben) zählt bewusst NICHT gegen die "Saubere Runde".
 	round_farkled = true
 	_refresh_side_bet_panel()
 
-	# Der Kern zählt den Fumble (Lauf, Block, Runde), bucht Trostpreis, Pechsträhne,
-	# Hitzestau und Nachbrenner - das Licht fliegt erst hinterher.
-	var consolation_energy := run.note_fumble(_volcanic_in_pit())
-	if run.last_fumble_lost_part != null:
-		hand_note = "Hitzestau: %s ist zerstört." % run.last_fumble_lost_part.display_name
-	_destroy_fumble_charm()
-	if consolation_energy > 0:
+	# Die Strafgebühr wählt GameRun; die Diskette muß heraus, bevor der Charm fällt.
+	var disk: CharmDiskView = null
+	var lost := int(booking["charm_loss"])
+	if lost >= 0:
+		var lost_name := run.owned_charms[lost].display_name
+		disk = charm_row.release_disk(lost) if charm_row != null else null
+		run.destroy_charm(lost)
+		hand_note = "Strafgebühr: %s ist zerstört." % lost_name
+	if disk != null:
+		_eject_charm_disk(disk)
+	if int(booking["energy"]) > 0:
 		_flash_charm_and_pad(ids.find(Charm.CONSOLATION_PRIZE))
-		_play_rune_energy_volley(consolation_energy)
-	run.scar_fumble_dice(active_kinds, dice.face_indices)
-	# Beim Fumble fliegen die Würfel zu schnell weg, um sie zu lesen: an ihrer
-	# Stelle bleibt der Umriss samt Augenzahl stehen. Vor dem Verwerfen; der
-	# Phönixfeder-Zweig nimmt sie genauso mit.
+		_play_rune_energy_volley(int(booking["energy"]))
+	if int(booking["money"]) > 0:
+		_flash_charm_and_pad(ids.find(Charm.SHARD_COURT))
+	if bool(booking["point_free"]):
+		_flash_charm_and_pad(ids.find(Charm.CHIMNEY_SWEEP))
+		hand_note = "Schornsteinfeger: Fumble ohne Punktverlust – der Topf halbiert sich."
+	elif CharmEffects.farkle_doubles_points(ids) and int(booking["lost_points"]) == 0 and hand_total > 0:
+		_flash_charm_and_pad(ids.find(Charm.GRANDFATHER_CLOCK))
+		hand_note = "Standuhr: Fumble – die Rundenpunkte verdoppeln sich!"
+	# Beim Fumble fliegen die Würfel zu schnell weg, um sie zu lesen: an ihrer Stelle bleibt
+	# der Umriss samt Augenzahl stehen. Vor dem Verwerfen.
 	if table_screen != null:
 		_show_fumble_marks()
 	momentum_streak = 0
 	_update_charm_badges()
 	first_hand_after_farkle = true
-
-	# Scherbengericht: $2 je verworfenem Würfel - als Chip-Pakete vom Charm-Pad
-	# zum Chip-Tray. Die Phase hält solange SCORING, damit kein Wurf dazwischenfunkt.
-	var shard_income := CharmEffects.farkle_shard_income(active_kinds.size(), ids)
-	if shard_income > 0:
-		phase = Phase.SCORING
-		await _play_charm_money_payout(ids.find(Charm.SHARD_COURT), shard_income, Phase.SCORING)
-		if phase != Phase.SCORING:
-			return  # Reset während der Zeremonie
-		phase = Phase.IDLE
-
-	# Standuhr: der Farkle verdoppelt die aktuellen Rundenpunkte.
-	if CharmEffects.farkle_doubles_points(ids) and hand_total > 0:
-		hand_total *= 2
-		_animate_points_to(hand_total)
-		hand_note = "Standuhr: Fumble – die Rundenpunkte verdoppeln sich!"
+	# Die Punkte FALLEN sichtbar, der Topf stürzt weg, die Reihe fällt auf ×1.
+	if int(booking["lost_points"]) > 0 and table_screen != null:
+		table_screen.flash_goal_loss()
+	_animate_points_to(hand_total)
+	_play_pot_fumble(booking)
 
 	# Phönixfeder: beim ERSTEN Fumble der Runde kehrt der Block als weitere Hand
 	# ans Stapel-Ende zurück (die Hand bleibt trotzdem verloren).
@@ -10155,11 +10544,6 @@ func _on_farkle() -> void:
 		hand_note = "Phönixfeder: Fumble – der Block kehrt ans Ende des Vorrats zurück."
 	else:
 		_discard_pit()
-
-	# Versicherungsbetrug: jeder echte Farkle zahlt Trostgeld.
-	var consolation := run.farkle_consolation()
-	if consolation > 0:
-		run.add_money(consolation)
 
 	_log_finish_entry()
 
@@ -10171,19 +10555,6 @@ func _on_farkle() -> void:
 		if income > 0:
 			run.add_money(income)
 		_start_new_hand()
-
-## Strafgebühr (Boss): der Fumble zerstört einen Charm - die Diskette springt aus
-## ihrem Projektor, und der Tisch zieht sie ein wie beim Verkauf.
-func _destroy_fumble_charm() -> void:
-	var index := run.fumble_charm_loss()
-	if index < 0:
-		return
-	var lost := run.owned_charms[index].display_name
-	var disk := charm_row.release_disk(index) if charm_row != null else null
-	run.destroy_charm(index)  # charms_changed baut die Reihe
-	if disk != null:
-		_eject_charm_disk(disk)
-	hand_note = "Strafgebühr: %s ist zerstört." % lost
 
 ## Klausel-Wirkungen einer genommenen Hand: die mitwachsende Boss-Drossel. Die
 ## GEBÜHREN stehen nicht hier - sie zahlen an ihrem Auslöser (Servicegebühr beim
@@ -10235,6 +10606,10 @@ func _on_take_button_pressed() -> void:
 	# is_first_hand VOR dem Hochzählen von hands_taken_this_round auswerten.
 	var sel_ctx := _score_ctx_for_slots(slots)
 	var hand := DiceScoring.best_hand(sel_values, ids, hands_taken_this_round == 0, sel_materials, run.scoring_parts(), sel_ctx)
+	# Threading und Rekursion würfeln EINMAL; der Plan reist durch alle Läufe dieses Zugs.
+	var rig_plan := run.roll_hand_chance(String(hand["key"]), sel_values, sel_materials, sel_ctx)
+	if not rig_plan.is_empty():
+		sel_ctx[DiceScoring.CTX_RIG_PLAN] = rig_plan
 	# EINE Quelle wie in der Wertung - sonst nähme der Zug einen anderen Echo-Kopf
 	# als die Punkte, die er gerade gezeigt hat.
 	var sel_shape := DiceScoring.hand_shape(hand["key"], sel_values, ids, sel_ctx)
@@ -10255,7 +10630,7 @@ func _on_take_button_pressed() -> void:
 		int(sel_shape["echo_slot"]), DiceScoring.essence_sets_in(sel_ctx), sel_order,
 		run.is_boss_round(), hands_taken_this_round,
 		sel_participating,
-		run.chain_chip(String(hand["key"]))))
+		run.chain_chip(String(hand["key"])), breakdown.get("rig", {})))
 	RoundEngine.remap_breakdown_to_slots(breakdown, slots)
 	# Die Chronik hält den Zug fest, BEVOR irgendetwas gebucht wird: die Zerlegung
 	# ist fertig und die Grube liegt noch so da, wie sie gezählt wurde.
@@ -10273,22 +10648,16 @@ func _on_take_button_pressed() -> void:
 	_part_energy_shown = run.book_part_energy(String(hand["key"]))
 	_suppress_money_light = false
 	hands_taken_this_round += 1
+	var old_total := hand_total
 	var new_total: int = hand_total + int(breakdown["total"])
-	# Verluste zahlen an ihrem Auslöser: Servicegebühr und Steuerwetten hängen an
-	# der HAND, fallen also in dem Moment an, in dem sie gebankt wird - vor dem
-	# Zählen. Nie über den Kassenstand hinaus; tax_side_bets klemmt selbst und
-	# lässt eine ungedeckte Wette verfallen.
-	var hand_fee := run.hand_fee()
-	if hand_fee > 0:
-		run.add_money(-mini(hand_fee, run.money))
-	var hand_wage := run.hand_wage()
-	if hand_wage > 0:
-		run.add_money(hand_wage)
+	# Steuerwetten hängen an der HAND und fallen an, wenn sie gebankt wird - vor dem Zählen.
 	_tax_side_bets(slots.size())  # bucht wie eh und läßt je Zahlung einen Chip auflaufen
 	await _play_take_animation(breakdown, new_total)
 	if phase != Phase.SCORING:
 		return  # Reset während der Animation - nichts mehr anwenden
 	hand_total = new_total
+	# Jede erreichte Überladung zahlt in den Topf; die Ware fällt nach dem Einlauf der Hand.
+	_play_pot_deposits(run.pay_overcharge(old_total, new_total))
 
 	# Rundenbilanz für die Nebenwetten fortschreiben (beste Kombi + höchste Hand;
 	# taken_dice_this_round folgt weiter unten, daher Fenster-Refresh erst danach).
@@ -10316,7 +10685,7 @@ func _on_take_button_pressed() -> void:
 		ids, echo_slot, _effective_essence_sets(), take_order,
 		run.is_boss_round(), _visible_pit_slots(),
 		hands_taken_this_round - 1, run.round_bare_dice, discarded_this_round, combination,
-		run.clause_face_growth(), take_parts)
+		0, take_parts, breakdown.get("rig", {}))
 	# Trinkgeldglas: nur die Bilanz - die Zeremonie hat jedes Paket längst an
 	# seinem Krit losgeschickt, gebucht wird bei Ankunft.
 	report.tip_money = ScoreBreakdown.tip_money_total(breakdown)
@@ -10337,6 +10706,9 @@ func _on_take_button_pressed() -> void:
 		_pulsing_combos[harvest_key] = true  # der Chip zeigt den alten Wert bis zum Einschlag
 	run.book_take_runes(report, harvest_key)
 	_play_rune_harvest(report.harvests, harvest_key, report.harvest)
+	# Shader: der Chip zeigt den alten Wert, bis das Licht der Maschine ankommt.
+	_shader_held = ((breakdown.get("rig", {}) as Dictionary).get("growth_all", {}) as Dictionary).duplicate()
+	_note_rig_take(run.note_take(harvest_key, breakdown, active_kinds, dice.face_indices))
 	# Brücken, Parallelschaltungen und Tscherenkow-Krits ziehen Energie. Ausgeben animiert nicht -
 	# der Speicher zieht sich still aus energy_changed nach.
 	report.energy_spent = int(breakdown.get("energy_spent", 0))
@@ -10369,15 +10741,6 @@ func _on_take_button_pressed() -> void:
 		for slot in gilded:
 			_flash_scoring_die(slot)
 		hand_note = "Midashandschuh: %d Seiten vergoldet." % gilded.size()
-
-	# Goldener Handschlag: "erster Würfel" ist der erste der Zähl-Reihenfolge.
-	var handshake_slot: int = take_order[0] if not take_order.is_empty() else -1
-	if handshake_slot >= 0 and handshake_slot < active_kinds.size():
-		if run.apply_golden_handshake(active_kinds[handshake_slot], int(breakdown["total"])):
-			hand_note = "Goldener Handschlag: der Würfel ist pures Gold."
-			await _play_golden_handshake(handshake_slot)
-			if phase != Phase.SCORING:
-				return  # Reset während der Zeremonie
 
 	# Lumpensammler beim Nehmen. Straßenmusiker zahlt NICHT hier, sondern pro
 	# ausgelöstem Würfel während der Zähl-Animation (siehe _play_take_animation).
@@ -10413,8 +10776,7 @@ func _on_take_button_pressed() -> void:
 	taken_dice_this_round += dice.count()
 	pendulum_acc = maxi(0, pendulum_acc - dice.count())  # Pendel schwingt zurück, nie unter 0
 	full_reroll_stacks = 0
-	# Abzocke und Schutzgeld sind längst kassiert - die Abzocke je gezähltem
-	# Würfel (_pay_die_fees), das Schutzgeld an seinem Charm-Schritt.
+	# Das Schutzgeld ist längst kassiert, an seinem Charm-Schritt.
 	_apply_hand_clauses(String(hand["key"]))
 	_update_charm_badges()
 	_refresh_side_bet_panel()  # Live-Fortschritt der Nebenwetten (alle Stats final)
@@ -10499,7 +10861,7 @@ func _play_take_animation(breakdown: Dictionary, new_total: int) -> void:
 	var key: String = breakdown["key"]
 	_take_combo_key = key
 	var combo_base: int = breakdown["combo"]["base_add"]
-	var combo_mult: int = breakdown["combo"]["mult_add"]
+	var combo_mult: float = breakdown["combo"]["mult_add"]
 	var combo_travel := 0.0
 	if combo_labels.has(key):
 		_tween_combo_label(combo_labels[key], PAYOUT_LABEL_GLOW_COLOR, 1.3)
@@ -10542,9 +10904,6 @@ func _play_take_animation(breakdown: Dictionary, new_total: int) -> void:
 	for j in cids.size():
 		if cids[j] == Charm.STREET_MUSICIAN:
 			musician_indices.append(j)
-	# Dieselbe Regel andersherum: die Abzocke kostet JE gezähltem Würfel und
-	# fällt an SEINEM Schritt an, nicht gebündelt am Ende.
-	var die_fee := run.scored_die_fee()
 
 	# 3) Würfel-Schritte in Reihen-Ordnung: je Aktivierung Augen + Material,
 	# dann die würfelgebundenen Charms DIESES Würfels (additiv, dann Krit) -
@@ -10553,7 +10912,6 @@ func _play_take_animation(breakdown: Dictionary, new_total: int) -> void:
 		var step: Dictionary = breakdown["die_steps"][step_index]
 		var slot: int = step["slot"]
 		_pay_street_musician(musician_indices)
-		_pay_die_fees(die_fee)
 		var die_px := table_screen.world_to_pixel(dice.bodies[slot].global_position)
 		# Zuwachs-Zahlen steigen aus dem Podest unter dem Würfel auf.
 		var gain_px := die_px
@@ -10619,6 +10977,11 @@ func _play_take_animation(breakdown: Dictionary, new_total: int) -> void:
 	if not await _play_clause_spotlight(String(breakdown["key"])):
 		return
 
+	# 4c) Expansions ganz hinten: je Schritt blitzt die Maschine, ihr Licht fährt in Basis und Mult.
+	for step: Dictionary in breakdown.get("expansion_steps", []):
+		if not await _play_rig_step(step):
+			return
+
 	# 5) Auf alle fliegenden Kometen warten, dann zu Basis × Mult verschmelzen.
 	if not await _wait_score_comets():
 		return
@@ -10628,6 +10991,12 @@ func _play_take_animation(breakdown: Dictionary, new_total: int) -> void:
 	# genau ihre Gesamtdauer abwarten, dann weiter.
 	var merge_dur := table_screen.merge_orbs(breakdown["merge_total"], clears_goal)
 	if not await _score_step_wait(merge_dur):
+		return
+	# 5b) Schluß-Faktoren der Expansions schlagen auf die fertige Summe ein.
+	for step: Dictionary in breakdown.get("final_steps", []):
+		if not await _play_rig_final(step, clears_goal, key):
+			return
+	if not await _wait_score_comets():
 		return
 
 	# 6) Nach-Schritte arbeiten auf der Gesamtzahl - Kometen vom Dock in die Summe.
@@ -10657,13 +11026,6 @@ func _pay_street_musician(musician_indices: Array[int]) -> void:
 		_flash_charm_and_pad(j)
 		_fire_charm_money_packet(_charm_trail_source_px([j]), 1, Phase.SCORING)
 
-## Der Verlust EINES gezählten Würfels: die Abzocke-Klausel. Gebucht im Moment
-## seines Zähl-Schritts (die Ausgabe-Animation läuft von selbst), nie über den
-## Kassenstand hinaus.
-func _pay_die_fees(die_fee: int) -> void:
-	if die_fee > 0:
-		run.add_money(-mini(die_fee, run.money))
-
 ## Würfel-Schritt: jede Auslösung als eigene Kette Würfel-Puls (Augen+Material)
 ## -> Charm-Anteil (würfelgebundene Charms, Komet vom Dock-Pad) -> Krit-Schläge
 ## (Material, Essenz), mit eigener Ankunftspause je Glied - so ist das Mehrfach-Auslösen
@@ -10671,7 +11033,12 @@ func _pay_die_fees(die_fee: int) -> void:
 ## false = Abbruch (Reset).
 func _play_die_step(step: Dictionary, slot: int, die_px: Vector2, gain_px: Vector2, glow_by_slot: Dictionary) -> bool:
 	# Je Würfel-Trigger erst seine Seiten-Zündungen, dann sein Röntgen-Glied.
+	var chain := 0
 	for group: Dictionary in step["die_triggers"]:
+		# Weitere Auslösungen der Expansions (Rekursion, Threading) tragen ein Kettenzeichen.
+		if bool(group.get("recursion", false)):
+			chain += 1
+			table_screen.spawn_gain_number(die_px + Vector2(0.0, -60.0), "↻%d" % chain, RECURSION_COLOR, 1.2, true)
 		for pulse: Dictionary in group["firings"]:
 			if not await _play_die_pulse(pulse, slot, die_px, gain_px, glow_by_slot,
 					step["eye_charm_indices"]):
@@ -11265,13 +11632,14 @@ func _flash_charm_and_pad(index: int) -> void:
 
 ## Zuwachs eines Zählschritts als schwebende Zahl aus der Quelle: "+N" bzw.
 ## "×N"; Basis cyan, Mult gold. Rein schmückend.
-func _spawn_score_gains(source_px: Vector2, base_add: int, mult_add: int, base_x: int = 1, mult_x: float = 1.0) -> void:
+func _spawn_score_gains(source_px: Vector2, base_add: int, mult_add: float, base_x: int = 1, mult_x: float = 1.0) -> void:
 	if base_add != 0:
 		table_screen.spawn_gain_number(source_px, "+%d" % base_add, table_screen.TRAIL_BASE_COLOR)
 	if base_x != 1:
 		table_screen.spawn_gain_number(source_px, "×%d" % base_x, table_screen.TRAIL_BASE_COLOR)
-	if mult_add != 0:
-		table_screen.spawn_gain_number(source_px, "+%d" % mult_add, table_screen.TRAIL_MULT_COLOR)
+	if not is_zero_approx(mult_add):
+		var text := "+%d" % roundi(mult_add) if is_equal_approx(mult_add, roundf(mult_add)) else "+%.1f" % mult_add
+		table_screen.spawn_gain_number(source_px, text, table_screen.TRAIL_MULT_COLOR)
 	if not is_equal_approx(mult_x, 1.0):
 		table_screen.spawn_gain_number(source_px, ScoreBreakdown.format_mult(mult_x), table_screen.TRAIL_MULT_COLOR)
 
@@ -11314,53 +11682,6 @@ func _charm_trail_source_px(charm_indices: Array) -> Vector2:
 	var slot := _charm_slot(int(charm_indices[0])) if not charm_indices.is_empty() else -1
 	return _charm_anchor_px(slot)
 
-## Goldener Handschlag: der Würfel wird vor aller Augen zu Gold - Ton-Sweep mit
-## Pop, Blitz auf dem Höhepunkt, dann zurück auf den Ruheton. Die Seiten TRAGEN
-## das Gold bereits (apply_golden_handshake hat gebucht und pool_changed
-## gemeldet), die Zeremonie erzählt nur die Verwandlung. Ein Reset bricht ab und
-## setzt den Ton zurück.
-func _play_golden_handshake(slot: int) -> void:
-	if slot < 0 or slot >= dice.count() or not dice.roots[slot].visible:
-		return
-	var display: DieFaceDisplay = dice.face_displays[slot]
-	if display == null:
-		return
-	var rest: Color = DiceController.KIND_TINTS.get(dice.slot_defs[slot].style_id, Color.WHITE)
-	var base_scale := Vector3.ONE * DiceTrayView.DIE_SCALE
-	var sweep := create_tween()
-	sweep.set_parallel(true)
-	sweep.tween_method(display.set_tint, rest, CasinoStyle.GOLD_INTENSE, HANDSHAKE_SWEEP_TIME) \
-		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	sweep.tween_property(display, "scale", base_scale * HANDSHAKE_SWELL, HANDSHAKE_SWEEP_TIME) \
-		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	await sweep.finished
-	if not _handshake_alive(display, rest):
-		return
-	var flash := create_tween()
-	flash.tween_method(display.set_tint, CasinoStyle.GOLD_INTENSE, DIE_FLASH_PEAK_COLOR, HANDSHAKE_FLASH_TIME * 0.5) \
-		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	flash.tween_method(display.set_tint, DIE_FLASH_PEAK_COLOR, CasinoStyle.GOLD_INTENSE, HANDSHAKE_FLASH_TIME * 0.5) \
-		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	await flash.finished
-	if not _handshake_alive(display, rest):
-		return
-	var settle := create_tween()
-	settle.set_parallel(true)
-	settle.tween_method(display.set_tint, CasinoStyle.GOLD_INTENSE, rest, HANDSHAKE_SETTLE_TIME) \
-		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	settle.tween_property(display, "scale", base_scale, HANDSHAKE_SETTLE_TIME) \
-		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	await settle.finished
-
-## Trägt die Phase die Handschlag-Zeremonie noch? Sonst fällt der Ton sofort
-## zurück, damit kein Würfel golden hängen bleibt.
-func _handshake_alive(display: DieFaceDisplay, rest: Color) -> bool:
-	if not is_instance_valid(display):
-		return false
-	if phase == Phase.SCORING:
-		return true
-	display.set_tint(rest)
-	return false
 
 ## Lässt den Wurf-Würfel in slot golden aufblitzen (Zähl-Animation).
 func _flash_scoring_die(slot: int) -> void:
@@ -11689,7 +12010,6 @@ func _reset_game() -> void:
 	_connect_run()
 
 	_jewelry_box_upgrades.clear()  # Funde des alten Laufs sind fort
-	_deal_pick = -1
 	_encore_packs.clear()
 	last_thrown_slots.clear()
 	if table_screen != null:
@@ -11698,10 +12018,6 @@ func _reset_game() -> void:
 	if table_screen != null and table_screen.hub != null:
 		table_screen.hub.reset_pages()
 	_opening_page_up = false
-	_path_page_mode = PathMapView.MODE_NONE
-	_solder_open = false
-	if path_map != null:
-		path_map.close()
 	if lexikon_view != null:
 		lexikon_view.reset()  # die Verweis-Historie stirbt mit dem Lauf
 	if payout_ledger != null:
@@ -11713,9 +12029,11 @@ func _reset_game() -> void:
 	# Frischer Run: der Puls ruht, bis wieder zum ersten Mal gewürfelt wird.
 	if table_screen != null:
 		table_screen.set_round_pulse(false)
-	if route_choice != null:
-		route_choice.close()  # eine offene Wahl gehört zum alten Lauf
-	route_pending = false
+	if boss_offer_view != null:
+		boss_offer_view.close()  # ein offenes Angebot gehört zum alten Lauf
+	_rig_choice_hard()  # ebenso eine Wahl nach dem Boss und die Platzwahl
+	_slot_pick = {}
+	_rig_hard()
 	if log_open:
 		_close_round_log()
 	round_log.clear()
@@ -11777,7 +12095,8 @@ func _connect_run() -> void:
 	_settle_part_install_hard()  # ein Einbau des alten Laufs schuldet nichts mehr
 	if chip_dress != null:
 		chip_dress.settle_hard()  # und die Fassung des Trays trägt keinen Blitz hinüber
-	_settle_circuit_board_hard()  # und das Schaltfeld trägt keine Lieferung hinüber
+	_sync_expansion_field(true)
+	_pot_hard()
 	charm_library.run = run
 	run.money_changed.connect(_on_money_changed)
 	_sfx_charm_count = run.owned_charms.size()
@@ -11788,12 +12107,12 @@ func _connect_run() -> void:
 	run.pool_changed.connect(_on_pool_changed)
 
 	run.combo_parts_changed.connect(_on_combo_parts_changed)
-	# Unterschrift/Abrechnung: Marken, Fahrplan und Wett-Preise sofort nachziehen.
-	run.deals_changed.connect(_on_deals_changed)
+	# Boss-Kondition und Etappe: Hub und Wett-Preise sofort nachziehen.
+	run.clauses_changed.connect(_on_clauses_changed)
+	run.leg_changed.connect(_refresh_hub_info)
 
 	_sfx_energy = run.energy
 	run.energy_changed.connect(_on_energy_changed)
-	run.deposit_energy.connect(_play_deal_energy_volley)
 	# Paket-Einsätze werden bezahlbar oder knapp, während die Wettannahme offen ist.
 	run.packs_changed.connect(_refresh_side_bet_affordability)
 	_shown_money = run.money  # kein Geld-Licht beim Spielstart
@@ -11866,141 +12185,82 @@ func _on_secret_powerbank_purchased(from_px: Vector2) -> void:
 	if energy_bank != null:
 		energy_bank.fly_in(from)
 
-## Ob die Auslage gerade auf dem Grubenboden liegt: dann weicht ihr das Mobiliar.
-## Die Grube bleibt begehbar - gesperrt ist nur der Wurf (route_pending).
-func _route_choice_open() -> bool:
-	return route_choice != null and route_choice.visible
+## Ob das Boss-Angebot gerade auf dem Grubenboden liegt: dann weicht ihm das Mobiliar.
+## Die Grube bleibt begehbar - gesperrt ist nur der Wurf.
+func _boss_offer_open() -> bool:
+	return boss_offer_view != null and boss_offer_view.visible
 
-## Spannt die Auslage über den GANZEN Grubenboden.
-func _place_route_choice() -> void:
-	if route_choice == null or table_screen == null or table_screen.pit_window == null:
+## Liegt ein Boss-Angebot, das noch entschieden werden muß?
+func _boss_waits() -> bool:
+	return run != null and run.boss_pending()
+
+## Spannt das Angebot über den GANZEN Grubenboden.
+func _place_boss_offer() -> void:
+	if boss_offer_view == null or table_screen == null or table_screen.pit_window == null:
 		return
 	var pit := Rect2(table_screen.pit_window.position, table_screen.pit_window.size)
 	var inset := pit.size.x * PIT_FLOOR_INSET
-	route_choice.position = pit.position + Vector2(inset, inset)
-	route_choice.size = pit.size - Vector2(inset, inset) * 2.0
+	boss_offer_view.position = pit.position + Vector2(inset, inset)
+	boss_offer_view.size = pit.size - Vector2(inset, inset) * 2.0
 
-## Erster Grubenzoom der Runde: die Auslage kommt auf den Grubenboden. Ohne
-## Display-Fläche fällt die Wahl automatisch aufs erste Angebot (2D-Rückfall).
-func _open_route_choice() -> void:
-	if run.route_offers.is_empty():
+## Grubenzoom mit liegendem Angebot: die Karte kommt auf den Grubenboden. Ohne Display-Fläche
+## nimmt der 2D-Rückfall an.
+func _open_boss_offer() -> void:
+	if not _boss_waits():
 		return
-	if route_choice == null or table_screen == null:
-		_sign_first_deal()
+	if boss_offer_view == null or table_screen == null:
+		_decide_boss(true)
 		return
-	_place_route_choice()
-	route_choice.open(run.route_view_state())
-	# Dieselbe Auslage behält ihre Wahl, wenn die Grube wieder aufgeht.
-	route_choice.select(_deal_pick if _deal_pick < run.route_offers.size() else -1)
+	_place_boss_offer()
+	boss_offer_view.open(run.leg_state())
 
-## Ohne Display-Fläche (2D-Rückfall): der erste Deal.
-func _sign_first_deal() -> void:
-	if run.path_pending():
-		var lanes := run.path_reachable()
-		if not lanes.is_empty():
-			_on_path_signed(lanes[0])
+## ANNEHMEN oder AUFSCHIEBEN: GameRun bucht, dann Zurren und Rundenbeginn-Wirkungen, wie
+## RoundEngine._start_decided_round.
+func _decide_boss(accept: bool) -> void:
+	if not _boss_waits() or phase != Phase.IDLE:
 		return
-	_on_deal_signed(0)
-
-## Eine Deal-Karte in der Grube ist gewählt: sie trägt Gold-Saum und „Unterschreiben“.
-func _on_route_selected(index: int) -> void:
-	_deal_pick = index
-	if route_choice != null:
-		route_choice.select(index)
-	_sfx(&"pack_pick")
-
-## Deal unterschrieben (Boss-Runde): GameRun bucht Klauseln und merkt die Seele, Karten weg,
-## JETZT erst greifen die Rundenbeginn-Wirkungen (die Boss-Kondition muss vor der Drossel stehen).
-func _on_deal_signed(index: int) -> void:
-	if not route_pending or phase != Phase.IDLE:
-		return  # nie zweimal unterschreiben
-	if index < 0 or index >= run.route_offers.size():
-		return
-	_sign_round(_route_card_has(index, DealClause.FORCED_AUCTION),
-		func() -> bool:
-			run.take_route(index)
-			return true)
-	_deal_pick = -1
-
-## Knoten der LEITERBAHN unterschrieben (Runde 1-5): derselbe Weg wie ein Deal.
-func _on_path_signed(lane: int) -> void:
-	if not route_pending or phase != Phase.IDLE or not run.path_pending():
-		return
-	if not run.path_reachable().has(lane):
-		return
-	var node := run.path_node(run.path_round_row(), lane)
-	var before := run.akt_circuits.duplicate()
-	_sign_round(String(node.get("malus", "")) == DealClause.FORCED_AUCTION,
-		func() -> bool: return run.take_path(lane))
-	_deliver_new_circuits(before)
-
-## Die EINE Unterschrift einer Runde: bucht über take (Deal oder Knoten), dann Zurren und
-## Rundenbeginn-Wirkungen. auction = die Zwangsversteigerung liegt auf dem Gewählten.
-func _sign_round(auction: bool, take: Callable) -> void:
-	var energy_before := run.energy
-	# Zwangsversteigerung: die Diskette muss heraus, BEVOR GameRun den Charm verkauft.
-	var auction_disk: CharmDiskView = null
-	var auction_from := Vector2.INF
-	if auction and charm_row != null:
-		var at := run.auction_charm_index()
-		if at >= 0:
-			auction_from = _charm_anchor_px(at)
-			auction_disk = charm_row.release_disk(at)
-	_money_comet_origin = auction_from
-	var booked: bool = take.call()
-	_money_comet_origin = Vector2.INF
-	if auction_disk != null:
-		if booked:
-			_eject_charm_disk(auction_disk)
-		else:
-			charm_row.set_charms(run.owned_charms, _incoming_charm_disks, true)
+	var booked := run.accept_boss() if accept else run.postpone_boss()
 	if not booked:
 		return
-	if run.last_scrapped_part != null:
-		hand_note = "Schrottpresse: %s ist zerstört." % run.last_scrapped_part.display_name
-		run.last_scrapped_part = null
-	# Startkapital & Co. prägen Energie SOFORT - GameRun hat gebucht, das Licht
-	# holt nach: je ⚡ ein Komet auf dem Weg der Überladungs-Auszahlung.
-	_play_deal_energy_volley(run.energy - energy_before)
 	_sfx(&"pack_confirm")
-	route_pending = false
-	_commit_round()  # ab der Unterschrift sind die Würfel im Spiel
-	_apply_short_time()
-	_update_charm_badges()  # Projektor-Ausfall: der abgeschaltete Charm zeigt AUS
-	if route_choice != null:
-		route_choice.close()
+	_note_bet_refund()
+	_refresh_side_bet_panel()
+	if boss_offer_view != null:
+		boss_offer_view.close()
+	if next_draw_index == 0:
+		_load_round_blocks()
+	_commit_round()
 	_apply_round_start_effects()
-	_refresh_round_hud()  # ein Quota-Aufschlag verschiebt den Balken sofort
+	_refresh_round_hud()
+	_animate_points_to(hand_total, false)
 	_refresh_hub_info()
 	_refresh_ui()
 
-## Trägt die Deal-Karte index der Auslage diese Klausel?
-func _route_card_has(index: int, clause_id: String) -> bool:
-	if index < 0 or index >= run.route_offers.size():
-		return false
-	return GameRun.card_clauses(run.route_offers[index]).has(clause_id)
-
-## Rundenbeginn-Wirkungen (Charms UND Deals): Glückszahl, Drossel, Rampenlicht.
-## Läuft entweder direkt beim Rundenstart (Runde 1, ohne
-## Auslage) oder mit der Unterschrift.
+## Rundenbeginn-Wirkungen (Charms und Boss-Kondition): Glückszahl, Drossel, Rampenlicht.
+## Läuft direkt beim Rundenstart oder, liegt ein Boss-Angebot, mit der Entscheidung.
 func _apply_round_start_effects() -> void:
+	_call_draft.clear()
+	# Erlaß und Zins der Expansions buchen hier: ihr Geld-Licht startet an der Overflow-Maschine.
+	if run.rig.has(Expansion.OVERFLOW) and expansion_field != null and table_screen != null:
+		_money_comet_origin = table_screen.world_to_pixel(
+			expansion_field.slot_world(run.rig.owned_ids().find(Expansion.OVERFLOW), -1))
 	run.apply_round_start_charms()
+	_money_comet_origin = Vector2.INF
+	_play_rig_round_begin()
 	_update_charm_badges()  # frisch gewürfelte Glückszahl (Lumpensammler)
 	if table_screen != null:
 		_set_spotlight_combo(run.spotlight_combo)
-		_set_throttled_combos(run.throttled_combos)  # Stresstest: Chips auf AUS
+		_set_throttled_combos(run.throttled_combos)  # Boss-Kondition: Chips auf AUS
 
 func _start_new_round() -> void:
 	_cancel_deck_shift()
 	_cancel_charm_drag()
 	_cancel_lineup()
 	# Die Runde ist noch nicht festgezurrt: die Werkbank bleibt bis zur
-	# Unterschrift (bzw. bis zum ersten Wurf) bearbeitbar.
+	# Boss-Entscheidung bzw. bis zum ersten Wurf bearbeitbar.
 	round_committed = false
 	_sync_editing_lock()
 	hands_taken_this_round = 0
-	chimney_sweep_used_this_round = false
-	anchor_clause_used_this_round = false
 	phoenix_used_this_round = false
 	taken_dice_this_round = 0
 	recycling_used_this_round = false
@@ -12021,14 +12281,12 @@ func _start_new_round() -> void:
 		_close_round_log()
 	round_log.clear()
 
-	# Liegt eine Auslage bereit, warten die Rundenbeginn-Wirkungen auf die
-	# Unterschrift: sonst stünde die Drossel fest, bevor die Boss-Kondition gewählt ist.
-	# Runde 1-5 wartet auf einen Knoten der LEITERBAHN, die Boss-Runde auf ihren Deal.
-	route_pending = not run.route_offers.is_empty() or run.path_pending()
-	if not route_pending:
+	# Liegt ein Boss-Angebot, warten die Rundenbeginn-Wirkungen auf die Entscheidung:
+	# sonst stünde die Drossel fest, bevor die Boss-Kondition gilt.
+	if not _boss_waits():
 		_apply_round_start_effects()
 	elif table_screen == null:
-		_sign_first_deal.call_deferred()  # ohne Display-Fläche der erste Deal bzw. Knoten
+		_decide_boss.call_deferred(true)  # ohne Display-Fläche: annehmen
 
 	if test_materials_enabled:
 		run.randomize_all_materials()
@@ -12049,23 +12307,14 @@ func _start_new_round() -> void:
 		_open_side_bet_betting()
 	_start_new_hand()
 
-## Kurzarbeit: der letzte Block ruht diese Runde.
-func _apply_short_time() -> void:
-	if run.short_time_blocks() <= 0 or round_block_sizes.size() - next_block <= 1:
-		return
-	var cut: int = round_block_sizes.pop_back()
-	round_pool_kinds.resize(round_pool_kinds.size() - cut)
-	_refresh_deck_trays()
-
-## Zurren der Runde - Unterschrift oder, ohne Auslage, der erste Wurf. Beides
-## macht dasselbe und darf je Runde nur EINMAL passieren: die Werkbank schließt und
-## der Vorrat versinkt. Gemischt wird nichts.
+## Zurren der Runde - die Boss-Entscheidung oder der erste Wurf. Beides macht dasselbe
+## und darf je Runde nur EINMAL passieren: die Werkbank schließt und der Vorrat versinkt.
 func _commit_round() -> void:
 	if round_committed:
 		return
 	round_committed = true
 	_sfx(&"round_commit")
-	# Mit der Unterschrift ist die Ladenzeit vorbei - die Tore des Regals schließen.
+	# Ab hier ist die Ladenzeit vorbei - die Tore des Regals schließen.
 	shop_reopen_allowed = false
 	_sync_editing_lock()
 	# Das RASTER darf nur stehen, solange der Vorrat stehen dürfte: das Zurren
@@ -12075,7 +12324,7 @@ func _commit_round() -> void:
 	_bench_dice_home_hard(true)
 	# Ab hier ist der Vorrat der TRÄGER im offenen Pit: das Pool-Tray sinkt und
 	# steht dort sichtbar weiter. Vor dem Refresh, damit der ihn schon als Träger
-	# füllt. (Das Zurren ist der eine Moment - Unterschrift ODER erster Wurf.)
+	# füllt.
 	_sink_pool_tray()
 	_refresh_deck_trays()
 
@@ -12085,6 +12334,7 @@ func _start_new_hand() -> void:
 	rerolls_this_hand = 0
 	patchwork_used_this_hand = false
 	smother_used_this_hand = false
+	run.begin_hand()
 	_update_charm_badges()
 	# full_reroll_stacks bleibt stehen - der Rote Knopf stapelt bis zum
 	# nächsten NEHMEN, nicht je Hand.
@@ -12106,10 +12356,8 @@ func _round_should_end() -> bool:
 		or hands_taken_this_round >= run.max_hands_this_round() \
 		or _remaining_in_pool() <= 0
 
-## Rundenende: MONEY_PER_ROUND_CLEAR EINMAL für die geschaffte Quota, je
-## ungezogenem Würfel MONEY_PER_UNUSED_DIE - und je gefüllter Überladungs-Stufe
-## eine Energie (⚡). Was nicht mehr in die Börse passt, fällt zum alten Satz als
-## Geld an. Die Auszahlung läuft als Tisch-Animation, bevor der Shop aufgeht; die
+## Rundenende: MONEY_PER_ROUND_CLEAR EINMAL für den geschafften Blind, je
+## ungezogenem Würfel MONEY_PER_UNUSED_DIE. Die Auszahlung läuft als Tisch-Animation, bevor der Shop aufgeht; die
 ## Phase springt schon auf PAYOUT, damit derweil nichts anklickbar bleibt.
 ## Die WAREN-Plots der Seite, gemerkt bei der Buchung und gesetzt erst in der
 ## Karten-Phase - die Namen erscheinen, wenn die Karten gezählt werden.
@@ -12164,19 +12412,11 @@ func _on_round_complete() -> void:
 			if phase != Phase.PAYOUT:
 				return  # Spiel wurde während des Aufdeckens zurückgesetzt
 		var ids := run.charm_ids()
-		# Deal-Faktor auf die ganze Auszahlung; Leergut/Blackout streichen die
-		# Würfel-Zeile ganz, die Sparprämie legt auf sie drauf (wie das Sparschwein).
-		var factor := run.round_payout_factor()
-		var base_blind := roundi(MONEY_PER_ROUND_CLEAR * factor)
-		var per_die := 0
-		if run.unused_dice_pay():
-			per_die = roundi((MONEY_PER_UNUSED_DIE + CharmEffects.unused_die_bonus(ids)
-				+ run.deal_unused_die_bonus()) * factor)
+		var per_die := MONEY_PER_UNUSED_DIE + CharmEffects.unused_die_bonus(ids)
 		# Die übrigen Würfel: die ungezogenen UND die ungewertet in der Grube
 		# liegenden (Beenden vor dem Nehmen) - EINMAL erfasst, dann geteilt.
 		var leftover_dice := _unused_die_entries()
-		# Knallgas: die Kettenreaktion im Stapel - je übrigem Würfel ein eigener
-		# Satz. Leergut/Blackout streichen die Zeile ganz, also auch sie.
+		# Knallgas: die Kettenreaktion im Stapel - je übrigem Würfel ein eigener Satz.
 		var per_die_row := _leftover_die_payouts(per_die, ids, leftover_dice)
 		# Schmuckkästchen: je übrigem Würfel 10% Chance auf eine Material-Gravur.
 		# Gebucht HIER, gezeigt erst an seinem Dock-Platz in der Charm-Zeremonie.
@@ -12187,18 +12427,12 @@ func _on_round_complete() -> void:
 		# Füllhorn: die Prämie hängt am BALKEN, also an den geräumten Stufen -
 		# gebucht hier, gezeigt an seinem Dock-Platz.
 		_encore_packs = run.apply_encore(stages)
-		# Aufteilung VOR jeder Buchung DIESER Zählsequenz (die Wetten haben schon
-		# gezahlt, ihre ⚡ füllt die Börse zuerst): die Zeremonie plant daraus ihre
-		# Kometen und bucht sie einzeln bei Ankunft.
-		var split := run.energy_split(stages)
-		# Zinsen rechnen auf demselben Stand - Wett-Geld verzinst also mit - und
-		# reisen mit dem Quota-Kometen: ein eigener Komet für ein paar Dollar
-		# wäre Zeremonie um ihrer selbst willen.
-		var interest := run.interest_income()
-		var exchange := run.exchange_income()
-		await _play_round_clear_payout(base_blind, interest, per_die_row, stages, split, leftover_dice, exchange)
+		await _play_round_clear_payout(per_die_row, leftover_dice)
 		if phase != Phase.PAYOUT:
 			return  # Spiel wurde während der Auszahlung zurückgesetzt
+		# Expansions zahlen am Rundenende (gebucht von GameRun), je Patch eine Zeile.
+		for row: Dictionary in run.round_end_rig_income(round_block_sizes.size() - next_block):
+			_ledger_money("rig:%s" % row["patch"], String(row["name"]), int(row["money"]))
 		# Rundenende-Charms: strikt links nach rechts, je Charm eine sichtbare
 		# Wirkung (Geld-Komet zum Chip-Tray, Gravur-Meteore in die Schublade).
 		await _play_round_end_charm_ceremony(ids, stages)
@@ -12218,22 +12452,19 @@ func _on_round_complete() -> void:
 		if phase != Phase.PAYOUT:
 			return
 		_bet_stage = SideBetPanel.STAGE_NONE  # der Tresen ist abgerechnet und leer
-		# Kein Deal überlebt seine Runde: die Marken wischen an JEDEM Rundenende -
-		# NACH den Wetten, deren Quoten noch dazugehörten. Erst der sichtbare Wisch,
-		# dann die Buchung, sonst wären die Marken fort, bevor der Spieler das Ende
-		# bemerkt. Die Abrechnung des Stresstests räumt danach nur noch die Sperren.
-		await _sweep_deal_tokens()
-		if phase != Phase.PAYOUT:
-			return  # Spiel wurde während des Wischs zurückgesetzt
-		# Boss-Runde: die Seelen-Karte - gebucht zuerst, dann fliegt sie als Licht vom Hub
-		# auf ihren Lager-Platz.
-		var reward_cards: Array[Pack] = []
-		if run.is_boss_round():
-			run.settle_block_deals()
-			var soul_card := run.grant_stress_reward()
-			if soul_card != null:
-				reward_cards.append(soul_card)
-		_fly_reward_cards(reward_cards)
+		# Boss-Sieg: erst wischt die Kondition sichtbar, dann bucht GameRun Seele, Topf und
+		# Sieg; die Seelen-Karte fliegt als Licht vom Hub auf ihren Lager-Platz.
+		var boss_won := run.is_boss_round()
+		if boss_won:
+			await _sweep_clause_rows()
+			if phase != Phase.PAYOUT:
+				return  # Spiel wurde während des Wischs zurückgesetzt
+			var reward := run.grant_boss_reward()
+			var reward_cards: Array[Pack] = []
+			if reward.get("soul_card") != null:
+				reward_cards.append(reward["soul_card"])
+			_fly_reward_cards(reward_cards)
+			_play_pot_deposits([reward.get("receipt", {})] as Array[Dictionary])
 		# Die Seite steht still, bis der Spieler kassiert. Gepollt statt auf ein
 		# Signal gewartet: ein Reset darf nicht auf etwas warten, das nie kommt.
 		if payout_ledger != null:
@@ -12262,16 +12493,12 @@ func _on_round_complete() -> void:
 			await get_tree().create_timer(HubView.PAGE_FADE + 0.05).timeout
 			if phase != Phase.PAYOUT:
 				return
-		# LÖTEN: nach der Boss-Runde wird eine Akt-Schaltung dauerhaft - erst danach der Laden.
-		if run.solder_pending and table_screen != null:
-			_solder_open = true
-			while phase == Phase.PAYOUT and run.solder_pending:
-				await get_tree().process_frame
-			_solder_open = false
-			if phase != Phase.PAYOUT:
+		if boss_won:
+			# Nach dem fünften Boss ist der Lauf gewonnen: kein Laden mehr.
+			if run.run_won():
+				_show_run_won()
 				return
-			# Die Kartusche fährt auf ihren B-Sockel, erst dann kommt der Laden.
-			await get_tree().create_timer(CircuitBoardBody.solder_time()).timeout
+			await _boss_choice_hold()
 			if phase != Phase.PAYOUT:
 				return
 		phase = Phase.SHOP
@@ -12313,10 +12540,10 @@ func _fly_reward_cards(cards: Array[Pack]) -> void:
 		_fly_pack_to_store(workshop, cards[i].pack_uid, from_px,
 			StampStoreView.pack_tint(cards[i]))
 
-## Rundenende: die Deal-Zeilen am Hub wischen (die Klauseln laufen mit der Runde ab).
-func _sweep_deal_tokens() -> void:
+## Rundenende: die Konditions-Zeilen am Hub wischen (sie laufen mit der Runde ab).
+func _sweep_clause_rows() -> void:
 	var hub := table_screen.hub if table_screen != null else null
-	var sweep := hub.sweep_deal_tokens() if hub != null else 0.0
+	var sweep := hub.sweep_clause_rows() if hub != null else 0.0
 	if sweep > 0.0:
 		# Etwas länger als der Wisch: ein Neuaufbau würde sonst Marken freigeben,
 		# deren Tween im selben Frame noch endet.
@@ -12335,7 +12562,6 @@ func _resolve_side_bets(cleared: bool) -> void:
 	# stattdessen die Nebenwetten-Kometen laufen.
 	# Gemeldet wird, was gebucht WURDE: die Beträge rechnen mit denselben Formeln
 	# wie GameRun._pay_side_bet gegen den Stand VOR der Buchung.
-	var factor := run.side_bet_payout_factor()
 	var ids := run.charm_ids()
 	var energy_room := maxi(run.energy_cap() - run.energy, 0)
 	_drop_payout_bodies()  # was die Vorrunde etwa liegenließ, geht VOR der Buchung
@@ -12345,7 +12571,7 @@ func _resolve_side_bets(cleared: bool) -> void:
 	# Im SELBEN synchronen Zug wie die Buchung: das Lager hält die Gewinn-Karte
 	# zurück, bis kassiert ist - dazwischen liegt kein Bild, sie blitzt also nie auf.
 	_withhold_payout_packs(won)
-	var plan := _bet_ledger_plan(won, factor, ids, energy_room)
+	var plan := _bet_ledger_plan(won, ids, energy_room)
 	_refresh_side_bet_panel()  # Wetten geleert -> Fenster zeigt "keine aktiv"
 	# Die STELLPLÄTZE der Seite: nur WARE stellt einen Körper (Geld und ⚡ sind
 	# Zeilen), je Stück mit seinem NAMEN aus der EINEN Formulierung des Fensters
@@ -12394,27 +12620,19 @@ func _resolve_side_bets(cleared: bool) -> void:
 	_bet_won = won.duplicate()
 	_bet_stage = SideBetPanel.STAGE_WON
 	_write_bet_counter(ShopController.GRADE_RISE, true)
-	_note_bet_refund()
 	if won.is_empty():
 		charm_shop.pending_bet_notice = "Nebenwetten: 0/%d gewonnen." % placed
 		return
 	var names: Array[String] = []
 	for bet in won:
 		names.append(bet.display_name)
-	var boosted := " (Quote ×%s)" % ScoreBreakdown.format_number(run.side_bet_payout_factor()) \
-		if run.side_bet_payout_factor() > 1.0 else ""
-	charm_shop.pending_bet_notice = "Nebenwette gewonnen (%d/%d): %s – Gewinn gutgeschrieben%s." \
-		% [won.size(), placed, ", ".join(names), boosted]
+	charm_shop.pending_bet_notice = "Nebenwette gewonnen (%d/%d): %s – Gewinn gutgeschrieben." \
+		% [won.size(), placed, ", ".join(names)]
 
-## Die Rückversicherung hat gebucht: ihre Erstattung steht als Zeile der Seite.
+## Die Boss-Runde hat Wetten auf mehr Überladungen erstattet: Stempel fliegen heim, Geld und
+## Energie bucht GameRun schon mit ihrem Licht.
 func _note_bet_refund() -> void:
 	var refund := run.last_side_bet_refund
-	var money := int(refund.get("money", 0))
-	if money > 0:
-		_ledger_money("reinsurance", DealClause.find(DealClause.REINSURANCE).display_name, money)
-	var energy := int(refund.get("energy", 0))
-	if energy > 0:
-		_ledger_energy(energy)
 	var packs: Array = refund.get("packs", [])
 	var workshop: WorkshopView = table_screen.workshop_window if table_screen != null else null
 	if workshop != null and is_instance_valid(workshop):
@@ -12429,7 +12647,7 @@ func _note_bet_refund() -> void:
 ## Was JEDE gewonnene Wette der Auszahlungs-Seite meldet: dieselben Formeln wie
 ## GameRun._pay_side_bet, gerechnet gegen den Stand VOR der Buchung. Sachgewinne
 ## (Karten, Modul, Seele) melden nichts.
-func _bet_ledger_plan(won: Array[SideBet], factor: float, ids: Array[String],
+func _bet_ledger_plan(won: Array[SideBet], ids: Array[String],
 		energy_room: int) -> Array[Dictionary]:
 	var plan: Array[Dictionary] = []
 	var room := energy_room
@@ -12438,9 +12656,9 @@ func _bet_ledger_plan(won: Array[SideBet], factor: float, ids: Array[String],
 		var energy := 0
 		match bet.payout_kind:
 			SideBet.Payout.MONEY:
-				money = CharmEffects.side_bet_money(bet.reward_money(factor), ids)
+				money = CharmEffects.side_bet_money(bet.reward_money(), ids)
 			SideBet.Payout.ENERGY:
-				var minted := bet.reward_energy(factor)
+				var minted := bet.reward_energy()
 				energy = clampi(minted, 0, room)
 				room -= energy
 		plan.append({"money": money, "energy": energy})
@@ -12452,8 +12670,7 @@ func _open_side_bet_betting() -> void:
 		return
 	betting_open = true
 	if table_screen != null and table_screen.side_bet_window != null:
-		# Ziele frieren HIER ein: die GESPEICHERTE Quota, nicht die wirksame -
-		# eine später unterschriebene Klausel darf kein gedrucktes Ziel verschieben.
+		# Ziele frieren HIER ein: der GESPEICHERTE Blind, nicht der wirksame.
 		# Und das LAGER reicht seine Inventar-Sicht mit: eine Paket-Einsatz-Vorlage
 		# liegt nur aus, wenn der Spieler die genannte Ware wirklich besitzt.
 		table_screen.side_bet_window.open_betting(
@@ -12533,34 +12750,23 @@ func _note_hand_for_side_bets(combo_key: String, score: int, hand_dice: int,
 
 ## Zählt die Rundenposten nacheinander ab und MELDET jeden an die Auszahlungs-
 ## Seite; die übrigen Tray-Würfel blitzen im selben Takt mit (überzählige zahlen
-## ohne eigenes Aufblitzen). Drei Posten: Quota (einmal Geld), Überladung
-## (je Stufe ⚡, Überlauf verfällt), übrige Würfel.
-func _play_round_clear_payout(base_blind: int, interest: int, per_die_row: Array[int], stages: int,
-		split: Dictionary, leftover_dice: Array, exchange := 0) -> void:
+## ohne eigenes Aufblitzen). Zwei Posten: der Blind (einmal Geld) und die übrigen Würfel.
+func _play_round_clear_payout(per_die_row: Array[int], leftover_dice: Array) -> void:
 	# Die Zählsequenz läuft in der Übersicht: Hub, Geldanzeige und beide Trays
 	# sind gleichzeitig im Bild.
 	camera_rig.zoom_out()
 	await get_tree().create_timer(CameraRig.ZOOM_DURATION).timeout
 
 	var hub := table_screen.hub
-	# 1) Die geschaffte Quota zahlt EINMAL - ein goldener Komet, eine Buchung.
+	# 1) Der geschaffte Blind zahlt EINMAL - ein goldener Komet, eine Buchung.
 	var travel := table_screen.bank_comet(table_screen.stage_fill_color(1))
 	await get_tree().create_timer(maxf(travel, 0.05)).timeout
 	if phase != Phase.PAYOUT:
 		return
 	if hub != null:
 		hub.flash_frame(CasinoStyle.GOLD_INTENSE)
-	run.add_money(base_blind + interest + exchange)
-	_ledger_money("quota", "Blind", base_blind)
-	if interest > 0:
-		_ledger_money("interest", "Zinsen", interest)
-	if exchange > 0:
-		_ledger_money("exchange", DealClause.find(DealClause.EXCHANGE_OFFICE).display_name, exchange)
-	await get_tree().create_timer(PAYOUT_TEXT_HOLD_DURATION).timeout
-
-	# 2) Bank-Entladung: je Überladungs-Stufe ein Komet aus dem Zielbalken um die
-	# Grube in den Hub - cyan, solange die Börse Platz hat, danach golden.
-	await _play_bank_discharge(int(split["stored"]), stages, hub)
+	run.add_money(MONEY_PER_ROUND_CLEAR)
+	_ledger_money("quota", "Blind", MONEY_PER_ROUND_CLEAR)
 	await get_tree().create_timer(PAYOUT_TEXT_HOLD_DURATION).timeout
 
 	if not leftover_dice.is_empty():
@@ -12683,7 +12889,7 @@ func _play_dynamo_energy(index: int, count: int) -> void:
 	run.add_energy(count)
 	_ledger_energy(count)
 	_flash_charm_and_pad(index)
-	_play_deal_energy_volley(count)
+	_play_energy_volley(count)
 	await get_tree().create_timer(CHARM_PAYOUT_STEP_INTERVAL).timeout
 
 ## EIN Geld-Charm zahlt sichtbar: Pad blitzt, "+N$" steigt am Pad auf, und der
@@ -12845,71 +13051,19 @@ func _fire_charm_pack(pack: Pack, from_px: Vector2) -> float:
 		table_screen.celebrate_workshop_delivery(tint))
 	return travel
 
-## Bank-Entladung: EIN Bank-Komet je geräumter STUFE (oberste zuerst), aus dem
-## Zielbalken um die Grube in den Hub. Jede Ankunft entlädt den Balken eine Stufe
-## und bucht, was GENAU DIESE Stufe geprägt hat - mit dem Doppellader zwei ⚡
-## statt einer, nie zwei Kometen: doppelt so viele Einschläge läsen sich, als hätte
-## der Spieler doppelt so viele Stufen geräumt.
-## Was in die Börse passt, ist in energy_split vorausgeplant: die ersten stored
-## ⚡ der Reihe. Eine Stufe kann darum GETEILT ankommen (ein Teil Energie, der
-## Rest Geld) - genau dann, wenn die Börse mittendrin volläuft.
-func _play_bank_discharge(stored: int, cleared_stages: int, hub: HubView) -> void:
-	var comets := cleared_stages
-	if comets <= 0:
-		return
-	var per_stage := maxi(1, run.energy_per_stage())
-	var vein := run.gold_vein_income()
-	var gap := BANK_STAGE_GAP_START
-	var minted := 0
-	for k in range(comets, 0, -1):
-		# Die ⚡ DIESER Stufe, soweit sie noch in die Börse paßt - der Rest verfällt.
-		var energys := clampi(stored - minted, 0, per_stage)
-		# Balken auf die verbleibenden Stufen schrumpfen (in der nächst-tieferen Farbe).
-		var remaining_frac := float(k - 1) / float(comets)
-		table_screen.drain_goal_bar(remaining_frac, table_screen.stage_fill_color(maxi(k - 1, 1)),
-			BANK_BAR_DRAIN_TIME)
-		var color := ENERGY_COMET_COLOR if energys > 0 else table_screen.stage_fill_color(k)
-		var travel: float = table_screen.bank_comet(color)
-		await get_tree().create_timer(travel).timeout
-		if phase != Phase.PAYOUT:
-			return  # Spiel während der Auszahlung zurückgesetzt
-		if hub != null:
-			hub.flash_frame(color)
-		if energys > 0:
-			# Zweite Etappe: vom Hub über die Tray-Leiste zum Energie-Ring.
-			# Bewusst NICHT abgewartet - die nächste Stufe startet sofort, wie bei
-			# der Frankiermaschinen-Salve; gebucht wird bei der ANKUNFT.
-			_fly_energy_to_capacitor(true, energys)
-		minted += per_stage
-		if vein > 0:
-			run.add_money(vein)  # Goldader: je geräumter Stufe, nicht je Energie
-			_ledger_money("gold_vein", "Goldader", vein)
-		await get_tree().create_timer(gap).timeout
-		gap = maxf(BANK_STAGE_GAP_MIN, gap * BANK_STAGE_GAP_DECAY)
-
-## EINEN Kometen vom Hub zum Energie-Ring schicken: über die Hub-Cluster-Ader,
-## an deren Eintritt die Bank steht. Gebucht wird bei der Ankunft (dort pulsen
-## Bank und Börsen-Anzeige), damit die Zahl mit dem Licht steigt.
-## amount = was DIESER Komet trägt: der Doppellader prägt zwei ⚡ je Stufe,
-## und die reisen in EINEM Licht - eine Stufe, ein Einschlag.
-## book = false: die Energie ist schon gebucht (Sofort-Klausel), es fliegt nur
-## das Licht - sonst zählte dieselbe ⚡ zweimal.
-func _fly_energy_to_capacitor(book: bool = true, amount: int = 1) -> void:
+## EINEN Kometen vom Hub zum Energie-Ring schicken: über die Hub-Cluster-Ader, an deren
+## Eintritt die Bank steht. Gebucht ist die Energie schon; bei der Ankunft pulsen Bank und Börse.
+func _fly_energy_to_capacitor() -> void:
 	var launched := run
 	var travel := 0.0
 	if table_screen != null and energy_bank != null:
 		travel = table_screen.energy_comet(
 			Vector2(_energy_bank_px.get_center().x, _energy_bank_px.end.y), ENERGY_COMET_COLOR)
 	if travel <= 0.0:
-		if book:
-			run.add_energy(amount)  # ohne Display still buchen, nichts verlieren
 		return
 	get_tree().create_timer(travel).timeout.connect(func() -> void:
-		if run != launched or (book and phase != Phase.PAYOUT):
+		if run != launched:
 			return  # Lauf während des Flugs zurückgesetzt
-		if book:
-			run.add_energy(amount)
-			_ledger_energy(amount)  # book=false sind Sofort-Klauseln, nicht die Runde
 		if energy_bank != null:
 			energy_bank.pulse()
 		if table_screen != null and table_screen.hub != null:
@@ -12917,33 +13071,33 @@ func _fly_energy_to_capacitor(book: bool = true, amount: int = 1) -> void:
 
 ## Gebuchte Energie (Startkapital, Pfandflasche, Dynamo): je ⚡ ein Komet, dicht
 ## gestaffelt wie die Frankiermaschinen-Salve. Reine Anzeige - hier wird NICHTS gebucht.
-func _play_deal_energy_volley(count: int) -> void:
+func _play_energy_volley(count: int) -> void:
 	if count <= 0 or table_screen == null:
 		return
 	var launched := run
 	for i in count:
 		if i == 0:
-			_fly_deal_energy()
+			_fly_booked_energy()
 		else:
 			get_tree().create_timer(float(i) * STAMP_METEOR_GAP).timeout.connect(func() -> void:
 				if run == launched:
-					_fly_deal_energy())
+					_fly_booked_energy())
 
-## EINE unterschriebene Energie: dieselben zwei Etappen wie die Überladungs-
+## EINE gebuchte Energie: dieselben zwei Wege wie die Überladungs-
 ## Auszahlung (Bank-Ader in den Hub, dann Hub-Cluster-Ader zur Bank) - jedes ⚡
 ## erreicht die Börse auf demselben Weg.
-func _fly_deal_energy() -> void:
+func _fly_booked_energy() -> void:
 	var launched := run
 	var travel := table_screen.bank_comet(ENERGY_COMET_COLOR)
 	if travel <= 0.0:
-		_fly_energy_to_capacitor(false)
+		_fly_energy_to_capacitor()
 		return
 	get_tree().create_timer(travel).timeout.connect(func() -> void:
 		if run != launched:
 			return
 		if table_screen.hub != null:
 			table_screen.hub.flash_frame(ENERGY_COMET_COLOR)
-		_fly_energy_to_capacitor(false))
+		_fly_energy_to_capacitor())
 
 ## Auszahlung je noch ungezogenem Würfel, in STAPEL-Reihenfolge: normal überall
 ## per_die, mit Knallgas wächst der Satz hinter jedem Knallgas-Würfel.
@@ -13052,13 +13206,11 @@ func _on_camera_mode_changed(new_mode: CameraRig.Mode) -> void:
 		lexikon_view.visible = false
 	# Wer aus dem Laden in die Grube fährt, hat "Fertig" gemeint: der Laden macht
 	# zu und die neue Runde steht - sonst säße der Spieler vor gesperrten Knöpfen.
-	# Synchron, damit die Vertragsauslage unten dieselbe Fahrt noch
-	# erwischen.
 	if is_pit_focused and phase == Phase.SHOP and charm_shop != null:
 		charm_shop.close()
-	# In der Grube wartet die Deal-Wahl: der Spieler nimmt die Runde auf.
-	if is_pit_focused and route_pending and phase == Phase.IDLE and not _route_choice_open():
-		_open_route_choice()
+	# In der Grube wartet das Boss-Angebot.
+	if is_pit_focused and _boss_waits() and phase == Phase.IDLE and not _boss_offer_open():
+		_open_boss_offer()
 	_update_gameplay_ui_visibility()
 
 ## Der Hand-Hinweistext ist nur in der fokussierten Grubensicht sichtbar;
@@ -13094,7 +13246,7 @@ func _on_pool_changed() -> void:
 		table_screen.press_bench.check_pins()  # das Brett folgt einem Tausch im selben Bild
 
 ## FERTIG an der Theke (oder der Grubenzoom aus dem Laden): die nächste Runde beginnt, die
-## Kamera fährt an die Grube, und die Tore bleiben bis zur Unterschrift offen. Ein FERTIG im
+## Kamera fährt an die Grube, und die Tore bleiben bis zum ersten Wurf offen. Ein FERTIG im
 ## Vorlauf der Runde fährt nur an die Grube.
 func _on_shop_closed() -> void:
 	if phase != Phase.SHOP:
@@ -13102,9 +13254,9 @@ func _on_shop_closed() -> void:
 			camera_rig.zoom_to(CameraRig.Mode.PIT)
 		return
 	phase = Phase.IDLE
-	run.advance_round()  # würfelt zugleich die Auslage der neuen Runde
+	run.advance_round()  # nach vier Runden liegt jetzt das Boss-Angebot
 	_set_gameplay_ui_visible(true)
-	# Der Deal der neuen Runde wartet in der Grube - ihr Lockruf ruft „DEAL WÄHLEN“.
+	# Ein Boss-Angebot wartet in der Grube - ihr Lockruf ruft „BOSS WARTET“.
 	if camera_rig.mode != CameraRig.Mode.PIT:
 		camera_rig.zoom_to(CameraRig.Mode.PIT)
 	_start_new_round()
@@ -13158,9 +13310,923 @@ func _show_game_over(total: int) -> void:
 		game_over_label.text = "Blind verfehlt: %d / %d Punkte.\nSpiel vorbei – klicke 'Neues Spiel' zum Neustart." % [total, run.effective_goal()]
 		game_over_panel.visible = true
 		return
-	title_view.show_game_over(total, run.effective_goal(), run.round_number)
+	title_view.show_game_over(total, run.effective_goal(), run.round_number, run.is_boss_round())
 	table_screen.hub.fade_page_in(title_view)
 	camera_rig.show_title()
+
+# --- Der TOPF unter dem Glasboden der Grube ---------------------------------------
+# GameRun bucht; der Körper zeigt _pot_shown, den Stand bis zur nächsten Zeremonie: neue Ware
+# fällt erst, wenn keine Würfel mehr liegen, Fortes geht mit Sturz oder Auszahlen.
+
+var pot_floor: PotFloorBody
+var pot_glass: PotGlassView
+var next_ware: NextWareView
+var _pot_shown: Dictionary = {}
+var _pot_drops: Array[Dictionary] = []
+## Was beim Auszahlen gebucht wurde und mit dem Heben der Ware als Licht losfährt.
+var _pot_cashed: Dictionary = {}
+## Stempel aus dem Topf fliegen erst mit dem Licht ins Lager.
+var _pot_stamps_waiting: Array[int] = []
+const POT_ENERGY_LIGHTS := 6
+const POT_LIGHT_GAP := 0.08
+const POT_COIN_COLOR := Color(1.0, 0.6, 0.22)
+const POT_DIM_DICE := 1.0
+const POT_REFUSALS := {"empty": ""}
+
+func _setup_pot_views() -> void:
+	if pot_glass == null:
+		pot_glass = PotGlassView.new()
+		pot_glass.name = "PotGlass"
+		table_screen.add_child(pot_glass)
+		pot_glass.cash_out_pressed.connect(_on_pot_cash_out)
+		next_ware = NextWareView.new()
+		next_ware.name = "NextWare"
+		table_screen.add_child(next_ware)
+	pot_glass.position = table_screen.pit_window.position
+	pot_glass.size = table_screen.pit_window.size
+	next_ware.place(Rect2(table_screen.goal_bar.position, table_screen.goal_bar.size))
+	if pot_floor != null and not pot_floor.released.is_connected(_on_pot_released):
+		pot_floor.released.connect(_on_pot_released)
+
+## Darf jetzt ausgezahlt werden? Zwischen den Händen und im Laden, nie solange Würfel liegen.
+func _pot_cash_window() -> bool:
+	if run == null or log_open or _part_install_forced():
+		return false
+	return phase == Phase.SHOP or (phase == Phase.IDLE and not has_rolled_current_hand)
+
+## Der EINE Abgleich je Bild: Körper, Anzeige auf dem Glas, nächste Ware am Zielbalken.
+func _sync_pot() -> void:
+	if run == null or pot_floor == null or pot_glass == null:
+		return
+	pot_floor.seat(_pot_shown)
+	var dice_lie := has_rolled_current_hand or phase == Phase.ROLLING or phase == Phase.SCORING
+	pot_floor.set_dim(POT_DIM_DICE if dice_lie else 0.0)
+	if not _pot_drops.is_empty() and not _pit_dice_lie():
+		_release_pot_drops()
+	var state := run.pot_state()
+	var view := _pot_shown.duplicate()
+	view["streak"] = state["streak"]
+	view["steps"] = state["steps"]
+	view["streak_after"] = state["streak_after_cash"]
+	view["cash_allowed"] = bool(state["cash_allowed"])
+	view["cash_reason"] = String(POT_REFUSALS.get(String(state["cash_refusal"]), state["cash_refusal"]))
+	view["idle"] = _pot_cash_window()
+	# Liegt eine Karte oder Wahl auf dem Boden, deckt das Glas ganz: sonst liest sie sich über der Ware nicht.
+	pot_floor.set_cover(_boss_offer_open() or _rig_choice_open())
+	var shown := is_pit_focused and not _boss_offer_open() and not _rig_choice_open() and not log_open \
+		and gameplay_ui_state_visible
+	pot_glass.visible = shown
+	if shown:
+		pot_glass.set_top_inset(_pot_top_inset())
+		pot_glass.set_bottom(pot_glass.size.y - _pit_button_mid_y())
+		pot_glass.show_state(view)
+	table_screen.set_pit_beckon_top(pot_glass.row_bottom() - table_screen.pit_window.position.y
+		if shown and not PotGlassView.is_empty_pot(_pot_counts()) else 0.0)
+	var next: Dictionary = state["next"]
+	next_ware.visible = table_screen.goal_bar.visible and not next.is_empty()
+	if next_ware.visible:
+		next_ware.show_state({"missing_points": int(state["missing"]), "ware": String(next.get("ware", "money")),
+			"count": int(next.get("count", 0)), "money": int(next.get("money", 0)),
+			"bars_paid": int(state["bars_paid"]), "bars_total": int(state["bars"])})
+
+func _pot_counts() -> Dictionary:
+	return {"m": int(_pot_shown.get("money", 0)), "e": int(_pot_shown.get("energy", 0)),
+		"c": int(_pot_shown.get("coins", 0)), "s": (_pot_shown.get("packs", []) as Array).size(),
+		"p": (_pot_shown.get("parts", []) as Array).size()}
+
+## Rechts neben „HAND k / n“ beginnt die Inhaltszeile.
+func _pot_top_inset() -> float:
+	var hand := table_screen.pit_hand_label
+	if hand == null or not hand.visible:
+		return PotGlassView.TOP_INSET
+	return hand.position.x + hand.size.x - table_screen.pit_window.position.x + PotGlassView.GAP * 2.0
+
+## Höhe der Aktions-Knöpfe im Grubenfenster (die Taste steht zwischen ihnen).
+func _pit_button_mid_y() -> float:
+	var take := table_screen.take_action_button
+	if take == null:
+		return pot_glass.size.y - 30.0 * TableScreen.SUPERSAMPLE
+	return table_screen.pit_actions_root.position.y + take.position.y + take.size.y * 0.5 \
+		- table_screen.pit_window.position.y
+
+func _pit_dice_lie() -> bool:
+	return dice != null and not dice.visible_slot_defs().is_empty()
+
+## Der harte Weg (Laufwechsel): der Körper steht auf dem gebuchten Stand, nichts wartet.
+func _pot_hard() -> void:
+	_pot_drops.clear()
+	_pot_cashed = {}
+	_pot_stamps_waiting.clear()
+	_pot_shown = run.pot_state() if run != null else {}
+	if pot_floor != null:
+		pot_floor.seat(_pot_shown, true)
+		pot_floor.settle_hard()
+
+## Belege der eingezahlten Überladungen (gebucht): die Ware fällt, sobald die Grube frei ist.
+func _play_pot_deposits(receipts: Array[Dictionary]) -> void:
+	for receipt in receipts:
+		if not receipt.is_empty():
+			_pot_drops.append(receipt)
+	if not _pot_drops.is_empty() and not _pit_dice_lie():
+		_release_pot_drops()
+
+func _release_pot_drops() -> void:
+	_pot_shown = run.pot_state()
+	pot_floor.seat(_pot_shown)
+	for receipt in _pot_drops:
+		pot_floor.drop(receipt)
+	_pot_drops.clear()
+	_sfx(&"energy_gain")
+
+## Fumble oder Rollback (gebucht): der Topf stürzt weg, mit Backup oder Rollback nur zur Hälfte.
+func _play_pot_fumble(booking: Dictionary) -> void:
+	_pot_drops.clear()
+	var lost: Dictionary = booking.get("pot_lost", {})
+	if lost.is_empty() or PotGlassView.is_empty_pot(_pot_counts()):
+		_pot_shown = run.pot_state()
+		return
+	_pot_shown = run.pot_state()
+	pot_floor.seat(_pot_shown)
+	pot_floor.spill(bool(booking.get("pot_halved", false)))
+
+## AUSZAHLEN: GameRun bucht den ganzen Topf, das Glas öffnet, die Platte hebt die Ware, dann
+## reist sie als Licht an ihre Plätze (_on_pot_released).
+func _on_pot_cash_out() -> void:
+	if not _pot_cash_window() or not _pot_drops.is_empty():
+		_sfx(&"ui_denied")
+		return
+	_money_comet_origin = table_screen.world_to_pixel(pot_floor.item_world(PotFloorBody.KIND_MONEY))
+	var receipt := run.cash_out_pot()
+	_money_comet_origin = Vector2.INF
+	if receipt.is_empty():
+		_sfx(&"ui_denied")
+		return
+	var workshop: WorkshopView = table_screen.workshop_window
+	_pot_stamps_waiting.assign(receipt.get("uids", []))
+	if workshop != null and is_instance_valid(workshop):
+		for uid in _pot_stamps_waiting:
+			workshop.expect_pack_delivery(uid)
+	_pot_cashed = receipt
+	_pot_shown = run.pot_state()
+	pot_floor.seat(_pot_shown)
+	pot_floor.cash_out()
+	_sfx(&"pack_confirm")
+
+## Die Ware ist über der Grube: Energie in die Bank, Münzen an die Station, Stempel ins Lager.
+## Module warten in pending_parts, ihr Einbau holt die Kamera von selbst.
+func _on_pot_released() -> void:
+	var receipt := _pot_cashed
+	_pot_cashed = {}
+	if receipt.is_empty():
+		return
+	var launched := run
+	var lights := mini(int(receipt.get("energy", 0)), POT_ENERGY_LIGHTS)
+	for i in lights:
+		get_tree().create_timer(float(i) * POT_LIGHT_GAP).timeout.connect(func() -> void:
+			if run == launched:
+				_fly_energy_to_capacitor())
+	var workshop: WorkshopView = table_screen.workshop_window
+	if workshop == null or not is_instance_valid(workshop):
+		return
+	var coins := int(receipt.get("coins", 0))
+	if coins > 0:
+		var from := table_screen.world_to_pixel(pot_floor.item_world(PotFloorBody.KIND_COINS))
+		var bay := workshop.station_rect_global()
+		for i in mini(coins, POT_ENERGY_LIGHTS):
+			table_screen.pack_delivery_comet(from, POT_COIN_COLOR, bay.get_center(), i)
+	var from_stamps := table_screen.world_to_pixel(pot_floor.item_world(PotFloorBody.KIND_STAMPS))
+	for uid in _pot_stamps_waiting:
+		var pack := run.pack_by_uid(uid)
+		if pack != null:
+			_fly_pack_to_store(workshop, uid, from_stamps, StampStick.tint_of(pack))
+	_pot_stamps_waiting.clear()
+
+## Der fünfte Boss ist geschlagen: das eigene Ende am Titel, wie die Niederlage.
+func _show_run_won() -> void:
+	phase = Phase.GAME_OVER
+	shop_reopen_allowed = false
+	if table_screen != null:
+		table_screen.set_round_pulse(false)
+	if payout_ledger != null and table_screen != null:
+		table_screen.hub.fade_page_out(payout_ledger)
+	_set_gameplay_ui_visible(false)
+	_sfx(&"round_won")
+	if title_view == null:
+		game_over_label.text = "Lauf gewonnen in %d Runden." % run.round_number
+		game_over_panel.visible = true
+		return
+	title_view.show_run_won(run.round_number, run.best_hand)
+	table_screen.hub.fade_page_in(title_view)
+	camera_rig.show_title()
+
+# --- Die Wahl nach dem Boss: Expansion (Boss 1–3) oder Firmware (Boss 4) ---
+# Die Angebote fahren als echte Körper aus dem Grubenboden; gebucht wird mit EINSTECKEN, dann fliegt
+# der gewählte im Trage-Bogen an seinen Platz im Feld, die übrigen sinken.
+
+const CHOICE_RISE := 2.6
+const CHOICE_RISE_TIME := 0.7
+const CHOICE_STAGGER := 0.16
+const CHOICE_SINK_TIME := 0.45
+const CHOICE_ARC_TIME := 1.0
+const CHOICE_ARC_HUMP := 5.0
+const CHOICE_HOVER_LIFT := 0.25
+const CHOICE_PICK_LIFT := 0.55
+const CHOICE_LINGER := 0.9
+var rig_choice_view: ExpansionChoiceView
+## {firmware, offers: Array (ids bzw. Patches), bodies: Array[Node3D], confirmed, skip, tweens} oder {}.
+var _rig_choice: Dictionary = {}
+
+func _rig_choice_open() -> bool:
+	return not _rig_choice.is_empty()
+
+## Nach einem Boss-Sieg hält die Runde, bis der Spieler eingesteckt hat; ohne Angebot geht es weiter.
+func _boss_choice_hold() -> void:
+	if run == null or table_screen == null:
+		return
+	if run.expansion_offers.is_empty() and run.firmware_offers.is_empty():
+		return
+	var launched := run
+	camera_rig.zoom_to(CameraRig.Mode.PIT)
+	await get_tree().create_timer(CameraRig.ZOOM_DURATION).timeout
+	if run != launched or phase != Phase.PAYOUT:
+		return
+	_open_rig_choice()
+	if not await _rig_choice_wait(CHOICE_RISE_TIME + CHOICE_STAGGER * 2.0, launched):
+		_rig_choice_hard()
+		return
+	while _rig_choice_alive(launched):
+		var index := int(_rig_choice["confirmed"])
+		if index < 0:
+			await get_tree().process_frame
+			continue
+		_rig_choice["confirmed"] = -1
+		if await _book_rig_choice(index, launched):
+			break
+	_rig_choice_hard()
+
+func _rig_choice_alive(launched: GameRun) -> bool:
+	return run == launched and phase == Phase.PAYOUT and not _rig_choice.is_empty()
+
+## Wartet seconds ab; ein Klick (skip) springt alle laufenden Fahrten ans Ende. false = Abbruch.
+func _rig_choice_wait(seconds: float, launched: GameRun) -> bool:
+	var left := seconds
+	while left > 0.0 and _rig_choice_alive(launched):
+		if bool(_rig_choice.get("skip", false)):
+			_rig_choice["skip"] = false
+			for t: Tween in _rig_choice["tweens"]:
+				if t.is_valid() and t.is_running():
+					t.custom_step(60.0)
+			return _rig_choice_alive(launched)
+		await get_tree().process_frame
+		left -= get_process_delta_time()
+	return _rig_choice_alive(launched)
+
+func _rig_choice_tween() -> Tween:
+	var t := create_tween()
+	(_rig_choice["tweens"] as Array).append(t)
+	return t
+
+## Die Karte auf dem Grubenboden und die Körper darunter; sie steigen gestaffelt durchs gedeckte Glas.
+const CHOICE_BOTTOM_COVER := 0.1
+
+func _open_rig_choice() -> void:
+	var firmware := run.expansion_offers.is_empty()
+	var offers: Array = run.firmware_offers.duplicate() if firmware else run.expansion_offers.duplicate()
+	if rig_choice_view == null:
+		rig_choice_view = ExpansionChoiceView.new()
+		rig_choice_view.name = "ExpansionChoice"
+		table_screen.add_child(rig_choice_view)
+		rig_choice_view.confirmed.connect(func(i: int) -> void:
+			if not _rig_choice.is_empty():
+				_rig_choice["confirmed"] = i)
+		rig_choice_view.selected.connect(func(_i: int) -> void: _sfx(&"ui_click"))
+	var pit := Rect2(table_screen.pit_window.position, table_screen.pit_window.size)
+	var inset := pit.size.x * PIT_FLOOR_INSET * 0.5
+	rig_choice_view.position = pit.position + Vector2(inset, inset)
+	rig_choice_view.size = pit.size - Vector2(inset, inset) * 2.0
+	# Der Rahmen von Grube und Hub deckt aus der Grubenkamera den unteren Rand: die Karten enden darüber.
+	rig_choice_view.size.y -= pit.size.y * CHOICE_BOTTOM_COVER
+	var ppw := table_screen.pixels_per_world()
+	var body_world := PatchTileBody.outer_radius() * 2.0 if firmware else ExpansionBody.footprint_radius() * 2.0
+	var entries: Array = []
+	for offer in offers:
+		entries.append(_firmware_choice_entry(offer) if firmware else _expansion_choice_entry(String(offer)))
+	rig_choice_view.open(entries, body_world * ppw, firmware, run.bosses_beaten)
+	_rig_choice = {"firmware": firmware, "offers": offers, "bodies": [], "confirmed": -1, "skip": false, "tweens": []}
+	for i in offers.size():
+		var node: Node3D
+		if firmware:
+			var tile := PatchTileBody.new()
+			add_child(tile)
+			var patch: Patch = offers[i]
+			tile.setup({"lines": Patch.glyph_lines(patch.id), "color": ExpansionBody.FIRMWARE_COLOR,
+				"rarity": patch.rarity, "firmware": true})
+			node = tile
+		else:
+			var body := ExpansionBody.new()
+			body.set_meta("expansion", String(offers[i]))
+			add_child(body)
+			body.seat({"id": String(offers[i])}, true)
+			node = body
+		node.name = "ChoiceBody%d" % i
+		var rest := table_screen.pixel_to_world(rig_choice_view.body_center_px(i))
+		rest.y = DicePit.FLOOR_TOP + LiftShaftView.FLOOR_CLEAR
+		node.set_meta("rest", rest)
+		node.global_position = rest - Vector3(0.0, CHOICE_RISE, 0.0)
+		(_rig_choice["bodies"] as Array).append(node)
+		var t := _rig_choice_tween()
+		t.tween_interval(CHOICE_STAGGER * i)
+		t.tween_property(node, "global_position", rest, CHOICE_RISE_TIME) \
+			.set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	_sfx(&"pack_open")
+
+func _expansion_choice_entry(id: String) -> Dictionary:
+	return {"title": Expansion.name_of(id), "sub": "Expansion · 5 Steckplätze", "text": Expansion.RULES.get(id, "")}
+
+func _firmware_choice_entry(patch: Patch) -> Dictionary:
+	var warn := ""
+	var conflicts := run.rig.firmware_conflicts(patch.id)
+	if not conflicts.is_empty():
+		var names: Array[String] = []
+		for c in conflicts:
+			names.append(Patch.name_of(c))
+		warn = "Steckt schon und wirkt dann nicht mehr: %s" % ", ".join(names)
+	var e := run.rig.get_expansion(patch.expansion)
+	if e != null and e.is_full():
+		warn = ("%s\n" % warn if warn != "" else "") + "Alle Plätze belegt: du wählst den Patch, der weicht."
+	return {"title": patch.display_name, "sub": "Firmware für %s" % Expansion.name_of(patch.expansion),
+		"text": patch.text(), "warn": warn}
+
+## EINSTECKEN: erst buchen, dann fliegen. Bricht die Platzwahl ab, liegt die Wahl wieder offen (false).
+func _book_rig_choice(index: int, launched: GameRun) -> bool:
+	var firmware := bool(_rig_choice["firmware"])
+	var offers: Array = _rig_choice["offers"]
+	if index < 0 or index >= offers.size():
+		return false
+	var before := run.expansion_field_state()
+	var place := -1
+	var slot := -1
+	if firmware:
+		var patch: Patch = offers[index]
+		if run.patch_refusal(patch, -1) != "":
+			rig_choice_view.visible = false
+			slot = await _pick_patch_slot(patch.expansion)
+			if not _rig_choice_alive(launched):
+				return true
+			rig_choice_view.visible = true
+			if slot < 0:
+				camera_rig.zoom_to(CameraRig.Mode.PIT)
+				return false
+		if not run.take_firmware(index, slot):
+			_sfx(&"ui_denied")
+			return false
+		place = run.rig.owned_ids().find(patch.expansion)
+		if slot < 0:
+			var e := run.rig.get_expansion(patch.expansion)
+			slot = e.slots.find(patch) if e != null else 0
+	else:
+		var id := String(offers[index])
+		if not run.take_expansion(id):
+			_sfx(&"ui_denied")
+			return false
+		place = run.rig.owned_ids().find(id)
+	_sfx(&"pack_confirm")
+	_field_hold = before
+	await _fly_rig_choice(index, place, slot, launched)
+	_field_hold = []
+	if run == launched and expansion_field != null:
+		expansion_field.seat(_expansion_field_state(), not firmware)
+	await _rig_choice_wait(CHOICE_LINGER, launched)
+	return true
+
+## Der gewählte Körper fliegt im Trage-Bogen ans Feld, die übrigen sinken zurück unter das Glas.
+func _fly_rig_choice(index: int, place: int, slot: int, launched: GameRun) -> void:
+	var bodies: Array = _rig_choice["bodies"]
+	var firmware := bool(_rig_choice["firmware"])
+	rig_choice_view.visible = false
+	for i in bodies.size():
+		if i == index:
+			continue
+		var other: Node3D = bodies[i]
+		var t := _rig_choice_tween()
+		t.tween_property(other, "global_position", (other.get_meta("rest") as Vector3) - Vector3(0.0, CHOICE_RISE, 0.0),
+			CHOICE_SINK_TIME).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_CUBIC)
+		t.tween_callback(other.hide)
+	if expansion_field == null or place < 0:
+		return
+	var chosen: Node3D = bodies[index]
+	var from := chosen.global_position
+	var to := expansion_field.slot_world(place, slot) if firmware else expansion_field.place_world(place)
+	if firmware:
+		to.y -= PatchTileBody.HEIGHT
+	camera_rig.zoom_to(CameraRig.Mode.EXPANSIONS)
+	var arc := _rig_choice_tween()
+	arc.tween_method(func(u: float) -> void:
+		chosen.global_position = from.lerp(to, u) + Vector3.UP * CHOICE_ARC_HUMP * 4.0 * u * (1.0 - u),
+		0.0, 1.0, CHOICE_ARC_TIME).set_ease(Tween.EASE_IN_OUT).set_trans(Tween.TRANS_SINE)
+	if not firmware:
+		var lid := ExpansionBody.OPEN_TIME + 0.15
+		var lid_wait := _rig_choice_tween()
+		lid_wait.tween_interval(maxf(0.0, CHOICE_ARC_TIME - lid))
+		lid_wait.tween_callback(func() -> void:
+			if run == launched:
+				expansion_field.open_lid(place))
+	await _rig_choice_wait(CHOICE_ARC_TIME, launched)
+	chosen.hide()
+
+## Der harte Weg: Karte zu, Körper fort, Feld auf dem gebuchten Stand.
+func _rig_choice_hard() -> void:
+	if not _rig_choice.is_empty():
+		for t: Tween in _rig_choice["tweens"]:
+			if t.is_valid():
+				t.kill()
+		for node: Node3D in _rig_choice["bodies"]:
+			if is_instance_valid(node):
+				node.queue_free()
+	_rig_choice = {}
+	_field_hold = []
+	if rig_choice_view != null:
+		rig_choice_view.close()
+
+## Modal: Bewegung und Klick gehen auf die Karte; jeder andere Klick springt die Fahrten ans Ende.
+func _handle_rig_choice_input(event: InputEvent) -> void:
+	if event is InputEventMouse and _forward_screen_mouse(event):
+		return
+	var button := event as InputEventMouseButton
+	if button == null or not button.pressed or button.button_index != MOUSE_BUTTON_LEFT:
+		return
+	var pixel := _screen_pixel(button.position)
+	var column := rig_choice_view.column_at(pixel) if rig_choice_view != null and rig_choice_view.visible else -1
+	if column >= 0:
+		rig_choice_view.pick(column)
+		return
+	_rig_choice["skip"] = true
+
+## Je Bild: Hover der Spalten; die überfahrene Wabe hebt sich etwas, die gewählte mehr.
+func _sync_rig_choice() -> void:
+	if _rig_choice.is_empty() or rig_choice_view == null or not rig_choice_view.visible:
+		return
+	rig_choice_view.hover_at(_screen_pixel(get_viewport().get_mouse_position()))
+	for t: Tween in _rig_choice["tweens"]:
+		if t.is_valid() and t.is_running():
+			return
+	var bodies: Array = _rig_choice["bodies"]
+	var dt := get_process_delta_time()
+	for i in bodies.size():
+		var node: Node3D = bodies[i]
+		var lift := CHOICE_PICK_LIFT if i == rig_choice_view.picked else (CHOICE_HOVER_LIFT if i == rig_choice_view.hovered else 0.0)
+		var want: Vector3 = (node.get_meta("rest") as Vector3) + Vector3.UP * lift
+		node.global_position = node.global_position.lerp(want, 1.0 - exp(-dt * 10.0))
+
+# --- Expansions am Tisch: Ansage, Marken, ZURÜCK, Schulden, Tooltip, Zeremonien ---
+
+const CALL_TITLE := "ANSAGE"
+const MONO_TITLE := "MONOCHROM"
+const CALL_SUB := "KOMBINATION WÄHLEN"
+const CALL_FLAG_TIME := 2.8
+const UNDO_TEXT := "ZURÜCK"
+## Quelle der Zähl-Kometen aus dem Feld (läuft über die Leiste der Grube, ohne Grubenpuls).
+const RIG_SOURCE := "expansion"
+const RIG_SHOUT_SCALE := 2.2
+const RIG_FIRE_GAP := 0.1
+const RECURSION_COLOR := Color("b8f0ff")
+const FIELD_TIP_REFRESH := 0.3
+var _call_draft: Array[String] = []
+## key -> {text, color, until}: Treffer und Fehlschuß der Ansage stehen kurz an der Marke.
+var _call_flags: Dictionary = {}
+var _undo_button: Button
+var _debt_sign: Label3D
+var _field_tip: HintCard
+var _field_tip_key := ""
+var _field_tip_age := 0.0
+var _shown_wrap := ""
+
+## Prognose wartet auf ihre Ansage: änderbar bis zum ersten Wurf der Runde.
+func _call_live() -> bool:
+	return run != null and run.call_needed() > 0 and not run.rig_round_thrown and phase == Phase.IDLE \
+		and not _boss_waits() and not has_rolled_current_hand
+
+## Monochrom wählt einmal, sobald die Firmware steckt.
+func _mono_live() -> bool:
+	return run != null and run.monochrome_pending() and (phase == Phase.IDLE or phase == Phase.SHOP)
+
+func _call_open() -> bool:
+	return _call_live() or _mono_live()
+
+## Steht die Ansage? Sonst fällt der erste Wurf nicht.
+func _call_complete() -> bool:
+	if run == null:
+		return true
+	if run.monochrome_pending():
+		return false
+	var need := run.call_needed()
+	return need == 0 or run.rig_round_thrown or (not run.call_pending() and _call_draft.size() == need)
+
+## Ein Klick auf einen Kombi-Chip sagt an (Grube oder Kombinationen-Station).
+func _try_rig_call_click(screen_pos: Vector2) -> bool:
+	if not _call_open() or camera_rig.free_camera or camera_rig.is_animating:
+		return false
+	if not is_pit_focused and camera_rig.mode != CameraRig.Mode.COMBOS:
+		return false
+	var pick := _part_pick_at(screen_pos)
+	if pick.is_empty() or int(pick.get("slot", -1)) >= 0:
+		return false
+	var key := String(pick["key"])
+	if _mono_live():
+		if run.choose_monochrome(key):
+			_sfx(&"pack_confirm")
+			_flag_call([key], "MONOCHROM ×" + Patch.number(ExpansionRig.MONO_FACTOR), RigTable.CALL_COLOR)
+		else:
+			_sfx(&"ui_denied")
+		return true
+	var need := run.call_needed()
+	var draft := RigTable.toggle_call(_call_draft, key, need)
+	if draft.size() == need and not run.announce(draft):
+		_sfx(&"ui_denied")
+		return true
+	_call_draft = draft
+	_sfx(&"pack_confirm" if draft.size() == need else &"ui_click")
+	_refresh_ui()
+	return true
+
+func _flag_call(keys: Array, text: String, color: Color) -> void:
+	var until := Time.get_ticks_msec() * 0.001 + CALL_FLAG_TIME
+	for k in keys:
+		_call_flags[String(k)] = {"text": text, "color": color, "until": until}
+
+## Je Bild: Marken der Ansage an den Chips, ZURÜCK, Schulden-Schild, Tooltip des Felds, Wraparound.
+func _sync_rig_marks() -> void:
+	if run == null or table_screen == null:
+		return
+	if run.rig_round_thrown and run.call_needed() > 0:
+		_call_draft.assign(run.rig.calls)
+	_sync_call_marks()
+	_sync_undo_button()
+	_sync_debt_sign()
+	_sync_field_tip()
+	var wrap := var_to_str(run.last_wraparound) if not run.last_wraparound.is_empty() else ""
+	if wrap != _shown_wrap:
+		_shown_wrap = wrap
+		if wrap != "":
+			_rig_shout(Expansion.OVERFLOW, "WRAPAROUND", CasinoStyle.GREEN)
+			hand_note = " · ".join(RigTable.round_begin_notes({}, run.last_wraparound))
+
+## Die Plakette der Ansage steht am Chip selbst (Rahmen und Schild), auch während die Hand läuft.
+func _sync_call_marks() -> void:
+	var wanted := {} if log_open else RigTable.call_marks(run, _call_draft)
+	var now := Time.get_ticks_msec() * 0.001
+	for key in _call_flags.keys():
+		if float(_call_flags[key]["until"]) < now:
+			_call_flags.erase(key)
+		else:
+			wanted[key] = _call_flags[key]
+	for key: String in combo_chips:
+		var chip: ComboChipView = combo_chips[key]
+		if wanted.has(key):
+			chip.set_call(String(wanted[key]["text"]), wanted[key]["color"])
+		else:
+			chip.set_call("", Color.WHITE)
+
+## ZURÜCK steht in der Grube, solange die Firmware Undo den letzten Neuwurf zurücknehmen darf.
+func _sync_undo_button() -> void:
+	var roll := table_screen.roll_action_button
+	var show := roll != null and is_pit_focused and phase == Phase.IDLE and gameplay_ui_state_visible \
+		and not log_open and has_rolled_current_hand and run.undo_available() and roll.is_visible_in_tree()
+	if show and _undo_button == null:
+		_undo_button = Button.new()
+		_undo_button.name = "UndoButton"
+		_undo_button.text = UNDO_TEXT
+		_undo_button.focus_mode = Control.FOCUS_NONE
+		_undo_button.pressed.connect(_on_undo_pressed)
+		table_screen.add_child(_undo_button)
+	if _undo_button == null:
+		return
+	_undo_button.visible = show
+	if not show:
+		return
+	var h := roll.size.y
+	var u := h / 4.0
+	if not _undo_button.has_meta("u") or not is_equal_approx(float(_undo_button.get_meta("u")), u):
+		_undo_button.set_meta("u", u)
+		HubView.style_steel_button(_undo_button, RigTable.CALL_COLOR, u)
+		_undo_button.add_theme_font_size_override("font_size", int(roll.get_theme_font_size("font_size")))
+	_undo_button.size = Vector2(h * 2.4, h)
+	# Über dem Neuwurf, rechtsbündig: rechts daneben endet die Grube.
+	_undo_button.position = roll.global_position + Vector2(roll.size.x - h * 2.4, -h * 1.35)
+
+func _undo_button_hit(pixel: Vector2) -> bool:
+	return _undo_button != null and _undo_button.visible \
+		and Rect2(_undo_button.position, _undo_button.size).has_point(pixel)
+
+## Undo von Hand: kostet nichts; Topf und Reihe bleiben, die Würfel gleiten zurück.
+func _on_undo_pressed() -> void:
+	if run == null or phase != Phase.IDLE or not run.undo_available():
+		return
+	if run.undo_reroll().is_empty():
+		return
+	_restore_before_reroll()
+	_rig_shout(Expansion.ROLLBACK, "UNDO", RigTable.CALL_COLOR)
+	hand_note = "Undo: Der Neuwurf ist zurückgenommen."
+	_refresh_ui()
+
+## Schulden stehen rot über dem leeren Chip-Tray, samt Rahmen.
+func _sync_debt_sign() -> void:
+	var window: Control = table_screen.treasure_window
+	var debt := run.money < 0 and window != null and not log_open
+	if debt and _debt_sign == null:
+		_debt_sign = StationParts.label(self, "DebtSign", "", Vector3.ZERO, 0.8, CasinoStyle.RED)
+		_debt_sign.font_size = 96
+		_debt_sign.pixel_size = 0.8 / 96.0
+		_debt_sign.outline_size = 24
+		_debt_sign.outline_modulate = Color(0.0, 0.0, 0.0, 0.9)
+	if _debt_sign == null:
+		return
+	_debt_sign.visible = debt
+	if debt:
+		_debt_sign.text = HubView.money_text(run.money, run.credit_limit())
+		_debt_sign.global_position = table_screen.pixel_to_world(window.position + window.size * 0.5) + Vector3.UP * 0.9
+
+## Tooltip des Felds von jeder Station: Maschine erklärt sich (rig.explain), Kachel nennt ihren Patch.
+func _sync_field_tip() -> void:
+	var tip := {}
+	var key := ""
+	if expansion_field != null and _rig_choice.is_empty() and _slot_pick.is_empty() and not camera_rig.is_animating \
+			and camera_rig.mode != CameraRig.Mode.TITLE and not log_open:
+		var point = _mouse_on_plane(get_viewport().get_mouse_position(), PatchTileBody.HEIGHT)
+		if point != null:
+			var hit := expansion_field.hit(point)
+			if not hit.is_empty():
+				key = "%d:%d" % [int(hit["place"]), int(hit["slot"])]
+				_field_tip_age += get_process_delta_time()
+				if key != _field_tip_key or _field_tip_age > FIELD_TIP_REFRESH:
+					tip = RigTable.field_tip(run, int(hit["place"]), int(hit["slot"]))
+	if key == "":
+		_field_tip_key = ""
+		if _field_tip != null:
+			_field_tip.hide_card()
+		return
+	if tip.is_empty():
+		return
+	_field_tip_key = key
+	_field_tip_age = 0.0
+	var stage := get_viewport().get_visible_rect().size
+	var u := stage.y / 110.0
+	if _field_tip == null:
+		_field_tip = HintCard.new(u)
+		_field_tip.name = "FieldTip"
+		$UI.add_child(_field_tip)
+		_field_tip.fit_width(u * 36.0, u)
+	var mouse := get_viewport().get_mouse_position()
+	_field_tip.show_at(Rect2(mouse + Vector2(u * 2.0, u * 2.0), Vector2.ZERO), stage, String(tip["title"]),
+		String(tip["body"]), tip["accent"], u * 1.5)
+
+## Der harte Weg beim Laufwechsel.
+func _rig_hard() -> void:
+	_call_draft.clear()
+	_call_flags.clear()
+	for key: String in combo_chips:
+		(combo_chips[key] as ComboChipView).set_call("", Color.WHITE)
+	_shown_wrap = ""
+	if _undo_button != null:
+		_undo_button.visible = false
+	if _field_tip != null:
+		_field_tip.hide_card()
+
+## Die Maschine (und ihr Patch) blitzt; liefert den Display-Punkt, an dem ihr Licht startet.
+func _rig_flash(expansion_id: String, patch_id := "") -> Vector2:
+	var center := table_screen.pit_window.position + table_screen.pit_window.size * 0.5
+	if run == null or expansion_field == null:
+		return center
+	var place := run.rig.owned_ids().find(expansion_id)
+	if place < 0:
+		return center
+	var slot := RigTable.patch_slot(run.rig, expansion_id, patch_id)
+	expansion_field.flash(expansion_id, -1)
+	if slot >= 0:
+		expansion_field.flash(expansion_id, slot)
+	return table_screen.world_to_pixel(expansion_field.slot_world(place, slot))
+
+## Großes Wort mitten in der Grube, die Maschine blitzt.
+func _rig_shout(expansion_id: String, text: String, color: Color) -> void:
+	if table_screen == null:
+		return
+	_rig_flash(expansion_id)
+	var center := table_screen.pit_window.position + table_screen.pit_window.size * 0.5
+	table_screen.spawn_gain_number(center, text, color, RIG_SHOUT_SCALE, true)
+
+## Hot-Swap-Guthaben der liegenden Hand für die Regel-Zeile der Grube ("" = keins).
+func _rig_carry_note() -> String:
+	if run == null or not has_rolled_current_hand or not run.rig.has(Expansion.HOT_SWAP):
+		return ""
+	var carry := run.rig.carry
+	var base := float(carry.get("base", 0.0))
+	var mult := float(carry.get("mult", 0.0))
+	var crits: Array = carry.get("crits", [])
+	if is_zero_approx(base) and is_zero_approx(mult) and crits.is_empty():
+		return ""
+	var parts: Array[String] = []
+	if not is_zero_approx(base):
+		parts.append("+%s Basis" % Patch.number(snappedf(base, 0.1)))
+	if not is_zero_approx(mult):
+		parts.append("+%s Mult" % Patch.number(snappedf(mult, 0.1)))
+	for c in crits:
+		parts.append(ScoreBreakdown.format_mult(float(c)))
+	return "  ·  Hot-Swap " + " ".join(parts)
+
+## Hot-Swap feuert: je Würfel steigen Augen und Mult der abgegebenen Seite in die Anzeige.
+func _play_rig_throw(result: Dictionary) -> void:
+	var fires: Array = result.get("fires", [])
+	if fires.is_empty() or table_screen == null:
+		return
+	_rig_flash(Expansion.HOT_SWAP)
+	var launched := run
+	for i in fires.size():
+		var fire: Dictionary = fires[i]
+		var slot := int(fire.get("slot", -1))
+		if slot < 0 or slot >= dice.count():
+			continue
+		var fly := func() -> void:
+			if run != launched or table_screen == null or not dice.roots[slot].visible:
+				return
+			var px := table_screen.world_to_pixel(dice.bodies[slot].global_position)
+			if bool(fire.get("chained", false)):
+				table_screen.spawn_gain_number(px, "↻", RECURSION_COLOR, 1.1, true)
+			table_screen.spawn_gain_number(px, "+%d" % int(fire.get("base", 0)), TableScreen.TRAIL_BASE_COLOR, 1.0, true)
+			table_screen.score_comet(px, RIG_SOURCE, "base")
+			if not is_zero_approx(float(fire.get("mult", 0.0))):
+				table_screen.spawn_gain_number(px + Vector2(0.0, 40.0), "+" + Patch.number(float(fire["mult"])),
+					TableScreen.TRAIL_MULT_COLOR, 1.0, true)
+				table_screen.score_comet(px, RIG_SOURCE, "mult")
+			if not is_equal_approx(float(fire.get("crit", 1.0)), 1.0):
+				table_screen.spawn_gain_number(px, ScoreBreakdown.format_mult(float(fire["crit"])), TableScreen.CRIT_COLOR, 1.2, true)
+		if i == 0:
+			fly.call()
+		else:
+			get_tree().create_timer(RIG_FIRE_GAP * i).timeout.connect(fly)
+
+## Undo oder Rollback hat den Fumble zurückgenommen: Wort, Maschine, Crashdump/Diff, Fork.
+func _play_rig_rescue(booking: Dictionary) -> void:
+	var kind := String(booking.get("kind", ""))
+	_rig_shout(Expansion.ROLLBACK, "ROLLBACK" if kind == "rollback" else "UNDO", RigTable.CALL_COLOR)
+	var from := _rig_flash(Expansion.ROLLBACK)
+	var base := float(booking.get("base", 0.0))
+	var mult := float(booking.get("mult", 0.0))
+	if base > 0.0:
+		table_screen.spawn_gain_number(from, "Diff +%d Basis" % roundi(base), TableScreen.TRAIL_BASE_COLOR, 1.0, true)
+	if mult > 0.0:
+		table_screen.spawn_gain_number(from + Vector2(0.0, 50.0), "Crashdump +%s Mult" % Patch.number(mult),
+			TableScreen.TRAIL_MULT_COLOR, 1.0, true)
+	if bool(booking.get("fork", false)):
+		hand_note += " Fork: der Block kommt am Ende der Runde noch einmal."
+
+## Rundenbeginn der Expansions (gebucht in apply_round_start_charms): Licht aus der Maschine und eine Notiz.
+func _play_rig_round_begin() -> void:
+	if run == null or table_screen == null:
+		return
+	_play_leg_pot_clear()
+	var report := run.rig_round_begin
+	if report.is_empty():
+		return
+	if int(report.get("forgiven", 0)) + int(report.get("money", 0)) > 0:
+		_rig_flash(Expansion.OVERFLOW, Patch.UNDERFLOW)
+	if int(report.get("energy", 0)) > 0:
+		_play_rebooking_energy(int(report["energy"]))
+	if int(report.get("pot_money", 0)) + int(report.get("pot_energy", 0)) > 0:
+		var from := _rig_flash(Expansion.BACKUP, Patch.ARCHIVE)
+		table_screen.press_meteor(from, table_screen.pit_window.position + table_screen.pit_window.size * 0.5,
+			CasinoStyle.MONEY)
+		_pot_shown = run.pot_state()
+	var notes := RigTable.round_begin_notes(report, run.last_wraparound)
+	if notes.is_empty():
+		return
+	_shown_wrap = var_to_str(run.last_wraparound) if not run.last_wraparound.is_empty() else ""
+	# Der Rundenstart leert die Notiz danach noch; sie kommt im nächsten Takt.
+	var note := " · ".join(notes)
+	var launched := run
+	(func() -> void:
+		if run == launched and not has_rolled_current_hand:
+			hand_note = note
+			_refresh_ui()).call_deferred()
+
+## Umbuchung: gebucht ist die Energie schon; je ⚡ ein Meteor von der Overflow-Maschine in die Akku-Bank.
+func _play_rebooking_energy(count: int) -> void:
+	var from := _rig_flash(Expansion.OVERFLOW, Patch.REBOOKING)
+	var to := Vector2(_energy_bank_px.get_center().x, _energy_bank_px.end.y)
+	var launched := run
+	for i in mini(count, POT_ENERGY_LIGHTS):
+		get_tree().create_timer(float(i) * POT_LIGHT_GAP).timeout.connect(func() -> void:
+			if run != launched or table_screen == null:
+				return
+			var travel := table_screen.press_meteor(from, to, ENERGY_COMET_COLOR)
+			get_tree().create_timer(maxf(travel, 0.05)).timeout.connect(func() -> void:
+				if run == launched and energy_bank != null:
+					energy_bank.pulse()))
+
+var _leg_clear_shown := ""
+
+## Live-System: die neue Etappe beginnt mit leerem Topf; die Ware stürzt einmal sichtbar weg.
+func _play_leg_pot_clear() -> void:
+	var mark := "%d:%d" % [run.get_instance_id(), run.bosses_beaten]
+	if run.last_leg_pot_cleared.is_empty() or _leg_clear_shown == mark or pot_floor == null:
+		return
+	_leg_clear_shown = mark
+	_rig_flash(Expansion.BACKUP, Patch.LIVE_SYSTEM)
+	_rig_shout(Expansion.BACKUP, "LIVE-SYSTEM", CasinoStyle.RED)
+	_pot_drops.clear()
+	_pot_shown = run.pot_state()
+	pot_floor.seat(_pot_shown)
+	pot_floor.spill(false)
+
+## Ein additiver Schritt einer Expansion in der Zählung: Maschine blitzt, Licht fährt in Basis und Mult.
+func _play_rig_step(step: Dictionary) -> bool:
+	var from := _rig_flash(String(step.get("expansion", "")), String(step.get("patch", "")))
+	var b: int = step["base_after"]
+	var m: float = step["mult_after"]
+	var x := float(step.get("x", 1.0))
+	if not is_equal_approx(x, 1.0):
+		table_screen.spawn_gain_number(from, ScoreBreakdown.format_mult(x), TableScreen.CRIT_COLOR, 1.2)
+		var crit_travel := _fire_score_light(from, RIG_SOURCE, ["mult"],
+			func() -> void: table_screen.crit_pit_mult(b, m, x), TableScreen.CRIT_COLOR)
+		return await _score_arrival_gap(crit_travel)
+	var targets: Array[String] = []
+	if int(step.get("base_add", 0)) != 0:
+		targets.append("base")
+	if not is_zero_approx(float(step.get("mult_add", 0.0))):
+		targets.append("mult")
+	if targets.is_empty():
+		return true
+	_spawn_score_gains(from, int(step.get("base_add", 0)), float(step.get("mult_add", 0.0)))
+	var travel := _fire_score_light(from, RIG_SOURCE, targets, func() -> void: table_screen.update_pit_score(b, m))
+	return await _score_arrival_gap(travel)
+
+## Ein Schluß-Faktor auf die fertige Summe: Gewinn grün, Verlust rot; der Faktor 0 des Bootloaders
+## läßt die Summe auf 0 fallen und schickt den Mult in die Maschine.
+func _play_rig_final(step: Dictionary, clears_goal: bool, key: String) -> bool:
+	var expansion := String(step.get("expansion", ""))
+	var x := float(step.get("x", 1.0))
+	var total_after := int(step.get("total_after", 0))
+	var from := _rig_flash(expansion, String(step.get("patch", "")))
+	var tint := RigTable.factor_tint(x)
+	table_screen.spawn_gain_number(from, ScoreBreakdown.format_mult(x), tint, 1.4)
+	if expansion == Expansion.PROGNOSE:
+		var called: Array = [key] if x >= 1.0 else (run.rig.calls if not run.rig.calls.is_empty() else [run.autopilot_call()])
+		_flag_call(called, ("TREFFER " if x >= 1.0 else "DANEBEN ") + ScoreBreakdown.format_mult(x), tint)
+	if expansion == Expansion.BOOTLOADER and x < 1.0:
+		var back := table_screen.score_route(from, RIG_SOURCE, "mult")
+		back.reverse()
+		var pulse := TracePulseView.new()
+		table_screen.add_child(pulse)
+		var travel_back := maxf(0.15, _polyline_length(back) / TableScreen.SCORE_PULSE_SPEED)
+		pulse.setup(back, TableScreen.SCORE_MULT_COLOR, TableScreen.SCORE_PULSE_CORE, TableScreen.SCORE_PULSE_GLOW,
+			travel_back, TableScreen.SCORE_COMET)
+		table_screen.update_pit_total(total_after, clears_goal)
+		return await _score_arrival_gap(travel_back)
+	var travel := _fire_score_light(from, RIG_SOURCE, ["total"],
+		func() -> void: table_screen.update_pit_total(total_after, clears_goal), tint)
+	return await _score_arrival_gap(travel)
+
+static func _polyline_length(path: PackedVector2Array) -> float:
+	var sum := 0.0
+	for i in range(1, path.size()):
+		sum += path[i - 1].distance_to(path[i])
+	return sum
+
+## Shader: das Licht fährt von der Maschine an den Chip, der mit dem Einschlag gewachsen steht.
+func _play_shader_growth(growth: Dictionary) -> void:
+	if growth.is_empty() or table_screen == null:
+		return
+	var from := _rig_flash(Expansion.SHADER)
+	var launched := run
+	for k in growth:
+		var key := String(k)
+		if not combo_labels.has(key):
+			_shader_held.erase(key)
+			continue
+		var add: Vector2 = growth[k]
+		var to_px := _part_socket_px(key, -1)
+		var travel := table_screen.press_meteor(from, to_px, TableScreen.TRAIL_MULT_COLOR)
+		get_tree().create_timer(maxf(travel, 0.05)).timeout.connect(func() -> void:
+			_shader_held.erase(key)
+			if run != launched or table_screen == null:
+				return
+			_refresh_combo_display(key)
+			if combo_chips.has(key):
+				combo_chips[key].play_arrival_flash()
+			if add.y > 0.0:
+				table_screen.spawn_gain_number(to_px, "+" + Patch.number(snappedf(add.y, 0.01)), TableScreen.TRAIL_MULT_COLOR, 1.0, true)
+			if add.x > 0.0:
+				table_screen.spawn_gain_number(to_px + Vector2(0.0, 40.0), "+" + Patch.number(snappedf(add.x, 0.01)),
+					TableScreen.TRAIL_BASE_COLOR, 1.0, true))
+
+## Shader-Wachstum, das der Chip zeigt (ganze Zahlen; der Rest wächst unsichtbar weiter).
+func _shader_shown(key: String) -> Vector2i:
+	if run == null:
+		return Vector2i.ZERO
+	var g := run.shader_growth_of(key) - (_shader_held.get(key, Vector2.ZERO) as Vector2)
+	return Vector2i(floori(g.x + 0.000001), floori(g.y + 0.000001))
+
+## Shader-Zuwachs der laufenden Hand, solange sein Licht unterwegs ist (der Chip zeigt den alten Wert).
+var _shader_held: Dictionary = {}
 
 ## Punkte der gewerteten Würfel, für die Aufschrift „Nehmen · N“ (0 = keine Hand).
 var _take_preview_score := 0
@@ -13289,7 +14355,7 @@ func _log_display_state() -> Dictionary:
 		"sockets": _log_socket_state(),
 		"throttled": run.throttled_combos.duplicate(),
 		"spotlight": run.spotlight_combo,
-		"deal_sides": run.active_deal_sides().duplicate(true),
+		"clause_sides": run.active_clause_sides().duplicate(true),
 		"pool_defs": RoundLog.copy_defs(round_pool_kinds.slice(next_draw_index, round_pool_kinds.size())),
 		"discard_defs": RoundLog.copy_defs(discarded_this_round),
 		"discard_faces": discarded_faces_this_round.duplicate(),
@@ -13370,10 +14436,10 @@ func _log_record_farkle() -> void:
 
 ## Der Rückblick steht nur ZWISCHEN zwei Händen offen: die Grube ist leer, es
 ## gibt keine liegende Auswahl und keinen halben Zug, der zurückgestellt werden
-## müsste. Eine unterschriftsreife Runde gehört den Vertragskarten.
+## müsste. Ein liegendes Boss-Angebot gehört der Grube.
 func _log_can_open() -> bool:
 	return run != null and phase == Phase.IDLE and not has_rolled_current_hand \
-		and not route_pending and not round_log.is_empty()
+		and not _boss_waits() and not round_log.is_empty()
 
 func _on_log_button_pressed() -> void:
 	if log_open:
@@ -13389,8 +14455,7 @@ func _place_log_view() -> void:
 	var inset := pit.size.x * PIT_FLOOR_INSET
 	log_view.set_list_rect(Rect2(pit.position + Vector2(inset, inset),
 		pit.size - Vector2(inset, inset) * 2.0))
-	# Die Schritt-Leiste steht am oberen Grubenrand über die ganze Breite - der
-	# Streifen der Deal-Marken sitzt links der Mitte und wäre viel zu schmal.
+	# Die Schritt-Leiste steht am oberen Grubenrand über die ganze Breite.
 	log_view.set_bar_rect(Rect2(pit.position + Vector2(inset, inset),
 		Vector2(pit.size.x - inset * 2.0, pit.size.y * LOG_BAR_HEIGHT)))
 
@@ -13518,6 +14583,13 @@ func _log_play_step_effects(entry: Dictionary, step: Dictionary, kind: String) -
 	if kind == RoundLog.STEP_CRIT and slot < 0 and not part_slots.is_empty():
 		table_screen.spawn_gain_number(_part_socket_px(part_key, int(part_slots[0])),
 			ScoreBreakdown.format_mult(float(step.get("crit_x", 1.0))), TableScreen.CRIT_COLOR, 1.2)
+	# Expansions: die Maschine blitzt, Krit und Schluß-Faktor werfen ihre Zahl.
+	if kind == RoundLog.STEP_EXPANSION or kind == RoundLog.STEP_FINAL:
+		var source := _rig_flash(String(step.get("expansion", "")), String(step.get("patch", "")))
+		var x := float(step.get("crit_x", 1.0))
+		if not is_equal_approx(x, 1.0) or kind == RoundLog.STEP_FINAL:
+			table_screen.spawn_gain_number(source, ScoreBreakdown.format_mult(x),
+				TableScreen.CRIT_COLOR if kind == RoundLog.STEP_EXPANSION else RigTable.factor_tint(x), 1.2)
 	if kind == RoundLog.STEP_CRIT and slot >= 0 and slot < dice.count():
 		table_screen.spawn_gain_number(
 			table_screen.world_to_pixel(dice.bodies[slot].global_position),
@@ -13554,11 +14626,11 @@ func _log_apply_display(state: Dictionary) -> void:
 	if energy_bank != null:
 		energy_bank.set_energy(int(state.get("energy", 0)), int(state.get("energy_cap", 0)))
 	if table_screen != null and table_screen.hub != null:
-		table_screen.hub.set_run_info(int(state.get("round_number", 1)), int(state.get("money", 0)), _round_note())
+		table_screen.hub.set_run_info(run.leg_state(), int(state.get("money", 0)))
 		table_screen.hub.set_energy_display(int(state.get("energy", 0)), int(state.get("energy_cap", 0)))
 		var sides: Array[Dictionary] = []
-		sides.assign(state.get("deal_sides", []))
-		table_screen.hub.set_deal_tokens(sides)
+		sides.assign(state.get("clause_sides", []))
+		table_screen.hub.set_clause_rows(sides)
 	var goal: Dictionary = state.get("goal", {})
 	if table_screen != null and not goal.is_empty():
 		table_screen.set_goal_progress(int(goal["into_stage"]), int(goal["stage_size"]),

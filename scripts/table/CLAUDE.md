@@ -16,7 +16,7 @@ Hier wohnen die 3D-Körper, die Anzeige (`TableScreen`), die Hebebühnen, die Li
 - **`LAYOUT_SIZE` gegen `RESOLUTION`**: die Anzeige ist rechts um `EXTRA_RIGHT` länger als das Layout-Maß. Mitten und alte Ränder messen an `LAYOUT_SIZE`, sonst rutscht der Tisch. `attach_to` verlängert die Fläche genau einmal (Meta `DISPLAY_LAID`).
 - Ohne `SubViewportContainer` weiß die Anzeige nicht, daß der Zeiger in ihr ist: `scene_root` schickt beim Aufbau einmal `NOTIFICATION_VP_MOUSE_ENTER`, sonst hovert nichts.
 - `window_style()` ist DER Fenster-Stil. Nur echte Fenster (Grube, Wertung, Zielbalken, Hub) stehen in `_sync_reflection_windows`; Bauteile mit eigenem Körper (Theke, Werkstatt, Wett-Tresen, Chip-Tray, Kombi-Chips) nicht — das Deck läuft unter ihnen durch. Nach jedem `place_…` neu rufen.
-- Die Fenster sitzen über `place_…` (`place_hub`, `place_pit_window`, `place_side_bet_window`, `place_secret_shop_window`, `place_workshop_window`, `place_press_bench`, `place_treasure_window`, `place_circuit_board`, `place_opening_window`), gerufen aus `scene_root`.
+- Die Fenster sitzen über `place_…` (`place_hub`, `place_pit_window`, `place_side_bet_window`, `place_secret_shop_window`, `place_workshop_window`, `place_press_bench`, `place_treasure_window`, `place_expansion_field`, `place_opening_window`), gerufen aus `scene_root`.
 
 ### Die Maus
 - `scene_root._forward_screen_mouse` schneidet den Kamerastrahl mit der Tischebene und schiebt ein geklontes Ereignis per `push_input` hinein. Das gilt in jeder Kamera-Lage. `relative` wird aus dem letzten Display-Pixel neu gerechnet; Rechtsklicks werden nie weitergereicht.
@@ -52,7 +52,7 @@ Hier wohnen die 3D-Körper, die Anzeige (`TableScreen`), die Hebebühnen, die Li
 - `LedStripView` ist eine Ader: ein Bündel aus `TRACKS` Zügen unter dem Lack (Kombi-Netz `RAIL_TRACKS`, ein Stich einer). Ecken schneiden `PcbDeckView.chamfer`/`track_line` für Ader UND Komet gleich; T-Stücke zeichnet `knot_lines`. `TracePulseView` ist das Paket, das darauf läuft.
 - **Alles Licht fährt gleich schnell** (`_travel_time`); jede Komet-Funktion LIEFERT ihre Laufzeit, der Aufrufer zeigt erst bei der Ankunft. Gebucht ist dann längst.
 - **Licht quert kein Fenster**: `_route_via_strips` fährt von Ader zu Ader und dazwischen am Fensterrahmen entlang (`_border_route`, die kürzere Seite). Ohne verlegte Ader (Tests) bleibt die Gerade.
-- **Der Haupt-Bus** (`link_main_bus`) hängt alle Geräte rechts der Grube an den Hub: Wett-Tresen, Schaltfeld, Chip-Tray, Akku-Bank. Grube und Hub sind ein Körper (`_hub_joined()`), darum steht nur `main_bus_tail` rechts; `main_bus` ist dann unsichtbar. Wer ein Gerät versetzt, verlegt neu.
+- **Der Haupt-Bus** (`link_main_bus`) hängt alle Geräte rechts der Grube an den Hub: Expansion-Feld, Wett-Tresen, Chip-Tray, Akku-Bank. Grube und Hub sind ein Körper (`_hub_joined()`), darum steht nur `main_bus_tail` rechts; `main_bus` ist dann unsichtbar. Wer ein Gerät versetzt, verlegt neu.
 - `led_strip`, `treasure_strip` und `pit_hub_strip` sind nur Träger von Pfaden für Kometen, sie zeichnen nichts.
 - **Der Kombi-Bus** (`_lay_combo_wiring`) ist ein Ring um das Chip-Feld samt einer Senkrechten je Spaltenlücke; jeder Pin hängt mit einem Stich an der nahen Spur. Adern von außen enden auf seiner äußeren Spur. `wiring_paths_to_cell(i)` liefert vier Wege gleicher Laufzeit.
 - **Der Projektor-Bus** (`relink_charm_strips`) hat an ALLEN Ports ein Kontaktfeld, auch an leeren; der Stamm verläßt die Schiene mittig in die Wertung.
@@ -88,7 +88,7 @@ EIN Schacht für alles, was der Tisch präsentiert oder einzieht. Instanzen in `
 ## Die Wertungs-Anzeige
 - Zwei Zähler (`PitScoreView`: Basis, Mult), die am Ende verschmelzen (`merge_orbs`) und auf dem Zielbalken als Gesamtzahl stehen. `score_comet` fährt jeden Schritt über `score_route`, der Zähler springt erst bei der Ankunft. `crit_pit_mult` ist der Krit-Einschlag.
 - Signale für Ton und Ruckeln: `pit_score_raised`, `pit_crit`, `pit_merge_started`, `pit_total_slammed`, `pit_total_raised`. Abbruch: `reset_pit_score` nimmt auch einen laufenden Krit zurück, sonst schreibt er später seinen alten Wert.
-- `set_goal_progress` füllt den Zielbalken je Überladungs-Stufe; die Punkte fließen mit `begin_total_drain`/`set_total_drain` hinein, der Tween gehört dem Aufrufer. Bei „Runde beenden“ entlädt er sich stufenweise (`bank_comet`, `drain_goal_bar`).
+- `set_goal_progress` füllt den Zielbalken je Überladungs-Stufe; die Punkte fließen mit `begin_total_drain`/`set_total_drain` hinein, der Tween gehört dem Aufrufer. Ein Fumble läßt ihn rot aufblitzen (`flash_goal_loss`), die Punkte fallen sichtbar; Energie entlädt er nicht mehr, die Überladungen zahlen in den Topf.
 - **Zuwachs-Zahlen** (`spawn_gain_number`) fallen; Geld aus einem Würfel STEIGT (`rise`). Fallende Zahlen halten vor der Netz-Karte (`_gain_drift`).
 - **Augen-Pips** (`spawn_eye_pip`, `scene_root._play_eye_pips`): gewinnt oder verliert ein Würfel Augen, regnen Punkte herein bzw. fallen heraus (`split_eyes`, nur 5 und 1). Rein Anzeige, gebucht ist vorher. Tests `test_eye_pip_view`, `test_score_orbs`, `test_goal_bar_stages`, `test_bank_discharge`.
 
@@ -97,6 +97,7 @@ EIN Schacht für alles, was der Tisch präsentiert oder einzieht. Instanzen in `
 - **Rundschauen mit der Maus** gibt es nur, wo kein Fenster das Bild füllt: still stehen Titel, Hub, Werkstatt und Theke (`_tilt_frozen_mode`), Bank und Jukebox schwenken wenig. `set_tilt_locked` sperrt während Gesten und temporärer Rahmen.
 - **Freikamera**: der Modus bleibt OVERVIEW. `begin_free` läßt die Lage stehen, `free_step` fährt, das Rad zoomt um den Punkt unter dem Zeiger (`zoom_anchor`), die Grenzen sind die Anzeigefläche. Heim führt jede gewöhnliche Fahrt, auch `zoom_out`, obwohl der Modus schon stimmt.
 - **Temporäre Rahmen** wechseln den Modus NICHT: `frame_rect`, `frame_rect_snug` (oben bündig, exakt gelöst), `frame_rect_top` (senkrecht, randvoll). Vorher `camera_pose()` merken, danach `restore_pose()`. So rahmen Glas-Ansicht, Paket-Öffnung und Modul-Einbau. Aus so einem Rahmen zurück an DIESELBE Station geht es nur mit `zoom_to(..., again)`.
+- Die GRUBE zielt etwas nach Bild-rechts (`scene_root.PIT_ZOOM_RIGHT`), damit alle drei Maschinen des Expansion-Felds samt Schild im Bild stehen; mehr Versatz kostet nur die linke Chip-Spalte, die an der Station `COMBOS` liest. Das Feld selbst ist die Station `EXPANSIONS`.
 - Die Werkstatt hat zwei Stufen: weit (`workshop_wide_origin`: Ober- und Unterkante am Bildrand) und nah (Doppelklick auf freie Fläche, `zoom_workshop_close`); der Modus bleibt derselbe.
 - Während einer Fahrt und im Titel nimmt der Tisch keine Bedienung an (`takes_input()`). Test `test_camera_rig`.
 
@@ -117,7 +118,7 @@ Der Vorrat (`DiceTrayView`, Regeln in `scripts/dice/CLAUDE.md`) steht auf EINER 
 - **Der SCHLUCK** (`_swallow_dice`, einmal je Hand-Ende): unter jedem liegenden Würfel öffnet eine Sektion, gestaffelt von links nach rechts. Die Ablage ist unsichtbar, sie führt nur Buch.
 - Nach der Runde steigt der ganze Vorrat wieder auf seine Sitze (`_play_tray_return`). Der EINE harte Weg für alles ist `_reset_tray_stage_hard`.
 - Schlitten und Würfel fahren als Mitfahrer MIT der Platte; solange `slot_riding` gilt, schweigt der Takt des Trays. Die Spiegelung ist aus, solange er unten ist.
-- Tests `test_pit_carrier_stage`, `test_blocks`; Proben `tools/godot_block_round_probe.gd`, `tools/godot_pool_blocks_probe.gd`.
+- Tests `test_pit_carrier_stage`, `test_blocks`; Probe `tools/godot_pool_blocks_probe.gd`.
 
 ### Die Glas-Ansicht
 - Ein Doppelklick aufs Pool-Feld (`_try_pool_double_click`) versenkt den Vorrat tief, der Schirm fährt zu und trägt das Raster aller Würfelnetze (`DeckGlassView`, ui/). Die Kamera schaut temporär senkrecht darauf. Ein Tipp legt den Block auf die Prägebank, ein Zug tauscht zwei Würfel im Block, der Rechtsklick schließt.
@@ -163,9 +164,9 @@ Der EINE Körper jedes Stempels, überall gleich groß (`LENGTH` × `WIDTH` × `
 - Test `test_stamp_store_body`.
 
 ## Die Station (`StationBayBody`)
-- Eine Bucht unter einem Rollgitter. Wechselt die Station, fährt das Gitter zu, darunter wird der Einsatz getauscht, dann auf; ohne Station bleibt es zu. `seat` nimmt `StationView.body_state()`, `slot_pose`/`output_pose` sagen, wo Riegel liegen (in voller Größe).
-- `scene_root`: `_place_station_bay`, `_sync_station_bay`, `_sync_station_sticks`; Stecken `_plug_station_stick`, Auswerfen `_station_right_click`, Ergebnis `_station_output`, hart `_station_hard`. Regeln und Schirm stehen in `scripts/ui/CLAUDE.md`, Plan `docs/plan_stationen.md`.
-- Test `test_station_bay_body`, Proben `tools/godot_station_probe.gd`, `tools/godot_station_actions_probe.gd`.
+- Eine Bucht unter einem Rollgitter. Zu trägt das Gitter das Schild „MÜNZE EINWERFEN“ samt Münzzahl (`_write_sign`, `coin_slot_world`); nach dem Einwurf hebt es sich über drei Wahl-Platten (Pseudo-Station `StationView.OFFER_ID`, `_build_offers`). Wechselt die Station, fährt das Gitter zu, darunter wird der Einsatz getauscht, dann auf; ohne Station und Wahl bleibt es zu. `seat` nimmt `StationView.body_state()`, `slot_pose`/`output_pose` sagen, wo Riegel liegen (in voller Größe).
+- `scene_root`: `_place_station_bay`, `_sync_station_bay`, `_sync_station_sticks`; Münze `_on_station_coin` (Körper-Wurf `_throw_station_coin`), Wahl `_on_station_chosen`; Stecken `_plug_station_stick`, Auswerfen `_station_right_click`, Ergebnis `_station_output`, hart `_station_hard`. Regeln und Schirm stehen in `scripts/ui/CLAUDE.md`, Plan `docs/plan_stationen.md`.
+- Test `test_station_bay_body`.
 
 ## Die Theke (`SecretShopBody`, `ShopPlaceBody`)
 EIN Bauteil: hinten das Gehäuse mit INFO-DISPLAY und Tasten, davor das REGAL (Charm- und Paket-Wannen), vorn unter der Thekenleiste die drei SCHUBFÄCHER des Schwarzmarkts. Grundriß `SecretShopView.UNITS`/`PARTS`, Plan `docs/plan_laden_theke.md`.
@@ -193,7 +194,7 @@ EIN Bauteil: hinten das Gehäuse mit INFO-DISPLAY und Tasten, davor das REGAL (C
 - Geworfen wird, was der Spieler zahlt, in echter Form: Chips je Stückelung (höchstens `THROW_SALVO_CAP`) aus ihrer Rinne, Energie als `ElkoBody`, ein geopferter Stempel als sein Riegel. Gebucht ist der Einsatz vorher.
 
 ## Der Wett-Tresen
-Drei Plots; Regeln und Lagen gehören `SideBetPanel` (ui/), `scene_root._bet_lies` fragt sie. Test `test_side_bet_counter`.
+Drei Plots rechts der Grube; Regeln und Lagen gehören `SideBetPanel` (ui/), `scene_root._bet_lies` fragt sie. Test `test_side_bet_counter`.
 - **`BetChipBody`** ist die Wette als Chip: Zustandslicht, Stand auf Zähl-Beinchen (`set_state`), links das Einsatz-Modul mit Preisfenster (`set_stake`) und einem Kamm, in dem die geworfenen Chips hochkant stecken (`chip_transform`). Seine Mulde ist ein eigenes Loch (`PIT_BET_HOLDER0` + i), nur offen, solange der Körper steht.
 - **`BetRewardBody`** ist das Preis-Tablett: Anzeige, Speicher, Wandler, Stecker (`money`, `energy`, `card`, `module`). Beim Kassieren wandert der Inhalt Einheit für Einheit in den Wandler (`discharge`; der leere Endzustand steht sofort). Andere Formen zeigen `BetCardStack` (Riegel nebeneinander oder gefächert), `BetPrizeView` (Chips, Elkos, Marke) und die Paket-Hülle.
 - **`_write_bet_counter` ist der EINE Schreiber**: er vergleicht Bestand und Wunsch je Platz (`_bet_spec_key`) und fährt nur geänderte Plots. Der ORT gehört nicht in den Schlüssel, sonst würde die Auffahrt eines gewonnenen Preises ein Neubau.
@@ -213,7 +214,7 @@ Drei Plots; Regeln und Lagen gehören `SideBetPanel` (ui/), `scene_root._bet_lie
 - Plan `docs/plan_charm_disketten.md`; Tests `test_charm_row_view`, `test_charm_reader_view`, `test_charm_projector_view`, `test_charm_disk_view`.
 
 ## Kombinations-Chips und Module
-- **`ComboChipView`** steht auf der Zelle `ComboCellView`, die die einzige Quelle seiner Zahlen bleibt (`sync_cell`). Er trägt Name, Grundpunkte und Mult, nie eine Punktzahl. `set_option` merkt sich, ob die Kombination liegt oder gewählt ist; Farbe tragen nur Auswahl (`set_glow`) und Rampenlicht (`set_spotlight`).
+- **`ComboChipView`** steht auf der Zelle `ComboCellView`, die die einzige Quelle seiner Zahlen bleibt (`sync_cell`). Er trägt Name, Grundpunkte und Mult, nie eine Punktzahl. `set_option` merkt sich, ob die Kombination liegt oder gewählt ist; Farbe tragen nur Auswahl (`set_glow`), Rampenlicht (`set_spotlight`) und die ANSAGE-Plakette (`set_call(text, color)`: Leuchtrahmen um den ganzen Chip, Schild mit Wort und Faktor über den Fächern; `scene_root._sync_call_marks` schreibt sie je Bild, auch während die Hand läuft, Treffer grün, Fehlschuß rot).
 - **`pin_offsets_px` ist die EINE Quelle der Pins**: daran dockt das Adernetz an. Die Zelle zentriert die Pin-SPITZEN, nicht das Gehäuse (`origin_offset`).
 - **Modell-Fallen**: die Pins haben keine UVs und die des Gehäuses sind zerrissen, darum Triplanar; das Band braucht `BAND_SEAT_DROP`, sonst flimmert es; `combo_key` vor `setup` setzen.
 - **Drei Fächer** rechts: ein Modul (`ComboPartBody`) ERSETZT sein Fach, leer steht das Blindfach. `set_sockets(parts, dimmed)` ist der EINE Schreiber (`scene_root._sync_combo_sockets`). Alle Module haben EINE Hülle (`HULL`) und ein Merkmal auf dem Deckel; die LED an der Schulter sagt die Seltenheit, die am Fuß die Art. Ihr Zustand geht über `set_state`.
@@ -221,11 +222,17 @@ Drei Plots; Regeln und Lagen gehören `SideBetPanel` (ui/), `scene_root._bet_lie
 - **Geld aus Würfeln zählt je Zug**: auf die einzelnen Auslösungen verteilt es `ScoreBreakdown.attach_activation_money` nur zur ANZEIGE.
 - Modelle `tools/blender_pin_models.py`; Tests `test_combo_chip_view`, `test_combo_sockets`, `test_combo_part_models`, `test_combos_scene`; Probe `tools/godot_combo_bay_probe.gd`.
 
-## Das Schaltfeld (`CircuitBoardBody`, `CircuitCartBody`)
-- Links die Sockel des Akts (R), rechts die dauerhaften (B), über der Kontaktleiste eine Auskunft. Das Fenster `CircuitBoardView` (ui/) malt nichts, es meldet nur `PARTS`. Jede Schaltung ist eine Kartusche in der Farbe ihrer Art (`tint_of`).
-- `seat(GameRun.circuit_board_state())` schreibt den Wechsel: neue steigen, verfallene sinken, gelötete wandern im Bogen von R nach B und bekommen Klammern. `scene_root._sync_circuit_board` je Bild.
-- Nach der Unterschrift reist die Schaltung als Licht vom Hub an die Kontaktleiste; bis zur Ankunft hält `_circuit_shown_state` sie zurück.
-- Tests `test_circuit_board_body`, `test_circuit_cart_body`, Probe `tools/godot_circuit_board_probe.gd`.
+## Der Topf (`PotFloorBody`, `StationCoinBody`)
+- Der Grubenboden ist GLAS (`sunk_floor_skin` mit `display_glass_holes`), darunter die Platte mit der Ware. `scene_root._sync_pot` seat'et je Bild `_pot_shown`, den Stand bis zur nächsten Zeremonie: neue Ware fällt erst, wenn keine Würfel mehr liegen (`_play_pot_deposits` → `drop`), ein Fumble stürzt sie weg (`_play_pot_fumble` → `spill`, halb bei Backup/Rollback), Auszahlen hebt sie (`_on_pot_cash_out` → `cash_out`, am Signal `released` fahren die Lichter: `_on_pot_released`). Gedimmt, solange Würfel liegen. Harter Weg `_pot_hard`.
+- Die Anzeige auf dem Glas ist `PotGlassView` (ui/), die nächste Ware am Zielbalken `NextWareView`; der Wertungs-Bildschirm hat unten deren Band (`place_score_screen`). Das Grubenschild rückt unter die Inhaltszeile (`set_pit_beckon_top`).
+- Die Stations-Münze (`StationCoinBody`, im Topf als MultiMesh aus `coin_mesh`) fliegt beim Einwurf als Körper ins Schild der Bucht (`_throw_station_coin`). Tests `test_pot_floor_body`, `test_pot_glass_view`, `test_station_coins`; Probe `tools/godot_pot_probe.gd`.
+
+## Das Expansion-Feld (`ExpansionFieldBody`)
+- Steht rechts der Grube (`TableScreen.expansion_field_rect`, Deck-Möbel „EXPANSION“): drei Plätze, je Platz ein Deckel mit Boss-Siegel bzw. eine WABE (`ExpansionBody`) mit fünf Patch-Steckplätzen. `seat(run.expansion_field_state(), hard)` ist der EINE Schreiber (`scene_root._sync_expansion_field`), Zeichen aus `Patch.glyph_lines`/`rarity_color` (`set_sources`). Klickzone und Kamera-Station `EXPANSIONS`; der Tooltip einer Maschine oder Kachel kommt aus `RigTable.field_tip`.
+- **`PatchTileBody`** ist die Kachel, überall derselbe Körper und EIN Netz: an der Wabe, im Patch-Feld der Theke, als Firmware-Angebot in der Grube. Eine gekaufte fliegt im Trage-Bogen ans Feld (`_fly_patch_tile`); ist die Expansion voll, fragt `_pick_patch_slot` modal, welche weicht (die Frage steht als `HintCard` neben der Maschine, `_place_slot_pick_sign`).
+- Die WAHL nach dem Boss: die Körper steigen gestaffelt durchs gedeckte Glas der Grube (`_open_rig_choice`), der gewählte fliegt ans Feld (`_fly_rig_choice`), die übrigen sinken; hart räumt `_rig_choice_hard`.
+- Zeremonien der Regeln blitzen die Maschine (`_rig_flash`) und starten dort ihr Licht: Zähl-Schritte (`_play_rig_step`, `_play_rig_final`), Erlaß und Umbuchung zu Rundenbeginn (`_play_rig_round_begin`, Energie als Meteore in die Akku-Bank), das Leeren des Topfs durch das Live-System (`_play_leg_pot_clear`).
+- Tests `test_expansion_field_body`, `test_expansions_at_table`; Probe `tools/godot_expansion_probe.gd`, Spielprobe `tools/godot_expansion_run_probe.gd`.
 
 ## Das Chip-Tray (`ChipTrayView`, `ChipTrayDress`)
 - Die Börse als Körper: geneigte Rinnen, je Stückelung eine, die Chips stehen hochkant. Die Belegung ist eine REINE Funktion des Geldes (`belegung`: von unten gefüllt, getauscht erst, wenn eine Rinne voll ist). Es gibt keinen eigenen Kontostand.

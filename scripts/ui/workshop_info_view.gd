@@ -113,9 +113,6 @@ func set_compare(old_def: DieDefinition, new_def: DieDefinition, note := "") -> 
 	_compare_note = note
 	_apply_die()
 
-func compare_note() -> String:
-	return _note.text if _note != null and is_instance_valid(_note) and _note.visible else ""
-
 func _apply_die() -> void:
 	if _band == null or not is_instance_valid(_band):
 		return

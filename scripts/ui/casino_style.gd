@@ -21,27 +21,19 @@ const ENERGY := Color(1.36, 0.9, 2.1)
 ## Geld ($): überhelles Grün - Zuwachs-Zahlen, Geld-Kometen, Börse und Preise; nie
 ## Gold, das gehört dem Mult.
 const MONEY := Color(0.47, 2.0, 0.86)
-## Vertragsstufen (DealClause.Tier): Standard, Risiko, Knebel, Werbegeschenk,
-## Stresstest - die Akzentfarbe der Karte steigt mit der Gefahr.
-const CONTRACT_TIER_COLORS := [
-	Color("6fd3ff"), Color("c48cff"), Color("ff5f6d"), Color("ffcc00"), Color("ff3b3b"),
-]
 
-static func contract_tier_color(tier: int) -> Color:
-	return CONTRACT_TIER_COLORS[clampi(tier, 0, CONTRACT_TIER_COLORS.size() - 1)]
-
-## Deal-Wahl, Runden-Leiter und Boss-Würfel: Text, Malus, Boss und die Ampel des
+## Boss-Karte, Etappen-Streifen und Hub-Zeilen: Text, Bonus, Malus, Boss und die Ampel des
 ## Rundenschnitts (GameRun.margin_of).
-const DEAL_TEXT := Color("#e8ebf1")
-const DEAL_MUTED := Color("#9aa3b3")
-const DEAL_BONUS := Color("#50fa7b")
-const DEAL_MALUS := Color("#ff6b6b")
+const CARD_TEXT := Color("#e8ebf1")
+const CARD_MUTED := Color("#9aa3b3")
+const CARD_BONUS := Color("#50fa7b")
+const CARD_MALUS := Color("#ff6b6b")
 const BOSS_COLOR := Color("#ff3b3b")
 const MARGIN_COLORS := {GameRun.MARGIN_GOOD: Color("#6fdc8c"), GameRun.MARGIN_TIGHT: Color("#f2c94c"),
 	GameRun.MARGIN_SHORT: Color("#ff5a4f")}
 
 static func margin_color(margin: String) -> Color:
-	return MARGIN_COLORS.get(margin, DEAL_TEXT)
+	return MARGIN_COLORS.get(margin, CARD_TEXT)
 
 ## Verweis-Blau des Lexikons: klar getrennt von GOLD (Geld) und ENERGY (⚡).
 ## LDR mit Absicht - BBCode-Hex kennt kein HDR (siehe Lexikon.linkify).

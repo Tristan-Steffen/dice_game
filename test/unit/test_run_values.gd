@@ -1,5 +1,5 @@
 extends GutTest
-## Laufwerte: Rundenschnitt, Trend, Einholen, der Blind nach einem Deal und die beste Hand.
+## Laufwerte: Rundenschnitt, Trend, Einholen, und die beste Hand.
 
 var run: GameRun
 
@@ -51,7 +51,7 @@ func test_the_score_growth_reads_the_last_four_rounds() -> void:
 	assert_almost_eq(run.score_growth(), 1.1, 0.0001, "Verhältnisse 1,1 über die letzten vier")
 
 func test_the_house_grows_by_the_next_step() -> void:
-	assert_almost_eq(run.house_growth(), 1.0 + GameRun.blind_growth(run.round_number + 1), 0.0001)
+	assert_almost_eq(run.house_growth(), 1.0 + GameRun.blind_growth(run.leg_round + 1), 0.0001)
 
 func test_ahead_of_the_house_never_gets_caught() -> void:
 	_scores([300, 600])
@@ -94,60 +94,6 @@ func test_the_margin_light_has_three_steps() -> void:
 	assert_eq(GameRun.margin_of(150.0, 100), GameRun.MARGIN_TIGHT)
 	assert_eq(GameRun.margin_of(100.0, 100), GameRun.MARGIN_TIGHT)
 	assert_eq(GameRun.margin_of(99.0, 100), GameRun.MARGIN_SHORT)
-
-# --- Der Blind nach dem Deal --------------------------------------------------------
-
-## Setzt die Klauseln einer Karte der Auslage von Hand.
-func _card_with(index: int, bonus: Array, malus: Array) -> void:
-	# Runde 1-5 legt keine Deals mehr aus: die Karte von Hand.
-	while run.route_offers.size() <= index:
-		run.route_offers.append({GameRun.CARD_TIER: GameRun.OFFER_TIERS[run.route_offers.size()]})
-	var card: Dictionary = run.route_offers[index]
-	var bonus_ids: Array[String] = []
-	bonus_ids.assign(bonus)
-	var malus_ids: Array[String] = []
-	malus_ids.assign(malus)
-	card[GameRun.CARD_BONUS] = bonus_ids
-	card[GameRun.CARD_MALUS] = malus_ids
-
-func _assert_preview_books(index: int) -> void:
-	var preview := run.blind_after_offer(index)
-	assert_true(run.take_route(index))
-	assert_eq(preview, run.effective_goal(), "die Vorschau ist die Buchung")
-
-func test_a_plain_deal_previews_the_blind_of_this_round() -> void:
-	run.advance_round()
-	_card_with(1, [], [])
-	assert_eq(run.blind_after_offer(1), run.effective_goal())
-	_assert_preview_books(1)
-
-func test_a_blind_raise_shows_in_the_preview() -> void:
-	run.advance_round()
-	_card_with(1, [], [DealClause.QUOTA_SHOCK])
-	assert_gt(run.blind_after_offer(1), run.effective_goal())
-	_assert_preview_books(1)
-
-func test_calibration_and_surcharge_with_the_shyster() -> void:
-	run.owned_charms.append(Charm.shyster())
-	_card_with(2, [DealClause.CALIBRATION], [DealClause.USURY_CLAUSE])
-	_assert_preview_books(2)
-
-func test_a_round_wise_boss_raise_counts_in_the_preview() -> void:
-	_card_with(0, [], [DealClause.HIGH_EXPECTATIONS])
-	assert_gt(run.blind_after_offer(0), run.effective_goal() * 2)
-	_assert_preview_books(0)
-
-func test_the_route_state_carries_the_numbers_of_each_card() -> void:
-	_scores([800])
-	run.round_number = GameRun.GOAL_BLOCK - 1
-	run.advance_round()
-	var state := run.route_view_state()
-	assert_eq((state["cards"] as Array).size(), GameRun.ROUTE_OFFER_COUNT)
-	for card: Dictionary in state["cards"]:
-		var after := run.blind_after_offer(int(card["index"]))
-		assert_eq(int(card["blind_after"]), after)
-		assert_almost_eq(float(card["typical"]), run.typical_score(), 0.0001)
-		assert_eq(String(card["margin"]), GameRun.margin_of(run.typical_score(), after))
 
 # --- Beste Hand ------------------------------------------------------------------------
 

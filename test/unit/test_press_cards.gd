@@ -5,7 +5,6 @@ var run: GameRun
 
 func before_each() -> void:
 	run = GameRun.new_run()
-	run.route_offers.clear()
 	_fixed_pool(30, 3)
 	run.energy = 3
 	run.station = Station.DISCHARGER  # entladen wird nur im Entlader
@@ -98,7 +97,6 @@ func test_the_clamp_keeps_the_last_charge_with_its_chance() -> void:
 	var rng := _rng(3)
 	for i in 40:
 		run = GameRun.new_run()
-		run.route_offers.clear()
 		for k in 3:
 			run.owned_charms.append(Charm.bench_clamp())
 		var card := _card(StampNet.value_cell(1), 1)
@@ -191,13 +189,12 @@ func test_the_seat_format_places_board_dock_and_soul() -> void:
 		{"uid": dock.pack_uid, "seat": GameRun.PRESS_SEAT_DOCK},
 		{"uid": soul.pack_uid, "seat": GameRun.PRESS_SEAT_SOUL, "die": 2}]
 	assert_eq(run.press_plan_error(plan, 0), "")
-	assert_eq(run.discharge_cost(plan), GameRun.PRESS_DISCHARGE_ENERGY)
 	var result := run.press_cards(plan, 0, _rng())
 	assert_between(run.owned_pool[1].faces[0], 5, 6, "+2 genau, vielleicht +1 aus dem Dock")
 	assert_eq(board.charges, 1, "das Brett kostet eine Ladung")
 	assert_eq(run.pack_index_of(dock.pack_uid), -1, "das Dock entlädt alle")
 	assert_eq(run.owned_pool[2].essence_id, Essence.NEON)
-	assert_eq(int(result["energy"]), GameRun.PRESS_DISCHARGE_ENERGY)
+	assert_eq(run.station, "", "der Entlader ist mit dieser Prägung verbraucht")
 	var bad := [{"uid": _soul().pack_uid, "seat": GameRun.PRESS_SEAT_BOARD, "col": 0, "row": 0}]
 	assert_eq(run.press_plan_error(bad, 0), "seat")
 
@@ -263,7 +260,6 @@ func test_the_grounding_clamp_does_not_take_the_discharge_slot() -> void:
 	var plan := [{"uid": run.grant_pack(Pack.catalyst(Pack.CATALYST_GROUND)).pack_uid},
 		_blind(_card(StampNet.value_cell(1), 1))]
 	assert_eq(run.press_plan_error(plan, 0), "")
-	assert_eq(run.discharge_cost(plan), GameRun.PRESS_DISCHARGE_ENERGY, "die Klemme kostet nichts")
 
 func test_the_block_is_the_border() -> void:
 	var card := _card(StampNet.value_cell(1), 1)
@@ -308,19 +304,6 @@ func test_the_grounding_clamp_presses_without_using_the_press() -> void:
 	assert_eq(run.pack_index_of(clamp_card.pack_uid), -1, "die Klemme ist verbraucht")
 	assert_eq(run.press_plan_error([{"uid": run.grant_pack(Pack.catalyst(Pack.CATALYST_GROUND)).pack_uid}], 0),
 		"empty", "eine Klemme allein prägt nicht")
-
-func test_the_workshop_ban_stops_even_the_clamp() -> void:
-	var ban: Array[String] = [DealClause.WORKSHOP_BAN]
-	run.sign_clauses(ban)
-	var clamp_card := run.grant_pack(Pack.catalyst(Pack.CATALYST_GROUND))
-	var card := _card(StampNet.value_cell(1), 1)
-	assert_eq(run.press_plan_error([{"uid": clamp_card.pack_uid}, _precise(card, 0, 0)], 0), "banned")
-
-func test_the_master_press_allows_more_presses() -> void:
-	var master: Array[String] = [DealClause.MASTER_PRESS]
-	run.sign_clauses(master)
-	assert_false(run.press_cards([_precise(_card(StampNet.value_cell(1), 1), 0, 0)], 0).is_empty())
-	assert_false(run.press_cards([_precise(_card(StampNet.value_cell(1), 1), 0, 0)], 0).is_empty())
 
 # --- Vorschau ---------------------------------------------------------------------------
 
@@ -409,23 +392,6 @@ func test_board_and_dock_mix_in_one_press() -> void:
 	assert_eq(a.charges, 1)
 	assert_eq(run.pack_index_of(b.pack_uid), -1)
 
-func test_discharge_costs_one_energy_per_card() -> void:
-	var a := _card(StampNet.value_cell(1), 2)
-	var b := _card(StampNet.value_cell(2), 1)
-	assert_eq(run.discharge_cost([_precise(a, 0, 0)]), 0, "genau ist frei")
-	assert_eq(run.discharge_cost([_blind(a), _blind(b)]), 2 * GameRun.PRESS_DISCHARGE_ENERGY)
-	var result := run.press_cards([_blind(b), _precise(a, 0, 0)], 0, _rng())
-	assert_eq(int(result["energy"]), GameRun.PRESS_DISCHARGE_ENERGY)
-	assert_eq(run.energy, 3 - GameRun.PRESS_DISCHARGE_ENERGY)
-
-func test_discharge_needs_its_energy() -> void:
-	var a := _card(StampNet.value_cell(1), 2)
-	run.energy = 0
-	assert_eq(run.press_plan_error([_blind(a)], 0), "energy")
-	assert_true(run.press_cards([_blind(a)], 0, _rng()).is_empty())
-	assert_eq(a.charges, 2)
-	assert_eq(run.press_plan_error([_precise(a, 0, 0)], 0), "", "genau geht ohne Energie")
-
 # --- Seelen-Stempel -----------------------------------------------------------------
 
 func _soul(soul_id := Essence.NEON) -> Pack:
@@ -490,7 +456,6 @@ func test_a_soul_presses_next_to_the_dock() -> void:
 	var soul := _soul()
 	var card := _card(StampNet.value_cell(1), 2)
 	assert_eq(run.press_plan_error([_soul_entry(soul, 0), _blind(card)], 0), "")
-	assert_eq(run.discharge_cost([_soul_entry(soul, 0)]), 0)
 
 func test_the_preview_shows_the_new_soul_without_booking() -> void:
 	var soul := _soul(Essence.XENON)
@@ -522,3 +487,15 @@ func test_a_line_books_on_neighbour_dice_of_the_block() -> void:
 	var hits: Array = (result["steps"] as Array)[0]["hits"]
 	assert_eq(hits.size(), 3)
 	assert_eq(int(hits[2]["die"]), 11)
+
+func test_discharging_costs_no_energy_and_closes_the_discharger() -> void:
+	var a := _card(StampNet.value_cell(1), 2)
+	run.energy = 0
+	assert_eq(run.press_plan_error([_blind(a)], 0), "", "die Münze war der Preis")
+	assert_false(run.press_cards([_blind(a)], 0, _rng()).is_empty())
+	assert_eq(run.energy, 0)
+	assert_eq(run.station, "", "der Entlader schließt")
+
+func test_a_precise_press_keeps_the_discharger_open() -> void:
+	assert_false(run.press_cards([_precise(_card(StampNet.value_cell(1), 1), 0, 0)], 0, _rng()).is_empty())
+	assert_eq(run.station, Station.DISCHARGER, "ohne Entladen bleibt er offen")

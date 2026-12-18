@@ -32,13 +32,6 @@ func _init() -> void:
 	visibility_changed.connect(_drop_hover)
 	tree_exiting.connect(_drop_hover)
 
-func set_style(px: int, tint: Color, outline_px := 0, outline_tint := Color.BLACK) -> void:
-	font_px = maxi(8, px)
-	color = tint
-	outline = outline_px
-	outline_color = outline_tint
-	_rebuild()
-
 ## exclude_id: der eigene Eintrag - sein Name im Text verweist nicht auf sich selbst.
 func set_source(text_in: String, exclude_id := "") -> void:
 	source = text_in

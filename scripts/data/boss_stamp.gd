@@ -1,9 +1,7 @@
 class_name BossStamp
 extends Resource
-## Der STEMPEL eines Deals: eine Form aus 1-12 Zellen, jede trägt genau EINE Wirkung
-## (eine StampNet-Zelle). Gelegt wird er mit der Unterschrift auf den ECHTEN Würfel: er
-## darf über jede Kante laufen, gedreht in Vierteldrehungen, nie gespiegelt. Seit dem
-## 2026-12-09 trägt auch jede Karte (Pack.stamp) einen; gebucht wird in CardStamping.
+## Ein STEMPEL (Pack.stamp): eine Form aus 1-12 Zellen, jede trägt genau EINE Wirkung (eine StampNet-Zelle).
+## Er darf über jede Würfelkante laufen, gedreht in Vierteldrehungen, nie gespiegelt; gebucht wird in CardStamping.
 
 const PUNKT := "punkt"
 const PAAR := "paar"

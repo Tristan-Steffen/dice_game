@@ -54,7 +54,6 @@ func test_shop_slots_are_fixed_on_every_tier() -> void:
 func test_overcharge_frame_is_five_from_the_first_tier() -> void:
 	var run := _run()
 	run.round_goal = 150
-	assert_eq(run.overcharge_frame(), 5, "Stufe 1: schon der volle Rahmen")
 	assert_eq(run.max_overcharge_stages(), 5)
 	assert_eq(run.stages_cleared(4650), 5)
 	var p := run.stage_progress(4650)
@@ -73,44 +72,6 @@ func test_thresholds_crossed_respects_cap() -> void:
 	run.round_goal = 150
 	# 0 -> 99999 kreuzt genau die fünf Schwellen des Rahmens.
 	assert_eq(run.thresholds_crossed(0, 99999).size(), 5)
-
-# --- Block-Streifen (die sechs Runden des Blocks) ----------------------------
-
-func _strip_blinds(run: GameRun) -> Array[int]:
-	var blinds: Array[int] = []
-	for stop: Dictionary in run.block_strip_state()["stops"]:
-		blinds.append(int(stop["blind"]))
-	return blinds
-
-func test_the_strip_starts_at_round_one() -> void:
-	var run := _run()  # Runde 1, Ziel 225
-	# 225, 258,75, 297,6, 342,2, 393,5, 452,5 -> abgerundet auf Vielfache von 5.
-	assert_eq(_strip_blinds(run), [225, 255, 295, 340, 390, 450] as Array[int])
-	assert_eq(String(run.block_strip_state()["stops"][0]["state"]), GameRun.STOP_NOW)
-
-func test_the_strip_stays_fixed_while_the_position_advances() -> void:
-	var run := _run()
-	run.advance_round()
-	run.advance_round()
-	assert_eq(_strip_blinds(run), [225, 255, 295, 340, 390, 450] as Array[int],
-		"derselbe Block wie in Runde 1")
-	assert_eq(String(run.block_strip_state()["stops"][2]["state"]), GameRun.STOP_NOW)
-
-func test_the_strip_rolls_to_a_fresh_block_after_the_sixth() -> void:
-	var run := _run()
-	for i in 6:
-		run.advance_round()  # -> Runde 7
-	var state := run.block_strip_state()
-	assert_eq(int(state["block"]), 2)
-	assert_eq(int(state["stops"][0]["round"]), 7, "nach dem sechsten Sieg ein frischer Block")
-	assert_eq(int(state["stops"][0]["blind"]), run.effective_goal())
-
-func test_past_stops_show_the_played_blind() -> void:
-	var run := _run()
-	run.sign_clauses([DealClause.QUOTA_SHOCK] as Array[String])
-	var played := run.effective_goal()
-	run.advance_round()
-	assert_eq(_strip_blinds(run)[0], played, "der geschaffte Stop zeigt den gespielten Blind")
 
 # --- Sonderposten im normalen Regal (ab Stufe 8) ------------------------------
 

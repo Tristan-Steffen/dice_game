@@ -416,8 +416,8 @@ static func farkle_survival_income(charm_ids: Array[String]) -> int:
 
 # --- Farkle-Milderung --------------------------------------------------------
 
-## Schornsteinfeger: der erste Farkle einer Runde wird verziehen.
-static func forgives_first_farkle(charm_ids: Array[String]) -> bool:
+## Schornsteinfeger: der erste echte Fumble der Runde kostet keine Punkte und nicht die Reihe.
+static func first_fumble_point_free(charm_ids: Array[String]) -> bool:
 	return charm_ids.has(Charm.CHIMNEY_SWEEP)
 
 # --- Pool / Shop -------------------------------------------------------------
@@ -826,7 +826,7 @@ static func round_end_income_entries(money: int, cleared_stages: int, charm_ids:
 		var amount := 0
 		match charm_ids[j]:
 			Charm.INTEREST_PENNY:
-				amount = mini(projected / 10, INTEREST_PENNY_CAP)
+				amount = mini(maxi(0, projected) / 10, INTEREST_PENNY_CAP)
 			Charm.HIGH_FLYER:
 				amount = maxi(0, cleared_stages) * HIGH_FLYER_PER_STAGE
 			Charm.OLD_PENNY:
@@ -838,7 +838,8 @@ static func round_end_income_entries(money: int, cleared_stages: int, charm_ids:
 			Charm.EMERGENCY_FUND:
 				# Auf den LAUFENDEN Stand auffüllen - sonst ersetzte er, was die
 				# Charms vor ihm schon gewährt haben.
-				amount = maxi(0, money_floor(charm_ids) - projected)
+				# Schulden füllt er nicht auf: gezählt wird vorhandenes Geld.
+				amount = maxi(0, money_floor(charm_ids) - maxi(0, projected))
 		if amount > 0:
 			entries.append({"charm_index": j, "charm_id": charm_ids[j], "amount": amount})
 		projected += amount
@@ -888,7 +889,7 @@ static func money_floor(charm_ids: Array[String]) -> int:
 static func anchor_saves(charm_ids: Array[String], reroll_index: int) -> bool:
 	return charm_ids.has(Charm.ANCHOR) and reroll_index == 1
 
-## Standuhr: Farkle verdoppelt die aktuellen Rundenpunkte.
+## Standuhr: ein Fumble verdoppelt die Rundenpunkte, statt sie zu halbieren.
 static func farkle_doubles_points(charm_ids: Array[String]) -> bool:
 	return charm_ids.has(Charm.GRANDFATHER_CLOCK)
 

@@ -208,26 +208,73 @@ static func equal_faces_for(ctx: Dictionary, slot: int) -> int:
 	var faces: Dictionary = ctx.get(CTX_EQUAL_FACES, {})
 	return int(faces.get(slot, 0))
 
-## Stresstest-Flagge (ctx-Schlüssel): das Elmsfeuer glüht dort vierfach.
-const CTX_STRESS := "stress_round"
+## Boss-Runden-Flagge (ctx-Schlüssel): das Elmsfeuer glüht dort vierfach.
+const CTX_BOSS := "boss_round"
 
 ## Material-Seiten des GANZEN Würfelpools (ctx-Schlüssel, int): Laufzustand, den
 ## die reine Wertung nicht kennt - nur die Inventur liest ihn. Hand-weit, also
 ## ohne Umschlüsselung.
 const CTX_POOL_MATERIALS := "pool_materials"
 
-## Klausel-Wachstum (ctx-Schlüssel, hand-weit): die Kaltverfestigung lässt JEDE
-## ausgelöste Seite um so viele Augen wachsen. Hand-weit, also ohne Umschlüsselung.
-const CTX_CLAUSE_GROWTH := "clause_growth"
+## Expansions (ctx-Schlüssel, hand-weit): das ExpansionRig, in der Wertung nur gelesen.
+## Fehlt es (oder ist es leer), läuft die Wertung wie ohne Rig und kostet nichts.
+const CTX_RIG := "expansion_rig"
+## Hand-Fakten des Rigs: {pot_worth, streak_steps, money, block, shader: {key: Vector2}}.
+const CTX_RIG_FACTS := "rig_facts"
+## Beim Nehmen EINMAL gewürfelt (GameRun.roll_hand_chance): {extra: {slot: n}, chain, threads}.
+const CTX_RIG_PLAN := "rig_plan"
+## Fumble-Vergleich und Neuwurf-Chance: ohne Expansion-Schritte, Schluß-Faktoren und Rekursion.
+const CTX_RIG_SAFE := "rig_safe"
 
-static func clause_growth_in(ctx: Dictionary) -> int:
-	return maxi(0, int(ctx.get(CTX_CLAUSE_GROWTH, 0)))
+static func rig_of(ctx: Dictionary) -> ExpansionRig:
+	var rig: ExpansionRig = ctx.get(CTX_RIG, null)
+	if rig == null or rig.is_empty():
+		return null
+	return rig
 
-## Anlaufzeit (Klausel, hand-weit): die erste Hand der Runde wertet halb.
-const CTX_SLOW_START := "slow_start"
+## Basis eines Rig-Betrags: abgerundet, die Wertung rechnet die Basis ganzzahlig.
+static func rig_base(amount: float) -> int:
+	return floori(amount + 0.000001)
 
-static func slow_start_halves(ctx: Dictionary) -> bool:
-	return bool(ctx.get(CTX_SLOW_START, false)) and int(ctx.get(CTX_HANDS_TAKEN, 0)) == 0
+## Was das Rig an EINER Hand ändert, einmal je Hand gerechnet ({} ohne Rig). order = die
+## gewertete Reihe. {runes, passed, hits, install, extra: {slot: n}, growth: Vector2,
+## growth_all: {key: Vector2}, materials, heap, chain, threads, steps, finals}.
+static func rig_hand(key: String, order: Array[int], materials: Array[String], ctx: Dictionary) -> Dictionary:
+	var rig := rig_of(ctx)
+	if rig == null:
+		return {}
+	var own := runes_in(ctx)
+	var passing := rig.pass_runes(order, own)
+	var runes := own.duplicate()
+	var passed_runes: Dictionary = passing["runes"]
+	for slot in passed_runes:
+		runes[slot] = passed_runes[slot]
+	var hits: Array = passing["hits"]
+	var scored_materials: Array[String] = []
+	for i in order:
+		scored_materials.append(materials[i] if i < materials.size() else "")
+	var safe := bool(ctx.get(CTX_RIG_SAFE, false))
+	var plan: Dictionary = {} if safe else ctx.get(CTX_RIG_PLAN, {})
+	# Ohne Plan zählt nur der sichere Teil des Threadings, nie eine Kette.
+	var extra: Dictionary = plan["extra"] if plan.has("extra") else rig.thread_echoes(hits)
+	var facts: Dictionary = ctx.get(CTX_RIG_FACTS, {})
+	var growth_all := rig.shader_growth(key, {"materials": scored_materials, "rune_hits": hits})
+	var stored: Dictionary = facts.get("shader", {})
+	var growth: Vector2 = stored.get(key, Vector2.ZERO) + growth_all.get(key, Vector2.ZERO)
+	var out := {"runes": runes, "passed": passing["passed"], "hits": hits, "install": passing["install"],
+		"extra": extra, "growth": growth, "growth_all": growth_all, "materials": scored_materials,
+		"heap": rig.sum(Patch.HEAP), "chain": plan.get("chain", {}), "threads": plan.get("threads", {}),
+		"steps": [] as Array[Dictionary], "finals": [] as Array[Dictionary]}
+	if not safe:
+		var step_facts := facts.duplicate()
+		step_facts["hands_taken"] = int(ctx.get(CTX_HANDS_TAKEN, 0))
+		step_facts["scored"] = order
+		step_facts["materials"] = scored_materials
+		step_facts["rune_hits"] = hits
+		step_facts["chain"] = out["chain"]
+		out["steps"] = rig.hand_steps(key, step_facts)
+		out["finals"] = rig.final_steps(key, step_facts)
+	return out
 
 ## Runen (ctx-Schlüssel): Dictionary Slot -> Liste der Runen-ids auf der OBEN
 ## liegenden Seite. Wie die Essenz-Glieder löst der Aufrufer das EINMAL auf;
@@ -421,10 +468,8 @@ static func score_category(key: String, dice: Array[int], charm_ids: Array[Strin
 	if is_throttled(key, ctx) or not qualifies(key, dice, ctx, charm_ids):
 		return 0
 	var pair := _base_and_mult(key, dice, raw, charm_ids, materials, combo_parts, ctx)
-	# Die EINZIGE Rundung der ganzen Rechnung: erst beim Verschmelzen, und
-	# aufgerundet. Zwei ×1,5 müssen ×2,25 ergeben, nie zweimal ×2.
-	var total := ceili(float(pair[0]) * maxf(1.0, pair[1]))
-	return total / 2 if slow_start_halves(ctx) else total
+	# Die EINZIGE Rundung der ganzen Rechnung, hinter den Schluß-Faktoren der Expansions.
+	return ceili(float(pair[0]) * maxf(1.0, pair[1]) * float(pair[2]))
 
 ## Kompletter Kombi-Multiplikator - die Mult-Seite derselben Rechnung; min. 1.
 ## Eine Quelle für Rechnung UND Anzeige.
@@ -441,6 +486,15 @@ static func base_and_mult(key: String, dice: Array[int], charm_ids: Array[String
 		return Vector2.ZERO
 	var pair := _base_and_mult(key, dice, raw, charm_ids, materials, combo_parts, ctx)
 	return Vector2(float(pair[0]), maxf(1.0, pair[1]))
+
+## Wie base_and_mult, dazu der Schluß-Faktor der Expansions (z: 1 = keiner, 0 = Bootloader).
+static func base_mult_final(key: String, dice: Array[int], charm_ids: Array[String] = [], materials: Array[String] = [], combo_parts: Dictionary = {}, ctx: Dictionary = {}) -> Vector3:
+	var raw := dice
+	dice = shown_values(dice, charm_ids, ctx)
+	if is_throttled(key, ctx) or not qualifies(key, dice, ctx, charm_ids):
+		return Vector3(0.0, 0.0, 1.0)
+	var pair := _base_and_mult(key, dice, raw, charm_ids, materials, combo_parts, ctx)
+	return Vector3(float(pair[0]), maxf(1.0, pair[1]), float(pair[2]))
 
 ## Zählreihenfolge der Würfelphase: die Reihe, wie sie beim Nehmen aufgereiht
 ## liegt - KOMBINATIONS-ERST. Die Kombinationswürfel bilden Blöcke je
@@ -570,21 +624,22 @@ static func hand_shape(key: String, raw: Array[int], charm_ids: Array[String], c
 ## Achse). Nur das Metronom fragt danach - ein zustandsloser die_charm_*-Hook
 ## kann die Auslösungen der Mitwürfel nicht kennen, also läuft die Vorabrunde,
 ## und auch nur dann.
-static func single_trigger_slots(order: Array[int], dice: Array[int], charm_ids: Array[String], ctx: Dictionary, echo_slot: int, tail_slot: int, participating: Array[int] = [], chip_parts: Array = []) -> Array[int]:
+static func single_trigger_slots(order: Array[int], dice: Array[int], charm_ids: Array[String], ctx: Dictionary, echo_slot: int, tail_slot: int, participating: Array[int] = [], chip_parts: Array = [], rig: Dictionary = {}) -> Array[int]:
 	var singles: Array[int] = []
 	var ends := ComboPartEffects.combo_ends(order, participating)
 	var essences := essence_sets_in(ctx)
-	var runes := runes_in(ctx)
-	var is_stress := bool(ctx.get(CTX_STRESS, false))
+	var runes: Dictionary = rig["runes"] if rig.has("runes") else runes_in(ctx)
+	var rig_extra: Dictionary = rig.get("extra", {})
+	var is_boss := bool(ctx.get(CTX_BOSS, false))
 	var hands_taken := int(ctx.get(CTX_HANDS_TAKEN, 0))
 	for i in order:
 		var essence_ids := EssenceEffects.set_at(essences, i)
-		var die_triggers := MaterialEffects.die_trigger_count(i, charm_ids, echo_slot, essence_ids, is_stress,
+		var die_triggers := MaterialEffects.die_trigger_count(i, charm_ids, echo_slot, essence_ids, is_boss,
 			EssenceEffects.extra_activations(i, order, essences, charm_ids, dice, hands_taken), order.size(), tail_slot,
 			hands_taken == 0, participating.has(i), chip_parts, ends.x, ends.y)
 		var face_triggers := MaterialEffects.face_trigger_count(dice[i], charm_ids,
 			RuneEffects.extra_activations(RuneEffects.runes_at(runes, i), charm_ids), essence_ids)
-		if die_triggers * face_triggers == 1:
+		if die_triggers * face_triggers + int(rig_extra.get(i, 0)) == 1:
 			singles.append(i)
 	return singles
 
@@ -600,8 +655,12 @@ static func _base_and_mult(key: String, dice: Array[int], raw: Array[int], charm
 	# Dreifacher Boden vervielfacht NUR die Basispunkte der Kategorie.
 	var combo_factor := CharmEffects.combo_factor(charm_ids)
 	var growth := combo_growth_in(ctx, key)
-	var base := (points_for(key) + growth.x) * combo_factor
-	var mult := float(mult_for(key) + growth.y)
+	# Expansions: Shader wächst die Kombination VOR der Wertung, Runtime reicht Runen weiter.
+	var rig := rig_hand(key, shape["order"], materials, ctx)
+	var rig_growth: Vector2 = rig.get("growth", Vector2.ZERO)
+	var rig_extra: Dictionary = rig.get("extra", {})
+	var base := (points_for(key) + growth.x + rig_base(rig_growth.x)) * combo_factor
+	var mult := float(mult_for(key) + growth.y) + rig_growth.y
 	# Kombi-Teile Steckplatz für Steckplatz, nach dem Dreifachen Boden; Brücken
 	# zünden weitere Kombinationen samt ihrer Teile.
 	# Brücken und Parallelschaltungen ziehen ihre Energie zuerst.
@@ -616,8 +675,8 @@ static func _base_and_mult(key: String, dice: Array[int], raw: Array[int], charm
 	var part_count := ComboPartEffects.chain_part_count(combo_parts, chain)
 	var ends := ComboPartEffects.combo_ends(shape["order"], participating)
 	var essences := essence_sets_in(ctx)
-	var runes := runes_in(ctx)
-	var is_stress := bool(ctx.get(CTX_STRESS, false))
+	var runes: Dictionary = rig["runes"] if not rig.is_empty() else runes_in(ctx)
+	var is_boss := bool(ctx.get(CTX_BOSS, false))
 	# Krits dieser Hand, laufend gezählt: Ozon wächst mit ihnen, das Grubengas legt
 	# je Krit davor +20 Basis auf SEINE Zündung. Die Gewitterfront startet den
 	# Zähler beim Stand der Runde statt bei null.
@@ -642,8 +701,6 @@ static func _base_and_mult(key: String, dice: Array[int], raw: Array[int], charm
 	var has_die_bonus := not materials.is_empty() or not charm_ids.is_empty() \
 		or not essences.is_empty() or not runes.is_empty() or ComboPartEffects.has_die_parts(chip)
 	var order: Array[int] = shape["order"]
-	# Kaltverfestigung: hand-weit, jede Zündung legt ihr Auge auf die Seite.
-	var clause_growth := clause_growth_in(ctx)
 	# LAUFENDE Werte der GANZEN Hand, nicht je Würfel: die Ansteckung (Miasma)
 	# schiebt Augen quer über die Reihe, ein später zählender Würfel zählt also
 	# schon den gewachsenen Wert.
@@ -655,7 +712,7 @@ static func _base_and_mult(key: String, dice: Array[int], raw: Array[int], charm
 	# Metronom: die einmal zündenden Würfel stehen VOR der Zählung fest.
 	var singles: Array[int] = []
 	if charm_ids.has(Charm.METRONOME):
-		singles = single_trigger_slots(order, dice, charm_ids, ctx, echo_slot, tail_slot, participating, chip)
+		singles = single_trigger_slots(order, dice, charm_ids, ctx, echo_slot, tail_slot, participating, chip, rig)
 	# Würfelphase in Reihen-Ordnung. ZWEI Achsen: der Würfel tritt die_triggers-mal
 	# an, je Antritt zündet die obere Seite face_triggers-mal; je Zündung Augen ->
 	# Material -> würfelgebundene Charms (additiv, dann Krits) - siehe CharmEffects-Kopf.
@@ -673,7 +730,7 @@ static func _base_and_mult(key: String, dice: Array[int], raw: Array[int], charm
 		var die_triggers := 1
 		var face_triggers := 1
 		if has_die_bonus:
-			die_triggers = MaterialEffects.die_trigger_count(i, charm_ids, echo_slot, essence_ids, is_stress,
+			die_triggers = MaterialEffects.die_trigger_count(i, charm_ids, echo_slot, essence_ids, is_boss,
 				EssenceEffects.extra_activations(i, order, essences, charm_ids, dice, hands_taken), order.size(), tail_slot,
 				hands_taken == 0, in_combination, chip, ends.x, ends.y)
 			# Das Echo addiert auf der SEITEN-Achse; die Essenz bleibt der
@@ -685,7 +742,9 @@ static func _base_and_mult(key: String, dice: Array[int], raw: Array[int], charm
 		# Röntgenlicht: die Gegenseite feuert JE Würfel-Trigger, direkt hinter dem
 		# Zündungs-Batch dieses Antritts - ohne Chance und ohne Kette.
 		var essence_links := essence_link_groups(ctx, i, die_triggers, essence_repeat,
-			charm_ids, essence_ids, clause_growth)
+			charm_ids, essence_ids)
+		# Rekursion und Threading: weitere Zündungen als eigene Gruppe hinter den Antritten, ohne Glied.
+		var rig_more := int(rig_extra.get(i, 0))
 		# LAUFENDER Wert: Knochen/Glas wandeln die obere Seite ZWISCHEN den
 		# Zündungen, die zweite zählt also den gewachsenen Wert. Gewandelt wird
 		# der PHYSISCHE Wert (raw), die Verwandlung liegt als Linse darüber - sonst
@@ -693,8 +752,8 @@ static func _base_and_mult(key: String, dice: Array[int], raw: Array[int], charm
 		# Rechnung DIESES Würfels und die BETRÄGE der würfelgebundenen Charms folgen
 		# ihm; Trigger-Ordnung, Erkennung und jede ZIELWAHL bleiben an den liegenden
 		# Werten.
-		for t in die_triggers:
-			for f in face_triggers:
+		for t in die_triggers + (1 if rig_more > 0 else 0):
+			for f in (face_triggers if t < die_triggers else rig_more):
 				var shown := shown_value(running_values[i], charm_ids, essence_ids)
 				# Augen erst durch die Charm-Linse, dann durch die Essenz (Antimaterie
 				# kehrt um); das Photonengas legt das Licht jeder Zündung vor sich
@@ -756,7 +815,7 @@ static func _base_and_mult(key: String, dice: Array[int], raw: Array[int], charm
 						if not is_equal_approx(die_crit, 1.0):
 							crits += 1
 						mult *= die_crit
-					running_values[i] = MaterialEffects.mutate_value_once(running_values[i], face_material, charm_ids, level, essence_ids, rune_ids, essence_repeat, clause_growth)
+					running_values[i] = MaterialEffects.mutate_value_once(running_values[i], face_material, charm_ids, level, essence_ids, rune_ids, essence_repeat)
 					# Ansteckung: der Miasma-Würfel gibt jetzt die Hälfte seiner Augen an
 					# jeden anderen gewerteten Würfel ab - vor deren Zündung, also zählen
 					# sie den Zuwachs schon mit. Nur die obere Seite steckt an, nie ein Glied.
@@ -810,8 +869,16 @@ static func _base_and_mult(key: String, dice: Array[int], raw: Array[int], charm
 		if not is_equal_approx(static_crit, 1.0):
 			crits += 1
 		mult *= static_crit
+	# Expansions ganz hinten: additive Schritte, dann die Schluß-Faktoren auf die ganze Hand.
+	var final_x := 1.0
+	if not rig.is_empty():
+		for step: Dictionary in rig["steps"]:
+			base += rig_base(float(step["base"]))
+			mult = (mult + float(step["mult"])) * float(step["x"])
+		for step: Dictionary in rig["finals"]:
+			final_x *= float(step["x"])
 	# Antimaterie zählt negativ - die Basis darf trotzdem nie unter null fallen.
-	return [maxi(0, base), mult]
+	return [maxi(0, base), mult, final_x]
 
 ## Beste Hand des Wurfs: die RANGHÖCHSTE zutreffende Kategorie (HAND_PRIORITY von
 ## oben nach unten, erster Treffer gewinnt). Was physisch daliegt, zählt - Punkte
@@ -907,9 +974,60 @@ static func _participating_unsorted(key: String, dice: Array[int], charm_ids: Ar
 ## ODER seine beste Kombination mehr Punkte bringt als die beste liegende (auch eine tiefere).
 ## old_ctx trägt, was an den Würfeln VOR dem Neuwurf hing (wie old_materials).
 static func is_strictly_better(new_dice: Array[int], old_dice: Array[int], charm_ids: Array[String] = [], new_materials: Array[String] = [], old_materials: Array[String] = [], combo_parts: Dictionary = {}, ctx: Dictionary = {}, old_ctx: Dictionary = {}, is_first_hand: bool = false) -> bool:
+	ctx = safe_ctx(ctx)
+	old_ctx = safe_ctx(old_ctx)
 	var new_options := hand_options(new_dice, charm_ids, is_first_hand, new_materials, combo_parts, ctx)
 	var old_options := hand_options(old_dice, charm_ids, is_first_hand, old_materials, combo_parts, ctx if old_ctx.is_empty() else old_ctx)
 	return options_beat(new_options, old_options)
+
+## Der ctx für Fumble-Vergleich und Neuwurf-Chance: ohne Expansion-Schritte, Schluß-Faktoren und Rekursion.
+static func safe_ctx(ctx: Dictionary) -> Dictionary:
+	if not ctx.has(CTX_RIG) or bool(ctx.get(CTX_RIG_SAFE, false)):
+		return ctx
+	var out := ctx.duplicate()
+	out[CTX_RIG_SAFE] = true
+	return out
+
+## Zündungen je gewertetem Platz (beide Achsen, mit Runtime-Runen) und die Runen-Treffer der
+## Hand: Grundlage, auf der GameRun.roll_hand_chance Threading und Rekursion würfelt.
+## {order, counts: {slot: n}, hits}.
+static func firing_counts(key: String, raw: Array[int], charm_ids: Array[String], materials: Array[String], combo_parts: Dictionary, ctx: Dictionary) -> Dictionary:
+	var shape := hand_shape(key, raw, charm_ids, ctx)
+	var dice: Array[int] = shape["dice"]
+	var order: Array[int] = shape["order"]
+	var participating: Array[int] = shape["participating"]
+	var runes := runes_in(ctx)
+	var hits: Array = []
+	var rig := rig_of(ctx)
+	if rig != null:
+		var passing := rig.pass_runes(order, runes)
+		hits = passing["hits"]
+		runes = runes.duplicate()
+		var passed_runes: Dictionary = passing["runes"]
+		for slot in passed_runes:
+			runes[slot] = passed_runes[slot]
+	var energy := maxi(0, int(ctx.get(CTX_ENERGY, 0)))
+	var chain := ComboPartEffects.chain_keys(combo_parts, key, ctx.get(CTX_THROTTLED, []), energy)
+	var chip := ComboPartEffects.merged_chip(combo_parts, chain, energy)
+	var ends := ComboPartEffects.combo_ends(order, participating)
+	var essences := essence_sets_in(ctx)
+	var is_boss := bool(ctx.get(CTX_BOSS, false))
+	var hands_taken := int(ctx.get(CTX_HANDS_TAKEN, 0))
+	var has_die_bonus := not materials.is_empty() or not charm_ids.is_empty() \
+		or not essences.is_empty() or not runes.is_empty() or ComboPartEffects.has_die_parts(chip)
+	var counts := {}
+	for i in order:
+		if not has_die_bonus:
+			counts[i] = 1
+			continue
+		var essence_ids := EssenceEffects.set_at(essences, i)
+		var die_triggers := MaterialEffects.die_trigger_count(i, charm_ids, int(shape["echo_slot"]), essence_ids, is_boss,
+			EssenceEffects.extra_activations(i, order, essences, charm_ids, dice, hands_taken), order.size(),
+			int(shape["tail_slot"]), hands_taken == 0, participating.has(i), chip, ends.x, ends.y)
+		var face_triggers := MaterialEffects.face_trigger_count(dice[i], charm_ids,
+			RuneEffects.extra_activations(RuneEffects.runes_at(runes, i), charm_ids), essence_ids)
+		counts[i] = die_triggers * face_triggers
+	return {"order": order, "counts": counts, "hits": hits}
 
 ## Die Fumble-Regel auf fertigen Optionen - auch die Neuwurf-Chance (RerollOdds) rechnet mit ihr.
 static func options_beat(new_options: Array[Dictionary], old_options: Array[Dictionary]) -> bool:

@@ -137,8 +137,6 @@ kommt aus den Generatoren meist kaputt heraus).
 
 ## Verträge mit dem Haus
 
-- ✔ `ad_drum.glb` **Werbetrommel** — A pristine marching drum with a bold glowing megaphone emblem on its skin, a polished mallet, bright confetti scattered on the base.
-- ✔ `shyster.glb` **Winkeladvokat** — A sleek leather briefcase packed so full that crisp contracts fan out of its seams, latched with a glowing brass paragraph-symbol clasp.
 
 ## Meta & Totem-Reihe
 

@@ -13,7 +13,7 @@ var run: GameRun
 
 func before_each() -> void:
 	run = GameRun.new_run()
-	run.active_deals.clear()
+	run.active_clauses.clear()
 
 func _d(values: Array) -> Array[int]:
 	var typed: Array[int] = []
@@ -93,10 +93,9 @@ func test_the_power_pickup_pays_energy_and_lets_the_overflow_lapse() -> void:
 	assert_eq(run.book_part_energy(PAIR), 0)
 	assert_eq(run.money, money, "was nicht paßt, verfällt")
 
-func test_the_blocking_diode_shields_its_chip_from_the_heat_warning() -> void:
+func test_the_blocking_diode_guards_its_chip() -> void:
 	var hot := _key(0)
 	run.combo_parts[hot] = [ComboPart.blocking_diode(), ComboPart.resistor(), ComboPart.capacitor()]
-	assert_false(run.hottest_combos(1).has(hot), "die Hitzewarnung trifft den nächsten")
 	assert_true(run._chip_guarded(hot))
 
 func test_a_fresh_diode_lifts_the_throttle() -> void:

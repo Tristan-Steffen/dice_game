@@ -1,8 +1,7 @@
 class_name LogView
 extends Control
 ## Der RÜCKBLICK in der Grube: die Chronik der laufenden Runde. Zwei Zustände auf
-## demselben Control - die LISTE nimmt den ganzen Grubenboden (wie die
-## Vertragswahl), nach der Wahl eines Eintrags bleibt nur die schmale LEISTE am
+## demselben Control - die LISTE nimmt den ganzen Grubenboden, nach der Wahl eines Eintrags bleibt nur die schmale LEISTE am
 ## oberen Grubenrand stehen, damit der posierte Tisch darunter frei liegt.
 ##
 ## Die Einheit u kommt aus BEIDEN Achsen - die Grube ist breit und flach.

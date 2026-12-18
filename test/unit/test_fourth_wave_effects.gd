@@ -93,17 +93,17 @@ func test_the_dynamo_mints_at_the_end_of_a_cleared_round():
 	assert_eq(CharmEffects.round_end_energy_at(1, twins), CharmEffects.DYNAMO_ENERGY)
 
 func test_the_consolation_prize_books_its_energy_on_the_fumble():
-	assert_eq(run.note_fumble(false), 0, "ohne Charm prägt der Fumble nichts")
+	assert_eq(int(run.book_fumble(false)["energy"]), 0, "ohne Charm prägt der Fumble nichts")
 	assert_eq(run.energy, 0)
 	run.owned_charms.append(Charm.consolation_prize())
-	assert_eq(run.note_fumble(false), 1, "gebucht wird in GameRun, geflogen erst danach")
+	assert_eq(int(run.book_fumble(false)["energy"]), 1, "gebucht wird in GameRun, geflogen erst danach")
 	assert_eq(run.energy, 1)
 	assert_eq(run.round_fumbles, 2, "der Zähler läuft unabhängig weiter")
 
 func test_the_consolation_energy_respects_the_full_wallet():
 	run.owned_charms.append(Charm.consolation_prize())
 	run.energy = run.energy_cap()
-	run.note_fumble(false)
+	run.book_fumble(false)
 	assert_eq(run.energy, run.energy_cap(), "add_energy klemmt am Deckel")
 
 # --- Hehlerware: Schwarzmarkt-Angebote werden billiger ------------------------------

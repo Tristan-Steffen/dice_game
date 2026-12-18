@@ -5,8 +5,29 @@ extends "res://tools/sim/sim_bot.gd"
 func _init() -> void:
 	bot_name = "zufall"
 
-func pick_deal(_sim, state: Dictionary) -> int:
-	return randi() % maxi(1, (state["cards"] as Array).size())
+## Meist annehmen: endloses Aufschieben ließe den Blind davonlaufen.
+func decide_boss(_sim) -> bool:
+	return randf() < 0.7
+
+func pick_calls(_sim, need: int) -> Array:
+	var keys: Array = ExpansionRig.CALL_FACTORS.keys()
+	keys.shuffle()
+	return keys.slice(0, need)
+
+func pick_mono(_sim) -> String:
+	return String(ExpansionRig.CALL_FACTORS.keys().pick_random())
+
+func pick_expansion(_sim, offers: Array[String]) -> String:
+	return offers[randi() % offers.size()]
+
+func pick_firmware(_sim, offers: Array[Patch]) -> int:
+	return randi() % (offers.size() + 1) - 1
+
+func want_cash_out(_sim, _where: String) -> bool:
+	return randi() % 3 == 0
+
+func want_undo(_sim, _before: int) -> bool:
+	return randi() % 2 == 0
 
 ## Nehmen (beste Auswahl), Halten + Neuwurf (zufällige Teilmenge der Auswahl) oder Kassieren.
 func after_throw(sim) -> Dictionary:
@@ -52,9 +73,7 @@ func install_module(_sim, _part_index: int) -> Dictionary:
 	return {"key": String(keys[pick / GameRun.SOCKETS_PER_COMBO]),
 		"slot": pick % GameRun.SOCKETS_PER_COMBO}
 
-## Bis zu drei zufällige Karten als GRUPPE auf einen zufälligen Block: blind, wenn alle es
-## dürfen und die Energie reicht (Sonderkarten nur genau,
-## dann auf eine zufällige Lage).
+## Bis zu vier zufällige Karten genau auf einen zufälligen Block, dazu manchmal eine Seele.
 func workshop_press(sim) -> Dictionary:
 	var run: GameRun = sim.run
 	var cards := press_cards(run)
@@ -69,16 +88,8 @@ func workshop_press(sim) -> Dictionary:
 	cards.shuffle()
 	var plan: Array = []
 	var count := 1 + randi() % mini(cards.size(), GameRun.PRESS_SLICES)
-	# ENTLADER: entladen nur, wenn er steht, jede Karte es darf und die Energie reicht.
-	var blind := run.station == Station.DISCHARGER and count <= GameRun.PRESS_DOCK_SLOTS \
-		and run.energy >= count * run.discharge_energy_per_stamp()
-	for k in count:
-		blind = blind and (cards[k] as Pack).blind_allowed()
 	for k in count:
 		var pack: Pack = cards[k]
-		if blind:
-			plan.append({"slice": k, "uid": pack.pack_uid, "mode": GameRun.PRESS_BLIND})
-			continue
 		var lages: Array[Dictionary] = []
 		for lage: Dictionary in pack.stamp.board_placements():
 			if run.press_fits(plan, row, pack.pack_uid, lage["col"], lage["row"], lage["cell"], lage["turns"]):
@@ -95,3 +106,8 @@ func secret_buys(sim) -> Dictionary:
 	var pick := randi() % (legal.size() + 1)
 	return legal[pick] if pick < legal.size() else {}
 
+func want_coin(sim) -> bool:
+	return sim.run.station_coins > 0 and randi() % 4 != 0
+
+func pick_station(_sim, offers: Array[String]) -> String:
+	return offers[randi() % offers.size()]

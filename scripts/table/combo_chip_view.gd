@@ -102,7 +102,7 @@ const HIGHLIGHT_BAND_ENERGY := 1.2
 ## Gold darauf (und dem Bloom des goldenen Gehäuses) verschwand die Schrift.
 const HIGHLIGHT_SCREEN_ENERGY := 0.12
 
-## Thermal Throttling (Stresstest): der Chip ist abgeschaltet - das Band glimmt nur noch als
+## Thermal Throttling (Boss-Kondition): der Chip ist abgeschaltet - das Band glimmt nur noch als
 ## rote Warnleuchte, das Display zeigt "AUS", Module und Lichtstriche sind dunkel.
 const THROTTLE_COLOR := Color("#ff5555")
 const THROTTLE_ENERGY := 0.45
@@ -490,12 +490,104 @@ func _text_width(label: Label3D) -> float:
 
 const ACTIVATION_TIME := 0.6
 
+## Die ANSAGE-Plakette: ein Leuchtrahmen um den ganzen Chip und ein Schild über den Fächern
+## (Wort oben, Faktor groß darunter); "" nimmt beides ab.
+const CALL_RIM := 0.09
+const CALL_RIM_H := 0.18
+const CALL_GLOW := 1.3
+const CALL_PLATE_LIFT := 0.22
+const CALL_WORD_SHARE := 0.3
+const CALL_FACTOR_SHARE := 0.42
+var _call_root: Node3D
+var _call_rim: StandardMaterial3D
+var _call_word: Label3D
+var _call_factor: Label3D
+var _call_text := ""
+
+func set_call(text: String, color: Color) -> void:
+	if text == _call_text and (text == "" or _call_rim.emission == color):
+		return
+	_call_text = text
+	if text == "":
+		if _call_root != null:
+			_call_root.visible = false
+		return
+	if _call_root == null:
+		_build_call()
+	_call_root.visible = true
+	_call_rim.emission = color
+	var cut := text.rfind(" ")
+	_call_word.text = text.substr(0, cut) if cut > 0 else text
+	_call_factor.text = text.substr(cut + 1) if cut > 0 else ""
+	var width := (_half - _seam) * 0.92
+	var depth := BODY_WIDTH * _s
+	for pair in [[_call_word, CALL_WORD_SHARE, 0.3], [_call_factor, CALL_FACTOR_SHARE, -0.14]]:
+		var label: Label3D = pair[0]
+		label.modulate = color
+		label.pixel_size = depth * float(pair[1]) / float(FONT_SIZE)
+		var w := _text_width(label)
+		if w > width:
+			label.pixel_size *= width / w
+		label.position = Vector3(0.0, depth * float(pair[2]), 0.0)
+
+func call_text() -> String:
+	return _call_text
+
+func _build_call() -> void:
+	_call_root = Node3D.new()
+	_call_root.name = "Ansage"
+	add_child(_call_root)
+	_call_rim = StandardMaterial3D.new()
+	_call_rim.albedo_color = Color(0.05, 0.06, 0.1)
+	_call_rim.emission_enabled = true
+	_call_rim.emission_energy_multiplier = CALL_GLOW
+	_call_rim.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var half := Vector2(_half + CALL_RIM * 2.0, BODY_WIDTH * _s * 0.5 + CALL_RIM * 2.0)
+	var ring := MeshInstance3D.new()
+	ring.name = "Rahmen"
+	ring.mesh = ChipFrameView.ring_mesh(half, 0.18,
+		[Vector2(0.0, 0.0), Vector2(0.0, CALL_RIM_H), Vector2(CALL_RIM, CALL_RIM_H), Vector2(CALL_RIM, 0.0)])
+	ring.material_override = _call_rim
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ring.position = Vector3(0.0, 0.0, _z_shift)
+	_call_root.add_child(ring)
+	# Das Schild deckt die Fächer: dunkles Glas über den Modulen, Saum in der Ansage-Farbe.
+	var plate := MeshInstance3D.new()
+	plate.name = "Schild"
+	var box := BoxMesh.new()
+	box.size = Vector3(_half - _seam, 0.04, BODY_WIDTH * _s)
+	plate.mesh = box
+	var glass := StandardMaterial3D.new()
+	glass.albedo_color = Color(0.02, 0.025, 0.05)
+	glass.emission_enabled = true
+	glass.emission = Color(0.02, 0.03, 0.06)
+	plate.material_override = glass
+	plate.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var top := maxf(BODY_TOP * _s, ComboPartBody.TOP) + CALL_PLATE_LIFT
+	plate.position = Vector3((_seam + _half) * 0.5, top, _z_shift)
+	_call_root.add_child(plate)
+	var seam := MeshInstance3D.new()
+	seam.name = "Saum"
+	seam.mesh = ChipFrameView.ring_mesh(Vector2(_half - _seam, BODY_WIDTH * _s) * 0.5, 0.08,
+		[Vector2(0.0, 0.0), Vector2(0.0, 0.05), Vector2(0.06, 0.05), Vector2(0.06, 0.0)])
+	seam.material_override = _call_rim
+	seam.position = plate.position + Vector3(0.0, 0.02, 0.0)
+	_call_root.add_child(seam)
+	var board := Node3D.new()
+	board.position = plate.position + Vector3(0.0, 0.03, 0.0)
+	board.rotation.x = -PI / 2.0
+	_call_root.add_child(board)
+	_call_word = _make_label(board, Color.WHITE)
+	_call_factor = _make_label(board, Color.WHITE)
+	_call_word.outline_size = 12
+	_call_factor.outline_size = 12
+
 ## Hervorhebung der aktiven Kombination (scene_root tweent den Wert).
 func set_glow(value: float) -> void:
 	glow = value
 	_apply_materials()
 
-## Stresstest-Drossel an/aus: der Chip wertet diese Runde nicht.
+## Boss-Drossel an/aus: der Chip wertet diese Runde nicht.
 func set_throttled(on: bool) -> void:
 	if _throttled == on:
 		return

@@ -35,12 +35,14 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 	var participating: Array[int] = shape["participating"]
 	var scored: Array[int] = shape["scored"]
 	var essences := DiceScoring.essence_sets_in(ctx)
-	var runes := DiceScoring.runes_in(ctx)
-	var is_stress := bool(ctx.get(DiceScoring.CTX_STRESS, false))
 	# Reihen-Ordnung = die aufgereihte Reihe (wertungsrelevant, siehe trigger_order).
 	var eye_slots: Array[int] = shape["order"]
-	# Kaltverfestigung: hand-weit wie in DiceScoring.
-	var clause_growth := DiceScoring.clause_growth_in(ctx)
+	# Expansions wie in DiceScoring: Shader-Wachstum, Runtime-Runen, weitere Zündungen.
+	var rig := DiceScoring.rig_hand(key, eye_slots, materials, ctx)
+	var rig_growth: Vector2 = rig.get("growth", Vector2.ZERO)
+	var rig_extra: Dictionary = rig.get("extra", {})
+	var runes: Dictionary = rig["runes"] if not rig.is_empty() else DiceScoring.runes_in(ctx)
+	var is_boss := bool(ctx.get(DiceScoring.CTX_BOSS, false))
 	# Brücken und Parallelschaltungen ziehen ihre Energie zuerst - wie in DiceScoring.
 	var circuit_energy := maxi(0, int(ctx.get(DiceScoring.CTX_ENERGY, 0)))
 	var chain := ComboPartEffects.chain_keys(combo_parts, key, ctx.get(DiceScoring.CTX_THROTTLED, []), circuit_energy)
@@ -75,17 +77,17 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 	var tail_slot: int = shape["tail_slot"]
 	var singles: Array[int] = []
 	if charm_ids.has(Charm.METRONOME):
-		singles = DiceScoring.single_trigger_slots(eye_slots, dice, charm_ids, ctx, int(shape["echo_slot"]), tail_slot, participating, chip)
+		singles = DiceScoring.single_trigger_slots(eye_slots, dice, charm_ids, ctx, int(shape["echo_slot"]), tail_slot, participating, chip, rig)
 
 	# 1. Kombination: feste Punkte + Kategorie-Mult, PUR.
 	# Der Dreifache Boden reist NICHT stillschweigend in dieser Zahl mit - er
 	# bekommt je Kopie einen eigenen Schritt, wie jeder Krit seinen eigenen
 	# Einschlag bekommt. Er hebt nur die Basis; der Mult bleibt die reine Stufe.
 	var growth := DiceScoring.combo_growth_in(ctx, key)
-	var base := DiceScoring.points_for(key) + growth.x
+	var base := DiceScoring.points_for(key) + growth.x + DiceScoring.rig_base(rig_growth.x)
 	var combo_mult := DiceScoring.mult_for(key) + growth.y
-	var mult := float(combo_mult)
-	var combo := {"base_add": base, "mult_add": combo_mult}
+	var mult := float(combo_mult) + rig_growth.y
+	var combo := {"base_add": base, "mult_add": mult}
 	var combo_factor_steps: Array[Dictionary] = []
 	for dock in CharmEffects.charm_indices_of(Charm.DOUBLE_BOTTOM, charm_ids):
 		base *= 3
@@ -151,7 +153,7 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 		var face_count := 1
 		var once_base := 0
 		if has_die_bonus:
-			die_count = MaterialEffects.die_trigger_count(i, charm_ids, echo_slot, essence_ids, is_stress,
+			die_count = MaterialEffects.die_trigger_count(i, charm_ids, echo_slot, essence_ids, is_boss,
 				EssenceEffects.extra_activations(i, eye_slots, essences, charm_ids, dice, hands_taken), eye_slots.size(), tail_slot,
 				hands_taken == 0, in_combination, chip, ends.x, ends.y)
 			face_count = MaterialEffects.face_trigger_count(dice[i], charm_ids, RuneEffects.extra_activations(rune_ids, charm_ids), essence_ids)
@@ -159,7 +161,8 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 		var essence_repeat := EssenceEffects.essence_repeat_count(i, eye_slots, essences, charm_ids)
 		# Röntgenlicht: sein Glied feuert je Würfel-Trigger - wie in DiceScoring.
 		var essence_links := DiceScoring.essence_link_groups(ctx, i, die_count, essence_repeat,
-			charm_ids, essence_ids, clause_growth)
+			charm_ids, essence_ids)
+		var rig_more := int(rig_extra.get(i, 0))
 		# Würfelgebundene Charms dieses Slots: Betrag JE Zündung, weil der laufende
 		# Wert ihn trägt. Die Kopfzeile des Schritts nennt die erste Zündung.
 		var charm_base_once := 0
@@ -176,9 +179,9 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 		var first_firing := true
 		# Gruppen der WÜRFEL-Achse: je Trigger seine Seiten-Zündungen und das Röntgen-Glied.
 		var groups: Array[Dictionary] = []
-		for t in die_count:
+		for t in die_count + (1 if rig_more > 0 else 0):
 			var firings: Array[Dictionary] = []
-			for f in face_count:
+			for f in (face_count if t < die_count else rig_more):
 				var shown := DiceScoring.shown_value(running_values[i], charm_ids, essence_ids)
 				var eye_now := EssenceEffects.eye_value_of(essence_ids, CharmEffects.eye_value(shown, charm_ids), charm_ids) \
 					+ EssenceEffects.trigger_eye_bonus_of(essence_ids, triggers) \
@@ -319,7 +322,7 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 				# physischen Bereich, "value" ist die GEZÄHLTE (gezeigte) Zahl.
 				entry["value_before"] = running_values[i]
 				if has_die_bonus:
-					running_values[i] = MaterialEffects.mutate_value_once(running_values[i], face_material, charm_ids, level, essence_ids, rune_ids, essence_repeat, clause_growth)
+					running_values[i] = MaterialEffects.mutate_value_once(running_values[i], face_material, charm_ids, level, essence_ids, rune_ids, essence_repeat)
 					# Ansteckung an derselben Stelle wie in DiceScoring: der Miasma-
 					# Würfel gibt jetzt ab, die Mitwürfel tragen es in ihre nächste Zündung.
 					var spread := MaterialEffects.spread_miasma_once(running_values, i, scored, essence_ids, rune_ids, charm_ids)
@@ -425,7 +428,7 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 				link_entry["base_after_crit"] = base
 				link_entry["mult_after_crit"] = mult
 				links.append(link_entry)
-			groups.append({"firings": firings, "links": links})
+			groups.append({"firings": firings, "links": links, "recursion": t >= die_count})
 		die_steps.append({
 			"slot": i,
 			"phosphor_add": phosphor,
@@ -519,20 +522,41 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 				step["pulses"] = pulses
 		charm_steps.append(step)
 
+	# 3b. Expansions ganz hinten, je Schritt mit eigenen Ständen.
+	var expansion_steps: Array[Dictionary] = []
+	var final_steps: Array[Dictionary] = []
+	var final_x := 1.0
+	if not rig.is_empty():
+		for step: Dictionary in rig["steps"]:
+			var base_before := base
+			var mult_before := mult
+			var base_add := DiceScoring.rig_base(float(step["base"]))
+			base += base_add
+			mult = (mult + float(step["mult"])) * float(step["x"])
+			expansion_steps.append({"expansion": String(step["expansion"]), "patch": String(step["patch"]),
+				"base_add": base_add, "mult_add": float(step["mult"]), "x": float(step["x"]),
+				"base_before": base_before, "mult_before": mult_before, "base_after": base, "mult_after": mult})
+
 	# 4. Verschmelzen: base × mult, die EINZIGE Rundung der Rechnung (aufgerundet).
 	# Antimaterie kann die Basis negativ machen - geklemmt wie in DiceScoring.
 	base = maxi(0, base)
 	mult = maxf(1.0, mult)
-	var total := ceili(float(base) * mult)
-	var merge_total := total
+	var merge_total := ceili(float(base) * mult)
+	var running := float(base) * mult
+	if not rig.is_empty():
+		for step: Dictionary in rig["finals"]:
+			var before := running
+			final_x *= float(step["x"])
+			running *= float(step["x"])
+			final_steps.append({"expansion": String(step["expansion"]), "patch": String(step["patch"]),
+				"x": float(step["x"]), "value_before": before, "value_after": running,
+				"total_before": ceili(before), "total_after": ceili(running)})
+	var total := ceili(float(base) * mult * final_x)
+	if not final_steps.is_empty():
+		final_steps[final_steps.size() - 1]["total_after"] = total
 
-	# 5. Nach-Schritte auf die fertige Punktzahl: derzeit kennt kein Charm mehr
-	# einen Gesamtzahl-Effekt - die Liste bleibt als Bühne für den nächsten.
+	# 5. Nach-Schritte auf die fertige Punktzahl: derzeit keiner - die Bühne für den nächsten.
 	var post_steps: Array[Dictionary] = []
-	if DiceScoring.slow_start_halves(ctx):
-		total = total / 2
-		post_steps.append({"charm_indices": [], "total_add": 0, "total_x": 0.5,
-			"total_after": total, "label": "Anlaufzeit"})
 
 	# Sicherheitsnetz: die echte Wertung gewinnt, falls die Schrittliste je
 	# hinter einer DiceScoring-Änderung zurückbleibt.
@@ -557,8 +581,12 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 		"base": base,
 		"mult": mult,
 		"merge_total": merge_total,
+		"expansion_steps": expansion_steps,
+		"final_steps": final_steps,
 		"post_steps": post_steps,
 		"total": total,
+		# Was das Nehmen fürs Rig braucht (Auswahl-Indizes, remap_breakdown_to_slots setzt sie um).
+		"rig": _rig_take_info(rig),
 		# Was diese Hand an Auslösungen und Krits gebracht hat (ohne den Vorlauf der
 		# Runde): GameRun schreibt beides fort, Dunkelkammer und Gewitterfront lesen
 		# es in der nächsten Hand als Startstand.
@@ -569,6 +597,13 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 		# sie beim Nehmen (TakeReport.energy_spent), wie das Trinkgeld.
 		"energy_spent": energy_spent,
 	}
+
+static func _rig_take_info(rig: Dictionary) -> Dictionary:
+	if rig.is_empty():
+		return {}
+	return {"passed": rig["passed"], "extra": rig["extra"], "install": rig["install"], "hits": rig["hits"],
+		"growth_all": rig["growth_all"], "materials": rig["materials"], "chain": rig["chain"],
+		"threads": rig["threads"], "heap": rig["heap"]}
 
 ## Hängt das Geld EINZELNER Zündungen an die Schrittliste: MaterialEffects plant
 ## es in derselben Verschachtelung, die der Zug läuft, die Zeremonie zahlt es im

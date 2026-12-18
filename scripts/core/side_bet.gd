@@ -80,7 +80,7 @@ var id: String = ""
 var condition: int = Condition.COMBO
 var target: int = 0             # HAND_SCORE: Punkte; FEW_DICE: max. Würfel; ...
 var target_combo: String = ""   # COMBO: DiceScoring-Kategorie-Key
-## > 0: target wird beim Auslegen aus der Quota gerechnet (siehe _nice_target).
+## > 0: target wird beim Auslegen aus dem Blind gerechnet (siehe _nice_target).
 var target_factor: float = 0.0
 var stake_kind: int = Stake.MONEY
 var stake: int = 0              # Geld-Einsatz (einmalig bzw. je Hand/Würfel)
@@ -129,7 +129,7 @@ var _soul_rarity: int = -2
 ## Vorlagen der Auslage (id -> Parameter). Fehlende Schlüssel = Standard
 ## (Geld-Einsatz, Quote mittel, unlock UNLOCK_BASE). Die WARE würfelt das Auslegen.
 ## desc = NUR die Gewinnbedingung; Einsatz und Gewinn stehen bereits auf dem Knopf.
-## Mit target_factor ist desc ein Formatstring: die Quota füllt die Zahl.
+## Mit target_factor ist desc ein Formatstring: der Blind füllt die Zahl.
 const TEMPLATES := [
 	# --- Grundstock (ab UNLOCK_BASE) ---
 	{"id": "two_pair", "condition": Condition.COMBO, "combo": DiceScoring.TWO_PAIR,
@@ -255,16 +255,14 @@ const TEMPLATES := [
 ## Kleinstes ausgelegtes Punktziel.
 const MIN_TARGET := 25
 
-## Rundet ein aus der Quota gerechnetes Punktziel auf eine lesbare Zahl:
+## Rundet ein aus dem Blind gerechnetes Punktziel auf eine lesbare Zahl:
 ## unter 1000 auf 25er, darüber auf 100er - eine "1137" auf dem Knopf sähe aus
 ## wie ein Rechenfehler.
 static func _nice_target(raw: float) -> int:
 	var step := 100 if raw >= 1000.0 else MIN_TARGET
 	return maxi(MIN_TARGET, roundi(raw / float(step)) * step)
 
-## quota = die GESPEICHERTE Rundenquota (nicht effective_goal): eine
-## erst nach der Wettannahme unterschriebene Klausel darf ein aufgedrucktes Ziel
-## nicht mehr verschieben. context = Lauf-Daten für den Seelen-Gewinn
+## quota = der GESPEICHERTE Blind (nicht effective_goal). context = Lauf-Daten für den Seelen-Gewinn
 ## (GameRun.side_bet_context).
 static func _from_template(t: Dictionary, quota: int = 0, context: Dictionary = {}) -> SideBet:
 	var bet := SideBet.new()
@@ -298,7 +296,7 @@ static func pack_stock_key(pack_type: String, pack_tier: int) -> String:
 	return "%s|%d" % [pack_type, pack_tier]
 
 ## Würfelt count verschiedene Wett-Angebote aus (ohne Zurücklegen). tier
-## filtert die Auslage (jede Vorlage hat ihre Freischalt-Stufe), quota füllt
+## filtert die Auslage (jede Vorlage hat ihre Freischalt-Stufe), der Blind (quota) füllt
 ## die skalierten Punktziele - beide werden HIER eingefroren. stock ist die
 ## Inventar-Sicht des Lagers (GameRun.pack_stock, reine Daten): eine
 ## Paket-Einsatz-Vorlage liegt nur aus, wenn der Spieler die genannte Ware WIRKLICH

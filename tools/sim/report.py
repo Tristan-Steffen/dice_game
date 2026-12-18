@@ -13,17 +13,18 @@ import statistics
 from collections import Counter, defaultdict
 
 MIN_N = 15  # darunter gilt eine Zahl als unzuverlässig
-KIND_ORDER = ["charm", "soul", "module", "clause", "card", "card_pack", "soul_pack",
-              "module_pack", "secret", "boss_soul", "deal_tier", "press"]
+KIND_ORDER = ["expansion", "firmware", "patch", "condition", "station", "charm", "soul", "module",
+              "card", "card_pack", "soul_pack", "module_pack", "secret", "pot_card", "press"]
 KIND_TITLES = {
     "charm": "Charms", "soul": "Souls (soul cards)", "module": "Modules",
-    "clause": "Deal clauses", "card": "Cards (by type:size)", "card_pack": "Card packs",
+    "condition": "Boss conditions", "expansion": "Expansions", "firmware": "Firmware (boss 4)",
+    "patch": "Patches (id:rarity)", "station": "Stations (coin)", "pot_card": "Stamps from the pot",
+    "card": "Cards (by type:size)", "card_pack": "Card packs",
     "soul_pack": "Soul packs", "module_pack": "Module packs", "secret": "Black market offers",
-    "boss_soul": "Boss-deal souls", "deal_tier": "Deal tier (0 Standard, 1 Risk, 2 Gag, 3 Boss)",
     "press": "Workshop presses (cards per press)",
 }
 SHARE_KINDS = {"charm", "module", "soul"}  # Arten, die in score_share eine Quelle haben
-LANDMARKS = [(3, 6), (6, 12)]  # (bis Runde L genommen, überlebt bis Runde C)
+LANDMARKS = [(4, 10), (9, 15)]  # (bis Runde L genommen, überlebt bis Runde C)
 
 
 def load_runs(paths):
@@ -39,7 +40,107 @@ def load_runs(paths):
 
 def group_key(run):
     banned = run.get("banned") or []
-    return run["bot"] + (" | ban " + ", ".join(banned) if banned else "")
+    policy = run.get("policy") or {}
+    options = {k: v for k, v in (run.get("options") or {}).items()}
+    out = run["bot"]
+    if policy:
+        out += " | " + ",".join(f"{k}={v}" for k, v in sorted(policy.items()))
+    if options:
+        out += " | " + ",".join(f"{k}={'/'.join(v) if isinstance(v, list) else v}" for k, v in sorted(options.items()))
+    return out + (" | ban " + ", ".join(banned) if banned else "")
+
+
+def first_expansion(run):
+    for e in run.get("expansions", []):
+        if e.get("how") == "boss":
+            return e["id"]
+    return None
+
+
+def economy(runs):
+    """Kennzahlen der Eichung (docs/balance_topf_expansions.md): Bosse, Enden, Fumbles, Topf, Energie."""
+    n = len(runs)
+    out = {"n": n}
+    if not n:
+        return out
+    ends = Counter(r.get("ended") for r in runs)
+    out["ends"] = dict(ends)
+    out["won"] = ends.get("won", 0) / n
+    out["errors"] = ends.get("error", 0)
+    bosses = [int(r.get("bosses", 0)) for r in runs]
+    out["boss_ge"] = [sum(b >= k for b in bosses) / n for k in range(1, 6)]
+    out["bosses_mean"] = mean(bosses)
+    out["reached_mean"] = mean([int(r.get("reached_round", 0)) for r in runs])
+    normal = [x for r in runs for x in r.get("rounds", []) if not x.get("boss")]
+    boss = [x for r in runs for x in r.get("rounds", []) if x.get("boss")]
+    blocks = sum(int(x["hands"]) + int(x["fumbles"]) for x in normal)
+    out["fumble_rate"] = sum(int(x["fumbles"]) for x in normal) / blocks if blocks else 0
+    bblocks = sum(int(x["hands"]) + int(x["fumbles"]) for x in boss)
+    out["boss_fumble_rate"] = sum(int(x["fumbles"]) for x in boss) / bblocks if bblocks else 0
+    out["boss_tries"] = len(boss)
+    out["boss_lost"] = sum(int(x["stages"]) < 1 for x in boss)
+    out["normal_rounds"] = len(normal)
+    out["blind_lost"] = sum(int(x["stages"]) < 1 for x in normal)
+    allr = [x for r in runs for x in r.get("rounds", [])]
+    nr = max(1, len(allr))
+    dep = lambda key: sum(float(x.get("dep", {}).get(key, 0)) for x in allr)
+    out["pot_money_round"] = dep("money") / nr
+    out["pot_energy_20"] = dep("energy") / nr * 20
+    out["pot_coins_20"] = dep("coins") / nr * 20
+    out["pot_goods_20"] = dep("goods") / nr * 20
+    draws = Counter()
+    for x in allr:
+        for k, v in x.get("dep_n", {}).items():
+            draws[k] += v
+    out["draw_share"] = {k: v / max(1, sum(draws.values())) for k, v in draws.items()}
+    out["cash_money_round"] = sum(float(x.get("money", {}).get("pot", 0)) for x in allr) / nr
+    out["pot_lost_round"] = sum(float(x.get("pot_lost", 0)) for x in allr) / nr
+    out["stages_mean"] = mean([int(x["stages"]) for x in normal]) if normal else 0
+    out["income_round"] = {k: sum(float(x.get("money", {}).get(k, 0)) for x in allr) / nr
+                           for k in ("hands", "round", "pot")}
+    out["energy_round"] = {k: sum(float(x.get("energy", {}).get(k, 0)) for x in allr) / nr
+                           for k in ("hands", "round", "pot", "workshop")}
+    out["secret_per_leg"] = sum(float(x.get("secret_buys", 0)) for x in allr) / nr * 5
+    out["patches_run"] = mean([sum(len(x.get("patches", [])) for x in r.get("rounds", [])) for r in runs])
+    out["postponed_run"] = mean([int(r.get("postponed", 0)) for r in runs])
+    cond = defaultdict(lambda: [0, 0])
+    for x in boss:
+        c = cond[x.get("condition", "?")]
+        c[0] += 1
+        c[1] += int(x["stages"]) < 1
+    out["conditions"] = {k: (v[0], v[1] / v[0]) for k, v in cond.items()}
+    by_exp = defaultdict(list)
+    for r in runs:
+        e = first_expansion(r)
+        if e:
+            by_exp[e].append(r)
+    out["by_first_expansion"] = {k: (len(v), mean([int(r.get("bosses", 0)) for r in v]),
+                                      sum(r.get("ended") == "won" for r in v) / len(v))
+                                 for k, v in by_exp.items()}
+    return out
+
+
+def text_summary(name, runs):
+    e = economy(runs)
+    if not e["n"]:
+        return f"== {name}: keine Läufe"
+    lines = [f"== {name}: n={e['n']} Fehler={e['errors']} Enden={e['ends']}",
+             f"  gewonnen {e['won']:.0%} · Bosse ≥1..5: " + " ".join(f"{p:.0%}" for p in e["boss_ge"])
+             + f" · Bosse Ø {e['bosses_mean']:.2f} · Runde Ø {e['reached_mean']:.1f} · Aufschübe/Lauf {e['postponed_run']:.2f}",
+             f"  Boss verloren {e['boss_lost']}/{e['boss_tries']} · Blind verfehlt {e['blind_lost']}/{e['normal_rounds']}"
+             f" · Fumble je Hand {e['fumble_rate']:.1%} (Boss {e['boss_fumble_rate']:.1%}) · Balken Ø {e['stages_mean']:.2f}",
+             f"  Topf je Runde: ${e['pot_money_round']:.1f} eingezahlt, ${e['cash_money_round']:.1f} ausgezahlt,"
+             f" {e['pot_lost_round']:.1f} Wert verloren · je 20 Runden ⚡{e['pot_energy_20']:.1f}"
+             f" Münzen {e['pot_coins_20']:.1f} Waren {e['pot_goods_20']:.1f}",
+             "  Ziehungen " + " ".join(f"{k} {v:.0%}" for k, v in sorted(e["draw_share"].items())),
+             "  Geld je Runde " + " ".join(f"{k} {v:.1f}" for k, v in e["income_round"].items())
+             + " · Energie je Runde " + " ".join(f"{k} {v:.2f}" for k, v in e["energy_round"].items())
+             + f" · Schwarzmarkt je Etappe {e['secret_per_leg']:.2f} · Patches/Lauf {e['patches_run']:.1f}",
+             "  Konditionen (n, verloren) " + " ".join(f"{k} {v[0]}/{v[1]:.0%}" for k, v in sorted(e["conditions"].items()))]
+    if e["by_first_expansion"]:
+        lines.append("  erste Expansion (n, Bosse Ø, gewonnen) " + " ".join(
+            f"{k} {v[0]}/{v[1]:.2f}/{v[2]:.0%}" for k, v in sorted(e["by_first_expansion"].items())))
+    return "\n".join(lines)
 
 
 def mean(xs):
@@ -437,7 +538,17 @@ def main():
     ap.add_argument("--catalog", help="catalog.json (default: next to the first input)")
     ap.add_argument("--out", help="report.html (default: next to the first input)")
     ap.add_argument("--ablation", help="ablation/ablation.jsonl (default: next to the first input)")
+    ap.add_argument("--text", action="store_true", help="only print the calibration summary per group")
     args = ap.parse_args()
+    if args.text:
+        import sys
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        groups = defaultdict(list)
+        for run in load_runs(args.runs):
+            groups[group_key(run)].append(run)
+        for name in sorted(groups):
+            print(text_summary(name, groups[name]))
+        return
     base = os.path.dirname(os.path.abspath(args.runs[0]))
     out = build(args.runs, args.catalog or os.path.join(base, "catalog.json"),
                 args.out or os.path.join(base, "report.html"),

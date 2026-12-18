@@ -6,6 +6,8 @@ wurde. Ergebnis ist ein Bericht, der sagt: was trägt zu viel, was nimmt niemand
 
 Kein Spielgefühl, keine Zeremonie, keine Körper: der Simulator kennt nur `core/` und `data/`.
 
+Stand 2026-12-18: Deals, Leiterbahn und Schaltungen sind fort (`docs/plan_apparate_und_topf.md`). Wo unten `sign_deal`, `take_route`, `settle_block_deals`, `grant_stress_reward` oder Akte stehen, gilt heute: `begin_round` → bei Boss-Angebot `accept_boss`/`postpone_boss` → Hände → `finish_round` → Laden → `advance_round`; Boss-Sieg über `grant_boss_reward`. Die aktuelle Spiegel-Folge samt Expansions steht im Kopf von `scripts/core/round_engine.gd`.
+
 ## Befund (gelesen 2026-12-02)
 
 Die Regeln liegen NICHT alle in `core/`. Zwei Stücke stehen im Weg:
@@ -391,6 +393,8 @@ Schluß. Jeder Godot-Start im Vordergrund mit `--quit-after` und Bash-`timeout`,
 jede Regel der Hand aus `scene_root.gd` ablesen und die Zeile in die Tabelle schreiben.
 
 ## Tabelle „scene_root → RoundEngine“ (füllt Welle 2)
+
+Zeilennummern und Deal-Zeilen sind vom Stand vor dem Umbau 2026-12-17; maßgeblich ist der Kopf von `round_engine.gd`.
 
 | Was | `scene_root.gd` | `RoundEngine` | Stand |
 |---|---|---|---|
