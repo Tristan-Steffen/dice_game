@@ -13,11 +13,11 @@ func _template(id: String) -> Dictionary:
 	return {}
 
 func test_the_hooks_are_neutral() -> void:
-	assert_almost_eq(run.streak_gain(), Pot.STEP_GAIN, 0.0001)
-	assert_almost_eq(run.cash_cost(), 0.5, 0.0001)
-	assert_almost_eq(run.pot_loss(), 1.0, 0.0001)
+	assert_almost_eq(run.pot_deposit_bonus(), 0.0, 0.0001)
+	assert_almost_eq(run.pot_loss(), ExpansionRig.FUMBLE_POT_LOSS, 0.0001)
 	assert_almost_eq(run.fumble_loss(), 0.5, 0.0001)
-	assert_false(run.streak_survives_fumble())
+	assert_eq(run.rig.fumble_keep_loss(4), ExpansionRig.FUMBLE_KEEP_LOSS)
+	assert_eq(run.rig.take_bonus(), 0.0)
 	assert_eq(run.credit_limit(), 0)
 
 func test_can_afford_reads_the_credit_limit() -> void:

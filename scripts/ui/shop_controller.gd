@@ -522,11 +522,11 @@ func patch_conflicts(index: int) -> Array[String]:
 		out.append(Patch.name_of(patch_id) + (" ×%d" % n if n > 1 else ""))
 	return out
 
-## Das SCHILD eines Patch-Platzes: Expansion oben, Patch darunter, Preis rechts; die Seltenheit
-## trägt die Lichtkante.
+## Das SCHILD eines Patch-Platzes: Expansion und Preis oben, darunter der Patch in seiner Seltenheit,
+## dann seine Wirkung; die Seltenheit trägt auch die Lichtkante.
 func patch_sign(index: int) -> Dictionary:
 	if not patch_field_open():
-		return {"word": "", "state": NO_EXPANSION_TEXT if index == 1 else "", "closed": true,
+		return {"word": "", "state": NO_EXPANSION_TEXT if index == 0 else "", "closed": true,
 			"price_color": ShopPlaceBody.GREY, "tint": NEON_TEXT}
 	var out := {"word": PATCH_WORD, "closed": not selling, "word_share": 0.62}
 	var patch := patch_at(index)
@@ -537,7 +537,7 @@ func patch_sign(index: int) -> Dictionary:
 	var afford := _affords(price) and patch_refusal(index) in ["", "Das Regal ist zu."]
 	var tint := Patch.FIRMWARE_COLOR if patch.is_firmware else Patch.rarity_color(patch.rarity)
 	out.merge({"word": Expansion.name_of(patch.expansion).to_upper(), "line": patch.display_name,
-		"tint": tint, "price": price_tag(price), "affordable": afford,
+		"effect": patch.text(), "tint": tint, "price": price_tag(price), "affordable": afford,
 		"price_color": CasinoStyle.MONEY if afford else CasinoStyle.MONEY.darkened(0.55)}, true)
 	return out
 

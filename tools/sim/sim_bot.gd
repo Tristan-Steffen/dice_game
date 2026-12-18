@@ -37,13 +37,39 @@ func pick_mono(_sim) -> String:
 func pick_expansion(_sim, offers: Array[String]) -> String:
 	return offers[0]
 
-## Firmware nach Boss 4: Index in run.firmware_offers (-1 = keine).
+## Patch nach Boss 3 bzw. Firmware nach Boss 4: Index in run.firmware_offers (-1 = keine).
 func pick_firmware(_sim, offers: Array[Patch]) -> int:
 	return 0 if not offers.is_empty() else -1
 
-## Topf auszahlen? where = "hand" (zwischen zwei Händen) oder "round" (nach der Runde).
-func want_cash_out(_sim, _where: String) -> bool:
-	return false
+## Topf nehmen (true) oder stehen lassen? Politik take=always|never|factor|crystals, take_at=<Schwelle>,
+## keep_from=<Bosse>.
+func want_take_pot(sim) -> bool:
+	return take_by_policy(sim, "always", 0.0)
+
+## Die Topf-Politik: factor = ab Faktor take_at, crystals = ab take_at Kristallen.
+func take_by_policy(sim, mode: String, at: float) -> bool:
+	var run: GameRun = sim.run
+	# keep_from=<Bosse>: vorher wird immer genommen.
+	if run.bosses_beaten < int(p_float("keep_from", 0)):
+		return true
+	match p_str("take", mode):
+		"never":
+			return false
+		"factor":
+			return run.pot.factor() >= p_float("take_at", at) - 0.0001
+		"crystals":
+			return float(run.pot.total()) >= p_float("take_at", at)
+	return true
+
+## Dollar je ganzem Stück (grobe Bot-Bewertung, keine Regel).
+const PIECE_DOLLARS := {Pot.WARE_MONEY: 1.0, Pot.WARE_ENERGY: 2.0, Pot.WARE_COIN: 8.0, Pot.WARE_GOODS: 8.0}
+
+## Grober Dollarwert der Kristalle im Topf.
+static func pot_dollars(run: GameRun) -> float:
+	var total := 0.0
+	for ware in Pot.WARES:
+		total += float(run.pot.crystals[ware]) * float(PIECE_DOLLARS[ware]) / float(Pot.PRICE[ware])
+	return total
 
 ## Nach einem gelungenen Neuwurf: zurücknehmen (Firmware Undo)? before = Punkte davor.
 func want_undo(_sim, _before: int) -> bool:

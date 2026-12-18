@@ -1,6 +1,6 @@
 extends GutTest
 ## Expansions am Tisch: Wahl nach dem Boss, Platzwahl der Firmware, Ansage, Undo/Rollback,
-## Schritte der Zählung bis zur Summe, Tooltip des Felds, Schulden und gedecktes Glas.
+## Schritte der Zählung bis zur Summe, Schulden und gedecktes Glas.
 
 var run: GameRun
 
@@ -43,6 +43,14 @@ func test_choice_layout_keeps_bodies_and_texts_inside_their_columns() -> void:
 		assert_false(col.intersects(lay["button"]), "EINSTECKEN liegt über keiner Spalte")
 	assert_false((lay["kicker"] as Rect2).intersects(lay["button"]))
 	assert_eq(lay, ExpansionChoiceView.layout(Vector2(1500, 800), 3, 280.0), "die Lage ist rein")
+
+func test_the_kicker_names_what_the_boss_gives() -> void:
+	var view := _choice_view(3)
+	assert_eq(view.kicker_text(), "BOSS 1 BESIEGT · WÄHLE EINE EXPANSION")
+	view.open(view.entries, 280.0, true, 3)
+	assert_eq(view.kicker_text(), "BOSS 3 BESIEGT · WÄHLE EINEN PATCH")
+	view.open(view.entries, 280.0, true, 4)
+	assert_eq(view.kicker_text(), "BOSS 4 BESIEGT · WÄHLE EINE FIRMWARE")
 
 func test_choice_picks_then_confirms_once_selected() -> void:
 	var view := _choice_view(3)
@@ -170,7 +178,8 @@ func test_rollback_books_diff_and_crashdump_for_the_ceremony() -> void:
 	run.rig.add(Expansion.ROLLBACK)
 	run.rig.install(Patch.make(Patch.CRASHDUMP))
 	run.rig.install(Patch.make(Patch.DIFF))
-	run.pot.money = 10
+	run.pot.crystals[Pot.WARE_MONEY] = 10
+	run.pot.keeps = 2
 	run.begin_hand()
 	run.note_throw({"defs": [], "thrown": _s([]), "kept": _s([]), "first_throw": true})
 	run.note_throw({"defs": [], "thrown": _s([0]), "kept": _s([])})
@@ -178,7 +187,16 @@ func test_rollback_books_diff_and_crashdump_for_the_ceremony() -> void:
 	assert_eq(String(booking["kind"]), "rollback")
 	assert_gt(float(booking["mult"]), 0.0, "Crashdump")
 	assert_gt(float(booking["base"]), 0.0, "Diff")
-	assert_true(bool(booking["pot_halved"]), "der Topf halbiert sich")
+	assert_eq(int(booking["pot_lost"][Pot.WARE_MONEY]), 5, "die Kristalle halbieren sich")
+	assert_almost_eq(float(booking["factor"]), float(booking["factor_before"]), 0.001, "der Faktor bleibt")
+	var floor := PotFloorBody.new()
+	add_child_autofree(floor)
+	floor.setup(Vector2(7.6, 14.28))
+	floor.seat({"crystals": {Pot.WARE_MONEY: 10}}, true)
+	floor.seat(run.pot_state())
+	floor.shatter(booking["pot_lost"])
+	floor.tick(0.5)
+	assert_gt(floor.shard_count(), 0, "die Hälfte zerspringt am Tisch")
 
 # --- Zählung: Schritte bis genau zur Summe ---
 
@@ -186,7 +204,7 @@ func test_expansion_and_final_steps_end_exactly_at_the_total() -> void:
 	var rig := ExpansionRig.new()
 	rig.add(Expansion.PROGNOSE)
 	rig.add(Expansion.HOT_SWAP)
-	rig.add(Expansion.BOOTLOADER)
+	rig.owned.append(Expansion.make(Expansion.BOOTLOADER))  # drei nur für die Rechnung, der Lauf hält zwei
 	rig.set_calls([DiceScoring.TWO_KIND])
 	rig.carry = {"base": 7.0, "mult": 2.5, "crits": [1.5]}
 	var ctx := {DiceScoring.CTX_RIG: rig, DiceScoring.CTX_RIG_FACTS: {"block": 0}}
@@ -207,27 +225,13 @@ func test_expansion_and_final_steps_end_exactly_at_the_total() -> void:
 	assert_eq(RigTable.factor_tint(0.0), CasinoStyle.RED, "Verlust rot")
 	assert_eq(RigTable.factor_tint(3.0), CasinoStyle.GREEN, "Gewinn grün")
 
-# --- Tooltip, Schulden, Glas ---
-
-func test_field_tip_explains_machine_tile_and_lid() -> void:
-	assert_string_contains(String(RigTable.field_tip(run, 0, -1)["title"]), "Boss 1")
-	run.rig.add(Expansion.OVERFLOW)
-	run.rig.install(Patch.make(Patch.UNDERFLOW, Patch.Rarity.RARE))
-	run.money = -20
-	var machine := RigTable.field_tip(run, 0, -1)
-	assert_eq(String(machine["title"]), "Overflow")
-	assert_string_contains(String(machine["body"]), Expansion.RULES[Expansion.OVERFLOW])
-	assert_string_contains(String(machine["body"]), "−$20", "der Zustand steht live darin")
-	var tile := RigTable.field_tip(run, 0, 0)
-	assert_eq(String(tile["title"]), Patch.name_of(Patch.UNDERFLOW))
-	assert_string_contains(String(tile["body"]), Patch.rarity_name(Patch.Rarity.RARE))
-	assert_eq(String(RigTable.field_tip(run, 0, 4)["title"]), "Freier Steckplatz")
+# --- Schulden, Glas (das Datenblatt prüfen test_rig_table_sheet und test_expansion_sheet_view) ---
 
 func test_debt_reads_red_with_its_limit_and_round_notes_name_it() -> void:
 	assert_eq(HubView.money_text(12), "$12")
 	assert_eq(HubView.money_text(-35, 50), "−$35 / −$50")
 	assert_eq(HubView.money_text(-35), "−$35")
-	var notes := RigTable.round_begin_notes({"forgiven": 7, "energy": 1, "pot_money": 2}, {"from": -50, "to": 50})
+	var notes := RigTable.round_begin_notes({"forgiven": 7, "energy": 1, "pot_added": 2}, {"from": -50, "to": 50})
 	assert_eq(notes.size(), 4)
 	assert_string_contains(notes[0], "$7")
 	assert_string_contains(notes[3], "Wraparound")

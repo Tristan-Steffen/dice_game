@@ -22,8 +22,8 @@ const NAMES := {
 }
 
 const RULES := {
-	ROLLBACK: "Der erste Fumble der Runde wird zurückgerollt: die Würfel liegen wie vor dem Neuwurf. Der Topf halbiert sich trotzdem.",
-	BACKUP: "Ein Fumble halbiert den Topf nur und läßt die Reihe stehen.",
+	ROLLBACK: "Der erste Fumble der Runde wird zurückgerollt: die Würfel liegen wie vor dem Neuwurf. Die Kristalle im Topf halbieren sich trotzdem.",
+	BACKUP: "Ein Fumble zerstört nur ein Viertel der Kristalle und senkt den Faktor nicht.",
 	BOOTLOADER: "Die erste genommene Hand bringt keine Punkte; ihr Mult kommt zu jeder weiteren Hand der Runde.",
 	OVERFLOW: "Schulden bis −$50. Zu jedem Rundenbeginn werden 20 % der Schulden erlassen.",
 	PROGNOSE: "Zu Rundenbeginn eine Kombination ansagen. Ein Treffer zählt ×2 bis ×5, jede andere Hand halb.",

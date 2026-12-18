@@ -5,18 +5,20 @@ extends Node3D
 ## Ursprung: Mitte auf dem Boden; Spitzen zeigen nach Bild-links/-rechts (±Z).
 
 const SHADER := preload("res://assets/shaders/expansion_body.gdshader")
-const INRADIUS := 0.8
-const HEIGHT := 0.36
-const FOOT := 0.12
-const CHAMFER := 0.08
-const FIELD := 0.64
+## Die EINE Größe der Kachel: jedes Maß unten ist ein Vielfaches davon.
+const SIZE := 1.5
+const INRADIUS := 0.8 * SIZE
+const HEIGHT := 0.36 * SIZE
+const FOOT := 0.12 * SIZE
+const CHAMFER := 0.08 * SIZE
+const FIELD := 0.64 * SIZE
 ## Zeichen im Einheitsquadrat (x Bild-rechts, y Bild-oben) auf diese Halbbreite gestreckt.
-const SIGN_HALF := 0.38
-const SIGN_LIFT := 0.06
-const STROKE := 0.028
-const DOT_RADIUS := 0.045
-const DOT_STEP := 0.15
-const DOT_AT := -0.47
+const SIGN_HALF := 0.38 * SIZE
+const SIGN_LIFT := 0.06 * SIZE
+const STROKE := 0.028 * SIZE
+const DOT_RADIUS := 0.045 * SIZE
+const DOT_STEP := 0.15 * SIZE
+const DOT_AT := -0.47 * SIZE
 const INK := Color(0.86, 0.89, 0.95)
 const FIRMWARE_INK := Color(1.0, 0.86, 0.55)
 const FLASH_GLOW := 2.6
@@ -109,9 +111,9 @@ func break_apart() -> float:
 		var a := deg_to_rad(30.0 + 60.0 * k)
 		var out := Vector3(sin(a), 0.0, cos(a))
 		var spin := Vector3(out.z, 0.0, -out.x) * (2.2 + 0.4 * (k % 3))
-		_tween.tween_property(shard, "position", out * 0.9 + Vector3(0, 0.55, 0), BREAK_TIME * 0.45) \
+		_tween.tween_property(shard, "position", (out * 0.9 + Vector3(0, 0.55, 0)) * SIZE, BREAK_TIME * 0.45) \
 			.set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
-		_tween.tween_property(shard, "position:y", -0.6, BREAK_TIME * 0.55).set_delay(BREAK_TIME * 0.45) \
+		_tween.tween_property(shard, "position:y", -0.6 * SIZE, BREAK_TIME * 0.55).set_delay(BREAK_TIME * 0.45) \
 			.set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
 		_tween.tween_property(shard, "rotation", spin, BREAK_TIME)
 		_tween.tween_property(shard, "scale", Vector3.ONE * 0.35, BREAK_TIME).set_ease(Tween.EASE_IN)
@@ -154,10 +156,10 @@ static func build_mesh(p_spec: Dictionary) -> ArrayMesh:
 	b.prism(FIELD, FIELD, HEIGHT, HEIGHT + 0.008, BLACK, CODE_SATIN, true)
 	var top := HEIGHT + 0.014
 	if firmware:
-		b.hex_ring(FIELD - 0.06, FIELD - 0.035, top, tint, CODE_SELF)
-		b.hex_ring(FIELD - 0.015, FIELD + 0.035, top, tint, CODE_SELF)
+		b.hex_ring(FIELD - 0.06 * SIZE, FIELD - 0.035 * SIZE, top, tint, CODE_SELF)
+		b.hex_ring(FIELD - 0.015 * SIZE, FIELD + 0.035 * SIZE, top, tint, CODE_SELF)
 	else:
-		b.hex_ring(FIELD - 0.005, FIELD + 0.045, top, tint, CODE_SELF)
+		b.hex_ring(FIELD - 0.005 * SIZE, FIELD + 0.045 * SIZE, top, tint, CODE_SELF)
 	var lines: Array = p_spec.get("lines", [])
 	if lines.is_empty():
 		lines = [PackedVector2Array([Vector2(0.5, 0.2), Vector2(0.5, 0.8)]),
@@ -170,7 +172,7 @@ static func build_mesh(p_spec: Dictionary) -> ArrayMesh:
 		b.stroke(pts, STROKE, ink, CODE_SELF)
 	if firmware:
 		var at := Vector3(DOT_AT, top + 0.004, 0.0)
-		b.disc(at, 0.075, 4, tint, CODE_SELF)
+		b.disc(at, 0.075 * SIZE, 4, tint, CODE_SELF)
 	else:
 		var n := clampi(int(p_spec.get("rarity", 0)) + 1, 1, 5)
 		for k in n:

@@ -1,7 +1,7 @@
 extends SceneTree
 ## Spielprobe der EXPANSIONS am echten Tisch: Wahl nach dem Boss, Firmware samt Platzwahl, Ansage,
 ## jede Expansion der Reihe nach mit Patches und einer gespielten Hand (Zählung als Bildfolge),
-## Undo, Schulden, Tooltip des Felds. Aufruf:
+## Undo, Schulden, Datenblatt des Felds. Aufruf:
 ##   Godot --path . --resolution 1280x720 --position 4000,2400 --quit-after 30000 \
 ##     --script tools/godot_expansion_run_probe.gd [-- kurz]   (kurz: ohne die acht Hände)
 ## Bilder: E:/Generated Images/Fumble/aufraeumen_2026-12-18/expansions/
@@ -253,20 +253,18 @@ func _debt() -> void:
 	await _zoom(CameraRig.Mode.CHIPS)
 	await _shot("schulden_tray")
 
-## Tooltip: der Zeiger über Maschine und Kachel des Felds.
+## Datenblatt: der Zeiger über Maschine und Kachel des Felds legt es auf den Grubenboden.
 func _tooltip() -> void:
 	_rig([Expansion.SHADER, Expansion.OVERFLOW, Expansion.PROGNOSE],
 		[[Patch.SATURATION, 3], [Patch.PRIMER, 1], [Patch.MONOCHROME], [Patch.UNDERFLOW, 4]])
-	await _zoom(CameraRig.Mode.EXPANSIONS)
+	await _zoom(CameraRig.Mode.PIT)
 	var field := game.get("expansion_field") as ExpansionFieldBody
 	var camera := root.get_viewport().get_camera_3d()
 	for target in [[0, -1], [0, 1], [1, 0]]:
 		var at := field.slot_world(int(target[0]), int(target[1]))
-		var motion := InputEventMouseMotion.new()
-		motion.position = camera.unproject_position(at)
-		motion.global_position = motion.position
-		root.push_input(motion)
+		# Das Fenster liegt außerhalb des Bildschirms: der Zeiger des Blatts kommt über probe_pointer.
+		game.set("probe_pointer", camera.unproject_position(at))
 		await create_timer(0.5).timeout
-		print("PROBE tooltip %s maus %s treffer %s schluessel %s" % [target, root.get_mouse_position(), field.hit(at),
-			game.get("_field_tip_key")])
-		await _shot("tooltip_%d_%d" % [int(target[0]), int(target[1])])
+		print("PROBE datenblatt %s treffer %s schluessel %s" % [target, field.hit(at), game.get("_sheet_key")])
+		await _shot("datenblatt_%d_%d" % [int(target[0]), int(target[1])])
+	game.set("probe_pointer", Vector2(-1.0, -1.0))

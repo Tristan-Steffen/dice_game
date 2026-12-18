@@ -33,6 +33,7 @@ func test_leg_fumbles_reset_after_the_boss_only() -> void:
 	assert_eq(run.leg_fumbles, 2, "noch in der ersten Etappe")
 	run.accept_boss()
 	run.grant_boss_reward()
+	run.keep_pot()
 	run.advance_round()
 	assert_eq(run.leg_fumbles, 0, "neue Etappe, neuer Speicher")
 	assert_eq(run.farkle_count, 2, "der Laufzähler sinkt nie")

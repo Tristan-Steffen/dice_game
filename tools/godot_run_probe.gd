@@ -142,13 +142,7 @@ func _play_round(r: int) -> void:
 		if hand == 1 and r == 2 and _phase() == IDLE:
 			await _zoom(CameraRig.Mode.PIT)
 			await create_timer(1.0).timeout
-			await _shot("topf_vor_auszahlen")
-			game.call("_on_pot_cash_out")
-			await create_timer(0.6).timeout
-			await _shot("topf_auszahlen")
-			await create_timer(2.5).timeout
-			_state("ausgezahlt")
-			await _shot("topf_nach_auszahlen")
+			await _shot("topf_zwischen_haenden")
 
 func _rolled_or_over() -> bool:
 	return _phase() == IDLE and bool(game.get("has_rolled_current_hand")) or _phase() >= PAYOUT
@@ -159,7 +153,20 @@ func _taken() -> bool:
 func _payout_and_shop(r: int) -> void:
 	await _until(func() -> bool: return _phase() == PAYOUT or _phase() == SHOP or _phase() == GAME_OVER)
 	if _phase() == PAYOUT:
-		await create_timer(9.0).timeout
+		# Die Topf-Karte hält vor dem Kassieren: Runde 1 läßt stehen, danach wird genommen.
+		await _until(func() -> bool: return bool(game.call("_pot_decision_open")) or _phase() != PAYOUT
+			or (game.get("payout_ledger") as PayoutLedgerView).cashout_button.visible)
+		if bool(game.call("_pot_decision_open")):
+			await create_timer(0.5).timeout
+			await _shot("topf_karte_r%d" % (r + 1))
+			var card := game.get("pot_decision_view") as PotDecisionView
+			if r == 0:
+				card.press_keep()
+			else:
+				card.press_take()
+			await create_timer(1.2).timeout
+			await _shot("topf_entschieden_r%d" % (r + 1))
+		await create_timer(3.0).timeout
 		if r <= 1 or _run().bosses_beaten > 0:
 			await _shot("auszahlung_r%d" % (r + 1))
 		if bool(game.call("_rig_choice_open")):

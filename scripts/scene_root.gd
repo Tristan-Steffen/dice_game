@@ -57,15 +57,14 @@ const PAYOUT_LABEL_GLOW_COLOR := Color(2.1, 1.7, 0.15)
 
 ## Der SAUM eines Hebebühnen-Lochs um das Slotraster: ein halber Platz ringsum.
 const TRAY_PIT_SEAM := DiceTrayView.SPACING * 0.5
-## Der Fußabdruck des SCHLUCK-Lochs: ein liegender Würfel plus einen schmalen Saum.
-const SWALLOW_HALF := Vector2.ONE * (DiceTrayView.DIE_SCALE * DieBuilder.HALF_EXTENT * 1.55)
 ## So weit ragt die Oberseite der SITZENDEN Vorrats-Würfel im Runden-Park über die
 ## Fläche; die Park-Tiefe rechnet _pool_park_depth daraus.
 const POOL_SEATED_PROUD := 0.25
-## Der Träger rückt eine Reihen-Teilung vor.
-const CARRIER_SHIFT_TIME := 0.5
-## Der SCHLUCK: doppelt schnell, alle Würfel zugleich, je Würfel eine Bahn.
-const SWALLOW_SPEED := 2.0
+## Der HEIMWEG nach der Hand: je Würfel ein Trage-Bogen von der Grube an seinen Sitz, gestaffelt.
+const DICE_HOME_TIME := 0.6
+const DICE_HOME_STAGGER := 0.07
+const DICE_HOME_LIFT := 1.6
+const DICE_HOME_HUMP := 2.8
 
 ## Die POSITION der Screen-Elemente hängt an frei verschiebbaren Editor-Ankern
 ## (Marker3D unter $ScreenAnchors); nur die GRÖSSEN stehen hier als Weltmaß.
@@ -209,8 +208,6 @@ const LINEUP_DURATION := 0.35
 
 ## Verschiebung des Grubenzooms Richtung Charms (+X = Screen-oben); waagerecht steht die Grube mittig.
 const PIT_ZOOM_UP := 1.9
-## Etwas Richtung Expansion-Feld (Bild-rechts): alle drei Maschinen stehen samt Schild im Bild; mehr kostet nur die linke Chip-Spalte.
-const PIT_ZOOM_RIGHT := 2.5
 
 ## Mausrad-Navigation: EIN Rad-Schritt = EINE Zoomstufe, also genau die Fahrten,
 ## die auch Klick und Rechtsklick auslösen - die Zoom-Distanzen sind gerechnet
@@ -472,11 +469,8 @@ const BET_PARK_CLEAR := 0.3
 ## fährt ihn nach, sobald er wirklich zu sehen ist (die Grad-Regel der Läden).
 var _bet_pending_rise := false
 
-## Die WÜRFEL-HEBEBÜHNEN (siehe die Region "Die WUERFEL-BUEHNE"): der Vorrat auf
-## seinem Platz und der SCHLUCK auf BAHNEN, damit eine gestaffelte Salve überlappen
-## kann. Jede Maschine hat ihren festen Platz in der Löcherliste.
+## Die WÜRFEL-HEBEBÜHNE (siehe die Region "Die WUERFEL-BUEHNE"): der Vorrat auf seinem Platz.
 var pool_shaft: LiftShaftView = null
-var _swallow_shafts: Array[LiftShaftView] = []
 ## Steht das Pool-Tray oben auf dem Tisch? Ab dem Zurren der Runde ist es der TRÄGER
 ## im offenen Pit - sichtbar, nur tiefer. EIN Schreiber, alle fragen ihn.
 var _pool_standing := true
@@ -486,21 +480,11 @@ var _pool_tray_home := Vector3.ZERO
 ## Der eingefrorene Grundriß des offenen Pits ({at, half}). Neu gemessen ließe ein
 ## Würfelkauf mitten in der Runde das Loch unter dem Träger springen.
 var _pool_parked_field: Dictionary = {}
-## Wieviele Reihen der Träger schon vorgerückt ist: eine je leer gezogener Pool-Reihe.
-## Das Loch steht fest, der Träger fährt darunter.
-var _carrier_shift := 0
-var _carrier_tween: Tween = null
-## Die ABLAGE: je Eintrag {def, face, seat}, in Pit-Ordnung, UNSICHTBAR im Tisch
-## (der Vorrat zeigt nur Ungenutzte). Sie ist am
-## Rundenende der Schwanz des neuen Pools.
-var _ablage_seats: Array[Dictionary] = []
-## Was geschluckt ist, aber noch keine volle Reihe füllt (unsichtbar gepuffert).
-var _ablage_buffer: Array[Dictionary] = []
-## Die Abgänge, die noch geschluckt werden wollen, und je Bahn der fahrende Körper
-## (null = die Bahn ist frei). Ein getöteter Tween meldet nie fertig - der harte
-## Pfad räumt die Körper selbst.
-var _swallow_queue: Array[Dictionary] = []
-var _swallow_bodies: Array[Node3D] = []
+## So viele Sitze hat der Vorrat in dieser Runde: Phönix und Bumerang hängen Blöcke an den
+## Stapel, ihre Würfel sitzen aber weiter auf ihrem eigenen Platz (_seat_of).
+var _round_seat_count := 0
+## Würfel auf dem Heimweg (def-Instanz -> {body, tween}); ihr Sitz bleibt leer, bis sie landen.
+var _dice_flying: Dictionary = {}
 ## Die Lauf-/Generationsmarke der Bühnen-Zeremonien - jeder Abbruch dreht sie weiter.
 var _tray_stage_gen := 0
 
@@ -923,8 +907,7 @@ func _setup_table_screen() -> void:
 	table_screen.bank_action_button.pressed.connect(_on_bank_button_pressed)
 	table_screen.log_action_button.pressed.connect(_on_log_button_pressed)
 
-	# Rechts NEBEN der Grube das Feld der EXPANSIONS, eine Fuge weiter der Wett-Tresen, dann
-	# das Chip-Tray. Der Tresen ist die Knopf-Spalte und meldet seine Maße selbst
+	# Rechts NEBEN der Grube der Wett-Tresen, dann das Chip-Tray. Der Tresen ist die Knopf-Spalte und meldet seine Maße selbst
 	# (SideBetPanel.preferred_units); der Zuschnitt wächst um WETTEN_ROOM, und weil die
 	# Fenster-Einheit die eigene Breite ist, wachsen Plots, Löcher und Schrift gemeinsam mit.
 	var pit_r := Rect2(table_screen.pit_window.position, table_screen.pit_window.size)
@@ -937,15 +920,9 @@ func _setup_table_screen() -> void:
 	var holder_room := maxf((BetChipBody.reach() + BET_HOLDER_CLEAR_WORLD) * ppw
 		- win_size.x * SideBetPanel.MARGIN_UNITS / SideBetPanel.UNIT_DIV, 0.0)
 	var station_gap := TableScreen.LAYOUT_SIZE.x * STATION_GAP_SHARE
-	var field_mid := Vector2(pit_r.end.x + TableScreen.PIT_SIDE_GAP + holder_room + win_size.x * 0.5,
-		pit_r.end.y - win_size.y * 0.5)
-	var field_px := Vector2(ExpansionFieldBody.FIELD_SIZE.y, ExpansionFieldBody.FIELD_SIZE.x) * ppw
-	var field_rect := Rect2(field_mid - field_px * 0.5, field_px)
-	field_rect.position.y = minf(field_rect.position.y, pit_r.end.y - field_px.y)
-	table_screen.place_expansion_field(field_rect)
-	_setup_expansion_field(field_rect)
+	_setup_expansion_field()
 	_setup_pot_views()
-	var win_pos := Vector2(field_rect.end.x + station_gap + holder_room, pit_r.end.y - win_size.y)
+	var win_pos := Vector2(pit_r.end.x + TableScreen.PIT_SIDE_GAP + holder_room, pit_r.end.y - win_size.y)
 	table_screen.place_side_bet_window(Rect2(win_pos, win_size))
 	_setup_side_bets_zoom()
 	# Wurf und Auszahlung hängen am Fenster (einmalig verdrahtet - es überlebt
@@ -1243,8 +1220,7 @@ func _setup_camera_targets() -> void:
 	camera_rig.configure_tray_targets(_pool_tray_home)
 	# Grubenziel auf Tisch-Screen-Höhe (0), etwas Richtung Charms (+X = oben)
 	# verschoben, damit die Charm-Konsolen mit im Blick sind.
-	camera_rig.configure_pit_target(Vector3(DicePit.PIT_CENTER.x + PIT_ZOOM_UP, 0.0,
-		DicePit.PIT_CENTER.z + PIT_ZOOM_RIGHT))
+	camera_rig.configure_pit_target(Vector3(DicePit.PIT_CENTER.x + PIT_ZOOM_UP, 0.0, DicePit.PIT_CENTER.z))
 	_setup_charms_zoom()
 	_setup_house_bank()
 	_setup_jukebox()
@@ -2250,6 +2226,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	# Ein Klick, während die Würfel der Prägebank fliegen oder aufklappen, springt ans Ende.
 	_skip_bench_dice(event)
 	_skip_patch_flight(event)
+	_skip_dice_home(event)
 
 	if tray_drag_index != -1:
 		_handle_tray_drag_input(event)
@@ -2282,6 +2259,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if _rig_choice_open():
 		_handle_rig_choice_input(event)
+		return
+	if _pot_holding:
+		_handle_pot_decision_input(event)
 		return
 
 	# Im Rückblick gehören die Pfeiltasten dem Cursor und Escape dem Schließen -
@@ -2946,8 +2926,8 @@ func _on_shop_patch_pressed(index: int) -> void:
 	var slot := -1
 	if charm_shop.patch_needs_slot(index):
 		# Erst ans Feld: _pick_patch_slot kehrt dann nicht selbst zurück, der Flug folgt dort.
-		if home != CameraRig.Mode.EXPANSIONS:
-			camera_rig.zoom_to(CameraRig.Mode.EXPANSIONS)
+		if home != RIG_STATION:
+			camera_rig.zoom_to(RIG_STATION)
 		slot = await _pick_patch_slot(patch.expansion, charm_shop.patch_slots(index))
 		if run != launched:
 			return
@@ -2980,8 +2960,8 @@ func _fly_patch_tile(tile: PatchTileBody, place: int, bed: int, replaces: bool, 
 		_field_hold = []
 		_patch_camera_home(home)
 		return
-	if camera_rig.mode != CameraRig.Mode.EXPANSIONS:
-		camera_rig.zoom_to(CameraRig.Mode.EXPANSIONS)
+	if camera_rig.mode != RIG_STATION:
+		camera_rig.zoom_to(RIG_STATION)
 	tile.set_glow(1.0)
 	tile.visible = true
 	var from := tile.global_transform
@@ -3024,7 +3004,7 @@ func _patch_flight_done() -> void:
 
 ## Zurück zur Station, von der der Kauf kam (nur wenn die Kamera noch am Feld steht).
 func _patch_camera_home(home: CameraRig.Mode) -> void:
-	if home != CameraRig.Mode.EXPANSIONS and camera_rig.mode == CameraRig.Mode.EXPANSIONS:
+	if home != RIG_STATION and camera_rig.mode == RIG_STATION:
 		camera_rig.zoom_to(home)
 
 ## Der harte Weg des Flugs: die Kachel ist fort, das Feld steht am Ziel; return_camera = ein Klick
@@ -3590,16 +3570,10 @@ func _clear_thrown(bodies: Array) -> void:
 #endregion
 
 #region Die WUERFEL-BUEHNE
-# Das PIT ist ein KREISLAUF. Mit dem Zurren der Runde sinkt das ganze Pool-Tray als
-# TRÄGER auf die Plattform und bleibt dort SICHTBAR stehen - ein ordentliches Raster
-# hinter fast durchsichtigem Glas. Jeder Deck-Eintrag hat EINEN festen Träger-Sitz
-# (Buch-Ordnung wie das Tray); gezogene Würfel hinterlassen LÜCKEN, nichts rückt
-# einzeln nach - und ist die vorderste Pool-Reihe leer, fährt der GANZE Träger eine
-# Reihen-Teilung vor: das Loch steht fest, der Träger bewegt sich darunter.
-# Abgelegte Würfel SCHLUCKT der Tisch an ihrem Liegeplatz in der Wurfgrube (eine
-# würfelgroße Sektion, PIT_SWALLOW) und behält sie VERBORGEN; sichtbar im Vorrat
-# bleiben nur Ungenutzte. Am Rundenende fährt der Träger herauf: Rest plus Ablage IST
-# der neue Pool, jeder Würfel auf seinem Sitz.
+# Mit dem Zurren der Runde sinkt das ganze Pool-Tray als TRÄGER auf die Plattform und
+# bleibt dort sichtbar stehen. Jeder Würfel hat EINEN festen Sitz; was in der Grube liegt,
+# hinterläßt eine Lücke. Nach der Hand fliegt jeder Würfel im Trage-Bogen auf seinen Sitz
+# zurück (_fly_dice_home), am Rundenende hebt die Plattform den vollen Träger herauf.
 
 ## Wie tief eine Würfel-Hebebühne fährt: der Würfel muß durch sein Öffnungsband passen
 ## (Ruhehöhe plus halber Würfel), sonst streift er den Sturz. rest: die Ruhehöhe des Trays.
@@ -3615,11 +3589,6 @@ func _pool_park_depth() -> float:
 ## Die Ruhehöhe der Vorrats-Würfel (sitzend), für jede Rechnung am Vorrat.
 func _pool_rest() -> float:
 	return pool_tray_view.rest_height() if pool_tray_view != null else DiceTrayView.FLOAT_HEIGHT
-
-## Und wie tief der SCHLUCK: dort geht ein LIEGENDER Würfel durch, mehr nicht.
-func _swallow_shaft_depth() -> float:
-	var lying := DiceTrayView.DIE_SCALE * DieBuilder.HALF_EXTENT * 2.0
-	return maxf(LiftShaftView.standard_depth(), lying * LiftShaftView.SHAFT_ROOM)
 
 ## Der Grundriß des Vorrats-Platzes - und damit des offenen PITs: das ganze
 ## Slotraster des Trays plus Saum, gerechnet vom HEIMAT-Ort. Der Träger rückt
@@ -3687,80 +3656,18 @@ func _pool_shaft_on(field: Dictionary) -> LiftShaftView:
 		pool_shaft.setup(field["at"], field["half"], _pool_park_depth())
 	return pool_shaft
 
-## Die Bahn des SCHLUCKS: ein würfelgroßes Loch, das unter den Liegeplatz des
-## gerade abgehenden Würfels wandert. Drei Bahnen, damit die Staffel überlappt.
-## Zuschnitt und Tiefe sind Parameter: derselbe Fahrweg zieht beim TAUSCH einen
-## SCHWEBENDEN Würfel an seinem Pool-Sitz ein (anderes Feld, tieferer Schacht).
-func _swallow_shaft_for(lane: int, at: Vector3, half := SWALLOW_HALF,
-		depth := 0.0) -> LiftShaftView:
-	if table_screen == null:
-		return null
-	while _swallow_shafts.size() < TableScreen.SWALLOW_PIT_COUNT:
-		_swallow_shafts.append(null)
-	var shaft := _swallow_shafts[lane]
-	if shaft == null or not is_instance_valid(shaft):
-		shaft = LiftShaftView.new("SwallowShaft%d" % lane)
-		shaft.glow_rim = false
-		add_child(shaft)
-		var pit := TableScreen.swallow_pit(lane)
-		shaft.opened.connect(func(spot: Vector3, hole: Vector2) -> void:
-			table_screen.set_lift_pit(pit, spot, hole))
-		shaft.closed.connect(func() -> void:
-			table_screen.clear_pit(pit))
-		_swallow_shafts[lane] = shaft
-	shaft.deck_skin = table_screen.display_skin()
-	shaft.order_skin(PIT_SKIN)
-	shaft.setup(Vector3(at.x, _table_y_at(at), at.z), half,
-		depth if depth > 0.0 else _swallow_shaft_depth())
-	return shaft
+# --- Der TRÄGER: Sitz-Plan und Park ---------------------------------------------
 
-# --- Der TRÄGER: Sitz-Plan, Park, Reihen-Vorrücken ------------------------------
-
-## Der Heimat-Ort des Trägers, um die schon gefahrenen Reihen versetzt.
-func _carrier_home() -> Vector3:
-	return _pool_tray_home + Vector3(float(_carrier_shift) * DiceTrayView.SPACING.x, 0.0, 0.0)
-
-## Und derselbe Punkt auf der Grubensohle - dort steht er die ganze Runde.
+## Der Träger steht die ganze Runde auf der Grubensohle unter seinem Heimat-Ort; gespielte
+## Würfel fliegen auf ihre Sitze zurück, darum rollt nichts.
 func _carrier_park() -> Vector3:
-	var at := _carrier_home()
+	var at := _pool_tray_home
 	if pool_shaft != null and is_instance_valid(pool_shaft):
 		at.y -= pool_shaft.park_y()
 	return at
 
-## Der erste Sitz der ABLAGE: gleich hinter dem letzten Pool-Sitz.
-func _ablage_base() -> int:
-	return round_pool_kinds.size()
-
-## Wieviele Träger-Reihen schon leer sind - eine Reihe zählt erst, wenn sie GANZ leer ist.
-func _wanted_carrier_shift() -> int:
-	if pool_tray_view == null:
-		return 0
-	return DiceTrayView.rows_before(next_draw_index, pool_tray_view.columns)
-
-## Der EINE Schreiber des Träger-STANDES: je Bild gefragt, gefahren nur der
-## Unterschied - und nie, während die Maschine ihn selbst führt. Endzustand zuerst:
-## der Sitz-Plan gilt sofort, gefahren wird bloß der Weg dorthin.
-func _sync_carrier_shift() -> void:
-	if _pool_standing or pool_tray_view == null or _pool_parked_field.is_empty():
-		return
-	if _deck_glass:
-		return  # in der Glas-Ansicht ist der Vorrat kein Träger, nur abgesenkt
-	if pool_shaft == null or not is_instance_valid(pool_shaft) or pool_shaft.riding():
-		return
-	if _carrier_tween != null and _carrier_tween.is_valid() and _carrier_tween.is_running():
-		return
-	var wanted := _wanted_carrier_shift()
-	if wanted == _carrier_shift:
-		return
-	_carrier_shift = wanted
-	_carrier_tween = create_tween()
-	_carrier_tween.tween_property(pool_tray_view, "global_position", _carrier_park(),
-		CARRIER_SHIFT_TIME).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-
 ## Der harte Stand des Trägers - jeder Abbruch geht durch ihn.
 func _seat_carrier_hard() -> void:
-	_stop_stage_tween(_carrier_tween)
-	_carrier_tween = null
 	if pool_tray_view == null:
 		return
 	pool_tray_view.visible = true
@@ -3779,13 +3686,12 @@ func _sink_pool_tray() -> void:
 	# Der Vorrat braucht jeden Sitz: die Würfel der Prägebank sind sofort daheim.
 	_bench_dice_home_hard(false)
 	# Der Träger braucht seinen ganzen Sitz-Plan, bevor sein Loch daran gemessen wird.
-	pool_tray_view.ensure_capacity(maxi(round_pool_kinds.size(), 1))
+	pool_tray_view.ensure_capacity(maxi(_round_seat_count, 1))
 	var field := _pool_field()
 	if field.is_empty():
 		return
 	_pool_standing = false
 	_pool_parked_field = field
-	_carrier_shift = 0
 	_tray_stage_gen += 1
 	_refresh_deck_trays()  # ab hier trägt das Tray den Sitz-Plan, nicht die Aufreihung
 	# Versenkt spiegelt der Vorrat nicht - sein Bild geisterte sonst über der Fläche.
@@ -3795,7 +3701,7 @@ func _sink_pool_tray() -> void:
 		_seat_carrier_hard()
 		return
 	var tween := shaft.run_park([], [], [], [], 0.0, Callable(),
-		[pool_tray_view], [_carrier_home()])
+		[pool_tray_view], [_pool_tray_home])
 	if tween == null:
 		shaft.park_hard()
 		_seat_carrier_hard()
@@ -3815,143 +3721,141 @@ func _park_pool_shaft() -> void:
 		# Die Glas-Ansicht führt keinen Träger: ihr Vorrat steht schlicht auf der Sohle.
 		if _deck_glass and pool_tray_view != null:
 			pool_tray_view.global_position = _pool_tray_home - Vector3.UP * shaft.park_y()
-	_sync_carrier_shift()
 
-## Die Belegung des geparkten Trägers: Platz i IST Deck-Eintrag i, Gezogenes ist Lücke.
+## Die Belegung des geparkten Trägers: Sitz i IST Stapel-Eintrag i; was in der Grube liegt
+## oder heimfliegt, ist Lücke.
 func _carrier_seats() -> Array[DieDefinition]:
 	var seats: Array[DieDefinition] = []
-	for d in round_pool_kinds.size():
+	for d in mini(_round_seat_count, round_pool_kinds.size()):
 		var def: DieDefinition = round_pool_kinds[d]
-		if def == null or d < next_draw_index or not _tray_shows(def):
-			seats.append(null)
-		else:
-			seats.append(def)
+		seats.append(def if def != null and not _die_out(def) and _tray_shows(def) else null)
 	return seats
 
-# --- Der SCHLUCK: der Tisch zieht den abgelegten Würfel an Ort und Stelle ein ----
+## Der Sitz eines Stapel-Eintrags: ein angehängter Block (Phönix, Bumerang) sitzt auf seinem eigenen Platz.
+func _seat_of(deck_index: int) -> int:
+	if deck_index < _round_seat_count or deck_index >= round_pool_kinds.size():
+		return deck_index
+	return round_pool_kinds.find(round_pool_kinds[deck_index])
 
-## Ein abgelegter Würfel verläßt den Tisch dort, wo er LIEGT: eine würfelgroße
-## Sektion öffnet unter ihm, senkt ihn ein und schließt wieder (Hebebühne, kein
-## Flug). Gebucht ist längst (discarded_this_round); gemerkt wird hier die Ablage-
-## ORDNUNG, aus der am Rundenende der neue Pool entsteht.
-## from[i] ist die WELT-Lage des echten Grubenkörpers (Transform3D) oder null - ein
-## Würfel ohne Körper (leerer Slot am Poolende) wandert nur in den Puffer, zu fahren
-## gibt es dort nichts. Geschluckt wird von LINKS nach RECHTS (Welt +Z), und der
-## Doppelgänger steht SOFORT in der Lage des Originals da - der Rufer versteckt es
-## im selben Bild, der Tausch ist unsichtbar.
-func _swallow_dice(defs: Array[DieDefinition], faces: Array[int], from: Array) -> void:
-	var items: Array[Dictionary] = []
-	for i in defs.size():
-		if defs[i] == null:
-			continue
-		items.append({
-			"def": defs[i],
-			"face": faces[i] if i < faces.size() else -1,
-			"at": from[i] if i < from.size() else null,
-		})
-	items.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		var az: float = (a["at"] as Transform3D).origin.z if a["at"] != null else INF
-		var bz: float = (b["at"] as Transform3D).origin.z if b["at"] != null else INF
-		return az < bz)
-	for item in items:
-		var entry := {"def": item["def"], "face": int(item["face"]), "landed": false}
-		_ablage_buffer.append(entry)
-		var pose: Variant = item["at"]
-		if pose == null or _pool_standing or table_screen == null:
-			entry["landed"] = true
-			continue
-		_swallow_queue.append({
-			"body": _swallow_die_body(item["def"], pose as Transform3D),
-			"seat": (pose as Transform3D).origin,
-			"entry": entry,
-		})
-	_pump_swallow()
-	_flush_ablage_rows()
+## Liegt der Würfel gerade nicht im Vorrat (Grube oder Heimweg)?
+func _die_out(def: DieDefinition) -> bool:
+	return active_kinds.has(def) or _dice_flying.has(def)
 
-## Sind noch Schlucke unterwegs oder bestellt?
-func _swallow_busy() -> bool:
-	if not _swallow_queue.is_empty():
-		return true
-	for body in _swallow_bodies:
-		if body != null:
+## Wird der Sitz in dieser Runde noch gezogen?
+func _seat_pending(seat: int) -> bool:
+	for d in range(next_draw_index, round_pool_kinds.size()):
+		if _seat_of(d) == seat:
 			return true
 	return false
 
-## Die Abgänge: je Würfel eine Bahn, jede eine Maschine mit eigenem Loch - ein Schub
-## geht ZUGLEICH; wer keine Bahn findet, wartet auf die frei werdende.
-func _pump_swallow() -> void:
-	while _swallow_bodies.size() < TableScreen.SWALLOW_PIT_COUNT:
-		_swallow_bodies.append(null)
-	while not _swallow_queue.is_empty():
-		var lane := _swallow_bodies.find(null)
-		if lane == -1:
-			return  # alle Bahnen fahren - die nächste freie pumpt weiter
-		var item: Dictionary = _swallow_queue.pop_front()
-		var body: Node3D = item["body"]
-		var entry: Dictionary = item["entry"]
-		var shaft := _swallow_shaft_for(lane, item["seat"])
-		var tween: Tween = null
-		if shaft != null:
-			tween = shaft.run_take([body], [item["seat"]], 0.0)
-		if tween == null:
-			_drop_stage_body(body)
-			entry["landed"] = true
-			_flush_ablage_rows()
-			continue
-		tween.set_speed_scale(SWALLOW_SPEED)
-		_sfx(&"dice_swallow")
-		_swallow_bodies[lane] = body
-		var generation := _tray_stage_gen
-		var launched := run
-		tween.finished.connect(func() -> void:
-			_swallow_bodies[lane] = null
-			_drop_stage_body(body)
-			if generation != _tray_stage_gen or run != launched:
-				return
-			entry["landed"] = true
-			_flush_ablage_rows()
-			_pump_swallow())
+# --- Der HEIMWEG: nach der Hand fliegt jeder Würfel an seinen Sitz zurück --------
 
-## Der Wegwerf-Körper des Schlucks: derselbe Bau wie ein Grubenwürfel, aber ohne
-## Physik - gespawnt in der LAGE des Originals, damit der Tausch unsichtbar ist;
-## er geht so hinunter, wie er lag.
-func _swallow_die_body(def: DieDefinition, pose: Transform3D) -> Node3D:
+## Die liegenden Würfel heben ab und fliegen im Trage-Bogen gestaffelt (von links) an ihren Sitz im
+## Vorrat. Gebucht ist nichts: der Vorrat hält sie längst, bis zur Landung bleibt ihr Sitz leer.
+## from[i] = Weltlage des Grubenkörpers oder null (ohne Körper ist er sofort daheim).
+func _fly_dice_home(defs: Array[DieDefinition], from: Array) -> void:
+	var items: Array[Dictionary] = []
+	for i in defs.size():
+		if defs[i] != null and i < from.size() and from[i] != null and _home_seat(defs[i]) >= 0:
+			items.append({"def": defs[i], "at": from[i]})
+	if _pool_standing or table_screen == null or pool_tray_view == null:
+		return
+	items.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return (a["at"] as Transform3D).origin.z < (b["at"] as Transform3D).origin.z)
+	var generation := _tray_stage_gen
+	for k in items.size():
+		var def: DieDefinition = items[k]["def"]
+		var start: Transform3D = items[k]["at"]
+		var body := _exit_die_body(def, start)
+		var seat := _home_seat(def)
+		var tween := create_tween()
+		tween.tween_interval(float(k) * DICE_HOME_STAGGER)
+		tween.tween_method(func(t: float) -> void: _pose_die_home(body, start, seat, t), 0.0, 1.0, DICE_HOME_TIME) \
+			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		tween.tween_callback(func() -> void:
+			if generation == _tray_stage_gen:
+				_land_die_home(def))
+		_dice_flying[def] = {"body": body, "tween": tween}
+	if not items.is_empty():
+		_sfx(&"card_lift")
+
+## Der eigene Sitz eines Würfels in dieser Runde (-1 = keiner).
+func _home_seat(def: DieDefinition) -> int:
+	var d := round_pool_kinds.find(def)
+	return d if d >= 0 and d < _round_seat_count else -1
+
+## Die Lage eines Sitzes, wie der Vorrat seinen Würfel dort zeigt (Welt).
+func _seat_transform(seat: int) -> Transform3D:
+	var root := pool_tray_view.slot_roots[seat]
+	var local := Vector3(pool_tray_view.slot_offset(seat).x + pool_tray_view.slot_slide[seat],
+		pool_tray_view.slot_base_y[seat] + pool_tray_view.slot_lift[seat], pool_tray_view.slot_offset(seat).z)
+	return (root.get_parent() as Node3D).global_transform * Transform3D(
+		Basis(Vector3.UP, DiceTrayView.YAW_REST).scaled(Vector3.ONE * DiceTrayView.DIE_SCALE), local)
+
+## Erst steil aus der Grube, dann im Bogen auf den Sitz; die Lage dreht sich unterwegs in die des Sitzes.
+func _pose_die_home(body: Node3D, start: Transform3D, seat: int, t: float) -> void:
+	if not is_instance_valid(body):
+		return
+	var to := _seat_transform(seat)
+	var rise := smoothstep(0.0, 0.2, t)
+	var h := smoothstep(0.1, 1.0, t)
+	var at := start.origin.lerp(to.origin, h)
+	at.y = lerpf(start.origin.y, to.origin.y, h) + DICE_HOME_LIFT * rise * (1.0 - h) + DICE_HOME_HUMP * 4.0 * h * (1.0 - h)
+	var from_q := start.basis.orthonormalized().get_rotation_quaternion()
+	var to_q := to.basis.orthonormalized().get_rotation_quaternion()
+	body.global_transform = Transform3D(Basis(from_q.slerp(to_q, smoothstep(0.1, 0.8, t)))
+		.scaled(Vector3.ONE * DiceTrayView.DIE_SCALE), at)
+
+## Gelandet: der Körper geht, der Sitz zeigt den Würfel wieder.
+func _land_die_home(def: DieDefinition) -> void:
+	var flight: Dictionary = _dice_flying.get(def, {})
+	_dice_flying.erase(def)
+	_drop_stage_body(flight.get("body"))
+	if pool_tray_view != null and run != null:
+		_refresh_dice_trays()
+
+func _dice_home_busy() -> bool:
+	return not _dice_flying.is_empty()
+
+## Der harte Weg: alle Würfel sofort daheim (Klick, Rundenende, Laufwechsel).
+func _dice_home_hard() -> void:
+	if _dice_flying.is_empty():
+		return
+	for def in _dice_flying.keys():
+		var flight: Dictionary = _dice_flying[def]
+		var tween: Variant = flight.get("tween")
+		if tween is Tween and (tween as Tween).is_valid():
+			(tween as Tween).kill()
+		_drop_stage_body(flight.get("body"))
+	_dice_flying.clear()
+	if pool_tray_view != null and run != null:
+		_refresh_dice_trays()
+
+## Ein Linksklick springt den Heimweg ans Ende.
+func _skip_dice_home(event: InputEvent) -> void:
+	var button := event as InputEventMouseButton
+	if button != null and button.pressed and button.button_index == MOUSE_BUTTON_LEFT and _dice_home_busy():
+		_dice_home_hard()
+
+## Der Wegwerf-Körper des Heimwegs: derselbe Bau wie ein Grubenwürfel, ohne Physik, in der Lage
+## des Originals gespawnt - der Tausch ist unsichtbar.
+func _exit_die_body(def: DieDefinition, pose: Transform3D) -> Node3D:
 	var die := _lying_die_body(def, -1)
 	add_child(die)
 	die.global_transform = Transform3D(pose.basis.orthonormalized(), pose.origin)
 	die.scale = Vector3.ONE * DiceTrayView.DIE_SCALE
+	ScreenReflection.mark_reflective(die)
 	return die
 
-func _drop_stage_body(body: Node3D) -> void:
+func _drop_stage_body(body: Variant) -> void:
 	if body == null or not is_instance_valid(body):
 		return
-	body.get_parent().remove_child(body)
-	body.queue_free()
+	var node := body as Node
+	if node.get_parent() != null:
+		node.get_parent().remove_child(node)
+	node.queue_free()
 
-# --- Die ABLAGE: verborgene Reihen im Tisch -------------------------------------
-
-## Volle Reihen werden erst gebucht, wenn ihre Würfel wirklich UNTEN sind ("landed",
-## gesetzt von der Schluck-Fahrt). Der Puffer hält die Schluck-ORDNUNG, gelandet wird
-## auch quer dazu.
-func _flush_ablage_rows() -> void:
-	if pool_tray_view == null or _pool_standing:
-		return
-	var width := pool_tray_view.columns
-	while width > 0 and _row_landed(width):
-		var row: Array = _ablage_buffer.slice(0, width)
-		_ablage_buffer = _ablage_buffer.slice(width, _ablage_buffer.size())
-		_play_ablage_row(row)
-
-## Liegen die vordersten width Einträge des Puffers schon unten?
-func _row_landed(width: int) -> bool:
-	if _ablage_buffer.size() < width:
-		return false
-	for i in width:
-		if not _ablage_buffer[i]["landed"]:
-			return false
-	return true
-
-## Ein LIEGENDER Würfel in Tray-Lage: die gemerkte Seite oben, die Ziffer aufrecht.
+## Ein Würfel in Tray-Lage: die gemerkte Seite oben, die Ziffer aufrecht.
 func _lying_die_body(def: DieDefinition, face: int) -> Node3D:
 	var die := DieBuilder.build()
 	var pose := Quaternion(Vector3.UP, DiceTrayView.YAW_REST) * DiceTrayView.face_up_pose(face)
@@ -3966,53 +3870,24 @@ func _lying_die_body(def: DieDefinition, face: int) -> Node3D:
 	display.set_tint(DiceController.KIND_TINTS.get(def.style_id, Color.WHITE))
 	return die
 
-## Eine volle Ablage-Reihe wird gebucht, ohne Körper - sie liegt verborgen im Tisch.
-func _play_ablage_row(items: Array) -> void:
-	if items.is_empty() or pool_tray_view == null or _pool_standing:
-		return
-	for item: Dictionary in items:
-		_ablage_seats.append({"def": item["def"], "face": int(item["face"]),
-			"seat": _ablage_base() + _ablage_seats.size()})
+# --- Das Rundenende: der Vorrat steigt -------------------------------------------
 
-## Die Ablage fort - der EINE Aufräum-Pfad ihrer Körper.
-func _reset_ablage_hard() -> void:
-	_ablage_seats.clear()
-	_ablage_buffer.clear()
-
-# --- Das Rundenende: der Vorrat steigt in alter Ordnung ---------------------------
-
-## Erst wenn der letzte Schluck liegt, wird die letzte TEIL-Reihe gebucht - sonst
-## stiege ein Würfel mit auf, den der Tisch noch schluckt. Gewartet wird per
-## Polling mit Lauf-Wache: ein Reset darf nicht auf ein Signal warten, das nie kommt.
-func _flush_ablage_tail(generation: int, launched: GameRun) -> void:
-	while _swallow_busy():
-		await get_tree().process_frame
-		if generation != _tray_stage_gen or run != launched:
-			return
-	if not _ablage_buffer.is_empty():
-		var rest := _ablage_buffer.duplicate()
-		_ablage_buffer.clear()
-		_play_ablage_row(rest)
-
-## Das Rundenende: die letzte Ablage-Reihe wird gebucht, und die Plattform hebt den Träger herauf - der Vorrat steht in seiner alten Ordnung.
-## Fire-and-forget mit Lauf- und Generationsmarke; jeder Abbruch landet hart.
+## Erst wenn der letzte Würfel daheim ist, hebt die Plattform den Träger herauf. Fire-and-forget
+## mit Lauf- und Generationsmarke (Polling: ein Reset darf nicht auf ein Signal warten, das nie kommt).
 func _play_tray_return() -> void:
 	var generation := _tray_stage_gen
 	var launched := run
-	await _flush_ablage_tail(generation, launched)
-	if generation != _tray_stage_gen or run != launched:
-		return
+	while _dice_home_busy():
+		await get_tree().process_frame
+		if generation != _tray_stage_gen or run != launched:
+			return
 	if _pool_standing or pool_shaft == null or not is_instance_valid(pool_shaft):
 		_stand_pool_tray_hard()
 		return
-	# Der Träger steht ab hier auf seinem Heimat-Sitz und trägt den ganzen Vorrat.
-	_reset_ablage_hard()
-	_carrier_shift = 0
-	_stop_stage_tween(_carrier_tween)
-	_carrier_tween = null
+	# Endzustand zuerst: der Träger steht ab hier auf seinem Heimat-Sitz.
 	_pool_standing = true
 	pool_tray_view.visible = true
-	pool_tray_view.global_position = _pool_tray_home - Vector3.UP * pool_shaft.park_y()
+	pool_tray_view.global_position = _carrier_park()
 	_refresh_dice_trays()
 	var rise := pool_shaft.run_rise([pool_tray_view], [_pool_tray_home], 0.0)
 	if rise == null:
@@ -4023,13 +3898,11 @@ func _play_tray_return() -> void:
 		return
 	_stand_pool_tray_hard()
 
-## Der harte Endzustand des Vorrats: das Tray steht gefüllt auf seinem Platz, die
-## Grube ist zu, die Ablage fort.
+## Der harte Endzustand des Vorrats: das Tray steht gefüllt auf seinem Platz, die Grube ist zu.
 func _stand_pool_tray_hard() -> void:
+	_dice_home_hard()
 	_pool_standing = true
 	_pool_parked_field = {}
-	_carrier_shift = 0
-	_reset_ablage_hard()
 	_seat_carrier_hard()
 	if pool_shaft != null and is_instance_valid(pool_shaft):
 		pool_shaft.settle_hard()
@@ -4041,19 +3914,11 @@ func _stand_pool_tray_hard() -> void:
 	if pool_tray_view != null:
 		ScreenReflection.set_reflective(pool_tray_view, true)
 
-## Der EINE harte Aufräum-Pfad der ganzen Bühne: Ablage fort, Puffer leer, alle drei
-## Maschinen bündig, alle Löcher zu, das Pool-Tray steht. Laufwechsel, Rundenstart und jeder Abbruch gehen durch ihn.
+## Der EINE harte Aufräum-Pfad der ganzen Bühne: Heimweg am Ziel, die Plattform bündig, alle Löcher
+## zu, das Pool-Tray steht. Laufwechsel, Rundenstart und jeder Abbruch gehen durch ihn.
 func _reset_tray_stage_hard() -> void:
 	_tray_stage_gen += 1
-	for item: Dictionary in _swallow_queue:
-		_drop_stage_body(item.get("body"))
-	_swallow_queue.clear()
-	for lane in _swallow_bodies.size():
-		_drop_stage_body(_swallow_bodies[lane])
-		_swallow_bodies[lane] = null
-	for shaft in _swallow_shafts:
-		if shaft != null and is_instance_valid(shaft):
-			shaft.settle_hard()
+	_dice_home_hard()
 	_settle_deck_glass_hard()  # und eine offene Glas-Ansicht
 	_stand_pool_tray_hard()
 	_sync_pool_feeder(true)
@@ -4349,11 +4214,14 @@ func _sync_pool_feeder(hard := false) -> void:
 	pool_feeder_frame.position = field["at"]
 	pool_feeder_frame.setup(field["half"], rows, columns)
 	var shown: Array[bool] = []
+	var waiting: Array[bool] = []
+	var live := not _pool_standing and not _deck_glass
 	for i in rows * columns:
 		shown.append(i < pool_tray_view.slot_defs.size() and pool_tray_view.slot_defs[i] != null)
-	var shift := 0 if _pool_standing or _deck_glass else _carrier_shift
-	var state := PoolFeederSled.feeder_state(rows, columns, shown, _pool_feeder_marks(),
-		not _pool_standing and not _deck_glass, shift)
+		# In der Runde leuchten nur Sitze, die noch gezogen werden; gespielte Würfel sitzen dunkel.
+		waiting.append(shown[i] and (not live or _seat_pending(i)))
+	var first := _seat_of(next_draw_index) if live and next_draw_index < round_pool_kinds.size() else -1
+	var state := PoolFeederSled.feeder_state(rows, columns, waiting, _pool_feeder_marks(), live, 0, first)
 	hard = hard or not pool_tray_view.is_visible_in_tree()
 	pool_feeder_sled.seat(state["seats"], hard)
 	if _pool_standing:
@@ -4384,8 +4252,8 @@ func _sync_pool_feeder(hard := false) -> void:
 		lamps[grip] = PoolFeederSled.GEWAEHLT
 	if block_drag_over >= 0 and block_drag_over != block_drag_row and block_drag_over < lamps.size():
 		lamps[block_drag_over] = PoolFeederSled.NAECHSTER
-	pool_feeder_sled.set_row_states(lamps, shift)
-	pool_feeder_frame.seat({"count": state["count"], "live": not _pool_standing and not _deck_glass,
+	pool_feeder_sled.set_row_states(lamps, 0)
+	pool_feeder_frame.seat({"count": state["count"], "live": live,
 		"next_col": state["next_col"], "col_shift": pool_feeder_sled.seat_shift()}, hard)
 
 func _on_feeder_row_posed(row: int, _pose: Vector2) -> void:
@@ -8474,23 +8342,39 @@ func _setup_score_zoom() -> void:
 	score_click_zone = _screen_zoom_zone("ScoreClickZone",
 		table_screen.score_rect, camera_rig.configure_score_target)
 
-## Das Feld der EXPANSIONS rechts der Grube: drei Waben, vor dem ersten Boss drei Deckel.
+## Die EXPANSIONS links und rechts des Wertungs-Bildschirms; vor ihrem Boss je ein dunkles Bett.
+## Sie gehören zur GRUBEN-Station: ein Klick aus der Übersicht fährt dorthin.
 var expansion_field: ExpansionFieldBody
 var expansions_click_zone: StaticBody3D
+## Hier wählt der Spieler am Feld und sieht Kacheln andocken.
+const RIG_STATION := CameraRig.Mode.PIT
 
-func _setup_expansion_field(rect: Rect2) -> void:
+func _setup_expansion_field() -> void:
 	if expansion_field == null:
 		expansion_field = ExpansionFieldBody.new()
 		expansion_field.name = "ExpansionField"
 		add_child(expansion_field)
 		expansion_field.set_sources(Patch.glyph_lines, Patch.rarity_color)
-	var center := table_screen.pixel_to_world(rect.get_center())
-	expansion_field.position = Vector3(center.x, 0.0, center.z)
+	var score := table_screen.score_rect
+	var a := table_screen.pixel_to_world(score.position)
+	var b := table_screen.pixel_to_world(score.end)
+	expansion_field.position = Vector3.ZERO
+	expansion_field.arrange(ExpansionFieldBody.flank(minf(a.z, b.z), maxf(a.z, b.z), (a.x + b.x) * 0.5))
 	expansion_field.seat(_expansion_field_state(), true)
-	expansions_click_zone = _screen_zoom_zone("ExpansionsClickZone", rect,
-		camera_rig.configure_expansions_target)
+	var rects: Array[Rect2] = []
+	var zone := Rect2()
+	for i in ExpansionFieldBody.PLACES:
+		var f := expansion_field.place_footprint(i)
+		var p0 := table_screen.world_to_pixel(Vector3(f.end.x, 0.0, f.position.y))
+		var p1 := table_screen.world_to_pixel(Vector3(f.position.x, 0.0, f.end.y))
+		var r := Rect2(p0, Vector2.ZERO).expand(p1)
+		rects.append(r)
+		zone = r if i == 0 else zone.merge(r)
+	table_screen.place_expansion_field(rects)
+	if expansions_click_zone == null:
+		expansions_click_zone = _screen_zoom_zone("ExpansionsClickZone", zone, func(_c: Vector3) -> void: pass)
 
-## Der Zustand der drei Plätze, rein aus GameRun.
+## Der Zustand der Plätze, rein aus GameRun.
 func _expansion_field_state() -> Array:
 	return run.expansion_field_state() if run != null else []
 
@@ -8513,8 +8397,6 @@ const SLOT_PICK_SUB := "Klick auf eine Kachel · Rechtsklick bricht ab"
 const SLOT_PICK_GLOW := 1.9
 ## {expansion, place, allowed: Array[int], result: −2 wartet, −1 Abbruch, 0..4 Platz} oder {}.
 var _slot_pick: Dictionary = {}
-## Die Frage als Schild am Bildschirm neben der Maschine, aufrecht zur Kamera.
-var _slot_pick_sign: HintCard
 var _slot_pick_lit := false
 
 ## Wartet, bis der Spieler am Feld die Kachel wählt, die weicht (0..4), oder abbricht (−1).
@@ -8535,14 +8417,14 @@ func _pick_patch_slot(expansion_id: String, allowed: Array = []) -> int:
 	var launched := run
 	var home := camera_rig.mode
 	_slot_pick = {"expansion": expansion_id, "place": place, "allowed": slots, "result": -2}
-	if home != CameraRig.Mode.EXPANSIONS:
-		camera_rig.zoom_to(CameraRig.Mode.EXPANSIONS)
+	if home != RIG_STATION:
+		camera_rig.zoom_to(RIG_STATION)
 	while run == launched and not _slot_pick.is_empty() and int(_slot_pick["result"]) == -2:
 		await get_tree().process_frame
 	var result := int(_slot_pick.get("result", -1)) if run == launched else -1
 	_slot_pick = {}
 	_sync_slot_pick_marks()
-	if run == launched and home != CameraRig.Mode.EXPANSIONS and camera_rig.mode == CameraRig.Mode.EXPANSIONS:
+	if run == launched and home != RIG_STATION and camera_rig.mode == RIG_STATION:
 		camera_rig.zoom_to(home)
 	return result
 
@@ -8578,13 +8460,11 @@ func _slot_pick_at(screen_pos: Vector2) -> int:
 	var slot := int(hit["slot"])
 	return slot if (_slot_pick["allowed"] as Array).has(slot) else -1
 
-## Erlaubte Kacheln atmen, darüber steht die Frage; ohne Wahl ruht alles.
+## Erlaubte Kacheln atmen (die Frage steht als Kopf des Datenblatts in der Grube); ohne Wahl ruht alles.
 func _sync_slot_pick_marks() -> void:
 	if expansion_field == null:
 		return
 	var picking := not _slot_pick.is_empty()
-	if _slot_pick_sign != null and not picking:
-		_slot_pick_sign.hide_card()
 	if not picking and not _slot_pick_lit:
 		return
 	_slot_pick_lit = picking
@@ -8597,29 +8477,6 @@ func _sync_slot_pick_marks() -> void:
 				continue
 			var lit := picking and place == int(_slot_pick["place"]) and (_slot_pick["allowed"] as Array).has(s)
 			tile.set_glow(lerpf(1.0, SLOT_PICK_GLOW, breath) if lit else 1.0)
-	if picking:
-		_place_slot_pick_sign(expansion_field.place_world(int(_slot_pick["place"])))
-
-## Links neben der wählenden Maschine, mittig zu ihr; ragt sie aus dem Bild, bleibt es am Rand.
-func _place_slot_pick_sign(at: Vector3) -> void:
-	var cam := get_viewport().get_camera_3d()
-	if cam == null or camera_rig.is_animating:
-		if _slot_pick_sign != null:
-			_slot_pick_sign.hide_card()
-		return
-	var stage := get_viewport().get_visible_rect().size
-	var u := stage.y / 110.0
-	if _slot_pick_sign == null:
-		_slot_pick_sign = HintCard.new(u)
-		_slot_pick_sign.name = "SlotPickSign"
-		$UI.add_child(_slot_pick_sign)
-	var r := ExpansionBody.footprint_radius()
-	var center := cam.unproject_position(at)
-	var left := cam.unproject_position(at - Vector3(0.0, 0.0, r)).x
-	_slot_pick_sign.show_at(Rect2(center, Vector2.ZERO), stage, SLOT_PICK_TITLE, SLOT_PICK_SUB, CasinoStyle.GOLD, u * 1.5)
-	var box := _slot_pick_sign.size
-	_slot_pick_sign.position = Vector2(clampf(left - u * 2.0 - box.x, u, stage.x - box.x - u),
-		clampf(center.y - box.y * 0.5, u, stage.y - box.y - u))
 
 ## Zoom-Ziel + Klickzone der Wettannahme (gleiche Mechanik wie der Kombi-Cluster).
 func _setup_side_bets_zoom() -> void:
@@ -8784,6 +8641,8 @@ func _screen_forwards_pixel(pixel: Vector2, is_click: bool) -> bool:
 	if _rig_choice_open():
 		return rig_choice_view != null and rig_choice_view.visible \
 			and Rect2(rig_choice_view.position, rig_choice_view.size).has_point(pixel)
+	if _pot_holding:
+		return _pot_decision_open() and Rect2(pot_decision_view.position, pot_decision_view.size).has_point(pixel)
 	if not _slot_pick.is_empty():
 		return false
 	var flying := camera_rig.is_animating
@@ -8837,8 +8696,6 @@ func _pit_forwards_pixel(pixel: Vector2) -> bool:
 	if _undo_button_hit(pixel):
 		return true
 	if log_view != null and log_view.hit(pixel):
-		return true
-	if pot_glass != null and pot_glass.visible and pot_glass.button_rect().has_point(pixel):
 		return true
 	return table_screen.pit_actions_hit(pixel)
 
@@ -8926,7 +8783,7 @@ func _zone_mode_at(screen_pos: Vector2) -> int:
 	elif collider == side_bets_click_zone:
 		station = CameraRig.Mode.SIDE_BETS
 	elif collider == expansions_click_zone:
-		station = CameraRig.Mode.EXPANSIONS
+		station = RIG_STATION
 	elif collider == workshop_click_zone:
 		station = CameraRig.Mode.WORKSHOP
 	elif collider == score_click_zone:
@@ -9119,8 +8976,8 @@ func _sync_pit_beckon(delta: float) -> void:
 		and not log_open and gameplay_ui_state_visible and camera_rig.mode != CameraRig.Mode.TITLE
 	var target := 1.0 if _pit_beckons() or awaits_move or calling else 0.0
 	_pit_beckon_share = move_toward(_pit_beckon_share, target, PIT_BECKON_FADE * delta)
-	if _boss_offer_open():
-		_pit_beckon_share = 0.0  # das Schild verblaßt nicht über der Karte
+	if _boss_offer_open() or _sheet_hides_pit():
+		_pit_beckon_share = 0.0  # das Schild verblaßt nicht über Karte oder Datenblatt
 	var breath := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.001 * DicePit.BECKON_RATE)
 	var sub := "" if is_pit_focused else "Klick auf die Grube"
 	if calling:
@@ -9354,16 +9211,18 @@ func _sync_screen_action_buttons() -> void:
 	# Hier - nicht an den Setz-Stellen -, weil diese Funktion je Frame läuft und damit
 	# auch zurücknimmt, was update_pit_score/_refresh_ui nebenher wieder einschalten.
 	# Das Boss-Angebot braucht den ganzen Grubenboden: solange es liegt, weicht das Mobiliar.
-	var choosing := _boss_offer_open() or _rig_choice_open()
+	var choosing := _boss_offer_open() or _rig_choice_open() or _pot_decision_open()
 	var show := gameplay_ui_state_visible and is_pit_focused and not choosing
-	table_screen.pit_actions_root.visible = show
+	# Das Datenblatt des Felds nimmt den Boden unter der Würfelreihe, solange der Zeiger auf dem Feld liegt.
+	var captions := show and not _sheet_hides_pit()
+	table_screen.pit_actions_root.visible = captions
 	# Das Netz-Feld steht nur, solange es einen Würfel zeigt - leer verstellte es die Grube.
-	table_screen.pit_info_bar.visible = show and table_screen.pit_net_shown()
+	table_screen.pit_info_bar.visible = captions and table_screen.pit_net_shown()
 	if choosing:
 		table_screen.set_pit_die_info(null)
 		table_screen.hide_pit_score()
-	table_screen.set_pit_rule(_pit_rule_text + _rig_carry_note(), PIT_RULE_COLOR, show)
-	table_screen.set_pit_hand(_pit_hand_text(), show)
+	table_screen.set_pit_rule(_pit_rule_text + _rig_carry_note(), PIT_RULE_COLOR, captions)
+	table_screen.set_pit_hand(_pit_hand_text(), captions)
 	if not show:
 		table_screen.clear_fumble_marks()  # Nachglühen ist Gruben-Mobiliar
 		return
@@ -9390,12 +9249,25 @@ const PIT_TAKE_ACCENT := Color("dfe6ee")
 const PIT_TAKE_DARK := Color("8d99a8")
 const PIT_RULE_COLOR := Color("f6efdd")
 
-const POT_AT_RISK_TEXT := " · Topf in Gefahr"
+const POT_AT_RISK_TEXT := " · Topf!"
 
-## Die Aufschriften der Entscheidung: was Nehmen bringt, was ein Neuwurf riskiert.
+## Was die Kombination selbst bringt: Grundwert × Mult wie am Chip (Module und Stufe, ohne Augen,
+## Charms, Materialien und Expansions); 0 ohne Chip.
+func _combo_chip_value(key: String) -> int:
+	var cell: ComboCellView = combo_labels.get(key)
+	return cell.points * cell.mult if cell != null else 0
+
+## „Nehmen · 112“: der Wert der Kombination, nie die genaue Punktzahl der Hand. Ohne Namen, denn ab
+## „Drilling“ ragte der Knopf über die Grube (gemessen, tools/godot_pit_decision_probe.gd).
+func _take_text() -> String:
+	var value := _combo_chip_value(_take_preview_key)
+	if _take_preview_key == "" or value <= 0:
+		return "Nehmen"
+	return "Nehmen · %s" % BigNumber.short(value)
+
+## Die Aufschriften der Entscheidung: was die Kombination bringt, was ein Neuwurf riskiert.
 func _sync_pit_decision(can_take: bool) -> void:
-	var take_text := "Nehmen · %s" % BigNumber.short(_take_preview_score) \
-		if can_take and _take_preview_score > 0 else "Nehmen"
+	var take_text := _take_text() if can_take and _take_preview_score > 0 else "Nehmen"
 	var roll_text := "Würfeln"
 	var roll_accent := CasinoStyle.GREEN
 	var roll_dark := CasinoStyle.GREEN_DARK
@@ -9403,11 +9275,10 @@ func _sync_pit_decision(can_take: bool) -> void:
 		roll_text = "Neuwurf (%d)" % _reroll_slots().size()
 		roll_accent = CasinoStyle.BLUE
 		roll_dark = CasinoStyle.BLUE_DARK
-		if _reroll_odds != null and _reroll_odds.done():
+		if _reroll_odds != null and _reroll_odds.level() >= 0:
 			var risk := _reroll_odds.risk()
-			roll_accent = RerollPanelView.STEP_COLORS[RerollOdds.risk_step(risk)]
+			roll_accent = RerollPanelView.STEP_COLORS[_reroll_odds.level()]
 			roll_dark = roll_accent.darkened(0.35)
-			roll_text = "Neuwurf (%d) · %d %%" % [_reroll_slots().size(), roundi(risk * 100.0)]
 			if risk > 0.0 and not run.pot.is_empty():
 				roll_text += POT_AT_RISK_TEXT
 	table_screen.set_pit_decision(take_text, PIT_TAKE_ACCENT, PIT_TAKE_DARK,
@@ -9501,8 +9372,8 @@ func _sync_reroll_marks(want: bool, glow_side: float) -> void:
 	if hovering:
 		slots = _reroll_slots()
 	var color := CasinoStyle.BLUE
-	if _reroll_odds != null and _reroll_odds.done():
-		color = RerollPanelView.STEP_COLORS[RerollOdds.risk_step(_reroll_odds.risk())]
+	if _reroll_odds != null and _reroll_odds.level() >= 0:
+		color = RerollPanelView.STEP_COLORS[_reroll_odds.level()]
 	var pulse := REROLL_MARK_ALPHA + REROLL_MARK_BREATH * sin(Time.get_ticks_msec() * 0.001 * REROLL_MARK_PULSE)
 	for i: int in _reroll_marks.keys():
 		if not slots.has(i):
@@ -9912,25 +9783,25 @@ func _discard_kind(def: DieDefinition, face: int) -> void:
 	discarded_this_round.append(def)
 	discarded_faces_this_round.append(face)
 
-## Legt die ganze liegende Grube ab - je Würfel mit der Seite, die oben lag; der
-## Tisch SCHLUCKT ihn an seinem Liegeplatz und er verschwindet aus der Grube (ein
-## Würfel wird nie zweimal gezeigt). Auch ein Würfel ohne Körper wandert mit: die
-## Ablage muss jeden abgelegten Würfel führen, sonst fehlt er im neuen Pool.
+## Legt die ganze liegende Grube ab - je Würfel mit der Seite, die oben lag - und schickt sie heim.
 func _discard_pit() -> void:
+	for i in active_kinds.size():
+		_discard_kind(active_kinds[i], dice.face_indices[i] if i < dice.face_indices.size() else -1)
+	_send_pit_home()
+
+## Die liegenden Würfel verlassen die Grube im selben Bild und fliegen an ihre Sitze (ein Würfel
+## wird nie zweimal gezeigt).
+func _send_pit_home() -> void:
 	var defs: Array[DieDefinition] = []
-	var faces: Array[int] = []
 	var from: Array = []
 	for i in active_kinds.size():
-		var face: int = dice.face_indices[i] if i < dice.face_indices.size() else -1
-		_discard_kind(active_kinds[i], face)
 		defs.append(active_kinds[i])
-		faces.append(face)
 		if i < dice.count() and dice.roots[i].visible:
 			from.append(dice.bodies[i].global_transform)
 			dice.roots[i].visible = false
 		else:
 			from.append(null)
-	_swallow_dice(defs, faces, from)
+	_fly_dice_home(defs, from)
 
 ## Die liegenden Würfel, die ein Neuwurf wieder wirft: alles Ungehaltene.
 func _reroll_slots() -> Array[int]:
@@ -9949,11 +9820,9 @@ func _refresh_deck_trays() -> void:
 		pool_tray_view.ensure_capacity(seats.size())  # Lücken belegen ihren Platz mit
 		pool_tray_view.fill(seats)
 		return
-	# Geparkt trägt das Tray den SITZ-PLAN: Platz i IST Deck-Eintrag i, gezogene
-	# hinterlassen Lücken - nichts rückt einzeln nach, nur der ganze Träger.
-	pool_tray_view.ensure_capacity(maxi(round_pool_kinds.size(), 1))
+	# Geparkt trägt das Tray den SITZ-PLAN: Platz i IST Stapel-Eintrag i, was draußen ist, ist Lücke.
+	pool_tray_view.ensure_capacity(maxi(_round_seat_count, 1))
 	pool_tray_view.fill(_carrier_seats())
-	_sync_carrier_shift()
 
 ## Die Belegung des Pool-Trays MIT allen Würfeln - auch denen, deren Körper
 ## gerade woanders steht. Im Laden ist die Runde vorbei und der ganze Vorrat
@@ -9999,6 +9868,7 @@ func _load_round_blocks() -> void:
 		round_block_sizes.append(block.size())
 		for die: DieDefinition in block:
 			round_pool_kinds.append(die)
+	_round_seat_count = round_pool_kinds.size()
 
 ## Ein gespielter Block kehrt als eigene Hand ans Stapel-Ende zurück (Phönix, Bumerang).
 func _append_block(defs: Array[DieDefinition]) -> void:
@@ -10010,7 +9880,7 @@ func _append_block(defs: Array[DieDefinition]) -> void:
 ## Der Sitz des Deck-Eintrags im Pool-Tray: geparkt IST Platz i Eintrag i, stehend
 ## zeigt das Tray nur den ungezogenen Rest.
 func _deck_seat_position(deck_index: int) -> Vector3:
-	var seat := deck_index if not _pool_seated_standing() else deck_index - next_draw_index
+	var seat := _seat_of(deck_index) if not _pool_seated_standing() else deck_index - next_draw_index
 	return pool_tray_view.slot_global_position(seat)
 
 ## Freier, nicht-kollidierender Würfel für die Gleit-Animationen.
@@ -10151,6 +10021,7 @@ func _on_throw_button_pressed() -> void:
 	# Die gezogenen Sitze sind ab jetzt leer - ihre Würfel fliegen als Geister.
 	if not last_throw_was_reroll:
 		_cancel_deck_shift()
+		_dice_home_hard()  # ein Würfel ist nie zugleich daheim-fliegend und im Wurf
 		_refresh_deck_trays()
 
 	await _play_shell_roll(fly_positions, fly_defs, move_top_indices, move_top_targets)
@@ -10464,7 +10335,7 @@ func _resume_hand(line_up: bool) -> void:
 	_refresh_ui()
 
 ## Fumble: der ganze Block geht ohne Punkte in die Ablage, GameRun.resolve_failed_reroll bucht alles
-## Übrige (Punkte, Topf, Reihe, Zähler, Charms) - wie RoundEngine._on_farkle. Der Flickenteppich
+## Übrige (Punkte, Kristalle, Faktor, Zähler, Charms) - wie RoundEngine._on_farkle. Der Flickenteppich
 ## rettet die Hand, die Phönixfeder schickt den Block ans Stapel-Ende.
 func _on_farkle() -> void:
 	var ids := run.charm_ids()
@@ -10519,7 +10390,7 @@ func _on_farkle() -> void:
 		_flash_charm_and_pad(ids.find(Charm.SHARD_COURT))
 	if bool(booking["point_free"]):
 		_flash_charm_and_pad(ids.find(Charm.CHIMNEY_SWEEP))
-		hand_note = "Schornsteinfeger: Fumble ohne Punktverlust – der Topf halbiert sich."
+		hand_note = "Schornsteinfeger: Fumble ohne Punktverlust – der Faktor hält, die Kristalle halbieren sich."
 	elif CharmEffects.farkle_doubles_points(ids) and int(booking["lost_points"]) == 0 and hand_total > 0:
 		_flash_charm_and_pad(ids.find(Charm.GRANDFATHER_CLOCK))
 		hand_note = "Standuhr: Fumble – die Rundenpunkte verdoppeln sich!"
@@ -10530,7 +10401,7 @@ func _on_farkle() -> void:
 	momentum_streak = 0
 	_update_charm_badges()
 	first_hand_after_farkle = true
-	# Die Punkte FALLEN sichtbar, der Topf stürzt weg, die Reihe fällt auf ×1.
+	# Die Punkte FALLEN sichtbar, die verlorenen Kristalle zerspringen.
 	if int(booking["lost_points"]) > 0 and table_screen != null:
 		table_screen.flash_goal_loss()
 	_animate_points_to(hand_total)
@@ -10542,6 +10413,7 @@ func _on_farkle() -> void:
 		phoenix_used_this_round = true
 		_append_block(active_kinds)
 		hand_note = "Phönixfeder: Fumble – der Block kehrt ans Ende des Vorrats zurück."
+		_send_pit_home()
 	else:
 		_discard_pit()
 
@@ -11779,26 +11651,38 @@ func _sync_combo_options() -> void:
 
 var _reroll_odds: RerollOdds
 var _reroll_odds_key := 0
+## Schon gerechnete Lagen dieses Wurfs (Schlüssel -> RerollOdds): ein Hin- und Zurückwählen rechnet nicht neu.
+var _reroll_odds_cache: Dictionary = {}
+const REROLL_ODDS_CACHE := 12
+## Das erste Bild einer neuen Lage rechnet länger: die Stufe steht dann meist schon.
+const REROLL_ODDS_FIRST_USEC := 14000
 
-## Die NEUWURF-AUSKUNFT im Hand-Band des Hubs: Ziffern der ungehaltenen Würfel und das
-## Fumble-Risiko, gerechnet in Scheiben je Bild; neu, sobald Wurf oder Auswahl wechseln.
+## Die NEUWURF-AUSKUNFT im Hand-Band des Hubs: Ziffern der ungehaltenen Würfel und die Stufe des
+## Fumble-Risikos (vorläufig ab dem ersten Bild, fertig, sobald sie feststeht).
 func _sync_reroll_panel() -> void:
 	var hub := table_screen.hub
 	var slots := _reroll_slots() if has_rolled_current_hand and phase == Phase.IDLE and not log_open else ([] as Array[int])
 	if slots.is_empty():
 		_reroll_odds = null
 		_reroll_odds_key = 0
+		_reroll_odds_cache.clear()
 		hub.set_reroll({})
 		return
-	var key := hash([dice.values, dice.face_indices, dice.selected, slots, rerolls_this_hand])
+	var key := hash([dice.values, dice.face_indices, dice.selected, slots, rerolls_this_hand, run.charm_ids()])
 	if _reroll_odds == null or key != _reroll_odds_key:
 		_reroll_odds_key = key
-		var reroll := {}
-		for slot in slots:
-			var def: DieDefinition = dice.slot_defs[slot]
-			reroll[slot] = {"values": def.faces, "materials": def.materials}
-		_reroll_odds = RerollOdds.new(dice.values, _rolled_materials(), reroll, run.charm_ids(),
-			run.scoring_parts(), _score_ctx(), hands_taken_this_round == 0, key)
+		_reroll_odds = _reroll_odds_cache.get(key)
+		if _reroll_odds == null:
+			var reroll := {}
+			for slot in slots:
+				var def: DieDefinition = dice.slot_defs[slot]
+				reroll[slot] = {"values": def.faces, "materials": def.materials}
+			_reroll_odds = RerollOdds.new(dice.values, _rolled_materials(), reroll, run.charm_ids(),
+				run.scoring_parts(), _score_ctx(), hands_taken_this_round == 0, key)
+			if _reroll_odds_cache.size() >= REROLL_ODDS_CACHE:
+				_reroll_odds_cache.clear()
+			_reroll_odds_cache[key] = _reroll_odds
+			_reroll_odds.step_for(REROLL_ODDS_FIRST_USEC)
 	if not _reroll_odds.done():
 		_reroll_odds.step_for(REROLL_ODDS_BUDGET_USEC)
 	var rows: Array = []
@@ -11808,19 +11692,18 @@ func _sync_reroll_panel() -> void:
 	for i in dice.count():
 		if dice.roots[i].visible and dice.selected[i] and not held.has(FaceValue.digit(dice.values[i])):
 			held.append(FaceValue.digit(dice.values[i]))
-	var done := _reroll_odds.done()
 	var anchored := run.charm_ids().has(Charm.ANCHOR) and rerolls_this_hand == 0
-	hub.set_reroll({"dice": rows, "held": held, "risk": _reroll_odds.risk() if done else -1.0,
-		"exact": _reroll_odds.exact(), "note": "Anker schützt" if anchored else ""})
+	hub.set_reroll({"dice": rows, "held": held, "risk": _reroll_odds.risk(),
+		"note": "Anker schützt" if anchored else ""})
 
 ## Die Neuwurf-Regel des liegenden Wurfs, gezeigt in der Grube unter den Knöpfen.
 var _pit_rule_text := ""
 
-## Was ein Neuwurf schlagen muß: die ranghöchste liegende Kombination (label) oder die besten Punkte.
+## Was ein Neuwurf schlagen muß: die ranghöchste liegende Kombination (label) oder ihre Punkte, ohne Zahl.
 static func reroll_line(label: String, points: int) -> String:
 	if label == "" or points <= 0:
 		return "Neuwurf: jede Kombination zählt."
-	return "Neuwurf: höher als %s oder mehr als %s Punkte – sonst Fumble." % [label, BigNumber.short(points)]
+	return "Neuwurf: höher als %s oder mehr Punkte – sonst Fumble." % label
 
 ## Ein Klick auf einen Chip, dessen Kombination liegt, SAGT sie AN: die Auswahl wird ihre
 ## beteiligten Würfel. Gilt an Gruben- und Kombinationen-Station.
@@ -12455,6 +12338,7 @@ func _on_round_complete() -> void:
 		# Boss-Sieg: erst wischt die Kondition sichtbar, dann bucht GameRun Seele, Topf und
 		# Sieg; die Seelen-Karte fliegt als Licht vom Hub auf ihren Lager-Platz.
 		var boss_won := run.is_boss_round()
+		var pot_auto := {}
 		if boss_won:
 			await _sweep_clause_rows()
 			if phase != Phase.PAYOUT:
@@ -12465,6 +12349,14 @@ func _on_round_complete() -> void:
 				reward_cards.append(reward["soul_card"])
 			_fly_reward_cards(reward_cards)
 			_play_pot_deposits([reward.get("receipt", {})] as Array[Dictionary])
+			pot_auto = reward.get("decision", {})
+		else:
+			pot_auto = run.open_pot_decision()
+		# Vor dem Kassieren: NEHMEN oder STEHEN LASSEN an der Karte in der Grube.
+		if not run.run_won():
+			await _pot_decision_hold(pot_auto)
+			if phase != Phase.PAYOUT:
+				return
 		# Die Seite steht still, bis der Spieler kassiert. Gepollt statt auf ein
 		# Signal gewartet: ein Reset darf nicht auf etwas warten, das nie kommt.
 		if payout_ledger != null:
@@ -12511,7 +12403,7 @@ func _on_round_complete() -> void:
 		if table_screen != null:
 			table_screen.set_round_pulse(false)
 		_set_gameplay_ui_visible(false)
-		# Die letzte Ablage-Reihe fährt ein, und dann hebt der Träger seinen Inhalt als NEUEN Pool heraus (_play_tray_return).
+		# Sind alle Würfel daheim, hebt die Plattform den Träger heraus (_play_tray_return).
 		_play_tray_return()
 		# Kamera an die THEKE: das Regal würfelt und öffnet seine Tore gestaffelt.
 		camera_rig.zoom_to(CameraRig.Mode.SHOP)
@@ -13315,48 +13207,51 @@ func _show_game_over(total: int) -> void:
 	camera_rig.show_title()
 
 # --- Der TOPF unter dem Glasboden der Grube ---------------------------------------
-# GameRun bucht; der Körper zeigt _pot_shown, den Stand bis zur nächsten Zeremonie: neue Ware
-# fällt erst, wenn keine Würfel mehr liegen, Fortes geht mit Sturz oder Auszahlen.
+# GameRun bucht; der Körper zeigt _pot_shown, den Stand bis zur nächsten Zeremonie: neue Kristalle
+# fallen erst, wenn keine Würfel mehr liegen, Fortes zerspringt (Fumble) oder wird genommen.
 
 var pot_floor: PotFloorBody
-var pot_glass: PotGlassView
 var next_ware: NextWareView
+var pot_decision_view: PotDecisionView
 var _pot_shown: Dictionary = {}
 var _pot_drops: Array[Dictionary] = []
-## Was beim Auszahlen gebucht wurde und mit dem Heben der Ware als Licht losfährt.
+## Was beim Nehmen gebucht wurde und mit den gehobenen Stücken als Licht losfährt.
 var _pot_cashed: Dictionary = {}
 ## Stempel aus dem Topf fliegen erst mit dem Licht ins Lager.
 var _pot_stamps_waiting: Array[int] = []
+## Die Entscheidung der Karte: "" offen, "take" oder "keep"; skip springt die Zeremonie ans Ende.
+var _pot_choice := ""
+var _pot_skip := false
+var _pot_holding := false
 const POT_ENERGY_LIGHTS := 6
 const POT_LIGHT_GAP := 0.08
 const POT_COIN_COLOR := Color(1.0, 0.6, 0.22)
 const POT_DIM_DICE := 1.0
-const POT_REFUSALS := {"empty": ""}
+## Nach Nehmen bzw. Stehenlassen bleibt die Kamera so lange an der Grube.
+const POT_TAKE_HOLD := 2.5
+const POT_KEEP_HOLD := 1.0
 
 func _setup_pot_views() -> void:
-	if pot_glass == null:
-		pot_glass = PotGlassView.new()
-		pot_glass.name = "PotGlass"
-		table_screen.add_child(pot_glass)
-		pot_glass.cash_out_pressed.connect(_on_pot_cash_out)
+	if next_ware == null:
 		next_ware = NextWareView.new()
 		next_ware.name = "NextWare"
 		table_screen.add_child(next_ware)
-	pot_glass.position = table_screen.pit_window.position
-	pot_glass.size = table_screen.pit_window.size
 	next_ware.place(Rect2(table_screen.goal_bar.position, table_screen.goal_bar.size))
+	if pot_decision_view == null:
+		pot_decision_view = PotDecisionView.new()
+		pot_decision_view.name = "PotDecision"
+		table_screen.add_child(pot_decision_view)
+		pot_decision_view.taken.connect(func() -> void: _pot_choice = "take")
+		pot_decision_view.kept.connect(func() -> void: _pot_choice = "keep")
 	if pot_floor != null and not pot_floor.released.is_connected(_on_pot_released):
 		pot_floor.released.connect(_on_pot_released)
 
-## Darf jetzt ausgezahlt werden? Zwischen den Händen und im Laden, nie solange Würfel liegen.
-func _pot_cash_window() -> bool:
-	if run == null or log_open or _part_install_forced():
-		return false
-	return phase == Phase.SHOP or (phase == Phase.IDLE and not has_rolled_current_hand)
+func _pot_decision_open() -> bool:
+	return pot_decision_view != null and pot_decision_view.visible
 
-## Der EINE Abgleich je Bild: Körper, Anzeige auf dem Glas, nächste Ware am Zielbalken.
+## Der EINE Abgleich je Bild: Körper unter dem Glas, Topf im Hub, nächste Überladung am Zielbalken.
 func _sync_pot() -> void:
-	if run == null or pot_floor == null or pot_glass == null:
+	if run == null or pot_floor == null or next_ware == null:
 		return
 	pot_floor.seat(_pot_shown)
 	var dice_lie := has_rolled_current_hand or phase == Phase.ROLLING or phase == Phase.SCORING
@@ -13364,50 +13259,22 @@ func _sync_pot() -> void:
 	if not _pot_drops.is_empty() and not _pit_dice_lie():
 		_release_pot_drops()
 	var state := run.pot_state()
-	var view := _pot_shown.duplicate()
-	view["streak"] = state["streak"]
-	view["steps"] = state["steps"]
-	view["streak_after"] = state["streak_after_cash"]
-	view["cash_allowed"] = bool(state["cash_allowed"])
-	view["cash_reason"] = String(POT_REFUSALS.get(String(state["cash_refusal"]), state["cash_refusal"]))
-	view["idle"] = _pot_cash_window()
-	# Liegt eine Karte oder Wahl auf dem Boden, deckt das Glas ganz: sonst liest sie sich über der Ware nicht.
-	pot_floor.set_cover(_boss_offer_open() or _rig_choice_open())
-	var shown := is_pit_focused and not _boss_offer_open() and not _rig_choice_open() and not log_open \
-		and gameplay_ui_state_visible
-	pot_glass.visible = shown
-	if shown:
-		pot_glass.set_top_inset(_pot_top_inset())
-		pot_glass.set_bottom(pot_glass.size.y - _pit_button_mid_y())
-		pot_glass.show_state(view)
-	table_screen.set_pit_beckon_top(pot_glass.row_bottom() - table_screen.pit_window.position.y
-		if shown and not PotGlassView.is_empty_pot(_pot_counts()) else 0.0)
-	var next: Dictionary = state["next"]
-	next_ware.visible = table_screen.goal_bar.visible and not next.is_empty()
+	# Kristalle wie unter dem Glas (bis zur Zeremonie), Faktor und nächste Überladung wie gebucht.
+	var view := state.duplicate()
+	if _pot_shown.has("crystals"):
+		view["crystals"] = _pot_shown["crystals"]
+		view["total"] = PotPanelView.total_of(PotPanelView.counts_of(_pot_shown))
+	view["boss_round"] = run.is_boss_round()
+	if not run.pot_decision_pending:
+		view["take_refusal"] = run.rig.pot_locked(false)
+	table_screen.hub.set_pot_state(view)
+	# Liegt eine Karte oder Wahl auf dem Boden, deckt das Glas ganz: sonst liest sie sich über den Kristallen nicht.
+	pot_floor.set_cover(_boss_offer_open() or _rig_choice_open() or _pot_decision_open())
+	var number := int(state["next_number"])
+	next_ware.visible = table_screen.goal_bar.visible and number > 0 and not run.is_boss_round()
 	if next_ware.visible:
-		next_ware.show_state({"missing_points": int(state["missing"]), "ware": String(next.get("ware", "money")),
-			"count": int(next.get("count", 0)), "money": int(next.get("money", 0)),
-			"bars_paid": int(state["bars_paid"]), "bars_total": int(state["bars"])})
-
-func _pot_counts() -> Dictionary:
-	return {"m": int(_pot_shown.get("money", 0)), "e": int(_pot_shown.get("energy", 0)),
-		"c": int(_pot_shown.get("coins", 0)), "s": (_pot_shown.get("packs", []) as Array).size(),
-		"p": (_pot_shown.get("parts", []) as Array).size()}
-
-## Rechts neben „HAND k / n“ beginnt die Inhaltszeile.
-func _pot_top_inset() -> float:
-	var hand := table_screen.pit_hand_label
-	if hand == null or not hand.visible:
-		return PotGlassView.TOP_INSET
-	return hand.position.x + hand.size.x - table_screen.pit_window.position.x + PotGlassView.GAP * 2.0
-
-## Höhe der Aktions-Knöpfe im Grubenfenster (die Taste steht zwischen ihnen).
-func _pit_button_mid_y() -> float:
-	var take := table_screen.take_action_button
-	if take == null:
-		return pot_glass.size.y - 30.0 * TableScreen.SUPERSAMPLE
-	return table_screen.pit_actions_root.position.y + take.position.y + take.size.y * 0.5 \
-		- table_screen.pit_window.position.y
+		next_ware.show_state({"missing_points": maxi(int(state["missing"]), 0), "ware": String(state["next_ware"]),
+			"range": state["next_range"], "bars_paid": int(state["bars_paid"]), "bars_total": int(state["bars"])})
 
 func _pit_dice_lie() -> bool:
 	return dice != null and not dice.visible_slot_defs().is_empty()
@@ -13417,6 +13284,11 @@ func _pot_hard() -> void:
 	_pot_drops.clear()
 	_pot_cashed = {}
 	_pot_stamps_waiting.clear()
+	_pot_choice = ""
+	_pot_skip = false
+	_pot_holding = false
+	if pot_decision_view != null:
+		pot_decision_view.close()
 	_pot_shown = run.pot_state() if run != null else {}
 	if pot_floor != null:
 		pot_floor.seat(_pot_shown, true)
@@ -13438,29 +13310,133 @@ func _release_pot_drops() -> void:
 	_pot_drops.clear()
 	_sfx(&"energy_gain")
 
-## Fumble oder Rollback (gebucht): der Topf stürzt weg, mit Backup oder Rollback nur zur Hälfte.
+## Fumble oder Rollback (gebucht): die verlorenen Kristalle zerspringen; ein gesunkener Faktor pulst nicht.
 func _play_pot_fumble(booking: Dictionary) -> void:
 	_pot_drops.clear()
 	var lost: Dictionary = booking.get("pot_lost", {})
-	if lost.is_empty() or PotGlassView.is_empty_pot(_pot_counts()):
-		_pot_shown = run.pot_state()
-		return
 	_pot_shown = run.pot_state()
-	pot_floor.seat(_pot_shown)
-	pot_floor.spill(bool(booking.get("pot_halved", false)))
-
-## AUSZAHLEN: GameRun bucht den ganzen Topf, das Glas öffnet, die Platte hebt die Ware, dann
-## reist sie als Licht an ihre Plätze (_on_pot_released).
-func _on_pot_cash_out() -> void:
-	if not _pot_cash_window() or not _pot_drops.is_empty():
-		_sfx(&"ui_denied")
+	if PotPanelView.total_of(PotPanelView.counts_of({"crystals": lost})) <= 0 or pot_floor == null:
 		return
+	pot_floor.seat(_pot_shown)
+	pot_floor.shatter(lost)
+
+## Nach der geschafften Runde, vor dem Kassieren: GameRun stellt die Entscheidung (open_pot_decision bzw.
+## grant_boss_reward), die Karte hält, bis NEHMEN oder STEHEN LASSEN gebucht ist. auto = schon gebucht.
+func _pot_decision_hold(auto: Dictionary) -> void:
+	if run == null:
+		return
+	var launched := run
+	if not auto.is_empty():
+		_play_pot_keep(auto)
+		return
+	if not run.pot_decision_pending:
+		return
+	if pot_decision_view == null or table_screen == null:
+		if run.pot_take_refusal() == "":
+			run.take_pot()
+		else:
+			run.keep_pot()
+		_pot_hard()
+		return
+	_pot_holding = true
+	camera_rig.zoom_to(CameraRig.Mode.PIT)
+	await get_tree().create_timer(CameraRig.ZOOM_DURATION).timeout
+	if run != launched or phase != Phase.PAYOUT:
+		_pot_holding = false
+		return
+	# Erst liegen die eingezahlten Kristalle, dann kommt die Karte.
+	if not _pot_drops.is_empty():
+		_release_pot_drops()
+	var settle := 2.0
+	while settle > 0.0 and pot_floor.animating() and run == launched and phase == Phase.PAYOUT:
+		await get_tree().process_frame
+		settle -= get_process_delta_time()
+	if run != launched or phase != Phase.PAYOUT:
+		_pot_holding = false
+		return
+	_pot_choice = ""
+	_open_pot_decision()
+	while run == launched and phase == Phase.PAYOUT and run.pot_decision_pending:
+		var choice := _pot_choice
+		_pot_choice = ""
+		if choice == "take":
+			_book_pot_take()
+		elif choice == "keep":
+			var receipt := run.keep_pot()
+			if not receipt.is_empty():
+				_play_pot_keep(receipt)
+		else:
+			_sync_pot_decision_view()
+		await get_tree().process_frame
+	if pot_decision_view != null:
+		pot_decision_view.close()
+	if run != launched or phase != Phase.PAYOUT:
+		_pot_holding = false
+		return
+	# Die Zeremonie steht im Bild; ein Klick springt ans Ende (_pot_skip).
+	var left := POT_TAKE_HOLD if not _pot_cashed.is_empty() or pot_floor.animating() else POT_KEEP_HOLD
+	_pot_skip = false
+	while left > 0.0 and run == launched and phase == Phase.PAYOUT and not _pot_skip:
+		await get_tree().process_frame
+		left -= get_process_delta_time()
+	_pot_holding = false
+	if _pot_skip and run == launched:
+		_pot_skip = false
+		pot_floor.settle_hard()
+		_on_pot_released()
+
+## Modal, solange die Entscheidung hält: die Karte nimmt Zeiger und Klick, danach springt ein Klick ans Ende.
+func _handle_pot_decision_input(event: InputEvent) -> void:
+	if _pot_decision_open():
+		if event is InputEventMouse:
+			_forward_screen_mouse(event)
+		return
+	var button := event as InputEventMouseButton
+	if button != null and button.pressed and button.button_index == MOUSE_BUTTON_LEFT:
+		_pot_skip = true
+
+## Die Karte deckt den Grubenboden wie das Boss-Angebot.
+func _open_pot_decision() -> void:
+	var pit := Rect2(table_screen.pit_window.position, table_screen.pit_window.size)
+	var inset := pit.size.x * PIT_FLOOR_INSET
+	pot_decision_view.position = pit.position + Vector2(inset, inset)
+	pot_decision_view.size = pit.size - Vector2(inset, inset) * 2.0
+	pot_decision_view.open(_pot_decision_state())
+	_sfx(&"pack_open")
+
+## Die Karte liegt, solange entschieden wird; steht die Kamera woanders, holt sie sie zur Grube zurück.
+func _sync_pot_decision_view() -> void:
+	if pot_decision_view == null or pot_decision_view.visible or camera_rig.is_animating:
+		return
+	if camera_rig.mode != CameraRig.Mode.PIT:
+		camera_rig.zoom_to(CameraRig.Mode.PIT)
+	else:
+		_open_pot_decision()
+
+## pot_state samt dem, was die Karte zusätzlich nennt: Rest nach dem Nehmen, Spanne der nächsten Runde.
+func _pot_decision_state() -> Dictionary:
+	var state := run.pot_state()
+	var bonus := run.rig.take_bonus()
+	var left := 0
+	for ware: String in Pot.WARES:
+		var boosted := int(floor(float(state["crystals"][ware]) * (1.0 + maxf(bonus, 0.0)) + Pot.EPS))
+		left += boosted - int(state["pieces"][ware]) * int(Pot.PRICE[ware])
+	state["left_total"] = left
+	state["keep_range"] = Pot.range_for(1, float(state["factor_next"]), run.pot_deposit_bonus())
+	return state
+
+## NEHMEN: GameRun bucht alles, das Glas öffnet, die Platte hebt die Kristalle, sie werden zu Stücken,
+## dann reisen diese an ihre Plätze (_on_pot_released).
+func _book_pot_take() -> void:
+	var pieces: Dictionary = run.pot_state()["pieces"]
 	_money_comet_origin = table_screen.world_to_pixel(pot_floor.item_world(PotFloorBody.KIND_MONEY))
-	var receipt := run.cash_out_pot()
+	var receipt := run.take_pot()
 	_money_comet_origin = Vector2.INF
 	if receipt.is_empty():
 		_sfx(&"ui_denied")
 		return
+	_ledger_money("pot", "Topf", int(receipt.get("money", 0)) + int(receipt.get("energy_money", 0)))
+	_ledger_energy(int(receipt.get("energy", 0)))
 	var workshop: WorkshopView = table_screen.workshop_window
 	_pot_stamps_waiting.assign(receipt.get("uids", []))
 	if workshop != null and is_instance_valid(workshop):
@@ -13469,8 +13445,17 @@ func _on_pot_cash_out() -> void:
 	_pot_cashed = receipt
 	_pot_shown = run.pot_state()
 	pot_floor.seat(_pot_shown)
-	pot_floor.cash_out()
+	pot_floor.take(pieces)
 	_sfx(&"pack_confirm")
+
+## STEHEN LASSEN (gebucht): der Faktor pulst; Wartungsvertrag zahlt als Licht von der Grube.
+func _play_pot_keep(receipt: Dictionary) -> void:
+	_pot_shown = run.pot_state()
+	if pot_floor != null:
+		pot_floor.pulse()
+	if int(receipt.get("money", 0)) > 0:
+		_ledger_money("pot_keep", "Wartungsvertrag", int(receipt["money"]))
+	_sfx(&"energy_gain")
 
 ## Die Ware ist über der Grube: Energie in die Bank, Münzen an die Station, Stempel ins Lager.
 ## Module warten in pending_parts, ihr Einbau holt die Kamera von selbst.
@@ -13490,11 +13475,11 @@ func _on_pot_released() -> void:
 		return
 	var coins := int(receipt.get("coins", 0))
 	if coins > 0:
-		var from := table_screen.world_to_pixel(pot_floor.item_world(PotFloorBody.KIND_COINS))
+		var from := table_screen.world_to_pixel(pot_floor.item_world(PotFloorBody.KIND_COIN))
 		var bay := workshop.station_rect_global()
 		for i in mini(coins, POT_ENERGY_LIGHTS):
 			table_screen.pack_delivery_comet(from, POT_COIN_COLOR, bay.get_center(), i)
-	var from_stamps := table_screen.world_to_pixel(pot_floor.item_world(PotFloorBody.KIND_STAMPS))
+	var from_stamps := table_screen.world_to_pixel(pot_floor.item_world(PotFloorBody.KIND_GOODS))
 	for uid in _pot_stamps_waiting:
 		var pack := run.pack_by_uid(uid)
 		if pack != null:
@@ -13519,7 +13504,7 @@ func _show_run_won() -> void:
 	table_screen.hub.fade_page_in(title_view)
 	camera_rig.show_title()
 
-# --- Die Wahl nach dem Boss: Expansion (Boss 1–3) oder Firmware (Boss 4) ---
+# --- Die Wahl nach dem Boss: Expansion (Boss 1–2), seltener Patch (Boss 3) oder Firmware (Boss 4) ---
 # Die Angebote fahren als echte Körper aus dem Grubenboden; gebucht wird mit EINSTECKEN, dann fliegt
 # der gewählte im Trage-Bogen an seinen Platz im Feld, die übrigen sinken.
 
@@ -13607,7 +13592,8 @@ func _open_rig_choice() -> void:
 	# Der Rahmen von Grube und Hub deckt aus der Grubenkamera den unteren Rand: die Karten enden darüber.
 	rig_choice_view.size.y -= pit.size.y * CHOICE_BOTTOM_COVER
 	var ppw := table_screen.pixels_per_world()
-	var body_world := PatchTileBody.outer_radius() * 2.0 if firmware else ExpansionBody.footprint_radius() * 2.0
+	var wabe := ExpansionFieldBody.wabe_bounds()
+	var body_world := PatchTileBody.INRADIUS * 2.0 if firmware else wabe.size.x
 	var entries: Array = []
 	for offer in offers:
 		entries.append(_firmware_choice_entry(offer) if firmware else _expansion_choice_entry(String(offer)))
@@ -13619,8 +13605,7 @@ func _open_rig_choice() -> void:
 			var tile := PatchTileBody.new()
 			add_child(tile)
 			var patch: Patch = offers[i]
-			tile.setup({"lines": Patch.glyph_lines(patch.id), "color": ExpansionBody.FIRMWARE_COLOR,
-				"rarity": patch.rarity, "firmware": true})
+			tile.setup(_patch_tile_spec(patch))
 			node = tile
 		else:
 			var body := ExpansionBody.new()
@@ -13630,6 +13615,9 @@ func _open_rig_choice() -> void:
 			node = body
 		node.name = "ChoiceBody%d" % i
 		var rest := table_screen.pixel_to_world(rig_choice_view.body_center_px(i))
+		if not firmware:
+			# Die Hülle der Wabe sitzt nicht mittig auf dem Sockel.
+			rest -= Vector3(wabe.get_center().x, 0.0, wabe.get_center().y)
 		rest.y = DicePit.FLOOR_TOP + LiftShaftView.FLOOR_CLEAR
 		node.set_meta("rest", rest)
 		node.global_position = rest - Vector3(0.0, CHOICE_RISE, 0.0)
@@ -13654,8 +13642,9 @@ func _firmware_choice_entry(patch: Patch) -> Dictionary:
 	var e := run.rig.get_expansion(patch.expansion)
 	if e != null and e.is_full():
 		warn = ("%s\n" % warn if warn != "" else "") + "Alle Plätze belegt: du wählst den Patch, der weicht."
-	return {"title": patch.display_name, "sub": "Firmware für %s" % Expansion.name_of(patch.expansion),
-		"text": patch.text(), "warn": warn}
+	var sub := "Firmware für %s" % Expansion.name_of(patch.expansion) if patch.is_firmware \
+		else "%s · %s" % [patch.rarity_label(), Expansion.name_of(patch.expansion)]
+	return {"title": patch.display_name, "sub": sub, "text": patch.text(), "warn": warn}
 
 ## EINSTECKEN: erst buchen, dann fliegen. Bricht die Platzwahl ab, liegt die Wahl wieder offen (false).
 func _book_rig_choice(index: int, launched: GameRun) -> bool:
@@ -13719,7 +13708,7 @@ func _fly_rig_choice(index: int, place: int, slot: int, launched: GameRun) -> vo
 	var to := expansion_field.slot_world(place, slot) if firmware else expansion_field.place_world(place)
 	if firmware:
 		to.y -= PatchTileBody.HEIGHT
-	camera_rig.zoom_to(CameraRig.Mode.EXPANSIONS)
+	camera_rig.zoom_to(RIG_STATION)
 	var arc := _rig_choice_tween()
 	arc.tween_method(func(u: float) -> void:
 		chosen.global_position = from.lerp(to, u) + Vector3.UP * CHOICE_ARC_HUMP * 4.0 * u * (1.0 - u),
@@ -13790,15 +13779,20 @@ const RIG_SOURCE := "expansion"
 const RIG_SHOUT_SCALE := 2.2
 const RIG_FIRE_GAP := 0.1
 const RECURSION_COLOR := Color("b8f0ff")
-const FIELD_TIP_REFRESH := 0.3
+## So viele halbe Würfelkanten unter der Mitte der Würfelreihe beginnt das Datenblatt (Vorderseite samt Fuge).
+const SHEET_DICE_CLEAR := 1.7
+## Den untersten Rand der Grube deckt aus der Grubenkamera der Rahmen (Anteil der Grubenhöhe).
+const SHEET_BOTTOM_COVER := 0.02
 var _call_draft: Array[String] = []
 ## key -> {text, color, until}: Treffer und Fehlschuß der Ansage stehen kurz an der Marke.
 var _call_flags: Dictionary = {}
 var _undo_button: Button
 var _debt_sign: Label3D
-var _field_tip: HintCard
-var _field_tip_key := ""
-var _field_tip_age := 0.0
+## Das DATENBLATT des Felds auf dem Grubenboden; „place:slot“ unter dem Zeiger oder "".
+var expansion_sheet: ExpansionSheetView
+var _sheet_key := ""
+## Nur für Sichtproben im Fenster außerhalb des Bildschirms: Zeiger des Datenblatts (x < 0 = echte Maus).
+var probe_pointer := Vector2(-1.0, -1.0)
 var _shown_wrap := ""
 
 ## Prognose wartet auf ihre Ansage: änderbar bis zum ersten Wurf der Runde.
@@ -13854,7 +13848,7 @@ func _flag_call(keys: Array, text: String, color: Color) -> void:
 	for k in keys:
 		_call_flags[String(k)] = {"text": text, "color": color, "until": until}
 
-## Je Bild: Marken der Ansage an den Chips, ZURÜCK, Schulden-Schild, Tooltip des Felds, Wraparound.
+## Je Bild: Marken der Ansage an den Chips, ZURÜCK, Schulden-Schild, Datenblatt des Felds, Wraparound.
 func _sync_rig_marks() -> void:
 	if run == null or table_screen == null:
 		return
@@ -13863,7 +13857,7 @@ func _sync_rig_marks() -> void:
 	_sync_call_marks()
 	_sync_undo_button()
 	_sync_debt_sign()
-	_sync_field_tip()
+	_sync_expansion_sheet()
 	var wrap := var_to_str(run.last_wraparound) if not run.last_wraparound.is_empty() else ""
 	if wrap != _shown_wrap:
 		_shown_wrap = wrap
@@ -13918,7 +13912,7 @@ func _undo_button_hit(pixel: Vector2) -> bool:
 	return _undo_button != null and _undo_button.visible \
 		and Rect2(_undo_button.position, _undo_button.size).has_point(pixel)
 
-## Undo von Hand: kostet nichts; Topf und Reihe bleiben, die Würfel gleiten zurück.
+## Undo von Hand: kostet nichts; Kristalle und Faktor bleiben, die Würfel gleiten zurück.
 func _on_undo_pressed() -> void:
 	if run == null or phase != Phase.IDLE or not run.undo_available():
 		return
@@ -13946,39 +13940,60 @@ func _sync_debt_sign() -> void:
 		_debt_sign.text = HubView.money_text(run.money, run.credit_limit())
 		_debt_sign.global_position = table_screen.pixel_to_world(window.position + window.size * 0.5) + Vector3.UP * 0.9
 
-## Tooltip des Felds von jeder Station: Maschine erklärt sich (rig.explain), Kachel nennt ihren Patch.
-func _sync_field_tip() -> void:
-	var tip := {}
+## Das Datenblatt von jeder Station, an der das Feld zu sehen ist: der Zeiger über Maschine oder Kachel legt es
+## auf den Grubenboden. Während der Platzwahl steht es für die wählende Maschine, mit der Frage als Kopf.
+func _sync_expansion_sheet() -> void:
+	var data := {}
 	var key := ""
-	if expansion_field != null and _rig_choice.is_empty() and _slot_pick.is_empty() and not camera_rig.is_animating \
-			and camera_rig.mode != CameraRig.Mode.TITLE and not log_open:
-		var point = _mouse_on_plane(get_viewport().get_mouse_position(), PatchTileBody.HEIGHT)
+	if expansion_field != null and table_screen.pit_window != null and _rig_choice.is_empty() \
+			and not camera_rig.is_animating and camera_rig.mode != CameraRig.Mode.TITLE and not log_open \
+			and not _part_install_forced() and not _pack_choice_modal() and not _pot_decision_open():
+		var hit := {}
+		var mouse := probe_pointer if probe_pointer.x >= 0.0 else get_viewport().get_mouse_position()
+		var point = _mouse_on_plane(mouse, PatchTileBody.HEIGHT)
 		if point != null:
-			var hit := expansion_field.hit(point)
-			if not hit.is_empty():
-				key = "%d:%d" % [int(hit["place"]), int(hit["slot"])]
-				_field_tip_age += get_process_delta_time()
-				if key != _field_tip_key or _field_tip_age > FIELD_TIP_REFRESH:
-					tip = RigTable.field_tip(run, int(hit["place"]), int(hit["slot"]))
-	if key == "":
-		_field_tip_key = ""
-		if _field_tip != null:
-			_field_tip.hide_card()
+			hit = expansion_field.hit(point)
+		if not _slot_pick.is_empty():
+			var place := int(_slot_pick["place"])
+			var slot := int(hit.get("slot", -2)) if int(hit.get("place", -1)) == place else -2
+			if not (_slot_pick["allowed"] as Array).has(slot):
+				slot = -2
+			data = RigTable.sheet(run, place, -1, SLOT_PICK_TITLE)
+			data["hint"] = SLOT_PICK_SUB
+			data["focus"] = slot
+			key = "pick:%d:%d" % [place, slot]
+		elif not hit.is_empty():
+			data = RigTable.sheet(run, int(hit["place"]), int(hit["slot"]))
+			key = "%d:%d" % [int(hit["place"]), int(hit["slot"])]
+	if data.is_empty():
+		_sheet_key = ""
+		if expansion_sheet != null:
+			expansion_sheet.hide_sheet()
 		return
-	if tip.is_empty():
-		return
-	_field_tip_key = key
-	_field_tip_age = 0.0
-	var stage := get_viewport().get_visible_rect().size
-	var u := stage.y / 110.0
-	if _field_tip == null:
-		_field_tip = HintCard.new(u)
-		_field_tip.name = "FieldTip"
-		$UI.add_child(_field_tip)
-		_field_tip.fit_width(u * 36.0, u)
-	var mouse := get_viewport().get_mouse_position()
-	_field_tip.show_at(Rect2(mouse + Vector2(u * 2.0, u * 2.0), Vector2.ZERO), stage, String(tip["title"]),
-		String(tip["body"]), tip["accent"], u * 1.5)
+	if expansion_sheet == null:
+		expansion_sheet = ExpansionSheetView.new()
+		expansion_sheet.name = "ExpansionSheet"
+		table_screen.add_child(expansion_sheet)
+	if key != _sheet_key:
+		# Über Boss-Karte und Grubenschildern: nur, solange der Zeiger auf dem Feld liegt.
+		table_screen.move_child(expansion_sheet, -1)
+		_sheet_key = key
+	var rect := _expansion_sheet_rect()
+	expansion_sheet.position = rect.position
+	expansion_sheet.size = rect.size
+	expansion_sheet.show_sheet(data)
+
+## Das Blatt liegt unter der Würfelreihe bis zum Rand, den der Rahmen aus der Grubenkamera deckt.
+func _expansion_sheet_rect() -> Rect2:
+	var pit := Rect2(table_screen.pit_window.position, table_screen.pit_window.size)
+	var die_half := DiceTrayView.DIE_SCALE * DieBuilder.HALF_EXTENT
+	var row := table_screen.world_to_pixel(Vector3(DicePit.PIT_CENTER.x + SCORE_ROW_X - die_half * SHEET_DICE_CLEAR,
+		0.0, DicePit.PIT_CENTER.z))
+	return ExpansionSheetView.floor_rect(pit, row.y, pit.size.x * PIT_FLOOR_INSET, pit.size.y * SHEET_BOTTOM_COVER)
+
+## Solange das Blatt steht, weichen Knöpfe, Regel, Hand und Lockruf der Grube.
+func _sheet_hides_pit() -> bool:
+	return expansion_sheet != null and expansion_sheet.hides_pit_captions()
 
 ## Der harte Weg beim Laufwechsel.
 func _rig_hard() -> void:
@@ -13989,8 +14004,9 @@ func _rig_hard() -> void:
 	_shown_wrap = ""
 	if _undo_button != null:
 		_undo_button.visible = false
-	if _field_tip != null:
-		_field_tip.hide_card()
+	_sheet_key = ""
+	if expansion_sheet != null:
+		expansion_sheet.hide_sheet()
 
 ## Die Maschine (und ihr Patch) blitzt; liefert den Display-Punkt, an dem ihr Licht startet.
 func _rig_flash(expansion_id: String, patch_id := "") -> Vector2:
@@ -14091,7 +14107,7 @@ func _play_rig_round_begin() -> void:
 		_rig_flash(Expansion.OVERFLOW, Patch.UNDERFLOW)
 	if int(report.get("energy", 0)) > 0:
 		_play_rebooking_energy(int(report["energy"]))
-	if int(report.get("pot_money", 0)) + int(report.get("pot_energy", 0)) > 0:
+	if int(report.get("pot_added", 0)) > 0:
 		var from := _rig_flash(Expansion.BACKUP, Patch.ARCHIVE)
 		table_screen.press_meteor(from, table_screen.pit_window.position + table_screen.pit_window.size * 0.5,
 			CasinoStyle.MONEY)
@@ -14135,7 +14151,7 @@ func _play_leg_pot_clear() -> void:
 	_pot_drops.clear()
 	_pot_shown = run.pot_state()
 	pot_floor.seat(_pot_shown)
-	pot_floor.spill(false)
+	pot_floor.shatter(run.last_leg_pot_cleared)
 
 ## Ein additiver Schritt einer Expansion in der Zählung: Maschine blitzt, Licht fährt in Basis und Mult.
 func _play_rig_step(step: Dictionary) -> bool:
@@ -14228,11 +14244,13 @@ func _shader_shown(key: String) -> Vector2i:
 ## Shader-Zuwachs der laufenden Hand, solange sein Licht unterwegs ist (der Chip zeigt den alten Wert).
 var _shader_held: Dictionary = {}
 
-## Punkte der gewerteten Würfel, für die Aufschrift „Nehmen · N“ (0 = keine Hand).
+## Punkte der gewerteten Würfel (0 = keine Hand) und ihre Kombination für die Aufschrift „Nehmen“.
 var _take_preview_score := 0
+var _take_preview_key := ""
 
 func _refresh_ui() -> void:
 	_take_preview_score = 0
+	_take_preview_key = ""
 	if log_open:
 		return  # der gestellte Tisch gehört der Chronik
 	_refresh_round_hud()
@@ -14265,6 +14283,7 @@ func _refresh_ui() -> void:
 			var hand := DiceScoring.best_hand(sel_values, run.charm_ids(), hands_taken_this_round == 0, sel_materials, run.scoring_parts(), _score_ctx_for_slots(slots))
 			_refresh_combos(hand["key"])
 			_take_preview_score = int(hand["score"])
+			_take_preview_key = String(hand["key"])
 			if phase != Phase.SCORING:
 				# Die Vorschau nennt Basis samt Augen: Basis × Mult = die Zahl am Chip.
 				var preview := DiceScoring.base_and_mult(hand["key"], sel_values, run.charm_ids(),

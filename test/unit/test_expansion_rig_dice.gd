@@ -323,7 +323,7 @@ func _full_rig() -> ExpansionRig:
 	var rig := ExpansionRig.new()
 	rig.add(Expansion.BOOTLOADER)
 	rig.add(Expansion.PROGNOSE)
-	rig.add(Expansion.RECURSION)
+	rig.owned.append(Expansion.make(Expansion.RECURSION))  # drei nur für die Rechnung, der Lauf hält zwei
 	for id in [Patch.CLOCK_RATE, Patch.SIGNATURE, Patch.LEARNING_RATE, Patch.MODEL_SIZE, Patch.MEMOIZATION, Patch.STACK_DEPTH]:
 		rig.install(Patch.make(id, LEG))
 	rig.begin_round({})
@@ -337,7 +337,7 @@ func _state(rig: ExpansionRig) -> String:
 
 func test_preview_functions_are_pure() -> void:
 	var rig := _full_rig()
-	var facts := {"chain": {"links": 2}, "materials": THREE, "streak_steps": 3}
+	var facts := {"chain": {"links": 2}, "materials": THREE, "keeps": 3}
 	var before := _state(rig)
 	var a := rig.hand_steps(FH, facts)
 	var b := rig.final_steps(FH, facts)

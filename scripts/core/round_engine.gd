@@ -14,7 +14,8 @@ extends RefCounted
 ## - Undo von Hand: run.undo_reroll(), dann den Tisch zurückstellen.
 ## - Nehmen: run.roll_hand_chance → ctx[CTX_RIG_PLAN] → Schrittliste, Zündungs-Geld (rig der
 ##   Schrittliste) → remap → apply_take_effects(..., breakdown.rig) → run.note_take(...).
-## - Rundenende: run.round_end_rig_income(ungeworfene Blöcke).
+## - Rundenende: run.round_end_rig_income(ungeworfene Blöcke), dann die Topf-Entscheidung
+##   (open_pot_decision bzw. grant_boss_reward) → take_pot / keep_pot vor dem Laden.
 
 const HAND_SIZE := GameRun.BLOCK_SIZE
 ## Einmal für den geschafften Blind.
@@ -838,16 +839,17 @@ func side_bet_stats() -> Dictionary:
 
 # --- Rundenende ------------------------------------------------------------------
 
-## Topf auszahlen: nur zwischen den Händen (keine Würfel liegen) oder nach dem Rundenende.
-## {} = nichts gebucht, sonst der Beleg von GameRun.cash_out_pot.
-func cash_out() -> Dictionary:
-	if has_rolled and not round_over():
-		return {}
-	return run.cash_out_pot()
+## Die Topf-Entscheidung nach finish_round: {} = keine offen, sonst der Beleg von GameRun.
+func take_pot() -> Dictionary:
+	return run.take_pot()
+
+func keep_pot() -> Dictionary:
+	return run.keep_pot()
 
 ## _on_round_complete bis vor den Laden. Ruft NICHT advance_round - das tut scene_root
 ## erst beim Schließen des Ladens (_on_shop_closed). Ein Boss-Sieg zahlt den Topf als
-## Überladung BOSS_POT_NUMBER + Aufschübe und bringt die Seelen-Karte.
+## Überladung BOSS_POT_NUMBER + Aufschübe und bringt die Seelen-Karte; danach steht die
+## Topf-Entscheidung (run.pot_decision_pending, selbst entschieden: pot_auto).
 func finish_round() -> Dictionary:
 	if _finished:
 		return {}
@@ -857,7 +859,7 @@ func finish_round() -> Dictionary:
 	var stages := run.stages_cleared(hand_total)
 	if stages < 1:
 		return {"won": false, "stages": stages, "money": 0, "energy": 0, "soul_card": null,
-			"boss_receipt": {}, "run_won": false}
+			"boss_receipt": {}, "run_won": false, "pot_auto": {}}
 	if not run.active_side_bets.is_empty():
 		var stats := side_bet_stats()
 		stats["cleared"] = true
@@ -882,13 +884,17 @@ func finish_round() -> Dictionary:
 		run.old_penny_payouts += 1
 	var soul_card: Pack = null
 	var boss_receipt := {}
+	var pot_auto := {}
 	if run.is_boss_round():
 		var reward := run.grant_boss_reward()
 		soul_card = reward.get("soul_card", null)
 		boss_receipt = reward.get("receipt", {})
+		pot_auto = reward.get("decision", {})
+	else:
+		pot_auto = run.open_pot_decision()
 	return {"won": true, "stages": stages, "money": run.money - money_before,
 		"energy": run.energy - energy_before, "soul_card": soul_card,
-		"boss_receipt": boss_receipt, "run_won": run.run_won()}
+		"boss_receipt": boss_receipt, "run_won": run.run_won(), "pot_auto": pot_auto}
 
 ## _play_round_end_charm_ceremony: strikt in Dock-Reihenfolge, Beträge einmal vorab.
 func _book_round_end_charms(ids: Array[String], stages: int) -> void:

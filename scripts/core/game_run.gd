@@ -59,7 +59,7 @@ const BOSS_POT_NUMBER := 6
 ## Laufwerte: typische Rundenpunkte über so viele Runden, der Trend über so viele.
 const SCORE_WINDOW := 3
 const TREND_WINDOW := 4
-## Energie über dem Deckel wird beim Auszahlen des Topfs zu so viel Geld je ⚡.
+## Energie über dem Deckel wird beim Nehmen des Topfs zu so viel Geld je ⚡.
 const POT_ENERGY_MONEY := 3
 
 ## Überladung: Stufe 1 ist der Blind, Stufe 2 ein halber, danach verdoppelt sich der Balken.
@@ -199,7 +199,7 @@ static func new_run() -> GameRun:
 	for i in POOL_SIZE:
 		run.owned_pool.append(DieDefinition.standard())
 	run._roll_secret_stock()  # der Schwarzmarkt steht ab Runde 1 offen
-	run.pot.draw_next(1, run.pot_streak())
+	run.pot.draw_next()
 	return run
 
 ## Wirkende Charm-ids für Wertungen: Totems (Papagei/Echo) liefern die id ihres
@@ -350,7 +350,8 @@ static func debug_cards(count: int, tier: int,
 
 ## Boss geschafft (Buchung vor dem Licht): die Kondition verfällt, die Seelen-Karte geht ins
 ## Lager, verkaufte Schubfächer füllen sich nach, der Topf bekommt Überladung
-## BOSS_POT_NUMBER + Aufschübe. {soul_card: Pack oder null, receipt, won: Lauf gewonnen}.
+## BOSS_POT_NUMBER + Aufschübe, danach steht die Topf-Entscheidung.
+## {soul_card: Pack oder null, receipt, won: Lauf gewonnen, decision: Beleg von open_pot_decision}.
 func grant_boss_reward(rng: RandomNumberGenerator = null) -> Dictionary:
 	if not in_boss_round or boss_paid:
 		return {}
@@ -363,13 +364,14 @@ func grant_boss_reward(rng: RandomNumberGenerator = null) -> Dictionary:
 		grant_pack(card)
 	restock_sold_secret_offers()
 	settle_clauses()
-	var receipt := pot.deposit(BOSS_POT_NUMBER + postponed, pot_streak(), rng)
+	var receipt := pot.deposit(BOSS_POT_NUMBER + postponed, pot.factor(), pot_deposit_bonus(), rng)
 	bosses_beaten += 1
 	rig.new_leg()
 	_roll_rig_offers(rng)
+	var decision := open_pot_decision()
 	pot_changed.emit()
 	leg_changed.emit()
-	return {"soul_card": card, "receipt": receipt, "won": run_won()}
+	return {"soul_card": card, "receipt": receipt, "won": run_won(), "decision": decision}
 
 ## Kauft einen Charm - der Preis wird nur fällig, wenn der Dock ihn auch aufnimmt.
 func purchase_charm(charm: Charm, price: int) -> bool:
@@ -1489,8 +1491,10 @@ func apply_round_start_charms() -> void:
 	free_reshuffle_used_this_round = false
 	chimney_used_this_round = false
 	bars_paid = 0
+	pot_decision_pending = false
+	_pot_decided = false
 	_begin_rig_round()
-	pot.draw_next(1, pot_streak())
+	pot.draw_next()
 	pot_changed.emit()
 	if presses_this_round > 0:
 		presses_this_round = 0
@@ -1696,7 +1700,6 @@ func _roll_boss_offer() -> void:
 	boss_offer = {"clause": clause_id,
 		"soul": DiceOffer.roll_essence(owned_essence_ids(), true, true),
 		"number": BOSS_POT_NUMBER + postponed, "goal": boss_goal(clause_id)}
-	rig.note_boss_offer()
 
 ## Kondition ohne Ziel liegt nicht aus.
 func _clause_offerable(clause_id: String) -> bool:
@@ -2031,9 +2034,9 @@ func fumble_points(points: int) -> int:
 	return maxi(after, mini(points, floor_at))
 
 ## DIE Buchung eines echten Fumbles: Zähler, Aschewolke, Nachbrenner, Trostpreis, Narbe,
-## Scherbengeld, Strafgebühr (gewählt, entfernt der Aufrufer per destroy_charm), Punkte, Topf
-## und Reihe. Schornsteinfeger: der erste der Runde ist punktfrei, Reihe bleibt, Topf halbiert.
-## Standuhr: die Punkte verdoppeln sich, dadurch erreichte Balken zahlen ohne die Reihe zu heben.
+## Scherbengeld, Strafgebühr (gewählt, entfernt der Aufrufer per destroy_charm), Punkte, Kristalle
+## und Faktor. Schornsteinfeger: der erste der Runde ist punktfrei, der Faktor hält, die Kristalle
+## halbieren sich. Standuhr: die Punkte verdoppeln sich, dadurch erreichte Balken zahlen ein.
 ## ctx {dice: Array[DieDefinition], faces: Array[int], rng}.
 func book_fumble(volcanic: bool, ctx: Dictionary = {}) -> Dictionary:
 	var ids := charm_ids()
@@ -2066,30 +2069,24 @@ func book_fumble(volcanic: bool, ctx: Dictionary = {}) -> Dictionary:
 		after = before * 2
 	elif not point_free:
 		after = fumble_points(before)
-	var steps_before := pot.steps
-	var pot_lost: Dictionary
-	var halved := point_free or pot_loss() < 1.0
-	if halved:
-		pot_lost = pot.halve(rng, 0.5 if point_free else pot_loss())
-	else:
-		pot_lost = pot.clear()
-	if not point_free and not streak_survives_fumble():
-		pot.steps = 0
+	var factor_before := pot.factor()
+	var pot_lost := pot.shatter(minf(CHIMNEY_POT_LOSS, pot_loss()) if point_free else pot_loss())
+	if not point_free:
+		pot.lower(rig.fumble_keep_loss(pot.keeps))
 	round_points = after
 	if after > before:
-		receipts = pay_overcharge(before, after, false, rng)
+		receipts = pay_overcharge(before, after, rng)
 	pot_changed.emit()
 	return {"points": after, "lost_points": maxi(0, before - after), "pot_lost": pot_lost,
-		"pot_halved": halved, "steps_before": steps_before, "point_free": point_free,
+		"factor_before": factor_before, "factor": pot.factor(), "point_free": point_free,
 		"energy": minted, "money": shards, "charm_loss": charm_loss, "receipts": receipts}
 
-## Anteil des Topfs, den ein Fumble kostet (1.0 = alles).
+## Schornsteinfeger: der verziehene Fumble halbiert die Kristalle.
+const CHIMNEY_POT_LOSS := 0.5
+
+## Anteil der Kristalle, den ein Fumble zerstört.
 func pot_loss() -> float:
 	return rig.pot_loss()
-
-## Hält die Reihe einen Fumble aus?
-func streak_survives_fumble() -> bool:
-	return rig.streak_survives_fumble()
 
 ## Wertet dieses Würfel-Exemplar in dieser Runde zum ersten Mal? Die Marke hängt
 ## am Exemplar wie jede andere Runden-Marke.
@@ -2378,6 +2375,8 @@ func _pay_side_bet(bet: SideBet, factor: float) -> void:
 ## nach einem Boss eine neue Etappe, nach LEG_ROUNDS Runden das Boss-Angebot (der Blind wächst
 ## erst mit der Entscheidung), sonst die nächste normale Runde.
 func advance_round() -> void:
+	if pot_decision_pending:
+		return
 	while blind_history.size() < round_number - 1:
 		blind_history.append(floor_to_blind(float(BASE_GOAL)))
 	blind_history.append(effective_goal())
@@ -2448,102 +2447,133 @@ func stage_progress(points: int) -> Dictionary:
 	return {"stage": current, "cleared": cleared,
 		"into_stage": points - cumulative_threshold(cleared), "stage_size": stage_size(current)}
 
-# --- Der Topf (docs/plan_apparate_und_topf.md, Abschnitt 3) ------------------------
+# --- Der Topf (docs/plan_topf_kristalle.md) ----------------------------------------
 
-## Zuwachs der Reihe je Schritt.
-func streak_gain() -> float:
-	return rig.streak_gain()
+## Gesetzt, sobald die Runde geschafft endet; gelöscht von take_pot / keep_pot.
+var pot_decision_pending := false
+## Die Entscheidung dieser Runde ist gefallen (open_pot_decision ist idempotent).
+var _pot_decided := false
 
-func pot_streak() -> float:
-	return pot.streak(streak_gain())
+## Anteil Kristalle obendrauf beim Einzahlen (Inkrement).
+func pot_deposit_bonus() -> float:
+	return rig.deposit_bonus()
 
-## Anteil der Schritte, den das Auszahlen kostet.
-func cash_cost() -> float:
-	return rig.cash_cost()
-
-## Zahlt jede in (old_points, new_points] erreichte Überladung EINMAL je Runde ein, alle mit
-## derselben Reihe; danach steigt sie um einen Schritt. Die Boss-Runde zahlt erst beim Sieg.
-func pay_overcharge(old_points: int, new_points: int, raises_streak := true,
+## Zahlt jede in (old_points, new_points] erreichte Überladung EINMAL je Runde ein, mit dem
+## Faktor der Runde. Die Boss-Runde zahlt erst beim Sieg.
+func pay_overcharge(old_points: int, new_points: int,
 		rng: RandomNumberGenerator = null) -> Array[Dictionary]:
 	var receipts: Array[Dictionary] = []
 	if is_boss_round():
 		return receipts
-	var streak := pot_streak()
 	var reached := stages_cleared(new_points)
 	for number in range(maxi(bars_paid, stages_cleared(old_points)) + 1, reached + 1):
-		receipts.append(pot.deposit(number, streak, rng))
+		receipts.append(pot.deposit(number, pot.factor(), pot_deposit_bonus(), rng))
 	if reached > bars_paid:
 		bars_paid = reached
 	if not receipts.is_empty():
-		if raises_streak:
-			pot.raise_streak()
 		pot_changed.emit()
 	return receipts
 
-## Regel allein, ohne Phase: etwas liegt im Topf.
-func pot_cash_allowed() -> bool:
-	return pot_cash_refusal() == ""
-
-## Warum nicht auszahlen ("" = es geht).
-func pot_cash_refusal() -> String:
-	if pot.is_empty():
-		return "empty"
-	return rig.pot_locked()
-
-## Zahlt den ganzen Topf aus: Geld, Energie (Überschuß × POT_ENERGY_MONEY als Geld), Münzen,
-## Stempel ins Lager (voll: store_waiting), Module nach pending_parts (alle einbaubar). Die
-## Reihe verliert cash_cost() ihrer Schritte, abgerundet. {} = nichts gebucht.
-func cash_out_pot() -> Dictionary:
-	if not pot_cash_allowed():
+## Die geschaffte Runde endet: die Entscheidung steht. Live-System und gesperrtes Cold Storage
+## lassen selbst stehen; dann der Beleg von keep_pot samt auto, sonst {} und die Flagge steht.
+func open_pot_decision() -> Dictionary:
+	if _pot_decided or pot_decision_pending:
 		return {}
-	var receipt := pot.clear()
-	var steps_before := pot.steps
-	pot.steps = int(floor(float(pot.steps) * (1.0 - cash_cost()) + 0.000001))
-	var overflow := add_energy(int(receipt["energy"]))
+	if rig.pot_auto_keep(in_boss_round):
+		_pot_decided = true
+		var receipt := _keep_pot()
+		receipt["auto"] = true
+		return receipt
+	pot_decision_pending = true
+	pot_changed.emit()
+	return {}
+
+## Warum jetzt nicht nehmen ("" = es geht).
+func pot_take_refusal() -> String:
+	if not pot_decision_pending:
+		return "no_decision"
+	return rig.pot_locked(in_boss_round)
+
+## NEHMEN: je Sorte die ganzen Stücke (Snapshot obendrauf), der Rest bleibt, der Faktor fällt
+## auf ×1. Geld durch add_money, Energie über dem Deckel × POT_ENERGY_MONEY als Geld, Münzen,
+## Stempel ins Lager (voll: store_waiting), Module nach pending_parts. {} = nichts gebucht.
+func take_pot(rng: RandomNumberGenerator = null) -> Dictionary:
+	if pot_take_refusal() != "":
+		return {}
+	var factor_before := pot.factor()
+	var result := pot.take(rig.take_bonus())
+	pot_decision_pending = false
+	_pot_decided = true
+	var got: Dictionary = result["pieces"]
+	var overflow := add_energy(int(got[Pot.WARE_ENERGY]))
 	var energy_money := overflow * POT_ENERGY_MONEY
-	add_money(int(receipt["money"]) + energy_money)
-	station_coins += int(receipt["coins"])
+	add_money(int(got[Pot.WARE_MONEY]) + energy_money)
+	station_coins += int(got[Pot.WARE_COIN])
+	var packs: Array[Pack] = []
+	var parts: Array[ComboPart] = []
 	var uids: Array[int] = []
-	for pack: Pack in receipt["packs"]:
-		var stored := _stash_pack(pack)
-		if stored != null:
-			uids.append(stored.pack_uid)
-	for part: ComboPart in receipt["parts"]:
-		stash_part(part)
-	if not (receipt["packs"] as Array).is_empty():
+	for i in int(got[Pot.WARE_GOODS]):
+		if (rng.randf() if rng != null else randf()) < Pot.GOODS_STAMP_CHANCE:
+			var pack := Pack.roll_engraving_pack(Pack.TIER_NORMAL, rng)
+			packs.append(pack)
+			var stored := _stash_pack(pack)
+			if stored != null:
+				uids.append(stored.pack_uid)
+		else:
+			var part := ComboPart.roll_shop(rng).instantiate()
+			parts.append(part)
+			stash_part(part)
+	if not packs.is_empty():
 		packs_changed.emit()
-	if not (receipt["parts"] as Array).is_empty():
+	if not parts.is_empty():
 		pending_parts_changed.emit()
-	if int(receipt["coins"]) > 0:
+	if int(got[Pot.WARE_COIN]) > 0:
 		station_changed.emit()
 	pot_changed.emit()
-	receipt["energy_money"] = energy_money
-	receipt["uids"] = uids
-	receipt["steps_before"] = steps_before
-	receipt["steps_after"] = pot.steps
-	return receipt
+	return {"money": int(got[Pot.WARE_MONEY]), "energy": int(got[Pot.WARE_ENERGY]),
+		"energy_money": energy_money, "coins": int(got[Pot.WARE_COIN]), "packs": packs, "parts": parts,
+		"uids": uids, "pieces": got, "left": result["left"], "factor_before": factor_before}
 
-## Topf für Körper und Anzeigen: Inhalt, Reihe, nächste Ware samt Vorschau und fehlenden
-## Punkten, gezahlte Balken, Auszahlen erlaubt samt Grund.
+## STEHEN LASSEN: Faktor +0,5 (bis ×3), Wartungsvertrag zahlt. {} = keine Entscheidung offen.
+func keep_pot() -> Dictionary:
+	if not pot_decision_pending:
+		return {}
+	pot_decision_pending = false
+	_pot_decided = true
+	return _keep_pot()
+
+func _keep_pot() -> Dictionary:
+	var factor_before := pot.factor()
+	pot.keep()
+	var income := rig.keep_income()
+	if income > 0:
+		add_money(income)
+	pot_changed.emit()
+	return {"factor_before": factor_before, "factor": pot.factor(), "money": income}
+
+## Topf für Körper und Anzeigen: Kristalle, Stücke, Faktor, nächste Einzahlung, Entscheidung.
 func pot_state() -> Dictionary:
-	var next_number := bars_paid + 1
-	var preview := {}
+	var next_number := 0
+	if is_boss_round():
+		next_number = 0 if boss_paid else BOSS_POT_NUMBER + postponed
+	elif bars_paid < max_overcharge_stages():
+		next_number = bars_paid + 1
+	var bonus := pot_deposit_bonus()
 	var missing := -1
-	if not is_boss_round() and next_number <= max_overcharge_stages():
-		preview = pot.preview(next_number, pot_streak())
+	if next_number > 0 and not is_boss_round():
 		missing = maxi(0, cumulative_threshold(next_number) - round_points)
-	var steps_after := int(floor(float(pot.steps) * (1.0 - cash_cost()) + 0.000001))
-	return {"money": pot.money, "energy": pot.energy, "coins": pot.coins,
-		"packs": pot.packs.duplicate(), "parts": pot.parts.duplicate(), "worth": pot.worth(),
-		"empty": pot.is_empty(), "steps": pot.steps, "max_steps": Pot.MAX_STEPS,
-		"streak": pot_streak(), "streak_after_cash": 1.0 + float(steps_after) * streak_gain(),
-		"next_ware": pot.next_ware, "next_number": next_number, "next": preview, "missing": missing,
-		"bars_paid": bars_paid, "bars": max_overcharge_stages(),
-		"boss_number": BOSS_POT_NUMBER + postponed,
-		"cash_allowed": pot_cash_allowed(), "cash_refusal": pot_cash_refusal()}
+	var refusal := pot_take_refusal()
+	return {"crystals": pot.crystals.duplicate(), "pieces": pot.pieces(rig.take_bonus()), "total": pot.total(),
+		"factor": pot.factor(), "factor_next": Pot.factor_of(pot.keeps + 1), "keeps": pot.keeps,
+		"max_keeps": Pot.MAX_KEEPS, "next_ware": pot.next_ware, "next_number": next_number,
+		"next_range": Pot.range_for(next_number, pot.factor(), bonus) if next_number > 0 else Vector2i.ZERO,
+		"prices": Pot.PRICE.duplicate(), "decision": pot_decision_pending,
+		"take_refusal": refusal,
+		"missing": missing, "bars_paid": bars_paid, "bars": max_overcharge_stages(),
+		"boss_number": BOSS_POT_NUMBER + postponed}
 
 ## --- Energie (⚡) & Schwarzmarkt -----------------------------------------------
-## Die Börse ist GEDECKELT; Überlauf verfällt, nur beim Auszahlen des Topfs wird er Geld.
+## Die Börse ist GEDECKELT; Überlauf verfällt, nur beim Nehmen des Topfs wird er Geld.
 
 ## Der Deckel wächst NUR in Fünferschritten, damit eine neue Stufe als "eine Gruppe
 ## des Energie-Rings erwacht" lesbar ist - nie als krumme Zahl.
@@ -3561,12 +3591,12 @@ func _rng_pick(pool: Array, rng: RandomNumberGenerator) -> Variant:
 #   Flickenteppich, dann resolve_failed_reroll(...)] → roll_hand_chance(...) → note_take(...).
 
 var rig := ExpansionRig.new()
-## Wahl nach Boss 1–3 (ids) und nach Boss 4 (Firmware); leer = keine Wahl offen.
+## Wahl nach Boss 1–2 (ids), nach Boss 3 (gehobene Patches) und Boss 4 (Firmware); leer = keine Wahl offen.
 var expansion_offers: Array[String] = []
 var firmware_offers: Array[Patch] = []
 ## Dauerhaftes Shader-Wachstum je Kombination: key -> Vector2(Basis, Mult), mit Bruchteilen.
 var shader_growth: Dictionary = {}
-## Bericht des letzten Rundenbeginns: {forgiven, money, energy, pot_growth, pot_money, pot_energy}.
+## Bericht des letzten Rundenbeginns: {forgiven, money, energy, pot_growth, pot_crystals: {Sorte → int}, pot_added}.
 var rig_round_begin: Dictionary = {}
 ## Block der laufenden Hand in der Runde (0..; −1 vor dem ersten Wurf) - der Autopilot liest ihn.
 var rig_block := -1
@@ -3600,8 +3630,8 @@ func _check_wraparound() -> void:
 func rig_score_ctx() -> Dictionary:
 	if rig.is_empty():
 		return {}
-	return {DiceScoring.CTX_RIG: rig, DiceScoring.CTX_RIG_FACTS: {"pot_worth": pot.worth(),
-		"streak_steps": pot.steps, "money": money, "block": maxi(0, rig_block), "shader": shader_growth}}
+	return {DiceScoring.CTX_RIG: rig, DiceScoring.CTX_RIG_FACTS: {"crystals": pot.total(),
+		"keeps": pot.keeps, "money": money, "block": maxi(0, rig_block), "shader": shader_growth}}
 
 # --- Erwerb ---
 
@@ -3637,17 +3667,46 @@ const RETRIGGER_SOULS: Array[String] = [Essence.OXYGEN, Essence.SOLAR_WIND, Esse
 const RETRIGGER_PARTS: Array[String] = [ComboPart.RELAY, ComboPart.OUTPUT_STAGE, ComboPart.PARALLEL_CIRCUIT]
 ## Firmware-Wahl nach Boss 4.
 const FIRMWARE_OFFERS := 3
-## Bis zu diesem Boss gibt es eine Expansion, der nächste bietet Firmware.
-const EXPANSION_BOSSES := 3
+## Bis zu diesem Boss gibt es eine Expansion (eine je Boss bis zum Höchstbesitz).
+const EXPANSION_BOSSES := ExpansionRig.MAX_OWNED
+## Dieser Boss bietet einen Patch gehobener Seltenheit (ab BOSS_PATCH_RARITY) über den Weg der Firmware.
+const PATCH_BOSS := EXPANSION_BOSSES + 1
+const BOSS_PATCH_RARITY := Patch.Rarity.RARE
+const FIRMWARE_BOSS := PATCH_BOSS + 1
 
 func _roll_rig_offers(rng: RandomNumberGenerator) -> void:
 	expansion_offers.clear()
 	firmware_offers.clear()
 	if bosses_beaten <= EXPANSION_BOSSES:
 		expansion_offers = rig.offers(expansion_facts(), _rig_rng(rng))
-	elif bosses_beaten == EXPANSION_BOSSES + 1:
+	elif bosses_beaten == PATCH_BOSS:
+		firmware_offers = rig.roll_boss_patches(FIRMWARE_OFFERS, BOSS_PATCH_RARITY, _rig_rng(rng))
+	elif bosses_beaten == FIRMWARE_BOSS:
 		firmware_offers = rig.roll_firmware(FIRMWARE_OFFERS, _rig_rng(rng))
 	expansions_changed.emit()
+
+## Was der Boss k als Wahl gibt: "expansion", "patch", "firmware" oder "" (Finale).
+static func boss_choice_kind(boss: int) -> String:
+	if boss <= EXPANSION_BOSSES:
+		return "expansion"
+	if boss == PATCH_BOSS:
+		return "patch"
+	if boss == FIRMWARE_BOSS:
+		return "firmware"
+	return ""
+
+## Der Lohn-Name des Bosses k für Karte und Hub.
+static func boss_reward_name(boss: int) -> String:
+	if boss < 1:
+		return ""
+	match boss_choice_kind(boss):
+		"expansion":
+			return "Expansion"
+		"patch":
+			return "Seltener Patch"
+		"firmware":
+			return "Firmware"
+	return "Finale"
 
 func take_expansion(expansion_id: String) -> bool:
 	if not expansion_offers.has(expansion_id) or rig.add(expansion_id) == null:
@@ -3700,11 +3759,15 @@ func _begin_rig_round() -> void:
 	if int(report["energy"]) > 0:
 		add_energy(int(report["energy"]))
 	var growth := float(report["pot_growth"])
-	report["pot_money"] = floori(pot.money * growth + 0.000001)
-	report["pot_energy"] = floori(pot.energy * growth + 0.000001)
-	if int(report["pot_money"]) + int(report["pot_energy"]) > 0:
-		pot.money += int(report["pot_money"])
-		pot.energy += int(report["pot_energy"])
+	var grown := Pot.empty_crystals()
+	var added := 0
+	for ware in Pot.WARES:
+		grown[ware] = floori(int(pot.crystals[ware]) * growth + 0.000001)
+		pot.crystals[ware] = int(pot.crystals[ware]) + int(grown[ware])
+		added += int(grown[ware])
+	report["pot_crystals"] = grown
+	report["pot_added"] = added
+	if added > 0:
 		pot_changed.emit()
 	rig_round_begin = report
 	expansions_changed.emit()
@@ -3716,7 +3779,7 @@ func round_end_rig_income(blocks_left: int) -> Array[Dictionary]:
 	if _rig_round_ended or rig.is_empty():
 		return out
 	_rig_round_ended = true
-	for entry in rig.end_round({"blocks_left": maxi(0, blocks_left), "pot_filled": not pot.is_empty()}):
+	for entry in rig.end_round({"blocks_left": maxi(0, blocks_left)}):
 		var patch := Patch.make(String(entry["patch"]))
 		out.append({"patch": entry["patch"], "expansion": patch.expansion if patch != null else "",
 			"name": Patch.name_of(String(entry["patch"])), "money": int(entry["money"])})
@@ -3724,11 +3787,12 @@ func round_end_rig_income(blocks_left: int) -> Array[Dictionary]:
 	expansions_changed.emit()
 	return out
 
-## Neue Etappe nach dem Boss: das Live-System beginnt mit leerem Topf.
+## Neue Etappe nach dem Boss: das Live-System beginnt mit leerem Topf und Faktor ×1.
 func _begin_rig_leg() -> void:
 	last_leg_pot_cleared = {}
-	if rig.pot_clears_on_leg() and not pot.is_empty():
+	if rig.pot_clears_on_leg() and (not pot.is_empty() or pot.keeps > 0):
 		last_leg_pot_cleared = pot.clear()
+		pot.keeps = 0
 		pot_changed.emit()
 
 ## Vor dem ersten Wurf jedes Blocks.
@@ -3843,7 +3907,7 @@ func note_throw(pit: Dictionary) -> Dictionary:
 ## echte Fumble (book_fumble). ctx wie book_fumble, dazu thrown_eyes (Augen der neu geworfenen
 ## Würfel, für Diff). {kind: "undo" | "rollback" | "fumble", ...}: bei undo/rollback stellt der
 ## Aufrufer Werte, Seiten und gehaltene Würfel wie VOR dem Neuwurf her und hängt bei fork den Block
-## hinten an; {money, fork, pot_lost, pot_halved, steps_before, steps_after, base, mult}.
+## hinten an; {money, fork, pot_lost: {Sorte → int}, factor_before, factor, base, mult}.
 ## Bei fumble: der Beleg von book_fumble.
 func resolve_failed_reroll(volcanic: bool, ctx: Dictionary = {}) -> Dictionary:
 	var facts := {"thrown_eyes": int(ctx.get("thrown_eyes", 0))}
@@ -3862,29 +3926,24 @@ func resolve_failed_reroll(volcanic: bool, ctx: Dictionary = {}) -> Dictionary:
 		booking["kind"] = "fumble"
 		return booking
 	_throw_snapshot = {}
-	var steps_before := pot.steps
-	var pot_lost := Pot.empty_receipt()
-	var halved := bool(result["pot_halves"])
-	if halved and not pot.is_empty():
-		pot_lost = pot.halve(ctx.get("rng", null), ROLLBACK_POT_SHARE)
-	if not streak_survives_fumble():
-		pot.steps = 0
+	var factor_before := pot.factor()
+	var pot_lost := pot.shatter(ROLLBACK_POT_SHARE if bool(result["pot_halves"]) else 0.0)
 	if int(result["money"]) > 0:
 		add_money(int(result["money"]))
 	pot_changed.emit()
 	expansions_changed.emit()
 	return {"kind": kind, "money": int(result["money"]), "fork": bool(result["fork"]), "pot_lost": pot_lost,
-		"pot_halved": halved, "steps_before": steps_before, "steps_after": pot.steps,
+		"factor_before": factor_before, "factor": pot.factor(),
 		"base": float(result["base"]), "mult": float(result["mult"])}
 
-## Der zurückgerollte Fumble halbiert den Topf.
+## Der zurückgerollte Fumble halbiert die Kristalle, der Faktor bleibt.
 const ROLLBACK_POT_SHARE := 0.5
 
 ## Darf der letzte Neuwurf von Hand zurückgenommen werden (Firmware Undo)?
 func undo_available() -> bool:
 	return not _throw_snapshot.is_empty() and rig.undo_ready()
 
-## Undo von Hand: kostet nichts, Topf und Reihe bleiben. Der Aufrufer stellt den Tisch wie vor
+## Undo von Hand: kostet nichts, Kristalle und Faktor bleiben. Der Aufrufer stellt den Tisch wie vor
 ## dem Neuwurf her. {} = nicht erlaubt, sonst {kind: "undo", manual: true, money: 0}.
 func undo_reroll() -> Dictionary:
 	if not undo_available():
@@ -4021,6 +4080,6 @@ func expansion_field_state() -> Array[Dictionary]:
 			Expansion.SHADER:
 				alarm = rig.mono_needed()
 			Expansion.BACKUP:
-				armed = rig.pot_locked() == ""
+				armed = rig.pot_locked(in_boss_round) == ""
 		out.append({"id": e.id, "slots": slots, "armed": armed, "digits": digits, "alarm": alarm})
 	return out

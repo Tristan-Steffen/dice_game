@@ -83,18 +83,26 @@ def economy(runs):
     out["blind_lost"] = sum(int(x["stages"]) < 1 for x in normal)
     allr = [x for r in runs for x in r.get("rounds", [])]
     nr = max(1, len(allr))
-    dep = lambda key: sum(float(x.get("dep", {}).get(key, 0)) for x in allr)
-    out["pot_money_round"] = dep("money") / nr
-    out["pot_energy_20"] = dep("energy") / nr * 20
-    out["pot_coins_20"] = dep("coins") / nr * 20
-    out["pot_goods_20"] = dep("goods") / nr * 20
+    wares = ("money", "energy", "coin", "goods")
+    out["crystals_in_round"] = {k: sum(float(x.get("dep", {}).get(k, 0)) for x in allr) / nr for k in wares}
+    out["shattered_round"] = {k: sum(float(x.get("shattered", {}).get(k, 0)) for x in allr) / nr for k in wares}
+    pieces = {k: sum(float((x.get("pot") or {}).get("pieces", {}).get(k, 0)) for x in allr) for k in wares}
+    out["pot_money_round"] = pieces["money"] / nr
+    out["pot_energy_20"] = pieces["energy"] / nr * 20
+    out["pot_coins_20"] = pieces["coin"] / nr * 20
+    out["pot_goods_20"] = pieces["goods"] / nr * 20
+    decided = [x["pot"] for x in allr if x.get("pot") and not x["pot"].get("auto")]
+    takes = [d for d in decided if d.get("take")]
+    out["take_share"] = len(takes) / len(decided) if decided else 0
+    out["take_factor"] = mean([float(d.get("factor_before", 1)) for d in takes]) or 0
+    out["take_crystals"] = mean([float(d.get("crystals", 0)) for d in takes]) or 0
+    out["factor_mean"] = mean([float(x.get("factor", 1)) for x in allr]) or 0
     draws = Counter()
     for x in allr:
         for k, v in x.get("dep_n", {}).items():
             draws[k] += v
     out["draw_share"] = {k: v / max(1, sum(draws.values())) for k, v in draws.items()}
     out["cash_money_round"] = sum(float(x.get("money", {}).get("pot", 0)) for x in allr) / nr
-    out["pot_lost_round"] = sum(float(x.get("pot_lost", 0)) for x in allr) / nr
     out["stages_mean"] = mean([int(x["stages"]) for x in normal]) if normal else 0
     out["income_round"] = {k: sum(float(x.get("money", {}).get(k, 0)) for x in allr) / nr
                            for k in ("hands", "round", "pot")}
@@ -129,9 +137,12 @@ def text_summary(name, runs):
              + f" · Bosse Ø {e['bosses_mean']:.2f} · Runde Ø {e['reached_mean']:.1f} · Aufschübe/Lauf {e['postponed_run']:.2f}",
              f"  Boss verloren {e['boss_lost']}/{e['boss_tries']} · Blind verfehlt {e['blind_lost']}/{e['normal_rounds']}"
              f" · Fumble je Hand {e['fumble_rate']:.1%} (Boss {e['boss_fumble_rate']:.1%}) · Balken Ø {e['stages_mean']:.2f}",
-             f"  Topf je Runde: ${e['pot_money_round']:.1f} eingezahlt, ${e['cash_money_round']:.1f} ausgezahlt,"
-             f" {e['pot_lost_round']:.1f} Wert verloren · je 20 Runden ⚡{e['pot_energy_20']:.1f}"
-             f" Münzen {e['pot_coins_20']:.1f} Waren {e['pot_goods_20']:.1f}",
+             f"  Topf je Runde: ${e['pot_money_round']:.1f} als Geld-Stücke (Geld gesamt ${e['cash_money_round']:.1f})"
+             f" · je 20 Runden ⚡{e['pot_energy_20']:.1f} Münzen {e['pot_coins_20']:.1f} Waren {e['pot_goods_20']:.1f}",
+             "  Kristalle je Runde ein " + " ".join(f"{k} {v:.1f}" for k, v in e["crystals_in_round"].items())
+             + " · zerstört " + " ".join(f"{k} {v:.1f}" for k, v in e["shattered_round"].items()),
+             f"  Nehmen {e['take_share']:.0%} der Entscheidungen, dabei Faktor Ø {e['take_factor']:.2f},"
+             f" Kristalle Ø {e['take_crystals']:.0f} · Faktor am Rundenende Ø {e['factor_mean']:.2f}",
              "  Ziehungen " + " ".join(f"{k} {v:.0%}" for k, v in sorted(e["draw_share"].items())),
              "  Geld je Runde " + " ".join(f"{k} {v:.1f}" for k, v in e["income_round"].items())
              + " · Energie je Runde " + " ".join(f"{k} {v:.2f}" for k, v in e["energy_round"].items())

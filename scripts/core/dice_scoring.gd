@@ -219,7 +219,7 @@ const CTX_POOL_MATERIALS := "pool_materials"
 ## Expansions (ctx-Schlüssel, hand-weit): das ExpansionRig, in der Wertung nur gelesen.
 ## Fehlt es (oder ist es leer), läuft die Wertung wie ohne Rig und kostet nichts.
 const CTX_RIG := "expansion_rig"
-## Hand-Fakten des Rigs: {pot_worth, streak_steps, money, block, shader: {key: Vector2}}.
+## Hand-Fakten des Rigs: {crystals, keeps, money, block, shader: {key: Vector2}}.
 const CTX_RIG_FACTS := "rig_facts"
 ## Beim Nehmen EINMAL gewürfelt (GameRun.roll_hand_chance): {extra: {slot: n}, chain, threads}.
 const CTX_RIG_PLAN := "rig_plan"
@@ -470,6 +470,34 @@ static func score_category(key: String, dice: Array[int], charm_ids: Array[Strin
 	var pair := _base_and_mult(key, dice, raw, charm_ids, materials, combo_parts, ctx)
 	# Die EINZIGE Rundung der ganzen Rechnung, hinter den Schluß-Faktoren der Expansions.
 	return ceili(float(pair[0]) * maxf(1.0, pair[1]) * float(pair[2]))
+
+## score_category für eine Kategorie, die schon zutrifft: shown aus shown_values, ohne neue Erkennung.
+static func score_qualified(key: String, raw: Array[int], shown: Array[int], charm_ids: Array[String],
+		materials: Array[String], combo_parts: Dictionary, ctx: Dictionary) -> int:
+	var pair := _base_and_mult(key, shown, raw, charm_ids, materials, combo_parts, ctx)
+	return ceili(float(pair[0]) * maxf(1.0, pair[1]) * float(pair[2]))
+
+## Alle zutreffenden, ungedrosselten Kategorien, ranghöchste zuerst - der Filter läuft EINMAL.
+static func qualifying_keys(shown: Array[int], ctx: Dictionary = {}, charm_ids: Array[String] = []) -> Array[String]:
+	var out: Array[String] = []
+	var legal := legal_indices(shown, ctx)
+	var sub := shown if legal.size() == shown.size() else _legal_dice(shown, legal)
+	var wild := _wild_index_in(legal, ctx)
+	var variants: Array = [sub]
+	if wild >= 0:
+		variants.clear()
+		for value in range(6, 0, -1):
+			var variant := sub.duplicate()
+			variant[wild] = value
+			variants.append(variant)
+	for key in HAND_PRIORITY:
+		if is_throttled(key, ctx):
+			continue
+		for variant: Array[int] in variants:
+			if _qualifies_plain(key, variant, charm_ids):
+				out.append(key)
+				break
+	return out
 
 ## Kompletter Kombi-Multiplikator - die Mult-Seite derselben Rechnung; min. 1.
 ## Eine Quelle für Rechnung UND Anzeige.

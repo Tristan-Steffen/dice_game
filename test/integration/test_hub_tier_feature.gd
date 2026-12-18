@@ -126,23 +126,6 @@ func test_the_start_page_is_one_page() -> void:
 	assert_eq(hub.boss_track.title_text(), HubView.BossTrack.TITLE % [1, GameRun.BOSS_COUNT])
 	assert_string_contains(hub.boss_track.reward_text(), "Expansion")
 
-func test_the_hero_names_points_blind_and_rest() -> void:
-	var hub := _hub()
-	await wait_frames(2)
-	var run := GameRun.new_run()
-	hub.set_leg_state(_leg(run))
-	var blind := run.effective_goal()
-	var hero := hub.round_hero
-	assert_eq(hero.score_label.text, "0 / %s" % BigNumber.short(blind))
-	hub.set_round_progress(60)
-	assert_eq(hero.score_label.text, "60 / %s" % BigNumber.short(blind))
-	assert_eq(hero.rest_label.text, "noch %s" % BigNumber.short(blind - 60))
-	assert_almost_eq(hero.bar_share(), 60.0 / float(blind), 0.001)
-	hub.set_round_progress(blind + 40)
-	assert_eq(hero.bar_share(), 1.0)
-	assert_string_contains(hero.rest_label.text, "geschafft")
-	assert_eq(hero.kicker_label.text, RoundHeroView.ROUND_KICKER)
-
 func test_the_hero_names_the_growth_of_the_next_round() -> void:
 	var hub := _hub()
 	await wait_frames(2)
@@ -165,8 +148,7 @@ func test_the_boss_offer_and_the_boss_round() -> void:
 	run.accept_boss()
 	hub.set_leg_state(_leg(run))
 	hub.set_run_info(run.leg_state(), run.money)
-	assert_eq(hub.round_hero.kicker_label.text, RoundHeroView.BOSS_KICKER)
-	assert_eq(hub.round_hero.kicker_label.modulate, CasinoStyle.BOSS_COLOR)
+	assert_true(hub.round_hero.boss())
 	assert_eq(hub.round_hero.tier_label.text, DealClause.find(run.boss_clause).display_name)
 	assert_eq(hub.round_label.text, HubView.HEADER_BOSS_TEXT % 1)
 

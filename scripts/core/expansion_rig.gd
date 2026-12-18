@@ -8,20 +8,20 @@ extends RefCounted
 ## Schritt aus hand_steps: {expansion, patch, base, mult, x} — base/mult additiv, x ist ein
 ## Krit auf den Mult (1.0 = keiner). Schritt aus final_steps: x multipliziert die ganze Hand.
 
-const MAX_OWNED := 3
+const MAX_OWNED := 2
 const OFFER_COUNT := 3
 ## Harte Sicherung jeder Zufallskette; im Spiel nie erreicht.
 const FUSE := 500
 
 const FUMBLE_LOSS := 0.5
 const UNDO_FUMBLE_LOSS := 1.0
-const BACKUP_POT_LOSS := 0.5
-const STREAK_GAIN := 0.2
-const CASH_COST := 0.5
+## Kristall-Verlust je Fumble ohne bzw. mit Backup; ohne Backup fällt der Faktor um 1,0 (zwei halbe Schritte).
+const FUMBLE_POT_LOSS := 0.5
+const BACKUP_POT_LOSS := 0.25
+const FUMBLE_KEEP_LOSS := 2
 const CREDIT_BASE := 50
 const FORGIVE_RATE := 20.0
 const ABSOLUTE_CAP := 3
-const LIVE_PER_POINT := 0.05
 const SHADER_MULT := 0.5
 const SHADER_BASE := 4.0
 const GLOBAL_SHARE := 0.25
@@ -63,7 +63,6 @@ var loop_count := 0
 var mono_key := ""
 # --- Etappe ---
 var wrap_used := false
-var cold_locked := false
 # --- Runde ---
 var base_rollback_spent := false
 var round_rollbacks := 0
@@ -173,15 +172,11 @@ func install(patch: Patch, slot := -1) -> Patch:
 
 func _firmware_added(fw_id: String) -> void:
 	match fw_id:
-		Patch.COLD_STORAGE:
-			cold_locked = true
 		Patch.MONOCHROME:
 			mono_key = ""
 
 func _firmware_removed(fw_id: String) -> void:
 	match fw_id:
-		Patch.COLD_STORAGE:
-			cold_locked = false
 		Patch.MONOCHROME:
 			mono_key = ""
 
@@ -256,6 +251,30 @@ func roll_firmware(count: int, rng: RandomNumberGenerator = null) -> Array[Patch
 		out.append(Patch.make(pool.pop_at(rng.randi_range(0, pool.size() - 1))))
 	return out
 
+## Patch-Wahl nach dem Boss ohne neue Expansion: ab min_rarity, ohne Firmware, nie zweimal dasselbe Paar.
+func roll_boss_patches(count: int, min_rarity: int, rng: RandomNumberGenerator = null) -> Array[Patch]:
+	var out: Array[Patch] = []
+	var ids: Array[String] = []
+	for e in owned:
+		ids.append_array(_offerable_ids(e.id))
+	if ids.is_empty():
+		return out
+	rng = _rng(rng)
+	var chances: Dictionary = {}
+	for tier in range(min_rarity, Patch.Rarity.LEGENDARY + 1):
+		chances[str(tier)] = int(Patch.OFFER_CHANCES[tier])
+	var seen: Array[String] = []
+	for i in count:
+		for attempt in FUSE:
+			var p := Patch.make(ids[rng.randi_range(0, ids.size() - 1)], int(_weighted_key(chances, rng)))
+			var pair := "%s:%d" % [p.id, p.rarity]
+			if seen.has(pair):
+				continue
+			seen.append(pair)
+			out.append(p)
+			break
+	return out
+
 func _firmware_pool() -> Array[String]:
 	var out: Array[String] = []
 	for e in owned:
@@ -298,7 +317,7 @@ func _offerable_ids(expansion_id: String) -> Array[String]:
 
 ## Rundenbeginn (bei Annahme der Runde). facts {money, pot_filled}.
 ## forgiven = erlassene Dollar, money = Geld OBENDRAUF (Überschuß über 100 %, Absolutwert-Zins);
-## das Konto ändert sich um forgiven + money. pot_growth = Anteil, um den Geld und Energie im Topf wachsen.
+## das Konto ändert sich um forgiven + money. pot_growth = Anteil, um den die Kristalle im Topf wachsen.
 func begin_round(facts: Dictionary = {}, rng: RandomNumberGenerator = null) -> Dictionary:
 	var out := {"forgiven": 0, "money": 0, "energy": 0, "pot_growth": 0.0}
 	base_rollback_spent = false
@@ -341,15 +360,13 @@ func begin_round(facts: Dictionary = {}, rng: RandomNumberGenerator = null) -> D
 			autopilot_calls.append(_weighted_key(AUTOPILOT_WEIGHTS, rng))
 	return out
 
-## Rundenende. facts {blocks_left, pot_filled}. Je Eintrag {patch, money}.
+## Rundenende. facts {blocks_left}. Je Eintrag {patch, money}.
 func end_round(facts: Dictionary = {}) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	if owned.is_empty():
 		return out
 	if has(Expansion.ROLLBACK) and round_rollbacks == 0:
 		_pay(out, Patch.CLEAN_RUN, sum(Patch.CLEAN_RUN))
-	if has(Expansion.BACKUP) and bool(facts.get("pot_filled", false)):
-		_pay(out, Patch.MAINTENANCE, sum(Patch.MAINTENANCE))
 	if has(Expansion.BOOTLOADER):
 		_pay(out, Patch.STANDBY, sum(Patch.STANDBY) * int(facts.get("blocks_left", 0)))
 	if has(Expansion.PROGNOSE) and round_hit:
@@ -374,12 +391,6 @@ func begin_hand() -> void:
 ## Neue Etappe = nach einem Boss-Sieg. Live-System leert dort den Topf (pot_clears_on_leg).
 func new_leg() -> void:
 	wrap_used = false
-	cold_locked = false
-
-## Das Boss-Angebot liegt aus: Cold Storage sperrt den Topf bis zum Sieg.
-func note_boss_offer() -> void:
-	if firmware(Patch.COLD_STORAGE):
-		cold_locked = true
 
 ## Zustand der Hand für Rollback und Undo (Hot-Swap-Guthaben, Warteschlange, Einbrennen).
 func snapshot() -> Dictionary:
@@ -531,32 +542,47 @@ func use_undo(fumbled := false, facts: Dictionary = {}) -> Dictionary:
 		return _rolled_back(facts)
 	return {"money": 0, "fork": false, "pot_halves": false, "base": 0.0, "mult": 0.0}
 
-## Anteil des Topfs, den ein Fumble kostet: 1.0 ohne Backup, Cold Storage 0.
+## Anteil der Kristalle, den ein Fumble zerstört: Backup ein Viertel (minus Redundanz), Cold Storage 0.
 func pot_loss() -> float:
 	if not has(Expansion.BACKUP):
-		return 1.0
+		return FUMBLE_POT_LOSS
 	if firmware(Patch.COLD_STORAGE):
 		return 0.0
 	return clampf(BACKUP_POT_LOSS - sum(Patch.REDUNDANCY) / 100.0, 0.0, 1.0)
 
-## Hält die Reihe einen Fumble aus (Backup; Cold Storage setzt sie doch auf null)?
-func streak_survives_fumble() -> bool:
-	return has(Expansion.BACKUP) and not firmware(Patch.COLD_STORAGE)
+## Halbe Schritte des Faktors, die ein Fumble kostet: Backup keine, Cold Storage alle.
+func fumble_keep_loss(keeps: int) -> int:
+	if firmware(Patch.COLD_STORAGE):
+		return keeps
+	if has(Expansion.BACKUP):
+		return 0
+	return FUMBLE_KEEP_LOSS
 
-func streak_gain() -> float:
-	return STREAK_GAIN + sum(Patch.INCREMENT) / 100.0
+## Anteil Kristalle obendrauf je Einzahlung (Inkrement).
+func deposit_bonus() -> float:
+	return sum(Patch.INCREMENT) / 100.0
 
-## Anteil der Schritte der Reihe, den Auszahlen kostet.
-func cash_cost() -> float:
-	return clampf(CASH_COST - sum(Patch.SNAPSHOT) / 100.0, 0.0, 1.0)
+## Anteil Kristalle obendrauf vor dem Umwandeln (Snapshot).
+func take_bonus() -> float:
+	return sum(Patch.SNAPSHOT) / 100.0
 
-## Grund, warum der Topf nicht auszahlt, oder "".
-func pot_locked() -> String:
+## Geld fürs Stehenlassen (Wartungsvertrag).
+func keep_income() -> int:
+	if not has(Expansion.BACKUP):
+		return 0
+	return floori(sum(Patch.MAINTENANCE) + 0.000001)
+
+## Grund, warum der Topf jetzt nicht genommen wird, oder "". boss_win: Entscheidung nach einem Boss-Sieg.
+func pot_locked(boss_win := false) -> String:
 	if firmware(Patch.LIVE_SYSTEM):
-		return "Live-System: der Topf zahlt nie aus."
-	if firmware(Patch.COLD_STORAGE) and cold_locked:
-		return "Cold Storage: erst nach dem nächsten Boss."
+		return "Live-System: der Topf wird nie genommen."
+	if firmware(Patch.COLD_STORAGE) and not boss_win:
+		return "Cold Storage: Nehmen nur nach einem Boss."
 	return ""
+
+## Läßt der Topf am Rundenende von selbst stehen (keine Entscheidung)?
+func pot_auto_keep(boss_win := false) -> bool:
+	return pot_locked(boss_win) != ""
 
 ## Leert der Topf sich zu Beginn jeder Etappe (Live-System)?
 func pot_clears_on_leg() -> bool:
@@ -772,8 +798,8 @@ func roll_recursion(retriggers: Dictionary, order: Array, rng: RandomNumberGener
 
 # ============================================================ Wertung (rein)
 
-## Additive Schritte am Ende der Wertung. facts: {hands_taken, scored, materials, rune_hits, pot_worth,
-## streak_steps, money, block, chain (Ergebnis von roll_recursion)}.
+## Additive Schritte am Ende der Wertung. facts: {hands_taken, scored, materials, rune_hits, crystals,
+## keeps, money, block, chain (Ergebnis von roll_recursion)}.
 func hand_steps(key: String, facts: Dictionary = {}) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	if owned.is_empty():
@@ -782,7 +808,7 @@ func hand_steps(key: String, facts: Dictionary = {}) -> Array[Dictionary]:
 		_step(out, Expansion.ROLLBACK, Patch.DIFF, diff_base, 0.0)
 		_step(out, Expansion.ROLLBACK, Patch.CRASHDUMP, 0.0, crash_mult)
 	if has(Expansion.BACKUP):
-		_step(out, Expansion.BACKUP, Patch.RELEASE, 0.0, sum(Patch.RELEASE) * int(facts.get("streak_steps", 0)))
+		_step(out, Expansion.BACKUP, Patch.RELEASE, 0.0, sum(Patch.RELEASE) * int(facts.get("keeps", 0)))
 	if has(Expansion.BOOTLOADER):
 		var boot := boot_bonus(key)
 		_step(out, Expansion.BOOTLOADER, "", 0.0, boot["mult"])
@@ -830,7 +856,7 @@ func final_steps(key: String, facts: Dictionary = {}) -> Array[Dictionary]:
 		if outcome["active"] and not is_equal_approx(outcome["x"], 1.0):
 			out.append({"expansion": Expansion.PROGNOSE, "patch": "", "base": 0.0, "mult": 0.0, "x": outcome["x"]})
 	if firmware(Patch.LIVE_SYSTEM):
-		var x := 1.0 + LIVE_PER_POINT * float(facts.get("pot_worth", 0.0))
+		var x := 1.0 + Patch.LIVE_PER_CRYSTAL / 100.0 * float(facts.get("crystals", 0))
 		if not is_equal_approx(x, 1.0):
 			out.append({"expansion": Expansion.BACKUP, "patch": Patch.LIVE_SYSTEM, "base": 0.0, "mult": 0.0, "x": x})
 	if has(Expansion.BOOTLOADER) and boot_hands == 0:
@@ -936,7 +962,7 @@ func note_hand(key: String, total_base: float, total_mult: float, facts: Diction
 # ============================================================ Tooltip
 
 ## Zeilen für den Tooltip: Regel, Zustand, dann die Patches (gleiche summiert).
-## facts optional: {money, pot_worth, streak_steps}.
+## facts optional: {money, crystals, keeps}.
 func explain(expansion, facts: Dictionary = {}) -> Array[String]:
 	var e: Expansion = expansion if expansion is Expansion else get_expansion(str(expansion))
 	var lines: Array[String] = []
@@ -978,7 +1004,7 @@ func _state_lines(expansion_id: String, facts: Dictionary) -> Array[String]:
 			if firmware(Patch.UNDO):
 				out.append("Undo bereit." if undo_ready() else "Undo dieser Hand verbraucht.")
 		Expansion.BACKUP:
-			out.append("Topfverlust beim Fumble %s %%" % _pct(pot_loss()))
+			out.append("Kristall-Verlust beim Fumble %s %%" % _pct(pot_loss()))
 			var locked := pot_locked()
 			if locked != "":
 				out.append(locked)

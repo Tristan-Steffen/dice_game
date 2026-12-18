@@ -18,8 +18,6 @@ const ACCEPT_NOTE := "Boss-Runde, Blind bleibt"
 const POSTPONE_NOTE := "Blind +%d %% · dann Überladung %d"
 const CARD_BG := Color(0.07, 0.06, 0.16, 0.96)
 const ACCENT := CasinoStyle.BOSS_COLOR
-## Lohn je Boss (1-basiert) neben Topf und Seele.
-const REWARDS := ["", "Expansion", "Expansion", "Expansion", "Firmware", "Finale"]
 
 ## Schriftgrade (u).
 const KICKER_UNITS := 2.2
@@ -59,7 +57,7 @@ func boss_number() -> int:
 	return int(state.get("bosses_beaten", 0)) + 1
 
 static func reward_of(boss: int) -> String:
-	return REWARDS[clampi(boss, 0, REWARDS.size() - 1)]
+	return GameRun.boss_reward_name(boss)
 
 ## Ziel in Prozent des laufenden Blinds.
 ## Der Faktor des Bosses, nicht das gerundete Verhältnis (970 / 385 hieße sonst 252 %).

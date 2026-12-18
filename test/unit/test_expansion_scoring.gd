@@ -89,10 +89,12 @@ func _hand(count: int) -> void:
 		_throw()
 		_take()
 
-func _finish() -> void:
+func _finish(take_pot := false) -> void:
 	run.round_goal = 1
 	var r := engine.finish_round()
-	log_lines.append(["finish", r.get("money", 0), engine.last_rig_income, engine.block_sizes.size()])
+	log_lines.append(["finish", r.get("money", 0), engine.last_rig_income, engine.block_sizes.size(), r.get("pot_auto", {})])
+	if run.pot_decision_pending:
+		log_lines.append(["pot", engine.take_pot() if take_pot else engine.keep_pot()])
 	run.advance_round()
 
 func _observe() -> String:
@@ -102,8 +104,8 @@ func _observe() -> String:
 		for f in 6:
 			faces += d.faces[f]
 			runes += d.runes_on(f).size()
-	return str([log_lines, run.money, run.energy, run.round_points, run.round_scores, run.pot.worth(), run.pot.steps, faces, runes,
-		run.combo_growth, run.shader_growth, run.shop_price(100), run.credit_limit(), run.pot_cash_refusal(),
+	return str([log_lines, run.money, run.energy, run.round_points, run.round_scores, run.pot.crystals, run.pot.keeps, faces, runes,
+		run.combo_growth, run.shader_growth, run.shop_price(100), run.credit_limit(), run.pot_take_refusal(),
 		engine.block_sizes.size(), run.rig.version_charge, run.rig.loop_count, run.rig.training_rounds])
 
 # --- Szenarien je Expansion -----------------------------------------------------------
@@ -140,8 +142,7 @@ func _sc_backup(setup: Callable) -> String:
 	_finish()
 	_begin(40)
 	_hand(1)
-	log_lines.append(["cash", engine.cash_out()])
-	_finish()
+	_finish(true)
 	return _observe()
 
 func _sc_bootloader(setup: Callable) -> String:

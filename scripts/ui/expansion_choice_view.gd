@@ -10,6 +10,7 @@ signal confirmed(index: int)
 const CONFIRM_TEXT := "EINSTECKEN"
 const KICKER_EXPANSION := "BOSS %d BESIEGT · WÄHLE EINE EXPANSION"
 const KICKER_FIRMWARE := "BOSS %d BESIEGT · WÄHLE EINE FIRMWARE"
+const KICKER_PATCH := "BOSS %d BESIEGT · WÄHLE EINEN PATCH"
 const CARD_BG := Color(0.035, 0.04, 0.075, 0.9)
 const EDGE := Color(0.55, 0.6, 0.72, 0.5)
 const HOVER_EDGE := Color(0.85, 0.9, 1.0, 0.85)
@@ -27,11 +28,9 @@ const PAD_UNITS := 1.2
 const GAP_UNITS := 1.6
 const BUTTON_H_UNITS := 5.2
 ## Kleinste Stufe der Schriftleiter (Anteil der Grundgröße).
-## Anteil des Körper-Grundrisses, den die Spalte freihält.
-const BODY_ROOM := 0.74
-const FIT_FLOOR := 0.68
+const FIT_FLOOR := 0.6
 
-## entries: [{title, sub, text, warn}]; body_px = Kantenmaß des Körpers in Display-Pixeln.
+## entries: [{title, sub, text, warn}]; body_px = Höhe (Bild-oben) des Körpers in Display-Pixeln.
 var entries: Array = []
 var body_px := 0.0
 var firmware := false
@@ -75,7 +74,7 @@ static func layout(area: Vector2, count: int, body: float) -> Dictionary:
 	var bottom := area.y - pad
 	var n := maxi(count, 1)
 	var col_w := (area.x - pad * 2.0 - gap * float(n - 1)) / float(n)
-	var name_h := u * (NAME_UNITS + SUB_UNITS) * 1.35
+	var name_h := u * (NAME_UNITS + SUB_UNITS) * 1.25
 	var columns: Array[Rect2] = []
 	var names: Array[Rect2] = []
 	var bodies: Array[Rect2] = []
@@ -85,11 +84,10 @@ static func layout(area: Vector2, count: int, body: float) -> Dictionary:
 		var col := Rect2(x, top, col_w, bottom - top)
 		columns.append(col)
 		names.append(Rect2(x + pad, top + pad * 0.5, col_w - pad * 2.0, name_h))
-		# Die leeren Betten dürfen über den Rand ragen: der Text braucht die Höhe.
-		var side := minf(body * BODY_ROOM, col_w - pad * 2.0)
-		var body_rect := Rect2(x + (col_w - side) * 0.5, names[i].end.y + pad, side, side)
+		# Der Körper hält seine volle Höhe frei; seitlich darf die Wabe über den Rand der Spalte ragen.
+		var body_rect := Rect2(x + pad, names[i].end.y + pad * 0.2, col_w - pad * 2.0, body)
 		bodies.append(body_rect)
-		texts.append(Rect2(x + pad, body_rect.end.y + pad, col_w - pad * 2.0, maxf(0.0, col.end.y - body_rect.end.y - pad * 2.0)))
+		texts.append(Rect2(x + pad, body_rect.end.y + pad * 0.5, col_w - pad * 2.0, maxf(0.0, col.end.y - body_rect.end.y - pad * 1.2)))
 	return {"kicker": kicker, "columns": columns, "names": names, "bodies": bodies, "texts": texts, "button": button}
 
 func current_layout() -> Dictionary:
@@ -137,6 +135,12 @@ func text_of(i: int) -> String:
 	var t := card.find_child("Text", true, false) as Label if card != null else null
 	return t.text if t != null else ""
 
+## Kopfzeile nach der Art der Wahl, die der Boss gibt (Kacheln heißen Patch oder Firmware).
+func kicker_text() -> String:
+	if not firmware:
+		return KICKER_EXPANSION % boss
+	return (KICKER_PATCH if GameRun.boss_choice_kind(boss) == "patch" else KICKER_FIRMWARE) % boss
+
 func _build() -> void:
 	for child in get_children():
 		remove_child(child)
@@ -144,7 +148,7 @@ func _build() -> void:
 	_cards.clear()
 	var u := unit()
 	var lay := current_layout()
-	var kicker := _label("Kicker", (KICKER_FIRMWARE if firmware else KICKER_EXPANSION) % boss, u * KICKER_UNITS,
+	var kicker := _label("Kicker", kicker_text(), u * KICKER_UNITS,
 		CasinoStyle.BOSS_COLOR, HORIZONTAL_ALIGNMENT_LEFT)
 	kicker.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_place(kicker, lay["kicker"])

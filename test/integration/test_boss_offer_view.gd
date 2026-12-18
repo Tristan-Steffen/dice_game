@@ -47,7 +47,11 @@ func test_buttons_report() -> void:
 	assert_eq(got, ["a", "p"] as Array[String])
 
 func test_rewards_by_boss() -> void:
+	assert_eq(BossOfferView.reward_of(1), "Expansion")
+	assert_eq(BossOfferView.reward_of(2), "Expansion")
+	assert_eq(BossOfferView.reward_of(3), "Seltener Patch")
 	assert_eq(BossOfferView.reward_of(4), "Firmware")
+	assert_eq(HubView.BossTrack.reward_of(3), BossOfferView.reward_of(3), "Karte und Hub sagen dasselbe")
 	assert_eq(BossOfferView.reward_of(5), "Finale")
 
 func test_text_fits_without_clipping() -> void:

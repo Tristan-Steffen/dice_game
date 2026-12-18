@@ -76,7 +76,8 @@ static func roll_patches(run: GameRun, spread: Spread) -> void:
 	for patch in spread.patches:
 		spread.patch_prices.append(patch_price(run, patch))
 
-const PATCH_FIELD := 3
+## Plätze des Patch-Felds; die Wanne der Theke hat genau so viele (SecretShopView.PATCHES).
+const PATCH_FIELD := 1
 
 static func patch_price(run: GameRun, patch: Patch) -> int:
 	return run.shop_price(patch.price())

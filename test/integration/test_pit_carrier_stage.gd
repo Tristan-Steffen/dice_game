@@ -1,7 +1,6 @@
 extends GutTest
 ## Das PIT ist der PARK-Zustand der Vorrats-Hebebühne, und was darin steht, ist der
-## TRÄGER: der Vorrat parkt SICHTBAR, rückt reihenweise vor, und hinten wächst die
-## Ablage. Geprüft wird die Maschine (Park mit bleibendem Cargo, das Band im Stand)
+## TRÄGER: der Vorrat parkt SICHTBAR die ganze Runde. Geprüft wird die Maschine (Park mit bleibendem Cargo, das Band im Stand)
 ## und die Arithmetik des Sitz-Plans - die Tests bauen ihren Schacht selbst (mit
 ## Schirm, um dessen Endzustand mitzuprüfen); der echte Pool-Schacht fährt seit
 ## 2026-08-31 flach und ohne Schirm (siehe scene_root.POOL_PARK_DEPTH).
@@ -80,22 +79,22 @@ func test_der_park_stellt_das_band_hart_wieder_zu() -> void:
 	assert_almost_eq(shaft.shutter_open(true), 0.0, 0.0001,
 		"ein Endzustand duldet kein halb offenes Band")
 
-# --- Der SITZ-PLAN: Buch-Ordnung, und er reicht HINTER den Pool -----------------
+# --- Der SITZ-PLAN: Buch-Ordnung, das Raster läuft über den Pool hinaus ----------
 
 func _tray() -> DiceTrayView:
 	var tray: DiceTrayView = load("res://scenes/dice_pool_tray.tscn").instantiate()
 	add_child_autofree(tray)
 	return tray
 
-func test_die_ablage_sitze_haengen_hinter_dem_pool_block() -> void:
+func test_das_raster_laeuft_hinter_dem_pool_weiter() -> void:
 	var tray := _tray()
 	var width := tray.columns
 	var last_pool := tray.slot_offset(width * tray.rows - 1)
-	var first_ablage := tray.slot_offset(width * tray.rows)
-	assert_almost_eq(first_ablage.x, last_pool.x - DiceTrayView.SPACING.x, 0.0001,
-		"die Ablage beginnt genau eine Reihen-Teilung hinter dem Pool")
-	assert_almost_eq(first_ablage.z, tray.slot_offset(0).z, 0.0001,
-		"und in derselben Spalte wie der erste Platz - das Raster läuft durch")
+	var beyond := tray.slot_offset(width * tray.rows)
+	assert_almost_eq(beyond.x, last_pool.x - DiceTrayView.SPACING.x, 0.0001,
+		"der nächste Platz liegt genau eine Reihen-Teilung hinter dem Pool")
+	assert_almost_eq(beyond.z, tray.slot_offset(0).z, 0.0001,
+		"und in derselben Spalte wie der erste Platz")
 
 func test_der_sitz_plan_liest_wie_ein_buch() -> void:
 	var tray := _tray()
@@ -107,20 +106,6 @@ func test_der_sitz_plan_liest_wie_ein_buch() -> void:
 		for col in width:
 			var seat := tray.slot_offset(row * width + col)
 			assert_almost_eq(seat.x, head.x, 0.0001, "eine Reihe steht auf EINER Höhe")
-
-# --- Die Reihen-Vorrück-Bedingung ----------------------------------------------
-
-func test_der_traeger_rueckt_erst_vor_wenn_die_reihe_GANZ_leer_ist() -> void:
-	assert_eq(DiceTrayView.rows_before(0, 6), 0, "nichts gezogen, nichts gefahren")
-	assert_eq(DiceTrayView.rows_before(5, 6), 0, "fünf von sechs reichen nicht")
-	assert_eq(DiceTrayView.rows_before(6, 6), 1, "die erste Reihe ist leer")
-	assert_eq(DiceTrayView.rows_before(11, 6), 1)
-	assert_eq(DiceTrayView.rows_before(12, 6), 2)
-	assert_eq(DiceTrayView.rows_before(30, 6), 5, "der ganze Vorrat ist durch")
-
-func test_die_vorrueck_rechnung_haelt_auch_unsinn_aus() -> void:
-	assert_eq(DiceTrayView.rows_before(-3, 6), 0)
-	assert_eq(DiceTrayView.rows_before(7, 0), 7, "ohne Spalten wird jede Reihe eine")
 
 # --- Die GLAS-ANSICHT: der Schirm trägt die ANZEIGE ----------------------------
 # Für die Glas-Ansicht bestellt der Vorrats-Schacht ZWEITENS eine Anzeige-Haut. Sie

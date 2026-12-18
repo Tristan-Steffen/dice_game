@@ -101,22 +101,22 @@ const CATALOG := {
 	FORK: {"exp": "rollback", "name": "Fork", "firmware": true,
 		"text": "Der zurückgerollte Block kommt am Rundenende noch einmal als Hand."},
 
-	INCREMENT: {"exp": "backup", "name": "Inkrement", "values": [2, 3, 4, 6, 8],
-		"text": "Reihe: +{v} % je Schritt."},
+	INCREMENT: {"exp": "backup", "name": "Inkrement", "values": [5, 10, 15, 20, 30],
+		"text": "Einzahlen: +{v} % Kristalle."},
 	REDUNDANCY: {"exp": "backup", "name": "Redundanz", "values": [2, 4, 6, 8, 10],
-		"text": "Fumble: Topfverlust −{v} %."},
+		"text": "Fumble: Kristall-Verlust −{v} Prozentpunkte."},
 	ARCHIVE: {"exp": "backup", "name": "Archiv", "values": [2, 4, 6, 8, 10],
-		"text": "Rundenbeginn: Geld und Energie im Topf +{v} %."},
-	RELEASE: {"exp": "backup", "name": "Freigabe", "values": [0.25, 0.5, 0.75, 1.0, 1.5],
-		"text": "+{v} Mult je Schritt der Reihe."},
+		"text": "Rundenbeginn: Kristalle im Topf +{v} %."},
+	RELEASE: {"exp": "backup", "name": "Freigabe", "values": [0.5, 1.0, 1.5, 2.5, 3.5],
+		"text": "+{v} Mult je halbem Schritt des Faktors über ×1."},
 	MAINTENANCE: {"exp": "backup", "name": "Wartungsvertrag", "values": [2, 4, 6, 9, 12],
-		"text": "Rundenende mit gefülltem Topf: +${v}."},
-	SNAPSHOT: {"exp": "backup", "name": "Snapshot", "values": [2, 4, 6, 8, 10],
-		"text": "Auszahlen: Verlust der Reihe −{v} %."},
+		"text": "Topf stehen lassen: +${v}."},
+	SNAPSHOT: {"exp": "backup", "name": "Snapshot", "values": [5, 10, 15, 20, 30],
+		"text": "Nehmen: +{v} % Kristalle vor dem Umwandeln."},
 	COLD_STORAGE: {"exp": "backup", "name": "Cold Storage", "firmware": true,
-		"text": "Fumbles greifen den Topf nicht an, nur die Reihe. Auszahlen erst nach dem nächsten Boss."},
+		"text": "Fumbles zerstören keine Kristalle, der Faktor fällt dabei auf ×1. Nehmen nur in der Entscheidung nach einem Boss."},
 	LIVE_SYSTEM: {"exp": "backup", "name": "Live-System", "firmware": true,
-		"text": "Der Topf zahlt nie aus. Jede Hand zählt +5 % je Punkt seines Werts. Nach jedem Boss leer."},
+		"text": "Der Topf wird nie genommen, der Faktor steigt von selbst. Jede Hand zählt +1 % je Kristall. Nach jedem Boss leer."},
 
 	QUICKSTART: {"exp": "bootloader", "name": "Schnellstart", "values": [8, 15, 25, 35, 50],
 		"text": "Erste Hand: bringt doch {v} % ihrer Punkte."},
@@ -225,6 +225,9 @@ const CATALOG := {
 	LOOP_COUNTER: {"exp": "recursion", "name": "Schleifenzähler", "firmware": true,
 		"text": "Jede zehnte Auslösung des Laufs: alle Würfel der Hand lösen noch einmal aus."},
 }
+
+## Live-System: Prozent je Kristall im Topf auf die ganze Hand; steht auch im Text oben. [V]
+const LIVE_PER_CRYSTAL := 1.0
 
 ## Was eine Firmware abschafft: diese Patches liegen nicht mehr aus.
 const ABOLISHED_BY := {

@@ -193,7 +193,8 @@ func _write_face() -> void:
 	_grip.material_override = StationParts.lit(tint * 0.9 if not _info.is_empty() else DARK)
 	_face.position = Vector3(_sign_x, SIGN_HEIGHT + 0.012, 0.0)
 	var room := _width - 0.3
-	var height := _sign_depth * 0.5
+	# Ein hohes Schild (Patch-Feld) bläht kurze Zustände nicht auf.
+	var height := minf(_sign_depth * 0.5, 0.7)
 	var left := -room * 0.5
 	var right := room * 0.5
 	var word := String(_info.get("word", ""))
@@ -209,6 +210,9 @@ func _write_face() -> void:
 		color = AMBER
 	elif sold:
 		color = GREY
+	if word != "" and line != "" and _info.has("effect") and not sold:
+		_write_tall_face(word, line, String(_info["effect"]), text, color, tint, lit, room)
+		return
 	if word != "" and line != "" and not sold:
 		# Zwei Zeilen: oben Wort und Preis, darunter die Zeile über die volle Breite in der Farbe der Ware.
 		var row := _sign_depth * 0.22
@@ -232,6 +236,42 @@ func _write_face() -> void:
 	if lamp is Color:
 		StationParts.cyl(_face, "Lampe", 0.13, 0.02, Vector3(0.0, 0.01, 0.0),
 			StationParts.lit((lamp as Color) if lit else (lamp as Color) * 0.3), 16)
+
+## Das hohe Schild: oben Wort und Preis, darunter die Zeile in der Farbe der Ware, dann die Wirkung umbrochen.
+func _write_tall_face(word: String, line: String, effect: String, text: String, color: Color, tint: Color,
+		lit: bool, room: float) -> void:
+	var size := minf(_sign_depth * 0.15, 0.62)
+	var pad := _sign_depth * 0.07
+	var left := -room * 0.5
+	var top := _sign_depth * 0.5 - pad - size * 0.5
+	var price_wide := 0.0
+	if text != "":
+		price_wide = _label("Preis", text, room * 0.5, size * 1.05, color, HORIZONTAL_ALIGNMENT_RIGHT, room * 0.45, top)
+	_label("Bahn", word, left, size, PALE if lit else GREY, HORIZONTAL_ALIGNMENT_LEFT, room - price_wide - 0.2, top)
+	var row := top - size * 1.45
+	_label("Zeile", line, left, size * 1.1, tint if lit else GREY, HORIZONTAL_ALIGNMENT_LEFT, room, row)
+	var body_top := row - size * 0.95
+	_wrapped("Wirkung", effect, left, body_top, body_top + _sign_depth * 0.5 - pad, size * 0.95,
+		PALE if lit else GREY, room)
+
+## Umbrochener Text ab der Oberkante top nach unten; die Schrift steigt herab, bis er in tall paßt.
+func _wrapped(part: String, text: String, z: float, top: float, tall: float, height: float, color: Color,
+		room: float) -> Label3D:
+	var font := DieFaceDisplay.NUMBER_FONT
+	var size := height
+	for step in 8:
+		var wide := room / (size / float(StationParts.FONT_SIZE))
+		var need := font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, wide,
+			StationParts.FONT_SIZE).y * size / float(StationParts.FONT_SIZE)
+		if need <= tall:
+			break
+		size *= 0.88
+	var label := StationParts.label(_face, part, text, Vector3(top, 0.01, z), size, color, HORIZONTAL_ALIGNMENT_LEFT)
+	label.font = font
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.width = room / label.pixel_size
+	label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	return label
 
 ## Eine Zeile flach auf dem Schild, lesbar von vorn; schrumpft, bis sie in room paßt.
 ## Meldet ihre Breite.

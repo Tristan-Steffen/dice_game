@@ -19,11 +19,11 @@ func test_digit_counts_zaehlen_nach_end_ziffer() -> void:
 	assert_eq(counts[7], 0)
 
 func test_das_risiko_spricht_in_stufen() -> void:
-	var panel := _panel({"dice": [], "risk": 0.45, "exact": true})
+	var panel := _panel({"dice": [], "risk": 0.45})
 	assert_eq(panel.risk_text(), RerollOdds.risk_word(0.45))
 	assert_eq(panel.lit_steps(), RerollOdds.risk_step(0.45) + 1)
 	panel.set_state({"dice": [], "risk": -1.0})
-	assert_eq(panel.risk_text(), RerollPanelView.COUNTING)
+	assert_eq(panel.risk_text(), "", "ohne Rechnung kein Wort")
 	assert_eq(panel.lit_steps(), 0)
 	panel.set_state({"dice": [], "risk": 0.0})
 	assert_eq(panel.lit_steps(), 0, "sicher leuchtet nichts")
@@ -33,9 +33,16 @@ func test_eine_notiz_ersetzt_das_risiko() -> void:
 	assert_eq(panel.risk_text(), "Anker schützt")
 	assert_eq(panel.lit_steps(), 0)
 
-func test_prozent_mit_und_ohne_tilde() -> void:
-	assert_eq(RerollPanelView.percent_text(0.454, true), "45 %")
-	assert_eq(RerollPanelView.percent_text(0.454, false), "~ 45 %")
+func test_nie_eine_prozentzahl() -> void:
+	for risk in [0.05, 0.2, 0.35, 0.45, 0.8]:
+		var panel := _panel({"dice": [], "risk": risk})
+		assert_false(panel.risk_text().contains("%"), "die Leiste nennt keine Prozent")
+
+func test_fuenf_stufen_fuenf_farben() -> void:
+	assert_eq(RerollPanelView.STEP_COLORS.size(), 5)
+	for i in 5:
+		for j in range(i + 1, 5):
+			assert_ne(RerollPanelView.STEP_COLORS[i], RerollPanelView.STEP_COLORS[j])
 
 func test_der_hub_tauscht_stand_gegen_auskunft() -> void:
 	var hub := HubView.new()
@@ -44,15 +51,15 @@ func test_der_hub_tauscht_stand_gegen_auskunft() -> void:
 	hub.layout()
 	await wait_frames(2)
 	assert_false(hub.reroll_panel.visible)
-	assert_true(hub.round_hero.score_label.visible)
+	assert_true(hub.pot_panel.visible)
 	hub.set_reroll({"dice": [{"label": "W1", "digits": [0, 1, 1, 1, 1, 1, 1, 0, 0, 0]}], "risk": 0.3})
 	assert_true(hub.reroll_panel.visible)
-	assert_false(hub.round_hero.score_label.visible, "der Stand weicht")
+	assert_false(hub.pot_panel.visible, "der Topf weicht")
 	assert_lt(hub.reroll_panel.get_global_rect().end.x, hub.round_hero.tier_label.get_global_rect().position.x + 1.0,
 		"der Vertrag bleibt frei")
 	hub.set_reroll({})
 	assert_false(hub.reroll_panel.visible)
-	assert_true(hub.round_hero.score_label.visible)
+	assert_true(hub.pot_panel.visible)
 
 func test_das_risiko_steht_unter_geld_und_energie() -> void:
 	var hub := HubView.new()

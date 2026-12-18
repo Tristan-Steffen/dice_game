@@ -544,7 +544,7 @@ static func crystal_ball() -> Charm:
 # --- Farkle-Charms ---
 
 static func chimney_sweep() -> Charm:
-	return _make(CHIMNEY_SWEEP, "Schornsteinfeger", "Erster Fumble der Runde: keine Punkte verloren, die Reihe hält, der Topf halbiert sich.")
+	return _make(CHIMNEY_SWEEP, "Schornsteinfeger", "Erster Fumble der Runde: keine Punkte verloren, der Faktor hält, die Kristalle halbieren sich.")
 
 # --- Pool-/Shop-Charms ---
 

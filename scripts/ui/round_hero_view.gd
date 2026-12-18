@@ -1,17 +1,14 @@
 class_name RoundHeroView
 extends Control
-## Die LAUFENDE RUNDE der Hub-Startseite: links groß "Punkte / Blind" mit Balken und Rest,
-## rechts das Wachstum der nächsten Runde bzw. je wirkende Boss-Kondition
-## eine lesbare Zeile. Reine Anzeige aus GameRun.leg_state() und active_clause_sides(); den
-## Hinweis einer Zeile meldet sie nur.
+## Die LAUFENDE RUNDE der Hub-Startseite, rechts im Hand-Band (links steht der Topf bzw. der Wurf):
+## das Wachstum der nächsten Runde bzw. je wirkende Boss-Kondition eine lesbare Zeile. Den Stand nennt
+## der Zielbalken. Reine Anzeige aus GameRun.leg_state() und active_clause_sides(); den Hinweis einer
+## Zeile meldet sie nur.
 
 signal clause_hovered(anchor: Control, title: String, body: String, accent: Color)
 signal clause_left
 
-const ROUND_KICKER := "Laufende Runde"
 const BOSS_KICKER := "Boss-Runde"
-const REST_TEXT := "noch %s"
-const DONE_TEXT := "Blind geschafft · +%s"
 const GROWTH_TEXT := "Nächste Runde: Blind +%d %%"
 const WAIT_TEXT := "Der Boss wartet in der Grube"
 const WAIT_HINT := "Annehmen oder aufschieben."
@@ -22,10 +19,6 @@ const LEFT_SHARE := 0.46
 ## Platz über den Zeilen für die Kopfzeile des Hubs (px, gesetzt vom Hub).
 var head_room := 0.0
 const PAD_UNITS := 1.8
-const KICKER_UNITS := 1.9
-const SCORE_UNITS := 6.6
-const REST_UNITS := 2.3
-const BAR_UNITS := 1.5
 const TIER_UNITS := 3.0
 const CLAUSE_UNITS := 2.7
 const CLAUSE_MIN_UNITS := 1.5
@@ -37,21 +30,12 @@ const SWEEP_TIME := 0.35
 
 var unit_px := 10.0
 var state: Dictionary = {}
-var progress := 0
-var kicker_label: Label
-var score_label: Label
-var rest_label: Label
 var tier_label: Label
 var note_label: Label
 var _rows: Array[Control] = []
-var _score_shown := true
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	kicker_label = _label("Kicker", CasinoStyle.CARD_MUTED)
-	score_label = _label("Score", CasinoStyle.CARD_TEXT)
-	rest_label = _label("Rest", CasinoStyle.CARD_MUTED)
-	rest_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	tier_label = _label("Tier", CasinoStyle.CARD_TEXT)
 	note_label = _label("Note", CasinoStyle.CARD_MUTED)
 	resized.connect(_lay_out)
@@ -79,39 +63,8 @@ func set_head_room(px: float) -> void:
 	_lay_out()
 	queue_redraw()
 
-func set_score_shown(shown: bool) -> void:
-	if shown == _score_shown:
-		return
-	_score_shown = shown
-	for label: Label in [kicker_label, score_label, rest_label]:
-		label.visible = shown
-	queue_redraw()
-
-## Punkte der laufenden Runde.
-func set_progress(points: int) -> void:
-	if points == progress:
-		return
-	progress = points
-	_write()
-
-func blind() -> int:
-	return int(state.get("blind", 0))
-
 func boss() -> bool:
 	return bool(state.get("boss_round", false))
-
-## "60 / 180".
-func score_text() -> String:
-	return "%s / %s" % [BigNumber.short(progress), BigNumber.short(blind())]
-
-## "noch 120", geschafft der Überschuß.
-func rest_text() -> String:
-	var rest := blind() - progress
-	return REST_TEXT % BigNumber.short(rest) if rest > 0 else DONE_TEXT % BigNumber.short(-rest)
-
-## Anteil des Balkens (0..1).
-func bar_share() -> float:
-	return clampf(float(progress) / float(maxi(1, blind())), 0.0, 1.0)
 
 func pending() -> bool:
 	return bool(state.get("boss_pending", false))
@@ -196,33 +149,19 @@ func sweep() -> float:
 	return total
 
 func _write() -> void:
-	kicker_label.text = BOSS_KICKER if boss() else ROUND_KICKER
-	kicker_label.modulate = CasinoStyle.BOSS_COLOR if boss() else CasinoStyle.CARD_MUTED
-	score_label.text = score_text()
-	rest_label.text = rest_text()
-	rest_label.modulate = CasinoStyle.CARD_BONUS if progress >= blind() and blind() > 0 else CasinoStyle.CARD_MUTED
 	tier_label.text = tier_text()
 	tier_label.modulate = tier_color()
 	note_label.text = "" if not _rows.is_empty() else note_text()
 	_lay_out()
 	queue_redraw()
 
-## Rechteck des Balkens (lokal).
-func bar_rect() -> Rect2:
-	var u := unit_px
-	var pad := u * PAD_UNITS
-	var w := size.x * LEFT_SHARE - pad * 1.5
-	var y := pad + u * KICKER_UNITS * 1.5 + u * SCORE_UNITS * 1.25
-	return Rect2(pad, y, maxf(w, 1.0), u * BAR_UNITS)
+## Wo die Karte beginnt: links davon steht der Topf (lokal).
+func card_left() -> float:
+	return size.x * LEFT_SHARE + unit_px * PAD_UNITS * 0.25
 
 func _lay_out() -> void:
 	var u := unit_px
 	var pad := u * PAD_UNITS
-	var bar := bar_rect()
-	_put(kicker_label, Rect2(pad, pad, bar.size.x, u * KICKER_UNITS * 1.5), KICKER_UNITS)
-	_put(score_label, Rect2(pad, pad + u * KICKER_UNITS * 1.5, bar.size.x, u * SCORE_UNITS * 1.25), SCORE_UNITS)
-	_fit(score_label, bar.size.x, SCORE_UNITS, REST_UNITS)
-	_put(rest_label, Rect2(pad, bar.end.y + u * 0.4, bar.size.x, u * REST_UNITS * 1.5), REST_UNITS)
 	var x := size.x * LEFT_SHARE + pad * 0.5
 	var w := maxf(size.x - x - pad, 1.0)
 	var tier_h := u * TIER_UNITS * 1.5
@@ -269,20 +208,4 @@ func _draw() -> void:
 	var accent := CasinoStyle.BOSS_COLOR if boss() else tier_color()
 	card.border_color = Color(accent, 0.55)
 	card.border_width_left = maxi(2, int(u * 0.5))
-	draw_style_box(card, Rect2(Vector2.ZERO, size))
-	if not _score_shown:
-		return
-	var bar := bar_rect()
-	var track := StyleBoxFlat.new()
-	track.bg_color = Color(0.0, 0.0, 0.0, 0.45)
-	track.set_corner_radius_all(int(bar.size.y * 0.5))
-	draw_style_box(track, bar)
-	var share := bar_share()
-	if share > 0.0:
-		var fill := StyleBoxFlat.new()
-		fill.bg_color = CasinoStyle.MONEY.clamp() if share >= 1.0 else CasinoStyle.CARD_TEXT
-		fill.set_corner_radius_all(int(bar.size.y * 0.5))
-		draw_style_box(fill, Rect2(bar.position, Vector2(maxf(bar.size.x * share, bar.size.y), bar.size.y)))
-	# Trennlinie zwischen Stand und Konditionen.
-	var x := size.x * LEFT_SHARE
-	draw_line(Vector2(x, u * PAD_UNITS), Vector2(x, size.y - u * PAD_UNITS), Color(1.0, 1.0, 1.0, 0.08), maxf(1.0, u * 0.15))
+	draw_style_box(card, Rect2(card_left(), 0.0, size.x - card_left(), size.y))

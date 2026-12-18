@@ -18,8 +18,6 @@ func test_platz_null_ist_frei() -> void:
 		TableScreen.PIT_SIDE_BET0, TableScreen.PIT_SIDE_BET1,
 		TableScreen.PIT_SIDE_BET2, TableScreen.PIT_PAYOUT]
 	slots.append(TableScreen.PIT_POOL)
-	for lane in TableScreen.SWALLOW_PIT_COUNT:
-		slots.append(TableScreen.swallow_pit(lane))
 	for i in TableScreen.SHOP_BAY_PIT_COUNT:
 		slots.append(TableScreen.SHOP_BAY_PITS[i])
 	slots.append(TableScreen.PIT_TRAY)
@@ -30,10 +28,6 @@ func test_platz_null_ist_frei() -> void:
 		assert_lt(slot, TableScreen.MAX_PITS, "jeder Schacht hat seinen Platz")
 	for slot: int in slots:
 		assert_eq(slots.count(slot), 1, "Platz %d gehört nur EINEM Schacht" % slot)
-	# Der Schluck fährt je Grubenwürfel eine eigene Bahn.
-	assert_eq(TableScreen.PIT_SWALLOW0, TableScreen.PIT_POOL + 1)
-	# Die Bahnen 3-5 hängen hinter dem freien Platz 20 an (der Graben der Walze ist tot).
-	assert_eq(TableScreen.swallow_pit(3), TableScreen.swallow_pit(2) + 2)
 	# Die vierte Mulde nimmt den frei gewordenen Platz 2, die letzten zwei hängen hinten an.
 	assert_eq(TableScreen.SHOP_BAY_PITS[3], 2)
 	assert_eq(TableScreen.SHOP_BAY_PITS[4], 37, "36 ist frei")
@@ -50,11 +44,9 @@ func test_platz_null_ist_frei() -> void:
 	for i in TableScreen.SHOP_BAY_PIT_COUNT:
 		assert_true(TableScreen.PERMANENT_PITS.has(TableScreen.SHOP_BAY_PITS[i]), "Mulde %d ist Möbel" % i)
 	assert_true(TableScreen.PERMANENT_PITS.has(TableScreen.PIT_TRAY), "sie ist Möbel")
-	assert_eq(TableScreen.SWALLOW_PIT_COUNT, 6, "je Grubenwürfel eine Bahn")
+	assert_false((TableScreen as GDScript).get_script_constant_map().has("SWALLOW_PIT_COUNT"), "der Schluck ist tot")
 	var source: String = load("res://scripts/table/table_screen.gd").source_code
 	assert_false(source.contains("clamp_pit"), "clamp_pit ist tot")
-	# Jede Schluck-Bahn hat SEIN Loch.
-	assert_eq(TableScreen.swallow_pit(99), TableScreen.swallow_pit(TableScreen.SWALLOW_PIT_COUNT - 1), "geklemmt")
 	# Die Ablage der Auszahlungs-Seite ist EINE Plattform, also EIN Loch - und ein
 	# eigenes: die drei Wett-Gruben dürfen derweil offen stehen.
 	for i in SideBetPanel.OFFER_COUNT:
@@ -400,10 +392,10 @@ func test_das_rundenende_laesst_die_pool_ordnung_stehen() -> void:
 	var root: String = FileAccess.get_file_as_string("res://scripts/scene_root.gd")
 	var takt := root.find("func _play_tray_return")
 	assert_gt(takt, 0, "die Zeremonie steht im Koordinator")
-	var flush_at := root.find("_flush_ablage_tail(", takt)
+	var home_at := root.find("_dice_home_busy()", takt)
 	var rise_at := root.find("run_rise", takt)
-	assert_gt(flush_at, takt, "erst fährt die letzte Ablage-Reihe ein")
-	assert_lt(flush_at, rise_at, "und erst danach fährt der Träger herauf")
+	assert_gt(home_at, takt, "erst landen die letzten Würfel auf ihren Sitzen")
+	assert_lt(home_at, rise_at, "und erst danach fährt der Träger herauf")
 	assert_false(root.contains("reorder_pool_full"), "das Spiel ordnet den Vorrat nie um")
 
 func test_das_blinde_glas_und_der_tausch_dahinter_sind_tot() -> void:

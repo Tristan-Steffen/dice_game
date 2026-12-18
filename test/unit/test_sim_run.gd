@@ -38,7 +38,8 @@ func test_round_log_holds_the_invariants() -> void:
 	for entry: Dictionary in line["rounds"]:
 		assert_true(int(entry["money_end"]) >= 0)
 		assert_true(int(entry["energy_end"]) >= 0)
-		assert_true(entry.has("dep") and entry.has("cash") and entry.has("blind"))
+		assert_true(entry.has("dep") and entry.has("shattered") and entry.has("pot") and entry.has("blind"))
+		assert_true(float(entry["factor"]) >= 1.0 and float(entry["factor"]) <= Pot.factor_of(Pot.MAX_KEEPS))
 	assert_true(line.has("offered") and line.has("taken"))
 
 ## Jede Expansion samt zufälliger Patches (auch Firmware) läuft ohne Fehler durch.
@@ -49,10 +50,10 @@ func test_every_expansion_runs_with_patches() -> void:
 		_assert_clean(line)
 		assert_eq(line["rig"], [id], "%s steckt" % id)
 
-## Der gierige Bot mit Expansions, Aufschub und Auszahlen erreicht den ersten Boss ohne Fehler.
+## Der gierige Bot mit Expansions, Aufschub und Topf-Politik erreicht den ersten Boss ohne Fehler.
 func test_greedy_reaches_the_boss_with_a_rig() -> void:
 	var bot = Gierig.new()
-	bot.set_policy({"postpone": "once", "cash": "always"})
+	bot.set_policy({"postpone": "once", "take": "factor", "take_at": "2"})
 	var line := _play(bot, 3, {"grant": [Expansion.BACKUP, Expansion.PROGNOSE]}, 6)
 	_assert_clean(line)
 	var postponed := 0
@@ -62,6 +63,25 @@ func test_greedy_reaches_the_boss_with_a_rig() -> void:
 
 ## Ablation: was gesperrt ist, liegt nie aus und wird nie genommen; derselbe Seed mit
 ## derselben Sperre ergibt dieselbe Zeile.
+## Jede Topf-Politik: nach jeder geschafften Runde steht genau eine Entscheidung im Protokoll.
+func test_every_pot_policy_decides_each_round() -> void:
+	for policy in [{"take": "always"}, {"take": "never"}, {"take": "factor", "take_at": "2"},
+			{"take": "crystals", "take_at": "30"}]:
+		var bot = Gierig.new()
+		bot.set_policy(policy)
+		var line := _play(bot, 8, {}, 4)
+		_assert_clean(line)
+		var takes := 0
+		for entry: Dictionary in line["rounds"]:
+			if int(entry["stages"]) >= 1 and not bool(entry["boss"]):
+				assert_false((entry["pot"] as Dictionary).is_empty(), "%s: Runde %d entschieden" % [policy, int(entry["round"])])
+			if bool((entry["pot"] as Dictionary).get("take", false)):
+				takes += 1
+		if policy["take"] == "never":
+			assert_eq(takes, 0)
+		if policy["take"] == "always":
+			assert_gt(takes, 0)
+
 func test_banned_ids_never_show_and_stay_reproducible() -> void:
 	# Der erste Seed, dessen Grundlauf Runde 1 überlebt - sonst liegt nichts Sperrbares aus.
 	var run_seed := 42

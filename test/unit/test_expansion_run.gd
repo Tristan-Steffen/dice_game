@@ -44,9 +44,10 @@ func _safe_reroll(keep: Array) -> Dictionary:
 
 # --- Erwerb ---
 
-func test_bosses_offer_expansions_then_firmware() -> void:
+func test_bosses_offer_expansions_then_patches_then_firmware() -> void:
 	assert_true(run.rig_score_ctx().is_empty(), "ohne Expansion bleibt die Wertung unberührt")
-	for boss in 3:
+	assert_eq(ExpansionRig.MAX_OWNED, 2)
+	for boss in ExpansionRig.MAX_OWNED:
 		_win_boss()
 		assert_between(run.expansion_offers.size(), 1, ExpansionRig.OFFER_COUNT)
 		for id in run.expansion_offers:
@@ -56,8 +57,25 @@ func test_bosses_offer_expansions_then_firmware() -> void:
 		assert_true(run.take_expansion(pick))
 		assert_true(run.expansion_offers.is_empty())
 		assert_false(run.take_expansion(pick), "eine Wahl je Boss")
-	assert_eq(run.rig.owned.size(), 3)
+	assert_eq(run.rig.owned.size(), 2)
 	assert_false(run.rig_score_ctx().is_empty())
+	_win_boss()
+	assert_true(run.expansion_offers.is_empty(), "Boss 3 bietet keine Expansion")
+	assert_eq(run.firmware_offers.size(), GameRun.FIRMWARE_OFFERS, "Boss 3 bietet drei Patches")
+	var pairs: Array[String] = []
+	for p in run.firmware_offers:
+		assert_false(p.is_firmware, "Boss 3: keine Firmware")
+		assert_true(p.rarity >= Patch.Rarity.RARE, "Boss 3: ab Selten")
+		assert_true(run.rig.has(p.expansion))
+		var pair := "%s:%d" % [p.id, p.rarity]
+		assert_false(pairs.has(pair), "nie zweimal dasselbe Paar")
+		pairs.append(pair)
+	var chosen := run.firmware_offers[1]
+	var money := run.money
+	assert_true(run.take_firmware(1))
+	assert_true(run.firmware_offers.is_empty())
+	assert_eq(run.rig.copies(chosen.id), 1)
+	assert_eq(run.money, money, "die Wahl ist gratis")
 	_win_boss()
 	assert_true(run.expansion_offers.is_empty(), "Boss 4 bietet keine Expansion")
 	assert_false(run.firmware_offers.is_empty(), "Boss 4 bietet Firmware")
@@ -173,50 +191,79 @@ func test_wraparound_flips_at_the_exact_limit_once_per_leg() -> void:
 
 func test_backup_patches_shape_the_pot() -> void:
 	run.rig.add(Expansion.BACKUP)
-	assert_true(run.streak_survives_fumble())
-	assert_almost_eq(run.pot_loss(), 0.5, 0.001)
+	assert_eq(run.rig.fumble_keep_loss(4), 0)
+	assert_almost_eq(run.pot_loss(), ExpansionRig.BACKUP_POT_LOSS, 0.001)
 	_install(Patch.INCREMENT, 1)
 	_install(Patch.SNAPSHOT, 1)
-	assert_almost_eq(run.streak_gain(), 0.22, 0.0001)
-	assert_almost_eq(run.cash_cost(), 0.48, 0.0001)
+	assert_almost_eq(run.pot_deposit_bonus(), float(Patch.CATALOG[Patch.INCREMENT]["values"][0]) / 100.0, 0.0001)
 	_install(Patch.ARCHIVE, 5, LEG)
-	run.pot.money = 100
-	run.pot.energy = 4
+	run.pot.crystals[Pot.WARE_MONEY] = 100
+	run.pot.crystals[Pot.WARE_ENERGY] = 4
 	run.apply_round_start_charms()
 	# Zwei Plätze sind belegt: drei legendäre Archive, +30 %.
-	assert_eq(run.pot.money, 130, "Archiv: der Topf wächst zu Rundenbeginn")
-	assert_eq(run.pot.energy, 5)
-	assert_eq(int(run.rig_round_begin["pot_money"]), 30)
+	assert_eq(int(run.pot.crystals[Pot.WARE_MONEY]), 130, "Archiv: die Kristalle wachsen zu Rundenbeginn")
+	assert_eq(int(run.pot.crystals[Pot.WARE_ENERGY]), 5)
+	assert_eq(int(run.rig_round_begin["pot_crystals"][Pot.WARE_MONEY]), 30)
+	assert_eq(int(run.rig_round_begin["pot_added"]), 31)
 
-func test_live_system_locks_the_pot_and_clears_it_each_leg() -> void:
+func test_maintenance_pays_on_keep() -> void:
+	_install(Patch.MAINTENANCE, 1)
+	run.open_pot_decision()
+	var r := run.keep_pot()
+	assert_eq(int(r["money"]), 2)
+	assert_eq(run.money, 2)
+
+func test_snapshot_adds_crystals_before_converting() -> void:
+	_install(Patch.SNAPSHOT, 2, LEG)
+	run.pot.crystals[Pot.WARE_COIN] = int(Pot.PRICE[Pot.WARE_COIN])
+	run.open_pot_decision()
+	var r := run.take_pot()
+	var boosted := floori(float(Pot.PRICE[Pot.WARE_COIN]) * (1.0 + run.rig.take_bonus()) + 0.000001)
+	assert_eq(int(r["coins"]), boosted / int(Pot.PRICE[Pot.WARE_COIN]))
+	assert_eq(int(run.pot.crystals[Pot.WARE_COIN]), boosted % int(Pot.PRICE[Pot.WARE_COIN]))
+
+func test_live_system_keeps_by_itself_and_clears_each_leg() -> void:
 	_install(Patch.LIVE_SYSTEM)
-	run.pot.money = 30
-	assert_ne(run.pot_cash_refusal(), "")
-	assert_true(run.cash_out_pot().is_empty())
-	run.in_boss_round = true
+	run.pot.crystals[Pot.WARE_MONEY] = 30
+	run.apply_round_start_charms()
+	var r := run.open_pot_decision()
+	assert_true(bool(r["auto"]), "keine Entscheidung")
+	assert_false(run.pot_decision_pending)
+	assert_almost_eq(run.pot.factor(), 1.5, 0.0001, "der Faktor steigt von selbst")
+	assert_true(run.take_pot().is_empty())
+	run.apply_round_start_charms()
+	var won := _win_boss()
+	assert_true(bool(won["decision"]["auto"]), "auch nach dem Boss nicht")
+	var held := run.pot.crystals.duplicate()
 	run.advance_round()
 	assert_true(run.pot.is_empty(), "nach dem Boss beginnt er leer")
-	assert_eq(int(run.last_leg_pot_cleared["money"]), 30)
+	assert_almost_eq(run.pot.factor(), 1.0, 0.0001)
+	assert_eq(run.last_leg_pot_cleared, held)
+	assert_gte(int(held[Pot.WARE_MONEY]), 30)
 
-func test_cold_storage_unlocks_after_the_next_boss() -> void:
+func test_cold_storage_takes_only_after_a_boss() -> void:
 	_install(Patch.COLD_STORAGE)
-	run.pot.money = 30
-	assert_ne(run.pot_cash_refusal(), "", "gesperrt bis zum nächsten Boss")
+	run.pot.crystals[Pot.WARE_MONEY] = 30
+	run.pot.keeps = 2
+	assert_true(bool(run.open_pot_decision()["auto"]), "normale Runde: stehen lassen")
+	run.round_goal = 100
+	run.round_points = 300
+	var f := run.book_fumble(false)
+	assert_eq(int(run.pot.crystals[Pot.WARE_MONEY]), 30, "Fumbles zerstören keine Kristalle")
+	assert_almost_eq(float(f["factor"]), 1.0, 0.0001, "der Faktor fällt auf ×1")
+	run.apply_round_start_charms()
 	_win_boss()
-	assert_eq(run.pot_cash_refusal(), "")
-	run.in_boss_round = false
-	run.leg_round = GameRun.LEG_ROUNDS
-	run.advance_round()
-	assert_true(run.boss_pending())
-	assert_ne(run.pot_cash_refusal(), "", "das neue Angebot sperrt wieder")
+	assert_true(run.pot_decision_pending, "nach dem Boss darf er genommen werden")
+	assert_eq(run.pot_take_refusal(), "")
+	assert_false(run.take_pot().is_empty())
 
 # --- Fumble: Rollback, Undo, Fork ---
 
 func test_rollback_restores_the_table_and_halves_the_pot() -> void:
 	_fixed_pool(5)
 	run.rig.add(Expansion.ROLLBACK)
-	run.pot.money = 20
-	run.pot.steps = 4
+	run.pot.crystals[Pot.WARE_MONEY] = 20
+	run.pot.keeps = 4
 	engine.begin_round()
 	run.round_goal = 100000
 	engine.throw()
@@ -233,8 +280,8 @@ func test_rollback_restores_the_table_and_halves_the_pot() -> void:
 	assert_eq(engine.selected.slice(0, 2), [true, true], "die gehaltenen Würfel bleiben gehalten")
 	assert_true(engine.has_rolled, "die Hand läuft weiter")
 	assert_eq(run.round_points, points, "die Punkte sind gerettet")
-	assert_eq(run.pot.money, 10, "der Topf halbiert sich trotzdem")
-	assert_eq(run.pot.steps, 0, "die Reihe fällt")
+	assert_eq(int(run.pot.crystals[Pot.WARE_MONEY]), 10, "die Kristalle halbieren sich trotzdem")
+	assert_eq(run.pot.keeps, 4, "der Faktor bleibt")
 	assert_eq(run.farkle_count, 0, "kein Fumble")
 	result = engine.throw(_s([0, 1]))
 	assert_true(result["fumble"], "der zweite zählt ganz")
@@ -244,8 +291,8 @@ func test_rollback_restores_the_table_and_halves_the_pot() -> void:
 func test_manual_undo_costs_nothing_and_a_fumble_after_it_costs_everything() -> void:
 	_fixed_pool(5)
 	_install(Patch.UNDO)
-	run.pot.money = 20
-	run.pot.steps = 4
+	run.pot.crystals[Pot.WARE_MONEY] = 20
+	run.pot.keeps = 4
 	engine.begin_round()
 	run.round_goal = 100000
 	engine.throw()
@@ -255,8 +302,8 @@ func test_manual_undo_costs_nothing_and_a_fumble_after_it_costs_everything() -> 
 	_safe_reroll([0])
 	assert_false(engine.undo().is_empty())
 	assert_eq(engine.values, values)
-	assert_eq(run.pot.steps, 4, "von Hand bleibt die Reihe")
-	assert_eq(run.pot.money, 20)
+	assert_eq(run.pot.keeps, 4, "von Hand bleibt der Faktor")
+	assert_eq(int(run.pot.crystals[Pot.WARE_MONEY]), 20)
 	assert_true(engine.undo().is_empty(), "einmal je Hand")
 	var result := engine.throw(_s([0]))
 	assert_eq(result["reason"], "rollback", "der Rollback der Runde greift nach dem Undo")
@@ -357,10 +404,12 @@ func test_a_whole_run_of_five_bosses() -> void:
 			assert_true(run.take_firmware(pick, 0 if target.is_full() else -1))
 		if run.run_won():
 			break
+		if run.pot_decision_pending:
+			assert_false((engine.take_pot() if run.pot.factor() >= 2.0 else engine.keep_pot()).is_empty())
 		run.advance_round()
 	assert_true(run.run_won(), "fünf Bosse geschafft")
 	assert_eq(run.bosses_beaten, GameRun.BOSS_COUNT)
-	assert_eq(run.rig.owned.size(), 3)
+	assert_eq(run.rig.owned.size(), ExpansionRig.MAX_OWNED)
 	var firmware := 0
 	for e in run.rig.owned:
 		if e.firmware() != null:

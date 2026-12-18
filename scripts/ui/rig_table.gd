@@ -1,7 +1,7 @@
 class_name RigTable
 extends RefCounted
 ## Reine Auskünfte für die Expansions am Tisch; scene_root inszeniert sie. Ansage-Entwurf,
-## Marken der Kombi-Chips, Quelle eines Wertungs-Schritts im Feld, Farben, Notizen und der Tooltip des Felds.
+## Marken der Kombi-Chips, Quelle eines Wertungs-Schritts im Feld, Farben, Notizen und das Datenblatt des Felds.
 
 ## Eigene Marke der Ansage: nicht Gold (Auswahl), nicht eine Wertungsfarbe.
 const CALL_COLOR := Color("4d8dff")
@@ -66,24 +66,82 @@ static func patch_slot(rig: ExpansionRig, expansion_id: String, patch_id: String
 static func factor_tint(x: float) -> Color:
 	return CasinoStyle.GREEN if x >= 1.0 else CasinoStyle.RED
 
-## Tooltip des Felds: {title, body, accent}; slot −1 = Maschine bzw. Deckel.
-static func field_tip(run: GameRun, place: int, slot: int) -> Dictionary:
+## Das DATENBLATT eines Platzes für die Grube: {title, sub, rule, live: [{text, color}], rows: [{name, effect,
+## tag, color, firmware, count, empty}] × 5 (verschlossen: keine), empty, focus, headline}. slot −1 = Maschine.
+static func sheet(run: GameRun, place: int, slot := -1, headline := "") -> Dictionary:
 	if run == null or place < 0 or place >= ExpansionRig.MAX_OWNED:
 		return {}
 	if place >= run.rig.owned.size():
-		return {"title": "Boss %d" % (place + 1), "body": "Unter dem Deckel wartet eine Expansion: der Sieg über Boss %d bringt die Wahl." % (place + 1),
-			"accent": CLOSED_ACCENT}
+		return {"title": "Boss %d" % (place + 1), "sub": "Expansion · noch verschlossen",
+			"rule": "Boss %d bringt die Wahl einer Expansion." % (place + 1), "live": [], "rows": [], "empty": true,
+			"focus": -1, "headline": headline}
 	var e := run.rig.owned[place]
-	if slot >= 0 and slot < e.slots.size():
-		var p: Patch = e.slots[slot]
+	var lines := run.rig.explain(e, {"money": run.money, "crystals": run.pot.total(), "keeps": run.pot.keeps})
+	var seen: Array[String] = []
+	for p in e.slots:
+		if p != null and not seen.has(p.id):
+			seen.append(p.id)
+	# explain: Regel, Zustand, dann je Patch-Sorte eine Zeile in Platzfolge.
+	var state_end := maxi(1, lines.size() - seen.size())
+	var live: Array = []
+	for i in range(1, state_end):
+		var text := lines[i]
+		if e.id == Expansion.PROGNOSE and text.begins_with("Ansage: "):
+			text = _call_line(run.rig)
+		live.append({"text": text, "color": _live_color(run, e.id, text)})
+	var rows: Array = []
+	var used := 0
+	var first := {}
+	for s in e.slots.size():
+		var p: Patch = e.slots[s]
 		if p == null:
-			return {"title": "Freier Steckplatz", "body": "%s · Patches gibt es nur im Laden." % e.display_name,
-				"accent": CLOSED_ACCENT}
-		var head := "Firmware" if p.is_firmware else Patch.rarity_name(p.rarity)
-		return {"title": p.display_name, "body": "%s · %s\n%s" % [head, e.display_name, p.text()],
-			"accent": ExpansionBody.FIRMWARE_COLOR if p.is_firmware else Patch.rarity_color(p.rarity)}
-	var lines := run.rig.explain(e, {"money": run.money, "pot_worth": run.pot.worth(), "streak_steps": run.pot.steps})
-	return {"title": e.display_name, "body": "\n".join(lines), "accent": CasinoStyle.CREAM}
+			rows.append({"name": "frei", "effect": "", "tag": "", "color": CLOSED_ACCENT, "firmware": false,
+				"count": 0, "empty": true})
+			continue
+		used += 1
+		var n := 1 if p.is_firmware else e.count(p.id)
+		var effect := p.text()
+		if first.has(p.id):
+			effect = "zählt zu Platz %d" % (int(first[p.id]) + 1)
+		elif not p.is_firmware and (n > 1 or p.id == Patch.BRANCHING or p.id == Patch.TAIL_CALL):
+			var label := ("%d× %s" % [n, p.display_name]) if n > 1 else p.display_name
+			effect = _summed(lines, state_end + seen.find(p.id), label, p, run.rig)
+		if not first.has(p.id):
+			first[p.id] = s
+		rows.append({"name": p.display_name, "effect": effect,
+			"tag": Patch.FIRMWARE_NAME if p.is_firmware else Patch.rarity_name(p.rarity),
+			"color": ExpansionBody.FIRMWARE_COLOR if p.is_firmware else Patch.rarity_color(p.rarity),
+			"firmware": p.is_firmware, "count": n, "empty": false})
+	return {"title": e.display_name, "sub": "Expansion · %d von %d Plätzen" % [used, e.slots.size()], "rule": e.rule,
+		"live": live, "rows": rows, "empty": false, "focus": clampi(slot, -1, e.slots.size() - 1), "headline": headline}
+
+## „Ansage: Full House ×3“: jede Ansage mit ihrem Faktor wie an der Marke des Chips.
+static func _call_line(rig: ExpansionRig) -> String:
+	var parts: Array[String] = []
+	for k in rig.calls:
+		var x := ExpansionRig.call_factor(k) + rig.sum(Patch.MODEL_SIZE)
+		if rig.firmware(Patch.ENSEMBLE):
+			x *= ExpansionRig.ENSEMBLE_FACTOR
+		parts.append("%s ×%s%s" % [DiceScoring.label_for(k), Patch.number(x), " ✓" if rig.ensemble_used.has(k) else ""])
+	return "Ansage: " + ", ".join(parts)
+
+## Die summierte Wirkung aus der Zeile von explain, sonst aus der Summe des Rigs.
+static func _summed(lines: Array[String], at: int, label: String, p: Patch, rig: ExpansionRig) -> String:
+	var prefix := label + ": "
+	if at >= 0 and at < lines.size() and lines[at].begins_with(prefix):
+		return lines[at].substr(prefix.length())
+	return Patch.text_for(p.id, rig.sum(p.id))
+
+## Ansage blau, Schulden rot, Verbrauchtes gedämpft, sonst ruhig.
+static func _live_color(run: GameRun, expansion_id: String, text: String) -> Color:
+	if (expansion_id == Expansion.PROGNOSE and (text.begins_with("Ansage") or text.begins_with("Autopilot"))) \
+			or text.begins_with("Monochrom"):
+		return CALL_COLOR
+	if text.begins_with("Schulden") and run.money < 0:
+		return CasinoStyle.RED
+	if text.ends_with("verbraucht.") or text.ends_with("fehlt."):
+		return CasinoStyle.CARD_MALUS
+	return CasinoStyle.CREAM
 
 ## Notizen des Rundenbeginns aus GameRun.rig_round_begin und last_wraparound.
 static func round_begin_notes(report: Dictionary, wrap: Dictionary) -> Array[String]:
@@ -94,15 +152,9 @@ static func round_begin_notes(report: Dictionary, wrap: Dictionary) -> Array[Str
 		out.append("Overflow: +$%d" % int(report["money"]))
 	if int(report.get("energy", 0)) > 0:
 		out.append("Umbuchung: +%d Energie" % int(report["energy"]))
-	var pot_money := int(report.get("pot_money", 0))
-	var pot_energy := int(report.get("pot_energy", 0))
-	if pot_money > 0 or pot_energy > 0:
-		var parts: Array[String] = []
-		if pot_money > 0:
-			parts.append("+$%d" % pot_money)
-		if pot_energy > 0:
-			parts.append("+%d Energie" % pot_energy)
-		out.append("Archiv: Topf " + ", ".join(parts))
+	var pot_added := int(report.get("pot_added", 0))
+	if pot_added > 0:
+		out.append("Archiv: Topf +%d Kristalle" % pot_added)
 	if not wrap.is_empty():
 		out.append("Wraparound: −$%d → $%d" % [-int(wrap.get("from", 0)), int(wrap.get("to", 0))])
 	return out

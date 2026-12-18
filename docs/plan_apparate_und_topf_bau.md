@@ -50,7 +50,9 @@ VOR der Wertung (wie `combo_growth`), Runtime und Rekursion ändern die Zahl der
 - Live-System: der Topf läßt sich nie auszahlen; sein Wert ist Geld/3 + Energie + 2 je Münze, Stempel und Modul.
 - Wahl nach dem Boss: gibt es weniger als drei mögliche, liegen weniger aus.
 
-**Patch-Feld**: alle drei Plätze würfeln unabhängig, nie dreimal dasselbe Paar aus Patch und Seltenheit. Firmware liegt nur aus, wenn ihre Expansion noch keine trägt.
+**Patch-Feld**: EIN Platz (`ShopStock.PATCH_FIELD`); Firmware liegt nur aus, wenn ihre Expansion noch keine trägt. Die Wahl nach Boss 3
+(`roll_boss_patches`) würfelt drei Patches ab Selten, nie zweimal dasselbe Paar aus Patch und Seltenheit, und läuft über
+`firmware_offers`/`take_firmware` samt Platzwahl.
 
 ## B. Schnittstellen
 

@@ -7,9 +7,11 @@ Zahlen sind Vorschläge; gültig ist die Konstante im Code (`GameRun`, `Pot`, `E
 vom Simulator.
 
 Abweichungen vom Plan:
-- Das Patch-Feld steht als Spalte übereinander rechts der Charms im Regal (`SecretShopView.PATCHES`), nicht neben den Paket-Bahnen.
-- Die Grubenkamera ist nach rechts versetzt (`scene_root.PIT_ZOOM_RIGHT`): alle drei Maschinen samt Schild stehen im Bild.
-  Der Preis ist die linke Spalte der Kombi-Chips, die am Bildrand angeschnitten ist; Namen liest man an der Station KOMBINATIONEN.
+- Das Patch-Feld ist EIN Platz rechts der Charms im Regal (`SecretShopView.PATCHES`), nicht neben den Paket-Bahnen; sein hohes Schild nennt die Wirkung.
+- Höchstens ZWEI Expansions (2026-12-18). Ihr Platz ist links und rechts der Wertung (`ExpansionFieldBody.flank`), nicht neben der Grube;
+  die Grubenkamera zielt wieder mittig und zeigt beide, eine eigene Station gibt es nicht.
+- Der Topf zeigt in der Grube nur seine Ware; Reihe, Inhalt, nächste Ware und AUSZAHLEN stehen im Hub (`PotPanelView`) an der Stelle des alten Punktestands.
+- Nach der Hand fliegen die Würfel im Trage-Bogen auf ihre Sitze im Vorrat zurück (`_fly_dice_home`), statt im Tisch zu versinken.
 
 ## 1. Ziele [E]
 
@@ -385,9 +387,9 @@ Im Simulator bringt der Topf rund $16 je Runde, 33 Energie und 2–3 Münzen je 
 ## 4. Das Patch-Feld im Laden
 
 - **[E]** Ein Feld im Laden verkauft NUR Patches, und nur dort gibt es welche. Geld aus dem Topf wird so zu Patches.
-- **[E]** Es bietet DREI zur Wahl, der Spieler nimmt einen. **[V]** Alle drei liegen offen mit Wirkung, Seltenheit, Expansion und
-  eigenem Preis; nach dem Kauf ist das Feld bis zum nächsten Nachschub leer.
-- **[V]** Es steht im REGAL neben den vier Paket-Bahnen und kostet Geld. Nachschub tauscht alle drei mit.
+- **[E]** Es bietet EINEN Patch (2026-12-18, vorher drei). **[V]** Er liegt offen mit Wirkung, Seltenheit, Expansion und Preis;
+  nach dem Kauf ist das Feld bis zum nächsten Nachschub leer.
+- **[V]** Es steht im REGAL neben den vier Paket-Bahnen und kostet Geld. Nachschub tauscht ihn mit.
 - **[V]** Nur Patches für Expansions, die der Spieler hat. Bis zum ersten Boss ist das Feld zu („KEINE EXPANSION“).
 - **[V]** Wer kauft, steckt sofort; sind alle fünf Plätze voll, wählt er den alten, der weicht.
 
@@ -412,7 +414,8 @@ Maßstab: ein Charm kostet $6–20, ein Stempel-Paket $9–25.
 - **[E]** Ein erreichter Blind bleibt erreicht: kein Fumble wirft die Punkte unter ihn.
 - **[V]** Ebenso bleibt jede erreichte Überladung erreicht: die Punkte fallen nie unter den letzten vollen Balken.
 - **[E]** Ein zurückgerollter Fumble (Expansion Rollback) rettet Hand und Punkte, halbiert aber den Topf.
-- **[V]** Neben der Fumble-Chance steht der Einsatz: „28 % · Topf in Gefahr“.
+- **[E]** Gezeigt wird nur die Stufe des Fumble-Risikos (fünf Stufen samt Farbe), nie eine Prozentzahl; der Neuwurf-Knopf trägt
+  ihre Farbe und bei vollem Topf „· Topf!“. „Nehmen“ nennt, was die Kombination bringt („Nehmen · 112“), nie die Punkte der Hand.
 
 ## 6. Offen für Eichung und Bau
 
@@ -439,7 +442,8 @@ Die Regeln stehen; nichts hiervon muß vor dem Bauplan entschieden werden.
 - **[E]** Das Ziel des Bosses wächst beim Aufschieben mit, es friert nicht ein.
 - **[E]** Es beträgt **250 %** des laufenden Blinds (so viel wie Überladung 3), dazu kommt eine Kondition. Eine der Konditionen hebt es
   stattdessen auf **500 %** (heute `HIGH_EXPECTATIONS`, ×6).
-- **[E]** Bosse 1–3 geben je eine Expansion, Boss 4 eine legendäre Firmware, Boss 5 ist das Finale.
+- **[E]** Höchstens ZWEI Expansions (2026-12-18): Boss 1 und 2 geben je eine, Boss 3 einen von drei Patches ab Selten für die
+  eigenen Expansions (ohne Firmware, gratis), Boss 4 eine legendäre Firmware, Boss 5 ist das Finale.
 - **[E]** Ein verfehlter Blind beendet den Lauf, ein verlorener Boss auch.
 - **[E]** Die ersten 4 Runden sind zum AUFBAUEN da: erste Charms, ein, zwei Verbesserungen, nichts Großes. Sie brauchen keine
   eigene Regel je Runde.

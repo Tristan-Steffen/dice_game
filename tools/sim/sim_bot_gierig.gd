@@ -5,10 +5,11 @@ extends "res://tools/sim/sim_bot.gd"
 ## des Laufs (siehe Plan).
 ##
 ## Politik (--policy key=wert,...):
-##   cash=always|threshold|never (Vorgabe always: gemessen am besten), cash_at=<Topf-Wert für threshold>
+##   take=always|never|factor|crystals (Vorgabe always: gemessen am besten), take_at=<Faktor bzw. Kristalle>,
+##   keep_from=<Bosse, bis dahin immer nehmen>
 ##   postpone=never|once|smart, post_margin=<typische Runde ÷ Boss-Ziel, unter dem smart aufschiebt>,
 ##   post_hard=<Konditionen, die smart immer aufschiebt, mit / getrennt>, post_max=<Aufschübe je Etappe>
-##   risk=<Gewicht der Fumble-Kosten>, pot_scale=<Topf-Wert, der einen Blind an Punkten wiegt>
+##   risk=<Gewicht der Fumble-Kosten>, pot_scale=<Topf-Dollar, die einen Blind an Punkten wiegen>
 ##   patches=1|0, exp=<Vorzugsreihe der Expansions, mit / getrennt>, k=<Stichproben je Neuwurf>
 
 ## Stichproben-Hände je Schätzung; feste Saat = gemeinsame Zufallszahlen für Vorher/Nachher.
@@ -103,21 +104,21 @@ func pick_expansion(_sim, offers: Array[String]) -> String:
 	return offers[0]
 
 func pick_firmware(_sim, offers: Array[Patch]) -> int:
+	if not offers.is_empty() and not offers[0].is_firmware:
+		# Patch-Wahl nach Boss 3: der seltenste.
+		var best := 0
+		for i in offers.size():
+			if offers[i].rarity > offers[best].rarity:
+				best = i
+		return best
 	for id in FIRMWARE_ORDER:
 		for i in offers.size():
 			if offers[i].id == id:
 				return i
 	return 0 if not offers.is_empty() else -1
 
-## threshold: ab cash_at Topf-Wert; always: immer; never: nie.
-func want_cash_out(sim, _where: String) -> bool:
-	var run: GameRun = sim.run
-	match p_str("cash", "always"):
-		"always":
-			return true
-		"never":
-			return false
-	return run.pot.worth() >= p_float("cash_at", 12.0)
+func want_take_pot(sim) -> bool:
+	return take_by_policy(sim, "always", 2.0)
 
 func want_undo(sim, before: int) -> bool:
 	var engine: RoundEngine = sim.engine
@@ -138,11 +139,14 @@ func after_throw(sim) -> Dictionary:
 		return {"action": "take", "slots": best}
 	var sample := sample_reroll(engine, best, int(p_float("k", 12)))
 	var gain := float(sample.x) - now
-	# Ein Fumble kostet außer der Hand halbe Rundenpunkte, den Topf und die Reihe.
+	# Ein Fumble kostet außer der Hand halbe Rundenpunkte, Kristalle und Faktor.
 	var points := run.round_points
 	var lost := float(points - run.fumble_points(points))
-	var pot_value := run.pot.worth() * run.pot_loss() + 0.5 * float(run.pot.steps)
-	var pot_cost := pot_value * float(run.effective_goal()) / maxf(1.0, p_float("pot_scale", 10.0))
+	var pot_value := pot_dollars(run) * run.pot_loss() + 2.0 * float(run.rig.fumble_keep_loss(run.pot.keeps))
+	var pot_cost := pot_value * float(run.effective_goal()) / maxf(1.0, p_float("pot_scale", 20.0))
+	# In der Boss-Runde zählt nur der Sieg.
+	if run.is_boss_round():
+		pot_cost = 0.0
 	var cost := float(sample.y) * p_float("risk", 1.0) * (lost + pot_cost)
 	if gain > cost:
 		return {"action": "reroll", "slots": best, "now": int(now)}

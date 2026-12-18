@@ -20,27 +20,30 @@ const RECURSION := "recursion"
 const IDS := [ROLLBACK, BACKUP, BOOTLOADER, OVERFLOW, PROGNOSE, SHADER_ID, HOT_SWAP, RUNTIME, RECURSION]
 const SLOTS := 5
 
+## Die EINE Größe der Wabe (dieselbe wie die der Kachel); das Modell ist für SIZE 1 gebaut.
+const SIZE := PatchTileBody.SIZE
 ## Inkreis des Sockels; Kacheln (PatchTileBody.INRADIUS) docken mit GAP Fuge an.
-const CORE := 1.0
-const GAP := 0.05
+const CORE := 1.0 * SIZE
+const GAP := 0.05 * SIZE
 ## Bildwinkel der Steckplätze (0° = Bild-rechts, 90° = Bild-oben), vorn zuerst; 90° ist der Anschluß.
 const SIDES := [270.0, 210.0, 330.0, 150.0, 30.0]
 ## Höchster Punkt der Maschinen über dem Tisch (Shader-Karte mit Slotblech).
-const HEIGHT := 1.45
-const LID_INRADIUS := 1.5
-const LID_HEIGHT := 0.1
-const LID_SLIDE := 1.9
+const HEIGHT := 1.45 * SIZE
+const LID_INRADIUS := 1.5 * SIZE
+const LID_HEIGHT := 0.1 * SIZE
+const LID_SLIDE := 1.9 * SIZE
 ## So tief wartet die Maschine unter dem geschlossenen Deckel.
-const RISE_DEPTH := 2.0
+const RISE_DEPTH := 2.0 * SIZE
 const DOCK_FOLD := 80.0
-const DOCK_DROP := 0.8
+const DOCK_DROP := 0.8 * SIZE
 const OPEN_TIME := 0.5
 const RISE_TIME := 0.7
 const DOCK_TIME := 0.6
 const LEAVE_FOLD := 70.0
 const FLASH_TIME := 0.6
 const BLINK_HZ := 2.5
-const SEAL_COLOR := Color("#ff4d5e")
+## Das leere Bett bleibt zurückhaltend: das Siegel liest nur aus der Nähe.
+const SEAL_COLOR := Color(0.34, 0.36, 0.42)
 const LAMP_ON := 1.0
 
 ## Segmente je Ziffer in der Reihenfolge a..g (oben, rechts oben, rechts unten, unten, links unten, links oben, Mitte).
@@ -307,9 +310,9 @@ func _build() -> void:
 	_lid.material_override = _lid_mat
 	_lid.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_lid)
-	_seal = StationParts.label(self, "Siegel", "BOSS", Vector3(0.0, LID_HEIGHT + 0.1, 0.0), 0.46, SEAL_COLOR)
+	_seal = StationParts.label(self, "Siegel", "BOSS", Vector3(0.0, LID_HEIGHT + 0.1 * SIZE, 0.0), 0.46 * SIZE, SEAL_COLOR)
 	_seal.font_size = 96
-	_seal.pixel_size = 0.46 / 96.0
+	_seal.pixel_size = 0.46 * SIZE / 96.0
 
 func _set_model(id: String) -> void:
 	if id == _model_id and _model != null:
@@ -329,6 +332,7 @@ func _set_model(id: String) -> void:
 		_scenes[path] = load(path)
 	_model = (_scenes[path] as PackedScene).instantiate() as Node3D
 	_model.name = "Modell"
+	_model.scale = Vector3.ONE * SIZE
 	_machine.add_child(_model)
 	for mesh in _model.find_children("*", "MeshInstance3D", true, false):
 		(mesh as MeshInstance3D).material_override = _korpus
@@ -345,24 +349,24 @@ func _lid_mesh() -> ArrayMesh:
 		var a := deg_to_rad(30.0 + 60.0 * k)
 		var out := Vector3(sin(a), 0.0, cos(a))
 		b.slide = Vector2(out.x, out.z) * LID_SLIDE
-		var nudge := out * 0.012
+		var nudge := out * 0.012 * SIZE
 		var c0 := PatchTileBody.Build.hex_corner(LID_INRADIUS, k)
 		var c1 := PatchTileBody.Build.hex_corner(LID_INRADIUS, k + 1)
 		var pts := [nudge, c0 + nudge, c1 + nudge]
 		b.wedge(pts, y0, LID_HEIGHT, iron, 0.68)
 		b.tri(pts[0] + Vector3(0, LID_HEIGHT, 0), pts[1] + Vector3(0, LID_HEIGHT, 0), pts[2] + Vector3(0, LID_HEIGHT, 0),
 			Vector3.UP, iron, 0.68)
-		var r0 := (LID_INRADIUS - 0.1) / LID_INRADIUS
-		var top := LID_HEIGHT + 0.006
+		var r0 := (LID_INRADIUS - 0.1 * SIZE) / LID_INRADIUS
+		var top := LID_HEIGHT + 0.006 * SIZE
 		b.quad(c0 * r0 + nudge + Vector3(0, top, 0), c0 + nudge + Vector3(0, top, 0), c1 + nudge + Vector3(0, top, 0),
 			c1 * r0 + nudge + Vector3(0, top, 0), Vector3.UP, alu, 0.68)
-		var s := 0.62 / LID_INRADIUS
+		var s := 0.62 * SIZE / LID_INRADIUS
 		var seal := [nudge, c0 * s + nudge, c1 * s + nudge]
-		b.wedge(seal, LID_HEIGHT, LID_HEIGHT + 0.08, dark, 0.25)
-		var st := Vector3(0, LID_HEIGHT + 0.08, 0)
+		b.wedge(seal, LID_HEIGHT, LID_HEIGHT + 0.08 * SIZE, dark, 0.25)
+		var st := Vector3(0, LID_HEIGHT + 0.08 * SIZE, 0)
 		b.tri(seal[0] + st, seal[1] + st, seal[2] + st, Vector3.UP, dark, 0.25)
 		var ri := 0.54 / 0.62
-		st.y += 0.005
+		st.y += 0.005 * SIZE
 		b.quad(seal[1] * ri + st, seal[1] + st, seal[2] + st, seal[2] * ri + st, Vector3.UP, brass, 0.63)
 	return b.commit()
 

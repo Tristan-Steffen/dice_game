@@ -77,7 +77,7 @@ func _initialize() -> void:
 	start_ms = Time.get_ticks_msec()
 
 func _build() -> void:
-	# Am Tisch, rechts der Grube.
+	# Am Tisch, links und rechts der Wertung.
 	field = ExpansionFieldBody.new()
 	field.set_sources(glyphs)
 	field.position = FIELD_CENTER + Vector3(0, 0.0, 0)
@@ -85,7 +85,7 @@ func _build() -> void:
 	var s2 := slots(5, 0)
 	s2[2] = {"id": "ruecklauf", "rarity": 4, "firmware": true}
 	field.seat([{"id": "rollback", "slots": s2, "armed": true},
-		{"id": "overflow", "slots": slots(3, 1), "digits": "-35"}, {"id": "", "slots": []}], true)
+		{"id": "overflow", "slots": slots(3, 1), "digits": "-35"}], true)
 	# Bühne abseits: dunkle Platte.
 	var floor_mesh := MeshInstance3D.new()
 	var plane := BoxMesh.new()
@@ -129,7 +129,7 @@ func _build() -> void:
 	stage_field.position = STAGE + Vector3(0, 0, 40.0)
 	root.add_child(stage_field)
 	stage_field.seat([{"id": "prognose", "slots": slots(5, 3), "armed": true},
-		{"id": "hot_swap", "slots": slots(2, 4), "armed": true}, {"id": "recursion", "slots": slots(4, 5), "alarm": true}], true)
+		{"id": "hot_swap", "slots": slots(2, 4), "armed": true}], true)
 
 func _look(at: Vector3, from: Vector3, fov := 40.0) -> void:
 	cam.fov = fov
@@ -189,9 +189,9 @@ func _process(_delta: float) -> bool:
 		2:
 			print("PIT-KAMERA ", rig.global_position, " fov ", rig.fov, " keep ", rig.keep_aspect)
 			var size := Vector2(root.size)
-			for i in 3:
+			for i in ExpansionFieldBody.PLACES:
 				print("  Wabe %d -> %s, Name -> %s" % [i, rig.unproject_position(field.place_world(i)) / size,
-					rig.unproject_position(field.to_global(ExpansionFieldBody.LABEL_AT[i])) / size])
+					rig.unproject_position(field.label_world(i)) / size])
 			for c in [Vector3(7.6, 0, -5.175), Vector3(7.6, 0, 5.175), Vector3(-7.6, 0, -5.175), Vector3(-7.6, 0, 5.175)]:
 				print("  Ecke %s -> %s" % [c, rig.unproject_position(field.to_global(c)) / size])
 			_look(FIELD_CENTER, FIELD_CENTER + Vector3(-9.0, 16.0, -4.0), 45.0)
@@ -246,7 +246,7 @@ func _process(_delta: float) -> bool:
 			_then("33_station_wetten", 0)
 		28:
 			var size := Vector2(root.size)
-			for i in 3:
+			for i in ExpansionFieldBody.PLACES:
 				var lab := field.name_label(i)
 				var a := rig.unproject_position(lab.global_position + Vector3(0.33, 0, 0))
 				var b := rig.unproject_position(lab.global_position - Vector3(0.33, 0, 0))

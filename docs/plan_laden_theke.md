@@ -1,6 +1,6 @@
 # Plan: Der LADEN als THEKE (Spieler-Entscheid 2026-12-08)
 
-Gebaut. Seit 2026-12-17 steht rechts der Charms das PATCH-FELD als Spalte (`SecretShopView.PATCHES`, `docs/plan_apparate_und_topf.md`); Deals gibt es nicht mehr, die Runde legt sich mit dem ersten Wurf bzw. der Boss-Entscheidung fest.
+Gebaut. Rechts der Charms steht das PATCH-FELD mit EINEM Platz (`SecretShopView.PATCHES` = `ShopStock.PATCH_FIELD`, Wanne `patch0` über dem hohen Schild `patch_sign0` mit Expansion, Preis, Patch in seiner Seltenheit und Wirkung; `docs/plan_apparate_und_topf.md`); Deals gibt es nicht mehr, die Runde legt sich mit dem ersten Wurf bzw. der Boss-Entscheidung fest.
 
 Der Laden verläßt den Hub und wird EIN festes Bauteil des Tisches, zusammen mit dem
 Schwarzmarkt. Vorlage ist der Blender-Entwurf „A · Theke“, Runde 2:

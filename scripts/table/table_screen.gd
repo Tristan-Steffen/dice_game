@@ -166,8 +166,8 @@ var led_strip: LedStripView
 ## Fassung des Chip-Trays (Geldstand als Rinnen-Börse) rechts des Wett-Tresens, plus die
 ## LED-Leiste Hub <-> Tray (Geld-Lichtläufe).
 var treasure_window: TreasureChestView
-## Das Feld der EXPANSIONS rechts der Grube (Display-Pixel; leer = nicht gestellt).
-var expansion_field_rect := Rect2()
+## Die Plätze der EXPANSIONS links und rechts der Wertung (Display-Pixel, je Wabe samt Schild).
+var expansion_rects: Array[Rect2] = []
 ## Die ÖFFNUNGS-FLÄCHE rechts vom Pool.
 var opening_window: PackChoiceView
 var treasure_strip: LedStripView
@@ -270,17 +270,10 @@ const PIT_PAYOUT := 8
 ## 9 ist frei.
 
 ## 10-15 sind frei.
-## Die WÜRFEL-Hebebühnen: der Vorrat hat seinen einen Platz (dessen PARK-Zustand ist
-## das offene PIT, in dem der Träger steht), und der SCHLUCK zieht abgelegte Würfel
-## an ihren Liegeplätzen ein - je Grubenwürfel eine BAHN, damit alle ZUGLEICH gehen;
-## die Bahnen 3-5 hängen hinten an.
+## Die WÜRFEL-Hebebühne des Vorrats (ihr PARK-Zustand ist das offene PIT, in dem der Träger steht).
 const PIT_POOL := 16
-const PIT_SWALLOW0 := 17
-const SWALLOW_PIT_COUNT := 6
 
-## 20 ist frei; die Schluck-Bahnen 3-5 hängen dahinter an.
-const SWALLOW_HEAD := 3
-const PIT_SWALLOW_TAIL0 := 21
+## 17-24 sind frei (die Schluck-Bahnen sind tot).
 
 ## Die VERTIEFUNGEN der Paket-Plätze im Laden, je Platz eine - offen, solange die
 ## Ladenseite steht. Die ersten drei liegen hier, die vierte auf dem frei gewordenen
@@ -315,13 +308,6 @@ const PIT_SOCKET := 48
 ## Der Löcher-Platz EINES Wett-Plots.
 static func side_bet_pit(index: int) -> int:
 	return PIT_SIDE_BET0 + clampi(index, 0, 2)
-
-## Der Löcher-Platz EINER Schluck-Bahn.
-static func swallow_pit(lane: int) -> int:
-	var clamped := clampi(lane, 0, SWALLOW_PIT_COUNT - 1)
-	if clamped < SWALLOW_HEAD:
-		return PIT_SWALLOW0 + clamped
-	return PIT_SWALLOW_TAIL0 + clamped - SWALLOW_HEAD
 
 var _pit_rects: Array[Rect2] = []
 var _pit_radii := PackedFloat32Array()
@@ -800,22 +786,13 @@ func _build_pit_beckon() -> void:
 		pit_beckon.add_child(label)
 	pit_window.add_child(pit_beckon)
 
-## Oberkante des Schilds im Grubenfenster: darüber steht die Inhaltszeile des Topfs.
-var _beckon_top := 0.0
-
-func set_pit_beckon_top(px: float) -> void:
-	if is_equal_approx(px, _beckon_top):
-		return
-	_beckon_top = px
-	_fit_pit_beckon()
-
 func _fit_pit_beckon() -> void:
 	var h := pit_window.size.y
-	pit_beckon.position = Vector2(0.0, _beckon_top)
-	pit_beckon.size = pit_window.size - Vector2(0.0, _beckon_top)
+	pit_beckon.position = Vector2.ZERO
+	pit_beckon.size = pit_window.size
 	# Über dem Netz-Feld, nicht darauf.
 	if pit_info_bar != null and pit_info_bar.size.y > 0.0:
-		pit_beckon.size.y = clampf(pit_info_bar.position.y - pit_window.position.y - _beckon_top, h * 0.3, h)
+		pit_beckon.size.y = clampf(pit_info_bar.position.y - pit_window.position.y, h * 0.3, h)
 	var title: Label = pit_beckon.get_child(0)
 	title.add_theme_font_size_override("font_size", int(h * PIT_BECKON_TITLE_SHARE))
 	title.add_theme_constant_override("outline_size", int(h * 0.02))
@@ -1187,10 +1164,9 @@ func show_opening_window(shown: bool) -> void:
 	opening_window.visible = shown
 	_sync_reflection_windows()
 
-## Stellt das Feld der Expansions auf rect (Display-Pixel); es hängt am Haupt-Bus.
-func place_expansion_field(rect: Rect2) -> void:
-	expansion_field_rect = rect
-	link_main_bus()
+## Meldet die Plätze der Expansions (Display-Pixel); sie hängen an keiner Ader, ihr Licht läuft gerade in die Wertung.
+func place_expansion_field(rects: Array[Rect2]) -> void:
+	expansion_rects = rects.duplicate()
 
 ## Die Grube des Trays in Display-Pixeln.
 func tray_pit_rect() -> Rect2:
@@ -1280,8 +1256,8 @@ func deck_furniture(extra: Array = []) -> Array:
 	raw.append(["ROM BANK", combo_card_rect(), PcbDeckView.KIND_CARD])
 	if hub != null and hub.size.x > 4.0:
 		raw.append(["HUB", Rect2(hub.position, hub.size), PcbDeckView.KIND_HUB])
-	if expansion_field_rect.size.x > 4.0:
-		raw.append(["EXPANSION", expansion_field_rect, PcbDeckView.KIND_MARKET])
+	for rect in expansion_rects:
+		raw.append(["EXPANSION", rect, PcbDeckView.KIND_MARKET])
 	for entry in [["WETTEN", side_bet_window], ["MARKT", secret_shop_window],
 			["CHIPS", treasure_window], ["ENERGIE", null]]:
 		if entry[0] == "ENERGIE":
@@ -1692,6 +1668,8 @@ func _lay_combo_wiring() -> void:
 	for end: Array in [[ys.x, Vector2(0, -1)], [ys.y, Vector2(0, 1)]]:
 		if end[1].y > 0.0 and _hub_joined():
 			continue  # unten zapft nichts mehr: der Haupt-Bus ist dort gefallen
+		if end[1].y < 0.0 and _combo_exit_under_score():
+			continue  # oben verläßt die Wertungs-Ader den Ring an der Ecke
 		knots.append({"at": Vector2(cross, end[0]), "dir": end[1], "reach": reach,
 			"branch": LedStripView.TRACKS, "rail": LedStripView.RAIL_TRACKS})
 	var stubs: Array[PackedVector2Array] = []
@@ -2463,6 +2441,9 @@ func score_route(from_px: Vector2, source: String, target: String) -> PackedVect
 	var to_px := _score_target_px(target)
 	if source == "charm":
 		return _charm_route(from_px, to_px)
+	# Die Expansions flankieren die Wertung: ihr Licht tritt waagerecht ein.
+	if source == "expansion":
+		return PackedVector2Array([from_px, Vector2(to_px.x, from_px.y), to_px])
 	var strip := _score_strip(source)
 	var path := PackedVector2Array([from_px])
 	if strip != null and strip.strip_path.size() >= 2:
@@ -2565,8 +2546,6 @@ func link_main_bus() -> void:
 	if treasure_window != null and treasure_window.visible:
 		devices.append(Vector2(treasure_window.position.x + treasure_window.rail_x(),
 			treasure_window.position.y + treasure_window.size.y))
-	if expansion_field_rect.size.x > 0.0:
-		devices.append(Vector2(expansion_field_rect.get_center().x, expansion_field_rect.end.y))
 	if energy_bank_rect.size.x > 0.0:
 		devices.append(Vector2(energy_bank_rect.get_center().x, energy_bank_rect.end.y))
 	if devices.size() < 2:
@@ -2725,16 +2704,32 @@ func link_score_strips() -> void:
 		var exit_x: float = buses[buses.size() - 1] if not buses.is_empty() \
 			else cluster_rect.get_center().x
 		var enter_y := score_rect.get_center().y
-		if exit_x < score_rect.position.x and enter_y < cluster_rect.position.y:
+		if _combo_exit_under_score():
+			# Die Wertung steht über der rechten Kartenecke, an ihren Flanken die Expansions:
+			# die äußere Schiene steigt gerade in ihre Unterkante.
+			var rail: float = combo_rail_xs()[combo_rail_xs().size() - 1]
+			combos_score_strip.link_path(PackedVector2Array([
+				Vector2(rail, combo_rail_ys().x - PcbDeckView.PITCH * 0.5), Vector2(rail, score_bottom)]),
+				SCORE_STRIP_WIDTH)
+			combos_score_strip.trim_start = 0.0
+		elif exit_x < score_rect.position.x and enter_y < cluster_rect.position.y:
 			combos_score_strip.link_path(PackedVector2Array([
 				Vector2(exit_x, combo_rail_ys().x - PcbDeckView.PITCH * 0.5), Vector2(exit_x, enter_y),
 				Vector2(score_rect.position.x, enter_y)]), SCORE_STRIP_WIDTH)
 		else:
 			combos_score_strip.link_edges(combo_rail_ys().x - PcbDeckView.PITCH * 0.5, exit_x, score_bottom,
 				score_rect.position.x + score_rect.size.x * 0.25, lane, SCORE_STRIP_WIDTH)
-		combos_score_strip.trim_start = _combo_knot_trim()
+		if not _combo_exit_under_score():
+			combos_score_strip.trim_start = _combo_knot_trim()
 	# Charm-Laufwerke -> Score: je Laufwerk eine Ader, gebündelt wie ein Kabelbaum.
 	_link_charm_strips()
+
+## Steht die Wertung über der äußeren rechten Schiene der Karte? Dann steigt die Ader dort gerade hinein.
+func _combo_exit_under_score() -> bool:
+	if score_frame == null or not score_frame.visible or combo_cells.is_empty():
+		return false
+	var rail: float = combo_rail_xs()[combo_rail_xs().size() - 1]
+	return rail > score_rect.position.x + PcbDeckView.PITCH and rail < score_rect.end.x - PcbDeckView.PITCH
 
 ## Der PROJEKTOR-BUS: jeder der zehn Ports hat sein Kontaktfeld, ob ein Projektor darauf steht
 ## oder nicht; jedes Feld zapft die Schiene über ein T-Stück an, und der Stamm verläßt sie
@@ -3351,7 +3346,7 @@ func _style_pit_button(button: Button, accent: Color, dark: Color) -> void:
 	button.add_theme_color_override("font_color", CasinoStyle._readable_text(accent))
 	button.add_theme_color_override("font_hover_color", CasinoStyle._readable_text(accent.lightened(0.14)))
 
-## Die Entscheidungs-Knöpfe tragen ihre Folge („Nehmen · 132“, „Neuwurf · 56 %“) und ihre
+## Die Entscheidungs-Knöpfe tragen ihre Folge („Nehmen · 132“, „Neuwurf (3)“) und ihre
 ## Farbe. Nehmen wächst nach links, Würfeln nach rechts, nie über die Grubenwand; reicht der
 ## Platz nicht, schrumpft die Schrift.
 func set_pit_decision(take_text: String, take_accent: Color, take_dark: Color,

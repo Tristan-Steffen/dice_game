@@ -1,12 +1,12 @@
 extends SceneTree
-## Sichtprobe des PATCH-FELDS und der Stations-Münzen im echten Spiel (2026-12-17): Regal zu, keine
-## Expansion, drei Patches, Hover, Kauf mit Flug, verkauft, volle Expansion samt Tausch, Schulden mit
-## Rabattcode; danach Münze, Wahl, offene Station, „KEIN ZIEL“. Aufruf:
+## Sichtprobe des PATCH-FELDS (EIN Platz) und der Stations-Münzen im echten Spiel: Regal zu, keine
+## Expansion, ein Patch samt Wirkung, Hover, Kauf mit Flug, verkauft, volle Expansion samt Tausch,
+## Schulden mit Rabattcode; danach Münze, Wahl, offene Station, „KEIN ZIEL“. Aufruf:
 ##   Godot --path . --fixed-fps 60 --resolution 1280x720 --position 4000,2400 --quit-after 3600 \
 ##     --script tools/godot_patch_field_probe.gd
-## Bilder: E:/Generated Images/Fumble/aufraeumen_2026-12-18/patchfeld/
+## Bilder: E:/Generated Images/Fumble/anpassung_2026-12-18/regeln/patchfeld/
 
-const OUT := "E:/Generated Images/Fumble/aufraeumen_2026-12-18/patchfeld/"
+const OUT := "E:/Generated Images/Fumble/anpassung_2026-12-18/regeln/patchfeld/"
 
 var game: Node
 var frame := 0
@@ -64,7 +64,13 @@ func _report() -> void:
 	var plate := shop.patch_plate_rects()[0]
 	var a := cam.unproject_position(screen.pixel_to_world(plate.position) + Vector3.UP * SecretShopBody.DECK)
 	var b := cam.unproject_position(screen.pixel_to_world(plate.end) + Vector3.UP * SecretShopBody.DECK)
-	print("PATCH0 PLATE ON SCREEN ", a, " .. ", b, " px/world ", absf(b.x - a.x) / (plate.size.x / screen.pixels_per_world()))
+	var ppw := absf(b.x - a.x) / (plate.size.x / screen.pixels_per_world())
+	print("PATCH0 PLATE ON SCREEN ", a, " .. ", b, " px/world ", ppw)
+	var body: ShopPlaceBody = (game.get("shop_patch_bodies") as Dictionary).get(0)
+	if body != null:
+		for label in body.find_children("*", "Label3D", true, false):
+			var l := label as Label3D
+			print("  SIGN '", l.text, "' Schrift ", snappedf(l.pixel_size * l.font_size * ppw, 0.1), " px")
 
 func _process(_delta: float) -> bool:
 	frame += 1
@@ -91,18 +97,19 @@ func _process(_delta: float) -> bool:
 		270:
 			run.rig.add(Expansion.ROLLBACK)
 			run.rig.add(Expansion.OVERFLOW)
-			_patches([Patch.make(Patch.VERSIONING, 2), Patch.make(Patch.DISCOUNT_CODE, 0),
-				Patch.make(Patch.firmware_for(Expansion.ROLLBACK)[0])])
+			_patches([Patch.make(Patch.VERSIONING, 2)])
 		400:
 			_report()
-			_shot("3_drei_patches", Rect2i(800, 60, 400, 420))
+			_shot("3_ein_patch", Rect2i(800, 60, 400, 420))
 			game.set("_secret_info_src", {"kind": "patch", "index": 0})
 			game.set("_secret_info_until", 1e9)
 		440:
 			_shot("4_hover", Rect2i(800, 60, 400, 420))
-			game.set("_secret_info_src", {"kind": "patch", "index": 2})
+			_patches([Patch.make(Patch.firmware_for(Expansion.ROLLBACK)[0])])
 		470:
-			_shot("4b_hover_firmware", Rect2i(800, 60, 400, 420))
+			_report()
+			_shot("4b_firmware", Rect2i(800, 60, 400, 420))
+			_patches([Patch.make(Patch.VERSIONING, 2)])
 			game.set("_secret_info_src", {})
 			game.set("_secret_info_until", 0.0)
 			game.call("_on_shop_patch_pressed", 0)
@@ -124,8 +131,7 @@ func _process(_delta: float) -> bool:
 				if e.slots[s] == null:
 					run.rig.install(Patch.make(Patch.CRASHDUMP, s % 5))
 			run.expansions_changed.emit()
-			_patches([Patch.make(Patch.DIFF, 4), Patch.make(Patch.ADDRESS_SPACE, 1),
-				Patch.make(Patch.FALLBACK, 3)])
+			_patches([Patch.make(Patch.DIFF, 4)])
 		900:
 			_shot("8_voll_angebot", Rect2i(800, 60, 400, 420))
 			game.call("_on_shop_patch_pressed", 0)
@@ -143,8 +149,7 @@ func _process(_delta: float) -> bool:
 			run.rig.install(Patch.make(Patch.DISCOUNT_CODE, 4))
 			run.money = -23
 			run.money_changed.emit(run.money)
-			_patches([Patch.make(Patch.ADDRESS_SPACE, 0), Patch.make(Patch.CRASHDUMP, 1),
-				Patch.make(Patch.DIFF, 2)])
+			_patches([Patch.make(Patch.ADDRESS_SPACE, 0)])
 		1440:
 			root.warp_mouse(Vector2(20, 700))
 		1460:

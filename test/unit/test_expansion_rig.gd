@@ -57,24 +57,27 @@ func _money(entries: Array[Dictionary], patch_id: String) -> int:
 func test_empty_rig_exits_early() -> void:
 	var rig := ExpansionRig.new()
 	assert_true(rig.is_empty())
-	assert_eq(rig.hand_steps(FH, {"streak_steps": 5}).size(), 0)
+	assert_eq(rig.hand_steps(FH, {"keeps": 4}).size(), 0)
 	assert_eq(rig.final_steps(FH, {}).size(), 0)
 	assert_eq(rig.shader_growth(FH, {"materials": ["gold"]}).size(), 0)
 	assert_eq(rig.fumble_loss(), 0.5)
-	assert_eq(rig.pot_loss(), 1.0)
+	assert_eq(rig.pot_loss(), ExpansionRig.FUMBLE_POT_LOSS)
+	assert_eq(rig.fumble_keep_loss(4), ExpansionRig.FUMBLE_KEEP_LOSS)
+	assert_eq(rig.deposit_bonus(), 0.0)
+	assert_eq(rig.keep_income(), 0)
+	assert_false(rig.pot_auto_keep())
 	assert_eq(rig.credit_limit(), 0)
 	assert_false(rig.rollback_ready())
 	assert_eq(rig.roll_patches(3, _rng()).size(), 0)
 	assert_eq(rig.begin_round({"money": -20}), {"forgiven": 0, "money": 0, "energy": 0, "pot_growth": 0.0})
 
-func test_add_at_most_three_never_twice() -> void:
+func test_add_at_most_two_never_twice() -> void:
 	var rig := ExpansionRig.new()
 	assert_not_null(rig.add(Expansion.ROLLBACK))
 	assert_null(rig.add(Expansion.ROLLBACK))
 	rig.add(Expansion.BACKUP)
-	rig.add(Expansion.OVERFLOW)
-	assert_null(rig.add(Expansion.PROGNOSE))
-	assert_eq(rig.owned.size(), 3)
+	assert_null(rig.add(Expansion.OVERFLOW))
+	assert_eq(rig.owned.size(), 2)
 	assert_eq(rig.offers({}, _rng()).size(), 0)
 
 func test_install_slots_replace_and_firmware_once() -> void:
@@ -104,13 +107,12 @@ func test_offers_respect_conditions() -> void:
 			assert_eq(offered.count(key), 1)
 	var rig := ExpansionRig.new()
 	rig.add(Expansion.ROLLBACK)
-	rig.add(Expansion.BACKUP)
 	var seen := {}
 	for i in 300:
 		for key in rig.offers({"materials": 1, "runes": 1, "retriggers": 1}, rng):
 			assert_false(rig.has(key))
 			seen[key] = true
-	assert_eq(seen.size(), 7)
+	assert_eq(seen.size(), 8)
 	var hs := _rig_on(Expansion.HOT_SWAP)
 	assert_true(hs.expansion_offerable(Expansion.RECURSION, {}), "Hot-Swap ist eine Quelle erneuter Auslösungen")
 
@@ -134,6 +136,26 @@ func test_roll_patches_distribution_and_no_duplicate_pairs() -> void:
 	var want := [40, 28, 18, 10, 3, 1]
 	for t in 6:
 		assert_almost_eq(100.0 * tiers[t] / n, float(want[t]), 2.0, "Stufe %d" % t)
+
+func test_boss_patches_rare_or_better_without_firmware() -> void:
+	var rig := _rig_on(Expansion.ROLLBACK)
+	rig.add(Expansion.BACKUP)
+	var rng := _rng(17)
+	var rarities := {}
+	for i in 300:
+		var offer := rig.roll_boss_patches(3, Patch.Rarity.RARE, rng)
+		assert_eq(offer.size(), 3)
+		var pairs: Array[String] = []
+		for p in offer:
+			assert_false(p.is_firmware)
+			assert_true(p.rarity >= Patch.Rarity.RARE)
+			assert_true(rig.has(p.expansion))
+			var pair := "%s:%d" % [p.id, p.rarity]
+			assert_false(pairs.has(pair))
+			pairs.append(pair)
+			rarities[p.rarity] = true
+	assert_eq(rarities.size(), 3, "Selten, Episch und Legendär fallen alle")
+	assert_eq(ExpansionRig.new().roll_boss_patches(3, Patch.Rarity.RARE, rng).size(), 0, "ohne Expansion keine Wahl")
 
 func test_firmware_offered_only_without_firmware() -> void:
 	var rig := _rig_on(Expansion.ROLLBACK)
@@ -250,21 +272,24 @@ func test_fork_firmware() -> void:
 
 # ------------------------------------------------------------ Backup
 
+func _v(patch_id: String, rarity := COM) -> float:
+	return float(Patch.CATALOG[patch_id]["values"][rarity])
+
 func test_backup_base_rules() -> void:
 	var rig := _rig_on(Expansion.BACKUP)
-	assert_eq(rig.pot_loss(), 0.5)
-	assert_true(rig.streak_survives_fumble())
-	assert_almost_eq(rig.streak_gain(), 0.2, 0.0001)
-	assert_eq(rig.cash_cost(), 0.5)
+	assert_eq(rig.pot_loss(), ExpansionRig.BACKUP_POT_LOSS)
+	assert_eq(rig.fumble_keep_loss(3), 0, "der Faktor sinkt nicht")
+	assert_eq(rig.take_bonus(), 0.0)
 	assert_eq(rig.pot_locked(), "")
-	assert_false(ExpansionRig.new().streak_survives_fumble())
+	assert_eq(rig.pot_locked(true), "")
+	assert_false(rig.pot_auto_keep())
 
 func test_increment() -> void:
-	assert_almost_eq(_rig(Patch.INCREMENT).streak_gain(), 0.22, 0.0001)
-	assert_almost_eq(_rig(Patch.INCREMENT, 5, LEG).streak_gain(), 0.6, 0.0001)
+	assert_almost_eq(_rig(Patch.INCREMENT).deposit_bonus(), _v(Patch.INCREMENT) / 100.0, 0.0001)
+	assert_almost_eq(_rig(Patch.INCREMENT, 5, LEG).deposit_bonus(), 5 * _v(Patch.INCREMENT, LEG) / 100.0, 0.0001)
 
 func test_redundancy() -> void:
-	assert_almost_eq(_rig(Patch.REDUNDANCY).pot_loss(), 0.48, 0.0001)
+	assert_almost_eq(_rig(Patch.REDUNDANCY).pot_loss(), 0.23, 0.0001)
 	assert_almost_eq(_rig(Patch.REDUNDANCY, 5, LEG).pot_loss(), 0.0, 0.0001)
 
 func test_archive() -> void:
@@ -273,27 +298,28 @@ func test_archive() -> void:
 	assert_eq(_rig(Patch.ARCHIVE).begin_round({"pot_filled": false})["pot_growth"], 0.0)
 
 func test_release() -> void:
-	assert_almost_eq(_mult(_rig(Patch.RELEASE).hand_steps(FH, {"streak_steps": 4}), Patch.RELEASE), 1.0, 0.001)
-	assert_almost_eq(_mult(_rig(Patch.RELEASE, 5, LEG).hand_steps(FH, {"streak_steps": 4}), Patch.RELEASE), 30.0, 0.001)
+	assert_almost_eq(_mult(_rig(Patch.RELEASE).hand_steps(FH, {"keeps": 4}), Patch.RELEASE), 4 * _v(Patch.RELEASE), 0.001)
+	assert_almost_eq(_mult(_rig(Patch.RELEASE, 5, LEG).hand_steps(FH, {"keeps": 4}), Patch.RELEASE),
+		20 * _v(Patch.RELEASE, LEG), 0.001)
+	assert_eq(_rig(Patch.RELEASE).hand_steps(FH, {"keeps": 0}).size(), 0, "bei ×1 nichts")
 
 func test_maintenance() -> void:
-	assert_eq(_money(_rig(Patch.MAINTENANCE).end_round({"pot_filled": true}), Patch.MAINTENANCE), 2)
-	assert_eq(_money(_rig(Patch.MAINTENANCE, 5, LEG).end_round({"pot_filled": true}), Patch.MAINTENANCE), 60)
-	assert_eq(_money(_rig(Patch.MAINTENANCE).end_round({"pot_filled": false}), Patch.MAINTENANCE), 0)
+	assert_eq(_rig(Patch.MAINTENANCE).keep_income(), 2)
+	assert_eq(_rig(Patch.MAINTENANCE, 5, LEG).keep_income(), 60)
+	assert_eq(_money(_rig(Patch.MAINTENANCE).end_round({}), Patch.MAINTENANCE), 0, "nicht mehr am Rundenende")
 
 func test_snapshot() -> void:
-	assert_almost_eq(_rig(Patch.SNAPSHOT).cash_cost(), 0.48, 0.0001)
-	assert_almost_eq(_rig(Patch.SNAPSHOT, 5, LEG).cash_cost(), 0.0, 0.0001)
+	assert_almost_eq(_rig(Patch.SNAPSHOT).take_bonus(), _v(Patch.SNAPSHOT) / 100.0, 0.0001)
+	assert_almost_eq(_rig(Patch.SNAPSHOT, 5, LEG).take_bonus(), 5 * _v(Patch.SNAPSHOT, LEG) / 100.0, 0.0001)
 
 func test_cold_storage() -> void:
 	var rig := _rig(Patch.COLD_STORAGE)
 	assert_eq(rig.pot_loss(), 0.0)
-	assert_false(rig.streak_survives_fumble())
-	assert_ne(rig.pot_locked(), "", "gesperrt bis zum nächsten Boss")
-	rig.new_leg()
-	assert_eq(rig.pot_locked(), "")
-	rig.note_boss_offer()
-	assert_ne(rig.pot_locked(), "")
+	assert_eq(rig.fumble_keep_loss(3), 3, "der Faktor fällt auf ×1")
+	assert_ne(rig.pot_locked(), "", "Nehmen nur nach einem Boss")
+	assert_true(rig.pot_auto_keep())
+	assert_eq(rig.pot_locked(true), "")
+	assert_false(rig.pot_auto_keep(true))
 	assert_false(rig.patch_offerable(Patch.REDUNDANCY))
 	rig.add(Expansion.ROLLBACK)
 	rig.begin_round({})
@@ -301,9 +327,13 @@ func test_cold_storage() -> void:
 
 func test_live_system() -> void:
 	var rig := _rig(Patch.LIVE_SYSTEM)
-	assert_ne(rig.pot_locked(), "")
+	assert_ne(rig.pot_locked(true), "", "nie genommen, auch nicht nach dem Boss")
+	assert_true(rig.pot_auto_keep(true))
 	assert_true(rig.pot_clears_on_leg())
-	assert_almost_eq(_x(rig.final_steps(FH, {"pot_worth": 20.0}), Expansion.BACKUP), 2.0, 0.0001)
+	assert_almost_eq(_x(rig.final_steps(FH, {"crystals": 50}), Expansion.BACKUP),
+		1.0 + Patch.LIVE_PER_CRYSTAL / 100.0 * 50.0, 0.0001)
+	assert_true(Patch.text_for(Patch.LIVE_SYSTEM, 0.0).contains(Patch.number(Patch.LIVE_PER_CRYSTAL) + " %"),
+		"der Text nennt die Zahl")
 	assert_false(rig.patch_offerable(Patch.SNAPSHOT))
 
 # ------------------------------------------------------------ Bootloader

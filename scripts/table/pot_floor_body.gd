@@ -1,45 +1,42 @@
 class_name PotFloorBody
 extends Node3D
-## Der TOPF unter dem GLASBODEN der Wurfgrube (Plan docs/plan_apparate_und_topf.md, Abschnitt 3):
-## das Glas trägt das Bild der Anzeige (sunk_floor_skin), darunter ein Hohlraum mit geteilter
-## Stahlplatte und der Ware. Lokal: Ursprung = Mitte der Glasfläche, +X Bild-oben, +Z Bild-rechts.
-## Die Ware ist eine reine Funktion des Zustands (layout), nur ihr Weg dorthin ist Zeremonie.
+## Der TOPF unter dem GLASBODEN der Wurfgrube (docs/plan_topf_kristalle.md): das Glas trägt das Bild
+## der Anzeige (sunk_floor_skin), darunter ein Hohlraum mit Stahlplatte und je Sorte ein Haufen
+## Kristalle. Lokal: Ursprung = Mitte der Glasfläche, +X Bild-oben, +Z Bild-rechts.
+## Die Haufen sind eine reine Funktion des Zustands (layout), nur ihr Weg dorthin ist Zeremonie.
 
-## Die Ware hebt beim Auszahlen ab: jetzt starten die Lichter (item_world).
+## Die Stücke stehen über dem Glas: jetzt starten Lichter und Körper (item_world).
 signal released
 
 const KIND_MONEY := "money"
 const KIND_ENERGY := "energy"
-const KIND_COINS := "coins"
-const KIND_STAMPS := "stamps"
-const KIND_PARTS := "parts"
+const KIND_COIN := "coin"
+const KIND_GOODS := "goods"
+## Reihenfolge der Haufen in Bild-rechts.
+const KINDS: Array[String] = [KIND_MONEY, KIND_ENERGY, KIND_COIN, KIND_GOODS]
 
-## Gruppen: je Stückelung ein Schwarm, dazu Elkos, Münzen, Riegel (Knoten), Module (Knoten).
-const G_ENERGY := "e"
-const G_COIN := "k"
-const G_STAMP := "s"
-const G_PART := "p"
-## Reihenfolge der Spirale: Seltenes zuerst, es liegt in der Mitte.
-const GROUPS: Array[String] = ["s", "p", "k", "e", "c10000", "c2500", "c500", "c100", "c25", "c5", "c1"]
-## Je Rinne höchstens so viele Chips, erst darüber wird getauscht (wie das Chip-Tray, nur kleiner).
-const CHIP_CAP := 12
-const CAP := 250
-const NODE_CAP := 12
+## Sichtbare Kristalle je Sorte: bis FULL_FROM einer je Kristall, darüber wächst der Haufen mit der Wurzel.
+const FULL_FROM := 12
+const KIND_CAP := 60
+const CAP := KIND_CAP * 4
+const PIECE_CAP := 5
 
-## Haufen: Mitte zwischen Würfelreihe und Knöpfen, flach gestreckt in Bild-rechts.
+## Haufen: Mitte zwischen Würfelreihe und Knöpfen, gleichmäßig in Bild-rechts verteilt.
 const PILE_CENTER := Vector2(-0.6, 0.0)
-const PILE_STRETCH := Vector2(0.5, 1.15)
-const SPACING := 0.62
+const HEAP_PITCH := 5.6
+const HEAP_RADIUS := 2.2
+const LAYER := 16
 const GOLDEN := 2.39996323
-const EDGE_MARGIN := 1.0
-const CELL := 0.35
+const CELL := 0.3
+const GEM_LENGTH := 1.2
+const GEM_RADIUS := 0.33
 ## Platte: die oberste Lage bleibt GAP unter dem Glas, nie flacher als MIN_DEPTH.
 const GAP := 0.3
 const MIN_DEPTH := 1.1
 const CHAMBER := 12.0
 const PLATE := 0.3
 const RING_PITCH := 1.3
-## Übervoll ab so vielen sichtbaren Stücken (dimmt stärker).
+## Übervoll ab so vielen sichtbaren Kristallen (dimmt stärker).
 const OVERFULL := 160
 
 const VEIL_IDLE := 0.0
@@ -51,51 +48,72 @@ const DECK_RATE := 5.0
 const PENDING_HOLD := 3.0
 const LEAVE_HOLD := 3.0
 const POP_TIME := 0.25
-const MOVE_TIME := 0.35
 const FALL_TIME := 0.5
-const PIECE_STAGGER := 0.022
+const PIECE_STAGGER := 0.03
 const DROP_STAGGER := 0.45
 const PANE_OPEN := 0.14
 const PANE_SIZE := Vector2(2.6, 3.4)
 const GRAVITY := 38.0
-## Neue Ware erscheint so hoch über dem Glas und fällt durch die Scheibe.
 const FALL_FROM := 1.6
 
-const CASH_GLASS := 0.5
-const CASH_LIFT := Vector2(0.25, 0.95)
-const CASH_RELEASE := 1.25
-const CASH_SINK := Vector2(1.45, 1.95)
-const CASH_END := 2.15
-## Die gehobene Platte steht knapp über dem Glas.
+## NEHMEN: Glas auf, Platte hoch, die Kristalle laufen je Sorte zusammen und werden zu Stücken.
+const TAKE_GLASS := 0.5
+const TAKE_LIFT := Vector2(0.25, 0.95)
+const TAKE_MERGE := Vector2(0.95, 1.3)
+const TAKE_RELEASE := 1.45
+const TAKE_SINK := Vector2(1.7, 2.2)
+const TAKE_END := 2.4
 const LIFT_DECK := 0.15
 
-const SPILL_FLAP := Vector2(0.15, 0.45)
-const SPILL_CLOSE := Vector2(1.2, 1.5)
-const SPILL_RESEAT := Vector2(1.35, 1.75)
-const SPILL_END := 1.85
-const FLAP_ANGLE := 1.3
+## FUMBLE: die Kristalle reißen auf und zerspringen in Splitter.
+const CRACK_TIME := 0.14
+const SHATTER_STAGGER := 0.25
+const SHARD_TIME := 0.75
+const SHARDS := 5
+const SHATTER_END := 1.3
+
+const PULSE_TIME := 0.9
 
 const PLATE_COLOR := Color(0.15, 0.18, 0.26)
 const WALL_COLOR := Color(0.1, 0.11, 0.14)
 const SEAM_COLOR := Color(0.85, 0.64, 0.26)
+## Die Mulden der Haufen sind nur ein Hauch: sie ordnen, sie rahmen nicht.
+const SEAM_REST := 0.32
 const RING_COLOR := Color(0.95, 0.78, 0.2)
+## Der Faktor ist weiß wie im Hub.
+const PULSE_COLOR := Color(1.0, 1.0, 1.0)
 const ALARM := Color(1.0, 0.25, 0.3)
-const ELKO_LIGHT := Color(0.62, 0.42, 0.98)
+
+const GEM_SHADER := """
+shader_type spatial;
+render_mode unshaded, cull_back;
+uniform vec4 tint : source_color = vec4(1.0);
+uniform float glow = 0.0;
+void fragment() {
+	vec3 n = normalize(NORMAL);
+	vec3 key = normalize((VIEW_MATRIX * vec4(0.35, 1.0, 0.45, 0.0)).xyz);
+	float facet = clamp(dot(n, key), 0.0, 1.0);
+	float rim = pow(1.0 - clamp(n.z, 0.0, 1.0), 2.0);
+	float spark = pow(facet, 28.0);
+	vec3 c = tint.rgb * (0.28 + 0.6 * facet) + tint.rgb * rim * 0.55 + vec3(spark * 0.55);
+	ALBEDO = c * (1.0 + glow);
+}
+"""
 
 var half := Vector2(7.6, 14.28)
 var _glass: MeshInstance3D
 var _glass_skin: ShaderMaterial
 var _state: Dictionary = {}
 var _layout: Dictionary = {}
-## key -> {group, kind, to (Deck-lokal), from (Körper-lokal), mode, t0, dur, since}
+## key -> {kind, to (Deck-lokal), from, mode, t0, dur, since, reborn}
 var _visuals: Dictionary = {}
+var _shards: Array[Dictionary] = []
 var _clock := 0.0
 var _deck_y := -MIN_DEPTH
 var _deck_to := -MIN_DEPTH
 var _multis: Dictionary = {}
-var _nodes: Dictionary = {}
-var _flaps: Array[Node3D] = []
-var _flap_angle := [0.0, 0.0]
+var _piece_multis: Dictionary = {}
+var _gem_materials: Dictionary = {}
 var _ring_material: StandardMaterial3D
 var _seam_material: StandardMaterial3D
 var _dim := 0.0
@@ -104,12 +122,11 @@ var _cover := 0.0
 var _cover_to := 0.0
 var _last_drop := -100.0
 var _pane := {}
-var _cash := {}
-var _spill := {}
-var _lift_points: Dictionary = {}
-var _reseat_until := -1.0
+var _take := {}
+var _shatter := {}
+var _pulse := -100.0
+var _glints: Dictionary = {}
 var _busy := false
-## Solange Fortes noch liegt, sinkt die Platte nicht höher als für den alten Haufen.
 var _hold_deck := 0.0
 
 # --- Aufbau --------------------------------------------------------------------------------
@@ -121,9 +138,10 @@ func setup(half_size: Vector2, skin: ShaderMaterial = null) -> void:
 	for child in get_children():
 		child.free()
 	_multis.clear()
-	_nodes.clear()
-	_flaps.clear()
+	_piece_multis.clear()
+	_gem_materials.clear()
 	_visuals.clear()
+	_shards.clear()
 	_glass = MeshInstance3D.new()
 	_glass.name = "PitFloor"
 	var plane := PlaneMesh.new()
@@ -134,9 +152,9 @@ func setup(half_size: Vector2, skin: ShaderMaterial = null) -> void:
 	add_child(_glass)
 	_build_chamber()
 	_build_platform()
-	for group in GROUPS:
-		if group != G_STAMP and group != G_PART:
-			_multis[group] = _make_multi(group)
+	for kind in KINDS:
+		_multis[kind] = _make_gems(kind)
+		_piece_multis[kind] = _make_pieces(kind)
 	_deck_y = -MIN_DEPTH
 	_deck_to = _deck_y
 	_state = normalize({})
@@ -167,52 +185,133 @@ func _build_chamber() -> void:
 		y -= RING_PITCH
 	StationParts.swarm(self, "Ringe", rings, _ring_material)
 
+var _plate: Node3D
+
 func _build_platform() -> void:
 	var plate := StationParts.steel(PLATE_COLOR, 0.45)
-	_seam_material = StationParts.lit(SEAM_COLOR * 0.8)
+	_seam_material = StationParts.lit(SEAM_COLOR * SEAM_REST)
 	var dark := StationParts.lit(Color(0.03, 0.035, 0.05))
-	for i in 2:
-		var side := -1.0 if i == 0 else 1.0
-		var pivot := Node3D.new()
-		pivot.name = "Klappe%d" % i
-		add_child(pivot)
-		pivot.position = Vector3(0.0, _deck_y, side * half.y)
-		var w := half.y - 0.04
-		StationParts.box(pivot, "Platte", Vector3(half.x * 2.0, PLATE, w), Vector3(0.0, -PLATE * 0.5, -side * w * 0.5), plate)
-		StationParts.box(pivot, "Naht", Vector3(half.x * 2.0 - 0.4, 0.02, 0.12),
-			Vector3(0.0, 0.006, -side * (w - 0.08)), _seam_material)
-		var grooves: Array[Transform3D] = []
-		for gx: float in [-half.x * 0.5, 0.0, half.x * 0.5]:
-			grooves.append(StationParts.cube(Vector3(0.06, 0.012, w - 2.0), Vector3(gx, 0.004, -side * w * 0.5)))
-		StationParts.swarm(pivot, "Rillen", grooves, dark)
-		_flaps.append(pivot)
+	_plate = Node3D.new()
+	_plate.name = "Platte"
+	add_child(_plate)
+	StationParts.box(_plate, "Platte", Vector3(half.x * 2.0, PLATE, half.y * 2.0 - 0.08), Vector3(0.0, -PLATE * 0.5, 0.0), plate)
+	var marks: Array[Transform3D] = []
+	for kind in KINDS:
+		var c := heap_center(kind, half)
+		marks.append_array(StationParts.frame_boxes(c, Vector2.ONE * (HEAP_RADIUS * 2.0 + 0.5),
+			Vector2.ONE * (HEAP_RADIUS * 2.0 + 0.36), 0.006, 0.012))
+	StationParts.swarm(_plate, "Mulden", marks, _seam_material)
+	var grooves: Array[Transform3D] = []
+	for gx: float in [-half.x * 0.62, half.x * 0.62]:
+		grooves.append(StationParts.cube(Vector3(0.06, 0.012, half.y * 2.0 - 2.0), Vector3(gx, 0.004, 0.0)))
+	StationParts.swarm(_plate, "Rillen", grooves, dark)
 
-func _make_multi(group: String) -> MultiMeshInstance3D:
+func _make_gems(kind: String) -> MultiMeshInstance3D:
+	var multi := MultiMesh.new()
+	multi.transform_format = MultiMesh.TRANSFORM_3D
+	multi.mesh = gem_mesh()
+	multi.instance_count = 0
+	var node := MultiMeshInstance3D.new()
+	node.name = "Kristalle_" + kind
+	node.multimesh = multi
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var material := ShaderMaterial.new()
+	material.shader = _gem_shader()
+	material.set_shader_parameter("tint", gem_tint(kind))
+	node.material_override = material
+	_gem_materials[kind] = material
+	add_child(node)
+	return node
+
+## Die Stücke, zu denen Kristalle beim NEHMEN werden: Chip, Elko, Münze, Riegel.
+func _make_pieces(kind: String) -> MultiMeshInstance3D:
 	var multi := MultiMesh.new()
 	multi.transform_format = MultiMesh.TRANSFORM_3D
 	var node := MultiMeshInstance3D.new()
-	node.name = "Ware_" + group
-	if group.begins_with("c"):
-		ChipStackView._ensure_resources()
-		multi.mesh = ChipStackView._chip_mesh
-		node.material_override = ChipStackView._materials.get(int(group.substr(1)), ChipStackView._materials[1])
-	elif group == G_COIN:
-		multi.mesh = StationCoinBody.coin_mesh()
-	else:
-		multi.mesh = elko_mesh()
-	multi.instance_count = 0
+	node.name = "Stuecke_" + kind
+	match kind:
+		KIND_MONEY:
+			ChipStackView._ensure_resources()
+			multi.mesh = ChipStackView._chip_mesh
+			node.material_override = ChipStackView._materials.get(5, ChipStackView._materials[1])
+		KIND_ENERGY:
+			multi.mesh = elko_mesh()
+		KIND_COIN:
+			multi.mesh = StationCoinBody.coin_mesh()
+		_:
+			var box := BoxMesh.new()
+			box.size = Vector3(StampStick.LENGTH * 0.6, StampStick.THICK, StampStick.WIDTH)
+			multi.mesh = box
+			node.material_override = StationParts.lit(gem_tint(kind))
+	multi.instance_count = PIECE_CAP
+	multi.visible_instance_count = 0
 	node.multimesh = multi
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(node)
 	return node
 
+static var _gem_shader_res: Shader
+static var _gem: ArrayMesh
 static var _elko: ArrayMesh
+
+static func _gem_shader() -> Shader:
+	if _gem_shader_res == null:
+		_gem_shader_res = Shader.new()
+		_gem_shader_res.code = GEM_SHADER
+	return _gem_shader_res
+
+## Ein geschliffener Kristall: sechseckige Doppelpyramide mit Gürtel, längs +X, flache Facetten.
+static func gem_mesh() -> ArrayMesh:
+	if _gem != null:
+		return _gem
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var sides := 6
+	var tip_a := Vector3(-GEM_LENGTH * 0.5, 0.0, 0.0)
+	var tip_b := Vector3(GEM_LENGTH * 0.5, 0.0, 0.0)
+	var ring_a: Array[Vector3] = []
+	var ring_b: Array[Vector3] = []
+	for i in sides:
+		var a := TAU * (float(i) + 0.5) / float(sides)
+		var yz := Vector2(cos(a), sin(a)) * GEM_RADIUS
+		ring_a.append(Vector3(-GEM_LENGTH * 0.12, yz.x, yz.y))
+		ring_b.append(Vector3(GEM_LENGTH * 0.12, yz.x, yz.y))
+	for i in sides:
+		var k := (i + 1) % sides
+		_tri(st, tip_a, ring_a[k], ring_a[i])
+		_tri(st, ring_a[i], ring_a[k], ring_b[k])
+		_tri(st, ring_a[i], ring_b[k], ring_b[i])
+		_tri(st, tip_b, ring_b[i], ring_b[k])
+	_gem = st.commit()
+	return _gem
+
+static func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3) -> void:
+	var n := (b - a).cross(c - a).normalized()
+	if n.dot((a + b + c) / 3.0) < 0.0:
+		n = -n
+		var t := b
+		b = c
+		c = t
+	st.set_normal(n)
+	st.add_vertex(a)
+	st.set_normal(n)
+	st.add_vertex(c)
+	st.set_normal(n)
+	st.add_vertex(b)
+
+## Die Farbe der Sorte, gedämpft unter die Bloom-Schwelle; nur Pulse gehen darüber.
+static func gem_tint(kind: String) -> Color:
+	var c := PotPanelView.tint(kind)
+	var top := maxf(c.r, maxf(c.g, c.b))
+	if top > 1.0:
+		c = Color(c.r / top, c.g / top, c.b / top)
+	return Color(c.r * 0.92, c.g * 0.92, c.b * 0.92, 1.0)
 
 ## Ein liegender Elko (Maße von ElkoBody) in Energie-Violett, als EIN Netz; Achse längs +Z.
 static func elko_mesh() -> ArrayMesh:
 	if _elko != null:
 		return _elko
-	var lit := StationParts.lit(ELKO_LIGHT)
+	var lit := StationParts.lit(Color(0.62, 0.42, 0.98))
 	var crimp := StationParts.steel(Color(0.16, 0.17, 0.22), 0.3)
 	var legs := StationParts.steel(Color(0.5, 0.53, 0.6), 0.2)
 	var along := Basis(Vector3.RIGHT, PI * 0.5)
@@ -229,158 +328,87 @@ static func elko_mesh() -> ArrayMesh:
 
 # --- Zustand und Lage (rein) ---------------------------------------------------------------------
 
-static func normalize(state: Dictionary) -> Dictionary:
-	var stamps: Array = state.get("stamps", state.get("packs", []))
-	return {
-		"money": maxi(int(state.get("money", 0)), 0),
-		"energy": maxi(int(state.get("energy", 0)), 0),
-		"coins": maxi(int(state.get("coins", 0)), 0),
-		"stamps": stamps.duplicate(),
-		"parts": (state.get("parts", []) as Array).duplicate(),
-	}
+static func kind_of(ware: String) -> String:
+	match ware.to_lower():
+		"energy", "energie":
+			return KIND_ENERGY
+		"coin", "coins", "muenze", "münze":
+			return KIND_COIN
+		"goods", "ware", "stamp", "stamps", "part", "parts", "packs":
+			return KIND_GOODS
+	return KIND_MONEY
 
-## Die lose Stückelung: je Rinne bis CHIP_CAP, erst der Überschuß wird zum größeren Chip.
-static func chip_counts(money: int) -> Dictionary:
+## state wie GameRun.pot_state() (crystals: Sorte -> Zahl) oder die Zahlen direkt.
+static func normalize(state: Dictionary) -> Dictionary:
+	var source: Dictionary = state.get("crystals", state)
 	var out := {}
-	var units := maxi(money, 0)
-	for r in ChipTrayView.TOP:
-		var k := ChipTrayView.ratio(r)
-		var residue := units % k
-		@warning_ignore("integer_division")
-		var count := residue + k * ((mini(CHIP_CAP, units) - residue) / k)
-		out[ChipTrayView.VALUES[r]] = count
-		@warning_ignore("integer_division")
-		units = (units - count) / k
-	out[ChipTrayView.VALUES[ChipTrayView.TOP]] = units
+	for kind in KINDS:
+		out[kind] = 0
+	for key: Variant in source:
+		if not (key is String or key is StringName):
+			continue
+		var v: Variant = source[key]
+		if v is int or v is float:
+			var kind := kind_of(String(key))
+			out[kind] = int(out[kind]) + maxi(int(v), 0)
 	return out
 
-## Wie viele Stücke je Gruppe es gibt (ohne Deckel).
-static func group_counts(state: Dictionary) -> Dictionary:
-	var counts := {}
-	var chips := chip_counts(int(state["money"]))
-	for value: int in chips:
-		counts["c%d" % value] = int(chips[value])
-	counts[G_ENERGY] = int(state["energy"])
-	counts[G_COIN] = int(state["coins"])
-	counts[G_STAMP] = (state["stamps"] as Array).size()
-	counts[G_PART] = (state["parts"] as Array).size()
-	return counts
+## Wie viele Kristalle einer Sorte zu sehen sind.
+static func shown_for(count: int) -> int:
+	if count <= FULL_FROM:
+		return maxi(count, 0)
+	return mini(KIND_CAP, FULL_FROM + int(sqrt(float(count - FULL_FROM)) * 3.0))
 
-## Sichtbare Stücke je Gruppe: Riegel und Module bis NODE_CAP, der Rest teilt CAP anteilig.
-static func shown_counts(counts: Dictionary) -> Dictionary:
-	var shown := {}
-	var budget := CAP
-	var rest := 0
-	for group: String in counts:
-		if group == G_STAMP or group == G_PART:
-			shown[group] = mini(int(counts[group]), NODE_CAP)
-			budget -= int(shown[group])
-		else:
-			rest += int(counts[group])
-	for group: String in counts:
-		if group == G_STAMP or group == G_PART:
-			continue
-		var n := int(counts[group])
-		if rest <= budget:
-			shown[group] = n
-		else:
-			shown[group] = maxi(mini(n, 1), int(floor(float(n) * float(budget) / float(rest))))
-	return shown
+static func heap_center(kind: String, half_size: Vector2) -> Vector2:
+	var i := KINDS.find(kind)
+	var pitch := minf(HEAP_PITCH, (half_size.y * 2.0 - 1.0) / float(KINDS.size()))
+	return PILE_CENTER + Vector2(0.0, (float(i) - (KINDS.size() - 1) * 0.5) * pitch)
 
-static func kind_of(group: String) -> String:
-	if group.begins_with("c"):
-		return KIND_MONEY
-	match group:
-		G_ENERGY:
-			return KIND_ENERGY
-		G_COIN:
-			return KIND_COINS
-		G_STAMP:
-			return KIND_STAMPS
-	return KIND_PARTS
-
-## Fußabdruck: [Radius, Dicke, Kreise längs der eigenen Achse].
-static func _shape(group: String) -> Array:
-	if group.begins_with("c"):
-		return [ChipStackView.CHIP_RADIUS, ChipStackView.CHIP_HEIGHT, [0.0]]
-	match group:
-		G_ENERGY:
-			return [0.3, ElkoBody.CRIMP_DIAMETER, [-0.2, 0.2]]
-		G_COIN:
-			return [StationCoinBody.RADIUS, StationCoinBody.THICK + 0.07, [0.0]]
-		G_STAMP:
-			return [StampStick.WIDTH * 0.5, StampStick.THICK, [-1.4, 0.0, 1.4]]
-	return [0.75, ComboPartBody.HULL.y, [-0.65, 0.65]]
-
-## Die ganze Lage: {pieces: key -> {group, kind, xf (Deck-lokal)}, top, shown, total, overfull}.
+## Die ganze Lage: {pieces: key -> {kind, xf (Deck-lokal)}, top, shown, total, overfull, depth}.
+## Kristall j eines Haufens hängt nur an den Kristallen davor: Neues legt sich oben auf.
 static func layout(state: Dictionary, half_size: Vector2) -> Dictionary:
-	var counts := group_counts(state)
-	var shown := shown_counts(counts)
 	var cols := int(ceil(half_size.x * 2.0 / CELL))
 	var rows := int(ceil(half_size.y * 2.0 / CELL))
 	var heights := PackedFloat32Array()
 	heights.resize(cols * rows)
 	heights.fill(0.0)
-	var order: Array = []
-	for rank in GROUPS.size():
-		var group: String = GROUPS[rank]
-		for j in int(shown.get(group, 0)):
-			var late := 1 if group in [G_STAMP, G_PART] else 0
-			order.append([late, j * GROUPS.size() + rank, group, j])
-	order.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0] or (a[0] == b[0] and a[1] < b[1]))
 	var pieces := {}
 	var top := 0.0
+	var shown := 0
 	var total := 0
-	for entry: Array in order:
-		var group: String = entry[2]
-		var j: int = entry[3]
-		var g: int = entry[1]
-		var key := "%s:%d" % [group, j]
-		# Ohne Streuung bildete jede Gruppe einen Spiralarm.
-		var r := SPACING * sqrt(float(g) + 0.5) * (1.0 + _rand(g, 8) * 0.35)
-		var a := float(g) * GOLDEN + _rand(g, 9) * 2.6
-		var at := PILE_CENTER + Vector2(cos(a) * PILE_STRETCH.x, sin(a) * PILE_STRETCH.y) * r
-		at.x = _fold(at.x, half_size.x - EDGE_MARGIN)
-		at.y = _fold(at.y, half_size.y - EDGE_MARGIN)
-		var yaw := _rand(g, 1) * TAU
-		var shape := _shape(group)
-		var radius: float = shape[0]
-		var thick: float = shape[1]
-		var axis := Vector2(cos(yaw), -sin(yaw)) if group == G_STAMP else Vector2(sin(yaw), cos(yaw))
-		var base := 0.0
-		for along: float in shape[2]:
-			base = maxf(base, _peak(heights, cols, rows, half_size, at + axis * along, radius * 0.7))
-		var tilt := (0.05 + (0.32 if base > 0.05 else 0.0)) * _rand(g, 2)
-		var lean := Basis(Vector3(cos(yaw), 0.0, -sin(yaw)), tilt)
-		var xf := Transform3D(lean * Basis(Vector3.UP, yaw), Vector3(at.x, base, at.y))
-		match group:
-			G_STAMP:
-				xf = xf * Transform3D(Basis(), Vector3(-StampStick.LENGTH * 0.5, 0.0, 0.0))
-			G_PART:
-				# Auf der Seite, Deckel zur Kamera (Bild-unten).
-				xf = xf * Transform3D(Basis(Vector3.BACK, PI * 0.5), Vector3(ComboPartBody.HULL.z * 0.5, ComboPartBody.HULL.y * 0.5, 0.0))
-			G_ENERGY:
-				pass
-			_:
-				xf = xf * Transform3D(Basis(), Vector3(0.0, thick * 0.5, 0.0))
-		for along: float in shape[2]:
-			_stamp(heights, cols, rows, half_size, at + axis * along, radius, base + thick)
-		top = maxf(top, base + thick)
-		pieces[key] = {"group": group, "kind": kind_of(group), "xf": xf}
-		total += 1
-	var all := 0
-	for group: String in counts:
-		all += int(counts[group])
-	return {"pieces": pieces, "top": top, "shown": total, "total": all, "overfull": total >= OVERFULL,
+	for rank in KINDS.size():
+		var kind := KINDS[rank]
+		var count := int(state.get(kind, 0))
+		total += count
+		var center := heap_center(kind, half_size)
+		var radius := minf(HEAP_RADIUS, half_size.x - 0.6)
+		for j in shown_for(count):
+			@warning_ignore("integer_division")
+			var layer := j / LAYER
+			var k := j % LAYER
+			var g := rank * 997 + j
+			var spread := radius * maxf(0.25, 1.0 - 0.2 * float(layer))
+			var r := spread * sqrt((float(k) + 0.5) / float(LAYER)) * (1.0 + _rand(g, 8) * 0.15)
+			var a := float(k) * GOLDEN + float(layer) * 1.1 + _rand(g, 9) * 0.6
+			var at := center + Vector2(cos(a), sin(a)) * r
+			var yaw := _rand(g, 1) * TAU
+			var axis := Vector2(cos(yaw), -sin(yaw))
+			var base := 0.0
+			for along: float in [-0.3, 0.0, 0.3]:
+				base = maxf(base, _peak(heights, cols, rows, half_size, at + axis * along, GEM_RADIUS * 0.8))
+			# Oben liegende Kristalle stehen schräger: der Haufen bekommt eine Krone.
+			var tilt := (0.12 + (0.45 if base > 0.05 else 0.0)) * (_rand(g, 2) + 0.5)
+			var roll := _rand(g, 3) * PI
+			var basis := Basis(Vector3.UP, yaw) * Basis(Vector3.BACK, tilt) * Basis(Vector3.RIGHT, roll)
+			var lift := GEM_RADIUS * 0.85 + sin(tilt) * GEM_LENGTH * 0.25
+			var xf := Transform3D(basis, Vector3(at.x, base + lift, at.y))
+			for along: float in [-0.3, 0.0, 0.3]:
+				_stamp(heights, cols, rows, half_size, at + axis * along, GEM_RADIUS, base + lift * 1.4)
+			top = maxf(top, base + lift * 2.0)
+			pieces["%s:%d" % [kind, j]] = {"kind": kind, "xf": xf}
+			shown += 1
+	return {"pieces": pieces, "top": top, "shown": shown, "total": total, "overfull": shown >= OVERFULL,
 		"depth": maxf(MIN_DEPTH, top + GAP)}
-
-## Spiegelt in [-limit, limit] zurück (Ping-Pong), so füllt ein übervoller Haufen die Fläche.
-static func _fold(v: float, limit: float) -> float:
-	if limit <= 0.0:
-		return 0.0
-	var span := limit * 4.0
-	var t := fposmod(v + limit, span)
-	return t - limit if t <= limit * 2.0 else limit * 3.0 - t
 
 static func _cell_range(c: float, r: float, size: float, count: int) -> Vector2i:
 	return Vector2i(clampi(int(floor((c - r + size) / CELL)), 0, count - 1),
@@ -410,28 +438,20 @@ static func _stamp(heights: PackedFloat32Array, cols: int, rows: int, half_size:
 static func _rand(a: int, b: int) -> float:
 	return fposmod(sin(float(a) * 12.9898 + float(b) * 78.233) * 43758.5453, 1.0) - 0.5
 
-## Ein Topf mit etwa n sichtbaren Stücken (Proben, Tests).
+## Ein Topf mit etwa n Kristallen über alle Sorten (Proben, Tests).
 static func sample_state(n: int) -> Dictionary:
 	if n <= 0:
 		return {}
-	var stamps: Array = []
-	var parts: Array = []
-	for i in clampi(int(n / 30.0), 0, 8):
-		stamps.append(Pack.all_engraving_packs()[i % 3])
-	for i in clampi(int(n / 45.0), 0, 6):
-		parts.append(ComboPart.all()[i % ComboPart.all().size()].id)
-	var money := int(n * n * 0.8) + 7
-	var coins := int(n / 22.0)
-	var energy := maxi(int(n / 8.0), n - _chip_total(chip_counts(money)) - coins - stamps.size() - parts.size())
-	return {"money": money, "energy": energy, "coins": coins, "stamps": stamps, "parts": parts}
+	return {"crystals": {KIND_MONEY: int(n * 0.45), KIND_ENERGY: int(n * 0.25), KIND_COIN: int(n * 0.18),
+		KIND_GOODS: int(n * 0.12)}}
 
 # --- Schreiber ---------------------------------------------------------------------------------
 
 ## Der EINE Schreiber: setzt die neue Lage. Weich: Neues wartet auf drop (sonst taucht es auf),
-## Fortes wartet auf cash_out/spill (sonst vergeht es), Gebliebenes gleitet.
+## Fortes wartet auf shatter/take (sonst vergeht es), Gebliebenes bleibt liegen.
 func seat(state: Dictionary, hard := false) -> void:
 	var next := normalize(state)
-	if not hard and _same(next, _state):
+	if not hard and not _state.is_empty() and next == _state:
 		return
 	_state = next
 	_layout = layout(_state, half)
@@ -439,182 +459,158 @@ func seat(state: Dictionary, hard := false) -> void:
 		_hold_deck = 0.0
 	_hold_deck = minf(_hold_deck, _deck_to)
 	_deck_to = -float(_layout["depth"])
-	var pieces: Dictionary = _layout["pieces"]
 	if hard:
 		settle_hard()
 		return
+	var pieces: Dictionary = _layout["pieces"]
 	for key: String in _visuals.keys():
 		var v: Dictionary = _visuals[key]
-		if v["mode"] in ["fall", "lift", "gone"]:
+		if v["mode"] in ["fall", "lift", "shatter"]:
 			continue
 		if not pieces.has(key):
 			v["mode"] = "hold"
 			v["since"] = _clock
 	for key: String in pieces:
 		var p: Dictionary = pieces[key]
-		if _visuals.has(key) and _visuals[key]["mode"] not in ["fall", "lift", "gone", "hold"]:
-			var v: Dictionary = _visuals[key]
-			var moved := not (v["to"] as Transform3D).is_equal_approx(p["xf"])
-			v["to"] = p["xf"]
-			if moved and v["mode"] == "rest":
-				_start_move(v, _clock)
+		if _visuals.has(key) and _visuals[key]["mode"] not in ["lift", "shatter", "hold"]:
+			_visuals[key]["to"] = p["xf"]
 			continue
-		if _visuals.has(key):
-			_visuals.erase(key)
-		var fresh := {"group": p["group"], "kind": p["kind"], "to": p["xf"], "from": Transform3D(),
+		_visuals[key] = {"kind": p["kind"], "to": p["xf"], "from": Transform3D(),
 			"mode": "pending", "t0": _clock, "dur": 0.0, "since": _clock}
-		if _clock < _reseat_until:
-			fresh["mode"] = "pop"
-		_visuals[key] = fresh
 	_busy = true
 	_write_all()
-
-func _same(a: Dictionary, b: Dictionary) -> bool:
-	if b.is_empty():
-		return false
-	for k: String in ["money", "energy", "coins"]:
-		if int(a[k]) != int(b[k]):
-			return false
-	return a["stamps"] == b["stamps"] and a["parts"] == b["parts"]
-
-func _start_move(v: Dictionary, t0: float) -> void:
-	v["from"] = _eval(v)
-	v["mode"] = "move"
-	v["t0"] = t0
-	v["dur"] = MOVE_TIME
 
 ## Der harte Weg: alles steht im Endzustand, keine Fahrt schuldet etwas.
 func settle_hard() -> void:
 	var pieces: Dictionary = _layout.get("pieces", {})
 	_visuals.clear()
+	_shards.clear()
 	for key: String in pieces:
 		var p: Dictionary = pieces[key]
-		_visuals[key] = {"group": p["group"], "kind": p["kind"], "to": p["xf"], "from": Transform3D(),
+		_visuals[key] = {"kind": p["kind"], "to": p["xf"], "from": Transform3D(),
 			"mode": "rest", "t0": 0.0, "dur": 0.0, "since": 0.0}
 	_deck_to = -float(_layout.get("depth", MIN_DEPTH))
 	_deck_y = _deck_to
-	_flap_angle = [0.0, 0.0]
 	_pane = {}
-	_cash = {}
-	_spill = {}
-	_reseat_until = -1.0
+	_take = {}
+	_shatter = {}
+	_pulse = -100.0
+	_glints.clear()
 	_dim = _dim_to
 	_cover = _cover_to
 	_busy = false
 	_write_all()
 	_write_glass()
 
-## Ein Schub Ware je Beleg: die Scheibe öffnet kurz, die neuen Stücke fallen auf den Haufen.
-## Mehrere Rufe hintereinander staffeln sich. Rückgabe = Dauer bis zum letzten Aufschlag.
+## EINZAHLEN je Beleg {ware, amount}: über dem Haufen öffnet ein Schlitz, die neuen Kristalle fallen.
+## Mehrere Rufe staffeln sich. Rückgabe = Dauer bis zum letzten Aufschlag.
 func drop(receipt: Dictionary = {}) -> float:
 	var start := maxf(_clock, _last_drop + DROP_STAGGER)
 	_last_drop = start
-	var claimed := _claim(receipt)
-	var slot := _pile_center()
+	var kind := kind_of(String(receipt.get("ware", ""))) if receipt.has("ware") else ""
+	var claimed := _claim(kind)
+	var slot := heap_center(kind, half) if kind != "" else PILE_CENTER
 	var end := start + PANE_OPEN
 	for i in claimed.size():
 		var v: Dictionary = _visuals[claimed[i]]
 		var seed := hash(claimed[i])
-		var jitter := Vector3(_rand(seed, 3) * PANE_SIZE.x * 0.6, FALL_FROM, _rand(seed, 4) * PANE_SIZE.y * 0.6)
+		var to: Transform3D = v["to"]
+		var jitter := Vector3(_rand(seed, 3) * PANE_SIZE.x * 0.5, FALL_FROM, _rand(seed, 4) * PANE_SIZE.y * 0.5)
 		var spin := Basis(Vector3(_rand(seed, 5), 0.4, _rand(seed, 6)).normalized(), _rand(seed, 7) * 3.0)
-		v["from"] = Transform3D(spin * (v["to"] as Transform3D).basis, Vector3(slot.x, 0.0, slot.y) + jitter)
+		var above := Vector2(to.origin.x, to.origin.z).lerp(slot, 0.6) if kind == "" else slot
+		v["from"] = Transform3D(spin * to.basis, Vector3(above.x, 0.0, above.y) + jitter)
 		v["mode"] = "fall"
 		v["t0"] = start + PANE_OPEN * 0.6 + PIECE_STAGGER * float(i)
 		v["dur"] = FALL_TIME
 		end = maxf(end, float(v["t0"]) + FALL_TIME)
+	if kind != "":
+		_glints[kind] = end - FALL_TIME * 0.3
 	_pane = {"from": start, "until": end - FALL_TIME * 0.5, "at": slot}
 	_busy = true
 	return end - _clock
 
-## Welche wartenden Stücke dieser Beleg bringt (leerer Beleg: alle).
-func _claim(receipt: Dictionary) -> Array[String]:
-	var pending: Array[String] = []
-	for key: String in _visuals:
-		if _visuals[key]["mode"] == "pending":
-			pending.append(key)
-	pending.sort()
-	if receipt.is_empty():
-		return pending
-	var quota := {
-		KIND_MONEY: _chip_total(chip_counts(int(receipt.get("money", 0)))),
-		KIND_ENERGY: int(receipt.get("energy", 0)),
-		KIND_COINS: int(receipt.get("coins", 0)),
-		KIND_STAMPS: (receipt.get("packs", receipt.get("stamps", [])) as Array).size(),
-		KIND_PARTS: (receipt.get("parts", []) as Array).size(),
-	}
+## Welche wartenden Kristalle dieser Beleg bringt (ohne Sorte: alle).
+func _claim(kind: String) -> Array[String]:
 	var out: Array[String] = []
-	for key in pending:
-		var kind: String = _visuals[key]["kind"]
-		if int(quota.get(kind, 0)) > 0:
-			quota[kind] = int(quota[kind]) - 1
+	for key: String in _visuals:
+		var v: Dictionary = _visuals[key]
+		if v["mode"] == "pending" and (kind == "" or v["kind"] == kind):
 			out.append(key)
-	return out if not out.is_empty() else pending
+	out.sort_custom(func(a: String, b: String) -> bool: return int(a.get_slice(":", 1)) < int(b.get_slice(":", 1)))
+	return out
 
-static func _chip_total(counts: Dictionary) -> int:
-	var n := 0
-	for value: int in counts:
-		n += int(counts[value])
-	return n
-
-## Auszahlen: das Glas fährt auseinander, die Platte hebt die Ware heraus (Signal released, dann
-## Lichter ab item_world), danach ist der Topf leer. Rückgabe = Dauer.
-func cash_out() -> float:
-	var leavers := _take_leavers(false)
+## FUMBLE: die verlorenen Kristalle zerspringen (lost = Sorte -> Zahl, nur für Sorten ohne
+## sichtbaren Wechsel, z. B. am Deckel). Rückgabe = Dauer.
+func shatter(lost: Dictionary = {}) -> float:
 	var t0 := _clock
-	_lift_points.clear()
-	var rise := LIFT_DECK - _deck_y
+	var leavers := _leavers(lost, true)
+	leavers.sort()
+	for i in leavers.size():
+		var v: Dictionary = _visuals[leavers[i]]
+		v["from"] = _eval(v)
+		v["mode"] = "shatter"
+		v["t0"] = t0 + SHATTER_STAGGER * float(i) / maxf(1.0, float(leavers.size()))
+		v["dur"] = CRACK_TIME
+	_shatter = {"t0": t0}
+	_busy = true
+	return SHATTER_END
+
+## NEHMEN: das Glas fährt auf, die Platte hebt die Haufen, die umgewandelten Kristalle laufen je
+## Sorte zusammen und werden zu Stücken (pieces = Sorte -> Zahl); am Signal released starten die
+## Lichter, der Rest sinkt mit der Platte zurück. Rückgabe = Dauer.
+func take(pieces: Dictionary = {}) -> float:
+	var t0 := _clock
+	var converted := {}
+	for key: Variant in pieces:
+		var kind := kind_of(String(key))
+		converted[kind] = int(converted.get(kind, 0)) + int(pieces[key])
+	var leavers := _leavers(converted, false)
+	var points := {}
 	for key in leavers:
 		var v: Dictionary = _visuals[key]
 		v["mode"] = "lift"
 		v["t0"] = t0
-		var at := (v["to"] as Transform3D).origin + Vector3(0.0, LIFT_DECK, 0.0)
 		var kind: String = v["kind"]
-		var acc: Array = _lift_points.get(kind, [Vector3.ZERO, 0])
-		_lift_points[kind] = [acc[0] + at, int(acc[1]) + 1]
-	_cash = {"t0": t0, "deck_from": _deck_y, "released": false, "rise": rise}
+		var at := (v["to"] as Transform3D).origin
+		var acc: Array = points.get(kind, [Vector3.ZERO, 0])
+		points[kind] = [acc[0] + at, int(acc[1]) + 1]
+	var centers := {}
+	for kind: String in points:
+		var acc: Array = points[kind]
+		var c: Vector3 = acc[0] / float(acc[1])
+		centers[kind] = Vector3(c.x, maxf(c.y, 0.4) + 0.3, c.z)
+	_take = {"t0": t0, "deck_from": _deck_y, "released": false, "centers": centers, "pieces": converted}
 	_busy = true
-	return CASH_END
+	return TAKE_END
 
-## Fumble: Randlicht rot, die Platte klappt an der Naht auf, die Ware stürzt weg. half = nur eine
-## Klappe (Backup), der Rest setzt sich neu. Rückgabe = Dauer.
-func spill(half_only := false) -> float:
-	var t0 := _clock
-	var leavers := _take_leavers(half_only)
-	for key in leavers:
-		var v: Dictionary = _visuals[key]
-		v["from"] = _eval(v)
-		v["mode"] = "fall_out"
-		var z := (v["from"] as Transform3D).origin.z
-		v["t0"] = t0 + SPILL_FLAP.x + 0.08 + clampf(absf(z) / half.y, 0.0, 1.0) * 0.3
-		v["dur"] = 0.9
-		v["drift"] = -signf(z) * (2.0 if half_only and z < 0.0 else 0.6)
-	# Der Rest setzt sich erst, wenn die Klappe wieder zu ist.
-	for key: String in _visuals:
-		var v: Dictionary = _visuals[key]
-		if v["mode"] in ["move", "pop"]:
-			v["t0"] = t0 + SPILL_RESEAT.x
-			v["dur"] = SPILL_RESEAT.y - SPILL_RESEAT.x
-	_spill = {"t0": t0, "half": half_only}
-	_reseat_until = t0 + SPILL_END
+## STEHEN LASSEN: der Faktor steigt, die Haufen und Ringe pulsen einmal weiß.
+func pulse() -> float:
+	_pulse = _clock
 	_busy = true
-	return SPILL_END
+	return PULSE_TIME
 
-## Die Stücke, die gehen: was seat schon als fort gemeldet hat, sonst alles (bzw. die Klappenseite).
-func _take_leavers(half_only: bool) -> Array[String]:
+## Die Kristalle, die gehen: was seat schon als fort gemeldet hat; fehlt eine Sorte dort, die
+## obersten ihres Haufens im gewünschten Anteil (sie kehren danach zurück).
+func _leavers(wanted: Dictionary, share_of_shown: bool) -> Array[String]:
 	var out := _held()
-	if not out.is_empty():
-		return out
-	for key: String in _visuals:
-		var v: Dictionary = _visuals[key]
-		if v["mode"] in ["fall", "lift", "fall_out", "gone"]:
+	var held_kinds := {}
+	for key in out:
+		held_kinds[_visuals[key]["kind"]] = true
+	for kind: String in wanted:
+		if held_kinds.has(kind) or int(wanted[kind]) <= 0:
 			continue
-		if half_only and (v["to"] as Transform3D).origin.z < 0.0:
-			continue
-		out.append(key)
-	if not half_only:
-		_state = normalize({})
-		_layout = layout(_state, half)
-	_deck_to = -float(_layout["depth"]) if not half_only else _deck_to
+		var keys: Array[String] = []
+		for key: String in _visuals:
+			var v: Dictionary = _visuals[key]
+			if v["kind"] == kind and v["mode"] in ["rest", "pop", "fall", "pending"]:
+				keys.append(key)
+		keys.sort_custom(func(a: String, b: String) -> bool: return int(a.get_slice(":", 1)) > int(b.get_slice(":", 1)))
+		var total := maxi(int(_state.get(kind, 0)) + int(wanted[kind]), 1)
+		var n := mini(keys.size(), maxi(1, int(round(float(keys.size()) * float(wanted[kind]) / float(total))))) \
+			if share_of_shown else mini(keys.size(), maxi(1, mini(int(wanted[kind]), 3)))
+		for i in n:
+			_visuals[keys[i]]["reborn"] = true
+			out.append(keys[i])
 	return out
 
 func _held() -> Array[String]:
@@ -639,43 +635,41 @@ func set_cover(on: bool) -> void:
 func cover() -> float:
 	return _cover
 
-## Wo die Lichter einer Ware starten (Welt): beim Auszahlen die gehobene Ware, sonst der Haufen.
+## Wo Licht oder Körper einer Sorte starten (Welt): beim Nehmen die gehobenen Stücke, sonst der Haufen.
 func item_world(kind: String) -> Vector3:
-	if _lift_points.has(kind):
-		var acc: Array = _lift_points[kind]
-		var local: Vector3 = acc[0] / float(acc[1])
-		return to_global(local + Vector3(0.0, 0.3, 0.0))
-	var sum := Vector3.ZERO
-	var n := 0
-	for key: String in _visuals:
-		var v: Dictionary = _visuals[key]
-		if v["kind"] == kind and v["mode"] not in ["gone", "fall_out"]:
-			sum += _eval(v).origin
-			n += 1
-	if n > 0:
-		return to_global(sum / float(n))
-	var c := _pile_center()
-	return to_global(Vector3(c.x, _deck_y, c.y))
+	kind = kind_of(kind)
+	var centers: Dictionary = _take.get("centers", {})
+	if centers.has(kind):
+		return to_global((centers[kind] as Vector3) + Vector3(0.0, _deck_y + 0.3, 0.0))
+	var c := heap_center(kind, half)
+	return to_global(Vector3(c.x, _deck_y + 0.4, c.y))
 
 # --- Abfragen (Tests) ---------------------------------------------------------------------------
 
 func state() -> Dictionary:
 	return _state.duplicate()
 
-func shown_count() -> int:
+func shown_count(kind := "") -> int:
 	var n := 0
 	for key: String in _visuals:
-		if _visuals[key]["mode"] not in ["gone", "fall_out", "lift", "hold"]:
+		var v: Dictionary = _visuals[key]
+		if v["mode"] not in ["shatter", "lift", "hold", "pending"] and (kind == "" or v["kind"] == kind):
 			n += 1
 	return n
+
+## Wie viele Splitter gerade fliegen.
+func shard_count() -> int:
+	return _shards.size()
+
+## Wie viele Stücke einer Sorte gerade über dem Glas stehen.
+func piece_count(kind: String) -> int:
+	return int((_piece_multis[kind_of(kind)] as MultiMeshInstance3D).multimesh.visible_instance_count)
 
 ## key -> Körper-lokale Lage, wie sie gerade steht.
 func pieces() -> Dictionary:
 	var out := {}
 	for key: String in _visuals:
-		var v: Dictionary = _visuals[key]
-		if v["mode"] not in ["gone"]:
-			out[key] = _eval(v)
+		out[key] = _eval(_visuals[key])
 	return out
 
 func target_pieces() -> Dictionary:
@@ -694,19 +688,12 @@ func animating() -> bool:
 func veil() -> float:
 	return _veil()
 
-func flap_angles() -> Array:
-	return _flap_angle.duplicate()
+func glow_of(kind: String) -> float:
+	return float((_gem_materials[kind_of(kind)] as ShaderMaterial).get_shader_parameter("glow"))
 
 func glass_gap() -> Rect2:
 	var r := _gap_rect()
 	return Rect2(r.x, r.y, r.z - r.x, r.w - r.y)
-
-func node_count(group: String) -> int:
-	var n := 0
-	for key: String in _nodes:
-		if (key as String).begins_with(group + ":"):
-			n += 1
-	return n
 
 # --- Lauf ---------------------------------------------------------------------------------------
 
@@ -720,15 +707,25 @@ func tick(delta: float) -> void:
 	_dim = move_toward(_dim, _dim_to, delta * DIM_RATE)
 	_cover = move_toward(_cover, _cover_to, delta * DIM_RATE)
 	var still := is_equal_approx(_dim, _dim_to) and is_equal_approx(_cover, _cover_to)
-	if not _cash.is_empty():
-		still = _tick_cash() and still
-	elif not _spill.is_empty():
-		still = _tick_spill() and still
+	if not _take.is_empty():
+		still = _tick_take() and still
 	else:
 		var target := _deck_to if _held().is_empty() else minf(_deck_to, _hold_deck)
 		_deck_y = lerpf(_deck_y, target, 1.0 - exp(-delta * DECK_RATE))
 		if absf(_deck_y - target) < 0.002:
 			_deck_y = target
+		else:
+			still = false
+	if not _shatter.is_empty():
+		if _clock - float(_shatter["t0"]) >= SHATTER_END:
+			_shatter = {}
+		else:
+			still = false
+	if _clock - _pulse < PULSE_TIME:
+		still = false
+	for kind: String in _glints.keys():
+		if _clock - float(_glints[kind]) > PULSE_TIME:
+			_glints.erase(kind)
 		else:
 			still = false
 	for key: String in _visuals.keys():
@@ -743,18 +740,26 @@ func tick(delta: float) -> void:
 				still = false
 				if _clock - float(v["since"]) > LEAVE_HOLD:
 					_visuals.erase(key)
-			"pop", "move", "fall":
+			"pop", "fall":
 				still = false
 				if _clock >= float(v["t0"]) + maxf(float(v["dur"]), POP_TIME if v["mode"] == "pop" else 0.0):
 					v["mode"] = "rest"
-			"fall_out":
+			"shatter":
 				still = false
-				if _clock >= float(v["t0"]) + float(v["dur"]):
-					_visuals.erase(key)
+				if _clock >= float(v["t0"]) + CRACK_TIME:
+					_spawn_shards(v)
+					_end_leaver(key)
 			"lift":
 				still = false
-				if _clock >= float(_cash.get("t0", 0.0)) + CASH_RELEASE + 0.2 or _cash.is_empty():
-					_visuals.erase(key)
+				if _take.is_empty() or _clock >= float(_take["t0"]) + TAKE_RELEASE:
+					_end_leaver(key)
+	var alive: Array[Dictionary] = []
+	for shard in _shards:
+		if _clock - float(shard["t0"]) < SHARD_TIME:
+			alive.append(shard)
+	_shards = alive
+	if not _shards.is_empty():
+		still = false
 	if not _pane.is_empty():
 		if _clock > float(_pane["until"]) + PANE_OPEN:
 			_pane = {}
@@ -765,31 +770,36 @@ func tick(delta: float) -> void:
 	if still:
 		_busy = false
 
-func _tick_cash() -> bool:
-	var t := _clock - float(_cash["t0"])
-	var lift := _ease(inverse_lerp(CASH_LIFT.x, CASH_LIFT.y, t))
-	var sink := _ease(inverse_lerp(CASH_SINK.x, CASH_SINK.y, t))
-	var from := float(_cash["deck_from"])
-	_deck_y = lerpf(lerpf(from, LIFT_DECK, lift), _deck_to, sink)
-	if t >= CASH_RELEASE and not bool(_cash["released"]):
-		_cash["released"] = true
-		released.emit()
-	if t >= CASH_END:
-		_cash = {}
-		_lift_points.clear()
-		_deck_y = _deck_to
-		return true
-	return false
+## Ein gegangener Kristall: fort, oder (Deckel) gleich wieder aufgetaucht.
+func _end_leaver(key: String) -> void:
+	var v: Dictionary = _visuals[key]
+	if bool(v.get("reborn", false)) and (_layout["pieces"] as Dictionary).has(key):
+		v.erase("reborn")
+		v["mode"] = "pop"
+		v["t0"] = _clock + 0.35
+		v["dur"] = 0.0
+	else:
+		_visuals.erase(key)
 
-func _tick_spill() -> bool:
-	var t := _clock - float(_spill["t0"])
-	var open := _ease(inverse_lerp(SPILL_FLAP.x, SPILL_FLAP.y, t)) * (1.0 - _ease(inverse_lerp(SPILL_CLOSE.x, SPILL_CLOSE.y, t)))
-	_flap_angle = [0.0 if bool(_spill["half"]) else open * FLAP_ANGLE, open * FLAP_ANGLE]
-	if t > SPILL_CLOSE.y:
-		_deck_y = lerpf(_deck_y, _deck_to, 0.25)
-	if t >= SPILL_END:
-		_spill = {}
-		_flap_angle = [0.0, 0.0]
+func _spawn_shards(v: Dictionary) -> void:
+	var at := _on_deck(v["to"]).origin
+	var seed := hash(at)
+	for i in SHARDS:
+		var a := TAU * (float(i) + _rand(seed, i) * 0.6) / float(SHARDS)
+		var out := Vector3(cos(a) * 0.45, 0.0, sin(a) * 1.0) * (3.0 + _rand(seed, i + 9) * 2.0)
+		_shards.append({"kind": v["kind"], "at": at, "vel": out + Vector3(0.0, 4.0 + _rand(seed, i + 3) * 2.0, 0.0),
+			"axis": Vector3(_rand(seed, i + 5), 1.0, _rand(seed, i + 7)).normalized(), "t0": _clock})
+
+func _tick_take() -> bool:
+	var t := _clock - float(_take["t0"])
+	var lift := _ease(inverse_lerp(TAKE_LIFT.x, TAKE_LIFT.y, t))
+	var sink := _ease(inverse_lerp(TAKE_SINK.x, TAKE_SINK.y, t))
+	_deck_y = lerpf(lerpf(float(_take["deck_from"]), LIFT_DECK, lift), _deck_to, sink)
+	if t >= TAKE_RELEASE and not bool(_take["released"]):
+		_take["released"] = true
+		released.emit()
+	if t >= TAKE_END:
+		_take = {}
 		_deck_y = _deck_to
 		return true
 	return false
@@ -801,21 +811,20 @@ static func _ease(u: float) -> float:
 func _on_deck(xf: Transform3D) -> Transform3D:
 	return Transform3D(xf.basis, xf.origin + Vector3(0.0, _deck_y, 0.0))
 
-## Wo ein Stück JETZT steht (Körper-lokal); verborgen = winzig.
+## Wo ein Kristall JETZT steht (Körper-lokal); verborgen = winzig.
 func _eval(v: Dictionary) -> Transform3D:
 	var to := _on_deck(v["to"])
 	var t := _clock - float(v["t0"])
 	match v["mode"]:
 		"rest", "hold":
 			return to
-		"pending", "gone":
+		"pending":
 			return _hidden(to)
 		"pop":
+			if t < 0.0:
+				return _hidden(to)
 			var s := lerpf(0.2, 1.0, _ease(t / POP_TIME))
 			return Transform3D(to.basis.scaled_local(Vector3.ONE * s), to.origin)
-		"move":
-			var from: Transform3D = v["from"]
-			return from.interpolate_with(to, _ease(t / float(v["dur"])))
 		"fall":
 			if t < 0.0:
 				return _hidden(to)
@@ -823,57 +832,69 @@ func _eval(v: Dictionary) -> Transform3D:
 			var u := clampf(t / float(v["dur"]), 0.0, 1.0)
 			var at := from.origin.lerp(to.origin, u)
 			at.y = lerpf(from.origin.y, to.origin.y, u * u)
-			var s := lerpf(0.55, 1.0, clampf(u * 3.0, 0.0, 1.0))
 			var basis := from.basis.orthonormalized().slerp(to.basis.orthonormalized(), u)
-			return Transform3D(basis.scaled_local(Vector3.ONE * s), at)
-		"fall_out":
-			var from: Transform3D = v["from"]
+			return Transform3D(basis.scaled_local(Vector3.ONE * lerpf(0.6, 1.0, clampf(u * 3.0, 0.0, 1.0))), at)
+		"shatter":
 			if t < 0.0:
-				return from
-			var at := from.origin + Vector3(0.0, -0.5 * GRAVITY * t * t, float(v.get("drift", 0.0)) * t)
-			var spin := Basis(Vector3(1, 0, 0.3).normalized(), t * 4.0 * signf(float(v.get("drift", 1.0))))
-			return Transform3D(spin * from.basis, at)
+				return to
+			var s := lerpf(1.0, 1.3, _ease(t / CRACK_TIME))
+			return Transform3D(to.basis.scaled_local(Vector3.ONE * s), to.origin)
 		"lift":
-			var tt := _clock - float(_cash.get("t0", _clock))
-			var s := 1.0 - _ease(inverse_lerp(CASH_RELEASE, CASH_RELEASE + 0.2, tt))
-			return Transform3D(to.basis.scaled_local(Vector3.ONE * maxf(s, 0.001)), to.origin)
+			var tt := _clock - float(_take.get("t0", _clock))
+			var centers: Dictionary = _take.get("centers", {})
+			var c: Vector3 = centers.get(v["kind"], (v["to"] as Transform3D).origin)
+			var u := _ease(inverse_lerp(TAKE_MERGE.x, TAKE_MERGE.y, tt))
+			var at := to.origin.lerp(Vector3(c.x, c.y + _deck_y, c.z), u)
+			return Transform3D(to.basis.scaled_local(Vector3.ONE * maxf(1.0 - u * 0.9, 0.001)), at)
 	return to
 
 static func _hidden(xf: Transform3D) -> Transform3D:
 	return Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), xf.origin)
 
-func _pile_center() -> Vector2:
-	return PILE_CENTER
-
 func _veil() -> float:
 	var full := VEIL_FULL if bool(_layout.get("overfull", false)) else VEIL_DICE
 	return lerpf(lerpf(VEIL_IDLE, full, _dim), 1.0, _cover)
 
-## Offene Scheibe (Körper-lokal x0, z0, x1, z1): beim Auszahlen von der Naht aus, beim Einzahlen ein Schlitz.
+## Offene Scheibe (Körper-lokal x0, z0, x1, z1): beim Nehmen ganz, beim Einzahlen ein Schlitz über dem Haufen.
 func _gap_rect() -> Vector4:
-	if not _cash.is_empty():
-		var t := _clock - float(_cash["t0"])
-		var w := half.y * _ease(t / CASH_GLASS) * (1.0 - _ease(inverse_lerp(CASH_SINK.y - 0.25, CASH_END, t)))
+	if not _take.is_empty():
+		var t := _clock - float(_take["t0"])
+		var w := half.y * _ease(t / TAKE_GLASS) * (1.0 - _ease(inverse_lerp(TAKE_SINK.y - 0.25, TAKE_END, t)))
 		if w > 0.01:
 			return Vector4(-half.x - 0.2, -w, half.x + 0.2, w)
 		return Vector4()
 	if not _pane.is_empty():
-		var t := _clock
-		var open := _ease(inverse_lerp(float(_pane["from"]), float(_pane["from"]) + PANE_OPEN, t)) \
-			* (1.0 - _ease(inverse_lerp(float(_pane["until"]), float(_pane["until"]) + PANE_OPEN, t)))
+		var open := _ease(inverse_lerp(float(_pane["from"]), float(_pane["from"]) + PANE_OPEN, _clock)) \
+			* (1.0 - _ease(inverse_lerp(float(_pane["until"]), float(_pane["until"]) + PANE_OPEN, _clock)))
 		if open > 0.01:
 			var c: Vector2 = _pane["at"]
 			var h := PANE_SIZE * 0.5 * Vector2(1.0, open)
 			return Vector4(c.x - h.x, c.y - h.y, c.x + h.x, c.y + h.y)
 	return Vector4()
 
+func _alarm() -> float:
+	if _shatter.is_empty():
+		return 0.0
+	var t := _clock - float(_shatter["t0"])
+	return _ease(t / 0.12) * (1.0 - _ease(inverse_lerp(SHATTER_END - 0.4, SHATTER_END, t)))
+
+func _pulse_amount() -> float:
+	var t := _clock - _pulse
+	if t < 0.0 or t >= PULSE_TIME:
+		return 0.0
+	return sin(PI * t / PULSE_TIME)
+
 func _write_glass() -> void:
-	var alarm := 0.0
-	if not _spill.is_empty():
-		var t := _clock - float(_spill["t0"])
-		alarm = _ease(t / 0.15) * (1.0 - _ease(inverse_lerp(SPILL_CLOSE.y, SPILL_END, t)))
-	_ring_material.albedo_color = (RING_COLOR * 0.75).lerp(ALARM, alarm)
-	_seam_material.albedo_color = (SEAM_COLOR * 0.8).lerp(ALARM, alarm)
+	var alarm := _alarm()
+	var pulse_now := _pulse_amount()
+	_ring_material.albedo_color = (RING_COLOR * 0.75).lerp(PULSE_COLOR, pulse_now * 0.8).lerp(ALARM, alarm)
+	_seam_material.albedo_color = (SEAM_COLOR * SEAM_REST).lerp(PULSE_COLOR, pulse_now).lerp(ALARM, alarm)
+	for kind in KINDS:
+		var glint := 0.0
+		if _glints.has(kind):
+			var t := _clock - float(_glints[kind])
+			glint = sin(PI * clampf(t / PULSE_TIME, 0.0, 1.0)) if t >= 0.0 else 0.0
+		(_gem_materials[kind] as ShaderMaterial).set_shader_parameter("glow", pulse_now * 1.2 + glint * 0.8)
 	if _glass_skin == null:
 		return
 	_glass_skin.set_shader_parameter("veil", _veil())
@@ -886,79 +907,50 @@ func _write_glass() -> void:
 	var lo := to_global(Vector3(-half.x, 0.0, -half.y))
 	var hi := to_global(Vector3(half.x, 0.0, half.y))
 	_glass_skin.set_shader_parameter("well_rect", Vector4(lo.x, lo.z, hi.x, hi.z))
-	_glass_skin.set_shader_parameter("rim_color", Color(ALARM.r, ALARM.g, ALARM.b, alarm * 0.65))
+	var rim := ALARM if alarm >= pulse_now else PULSE_COLOR
+	_glass_skin.set_shader_parameter("rim_color", Color(rim.r, rim.g, rim.b, maxf(alarm, pulse_now * 0.5) * 0.65))
 
-## Schwärme, Knoten und Klappen aus _visuals.
+## Schwärme und Platte aus _visuals, Splittern und der laufenden Umwandlung.
 func _write_all() -> void:
-	for i in _flaps.size():
-		var side := -1.0 if i == 0 else 1.0
-		_flaps[i].position = Vector3(0.0, _deck_y, side * half.y)
-		# Das freie Ende an der Naht fällt nach unten.
-		_flaps[i].rotation = Vector3(-side * float(_flap_angle[i]), 0.0, 0.0)
-	var per_group := {}
+	if _plate != null:
+		_plate.position = Vector3(0.0, _deck_y, 0.0)
+	var per_kind := {}
+	for kind in KINDS:
+		per_kind[kind] = [] as Array[Transform3D]
 	for key: String in _visuals:
 		var v: Dictionary = _visuals[key]
-		var group: String = v["group"]
-		if not per_group.has(group):
-			per_group[group] = []
-		(per_group[group] as Array).append(key)
-	for group: String in _multis:
-		var multi: MultiMesh = (_multis[group] as MultiMeshInstance3D).multimesh
-		var keys: Array = per_group.get(group, [])
-		if multi.instance_count < keys.size():
-			multi.instance_count = keys.size() + 16
-		for i in keys.size():
-			multi.set_instance_transform(i, _eval(_visuals[keys[i]]))
-		multi.visible_instance_count = keys.size()
-	_write_nodes(per_group)
+		(per_kind[v["kind"]] as Array[Transform3D]).append(_eval(v))
+	for shard in _shards:
+		var t := _clock - float(shard["t0"])
+		var at: Vector3 = shard["at"] + (shard["vel"] as Vector3) * t + Vector3(0.0, -0.5 * GRAVITY * 0.5 * t * t, 0.0)
+		var s := 0.38 * (1.0 - _ease(t / SHARD_TIME))
+		var basis := Basis(shard["axis"], t * 9.0).scaled(Vector3.ONE * maxf(s, 0.001))
+		(per_kind[shard["kind"]] as Array[Transform3D]).append(Transform3D(basis, at))
+	for kind in KINDS:
+		var multi: MultiMesh = (_multis[kind] as MultiMeshInstance3D).multimesh
+		var list: Array[Transform3D] = per_kind[kind]
+		if multi.instance_count < list.size():
+			multi.instance_count = list.size() + 16
+		for i in list.size():
+			multi.set_instance_transform(i, list[i])
+		multi.visible_instance_count = list.size()
+	_write_take_pieces()
 
-func _write_nodes(per_group: Dictionary) -> void:
-	var alive := {}
-	for group: String in [G_STAMP, G_PART]:
-		for key: String in per_group.get(group, []):
-			alive[key] = true
-			var node: Node3D = _nodes.get(key)
-			if node == null:
-				node = _make_node(key, group)
-				_nodes[key] = node
-			_dress_node(node, key, group)
-			node.transform = _eval(_visuals[key])
-	for key: String in _nodes.keys():
-		if not alive.has(key):
-			(_nodes[key] as Node3D).queue_free()
-			_nodes.erase(key)
-
-func _item_for(key: String, group: String) -> Variant:
-	var list: Array = _state["stamps"] if group == G_STAMP else _state["parts"]
-	var j := int(key.get_slice(":", 1))
-	return list[j] if j < list.size() else null
-
-func _make_node(key: String, group: String) -> Node3D:
-	var node: Node3D
-	if group == G_STAMP:
-		node = StampStick.new()
-	else:
-		node = ComboPartBody.new()
-	node.name = key.replace(":", "_")
-	node.set_meta("item", "<none>")
-	add_child(node)
-	return node
-
-## Stellt Riegel bzw. Modul auf sein Stück ein (nur bei Wechsel).
-func _dress_node(node: Node3D, key: String, group: String) -> void:
-	var item: Variant = _item_for(key, group)
-	if item == null or is_same(node.get_meta("item"), item):
-		return
-	node.set_meta("item", item)
-	if group == G_STAMP:
-		var stick := node as StampStick
-		if item is Pack:
-			stick.setup(item)
-		else:
-			var d: Dictionary = item if item is Dictionary else {}
-			stick.pack = null
-			stick._tint = d.get("tint", Color.WHITE)
-			stick._build()
-	else:
-		var part: ComboPart = item if item is ComboPart else ComboPart.make(String(item))
-		(node as ComboPartBody).setup(part)
+## Die Stücke der Umwandlung: sie wachsen, wo die Kristalle zusammenliefen, und gehen mit den Lichtern.
+func _write_take_pieces() -> void:
+	var t := _clock - float(_take.get("t0", 0.0))
+	var grow := _ease(inverse_lerp(TAKE_MERGE.x + 0.15, TAKE_MERGE.y, t)) \
+		* (1.0 - _ease(inverse_lerp(TAKE_RELEASE, TAKE_RELEASE + 0.25, t)))
+	var centers: Dictionary = _take.get("centers", {})
+	var converted: Dictionary = _take.get("pieces", {})
+	for kind in KINDS:
+		var multi: MultiMesh = (_piece_multis[kind] as MultiMeshInstance3D).multimesh
+		var n := mini(int(converted.get(kind, 0)), PIECE_CAP) if centers.has(kind) and grow > 0.001 else 0
+		var c: Vector3 = centers.get(kind, Vector3.ZERO) + Vector3(0.0, _deck_y, 0.0)
+		for i in n:
+			var off := (float(i) - float(n - 1) * 0.5) * 0.9
+			var basis := Basis(Vector3.UP, 0.3 + float(i) * 0.4).scaled(Vector3.ONE * maxf(grow, 0.001))
+			if kind == KIND_COIN:
+				basis = basis * Basis(Vector3.RIGHT, PI * 0.5)
+			multi.set_instance_transform(i, Transform3D(basis, c + Vector3(0.0, float(i % 2) * 0.12, off)))
+		multi.visible_instance_count = n

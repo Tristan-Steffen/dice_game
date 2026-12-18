@@ -209,36 +209,40 @@ func test_take_pays_the_reached_bars_into_the_pot() -> void:
 	var receipts: Array = taken["receipts"]
 	assert_eq(receipts.size(), GameRun.OVERCHARGE_STAGES, "alle fünf Balken auf einmal")
 	assert_eq(int(receipts[0]["number"]), 1)
-	assert_eq(run.pot.steps, 1, "die Reihe steigt NACH der Hand um einen Schritt")
+	assert_eq(run.pot.keeps, 0, "Einzahlen hebt den Faktor nicht")
 	assert_false(run.pot.is_empty())
 
-func test_a_fumble_halves_the_points_and_empties_the_pot() -> void:
+func test_a_fumble_halves_the_points_and_the_crystals() -> void:
 	_fixed_pool([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1])
 	run.round_goal = 1000
 	engine.begin_round()
 	engine.hand_total = 300
-	run.pot.money = 9
-	run.pot.steps = 3
+	run.pot.crystals[Pot.WARE_MONEY] = 9
+	run.pot.keeps = 3
 	engine.throw()
 	var result := engine.throw(_slots([0]))
 	assert_true(result["fumble"])
 	assert_eq(engine.hand_total, 150)
-	assert_true(run.pot.is_empty())
-	assert_eq(run.pot.steps, 0)
+	assert_eq(int(run.pot.crystals[Pot.WARE_MONEY]), 4)
+	assert_eq(run.pot.keeps, 1, "Faktor ×2,5 → ×1,5")
 	assert_eq(int(result["fumble_booking"]["lost_points"]), 150)
 
-func test_cash_out_only_between_hands() -> void:
+func test_the_pot_decision_comes_only_after_the_round() -> void:
 	_fixed_pool([6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6])
 	engine.begin_round()
-	run.pot.money = 6
+	run.pot.crystals[Pot.WARE_MONEY] = 6
 	engine.throw()
-	assert_true(engine.cash_out().is_empty(), "nie solange Würfel liegen")
+	assert_true(engine.take_pot().is_empty(), "nie während der Runde")
 	engine.take(engine.best_selection())
+	assert_true(engine.take_pot().is_empty(), "auch nicht zwischen den Händen")
+	var result := engine.finish_round()
+	assert_true(result["won"])
+	assert_true(run.pot_decision_pending)
 	var before := run.money
-	var in_pot := run.pot.money
-	assert_false(engine.cash_out().is_empty())
+	var in_pot := int(run.pot.crystals[Pot.WARE_MONEY]) / int(Pot.PRICE[Pot.WARE_MONEY])
+	assert_false(engine.take_pot().is_empty())
 	assert_eq(run.money, before + in_pot)
-	assert_true(run.pot.is_empty())
+	assert_false(run.pot_decision_pending)
 
 func test_finish_does_not_advance_the_round() -> void:
 	engine.begin_round()

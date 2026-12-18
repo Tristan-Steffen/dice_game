@@ -547,7 +547,7 @@ func bed_color(state: int) -> Color:
 ## Fassung: NAECHSTER, DA oder LEER), cells (je Reihe der Fassung und Spalte der Sitz-Zustand),
 ## cols (je Spalte der ranghöchste Zustand).
 static func feeder_state(row_count: int, column_count: int, shown: Array, marks: Dictionary,
-		live: bool, shift: int) -> Dictionary:
+		live: bool, shift: int, first := -1) -> Dictionary:
 	var size := row_count * column_count
 	var seats: Array[int] = []
 	var count := 0
@@ -559,6 +559,9 @@ static func feeder_state(row_count: int, column_count: int, shown: Array, marks:
 			if live and next < 0:
 				next = i
 		seats.append(DA if has else LEER)
+	# first: der Sitz, den der Stapel als nächsten zieht (ein angehängter Block sitzt vorn).
+	if live and first >= 0 and first < size and seats[first] == DA:
+		next = first
 	if next >= 0:
 		seats[next] = NAECHSTER
 	for key in marks:

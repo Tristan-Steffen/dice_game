@@ -523,6 +523,7 @@ func _blind_before_boss(k: int, delays: int) -> float:
 		if leg < k - 1:
 			run.accept_boss()
 			run.grant_boss_reward()
+			run.keep_pot()
 			run.advance_round()
 	assert_true(run.boss_pending())
 	return run.blind_value
@@ -571,6 +572,10 @@ func test_a_new_offer_never_repeats_the_last_condition():
 func test_after_the_boss_a_new_leg_begins():
 	_into_boss()
 	run.grant_boss_reward()
+	assert_true(run.pot_decision_pending, "der Boss-Sieg öffnet die Topf-Entscheidung")
+	run.advance_round()
+	assert_true(run.is_boss_round(), "sie hält die Runde")
+	run.take_pot()
 	run.advance_round()
 	assert_false(run.is_boss_round())
 	assert_eq(run.leg_round, 1)
@@ -584,6 +589,7 @@ func test_the_fifth_boss_wins_the_run():
 		var reward := run.grant_boss_reward()
 		assert_eq(bool(reward["won"]), k == GameRun.BOSS_COUNT - 1)
 		if k < GameRun.BOSS_COUNT - 1:
+			run.keep_pot()
 			run.advance_round()
 	assert_true(run.run_won())
 

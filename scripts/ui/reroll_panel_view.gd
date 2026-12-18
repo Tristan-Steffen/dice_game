@@ -3,19 +3,19 @@ extends Control
 ## Die NEUWURF-AUSKUNFT im Hand-Band des Hubs, in zwei Teilen: die Matrix der ungehaltenen
 ## Würfel (Zeile = Würfel, Spalte = End-Ziffer, die Zelle leuchtet nach der Zahl ihrer Seiten;
 ## die Ziffern der gehaltenen Würfel golden) und, mit risk_only, die Leiste des Fumble-Risikos
-## (fünf Stufen, Wort, Prozent). Reine Anzeige aus set_state.
+## (fünf Stufen und ihr Wort, nie eine Prozentzahl). Reine Anzeige aus set_state.
 
 const TITLE := "NEUWURF · %d Würfel"
 const RISK_CAPTION := "FUMBLE-RISIKO"
-const COUNTING := "rechnet …"
 const INK := Color(0.89, 0.9, 0.96)
 const MUTED := Color(0.55, 0.58, 0.7)
 const CELL := Color(0.3, 0.75, 0.9)
 const CELL_EMPTY := Color(0.12, 0.14, 0.2)
 const HELD := Color(1.0, 0.72, 0.15)
 const CARD_BG := Color(0.07, 0.065, 0.16, 0.85)
-const STEP_COLORS: Array[Color] = [Color("#50fa7b"), Color("#50fa7b"), Color("#f5c842"),
-	Color("#ff6b6b"), Color("#ff6b6b")]
+## Je Stufe EINE Farbe, auch am Neuwurf-Knopf und an den Würfeln, die er werfen würde.
+const STEP_COLORS: Array[Color] = [Color("#50fa7b"), Color("#b4f25a"), Color("#f5c842"),
+	Color("#ff9440"), Color("#ff5a5a")]
 const STEP_OFF := Color(0.2, 0.17, 0.2)
 const COUNT_GLOW: Array[float] = [0.5, 0.78, 1.0]
 const PAD_UNITS := 1.8
@@ -35,7 +35,7 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	resized.connect(queue_redraw)
 
-## {dice: [{label, digits: [10 Zähler]}], held: [Ziffern], risk (-1 = offen), exact, note}
+## {dice: [{label, digits: [10 Zähler]}], held: [Ziffern], risk (-1 = noch nichts gerechnet), note}
 func set_state(state: Dictionary) -> void:
 	if state == _state:
 		return
@@ -55,16 +55,12 @@ static func digit_counts(def: DieDefinition) -> Array[int]:
 			counts[FaceValue.digit(int(value))] += 1
 	return counts
 
-## "~ 45 %", vollständig gerechnet ohne Tilde.
-static func percent_text(share: float, exact: bool) -> String:
-	return ("%d %%" if exact else "~ %d %%") % int(round(share * 100.0))
-
 func risk_text() -> String:
 	var note := String(_state.get("note", ""))
 	if note != "":
 		return note
 	var risk := float(_state.get("risk", -1.0))
-	return COUNTING if risk < 0.0 else RerollOdds.risk_word(risk)
+	return "" if risk < 0.0 else RerollOdds.risk_word(risk)
 
 ## Wie viele der fünf Stufen leuchten.
 func lit_steps() -> int:
@@ -132,7 +128,7 @@ func _draw_matrix(font: Font, dice: Array) -> void:
 				draw_string(font, Vector2(box.position.x, box.get_center().y + float(small) * 0.36),
 					str(count), HORIZONTAL_ALIGNMENT_CENTER, box.size.x, small, Color(0.04, 0.05, 0.1))
 
-## Oben die Überschrift, darunter fünf Stufen, Wort und Prozent; ein langes Wort wird kleiner.
+## Oben die Überschrift, darunter fünf Stufen und das Wort; ein langes Wort wird kleiner.
 func _draw_risk(font: Font) -> void:
 	var u := unit_px
 	var pad := u * PAD_UNITS
@@ -154,11 +150,9 @@ func _draw_risk(font: Font) -> void:
 	x += seg_w * 5.0 + seg_gap * 4.0 + u * 1.2
 	var risk := float(_state.get("risk", -1.0))
 	var noted := String(_state.get("note", "")) != ""
-	var pct := "" if risk < 0.0 or noted else percent_text(risk, bool(_state.get("exact", false)))
-	var pct_w := font.get_string_size(pct, HORIZONTAL_ALIGNMENT_LEFT, -1, small).x + u if pct != "" else 0.0
 	var w := maxf(size.x - pad - x, 1.0)
 	var word_px := maxi(9, int(u * WORD_UNITS))
-	while word_px > 9 and font.get_string_size(risk_text(), HORIZONTAL_ALIGNMENT_LEFT, -1, word_px).x + pct_w > w:
+	while word_px > 9 and font.get_string_size(risk_text(), HORIZONTAL_ALIGNMENT_LEFT, -1, word_px).x > w:
 		word_px -= 1
 	var word_color: Color = INK
 	if noted or risk == 0.0:
@@ -167,6 +161,3 @@ func _draw_risk(font: Font) -> void:
 		word_color = STEP_COLORS[RerollOdds.risk_step(risk)]
 	var base := mid + float(word_px) * 0.36
 	draw_string(font, Vector2(x, base), risk_text(), HORIZONTAL_ALIGNMENT_LEFT, w, word_px, word_color)
-	if pct != "":
-		var word_w := font.get_string_size(risk_text(), HORIZONTAL_ALIGNMENT_LEFT, -1, word_px).x
-		draw_string(font, Vector2(x + word_w + u, base), pct, HORIZONTAL_ALIGNMENT_LEFT, -1, small, MUTED)

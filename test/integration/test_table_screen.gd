@@ -379,8 +379,16 @@ func test_hub_and_score_adern_meet_the_right_bit_line():
 	assert_almost_eq(hub_end.x, buses[buses.size() - 1], 0.5, "Hub trifft die rechte Schiene")
 	assert_almost_eq(hub_end.y, screen.combo_rail_ys().y + PcbDeckView.PITCH * 0.5, 0.5,
 		"auf der äußeren Spur der unteren Quer-Schiene")
-	var score_start: Vector2 = screen.combos_score_strip.strip_path[0]
-	assert_almost_eq(score_start.x, buses[buses.size() - 1], 0.5, "Score startet an der rechten Schiene")
+	var path := screen.combos_score_strip.strip_path
+	var score_start: Vector2 = path[0]
+	var rails := screen.combo_rail_xs()
+	if screen._combo_exit_under_score():
+		# Steht die Wertung über der äußeren Schiene, steigt die Ader dort senkrecht hinein.
+		assert_almost_eq(score_start.x, rails[rails.size() - 1], 0.5, "Score startet an der äußeren Schiene")
+		assert_eq(path.size(), 2, "eine Gerade")
+		assert_almost_eq(path[1].x, score_start.x, 0.5, "senkrecht")
+	else:
+		assert_almost_eq(score_start.x, buses[buses.size() - 1], 0.5, "Score startet an der rechten Schiene")
 	assert_almost_eq(score_start.y, screen.combo_rail_ys().x - PcbDeckView.PITCH * 0.5, 0.5,
 		"auf der äußeren Spur der oberen Quer-Schiene")
 

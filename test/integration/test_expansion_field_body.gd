@@ -10,14 +10,17 @@ static func _slot(id: String, rarity := 0, firmware := false) -> Dictionary:
 	return {"id": id, "rarity": rarity, "firmware": firmware}
 
 static func _lids() -> Array:
-	return [{"id": ""}, {"id": ""}, {"id": ""}]
+	return [{"id": ""}, {"id": ""}]
 
 static func _open() -> Array:
 	return [
 		{"id": "rollback", "slots": [_slot("a", 1), _slot("b", 4), {}, _slot("c", 4, true), {}], "armed": true},
 		{"id": "overflow", "slots": [_slot("a"), {}, {}, {}, {}], "digits": "-35"},
-		{"id": ""},
 	]
+
+## Nur die erste Expansion steht, der zweite Platz trägt noch den Deckel.
+static func _half() -> Array:
+	return [_open()[0], {"id": ""}]
 
 func before_each() -> void:
 	field = ExpansionFieldBody.new()
@@ -83,20 +86,34 @@ func test_seat_during_ride_jumps_to_end_first() -> void:
 	field.settle_hard()
 	assert_eq(var_to_str(field.pose()), var_to_str(_fresh_hard(next)))
 
+func test_two_places_flank_a_span() -> void:
+	assert_eq(ExpansionFieldBody.PLACES, ExpansionRig.MAX_OWNED)
+	var at := ExpansionFieldBody.flank(-5.0, 5.0, 11.0)
+	assert_eq(at.size(), 2)
+	var b := ExpansionFieldBody.wabe_bounds()
+	assert_almost_eq(at[0].z + b.end.y, -5.0 - ExpansionFieldBody.FLANK_GAP, 0.001, "links bündig mit Luft")
+	assert_almost_eq(at[1].z + b.position.y, 5.0 + ExpansionFieldBody.FLANK_GAP, 0.001, "rechts bündig mit Luft")
+	assert_almost_eq(at[0].x + b.get_center().x, 11.0 + ExpansionFieldBody.FLANK_LIFT, 0.001, "knapp über der Mitte der Spanne")
+	field.arrange(at)
+	var left := field.place_footprint(0)
+	var right := field.place_footprint(1)
+	assert_lt(left.end.y, -5.0, "die linke Expansion samt Schild bleibt links der Spanne")
+	assert_gt(right.position.y, 5.0, "die rechte rechts")
+
 func test_hit_testing() -> void:
-	field.seat(_open(), true)
-	for i in 3:
+	field.seat(_half(), true)
+	for i in 2:
 		assert_eq(field.hit(field.place_world(i)), {"place": i, "slot": -1})
 	for s in ExpansionBody.SLOTS:
 		var at := field.slot_world(0, s)
 		at.y = 0.0
 		assert_eq(field.hit(at), {"place": 0, "slot": s}, "Kachel %d" % s)
 	# Der Deckel nimmt nur seine Fläche.
-	var bed := field.slot_world(2, 0)
+	var bed := field.slot_world(1, 0)
 	bed.y = 0.0
 	assert_eq(field.hit(bed), {})
-	assert_eq(field.hit(field.to_global(Vector3(7.5, 0, 5.0))), {})
-	assert_eq(field.hit(field.to_global(ExpansionFieldBody.LABEL_AT[1])), {"place": 1, "slot": -1})
+	assert_eq(field.hit(field.place_world(0).lerp(field.place_world(1), 0.5)), {}, "zwischen den Plätzen")
+	assert_eq(field.hit(field.label_world(1)), {"place": 1, "slot": -1})
 
 func test_slot_world_lies_on_the_tile() -> void:
 	field.seat(_open(), true)
@@ -108,14 +125,15 @@ func test_slot_world_lies_on_the_tile() -> void:
 func test_labels_counters_and_digits() -> void:
 	field.seat(_open(), true)
 	assert_eq(field.name_label(0).text, "ROLLBACK")
-	assert_eq(field.name_label(2).text, "BOSS 3")
 	assert_eq(field.lit_counters(0), 3)
-	assert_eq(field.lit_counters(2), 0)
 	assert_eq(field.places[0].lamp_level(), ExpansionBody.LAMP_ON)
 	assert_eq(field.places[1].lamp_level(), 0.0)
 	var mask := ExpansionBody.segment_mask("-35")
 	assert_eq(mask & 0x7f, 1 << 6, "Minus ist nur g")
 	assert_eq(field.places[1].pose().segments, mask)
+	field.seat(_half(), true)
+	assert_eq(field.name_label(1).text, "BOSS 2")
+	assert_eq(field.lit_counters(1), 0)
 
 func test_firmware_tile_differs() -> void:
 	field.seat(_open(), true)

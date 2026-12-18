@@ -224,12 +224,6 @@ func set_slot_riding(index: int, riding: bool) -> void:
 func slot_emitter(index: int) -> StasisEmitter:
 	return slot_emitters[index]
 
-## Wieviele volle Reihen VOR diesem Platz liegen - die Rechnung, nach der der
-## geparkte Träger vorrückt (ist die vorderste Pool-Reihe leer, fährt er eine
-## Reihen-Teilung weiter). Reine Arithmetik, damit sie prüfbar bleibt.
-static func rows_before(index: int, columns: int) -> int:
-	return maxi(index, 0) / maxi(columns, 1)
-
 ## Lage, die face nach oben bringt und ihre Ziffer aufrecht stehen lässt: die
 ## Seiten-Achse dreht auf Welt-Oben, die Ziffern-Oben-Richtung auf lokal -Z -
 ## dieselbe Kalibrierung, aus der die Ruhelage (Gieren um -90°) entstanden ist.
