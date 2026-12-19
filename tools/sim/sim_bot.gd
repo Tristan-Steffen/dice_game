@@ -41,26 +41,6 @@ func pick_expansion(_sim, offers: Array[String]) -> String:
 func pick_firmware(_sim, offers: Array[Patch]) -> int:
 	return 0 if not offers.is_empty() else -1
 
-## Topf nehmen (true) oder stehen lassen? Politik take=always|never|factor|crystals, take_at=<Schwelle>,
-## keep_from=<Bosse>.
-func want_take_pot(sim) -> bool:
-	return take_by_policy(sim, "always", 0.0)
-
-## Die Topf-Politik: factor = ab Faktor take_at, crystals = ab take_at Kristallen.
-func take_by_policy(sim, mode: String, at: float) -> bool:
-	var run: GameRun = sim.run
-	# keep_from=<Bosse>: vorher wird immer genommen.
-	if run.bosses_beaten < int(p_float("keep_from", 0)):
-		return true
-	match p_str("take", mode):
-		"never":
-			return false
-		"factor":
-			return run.pot.factor() >= p_float("take_at", at) - 0.0001
-		"crystals":
-			return float(run.pot.total()) >= p_float("take_at", at)
-	return true
-
 ## Dollar je ganzem Stück (grobe Bot-Bewertung, keine Regel).
 const PIECE_DOLLARS := {Pot.WARE_MONEY: 1.0, Pot.WARE_ENERGY: 2.0, Pot.WARE_GOODS: 8.0}
 

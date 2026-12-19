@@ -564,23 +564,17 @@ func deposit_bonus() -> float:
 func take_bonus() -> float:
 	return sum(Patch.SNAPSHOT) / 100.0
 
-## Geld fürs Stehenlassen (Wartungsvertrag).
+## Geld je geschaffter normaler Runde (Wartungsvertrag).
 func keep_income() -> int:
 	if not has(Expansion.BACKUP):
 		return 0
 	return floori(sum(Patch.MAINTENANCE) + 0.000001)
 
-## Grund, warum der Topf jetzt nicht genommen wird, oder "". boss_win: Entscheidung nach einem Boss-Sieg.
-func pot_locked(boss_win := false) -> String:
+## Grund, warum der Topf auch nach dem Boss nicht genommen wird, oder "".
+func pot_locked() -> String:
 	if firmware(Patch.LIVE_SYSTEM):
 		return "Live-System: der Topf wird nie genommen."
-	if firmware(Patch.COLD_STORAGE) and not boss_win:
-		return "Cold Storage: Nehmen nur nach einem Boss."
 	return ""
-
-## Läßt der Topf am Rundenende von selbst stehen (keine Entscheidung)?
-func pot_auto_keep(boss_win := false) -> bool:
-	return pot_locked(boss_win) != ""
 
 ## Leert der Topf sich zu Beginn jeder Etappe (Live-System)?
 func pot_clears_on_leg() -> bool:

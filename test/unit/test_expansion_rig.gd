@@ -65,7 +65,7 @@ func test_empty_rig_exits_early() -> void:
 	assert_eq(rig.fumble_keep_loss(4), ExpansionRig.FUMBLE_KEEP_LOSS)
 	assert_eq(rig.deposit_bonus(), 0.0)
 	assert_eq(rig.keep_income(), 0)
-	assert_false(rig.pot_auto_keep())
+	assert_eq(rig.pot_locked(), "")
 	assert_eq(rig.credit_limit(), 0)
 	assert_false(rig.rollback_ready())
 	assert_eq(rig.roll_patches(3, _rng()).size(), 0)
@@ -281,8 +281,6 @@ func test_backup_base_rules() -> void:
 	assert_eq(rig.fumble_keep_loss(3), 0, "der Faktor sinkt nicht")
 	assert_eq(rig.take_bonus(), 0.0)
 	assert_eq(rig.pot_locked(), "")
-	assert_eq(rig.pot_locked(true), "")
-	assert_false(rig.pot_auto_keep())
 
 func test_increment() -> void:
 	assert_almost_eq(_rig(Patch.INCREMENT).deposit_bonus(), _v(Patch.INCREMENT) / 100.0, 0.0001)
@@ -316,10 +314,7 @@ func test_cold_storage() -> void:
 	var rig := _rig(Patch.COLD_STORAGE)
 	assert_eq(rig.pot_loss(), 0.0)
 	assert_eq(rig.fumble_keep_loss(3), 3, "der Faktor fällt auf ×1")
-	assert_ne(rig.pot_locked(), "", "Nehmen nur nach einem Boss")
-	assert_true(rig.pot_auto_keep())
-	assert_eq(rig.pot_locked(true), "")
-	assert_false(rig.pot_auto_keep(true))
+	assert_eq(rig.pot_locked(), "")
 	assert_false(rig.patch_offerable(Patch.REDUNDANCY))
 	rig.add(Expansion.ROLLBACK)
 	rig.begin_round({})
@@ -327,8 +322,7 @@ func test_cold_storage() -> void:
 
 func test_live_system() -> void:
 	var rig := _rig(Patch.LIVE_SYSTEM)
-	assert_ne(rig.pot_locked(true), "", "nie genommen, auch nicht nach dem Boss")
-	assert_true(rig.pot_auto_keep(true))
+	assert_ne(rig.pot_locked(), "", "nie genommen, auch nicht nach dem Boss")
 	assert_true(rig.pot_clears_on_leg())
 	assert_almost_eq(_x(rig.final_steps(FH, {"crystals": 50}), Expansion.BACKUP),
 		1.0 + Patch.LIVE_PER_CRYSTAL / 100.0 * 50.0, 0.0001)

@@ -155,8 +155,8 @@ func _check() -> bool:
 		_fail("Vorrat %d statt %d" % [run.owned_pool.size(), GameRun.POOL_SIZE])
 	elif pot.keeps < 0 or pot.keeps > Pot.MAX_KEEPS or _negative_crystals(pot):
 		_fail("Topf kaputt: %s Faktor-Schritte %d" % [pot.crystals, pot.keeps])
-	elif run.pot_decision_pending and step.ends_with("shop"):
-		_fail("Topf-Entscheidung offen im Laden")
+	elif run.pot_payout_pending and step.ends_with("shop"):
+		_fail("Topf nach dem Boss nicht genommen")
 	elif run.round_points < 0:
 		_fail("Punkte %d" % run.round_points)
 	elif run.rig.owned.size() > ExpansionRig.MAX_OWNED:
@@ -417,31 +417,21 @@ func _note_throw(result: Dictionary) -> bool:
 		return false
 	return true
 
-## Nach der geschafften Runde: NEHMEN oder STEHEN LASSEN (Live-System/Cold Storage entscheiden selbst).
+## Nach der geschafften Runde: der Faktor ist gestiegen; nach dem Boss wird der Topf genommen.
 func _decide_pot(result: Dictionary) -> bool:
 	step = "round %d pot" % run.round_number
-	var auto: Dictionary = result.get("pot_auto", {})
-	if not run.pot_decision_pending:
-		if auto.is_empty():
-			_fail("Keine Topf-Entscheidung nach geschaffter Runde")
-			return false
-		cur["pot"] = {"take": false, "auto": true, "factor_before": float(auto["factor_before"]),
-			"money": int(auto["money"])}
+	if not run.pot_payout_pending:
+		var raised: Dictionary = result.get("pot_raise", {})
+		cur["pot"] = {"take": false, "auto": true,
+			"factor_before": float(raised.get("factor_before", run.pot.factor())),
+			"money": int(raised.get("money", 0))}
 		return true
 	var mark := _mark()
 	var factor_before := run.pot.factor()
 	var crystals := run.pot.total()
-	if not bot.want_take_pot(self):
-		var kept := engine.keep_pot()
-		if kept.is_empty():
-			_fail("Stehenlassen verweigert")
-			return false
-		cur["pot"] = {"take": false, "factor_before": factor_before, "crystals": crystals}
-		_book_delta(mark, "pot")
-		return true
 	var receipt := engine.take_pot()
 	if receipt.is_empty():
-		_fail("Nehmen des Topfs verweigert (%s)" % run.pot_take_refusal())
+		_fail("Nehmen des Topfs verweigert")
 		return false
 	_book_delta(mark, "pot")
 	cur["pot"] = {"take": true, "factor_before": factor_before, "crystals": crystals,

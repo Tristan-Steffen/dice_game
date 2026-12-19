@@ -206,34 +206,31 @@ func test_backup_patches_shape_the_pot() -> void:
 	assert_eq(int(run.rig_round_begin["pot_crystals"][Pot.WARE_MONEY]), 30)
 	assert_eq(int(run.rig_round_begin["pot_added"]), 31)
 
-func test_maintenance_pays_on_keep() -> void:
+func test_maintenance_pays_each_cleared_round() -> void:
 	_install(Patch.MAINTENANCE, 1)
-	run.open_pot_decision()
-	var r := run.keep_pot()
+	var r := run.raise_pot()
 	assert_eq(int(r["money"]), 2)
 	assert_eq(run.money, 2)
 
 func test_snapshot_adds_crystals_before_converting() -> void:
 	_install(Patch.SNAPSHOT, 2, LEG)
 	run.pot.crystals[Pot.WARE_GOODS] = int(Pot.PRICE[Pot.WARE_GOODS])
-	run.open_pot_decision()
+	run.pot_payout_pending = true
 	var r := run.take_pot()
 	var boosted := floori(float(Pot.PRICE[Pot.WARE_GOODS]) * (1.0 + run.rig.take_bonus()) + 0.000001)
 	assert_eq(int(r["pieces"][Pot.WARE_GOODS]), boosted / int(Pot.PRICE[Pot.WARE_GOODS]))
 	assert_eq(int(run.pot.crystals[Pot.WARE_GOODS]), boosted % int(Pot.PRICE[Pot.WARE_GOODS]))
 
-func test_live_system_keeps_by_itself_and_clears_each_leg() -> void:
+func test_live_system_is_never_taken_and_clears_each_leg() -> void:
 	_install(Patch.LIVE_SYSTEM)
 	run.pot.crystals[Pot.WARE_MONEY] = 30
 	run.apply_round_start_charms()
-	var r := run.open_pot_decision()
-	assert_true(bool(r["auto"]), "keine Entscheidung")
-	assert_false(run.pot_decision_pending)
-	assert_almost_eq(run.pot.factor(), 1.5, 0.0001, "der Faktor steigt von selbst")
-	assert_true(run.take_pot().is_empty())
+	run.raise_pot()
+	assert_almost_eq(run.pot.factor(), 1.5, 0.0001)
 	run.apply_round_start_charms()
-	var won := _win_boss()
-	assert_true(bool(won["decision"]["auto"]), "auch nach dem Boss nicht")
+	_win_boss()
+	assert_false(run.pot_payout_pending, "auch nach dem Boss nicht")
+	assert_true(run.take_pot().is_empty())
 	var held := run.pot.crystals.duplicate()
 	run.advance_round()
 	assert_true(run.pot.is_empty(), "nach dem Boss beginnt er leer")
@@ -241,11 +238,10 @@ func test_live_system_keeps_by_itself_and_clears_each_leg() -> void:
 	assert_eq(run.last_leg_pot_cleared, held)
 	assert_gte(int(held[Pot.WARE_MONEY]), 30)
 
-func test_cold_storage_takes_only_after_a_boss() -> void:
+func test_cold_storage_trades_crystals_for_the_factor() -> void:
 	_install(Patch.COLD_STORAGE)
 	run.pot.crystals[Pot.WARE_MONEY] = 30
 	run.pot.keeps = 2
-	assert_true(bool(run.open_pot_decision()["auto"]), "normale Runde: stehen lassen")
 	run.round_goal = 100
 	run.round_points = 300
 	var f := run.book_fumble(false)
@@ -253,8 +249,7 @@ func test_cold_storage_takes_only_after_a_boss() -> void:
 	assert_almost_eq(float(f["factor"]), 1.0, 0.0001, "der Faktor fällt auf ×1")
 	run.apply_round_start_charms()
 	_win_boss()
-	assert_true(run.pot_decision_pending, "nach dem Boss darf er genommen werden")
-	assert_eq(run.pot_take_refusal(), "")
+	assert_true(run.pot_payout_pending, "nach dem Boss wird er genommen")
 	assert_false(run.take_pot().is_empty())
 
 # --- Fumble: Rollback, Undo, Fork ---
@@ -404,8 +399,6 @@ func test_a_whole_run_of_five_bosses() -> void:
 			assert_true(run.take_firmware(pick, 0 if target.is_full() else -1))
 		if run.run_won():
 			break
-		if run.pot_decision_pending:
-			assert_false((engine.take_pot() if run.pot.factor() >= 2.0 else engine.keep_pot()).is_empty())
 		run.advance_round()
 	assert_true(run.run_won(), "fünf Bosse geschafft")
 	assert_eq(run.bosses_beaten, GameRun.BOSS_COUNT)

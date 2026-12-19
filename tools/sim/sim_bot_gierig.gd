@@ -5,8 +5,6 @@ extends "res://tools/sim/sim_bot.gd"
 ## des Laufs (siehe Plan).
 ##
 ## Politik (--policy key=wert,...):
-##   take=always|never|factor|crystals (Vorgabe always: gemessen am besten), take_at=<Faktor bzw. Kristalle>,
-##   keep_from=<Bosse, bis dahin immer nehmen>
 ##   postpone=never|once|smart, post_margin=<typische Runde ÷ Boss-Ziel, unter dem smart aufschiebt>,
 ##   post_hard=<Konditionen, die smart immer aufschiebt, mit / getrennt>, post_max=<Aufschübe je Etappe>
 ##   risk=<Gewicht der Fumble-Kosten>, pot_scale=<Topf-Dollar, die einen Blind an Punkten wiegen>
@@ -113,9 +111,6 @@ func pick_firmware(_sim, offers: Array[Patch]) -> int:
 			if offers[i].id == id:
 				return i
 	return 0 if not offers.is_empty() else -1
-
-func want_take_pot(sim) -> bool:
-	return take_by_policy(sim, "always", 2.0)
 
 func want_undo(sim, before: int) -> bool:
 	var engine: RoundEngine = sim.engine

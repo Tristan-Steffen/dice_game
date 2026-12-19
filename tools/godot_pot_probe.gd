@@ -1,7 +1,7 @@
 extends SceneTree
 ## Sichtprobe des TOPFS am echten Tisch (Grubenkamera): leerer Topf, gemischter Haufen mit etwa 15 und
-## 60 Kristallen samt Münze, eine gemischte Einzahlung, ein Fumble, die Karte, NEHMEN, die Auskunft auf
-## dem Glas mit liegenden Würfeln und den Knöpfen, ein voller Topf, Hub und Zielbalken. Aufruf:
+## 60 Kristallen samt Münze, eine gemischte Einzahlung, ein Fumble, die Karte, NEHMEN, die Zählleiste
+## mit liegenden Würfeln und den Knöpfen, ein voller Topf, Hub und Zielbalken. Aufruf:
 ##   Godot --path . --resolution 1280x720 --position 4000,2400 --quit-after 9000 \
 ##     --script tools/godot_pot_probe.gd
 ## Bilder: E:/Generated Images/Fumble/topf_mix_2026-12-18/
@@ -49,9 +49,9 @@ func _fill(money: int, energy: int, goods: int) -> void:
 	game.call("_pot_hard")
 
 func _readout() -> void:
-	var view := game.get("pot_readout") as PotReadoutView
-	print("PROBE auskunft sichtbar=%s rect=%s schrift=%d texte=%s" % [view.visible,
-		Rect2(view.position, view.size), view.font_px(), view.texts()])
+	var counter := game.get("pot_counter") as PotCounterBody
+	print("PROBE zählleiste faktor=%s geld=%s energie=%s ware=%s" % [counter.factor_label(),
+		counter.digits("money"), counter.digits("energy"), counter.digits("goods")])
 
 func _play() -> void:
 	await _wait(2.5)
@@ -94,28 +94,24 @@ func _play() -> void:
 	await _wait(1.6)
 	_readout()
 	_shot("fumble_ende_muenze_bleibt")
-	# Die Karte.
+	# Das Nehmen nach dem Boss.
 	_fill(38, 9, 13)
 	run.pot.keeps = 1
-	run.pot_decision_pending = true
-	game.call("_open_pot_decision")
-	await _frames(40)
-	_shot("karte")
-	(game.get("pot_decision_view") as PotDecisionView).close()
+	run.pot_payout_pending = true
 	game.call("_book_pot_take")
 	await _wait(1.3)
 	_shot("nehmen_stuecke")
 	await _wait(2.0)
 	_shot("nehmen_rest")
 	run.pending_parts.clear()
-	# Würfel liegen, die Knöpfe stehen: die Auskunft bleibt frei.
+	# Würfel liegen, die Knöpfe stehen.
 	_fill(26, 11, 7)
 	run.pot.keeps = 2
 	game.call("_on_throw_button_pressed")
 	await _until(func() -> bool: return bool(game.get("has_rolled_current_hand")))
 	await _wait(1.5)
 	_readout()
-	_shot("auskunft_wuerfel_knoepfe")
+	_shot("wuerfel_knoepfe")
 	# Spät im Lauf: ein voller Topf bei ×3.
 	_fill(1460, 520, 210)
 	run.pot.keeps = 4

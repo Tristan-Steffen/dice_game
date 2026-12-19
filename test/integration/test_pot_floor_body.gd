@@ -1,5 +1,5 @@
 extends GutTest
-## Der TOPF unter dem Glasboden: EIN gemischter Haufen als reine Funktion der Zahlen,
+## Der TOPF unter dem Glasboden: eine durchgehend gewölbte Filzschale, EIN gemischter Haufen als reine Funktion der Zahlen,
 ## idempotentes seat, harter Weg = Endzustand jeder Fahrt; Einzahlen, Zerspringen, Nehmen und Pulsen.
 
 const HALF := Vector2(7.6, 14.28)
@@ -96,7 +96,6 @@ func test_deposit_drops_onto_its_heap_and_ends_where_hard_starts() -> void:
 	_run_out(soft)
 	hard.seat(_state(16, 9, 2), true)
 	assert_true(_same_pieces(soft.pieces(), hard.pieces()))
-	assert_almost_eq(soft.deck_y(), hard.deck_y(), 0.001)
 
 func test_drops_stagger() -> void:
 	var body := _body()
@@ -151,7 +150,11 @@ func test_take_lifts_converts_releases_and_leaves_the_rest() -> void:
 		body.tick(1.0 / 30.0)
 		t += 1.0 / 30.0
 		pieces_seen = maxi(pieces_seen, body.piece_count(PotFloorBody.KIND_MONEY))
-	assert_gt(body.deck_y(), 0.0, "die Platte hebt die Haufen über das Glas")
+	var risen := 0
+	for key: String in body.pieces():
+		if (body.pieces()[key] as Transform3D).origin.y > 0.0:
+			risen += 1
+	assert_gt(risen, 0, "die umgewandelten Kristalle steigen über das Glas")
 	assert_gt(body.glass_gap().size.y, 1.0, "das Glas ist auseinander")
 	assert_eq(pieces_seen, 4, "jedes ganze Stück erscheint")
 	assert_gt(body.to_local(body.item_world(PotFloorBody.KIND_MONEY)).y, 0.0, "Licht startet über dem Glas")
@@ -202,10 +205,7 @@ func test_top_layer_stays_under_the_glass() -> void:
 		var body := _body()
 		body.seat(spec, true)
 		var lay := PotFloorBody.layout(PotFloorBody.normalize(spec), HALF)
-		if float(lay["depth"]) > PotFloorBody.MIN_DEPTH:
-			assert_almost_eq(body.deck_y() + float(lay["top"]), -PotFloorBody.GAP, 0.001)
-		else:
-			assert_almost_eq(body.deck_y(), -PotFloorBody.MIN_DEPTH, 0.001)
+		assert_lte(float(lay["top"]), -PotFloorBody.GAP, "auch der volle Topf bleibt unter dem Glas")
 		for key: String in body.pieces():
 			assert_lt((body.pieces()[key] as Transform3D).origin.y, 0.0, key)
 
@@ -231,7 +231,7 @@ func test_sample_state_mixes_all_kinds() -> void:
 	for kind in PotFloorBody.KINDS:
 		assert_gt(int(s[kind]), 0, kind)
 
-func test_one_large_mound_grows_outward_and_upward() -> void:
+func test_the_heap_fills_the_bowl_from_the_bottom() -> void:
 	var ext := PotFloorBody.pile_half(HALF)
 	var few := PotFloorBody.layout(PotFloorBody.normalize(PotFloorBody.sample_state(15)), HALF)
 	var many := PotFloorBody.layout(PotFloorBody.normalize(PotFloorBody.sample_state(60)), HALF)
@@ -245,7 +245,62 @@ func test_one_large_mound_grows_outward_and_upward() -> void:
 		return hi - lo
 	var s15: Vector2 = spread.call(few)
 	var s60: Vector2 = spread.call(many)
-	assert_gt(s15.y, ext.y * 0.35, "schon 15 Kristalle sind ein Haufen, kein Häufchen")
-	assert_gt(s60.y, ext.y, "60 bedecken einen großen Teil des Bodens")
-	assert_gt(s60.x, ext.x * 0.8)
-	assert_gt(float(many["top"]), float(few["top"]), "der Hügel wächst auch nach oben")
+	assert_lt(s15.y, ext.y, "wenige Kristalle sammeln sich am tiefsten Punkt")
+	assert_gt(s60.y, s15.y, "mehr Kristalle steigen die Schale hinauf")
+	assert_gt(s60.x, s15.x)
+	assert_gt(float(many["top"]), float(few["top"]), "der Haufen wächst auch nach oben")
+
+func test_the_bowl_curves_all_the_way_down() -> void:
+	assert_almost_eq(PotFloorBody.floor_y(Vector2.ZERO, HALF), -PotFloorBody.BOWL_DEPTH, 0.001, "tiefster Punkt in der Mitte")
+	assert_almost_eq(PotFloorBody.floor_y(Vector2(HALF.x, 0.0), HALF), PotFloorBody.RIM, 0.001, "der Rand liegt auf Tischhöhe")
+	for dir: Vector2 in [Vector2(1, 0), Vector2(0, 1), Vector2(0.6, 0.8), Vector2(-0.8, 0.6)]:
+		var reach := minf(HALF.x / maxf(absf(dir.x), 0.001), HALF.y / maxf(absf(dir.y), 0.001)) * 0.9
+		var last := PotFloorBody.floor_y(Vector2.ZERO, HALF)
+		for step in range(1, 21):
+			var y := PotFloorBody.floor_y(dir * reach * float(step) / 20.0, HALF)
+			assert_gt(y, last, "nirgends eben: der Filz steigt von der Mitte bis zum Rand %s" % dir)
+			last = y
+
+func test_the_cove_meets_the_glass_where_the_dice_walls_stand() -> void:
+	var open := Vector2(DicePit.OPEN_HALF_X, DicePit.OPEN_HALF_Z)
+	var share := PotFloorBody.glass_share()
+	assert_almost_eq(PotFloorBody.floor_y(Vector2(open.x * share, 0.0), open), 0.0, 0.05)
+	assert_almost_eq(open.x * (1.0 - share), DicePit.COVE.x, 0.05, "kein Würfel liegt im Filz")
+	assert_almost_eq(open.y * (1.0 - share), DicePit.COVE.y, 0.05)
+
+func test_a_wood_rail_fills_the_frame_around_the_bowl() -> void:
+	var body := PotFloorBody.new()
+	add_child_autofree(body)
+	var open := Vector2(DicePit.OPEN_HALF_X, DicePit.OPEN_HALF_Z)
+	var frame := Rect2(-Vector2(DicePit.PIT_HALF_X, DicePit.PIT_HALF_Z), Vector2(DicePit.PIT_HALF_X, DicePit.PIT_HALF_Z) * 2.0)
+	body.setup(open, null, frame)
+	var rail := body.find_child("Rahmen", true, false) as MeshInstance3D
+	assert_not_null(rail)
+	var box := rail.mesh.get_aabb()
+	assert_almost_eq(box.position.y, PotFloorBody.RIM, 0.001, "flach auf Randhöhe")
+	assert_almost_eq(box.size.y, 0.0, 0.001)
+	assert_almost_eq(box.end.x, frame.end.x, 0.1, "oben bis an den Schacht: dort liegt die Zählplatte")
+	assert_almost_eq(box.size.z, frame.size.y, 0.2)
+
+func test_the_bowl_is_one_mesh() -> void:
+	var body := _body()
+	var bowl := body.find_child("Schale", true, false) as MeshInstance3D
+	assert_not_null(bowl)
+	var box := bowl.mesh.get_aabb()
+	assert_almost_eq(box.position.y, -PotFloorBody.BOWL_DEPTH, 0.01)
+	assert_almost_eq(box.end.y, PotFloorBody.RIM, 0.01)
+	assert_null(body.find_child("Platte", true, false), "keine ebene Platte mehr")
+
+func test_deposits_start_at_the_inlet_under_the_field() -> void:
+	var body := PotFloorBody.new()
+	add_child_autofree(body)
+	body.setup(HALF)
+	var mouth := body.inlet_point()
+	assert_lt(mouth.y, 0.0, "der Einlauf liegt unter dem Glas")
+	assert_almost_eq(PotFloorBody.floor_y(Vector2(mouth.x, 0.0), HALF), PotFloorBody.INLET_Y, 0.02, "in der oberen Wand")
+	assert_not_null(body.find_child("Einlauf", true, false))
+	var field := body.find_child("Kraftfeld", true, false) as MeshInstance3D
+	assert_not_null(field)
+	assert_true(field.visible)
+	assert_eq(body.glass_gap(), Rect2(), "beim Einzahlen bleibt das Glas zu")
+

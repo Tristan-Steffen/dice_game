@@ -1,7 +1,7 @@
 class_name Pot
 extends RefCounted
-## Der EINE Topf (docs/plan_topf_kristalle.md): Kristalle je Sorte und der Faktor aus stehen
-## gelassenen Runden. Rein; was beim Nehmen wohin geht, bucht GameRun.
+## Der EINE Topf (docs/plan_topf_nach_boss.md): Kristalle je Sorte und der Faktor aus den
+## geschafften Runden der Etappe. Rein; was beim Nehmen wohin geht, bucht GameRun.
 
 const WARE_MONEY := "money"
 const WARE_ENERGY := "energy"

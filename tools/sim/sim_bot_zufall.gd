@@ -23,9 +23,6 @@ func pick_expansion(_sim, offers: Array[String]) -> String:
 func pick_firmware(_sim, offers: Array[Patch]) -> int:
 	return randi() % (offers.size() + 1) - 1
 
-func want_take_pot(_sim) -> bool:
-	return randi() % 2 == 0
-
 func want_undo(_sim, _before: int) -> bool:
 	return randi() % 2 == 0
 

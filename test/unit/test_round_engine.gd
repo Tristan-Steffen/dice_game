@@ -229,22 +229,18 @@ func test_a_fumble_halves_the_points_and_the_crystals() -> void:
 	assert_eq(run.pot.keeps, 1, "Faktor ×2,5 → ×1,5")
 	assert_eq(int(result["fumble_booking"]["lost_points"]), 150)
 
-func test_the_pot_decision_comes_only_after_the_round() -> void:
+func test_a_normal_round_raises_the_factor_and_takes_nothing() -> void:
 	_fixed_pool([6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6])
 	engine.begin_round()
 	run.pot.crystals[Pot.WARE_MONEY] = 6
 	engine.throw()
-	assert_true(engine.take_pot().is_empty(), "nie während der Runde")
+	assert_true(run.take_pot().is_empty(), "nie während der Runde")
 	engine.take(engine.best_selection())
-	assert_true(engine.take_pot().is_empty(), "auch nicht zwischen den Händen")
 	var result := engine.finish_round()
 	assert_true(result["won"])
-	assert_true(run.pot_decision_pending)
-	var before := run.money
-	var in_pot := int(run.pot.crystals[Pot.WARE_MONEY]) / int(Pot.PRICE[Pot.WARE_MONEY])
-	assert_false(engine.take_pot().is_empty())
-	assert_eq(run.money, before + in_pot)
-	assert_false(run.pot_decision_pending)
+	assert_almost_eq(float(result["pot_raise"]["factor"]), 1.5, 0.0001)
+	assert_gte(int(run.pot.crystals[Pot.WARE_MONEY]), 6, "der Topf bleibt stehen")
+	assert_true(engine.take_pot().is_empty(), "nur nach dem Boss")
 
 func test_finish_does_not_advance_the_round() -> void:
 	engine.begin_round()

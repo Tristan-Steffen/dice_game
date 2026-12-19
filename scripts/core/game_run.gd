@@ -348,8 +348,9 @@ static func debug_cards(count: int, tier: int,
 
 ## Boss geschafft (Buchung vor dem Licht): die Kondition verfällt, die Seelen-Karte geht ins
 ## Lager, verkaufte Schubfächer füllen sich nach, der Topf bekommt Überladung
-## BOSS_POT_NUMBER + Aufschübe, danach steht die Topf-Entscheidung.
-## {soul_card: Pack oder null, receipt, won: Lauf gewonnen, decision: Beleg von open_pot_decision}.
+## BOSS_POT_NUMBER + Aufschübe und wartet danach aufs Nehmen (pot_payout_pending; nie mit
+## Live-System, nie nach dem letzten Boss).
+## {soul_card: Pack oder null, receipt, won: Lauf gewonnen}.
 func grant_boss_reward(rng: RandomNumberGenerator = null) -> Dictionary:
 	if not in_boss_round or boss_paid:
 		return {}
@@ -366,10 +367,10 @@ func grant_boss_reward(rng: RandomNumberGenerator = null) -> Dictionary:
 	bosses_beaten += 1
 	rig.new_leg()
 	_roll_rig_offers(rng)
-	var decision := open_pot_decision()
+	pot_payout_pending = rig.pot_locked() == "" and not run_won()
 	pot_changed.emit()
 	leg_changed.emit()
-	return {"soul_card": card, "receipt": receipt, "won": run_won(), "decision": decision}
+	return {"soul_card": card, "receipt": receipt, "won": run_won()}
 
 ## Kauft einen Charm - der Preis wird nur fällig, wenn der Dock ihn auch aufnimmt.
 func purchase_charm(charm: Charm, price: int) -> bool:
@@ -1613,8 +1614,7 @@ func apply_round_start_charms() -> void:
 	sit_out_block = sit_out_next
 	sit_out_next = -1
 	bars_paid = 0
-	pot_decision_pending = false
-	_pot_decided = false
+	_pot_raised = false
 	_begin_rig_round()
 	pot_changed.emit()
 	if presses_this_round > 0:
@@ -2464,8 +2464,9 @@ func _pay_side_bet(bet: SideBet, factor: float) -> void:
 ## nach einem Boss eine neue Etappe, nach LEG_ROUNDS Runden das Boss-Angebot (der Blind wächst
 ## erst mit der Entscheidung), sonst die nächste normale Runde.
 func advance_round() -> void:
-	if pot_decision_pending:
-		return
+	# Ein nach dem Boss noch nicht genommener Topf verfällt nie.
+	if pot_payout_pending:
+		take_pot()
 	while blind_history.size() < round_number - 1:
 		blind_history.append(floor_to_blind(float(BASE_GOAL)))
 	blind_history.append(effective_goal())
@@ -2548,12 +2549,12 @@ func stage_progress(points: int) -> Dictionary:
 	return {"stage": current, "cleared": cleared,
 		"into_stage": points - cumulative_threshold(cleared), "stage_size": stage_size(current)}
 
-# --- Der Topf (docs/plan_topf_kristalle.md) ----------------------------------------
+# --- Der Topf (docs/plan_topf_nach_boss.md) ----------------------------------------
 
-## Gesetzt, sobald die Runde geschafft endet; gelöscht von take_pot / keep_pot.
-var pot_decision_pending := false
-## Die Entscheidung dieser Runde ist gefallen (open_pot_decision ist idempotent).
-var _pot_decided := false
+## Gesetzt vom Boss-Sieg, gelöscht von take_pot: nur dann wird genommen.
+var pot_payout_pending := false
+## Der Faktor dieser Runde ist gestiegen (raise_pot ist idempotent).
+var _pot_raised := false
 
 ## Anteil Kristalle obendrauf beim Einzahlen (Inkrement).
 func pot_deposit_bonus() -> float:
@@ -2576,36 +2577,29 @@ func pay_overcharge(old_points: int, new_points: int,
 		pot_changed.emit()
 	return receipts
 
-## Die geschaffte Runde endet: die Entscheidung steht. Live-System und gesperrtes Cold Storage
-## lassen selbst stehen; dann der Beleg von keep_pot samt auto, sonst {} und die Flagge steht.
-func open_pot_decision() -> Dictionary:
-	if _pot_decided or pot_decision_pending:
+## Die geschaffte normale Runde endet: Faktor +0,5 (bis ×3), Wartungsvertrag zahlt.
+## Einmal je Runde; {} = schon gestiegen oder Boss-Runde.
+func raise_pot() -> Dictionary:
+	if _pot_raised or in_boss_round:
 		return {}
-	if rig.pot_auto_keep(in_boss_round):
-		_pot_decided = true
-		var receipt := _keep_pot()
-		receipt["auto"] = true
-		return receipt
-	pot_decision_pending = true
+	_pot_raised = true
+	var factor_before := pot.factor()
+	pot.keep()
+	var income := rig.keep_income()
+	if income > 0:
+		add_money(income)
 	pot_changed.emit()
-	return {}
+	return {"factor_before": factor_before, "factor": pot.factor(), "money": income}
 
-## Warum jetzt nicht nehmen ("" = es geht).
-func pot_take_refusal() -> String:
-	if not pot_decision_pending:
-		return "no_decision"
-	return rig.pot_locked(in_boss_round)
-
-## NEHMEN: je Sorte die ganzen Stücke (Snapshot obendrauf), der Rest bleibt,
+## Der Topf nach dem Boss-Sieg: je Sorte die ganzen Stücke (Snapshot obendrauf), der Rest bleibt,
 ## der Faktor fällt auf ×1. Geld durch add_money, Energie über dem Deckel × POT_ENERGY_MONEY als Geld,
 ## Stempel ins Lager (voll: store_waiting), Module nach pending_parts. {} = nichts gebucht.
 func take_pot(rng: RandomNumberGenerator = null) -> Dictionary:
-	if pot_take_refusal() != "":
+	if not pot_payout_pending:
 		return {}
 	var factor_before := pot.factor()
 	var result := pot.take(rig.take_bonus())
-	pot_decision_pending = false
-	_pot_decided = true
+	pot_payout_pending = false
 	var got: Dictionary = result["pieces"]
 	var overflow := add_energy(int(got[Pot.WARE_ENERGY]))
 	var energy_money := overflow * POT_ENERGY_MONEY
@@ -2633,24 +2627,7 @@ func take_pot(rng: RandomNumberGenerator = null) -> Dictionary:
 		"energy_money": energy_money, "packs": packs, "parts": parts,
 		"uids": uids, "pieces": got, "left": result["left"], "factor_before": factor_before}
 
-## STEHEN LASSEN: Faktor +0,5 (bis ×3), Wartungsvertrag zahlt. {} = keine Entscheidung offen.
-func keep_pot() -> Dictionary:
-	if not pot_decision_pending:
-		return {}
-	pot_decision_pending = false
-	_pot_decided = true
-	return _keep_pot()
-
-func _keep_pot() -> Dictionary:
-	var factor_before := pot.factor()
-	pot.keep()
-	var income := rig.keep_income()
-	if income > 0:
-		add_money(income)
-	pot_changed.emit()
-	return {"factor_before": factor_before, "factor": pot.factor(), "money": income}
-
-## Topf für Körper und Anzeigen: Kristalle, Stücke, Faktor, nächste Einzahlung, Entscheidung.
+## Topf für Körper und Anzeigen: Kristalle, Stücke, Faktor, nächste Einzahlung.
 func pot_state() -> Dictionary:
 	var next_number := bars_paid + 1
 	var missing := maxi(0, cumulative_threshold(next_number) - round_points)
@@ -2659,14 +2636,12 @@ func pot_state() -> Dictionary:
 		next_number = BOSS_POT_NUMBER + postponed
 		gain = pot.factor()
 	var bonus := pot_deposit_bonus()
-	var refusal := pot_take_refusal()
 	return {"crystals": pot.crystals.duplicate(), "pieces": pot.pieces(rig.take_bonus()),
 		"left": pot.left_after(rig.take_bonus()), "total": pot.total(),
-		"factor": pot.factor(), "factor_next": Pot.factor_of(pot.keeps + 1), "keeps": pot.keeps,
-		"max_keeps": Pot.MAX_KEEPS, "next_number": next_number,
+		"factor": pot.factor(), "keeps": pot.keeps, "next_number": next_number,
 		"next_range": Pot.range_for(next_number, gain, bonus),
-		"prices": Pot.PRICE.duplicate(), "decision": pot_decision_pending,
-		"take_refusal": refusal,
+		"prices": Pot.PRICE.duplicate(), "payout": pot_payout_pending,
+		"locked": rig.pot_locked(),
 		"missing": missing, "bars_paid": bars_paid,
 		"boss_number": BOSS_POT_NUMBER + postponed}
 
@@ -3661,6 +3636,6 @@ func expansion_field_state() -> Array[Dictionary]:
 			Expansion.SHADER:
 				alarm = rig.mono_needed()
 			Expansion.BACKUP:
-				armed = rig.pot_locked(in_boss_round) == ""
+				armed = rig.pot_locked() == ""
 		out.append({"id": e.id, "slots": slots, "armed": armed, "digits": digits, "alarm": alarm})
 	return out

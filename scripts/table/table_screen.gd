@@ -131,6 +131,10 @@ const PIT_ACTION_FONT := 12 * SUPERSAMPLE
 const PIT_ACTION_FONT_MIN := 8 * SUPERSAMPLE
 ## Abstand der wandnahen Knöpfe (Beenden, Rückblick) zur Grubenwand.
 const PIT_WALL_MARGIN := 5.0 * SUPERSAMPLE
+## So tief unter dem Rand der Mulde steht die Kopfzeile (Anteil der Höhe): dort ist das Oval breit genug.
+const PIT_HEAD_SHARE := 0.11
+const PIT_HAND_SHARE := 0.05
+const PIT_HAND_X := 0.27
 
 ## Licht-Trails: LEITERBAHNEN (rein achsenparallel) -
 ## Cyan in die Basis, Gold in Mult/Gesamtzahl.
@@ -233,8 +237,18 @@ var pit_net_holder: Control
 ## eine Netz-Zelle mit Material überfährt (set_pit_die_info).
 var pit_net_hint: DieInfoBand
 var pit_rule_label: Label
+## Stehen NEHMEN und WÜRFELN als Tasten auf dem Rahmen (PitKeyBody), führen die Knöpfe nur noch den Zustand.
+var pit_keys_physical := false:
+	set(value):
+		pit_keys_physical = value
+		for button: Button in [take_action_button, roll_action_button]:
+			if button != null:
+				button.modulate.a = 0.0 if value else 1.0
+				button.mouse_filter = Control.MOUSE_FILTER_IGNORE if value else Control.MOUSE_FILTER_STOP
 const PIT_RULE_FONT := 10 * SUPERSAMPLE
 const PIT_RULE_FONT_MIN := 7 * SUPERSAMPLE
+## Die Regel bricht im schmalen Fuß des Ovals in zwei Zeilen um (mit Luft für den Wortumbruch).
+const PIT_RULE_LINES := 1.7
 ## Der Hand-Zähler oben links in der Grube, gegenüber dem Rückblick.
 var pit_hand_label: Label
 const PIT_HAND_FONT := 13.0 * SUPERSAMPLE
@@ -693,6 +707,7 @@ func _build_content() -> void:
 	pit_rule_label = CasinoStyle.label("", PIT_RULE_FONT, CasinoStyle.CREAM, HORIZONTAL_ALIGNMENT_CENTER)
 	pit_rule_label.name = "PitRule"
 	pit_rule_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	pit_rule_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	pit_rule_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pit_rule_label.add_theme_color_override("font_outline_color", CasinoStyle.SHADOW)
 	pit_rule_label.add_theme_constant_override("outline_size", 3 * SUPERSAMPLE)
@@ -739,7 +754,6 @@ static func window_style() -> StyleBoxFlat:
 	return style
 
 ## Spannt das Gruben-Fenster über rect auf: der Rahmen zeichnet exakt die
-## Kollisionslinie der Energiewände nach (Radius = DicePit.CORNER_RADIUS in px).
 ## joined: unten an den Hub gefügt - eckiges Feld ohne Unterkante, nur das Loch bleibt rund.
 func place_pit_window(rect: Rect2, corner_radius: float, joined := false) -> void:
 	pit_window.position = rect.position
@@ -747,16 +761,17 @@ func place_pit_window(rect: Rect2, corner_radius: float, joined := false) -> voi
 	var style: StyleBoxFlat = pit_window.get_theme_stylebox("panel")
 	style.set_corner_radius_all(int(corner_radius))
 	if joined:
-		style.set_corner_radius_all(10)
-		style.corner_radius_bottom_left = 0
-		style.corner_radius_bottom_right = 0
-		style.border_width_bottom = 0
+		# Die Mulde ist Filz unter klarem Glas: das Fenster malt weder Grund noch Rahmen.
+		style.bg_color = Color(0, 0, 0, 0)
+		style.set_border_width_all(0)
 	var inset := PIT_WAVES_INSET
 	pit_waves.position = Vector2.ONE * inset
 	pit_waves.size = rect.size - Vector2.ONE * inset * 2.0
 	var waves_material: ShaderMaterial = pit_waves.material
 	waves_material.set_shader_parameter("rect_size", pit_waves.size)
-	waves_material.set_shader_parameter("corner_radius", maxf(0.0, corner_radius - inset))
+	# Gefügt ist die Mulde ein Oval: der Rundenpuls bleibt in ihm.
+	waves_material.set_shader_parameter("corner_radius",
+		pit_waves.size.y * 0.42 if joined else maxf(0.0, corner_radius - inset))
 	# Punkt-Pulse skalieren mit der Grubenhöhe (auflösungsunabhängig).
 	waves_material.set_shader_parameter("impulse_radius", pit_waves.size.y * 0.75)
 	waves_material.set_shader_parameter("impulse_width", pit_waves.size.y * 0.1)
@@ -783,8 +798,8 @@ func _build_pit_beckon() -> void:
 
 func _fit_pit_beckon() -> void:
 	var h := pit_window.size.y
-	# Unter der Kopfzeile (Hand-Zähler, Auskunft des Topfs) und über dem Netz-Feld.
-	var head := PIT_WALL_MARGIN * 2.0 + PIT_HAND_FONT * 1.4
+	# Unter der Kopfzeile (Hand-Zähler) und über dem Netz-Feld.
+	var head := pit_edge_px().y + PIT_WALL_MARGIN + PIT_HAND_FONT * 1.4
 	pit_beckon.position = Vector2(0.0, head)
 	pit_beckon.size = pit_window.size - Vector2(0.0, head)
 	if pit_info_bar != null and pit_info_bar.size.y > 0.0:
@@ -3356,8 +3371,15 @@ func _fit_decision_buttons() -> void:
 		return
 	var side_y := take_action_button.position.y
 	var room := PIT_ACTION_SIZE.x
+	# Die Knöpfe bleiben im Oval: so weit reicht das Glas an ihrer Unterkante.
+	var lo := -INF
+	var hi := INF
 	if pit_window != null:
-		room = maxf(room, -(pit_window.position.x - pit_actions_root.position.x + PIT_WALL_MARGIN) + PIT_ACTION_SIZE.x)
+		var reach := pit_half_width_px(pit_actions_root.position.y + side_y + PIT_ACTION_SIZE.y) - PIT_WALL_MARGIN
+		var mid := pit_window.position.x + pit_window.size.x * 0.5 - pit_actions_root.position.x
+		lo = mid - reach
+		hi = mid + reach
+		room = maxf(room, PIT_ACTION_SIZE.x - lo)
 	for button: Button in [take_action_button, roll_action_button]:
 		var font := PIT_ACTION_FONT
 		while true:
@@ -3368,8 +3390,9 @@ func _fit_decision_buttons() -> void:
 				break
 			font -= SUPERSAMPLE
 		button.size.x = minf(button.size.x, room)
-	take_action_button.position = Vector2(PIT_ACTION_SIZE.x - take_action_button.size.x, side_y)
-	roll_action_button.position = Vector2(pit_actions_root.size.x - PIT_ACTION_SIZE.x, side_y)
+	take_action_button.position = Vector2(maxf(PIT_ACTION_SIZE.x - take_action_button.size.x, lo), side_y)
+	roll_action_button.position = Vector2(
+		minf(pit_actions_root.size.x - PIT_ACTION_SIZE.x, hi - roll_action_button.size.x), side_y)
 
 func _pit_button_box(fill: Color, border: Color) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
@@ -3411,8 +3434,9 @@ func _place_pit_wing_buttons(side_y: float) -> void:
 			side_y - 2.0 * (PIT_ACTION_GAP + PIT_ACTION_SIZE.y))
 		return
 	var right := pit_window.position.x + pit_window.size.x - pit_actions_root.position.x
-	log_action_button.position = Vector2(right - PIT_WALL_MARGIN - PIT_ACTION_SIZE.x,
-		pit_window.position.y - pit_actions_root.position.y + PIT_WALL_MARGIN)
+	var mid := right - pit_window.size.x * 0.5
+	log_action_button.position = Vector2(mid + pit_half_width_px(pit_head_y()) - PIT_WALL_MARGIN - PIT_ACTION_SIZE.x,
+		pit_head_y() - pit_actions_root.position.y)
 
 ## Trifft pixel einen sichtbaren Aktions-Knopf? Die Wurzel spannt die ganze
 ## Grubenbreite - für die Maus-Weiterleitung zählen nur die Knöpfe selbst,
@@ -3420,7 +3444,9 @@ func _place_pit_wing_buttons(side_y: float) -> void:
 func pit_actions_hit(pixel: Vector2) -> bool:
 	if pit_actions_root == null or not pit_actions_root.visible:
 		return false
-	for button in [take_action_button, roll_action_button, log_action_button]:
+	for button: Button in [take_action_button, roll_action_button, log_action_button]:
+		if pit_keys_physical and button != log_action_button:
+			continue
 		if button.visible and Rect2(pit_actions_root.position + button.position, button.size).has_point(pixel):
 			return true
 	return false
@@ -3498,7 +3524,7 @@ func set_pit_rule(text: String, color: Color, shown: bool) -> void:
 	pit_rule_label.text = text
 	var font := PIT_RULE_FONT
 	while font > PIT_RULE_FONT_MIN and pit_rule_label.get_theme_font("font").get_string_size(
-			text, HORIZONTAL_ALIGNMENT_LEFT, -1, font).x > pit_rule_label.size.x:
+			text, HORIZONTAL_ALIGNMENT_LEFT, -1, font).x > pit_rule_label.size.x * PIT_RULE_LINES:
 		font -= SUPERSAMPLE
 	pit_rule_label.add_theme_font_size_override("font_size", font)
 
@@ -3511,7 +3537,9 @@ func set_pit_hand(text: String, shown: bool) -> void:
 		return
 	pit_hand_label.text = text
 	pit_hand_label.reset_size()
-	pit_hand_label.position = pit_window.position + Vector2.ONE * PIT_WALL_MARGIN * 2.0
+	# Oben, links neben dem Einlauf: dort ist das Oval noch fast voll hoch.
+	pit_hand_label.position = Vector2(pit_window.position.x + pit_window.size.x * PIT_HAND_X - pit_hand_label.size.x * 0.5,
+		pit_window.position.y + pit_window.size.y * PIT_HAND_SHARE)
 
 
 var pit_net_idle: Label
@@ -3666,6 +3694,22 @@ static func interactive_under(node: Node, point: Vector2) -> bool:
 ## Umrechnungsfaktor Weltmeter -> Display-Pixel (aus der Screen-Breite).
 func pixels_per_world() -> float:
 	return float(size.x) / _z_span
+
+## So viel Glas deckt die Filzkehle am Rand der Mulde (x: links und rechts, y: oben), in Display-Pixeln.
+func pit_edge_px() -> Vector2:
+	return Vector2(DicePit.COVE.y, DicePit.COVE.x) * pixels_per_world()
+
+## Halbe Breite des Glases auf der Bildhöhe y (Display-Pixel): die Mulde ist ein Oval.
+func pit_half_width_px(y: float) -> float:
+	var half := pit_window.size * 0.5
+	var u := absf(pit_window.position.y + half.y - y) / half.y
+	if u >= 1.0:
+		return 0.0
+	return half.x * pow(1.0 - pow(u, DicePit.OPEN_POWER), 1.0 / DicePit.OPEN_POWER) - pit_edge_px().x
+
+## Oberkante der Kopfzeile (Hand-Zähler, Rückblick) im Oval.
+func pit_head_y() -> float:
+	return pit_window.position.y + pit_window.size.y * PIT_HEAD_SHARE
 
 # --- Die STECKPLÄTZE: Hinweis und Einbau-Kopfzeile ------------------------------
 

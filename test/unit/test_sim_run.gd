@@ -63,24 +63,16 @@ func test_greedy_reaches_the_boss_with_a_rig() -> void:
 
 ## Ablation: was gesperrt ist, liegt nie aus und wird nie genommen; derselbe Seed mit
 ## derselben Sperre ergibt dieselbe Zeile.
-## Jede Topf-Politik: nach jeder geschafften Runde steht genau eine Entscheidung im Protokoll.
-func test_every_pot_policy_decides_each_round() -> void:
-	for policy in [{"take": "always"}, {"take": "never"}, {"take": "factor", "take_at": "2"},
-			{"take": "crystals", "take_at": "30"}]:
-		var bot = Gierig.new()
-		bot.set_policy(policy)
-		var line := _play(bot, 8, {}, 4)
-		_assert_clean(line)
-		var takes := 0
-		for entry: Dictionary in line["rounds"]:
-			if int(entry["stages"]) >= 1 and not bool(entry["boss"]):
-				assert_false((entry["pot"] as Dictionary).is_empty(), "%s: Runde %d entschieden" % [policy, int(entry["round"])])
-			if bool((entry["pot"] as Dictionary).get("take", false)):
-				takes += 1
-		if policy["take"] == "never":
-			assert_eq(takes, 0)
-		if policy["take"] == "always":
-			assert_gt(takes, 0)
+## Der Topf steht nach jeder geschafften Runde im Protokoll und wird nur nach einem Boss genommen.
+func test_the_pot_is_taken_only_after_a_boss() -> void:
+	var line := _play(Gierig.new(), 8, {}, 4)
+	_assert_clean(line)
+	for entry: Dictionary in line["rounds"]:
+		var pot: Dictionary = entry["pot"]
+		if int(entry["stages"]) >= 1:
+			assert_false(pot.is_empty(), "Runde %d im Protokoll" % int(entry["round"]))
+		if bool(pot.get("take", false)):
+			assert_true(bool(entry["boss"]), "Runde %d: nur nach dem Boss" % int(entry["round"]))
 
 func test_banned_ids_never_show_and_stay_reproducible() -> void:
 	# Der erste Seed, dessen Grundlauf Runde 1 überlebt - sonst liegt nichts Sperrbares aus.

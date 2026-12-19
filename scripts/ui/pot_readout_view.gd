@@ -1,8 +1,7 @@
 class_name PotReadoutView
-extends Control
-## Die AUSKUNFT des Topfs in der Kopfzeile der Grube, rechtsbündig: FAKTOR, je Sorte Zeichen und
-## Kristalle. Was NEHMEN bringt, nennt erst die Karte nach der Runde. Malt
-## nur; ihr Rechteck gibt scene_root.
+extends RefCounted
+## Die EINE Quelle für Sorten des Topfs: Farbe, Zeichen und Zahlentext für Zählleiste, Karte und
+## Zielbalken. Den Stand selbst zeigt die Zählleiste in der Grube (PotCounterBody, table/).
 
 const KIND_MONEY := "money"
 const KIND_ENERGY := "energy"
@@ -12,30 +11,11 @@ const KIND_MIXED := "mixed"
 ## Kristall-Sorten in Lese-Folge.
 const KINDS := [KIND_MONEY, KIND_ENERGY, KIND_GOODS]
 const NAMES := {KIND_MONEY: "Geld", KIND_ENERGY: "Energie", KIND_GOODS: "Ware"}
-const FACTOR := "FAKTOR %s"
-const EMPTY := "Topf leer"
-const SS := TableScreen.SUPERSAMPLE
-## Schrift aus der Zeilenhöhe; darunter wird nicht geschrumpft (≈ 11 Bildschirm-px an der Grube).
-const FONT_SHARE := 0.72
-const FONT_MIN := 11 * SS
-## Nur ein Hauch hinter der Schrift; die Kontur trägt die Lesbarkeit.
-const BG := Color(0.035, 0.04, 0.08, 0.45)
 ## Der Faktor ist weiß, nicht gold: Gold ist Mult.
 const FACTOR_TEXT := Color(0.96, 0.97, 1.0)
-const MUTED := Color(0.62, 0.66, 0.76)
 const GOODS := Color(0.42, 0.88, 0.95)
 
-var _state: Dictionary = {}
-## [{kind, text, color}] in Lese-Folge; der Faktor ist Eintrag 0.
-var _entries: Array[Dictionary] = []
-
-func _init() -> void:
-	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	resized.connect(func() -> void:
-		_entries = entries(_state)
-		queue_redraw())
-
-## Die EINE Farbe je Sorte (Kristalle im Glas, Auskunft, Zielbalken, Karte).
+## Die EINE Farbe je Sorte (Kristalle im Glas, Zählleiste, Zielbalken, Karte).
 static func tint(kind: String) -> Color:
 	match ware_kind(kind):
 		KIND_ENERGY:
@@ -55,28 +35,6 @@ static func ware_kind(ware: String) -> String:
 		"mixed", "gemischt":
 			return KIND_MIXED
 	return KIND_MONEY
-
-## Der EINE Schreiber. state wie GameRun.pot_state() (crystals, pieces, factor); nur der Wechsel malt.
-func show_state(state: Dictionary) -> void:
-	if state == _state:
-		return
-	_state = state.duplicate()
-	_entries = entries(state)
-	queue_redraw()
-
-## Die Einträge: Faktor, je Sorte mit Kristallen ihre Zahl.
-static func entries(state: Dictionary) -> Array[Dictionary]:
-	var out: Array[Dictionary] = [{"kind": "", "text": FACTOR % factor_text(float(state.get("factor", 1.0))),
-		"color": FACTOR_TEXT}]
-	var crystals := counts_of(state)
-	for kind: String in KINDS:
-		var have := int(crystals[kind])
-		if have <= 0:
-			continue
-		out.append({"kind": kind, "text": group_digits(have), "color": tint(kind)})
-	if out.size() == 1:
-		out.append({"kind": "", "text": EMPTY, "color": MUTED})
-	return out
 
 static func counts_of(state: Dictionary) -> Dictionary:
 	var source: Dictionary = state.get("crystals", {})
@@ -132,59 +90,7 @@ static func group_digits(n: int) -> String:
 		digits = digits.left(-3)
 	return ("-" if n < 0 else "") + digits + out
 
-## Schriftgrad, mit dem alle Einträge in die Breite passen (nie unter FONT_MIN).
-func font_px() -> int:
-	var font := get_theme_default_font()
-	var px := maxi(FONT_MIN, int(size.y * FONT_SHARE))
-	while px > FONT_MIN and _needed(font, px) > size.x:
-		px -= SS
-	return maxi(px, FONT_MIN)
-
-func _needed(font: Font, px: int) -> float:
-	var w := float(px) * 0.8
-	for entry in _entries:
-		w += font.get_string_size(String(entry["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, px).x + float(px) * 1.4
-		if String(entry["kind"]) != "":
-			w += float(px) * 1.0
-	return w
-
-## Rechtsbündig; der Hauch dahinter reicht nur so weit wie die Einträge.
-func _draw() -> void:
-	if _entries.is_empty() or size.x < 10.0 or size.y < 4.0:
-		return
-	var font := get_theme_default_font()
-	# Zu eng (Rückblick-Knopf daneben): der Faktor steht ohne sein Wort.
-	if _entries.size() > 1 and _needed(font, FONT_MIN) > size.x:
-		_entries[0]["text"] = factor_text(float(_state.get("factor", 1.0)))
-	var px := font_px()
-	var need := minf(_needed(font, px), size.x)
-	var box := StyleBoxFlat.new()
-	box.bg_color = BG
-	box.set_corner_radius_all(int(size.y * 0.5))
-	draw_style_box(box, Rect2(Vector2(size.x - need, 0.0), Vector2(need, size.y)))
-	var gap := float(px) * 1.4
-	var x := size.x - need + float(px) * 0.4
-	var base := size.y * 0.5 + float(px) * 0.36
-	for i in _entries.size():
-		var entry: Dictionary = _entries[i]
-		var kind := String(entry["kind"])
-		if i > 0:
-			draw_circle(Vector2(x - gap * 0.5, size.y * 0.5), maxf(1.0, px * 0.08), Color(MUTED, 0.6))
-		if kind != "":
-			var s := float(px) * 0.82
-			draw_icon(self, kind, Rect2(Vector2(x, size.y * 0.5 - s * 0.5), Vector2(s, s)), tint(kind))
-			x += float(px) * 1.0
-		var text := String(entry["text"])
-		draw_string_outline(font, Vector2(x, base), text, HORIZONTAL_ALIGNMENT_LEFT, -1, px, 3 * SS, CasinoStyle.SHADOW)
-		draw_string(font, Vector2(x, base), text, HORIZONTAL_ALIGNMENT_LEFT, -1, px, entry["color"])
-		x += font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x + gap
-
-## Breite der Einträge bei voller Schrift (scene_root rechnet damit den freien Platz der Kopfzeile).
-func needed_width() -> float:
-	var font := get_theme_default_font()
-	return _needed(font, maxi(FONT_MIN, int(size.y * FONT_SHARE)))
-
-## Zeichen je Sorte (EINE Quelle für Auskunft, Zielbalken und Karte): Kristall, Blitz, Riegel;
+## Zeichen je Sorte (EINE Quelle für Zielbalken und Karte): Kristall, Blitz, Riegel;
 ## gemischt drei kleine Kristalle in den Farben der Sorten.
 static func draw_icon(canvas: CanvasItem, kind: String, r: Rect2, color: Color) -> void:
 	var c := r.get_center()
@@ -211,23 +117,6 @@ static func _gem(canvas: CanvasItem, c: Vector2, w: float, color: Color) -> void
 		c + Vector2(0.0, 0.48) * w, c + Vector2(-0.4, -0.12) * w]), color)
 	canvas.draw_polyline(PackedVector2Array([c + Vector2(-0.4, -0.12) * w, c + Vector2(0.4, -0.12) * w]),
 		Color(0, 0, 0, 0.45), maxf(1.0, w * 0.06))
-
-# --- für Tests ---
-
-func entry_text(kind: String) -> String:
-	for entry in _entries:
-		if String(entry["kind"]) == ware_kind(kind) and kind != "":
-			return String(entry["text"])
-	return ""
-
-func factor_label() -> String:
-	return String(_entries[0]["text"]) if not _entries.is_empty() else ""
-
-func texts() -> Array[String]:
-	var out: Array[String] = []
-	for entry in _entries:
-		out.append(String(entry["text"]))
-	return out
 
 ## Zeichen als Control (Karte der Entscheidung).
 class PotIcon extends Control:

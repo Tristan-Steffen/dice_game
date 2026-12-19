@@ -142,10 +142,11 @@ func test_pit_actions_flankieren_das_wuerfelnetz():
 	var roll_pos := screen.pit_actions_root.position + screen.roll_action_button.position
 	assert_eq(roll_pos, Vector2(1000 + gap, 1000 - size.y), "Würfeln an der rechten unteren Feldecke")
 	var roll_rect := Rect2(roll_pos, screen.roll_action_button.size)
-	# Der Rückblick steht in der oberen rechten Grubenecke.
 	var log_pos := screen.pit_actions_root.position + screen.log_action_button.position
 	var margin := TableScreen.PIT_WALL_MARGIN
-	assert_eq(log_pos, Vector2(200 + 1200 - margin - size.x, 400 + margin), "Rückblick oben rechts")
+	var edge := screen.pit_edge_px()
+	assert_eq(log_pos, Vector2(800 + screen.pit_half_width_px(screen.pit_head_y()) - margin - size.x, screen.pit_head_y()),
+		"Rückblick oben rechts im Oval der Mulde")
 	assert_true(screen.pit_actions_hit(take_rect.get_center()))
 	assert_true(screen.pit_actions_hit(roll_rect.get_center()))
 	assert_false(screen.pit_actions_hit(bar.get_center()), "Feld-Mitte gehört dem Netz, nicht den Knöpfen")

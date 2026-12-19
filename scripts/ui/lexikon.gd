@@ -100,8 +100,7 @@ const EXTRA_SURFACES := {
 	"Seltenheiten": SELTENHEIT, "Schuldenrahmen": SCHULDEN,
 	"ansagen": ANSAGE, "Ansagen": ANSAGE, "angesagt": ANSAGE, "angesagte": ANSAGE,
 	"Topfs": TOPF, "Kristall": KRISTALLE, "Kristallen": KRISTALLE, "FAKTOR": FAKTOR,
-	"STEHEN LASSEN": ENTSCHEIDUNG, "stehen lassen": ENTSCHEIDUNG, "stehen gelassen": ENTSCHEIDUNG,
-	"stehen gelassener": ENTSCHEIDUNG, "NEHMEN": ENTSCHEIDUNG,
+	"NEHMEN": ENTSCHEIDUNG,
 	"Nebenwetten": NEBENWETTE,
 	"Pressung": PRESSE, "Prägen": PRESSE, "Prägebank": PRESSE,
 	"entladen": ENTLADEN, "ENTLADEN": ENTLADEN, "Entladung": ENTLADEN, "Entladungen": ENTLADEN,
@@ -148,10 +147,10 @@ const SUMMARIES := {
 	PAKET: "Versiegelte Ladenware: geöffnet zeigt es drei Optionen, du nimmst eine.",
 	OPTION: "Was ein geöffnetes Paket zeigt: drei, und eine davon nimmst du.",
 	ETAPPE: "Vier Runden, danach bietet sich der Boss an.",
-	TOPF: "Unter dem Glasboden der Grube: Kristalle aus den Überladungen, bis du sie nach einer Runde nimmst.",
-	FAKTOR: "Vervielfacht jede Einzahlung in den Topf: ×1, je stehen gelassener Runde +0,5, höchstens ×3.",
+	TOPF: "Unter dem Glasboden der Grube: Kristalle aus den Überladungen, bis ein Boss-Sieg sie dir gibt.",
+	FAKTOR: "Vervielfacht jede Einzahlung in den Topf: ×1, je geschaffter Runde +0,5, höchstens ×3.",
 	KRISTALLE: "Was der Topf sammelt, gemischt in drei Sorten: Geld, Energie oder Ware.",
-	ENTSCHEIDUNG: "Nach jeder geschafften Runde: den Topf NEHMEN oder STEHEN LASSEN und den Faktor heben.",
+	ENTSCHEIDUNG: "Der Topf wird nur nach einem Boss-Sieg genommen, dann ganz und von selbst.",
 	EXPANSION: "Eine Maschine am Rand der Grube, die eine Regel des Spiels ändert.",
 	PATCH: "Ein Steckteil für eine Expansion, nur im Patch-Feld des Ladens.",
 	FIRMWARE: "Der legendäre Patch, der das Verhalten seiner Expansion grundlegend ändert.",
@@ -388,17 +387,17 @@ static func _build_concepts() -> void:
 		"Vier Runden, danach bietet sich der Boss an. Wer ihn aufschiebt, spielt eine weitere Runde; nach einem Boss beginnt eine neue Etappe, und wieder vergehen vier Runden bis zum nächsten Angebot. Fünf Bosse sind ein Lauf, der fünfte gewinnt ihn.",
 		CAT_BEGRIFFE)
 	_add(TOPF, "Topf",
-		"Der Schatz unter dem Glasboden der Grube: ein Haufen, in dem sich die Kristalle aller Sorten mischen. Jede Überladung zahlt hinein, meist Geld, seltener Energie oder Ware. Kristalle werden erst beim NEHMEN zu Stücken. Die Leiste auf dem Glas nennt Faktor, Kristalle je Sorte und was Nehmen jetzt daraus machte. Ein Fumble zerschlägt die Hälfte der Kristalle.",
+		"Der Schatz unter dem Glasboden der Grube: ein Haufen, in dem sich die Kristalle aller Sorten mischen. Jede Überladung zahlt hinein, meist Geld, seltener Energie oder Ware. Kristalle werden erst beim NEHMEN zu Stücken, und genommen wird nur nach einem Boss-Sieg. Die Leiste an der Wand der Grube nennt Faktor und Kristalle je Sorte. Ein Fumble zerschlägt die Hälfte der Kristalle.",
 		CAT_BEGRIFFE)
 	_add(KRISTALLE, "Kristalle",
 		"Die Füllung des Topfs, gemischt, jede Sorte in ihrer Farbe: Geld grün, Energie violett, Ware türkis. Ein ganzes Stück kostet %d Kristalle je Dollar, %d je Energie und %d je Ware (Stempel oder Modul, halb und halb). Was beim Nehmen kein ganzes Stück ergibt, bleibt als Saat im Topf." % [
 			int(Pot.PRICE[Pot.WARE_MONEY]), int(Pot.PRICE[Pot.WARE_ENERGY]), int(Pot.PRICE[Pot.WARE_GOODS])],
 		CAT_BEGRIFFE)
 	_add(FAKTOR, "Faktor (Topf)",
-		"Vervielfacht jede Einzahlung in den Topf, nie das Umwandeln. Er beginnt bei ×1, steigt um 0,5 je stehen gelassener Runde bis ×3, fällt beim Nehmen auf ×1 und sinkt mit jedem Fumble um 1.",
+		"Vervielfacht jede Einzahlung in den Topf, nie das Umwandeln. Er beginnt bei ×1, steigt um 0,5 je geschaffter Runde bis ×3, fällt beim Nehmen auf ×1 und sinkt mit jedem Fumble um 1.",
 		CAT_BEGRIFFE)
-	_add(ENTSCHEIDUNG, "Nehmen oder stehen lassen",
-		"Nach jeder geschafften Runde, vor dem Kassieren, liegt die Karte des Topfs in der Grube. NEHMEN wandelt je Sorte so viele ganze Stücke um, wie die Kristalle decken: Geld ins Chip-Tray, Energie in die Bank (über dem Speicher wird sie Geld), Stempel ins Lager, Module auf ihre Chips. Der Faktor fällt auf ×1. STEHEN LASSEN hebt den Faktor um 0,5. Während der Runde und im Laden wird nie genommen.",
+	_add(ENTSCHEIDUNG, "Topf nehmen",
+		"Der Topf wird nur nach einem Boss-Sieg genommen, vor dem Kassieren und von selbst. Je Sorte werden so viele ganze Stücke umgewandelt, wie die Kristalle decken: Geld ins Chip-Tray, Energie in die Bank (über dem Speicher wird sie Geld), Stempel ins Lager, Module auf ihre Chips. Der Faktor fällt auf ×1. Wer den Boss aufschiebt, füllt den Topf eine Runde länger; wer am Boss scheitert, verliert ihn mit dem Lauf.",
 		CAT_BEGRIFFE)
 	_add(EXPANSION, "Expansion",
 		"Eine kleine Maschine am Rand der Grube, die eine Regel des Spiels ändert. Höchstens zwei je Lauf: nach Boss 1 und 2 liegen bis zu drei zur Wahl, eine steckst du ein. Jede hat fünf Steckplätze für Patches. Alle zehn stehen unter Expansions im Index.",

@@ -1,7 +1,7 @@
 class_name DicePit
 extends Node3D
 ## Baut die Würfelgrube prozedural: unsichtbarer Kollisionsboden und ein
-## rechteckiger Rand mit abgerundeten Ecken aus kurzen Wandsegmenten; über
+## ovaler Rand aus kurzen Wandsegmenten; über
 ## jedem Segment ein durchscheinendes ENERGIEFELD - die Kollisionswand IST
 ## das Feld. In Ruhe fast unsichtbar, blitzt beim Würfel-Aufprall auf.
 ## PitClickZone (Kamera-Zoom, Layer 8) bleibt ein Szenenknoten in dice_tray.tscn.
@@ -19,8 +19,18 @@ const FLOOR_Y := -1.0 - FLOOR_DROP
 ## Breite (Welt-Z, deutlich breiter als hoch).
 const PIT_HALF_X := 7.6
 const PIT_HALF_Z := 14.28
-const CORNER_RADIUS := 2.0
-const CORNER_STEPS := 4  # Bogen-Segmente je Ecke
+## Im Schacht liegt ringsum gleich breit ein Graphit-Rahmen auf Tischhöhe; oben trägt er die Zählplatte, unten die Tasten.
+const RAIL := 1.7
+## Die MULDE im Rahmen ist ein Oval (Superellipse mit OPEN_POWER) um PIT_CENTER.
+const OPEN_HALF_X := PIT_HALF_X - RAIL
+const OPEN_HALF_Z := PIT_HALF_Z - RAIL
+const OPEN_POWER := 3.0
+## So breit liegt die Filzkehle über dem Glas (x Bild-oben/-unten, y Bild-links/-rechts).
+const COVE := Vector2(0.17, 0.36)
+## Die SPIELFLÄCHE: das Glas innerhalb der Kehle; auf ihrem Oval stehen die Wände.
+const PLAY_HALF_X := OPEN_HALF_X - COVE.x
+const PLAY_HALF_Z := OPEN_HALF_Z - COVE.y
+const WALL_STEPS := 40
 const WALL_HEIGHT := 16.0 + FLOOR_DROP  # Oberkante 16 - unter den Wurf-Startpositionen (Y ~17.1)
 const WALL_THICKNESS := 1.0
 const WALL_CENTER_Y := 8.0 - FLOOR_DROP * 0.5  # Unterkante bündig mit der Bodenoberseite
@@ -37,7 +47,7 @@ const FIELD_VISIBLE_HEIGHT := WALL_HEIGHT / 3.0
 const FIELD_SHADER := preload("res://assets/shaders/force_field.gdshader")
 const FIELD_FLASH_DECAY := 0.5
 
-## Der LOCKRUF: Atemtempo der Wände (rad/s), das Schild im Grubenboden atmet mit.
+## Der LOCKRUF: Atemtempo des Schilds im Grubenboden (rad/s).
 const BECKON_RATE := 2.4
 
 ## Je Segment ein EIGENES Material, damit nur das getroffene aufblitzt.
@@ -55,8 +65,8 @@ func _ready() -> void:
 
 	# Je zwei aufeinanderfolgende Perimeter-Punkte spannen ein Wandsegment +
 	# Feld-Paneel auf (gerade Kanten = lange Boxen, Ecken = kurze).
-	var points := _rounded_rect_points()
-	var field_points := _square_points(points)
+	var points := _wall_points()
+	var field_points := points
 	field_materials.resize(points.size())
 	_field_tweens.resize(points.size())
 	for i in points.size():
@@ -76,7 +86,6 @@ func _ready() -> void:
 		field_material.set_shader_parameter("top_y", field_bottom + FIELD_VISIBLE_HEIGHT)
 		field_materials[i] = field_material
 
-		# Das sichtbare Feld folgt dem eckigen Schacht, die Wand bleibt gerundet.
 		var a: Vector3 = field_points[i]
 		var b: Vector3 = field_points[(i + 1) % field_points.size()]
 		if a.distance_to(b) < 0.01:
@@ -92,37 +101,23 @@ func _ready() -> void:
 		panel.transform = Transform3D(field_basis, (a + b) * 0.5)
 		add_child(panel)
 
-## Punktkette entlang des abgerundeten Rechteck-Rands auf Wandhöhe: vier
-## Viertelkreis-Ecken, dazwischen automatisch die geraden Kanten.
-func _rounded_rect_points() -> Array:
-	var pts: Array = []
-	var cx := PIT_HALF_X - CORNER_RADIUS
-	var cz := PIT_HALF_Z - CORNER_RADIUS
-	# Eckzentrum (X, Z) + Startwinkel, so dass die Bögen die Kanten verbinden.
-	var corners := [
-		[Vector2(cx, cz), 0.0],
-		[Vector2(-cx, cz), 90.0],
-		[Vector2(-cx, -cz), 180.0],
-		[Vector2(cx, -cz), 270.0],
-	]
-	for corner in corners:
-		var c: Vector2 = corner[0]
-		var a0: float = corner[1]
-		for k in CORNER_STEPS + 1:
-			var a := deg_to_rad(a0 + 90.0 * float(k) / float(CORNER_STEPS))
-			pts.append(Vector3(c.x + CORNER_RADIUS * cos(a), WALL_CENTER_Y, c.y + CORNER_RADIUS * sin(a)))
-	return pts
+## Halbe Breite (Welt-Z) der Spielfläche auf der Höhe x (Welt-X ab PIT_CENTER); 0 außerhalb.
+static func play_half_width(x: float) -> float:
+	var u := absf(x) / PLAY_HALF_X
+	if u >= 1.0:
+		return 0.0
+	return PLAY_HALF_Z * pow(1.0 - pow(u, OPEN_POWER), 1.0 / OPEN_POWER)
 
-## Dieselbe Punktkette mit spitzen Ecken: die Bogen-Innenpunkte fallen auf die Ecke.
-func _square_points(points: Array) -> Array:
-	var out: Array = []
-	for j in points.size():
-		var pt: Vector3 = points[j]
-		var k := j % (CORNER_STEPS + 1)
-		if k > 0 and k < CORNER_STEPS:
-			pt = Vector3(signf(pt.x) * PIT_HALF_X, pt.y, signf(pt.z) * PIT_HALF_Z)
-		out.append(pt)
-	return out
+## Punktkette entlang des Ovals der Spielfläche auf Wandhöhe.
+func _wall_points() -> Array:
+	var pts: Array = []
+	for k in WALL_STEPS:
+		var a := TAU * float(k) / float(WALL_STEPS)
+		var dir := Vector2(cos(a), sin(a))
+		var r := pow(pow(absf(dir.x) / PLAY_HALF_X, OPEN_POWER) + pow(absf(dir.y) / PLAY_HALF_Z, OPEN_POWER),
+			-1.0 / OPEN_POWER)
+		pts.append(Vector3(PIT_CENTER.x + dir.x * r, WALL_CENTER_Y, PIT_CENTER.z + dir.y * r))
+	return pts
 
 ## Blitzt das Feldsegment der getroffenen Wand ("Wall<i>") auf.
 func flash_wall(wall_body: Node, strength: float) -> void:
@@ -144,14 +139,6 @@ func flash_segment(index: int, strength: float) -> void:
 	tween.tween_method(func(v: float) -> void: material.set_shader_parameter("impact", v),
 		peak, 0.0, FIELD_FLASH_DECAY)
 	_field_tweens[index] = tween
-
-## Lockruf auf allen Wänden: share 0..1 färbt, breath 0..1 ist der Atem dazu -
-## geführt vom Aufrufer, damit Wand und Schild im selben Takt atmen.
-func set_beckon(share: float, breath: float, color: Color) -> void:
-	for material in field_materials:
-		material.set_shader_parameter("beckon", share)
-		material.set_shader_parameter("beckon_glow", share * lerpf(0.35, 1.0, breath))
-		material.set_shader_parameter("beckon_color", color)
 
 ## group unterscheidet Boden- und Wandkontakte für den Würfel-Sound.
 func _add_box(node_name: String, box_position: Vector3, box_basis: Basis, size: Vector3, material: PhysicsMaterial, group: String) -> void:
