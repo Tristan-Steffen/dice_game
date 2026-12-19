@@ -9,6 +9,7 @@ func before_each() -> void:
 	for i in 30:
 		pool.append(DieDefinition.fixed(3, "fest %d" % i))
 	run.owned_pool = pool
+	run.bench_roll = 0
 	run.energy = 4
 	run.rig.add(Expansion.ENTLADER)
 
@@ -73,7 +74,7 @@ func test_the_capacitor_adds_shots() -> void:
 	var card := _card(2)
 	assert_eq(run.discharge_shots(card), 5, "2² + 1")
 	var steps: Array = run.press_cards([{"uid": card.pack_uid}], _rng(), true)["steps"]
-	assert_eq(steps.size(), 10, "je Bank-Block fünf")
+	assert_eq(steps.size(), 5)
 
 func test_residual_charge_keeps_one() -> void:
 	_patch(Patch.RESIDUAL, Patch.Rarity.LEGENDARY, 3)
@@ -96,18 +97,18 @@ func test_flashover_hits_a_block_off_the_bench_at_the_same_placement() -> void:
 	var card := _card(2)
 	var steps: Array = run.press_cards([{"uid": card.pack_uid}], _rng(), true)["steps"]
 	var extra := _steps_on(steps, -1)
-	assert_eq(extra.size(), 4, "jede Prägung trifft einen dritten Block")
+	assert_eq(extra.size(), 4, "jede Prägung trifft einen weiteren Block")
 	var bench := _steps_on(steps, 0)
 	for step: Dictionary in extra:
-		assert_true([2, 3, 4].has(int(step["block"])), "nie ein Bank-Block")
+		assert_true([1, 2, 3, 4].has(int(step["block"])), "nie der Bank-Block")
 		var twin: Dictionary = bench[int(step["shot"])]
 		assert_eq([step["col"], step["row"], step["turns"]], [twin["col"], twin["row"], twin["turns"]])
 		for hit: Dictionary in step["hits"]:
 			assert_eq(GameRun.block_of(int(hit["die"])), int(step["block"]))
 
-func test_flashover_without_a_third_block_does_nothing() -> void:
+func test_flashover_without_another_block_does_nothing() -> void:
 	var pool: Array[DieDefinition] = []
-	for i in 12:
+	for i in 6:
 		pool.append(DieDefinition.fixed(3, "fest %d" % i))
 	run.owned_pool = pool
 	_patch(Patch.FLASHOVER, Patch.Rarity.LEGENDARY, 2)
@@ -137,7 +138,7 @@ func test_hits_count_without_the_patch_and_only_from_discharges() -> void:
 	for die in run.owned_pool:
 		for n in die.discharge_hits:
 			total += n
-	assert_eq(total, 8, "vier Prägungen auf zwei Blöcken, ohne Patch gezählt")
+	assert_eq(total, 4, "vier Prägungen, ohne Patch gezählt")
 
 func test_the_hit_counter_lives_with_the_die() -> void:
 	var die := run.owned_pool[0]
@@ -162,22 +163,22 @@ func test_wildfire_hits_every_block_with_charges_times_two() -> void:
 	var steps: Array = run.press_cards([{"uid": card.pack_uid}], _rng(), true)["steps"]
 	assert_eq(_steps_on(steps, 0).size(), 6)
 	var extra := _steps_on(steps, -1)
-	assert_eq(extra.size(), 18, "drei weitere Blöcke je Prägung, kein Überschlag obendrauf")
+	assert_eq(extra.size(), 24, "vier weitere Blöcke je Prägung, kein Überschlag obendrauf")
 	for shot in 6:
 		var blocks := []
 		for step: Dictionary in extra:
 			if int(step["shot"]) == shot:
 				blocks.append(int(step["block"]))
 		blocks.sort()
-		assert_eq(blocks, [2, 3, 4])
+		assert_eq(blocks, [1, 2, 3, 4])
 
 func test_overvoltage_cubes_and_sits_out_the_next_round() -> void:
 	run.rig.install(Patch.make(Patch.OVERVOLTAGE))
-	run.round_number = 2
+	run.bench_roll = 1
 	var card := _card(2)
 	assert_eq(run.discharge_shots(card), 8)
 	var result := run.press_cards([{"uid": card.pack_uid}], _rng(), true)
-	assert_eq(int(result["sit_out"]), 1, "der erste Bank-Block")
+	assert_eq(int(result["sit_out"]), 1, "der Bank-Block")
 	assert_eq(run.sitting_out_block(), -1, "die laufende Runde spielt noch voll")
 	assert_eq(run.round_blocks().size(), 5)
 	run.apply_round_start_charms()

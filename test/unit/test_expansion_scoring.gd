@@ -92,7 +92,7 @@ func _hand(count: int) -> void:
 func _finish() -> void:
 	run.round_goal = 1
 	var r := engine.finish_round()
-	log_lines.append(["finish", r.get("money", 0), engine.last_rig_income, engine.block_sizes.size(), r.get("pot_raise", {}), engine.take_pot().get("pieces", {})])
+	log_lines.append(["finish", r.get("money", 0), engine.last_rig_income, engine.block_sizes.size(), r.get("pot_raise", {}), engine.take_pot().get("value", 0)])
 	run.advance_round()
 
 func _observe() -> String:

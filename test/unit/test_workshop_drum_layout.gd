@@ -59,21 +59,22 @@ func test_no_dead_parts_are_reported() -> void:
 			"slices", "shelf", "columns", "trays"]:
 		assert_false(frame.has(key), "%s ist gestorben" % key)
 
-func test_the_info_fills_the_right_column_down_to_the_store() -> void:
+func test_the_info_stands_above_the_store_flush_on_the_right() -> void:
 	var wide := WorkshopView.drum_layout(POOL, EDGE, U, FLOOR, 0.0, 99999.0)
-	var info: Rect2 = (wide["bank"] as Dictionary)["info"]
+	var bank: Dictionary = wide["bank"]
+	var info: Rect2 = bank["info"]
 	var store: Rect2 = wide["store"]
 	assert_false(wide.has("station"), "die Bucht ist gestorben")
-	assert_almost_eq(info.end.y, store.end.y, 0.01, "unten bündig mit dem Lager")
-	assert_gt(info.position.x, store.end.x, "rechts neben dem Lager")
-	assert_true((wide["bounds"] as Rect2).grow(0.01).encloses(Rect2(info.position.x, store.position.y,
-		info.size.x, store.size.y)), "das Fenster trägt die Spalte neben dem Lager")
+	assert_almost_eq(info.end.x, store.end.x, 0.01, "rechts bündig mit dem Lager")
+	assert_lt(info.end.y, store.position.y, "über dem Lager")
+	assert_almost_eq(info.position.x, (bank["keys"] as Rect2).position.x, 0.01, "unter den Tasten")
+	assert_true((wide["bounds"] as Rect2).grow(0.01).encloses(store), "das Fenster trägt das Lager")
 
-func test_the_store_columns_stand_under_both_boards() -> void:
+func test_the_store_columns_stand_under_the_board() -> void:
 	var wide := WorkshopView.drum_layout(POOL, EDGE, U, FLOOR, 0.0, 99999.0)
 	var store: Rect2 = wide["store"]
 	var nets: Array = (wide["bank"] as Dictionary)["nets"]
-	assert_eq(nets.size(), StampStoreView.COLS, "zwölf Spalten über zwölf Lager-Spalten")
-	for col in StampStoreView.COLS:
+	assert_eq(nets.size(), 6)
+	for col in nets.size():
 		var slot := StampStoreView.slot_rect_in(store, EDGE, 0, col)
 		assert_almost_eq(slot.get_center().x, (nets[col] as Rect2).get_center().x, 0.01, "Spalte %d" % col)

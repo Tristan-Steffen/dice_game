@@ -1,26 +1,33 @@
 class_name PotCounterBody
 extends Node3D
-## Die ZÄHLLEISTE des Topfs: eine Messingplatte, flach auf dem Kopfholz des Gruben-Rahmens. Links
-## das Fenster des FAKTORS, daneben je Sorte ein Kristall als Probe und ein Rollenzählwerk.
-## Lokal: Ursprung = Mitte der Platte auf dem Holz, +X Bild-oben, +Z Bild-rechts.
+## Die ZÄHLLEISTE des Topfs: eine Messingplatte, flach auf dem Kopf des Gruben-Rahmens. Links
+## das Fenster des FAKTORS, daneben ein Kristall als Probe und das Zählwerk des WERTS aller Kristalle.
+## Links neben der Platte steht auf dem Rahmen der Hand-Zähler (set_hand).
+## Lokal: Ursprung = Mitte der Platte auf dem Rahmen, +X Bild-oben, +Z Bild-rechts.
 
-const KINDS: Array[String] = [PotFloorBody.KIND_MONEY, PotFloorBody.KIND_ENERGY, PotFloorBody.KIND_GOODS]
-const DRUMS := 4
-const MAX_COUNT := 9999
+const VALUE := "value"
+const COUNTERS: Array[String] = [VALUE]
+const DRUMS := {VALUE: 5}
 
-const WIDTH := 19.8
+const WIDTH := 12.6
 const DEPTH := 1.4
 const THICK := 0.1
 const WINDOW_HEIGHT := 1.04
 const DIGIT_HEIGHT := 1.16
+const SMALL_DIGIT := 0.86
 const DRUM_WIDE := 0.66
+const SMALL_DRUM := 0.5
 const FACTOR_WIDE := 2.9
-const FACTOR_AT := -4.9
-const LABEL_AT := -8.05
-const FIRST_GEM := -2.55
-const COUNTER_PITCH := 4.45
-const GEM_TO_WINDOW := 2.05
+const FACTOR_AT := -1.55
+const LABEL_AT := -4.7
+## Probe-Kristall je Zählwerk und der Abstand bis zur Mitte seines Fensters.
+const GEM_AT := {VALUE: 1.0}
+const GEM_TO_WINDOW := {VALUE: 2.75}
+## Der Hand-Zähler: so hoch die Schrift, so weit links der Plattenmitte endet er höchstens.
+const HAND_HEIGHT := 0.6
+const HAND_COLOR := Color(0.74, 0.78, 0.86)
 const GEM_SCALE := 0.7
+const SMALL_GEM := 0.55
 
 const ROLL_TIME := 0.22
 const ROLL_REACH := 0.3
@@ -34,7 +41,8 @@ const IDLE_SHARE := 0.28
 
 var _face: Node3D
 var _factor: Label3D
-## Sorte -> [Label3D je Rolle, höchste Stelle zuerst].
+var _hand: Label3D
+## Zählwerk -> [Label3D je Rolle, höchste Stelle zuerst].
 var _drums: Dictionary = {}
 var _shown := {}
 ## Label3D -> Startzeit seiner Rolle.
@@ -63,46 +71,73 @@ func setup() -> void:
 	var word := StationParts.label(_face, "Wort", LABEL, Vector3(LABEL_AT, 0.0, 0.006), 0.68, ChipFrameView.ETCH)
 	word.transform = Transform3D(Basis(), Vector3(LABEL_AT, 0.0, 0.006))
 	_window(FACTOR_AT, FACTOR_WIDE)
-	_factor = _digit(FACTOR_AT, PotReadoutView.FACTOR_TEXT)
-	for i in KINDS.size():
-		var kind := KINDS[i]
-		var gem_at := FIRST_GEM + COUNTER_PITCH * float(i)
+	_factor = _digit(FACTOR_AT, PotReadoutView.FACTOR_TEXT, DIGIT_HEIGHT)
+	for key in COUNTERS:
+		var small := key != VALUE
+		var tier := Pot.TIER_PLAIN if key == VALUE else key
+		var gem_at := float(GEM_AT[key])
+		var scale := SMALL_GEM if small else GEM_SCALE
 		var gem := MeshInstance3D.new()
-		gem.name = "Probe_" + kind
+		gem.name = "Probe_" + key
 		gem.mesh = PotFloorBody.gem_mesh()
-		gem.material_override = PotFloorBody.gem_material(kind)
-		gem.transform = Transform3D(Basis(Vector3(0, 0, 1), 0.5).scaled(Vector3.ONE * GEM_SCALE),
-			Vector3(gem_at, 0.0, PotFloorBody.GEM_RADIUS * GEM_SCALE * 0.8))
+		gem.material_override = PotFloorBody.gem_material(tier)
+		gem.transform = Transform3D(Basis(Vector3(0, 0, 1), 0.5).scaled(Vector3.ONE * scale),
+			Vector3(gem_at, 0.0, PotFloorBody.GEM_RADIUS * scale * 0.8))
 		gem.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_face.add_child(gem)
-		var at := gem_at + GEM_TO_WINDOW
-		_window(at, DRUM_WIDE * float(DRUMS))
+		var drums := int(DRUMS[key])
+		var wide := SMALL_DRUM if small else DRUM_WIDE
+		var at := gem_at + float(GEM_TO_WINDOW[key])
+		_window(at, wide * float(drums), WINDOW_HEIGHT * (0.8 if small else 1.0))
 		var row: Array[Label3D] = []
-		for d in DRUMS:
-			var x := at + (float(d) - float(DRUMS - 1) * 0.5) * DRUM_WIDE
-			row.append(_digit(x, PotReadoutView.tint(kind)))
+		for d in drums:
+			var x := at + (float(d) - float(drums - 1) * 0.5) * wide
+			row.append(_digit(x, PotReadoutView.tint(tier), SMALL_DIGIT if small else DIGIT_HEIGHT))
 			if d > 0:
-				StationParts.box(_face, "Steg", Vector3(0.03, WINDOW_HEIGHT, 0.012), Vector3(x - DRUM_WIDE * 0.5, 0.0, 0.012), dark)
-		_drums[kind] = row
+				StationParts.box(_face, "Steg", Vector3(0.03, WINDOW_HEIGHT * (0.8 if small else 1.0), 0.012),
+					Vector3(x - wide * 0.5, 0.0, 0.012), dark)
+		_drums[key] = row
+	_hand = StationParts.label(_face, "Hand", "", Vector3.ZERO, HAND_HEIGHT, HAND_COLOR)
+	_hand.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_hand.visible = false
 	seat({}, true)
 
-func _window(at: float, wide: float) -> void:
-	StationParts.box(_face, "Fenster", Vector3(wide, WINDOW_HEIGHT, 0.012), Vector3(at, 0.0, 0.006), StationParts.lit(WINDOW))
+## „HAND 2 / 5“ auf dem Rahmen, linksbündig bei left (lokales Z); leer = fort.
+func set_hand(text: String, left: float) -> void:
+	if _hand == null:
+		return
+	_hand.visible = text != ""
+	if _hand.text != text:
+		_hand.text = text
+	_hand.transform = Transform3D(Basis(), Vector3(left, 0.0, 0.006 - THICK))
 
-func _digit(at: float, color: Color) -> Label3D:
-	var node := StationParts.label(_face, "Ziffer", "", Vector3(at, 0.0, 0.02), DIGIT_HEIGHT, color)
+func hand_text() -> String:
+	return _hand.text if _hand != null and _hand.visible else ""
+
+func _window(at: float, wide: float, high := WINDOW_HEIGHT) -> void:
+	StationParts.box(_face, "Fenster", Vector3(wide, high, 0.012), Vector3(at, 0.0, 0.006), StationParts.lit(WINDOW))
+
+func _digit(at: float, color: Color, high: float) -> Label3D:
+	var node := StationParts.label(_face, "Ziffer", "", Vector3(at, 0.0, 0.02), high, color)
 	node.transform = Transform3D(Basis(), Vector3(at, 0.0, 0.02))
 	node.set_meta("tint", color)
 	return node
 
 # --- Zustand (rein) --------------------------------------------------------------------------------
 
-## state wie GameRun.pot_state(): {factor, crystals}. Ergebnis: {factor: Text, Sorte: Ziffern}.
+## Rechte Kante des letzten Zählwerks (lokal), für den Platz auf der Platte.
+static func right_edge() -> float:
+	var key := VALUE
+	return float(GEM_AT[key]) + float(GEM_TO_WINDOW[key]) + SMALL_DRUM * float(DRUMS[key]) * 0.5
+
+## state wie GameRun.pot_state(): {factor, crystals}. Ergebnis: {factor: Text, value: Ziffern}.
 static func readings(state: Dictionary) -> Dictionary:
 	var out := {"factor": PotReadoutView.factor_text(float(state.get("factor", 1.0)))}
 	var counts := PotReadoutView.counts_of(state)
-	for kind in KINDS:
-		out[kind] = ("%0" + str(DRUMS) + "d") % clampi(int(counts.get(kind, 0)), 0, MAX_COUNT)
+	var numbers := {VALUE: PotReadoutView.value_of(counts)}
+	for key in COUNTERS:
+		var drums := int(DRUMS[key])
+		out[key] = ("%0" + str(drums) + "d") % clampi(int(numbers[key]), 0, int(pow(10.0, drums)) - 1)
 	return out
 
 # --- Schreiber -------------------------------------------------------------------------------------
@@ -115,14 +150,14 @@ func seat(state: Dictionary, hard := false) -> void:
 	if _factor.text != String(next["factor"]):
 		_factor.text = String(next["factor"])
 		_roll(_factor, hard)
-	for kind in KINDS:
-		var digits := String(next[kind])
+	for key in COUNTERS:
+		var digits := String(next[key])
 		var lead := true
-		var row: Array = _drums[kind]
-		for d in DRUMS:
+		var row: Array = _drums[key]
+		for d in row.size():
 			var label: Label3D = row[d]
 			var ch := digits[d]
-			lead = lead and ch == "0" and d < DRUMS - 1
+			lead = lead and ch == "0" and d < row.size() - 1
 			var tint: Color = label.get_meta("tint")
 			label.set_meta("rest", Color(tint.r, tint.g, tint.b, IDLE_SHARE if lead else 1.0))
 			if label.text != ch:
@@ -161,8 +196,8 @@ func tick(delta: float) -> void:
 
 func _write() -> void:
 	var labels: Array = [_factor]
-	for kind in KINDS:
-		labels.append_array(_drums[kind])
+	for key in COUNTERS:
+		labels.append_array(_drums[key])
 	for label: Label3D in labels:
 		var u := 1.0
 		if _rolls.has(label):
@@ -177,9 +212,10 @@ func _write() -> void:
 func factor_label() -> String:
 	return _factor.text
 
-func digits(kind: String) -> String:
+## Ziffern des Zählwerks "value".
+func digits(key: String) -> String:
 	var out := ""
-	for label: Label3D in _drums[PotFloorBody.kind_of(kind)]:
+	for label: Label3D in _drums.get(key, []):
 		out += label.text
 	return out
 

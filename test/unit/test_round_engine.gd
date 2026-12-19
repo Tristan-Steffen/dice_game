@@ -160,7 +160,8 @@ func test_finish_pays_the_blind_and_each_bar_above_it() -> void:
 	assert_true(result["won"])
 	assert_eq(result["stages"], 3)
 	assert_eq(result["money"], GameRun.ROUND_CLEAR_MONEY + 2 * GameRun.OVERCHARGE_MONEY)
-	assert_eq(result["energy"], 0, "Überladung prägt keine Energie mehr")
+	assert_eq(result["energy"], GameRun.ROUND_CLEAR_ENERGY + 2 * GameRun.OVERCHARGE_ENERGY,
+		"eine fürs Schaffen, eine je Balken darüber")
 
 ## Bis zum Boss-Angebot: vier geschaffte Runden.
 func _to_boss_offer() -> void:
@@ -185,7 +186,7 @@ func test_postponing_starts_a_normal_round() -> void:
 	assert_eq(run.postponed, 1)
 	assert_eq(run.leg_round, GameRun.LEG_ROUNDS + 1)
 
-func test_a_passed_boss_round_pays_a_soul_card_and_the_pot() -> void:
+func test_a_passed_boss_round_pays_the_pot_and_offers_bundles() -> void:
 	_to_boss_offer()
 	run.postpone_boss()
 	run.advance_round()
@@ -194,12 +195,17 @@ func test_a_passed_boss_round_pays_a_soul_card_and_the_pot() -> void:
 	engine.hand_total = run.cumulative_threshold(1)
 	var result := engine.finish_round()
 	assert_true(result["won"])
-	var card: Pack = result["soul_card"]
-	assert_not_null(card, "die Boss-Runde zahlt eine Seelen-Karte")
-	assert_true(card.targets_die())
-	assert_true(run.owned_packs.has(card))
+	assert_false(result.has("soul_card"), "keine Seele vom Boss")
+	assert_true(run.owned_packs.is_empty())
 	assert_eq(int(result["boss_receipt"]["number"]), GameRun.BOSS_POT_NUMBER + 1, "je Aufschub eine Nummer mehr")
 	assert_eq(run.bosses_beaten, 1)
+	var offers: Array = result["pot_offers"]
+	assert_false(offers.is_empty())
+	assert_true(engine.take_pot(offers.size()).is_empty(), "ungültige Wahl bucht nichts")
+	var taken := engine.take_pot(offers.size() - 1)
+	assert_false(taken.is_empty())
+	assert_eq(String((taken["bundle"] as Dictionary)["id"]), String(offers[offers.size() - 1]["id"]))
+	assert_false(run.pot_payout_pending)
 
 func test_take_pays_the_reached_bars_into_the_pot() -> void:
 	_fixed_pool([6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6])
@@ -219,27 +225,27 @@ func test_a_fumble_halves_the_points_and_the_crystals() -> void:
 	run.round_goal = 1000
 	engine.begin_round()
 	engine.hand_total = 300
-	run.pot.crystals[Pot.WARE_MONEY] = 9
+	run.pot.crystals[Pot.TIER_PLAIN] = 9
 	run.pot.keeps = 3
 	engine.throw()
 	var result := engine.throw(_slots([0]))
 	assert_true(result["fumble"])
 	assert_eq(engine.hand_total, 150)
-	assert_eq(int(run.pot.crystals[Pot.WARE_MONEY]), 4)
+	assert_eq(int(run.pot.crystals[Pot.TIER_PLAIN]), 4)
 	assert_eq(run.pot.keeps, 1, "Faktor ×2,5 → ×1,5")
 	assert_eq(int(result["fumble_booking"]["lost_points"]), 150)
 
 func test_a_normal_round_raises_the_factor_and_takes_nothing() -> void:
 	_fixed_pool([6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6])
 	engine.begin_round()
-	run.pot.crystals[Pot.WARE_MONEY] = 6
+	run.pot.crystals[Pot.TIER_PLAIN] = 6
 	engine.throw()
 	assert_true(run.take_pot().is_empty(), "nie während der Runde")
 	engine.take(engine.best_selection())
 	var result := engine.finish_round()
 	assert_true(result["won"])
 	assert_almost_eq(float(result["pot_raise"]["factor"]), 1.5, 0.0001)
-	assert_gte(int(run.pot.crystals[Pot.WARE_MONEY]), 6, "der Topf bleibt stehen")
+	assert_gte(int(run.pot.crystals[Pot.TIER_PLAIN]), 6, "der Topf bleibt stehen")
 	assert_true(engine.take_pot().is_empty(), "nur nach dem Boss")
 
 func test_finish_does_not_advance_the_round() -> void:

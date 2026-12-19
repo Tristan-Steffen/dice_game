@@ -1,12 +1,11 @@
 class_name NextWareView
 extends Control
-## Die NÄCHSTE ÜBERLADUNG des Topfs am Zielbalken: rechts im Balken das gemischte Kristall-Zeichen und
-## die Spanne der Kristalle, darunter links die gezahlten Überladungen als Punkte, rechts „noch N“.
+## Das Band unter dem Zielbalken: links die gezahlten Überladungen als Punkte, rechts „noch N“.
+## Wie viele Kristalle eine Überladung bringt, steht hier nicht.
 ## Grundriß: so breit wie der Zielbalken, so hoch wie Balken + BAND; place() setzt ihn.
 
 const SS := TableScreen.SUPERSAMPLE
 const BAND := 9.0 * SS
-const WARE_FONT := 14 * SS
 const NOTE_FONT := 7 * SS
 const DOT := 2.2 * SS
 const DOT_PITCH := 7.0 * SS
@@ -27,16 +26,12 @@ func place(bar: Rect2) -> void:
 	_bar_height = bar.size.y
 	queue_redraw()
 
-## state: {missing_points, range (Vector2i), bars_paid}.
+## state: {missing_points, bars_paid}.
 func show_state(state: Dictionary) -> void:
 	if state == _state:
 		return
 	_state = state.duplicate()
 	queue_redraw()
-
-## Was rechts im Balken steht: die Spanne der Kristalle; die Sorten mischen sich, das Zeichen ist gemischt.
-static func ware_text(state: Dictionary) -> String:
-	return PotReadoutView.range_text(PotReadoutView.range_of({"next_range": state.get("range", Vector2i.ZERO)}))
 
 static func note_text(state: Dictionary) -> String:
 	var missing := int(state.get("missing_points", 0))
@@ -46,16 +41,6 @@ func _draw() -> void:
 	if _state.is_empty():
 		return
 	var font := get_theme_default_font()
-	var text := ware_text(_state)
-	var text_w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, WARE_FONT).x
-	var right := size.x - 6.0 * SS
-	var base := _bar_height * 0.5 + WARE_FONT * 0.36
-	var tint := PotReadoutView.FACTOR_TEXT
-	draw_string_outline(font, Vector2(right - text_w, base), text, HORIZONTAL_ALIGNMENT_LEFT, -1, WARE_FONT, 3 * SS, CasinoStyle.SHADOW)
-	draw_string(font, Vector2(right - text_w, base), text, HORIZONTAL_ALIGNMENT_LEFT, -1, WARE_FONT, tint)
-	var s := WARE_FONT * 0.8
-	PotReadoutView.draw_icon(self, PotReadoutView.KIND_MIXED,
-		Rect2(Vector2(right - text_w - s - 2.0 * SS, _bar_height * 0.5 - s * 0.5), Vector2(s, s)), tint)
 	var paid := int(_state.get("bars_paid", 0))
 	var y := _bar_height + BAND * 0.62
 	# Gezahlte Balken als Punkte, der nächste als Ring; über MAX_DOTS als Zahl.

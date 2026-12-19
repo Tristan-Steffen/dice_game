@@ -991,12 +991,15 @@ class BossTrack extends Control:
 			return WON
 		return TITLE % [current(), int(state.get("boss_count", GameRun.BOSS_COUNT))]
 
-	## "Lohn: Expansion · Topf Überladung 6".
+	## "Lohn: Expansion · Boss zahlt 12–30 Kristalle".
 	func reward_text() -> String:
 		if bool(state.get("won", false)):
 			return ""
-		var number := GameRun.BOSS_POT_NUMBER + int(state.get("postponed", 0))
-		return "Lohn: %s · Topf: Überladung %d" % [reward_of(current()), number]
+		var r: Variant = state.get("boss_range", Vector2i.ZERO)
+		var span := PotReadoutView.range_text(r if r is Vector2i else Vector2i.ZERO)
+		if span == "":
+			return "Lohn: %s" % reward_of(current())
+		return "Lohn: %s · Boss zahlt %s Kristalle" % [reward_of(current()), span]
 
 	func _process(delta: float) -> void:
 		_time += minf(delta, 0.05)

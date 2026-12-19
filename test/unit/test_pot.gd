@@ -1,6 +1,6 @@
 extends GutTest
-## Der Topf (docs/plan_topf_kristalle.md): gemischte Kristalle, Faktor, Einzahlung je
-## Balken, Entscheidung am Rundenende. Zahlen aus den Konstanten.
+## Der Topf (docs/plan_topf_buendel.md): Kristalle je Stufe, Wert, Faktor, Einzahlung je
+## Balken, Nehmen als Bündel nach dem Boss. Zahlen aus den Konstanten.
 
 var run: GameRun
 
@@ -14,6 +14,40 @@ func _rng(seed_value := 7) -> RandomNumberGenerator:
 	rng.seed = seed_value
 	return rng
 
+func _open_take(seed_value := 7) -> void:
+	run.pot_payout_pending = true
+	run.pot_offers = PotBundle.roll(run, run.pot.value_with(run.rig.take_bonus()), _rng(seed_value))
+
+# --- Stufen und Wert --------------------------------------------------------------------
+
+func test_three_tiers_with_values_and_chances() -> void:
+	assert_eq(Pot.TIERS.size(), 3)
+	assert_eq(int(Pot.VALUE[Pot.TIER_PLAIN]), 1)
+	assert_eq(int(Pot.VALUE[Pot.TIER_RARE]), 3)
+	assert_eq(int(Pot.VALUE[Pot.TIER_JACKPOT]), 10)
+	var total := 0
+	for tier in Pot.TIERS:
+		total += int(Pot.DRAW_CHANCE[tier])
+	assert_eq(total, 100)
+
+func test_each_crystal_draws_its_tier_by_the_weights() -> void:
+	var rng := _rng(3)
+	var seen := {}
+	var n := 20000
+	for i in n:
+		var tier := Pot.draw_tier(rng)
+		seen[tier] = int(seen.get(tier, 0)) + 1
+	for tier in Pot.TIERS:
+		assert_almost_eq(float(seen.get(tier, 0)) / float(n), float(Pot.DRAW_CHANCE[tier]) / 100.0, 0.01, tier)
+
+func test_value_sums_the_tiers_and_total_counts_crystals() -> void:
+	var pot := Pot.new()
+	pot.crystals = {Pot.TIER_PLAIN: 4, Pot.TIER_RARE: 2, Pot.TIER_JACKPOT: 1}
+	assert_eq(pot.total(), 7)
+	assert_eq(pot.value(), 4 + 6 + 10)
+	assert_eq(pot.value_with(0.1), 22, "20 × 1,1")
+	assert_eq(pot.value_with(0.15), 23, "abgerundet")
+
 # --- Einzahlen --------------------------------------------------------------------------
 
 func test_a_deposit_is_roll_times_number_times_factor_rounded_up() -> void:
@@ -25,11 +59,10 @@ func test_a_deposit_is_roll_times_number_times_factor_rounded_up() -> void:
 		assert_between(roll, Pot.ROLL_MIN, Pot.ROLL_MAX)
 		assert_eq(int(r["amount"]), ceili(roll * 3 * 1.5 - 0.000001))
 		var added := 0
-		for ware in Pot.WARES:
-			added += int(r["added"][ware])
-		assert_eq(added, int(r["amount"]), "jeder Kristall ist eine Sorte")
+		for tier in Pot.TIERS:
+			added += int(r["added"][tier])
+		assert_eq(added, int(r["amount"]), "jeder Kristall hat eine Stufe")
 		assert_eq(pot.total() - before, int(r["amount"]))
-		assert_false(r.has("coins"), "es gibt keine Münzen")
 
 func test_the_rule_example_fifth_bar_at_two_and_a_half() -> void:
 	assert_eq(Pot.amount_for(5, 5, 2.5, 0.0), 63, "5 × 5 × 2,5 = 62,5 → 63")
@@ -39,42 +72,17 @@ func test_the_rule_example_fifth_bar_at_two_and_a_half() -> void:
 func test_a_bonus_adds_crystals() -> void:
 	assert_eq(Pot.amount_for(4, 2, 1.0, 0.1), 9, "8 × 1,1 = 8,8 → 9")
 
-func test_each_crystal_draws_its_kind_by_the_weights() -> void:
-	var rng := _rng(3)
-	var seen := {}
-	var n := 20000
-	for i in n:
-		var kind := Pot.draw_kind(rng)
-		seen[kind] = int(seen.get(kind, 0)) + 1
-	var total := 0
-	for kind in Pot.DRAW_ORDER:
-		total += int(Pot.DRAW_CHANCE[kind])
-	for kind in Pot.DRAW_ORDER:
-		var want := float(Pot.DRAW_CHANCE[kind]) / float(total)
-		assert_almost_eq(float(seen.get(kind, 0)) / float(n), want, 0.015, kind)
-	assert_gt(int(Pot.DRAW_CHANCE[Pot.WARE_MONEY]), int(Pot.DRAW_CHANCE[Pot.WARE_ENERGY]), "leicht zu Geld hin")
-
-func test_a_big_payout_mixes_the_kinds() -> void:
-	for i in 20:
-		var pot := Pot.new()
-		var r := pot.deposit(5, 3.0, 0.0, _rng(100 + i))
-		var kinds := 0
-		for ware in Pot.WARES:
-			if int(r["added"][ware]) > 0:
-				kinds += 1
-		assert_eq(kinds, Pot.WARES.size(), "%d Kristalle in einer Einzahlung: alle Sorten" % int(r["amount"]))
-
 func test_seeded_deposits_repeat() -> void:
 	var a := Pot.new()
 	var b := Pot.new()
 	assert_eq(a.deposit(4, 2.0, 0.0, _rng(9)), b.deposit(4, 2.0, 0.0, _rng(9)))
 
-func test_every_drawn_kind_is_a_ware() -> void:
-	assert_eq(Pot.DRAW_ORDER, Pot.WARES, "nur die drei Sorten")
-	var total := 0
-	for kind in Pot.DRAW_ORDER:
-		total += int(Pot.DRAW_CHANCE[kind])
-	assert_eq(total, 100)
+func test_add_drawn_adds_new_crystals() -> void:
+	var pot := Pot.new()
+	var added := pot.add_drawn(30, _rng(4))
+	assert_eq(Pot.empty_crystals().size(), added.size())
+	assert_eq(pot.total(), 30)
+	assert_eq(pot.crystals, added)
 
 func test_each_bar_pays_once_per_round() -> void:
 	run.round_goal = 100
@@ -122,64 +130,108 @@ func test_the_factor_climbs_by_half_up_to_three() -> void:
 
 # --- Zerspringen und Nehmen -------------------------------------------------------------
 
-func test_shatter_keeps_the_rounded_down_rest() -> void:
+func test_shatter_keeps_the_rounded_down_rest_over_all_tiers() -> void:
 	var pot := Pot.new()
-	pot.crystals[Pot.WARE_MONEY] = 7
-	pot.crystals[Pot.WARE_GOODS] = 1
-	var lost := pot.shatter(0.5)
-	assert_eq(int(pot.crystals[Pot.WARE_MONEY]), 3)
-	assert_eq(int(lost[Pot.WARE_MONEY]), 4)
-	assert_eq(int(pot.crystals[Pot.WARE_GOODS]), 0, "abgerundet behalten")
+	pot.crystals = {Pot.TIER_PLAIN: 5, Pot.TIER_RARE: 1, Pot.TIER_JACKPOT: 1}
+	var lost := pot.shatter(0.5, _rng(2))
+	assert_eq(pot.total(), 3, "7 × 0,5 = 3,5 → 3 behalten")
+	var gone := 0
+	for tier in Pot.TIERS:
+		gone += int(lost[tier])
+		assert_gte(int(pot.crystals[tier]), 0)
+	assert_eq(gone, 4)
 
-func test_take_converts_whole_pieces_and_leaves_the_rest() -> void:
+func test_shatter_draws_per_crystal_not_per_tier() -> void:
+	var kept_jackpot := 0
+	for i in 200:
+		var pot := Pot.new()
+		pot.crystals = {Pot.TIER_PLAIN: 9, Pot.TIER_RARE: 0, Pot.TIER_JACKPOT: 1}
+		pot.shatter(0.5, _rng(i))
+		kept_jackpot += int(pot.crystals[Pot.TIER_JACKPOT])
+	assert_between(kept_jackpot, 60, 140, "ein Hauptgewinn fällt oder bleibt")
+
+func test_take_spends_value_and_leaves_plain_crystals() -> void:
 	var pot := Pot.new()
 	pot.keeps = 3
-	var price := int(Pot.PRICE[Pot.WARE_GOODS])
-	pot.crystals[Pot.WARE_GOODS] = price + 5
-	pot.crystals[Pot.WARE_MONEY] = 7
-	assert_eq(pot.left_after(), 5 + 7 % int(Pot.PRICE[Pot.WARE_MONEY]))
-	var r := pot.take()
-	assert_eq(int(r["pieces"][Pot.WARE_GOODS]), 1)
-	assert_eq(int(r["left"][Pot.WARE_GOODS]), 5)
-	assert_eq(int(pot.crystals[Pot.WARE_GOODS]), 5, "der Rest bleibt als Saat")
-	assert_eq(int(r["pieces"][Pot.WARE_MONEY]), 7 / int(Pot.PRICE[Pot.WARE_MONEY]))
+	pot.crystals = {Pot.TIER_PLAIN: 5, Pot.TIER_RARE: 2, Pot.TIER_JACKPOT: 1}
+	var r := pot.take(19)
+	assert_eq(int(r["value"]), 21)
+	assert_eq(int(r["left"]), 2)
+	assert_eq(pot.crystals, {Pot.TIER_PLAIN: 2, Pot.TIER_RARE: 0, Pot.TIER_JACKPOT: 0}, "der Rest als einfache Kristalle")
 	assert_eq(pot.keeps, 0, "der Faktor fällt auf ×1")
 
-func test_take_converts_with_the_bonus() -> void:
+func test_take_counts_the_bonus() -> void:
 	var pot := Pot.new()
-	pot.crystals[Pot.WARE_GOODS] = int(Pot.PRICE[Pot.WARE_GOODS]) - 1
-	assert_eq(int(pot.pieces()[Pot.WARE_GOODS]), 0)
-	assert_eq(int(pot.take(0.1)["pieces"][Pot.WARE_GOODS]), 1, "Snapshot: Kristalle obendrauf vor dem Umwandeln")
+	pot.crystals[Pot.TIER_PLAIN] = 20
+	var r := pot.take(21, 0.1)
+	assert_eq(int(r["value"]), 22, "Snapshot hebt den Wert")
+	assert_eq(int(r["left"]), 1)
 
-# --- Faktor und Nehmen ------------------------------------------------------------------
+# --- Nehmen im Lauf ---------------------------------------------------------------------
 
 func _fill() -> void:
-	run.pot.crystals[Pot.WARE_MONEY] = 20
-	run.pot.crystals[Pot.WARE_ENERGY] = 2 * int(Pot.PRICE[Pot.WARE_ENERGY])
-	run.pot.crystals[Pot.WARE_GOODS] = 2 * int(Pot.PRICE[Pot.WARE_GOODS]) + 3
+	run.pot.crystals = {Pot.TIER_PLAIN: 40, Pot.TIER_RARE: 5, Pot.TIER_JACKPOT: 1}
 
 func test_no_boss_win_no_take() -> void:
 	_fill()
 	assert_false(run.pot_payout_pending)
 	assert_true(run.take_pot().is_empty())
-	assert_eq(run.pot.total(), 20 + 2 * int(Pot.PRICE[Pot.WARE_ENERGY])
-		+ 2 * int(Pot.PRICE[Pot.WARE_GOODS]) + 3, "nichts gebucht")
+	assert_eq(run.pot.value(), 65, "nichts gebucht")
 
-func test_take_books_every_piece() -> void:
+func test_an_invalid_index_books_nothing() -> void:
+	_fill()
+	_open_take()
+	assert_true(run.take_pot(-1).is_empty())
+	assert_true(run.take_pot(run.pot_offers.size()).is_empty())
+	assert_true(run.pot_payout_pending, "die Wahl bleibt offen")
+	assert_eq(run.pot.value(), 65)
+	assert_eq(run.money, 0)
+
+func test_take_books_the_cash_bundle() -> void:
 	_fill()
 	run.pot.keeps = 2
-	run.pot_payout_pending = true
-	var r := run.take_pot(_rng())
+	_open_take()
+	var bundle: Dictionary = run.pot_offers[0]
+	assert_eq(String(bundle["id"]), PotBundle.CASH)
+	var r := run.take_pot(0)
 	assert_false(r.is_empty())
 	assert_false(run.pot_payout_pending)
-	assert_eq(run.money, 20 / int(Pot.PRICE[Pot.WARE_MONEY]))
-	assert_eq(run.energy, 2)
-	assert_eq(run.owned_packs.size() + run.pending_parts.size(), 2, "je Stück Stempel oder Modul")
-	assert_eq((r["packs"] as Array).size() + (r["parts"] as Array).size(), 2)
-	assert_eq(int(run.pot.crystals[Pot.WARE_GOODS]), 3)
+	assert_true(run.pot_offers.is_empty())
+	assert_eq(int(r["value"]), 65)
+	assert_eq(run.money * PotBundle.POINTS_PER_DOLLAR + run.energy * PotBundle.ENERGY_POINTS, int(bundle["spent"]))
+	assert_eq(run.pot.value(), 65 - int(bundle["spent"]))
+	assert_eq(int(r["left"]), run.pot.value())
 	assert_almost_eq(float(r["factor_before"]), 2.0, 0.0001)
 	assert_almost_eq(run.pot.factor(), 1.0, 0.0001)
 	assert_true(run.take_pot().is_empty(), "nur einmal je Boss")
+
+func test_take_books_the_goods_bundle() -> void:
+	_fill()
+	_open_take()
+	var bundle: Dictionary = run.pot_offers[1]
+	assert_eq(String(bundle["id"]), PotBundle.GOODS)
+	var packs := 0
+	var parts := 0
+	for item: Dictionary in bundle["items"]:
+		packs += 1 if String(item["kind"]) == PotBundle.ITEM_STAMP else 0
+		parts += 1 if String(item["kind"]) == PotBundle.ITEM_PART else 0
+	var r := run.take_pot(1)
+	assert_eq(run.owned_packs.size(), packs, "das gezeigte Stück ist das gebuchte")
+	assert_eq(run.pending_parts.size(), parts)
+	assert_eq((r["uids"] as Array).size(), packs)
+	for item: Dictionary in bundle["items"]:
+		if String(item["kind"]) == PotBundle.ITEM_STAMP:
+			assert_true(run.owned_packs.has(item["pack"]))
+
+func test_a_full_store_lets_stamps_wait() -> void:
+	_fill()
+	for i in GameRun.STORE_CAPACITY:
+		run.grant_pack(Pack.number_pack(_rng(i)))
+	_open_take()
+	var r := run.take_pot(1)
+	assert_false(r.is_empty(), "ein volles Lager sperrt nichts")
+	assert_eq(run.owned_packs.size(), GameRun.STORE_CAPACITY)
+	assert_false(run.store_waiting.is_empty())
 
 func test_a_cleared_round_raises_the_factor_once() -> void:
 	_fill()
@@ -205,7 +257,7 @@ func test_the_boss_round_does_not_raise_the_factor() -> void:
 	assert_true(run.raise_pot().is_empty())
 	assert_almost_eq(run.pot.factor(), 1.0, 0.0001)
 
-func test_an_untaken_pot_is_taken_before_the_next_round() -> void:
+func test_an_untaken_pot_is_taken_as_cash_before_the_next_round() -> void:
 	_fill()
 	run.in_boss_round = true
 	run.boss_paid = false
@@ -214,17 +266,20 @@ func test_an_untaken_pot_is_taken_before_the_next_round() -> void:
 	run.advance_round()
 	assert_false(run.pot_payout_pending)
 	assert_gt(run.money, 0, "nichts verfällt")
+	assert_true(run.owned_packs.is_empty(), "die Kasse bringt keine Ware")
 
 func test_energy_over_the_cap_becomes_money() -> void:
 	run.energy = run.energy_cap() - 1
-	run.pot.crystals[Pot.WARE_ENERGY] = 3 * int(Pot.PRICE[Pot.WARE_ENERGY])
 	run.pot_payout_pending = true
+	run.pot_offers.assign([{"id": PotBundle.CASH, "name": "Kasse",
+		"items": [{"kind": PotBundle.ITEM_ENERGY, "amount": 3}], "spent": 18}])
+	run.pot.crystals[Pot.TIER_PLAIN] = 18
 	var r := run.take_pot()
 	assert_eq(run.energy, run.energy_cap())
 	assert_eq(int(r["energy_money"]), 2 * GameRun.POT_ENERGY_MONEY)
 	assert_eq(run.money, 2 * GameRun.POT_ENERGY_MONEY)
 
-func test_the_boss_win_deposits_and_opens_the_take() -> void:
+func test_the_boss_win_deposits_and_rolls_the_bundles() -> void:
 	run.in_boss_round = true
 	run.boss_paid = false
 	run.postponed = 1
@@ -233,28 +288,32 @@ func test_the_boss_win_deposits_and_opens_the_take() -> void:
 	assert_eq(int(receipt["number"]), GameRun.BOSS_POT_NUMBER + 1)
 	assert_eq(run.pot.total(), int(receipt["amount"]))
 	assert_true(run.pot_payout_pending)
+	assert_false(run.pot_offers.is_empty())
+	assert_eq(String(run.pot_offers[0]["id"]), PotBundle.CASH)
+	assert_false(reward.has("soul_card"), "der Boss gibt keine Seele mehr")
+	assert_true(run.owned_packs.is_empty())
 
 func test_the_pot_state() -> void:
 	run.round_goal = 100
 	run.pot.keeps = 1
-	run.pot.crystals[Pot.WARE_GOODS] = int(Pot.PRICE[Pot.WARE_GOODS]) + 1
+	run.pot.crystals = {Pot.TIER_PLAIN: 3, Pot.TIER_RARE: 1, Pot.TIER_JACKPOT: 1}
 	var state := run.pot_state()
 	assert_eq(int(state["next_number"]), 1)
 	assert_eq(state["next_range"], Pot.range_for(1, 1.5))
 	assert_almost_eq(float(state["factor"]), 1.5, 0.0001)
-	assert_eq(int(state["pieces"][Pot.WARE_GOODS]), 1)
-	assert_eq(int(state["total"]), int(Pot.PRICE[Pot.WARE_GOODS]) + 1)
-	assert_false(state.has("coins"))
-	assert_eq(int(state["left"]), 1)
-	assert_false(state.has("next_ware"), "die Sorte ist nicht mehr vorab gezogen")
+	assert_eq(int(state["total"]), 5)
+	assert_eq(int(state["value"]), 16)
+	assert_eq(int(state["crystals"][Pot.TIER_RARE]), 1)
+	assert_true((state["offers"] as Array).is_empty())
+	assert_false(state.has("pieces"))
+	assert_false(state.has("prices"))
 	assert_eq(int(state["missing"]), 100)
 	assert_false(bool(state["payout"]))
 	assert_eq(String(state["locked"]), "")
-	assert_eq(int(state["prices"][Pot.WARE_GOODS]), int(Pot.PRICE[Pot.WARE_GOODS]))
 
 func test_a_fumble_halves_crystals() -> void:
-	run.pot.crystals[Pot.WARE_MONEY] = 10
+	run.pot.crystals[Pot.TIER_PLAIN] = 10
 	run.pot.keeps = 2
 	var r := run.book_fumble(false)
-	assert_eq(int(run.pot.crystals[Pot.WARE_MONEY]), 5)
-	assert_eq(int((r["pot_lost"] as Dictionary)[Pot.WARE_MONEY]), 5)
+	assert_eq(int(run.pot.crystals[Pot.TIER_PLAIN]), 5)
+	assert_eq(int((r["pot_lost"] as Dictionary)[Pot.TIER_PLAIN]), 5)

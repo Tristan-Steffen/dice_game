@@ -882,7 +882,7 @@ func _setup_table_screen() -> void:
 	_refresh_hub_info()
 	# Gruben-Fenster: der Rahmen zeichnet EXAKT die Kollisionslinie der
 	# Energiewände nach (±PIT_HALF um die Grubenmitte, Eckenrundung der Wände).
-	# Das Fenster der Grube ist die MULDE im Nussbaum-Rahmen; Fassung und Schacht messen am ganzen Loch.
+	# Das Fenster der Grube ist die MULDE im Graphit-Rahmen; Fassung und Schacht messen am ganzen Loch.
 	var open_a := table_screen.world_to_pixel(DicePit.PIT_CENTER + Vector3(DicePit.OPEN_HALF_X, 0.0, -DicePit.OPEN_HALF_Z))
 	var open_b := table_screen.world_to_pixel(DicePit.PIT_CENTER + Vector3(-DicePit.OPEN_HALF_X, 0.0, DicePit.OPEN_HALF_Z))
 	table_screen.place_pit_window(Rect2(open_a, Vector2.ZERO).expand(open_b), 0.0, true)
@@ -2422,11 +2422,19 @@ func _setup_chip_frames(pit_rect: Rect2) -> void:
 		pot_floor = PotFloorBody.new()
 		pot_floor.name = "PotFloor"
 		add_child(pot_floor)
-	# Mulde = Schacht ohne den Rahmen, ringsum gleich breit; die Zählplatte liegt auf dem Kopfholz.
+	# Mulde = Schacht ohne den Rahmen, ringsum gleich breit; die Zählplatte liegt auf dem Kopf des Rahmens.
 	var well_half := Vector2(well.size.y, well.size.x) * 0.5 / ppw
+	_pit_well_half = well_half
+	_pit_screen_px = well
+	table_screen.set_pit_backing(well)
 	pot_floor.global_position = socket.global_position + Vector3.UP * DicePit.FLOOR_TOP
 	pot_floor.setup(well_half - Vector2.ONE * DicePit.RAIL, table_screen.sunk_floor_skin(),
 		Rect2(-well_half, well_half * 2.0))
+	if pot_blob == null:
+		pot_blob = PotBlobBody.new()
+		pot_blob.name = "PotBlob"
+		add_child(pot_blob)
+	pot_blob.global_position = pot_floor.merge_world()
 	if pot_counter == null:
 		pot_counter = PotCounterBody.new()
 		pot_counter.name = "PotCounter"
@@ -2440,7 +2448,7 @@ func _setup_chip_frames(pit_rect: Rect2) -> void:
 			var key := PitKeyBody.new()
 			key.name = "PitKey%d" % i
 			add_child(key)
-			key.setup()
+			key.setup("NEHMEN" if i == 0 else "WÜRFELN")
 			pit_keys.append(key)
 		pit_keys[i].global_position = socket.global_position + Vector3(-(well_half.x - PIT_KEY_INSET.x),
 			PotFloorBody.RAIL_LIFT, side * (well_half.y - PIT_KEY_INSET.y))
@@ -6807,7 +6815,7 @@ const BENCH_DISCHARGE_LOW := 0.8
 const BENCH_BLOOM_BASIS := Basis(Vector3(0, 0, 1), Vector3(0, 1, 0), Vector3(-1, 0, 0))
 
 var press_bench_body: PressBenchBody
-## Die Würfel beider Bank-Blöcke (im Flug, beim Aufklappen oder offen): Definition → DieBloom;
+## Die Würfel des Bank-Blocks (im Flug, beim Aufklappen oder offen): Definition → DieBloom;
 ## Meta "bay" = Brett × BLOCK + Spalte.
 var _bench_blooms := {}
 ## Auf dem Heimweg: Definition → DieBloom.
@@ -8302,8 +8310,10 @@ func _screen_forwards_pixel(pixel: Vector2, is_click: bool) -> bool:
 	if _rig_choice_open():
 		return rig_choice_view != null and rig_choice_view.visible \
 			and Rect2(rig_choice_view.position, rig_choice_view.size).has_point(pixel)
+	# Die Bündel nach dem Boss nehmen allein ihr Feld; vor der Wahl schweigt alles.
 	if _pot_holding:
-		return false
+		return pot_bundle_view != null and pot_bundle_view.visible \
+			and Rect2(pot_bundle_view.position, pot_bundle_view.size).has_point(pixel)
 	if not _slot_pick.is_empty():
 		return false
 	var flying := camera_rig.is_animating
@@ -8875,6 +8885,8 @@ func _sync_screen_action_buttons() -> void:
 		table_screen.hide_pit_score()
 	table_screen.set_pit_rule(_pit_rule_text + _rig_carry_note(), PIT_RULE_COLOR, captions)
 	table_screen.set_pit_hand(_pit_hand_text(), captions)
+	if pot_counter != null:
+		pot_counter.set_hand(_pit_hand_text() if captions else "", PIT_HAND_INSET - _pit_well_half.y)
 	if not show:
 		table_screen.clear_fumble_marks()  # Nachglühen ist Gruben-Mobiliar
 		return
@@ -9876,7 +9888,7 @@ func _pit_row_low_px(raised: bool) -> float:
 
 ## Der Grubenboden für eine Karte: liegen Würfel, beginnt er unter der Reihe am oberen Rand.
 func _pit_card_rect(inset: float) -> Rect2:
-	var pit := Rect2(table_screen.pit_window.position, table_screen.pit_window.size)
+	var pit := _pit_screen_rect()
 	var rect := Rect2(pit.position + Vector2(inset, inset), pit.size - Vector2(inset, inset) * 2.0)
 	if _pit_dice_lie():
 		var top := maxf(rect.position.y, _pit_row_low_px(true))
@@ -11844,8 +11856,8 @@ func _boss_waits() -> bool:
 func _place_boss_offer() -> void:
 	if boss_offer_view == null or table_screen == null or table_screen.pit_window == null:
 		return
-	var pit := Rect2(table_screen.pit_window.position, table_screen.pit_window.size)
-	var inset := pit.size.x * PIT_FLOOR_INSET
+	var pit := _pit_screen_rect()
+	var inset := pit.size.x * PIT_FLOOR_INSET * 0.5
 	boss_offer_view.position = pit.position + Vector2(inset, inset)
 	boss_offer_view.size = pit.size - Vector2(inset, inset) * 2.0
 
@@ -12076,20 +12088,15 @@ func _on_round_complete() -> void:
 		if phase != Phase.PAYOUT:
 			return
 		_bet_stage = SideBetPanel.STAGE_NONE  # der Tresen ist abgerechnet und leer
-		# Boss-Sieg: erst wischt die Kondition sichtbar, dann bucht GameRun Seele, Topf und
-		# Sieg; die Seelen-Karte fliegt als Licht vom Hub auf ihren Lager-Platz.
+		# Boss-Sieg: erst wischt die Kondition sichtbar, dann bucht GameRun Einzahlung, Bündel und Sieg.
 		var boss_won := run.is_boss_round()
 		if boss_won:
 			await _sweep_clause_rows()
 			if phase != Phase.PAYOUT:
 				return  # Spiel wurde während des Wischs zurückgesetzt
 			var reward := run.grant_boss_reward()
-			var reward_cards: Array[Pack] = []
-			if reward.get("soul_card") != null:
-				reward_cards.append(reward["soul_card"])
-			_fly_reward_cards(reward_cards)
 			_play_pot_deposits([reward.get("receipt", {})] as Array[Dictionary])
-			# Vor dem Kassieren wird der Topf an der Grube genommen.
+			# Vor dem Kassieren verschmilzt der Topf an der Grube, der Spieler wählt sein Bündel.
 			await _pot_payout_hold()
 			if phase != Phase.PAYOUT:
 				return
@@ -12154,21 +12161,6 @@ func _on_round_complete() -> void:
 		if table_screen != null:
 			table_screen.set_round_pulse(false)
 		_show_game_over(hand_total)
-
-## Die gebuchten Seelen-Karten reisen vom Hub ins Lager, leicht gestaffelt.
-func _fly_reward_cards(cards: Array[Pack]) -> void:
-	var workshop: WorkshopView = table_screen.workshop_window if table_screen != null else null
-	if workshop == null or not is_instance_valid(workshop):
-		return
-	var from_px := _hub_rect_px().get_center()
-	var launched := run
-	for i in cards.size():
-		if i > 0:
-			await get_tree().create_timer(0.25).timeout
-			if run != launched or not is_instance_valid(workshop):
-				return
-		_fly_pack_to_store(workshop, cards[i].pack_uid, from_px,
-			StampStoreView.pack_tint(cards[i]))
 
 ## Rundenende: die Konditions-Zeilen am Hub wischen (sie laufen mit der Runde ab).
 func _sweep_clause_rows() -> void:
@@ -12379,7 +12371,7 @@ func _note_hand_for_side_bets(combo_key: String, score: int, hand_dice: int,
 		round_high_hand = true
 
 ## Zählt den Lohn der Runde ab und MELDET ihn an die Auszahlungs-Seite: erst der Blind,
-## dann die Balken darüber als EIN Posten.
+## dann die Balken darüber als EIN Posten, zuletzt die Energie der Runde.
 func _play_round_clear_payout(stages: int) -> void:
 	camera_rig.zoom_out()
 	await get_tree().create_timer(CameraRig.ZOOM_DURATION).timeout
@@ -12398,6 +12390,12 @@ func _play_round_clear_payout(stages: int) -> void:
 			hub.flash_frame(CasinoStyle.GOLD_INTENSE)
 		run.add_money(int(post[2]))
 		_ledger_money(String(post[0]), String(post[1]), int(post[2]))
+		await get_tree().create_timer(PAYOUT_TEXT_HOLD_DURATION).timeout
+	var energy := run.round_energy(stages)
+	if energy > 0:
+		run.add_energy(energy)
+		_ledger_energy(energy)
+		_play_energy_volley(energy)
 		await get_tree().create_timer(PAYOUT_TEXT_HOLD_DURATION).timeout
 
 ## Rundenende-Zeremonie der Charms: NACH der Rundenauszahlung, VOR dem Shop
@@ -12851,29 +12849,48 @@ func _show_game_over(total: int) -> void:
 
 # --- Der TOPF unter dem Glasboden der Grube ---------------------------------------
 # GameRun bucht; der Körper zeigt _pot_shown, den Stand bis zur nächsten Zeremonie: neue Kristalle
-# fallen erst, wenn keine Würfel mehr liegen, Fortes zerspringt (Fumble) oder wird genommen.
+# fallen erst, wenn keine Würfel mehr liegen, Fortes rutscht in den Abfluss (Fumble) oder verschmilzt
+# nach dem Boss-Sieg zum Licht, das sich in die Bündel teilt.
 
 var pot_floor: PotFloorBody
+var pot_blob: PotBlobBody
+var pot_bundle_view: PotBundleView
 var next_ware: NextWareView
 ## Tasten NEHMEN und WÜRFELN auf dem Rahmen der Grube; so weit sitzen sie von unterer Kante und Seite.
-const PIT_KEY_INSET := Vector2(1.5, 2.75)
+const PIT_KEY_INSET := Vector2(1.15, 2.45)
 var pit_keys: Array[PitKeyBody] = []
+## Der Hand-Zähler steht oben links auf dem Rahmen, so weit von dessen linker Kante.
+const PIT_HAND_INSET := 0.5
+var _pit_well_half := Vector2(DicePit.PIT_HALF_X, DicePit.PIT_HALF_Z)
+## Der ganze Schacht der Grube in Display-Pixeln: das Glas darüber ist ein Bildschirm bis an den Rahmen.
+var _pit_screen_px := Rect2()
+
+## Die Fläche für Karten auf dem Grubenboden: der ganze eckige Schacht, nicht nur die Mulde.
+func _pit_screen_rect() -> Rect2:
+	if _pit_screen_px.has_area():
+		return _pit_screen_px
+	return Rect2(table_screen.pit_window.position, table_screen.pit_window.size)
+
+## Liegt eine Karte über dem ganzen Schacht? Dann weichen Zählleiste, Hand-Zähler und Tasten.
+func _pit_screen_covered() -> bool:
+	return _boss_offer_open() or _rig_choice_open() or (pot_bundle_view != null and pot_bundle_view.visible)
 var pot_counter: PotCounterBody
-## Höhe der Auskunft-Leiste in Knopfhöhen.
 var _pot_shown: Dictionary = {}
 var _pot_drops: Array[Dictionary] = []
-## Was beim Nehmen gebucht wurde und mit den gehobenen Stücken als Licht losfährt.
-var _pot_cashed: Dictionary = {}
-## Stempel aus dem Topf fliegen erst mit dem Licht ins Lager.
-var _pot_stamps_waiting: Array[int] = []
-## Ein Klick springt die Zeremonie des Nehmens ans Ende.
+## Ein Klick springt die Zeremonie bis zur stehenden Wahl bzw. nach ihr ans Ende.
 var _pot_skip := false
 var _pot_holding := false
+## Das gewählte Bündel (−1 = noch keins); gesetzt von der Karte, gebucht von _pot_payout_hold.
+var _pot_choice := -1
 const POT_ENERGY_LIGHTS := 6
 const POT_LIGHT_GAP := 0.08
 const POT_DIM_DICE := 1.0
-## Nach dem Nehmen bleibt die Kamera so lange an der Grube.
-const POT_TAKE_HOLD := 2.5
+## Nach der Wahl bleibt die Kamera so lange an der Grube.
+const POT_TAKE_HOLD := 1.6
+## Ohne Wahl steht das Licht so lange, bevor es zerfällt.
+const POT_GLOW_HOLD := 0.7
+## Die Lichter der Bündel landen so hoch über dem Grubenboden.
+const POT_CARD_LIFT := 0.6
 
 func _setup_pot_views() -> void:
 	if next_ware == null:
@@ -12881,8 +12898,13 @@ func _setup_pot_views() -> void:
 		next_ware.name = "NextWare"
 		table_screen.add_child(next_ware)
 	next_ware.place(Rect2(table_screen.goal_bar.position, table_screen.goal_bar.size))
-	if pot_floor != null and not pot_floor.released.is_connected(_on_pot_released):
-		pot_floor.released.connect(_on_pot_released)
+	if pot_bundle_view == null:
+		pot_bundle_view = PotBundleView.new()
+		pot_bundle_view.name = "PotBundles"
+		table_screen.add_child(pot_bundle_view)
+		pot_bundle_view.chosen.connect(func(i: int) -> void:
+			if _pot_holding and _pot_choice < 0:
+				_pot_choice = i)
 
 ## Der EINE Abgleich je Bild: Körper unter dem Glas, Zählleiste an der Wand, nächste Überladung am Zielbalken.
 ## Die Tasten der Grube zeigen den Zustand der Knöpfe NEHMEN und WÜRFELN; ein Druck löst deren Signal aus.
@@ -12905,8 +12927,9 @@ func _sync_pit_keys(delta: float) -> void:
 	for i in pit_keys.size():
 		var button := buttons[i]
 		var box := button.get_theme_stylebox("normal") as StyleBoxFlat
-		pit_keys[i].seat({"shown": button.is_visible_in_tree(), "enabled": not button.disabled, "text": button.text,
+		pit_keys[i].seat({"shown": button.is_visible_in_tree() and not _pit_screen_covered(), "enabled": not button.disabled,
 			"color": box.bg_color if box != null else CasinoStyle.GOLD, "hover": over == i})
+		pit_keys[i].visible = not _pit_screen_covered()
 		pit_keys[i].tick(delta)
 
 func _try_pit_key_click(screen_pos: Vector2) -> bool:
@@ -12934,12 +12957,15 @@ func _sync_pot() -> void:
 	if _pot_shown.has("crystals"):
 		view["crystals"] = _pot_shown["crystals"]
 	# Liegt eine Karte oder Wahl auf dem Boden, deckt das Glas ganz: sonst liest sie sich über den Kristallen nicht.
-	pot_floor.set_cover(_boss_offer_open() or _rig_choice_open())
+	var bundles_up := pot_bundle_view != null and pot_bundle_view.visible
+	pot_floor.set_cover(_boss_offer_open() or _rig_choice_open() or bundles_up)
+	if bundles_up:
+		pot_bundle_view.hover_at(_screen_pixel(get_viewport().get_mouse_position()))
 	pot_counter.seat(view)
+	pot_counter.visible = not _pit_screen_covered()
 	next_ware.visible = table_screen.goal_bar.visible
 	if next_ware.visible:
-		next_ware.show_state({"missing_points": maxi(int(state["missing"]), 0),
-			"range": state["next_range"], "bars_paid": int(state["bars_paid"])})
+		next_ware.show_state({"missing_points": maxi(int(state["missing"]), 0), "bars_paid": int(state["bars_paid"])})
 
 func _pit_dice_lie() -> bool:
 	return dice != null and not dice.visible_slot_defs().is_empty()
@@ -12947,10 +12973,13 @@ func _pit_dice_lie() -> bool:
 ## Der harte Weg (Laufwechsel): der Körper steht auf dem gebuchten Stand, nichts wartet.
 func _pot_hard() -> void:
 	_pot_drops.clear()
-	_pot_cashed = {}
-	_pot_stamps_waiting.clear()
 	_pot_skip = false
 	_pot_holding = false
+	_pot_choice = -1
+	if pot_bundle_view != null:
+		pot_bundle_view.close()
+	if pot_blob != null:
+		pot_blob.seat({"mode": PotBlobBody.MODE_OFF}, true)
 	_pot_shown = run.pot_state() if run != null else {}
 	if pot_floor != null:
 		pot_floor.seat(_pot_shown, true)
@@ -12982,75 +13011,189 @@ func _play_pot_fumble(booking: Dictionary) -> void:
 	if PotReadoutView.total_of(PotReadoutView.counts_of({"crystals": lost})) <= 0 or pot_floor == null:
 		return
 	pot_floor.seat(_pot_shown)
-	pot_floor.shatter(lost)
+	pot_floor.drain(lost)
 
-## Nach dem Boss-Sieg, vor dem Kassieren: die Kamera fährt an die Grube, die Einzahlung des Bosses
-## fällt, dann wird der Topf genommen (grant_boss_reward stellt pot_payout_pending).
+func _pot_alive(launched: GameRun) -> bool:
+	return run == launched and phase == Phase.PAYOUT and _pot_holding
+
+## Wartet seconds ab; ein Klick (_pot_skip) endet früher. false = Abbruch.
+func _pot_wait(seconds: float, launched: GameRun) -> bool:
+	var left := seconds
+	while left > 0.0 and _pot_alive(launched) and not _pot_skip:
+		await get_tree().process_frame
+		left -= get_process_delta_time()
+	return _pot_alive(launched)
+
+## Nach dem Boss-Sieg, vor dem Kassieren (grant_boss_reward stellt pot_payout_pending): Kamera an die
+## Grube, die Einzahlung des Bosses fällt, die Kristalle verschmelzen zum Licht, das sich in die Bündel
+## teilt; gebucht wird erst die Wahl. Ein Klick vor der Wahl springt zur stehenden Wahl.
 func _pot_payout_hold() -> void:
 	if run == null or not run.pot_payout_pending:
 		return
 	var launched := run
-	if pot_floor == null or table_screen == null:
-		run.take_pot()
+	if pot_floor == null or pot_blob == null or table_screen == null:
+		run.take_pot(0)
 		_pot_hard()
 		return
 	_pot_holding = true
+	_pot_choice = -1
+	_pot_skip = false
 	camera_rig.zoom_to(CameraRig.Mode.PIT)
 	await get_tree().create_timer(CameraRig.ZOOM_DURATION).timeout
-	if run != launched or phase != Phase.PAYOUT:
-		_pot_holding = false
+	if not _pot_alive(launched):
+		_pot_ceremony_hard()
 		return
-	# Erst liegen die eingezahlten Kristalle, dann hebt die Platte.
 	if not _pot_drops.is_empty():
 		_release_pot_drops()
 	var settle := 2.0
-	while settle > 0.0 and pot_floor.animating() and run == launched and phase == Phase.PAYOUT:
+	while settle > 0.0 and pot_floor.animating() and _pot_alive(launched) and not _pot_skip:
 		await get_tree().process_frame
 		settle -= get_process_delta_time()
-	if run != launched or phase != Phase.PAYOUT:
-		_pot_holding = false
+	if not _pot_alive(launched):
+		_pot_ceremony_hard()
 		return
-	_book_pot_take()
-	# Die Zeremonie steht im Bild; ein Klick springt ans Ende (_pot_skip).
-	var left := POT_TAKE_HOLD
-	_pot_skip = false
-	while left > 0.0 and run == launched and phase == Phase.PAYOUT and not _pot_skip:
-		await get_tree().process_frame
-		left -= get_process_delta_time()
-	_pot_holding = false
-	if _pot_skip and run == launched:
-		_pot_skip = false
+	var offers: Array = run.pot_offers.duplicate()
+	var worth := int(run.pot_state()["take_value"])
+	var crystals: Dictionary = run.pot.crystals.duplicate()
+	# Leerer Topf: nichts zu zeigen, gebucht wird trotzdem (pot_payout_pending fällt).
+	if worth <= 0 or run.pot.is_empty():
 		pot_floor.settle_hard()
-		_on_pot_released()
+		_book_pot_choice(0, pot_floor.merge_world())
+		_pot_ceremony_hard()
+		return
+	var glow := {"mode": PotBlobBody.MODE_GLOW, "value": worth, "crystals": crystals}
+	pot_blob.global_position = pot_floor.merge_world()
+	_pot_shown = run.pot_state()
+	_pot_shown["crystals"] = Pot.empty_crystals()
+	pot_floor.seat(_pot_shown)
+	if not _pot_skip:
+		pot_floor.merge()
+		_sfx(&"pack_open")
+		var lead := PotFloorBody.MERGE_GATHER.x + 0.3
+		if not await _pot_wait(lead, launched):
+			_pot_ceremony_hard()
+			return
+		pot_blob.seat(glow)
+		if not await _pot_wait(PotFloorBody.MERGE_END - lead, launched):
+			_pot_ceremony_hard()
+			return
+	if _pot_skip:
+		pot_floor.settle_hard()
+		pot_blob.seat(glow, true)
+	# Ohne Wahl zerfällt das Licht von selbst.
+	if offers.size() <= 1:
+		if not _pot_skip and not await _pot_wait(POT_GLOW_HOLD, launched):
+			_pot_ceremony_hard()
+			return
+		_pot_skip = false
+		_book_pot_choice(0, pot_floor.merge_world())
+		await _pot_after_choice(launched)
+		return
+	_open_pot_bundles(offers, worth)
+	if not _pot_skip:
+		var targets: Array = []
+		for i in offers.size():
+			targets.append(_pot_card_world(i))
+		pot_blob.seat({"mode": PotBlobBody.MODE_SPLIT, "value": worth, "crystals": crystals, "targets": targets})
+		if not await _pot_wait(PotBlobBody.SPLIT_TIME, launched):
+			_pot_ceremony_hard()
+			return
+	pot_blob.seat({"mode": PotBlobBody.MODE_OFF}, true)
+	pot_bundle_view.visible = true
+	_pot_skip = false
+	_sfx(&"ui_click")
+	while _pot_alive(launched) and _pot_choice < 0:
+		await get_tree().process_frame
+	if not _pot_alive(launched):
+		_pot_ceremony_hard()
+		return
+	var at := _pot_card_world(_pot_choice)
+	pot_bundle_view.close()
+	_book_pot_choice(_pot_choice, at)
+	await _pot_after_choice(launched)
 
-## Modal, solange der Topf genommen wird: ein Klick springt ans Ende.
+## Nach der Wahl bleibt die Kamera kurz; ein Klick springt ans Ende.
+func _pot_after_choice(launched: GameRun) -> void:
+	_pot_skip = false
+	await _pot_wait(POT_TAKE_HOLD, launched)
+	if run == launched:
+		_pot_ceremony_hard()
+
+## Der harte Weg der Zeremonie: Karten zu, Licht aus, Schale auf ihrem Stand; gebucht wird hier nichts.
+func _pot_ceremony_hard() -> void:
+	_pot_holding = false
+	_pot_choice = -1
+	_pot_skip = false
+	if pot_bundle_view != null:
+		pot_bundle_view.close()
+	if pot_blob != null:
+		pot_blob.seat({"mode": PotBlobBody.MODE_OFF}, true)
+	if pot_floor != null and run != null:
+		_pot_shown = run.pot_state()
+		pot_floor.seat(_pot_shown)
+		pot_floor.settle_hard()
+
+## Die Bündel-Karten auf dem Grubenboden, noch verborgen: erst landen ihre Lichter.
+func _open_pot_bundles(offers: Array, worth: int) -> void:
+	var pit := _pit_screen_rect()
+	var card := _pit_card_rect(pit.size.x * PIT_FLOOR_INSET * 0.5)
+	card.size.y -= pit.size.y * CHOICE_BOTTOM_COVER
+	pot_bundle_view.position = card.position
+	pot_bundle_view.size = card.size
+	pot_bundle_view.open(offers, worth, run.bosses_beaten)
+	pot_bundle_view.visible = false
+
+## Wohin das Licht des Bündels i fliegt (Welt, über seiner Karte).
+func _pot_card_world(i: int) -> Vector3:
+	var at := table_screen.pixel_to_world(pot_bundle_view.card_center_px(i))
+	at.y = DicePit.FLOOR_TOP + POT_CARD_LIFT
+	return at
+
+## Modal, solange der Topf genommen wird: auf den Karten wählt ein Klick, vor der Wahl springt er zu ihr.
 func _handle_pot_payout_input(event: InputEvent) -> void:
+	var choosing := pot_bundle_view != null and pot_bundle_view.visible
+	if choosing and event is InputEventMouse and _forward_screen_mouse(event):
+		return
 	var button := event as InputEventMouseButton
-	if button != null and button.pressed and button.button_index == MOUSE_BUTTON_LEFT:
-		_pot_skip = true
+	if button == null or not button.pressed or button.button_index != MOUSE_BUTTON_LEFT:
+		return
+	if choosing:
+		pot_bundle_view.pick(pot_bundle_view.column_at(_screen_pixel(button.position)))
+		return
+	_pot_skip = true
 
-## Der Topf wird genommen: GameRun bucht alles, das Glas öffnet, die Platte hebt die Kristalle,
-## sie werden zu Stücken, dann reisen diese an ihre Plätze (_on_pot_released).
-func _book_pot_take() -> void:
-	var before := run.pot_state()
-	var pieces: Dictionary = (before["pieces"] as Dictionary).duplicate()
-	_money_comet_origin = table_screen.world_to_pixel(pot_floor.item_world(PotFloorBody.KIND_MONEY))
-	var receipt := run.take_pot()
+## Bucht Bündel index (Buchung vor dem Licht), dann zerfällt das Licht an at: Geld und Energie
+## reisen als Licht, Stempel und Seelen fliegen ins Lager, Module warten auf ihren Einbau.
+func _book_pot_choice(index: int, at: Vector3) -> void:
+	var from_px := table_screen.world_to_pixel(at)
+	_money_comet_origin = from_px
+	var receipt := run.take_pot(index)
+	if receipt.is_empty() and run.pot_payout_pending:
+		receipt = run.take_pot(0)
 	_money_comet_origin = Vector2.INF
+	_pot_shown = run.pot_state()
+	pot_floor.seat(_pot_shown)
 	if receipt.is_empty():
 		_sfx(&"ui_denied")
 		return
+	if int(receipt.get("value", 0)) <= 0:
+		return
 	_ledger_money("pot", "Topf", int(receipt.get("money", 0)) + int(receipt.get("energy_money", 0)))
 	_ledger_energy(int(receipt.get("energy", 0)))
+	if pot_blob != null:
+		pot_blob.seat({"mode": PotBlobBody.MODE_BURST, "value": int(receipt["value"]), "at": at,
+			"crystals": {Pot.TIER_PLAIN: 1}})
+	var launched := run
+	for i in mini(int(receipt.get("energy", 0)), POT_ENERGY_LIGHTS):
+		get_tree().create_timer(float(i) * POT_LIGHT_GAP).timeout.connect(func() -> void:
+			if run == launched:
+				_fly_energy_to_capacitor())
 	var workshop: WorkshopView = table_screen.workshop_window
-	_pot_stamps_waiting.assign(receipt.get("uids", []))
 	if workshop != null and is_instance_valid(workshop):
-		for uid in _pot_stamps_waiting:
-			workshop.expect_pack_delivery(uid)
-	_pot_cashed = receipt
-	_pot_shown = run.pot_state()
-	pot_floor.seat(_pot_shown)
-	pot_floor.take(pieces)
+		for uid: int in receipt.get("uids", []):
+			var pack := run.pack_by_uid(uid)
+			if pack != null:
+				_fly_pack_to_store(workshop, uid, from_px, StampStick.tint_of(pack))
 	_sfx(&"pack_confirm")
 
 ## Der Faktor ist gestiegen (gebucht): er pulst; Wartungsvertrag zahlt als Licht von der Grube.
@@ -13063,29 +13206,6 @@ func _play_pot_raise(receipt: Dictionary) -> void:
 	if int(receipt.get("money", 0)) > 0:
 		_ledger_money("pot_keep", "Wartungsvertrag", int(receipt["money"]))
 	_sfx(&"energy_gain")
-
-## Die Ware ist über der Grube: Energie in die Bank, Stempel ins Lager.
-## Module warten in pending_parts, ihr Einbau holt die Kamera von selbst.
-func _on_pot_released() -> void:
-	var receipt := _pot_cashed
-	_pot_cashed = {}
-	if receipt.is_empty():
-		return
-	var launched := run
-	var lights := mini(int(receipt.get("energy", 0)), POT_ENERGY_LIGHTS)
-	for i in lights:
-		get_tree().create_timer(float(i) * POT_LIGHT_GAP).timeout.connect(func() -> void:
-			if run == launched:
-				_fly_energy_to_capacitor())
-	var workshop: WorkshopView = table_screen.workshop_window
-	if workshop == null or not is_instance_valid(workshop):
-		return
-	var from_stamps := table_screen.world_to_pixel(pot_floor.item_world(PotFloorBody.KIND_GOODS))
-	for uid in _pot_stamps_waiting:
-		var pack := run.pack_by_uid(uid)
-		if pack != null:
-			_fly_pack_to_store(workshop, uid, from_stamps, StampStick.tint_of(pack))
-	_pot_stamps_waiting.clear()
 
 ## Der fünfte Boss ist geschlagen: das eigene Ende am Titel, wie die Niederlage.
 func _show_run_won() -> void:
@@ -13186,7 +13306,7 @@ func _open_rig_choice() -> void:
 			if not _rig_choice.is_empty():
 				_rig_choice["confirmed"] = i)
 		rig_choice_view.selected.connect(func(_i: int) -> void: _sfx(&"ui_click"))
-	var pit := Rect2(table_screen.pit_window.position, table_screen.pit_window.size)
+	var pit := _pit_screen_rect()
 	var card := _pit_card_rect(pit.size.x * PIT_FLOOR_INSET * 0.5)
 	rig_choice_view.position = card.position
 	rig_choice_view.size = card.size
@@ -13750,7 +13870,7 @@ func _play_leg_pot_clear() -> void:
 	_pot_drops.clear()
 	_pot_shown = run.pot_state()
 	pot_floor.seat(_pot_shown)
-	pot_floor.shatter(run.last_leg_pot_cleared)
+	pot_floor.drain(run.last_leg_pot_cleared)
 
 ## Ein additiver Schritt einer Expansion in der Zählung: Maschine blitzt, Licht fährt in Basis und Mult.
 func _play_rig_step(step: Dictionary) -> bool:

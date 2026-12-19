@@ -9,8 +9,9 @@ func test_helpers() -> void:
 	assert_eq(PotReadoutView.factor_text(1.5), "×1,5")
 	assert_eq(PotReadoutView.range_text(Vector2i(10, 25)), "10–25")
 	assert_eq(PotReadoutView.range_text(Vector2i(4, 4)), "4")
-	assert_eq(PotReadoutView.ware_kind("parts"), PotReadoutView.KIND_GOODS)
-	assert_eq(PotReadoutView.ware_kind("mixed"), PotReadoutView.KIND_MIXED)
+	assert_eq(PotReadoutView.tier_of("parts"), PotReadoutView.TIER_PLAIN, "Unbekanntes zählt einfach")
+	assert_eq(PotReadoutView.tier_of("mixed"), PotReadoutView.KIND_MIXED)
+	assert_eq(PotReadoutView.value_of({Pot.TIER_PLAIN: 2, Pot.TIER_RARE: 1, Pot.TIER_JACKPOT: 1}), 15)
 
 func test_the_run_state_feeds_counter_and_floor() -> void:
 	var run := GameRun.new_run()
@@ -20,21 +21,24 @@ func test_the_run_state_feeds_counter_and_floor() -> void:
 	var state := run.pot_state()
 	var floor_state := PotFloorBody.normalize(state)
 	var counts := PotReadoutView.counts_of(state)
-	for ware: String in Pot.WARES:
+	for ware: String in Pot.TIERS:
 		assert_eq(int(floor_state[ware]), int(state["crystals"][ware]), "der Körper liest denselben Stand")
 		assert_eq(int(counts[ware]), int(state["crystals"][ware]), "die Zählleiste auch")
 
-func test_next_ware_view_promises_only_a_range() -> void:
-	var state := {"missing_points": 1200, "range": Vector2i(10, 25), "bars_paid": 1}
-	assert_eq(NextWareView.ware_text(state), "10–25")
+func test_next_ware_view_names_only_the_missing_points() -> void:
+	var state := {"missing_points": 1200, "bars_paid": 1}
+	assert_false((autofree(NextWareView.new()) as Object).has_method("ware_text"), "die Kristalle je Überladung nennt der Balken nicht")
 	assert_eq(NextWareView.note_text(state), "noch 1.200")
 	var run := GameRun.new_run()
 	assert_false(run.pot_state().has("next_ware"), "keine Sorte vorab")
 
-func test_one_colour_per_kind() -> void:
-	assert_eq(PotReadoutView.tint("money"), CasinoStyle.MONEY)
-	assert_eq(PotReadoutView.tint("energy"), CasinoStyle.ENERGY)
-	assert_ne(PotReadoutView.tint("goods"), PotReadoutView.tint("money"))
+func test_one_colour_per_tier_by_the_colour_law() -> void:
+	assert_eq(PotReadoutView.tint(Pot.TIER_PLAIN), PotReadoutView.FACTOR_TEXT, "einfach ist weiß wie der Faktor")
+	var gold := TableScreen.TRAIL_MULT_COLOR
+	var pink := TableScreen.CRIT_COLOR
+	assert_eq(PotReadoutView.tint(Pot.TIER_RARE), Color(gold.r, gold.g, gold.b, 1.0), "selten ist Mult-Gold")
+	assert_eq(PotReadoutView.tint(Pot.TIER_JACKPOT), Color(pink.r, pink.g, pink.b, 1.0), "Hauptgewinn ist Krit-Pink")
+	assert_ne(PotReadoutView.tint(Pot.TIER_PLAIN), CasinoStyle.MONEY, "Grün bleibt dem Geld")
 
 func test_the_hub_has_no_pot() -> void:
 	var hub := HubView.new()

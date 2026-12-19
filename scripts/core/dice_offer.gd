@@ -186,6 +186,17 @@ static func roll_soul_cards(card_pack: CardPack, owned: Array[String], lift: int
 		out.append(Pack.essence_card(soul))
 	return out
 
+## Eine handelbare Seele GENAU dieser Seltenheit, kein Unikat aus owned ("" = keine).
+static func roll_tradeable_soul(owned: Array[String], rarity: int,
+		rng: RandomNumberGenerator = null) -> String:
+	var pool: Array[Essence] = []
+	for essence in Essence.tradeable():
+		if int(essence.rarity) == rarity and not (essence.unique and owned.has(essence.id)):
+			pool.append(essence)
+	if pool.is_empty():
+		return ""
+	return pool[mini(int(_unit(rng) * pool.size()), pool.size() - 1)].id
+
 ## Eine Seelen-Karte genau dieser Seltenheit (Wett-Gewinn); null = Topf leer.
 static func soul_card_of_rarity(owned: Array[String], rarity: int) -> Pack:
 	var soul := roll_essence_of_rarity(owned, rarity)

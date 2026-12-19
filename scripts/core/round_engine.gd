@@ -831,14 +831,14 @@ func side_bet_stats() -> Dictionary:
 
 # --- Rundenende ------------------------------------------------------------------
 
-## Der Topf nach einem Boss-Sieg: {} = nichts zu nehmen, sonst der Beleg von GameRun.
-func take_pot() -> Dictionary:
-	return run.take_pot()
+## Der Topf nach einem Boss-Sieg als Bündel index (0 = Kasse): {} = nichts gebucht, sonst der Beleg von GameRun.
+func take_pot(index: int = 0) -> Dictionary:
+	return run.take_pot(index)
 
 ## _on_round_complete bis vor den Laden. Ruft NICHT advance_round - das tut scene_root
 ## erst beim Schließen des Ladens (_on_shop_closed). Eine normale Runde hebt den Faktor
-## (pot_raise); ein Boss-Sieg zahlt Überladung BOSS_POT_NUMBER + Aufschübe ein und bringt die
-## Seelen-Karte, danach wartet der Topf auf take_pot (run.pot_payout_pending).
+## (pot_raise); ein Boss-Sieg zahlt Überladung BOSS_POT_NUMBER + Aufschübe ein, danach warten
+## die Bündel (pot_offers) auf take_pot (run.pot_payout_pending).
 func finish_round() -> Dictionary:
 	if _finished:
 		return {}
@@ -847,7 +847,7 @@ func finish_round() -> Dictionary:
 	var energy_before := run.energy
 	var stages := run.stages_cleared(hand_total)
 	if stages < 1:
-		return {"won": false, "stages": stages, "money": 0, "energy": 0, "soul_card": null,
+		return {"won": false, "stages": stages, "money": 0, "energy": 0, "pot_offers": [],
 			"boss_receipt": {}, "run_won": false, "pot_raise": {}}
 	if not run.active_side_bets.is_empty():
 		var stats := side_bet_stats()
@@ -859,20 +859,18 @@ func finish_round() -> Dictionary:
 	last_rig_income = run.round_end_rig_income()
 	# _play_round_clear_payout
 	run.add_money(run.round_income(stages))
+	run.add_energy(run.round_energy(stages))
 	_book_round_end_charms(ids, stages)
 	if ids.has(Charm.OLD_PENNY):
 		run.old_penny_payouts += 1
-	var soul_card: Pack = null
 	var boss_receipt := {}
 	var pot_raise := {}
 	if run.is_boss_round():
-		var reward := run.grant_boss_reward()
-		soul_card = reward.get("soul_card", null)
-		boss_receipt = reward.get("receipt", {})
+		boss_receipt = run.grant_boss_reward().get("receipt", {})
 	else:
 		pot_raise = run.raise_pot()
 	return {"won": true, "stages": stages, "money": run.money - money_before,
-		"energy": run.energy - energy_before, "soul_card": soul_card,
+		"energy": run.energy - energy_before, "pot_offers": run.pot_offers.duplicate(),
 		"boss_receipt": boss_receipt, "run_won": run.run_won(), "pot_raise": pot_raise}
 
 ## _play_round_end_charm_ceremony: strikt in Dock-Reihenfolge, Beträge einmal vorab.

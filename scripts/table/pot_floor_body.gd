@@ -1,27 +1,29 @@
 class_name PotFloorBody
 extends Node3D
-## Der TOPF unter dem GLASBODEN der Wurfgrube (docs/plan_topf_kristalle.md): das Glas trägt das Bild
-## der Anzeige (sunk_floor_skin). Im Schacht liegt ein Graphit-Rahmen mit Gold-Einlage auf Tischhöhe; darin ist die
-## Grube EINE runde Filzmulde: sie fällt vom Rahmen als Kehle durchs Glas bis zu ihrem tiefsten
-## Punkt, nirgends eben; dort liegt EIN Haufen, in dem sich die Kristalle aller Sorten mischen. Lokal: Ursprung = Mitte
-## der Glasfläche, +X Bild-oben, +Z Bild-rechts. Der Haufen ist eine reine Funktion des Zustands
-## (layout), nur sein Weg dorthin ist Zeremonie.
+## Der TOPF unter dem GLASBODEN der Wurfgrube (docs/plan_topf_buendel.md): das Glas trägt das Bild
+## der Anzeige (sunk_floor_skin) und liegt bündig im Graphit-Rahmen des Schachts. Darunter ist die
+## Grube ein ovaler Filzschacht: steile Wände, unten ein großer flacher BODEN, der sinkt, wenn der
+## Haufen zu hoch wird. Die Kristalle aller Stufen sind echte Körper (Jolt): sie rollen aus dem Einlauf,
+## fallen und bleiben liegen, wo die Physik sie läßt. Lokal: Ursprung = Mitte der Glasfläche,
+## +X Bild-oben, +Z Bild-rechts. layout ist die gerechnete Lage für den harten Weg und für Tests.
 
-## Die Stücke stehen über dem Glas: jetzt starten Lichter und Körper (item_world).
-signal released
+## Die Kristalle sind über der Grube zu einem Punkt verschmolzen (merge_world): jetzt übernimmt das Licht.
+signal merged
 
-const KIND_MONEY := "money"
-const KIND_ENERGY := "energy"
-const KIND_GOODS := "goods"
-## Sorten der Kristalle in Lege-Folge.
-const CRYSTAL_KINDS: Array[String] = [KIND_MONEY, KIND_ENERGY, KIND_GOODS]
-const KINDS: Array[String] = CRYSTAL_KINDS
+const TIER_PLAIN := Pot.TIER_PLAIN
+const TIER_RARE := Pot.TIER_RARE
+const TIER_JACKPOT := Pot.TIER_JACKPOT
+## Stufen der Kristalle in Lege-Folge.
+const TIERS: Array[String] = [TIER_PLAIN, TIER_RARE, TIER_JACKPOT]
+## Seltene Kristalle sind etwas größer.
+const TIER_SCALE := {TIER_PLAIN: 1.0, TIER_RARE: 1.2, TIER_JACKPOT: 1.4}
+## Abstand je Stufe in der Lege-Folge: Seltene verteilen sich über den Haufen statt am Grund zu liegen.
+const TIER_SPREAD := {TIER_PLAIN: 1.0, TIER_RARE: 5.0, TIER_JACKPOT: 20.0}
 
-## Sichtbare Kristalle je Sorte: bis FULL_FROM einer je Kristall, darüber wächst der Haufen mit der Wurzel.
+## Sichtbare Kristalle je Stufe: bis FULL_FROM einer je Kristall, darüber wächst der Haufen mit der Wurzel.
 const FULL_FROM := 20
 const KIND_CAP := 70
 const CAP := KIND_CAP * 3
-const PIECE_CAP := 5
 
 ## Der Haufen: EIN Hügel um den tiefsten Punkt der Schale.
 const PILE_CENTER := Vector2.ZERO
@@ -35,13 +37,22 @@ const GEM_LENGTH := 1.7
 const GEM_RADIUS := 0.46
 ## Die oberste Lage bleibt GAP unter dem Glas.
 const GAP := 0.3
-## Der Rahmen liegt RAIL_LIFT über der Tischfläche, knapp unter dem Deckel der Fassung.
-const RAIL_LIFT := 0.2
-## Die Schale: Rand auf dem Rahmen (RIM über dem Glas), tiefster Punkt BOWL_DEPTH unter dem Glas.
+## Der Rahmen liegt eine Haaresbreite UNTER dem Glas: der ganze Schacht ist Bildschirm, Kraftfeld und Rand sind bündig.
+const RAIL_LIFT := -0.02 - DicePit.FLOOR_DROP
 const RIM := DicePit.FLOOR_DROP + RAIL_LIFT
-const BOWL_DEPTH := 14.0
-## Profil 1 - (1 - rho^P)^(1/P): senkrecht am Rand, waagrecht nur im tiefsten Punkt.
-const BOWL_POWER := 1.25
+## Der Boden liegt leer BOWL_DEPTH unter dem Glas.
+const BOWL_DEPTH := 9.8
+## Profil 1 - (1 - r^P)^(1/P): steile Wand, runde Kehle; innerhalb FLAT_RHO liegt der flache Boden.
+const FLAT_RHO := 0.62
+const BOWL_POWER := 2.6
+## Steht der Haufen höher als PILE_ROOM, sinkt der Boden um den Überstand, höchstens SINK_MAX.
+const PILE_ROOM := 1.0
+const SINK_MAX := 6.0
+const SINK_RATE := 1.5
+const LAYER_HIGH := 0.75
+const GEM_AREA := 1.6
+## Der Abfluss in der Bodenmitte, durch den ein Fumble die Kristalle nimmt.
+const DRAIN_RHO := 0.07
 const RIM_STEPS := 96
 const BOWL_RINGS := 30
 ## Übervoll ab so vielen sichtbaren Kristallen (dimmt stärker).
@@ -59,31 +70,39 @@ const FALL_TIME := 0.95
 const PIECE_STAGGER := 0.03
 const DROP_STAGGER := 0.45
 const GRAVITY := 38.0
+## Die Körper der Kristalle: eigene Ebene, damit sie weder Würfel noch Zeiger treffen.
+const PHYS_LAYER := 1 << 12
+const SPAWN_SPEED := 6.0
+const LIVE_STAGGER := 0.07
+const LANES := 5
+const LANE_PITCH := 1.1
+## Nach so langer Zeit gilt ein Fall als gelandet bzw. ein unruhiger Haufen als still.
+const FALL_MAX := 5.0
+const SETTLE_MAX := 6.0
 
-## NEHMEN: Glas auf, die umgewandelten Kristalle steigen aus der Schale, laufen je Sorte zusammen
-## und werden zu Stücken.
-const TAKE_GLASS := 0.5
-const TAKE_LIFT := Vector2(0.25, 0.95)
-const TAKE_MERGE := Vector2(0.95, 1.3)
-const TAKE_RELEASE := 1.45
-const TAKE_SINK := Vector2(1.7, 2.2)
-const TAKE_END := 2.4
-## So hoch über dem Glas laufen sie zusammen.
-const LIFT_TOP := 0.9
+## VERSCHMELZEN: Glas auf, die Kristalle steigen gestaffelt aus der Schale und ziehen über der Mitte
+## zu EINEM Punkt zusammen.
+const MERGE_GLASS := 0.5
+const MERGE_LIFT := Vector2(0.2, 0.9)
+const MERGE_STAGGER := 0.35
+const MERGE_GATHER := Vector2(0.9, 1.7)
+const MERGE_CLOSE := Vector2(1.8, 2.2)
+const MERGE_END := 2.3
+## So hoch über dem Glas steigen sie, dort ziehen sie zusammen.
+const LIFT_TOP := 1.2
+const MERGE_POINT := Vector3(0.0, 3.2, 0.0)
 
-## FUMBLE: die Kristalle reißen auf und zerspringen in Splitter.
-const CRACK_TIME := 0.14
+## FUMBLE: die verlorenen Kristalle rutschen zum Abfluss im Boden und fallen hindurch.
+const DRAIN_TIME := 0.6
 const SHATTER_STAGGER := 0.25
-const SHARD_TIME := 0.75
-const SHARDS := 5
 const SHATTER_END := 1.3
 
 const PULSE_TIME := 0.9
 
 const FELT_COLOR := Color(0.06, 0.46, 0.22)
 ## Der Filz ist in FLUTES Riefen geteilt, die zum tiefsten Punkt laufen: sie tragen die Tiefe.
-const FLUTES := 48.0
-const FLUTE_DARK := 0.5
+const FLUTES := 24.0
+const FLUTE_DARK := 0.72
 const FRAME_COLOR := Color(0.075, 0.08, 0.095)
 const INLAY_COLOR := Color(0.85, 0.62, 0.2)
 ## Das Kraftfeld über der Mulde: dasselbe Glas wie der Schirm der Wett-Gruben.
@@ -94,8 +113,6 @@ const FIELD_DROP := 0.03
 const INLET_Y := -2.6
 const INLET_HALF_Z := 2.9
 const INLET_HIGH := 1.0
-## Der Goldring kurz über dem tiefsten Punkt.
-const BOTTOM_RING_Y := -12.6
 const RING_COLOR := Color(0.8, 0.6, 0.24)
 ## Der Faktor ist weiß wie im Hub.
 const PULSE_COLOR := Color(1.0, 1.0, 1.0)
@@ -147,7 +164,14 @@ void fragment() {
 }
 """
 
+## Echte Physik für alles, was liegt oder fällt; aus (Tests) fährt jeder Kristall an seinen Platz der Lage.
+var physical := true
 var half := Vector2(7.6, 14.28)
+var _floor: Node3D
+var _floor_body: AnimatableBody3D
+var _depth := BOWL_DEPTH
+var _depth_to := BOWL_DEPTH
+var _awake_for := 0.0
 var _frame := Rect2()
 var _field: MeshInstance3D
 var _glass: MeshInstance3D
@@ -156,10 +180,8 @@ var _state: Dictionary = {}
 var _layout: Dictionary = {}
 ## key -> {kind, to (Deck-lokal), from, mode, t0, dur, since, reborn}
 var _visuals: Dictionary = {}
-var _shards: Array[Dictionary] = []
 var _clock := 0.0
 var _multis: Dictionary = {}
-var _piece_multis: Dictionary = {}
 var _gem_materials: Dictionary = {}
 var _ring_material: StandardMaterial3D
 var _dim := 0.0
@@ -167,7 +189,7 @@ var _dim_to := 0.0
 var _cover := 0.0
 var _cover_to := 0.0
 var _last_drop := -100.0
-var _take := {}
+var _merge := {}
 var _shatter := {}
 var _pulse := -100.0
 var _glints: Dictionary = {}
@@ -184,24 +206,27 @@ func setup(half_size: Vector2, skin: ShaderMaterial = null, frame := Rect2()) ->
 	for child in get_children():
 		child.free()
 	_multis.clear()
-	_piece_multis.clear()
 	_gem_materials.clear()
 	_visuals.clear()
-	_shards.clear()
 	_glass = MeshInstance3D.new()
 	_glass.name = "PitFloor"
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(half.x, half.y) * 2.0 + Vector2.ONE * 0.2
+	plane.size = frame.size if frame.has_area() else Vector2(half.x, half.y) * 2.0 + Vector2.ONE * 0.2
 	_glass.mesh = plane
 	_glass.material_override = skin
 	_glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_glass)
 	_build_bowl()
-	for kind in KINDS:
-		_multis[kind] = _make_gems(kind)
-		_piece_multis[kind] = _make_pieces(kind)
+	_build_floor()
+	if physical:
+		_build_colliders()
+	for tier in TIERS:
+		_multis[tier] = _make_gems(tier)
 	_state = normalize({})
 	_layout = layout(_state, half)
+	_depth = BOWL_DEPTH
+	_depth_to = BOWL_DEPTH
+	_write_floor()
 	_write_glass()
 	_write_all()
 
@@ -235,22 +260,80 @@ func _build_bowl() -> void:
 		add_child(rail)
 		_flat("Einlage", contour_mesh(half, 1.075, 1.09, RIM + 0.006), StationParts.lit(INLAY_COLOR))
 	_ring_material = StationParts.lit(RING_COLOR * 0.75)
-	_trim("Messinglippe", rim_points(half), [Vector2(-0.14, RIM + 0.005), Vector2(-0.11, RIM + 0.06),
-		Vector2(0.05, RIM + 0.06), Vector2(0.1, RIM - 0.05)])
-	_flat("Glaskante", trim_mesh(rim_points(half * glass_share()), [Vector2(-0.06, 0.02), Vector2(0.05, 0.02)]),
+	_trim("Messinglippe", rim_points(half), [Vector2(-0.14, RIM + 0.004), Vector2(-0.11, RIM + 0.012),
+		Vector2(0.05, RIM + 0.012), Vector2(0.1, RIM - 0.05)])
+	_flat("Glaskante", trim_mesh(rim_points(half * glass_share()), [Vector2(-0.06, RIM + 0.014), Vector2(0.05, RIM + 0.014)]),
 		StationParts.lit(FIELD_COLOR * 0.9))
-	var low := rho_at(BOTTOM_RING_Y)
-	_flat("Goldring", contour_mesh(half, low - 0.012, low + 0.012, 0.0, 0.03), StationParts.lit(INLAY_COLOR))
 	_build_field()
 	_build_inlet()
 
-func _flat(part: String, mesh: Mesh, material: Material) -> MeshInstance3D:
+## Der Boden: eine eigene Filzscheibe mit dem Abfluss in der Mitte; sie sinkt im Schacht.
+func _build_floor() -> void:
+	_floor = Node3D.new()
+	_floor.name = "Boden"
+	add_child(_floor)
+	var felt := ShaderMaterial.new()
+	felt.shader = _felt_shader()
+	felt.set_shader_parameter("tint", FELT_COLOR)
+	felt.set_shader_parameter("rim_y", 0.5)
+	felt.set_shader_parameter("depth", 1.0)
+	felt.set_shader_parameter("half_size", half)
+	felt.set_shader_parameter("flute_dark", 1.0)
+	var points := rim_points(half * (FLAT_RHO + 0.01))
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in points.size():
+		for p: Vector2 in [Vector2.ZERO, points[i], points[(i + 1) % points.size()]]:
+			st.set_normal(Vector3.UP)
+			st.add_vertex(Vector3(p.x, 0.0, p.y))
+	_flat("Filz", st.commit(), felt, _floor)
+	_flat("Abfluss", contour_mesh(half, 0.002, DRAIN_RHO - 0.008, 0.02), StationParts.lit(Color(0.012, 0.013, 0.016)), _floor)
+	_flat("Goldring", contour_mesh(half, DRAIN_RHO - 0.01, DRAIN_RHO + 0.004, 0.035), StationParts.lit(INLAY_COLOR), _floor)
+
+## Wände als Dreiecksnetz, der Boden als Platte, die mit dem Filz sinkt.
+func _build_colliders() -> void:
+	var grip := PhysicsMaterial.new()
+	grip.friction = 0.6
+	grip.bounce = 0.15
+	var walls := StaticBody3D.new()
+	walls.name = "Wand"
+	walls.collision_layer = PHYS_LAYER
+	walls.collision_mask = 0
+	walls.physics_material_override = grip
+	var hull := ConcavePolygonShape3D.new()
+	hull.backface_collision = true
+	hull.set_faces(bowl_mesh(half).get_faces())
+	var hull_node := CollisionShape3D.new()
+	hull_node.shape = hull
+	walls.add_child(hull_node)
+	add_child(walls)
+	_floor_body = AnimatableBody3D.new()
+	_floor_body.name = "Bodenplatte"
+	_floor_body.sync_to_physics = false
+	_floor_body.collision_layer = PHYS_LAYER
+	_floor_body.collision_mask = 0
+	_floor_body.physics_material_override = grip
+	var slab := BoxShape3D.new()
+	slab.size = Vector3(half.x * 2.0, 2.0, half.y * 2.0)
+	var slab_node := CollisionShape3D.new()
+	slab_node.shape = slab
+	slab_node.position = Vector3(0.0, -1.0, 0.0)
+	_floor_body.add_child(slab_node)
+	add_child(_floor_body)
+
+func _write_floor() -> void:
+	if _floor != null:
+		_floor.position = Vector3(0.0, -_depth, 0.0)
+	if _floor_body != null:
+		_floor_body.position = Vector3(0.0, -_depth, 0.0)
+
+func _flat(part: String, mesh: Mesh, material: Material, parent: Node = null) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
 	node.name = part
 	node.mesh = mesh
 	node.material_override = material
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(node)
+	(parent if parent != null else self).add_child(node)
 	return node
 
 ## Das Kraftfeld: eine fast klare, leuchtende Scheibe knapp unter dem Glas, das die Anzeige trägt.
@@ -311,35 +394,26 @@ func _make_gems(kind: String) -> MultiMeshInstance3D:
 	add_child(node)
 	return node
 
-## Die Stücke, zu denen Kristalle beim NEHMEN werden: Chip, Elko, Riegel.
-func _make_pieces(kind: String) -> MultiMeshInstance3D:
-	var multi := MultiMesh.new()
-	multi.transform_format = MultiMesh.TRANSFORM_3D
-	var node := MultiMeshInstance3D.new()
-	node.name = "Stuecke_" + kind
-	match kind:
-		KIND_MONEY:
-			ChipStackView._ensure_resources()
-			multi.mesh = ChipStackView._chip_mesh
-			node.material_override = ChipStackView._materials.get(5, ChipStackView._materials[1])
-		KIND_ENERGY:
-			multi.mesh = elko_mesh()
-		_:
-			var box := BoxMesh.new()
-			box.size = Vector3(StampStick.LENGTH * 0.6, StampStick.THICK, StampStick.WIDTH)
-			multi.mesh = box
-			node.material_override = StationParts.lit(gem_tint(kind))
-	multi.instance_count = PIECE_CAP
-	multi.visible_instance_count = 0
-	node.multimesh = multi
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(node)
-	return node
-
 static var _gem_shader_res: Shader
 static var _felt_shader_res: Shader
 static var _gem: ArrayMesh
-static var _elko: ArrayMesh
+static var _gem_shapes: Dictionary = {}
+static var _gem_grip: PhysicsMaterial
+
+## Die Hülle eines Kristalls seiner Stufe; die Größe steckt in den Punkten, nie im Körper.
+static func gem_shape(tier: String) -> ConvexPolygonShape3D:
+	if _gem_shapes.has(tier):
+		return _gem_shapes[tier]
+	var size := float(TIER_SCALE.get(tier, 1.0))
+	var points := PackedVector3Array([Vector3(-GEM_LENGTH * 0.5, 0, 0) * size, Vector3(GEM_LENGTH * 0.5, 0, 0) * size])
+	for i in 6:
+		var a := TAU * (float(i) + 0.5) / 6.0
+		for side: float in [-1.0, 1.0]:
+			points.append(Vector3(side * GEM_LENGTH * 0.12, cos(a) * GEM_RADIUS, sin(a) * GEM_RADIUS) * size)
+	var shape := ConvexPolygonShape3D.new()
+	shape.points = points
+	_gem_shapes[tier] = shape
+	return shape
 
 static func _gem_shader() -> Shader:
 	if _gem_shader_res == null:
@@ -353,7 +427,7 @@ static func rho_at(y: float) -> float:
 	var hi := 1.0
 	for i in 32:
 		var mid := (lo + hi) * 0.5
-		if RIM - (RIM + BOWL_DEPTH) * pow(1.0 - pow(mid, BOWL_POWER), 1.0 / BOWL_POWER) < y:
+		if height_at(mid) < y:
 			lo = mid
 		else:
 			hi = mid
@@ -408,11 +482,11 @@ static func _felt_shader() -> Shader:
 		_felt_shader_res.code = FELT_SHADER
 	return _felt_shader_res
 
-## Das Material eines Kristalls seiner Sorte (auch für die Proben an der Zählleiste).
-static func gem_material(kind: String) -> ShaderMaterial:
+## Das Material eines Kristalls seiner Stufe (auch für die Proben an der Zählleiste).
+static func gem_material(tier: String) -> ShaderMaterial:
 	var material := ShaderMaterial.new()
 	material.shader = _gem_shader()
-	material.set_shader_parameter("tint", gem_tint(kind))
+	material.set_shader_parameter("tint", gem_tint(tier))
 	return material
 
 # --- Die Schale (rein) -----------------------------------------------------------------------------
@@ -422,16 +496,28 @@ static func rho_of(at: Vector2, half_size: Vector2) -> float:
 	var p := at.abs() / half_size
 	return pow(pow(p.x, DicePit.OPEN_POWER) + pow(p.y, DicePit.OPEN_POWER), 1.0 / DicePit.OPEN_POWER)
 
-## Höhe des Filzes über dem Glas (unter dem Glas negativ); außerhalb des Rands die Tischhöhe.
-static func floor_y(at: Vector2, half_size: Vector2) -> float:
-	var rho := rho_of(at, half_size)
+## Höhe der Grube beim Anteil rho: innen der flache Boden (depth tief), außen die steile Wand.
+static func height_at(rho: float, depth := BOWL_DEPTH) -> float:
 	if rho >= 1.0:
 		return RIM
-	return RIM - (RIM + BOWL_DEPTH) * pow(1.0 - pow(rho, BOWL_POWER), 1.0 / BOWL_POWER)
+	if rho <= FLAT_RHO:
+		return -depth
+	var r := (rho - FLAT_RHO) / (1.0 - FLAT_RHO)
+	return RIM - (RIM + BOWL_DEPTH) * pow(1.0 - pow(r, BOWL_POWER), 1.0 / BOWL_POWER)
+
+## Höhe des Filzes über dem Glas (unter dem Glas negativ); außerhalb des Rands die Randhöhe.
+static func floor_y(at: Vector2, half_size: Vector2, depth := BOWL_DEPTH) -> float:
+	return height_at(rho_of(at, half_size), depth)
+
+## So tief liegt der Boden unter so vielen sichtbaren Kristallen.
+static func depth_for(shown: int, half_size: Vector2) -> float:
+	var area := 3.53 * half_size.x * half_size.y * FLAT_RHO * FLAT_RHO
+	var high := float(shown) * GEM_AREA / maxf(area, 0.01) * LAYER_HIGH
+	return BOWL_DEPTH + clampf(high - PILE_ROOM, 0.0, SINK_MAX)
 
 ## Der Anteil des Rands, auf dem der Filz das Glas schneidet: außerhalb liegt die Kehle über dem Glas.
 static func glass_share() -> float:
-	return pow(1.0 - pow(RIM / (RIM + BOWL_DEPTH), BOWL_POWER), 1.0 / BOWL_POWER)
+	return rho_at(0.0)
 
 ## Der Rand als Punktkette (x Bild-oben, y Bild-rechts): das Oval der Mulde.
 static func rim_points(half_size: Vector2) -> PackedVector2Array:
@@ -467,22 +553,22 @@ static func trim_mesh(points: PackedVector2Array, profile: Array) -> ArrayMesh:
 				st.add_vertex(v)
 	return st.commit()
 
-## Die Schale als EIN Netz: Ringe verkleinerter Ränder bis zum tiefsten Punkt.
+## Die Wand als EIN Netz: unten ein Schacht, in dem der Boden sinkt, darüber Ringe bis zum Rand.
 static func bowl_mesh(half_size: Vector2) -> ArrayMesh:
 	var rim := rim_points(half_size)
 	var n := rim.size()
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_bowl_vertex(st, Vector2.ZERO, half_size)
-	for i in range(1, BOWL_RINGS + 1):
-		var s := 1.0 - pow(1.0 - float(i) / float(BOWL_RINGS), 1.8)
+	for p in rim:
+		var at := p * FLAT_RHO
+		st.set_normal(Vector3(-at.x, 0.0, -at.y).normalized())
+		st.add_vertex(Vector3(at.x, -BOWL_DEPTH - SINK_MAX, at.y))
+	for i in BOWL_RINGS + 1:
+		var s := FLAT_RHO + (1.0 - FLAT_RHO) * (1.0 - pow(1.0 - float(i) / float(BOWL_RINGS), 1.8))
 		for p in rim:
 			_bowl_vertex(st, p * s, half_size)
-	for k in n:
-		for index: int in [0, 1 + k, 1 + (k + 1) % n]:
-			st.add_index(index)
-	for i in range(1, BOWL_RINGS):
-		var a := 1 + (i - 1) * n
+	for i in BOWL_RINGS + 1:
+		var a := i * n
 		var b := a + n
 		for k in n:
 			var j := (k + 1) % n
@@ -536,88 +622,37 @@ static func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3) -> void:
 	st.set_normal(n)
 	st.add_vertex(b)
 
-## Die Farbe der Sorte, gedämpft unter die Bloom-Schwelle; nur Pulse gehen darüber.
-static func gem_tint(kind: String) -> Color:
-	var c := PotReadoutView.tint(kind)
+## Die Farbe der Stufe, gedämpft unter die Bloom-Schwelle; nur Pulse gehen darüber.
+static func gem_tint(tier: String) -> Color:
+	var c := PotReadoutView.tint(tier)
 	var top := maxf(c.r, maxf(c.g, c.b))
 	if top > 1.0:
 		c = Color(c.r / top, c.g / top, c.b / top)
 	return Color(c.r * 0.92, c.g * 0.92, c.b * 0.92, 1.0)
 
-## Ein liegender Elko (Maße von ElkoBody) in Energie-Violett, als EIN Netz; Achse längs +Z.
-static func elko_mesh() -> ArrayMesh:
-	if _elko != null:
-		return _elko
-	var lit := StationParts.lit(Color(0.62, 0.42, 0.98))
-	var crimp := StationParts.steel(Color(0.16, 0.17, 0.22), 0.3)
-	var legs := StationParts.steel(Color(0.5, 0.53, 0.6), 0.2)
-	var along := Basis(Vector3.RIGHT, PI * 0.5)
-	var r := ElkoBody.CRIMP_DIAMETER * 0.5
-	var parts: Array = [
-		[_cyl(ElkoBody.CAN_DIAMETER * 0.5, ElkoBody.CAN_LENGTH, 12), Transform3D(along, Vector3(0, r, 0)), lit],
-		[_cyl(r, ElkoBody.CRIMP_HEIGHT, 12),
-			Transform3D(along, Vector3(0, r, ElkoBody.CAN_LENGTH * 0.5 - ElkoBody.CRIMP_HEIGHT * 0.5 + ElkoBody.CRIMP_PROUD)), crimp]]
-	for side: float in [-1.0, 1.0]:
-		parts.append([_cyl(ElkoBody.LEG_RADIUS, ElkoBody.LEG_REACH, 6),
-			Transform3D(along, Vector3(side * ElkoBody.LEG_SPREAD * 0.5, r - 0.05, ElkoBody.CAN_LENGTH * 0.5 + ElkoBody.LEG_REACH * 0.5)), legs])
-	_elko = merged(parts)
-	return _elko
-
-## Teile [Mesh, Transform3D, Material] zu EINEM Netz, je Material eine Fläche.
-static func merged(parts: Array) -> ArrayMesh:
-	var by_material: Dictionary = {}
-	var order: Array = []
-	for part: Array in parts:
-		var material: Material = part[2]
-		if not by_material.has(material):
-			by_material[material] = SurfaceTool.new()
-			(by_material[material] as SurfaceTool).begin(Mesh.PRIMITIVE_TRIANGLES)
-			order.append(material)
-		var source: Mesh = part[0]
-		for s in source.get_surface_count():
-			(by_material[material] as SurfaceTool).append_from(source, s, part[1])
-	var mesh := ArrayMesh.new()
-	for material: Material in order:
-		var tool: SurfaceTool = by_material[material]
-		tool.commit(mesh)
-		mesh.surface_set_material(mesh.get_surface_count() - 1, material)
-	return mesh
-
-static func _cyl(radius: float, height: float, segments: int) -> CylinderMesh:
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = radius
-	mesh.bottom_radius = radius
-	mesh.height = height
-	mesh.radial_segments = segments
-	mesh.rings = 0
-	return mesh
-
 # --- Zustand und Lage (rein) ---------------------------------------------------------------------
 
-static func kind_of(ware: String) -> String:
-	match ware.to_lower():
-		"energy", "energie":
-			return KIND_ENERGY
-		"goods", "ware", "stamp", "stamps", "part", "parts", "packs":
-			return KIND_GOODS
-	return KIND_MONEY
+## Unbekannte Namen zählen als einfach.
+static func tier_of(name: String) -> String:
+	var t := PotReadoutView.tier_of(name)
+	return t if TIERS.has(t) else TIER_PLAIN
 
-## state wie GameRun.pot_state() (crystals: Sorte -> Zahl) oder die Zahlen direkt.
+## state wie GameRun.pot_state() (crystals: Stufe -> Zahl) oder die Zahlen direkt.
 static func normalize(state: Dictionary) -> Dictionary:
 	var source: Dictionary = state.get("crystals", state)
 	var out := {}
-	for kind in KINDS:
-		out[kind] = 0
+	for tier in TIERS:
+		out[tier] = 0
 	for key: Variant in source:
 		if not (key is String or key is StringName):
 			continue
 		var v: Variant = source[key]
 		if v is int or v is float:
-			var kind := kind_of(String(key))
-			out[kind] = int(out[kind]) + maxi(int(v), 0)
+			var tier := tier_of(String(key))
+			out[tier] = int(out[tier]) + maxi(int(v), 0)
 	return out
 
-## Wie viele Kristalle einer Sorte zu sehen sind.
+## Wie viele Kristalle einer Stufe zu sehen sind.
 static func shown_for(count: int) -> int:
 	if count <= FULL_FROM:
 		return maxi(count, 0)
@@ -634,59 +669,66 @@ static func pile_spot(i: int, half_size: Vector2) -> Vector2:
 	var ext := pile_half(half_size)
 	return PILE_CENTER + Vector2(cos(a) * ext.x, sin(a) * ext.y) * minf(u, 1.0)
 
-## Die ganze Lage: {pieces: key -> {kind, xf (Körper-lokal)}, top, shown, total, overfull}. Die
+## Die ganze Lage: {pieces: key -> {kind (Stufe), xf (Körper-lokal)}, top, shown, total, overfull}. Die
 ## Kristalle liegen auf dem Filz der Schale und aufeinander; top ist die Höhe des Gipfels (negativ).
-## Reihum je Sorte Kristall j auf den nächsten Spiralplatz: die Sorten mischen sich lückenlos, und
-## Neues der größten Sorte legt sich auf.
+## Kristall j einer Stufe liegt in der Lege-Folge bei (j + ½) × TIER_SPREAD: die Stufen mischen sich,
+## und Neues im üblichen Verhältnis legt sich auf.
 static func layout(state: Dictionary, half_size: Vector2) -> Dictionary:
 	var cols := int(ceil(half_size.x * 2.0 / CELL))
 	var rows := int(ceil(half_size.y * 2.0 / CELL))
+	var all_shown := 0
+	for tier in TIERS:
+		all_shown += shown_for(int(state.get(tier, 0)))
+	var depth := depth_for(all_shown, half_size)
 	var heights := PackedFloat32Array()
 	heights.resize(cols * rows)
 	for i in cols:
 		for k in rows:
 			heights[i * rows + k] = floor_y(Vector2((float(i) + 0.5) * CELL - half_size.x,
-				(float(k) + 0.5) * CELL - half_size.y), half_size)
+				(float(k) + 0.5) * CELL - half_size.y), half_size, depth)
 	var pieces := {}
-	var top := -BOWL_DEPTH
+	var top := -depth
 	var shown := 0
 	var total := 0
-	var counts := {}
-	var most := 0
-	for kind in CRYSTAL_KINDS:
-		var count := int(state.get(kind, 0))
+	var order: Array = []
+	for ti in TIERS.size():
+		var tier := TIERS[ti]
+		var count := int(state.get(tier, 0))
 		total += count
-		counts[kind] = shown_for(count)
-		most = maxi(most, int(counts[kind]))
-	for j in most:
-		for kind in CRYSTAL_KINDS:
-			if j >= int(counts[kind]):
-				continue
-			var g := shown
-			var yaw := _rand(g, 1) * TAU
-			var axis := Vector2(cos(yaw), -sin(yaw))
-			var at := Vector2.ZERO
-			var base := INF
-			for c in TRIES:
-				var spot := pile_spot(g * TRIES + c, half_size)
-				var h := -INF
-				for along: float in [-0.3, 0.0, 0.3]:
-					h = maxf(h, _peak(heights, cols, rows, half_size, spot + axis * along, GEM_RADIUS * 0.8))
-				if h < base:
-					base = h
-					at = spot
-			var ground := floor_y(at, half_size)
-			# Oben liegende Kristalle stehen schräger: der Haufen bekommt eine Krone.
-			var tilt := (0.12 + (0.45 if base > ground + 0.25 else 0.0)) * (_rand(g, 2) + 0.5)
-			var roll := _rand(g, 3) * PI
-			var basis := Basis(Vector3.UP, yaw) * Basis(Vector3.BACK, tilt) * Basis(Vector3.RIGHT, roll)
-			var lift := GEM_RADIUS * 0.85 + sin(tilt) * GEM_LENGTH * 0.25
+		for j in shown_for(count):
+			order.append([(float(j) + 0.5) * float(TIER_SPREAD[tier]), ti, j])
+	order.sort_custom(func(a: Array, b: Array) -> bool:
+		return float(a[0]) < float(b[0]) if not is_equal_approx(float(a[0]), float(b[0])) else int(a[1]) < int(b[1]))
+	for entry: Array in order:
+		var tier := TIERS[int(entry[1])]
+		var j := int(entry[2])
+		var size := float(TIER_SCALE[tier])
+		var radius := GEM_RADIUS * size
+		var g := shown
+		var yaw := _rand(g, 1) * TAU
+		var axis := Vector2(cos(yaw), -sin(yaw)) * size
+		var at := Vector2.ZERO
+		var base := INF
+		for c in TRIES:
+			var spot := pile_spot(g * TRIES + c, half_size)
+			var h := -INF
 			for along: float in [-0.3, 0.0, 0.3]:
-				_stamp(heights, cols, rows, half_size, at + axis * along, GEM_RADIUS, base + lift * 1.4)
-			top = maxf(top, base + lift * 2.0)
-			pieces["%s:%d" % [kind, j]] = {"kind": kind, "xf": Transform3D(basis, Vector3(at.x, base + lift, at.y))}
-			shown += 1
-	return {"pieces": pieces, "top": top, "shown": shown, "total": total,
+				h = maxf(h, _peak(heights, cols, rows, half_size, spot + axis * along, radius * 0.8))
+			if h < base:
+				base = h
+				at = spot
+		var ground := floor_y(at, half_size, depth)
+		# Oben liegende Kristalle stehen schräger: der Haufen bekommt eine Krone.
+		var tilt := (0.12 + (0.45 if base > ground + 0.25 else 0.0)) * (_rand(g, 2) + 0.5)
+		var roll := _rand(g, 3) * PI
+		var basis := (Basis(Vector3.UP, yaw) * Basis(Vector3.BACK, tilt) * Basis(Vector3.RIGHT, roll)).scaled(Vector3.ONE * size)
+		var lift := (GEM_RADIUS * 0.85 + sin(tilt) * GEM_LENGTH * 0.25) * size
+		for along: float in [-0.3, 0.0, 0.3]:
+			_stamp(heights, cols, rows, half_size, at + axis * along, radius, base + lift * 1.4)
+		top = maxf(top, base + lift * 2.0)
+		pieces["%s:%d" % [tier, j]] = {"kind": tier, "xf": Transform3D(basis, Vector3(at.x, base + lift, at.y))}
+		shown += 1
+	return {"pieces": pieces, "top": top, "shown": shown, "total": total, "depth": depth,
 		"overfull": shown >= OVERFULL}
 
 static func _cell_range(c: float, r: float, size: float, count: int) -> Vector2i:
@@ -702,7 +744,7 @@ static func _peak(heights: PackedFloat32Array, cols: int, rows: int, half_size: 
 			var p := Vector2((float(i) + 0.5) * CELL - half_size.x, (float(k) + 0.5) * CELL - half_size.y)
 			if p.distance_squared_to(at) <= r * r:
 				best = maxf(best, heights[i * rows + k])
-	return best if best > -INF else floor_y(at, half_size)
+	return best if best > -INF else -BOWL_DEPTH
 
 static func _stamp(heights: PackedFloat32Array, cols: int, rows: int, half_size: Vector2, at: Vector2, r: float, h: float) -> void:
 	var xs := _cell_range(at.x, r, half_size.x, cols)
@@ -717,38 +759,43 @@ static func _stamp(heights: PackedFloat32Array, cols: int, rows: int, half_size:
 static func _rand(a: int, b: int) -> float:
 	return fposmod(sin(float(a) * 12.9898 + float(b) * 78.233) * 43758.5453, 1.0) - 0.5
 
-## Ein Topf mit etwa n Kristallen über alle Sorten, gemischt wie die Einzahlung (Proben, Tests).
+## Ein Topf mit etwa n Kristallen über alle Stufen, gemischt wie die Einzahlung (Proben, Tests).
 static func sample_state(n: int) -> Dictionary:
 	if n <= 0:
 		return {}
-	return {"crystals": {KIND_MONEY: int(n * 0.5), KIND_ENERGY: int(n * 0.28), KIND_GOODS: int(n * 0.22)}}
+	var jackpot := maxi(1, int(n * 0.03))
+	var rare := maxi(1, int(n * 0.12))
+	return {"crystals": {TIER_PLAIN: maxi(0, n - rare - jackpot), TIER_RARE: rare, TIER_JACKPOT: jackpot}}
 
 # --- Schreiber ---------------------------------------------------------------------------------
 
 ## Der EINE Schreiber: setzt die neue Lage. Weich: Neues wartet auf drop (sonst taucht es auf),
-## Fortes wartet auf shatter/take (sonst vergeht es), Gebliebenes bleibt liegen.
+## Fortes wartet auf drain/merge (sonst vergeht es), Gebliebenes bleibt liegen.
 func seat(state: Dictionary, hard := false) -> void:
 	var next := normalize(state)
 	if not hard and not _state.is_empty() and next == _state:
 		return
 	_state = next
 	_layout = layout(_state, half)
+	_depth_to = float(_layout["depth"])
 	if hard:
 		settle_hard()
 		return
 	var pieces: Dictionary = _layout["pieces"]
 	for key: String in _visuals.keys():
 		var v: Dictionary = _visuals[key]
-		if v["mode"] in ["fall", "lift", "shatter"]:
+		if v["mode"] in ["fall", "lift", "drain"]:
 			continue
 		if not pieces.has(key):
 			v["mode"] = "hold"
 			v["since"] = _clock
 	for key: String in pieces:
 		var p: Dictionary = pieces[key]
-		if _visuals.has(key) and _visuals[key]["mode"] not in ["lift", "shatter", "hold"]:
+		if _visuals.has(key) and _visuals[key]["mode"] not in ["lift", "drain", "hold"]:
 			_visuals[key]["to"] = p["xf"]
 			continue
+		if _visuals.has(key):
+			_disembody(_visuals[key])
 		_visuals[key] = {"kind": p["kind"], "to": p["xf"], "from": Transform3D(),
 			"mode": "pending", "t0": _clock, "dur": 0.0, "since": _clock}
 	_busy = true
@@ -757,13 +804,21 @@ func seat(state: Dictionary, hard := false) -> void:
 ## Der harte Weg: alles steht im Endzustand, keine Fahrt schuldet etwas.
 func settle_hard() -> void:
 	var pieces: Dictionary = _layout.get("pieces", {})
+	for key: String in _visuals:
+		_disembody(_visuals[key])
 	_visuals.clear()
-	_shards.clear()
+	_depth_to = float(_layout.get("depth", BOWL_DEPTH))
+	_depth = _depth_to
+	_write_floor()
 	for key: String in pieces:
 		var p: Dictionary = pieces[key]
 		_visuals[key] = {"kind": p["kind"], "to": p["xf"], "from": Transform3D(),
 			"mode": "rest", "t0": 0.0, "dur": 0.0, "since": 0.0}
-	_take = {}
+		# Hart gelegte Kristalle schlafen an ihrem Platz, bis etwas sie weckt.
+		if _live():
+			_embody(key, p["xf"]).sleeping = true
+	_awake_for = 0.0
+	_merge = {}
 	_shatter = {}
 	_pulse = -100.0
 	_glints.clear()
@@ -778,10 +833,10 @@ func settle_hard() -> void:
 func drop(receipt: Dictionary = {}) -> float:
 	var start := maxf(_clock, _last_drop + DROP_STAGGER)
 	_last_drop = start
-	var kind := kind_of(String(receipt.get("ware", ""))) if receipt.has("ware") else ""
-	var claimed := _claim(kind) if not receipt.has("added") else _claim_counts(receipt)
+	var claimed := _claim("") if not receipt.has("added") else _claim_counts(receipt)
 	var mouth := inlet_point()
 	var end := start
+	var gap := LIVE_STAGGER if _live() else PIECE_STAGGER
 	for i in claimed.size():
 		var v: Dictionary = _visuals[claimed[i]]
 		var seed := hash(claimed[i])
@@ -790,31 +845,32 @@ func drop(receipt: Dictionary = {}) -> float:
 		var spin := Basis(Vector3(_rand(seed, 5), 0.4, _rand(seed, 6)).normalized(), _rand(seed, 7) * 3.0)
 		v["from"] = Transform3D(spin * to.basis, mouth + jitter)
 		v["mode"] = "fall"
-		v["t0"] = start + PIECE_STAGGER * float(i)
+		v["t0"] = start + gap * float(i)
 		v["dur"] = FALL_TIME
+		v["lane"] = i
 		end = maxf(end, float(v["t0"]) + FALL_TIME)
+	_last_drop = maxf(_last_drop, end - FALL_TIME - DROP_STAGGER + gap)
 	var added: Dictionary = receipt.get("added", {})
 	for key: Variant in added:
 		if int(added[key]) > 0:
-			_glints[kind_of(String(key))] = end - FALL_TIME * 0.3
-	if kind != "":
-		_glints[kind] = end - FALL_TIME * 0.3
+			_glints[tier_of(String(key))] = end - FALL_TIME * 0.3
 	_busy = true
 	return end - _clock
 
-## Die wartenden Stücke eines gemischten Belegs: je Sorte so viele, wie er brachte (die ältesten zuerst).
+## Die wartenden Stücke eines gemischten Belegs: je Stufe so viele, wie er brachte (die ältesten zuerst).
 func _claim_counts(receipt: Dictionary) -> Array[String]:
 	var wanted := {}
 	var added: Dictionary = receipt.get("added", {})
 	for key: Variant in added:
-		wanted[kind_of(String(key))] = int(added[key])
+		var tier := tier_of(String(key))
+		wanted[tier] = int(wanted.get(tier, 0)) + int(added[key])
 	var out: Array[String] = []
 	for kind: String in wanted:
 		var keys := _claim(kind)
 		out.append_array(keys.slice(0, maxi(int(wanted[kind]), 0)))
 	return out
 
-## Welche wartenden Kristalle dieser Beleg bringt (ohne Sorte: alle).
+## Welche wartenden Kristalle dieser Beleg bringt (ohne Stufe: alle).
 func _claim(kind: String) -> Array[String]:
 	var out: Array[String] = []
 	for key: String in _visuals:
@@ -824,49 +880,56 @@ func _claim(kind: String) -> Array[String]:
 	out.sort_custom(func(a: String, b: String) -> bool: return int(a.get_slice(":", 1)) < int(b.get_slice(":", 1)))
 	return out
 
-## FUMBLE: die verlorenen Kristalle zerspringen (lost = Sorte -> Zahl, nur für Sorten ohne
+## FUMBLE: die verlorenen Kristalle rutschen in den Abfluss (lost = Stufe -> Zahl, nur für Stufen ohne
 ## sichtbaren Wechsel, z. B. am Deckel). Rückgabe = Dauer.
-func shatter(lost: Dictionary = {}) -> float:
+func drain(lost: Dictionary = {}) -> float:
 	var t0 := _clock
-	var leavers := _leavers(lost, true)
+	var lost_tiers := {}
+	for key: Variant in lost:
+		var tier := tier_of(String(key))
+		lost_tiers[tier] = int(lost_tiers.get(tier, 0)) + int(lost[key])
+	var leavers := _leavers(lost_tiers)
 	leavers.sort()
 	for i in leavers.size():
 		var v: Dictionary = _visuals[leavers[i]]
 		v["from"] = _eval(v)
-		v["mode"] = "shatter"
+		_disembody(v)
+		v["mode"] = "drain"
 		v["t0"] = t0 + SHATTER_STAGGER * float(i) / maxf(1.0, float(leavers.size()))
-		v["dur"] = CRACK_TIME
+		v["dur"] = DRAIN_TIME
 	_shatter = {"t0": t0}
+	_wake()
 	_busy = true
 	return SHATTER_END
 
-## NEHMEN: das Glas fährt auf, die umgewandelten Kristalle steigen aus der Schale, laufen je Sorte
-## zusammen und werden zu Stücken (pieces = Sorte -> Zahl); am Signal released starten die Lichter,
-## der Rest bleibt liegen. Rückgabe = Dauer.
-func take(pieces: Dictionary = {}) -> float:
+## VERSCHMELZEN nach dem Boss-Sieg: das Glas fährt auf, die Kristalle, die seat schon als fort gemeldet
+## hat (sonst alle liegenden), steigen gestaffelt aus der Schale und ziehen über der Mitte zu EINEM
+## Punkt (merge_world); dort meldet merged. Rückgabe = Dauer.
+func merge() -> float:
 	var t0 := _clock
-	var converted := {}
-	for key: Variant in pieces:
-		var kind := kind_of(String(key))
-		converted[kind] = int(converted.get(kind, 0)) + int(pieces[key])
-	var leavers := _leavers(converted, false)
-	var points := {}
+	var leavers := _held()
+	if leavers.is_empty():
+		for key: String in _visuals:
+			if _visuals[key]["mode"] in ["rest", "pop", "fall"]:
+				leavers.append(key)
 	for key in leavers:
 		var v: Dictionary = _visuals[key]
+		v["from"] = _eval(v)
+		_disembody(v)
 		v["mode"] = "lift"
-		v["t0"] = t0
-		var kind: String = v["kind"]
-		var at := (v["to"] as Transform3D).origin
-		var acc: Array = points.get(kind, [Vector3.ZERO, 0])
-		points[kind] = [acc[0] + at, int(acc[1]) + 1]
-	var centers := {}
-	for kind: String in points:
-		var acc: Array = points[kind]
-		var c: Vector3 = acc[0] / float(acc[1])
-		centers[kind] = Vector3(c.x, LIFT_TOP, c.z)
-	_take = {"t0": t0, "released": false, "centers": centers, "pieces": converted}
+		v["t0"] = t0 + (_rand(hash(key), 11) + 0.5) * MERGE_STAGGER
+		v.erase("reborn")
+	_merge = {"t0": t0, "done": false}
+	_wake()
 	_busy = true
-	return TAKE_END
+	return MERGE_END
+
+## Wo das Licht des Verschmelzens steht (Welt).
+func merge_world() -> Vector3:
+	return to_global(MERGE_POINT)
+
+func merging() -> bool:
+	return not _merge.is_empty()
 
 ## Der Faktor steigt: Haufen und Messing pulsen einmal weiß.
 func pulse() -> float:
@@ -874,9 +937,9 @@ func pulse() -> float:
 	_busy = true
 	return PULSE_TIME
 
-## Die Kristalle, die gehen: was seat schon als fort gemeldet hat; fehlt eine Sorte dort, die
+## Die Kristalle, die gehen: was seat schon als fort gemeldet hat; fehlt eine Stufe dort, die
 ## obersten ihres Haufens im gewünschten Anteil (sie kehren danach zurück).
-func _leavers(wanted: Dictionary, share_of_shown: bool) -> Array[String]:
+func _leavers(wanted: Dictionary) -> Array[String]:
 	var out := _held()
 	var held_kinds := {}
 	for key in out:
@@ -891,8 +954,7 @@ func _leavers(wanted: Dictionary, share_of_shown: bool) -> Array[String]:
 				keys.append(key)
 		keys.sort_custom(func(a: String, b: String) -> bool: return int(a.get_slice(":", 1)) > int(b.get_slice(":", 1)))
 		var total := maxi(int(_state.get(kind, 0)) + int(wanted[kind]), 1)
-		var n := mini(keys.size(), maxi(1, int(round(float(keys.size()) * float(wanted[kind]) / float(total))))) \
-			if share_of_shown else mini(keys.size(), maxi(1, mini(int(wanted[kind]), 3)))
+		var n := mini(keys.size(), maxi(1, int(round(float(keys.size()) * float(wanted[kind]) / float(total)))))
 		for i in n:
 			_visuals[keys[i]]["reborn"] = true
 			out.append(keys[i])
@@ -920,35 +982,34 @@ func set_cover(on: bool) -> void:
 func cover() -> float:
 	return _cover
 
-## Wo Licht oder Körper einer Sorte starten (Welt): beim Nehmen die gehobenen Stücke, sonst der Haufen.
-func item_world(kind: String) -> Vector3:
-	kind = kind_of(kind)
-	var centers: Dictionary = _take.get("centers", {})
-	if centers.has(kind):
-		return to_global((centers[kind] as Vector3) + Vector3(0.0, 0.3, 0.0))
-	var c := PILE_CENTER
-	return to_global(Vector3(c.x, 0.3, c.y))
-
 # --- Abfragen (Tests) ---------------------------------------------------------------------------
 
 func state() -> Dictionary:
 	return _state.duplicate()
 
-func shown_count(kind := "") -> int:
+func shown_count(tier := "") -> int:
 	var n := 0
 	for key: String in _visuals:
 		var v: Dictionary = _visuals[key]
-		if v["mode"] not in ["shatter", "lift", "hold", "pending"] and (kind == "" or v["kind"] == kind):
+		if v["mode"] not in ["drain", "lift", "hold", "pending"] and (tier == "" or v["kind"] == tier):
 			n += 1
 	return n
 
-## Wie viele Splitter gerade fliegen.
-func shard_count() -> int:
-	return _shards.size()
+## Wie viele Kristalle gerade zum Licht aufsteigen.
+func rising_count() -> int:
+	var n := 0
+	for key: String in _visuals:
+		if String(_visuals[key].get("mode", "")) == "lift":
+			n += 1
+	return n
 
-## Wie viele Stücke einer Sorte gerade über dem Glas stehen.
-func piece_count(kind: String) -> int:
-	return int((_piece_multis[kind_of(kind)] as MultiMeshInstance3D).multimesh.visible_instance_count)
+## Wie viele Kristalle gerade zum Abfluss rutschen.
+func draining_count() -> int:
+	var n := 0
+	for key: String in _visuals:
+		if String(_visuals[key].get("mode", "")) == "drain":
+			n += 1
+	return n
 
 ## key -> Körper-lokale Lage, wie sie gerade steht.
 func pieces() -> Dictionary:
@@ -970,8 +1031,8 @@ func animating() -> bool:
 func veil() -> float:
 	return _veil()
 
-func glow_of(kind: String) -> float:
-	var material: ShaderMaterial = _gem_materials.get(kind_of(kind))
+func glow_of(tier: String) -> float:
+	var material: ShaderMaterial = _gem_materials.get(tier_of(tier))
 	return float(material.get_shader_parameter("glow")) if material != null else 0.0
 
 func glass_gap() -> Rect2:
@@ -990,8 +1051,8 @@ func tick(delta: float) -> void:
 	_dim = move_toward(_dim, _dim_to, delta * DIM_RATE)
 	_cover = move_toward(_cover, _cover_to, delta * DIM_RATE)
 	var still := is_equal_approx(_dim, _dim_to) and is_equal_approx(_cover, _cover_to)
-	if not _take.is_empty():
-		still = _tick_take() and still
+	if not _merge.is_empty():
+		still = _tick_merge() and still
 	if not _shatter.is_empty():
 		if _clock - float(_shatter["t0"]) >= SHATTER_END:
 			_shatter = {}
@@ -1004,37 +1065,67 @@ func tick(delta: float) -> void:
 			_glints.erase(kind)
 		else:
 			still = false
+	var live := _live()
+	if not is_equal_approx(_depth, _depth_to):
+		_depth = move_toward(_depth, _depth_to, delta * SINK_RATE)
+		_write_floor()
+		_wake()
+		still = false
+	var awake := false
+	var falling := false
 	for key: String in _visuals.keys():
 		var v: Dictionary = _visuals[key]
+		if v.has("body"):
+			_keep_inside(v)
 		match v["mode"]:
 			"pending":
 				still = false
 				if _clock - float(v["since"]) > PENDING_HOLD:
-					v["mode"] = "pop"
+					# Was niemand einzahlt, rollt von selbst aus dem Einlauf.
+					v["mode"] = "fall" if live else "pop"
 					v["t0"] = _clock
+					v["lane"] = absi(hash(key))
 			"hold":
 				still = false
 				if _clock - float(v["since"]) > LEAVE_HOLD:
+					_disembody(v)
 					_visuals.erase(key)
+			"fall" when live:
+				still = false
+				falling = true
+				if not v.has("body"):
+					if _clock >= float(v["t0"]):
+						_spawn(key)
+				elif (v["body"] as RigidBody3D).sleeping or _clock > float(v["t0"]) + FALL_MAX:
+					v["mode"] = "rest"
+			"rest":
+				if v.has("body") and not (v["body"] as RigidBody3D).sleeping:
+					awake = true
 			"pop", "fall":
 				still = false
 				if _clock >= float(v["t0"]) + maxf(float(v["dur"]), POP_TIME if v["mode"] == "pop" else 0.0):
 					v["mode"] = "rest"
-			"shatter":
+					if live:
+						_embody(key, v["to"])
+			"drain":
 				still = false
-				if _clock >= float(v["t0"]) + CRACK_TIME:
-					_spawn_shards(v)
+				if _clock >= float(v["t0"]) + DRAIN_TIME:
 					_end_leaver(key)
 			"lift":
 				still = false
-				if _take.is_empty() or _clock >= float(_take["t0"]) + TAKE_RELEASE:
+				if _merge.is_empty() or _clock >= float(_merge["t0"]) + MERGE_GATHER.y:
 					_end_leaver(key)
-	var alive: Array[Dictionary] = []
-	for shard in _shards:
-		if _clock - float(shard["t0"]) < SHARD_TIME:
-			alive.append(shard)
-	_shards = alive
-	if not _shards.is_empty():
+	# Ein Haufen, der nicht zur Ruhe kommt, wird nach SETTLE_MAX schlafen gelegt.
+	if awake and not falling:
+		_awake_for += delta
+		if _awake_for > SETTLE_MAX:
+			for key: String in _visuals:
+				if _visuals[key].has("body"):
+					(_visuals[key]["body"] as RigidBody3D).sleeping = true
+			awake = false
+	if not awake or falling:
+		_awake_for = 0.0 if not awake else _awake_for
+	if awake:
 		still = false
 	_write_all()
 	_write_glass()
@@ -1046,28 +1137,101 @@ func _end_leaver(key: String) -> void:
 	var v: Dictionary = _visuals[key]
 	if bool(v.get("reborn", false)) and (_layout["pieces"] as Dictionary).has(key):
 		v.erase("reborn")
-		v["mode"] = "pop"
+		v["mode"] = "fall" if _live() else "pop"
+		v["to"] = (_layout["pieces"] as Dictionary)[key]["xf"]
 		v["t0"] = _clock + 0.35
 		v["dur"] = 0.0
+		v["lane"] = absi(hash(key))
 	else:
 		_visuals.erase(key)
 
-func _spawn_shards(v: Dictionary) -> void:
-	var at := (v["to"] as Transform3D).origin
-	var seed := hash(at)
-	for i in SHARDS:
-		var a := TAU * (float(i) + _rand(seed, i) * 0.6) / float(SHARDS)
-		var out := Vector3(cos(a) * 0.45, 0.0, sin(a) * 1.0) * (3.0 + _rand(seed, i + 9) * 2.0)
-		_shards.append({"kind": v["kind"], "at": at, "vel": out + Vector3(0.0, 4.0 + _rand(seed, i + 3) * 2.0, 0.0),
-			"axis": Vector3(_rand(seed, i + 5), 1.0, _rand(seed, i + 7)).normalized(), "t0": _clock})
+# --- Körper ---------------------------------------------------------------------------------------
 
-func _tick_take() -> bool:
-	var t := _clock - float(_take["t0"])
-	if t >= TAKE_RELEASE and not bool(_take["released"]):
-		_take["released"] = true
-		released.emit()
-	if t >= TAKE_END:
-		_take = {}
+func _live() -> bool:
+	return physical and is_inside_tree()
+
+func _embody(key: String, xf: Transform3D, velocity := Vector3.ZERO, spin := Vector3.ZERO) -> RigidBody3D:
+	var v: Dictionary = _visuals[key]
+	_disembody(v)
+	if _gem_grip == null:
+		_gem_grip = PhysicsMaterial.new()
+		_gem_grip.friction = 0.5
+		_gem_grip.bounce = 0.25
+	var body := RigidBody3D.new()
+	body.collision_layer = PHYS_LAYER
+	body.collision_mask = PHYS_LAYER
+	body.gravity_scale = GRAVITY / maxf(float(ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)), 0.01)
+	body.physics_material_override = _gem_grip
+	body.continuous_cd = true
+	body.linear_damp = 0.05
+	body.angular_damp = 0.6
+	var hull := CollisionShape3D.new()
+	hull.shape = gem_shape(String(v["kind"]))
+	body.add_child(hull)
+	body.transform = Transform3D(xf.basis.orthonormalized(), xf.origin)
+	body.linear_velocity = velocity
+	body.angular_velocity = spin
+	add_child(body)
+	v["body"] = body
+	return body
+
+func _disembody(v: Dictionary) -> void:
+	if not v.has("body"):
+		return
+	v["to"] = _body_xf(v)
+	(v["body"] as RigidBody3D).queue_free()
+	v.erase("body")
+
+func _body_xf(v: Dictionary) -> Transform3D:
+	var xf := (v["body"] as RigidBody3D).transform
+	return Transform3D(xf.basis.scaled_local(Vector3.ONE * float(TIER_SCALE[v["kind"]])), xf.origin)
+
+## Der Kristall rollt aus dem Einlauf: auf seiner Bahn, längs voran.
+func _spawn(key: String) -> void:
+	var v: Dictionary = _visuals[key]
+	var seed := hash(key)
+	var lane := int(v.get("lane", 0)) % LANES
+	var at := inlet_point() + Vector3(-1.5, _rand(seed, 3) * INLET_HIGH * 0.2, (float(lane) - float(LANES - 1) * 0.5) * LANE_PITCH)
+	var velocity := Vector3(-SPAWN_SPEED * (1.0 + _rand(seed, 4) * 0.4), 0.0, _rand(seed, 5) * 2.0)
+	var spin := Vector3(_rand(seed, 6), _rand(seed, 7), _rand(seed, 8)) * 8.0
+	_embody(key, Transform3D(Basis(Vector3.RIGHT, _rand(seed, 9) * TAU), at), velocity, spin)
+
+## Ein Körper, der die Grube verläßt, kehrt an seinen Platz der Lage zurück.
+func _keep_inside(v: Dictionary) -> void:
+	var body: RigidBody3D = v["body"]
+	var at := body.position
+	if at.y > -_depth - 3.0 and at.y < RIM and rho_of(Vector2(at.x, at.z), half) < 1.05:
+		return
+	var to: Transform3D = v["to"]
+	body.linear_velocity = Vector3.ZERO
+	body.angular_velocity = Vector3.ZERO
+	body.transform = Transform3D(to.basis.orthonormalized(), Vector3(to.origin.x, maxf(to.origin.y, -_depth + 1.0), to.origin.z))
+
+func _wake() -> void:
+	for key: String in _visuals:
+		if _visuals[key].has("body"):
+			(_visuals[key]["body"] as RigidBody3D).sleeping = false
+	_busy = true
+
+## Wie tief der Boden gerade liegt (Tests).
+func floor_depth() -> float:
+	return _depth
+
+## Wie viele Kristalle einen Körper haben (Tests).
+func body_count() -> int:
+	var n := 0
+	for key: String in _visuals:
+		if _visuals[key].has("body"):
+			n += 1
+	return n
+
+func _tick_merge() -> bool:
+	var t := _clock - float(_merge["t0"])
+	if t >= MERGE_GATHER.y and not bool(_merge["done"]):
+		_merge["done"] = true
+		merged.emit()
+	if t >= MERGE_END:
+		_merge = {}
 		return true
 	return false
 
@@ -1079,6 +1243,8 @@ static func _ease(u: float) -> float:
 func _eval(v: Dictionary) -> Transform3D:
 	var to: Transform3D = v["to"]
 	var t := _clock - float(v["t0"])
+	if v.has("body"):
+		return _body_xf(v)
 	match v["mode"]:
 		"rest", "hold":
 			return to
@@ -1090,7 +1256,7 @@ func _eval(v: Dictionary) -> Transform3D:
 			var s := lerpf(0.2, 1.0, _ease(t / POP_TIME))
 			return Transform3D(to.basis.scaled_local(Vector3.ONE * s), to.origin)
 		"fall":
-			if t < 0.0:
+			if t < 0.0 or _live():
 				return _hidden(to)
 			var from: Transform3D = v["from"]
 			var u := clampf(t / float(v["dur"]), 0.0, 1.0)
@@ -1098,19 +1264,27 @@ func _eval(v: Dictionary) -> Transform3D:
 			at.y = lerpf(from.origin.y, to.origin.y, u * u)
 			var basis := from.basis.orthonormalized().slerp(to.basis.orthonormalized(), u)
 			return Transform3D(basis.scaled_local(Vector3.ONE * lerpf(0.6, 1.0, clampf(u * 3.0, 0.0, 1.0))), at)
-		"shatter":
+		"drain":
+			var lying: Transform3D = v.get("from", to)
 			if t < 0.0:
-				return to
-			var s := lerpf(1.0, 1.3, _ease(t / CRACK_TIME))
-			return Transform3D(to.basis.scaled_local(Vector3.ONE * s), to.origin)
+				return lying
+			var u := clampf(t / DRAIN_TIME, 0.0, 1.0)
+			var slide := _ease(minf(u / 0.7, 1.0))
+			var sink := _ease(maxf(u - 0.7, 0.0) / 0.3)
+			var at := lying.origin.lerp(Vector3(0.0, -_depth + 0.4, 0.0), slide)
+			at.y -= 1.6 * sink
+			return Transform3D(lying.basis.scaled_local(Vector3.ONE * maxf(1.0 - 0.85 * sink, 0.001)), at)
 		"lift":
-			var tt := _clock - float(_take.get("t0", _clock))
-			var centers: Dictionary = _take.get("centers", {})
-			var c: Vector3 = centers.get(v["kind"], (v["to"] as Transform3D).origin)
-			var u := _ease(inverse_lerp(TAKE_MERGE.x, TAKE_MERGE.y, tt))
-			var at := to.origin.lerp(c, u)
-			at.y = lerpf(to.origin.y, c.y, _ease(inverse_lerp(TAKE_LIFT.x, TAKE_LIFT.y, tt)))
-			return Transform3D(to.basis.scaled_local(Vector3.ONE * maxf(1.0 - u * 0.9, 0.001)), at)
+			# Steigen nach eigener Staffel, Zusammenziehen für alle zugleich (in einer Spirale).
+			var from: Transform3D = v.get("from", to)
+			var rise := _ease(inverse_lerp(MERGE_LIFT.x, MERGE_LIFT.y, t))
+			var gather := _ease(inverse_lerp(MERGE_GATHER.x, MERGE_GATHER.y, _clock - float(_merge.get("t0", _clock))))
+			var up := Vector3(from.origin.x, LIFT_TOP, from.origin.z)
+			var at := from.origin.lerp(up, rise)
+			var swirl := (up - MERGE_POINT).rotated(Vector3.UP, gather * 2.4) * (1.0 - gather)
+			at = at.lerp(MERGE_POINT + swirl, gather)
+			var spin := Basis(Vector3.UP, rise * 2.0 + gather * 4.0)
+			return Transform3D((spin * from.basis).scaled_local(Vector3.ONE * maxf(1.0 - gather * 0.85, 0.001)), at)
 	return to
 
 static func _hidden(xf: Transform3D) -> Transform3D:
@@ -1120,11 +1294,11 @@ func _veil() -> float:
 	var full := VEIL_FULL if bool(_layout.get("overfull", false)) else VEIL_DICE
 	return lerpf(lerpf(VEIL_IDLE, full, _dim), 1.0, _cover)
 
-## Offene Scheibe (Körper-lokal x0, z0, x1, z1): nur beim Nehmen.
+## Offene Scheibe (Körper-lokal x0, z0, x1, z1): nur beim Verschmelzen.
 func _gap_rect() -> Vector4:
-	if not _take.is_empty():
-		var t := _clock - float(_take["t0"])
-		var w := half.y * _ease(t / TAKE_GLASS) * (1.0 - _ease(inverse_lerp(TAKE_SINK.y - 0.25, TAKE_END, t)))
+	if not _merge.is_empty():
+		var t := _clock - float(_merge["t0"])
+		var w := half.y * _ease(t / MERGE_GLASS) * (1.0 - _ease(inverse_lerp(MERGE_CLOSE.x, MERGE_CLOSE.y, t)))
 		if w > 0.01:
 			return Vector4(-half.x - 0.2, -w, half.x + 0.2, w)
 		return Vector4()
@@ -1146,12 +1320,12 @@ func _write_glass() -> void:
 	var alarm := _alarm()
 	var pulse_now := _pulse_amount()
 	_ring_material.albedo_color = (RING_COLOR * 0.75).lerp(PULSE_COLOR, pulse_now * 0.8).lerp(ALARM, alarm)
-	for kind in CRYSTAL_KINDS:
+	for tier in TIERS:
 		var glint := 0.0
-		if _glints.has(kind):
-			var t := _clock - float(_glints[kind])
+		if _glints.has(tier):
+			var t := _clock - float(_glints[tier])
 			glint = sin(PI * clampf(t / PULSE_TIME, 0.0, 1.0)) if t >= 0.0 else 0.0
-		(_gem_materials[kind] as ShaderMaterial).set_shader_parameter("glow", pulse_now * 1.2 + glint * 0.8)
+		(_gem_materials[tier] as ShaderMaterial).set_shader_parameter("glow", pulse_now * 1.2 + glint * 0.8)
 	if _glass_skin == null:
 		return
 	_glass_skin.set_shader_parameter("veil", _veil())
@@ -1169,43 +1343,19 @@ func _write_glass() -> void:
 	var rim := ALARM if alarm >= pulse_now else PULSE_COLOR
 	_glass_skin.set_shader_parameter("rim_color", Color(rim.r, rim.g, rim.b, maxf(alarm, pulse_now * 0.5) * 0.65))
 
-## Schwärme aus _visuals, Splittern und der laufenden Umwandlung.
+## Schwärme aus _visuals.
 func _write_all() -> void:
-	var per_kind := {}
-	for kind in KINDS:
-		per_kind[kind] = [] as Array[Transform3D]
+	var per_tier := {}
+	for tier in TIERS:
+		per_tier[tier] = [] as Array[Transform3D]
 	for key: String in _visuals:
 		var v: Dictionary = _visuals[key]
-		(per_kind[v["kind"]] as Array[Transform3D]).append(_eval(v))
-	for shard in _shards:
-		var t := _clock - float(shard["t0"])
-		var at: Vector3 = shard["at"] + (shard["vel"] as Vector3) * t + Vector3(0.0, -0.5 * GRAVITY * 0.5 * t * t, 0.0)
-		var s := 0.38 * (1.0 - _ease(t / SHARD_TIME))
-		var basis := Basis(shard["axis"], t * 9.0).scaled(Vector3.ONE * maxf(s, 0.001))
-		(per_kind[shard["kind"]] as Array[Transform3D]).append(Transform3D(basis, at))
-	for kind in KINDS:
-		var multi: MultiMesh = (_multis[kind] as MultiMeshInstance3D).multimesh
-		var list: Array[Transform3D] = per_kind[kind]
+		(per_tier[v["kind"]] as Array[Transform3D]).append(_eval(v))
+	for tier in TIERS:
+		var multi: MultiMesh = (_multis[tier] as MultiMeshInstance3D).multimesh
+		var list: Array[Transform3D] = per_tier[tier]
 		if multi.instance_count < list.size():
 			multi.instance_count = list.size() + 16
 		for i in list.size():
 			multi.set_instance_transform(i, list[i])
 		multi.visible_instance_count = list.size()
-	_write_take_pieces()
-
-## Die Stücke der Umwandlung: sie wachsen, wo die Kristalle zusammenliefen, und gehen mit den Lichtern.
-func _write_take_pieces() -> void:
-	var t := _clock - float(_take.get("t0", 0.0))
-	var grow := _ease(inverse_lerp(TAKE_MERGE.x + 0.15, TAKE_MERGE.y, t)) \
-		* (1.0 - _ease(inverse_lerp(TAKE_RELEASE, TAKE_RELEASE + 0.25, t)))
-	var centers: Dictionary = _take.get("centers", {})
-	var converted: Dictionary = _take.get("pieces", {})
-	for kind in KINDS:
-		var multi: MultiMesh = (_piece_multis[kind] as MultiMeshInstance3D).multimesh
-		var n := mini(int(converted.get(kind, 0)), PIECE_CAP) if centers.has(kind) and grow > 0.001 else 0
-		var c: Vector3 = centers.get(kind, Vector3.ZERO)
-		for i in n:
-			var off := (float(i) - float(n - 1) * 0.5) * 0.9
-			var basis := Basis(Vector3.UP, 0.3 + float(i) * 0.4).scaled(Vector3.ONE * maxf(grow, 0.001))
-			multi.set_instance_transform(i, Transform3D(basis, c + Vector3(0.0, float(i % 2) * 0.12, off)))
-		multi.visible_instance_count = n

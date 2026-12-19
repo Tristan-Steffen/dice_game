@@ -40,7 +40,7 @@ func test_order_is_by_sort_then_list_and_capped_at_the_capacity() -> void:
 	assert_eq(int(order[packs[2].pack_uid]), 1)
 	assert_eq(int(order[packs[0].pack_uid]), 2, "dann Material")
 	var many: Array = []
-	for i in 45:
+	for i in StampStoreView.ROWS * StampStoreView.COLS + 5:
 		many.append(_stamp(BossStamp.PUNKT))
 	assert_eq(StampStoreView.order_of(many).size(), StampStoreView.ROWS * StampStoreView.COLS)
 
@@ -85,7 +85,7 @@ func test_a_tap_names_the_stamp_a_drag_does_not() -> void:
 	var first: int = packs[0].pack_uid
 	var at := view.pack_seat_px(first)
 	assert_eq(view.uid_at(at), first)
-	assert_eq(view.slot_of(packs[11].pack_uid), {"row": 0, "col": 11})
+	assert_eq(view.slot_of(packs[11].pack_uid), {"row": 1, "col": 1})
 	var pressed: Array = []
 	view.stamp_pressed.connect(func(uid: int) -> void: pressed.append(uid))
 	view.press(at)

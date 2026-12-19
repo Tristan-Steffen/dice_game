@@ -26,10 +26,10 @@ func _card_bet(payout := SideBet.Payout.PACKS) -> SideBet:
 	bet.payout_kind = payout
 	return bet
 
-func test_the_store_holds_thirty_six() -> void:
-	assert_eq(GameRun.STORE_CAPACITY, 36)
-	assert_eq(StampStoreView.ROWS * StampStoreView.COLS, GameRun.STORE_CAPACITY, "3 × 12 Schlitze")
-	_fill(35)
+func test_the_store_holds_fifty() -> void:
+	assert_eq(GameRun.STORE_CAPACITY, 50)
+	assert_eq(StampStoreView.ROWS * StampStoreView.COLS, GameRun.STORE_CAPACITY, "5 × 10 Schlitze")
+	_fill(49)
 	assert_eq(run.store_free(), 1)
 	assert_false(run.store_full())
 	_fill(1)

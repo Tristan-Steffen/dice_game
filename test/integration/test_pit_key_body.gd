@@ -4,25 +4,18 @@ extends GutTest
 func _key() -> PitKeyBody:
 	var key := PitKeyBody.new()
 	add_child_autofree(key)
-	key.setup()
+	key.setup("WÜRFELN")
 	return key
 
-func test_words_split_the_button_text() -> void:
-	assert_eq(PitKeyBody.words("Nehmen · 180"), {"line": "NEHMEN", "sub": "180"})
-	assert_eq(PitKeyBody.words("Würfeln"), {"line": "WÜRFELN", "sub": ""})
-
-func test_seat_writes_text_and_light() -> void:
+func test_the_key_shows_only_its_word() -> void:
 	var key := _key()
-	assert_eq(key.line_text(), "", "ohne Zustand dunkel und stumm")
-	assert_false(key.live())
-	key.seat({"shown": true, "enabled": true, "text": "Neuwurf (2) · Topf!", "color": Color.GREEN})
-	assert_eq(key.line_text(), "NEUWURF (2)")
-	assert_eq(key.sub_text(), "Topf!")
+	assert_eq(key.line_text(), "WÜRFELN")
+	assert_false(key.live(), "ohne Zustand dunkel")
+	key.seat({"shown": true, "enabled": true, "color": Color.GREEN})
+	assert_eq(key.line_text(), "WÜRFELN", "kein Zusatz, was auch immer der Knopf sagt")
 	assert_true(key.live())
-	key.seat({"shown": true, "enabled": false, "text": "Nehmen", "color": Color.GOLD})
+	key.seat({"shown": true, "enabled": false, "color": Color.GOLD})
 	assert_false(key.live(), "gesperrt nimmt sie keinen Druck")
-	key.seat({"shown": false})
-	assert_eq(key.line_text(), "")
 
 func test_hit_measures_the_cap() -> void:
 	var key := _key()
@@ -41,4 +34,4 @@ func test_a_press_dips_and_returns() -> void:
 
 func test_the_keys_fit_the_corners_of_the_frame() -> void:
 	assert_lt(PitKeyBody.HALF.x * 2.0 + PitKeyBody.SEAM_GROW * 2.0, DicePit.PIT_HALF_X - DicePit.OPEN_HALF_X + 1.6)
-	assert_lt(PitKeyBody.HALF.y, 2.75)
+	assert_lt(PitKeyBody.HALF.y, 2.1, "nur so breit wie ihr Wort")

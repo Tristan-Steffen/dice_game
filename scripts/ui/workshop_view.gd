@@ -16,7 +16,7 @@ const GOLD := Color("#ffd319")
 const U_PER_FACE := 11.0
 ## Fuge zwischen Streifen und Lager, in u.
 const DRUM_SHELF_GAP := 4.0
-## Mindestfuge zwischen Lager und Info-Schirm, in u.
+## Fuge zwischen Info-Schirm und Lager darunter, in u.
 const INFO_GAP := PressBenchView.COLUMN_GAP_UNITS
 ## Rückfall-Zelle des Lagers ohne gemeldete Würfelkante, in u.
 const CELL_FALLBACK_UNITS := 14.4
@@ -146,10 +146,10 @@ static func drum_layout(pool: Rect2, die_edge: float, u: float, pit_floor := 0.0
 		bank["matrix"] = matrix
 		bank["area"] = (bank["area"] as Rect2).merge(matrix)
 		strip = strip.merge(matrix)
-		# Der Info-Schirm füllt die Spalte rechts neben Brett und Lager bis zur Unterkante des Lagers.
-		var left := maxf(info.position.x, store.end.x + u * INFO_GAP)
-		var info_end := maxf(store.end.y, info.position.y + 1.0)
-		bank["info"] = Rect2(left, info.position.y, info.end.x - left, info_end - info.position.y)
+		# Der Info-Schirm steht unter den Tasten über dem Lager und endet rechts bündig mit ihm.
+		var info_end := maxf(store.position.y - u * INFO_GAP, info.position.y + 1.0)
+		var info_w := maxf(store.end.x - info.position.x, 1.0)
+		bank["info"] = Rect2(info.position.x, info.position.y, info_w, info_end - info.position.y)
 	# Das Fenster trägt den Info-Schirm nur ab der Oberkante des Streifens.
 	var info_now: Rect2 = bank["info"]
 	var info_top := maxf(info_now.position.y, strip.position.y)

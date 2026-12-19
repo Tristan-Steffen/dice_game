@@ -197,13 +197,13 @@ func test_backup_patches_shape_the_pot() -> void:
 	_install(Patch.SNAPSHOT, 1)
 	assert_almost_eq(run.pot_deposit_bonus(), float(Patch.CATALOG[Patch.INCREMENT]["values"][0]) / 100.0, 0.0001)
 	_install(Patch.ARCHIVE, 5, LEG)
-	run.pot.crystals[Pot.WARE_MONEY] = 100
-	run.pot.crystals[Pot.WARE_ENERGY] = 4
+	run.pot.crystals[Pot.TIER_PLAIN] = 100
+	run.pot.crystals[Pot.TIER_RARE] = 4
 	run.apply_round_start_charms()
-	# Zwei Plätze sind belegt: drei legendäre Archive, +30 %.
-	assert_eq(int(run.pot.crystals[Pot.WARE_MONEY]), 130, "Archiv: die Kristalle wachsen zu Rundenbeginn")
-	assert_eq(int(run.pot.crystals[Pot.WARE_ENERGY]), 5)
-	assert_eq(int(run.rig_round_begin["pot_crystals"][Pot.WARE_MONEY]), 30)
+	# Zwei Plätze sind belegt: drei legendäre Archive, +30 % neu gezogene Kristalle.
+	assert_eq(run.pot.total(), 104 + 31, "Archiv: die Kristalle wachsen zu Rundenbeginn")
+	var grown: Dictionary = run.rig_round_begin["pot_crystals"]
+	assert_eq(int(grown[Pot.TIER_PLAIN]) + int(grown[Pot.TIER_RARE]) + int(grown[Pot.TIER_JACKPOT]), 31)
 	assert_eq(int(run.rig_round_begin["pot_added"]), 31)
 
 func test_maintenance_pays_each_cleared_round() -> void:
@@ -212,18 +212,20 @@ func test_maintenance_pays_each_cleared_round() -> void:
 	assert_eq(int(r["money"]), 2)
 	assert_eq(run.money, 2)
 
-func test_snapshot_adds_crystals_before_converting() -> void:
+func test_snapshot_raises_the_value_when_taking() -> void:
 	_install(Patch.SNAPSHOT, 2, LEG)
-	run.pot.crystals[Pot.WARE_GOODS] = int(Pot.PRICE[Pot.WARE_GOODS])
+	run.pot.crystals[Pot.TIER_PLAIN] = 100
 	run.pot_payout_pending = true
+	var boosted := floori(100.0 * (1.0 + run.rig.take_bonus()) + 0.000001)
+	run.pot_offers = PotBundle.roll(run, run.pot.value_with(run.rig.take_bonus()))
 	var r := run.take_pot()
-	var boosted := floori(float(Pot.PRICE[Pot.WARE_GOODS]) * (1.0 + run.rig.take_bonus()) + 0.000001)
-	assert_eq(int(r["pieces"][Pot.WARE_GOODS]), boosted / int(Pot.PRICE[Pot.WARE_GOODS]))
-	assert_eq(int(run.pot.crystals[Pot.WARE_GOODS]), boosted % int(Pot.PRICE[Pot.WARE_GOODS]))
+	assert_gt(boosted, 100)
+	assert_eq(int(r["value"]), boosted)
+	assert_eq(run.pot.value(), boosted - int((r["bundle"] as Dictionary)["spent"]))
 
 func test_live_system_is_never_taken_and_clears_each_leg() -> void:
 	_install(Patch.LIVE_SYSTEM)
-	run.pot.crystals[Pot.WARE_MONEY] = 30
+	run.pot.crystals[Pot.TIER_PLAIN] = 30
 	run.apply_round_start_charms()
 	run.raise_pot()
 	assert_almost_eq(run.pot.factor(), 1.5, 0.0001)
@@ -236,16 +238,16 @@ func test_live_system_is_never_taken_and_clears_each_leg() -> void:
 	assert_true(run.pot.is_empty(), "nach dem Boss beginnt er leer")
 	assert_almost_eq(run.pot.factor(), 1.0, 0.0001)
 	assert_eq(run.last_leg_pot_cleared, held)
-	assert_gte(int(held[Pot.WARE_MONEY]), 30)
+	assert_gte(int(held[Pot.TIER_PLAIN]), 30)
 
 func test_cold_storage_trades_crystals_for_the_factor() -> void:
 	_install(Patch.COLD_STORAGE)
-	run.pot.crystals[Pot.WARE_MONEY] = 30
+	run.pot.crystals[Pot.TIER_PLAIN] = 30
 	run.pot.keeps = 2
 	run.round_goal = 100
 	run.round_points = 300
 	var f := run.book_fumble(false)
-	assert_eq(int(run.pot.crystals[Pot.WARE_MONEY]), 30, "Fumbles zerstören keine Kristalle")
+	assert_eq(int(run.pot.crystals[Pot.TIER_PLAIN]), 30, "Fumbles zerstören keine Kristalle")
 	assert_almost_eq(float(f["factor"]), 1.0, 0.0001, "der Faktor fällt auf ×1")
 	run.apply_round_start_charms()
 	_win_boss()
@@ -257,7 +259,7 @@ func test_cold_storage_trades_crystals_for_the_factor() -> void:
 func test_rollback_restores_the_table_and_halves_the_pot() -> void:
 	_fixed_pool(5)
 	run.rig.add(Expansion.ROLLBACK)
-	run.pot.crystals[Pot.WARE_MONEY] = 20
+	run.pot.crystals[Pot.TIER_PLAIN] = 20
 	run.pot.keeps = 4
 	engine.begin_round()
 	run.round_goal = 100000
@@ -275,7 +277,7 @@ func test_rollback_restores_the_table_and_halves_the_pot() -> void:
 	assert_eq(engine.selected.slice(0, 2), [true, true], "die gehaltenen Würfel bleiben gehalten")
 	assert_true(engine.has_rolled, "die Hand läuft weiter")
 	assert_eq(run.round_points, points, "die Punkte sind gerettet")
-	assert_eq(int(run.pot.crystals[Pot.WARE_MONEY]), 10, "die Kristalle halbieren sich trotzdem")
+	assert_eq(int(run.pot.crystals[Pot.TIER_PLAIN]), 10, "die Kristalle halbieren sich trotzdem")
 	assert_eq(run.pot.keeps, 4, "der Faktor bleibt")
 	assert_eq(run.farkle_count, 0, "kein Fumble")
 	result = engine.throw(_s([0, 1]))
@@ -286,7 +288,7 @@ func test_rollback_restores_the_table_and_halves_the_pot() -> void:
 func test_manual_undo_costs_nothing_and_a_fumble_after_it_costs_everything() -> void:
 	_fixed_pool(5)
 	_install(Patch.UNDO)
-	run.pot.crystals[Pot.WARE_MONEY] = 20
+	run.pot.crystals[Pot.TIER_PLAIN] = 20
 	run.pot.keeps = 4
 	engine.begin_round()
 	run.round_goal = 100000
@@ -298,7 +300,7 @@ func test_manual_undo_costs_nothing_and_a_fumble_after_it_costs_everything() -> 
 	assert_false(engine.undo().is_empty())
 	assert_eq(engine.values, values)
 	assert_eq(run.pot.keeps, 4, "von Hand bleibt der Faktor")
-	assert_eq(int(run.pot.crystals[Pot.WARE_MONEY]), 20)
+	assert_eq(int(run.pot.crystals[Pot.TIER_PLAIN]), 20)
 	assert_true(engine.undo().is_empty(), "einmal je Hand")
 	var result := engine.throw(_s([0]))
 	assert_eq(result["reason"], "rollback", "der Rollback der Runde greift nach dem Undo")

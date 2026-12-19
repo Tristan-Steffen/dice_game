@@ -4,23 +4,20 @@ extends Node3D
 ## Lokal: Ursprung = Mitte auf dem Rahmen, +X Bild-oben, +Z Bild-rechts.
 
 ## Halbe Maße der Kappe (x Bild-oben, z Bild-rechts) und Länge ihrer Spitzen.
-const HALF := Vector2(1.2, 2.6)
-const TIP := 0.7
+const HALF := Vector2(0.62, 1.95)
+const TIP := 0.5
 const BASE_HIGH := 0.1
 const CAP_HIGH := 0.34
 const SEAM_GROW := 0.14
 const PRESS_DROP := 0.14
 const PRESS_TIME := 0.16
 const LINE_HEIGHT := 0.72
-const SUB_HEIGHT := 0.62
 const CAP_COLOR := Color(0.035, 0.037, 0.045)
 const OFF_COLOR := Color(0.1, 0.1, 0.11)
-const SPLIT := " · "
 
 var _cap: Node3D
 var _seam: StandardMaterial3D
 var _line: Label3D
-var _sub: Label3D
 var _shown := {}
 var _press := 0.0
 
@@ -48,12 +45,8 @@ static func prism(points: PackedVector2Array, y0: float, y1: float) -> ArrayMesh
 			st.add_vertex(v)
 	return st.commit()
 
-## Aufschrift einer Taste: {line, sub} aus dem Text des Knopfs („Nehmen · 180“).
-static func words(text: String) -> Dictionary:
-	var parts := text.split(SPLIT, true, 1)
-	return {"line": parts[0].to_upper(), "sub": parts[1] if parts.size() > 1 else ""}
-
-func setup() -> void:
+## word = die feste Aufschrift (NEHMEN, WÜRFELN).
+func setup(word := "") -> void:
 	for child in get_children():
 		child.free()
 	_shown = {}
@@ -65,8 +58,7 @@ func setup() -> void:
 	_part(_cap, "Saum", outline(SEAM_GROW), BASE_HIGH, BASE_HIGH + CAP_HIGH * 0.7, _seam)
 	_part(_cap, "Deckel", outline(), BASE_HIGH, BASE_HIGH + CAP_HIGH, StationParts.lit(CAP_COLOR))
 	var top := BASE_HIGH + CAP_HIGH + 0.012
-	_line = StationParts.label(_cap, "Wort", "", Vector3(0.0, top, 0.0), LINE_HEIGHT, OFF_COLOR)
-	_sub = StationParts.label(_cap, "Zusatz", "", Vector3(-0.42, top, 0.0), SUB_HEIGHT, OFF_COLOR)
+	_line = StationParts.label(_cap, "Wort", word, Vector3(0.0, top, 0.0), LINE_HEIGHT, OFF_COLOR)
 	seat({}, true)
 
 func _part(host: Node3D, part: String, points: PackedVector2Array, y0: float, y1: float, material: Material) -> void:
@@ -77,10 +69,10 @@ func _part(host: Node3D, part: String, points: PackedVector2Array, y0: float, y1
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	host.add_child(node)
 
-## state = {shown, enabled, text, color, hover}; schreibt nur den Wechsel.
+## state = {shown, enabled, color, hover}; schreibt nur den Wechsel.
 func seat(state: Dictionary, hard := false) -> void:
 	var want := {"shown": bool(state.get("shown", false)), "enabled": bool(state.get("enabled", false)),
-		"text": String(state.get("text", "")), "color": state.get("color", OFF_COLOR), "hover": bool(state.get("hover", false))}
+		"color": state.get("color", OFF_COLOR), "hover": bool(state.get("hover", false))}
 	if hard:
 		_press = 0.0
 		_cap.position.y = 0.0
@@ -92,20 +84,10 @@ func seat(state: Dictionary, hard := false) -> void:
 	var glow := color * (1.0 if want["hover"] else 0.8) if live else (color * 0.28 if want["shown"] else OFF_COLOR)
 	glow.a = 1.0
 	_seam.albedo_color = glow
-	var said := words(want["text"]) if want["shown"] else {"line": "", "sub": ""}
-	var two: bool = said["sub"] != ""
-	_line.text = said["line"]
-	_sub.text = said["sub"]
-	_line.position.x = 0.36 if two else 0.0
-	var ink := (color.lightened(0.25) if live else Color(0.4, 0.4, 0.42))
-	_line.modulate = ink
-	_sub.modulate = ink
+	_line.modulate = color.lightened(0.25) if live else (Color(0.4, 0.4, 0.42) if want["shown"] else Color(0.2, 0.2, 0.22))
 
 func line_text() -> String:
 	return _line.text
-
-func sub_text() -> String:
-	return _sub.text
 
 func live() -> bool:
 	return bool(_shown.get("shown", false)) and bool(_shown.get("enabled", false))

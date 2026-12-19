@@ -1,11 +1,10 @@
 class_name PressBenchView
 extends Control
-## Die PRÄGEBANK (Plan docs/plan_entlader_zwei_bloecke.md): rechts am Vorrat ZWEI BRETTER
-## nebeneinander, je eines für einen der beiden Blöcke, die der Tisch auflegt (GameRun.bench_blocks;
-## sechs Würfel als Spalten, Reihe r = Seite DieNet.LINE[r]) auf EINEM Sockel, davor EIN Band mit
-## vier LESERN (Plan docs/plan_stempel_riegel.md), daneben die Tasten, darunter Ziffern-Matrix und
-## INFO-SCHIRM. EIN Plan gilt beiden Brettern an derselben Lage; nur eine Seele gehört dem Brett, auf
-## das sie geklickt wird. Stempel stecken als RIEGEL (StampStick, gestellt von scene_root) in den
+## Die PRÄGEBANK (Plan docs/plan_block_brett.md): rechts am Vorrat das BRETT für den Block, den
+## der Tisch je Runde zufällig auflegt (GameRun.bench_blocks; sechs Würfel als Spalten, Reihe r =
+## Seite DieNet.LINE[r]) auf dem Sockel, davor das Band mit vier LESERN (Plan
+## docs/plan_stempel_riegel.md), daneben die Tasten, darunter Ziffern-Matrix und INFO-SCHIRM. Der
+## Code rechnet über BOARDS Bretter (Bucht = Brett × BLOCK + Spalte); im Spiel ist es eines. Stempel stecken als RIEGEL (StampStick, gestellt von scene_root) in den
 ## Lesern: die Bank MELDET nur, welcher aktiv ist (held), was geheftet ist (laid) und was in welchem
 ## Leser steckt, samt Rechtecken in Display-Pixeln; Sockel, Band und Leser baut PressBenchBody.
 ## Gebucht wird in scene_root (press_requested → press_cards → play_steps).
@@ -28,7 +27,7 @@ signal block_struck(block: int)
 signal discharge_changed(on: bool)
 
 const BLOCK := 6
-## Zwei Bretter: Bucht = Brett × BLOCK + Spalte.
+## Bretter der Bank: Bucht = Brett × BLOCK + Spalte.
 const BOARDS := GameRun.BENCH_BLOCKS
 ## Maße in Einheiten u (im Spiel u = 5,042 Display-px bei 1280 × 720).
 ## Breiter als jede andere Fuge: der Sockel steht hoch und verdeckt sie aus der Schräge.
@@ -57,8 +56,8 @@ const INFO_COLUMN_UNITS := 50.0
 ## Maße der Leser in Welt (Plan docs/plan_stempel_riegel.md): eine Brettzelle ist die Würfelkante
 ## 1,92 Welt mal die Teilung der Spalte (Luft zwischen den Platten).
 const BOARD_CELL_WORLD := 1.92 * DieBloom.LINE_PITCH
-## Die Fuge zwischen den Brettern ist die des Lagers darunter: so bleibt es spaltengenau.
-const BOARD_GAP_WORLD := StampStoreView.SPLIT
+## Die Fuge zwischen zwei Brettern (nur mit BOARDS > 1).
+const BOARD_GAP_WORLD := 0.6
 const BAND_WORLD := 1.04
 const WINDOW_WORLD := Vector2(2.1, 0.96)
 const READER_PITCH_WORLD := 2.5
@@ -88,7 +87,7 @@ const DISCHARGE_SUB_ON := "an · %d Energie"
 const DISCHARGE_SUB_OFF := "aus"
 const DISCHARGE_SUB_LOCKED := "gesperrt"
 const ALL_BLOCKS_TEXT := "allen Blöcken"
-const FLASHOVER_TEXT := "%s (+%s %% dritter)"
+const FLASHOVER_TEXT := "%s (+%s %% weiterer)"
 const PRESS_READY := "%d Stempel · %s"
 const BLOCKS_TEXT := "Blöcke %d + %d"
 const BLOCK_TEXT := "Block %d"
@@ -100,7 +99,7 @@ const DIGITS_SUB_OFF := "ganze Zahl"
 const DIGITS_TITLE := "Endziffer"
 const DIGITS_BODY := "Zeigt auf dem Brett von jeder Zahl nur die letzte Ziffer – die zählt für Kombinationen. Nur Anzeige."
 const STEP_CARD := "Stempel aus dem Lager wählen"
-const STEP_PLACE := "Klick aufs Brett heftet auf beide · Rechtsklick dreht"
+const STEP_PLACE := "Klick aufs Brett heftet · Rechtsklick dreht"
 const STEP_READY := "Bereit – PRÄGEN drücken"
 const ERROR_TEXTS := {
 	"row": "Kein Block auf der Bank",
@@ -202,8 +201,8 @@ func _init() -> void:
 # --- LAYOUT (rein gerechnet) --------------------------------------------------------------
 
 ## Die ganze Bank aus dem Vorrats-Rechteck: rechts am Vorrat (oben bündig mit der Fassung des
-## Vorrats, rise über dem Loch) auf dem SOCKEL zwei BRETTER mit schmaler Fuge (je sechs Spalten zu
-## Nummernschild, Fassung, sechs Zellen), davor das BAND mit vier Lesern mittig unter beiden,
+## Vorrats, rise über dem Loch) auf dem SOCKEL das BRETT (sechs Spalten zu
+## Nummernschild, Fassung, sechs Zellen), davor das BAND mit vier Lesern mittig darunter,
 ## rechts daneben die Tasten PRÄGEN, ENDZIFFER und ENTLADEN, darunter der INFO-SCHIRM (ohne right_edge im
 ## Streifen); unter allem der Streifen mit der Matrix (unter dem Vorrat). Die Zelle ist die
 ## Würfelkante (edge) mal LINE_PITCH; edge <= 0 = aus der Höhe gerechnet. Nie wird eine Zelle kleiner.

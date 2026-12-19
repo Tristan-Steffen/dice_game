@@ -6,19 +6,23 @@ extends Node3D
 ## ANZEIGE (die Menge) - SPEICHER - WANDLER (digitalisiert am Rundenende) - STECKLEISTE zum Bus.
 ## Lokal: +X = Bild-oben, +Z = Bild-rechts, Ursprung = Mitte der Unterseite. Reine Anzeige.
 
-## Das Tablett füllt den Plot (längs X, quer Z) und ist DECK hoch.
-const TRAY := Vector2(4.1, 8.8)
+## Das Tablett füllt den Wett-Plot (Welt 3,01 × 6,27; längs X, quer Z) und ist DECK hoch.
+const TRAY := Vector2(3.0, 6.25)
 const DECK := 0.9
 const PLATE := 0.05
-const DISPLAY_Z := Vector2(-4.2, -1.85)
-const STORE_Z := Vector2(-1.7, 2.6)
-const CONVERT_Z := Vector2(2.8, 3.65)
-const PLUG_Z := Vector2(3.8, 4.4)
-const CHIP_PITCH := 0.36
-const CHIP_LEAN := 0.66      # so weit lehnen die Chips aus der Senkrechten (rad)
+const DISPLAY_Z := Vector2(-3.0, -1.55)
+const STORE_Z := Vector2(-1.4, 1.65)
+const CONVERT_Z := Vector2(1.85, 2.5)
+const PLUG_Z := Vector2(2.62, 3.125)
+## Halbe Breite von Anzeige, Wandler und Steckleiste (längs X).
+const DISPLAY_HALF := 1.0
+const CONVERT_HALF := 0.8
+const PLUG_HALF := 1.15
+const CHIP_PITCH := 0.31
+const CHIP_LEAN := 0.4       # so weit lehnen die Chips aus der Senkrechten (rad)
 const CHIP_SUNK := 0.62      # so tief steht ihr unterer Rand im Tablett
 const CELL_PITCH := 0.43
-const CELLS := 10
+const CELLS := 7
 const MONEY := Color(0.36, 1.0, 0.62)
 const ENERGY := Color(0.66, 0.44, 1.0)
 const DARK := Color(0.02, 0.022, 0.03)
@@ -32,13 +36,14 @@ const ENERGY_DECK := Color(0.2, 0.17, 0.36)     # violett eloxiertes Aluminium u
 const ENERGY_FLANK := Color(0.42, 0.44, 0.5)
 const INK_LIGHT := Color(0.82, 0.86, 0.82)
 ## EINZELSTÜCKE: ein Würfel, eine Karte, ein Modul - je in einem Sockel, der es mißt.
-const ITEM_DISPLAY_Z := Vector2(-4.2, -2.75)
-const ITEM_STORE_Z := Vector2(-2.6, 2.75)
-const ITEM_CONVERT_Z := Vector2(2.9, 3.65)
-## Das Stempel-Tablett: ein Bett für 3 × 1 Würfelkanten (5,76) längs.
-const CARD_DISPLAY_Z := Vector2(-4.2, -3.1)
-const CARD_STORE_Z := Vector2(-3.0, 3.05)
-const CARD_CONVERT_Z := Vector2(3.15, 3.72)
+const ITEM_DISPLAY_Z := Vector2(-3.0, -2.15)
+const ITEM_STORE_Z := Vector2(-2.05, 2.0)
+const ITEM_CONVERT_Z := Vector2(2.12, 2.6)
+const ITEM_PLUG_Z := Vector2(2.7, 3.125)
+## Das Stempel-Tablett: der Riegel liegt quer und füllt es fast; sein Lesekopf ist der Wandler.
+const CARD_DISPLAY_Z := Vector2(-3.03, -2.3)
+const CARD_STORE_Z := Vector2(-2.25, 2.4)
+const CARD_PLUG_Z := Vector2(2.55, 3.125)
 const ITEM_DRAIN := 0.5
 const CARD_DECK := Color(0.12, 0.13, 0.16)      # Graphit eines Lesegeräts
 const CARD_FLANK := Color(0.45, 0.47, 0.52)
@@ -67,6 +72,8 @@ var _store_z := STORE_Z
 var _convert_z := CONVERT_Z
 var _plug_z := PLUG_Z
 var _single := false
+## Ohne Wandler-Chip führen die Züge vom Speicher gleich in die Steckleiste.
+var _converter := true
 ## Halbe Öffnung der Mulde eines Einzelstücks (längs X, quer Z).
 var seat_half := Vector2.ZERO
 
@@ -146,7 +153,7 @@ func _tray(tint: Color, amount: String, unit: String, device: String, chip: Stri
 	rim.material_override = StationParts.steel(flank_color.lightened(0.25), 0.35)
 	rim.position = Vector3(0, DECK, 0)
 	add_child(rim)
-	StationParts.label(self, "Geraet", device, Vector3(TRAY.x * 0.5 - 0.34, DECK + 0.004, (_store_z.x + _store_z.y) * 0.5), 0.28, _ink)
+	StationParts.label(self, "Geraet", device, Vector3(TRAY.x * 0.5 - 0.18, DECK + 0.004, (_store_z.x + _store_z.y) * 0.5), 0.16, _ink)
 	# Schrauben in den Ecken, Pin-1-Marke, Bestückungs-Winkel um den Speicher
 	for sx: float in [-1.0, 1.0]:
 		for sz: float in [-1.0, 1.0]:
@@ -155,16 +162,16 @@ func _tray(tint: Color, amount: String, unit: String, device: String, chip: Stri
 	var silk: Array[Transform3D] = []
 	for sx: float in [-1.0, 1.0]:
 		for z: float in [_store_z.x - 0.08, _store_z.y + 0.08]:
-			silk.append(StationParts.cube(Vector3(0.4, 0.008, 0.03), Vector3(sx * 1.78, DECK + 0.004, z)))
+			silk.append(StationParts.cube(Vector3(0.2, 0.008, 0.03), Vector3(sx * (TRAY.x * 0.5 - 0.22), DECK + 0.004, z)))
 	StationParts.swarm(self, "Winkel", silk, StationParts.lit(_ink))
-	StationParts.cyl(self, "Pin1", 0.07, 0.01, Vector3(TRAY.x * 0.5 - 0.6, DECK + 0.005, -TRAY.y * 0.5 + 0.6), StationParts.lit(_ink), 12)
+	StationParts.cyl(self, "Pin1", 0.07, 0.01, Vector3(TRAY.x * 0.5 - 0.22, DECK + 0.005, -TRAY.y * 0.5 + 0.56), StationParts.lit(_ink), 12)
 	# ANZEIGE: in ihrer Fassung versenkt
 	var dz := (_display_z.x + _display_z.y) * 0.5
 	var dw := _display_z.y - _display_z.x
-	_well(-1.25, 1.25, _display_z.x + 0.1, _display_z.y - 0.1, 0.08, StationParts.lit(DARK))
+	_well(-DISPLAY_HALF, DISPLAY_HALF, _display_z.x + 0.1, _display_z.y - 0.1, 0.08, StationParts.lit(DARK))
 	var frame := MeshInstance3D.new()
 	frame.name = "Anzeigerahmen"
-	frame.mesh = ChipFrameView.ring_mesh(Vector2(1.25, dw * 0.5 - 0.1), 0.08, ChipFrameView.collar(-0.08, 0.0, 0.04, 0.02))
+	frame.mesh = ChipFrameView.ring_mesh(Vector2(DISPLAY_HALF, dw * 0.5 - 0.1), 0.08, ChipFrameView.collar(-0.08, 0.0, 0.04, 0.02))
 	frame.material_override = StationParts.steel(ChipFrameView.STEEL, 0.3)
 	frame.position = Vector3(0, DECK, dz)
 	add_child(frame)
@@ -174,38 +181,42 @@ func _tray(tint: Color, amount: String, unit: String, device: String, chip: Stri
 		_amount = _name_on_display(amount, dz, dw, tint)
 	else:
 		_amount = StationParts.label(self, "Menge", amount, Vector3(-0.04, DECK - 0.066, dz),
-			minf(2.1, (dw - 0.4) / (float(amount.length()) * 0.62)), tint)
-	StationParts.label(self, "Einheit", unit, Vector3(-1.62, DECK + 0.004, dz), 0.28, tint if ink == INK_LIGHT else ink)
-	# WANDLER: ein Chip in seinem Sockel, das Fenster in der Farbe der Währung
-	var cz := (_convert_z.x + _convert_z.y) * 0.5
-	var cw := _convert_z.y - _convert_z.x
-	_well(-1.0, 1.0, _convert_z.x, _convert_z.y, 0.3)
-	StationParts.box(self, "Wandler", Vector3(1.7, 0.34, cw - 0.2), Vector3(0, DECK - 0.3 + 0.17, cz), StationParts.steel(Color(0.13, 0.135, 0.16), 0.1))
-	_window = StationParts.lit(dim)
-	StationParts.box(self, "Wandlerfenster", Vector3(0.8, 0.012, cw - 0.5), Vector3(0.25, DECK + 0.046, cz), _window)
-	StationParts.label(self, "Wandlerschrift", chip, Vector3(-0.5, DECK + 0.046, cz),
-		minf(0.24, (cw - 0.3) / (float(chip.length()) * 0.62)), SILK)
-	var pads: Array[Transform3D] = []
-	for i in 6:
-		for side: float in [-1.0, 1.0]:
-			pads.append(StationParts.cube(Vector3(0.14, 0.012, 0.12), Vector3((float(i) - 2.5) * 0.3, DECK + 0.006, cz + side * (cw * 0.5 + 0.1))))
-	StationParts.swarm(self, "Wandlerpads", pads, StationParts.steel(ChipFrameView.GOLD, 0.3))
+			minf(1.5, (dw - 0.4) / (float(amount.length()) * 0.62)), tint)
+	StationParts.label(self, "Einheit", unit, Vector3(-TRAY.x * 0.5 + 0.25, DECK + 0.004, dz), 0.18, tint if ink == INK_LIGHT else ink)
+	_bus = StationParts.lit(Color(tint.r * 0.45, tint.g * 0.45, tint.b * 0.45))
+	var runs: Array[Vector2] = [Vector2(_store_z.y, _plug_z.x)]
+	if _converter:
+		# WANDLER: ein Chip in seinem Sockel, das Fenster in der Farbe der Währung
+		var cz := (_convert_z.x + _convert_z.y) * 0.5
+		var cw := _convert_z.y - _convert_z.x
+		_well(-CONVERT_HALF, CONVERT_HALF, _convert_z.x, _convert_z.y, 0.3)
+		StationParts.box(self, "Wandler", Vector3(CONVERT_HALF * 2.0 - 0.3, 0.34, cw - 0.16), Vector3(0, DECK - 0.3 + 0.17, cz), StationParts.steel(Color(0.13, 0.135, 0.16), 0.1))
+		_window = StationParts.lit(dim)
+		StationParts.box(self, "Wandlerfenster", Vector3(0.6, 0.012, cw * 0.4), Vector3(0.22, DECK + 0.046, cz), _window)
+		StationParts.label(self, "Wandlerschrift", chip, Vector3(-0.4, DECK + 0.046, cz),
+			minf(0.2, (cw - 0.1) / (float(chip.length()) * 0.62)), SILK)
+		var pads: Array[Transform3D] = []
+		for i in 6:
+			for side: float in [-1.0, 1.0]:
+				pads.append(StationParts.cube(Vector3(0.12, 0.012, 0.08), Vector3((float(i) - 2.5) * 0.24, DECK + 0.006, cz + side * (cw * 0.5 + 0.05))))
+		StationParts.swarm(self, "Wandlerpads", pads, StationParts.steel(ChipFrameView.GOLD, 0.3))
+		runs = [Vector2(_store_z.y, _convert_z.x), Vector2(_convert_z.y, _plug_z.x)]
 	# Züge Speicher -> Wandler -> Steckleiste, bündig im Deck
 	var lines: Array[Transform3D] = []
-	for i in 3:
-		var x := (float(i) - 1.0) * 0.3
-		lines.append(StationParts.cube(Vector3(0.08, 0.012, _convert_z.x - _store_z.y - 0.24), Vector3(x, DECK + 0.006, (_convert_z.x + _store_z.y) * 0.5)))
-		lines.append(StationParts.cube(Vector3(0.08, 0.012, _plug_z.x - _convert_z.y - 0.24), Vector3(x, DECK + 0.006, (_plug_z.x + _convert_z.y) * 0.5)))
-	_bus = StationParts.lit(Color(tint.r * 0.45, tint.g * 0.45, tint.b * 0.45))
+	for run in runs:
+		if run.y - run.x < 0.06:
+			continue
+		for i in 3:
+			lines.append(StationParts.cube(Vector3(0.08, 0.012, run.y - run.x - 0.04),
+				Vector3((float(i) - 1.0) * 0.3, DECK + 0.006, (run.x + run.y) * 0.5)))
 	StationParts.swarm(self, "Buszug", lines, _bus)
 	# STECKLEISTE: eine abgesetzte Stufe am rechten Rand mit Goldfingern
-	_well(-1.6, 1.6, _plug_z.x, _plug_z.y - 0.1, 0.45)
+	_well(-PLUG_HALF, PLUG_HALF, _plug_z.x, _plug_z.y - 0.1, 0.45)
 	var fingers: Array[Transform3D] = []
-	for i in 9:
-		fingers.append(StationParts.cube(Vector3(0.22, 0.02, _plug_z.y - _plug_z.x - 0.2),
-			Vector3((float(i) - 4.0) * 0.34, DECK - 0.44, (_plug_z.x + _plug_z.y) * 0.5 - 0.05)))
+	for i in 7:
+		fingers.append(StationParts.cube(Vector3(0.2, 0.02, _plug_z.y - _plug_z.x - 0.2),
+			Vector3((float(i) - 3.0) * 0.3, DECK - 0.44, (_plug_z.x + _plug_z.y) * 0.5 - 0.05)))
 	StationParts.swarm(self, "Steckleiste", fingers, StationParts.steel(ChipFrameView.GOLD, 0.3))
-	StationParts.label(self, "Busdruck", "BUS", Vector3(TRAY.x * 0.5 - 0.32, DECK + 0.004, (_plug_z.x + _plug_z.y) * 0.5), 0.22, _ink)
 
 ## Der Name eines Einzelstücks auf der schmalen Anzeige: er läuft LÄNGS, von unten nach oben
 ## (wie die Wert-Kappen am Chip-Tray), umbrochen an Leerzeichen und Bindestrichen.
@@ -224,7 +235,7 @@ func _name_on_display(title: String, dz: float, dw: float, tint: Color) -> Label
 	var longest := 1
 	for entry in lines:
 		longest = maxi(longest, entry.length())
-	var room := Vector2(2.2, dw - 0.3)
+	var room := Vector2(DISPLAY_HALF * 2.0 - 0.3, dw - 0.24)
 	var tall := minf(0.6, minf(room.x / (float(longest) * 0.62), room.y / (float(lines.size()) * 1.12)))
 	var label := StationParts.label(self, "Menge", "\n".join(lines), Vector3(0.0, DECK - 0.066, dz), tall, tint)
 	label.transform.basis = Basis(Vector3.UP, PI * 0.5) * StationParts.FLAT
@@ -342,6 +353,7 @@ func _single_layout() -> void:
 	_display_z = ITEM_DISPLAY_Z
 	_store_z = ITEM_STORE_Z
 	_convert_z = ITEM_CONVERT_Z
+	_plug_z = ITEM_PLUG_Z
 
 ## Die Hülle eines Stücks im Raum seines Elternknotens (Lage ohne Verschiebung), aus seinen Netzen.
 static func item_bounds(item: Node3D) -> AABB:
@@ -396,10 +408,10 @@ func unit_sinks(index: int) -> bool:
 
 func _build_card(pack: Pack, tint: Color, title: String) -> void:
 	_single_layout()
-	# Der Riegel liegt quer: das Bett wächst längs auf Kosten von Anzeige und Wandler.
 	_display_z = CARD_DISPLAY_Z
 	_store_z = CARD_STORE_Z
-	_convert_z = CARD_CONVERT_Z
+	_plug_z = CARD_PLUG_Z
+	_converter = false
 	_tray(tint, title, "", "STEMPELLESER", "LESER", CARD_DECK, CARD_FLANK, INK_LIGHT)
 	_left = 1
 	var cell := Node3D.new()
@@ -438,7 +450,7 @@ func _build_card(pack: Pack, tint: Color, title: String) -> void:
 func _build_module(part: ComboPart) -> void:
 	_single_layout()
 	var tint := part.rarity_color()
-	_tray(tint, "MODUL", "", "STECKPLATZ", "BUS", MODULE_DECK, MODULE_FLANK, INK_LIGHT)
+	_tray(tint, part.display_name, "", "STECKPLATZ", "BUS", MODULE_DECK, MODULE_FLANK, INK_LIGHT)
 	_left = 1
 	var pin := ComboPartBody.new()
 	pin.setup(part)
@@ -446,7 +458,7 @@ func _build_module(part: ComboPart) -> void:
 	_seat_item(pin, bounds, bounds.size.y * 0.55, tint)
 	var mid_z := (_store_z.x + _store_z.y) * 0.5
 	# der CHIP um den Steckplatz: ein Epoxid-Gehäuse wie am Kombinations-Chip, das Fach darin
-	var chip_half := Vector2(seat_half.x + 0.42, minf(seat_half.y + 0.95, (_store_z.y - _store_z.x) * 0.5 - 0.05))
+	var chip_half := Vector2(seat_half.x + 0.2, minf(seat_half.y + 0.95, (_store_z.y - _store_z.x) * 0.5 - 0.05))
 	var epoxy := StationParts.steel(Color(0.1, 0.1, 0.12), 0.12)
 	StationParts.swarm(self, "Chipgehaeuse", StationParts.frame_boxes(Vector2(0.0, mid_z), chip_half * 2.0,
 		seat_half * 2.0 + Vector2(0.24, 0.24), DECK + 0.07, 0.14), epoxy)
@@ -456,20 +468,14 @@ func _build_module(part: ComboPart) -> void:
 	for i in count:
 		var z := mid_z + (float(i) - float(count - 1) * 0.5) * 0.36
 		for side: float in [-1.0, 1.0]:
-			legs.append(StationParts.cube(Vector3(0.26, 0.05, 0.14), Vector3(side * (chip_half.x + 0.12), DECK + 0.025, z)))
+			legs.append(StationParts.cube(Vector3(0.14, 0.05, 0.14), Vector3(side * (chip_half.x + 0.06), DECK + 0.025, z)))
 	StationParts.swarm(self, "Beinchen", legs, StationParts.steel(ChipFrameView.STEEL, 0.25))
 	# vor dem Fach der Lichtstrich in der Seltenheit, dahinter der Laser-Druck
 	StationParts.box(self, "Fachlicht", Vector3(seat_half.x * 2.0, 0.014, 0.1),
 		Vector3(0.0, DECK + 0.147, mid_z - seat_half.y - 0.42), StationParts.lit(tint))
 	var rarity := part.rarity_name().to_upper()
-	StationParts.label(self, "Seltenheit", rarity, Vector3(0.0, DECK + 0.148, mid_z + seat_half.y + 0.45),
-		minf(0.3, (chip_half.x * 2.0 - 0.3) / (float(rarity.length()) * 0.62)), tint)
-	# das Namensschild am Rand zum Spieler
-	var plate := Vector2(0.5, _store_z.y - _store_z.x - 0.3)
-	var plate_x := -TRAY.x * 0.5 + 0.18 + plate.x * 0.5
-	StationParts.box(self, "Namensschild", Vector3(plate.x, 0.03, plate.y), Vector3(plate_x, DECK + 0.015, mid_z), StationParts.lit(DARK))
-	StationParts.label(self, "Name", part.display_name, Vector3(plate_x, DECK + 0.034, mid_z),
-		minf(0.36, (plate.y - 0.3) / (float(part.display_name.length()) * 0.62)), tint)
+	StationParts.label(self, "Seltenheit", rarity, Vector3(0.0, DECK + 0.148, mid_z + (seat_half.y + chip_half.y) * 0.5 + 0.06),
+		minf(0.3, (chip_half.y - seat_half.y - 0.2) / (float(rarity.length()) * 0.62)), tint)
 	_close_deck()
 
 # --- GELD: Chip-Magazin, die Chips stehen halb versenkt in ihrer Rinne ---------------------
@@ -478,10 +484,12 @@ func _build_money(amount: int) -> void:
 	_tray(MONEY, "$%d" % amount, "", "CHIP-MAGAZIN", "ZÄHLER", MONEY_DECK, MONEY_FLANK, INK_LIGHT)
 	_left = amount
 	var values := ChipStackView.split_greedy(amount)
+	# EINE Rinne; was nicht hineinpaßt, zählt der letzte Chip mit.
 	var per_row := int(floor((STORE_Z.y - STORE_Z.x - 0.24) / CHIP_PITCH))
-	var rows := clampi(int(ceil(float(values.size()) / float(per_row))), 1, 2)
+	var rows := 1
+	var shown := mini(values.size(), per_row)
 	var radius := ChipStackView.CHIP_RADIUS
-	top = DECK + radius
+	top = DECK + radius * cos(CHIP_LEAN) * 2.0 - CHIP_SUNK
 	var brass := StationParts.steel(ChipFrameView.GOLD, 0.3)
 	var glow := StationParts.lit(Color(MONEY.r * 0.3, MONEY.g * 0.3, MONEY.b * 0.3))
 	var teeth: Array[Transform3D] = []
@@ -498,7 +506,7 @@ func _build_money(amount: int) -> void:
 		# gefüllt wird von RECHTS: die Chips stehen an der Lichtschranke an, die Mitte auf Deckhöhe
 		for i in per_row:
 			var index := r * per_row + i
-			if index >= values.size():
+			if index >= shown:
 				break
 			# Die Chips LEHNEN in der Rinne wie eine gefächerte Reihe: so zeigt jeder sein Gesicht.
 			var chip := ChipStackView.make_chip(values[index], true)
@@ -506,7 +514,11 @@ func _build_money(amount: int) -> void:
 				Vector3(x, DECK + radius * cos(CHIP_LEAN) - CHIP_SUNK,
 					STORE_Z.y - 0.5 - radius * sin(CHIP_LEAN) - float(i) * CHIP_PITCH))
 			add_child(chip)
-			_units.append({"move": chip, "lights": [], "value": values[index]})
+			var worth := values[index]
+			if index == shown - 1:
+				for rest in range(shown, values.size()):
+					worth += values[rest]
+			_units.append({"move": chip, "lights": [], "value": worth})
 		# Lichtschranke am Rinnenende: zwei flache Köpfe, dazwischen der Strahl
 		for side: float in [-1.0, 1.0]:
 			StationParts.box(self, "Schrankenkopf", Vector3(0.16, 0.12, 0.2), Vector3(x + side * (lane + 0.12), DECK + 0.06, STORE_Z.y + 0.02),
@@ -528,32 +540,33 @@ func _build_energy(count: int) -> void:
 	var contacts: Array[Transform3D] = []
 	for i in CELLS:
 		var z := first + float(i) * CELL_PITCH
-		_well(-1.3, 1.3, z - 0.18, z + 0.18, 0.22)
+		_well(-1.0, 1.0, z - 0.18, z + 0.18, 0.22)
 		for side: float in [-1.0, 1.0]:
-			contacts.append(StationParts.cube(Vector3(0.2, 0.2, 0.3), Vector3(side * 1.18, DECK - 0.12, z)))
+			contacts.append(StationParts.cube(Vector3(0.2, 0.2, 0.3), Vector3(side * 0.9, DECK - 0.12, z)))
 		# geladen wird von RECHTS, am Wandler; eine leere Nut zeigt nur ihre Kontakte
 		var charged := i >= CELLS - mini(count, CELLS)
 		# Meldelampe am Fuß jeder Nut
-		var lamp := StationParts.box(self, "Zelllampe", Vector3(0.1, 0.012, 0.2), Vector3(-1.72, DECK + 0.006, z),
+		var lamp := StationParts.box(self, "Zelllampe", Vector3(0.1, 0.012, 0.2), Vector3(-1.27, DECK + 0.006, z),
 			StationParts.lit(ENERGY if charged else OFF))
 		if not charged:
 			continue
 		# Glasrohr mit Leuchtkern, Elektroden-Ringen und Stahlkappen
-		var core := StationParts.cyl(self, "Zellkern", 0.07, 1.7, Vector3(0, DECK - 0.06, z), StationParts.lit(ENERGY.lightened(0.35)), 12)
+		var core := StationParts.cyl(self, "Zellkern", 0.07, 1.3, Vector3(0, DECK - 0.06, z), StationParts.lit(ENERGY.lightened(0.35)), 12)
 		core.rotation = Vector3(0.0, 0.0, PI * 0.5)
 		# die Zelle am Wandler entlädt zuerst
-		_units.push_front({"move": null, "lights": [core, lamp], "value": 1})
-		var tube := StationParts.cyl(self, "Zellglas", 0.155, 1.84, Vector3(0, DECK - 0.06, z), _glass(ENERGY), 16)
+		# die letzte Zelle trägt, was über die Bank hinausgeht
+		_units.push_front({"move": null, "lights": [core, lamp], "value": 1 if i > 0 else maxi(1, count - CELLS + 1)})
+		var tube := StationParts.cyl(self, "Zellglas", 0.155, 1.44, Vector3(0, DECK - 0.06, z), _glass(ENERGY), 16)
 		tube.rotation = Vector3(0.0, 0.0, PI * 0.5)
 		for k in 3:
-			var ring := StationParts.cyl(self, "Elektrode", 0.16, 0.05, Vector3((float(k) - 1.0) * 0.55, DECK - 0.06, z), steel, 16)
+			var ring := StationParts.cyl(self, "Elektrode", 0.16, 0.05, Vector3((float(k) - 1.0) * 0.42, DECK - 0.06, z), steel, 16)
 			ring.rotation = Vector3(0.0, 0.0, PI * 0.5)
 		for side: float in [-1.0, 1.0]:
-			var cap := StationParts.cyl(self, "Zellkappe", 0.17, 0.22, Vector3(side * 0.98, DECK - 0.06, z), steel, 16)
+			var cap := StationParts.cyl(self, "Zellkappe", 0.17, 0.22, Vector3(side * 0.74, DECK - 0.06, z), steel, 16)
 			cap.rotation = Vector3(0.0, 0.0, PI * 0.5)
 	StationParts.swarm(self, "Kontakte", contacts, copper)
 	# die beiden Stromschienen: bündig im Deck, sie führen in den Wandler
 	for side: float in [-1.0, 1.0]:
 		StationParts.box(self, "Stromschiene", Vector3(0.16, 0.014, STORE_Z.y - STORE_Z.x + 0.2),
-			Vector3(side * 1.5, DECK + 0.007, mid + 0.1), copper)
+			Vector3(side * 1.1, DECK + 0.007, mid + 0.1), copper)
 	_close_deck()

@@ -239,7 +239,7 @@ func test_rollback_books_diff_and_crashdump_for_the_ceremony() -> void:
 	run.rig.add(Expansion.ROLLBACK)
 	run.rig.install(Patch.make(Patch.CRASHDUMP))
 	run.rig.install(Patch.make(Patch.DIFF))
-	run.pot.crystals[Pot.WARE_MONEY] = 10
+	run.pot.crystals[Pot.TIER_PLAIN] = 10
 	run.pot.keeps = 2
 	run.begin_hand()
 	run.note_throw({"defs": [], "thrown": _s([]), "kept": _s([]), "first_throw": true})
@@ -248,16 +248,16 @@ func test_rollback_books_diff_and_crashdump_for_the_ceremony() -> void:
 	assert_eq(String(booking["kind"]), "rollback")
 	assert_gt(float(booking["mult"]), 0.0, "Crashdump")
 	assert_gt(float(booking["base"]), 0.0, "Diff")
-	assert_eq(int(booking["pot_lost"][Pot.WARE_MONEY]), 5, "die Kristalle halbieren sich")
+	assert_eq(int(booking["pot_lost"][Pot.TIER_PLAIN]), 5, "die Kristalle halbieren sich")
 	assert_almost_eq(float(booking["factor"]), float(booking["factor_before"]), 0.001, "der Faktor bleibt")
 	var floor := PotFloorBody.new()
 	add_child_autofree(floor)
 	floor.setup(Vector2(7.6, 14.28))
-	floor.seat({"crystals": {Pot.WARE_MONEY: 10}}, true)
+	floor.seat({"crystals": {Pot.TIER_PLAIN: 10}}, true)
 	floor.seat(run.pot_state())
-	floor.shatter(booking["pot_lost"])
-	floor.tick(0.5)
-	assert_gt(floor.shard_count(), 0, "die Hälfte zerspringt am Tisch")
+	floor.drain(booking["pot_lost"])
+	floor.tick(0.3)
+	assert_gt(floor.draining_count(), 0, "die Hälfte fließt am Tisch ab")
 
 # --- Zählung: Schritte bis genau zur Summe ---
 

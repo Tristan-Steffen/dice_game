@@ -1,7 +1,7 @@
 class_name PressBenchBody
 extends Node3D
-## Der Körper der PRÄGEBANK (Pläne docs/plan_block_brett.md, docs/plan_entlader_zwei_bloecke.md): ein
-## SOCKEL, SOCKEL Welt hoch, trägt ZWEI BRETTER - je Würfel eine SPALTE als KONTAKTBETT (Bucht =
+## Der Körper der PRÄGEBANK (Plan docs/plan_block_brett.md): ein
+## SOCKEL, SOCKEL Welt hoch, trägt das BRETT - je Würfel eine SPALTE als KONTAKTBETT (Bucht =
 ## Brett × 6 + Spalte), darüber die Fassung der Seele und ganz oben das Nummernschild. Vorn am
 ## Sockel das BAND: vier LESER (Fenster
 ## mit Mini-Form und Wert, darunter Schlitz, Lampe, Klemme und Lippe); die TASTEN (PRÄGEN,

@@ -3,9 +3,9 @@ extends SceneTree
 ## 60 Kristalle, voll, Übersicht. Aufruf:
 ##   Godot --path . --resolution 1280x720 --position 4000,2400 --quit-after 12000 \
 ##     --script tools/godot_grube_filz_probe.gd
-## Bilder: E:/Generated Images/Fumble/grube_filz_2026-12-19/
+## Bilder: E:/Generated Images/Fumble/grube_physik_2026-12-19/
 
-const OUT := "E:/Generated Images/Fumble/grube_filz_2026-12-19/"
+const OUT := "E:/Generated Images/Fumble/grube_physik_2026-12-19/"
 
 var game: Node
 var run: GameRun
@@ -43,7 +43,7 @@ func _zoom(mode: int) -> void:
 	await _wait(CameraRig.ZOOM_DURATION + 0.4)
 
 func _fill(money: int, energy: int, goods: int, keeps := 0) -> void:
-	run.pot.crystals = {Pot.WARE_MONEY: money, Pot.WARE_ENERGY: energy, Pot.WARE_GOODS: goods}
+	run.pot.crystals = {Pot.TIER_PLAIN: money, Pot.TIER_RARE: energy, Pot.TIER_JACKPOT: goods}
 	run.pot.keeps = keeps
 	game.call("_pot_hard")
 
@@ -61,27 +61,34 @@ func _play() -> void:
 	_shot("leer")
 	_fill(5, 6, 2)
 	await _frames(30)
-	_shot("haufen_13")
-	_fill(30, 17, 12, 2)
-	await _frames(30)
-	_shot("haufen_60_faktor_2")
-	_fill(400, 300, 250, 4)
-	await _frames(30)
-	_shot("voll_faktor_3")
-	_fill(8, 4, 3)
-	await _frames(10)
+	_shot("haufen_13_hart")
 	var receipt := run.pot.deposit(4, 1.5)
 	game.call("_play_pot_deposits", [receipt] as Array[Dictionary])
-	await _wait(0.45)
+	await _wait(0.5)
+	_shot("einzahlung_rollt")
+	await _wait(0.7)
 	_shot("einzahlung_faellt")
-	await _wait(1.6)
-	_fill(38, 9, 13, 1)
-	run.pot_payout_pending = true
-	game.call("_book_pot_take")
-	await _wait(1.25)
-	_shot("nehmen_stuecke")
-	await _wait(2.2)
-	run.pending_parts.clear()
+	await _wait(4.0)
+	_shot("einzahlung_liegt")
+	var big := run.pot.deposit(14, 3.0)
+	game.call("_play_pot_deposits", [big] as Array[Dictionary])
+	await _wait(2.0)
+	_shot("grosse_einzahlung_faellt")
+	await _wait(7.0)
+	_shot("grosse_einzahlung_liegt")
+	var lost := run.pot.shatter(0.5)
+	game.call("_play_pot_fumble", {"pot_lost": lost})
+	await _wait(0.45)
+	_shot("fumble_abfluss")
+	await _wait(3.0)
+	_shot("nach_fumble")
+	_fill(400, 300, 250, 4)
+	await _frames(30)
+	_shot("voll_hart")
+	var more := run.pot.deposit(3, 1.0)
+	game.call("_play_pot_deposits", [more] as Array[Dictionary])
+	await _wait(5.0)
+	_shot("voll_nach_einzahlung")
 	_fill(26, 11, 7, 2)
 	game.call("_on_throw_button_pressed")
 	await _until(func() -> bool: return bool(game.get("has_rolled_current_hand")))

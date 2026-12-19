@@ -1,0 +1,215 @@
+class_name PotBundle
+extends RefCounted
+## Die drei Bündel nach dem Boss-Sieg (docs/plan_topf_buendel.md): Kasse, Ware, Hauptgewinn.
+## Rein; gewürfelt wird beim Boss-Sieg, das gezeigte Stück ist das gebuchte.
+
+## Wert-Punkte je $ und je Energie; Ware kostet Ladenpreis × POINTS_PER_DOLLAR × WARE_DISCOUNT. [V]
+const POINTS_PER_DOLLAR := 3
+const ENERGY_POINTS := 6
+const WARE_DISCOUNT := 0.75
+## Anteil der Kasse in Energie, soweit die Bank sie faßt. [V]
+const CASH_ENERGY_SHARE := 0.3
+## Sichert nur die Schleife der Ware.
+const GOODS_GUARD := 64
+const EPS := 0.000001
+
+const CASH := "cash"
+const GOODS := "goods"
+const JACKPOT := "jackpot"
+const NAMES := {CASH: "Kasse", GOODS: "Ware", JACKPOT: "Hauptgewinn"}
+
+const ITEM_MONEY := "money"
+const ITEM_ENERGY := "energy"
+const ITEM_STAMP := "stamp"
+const ITEM_PART := "part"
+const ITEM_SOUL := "soul"
+
+const STAMP_TYPES: Array[String] = [Pack.TYPE_NUMBER, Pack.TYPE_MATERIAL, Pack.TYPE_DICE_MOD]
+## Lose Stempel sind höchstens Groß (Pack.loose_tier).
+const STAMP_TIERS: Array[int] = [Pack.TIER_GROSS, Pack.TIER_NORMAL]
+const PART_RARITIES: Array[String] = [ComboPart.RARITY_LEGENDARY, ComboPart.RARITY_EPIC,
+	ComboPart.RARITY_RARE, ComboPart.RARITY_COMMON]
+
+# --- Preise ---
+
+static func ware_points(shop_price: int) -> int:
+	return ceili(float(shop_price) * float(POINTS_PER_DOLLAR) * WARE_DISCOUNT - EPS)
+
+static func stamp_points(pack_type: String, pack_tier: int) -> int:
+	return ware_points(Pack.tier_price(Pack.type_price(pack_type), pack_tier))
+
+static func part_points(part: ComboPart) -> int:
+	return ware_points(part.price)
+
+static func soul_points(rarity: int) -> int:
+	return ware_points(int(Pack.ESSENCE_CARD_PRICES.get(rarity, 0)))
+
+## Preis eines Stücks Ware in Wert-Punkten.
+static func item_points(item: Dictionary) -> int:
+	match String(item.get("kind", "")):
+		ITEM_STAMP, ITEM_SOUL:
+			return ware_points((item["pack"] as Pack).price)
+		ITEM_PART:
+			return part_points(item["part"] as ComboPart)
+		ITEM_ENERGY:
+			return int(item["amount"]) * ENERGY_POINTS
+		ITEM_MONEY:
+			return int(item["amount"]) * POINTS_PER_DOLLAR
+	return 0
+
+## Das billigste Stück Ware; darunter gibt es keine Wahl.
+static func cheapest_ware() -> int:
+	var low := 1 << 30
+	for pack_type in STAMP_TYPES:
+		for pack_tier in STAMP_TIERS:
+			low = mini(low, stamp_points(pack_type, pack_tier))
+	for part in ComboPart.pool(false):
+		low = mini(low, part_points(part))
+	return low
+
+# --- Würfeln ---
+
+## Bis zu drei Bündel für value Wert-Punkte: [Kasse, Ware, Hauptgewinn]; unter dem billigsten
+## Stück Ware nur die Kasse. Nie zwei gleiche.
+static func roll(run: GameRun, value: int, rng: RandomNumberGenerator = null) -> Array[Dictionary]:
+	var space := maxi(0, run.energy_cap() - run.energy) if run != null else 0
+	var owned: Array[String] = run.owned_essence_ids() if run != null else ([] as Array[String])
+	value = maxi(value, 0)
+	var out: Array[Dictionary] = [cash(value, space)]
+	if value < cheapest_ware():
+		return out
+	var goods := goods_bundle(value, rng)
+	out.append(goods)
+	var jackpot := jackpot_bundle(value, owned, rng)
+	if signature(jackpot) == signature(goods):
+		jackpot = _energy_heavy(jackpot, value, space)
+	if signature(jackpot) != signature(goods):
+		out.append(jackpot)
+	return out
+
+## Kasse: etwa 70 % Geld, 30 % Energie (nur, soweit space reicht).
+static func cash(value: int, space: int) -> Dictionary:
+	var energy := mini(floori(float(value) * CASH_ENERGY_SHARE / float(ENERGY_POINTS) + EPS), maxi(space, 0))
+	var items: Array[Dictionary] = []
+	_add_cash(items, value - energy * ENERGY_POINTS, energy)
+	return _bundle(CASH, items)
+
+## Ware: Stempel und Module im Wechsel, das teuerste bezahlbare zuerst; der Rest als Geld.
+static func goods_bundle(value: int, rng: RandomNumberGenerator = null) -> Dictionary:
+	var items: Array[Dictionary] = []
+	var rest := value
+	var stamp_turn := true
+	for i in GOODS_GUARD:
+		var piece := best_stamp(rest, rng) if stamp_turn else best_part(rest, rng)
+		if piece.is_empty():
+			piece = best_part(rest, rng) if stamp_turn else best_stamp(rest, rng)
+		if piece.is_empty():
+			break
+		items.append(piece)
+		rest -= item_points(piece)
+		stamp_turn = not stamp_turn
+	_add_cash(items, rest, 0)
+	return _bundle(GOODS, items)
+
+## Hauptgewinn: EINE Seelen-Karte der höchsten bezahlbaren Rarität, der Rest als Geld; ohne
+## bezahlbare Seele das eine teuerste Stück Ware.
+static func jackpot_bundle(value: int, owned: Array[String],
+		rng: RandomNumberGenerator = null) -> Dictionary:
+	var piece := {}
+	for rarity in range(int(Essence.Rarity.LEGENDARY), int(Essence.Rarity.COMMON) - 1, -1):
+		if soul_points(rarity) > value:
+			continue
+		var soul := DiceOffer.roll_tradeable_soul(owned, rarity, rng)
+		if soul != "":
+			piece = {"kind": ITEM_SOUL, "pack": Pack.essence_card(soul)}
+			break
+	if piece.is_empty():
+		var stamp := best_stamp(value, rng)
+		var part := best_part(value, rng)
+		piece = stamp
+		if not part.is_empty() and (stamp.is_empty() or item_points(part) > item_points(stamp)):
+			piece = part
+	var items: Array[Dictionary] = []
+	var rest := value
+	if not piece.is_empty():
+		items.append(piece)
+		rest -= item_points(piece)
+	_add_cash(items, rest, 0)
+	return _bundle(JACKPOT, items)
+
+## Der größte bezahlbare Stempel ({} = keiner): höchste Größe, die Sorte nach Regal-Gewicht.
+static func best_stamp(budget: int, rng: RandomNumberGenerator = null) -> Dictionary:
+	for pack_tier in STAMP_TIERS:
+		var types: Array[String] = []
+		var total := 0
+		for pack_type in STAMP_TYPES:
+			if stamp_points(pack_type, pack_tier) <= budget:
+				types.append(pack_type)
+				total += int(Pack.SHELF_WEIGHTS[pack_type])
+		if types.is_empty():
+			continue
+		var pick := (rng.randi_range(0, total - 1) if rng != null else randi_range(0, total - 1))
+		var chosen := types[0]
+		for pack_type in types:
+			pick -= int(Pack.SHELF_WEIGHTS[pack_type])
+			if pick < 0:
+				chosen = pack_type
+				break
+		var pack := _plain_stamp(chosen, rng)
+		return {"kind": ITEM_STAMP, "pack": Pack.tiered(pack, pack_tier, rng)}
+	return {}
+
+## Das wertvollste bezahlbare Laden-Modul ({} = keines): höchste Rarität, darin gewichtet.
+static func best_part(budget: int, rng: RandomNumberGenerator = null) -> Dictionary:
+	var fits: Array[ComboPart] = []
+	for part in ComboPart.pool(false):
+		if part_points(part) <= budget:
+			fits.append(part)
+	for rarity in PART_RARITIES:
+		var tier: Array[ComboPart] = []
+		for part in fits:
+			if part.rarity == rarity:
+				tier.append(part)
+		if not tier.is_empty():
+			return {"kind": ITEM_PART, "part": ComboPart.pick_weighted(tier, rng).instantiate()}
+	return {}
+
+## Gleiche Zusammensetzung (Art und Preis je Stück, Geld, Energie) heißt gleiches Bündel.
+static func signature(bundle: Dictionary) -> Array:
+	var out: Array = []
+	for item: Dictionary in bundle.get("items", []):
+		out.append([String(item["kind"]), item_points(item)])
+	return out
+
+static func _energy_heavy(bundle: Dictionary, value: int, space: int) -> Dictionary:
+	var items: Array[Dictionary] = []
+	var rest := value
+	for item: Dictionary in bundle["items"]:
+		var kind := String(item["kind"])
+		if kind != ITEM_MONEY and kind != ITEM_ENERGY:
+			items.append(item)
+			rest -= item_points(item)
+	var energy := mini(rest / ENERGY_POINTS, maxi(space, 0))
+	_add_cash(items, rest - energy * ENERGY_POINTS, energy)
+	return _bundle(String(bundle["id"]), items)
+
+static func _plain_stamp(pack_type: String, rng: RandomNumberGenerator) -> Pack:
+	match pack_type:
+		Pack.TYPE_MATERIAL:
+			return Pack.material_pack(rng)
+		Pack.TYPE_DICE_MOD:
+			return Pack.dice_mod_pack(rng)
+	return Pack.number_pack(rng)
+
+static func _add_cash(items: Array[Dictionary], money_points: int, energy: int) -> void:
+	var dollars := maxi(money_points, 0) / POINTS_PER_DOLLAR
+	if dollars > 0:
+		items.append({"kind": ITEM_MONEY, "amount": dollars})
+	if energy > 0:
+		items.append({"kind": ITEM_ENERGY, "amount": energy})
+
+static func _bundle(id: String, items: Array[Dictionary]) -> Dictionary:
+	var spent := 0
+	for item in items:
+		spent += item_points(item)
+	return {"id": id, "name": String(NAMES.get(id, id)), "items": items, "spent": spent}

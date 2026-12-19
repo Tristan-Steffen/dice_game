@@ -842,7 +842,7 @@ func reignites(rng: RandomNumberGenerator = null) -> bool:
 func recovery_money() -> int:
 	return floori(sum(Patch.RECOVERY) + 0.000001)
 
-## Überspannung: setzt der erste Bank-Block die nächste Runde aus?
+## Überspannung: setzt der Bank-Block die nächste Runde aus?
 func overvoltage() -> bool:
 	return firmware(Patch.OVERVOLTAGE)
 

@@ -147,10 +147,10 @@ const SUMMARIES := {
 	PAKET: "Versiegelte Ladenware: geöffnet zeigt es drei Optionen, du nimmst eine.",
 	OPTION: "Was ein geöffnetes Paket zeigt: drei, und eine davon nimmst du.",
 	ETAPPE: "Vier Runden, danach bietet sich der Boss an.",
-	TOPF: "Unter dem Glasboden der Grube: Kristalle aus den Überladungen, bis ein Boss-Sieg sie dir gibt.",
+	TOPF: "Unter dem Glasboden der Grube: Kristalle aus den Überladungen, bis ein Boss-Sieg sie verschmilzt.",
 	FAKTOR: "Vervielfacht jede Einzahlung in den Topf: ×1, je geschaffter Runde +0,5, höchstens ×3.",
-	KRISTALLE: "Was der Topf sammelt, gemischt in drei Sorten: Geld, Energie oder Ware.",
-	ENTSCHEIDUNG: "Der Topf wird nur nach einem Boss-Sieg genommen, dann ganz und von selbst.",
+	KRISTALLE: "Die eine Währung des Topfs in drei Stufen: einfach, selten, Hauptgewinn.",
+	ENTSCHEIDUNG: "Nach einem Boss-Sieg verschmilzt der Topf zu bis zu drei Bündeln, du wählst eines.",
 	EXPANSION: "Eine Maschine am Rand der Grube, die eine Regel des Spiels ändert.",
 	PATCH: "Ein Steckteil für eine Expansion, nur im Patch-Feld des Ladens.",
 	FIRMWARE: "Der legendäre Patch, der das Verhalten seiner Expansion grundlegend ändert.",
@@ -336,13 +336,13 @@ static func _build_concepts() -> void:
 			GameRun.BLIND_ROUNDING],
 		CAT_BEGRIFFE)
 	_add(UEBERLADUNG, "Überladung",
-		"Die Balken einer Runde, nach oben offen: der erste ist der Blind, der zweite die Hälfte des Blinds, danach verdoppelt sich jeder. Jeder volle Balken zahlt einmal je Runde Kristalle in den Topf: Zufall 2 bis 5 × Nummer der Überladung × Faktor, aufgerundet. Jeder Kristall zieht seine Sorte selbst, meist Geld. Die Spanne der nächsten steht am Zielbalken. Eine geschaffte Runde zahlt $10 und $5 je Balken über dem Blind; in der Boss-Runde zählt jeder dieser Balken doppelt, fürs Geld und für den Topf. Die Runde endet erst, wenn alle Blöcke gespielt sind.",
+		"Die Balken einer Runde, nach oben offen: der erste ist der Blind, der zweite die Hälfte des Blinds, danach verdoppelt sich jeder. Jeder volle Balken zahlt einmal je Runde Kristalle in den Topf: Zufall 2 bis 5 × Nummer der Überladung × Faktor, aufgerundet. Jeder Kristall zieht seine Stufe selbst, meist einfach. Die Spanne der nächsten steht am Zielbalken. Eine geschaffte Runde zahlt $10 und $5 je Balken über dem Blind; in der Boss-Runde zählt jeder dieser Balken doppelt, fürs Geld und für den Topf. Die Runde endet erst, wenn alle Blöcke gespielt sind.",
 		CAT_BEGRIFFE)
 	_add(FUMBLE, "Fumble",
-		"Ein Neuwurf muß eine höhere Kombination bringen - oder eine Kombination mit mehr Punkten, auch eine tiefere. Sonst verfällt die Hand, dazu die Hälfte der Punkte der Runde - nie unter den letzten vollen Balken. Im Topf zerspringt die Hälfte der Kristalle jeder Sorte, und der Faktor sinkt um 1, nie unter ×1. Jeder echte Fumble zählt im Lauf mit: Charms wie Pechvogel oder Fumble-Rente lesen ihn. Rollback, Backup und Undo mildern ihn.",
+		"Ein Neuwurf muß eine höhere Kombination bringen - oder eine Kombination mit mehr Punkten, auch eine tiefere. Sonst verfällt die Hand, dazu die Hälfte der Punkte der Runde - nie unter den letzten vollen Balken. Im Topf fällt die Hälfte der Kristalle durch den Abfluss, zufällig über alle Stufen, und der Faktor sinkt um 1, nie unter ×1. Jeder echte Fumble zählt im Lauf mit: Charms wie Pechvogel oder Fumble-Rente lesen ihn. Rollback, Backup und Undo mildern ihn.",
 		CAT_BEGRIFFE)
 	_add(BOSS, "Boss-Runde",
-		"Nach jeder Etappe bietet sich der Boss als Karte in der Grube an. ANNEHMEN: die Boss-Runde beginnt, ihr Ziel sind 250 % des laufenden Blinds (mit Hohe Erwartungen 500 %), dazu genau eine Boss-Kondition. AUFSCHIEBEN: eine weitere normale Runde, der Blind wächst wie gewohnt, und der Lohn im Topf steigt um eine Überladung; danach liegt ein neues Angebot mit neuer Kondition und Seele. Der Sieg zahlt in den Topf, bringt eine Seelen-Karte, nach Boss 1 und 2 eine Expansion, nach Boss 3 einen seltenen Patch, nach Boss 4 eine Firmware; Boss 5 ist das Finale des Laufs.",
+		"Nach jeder Etappe bietet sich der Boss als Karte in der Grube an. ANNEHMEN: die Boss-Runde beginnt, ihr Ziel sind 250 % des laufenden Blinds (mit Hohe Erwartungen 500 %), dazu genau eine Boss-Kondition. AUFSCHIEBEN: eine weitere normale Runde, der Blind wächst wie gewohnt, und die Einzahlung des Bosses steigt um eine Überladung; danach liegt ein neues Angebot mit neuer Kondition. Der Sieg zahlt in den Topf und verschmilzt ihn zu Bündeln, aus denen du eines wählst; dazu nach Boss 1 und 2 eine Expansion, nach Boss 3 einen seltenen Patch, nach Boss 4 eine Firmware; Boss 5 ist das Finale des Laufs.",
 		CAT_BEGRIFFE)
 	_add(KONDITION, "Kondition",
 		"Die Erschwernis einer Boss-Runde, etwa nur eine Hand oder nur gerade Augen. Sie steht auf der Karte des Bosses in der Grube, wird bei jedem Angebot neu gewürfelt und ist nie zweimal hintereinander dieselbe.",
@@ -354,7 +354,7 @@ static func _build_concepts() -> void:
 		"Das Lager der Werkstatt: eine Speicherbank mit 36 Plätzen, jeder Stempel steckt dort als Riegel, nach Sorten sortiert. Ein Tipp steckt ihn in den nächsten freien Leser der Prägebank.",
 		CAT_BEGRIFFE)
 	_add(PRESSE, "Presse",
-		"Die Prägebank der Werkstatt: der Tisch legt jede Runde zwei Blöcke auf, Runde n die Blöcke n und n + 1. Bis zu vier Stempel stecken in den Lesern und liegen auf beiden Brettern an derselben Stelle, und EIN Prägen je Runde legt sie auf die Würfel BEIDER Blöcke. Jeder kostet eine Ladung und zeigt vorher das Ergebnis; nur eine Seele gehört dem einen Würfel, auf den sie gelegt wird. Mit der Expansion Entlader steht daneben die Taste ENTLADEN.",
+		"Die Prägebank der Werkstatt: der Tisch legt jede Runde einen zufälligen Block auf. Bis zu vier Stempel stecken in den Lesern und liegen auf dem Brett, und EIN Prägen je Runde legt sie auf die Würfel dieses Blocks. Jeder kostet eine Ladung und zeigt vorher das Ergebnis; eine Seele gehört dem einen Würfel, auf den sie gelegt wird. Mit der Expansion Entlader steht daneben die Taste ENTLADEN.",
 		CAT_BEGRIFFE)
 	_add(PRAEGENETZ, "Stempelform",
 		"Die Form eines Stempels: zusammenhängende Zellen, alle mit derselben Wirkung - Augen, ein Material, eine Rune, eine Veredelung, ein Faktor, ein Pfeil oder ein Operator. Er wird bei der Herstellung gewürfelt, steht ab da fest und liegt im Laden offen. Gelegt trifft er die Seiten des Bretts unter seinen Zellen; die Ladungen sagen, wie oft er noch prägt.",
@@ -387,17 +387,17 @@ static func _build_concepts() -> void:
 		"Vier Runden, danach bietet sich der Boss an. Wer ihn aufschiebt, spielt eine weitere Runde; nach einem Boss beginnt eine neue Etappe, und wieder vergehen vier Runden bis zum nächsten Angebot. Fünf Bosse sind ein Lauf, der fünfte gewinnt ihn.",
 		CAT_BEGRIFFE)
 	_add(TOPF, "Topf",
-		"Der Schatz unter dem Glasboden der Grube: ein Haufen, in dem sich die Kristalle aller Sorten mischen. Jede Überladung zahlt hinein, meist Geld, seltener Energie oder Ware. Kristalle werden erst beim NEHMEN zu Stücken, und genommen wird nur nach einem Boss-Sieg. Die Leiste an der Wand der Grube nennt Faktor und Kristalle je Sorte. Ein Fumble zerschlägt die Hälfte der Kristalle.",
+		"Der Schatz unter dem Glasboden der Grube: EIN Haufen Kristalle, weiß, golden und pink. Jede Überladung zahlt hinein. Sein Wert ist die Summe der Kristalle; genommen wird er nur nach einem Boss-Sieg. Die Leiste auf dem Rahmen der Grube nennt Faktor und Wert, klein daneben die seltenen und die Hauptgewinne. Ein Fumble läßt die Hälfte der Kristalle durch den Abfluss fallen.",
 		CAT_BEGRIFFE)
 	_add(KRISTALLE, "Kristalle",
-		"Die Füllung des Topfs, gemischt, jede Sorte in ihrer Farbe: Geld grün, Energie violett, Ware türkis. Ein ganzes Stück kostet %d Kristalle je Dollar, %d je Energie und %d je Ware (Stempel oder Modul, halb und halb). Was beim Nehmen kein ganzes Stück ergibt, bleibt als Saat im Topf." % [
-			int(Pot.PRICE[Pot.WARE_MONEY]), int(Pot.PRICE[Pot.WARE_ENERGY]), int(Pot.PRICE[Pot.WARE_GOODS])],
+		"Die eine Währung des Topfs. Jeder Kristall zieht seine Stufe selbst: einfach und weiß zählt %d, selten und golden %d, ein pinker Hauptgewinn %d. Ihre Summe ist der Wert des Topfs. Was beim Nehmen übrig bleibt, bleibt als einfache Kristalle im Topf." % [
+			int(Pot.VALUE[Pot.TIER_PLAIN]), int(Pot.VALUE[Pot.TIER_RARE]), int(Pot.VALUE[Pot.TIER_JACKPOT])],
 		CAT_BEGRIFFE)
 	_add(FAKTOR, "Faktor (Topf)",
 		"Vervielfacht jede Einzahlung in den Topf, nie das Umwandeln. Er beginnt bei ×1, steigt um 0,5 je geschaffter Runde bis ×3, fällt beim Nehmen auf ×1 und sinkt mit jedem Fumble um 1.",
 		CAT_BEGRIFFE)
 	_add(ENTSCHEIDUNG, "Topf nehmen",
-		"Der Topf wird nur nach einem Boss-Sieg genommen, vor dem Kassieren und von selbst. Je Sorte werden so viele ganze Stücke umgewandelt, wie die Kristalle decken: Geld ins Chip-Tray, Energie in die Bank (über dem Speicher wird sie Geld), Stempel ins Lager, Module auf ihre Chips. Der Faktor fällt auf ×1. Wer den Boss aufschiebt, füllt den Topf eine Runde länger; wer am Boss scheitert, verliert ihn mit dem Lauf.",
+		"Nach einem Boss-Sieg, vor dem Kassieren, steigen die Kristalle aus der Schale und verschmelzen zu einem Licht. Es teilt sich in drei Bündel desselben Werts: KASSE (Geld und Energie), WARE (Stempel und Module) und HAUPTGEWINN (eine Seelen-Karte, sonst das teuerste Stück). Du wählst eines; ist der Topf zu klein für Ware, zahlt die Kasse von selbst. Geld geht ins Chip-Tray, Energie in die Bank (über dem Speicher wird sie Geld), Stempel und Seelen ins Lager, Module auf ihre Chips. Der Faktor fällt auf ×1. Wer den Boss aufschiebt, füllt den Topf eine Runde länger; wer am Boss scheitert, verliert ihn mit dem Lauf.",
 		CAT_BEGRIFFE)
 	_add(EXPANSION, "Expansion",
 		"Eine kleine Maschine am Rand der Grube, die eine Regel des Spiels ändert. Höchstens zwei je Lauf: nach Boss 1 und 2 liegen bis zu drei zur Wahl, eine steckst du ein. Jede hat fünf Steckplätze für Patches. Alle zehn stehen unter Expansions im Index.",
@@ -418,7 +418,7 @@ static func _build_concepts() -> void:
 		"Mit der Expansion Overflow darf dein Geld unter null fallen, bis an den Schuldenrahmen: kaufen geht, solange der Preis darin Platz hat. Zu jedem Rundenbeginn wird ein Teil der Schulden erlassen. Gebühren und Abzüge ziehen nie ins Minus. Schulden stehen rot im Hub und über dem Chip-Tray.",
 		CAT_BEGRIFFE)
 	_add(ENTLADEN, "Entladen",
-		"Die Taste ENTLADEN an der Prägebank gibt es nur mit der Expansion Entlader. Sie schaltet die ganze Prägung um: jeder gesteckte Stempel gibt ALLE Ladungen und prägt Ladungen² mal an zufälliger Stelle, dieselben Stellen auf beiden Blöcken der Bank. Jeder Stempel kostet 1 Energie, und die Prägung der Runde ist verbraucht. Seelen, Erdungsklemme und Sonderstempel entladen nie; stecken sie, ist die Taste gesperrt. Nach dem Prägen steht sie wieder auf aus.",
+		"Die Taste ENTLADEN an der Prägebank gibt es nur mit der Expansion Entlader. Sie schaltet die ganze Prägung um: jeder gesteckte Stempel gibt ALLE Ladungen und prägt Ladungen² mal an zufälliger Stelle auf dem Block der Bank. Jeder Stempel kostet 1 Energie, und die Prägung der Runde ist verbraucht. Seelen, Erdungsklemme und Sonderstempel entladen nie; stecken sie, ist die Taste gesperrt. Nach dem Prägen steht sie wieder auf aus.",
 		CAT_BEGRIFFE)
 	_add(ANSAGE, "Ansage",
 		"Mit der Expansion Prognose sagst du vor dem ersten Wurf jeder Runde eine Kombination an: ein Klick auf ihren Kombi-Chip, änderbar bis zum ersten Wurf. Die angesagte Kombination trägt einen blauen Rahmen samt Schild mit ihrem Faktor. Eine Hand dieser Kombination zählt mehr, jede andere halb.",

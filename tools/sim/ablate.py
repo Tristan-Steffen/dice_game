@@ -161,7 +161,7 @@ def strip(line):
 def aliases(kind, id_):
     """Spiegel von SimBan.aliases: dieselbe Sache unter anderer Art."""
     out = [f"{kind}:{id_}"]
-    if kind == "boss_soul":
+    if kind == "pot_soul":
         out.append("soul:" + id_)
     elif kind == "secret":
         head, _, rest = id_.partition(":")

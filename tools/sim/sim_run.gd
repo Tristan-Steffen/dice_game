@@ -176,10 +176,10 @@ func _check() -> bool:
 	return error_reason == ""
 
 static func _negative_crystals(pot: Pot) -> bool:
-	for ware in Pot.WARES:
-		if int(pot.crystals.get(ware, -1)) < 0:
+	for tier in Pot.TIERS:
+		if int(pot.crystals.get(tier, -1)) < 0:
 			return true
-	return pot.crystals.size() != Pot.WARES.size()
+	return pot.crystals.size() != Pot.TIERS.size()
 
 func _offer(kind: String, id: String) -> void:
 	_note_leak(kind, id)
@@ -429,15 +429,19 @@ func _decide_pot(result: Dictionary) -> bool:
 	var mark := _mark()
 	var factor_before := run.pot.factor()
 	var crystals := run.pot.total()
-	var receipt := engine.take_pot()
+	var index: int = bot.pick_pot_bundle(self, run.pot_offers)
+	var receipt := engine.take_pot(index)
 	if receipt.is_empty():
 		_fail("Nehmen des Topfs verweigert")
 		return false
 	_book_delta(mark, "pot")
 	cur["pot"] = {"take": true, "factor_before": factor_before, "crystals": crystals,
-		"pieces": receipt["pieces"], "energy_money": int(receipt["energy_money"])}
+		"value": int(receipt["value"]), "bundle": String((receipt["bundle"] as Dictionary)["id"]),
+		"pieces": {"money": int(receipt["money"]), "energy": int(receipt["energy"]),
+			"goods": (receipt["packs"] as Array).size() + (receipt["parts"] as Array).size()},
+		"energy_money": int(receipt["energy_money"])}
 	for pack: Pack in receipt["packs"]:
-		_take("pot_card", _card_id(pack))
+		_take("pot_soul" if pack.targets_die() else "pot_card", pack.essence_id if pack.targets_die() else _card_id(pack))
 	return _install_modules()
 
 # --- Punkt-Anteile ---------------------------------------------------------------

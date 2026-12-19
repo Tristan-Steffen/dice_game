@@ -100,9 +100,9 @@ func test_fresh_run_starts_with_an_empty_wallet() -> void:
 
 func test_energy_cap_grows_only_with_storage_rows() -> void:
 	var run := _run()
-	assert_eq(run.energy_cap(), GameRun.ENERGY_ROW, "zu Beginn eine Fünfergruppe")
+	assert_eq(run.energy_cap(), 10, "zu Beginn zwei Fünfergruppen")
 	_at_tier(run, GameRun.TIER_MAX)
-	assert_eq(run.energy_cap(), GameRun.ENERGY_ROW, "die Stufe hebt ihn nicht")
+	assert_eq(run.energy_cap(), 10, "die Stufe hebt ihn nicht")
 	run.storage_rows = 30
 	assert_eq(run.energy_cap(), GameRun.ENERGY_CAP_LIMIT, "die Bank faßt nicht mehr")
 	assert_eq(run.powerbank_price(), -1)
@@ -127,7 +127,7 @@ func test_buying_the_powerbank_lifts_the_cap_by_one_row() -> void:
 	run.energy = GameRun.POWERBANK_PRICE_BASE
 	assert_true(run.buy_secret_offer(2))
 	assert_eq(run.energy, 0, "der Preis ist abgebucht")
-	assert_eq(run.energy_cap(), GameRun.ENERGY_ROW * 2)
+	assert_eq(run.energy_cap(), GameRun.ENERGY_ROW * (GameRun.START_ENERGY_ROWS + 1))
 	assert_eq(run.powerbank_price(), GameRun.POWERBANK_PRICE_BASE + 1, "die nächste kostet mehr")
 	assert_false(run.buy_secret_offer(2), "je Auslage einmal")
 
@@ -146,23 +146,23 @@ func test_no_powerbank_lies_out_at_the_limit() -> void:
 	assert_ne(run.secret_stock[2][GameRun.OFFER_KIND], GameRun.KIND_POWERBANK)
 
 func test_add_energy_stores_to_cap_and_returns_overflow() -> void:
-	var run := _run()  # Deckel 5 (eine Reihe)
-	assert_eq(run.add_energy(3), 0)
-	assert_eq(run.energy, 3)
+	var run := _run()  # Deckel 10 (zwei Reihen)
+	assert_eq(run.add_energy(8), 0)
+	assert_eq(run.energy, 8)
 	assert_eq(run.add_energy(5), 3, "2 passen noch, 3 laufen über")
-	assert_eq(run.energy, 5)
+	assert_eq(run.energy, 10)
 	assert_eq(run.add_energy(3), 3, "volle Börse nimmt nichts mehr")
-	assert_eq(run.energy, 5)
+	assert_eq(run.energy, 10)
 
 func test_add_energy_emits_new_value() -> void:
 	var run := _run()
 	var seen: Array[int] = []
 	run.energy_changed.connect(func(value: int) -> void: seen.append(value))
 	run.add_energy(3)
-	run.add_energy(9)
+	run.add_energy(20)
 	assert_eq(seen.size(), 2)
 	assert_eq(seen[0], 3)
-	assert_eq(seen[1], 5, "beim zweiten Mal bis zum Deckel")
+	assert_eq(seen[1], 10, "beim zweiten Mal bis zum Deckel")
 
 func test_spend_energy_clamps_at_zero_and_emits() -> void:
 	var run := _run()

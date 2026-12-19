@@ -211,7 +211,7 @@ func _fill(key: String, n: int) -> void:
 		sockets.append(ComboPart.resistor())
 	run.combo_parts[key] = sockets
 
-# --- Boss-Belohnung: EINE Seelen-Karte ins Lager ---------------------------------
+# --- Boss-Belohnung: die Einzahlung und die Bündel, keine Seele ------------------
 
 ## Bis in die angenommene Boss-Runde.
 func _into_boss() -> void:
@@ -219,18 +219,16 @@ func _into_boss() -> void:
 		run.advance_round()
 	assert_true(run.accept_boss())
 
-func test_boss_reward_books_a_soul_card_into_the_store():
+func test_boss_reward_gives_no_soul_card():
 	_into_boss()
-	var card: Pack = run.grant_boss_reward()["soul_card"]
-	assert_not_null(card, "die Boss-Runde zahlt eine Seelen-Karte")
-	assert_true(card.targets_die())
-	assert_true(run.owned_packs.has(card))
+	var reward := run.grant_boss_reward()
+	assert_false(reward.has("soul_card"), "der Boss gibt keine Seele mehr")
+	assert_true(run.owned_packs.is_empty())
+	assert_false(run.pot_offers.is_empty(), "das Recht, den Topf zu verschmelzen")
 
-func test_boss_reward_is_the_shown_soul_and_pays_once():
+func test_boss_reward_pays_once():
 	_into_boss()
-	var shown := run.boss_soul
-	var card: Pack = run.grant_boss_reward()["soul_card"]
-	assert_eq(card.essence_id, shown, "die Karte ist die Seele des Angebots")
+	assert_false(run.grant_boss_reward().is_empty())
 	assert_true(run.grant_boss_reward().is_empty(), "nur einmal")
 
 func test_boss_reward_costs_nothing_and_leaves_the_pool_alone():
@@ -244,14 +242,6 @@ func test_boss_reward_costs_nothing_and_leaves_the_pool_alone():
 	assert_eq(run.owned_pool.size(), GameRun.POOL_SIZE)
 	for i in run.owned_pool.size():
 		assert_eq(run.owned_pool[i].essence_id, before[i], "und unangetastet")
-
-func test_the_boss_soul_never_is_a_secret_one():
-	for _i in 20:
-		run = GameRun.new_run()
-		_into_boss()
-		var essence := Essence.by_id(run.boss_soul)
-		assert_not_null(essence)
-		assert_false(essence.secret, "Schwarzmarkt-Seelen liegen nie im Boss-Angebot")
 
 # --- Pakete (Kauf, Lager, Öffnen) ------------------------------------------------
 
@@ -405,11 +395,16 @@ func test_a_multi_grant_lands_everything():
 
 func test_the_boss_reward_never_fizzles():
 	_into_boss()
-	run.grant_pack(Pack.number_pack())
-	var before := run.money
-	assert_not_null(run.grant_boss_reward()["soul_card"], "der Preis kommt immer an")
-	assert_eq(run.owned_packs.size(), 2)
-	assert_eq(run.money, before, "und zerfällt nie zu Geld")
+	for i in GameRun.STORE_CAPACITY:
+		run.grant_pack(Pack.number_pack())
+	run.pot.crystals[Pot.TIER_JACKPOT] = 20
+	run.grant_boss_reward()
+	var jackpot: Dictionary = run.pot_offers[run.pot_offers.size() - 1]
+	assert_false(run.take_pot(run.pot_offers.size() - 1).is_empty(), "ein volles Lager sperrt keine Wahl")
+	var ware := 0
+	for item: Dictionary in jackpot["items"]:
+		ware += 1 if String(item["kind"]) == PotBundle.ITEM_STAMP or String(item["kind"]) == PotBundle.ITEM_SOUL else 0
+	assert_eq(run.store_waiting_count(), ware, "die Ware wartet")
 
 func test_a_pack_stake_consumes_exactly_the_named_packs():
 	var packs: Array[Pack] = [Pack.material_pack(), Pack.number_pack(),
@@ -495,8 +490,10 @@ func test_after_four_rounds_the_boss_is_offered():
 	assert_eq(run.round_number, GameRun.LEG_ROUNDS + 1)
 	var offer: Dictionary = run.leg_state()["offer"]
 	assert_true(DealClause.boss_ids().has(String(offer["clause"]["id"])))
-	assert_false(String(offer["soul"]["id"]).is_empty())
+	assert_false(offer.has("soul"), "keine Seele im Angebot")
 	assert_eq(int(offer["number"]), GameRun.BOSS_POT_NUMBER)
+	assert_eq(int(offer["pot_value"]), run.pot.value())
+	assert_eq(offer["boss_range"], Pot.range_for(GameRun.BOSS_POT_NUMBER, run.pot.factor(), run.pot_deposit_bonus()))
 
 func test_the_boss_goal_is_two_and_a_half_blinds():
 	for i in GameRun.LEG_ROUNDS:

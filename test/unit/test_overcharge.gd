@@ -46,6 +46,12 @@ func test_the_boss_round_overcharges_too() -> void:
 	assert_eq(run.stages_cleared(1000), 3)
 	assert_eq(run.thresholds_crossed(0, 1000), [400, 600, 1000] as Array[int])
 
+func test_round_energy() -> void:
+	var run := _run()
+	assert_eq(run.round_energy(0), 0, "nicht geschafft zahlt nichts")
+	assert_eq(run.round_energy(1), 1)
+	assert_eq(run.round_energy(4), 1 + 3)
+
 func test_round_income() -> void:
 	var run := _run(400)
 	assert_eq(run.round_income(0), 0, "nicht geschafft zahlt nichts")

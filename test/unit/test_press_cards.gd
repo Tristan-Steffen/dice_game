@@ -1,5 +1,5 @@
 extends GutTest
-## Die PRÄGUNG mit Karten-Stempeln: zwei Blöcke auf der Bank, Brett genau, Entladen als Schalter der
+## Die PRÄGUNG mit Karten-Stempeln: ein Block auf der Bank, Brett genau, Entladen als Schalter der
 ## ganzen Prägung, Seelen, Ladungen.
 
 var run: GameRun
@@ -7,6 +7,7 @@ var run: GameRun
 func before_each() -> void:
 	run = GameRun.new_run()
 	_fixed_pool(30, 3)
+	run.bench_roll = 0
 	run.energy = 4
 	run.rig.add(Expansion.ENTLADER)
 
@@ -23,7 +24,7 @@ func _card(cell: Dictionary, charges := 1) -> Pack:
 	pack.charges_max = charges
 	return run.grant_pack(pack)
 
-## Ein Punkt auf beide Bretter: Spalte = Pool-Index % 6, Reihe = Seite.
+## Ein Punkt aufs Brett: Spalte = Pool-Index % 6, Reihe = Seite.
 func _precise(pack: Pack, die: int, face: int, slice := -1) -> Dictionary:
 	var entry := {"uid": pack.pack_uid,
 		"col": die % GameRun.BLOCK_SIZE, "row": face, "cell": 0, "turns": 0}
@@ -62,29 +63,29 @@ func test_blind_stamps_charges_squared() -> void:
 
 func test_a_precise_stamp_costs_one_charge_and_the_card_stays() -> void:
 	var card := _card(StampNet.value_cell(2), 2)
-	var result := run.press_cards([_precise(card, 7, 0)])
+	var result := run.press_cards([_precise(card, 1, 0)])
 	assert_false(result.is_empty())
-	assert_eq(run.owned_pool[1].faces[0], 5, "Block A")
-	assert_eq(run.owned_pool[7].faces[0], 5, "Block B, dieselbe Lage")
-	assert_eq(card.charges, 1, "eine Ladung für beide Blöcke")
+	assert_eq(run.owned_pool[1].faces[0], 5, "der Bank-Block")
+	assert_eq(run.owned_pool[7].faces[0], 3, "der nächste Block bleibt")
+	assert_eq(card.charges, 1, "eine Ladung")
 	assert_eq(run.pack_index_of(card.pack_uid) >= 0, true, "eine Ladung bleibt, die Karte auch")
 	assert_eq(run.presses_this_round, 1)
-	assert_eq((result["steps"] as Array).size(), 2, "je Block ein Schlag")
+	assert_eq((result["steps"] as Array).size(), 1, "ein Schlag")
 
 func test_blind_spends_every_charge_on_the_block() -> void:
-	run.round_number = 3
+	run.bench_roll = 2
 	var card := _card(StampNet.value_cell(1), 3)
 	var before := _block_sum(2)
 	var others := _block_sum(1)
 	var result := run.press_cards([_blind(card)], _rng(), true)
 	var steps: Array = result["steps"]
-	assert_eq(steps.size(), 18, "drei Ladungen = neun Stempelungen je Block")
+	assert_eq(steps.size(), 9, "drei Ladungen = neun Stempelungen")
 	for step: Dictionary in steps:
 		for hit: Dictionary in step["hits"]:
-			assert_true(int(hit["die"]) >= 12 and int(hit["die"]) < 24, "nur die Bank-Blöcke")
+			assert_true(int(hit["die"]) >= 12 and int(hit["die"]) < 18, "nur der Bank-Block")
 		assert_eq(String(step["mode"]), GameRun.PRESS_BLIND)
 	assert_eq(_block_sum(2), before + 9)
-	assert_eq(_block_sum(3), before + 9)
+	assert_eq(_block_sum(3), before, "der nächste Block bleibt")
 	assert_eq(_block_sum(1), others, "andere Blöcke bleiben")
 	assert_true((result["burned"] as Array).has(card.pack_uid))
 	assert_eq(run.pack_index_of(card.pack_uid), -1, "ausgebrannt")
@@ -136,7 +137,7 @@ func test_stamps_on_the_board_stack() -> void:
 	assert_eq(int(run.press_board_fields(plan)[Vector2i(0, 0)]), more.pack_uid, "der oberste gewinnt")
 	assert_false(run.press_cards(plan).is_empty())
 	assert_eq(run.owned_pool[0].faces[DieNet.LINE[0]], before + 5, "beide wirken, in Planfolge")
-	assert_eq(run.owned_pool[6].faces[DieNet.LINE[0]], before + 5, "auch auf Block B")
+	assert_eq(run.owned_pool[6].faces[DieNet.LINE[0]], before, "Block 2 liegt nicht auf der Bank")
 
 func test_explicit_slices_set_the_order() -> void:
 	var a := _card(StampNet.value_cell(3), 1)
@@ -151,7 +152,7 @@ func test_the_board_books_before_souls() -> void:
 	var board := _card(StampNet.value_cell(2), 1)
 	var result := run.press_cards([_soul_entry(soul, 0), _precise(board, 3, 0)], _rng())
 	var steps: Array = result["steps"]
-	assert_eq(steps.size(), 3, "Brett auf beiden Blöcken, die Seele nur auf ihrem")
+	assert_eq(steps.size(), 2, "erst das Brett, dann die Seele")
 	assert_eq(int(steps[0]["uid"]), board.pack_uid)
 	assert_eq(String(steps[0]["mode"]), GameRun.PRESS_PRECISE)
 	assert_eq(int(steps[1]["uid"]), soul.pack_uid)
@@ -167,7 +168,7 @@ func test_four_stamps_per_press_at_most() -> void:
 	assert_true(run.press_cards(plan).is_empty())
 	assert_eq(_snapshot(), before, "nichts gebucht")
 	plan.pop_back()
-	assert_eq((run.press_cards(plan)["steps"] as Array).size(), GameRun.PRESS_READERS * 2)
+	assert_eq((run.press_cards(plan)["steps"] as Array).size(), GameRun.PRESS_READERS)
 
 func test_souls_and_the_clamp_count_as_readers() -> void:
 	var plan := [{"uid": run.grant_pack(Pack.catalyst(Pack.CATALYST_GROUND)).pack_uid},
@@ -252,7 +253,7 @@ func test_discharge_switches_the_whole_press() -> void:
 	assert_eq(_snapshot(), before, "nichts gebucht")
 	var placed := _card(StampNet.value_cell(1), 2)
 	var result := run.press_cards([_precise(placed, 0, 0)], _rng(), true)
-	assert_eq((result["steps"] as Array).size(), 8, "auch mit Lage entlädt er alle Ladungen, je Block")
+	assert_eq((result["steps"] as Array).size(), 4, "auch mit Lage entlädt er alle Ladungen")
 	for step: Dictionary in result["steps"]:
 		assert_eq(String(step["mode"]), GameRun.PRESS_BLIND)
 	assert_false(run.press_allowed(), "er verbraucht die Prägung der Runde")
@@ -270,12 +271,13 @@ func test_the_block_is_the_border() -> void:
 
 func test_an_incomplete_block_spreads_over_its_dice() -> void:
 	_fixed_pool(8, 3)
+	run.bench_roll = 1
 	var card := _card(StampNet.value_cell(1), 3)
 	var steps: Array = run.press_cards([_blind(card)], _rng(), true)["steps"]
-	assert_eq(steps.size(), 18)
+	assert_eq(steps.size(), 9)
 	for step: Dictionary in steps:
 		for hit: Dictionary in step["hits"]:
-			assert_true([0, 1, 6, 7].has(int(hit["die"])), "nur Spalten, die beide Blöcke tragen")
+			assert_true([6, 7].has(int(hit["die"])), "nur Spalten, die Würfel tragen")
 	assert_eq(_block_sum(1), 2 * 6 * 3 + 9)
 
 # --- Prägung der Runde ---------------------------------------------------------------
@@ -315,14 +317,13 @@ func test_the_preview_is_the_booking_of_the_precise_slices() -> void:
 	assert_eq(dice.size(), 6)
 	assert_eq((dice[2] as DieDefinition).faces[0], 6)
 	assert_eq((dice[2] as DieDefinition).faces[1], 6)
-	assert_eq((preview["steps"] as Array).size(), 4, "ein Eintrag ohne Lage fällt aus")
+	assert_eq((preview["steps"] as Array).size(), 2, "ein Eintrag ohne Lage fällt aus")
 	var precise_only := [_precise(eyes, 2, 0), _precise(doubler, 2, 1)]
 	var boards: Array = run.press_preview(precise_only)["boards"]
 	run.press_cards(precise_only)
-	for board in 2:
-		for k in 6:
-			assert_eq(run.owned_pool[board * 6 + k].faces, (boards[board][k] as DieDefinition).faces,
-				"Brett %d, Würfel %d" % [board, k])
+	assert_eq(boards.size(), 1)
+	for k in 6:
+		assert_eq(run.owned_pool[k].faces, (boards[0][k] as DieDefinition).faces, "Würfel %d" % k)
 
 # --- Fabriken ---------------------------------------------------------------------------
 
@@ -465,13 +466,13 @@ func test_a_line_books_on_neighbour_dice_of_the_block() -> void:
 	assert_eq(run.press_plan_error([{"uid": pack.pack_uid,
 		"col": 4, "row": 4, "cell": 0, "turns": 0}]), "placement", "über die rechte Kante")
 	var result := run.press_cards([entry])
-	assert_eq(run.owned_pool[9].faces[4], 4)
-	assert_eq(run.owned_pool[10].faces[4], 5)
-	assert_eq(run.owned_pool[11].faces[4], 6)
-	assert_eq(run.owned_pool[5].faces[4], 6, "dieselbe Linie auf Block A")
-	var hits: Array = (result["steps"] as Array)[1]["hits"]
+	assert_eq(run.owned_pool[3].faces[4], 4)
+	assert_eq(run.owned_pool[4].faces[4], 5)
+	assert_eq(run.owned_pool[5].faces[4], 6)
+	assert_eq(run.owned_pool[11].faces[4], 3, "Block 2 liegt nicht auf der Bank")
+	var hits: Array = (result["steps"] as Array)[0]["hits"]
 	assert_eq(hits.size(), 3)
-	assert_eq(int(hits[2]["die"]), 11)
+	assert_eq(int(hits[2]["die"]), 5)
 
 func test_discharging_costs_one_energy_per_stamp() -> void:
 	var a := _card(StampNet.value_cell(1), 2)
@@ -481,36 +482,39 @@ func test_discharging_costs_one_energy_per_stamp() -> void:
 	assert_false(run.press_cards([_blind(a)], _rng(), true).is_empty())
 	assert_eq(run.energy, 0)
 
-# --- Zwei Blöcke auf der Bank ---------------------------------------------------------------
+# --- Der Block auf der Bank -----------------------------------------------------------------
 
-func test_the_bench_pair_rotates_with_the_round() -> void:
+func test_the_bench_block_follows_the_roll() -> void:
 	var seen := []
-	for n in range(1, 7):
-		run.round_number = n
+	for n in 7:
+		run.bench_roll = n
 		seen.append(run.bench_blocks())
-	assert_eq(seen, [[0, 1], [1, 2], [2, 3], [3, 4], [4, 0], [0, 1]], "Runde n trägt n und n + 1")
+	assert_eq(seen, [[0], [1], [2], [3], [4], [0], [1]], "ein Block, aus dem Zug der Runde")
 
 func test_a_short_pool_never_names_an_invalid_row() -> void:
 	_fixed_pool(8, 3)
-	run.round_number = 2
-	assert_eq(run.bench_blocks(), [1, 0] as Array[int])
+	run.bench_roll = 7
+	assert_eq(run.bench_blocks(), [1] as Array[int])
 	_fixed_pool(4, 3)
-	assert_eq(run.bench_blocks(), [0] as Array[int], "ein Block liegt allein")
+	assert_eq(run.bench_blocks(), [0] as Array[int])
 	var card := _card(StampNet.value_cell(1), 1)
 	assert_false(run.press_cards([_precise(card, 0, 0)]).is_empty())
 	assert_eq(run.owned_pool[0].faces[0], 4)
 	run.owned_pool = [] as Array[DieDefinition]
 	assert_true(run.bench_blocks().is_empty())
 
-func test_advancing_the_round_announces_the_new_bench() -> void:
+func test_advancing_the_round_draws_and_announces_the_new_bench() -> void:
 	var heard := [0]
 	run.press_changed.connect(func() -> void: heard[0] += 1)
+	seed(5)
+	var want := posmod(randi(), run.block_count())
+	seed(5)
 	run.advance_round()
 	assert_eq(heard[0], 1)
-	assert_eq(run.bench_blocks(), [1, 2] as Array[int])
+	assert_eq(run.bench_blocks(), [want] as Array[int], "neu gezogen aus dem globalen Zufall")
 
-func test_one_plan_mirrors_on_both_blocks() -> void:
-	run.round_number = 2
+func test_a_plan_books_only_the_bench_block() -> void:
+	run.bench_roll = 1
 	var line := Pack.number_pack()
 	line.stamp = BossStamp.make(BossStamp.LINIE3, [StampNet.value_cell(1), StampNet.value_cell(2),
 		StampNet.material_cell(DieMaterial.all()[0].id)])
@@ -521,41 +525,22 @@ func test_one_plan_mirrors_on_both_blocks() -> void:
 	var plan := [{"uid": line.pack_uid, "col": 1, "row": 2, "cell": 0, "turns": 0},
 		_precise(doubler, 2, 2)]
 	run.press_cards(plan)
-	var a := run.block_dice(1)
-	var b := run.block_dice(2)
-	for k in 6:
-		assert_eq(a[k].faces, b[k].faces, "Würfel %d gleich" % k)
-		assert_eq(a[k].materials, b[k].materials)
-	assert_eq(line.charges, 1, "eine Ladung für beide")
+	assert_gt(_block_sum(1), 6 * 6 * 3, "der Bank-Block ist geprägt")
+	assert_eq(line.charges, 1)
 	assert_eq(run.pack_index_of(doubler.pack_uid), -1, "der Faktor brennt einmal aus")
-	assert_eq(_block_sum(0), 6 * 6 * 3, "Block 0 liegt nicht auf der Bank")
+	assert_eq(_block_sum(0), 6 * 6 * 3, "Block 1 liegt nicht auf der Bank")
+	assert_eq(_block_sum(2), 6 * 6 * 3, "Block 3 auch nicht")
 
-func test_a_soul_lands_only_on_its_block() -> void:
+func test_a_soul_lands_on_its_die() -> void:
+	run.bench_roll = 1
 	var soul := _soul(Essence.NEON)
-	var result := run.press_cards([{"uid": soul.pack_uid, "die": 9, "block": 1}])
+	var result := run.press_cards([{"uid": soul.pack_uid, "die": 9, "block": 0}])
 	assert_false(result.is_empty())
 	assert_eq(run.owned_pool[9].essence_id, Essence.NEON)
-	assert_eq(run.owned_pool[3].essence_id, "", "die Seele spiegelt nicht")
+	assert_eq(run.owned_pool[3].essence_id, "")
 	var steps: Array = result["steps"]
 	assert_eq(steps.size(), 1)
-	assert_eq(int(steps[0]["board"]), 1)
-
-func test_discharge_hits_both_blocks_at_the_same_placements() -> void:
-	var line := Pack.number_pack()
-	line.stamp = BossStamp.make(BossStamp.LINIE3, [StampNet.value_cell(1), StampNet.value_cell(1),
-		StampNet.value_cell(1)])
-	line.charges = 3
-	line.charges_max = 3
-	run.grant_pack(line)
-	var steps: Array = run.press_cards([_blind(line)], _rng(11), true)["steps"]
-	assert_eq(steps.size(), 18)
-	var lays := {0: [], 1: []}
-	for step: Dictionary in steps:
-		(lays[int(step["board"])] as Array).append([step["shot"], step["col"], step["row"], step["cell"],
-			step["turns"]])
-	assert_eq(lays[0], lays[1], "einmal gezogen, auf beiden Blöcken gleich")
-	for k in 6:
-		assert_eq(run.owned_pool[k].faces, run.owned_pool[6 + k].faces)
+	assert_eq(int(steps[0]["board"]), 0)
 
 func test_a_bad_entry_refuses_the_whole_press() -> void:
 	var card := _card(StampNet.value_cell(2), 1)

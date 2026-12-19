@@ -24,7 +24,11 @@ func test_the_card_names_condition_goal_and_reward() -> void:
 	var offer: Dictionary = run.leg_state()["offer"]
 	assert_has(texts, String(offer["clause"]["name"]))
 	assert_has(texts, BigNumber.short(int(offer["goal"])))
-	assert_has(texts, BossOfferView.POT_LINE % int(offer["number"]))
+	assert_has(texts, BossOfferView.POT_LINE % PotReadoutView.group_digits(int(offer["pot_value"])))
+	var span := PotReadoutView.range_text(offer["boss_range"] as Vector2i)
+	assert_ne(span, "", "die Spanne der Boss-Einzahlung steht")
+	assert_has(texts, BossOfferView.DEPOSIT_LINE % span)
+	assert_false(offer.has("soul"), "keine Seele mehr als Lohn")
 	assert_has(texts, "Expansion", "Boss 1 bringt eine Expansion")
 	assert_has(texts, BossOfferView.GOAL_SHARE % view.goal_percent())
 	var want := 500 if String(offer["clause"]["id"]) == DealClause.HIGH_EXPECTATIONS else 250

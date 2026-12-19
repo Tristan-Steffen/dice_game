@@ -41,7 +41,7 @@ func is_banned(kind: String, id: String) -> bool:
 static func aliases(kind: String, id: String) -> Array:
 	var out := [kind + ":" + id]
 	match kind:
-		"boss_soul":
+		"pot_soul":
 			out.append("soul:" + id)
 		"patch":
 			out.append("patch:" + id.split(":")[0])
@@ -67,8 +67,7 @@ func filter_boss(sim) -> void:
 	if keys.is_empty() or not run.boss_pending():
 		return
 	for _i in RETRIES:
-		if not is_banned("condition", String(run.boss_offer.get("clause", ""))) \
-				and not is_banned("boss_soul", String(run.boss_offer.get("soul", ""))):
+		if not is_banned("condition", String(run.boss_offer.get("clause", ""))):
 			return
 		_hit("boss_reroll")
 		run.last_boss_clause = ""

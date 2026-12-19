@@ -63,6 +63,7 @@ func test_a_projection_never_touches_the_essence():
 	var run := GameRun.new_run()
 	var def := run.owned_pool[0]
 	def.essence_id = Essence.KRYPTON
+	run.bench_roll = 0
 	var pack := run.grant_pack(Pack.tiered(Pack.number_pack(), Pack.TIER_KOLOSSAL))
 	run.press_cards([{"uid": pack.pack_uid, "mode": GameRun.PRESS_PRECISE, "col": 0,
 		"row": 0, "cell": 0, "turns": 0}])
@@ -126,7 +127,7 @@ func test_the_round_state_never_rewrites_a_soul():
 func _press_soul(run: GameRun, die: int, soul_id: String) -> void:
 	var card := run.grant_pack(Pack.essence_card(soul_id))
 	run.presses_this_round = 0
-	run.round_number = die / GameRun.BLOCK_SIZE + 1  # sein Block liegt als Brett A auf der Bank
+	run.bench_roll = die / GameRun.BLOCK_SIZE  # sein Block liegt auf der Bank
 	assert_false(run.press_cards([{"uid": card.pack_uid, "mode": GameRun.PRESS_PRECISE, "die": die}])
 		.is_empty())
 

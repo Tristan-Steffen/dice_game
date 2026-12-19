@@ -22,19 +22,16 @@ const SOUL_PACK_TINT := Color("#a66bff")
 ## Der kühle Leerton eines unbelegten Platzes.
 const EMPTY_TINT := Color(0.34, 0.38, 0.58)
 
-## Spaltengenau unter beiden Brettern der Bank: je Brett sechs Spalten.
-const ROWS := 3
-const COLS := 12
+## Die ersten sechs Spalten stehen unter dem Brett, der Rest reicht unter Tasten und Info-Schirm.
+const ROWS := 5
+const COLS := 10
 ## Maße in Welt (1 Brettzelle = 1,92 Welt = cell Display-px).
 const COL_PITCH := 1.92 * DieBloom.LINE_PITCH
 const ROW_PITCH := 2.05
 const MARGIN_X := 0.8
 const MARGIN_BACK := 0.3
 const MARGIN_FRONT := 0.2
-## Die Fuge nach der sechsten Spalte: dieselbe wie zwischen den Brettern der Bank.
-const SPLIT := 0.6
-const SPLIT_AFTER := COLS / 2
-const WIDTH := COL_PITCH * COLS + SPLIT + MARGIN_X * 2.0
+const WIDTH := COL_PITCH * COLS + MARGIN_X * 2.0
 const DEPTH := ROW_PITCH * ROWS + MARGIN_BACK + MARGIN_FRONT
 ## Ein Platz von hinten: das Maul (Mitte MAW_AT ab der Reihen-Hinterkante), davor das Fenster.
 const MAW_AT := 0.43
@@ -122,8 +119,7 @@ static func size_for(cell: float) -> Vector2:
 ## Der Platz (row, col) im Lager-Rechteck store.
 static func slot_rect_in(store: Rect2, cell: float, row: int, col: int) -> Rect2:
 	var s := px_per_world(cell)
-	var split := SPLIT if col >= SPLIT_AFTER else 0.0
-	return Rect2(store.position + Vector2(MARGIN_X + float(col) * COL_PITCH + split,
+	return Rect2(store.position + Vector2(MARGIN_X + float(col) * COL_PITCH,
 		MARGIN_BACK + float(row) * ROW_PITCH) * s, Vector2(COL_PITCH, ROW_PITCH) * s)
 
 static func window_rect_in(store: Rect2, cell: float, row: int, col: int) -> Rect2:

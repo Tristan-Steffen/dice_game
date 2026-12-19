@@ -1,5 +1,5 @@
 extends GutTest
-## Der Körper der Prägebank: Sockel mit zwei Brettern, Band mit vier Lesern, EIN Schreiber, harter Weg.
+## Der Körper der Prägebank: Sockel mit dem Brett, Band mit vier Lesern, EIN Schreiber, harter Weg.
 
 const POOL := Rect2(2916.4, 1994.8, 585.0, 487.5)
 const U := 5.042
@@ -26,12 +26,12 @@ func _state(exists := true, tint: Variant = null) -> Dictionary:
 			"lit": i == 0})
 	return {"bays": bays}
 
-func test_builds_twelve_bays_once() -> void:
-	assert_eq(body.bay_count(), 12, "zwei Bretter zu sechs Spalten")
+func test_builds_six_bays_once() -> void:
+	assert_eq(body.bay_count(), 6, "ein Brett zu sechs Spalten")
 	var children := body.get_child_count()
 	body.setup(parts, _to_world)
 	assert_eq(body.get_child_count(), children, "derselbe Grundriß baut nicht neu")
-	for i in 12:
+	for i in 6:
 		var bay := body.get_node("Brett/Bucht%d" % i)
 		for face in 6:
 			assert_not_null(bay.get_node_or_null("Feld%d" % face), "Feld %d/%d" % [i, face])

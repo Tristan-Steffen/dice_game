@@ -41,15 +41,13 @@ func pick_expansion(_sim, offers: Array[String]) -> String:
 func pick_firmware(_sim, offers: Array[Patch]) -> int:
 	return 0 if not offers.is_empty() else -1
 
-## Dollar je ganzem Stück (grobe Bot-Bewertung, keine Regel).
-const PIECE_DOLLARS := {Pot.WARE_MONEY: 1.0, Pot.WARE_ENERGY: 2.0, Pot.WARE_GOODS: 8.0}
-
-## Grober Dollarwert der Kristalle im Topf.
+## Grober Dollarwert der Kristalle im Topf (Wert in Kasse-Punkten).
 static func pot_dollars(run: GameRun) -> float:
-	var total := 0.0
-	for ware in Pot.WARES:
-		total += float(run.pot.crystals[ware]) * float(PIECE_DOLLARS[ware]) / float(Pot.PRICE[ware])
-	return total
+	return float(run.pot.value()) / float(PotBundle.POINTS_PER_DOLLAR)
+
+## Bündel nach dem Boss-Sieg: Index in run.pot_offers (0 = Kasse).
+func pick_pot_bundle(_sim, _offers: Array[Dictionary]) -> int:
+	return 0
 
 ## Nach einem gelungenen Neuwurf: zurücknehmen (Firmware Undo)? before = Punkte davor.
 func want_undo(_sim, _before: int) -> bool:

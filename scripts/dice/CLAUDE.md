@@ -28,7 +28,7 @@ Alles am Würfel selbst: Körper, Seiten, Physik der Grube, der Vorrat und das A
 - Auch der Grundzustand leuchtet von selbst: ohne Himmels-Reflexe läse Metall oliv und Knochen schwarz. Farbprobe `tools/godot_material_colors_probe.gd`; danach die gebackenen Seiten der Auskunft neu backen (`tools/godot_face_material_probe.gd`, dann `--import`).
 
 ## Der Vorrat (`DiceTrayView`)
-- Er SITZT in der Fassung des Ladestreifens (`scripts/table/CLAUDE.md`) und setzt seinen Inhalt bei jeder Änderung komplett neu: `fill(defs)` mit `null` als LÜCKE. Was auf der Prägebank liegt (beide Bank-Blöcke, zwölf Würfel), ist eine Lücke (`seat_shows`).
+- Er SITZT in der Fassung des Ladestreifens (`scripts/table/CLAUDE.md`) und setzt seinen Inhalt bei jeder Änderung komplett neu: `fill(defs)` mit `null` als LÜCKE. Was auf der Prägebank liegt (der Bank-Block, sechs Würfel), ist eine Lücke (`seat_shows`).
 - `slot_offset`/`field_offset`/`slot_home_position` sind die EINE Rasterrechnung, auch über das Raster hinaus (dort sitzen die Ablage-Reihen); `rest_height()` ist die EINE Ruhehöhe.
 - `slot_riding`: die Hebebühne führt den Platz, der Sitz-Takt schweigt (geschrieben von `scene_root`). Hub und Versatz je Platz über `set_slot_lift`/`set_slot_slide`, `seat_now(i)` setzt sofort — so folgen die Würfel ihrer fahrenden Kassette im SELBEN Bild.
 - Je Platz steht ein ungebauter `StasisEmitter` nur als Ort für Welle und Spiegelung.

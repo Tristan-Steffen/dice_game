@@ -4,9 +4,9 @@ extends SceneTree
 ## dann unter dem Schirm ihrer Grube. Zum Ansehen hebt die Probe sie danach aus der Grube. Aufruf:
 ##   Godot --path . --resolution 1280x720 --position 4000,2400 --quit-after 3500 \
 ##     --script tools/godot_bet_reward_game_probe.gd
-## Bilder: E:/Generated Images/Fumble/wetten_gewinn_2026-12-01/spiel/
+## Bilder: E:/Generated Images/Fumble/wetten_tablett_2026-12-19/
 
-const OUT := "E:/Generated Images/Fumble/wetten_gewinn_2026-12-01/spiel/"
+const OUT := "E:/Generated Images/Fumble/wetten_tablett_2026-12-19/"
 ## "-- stuecke" stellt Karte, Modul und Operator-Karte statt Geld und Energie.
 var KINDS := [SideBet.Payout.MONEY, SideBet.Payout.ENERGY]
 var tag := ""
@@ -70,7 +70,7 @@ func _process(_delta: float) -> bool:
 				var bet := window.offers[i]
 				bet.stake_kind = SideBet.Stake.MONEY
 				bet.stake = [9, 16, 24][i]
-				bet.payout_kind = KINDS[i]
+				bet.payout_kind = KINDS[i % KINDS.size()]
 				if bet.payout_kind == SideBet.Payout.PART:
 					bet.reward_part_id = ComboPart.all()[3].id
 				if bet.payout_kind == SideBet.Payout.PACKS:

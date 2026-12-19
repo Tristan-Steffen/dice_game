@@ -17,7 +17,7 @@ func before_each() -> void:
 	for i in 30:
 		pool.append(DieDefinition.fixed(3, "fest %d" % i))
 	run.owned_pool = pool
-	run.round_number = ROW + 1  # Brett A trägt Block ROW
+	run.bench_roll = ROW  # die Bank trägt Block ROW
 	view = PressBenchView.new()
 	add_child_autofree(view)
 	view.place(POOL, U, 0.0, EDGE)
@@ -45,7 +45,6 @@ func test_a_soul_in_a_reader_picks_its_column_and_presses() -> void:
 	assert_true(bool(view.held()["valid"]))
 	assert_false(view.soul_ghost().is_empty(), "der Geist der Seele")
 	assert_false((view.bay_state(0, 2)["soul_ghost"] as Dictionary).is_empty(), "die Fassung zeigt ihn")
-	assert_true((view.bay_state(1, 2)["soul_ghost"] as Dictionary).is_empty(), "nur auf ihrem Brett")
 	assert_true(view.click(over), "Klick heftet die Seele an die Spalte")
 	var plan := view.plan()
 	assert_eq(plan.size(), 1)

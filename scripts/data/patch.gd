@@ -120,7 +120,7 @@ const CATALOG := {
 	MAINTENANCE: {"exp": "backup", "name": "Wartungsvertrag", "values": [2, 4, 6, 9, 12],
 		"text": "Runde geschafft: +${v}."},
 	SNAPSHOT: {"exp": "backup", "name": "Snapshot", "values": [5, 10, 15, 20, 30],
-		"text": "Nehmen: +{v} % Kristalle vor dem Umwandeln."},
+		"text": "Nehmen: +{v} % Wert."},
 	COLD_STORAGE: {"exp": "backup", "name": "Cold Storage", "firmware": true,
 		"text": "Fumbles zerstören keine Kristalle, der Faktor fällt dabei auf ×1."},
 	LIVE_SYSTEM: {"exp": "backup", "name": "Live-System", "firmware": true,
@@ -238,7 +238,7 @@ const CATALOG := {
 	RECOVERY: {"exp": "entlader", "name": "Rückgewinnung", "values": [1, 2, 3, 4, 6],
 		"text": "Entladener Stempel: +${v}."},
 	FLASHOVER: {"exp": "entlader", "name": "Überschlag", "values": [10, 20, 30, 45, 60],
-		"text": "{v} % der Prägungen treffen zusätzlich einen zufälligen dritten Block."},
+		"text": "{v} % der Prägungen treffen zusätzlich einen zufälligen weiteren Block."},
 	AFTERGLOW: {"exp": "entlader", "name": "Nachglühen", "values": [1, 2, 3, 4, 6],
 		"text": "Schon getroffene Seite erneut getroffen: Wert +{v} je früherem Treffer."},
 	REIGNITION: {"exp": "entlader", "name": "Nachzündung", "values": [10, 15, 20, 30, 40],
@@ -246,7 +246,7 @@ const CATALOG := {
 	WILDFIRE: {"exp": "entlader", "name": "Flächenbrand", "firmware": true,
 		"text": "Entladen trifft alle fünf Blöcke. Jeder Stempel prägt Ladungen × 2 mal statt Ladungen²."},
 	OVERVOLTAGE: {"exp": "entlader", "name": "Überspannung", "firmware": true,
-		"text": "Stempel prägen Ladungen³ mal. Der erste Bank-Block setzt die nächste Runde aus."},
+		"text": "Stempel prägen Ladungen³ mal. Der Bank-Block setzt die nächste Runde aus."},
 }
 
 ## Live-System: Prozent je Kristall im Topf auf die ganze Hand; steht auch im Text oben. [V]

@@ -25,15 +25,15 @@ func test_the_floor_is_the_last_full_bar() -> void:
 	assert_eq(run.fumble_points(500), 400)
 	assert_eq(run.fumble_points(399), 200)
 
-func test_a_fumble_halves_every_kind_and_lowers_the_factor_by_one() -> void:
-	run.pot.crystals[Pot.WARE_MONEY] = 12
-	run.pot.crystals[Pot.WARE_GOODS] = 5
+func test_a_fumble_halves_the_crystals_and_lowers_the_factor_by_one() -> void:
+	run.pot.crystals[Pot.TIER_PLAIN] = 12
+	run.pot.crystals[Pot.TIER_JACKPOT] = 5
 	run.pot.keeps = 3
-	var r := run.book_fumble(false)
-	assert_eq(int(run.pot.crystals[Pot.WARE_MONEY]), 6)
-	assert_eq(int(run.pot.crystals[Pot.WARE_GOODS]), 2, "abgerundet behalten")
-	assert_eq(int(r["pot_lost"][Pot.WARE_MONEY]), 6)
-	assert_eq(int(r["pot_lost"][Pot.WARE_GOODS]), 3)
+	var r := run.book_fumble(false, {"rng": _rng()})
+	assert_eq(run.pot.total(), 8, "17 × 0,5 abgerundet behalten")
+	var lost: Dictionary = r["pot_lost"]
+	assert_eq(int(lost[Pot.TIER_PLAIN]) + int(lost[Pot.TIER_JACKPOT]), 9)
+	assert_eq(int(run.pot.crystals[Pot.TIER_PLAIN]), 12 - int(lost[Pot.TIER_PLAIN]))
 	assert_almost_eq(float(r["factor_before"]), 2.5, 0.0001)
 	assert_almost_eq(float(r["factor"]), 1.5, 0.0001, "−1,0")
 	run.book_fumble(false)
@@ -42,13 +42,13 @@ func test_a_fumble_halves_every_kind_and_lowers_the_factor_by_one() -> void:
 func test_the_chimney_sweep_makes_the_first_fumble_point_free() -> void:
 	run.owned_charms.append(Charm.chimney_sweep())
 	run.round_points = 300
-	run.pot.crystals[Pot.WARE_MONEY] = 10
+	run.pot.crystals[Pot.TIER_PLAIN] = 10
 	run.pot.keeps = 4
 	var r := run.book_fumble(false, {"rng": _rng()})
 	assert_true(bool(r["point_free"]))
 	assert_eq(run.round_points, 300, "keine Punkte verloren")
 	assert_eq(run.pot.keeps, 4, "der Faktor hält")
-	assert_eq(int(run.pot.crystals[Pot.WARE_MONEY]), 5, "die Kristalle halbieren sich")
+	assert_eq(int(run.pot.crystals[Pot.TIER_PLAIN]), 5, "die Kristalle halbieren sich")
 	assert_eq(run.round_fumbles, 1, "die Hand ist trotzdem verloren")
 	var second := run.book_fumble(false)
 	assert_false(bool(second["point_free"]), "nur der erste der Runde")

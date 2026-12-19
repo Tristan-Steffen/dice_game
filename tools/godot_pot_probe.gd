@@ -45,13 +45,13 @@ func _zoom(mode: int) -> void:
 	await _wait(CameraRig.ZOOM_DURATION + 0.4)
 
 func _fill(money: int, energy: int, goods: int) -> void:
-	run.pot.crystals = {Pot.WARE_MONEY: money, Pot.WARE_ENERGY: energy, Pot.WARE_GOODS: goods}
+	run.pot.crystals = {Pot.TIER_PLAIN: money, Pot.TIER_RARE: energy, Pot.TIER_JACKPOT: goods}
 	game.call("_pot_hard")
 
 func _readout() -> void:
 	var counter := game.get("pot_counter") as PotCounterBody
-	print("PROBE zählleiste faktor=%s geld=%s energie=%s ware=%s" % [counter.factor_label(),
-		counter.digits("money"), counter.digits("energy"), counter.digits("goods")])
+	print("PROBE zählleiste faktor=%s wert=%s selten=%s hauptgewinn=%s" % [counter.factor_label(),
+		counter.digits("value"), counter.digits("rare"), counter.digits("jackpot")])
 
 func _play() -> void:
 	await _wait(2.5)
@@ -94,16 +94,7 @@ func _play() -> void:
 	await _wait(1.6)
 	_readout()
 	_shot("fumble_ende_muenze_bleibt")
-	# Das Nehmen nach dem Boss.
-	_fill(38, 9, 13)
-	run.pot.keeps = 1
-	run.pot_payout_pending = true
-	game.call("_book_pot_take")
-	await _wait(1.3)
-	_shot("nehmen_stuecke")
-	await _wait(2.0)
-	_shot("nehmen_rest")
-	run.pending_parts.clear()
+	# Das Nehmen nach dem Boss zeigt tools/godot_pot_bundle_probe.gd.
 	# Würfel liegen, die Knöpfe stehen.
 	_fill(26, 11, 7)
 	run.pot.keeps = 2

@@ -9,8 +9,8 @@ extends Node3D
 ## Weltposition der Grubenmitte (y ohne Bedeutung) - auch Wurfziel.
 const PIT_CENTER := Vector3(0.0, 0.0, 0.0)
 
-## Der Grubenboden liegt eine halbe Würfelkante UNTER der Tischfläche (Sockel).
-const FLOOR_DROP := 0.85
+## Der Grubenboden (das Kraftfeld) liegt knapp unter der Tischfläche, bündig im Rahmen der Grube.
+const FLOOR_DROP := 0.2
 const FLOOR_TOP := -FLOOR_DROP
 const FLOOR_SIZE := Vector3(17, 2, 31)
 const FLOOR_Y := -1.0 - FLOOR_DROP
@@ -25,8 +25,8 @@ const RAIL := 1.7
 const OPEN_HALF_X := PIT_HALF_X - RAIL
 const OPEN_HALF_Z := PIT_HALF_Z - RAIL
 const OPEN_POWER := 3.0
-## So breit liegt die Filzkehle über dem Glas (x Bild-oben/-unten, y Bild-links/-rechts).
-const COVE := Vector2(0.17, 0.36)
+## Das Glas reicht bis an den Rand der Mulde: keine Kehle darüber.
+const COVE := Vector2.ZERO
 ## Die SPIELFLÄCHE: das Glas innerhalb der Kehle; auf ihrem Oval stehen die Wände.
 const PLAY_HALF_X := OPEN_HALF_X - COVE.x
 const PLAY_HALF_Z := OPEN_HALF_Z - COVE.y

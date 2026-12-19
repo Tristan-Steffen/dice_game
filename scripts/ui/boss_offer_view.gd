@@ -13,7 +13,9 @@ const POSTPONE_TEXT := "AUFSCHIEBEN"
 const GOAL_WORD := "Ziel"
 const GOAL_SHARE := "%d %% des Blinds"
 const REWARD_WORD := "Lohn"
-const POT_LINE := "Topf: Überladung %d"
+const POT_LINE := "Topf: Wert %s"
+const DEPOSIT_LINE := "Boss zahlt %s Kristalle ein"
+const MERGE_LINE := "dann bis zu drei Bündel zur Wahl"
 const ACCEPT_NOTE := "Boss-Runde, Blind bleibt"
 const POSTPONE_NOTE := "Blind +%d %% · dann Überladung %d"
 const CARD_BG := Color(0.07, 0.06, 0.16, 0.96)
@@ -29,7 +31,6 @@ const REWARD_UNITS := 2.6
 const BUTTON_UNITS := 3.0
 const NOTE_UNITS := 1.8
 const ICON_UNITS := 8.0
-const SOUL_UNITS := 6.0
 
 var state: Dictionary = {}
 var accept_button: Button
@@ -182,47 +183,29 @@ func _goal_block(u: float) -> Control:
 		HORIZONTAL_ALIGNMENT_CENTER))
 	return block
 
-## Der Lohn: Topf, Seelen-Karte, Expansion / Firmware / Finale.
+## „Topf: Wert 128“.
+func pot_line() -> String:
+	return POT_LINE % PotReadoutView.group_digits(int(offer().get("pot_value", 0)))
+
+## „Boss zahlt 12–30 Kristalle ein“.
+func deposit_line() -> String:
+	var r: Variant = offer().get("boss_range", Vector2i.ZERO)
+	return DEPOSIT_LINE % PotReadoutView.range_text(r if r is Vector2i else Vector2i.ZERO)
+
+## Der Lohn: der Topf und seine Einzahlung, die Bündel, dazu Expansion / Patch / Firmware / Finale.
 func _reward_block(u: float) -> Control:
 	var block := _column(u, 1.3)
 	block.name = "Reward"
 	block.add_child(_label("Word", REWARD_WORD, u * WORD_UNITS, CasinoStyle.CARD_MUTED, HORIZONTAL_ALIGNMENT_CENTER))
-	block.add_child(_label("Pot", POT_LINE % int(offer().get("number", 0)), u * REWARD_UNITS,
-		CasinoStyle.MONEY, HORIZONTAL_ALIGNMENT_CENTER))
-	var soul: Dictionary = offer().get("soul", {})
-	if not soul.is_empty():
-		block.add_child(_soul_tile(soul, u))
+	block.add_child(_label("Pot", pot_line(), u * REWARD_UNITS, PotReadoutView.FACTOR_TEXT, HORIZONTAL_ALIGNMENT_CENTER))
+	var deposit := _label("Deposit", deposit_line(), u * TEXT_UNITS, CasinoStyle.CARD_TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	deposit.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	deposit.custom_minimum_size.x = 1.0
+	block.add_child(deposit)
+	block.add_child(_label("Merge", MERGE_LINE, u * WORD_UNITS, CasinoStyle.CARD_MUTED, HORIZONTAL_ALIGNMENT_CENTER))
 	block.add_child(_label("Machine", reward_of(boss_number()), u * REWARD_UNITS, CasinoStyle.GOLD,
 		HORIZONTAL_ALIGNMENT_CENTER))
 	return block
-
-## Die Seele als Element-Kachel samt Name.
-func _soul_tile(soul: Dictionary, u: float) -> Control:
-	var glow := Essence.glow_for(String(soul.get("id", "")))
-	var tint := Color(minf(glow.r, 1.0), minf(glow.g, 1.0), minf(glow.b, 1.0))
-	var row := HBoxContainer.new()
-	row.name = "Soul"
-	row.add_theme_constant_override("separation", int(u * 0.9))
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var side := u * SOUL_UNITS
-	var tile := Panel.new()
-	tile.custom_minimum_size = Vector2.ONE * side
-	tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var box := StyleBoxFlat.new()
-	box.bg_color = Color(glow.r * 0.22, glow.g * 0.16, glow.b * 0.14, 1.0)
-	box.border_color = tint
-	box.set_border_width_all(maxi(1, int(side * 0.06)))
-	box.set_corner_radius_all(int(side * 0.12))
-	tile.add_theme_stylebox_override("panel", box)
-	var symbol := CasinoStyle.label(Essence.symbol_of(String(soul.get("id", ""))), side * 0.45, tint,
-		HORIZONTAL_ALIGNMENT_CENTER, 1)
-	symbol.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	tile.add_child(symbol)
-	row.add_child(tile)
-	var soul_name := _label("SoulName", "Seele: %s" % String(soul.get("name", "")), u * TEXT_UNITS, tint)
-	row.add_child(soul_name)
-	return row
 
 ## Ein Knopf mit Wort und Kosten darunter.
 func _choice_button(parent: Control, node_name: String, text: String, note: String, accent: Color,

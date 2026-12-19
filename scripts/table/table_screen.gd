@@ -3528,11 +3528,30 @@ func set_pit_rule(text: String, color: Color, shown: bool) -> void:
 		font -= SUPERSAMPLE
 	pit_rule_label.add_theme_font_size_override("font_size", font)
 
+## Dunkler Grund unter dem ganzen Schacht der Grube: das Glas darüber deckt nur Helles, so bleiben
+## Adern und Deck unter dem Rahmen unsichtbar, bis eine Karte den Schacht füllt.
+var pit_backing: ColorRect
+const PIT_BACKING_COLOR := Color(0.004, 0.005, 0.006)
+
+func set_pit_backing(rect: Rect2) -> void:
+	if pit_window == null:
+		return
+	if pit_backing == null:
+		pit_backing = ColorRect.new()
+		pit_backing.name = "PitBacking"
+		pit_backing.color = PIT_BACKING_COLOR
+		pit_backing.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pit_window.get_parent().add_child(pit_backing)
+	pit_window.get_parent().move_child(pit_backing, pit_window.get_index())
+	pit_backing.position = rect.position
+	pit_backing.size = rect.size
+
 ## „HAND 2 / 5“ oben links in der Grube; leer = fort.
 func set_pit_hand(text: String, shown: bool) -> void:
 	if pit_hand_label == null:
 		return
-	pit_hand_label.visible = shown and text != "" and pit_window != null
+	# Mit Tasten auf dem Rahmen steht auch der Hand-Zähler dort (PotCounterBody.set_hand).
+	pit_hand_label.visible = shown and text != "" and pit_window != null and not pit_keys_physical
 	if not pit_hand_label.visible:
 		return
 	pit_hand_label.text = text
