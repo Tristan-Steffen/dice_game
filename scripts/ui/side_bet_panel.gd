@@ -345,6 +345,11 @@ func _apply_stake_glow(button: Button, color: Color, animate: bool) -> void:
 	var tween := create_tween()
 	tween.tween_property(box, "border_color", lit, 0.35).set_trans(Tween.TRANS_SINE)
 
+## Setzen von außen (Grubenkarte): derselbe Weg wie der Knopf.
+func place(index: int) -> void:
+	if index >= 0 and index < offers.size():
+		_on_bet_pressed(index)
+
 func _on_bet_pressed(index: int) -> void:
 	if mode != Mode.BETTING or placed[index] or run == null:
 		return

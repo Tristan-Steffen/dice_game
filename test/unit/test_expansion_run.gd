@@ -256,7 +256,7 @@ func test_cold_storage_trades_crystals_for_the_factor() -> void:
 
 # --- Fumble: Rollback, Undo, Fork ---
 
-func test_rollback_restores_the_table_and_halves_the_pot() -> void:
+func test_rollback_restores_the_table_and_keeps_the_pot() -> void:
 	_fixed_pool(5)
 	run.rig.add(Expansion.ROLLBACK)
 	run.pot.crystals[Pot.TIER_PLAIN] = 20
@@ -277,7 +277,7 @@ func test_rollback_restores_the_table_and_halves_the_pot() -> void:
 	assert_eq(engine.selected.slice(0, 2), [true, true], "die gehaltenen Würfel bleiben gehalten")
 	assert_true(engine.has_rolled, "die Hand läuft weiter")
 	assert_eq(run.round_points, points, "die Punkte sind gerettet")
-	assert_eq(int(run.pot.crystals[Pot.TIER_PLAIN]), 10, "die Kristalle halbieren sich trotzdem")
+	assert_eq(int(run.pot.crystals[Pot.TIER_PLAIN]), 20, "die Kristalle bleiben")
 	assert_eq(run.pot.keeps, 4, "der Faktor bleibt")
 	assert_eq(run.farkle_count, 0, "kein Fumble")
 	result = engine.throw(_s([0, 1]))

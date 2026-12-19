@@ -70,22 +70,29 @@ static func cheapest_ware() -> int:
 # --- Würfeln ---
 
 ## Bis zu drei Bündel für value Wert-Punkte: [Kasse, Ware, Hauptgewinn]; unter dem billigsten
-## Stück Ware nur die Kasse. Nie zwei gleiche.
+## Stück Ware nur die Kasse. Nie zwei gleiche; nie mehr Module, als Steckplätze frei sind.
 static func roll(run: GameRun, value: int, rng: RandomNumberGenerator = null) -> Array[Dictionary]:
 	var space := maxi(0, run.energy_cap() - run.energy) if run != null else 0
 	var owned: Array[String] = run.owned_essence_ids() if run != null else ([] as Array[String])
+	var room := part_room(run)
 	value = maxi(value, 0)
 	var out: Array[Dictionary] = [cash(value, space)]
 	if value < cheapest_ware():
 		return out
-	var goods := goods_bundle(value, rng)
+	var goods := goods_bundle(value, rng, room)
 	out.append(goods)
-	var jackpot := jackpot_bundle(value, owned, rng)
+	var jackpot := jackpot_bundle(value, owned, rng, room)
 	if signature(jackpot) == signature(goods):
 		jackpot = _energy_heavy(jackpot, value, space)
 	if signature(jackpot) != signature(goods):
 		out.append(jackpot)
 	return out
+
+## Freie Steckplätze ohne die schon wartenden Module (-1 = ohne Lauf: unbegrenzt).
+static func part_room(run: GameRun) -> int:
+	if run == null:
+		return -1
+	return maxi(0, run.free_socket_count() - run.pending_parts.size())
 
 ## Kasse: etwa 70 % Geld, 30 % Energie (nur, soweit space reicht).
 static func cash(value: int, space: int) -> Dictionary:
@@ -94,17 +101,21 @@ static func cash(value: int, space: int) -> Dictionary:
 	_add_cash(items, value - energy * ENERGY_POINTS, energy)
 	return _bundle(CASH, items)
 
-## Ware: Stempel und Module im Wechsel, das teuerste bezahlbare zuerst; der Rest als Geld.
-static func goods_bundle(value: int, rng: RandomNumberGenerator = null) -> Dictionary:
+## Ware: Stempel und Module im Wechsel, jedes Stück gewichtet unter den bezahlbaren; Module höchstens
+## room (-1 = unbegrenzt), der Rest als Geld.
+static func goods_bundle(value: int, rng: RandomNumberGenerator = null, room := -1) -> Dictionary:
 	var items: Array[Dictionary] = []
 	var rest := value
 	var stamp_turn := true
 	for i in GOODS_GUARD:
-		var piece := best_stamp(rest, rng) if stamp_turn else best_part(rest, rng)
-		if piece.is_empty():
-			piece = best_part(rest, rng) if stamp_turn else best_stamp(rest, rng)
+		var part_ok := room != 0
+		var piece := pick_stamp(rest, rng) if stamp_turn or not part_ok else pick_part(rest, rng)
+		if piece.is_empty() and part_ok:
+			piece = pick_part(rest, rng) if stamp_turn else pick_stamp(rest, rng)
 		if piece.is_empty():
 			break
+		if String(piece["kind"]) == ITEM_PART and room > 0:
+			room -= 1
 		items.append(piece)
 		rest -= item_points(piece)
 		stamp_turn = not stamp_turn
@@ -112,9 +123,9 @@ static func goods_bundle(value: int, rng: RandomNumberGenerator = null) -> Dicti
 	return _bundle(GOODS, items)
 
 ## Hauptgewinn: EINE Seelen-Karte der höchsten bezahlbaren Rarität, der Rest als Geld; ohne
-## bezahlbare Seele das eine teuerste Stück Ware.
+## bezahlbare Seele das eine teuerste Stück Ware (ein Modul nur mit freiem Steckplatz).
 static func jackpot_bundle(value: int, owned: Array[String],
-		rng: RandomNumberGenerator = null) -> Dictionary:
+		rng: RandomNumberGenerator = null, room := -1) -> Dictionary:
 	var piece := {}
 	for rarity in range(int(Essence.Rarity.LEGENDARY), int(Essence.Rarity.COMMON) - 1, -1):
 		if soul_points(rarity) > value:
@@ -124,8 +135,8 @@ static func jackpot_bundle(value: int, owned: Array[String],
 			piece = {"kind": ITEM_SOUL, "pack": Pack.essence_card(soul)}
 			break
 	if piece.is_empty():
-		var stamp := best_stamp(value, rng)
-		var part := best_part(value, rng)
+		var stamp := pick_stamp(value, rng, true)
+		var part := pick_part(value, rng, true) if room != 0 else {}
 		piece = stamp
 		if not part.is_empty() and (stamp.is_empty() or item_points(part) > item_points(stamp)):
 			piece = part
@@ -137,42 +148,65 @@ static func jackpot_bundle(value: int, owned: Array[String],
 	_add_cash(items, rest, 0)
 	return _bundle(JACKPOT, items)
 
-## Der größte bezahlbare Stempel ({} = keiner): höchste Größe, die Sorte nach Regal-Gewicht.
-static func best_stamp(budget: int, rng: RandomNumberGenerator = null) -> Dictionary:
+## Ein bezahlbarer Stempel ({} = keiner): die Größe nach Pack.TIER_WEIGHTS (für den Topf ungemessen),
+## die Sorte nach Regal-Gewicht; top nimmt die größte.
+static func pick_stamp(budget: int, rng: RandomNumberGenerator = null, top := false) -> Dictionary:
+	var tiers: Array[int] = []
+	var tier_total := 0.0
 	for pack_tier in STAMP_TIERS:
-		var types: Array[String] = []
-		var total := 0
-		for pack_type in STAMP_TYPES:
-			if stamp_points(pack_type, pack_tier) <= budget:
-				types.append(pack_type)
-				total += int(Pack.SHELF_WEIGHTS[pack_type])
-		if types.is_empty():
-			continue
-		var pick := (rng.randi_range(0, total - 1) if rng != null else randi_range(0, total - 1))
-		var chosen := types[0]
-		for pack_type in types:
-			pick -= int(Pack.SHELF_WEIGHTS[pack_type])
-			if pick < 0:
-				chosen = pack_type
+		if not _stamp_types(budget, pack_tier).is_empty():
+			tiers.append(pack_tier)
+			tier_total += float(Pack.TIER_WEIGHTS[pack_tier])
+	if tiers.is_empty():
+		return {}
+	var chosen_tier := tiers[0]
+	if not top:
+		var roll := (rng.randf() if rng != null else randf()) * tier_total
+		for pack_tier in tiers:
+			roll -= float(Pack.TIER_WEIGHTS[pack_tier])
+			chosen_tier = pack_tier
+			if roll <= 0.0:
 				break
-		var pack := _plain_stamp(chosen, rng)
-		return {"kind": ITEM_STAMP, "pack": Pack.tiered(pack, pack_tier, rng)}
-	return {}
+	var types := _stamp_types(budget, chosen_tier)
+	var total := 0
+	for pack_type in types:
+		total += int(Pack.SHELF_WEIGHTS[pack_type])
+	var pick := (rng.randi_range(0, total - 1) if rng != null else randi_range(0, total - 1))
+	var chosen := types[0]
+	for pack_type in types:
+		pick -= int(Pack.SHELF_WEIGHTS[pack_type])
+		if pick < 0:
+			chosen = pack_type
+			break
+	var pack := _plain_stamp(chosen, rng)
+	return {"kind": ITEM_STAMP, "pack": Pack.tiered(pack, chosen_tier, rng)}
 
-## Das wertvollste bezahlbare Laden-Modul ({} = keines): höchste Rarität, darin gewichtet.
-static func best_part(budget: int, rng: RandomNumberGenerator = null) -> Dictionary:
+static func _stamp_types(budget: int, pack_tier: int) -> Array[String]:
+	var out: Array[String] = []
+	for pack_type in STAMP_TYPES:
+		if stamp_points(pack_type, pack_tier) <= budget:
+			out.append(pack_type)
+	return out
+
+## Ein bezahlbares Laden-Modul ({} = keines), gewichtet nach Rarität über ALLE bezahlbaren;
+## Wiederholungen bringt nur der Zufall. top nimmt nur die höchste Rarität.
+static func pick_part(budget: int, rng: RandomNumberGenerator = null, top := false) -> Dictionary:
 	var fits: Array[ComboPart] = []
 	for part in ComboPart.pool(false):
 		if part_points(part) <= budget:
 			fits.append(part)
-	for rarity in PART_RARITIES:
-		var tier: Array[ComboPart] = []
-		for part in fits:
-			if part.rarity == rarity:
-				tier.append(part)
-		if not tier.is_empty():
-			return {"kind": ITEM_PART, "part": ComboPart.pick_weighted(tier, rng).instantiate()}
-	return {}
+	if fits.is_empty():
+		return {}
+	if top:
+		for rarity in PART_RARITIES:
+			var tier: Array[ComboPart] = []
+			for part in fits:
+				if part.rarity == rarity:
+					tier.append(part)
+			if not tier.is_empty():
+				fits = tier
+				break
+	return {"kind": ITEM_PART, "part": ComboPart.pick_weighted(fits, rng).instantiate()}
 
 ## Gleiche Zusammensetzung (Art und Preis je Stück, Geld, Energie) heißt gleiches Bündel.
 static func signature(bundle: Dictionary) -> Array:

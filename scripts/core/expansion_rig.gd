@@ -35,14 +35,13 @@ const BINARY_TREE_CHANCE := 0.3
 const LOOP_EVERY := 10
 const VERSION_FULL := 100.0
 
-## Prognose: Faktor eines Treffers nach Rang der Ansage.
-const CALL_FACTORS := {
-	DiceScoring.TWO_KIND: 2.0, DiceScoring.TWO_PAIR: 2.0, DiceScoring.THREE_KIND: 2.0,
-	DiceScoring.SMALL_STRAIGHT: 3.0, DiceScoring.FOUR_KIND: 3.0, DiceScoring.FULL_HOUSE: 3.0,
-	DiceScoring.THREE_PAIRS: 3.0, DiceScoring.DOUBLE_THREE_KIND: 3.0,
-	DiceScoring.FOUR_KIND_AND_PAIR: 5.0, DiceScoring.LARGE_STRAIGHT: 5.0, DiceScoring.FIVE_KIND: 5.0,
-	DiceScoring.SIX_KIND: 5.0,
-}
+## Prognose: jeder Treffer zählt gleich, egal welche Kombination angesagt war.
+const CALL_FACTOR := 4.0
+const CALLABLE: Array[String] = [
+	DiceScoring.TWO_KIND, DiceScoring.TWO_PAIR, DiceScoring.THREE_KIND, DiceScoring.SMALL_STRAIGHT,
+	DiceScoring.FOUR_KIND, DiceScoring.FULL_HOUSE, DiceScoring.THREE_PAIRS, DiceScoring.DOUBLE_THREE_KIND,
+	DiceScoring.FOUR_KIND_AND_PAIR, DiceScoring.LARGE_STRAIGHT, DiceScoring.FIVE_KIND, DiceScoring.SIX_KIND,
+]
 ## Autopilot sagt nie unter der Kleinen Straße an; Gewichte nach Erreichbarkeit.
 const AUTOPILOT_WEIGHTS := {
 	DiceScoring.SMALL_STRAIGHT: 6.0, DiceScoring.FULL_HOUSE: 5.0, DiceScoring.FOUR_KIND: 4.0,
@@ -421,7 +420,7 @@ func set_calls(keys: Array) -> bool:
 		return false
 	var typed: Array[String] = []
 	for k in keys:
-		if not CALL_FACTORS.has(k) or typed.has(k):
+		if not CALLABLE.has(k) or typed.has(k):
 			return false
 		typed.append(k)
 	calls = typed
@@ -437,13 +436,13 @@ func mono_needed() -> bool:
 	return firmware(Patch.MONOCHROME) and mono_key == ""
 
 func set_mono(key: String) -> bool:
-	if not firmware(Patch.MONOCHROME) or not CALL_FACTORS.has(key):
+	if not firmware(Patch.MONOCHROME) or not CALLABLE.has(key):
 		return false
 	mono_key = key
 	return true
 
 static func call_factor(key: String) -> float:
-	return CALL_FACTORS.get(key, 1.0)
+	return CALL_FACTOR if CALLABLE.has(key) else 1.0
 
 ## Steht a in der Rangfolge über b?
 static func ranks_above(a: String, b: String) -> bool:
@@ -509,7 +508,7 @@ func rollback_ready() -> bool:
 	return not base_rollback_spent or version_charge >= VERSION_FULL - 0.000001
 
 ## Rollt den Fumble zurück. Aufrufer stellt vorher restore(snapshot) her.
-## {money, fork, pot_halves, base, mult}: base/mult gehen über hand_steps in die Hand.
+## {money, fork, base, mult}: base/mult gehen über hand_steps in die Hand.
 func use_rollback(facts: Dictionary = {}) -> Dictionary:
 	if not rollback_ready():
 		return {}
@@ -526,7 +525,7 @@ func _rolled_back(facts: Dictionary) -> Dictionary:
 	crash_mult += crash
 	diff_base += diff
 	return {"money": floori(sum(Patch.ERROR_BOUNTY) + 0.000001), "fork": firmware(Patch.FORK),
-		"pot_halves": not firmware(Patch.COLD_STORAGE), "base": diff, "mult": crash}
+		"base": diff, "mult": crash}
 
 func undo_ready() -> bool:
 	return firmware(Patch.UNDO) and not undo_used
@@ -538,7 +537,7 @@ func use_undo(fumbled := false, facts: Dictionary = {}) -> Dictionary:
 	undo_used = true
 	if fumbled:
 		return _rolled_back(facts)
-	return {"money": 0, "fork": false, "pot_halves": false, "base": 0.0, "mult": 0.0}
+	return {"money": 0, "fork": false, "base": 0.0, "mult": 0.0}
 
 ## Anteil der Kristalle, den ein Fumble zerstört: Backup ein Viertel (minus Redundanz), Cold Storage 0.
 func pot_loss() -> float:

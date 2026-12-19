@@ -1,18 +1,18 @@
 extends GutTest
 ## Tier-1-Tests der Nebenwetten (SideBet): Auslage-Erzeugung samt Stufen-Filter und
 ## Quota-Skalierung, Bedingungs-Auswertung gegen eine Rundenbilanz,
-## Rang-Vergleich, Verfall und Etiketten.
+## genaue Kombinationen, Verfall und Etiketten.
 
 ## Höchste Freischalt-Stufe im Katalog - damit rollt jede Vorlage.
 const TOP_TIER := 10
 
 func _result(overrides: Dictionary = {}) -> Dictionary:
 	var base := {
-		"cleared": true, "best_combo_rank": -1, "best_hand_score": 0,
+		"cleared": true, "combo_counts": {}, "best_hand_score": 0,
 		"first_hand_score": 0, "dice_taken": 0, "farkled": false,
 		"stages_cleared": 0, "distinct_combos": 0, "hands_taken": 0,
 		"combo_repeated": false, "high_hand": false,
-		"max_hand_dice": 0, "min_hand_dice": SideBet.FULL_HAND_DICE,
+		"max_hand_dice": 0, "full_combos": 0, "blind_hand": 0,
 	}
 	for key in overrides:
 		base[key] = overrides[key]
@@ -130,18 +130,28 @@ func test_voided_bet_always_loses():
 	assert_false(bet.evaluate(_result()), "zahlungsunfähig = verloren")
 	assert_eq(bet.live_state(_result()), SideBet.Live.FAILED)
 
-func test_combo_bet_needs_rank_or_better():
-	var bet := _bet("full_house")
-	var full_rank := SideBet.combo_rank(DiceScoring.FULL_HOUSE)
-	assert_true(bet.evaluate(_result({"best_combo_rank": full_rank})), "genau Full House gewinnt")
-	assert_true(bet.evaluate(_result({"best_combo_rank": SideBet.combo_rank(DiceScoring.SIX_KIND)})),
-		"besser als Full House gewinnt")
-	assert_false(bet.evaluate(_result({"best_combo_rank": SideBet.combo_rank(DiceScoring.TWO_PAIR)})),
-		"schwächer als Full House verliert")
+func _counts(counts: Dictionary) -> Dictionary:
+	return _result({"combo_counts": counts})
 
-func test_combo_rank_orders_by_priority():
-	assert_gt(SideBet.combo_rank(DiceScoring.SIX_KIND), SideBet.combo_rank(DiceScoring.FULL_HOUSE))
-	assert_gt(SideBet.combo_rank(DiceScoring.TWO_PAIR), SideBet.combo_rank(DiceScoring.TWO_KIND))
+func test_combo_bet_needs_exactly_that_combination():
+	var bet := _bet("full_house")
+	assert_true(bet.evaluate(_counts({DiceScoring.FULL_HOUSE: 1})), "Full House gewinnt")
+	assert_true(bet.evaluate(_counts({DiceScoring.FULL_HOUSE: 3})), "auch mehrmals")
+	assert_false(bet.evaluate(_counts({DiceScoring.SIX_KIND: 1})), "besser zählt nicht")
+	assert_false(bet.evaluate(_counts({DiceScoring.TWO_PAIR: 2})), "schwächer auch nicht")
+
+func test_combo_count_bet_needs_the_exact_number():
+	var bet := _bet("two_pair")  # genau 2× Zwei Paare
+	assert_true(bet.evaluate(_counts({DiceScoring.TWO_PAIR: 2, DiceScoring.TWO_KIND: 3})))
+	assert_false(bet.evaluate(_counts({DiceScoring.TWO_PAIR: 1})), "zu wenig")
+	assert_false(bet.evaluate(_counts({DiceScoring.TWO_PAIR: 3})), "zu viel")
+	assert_false(bet.evaluate(_counts({DiceScoring.THREE_PAIRS: 2})), "andere Kombination")
+	assert_eq(bet.live_state(_counts({DiceScoring.TWO_PAIR: 1})), SideBet.Live.PENDING)
+	assert_eq(bet.live_state(_counts({DiceScoring.TWO_PAIR: 2})), SideBet.Live.ON_TRACK)
+	assert_eq(bet.live_state(_counts({DiceScoring.TWO_PAIR: 3})), SideBet.Live.FAILED, "überzogen")
+	assert_false(bet.decides_early(), "ein Treffer kann noch überzogen werden")
+	assert_eq(bet.goal_text(), "Genau 2× Zwei Paare")
+	assert_eq(bet.status_label(_counts({DiceScoring.TWO_PAIR: 1})), "1 / 2")
 
 func test_hand_score_bet():
 	var bet := _bet("big_hand", 400)
@@ -150,9 +160,9 @@ func test_hand_score_bet():
 	assert_false(bet.evaluate(_result({"best_hand_score": 399})))
 
 func test_few_dice_bet():
-	var bet := _bet("economist")
-	assert_true(bet.evaluate(_result({"dice_taken": 9})))
-	assert_false(bet.evaluate(_result({"dice_taken": 10})))
+	var bet := _bet("economist")  # <= 15 gewählte Würfel
+	assert_true(bet.evaluate(_result({"dice_taken": 15})))
+	assert_false(bet.evaluate(_result({"dice_taken": 16})))
 
 func test_no_farkle_bet():
 	var bet := _bet("clean_run")
@@ -177,24 +187,34 @@ func test_first_hand_live_state_decides_after_the_first_hand():
 		SideBet.Live.FAILED, "zu schwache erste Hand ist endgültig")
 
 func test_overcharge_bet():
-	var bet := _bet("overclocker")  # 2 Stufen
-	assert_true(bet.evaluate(_result({"stages_cleared": 2})))
-	assert_false(bet.evaluate(_result({"stages_cleared": 1})))
-	assert_eq(bet.live_state(_result({"stages_cleared": 1})), SideBet.Live.PENDING)
-	assert_eq(bet.live_state(_result({"stages_cleared": 3})), SideBet.Live.ON_TRACK)
+	var bet := _bet("overclocker")  # 3 Stufen
+	assert_true(bet.evaluate(_result({"stages_cleared": 3})))
+	assert_false(bet.evaluate(_result({"stages_cleared": 2})))
+	assert_eq(bet.live_state(_result({"stages_cleared": 2})), SideBet.Live.PENDING)
+	assert_eq(bet.live_state(_result({"stages_cleared": 4})), SideBet.Live.ON_TRACK)
 
 func test_distinct_combos_bet():
-	var bet := _bet("connoisseur")  # 3 Sorten
-	assert_true(bet.evaluate(_result({"distinct_combos": 3})))
-	assert_false(bet.evaluate(_result({"distinct_combos": 2})))
-	assert_eq(bet.live_state(_result({"distinct_combos": 2})), SideBet.Live.PENDING)
+	var bet := _bet("connoisseur")  # 4 Sorten
+	assert_true(bet.evaluate(_result({"distinct_combos": 4})))
+	assert_false(bet.evaluate(_result({"distinct_combos": 3})))
+	assert_eq(bet.live_state(_result({"distinct_combos": 3})), SideBet.Live.PENDING)
 
-func test_hand_limit_bet():
-	var bet := _bet("efficiency")  # <= 3 Hände
-	assert_true(bet.evaluate(_result({"hands_taken": 3})))
-	assert_false(bet.evaluate(_result({"hands_taken": 4})))
-	assert_eq(bet.live_state(_result({"hands_taken": 3})), SideBet.Live.ON_TRACK)
-	assert_eq(bet.live_state(_result({"hands_taken": 4})), SideBet.Live.FAILED)
+func test_a_clean_bet_dies_with_a_fumble():
+	var bet := _bet("collector")  # 5 Sorten ohne Fumble
+	assert_true(bet.evaluate(_result({"distinct_combos": 5})))
+	assert_false(bet.evaluate(_result({"distinct_combos": 5, "farkled": true})))
+	assert_eq(bet.live_state(_result({"distinct_combos": 2, "farkled": true})), SideBet.Live.FAILED)
+	assert_false(bet.decides_early(), "ein späterer Fumble kann sie noch reißen")
+
+func test_blind_by_hand_bet():
+	var bet := _bet("efficiency")  # Blind bis Hand 3
+	assert_true(bet.evaluate(_result({"blind_hand": 3, "hands_taken": 5})))
+	assert_false(bet.evaluate(_result({"blind_hand": 4, "hands_taken": 5})), "zu spät")
+	assert_false(bet.evaluate(_result({"blind_hand": 0})), "nie erreicht")
+	assert_eq(bet.live_state(_result({"hands_taken": 2})), SideBet.Live.PENDING)
+	assert_eq(bet.live_state(_result({"hands_taken": 2, "blind_hand": 2})), SideBet.Live.ON_TRACK)
+	assert_eq(bet.live_state(_result({"hands_taken": 3})), SideBet.Live.FAILED, "dritte Hand ohne Blind")
+	assert_true(bet.decides_early())
 
 func test_comeback_bet_needs_a_farkle():
 	var bet := _bet("comeback")
@@ -222,13 +242,11 @@ func test_max_hand_dice_bet():
 	assert_eq(bet.live_state(_result({"max_hand_dice": 4})), SideBet.Live.FAILED)
 
 func test_full_hands_bet():
-	var bet := _bet("full_grip")
-	assert_true(bet.evaluate(_result({"hands_taken": 2, "min_hand_dice": 6})))
-	assert_false(bet.evaluate(_result({"hands_taken": 2, "min_hand_dice": 5})))
-	assert_false(bet.evaluate(_result({"hands_taken": 0, "min_hand_dice": 99})),
-		"ohne genommene Hand kein Vollgriff")
-	assert_eq(bet.live_state(_result({"min_hand_dice": 5})), SideBet.Live.FAILED)
-	assert_eq(bet.live_state(_result({"min_hand_dice": 99})), SideBet.Live.ON_TRACK)
+	var bet := _bet("full_grip")  # 2 Kombinationen aus sechs Würfeln
+	assert_true(bet.evaluate(_result({"full_combos": 2})))
+	assert_false(bet.evaluate(_result({"full_combos": 1})))
+	assert_eq(bet.live_state(_result({"full_combos": 1})), SideBet.Live.PENDING)
+	assert_eq(bet.live_state(_result({"full_combos": 2})), SideBet.Live.ON_TRACK)
 
 func test_no_repeat_bet():
 	var bet := _bet("variety")
@@ -240,15 +258,15 @@ func test_no_repeat_bet():
 
 func test_live_state_combo():
 	var bet := _bet("full_house")
-	assert_eq(bet.live_state(_result({"best_combo_rank": SideBet.combo_rank(DiceScoring.FULL_HOUSE)})),
+	assert_eq(bet.live_state(_counts({DiceScoring.FULL_HOUSE: 1})),
 		SideBet.Live.ON_TRACK, "Full House erreicht -> on track")
-	assert_eq(bet.live_state(_result({"best_combo_rank": SideBet.combo_rank(DiceScoring.TWO_PAIR)})),
-		SideBet.Live.PENDING, "schwächer -> noch offen (kein FAILED, kann noch kommen)")
+	assert_eq(bet.live_state(_counts({DiceScoring.FOUR_KIND_AND_PAIR: 1})),
+		SideBet.Live.PENDING, "anderes -> noch offen (kann noch kommen)")
 
 func test_live_state_few_dice_fails_when_exceeded():
-	var bet := _bet("economist")  # <= 9 Würfel
-	assert_eq(bet.live_state(_result({"dice_taken": 9})), SideBet.Live.ON_TRACK)
-	assert_eq(bet.live_state(_result({"dice_taken": 10})), SideBet.Live.FAILED, "zu viele Würfel -> verloren")
+	var bet := _bet("economist")  # <= 15 Würfel
+	assert_eq(bet.live_state(_result({"dice_taken": 15})), SideBet.Live.ON_TRACK)
+	assert_eq(bet.live_state(_result({"dice_taken": 16})), SideBet.Live.FAILED, "zu viele Würfel -> verloren")
 
 func test_live_state_no_farkle_fails_on_farkle():
 	var bet := _bet("clean_run")
@@ -267,10 +285,11 @@ func test_progress_fraction_is_binary_for_flag_conditions():
 
 func test_status_label_reads_progress():
 	assert_eq(_bet("big_hand", 400).status_label(_result({"best_hand_score": 260})), "260 / 400")
-	assert_eq(_bet("economist").status_label(_result({"dice_taken": 6})), "6 / 9 Würfel")
+	assert_eq(_bet("economist").status_label(_result({"dice_taken": 6})), "6 / 15 Würfel")
 	assert_eq(_bet("clean_run").status_label(_result({"farkled": false})), "sauber")
-	assert_eq(_bet("overclocker").status_label(_result({"stages_cleared": 1})), "1 / 2 Stufen")
-	assert_eq(_bet("efficiency").status_label(_result({"hands_taken": 2})), "2 / 3 Hände")
+	assert_eq(_bet("overclocker").status_label(_result({"stages_cleared": 1})), "1 / 3 Stufen")
+	assert_eq(_bet("efficiency").status_label(_result({"hands_taken": 2})), "Hand 2 / 3")
+	assert_eq(_bet("efficiency").status_label(_result({"hands_taken": 3, "blind_hand": 2})), "Hand 2")
 
 ## Eine Wette mit fest gesetzter Ware - die Tests prüfen Mengen, nicht den Wurf.
 func _with(id: String, kind: int, pack_type: String = Pack.TYPE_NUMBER) -> SideBet:
@@ -291,9 +310,9 @@ func test_every_template_carries_an_odds_class():
 			"%s trägt keinen festen Gewinn mehr" % t["id"])
 
 func test_stake_value_per_stake_kind():
-	assert_eq(_bet("two_pair").stake_value(), 4, "Geld wie gedruckt")
-	assert_eq(_bet("table_fee").stake_value(), 12, "$3 je Hand × 4 Hände")
-	assert_eq(_bet("dice_toll").stake_value(), 10, "$1 je Würfel × 10 Würfel")
+	assert_eq(_bet("two_pair").stake_value(), 5, "Geld wie gedruckt")
+	assert_eq(_bet("table_fee").stake_value(), 15, "$3 je Hand × 5 Hände")
+	assert_eq(_bet("dice_toll").stake_value(), 20, "$1 je Würfel × 20 Würfel")
 	assert_eq(_bet("feedback_loop").stake_value(), 40, "4 ⚡ × $10")
 	var two := _bet("collateral")
 	two.stake_pack_type = Pack.TYPE_MATERIAL
@@ -301,11 +320,11 @@ func test_stake_value_per_stake_kind():
 	assert_eq(two.stake_value(), 26, "zwei Große Material-Stempel zum Ladenpreis")
 
 func test_payout_value_is_stake_times_odds_and_ware_bonus():
-	var easy := _with("two_pair", SideBet.Payout.MONEY)
-	assert_eq(easy.payout_value(), 8, "$4 × 2")
+	var easy := _with("tinkerer", SideBet.Payout.MONEY)
+	assert_eq(easy.payout_value(), 10, "$5 × 2")
 	easy.payout_kind = SideBet.Payout.PACKS
-	assert_eq(easy.payout_value(), 10, "als Ware × 1,25")
-	var medium := _with("jackpot", SideBet.Payout.MONEY)
+	assert_eq(easy.payout_value(), 13, "als Ware × 1,25")
+	var medium := _with("economist", SideBet.Payout.MONEY)
 	assert_eq(medium.payout_value(), 15, "$6 × 2,5")
 	var hard := _with("shipment", SideBet.Payout.MONEY)
 	assert_eq(hard.payout_value(), 30, "$10 × 3")
@@ -339,11 +358,11 @@ func test_ware_roll_respects_minimum_values():
 ## Immer genau EIN Stempel (Spieler-Entscheid 2026-12-01), und KLEIN: größere passen nicht
 ## ins Lesegerät des Tresens (2026-12-13).
 func test_card_amount_rule():
-	var bet := _with("full_house", SideBet.Payout.PACKS, Pack.TYPE_MATERIAL)  # Ware $19
+	var bet := _with("full_house", SideBet.Payout.PACKS, Pack.TYPE_MATERIAL)  # Ware $13
 	assert_eq(bet.reward_tier(), Pack.TIER_NORMAL)
 	assert_eq(bet.reward_count(), 1)
 	assert_eq(bet.reward_label(), "1 Material-Stempel")
-	var runes := _with("two_pair", SideBet.Payout.PACKS, Pack.TYPE_DICE_MOD)  # Ware $10
+	var runes := _with("two_pair", SideBet.Payout.PACKS, Pack.TYPE_DICE_MOD)  # Ware $16
 	assert_eq(runes.reward_label(), "1 Runen-Stempel")
 	var ship := _with("shipment", SideBet.Payout.PACKS)  # Ware $38
 	assert_eq(ship.reward_label(), "1 Zahlen-Stempel", "klein, was der Wert auch trägt")
@@ -362,7 +381,7 @@ func test_reward_cards_are_rolled_once():
 	assert_eq(bet.reward_cards(), first, "kein zweiter Wurf")
 
 func test_payout_factor_lifts_every_ware():
-	assert_eq(_with("jackpot", SideBet.Payout.MONEY).reward_label(2.0), "$30")
+	assert_eq(_with("economist", SideBet.Payout.MONEY).reward_label(2.0), "$30")
 	var cards := _with("full_house", SideBet.Payout.PACKS)
 	assert_eq(cards.reward_label(), "1 Zahlen-Stempel")
 	assert_eq(cards.reward_label(2.0), "1 Zahlen-Stempel", "mehr Wert, trotzdem ein Stempel")

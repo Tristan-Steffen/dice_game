@@ -720,7 +720,7 @@ func test_resolve_pack_payout_grants_packs_and_clears():
 	run.place_side_bet(win)
 	run.place_side_bet(lose)
 	var before := run.owned_packs.size()
-	var result := {"cleared": true, "best_combo_rank": SideBet.combo_rank(DiceScoring.FULL_HOUSE),
+	var result := {"cleared": true, "combo_counts": {DiceScoring.FULL_HOUSE: 1},
 		"best_hand_score": 0, "dice_taken": 0, "farkled": false}
 	var won := run.resolve_side_bets(result)
 	assert_eq(won.size(), 1, "nur das volle Haus gewinnt")
@@ -739,7 +739,7 @@ func test_resolve_money_payout_adds_cash():
 	var bet := _ware("jackpot", SideBet.Payout.MONEY)
 	run.place_side_bet(bet)
 	var after_stake := run.money  # Einsatz bereits abgezogen
-	var result := {"cleared": true, "best_combo_rank": SideBet.combo_rank(DiceScoring.FULL_HOUSE),
+	var result := {"cleared": true, "combo_counts": {DiceScoring.FOUR_KIND: 1},
 		"best_hand_score": 0, "dice_taken": 0, "farkled": false}
 	run.resolve_side_bets(result)
 	assert_eq(run.money, after_stake + bet.reward_money(), "Barauszahlung gutgeschrieben")
@@ -953,8 +953,7 @@ func test_part_payout_stashes_the_named_part():
 	var bet := _ware("patent", SideBet.Payout.PART)
 	run.money = 100
 	run.place_side_bet(bet)
-	run.resolve_side_bets({"cleared": true,
-		"best_combo_rank": SideBet.combo_rank(DiceScoring.FULL_HOUSE)})
+	run.resolve_side_bets({"cleared": true, "combo_counts": {DiceScoring.FULL_HOUSE: 2}})
 	assert_eq(run.pending_parts.size(), 1)
 	assert_eq(run.pending_parts[0].id, bet.reward_part_id)
 
@@ -974,8 +973,7 @@ func test_the_chain_reaction_bet_pays_one_module():
 	assert_eq(bet.unlock_level, SideBet.UNLOCK_BASE)
 	run.money = 100
 	run.place_side_bet(bet)
-	run.resolve_side_bets({"cleared": true,
-		"best_combo_rank": SideBet.combo_rank(DiceScoring.LARGE_STRAIGHT)})
+	run.resolve_side_bets({"cleared": true, "combo_counts": {DiceScoring.SMALL_STRAIGHT: 2}})
 	assert_eq(run.pending_parts.size(), 1, "EIN Modul wartet auf den Einbau, nicht zwei")
 	assert_eq(run.pending_parts[0].id, bet.reward_part_id)
 

@@ -223,6 +223,26 @@ func test_take_books_the_goods_bundle() -> void:
 		if String(item["kind"]) == PotBundle.ITEM_STAMP:
 			assert_true(run.owned_packs.has(item["pack"]))
 
+func test_pot_modules_wait_in_the_pit_and_are_all_kept() -> void:
+	run.pot.crystals = {Pot.TIER_PLAIN: 200, Pot.TIER_RARE: 20, Pot.TIER_JACKPOT: 5}
+	_open_take(3)
+	var r := run.take_pot(1)
+	var parts: Array = r["parts"]
+	assert_gt(parts.size(), 0)
+	assert_eq(run.pending_parts.size(), parts.size())
+	for part: ComboPart in parts:
+		assert_true(run.pending_parts.has(part), "der Beleg nennt die wartenden Instanzen")
+		assert_true(part.from_pot)
+		assert_false(part.from_pack, "kein Paket: kein Verfall, kein Wurf")
+	assert_eq(run.module_keeps, 0)
+	assert_false(run.discard_pending_part(0), "Topf-Module werden nie verworfen")
+	assert_false(run.install_loses_displaced(0))
+	assert_lte(run.pending_parts.size(), run.free_socket_count(), "nie mehr als freie Steckplätze")
+	var key: String = DiceScoring.HAND_PRIORITY[0]
+	assert_true(run.install_pending_part_at(0, key, run.first_free_socket(key)))
+	assert_eq(run.pending_parts.size(), parts.size() - 1, "ein Einbau läßt die übrigen liegen")
+	assert_false((parts[0] as ComboPart).from_pot)
+
 func test_a_full_store_lets_stamps_wait() -> void:
 	_fill()
 	for i in GameRun.STORE_CAPACITY:

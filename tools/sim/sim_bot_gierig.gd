@@ -63,7 +63,7 @@ func pick_calls(_sim, need: int) -> Array:
 	var total := 4.0
 	for key in combo_takes:
 		total += float(combo_takes[key])
-	var keys: Array = ExpansionRig.CALL_FACTORS.keys()
+	var keys: Array = ExpansionRig.CALLABLE.duplicate()
 	var ev := {}
 	for key in keys:
 		var p := (float(combo_takes.get(key, 0)) + _prior(key)) / total
@@ -87,7 +87,7 @@ func pick_mono(_sim) -> String:
 	var best := DiceScoring.FULL_HOUSE
 	var most := -1
 	for key in combo_takes:
-		if ExpansionRig.CALL_FACTORS.has(key) and int(combo_takes[key]) > most:
+		if ExpansionRig.CALLABLE.has(key) and int(combo_takes[key]) > most:
 			most = int(combo_takes[key])
 			best = key
 	return best

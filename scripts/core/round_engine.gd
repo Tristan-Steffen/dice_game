@@ -18,8 +18,6 @@ extends RefCounted
 ##   grant_boss_reward → take_pot, vor dem Laden.
 
 const HAND_SIZE := GameRun.BLOCK_SIZE
-## Platzhalter für "noch keine Hand genommen" (Vollgriff prüft das Minimum).
-const NO_HAND_DICE := 99
 ## DiceController.count(): die Grube hat immer sechs Plätze, auch bei kleinerer Hand.
 const SLOT_COUNT := 6
 
@@ -71,15 +69,15 @@ var last_rig_income: Array[Dictionary] = []
 var hand_note := ""
 
 # --- Wett-Bilanz der Runde (v1 nur mitgeführt) ---
-var best_combo_rank := -1
 var best_hand_score := 0
 var first_hand_score := 0
 var farkled := false
-var combo_keys := {}
+var combo_keys := {}  # Kombination -> wie oft genommen
 var combo_repeated := false
 var high_hand := false
 var max_hand_dice := 0
-var min_hand_dice := NO_HAND_DICE
+var full_combos := 0
+var blind_hand := 0  # die Hand, mit der der Blind stand
 
 # --- Schnappschuss vor dem Neuwurf (Fumble-Vergleich) ---
 var _pre_values: Array[int] = []
@@ -125,7 +123,6 @@ func begin_round() -> void:
 	taken_dice = 0
 	recycling_used = false
 	first_hand_after_farkle = false
-	best_combo_rank = -1
 	best_hand_score = 0
 	first_hand_score = 0
 	farkled = false
@@ -133,7 +130,8 @@ func begin_round() -> void:
 	combo_repeated = false
 	high_hand = false
 	max_hand_dice = 0
-	min_hand_dice = NO_HAND_DICE
+	full_combos = 0
+	blind_hand = 0
 	discarded = []
 	discarded_faces = []
 	boss_pending = run.boss_pending()
@@ -635,13 +633,12 @@ func take(slots: Array[int]) -> Dictionary:
 	_book_take_ceremony(breakdown, key)
 	hand_total = new_total
 	var receipts := run.pay_overcharge(old_total, new_total)
-	best_combo_rank = maxi(best_combo_rank, SideBet.combo_rank(key))
 	best_hand_score = maxi(best_hand_score, int(breakdown["total"]))
 	var participating: Array[int] = scored_slots.duplicate()
 	var combination: Array[int] = []
 	for p in sel_participating:
 		combination.append(hand_slots[p])
-	_note_hand_for_side_bets(key, int(breakdown["total"]), hand_slots.size(),
+	_note_hand_for_side_bets(key, int(breakdown["total"]), hand_slots.size(), combination.size(),
 		CharmEffects.transform_values(sel_values, ids), sel_scored)
 	var echo_sel: int = sel_shape["echo_slot"]
 	var echo_slot := hand_slots[echo_sel] if echo_sel >= 0 else -1
@@ -678,7 +675,6 @@ func take(slots: Array[int]) -> Dictionary:
 			run.add_money(rush)
 	momentum_streak += 1
 	first_hand_after_farkle = false
-	taken_dice += SLOT_COUNT  # scene_root zählt dice.count(), nicht die Hand
 	pendulum_acc = maxi(0, pendulum_acc - SLOT_COUNT)
 	full_reroll_stacks = 0
 	run.note_hand_taken(key)
@@ -791,15 +787,19 @@ static func _remap_keys(source: Dictionary, slots: Array[int]) -> Dictionary:
 		out[slots[int(k)]] = source[k]
 	return out
 
-func _note_hand_for_side_bets(combo_key: String, score: int, hand_dice: int,
+func _note_hand_for_side_bets(combo_key: String, score: int, hand_dice: int, combo_dice: int,
 		shown: Array[int], scored: Array[int]) -> void:
 	if hands_taken == 1:
 		first_hand_score = score
 	if combo_keys.has(combo_key):
 		combo_repeated = true
-	combo_keys[combo_key] = true
+	combo_keys[combo_key] = int(combo_keys.get(combo_key, 0)) + 1
+	taken_dice += hand_dice
 	max_hand_dice = maxi(max_hand_dice, hand_dice)
-	min_hand_dice = mini(min_hand_dice, hand_dice)
+	if combo_dice >= SideBet.FULL_HAND_DICE:
+		full_combos += 1
+	if blind_hand == 0 and run.stages_cleared(hand_total) >= 1:
+		blind_hand = hands_taken
 	if is_high_dice_hand(shown, scored):
 		high_hand = true
 
@@ -815,18 +815,19 @@ static func is_high_dice_hand(shown: Array[int], scored: Array[int]) -> bool:
 ## Die Rundenbilanz der Nebenwetten (scene_root._side_bet_stats).
 func side_bet_stats() -> Dictionary:
 	return {
-		"best_combo_rank": best_combo_rank,
 		"best_hand_score": best_hand_score,
 		"first_hand_score": first_hand_score,
 		"dice_taken": taken_dice,
 		"farkled": farkled,
 		"stages_cleared": run.stages_cleared(hand_total),
 		"distinct_combos": combo_keys.size(),
+		"combo_counts": combo_keys.duplicate(),
 		"hands_taken": hands_taken,
 		"combo_repeated": combo_repeated,
 		"high_hand": high_hand,
 		"max_hand_dice": max_hand_dice,
-		"min_hand_dice": min_hand_dice,
+		"full_combos": full_combos,
+		"blind_hand": blind_hand,
 	}
 
 # --- Rundenende ------------------------------------------------------------------

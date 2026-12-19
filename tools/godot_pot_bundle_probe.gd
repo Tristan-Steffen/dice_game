@@ -1,12 +1,12 @@
 extends SceneTree
-## Sichtprobe der BÜNDEL-Zeremonie an der Grube (docs/plan_topf_buendel.md): gefüllte Schale mit allen
-## drei Stufen, das Verschmelzen, das Licht, das Teilen, die stehenden Bündel-Karten, nach der Wahl;
-## danach ein kleiner Topf ohne Wahl. Aufruf:
+## Sichtprobe der BÜNDEL-Zeremonie an der Grube (docs/plan_topf_haufen.md): gefüllte Schale mit allen
+## drei Stufen, das Verschmelzen, das Licht, das Teilen, die drei Haufen samt Spalten im Hub, der Fall
+## der übrigen, die Topf-Module in der Grube; danach ein kleiner Topf ohne Wahl. Aufruf:
 ##   Godot --path . --resolution 1280x720 --position 4000,2400 --quit-after 900 \
 ##     --script tools/godot_pot_bundle_probe.gd
 ## Bilder: E:/Generated Images/Fumble/topf_buendel/
 
-const OUT := "E:/Generated Images/Fumble/topf_buendel/"
+const OUT := "E:/Generated Images/Fumble/topf_haufen/"
 const PAYOUT := 4
 
 var game: Node
@@ -66,7 +66,7 @@ func _play() -> void:
 	run = game.get("run")
 	(game.get("camera_rig") as CameraRig).set_tilt_locked(true)
 	await _zoom(CameraRig.Mode.PIT)
-	_fill(110, 14, 3, 2)
+	_fill(160, 24, 6, 2)
 	await _frames(20)
 	_shot("schale_drei_stufen")
 	_boss_won()
@@ -84,16 +84,23 @@ func _play() -> void:
 	await _wait(0.9)
 	_shot("buendel_stehen")
 	var view := game.get("pot_bundle_view") as PotBundleView
-	print("PROBE karten sichtbar=%s pos=%s size=%s px=%d" % [view.visible, view.position, view.size, view.text_px(0)])
-	view.hover_at(view.card_center_px(1))
-	await _frames(4)
-	_shot("buendel_hover")
-	view.pick(1)
-	await _wait(0.2)
-	_shot("wahl_zerfaellt")
-	await _wait(2.0)
+	var heaps := game.get("pot_heaps") as PotHeapsBody
+	print("PROBE spalten sichtbar=%s size=%s px=%d stücke=%d/%d/%d" % [view.visible, view.size, view.text_px(0),
+		heaps.pieces_of(0).size(), heaps.pieces_of(1).size(), heaps.pieces_of(2).size()])
+	view.pick_field(1)
+	await _wait(0.5)
+	_shot("wahl_rest_faellt")
+	await _wait(0.6)
+	_shot("rest_im_abfluss")
+	await _wait(1.5)
 	_shot("nach_der_wahl")
 	game.set("phase", 0)
+	await _wait(1.0)
+	print("PROBE wartende module=%d" % run.pending_parts.size())
+	await _wait(CameraRig.ZOOM_DURATION + 0.5)
+	_shot("topf_module_in_grube")
+	run.pending_parts.clear()
+	run.pending_parts_changed.emit()
 	await _wait(0.5)
 	_fill(4, 0, 0)
 	await _frames(10)

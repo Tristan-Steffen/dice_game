@@ -36,7 +36,7 @@ func _offers(ids: Array) -> Array[SideBet]:
 	return bets
 
 func _money_offers() -> Array[SideBet]:
-	return _offers(["two_pair", "big_hand", "economist"])
+	return _offers(["full_house", "big_hand", "economist"])
 
 func _bools(values: Array) -> Array[bool]:
 	var out: Array[bool] = []
@@ -259,7 +259,7 @@ func test_a_placed_seat_swaps_its_offer_for_the_meter_line():
 ## und der Melder kommt zurück. Gefragt wird die EINE Regel (counter_lies), nicht eine
 ## zweite Orts-Rechnung: sonst driften Körper und Melder auseinander.
 func test_a_parked_plot_keeps_its_seat_silent():
-	var offers := _offers(["two_pair", "economist", "big_hand"])
+	var offers := _offers(["full_house", "economist", "big_hand"])
 	panel.open_betting(offers)
 	panel._on_bet_pressed(0)
 	panel._on_bet_pressed(1)
@@ -281,7 +281,7 @@ func test_a_parked_plot_keeps_its_seat_silent():
 ## gesenkte Plattform trug ihn als Display-Haut ein zweites Mal mit hinunter. Der
 ## Melder schweigt jetzt GENAU DANN, wenn der Bestand LIE_PRIZE_PIT nennt.
 func test_the_seat_is_silent_exactly_where_the_stock_says_pit():
-	var offers := _offers(["table_fee", "economist", "two_pair"])
+	var offers := _offers(["table_fee", "economist", "full_house"])
 	panel.open_betting(offers)
 	for i in SideBetPanel.OFFER_COUNT:
 		panel._on_bet_pressed(i)
@@ -300,7 +300,7 @@ func test_the_seat_is_silent_exactly_where_the_stock_says_pit():
 ## Sein TON kommt aus derselben EINEN Rechnung wie der Schirm: grün erfüllt, rot
 ## gescheitert, sonst neutral - es gibt keine zweite Bedingungs-Auswertung.
 func test_the_meter_line_is_tinted_by_the_live_state():
-	var offers := _offers(["big_hand", "economist", "two_pair"])
+	var offers := _offers(["big_hand", "economist", "full_house"])
 	offers[0].target = 100
 	panel.open_betting(offers)
 	panel._on_bet_pressed(0)
@@ -318,7 +318,7 @@ func test_the_meter_line_is_tinted_by_the_live_state():
 
 ## Ein Einsatz, der NICHT als Chips im Halter steht, bleibt im Melder genannt.
 func test_a_pack_stake_stays_named_in_the_meter_line():
-	var offers := _offers(["pawn", "two_pair", "big_hand"])
+	var offers := _offers(["pawn", "full_house", "big_hand"])
 	offers[0].stake_pack_type = Pack.TYPE_NUMBER
 	panel.open_betting(offers)
 	panel._stake_texts[0] = offers[0].stake_label()
@@ -329,7 +329,7 @@ func test_a_pack_stake_stays_named_in_the_meter_line():
 ## Der Körper des Plots liest seinen Zustand hier: Angebot bernstein, gesetzt hält er den
 ## Einsatz, verloren gibt er ihn frei.
 func test_the_plot_state_feeds_the_bet_chip():
-	var offers := _offers(["big_hand", "economist", "two_pair"])
+	var offers := _offers(["big_hand", "economist", "full_house"])
 	offers[0].target = 100
 	panel.open_betting(offers)
 	assert_eq(panel.plot_state(0)["tone"], SideBetPanel.OFFER_TONE, "das Angebot ruft")
@@ -496,7 +496,7 @@ func test_an_early_winner_keeps_standing_in_the_settlement():
 ## Drei Wetten, drei UNABHÄNGIGE Zustände nebeneinander: eine wartet unten, eine
 ## steht oben, eine ist eingezogen.
 func test_three_plots_carry_three_independent_states():
-	var offers := _offers(["two_pair", "big_hand", "economist"])
+	var offers := _offers(["full_house", "big_hand", "economist"])
 	var lies := _lies(SideBetPanel.STAGE_ROUND, offers, [true, true, true],
 		[offers[1]], [offers[2]])
 	assert_eq(lies.get(0), [SideBetPanel.LIE_PRIZE_PIT])
@@ -507,14 +507,14 @@ func test_three_plots_carry_three_independent_states():
 # Er speist sich allein aus live_state - es gibt keine zweite Bedingungs-Auswertung.
 
 func test_monotone_conditions_decide_early():
-	for id in ["two_pair", "big_hand", "overclocker", "connoisseur", "comeback",
-			"upper_class", "quick_start"]:
+	for id in ["full_house", "big_hand", "overclocker", "connoisseur", "comeback",
+			"upper_class", "quick_start", "efficiency", "full_grip"]:
 		assert_true(_offers([id])[0].decides_early(),
 			"%s kann mitten in der Runde erfüllt sein" % id)
 
 func test_end_of_round_conditions_do_not():
-	for id in ["economist", "pawn", "efficiency", "small_fry",
-			"variety", "full_grip", "table_fee", "dice_toll"]:
+	for id in ["economist", "pawn", "two_pair", "small_fry",
+			"variety", "collector", "table_fee", "dice_toll"]:
 		assert_false(_offers([id])[0].decides_early(),
 			"%s entscheidet sich erst am Rundenende" % id)
 

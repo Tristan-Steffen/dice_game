@@ -126,6 +126,8 @@ const DATIVES := {
 @export var counter: int = 0
 ## Laufzustand, nie gespeichert: wartet als Wahl aus einem Modul-Paket auf den Einbau.
 var from_pack := false
+## Laufzustand, nie gespeichert: aus dem Topf, liegt in der Grube; wird immer behalten, nie verworfen.
+var from_pot := false
 ## Klausel-Stempel von GameRun (Vollbestückung, Überstunden), nie gespeichert.
 var weight_bonus := 0
 var overtime := 0

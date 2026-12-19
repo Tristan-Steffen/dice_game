@@ -147,7 +147,7 @@ func test_the_odds_sheet_lands_in_the_settlement():
 	var bet := _money_bet("jackpot")
 	run.place_side_bet(bet)
 	var after_stake := run.money
-	var result := {"cleared": true, "best_combo_rank": SideBet.combo_rank(DiceScoring.FULL_HOUSE),
+	var result := {"cleared": true, "combo_counts": {DiceScoring.FOUR_KIND: 1},
 		"best_hand_score": 0, "dice_taken": 0, "farkled": false}
 	run.resolve_side_bets(result)
 	assert_eq(run.money, after_stake + ceili(bet.reward_money() * CharmEffects.ODDS_SHEET_FACTOR))

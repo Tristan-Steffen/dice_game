@@ -201,6 +201,8 @@ var _cover := 0.0
 var _cover_to := 0.0
 var _last_drop := -100.0
 var _merge := {}
+## Offenes Glas, durch das die nicht gewählten Haufen fallen ({t0, dur}).
+var _opening := {}
 var _shatter := {}
 var _pulse := -100.0
 var _glints: Dictionary = {}
@@ -909,6 +911,7 @@ func settle_hard() -> void:
 			_embody(key, p["xf"]).sleeping = true
 	_awake_for = 0.0
 	_merge = {}
+	_opening = {}
 	_shatter = {}
 	_pulse = -100.0
 	_glints.clear()
@@ -1017,6 +1020,15 @@ func merge() -> float:
 ## Wo das Licht des Verschmelzens steht (Welt).
 func merge_world() -> Vector3:
 	return to_global(MERGE_POINT)
+
+## Der Abfluß in der Mitte des Bodens (Welt): dorthin fällt, was durch das Glas geht.
+func drain_world() -> Vector3:
+	return to_global(Vector3(0.0, -_depth + 0.4, 0.0))
+
+## Das Glas fährt für seconds auf (die nicht gewählten Haufen fallen hindurch).
+func open_glass(seconds: float) -> void:
+	_opening = {"t0": _clock, "dur": maxf(seconds, MERGE_GLASS * 2.0)}
+	_busy = true
 
 func merging() -> bool:
 	return not _merge.is_empty()
@@ -1143,6 +1155,11 @@ func tick(delta: float) -> void:
 	var still := is_equal_approx(_dim, _dim_to) and is_equal_approx(_cover, _cover_to)
 	if not _merge.is_empty():
 		still = _tick_merge() and still
+	if not _opening.is_empty():
+		if _clock - float(_opening["t0"]) >= float(_opening["dur"]):
+			_opening = {}
+		else:
+			still = false
 	if not _shatter.is_empty():
 		if _clock - float(_shatter["t0"]) >= SHATTER_END:
 			_shatter = {}
@@ -1401,6 +1418,12 @@ func _gap_rect() -> Vector4:
 		if w > 0.01:
 			return Vector4(-half.x - 0.2, -w, half.x + 0.2, w)
 		return Vector4()
+	if not _opening.is_empty():
+		var t := _clock - float(_opening["t0"])
+		var end := float(_opening["dur"])
+		var w := half.y * _ease(t / MERGE_GLASS) * (1.0 - _ease(inverse_lerp(end - MERGE_GLASS, end, t)))
+		if w > 0.01:
+			return Vector4(-half.x - 0.2, -w, half.x + 0.2, w)
 	return Vector4()
 
 func _alarm() -> float:

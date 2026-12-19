@@ -24,7 +24,7 @@ func test_the_won_cards_are_the_shown_cards() -> void:
 	var shown := bet.reward_cards()
 	run.place_side_bet(bet)
 	run.resolve_side_bets({"cleared": true,
-		"best_combo_rank": SideBet.combo_rank(DiceScoring.LARGE_STRAIGHT)})
+		"combo_counts": {DiceScoring.LARGE_STRAIGHT: 1}})
 	assert_eq(bet.awarded_packs.size(), shown.size())
 	for i in shown.size():
 		assert_same(bet.awarded_packs[i], shown[i], "Karte %d ist die aus der Grube" % i)

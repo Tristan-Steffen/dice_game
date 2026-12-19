@@ -27,7 +27,7 @@ func decide_boss(_sim) -> bool:
 
 ## Prognose: need Kombinationen ansagen (1 oder 3).
 func pick_calls(_sim, need: int) -> Array:
-	return ExpansionRig.CALL_FACTORS.keys().slice(0, need)
+	return ExpansionRig.CALLABLE.slice(0, need)
 
 ## Monochrom: die EINE Kombination, die noch wächst.
 func pick_mono(_sim) -> String:

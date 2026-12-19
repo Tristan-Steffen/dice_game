@@ -10,12 +10,12 @@ func decide_boss(_sim) -> bool:
 	return randf() < 0.7
 
 func pick_calls(_sim, need: int) -> Array:
-	var keys: Array = ExpansionRig.CALL_FACTORS.keys()
+	var keys: Array = ExpansionRig.CALLABLE.duplicate()
 	keys.shuffle()
 	return keys.slice(0, need)
 
 func pick_mono(_sim) -> String:
-	return String(ExpansionRig.CALL_FACTORS.keys().pick_random())
+	return String(ExpansionRig.CALLABLE.pick_random())
 
 func pick_expansion(_sim, offers: Array[String]) -> String:
 	return offers[randi() % offers.size()]

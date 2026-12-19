@@ -5,23 +5,24 @@ extends RefCounted
 ## Rundenbilanz geprüft. Reine Daten/Logik, keine Nodes.
 
 ## Bedingung, die die Runde erfüllen muss:
-## COMBO           - eine genommene Hand mindestens vom Rang target_combo,
+## COMBO           - eine genommene Hand GENAU der Kombination target_combo,
 ## HAND_SCORE      - eine einzelne Hand mit >= target Punkten,
-## FEW_DICE        - die Runde mit höchstens target genommenen Würfeln räumen,
+## FEW_DICE        - höchstens target Würfel in allen Händen der Runde zusammen,
 ## NO_FARKLE       - die Runde ohne einen einzigen Farkle räumen,
 ## FIRST_HAND      - schon die ERSTE genommene Hand wertet >= target Punkte,
 ## OVERCHARGE      - die Runde räumt >= target Überladungs-Stufen,
 ## DISTINCT_COMBOS - >= target VERSCHIEDENE Kombinationen genommen,
-## HAND_LIMIT      - die Runde mit höchstens target Händen räumen,
+## BLIND_BY_HAND   - der Blind steht spätestens nach der target-ten genommenen Hand,
 ## COMEBACK        - nach einem Farkle trotzdem geräumt,
 ## HIGH_DICE       - eine Hand aus >= HIGH_DICE_MIN Würfeln, alle mit >= HIGH_DICE_EYES Augen,
 ## CLEARED         - nur räumen (die Steuerwetten tragen die Herausforderung im Einsatz),
 ## MAX_HAND_DICE   - keine Hand nutzt mehr als target Würfel,
-## FULL_HANDS      - JEDE Hand nutzt alle sechs Würfel,
-## NO_REPEAT       - keine Kombination zweimal genommen.
+## FULL_HANDS      - >= target Hände, deren Kombination alle sechs Würfel nutzt,
+## NO_REPEAT       - keine Kombination zweimal genommen,
+## COMBO_COUNT     - GENAU target Hände der Kombination target_combo.
 enum Condition { COMBO, HAND_SCORE, FEW_DICE, NO_FARKLE, FIRST_HAND, OVERCHARGE,
-	DISTINCT_COMBOS, HAND_LIMIT, COMEBACK, HIGH_DICE, CLEARED, MAX_HAND_DICE,
-	FULL_HANDS, NO_REPEAT }
+	DISTINCT_COMBOS, BLIND_BY_HAND, COMEBACK, HIGH_DICE, CLEARED, MAX_HAND_DICE,
+	FULL_HANDS, NO_REPEAT, COMBO_COUNT }
 
 ## Womit der Einsatz bezahlt wird. MONEY/PACKS/ENERGY sind beim Platzieren
 ## fällig, MONEY_PER_HAND/MONEY_PER_DIE laufen als Steuer je genommener Hand -
@@ -40,9 +41,9 @@ const ODDS_MEDIUM := 2.5
 const ODDS_HARD := 3.0
 ## Ware statt Geld gibt ein Viertel mehr her - Geld ist die flexiblere Wahl.
 const WARE_BONUS := 1.25
-## Einsatzwert der Steuern und der Energie in $.
-const PER_HAND_HANDS := 4
-const PER_DIE_DICE := 10
+## Einsatzwert der Steuern und der Energie in $: jede Runde spielt alle fünf Blöcke.
+const PER_HAND_HANDS := 5
+const PER_DIE_DICE := 20  # geschätzt: etwa vier Würfel je Hand
 const ENERGY_STAKE_MONEY := 10
 ## Energie als Gewinn: 1 ⚡ je so viel Gewinnwert (besser als der Hauskurs $10).
 const ENERGY_PRICE := 8
@@ -69,7 +70,7 @@ const BET_CATALYSTS := [Pack.CATALYST_GROUND]
 ## Fortschrittsstufe, ab der eine Wette ohne eigenen "unlock" ausliegt: ab Runde 1.
 const UNLOCK_BASE := 1
 
-## Eine "volle" Hand nutzt alle sechs Würfel der Grube.
+## Eine "volle" Kombination nutzt alle sechs Würfel der Grube.
 const FULL_HAND_DICE := 6
 
 ## Oberklasse: so viele Würfel muss die Hand werten, jeder mit so vielen Augen.
@@ -79,7 +80,9 @@ const HIGH_DICE_EYES := 6
 var id: String = ""
 var condition: int = Condition.COMBO
 var target: int = 0             # HAND_SCORE: Punkte; FEW_DICE: max. Würfel; ...
-var target_combo: String = ""   # COMBO: DiceScoring-Kategorie-Key
+var target_combo: String = ""   # COMBO, COMBO_COUNT: DiceScoring-Kategorie-Key
+## Zusätzlich: ein Fumble verliert die Wette.
+var clean: bool = false
 ## > 0: target wird beim Auslegen aus dem Blind gerechnet (siehe _nice_target).
 var target_factor: float = 0.0
 var stake_kind: int = Stake.MONEY
@@ -132,35 +135,35 @@ var _soul_rarity: int = -2
 ## Mit target_factor ist desc ein Formatstring: der Blind füllt die Zahl.
 const TEMPLATES := [
 	# --- Grundstock (ab UNLOCK_BASE) ---
-	{"id": "two_pair", "condition": Condition.COMBO, "combo": DiceScoring.TWO_PAIR,
-		"stake": 4, "odds": ODDS_EASY, "name": "Doppelspiel",
-		"desc": "Nimm zwei Paare oder besser."},
+	{"id": "two_pair", "condition": Condition.COMBO_COUNT, "combo": DiceScoring.TWO_PAIR, "target": 2,
+		"stake": 5, "odds": ODDS_MEDIUM, "name": "Doppelspiel",
+		"desc": "Nimm genau zwei Hände Zwei Paare."},
 	{"id": "full_house", "condition": Condition.COMBO, "combo": DiceScoring.FULL_HOUSE,
-		"stake": 6, "odds": ODDS_MEDIUM, "name": "Volles Haus",
-		"desc": "Nimm ein Full House oder besser."},
+		"stake": 5, "odds": ODDS_EASY, "name": "Volles Haus",
+		"desc": "Nimm ein Full House - genau diese Kombination."},
 	{"id": "large_straight", "condition": Condition.COMBO, "combo": DiceScoring.LARGE_STRAIGHT,
 		"stake": 9, "odds": ODDS_HARD, "name": "Die lange Reihe",
 		"desc": "Nimm eine Große Straße."},
 	{"id": "big_hand", "condition": Condition.HAND_SCORE, "target_factor": 1.0,
 		"stake": 6, "odds": ODDS_MEDIUM, "name": "Großer Wurf",
 		"desc": "Werte eine einzelne Hand mit %d+ Punkten."},
-	{"id": "economist", "condition": Condition.FEW_DICE, "target": 9,
+	{"id": "economist", "condition": Condition.FEW_DICE, "target": 15,
 		"stake": 6, "odds": ODDS_MEDIUM, "name": "Sparsam",
-		"desc": "Räume die Runde mit höchstens 9 genommenen Würfeln."},
-	{"id": "jackpot", "condition": Condition.COMBO, "combo": DiceScoring.FULL_HOUSE,
-		"stake": 6, "odds": ODDS_MEDIUM, "name": "Jackpot",
-		"desc": "Nimm ein Full House oder besser."},
-	{"id": "pawn", "condition": Condition.NO_FARKLE, "stake_kind": Stake.PACKS, "stake_packs": 1,
-		"odds": ODDS_MEDIUM, "name": "Pfandleihe",
-		"desc": "Räume die Runde ohne Fumble."},
+		"desc": "Nimm in der ganzen Runde höchstens 15 Würfel in deine Hände."},
+	{"id": "jackpot", "condition": Condition.COMBO, "combo": DiceScoring.FOUR_KIND,
+		"stake": 7, "odds": ODDS_MEDIUM, "name": "Jackpot",
+		"desc": "Nimm einen Viererpasch - genau diese Kombination."},
+	{"id": "pawn", "condition": Condition.COMBO_COUNT, "combo": DiceScoring.THREE_KIND, "target": 2,
+		"stake_kind": Stake.PACKS, "stake_packs": 1, "odds": ODDS_MEDIUM, "name": "Pfandleihe",
+		"desc": "Nimm genau zwei Hände Dreierpasch."},
 	{"id": "clean_run", "condition": Condition.NO_FARKLE, "stake_kind": Stake.PACKS, "stake_packs": 1,
 		"odds": ODDS_MEDIUM, "name": "Saubere Runde",
 		"desc": "Räume die Runde ohne Fumble."},
-	{"id": "chain_reaction", "condition": Condition.COMBO, "combo": DiceScoring.LARGE_STRAIGHT,
-		"stake": 8, "odds": ODDS_HARD, "name": "Kettenreaktion",
-		"desc": "Nimm eine Große Straße."},
+	{"id": "chain_reaction", "condition": Condition.COMBO_COUNT, "combo": DiceScoring.SMALL_STRAIGHT,
+		"target": 2, "stake": 8, "odds": ODDS_HARD, "name": "Kettenreaktion",
+		"desc": "Nimm genau zwei Hände Kleine Straße."},
 	{"id": "tinkerer", "condition": Condition.DISTINCT_COMBOS, "target": 3,
-		"stake": 7, "odds": ODDS_MEDIUM, "name": "Bastler",
+		"stake": 5, "odds": ODDS_EASY, "name": "Bastler",
 		"desc": "Nimm drei verschiedene Kombinationen."},
 	# --- Salon (5) ---
 	{"id": "high_roller", "condition": Condition.HAND_SCORE, "target_factor": 2.0,
@@ -172,9 +175,9 @@ const TEMPLATES := [
 	{"id": "quick_start", "condition": Condition.FIRST_HAND, "target_factor": 0.6,
 		"stake": 5, "odds": ODDS_MEDIUM, "name": "Blitzstart", "unlock": 5,
 		"desc": "Werte schon die erste Hand mit %d+ Punkten."},
-	{"id": "overclocker", "condition": Condition.OVERCHARGE, "target": 2,
+	{"id": "overclocker", "condition": Condition.OVERCHARGE, "target": 3,
 		"stake": 6, "odds": ODDS_MEDIUM, "name": "Übertakter", "unlock": 5,
-		"desc": "Räume mindestens zwei Überladungs-Stufen."},
+		"desc": "Räume mindestens drei Überladungs-Stufen."},
 	{"id": "table_fee", "condition": Condition.CLEARED,
 		"stake_kind": Stake.MONEY_PER_HAND, "stake": 3, "odds": ODDS_EASY, "name": "Tischgebühr",
 		"unlock": 5, "desc": "Räume die Runde - jede genommene Hand kostet."},
@@ -185,9 +188,9 @@ const TEMPLATES := [
 	{"id": "resupply", "condition": Condition.COMBO, "combo": DiceScoring.LARGE_STRAIGHT,
 		"stake_kind": Stake.PACKS, "stake_packs": 1, "odds": ODDS_HARD, "name": "Nachschub",
 		"unlock": 6, "desc": "Nimm eine Große Straße."},
-	{"id": "connoisseur", "condition": Condition.DISTINCT_COMBOS, "target": 3,
-		"stake": 6, "odds": ODDS_MEDIUM, "name": "Kenner", "unlock": 6,
-		"desc": "Nimm drei verschiedene Kombinationen."},
+	{"id": "connoisseur", "condition": Condition.DISTINCT_COMBOS, "target": 4,
+		"stake": 7, "odds": ODDS_MEDIUM, "name": "Kenner", "unlock": 6,
+		"desc": "Nimm vier verschiedene Kombinationen."},
 	{"id": "upper_class", "condition": Condition.HIGH_DICE,
 		"stake": 6, "odds": ODDS_MEDIUM, "name": "Oberklasse",
 		"unlock": 6, "desc": "Werte eine Hand aus mindestens drei Würfeln mit je 6+ Augen."},
@@ -195,12 +198,12 @@ const TEMPLATES := [
 		"stake_kind": Stake.MONEY_PER_DIE, "stake": 1, "odds": ODDS_EASY, "name": "Würfelzoll",
 		"unlock": 6, "desc": "Räume die Runde - jeder genommene Würfel kostet Zoll."},
 	{"id": "variety", "condition": Condition.NO_REPEAT,
-		"stake": 5, "odds": ODDS_MEDIUM, "name": "Abwechslung",
+		"stake": 6, "odds": ODDS_HARD, "name": "Abwechslung",
 		"unlock": 6, "desc": "Nimm keine Kombination zweimal."},
 	# --- Suite (7) ---
-	{"id": "efficiency", "condition": Condition.HAND_LIMIT, "target": 3,
+	{"id": "efficiency", "condition": Condition.BLIND_BY_HAND, "target": 3,
 		"stake": 8, "odds": ODDS_HARD, "name": "Effizienz", "unlock": 7,
-		"desc": "Räume die Runde mit höchstens drei Händen."},
+		"desc": "Erreiche den Blind spätestens mit der dritten Hand."},
 	{"id": "comeback", "condition": Condition.COMEBACK,
 		"stake": 4, "odds": ODDS_MEDIUM, "name": "Comeback",
 		"unlock": 7, "desc": "Räume die Runde nach einem Fumble."},
@@ -208,47 +211,47 @@ const TEMPLATES := [
 		"stake": 7, "odds": ODDS_HARD, "name": "Kleinvieh", "unlock": 7,
 		"desc": "Nimm keine Hand aus mehr als drei Würfeln."},
 	# --- Penthouse (8) ---
-	{"id": "deep_energy", "condition": Condition.OVERCHARGE, "target": 4,
+	{"id": "deep_energy", "condition": Condition.OVERCHARGE, "target": 5,
 		"stake_kind": Stake.PACKS, "stake_packs": 1, "odds": ODDS_HARD,
 		"name": "Tiefenladung", "unlock": 8,
-		"desc": "Räume mindestens vier Überladungs-Stufen."},
+		"desc": "Räume mindestens fünf Überladungs-Stufen."},
 	{"id": "blank_check", "condition": Condition.FIRST_HAND, "target_factor": 1.2,
 		"stake": 12, "odds": ODDS_HARD, "name": "Blankoscheck",
 		"unlock": 8, "desc": "Werte schon die erste Hand mit %d+ Punkten."},
-	{"id": "feedback_loop", "condition": Condition.OVERCHARGE, "target": 3,
+	{"id": "feedback_loop", "condition": Condition.OVERCHARGE, "target": 4,
 		"stake_kind": Stake.ENERGY, "stake_energy": 4, "odds": ODDS_MEDIUM,
 		"name": "Rückkopplung", "unlock": 8,
-		"desc": "Räume mindestens drei Überladungs-Stufen."},
-	{"id": "patent", "condition": Condition.COMBO, "combo": DiceScoring.FULL_HOUSE,
-		"stake": 12, "odds": ODDS_MEDIUM, "name": "Patent", "unlock": 8,
-		"desc": "Nimm ein Full House oder besser."},
+		"desc": "Räume mindestens vier Überladungs-Stufen."},
+	{"id": "patent", "condition": Condition.COMBO_COUNT, "combo": DiceScoring.FULL_HOUSE, "target": 2,
+		"stake": 12, "odds": ODDS_HARD, "name": "Patent", "unlock": 8,
+		"desc": "Nimm genau zwei Hände Full House."},
 	# --- Privatclub (9) ---
-	{"id": "collector", "condition": Condition.DISTINCT_COMBOS, "target": 5,
+	{"id": "collector", "condition": Condition.DISTINCT_COMBOS, "target": 5, "clean": true,
 		"stake_kind": Stake.PACKS, "stake_packs": 1, "odds": ODDS_HARD,
 		"name": "Sammler", "unlock": 9,
-		"desc": "Nimm fünf verschiedene Kombinationen."},
+		"desc": "Nimm fünf verschiedene Kombinationen ohne Fumble."},
 	{"id": "whale", "condition": Condition.HAND_SCORE, "target_factor": 2.5,
 		"stake": 25, "odds": ODDS_HARD, "name": "Der Wal",
 		"unlock": 9, "desc": "Werte eine Hand mit %d+ Punkten."},
-	{"id": "shipment", "condition": Condition.FEW_DICE, "target": 8,
+	{"id": "shipment", "condition": Condition.FEW_DICE, "target": 12,
 		"stake": 10, "odds": ODDS_HARD, "name": "Warensendung", "unlock": 9,
-		"desc": "Räume die Runde mit höchstens 8 genommenen Würfeln."},
-	{"id": "full_grip", "condition": Condition.FULL_HANDS,
+		"desc": "Nimm in der ganzen Runde höchstens 12 Würfel in deine Hände."},
+	{"id": "full_grip", "condition": Condition.FULL_HANDS, "target": 2,
 		"stake_kind": Stake.PACKS, "stake_packs": 1, "odds": ODDS_HARD,
 		"name": "Vollgriff", "unlock": 9,
-		"desc": "Nimm jede Hand mit allen sechs Würfeln."},
+		"desc": "Nimm zwei Hände, deren Kombination alle sechs Würfel nutzt."},
 	# --- High Roller (10): die Sonderposten - sie behalten ihren FESTEN Gewinn ---
-	{"id": "circuit_contract", "condition": Condition.OVERCHARGE, "target": 5,
+	{"id": "circuit_contract", "condition": Condition.OVERCHARGE, "target": 6,
 		"stake": 20, "odds": ODDS_HARD, "payout": Payout.SPECIAL, "special": Engraving.POINTER,
 		"name": "Platinenauftrag", "unlock": 10,
-		"desc": "Räume mindestens fünf Überladungs-Stufen."},
+		"desc": "Räume mindestens sechs Überladungs-Stufen."},
 	{"id": "clean_room", "condition": Condition.HAND_SCORE, "target_factor": 2.0,
 		"stake": 20, "odds": ODDS_HARD, "payout": Payout.SPECIAL, "special": Engraving.DOPING,
 		"name": "Reinraum", "unlock": 10,
 		"desc": "Werte eine Hand mit %d+ Punkten."},
-	{"id": "all_in_hand", "condition": Condition.HAND_LIMIT, "target": 1,
+	{"id": "all_in_hand", "condition": Condition.BLIND_BY_HAND, "target": 1,
 		"stake": 15, "odds": ODDS_HARD, "name": "Alles auf eine Hand", "unlock": 10,
-		"desc": "Räume die Runde mit einer einzigen Hand."},
+		"desc": "Erreiche den Blind schon mit der ersten Hand."},
 ]
 
 
@@ -270,6 +273,7 @@ static func _from_template(t: Dictionary, quota: int = 0, context: Dictionary = 
 	bet.condition = t["condition"]
 	bet.target = int(t.get("target", 0))
 	bet.target_combo = t.get("combo", "")
+	bet.clean = bool(t.get("clean", false))
 	bet.target_factor = float(t.get("target_factor", 0.0))
 	bet.stake_kind = int(t.get("stake_kind", Stake.MONEY))
 	bet.stake = int(t.get("stake", 0))
@@ -532,9 +536,13 @@ func reward_energy(factor: float = 1.0) -> int:
 func evaluate(result: Dictionary) -> bool:
 	if voided or not result.get("cleared", false):
 		return false
+	if clean and bool(result.get("farkled", true)):
+		return false
 	match condition:
 		Condition.COMBO:
-			return int(result.get("best_combo_rank", -1)) >= combo_rank(target_combo)
+			return combo_count(result) >= 1
+		Condition.COMBO_COUNT:
+			return combo_count(result) == target
 		Condition.HAND_SCORE:
 			return int(result.get("best_hand_score", 0)) >= target
 		Condition.FEW_DICE:
@@ -547,8 +555,8 @@ func evaluate(result: Dictionary) -> bool:
 			return int(result.get("stages_cleared", 0)) >= target
 		Condition.DISTINCT_COMBOS:
 			return int(result.get("distinct_combos", 0)) >= target
-		Condition.HAND_LIMIT:
-			return int(result.get("hands_taken", 9999)) <= target
+		Condition.BLIND_BY_HAND:
+			return _blind_reached_in_time(result)
 		Condition.COMEBACK:
 			return bool(result.get("farkled", false))
 		Condition.HIGH_DICE:
@@ -558,19 +566,20 @@ func evaluate(result: Dictionary) -> bool:
 		Condition.MAX_HAND_DICE:
 			return int(result.get("max_hand_dice", 0)) <= target
 		Condition.FULL_HANDS:
-			return int(result.get("hands_taken", 0)) >= 1 \
-				and int(result.get("min_hand_dice", 0)) >= FULL_HAND_DICE
+			return int(result.get("full_combos", 0)) >= target
 		Condition.NO_REPEAT:
 			return not bool(result.get("combo_repeated", false))
 	return false
 
-## Rang einer Kombination: höher = seltener/besser. Über HAND_PRIORITY
-## abgeleitet (Index 0 = beste), damit ">= rank" einen "oder besser"-Vergleich ist.
-static func combo_rank(key: String) -> int:
-	var index := DiceScoring.HAND_PRIORITY.find(key)
-	if index == -1:
-		return -1
-	return DiceScoring.HAND_PRIORITY.size() - index
+## Wie oft die Zielkombination genommen wurde.
+func combo_count(result: Dictionary) -> int:
+	var counts: Dictionary = result.get("combo_counts", {})
+	return int(counts.get(target_combo, 0))
+
+## blind_hand = die Hand, mit der der Blind stand (0 = noch nicht).
+func _blind_reached_in_time(result: Dictionary) -> bool:
+	var at := int(result.get("blind_hand", 0))
+	return at >= 1 and at <= target
 
 ## Live-Zustand während der Runde (für die Fortschrittsanzeige): PENDING = noch
 ## offen, ON_TRACK = aktuell erfüllt, FAILED = nicht mehr erreichbar.
@@ -581,9 +590,16 @@ enum Live { PENDING, ON_TRACK, FAILED }
 func live_state(result: Dictionary) -> int:
 	if voided:
 		return Live.FAILED  # zahlungsunfähig - die Steuer hat die Wette gerissen
+	if clean and bool(result.get("farkled", false)):
+		return Live.FAILED
 	match condition:
 		Condition.COMBO:
-			return Live.ON_TRACK if int(result.get("best_combo_rank", -1)) >= combo_rank(target_combo) else Live.PENDING
+			return Live.ON_TRACK if combo_count(result) >= 1 else Live.PENDING
+		Condition.COMBO_COUNT:
+			var count := combo_count(result)
+			if count > target:
+				return Live.FAILED
+			return Live.ON_TRACK if count == target else Live.PENDING
 		Condition.HAND_SCORE:
 			return Live.ON_TRACK if int(result.get("best_hand_score", 0)) >= target else Live.PENDING
 		Condition.FEW_DICE:
@@ -599,8 +615,10 @@ func live_state(result: Dictionary) -> int:
 			return Live.ON_TRACK if int(result.get("stages_cleared", 0)) >= target else Live.PENDING
 		Condition.DISTINCT_COMBOS:
 			return Live.ON_TRACK if int(result.get("distinct_combos", 0)) >= target else Live.PENDING
-		Condition.HAND_LIMIT:
-			return Live.FAILED if int(result.get("hands_taken", 0)) > target else Live.ON_TRACK
+		Condition.BLIND_BY_HAND:
+			if _blind_reached_in_time(result):
+				return Live.ON_TRACK
+			return Live.FAILED if int(result.get("hands_taken", 0)) >= target else Live.PENDING
 		Condition.COMEBACK:
 			return Live.ON_TRACK if bool(result.get("farkled", false)) else Live.PENDING
 		Condition.HIGH_DICE:
@@ -610,7 +628,7 @@ func live_state(result: Dictionary) -> int:
 		Condition.MAX_HAND_DICE:
 			return Live.FAILED if int(result.get("max_hand_dice", 0)) > target else Live.ON_TRACK
 		Condition.FULL_HANDS:
-			return Live.FAILED if int(result.get("min_hand_dice", FULL_HAND_DICE)) < FULL_HAND_DICE else Live.ON_TRACK
+			return Live.ON_TRACK if int(result.get("full_combos", 0)) >= target else Live.PENDING
 		Condition.NO_REPEAT:
 			return Live.FAILED if bool(result.get("combo_repeated", false)) else Live.ON_TRACK
 	return Live.PENDING
@@ -619,15 +637,20 @@ func live_state(result: Dictionary) -> int:
 ## deren live_state offen beginnt und dann auf ON_TRACK kippt - die übrigen lauten
 ## bloß "noch nicht gescheitert" und entscheiden sich erst am Rundenende. Abgeleitet
 ## aus derselben EINEN Fortschritts-Rechnung (leere Bilanz = nichts ist geschehen),
-## damit es keine zweite Bedingungs-Auswertung gibt.
+## damit es keine zweite Bedingungs-Auswertung gibt. Genaue Zahlen und saubere Wetten können
+## nach dem Treffer noch reißen, sie entscheidet erst das Rundenende.
 func decides_early() -> bool:
+	if clean or condition == Condition.COMBO_COUNT:
+		return false
 	return live_state({}) == Live.PENDING
 
 ## Balkenfüllung 0..1 (binäre Bedingungen liefern 0 oder 1).
 func progress_fraction(result: Dictionary) -> float:
 	match condition:
 		Condition.COMBO:
-			return 1.0 if int(result.get("best_combo_rank", -1)) >= combo_rank(target_combo) else 0.0
+			return 1.0 if combo_count(result) >= 1 else 0.0
+		Condition.COMBO_COUNT:
+			return _ratio(combo_count(result))
 		Condition.HAND_SCORE:
 			return _ratio(int(result.get("best_hand_score", 0)))
 		Condition.FEW_DICE:
@@ -640,8 +663,8 @@ func progress_fraction(result: Dictionary) -> float:
 			return _ratio(int(result.get("stages_cleared", 0)))
 		Condition.DISTINCT_COMBOS:
 			return _ratio(int(result.get("distinct_combos", 0)))
-		Condition.HAND_LIMIT:
-			return _ratio(int(result.get("hands_taken", 0)))
+		Condition.BLIND_BY_HAND:
+			return 1.0 if _blind_reached_in_time(result) else 0.0
 		Condition.COMEBACK:
 			return 1.0 if bool(result.get("farkled", false)) else 0.0
 		Condition.HIGH_DICE:
@@ -651,7 +674,7 @@ func progress_fraction(result: Dictionary) -> float:
 		Condition.MAX_HAND_DICE:
 			return _ratio(int(result.get("max_hand_dice", 0)))
 		Condition.FULL_HANDS:
-			return 0.0 if int(result.get("min_hand_dice", FULL_HAND_DICE)) < FULL_HAND_DICE else 1.0
+			return _ratio(int(result.get("full_combos", 0)))
 		Condition.NO_REPEAT:
 			return 0.0 if bool(result.get("combo_repeated", false)) else 1.0
 	return 0.0
@@ -663,8 +686,9 @@ func _ratio(value: int) -> float:
 func status_label(result: Dictionary) -> String:
 	match condition:
 		Condition.COMBO:
-			var met := int(result.get("best_combo_rank", -1)) >= combo_rank(target_combo)
-			return "%s%s" % [DiceScoring.label_for(target_combo), " ✓" if met else ""]
+			return "%s%s" % [DiceScoring.label_for(target_combo), " ✓" if combo_count(result) >= 1 else ""]
+		Condition.COMBO_COUNT:
+			return "%d / %d" % [combo_count(result), target]
 		Condition.HAND_SCORE:
 			return "%d / %d" % [int(result.get("best_hand_score", 0)), target]
 		Condition.FEW_DICE:
@@ -679,8 +703,11 @@ func status_label(result: Dictionary) -> String:
 			return "%d / %d Stufen" % [int(result.get("stages_cleared", 0)), target]
 		Condition.DISTINCT_COMBOS:
 			return "%d / %d Sorten" % [int(result.get("distinct_combos", 0)), target]
-		Condition.HAND_LIMIT:
-			return "%d / %d Hände" % [int(result.get("hands_taken", 0)), target]
+		Condition.BLIND_BY_HAND:
+			var at := int(result.get("blind_hand", 0))
+			if at >= 1:
+				return "Hand %d" % at
+			return "Hand %d / %d" % [int(result.get("hands_taken", 0)), target]
 		Condition.COMEBACK:
 			return "Fumble ✓" if bool(result.get("farkled", false)) else "noch kein Fumble"
 		Condition.HIGH_DICE:
@@ -690,7 +717,7 @@ func status_label(result: Dictionary) -> String:
 		Condition.MAX_HAND_DICE:
 			return "max. %d / %d" % [int(result.get("max_hand_dice", 0)), target]
 		Condition.FULL_HANDS:
-			return "zu klein" if int(result.get("min_hand_dice", FULL_HAND_DICE)) < FULL_HAND_DICE else "voll"
+			return "%d / %d" % [int(result.get("full_combos", 0)), target]
 		Condition.NO_REPEAT:
 			return "Dublette!" if bool(result.get("combo_repeated", false)) else "verschieden"
 	return ""
@@ -700,23 +727,23 @@ func status_label(result: Dictionary) -> String:
 func goal_parts() -> PackedStringArray:
 	match condition:
 		Condition.COMBO:
-			# "+" heißt "oder besser", wie bei den Punktzielen.
-			var more := "+" if description.contains("besser") else ""
-			return ["", DiceScoring.label_for(target_combo) + more, ""]
+			return ["", DiceScoring.label_for(target_combo), ""]
+		Condition.COMBO_COUNT:
+			return ["Genau ", "%d× %s" % [target, DiceScoring.label_for(target_combo)], ""]
 		Condition.HAND_SCORE:
 			return ["", "%d+" % target, " Punkte in einer Hand"]
 		Condition.FIRST_HAND:
 			return ["", "%d+" % target, " Punkte in der ersten Hand"]
 		Condition.FEW_DICE:
-			return ["Höchstens ", "%d Würfel" % target, " nehmen"]
+			return ["Höchstens ", "%d Würfel" % target, " insgesamt"]
 		Condition.NO_FARKLE:
 			return ["", "Kein Fumble", ""]
 		Condition.OVERCHARGE:
 			return ["", "%d" % target, " Überladungs-Stufen"]
 		Condition.DISTINCT_COMBOS:
-			return ["", "%d" % target, " verschiedene Kombinationen"]
-		Condition.HAND_LIMIT:
-			return ["Höchstens ", "1 Hand" if target == 1 else "%d Hände" % target, ""]
+			return ["", "%d" % target, " verschiedene Kombis ohne Fumble" if clean else " verschiedene Kombinationen"]
+		Condition.BLIND_BY_HAND:
+			return ["Blind mit ", "Hand 1", ""] if target == 1 else ["Blind bis ", "Hand %d" % target, ""]
 		Condition.COMEBACK:
 			return ["Sieg nach ", "Fumble", ""]
 		Condition.HIGH_DICE:
@@ -726,7 +753,7 @@ func goal_parts() -> PackedStringArray:
 		Condition.MAX_HAND_DICE:
 			return ["Höchstens ", "%d Würfel" % target, " je Hand"]
 		Condition.FULL_HANDS:
-			return ["Jede Hand mit ", "%d Würfeln" % FULL_HAND_DICE, ""]
+			return ["", "%d×" % target, " Kombination aus %d Würfeln" % FULL_HAND_DICE]
 		Condition.NO_REPEAT:
 			return ["", "Keine Kombination", " doppelt"]
 	return ["", description, ""]

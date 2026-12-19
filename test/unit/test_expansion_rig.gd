@@ -186,12 +186,11 @@ func test_abolished_patches_leave_the_field() -> void:
 
 # ------------------------------------------------------------ Rollback
 
-func test_rollback_once_per_round_and_halves_pot() -> void:
+func test_rollback_once_per_round() -> void:
 	var rig := _rig_on(Expansion.ROLLBACK)
 	rig.begin_round({})
 	assert_true(rig.rollback_ready())
 	var r := rig.use_rollback({"thrown_eyes": 10})
-	assert_true(r["pot_halves"])
 	assert_false(r["fork"])
 	assert_false(rig.rollback_ready())
 	assert_eq(rig.use_rollback({}), {})
@@ -316,9 +315,6 @@ func test_cold_storage() -> void:
 	assert_eq(rig.fumble_keep_loss(3), 3, "der Faktor fällt auf ×1")
 	assert_eq(rig.pot_locked(), "")
 	assert_false(rig.patch_offerable(Patch.REDUNDANCY))
-	rig.add(Expansion.ROLLBACK)
-	rig.begin_round({})
-	assert_false(rig.use_rollback({})["pot_halves"])
 
 func test_live_system() -> void:
 	var rig := _rig(Patch.LIVE_SYSTEM)
@@ -455,16 +451,13 @@ func _call(patch_id := "", n := 1, rarity := COM, key := FH) -> ExpansionRig:
 func test_prognose_factors() -> void:
 	var rig := _call()
 	assert_eq(rig.call_needed(), 1)
-	assert_eq(_x(rig.final_steps(FH, {}), Expansion.PROGNOSE), 3.0)
+	assert_eq(_x(rig.final_steps(FH, {}), Expansion.PROGNOSE), 4.0)
 	assert_eq(_x(rig.final_steps(DiceScoring.TWO_KIND, {}), Expansion.PROGNOSE), 0.5)
 	assert_eq(_x(rig.final_steps(DiceScoring.SIX_KIND, {}), Expansion.PROGNOSE), 0.5)
 	assert_eq(_x(rig.final_steps(DiceScoring.NO_HAND, {}), Expansion.PROGNOSE), 0.5)
-	assert_eq(ExpansionRig.call_factor(DiceScoring.TWO_KIND), 2.0)
-	assert_eq(ExpansionRig.call_factor(DiceScoring.THREE_KIND), 2.0)
-	assert_eq(ExpansionRig.call_factor(DiceScoring.SMALL_STRAIGHT), 3.0)
-	assert_eq(ExpansionRig.call_factor(DiceScoring.DOUBLE_THREE_KIND), 3.0)
-	assert_eq(ExpansionRig.call_factor(DiceScoring.FOUR_KIND_AND_PAIR), 5.0)
-	assert_eq(ExpansionRig.call_factor(DiceScoring.SIX_KIND), 5.0)
+	for key in ExpansionRig.CALLABLE:
+		assert_eq(ExpansionRig.call_factor(key), 4.0, "jeder Treffer ×4: %s" % key)
+	assert_eq(ExpansionRig.call_factor(DiceScoring.NO_HAND), 1.0)
 	assert_false(rig.set_calls([FH, FH]))
 	rig.begin_round({})
 	assert_true(rig.call_pending(), "jede Runde neu")
@@ -472,8 +465,8 @@ func test_prognose_factors() -> void:
 	assert_true(_call().explain(Expansion.PROGNOSE).has("Ansage: Full House"))
 
 func test_model_size() -> void:
-	assert_almost_eq(_x(_call(Patch.MODEL_SIZE).final_steps(FH, {}), Expansion.PROGNOSE), 3.25, 0.0001)
-	assert_almost_eq(_x(_call(Patch.MODEL_SIZE, 5, LEG).final_steps(FH, {}), Expansion.PROGNOSE), 10.5, 0.0001)
+	assert_almost_eq(_x(_call(Patch.MODEL_SIZE).final_steps(FH, {}), Expansion.PROGNOSE), 4.25, 0.0001)
+	assert_almost_eq(_x(_call(Patch.MODEL_SIZE, 5, LEG).final_steps(FH, {}), Expansion.PROGNOSE), 11.5, 0.0001)
 
 func test_fault_tolerance() -> void:
 	assert_almost_eq(_x(_call(Patch.FAULT_TOLERANCE).final_steps(DiceScoring.TWO_KIND, {}), Expansion.PROGNOSE), 0.54, 0.0001)
@@ -531,11 +524,11 @@ func test_ensemble() -> void:
 	assert_eq(rig.call_needed(), 3)
 	assert_false(rig.set_calls([FH]))
 	assert_true(rig.set_calls([FH, DiceScoring.TWO_KIND, DiceScoring.SIX_KIND]))
-	assert_eq(_x(rig.final_steps(FH, {}), Expansion.PROGNOSE), 6.0)
+	assert_eq(_x(rig.final_steps(FH, {}), Expansion.PROGNOSE), 8.0)
 	rig.note_hand(FH, 1.0, 1.0)
 	assert_eq(_x(rig.final_steps(FH, {}), Expansion.PROGNOSE), 0.0, "jede nur einmal")
 	assert_eq(_x(rig.final_steps(DiceScoring.THREE_KIND, {}), Expansion.PROGNOSE), 0.0)
-	assert_eq(_x(rig.final_steps(DiceScoring.TWO_KIND, {}), Expansion.PROGNOSE), 4.0)
+	assert_eq(_x(rig.final_steps(DiceScoring.TWO_KIND, {}), Expansion.PROGNOSE), 8.0)
 	assert_false(rig.patch_offerable(Patch.OVERSHOOT))
 
 # ------------------------------------------------------------ Tooltip

@@ -86,13 +86,57 @@ func test_goods_alternate_stamps_and_modules() -> void:
 		if String(item["kind"]) == PotBundle.ITEM_PART:
 			assert_false((item["part"] as ComboPart).secret, "keine Schwarzmarkt-Module")
 
-func test_the_biggest_stamp_that_fits() -> void:
-	var stamp := PotBundle.best_stamp(PotBundle.stamp_points(Pack.TYPE_DICE_MOD, Pack.TIER_GROSS), _rng())
-	assert_eq((stamp["pack"] as Pack).tier, Pack.TIER_GROSS)
-	var small := PotBundle.best_stamp(PotBundle.cheapest_ware(), _rng())
+func test_stamps_take_a_weighted_size_and_top_takes_the_biggest() -> void:
+	var budget := PotBundle.stamp_points(Pack.TYPE_DICE_MOD, Pack.TIER_GROSS)
+	var tiers := {}
+	for s in 40:
+		tiers[(PotBundle.pick_stamp(budget, _rng(s))["pack"] as Pack).tier] = true
+	assert_true(tiers.has(Pack.TIER_NORMAL) and tiers.has(Pack.TIER_GROSS), "die Größe ist gewichtet, nicht immer die höchste")
+	assert_eq((PotBundle.pick_stamp(budget, _rng(), true)["pack"] as Pack).tier, Pack.TIER_GROSS)
+	var small := PotBundle.pick_stamp(PotBundle.cheapest_ware(), _rng())
 	assert_eq((small["pack"] as Pack).type, Pack.TYPE_NUMBER)
 	assert_eq((small["pack"] as Pack).tier, Pack.TIER_NORMAL)
-	assert_true(PotBundle.best_stamp(PotBundle.cheapest_ware() - 1, _rng()).is_empty())
+	assert_true(PotBundle.pick_stamp(PotBundle.cheapest_ware() - 1, _rng()).is_empty())
+
+func test_modules_are_weighted_over_every_affordable_rarity() -> void:
+	var ids := {}
+	var rarities := {}
+	for s in 60:
+		var part: ComboPart = PotBundle.pick_part(10000, _rng(s))["part"]
+		ids[part.id] = true
+		rarities[part.rarity] = true
+	assert_true(rarities.has(ComboPart.RARITY_COMMON), "nicht nur die höchste Rarität")
+	assert_gt(ids.size(), 5, "viele verschiedene Module")
+	var highest := ""
+	for rarity in PotBundle.PART_RARITIES:
+		for part in ComboPart.pool(false):
+			if highest == "" and part.rarity == rarity:
+				highest = rarity
+	var top: ComboPart = PotBundle.pick_part(10000, _rng(), true)["part"]
+	assert_eq(top.rarity, highest, "top nimmt die höchste Rarität des Ladens")
+
+func test_a_big_goods_bundle_is_not_a_pile_of_copies() -> void:
+	var goods := PotBundle.goods_bundle(400, _rng(5))
+	var ids := {}
+	var count := 0
+	for item: Dictionary in goods["items"]:
+		if String(item["kind"]) == PotBundle.ITEM_PART:
+			ids[(item["part"] as ComboPart).id] = true
+			count += 1
+	assert_gt(count, 2)
+	assert_gt(ids.size(), 2, "der gemeldete Fehler: zwei Module je fünfmal")
+
+func test_modules_never_exceed_the_free_sockets() -> void:
+	var goods := PotBundle.goods_bundle(400, _rng(2), 2)
+	assert_eq(_kinds(goods).count(PotBundle.ITEM_PART), 2)
+	assert_eq(_kinds(PotBundle.goods_bundle(400, _rng(2), 0)).count(PotBundle.ITEM_PART), 0)
+	var free := run.free_socket_count()
+	for i in free - 1:
+		run.stash_part(ComboPart.shunt())
+	assert_eq(PotBundle.part_room(run), 1)
+	for s in 10:
+		for bundle in PotBundle.roll(run, 300, _rng(s)):
+			assert_lte(_kinds(bundle).count(PotBundle.ITEM_PART), 1, "wartende Module zählen mit")
 
 func test_the_jackpot_is_the_highest_affordable_soul() -> void:
 	var value := PotBundle.soul_points(Essence.Rarity.LEGENDARY)

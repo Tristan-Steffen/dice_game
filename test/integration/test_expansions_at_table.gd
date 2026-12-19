@@ -190,7 +190,7 @@ func test_call_blocks_until_announced_and_marks_the_chip() -> void:
 	assert_true(run.announce(draft))
 	assert_false(run.call_pending())
 	var marks := RigTable.call_marks(run, draft)
-	assert_eq(String(marks[DiceScoring.FULL_HOUSE]["text"]), "ANSAGE ×3")
+	assert_eq(String(marks[DiceScoring.FULL_HOUSE]["text"]), "ANSAGE ×4")
 	assert_ne(marks[DiceScoring.FULL_HOUSE]["color"], CasinoStyle.GOLD, "eigene Marke, nicht die Auswahl")
 	assert_true(run.announce([DiceScoring.TWO_KIND]), "änderbar bis zum ersten Wurf")
 	run.rig_round_thrown = true
@@ -248,16 +248,8 @@ func test_rollback_books_diff_and_crashdump_for_the_ceremony() -> void:
 	assert_eq(String(booking["kind"]), "rollback")
 	assert_gt(float(booking["mult"]), 0.0, "Crashdump")
 	assert_gt(float(booking["base"]), 0.0, "Diff")
-	assert_eq(int(booking["pot_lost"][Pot.TIER_PLAIN]), 5, "die Kristalle halbieren sich")
-	assert_almost_eq(float(booking["factor"]), float(booking["factor_before"]), 0.001, "der Faktor bleibt")
-	var floor := PotFloorBody.new()
-	add_child_autofree(floor)
-	floor.setup(Vector2(7.6, 14.28))
-	floor.seat({"crystals": {Pot.TIER_PLAIN: 10}}, true)
-	floor.seat(run.pot_state())
-	floor.drain(booking["pot_lost"])
-	floor.tick(0.3)
-	assert_gt(floor.draining_count(), 0, "die Hälfte fließt am Tisch ab")
+	assert_eq(int(run.pot.crystals[Pot.TIER_PLAIN]), 10, "die Kristalle bleiben")
+	assert_eq(run.pot.keeps, 2, "der Faktor bleibt")
 
 # --- Zählung: Schritte bis genau zur Summe ---
 

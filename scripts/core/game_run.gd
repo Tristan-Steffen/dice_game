@@ -1406,11 +1406,14 @@ func shop_module_pack_grade_weights() -> Array:
 
 ## Bucht ein Modul in pending_parts - als EIGENE Instanz (Zählwerk-Zustand).
 ## from_pack = aus einem Modul-Paket: sein Einbau darf ein steckendes VERDRÄNGEN.
-func stash_part(part: ComboPart, from_pack := false) -> void:
+## from_pot = aus dem Topf: liegt in der Grube, verdrängt nie, wird nie verworfen.
+func stash_part(part: ComboPart, from_pack := false, from_pot := false) -> ComboPart:
 	var own := part.instantiate()
 	own.from_pack = from_pack
+	own.from_pot = from_pot and not from_pack
 	pending_parts.append(own)
 	pending_parts_changed.emit()
+	return own
 
 ## Was der Einbau des nächsten Teils auf diesem Platz verdrängt (null = nichts) -
 ## und ob es dabei VERLOREN geht (Modul aus einem Paket).
@@ -1442,6 +1445,7 @@ func install_pending_part_at(pending_index: int, combo_key: String, slot: int) -
 	combo_parts[combo_key] = _fit_sockets(sockets)
 	var from_pack := part.from_pack
 	part.from_pack = false
+	part.from_pot = false
 	pending_parts.remove_at(pending_index)
 	if displaced != null and not from_pack:
 		pending_parts.insert(0, displaced)
@@ -2592,7 +2596,8 @@ var pot_offers: Array[Dictionary] = []
 
 ## Der Topf nach dem Boss-Sieg: bucht Bündel index atomar (ungültig: {}), der Rest bleibt als
 ## einfache Kristalle, der Faktor fällt auf ×1. Energie über dem Deckel × POT_ENERGY_MONEY als Geld,
-## Stempel und Seelen ins Lager (voll: store_waiting), Module nach pending_parts.
+## Stempel und Seelen ins Lager (voll: store_waiting), Module als from_pot nach pending_parts
+## (receipt parts = die wartenden Instanzen).
 func take_pot(index: int = 0) -> Dictionary:
 	if not pot_payout_pending or index < 0 or index >= pot_offers.size():
 		return {}
@@ -2617,9 +2622,7 @@ func take_pot(index: int = 0) -> Dictionary:
 				packs.append(pack)
 				uids.append(_stash_pack(pack).pack_uid)
 			PotBundle.ITEM_PART:
-				var part: ComboPart = item["part"]
-				parts.append(part)
-				stash_part(part)
+				parts.append(stash_part(item["part"] as ComboPart, false, true))
 	var overflow := add_energy(energy_got)
 	var energy_money := overflow * POT_ENERGY_MONEY
 	add_money(money_got + energy_money)
@@ -3466,7 +3469,7 @@ func note_throw(pit: Dictionary) -> Dictionary:
 ## echte Fumble (book_fumble). ctx wie book_fumble, dazu thrown_eyes (Augen der neu geworfenen
 ## Würfel, für Diff). {kind: "undo" | "rollback" | "fumble", ...}: bei undo/rollback stellt der
 ## Aufrufer Werte, Seiten und gehaltene Würfel wie VOR dem Neuwurf her und hängt bei fork den Block
-## hinten an; {money, fork, pot_lost: {Stufe → int}, factor_before, factor, base, mult}.
+## hinten an; {money, fork, base, mult}. Kristalle und Faktor bleiben.
 ## Bei fumble: der Beleg von book_fumble.
 func resolve_failed_reroll(volcanic: bool, ctx: Dictionary = {}) -> Dictionary:
 	var facts := {"thrown_eyes": int(ctx.get("thrown_eyes", 0))}
@@ -3485,18 +3488,11 @@ func resolve_failed_reroll(volcanic: bool, ctx: Dictionary = {}) -> Dictionary:
 		booking["kind"] = "fumble"
 		return booking
 	_throw_snapshot = {}
-	var factor_before := pot.factor()
-	var pot_lost := pot.shatter(ROLLBACK_POT_SHARE if bool(result["pot_halves"]) else 0.0, ctx.get("rng", null))
 	if int(result["money"]) > 0:
 		add_money(int(result["money"]))
-	pot_changed.emit()
 	expansions_changed.emit()
-	return {"kind": kind, "money": int(result["money"]), "fork": bool(result["fork"]), "pot_lost": pot_lost,
-		"factor_before": factor_before, "factor": pot.factor(),
+	return {"kind": kind, "money": int(result["money"]), "fork": bool(result["fork"]),
 		"base": float(result["base"]), "mult": float(result["mult"])}
-
-## Der zurückgerollte Fumble halbiert die Kristalle, der Faktor bleibt.
-const ROLLBACK_POT_SHARE := 0.5
 
 ## Darf der letzte Neuwurf von Hand zurückgenommen werden (Firmware Undo)?
 func undo_available() -> bool:
