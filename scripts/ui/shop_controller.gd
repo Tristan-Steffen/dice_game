@@ -643,7 +643,7 @@ func key_state(key: String) -> Dictionary:
 				"enabled": restock_allowed(), "lit": selling}
 		"key_lock":
 			return {"text": "GESPERRT" if sortiment_locked else "SPERRE", "price": "",
-				"enabled": run != null, "lit": sortiment_locked}
+				"enabled": run != null, "lit": sortiment_locked, "locked": sortiment_locked}
 		"key_done":
 			return {"text": "FERTIG", "price": "", "enabled": selling, "lit": selling}
 	return {}

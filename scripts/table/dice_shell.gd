@@ -101,18 +101,18 @@ const VEL_SMOOTH := 10.0      # 1/s: Nachlauf der geglätteten Wirbel-Geschwindi
 ## Randabstand des Zieh-Ziels zur Grubenwand: > RADIUS, damit die Bahn samt
 ## Ring innerhalb der Wände bleibt.
 const SHAKE_MARGIN := 4.0
-const TRAVEL_TIME := 0.3      # Anlauf des Wirbels (Heimat = Rüttel-Anker)
+const TRAVEL_TIME := 0.15     # Anlauf des Wirbels (Heimat = Rüttel-Anker)
 ## Ungepackt kippt der Wirbel nach dieser Zeit aus - knapp, aber lang genug,
 ## dass die Bahn als Bewegung lesbar wird.
-const SHUFFLE_MIN_TIME := 0.4
-## Das Auskippen streut um ±einen halben Schlag: ein fester Zeitpunkt ließ den
+const SHUFFLE_MIN_TIME := 0.1
+## Das Auskippen streut über einen ganzen Schlag: ein fester Zeitpunkt ließ den
 ## Schwarm immer an derselben Stelle des Schlags los (Rechts-Bias, gemessen 97 %).
-const SHUFFLE_JITTER := PI / SHAKE_RATE
+const SHUFFLE_SPREAD := TAU / SHAKE_RATE
 
 ## Der kurze Tangenten-Flug zwischen Bahn-Abriss und Auskippen - der
 ## Berst-Moment, der Taktgeber von poured_out.
-const RELEASE_BURST_TIME := 0.15
-const RELEASE_RETURN_TIME := 0.5
+const RELEASE_BURST_TIME := 0.075
+const RELEASE_RETURN_TIME := 0.25
 
 ## Feuert im Berst-Moment - scene_root schnappt release_states(), räumt die
 ## Taumel-Würfel ab und wirft die echten damit los (Signalname wie beim Becher).
@@ -413,7 +413,7 @@ func _physics_process(delta: float) -> void:
 			shell_root.position = move_from.lerp(_pit_anchor(), k)
 			if move_t >= TRAVEL_TIME:
 				state = State.SHAKE
-				shuffle_time_left = SHUFFLE_MIN_TIME + randf_range(-SHUFFLE_JITTER, SHUFFLE_JITTER)
+				shuffle_time_left = SHUFFLE_MIN_TIME + randf_range(0.0, SHUFFLE_SPREAD)
 				shake_pos = shell_root.position
 				shake_t = 0.0  # Takt bei 0 - der erste Schlag startet aus der Ruhe
 				_lag_avg = 0.0

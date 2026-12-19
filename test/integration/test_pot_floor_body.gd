@@ -351,3 +351,31 @@ func test_deposits_start_at_the_inlet_under_the_field() -> void:
 	assert_not_null(field)
 	assert_true(field.visible)
 	assert_eq(body.glass_gap(), Rect2(), "beim Einzahlen bleibt das Glas zu")
+
+func test_the_field_covers_the_whole_shaft_and_no_gold_ring_remains() -> void:
+	var body := PotFloorBody.new()
+	add_child_autofree(body)
+	var frame := Rect2(-Vector2(DicePit.PIT_HALF_X, DicePit.PIT_HALF_Z), Vector2(DicePit.PIT_HALF_X, DicePit.PIT_HALF_Z) * 2.0)
+	body.setup(Vector2(DicePit.OPEN_HALF_X, DicePit.OPEN_HALF_Z), null, frame)
+	var box := (body.find_child("Kraftfeld", true, false) as MeshInstance3D).mesh.get_aabb()
+	assert_almost_eq(box.size.x, frame.size.x, 0.01, "das Feld reicht bis an den Schacht")
+	assert_almost_eq(box.size.z, frame.size.y, 0.01)
+	assert_gt(box.position.y, PotFloorBody.RIM, "über dem Rahmen")
+	assert_lt(box.position.y, 0.0, "unter dem Glas")
+	assert_null(body.find_child("Einlage", true, false), "kein Goldring um die Grube")
+
+func test_every_inlet_style_builds_and_launches_into_the_pit() -> void:
+	var body := PotFloorBody.new()
+	body.physical = false
+	add_child_autofree(body)
+	body.setup(HALF)
+	for style in PotFloorBody.INLET_NAMES.size():
+		body.set_inlet_style(style)
+		var inlets := body.find_children("Einlauf", "", false, false)
+		assert_eq(inlets.size(), 1, "genau ein Einlauf (%s)" % PotFloorBody.INLET_NAMES[style])
+		for lane in PotFloorBody.LANES:
+			var launch := body.inlet_launch(lane, lane * 7)
+			var at: Vector3 = launch[0]
+			assert_lt(PotFloorBody.rho_of(Vector2(at.x, at.z), HALF), 1.0, "startet in der Grube")
+			assert_gt(at.y, PotFloorBody.floor_y(Vector2(at.x, at.z), HALF), "über dem Filz")
+			assert_lt((launch[1] as Vector3).x, 0.0, "rollt von der oberen Wand weg")

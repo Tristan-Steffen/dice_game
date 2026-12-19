@@ -152,7 +152,7 @@ func test_pit_actions_flankieren_das_wuerfelnetz():
 	assert_false(screen.pit_actions_hit(bar.get_center()), "Feld-Mitte gehört dem Netz, nicht den Knöpfen")
 
 func test_pit_waves_ride_inside_the_pit_window():
-	# Der Rundenpuls lebt als Overlay IM Gruben-Fenster, leicht eingerückt
+	# Das Puls-Overlay lebt IM Gruben-Fenster, leicht eingerückt
 	# (der Rahmen bleibt frei); der Shader kennt Maß und Eckenradius.
 	screen.place_pit_window(Rect2(Vector2(100, 200), Vector2(800, 400)), 75.0)
 	assert_eq(screen.pit_waves.get_parent(), screen.pit_window)
@@ -161,18 +161,6 @@ func test_pit_waves_ride_inside_the_pit_window():
 	var material: ShaderMaterial = screen.pit_waves.material
 	assert_eq(material.get_shader_parameter("rect_size"), screen.pit_waves.size)
 	assert_almost_eq(float(material.get_shader_parameter("corner_radius")), 75.0 - inset, 0.01)
-
-func test_round_pulse_fades_in_and_out():
-	# set_round_pulse blendet die Wellen weich ein und wieder aus - zwischen den
-	# Runden (Shop) ist die Grube still (intensity 0).
-	var material: ShaderMaterial = screen.pit_waves.material
-	assert_almost_eq(float(material.get_shader_parameter("intensity")), 0.0, 0.001, "still vor der Runde")
-	screen.set_round_pulse(true)
-	await wait_seconds(TableScreen.PIT_WAVES_FADE + 0.3)
-	assert_almost_eq(float(material.get_shader_parameter("intensity")), 1.0, 0.001, "Runde läuft: voller Puls")
-	screen.set_round_pulse(false)
-	await wait_seconds(TableScreen.PIT_WAVES_FADE + 0.3)
-	assert_almost_eq(float(material.get_shader_parameter("intensity")), 0.0, 0.001, "nach der Runde still")
 
 func test_pit_impulse_claims_a_lane_and_frees_it():
 	# Punkt-Puls: belegt eine Impuls-Bahn (Ort lokal im Overlay, Farbe der

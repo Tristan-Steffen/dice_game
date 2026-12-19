@@ -2,7 +2,7 @@ class_name SecretShopBody
 extends Node3D
 ## Der Körper der THEKE (2026-12-08, Plan docs/plan_laden_theke.md; Haut „A · Graphit“ und
 ## Schubfächer aus dem Schwarzmarkt vom 2026-11-26): hinten das GEHÄUSE als Pult mit SCHRÄGEM
-## Schirm (INFO-DISPLAY links, Tasten NACHSCHUB, SPERRE, FERTIG rechts), vorn die THEKENLEISTE
+## Schirm (INFO-DISPLAY links, Tasten NACHSCHUB, Schloß, FERTIG rechts), vorn die THEKENLEISTE
 ## mit der Gravur „UNTER DER THEKE“ und den Kontakten der Hub-Ader, darunter drei SCHUBFÄCHER
 ## zum Spieler hin. Die Wannen des Regals dazwischen sind eigene Geräte (ShopPlaceBody).
 ## Ursprung = Stationsmitte auf dem Tisch, lokal +X = Bild-oben, +Z = Bild-rechts.
@@ -79,6 +79,11 @@ var _info_rect := Rect2()
 var _key_labels := {}
 var _key_prices_top := {}
 var _key_frames := {}
+var _key_nodes := {}
+var _key_halves := {}
+var _key_caps := {}
+var _lock_open: Node3D
+var _lock_shut: Node3D
 var _slope := Basis()
 var _slope_front := 0.0
 var _mat := {}
@@ -125,6 +130,9 @@ func setup(parts: Dictionary) -> void:
 	_key_labels.clear()
 	_key_prices_top.clear()
 	_key_frames.clear()
+	_key_nodes.clear()
+	_key_halves.clear()
+	_key_caps.clear()
 	_ware = [null, null, null]
 	_ware_key = ["", "", ""]
 	_ware_kind = ["", "", ""]
@@ -701,7 +709,11 @@ func _build_counter_key(key: String, rect: Rect2) -> void:
 	node.name = "Taste_" + key
 	node.transform = Transform3D(_slope, _slope_point(c, KEY_LIFT))
 	_top.add_child(node)
-	StationParts.box(node, "Kappe", Vector3(long, KEY_LIFT * 2.0, rect.size.x), Vector3.ZERO, _mat["glass"])
+	_key_nodes[key] = node
+	_key_halves[key] = Vector2(long, rect.size.x) * 0.5
+	var cap := StationParts.lit(GLASS)
+	_key_caps[key] = cap
+	StationParts.box(node, "Kappe", Vector3(long, KEY_LIFT * 2.0, rect.size.x), Vector3.ZERO, cap)
 	var rim := StationParts.swarm(node, "Rahmen", StationParts.frame_boxes(Vector2.ZERO,
 		Vector2(long, rect.size.x), Vector2(long - 0.1, rect.size.x - 0.1), KEY_LIFT + 0.008, 0.016),
 		StationParts.lit(_look["trim_dim"]))
@@ -713,6 +725,56 @@ func _build_counter_key(key: String, rect: Rect2) -> void:
 	var price := StationParts.label(node, "Preis", "", Vector3(-long * 0.3, KEY_LIFT + 0.012, 0.0),
 		long * 0.28, CasinoStyle.MONEY)
 	_key_prices_top[key] = price
+	if key == "key_lock":
+		label.visible = false
+		_lock_open = _padlock(node, "SchlossOffen", true)
+		_lock_shut = _padlock(node, "SchlossZu", false)
+
+## Ein Vorhängeschloß flach auf der Kappe (+x = Bild-oben); offen steht der Bügel rechts frei.
+func _padlock(host: Node3D, part: String, open: bool) -> Node3D:
+	const BAR := 0.08
+	const WIDE := 0.5
+	var node := Node3D.new()
+	node.name = part
+	node.position = Vector3(-0.15, KEY_LIFT + 0.012, 0.0)
+	node.scale = Vector3.ONE * 1.25
+	host.add_child(node)
+	var look := StationParts.lit(LABEL)
+	StationParts.box(node, "Koerper", Vector3(0.42, 0.012, WIDE), Vector3.ZERO, look)
+	var lift := 0.14 if open else 0.0
+	var reach := 0.3
+	var legs := WIDE - BAR - 0.08
+	StationParts.box(node, "BuegelLinks", Vector3(reach + lift, 0.01, BAR),
+		Vector3(0.21 + (reach + lift) * 0.5, 0.0, -legs * 0.5), look)
+	var right := reach * 0.45 if open else reach
+	StationParts.box(node, "BuegelRechts", Vector3(right, 0.01, BAR),
+		Vector3(0.21 + lift + reach - right * 0.5, 0.0, legs * 0.5), look)
+	StationParts.box(node, "BuegelOben", Vector3(BAR, 0.01, legs + BAR),
+		Vector3(0.21 + lift + reach, 0.0, 0.0), look)
+	var hole := StationParts.lit(GLASS)
+	StationParts.box(node, "Schluesselloch", Vector3(0.14, 0.004, 0.07), Vector3(-0.03, 0.008, 0.0), hole)
+	return node
+
+## Die Gehäuse-Taste unter einem Strahl ("" = keine): die Tasten stehen erhöht auf der Schräge.
+func key_at(origin: Vector3, direction: Vector3) -> String:
+	if not is_visible_in_tree():
+		return ""
+	var best := ""
+	var nearest := INF
+	for key: String in _key_nodes:
+		var node: Node3D = _key_nodes[key]
+		var up := node.global_basis.y.normalized()
+		var hit: Variant = Plane(up, up.dot(node.global_position + node.global_basis.y * KEY_LIFT)) \
+			.intersects_ray(origin, direction)
+		if hit == null:
+			continue
+		var local := node.global_transform.affine_inverse() * (hit as Vector3)
+		var half: Vector2 = _key_halves[key]
+		var dist := origin.distance_to(hit as Vector3)
+		if absf(local.x) <= half.x and absf(local.z) <= half.y and dist < nearest:
+			best = key
+			nearest = dist
+	return best
 
 ## Die Tasten: je Taste {text, price, enabled, lit} (ShopController.key_state).
 func set_keys(states: Dictionary) -> void:
@@ -731,7 +793,26 @@ func set_keys(states: Dictionary) -> void:
 		var lit := bool(state.get("lit", false))
 		var tint: Color = CasinoStyle.MONEY if lit and key != "key_lock" else (CasinoStyle.GOLD if lit
 			else _look["trim_dim"])
+		# Unter dem Zeiger leuchtet, was ein Klick auslösen würde.
+		var hot := on and bool(state.get("hover", false))
+		if hot:
+			tint = (tint if lit else _look["trim"] as Color).lightened(0.35)
+			label.modulate = Color.WHITE
 		((_key_frames[key] as MultiMeshInstance3D).material_override as StandardMaterial3D).albedo_color = tint
+		(_key_caps[key] as StandardMaterial3D).albedo_color = (tint as Color).darkened(0.78) if hot else GLASS
+		if key == "key_lock" and _lock_open != null:
+			var shut := bool(state.get("locked", false))
+			_lock_open.visible = not shut
+			_lock_shut.visible = shut
+			var ink: Color = CasinoStyle.GOLD if shut else (Color.WHITE if hot else (LABEL if on else LABEL_DIM))
+			for part in [_lock_open, _lock_shut]:
+				for box in (part as Node3D).get_children():
+					if box.name != "Schluesselloch":
+						((box as MeshInstance3D).material_override as StandardMaterial3D).albedo_color = ink
+
+## Steht das Schloß der Sortiment-Sperre zu?
+func lock_shown_shut() -> bool:
+	return _lock_shut != null and _lock_shut.visible
 
 ## Die THEKENLEISTE: niedriger Lack mit Stahlkante, vorn je Fach ein dunkles Maul.
 func _build_leiste(rect: Rect2, bays: Array[Rect2]) -> void:

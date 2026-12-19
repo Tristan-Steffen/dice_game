@@ -107,14 +107,14 @@ func test_play_release_feuert_poured_out_und_rematerialisiert() -> void:
 func test_play_shuffle_reist_zur_grube_und_ruettelt() -> void:
 	var shell := _shell()
 	shell.play_shuffle()
-	await wait_seconds(DiceShell.TRAVEL_TIME + 0.1)
+	await wait_seconds(DiceShell.TRAVEL_TIME + DiceShell.SHUFFLE_MIN_TIME * 0.5)
 	assert_eq(shell.state, DiceShell.State.SHAKE, "nach der Reise wird gerüttelt")
 	var pit_target := Vector3(DicePit.PIT_CENTER.x, DiceShell.SHAKE_HEIGHT,
 		DicePit.PIT_CENTER.z + DiceShell.SHAKE_OFFSET_Z)
 	# Toleranz = maximaler Schlagausschlag: die Hülle schüttelt ab der Ankunft.
 	var reach := DiceShell.SHAKE_STROKE.length() + DiceShell.SHAKE_ARC.length() + 0.1
 	assert_lt(shell.mouth_position().distance_to(pit_target), reach, "Rüttel-Anker rechts über der Grube")
-	await wait_seconds(DiceShell.SHUFFLE_MIN_TIME + 0.1)
+	await wait_seconds(DiceShell.SHUFFLE_MIN_TIME + DiceShell.SHUFFLE_SPREAD)
 	assert_eq(shell.state, DiceShell.State.POISED, "ungepackt kippt der Timer aus")
 
 func test_drag_to_klemmt_auf_den_grubeninnenraum() -> void:

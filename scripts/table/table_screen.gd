@@ -89,10 +89,8 @@ const GLOW_RIM_GAIN := 1.35
 const GLOW_RIM_WIDTH_SHARE := 0.06
 const LOOSE_GLOW_COLOR := Color(0.70, 0.76, 0.95, 0.22)
 
-## Rundenpuls: Einrückung des Wellen-Overlays (der Fensterrahmen bleibt frei)
-## und Ein-/Ausblendzeit beim Rundenwechsel.
+## Einrückung des Puls-Overlays: der Fensterrahmen bleibt frei.
 const PIT_WAVES_INSET := 2.0 * SUPERSAMPLE
-const PIT_WAVES_FADE := 1.2
 ## Punkt-Pulse (pit_impulse): Laufzeit einer Stoßwelle und Zahl der Bahnen
 ## (rotierend - mehr gleichzeitige Pulse recyceln die älteste Bahn).
 const PIT_IMPULSE_TIME := 0.45
@@ -188,9 +186,8 @@ var pit_beckon: VBoxContainer
 const PIT_BECKON_TITLE := "WÜRFELN"
 const PIT_BECKON_TITLE_SHARE := 0.16
 const PIT_BECKON_SUB_SHARE := 0.08
-## Rundenpuls: Wellen-Overlay im Gruben-Fenster (siehe pit_waves.gdshader).
+## Punkt-Pulse: Overlay im Gruben-Fenster (pit_waves.gdshader).
 var pit_waves: ColorRect
-var _pit_waves_tween: Tween
 ## Fumble-Welle: Vollbild-Overlay ÜBER allen Fenstern (fumble_wave.gdshader).
 var fumble_wave: ColorRect
 var _fumble_wave_tween: Tween
@@ -561,13 +558,12 @@ func _build_content() -> void:
 	pit_window.add_theme_stylebox_override("panel", window_style())
 	add_child(pit_window)
 
-	# Rundenpuls-Overlay: leicht eingerückt, damit der Fensterrahmen frei bleibt.
+	# Puls-Overlay: leicht eingerückt, damit der Fensterrahmen frei bleibt.
 	pit_waves = ColorRect.new()
 	pit_waves.name = "PitWaves"
 	pit_waves.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var waves_material := ShaderMaterial.new()
 	waves_material.shader = preload("res://assets/shaders/pit_waves.gdshader")
-	waves_material.set_shader_parameter("intensity", 0.0)  # still bis zur ersten Runde
 	_pit_impulse_pos.resize(PIT_IMPULSE_SLOTS)
 	_pit_impulse_colors.resize(PIT_IMPULSE_SLOTS)
 	_pit_impulse_progress.resize(PIT_IMPULSE_SLOTS)
@@ -769,7 +765,7 @@ func place_pit_window(rect: Rect2, corner_radius: float, joined := false) -> voi
 	pit_waves.size = rect.size - Vector2.ONE * inset * 2.0
 	var waves_material: ShaderMaterial = pit_waves.material
 	waves_material.set_shader_parameter("rect_size", pit_waves.size)
-	# Gefügt ist die Mulde ein Oval: der Rundenpuls bleibt in ihm.
+	# Gefügt ist die Mulde ein Oval: die Pulse bleiben in ihm.
 	waves_material.set_shader_parameter("corner_radius",
 		pit_waves.size.y * 0.42 if joined else maxf(0.0, corner_radius - inset))
 	# Punkt-Pulse skalieren mit der Grubenhöhe (auflösungsunabhängig).
@@ -830,7 +826,7 @@ func set_pit_beckon(share: float, breath: float, sub_text: String,
 
 ## Punkt-Puls: schnelle Stoßwelle vom Würfel (screen_px) in der Farbe der
 ## Punktart - "base" (Cyan), "mult" (Gold), "crit" (Magenta). Hell bei Geburt,
-## verklingt beim Auslaufen; läuft unabhängig vom Rundenpuls. Ein Aufrufer mit
+## verklingt beim Auslaufen; Ein Aufrufer mit
 ## eigener Farbe (Augen-Pip auf dem Grubenboden) reicht sie direkt herein.
 func pit_impulse(screen_px: Vector2, kind: String, color := Color(0, 0, 0, 0)) -> void:
 	if pit_waves == null or not pit_window.visible:
@@ -853,19 +849,8 @@ func pit_impulse(screen_px: Vector2, kind: String, color := Color(0, 0, 0, 0)) -
 		0.0, 1.0, PIT_IMPULSE_TIME).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	_pit_impulse_tweens[slot] = tween
 
-## Schaltet den Rundenpuls der Grube ein/aus (weich über PIT_WAVES_FADE).
-func set_round_pulse(active: bool) -> void:
-	if pit_waves == null:
-		return
-	if _pit_waves_tween != null and _pit_waves_tween.is_valid():
-		_pit_waves_tween.kill()
-	var waves_material: ShaderMaterial = pit_waves.material
-	_pit_waves_tween = create_tween()
-	_pit_waves_tween.tween_property(waves_material,
-		"shader_parameter/intensity", 1.0 if active else 0.0, PIT_WAVES_FADE)
-
 ## Fumble-Zeremonie: die verlorene Hand wird sichtbar quittiert - rotes
-## Neon-"FUMBLE" quer über die Grube, ein kurzes Zucken des Rundenpulses und
+## Neon-"FUMBLE" quer über die Grube und
 ## EINE rote Stoßwelle aus der Grubenmitte über den GANZEN Tisch, bis sie
 ## jedes Fenster passiert hat.
 func pit_fumble() -> void:
@@ -873,7 +858,6 @@ func pit_fumble() -> void:
 		return
 	var center := pit_window.position + pit_window.size * 0.5
 	_fire_fumble_wave(center)
-	_stutter_round_pulse()
 	_spawn_fumble_word()
 
 ## Treibt die Vollbild-Welle: der Ring startet in center und wächst, bis er die
@@ -893,27 +877,6 @@ func _fire_fumble_wave(center: Vector2) -> void:
 	_fumble_wave_tween = create_tween()
 	_fumble_wave_tween.tween_property(mat, "shader_parameter/progress", 1.0, FUMBLE_WAVE_TIME) \
 		.from(0.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-
-## Kurzes Zucken: der Rundenpuls sackt weg und kommt zurück (die Grube
-## "erschrickt"). Nur solange die Runde läuft; endet sie, überschreibt der
-## folgende set_round_pulse(false) das Zucken ohnehin.
-func _stutter_round_pulse() -> void:
-	if pit_waves == null:
-		return
-	var mat: ShaderMaterial = pit_waves.material
-	var cur := 0.0
-	var raw: Variant = mat.get_shader_parameter("intensity")
-	if raw != null:
-		cur = raw
-	if cur <= 0.01:
-		return
-	if _pit_waves_tween != null and _pit_waves_tween.is_valid():
-		_pit_waves_tween.kill()
-	_pit_waves_tween = create_tween()
-	_pit_waves_tween.tween_property(mat, "shader_parameter/intensity", cur * 0.12, 0.08) \
-		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	_pit_waves_tween.tween_property(mat, "shader_parameter/intensity", cur, FUMBLE_FADE) \
-		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 
 ## Rotes Neon-"FUMBLE" quer über die Grube: reingestanzt, Flackern wie eine
 ## defekte Leuchtreklame, kurz gehalten, dann ausgeblendet. Skaliert auf die

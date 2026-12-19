@@ -11,11 +11,11 @@ extends Node3D
 ## Ziel erreicht - oder der Pool leer ist (Game Over); der Rest des Pools wird
 ## als kleinere Hand ausgespielt.
 
-@export var throw_force: float = 50.0
-@export var spin_strength: float = 14.0
-@export var rest_linear_threshold: float = 0.15
-@export var rest_angular_threshold: float = 0.15
-@export var rest_time_required: float = 0.2
+@export var throw_force: float = 50.0 * DieBuilder.ROLL_TEMPO
+@export var spin_strength: float = 14.0 * DieBuilder.ROLL_TEMPO
+@export var rest_linear_threshold: float = 0.15 * DieBuilder.ROLL_TEMPO
+@export var rest_angular_threshold: float = 0.15 * DieBuilder.ROLL_TEMPO
+@export var rest_time_required: float = 0.2 / DieBuilder.ROLL_TEMPO
 
 const HAND_SIZE := RoundEngine.HAND_SIZE
 
@@ -58,8 +58,8 @@ const TRAY_PIT_SEAM := DiceTrayView.SPACING * 0.5
 ## Fläche; die Park-Tiefe rechnet _pool_park_depth daraus.
 const POOL_SEATED_PROUD := 0.25
 ## Der HEIMWEG nach der Hand: je Würfel ein Trage-Bogen von der Grube an seinen Sitz, gestaffelt.
-const DICE_HOME_TIME := 0.6
-const DICE_HOME_STAGGER := 0.07
+const DICE_HOME_TIME := 0.3
+const DICE_HOME_STAGGER := 0.035
 const DICE_HOME_LIFT := 1.6
 const DICE_HOME_HUMP := 2.8
 
@@ -192,7 +192,7 @@ const DECK_SHIFT_DURATION := 0.45  # Aufrück-Animation der Deck-Würfel
 const REORDER_DRAG_THRESHOLD := 6.0  # Pixel, ab wann ein Klick als Zieh-Geste zählt
 const REORDER_LIFT_HEIGHT := 0.8
 
-const SHELL_FLY_DURATION := 0.4
+const SHELL_FLY_DURATION := 0.2
 
 ## Reihe der geschützten Würfel am oberen Grubenrand: nah an der Mitte und eng
 ## gestellt, damit eine volle 6er-Reihe nicht in der elliptischen Wand steckt.
@@ -2425,6 +2425,9 @@ func _setup_chip_frames(pit_rect: Rect2) -> void:
 	# Mulde = Schacht ohne den Rahmen, ringsum gleich breit; die Zählplatte liegt auf dem Kopf des Rahmens.
 	var well_half := Vector2(well.size.y, well.size.x) * 0.5 / ppw
 	_pit_well_half = well_half
+	if dice != null:
+		for faces: DieFaceDisplay in dice.face_displays:
+			faces.set_pool_clip(socket.global_position, well_half, ChipFrameView.WELL_RADIUS)
 	_pit_screen_px = well
 	table_screen.set_pit_backing(well)
 	pot_floor.global_position = socket.global_position + Vector3.UP * DicePit.FLOOR_TOP
@@ -2454,6 +2457,14 @@ func _setup_chip_frames(pit_rect: Rect2) -> void:
 			PotFloorBody.RAIL_LIFT, side * (well_half.y - PIT_KEY_INSET.y))
 	table_screen.pit_keys_physical = true
 	pot_counter.setup()
+	# Die Würfel rollen bis an die Metallkante des Schachts; Zählplatte und Tasten auf dem Rahmen weisen sie ab.
+	var blocks: Array[AABB] = []
+	var plate := Vector3(PotCounterBody.DEPTH, 0.0, PotCounterBody.WIDTH)
+	blocks.append(AABB(dice_pit.to_local(pot_counter.global_position) - plate * 0.5, plate))
+	for key: PitKeyBody in pit_keys:
+		var foot := Vector3(PitKeyBody.HALF.x, 0.0, PitKeyBody.HALF.y) * 2.0
+		blocks.append(AABB(dice_pit.to_local(key.global_position) - foot * 0.5, foot))
+	dice_pit.set_shaft(dice_pit.to_local(socket.global_position), well_half, blocks)
 
 ## Die Höhe der Fläche unter einem Punkt: in der Wurfgrube ihr versenkter Boden.
 func _table_y_at(at: Vector3) -> float:
@@ -5777,8 +5788,10 @@ func _sync_secret_body() -> void:
 	secret_body.seat(bays, hard)
 	if charm_shop != null and is_instance_valid(charm_shop):
 		var keys := {}
+		var pointed := _shop_item_under_pointer() if shown else {}
 		for key: String in ShopController.KEYS:
 			keys[key] = charm_shop.key_state(key)
+			keys[key]["hover"] = String(pointed.get("key", "")) == key
 		secret_body.set_keys(keys)
 	var hovered := _secret_bay_under_pointer(market) if shown else -1
 	secret_body.set_hovered(hovered)
@@ -5838,10 +5851,29 @@ func _secret_info_data(market: SecretShopView, src: Dictionary) -> Dictionary:
 func _shop_item_under_pointer() -> Dictionary:
 	if charm_shop == null or not is_instance_valid(charm_shop) or not _table_operable():
 		return {}
-	var pixel := _screen_pixel(get_viewport().get_mouse_position())
+	var camera := get_viewport().get_camera_3d()
+	if camera == null:
+		return {}
+	var mouse := get_viewport().get_mouse_position()
+	var pixel := _shop_key_pixel(camera.project_ray_origin(mouse), camera.project_ray_normal(mouse))
 	if pixel.x < 0.0:
 		return {}
 	return charm_shop.hit_at(pixel)
+
+## Display-Pixel eines Strahls; die Gehäuse-Tasten stehen erhöht auf der Schräge, darum zählt
+## dort der Treffer am Körper: die ganze Taste nimmt an, ihr Schatten auf der Tischebene nicht.
+func _shop_key_pixel(origin: Vector3, direction: Vector3) -> Vector2:
+	var pixel := table_screen.pixel_from_ray(origin, direction)
+	if charm_shop == null or not is_instance_valid(charm_shop) or secret_body == null \
+			or not is_instance_valid(secret_body) or not charm_shop.places_laid_out():
+		return pixel
+	var key := secret_body.key_at(origin, direction)
+	if key != "":
+		return charm_shop.part_px(key).get_center()
+	for other: String in ShopController.KEYS:
+		if charm_shop.part_px(other).has_point(pixel):
+			return charm_shop.part_px("info").get_center()
+	return pixel
 
 ## Das Pixel des INFO-DISPLAYS unter dem Zeiger ((-1, -1) = daneben).
 func _secret_info_pixel() -> Vector2:
@@ -8234,8 +8266,7 @@ func _forward_screen_mouse(event: InputEventMouse) -> bool:
 	var camera := get_viewport().get_camera_3d()
 	if camera == null:
 		return false
-	var pixel := table_screen.pixel_from_ray(
-		camera.project_ray_origin(event.position),
+	var pixel := _shop_key_pixel(camera.project_ray_origin(event.position),
 		camera.project_ray_normal(event.position))
 
 	# Die GLAS-ANSICHT wohnt in ihrem EIGENEN Viewport: sie bekommt den Zeiger
@@ -9633,8 +9664,6 @@ func _on_throw_button_pressed() -> void:
 	# Eine laufende Aufreihung beenden - der neue Wurf übernimmt die Würfel.
 	_cancel_lineup()
 	_close_side_bet_betting()  # der erste Wurf schließt die Wettannahme
-	if table_screen != null:
-		table_screen.set_round_pulse(true)
 	if not has_rolled_current_hand:
 		_skip_sitting_out()
 
@@ -10424,7 +10453,7 @@ func _on_take_button_pressed() -> void:
 		_auto_throw_next_hand()
 
 ## Pause zwischen Heimkehr der Würfel und dem selbsttätigen Wurf des nächsten Blocks.
-const AUTO_THROW_DELAY := 0.25
+const AUTO_THROW_DELAY := 0.12
 var _auto_throw_gen := 0
 
 ## Nach dem Nehmen und nach einem Fumble fällt der nächste Block von selbst, sobald die Würfel daheim sind;
@@ -11683,9 +11712,6 @@ func _reset_game() -> void:
 	if title_view != null:
 		title_view.clear_game_over()
 	_set_gameplay_ui_visible(true)
-	# Frischer Run: der Puls ruht, bis wieder zum ersten Mal gewürfelt wird.
-	if table_screen != null:
-		table_screen.set_round_pulse(false)
 	if boss_offer_view != null:
 		boss_offer_view.close()  # ein offenes Angebot gehört zum alten Lauf
 	_rig_choice_hard()  # ebenso eine Wahl nach dem Boss und die Platzwahl
@@ -12142,11 +12168,8 @@ func _on_round_complete() -> void:
 		# Die Ladenzeit ist Werkbankzeit: die Sperre hängt an der Phase, also muss
 		# jeder Phasenwechsel sie nachziehen.
 		_sync_editing_lock()
-		# Ab in den Shop: der Rundenpuls verklingt (lief noch durch die Auszahlung).
 		# Die Drossel ist mit der Runde vorbei - der Chip soll im Shop kaufbar wirken.
 		_set_throttled_combos([] as Array[String])
-		if table_screen != null:
-			table_screen.set_round_pulse(false)
 		_set_gameplay_ui_visible(false)
 		# Sind alle Würfel daheim, hebt die Plattform den Träger heraus (_play_tray_return).
 		_play_tray_return()
@@ -12158,8 +12181,6 @@ func _on_round_complete() -> void:
 	else:
 		phase = Phase.GAME_OVER
 		shop_reopen_allowed = false
-		if table_screen != null:
-			table_screen.set_round_pulse(false)
 		_show_game_over(hand_total)
 
 ## Rundenende: die Konditions-Zeilen am Hub wischen (sie laufen mit der Runde ab).
@@ -13211,8 +13232,6 @@ func _play_pot_raise(receipt: Dictionary) -> void:
 func _show_run_won() -> void:
 	phase = Phase.GAME_OVER
 	shop_reopen_allowed = false
-	if table_screen != null:
-		table_screen.set_round_pulse(false)
 	if payout_ledger != null and table_screen != null:
 		table_screen.hub.fade_page_out(payout_ledger)
 	_set_gameplay_ui_visible(false)

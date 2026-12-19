@@ -94,6 +94,9 @@ static func corner_cap_mesh() -> ArrayMesh:
 	_cap_mesh = builder.commit()
 	return _cap_mesh
 
+## Zeitraffer des Ausrollens: Schwerkraft × T², Dämpfung × T - dieselbe Bahn, T-mal so schnell.
+const ROLL_TEMPO := 1.3
+
 ## Baut einen Würfel; der Aufrufer hängt den Wurzelknoten ein und positioniert ihn.
 static func build() -> Node3D:
 	var root := Node3D.new()
@@ -103,9 +106,9 @@ static func build() -> Node3D:
 	body.name = "RigidBody3D"
 	body.collision_layer = 2
 	body.collision_mask = 3
-	body.gravity_scale = 3.5
-	body.linear_damp = 0.2
-	body.angular_damp = 0.2
+	body.gravity_scale = 3.5 * ROLL_TEMPO * ROLL_TEMPO
+	body.linear_damp = 0.2 * ROLL_TEMPO
+	body.angular_damp = 0.2 * ROLL_TEMPO
 	body.continuous_cd = true  # kein Tunneln durch dünne Grubenwände bei hohem throw_force
 	var material := PhysicsMaterial.new()
 	material.bounce = BOUNCE

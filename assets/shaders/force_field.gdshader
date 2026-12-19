@@ -1,6 +1,5 @@
-// Energiefeld der Würfelgrube: In RUHE nahezu unsichtbar (nur ein Hauch
-// Fresnel-Kante), erst beim Aufprall eines Würfels blitzt das getroffene
-// Segment auf - nach oben wandernde helle Bänder plus Fresnel-Kante (siehe
+// Energiefeld der Würfelgrube: in Ruhe unsichtbar, erst beim Aufprall eines
+// Würfels blitzt das getroffene Segment auf - nach oben wandernde helle Bänder plus Fresnel-Kante (siehe
 // dice_tray.gd: flash_segment steuert den impact-Parameter). Sichtbar ist nur
 // der untere Teil (bis top_y, dort Ausblendung auf top_fade) - die
 // Kollisionswand dahinter ist höher.
@@ -11,7 +10,7 @@ uniform vec3 field_color : source_color = vec3(0.15, 0.75, 1.0);
 uniform float base_alpha : hint_range(0.0, 1.0) = 0.04;
 uniform float stripe_alpha : hint_range(0.0, 1.0) = 0.12;
 uniform float fresnel_alpha : hint_range(0.0, 1.0) = 0.2;
-uniform float idle_alpha : hint_range(0.0, 1.0) = 0.02;  // Grund-Deckkraft in Ruhe (× Fresnel) - fast unsichtbar
+uniform float idle_alpha : hint_range(0.0, 1.0) = 0.0;   // Grund-Deckkraft in Ruhe (× Fresnel)
 uniform float impact : hint_range(0.0, 1.0) = 0.0;       // 0 = ruhig, 1 = frischer Aufprall (siehe DicePit.flash_segment)
 uniform float impact_alpha : hint_range(0.0, 1.0) = 0.5; // zusätzlicher Deckkraft-Blitz beim Aufprall
 uniform float stripe_density = 0.35; // Streifen je Welteinheit Höhe

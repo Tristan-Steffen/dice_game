@@ -592,6 +592,7 @@ static func _mat(color: Color, gloss: float) -> ShaderMaterial:
 		m.shader = TableBodyView.SHADER
 		m.set_shader_parameter("tint", color)
 		m.set_shader_parameter("gloss", gloss)
+		m.set_shader_parameter("mesh_normals", true)
 		_materials[key] = m
 	return _materials[key]
 

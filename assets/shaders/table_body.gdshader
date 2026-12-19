@@ -11,6 +11,8 @@ uniform float glow = 0.0;    // 1 = Lichtleiste
 // 0 glatt, 1 Diamant-Pyramiden (Wand), 2 gestepptes Leder, 3 Teppich.
 uniform int style = 0;
 uniform vec2 carpet_center = vec2(0.0);
+// Kleine Körper mit eigenen Normalen: Ableitungs-Normalen rauschen auf dünnen Stegen in der Ferne.
+uniform bool mesh_normals = false;
 
 varying vec3 wpos;
 
@@ -20,7 +22,7 @@ void vertex() {
 
 void fragment() {
 	// Flächen-Normale aus den Ableitungen: die Netze tragen keine eigenen.
-	vec3 n = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
+	vec3 n = mesh_normals ? normalize(NORMAL) : normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
 	if (n.z < 0.0) {
 		n = -n;
 	}

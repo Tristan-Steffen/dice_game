@@ -75,7 +75,6 @@ const PHYS_LAYER := 1 << 12
 const SPAWN_SPEED := 6.0
 const LIVE_STAGGER := 0.07
 const LANES := 5
-const LANE_PITCH := 1.1
 ## Nach so langer Zeit gilt ein Fall als gelandet bzw. ein unruhiger Haufen als still.
 const FALL_MAX := 5.0
 const SETTLE_MAX := 6.0
@@ -108,11 +107,21 @@ const INLAY_COLOR := Color(0.85, 0.62, 0.2)
 ## Das Kraftfeld über der Mulde: dasselbe Glas wie der Schirm der Wett-Gruben.
 const FIELD_COLOR := LiftShaftView.GLOW_COLOR
 const FIELD_ALPHA := LiftShaftView.COVER_ALPHA
-const FIELD_DROP := 0.03
-## Der EINLAUF: ein Schlitz in der oberen Wand, so tief unter dem Glas, so breit.
+## Das Feld liegt über dem Rahmen und unter dem Glas: es deckt den ganzen Schacht.
+const FIELD_DROP := 0.004
+## Der EINLAUF in der oberen Wand, so tief unter dem Glas; drei Formen zur Wahl.
 const INLET_Y := -2.6
-const INLET_HALF_Z := 2.9
-const INLET_HIGH := 1.0
+const INLET_HALF_Z := 1.7
+const INLET_HIGH := 0.6
+## SCHLITZ: flacher Spalt mit Stahllippen; DÜSE: ein kurzes Rohr; NAHT: eine Lichtlinie, aus der sie entstehen.
+const INLET_SLOT := 0
+const INLET_NOZZLE := 1
+const INLET_SEAM := 2
+const INLET_NAMES: Array[String] = ["schlitz", "duese", "naht"]
+const NOZZLE_RADIUS := 0.5
+const NOZZLE_REACH := 0.9
+const SEAM_HALF_Z := 2.4
+const MATERIALIZE_TIME := 0.3
 const RING_COLOR := Color(0.8, 0.6, 0.24)
 ## Der Faktor ist weiß wie im Hub.
 const PULSE_COLOR := Color(1.0, 1.0, 1.0)
@@ -166,6 +175,8 @@ void fragment() {
 
 ## Echte Physik für alles, was liegt oder fällt; aus (Tests) fährt jeder Kristall an seinen Platz der Lage.
 var physical := true
+var inlet_style := INLET_SLOT
+var _inlet: Node3D
 var half := Vector2(7.6, 14.28)
 var _floor: Node3D
 var _floor_body: AnimatableBody3D
@@ -258,7 +269,6 @@ func _build_bowl() -> void:
 		rail.material_override = graphite
 		rail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(rail)
-		_flat("Einlage", contour_mesh(half, 1.075, 1.09, RIM + 0.006), StationParts.lit(INLAY_COLOR))
 	_ring_material = StationParts.lit(RING_COLOR * 0.75)
 	_trim("Messinglippe", rim_points(half), [Vector2(-0.14, RIM + 0.004), Vector2(-0.11, RIM + 0.012),
 		Vector2(0.05, RIM + 0.012), Vector2(0.1, RIM - 0.05)])
@@ -348,6 +358,9 @@ func _build_field() -> void:
 	glass.cull_mode = BaseMaterial3D.CULL_DISABLED
 	glass.render_priority = -2
 	var points := rim_points(half * glass_share())
+	if _frame.has_area():
+		points = PackedVector2Array([_frame.position, Vector2(_frame.end.x, _frame.position.y), _frame.end,
+			Vector2(_frame.position.x, _frame.end.y)])
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in points.size():
@@ -357,19 +370,96 @@ func _build_field() -> void:
 			st.add_vertex(Vector3(p.x, -FIELD_DROP, p.y))
 	_field = _flat("Kraftfeld", st.commit(), glass)
 
-## Der Einlauf in der oberen Wand: Messingkasten, dunkler Mund, Lichtleiste, Rampe.
-func _build_inlet() -> void:
-	var wall := inlet_point().x
-	var brass := StationParts.steel(RING_COLOR, 0.3)
-	var wide := INLET_HALF_Z * 2.0
-	StationParts.box(self, "Einlauf", Vector3(1.5, INLET_HIGH + 0.4, wide + 0.5), Vector3(wall + 0.45, INLET_Y, 0.0), brass)
-	StationParts.box(self, "Mund", Vector3(0.06, INLET_HIGH, wide), Vector3(wall - 0.31, INLET_Y, 0.0), StationParts.lit(Color(0.01, 0.01, 0.012)))
-	StationParts.box(self, "Lichtleiste", Vector3(0.05, 0.09, wide - 0.3), Vector3(wall - 0.35, INLET_Y + INLET_HIGH * 0.5 - 0.1, 0.0), StationParts.lit(INLAY_COLOR))
-	StationParts.box(self, "Rampe", Vector3(1.0, 0.1, wide + 0.5), Vector3(wall - 0.75, INLET_Y - INLET_HIGH * 0.5 - 0.12, 0.0), brass)
+## Wechselt die Form des Einlaufs (INLET_…); baut nur ihn neu.
+func set_inlet_style(style: int) -> void:
+	inlet_style = clampi(style, INLET_SLOT, INLET_SEAM)
+	if _inlet != null:
+		_inlet.free()
+	_build_inlet()
 
-## Der Mund des Einlaufs (Körper-lokal): Mitte des Schlitzes an der oberen Wand.
+## Der Einlauf in der oberen Wand, in der Form inlet_style.
+func _build_inlet() -> void:
+	_inlet = Node3D.new()
+	_inlet.name = "Einlauf"
+	add_child(_inlet)
+	var wall := inlet_point().x
+	var steel := StationParts.steel(Color(0.42, 0.44, 0.48), 0.3)
+	var dark := StationParts.lit(Color(0.01, 0.01, 0.012))
+	match inlet_style:
+		INLET_SLOT:
+			var wide := INLET_HALF_Z * 2.0
+			StationParts.box(_inlet, "Mund", Vector3(0.04, INLET_HIGH, wide), Vector3(wall - 0.06, INLET_Y, 0.0), dark)
+			for side: float in [-1.0, 1.0]:
+				StationParts.box(_inlet, "Lippe", Vector3(0.12, 0.06, wide + 0.24),
+					Vector3(wall - 0.08, INLET_Y + side * (INLET_HIGH * 0.5 + 0.03), 0.0), steel)
+			StationParts.box(_inlet, "Licht", Vector3(0.03, 0.03, wide - 0.2),
+				Vector3(wall - 0.1, INLET_Y + INLET_HIGH * 0.5 - 0.06, 0.0), StationParts.lit(FIELD_COLOR * 0.8))
+		INLET_NOZZLE:
+			var axis := Basis(Vector3.BACK, PI * 0.5)
+			var pipe := CylinderMesh.new()
+			pipe.top_radius = NOZZLE_RADIUS
+			pipe.bottom_radius = NOZZLE_RADIUS * 1.25
+			pipe.height = NOZZLE_REACH + 0.4
+			pipe.radial_segments = 28
+			var n_pipe := _flat("Rohr", pipe, steel, _inlet)
+			n_pipe.transform = Transform3D(axis, Vector3(wall - (NOZZLE_REACH - 0.4) * 0.5, INLET_Y, 0.0))
+			var tip := wall - NOZZLE_REACH
+			var mouth := CylinderMesh.new()
+			mouth.top_radius = NOZZLE_RADIUS * 0.78
+			mouth.bottom_radius = NOZZLE_RADIUS * 0.78
+			mouth.height = 0.02
+			var n_mouth := _flat("Mund", mouth, dark, _inlet)
+			n_mouth.transform = Transform3D(axis, Vector3(tip - 0.012, INLET_Y, 0.0))
+			var ring := TorusMesh.new()
+			ring.inner_radius = NOZZLE_RADIUS * 0.8
+			ring.outer_radius = NOZZLE_RADIUS * 0.98
+			var n_ring := _flat("Licht", ring, StationParts.lit(FIELD_COLOR * 0.85), _inlet)
+			n_ring.transform = Transform3D(axis, Vector3(tip - 0.02, INLET_Y, 0.0))
+		INLET_SEAM:
+			StationParts.box(_inlet, "Licht", Vector3(0.03, 0.06, SEAM_HALF_Z * 2.0), Vector3(wall - 0.05, INLET_Y, 0.0),
+				StationParts.lit(FIELD_COLOR))
+			var haze := ShaderMaterial.new()
+			haze.shader = _haze_shader()
+			haze.set_shader_parameter("tint", FIELD_COLOR)
+			var quad := QuadMesh.new()
+			quad.size = Vector2(SEAM_HALF_Z * 2.0 + 1.6, 1.4)
+			var n_quad := _flat("Schein", quad, haze, _inlet)
+			n_quad.transform = Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(wall - 0.07, INLET_Y, 0.0))
+
+static var _haze_res: Shader
+
+## Ein weicher Lichtschein um die Naht: zur Mitte und Linie hin heller, additiv.
+static func _haze_shader() -> Shader:
+	if _haze_res == null:
+		_haze_res = Shader.new()
+		_haze_res.code = """
+shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, cull_disabled;
+uniform vec4 tint : source_color = vec4(1.0);
+void fragment() {
+	float across = 1.0 - abs(UV.y * 2.0 - 1.0);
+	float along = 1.0 - pow(abs(UV.x * 2.0 - 1.0), 3.0);
+	ALBEDO = tint.rgb * pow(across, 3.0) * along * 0.45;
+}
+"""
+	return _haze_res
+
+## Wo der Einlauf in der oberen Wand sitzt (Körper-lokal).
 func inlet_point() -> Vector3:
 	return Vector3(half.x * rho_at(INLET_Y), INLET_Y, 0.0)
+
+## Wo ein Kristall seiner Bahn lane erscheint und wohin er losrollt (Körper-lokal): [Lage, Richtung].
+func inlet_launch(lane: int, seed: int) -> Array:
+	var wall := inlet_point()
+	match inlet_style:
+		INLET_NOZZLE:
+			var at := wall + Vector3(-NOZZLE_REACH - 0.8, 0.0, _rand(seed, 3) * 0.3)
+			return [at, Vector3(-1.0, -0.15, _rand(seed, 5) * 0.25).normalized()]
+		INLET_SEAM:
+			var span := (float(lane) / float(LANES - 1) - 0.5) * 2.0 * (SEAM_HALF_Z - 0.6)
+			return [wall + Vector3(-0.8, 0.0, span), Vector3(-0.6, -0.4, _rand(seed, 5) * 0.2).normalized()]
+	var lane_z := (float(lane) / float(LANES - 1) - 0.5) * 2.0 * (INLET_HALF_Z - 0.6)
+	return [wall + Vector3(-0.9, 0.0, lane_z), Vector3(-1.0, 0.0, _rand(seed, 5) * 0.3).normalized()]
 
 func _trim(part: String, points: PackedVector2Array, profile: Array) -> void:
 	var node := MeshInstance3D.new()
@@ -1184,17 +1274,26 @@ func _disembody(v: Dictionary) -> void:
 
 func _body_xf(v: Dictionary) -> Transform3D:
 	var xf := (v["body"] as RigidBody3D).transform
-	return Transform3D(xf.basis.scaled_local(Vector3.ONE * float(TIER_SCALE[v["kind"]])), xf.origin)
+	var grow := 1.0
+	if v.has("born"):
+		grow = clampf((_clock - float(v["born"])) / MATERIALIZE_TIME, 0.05, 1.0)
+		if grow >= 1.0:
+			v.erase("born")
+	return Transform3D(xf.basis.scaled_local(Vector3.ONE * float(TIER_SCALE[v["kind"]]) * grow), xf.origin)
 
 ## Der Kristall rollt aus dem Einlauf: auf seiner Bahn, längs voran.
 func _spawn(key: String) -> void:
 	var v: Dictionary = _visuals[key]
 	var seed := hash(key)
 	var lane := int(v.get("lane", 0)) % LANES
-	var at := inlet_point() + Vector3(-1.5, _rand(seed, 3) * INLET_HIGH * 0.2, (float(lane) - float(LANES - 1) * 0.5) * LANE_PITCH)
-	var velocity := Vector3(-SPAWN_SPEED * (1.0 + _rand(seed, 4) * 0.4), 0.0, _rand(seed, 5) * 2.0)
+	var launch := inlet_launch(lane, seed)
+	var velocity: Vector3 = launch[1] * SPAWN_SPEED * (1.0 + _rand(seed, 4) * 0.4)
 	var spin := Vector3(_rand(seed, 6), _rand(seed, 7), _rand(seed, 8)) * 8.0
-	_embody(key, Transform3D(Basis(Vector3.RIGHT, _rand(seed, 9) * TAU), at), velocity, spin)
+	# Längs voran aus Schlitz und Düse; die Naht läßt sie quer entstehen.
+	var lie := Basis(Vector3.UP, PI * 0.5) if inlet_style == INLET_SEAM else Basis()
+	_embody(key, Transform3D(lie * Basis(Vector3.RIGHT, _rand(seed, 9) * TAU), launch[0]), velocity, spin)
+	if inlet_style == INLET_SEAM:
+		v["born"] = _clock
 
 ## Ein Körper, der die Grube verläßt, kehrt an seinen Platz der Lage zurück.
 func _keep_inside(v: Dictionary) -> void:
