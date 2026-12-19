@@ -398,14 +398,6 @@ static func mult_bonus(key: String, charm_ids: Array[String]) -> int:
 
 # --- Geld --------------------------------------------------------------------
 
-## Sparschwein: +$1 je noch nicht gezogenem Würfel bei der Auszahlung.
-static func unused_die_bonus(charm_ids: Array[String]) -> int:
-	var bonus := 0
-	for charm_id in charm_ids:
-		if charm_id == Charm.PIGGY_BANK:
-			bonus += 1
-	return bonus
-
 ## Kristallkugel: +$7 für einen überlebten Farkle.
 static func farkle_survival_income(charm_ids: Array[String]) -> int:
 	var income := 0

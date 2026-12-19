@@ -17,8 +17,6 @@ signal debug_money_requested
 signal debug_energy_requested
 signal debug_energy_cap_requested
 signal debug_parts_requested
-## Dito für die Stationen der Werkstatt.
-signal debug_stations_requested
 signal debug_runes_requested
 signal debug_random_faces_requested
 signal library_requested
@@ -364,8 +362,6 @@ func _build_debug_menu(u: float) -> void:
 	if OS.is_debug_build():
 		_make_menu_button(box, "Module", CasinoStyle.GOLD, CasinoStyle.GOLD_DARK,
 			u, debug_parts_requested.emit)
-		_make_menu_button(box, "Stationen", CasinoStyle.GOLD, CasinoStyle.GOLD_DARK,
-			u, debug_stations_requested.emit)
 	_test_materials_button = _make_menu_button(box, "🧪 Testmaterialien: aus",
 		CasinoStyle.GOLD, CasinoStyle.GOLD_DARK, u, test_materials_requested.emit)
 	# Kein Schalter, eine Lieferung - und sie bleibt offen fürs Nachlegen.

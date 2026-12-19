@@ -1,7 +1,7 @@
 class_name NextWareView
 extends Control
 ## Die NÄCHSTE ÜBERLADUNG des Topfs am Zielbalken: rechts im Balken das gemischte Kristall-Zeichen und
-## die Spanne der Kristalle, darunter im Rahmen links fünf Punkte (gezahlte Überladungen), rechts „noch N“.
+## die Spanne der Kristalle, darunter links die gezahlten Überladungen als Punkte, rechts „noch N“.
 ## Grundriß: so breit wie der Zielbalken, so hoch wie Balken + BAND; place() setzt ihn.
 
 const SS := TableScreen.SUPERSAMPLE
@@ -10,6 +10,7 @@ const WARE_FONT := 14 * SS
 const NOTE_FONT := 7 * SS
 const DOT := 2.2 * SS
 const DOT_PITCH := 7.0 * SS
+const MAX_DOTS := 6
 const INK := Color(0.96, 0.97, 1.0)
 const MUTED := Color(0.62, 0.66, 0.76)
 
@@ -26,7 +27,7 @@ func place(bar: Rect2) -> void:
 	_bar_height = bar.size.y
 	queue_redraw()
 
-## state: {missing_points, range (Vector2i), bars_paid, bars_total}.
+## state: {missing_points, range (Vector2i), bars_paid}.
 func show_state(state: Dictionary) -> void:
 	if state == _state:
 		return
@@ -55,15 +56,20 @@ func _draw() -> void:
 	var s := WARE_FONT * 0.8
 	PotReadoutView.draw_icon(self, PotReadoutView.KIND_MIXED,
 		Rect2(Vector2(right - text_w - s - 2.0 * SS, _bar_height * 0.5 - s * 0.5), Vector2(s, s)), tint)
-	var total := int(_state.get("bars_total", 5))
 	var paid := int(_state.get("bars_paid", 0))
 	var y := _bar_height + BAND * 0.62
-	for i in total:
-		var c := Vector2(8.0 * SS + DOT_PITCH * float(i), y)
-		if i < paid:
-			draw_circle(c, DOT, INK)
-		else:
-			draw_arc(c, DOT, 0.0, TAU, 16, MUTED, 0.6 * SS, true)
+	# Gezahlte Balken als Punkte, der nächste als Ring; über MAX_DOTS als Zahl.
+	if paid > MAX_DOTS:
+		draw_circle(Vector2(8.0 * SS, y), DOT, INK)
+		draw_string(font, Vector2(8.0 * SS + DOT_PITCH * 0.7, y + NOTE_FONT * 0.36), "×%d" % paid,
+			HORIZONTAL_ALIGNMENT_LEFT, -1, NOTE_FONT, INK)
+	else:
+		for i in paid + 1:
+			var c := Vector2(8.0 * SS + DOT_PITCH * float(i), y)
+			if i < paid:
+				draw_circle(c, DOT, INK)
+			else:
+				draw_arc(c, DOT, 0.0, TAU, 16, MUTED, 0.6 * SS, true)
 	var note := note_text(_state)
 	if note != "":
 		var w := font.get_string_size(note, HORIZONTAL_ALIGNMENT_LEFT, -1, NOTE_FONT).x

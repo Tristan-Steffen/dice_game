@@ -51,28 +51,6 @@ func test_shop_slots_are_fixed_on_every_tier() -> void:
 		assert_eq(run.shop_charm_slots(), 3, "Stufe %d: drei Charms" % tier)
 		assert_eq(run.shop_pack_places(), 4, "Stufe %d: vier Paket-Plätze" % tier)
 
-func test_overcharge_frame_is_five_from_the_first_tier() -> void:
-	var run := _run()
-	run.round_goal = 150
-	assert_eq(run.max_overcharge_stages(), 5)
-	assert_eq(run.stages_cleared(4650), 5)
-	var p := run.stage_progress(4650)
-	assert_eq(p["cleared"], 5)
-	assert_eq(p["stage"], 5)
-	assert_eq(p["into_stage"], p["stage_size"], "volle Stufe")
-
-func test_the_tier_does_not_move_the_frame() -> void:
-	var run := _run_at(7)
-	run.round_goal = 150
-	assert_eq(run.max_overcharge_stages(), 5, "der Rahmen wächst nicht mit der Stufe")
-	assert_eq(run.stages_cleared(4650), 5)
-
-func test_thresholds_crossed_respects_cap() -> void:
-	var run := _run()  # Stufe 1, Rahmen 5
-	run.round_goal = 150
-	# 0 -> 99999 kreuzt genau die fünf Schwellen des Rahmens.
-	assert_eq(run.thresholds_crossed(0, 99999).size(), 5)
-
 # --- Sonderposten im normalen Regal (ab Stufe 8) ------------------------------
 
 ## Vor der Schwelle gibt es sie einzig im Hinterzimmer.

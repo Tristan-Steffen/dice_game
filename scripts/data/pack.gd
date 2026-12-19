@@ -68,7 +68,7 @@ const TYPE_NAMES := {
 ## Identität im Lager: GameRun stempelt sie beim Einlagern (_stash_pack). 0 = noch
 ## nie eingelagert. An ihr hängen Lager-Platz, Liefer-Vormerkung und Körper.
 @export var pack_uid: int = 0
-## Genau DIESE Gravur liegt im Paket (Schmuckkästchen, Schwarzmarkt-
+## Genau DIESE Gravur liegt im Paket (Schwarzmarkt-
 ## Sonderposten). Ihr Phantomwürfel landet FEST auf diesem Icon und lässt sich
 ## nicht nachwürfeln - er spielt in der Hand trotzdem mit.
 @export var fixed_engraving: Engraving = null
@@ -637,46 +637,3 @@ static func roll_engraving_type() -> String:
 		if pick < 0:
 			return pool[i]
 	return TYPE_NUMBER
-
-## --- Stationen der Werkstatt -------------------------------------------------------
-## Sorten, an denen eine Station formen darf (gleichförmige Regal-Stempel).
-const STATION_SORT_VALUE := "value"
-const STATION_SORT_MATERIAL := "material"
-const STATION_SORT_RUNE := "rune"
-
-## Die Sorte für Stationen: Zahl, Material oder Rune; "" für Sonderbestand, Seelen und Gemischtes.
-static func station_sort(pack: Pack) -> String:
-	if pack == null or pack.stamp == null or pack.stamp.size() == 0 or not pack.stamp.uniform():
-		return ""
-	if shelf_of(pack) == SHELF_SPECIAL:
-		return ""
-	match StampNet.kind_of(pack.stamp.cell_at(0)):
-		StampNet.KIND_VALUE:
-			return STATION_SORT_VALUE
-		StampNet.KIND_MATERIAL:
-			return STATION_SORT_MATERIAL
-		StampNet.KIND_RUNE:
-			return STATION_SORT_RUNE
-	return ""
-
-## Eine Kopie mit eigenem Stempel; die uid stempelt das Lager.
-static func copied(pack: Pack) -> Pack:
-	var out := pack.duplicate() as Pack
-	out.pack_uid = 0
-	if pack.stamp != null:
-		out.stamp = pack.stamp.copy()
-	return out
-
-## Paketgröße einer Klasse (klein = Normal, mittel = Groß, groß = Kolossal).
-static func tier_of_class(k: String) -> int:
-	return clampi(BossStamp.class_rank(k), TIER_NORMAL, TIER_KOLOSSAL)
-
-## Setzt Größe samt Namens-Beiwort (der Preis bleibt).
-static func retier(pack: Pack, pack_tier: int) -> void:
-	var old := tier_adjective(pack.tier)
-	var name := pack.display_name
-	if old != "" and name.begins_with(old + " "):
-		name = name.substr(old.length() + 1)
-	pack.tier = pack_tier
-	var fresh := tier_adjective(pack_tier)
-	pack.display_name = name if fresh == "" else "%s %s" % [fresh, name]

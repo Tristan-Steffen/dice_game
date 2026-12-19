@@ -1,5 +1,5 @@
 extends GutTest
-## Der Körper der Prägebank: Sockel, Band mit drei Lesern und Entlade-Schlitz, EIN Schreiber, harter Weg.
+## Der Körper der Prägebank: Sockel mit zwei Brettern, Band mit vier Lesern, EIN Schreiber, harter Weg.
 
 const POOL := Rect2(2916.4, 1994.8, 585.0, 487.5)
 const U := 5.042
@@ -26,12 +26,12 @@ func _state(exists := true, tint: Variant = null) -> Dictionary:
 			"lit": i == 0})
 	return {"bays": bays}
 
-func test_builds_six_bays_once() -> void:
-	assert_eq(body.bay_count(), 6)
+func test_builds_twelve_bays_once() -> void:
+	assert_eq(body.bay_count(), 12, "zwei Bretter zu sechs Spalten")
 	var children := body.get_child_count()
 	body.setup(parts, _to_world)
 	assert_eq(body.get_child_count(), children, "derselbe Grundriß baut nicht neu")
-	for i in 6:
+	for i in 12:
 		var bay := body.get_node("Brett/Bucht%d" % i)
 		for face in 6:
 			assert_not_null(bay.get_node_or_null("Feld%d" % face), "Feld %d/%d" % [i, face])
@@ -75,7 +75,7 @@ func test_settle_hard_rewrites() -> void:
 	var before := body.writes()
 	body.settle_hard()
 	body.seat(_state())
-	assert_eq(body.writes(), before + 6 + body.reader_count())
+	assert_eq(body.writes(), before + body.bay_count() + body.reader_count() + 1, "dazu die Taste ENTLADEN")
 
 ## Der Würfel-Geist einer Seelen-Stempel färbt die Fassung; nur der Wechsel schreibt.
 func test_the_soul_preview_tints_the_socket() -> void:
@@ -147,6 +147,14 @@ func test_seat_writes_the_reader_windows_and_lamps() -> void:
 	assert_eq(body.reader_lamp(3), Color(PressBenchBody.DENY_COLOR, 1.0), "der Leser blinkt rot")
 	body.seat({"bays": [], "readers": [{"uid": -1, "discharge": true}, {"uid": -1}, {"uid": -1}, {"uid": -1}]})
 	assert_gt(body.reader_lamp(0).b, body.reader_lamp(0).g, "die Entladung färbt violett")
+
+func test_the_discharge_key_stands_only_with_the_expansion() -> void:
+	assert_gt(body.key_rect("discharge").size.x, 0.0, "der Platz ist gebaut")
+	assert_eq(body.discharge_key_state(), {"shown": false, "on": false}, "ohne Entlader keine Taste")
+	body.seat({"bays": [], "readers": [], "discharge_key": {"shown": true, "on": false}})
+	assert_eq(body.discharge_key_state(), {"shown": true, "on": false})
+	body.seat({"bays": [], "readers": [], "discharge_key": {"shown": true, "on": true}})
+	assert_true(bool(body.discharge_key_state()["on"]), "an leuchtet sie violett")
 
 func test_no_row_marks_and_no_gold_fingers() -> void:
 	assert_null(body.find_child("Marke0", true, false))

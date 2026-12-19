@@ -29,8 +29,6 @@ signal pot_changed
 signal leg_changed
 ## Expansions und Patches (Welle 2).
 signal expansions_changed
-## Die STATION der Werkstatt hat gewechselt (station).
-signal station_changed
 
 const POOL_SIZE := 30
 ## Je PROJEKTOR ein Charm-Platz; jeder hängt an einem der USB-Ports des Tisches.
@@ -63,8 +61,13 @@ const TREND_WINDOW := 4
 const POT_ENERGY_MONEY := 3
 
 ## Überladung: Stufe 1 ist der Blind, Stufe 2 ein halber, danach verdoppelt sich der Balken.
-## Der Punktestand ist kumulativ; die Boss-Runde hat genau eine Stufe.
-const OVERCHARGE_STAGES := 5
+## Der Punktestand ist kumulativ, die Zahl der Balken nach oben offen.
+## Nur Schleifen-Sicherung: so viele Verdopplungen erreicht kein Lauf.
+const STAGE_GUARD := 40
+## Geld einer geschafften Runde und je Balken über dem Blind. [V]
+const ROUND_CLEAR_MONEY := 10
+const OVERCHARGE_MONEY := 5
+const BOSS_OVERCHARGE_WEIGHT := 2
 
 ## FORTSCHRITTSSTUFE: aus der Rundenzahl gerechnet (progress_tier). Sie trägt jede
 ## Leiter, die mit dem Lauf wächst - Laden, Wetten, Börse.
@@ -287,10 +290,6 @@ func fumble_hint() -> String:
 ## --- Aus der Fortschrittsstufe abgeleitete Leitern ----------------------------
 ## Alles läuft über diese Abfragen, damit Aufrufer nie rohe Stufen vergleichen.
 
-## Wirksame Zahl an Überladungs-Stufen: die Boss-Runde hat genau eine, ihr Ziel.
-func max_overcharge_stages() -> int:
-	return 1 if is_boss_round() else OVERCHARGE_STAGES
-
 ## Halbierte Nachschub-Gebühr ab TIER_CHEAP_FLIP (stapelt mit dem Wechselgeld-Charm).
 func shop_flip_fee_factor() -> float:
 	return 0.5 if progress_tier() >= TIER_CHEAP_FLIP else 1.0
@@ -511,7 +510,7 @@ func purchase_card_pack(card_pack: CardPack, price: int,
 # Karten-Lohn reservieren je einen. Freie Quellen (Charms, Boss-Prämie, Erstattung) legen
 # trotzdem ein - Wegwerfen gibt es nicht.
 
-const STORE_CAPACITY := 30
+const STORE_CAPACITY := 36
 ## Freie Lieferungen am vollen Lager (älteste zuerst); sie zählen nicht als Reservierung und
 ## rücken nach, sobald ein Platz frei wird (_admit_waiting).
 var store_waiting: Array[Pack] = []
@@ -864,24 +863,25 @@ func press_allowed() -> bool:
 func extra_rune_slots() -> int:
 	return 1 if charm_ids().has(Charm.BELL_JAR) else 0
 
-# --- Die PRÄGUNG mit KARTEN-STEMPELN (2026-12-09, Brett und Dock seit dem 2026-12-13) --
-# Ein PLAN ist ein Array von Einträgen {uid, seat, col, row, cell, turns, die}: seat BOARD =
-# genau aufs Brett (col = Würfel des Blocks, row = Seite), DOCK = entladen (oder ein
-# Katalysator), SOUL = eine Seelen-Karte auf den Würfel die (Pool-Index). Die Reihenfolge im
-# Array ist die Folge innerhalb einer Sitz-Art. Alter Plan ohne seat: mode PRESS_BLIND =
-# Dock, Seele = SOUL, Katalysator = Dock, sonst Brett; "slice" ordnet weiter.
+# --- Die PRÄGUNG mit KARTEN-STEMPELN ---------------------------------------------------
+# Ein PLAN ist ein Array von Einträgen {uid, seat, col, row, cell, turns, die, block}: seat BOARD =
+# genau aufs Brett (col = Spalte, row = Seite), CLAMP = ein Katalysator, SOUL = eine Seelen-Karte
+# auf den Würfel die (Pool-Index) des Bretts block (0 oder 1). Die Reihenfolge im Array ist die Folge
+# innerhalb einer Sitz-Art; ohne seat sitzt eine Seele auf SOUL, ein Katalysator auf CLAMP, sonst
+# Brett. Ein Brett-Eintrag gilt BEIDEN Bank-Blöcken an derselben Lage. discharge = true entlädt die
+# ganze Prägung (Taste ENTLADEN, nur mit dem Entlader).
 
 const PRESS_SEAT_BOARD := "board"
-const PRESS_SEAT_DOCK := "dock"
+const PRESS_SEAT_CLAMP := "clamp"
 const PRESS_SEAT_SOUL := "soul"
 ## Höchstens so viele Leser je Prägung (Brett, Seele, Erdungsklemme zusammen).
 const PRESS_READERS := 4
-## Entladen wird nur im ENTLADER, höchstens so viele Stempel (seine Schlitze); sie zählen nicht als Leser.
-const PRESS_DOCK_SLOTS := Station.MAX_SLOTS
 ## Alte Leser zählen noch Scheiben.
 const PRESS_SLICES := PRESS_READERS
 const PRESS_PRECISE := "precise"
 const PRESS_BLIND := "blind"
+## So viele Blöcke legt der Tisch je Runde auf die Bank.
+const BENCH_BLOCKS := 2
 
 ## Plan-Fehler der Seelen-Karte.
 const PRESS_SOUL_NEEDS_DIE := "soul_needs_die"
@@ -891,18 +891,49 @@ const PRESS_SOUL_PRECISE_ONLY := "soul_precise_only"
 static func blind_count(charges: int) -> int:
 	return maxi(0, charges) * maxi(0, charges)
 
-## Stempelungen einer entladenen Karte.
+## Prägungen einer entladenen Karte (ohne Nachzündung; die Zahl rechnet der Entlader).
 func discharge_shots(pack: Pack) -> int:
-	return blind_count(pack.charges)
+	return rig.discharge_shots(pack.charges) if pack != null else 0
+
+## Energie, die das Entladen dieses Plans kostet: 1 je Stempel.
+func discharge_cost(plan: Array) -> int:
+	return _press_entries(plan).size() * ExpansionRig.DISCHARGE_ENERGY
+
+## Überspannung: dieser Block setzt die laufende Runde aus (-1 = keiner); gesetzt beim Entladen
+## als sit_out_next, scharf ab dem nächsten Rundenbeginn, gelöscht mit advance_round.
+var sit_out_block := -1
+var sit_out_next := -1
+
+## Der Block, der diese Runde aussetzt (-1 = keiner).
+func sitting_out_block() -> int:
+	return sit_out_block if sit_out_block >= 0 and sit_out_block < block_count() else -1
+
+## Die Würfel des ausgesetzten Blocks (leer = keiner).
+func sitting_out_dice() -> Array[DieDefinition]:
+	var b := sitting_out_block()
+	return block_dice(b) if b >= 0 else [] as Array[DieDefinition]
 
 ## Die Zulagen jeder Karten-Stempelung: Glasglocke und Lötkolben.
 func card_stamp_terms() -> Dictionary:
 	return {"extra_rune_slots": extra_rune_slots(),
 		"pointer_add": charm_ids().has(Charm.SOLDERING_IRON)}
 
-## Der Plan, normalisiert und geordnet: [{slice, uid, pack, seat, mode, die, col, row, cell, turns}].
+## Die Blöcke auf der Bank (Brett 0, Brett 1): Runde n trägt n und n + 1, reihum. Mit nur einem
+## Block liegt er allein; die Bank zeigt Reihen, ein Blocktausch ändert sie also nicht.
+func bench_blocks() -> Array[int]:
+	var out: Array[int] = []
+	var count := block_count()
+	if count <= 0:
+		return out
+	var first := posmod(round_number - 1, count)
+	for k in mini(BENCH_BLOCKS, count):
+		out.append((first + k) % count)
+	return out
+
+## Der Plan, normalisiert und geordnet: [{slice, uid, pack, seat, die, block, col, row, cell, turns}].
 ## Ein Eintrag ohne Karte bleibt mit pack = null stehen, damit die Prüfung ihn nennt.
 func _press_entries(plan: Array) -> Array[Dictionary]:
+	var bench := bench_blocks()
 	var out: Array[Dictionary] = []
 	for i in plan.size():
 		var raw: Variant = plan[i]
@@ -911,12 +942,13 @@ func _press_entries(plan: Array) -> Array[Dictionary]:
 		var entry: Dictionary = raw
 		var uid := int(entry.get("uid", 0))
 		var pack := pack_by_uid(uid)
-		var mode := String(entry.get("mode", ""))
-		var seat := String(entry.get("seat", _legacy_seat(pack, mode)))
-		if mode == "":
-			mode = PRESS_BLIND if seat == PRESS_SEAT_DOCK else PRESS_PRECISE
+		var seat := String(entry.get("seat", _default_seat(pack)))
+		var die := int(entry.get("die", -1))
+		var board := int(entry.get("block", -1))
+		if board < 0 and die >= 0:
+			board = bench.find(block_of(die))
 		out.append({"slice": int(entry.get("slice", i)), "index": i, "uid": uid, "pack": pack, "seat": seat,
-			"mode": mode, "die": int(entry.get("die", -1)),
+			"die": die, "block": board,
 			"col": int(entry.get("col", -1)), "row": int(entry.get("row", -1)),
 			"cell": int(entry.get("cell", 0)), "turns": int(entry.get("turns", 0))})
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
@@ -925,14 +957,12 @@ func _press_entries(plan: Array) -> Array[Dictionary]:
 		return int(a["index"]) < int(b["index"]))
 	return out
 
-## Der Sitz eines alten Eintrags ohne seat.
-static func _legacy_seat(pack: Pack, mode: String) -> String:
-	if mode == PRESS_BLIND:
-		return PRESS_SEAT_DOCK
+## Der Sitz eines Eintrags ohne seat.
+static func _default_seat(pack: Pack) -> String:
 	if pack != null and pack.targets_die():
 		return PRESS_SEAT_SOUL
 	if pack != null and pack.is_catalyst():
-		return PRESS_SEAT_DOCK
+		return PRESS_SEAT_CLAMP
 	return PRESS_SEAT_BOARD
 
 ## Die Einträge eines Sitzes, in Reihenfolge.
@@ -951,69 +981,81 @@ func _block_indices(row: int) -> Array[int]:
 			out.append(i)
 	return out
 
+## Je Bank-Brett die Pool-Indizes seines Blocks.
+func _bench_indices() -> Array:
+	var out: Array = []
+	for row in bench_blocks():
+		out.append(_block_indices(row))
+	return out
+
+## Die Breite, die auf JEDEM Bank-Brett Würfel trägt: eine Lage gilt nur, wo beide Würfel haben.
+static func _bench_width(bench: Array) -> int:
+	var width := BLOCK_SIZE
+	for block: Array in bench:
+		width = mini(width, block.size())
+	return width if not bench.is_empty() else 0
+
 ## Der Fehler EINES Eintrags ("" = er taugt), ohne Runden- und Überlappungs-Prüfung.
-func _press_entry_error(entry: Dictionary, block: Array[int]) -> String:
+func _press_entry_error(entry: Dictionary, bench: Array, discharge := false) -> String:
 	var pack: Pack = entry["pack"]
 	if pack == null:
 		return "unknown_card"
 	if pack.charges < 1:
 		return "no_charges"
-	var mode := String(entry["mode"])
-	if mode != PRESS_PRECISE and mode != PRESS_BLIND:
-		return "mode"
+	if discharge:
+		return PRESS_SOUL_PRECISE_ONLY if pack.targets_die() else discharge_refusal(pack)
 	var seat := String(entry["seat"])
 	if pack.targets_die():
-		if seat == PRESS_SEAT_DOCK:
-			return PRESS_SOUL_PRECISE_ONLY
 		if seat != PRESS_SEAT_SOUL:
 			return "seat"
-		if not block.has(int(entry["die"])):
+		var board := int(entry["block"])
+		if board < 0 or board >= bench.size() or not (bench[board] as Array).has(int(entry["die"])):
 			return PRESS_SOUL_NEEDS_DIE
 		return ""
 	if pack.is_catalyst():
-		return "" if seat == PRESS_SEAT_DOCK else "seat"
-	if seat == PRESS_SEAT_DOCK:
-		if not pack.blind_allowed():
-			return "blind_forbidden"
-		return "" if pack.stamp != null else "no_stamp"
+		return "" if seat == PRESS_SEAT_CLAMP else "seat"
 	if seat != PRESS_SEAT_BOARD:
 		return "seat"
 	if pack.stamp == null:
 		return "no_stamp"
 	if int(entry["col"]) < 0 or int(entry["row"]) < 0:
 		return "die"
-	if _board_fields(pack.stamp, entry, block).is_empty():
+	if _board_fields(pack.stamp, entry, _bench_width(bench)).is_empty():
 		return "placement"
 	return ""
 
-## Die Brettfelder eines Eintrags; leer = ungültig oder über den Block hinaus.
-static func _board_fields(stamp: BossStamp, entry: Dictionary, block: Array[int]) -> Array[Vector2i]:
+## Warum dieser Stempel nicht entladen darf ("" = er darf).
+static func discharge_refusal(pack: Pack) -> String:
+	if pack == null:
+		return "empty"
+	if pack.targets_die():
+		return "soul"
+	if pack.is_catalyst() or pack.stamp == null or not pack.blind_allowed():
+		return "blind_forbidden"
+	return ""
+
+## Die Brettfelder eines Eintrags; leer = ungültig oder über width Spalten hinaus.
+static func _board_fields(stamp: BossStamp, entry: Dictionary, width: int) -> Array[Vector2i]:
 	var fields := stamp.board_cells(int(entry["col"]), int(entry["row"]),
 		int(entry["cell"]), int(entry["turns"]))
 	for field in fields:
-		if field.x >= block.size():
+		if field.x >= width:
 			fields.clear()
 			break
 	return fields
 
 ## Ist dieser Plan jetzt prägbar? "" = ja, sonst ein Grund-Schlüssel.
-func press_plan_error(plan: Array, row: int) -> String:
-	var block := _block_indices(row)
-	if row < 0 or block.is_empty():
+func press_plan_error(plan: Array, discharge := false) -> String:
+	var bench := _bench_indices()
+	if bench.is_empty():
 		return "row"
+	if discharge and not rig.discharge_allowed():
+		return "no_discharge"
 	var entries := _press_entries(plan)
 	if entries.is_empty():
 		return "empty"
-	var discharging := 0
-	for entry in _seated(entries, PRESS_SEAT_DOCK):
-		var pack: Pack = entry["pack"]
-		discharging += 0 if pack != null and pack.is_catalyst() else 1
-	if entries.size() - discharging > PRESS_READERS:
+	if entries.size() > PRESS_READERS:
 		return "readers"
-	if discharging > 0 and station != Station.DISCHARGER:
-		return "no_station"
-	if discharging > PRESS_DOCK_SLOTS:
-		return "too_many"
 	var uids: Array[int] = []
 	var souls: Array[int] = []
 	var grounded := false
@@ -1022,7 +1064,7 @@ func press_plan_error(plan: Array, row: int) -> String:
 		if uids.has(int(entry["uid"])):
 			return "duplicate"
 		uids.append(int(entry["uid"]))
-		var err := _press_entry_error(entry, block)
+		var err := _press_entry_error(entry, bench, discharge)
 		if err != "":
 			return err
 		var pack: Pack = entry["pack"]
@@ -1030,83 +1072,111 @@ func press_plan_error(plan: Array, row: int) -> String:
 			grounded = true
 		elif not pack.is_catalyst():
 			stamps = true
-		match String(entry["seat"]):
-			PRESS_SEAT_SOUL:
-				if souls.has(int(entry["die"])):
-					return "soul_twice"
-				souls.append(int(entry["die"]))
+		if String(entry["seat"]) == PRESS_SEAT_SOUL:
+			if souls.has(int(entry["die"])):
+				return "soul_twice"
+			souls.append(int(entry["die"]))
 	if not stamps:
 		return "empty"
 	if not press_allowed() and not grounded:
 		return "spent"
+	if discharge and energy < entries.size() * ExpansionRig.DISCHARGE_ENERGY:
+		return "energy"
 	return ""
 
-## Brettfeld -> uid für jeden gültigen Brett-Eintrag des Plans; Stempel stapeln, der zuletzt
-## gelegte (oberste) gewinnt.
-func press_board_fields(plan: Array, row: int) -> Dictionary:
-	var block := _block_indices(row)
+## Brettfeld -> uid für jeden gültigen Brett-Eintrag des Plans (auf beiden Brettern gleich);
+## Stempel stapeln, der zuletzt gelegte (oberste) gewinnt.
+func press_board_fields(plan: Array) -> Dictionary:
+	var bench := _bench_indices()
 	var out := {}
 	for entry in _seated(_press_entries(plan), PRESS_SEAT_BOARD):
-		if _press_entry_error(entry, block) != "":
+		if _press_entry_error(entry, bench) != "":
 			continue
-		for field in _board_fields((entry["pack"] as Pack).stamp, entry, block):
+		for field in _board_fields((entry["pack"] as Pack).stamp, entry, _bench_width(bench)):
 			out[field] = int(entry["uid"])
 	return out
 
-## Paßt die Karte uid in dieser Lage aufs Brett? Andere Stempel darunter stören nicht (sie stapeln).
-func press_fits(_plan: Array, row: int, uid: int, col: int, row_at: int, cell: int, turns: int) -> bool:
+## Paßt die Karte uid in dieser Lage auf die Bretter? Andere Stempel darunter stören nicht (sie stapeln).
+func press_fits(_plan: Array, uid: int, col: int, row_at: int, cell: int, turns: int) -> bool:
 	var pack := pack_by_uid(uid)
 	if pack == null or pack.stamp == null:
 		return false
 	var fields := _board_fields(pack.stamp,
-		{"col": col, "row": row_at, "cell": cell, "turns": turns}, _block_indices(row))
+		{"col": col, "row": row_at, "cell": cell, "turns": turns}, _bench_width(_bench_indices()))
 	return not fields.is_empty()
 
-## VORSCHAU: Kopien der Block-Würfel nach allen Brett-Einträgen in Reihenfolge, dann den
-## Seelen; das Dock fällt aus, ungültige Einträge ebenso. {dice, steps}; steps wie bei press_cards.
-func press_preview(plan: Array, row: int) -> Dictionary:
-	var block := _block_indices(row)
-	var dice: Array[DieDefinition] = []
-	for i in block:
-		dice.append(owned_pool[i].instantiate())
+## VORSCHAU: je Bank-Brett Kopien seiner Würfel nach allen Brett-Einträgen in Reihenfolge, dann
+## seinen Seelen; ungültige Einträge fallen aus. {boards: [dice je Brett], rows, steps}; steps wie
+## bei press_cards.
+func press_preview(plan: Array) -> Dictionary:
+	var bench := _bench_indices()
+	var boards: Array = []
+	for block: Array[int] in bench:
+		var dice: Array[DieDefinition] = []
+		for i in block:
+			dice.append(owned_pool[i].instantiate())
+		boards.append(dice)
 	var steps: Array[Dictionary] = []
 	var terms := card_stamp_terms()
 	var entries := _press_entries(plan)
-	for entry in _seated(entries, PRESS_SEAT_BOARD):
-		if _press_entry_error(entry, block) == "":
-			steps.append(_stamp_step(dice, block, (entry["pack"] as Pack).stamp, entry,
-				PRESS_PRECISE, terms))
-	for entry in _seated(entries, PRESS_SEAT_SOUL):
-		if _press_entry_error(entry, block) == "":
-			var at := block.find(int(entry["die"]))
-			steps.append(_soul_step(dice[at], entry["pack"], entry, false))
-	return {"dice": dice, "steps": steps}
+	for board in bench.size():
+		var block: Array[int] = bench[board]
+		var shot := 0
+		for entry in _seated(entries, PRESS_SEAT_BOARD):
+			if _press_entry_error(entry, bench) == "":
+				steps.append(_stamp_step(boards[board], block, board, shot,
+					(entry["pack"] as Pack).stamp, entry, PRESS_PRECISE, terms))
+				shot += 1
+		for entry in _seated(entries, PRESS_SEAT_SOUL):
+			if int(entry["block"]) == board and _press_entry_error(entry, bench) == "":
+				var at := block.find(int(entry["die"]))
+				steps.append(_soul_step((boards[board] as Array)[at], entry["pack"], entry, board, shot, false))
+				shot += 1
+	return {"boards": boards, "rows": bench_blocks(), "steps": steps}
 
-## Eine Stempelung aufs Brett samt Bericht für die Zeremonie; dice = die Würfel des Blocks
-## in Spalten-Reihenfolge, block = ihre Pool-Indizes. Jeder Treffer nennt Spalte (slot),
-## Seite und Pool-Index (die).
-func _stamp_step(dice: Array, block: Array[int], stamp: BossStamp, shot: Dictionary,
-		mode: String, terms: Dictionary) -> Dictionary:
-	var col := int(shot["col"])
-	var row := int(shot["row"])
-	var cell := int(shot["cell"])
-	var turns := int(shot["turns"])
+## Eine Stempelung aufs Brett board samt Bericht für die Zeremonie; dice = die Würfel des Blocks
+## in Spalten-Reihenfolge, block = ihre Pool-Indizes. shot zählt die Lage: gleiche Lagen beider
+## Bretter schlagen zugleich ein. Jeder Treffer nennt Spalte (slot), Seite und Pool-Index (die).
+func _stamp_step(dice: Array, block: Array[int], board: int, shot: int, stamp: BossStamp,
+		lay: Dictionary, mode: String, terms: Dictionary, glow := false) -> Dictionary:
+	var col := int(lay["col"])
+	var row := int(lay["row"])
+	var cell := int(lay["cell"])
+	var turns := int(lay["turns"])
 	var result := CardStamping.apply_board(dice, stamp, col, row, cell, turns, terms)
 	var hits: Array[Dictionary] = []
+	var afterglow: Array[Dictionary] = []
 	for hit: Dictionary in result["hits"]:
 		hits.append({"slot": hit["slot"], "face": hit["face"], "die": block[int(hit["slot"])]})
-	return {"slice": int(shot["slice"]), "uid": int(shot["uid"]), "mode": mode,
-		"col": col, "row": row, "cell": cell, "turns": turns, "hits": hits,
+		if glow and result["valid"]:
+			afterglow.append_array(_count_discharge_hit(dice[int(hit["slot"])], int(hit["slot"]), int(hit["face"])))
+	return {"slice": int(lay["slice"]), "uid": int(lay["uid"]), "mode": mode, "board": board,
+		"shot": shot, "col": col, "row": row, "cell": cell, "turns": turns, "hits": hits,
 		"targets": result["targets"], "touched": result["touched"],
-		"fizzled": result["fizzled"]}
+		"fizzled": result["fizzled"], "afterglow": afterglow}
+
+## Zählt einen entladenen Treffer der Seite; Nachglühen hebt sie um v je früherem Treffer, NACH dem
+## Stempel. [{slot, face, add}] für die Zeremonie.
+func _count_discharge_hit(die: DieDefinition, slot: int, face: int) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if die == null or face < 0 or face >= die.discharge_hits.size():
+		return out
+	var add := rig.afterglow_bonus(die.discharge_hits[face])
+	if add > 0:
+		die.faces[face] += add
+		out.append({"slot": slot, "face": face, "add": add})
+	die.discharge_hits[face] += 1
+	return out
 
 ## Eine Seelen-Prägung samt Bericht: die neue Seele, die alte ist verloren. book = auf
 ## dem echten Würfel (dann leert sich sein Laufzustand).
-func _soul_step(die: DieDefinition, pack: Pack, entry: Dictionary, book: bool) -> Dictionary:
+func _soul_step(die: DieDefinition, pack: Pack, entry: Dictionary, board: int, shot: int,
+		book: bool) -> Dictionary:
 	var replaced := CardStamping.apply_essence(die, pack.essence_id)
 	if book:
 		clear_essence_state(die)
 	return {"slice": int(entry["slice"]), "uid": int(entry["uid"]), "mode": PRESS_PRECISE,
+		"board": board, "shot": shot,
 		"die": int(entry["die"]), "essence": pack.essence_id, "replaced": replaced,
 		"col": -1, "row": -1, "cell": 0, "turns": 0, "hits": [] as Array[Dictionary],
 		"targets": [] as Array[Dictionary], "touched": [] as Array[Dictionary],
@@ -1119,15 +1189,14 @@ func clear_essence_state(die: DieDefinition) -> void:
 	essence_phosphor_store.erase(die.get_instance_id())
 	essence_phosphor_mult.erase(die.get_instance_id())
 
-## Eine zufällige Stempelung: eine gültige Lage auf dem Brett, gleichverteilt (ein kurzer
-## Block nimmt nur Lagen auf seinen Spalten).
-func _blind_shot(stamp: BossStamp, block: Array[int], entry: Dictionary,
+## Eine zufällige Stempelung: eine gültige Lage auf width Spalten, gleichverteilt.
+func _blind_shot(stamp: BossStamp, width: int, entry: Dictionary,
 		rng: RandomNumberGenerator) -> Dictionary:
 	var lages: Array[Dictionary] = []
 	for lage in stamp.board_placements():
 		var fits := true
 		for field: Vector2i in lage["cells"]:
-			fits = fits and field.x < block.size()
+			fits = fits and field.x < width
 		if fits:
 			lages.append(lage)
 	var lage: Dictionary = lages[_rand_index(rng, lages.size())] if not lages.is_empty() \
@@ -1135,49 +1204,96 @@ func _blind_shot(stamp: BossStamp, block: Array[int], entry: Dictionary,
 	return {"slice": entry["slice"], "uid": entry["uid"], "col": lage["col"],
 		"row": lage["row"], "cell": lage["cell"], "turns": lage["turns"]}
 
+## Eine entladene Prägung: zufällige Lage plus die Blöcke neben der Bank, die sie mittrifft (extra).
+func _discharge_lay(pack: Pack, entry: Dictionary, width: int, all_blocks: Array, bench_rows: Array,
+		rng: RandomNumberGenerator) -> Dictionary:
+	var lay := _blind_shot(pack.stamp, width, entry, rng)
+	lay["stamp"] = pack.stamp
+	lay["extra"] = rig.discharge_extra_blocks(all_blocks, bench_rows, rng)
+	return lay
+
 static func _rand_index(rng: RandomNumberGenerator, count: int) -> int:
 	if count <= 1:
 		return 0
 	return rng.randi_range(0, count - 1) if rng != null else randi_range(0, count - 1)
 
-## DIE PRÄGUNG: bucht den ganzen Plan atomar - erst das Brett in Reihenfolge (jede Stempelung
-## auf den Stand der vorigen, je eine Ladung), dann die Seelen (sie brennen IMMER aus), zuletzt
-## die Schlitze des ENTLADERS in ihrer Reihenfolge (alle Ladungen als discharge_shots zufällige
-## Stempelungen); das verbraucht den Entlader. Die Erdungsklemme läßt die Prägung stehen.
-## Ungültig = {} und nichts gebucht. {steps, free, burned: uids, kept: uids (Zwinge)}.
-func press_cards(plan: Array, row: int, rng: RandomNumberGenerator = null) -> Dictionary:
-	if press_plan_error(plan, row) != "":
+## DIE PRÄGUNG: bucht den ganzen Plan atomar - Block A vor Block B, je Block erst das Brett in
+## Planfolge (jede Stempelung auf den Stand der vorigen), dann seine Seelen. Jeder Stempel kostet
+## 1 Ladung für beide Blöcke; Seelen brennen IMMER aus. discharge: jeder Stempel gibt alle Ladungen
+## als discharge_shots zufällige Lagen, EINMAL gezogen und auf beiden Blöcken gleich (Brett −1 =
+## ein Block neben der Bank), kostet Energie und zählt die Treffer je Seite. Die
+## Erdungsklemme läßt die Prägung stehen. Ungültig = {} und nichts gebucht.
+## {steps, free, burned, kept (Zwinge), residual, energy, money, sit_out}.
+func press_cards(plan: Array, rng: RandomNumberGenerator = null, discharge := false) -> Dictionary:
+	if press_plan_error(plan, discharge) != "":
 		return {}
-	var block := _block_indices(row)
-	var block_dice: Array = []
-	for i in block:
-		block_dice.append(owned_pool[i])
+	var bench := _bench_indices()
 	var terms := card_stamp_terms()
 
 	var steps: Array[Dictionary] = []
 	var used := {}
 	var grounded := false
 	var entries := _press_entries(plan)
-	for entry in _seated(entries, PRESS_SEAT_BOARD):
-		var pack: Pack = entry["pack"]
-		steps.append(_stamp_step(block_dice, block, pack.stamp, entry, PRESS_PRECISE, terms))
-		used[pack] = 1
-	for entry in _seated(entries, PRESS_SEAT_SOUL):
-		var pack: Pack = entry["pack"]
-		steps.append(_soul_step(owned_pool[int(entry["die"])], pack, entry, true))
-		used[pack] = 1
-	for entry in _seated(entries, PRESS_SEAT_DOCK):
-		var pack: Pack = entry["pack"]
-		if pack.is_catalyst():
+	var lays: Array[Dictionary] = []
+	var bench_rows := bench_blocks()
+	if discharge:
+		var all_blocks: Array = range(block_count())
+		for entry in entries:
+			var pack: Pack = entry["pack"]
+			for k in discharge_shots(pack):
+				lays.append(_discharge_lay(pack, entry, _bench_width(bench), all_blocks, bench_rows, rng))
+				# Nachzündung: eine neue Lage, die selbst nicht weiter zündet.
+				if rig.reignites(rng):
+					var again := _discharge_lay(pack, entry, _bench_width(bench), all_blocks, bench_rows, rng)
+					again["reignited"] = true
+					lays.append(again)
+			used[pack] = pack.charges
+	else:
+		for entry in _seated(entries, PRESS_SEAT_BOARD):
+			var pack: Pack = entry["pack"]
+			var lay := entry.duplicate()
+			lay["stamp"] = pack.stamp
+			lays.append(lay)
+			used[pack] = 1
+		for entry in _seated(entries, PRESS_SEAT_SOUL):
+			used[entry["pack"]] = 1
+		for entry in _seated(entries, PRESS_SEAT_CLAMP):
+			var pack: Pack = entry["pack"]
 			grounded = grounded or pack.catalyst_id == Pack.CATALYST_GROUND
 			used[pack] = 1
+	var mode := PRESS_BLIND if discharge else PRESS_PRECISE
+	for board in bench.size():
+		var block: Array[int] = bench[board]
+		var block_dice: Array = []
+		for i in block:
+			block_dice.append(owned_pool[i])
+		var shot := 0
+		for lay in lays:
+			var step := _stamp_step(block_dice, block, board, shot, lay["stamp"], lay, mode, terms, discharge)
+			step["block"] = bench_rows[board]
+			steps.append(step)
+			shot += 1
+		if discharge:
 			continue
-		for k in discharge_shots(pack):
-			steps.append(_stamp_step(block_dice, block, pack.stamp,
-				_blind_shot(pack.stamp, block, entry, rng), PRESS_BLIND, terms))
-		used[pack] = pack.charges
+		for entry in _seated(entries, PRESS_SEAT_SOUL):
+			if int(entry["block"]) == board:
+				steps.append(_soul_step(owned_pool[int(entry["die"])], entry["pack"], entry, board,
+					shot, true))
+				shot += 1
+	# Treffer neben der Bank (Überschlag, Flächenbrand): Brett −1, dieselbe Lage und derselbe Schlag.
+	for shot in lays.size():
+		var lay: Dictionary = lays[shot]
+		for row: int in lay.get("extra", []):
+			var block := _block_indices(row)
+			var block_dice: Array = []
+			for i in block:
+				block_dice.append(owned_pool[i])
+			var step := _stamp_step(block_dice, block, -1, shot, lay["stamp"], lay, mode, terms, true)
+			step["block"] = row
+			steps.append(step)
 	var burned: Array[int] = []
 	var kept: Array[int] = []
+	var residual: Array[int] = []
 	var survive := CharmEffects.pack_survive_chance(charm_ids())
 	for pack: Pack in used:
 		pack.charges -= int(used[pack])
@@ -1185,6 +1301,10 @@ func press_cards(plan: Array, row: int, rng: RandomNumberGenerator = null) -> Di
 			continue
 		if pack.targets_die():
 			burned.append(pack.pack_uid)  # die Zwinge rettet keine Seele
+			continue
+		if discharge and rig.residual_keeps(rng):
+			pack.charges = 1
+			residual.append(pack.pack_uid)
 			continue
 		var roll := rng.randf() if rng != null else randf()
 		if survive > 0.0 and roll < survive:
@@ -1194,23 +1314,24 @@ func press_cards(plan: Array, row: int, rng: RandomNumberGenerator = null) -> Di
 			burned.append(pack.pack_uid)
 	for uid in burned:
 		owned_packs.remove_at(pack_index_of(uid))
+	var paid := 0
+	var recovered := 0
+	if discharge:
+		paid = used.size() * ExpansionRig.DISCHARGE_ENERGY
+		spend_energy(paid)
+		recovered = rig.recovery_money() * used.size()
+		if recovered > 0:
+			add_money(recovered)
+		if rig.overvoltage() and not bench_rows.is_empty():
+			sit_out_next = bench_rows[0]
 	_admit_waiting()
 	if not grounded:
 		presses_this_round += 1
-	if _discharges(entries):
-		_close_station()  # der Entlader ist mit dieser Prägung verbraucht
 	packs_changed.emit()
 	press_changed.emit()
 	note_pool_changed()
-	return {"steps": steps, "free": grounded, "burned": burned, "kept": kept}
-
-## Steckt im Plan ein entladener Stempel (kein Katalysator)?
-static func _discharges(entries: Array[Dictionary]) -> bool:
-	for entry in _seated(entries, PRESS_SEAT_DOCK):
-		var pack: Pack = entry["pack"]
-		if pack != null and not pack.is_catalyst():
-			return true
-	return false
+	return {"steps": steps, "free": grounded, "burned": burned, "kept": kept, "residual": residual,
+		"energy": paid, "money": recovered, "sit_out": sit_out_next if discharge and rig.overvoltage() else -1}
 
 # --- Steckplätze: Module auf den Kombinations-Chips -------------------------
 
@@ -1489,6 +1610,8 @@ func apply_round_start_charms() -> void:
 	packs_opened_this_round = 0
 	free_reshuffle_used_this_round = false
 	chimney_used_this_round = false
+	sit_out_block = sit_out_next
+	sit_out_next = -1
 	bars_paid = 0
 	pot_decision_pending = false
 	_pot_decided = false
@@ -1706,8 +1829,7 @@ func _clause_offerable(clause_id: String) -> bool:
 			return not owned_charms.is_empty()
 	return true
 
-## ANNEHMEN: die Boss-Runde beginnt, der Blind wächst nicht. Wetten auf mehr Überladungen,
-## als die Boss-Runde hat, fallen mit erstattetem Einsatz.
+## ANNEHMEN: die Boss-Runde beginnt, der Blind wächst nicht.
 func accept_boss() -> bool:
 	if not boss_pending():
 		return false
@@ -1718,7 +1840,6 @@ func accept_boss() -> bool:
 	boss_offer = {}
 	round_goal = boss_goal()
 	sign_clauses([boss_clause] as Array[String])
-	_drop_impossible_bets()
 	leg_changed.emit()
 	return true
 
@@ -1736,18 +1857,6 @@ func _enter_normal_round(leg: int) -> void:
 	leg_round = leg
 	blind_value *= 1.0 + blind_growth(leg_round)
 	round_goal = floor_to_blind(blind_value)
-
-func _drop_impossible_bets() -> void:
-	last_side_bet_refund = {"money": 0, "energy": 0, "packs": [] as Array[Pack]}
-	var kept: Array[SideBet] = []
-	for bet in active_side_bets:
-		if bet.condition == SideBet.Condition.OVERCHARGE and bet.target > max_overcharge_stages():
-			_refund_side_bet(bet)
-		else:
-			kept.append(bet)
-	if kept.size() != active_side_bets.size():
-		active_side_bets = kept
-		side_bets_changed.emit()
 
 ## Die Etappe für Hub und Boss-Karte als reine Werte.
 func leg_state() -> Dictionary:
@@ -1842,11 +1951,10 @@ func side_bet_stake_packs(bet: SideBet) -> int:
 func side_bet_stake_energy(bet: SideBet) -> int:
 	return bet.stake_energy
 
-## Lauf-Daten, mit denen eine Wette ihren Gewinn würfelt; overcharge_max sperrt Wetten auf
-## mehr Überladungen, als die Runde hat.
+## Lauf-Daten, mit denen eine Wette ihren Gewinn würfelt.
 func side_bet_context() -> Dictionary:
 	return {"charm_ids": charm_ids(), "owned_essences": owned_essence_ids(),
-		"tier": progress_tier(), "overcharge_max": max_overcharge_stages()}
+		"tier": progress_tier()}
 
 ## Frankiermaschine: so viele 1er-Pakete prägt sie am Rundenende - je eines pro
 ## Meteor der Rundenende-Zeremonie (scene_root treibt Flug und grant).
@@ -1883,21 +1991,6 @@ func apply_encore(cleared_stages: int) -> Array[Pack]:
 		pack.price = 0  # gefunden, nicht gekauft
 		granted.append(pack)
 	return grant_packs(granted)
-
-## Schmuckkästchen: je Vorkommen und übrigem Würfel 10% Chance auf ein
-## Fixinhalt-Mini-Paket des gefundenen Materials - nie auf den Würfel selbst.
-## Liefert je Fund {material_id, copy, pack} für die Zeremonie; "copy" ist das
-## Exemplar, dem er gehört (der Dock-Platz, von dem er ausgeht), "pack" das
-## gelandete Paket.
-func apply_jewelry_box(unused_dice: Array[DieDefinition]) -> Array[Dictionary]:
-	var grants: Array[Dictionary] = []
-	for i in charm_ids().count(Charm.JEWELRY_BOX):
-		for _die in unused_dice:
-			if randf() < 0.1:
-				var material: DieMaterial = DieMaterial.all().pick_random()
-				var pack := grant_material_pack(material)
-				grants.append({"material_id": material.id, "copy": i, "pack": pack})
-	return grants
 
 ## Rampenlicht: Wird die hervorgehobene Kombination gewertet, wächst sie
 ## dauerhaft um +5 Basispunkte und +1 Mult - höchstens einmal je Runde.
@@ -2219,8 +2312,6 @@ func stake_packs_for(bet: SideBet) -> Array[Pack]:
 func can_place_side_bet(bet: SideBet) -> bool:
 	if side_bet_store_blocked(bet):
 		return false
-	if bet.condition == SideBet.Condition.OVERCHARGE and bet.target > max_overcharge_stages():
-		return false
 	match bet.stake_kind:
 		SideBet.Stake.PACKS:
 			# Der Knopf NENNT seine Ware, also wird genau sie geprüft - die Werkstatt
@@ -2383,6 +2474,7 @@ func advance_round() -> void:
 	round_scores.append(round_points)
 	round_points = 0
 	round_number += 1
+	sit_out_block = -1
 	if in_boss_round:
 		settle_clauses()
 		in_boss_round = false
@@ -2397,8 +2489,19 @@ func advance_round() -> void:
 	else:
 		_enter_normal_round(leg_round + 1)
 	leg_changed.emit()
+	press_changed.emit()  # die Bank trägt neue Blöcke (bench_blocks)
 
 ## --- Überladung (Overcharge) --------------------------------------------------
+
+## In der Boss-Runde zählt jede Überladung doppelt: fürs Geld und für den Topf.
+func overcharge_weight() -> int:
+	return BOSS_OVERCHARGE_WEIGHT if is_boss_round() else 1
+
+## Geld einer geschafften Runde: der Grundlohn plus je Balken ÜBER dem Blind.
+func round_income(stages: int) -> int:
+	if stages < 1:
+		return 0
+	return ROUND_CLEAR_MONEY + OVERCHARGE_MONEY * (stages - 1) * overcharge_weight()
 
 ## Punktebedarf der Stufe (1-basiert): der Blind, dann die Hälfte, dann je das Doppelte.
 func stage_size(stage: int) -> int:
@@ -2414,19 +2517,23 @@ func cumulative_threshold(stage: int) -> int:
 		total += stage_size(s)
 	return total
 
-## Anzahl vollständig gefüllter Überladungs-Stufen bei points (0..max_overcharge_stages).
+## Anzahl vollständig gefüllter Überladungs-Stufen bei points; nach oben offen.
 func stages_cleared(points: int) -> int:
-	var cap := max_overcharge_stages()
 	var cleared := 0
-	while cleared < cap and points >= cumulative_threshold(cleared + 1):
+	var threshold := 0
+	while cleared < STAGE_GUARD:
+		threshold += stage_size(cleared + 1)
+		if points < threshold:
+			break
 		cleared += 1
 	return cleared
 
-## Kumulative Stufen-Schwellen im Intervall (old_points, new_points], bis zum Deckel.
+## Kumulative Stufen-Schwellen im Intervall (old_points, new_points].
 func thresholds_crossed(old_points: int, new_points: int) -> Array[int]:
 	var crossed: Array[int] = []
-	for stage in range(1, max_overcharge_stages() + 1):
-		var t := cumulative_threshold(stage)
+	var t := 0
+	for stage in range(1, STAGE_GUARD + 1):
+		t += stage_size(stage)
 		if t > new_points:
 			break
 		if t > old_points:
@@ -2434,13 +2541,9 @@ func thresholds_crossed(old_points: int, new_points: int) -> Array[int]:
 	return crossed
 
 ## Balken-Fortschritt bei points: aktuelle Stufe (1-basiert), gefüllte Stufen,
-## Punkte IN der aktuellen Stufe und deren Größe. Alles geräumt -> letzte Stufe voll.
+## Punkte IN der aktuellen Stufe und deren Größe.
 func stage_progress(points: int) -> Dictionary:
-	var cap := max_overcharge_stages()
 	var cleared := stages_cleared(points)
-	if cleared >= cap:
-		var full := stage_size(cap)
-		return {"stage": cap, "cleared": cleared, "into_stage": full, "stage_size": full}
 	var current := cleared + 1
 	return {"stage": current, "cleared": cleared,
 		"into_stage": points - cumulative_threshold(cleared), "stage_size": stage_size(current)}
@@ -2457,15 +2560,16 @@ func pot_deposit_bonus() -> float:
 	return rig.deposit_bonus()
 
 ## Zahlt jede in (old_points, new_points] erreichte Überladung EINMAL je Runde ein, mit dem
-## Faktor der Runde. Die Boss-Runde zahlt erst beim Sieg.
+## Faktor der Runde. Boss-Runde: ihr Ziel zahlt erst beim Sieg, jeder weitere Balken doppelt.
 func pay_overcharge(old_points: int, new_points: int,
 		rng: RandomNumberGenerator = null) -> Array[Dictionary]:
 	var receipts: Array[Dictionary] = []
-	if is_boss_round():
-		return receipts
 	var reached := stages_cleared(new_points)
+	var gain := pot.factor() * float(overcharge_weight())
 	for number in range(maxi(bars_paid, stages_cleared(old_points)) + 1, reached + 1):
-		receipts.append(pot.deposit(number, pot.factor(), pot_deposit_bonus(), rng))
+		if is_boss_round() and number <= 1:
+			continue
+		receipts.append(pot.deposit(number, gain, pot_deposit_bonus(), rng))
 	if reached > bars_paid:
 		bars_paid = reached
 	if not receipts.is_empty():
@@ -2492,7 +2596,7 @@ func pot_take_refusal() -> String:
 		return "no_decision"
 	return rig.pot_locked(in_boss_round)
 
-## NEHMEN: je Sorte die ganzen Stücke (Snapshot obendrauf), der Rest bleibt, alle Münzen gehen mit,
+## NEHMEN: je Sorte die ganzen Stücke (Snapshot obendrauf), der Rest bleibt,
 ## der Faktor fällt auf ×1. Geld durch add_money, Energie über dem Deckel × POT_ENERGY_MONEY als Geld,
 ## Stempel ins Lager (voll: store_waiting), Module nach pending_parts. {} = nichts gebucht.
 func take_pot(rng: RandomNumberGenerator = null) -> Dictionary:
@@ -2503,11 +2607,9 @@ func take_pot(rng: RandomNumberGenerator = null) -> Dictionary:
 	pot_decision_pending = false
 	_pot_decided = true
 	var got: Dictionary = result["pieces"]
-	var coins := int(result["coins"])
 	var overflow := add_energy(int(got[Pot.WARE_ENERGY]))
 	var energy_money := overflow * POT_ENERGY_MONEY
 	add_money(int(got[Pot.WARE_MONEY]) + energy_money)
-	station_coins += coins
 	var packs: Array[Pack] = []
 	var parts: Array[ComboPart] = []
 	var uids: Array[int] = []
@@ -2526,11 +2628,9 @@ func take_pot(rng: RandomNumberGenerator = null) -> Dictionary:
 		packs_changed.emit()
 	if not parts.is_empty():
 		pending_parts_changed.emit()
-	if coins > 0:
-		station_changed.emit()
 	pot_changed.emit()
 	return {"money": int(got[Pot.WARE_MONEY]), "energy": int(got[Pot.WARE_ENERGY]),
-		"energy_money": energy_money, "coins": coins, "packs": packs, "parts": parts,
+		"energy_money": energy_money, "packs": packs, "parts": parts,
 		"uids": uids, "pieces": got, "left": result["left"], "factor_before": factor_before}
 
 ## STEHEN LASSEN: Faktor +0,5 (bis ×3), Wartungsvertrag zahlt. {} = keine Entscheidung offen.
@@ -2550,26 +2650,24 @@ func _keep_pot() -> Dictionary:
 	pot_changed.emit()
 	return {"factor_before": factor_before, "factor": pot.factor(), "money": income}
 
-## Topf für Körper und Anzeigen: Kristalle, Münzen, Stücke, Faktor, nächste Einzahlung, Entscheidung.
+## Topf für Körper und Anzeigen: Kristalle, Stücke, Faktor, nächste Einzahlung, Entscheidung.
 func pot_state() -> Dictionary:
-	var next_number := 0
-	if is_boss_round():
-		next_number = 0 if boss_paid else BOSS_POT_NUMBER + postponed
-	elif bars_paid < max_overcharge_stages():
-		next_number = bars_paid + 1
+	var next_number := bars_paid + 1
+	var missing := maxi(0, cumulative_threshold(next_number) - round_points)
+	var gain := pot.factor() * float(overcharge_weight())
+	if is_boss_round() and bars_paid < 1:
+		next_number = BOSS_POT_NUMBER + postponed
+		gain = pot.factor()
 	var bonus := pot_deposit_bonus()
-	var missing := -1
-	if next_number > 0 and not is_boss_round():
-		missing = maxi(0, cumulative_threshold(next_number) - round_points)
 	var refusal := pot_take_refusal()
-	return {"crystals": pot.crystals.duplicate(), "coins": pot.coins, "pieces": pot.pieces(rig.take_bonus()),
+	return {"crystals": pot.crystals.duplicate(), "pieces": pot.pieces(rig.take_bonus()),
 		"left": pot.left_after(rig.take_bonus()), "total": pot.total(),
 		"factor": pot.factor(), "factor_next": Pot.factor_of(pot.keeps + 1), "keeps": pot.keeps,
 		"max_keeps": Pot.MAX_KEEPS, "next_number": next_number,
-		"next_range": Pot.range_for(next_number, pot.factor(), bonus) if next_number > 0 else Vector2i.ZERO,
+		"next_range": Pot.range_for(next_number, gain, bonus),
 		"prices": Pot.PRICE.duplicate(), "decision": pot_decision_pending,
 		"take_refusal": refusal,
-		"missing": missing, "bars_paid": bars_paid, "bars": max_overcharge_stages(),
+		"missing": missing, "bars_paid": bars_paid,
 		"boss_number": BOSS_POT_NUMBER + postponed}
 
 ## --- Energie (⚡) & Schwarzmarkt -----------------------------------------------
@@ -3018,12 +3116,14 @@ func hand_block(k: int) -> int:
 		return -1
 	return k
 
-## Der Stapel einer Runde: je Hand die Würfel ihres Blocks, leere Blöcke fehlen.
-func round_blocks() -> Array:
+## Der Stapel einer Runde: je Hand die Würfel ihres Blocks, leere Blöcke fehlen, der ausgesetzte
+## (Überspannung) auch - außer with_sitting_out (der Vorrat zeigt ihn, gezogen wird er nicht).
+func round_blocks(with_sitting_out := false) -> Array:
 	var out: Array = []
+	var out_block := -1 if with_sitting_out else sitting_out_block()
 	for k in block_count():
 		var b := hand_block(k)
-		if b < 0:
+		if b < 0 or b == out_block:
 			continue
 		var dice := block_dice(b)
 		if not dice.is_empty():
@@ -3054,536 +3154,18 @@ func swap_blocks(a: int, b: int) -> bool:
 		var held := owned_pool[from_a + k]
 		owned_pool[from_a + k] = owned_pool[from_b + k]
 		owned_pool[from_b + k] = held
+	# Der ausgesetzte Block reist mit seinen Würfeln.
+	sit_out_block = _swapped_block(sit_out_block, a, b)
+	sit_out_next = _swapped_block(sit_out_next, a, b)
 	pool_changed.emit()
 	return true
 
-# --- Die STATION der Werkstatt: nur mit Stations-Münzen (Plan Abschnitt 3) ------------
-# Eine Münze öffnet die Bucht für EINE Benutzung: drei zufällige Stationen mit Ziel stehen zur
-# Wahl, die gewählte wartet, bis sie benutzt ist, dann schließt das Gitter. Die Münze ist der Preis.
-
-## Münzen im Besitz; sie kommen nur aus dem Topf und verfallen nicht.
-var station_coins := 0
-## Die Wahl nach dem Einwurf (leer = keine offen).
-var station_offers: Array[String] = []
-## Die geöffnete Station ("" = die Bucht ist zu).
-var station := ""
-const STATION_OFFER_COUNT := 3
-
-## Wirft eine Münze ein und legt drei Stationen mit Ziel aus. Leer = nichts gebucht (keine
-## Münze, schon eine Wahl offen, eine Station wartet oder keine hat ein Ziel).
-func insert_station_coin(rng: RandomNumberGenerator = null) -> Array[String]:
-	var out: Array[String] = []
-	if station_coins <= 0 or not station_offers.is_empty() or station != "":
-		return out
-	out = _roll_station_offers(rng)
-	if out.is_empty():
-		return out
-	station_coins -= 1
-	station_offers = out.duplicate()
-	station_changed.emit()
-	return out
-
-## Nimmt eine der ausgelegten Stationen; sie bleibt offen, bis sie benutzt ist.
-func choose_station(station_id: String) -> bool:
-	if not station_offers.has(station_id):
-		return false
-	station_offers.clear()
-	station = station_id
-	clear_station_options()
-	station_changed.emit()
-	return true
-
-## Hat diese Station gerade ein Ziel?
-func station_offerable(station_id: String) -> bool:
-	match station_id:
-		Station.SOULFORGE:
-			for i in owned_pool.size():
-				if not soulforge_candidates(i, 1).is_empty():
-					return true
-			return false
-		Station.FUSER:
-			var sorts := {}
-			for pack in owned_packs:
-				var sort := Pack.station_sort(pack)
-				if sort != "":
-					sorts[sort] = int(sorts.get(sort, 0)) + 1
-					if int(sorts[sort]) >= 3:
-						return true
-			return false
-		Station.RESHAPER:
-			return _sortable_count() >= 2
-		Station.MILL, Station.CONVERTER:
-			return _sortable_count() >= 1
-		Station.CHARGER:
-			for pack in owned_packs:
-				if Pack.station_sort(pack) != "" and pack.charges < STATION_CHARGE_CAP:
-					return true
-			return false
-		Station.COPIER:
-			if store_free() < 1:
-				return false
-			for pack in owned_packs:
-				if pack.stamp != null and not pack.targets_die():
-					return true
-			return false
-		Station.DISCHARGER:
-			if not press_allowed():
-				return false
-			for pack in owned_packs:
-				if discharge_refusal(pack) == "":
-					return true
-			return false
-		Station.SHREDDER:
-			return not owned_packs.is_empty()
-	return false
-
-func _sortable_count() -> int:
-	var count := 0
-	for pack in owned_packs:
-		if Pack.station_sort(pack) != "":
-			count += 1
-	return count
-
-## Die benutzte Station schließt ihr Gitter.
-func _close_station() -> void:
-	if station == "":
-		return
-	station = ""
-	clear_station_options()
-	station_changed.emit()
-
-func station_view() -> Dictionary:
-	return Station.view(station)
-
-# --- Die HANDLUNGEN der Stationen (Welle 3/4) ----------------------------------------
-# Jede Handlung: reine Vorschau station_preview, Buchung station_book (prüft und bucht atomar,
-# ungültig = {} und nichts gebucht). Eine Benutzung je Münze; Wandler und Seelenschmiede
-# schließen erst mit der Wahl.
-
-## Die Ladestation lädt höchstens bis hierhin.
-const STATION_CHARGE_CAP := 3
-## Seelenschmiede: so viele Seelen zur Wahl.
-const STATION_SOUL_OPTIONS := 3
-
-## Die gewürfelten Optionen des Wandlers (Zellen) und der Stempel, dem sie gelten.
-var station_options: Array[Dictionary] = []
-var station_option_uid := 0
-## Der Pool-Index, dem die Seelen-Optionen der Seelenschmiede gelten (-1 = keiner).
-var station_option_die := -1
-
-## Energie aus dem Schredder: ceil(Zellen × Ladungen / 3), mindestens 1.
-static func shred_energy(pack: Pack) -> int:
-	var cells := pack.stamp.size() if pack != null and pack.stamp != null else 1
-	var charges := maxi(pack.charges, 1) if pack != null else 1
-	return maxi(1, ceili(float(cells * charges) / 3.0))
-
-## Die Stempel zu den uids (null für fehlende).
-func _station_packs(uids: Array) -> Array[Pack]:
-	var out: Array[Pack] = []
-	for uid in uids:
-		out.append(pack_by_uid(int(uid)))
-	return out
-
-## Wandler-Optionen gelten nur ihrem Stempel; alles andere räumt sie.
-func clear_station_options() -> void:
-	station_options.clear()
-	station_option_uid = 0
-	station_option_die = -1
-
-## Reine Vorschau: {ok, error, gain, consumes, result (Pack-Kopie oder null), new_shape,
-## options, soul}. uids in Schlitz-Reihenfolge (-1/0 = leer); arg je Station:
-## Formfräse {cell: Vector2i, add: bool}, Wandler {option: int}, Seelenschmiede {die, option}.
-## Kosten gibt es keine: die Münze war der Preis. Der Entlader bucht nie selbst.
-func station_preview(uids: Array, arg: Dictionary = {}) -> Dictionary:
-	var out := {"ok": false, "error": "", "gain": 0,
-		"consumes": [] as Array[int], "result": null, "new_shape": false, "options": [], "soul": {}}
-	if station == "":
-		out["error"] = "none"
-		return out
-	var packs := _station_packs(uids)
-	match station:
-		Station.CHARGER:
-			_preview_charge(packs, out)
-		Station.SHREDDER:
-			_preview_shred(packs, out)
-		Station.COPIER:
-			_preview_copy(packs, out)
-		Station.CONVERTER:
-			_preview_convert(packs, arg, out)
-		Station.FUSER:
-			_preview_fuse(packs, out)
-		Station.RESHAPER:
-			_preview_reshape(packs, out)
-		Station.MILL:
-			_preview_mill(packs, arg, out)
-		Station.DISCHARGER:
-			_preview_discharge(packs, out)
-		Station.SOULFORGE:
-			_preview_soulforge(arg, out)
-		_:
-			out["error"] = "none"
-	if out["error"] == "" and station == Station.DISCHARGER and not press_allowed():
-		out["error"] = "used"
-	out["ok"] = out["error"] == ""
-	return out
-
-func _first(packs: Array[Pack], out: Dictionary) -> Pack:
-	var pack: Pack = packs[0] if not packs.is_empty() else null
-	if pack == null:
-		out["error"] = "empty"
-	return pack
-
-func _preview_charge(packs: Array[Pack], out: Dictionary) -> void:
-	var pack := _first(packs, out)
-	if pack == null:
-		return
-	if Pack.station_sort(pack) == "":
-		out["error"] = "sort"
-		return
-	if pack.charges >= STATION_CHARGE_CAP:
-		out["error"] = "max"
-		return
-	var after := _station_copy_of(pack)
-	after.charges = pack.charges + 1
-	after.charges_max = maxi(pack.charges_max, after.charges)
-	out["result"] = after
-
-func _preview_shred(packs: Array[Pack], out: Dictionary) -> void:
-	var pack := _first(packs, out)
-	if pack == null:
-		return
-	out["gain"] = mini(shred_energy(pack), energy_cap())
-	out["consumes"] = [pack.pack_uid] as Array[int]
-
-func _preview_copy(packs: Array[Pack], out: Dictionary) -> void:
-	var pack := _first(packs, out)
-	if pack == null:
-		return
-	if pack.stamp == null or pack.targets_die():
-		out["error"] = "sort"
-		return
-	if store_free() < 1:
-		out["error"] = "store"
-		return
-	var copy := Pack.copied(pack)
-	copy.charges = 1
-	copy.charges_max = 1
-	out["result"] = copy
-
-func _preview_convert(packs: Array[Pack], arg: Dictionary, out: Dictionary) -> void:
-	var pack := _first(packs, out)
-	if pack == null:
-		return
-	if Pack.station_sort(pack) == "":
-		out["error"] = "sort"
-		return
-	if not station_options.is_empty() and station_option_uid != pack.pack_uid:
-		out["error"] = "rolled"  # gewürfelt ist für einen anderen Stempel
-		return
-	var rolled := not station_options.is_empty()
-	out["options"] = station_options.duplicate() if rolled else []
-	out["repick"] = rolled
-	if not rolled:
-		return
-	var pick := int(arg.get("option", -1))
-	if pick < 0 or pick >= station_options.size():
-		out["error"] = "pick"
-		return
-	var after := _station_copy_of(pack)
-	_fill_uniform(after.stamp, station_options[pick])
-	out["result"] = after
-
-func _preview_fuse(packs: Array[Pack], out: Dictionary) -> void:
-	for i in 3:
-		if i >= packs.size() or packs[i] == null:
-			out["error"] = "empty"
-			return
-	var sort := Pack.station_sort(packs[0])
-	var rank := 0
-	var budget := 0
-	var charges := 0
-	for pack in packs.slice(0, 3):
-		if Pack.station_sort(pack) == "":
-			out["error"] = "sort"
-			return
-		if Pack.station_sort(pack) != sort:
-			out["error"] = "mixed"
-			return
-		rank = maxi(rank, BossStamp.class_rank(pack.stamp.klass()))
-		budget += pack.stamp.budget()
-		charges = maxi(charges, pack.charges)
-	var klass := BossStamp.next_class(BossStamp.CLASS_ORDER[rank])
-	var after := _station_copy_of(packs[0])
-	after.charges = charges
-	after.charges_max = maxi(charges, after.charges_max)
-	Pack.retier(after, Pack.tier_of_class(klass))
-	after.set_meta("fuse_class", klass)
-	after.set_meta("fuse_budget", budget)
-	out["result"] = after
-	out["new_shape"] = true
-	out["consumes"] = [packs[0].pack_uid, packs[1].pack_uid, packs[2].pack_uid] as Array[int]
-
-func _preview_reshape(packs: Array[Pack], out: Dictionary) -> void:
-	var donor: Pack = packs[0] if packs.size() > 0 else null
-	var form: Pack = packs[1] if packs.size() > 1 else null
-	if donor == null or form == null:
-		out["error"] = "empty"
-		return
-	if Pack.station_sort(donor) == "":
-		out["error"] = "donor"
-		return
-	if Pack.station_sort(form) == "":
-		out["error"] = "form"
-		return
-	var after := _reshaped(donor, form)
-	out["result"] = after
-	out["consumes"] = [donor.pack_uid] as Array[int]
-
-func _preview_mill(packs: Array[Pack], arg: Dictionary, out: Dictionary) -> void:
-	var pack := _first(packs, out)
-	if pack == null:
-		return
-	if Pack.station_sort(pack) == "":
-		out["error"] = "sort"
-		return
-	if not arg.has("cell"):
-		out["error"] = "cell"
-		return
-	var cell: Vector2i = arg["cell"]
-	var adding := bool(arg.get("add", true))
-	var spots := pack.stamp.add_spots() if adding else pack.stamp.remove_spots()
-	if not spots.has(cell):
-		out["error"] = "cell"
-		return
-	var offs: Array = pack.stamp.base_offsets()
-	if adding:
-		offs.append(cell)
-	else:
-		offs.erase(cell)
-	var budget := pack.stamp.budget()
-	var effect := pack.stamp.cell_at(0).duplicate(true)
-	if StampNet.kind_of(effect) == StampNet.KIND_VALUE:
-		effect = StampNet.value_cell(BossStamp.card_value(budget, offs.size()))
-	var after := _station_copy_of(pack)
-	after.stamp = BossStamp.of_offsets(offs, effect, pack.stamp.tier)
-	after.set_meta("budget", budget)
-	out["result"] = after
-
-## Entlader: jeder Stempel im Schlitz muß entladbar sein; gebucht wird mit dem Prägen.
-func _preview_discharge(packs: Array[Pack], out: Dictionary) -> void:
-	var count := 0
-	for pack in packs:
-		if pack == null:
-			continue
-		var err := discharge_refusal(pack)
-		if err != "":
-			out["error"] = err
-			return
-		count += 1
-	if count == 0:
-		out["error"] = "empty"
-		return
-	var shots := 0
-	for pack in packs:
-		if pack != null:
-			shots += discharge_shots(pack)
-	out["gain"] = shots
-
-## Warum dieser Stempel nicht in den Entlader darf ("" = er darf).
-static func discharge_refusal(pack: Pack) -> String:
-	if pack == null:
-		return "empty"
-	if pack.targets_die():
-		return "soul"
-	if pack.is_catalyst() or pack.stamp == null or not pack.blind_allowed():
-		return "blind_forbidden"
-	return ""
-
-## Seelenschmiede: das Ziel ist ein beseelter Würfel; gewürfelt wird einmal, für ihn.
-func _preview_soulforge(arg: Dictionary, out: Dictionary) -> void:
-	var index := int(arg.get("die", -1))
-	if index < 0 or index >= owned_pool.size():
-		out["error"] = "die"
-		return
-	var die := owned_pool[index]
-	var old := Essence.by_id(die.essence_id) if Essence.is_valid_id(die.essence_id) else null
-	if old == null:
-		out["error"] = "soulless"
-		return
-	if not station_options.is_empty() and station_option_die != index:
-		out["error"] = "rolled"
-		return
-	var rolled := not station_options.is_empty()
-	out["options"] = station_options.duplicate() if rolled else []
-	out["repick"] = rolled
-	if not rolled:
-		if soulforge_candidates(index).is_empty():
-			out["error"] = "no_souls"
-		return
-	var pick := int(arg.get("option", -1))
-	if pick < 0 or pick >= station_options.size():
-		out["error"] = "pick"
-		return
-	out["soul"] = {"die": index, "old": die.essence_id, "new": String(station_options[pick]["essence"])}
-
-## Die Seelen gleicher Seltenheit, die der Würfel bekommen könnte (ohne seine, ohne Unikate im Besitz).
-func soulforge_candidates(index: int, count := 99, rng: RandomNumberGenerator = null) -> Array[String]:
-	if index < 0 or index >= owned_pool.size():
-		return []
-	var essence_id := owned_pool[index].essence_id
-	if not Essence.is_valid_id(essence_id):
-		return []
-	return DiceOffer.soul_options(owned_essence_ids(), int(Essence.by_id(essence_id).rarity), essence_id,
-		count, rng)
-
-## Kopie mit DERSELBEN uid (eine Veränderung am Ort).
-func _station_copy_of(pack: Pack) -> Pack:
-	var copy := Pack.copied(pack)
-	copy.pack_uid = pack.pack_uid
-	return copy
-
-## Jede Zelle trägt cell (gleichförmig).
-static func _fill_uniform(stamp: BossStamp, cell: Dictionary) -> void:
-	for entry in stamp.cells:
-		entry["cell"] = cell.duplicate(true)
-
-## Die Wirkung des Spenders auf der Form; Zahl = Spender-Budget / Zellen der Form.
-func _reshaped(donor: Pack, form: Pack) -> Pack:
-	var after := Pack.copied(donor)
-	after.pack_uid = form.pack_uid
-	after.stamp = form.stamp.copy()
-	var effect := donor.stamp.cell_at(0).duplicate(true)
-	if StampNet.kind_of(effect) == StampNet.KIND_VALUE:
-		effect = StampNet.value_cell(BossStamp.card_value(donor.stamp.budget(), form.stamp.size()))
-	_fill_uniform(after.stamp, effect)
-	after.charges = form.charges
-	after.charges_max = form.charges_max
-	Pack.retier(after, form.tier)
-	return after
-
-## Bucht die Handlung der offenen Station und schließt sie. {} = ungültig, nichts gebucht. Sonst
-## {result: Pack (verändert oder neu, null beim Schredder), consumed: [uid], gain, options} -
-## result.pack_uid ist der Platz im Lager.
-func station_book(uids: Array, arg: Dictionary = {}, rng: RandomNumberGenerator = null) -> Dictionary:
-	if station == Station.CONVERTER:
-		return _book_convert(uids, arg, rng)
-	if station == Station.SOULFORGE:
-		return _book_soulforge(arg, rng)
-	if station == Station.DISCHARGER:
-		return {}  # der Entlader bucht mit dem Prägen (press_cards)
-	var preview := station_preview(uids, arg)
-	if not bool(preview["ok"]):
-		return {}
-	var packs := _station_packs(uids)
-	var result: Pack = preview["result"]
-	var consumed: Array[int] = preview["consumes"]
-	match station:
-		Station.FUSER:
-			var klass := String(result.get_meta("fuse_class"))
-			var budget := int(result.get_meta("fuse_budget"))
-			result.remove_meta("fuse_class")
-			result.remove_meta("fuse_budget")
-			var effect := packs[0].stamp.cell_at(0).duplicate(true)
-			var shape := BossStamp.roll_class_shape(klass, rng)
-			var offsets: Array = BossStamp.SHAPES[shape]
-			if StampNet.kind_of(effect) == StampNet.KIND_VALUE:
-				effect = StampNet.value_cell(BossStamp.card_value(budget, offsets.size()))
-			result.stamp = BossStamp.of_offsets(offsets, effect, packs[0].stamp.tier)
-			result.pack_uid = 0
-		Station.MILL:
-			result.remove_meta("budget")
-	_station_remove(consumed)
-	var gain := 0
-	if station == Station.SHREDDER:
-		gain = int(preview["gain"]) - add_energy(int(preview["gain"]))
-		result = null
-	elif result != null and result.pack_uid > 0:
-		_station_replace(result)
-	elif result != null:
-		result = _stash_pack(result)
-	_sort_packs()
-	packs_changed.emit()
-	_close_station()
-	return {"result": result, "consumed": consumed, "gain": gain, "options": []}
-
-func _station_remove(uids: Array[int]) -> void:
-	for uid in uids:
-		var index := pack_index_of(uid)
-		if index >= 0:
-			owned_packs.remove_at(index)
-	if not uids.is_empty():
-		_admit_waiting()
-
-## Ersetzt den Stempel derselben uid (Ort bleibt, Inhalt neu).
-func _station_replace(pack: Pack) -> void:
-	var index := pack_index_of(pack.pack_uid)
-	if index >= 0:
-		owned_packs[index] = pack
-
-## Wandler: erst WÜRFELN (einmal, für diesen Stempel), dann WÄHLEN - das schließt die Station.
-func _book_convert(uids: Array, arg: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
-	var preview := station_preview(uids, arg)
-	var packs := _station_packs(uids)
-	var pack: Pack = packs[0] if not packs.is_empty() else null
-	if pack == null:
-		return {}
-	if station_options.is_empty():
-		if not bool(preview["ok"]):
-			return {}
-		station_options = pack.stamp.effect_options(rng)
-		station_option_uid = pack.pack_uid
-		station_changed.emit()
-		return {"result": null, "consumed": [] as Array[int], "gain": 0,
-			"options": station_options.duplicate()}
-	if not bool(preview["ok"]):
-		return {}
-	var result: Pack = preview["result"]
-	_station_replace(result)
-	_sort_packs()
-	packs_changed.emit()
-	_close_station()
-	return {"result": result, "consumed": [] as Array[int], "gain": 0, "options": []}
-
-## Seelenschmiede: erst WÜRFELN (einmal, für diesen Würfel), dann WÄHLEN - die neue Seele ersetzt
-## die alte und die Station schließt. Ergebnis wie station_book, dazu soul {die, old, new}.
-func _book_soulforge(arg: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
-	var preview := station_preview([], arg)
-	if not bool(preview["ok"]):
-		return {}
-	var index := int(arg.get("die", -1))
-	if station_options.is_empty():
-		for essence_id in soulforge_candidates(index, STATION_SOUL_OPTIONS, rng):
-			station_options.append({"essence": essence_id})
-		station_option_die = index
-		station_changed.emit()
-		return {"result": null, "consumed": [] as Array[int], "gain": 0,
-			"options": station_options.duplicate(), "soul": {}}
-	var soul: Dictionary = preview["soul"]
-	var die := owned_pool[index]
-	CardStamping.apply_essence(die, String(soul["new"]))
-	clear_essence_state(die)
-	note_pool_changed()
-	_close_station()
-	return {"result": null, "consumed": [] as Array[int], "gain": 0, "options": [], "soul": soul}
-
-## Drei verschiedene Stationen mit Ziel, gleichverteilt.
-func _roll_station_offers(rng: RandomNumberGenerator) -> Array[String]:
-	var pool: Array = []
-	for station_id in Station.IDS:
-		if station_offerable(station_id):
-			pool.append(station_id)
-	var offers: Array[String] = []
-	while offers.size() < STATION_OFFER_COUNT and not pool.is_empty():
-		var picked: Variant = _rng_pick(pool, rng)
-		pool.erase(picked)
-		offers.append(String(picked))
-	return offers
-
-func _rng_pick(pool: Array, rng: RandomNumberGenerator) -> Variant:
-	if pool.is_empty():
-		return null
-	var i := rng.randi_range(0, pool.size() - 1) if rng != null else randi_range(0, pool.size() - 1)
-	return pool[i]
+static func _swapped_block(block: int, a: int, b: int) -> int:
+	if block == a:
+		return b
+	if block == b:
+		return a
+	return block
 
 # --- Expansions (docs/plan_apparate_und_topf_bau.md) ------------------------------------
 # Aufrufreihe je Hand, für RoundEngine und scene_root gleich:
@@ -3607,8 +3189,6 @@ var _rig_round_ended := false
 var _throw_snapshot: Dictionary = {}
 ## Beleg des Topfs, den das Live-System zur neuen Etappe geleert hat ({} = keiner).
 var last_leg_pot_cleared: Dictionary = {}
-## Münzen, die das Live-System beim Leeren ausgab.
-var last_leg_pot_coins := 0
 ## Letzter Wraparound {from, to} ({} = keiner seit Rundenbeginn).
 var last_wraparound: Dictionary = {}
 
@@ -3775,13 +3355,12 @@ func _begin_rig_round() -> void:
 	expansions_changed.emit()
 
 ## Geld der Expansions am Rundenende, EINMAL je Runde gebucht: [{patch, expansion, name, money}].
-## blocks_left = Blöcke, die in dieser Runde nie geworfen wurden (Standby).
-func round_end_rig_income(blocks_left: int) -> Array[Dictionary]:
+func round_end_rig_income() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	if _rig_round_ended or rig.is_empty():
 		return out
 	_rig_round_ended = true
-	for entry in rig.end_round({"blocks_left": maxi(0, blocks_left)}):
+	for entry in rig.end_round():
 		var patch := Patch.make(String(entry["patch"]))
 		out.append({"patch": entry["patch"], "expansion": patch.expansion if patch != null else "",
 			"name": Patch.name_of(String(entry["patch"])), "money": int(entry["money"])})
@@ -3789,19 +3368,12 @@ func round_end_rig_income(blocks_left: int) -> Array[Dictionary]:
 	expansions_changed.emit()
 	return out
 
-## Neue Etappe nach dem Boss: das Live-System beginnt mit leerem Topf und Faktor ×1; seine Münzen
-## gehen an den Spieler, denn genommen wird dort nie.
+## Neue Etappe nach dem Boss: das Live-System beginnt mit leerem Topf und Faktor ×1.
 func _begin_rig_leg() -> void:
 	last_leg_pot_cleared = {}
-	last_leg_pot_coins = 0
 	if rig.pot_clears_on_leg() and (not pot.is_empty() or pot.keeps > 0):
 		last_leg_pot_cleared = pot.clear()
-		last_leg_pot_coins = pot.coins
-		station_coins += pot.coins
-		pot.coins = 0
 		pot.keeps = 0
-		if last_leg_pot_coins > 0:
-			station_changed.emit()
 		pot_changed.emit()
 
 ## Vor dem ersten Wurf jedes Blocks.

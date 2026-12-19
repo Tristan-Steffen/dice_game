@@ -45,16 +45,13 @@ func open(pot: Dictionary) -> void:
 func close() -> void:
 	visible = false
 
-## Was NEHMEN bringt: [{kind, text}] je Sorte mit ganzen Stücken, dazu die Münzen.
+## Was NEHMEN bringt: [{kind, text}] je Sorte mit ganzen Stücken.
 static func take_entries(pot: Dictionary) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for kind: String in PotReadoutView.KINDS:
 		var n := PotReadoutView._by_kind(pot.get("pieces", {}), kind)
 		if n > 0:
 			out.append({"kind": kind, "text": piece_phrase(kind, n)})
-	var coins := int(pot.get("coins", 0))
-	if coins > 0:
-		out.append({"kind": PotReadoutView.KIND_COIN, "text": piece_phrase(PotReadoutView.KIND_COIN, coins)})
 	return out
 
 static func piece_phrase(kind: String, n: int) -> String:
@@ -63,8 +60,6 @@ static func piece_phrase(kind: String, n: int) -> String:
 			return "$" + PotReadoutView.group_digits(n)
 		PotReadoutView.KIND_ENERGY:
 			return "%s Energie" % PotReadoutView.group_digits(n)
-		PotReadoutView.KIND_COIN:
-			return "%s %s" % [PotReadoutView.group_digits(n), "Münze" if n == 1 else "Münzen"]
 	return "%s Ware" % PotReadoutView.group_digits(n)
 
 ## Kristalle, die nach dem Nehmen liegen bleiben (GameRun.pot_state()["left"]).

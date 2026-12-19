@@ -18,13 +18,10 @@ extends Node3D
 @export var rest_time_required: float = 0.2
 
 const HAND_SIZE := RoundEngine.HAND_SIZE
-const MONEY_PER_ROUND_CLEAR := RoundEngine.MONEY_PER_ROUND_CLEAR
-const MONEY_PER_UNUSED_DIE := RoundEngine.MONEY_PER_UNUSED_DIE
 
 ## Auszahlungs-Animation der Rundenbonus-Zeilen im Hub.
 const PAYOUT_FLASH_DURATION := 0.3
 const PAYOUT_TEXT_HOLD_DURATION := 0.35
-const DIE_PAYOUT_STEP_INTERVAL := 0.09
 ## Charms zahlen langsamer als Würfel - jeder Posten soll einzeln lesbar sein.
 const CHARM_PAYOUT_STEP_INTERVAL := 0.45
 ## Start-Takt der Frankiermaschinen-Salve: die Meteore starten dicht
@@ -247,7 +244,6 @@ var charm_library: CharmLibraryView
 ## Fenster-UI); scene_root spricht ihn nur über open()/closed an.
 var charm_shop: ShopController
 var debug_parts: DebugPartsView
-var debug_stations: DebugStationsView
 ## Die Ladungs-Bank in der Geld-Ecke - das physische Gegenstück der ⚡-Börse.
 var energy_bank: EnergyBankView
 var _energy_bank_px := Rect2()
@@ -657,7 +653,6 @@ var tray_drag_index: int = -1
 ## Block-Tausch am Seitenband der Fassung: gegriffene Reihe und die unter dem Zeiger (-1 = keine).
 var block_drag_row := -1
 var block_drag_over := -1
-var block_drag_start := Vector2.ZERO
 var _block_posed := {}
 var tray_drag_start_pos: Vector2
 var tray_is_dragging: bool = false
@@ -903,7 +898,6 @@ func _setup_table_screen() -> void:
 	table_screen.link_score_strips()
 	table_screen.take_action_button.pressed.connect(_on_take_button_pressed)
 	table_screen.roll_action_button.pressed.connect(_on_throw_button_pressed)
-	table_screen.bank_action_button.pressed.connect(_on_bank_button_pressed)
 	table_screen.log_action_button.pressed.connect(_on_log_button_pressed)
 
 	# Rechts NEBEN der Grube der Wett-Tresen, dann das Chip-Tray. Der Tresen ist die Knopf-Spalte und meldet seine Maße selbst
@@ -1039,9 +1033,6 @@ func _bake_deck_soon() -> void:
 			row = row.expand(Vector2(at.x + row.size.y * 0.5, row.end.y))
 		reserved.append(row.expand(Vector2(row.position.x, table_screen.score_rect.position.y)))
 	var furniture: Array = [["POOL", _pool_feeder_px(), PcbDeckView.KIND_POOL]]
-	var bay := table_screen.workshop_window.station_rect_global()
-	if bay.size.x > 0.0:
-		furniture.append(["STATION", bay, PcbDeckView.KIND_MARKET])
 	table_screen.bake_deck(furniture, reserved)
 
 ## Loch samt Fassung des Ladestreifens in Display-Pixeln - unter ihr druckt das Deck nichts.
@@ -1098,7 +1089,7 @@ func _place_workshop_strip() -> Rect2:
 	quiet.append((frame["store"] as Rect2).grow(u))
 	table_screen.store_rect = frame["store"]
 	var bench_rect := workshop.bench_rect() if workshop != null else bounds
-	bench_rect = bench_rect.merge(_bank_px["bench"]).merge(frame["station"])
+	bench_rect = bench_rect.merge(_bank_px["bench"])
 	# Das Lager endet auf der Hub-Unterkante.
 	var window_end := (frame["store_window"] as Rect2).end.y
 	if window_end > hub_bottom + 0.5:
@@ -1109,11 +1100,9 @@ func _place_workshop_strip() -> Rect2:
 			% (frame["store"] as Rect2).end.y)
 	if bench_rect.end.x > float(TableScreen.RESOLUTION.x) - WORKSHOP_RIGHT_MARGIN:
 		push_warning("Werkstatt reicht über die Anzeige: %.1f px" % bench_rect.end.x)
-	quiet.append((frame["station"] as Rect2).grow(u))
 	table_screen.set_deck_quiet_rects(quiet)
 	if workshop != null:
 		_place_store_body(workshop)
-		_place_station_bay(workshop)
 	_free_own_child("WorkshopClickZone")  # eine Neuplatzierung ersetzt sie
 	var hits: Array[Rect2] = workshop.hit_rects() if workshop != null \
 		else [bench_rect] as Array[Rect2]
@@ -1373,28 +1362,6 @@ func _setup_debug_parts() -> void:
 		debug_parts.center_in(table_screen.hub.size)
 		debug_parts.move_to_front()
 		debug_parts.toggle_list())
-	debug_stations = DebugStationsView.new()
-	table_screen.hub.add_child(debug_stations)
-	debug_stations.station_chosen.connect(_on_debug_station_chosen)
-	table_screen.hub.debug_stations_requested.connect(func() -> void:
-		debug_stations.center_in(table_screen.hub.size)
-		debug_stations.move_to_front()
-		debug_stations.toggle_list())
-
-## Die Station steht sofort, ohne Münze; "" schließt die Bucht.
-func _on_debug_station_chosen(station_id: String) -> void:
-	if run == null:
-		return
-	run.station_offers.clear()
-	run.clear_station_options()
-	run.station = station_id
-	run.station_changed.emit()
-	if table_screen.workshop_window != null:
-		table_screen.workshop_window.refresh()
-	if debug_stations.is_open():
-		debug_stations.toggle_list()
-	if phase == Phase.IDLE or phase == Phase.SHOP:
-		_zoom_to_mode(CameraRig.Mode.WORKSHOP)
 
 ## Das gewählte Modul nimmt den normalen Weg: es wartet, der EINBAU fragt nach dem Platz.
 func _on_debug_part_chosen(part_id: String) -> void:
@@ -1867,11 +1834,6 @@ func _sync_installed_windows() -> void:
 		table_screen.hub.set_progress_tier(run.progress_tier())
 	if table_screen != null:
 		table_screen.set_side_bet_installed(true)
-
-## Welche Material-Gravuren das Schmuckkästchen an diesem Rundenende gefunden
-## hat - gebucht beim Rundenabschluss, gezeigt an seinem Dock-Platz in der
-## Charm-Zeremonie.
-var _jewelry_box_upgrades: Array[Dictionary] = []
 
 ## Die Sonderposten, die das Füllhorn an diesem Rundenende gebucht hat - je
 ## Dock-Exemplar eines, gezeigt an seinem Platz in der Charm-Zeremonie.
@@ -2361,8 +2323,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			_close_round_log()
 			return
 		# Rechtsklick an der Prägebank: drehen, heimschicken oder den Block abwählen.
-		if _station_right_click(event.position):
-			return
 		if _bench_right_click(event.position):
 			return
 		# Die Grube ist während der Runde frei begehbar - der Spieler darf sich
@@ -2502,12 +2462,8 @@ func _on_bench_press_requested() -> void:
 	var bench := table_screen.press_bench if table_screen != null else null
 	if bench == null or run == null or bench.ceremony_running():
 		return
-	var workshop: WorkshopView = table_screen.workshop_window
-	if workshop != null:
-		workshop.hold_station = true  # die Entlader-Stempel brennen erst nach der Zeremonie
-	var result := run.press_cards(bench.plan(), bench.block_row())
+	var result := run.press_cards(bench.plan(), null, bench.discharge)
 	if result.is_empty():
-		_release_station_hold()
 		return
 	_sfx(&"bench_press")
 	_press_gen += 1
@@ -2520,16 +2476,7 @@ func _on_bench_press_requested() -> void:
 		if run != launched or generation != _press_gen:
 			return
 		_transferring = false
-		_release_station_hold()
 		_on_pool_changed())
-
-## Die Entlader-Schlitze dürfen wieder vergessen, was die Prägung verbraucht hat.
-func _release_station_hold() -> void:
-	var workshop: WorkshopView = table_screen.workshop_window if table_screen != null else null
-	if workshop == null or not workshop.hold_station:
-		return
-	workshop.hold_station = false
-	workshop.refresh()
 
 ## Der EINE Aufräum-Pfad, HART: die Bank springt ans Ende, die Stempel liegen sofort daheim.
 func _settle_transfer() -> void:
@@ -2539,7 +2486,6 @@ func _settle_transfer() -> void:
 	_press_gen += 1
 	_bench_stamps_home_hard()
 	_transferring = false
-	_release_station_hold()
 
 #endregion
 
@@ -2556,8 +2502,7 @@ func _sync_data_cells() -> void:
 	_place_store_body(workshop)
 
 ## Rechtsklick an der Bank (nur an der Werkstatt-Station): über einem Leser fährt sein Riegel
-## heraus und heim, über dem Brett dreht der geführte Stempel, über der leeren Bank wählt er den
-## Block ab.
+## heraus und heim, über dem Brett dreht der geführte Stempel.
 func _bench_right_click(screen_pos: Vector2) -> bool:
 	var bench := table_screen.press_bench if table_screen != null else null
 	if bench == null or not bench.visible or bench.ceremony_running():
@@ -2574,11 +2519,6 @@ func _bench_right_click(screen_pos: Vector2) -> bool:
 		return true
 	if int(bench.laid_at(pixel)["index"]) >= 0:
 		return bench.right_click(pixel)
-	var over := bench.board_side_rect().has_point(pixel)
-	if over and bench.block_row() >= 0 and not _bench_cards_laid():
-		bench.show_block(-1)
-		_sfx(&"pack_pick", 0.0, 0.75)
-		return true
 	return false
 
 ## Die halbe Welt-Ausdehnung eines Display-Rechtecks (x quer, y längs).
@@ -3686,7 +3626,7 @@ func _sink_pool_tray() -> void:
 	if not _pool_standing or pool_tray_view == null or table_screen == null:
 		return
 	# Der Vorrat braucht jeden Sitz: die Würfel der Prägebank sind sofort daheim.
-	_bench_dice_home_hard(false)
+	_bench_dice_home_hard()
 	# Der Träger braucht seinen ganzen Sitz-Plan, bevor sein Loch daran gemessen wird.
 	pool_tray_view.ensure_capacity(maxi(_round_seat_count, 1))
 	var field := _pool_field()
@@ -3746,7 +3686,7 @@ func _die_out(def: DieDefinition) -> bool:
 ## Wird der Sitz in dieser Runde noch gezogen?
 func _seat_pending(seat: int) -> bool:
 	for d in range(next_draw_index, round_pool_kinds.size()):
-		if _seat_of(d) == seat:
+		if _seat_of(d) == seat and not _sits_out(round_pool_kinds[d]):
 			return true
 	return false
 
@@ -3951,7 +3891,7 @@ const DECK_GLASS_MAX_SCALE := 6.0
 const DECK_GLASS_MAX_EDGE := 2048.0
 
 ## Die Kopfzeile sagt, was der Tipp tut.
-const DECK_GLASS_TITLE := "Tippen legt den Block auf die Prägebank"
+const DECK_GLASS_TITLE := "Ziehen tauscht zwei Würfel im Block · Tippen fährt zur Werkstatt"
 
 ## Steht die Ansicht? Dieses Bit ist der EINE Schreiber, und die Marke schützt jede
 ## Fahrt.
@@ -4222,7 +4162,8 @@ func _sync_pool_feeder(hard := false) -> void:
 		shown.append(i < pool_tray_view.slot_defs.size() and pool_tray_view.slot_defs[i] != null)
 		# In der Runde leuchten nur Sitze, die noch gezogen werden; gespielte Würfel sitzen dunkel.
 		waiting.append(shown[i] and (not live or _seat_pending(i)))
-	var first := _seat_of(next_draw_index) if live and next_draw_index < round_pool_kinds.size() else -1
+	var next_draw := int(_next_live_draw()["draw"])
+	var first := _seat_of(next_draw) if live and next_draw < round_pool_kinds.size() else -1
 	var state := PoolFeederSled.feeder_state(rows, columns, waiting, _pool_feeder_marks(), live, 0, first)
 	hard = hard or not pool_tray_view.is_visible_in_tree()
 	pool_feeder_sled.seat(state["seats"], hard)
@@ -4248,10 +4189,20 @@ func _sync_pool_feeder(hard := false) -> void:
 		/ DiceTrayView.SPACING.x, front)
 	var lamps: Array = (state["lamps"] as Array).duplicate()
 	var grip := block_drag_row if block_drag_row >= 0 else _block_grip_under_pointer()
-	if grip < 0:
-		grip = _block_shown_row()
-	if grip >= 0 and grip < lamps.size():
-		lamps[grip] = PoolFeederSled.GEWAEHLT
+	var marked: Array[int] = [grip] if grip >= 0 else _block_shown_rows()
+	for row in marked:
+		if row >= 0 and row < lamps.size():
+			lamps[row] = PoolFeederSled.GEWAEHLT
+	# Überspannung: der aussetzende Block steht rot; Treffer neben der Bank blitzen.
+	var out_row := _sitting_out_row()
+	if out_row >= 0 and out_row < lamps.size():
+		lamps[out_row] = PoolFeederSled.ERSATZ
+	var now := Time.get_ticks_msec()
+	for row: int in _vorrat_flash.keys():
+		if int(_vorrat_flash[row]) < now:
+			_vorrat_flash.erase(row)
+		elif row < lamps.size():
+			lamps[row] = PoolFeederSled.NAECHSTER
 	if block_drag_over >= 0 and block_drag_over != block_drag_row and block_drag_over < lamps.size():
 		lamps[block_drag_over] = PoolFeederSled.NAECHSTER
 	pool_feeder_sled.set_row_states(lamps, 0)
@@ -4306,14 +4257,13 @@ func _sync_deck_glass_hint() -> void:
 	var info := window.grid().info_at(at) if at.x >= 0.0 else {}
 	window.set_info(info.get("def"), int(info.get("face", -1)))
 
-## Tipp auf ein Netz WÄHLT: sein Block kommt auf die Prägebank, das Raster schließt, und die
-## Kamera fährt an die WERKSTATT. Die gemerkte Station wird dabei vergessen.
+## Tipp auf ein Netz: das Raster schließt, und die Kamera fährt an die WERKSTATT (die Bank wählt
+## der Tisch). Die gemerkte Station wird dabei vergessen.
 func _on_deck_glass_cell_pressed(index: int) -> void:
 	if not _deck_glass or run == null:
 		return
 	if index < 0 or index >= run.owned_pool.size():
 		return
-	_bench_show_block(index)
 	_deck_glass_home = {}
 	_close_deck_glass()
 	# again: wer das Raster AN der Werkstatt aufschlug, steht schon im Modus WORKSHOP.
@@ -5966,7 +5916,6 @@ func _drop_data_cells() -> void:
 		if flying is Node and is_instance_valid(flying):
 			(flying as Node).queue_free()
 	_flying_stamps.clear()
-	_station_hard()
 	_store_stamps_hard()
 	_hovered_pack_uid = 0
 
@@ -6228,7 +6177,7 @@ func _leave_opening_frame() -> void:
 	camera_rig.restore_pose(home)
 
 func _open_pack_choice(choice: PackChoice) -> void:
-	_bench_dice_home_hard(false)
+	_bench_dice_home_hard()
 	_choice = choice
 	_choice_leaving = false
 	_choice_landed = false
@@ -6772,14 +6721,13 @@ func _block_of_row(row: int) -> int:
 	return -1
 
 func _try_start_block_drag(screen_pos: Vector2) -> bool:
-	if not _block_swap_live() and not _block_tap_live():
+	if not _block_swap_live():
 		return false
 	var row := _label_row_at(screen_pos)
 	if row < 0 or _block_of_row(row) < 0:
 		return false
 	block_drag_row = row
 	block_drag_over = row
-	block_drag_start = screen_pos
 	camera_rig.set_tilt_locked(true)
 	return true
 
@@ -6796,13 +6744,9 @@ func _handle_block_drag_input(event: InputEvent) -> void:
 			and event.button_index == MOUSE_BUTTON_LEFT:
 		var from := block_drag_row
 		var to := block_drag_over
-		var tapped := (event as InputEventMouseButton).position.distance_to(block_drag_start) \
-			<= REORDER_DRAG_THRESHOLD
 		_end_block_drag()
 		if to >= 0 and to != from and _block_swap_live():
 			_swap_block_rows(from, to)
-		elif to == from and tapped and _block_tap_live():
-			_bench_toggle_row(from)
 
 func _end_block_drag() -> void:
 	block_drag_row = -1
@@ -6810,7 +6754,7 @@ func _end_block_drag() -> void:
 	camera_rig.release_tilt_immediately()
 
 # --- Die AUFGEKLAPPTEN WÜRFEL der PRÄGEBANK (Plan docs/plan_wuerfel_abwicklung.md) ---------
-# Der Block der Bank kommt als ECHTE Würfel: Trage-Bogen vom Sitz in seine Spalte des Bretts,
+# Die Blöcke der Bank kommen als ECHTE Würfel: Trage-Bogen vom Sitz in ihre Spalte ihres Bretts,
 # dort klappt er zum Kreuz auf und gleitet in die Spalte (DieBloom, Plan docs/plan_block_brett.md);
 # zurück klappt er zu und fliegt heim. Sein Pool-Sitz bleibt
 # derweil leer. Der EINE Abgleich ist _sync_bench_dice, der EINE harte Weg
@@ -6823,6 +6767,8 @@ const BENCH_DIE_CLOSE := 0.3
 const BENCH_DIE_SLIDE := 0.28
 ## Der Geist hebt seine Platten (Welt), die Heftung leuchtet gold.
 const BENCH_GHOST_LIFT := 0.2
+## Der Spiegel-Geist auf dem anderen Brett hebt nur halb so hoch.
+const BENCH_MIRROR_LIFT := 0.5
 const BENCH_RIM_ENERGY := 3.0
 ## Die Seiten der überfahrenen Matrix-Zelle: deren Cyan, satter (ruhige Säume sind weiß).
 const BENCH_LINK_TINT := Color(0.1, 0.75, 1.0)
@@ -6832,21 +6778,26 @@ const BENCH_DISCHARGE_LOW := 0.8
 const BENCH_BLOOM_BASIS := Basis(Vector3(0, 0, 1), Vector3(0, 1, 0), Vector3(-1, 0, 0))
 
 var press_bench_body: PressBenchBody
-## Die Würfel des gezeigten Blocks (im Flug, beim Aufklappen oder offen): Definition → DieBloom.
+## Die Würfel beider Bank-Blöcke (im Flug, beim Aufklappen oder offen): Definition → DieBloom;
+## Meta "bay" = Brett × BLOCK + Spalte.
 var _bench_blooms := {}
 ## Auf dem Heimweg: Definition → DieBloom.
 var _bench_homing := {}
 var _bench_plate_keys := {}
 
-## Die Reihe, deren Reiter golden steht: der Block der Prägebank.
-func _block_shown_row() -> int:
+## Die Reihen, deren Reiter golden stehen: die Blöcke der Prägebank.
+func _block_shown_rows() -> Array[int]:
+	var out: Array[int] = []
 	var bench := table_screen.press_bench if table_screen != null else null
-	if bench == null or bench.block_row() < 0 or pool_tray_view == null:
-		return -1
+	if bench == null or pool_tray_view == null:
+		return out
+	var blocks := bench.rows()
+	if blocks.is_empty() or run == null:
+		return out
 	for row in ceili(float(pool_tray_view.slot_defs.size()) / float(maxi(pool_tray_view.columns, 1))):
-		if _block_of_row(row) == bench.block_row():
-			return row
-	return -1
+		if blocks.has(_block_of_row(row)):
+			out.append(row)
+	return out
 
 ## Die sechs Sitze eines Blocks (null = leer).
 func _block_dice(block: int) -> Array:
@@ -6869,32 +6820,6 @@ func _bench_dice_allowed() -> bool:
 		return false
 	return not _part_install_forced() and not _install_seating
 
-## Darf ein Tipp am Seitenband den Block wählen? An Pool- und Werkstatt-Station.
-func _block_tap_live() -> bool:
-	if not _bench_dice_allowed() or tray_drag_index != -1:
-		return false
-	return _felt_pick_live(CameraRig.Mode.POOL) or _felt_pick_live(CameraRig.Mode.WORKSHOP)
-
-## Derselbe Reiter wählt ab (nur ohne liegende Karte), ein anderer wählt seinen Block.
-func _bench_toggle_row(row: int) -> void:
-	var bench := table_screen.press_bench if table_screen != null else null
-	var block := _block_of_row(row)
-	if bench == null or block < 0 or bench.ceremony_running():
-		return
-	if block == bench.block_row():
-		if not _bench_cards_laid():
-			bench.show_block(-1)
-			_sfx(&"pack_pick", 0.0, 0.75)
-		return
-	bench.show_block(block)
-	_sfx(&"pack_pick")
-
-func _bench_cards_laid() -> bool:
-	var bench := table_screen.press_bench if table_screen != null else null
-	if bench == null:
-		return false
-	return not bench.laid().is_empty() or not bench.held().is_empty()
-
 ## Liegt ein Würfel in der Bank oder fliegt? Sein Pool-Sitz bleibt dann leer.
 func _bench_holds(def: DieDefinition) -> bool:
 	return _bench_blooms.has(def) or _bench_homing.has(def)
@@ -6904,17 +6829,27 @@ func _bench_bay_origin(bay: int) -> Vector3:
 	var bench := table_screen.press_bench
 	return table_screen.pixel_to_world(bench.net_rect(bay).get_center()) + Vector3.UP * PressBenchBody.SOCKEL
 
-## Je Bild: der gewünschte Block gegen die Würfel in der Bank; dann Platten und Bett.
+## Die zwölf Sitze der Bank, Bucht für Bucht (Brett × BLOCK + Spalte; null = leer).
+func _bench_bay_dice(bench: PressBenchView) -> Array:
+	var out: Array = []
+	for board in PressBenchView.BOARDS:
+		var block := _block_dice(bench.row_of(board))
+		for k in PressBenchView.BLOCK:
+			out.append(block[k] if k < block.size() else null)
+	return out
+
+## Je Bild: die Blöcke des Tisches gegen die Würfel in der Bank; dann Platten und Bett.
 func _sync_bench_dice() -> void:
 	var bench := table_screen.press_bench if table_screen != null else null
 	if bench == null or pool_tray_view == null:
 		return
+	bench.sync_rows()
 	if not _bench_dice_allowed():
 		if not _bench_blooms.is_empty() or not _bench_homing.is_empty():
-			_bench_dice_home_hard(false)
+			_bench_dice_home_hard()
 		_sync_bench_body()
 		return
-	var want: Array = _block_dice(bench.block_row())
+	var want: Array = _bench_bay_dice(bench)
 	for def: DieDefinition in _bench_blooms.keys():
 		var bloom: DieBloom = _bench_blooms[def]
 		var bay := want.find(def)
@@ -7021,9 +6956,8 @@ func _land_bloom(def: DieDefinition, bloom: DieBloom) -> void:
 		bloom.queue_free()
 	_refresh_dice_trays()
 
-## Der EINE harte Weg: jeder Würfel der Bank sofort auf seinem Sitz. clear_row läßt die
-## Bank danach ohne Block ruhen (Zurren, Laufwechsel).
-func _bench_dice_home_hard(clear_row: bool) -> void:
+## Der EINE harte Weg: jeder Würfel der Bank sofort auf seinem Sitz.
+func _bench_dice_home_hard() -> void:
 	_bench_stamps_home_hard()  # die Stempel zuerst: sie liegen auf den Würfeln
 	var had := not _bench_blooms.is_empty() or not _bench_homing.is_empty()
 	for bloom: Variant in _bench_blooms.values() + _bench_homing.values():
@@ -7032,9 +6966,6 @@ func _bench_dice_home_hard(clear_row: bool) -> void:
 	_bench_blooms.clear()
 	_bench_homing.clear()
 	_bench_plate_keys.clear()
-	var bench := table_screen.press_bench if table_screen != null else null
-	if clear_row and bench != null and not bench.ceremony_running():
-		bench.show_block(-1)
 	if had:
 		_refresh_dice_trays()
 
@@ -7067,7 +6998,8 @@ func _skip_bench_dice(event: InputEvent) -> void:
 func _sync_bench_plates() -> void:
 	var bench := table_screen.press_bench
 	for bloom: DieBloom in _bench_blooms.values():
-		var state := bench.bay_state(int(bloom.get_meta("bay", -1)))
+		var bay := int(bloom.get_meta("bay", -1))
+		var state := bench.bay_state(bay / PressBenchView.BLOCK, bay % PressBenchView.BLOCK)
 		if state.is_empty():
 			continue
 		var shown := state.get("die") as DieDefinition
@@ -7103,7 +7035,7 @@ func _sync_bench_plates() -> void:
 			for face: int in ghost["faces"]:
 				if valid:
 					marks[face] = [PressBenchView.HOVER_RIM if bool(ghost["hover"]) else tint,
-						BENCH_GHOST_LIFT]
+						BENCH_GHOST_LIFT * (BENCH_MIRROR_LIFT if bool(ghost.get("mirror", false)) else 1.0)]
 				else:
 					marks[face] = [PressBenchView.INVALID_RIM, 0.0]
 		# Die überfahrene Matrix-Zelle hebt ihre Seiten in der Farbe der Matrix.
@@ -7117,7 +7049,7 @@ func _sync_bench_plates() -> void:
 				bloom.set_plate_rim(face, marks[face][0], BENCH_RIM_ENERGY)
 				bloom.set_plate_lift(face, float(marks[face][1]))
 			elif discharge:
-				var wave := 0.5 + 0.5 * sin(beat + float(int(state["slot"])) * 1.1 + float(face) * 0.9)
+				var wave := 0.5 + 0.5 * sin(beat + float(int(state["bay"])) * 1.1 + float(face) * 0.9)
 				bloom.set_plate_rim(face, PressBenchView.VIOLET,
 					lerpf(BENCH_DISCHARGE_LOW, BENCH_RIM_ENERGY, wave))
 				bloom.set_plate_lift(face, 0.0)
@@ -7130,26 +7062,47 @@ func _sync_bench_souls() -> void:
 	if press_bench_body == null or not is_instance_valid(press_bench_body):
 		return
 	var bench := table_screen.press_bench
-	for slot in PressBenchView.BLOCK:
-		var state := bench.bay_state(slot)
+	for bay in PressBenchView.BOARDS * PressBenchView.BLOCK:
+		var state := bench.bay_state(bay / PressBenchView.BLOCK, bay % PressBenchView.BLOCK)
 		var ghost: Dictionary = state.get("soul_ghost", {})
 		var pin: Dictionary = state.get("soul_pin", {})
 		if not ghost.is_empty():
-			press_bench_body.set_soul_preview(slot, String(ghost["essence"]), false)
+			press_bench_body.set_soul_preview(bay, String(ghost["essence"]), false)
 		elif not pin.is_empty():
-			press_bench_body.set_soul_preview(slot, String(pin["essence"]), true)
+			press_bench_body.set_soul_preview(bay, String(pin["essence"]), true)
 		else:
-			press_bench_body.set_soul_preview(slot, "", false)
+			press_bench_body.set_soul_preview(bay, "", false)
 
 ## Eine Seelen-Karte schlägt ein: die neue Seele zündet in der Fassung (gebucht ist längst).
-func _on_bench_soul_struck(slot: int, essence_id: String) -> void:
+func _on_bench_soul_struck(bay: int, essence_id: String) -> void:
 	if press_bench_body != null and is_instance_valid(press_bench_body):
-		press_bench_body.ignite_soul(slot, essence_id)
+		press_bench_body.ignite_soul(bay, essence_id)
 	_sfx(&"pack_confirm")
 
-func _on_bench_struck(slot: int, face: int) -> void:
+## Die Reihe, die Überspannung rot zeigt: in der Runde der aussetzende Block, im Laden der der
+## nächsten Runde (-1 = keine).
+func _sitting_out_row() -> int:
+	if run == null:
+		return -1
+	if phase == Phase.SHOP:
+		return run.sit_out_next
+	return run.sitting_out_block()
+
+## Ist dieser Würfel Teil des Blocks, der die Runde aussetzt?
+func _sits_out(def: DieDefinition) -> bool:
+	return run != null and def != null and run.sitting_out_dice().has(def)
+
+## Treffer neben der Bank (Überschlag, Flächenbrand): die Reihe des Blocks blitzt im Vorrat.
+const VORRAT_FLASH_MSEC := 260
+var _vorrat_flash: Dictionary = {}
+
+func _on_bench_block_struck(block: int) -> void:
+	if block >= 0:
+		_vorrat_flash[block] = Time.get_ticks_msec() + VORRAT_FLASH_MSEC
+
+func _on_bench_struck(bay: int, face: int) -> void:
 	for bloom: DieBloom in _bench_blooms.values():
-		if int(bloom.get_meta("bay", -1)) == slot:
+		if int(bloom.get_meta("bay", -1)) == bay:
 			bloom.strike(face)
 
 ## Das Bett: je Bucht Nummer, Seele und Lichtfuge (an, sobald der Würfel offen liegt), dazu je
@@ -7159,9 +7112,9 @@ func _sync_bench_body() -> void:
 		return
 	var bench := table_screen.press_bench
 	var bays: Array = []
-	var shown := _block_dice(bench.block_row())
-	for i in PressBenchView.BLOCK:
-		var def := shown[i] as DieDefinition if i < shown.size() else null
+	var shown := _bench_bay_dice(bench)
+	for i in shown.size():
+		var def := shown[i] as DieDefinition
 		if def == null:
 			bays.append({})
 			continue
@@ -7170,7 +7123,8 @@ func _sync_bench_body() -> void:
 		var bloom: DieBloom = _bench_blooms.get(def)
 		if bloom != null and bloom.is_open():
 			lit = true
-		bays.append({"exists": true, "number": str(bench.block_row() * PressBenchView.BLOCK + i + 1),
+		var row := bench.row_of(i / PressBenchView.BLOCK)
+		bays.append({"exists": true, "number": str(row * PressBenchView.BLOCK + i % PressBenchView.BLOCK + 1),
 			"soul_tint": Essence.by_id(def.essence_id).glow if soul else null,
 			"symbol": "%s %d" % [Essence.symbol_of(def.essence_id), Essence.number_of(def.essence_id)]
 				if soul else "", "lit": lit, "discharge": bench.discharging()})
@@ -7181,7 +7135,8 @@ func _sync_bench_body() -> void:
 		if int(state["uid"]) >= 0 and _bench_gliding.has(int(state["uid"])):
 			state = {"uid": -1, "deny": state.get("deny", 0.0), "discharge": state.get("discharge", false)}
 		readers.append(state)
-	press_bench_body.seat({"bays": bays, "readers": readers})
+	press_bench_body.seat({"bays": bays, "readers": readers,
+		"discharge_key": {"shown": bench.discharge_available(), "on": bench.discharge}})
 
 ## Baut Sockel, Band und Leser der Bank aus den gemeldeten Rechtecken (nur ein neuer Grundriß
 ## baut); über dem Sockel mißt der Zeiger auf seiner Höhe.
@@ -7207,10 +7162,6 @@ const BENCH_STICK_FLIGHT := 0.42
 const BENCH_STICK_GLIDE := 0.16
 ## So hoch über dem Tisch denkt die Nahsicht die Hand (Kopfraum der Kamera).
 const BENCH_STAMP_HAND := 0.9
-## So hoch schwebt ein Riegel über seinem Stations-Schlitz, bevor er sich hineinsenkt.
-const STATION_STICK_HOVER := 1.2
-## So lange liegt ein Ergebnis in der Ausgabe, bevor es ins Lager fliegt.
-const STATION_OUTPUT_HOLD := 0.35
 
 ## In der Bank: uid → StampStick, und der Leser, in dem er steckt bzw. den er anfährt.
 var _bench_stamps := {}
@@ -7369,286 +7320,6 @@ func _bench_stamps_home_hard() -> void:
 		press_bench_body.settle_hard()
 	_sync_stamp_homing()
 
-# --- Die STATION der Werkstatt (Plan docs/plan_stationen.md) ----------------------------------
-# Die Bucht rechts unter Tasten und Info: StationView (ui/) meldet Teile und Schlitze,
-# StationBayBody ist ihr Körper. _sync_station_bay ist der EINE Abgleich je Bild, _station_hard der
-# EINE harte Weg. Ein Riegel in einem Schlitz kommt im Trage-Bogen aus dem Lager wie in einen Leser.
-
-var station_bay_body: StationBayBody
-## Im Schlitz: uid → StampStick und der Schlitz, in dem er liegt.
-var _station_sticks := {}
-var _station_slots := {}
-
-func _place_station_bay(workshop: WorkshopView) -> void:
-	if table_screen == null or workshop == null:
-		return
-	if station_bay_body == null or not is_instance_valid(station_bay_body):
-		station_bay_body = StationBayBody.new()
-		station_bay_body.name = "StationBayBody"
-		add_child(station_bay_body)
-	# Nur ein neuer Grundriß setzt hart; ein Wechsel der Station fährt sein Gitter.
-	_sync_station_bay(station_bay_body.setup(workshop.station_rect_global(), table_screen.pixel_to_world))
-
-## Je Bild: Gitter und Einsatz nach der Station, die Riegel nach den Schlitzen.
-func _sync_station_bay(hard := false) -> void:
-	var workshop: WorkshopView = table_screen.workshop_window if table_screen != null else null
-	if workshop == null or not is_instance_valid(workshop) or station_bay_body == null \
-			or not is_instance_valid(station_bay_body) or not station_bay_body.built():
-		return
-	var view := workshop.station_view()
-	if view == null:
-		return
-	view.set_locked(workshop.store_locked())
-	if run != null:
-		view.set_coins(run.station_coins, run.station_offers, _station_has_target())
-	workshop.sync_station_preview()
-	if not view.key_pressed.is_connected(_on_station_key):
-		view.key_pressed.connect(_on_station_key)
-		view.coin_pressed.connect(_on_station_coin)
-		view.offer_chosen.connect(_on_station_chosen)
-	var pixel := _screen_pixel(get_viewport().get_mouse_position())
-	view.set_hover(pixel if camera_rig.mode == CameraRig.Mode.WORKSHOP else Vector2(-1, -1))
-	var state := view.body_state()
-	state["parts"] = view.parts()
-	if hard and is_instance_valid(_station_coin):
-		_station_coin.queue_free()
-		_station_coin = null
-	elif is_instance_valid(_station_coin) and String(state["station"]) == StationView.OFFER_ID:
-		state.merge({"station": "", "offers": [], "sign": StationView.CLOSED_TEXT, "coin_ready": false}, true)
-	station_bay_body.seat(state, hard)
-	_sync_station_sticks(view)
-
-func _sync_station_sticks(view: StationView) -> void:
-	if run == null:
-		return
-	var want := {}
-	# Erst wenn der Einsatz der neuen Station steht, hat ein Schlitz einen Ort.
-	if not station_bay_body.changing() and station_bay_body.shown_station() == view.station_id():
-		var slots := view.slots()
-		for k in slots.size():
-			if slots[k] >= 0:
-				want[slots[k]] = k
-	for uid: int in _station_sticks.keys():
-		if not want.has(uid) or int(_station_slots.get(uid, -1)) != int(want[uid]):
-			_release_station_stick(uid)
-	for uid: int in want:
-		if _station_sticks.has(uid):
-			continue
-		var pack := run.pack_by_uid(uid)
-		if pack != null:
-			_plug_station_stick(uid, pack, int(want[uid]))
-
-## Der Lager-Riegel fliegt über seinen Schlitz und senkt sich hinein.
-func _plug_station_stick(uid: int, pack: Pack, slot: int) -> void:
-	var stick := _take_store_stamp(uid)
-	var seat := station_bay_body.slot_pose(slot)
-	var above := Transform3D(seat.basis, seat.origin + Vector3.UP * STATION_STICK_HOVER)
-	var fresh := stick == null
-	if fresh:
-		stick = StampStick.new()
-		stick.name = "Stationsriegel%d" % uid
-		add_child(stick)
-		stick.setup(pack)
-		stick.global_transform = above
-	stick.clear_clip()
-	stick.set_state(StampStick.STATE_LOOSE)
-	_station_sticks[uid] = stick
-	_station_slots[uid] = slot
-	var launched := run
-	var settle := func() -> void:
-		if run != launched or _station_sticks.get(uid) != stick:
-			return
-		stick.slide_to(seat.origin, BENCH_STICK_GLIDE, func() -> void:
-			if _station_sticks.get(uid) == stick:
-				stick.set_state(StampStick.STATE_PLUGGED)
-				_sfx(&"pool_latch"))
-	if fresh:
-		stick.materialize()
-		settle.call()
-	else:
-		stick.arc_to(above.origin, above.basis, BENCH_STICK_FLIGHT, CARRY_PEAK, settle)
-	_sfx(&"card_lift")
-
-## Ein Riegel verläßt seinen Schlitz: er hebt sich und fliegt im Trage-Bogen heim ins Lager.
-func _release_station_stick(uid: int) -> void:
-	var stick: StampStick = _station_sticks.get(uid)
-	_station_sticks.erase(uid)
-	_station_slots.erase(uid)
-	if stick == null or not is_instance_valid(stick):
-		return
-	var pack := run.pack_by_uid(uid) if run != null else null
-	if pack == null:
-		stick.burn_out()
-		return
-	stick.set_state(StampStick.STATE_LOOSE)
-	_bench_stamps_homing[uid] = stick
-	_sync_stamp_homing()
-	_sfx(&"pool_release")
-	var launched := run
-	stick.slide_to(stick.global_position + Vector3.UP * STATION_STICK_HOVER, BENCH_STICK_GLIDE, func() -> void:
-		if run != launched or _bench_stamps_homing.get(uid) != stick:
-			return
-		var home := _store_home(uid)
-		if home.is_empty():
-			_land_bench_stamp(uid)
-			return
-		var pose: Transform3D = home["pose"]
-		stick.arc_to(pose.origin, pose.basis, CARRY_TIME, CARRY_PEAK, func() -> void:
-			if run != launched or _bench_stamps_homing.get(uid) != stick:
-				return
-			_land_bench_stamp(uid)))
-
-## Rechtsklick über der Station (nur an der Werkstatt): ein Riegel fährt heim, ein Ziel erlischt.
-func _station_right_click(screen_pos: Vector2) -> bool:
-	if camera_rig.mode != CameraRig.Mode.WORKSHOP or table_screen == null:
-		return false
-	var workshop: WorkshopView = table_screen.workshop_window
-	if workshop == null or not is_instance_valid(workshop) or workshop.station_view() == null:
-		return false
-	var view := workshop.station_view()
-	if view.locked():
-		return false
-	if not view.right_click(_screen_pixel(screen_pos)):
-		return false
-	workshop.refresh()
-	return true
-
-## Die Taste: GameRun bucht zuerst, dann spielt die Bucht (Ergebnis aus der Ausgabe ins Lager,
-## Verbrauchte brennen in ihrem Schlitz aus - das macht _sync_station_sticks).
-func _on_station_key() -> void:
-	var workshop: WorkshopView = table_screen.workshop_window if table_screen != null else null
-	if run == null or workshop == null or not is_instance_valid(workshop) or workshop.station_view() == null:
-		return
-	var view := workshop.station_view()
-	var station_id := run.station
-	var out := run.station_book(view.slots(), view.action_arg())
-	if out.is_empty():
-		_sfx(&"ui_denied")
-		return
-	view.reset_choice()
-	var result: Pack = out.get("result")
-	var soul: Dictionary = out.get("soul", {})
-	if not soul.is_empty():
-		# Die Seelenschmiede hat eine neue Seele eingesetzt: die Kugel über der Spalte zündet neu.
-		var bench := table_screen.press_bench
-		var slot := int(soul["die"]) - bench.block_row() * GameRun.BLOCK_SIZE if bench != null else -1
-		if slot >= 0 and slot < GameRun.BLOCK_SIZE:
-			_on_bench_soul_struck(slot, String(soul["new"]))
-		else:
-			_sfx(&"pack_confirm")
-		view.clear_soul_target()
-	elif result != null and result.pack_uid > 0 and run.pack_by_uid(result.pack_uid) != null:
-		_station_output(view, result.pack_uid, station_id == Station.COPIER or station_id == Station.FUSER)
-	elif station_id == Station.SHREDDER:
-		_sfx(&"energy_gain")
-	else:
-		_sfx(&"pool_latch")
-	workshop.refresh()
-
-## Hat irgendeine Station ein Ziel? Gefragt nur, solange eine Münze vor der zuen Bucht wartet.
-func _station_has_target() -> bool:
-	if run == null or run.station_coins <= 0 or run.station != "" or not run.station_offers.is_empty():
-		return true
-	for station_id in Station.IDS:
-		if run.station_offerable(station_id):
-			return true
-	return false
-
-## Klick auf die zue Bucht: GameRun bucht den Einwurf, dann fliegt die Münze ins Schild und das
-## Gitter hebt sich über der Wahl (das folgt dem Zustand von selbst).
-func _on_station_coin() -> void:
-	if run == null or run.insert_station_coin().is_empty():
-		_sfx(&"ui_denied")
-		return
-	_throw_station_coin()
-	_sfx(&"pool_latch")
-	_refresh_station_window()
-
-## Eine der drei Stationen ist gewählt: sie öffnet bis zu ihrer Benutzung.
-func _on_station_chosen(station_id: String) -> void:
-	if run == null or not run.choose_station(station_id):
-		_sfx(&"ui_denied")
-		return
-	_sfx(&"pack_confirm")
-	_refresh_station_window()
-
-func _refresh_station_window() -> void:
-	var workshop: WorkshopView = table_screen.workshop_window if table_screen != null else null
-	if workshop != null and is_instance_valid(workshop):
-		workshop.refresh()
-
-## Die geworfene Münze (reine Anzeige, gebucht ist sie): ein Körper im Trage-Bogen von der Bild-Vorderkante
-## der Bucht ins Schild, dort kippt sie hochkant in den Schlitz und verschwindet.
-func _throw_station_coin() -> void:
-	if station_bay_body == null or not is_instance_valid(station_bay_body) or not station_bay_body.built():
-		return
-	var coin := StationCoinBody.new()
-	coin.name = "Stationsmuenze"
-	add_child(coin)
-	var slot := station_bay_body.coin_slot_world()
-	var bay := station_bay_body.bay_world()
-	var from := Vector3(bay.position.x - COIN_THROW_REACH, slot.y + COIN_LIFT, slot.z)
-	coin.global_position = from
-	coin.scale = Vector3.ONE * COIN_SCALE
-	# Bis die Münze im Schlitz ist, bleibt das Gitter zu und das Schild steht (_sync_station_bay).
-	_station_coin = coin
-	var tween := coin.create_tween()
-	tween.tween_method(func(t: float) -> void:
-		var at := from.lerp(slot, t)
-		at.y += sin(t * PI) * COIN_PEAK
-		coin.global_position = at
-		# Flach im Flug, erst über dem Schlitz kippt sie hochkant.
-		coin.rotation = Vector3(0.0, 0.0, smoothstep(0.65, 1.0, t) * PI * 0.5), 0.0, 1.0, COIN_THROW_TIME) \
-		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	tween.tween_property(coin, "position:y", slot.y - StationCoinBody.RADIUS * COIN_SCALE * 2.0, COIN_SINK_TIME)
-	tween.tween_callback(coin.queue_free)
-
-const COIN_SCALE := 0.6
-const COIN_THROW_REACH := -0.8
-const COIN_LIFT := 1.2
-const COIN_PEAK := 2.4
-const COIN_THROW_TIME := 0.7
-const COIN_SINK_TIME := 0.2
-## Die fliegende Münze: solange sie lebt, bleibt die Bucht zu.
-var _station_coin: Node3D
-
-## Ein Ergebnis kommt aus der Ausgabe und fliegt ins Lager; ein veränderter Stempel verläßt
-## dazu seinen Schlitz.
-func _station_output(view: StationView, uid: int, fresh: bool) -> void:
-	var pack := run.pack_by_uid(uid)
-	var stick: StampStick = null if fresh else _station_sticks.get(uid)
-	_station_sticks.erase(uid)
-	_station_slots.erase(uid)
-	if stick == null or not is_instance_valid(stick):
-		stick = StampStick.new()
-		stick.name = "Stationsergebnis%d" % uid
-		add_child(stick)
-		stick.setup(pack)
-		stick.global_transform = station_bay_body.output_pose()
-		stick.materialize()
-	else:
-		stick.set_pack(pack)
-		stick.global_transform = station_bay_body.output_pose()
-	if not fresh:
-		view.forget(uid)
-	_sfx(&"card_lift")
-	_fly_stamp_home(stick, uid, STATION_OUTPUT_HOLD)
-
-## Der EINE harte Weg (Laufwechsel): Riegel fort, Schlitze leer, Gitter und Einsatz am Ziel.
-func _station_hard() -> void:
-	for body: Variant in _station_sticks.values():
-		if body is Node and is_instance_valid(body):
-			(body as Node).queue_free()
-	_station_sticks.clear()
-	_station_slots.clear()
-	var workshop: WorkshopView = table_screen.workshop_window if table_screen != null else null
-	if workshop != null and is_instance_valid(workshop) and workshop.station_view() != null:
-		workshop.station_view().clear()
-		workshop.station_view().reset_choice()
-	if station_bay_body != null and is_instance_valid(station_bay_body):
-		_sync_station_bay(true)
-		station_bay_body.settle_hard()
-
 ## Zwei Reihen des Vorrats tauschen als ganze Blöcke (false = abgelehnt).
 func _swap_block_rows(from_row: int, to_row: int) -> bool:
 	var a := _block_of_row(from_row)
@@ -7682,60 +7353,30 @@ func _handle_tray_drag_input(event: InputEvent) -> void:
 		if tray_is_dragging:
 			_finish_tray_drag(event.position)
 			return
-		# Nur getippt: die Prägebank zeigt den Block des Würfels.
-		var tapped: DieDefinition = pool_tray_view.slot_defs[tray_drag_index]
+		# Nur getippt: die Bank wählt der Tisch, ein Tipp tut nichts.
 		_end_tray_drag()
-		_note_pool_tap()
-		_bench_show_block(run.owned_pool.find(tapped) if run != null else -1)
-
-## Die Prägebank zeigt den Block des Vorrats-Würfels index (-1 = nichts).
-func _bench_show_block(index: int) -> void:
-	var bench := table_screen.press_bench if table_screen != null else null
-	if bench == null or index < 0 or bench.ceremony_running():
-		return
-	bench.show_block(GameRun.block_of(index))
 
 ## Ein Klick auf einen Vorrats-Würfel oder ein Nummernschild von AUSSERHALB der Pool- und
-## Werkstatt-Station (Hub, Übersicht …): sein Block blüht in der Bank auf, und die Kamera
-## fährt an die Werkstatt (true = verbraucht).
+## Werkstatt-Station (Hub, Übersicht …): die Kamera fährt an die Werkstatt (true = verbraucht).
 func _try_remote_block_click(screen_pos: Vector2) -> bool:
 	if _felt_pick_live(CameraRig.Mode.POOL) or _felt_pick_live(CameraRig.Mode.WORKSHOP):
 		return false
 	if not _table_operable() or not _bench_dice_allowed() or tray_drag_index != -1:
 		return false
-	var bench := table_screen.press_bench if table_screen != null else null
-	if bench == null or bench.ceremony_running():
-		return false
-	var block := -1
 	var slot := _pool_tray_slot_at(screen_pos)
-	if slot >= 0 and pool_tray_view.slot_defs[slot] != null:
-		block = GameRun.block_of(run.owned_pool.find(pool_tray_view.slot_defs[slot]))
-	else:
+	var hit := slot >= 0 and pool_tray_view.slot_defs[slot] != null
+	if not hit:
 		var row := _label_row_at(screen_pos)
-		block = _block_of_row(row) if row >= 0 else -1
-	if block < 0:
+		hit = row >= 0 and _block_of_row(row) >= 0
+	if not hit:
 		return false
-	_go_to_bench_block(block)
+	_go_to_workshop()
 	return true
 
-## Legt einen Block auf die Bank (ein anderer klappt zusammen und fliegt heim) und fährt
-## an die Werkstatt, falls die Kamera nicht schon dort steht.
-func _go_to_bench_block(block: int) -> void:
-	var bench := table_screen.press_bench
-	if block != bench.block_row():
-		bench.show_block(block)
-		_sfx(&"pack_pick")
+## Fährt an die Werkstatt, falls die Kamera nicht schon dort steht.
+func _go_to_workshop() -> void:
 	if camera_rig.mode != CameraRig.Mode.WORKSHOP or camera_rig.free_camera:
 		_zoom_to_mode(CameraRig.Mode.WORKSHOP, true)
-
-## Der Block VOR einem Pool-Tipp - ein folgender Doppelklick nimmt den Tipp zurück.
-var _pool_tap_undo: Dictionary = {}
-const POOL_TAP_UNDO_MS := 1000
-
-func _note_pool_tap() -> void:
-	var bench := table_screen.press_bench if table_screen != null else null
-	_pool_tap_undo = {} if bench == null else {"row": bench.block_row(),
-		"at": Time.get_ticks_msec()}
 
 ## Der DOPPELKLICK aufs Pool-Feld öffnet das RASTER (true = verbraucht) - unter derselben
 ## Bedingung, unter der am Vorrat gerührt werden darf.
@@ -7751,20 +7392,9 @@ func _try_pool_double_click(event: InputEvent) -> bool:
 	var pixel := _screen_pixel(button.position)
 	if field.size.x <= 0.0 or pixel.x < 0.0 or not field.has_point(pixel):
 		return false
-	_undo_pool_tap()
 	_sfx(&"raster_toggle")
 	_open_deck_glass()
 	return true
-
-## Der erste Klick des Doppelklicks hat schon einen Block gezeigt - zurück auf den davor.
-func _undo_pool_tap() -> void:
-	var undo := _pool_tap_undo
-	_pool_tap_undo = {}
-	if undo.is_empty() or Time.get_ticks_msec() - int(undo["at"]) > POOL_TAP_UNDO_MS:
-		return
-	var bench := table_screen.press_bench if table_screen != null else null
-	if bench != null and not bench.ceremony_running():
-		bench.show_block(int(undo["row"]))
 
 ## Tray-Platz unter screen_pos - über DIESELBE Maske wie Klick und Hover.
 func _pool_tray_slot_at(screen_pos: Vector2) -> int:
@@ -8938,7 +8568,6 @@ func _process(delta: float) -> void:
 	_sync_jukebox()
 	_sync_bench_dice()  # die Würfel der Prägebank fliegen und klappen auf
 	_sync_bench_stamps()  # und die Stempel liegen in der Hand, auf dem Brett oder im Dock
-	_sync_station_bay()  # und die Station der Werkstatt samt ihren Riegeln
 	_sync_store_stamps()  # und die übrigen auf ihren Plätzen im Lager
 	_sync_part_hover()  # und der Steckplatz unter dem Zeiger erklärt sich
 	_sync_deck_glass_hint()  # und die Hinweis-Zeile des Rasters, was der Zeiger trifft
@@ -9016,14 +8645,14 @@ func _update_workshop_hover() -> void:
 		workshop.sync_hover_at(Vector2(-1, -1))
 		_write_press_bench_hint(Vector2(-1, -1), Vector2.ZERO, 0)
 		if table_screen.press_bench != null and is_instance_valid(table_screen.press_bench):
-			table_screen.press_bench.peek_block(-1)
+			table_screen.press_bench.hover_block(-1)
 			table_screen.press_bench.clear_link()
 		return
 	var mouse := get_viewport().get_mouse_position()
 	var pixel := _screen_pixel(mouse)
 	var bench := table_screen.press_bench
 	if bench != null and is_instance_valid(bench):
-		bench.peek_block(_pool_hover_block(pixel, mouse))
+		bench.hover_block(_pool_hover_block(pixel, mouse))
 	# Die Hand folgt dem Zeiger auch außerhalb der Bank, aber nicht aus dem Fenster hinaus.
 	if bench != null and is_instance_valid(bench) and get_viewport().get_visible_rect().has_point(mouse):
 		bench.hover_at(pixel)
@@ -9086,8 +8715,8 @@ func _write_press_bench_hint(pixel: Vector2, mouse: Vector2, hover_uid: int) -> 
 				bench.show_soul_compare(shown[slot], after, String(swap.get("replaces", "")))
 				return
 		var hit := bench.cell_at(pixel)
-		if not hit.is_empty() and shown[int(hit["die"])] != null:
-			bench.show_die_info(shown[int(hit["die"])], int(hit["face"]))
+		if not hit.is_empty() and shown[int(hit["bay"])] != null:
+			bench.show_die_info(shown[int(hit["bay"])], int(hit["face"]))
 			return
 		if slot >= 0 and shown[slot] != null:
 			bench.show_die_info(shown[slot])
@@ -9099,16 +8728,10 @@ func _write_press_bench_hint(pixel: Vector2, mouse: Vector2, hover_uid: int) -> 
 		if bench.digits_rect().has_point(pixel):
 			bench.show_digits_info()
 			return
+		if bench.discharge_available() and bench.discharge_rect().has_point(pixel):
+			bench.show_discharge_info()
+			return
 	var workshop_now: WorkshopView = table_screen.workshop_window
-	if pixel.x >= 0.0 and workshop_now != null and workshop_now.station_view() != null:
-		var station_info := workshop_now.station_view().hint_info(pixel)
-		if station_info.get("compare_new") is DieDefinition:
-			bench.show_soul_compare(station_info["compare_old"], station_info["compare_new"],
-				String(station_info.get("note", "")))
-			return
-		if not station_info.is_empty():
-			bench.show_text_info(station_info)
-			return
 	bench.store_waiting = workshop_now.store_waiting() if workshop_now != null else 0
 	bench.show_idle_info()
 
@@ -9237,12 +8860,6 @@ func _sync_screen_action_buttons() -> void:
 		and (not _reroll_slots().is_empty() if has_rolled_current_hand else _remaining_in_pool() > 0)
 	table_screen.roll_action_button.disabled = not can_roll
 	_sync_pit_decision(can_take)
-	# Bank-Knopf: erst ab der ersten gefüllten Überladungs-Stufe, zeigt die Stufenzahl.
-	var stages := run.stages_cleared(hand_total) if run != null else 0
-	var can_bank := phase == Phase.IDLE and stages >= 1
-	table_screen.bank_action_button.visible = can_bank
-	if can_bank:
-		table_screen.set_bank_label("Runde beenden")
 	# Der Rückblick öffnet nur zwischen zwei Händen - dann liegt nichts, was er
 	# verstellen könnte.
 	table_screen.log_action_button.visible = _log_can_open()
@@ -9291,10 +8908,15 @@ func _sync_pit_decision(can_take: bool) -> void:
 func _pit_hand_text() -> String:
 	if run == null or round_block_sizes.is_empty():
 		return ""
-	var total := mini(round_block_sizes.size(), run.max_hands_this_round())
+	# Der aussetzende Block zählt nicht mit.
+	var played := next_block
+	var out_block := 1 if run.sitting_out_block() >= 0 else 0
+	if out_block > 0 and next_block + _blocks_left() == round_block_sizes.size():
+		played -= 1
+	var total := mini(round_block_sizes.size() - out_block, run.max_hands_this_round())
 	# Der Wurf zählt den Block schon beim Abflug weiter, „gewürfelt“ steht erst bei der Landung.
 	var thrown := has_rolled_current_hand or phase == Phase.SHELL_ANIMATING or phase == Phase.ROLLING
-	var current := next_block if thrown else next_block + 1
+	var current := played if thrown else played + 1
 	return "HAND %d / %d" % [clampi(current, 1, total), total]
 
 ## Nachglüh-Silhouetten des Fumbles: je liegendem Würfel sein Umriss an der
@@ -9771,7 +9393,11 @@ func _late_slots() -> Array:
 	return late
 
 func _remaining_in_pool() -> int:
-	return round_pool_kinds.size() - next_draw_index
+	var left := 0
+	for d in range(next_draw_index, round_pool_kinds.size()):
+		if not _sits_out(round_pool_kinds[d]):
+			left += 1
+	return left
 
 func _draw_one() -> DieDefinition:
 	var def: DieDefinition = round_pool_kinds[next_draw_index]
@@ -9867,11 +9493,39 @@ func _load_round_blocks() -> void:
 	round_pool_kinds = [] as Array[DieDefinition]
 	round_block_sizes = []
 	next_block = 0
-	for block: Array in run.round_blocks():
+	# Der aussetzende Block (Überspannung) bleibt auf seinem Sitz; gezogen wird an ihm vorbei.
+	for block: Array in run.round_blocks(true):
 		round_block_sizes.append(block.size())
 		for die: DieDefinition in block:
 			round_pool_kinds.append(die)
 	_round_seat_count = round_pool_kinds.size()
+
+## Der Stapel-Eintrag, den der nächste erste Wurf zieht: am aussetzenden Block vorbei.
+## {draw, block}; draw = Stapel-Index, block = Index in round_block_sizes.
+func _next_live_draw() -> Dictionary:
+	var draw := next_draw_index
+	var block := next_block
+	while block < round_block_sizes.size() and draw < round_pool_kinds.size() \
+			and _sits_out(round_pool_kinds[draw]):
+		draw += round_block_sizes[block]
+		block += 1
+	return {"draw": draw, "block": block}
+
+## Vor dem ersten Wurf einer Hand: der aussetzende Block wird übersprungen.
+func _skip_sitting_out() -> void:
+	var live := _next_live_draw()
+	next_draw_index = int(live["draw"])
+	next_block = int(live["block"])
+
+## Blöcke, die diese Runde noch spielen können (ohne den aussetzenden).
+func _blocks_left() -> int:
+	var left := 0
+	var draw := next_draw_index
+	for b in range(next_block, round_block_sizes.size()):
+		if draw < round_pool_kinds.size() and not _sits_out(round_pool_kinds[draw]):
+			left += 1
+		draw += round_block_sizes[b]
+	return left
 
 ## Ein gespielter Block kehrt als eigene Hand ans Stapel-Ende zurück (Phönix, Bumerang).
 func _append_block(defs: Array[DieDefinition]) -> void:
@@ -9943,6 +9597,8 @@ func _on_throw_button_pressed() -> void:
 	_close_side_bet_betting()  # der erste Wurf schließt die Wettannahme
 	if table_screen != null:
 		table_screen.set_round_pulse(true)
+	if not has_rolled_current_hand:
+		_skip_sitting_out()
 
 	# Was in die Energie-Hülle fliegt: beim ersten Wurf der Block von seinen
 	# Pool-Sitzen, beim Neuwurf dieselben Würfel von ihrem Liegeplatz.
@@ -11952,7 +11608,6 @@ func _reset_game() -> void:
 	run = GameRun.new_run()
 	_connect_run()
 
-	_jewelry_box_upgrades.clear()  # Funde des alten Laufs sind fort
 	_encore_packs.clear()
 	last_thrown_slots.clear()
 	if table_screen != null:
@@ -12013,10 +11668,10 @@ func _connect_run() -> void:
 		table_screen.workshop_window.run = run
 		if bench != null:
 			bench.set_run(run)
-			bench.show_block(-1)
 		if bench != null and not bench.struck.is_connected(_on_bench_struck):
 			bench.struck.connect(_on_bench_struck)
 			bench.soul_struck.connect(_on_bench_soul_struck)
+			bench.block_struck.connect(_on_bench_block_struck)
 	_drop_fach_drag_hard()  # ein Block-Zug des alten Laufs schuldet nichts mehr
 	_shop_pack_gen += 1
 	_drop_shop_packs()  # die Ware des alten Ladens liegt nirgends mehr
@@ -12029,7 +11684,7 @@ func _connect_run() -> void:
 	_secret_rolls_seen = run.secret_rerolls if run != null else 0
 	if secret_body != null and is_instance_valid(secret_body):
 		secret_body.settle_hard()
-	_bench_dice_home_hard(true)
+	_bench_dice_home_hard()
 	if charm_shop != null \
 			and not charm_shop.shop_pack_purchased.is_connected(_on_shop_pack_purchased):
 		charm_shop.shop_pack_purchased.connect(_on_shop_pack_purchased)
@@ -12238,6 +11893,8 @@ func _start_new_round() -> void:
 
 	# Der Stapel IST der Pool in seiner Ordnung, geteilt in Blöcke.
 	_load_round_blocks()
+	if table_screen != null and table_screen.press_bench != null:
+		table_screen.press_bench.set_discharge(false)
 
 	next_draw_index = 0
 	_reset_tray_stage_hard()
@@ -12265,7 +11922,7 @@ func _commit_round() -> void:
 	# schließt es HART, sonst fände _sink_pool_tray einen schon versenkten Vorrat.
 	_settle_deck_glass_hard()
 	# Die Runde läuft: die Prägebank ruht ohne Block.
-	_bench_dice_home_hard(true)
+	_bench_dice_home_hard()
 	# Ab hier ist der Vorrat der TRÄGER im offenen Pit: das Pool-Tray sinkt und
 	# steht dort sichtbar weiter. Vor dem Refresh, damit der ihn schon als Träger
 	# füllt.
@@ -12287,23 +11944,10 @@ func _start_new_hand() -> void:
 	_refresh_deck_trays()
 	_refresh_ui()
 
-## Bank-Knopf: Runde bei ≥1 gefüllter Überladungs-Stufe vorzeitig kassieren.
-func _on_bank_button_pressed() -> void:
-	if phase != Phase.IDLE or run.stages_cleared(hand_total) < 1:
-		return
-	_on_round_complete()
-
-## Runde endet automatisch nur bei voller Überladung oder LEEREM Pool - der Rest
-## des Stapels wird als kleinere Hand ausgespielt, nicht verschenkt; nach der
-## ersten gefüllten Stufe kann der Spieler per Bank-Knopf früher beenden.
+## Die Runde endet nur mit leerem Stapel oder am Hand-Deckel, nie vorher.
 func _round_should_end() -> bool:
-	return run.stages_cleared(hand_total) >= run.max_overcharge_stages() \
-		or hands_taken_this_round >= run.max_hands_this_round() \
-		or _remaining_in_pool() <= 0
+	return hands_taken_this_round >= run.max_hands_this_round() or _remaining_in_pool() <= 0
 
-## Rundenende: MONEY_PER_ROUND_CLEAR EINMAL für den geschafften Blind, je
-## ungezogenem Würfel MONEY_PER_UNUSED_DIE. Die Auszahlung läuft als Tisch-Animation, bevor der Shop aufgeht; die
-## Phase springt schon auf PAYOUT, damit derweil nichts anklickbar bleibt.
 ## Die WAREN-Plots der Seite, gemerkt bei der Buchung und gesetzt erst in der
 ## Karten-Phase - die Namen erscheinen, wenn die Karten gezählt werden.
 var _payout_pending_plots: Array[Dictionary] = []
@@ -12357,26 +12001,14 @@ func _on_round_complete() -> void:
 			if phase != Phase.PAYOUT:
 				return  # Spiel wurde während des Aufdeckens zurückgesetzt
 		var ids := run.charm_ids()
-		var per_die := MONEY_PER_UNUSED_DIE + CharmEffects.unused_die_bonus(ids)
-		# Die übrigen Würfel: die ungezogenen UND die ungewertet in der Grube
-		# liegenden (Beenden vor dem Nehmen) - EINMAL erfasst, dann geteilt.
-		var leftover_dice := _unused_die_entries()
-		# Knallgas: die Kettenreaktion im Stapel - je übrigem Würfel ein eigener Satz.
-		var per_die_row := _leftover_die_payouts(per_die, ids, leftover_dice)
-		# Schmuckkästchen: je übrigem Würfel 10% Chance auf eine Material-Gravur.
-		# Gebucht HIER, gezeigt erst an seinem Dock-Platz in der Charm-Zeremonie.
-		var leftover_defs: Array[DieDefinition] = []
-		for entry in leftover_dice:
-			leftover_defs.append(entry["def"])
-		_jewelry_box_upgrades = run.apply_jewelry_box(leftover_defs)
 		# Füllhorn: die Prämie hängt am BALKEN, also an den geräumten Stufen -
 		# gebucht hier, gezeigt an seinem Dock-Platz.
 		_encore_packs = run.apply_encore(stages)
-		await _play_round_clear_payout(per_die_row, leftover_dice)
+		await _play_round_clear_payout(stages)
 		if phase != Phase.PAYOUT:
 			return  # Spiel wurde während der Auszahlung zurückgesetzt
 		# Expansions zahlen am Rundenende (gebucht von GameRun), je Patch eine Zeile.
-		for row: Dictionary in run.round_end_rig_income(round_block_sizes.size() - next_block):
+		for row: Dictionary in run.round_end_rig_income():
 			_ledger_money("rig:%s" % row["patch"], String(row["name"]), int(row["money"]))
 		# Rundenende-Charms: strikt links nach rechts, je Charm eine sichtbare
 		# Wirkung (Geld-Komet zum Chip-Tray, Gravur-Meteore in die Schublade).
@@ -12702,36 +12334,27 @@ func _note_hand_for_side_bets(combo_key: String, score: int, hand_dice: int,
 	if RoundEngine.is_high_dice_hand(values, scored):
 		round_high_hand = true
 
-## Zählt die Rundenposten nacheinander ab und MELDET jeden an die Auszahlungs-
-## Seite; die übrigen Tray-Würfel blitzen im selben Takt mit (überzählige zahlen
-## ohne eigenes Aufblitzen). Zwei Posten: der Blind (einmal Geld) und die übrigen Würfel.
-func _play_round_clear_payout(per_die_row: Array[int], leftover_dice: Array) -> void:
-	# Die Zählsequenz läuft in der Übersicht: Hub, Geldanzeige und beide Trays
-	# sind gleichzeitig im Bild.
+## Zählt den Lohn der Runde ab und MELDET ihn an die Auszahlungs-Seite: erst der Blind,
+## dann die Balken darüber als EIN Posten.
+func _play_round_clear_payout(stages: int) -> void:
 	camera_rig.zoom_out()
 	await get_tree().create_timer(CameraRig.ZOOM_DURATION).timeout
 
 	var hub := table_screen.hub
-	# 1) Der geschaffte Blind zahlt EINMAL - ein goldener Komet, eine Buchung.
-	var travel := table_screen.bank_comet(table_screen.stage_fill_color(1))
-	await get_tree().create_timer(maxf(travel, 0.05)).timeout
-	if phase != Phase.PAYOUT:
-		return
-	if hub != null:
-		hub.flash_frame(CasinoStyle.GOLD_INTENSE)
-	run.add_money(MONEY_PER_ROUND_CLEAR)
-	_ledger_money("quota", "Blind", MONEY_PER_ROUND_CLEAR)
-	await get_tree().create_timer(PAYOUT_TEXT_HOLD_DURATION).timeout
-
-	if not leftover_dice.is_empty():
-		await get_tree().create_timer(PAYOUT_FLASH_DURATION).timeout
-		for i in leftover_dice.size():
-			_flash_die_tint(leftover_dice[i]["display"], leftover_dice[i]["tint"],
-				leftover_dice[i]["scale"])
-			var pay: int = per_die_row[i] if i < per_die_row.size() else 0
-			run.add_money(pay)
-			_ledger_money("dice", "Übrige Würfel", pay)
-			await get_tree().create_timer(DIE_PAYOUT_STEP_INTERVAL).timeout
+	var over := run.round_income(stages) - GameRun.ROUND_CLEAR_MONEY
+	var posts := [["quota", "Blind", GameRun.ROUND_CLEAR_MONEY, 1]]
+	if over > 0:
+		posts.append(["overcharge", "Überladung ×%d" % (stages - 1), over, stages])
+	for post: Array in posts:
+		var travel := table_screen.bank_comet(table_screen.stage_fill_color(int(post[3])))
+		await get_tree().create_timer(maxf(travel, 0.05)).timeout
+		if phase != Phase.PAYOUT:
+			return
+		if hub != null:
+			hub.flash_frame(CasinoStyle.GOLD_INTENSE)
+		run.add_money(int(post[2]))
+		_ledger_money(String(post[0]), String(post[1]), int(post[2]))
+		await get_tree().create_timer(PAYOUT_TEXT_HOLD_DURATION).timeout
 
 ## Rundenende-Zeremonie der Charms: NACH der Rundenauszahlung, VOR dem Shop
 ## feuern die Rundenende-Charms strikt in Besitz-Reihenfolge (links nach
@@ -12750,7 +12373,6 @@ func _play_round_end_charm_ceremony(ids: Array[String], cleared_stages: int) -> 
 	for entry in CharmEffects.round_end_income_entries(run.money, cleared_stages, ids,
 			run.old_penny_payouts, run.owned_packs.size(), run.farkle_count):
 		amounts[int(entry["charm_index"])] = int(entry["amount"])
-	var jewelry_copy := 0
 	var encore_copy := 0
 	for j in ids.size():
 		match ids[j]:
@@ -12762,9 +12384,6 @@ func _play_round_end_charm_ceremony(ids: Array[String], cleared_stages: int) -> 
 				await _play_stamp_machine_meteors(j)
 			Charm.DYNAMO:
 				await _play_dynamo_energy(j, CharmEffects.round_end_energy_at(j, ids))
-			Charm.JEWELRY_BOX:
-				await _play_jewelry_box_meteors(j, jewelry_copy)
-				jewelry_copy += 1
 			Charm.ENCORE:
 				await _play_encore_meteor(j, encore_copy)
 				encore_copy += 1
@@ -12789,50 +12408,6 @@ func _play_encore_meteor(index: int, copy: int) -> void:
 	if phase != Phase.PAYOUT:
 		return
 	await get_tree().create_timer(CHARM_PAYOUT_STEP_INTERVAL).timeout
-
-## Schmuckkästchen: je gefundener Material-Gravur ein Meteor vom Dock-Pad in die
-## Material-Schublade, dicht gestaffelt wie die Frankiermaschine. Gebucht ist
-## längst (Rundenabschluss) - die Salve zeigt nur, was dazugekommen ist.
-func _play_jewelry_box_meteors(index: int, copy: int) -> void:
-	var mine: Array[Dictionary] = []
-	for grant in _jewelry_box_upgrades:
-		if int(grant["copy"]) == copy:
-			mine.append(grant)
-	if mine.is_empty():
-		return
-	_flash_charm_and_pad(index)
-	var from_px := _charm_trail_source_px([index])
-	var travel := 0.0
-	for i in mine.size():
-		var grant: Dictionary = mine[i]
-		if i == 0:
-			travel = _fire_jewelry_box_meteor(grant, from_px)
-		else:
-			get_tree().create_timer(float(i) * STAMP_METEOR_GAP).timeout.connect(func() -> void:
-				if phase == Phase.PAYOUT:
-					_fire_jewelry_box_meteor(grant, from_px))
-	var last_arrival := float(maxi(0, mine.size() - 1)) * STAMP_METEOR_GAP + maxf(travel, 0.05)
-	await get_tree().create_timer(last_arrival).timeout
-	if phase != Phase.PAYOUT:
-		return
-	await get_tree().create_timer(CHARM_PAYOUT_STEP_INTERVAL).timeout
-
-## EIN Meteor der Salve: Dock-Pad -> Lager-Platz seines Pakets. Das
-## Schmuckkästchen schenkt ein FIXINHALT-PAKET, kein loses Stück - es
-## bleibt verdeckt, bis das Licht ankommt. Liefert die Flugzeit.
-func _fire_jewelry_box_meteor(grant: Dictionary, from_px: Vector2) -> float:
-	var workshop: WorkshopView = table_screen.workshop_window if table_screen != null else null
-	var pack: Pack = grant.get("pack")
-	if pack == null or workshop == null or not is_instance_valid(workshop):
-		return 0.0
-	var material := DieMaterial.by_id(String(grant.get("material_id", "")))
-	var tint := material.tint if material != null else CasinoStyle.GOLD
-	workshop.expect_pack_delivery(pack.pack_uid)
-	var travel := table_screen.charm_engraving_comet(from_px,
-		_pack_arrival_px(workshop, pack.pack_uid), tint)
-	get_tree().create_timer(maxf(travel, 0.05)).timeout.connect(func() -> void:
-		_land_pack_in_store(workshop, pack.pack_uid, tint))
-	return travel
 
 ## Dynamo: die geräumte Runde prägt eine Energie. Gebucht ist sie, bevor das
 ## Licht startet - der Komet fliegt nur hinterher (book first, fly afterwards),
@@ -13053,44 +12628,6 @@ func _fly_booked_energy() -> void:
 			table_screen.hub.flash_frame(ENERGY_COMET_COLOR)
 		_fly_energy_to_capacitor())
 
-## Auszahlung je noch ungezogenem Würfel, in STAPEL-Reihenfolge: normal überall
-## per_die, mit Knallgas wächst der Satz hinter jedem Knallgas-Würfel.
-func _leftover_die_payouts(per_die: int, ids: Array[String], entries: Array) -> Array[int]:
-	var souls: Array[String] = []
-	for entry in entries:
-		souls.append((entry["def"] as DieDefinition).essence_id)
-	return EssenceEffects.leftover_die_payouts(souls, per_die, ids)
-
-## Alle ÜBRIGEN Würfel der Runde (Zieh-Reihenfolge): die noch nicht gezogenen
-## (im Pool) UND die noch UNGEWERTET in der Grube liegenden. Die
-## Grubenwürfel zählen genau dann mit, wenn der Spieler die Runde per "Beenden"
-## beendet, ohne die Hand genommen zu haben - genommen wird die Grube geleert, hier
-## liegt also nichts Doppeltes. Jeder Eintrag trägt seine Def (Seele fürs Fuchsfeuer,
-## Schmuckkästchen), seine Anzeige (Blitz) und seinen Ton.
-func _unused_die_entries() -> Array:
-	var entries: Array = []
-	for i in pool_tray_view.slot_roots.size():
-		if not pool_tray_view.slot_roots[i].visible:
-			continue
-		var def: DieDefinition = pool_tray_view.slot_defs[i]
-		var disp: DieFaceDisplay = pool_tray_view.slot_face_displays[i]
-		entries.append({"def": def, "display": disp, "scale": disp.scale,
-			"tint": DiceController.KIND_TINTS.get(def.style_id, Color.WHITE)})
-	# Die Grubenwürfel werden von LINKS nach RECHTS gezählt: der Tisch liest +Z als
-	# rechts (die Tray-Slots laufen so, siehe DiceTrayView), also aufsteigend nach z.
-	var pit: Array[int] = []
-	for i in dice.count():
-		if i < active_kinds.size() and dice.roots[i].visible:
-			pit.append(i)
-	pit.sort_custom(func(a: int, b: int) -> bool:
-		return dice.bodies[a].global_position.z < dice.bodies[b].global_position.z)
-	for i in pit:
-		var def: DieDefinition = active_kinds[i]
-		var disp: DieFaceDisplay = dice.face_displays[i]
-		entries.append({"def": def, "display": disp, "scale": disp.scale,
-			"tint": DiceController.KIND_TINTS.get(def.style_id, Color.WHITE)})
-	return entries
-
 ## Würfel-Blitz beim Auszahlen: schneller Anstieg auf überstrahltes Gold plus
 ## Pop, langsameres Abklingen - läuft im Hintergrund (Welle statt Warten).
 func _flash_die_tint(display: DieFaceDisplay, original_tint: Color, base_scale: Vector3 = Vector3.ONE) -> void:
@@ -13291,7 +12828,6 @@ var _pot_skip := false
 var _pot_holding := false
 const POT_ENERGY_LIGHTS := 6
 const POT_LIGHT_GAP := 0.08
-const POT_COIN_COLOR := Color(1.0, 0.6, 0.22)
 const POT_DIM_DICE := 1.0
 ## Nach Nehmen bzw. Stehenlassen bleibt die Kamera so lange an der Grube.
 const POT_TAKE_HOLD := 2.5
@@ -13334,7 +12870,6 @@ func _sync_pot() -> void:
 	var view := state.duplicate()
 	if _pot_shown.has("crystals"):
 		view["crystals"] = _pot_shown["crystals"]
-		view["coins"] = int(_pot_shown.get("coins", 0))
 		var pieces := {}
 		for ware: String in Pot.WARES:
 			pieces[ware] = int(floor(float(view["crystals"].get(ware, 0)) * (1.0 + maxf(run.rig.take_bonus(), 0.0))
@@ -13350,11 +12885,10 @@ func _sync_pot() -> void:
 		pot_readout.position = rect.position
 		pot_readout.size = rect.size
 		pot_readout.show_state(view)
-	var number := int(state["next_number"])
-	next_ware.visible = table_screen.goal_bar.visible and number > 0 and not run.is_boss_round()
+	next_ware.visible = table_screen.goal_bar.visible
 	if next_ware.visible:
 		next_ware.show_state({"missing_points": maxi(int(state["missing"]), 0),
-			"range": state["next_range"], "bars_paid": int(state["bars_paid"]), "bars_total": int(state["bars"])})
+			"range": state["next_range"], "bars_paid": int(state["bars_paid"])})
 
 ## Die Auskunft in der Kopfzeile der Grube: auf der Zeile von „HAND k / n“, rechtsbündig an der
 ## Innenwand bzw. links vom Rückblick, nie über dem Haufen.
@@ -13514,12 +13048,11 @@ func _pot_decision_state() -> Dictionary:
 	state["keep_range"] = Pot.range_for(1, float(state["factor_next"]), run.pot_deposit_bonus())
 	return state
 
-## NEHMEN: GameRun bucht alles, das Glas öffnet, die Platte hebt Kristalle und Münzen, sie werden zu
+## NEHMEN: GameRun bucht alles, das Glas öffnet, die Platte hebt die Kristalle, sie werden zu
 ## Stücken, dann reisen diese an ihre Plätze (_on_pot_released).
 func _book_pot_take() -> void:
 	var before := run.pot_state()
 	var pieces: Dictionary = (before["pieces"] as Dictionary).duplicate()
-	pieces[PotFloorBody.KIND_COIN] = int(before["coins"])
 	_money_comet_origin = table_screen.world_to_pixel(pot_floor.item_world(PotFloorBody.KIND_MONEY))
 	var receipt := run.take_pot()
 	_money_comet_origin = Vector2.INF
@@ -13548,7 +13081,7 @@ func _play_pot_keep(receipt: Dictionary) -> void:
 		_ledger_money("pot_keep", "Wartungsvertrag", int(receipt["money"]))
 	_sfx(&"energy_gain")
 
-## Die Ware ist über der Grube: Energie in die Bank, Münzen an die Station, Stempel ins Lager.
+## Die Ware ist über der Grube: Energie in die Bank, Stempel ins Lager.
 ## Module warten in pending_parts, ihr Einbau holt die Kamera von selbst.
 func _on_pot_released() -> void:
 	var receipt := _pot_cashed
@@ -13564,12 +13097,6 @@ func _on_pot_released() -> void:
 	var workshop: WorkshopView = table_screen.workshop_window
 	if workshop == null or not is_instance_valid(workshop):
 		return
-	var coins := int(receipt.get("coins", 0))
-	if coins > 0:
-		var from := table_screen.world_to_pixel(pot_floor.item_world(PotFloorBody.KIND_COIN))
-		var bay := workshop.station_rect_global()
-		for i in mini(coins, POT_ENERGY_LIGHTS):
-			table_screen.pack_delivery_comet(from, POT_COIN_COLOR, bay.get_center(), i)
 	var from_stamps := table_screen.world_to_pixel(pot_floor.item_world(PotFloorBody.KIND_GOODS))
 	for uid in _pot_stamps_waiting:
 		var pack := run.pack_by_uid(uid)
@@ -14241,12 +13768,6 @@ func _play_leg_pot_clear() -> void:
 	_pot_shown = run.pot_state()
 	pot_floor.seat(_pot_shown)
 	pot_floor.shatter(run.last_leg_pot_cleared)
-	# Münzen zerspringen nie: das Live-System gibt sie als Licht an die Station.
-	var workshop: WorkshopView = table_screen.workshop_window
-	if run.last_leg_pot_coins > 0 and workshop != null and is_instance_valid(workshop):
-		var from := table_screen.world_to_pixel(pot_floor.item_world(PotFloorBody.KIND_COIN))
-		for i in mini(run.last_leg_pot_coins, POT_ENERGY_LIGHTS):
-			table_screen.pack_delivery_comet(from, POT_COIN_COLOR, workshop.station_rect_global().get_center(), i)
 
 ## Ein additiver Schritt einer Expansion in der Zählung: Maschine blitzt, Licht fährt in Basis und Mult.
 func _play_rig_step(step: Dictionary) -> bool:
@@ -14442,7 +13963,7 @@ func _sync_goal_bar(points: int) -> void:
 
 ## Schwelle der nächsten Überladungs-Stufe; 0, wenn alle gefüllt sind.
 func _next_stage_at(cleared: int) -> int:
-	return run.cumulative_threshold(cleared + 1) if cleared < run.max_overcharge_stages() else 0
+	return run.cumulative_threshold(cleared + 1)
 
 ## Der Balken-Stand samt Rundenstand für den Rückblick.
 func _goal_display(points: int) -> Dictionary:

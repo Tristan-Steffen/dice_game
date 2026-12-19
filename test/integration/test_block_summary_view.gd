@@ -94,3 +94,27 @@ func test_a_candidate_without_a_pick_changes_nothing() -> void:
 	view.show_block(dice, -1, -1, null, 2)
 	assert_eq(view.hovered_row(), 2)
 	assert_eq(view.foot_text(), BlockCardView.trait_line(dice))
+
+## Große Summen samt Schnitt (und Änderung im Vergleich) passen ganz in ihre Kachel.
+func test_tile_text_is_never_cut_off() -> void:
+	var view := BlockSummaryView.new()
+	add_child_autofree(view)
+	view.size = Vector2(661.5, 552.7)
+	var font := view.get_theme_default_font()
+	var dice: Array = GameRun.new_run().owned_pool.slice(0, 6)
+	view.show_block(dice)
+	var normal := view.tile_sizes(font, 0)
+	for value: int in [959, 45678, 9876543]:
+		for die: DieDefinition in dice:
+			for face in 6:
+				die.faces[face] = value
+		for candidate: DieDefinition in [null, GameRun.new_run().owned_pool[5]]:
+			view.show_block(dice, -1, 0, candidate)
+			for i in 2:
+				var tile: Dictionary = view.tiles()[i]
+				var sizes := view.tile_sizes(font, i)
+				var rect := view.tile_rect(i)
+				var wide := BlockSummaryView._text_width(font, String(tile["value"]), sizes.x) \
+					+ BlockSummaryView._text_width(font, String(tile["note"]), sizes.y)
+				assert_lte(wide, rect.size.x - rect.size.y * 0.36, "%s %s" % [tile["value"], tile["note"]])
+				assert_lte(sizes.x, normal.x)

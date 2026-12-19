@@ -64,7 +64,7 @@ func take_by_policy(sim, mode: String, at: float) -> bool:
 ## Dollar je ganzem Stück (grobe Bot-Bewertung, keine Regel).
 const PIECE_DOLLARS := {Pot.WARE_MONEY: 1.0, Pot.WARE_ENERGY: 2.0, Pot.WARE_GOODS: 8.0}
 
-## Grober Dollarwert der Kristalle im Topf (Münzen übersteht jeder Fumble).
+## Grober Dollarwert der Kristalle im Topf.
 static func pot_dollars(run: GameRun) -> float:
 	var total := 0.0
 	for ware in Pot.WARES:
@@ -75,7 +75,7 @@ static func pot_dollars(run: GameRun) -> float:
 func want_undo(_sim, _before: int) -> bool:
 	return false
 
-## Nach jedem Wurf: {"action": "take"|"reroll"|"bank", "slots": Array[int]}.
+## Nach jedem Wurf: {"action": "take"|"reroll", "slots": Array[int]}.
 ## take: slots = gewertete Auswahl; reroll: slots = gehaltene Würfel.
 func after_throw(sim) -> Dictionary:
 	return take_or_reroll_all(sim)
@@ -92,20 +92,13 @@ func pick_cards(_sim, _choice: PackChoice) -> Array:
 func install_module(_sim, _part_index: int) -> Dictionary:
 	return {}
 
-## Werkstatt: {"plan": Array (GameRun.press_cards), "row": Block} oder {} = nicht prägen.
+## Werkstatt: {"plan": Array (GameRun.press_cards, beide Bank-Blöcke)} oder {} = nicht prägen.
 func workshop_press(_sim) -> Dictionary:
 	return {}
 
 ## Schwarzmarkt: {"action": "buy"|"reroll", "index": i} oder {} = fertig.
 func secret_buys(_sim) -> Dictionary:
 	return {}
-
-## Münze einwerfen? Danach wählt pick_station aus den drei Angeboten.
-func want_coin(sim) -> bool:
-	return sim.run.station_coins > 0
-
-func pick_station(_sim, offers: Array[String]) -> String:
-	return offers[0]
 
 # --- Legale Antworten (für alle Bots) -----------------------------------------
 

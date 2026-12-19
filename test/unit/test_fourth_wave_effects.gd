@@ -205,13 +205,13 @@ func _press_seed(keeps: bool) -> RandomNumberGenerator:
 		var probe := GameRun.new_run()
 		probe.owned_charms.append(Charm.bench_clamp())
 		_last_charge(probe)
-		var result := probe.press_cards(_plan(probe), 0, _rng(seed_value))
+		var result := probe.press_cards(_plan(probe), _rng(seed_value))
 		if not (result.get("kept", []) as Array).is_empty() == keeps:
 			return _rng(seed_value)
 	return _rng(0)
 
 func _press(rng: RandomNumberGenerator) -> Dictionary:
-	return run.press_cards(_plan(run), 0, rng)
+	return run.press_cards(_plan(run), rng)
 
 func test_a_surviving_cell_stays_in_the_shelf_and_still_pays():
 	run.owned_charms.append(Charm.bench_clamp())

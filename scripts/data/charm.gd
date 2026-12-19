@@ -20,7 +20,6 @@ const PEARL_NECKLACE := "pearl_necklace"
 const MAGIC_CARD := "magic_card"
 const RAINBOW_TROUT := "rainbow_trout"
 const OLD_PENNY := "old_penny"
-const PIGGY_BANK := "piggy_bank"
 const CRYSTAL_BALL := "crystal_ball"
 const CHIMNEY_SWEEP := "chimney_sweep"
 const CON_ARTIST_CUFF := "con_artist_cuff"
@@ -85,7 +84,6 @@ const BONE_MARROW := "bone_marrow"
 const GLASSBLOWER_LUNG := "glassblower_lung"
 const MERCURY_VAPOR := "mercury_vapor"
 const DISPLAY_CASE := "display_case"
-const JEWELRY_BOX := "jewelry_box"
 const RECTIFIER := "rectifier"
 # Coupons & Packs
 const BARGAIN_HUNTER := "bargain_hunter"
@@ -159,7 +157,6 @@ const POLARIZER := "polarizer"
 const ALKAHEST := "alkahest"
 const MAGNETIC_TRAP := "magnetic_trap"
 const CAMOUFLAGE := "camouflage"
-const FUSE := "fuse"
 const CUTTING_TORCH := "cutting_torch"
 const MODERATOR := "moderator"
 const METEORITE := "meteorite"
@@ -195,7 +192,6 @@ const ESSENCE_REQUIREMENT := {
 	POLARIZER: Essence.AURORA,
 	ALKAHEST: Essence.QUINTESSENCE,
 	MAGNETIC_TRAP: Essence.ANTIMATTER,
-	FUSE: Essence.DETONATING_GAS,
 	MODERATOR: Essence.CHERENKOV,
 	METEORITE: Essence.SHOOTING_STAR,
 	MYCELIUM: Essence.FOXFIRE,
@@ -302,7 +298,6 @@ const RARITIES := {
 	PATCHWORK_RUG: RARITY_UNCOMMON,
 	# Geld
 	OLD_PENNY: RARITY_COMMON,
-	PIGGY_BANK: RARITY_UNCOMMON,
 	CRYSTAL_BALL: RARITY_COMMON,
 	GOLD_RUSH: RARITY_RARE,
 	RAG_COLLECTOR: RARITY_UNCOMMON,
@@ -322,7 +317,6 @@ const RARITIES := {
 	GLASSBLOWER_LUNG: RARITY_COMMON,
 	MERCURY_VAPOR: RARITY_LEGENDARY,
 	DISPLAY_CASE: RARITY_RARE,
-	JEWELRY_BOX: RARITY_RARE,
 	RECTIFIER: RARITY_RARE,
 	# Coupons & Packs
 	BARGAIN_HUNTER: RARITY_COMMON,
@@ -398,7 +392,6 @@ const RARITIES := {
 	ALKAHEST: RARITY_LEGENDARY,
 	MAGNETIC_TRAP: RARITY_LEGENDARY,
 	CAMOUFLAGE: RARITY_UNCOMMON,
-	FUSE: RARITY_RARE,
 	CUTTING_TORCH: RARITY_RARE,
 	MODERATOR: RARITY_RARE,
 	METEORITE: RARITY_RARE,
@@ -534,9 +527,6 @@ static func rainbow_trout() -> Charm:
 
 static func old_penny() -> Charm:
 	return _make(OLD_PENNY, "Glücksgroschen", "Rundenende: +$3, nach jeder Auszahlung $1 mehr.")
-
-static func piggy_bank() -> Charm:
-	return _make(PIGGY_BANK, "Sparschwein", "Übrige Würfel zahlen $1 mehr.")
 
 static func crystal_ball() -> Charm:
 	return _make(CRYSTAL_BALL, "Kristallkugel", "Überlebter Fumble: +$7.")
@@ -733,9 +723,6 @@ static func mercury_vapor() -> Charm:
 static func display_case() -> Charm:
 	return _make(DISPLAY_CASE, "Vitrine", "+2 Mult je oberer Material-Seite, veredelt +6.")
 
-static func jewelry_box() -> Charm:
-	return _make(JEWELRY_BOX, "Schmuckkästchen", "Rundenende: je übrigem Würfel 10 % Chance auf einen Material-Stempel.")
-
 static func rectifier() -> Charm:
 	return _make(RECTIFIER, "Gleichrichter", "Nach jeder Hand: obere Seiten der gewerteten Würfel werden dauerhaft ihr Mittelwert (aufgerundet).")
 
@@ -838,9 +825,6 @@ static func magnetic_trap() -> Charm:
 
 static func camouflage() -> Charm:
 	return _make(CAMOUFLAGE, "Tarnkappe", "Krypton-Würfel: +1 Auslösung.")
-
-static func fuse() -> Charm:
-	return _make(FUSE, "Zündschnur", "Knallgas: +$3 statt +$1 je folgendem Würfel im Stapel.")
 
 static func cutting_torch() -> Charm:
 	return _make(CUTTING_TORCH, "Schneidbrenner", "Acetylen: zusätzlich +3 Mult je Modul der Kombination.")
@@ -980,7 +964,7 @@ static func all() -> Array[Charm]:
 		rabbits_foot(), lucky_cigarettes(), four_leaf_clover(), fox_tail(), pencil_stub(),
 		top_hat(), silver_dollar(), eight_knot(),
 		horseshoe(), ladybug(), pearl_necklace(), magic_card(), rainbow_trout(),
-		old_penny(), piggy_bank(), crystal_ball(),
+		old_penny(), crystal_ball(),
 		chimney_sweep(),
 		con_artist_cuff(),
 		collectors_amulet(),
@@ -998,7 +982,7 @@ static func all() -> Array[Charm]:
 		cash_discount(), high_flyer(),
 		midas_glove(), gold_vein(), goldsmith(), amber_room(),
 		blood_diamond(), bone_glue(), bone_marrow(), glassblower_lung(), mercury_vapor(),
-		display_case(), jewelry_box(), rectifier(),
+		display_case(), rectifier(),
 		bargain_hunter(), stamp_machine(), fine_print(),
 		album(), reshuffle(),
 		recycling(), sediment(),
@@ -1009,7 +993,7 @@ static func all() -> Array[Charm]:
 		pressure_vessel(), aqua_fortis(), contrast_agent(),
 		censer(), solar_sail(), storm_front(),
 		bell_jar(), glaze_brush(), fluorescent_tube(),
-		polarizer(), alkahest(), magnetic_trap(), camouflage(), fuse(),
+		polarizer(), alkahest(), magnetic_trap(), camouflage(),
 		cutting_torch(), moderator(), meteorite(), mycelium(), highlighter(), ash_cloud(),
 		ice_mirror(), polar_day(), magnetar(), radio_telescope(),
 		# Zweite Welle

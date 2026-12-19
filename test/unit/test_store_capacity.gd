@@ -26,10 +26,10 @@ func _card_bet(payout := SideBet.Payout.PACKS) -> SideBet:
 	bet.payout_kind = payout
 	return bet
 
-func test_the_store_holds_thirty() -> void:
-	assert_eq(GameRun.STORE_CAPACITY, 30)
-	assert_eq(StampStoreView.ROWS * StampStoreView.COLS, GameRun.STORE_CAPACITY, "5 × 6 Schlitze")
-	_fill(29)
+func test_the_store_holds_thirty_six() -> void:
+	assert_eq(GameRun.STORE_CAPACITY, 36)
+	assert_eq(StampStoreView.ROWS * StampStoreView.COLS, GameRun.STORE_CAPACITY, "3 × 12 Schlitze")
+	_fill(35)
 	assert_eq(run.store_free(), 1)
 	assert_false(run.store_full())
 	_fill(1)
@@ -151,11 +151,11 @@ func test_a_burned_stamp_lets_the_waiting_in() -> void:
 	assert_null(run.pack_by_uid(waiting.pack_uid))
 	var plan := [{"uid": card.pack_uid, "seat": GameRun.PRESS_SEAT_BOARD, "col": 0, "row": 0,
 		"cell": 0, "turns": 0, "die": -1}]
-	var fits := run.press_plan_error(plan, 0) == ""
+	var fits := run.press_plan_error(plan) == ""
 	if not fits:
 		pass_test("Lage paßt nicht zum gewürfelten Stempel - der Nachrücker-Weg ist oben geprüft")
 		return
-	var result := run.press_cards(plan, 0, RandomNumberGenerator.new())
+	var result := run.press_cards(plan, RandomNumberGenerator.new())
 	assert_false(result.is_empty())
 	if (result["burned"] as Array).has(card.pack_uid):
 		assert_not_null(run.pack_by_uid(waiting.pack_uid), "die wartende rückt nach")

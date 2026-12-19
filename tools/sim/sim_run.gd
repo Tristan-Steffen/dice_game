@@ -1,7 +1,7 @@
 extends RefCounted
 ## EIN simulierter Lauf: nur core/ und data/, der Bot entscheidet jede Frage. Reihenfolge wie
 ## scene_root: begin_round → (Boss-Angebot annehmen/aufschieben) → Ansage → Hände → finish_round
-## → Topf-Entscheidung → (Boss-Sieg: Expansion bzw. Firmware) → Laden → Schwarzmarkt → Werkstatt und Münzen
+## → Topf-Entscheidung → (Boss-Sieg: Expansion bzw. Firmware) → Laden → Schwarzmarkt → Werkstatt
 ## → advance_round.
 
 const SimBan := preload("res://tools/sim/sim_ban.gd")
@@ -157,8 +157,6 @@ func _check() -> bool:
 		_fail("Topf kaputt: %s Faktor-Schritte %d" % [pot.crystals, pot.keeps])
 	elif run.pot_decision_pending and step.ends_with("shop"):
 		_fail("Topf-Entscheidung offen im Laden")
-	elif run.station_coins < 0:
-		_fail("Münzen %d" % run.station_coins)
 	elif run.round_points < 0:
 		_fail("Punkte %d" % run.round_points)
 	elif run.rig.owned.size() > ExpansionRig.MAX_OWNED:
@@ -181,7 +179,7 @@ static func _negative_crystals(pot: Pot) -> bool:
 	for ware in Pot.WARES:
 		if int(pot.crystals.get(ware, -1)) < 0:
 			return true
-	return pot.coins < 0 or pot.crystals.size() != Pot.WARES.size()
+	return pot.crystals.size() != Pot.WARES.size()
 
 func _offer(kind: String, id: String) -> void:
 	_note_leak(kind, id)
@@ -223,7 +221,7 @@ func _apply_grants() -> void:
 func _open_round_log() -> void:
 	cur = {"round": run.round_number, "boss": false, "postponed": 0, "fumbles": 0, "rerolls": 0,
 		"forgiven": {}, "dep": {}, "dep_n": {}, "shattered": {}, "pot": {}, "money": {}, "energy": {},
-		"coins_in": 0, "coins_used": 0, "patches": [], "spent": {}}
+		"patches": [], "spent": {}}
 
 func _close_round_log(result: Dictionary) -> void:
 	cur["blind"] = run.effective_goal()
@@ -237,7 +235,6 @@ func _close_round_log(result: Dictionary) -> void:
 	cur["crystals"] = run.pot.total()
 	cur["money_end"] = run.money
 	cur["energy_end"] = run.energy
-	cur["coins"] = run.station_coins
 	cur["charms"] = run.owned_charms.size()
 	rounds.append(cur)
 
@@ -267,7 +264,6 @@ func _log_deposit(receipt: Dictionary) -> void:
 	var added: Dictionary = receipt.get("added", {})
 	for ware in added:
 		_bump(String(ware), int(added[ware]), "dep")
-	_bump(Pot.COIN, int(receipt.get("coins", 0)), "dep")
 
 # --- Boss, Ansage, Expansions ---------------------------------------------------------
 
@@ -362,11 +358,6 @@ func _play_hands() -> bool:
 		var slots: Array[int] = []
 		slots.assign(decision.get("slots", []))
 		match String(decision.get("action", "")):
-			"bank":
-				if not engine.can_bank():
-					_fail("Kassieren ohne Stufe")
-					return false
-				return true
 			"take":
 				var defs := engine.slot_defs.duplicate()
 				var faces := engine.faces.duplicate()
@@ -438,7 +429,6 @@ func _decide_pot(result: Dictionary) -> bool:
 			"money": int(auto["money"])}
 		return true
 	var mark := _mark()
-	var coins := run.station_coins
 	var factor_before := run.pot.factor()
 	var crystals := run.pot.total()
 	if not bot.want_take_pot(self):
@@ -454,9 +444,8 @@ func _decide_pot(result: Dictionary) -> bool:
 		_fail("Nehmen des Topfs verweigert (%s)" % run.pot_take_refusal())
 		return false
 	_book_delta(mark, "pot")
-	cur["coins_in"] += run.station_coins - coins
 	cur["pot"] = {"take": true, "factor_before": factor_before, "crystals": crystals,
-		"pieces": receipt["pieces"], "coins": int(receipt["coins"]), "energy_money": int(receipt["energy_money"])}
+		"pieces": receipt["pieces"], "energy_money": int(receipt["energy_money"])}
 	for pack: Pack in receipt["packs"]:
 		_take("pot_card", _card_id(pack))
 	return _install_modules()
@@ -592,11 +581,7 @@ func _between_rounds() -> bool:
 	_book_delta(mark, "secret")
 	step = "round %d workshop" % run.round_number
 	mark = _mark()
-	if not _coins() or not _check():
-		return false
 	if not _workshop() or not _check():
-		return false
-	if not _coins() or not _check():
 		return false
 	_book_delta(mark, "workshop")
 	_discard_pack_parts()
@@ -824,100 +809,16 @@ func _secret_id(offer: Dictionary) -> String:
 		return _card_id(item)
 	return kind
 
-# --- Werkstatt und Stations-Münzen -----------------------------------------------
+# --- Werkstatt -----------------------------------------------
 
 func _workshop() -> bool:
 	var press: Dictionary = bot.workshop_press(self)
 	if press.is_empty():
 		return true
 	var plan: Array = press["plan"]
-	var row := int(press["row"])
-	if run.press_plan_error(plan, row) != "":
+	if run.press_plan_error(plan) != "":
 		return true  # Prägung verbraucht bzw. gesperrt: der Bot fragt, das Spiel verweigert
-	if run.press_cards(plan, row).is_empty():
+	if run.press_cards(plan).is_empty():
 		return true
 	_take("press", str(plan.size()))
 	return true
-
-## Münzen einwerfen, eine Station wählen und einmal schlicht benutzen.
-func _coins() -> bool:
-	for _guard in 10:
-		if run.station != "":
-			if not _use_station():
-				return true  # sie wartet, bis sie benutzt ist
-			continue
-		if run.station_coins <= 0 or not bot.want_coin(self):
-			return true
-		var offers := run.insert_station_coin()
-		if offers.is_empty():
-			return true
-		cur["coins_used"] += 1
-		for id in offers:
-			_offer("station", id)
-		var pick: String = bot.pick_station(self, offers)
-		if not run.choose_station(pick):
-			_fail("Station %s verweigert" % pick)
-			return false
-		_take("station", pick)
-	return true
-
-## Die schlichte Benutzung je Station; false = nichts gebucht (die Station wartet).
-func _use_station() -> bool:
-	var packs: Array = bot.press_cards(run)
-	packs.sort_custom(func(a, b) -> bool: return bot.card_value(a) > bot.card_value(b))
-	match run.station:
-		Station.CHARGER, Station.COPIER:
-			for pack in packs:
-				if not run.station_book([pack.pack_uid]).is_empty():
-					return true
-		Station.SHREDDER:
-			for i in range(packs.size() - 1, -1, -1):
-				if not run.station_book([packs[i].pack_uid]).is_empty():
-					return true
-		Station.MILL:
-			for pack in packs:
-				for cell in pack.stamp.add_spots():
-					if not run.station_book([pack.pack_uid], {"cell": cell, "add": true}).is_empty():
-						return true
-		Station.RESHAPER:
-			if packs.size() >= 2 and not run.station_book([packs[0].pack_uid, packs[1].pack_uid]).is_empty():
-				return true
-		Station.FUSER:
-			var by_sort := {}
-			for i in range(packs.size() - 1, -1, -1):
-				var sort := Pack.station_sort(packs[i])
-				if sort == "":
-					continue
-				var group: Array = by_sort.get(sort, [])
-				group.append(packs[i].pack_uid)
-				by_sort[sort] = group
-				if group.size() == 3 and not run.station_book(group).is_empty():
-					return true
-		Station.CONVERTER:
-			for pack in packs:
-				if run.station_book([pack.pack_uid]).is_empty():
-					continue
-				return not run.station_book([pack.pack_uid], {"option": 0}).is_empty()
-		Station.SOULFORGE:
-			for i in run.owned_pool.size():
-				if run.soulforge_candidates(i, 1).is_empty():
-					continue
-				if run.station_book([], {"die": i}).is_empty():
-					continue
-				return not run.station_book([], {"die": i, "option": 0}).is_empty()
-		Station.DISCHARGER:
-			return _discharge()
-	return false
-
-## Entlader: der schwächste entladbare Stempel blind auf den ersten Block.
-func _discharge() -> bool:
-	var packs: Array = bot.press_cards(run)
-	for i in range(packs.size() - 1, -1, -1):
-		if GameRun.discharge_refusal(packs[i]) != "":
-			continue
-		var plan := [{"slice": 0, "uid": packs[i].pack_uid, "seat": GameRun.PRESS_SEAT_DOCK,
-			"mode": GameRun.PRESS_BLIND}]
-		if run.press_plan_error(plan, 0) == "" and not run.press_cards(plan, 0).is_empty():
-			_take("press", "discharge")
-			return true
-	return false

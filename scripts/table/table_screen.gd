@@ -66,9 +66,7 @@ const GOAL_BAR_FILL_COLOR := Color("#ffd319aa")
 const GOAL_BAR_TEXT_COLOR := Color(1.35, 1.35, 1.3)  # überhelles Weiß (Glow)
 
 ## Überladung: je Stufe eine eigene Füllfarbe; jede neue Bahn liegt über der
-## vorigen (die gefüllt bleibt). GOAL_STAGE_COLOR/-DARK dienen auch dem Bank-Knopf.
-const GOAL_STAGE_COLOR := Color("#8be9fd")
-const GOAL_STAGE_DARK := Color("#1c4b57")
+## vorigen (die gefüllt bleibt); nach der letzten Farbe beginnt die Reihe neu.
 const GOAL_STAGE_FILL_COLORS := [
 	Color("#ffd319ee"),  # 1 Gold
 	Color("#8be9fdee"),  # 2 Cyan
@@ -360,10 +358,7 @@ var _mult_home := Vector2.ZERO
 var pit_actions_root: Control
 var take_action_button: Button
 var roll_action_button: Button
-var bank_action_button: Button  # Runde bei ≥1 Überladungs-Stufe vorzeitig beenden
 var log_action_button: Button  # Rückblick: die Chronik der laufenden Runde
-## Zeile, in der "Beenden" neben "Nehmen" sitzt (aus place_pit_actions).
-var _bank_row_y := 0.0
 ## Schleier des Erinnerungs-Modus - ein Rechteck über den Fenstern, sonst nichts.
 var memory_veil: ColorRect
 
@@ -1792,7 +1787,7 @@ func set_goal_progress(into_stage: int, stage_size: int, _stage: int, cleared: i
 	# Aktuelle Bahn: Fortschritt der laufenden Stufe in der NÄCHSTEN Farbe, darüber.
 	var fraction := clampf(float(into_stage) / float(maxi(1, stage_size)), 0.0, 1.0)
 	goal_bar_fill.size.x = full_w * fraction
-	goal_bar_fill.color = _stage_fill_color(mini(cleared + 1, GameRun.OVERCHARGE_STAGES))
+	goal_bar_fill.color = _stage_fill_color(cleared + 1)
 	if points >= 0 and goal > 0:
 		# Nach dem Blind zählt der Balken gegen die nächste Überladung.
 		var target := next_at if cleared >= 1 and next_at > points else goal
@@ -1804,11 +1799,11 @@ func set_goal_progress(into_stage: int, stage_size: int, _stage: int, cleared: i
 		_goal_rollover()
 	_goal_last_cleared = cleared
 
-## Füllfarbe der Stufe (1-basiert, gedeckelt); Stufe 0 = keine Füllung.
+## Füllfarbe der Stufe (1-basiert, reihum); Stufe 0 = keine Füllung.
 func _stage_fill_color(stage: int) -> Color:
 	if stage <= 0:
 		return Color.TRANSPARENT
-	return GOAL_STAGE_FILL_COLORS[mini(stage, GameRun.OVERCHARGE_STAGES) - 1]
+	return GOAL_STAGE_FILL_COLORS[(stage - 1) % GOAL_STAGE_FILL_COLORS.size()]
 
 ## Rollover-Moment: Balken pocht kurz auf, Stoßwelle am Balkenzentrum.
 func _goal_rollover() -> void:
@@ -3306,13 +3301,7 @@ func _build_pit_actions() -> void:
 	roll_action_button = _make_pit_button("Würfeln", CasinoStyle.GREEN, CasinoStyle.GREEN_DARK)
 	pit_actions_root.add_child(roll_action_button)
 
-	# Bank-Knopf: über "Nehmen", erscheint erst ab Stufe 1.
-	bank_action_button = _make_pit_button("Beenden", GOAL_STAGE_COLOR, GOAL_STAGE_DARK)
-	bank_action_button.add_theme_font_size_override("font_size", 9 * SUPERSAMPLE)
-	bank_action_button.visible = false
-	pit_actions_root.add_child(bank_action_button)
-
-	# Rückblick: über dem Bank-Knopf im rechten Flügel, nur zwischen zwei Händen.
+	# Rückblick: nur zwischen zwei Händen.
 	log_action_button = _make_pit_button("Rückblick", CasinoStyle.BLUE, CasinoStyle.BLUE_DARK)
 	log_action_button.add_theme_font_size_override("font_size", 9 * SUPERSAMPLE)
 	log_action_button.visible = false
@@ -3381,7 +3370,6 @@ func _fit_decision_buttons() -> void:
 		button.size.x = minf(button.size.x, room)
 	take_action_button.position = Vector2(PIT_ACTION_SIZE.x - take_action_button.size.x, side_y)
 	roll_action_button.position = Vector2(pit_actions_root.size.x - PIT_ACTION_SIZE.x, side_y)
-	_anchor_bank_button()
 
 func _pit_button_box(fill: Color, border: Color) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
@@ -3397,15 +3385,13 @@ func _pit_button_box(fill: Color, border: Color) -> StyleBoxFlat:
 
 ## Passt die Aktions-Knöpfe an das Würfelnetz-Feld an: Nehmen links daneben,
 ## Würfeln rechts daneben - beide in fester Knopfhöhe, bündig mit der
-## Feld-Unterkante -, "Beenden" links neben "Nehmen" in derselben Reihe und der
-## Rückblick oben rechts in der Grubenecke.
+## Feld-Unterkante -, der Rückblick oben rechts in der Grubenecke.
 func place_pit_actions(bar_rect: Rect2) -> void:
 	if pit_actions_root == null:
 		return
 	for button: Button in [take_action_button, roll_action_button, log_action_button]:
 		button.custom_minimum_size = PIT_ACTION_SIZE
 		button.size = PIT_ACTION_SIZE
-	bank_action_button.custom_minimum_size = PIT_ACTION_SIZE
 	pit_actions_root.position = bar_rect.position - Vector2(PIT_ACTION_SIZE.x + PIT_ACTION_GAP, 0.0)
 	pit_actions_root.size = Vector2(
 		bar_rect.size.x + 2.0 * (PIT_ACTION_SIZE.x + PIT_ACTION_GAP),
@@ -3417,37 +3403,16 @@ func place_pit_actions(bar_rect: Rect2) -> void:
 	_place_pit_wing_buttons(side_y)
 	_fit_decision_buttons()
 
-## "Beenden" steht über "Nehmen" (neben dem Netz-Feld ist links kein Platz mehr),
-## der Rückblick in der oberen rechten Ecke der Grube. Ohne Grubenfenster
-## (2D-Rückfall) bleibt es beim alten rechten Flügel.
+## Der Rückblick steht in der oberen rechten Ecke der Grube; ohne Grubenfenster
+## (2D-Rückfall) im rechten Flügel.
 func _place_pit_wing_buttons(side_y: float) -> void:
 	if pit_window == null:
-		bank_action_button.position = Vector2(pit_actions_root.size.x - PIT_ACTION_SIZE.x,
-			side_y - PIT_ACTION_GAP - PIT_ACTION_SIZE.y)
 		log_action_button.position = Vector2(pit_actions_root.size.x - PIT_ACTION_SIZE.x,
 			side_y - 2.0 * (PIT_ACTION_GAP + PIT_ACTION_SIZE.y))
 		return
-	_bank_row_y = side_y - PIT_ACTION_GAP - PIT_ACTION_SIZE.y
-	_anchor_bank_button()
 	var right := pit_window.position.x + pit_window.size.x - pit_actions_root.position.x
 	log_action_button.position = Vector2(right - PIT_WALL_MARGIN - PIT_ACTION_SIZE.x,
 		pit_window.position.y - pit_actions_root.position.y + PIT_WALL_MARGIN)
-
-## Der Beenden-Knopf wächst mit seinem Text nach links, rechtsbündig mit "Nehmen".
-func set_bank_label(text: String) -> void:
-	if bank_action_button == null or bank_action_button.text == text:
-		return
-	bank_action_button.text = text
-	_anchor_bank_button()
-
-func _anchor_bank_button() -> void:
-	if pit_actions_root == null or pit_window == null:
-		return
-	bank_action_button.reset_size()
-	var right := take_action_button.position.x + take_action_button.size.x
-	var wall := pit_window.position.x - pit_actions_root.position.x + PIT_WALL_MARGIN
-	bank_action_button.position = Vector2(
-		maxf(right - bank_action_button.size.x, wall), _bank_row_y)
 
 ## Trifft pixel einen sichtbaren Aktions-Knopf? Die Wurzel spannt die ganze
 ## Grubenbreite - für die Maus-Weiterleitung zählen nur die Knöpfe selbst,
@@ -3455,7 +3420,7 @@ func _anchor_bank_button() -> void:
 func pit_actions_hit(pixel: Vector2) -> bool:
 	if pit_actions_root == null or not pit_actions_root.visible:
 		return false
-	for button in [take_action_button, roll_action_button, bank_action_button, log_action_button]:
+	for button in [take_action_button, roll_action_button, log_action_button]:
 		if button.visible and Rect2(pit_actions_root.position + button.position, button.size).has_point(pixel):
 			return true
 	return false

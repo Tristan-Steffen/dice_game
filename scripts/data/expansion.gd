@@ -12,13 +12,16 @@ const SHADER := "shader"
 const HOT_SWAP := "hot_swap"
 const RUNTIME := "runtime"
 const RECURSION := "recursion"
+const ENTLADER := "entlader"
 
-const IDS: Array[String] = [ROLLBACK, BACKUP, BOOTLOADER, OVERFLOW, PROGNOSE, SHADER, HOT_SWAP, RUNTIME, RECURSION]
+const IDS: Array[String] = [ROLLBACK, BACKUP, BOOTLOADER, OVERFLOW, PROGNOSE, SHADER, HOT_SWAP, RUNTIME, RECURSION,
+	ENTLADER]
 const SLOTS := 5
 
 const NAMES := {
 	ROLLBACK: "Rollback", BACKUP: "Backup", BOOTLOADER: "Bootloader", OVERFLOW: "Overflow",
 	PROGNOSE: "Prognose", SHADER: "Shader", HOT_SWAP: "Hot-Swap", RUNTIME: "Runtime", RECURSION: "Rekursion",
+	ENTLADER: "Entlader",
 }
 
 const RULES := {
@@ -31,6 +34,7 @@ const RULES := {
 	HOT_SWAP: "Jeder neu geworfene Würfel löst die Seite aus, die er abgibt.",
 	RUNTIME: "Jede Rune wirkt auch für den Würfel rechts daneben.",
 	RECURSION: "Löst ein Würfel erneut aus, hat er 20 % Chance auf eine weitere Auslösung.",
+	ENTLADER: "Taste ENTLADEN an der Prägebank: jeder Stempel gibt alle Ladungen und prägt Ladungen² mal an zufälliger Stelle. 1 Energie je Stempel.",
 }
 
 @export var id: String = ""

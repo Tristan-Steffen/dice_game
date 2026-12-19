@@ -52,7 +52,10 @@ func _process(_delta: float) -> bool:
 		1:
 			for face in 6:
 				run.owned_pool[5].faces[face] = [5, 15, 4, 235, 1, 50][face]
-			game.call("_go_to_bench_block", 0)
+			for seat in 5:
+				for face in 6:
+					run.owned_pool[seat].faces[face] = 1150 + seat + face
+			game.call("_go_to_workshop")
 		300:
 			_point(bench.matrix_rect().position + matrix.cell_rect(5, 5).get_center())
 		330:

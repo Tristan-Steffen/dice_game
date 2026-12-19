@@ -269,9 +269,8 @@ func test_a_pack_leaves_the_stock_only_through_the_press():
 	run.purchase_pack(Pack.number_pack(), 0)
 	assert_eq(run.owned_packs.size(), 1)
 	run.energy = 1
-	run.station = Station.DISCHARGER
-	run.press_cards([{"uid": run.owned_packs[0].pack_uid, "mode": GameRun.PRESS_BLIND}], 0,
-		_seeded(4))
+	run.rig.add(Expansion.ENTLADER)
+	run.press_cards([{"uid": run.owned_packs[0].pack_uid}], _seeded(4), true)
 	assert_eq(run.owned_packs.size(), 0, "die Prägung verbraucht sie")
 
 # --- Das Magazin: uid, Ordnung, Deckel -------------------------------------------
@@ -823,25 +822,6 @@ func test_midas_glove_resets_the_level_of_the_face_it_gilds():
 	for i in 6:
 		assert_eq(defs[i].materials[faces[i]], DieMaterial.GOLD)
 		assert_eq(defs[i].material_level(faces[i]), 1, "die Rubin-Stufe ist mit dem Rubin weg")
-
-func test_the_jewelry_box_never_touches_a_die():
-	# Sie füllt den Vorrat, nicht den Würfel - Seiten und Zustände bleiben, wie
-	# sie waren, egal wie oft sie zuschlägt.
-	run.owned_charms.append(Charm.jewelry_box())
-	var many: Array[DieDefinition] = []
-	for i in 200:
-		var die := DieDefinition.standard()
-		die.set_face_material(0, DieMaterial.RUBY)
-		die.levels[0] = DieMaterial.MAX_LEVEL
-		many.append(die)
-	var grants := run.apply_jewelry_box(many)
-	assert_gt(grants.size(), 0, "bei 200 Würfeln findet sie praktisch sicher")
-	assert_eq(run.owned_packs.size(), grants.size(), "je Fund ein versiegeltes Mini-Paket")
-	for die in many:
-		assert_eq(die.materials[0], DieMaterial.RUBY)
-		assert_eq(die.material_level(0), DieMaterial.MAX_LEVEL, "die Veredelung bleibt stehen")
-		for face in range(1, 6):
-			assert_eq(die.materials[face], "", "keine neue Seite wurde belegt")
 
 # --- Boss-Konditionen -------------------------------------------------------------
 

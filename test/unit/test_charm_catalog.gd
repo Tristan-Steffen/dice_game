@@ -1003,37 +1003,6 @@ func test_stamp_machine_mints_sealed_packs_for_the_ceremony():
 		run.grant_pack(pack)
 	assert_eq(run.owned_packs.size(), GameRun.STAMP_PACKS)
 
-func test_jewelry_box_grants_sealed_material_packs_and_leaves_the_dice_alone():
-	var run := GameRun.new_run()
-	run.owned_charms.append(Charm.jewelry_box())
-	# 10% je Würfel: bei 300 Würfeln ist "kein Fund" praktisch ausgeschlossen.
-	var many: Array[DieDefinition] = []
-	for i in 300:
-		many.append(DieDefinition.standard())
-	var grants := run.apply_jewelry_box(many)
-	assert_gt(grants.size(), 0, "bei 300 Würfeln findet das Schmuckkästchen praktisch sicher")
-	assert_eq(run.owned_packs.size() + run.store_waiting_count(), grants.size(),
-		"je Fund ein versiegeltes Mini-Paket (am vollen Lager wartet es)")
-	for pack in run.owned_packs:
-		assert_eq(pack.type, Pack.TYPE_MATERIAL)
-		assert_not_null(pack.fixed_engraving, "Fixinhalt: genau das gefundene Material")
-	# Die Würfel bleiben unberührt - der Charm malt keine Seite mehr an.
-	for def in many:
-		assert_eq(def.materials.count(""), def.materials.size(), "keine Seite wurde belegt")
-	for grant in grants:
-		assert_ne(DieMaterial.by_id(String(grant["material_id"])), null, "ein echtes Material")
-		assert_eq(int(grant["copy"]), 0, "ein Exemplar - alles gehört Dock-Platz 0")
-	assert_eq(run.apply_jewelry_box([] as Array[DieDefinition]).size(), 0,
-		"ohne übrige Würfel passiert nichts")
-
-func test_jewelry_box_does_nothing_without_the_charm():
-	var run := GameRun.new_run()
-	var many: Array[DieDefinition] = []
-	for i in 50:
-		many.append(DieDefinition.standard())
-	assert_eq(run.apply_jewelry_box(many).size(), 0)
-	assert_eq(run.owned_packs.size(), 0)
-
 func test_rag_collector_rolls_lucky_value_on_purchase():
 	var run := GameRun.new_run()
 	run.money = 50

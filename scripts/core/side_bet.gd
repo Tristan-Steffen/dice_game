@@ -301,17 +301,11 @@ static func pack_stock_key(pack_type: String, pack_tier: int) -> String:
 ## Inventar-Sicht des Lagers (GameRun.pack_stock, reine Daten): eine
 ## Paket-Einsatz-Vorlage liegt nur aus, wenn der Spieler die genannte Ware WIRKLICH
 ## besitzt - sonst rückt die nächste Vorlage nach.
-const OVERCHARGE_ANY := 99
-
 static func roll_offers(count: int, tier: int, quota: int,
 		stock: Dictionary = {}, context: Dictionary = {}) -> Array[SideBet]:
 	var templates: Array = []
 	for t: Dictionary in TEMPLATES:
 		if int(t.get("unlock", UNLOCK_BASE)) > tier:
-			continue
-		# Eine Überladungs-Wette liegt nur aus, wenn der Rahmen so viele Stufen hergibt.
-		if int(t.get("condition", -1)) == Condition.OVERCHARGE \
-				and int(t.get("target", 0)) > int(context.get("overcharge_max", OVERCHARGE_ANY)):
 			continue
 		templates.append(t)
 	templates.shuffle()

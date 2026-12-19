@@ -103,39 +103,6 @@ func test_storm_glass_keeps_st_elmos_fire_in_the_storm():
 	assert_eq(EssenceEffects.activation_factor(Essence.ARGON, _ids([Charm.STORM_GLASS]), false), 2,
 		"das Glas gehört dem Elmsfeuer allein")
 
-# --- Knallgas: die Kettenreaktion im Stapel ----------------------------------------
-
-func test_detonating_gas_pays_every_die_behind_it():
-	var souls := _ids([Essence.DETONATING_GAS, "", ""])
-	assert_eq(EssenceEffects.leftover_die_payouts(souls, 1, NO_CHARMS), _p([1, 2, 2]),
-		"der Knallgas-Würfel selbst zahlt nur den Grundsatz")
-
-func test_two_detonating_gas_dice_stack_for_the_rest():
-	var souls := _ids([Essence.DETONATING_GAS, Essence.DETONATING_GAS, "", ""])
-	assert_eq(EssenceEffects.leftover_die_payouts(souls, 1, NO_CHARMS), _p([1, 2, 3, 3]),
-		"zwei Knallgas vorn: jeder dahinter zahlt $1 + $2")
-
-func test_a_late_detonating_gas_helps_nobody():
-	var souls := _ids(["", "", Essence.DETONATING_GAS])
-	assert_eq(EssenceEffects.leftover_die_payouts(souls, 1, NO_CHARMS), _p([1, 1, 1]))
-
-func test_without_detonating_gas_every_die_pays_the_same():
-	var souls := _ids(["", "", ""])
-	assert_eq(EssenceEffects.leftover_die_payouts(souls, 2, NO_CHARMS), _p([2, 2, 2]))
-
-func test_the_fuse_raises_the_chain_to_three():
-	assert_eq(EssenceEffects.detonating_gas_bonus(NO_CHARMS), 1)
-	assert_eq(EssenceEffects.detonating_gas_bonus(_ids([Charm.FUSE])), 3)
-	assert_eq(EssenceEffects.detonating_gas_bonus(_ids([Charm.FUSE, Charm.FUSE])), 5, "je Vorkommen +2")
-	var souls := _ids([Essence.DETONATING_GAS, "", ""])
-	assert_eq(EssenceEffects.leftover_die_payouts(souls, 1, _ids([Charm.FUSE])), _p([1, 4, 4]))
-
-func test_detonating_gas_is_a_real_essence():
-	assert_true(Essence.is_valid_id(Essence.DETONATING_GAS))
-	assert_eq(Essence.by_id(Essence.DETONATING_GAS).rarity, Essence.Rarity.RARE)
-	assert_false(Essence.by_id(Essence.DETONATING_GAS).secret, "handelbar, kein Schwarzmarkt")
-	assert_false(Essence.by_id(Essence.DETONATING_GAS).unique)
-
 # --- Krypton: zählt immer mit ------------------------------------------------------
 
 func test_krypton_joins_the_scored_set_outside_the_combination():

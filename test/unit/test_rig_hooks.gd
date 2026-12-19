@@ -25,14 +25,7 @@ func test_can_afford_reads_the_credit_limit() -> void:
 	assert_true(run.can_afford(5))
 	assert_false(run.can_afford(6))
 
-func test_no_bet_asks_for_more_bars_than_the_round_has() -> void:
-	var bet := SideBet._from_template(_template("overclocker"))
-	run.money = 100
-	assert_true(run.can_place_side_bet(bet))
-	run.in_boss_round = true
-	assert_false(run.can_place_side_bet(bet), "die Boss-Runde hat einen Balken")
-
-func test_accepting_the_boss_refunds_impossible_overcharge_bets() -> void:
+func test_overcharge_bets_stand_in_the_boss_round() -> void:
 	for i in GameRun.LEG_ROUNDS:
 		run.advance_round()
 	var bet := SideBet._from_template(_template("overclocker"))
@@ -40,5 +33,6 @@ func test_accepting_the_boss_refunds_impossible_overcharge_bets() -> void:
 	run.place_side_bet(bet)
 	var after_stake := run.money
 	run.accept_boss()
-	assert_true(run.active_side_bets.is_empty())
-	assert_gt(run.money, after_stake, "der Einsatz kommt zurück")
+	assert_eq(run.active_side_bets.size(), 1, "auch der Boss läßt sich überladen")
+	assert_eq(run.money, after_stake)
+	assert_true(run.can_place_side_bet(SideBet._from_template(_template("overclocker"))))

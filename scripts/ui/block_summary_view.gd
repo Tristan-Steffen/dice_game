@@ -32,6 +32,8 @@ const TOTAL_COLS := 0.8
 const DELTA_COLS := 0.7
 ## Die Helligkeit einer Zelle nach der Zahl ihrer Seiten (1, 2, 3+).
 const COUNT_GLOW: Array[float] = [0.5, 0.78, 1.0]
+## So weit schrumpft der Nachsatz einer Kachel, bevor auch ihr Wert kleiner wird.
+const NOTE_SHRINK := 0.8
 
 var _dice: Array = []
 var _hover := -1
@@ -287,13 +289,39 @@ func _draw_cell(font: Font, rect: Rect2, entry: Dictionary, count_px: int, line:
 	if int(entry["ghost"]) > 0:
 		draw_rect(box.grow(-line * 0.5), PICK, false, line)
 
+static func _text_width(font: Font, text: String, px: int) -> float:
+	return font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+
+## Die Grade (Wert, Nachsatz) einer Kachel: der Nachsatz schrumpft bis NOTE_SHRINK, dann beide -
+## abgeschnitten wird nichts.
+func tile_sizes(font: Font, index: int) -> Vector2i:
+	var tile: Dictionary = tiles()[index]
+	var rect := tile_rect(index)
+	var room := rect.size.x - rect.size.y * 0.12 * 3.0
+	var value_px := maxi(9, int(size.y * 0.1))
+	var note_px := maxi(8, int(size.y * 0.055))
+	var note_min := int(ceilf(note_px * NOTE_SHRINK))
+	while _text_width(font, String(tile["value"]), value_px) \
+			+ _text_width(font, String(tile["note"]), note_px) > room:
+		if note_px > note_min:
+			note_px -= 1
+		elif value_px > note_px:
+			value_px -= 1
+		elif value_px > 6:
+			value_px -= 1
+			note_px -= 1
+			note_min = note_px
+		else:
+			break
+	return Vector2i(value_px, note_px)
+
 func _draw_tiles(font: Font) -> void:
 	var label_px := maxi(8, int(size.y * 0.055))
-	var value_px := maxi(9, int(size.y * 0.1))
 	var tile_list := tiles()
 	for i in tile_list.size():
 		var rect := tile_rect(i)
 		var tile: Dictionary = tile_list[i]
+		var sizes := tile_sizes(font, i)
 		draw_rect(rect, TILE)
 		draw_rect(rect, TILE_RIM, false, maxf(1.0, size.y * 0.005))
 		var inset := rect.size.y * 0.12
@@ -301,8 +329,7 @@ func _draw_tiles(font: Font) -> void:
 			String(tile["label"]), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - inset * 2.0, label_px, MUTED)
 		var base := rect.end.y - inset
 		draw_string(font, Vector2(rect.position.x + inset, base), String(tile["value"]),
-			HORIZONTAL_ALIGNMENT_LEFT, -1, value_px, tile["tint"])
-		var value_w := font.get_string_size(String(tile["value"]), HORIZONTAL_ALIGNMENT_LEFT, -1,
-			value_px).x
+			HORIZONTAL_ALIGNMENT_LEFT, -1, sizes.x, tile["tint"])
+		var value_w := _text_width(font, String(tile["value"]), sizes.x)
 		draw_string(font, Vector2(rect.position.x + inset * 2.0 + value_w, base), String(tile["note"]),
-			HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - inset * 3.0 - value_w, label_px, MUTED)
+			HORIZONTAL_ALIGNMENT_LEFT, -1, sizes.y, MUTED)

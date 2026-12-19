@@ -173,7 +173,7 @@ func test_rampenlicht_in_the_charm_text_links_the_concept() -> void:
 
 
 func test_the_run_terms_have_entries() -> void:
-	for id in [Lexikon.ETAPPE, Lexikon.TOPF, Lexikon.FAKTOR, Lexikon.KRISTALLE, Lexikon.ENTSCHEIDUNG, Lexikon.MUENZE,
+	for id in [Lexikon.ETAPPE, Lexikon.TOPF, Lexikon.FAKTOR, Lexikon.KRISTALLE, Lexikon.ENTSCHEIDUNG,
 			Lexikon.EXPANSION, Lexikon.PATCH, Lexikon.FIRMWARE, Lexikon.SELTENHEIT, Lexikon.PATCH_FELD,
 			Lexikon.SCHULDEN, Lexikon.ANSAGE, Lexikon.BOSS]:
 		assert_true(Lexikon.has_entry(id), id)
@@ -187,16 +187,9 @@ func test_every_expansion_has_an_entry_with_its_rule() -> void:
 	assert_eq(Lexikon.ids_in_category(Lexikon.CAT_EXPANSIONS).size(), Expansion.IDS.size())
 	assert_string_contains(Lexikon.linkify("Mit Prognose."), "[url=expansion:prognose]")
 
-func test_every_station_has_an_entry() -> void:
-	for station in Station.all():
-		var e := Lexikon.entry("station:%s" % station.id)
-		assert_false(e.is_empty(), station.id)
-		assert_eq(e.get("category", ""), Lexikon.CAT_STATIONEN)
-		var body := String(e.get("body", ""))
-		for word in ["Einlage:", "Ausgabe:", "Stations-Münze"]:
-			assert_string_contains(body, word, station.id)
-		assert_true(Lexikon.STATION_FACTS.has(station.id), station.id)
-	assert_eq(Lexikon.ids_in_category(Lexikon.CAT_STATIONEN).size(), Station.IDS.size())
-	assert_true(Lexikon.has_entry(Lexikon.STATION))
+func test_the_station_is_gone_from_the_lexikon() -> void:
+	assert_false(Lexikon.has_entry("station"))
+	assert_false(Lexikon.has_entry("muenze"))
+	assert_false(Lexikon.CATEGORIES.has("Stationen"))
 	assert_false(String(Lexikon.entry(Lexikon.PRESSE).get("body", "")).contains("Dock"),
-		"entladen wird im Entlader")
+		"die Presse kennt kein Dock")

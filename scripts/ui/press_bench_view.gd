@@ -1,12 +1,14 @@
 class_name PressBenchView
 extends Control
-## Die PRÄGEBANK (Plan docs/plan_stempel_koerper.md): rechts am Vorrat das BRETT des gewählten
-## Blocks (sechs Würfel als Spalten, Reihe r = Seite DieNet.LINE[r]) auf einem Sockel, davor vier
-## LESER (Plan docs/plan_stempel_riegel.md), daneben die Tasten, darunter
-## EIN Streifen: Ziffern-Matrix und INFO-SCHIRM. Stempel stecken als RIEGEL (StampStick, gestellt
-## von scene_root) in den Lesern: die Bank MELDET nur, welcher aktiv ist (held), was geheftet ist
-## (laid) und was in welchem Leser steckt, samt Rechtecken in Display-Pixeln; Sockel, Band und Leser
-## baut PressBenchBody. Gebucht wird in scene_root (press_requested → press_cards → play_steps).
+## Die PRÄGEBANK (Plan docs/plan_entlader_zwei_bloecke.md): rechts am Vorrat ZWEI BRETTER
+## nebeneinander, je eines für einen der beiden Blöcke, die der Tisch auflegt (GameRun.bench_blocks;
+## sechs Würfel als Spalten, Reihe r = Seite DieNet.LINE[r]) auf EINEM Sockel, davor EIN Band mit
+## vier LESERN (Plan docs/plan_stempel_riegel.md), daneben die Tasten, darunter Ziffern-Matrix und
+## INFO-SCHIRM. EIN Plan gilt beiden Brettern an derselben Lage; nur eine Seele gehört dem Brett, auf
+## das sie geklickt wird. Stempel stecken als RIEGEL (StampStick, gestellt von scene_root) in den
+## Lesern: die Bank MELDET nur, welcher aktiv ist (held), was geheftet ist (laid) und was in welchem
+## Leser steckt, samt Rechtecken in Display-Pixeln; Sockel, Band und Leser baut PressBenchBody.
+## Gebucht wird in scene_root (press_requested → press_cards → play_steps).
 
 signal plan_changed
 signal press_requested
@@ -16,14 +18,18 @@ signal card_returned(uid: int)
 signal docked(uid: int)
 ## Der ENDZIFFER-Schalter rastet (nur Anzeige).
 signal digits_changed(on: bool)
-## Ein Schlag der Zeremonie trifft Seite face des Sitzes slot.
-signal struck(slot: int, face: int)
-## Eine Seelen-Karte zündet am Sitz slot (der Zünd-Moment für PressBenchBody.ignite_soul).
-signal soul_struck(slot: int, essence_id: String)
-## Die SEELENSCHMIEDE steht: ein Klick auf eine Spalte (Fassung oder Brett) ohne Stempel in der Hand.
-signal socket_pressed(slot: int)
+## Ein Schlag der Zeremonie trifft Seite face der Bucht bay (Brett × BLOCK + Spalte).
+signal struck(bay: int, face: int)
+## Eine Seelen-Karte zündet an der Bucht bay (der Zünd-Moment für PressBenchBody.ignite_soul).
+signal soul_struck(bay: int, essence_id: String)
+## Ein Schlag trifft einen Block NEBEN der Bank (Überschlag, Flächenbrand): sein Platz im Vorrat blitzt.
+signal block_struck(block: int)
+## ENTLADEN schaltete um.
+signal discharge_changed(on: bool)
 
 const BLOCK := 6
+## Zwei Bretter: Bucht = Brett × BLOCK + Spalte.
+const BOARDS := GameRun.BENCH_BLOCKS
 ## Maße in Einheiten u (im Spiel u = 5,042 Display-px bei 1280 × 720).
 ## Breiter als jede andere Fuge: der Sockel steht hoch und verdeckt sie aus der Schräge.
 const SIDE_GAP_UNITS := 9.5
@@ -33,7 +39,7 @@ const BAY_PAD_UNITS := 1.6
 const KEYS_ROW_UNITS := 11.0
 const PRESS_KEY_SHARE := 1.6
 const KEY_GAP_UNITS := 4.0
-## Vom Brett zu den Tasten: so beginnen sie bündig mit Info-Schirm und Station rechts des Lagers.
+## Vom Brett zu den Tasten: so beginnen sie bündig mit dem Info-Schirm rechts des Lagers.
 const KEYS_SIDE_UNITS := 10.6
 ## Fuge zwischen den Teilen der rechten Spalte (0,8 Welt).
 const COLUMN_GAP_UNITS := 5.3
@@ -51,11 +57,13 @@ const INFO_COLUMN_UNITS := 50.0
 ## Maße der Leser in Welt (Plan docs/plan_stempel_riegel.md): eine Brettzelle ist die Würfelkante
 ## 1,92 Welt mal die Teilung der Spalte (Luft zwischen den Platten).
 const BOARD_CELL_WORLD := 1.92 * DieBloom.LINE_PITCH
+## Die Fuge zwischen den Brettern ist die des Lagers darunter: so bleibt es spaltengenau.
+const BOARD_GAP_WORLD := StampStoreView.SPLIT
 const BAND_WORLD := 1.04
 const WINDOW_WORLD := Vector2(2.1, 0.96)
 const READER_PITCH_WORLD := 2.5
 const LIP_WORLD := 1.1
-## Vier Leser; sie prägen nur genau (Entladen gehört dem ENTLADER der Station).
+## Vier Leser.
 const READERS := 4
 ## Ein gesteckter, noch nicht gehefteter Stempel (kein Sitz im Plan).
 const SEAT_READER := "reader"
@@ -63,7 +71,7 @@ const SEAT_READER := "reader"
 const INK := Color(0.89, 0.9, 0.96)
 const MUTED := Color(0.55, 0.58, 0.7)
 const GOLD := Color(1.0, 0.72, 0.15)
-## Das DOCK trägt die Farbe der Energie (CasinoStyle.ENERGY, hier ohne HDR).
+## Entladen trägt die Farbe der Energie (CasinoStyle.ENERGY, hier ohne HDR).
 const VIOLET := Color(0.68, 0.45, 1.0)
 const TOGGLE_ON := Color(0.3, 0.85, 0.95)
 const HOVER_RIM := Color("#fff2b3")
@@ -73,10 +81,17 @@ const STEP_SOUL := "Klick auf einen Würfel · die Seele zieht ein"
 const SOUL_REPLACES := "Ersetzt %s"
 const PRESS_TEXT := "PRÄGEN"
 const PRESS_COUNT_TEXT := "PRÄGEN %d/%d"
-const PRESS_DISCHARGE := "Entladen · %d zufällig"
-const DOCK_LINE := "Entlader: %d Stempel · %d zufällig im Block"
-const DOCK_EMPTY := ""
-const PRESS_READY := "%d %s · Block %d"
+const PRESS_DISCHARGE := "%d Prägungen · %s"
+const DISCHARGE_LINE := "Entladen: %d Prägungen auf %s · %d Energie"
+const DISCHARGE_TEXT := "ENTLADEN"
+const DISCHARGE_SUB_ON := "an · %d Energie"
+const DISCHARGE_SUB_OFF := "aus"
+const DISCHARGE_SUB_LOCKED := "gesperrt"
+const ALL_BLOCKS_TEXT := "allen Blöcken"
+const FLASHOVER_TEXT := "%s (+%s %% dritter)"
+const PRESS_READY := "%d Stempel · %s"
+const BLOCKS_TEXT := "Blöcke %d + %d"
+const BLOCK_TEXT := "Block %d"
 const RUNNING_TEXT := "PRÄGT %d / %d"
 const SKIP_TEXT := "Klick springt ans Ende"
 const DIGITS_TEXT := "ENDZIFFER"
@@ -85,27 +100,25 @@ const DIGITS_SUB_OFF := "ganze Zahl"
 const DIGITS_TITLE := "Endziffer"
 const DIGITS_BODY := "Zeigt auf dem Brett von jeder Zahl nur die letzte Ziffer – die zählt für Kombinationen. Nur Anzeige."
 const STEP_CARD := "Stempel aus dem Lager wählen"
-const STEP_PLACE := "Klick aufs Brett heftet · Rechtsklick dreht"
+const STEP_PLACE := "Klick aufs Brett heftet auf beide · Rechtsklick dreht"
 const STEP_READY := "Bereit – PRÄGEN drücken"
 const ERROR_TEXTS := {
-	"row": "Erst einen Block wählen",
+	"row": "Kein Block auf der Bank",
 	"empty": "Erst einen Stempel in einen Leser stecken",
-	"too_many": "Der Entlader faßt 3 Stempel",
-	"no_station": "Entladen nur im ENTLADER",
 	"readers": "Alle Leser belegt (4/4)",
 	"seat": "Falscher Platz",
 	"duplicate": "Stempel liegt doppelt",
 	"unknown_card": "Stempel nicht mehr im Lager",
 	"no_charges": "Stempel ohne Ladung",
-	"mode": "Weg unbekannt",
 	"blind_forbidden": "Sonderstempel entladen nicht – nur aufs Brett",
 	"energy": "Zu wenig Energie zum Entladen",
+	"no_discharge": "Entladen braucht den Entlader",
 	"soul_twice": "Eine Seele je Würfel",
 	"no_stamp": "Ohne Stempel-Form",
 	"die": "Stempel aufs Brett legen",
 	"placement": "Lage ungültig – drehen oder versetzen",
 	"soul_needs_die": "Seele auf einen Würfel legen",
-	"soul_precise_only": "Seelen-Stempel gehören auf einen Würfel",
+	"soul_precise_only": "Seelen entladen nicht – nur genau prägen",
 	"banned": "Werkstattsperre",
 	"spent": "Prägung dieser Runde verbraucht",
 	"board_catalyst": "Die Erdungsklemme steckt nur im Leser",
@@ -125,23 +138,31 @@ const FLASH_TIME := 0.35
 var run: GameRun
 var _layout: Dictionary = {}
 var _origin := Vector2.ZERO
-var _row := -1
-## Der Block, den der Zeiger im Vorrat überfährt: die Matrix zeigt ihn statt der Bank (-1 = keiner).
+## Die Blöcke der Bretter (GameRun.bench_blocks, nachgeführt von sync_rows).
+var _rows: Array[int] = []
+## Der Block, den der Zeiger im Vorrat überfährt: die Matrix zeigt ihn (-1 = keiner).
 var _peek_row := -1
-## Angedockte Stempel in Dock-Reihenfolge: {uid, seat, col, row, cell, turns, cells, die, ids}.
+## Das zuletzt überfahrene Brett: die Matrix zeigt seinen Block.
+var _matrix_board := 0
+## Angedockte Stempel in Dock-Reihenfolge: {uid, seat, col, row, cell, turns, cells, die, board, ids};
+## die einer Seele ist die Spalte auf ihrem Brett board.
 var _laid: Array[Dictionary] = []
 ## Der Stempel in der Hand: {uid, cell (Griffzelle), turns}; {} = leer.
 var _held: Dictionary = {}
 var _pointer := Vector2(-1e9, -1e9)
+var _hover_board := -1
 var _hover_die := -1
 var _hover_face := -1
-## Die VERBINDUNG Matrix <-> Brett: die gemeinte Zelle (Sitz, End-Ziffer; -1 = keine).
+## Die VERBINDUNG Matrix <-> Brett: das Brett, die gemeinte Zelle (Sitz, End-Ziffer; -1 = keine).
+var _link_board := -1
 var _link_seat := -1
 var _link_digit := -1
 ## Zeigt der Zeiger auf die Matrix (dann leuchten die Platten) oder auf eine Platte?
 var _link_from_matrix := false
 var _digits := false
+## Je Brett die gezeigten Würfel (BLOCK Plätze, null = leer).
 var _shown: Array = []
+## Bucht -> geänderte Seiten; Bucht -> neue Seele.
 var _changed: Dictionary = {}
 var _soul_changed: Dictionary = {}
 var _matrix: BlockSummaryView
@@ -157,10 +178,8 @@ var _hint := ""
 ## Steck-Reihenfolge der Leser (uids; was die Bank verließ, filtert _plug_order).
 var _order: Array[int] = []
 var _reader_uids: Array[int] = [-1, -1, -1, -1]
-## Die Stempel im ENTLADER der Station (gemeldet von WorkshopView): sie entladen mit PRÄGEN.
-var discharge_uids: Array[int] = []
-## Die Seelenschmiede steht: ein leerer Klick auf eine Spalte wählt ihren Würfel (gesetzt von WorkshopView).
-var soul_pick := false
+## Die ganze Prägung entlädt statt genau zu prägen; geschrieben nur über set_discharge.
+var discharge := false
 ## Der geheftete Stempel unter dem Zeiger: die Vorschau zeigt nur ihn (-1 = alle).
 var _focus_uid := -1
 ## So viele Stempel warten aufs volle Lager (gemeldet von scene_root).
@@ -183,11 +202,11 @@ func _init() -> void:
 # --- LAYOUT (rein gerechnet) --------------------------------------------------------------
 
 ## Die ganze Bank aus dem Vorrats-Rechteck: rechts am Vorrat (oben bündig mit der Fassung des
-## Vorrats, rise über dem Loch) auf dem SOCKEL das BRETT (sechs Spalten zu Nummernschild,
-## Fassung, sechs Zellen), davor das BAND mit vier Lesern,
-## rechts daneben die Tasten PRÄGEN und ENDZIFFER, darunter der INFO-SCHIRM (ohne right_edge im
-## Streifen); unter allem der Streifen mit der Matrix (unter dem Vorrat). Die Zelle ist die Würfelkante (edge) mal LINE_PITCH;
-## edge <= 0 = aus der Höhe gerechnet. Nie wird eine Zelle kleiner.
+## Vorrats, rise über dem Loch) auf dem SOCKEL zwei BRETTER mit schmaler Fuge (je sechs Spalten zu
+## Nummernschild, Fassung, sechs Zellen), davor das BAND mit vier Lesern mittig unter beiden,
+## rechts daneben die Tasten PRÄGEN, ENDZIFFER und ENTLADEN, darunter der INFO-SCHIRM (ohne right_edge im
+## Streifen); unter allem der Streifen mit der Matrix (unter dem Vorrat). Die Zelle ist die
+## Würfelkante (edge) mal LINE_PITCH; edge <= 0 = aus der Höhe gerechnet. Nie wird eine Zelle kleiner.
 static func layout(pool: Rect2, u: float, width := 0.0, edge := 0.0, rise := 0.0,
 		right_edge := 0.0) -> Dictionary:
 	var frame := u * FRAME_UNITS
@@ -207,58 +226,66 @@ static func layout(pool: Rect2, u: float, width := 0.0, edge := 0.0, rise := 0.0
 	var bench_h := maxf(pool.size.y + rise, maxf(stack_h, keys_h * (PRESS_KEY_SHARE + 2.0) + key_gap * 2.0)
 		+ frame * 2.0 + pad * 2.0)
 	var board_w := cell * float(BLOCK)
+	var gap := BOARD_GAP_WORLD * w
+	var boards_w := board_w * float(BOARDS) + gap * float(BOARDS - 1)
 	var side_gap := u * SIDE_GAP_UNITS
 	var part_gap := u * PART_GAP_UNITS
 	var bench_x := pool.end.x + side_gap
-	var keys_x := bench_x + frame + pad + board_w + u * KEYS_SIDE_UNITS
+	var keys_x := bench_x + frame + pad + boards_w + u * KEYS_SIDE_UNITS
 	var keys_w := READER_PITCH_WORLD * 2.4 * w
 	width = maxf(width, keys_x + keys_w + frame + pad - bench_x)
 	var bench := Rect2(bench_x, pool.position.y - rise, width, bench_h)
 	var top := bench.position.y + frame + pad
 	var left := bench.position.x + frame + pad
-	var board := Rect2(Vector2(left, top), Vector2(board_w, board_h))
+	var board := Rect2(Vector2(left, top), Vector2(boards_w, board_h))
+	var boards: Array[Rect2] = []
 	var bays: Array[Rect2] = []
 	var nets: Array[Rect2] = []
 	var sockets: Array[Rect2] = []
 	var plates: Array[Rect2] = []
-	for i in BLOCK:
-		var x := board.position.x + float(i) * cell
-		var column := Rect2(Vector2(x, top), Vector2(cell, board_h))
-		plates.append(Rect2(column.position, Vector2(cell, cell * PLATE_CELLS)))
-		sockets.append(Rect2(Vector2(x, top + cell * PLATE_CELLS), Vector2(cell, cell * SOCKET_CELLS)))
-		nets.append(Rect2(Vector2(x, top + cell * (PLATE_CELLS + SOCKET_CELLS)), Vector2(cell, cell * float(rows))))
-		bays.append(column)
-	# Das BAND an der Vorderkante des Sockels: vier Leser gleich verteilt unter dem Brett.
-	var band := Rect2(Vector2(board.position.x, board.end.y), Vector2(board_w, band_h))
+	for b in BOARDS:
+		var x0 := left + float(b) * (board_w + gap)
+		boards.append(Rect2(Vector2(x0, top), Vector2(board_w, board_h)))
+		for i in BLOCK:
+			var x := x0 + float(i) * cell
+			var column := Rect2(Vector2(x, top), Vector2(cell, board_h))
+			plates.append(Rect2(column.position, Vector2(cell, cell * PLATE_CELLS)))
+			sockets.append(Rect2(Vector2(x, top + cell * PLATE_CELLS), Vector2(cell, cell * SOCKET_CELLS)))
+			nets.append(Rect2(Vector2(x, top + cell * (PLATE_CELLS + SOCKET_CELLS)), Vector2(cell, cell * float(rows))))
+			bays.append(column)
+	# Das BAND an der Vorderkante des Sockels; die vier Leser in der Teilung eines Bretts, mittig.
+	var band := Rect2(Vector2(board.position.x, board.end.y), Vector2(boards_w, band_h))
 	var windows: Array[Rect2] = []
 	var lips: Array[Rect2] = []
 	var stubs: Array[Rect2] = []
 	for k in READERS:
-		var cx := board.position.x + board_w * (float(k) + 0.5) / float(READERS)
+		var cx := board.get_center().x + board_w * (float(k) - float(READERS - 1) * 0.5) / float(READERS)
 		windows.append(Rect2(Vector2(cx - WINDOW_WORLD.x * w * 0.5, band.position.y),
 			Vector2(WINDOW_WORLD.x * w, WINDOW_WORLD.y * w)))
 		lips.append(Rect2(Vector2(cx - WINDOW_WORLD.x * w * 0.5, band.end.y), Vector2(WINDOW_WORLD.x * w, lip_h)))
 		stubs.append(Rect2(Vector2(cx - StampStick.WIDTH * w * 0.5, band.end.y),
 			Vector2(StampStick.WIDTH * w, StampStick.STUB * w)))
-	var sockel := Rect2(Vector2(left, top), Vector2(board_w, board_h + band_h))
+	var sockel := Rect2(Vector2(left, top), Vector2(boards_w, board_h + band_h))
 	var press := Rect2(Vector2(keys_x, top), Vector2(keys_w, keys_h * PRESS_KEY_SHARE))
 	var digits := Rect2(Vector2(keys_x, press.end.y + key_gap), Vector2(keys_w, keys_h))
+	# ENTLADEN hat immer seinen Platz, auch ohne Entlader: der Grundriß hängt nie am Inhalt.
+	var unload := Rect2(Vector2(keys_x, digits.end.y + key_gap), Vector2(keys_w, keys_h))
 	var strip := Rect2(pool.position.x, maxf(pool.end.y, bench.end.y) + u * STRIP_GAP_UNITS,
 		bench.end.x - pool.position.x, u * STRIP_UNITS)
 	var matrix := Rect2(strip.position, Vector2(pool.size.x, strip.size.y))
 	var info_x := matrix.end.x + part_gap
 	var info := Rect2(Vector2(info_x, strip.position.y), Vector2(strip.end.x - info_x, strip.size.y))
 	# Mit gemeldeter Displaykante steht der Info-Schirm unter den Tasten; der Streifen trägt dann
-	# nur die Matrix, darunter ist Platz für die Station.
+	# nur die Matrix.
 	var column_w := minf(COLUMN_WORLD * w, right_edge - keys_x)
 	if right_edge > 0.0 and column_w >= COLUMN_WORLD * w * 0.6:
-		info = Rect2(Vector2(keys_x, digits.end.y + u * COLUMN_GAP_UNITS), Vector2(column_w, u * INFO_COLUMN_UNITS))
+		info = Rect2(Vector2(keys_x, unload.end.y + u * COLUMN_GAP_UNITS), Vector2(column_w, u * INFO_COLUMN_UNITS))
 		strip = Rect2(strip.position, Vector2(matrix.size.x, strip.size.y))
-	return {"bench": bench, "board": board, "bays": bays, "nets": nets, "beds": bays,
+	return {"bench": bench, "board": board, "boards": boards, "bays": bays, "nets": nets, "beds": bays,
 		"sockets": sockets, "plates": plates, "names": plates, "cell": cell, "u": u,
 		"strip": strip, "matrix": matrix, "info": info, "band": band, "sockel": sockel,
-		"windows": windows, "lips": lips, "stubs": stubs, "keys": press.merge(digits),
-		"press": press, "digits": digits, "area": bench.merge(strip).merge(info)}
+		"windows": windows, "lips": lips, "stubs": stubs, "keys": press.merge(digits).merge(unload),
+		"press": press, "digits": digits, "discharge": unload, "area": bench.merge(strip).merge(info)}
 
 ## Stellt das Fenster: es deckt Bank ∪ Streifen, Klicks nimmt es nur auf hit_rects().
 func place(pool: Rect2, u: float, width := 0.0, edge := 0.0) -> void:
@@ -284,6 +311,10 @@ func part_rect(part: String) -> Rect2:
 	var rect: Variant = _layout.get(part)
 	return rect if rect is Rect2 else Rect2()
 
+## Bucht-Index aus Brett und Spalte.
+static func bay_of(board: int, slot: int) -> int:
+	return board * BLOCK + slot
+
 func bay_rect(i: int) -> Rect2:
 	return _pick(_layout.get("bays", []), i)
 
@@ -293,7 +324,7 @@ func net_rect(i: int) -> Rect2:
 func bed_rect(i: int) -> Rect2:
 	return _pick(_layout.get("beds", []), i)
 
-## Die Fassung der Seele über der Spalte.
+## Die Fassung der Seele über der Bucht i.
 func socket_rect(i: int) -> Rect2:
 	return _pick(_layout.get("sockets", []), i)
 
@@ -308,18 +339,23 @@ func plate_rect(i: int) -> Rect2:
 func cell_size() -> float:
 	return float(_layout.get("cell", 0.0))
 
-## Die Zelle von Seite face in Spalte i (Reihe = DieNet.LINE).
+## Die Zelle von Seite face in Bucht i (Reihe = DieNet.LINE).
 func net_cell_rect(i: int, face: int) -> Rect2:
 	var row := DieNet.LINE.find(face)
-	return board_cell_rect(Vector2i(i, row))
+	return board_cell_rect(Vector2i(i % BLOCK, row), i / BLOCK)
 
-## Das Brett-Feld (Spalte, Reihe).
-func board_cell_rect(at: Vector2i) -> Rect2:
-	var net := net_rect(at.x)
+## Das Brett-Feld (Spalte, Reihe) auf Brett board.
+func board_cell_rect(at: Vector2i, board := 0) -> Rect2:
+	var net := net_rect(bay_of(board, at.x))
 	return Rect2(net.position + Vector2(0.0, float(at.y) * cell_size()), Vector2.ONE * cell_size())
 
+## Beide Bretter samt Fuge.
 func board_rect() -> Rect2:
 	return part_rect("board")
+
+## Brett board allein.
+func board_rect_of(board: int) -> Rect2:
+	return _pick(_layout.get("boards", []), board)
 
 ## Das BAND an der Vorderkante des Sockels (Fenster der Leser).
 func band_rect() -> Rect2:
@@ -358,8 +394,11 @@ func press_rect() -> Rect2:
 func digits_rect() -> Rect2:
 	return part_rect("digits")
 
+func discharge_rect() -> Rect2:
+	return part_rect("discharge")
+
 ## Was Klick und Zeiger trägt (Display-Pixel): Brett samt Band, Tasten, Matrix. Unter den Tasten
-## liegen Info-Schirm und Station, darum nie die ganze Bank.
+## liegt der Info-Schirm, darum nie die ganze Bank.
 func hit_rects() -> Array[Rect2]:
 	var out: Array[Rect2] = []
 	if _layout.is_empty():
@@ -417,11 +456,11 @@ func show_text_info(info: Dictionary) -> void:
 	_info.set_info(String(info.get("title", "")), String(info.get("sub", "")),
 		info.get("sub_tint", WorkshopView.MUTED_COLOR), _hint, String(info.get("action", "")))
 
-## Die Ruhe des INFO-SCHIRMS: der nächste Schritt; steckt etwas im ENTLADER, was es bringt
-## und kostet; warten Stempel aufs volle Lager, wie viele.
+## Die Ruhe des INFO-SCHIRMS: der nächste Schritt; beim Entladen, was es bringt; warten
+## Stempel aufs volle Lager, wie viele.
 func show_idle_info() -> void:
 	if _cer.is_empty() and discharge_count() > 0:
-		show_text_info({"title": WorkshopInfoView.IDLE_TITLE, "sub": dock_line(),
+		show_text_info({"title": WorkshopInfoView.IDLE_TITLE, "sub": discharge_line(),
 			"sub_tint": VIOLET, "body": next_step_text()})
 		return
 	if store_waiting > 0:
@@ -437,11 +476,19 @@ func readers_full() -> bool:
 func hint() -> String:
 	return _hint
 
-## Der Sitz, über dessen Bucht pixel liegt (-1 = keiner).
+## Die Bucht, über der pixel liegt (-1 = keine).
 func die_at(pixel: Vector2) -> int:
-	for slot in BLOCK:
-		if bay_rect(slot).has_point(pixel) and _die_exists(slot):
-			return slot
+	for bay in BOARDS * BLOCK:
+		if bay_rect(bay).has_point(pixel) and _die_exists(bay / BLOCK, bay % BLOCK):
+			return bay
+	return -1
+
+## Das Brett unter pixel (Spalten samt Schild und Fassung; -1 = keins).
+func board_at(pixel: Vector2) -> int:
+	for b in BOARDS:
+		var rect := board_rect_of(b)
+		if rect.size.x > 0.0 and rect.has_point(pixel):
+			return b
 	return -1
 
 ## Der nächste Schritt der Bank, wenn der Zeiger nichts Eigenes trifft.
@@ -464,22 +511,35 @@ func next_step_text() -> String:
 
 func set_run(game_run: GameRun) -> void:
 	run = game_run
+	_rows = run.bench_blocks() if run != null else [] as Array[int]
 	clear()
 
-## Zeigt Block row (-1 = leer). Ein neuer Block schickt jeden angedockten Stempel heim.
-func show_block(row: int) -> void:
-	if row == _row:
-		_refresh()
-		return
-	_row = row
+## Folgt den Blöcken des Tisches (GameRun.bench_blocks). Wechseln sie, fliegt jeder angedockte
+## Stempel heim; true = gewechselt.
+func sync_rows() -> bool:
+	var want: Array[int] = run.bench_blocks() if run != null else [] as Array[int]
+	if want == _rows or not _cer.is_empty():
+		return false
+	_rows = want
+	_hover_board = -1
 	_hover_die = -1
 	_hover_face = -1
+	_matrix_board = 0
+	set_discharge(false)
 	return_laid()
+	if not _held.is_empty():
+		drop_held()
 	_refresh()
 	plan_changed.emit()
+	return true
 
-func block_row() -> int:
-	return _row
+## Die Blöcke der Bretter (Brett 0, Brett 1).
+func rows() -> Array[int]:
+	return _rows.duplicate()
+
+## Der Block auf Brett board (-1 = keiner).
+func row_of(board: int) -> int:
+	return _rows[board] if board >= 0 and board < _rows.size() else -1
 
 ## Hart: Hand, Dock, Brett und Zeremonie leer, ohne card_returned (der harte Weg räumt die Körper).
 func clear() -> void:
@@ -488,6 +548,7 @@ func clear() -> void:
 	_reader_uids = [-1, -1, -1, -1] as Array[int]
 	_focus_uid = -1
 	_held = {}
+	_hover_board = -1
 	_hover_die = -1
 	_hover_face = -1
 	_cer = {}
@@ -497,6 +558,7 @@ func clear() -> void:
 	_deny_left = 0.0
 	_before = []
 	_press_stamps.clear()
+	discharge = false
 	set_process(false)
 	_refresh()
 	plan_changed.emit()
@@ -526,12 +588,22 @@ func pick_up(uid: int) -> bool:
 	if reserved_uids().size() >= GameRun.PRESS_READERS:
 		deny("readers")
 		return false
+	if discharge and _lock_of(pack) != "":
+		deny(_lock_of(pack))
+		return false
 	_order = _plug_order()
 	_order.append(uid)
+	if discharge:
+		# Entladen kennt keine Lage: der Stempel steckt nur, ohne Geist.
+		_laid.append(_reader_entry(uid, _grip(pack.stamp), 0))
+		_refresh()
+		docked.emit(uid)
+		plan_changed.emit()
+		return true
 	if pack.is_catalyst():
 		# Die Erdungsklemme steckt nur im Leser - eine Lage braucht sie nicht.
-		_laid.append({"uid": uid, "seat": GameRun.PRESS_SEAT_DOCK, "col": -1, "row": -1, "cell": 0,
-			"turns": 0, "cells": [] as Array[Vector2i], "die": -1, "ids": []})
+		_laid.append({"uid": uid, "seat": GameRun.PRESS_SEAT_CLAMP, "col": -1, "row": -1, "cell": 0,
+			"turns": 0, "cells": [] as Array[Vector2i], "die": -1, "board": -1, "ids": []})
 		_refresh()
 		docked.emit(uid)
 		plan_changed.emit()
@@ -546,10 +618,12 @@ func pick_up(uid: int) -> bool:
 func _park_held() -> void:
 	if _held.is_empty():
 		return
-	_laid.append({"uid": int(_held["uid"]), "seat": SEAT_READER, "col": -1, "row": -1,
-		"cell": int(_held["cell"]), "turns": int(_held["turns"]), "cells": [] as Array[Vector2i],
-		"die": -1, "ids": []})
+	_laid.append(_reader_entry(int(_held["uid"]), int(_held["cell"]), int(_held["turns"])))
 	_held = {}
+
+static func _reader_entry(uid: int, cell: int, turns: int) -> Dictionary:
+	return {"uid": uid, "seat": SEAT_READER, "col": -1, "row": -1, "cell": cell, "turns": turns,
+		"cells": [] as Array[Vector2i], "die": -1, "board": -1, "ids": []}
 
 ## Macht einen gesteckten Stempel AKTIV: sein Geist folgt dem Zeiger (false = nicht gesteckt).
 func activate(uid: int) -> bool:
@@ -560,6 +634,8 @@ func activate(uid: int) -> bool:
 	var index := _laid_index(uid)
 	if index < 0:
 		return false
+	if discharge:
+		return true
 	_park_held()
 	index = _laid_index(uid)
 	var pack := run.pack_by_uid(uid) if run != null else null
@@ -603,13 +679,13 @@ func reader_of(uid: int) -> int:
 	return readers().find(uid)
 
 ## Leser k: {uid, tint, cells, turns, word, charges, charges_max, active, pinned, discharge, deny};
-## leer: uid -1. discharge ist immer falsch (Entladen gehört dem ENTLADER).
+## leer: uid -1.
 func reader_state(k: int) -> Dictionary:
 	var uid := readers()[k] if k >= 0 and k < READERS else -1
 	var pack := run.pack_by_uid(uid) if run != null and uid >= 0 else null
 	var deny_now := 0.0
 	if pack == null:
-		return {"uid": -1, "discharge": false, "deny": deny_now}
+		return {"uid": -1, "discharge": discharge, "deny": deny_now}
 	var turns := 0
 	var pinned := false
 	if active_uid() == uid:
@@ -624,7 +700,7 @@ func reader_state(k: int) -> Dictionary:
 	return {"uid": uid, "tint": StampStick.tint_of(pack), "cells": StampStick.cells_of(pack, turns),
 		"turns": turns, "word": StampStick.word_of(pack), "charges": pack.charges,
 		"charges_max": pack.charges_max, "active": active_uid() == uid, "pinned": pinned,
-		"discharge": false, "deny": deny_now}
+		"discharge": discharge, "deny": deny_now}
 
 ## Der Leser unter dem Pixel: Fenster, Lippe oder Stummel (-1 = keiner).
 func reader_at(pixel: Vector2) -> int:
@@ -681,8 +757,8 @@ func reserved_uids() -> Array[int]:
 		out.append(int(entry["uid"]))
 	return out
 
-## Die angedockten Stempel: [{uid, seat, col, row, cell, turns, cells, die, slot}] (slot = Platz
-## in der Dock-Reihenfolge). Während der Zeremonie stehen sie, wie sie lagen.
+## Die angedockten Stempel: [{uid, seat, col, row, cell, turns, cells, die, board, slot}] (slot =
+## Platz in der Dock-Reihenfolge). Während der Zeremonie stehen sie, wie sie lagen.
 func laid() -> Array[Dictionary]:
 	var source: Array = _cer.get("laid", _laid) if not _cer.is_empty() else _laid
 	var out: Array[Dictionary] = []
@@ -692,13 +768,14 @@ func laid() -> Array[Dictionary]:
 		out.append(entry)
 	return out
 
-## Der Stempel in der Hand: {uid, col, row, cell, turns, cells, valid, over, pixel, reason};
-## over = "board", "soul" oder "" (dann folgt er dem Zeiger). {} = leere Hand.
+## Der Stempel in der Hand: {uid, board, col, row, cell, turns, cells, valid, over, pixel, reason};
+## over = "board", "soul" oder "" (dann folgt er dem Zeiger); board = das Brett unter dem Zeiger.
+## {} = leere Hand.
 func held() -> Dictionary:
 	if _held.is_empty():
 		return {}
 	var pack := held_pack()
-	var out := {"uid": int(_held["uid"]), "col": -1, "row": -1, "cell": int(_held["cell"]),
+	var out := {"uid": int(_held["uid"]), "board": -1, "col": -1, "row": -1, "cell": int(_held["cell"]),
 		"turns": int(_held["turns"]), "cells": [] as Array[Vector2i], "valid": false, "over": "",
 		"pixel": _pointer, "reason": ""}
 	if pack == null:
@@ -711,23 +788,25 @@ func held() -> Dictionary:
 ## Wohin der Stempel in der Hand bei pixel ginge.
 func _target_at(pixel: Vector2, pack: Pack) -> Dictionary:
 	if pack.targets_die():
-		var slot := _soul_col_at(pixel)
-		if slot < 0:
+		var bay := _soul_bay_at(pixel)
+		if bay < 0:
 			return {}
+		var board := bay / BLOCK
+		var slot := bay % BLOCK
 		var reason := ""
-		if not _die_exists(slot):
+		if not _die_exists(board, slot):
 			reason = "soul_needs_die"
-		elif _soul_on(slot) >= 0:
+		elif _soul_on(board, slot) >= 0:
 			reason = "soul_twice"
-		return {"over": "soul", "col": slot, "valid": reason == "", "reason": reason,
+		return {"over": "soul", "board": board, "col": slot, "valid": reason == "", "reason": reason,
 			"cells": [Vector2i(slot, -1)] as Array[Vector2i]}
 	var hit := cell_at(pixel)
 	if hit.is_empty():
 		return {}
 	var at := Vector2i(int(hit["die"]), DieNet.LINE.find(int(hit["face"])))
 	if pack.is_catalyst() or pack.stamp == null:
-		return {"over": "board", "col": at.x, "row": at.y, "valid": false, "reason": "board_catalyst",
-			"cells": [at] as Array[Vector2i]}
+		return {"over": "board", "board": int(hit["board"]), "col": at.x, "row": at.y, "valid": false,
+			"reason": "board_catalyst", "cells": [at] as Array[Vector2i]}
 	var lay := {"col": at.x, "row": at.y, "cell": int(_held["cell"]), "turns": int(_held["turns"])}
 	var cells := _lay_cells(pack.stamp, lay)
 	var reason := ""
@@ -735,39 +814,30 @@ func _target_at(pixel: Vector2, pack: Pack) -> Dictionary:
 		reason = "placement"
 		cells = _raw_cells(pack.stamp, lay)
 	else:
+		# Gültig nur, wo JEDES Bank-Brett Würfel trägt: die Lage gilt beiden.
 		for field in cells:
-			if not _die_exists(field.x):
-				reason = "placement"
-	return {"over": "board", "col": at.x, "row": at.y, "cells": cells, "valid": reason == "",
-		"reason": reason}
+			for board in _rows.size():
+				if not _die_exists(board, field.x):
+					reason = "placement"
+	return {"over": "board", "board": int(hit["board"]), "col": at.x, "row": at.y, "cells": cells,
+		"valid": reason == "", "reason": reason}
 
-## Die Spalte, über deren Fassung oder Bucht pixel liegt (-1 = keine).
-func _soul_col_at(pixel: Vector2) -> int:
-	for slot in BLOCK:
-		if socket_rect(slot).has_point(pixel) or bay_rect(slot).has_point(pixel):
-			return slot
+## Die Bucht, über deren Fassung oder Spalte pixel liegt (-1 = keine).
+func _soul_bay_at(pixel: Vector2) -> int:
+	for bay in BOARDS * BLOCK:
+		if socket_rect(bay).has_point(pixel) or bay_rect(bay).has_point(pixel):
+			return bay
 	return -1
 
-## Der Laid-Eintrag einer Seele auf Sitz slot (-1 = keiner).
-func _soul_on(slot: int) -> int:
+## Der Laid-Eintrag einer Seele auf Brett board, Spalte slot (-1 = keiner).
+func _soul_on(board: int, slot: int) -> int:
 	for i in _laid.size():
-		if String(_laid[i]["seat"]) == GameRun.PRESS_SEAT_SOUL and int(_laid[i]["die"]) == slot:
+		if String(_laid[i]["seat"]) == GameRun.PRESS_SEAT_SOUL and int(_laid[i]["die"]) == slot \
+				and int(_laid[i]["board"]) == board:
 			return i
 	return -1
 
-## Meldet die Stempel des ENTLADERS (leer = keiner); sie hängen hinter den Plan der Bank.
-func set_discharge_uids(uids: Array) -> void:
-	var fresh: Array[int] = []
-	for uid in uids:
-		if int(uid) >= 0:
-			fresh.append(int(uid))
-	if fresh == discharge_uids:
-		return
-	discharge_uids = fresh
-	_refresh()
-	plan_changed.emit()
-
-## Der gesteckte Stempel unter pixel - sein Abdruck auf dem Brett, seine Fassung oder sein Leser:
+## Der gesteckte Stempel unter pixel - sein Abdruck auf einem Brett, seine Fassung oder sein Leser:
 ## {index, cell} (-1 = keiner; index in _laid).
 func laid_at(pixel: Vector2) -> Dictionary:
 	var board_hit := cell_at(pixel)
@@ -780,7 +850,8 @@ func laid_at(pixel: Vector2) -> Dictionary:
 		var cells: Array = entry["cells"]
 		if seat == GameRun.PRESS_SEAT_BOARD and cells.has(board_at):
 			return {"index": i, "cell": cells.find(board_at)}
-		if seat == GameRun.PRESS_SEAT_SOUL and soul_rect(int(entry["die"])).has_point(pixel):
+		if seat == GameRun.PRESS_SEAT_SOUL \
+				and soul_rect(bay_of(int(entry["board"]), int(entry["die"]))).has_point(pixel):
 			return {"index": i, "cell": 0}
 	return {"index": -1, "cell": 0}
 
@@ -796,17 +867,18 @@ func dock_held() -> bool:
 		return false
 	var uid := int(h["uid"])
 	var entry := {"uid": uid, "col": int(h["col"]), "row": int(h["row"]), "cell": int(h["cell"]),
-		"turns": int(h["turns"]), "cells": h["cells"], "die": -1, "ids": []}
+		"turns": int(h["turns"]), "cells": h["cells"], "die": -1, "board": -1, "ids": []}
 	match String(h["over"]):
 		"board":
 			entry["seat"] = GameRun.PRESS_SEAT_BOARD
-			entry["ids"] = _ids_at(_columns_of(h["cells"]))
+			entry["ids"] = _ids_at(_columns_of(h["cells"]), _all_boards())
 		"soul":
 			entry["seat"] = GameRun.PRESS_SEAT_SOUL
 			entry["die"] = int(h["col"])
+			entry["board"] = int(h["board"])
 			entry["col"] = -1
 			entry["row"] = -1
-			entry["ids"] = _ids_at([int(h["col"])])
+			entry["ids"] = _ids_at([int(h["col"])], [int(h["board"])])
 	_laid.append(entry)
 	_held = {}
 	_deny_left = 0.0
@@ -839,14 +911,14 @@ func deny(reason: String) -> void:
 func deny_reason() -> String:
 	return _deny if _deny_left > 0.0 else ""
 
-## Stempelungen je Dock-Stempel (Dock-Reihenfolge).
+## Stempelungen je Stempel des Plans, wenn die Prägung entlädt (sonst leer).
 func discharge_counts() -> Array[int]:
 	var out: Array[int] = []
+	if not discharge or run == null:
+		return out
 	for entry in plan():
-		if String(entry["seat"]) != GameRun.PRESS_SEAT_DOCK or run == null:
-			continue
 		var pack := run.pack_by_uid(int(entry["uid"]))
-		if pack != null and not pack.is_catalyst():
+		if pack != null and GameRun.discharge_refusal(pack) == "":
 			out.append(run.discharge_shots(pack))
 	return out
 
@@ -856,14 +928,76 @@ func discharge_count() -> int:
 		sum += n
 	return sum
 
-## „Entlader: n Stempel · k zufällig im Block“.
-func dock_line() -> String:
+## „Entladen: k Prägungen auf Blöcke 1 + 2 · n Energie“.
+func discharge_line() -> String:
 	var counts := discharge_counts()
 	if counts.is_empty():
-		return DOCK_EMPTY
-	return DOCK_LINE % [counts.size(), discharge_count()]
+		return ""
+	return DISCHARGE_LINE % [discharge_count(), discharge_blocks_text(), discharge_cost()]
 
-## Entlädt die Zeremonie gerade (blinde Schläge des ENTLADERS)?
+## Welche Blöcke das Entladen trifft: die Bank, mit Flächenbrand alle, mit Überschlag die Chance dazu.
+func discharge_blocks_text() -> String:
+	if run == null:
+		return ""
+	if run.rig.firmware(Patch.WILDFIRE):
+		return ALL_BLOCKS_TEXT
+	var flash := minf(run.rig.sum(Patch.FLASHOVER), 100.0)
+	if flash > 0.0:
+		return FLASHOVER_TEXT % [blocks_text(), Patch.number(flash)]
+	return blocks_text()
+
+## Energie, die das Entladen kostet (1 je gestecktem Stempel).
+func discharge_cost() -> int:
+	return reserved_uids().size() * ExpansionRig.DISCHARGE_ENERGY
+
+## Steht die Taste ENTLADEN (nur mit dem Entlader)?
+func discharge_available() -> bool:
+	return run != null and run.rig.discharge_allowed()
+
+## Warum ENTLADEN gerade nicht geht ("" = es geht): ein gesteckter Stempel, der nie entlädt.
+func discharge_lock() -> String:
+	if not discharge_available():
+		return "no_discharge"
+	for uid in reserved_uids():
+		var reason := _lock_of(run.pack_by_uid(uid))
+		if reason != "":
+			return reason
+	return ""
+
+static func _lock_of(pack: Pack) -> String:
+	if pack == null:
+		return ""
+	match GameRun.discharge_refusal(pack):
+		"":
+			return ""
+		"soul":
+			return GameRun.PRESS_SOUL_PRECISE_ONLY
+	return "blind_forbidden"
+
+## Der EINE Schreiber von discharge. An: jede Lage fällt, die Stempel bleiben in ihren Lesern;
+## gesperrt nennt die Abweisung den Grund. false = nicht geschaltet.
+func set_discharge(on: bool) -> bool:
+	if on == discharge:
+		return true
+	if not _cer.is_empty():
+		return false
+	if on:
+		var lock := discharge_lock()
+		if lock != "":
+			deny(lock)
+			return false
+		_park_held()
+		for i in _laid.size():
+			var entry := _laid[i]
+			_laid[i] = _reader_entry(int(entry["uid"]), int(entry["cell"]), int(entry["turns"]))
+		_focus_uid = -1
+	discharge = on
+	_refresh()
+	discharge_changed.emit(on)
+	plan_changed.emit()
+	return true
+
+## Entlädt die Zeremonie gerade (blinde Schläge)?
 func discharging() -> bool:
 	if not _cer.is_empty():
 		return bool(_cer.get("blind", false))
@@ -874,6 +1008,12 @@ func press_title() -> String:
 	if run == null or run.press_limit() <= 1:
 		return PRESS_TEXT
 	return PRESS_COUNT_TEXT % [mini(run.presses_this_round + 1, run.press_limit()), run.press_limit()]
+
+## „Blöcke 2 + 3“ (Nummern ab 1).
+func blocks_text() -> String:
+	if _rows.size() >= 2:
+		return BLOCKS_TEXT % [_rows[0] + 1, _rows[1] + 1]
+	return BLOCK_TEXT % (_rows[0] + 1) if not _rows.is_empty() else ""
 
 ## Die Zelle des Stempels, die unter dem Zeiger liegt: die der Mitte nächste.
 static func _grip(stamp: BossStamp) -> int:
@@ -894,46 +1034,65 @@ static func _grip(stamp: BossStamp) -> int:
 
 var _ghost_key := ""
 
-func _die_exists(slot: int) -> bool:
-	return (run != null and _row >= 0 and slot >= 0 and slot < BLOCK
-		and _row * BLOCK + slot < run.owned_pool.size())
+func _die_exists(board: int, slot: int) -> bool:
+	if run == null or board < 0 or board >= _rows.size() or slot < 0 or slot >= BLOCK:
+		return false
+	return _rows[board] * BLOCK + slot < run.owned_pool.size()
+
+func _all_boards() -> Array:
+	return range(_rows.size())
 
 ## Der Zeiger über der Bank (Display-Pixel).
 func hover_at(pixel: Vector2) -> void:
 	var hit := cell_at(pixel)
-	var die := int(hit.get("die", die_at(pixel)))
+	var bay := die_at(pixel)
+	var board := int(hit.get("board", bay / BLOCK if bay >= 0 else -1))
+	var die := int(hit.get("die", bay % BLOCK if bay >= 0 else -1))
 	var face := int(hit.get("face", -1))
 	var moved := pixel != _pointer
 	_pointer = pixel
-	if die != _hover_die or face != _hover_face:
+	if board != _hover_board or die != _hover_die or face != _hover_face:
+		_hover_board = board
 		_hover_die = die
 		_hover_face = face
 		moved = true
+	var over := board_at(pixel)
+	if over >= 0 and over < _rows.size() and over != _matrix_board:
+		_matrix_board = over
+		_sync_matrix()
 	if moved and not _held.is_empty():
 		_follow_ghost()
 	_follow_focus()
 	_follow_link()
 
+## Das Brett, dessen Block die Matrix gerade zeigt (-1 = ein fremder Block).
+func _matrix_link_board() -> int:
+	return _rows.find(matrix_row()) if _cer.is_empty() else -1
+
 ## Die Matrix-Zelle unter dem Zeiger bzw. die der überfahrenen Platte.
 func _follow_link() -> void:
+	var board := _matrix_link_board()
 	var seat := -1
 	var digit := -1
 	var from_matrix := false
-	if _cer.is_empty() and matrix_row() == _row:
+	if board >= 0:
 		var hit := matrix_cell_at(_pointer)
 		if not hit.is_empty():
 			seat = int(hit["die"])
 			digit = int(hit["digit"])
 			from_matrix = true
-		elif _hover_face >= 0 and _hover_die >= 0 and _hover_die < _shown.size() \
-				and _shown[_hover_die] != null:
-			seat = _hover_die
-			digit = absi(int((_shown[_hover_die] as DieDefinition).faces[_hover_face])) % 10
-	_set_link(seat, digit, from_matrix)
+		elif _hover_board == board and _hover_face >= 0 and _hover_die >= 0:
+			var def := _shown_at(board, _hover_die)
+			if def != null:
+				seat = _hover_die
+				digit = absi(int(def.faces[_hover_face])) % 10
+	_set_link(board if seat >= 0 else -1, seat, digit, from_matrix)
 
-func _set_link(seat: int, digit: int, from_matrix: bool) -> void:
-	if seat == _link_seat and digit == _link_digit and from_matrix == _link_from_matrix:
+func _set_link(board: int, seat: int, digit: int, from_matrix: bool) -> void:
+	if board == _link_board and seat == _link_seat and digit == _link_digit \
+			and from_matrix == _link_from_matrix:
 		return
+	_link_board = board
 	_link_seat = seat
 	_link_digit = digit
 	_link_from_matrix = from_matrix
@@ -941,7 +1100,7 @@ func _set_link(seat: int, digit: int, from_matrix: bool) -> void:
 
 ## Löst die Verbindung (der Zeiger ist fort), ohne den Stempel in der Hand zu bewegen.
 func clear_link() -> void:
-	_set_link(-1, -1, false)
+	_set_link(-1, -1, -1, false)
 
 ## Die Matrix-Zelle unter einem Display-Pixel: {die, digit}; {} = keine.
 func matrix_cell_at(pixel: Vector2) -> Dictionary:
@@ -950,16 +1109,19 @@ func matrix_cell_at(pixel: Vector2) -> Dictionary:
 		return {}
 	var seat := _matrix.die_at(pixel - rect.position)
 	var digit := _matrix.digit_at(pixel - rect.position)
-	if seat < 0 or digit < 0 or not _die_exists(seat):
+	var board := _matrix_link_board()
+	if seat < 0 or digit < 0 or not _die_exists(board, seat):
 		return {}
 	return {"die": seat, "digit": digit}
 
-## Die Seiten der Spalte slot, die die überfahrene Matrix-Zelle meint.
-func linked_faces(slot: int) -> Array[int]:
+## Die Seiten der Spalte slot auf Brett board, die die überfahrene Matrix-Zelle meint.
+func linked_faces(board: int, slot: int) -> Array[int]:
 	var out: Array[int] = []
-	if not _link_from_matrix or slot != _link_seat or slot >= _shown.size() or _shown[slot] == null:
+	if not _link_from_matrix or board != _link_board or slot != _link_seat:
 		return out
-	var def := _shown[slot] as DieDefinition
+	var def := _shown_at(board, slot)
+	if def == null:
+		return out
 	for face in def.faces.size():
 		if absi(int(def.faces[face])) % 10 == _link_digit:
 			out.append(face)
@@ -980,19 +1142,20 @@ func _follow_focus() -> void:
 func focus_uid() -> int:
 	return _focus_uid
 
-## Der Zeiger über einer Netz-Zelle (Sitz im Block, Seite; -1 = keine) — für Tests ohne Pixel.
-func hover_cell(die_slot: int, face: int) -> void:
-	if not _die_exists(die_slot):
+## Der Zeiger über einer Netz-Zelle (Brett, Spalte, Seite; -1 = keine) — für Tests ohne Pixel.
+func hover_cell(board: int, die_slot: int, face: int) -> void:
+	if not _die_exists(board, die_slot):
 		hover_at(Vector2(-1e9, -1e9))
 		return
-	var rect := net_rect(die_slot) if face < 0 else net_cell_rect(die_slot, face)
+	var bay := bay_of(board, die_slot)
+	var rect := net_rect(bay) if face < 0 else net_cell_rect(bay, face)
 	hover_at(rect.get_center())
 
 ## Der Geist des aktiven Stempels wechselte die Lage: die Vorschau rechnet neu.
 func _follow_ghost() -> void:
 	var h := held()
-	var key := "%s|%s|%s|%s|%s" % [h.get("over", ""), h.get("col", -1), h.get("row", -1),
-		h.get("turns", 0), h.get("valid", false)]
+	var key := "%s|%s|%s|%s|%s|%s" % [h.get("over", ""), h.get("board", -1), h.get("col", -1),
+		h.get("row", -1), h.get("turns", 0), h.get("valid", false)]
 	if key != _ghost_key:
 		_ghost_key = key
 		_refresh()
@@ -1025,12 +1188,14 @@ static func _raw_cells(stamp: BossStamp, lay: Dictionary) -> Array[Vector2i]:
 			out.append(anchor + off)
 	return out
 
-func _ids_at(cols: Array) -> Array:
+## Die Instanz-Ids der gebuchten Würfel in den Spalten cols, Brett für Brett.
+func _ids_at(cols: Array, boards: Array) -> Array:
 	var booked := _booked()
 	var out := []
-	for col in cols:
-		var def: Variant = booked[col] if col >= 0 and col < booked.size() else null
-		out.append((def as DieDefinition).get_instance_id() if def != null else 0)
+	for board: int in boards:
+		for col: int in cols:
+			var def := _at(booked, board, col)
+			out.append(def.get_instance_id() if def != null else 0)
 	return out
 
 static func _columns_of(cells: Array) -> Array:
@@ -1044,7 +1209,7 @@ static func _columns_of(cells: Array) -> Array:
 ## Nach pool_changed: liegt unter einem angedockten Stempel ein anderer Würfel (Tausch im Block),
 ## fliegt er heim.
 func check_pins() -> void:
-	if run == null or _row < 0 or not _cer.is_empty():
+	if run == null or _rows.is_empty() or not _cer.is_empty():
 		return
 	var gone: Array[int] = []
 	for i in range(_laid.size() - 1, -1, -1):
@@ -1053,8 +1218,9 @@ func check_pins() -> void:
 		if ids.is_empty():
 			continue
 		var soul := String(entry["seat"]) == GameRun.PRESS_SEAT_SOUL
-		var cols: Array = [int(entry["die"])] if soul else _columns_of(entry["cells"])
-		if _ids_at(cols) != ids:
+		var now := _ids_at([int(entry["die"])], [int(entry["board"])]) if soul \
+			else _ids_at(_columns_of(entry["cells"]), _all_boards())
+		if now != ids:
 			gone.append(int(entry["uid"]))
 			_laid.remove_at(i)
 	_refresh()
@@ -1063,7 +1229,7 @@ func check_pins() -> void:
 	if not gone.is_empty():
 		plan_changed.emit()
 
-## Der WÜRFEL-GEIST einer Seelen-Karte in der Hand: {die, essence, tint, hover}; {} = keiner.
+## Der WÜRFEL-GEIST einer Seelen-Karte in der Hand: {board, die, essence, tint, hover}; {} = keiner.
 func soul_ghost() -> Dictionary:
 	var pack := held_pack()
 	if pack == null or not pack.targets_die():
@@ -1071,21 +1237,22 @@ func soul_ghost() -> Dictionary:
 	var h := held()
 	if String(h["over"]) != "soul" or not bool(h["valid"]):
 		return {}
-	return {"slice": -1, "die": int(h["col"]), "essence": pack.essence_id,
+	return {"slice": -1, "board": int(h["board"]), "die": int(h["col"]), "essence": pack.essence_id,
 		"tint": StampShapeView.soul_glow(pack.essence_id), "hover": true}
 
-## Seelen-Tausch am Sitz slot: {old, fresh, replaces}; fresh "" = keine Seele kommt.
-func soul_compare(slot: int) -> Dictionary:
-	var booked: Array = _booked() if run != null and _row >= 0 else []
-	var def: DieDefinition = booked[slot] if slot >= 0 and slot < booked.size() else null
+## Seelen-Tausch an der Bucht bay: {old, fresh, replaces}; fresh "" = keine Seele kommt.
+func soul_compare(bay: int) -> Dictionary:
+	var board := bay / BLOCK if bay >= 0 else -1
+	var slot := bay % BLOCK if bay >= 0 else -1
+	var def: DieDefinition = _at(_booked(), board, slot) if run != null else null
 	var old := def.essence_id if def != null else ""
 	var fresh := ""
-	var on := _soul_on(slot)
+	var on := _soul_on(board, slot)
 	if on >= 0 and run != null:
 		var pack := run.pack_by_uid(int(_laid[on]["uid"]))
 		fresh = pack.essence_id if pack != null else ""
 	var g := soul_ghost()
-	if not g.is_empty() and int(g["die"]) == slot:
+	if not g.is_empty() and int(g["board"]) == board and int(g["die"]) == slot:
 		fresh = String(g["essence"])
 	var replaces := ""
 	if fresh != "" and old != "" and old != fresh:
@@ -1093,16 +1260,20 @@ func soul_compare(slot: int) -> Dictionary:
 		replaces = SOUL_REPLACES % (essence.display_name if essence != null else old)
 	return {"old": old, "fresh": fresh, "replaces": replaces}
 
-## Der Plan im Sitz-Format: Brett (Dock-Reihenfolge), Seelen, Erdungsklemme, dann die Stempel
-## des ENTLADERS; slice = Platz im Plan.
+## Der Plan im Sitz-Format: Brett (Heft-Reihenfolge), Seelen, Erdungsklemme; slice = Platz im Plan.
+## Eine Seele trägt ihren Pool-Index und ihr Brett (block). Beim Entladen jeder gesteckte Stempel
+## in Steck-Reihenfolge, ohne Lage.
 func plan() -> Array:
 	var out: Array = []
-	for seat: String in [GameRun.PRESS_SEAT_BOARD, GameRun.PRESS_SEAT_SOUL, GameRun.PRESS_SEAT_DOCK]:
+	if discharge:
+		for uid in _plug_order():
+			out.append({"uid": uid, "slice": out.size()})
+		return out
+	for seat: String in [GameRun.PRESS_SEAT_BOARD, GameRun.PRESS_SEAT_SOUL, GameRun.PRESS_SEAT_CLAMP]:
 		for entry in _laid:
 			if String(entry["seat"]) != seat:
 				continue
 			var item := {"uid": int(entry["uid"]), "seat": seat, "slice": out.size(),
-				"mode": GameRun.PRESS_BLIND if seat == GameRun.PRESS_SEAT_DOCK else GameRun.PRESS_PRECISE,
 				"col": -1, "row": -1, "cell": 0, "turns": 0, "die": -1}
 			if seat == GameRun.PRESS_SEAT_BOARD:
 				item["col"] = int(entry["col"])
@@ -1110,17 +1281,16 @@ func plan() -> Array:
 				item["cell"] = int(entry["cell"])
 				item["turns"] = int(entry["turns"])
 			elif seat == GameRun.PRESS_SEAT_SOUL:
-				item["die"] = _row * BLOCK + int(entry["die"])
+				var board := int(entry["board"])
+				item["die"] = row_of(board) * BLOCK + int(entry["die"])
+				item["block"] = board
 			out.append(item)
-	for uid in discharge_uids:
-		out.append({"uid": uid, "seat": GameRun.PRESS_SEAT_DOCK, "slice": out.size(),
-			"mode": GameRun.PRESS_BLIND, "col": -1, "row": -1, "cell": 0, "turns": 0, "die": -1})
 	return out
 
 func plan_error() -> String:
 	if run == null:
 		return "row"
-	return run.press_plan_error(plan(), _row)
+	return run.press_plan_error(plan(), discharge)
 
 func error_text() -> String:
 	return String(ERROR_TEXTS.get(plan_error(), ""))
@@ -1153,29 +1323,62 @@ func show_digits_info() -> void:
 	show_text_info({"title": DIGITS_TITLE, "sub": DIGITS_SUB_ON if _digits else DIGITS_SUB_OFF,
 		"sub_tint": TOGGLE_ON if _digits else MUTED, "body": DIGITS_BODY})
 
+## Der INFO-SCHIRM über ENTLADEN: was es bringt bzw. warum es gesperrt ist, darunter die Regel.
+func show_discharge_info() -> void:
+	var lock := "" if discharge else discharge_lock()
+	var sub := discharge_line() if discharge else String(ERROR_TEXTS.get(lock, DISCHARGE_SUB_OFF))
+	show_text_info({"title": Expansion.name_of(Expansion.ENTLADER), "sub": sub,
+		"sub_tint": INVALID_RIM if lock != "" else VIOLET, "body": Expansion.RULES[Expansion.ENTLADER]})
+
 ## Dreht der Rechtsklick gerade einen Stempel (Stempel-Karte in der Hand, keine Zeremonie)?
 func can_rotate() -> bool:
 	var pack := held_pack()
 	return (pack != null and pack.stamp != null and pack.stamp.size() > 1 and not pack.targets_die()
 		and _cer.is_empty())
 
-## Das Feld, über dem der Rechtsklick dreht: das Brett samt Saum.
+## Das Feld, über dem der Rechtsklick dreht: beide Bretter samt Saum.
 func rotate_rect() -> Rect2:
 	var board := board_rect()
 	if board.size.x <= 0.0:
 		return Rect2()
 	return board.grow(cell_size() * 0.25)
 
+## Die gezeigten Würfel, Bucht für Bucht (Brett × BLOCK + Spalte; null = leer).
 func shown_dice() -> Array:
-	return _shown.duplicate()
-
-func _booked() -> Array:
 	var out: Array = []
-	for slot in BLOCK:
-		out.append(run.owned_pool[_row * BLOCK + slot] if _die_exists(slot) else null)
+	for board in BOARDS:
+		for slot in BLOCK:
+			out.append(_shown_at(board, slot))
 	return out
 
-## Das ERGEBNIS der angedockten Stempel (Brett und Seelen; das Dock würfelt erst beim Prägen).
+func _shown_at(board: int, slot: int) -> DieDefinition:
+	return _at(_shown, board, slot)
+
+static func _at(per_board: Array, board: int, slot: int) -> DieDefinition:
+	if board < 0 or board >= per_board.size() or slot < 0:
+		return null
+	var dice: Array = per_board[board]
+	return dice[slot] if slot < dice.size() else null
+
+## Je Brett die gebuchten Würfel seines Blocks (BLOCK Plätze, null = leer).
+func _booked() -> Array:
+	var out: Array = []
+	for board in BOARDS:
+		var dice: Array = []
+		for slot in BLOCK:
+			dice.append(run.owned_pool[_rows[board] * BLOCK + slot] if _die_exists(board, slot) else null)
+		out.append(dice)
+	return out
+
+static func _empty_boards() -> Array:
+	var out: Array = []
+	for board in BOARDS:
+		var dice: Array = []
+		dice.resize(BLOCK)
+		out.append(dice)
+	return out
+
+## Das ERGEBNIS der angedockten Stempel (Brett und Seelen), je Brett.
 func _preview() -> Array:
 	var shots := plan()
 	if _focus_uid >= 0:
@@ -1183,12 +1386,14 @@ func _preview() -> Array:
 	var h := held()
 	if String(h.get("over", "")) == "board" and bool(h["valid"]):
 		shots.append({"uid": int(h["uid"]), "seat": GameRun.PRESS_SEAT_BOARD, "slice": shots.size(),
-			"mode": GameRun.PRESS_PRECISE, "col": int(h["col"]), "row": int(h["row"]),
+			"col": int(h["col"]), "row": int(h["row"]),
 			"cell": int(h["cell"]), "turns": int(h["turns"]), "die": -1})
-	var dice: Array = run.press_preview(shots, _row)["dice"]
-	var out: Array = []
-	for slot in BLOCK:
-		out.append(dice[slot] if slot < dice.size() else null)
+	var boards: Array = run.press_preview(shots)["boards"]
+	var out := _empty_boards()
+	for board in mini(boards.size(), BOARDS):
+		var dice: Array = boards[board]
+		for slot in mini(dice.size(), BLOCK):
+			(out[board] as Array)[slot] = dice[slot]
 	return out
 
 static func _differs(a: DieDefinition, b: DieDefinition, face: int) -> bool:
@@ -1205,32 +1410,34 @@ static func _signature(def: DieDefinition) -> String:
 func _refresh() -> void:
 	_changed.clear()
 	_soul_changed.clear()
-	if run == null or _row < 0:
-		_shown = []
-		for slot in BLOCK:
-			_shown.append(null)
+	if run == null or _rows.is_empty():
+		_shown = _empty_boards()
 	elif not _cer.is_empty():
 		_shown = (_cer["dice"] as Array).duplicate()
 	else:
 		_shown = _preview()
 		var booked := _booked()
-		for slot in BLOCK:
-			if _shown[slot] == null or booked[slot] == null:
-				continue
-			var faces: Array = []
-			for face in 6:
-				if _differs(_shown[slot], booked[slot], face):
-					faces.append(face)
-			if not faces.is_empty():
-				_changed[slot] = faces
-			if (_shown[slot] as DieDefinition).essence_id != (booked[slot] as DieDefinition).essence_id:
-				_soul_changed[slot] = true
+		for board in BOARDS:
+			for slot in BLOCK:
+				var shown := _at(_shown, board, slot)
+				var was := _at(booked, board, slot)
+				if shown == null or was == null:
+					continue
+				var faces: Array = []
+				for face in 6:
+					if _differs(shown, was, face):
+						faces.append(face)
+				if not faces.is_empty():
+					_changed[bay_of(board, slot)] = faces
+				if shown.essence_id != was.essence_id:
+					_soul_changed[bay_of(board, slot)] = true
 	_follow_link()
 	_sync_matrix()
 	queue_redraw()
 
-## Die Matrix zeigt den überfahrenen Block des Vorrats, sonst den der Bank.
-func peek_block(row: int) -> void:
+## Die Matrix zeigt den überfahrenen Block des Vorrats (-1 = keiner; dann den des zuletzt
+## überfahrenen Bretts).
+func hover_block(row: int) -> void:
 	if row == _peek_row:
 		return
 	_peek_row = row
@@ -1238,40 +1445,44 @@ func peek_block(row: int) -> void:
 	_sync_matrix()
 
 func matrix_row() -> int:
-	if _peek_row >= 0 and _peek_row != _row and run != null and _cer.is_empty() \
-			and _peek_row * BLOCK < run.owned_pool.size():
+	if _peek_row >= 0 and run != null and _cer.is_empty() and _peek_row * BLOCK < run.owned_pool.size():
 		return _peek_row
-	return _row
+	return row_of(clampi(_matrix_board, 0, maxi(_rows.size() - 1, 0)))
 
 func _sync_matrix() -> void:
 	var row := matrix_row()
-	if row == _row:
-		_matrix.show_block(_shown, _link_digit, -1, null, _link_seat, maxi(_row, 0) * BLOCK + 1)
+	var board := _rows.find(row)
+	if board >= 0:
+		var link := _link_board == board
+		_matrix.show_block(_shown[board] if board < _shown.size() else [], _link_digit if link else -1, -1,
+			null, _link_seat if link else -1, row * BLOCK + 1)
 		return
 	var dice: Array = []
 	for slot in BLOCK:
 		var index := row * BLOCK + slot
-		dice.append(run.owned_pool[index] if index < run.owned_pool.size() else null)
-	_matrix.show_block(dice, -1, -1, null, -1, row * BLOCK + 1)
+		dice.append(run.owned_pool[index] if run != null and row >= 0 and index < run.owned_pool.size() else null)
+	_matrix.show_block(dice, -1, -1, null, -1, maxi(row, 0) * BLOCK + 1)
 
 # --- MELDUNG je Spalte ---------------------------------------------------------------------
 
-## Was die Platten der Spalte slot zeigen sollen: der gezeigte Würfel (Zeremonie > ERGEBNIS >
-## gebucht), geänderte Seiten, je angedocktem Brett-Stempel {slot, tint, faces} (die Seiten unter
-## ihm), Schlag-Blitze {face: Anteil}, die Seelen-Vorschau, ghost {faces, valid, tint} = der
-## aktive Stempel unter dem Zeiger, linked = die Seiten der überfahrenen Matrix-Zelle. {} ohne Block.
-func bay_state(slot: int) -> Dictionary:
-	if slot < 0 or slot >= BLOCK or _row < 0 or run == null:
+## Was die Platten der Spalte slot auf Brett board zeigen sollen: der gezeigte Würfel (Zeremonie >
+## ERGEBNIS > gebucht), geänderte Seiten, je angedocktem Brett-Stempel {slot, tint, faces} (die
+## Seiten unter ihm, auf beiden Brettern), Schlag-Blitze {face: Anteil}, die Seelen-Vorschau,
+## ghost {faces, valid, tint, mirror} = der aktive Stempel unter dem Zeiger (mirror auf dem anderen
+## Brett), linked = die Seiten der überfahrenen Matrix-Zelle. {} ohne Block.
+func bay_state(board: int, slot: int) -> Dictionary:
+	if slot < 0 or slot >= BLOCK or board < 0 or board >= _rows.size() or run == null:
 		return {}
-	var out := {"slot": slot, "index": _row * BLOCK + slot, "exists": _die_exists(slot),
-		"die": _shown[slot] if slot < _shown.size() else null,
-		"changed": (_changed.get(slot, []) as Array).duplicate(), "ghost": {}, "pins": [],
-		"flash": {}, "discharge": discharging(), "soul_changed": _soul_changed.has(slot),
-		"soul_ghost": {}, "soul_pin": {}, "digits": _digits, "linked": linked_faces(slot)}
+	var bay := bay_of(board, slot)
+	var out := {"board": board, "slot": slot, "bay": bay, "index": _rows[board] * BLOCK + slot,
+		"exists": _die_exists(board, slot), "die": _shown_at(board, slot),
+		"changed": (_changed.get(bay, []) as Array).duplicate(), "ghost": {}, "pins": [],
+		"flash": {}, "discharge": discharging(), "soul_changed": _soul_changed.has(bay),
+		"soul_ghost": {}, "soul_pin": {}, "digits": _digits, "linked": linked_faces(board, slot)}
 	if not _cer.is_empty():
 		for key: String in _flash:
 			var parts := key.split(":")
-			if int(parts[0]) == slot:
+			if int(parts[0]) == bay:
 				out["flash"][int(parts[1])] = clampf(float(_flash[key]), 0.0, 1.0)
 		return out
 	for entry in laid():
@@ -1279,7 +1490,7 @@ func bay_state(slot: int) -> Dictionary:
 		if pack == null or (_focus_uid >= 0 and int(entry["uid"]) != _focus_uid):
 			continue
 		var seat := String(entry["seat"])
-		if seat == GameRun.PRESS_SEAT_SOUL and int(entry["die"]) == slot:
+		if seat == GameRun.PRESS_SEAT_SOUL and int(entry["die"]) == slot and int(entry["board"]) == board:
 			out["soul_pin"] = {"slice": int(entry["slot"]), "essence": pack.essence_id,
 				"tint": StampShapeView.soul_glow(pack.essence_id)}
 		elif seat == GameRun.PRESS_SEAT_BOARD:
@@ -1288,7 +1499,7 @@ func bay_state(slot: int) -> Dictionary:
 				out["pins"].append({"slice": int(entry["slot"]), "tint": StampStoreView.pack_tint(pack),
 					"faces": faces})
 	var sg := soul_ghost()
-	if not sg.is_empty() and int(sg["die"]) == slot:
+	if not sg.is_empty() and int(sg["board"]) == board and int(sg["die"]) == slot:
 		out["soul_ghost"] = {"essence": sg["essence"], "tint": sg["tint"]}
 	var h := held()
 	if String(h.get("over", "")) == "board":
@@ -1296,16 +1507,16 @@ func bay_state(slot: int) -> Dictionary:
 		var pack := held_pack()
 		if not faces.is_empty() and pack != null:
 			out["ghost"] = {"faces": faces, "valid": bool(h["valid"]), "hover": false,
-				"tint": StampStoreView.pack_tint(pack)}
+				"mirror": int(h["board"]) != board, "tint": StampStoreView.pack_tint(pack)}
 	return out
 
-## Die Seite (col, row) des Bretts: {face, die, value, changed, under}; under = Tönung des
+## Die Seite (col, row) auf Brett board: {face, die, value, changed, under}; under = Tönung des
 ## angedockten Stempels darüber (null = keiner).
-func face_state(col: int, row: int) -> Dictionary:
+func face_state(board: int, col: int, row: int) -> Dictionary:
 	if row < 0 or row >= DieNet.LINE.size():
 		return {}
 	var face := int(DieNet.LINE[row])
-	var state := bay_state(col)
+	var state := bay_state(board, col)
 	if state.is_empty():
 		return {}
 	var def: DieDefinition = state["die"]
@@ -1331,9 +1542,7 @@ func request_press() -> bool:
 		if _cer.is_empty() and not plan().is_empty():
 			deny(plan_error())
 		return false
-	_before = []
-	for def: Variant in _booked():
-		_before.append((def as DieDefinition).instantiate() if def != null else null)
+	_before = _copies(_booked())
 	_press_stamps.clear()
 	for entry: Dictionary in plan():
 		var pack := run.pack_by_uid(int(entry["uid"]))
@@ -1343,28 +1552,61 @@ func request_press() -> bool:
 	press_requested.emit()
 	return true
 
+static func _copies(per_board: Array) -> Array:
+	var out: Array = []
+	for dice: Array in per_board:
+		var copy: Array = []
+		for def: Variant in dice:
+			copy.append((def as DieDefinition).instantiate() if def != null else null)
+		out.append(copy)
+	return out
+
+## Die Schläge der Zeremonie: alle Schritte derselben Lage (shot) schlagen auf beiden Brettern
+## zugleich ein.
+static func _beats(steps: Array) -> Array:
+	var by_shot := {}
+	var shots: Array[int] = []
+	for step: Dictionary in steps:
+		var shot := int(step.get("shot", shots.size()))
+		if not by_shot.has(shot):
+			by_shot[shot] = []
+			shots.append(shot)
+		(by_shot[shot] as Array).append(step)
+	shots.sort()
+	var out: Array = []
+	for shot in shots:
+		out.append(by_shot[shot])
+	return out
+
+static func _blind_beat(beat: Array) -> bool:
+	return not beat.is_empty() and String((beat[0] as Dictionary).get("mode", "")) == GameRun.PRESS_BLIND
+
 ## Läßt die Stempelungen aus press_cards nacheinander einschlagen; der Lauf ist schon gebucht,
 ## die Anzeige hält den alten Stand bis zum Einschlag, die Stempel bleiben bis zum Ende liegen.
 ## done läuft am Ende (auch nach skip).
 func play_steps(steps: Array, done: Callable = Callable()) -> void:
 	var dice: Array = _before
-	if dice.size() != BLOCK:
-		dice = []
-		for def: Variant in _booked():
-			dice.append((def as DieDefinition).instantiate() if def != null else null)
+	if dice.size() != BOARDS:
+		dice = _copies(_booked())
+	var beats := _beats(steps)
 	var blind := 0
-	for step: Dictionary in steps:
-		if String(step.get("mode", "")) == GameRun.PRESS_BLIND:
+	for beat: Array in beats:
+		if _blind_beat(beat):
 			blind += 1
+	_hover_board = -1
 	_hover_die = -1
 	_hover_face = -1
 	var kept: Array = _laid.duplicate(true)
 	_laid.clear()
-	_cer = {"steps": steps.duplicate(), "laid": kept, "index": 0, "time": 0.0, "next": 0.0, "done": done,
+	# Nach jeder Prägung prägt die Bank wieder genau.
+	if discharge:
+		discharge = false
+		discharge_changed.emit(false)
+	_cer = {"beats": beats, "laid": kept, "index": 0, "time": 0.0, "next": 0.0, "done": done,
 		"dice": dice, "blind": blind > 0, "blind_step": minf(BLIND_STEP_MAX, BLIND_BUDGET / float(maxi(blind, 1)))}
 	_before = []
 	plan_changed.emit()
-	if steps.is_empty():
+	if beats.is_empty():
 		_finish()
 		return
 	set_process(true)
@@ -1373,10 +1615,11 @@ func play_steps(steps: Array, done: Callable = Callable()) -> void:
 func ceremony_running() -> bool:
 	return not _cer.is_empty()
 
+## (gespielte Schläge, alle Schläge); ein Schlag trifft beide Bretter.
 func ceremony_progress() -> Vector2i:
 	if _cer.is_empty():
 		return Vector2i.ZERO
-	return Vector2i(int(_cer["index"]), (_cer["steps"] as Array).size())
+	return Vector2i(int(_cer["index"]), (_cer["beats"] as Array).size())
 
 ## Springt ans Ende: der gebuchte Stand steht.
 func skip() -> void:
@@ -1396,24 +1639,35 @@ func _finish() -> void:
 		done.call()
 
 func _impact(step: Dictionary) -> void:
-	var dice: Array = _cer["dice"]
+	var board := int(step.get("board", 0))
+	var all_dice: Array = _cer["dice"]
+	if board < 0:
+		block_struck.emit(int(step.get("block", -1)))
+		return
+	if board >= all_dice.size():
+		return
+	var dice: Array = all_dice[board]
 	var from := int(step.get("slice", -1))
 	var stamp: BossStamp = _press_stamps.get(from)
 	var essence := String(step.get("essence", ""))
 	if String(step.get("mode", "")) == GameRun.PRESS_BLIND:
 		_dock_flash = 1.0
 	if essence != "":
-		var slot := int(step.get("die", -1)) - _row * BLOCK
+		var slot := int(step.get("die", -1)) - row_of(board) * BLOCK
 		if slot >= 0 and slot < dice.size() and dice[slot] != null:
 			CardStamping.apply_essence(dice[slot], essence)
-			soul_struck.emit(slot, essence)
+			soul_struck.emit(bay_of(board, slot), essence)
 	elif stamp != null and int(step.get("col", -1)) >= 0:
 		CardStamping.apply_board(dice, stamp, int(step["col"]), int(step["row"]), int(step["cell"]),
 			int(step["turns"]), _press_terms)
+		for glow: Dictionary in step.get("afterglow", []):
+			var def: DieDefinition = dice[int(glow["slot"])] if int(glow["slot"]) < dice.size() else null
+			if def != null:
+				def.faces[int(glow["face"])] += int(glow["add"])
 	for hit: Dictionary in step.get("touched", []):
-		_flash["%d:%d" % [int(hit["slot"]), int(hit["face"])]] = 1.0
-		struck.emit(int(hit["slot"]), int(hit["face"]))
-	_refresh()
+		var bay := bay_of(board, int(hit["slot"]))
+		_flash["%d:%d" % [bay, int(hit["face"])]] = 1.0
+		struck.emit(bay, int(hit["face"]))
 
 func _process(delta: float) -> void:
 	if _deny_left > 0.0:
@@ -1428,43 +1682,49 @@ func _process(delta: float) -> void:
 		set_process(not _flash.is_empty() or _deny_left > 0.0)
 		return
 	_cer["time"] = float(_cer["time"]) + delta
-	var steps: Array = _cer["steps"]
-	while int(_cer["index"]) < steps.size() and float(_cer["time"]) >= float(_cer["next"]):
-		var step: Dictionary = steps[int(_cer["index"])]
+	var beats: Array = _cer["beats"]
+	var struck_now := false
+	while int(_cer["index"]) < beats.size() and float(_cer["time"]) >= float(_cer["next"]):
+		var beat: Array = beats[int(_cer["index"])]
 		_cer["index"] = int(_cer["index"]) + 1
-		var blind := String(step.get("mode", "")) == GameRun.PRESS_BLIND
-		_cer["next"] = float(_cer["next"]) + (float(_cer["blind_step"]) if blind else PRECISE_STEP)
-		_impact(step)
-	if int(_cer["index"]) >= steps.size() and float(_cer["time"]) >= float(_cer["next"]) + LINGER:
+		_cer["next"] = float(_cer["next"]) + (float(_cer["blind_step"]) if _blind_beat(beat) else PRECISE_STEP)
+		for step: Dictionary in beat:
+			_impact(step)
+		struck_now = true
+	if struck_now:
+		_refresh()
+	if int(_cer["index"]) >= beats.size() and float(_cer["time"]) >= float(_cer["next"]) + LINGER:
 		_finish()
 		return
 	queue_redraw()
 
 ## Gesamtdauer einer Zeremonie (für Tests und den Aufrufer).
 static func ceremony_time(steps: Array) -> float:
+	var beats := _beats(steps)
 	var blind := 0
-	for step: Dictionary in steps:
-		if String(step.get("mode", "")) == GameRun.PRESS_BLIND:
+	for beat: Array in beats:
+		if _blind_beat(beat):
 			blind += 1
-	var beat := minf(BLIND_STEP_MAX, BLIND_BUDGET / float(maxi(blind, 1)))
-	return float(blind) * beat + float(steps.size() - blind) * PRECISE_STEP + LINGER
+	var beat_time := minf(BLIND_STEP_MAX, BLIND_BUDGET / float(maxi(blind, 1)))
+	return float(blind) * beat_time + float(beats.size() - blind) * PRECISE_STEP + LINGER
 
 # --- EINGABE ------------------------------------------------------------------------------
 
-## Die Brett-Zelle unter einem Display-Pixel: {die = Spalte, face}; {} = keine.
+## Die Brett-Zelle unter einem Display-Pixel: {board, die = Spalte, bay, face}; {} = keine.
 func cell_at(pixel: Vector2) -> Dictionary:
 	var cell := cell_size()
 	if cell <= 0.0:
 		return {}
-	for slot in BLOCK:
-		var net := net_rect(slot)
-		if not net.has_point(pixel) or not _die_exists(slot):
+	for bay in BOARDS * BLOCK:
+		var net := net_rect(bay)
+		if not net.has_point(pixel) or not _die_exists(bay / BLOCK, bay % BLOCK):
 			continue
 		var row := clampi(int(floorf((pixel.y - net.position.y) / cell)), 0, DieNet.LINE.size() - 1)
-		return {"die": slot, "face": int(DieNet.LINE[row])}
+		return {"board": bay / BLOCK, "die": bay % BLOCK, "bay": bay, "face": int(DieNet.LINE[row])}
 	return {}
 
-## Was unter einem Display-Pixel liegt: {kind: stamp/net/bay/dock/press/digits, index, face}.
+## Was unter einem Display-Pixel liegt: {kind: reader/stamp/net/bay/press/digits, index, face}; index
+## einer Zelle oder Bucht ist die Bucht.
 func hit_at(pixel: Vector2) -> Dictionary:
 	var reader := reader_at(pixel)
 	if reader >= 0:
@@ -1474,7 +1734,7 @@ func hit_at(pixel: Vector2) -> Dictionary:
 		return {"kind": "stamp", "index": int(on["index"]), "cell": int(on["cell"])}
 	var hit := cell_at(pixel)
 	if not hit.is_empty():
-		return {"kind": "net", "index": int(hit["die"]), "face": int(hit["face"])}
+		return {"kind": "net", "index": int(hit["bay"]), "face": int(hit["face"])}
 	var bay := die_at(pixel)
 	if bay >= 0:
 		return {"kind": "bay", "index": bay, "face": -1}
@@ -1482,14 +1742,9 @@ func hit_at(pixel: Vector2) -> Dictionary:
 		return {"kind": "press", "index": 0}
 	if digits_rect().has_point(pixel):
 		return {"kind": "digits", "index": 0}
+	if discharge_available() and discharge_rect().has_point(pixel):
+		return {"kind": "discharge", "index": 0}
 	return {}
-
-## Die Spalte unter dem Pixel (Fassung, Brett oder Schild) mit einem Würfel darin (-1 = keine).
-func soul_col_at(pixel: Vector2) -> int:
-	for slot in BLOCK:
-		if _die_exists(slot) and (bay_rect(slot).has_point(pixel) or socket_rect(slot).has_point(pixel)):
-			return slot
-	return -1
 
 ## Ein Linksklick (Display-Pixel): docken, zurück in die Hand, PRÄGEN, ENDZIFFER.
 func click(pixel: Vector2) -> bool:
@@ -1504,14 +1759,12 @@ func click(pixel: Vector2) -> bool:
 	if kind == "digits":
 		set_digits(not _digits)
 		return true
+	if kind == "discharge":
+		set_discharge(not discharge)
+		return true
 	if kind == "reader":
 		var uid := int(hit["uid"])
 		return activate(uid) if uid >= 0 else false
-	if soul_pick and _held.is_empty() and kind != "stamp":
-		var col := soul_col_at(pixel)
-		if col >= 0:
-			socket_pressed.emit(col)
-			return true
 	if not _held.is_empty():
 		if String(held()["over"]) != "":
 			dock_held()
@@ -1581,10 +1834,10 @@ func _draw_keys(font: Font) -> void:
 		title = RUNNING_TEXT % [at.x, at.y]
 		sub = SKIP_TEXT
 	elif ready:
-		sub = PRESS_READY % [_laid.size(), "Stempel", _row + 1]
+		sub = PRESS_READY % [_laid.size(), blocks_text()]
 		if discharge_count() > 0:
-			sub = PRESS_DISCHARGE % discharge_count()
-	var accent := (VIOLET if discharging() else GOLD) if ready or not _cer.is_empty() else MUTED
+			sub = PRESS_DISCHARGE % [discharge_count(), discharge_blocks_text()]
+	var accent := (VIOLET if discharging() or discharge else GOLD) if ready or not _cer.is_empty() else MUTED
 	var title_px := _fit(font, title, press.size.x * 0.9, maxi(10, int(press.size.y * 0.36)))
 	draw_string(font, _local(press).position + Vector2(0.0, press.size.y * 0.48), title,
 		HORIZONTAL_ALIGNMENT_CENTER, press.size.x, title_px, accent)
@@ -1600,6 +1853,22 @@ func _draw_keys(font: Font) -> void:
 	var digits_px := _fit(font, digits_sub, key.size.x * 0.9, maxi(8, int(key.size.y * 0.22)))
 	draw_string(font, _local(key).position + Vector2(0.0, key.size.y * 0.82), digits_sub,
 		HORIZONTAL_ALIGNMENT_CENTER, key.size.x, digits_px, Color(tone, 0.8))
+	if discharge_available():
+		_draw_discharge_key(font)
+
+## ENTLADEN in derselben Schrift wie ENDZIFFER: violett, solange es an ist.
+func _draw_discharge_key(font: Font) -> void:
+	var key := discharge_rect()
+	var locked := not discharge and discharge_lock() != ""
+	var tone := VIOLET if discharge else (INVALID_RIM if locked else MUTED)
+	var px := _fit(font, DISCHARGE_TEXT, key.size.x * 0.9, maxi(8, int(key.size.y * 0.36)))
+	draw_string(font, _local(key).position + Vector2(0.0, key.size.y * 0.48), DISCHARGE_TEXT,
+		HORIZONTAL_ALIGNMENT_CENTER, key.size.x, px, tone)
+	var sub := DISCHARGE_SUB_ON % discharge_cost() if discharge \
+		else (DISCHARGE_SUB_LOCKED if locked else DISCHARGE_SUB_OFF)
+	var sub_px := _fit(font, sub, key.size.x * 0.9, maxi(8, int(key.size.y * 0.22)))
+	draw_string(font, _local(key).position + Vector2(0.0, key.size.y * 0.82), sub,
+		HORIZONTAL_ALIGNMENT_CENTER, key.size.x, sub_px, Color(tone, 0.8))
 
 ## Größter Grad bis start, bei dem text in width paßt.
 static func _fit(font: Font, text: String, width: float, start: int) -> int:

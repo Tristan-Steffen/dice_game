@@ -28,7 +28,6 @@ const QUICKSTART := "quickstart"
 const CLOCK_RATE := "clock_rate"
 const DRIVER := "driver"
 const SIGNATURE := "signature"
-const STANDBY := "standby"
 const CONTINUOUS := "continuous"
 # --- Overflow ---
 const ADDRESS_SPACE := "address_space"
@@ -80,6 +79,15 @@ const RETURN_VALUE := "return_value"
 const MEMOIZATION := "memoization"
 const BINARY_TREE := "binary_tree"
 const LOOP_COUNTER := "loop_counter"
+# --- Entlader ---
+const CAPACITOR := "capacitor"
+const RESIDUAL := "residual"
+const RECOVERY := "recovery"
+const FLASHOVER := "flashover"
+const AFTERGLOW := "afterglow"
+const REIGNITION := "reignition"
+const WILDFIRE := "wildfire"
+const OVERVOLTAGE := "overvoltage"
 
 ## Je Patch: Expansion, Name, die fünf Zuschläge (Normal..Legendär) in der Einheit des
 ## Textes, Satz mit {v} für die Zahl. Firmware trägt keine Werte.
@@ -116,7 +124,7 @@ const CATALOG := {
 	COLD_STORAGE: {"exp": "backup", "name": "Cold Storage", "firmware": true,
 		"text": "Fumbles zerstören keine Kristalle, der Faktor fällt dabei auf ×1. Nehmen nur in der Entscheidung nach einem Boss."},
 	LIVE_SYSTEM: {"exp": "backup", "name": "Live-System", "firmware": true,
-		"text": "Der Topf wird nie genommen, der Faktor steigt von selbst. Jede Hand zählt +1 % je Kristall. Nach jedem Boss leer, die Münzen gehen an die Station."},
+		"text": "Der Topf wird nie genommen, der Faktor steigt von selbst. Jede Hand zählt +1 % je Kristall. Nach jedem Boss leer."},
 
 	QUICKSTART: {"exp": "bootloader", "name": "Schnellstart", "values": [8, 15, 25, 35, 50],
 		"text": "Erste Hand: bringt doch {v} % ihrer Punkte."},
@@ -126,8 +134,6 @@ const CATALOG := {
 		"text": "Jede weitere Hand: +{v} % der Basis der ersten."},
 	SIGNATURE: {"exp": "bootloader", "name": "Signatur", "values": [25, 50, 75, 100, 150],
 		"text": "Kombination der ersten Hand wiederholt: Zuschlag +{v} %."},
-	STANDBY: {"exp": "bootloader", "name": "Standby", "values": [2, 4, 6, 9, 12],
-		"text": "Rundenende: +${v} je ungespieltem Block."},
 	CONTINUOUS: {"exp": "bootloader", "name": "Dauerbetrieb", "firmware": true,
 		"text": "Jede Hand gibt ihren Mult an alle folgenden Hände der Runde weiter."},
 
@@ -224,6 +230,23 @@ const CATALOG := {
 		"text": "Ein Treffer löst zwei zufällige Würfel aus. Chance fest 30 %."},
 	LOOP_COUNTER: {"exp": "recursion", "name": "Schleifenzähler", "firmware": true,
 		"text": "Jede zehnte Auslösung des Laufs: alle Würfel der Hand lösen noch einmal aus."},
+
+	CAPACITOR: {"exp": "entlader", "name": "Kondensator", "values": [1, 2, 3, 4, 6],
+		"text": "Entladen: +{v} Prägungen je Stempel."},
+	RESIDUAL: {"exp": "entlader", "name": "Restladung", "values": [10, 15, 20, 30, 40],
+		"text": "Entladen: {v} % Chance, daß der Stempel 1 Ladung behält."},
+	RECOVERY: {"exp": "entlader", "name": "Rückgewinnung", "values": [1, 2, 3, 4, 6],
+		"text": "Entladener Stempel: +${v}."},
+	FLASHOVER: {"exp": "entlader", "name": "Überschlag", "values": [10, 20, 30, 45, 60],
+		"text": "{v} % der Prägungen treffen zusätzlich einen zufälligen dritten Block."},
+	AFTERGLOW: {"exp": "entlader", "name": "Nachglühen", "values": [1, 2, 3, 4, 6],
+		"text": "Schon getroffene Seite erneut getroffen: Wert +{v} je früherem Treffer."},
+	REIGNITION: {"exp": "entlader", "name": "Nachzündung", "values": [10, 15, 20, 30, 40],
+		"text": "Jede Prägung: {v} % Chance auf eine weitere."},
+	WILDFIRE: {"exp": "entlader", "name": "Flächenbrand", "firmware": true,
+		"text": "Entladen trifft alle fünf Blöcke. Jeder Stempel prägt Ladungen × 2 mal statt Ladungen²."},
+	OVERVOLTAGE: {"exp": "entlader", "name": "Überspannung", "firmware": true,
+		"text": "Stempel prägen Ladungen³ mal. Der erste Bank-Block setzt die nächste Runde aus."},
 }
 
 ## Live-System: Prozent je Kristall im Topf auf die ganze Hand; steht auch im Text oben. [V]
@@ -236,6 +259,7 @@ const ABOLISHED_BY := {
 	AUTOPILOT: [FAULT_TOLERANCE],
 	ENSEMBLE: [FAULT_TOLERANCE, OVERSHOOT],
 	BINARY_TREE: [BRANCHING, TAIL_CALL],
+	WILDFIRE: [FLASHOVER],
 }
 
 const RARITY_NAMES := ["Normal", "Ungewöhnlich", "Selten", "Episch", "Legendär"]
@@ -425,6 +449,9 @@ static func glyph_lines(key: String) -> Array[PackedVector2Array]:
 				_seg(Vector2(0.88, 0.66), Vector2(0.14, 0.66)), _head(Vector2(0.12, 0.66), Vector2(-1, 0))])
 		"expansion_runtime":
 			return _lines([_poly([Vector2(0.14, 0.24), Vector2(0.46, 0.5), Vector2(0.14, 0.76)]), _seg(Vector2(0.52, 0.8), Vector2(0.88, 0.8))])
+		"expansion_entlader":
+			return _lines([_poly([Vector2(0.6, 0.06), Vector2(0.3, 0.48), Vector2(0.54, 0.48), Vector2(0.38, 0.78)]),
+				_head(Vector2(0.38, 0.78), Vector2(-0.5, 1.0), 0.12), _rect(0.14, 0.84, 0.86, 0.94)])
 		"expansion_recursion":
 			var pts: Array = []
 			for i in 41:
@@ -491,8 +518,6 @@ static func glyph_lines(key: String) -> Array[PackedVector2Array]:
 		SIGNATURE:
 			return _lines([_poly([Vector2(0.08, 0.6), Vector2(0.2, 0.32), Vector2(0.3, 0.62), Vector2(0.42, 0.28), Vector2(0.5, 0.6),
 				Vector2(0.62, 0.36), Vector2(0.72, 0.58), Vector2(0.92, 0.44)]), _seg(Vector2(0.08, 0.8), Vector2(0.92, 0.8))])
-		STANDBY:
-			return _lines([_arc(C, 0.38, 60.0, 300.0), _arc(Vector2(0.85, 0.5), 0.367, 244.0, 116.0)])
 		CONTINUOUS:
 			var loop: Array = []
 			for i in 41:
@@ -649,4 +674,30 @@ static func glyph_lines(key: String) -> Array[PackedVector2Array]:
 		LOOP_COUNTER:
 			return _lines([_seg(Vector2(0.2, 0.2), Vector2(0.2, 0.8)), _seg(Vector2(0.36, 0.2), Vector2(0.36, 0.8)), _seg(Vector2(0.52, 0.2), Vector2(0.52, 0.8)),
 				_seg(Vector2(0.68, 0.2), Vector2(0.68, 0.8)), _seg(Vector2(0.08, 0.72), Vector2(0.84, 0.28))])
+		# Entlader
+		CAPACITOR:
+			return _lines([_seg(Vector2(0.5, 0.08), Vector2(0.5, 0.38)), _seg(Vector2(0.18, 0.38), Vector2(0.82, 0.38)),
+				_seg(Vector2(0.18, 0.62), Vector2(0.82, 0.62)), _seg(Vector2(0.5, 0.62), Vector2(0.5, 0.92))])
+		RESIDUAL:
+			return _lines([_rect(0.1, 0.3, 0.8, 0.7), _rect(0.8, 0.42, 0.9, 0.58), _rect(0.18, 0.38, 0.34, 0.62)])
+		RECOVERY:
+			var turn := _arc(C, 0.36, -60.0, 240.0)
+			return _lines([turn, _head(turn[turn.size() - 1], Vector2(0.87, -0.5)),
+				_seg(Vector2(0.5, 0.3), Vector2(0.5, 0.7))])
+		FLASHOVER:
+			return _lines([_seg(Vector2(0.18, 0.9), Vector2(0.18, 0.52)), _seg(Vector2(0.82, 0.9), Vector2(0.82, 0.52)),
+				_poly([Vector2(0.18, 0.52), Vector2(0.34, 0.2), Vector2(0.5, 0.42), Vector2(0.66, 0.14), Vector2(0.82, 0.52)])])
+		AFTERGLOW:
+			return _lines([_arc(Vector2(0.5, 0.78), 0.12, 180.0, 360.0), _arc(Vector2(0.5, 0.78), 0.26, 180.0, 360.0),
+				_arc(Vector2(0.5, 0.78), 0.4, 180.0, 360.0), _seg(Vector2(0.06, 0.78), Vector2(0.94, 0.78))])
+		REIGNITION:
+			return _lines([_poly([Vector2(0.34, 0.08), Vector2(0.14, 0.46), Vector2(0.32, 0.46), Vector2(0.2, 0.8)]),
+				_poly([Vector2(0.8, 0.2), Vector2(0.6, 0.58), Vector2(0.78, 0.58), Vector2(0.66, 0.92)])])
+		WILDFIRE:
+			return _lines([_poly([Vector2(0.08, 0.84), Vector2(0.22, 0.44), Vector2(0.36, 0.84)]),
+				_poly([Vector2(0.34, 0.84), Vector2(0.5, 0.14), Vector2(0.66, 0.84)]),
+				_poly([Vector2(0.64, 0.84), Vector2(0.78, 0.44), Vector2(0.92, 0.84)]), _seg(Vector2(0.06, 0.9), Vector2(0.94, 0.9))])
+		OVERVOLTAGE:
+			return _lines([_poly([Vector2(0.5, 0.08), Vector2(0.94, 0.88), Vector2(0.06, 0.88)], true),
+				_poly([Vector2(0.56, 0.32), Vector2(0.42, 0.6), Vector2(0.56, 0.6), Vector2(0.46, 0.8)])])
 	return []

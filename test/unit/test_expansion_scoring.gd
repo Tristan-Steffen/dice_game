@@ -240,10 +240,36 @@ func _sc_recursion(setup: Callable) -> String:
 	_finish()
 	return _observe()
 
+## Der Entlader wertet nicht: zwei Entladungen an der Bank, dann der nächste Rundenbeginn.
+func _sc_entlader(setup: Callable) -> String:
+	var blocks: Array = []
+	for b in 5:
+		blocks.append(_block([3, 3, 3, 3, 3, 3]))
+	_new_run(blocks, setup)
+	run.energy = 9
+	var out := []
+	for k in 2:
+		var pack := Pack.number_pack()
+		pack.stamp = BossStamp.make(BossStamp.PUNKT, [StampNet.value_cell(1)])
+		pack.charges = 3
+		pack.charges_max = 3
+		run.grant_pack(pack)
+		run.presses_this_round = 0
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 11 + k
+		var result := run.press_cards([{"uid": pack.pack_uid}], rng, true)
+		out.append([(result.get("steps", []) as Array).size(), pack.charges, run.money])
+	run.apply_round_start_charms()
+	for die in run.owned_pool:
+		out.append(die.faces)
+	out.append(run.round_blocks().size())
+	return var_to_str(out)
+
 const SCENARIOS := {
 	Expansion.ROLLBACK: "_sc_rollback", Expansion.BACKUP: "_sc_backup", Expansion.BOOTLOADER: "_sc_bootloader",
 	Expansion.OVERFLOW: "_sc_overflow", Expansion.PROGNOSE: "_sc_prognose", Expansion.SHADER: "_sc_shader",
 	Expansion.HOT_SWAP: "_sc_hot_swap", Expansion.RUNTIME: "_sc_runtime", Expansion.RECURSION: "_sc_recursion",
+	Expansion.ENTLADER: "_sc_entlader",
 }
 ## Patches, die erst neben anderen etwas zu tun bekommen: [patch, Exemplare].
 const HELPERS := {
@@ -301,6 +327,9 @@ func test_runtime_and_its_patches() -> void:
 
 func test_recursion_and_its_patches() -> void:
 	_sweep(Expansion.RECURSION)
+
+func test_entlader_and_its_patches() -> void:
+	_sweep(Expansion.ENTLADER)
 
 func test_every_patch_is_swept() -> void:
 	var swept := 0

@@ -37,7 +37,6 @@ func _process(_delta: float) -> bool:
 	rig.tilt_locked = true
 	match frame:
 		5:
-			(game.get("run") as GameRun).station = Station.RESHAPER
 			rig.zoom_out()
 		150:
 			_shot("uebersicht")
@@ -58,7 +57,7 @@ func _measure(screen: TableScreen, rig: CameraRig) -> void:
 		"Hub": screen.hub.get_global_rect(),
 		"Pool": game.get("_pool_row_px"),
 		"Brett": bank["board"], "Tasten": bank["keys"], "Matrix": bank["matrix"],
-		"Info": bank["info"], "Lager": layout["store"], "Bucht": layout["station"],
+		"Info": bank["info"], "Lager": layout["store"],
 	}
 	for key: String in rects:
 		var r: Rect2 = rects[key]

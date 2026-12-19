@@ -1,5 +1,5 @@
-"""Fumble: die NEUN EXPANSIONS als Spielmodelle (2026-12-17, docs/plan_apparate_und_topf_bau.md).
-Geometrie aus den gebilligten Entwürfen (tools/blender_override_bodies.py), dazu Hot-Swap, Runtime, Rekursion.
+"""Fumble: die ZEHN EXPANSIONS als Spielmodelle (2026-12-17, docs/plan_apparate_und_topf_bau.md).
+Geometrie aus den gebilligten Entwürfen (tools/blender_override_bodies.py), dazu Hot-Swap, Runtime, Rekursion, Entlader.
 
 Aufruf (kopflos):
   blender -b -P tools/blender_expansion_export.py -- assets/models/expansions            # Export
@@ -186,8 +186,24 @@ def sweep_tube(r, name, pts, rad, m, sides=8):
     return o
 
 
-ob.FN.update({"hot_swap": hot_swap, "runtime": runtime, "recursion": recursion})
-IDS = ["rollback", "backup", "bootloader", "overflow", "prognose", "shader", "hot_swap", "runtime", "recursion"]
+def entlader(r, x, y, z, tint):
+    """Kondensatorbank: drei Elkos auf blauer Platine, ein Blitz als Entladestrecke."""
+    black, alu = ob.m_black(), ob.m_alu()
+    ob.box(r, "Platine", (1.6, 1.3, 0.1), (0, 0, 0.05), ob.paint(*ob.BOARD_BLUE), 0.04)
+    elko = ob.paint("ElkoViolett", (0.2, 0.06, 0.42), 0.3, 0.38)
+    for k, (cx, cy) in enumerate(((-0.42, 0.22), (0.0, 0.22), (0.42, 0.22))):
+        av.cyl(r, "Elko", cx, cy, 0.1, 0.17, 0.62, elko, 28)
+        av.cyl(r, "Elkodeckel", cx, cy, 0.72, 0.15, 0.02, alu, 28)
+        ob.b(r, "Kerbe", [(cx, cy, 0.735, 0.2, 0.025, 0.006), (cx, cy, 0.735, 0.025, 0.2, 0.006)], black)
+    ob.b(r, "Schiene", [(0, -0.22, 0.13, 1.3, 0.1, 0.06)], ob.m_pins())
+    bolt = [(-0.36, -0.5), (0.02, -0.34), (-0.08, -0.4), (0.34, -0.22)]
+    for (u0, v0), (u1, v1) in zip(bolt, bolt[1:]):
+        av.tube(r, "Blitz", (u0, v0, 0.14), (u1, v1, 0.14), 0.03, sv.glow(tint, 3.5))
+    ob.lamp(r, 0.66, -0.52, 0.1, tint)
+
+
+ob.FN.update({"hot_swap": hot_swap, "runtime": runtime, "recursion": recursion, "entlader": entlader})
+IDS = ["rollback", "backup", "bootloader", "overflow", "prognose", "shader", "hot_swap", "runtime", "recursion", "entlader"]
 NAMES = {"hot_swap": "HOT-SWAP", "recursion": "REKURSION"}
 
 

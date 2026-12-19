@@ -23,9 +23,6 @@ const FIRMWARE_ORDER: Array[String] = [Patch.UNDO, Patch.FORK, Patch.CONTINUOUS,
 	Patch.AUTOPILOT, Patch.BROADCAST, Patch.PLUG_AND_PLAY, Patch.BINARY_TREE, Patch.WRAPAROUND,
 	Patch.ABSOLUTE, Patch.INSTALLER, Patch.LOOP_COUNTER, Patch.SUSTAINED_LOAD, Patch.MONOCHROME,
 	Patch.COLD_STORAGE, Patch.ENSEMBLE, Patch.LIVE_SYSTEM]
-const STATION_ORDER: Array[String] = [Station.CHARGER, Station.COPIER, Station.FUSER, Station.CONVERTER,
-	Station.MILL, Station.SOULFORGE, Station.RESHAPER, Station.SHREDDER, Station.DISCHARGER]
-
 ## Wie oft jede Kombination genommen wurde (Ziel für Module, Ansage).
 var combo_takes := {}
 ## Laden-Seite, auf der kein Charm lohnte, samt Dock-Größe - dort nicht neu schätzen.
@@ -335,55 +332,46 @@ static func _option_value(card: Pack) -> float:
 
 # --- Werkstatt ---------------------------------------------------------------------
 
-## Bis zu vier der stärksten Karten GENAU: je Karte die Lage (Würfel × Stempel-Lage) mit der
-## größten Augensumme des Blocks nach press_preview; der Block mit dem größten Zuwachs prägt.
-## Eine Seelen-Karte geht zuerst auf den schwächsten Würfel ohne bessere Seele dieses Blocks.
+## Bis zu vier der stärksten Karten GENAU: je Karte die Lage mit der größten Augensumme beider
+## Bank-Blöcke nach press_preview. Eine Seelen-Karte geht zuerst auf den schwächsten Würfel ohne
+## bessere Seele eines Bank-Blocks.
 func workshop_press(sim) -> Dictionary:
 	var run: GameRun = sim.run
 	var cards := press_cards(run)
 	var souls := soul_cards(run)
 	if not souls.is_empty():
-		for row in run.block_count():
+		for row in run.bench_blocks():
 			var die := soul_target(run, row, souls[0])
 			if die >= 0:
 				var plan: Array = [{"slice": 0, "uid": souls[0].pack_uid,
 					"mode": GameRun.PRESS_PRECISE, "die": die}]
 				cards.sort_custom(func(a, b): return card_value(a) > card_value(b))
 				for pack in cards.slice(0, GameRun.PRESS_SLICES - 1):
-					var pick := _best_lay(run, plan, row, pack)
+					var pick := _best_lay(run, plan, pack)
 					if not pick.is_empty():
 						plan.append(pick["entry"])
-				return {"plan": plan, "row": row}
+				return {"plan": plan}
 	if cards.is_empty():
 		return {}
 	cards.sort_custom(func(a, b): return card_value(a) > card_value(b))
 	cards = cards.slice(0, GameRun.PRESS_SLICES)
-	var best := {}
-	var best_gain := 0
-	for row in _weak_rows(run, 2):
-		var base := eye_sum(run.block_dice(row))
-		var plan: Array = []
-		var sum := base
-		for pack in cards:
-			var pick := _best_lay(run, plan, row, pack)
-			if pick.is_empty():
-				continue
+	var plan: Array = []
+	for pack in cards:
+		var pick := _best_lay(run, plan, pack)
+		if not pick.is_empty():
 			plan.append(pick["entry"])
-			sum = int(pick["sum"])
-		if not plan.is_empty() and sum - base > best_gain:
-			best_gain = sum - base
-			best = {"plan": plan, "row": row}
-	return best
+	return {"plan": plan} if not plan.is_empty() else {}
 
-## Die count Blöcke mit der kleinsten Augensumme (dort hebt ein Stempel am meisten; spart Rechenzeit).
-static func _weak_rows(run: GameRun, count: int) -> Array:
-	var rows: Array = range(run.block_count())
-	rows.sort_custom(func(a, b): return eye_sum(run.block_dice(a)) < eye_sum(run.block_dice(b)))
-	return rows.slice(0, count)
+## Die Augensumme aller Bretter einer Vorschau.
+static func _boards_sum(preview: Dictionary) -> int:
+	var sum := 0
+	for dice: Array in preview["boards"]:
+		sum += eye_sum(dice)
+	return sum
 
 ## Die genaue Lage einer Karte mit der größten Augensumme ({entry, sum} oder {}); höchstens
 ## LAY_TRIES Lagen in festem Schritt, sonst frißt die Suche die Laufzeit.
-static func _best_lay(run: GameRun, plan: Array, row: int, pack: Pack) -> Dictionary:
+static func _best_lay(run: GameRun, plan: Array, pack: Pack) -> Dictionary:
 	var best := {}
 	var top := -1
 	var lages := pack.stamp.board_placements()
@@ -392,15 +380,15 @@ static func _best_lay(run: GameRun, plan: Array, row: int, pack: Pack) -> Dictio
 		var lage: Dictionary = lages[li]
 		var entry := {"slice": plan.size(), "uid": pack.pack_uid, "mode": GameRun.PRESS_PRECISE,
 			"col": lage["col"], "row": lage["row"], "cell": lage["cell"], "turns": lage["turns"]}
-		if not run.press_fits(plan, row, pack.pack_uid, lage["col"], lage["row"], lage["cell"], lage["turns"]):
+		if not run.press_fits(plan, pack.pack_uid, lage["col"], lage["row"], lage["cell"], lage["turns"]):
 			continue
-		var sum := eye_sum(run.press_preview(plan + [entry], row)["dice"])
+		var sum := _boards_sum(run.press_preview(plan + [entry]))
 		if sum > top:
 			top = sum
 			best = {"entry": entry, "sum": sum}
 	return best
 
-# --- Schwarzmarkt und Münzen ----------------------------------------------------------
+# --- Schwarzmarkt -----------------------------------------------------------------
 
 ## Legendärer Charm, solange ein Projektor frei ist, sonst ein Projektor; ein Modul, das
 ## Seelen-Paket, solange ein Würfel ohne Seele ist; am vollen Speicher eine Sonder-Karte oder
@@ -432,9 +420,3 @@ func secret_buys(sim) -> Dictionary:
 	if bank >= 0 and run.energy >= run.energy_cap() and run.storage_rows < 2:
 		return {"action": "buy", "index": bank}
 	return {}
-
-func pick_station(_sim, offers: Array[String]) -> String:
-	for id in STATION_ORDER:
-		if offers.has(id):
-			return id
-	return offers[0]

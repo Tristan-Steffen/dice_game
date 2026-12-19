@@ -127,7 +127,7 @@ func _play() -> void:
 	await create_timer(0.4).timeout
 	_rig([Expansion.RECURSION, Expansion.BOOTLOADER],
 		[[Patch.BRANCHING, 2], [Patch.TAIL_CALL, 3], [Patch.BRANCHING, 1], [Patch.STACK_DEPTH, 4], [Patch.LOOP_COUNTER],
-		[Patch.QUICKSTART, 1], [Patch.CLOCK_RATE, 2], [Patch.DRIVER, 3], [Patch.SIGNATURE, 4], [Patch.STANDBY, 0]])
+		[Patch.QUICKSTART, 1], [Patch.CLOCK_RATE, 2], [Patch.DRIVER, 3], [Patch.SIGNATURE, 4]])
 	await _away()
 	await _shot("lange_namen")
 	await _hover(0, 2)

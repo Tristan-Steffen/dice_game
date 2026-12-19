@@ -2,7 +2,7 @@ class_name PotFloorBody
 extends Node3D
 ## Der TOPF unter dem GLASBODEN der Wurfgrube (docs/plan_topf_kristalle.md): das Glas trägt das Bild
 ## der Anzeige (sunk_floor_skin), darunter ein Hohlraum mit Stahlplatte und EIN Haufen, in dem sich
-## die Kristalle aller Sorten mischen; ganze Stations-Münzen liegen obenauf. Lokal: Ursprung = Mitte
+## die Kristalle aller Sorten mischen. Lokal: Ursprung = Mitte
 ## der Glasfläche, +X Bild-oben, +Z Bild-rechts. Der Haufen ist eine reine Funktion des Zustands
 ## (layout), nur sein Weg dorthin ist Zeremonie.
 
@@ -11,19 +11,16 @@ signal released
 
 const KIND_MONEY := "money"
 const KIND_ENERGY := "energy"
-const KIND_COIN := "coin"
 const KIND_GOODS := "goods"
-## Sorten der Kristalle in Lege-Folge; die Münze ist ein ganzes Stück und liegt obenauf.
+## Sorten der Kristalle in Lege-Folge.
 const CRYSTAL_KINDS: Array[String] = [KIND_MONEY, KIND_ENERGY, KIND_GOODS]
-const KINDS: Array[String] = [KIND_MONEY, KIND_ENERGY, KIND_GOODS, KIND_COIN]
+const KINDS: Array[String] = CRYSTAL_KINDS
 
 ## Sichtbare Kristalle je Sorte: bis FULL_FROM einer je Kristall, darüber wächst der Haufen mit der Wurzel.
 const FULL_FROM := 20
 const KIND_CAP := 70
-const COIN_CAP := 12
-const CAP := KIND_CAP * 3 + COIN_CAP
+const CAP := KIND_CAP * 3
 const PIECE_CAP := 5
-const COIN_SCALE := 1.0
 
 ## Der Haufen: EIN Hügel um die Bodenmitte, der den größten Teil des Glases füllen kann.
 const PILE_CENTER := Vector2(-0.4, 0.0)
@@ -159,7 +156,7 @@ func setup(half_size: Vector2, skin: ShaderMaterial = null) -> void:
 	_build_chamber()
 	_build_platform()
 	for kind in KINDS:
-		_multis[kind] = _make_coins() if kind == KIND_COIN else _make_gems(kind)
+		_multis[kind] = _make_gems(kind)
 		_piece_multis[kind] = _make_pieces(kind)
 	_deck_y = -MIN_DEPTH
 	_deck_to = _deck_y
@@ -226,20 +223,7 @@ func _make_gems(kind: String) -> MultiMeshInstance3D:
 	add_child(node)
 	return node
 
-## Die Münzen im Haufen: dasselbe Netz wie die Stations-Münze, kleiner.
-func _make_coins() -> MultiMeshInstance3D:
-	var multi := MultiMesh.new()
-	multi.transform_format = MultiMesh.TRANSFORM_3D
-	multi.mesh = StationCoinBody.coin_mesh()
-	multi.instance_count = 0
-	var node := MultiMeshInstance3D.new()
-	node.name = "Muenzen"
-	node.multimesh = multi
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(node)
-	return node
-
-## Die Stücke, zu denen Kristalle beim NEHMEN werden: Chip, Elko, Münze, Riegel.
+## Die Stücke, zu denen Kristalle beim NEHMEN werden: Chip, Elko, Riegel.
 func _make_pieces(kind: String) -> MultiMeshInstance3D:
 	var multi := MultiMesh.new()
 	multi.transform_format = MultiMesh.TRANSFORM_3D
@@ -252,8 +236,6 @@ func _make_pieces(kind: String) -> MultiMeshInstance3D:
 			node.material_override = ChipStackView._materials.get(5, ChipStackView._materials[1])
 		KIND_ENERGY:
 			multi.mesh = elko_mesh()
-		KIND_COIN:
-			multi.mesh = StationCoinBody.coin_mesh()
 		_:
 			var box := BoxMesh.new()
 			box.size = Vector3(StampStick.LENGTH * 0.6, StampStick.THICK, StampStick.WIDTH)
@@ -333,14 +315,43 @@ static func elko_mesh() -> ArrayMesh:
 	var along := Basis(Vector3.RIGHT, PI * 0.5)
 	var r := ElkoBody.CRIMP_DIAMETER * 0.5
 	var parts: Array = [
-		[StationCoinBody._cyl(ElkoBody.CAN_DIAMETER * 0.5, ElkoBody.CAN_LENGTH, 12), Transform3D(along, Vector3(0, r, 0)), lit],
-		[StationCoinBody._cyl(r, ElkoBody.CRIMP_HEIGHT, 12),
+		[_cyl(ElkoBody.CAN_DIAMETER * 0.5, ElkoBody.CAN_LENGTH, 12), Transform3D(along, Vector3(0, r, 0)), lit],
+		[_cyl(r, ElkoBody.CRIMP_HEIGHT, 12),
 			Transform3D(along, Vector3(0, r, ElkoBody.CAN_LENGTH * 0.5 - ElkoBody.CRIMP_HEIGHT * 0.5 + ElkoBody.CRIMP_PROUD)), crimp]]
 	for side: float in [-1.0, 1.0]:
-		parts.append([StationCoinBody._cyl(ElkoBody.LEG_RADIUS, ElkoBody.LEG_REACH, 6),
+		parts.append([_cyl(ElkoBody.LEG_RADIUS, ElkoBody.LEG_REACH, 6),
 			Transform3D(along, Vector3(side * ElkoBody.LEG_SPREAD * 0.5, r - 0.05, ElkoBody.CAN_LENGTH * 0.5 + ElkoBody.LEG_REACH * 0.5)), legs])
-	_elko = StationCoinBody.merged(parts)
+	_elko = merged(parts)
 	return _elko
+
+## Teile [Mesh, Transform3D, Material] zu EINEM Netz, je Material eine Fläche.
+static func merged(parts: Array) -> ArrayMesh:
+	var by_material: Dictionary = {}
+	var order: Array = []
+	for part: Array in parts:
+		var material: Material = part[2]
+		if not by_material.has(material):
+			by_material[material] = SurfaceTool.new()
+			(by_material[material] as SurfaceTool).begin(Mesh.PRIMITIVE_TRIANGLES)
+			order.append(material)
+		var source: Mesh = part[0]
+		for s in source.get_surface_count():
+			(by_material[material] as SurfaceTool).append_from(source, s, part[1])
+	var mesh := ArrayMesh.new()
+	for material: Material in order:
+		var tool: SurfaceTool = by_material[material]
+		tool.commit(mesh)
+		mesh.surface_set_material(mesh.get_surface_count() - 1, material)
+	return mesh
+
+static func _cyl(radius: float, height: float, segments: int) -> CylinderMesh:
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = radius
+	mesh.bottom_radius = radius
+	mesh.height = height
+	mesh.radial_segments = segments
+	mesh.rings = 0
+	return mesh
 
 # --- Zustand und Lage (rein) ---------------------------------------------------------------------
 
@@ -348,13 +359,11 @@ static func kind_of(ware: String) -> String:
 	match ware.to_lower():
 		"energy", "energie":
 			return KIND_ENERGY
-		"coin", "coins", "muenze", "münze":
-			return KIND_COIN
 		"goods", "ware", "stamp", "stamps", "part", "parts", "packs":
 			return KIND_GOODS
 	return KIND_MONEY
 
-## state wie GameRun.pot_state() (crystals: Sorte -> Zahl, coins) oder die Zahlen direkt.
+## state wie GameRun.pot_state() (crystals: Sorte -> Zahl) oder die Zahlen direkt.
 static func normalize(state: Dictionary) -> Dictionary:
 	var source: Dictionary = state.get("crystals", state)
 	var out := {}
@@ -367,8 +376,6 @@ static func normalize(state: Dictionary) -> Dictionary:
 		if v is int or v is float:
 			var kind := kind_of(String(key))
 			out[kind] = int(out[kind]) + maxi(int(v), 0)
-	if state.has("crystals"):
-		out[KIND_COIN] = int(out[KIND_COIN]) + maxi(int(state.get("coins", 0)), 0)
 	return out
 
 ## Wie viele Kristalle einer Sorte zu sehen sind.
@@ -392,16 +399,9 @@ static func pile_spot(i: int, half_size: Vector2) -> Vector2:
 	var ext := pile_half(half_size)
 	return PILE_CENTER + Vector2(cos(a) * ext.x, sin(a) * ext.y) * minf(u, 1.0)
 
-## Platz der Münze c: auf der Kuppe des Hügels, nach außen im Goldenen Winkel.
-static func coin_spot(c: int, half_size: Vector2) -> Vector2:
-	var ext := pile_half(half_size)
-	var u := minf(0.12 + 0.07 * float(c), 0.6)
-	var a := float(c) * GOLDEN + 0.7 + _rand(c, 4) * 0.3
-	return PILE_CENTER + Vector2(cos(a) * ext.x, sin(a) * ext.y) * u
-
 ## Die ganze Lage: {pieces: key -> {kind, xf (Deck-lokal)}, top, shown, total, overfull, depth}.
 ## Reihum je Sorte Kristall j auf den nächsten Spiralplatz: die Sorten mischen sich lückenlos, und
-## Neues der größten Sorte legt sich auf. Die Münzen kommen zuletzt und liegen flach obenauf.
+## Neues der größten Sorte legt sich auf.
 static func layout(state: Dictionary, half_size: Vector2) -> Dictionary:
 	var cols := int(ceil(half_size.x * 2.0 / CELL))
 	var rows := int(ceil(half_size.y * 2.0 / CELL))
@@ -440,19 +440,7 @@ static func layout(state: Dictionary, half_size: Vector2) -> Dictionary:
 			top = maxf(top, base + lift * 2.0)
 			pieces["%s:%d" % [kind, j]] = {"kind": kind, "xf": Transform3D(basis, Vector3(at.x, base + lift, at.y))}
 			shown += 1
-	var coin_n := mini(int(state.get(KIND_COIN, 0)), COIN_CAP)
-	var r := StationCoinBody.RADIUS * COIN_SCALE
-	for c in coin_n:
-		var at := coin_spot(c, half_size)
-		var base := _peak(heights, cols, rows, half_size, at, r * 0.7)
-		var tilt := 0.18 * (_rand(c, 5) + 0.5) if base > 0.05 else 0.0
-		var basis := (Basis(Vector3.UP, _rand(c, 6) * TAU) * Basis(Vector3.RIGHT, tilt)).scaled(Vector3.ONE * COIN_SCALE)
-		var y := base + StationCoinBody.THICK * COIN_SCALE * 0.5 + 0.02
-		_stamp(heights, cols, rows, half_size, at, r, y + StationCoinBody.THICK * COIN_SCALE * 0.5)
-		top = maxf(top, y + StationCoinBody.THICK * COIN_SCALE + sin(tilt) * r)
-		pieces["%s:%d" % [KIND_COIN, c]] = {"kind": KIND_COIN, "xf": Transform3D(basis, Vector3(at.x, y, at.y))}
-		shown += 1
-	return {"pieces": pieces, "top": top, "shown": shown, "total": total, "coins": int(state.get(KIND_COIN, 0)),
+	return {"pieces": pieces, "top": top, "shown": shown, "total": total,
 		"overfull": shown >= OVERFULL, "depth": maxf(MIN_DEPTH, top + GAP)}
 
 static func _cell_range(c: float, r: float, size: float, count: int) -> Vector2i:
@@ -487,8 +475,7 @@ static func _rand(a: int, b: int) -> float:
 static func sample_state(n: int) -> Dictionary:
 	if n <= 0:
 		return {}
-	return {"crystals": {KIND_MONEY: int(n * 0.5), KIND_ENERGY: int(n * 0.28), KIND_GOODS: int(n * 0.2)},
-		"coins": int(n * 0.02)}
+	return {"crystals": {KIND_MONEY: int(n * 0.5), KIND_ENERGY: int(n * 0.28), KIND_GOODS: int(n * 0.22)}}
 
 # --- Schreiber ---------------------------------------------------------------------------------
 
@@ -547,8 +534,8 @@ func settle_hard() -> void:
 	_write_all()
 	_write_glass()
 
-## EINZAHLEN je Beleg (GameRun: {added, coins}): über dem Haufen öffnet ein Schlitz, die wartenden
-## Kristalle und Münzen fallen. Mehrere Rufe staffeln sich. Rückgabe = Dauer bis zum letzten Aufschlag.
+## EINZAHLEN je Beleg (GameRun: {added}): über dem Haufen öffnet ein Schlitz, die wartenden
+## Kristalle fallen. Mehrere Rufe staffeln sich. Rückgabe = Dauer bis zum letzten Aufschlag.
 func drop(receipt: Dictionary = {}) -> float:
 	var start := maxf(_clock, _last_drop + DROP_STAGGER)
 	_last_drop = start
@@ -584,7 +571,6 @@ func _claim_counts(receipt: Dictionary) -> Array[String]:
 	var added: Dictionary = receipt.get("added", {})
 	for key: Variant in added:
 		wanted[kind_of(String(key))] = int(added[key])
-	wanted[KIND_COIN] = int(receipt.get("coins", 0))
 	var out: Array[String] = []
 	for kind: String in wanted:
 		var keys := _claim(kind)
@@ -1013,7 +999,5 @@ func _write_take_pieces() -> void:
 		for i in n:
 			var off := (float(i) - float(n - 1) * 0.5) * 0.9
 			var basis := Basis(Vector3.UP, 0.3 + float(i) * 0.4).scaled(Vector3.ONE * maxf(grow, 0.001))
-			if kind == KIND_COIN:
-				basis = basis * Basis(Vector3.RIGHT, PI * 0.5).scaled(Vector3.ONE * COIN_SCALE * 1.3)
 			multi.set_instance_transform(i, Transform3D(basis, c + Vector3(0.0, float(i % 2) * 0.12, off)))
 		multi.visible_instance_count = n

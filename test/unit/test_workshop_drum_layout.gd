@@ -59,19 +59,21 @@ func test_no_dead_parts_are_reported() -> void:
 			"slices", "shelf", "columns", "trays"]:
 		assert_false(frame.has(key), "%s ist gestorben" % key)
 
-# --- Die BUCHT der Station (Plan docs/plan_stationen.md, Layout A) ------------------------
-
-func test_the_station_bay_stands_upright_below_the_info() -> void:
+func test_the_info_fills_the_right_column_down_to_the_store() -> void:
 	var wide := WorkshopView.drum_layout(POOL, EDGE, U, FLOOR, 0.0, 99999.0)
-	var bank: Dictionary = wide["bank"]
+	var info: Rect2 = (wide["bank"] as Dictionary)["info"]
 	var store: Rect2 = wide["store"]
-	var bay: Rect2 = wide["station"]
-	var info: Rect2 = bank["info"]
-	assert_gt(bay.position.y, info.end.y, "unter dem Info-Schirm")
-	assert_almost_eq(bay.end.y, store.end.y, 0.01, "unten bündig mit dem Lager")
-	assert_almost_eq(bay.position.y, store.position.y, 0.01, "oben bündig mit dem Lager")
-	assert_gt(bay.position.x, store.end.x, "rechts neben dem Lager")
-	assert_almost_eq(bay.position.x, info.position.x, 0.01)
-	assert_almost_eq(bay.end.x, info.end.x, 0.01, "so breit wie der Info-Schirm")
-	assert_true((wide["bounds"] as Rect2).encloses(bay), "das Fenster trägt die Bucht")
-	assert_false(bay.intersects((bank["info"] as Rect2)), "der Info-Schirm bleibt frei")
+	assert_false(wide.has("station"), "die Bucht ist gestorben")
+	assert_almost_eq(info.end.y, store.end.y, 0.01, "unten bündig mit dem Lager")
+	assert_gt(info.position.x, store.end.x, "rechts neben dem Lager")
+	assert_true((wide["bounds"] as Rect2).grow(0.01).encloses(Rect2(info.position.x, store.position.y,
+		info.size.x, store.size.y)), "das Fenster trägt die Spalte neben dem Lager")
+
+func test_the_store_columns_stand_under_both_boards() -> void:
+	var wide := WorkshopView.drum_layout(POOL, EDGE, U, FLOOR, 0.0, 99999.0)
+	var store: Rect2 = wide["store"]
+	var nets: Array = (wide["bank"] as Dictionary)["nets"]
+	assert_eq(nets.size(), StampStoreView.COLS, "zwölf Spalten über zwölf Lager-Spalten")
+	for col in StampStoreView.COLS:
+		var slot := StampStoreView.slot_rect_in(store, EDGE, 0, col)
+		assert_almost_eq(slot.get_center().x, (nets[col] as Rect2).get_center().x, 0.01, "Spalte %d" % col)

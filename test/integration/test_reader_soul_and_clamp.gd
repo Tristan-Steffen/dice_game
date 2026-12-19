@@ -17,11 +17,11 @@ func before_each() -> void:
 	for i in 30:
 		pool.append(DieDefinition.fixed(3, "fest %d" % i))
 	run.owned_pool = pool
+	run.round_number = ROW + 1  # Brett A trägt Block ROW
 	view = PressBenchView.new()
 	add_child_autofree(view)
 	view.place(POOL, U, 0.0, EDGE)
 	view.set_run(run)
-	view.show_block(ROW)
 
 func _rng() -> RandomNumberGenerator:
 	var rng := RandomNumberGenerator.new()
@@ -44,14 +44,15 @@ func test_a_soul_in_a_reader_picks_its_column_and_presses() -> void:
 	assert_eq(String(view.held()["over"]), "soul", "über der Fassung")
 	assert_true(bool(view.held()["valid"]))
 	assert_false(view.soul_ghost().is_empty(), "der Geist der Seele")
-	assert_false((view.bay_state(2)["soul_ghost"] as Dictionary).is_empty(), "die Fassung zeigt ihn")
+	assert_false((view.bay_state(0, 2)["soul_ghost"] as Dictionary).is_empty(), "die Fassung zeigt ihn")
+	assert_true((view.bay_state(1, 2)["soul_ghost"] as Dictionary).is_empty(), "nur auf ihrem Brett")
 	assert_true(view.click(over), "Klick heftet die Seele an die Spalte")
 	var plan := view.plan()
 	assert_eq(plan.size(), 1)
 	assert_eq(String(plan[0]["seat"]), GameRun.PRESS_SEAT_SOUL)
 	assert_eq(int(plan[0]["die"]), ROW * PressBenchView.BLOCK + 2)
 	assert_ne(_reader_of(soul.pack_uid), -1, "geheftet steckt sie weiter im Leser")
-	var result := run.press_cards(plan, ROW, _rng())
+	var result := run.press_cards(plan, _rng())
 	assert_false(result.is_empty(), "PRÄGEN bucht")
 	assert_eq(run.owned_pool[ROW * PressBenchView.BLOCK + 2].essence_id, Essence.ARGON)
 	assert_true((result["burned"] as Array).has(soul.pack_uid), "der Riegel brennt aus")
@@ -84,7 +85,7 @@ func test_the_clamp_takes_a_reader_without_placement_and_presses_free() -> void:
 	var plan := view.plan()
 	assert_eq(plan.size(), 2, "Brett und Klemme stehen im Plan")
 	var before := run.presses_this_round
-	var result := run.press_cards(plan, ROW, _rng())
+	var result := run.press_cards(plan, _rng())
 	assert_false(result.is_empty())
 	assert_true(bool(result["free"]), "geerdet: die Prägung zählt nicht")
 	assert_eq(run.presses_this_round, before)

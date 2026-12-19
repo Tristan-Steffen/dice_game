@@ -1,5 +1,5 @@
 extends GutTest
-## Der Topf (docs/plan_topf_kristalle.md): gemischte Kristalle, ganze Münzen, Faktor, Einzahlung je
+## Der Topf (docs/plan_topf_kristalle.md): gemischte Kristalle, Faktor, Einzahlung je
 ## Balken, Entscheidung am Rundenende. Zahlen aus den Konstanten.
 
 var run: GameRun
@@ -19,16 +19,17 @@ func _rng(seed_value := 7) -> RandomNumberGenerator:
 func test_a_deposit_is_roll_times_number_times_factor_rounded_up() -> void:
 	var pot := Pot.new()
 	for i in 60:
-		var before := pot.total() + pot.coins
+		var before := pot.total()
 		var r := pot.deposit(3, 1.5, 0.0, _rng(i))
 		var roll := int(r["roll"])
 		assert_between(roll, Pot.ROLL_MIN, Pot.ROLL_MAX)
 		assert_eq(int(r["amount"]), ceili(roll * 3 * 1.5 - 0.000001))
-		var added := int(r["coins"])
+		var added := 0
 		for ware in Pot.WARES:
 			added += int(r["added"][ware])
-		assert_eq(added, int(r["amount"]), "jeder Kristall ist eine Sorte oder eine Münze")
-		assert_eq(pot.total() + pot.coins - before, int(r["amount"]))
+		assert_eq(added, int(r["amount"]), "jeder Kristall ist eine Sorte")
+		assert_eq(pot.total() - before, int(r["amount"]))
+		assert_false(r.has("coins"), "es gibt keine Münzen")
 
 func test_the_rule_example_fifth_bar_at_two_and_a_half() -> void:
 	assert_eq(Pot.amount_for(5, 5, 2.5, 0.0), 63, "5 × 5 × 2,5 = 62,5 → 63")
@@ -68,16 +69,12 @@ func test_seeded_deposits_repeat() -> void:
 	var b := Pot.new()
 	assert_eq(a.deposit(4, 2.0, 0.0, _rng(9)), b.deposit(4, 2.0, 0.0, _rng(9)))
 
-func test_about_one_crystal_in_fifty_is_a_whole_coin() -> void:
-	var pot := Pot.new()
-	var rng := _rng(11)
-	var amount := 0
-	for i in 400:
-		amount += int(pot.deposit(5, 2.0, 0.0, rng)["amount"])
-	var share := float(pot.coins) / float(amount)
-	assert_almost_eq(share, float(Pot.DRAW_CHANCE[Pot.COIN]) / 100.0, 0.006)
-	assert_false(Pot.PRICE.has(Pot.COIN), "Münzen kosten keine Kristalle")
-	assert_false(pot.crystals.has(Pot.COIN), "keine Münz-Kristalle")
+func test_every_drawn_kind_is_a_ware() -> void:
+	assert_eq(Pot.DRAW_ORDER, Pot.WARES, "nur die drei Sorten")
+	var total := 0
+	for kind in Pot.DRAW_ORDER:
+		total += int(Pot.DRAW_CHANCE[kind])
+	assert_eq(total, 100)
 
 func test_each_bar_pays_once_per_round() -> void:
 	run.round_goal = 100
@@ -98,11 +95,16 @@ func test_bars_pay_with_their_number_and_the_factor() -> void:
 		assert_eq(int(r["amount"]), Pot.amount_for(int(r["roll"]), i + 1, 2.0, 0.0))
 	assert_eq(run.pot.keeps, 2, "Einzahlen ändert den Faktor nicht")
 
-func test_the_boss_round_pays_nothing_per_bar() -> void:
+func test_the_boss_round_pays_double_above_its_goal() -> void:
 	run.round_goal = 100
 	run.in_boss_round = true
-	assert_true(run.pay_overcharge(0, 10000).is_empty())
-	assert_true(run.pot.is_empty())
+	assert_true(run.pay_overcharge(0, run.cumulative_threshold(1), _rng()).is_empty(), "das Ziel zahlt erst beim Sieg")
+	var receipts := run.pay_overcharge(run.cumulative_threshold(1), run.cumulative_threshold(3), _rng())
+	assert_eq(receipts.size(), 2)
+	for i in receipts.size():
+		var r: Dictionary = receipts[i]
+		assert_eq(int(r["number"]), i + 2)
+		assert_eq(int(r["amount"]), Pot.amount_for(int(r["roll"]), i + 2, 2.0, 0.0), "doppelt")
 
 # --- Faktor -----------------------------------------------------------------------------
 
@@ -124,13 +126,10 @@ func test_shatter_keeps_the_rounded_down_rest() -> void:
 	var pot := Pot.new()
 	pot.crystals[Pot.WARE_MONEY] = 7
 	pot.crystals[Pot.WARE_GOODS] = 1
-	pot.coins = 3
 	var lost := pot.shatter(0.5)
 	assert_eq(int(pot.crystals[Pot.WARE_MONEY]), 3)
 	assert_eq(int(lost[Pot.WARE_MONEY]), 4)
 	assert_eq(int(pot.crystals[Pot.WARE_GOODS]), 0, "abgerundet behalten")
-	assert_eq(pot.coins, 3, "Münzen zerspringen nie")
-	assert_false(lost.has(Pot.COIN))
 
 func test_take_converts_whole_pieces_and_leaves_the_rest() -> void:
 	var pot := Pot.new()
@@ -138,15 +137,12 @@ func test_take_converts_whole_pieces_and_leaves_the_rest() -> void:
 	var price := int(Pot.PRICE[Pot.WARE_GOODS])
 	pot.crystals[Pot.WARE_GOODS] = price + 5
 	pot.crystals[Pot.WARE_MONEY] = 7
-	pot.coins = 2
 	assert_eq(pot.left_after(), 5 + 7 % int(Pot.PRICE[Pot.WARE_MONEY]))
 	var r := pot.take()
 	assert_eq(int(r["pieces"][Pot.WARE_GOODS]), 1)
 	assert_eq(int(r["left"][Pot.WARE_GOODS]), 5)
 	assert_eq(int(pot.crystals[Pot.WARE_GOODS]), 5, "der Rest bleibt als Saat")
 	assert_eq(int(r["pieces"][Pot.WARE_MONEY]), 7 / int(Pot.PRICE[Pot.WARE_MONEY]))
-	assert_eq(int(r["coins"]), 2, "ganze Münzen gehen ohne Preis mit")
-	assert_eq(pot.coins, 0)
 	assert_eq(pot.keeps, 0, "der Faktor fällt auf ×1")
 
 func test_take_converts_with_the_bonus() -> void:
@@ -160,7 +156,6 @@ func test_take_converts_with_the_bonus() -> void:
 func _fill() -> void:
 	run.pot.crystals[Pot.WARE_MONEY] = 20
 	run.pot.crystals[Pot.WARE_ENERGY] = 2 * int(Pot.PRICE[Pot.WARE_ENERGY])
-	run.pot.coins = 1
 	run.pot.crystals[Pot.WARE_GOODS] = 2 * int(Pot.PRICE[Pot.WARE_GOODS]) + 3
 
 func test_no_decision_no_take() -> void:
@@ -170,7 +165,6 @@ func test_no_decision_no_take() -> void:
 	assert_true(run.keep_pot().is_empty())
 	assert_eq(run.pot.total(), 20 + 2 * int(Pot.PRICE[Pot.WARE_ENERGY])
 		+ 2 * int(Pot.PRICE[Pot.WARE_GOODS]) + 3, "nichts gebucht")
-	assert_eq(run.pot.coins, 1)
 
 func test_take_books_every_piece() -> void:
 	_fill()
@@ -182,9 +176,6 @@ func test_take_books_every_piece() -> void:
 	assert_false(run.pot_decision_pending)
 	assert_eq(run.money, 20 / int(Pot.PRICE[Pot.WARE_MONEY]))
 	assert_eq(run.energy, 2)
-	assert_eq(run.station_coins, 1)
-	assert_eq(int(r["coins"]), 1)
-	assert_eq(run.pot.coins, 0)
 	assert_eq(run.owned_packs.size() + run.pending_parts.size(), 2, "je Stück Stempel oder Modul")
 	assert_eq((r["packs"] as Array).size() + (r["parts"] as Array).size(), 2)
 	assert_eq(int(run.pot.crystals[Pot.WARE_GOODS]), 3)
@@ -204,7 +195,6 @@ func test_keep_raises_the_factor_and_holds_the_round() -> void:
 	assert_almost_eq(float(r["factor"]), 1.5, 0.0001)
 	assert_eq(int(r["money"]), 0)
 	assert_eq(run.money, 0, "nichts ausgezahlt")
-	assert_eq(run.pot.coins, 1, "die Münze bleibt im Topf")
 	run.advance_round()
 	assert_eq(run.round_number, 2)
 	run.apply_round_start_charms()
@@ -227,14 +217,13 @@ func test_the_boss_win_deposits_and_opens_the_decision() -> void:
 	var reward := run.grant_boss_reward(_rng())
 	var receipt: Dictionary = reward["receipt"]
 	assert_eq(int(receipt["number"]), GameRun.BOSS_POT_NUMBER + 1)
-	assert_eq(run.pot.total() + run.pot.coins, int(receipt["amount"]))
+	assert_eq(run.pot.total(), int(receipt["amount"]))
 	assert_true(run.pot_decision_pending)
 
 func test_the_pot_state() -> void:
 	run.round_goal = 100
 	run.pot.keeps = 1
 	run.pot.crystals[Pot.WARE_GOODS] = int(Pot.PRICE[Pot.WARE_GOODS]) + 1
-	run.pot.coins = 2
 	var state := run.pot_state()
 	assert_eq(int(state["next_number"]), 1)
 	assert_eq(state["next_range"], Pot.range_for(1, 1.5))
@@ -242,7 +231,7 @@ func test_the_pot_state() -> void:
 	assert_almost_eq(float(state["factor_next"]), 2.0, 0.0001)
 	assert_eq(int(state["pieces"][Pot.WARE_GOODS]), 1)
 	assert_eq(int(state["total"]), int(Pot.PRICE[Pot.WARE_GOODS]) + 1)
-	assert_eq(int(state["coins"]), 2)
+	assert_false(state.has("coins"))
 	assert_eq(int(state["left"]), 1)
 	assert_false(state.has("next_ware"), "die Sorte ist nicht mehr vorab gezogen")
 	assert_eq(int(state["max_keeps"]), Pot.MAX_KEEPS)
@@ -251,11 +240,9 @@ func test_the_pot_state() -> void:
 	assert_eq(String(state["take_refusal"]), "no_decision")
 	assert_eq(int(state["prices"][Pot.WARE_GOODS]), int(Pot.PRICE[Pot.WARE_GOODS]))
 
-func test_a_fumble_halves_crystals_but_keeps_coins() -> void:
+func test_a_fumble_halves_crystals() -> void:
 	run.pot.crystals[Pot.WARE_MONEY] = 10
-	run.pot.coins = 2
 	run.pot.keeps = 2
 	var r := run.book_fumble(false)
 	assert_eq(int(run.pot.crystals[Pot.WARE_MONEY]), 5)
-	assert_eq(run.pot.coins, 2, "Münzen überstehen den Fumble")
-	assert_false((r["pot_lost"] as Dictionary).has(Pot.COIN))
+	assert_eq(int((r["pot_lost"] as Dictionary)[Pot.WARE_MONEY]), 5)

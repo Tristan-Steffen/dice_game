@@ -27,6 +27,8 @@ extends Resource
 ## (Charm) überhaupt zu setzen. Was sitzt, wirkt weiter: der Charm entscheidet
 ## über das ÄTZEN, nicht über die Rune.
 @export var third_runes: Array[String] = ["", "", "", "", "", ""]
+## Treffer je Seite aus ENTLADUNGEN (Nachglühen liest sie); genaue Prägungen zählen nie.
+@export var discharge_hits: Array[int] = [0, 0, 0, 0, 0, 0]
 @export var style_id: String = "normal"
 @export var display_name: String = "Normal"
 
@@ -42,6 +44,7 @@ func become(other: DieDefinition) -> void:
 	runes = other.runes.duplicate()
 	second_runes = other.second_runes.duplicate()
 	third_runes = other.third_runes.duplicate()
+	discharge_hits = other.discharge_hits.duplicate()
 	essence_id = other.essence_id
 	style_id = other.style_id
 	display_name = other.display_name
@@ -55,6 +58,7 @@ func instantiate() -> DieDefinition:
 	copy.runes = runes.duplicate()
 	copy.second_runes = second_runes.duplicate()
 	copy.third_runes = third_runes.duplicate()
+	copy.discharge_hits = discharge_hits.duplicate()
 	return copy
 
 ## Belegt eine Seite mit einem Material. EINZIGER Schreibweg: die Veredelung hängt

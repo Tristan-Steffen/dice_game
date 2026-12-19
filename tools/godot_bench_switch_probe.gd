@@ -69,7 +69,7 @@ func _process(_delta: float) -> bool:
 				_shot("1_hub_klick_%02d" % wait)
 			if wait > 40 and not _cam().is_animating and wait > 120:
 				_shot("2_werkstatt_offen")
-				game.call("_go_to_bench_block", 2)
+				game.call("_go_to_workshop")
 				step = 3
 				wait = 0
 		3:

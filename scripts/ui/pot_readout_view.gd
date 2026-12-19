@@ -1,18 +1,17 @@
 class_name PotReadoutView
 extends Control
 ## Die AUSKUNFT des Topfs in der Kopfzeile der Grube, rechtsbündig: FAKTOR, je Sorte Zeichen und
-## Kristalle, dazu die ganzen Münzen. Was NEHMEN bringt, nennt erst die Karte nach der Runde. Malt
+## Kristalle. Was NEHMEN bringt, nennt erst die Karte nach der Runde. Malt
 ## nur; ihr Rechteck gibt scene_root.
 
 const KIND_MONEY := "money"
 const KIND_ENERGY := "energy"
 const KIND_GOODS := "goods"
-const KIND_COIN := "coin"
 ## Zeichen der gemischten Einzahlung (Zielbalken).
 const KIND_MIXED := "mixed"
-## Kristall-Sorten in Lese-Folge; die Münze steht als ganzes Stück dahinter.
+## Kristall-Sorten in Lese-Folge.
 const KINDS := [KIND_MONEY, KIND_ENERGY, KIND_GOODS]
-const NAMES := {KIND_MONEY: "Geld", KIND_ENERGY: "Energie", KIND_GOODS: "Ware", KIND_COIN: "Münze"}
+const NAMES := {KIND_MONEY: "Geld", KIND_ENERGY: "Energie", KIND_GOODS: "Ware"}
 const FACTOR := "FAKTOR %s"
 const EMPTY := "Topf leer"
 const SS := TableScreen.SUPERSAMPLE
@@ -24,7 +23,6 @@ const BG := Color(0.035, 0.04, 0.08, 0.45)
 ## Der Faktor ist weiß, nicht gold: Gold ist Mult.
 const FACTOR_TEXT := Color(0.96, 0.97, 1.0)
 const MUTED := Color(0.62, 0.66, 0.76)
-const COIN := Color(1.0, 0.6, 0.22)
 const GOODS := Color(0.42, 0.88, 0.95)
 
 var _state: Dictionary = {}
@@ -42,8 +40,6 @@ static func tint(kind: String) -> Color:
 	match ware_kind(kind):
 		KIND_ENERGY:
 			return CasinoStyle.ENERGY
-		KIND_COIN:
-			return COIN
 		KIND_GOODS:
 			return GOODS
 		KIND_MIXED:
@@ -54,15 +50,13 @@ static func ware_kind(ware: String) -> String:
 	match ware.to_lower():
 		"energy", "energie":
 			return KIND_ENERGY
-		"coin", "coins", "muenze", "münze":
-			return KIND_COIN
 		"goods", "ware", "stamp", "stamps", "part", "parts", "packs":
 			return KIND_GOODS
 		"mixed", "gemischt":
 			return KIND_MIXED
 	return KIND_MONEY
 
-## Der EINE Schreiber. state wie GameRun.pot_state() (crystals, coins, pieces, factor); nur der Wechsel malt.
+## Der EINE Schreiber. state wie GameRun.pot_state() (crystals, pieces, factor); nur der Wechsel malt.
 func show_state(state: Dictionary) -> void:
 	if state == _state:
 		return
@@ -70,7 +64,7 @@ func show_state(state: Dictionary) -> void:
 	_entries = entries(state)
 	queue_redraw()
 
-## Die Einträge: Faktor, je Sorte mit Kristallen ihre Zahl, Münzen als Zahl.
+## Die Einträge: Faktor, je Sorte mit Kristallen ihre Zahl.
 static func entries(state: Dictionary) -> Array[Dictionary]:
 	var out: Array[Dictionary] = [{"kind": "", "text": FACTOR % factor_text(float(state.get("factor", 1.0))),
 		"color": FACTOR_TEXT}]
@@ -80,9 +74,6 @@ static func entries(state: Dictionary) -> Array[Dictionary]:
 		if have <= 0:
 			continue
 		out.append({"kind": kind, "text": group_digits(have), "color": tint(kind)})
-	var coins := int(state.get("coins", 0))
-	if coins > 0:
-		out.append({"kind": KIND_COIN, "text": group_digits(coins), "color": COIN})
 	if out.size() == 1:
 		out.append({"kind": "", "text": EMPTY, "color": MUTED})
 	return out
@@ -193,8 +184,8 @@ func needed_width() -> float:
 	var font := get_theme_default_font()
 	return _needed(font, maxi(FONT_MIN, int(size.y * FONT_SHARE)))
 
-## Zeichen je Sorte (EINE Quelle für Auskunft, Zielbalken und Karte): Kristall, Blitz, Riegel,
-## Zahnkranz; gemischt drei kleine Kristalle in den Farben der Sorten.
+## Zeichen je Sorte (EINE Quelle für Auskunft, Zielbalken und Karte): Kristall, Blitz, Riegel;
+## gemischt drei kleine Kristalle in den Farben der Sorten.
 static func draw_icon(canvas: CanvasItem, kind: String, r: Rect2, color: Color) -> void:
 	var c := r.get_center()
 	var w := r.size.x
@@ -203,14 +194,6 @@ static func draw_icon(canvas: CanvasItem, kind: String, r: Rect2, color: Color) 
 			canvas.draw_colored_polygon(PackedVector2Array([c + Vector2(0.15, -0.5) * w, c + Vector2(-0.3, 0.08) * w,
 				c + Vector2(0.02, 0.08) * w, c + Vector2(-0.15, 0.5) * w, c + Vector2(0.3, -0.1) * w,
 				c + Vector2(-0.02, -0.1) * w]), color)
-		KIND_COIN:
-			var points := PackedVector2Array()
-			for k in 24:
-				var a := TAU * float(k) / 24.0
-				points.append(c + Vector2(cos(a), sin(a)) * w * (0.5 if k % 2 == 0 else 0.4))
-			canvas.draw_colored_polygon(points, color)
-			canvas.draw_circle(c, w * 0.22, Color(0.12, 0.06, 0.02))
-			canvas.draw_circle(c, w * 0.1, color)
 		KIND_GOODS:
 			var bar := Rect2(r.position + Vector2(0.0, r.size.y * 0.28), Vector2(w, r.size.y * 0.44))
 			canvas.draw_rect(bar, color, false, maxf(2.0, w * 0.1))

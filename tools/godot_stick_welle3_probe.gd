@@ -116,7 +116,7 @@ func _steps() -> Array:
 			_grant_stamps()
 			_run().energy = 20
 			game.call("_zoom_to_mode", CameraRig.Mode.WORKSHOP, true)
-			game.call("_go_to_bench_block", 0)
+			game.call("_go_to_workshop")
 			_rig().zoom_to(CameraRig.Mode.WORKSHOP)
 			_rig().zoom_workshop_wide()
 			_workshop().slot_pack(uids[0])

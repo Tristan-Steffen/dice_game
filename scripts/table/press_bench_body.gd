@@ -1,10 +1,11 @@
 class_name PressBenchBody
 extends Node3D
-## Der Körper der PRÄGEBANK (Pläne docs/plan_block_brett.md, docs/plan_stempel_riegel.md): ein
-## SOCKEL, SOCKEL Welt hoch, trägt das BRETT - je Würfel eine SPALTE als KONTAKTBETT, darüber die
-## Fassung der Seele und ganz oben das Nummernschild. Vorn am Sockel das BAND: vier LESER (Fenster
+## Der Körper der PRÄGEBANK (Pläne docs/plan_block_brett.md, docs/plan_entlader_zwei_bloecke.md): ein
+## SOCKEL, SOCKEL Welt hoch, trägt ZWEI BRETTER - je Würfel eine SPALTE als KONTAKTBETT (Bucht =
+## Brett × 6 + Spalte), darüber die Fassung der Seele und ganz oben das Nummernschild. Vorn am
+## Sockel das BAND: vier LESER (Fenster
 ## mit Mini-Form und Wert, darunter Schlitz, Lampe, Klemme und Lippe); die TASTEN (PRÄGEN,
-## ENDZIFFER) stehen auf dem Tisch. Die
+## ENDZIFFER, ENTLADEN nur mit dem Entlader) stehen auf dem Tisch. Die
 ## aufgeklappten Würfel und die Riegel gehören scene_root. Gebaut aus den gemeldeten
 ## Display-Rechtecken der PressBenchView, geschrieben nur über seat(). Unbeleuchtet.
 
@@ -33,7 +34,10 @@ const BEVEL := 0.06
 const KEY_BEZEL := 0.12
 const KEY_HEIGHT := 0.16
 const GUARD_HEIGHT := 0.3
-const KEYS: Array[String] = ["press", "digits"]
+const KEYS: Array[String] = ["press", "digits", "discharge"]
+## ENTLADEN: Saum am Ring, violett wie Energie, solange es an ist.
+const DISCHARGE_IDLE := Color(0.12, 0.1, 0.18)
+const DISCHARGE_ON := Color(0.6, 0.38, 0.95)
 const DOCK_EDGE := Color(0.68, 0.45, 1.0)
 const DENY_COLOR := Color(1.0, 0.3, 0.3)
 const FIELD_INSET := 0.06
@@ -64,6 +68,9 @@ const IGNITE_FLASH := Color(1.0, 0.97, 0.85)
 var _built_key := ""
 var _bays: Array[Dictionary] = []
 var _key_rects := {}
+## ENTLADEN: {node, field}; {} = nicht gebaut.
+var _discharge_key := {}
+var _discharge_want := {}
 var _state: Array = []
 var _writes := 0
 ## Je Bucht die vorgeführte Seele {essence, pinned}; {} = keine.
@@ -83,11 +90,13 @@ func _ready() -> void:
 ## neuer Grundriß baut.
 func setup(parts: Dictionary, to_world: Callable) -> void:
 	var key := var_to_str([parts.get("bench"), parts.get("nets"), parts.get("cell"),
-		parts.get("press"), parts.get("digits"), parts.get("windows"), parts.get("sockel")])
+		parts.get("press"), parts.get("digits"), parts.get("discharge"), parts.get("windows"), parts.get("sockel")])
 	if key == _built_key:
 		return
 	_built_key = key
 	_key_rects.clear()
+	_discharge_key = {}
+	_discharge_want = {}
 	for child in get_children():
 		child.free()
 	_bays.clear()
@@ -296,6 +305,13 @@ func _build_key(part: String, w: Rect2, steel: Material, brass: Material) -> voi
 			bars.append(StationParts.cube(Vector3(w.size.x + KEY_BEZEL, GUARD_HEIGHT, KEY_BEZEL * 0.6),
 				Vector3(c.x, GUARD_HEIGHT * 0.5, c.y + side * (w.size.y * 0.5 + KEY_BEZEL * 0.5))))
 		StationParts.swarm(node, "Buegel", bars, brass)
+	if part == "discharge":
+		# Ein Leuchtsaum innen am Ring; die Schrift malt die Anzeige darunter.
+		var field := StationParts.lit(DISCHARGE_IDLE)
+		StationParts.swarm(node, "Saum", StationParts.frame_boxes(c, w.size, w.size - Vector2.ONE * 0.16,
+			0.03, 0.06), field)
+		node.visible = false
+		_discharge_key = {"node": node, "field": field}
 	_key_rects[part] = w
 
 ## Die Fassung einer Taste in Welt (x = Welt-X, y = Welt-Z); leer = nicht gebaut.
@@ -350,6 +366,7 @@ func reader_window(k: int) -> Dictionary:
 ## state: {bays: [{exists, number, soul_tint (Color oder null), symbol, lit}], readers: [je Leser
 ## PressBenchView.reader_state], marks: [6 Farben]} - der EINE Schreiber; nur der Wechsel schreibt.
 func seat(state: Dictionary, hard := false) -> void:
+	_write_discharge_key(state.get("discharge_key", {}), hard)
 	var readers: Array = state.get("readers", [])
 	for k in _readers.size():
 		var want: Dictionary = readers[k] if k < readers.size() else {"uid": -1}
@@ -371,6 +388,23 @@ func seat(state: Dictionary, hard := false) -> void:
 		_writes += 1
 		_write_bay(i, want)
 
+## ENTLADEN {shown, on}: steht nur mit dem Entlader, leuchtet violett, solange es an ist.
+func _write_discharge_key(want: Dictionary, hard: bool) -> void:
+	if _discharge_key.is_empty() or (want == _discharge_want and not hard):
+		return
+	_discharge_want = want.duplicate()
+	_writes += 1
+	(_discharge_key["node"] as Node3D).visible = bool(want.get("shown", false))
+	(_discharge_key["field"] as StandardMaterial3D).albedo_color = DISCHARGE_ON if bool(want.get("on", false)) \
+		else DISCHARGE_IDLE
+
+## Steht die Taste ENTLADEN, und ist sie an? {shown, on}.
+func discharge_key_state() -> Dictionary:
+	if _discharge_key.is_empty():
+		return {"shown": false, "on": false}
+	return {"shown": (_discharge_key["node"] as Node3D).visible,
+		"on": (_discharge_key["field"] as StandardMaterial3D).albedo_color == DISCHARGE_ON}
+
 ## Fenster und Lampe eines Lesers: Mini-Form wie auf dem Brett gedreht, dazu der Wert; aktiv hell,
 ## geheftet gedämpft, leer dunkel; eine Abweisung färbt rot.
 func _write_reader(k: int, key: Dictionary) -> void:
@@ -390,8 +424,9 @@ func _write_reader(k: int, key: Dictionary) -> void:
 		return
 	var tint: Color = key["tint"]
 	var share := 1.0 if bool(key["active"]) else (0.8 if bool(key["pinned"]) else 0.55)
-	lamp.albedo_color = Color(tint * share, 1.0).lerp(DENY_COLOR, deny)
-	rim.albedo_color = Color((edge if bool(key.get("discharge", false)) else tint) * share, 1.0).lerp(DENY_COLOR, deny)
+	var glow: Color = edge if bool(key.get("discharge", false)) else tint
+	lamp.albedo_color = Color(glow * share, 1.0).lerp(DENY_COLOR, deny)
+	rim.albedo_color = Color(glow * share, 1.0).lerp(DENY_COLOR, deny)
 	var cells: Array = key["cells"]
 	var word := String(key["word"])
 	# Die Form links im Fenster, der Wert rechts (Display +x = Welt +Z).
@@ -496,6 +531,7 @@ func writes() -> int:
 func settle_hard() -> void:
 	for k in _reader_keys.size():
 		_reader_keys[k] = null
+	_discharge_want = {"_": true}
 	for i in _state.size():
 		_state[i] = {"_": true}
 		_soul_preview[i] = {}

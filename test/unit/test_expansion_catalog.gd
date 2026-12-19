@@ -3,14 +3,14 @@ extends GutTest
 ## Seltenheiten und Zeichen.
 
 const COUNTS := {
-	Expansion.ROLLBACK: 6, Expansion.BACKUP: 6, Expansion.BOOTLOADER: 5, Expansion.OVERFLOW: 5,
+	Expansion.ROLLBACK: 6, Expansion.BACKUP: 6, Expansion.BOOTLOADER: 4, Expansion.OVERFLOW: 5,
 	Expansion.PROGNOSE: 6, Expansion.SHADER: 5, Expansion.HOT_SWAP: 6, Expansion.RUNTIME: 4,
-	Expansion.RECURSION: 6,
+	Expansion.RECURSION: 6, Expansion.ENTLADER: 6,
 }
 const FIRMWARE_COUNTS := {
 	Expansion.ROLLBACK: 2, Expansion.BACKUP: 2, Expansion.BOOTLOADER: 1, Expansion.OVERFLOW: 2,
 	Expansion.PROGNOSE: 2, Expansion.SHADER: 2, Expansion.HOT_SWAP: 2, Expansion.RUNTIME: 2,
-	Expansion.RECURSION: 2,
+	Expansion.RECURSION: 2, Expansion.ENTLADER: 2,
 }
 ## Jede Zahl aus docs/plan_apparate_und_topf.md, Abschnitt 2 (Backup: docs/plan_topf_kristalle.md).
 const TABLE := {
@@ -19,7 +19,7 @@ const TABLE := {
 	Patch.INCREMENT: [5, 10, 15, 20, 30], Patch.REDUNDANCY: [2, 4, 6, 8, 10], Patch.ARCHIVE: [2, 4, 6, 8, 10],
 	Patch.RELEASE: [0.5, 1, 1.5, 2.5, 3.5], Patch.MAINTENANCE: [2, 4, 6, 9, 12], Patch.SNAPSHOT: [5, 10, 15, 20, 30],
 	Patch.QUICKSTART: [8, 15, 25, 35, 50], Patch.CLOCK_RATE: [4, 8, 12, 18, 25], Patch.DRIVER: [10, 20, 30, 45, 60],
-	Patch.SIGNATURE: [25, 50, 75, 100, 150], Patch.STANDBY: [2, 4, 6, 9, 12],
+	Patch.SIGNATURE: [25, 50, 75, 100, 150],
 	Patch.ADDRESS_SPACE: [10, 20, 30, 45, 60], Patch.UNDERFLOW: [5, 10, 15, 22, 30], Patch.UPTIME: [1, 2, 3, 4, 6],
 	Patch.DISCOUNT_CODE: [3, 5, 8, 11, 15], Patch.REBOOKING: [0.5, 1, 1.5, 2, 3],
 	Patch.MODEL_SIZE: [0.25, 0.5, 0.75, 1, 1.5], Patch.FAULT_TOLERANCE: [4, 7, 10, 15, 20],
@@ -33,24 +33,26 @@ const TABLE := {
 	Patch.FIREWALL: [6, 10, 15, 22, 35],
 	Patch.BRANCHING: [3, 6, 10, 15, 20], Patch.STACK_DEPTH: [1, 2, 3, 4, 6], Patch.TAIL_CALL: [5, 10, 15, 22, 30],
 	Patch.BASE_CASE: [1, 2, 3, 4, 6], Patch.RETURN_VALUE: [1, 2, 3, 4, 6], Patch.MEMOIZATION: [1, 2, 3, 4, 6],
+	Patch.CAPACITOR: [1, 2, 3, 4, 6], Patch.RESIDUAL: [10, 15, 20, 30, 40], Patch.RECOVERY: [1, 2, 3, 4, 6],
+	Patch.FLASHOVER: [10, 20, 30, 45, 60], Patch.AFTERGLOW: [1, 2, 3, 4, 6], Patch.REIGNITION: [10, 15, 20, 30, 40],
 }
 
 func test_counts_per_expansion() -> void:
-	assert_eq(Expansion.IDS.size(), 9)
+	assert_eq(Expansion.IDS.size(), 10)
 	var total_fw := 0
 	for key in Expansion.IDS:
 		assert_eq(Patch.ids_for(key).size(), COUNTS[key], key)
 		assert_eq(Patch.firmware_for(key).size(), FIRMWARE_COUNTS[key], key)
 		total_fw += Patch.firmware_for(key).size()
-	assert_eq(total_fw, 17)
-	assert_eq(Patch.CATALOG.size(), 49 + 17)
+	assert_eq(total_fw, 19)
+	assert_eq(Patch.CATALOG.size(), 54 + 19)
 
 func test_every_patch_belongs_to_a_known_expansion() -> void:
 	for patch_id: String in Patch.CATALOG:
 		assert_true(Expansion.IDS.has(Patch.CATALOG[patch_id]["exp"]), patch_id)
 
 func test_every_value_of_the_tables() -> void:
-	assert_eq(TABLE.size(), 49)
+	assert_eq(TABLE.size(), 54)
 	for patch_id: String in TABLE:
 		var want: Array = TABLE[patch_id]
 		var got := Patch.values(patch_id)
@@ -78,7 +80,7 @@ func test_names_and_glyphs_unique() -> void:
 	for i in glyphs.size():
 		assert_eq(glyphs.count(glyphs[i]), 1, glyphs[i])
 		assert_eq(shapes.count(shapes[i]), 1, "Zeichen doppelt: " + glyphs[i])
-	assert_eq(glyphs.size(), 75)
+	assert_eq(glyphs.size(), 83)
 
 func _shape(lines: Array[PackedVector2Array], label: String) -> String:
 	assert_false(lines.is_empty(), "Zeichen fehlt: " + label)
@@ -164,6 +166,6 @@ func test_expansion_slots() -> void:
 	assert_eq(e.firmware().id, Patch.UNDO)
 	assert_eq(e.installed().size(), 3)
 	assert_null(Expansion.make("nichts"))
-	assert_eq(Expansion.all().size(), 9)
+	assert_eq(Expansion.all().size(), 10)
 	for x in Expansion.all():
 		assert_ne(x.rule, "")

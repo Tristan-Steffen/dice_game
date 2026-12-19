@@ -65,7 +65,7 @@ func test_a_projection_never_touches_the_essence():
 	def.essence_id = Essence.KRYPTON
 	var pack := run.grant_pack(Pack.tiered(Pack.number_pack(), Pack.TIER_KOLOSSAL))
 	run.press_cards([{"uid": pack.pack_uid, "mode": GameRun.PRESS_PRECISE, "col": 0,
-		"row": 0, "cell": 0, "turns": 0}], 0)
+		"row": 0, "cell": 0, "turns": 0}])
 	assert_eq(def.essence_id, Essence.KRYPTON, "Prägungen ändern Augen, nie die Seele")
 
 func test_instantiate_keeps_the_soul_but_shares_nothing():
@@ -92,14 +92,10 @@ func test_take_effects_never_rewrite_a_soul():
 func test_charms_that_repaint_dice_never_rewrite_a_soul():
 	var run := _souled_run()
 	var before := _souls_of(run)
-	# Das Schmuckkästchen füllt nur noch den Vorrat, der Midashandschuh malt Seiten -
-	# an die Seelen kommt keiner der beiden.
-	run.owned_charms.append(Charm.jewelry_box())
-	run.apply_jewelry_box(run.owned_pool)
 	run.owned_charms.append(Charm.midas_glove())
 	var faces := _p([0, 0, 0, 0, 0, 0])
 	run.apply_midas_glove(run.owned_pool.slice(0, 6), faces, _p([0, 1, 2, 3, 4, 5]))
-	assert_eq(_souls_of(run), before, "keiner von beiden fasst eine Seele an")
+	assert_eq(_souls_of(run), before, "der Midashandschuh malt Seiten, keine Seele")
 
 func test_the_test_mode_helpers_never_rewrite_a_soul():
 	var run := _souled_run()
@@ -130,8 +126,9 @@ func test_the_round_state_never_rewrites_a_soul():
 func _press_soul(run: GameRun, die: int, soul_id: String) -> void:
 	var card := run.grant_pack(Pack.essence_card(soul_id))
 	run.presses_this_round = 0
-	assert_false(run.press_cards([{"uid": card.pack_uid, "mode": GameRun.PRESS_PRECISE, "die": die}],
-		die / GameRun.BLOCK_SIZE).is_empty())
+	run.round_number = die / GameRun.BLOCK_SIZE + 1  # sein Block liegt als Brett A auf der Bank
+	assert_false(run.press_cards([{"uid": card.pack_uid, "mode": GameRun.PRESS_PRECISE, "die": die}])
+		.is_empty())
 
 func test_a_soul_card_is_the_only_way_a_soul_changes():
 	var run := _souled_run()

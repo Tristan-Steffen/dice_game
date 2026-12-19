@@ -16,8 +16,8 @@ const GOLD := Color("#ffd319")
 const U_PER_FACE := 11.0
 ## Fuge zwischen Streifen und Lager, in u.
 const DRUM_SHELF_GAP := 4.0
-## Mindestfuge zwischen Lager und Stations-Bucht, in u.
-const STATION_GAP := PressBenchView.COLUMN_GAP_UNITS
+## Mindestfuge zwischen Lager und Info-Schirm, in u.
+const INFO_GAP := PressBenchView.COLUMN_GAP_UNITS
 ## Rückfall-Zelle des Lagers ohne gemeldete Würfelkante, in u.
 const CELL_FALLBACK_UNITS := 14.4
 
@@ -27,14 +27,10 @@ var run: GameRun:
 			return
 		if run != null and run.packs_changed.is_connected(refresh):
 			run.packs_changed.disconnect(refresh)
-			run.station_changed.disconnect(refresh)
 		_pending_arrivals.clear()  # Lieferungen des alten Laufs verfallen
-		if _station_view != null:
-			_station_view.clear()
 		run = value
 		if run != null:
 			run.packs_changed.connect(refresh)
-			run.station_changed.connect(refresh)
 		refresh()
 
 ## Die PRÄGEBANK (gemeldet von TableScreen): sie führt Hand und Ablage.
@@ -45,17 +41,13 @@ var bench: PressBenchView:
 		if bench != null and bench.plan_changed.is_connected(_on_plan_changed):
 			bench.plan_changed.disconnect(_on_plan_changed)
 			bench.card_returned.disconnect(_on_card_returned)
-			bench.socket_pressed.disconnect(_on_socket_pressed)
 		bench = value
 		if bench != null:
 			bench.plan_changed.connect(_on_plan_changed)
 			bench.card_returned.connect(_on_card_returned)
-			bench.socket_pressed.connect(_on_socket_pressed)
 		_on_plan_changed()
 
 var _store: StampStoreView
-var _station_view: StationView
-var _station_syncing := false
 ## Die KETTE in Display-Pixeln (drum_layout), gemeldet von scene_root (leer = ungemeldet).
 var drum_frame: Dictionary = {}:
 	set(value):
@@ -98,9 +90,6 @@ func _ready() -> void:
 	_store = StampStoreView.new()
 	_store.stamp_pressed.connect(_on_stamp_pressed)
 	add_child(_store)  # direktes Kind: das Lager liegt neben dem Inhalt
-	_station_view = StationView.new()
-	_station_view.slots_changed.connect(_on_station_slots_changed)
-	add_child(_station_view)
 	refresh()
 
 ## Wie hoch ein umbrochener Block WIRKLICH steht (bricht notfalls im Wort, zählt den
@@ -123,59 +112,8 @@ func refresh() -> void:
 	_store.cell = store_cell_px()
 	_store.locked = store_locked()
 	_store.set_packs(run.owned_packs if run != null else [])
-	_sync_station_view()
 	_store.set_absent(absent_uids())
 	layout_changed.emit()
-
-func _on_station_slots_changed() -> void:
-	if not _station_syncing:
-		refresh()
-
-## Die Bucht der Station: Platz, Station und Sperre aus Kette und Lauf.
-func _sync_station_view() -> void:
-	if _station_view == null:
-		return
-	_station_syncing = true
-	var bay := station_rect()
-	_station_view.position = bay.position
-	_station_view.size = bay.size
-	_station_view.set_station(run.station if run != null else "")
-	_station_view.set_coins(run.station_coins if run != null else 0,
-		run.station_offers if run != null else [] as Array[String])
-	_station_view.set_locked(store_locked())
-	_station_view.place(station_rect_global(), store_cell_px())
-	# Was aus dem Lauf verschwand, verläßt auch den Schlitz - entladene erst nach der Zeremonie.
-	if not burning() and not hold_station:
-		for uid in _station_view.uids():
-			if run == null or run.pack_by_uid(uid) == null:
-				_station_view.forget(uid)
-	# Die Seelenschmiede wählt Würfel der Bank: ein anderer Block löst das Ziel.
-	var target := _station_view.soul_die
-	if target >= 0 and (bench == null or run == null or run.block_of(target) != bench.block_row()):
-		_station_view.clear_soul_target()
-	if bench != null and is_instance_valid(bench):
-		bench.soul_pick = run != null and run.station == Station.SOULFORGE and not store_locked()
-	_station_syncing = false
-	sync_station_preview()
-
-## Die Vorschau der Station: Stempel der Schlitze und GameRun.station_preview (je Bild gefragt,
-## Geld und Energie ändern sie ohne packs_changed).
-func sync_station_preview() -> void:
-	if _station_view == null:
-		return
-	var packs: Array = []
-	var uids: Array = []
-	for uid in _station_view.slots():
-		uids.append(uid)
-		packs.append(run.pack_by_uid(uid) if run != null and uid >= 0 else null)
-	_station_view.set_packs(packs)
-	# Die Stempel des ENTLADERS entladen mit PRÄGEN: die Bank hängt sie hinter ihren Plan.
-	if bench != null and is_instance_valid(bench):
-		var loaded := run != null and run.station == Station.DISCHARGER
-		bench.set_discharge_uids(uids if loaded else [])
-	var preview := run.station_preview(uids, _station_view.action_arg()) if run != null \
-		and _station_view.is_open() else {}
-	_station_view.set_preview(preview)
 
 # --- Die KETTE ---------------------------------------------------------------------
 
@@ -183,7 +121,7 @@ func sync_station_preview() -> void:
 ## das STEMPELLAGER (Zelle = die_edge, die Brettzelle; ist pit_floor gesetzt, endet sein Fenster
 ## mindestens dort). bounds ist das Fenster: Streifen und Lager. rise = so weit steht die Fassung
 ## des Vorrats über seinem Loch. right_edge: bis dorthin darf die rechte Spalte (Tasten,
-## Info-Schirm, Station) reichen; 0 = der Info-Schirm bleibt im Streifen.
+## Info-Schirm) reichen; 0 = der Info-Schirm bleibt im Streifen.
 static func drum_layout(pool: Rect2, die_edge: float, u: float, pit_floor := 0.0,
 		rise := 0.0, right_edge := 0.0) -> Dictionary:
 	var bank := PressBenchView.layout(pool, u, 0.0, die_edge, rise, right_edge)
@@ -208,26 +146,18 @@ static func drum_layout(pool: Rect2, die_edge: float, u: float, pit_floor := 0.0
 		bank["matrix"] = matrix
 		bank["area"] = (bank["area"] as Rect2).merge(matrix)
 		strip = strip.merge(matrix)
-		# Info-Schirm und Station teilen sich die Spalte rechts neben Brett und Lager.
-		var left := maxf(info.position.x, store.end.x + u * STATION_GAP)
-		# Die Station steht oben bündig mit dem Lager, der Info-Schirm füllt die Spalte darüber.
-		var info_end := maxf(store.position.y - u * STATION_GAP, info.position.y + 1.0)
+		# Der Info-Schirm füllt die Spalte rechts neben Brett und Lager bis zur Unterkante des Lagers.
+		var left := maxf(info.position.x, store.end.x + u * INFO_GAP)
+		var info_end := maxf(store.end.y, info.position.y + 1.0)
 		bank["info"] = Rect2(left, info.position.y, info.end.x - left, info_end - info.position.y)
-	var station := station_rect_for(bank, store, u)
+	# Das Fenster trägt den Info-Schirm nur ab der Oberkante des Streifens.
+	var info_now: Rect2 = bank["info"]
+	var info_top := maxf(info_now.position.y, strip.position.y)
+	var bounds := strip.merge(store)
+	if info_now.end.y > info_top:
+		bounds = bounds.merge(Rect2(info_now.position.x, info_top, info_now.size.x, info_now.end.y - info_top))
 	return {"stamp": bank["press"], "store": store, "store_window": store,
-		"store_cell": cell, "bank": bank, "equation": bank["area"], "station": station,
-		"bounds": strip.merge(store).merge(station)}
-
-## Die BUCHT der Station: unter dem Info-Schirm, so breit wie er und so hoch wie das Lager. Steht der Info-Schirm im Streifen, liegt sie rechts neben dem Lager.
-static func station_rect_for(bank: Dictionary, store: Rect2, u: float) -> Rect2:
-	var info: Rect2 = bank.get("info", Rect2())
-	var strip: Rect2 = bank.get("strip", Rect2())
-	if info.position.y < strip.position.y:
-		var top := info.end.y + u * STATION_GAP
-		return Rect2(Vector2(info.position.x, top), Vector2(info.size.x, maxf(store.end.y - top, 1.0)))
-	var left := store.end.x + u * STATION_GAP
-	var right := maxf(info.end.x, left + store.size.y)
-	return Rect2(Vector2(left, store.position.y), Vector2(right - left, store.size.y))
+		"store_cell": cell, "bank": bank, "equation": bank["area"], "bounds": bounds}
 
 ## Die Kette in FENSTER-Koordinaten (gegen die Ecke von bounds versetzt).
 func drum() -> Dictionary:
@@ -247,11 +177,9 @@ func drum() -> Dictionary:
 func _global(rect: Rect2) -> Rect2:
 	return Rect2(get_global_rect().position + rect.position, rect.size)
 
-## Was Klick und Zeiger trägt (Display-Pixel): das Lager, die Bucht der Station und die Bank.
+## Was Klick und Zeiger trägt (Display-Pixel): das Lager und die Bank.
 func hit_rects() -> Array[Rect2]:
 	var rects: Array[Rect2] = [store_rect_global()]
-	if station_rect().size.x > 0.0:
-		rects.append(station_rect_global())
 	if bench != null and is_instance_valid(bench):
 		rects.append_array(bench.hit_rects())
 	return rects
@@ -259,8 +187,6 @@ func hit_rects() -> Array[Rect2]:
 ## Alles, was zur Werkstatt gehört, in Display-Pixeln.
 func bench_rect() -> Rect2:
 	var rect := get_global_rect().merge(store_rect_global())
-	if station_rect().size.x > 0.0:
-		rect = rect.merge(station_rect_global())
 	if bench != null and is_instance_valid(bench) and bench.size.x > 0.0:
 		rect = rect.merge(bench.get_global_rect())
 	return rect
@@ -283,10 +209,6 @@ func slice_uids() -> Array[int]:
 	for uid in _homing:
 		if not uids.has(uid):
 			uids.append(uid)
-	if _station_view != null:
-		for uid in _station_view.uids():
-			if not uids.has(uid):
-				uids.append(uid)
 	return uids
 
 ## Plätze ohne Körper: Bank, Heimflug, Lieferung.
@@ -304,9 +226,6 @@ func set_homing(uids: Array[int]) -> void:
 	_homing = uids.duplicate()
 	refresh()
 
-## Gesetzt von scene_root vom Buchen bis zum Ende der Zeremonie: die Entlader-Stempel bleiben stecken.
-var hold_station := false
-
 ## Prägt die Bank gerade?
 func burning() -> bool:
 	return bench != null and is_instance_valid(bench) and bench.ceremony_running()
@@ -321,22 +240,6 @@ func slot_pack(uid: int) -> bool:
 		return false
 	if run.pack_by_uid(uid) == null or _homing.has(uid):
 		return false
-	if _station_view != null and _station_view.slot_of(uid) >= 0:
-		return false
-	# Ist die Station das Ziel, steckt der Tipp dort statt im nächsten Leser.
-	if _station_view != null and _station_view.is_tap_target():
-		if bench.reserved_uids().has(uid):
-			return false
-		# Der ENTLADER nimmt keine Seele und keinen Sonderstempel (Grund rot auf dem Schirm).
-		if run.station == Station.DISCHARGER:
-			var refusal := GameRun.discharge_refusal(run.pack_by_uid(uid))
-			if refusal != "":
-				_station_view.deny(refusal)
-				return false
-		if _station_view.put(uid) < 0:
-			return false
-		refresh()
-		return true
 	return bench.pick_up(uid)
 
 func _on_plan_changed() -> void:
@@ -346,31 +249,8 @@ func _on_card_returned(uid: int) -> void:
 	refresh()
 	pack_unslotted.emit(0, uid)
 
-## Die Seelenschmiede: ein Klick auf die Fassung einer Spalte macht ihren Würfel zum Ziel.
-func _on_socket_pressed(slot: int) -> void:
-	if run == null or _station_view == null or bench == null or run.station != Station.SOULFORGE:
-		return
-	var index := bench.block_row() * GameRun.BLOCK_SIZE + slot
-	if index < 0 or index >= run.owned_pool.size():
-		return
-	_station_view.set_soul_target(index, run.owned_pool[index])
-	refresh()
-
 func _on_stamp_pressed(uid: int) -> void:
 	slot_pack(uid)
-
-# --- Die STATION ------------------------------------------------------------------
-
-func station_view() -> StationView:
-	return _station_view
-
-## Die Bucht der Station in Fenster-Koordinaten.
-func station_rect() -> Rect2:
-	return drum().get("station", Rect2())
-
-## Dieselbe Bucht in Display-Pixeln.
-func station_rect_global() -> Rect2:
-	return _global(station_rect())
 
 # --- Das STEMPELLAGER ----------------------------------------------------------------
 

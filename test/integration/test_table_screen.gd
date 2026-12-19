@@ -117,7 +117,7 @@ func test_pit_net_shrinks_inside_its_frame_and_below_the_row():
 	assert_almost_eq(field.end.y, frame.end.y, 0.01, "unten bündig")
 	assert_almost_eq(field.get_center().x, frame.get_center().x, 0.01, "mittig")
 	assert_true(frame.encloses(field))
-	for button: Button in [screen.take_action_button, screen.roll_action_button, screen.bank_action_button]:
+	for button: Button in [screen.take_action_button, screen.roll_action_button]:
 		var r := Rect2(screen.pit_actions_root.position + button.position, button.size)
 		assert_false(r.intersects(field), "%s bleibt frei" % button.name)
 	var low := frame.end.y - DieNetView.net_size(cell * TableScreen.PIT_NET_SCALE).y * 0.9
@@ -127,7 +127,7 @@ func test_pit_net_shrinks_inside_its_frame_and_below_the_row():
 
 func test_pit_actions_flankieren_das_wuerfelnetz():
 	# Nehmen dockt links ans Netz-Feld, Würfeln rechts (feste Knopfhöhe, bündig
-	# mit der Feld-Unterkante), "Beenden" über "Nehmen"; die
+	# mit der Feld-Unterkante); die
 	# Maus-Weiterleitung (pit_actions_hit) trifft NUR die sichtbaren Knöpfe.
 	var bar := Rect2(Vector2(600, 700), Vector2(400, 300))
 	screen.place_pit_window(Rect2(Vector2(200, 400), Vector2(1200, 700)), 40.0)
@@ -142,20 +142,6 @@ func test_pit_actions_flankieren_das_wuerfelnetz():
 	var roll_pos := screen.pit_actions_root.position + screen.roll_action_button.position
 	assert_eq(roll_pos, Vector2(1000 + gap, 1000 - size.y), "Würfeln an der rechten unteren Feldecke")
 	var roll_rect := Rect2(roll_pos, screen.roll_action_button.size)
-	# "Beenden" steht über "Nehmen", rechtsbündig, und wächst nach links.
-	var bank_pos := screen.pit_actions_root.position + screen.bank_action_button.position
-	var bank_rect := Rect2(bank_pos, screen.bank_action_button.size)
-	assert_eq(bank_pos.y, take_pos.y - gap - size.y, "Beenden steht über Nehmen")
-	assert_eq(bank_rect.end.x, take_rect.end.x, "rechtsbündig mit Nehmen")
-	screen.set_bank_label("Beenden ⚡×12 jetzt")
-	var grown := Rect2(screen.pit_actions_root.position + screen.bank_action_button.position,
-		screen.bank_action_button.size)
-	assert_gt(grown.size.x, bank_rect.size.x, "der längere Text macht den Knopf breiter")
-	assert_eq(grown.end.x, take_rect.end.x, "und er wächst nach links")
-	screen.set_bank_label("Beenden ⚡×12 mit einem sehr, sehr langen Zusatz")
-	var wall_x := screen.pit_actions_root.position.x + screen.bank_action_button.position.x
-	assert_eq(wall_x, 200.0 + TableScreen.PIT_WALL_MARGIN, "nie über die Grubenwand")
-	screen.set_bank_label("Beenden ⚡×12 jetzt")
 	# Der Rückblick steht in der oberen rechten Grubenecke.
 	var log_pos := screen.pit_actions_root.position + screen.log_action_button.position
 	var margin := TableScreen.PIT_WALL_MARGIN
@@ -163,9 +149,6 @@ func test_pit_actions_flankieren_das_wuerfelnetz():
 	assert_true(screen.pit_actions_hit(take_rect.get_center()))
 	assert_true(screen.pit_actions_hit(roll_rect.get_center()))
 	assert_false(screen.pit_actions_hit(bar.get_center()), "Feld-Mitte gehört dem Netz, nicht den Knöpfen")
-	assert_false(screen.pit_actions_hit(grown.get_center()), "Bank unsichtbar -> kein Treffer")
-	screen.bank_action_button.visible = true
-	assert_true(screen.pit_actions_hit(grown.get_center()))
 
 func test_pit_waves_ride_inside_the_pit_window():
 	# Der Rundenpuls lebt als Overlay IM Gruben-Fenster, leicht eingerückt

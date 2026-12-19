@@ -44,9 +44,8 @@ func _zoom(mode: int) -> void:
 	game.call("_zoom_to_mode", mode)
 	await _wait(CameraRig.ZOOM_DURATION + 0.4)
 
-func _fill(money: int, energy: int, goods: int, coins: int) -> void:
+func _fill(money: int, energy: int, goods: int) -> void:
 	run.pot.crystals = {Pot.WARE_MONEY: money, Pot.WARE_ENERGY: energy, Pot.WARE_GOODS: goods}
-	run.pot.coins = coins
 	game.call("_pot_hard")
 
 func _readout() -> void:
@@ -64,15 +63,15 @@ func _play() -> void:
 	(game.get("camera_rig") as CameraRig).set_tilt_locked(true)
 	game.set("probe_pointer", Vector2(640, 715))
 	await _zoom(CameraRig.Mode.PIT)
-	_fill(0, 0, 0, 0)
+	_fill(0, 0, 0)
 	await _frames(30)
 	_readout()
 	_shot("leer")
-	_fill(8, 4, 3, 1)
+	_fill(8, 4, 3)
 	await _frames(30)
 	_readout()
 	_shot("haufen_15_muenze")
-	_fill(30, 17, 12, 1)
+	_fill(30, 17, 12)
 	await _frames(30)
 	_readout()
 	_shot("haufen_60_muenze")
@@ -96,7 +95,7 @@ func _play() -> void:
 	_readout()
 	_shot("fumble_ende_muenze_bleibt")
 	# Die Karte.
-	_fill(38, 9, 13, 2)
+	_fill(38, 9, 13)
 	run.pot.keeps = 1
 	run.pot_decision_pending = true
 	game.call("_open_pot_decision")
@@ -110,7 +109,7 @@ func _play() -> void:
 	_shot("nehmen_rest")
 	run.pending_parts.clear()
 	# Würfel liegen, die Knöpfe stehen: die Auskunft bleibt frei.
-	_fill(26, 11, 7, 1)
+	_fill(26, 11, 7)
 	run.pot.keeps = 2
 	game.call("_on_throw_button_pressed")
 	await _until(func() -> bool: return bool(game.get("has_rolled_current_hand")))
@@ -118,7 +117,7 @@ func _play() -> void:
 	_readout()
 	_shot("auskunft_wuerfel_knoepfe")
 	# Spät im Lauf: ein voller Topf bei ×3.
-	_fill(1460, 520, 210, 9)
+	_fill(1460, 520, 210)
 	run.pot.keeps = 4
 	await _frames(40)
 	_readout()

@@ -55,10 +55,10 @@ func _zoom(mode: int) -> void:
 func _state(tag: String) -> void:
 	var run := _run()
 	var leg := run.leg_state()
-	print("PROBE %s | runde %d etappe %d.%d | boss %d/%d wartet %s bossrunde %s | punkte %d / %d | topf %d reihe %.1f | geld %d energie %d muenzen %d" % [
+	print("PROBE %s | runde %d etappe %d.%d | boss %d/%d wartet %s bossrunde %s | punkte %d / %d | topf %d reihe %.1f | geld %d energie %d" % [
 		tag, run.round_number, int(leg["leg"]), int(leg["leg_round"]), run.bosses_beaten, GameRun.BOSS_COUNT,
 		run.boss_pending(), run.is_boss_round(), int(game.get("hand_total")), run.effective_goal(),
-		int(run.pot_state()["worth"]), float(run.pot_state()["streak"]), run.money, run.energy, run.station_coins])
+		int(run.pot_state()["worth"]), float(run.pot_state()["streak"]), run.money, run.energy])
 
 func _play() -> void:
 	await create_timer(2.5).timeout
@@ -90,7 +90,6 @@ func _play() -> void:
 			await _shot("spielende")
 			break
 		await _payout_and_shop(r)
-	await _station_coin()
 	_state("ende")
 	game.call("_show_run_won")
 	await create_timer(1.5).timeout
@@ -128,7 +127,7 @@ func _play_round(r: int) -> void:
 			continue
 		if hand >= 2 or run.is_boss_round():
 			var goal := run.effective_goal() if run.is_boss_round() \
-				else run.cumulative_threshold(run.max_overcharge_stages())
+				else run.cumulative_threshold(5)
 			game.set("hand_total", maxi(int(game.get("hand_total")), goal - 1))
 		if r == 0 and hand == 1:
 			await _zoom(CameraRig.Mode.PIT)
@@ -189,19 +188,3 @@ func _payout_and_shop(r: int) -> void:
 	await _zoom(CameraRig.Mode.HUB)
 	await _shot("hub_r%d" % (_run().round_number))
 
-## Werkstatt: zwei Münzen, eine eingeworfen, eine Station gewählt.
-func _station_coin() -> void:
-	var run := _run()
-	run.station_coins = maxi(run.station_coins, 2)
-	run.station_changed.emit()
-	await _zoom(CameraRig.Mode.WORKSHOP)
-	await _shot("station_zu")
-	game.call("_on_station_coin")
-	await create_timer(0.5).timeout
-	await _shot("station_muenze_fliegt")
-	await create_timer(1.2).timeout
-	await _shot("station_wahl")
-	if not run.station_offers.is_empty():
-		game.call("_on_station_chosen", run.station_offers[0])
-		await create_timer(1.5).timeout
-		await _shot("station_offen")

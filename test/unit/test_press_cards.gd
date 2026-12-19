@@ -1,13 +1,14 @@
 extends GutTest
-## Die PRÄGUNG mit Karten-Stempeln: Brett genau, der ENTLADER entlädt, Seelen, Ladungen.
+## Die PRÄGUNG mit Karten-Stempeln: zwei Blöcke auf der Bank, Brett genau, Entladen als Schalter der
+## ganzen Prägung, Seelen, Ladungen.
 
 var run: GameRun
 
 func before_each() -> void:
 	run = GameRun.new_run()
 	_fixed_pool(30, 3)
-	run.energy = 3
-	run.station = Station.DISCHARGER  # entladen wird nur im Entlader
+	run.energy = 4
+	run.rig.add(Expansion.ENTLADER)
 
 func _fixed_pool(count: int, value: int) -> void:
 	var pool: Array[DieDefinition] = []
@@ -22,16 +23,17 @@ func _card(cell: Dictionary, charges := 1) -> Pack:
 	pack.charges_max = charges
 	return run.grant_pack(pack)
 
-## Ein Punkt aufs Brett: Spalte = Würfel des Blocks (Pool-Index % 6), Reihe = Seite.
+## Ein Punkt auf beide Bretter: Spalte = Pool-Index % 6, Reihe = Seite.
 func _precise(pack: Pack, die: int, face: int, slice := -1) -> Dictionary:
-	var entry := {"uid": pack.pack_uid, "mode": GameRun.PRESS_PRECISE,
+	var entry := {"uid": pack.pack_uid,
 		"col": die % GameRun.BLOCK_SIZE, "row": face, "cell": 0, "turns": 0}
 	if slice >= 0:
 		entry["slice"] = slice
 	return entry
 
+## Beim Entladen zählt keine Lage.
 func _blind(pack: Pack) -> Dictionary:
-	return {"uid": pack.pack_uid, "mode": GameRun.PRESS_BLIND}
+	return {"uid": pack.pack_uid}
 
 func _rng(seed_value := 7) -> RandomNumberGenerator:
 	var rng := RandomNumberGenerator.new()
@@ -60,33 +62,36 @@ func test_blind_stamps_charges_squared() -> void:
 
 func test_a_precise_stamp_costs_one_charge_and_the_card_stays() -> void:
 	var card := _card(StampNet.value_cell(2), 2)
-	var result := run.press_cards([_precise(card, 7, 0)], 1)
+	var result := run.press_cards([_precise(card, 7, 0)])
 	assert_false(result.is_empty())
-	assert_eq(run.owned_pool[7].faces[0], 5)
-	assert_eq(card.charges, 1)
+	assert_eq(run.owned_pool[1].faces[0], 5, "Block A")
+	assert_eq(run.owned_pool[7].faces[0], 5, "Block B, dieselbe Lage")
+	assert_eq(card.charges, 1, "eine Ladung für beide Blöcke")
 	assert_eq(run.pack_index_of(card.pack_uid) >= 0, true, "eine Ladung bleibt, die Karte auch")
 	assert_eq(run.presses_this_round, 1)
-	assert_eq((result["steps"] as Array).size(), 1)
+	assert_eq((result["steps"] as Array).size(), 2, "je Block ein Schlag")
 
 func test_blind_spends_every_charge_on_the_block() -> void:
+	run.round_number = 3
 	var card := _card(StampNet.value_cell(1), 3)
 	var before := _block_sum(2)
 	var others := _block_sum(1)
-	var result := run.press_cards([_blind(card)], 2, _rng())
+	var result := run.press_cards([_blind(card)], _rng(), true)
 	var steps: Array = result["steps"]
-	assert_eq(steps.size(), 9, "drei Ladungen = neun Stempelungen")
+	assert_eq(steps.size(), 18, "drei Ladungen = neun Stempelungen je Block")
 	for step: Dictionary in steps:
 		for hit: Dictionary in step["hits"]:
-			assert_true(int(hit["die"]) >= 12 and int(hit["die"]) < 18, "nur der Block")
+			assert_true(int(hit["die"]) >= 12 and int(hit["die"]) < 24, "nur die Bank-Blöcke")
 		assert_eq(String(step["mode"]), GameRun.PRESS_BLIND)
 	assert_eq(_block_sum(2), before + 9)
+	assert_eq(_block_sum(3), before + 9)
 	assert_eq(_block_sum(1), others, "andere Blöcke bleiben")
 	assert_true((result["burned"] as Array).has(card.pack_uid))
 	assert_eq(run.pack_index_of(card.pack_uid), -1, "ausgebrannt")
 
 func test_a_card_burns_out_with_its_last_charge() -> void:
 	var card := _card(StampNet.value_cell(1), 1)
-	var result := run.press_cards([_precise(card, 0, 0)], 0)
+	var result := run.press_cards([_precise(card, 0, 0)])
 	assert_eq((result["burned"] as Array).size(), 1)
 	assert_true((result["burned"] as Array).has(card.pack_uid))
 	assert_eq(run.pack_index_of(card.pack_uid), -1)
@@ -100,7 +105,7 @@ func test_the_clamp_keeps_the_last_charge_with_its_chance() -> void:
 		for k in 3:
 			run.owned_charms.append(Charm.bench_clamp())
 		var card := _card(StampNet.value_cell(1), 1)
-		var result := run.press_cards([_precise(card, 0, 0)], 0, rng)
+		var result := run.press_cards([_precise(card, 0, 0)], rng)
 		if (result["kept"] as Array).has(card.pack_uid):
 			kept += 1
 			assert_eq(card.charges, 1, "die letzte Ladung bleibt")
@@ -118,8 +123,8 @@ func test_special_cards_never_go_blind() -> void:
 	assert_false(mirror.blind_allowed())
 	assert_false(dope.blind_allowed())
 	assert_true(Pack.number_pack().blind_allowed())
-	assert_eq(run.press_plan_error([_blind(mirror)], 0), "blind_forbidden")
-	assert_eq(run.press_plan_error([_blind(dope)], 0), "blind_forbidden")
+	assert_eq(run.press_plan_error([_blind(mirror)], true), "blind_forbidden")
+	assert_eq(run.press_plan_error([_blind(dope)], true), "blind_forbidden")
 	assert_eq(mirror.charges, 1)
 
 func test_stamps_on_the_board_stack() -> void:
@@ -127,76 +132,71 @@ func test_stamps_on_the_board_stack() -> void:
 	var eyes := _card(StampNet.value_cell(3), 1)
 	var more := _card(StampNet.value_cell(2), 1)
 	var plan := [_precise(eyes, 0, 0), _precise(more, 0, 0)]
-	assert_eq(run.press_plan_error(plan, 0), "")
-	assert_eq(int(run.press_board_fields(plan, 0)[Vector2i(0, 0)]), more.pack_uid, "der oberste gewinnt")
-	assert_false(run.press_cards(plan, 0).is_empty())
+	assert_eq(run.press_plan_error(plan), "")
+	assert_eq(int(run.press_board_fields(plan)[Vector2i(0, 0)]), more.pack_uid, "der oberste gewinnt")
+	assert_false(run.press_cards(plan).is_empty())
 	assert_eq(run.owned_pool[0].faces[DieNet.LINE[0]], before + 5, "beide wirken, in Planfolge")
+	assert_eq(run.owned_pool[6].faces[DieNet.LINE[0]], before + 5, "auch auf Block B")
 
 func test_explicit_slices_set_the_order() -> void:
 	var a := _card(StampNet.value_cell(3), 1)
 	var b := _card(StampNet.value_cell(1), 1)
-	var steps: Array = run.press_cards([_precise(a, 0, 0, 2), _precise(b, 1, 0, 0)], 0)["steps"]
+	var steps: Array = run.press_cards([_precise(a, 0, 0, 2), _precise(b, 1, 0, 0)])["steps"]
 	assert_eq(int(steps[0]["uid"]), b.pack_uid, "Eintrag 1 vor Eintrag 3")
 	assert_eq(int(steps[0]["slice"]), 0)
 	assert_eq(int(steps[1]["slice"]), 2)
 
-func test_the_board_books_before_souls_and_the_dock() -> void:
-	var blind := _card(StampNet.value_cell(1), 1)
+func test_the_board_books_before_souls() -> void:
 	var soul := _soul()
 	var board := _card(StampNet.value_cell(2), 1)
-	var result := run.press_cards([_blind(blind), _soul_entry(soul, 0), _precise(board, 3, 0)], 0, _rng())
+	var result := run.press_cards([_soul_entry(soul, 0), _precise(board, 3, 0)], _rng())
 	var steps: Array = result["steps"]
-	assert_eq(steps.size(), 3)
+	assert_eq(steps.size(), 3, "Brett auf beiden Blöcken, die Seele nur auf ihrem")
 	assert_eq(int(steps[0]["uid"]), board.pack_uid)
 	assert_eq(String(steps[0]["mode"]), GameRun.PRESS_PRECISE)
 	assert_eq(int(steps[1]["uid"]), soul.pack_uid)
-	assert_eq(int(steps[2]["uid"]), blind.pack_uid)
-	assert_eq(String(steps[2]["mode"]), GameRun.PRESS_BLIND)
-	assert_eq(int(steps[2]["slice"]), 0, "slice = Platz im Plan")
 
 func test_four_stamps_per_press_at_most() -> void:
 	var plan := []
 	for col in GameRun.PRESS_READERS:
 		plan.append(_precise(_card(StampNet.value_cell(1), 1), col, col))
-	assert_eq(run.press_plan_error(plan, 0), "")
+	assert_eq(run.press_plan_error(plan), "")
 	plan.append(_precise(_card(StampNet.value_cell(1), 1), 5, 5))
-	assert_eq(run.press_plan_error(plan, 0), "readers", "ein fünfter paßt nicht")
+	assert_eq(run.press_plan_error(plan), "readers", "ein fünfter paßt nicht")
 	var before := _snapshot()
-	assert_true(run.press_cards(plan, 0).is_empty())
+	assert_true(run.press_cards(plan).is_empty())
 	assert_eq(_snapshot(), before, "nichts gebucht")
 	plan.pop_back()
-	assert_eq((run.press_cards(plan, 0)["steps"] as Array).size(), GameRun.PRESS_READERS)
+	assert_eq((run.press_cards(plan)["steps"] as Array).size(), GameRun.PRESS_READERS * 2)
 
-func test_souls_and_the_clamp_count_as_readers_the_entlader_does_not() -> void:
-	run.energy = 10
+func test_souls_and_the_clamp_count_as_readers() -> void:
 	var plan := [{"uid": run.grant_pack(Pack.catalyst(Pack.CATALYST_GROUND)).pack_uid},
-		_soul_entry(_soul(), 0), _blind(_card(StampNet.value_cell(1), 1))]
-	assert_eq(run.press_plan_error(plan, 0), "")
+		_soul_entry(_soul(), 0)]
 	plan.append(_precise(_card(StampNet.value_cell(1), 1), 3, 0))
 	plan.append(_precise(_card(StampNet.value_cell(1), 1), 4, 0))
-	assert_eq(run.press_plan_error(plan, 0), "", "Klemme, Seele, zwei Brett = vier Leser")
-	plan.append(_blind(_card(StampNet.value_cell(1), 1)))
-	assert_eq(run.press_plan_error(plan, 0), "", "der Entlader zählt nicht als Leser")
+	assert_eq(run.press_plan_error(plan), "", "Klemme, Seele, zwei Brett = vier Leser")
 	plan.append(_precise(_card(StampNet.value_cell(1), 1), 5, 0))
-	assert_eq(run.press_plan_error(plan, 0), "readers")
+	assert_eq(run.press_plan_error(plan), "readers")
 
-func test_the_seat_format_places_board_dock_and_soul() -> void:
+func test_the_seat_format_places_board_clamp_and_soul() -> void:
 	var board := _card(StampNet.value_cell(2), 2)
-	var dock := _card(StampNet.value_cell(1), 1)
+	var clamp_card := run.grant_pack(Pack.catalyst(Pack.CATALYST_GROUND))
 	var soul := _soul(Essence.NEON)
 	var plan := [
 		{"uid": board.pack_uid, "seat": GameRun.PRESS_SEAT_BOARD, "col": 1, "row": 0, "cell": 0, "turns": 0},
-		{"uid": dock.pack_uid, "seat": GameRun.PRESS_SEAT_DOCK},
+		{"uid": clamp_card.pack_uid, "seat": GameRun.PRESS_SEAT_CLAMP},
 		{"uid": soul.pack_uid, "seat": GameRun.PRESS_SEAT_SOUL, "die": 2}]
-	assert_eq(run.press_plan_error(plan, 0), "")
-	var result := run.press_cards(plan, 0, _rng())
-	assert_between(run.owned_pool[1].faces[0], 5, 6, "+2 genau, vielleicht +1 aus dem Dock")
+	assert_eq(run.press_plan_error(plan), "")
+	var result := run.press_cards(plan, _rng())
+	assert_eq(run.owned_pool[1].faces[0], 5, "+2 genau")
 	assert_eq(board.charges, 1, "das Brett kostet eine Ladung")
-	assert_eq(run.pack_index_of(dock.pack_uid), -1, "das Dock entlädt alle")
+	assert_true(bool(result["free"]), "die Klemme läßt die Prägung stehen")
 	assert_eq(run.owned_pool[2].essence_id, Essence.NEON)
-	assert_eq(run.station, "", "der Entlader ist mit dieser Prägung verbraucht")
 	var bad := [{"uid": _soul().pack_uid, "seat": GameRun.PRESS_SEAT_BOARD, "col": 0, "row": 0}]
-	assert_eq(run.press_plan_error(bad, 0), "seat")
+	assert_eq(run.press_plan_error(bad), "seat")
+	var clamp_on_board := [{"uid": run.grant_pack(Pack.catalyst(Pack.CATALYST_GROUND)).pack_uid,
+		"seat": GameRun.PRESS_SEAT_BOARD}, _precise(_card(StampNet.value_cell(1), 1), 0, 0)]
+	assert_eq(run.press_plan_error(clamp_on_board), "seat")
 
 func test_press_fits_and_board_fields() -> void:
 	var placed := _card(StampNet.value_cell(1), 1)
@@ -205,15 +205,15 @@ func test_press_fits_and_board_fields() -> void:
 		StampNet.value_cell(1)])
 	run.grant_pack(line)
 	var plan := [_precise(placed, 2, 3)]
-	var fields := run.press_board_fields(plan, 0)
+	var fields := run.press_board_fields(plan)
 	assert_eq(fields.size(), 1)
 	assert_eq(int(fields[Vector2i(2, 3)]), placed.pack_uid)
-	assert_true(run.press_fits(plan, 0, line.pack_uid, 0, 3, 0, 0), "stapelt über das belegte Feld")
-	assert_true(run.press_fits(plan, 0, line.pack_uid, 3, 3, 0, 0))
-	assert_false(run.press_fits(plan, 0, line.pack_uid, 4, 3, 0, 0), "über die Kante")
-	assert_true(run.press_fits(plan, 0, placed.pack_uid, 2, 3, 0, 0), "die eigene Lage zählt nicht")
-	assert_true(run.press_fits(plan, 0, line.pack_uid, 2, 0, 0, 1), "senkrecht darüber")
-	assert_true(run.press_fits(plan, 0, line.pack_uid, 2, 1, 0, 1), "senkrecht darüber gestapelt")
+	assert_true(run.press_fits(plan, line.pack_uid, 0, 3, 0, 0), "stapelt über das belegte Feld")
+	assert_true(run.press_fits(plan, line.pack_uid, 3, 3, 0, 0))
+	assert_false(run.press_fits(plan, line.pack_uid, 4, 3, 0, 0), "über die Kante")
+	assert_true(run.press_fits(plan, placed.pack_uid, 2, 3, 0, 0), "die eigene Lage zählt nicht")
+	assert_true(run.press_fits(plan, line.pack_uid, 2, 0, 0, 1), "senkrecht darüber")
+	assert_true(run.press_fits(plan, line.pack_uid, 2, 1, 0, 1), "senkrecht darüber gestapelt")
 
 # --- Ungültige Pläne -----------------------------------------------------------------
 
@@ -221,74 +221,70 @@ func test_an_invalid_plan_books_nothing() -> void:
 	var card := _card(StampNet.value_cell(2), 2)
 	var before := _snapshot()
 	var bad_face := _precise(card, 0, 9)
-	assert_eq(run.press_plan_error([bad_face], 0), "placement")
-	assert_eq(run.press_cards([bad_face], 0), {})
+	assert_eq(run.press_plan_error([bad_face]), "placement")
+	assert_eq(run.press_cards([bad_face]), {})
 	assert_eq(_snapshot(), before)
 	assert_eq(card.charges, 2)
 	assert_eq(run.presses_this_round, 0)
-	assert_eq(run.press_plan_error([], 0), "empty")
-	assert_eq(run.press_plan_error([{"uid": 9999}], 0), "unknown_card")
-	assert_eq(run.press_plan_error([_precise(card, 0, 0), _precise(card, 1, 0)], 0), "duplicate")
-	assert_eq(run.press_plan_error([{"uid": card.pack_uid, "mode": "quer"}], 0), "mode")
+	assert_eq(run.press_plan_error([]), "empty")
+	assert_eq(run.press_plan_error([{"uid": 9999}]), "unknown_card")
+	assert_eq(run.press_plan_error([_precise(card, 0, 0), _precise(card, 1, 0)]), "duplicate")
 
-func test_the_entlader_takes_three() -> void:
-	run.energy = 10
-	assert_eq(GameRun.PRESS_DOCK_SLOTS, Station.MAX_SLOTS)
+func test_discharge_takes_four_stamps_at_most() -> void:
 	var plan := []
-	for i in GameRun.PRESS_DOCK_SLOTS:
+	for i in GameRun.PRESS_READERS:
 		plan.append(_blind(_card(StampNet.value_cell(1), 1)))
-	assert_eq(run.press_plan_error(plan, 0), "", "drei entladen")
+	assert_eq(run.press_plan_error(plan, true), "", "vier entladen")
 	plan.append(_blind(_card(StampNet.value_cell(1), 1)))
-	assert_eq(run.press_plan_error(plan, 0), "too_many", "ein vierter nicht")
+	assert_eq(run.press_plan_error(plan, true), "readers", "ein fünfter nicht")
 
-func test_discharge_needs_the_entlader() -> void:
-	var plan := [_blind(_card(StampNet.value_cell(1), 1))]
-	run.station = ""
-	assert_eq(run.press_plan_error(plan, 0), "no_station")
-	assert_true(run.press_cards(plan, 0).is_empty(), "nichts gebucht")
-	run.station = Station.CHARGER
-	assert_eq(run.press_plan_error(plan, 0), "no_station")
-	assert_eq(run.press_plan_error([_precise(_card(StampNet.value_cell(1), 1), 0, 0)], 0), "",
-		"genau geht ohne Entlader")
-	run.station = Station.DISCHARGER
-	assert_eq(run.press_plan_error(plan, 0), "", "ein Entlader-Plan allein ist eine Prägung")
-	assert_false(run.press_cards(plan, 0, _rng()).is_empty())
+func test_discharge_switches_the_whole_press() -> void:
+	var card := _card(StampNet.value_cell(1), 2)
+	var plan := [_blind(card)]
+	assert_eq(run.press_plan_error(plan), "die", "ohne Schalter braucht er eine Lage")
+	assert_eq(run.press_plan_error(plan, true), "")
+	var clamp_plan := [{"uid": run.grant_pack(Pack.catalyst(Pack.CATALYST_GROUND)).pack_uid}, _blind(card)]
+	assert_eq(run.press_plan_error(clamp_plan, true), "blind_forbidden", "die Klemme entlädt nie")
+	assert_eq(run.press_plan_error([_soul_entry(_soul(), 0), _blind(card)], true),
+		GameRun.PRESS_SOUL_PRECISE_ONLY, "eine Seele entlädt nie")
+	var before := _snapshot()
+	assert_true(run.press_cards(clamp_plan, _rng(), true).is_empty())
+	assert_eq(_snapshot(), before, "nichts gebucht")
+	var placed := _card(StampNet.value_cell(1), 2)
+	var result := run.press_cards([_precise(placed, 0, 0)], _rng(), true)
+	assert_eq((result["steps"] as Array).size(), 8, "auch mit Lage entlädt er alle Ladungen, je Block")
+	for step: Dictionary in result["steps"]:
+		assert_eq(String(step["mode"]), GameRun.PRESS_BLIND)
 	assert_false(run.press_allowed(), "er verbraucht die Prägung der Runde")
-
-func test_the_grounding_clamp_does_not_take_the_discharge_slot() -> void:
-	run.energy = 10
-	var plan := [{"uid": run.grant_pack(Pack.catalyst(Pack.CATALYST_GROUND)).pack_uid},
-		_blind(_card(StampNet.value_cell(1), 1))]
-	assert_eq(run.press_plan_error(plan, 0), "")
 
 func test_the_block_is_the_border() -> void:
 	var card := _card(StampNet.value_cell(1), 1)
-	var off := {"uid": card.pack_uid, "mode": GameRun.PRESS_PRECISE, "col": 6, "row": 0,
+	var off := {"uid": card.pack_uid, "col": 6, "row": 0,
 		"cell": 0, "turns": 0}
-	assert_eq(run.press_plan_error([off], 0), "placement", "Spalte 7 gibt es nicht")
-	assert_eq(run.press_plan_error([{"uid": card.pack_uid, "mode": GameRun.PRESS_PRECISE}], 0),
+	assert_eq(run.press_plan_error([off]), "placement", "Spalte 7 gibt es nicht")
+	assert_eq(run.press_plan_error([{"uid": card.pack_uid}]),
 		"die", "ohne Lage kein Stempel")
-	assert_eq(run.press_plan_error([_precise(card, 0, 0)], 5), "row")
-	assert_eq(run.press_plan_error([_precise(card, 0, 0)], -1), "row")
-	assert_eq(run.press_plan_error([_precise(card, 6, 0)], 1), "")
+	assert_eq(run.press_plan_error([_precise(card, 6, 0)]), "")
+	run.owned_pool = [] as Array[DieDefinition]
+	assert_eq(run.press_plan_error([_precise(card, 0, 0)]), "row", "ohne Würfel keine Bank")
 
 func test_an_incomplete_block_spreads_over_its_dice() -> void:
 	_fixed_pool(8, 3)
 	var card := _card(StampNet.value_cell(1), 3)
-	var steps: Array = run.press_cards([_blind(card)], 1, _rng())["steps"]
-	assert_eq(steps.size(), 9)
+	var steps: Array = run.press_cards([_blind(card)], _rng(), true)["steps"]
+	assert_eq(steps.size(), 18)
 	for step: Dictionary in steps:
 		for hit: Dictionary in step["hits"]:
-			assert_true(int(hit["die"]) == 6 or int(hit["die"]) == 7)
+			assert_true([0, 1, 6, 7].has(int(hit["die"])), "nur Spalten, die beide Blöcke tragen")
 	assert_eq(_block_sum(1), 2 * 6 * 3 + 9)
 
 # --- Prägung der Runde ---------------------------------------------------------------
 
 func test_a_second_press_needs_a_free_one() -> void:
-	run.press_cards([_precise(_card(StampNet.value_cell(1), 3), 0, 0)], 0)
+	run.press_cards([_precise(_card(StampNet.value_cell(1), 3), 0, 0)])
 	var next := _card(StampNet.value_cell(1), 3)
-	assert_eq(run.press_plan_error([_precise(next, 0, 0)], 0), "spent")
-	assert_eq(run.press_cards([_precise(next, 0, 0)], 0), {})
+	assert_eq(run.press_plan_error([_precise(next, 0, 0)]), "spent")
+	assert_eq(run.press_cards([_precise(next, 0, 0)]), {})
 
 func test_the_grounding_clamp_presses_without_using_the_press() -> void:
 	run.presses_this_round = run.press_limit()
@@ -296,13 +292,13 @@ func test_the_grounding_clamp_presses_without_using_the_press() -> void:
 	var clamp_card := run.grant_pack(Pack.catalyst(Pack.CATALYST_GROUND))
 	assert_false(clamp_card.needs_placement())
 	var plan := [{"uid": clamp_card.pack_uid}, _precise(card, 0, 0)]
-	assert_eq(run.press_plan_error(plan, 0), "")
-	var result := run.press_cards(plan, 0)
+	assert_eq(run.press_plan_error(plan), "")
+	var result := run.press_cards(plan)
 	assert_true(result["free"])
 	assert_eq(run.presses_this_round, run.press_limit(), "die Prägung der Runde bleibt")
 	assert_eq(run.owned_pool[0].faces[0], 5)
 	assert_eq(run.pack_index_of(clamp_card.pack_uid), -1, "die Klemme ist verbraucht")
-	assert_eq(run.press_plan_error([{"uid": run.grant_pack(Pack.catalyst(Pack.CATALYST_GROUND)).pack_uid}], 0),
+	assert_eq(run.press_plan_error([{"uid": run.grant_pack(Pack.catalyst(Pack.CATALYST_GROUND)).pack_uid}]),
 		"empty", "eine Klemme allein prägt nicht")
 
 # --- Vorschau ---------------------------------------------------------------------------
@@ -313,18 +309,20 @@ func test_the_preview_is_the_booking_of_the_precise_slices() -> void:
 	var doubler := run.grant_pack(Pack.operator_pack(StampNet.OP_DOUBLER))
 	var plan := [_precise(eyes, 2, 0), _blind(blind), _precise(doubler, 2, 1)]
 	var before := _snapshot()
-	var preview := run.press_preview(plan, 0)
+	var preview := run.press_preview(plan)
 	assert_eq(_snapshot(), before, "die Vorschau bucht nichts")
-	var dice: Array = preview["dice"]
+	var dice: Array = (preview["boards"] as Array)[0]
 	assert_eq(dice.size(), 6)
 	assert_eq((dice[2] as DieDefinition).faces[0], 6)
 	assert_eq((dice[2] as DieDefinition).faces[1], 6)
-	assert_eq((preview["steps"] as Array).size(), 2, "das Dock fehlt")
+	assert_eq((preview["steps"] as Array).size(), 4, "ein Eintrag ohne Lage fällt aus")
 	var precise_only := [_precise(eyes, 2, 0), _precise(doubler, 2, 1)]
-	var expected: Array = run.press_preview(precise_only, 0)["dice"]
-	run.press_cards(precise_only, 0)
-	for k in 6:
-		assert_eq(run.owned_pool[k].faces, (expected[k] as DieDefinition).faces, "Würfel %d" % k)
+	var boards: Array = run.press_preview(precise_only)["boards"]
+	run.press_cards(precise_only)
+	for board in 2:
+		for k in 6:
+			assert_eq(run.owned_pool[board * 6 + k].faces, (boards[board][k] as DieDefinition).faces,
+				"Brett %d, Würfel %d" % [board, k])
 
 # --- Fabriken ---------------------------------------------------------------------------
 
@@ -381,28 +379,17 @@ func test_the_charges_travel_with_a_duplicate() -> void:
 	assert_eq(copy.charges_max, 3)
 	assert_same(copy.stamp, pack.stamp)
 
-# --- Dock und Energie ---------------------------------------------------------------------
-
-func test_board_and_dock_mix_in_one_press() -> void:
-	var a := _card(StampNet.value_cell(1), 2)
-	var b := _card(StampNet.value_cell(2), 2)
-	assert_eq(run.press_plan_error([_precise(a, 0, 0), _blind(b)], 0), "", "der Platz entscheidet")
-	var result := run.press_cards([_precise(a, 0, 0), _blind(b)], 0, _rng())
-	assert_eq((result["steps"] as Array).size(), 1 + 4)
-	assert_eq(a.charges, 1)
-	assert_eq(run.pack_index_of(b.pack_uid), -1)
-
 # --- Seelen-Stempel -----------------------------------------------------------------
 
 func _soul(soul_id := Essence.NEON) -> Pack:
 	return run.grant_pack(Pack.essence_card(soul_id))
 
-func _soul_entry(pack: Pack, die: int, mode := GameRun.PRESS_PRECISE) -> Dictionary:
-	return {"uid": pack.pack_uid, "mode": mode, "die": die}
+func _soul_entry(pack: Pack, die: int) -> Dictionary:
+	return {"uid": pack.pack_uid, "die": die}
 
 func test_a_soul_card_gives_its_die_the_soul() -> void:
 	var soul := _soul(Essence.NEON)
-	var result := run.press_cards([_soul_entry(soul, 4)], 0)
+	var result := run.press_cards([_soul_entry(soul, 4)])
 	assert_false(result.is_empty())
 	assert_eq(run.owned_pool[4].essence_id, Essence.NEON)
 	var step: Dictionary = (result["steps"] as Array)[0]
@@ -418,7 +405,7 @@ func test_a_new_soul_replaces_the_old_and_clears_its_state() -> void:
 	die.essence_id = Essence.PHOSPHORESCENCE
 	run.essence_phosphor_store[die.get_instance_id()] = 40
 	run.essence_phosphor_mult[die.get_instance_id()] = 2.0
-	var result := run.press_cards([_soul_entry(_soul(Essence.ARGON), 2)], 0)
+	var result := run.press_cards([_soul_entry(_soul(Essence.ARGON), 2)])
 	assert_eq(die.essence_id, Essence.ARGON)
 	assert_eq(String((result["steps"] as Array)[0]["replaced"]), Essence.PHOSPHORESCENCE)
 	assert_false(run.essence_phosphor_store.has(die.get_instance_id()), "der Laufzustand ist fort")
@@ -430,38 +417,35 @@ func test_the_clamp_never_saves_a_soul() -> void:
 	for i in 30:
 		var soul := _soul(Essence.NEON)
 		run.presses_this_round = 0
-		var result := run.press_cards([_soul_entry(soul, 0)], 0, _rng(i))
+		var result := run.press_cards([_soul_entry(soul, 0)], _rng(i))
 		assert_true((result["burned"] as Array).has(soul.pack_uid))
 		assert_false((result["kept"] as Array).has(soul.pack_uid))
 
 func test_one_soul_per_die() -> void:
 	var a := _soul(Essence.NEON)
 	var b := _soul(Essence.ARGON)
-	assert_eq(run.press_plan_error([_soul_entry(a, 0), _soul_entry(b, 0)], 0), "soul_twice")
-	assert_eq(run.press_plan_error([_soul_entry(a, 0), _soul_entry(b, 1)], 0), "")
+	assert_eq(run.press_plan_error([_soul_entry(a, 0), _soul_entry(b, 0)]), "soul_twice")
+	assert_eq(run.press_plan_error([_soul_entry(a, 0), _soul_entry(b, 1)]), "")
 
 func test_a_soul_is_precise_only_and_needs_a_die_of_the_block() -> void:
 	var soul := _soul()
 	assert_true(soul.targets_die())
 	assert_false(soul.blind_allowed())
-	assert_eq(run.press_plan_error([_soul_entry(soul, 0, GameRun.PRESS_BLIND)], 0),
+	assert_eq(run.press_plan_error([_soul_entry(soul, 0)], true),
 		GameRun.PRESS_SOUL_PRECISE_ONLY)
-	assert_eq(run.press_plan_error([{"uid": soul.pack_uid, "mode": GameRun.PRESS_PRECISE}], 0),
+	assert_eq(run.press_plan_error([{"uid": soul.pack_uid}]),
 		GameRun.PRESS_SOUL_NEEDS_DIE)
-	assert_eq(run.press_plan_error([_soul_entry(soul, 9)], 0), GameRun.PRESS_SOUL_NEEDS_DIE,
-		"nur ein Würfel des Blocks")
-	assert_eq(run.press_plan_error([_soul_entry(soul, 0)], 0), "")
-
-func test_a_soul_presses_next_to_the_dock() -> void:
-	var soul := _soul()
-	var card := _card(StampNet.value_cell(1), 2)
-	assert_eq(run.press_plan_error([_soul_entry(soul, 0), _blind(card)], 0), "")
+	assert_eq(run.press_plan_error([_soul_entry(soul, 20)]), GameRun.PRESS_SOUL_NEEDS_DIE,
+		"nur ein Würfel der Bank")
+	assert_eq(run.press_plan_error([{"uid": soul.pack_uid, "die": 2, "block": 1}]),
+		GameRun.PRESS_SOUL_NEEDS_DIE, "der Würfel gehört zum geklickten Brett")
+	assert_eq(run.press_plan_error([_soul_entry(soul, 0)]), "")
 
 func test_the_preview_shows_the_new_soul_without_booking() -> void:
 	var soul := _soul(Essence.XENON)
 	var card := _card(StampNet.value_cell(2), 1)
-	var preview := run.press_preview([_soul_entry(soul, 1), _precise(card, 1, 0)], 0)
-	var dice: Array = preview["dice"]
+	var preview := run.press_preview([_soul_entry(soul, 1), _precise(card, 1, 0)])
+	var dice: Array = (preview["boards"] as Array)[0]
 	assert_eq((dice[1] as DieDefinition).essence_id, Essence.XENON)
 	assert_eq((dice[1] as DieDefinition).faces[0], 5)
 	assert_eq(run.owned_pool[1].essence_id, "", "die Vorschau bucht nichts")
@@ -476,26 +460,110 @@ func test_a_line_books_on_neighbour_dice_of_the_block() -> void:
 	pack.charges = 1
 	pack.charges_max = 1
 	run.grant_pack(pack)
-	var entry := {"uid": pack.pack_uid, "mode": GameRun.PRESS_PRECISE, "col": 3, "row": 4,
+	var entry := {"uid": pack.pack_uid, "col": 3, "row": 4,
 		"cell": 0, "turns": 0}
-	assert_eq(run.press_plan_error([{"uid": pack.pack_uid, "mode": GameRun.PRESS_PRECISE,
-		"col": 4, "row": 4, "cell": 0, "turns": 0}], 1), "placement", "über die rechte Kante")
-	var result := run.press_cards([entry], 1)
+	assert_eq(run.press_plan_error([{"uid": pack.pack_uid,
+		"col": 4, "row": 4, "cell": 0, "turns": 0}]), "placement", "über die rechte Kante")
+	var result := run.press_cards([entry])
 	assert_eq(run.owned_pool[9].faces[4], 4)
 	assert_eq(run.owned_pool[10].faces[4], 5)
 	assert_eq(run.owned_pool[11].faces[4], 6)
-	var hits: Array = (result["steps"] as Array)[0]["hits"]
+	assert_eq(run.owned_pool[5].faces[4], 6, "dieselbe Linie auf Block A")
+	var hits: Array = (result["steps"] as Array)[1]["hits"]
 	assert_eq(hits.size(), 3)
 	assert_eq(int(hits[2]["die"]), 11)
 
-func test_discharging_costs_no_energy_and_closes_the_discharger() -> void:
+func test_discharging_costs_one_energy_per_stamp() -> void:
 	var a := _card(StampNet.value_cell(1), 2)
 	run.energy = 0
-	assert_eq(run.press_plan_error([_blind(a)], 0), "", "die Münze war der Preis")
-	assert_false(run.press_cards([_blind(a)], 0, _rng()).is_empty())
+	assert_eq(run.press_plan_error([_blind(a)], true), "energy")
+	run.energy = 1
+	assert_false(run.press_cards([_blind(a)], _rng(), true).is_empty())
 	assert_eq(run.energy, 0)
-	assert_eq(run.station, "", "der Entlader schließt")
 
-func test_a_precise_press_keeps_the_discharger_open() -> void:
-	assert_false(run.press_cards([_precise(_card(StampNet.value_cell(1), 1), 0, 0)], 0, _rng()).is_empty())
-	assert_eq(run.station, Station.DISCHARGER, "ohne Entladen bleibt er offen")
+# --- Zwei Blöcke auf der Bank ---------------------------------------------------------------
+
+func test_the_bench_pair_rotates_with_the_round() -> void:
+	var seen := []
+	for n in range(1, 7):
+		run.round_number = n
+		seen.append(run.bench_blocks())
+	assert_eq(seen, [[0, 1], [1, 2], [2, 3], [3, 4], [4, 0], [0, 1]], "Runde n trägt n und n + 1")
+
+func test_a_short_pool_never_names_an_invalid_row() -> void:
+	_fixed_pool(8, 3)
+	run.round_number = 2
+	assert_eq(run.bench_blocks(), [1, 0] as Array[int])
+	_fixed_pool(4, 3)
+	assert_eq(run.bench_blocks(), [0] as Array[int], "ein Block liegt allein")
+	var card := _card(StampNet.value_cell(1), 1)
+	assert_false(run.press_cards([_precise(card, 0, 0)]).is_empty())
+	assert_eq(run.owned_pool[0].faces[0], 4)
+	run.owned_pool = [] as Array[DieDefinition]
+	assert_true(run.bench_blocks().is_empty())
+
+func test_advancing_the_round_announces_the_new_bench() -> void:
+	var heard := [0]
+	run.press_changed.connect(func() -> void: heard[0] += 1)
+	run.advance_round()
+	assert_eq(heard[0], 1)
+	assert_eq(run.bench_blocks(), [1, 2] as Array[int])
+
+func test_one_plan_mirrors_on_both_blocks() -> void:
+	run.round_number = 2
+	var line := Pack.number_pack()
+	line.stamp = BossStamp.make(BossStamp.LINIE3, [StampNet.value_cell(1), StampNet.value_cell(2),
+		StampNet.material_cell(DieMaterial.all()[0].id)])
+	line.charges = 2
+	line.charges_max = 2
+	run.grant_pack(line)
+	var doubler := run.grant_pack(Pack.operator_pack(StampNet.OP_DOUBLER))
+	var plan := [{"uid": line.pack_uid, "col": 1, "row": 2, "cell": 0, "turns": 0},
+		_precise(doubler, 2, 2)]
+	run.press_cards(plan)
+	var a := run.block_dice(1)
+	var b := run.block_dice(2)
+	for k in 6:
+		assert_eq(a[k].faces, b[k].faces, "Würfel %d gleich" % k)
+		assert_eq(a[k].materials, b[k].materials)
+	assert_eq(line.charges, 1, "eine Ladung für beide")
+	assert_eq(run.pack_index_of(doubler.pack_uid), -1, "der Faktor brennt einmal aus")
+	assert_eq(_block_sum(0), 6 * 6 * 3, "Block 0 liegt nicht auf der Bank")
+
+func test_a_soul_lands_only_on_its_block() -> void:
+	var soul := _soul(Essence.NEON)
+	var result := run.press_cards([{"uid": soul.pack_uid, "die": 9, "block": 1}])
+	assert_false(result.is_empty())
+	assert_eq(run.owned_pool[9].essence_id, Essence.NEON)
+	assert_eq(run.owned_pool[3].essence_id, "", "die Seele spiegelt nicht")
+	var steps: Array = result["steps"]
+	assert_eq(steps.size(), 1)
+	assert_eq(int(steps[0]["board"]), 1)
+
+func test_discharge_hits_both_blocks_at_the_same_placements() -> void:
+	var line := Pack.number_pack()
+	line.stamp = BossStamp.make(BossStamp.LINIE3, [StampNet.value_cell(1), StampNet.value_cell(1),
+		StampNet.value_cell(1)])
+	line.charges = 3
+	line.charges_max = 3
+	run.grant_pack(line)
+	var steps: Array = run.press_cards([_blind(line)], _rng(11), true)["steps"]
+	assert_eq(steps.size(), 18)
+	var lays := {0: [], 1: []}
+	for step: Dictionary in steps:
+		(lays[int(step["board"])] as Array).append([step["shot"], step["col"], step["row"], step["cell"],
+			step["turns"]])
+	assert_eq(lays[0], lays[1], "einmal gezogen, auf beiden Blöcken gleich")
+	for k in 6:
+		assert_eq(run.owned_pool[k].faces, run.owned_pool[6 + k].faces)
+
+func test_a_bad_entry_refuses_the_whole_press() -> void:
+	var card := _card(StampNet.value_cell(2), 1)
+	var soul := _soul(Essence.NEON)
+	var before := _snapshot()
+	var plan := [_precise(card, 0, 0), {"uid": soul.pack_uid, "die": 14, "block": 1}]
+	assert_eq(run.press_plan_error(plan), GameRun.PRESS_SOUL_NEEDS_DIE)
+	assert_eq(run.press_cards(plan), {})
+	assert_eq(_snapshot(), before, "kein Block gebucht")
+	assert_eq(card.charges, 1)
+	assert_eq(run.presses_this_round, 0)

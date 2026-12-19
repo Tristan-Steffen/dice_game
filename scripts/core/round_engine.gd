@@ -14,13 +14,10 @@ extends RefCounted
 ## - Undo von Hand: run.undo_reroll(), dann den Tisch zurückstellen.
 ## - Nehmen: run.roll_hand_chance → ctx[CTX_RIG_PLAN] → Schrittliste, Zündungs-Geld (rig der
 ##   Schrittliste) → remap → apply_take_effects(..., breakdown.rig) → run.note_take(...).
-## - Rundenende: run.round_end_rig_income(ungeworfene Blöcke), dann die Topf-Entscheidung
+## - Rundenende: run.round_end_rig_income(), dann die Topf-Entscheidung
 ##   (open_pot_decision bzw. grant_boss_reward) → take_pot / keep_pot vor dem Laden.
 
 const HAND_SIZE := GameRun.BLOCK_SIZE
-## Einmal für den geschafften Blind.
-const MONEY_PER_ROUND_CLEAR := 5
-const MONEY_PER_UNUSED_DIE := 1  # je noch nicht gezogenem Würfel im Rundenpool
 ## Platzhalter für "noch keine Hand genommen" (Vollgriff prüft das Minimum).
 const NO_HAND_DICE := 99
 ## DiceController.count(): die Grube hat immer sechs Plätze, auch bei kleinerer Hand.
@@ -214,14 +211,9 @@ func _draw_one() -> DieDefinition:
 func round_over() -> bool:
 	return _ended or _finished
 
-## Bank-Knopf: ab einer gefüllten Überladungs-Stufe darf die Runde enden.
-func can_bank() -> bool:
-	return not _finished and run.stages_cleared(hand_total) >= 1
-
+## Die Runde endet nur mit leerem Stapel oder am Hand-Deckel, nie vorher.
 func _round_should_end() -> bool:
-	return run.stages_cleared(hand_total) >= run.max_overcharge_stages() \
-		or hands_taken >= run.max_hands_this_round() \
-		or remaining_in_pool() <= 0
+	return hands_taken >= run.max_hands_this_round() or remaining_in_pool() <= 0
 
 # --- Wurf ------------------------------------------------------------------------
 
@@ -866,19 +858,10 @@ func finish_round() -> Dictionary:
 		run.resolve_side_bets(stats)
 		run.last_side_bet_refund = {}
 	var ids := run.charm_ids()
-	var per_die := MONEY_PER_UNUSED_DIE + CharmEffects.unused_die_bonus(ids)
-	var leftover := unused_dice()
-	var souls: Array[String] = []
-	for def in leftover:
-		souls.append(def.essence_id)
-	var per_die_row := EssenceEffects.leftover_die_payouts(souls, per_die, ids)
-	run.apply_jewelry_box(leftover)
 	run.apply_encore(stages)
-	last_rig_income = run.round_end_rig_income(block_sizes.size() - next_block)
+	last_rig_income = run.round_end_rig_income()
 	# _play_round_clear_payout
-	run.add_money(MONEY_PER_ROUND_CLEAR)
-	for i in leftover.size():
-		run.add_money(per_die_row[i] if i < per_die_row.size() else 0)
+	run.add_money(run.round_income(stages))
 	_book_round_end_charms(ids, stages)
 	if ids.has(Charm.OLD_PENNY):
 		run.old_penny_payouts += 1
@@ -915,21 +898,6 @@ func _book_round_end_charms(ids: Array[String], stages: int) -> void:
 				var count := CharmEffects.round_end_energy_at(j, ids)
 				if count > 0:
 					run.add_energy(count)
-
-## Die übrigen Würfel der Runde: ungezogener Stapel, dann die liegende Grube in Reihen-Ordnung.
-func unused_dice() -> Array[DieDefinition]:
-	var out: Array[DieDefinition] = []
-	out.assign(round_pool.slice(next_draw_index, round_pool.size()))
-	var pit: Array[int] = []
-	for i in player_order:
-		if i < active.size() and lying[i] and not pit.has(i):
-			pit.append(i)
-	for i in SLOT_COUNT:
-		if i < active.size() and lying[i] and not pit.has(i):
-			pit.append(i)
-	for i in pit:
-		out.append(active[i])
-	return out
 
 # --- Wertungs-Kontext (Ports von _score_ctx und seinen Helfern) -------------------
 

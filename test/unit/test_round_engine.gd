@@ -124,13 +124,16 @@ func test_round_ends_on_an_empty_pool() -> void:
 	engine.take(engine.best_selection())
 	assert_true(engine.round_over())
 
-func test_round_ends_on_a_full_overcharge() -> void:
+func test_overcharge_never_ends_the_round() -> void:
 	_fixed_pool([6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6])
 	run.round_goal = 5
 	engine.begin_round()
 	engine.throw()
 	engine.take(engine.best_selection())
-	assert_eq(run.stages_cleared(engine.hand_total), run.max_overcharge_stages())
+	assert_gt(run.stages_cleared(engine.hand_total), 5, "weit über dem alten Rahmen")
+	assert_false(engine.round_over(), "ein Block liegt noch im Stapel")
+	engine.throw()
+	engine.take(engine.best_selection())
 	assert_true(engine.round_over())
 
 func test_round_ends_at_the_hand_cap() -> void:
@@ -150,14 +153,13 @@ func test_finish_with_no_stage_loses() -> void:
 	assert_eq(result["stages"], 0)
 	assert_eq(run.money, money, "ein verlorener Lauf bucht nichts")
 
-func test_finish_with_a_stage_pays_blind_and_dice_but_no_energy() -> void:
+func test_finish_pays_the_blind_and_each_bar_above_it() -> void:
 	engine.begin_round()
-	engine.hand_total = run.cumulative_threshold(1)
-	var unused := engine.unused_dice().size()
+	engine.hand_total = run.cumulative_threshold(3)
 	var result := engine.finish_round()
 	assert_true(result["won"])
-	assert_eq(result["stages"], 1)
-	assert_eq(result["money"], RoundEngine.MONEY_PER_ROUND_CLEAR + unused * RoundEngine.MONEY_PER_UNUSED_DIE)
+	assert_eq(result["stages"], 3)
+	assert_eq(result["money"], GameRun.ROUND_CLEAR_MONEY + 2 * GameRun.OVERCHARGE_MONEY)
 	assert_eq(result["energy"], 0, "Überladung prägt keine Energie mehr")
 
 ## Bis zum Boss-Angebot: vier geschaffte Runden.
@@ -190,7 +192,6 @@ func test_a_passed_boss_round_pays_a_soul_card_and_the_pot() -> void:
 	engine.begin_round()
 	engine.accept_boss()
 	engine.hand_total = run.cumulative_threshold(1)
-	assert_eq(run.max_overcharge_stages(), 1, "die Boss-Runde hat einen Balken")
 	var result := engine.finish_round()
 	assert_true(result["won"])
 	var card: Pack = result["soul_card"]
@@ -207,7 +208,8 @@ func test_take_pays_the_reached_bars_into_the_pot() -> void:
 	engine.throw()
 	var taken := engine.take(engine.best_selection())
 	var receipts: Array = taken["receipts"]
-	assert_eq(receipts.size(), GameRun.OVERCHARGE_STAGES, "alle fünf Balken auf einmal")
+	assert_eq(receipts.size(), run.stages_cleared(engine.hand_total), "jeder erreichte Balken zahlt")
+	assert_gt(receipts.size(), 5)
 	assert_eq(int(receipts[0]["number"]), 1)
 	assert_eq(run.pot.keeps, 0, "Einzahlen hebt den Faktor nicht")
 	assert_false(run.pot.is_empty())

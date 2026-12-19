@@ -17,7 +17,9 @@ const SHADER_ID := "shader"
 const HOT_SWAP := "hot_swap"
 const RUNTIME := "runtime"
 const RECURSION := "recursion"
-const IDS := [ROLLBACK, BACKUP, BOOTLOADER, OVERFLOW, PROGNOSE, SHADER_ID, HOT_SWAP, RUNTIME, RECURSION]
+const ENTLADER := "entlader"
+const IDS := [ROLLBACK, BACKUP, BOOTLOADER, OVERFLOW, PROGNOSE, SHADER_ID, HOT_SWAP, RUNTIME, RECURSION,
+	ENTLADER]
 const SLOTS := 5
 
 ## Die EINE Größe der Wabe (dieselbe wie die der Kachel); das Modell ist für SIZE 1 gebaut.

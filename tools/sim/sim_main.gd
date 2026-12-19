@@ -89,8 +89,7 @@ func _initialize() -> void:
 
 ## Alle Ids je Art samt Namen - der Bericht braucht sie für "liegt nie aus".
 func _write_catalog(path: String) -> int:
-	var out := {"charm": {}, "soul": {}, "module": {}, "condition": {}, "expansion": {}, "patch": {},
-		"station": {}}
+	var out := {"charm": {}, "soul": {}, "module": {}, "condition": {}, "expansion": {}, "patch": {}}
 	for item in Charm.all():
 		out["charm"][item.id] = item.display_name
 	for item in Essence.all():
@@ -103,8 +102,6 @@ func _write_catalog(path: String) -> int:
 		out["expansion"][id] = Expansion.name_of(id)
 		for patch_id in Patch.ids_for(id) + Patch.firmware_for(id):
 			out["patch"][patch_id] = Patch.name_of(patch_id)
-	for item in Station.all():
-		out["station"][item.id] = item.display_name
 	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	if file == null:

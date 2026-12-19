@@ -112,7 +112,7 @@ func test_offers_respect_conditions() -> void:
 		for key in rig.offers({"materials": 1, "runes": 1, "retriggers": 1}, rng):
 			assert_false(rig.has(key))
 			seen[key] = true
-	assert_eq(seen.size(), 8)
+	assert_eq(seen.size(), Expansion.IDS.size() - 1)
 	var hs := _rig_on(Expansion.HOT_SWAP)
 	assert_true(hs.expansion_offerable(Expansion.RECURSION, {}), "Hot-Swap ist eine Quelle erneuter Auslösungen")
 
@@ -245,10 +245,10 @@ func test_clean_run() -> void:
 	for c in [[1, COM, 3], [5, LEG, 90]]:
 		var rig := _rig(Patch.CLEAN_RUN, c[0], c[1])
 		rig.begin_round({})
-		assert_eq(_money(rig.end_round({}), Patch.CLEAN_RUN), c[2])
+		assert_eq(_money(rig.end_round(), Patch.CLEAN_RUN), c[2])
 		rig.begin_round({})
 		rig.use_rollback({})
-		assert_eq(_money(rig.end_round({}), Patch.CLEAN_RUN), 0)
+		assert_eq(_money(rig.end_round(), Patch.CLEAN_RUN), 0)
 
 func test_undo_firmware() -> void:
 	var rig := _rig(Patch.UNDO)
@@ -263,7 +263,7 @@ func test_undo_firmware() -> void:
 	var fumble := rig.use_undo(true, {})
 	assert_eq(fumble["mult"], 4.0, "Undo eines Fumbles zählt wie ein Rollback")
 	assert_true(rig.rollback_ready(), "Undo gilt zuerst, der Rollback der Runde bleibt")
-	assert_eq(_money(rig.end_round({}), Patch.CLEAN_RUN), 0)
+	assert_eq(_money(rig.end_round(), Patch.CLEAN_RUN), 0)
 
 func test_fork_firmware() -> void:
 	var rig := _rig(Patch.FORK)
@@ -306,7 +306,7 @@ func test_release() -> void:
 func test_maintenance() -> void:
 	assert_eq(_rig(Patch.MAINTENANCE).keep_income(), 2)
 	assert_eq(_rig(Patch.MAINTENANCE, 5, LEG).keep_income(), 60)
-	assert_eq(_money(_rig(Patch.MAINTENANCE).end_round({}), Patch.MAINTENANCE), 0, "nicht mehr am Rundenende")
+	assert_eq(_money(_rig(Patch.MAINTENANCE).end_round(), Patch.MAINTENANCE), 0, "nicht mehr am Rundenende")
 
 func test_snapshot() -> void:
 	assert_almost_eq(_rig(Patch.SNAPSHOT).take_bonus(), _v(Patch.SNAPSHOT) / 100.0, 0.0001)
@@ -376,10 +376,6 @@ func test_signature() -> void:
 		rig.note_hand(FH, 100.0, 10.0)
 		assert_almost_eq(_mult(rig.hand_steps(FH, {}), Patch.SIGNATURE), c[2], 0.001)
 		assert_eq(_mult(rig.hand_steps(DiceScoring.TWO_KIND, {}), Patch.SIGNATURE), 0.0)
-
-func test_standby() -> void:
-	assert_eq(_money(_boot(Patch.STANDBY).end_round({"blocks_left": 3}), Patch.STANDBY), 6)
-	assert_eq(_money(_boot(Patch.STANDBY, 5, LEG).end_round({"blocks_left": 3}), Patch.STANDBY), 180)
 
 func test_continuous_passes_own_mult_only() -> void:
 	var rig := _boot(Patch.CONTINUOUS)
@@ -510,10 +506,10 @@ func test_training_data() -> void:
 		assert_eq(_mult(rig.hand_steps(FH, {}), Patch.TRAINING_DATA), 0.0)
 		rig.note_hand(FH, 10.0, 2.0)
 		rig.note_hand(FH, 10.0, 2.0)
-		rig.end_round({})
+		rig.end_round()
 		rig.begin_round({})
 		assert_almost_eq(_mult(rig.hand_steps(DiceScoring.TWO_KIND, {}), Patch.TRAINING_DATA), c[2], 0.001)
-		rig.end_round({})
+		rig.end_round()
 		assert_eq(rig.training_rounds, 1, "Runde ohne Treffer zählt nicht")
 
 func test_reward() -> void:

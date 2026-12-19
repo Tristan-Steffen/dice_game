@@ -216,13 +216,11 @@ func test_maintenance_pays_on_keep() -> void:
 func test_snapshot_adds_crystals_before_converting() -> void:
 	_install(Patch.SNAPSHOT, 2, LEG)
 	run.pot.crystals[Pot.WARE_GOODS] = int(Pot.PRICE[Pot.WARE_GOODS])
-	run.pot.coins = 1
 	run.open_pot_decision()
 	var r := run.take_pot()
 	var boosted := floori(float(Pot.PRICE[Pot.WARE_GOODS]) * (1.0 + run.rig.take_bonus()) + 0.000001)
 	assert_eq(int(r["pieces"][Pot.WARE_GOODS]), boosted / int(Pot.PRICE[Pot.WARE_GOODS]))
 	assert_eq(int(run.pot.crystals[Pot.WARE_GOODS]), boosted % int(Pot.PRICE[Pot.WARE_GOODS]))
-	assert_eq(int(r["coins"]), 1, "Münzen wachsen nicht mit")
 
 func test_live_system_keeps_by_itself_and_clears_each_leg() -> void:
 	_install(Patch.LIVE_SYSTEM)
@@ -237,12 +235,8 @@ func test_live_system_keeps_by_itself_and_clears_each_leg() -> void:
 	var won := _win_boss()
 	assert_true(bool(won["decision"]["auto"]), "auch nach dem Boss nicht")
 	var held := run.pot.crystals.duplicate()
-	run.pot.coins = 2
-	var coins := run.station_coins
 	run.advance_round()
 	assert_true(run.pot.is_empty(), "nach dem Boss beginnt er leer")
-	assert_eq(run.station_coins, coins + 2, "seine Münzen gehen an die Station")
-	assert_eq(run.last_leg_pot_coins, 2)
 	assert_almost_eq(run.pot.factor(), 1.0, 0.0001)
 	assert_eq(run.last_leg_pot_cleared, held)
 	assert_gte(int(held[Pot.WARE_MONEY]), 30)
@@ -350,7 +344,7 @@ func test_rollback_restores_the_hot_swap_credit() -> void:
 
 func test_round_end_income_is_booked_once() -> void:
 	_fixed_pool(5)
-	_install(Patch.STANDBY)
+	_install(Patch.CLEAN_RUN)
 	engine.begin_round()
 	for hand in 2:
 		engine.throw()
@@ -359,10 +353,10 @@ func test_round_end_income_is_booked_once() -> void:
 	var won := engine.finish_round()
 	assert_true(won["won"])
 	assert_eq(engine.last_rig_income.size(), 1)
-	assert_eq(int(engine.last_rig_income[0]["money"]), 2 * 3, "Standby zahlt je ungeworfenem Block")
-	assert_eq(engine.last_rig_income[0]["expansion"], Expansion.BOOTLOADER)
-	assert_gte(run.money - before, 6)
-	assert_true(run.round_end_rig_income(4).is_empty(), "einmal je Runde")
+	assert_eq(int(engine.last_rig_income[0]["money"]), 3, "Sauberer Lauf zahlt ohne Rollback")
+	assert_eq(engine.last_rig_income[0]["expansion"], Expansion.ROLLBACK)
+	assert_gte(run.money - before, 3)
+	assert_true(run.round_end_rig_income().is_empty(), "einmal je Runde")
 
 # --- Ein ganzer Lauf ---
 

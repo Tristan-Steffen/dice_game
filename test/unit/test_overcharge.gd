@@ -32,16 +32,28 @@ func test_stages_cleared_on_boundaries() -> void:
 	assert_eq(run.stages_cleared(600), 2)
 	assert_eq(run.stages_cleared(3400), 5)
 
-func test_stages_cleared_caps_at_max() -> void:
+func test_stages_have_no_cap() -> void:
 	var run := _run(400)
-	assert_eq(run.stages_cleared(999999), GameRun.OVERCHARGE_STAGES)
+	assert_eq(run.stages_cleared(6600), 6)
+	assert_eq(run.stages_cleared(999999), 13)
+	assert_eq(run.stages_cleared(0), 0)
+	run.round_goal = 0
+	assert_eq(run.stages_cleared(10), GameRun.STAGE_GUARD, "ohne Ziel hält nur die Sicherung")
 
-func test_the_boss_round_has_one_bar() -> void:
+func test_the_boss_round_overcharges_too() -> void:
 	var run := _run(400)
 	run.in_boss_round = true
-	assert_eq(run.max_overcharge_stages(), 1)
-	assert_eq(run.stages_cleared(999999), 1)
-	assert_eq(run.thresholds_crossed(0, 999999), [400] as Array[int])
+	assert_eq(run.stages_cleared(1000), 3)
+	assert_eq(run.thresholds_crossed(0, 1000), [400, 600, 1000] as Array[int])
+
+func test_round_income() -> void:
+	var run := _run(400)
+	assert_eq(run.round_income(0), 0, "nicht geschafft zahlt nichts")
+	assert_eq(run.round_income(1), GameRun.ROUND_CLEAR_MONEY)
+	assert_eq(run.round_income(4), 10 + 3 * 5)
+	run.in_boss_round = true
+	assert_eq(run.round_income(1), 10)
+	assert_eq(run.round_income(4), 10 + 3 * 10, "Boss: jeder Balken über dem Ziel doppelt")
 
 func test_stage_progress_carries_overflow() -> void:
 	var run := _run(400)
@@ -59,11 +71,12 @@ func test_stage_progress_at_zero() -> void:
 	assert_eq(p["into_stage"], 0)
 	assert_eq(p["stage_size"], 400)
 
-func test_stage_progress_full_overcharge_is_full_bar() -> void:
+func test_stage_progress_runs_past_the_fifth_bar() -> void:
 	var p := _run(400).stage_progress(5000)
 	assert_eq(p["cleared"], 5)
-	assert_eq(p["stage"], GameRun.OVERCHARGE_STAGES)
-	assert_eq(p["into_stage"], p["stage_size"], "letzter Balken voll")
+	assert_eq(p["stage"], 6)
+	assert_eq(p["into_stage"], 1600)
+	assert_eq(p["stage_size"], 3200)
 
 func test_thresholds_crossed() -> void:
 	var run := _run(400)
@@ -72,4 +85,4 @@ func test_thresholds_crossed() -> void:
 	assert_eq(run.thresholds_crossed(100, 1200), [400, 600, 1000] as Array[int])
 	assert_eq(run.thresholds_crossed(0, 400), [400] as Array[int], "genau auf der Schwelle zählt")
 	assert_eq(run.thresholds_crossed(400, 500), [] as Array[int], "Untergrenze exklusiv")
-	assert_eq(run.thresholds_crossed(0, 99999).size(), GameRun.OVERCHARGE_STAGES)
+	assert_eq(run.thresholds_crossed(0, 99999).size(), 9)

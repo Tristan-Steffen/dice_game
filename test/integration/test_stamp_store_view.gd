@@ -85,7 +85,7 @@ func test_a_tap_names_the_stamp_a_drag_does_not() -> void:
 	var first: int = packs[0].pack_uid
 	var at := view.pack_seat_px(first)
 	assert_eq(view.uid_at(at), first)
-	assert_eq(view.slot_of(packs[11].pack_uid), {"row": 1, "col": 5})
+	assert_eq(view.slot_of(packs[11].pack_uid), {"row": 0, "col": 11})
 	var pressed: Array = []
 	view.stamp_pressed.connect(func(uid: int) -> void: pressed.append(uid))
 	view.press(at)

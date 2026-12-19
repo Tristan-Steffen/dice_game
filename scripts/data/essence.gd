@@ -57,7 +57,6 @@ const XRAY := "xray"
 const VARNISH := "varnish"
 const PHOSPHORESCENCE := "phosphorescence"
 ## Das einzige Handelsgas unter den Phänomenen - abfüllbar, nur nicht ungefährlich.
-const DETONATING_GAS := "detonating_gas"
 const CHERENKOV := "cherenkov"
 const SHOOTING_STAR := "shooting_star"
 const FOXFIRE := "foxfire"
@@ -251,11 +250,6 @@ static func phosphorescence() -> Essence:
 		"Sammelt die Basispunkte all seiner Wertungen und addiert die Summe zur nächsten Wertung.",
 		"sammelt seine Basispunkte und zahlt sie erneut", Rarity.EPIC, Color(0.5, 1.0, 0.6))
 
-static func detonating_gas() -> Essence:
-	return _make(DETONATING_GAS, "Knallgas",
-		"Rundenende: +$1 je ungezogen Würfel.",
-		"+$1 je Würfel hinter ihm im Stapel", Rarity.RARE, Color(1.0, 0.62, 0.2))
-
 static func cherenkov() -> Essence:
 	return _make(CHERENKOV, "Tscherenkow-Licht",
 		"Jede Auslösung: Krit ×8, kostet 1 ⚡.",
@@ -318,7 +312,7 @@ const SYMBOLS := {
 	ST_ELMOS_FIRE: ["Ef", 120], BALL_LIGHTNING: ["Kb", 121], SOLAR_WIND: ["Sw", 122],
 	PHOTON_GAS: ["γ", 0], OZONE: ["O₃", 24], VACUUM: ["Va", 0],
 	RADIATION_PRESSURE: ["Sd", 126], CYANIDE: ["HCN", 14], XRAY: ["Rö", 127],
-	VARNISH: ["Fi", 128], PHOSPHORESCENCE: ["P", 15], DETONATING_GAS: ["Kn", 129],
+	VARNISH: ["Fi", 128], PHOSPHORESCENCE: ["P", 15],
 	AURORA: ["Pl", 124], QUINTESSENCE: ["Qe", 123], ANTIMATTER: ["Am", 125],
 	CHERENKOV: ["Tc", 130], SHOOTING_STAR: ["Ss", 131], FOXFIRE: ["Ff", 132],
 	BLACK_LIGHT: ["Uv", 133], VOLCANIC_LIGHTNING: ["Vb", 134], LIGHT_PILLAR: ["Ls", 135],
@@ -342,7 +336,7 @@ static func all() -> Array[Essence]:
 		mercury_vapor(), radon(), miasma(), st_elmos_fire(), ball_lightning(),
 		solar_wind(), photon_gas(), ozone(), vacuum(),
 		radiation_pressure(), cyanide(), xray(), varnish(),
-		phosphorescence(), detonating_gas(), aurora(), quintessence(), antimatter(),
+		phosphorescence(), aurora(), quintessence(), antimatter(),
 		cherenkov(), shooting_star(), foxfire(), black_light(), volcanic_lightning(),
 		light_pillar(), midnight_sun(), background_radiation(), gamma_burst(),
 	]

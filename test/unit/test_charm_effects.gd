@@ -177,9 +177,6 @@ func test_old_penny_pays_three_first_and_grows_afterwards():
 	assert_eq(CharmEffects.round_end_income(0, 0, penny, 2), 5, "nach zwei Auszahlungen: $5")
 	assert_eq(CharmEffects.round_end_income(0, 0, _ids([]), 3), 0)
 
-func test_unused_die_bonus_piggy_bank():
-	assert_eq(CharmEffects.unused_die_bonus(_ids([Charm.PIGGY_BANK])), 1)
-
 func test_farkle_survival_income_crystal_ball():
 	assert_eq(CharmEffects.farkle_survival_income(_ids([Charm.CRYSTAL_BALL])), 7)
 

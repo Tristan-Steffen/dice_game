@@ -16,9 +16,8 @@ func _card(state: Dictionary) -> PotDecisionView:
 	view.open(state)
 	return view
 
-func _fill(money: int, energy: int, coins: int, goods: int) -> void:
+func _fill(money: int, energy: int, goods: int) -> void:
 	run.pot.crystals = {Pot.WARE_MONEY: money, Pot.WARE_ENERGY: energy, Pot.WARE_GOODS: goods}
-	run.pot.coins = coins
 
 ## Wie scene_root._pot_decision_state: pot_state samt Spanne nach dem Stehenlassen.
 func _decision_state() -> Dictionary:
@@ -27,17 +26,16 @@ func _decision_state() -> Dictionary:
 	return state
 
 func test_take_side_names_pieces_and_rest() -> void:
-	_fill(38, 9, 1, 5)
+	_fill(38, 9, 5)
 	var lines := PotDecisionView.take_lines(_decision_state())
 	assert_has(lines, "$19")
 	assert_has(lines, "2 Energie")
-	assert_has(lines, "1 Münze", "die ganze Münze geht mit")
 	assert_false(lines.has("0 Ware"), "nur Sorten mit ganzen Stücken")
 	assert_has(lines, PotDecisionView.REST % "6")
 	assert_has(lines, PotDecisionView.TAKE_FACTOR)
 
 func test_keep_side_names_new_factor_and_next_range() -> void:
-	_fill(4, 0, 0, 0)
+	_fill(4, 0, 0)
 	run.pot.keeps = 2
 	var lines := PotDecisionView.keep_lines(_decision_state())
 	assert_eq(lines[0], PotDecisionView.KEEP_FACTOR % ["×2", "×2,5"])
@@ -47,12 +45,12 @@ func test_keep_side_names_new_factor_and_next_range() -> void:
 	assert_eq(PotDecisionView.keep_lines(_decision_state())[0], PotDecisionView.KEEP_MAX % "×3")
 
 func test_nothing_whole_yet_still_offers_take() -> void:
-	_fill(1, 3, 0, 0)
+	_fill(1, 3, 0)
 	var lines := PotDecisionView.take_lines(_decision_state())
 	assert_eq(lines[0], PotDecisionView.NOTHING)
 
 func test_card_buttons_report_and_book_nothing() -> void:
-	_fill(38, 9, 21, 5)
+	_fill(38, 9, 5)
 	run.open_pot_decision()
 	var view := _card(_decision_state())
 	var said: Array = []
@@ -126,7 +124,7 @@ func test_boss_win_deposits_then_decides() -> void:
 	assert_true(bool(state["decision"]))
 
 func test_fumble_receipt_shatters_on_the_floor() -> void:
-	_fill(20, 10, 0, 0)
+	_fill(20, 10, 0)
 	run.pot.keeps = 3
 	var booking := run.book_fumble(false)
 	var lost: Dictionary = booking["pot_lost"]

@@ -353,7 +353,7 @@ func test_preview_functions_are_pure() -> void:
 func test_round_resets() -> void:
 	var rig := _full_rig()
 	assert_eq(rig.boot_hands, 1)
-	rig.end_round({})
+	rig.end_round()
 	rig.begin_round({})
 	assert_eq(rig.boot_hands, 0)
 	assert_eq(rig.memo_longest, 0)

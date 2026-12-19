@@ -411,28 +411,6 @@ static func always_scored(essence_ids: Array[String]) -> bool:
 static func always_scored_of(sets: Dictionary, slot: int) -> bool:
 	return always_scored(set_at(sets, slot))
 
-## Knallgas: die Kettenreaktion in der Ablage. Jeder ungezogene Würfel zahlt am
-## Rundenende zusätzlich - je Knallgas-Würfel, der VOR ihm im Stapel liegt.
-## Die Zündschnur hebt den Satz von $1 auf $3 (je Vorkommen +$2).
-const DETONATING_GAS_BONUS := 1
-const FUSE_STEP := 2
-
-static func detonating_gas_bonus(charm_ids: Array[String] = []) -> int:
-	return DETONATING_GAS_BONUS + FUSE_STEP * charm_ids.count(Charm.FUSE)
-
-## Auszahlung je ungezogenem Würfel, in STAPEL-Reihenfolge. essence_ids ist die
-## Seele je übrigem Würfel ("" = keine); der Knallgas-Würfel selbst bekommt
-## nichts dazu, erst die hinter ihm.
-static func leftover_die_payouts(essence_ids: Array[String], base_per_die: int, charm_ids: Array[String] = []) -> Array[int]:
-	var out: Array[int] = []
-	var bonus := detonating_gas_bonus(charm_ids)
-	var chain := 0
-	for essence_id in essence_ids:
-		out.append(base_per_die + chain * bonus)
-		if essence_id == Essence.DETONATING_GAS:
-			chain += 1
-	return out
-
 ## Die Seiten, die das RÖNTGENLICHT mitwertet: die Gegenseite, einmal je
 ## WÜRFEL-Trigger (ein Argon-Röntgen-Würfel belichtet also zweimal). Keine
 ## Chance, keine Kette, keine Runen; das Glied hängt hinter dem

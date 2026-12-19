@@ -360,15 +360,13 @@ func begin_round(facts: Dictionary = {}, rng: RandomNumberGenerator = null) -> D
 			autopilot_calls.append(_weighted_key(AUTOPILOT_WEIGHTS, rng))
 	return out
 
-## Rundenende. facts {blocks_left}. Je Eintrag {patch, money}.
-func end_round(facts: Dictionary = {}) -> Array[Dictionary]:
+## Rundenende. Je Eintrag {patch, money}.
+func end_round() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	if owned.is_empty():
 		return out
 	if has(Expansion.ROLLBACK) and round_rollbacks == 0:
 		_pay(out, Patch.CLEAN_RUN, sum(Patch.CLEAN_RUN))
-	if has(Expansion.BOOTLOADER):
-		_pay(out, Patch.STANDBY, sum(Patch.STANDBY) * int(facts.get("blocks_left", 0)))
 	if has(Expansion.PROGNOSE) and round_hit:
 		training_rounds += 1
 		round_hit = false
@@ -796,6 +794,71 @@ func roll_recursion(retriggers: Dictionary, order: Array, rng: RandomNumberGener
 		out["all_again"] = (loop_count + int(out["counted"])) / LOOP_EVERY - loop_count / LOOP_EVERY
 	return out
 
+# ============================================================ Entlader
+
+## Energie je entladenem Stempel.
+const DISCHARGE_ENERGY := 1
+## Flächenbrand: Prägungen je Ladung statt Ladungen².
+const WILDFIRE_PER_CHARGE := 2
+
+func discharge_allowed() -> bool:
+	return has(Expansion.ENTLADER)
+
+## Prägungen eines Stempels mit charges Ladungen: Ladungen² (Flächenbrand × 2, Überspannung ³) + Kondensator.
+func discharge_shots(charges: int) -> int:
+	var c := maxi(0, charges)
+	if c == 0:
+		return 0
+	var base := c * c
+	if firmware(Patch.OVERVOLTAGE):
+		base = c * c * c
+	elif firmware(Patch.WILDFIRE):
+		base = c * WILDFIRE_PER_CHARGE
+	return base + floori(sum(Patch.CAPACITOR) + 0.000001)
+
+## Blöcke, die eine Prägung NEBEN der Bank trifft: Flächenbrand alle, sonst mit Überschlag-Chance
+## einen zufälligen. blocks = alle Blöcke des Vorrats, bench = die auf der Bank.
+func discharge_extra_blocks(blocks: Array, bench: Array, rng: RandomNumberGenerator = null) -> Array[int]:
+	var out: Array[int] = []
+	var others: Array[int] = []
+	for b in blocks:
+		if not bench.has(int(b)):
+			others.append(int(b))
+	if others.is_empty():
+		return out
+	if firmware(Patch.WILDFIRE):
+		return others
+	if _chance(sum(Patch.FLASHOVER) / 100.0, rng):
+		out.append(others[rng.randi_range(0, others.size() - 1) if rng != null else randi_range(0, others.size() - 1)])
+	return out
+
+## Nachglühen: Zuschlag einer Seite, die schon earlier mal entladen getroffen wurde.
+func afterglow_bonus(earlier: int) -> int:
+	return floori(sum(Patch.AFTERGLOW) + 0.000001) * maxi(0, earlier)
+
+## Behält der entladene Stempel 1 Ladung (Restladung)?
+func residual_keeps(rng: RandomNumberGenerator = null) -> bool:
+	return _chance(sum(Patch.RESIDUAL) / 100.0, rng)
+
+## Zündet eine Prägung eine weitere (Nachzündung)?
+func reignites(rng: RandomNumberGenerator = null) -> bool:
+	return _chance(sum(Patch.REIGNITION) / 100.0, rng)
+
+## Geld je entladenem Stempel (Rückgewinnung).
+func recovery_money() -> int:
+	return floori(sum(Patch.RECOVERY) + 0.000001)
+
+## Überspannung: setzt der erste Bank-Block die nächste Runde aus?
+func overvoltage() -> bool:
+	return firmware(Patch.OVERVOLTAGE)
+
+static func _chance(chance: float, rng: RandomNumberGenerator) -> bool:
+	if chance <= 0.0:
+		return false
+	if chance >= 1.0:
+		return true
+	return (rng.randf() if rng != null else randf()) < chance
+
 # ============================================================ Wertung (rein)
 
 ## Additive Schritte am Ende der Wertung. facts: {hands_taken, scored, materials, rune_hits, crystals,
@@ -1053,6 +1116,12 @@ func _state_lines(expansion_id: String, facts: Dictionary) -> Array[String]:
 				out.append("Schleifenzähler %d / %d" % [loop_count % LOOP_EVERY, LOOP_EVERY])
 			if memo_longest > 0:
 				out.append("Längste Kette der Runde: %d" % memo_longest)
+		Expansion.ENTLADER:
+			out.append("Ein Stempel mit 3 Ladungen prägt %d mal." % discharge_shots(3))
+			if int(facts.get("sitting_out", -1)) >= 0:
+				out.append("Block %d setzt diese Runde aus." % (int(facts["sitting_out"]) + 1))
+			if int(facts.get("sitting_out_next", -1)) >= 0:
+				out.append("Block %d setzt die nächste Runde aus." % (int(facts["sitting_out_next"]) + 1))
 	return out
 
 # ============================================================ Helfer
