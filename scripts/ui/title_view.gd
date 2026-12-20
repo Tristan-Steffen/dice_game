@@ -11,6 +11,8 @@ extends Control
 
 signal new_game_requested
 signal resume_requested
+## Nach dem Sieg: der Lauf geht endlos weiter.
+signal endless_requested
 signal quit_requested
 ## Ein Regler wurde bewegt; anwenden und sichern tut scene_root (die Ansicht
 ## selbst fasst weder Engine noch Dateisystem an).
@@ -39,6 +41,7 @@ var speed_value: Label
 var game_over_heading: Label
 var game_over_result: Label
 var game_over_round: Label
+var endless_button: Button
 
 var _cards := {}  # Card -> Control
 var _card: Card = Card.MENU
@@ -103,19 +106,23 @@ const LOST_HEADING := "SPIEL VORBEI"
 const WON_HEADING := "LAUF GEWONNEN"
 
 ## Partie verloren: die Ende-Karte wird zur Heimat, "Weiterspielen" fällt weg.
-func show_game_over(total: int, goal: int, round_number: int, boss := false) -> void:
+func show_game_over(total: float, goal: int, round_number: int, boss := false, endless_stage := 0) -> void:
 	game_over_heading.text = LOST_HEADING
 	game_over_heading.modulate = LOSS
-	game_over_result.text = "%s verfehlt: %d / %d Punkte" % ["Boss" if boss else "Blind", total, goal]
+	game_over_result.text = "%s verfehlt: %s / %d Punkte" % ["Boss" if boss else "Blind", ScoreBreakdown.format_points(total), goal]
 	game_over_round.text = "in Runde %d" % round_number
+	if endless_stage > 0:
+		game_over_round.text += " · Endlos-Etappe %d" % endless_stage
+	endless_button.visible = false
 	_end_run()
 
 ## Der letzte Boss ist geschlagen: das eigene Ende, wie die Niederlage die neue Heimat.
-func show_run_won(rounds: int, best_hand: int) -> void:
+func show_run_won(rounds: int, best_hand: float) -> void:
 	game_over_heading.text = WON_HEADING
 	game_over_heading.modulate = CasinoStyle.GOLD
 	game_over_result.text = "Alle %d Bosse geschlagen" % GameRun.BOSS_COUNT
 	game_over_round.text = "%d Runden · beste Hand %s" % [rounds, BigNumber.short(best_hand)]
+	endless_button.visible = true
 	_end_run()
 
 func _end_run() -> void:
@@ -249,6 +256,9 @@ func _build_game_over(u: float) -> Control:
 	column.add_child(game_over_round)
 
 	column.add_child(_make_gap(u * 3.5))
+	endless_button = _make_button(column, "Endlos weiter", CasinoStyle.GREEN, CasinoStyle.GREEN_DARK, u,
+		func() -> void: endless_requested.emit())
+	endless_button.visible = false
 	_make_button(column, "Neues Spiel", CasinoStyle.GOLD, CasinoStyle.GOLD_DARK, u,
 		func() -> void: new_game_requested.emit())
 	_make_button(column, "Menü", CasinoStyle.PURPLE, CasinoStyle.PURPLE_DARK, u,

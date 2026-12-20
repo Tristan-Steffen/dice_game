@@ -194,7 +194,7 @@ static func volcanic_fumbles_in(ctx: Dictionary, charm_ids: Array[String]) -> in
 
 ## Wirksame Essenz-Mengen (ctx-Schluessel): Slot -> Array der Essenz-ids, die an
 ## diesem Wuerfel WIRKEN. Normal genau die eigene; die Quintessenz borgt sich die
-## der anderen liegenden Wuerfel dazu (siehe EssenceEffects.effective_sets).
+## ihrer Nachbarn dazu (siehe EssenceEffects.effective_sets).
 const CTX_ESSENCE_SET := "essence_sets"
 
 ## Gleichschliff (ctx-Schlüssel): Slot -> die Zahl, die auf ALLEN SECHS Seiten
@@ -219,7 +219,7 @@ const CTX_POOL_MATERIALS := "pool_materials"
 ## Expansions (ctx-Schlüssel, hand-weit): das ExpansionRig, in der Wertung nur gelesen.
 ## Fehlt es (oder ist es leer), läuft die Wertung wie ohne Rig und kostet nichts.
 const CTX_RIG := "expansion_rig"
-## Hand-Fakten des Rigs: {crystals, keeps, money, block, shader: {key: Vector2}}.
+## Hand-Fakten des Rigs: {gems (Wert im Topf), keeps, money, block, shader: {key: Vector2}}.
 const CTX_RIG_FACTS := "rig_facts"
 ## Beim Nehmen EINMAL gewürfelt (GameRun.roll_hand_chance): {extra: {slot: n}, chain, threads}.
 const CTX_RIG_PLAN := "rig_plan"
@@ -233,8 +233,18 @@ static func rig_of(ctx: Dictionary) -> ExpansionRig:
 	return rig
 
 ## Basis eines Rig-Betrags: abgerundet, die Wertung rechnet die Basis ganzzahlig.
-static func rig_base(amount: float) -> int:
-	return floori(amount + 0.000001)
+static func rig_base(amount: float) -> float:
+	return floorf(amount + 0.000001)
+
+## Das EINE Verschmelzen: ceil(Basis × max(1, Mult) × Schluß-Faktor) als float, über 1e308 INF, nie NaN.
+static func merge_points(base: float, mult: float, final_x: float = 1.0) -> float:
+	if not (base > 0.0):
+		return 0.0
+	var v := base * maxf(1.0, mult) * final_x
+	# NaN entsteht nur aus INF × 0 - übergelaufen zählt als INF.
+	if is_nan(v) or is_nan(mult):
+		return INF
+	return maxf(0.0, ceilf(v))
 
 ## Was das Rig an EINER Hand ändert, einmal je Hand gerechnet ({} ohne Rig). order = die
 ## gewertete Reihe. {runes, passed, hits, install, extra: {slot: n}, growth: Vector2,
@@ -460,22 +470,22 @@ static func _qualifies_plain(key: String, dice: Array[int], charm_ids: Array[Str
 ## Position), zuletzt das EINE Verschmelzen. materials: DieMaterial-id je Slot
 ## ("" = keins). ctx: Wurf-/Runden-Zustand - dort steht auch, die wievielte Hand
 ## der Runde das ist (die Zauberkarte fragt danach).
-static func score_category(key: String, dice: Array[int], charm_ids: Array[String] = [], _is_first_hand: bool = false, materials: Array[String] = [], combo_parts: Dictionary = {}, ctx: Dictionary = {}) -> int:
+static func score_category(key: String, dice: Array[int], charm_ids: Array[String] = [], _is_first_hand: bool = false, materials: Array[String] = [], combo_parts: Dictionary = {}, ctx: Dictionary = {}) -> float:
 	# raw = die PHYSISCHEN Seitenwerte; nur auf ihnen läuft der Wertwandel
 	# (Knochen/Glas/Helium), damit die Wertung genau dort landet, wo die Def landet.
 	var raw := dice
 	dice = shown_values(dice, charm_ids, ctx)
 	if is_throttled(key, ctx) or not qualifies(key, dice, ctx, charm_ids):
-		return 0
+		return 0.0
 	var pair := _base_and_mult(key, dice, raw, charm_ids, materials, combo_parts, ctx)
 	# Die EINZIGE Rundung der ganzen Rechnung, hinter den Schluß-Faktoren der Expansions.
-	return ceili(float(pair[0]) * maxf(1.0, pair[1]) * float(pair[2]))
+	return merge_points(float(pair[0]), float(pair[1]), float(pair[2]))
 
 ## score_category für eine Kategorie, die schon zutrifft: shown aus shown_values, ohne neue Erkennung.
 static func score_qualified(key: String, raw: Array[int], shown: Array[int], charm_ids: Array[String],
-		materials: Array[String], combo_parts: Dictionary, ctx: Dictionary) -> int:
+		materials: Array[String], combo_parts: Dictionary, ctx: Dictionary) -> float:
 	var pair := _base_and_mult(key, shown, raw, charm_ids, materials, combo_parts, ctx)
-	return ceili(float(pair[0]) * maxf(1.0, pair[1]) * float(pair[2]))
+	return merge_points(float(pair[0]), float(pair[1]), float(pair[2]))
 
 ## Alle zutreffenden, ungedrosselten Kategorien, ranghöchste zuerst - der Filter läuft EINMAL.
 static func qualifying_keys(shown: Array[int], ctx: Dictionary = {}, charm_ids: Array[String] = []) -> Array[String]:
@@ -506,23 +516,23 @@ static func _total_mult(key: String, dice: Array[int], charm_ids: Array[String],
 	dice = shown_values(dice, charm_ids, ctx)
 	return maxf(1.0, _base_and_mult(key, dice, raw, charm_ids, materials, combo_parts, ctx)[1])
 
-## Basis (samt Augen) und Mult einer Kategorie, wie die Wertung sie verschmilzt - für die Vorschau.
-static func base_and_mult(key: String, dice: Array[int], charm_ids: Array[String] = [], materials: Array[String] = [], combo_parts: Dictionary = {}, ctx: Dictionary = {}) -> Vector2:
+## [Basis, Mult] einer Kategorie für die Vorschau; float64, weil Vector2 nur 32 Bit trägt (~3e38).
+static func base_and_mult(key: String, dice: Array[int], charm_ids: Array[String] = [], materials: Array[String] = [], combo_parts: Dictionary = {}, ctx: Dictionary = {}) -> PackedFloat64Array:
 	var raw := dice
 	dice = shown_values(dice, charm_ids, ctx)
 	if is_throttled(key, ctx) or not qualifies(key, dice, ctx, charm_ids):
-		return Vector2.ZERO
+		return PackedFloat64Array([0.0, 0.0])
 	var pair := _base_and_mult(key, dice, raw, charm_ids, materials, combo_parts, ctx)
-	return Vector2(float(pair[0]), maxf(1.0, pair[1]))
+	return PackedFloat64Array([float(pair[0]), maxf(1.0, pair[1])])
 
-## Wie base_and_mult, dazu der Schluß-Faktor der Expansions (z: 1 = keiner, 0 = Bootloader).
-static func base_mult_final(key: String, dice: Array[int], charm_ids: Array[String] = [], materials: Array[String] = [], combo_parts: Dictionary = {}, ctx: Dictionary = {}) -> Vector3:
+## Wie base_and_mult, dazu der Schluß-Faktor der Expansions ([2]: 1 = keiner, 0 = Bootloader).
+static func base_mult_final(key: String, dice: Array[int], charm_ids: Array[String] = [], materials: Array[String] = [], combo_parts: Dictionary = {}, ctx: Dictionary = {}) -> PackedFloat64Array:
 	var raw := dice
 	dice = shown_values(dice, charm_ids, ctx)
 	if is_throttled(key, ctx) or not qualifies(key, dice, ctx, charm_ids):
-		return Vector3(0.0, 0.0, 1.0)
+		return PackedFloat64Array([0.0, 0.0, 1.0])
 	var pair := _base_and_mult(key, dice, raw, charm_ids, materials, combo_parts, ctx)
-	return Vector3(float(pair[0]), maxf(1.0, pair[1]), float(pair[2]))
+	return PackedFloat64Array([float(pair[0]), maxf(1.0, pair[1]), float(pair[2])])
 
 ## Zählreihenfolge der Würfelphase: die Reihe, wie sie beim Nehmen aufgereiht
 ## liegt - KOMBINATIONS-ERST. Die Kombinationswürfel bilden Blöcke je
@@ -687,15 +697,15 @@ static func _base_and_mult(key: String, dice: Array[int], raw: Array[int], charm
 	var rig := rig_hand(key, shape["order"], materials, ctx)
 	var rig_growth: Vector2 = rig.get("growth", Vector2.ZERO)
 	var rig_extra: Dictionary = rig.get("extra", {})
-	var base := (points_for(key) + growth.x + rig_base(rig_growth.x)) * combo_factor
+	var base := (float(points_for(key) + growth.x) + rig_base(rig_growth.x)) * combo_factor
 	var mult := float(mult_for(key) + growth.y) + rig_growth.y
 	# Kombi-Teile Steckplatz für Steckplatz, nach dem Dreifachen Boden; Brücken
 	# zünden weitere Kombinationen samt ihrer Teile.
-	# Brücken und Parallelschaltungen ziehen ihre Energie zuerst.
+	# Parallelschaltungen ziehen ihre Energie zuerst.
 	var energy := maxi(0, int(ctx.get(CTX_ENERGY, 0)))
-	var chain := ComboPartEffects.chain_keys(combo_parts, key, ctx.get(CTX_THROTTLED, []), energy)
+	var chain := ComboPartEffects.chain_keys(combo_parts, key, ctx.get(CTX_THROTTLED, []))
 	var chip := ComboPartEffects.merged_chip(combo_parts, chain, energy)
-	energy -= ComboPartEffects.circuit_cost(chip, chain)
+	energy -= ComboPartEffects.circuit_cost(chip)
 	for step in ComboPartEffects.chain_steps(combo_parts, chain, int(ctx.get(CTX_HANDS_TAKEN, 0)) == 0):
 		base += int(step["points"])
 		mult += float(step["mult"])
@@ -906,7 +916,7 @@ static func _base_and_mult(key: String, dice: Array[int], raw: Array[int], charm
 		for step: Dictionary in rig["finals"]:
 			final_x *= float(step["x"])
 	# Antimaterie zählt negativ - die Basis darf trotzdem nie unter null fallen.
-	return [maxi(0, base), mult, final_x]
+	return [maxf(0.0, base), mult, final_x]
 
 ## Beste Hand des Wurfs: die RANGHÖCHSTE zutreffende Kategorie (HAND_PRIORITY von
 ## oben nach unten, erster Treffer gewinnt). Was physisch daliegt, zählt - Punkte
@@ -919,7 +929,7 @@ static func best_hand(dice: Array[int], charm_ids: Array[String] = [], is_first_
 	# (Knochen/Glas) - zweimal verwandelt käme dort die Linse als Seitenwert an.
 	var shown := shown_values(dice, charm_ids, ctx)
 	var best_key := NO_HAND
-	var best_score := 0  # bleibt 0, wenn keine Kategorie zutrifft
+	var best_score := 0.0  # bleibt 0, wenn keine Kategorie zutrifft
 	for key in HAND_PRIORITY:
 		if is_throttled(key, ctx) or not qualifies(key, shown, ctx, charm_ids):
 			continue
@@ -1035,7 +1045,7 @@ static func firing_counts(key: String, raw: Array[int], charm_ids: Array[String]
 		for slot in passed_runes:
 			runes[slot] = passed_runes[slot]
 	var energy := maxi(0, int(ctx.get(CTX_ENERGY, 0)))
-	var chain := ComboPartEffects.chain_keys(combo_parts, key, ctx.get(CTX_THROTTLED, []), energy)
+	var chain := ComboPartEffects.chain_keys(combo_parts, key, ctx.get(CTX_THROTTLED, []))
 	var chip := ComboPartEffects.merged_chip(combo_parts, chain, energy)
 	var ends := ComboPartEffects.combo_ends(order, participating)
 	var essences := essence_sets_in(ctx)
@@ -1086,10 +1096,10 @@ static func hand_options(dice: Array[int], charm_ids: Array[String] = [], is_fir
 	return out
 
 ## Höchste Punktzahl unter den Optionen (0 = keine).
-static func top_score(options: Array[Dictionary]) -> int:
-	var top := 0
+static func top_score(options: Array[Dictionary]) -> float:
+	var top := 0.0
 	for option in options:
-		top = maxi(top, int(option["score"]))
+		top = maxf(top, float(option["score"]))
 	return top
 
 ## Rangplatz einer Kategorie in HAND_PRIORITY (kleiner = ranghöher); unbekannte

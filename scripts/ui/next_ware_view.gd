@@ -1,7 +1,7 @@
 class_name NextWareView
 extends Control
 ## Das Band unter dem Zielbalken: links die gezahlten Überladungen als Punkte, rechts „noch N“.
-## Wie viele Kristalle eine Überladung bringt, steht hier nicht.
+## Wie viele Gems eine Hand bringt, steht hier nicht.
 ## Grundriß: so breit wie der Zielbalken, so hoch wie Balken + BAND; place() setzt ihn.
 
 const SS := TableScreen.SUPERSAMPLE
@@ -34,8 +34,12 @@ func show_state(state: Dictionary) -> void:
 	queue_redraw()
 
 static func note_text(state: Dictionary) -> String:
-	var missing := int(state.get("missing_points", 0))
-	return "noch %s" % PotReadoutView.group_digits(missing) if missing > 0 else ""
+	var missing := float(state.get("missing_points", 0.0))
+	if missing <= 0.0:
+		return ""
+	if missing >= ScoreBreakdown.POINTS_SCIENTIFIC_FROM:
+		return "noch %s" % ScoreBreakdown.format_points(missing)
+	return "noch %s" % PotReadoutView.group_digits(int(ceilf(missing)))
 
 func _draw() -> void:
 	if _state.is_empty():

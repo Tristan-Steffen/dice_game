@@ -173,7 +173,7 @@ func test_rampenlicht_in_the_charm_text_links_the_concept() -> void:
 
 
 func test_the_run_terms_have_entries() -> void:
-	for id in [Lexikon.ETAPPE, Lexikon.TOPF, Lexikon.FAKTOR, Lexikon.KRISTALLE, Lexikon.ENTSCHEIDUNG,
+	for id in [Lexikon.ETAPPE, Lexikon.TOPF, Lexikon.FAKTOR, Lexikon.GEMS, Lexikon.ENTSCHEIDUNG,
 			Lexikon.EXPANSION, Lexikon.PATCH, Lexikon.FIRMWARE, Lexikon.SELTENHEIT, Lexikon.PATCH_FELD,
 			Lexikon.SCHULDEN, Lexikon.ANSAGE, Lexikon.BOSS]:
 		assert_true(Lexikon.has_entry(id), id)

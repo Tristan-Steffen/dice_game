@@ -26,7 +26,7 @@ const STARTER_MULT := 6
 ## Zehntel, sonst summieren sich Rundungsfehler in die Anzeige.
 const RESONATOR_START_TENTHS := 11
 const POWER_PICKUP_ENERGY := 1
-## Was Brücke und Parallelschaltung je Zündung aus dem Speicher ziehen.
+## Was die Parallelschaltung je Zündung aus dem Speicher zieht; Brücken sind frei.
 const CIRCUIT_ENERGY := 1
 const AFTERBURNER_CRIT := 2.0
 
@@ -71,11 +71,8 @@ static func _cluster_column(index: int) -> int:
 
 ## Die Kombinationen, die eine Wertung zündet: sie selbst, dann was ihre Brücken
 ## erreichen. Jede höchstens einmal; eine gedrosselte Kombination leitet nicht.
-## Jede Brücke, die zündet, kostet CIRCUIT_ENERGY; ohne Rest bleibt sie dunkel
-## (energy < 0 = unbegrenzt, nur für reine Rechnungen ohne Lauf).
-static func chain_keys(combo_parts: Dictionary, key: String, throttled: Array = [], energy: int = -1) -> Array[String]:
+static func chain_keys(combo_parts: Dictionary, key: String, throttled: Array = []) -> Array[String]:
 	var keys: Array[String] = [key]
-	var budget := energy
 	var next := 0
 	while next < keys.size():
 		for part in chip(combo_parts, keys[next]):
@@ -88,10 +85,6 @@ static func chain_keys(combo_parts: Dictionary, key: String, throttled: Array = 
 				target = below_of(keys[next])
 			if target == "" or keys.has(target) or throttled.has(target):
 				continue
-			if budget >= 0:
-				if budget < CIRCUIT_ENERGY:
-					continue
-				budget -= CIRCUIT_ENERGY
 			keys.append(target)
 		next += 1
 	return keys
@@ -113,10 +106,10 @@ static func weighted(sockets: Array) -> Array:
 	return out
 
 ## Alle Steckplätze einer Kette hintereinander, der gewertete Chip zuerst, jedes
-## Modul so oft, wie es zählt. Was die Brücken übrig ließen, speist die
-## Parallelschaltungen der Reihe nach; eine ohne Energie fällt als null aus.
+## Modul so oft, wie es zählt. Die Energie speist die Parallelschaltungen der
+## Reihe nach; eine ohne Energie fällt als null aus (energy < 0 = unbegrenzt).
 static func merged_chip(combo_parts: Dictionary, keys: Array[String], energy: int = -1) -> Array:
-	var budget := energy - bridge_cost(keys) if energy >= 0 else -1
+	var budget := energy
 	var merged: Array = []
 	for key in keys:
 		for part in weighted(chip(combo_parts, key)):
@@ -138,13 +131,9 @@ static func merged_sockets(combo_parts: Dictionary, keys: Array[String]) -> Arra
 				sockets.append({"key": key, "slot": slot})
 	return sockets
 
-## Energie, die die Brücken einer Kette gezogen haben.
-static func bridge_cost(keys: Array[String]) -> int:
-	return CIRCUIT_ENERGY * maxi(0, keys.size() - 1)
-
-## Energie, die eine Kette samt ihren gespeisten Parallelschaltungen zieht.
-static func circuit_cost(merged: Array, keys: Array[String]) -> int:
-	return bridge_cost(keys) + CIRCUIT_ENERGY * count_of(merged, ComboPart.PARALLEL_CIRCUIT)
+## Energie, die die gespeisten Parallelschaltungen einer Kette ziehen.
+static func circuit_cost(merged: Array) -> int:
+	return CIRCUIT_ENERGY * count_of(merged, ComboPart.PARALLEL_CIRCUIT)
 
 ## Gesteckte Module der ganzen Kette, jedes einmal (Acetylen, Schneidbrenner).
 static func chain_part_count(combo_parts: Dictionary, keys: Array[String]) -> int:
@@ -157,7 +146,7 @@ static func chain_part_count(combo_parts: Dictionary, keys: Array[String]) -> in
 static func shunted_keys(combo_parts: Dictionary, throttled: Array = [], energy: int = -1) -> Array[String]:
 	var keys: Array[String] = []
 	for key: String in DiceScoring.HAND_PRIORITY:
-		if has_part(merged_chip(combo_parts, chain_keys(combo_parts, key, throttled, energy)), ComboPart.SHUNT):
+		if has_part(merged_chip(combo_parts, chain_keys(combo_parts, key, throttled), energy), ComboPart.SHUNT):
 			keys.append(key)
 	return keys
 

@@ -180,7 +180,7 @@ func _steps() -> Array:
 			cam.current = false
 			_run().round_number = 2
 			_run().secret_stock[0] = _run()._secret_engraving_offer()
-			_run().secret_stock[2] = _run()._secret_engraving_offer()
+			_run().secret_stock[1] = _run()._secret_engraving_offer()
 			# Das Regal offen wie nach dem Kassieren: Tore auf, Pakete auf den Bahnen.
 			game.set("shop_reopen_allowed", true)
 			game.set("round_committed", false)

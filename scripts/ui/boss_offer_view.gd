@@ -8,16 +8,17 @@ signal accepted
 signal postponed
 
 const KICKER := "BOSS %d VON %d"
+const ENDLESS_KICKER := "ENDLOS · BOSS %d"
 const ACCEPT_TEXT := "ANNEHMEN"
 const POSTPONE_TEXT := "AUFSCHIEBEN"
 const GOAL_WORD := "Ziel"
 const GOAL_SHARE := "%d %% des Blinds"
 const REWARD_WORD := "Lohn"
 const POT_LINE := "Topf: Wert %s"
-const DEPOSIT_LINE := "Boss zahlt %s Kristalle ein"
+const DEPOSIT_LINE := "Boss zahlt %s Gems ein"
 const MERGE_LINE := "dann bis zu drei Bündel zur Wahl"
 const ACCEPT_NOTE := "Boss-Runde, Blind bleibt"
-const POSTPONE_NOTE := "Blind +%d %% · dann Überladung %d"
+const POSTPONE_NOTE := "Blind +%d %% · Boss zahlt %s"
 const CARD_BG := Color(0.07, 0.06, 0.16, 0.96)
 const ACCENT := CasinoStyle.BOSS_COLOR
 
@@ -68,7 +69,8 @@ func goal_percent() -> int:
 	return roundi(factor * 100.0)
 
 func postpone_note() -> String:
-	return POSTPONE_NOTE % [int(state.get("next_growth_percent", 0)), int(offer().get("number", 0)) + 1]
+	return POSTPONE_NOTE % [int(state.get("next_growth_percent", 0)),
+		PotReadoutView.group_digits(int(offer().get("postponed_gems", 0)))]
 
 ## Maßeinheit aus BEIDEN Achsen: die Grube ist breit und flach.
 func _unit() -> float:
@@ -104,7 +106,9 @@ func _build() -> void:
 	column.add_theme_constant_override("separation", int(u * 1.0))
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	margin.add_child(column)
-	column.add_child(_label("Kicker", KICKER % [boss_number(), int(state.get("boss_count", GameRun.BOSS_COUNT))],
+	var kicker := ENDLESS_KICKER % boss_number() if bool(state.get("endless", false)) \
+		else KICKER % [boss_number(), int(state.get("boss_count", GameRun.BOSS_COUNT))]
+	column.add_child(_label("Kicker", kicker,
 		u * KICKER_UNITS, ACCENT, HORIZONTAL_ALIGNMENT_CENTER))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", int(u * 2.4))
@@ -187,10 +191,9 @@ func _goal_block(u: float) -> Control:
 func pot_line() -> String:
 	return POT_LINE % PotReadoutView.group_digits(int(offer().get("pot_value", 0)))
 
-## „Boss zahlt 12–30 Kristalle ein“.
+## „Boss zahlt 225 Gems ein“: genau, ohne Zufall.
 func deposit_line() -> String:
-	var r: Variant = offer().get("boss_range", Vector2i.ZERO)
-	return DEPOSIT_LINE % PotReadoutView.range_text(r if r is Vector2i else Vector2i.ZERO)
+	return DEPOSIT_LINE % PotReadoutView.group_digits(int(offer().get("boss_gems", 0)))
 
 ## Der Lohn: der Topf und seine Einzahlung, die Bündel, dazu Expansion / Patch / Firmware / Finale.
 func _reward_block(u: float) -> Control:

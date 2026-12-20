@@ -329,15 +329,15 @@ func test_the_glaze_brush_grants_a_doping_pack_on_a_capped_face():
 	assert_eq(Pack.shelf_of(run.owned_packs[0]), Pack.SHELF_SPECIAL,
 		"es liegt im Sonderbestand")
 
-func test_alkahest_lends_the_discarded_souls_to_the_quintessence():
-	var lying := {0: Essence.QUINTESSENCE}
-	var borrowed := EssenceEffects.set_at(
-		EssenceEffects.effective_sets(lying, _ids([Essence.XENON])), 0)
-	assert_true(borrowed.has(Essence.XENON), "die Ablage zählt mit")
-	assert_false(EssenceEffects.set_at(EssenceEffects.effective_sets(lying), 0).has(Essence.XENON))
-	var uncopyable := EssenceEffects.set_at(
-		EssenceEffects.effective_sets(lying, _ids([Essence.AURORA, Essence.PHOSPHORESCENCE])), 0)
-	assert_eq(uncopyable.size(), 1, "die Unikat-Sperre gilt auch für die Ablage")
+func test_alkahest_widens_the_quintessence_to_the_whole_hand():
+	var run := GameRun.new()
+	assert_false(RoundEngine.quintessence_whole_hand(run))
+	run.owned_charms.append(Charm.alkahest())
+	assert_true(RoundEngine.quintessence_whole_hand(run))
+	var lying := {0: Essence.QUINTESSENCE, 4: Essence.XENON, 5: Essence.AURORA}
+	var borrowed := EssenceEffects.set_at(EssenceEffects.effective_sets(lying, true), 0)
+	assert_true(borrowed.has(Essence.XENON), "die ganze Hand zählt")
+	assert_false(borrowed.has(Essence.AURORA), "die Unikat-Sperre gilt weiter")
 
 ## Versiegelte Fixinhalt-Pakete dieser Gravur im Lager - lose wartet nichts mehr.
 func _pack_stock(run: GameRun, id: String) -> int:

@@ -95,16 +95,23 @@ func test_stamp_options_show_print_and_bar_without_label() -> void:
 		assert_almost_eq(view.bed_rect(i).size, PackChoiceView.bed_px(CELL.x), Vector2.ONE * 0.01, "der Riegel behält sein Maß")
 		assert_false(view.bed_rect(i).intersects(view.grid_rect(i)))
 
-## Seelen-Stempel behalten ihr Schild mit Seele und Ladungen.
-func test_soul_options_keep_their_label() -> void:
+## Seelen-Stempel: kein Druck, das Schild nennt nur die Seele; die Auskunft heißt sie Seele, ohne Lager-Zeile.
+func test_soul_options_show_only_bar_and_name() -> void:
 	var view := _page_view()
 	var choice := _card_choice(CardPack.SORT_SOUL)
-	view.open(choice, CELL, 1, 5)
+	view.open(choice, CELL, 1, 5, true)
 	assert_true(view.labeled())
+	assert_false(view.printed())
 	var pack := choice.options[0] as Pack
-	assert_string_contains(view.bay_label(0), Pack.charge_text(pack))
+	assert_eq(view.bay_label(0), Essence.by_id(pack.essence_id).display_name)
 	assert_not_null(view.get_node_or_null("Schild0"))
-	assert_almost_eq(view.grid_rect(0).size.x, CELL.x * PackChoiceView.GRID, 0.01)
+	assert_eq(view.grid_rect(0).size.x, 0.0, "kein Raster")
+	assert_true(view.bay_rect(0).encloses(view.bed_rect(0)), "Bett in seiner Bucht")
+	view.magazin_counts = [3, 1, 0, 2, 4]
+	view._on_slot_hover(0, true)
+	assert_string_contains(view.info_text(), "Seele")
+	assert_false(view.info_text().contains(Pack.SHELF_NAME_SPECIAL))
+	assert_false(view.info_text().contains("Im Lager:"))
 
 ## Die Teile in Display-Pixeln: je Bucht Rahmen, Raster, Bett, Schild.
 func test_parts_report_display_pixels() -> void:

@@ -85,14 +85,12 @@ func test_the_same_seed_rolls_the_same_spread() -> void:
 	assert_eq(a.pack_prices, b.pack_prices)
 
 func test_a_passed_boss_restocks_sold_drawers_free() -> void:
-	assert_eq(run.secret_stock.size(), 3)
+	assert_eq(run.secret_stock.size(), GameRun.SECRET_BAYS)
 	var kept: Dictionary = run.secret_stock[1]
 	run.secret_stock[0][GameRun.OFFER_SOLD] = true
-	run.secret_stock[2][GameRun.OFFER_SOLD] = true
 	var energy := run.energy
 	run.in_boss_round = true
 	run.grant_boss_reward()
 	assert_eq(run.energy, energy, "gratis")
 	assert_false(bool(run.secret_stock[0][GameRun.OFFER_SOLD]), "verkauftes Fach neu bestückt")
-	assert_false(bool(run.secret_stock[2][GameRun.OFFER_SOLD]))
 	assert_same(run.secret_stock[1], kept, "unverkauftes behält seine Ware")

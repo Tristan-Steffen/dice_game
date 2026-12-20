@@ -110,11 +110,11 @@ const CATALOG := {
 		"text": "Der zurückgerollte Block kommt am Rundenende noch einmal als Hand."},
 
 	INCREMENT: {"exp": "backup", "name": "Inkrement", "values": [5, 10, 15, 20, 30],
-		"text": "Einzahlen: +{v} % Kristalle."},
+		"text": "Einzahlen: +{v} % Gems."},
 	REDUNDANCY: {"exp": "backup", "name": "Redundanz", "values": [2, 4, 6, 8, 10],
-		"text": "Fumble: Kristall-Verlust −{v} Prozentpunkte."},
+		"text": "Fumble: Gem-Verlust −{v} Prozentpunkte."},
 	ARCHIVE: {"exp": "backup", "name": "Archiv", "values": [2, 4, 6, 8, 10],
-		"text": "Rundenbeginn: Kristalle im Topf +{v} %."},
+		"text": "Rundenbeginn: Gems im Topf +{v} % Wert."},
 	RELEASE: {"exp": "backup", "name": "Freigabe", "values": [0.5, 1.0, 1.5, 2.5, 3.5],
 		"text": "+{v} Mult je halbem Schritt des Faktors über ×1."},
 	MAINTENANCE: {"exp": "backup", "name": "Wartungsvertrag", "values": [2, 4, 6, 9, 12],
@@ -122,9 +122,9 @@ const CATALOG := {
 	SNAPSHOT: {"exp": "backup", "name": "Snapshot", "values": [5, 10, 15, 20, 30],
 		"text": "Nehmen: +{v} % Wert."},
 	COLD_STORAGE: {"exp": "backup", "name": "Cold Storage", "firmware": true,
-		"text": "Fumbles zerstören keine Kristalle, der Faktor fällt dabei auf ×1."},
+		"text": "Fumbles zerstören keine Gems, der Faktor fällt dabei auf ×1."},
 	LIVE_SYSTEM: {"exp": "backup", "name": "Live-System", "firmware": true,
-		"text": "Der Topf wird nie genommen. Jede Hand zählt +1 % je Kristall. Nach jedem Boss leer."},
+		"text": "Der Topf wird nie genommen. Jede Hand zählt +1 % je 5 Wert im Topf. Nach jedem Boss leer."},
 
 	QUICKSTART: {"exp": "bootloader", "name": "Schnellstart", "values": [8, 15, 25, 35, 50],
 		"text": "Erste Hand: bringt doch {v} % ihrer Punkte."},
@@ -249,8 +249,8 @@ const CATALOG := {
 		"text": "Stempel prägen Ladungen³ mal. Der Bank-Block setzt die nächste Runde aus."},
 }
 
-## Live-System: Prozent je Kristall im Topf auf die ganze Hand; steht auch im Text oben. [V]
-const LIVE_PER_CRYSTAL := 1.0
+## Live-System: so viel Wert im Topf je Prozent auf die ganze Hand; steht auch im Text oben. [U]
+const LIVE_GEMS_PER_PERCENT := 5.0
 
 ## Was eine Firmware abschafft: diese Patches liegen nicht mehr aus.
 const ABOLISHED_BY := {

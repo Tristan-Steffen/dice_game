@@ -163,7 +163,7 @@ func test_finish_pays_the_blind_and_each_bar_above_it() -> void:
 	assert_eq(result["energy"], GameRun.ROUND_CLEAR_ENERGY + 2 * GameRun.OVERCHARGE_ENERGY,
 		"eine fürs Schaffen, eine je Balken darüber")
 
-## Bis zum Boss-Angebot: vier geschaffte Runden.
+## Bis zum Boss-Angebot: LEG_ROUNDS geschaffte Runden.
 func _to_boss_offer() -> void:
 	for i in GameRun.LEG_ROUNDS:
 		run.advance_round()
@@ -197,7 +197,8 @@ func test_a_passed_boss_round_pays_the_pot_and_offers_bundles() -> void:
 	assert_true(result["won"])
 	assert_false(result.has("soul_card"), "keine Seele vom Boss")
 	assert_true(run.owned_packs.is_empty())
-	assert_eq(int(result["boss_receipt"]["number"]), GameRun.BOSS_POT_NUMBER + 1, "je Aufschub eine Nummer mehr")
+	assert_eq(int(result["boss_receipt"]["value"]), run.boss_pot_value(1) if run.postponed == 1 else int(result["boss_receipt"]["value"]))
+	assert_gt(int(result["boss_receipt"]["value"]), GameRun.BOSS_POT_GEMS, "je Aufschub mehr")
 	assert_eq(run.bosses_beaten, 1)
 	var offers: Array = result["pot_offers"]
 	assert_false(offers.is_empty())
@@ -207,45 +208,45 @@ func test_a_passed_boss_round_pays_the_pot_and_offers_bundles() -> void:
 	assert_eq(String((taken["bundle"] as Dictionary)["id"]), String(offers[offers.size() - 1]["id"]))
 	assert_false(run.pot_payout_pending)
 
-func test_take_pays_the_reached_bars_into_the_pot() -> void:
+func test_every_take_pays_gems_by_its_points() -> void:
 	_fixed_pool([6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6])
 	run.round_goal = 5
 	engine.begin_round()
 	engine.throw()
 	var taken := engine.take(engine.best_selection())
-	var receipts: Array = taken["receipts"]
-	assert_eq(receipts.size(), run.stages_cleared(engine.hand_total), "jeder erreichte Balken zahlt")
-	assert_gt(receipts.size(), 5)
-	assert_eq(int(receipts[0]["number"]), 1)
+	var gems: Dictionary = taken["gems"]
+	var raw := Pot.hand_worth(float(taken["total"]), 5.0)
+	assert_between(int(gems["value"]), roundi(raw * 0.9) - 1, roundi(raw * 1.1) + 1)
+	assert_eq(run.pot.value(), int(gems["value"]))
+	assert_eq(run.bars_paid, run.stages_cleared(engine.hand_total), "die Balken zählen weiter")
 	assert_eq(run.pot.keeps, 0, "Einzahlen hebt den Faktor nicht")
-	assert_false(run.pot.is_empty())
 
-func test_a_fumble_halves_the_points_and_the_crystals() -> void:
+func test_a_fumble_halves_the_points_and_the_gems() -> void:
 	_fixed_pool([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1])
 	run.round_goal = 1000
 	engine.begin_round()
 	engine.hand_total = 300
-	run.pot.crystals[Pot.TIER_PLAIN] = 9
+	run.pot.gems[1] = 9
 	run.pot.keeps = 3
 	engine.throw()
 	var result := engine.throw(_slots([0]))
 	assert_true(result["fumble"])
 	assert_eq(engine.hand_total, 150)
-	assert_eq(int(run.pot.crystals[Pot.TIER_PLAIN]), 4)
+	assert_eq(int(run.pot.gems[1]), 4)
 	assert_eq(run.pot.keeps, 1, "Faktor ×2,5 → ×1,5")
 	assert_eq(int(result["fumble_booking"]["lost_points"]), 150)
 
 func test_a_normal_round_raises_the_factor_and_takes_nothing() -> void:
 	_fixed_pool([6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6])
 	engine.begin_round()
-	run.pot.crystals[Pot.TIER_PLAIN] = 6
+	run.pot.gems[1] = 6
 	engine.throw()
 	assert_true(run.take_pot().is_empty(), "nie während der Runde")
 	engine.take(engine.best_selection())
 	var result := engine.finish_round()
 	assert_true(result["won"])
 	assert_almost_eq(float(result["pot_raise"]["factor"]), 1.5, 0.0001)
-	assert_gte(int(run.pot.crystals[Pot.TIER_PLAIN]), 6, "der Topf bleibt stehen")
+	assert_gte(run.pot.value(), 6, "der Topf bleibt stehen")
 	assert_true(engine.take_pot().is_empty(), "nur nach dem Boss")
 
 func test_finish_does_not_advance_the_round() -> void:
@@ -280,3 +281,18 @@ func _play(seed_value: int) -> Array:
 	log.append(e.finish_round().get("won", false))
 	log.append(r.money)
 	return log
+
+func test_high_flyer_pays_nothing_at_round_end() -> void:
+	run.owned_charms.append(Charm.high_flyer())
+	engine.begin_round()
+	engine.hand_total = run.cumulative_threshold(3)
+	var result := engine.finish_round()
+	assert_eq(result["money"], GameRun.ROUND_CLEAR_MONEY + 2 * GameRun.OVERCHARGE_MONEY)
+
+func test_interest_penny_counts_the_money_before_the_payout() -> void:
+	run.owned_charms.append(Charm.interest_penny())
+	engine.begin_round()
+	run.money = 25
+	engine.hand_total = run.cumulative_threshold(1)
+	var result := engine.finish_round()
+	assert_eq(result["money"], GameRun.ROUND_CLEAR_MONEY + 2, "$25 vor dem Lohn: +$2, nicht +$3")

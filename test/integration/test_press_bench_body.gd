@@ -173,3 +173,21 @@ func test_the_number_plate_heads_its_column() -> void:
 	assert_lt(plate.position.y, socket.position.y, "das Schild am Kopf der Spalte")
 	assert_lt(socket.position.y, net.position.y)
 	assert_almost_eq(net.end.y, (parts["band"] as Rect2).position.y, 0.01, "unter dem Brett das Band")
+
+func test_the_ghost_lights_its_whole_shape_and_rims_the_outline() -> void:
+	var cells: Array[Vector2i] = [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1)]
+	var state := _state()
+	state["ghost"] = {"cells": cells, "tint": Color(0.2, 0.8, 1.0), "valid": true}
+	body.seat(state)
+	var fill: MultiMeshInstance3D = body.get_node("Brett/Geist/Flaeche")
+	var seam: MultiMeshInstance3D = body.get_node("Brett/Geist/Saum")
+	assert_eq(fill.multimesh.instance_count, 3, "je Feld eine Fläche")
+	assert_eq(int(seam.get_meta("boxes")), 8, "ein L aus drei Feldern hat acht Außenkanten")
+	var writes := body.writes()
+	body.seat(state)
+	assert_eq(body.writes(), writes, "dieselbe Form baut nicht neu")
+	assert_eq(body.ghost_cells(), cells)
+	state.erase("ghost")
+	body.seat(state)
+	assert_null(body.get_node_or_null("Brett/Geist"), "leere Hand, kein Geist")
+	assert_eq(body.ghost_cells(), [])

@@ -258,7 +258,7 @@ static func _is_bare_die(slot: int, materials: Array[String], ctx: Dictionary) -
 	return EssenceEffects.essence_at(DiceScoring.essences_in(ctx), slot) == ""
 
 ## Mult-Beitrag der Besitz-Position j am beteiligten Würfel slot (Bodensatz:
-## +4 je spät gezogenem Würfel; Prime Time: Augenzahl, wenn sie prim ist).
+## +4 je spät gezogenem Würfel).
 ## value_override > 0: feuernde Augenzahl eines Glieds - der Effekt
 ## rechnet mit ihr, Slot-Bezüge (Bodensatz) bleiben beim Würfel.
 static func die_charm_mult_at(j: int, slot: int, values: Array[int], charm_ids: Array[String], ctx: Dictionary = {}, value_override: int = 0) -> int:
@@ -267,11 +267,6 @@ static func die_charm_mult_at(j: int, slot: int, values: Array[int], charm_ids: 
 			var late: Array = ctx.get(CTX_LATE_SLOTS, [])
 			if late.has(slot):
 				return SEDIMENT_MULT
-		Charm.PRIME_TIME:
-			# Knochen lässt Seiten über 6 wachsen - darum echt prüfen, nicht 2/3/5.
-			var value := value_override if value_override > 0 else (values[slot] if slot < values.size() else 0)
-			if is_prime(value):
-				return value
 		Charm.SMALL_FRY:
 			var small := value_override if value_override > 0 else (values[slot] if slot < values.size() else 0)
 			if is_small_fry_value(small):
@@ -343,11 +338,8 @@ static func cascade_mult(value: int, last: int, charm_ids: Array[String]) -> int
 ## Vorkommen erneut) - ihr Mult bleibt unberührt, ebenso Augen, Materialien und
 ## Charms. points_for/mult_for selbst auch: die Chips drucken weiter den
 ## reinen Grundwert.
-static func combo_factor(charm_ids: Array[String]) -> int:
-	var factor := 1
-	for i in charm_ids.count(Charm.DOUBLE_BOTTOM):
-		factor *= 3
-	return factor
+static func combo_factor(charm_ids: Array[String]) -> float:
+	return pow(3.0, charm_ids.count(Charm.DOUBLE_BOTTOM))
 
 ## Besitz-Positionen eines Charms (für Schritte, die kein die_charm_*-Hook sind).
 static func charm_indices_of(charm_id: String, charm_ids: Array[String]) -> Array[int]:
@@ -528,7 +520,19 @@ static func charm_mult_bonus_at(j: int, _key: String, values: Array[int], materi
 			return 2 * maxi(0, charm_ids.size() - 1)
 		Charm.DROP_HEIGHT:
 			return scored_spread(values, scored)
+		Charm.PRIME_TIME:
+			return prime_time_mult(values, scored, charm_ids, ctx)
 	return 0
+
+## Prime Time: einmal je Hand die höchste gezeigte Primzahl der gewerteten Würfel
+## (Knochen lässt Seiten über 6 wachsen - darum echt prüfen).
+static func prime_time_mult(values: Array[int], scored: Array[int], charm_ids: Array[String], ctx: Dictionary = {}) -> int:
+	var shown := DiceScoring.shown_values(values, charm_ids, ctx)
+	var best := 0
+	for slot in scored:
+		if slot >= 0 and slot < shown.size() and shown[slot] > best and is_prime(shown[slot]):
+			best = shown[slot]
+	return best
 
 static func charm_mult_bonus(key: String, values: Array[int], materials: Array[String], charm_ids: Array[String], ctx: Dictionary = {}, participating: Array[int] = [], scored: Array[int] = []) -> int:
 	var bonus := 0
@@ -677,10 +681,13 @@ static func gold_vein_rate(prior_gold_firings: int, charm_ids: Array[String]) ->
 ## Exemplar - ×1,5 gibt $2, ×2,25 gibt $3. Gezahlt wird je EINZELNEM Einschlag,
 ## nie am Produkt: zwei Härteofen-Schläge zahlen zweimal. Ein Faktor von genau ×1
 ## ist kein Krit (dieselbe Zählregel wie beim Ozon).
+## Ein absurder Krit zahlt nicht ins int-Nirwana.
+const TIP_JAR_MAX := 1.0e6
+
 static func tip_money(crit_x: float, charm_ids: Array[String]) -> int:
 	if is_equal_approx(crit_x, 1.0):
 		return 0
-	return ceili(crit_x) * charm_ids.count(Charm.TIP_JAR)
+	return ceili(minf(crit_x, TIP_JAR_MAX)) * charm_ids.count(Charm.TIP_JAR)
 
 ## Schutzgeld: flache $3-Gebühr der Position j, fällig an IHREM Schritt der
 ## Charm-Phase. Der Aufrufer klemmt bei $0 - das Haus pfändet nichts, was nicht
@@ -738,9 +745,9 @@ static func farkle_shard_income(dice_count: int, charm_ids: Array[String]) -> in
 ## überbietet (je Vorkommen).
 const JACKPOT_BELL_MONEY := 10
 
-static func jackpot_income(charm_ids: Array[String], hand_points: int, goal: int,
+static func jackpot_income(charm_ids: Array[String], hand_points: float, goal: int,
 		is_first_hand: bool) -> int:
-	if not is_first_hand or hand_points <= goal:
+	if not is_first_hand or hand_points <= float(goal):
 		return 0
 	return charm_ids.count(Charm.JACKPOT_BELL) * JACKPOT_BELL_MONEY
 
@@ -788,39 +795,26 @@ static func part_price(base_price: int, charm_ids: Array[String]) -> int:
 static func secret_price_cut(charm_ids: Array[String]) -> int:
 	return charm_ids.count(Charm.FENCED_GOODS)
 
-## Überflieger: je geräumte Überladungs-Stufe der Runde. Stufen sind gedeckelt,
-## also braucht der Satz keine Obergrenze - und der Doppellader (zwei ⚡ je Stufe)
-## ändert nichts, gezählt wird der BALKEN.
+## Überflieger: je Exemplar, sobald ein Balken voll wird (GameRun.pay_overcharge).
 const HIGH_FLYER_PER_STAGE := 5
 
-## Deckel des Zinsgroschens - gilt je Exemplar auf dessen eigener Grundlage.
+## Deckel des Zinsgroschens je Exemplar.
 const INTEREST_PENNY_CAP := 20
 
 ## Pfandregal: $1 je drei versiegelten Paketen im Lager, gedeckelt.
 const DEPOSIT_SHELF_PER := 3
 const DEPOSIT_SHELF_CAP := 15
 
-## Rundenende-Einnahmen EINZELN je Besitz-Position: Zinsgroschen ($1 je volle
-## $10, max. $20), Überflieger ($5 je geräumte Überladungs-Stufe), Glücksgroschen
-## ($3, +$1 je vorheriger Auszahlung - NICHT je Überladungsstufe) und der
-## Notgroschen, der auf seinen Mindeststand auffüllt.
-##
-## Gerechnet wird mit einem LAUFENDEN Stand: jeder Geld-Charm sieht, was die
-## Charms links von ihm schon gezahlt haben. Zwei Zinsgroschen verzinsen sich
-## also gegenseitig, und die Dock-Reihenfolge entscheidet über Geld genauso, wie
-## sie längst über die Wertung entscheidet. Der Deckel des Zinsgroschens gilt je
-## Exemplar auf dessen eigener Grundlage. Grundlage der Auszahlungs-Zeremonie:
-## der Spieler sieht, WELCHER Charm zahlt.
-static func round_end_income_entries(money: int, cleared_stages: int, charm_ids: Array[String], penny_payouts: int = 0, pack_stock: int = 0, fumbles: int = 0) -> Array[Dictionary]:
+## Rundenende-Einnahmen je Dock-Position. Der Zinsgroschen zinst penny_basis (Geld vor dem Kassieren),
+## der Notgroschen füllt den laufenden Stand ab money auf.
+static func round_end_income_entries(money: int, penny_basis: int, charm_ids: Array[String], penny_payouts: int = 0, pack_stock: int = 0, fumbles: int = 0) -> Array[Dictionary]:
 	var entries: Array[Dictionary] = []
 	var projected := money
 	for j in charm_ids.size():
 		var amount := 0
 		match charm_ids[j]:
 			Charm.INTEREST_PENNY:
-				amount = mini(maxi(0, projected) / 10, INTEREST_PENNY_CAP)
-			Charm.HIGH_FLYER:
-				amount = maxi(0, cleared_stages) * HIGH_FLYER_PER_STAGE
+				amount = mini(maxi(0, penny_basis) / 10, INTEREST_PENNY_CAP)
 			Charm.OLD_PENNY:
 				amount = old_penny_payout(penny_payouts)
 			Charm.DEPOSIT_SHELF:
@@ -828,9 +822,7 @@ static func round_end_income_entries(money: int, cleared_stages: int, charm_ids:
 			Charm.FUMBLE_PENSION:
 				amount = fumble_pension(fumbles)
 			Charm.EMERGENCY_FUND:
-				# Auf den LAUFENDEN Stand auffüllen - sonst ersetzte er, was die
-				# Charms vor ihm schon gewährt haben.
-				# Schulden füllt er nicht auf: gezählt wird vorhandenes Geld.
+				# Schulden füllt er nicht auf.
 				amount = maxi(0, money_floor(charm_ids) - maxi(0, projected))
 		if amount > 0:
 			entries.append({"charm_index": j, "charm_id": charm_ids[j], "amount": amount})
@@ -838,9 +830,9 @@ static func round_end_income_entries(money: int, cleared_stages: int, charm_ids:
 	return entries
 
 ## Summe der Rundenende-Einnahmen - immer deckungsgleich mit den Einzelposten.
-static func round_end_income(money: int, cleared_stages: int, charm_ids: Array[String], penny_payouts: int = 0, pack_stock: int = 0, fumbles: int = 0) -> int:
+static func round_end_income(money: int, penny_basis: int, charm_ids: Array[String], penny_payouts: int = 0, pack_stock: int = 0, fumbles: int = 0) -> int:
 	var income := 0
-	for entry in round_end_income_entries(money, cleared_stages, charm_ids, penny_payouts, pack_stock, fumbles):
+	for entry in round_end_income_entries(money, penny_basis, charm_ids, penny_payouts, pack_stock, fumbles):
 		income += int(entry["amount"])
 	return income
 

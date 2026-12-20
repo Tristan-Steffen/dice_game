@@ -32,8 +32,9 @@ enum Stake { MONEY, PACKS, MONEY_PER_HAND, MONEY_PER_DIE, ENERGY }
 ## PACK = EIN gewürfelter Sonderposten, SPECIAL =
 ## der feste Sonderposten (Pointer, Veredelung), PART = ein Modul, DIE = eine Seelen-Karte,
 ## CARD_PACK = EIN Karten-Paket, DICE_PACK = EIN Seelen-Paket; Pakete öffnen nach dem Kassieren.
+## POWERBANK = +1 Reihe Energie-Deckel, nur bei schweren Wetten.
 enum Payout { PACKS, MONEY, SPECIAL, ENERGY, PACK, PART, DIE, CATALYST, OPERATOR,
-	CARD_PACK, DICE_PACK }
+	CARD_PACK, DICE_PACK, POWERBANK }
 
 ## Quoten je Schwierigkeit.
 const ODDS_EASY := 2.0
@@ -61,7 +62,11 @@ const WARES := [
 	{"kind": Payout.CATALYST, "weight": 5, "min": 8},
 	{"kind": Payout.OPERATOR, "weight": 4, "min": 11},
 	{"kind": Payout.PACK, "weight": 3, "min": 18},
+	# Geschätzt, ungemessen; "hard": nur bei ODDS_HARD.
+	{"kind": Payout.POWERBANK, "weight": 6, "min": 30, "hard": true},
 ]
+## Kontext-Schlüssel: kann der Energie-Speicher noch wachsen?
+const CTX_POWERBANK_ROOM := "powerbank_room"
 ## Sorten-Gewichte des Paket-Gewinns: die Auslage-Gewichte des Ladens.
 const CARD_PACK_SORT_WEIGHTS := CardPack.SHOP_SORT_WEIGHTS
 ## Die Katalysatoren, die eine Wette zahlen darf.
@@ -374,6 +379,8 @@ func roll_reward() -> void:
 	var pool: Array[Dictionary] = []
 	for entry: Dictionary in WARES:
 		var kind := int(entry["kind"])
+		if bool(entry.get("hard", false)) and odds < ODDS_HARD:
+			continue
 		if kind == Payout.MONEY:
 			if money >= int(entry["min"]):
 				pool.append(entry)
@@ -414,6 +421,8 @@ func _ware_fits(kind: int, ware: int) -> bool:
 			return not _affordable_pack_sorts(CARD_PACK_SORT_WEIGHTS, ware, false).is_empty()
 		Payout.DICE_PACK:
 			return CardPack.price_of(CardPack.SORT_SOUL) <= ware
+		Payout.POWERBANK:
+			return bool(_context.get(CTX_POWERBANK_ROOM, false))
 	return true
 
 ## Die Paket-Sorten, deren Standard-Paket der Wert trägt.
@@ -519,7 +528,7 @@ func reward_count(factor: float = 1.0) -> int:
 			var price := maxi(card_price(reward_tier(factor)), 1)
 			return clampi(payout_value(factor) / price, 1, MAX_REWARD_CARDS)
 		Payout.SPECIAL, Payout.PACK, Payout.CATALYST, Payout.OPERATOR, Payout.CARD_PACK, \
-				Payout.DICE_PACK, Payout.DIE:
+				Payout.DICE_PACK, Payout.DIE, Payout.POWERBANK:
 			return 1
 	return 0
 
@@ -544,13 +553,13 @@ func evaluate(result: Dictionary) -> bool:
 		Condition.COMBO_COUNT:
 			return combo_count(result) == target
 		Condition.HAND_SCORE:
-			return int(result.get("best_hand_score", 0)) >= target
+			return float(result.get("best_hand_score", 0.0)) >= float(target)
 		Condition.FEW_DICE:
 			return int(result.get("dice_taken", 9999)) <= target
 		Condition.NO_FARKLE:
 			return not bool(result.get("farkled", true))
 		Condition.FIRST_HAND:
-			return int(result.get("first_hand_score", 0)) >= target
+			return float(result.get("first_hand_score", 0.0)) >= float(target)
 		Condition.OVERCHARGE:
 			return int(result.get("stages_cleared", 0)) >= target
 		Condition.DISTINCT_COMBOS:
@@ -601,7 +610,7 @@ func live_state(result: Dictionary) -> int:
 				return Live.FAILED
 			return Live.ON_TRACK if count == target else Live.PENDING
 		Condition.HAND_SCORE:
-			return Live.ON_TRACK if int(result.get("best_hand_score", 0)) >= target else Live.PENDING
+			return Live.ON_TRACK if float(result.get("best_hand_score", 0.0)) >= float(target) else Live.PENDING
 		Condition.FEW_DICE:
 			return Live.FAILED if int(result.get("dice_taken", 0)) > target else Live.ON_TRACK
 		Condition.NO_FARKLE:
@@ -610,7 +619,7 @@ func live_state(result: Dictionary) -> int:
 			# Vor der ersten Hand offen, danach endgültig entschieden.
 			if int(result.get("hands_taken", 0)) <= 0:
 				return Live.PENDING
-			return Live.ON_TRACK if int(result.get("first_hand_score", 0)) >= target else Live.FAILED
+			return Live.ON_TRACK if float(result.get("first_hand_score", 0.0)) >= float(target) else Live.FAILED
 		Condition.OVERCHARGE:
 			return Live.ON_TRACK if int(result.get("stages_cleared", 0)) >= target else Live.PENDING
 		Condition.DISTINCT_COMBOS:
@@ -652,13 +661,13 @@ func progress_fraction(result: Dictionary) -> float:
 		Condition.COMBO_COUNT:
 			return _ratio(combo_count(result))
 		Condition.HAND_SCORE:
-			return _ratio(int(result.get("best_hand_score", 0)))
+			return _ratio_points(float(result.get("best_hand_score", 0.0)))
 		Condition.FEW_DICE:
 			return _ratio(int(result.get("dice_taken", 0)))
 		Condition.NO_FARKLE:
 			return 1.0
 		Condition.FIRST_HAND:
-			return _ratio(int(result.get("first_hand_score", 0)))
+			return _ratio_points(float(result.get("first_hand_score", 0.0)))
 		Condition.OVERCHARGE:
 			return _ratio(int(result.get("stages_cleared", 0)))
 		Condition.DISTINCT_COMBOS:
@@ -682,6 +691,9 @@ func progress_fraction(result: Dictionary) -> float:
 func _ratio(value: int) -> float:
 	return clampf(float(value) / float(maxi(target, 1)), 0.0, 1.0)
 
+func _ratio_points(value: float) -> float:
+	return clampf(value / float(maxi(target, 1)), 0.0, 1.0)
+
 ## Kurzer Fortschrittstext für die Anzeige.
 func status_label(result: Dictionary) -> String:
 	match condition:
@@ -690,7 +702,7 @@ func status_label(result: Dictionary) -> String:
 		Condition.COMBO_COUNT:
 			return "%d / %d" % [combo_count(result), target]
 		Condition.HAND_SCORE:
-			return "%d / %d" % [int(result.get("best_hand_score", 0)), target]
+			return "%s / %d" % [ScoreBreakdown.format_points(float(result.get("best_hand_score", 0.0))), target]
 		Condition.FEW_DICE:
 			return "%d / %d Würfel" % [int(result.get("dice_taken", 0)), target]
 		Condition.NO_FARKLE:
@@ -698,7 +710,7 @@ func status_label(result: Dictionary) -> String:
 		Condition.FIRST_HAND:
 			if int(result.get("hands_taken", 0)) <= 0:
 				return "offen / %d" % target
-			return "%d / %d" % [int(result.get("first_hand_score", 0)), target]
+			return "%s / %d" % [ScoreBreakdown.format_points(float(result.get("first_hand_score", 0.0))), target]
 		Condition.OVERCHARGE:
 			return "%d / %d Stufen" % [int(result.get("stages_cleared", 0)), target]
 		Condition.DISTINCT_COMBOS:
@@ -867,6 +879,8 @@ func reward_label(factor: float = 1.0, charm_ids: Array[String] = []) -> String:
 			return "$%d" % CharmEffects.side_bet_money(reward_money(factor), charm_ids)
 		Payout.ENERGY:
 			return "%d ⚡" % reward_energy(factor)
+		Payout.POWERBANK:
+			return "1 Powerbank"
 		Payout.PART:
 			var part := reward_part()
 			return "1 %s" % (part.display_name if part != null else "Modul")

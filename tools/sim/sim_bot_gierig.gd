@@ -131,7 +131,7 @@ func after_throw(sim) -> Dictionary:
 		return {"action": "take", "slots": best}
 	var sample := sample_reroll(engine, best, int(p_float("k", 12)))
 	var gain := float(sample.x) - now
-	# Ein Fumble kostet außer der Hand halbe Rundenpunkte, Kristalle und Faktor.
+	# Ein Fumble kostet außer der Hand halbe Rundenpunkte, Gems und Faktor.
 	var points := run.round_points
 	var lost := float(points - run.fumble_points(points))
 	var pot_value := pot_dollars(run) * run.pot_loss() + 2.0 * float(run.rig.fumble_keep_loss(run.pot.keeps))

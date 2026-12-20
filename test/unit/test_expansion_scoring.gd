@@ -102,7 +102,7 @@ func _observe() -> String:
 		for f in 6:
 			faces += d.faces[f]
 			runes += d.runes_on(f).size()
-	return str([log_lines, run.money, run.energy, run.round_points, run.round_scores, run.pot.crystals, run.pot.keeps, faces, runes,
+	return str([log_lines, run.money, run.energy, run.round_points, run.round_scores, run.pot.gems, run.pot.keeps, faces, runes,
 		run.combo_growth, run.shader_growth, run.shop_price(100), run.credit_limit(), run.pot_payout_pending,
 		engine.block_sizes.size(), run.rig.version_charge, run.rig.loop_count, run.rig.training_rounds])
 
@@ -370,8 +370,8 @@ func test_preview_exposes_the_final_factor() -> void:
 	var ctx := {DiceScoring.CTX_RIG: rig}
 	var dice := _s([5, 5, 1, 2, 4, 8])
 	var v := DiceScoring.base_mult_final(DiceScoring.TWO_KIND, dice, [] as Array[String], [] as Array[String], {}, ctx)
-	assert_eq(v.z, 0.0, "Bootloader: erste Hand ×0")
-	assert_eq(v.x, 20.0)
+	assert_eq(v[2], 0.0, "Bootloader: erste Hand ×0")
+	assert_eq(v[0], 20.0)
 	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, dice, [] as Array[String], false, [] as Array[String], {}, ctx), 0)
 	assert_eq(DiceScoring.best_hand(dice, [] as Array[String], false, [] as Array[String], {}, ctx)["key"], DiceScoring.TWO_KIND,
 		"die Hand bleibt erkannt")
@@ -606,7 +606,7 @@ func test_breakdown_total_matches_scoring_for_random_rigs() -> void:
 			continue
 		# Dieselbe Verschachtelung im Nehmen: Zündungs-Plan und Würfel enden wie die Schrittliste.
 		var shape := DiceScoring.hand_shape(key, dice, ids, ctx)
-		var chip := ComboPartEffects.merged_chip(parts, ComboPartEffects.chain_keys(parts, key, [], 0), 0)
+		var chip := ComboPartEffects.merged_chip(parts, ComboPartEffects.chain_keys(parts, key, []), 0)
 		var sets := DiceScoring.essence_sets_in(ctx)
 		var money_plan := MaterialEffects.plan_activation_money(defs, faces, mats, shape["scored"], ids,
 			int(shape["echo_slot"]), sets, shape["order"], false, int(ctx[DiceScoring.CTX_HANDS_TAKEN]),

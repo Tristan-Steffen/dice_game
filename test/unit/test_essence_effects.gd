@@ -541,13 +541,21 @@ func test_the_farkle_verdict_sees_the_wild_on_both_sides():
 
 # --- Quintessenz: der fünfte Stoff borgt sich die anderen Seelen -------------------
 
-func test_quintessence_borrows_every_other_lying_soul():
-	var sets := EssenceEffects.effective_sets({0: Essence.QUINTESSENCE, 1: Essence.NEON, 2: Essence.RADON})
-	var borrowed := EssenceEffects.set_at(sets, 0)
+func test_quintessence_borrows_only_its_direct_neighbours():
+	var lying := {0: Essence.NEON, 1: Essence.QUINTESSENCE, 2: Essence.RADON, 3: Essence.ARGON}
+	var borrowed := EssenceEffects.set_at(EssenceEffects.effective_sets(lying), 1)
 	assert_true(borrowed.has(Essence.QUINTESSENCE), "die eigene Seele bleibt")
+	assert_true(borrowed.has(Essence.NEON), "links")
+	assert_true(borrowed.has(Essence.RADON), "rechts")
+	assert_false(borrowed.has(Essence.ARGON), "zwei Plätze weg zählt nicht")
+	assert_eq(EssenceEffects.set_at(EssenceEffects.effective_sets(lying), 0), _ids([Essence.NEON]), "die anderen borgen nichts")
+
+func test_alkahest_lets_the_quintessence_borrow_the_whole_hand():
+	var lying := {0: Essence.QUINTESSENCE, 1: Essence.NEON, 3: Essence.RADON}
+	assert_false(EssenceEffects.set_at(EssenceEffects.effective_sets(lying), 0).has(Essence.RADON))
+	var borrowed := EssenceEffects.set_at(EssenceEffects.effective_sets(lying, true), 0)
 	assert_true(borrowed.has(Essence.NEON))
-	assert_true(borrowed.has(Essence.RADON))
-	assert_eq(EssenceEffects.set_at(sets, 1), _ids([Essence.NEON]), "die anderen borgen nichts")
+	assert_true(borrowed.has(Essence.RADON), "mit dem Alkahest die ganze Hand")
 
 func test_a_plain_die_keeps_exactly_its_own_soul():
 	var sets := EssenceEffects.effective_sets({0: Essence.ARGON, 1: Essence.NEON})
@@ -557,8 +565,8 @@ func test_a_plain_die_keeps_exactly_its_own_soul():
 func test_the_borrowed_factor_is_the_max_never_the_product():
 	# DIE Invariante: Argon (2) + Quecksilberdampf (3) ergeben 3, nie 6.
 	var sets := EssenceEffects.effective_sets(
-		{0: Essence.QUINTESSENCE, 1: Essence.ARGON, 2: Essence.MERCURY_VAPOR})
-	var factor := EssenceEffects.activation_factor_of(EssenceEffects.set_at(sets, 0))
+		{0: Essence.ARGON, 1: Essence.QUINTESSENCE, 2: Essence.MERCURY_VAPOR})
+	var factor := EssenceEffects.activation_factor_of(EssenceEffects.set_at(sets, 1))
 	assert_eq(factor, 3, "das Maximum der geborgten Faktoren")
 	assert_ne(factor, 6, "niemals das Produkt")
 
@@ -571,8 +579,8 @@ func test_the_flash_crits_are_borrowable_now():
 	# Xenon und Kugelblitz kriten unbedingt - kein Speicher mehr am Würfel, also
 	# borgt die Quintessenz sie mit: ×1,5 × ×2 = ×3.
 	var sets := EssenceEffects.effective_sets(
-		{0: Essence.QUINTESSENCE, 1: Essence.XENON, 2: Essence.BALL_LIGHTNING})
-	var borrowed := EssenceEffects.set_at(sets, 0)
+		{0: Essence.XENON, 1: Essence.QUINTESSENCE, 2: Essence.BALL_LIGHTNING})
+	var borrowed := EssenceEffects.set_at(sets, 1)
 	assert_true(borrowed.has(Essence.XENON))
 	assert_true(borrowed.has(Essence.BALL_LIGHTNING))
 	assert_almost_eq(EssenceEffects.crit_of(borrowed, 5), 3.0, 0.0001)
@@ -608,8 +616,8 @@ func test_borrowed_lenses_chain():
 
 func test_borrowed_protection_and_growth():
 	var sets := EssenceEffects.effective_sets(
-		{0: Essence.QUINTESSENCE, 1: Essence.NITROGEN, 2: Essence.HELIUM})
-	var borrowed := EssenceEffects.set_at(sets, 0)
+		{0: Essence.NITROGEN, 1: Essence.QUINTESSENCE, 2: Essence.HELIUM})
+	var borrowed := EssenceEffects.set_at(sets, 1)
 	assert_eq(MaterialEffects.loss_shield(borrowed, []), MaterialEffects.LOSS_SHIELD, "Schutzatmosphäre geborgt")
 	assert_eq(EssenceEffects.face_growth_of(borrowed), EssenceEffects.HELIUM_GROWTH,
 		"Helium hebt auch sie")

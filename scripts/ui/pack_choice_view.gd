@@ -120,7 +120,9 @@ func _count() -> int:
 ## Ohne Schild wächst der Druck bis PRINT_GROW_MAX, solange alles paßt.
 ## Rückgabe: cell, pad, bays/grids/beds/labels (je Bucht ein Rect2), fits (alles paßt).
 static func tray_layout(area: Rect2, count: int, cell: float, u: float, bed := Vector2.ZERO,
-		labeled := true) -> Dictionary:
+		labeled := true, printed := true) -> Dictionary:
+	if not printed:
+		return _tray_layout(area, count, 0.0, u, bed, labeled)
 	if not labeled:
 		var grow := PRINT_GROW_MAX
 		while grow > 1.0:
@@ -132,7 +134,7 @@ static func tray_layout(area: Rect2, count: int, cell: float, u: float, bed := V
 
 static func _tray_layout(area: Rect2, count: int, cell: float, u: float, bed: Vector2, labeled: bool) -> Dictionary:
 	var out := {"cell": cell, "pad": 0.0, "air": 0.0, "bays": [], "grids": [], "beds": [], "labels": [], "fits": false}
-	if count <= 0 or area.size.x <= 0.0 or area.size.y <= 0.0 or cell <= 0.0:
+	if count <= 0 or area.size.x <= 0.0 or area.size.y <= 0.0 or cell < 0.0:
 		return out
 	var side := cell * float(GRID)
 	var inner_w := maxf(side, bed.x)
@@ -154,7 +156,7 @@ static func _tray_layout(area: Rect2, count: int, cell: float, u: float, bed: Ve
 		var rect := Rect2(Vector2(area.position.x + air + float(i) * (bay_w + air), top),
 			Vector2(bay_w, bay_h))
 		var mid_x := rect.position.x + bay_w * 0.5
-		var grid := Rect2(Vector2(mid_x - side * 0.5, rect.position.y + pad), Vector2(side, side))
+		var grid := Rect2(Vector2(mid_x - side * 0.5, rect.position.y + (pad if side > 0.0 else 0.0)), Vector2(side, side))
 		var bed_rect := Rect2(Vector2(mid_x - bed.x * 0.5, grid.end.y + pad), bed)
 		(out["bays"] as Array).append(rect)
 		(out["grids"] as Array).append(grid)
@@ -243,7 +245,7 @@ func _frame_rects() -> Dictionary:
 ## Die Buchten (gerechnet, solange das Fenster mißt).
 func _bays() -> Dictionary:
 	var area: Rect2 = _frame_rects()["area"]
-	return tray_layout(area, _count(), item_px.x, _unit(), bed_px(item_px.x), labeled())
+	return tray_layout(area, _count(), item_px.x, _unit(), bed_px(item_px.x), labeled(), printed())
 
 ## Die Namen aller Teile.
 func part_names() -> Array[String]:
@@ -314,6 +316,10 @@ func labeled() -> bool:
 			return true
 	return false
 
+## Seelen haben keine Form: ohne Druck liegt nur der Riegel in der Bucht.
+func printed() -> bool:
+	return choice == null or not labeled()
+
 ## Das Schild unter einer Bucht: Form samt Rahmen und Zellen, darunter die Ladungen (leer ohne Schild).
 func bay_label(index: int) -> String:
 	if choice == null or index < 0 or index >= choice.option_count():
@@ -323,8 +329,7 @@ func bay_label(index: int) -> String:
 		return ""
 	if pack.essence_id != "":
 		var soul := Essence.by_id(pack.essence_id)
-		return "%s\nSeelen-Stempel · %s" % [soul.display_name if soul != null else "Seele",
-			Pack.charge_text(pack)]
+		return soul.display_name if soul != null else "Seele"
 	var cells := StampStick.cells_of(pack).size()
 	var line := "Punkt"
 	if pack.stamp != null:
@@ -435,6 +440,8 @@ func _draw() -> void:
 		var wide := state == "picked" or state == "hover"
 		draw_style_box(_box(ground, rim, u * (0.35 if wide else 0.18), u * 0.8), bay_rect(i))
 		var grid := grid_rect(i)
+		if grid.size.x <= 0.0:
+			continue
 		draw_rect(grid, SEAT_GROUND)
 		var cell := grid.size.x / float(GRID)
 		var line := Color(rim, 0.35)
@@ -787,7 +794,7 @@ func _idle_panel() -> Dictionary:
 	if _hovered >= 0 and _hovered < choice.option_count() and choice.options[_hovered] is Pack:
 		var pack := choice.options[_hovered] as Pack
 		var info := WorkshopInfoView.pack_info(pack)
-		var held := magazin_line(_hovered)
+		var held := magazin_line(_hovered) if pack.essence_id == "" else ""
 		var face := StampShapeView.face_of(pack)
 		if _hover_face >= 0 and _hover_face < StampShapeView.cell_count(face):
 			out["title"] = StampShapeView.cell_hint(StampShapeView.entry(face, _hover_face))

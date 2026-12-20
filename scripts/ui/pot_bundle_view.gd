@@ -133,6 +133,9 @@ static func lines_of(bundle: Dictionary) -> Array[Dictionary]:
 		line.erase("count")
 	return out
 
+const CHARM_RARITY_NAMES := {Charm.RARITY_COMMON: "Gewöhnlich", Charm.RARITY_UNCOMMON: "Ungewöhnlich",
+	Charm.RARITY_RARE: "Selten", Charm.RARITY_LEGENDARY: "Legendär"}
+
 ## Ein Stück in Worten und seiner Kennfarbe.
 static func item_line(item: Dictionary) -> Dictionary:
 	match String(item.get("kind", "")):
@@ -152,6 +155,10 @@ static func item_line(item: Dictionary) -> Dictionary:
 			var rarity := Essence.rarity_name(card.essence_rarity() as Essence.Rarity) if card.essence_rarity() >= 0 else ""
 			return {"text": "Seele %s · %s" % [card.display_name, rarity],
 				"color": Color(minf(glow.r, 1.0), minf(glow.g, 1.0), minf(glow.b, 1.0))}
+		PotBundle.ITEM_CHARM:
+			var charm: Charm = item["charm"]
+			return {"text": "Charm %s · %s" % [charm.display_name, String(CHARM_RARITY_NAMES.get(charm.rarity, ""))],
+				"color": Charm.RARITY_COLORS.get(charm.rarity, CasinoStyle.CARD_TEXT)}
 		PotBundle.ITEM_PART:
 			var part: ComboPart = item["part"]
 			return {"text": "%s · %s" % [part.display_name, part.rarity_name()], "color": part.rarity_color()}

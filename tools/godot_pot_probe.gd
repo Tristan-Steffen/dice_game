@@ -45,13 +45,13 @@ func _zoom(mode: int) -> void:
 	await _wait(CameraRig.ZOOM_DURATION + 0.4)
 
 func _fill(money: int, energy: int, goods: int) -> void:
-	run.pot.crystals = {Pot.TIER_PLAIN: money, Pot.TIER_RARE: energy, Pot.TIER_JACKPOT: goods}
+	run.pot.gems = Pot.split((money) + (energy) * 3 + (goods) * 10)
 	game.call("_pot_hard")
 
 func _readout() -> void:
 	var counter := game.get("pot_counter") as PotCounterBody
 	print("PROBE zählleiste faktor=%s wert=%s selten=%s hauptgewinn=%s" % [counter.factor_label(),
-		counter.digits("value"), counter.digits("rare"), counter.digits("jackpot")])
+		counter.digits("value"), "", ""])
 
 func _play() -> void:
 	await _wait(2.5)
@@ -80,7 +80,7 @@ func _play() -> void:
 	_shot("hub_ohne_wurf")
 	await _zoom(CameraRig.Mode.PIT)
 	# Eine gemischte Einzahlung fällt.
-	var receipt := run.pot.deposit(4, 1.5)
+	var receipt := run.pot.deposit_value(84)
 	print("PROBE einzahlung ", receipt)
 	game.call("_play_pot_deposits", [receipt] as Array[Dictionary])
 	await _wait(0.4)

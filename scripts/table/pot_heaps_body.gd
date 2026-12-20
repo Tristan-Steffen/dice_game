@@ -10,6 +10,7 @@ const KIND_CHIPS := "chips"
 const KIND_CELLS := "cells"
 const KIND_STICK := "stick"
 const KIND_PART := "part"
+const KIND_DISK := "disk"
 ## Luft zwischen Stücken; eine Lage, die nicht mehr paßt, legt sich versetzt darüber.
 const GAP := 0.35
 const LAYER_LIFT := 0.32
@@ -103,6 +104,8 @@ static func entries_of(bundle: Dictionary) -> Array[Dictionary]:
 				sticks.append({"kind": KIND_STICK, "item": item})
 			PotBundle.ITEM_PART:
 				parts.append({"kind": KIND_PART, "item": item})
+			PotBundle.ITEM_CHARM:
+				sticks.append({"kind": KIND_DISK, "item": item})
 			PotBundle.ITEM_MONEY:
 				rest.push_front({"kind": KIND_CHIPS, "item": item})
 			PotBundle.ITEM_ENERGY:
@@ -116,6 +119,8 @@ static func size_of(entry: Dictionary) -> Vector2:
 			return Vector2(StampStick.LENGTH, StampStick.WIDTH)
 		KIND_PART:
 			return Vector2(ComboPartBody.HULL.y, ComboPartBody.HULL.x)
+		KIND_DISK:
+			return Vector2(CharmDiskView.SIZE.x, CharmDiskView.SIZE.z)
 		KIND_CELLS:
 			var n := mini(int(entry["item"]["amount"]), CELL_CAP)
 			return Vector2(CELL_LENGTH, float(n) * CELL_PITCH)
@@ -166,6 +171,13 @@ func _make_piece(entry: Dictionary) -> Node3D:
 			holder.add_child(body)
 			body.setup(item["part"] as ComboPart)
 			inner = body
+		KIND_DISK:
+			holder.name = "Diskette"
+			var disk := CharmDiskView.new(item["charm"] as Charm)
+			disk.name = "Charm"
+			holder.add_child(disk)
+			disk._ready()  # baut die Meshes schon vor dem Baum, sonst mißt item_bounds nichts
+			inner = disk
 		KIND_CELLS:
 			holder.name = "Energie"
 			inner = Node3D.new()

@@ -4,7 +4,7 @@ extends GutTest
 ## weitere Kombinationen samt ihrer Module mitzünden.
 
 const PAIR := DiceScoring.TWO_KIND
-## Genug Energie für jede Brücke und Parallelschaltung; ohne sie bleiben sie dunkel.
+## Genug Energie für jede Parallelschaltung; ohne sie bleibt sie dunkel.
 const FIRST := {DiceScoring.CTX_HANDS_TAKEN: 0, DiceScoring.CTX_ENERGY: 50}
 const LATER := {DiceScoring.CTX_HANDS_TAKEN: 1, DiceScoring.CTX_ENERGY: 50}
 const DRAINED := {DiceScoring.CTX_HANDS_TAKEN: 1, DiceScoring.CTX_ENERGY: 0}
@@ -152,13 +152,14 @@ func test_a_throttled_neighbour_stays_dark() -> void:
 	ctx[DiceScoring.CTX_THROTTLED] = [_key(11)]
 	assert_eq(_score_with(key, [5, 5, 3, 3], layout, ctx), _score_with(key, [5, 5, 3, 3], {}))
 
-func test_a_bridge_without_energy_stays_dark() -> void:
+func test_a_bridge_fires_for_free() -> void:
 	var key := _key(10)
 	var layout := {key: [ComboPart.cross_bridge(), null, null]}
-	assert_eq(_score_with(key, [5, 5, 3, 3], layout, DRAINED), _score_with(key, [5, 5, 3, 3], {}))
-	assert_eq(ComboPartEffects.chain_keys(layout, key, [], 0), [key] as Array[String])
+	assert_eq(ComboPartEffects.chain_keys(layout, key, []), [key, _key(11)] as Array[String])
+	assert_eq(_score_with(key, [5, 5, 3, 3], layout, DRAINED), _score_with(key, [5, 5, 3, 3], layout, LATER),
+		"ohne Energie zündet sie genauso")
 	var breakdown := _breakdown(key, [5, 5, 3, 3], layout)
-	assert_eq(int(breakdown["energy_spent"]), 1, "eine Brücke, eine Energie")
+	assert_eq(int(breakdown["energy_spent"]), 0, "eine Brücke kostet nichts")
 
 func test_die_parts_of_the_neighbour_fire_on_the_taken_dice() -> void:
 	var key := _key(10)

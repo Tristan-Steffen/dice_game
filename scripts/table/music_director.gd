@@ -131,12 +131,16 @@ func track_index() -> int:
 func play_track(index: int) -> void:
 	if _tracks.is_empty():
 		return
-	_track_index = posmod(index, _tracks.size())
+	var next := posmod(index, _tracks.size())
+	# Derselbe Song wieder: die Platte liegt schon, keine Nadel senkt sich, also gleich von vorn.
+	var same := next == _track_index and _track_player.stream == _tracks[next] and not _cued
+	_track_index = next
 	_track_player.stream = _tracks[_track_index]
-	if deferred:
+	if deferred and not same:
 		_track_player.stop()
 		_cued = true
 		return
+	_cued = false
 	_track_player.play()
 
 ## Die Nadel liegt auf Song i: er klingt, sofern er der aufgelegte ist.

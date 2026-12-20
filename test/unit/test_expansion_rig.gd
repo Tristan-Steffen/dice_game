@@ -320,9 +320,9 @@ func test_live_system() -> void:
 	var rig := _rig(Patch.LIVE_SYSTEM)
 	assert_ne(rig.pot_locked(), "", "nie genommen, auch nicht nach dem Boss")
 	assert_true(rig.pot_clears_on_leg())
-	assert_almost_eq(_x(rig.final_steps(FH, {"crystals": 50}), Expansion.BACKUP),
-		1.0 + Patch.LIVE_PER_CRYSTAL / 100.0 * 50.0, 0.0001)
-	assert_true(Patch.text_for(Patch.LIVE_SYSTEM, 0.0).contains(Patch.number(Patch.LIVE_PER_CRYSTAL) + " %"),
+	assert_almost_eq(_x(rig.final_steps(FH, {"gems": 250}), Expansion.BACKUP),
+		1.0 + 250.0 / Patch.LIVE_GEMS_PER_PERCENT / 100.0, 0.0001, "+1 % je 5 Wert im Topf")
+	assert_true(Patch.text_for(Patch.LIVE_SYSTEM, 0.0).contains("je %s Wert" % Patch.number(Patch.LIVE_GEMS_PER_PERCENT)),
 		"der Text nennt die Zahl")
 	assert_false(rig.patch_offerable(Patch.SNAPSHOT))
 

@@ -170,7 +170,7 @@ var _throttled := false
 ## nicht - sie nennt immer nur Grundwert und Mult; die gewählte Kombination leuchtet über ihre Hervorhebung.
 enum Option { OFF, POSSIBLE, BEST }
 var _option := Option.OFF
-var _option_score := 0
+var _option_score := 0.0
 ## Je Platz {part, dimmed, pin, empty_pin, holder, frame, tile, flash}.
 var _sockets: Array[Dictionary] = []
 var _socket_signature := ""
@@ -602,7 +602,7 @@ func throttled() -> bool:
 	return _throttled
 
 ## Der EINE Schreiber der Ansage: Zustand der liegenden Grube für diesen Chip (still in der Anzeige).
-func set_option(state: Option, score := 0) -> void:
+func set_option(state: Option, score := 0.0) -> void:
 	if _option == state and _option_score == score:
 		return
 	_option = state
@@ -613,7 +613,7 @@ func set_option(state: Option, score := 0) -> void:
 func option() -> Option:
 	return _option
 
-func option_score() -> int:
+func option_score() -> float:
 	return _option_score
 
 ## Rampenlicht an/aus: läuft nur, solange der Chip im Licht steht.

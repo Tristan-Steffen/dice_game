@@ -3,9 +3,9 @@ extends RefCounted
 ## Die drei Bündel nach dem Boss-Sieg (docs/plan_topf_buendel.md): Kasse, Ware, Hauptgewinn.
 ## Rein; gewürfelt wird beim Boss-Sieg, das gezeigte Stück ist das gebuchte.
 
-## Wert-Punkte je $ und je Energie; Ware kostet Ladenpreis × POINTS_PER_DOLLAR × WARE_DISCOUNT. [V]
-const POINTS_PER_DOLLAR := 3
-const ENERGY_POINTS := 6
+## Wert je $ und je Energie (×4 seit den Gems, docs/plan_gems.md); Ware kostet Ladenpreis × POINTS_PER_DOLLAR × WARE_DISCOUNT. [U]
+const POINTS_PER_DOLLAR := 12
+const ENERGY_POINTS := 24
 const WARE_DISCOUNT := 0.75
 ## Anteil der Kasse in Energie, soweit die Bank sie faßt. [V]
 const CASH_ENERGY_SHARE := 0.3
@@ -23,6 +23,7 @@ const ITEM_ENERGY := "energy"
 const ITEM_STAMP := "stamp"
 const ITEM_PART := "part"
 const ITEM_SOUL := "soul"
+const ITEM_CHARM := "charm"
 
 const STAMP_TYPES: Array[String] = [Pack.TYPE_NUMBER, Pack.TYPE_MATERIAL, Pack.TYPE_DICE_MOD]
 ## Lose Stempel sind höchstens Groß (Pack.loose_tier).
@@ -44,6 +45,9 @@ static func part_points(part: ComboPart) -> int:
 static func soul_points(rarity: int) -> int:
 	return ware_points(int(Pack.ESSENCE_CARD_PRICES.get(rarity, 0)))
 
+static func charm_points(charm: Charm) -> int:
+	return ware_points(charm.price)
+
 ## Preis eines Stücks Ware in Wert-Punkten.
 static func item_points(item: Dictionary) -> int:
 	match String(item.get("kind", "")):
@@ -51,6 +55,8 @@ static func item_points(item: Dictionary) -> int:
 			return ware_points((item["pack"] as Pack).price)
 		ITEM_PART:
 			return part_points(item["part"] as ComboPart)
+		ITEM_CHARM:
+			return charm_points(item["charm"] as Charm)
 		ITEM_ENERGY:
 			return int(item["amount"]) * ENERGY_POINTS
 		ITEM_MONEY:
@@ -81,7 +87,13 @@ static func roll(run: GameRun, value: int, rng: RandomNumberGenerator = null) ->
 		return out
 	var goods := goods_bundle(value, rng, room)
 	out.append(goods)
-	var jackpot := jackpot_bundle(value, owned, rng, room)
+	var charm_room := maxi(0, run.charm_capacity() - run.owned_charms.size()) if run != null else -1
+	var charm_pool := Charm.offerable(Charm.all(), run.pool_essence_ids() if run != null else ([] as Array[String]))
+	var held: Array[String] = []
+	if run != null:
+		for charm in run.owned_charms:
+			held.append(charm.id)
+	var jackpot := jackpot_bundle(value, owned, rng, room, charm_room, charm_pool, held)
 	if signature(jackpot) == signature(goods):
 		jackpot = _energy_heavy(jackpot, value, space)
 	if signature(jackpot) != signature(goods):
@@ -122,31 +134,83 @@ static func goods_bundle(value: int, rng: RandomNumberGenerator = null, room := 
 	_add_cash(items, rest, 0)
 	return _bundle(GOODS, items)
 
-## Hauptgewinn: EINE Seelen-Karte der höchsten bezahlbaren Rarität, der Rest als Geld; ohne
-## bezahlbare Seele das eine teuerste Stück Ware (ein Modul nur mit freiem Steckplatz).
-static func jackpot_bundle(value: int, owned: Array[String],
-		rng: RandomNumberGenerator = null, room := -1) -> Dictionary:
-	var piece := {}
-	for rarity in range(int(Essence.Rarity.LEGENDARY), int(Essence.Rarity.COMMON) - 1, -1):
-		if soul_points(rarity) > value:
-			continue
-		var soul := DiceOffer.roll_tradeable_soul(owned, rarity, rng)
-		if soul != "":
-			piece = {"kind": ITEM_SOUL, "pack": Pack.essence_card(soul)}
-			break
-	if piece.is_empty():
-		var stamp := pick_stamp(value, rng, true)
-		var part := pick_part(value, rng, true) if room != 0 else {}
-		piece = stamp
-		if not part.is_empty() and (stamp.is_empty() or item_points(part) > item_points(stamp)):
-			piece = part
+## Hauptgewinn: legendäre Seelen und Charms im Wechsel, so viele das Budget trägt (keine doppelt,
+## Charms nur in freie Projektoren), der Rest als Geld. Reicht es für keines, die beste bezahlbare Seele
+## oder der beste Charm, sonst das teuerste Stück Ware (ein Modul nur mit freiem Steckplatz).
+static func jackpot_bundle(value: int, owned: Array[String], rng: RandomNumberGenerator = null,
+		room := -1, charm_room := -1, charm_pool: Array[Charm] = [], held: Array[String] = []) -> Dictionary:
+	if charm_pool.is_empty():
+		charm_pool = Charm.offerable(Charm.all(), [] as Array[String])
 	var items: Array[Dictionary] = []
 	var rest := value
-	if not piece.is_empty():
+	var taken: Array[String] = owned.duplicate()
+	var charms_left := charm_room
+	var soul_turn := true
+	for i in GOODS_GUARD:
+		var soul := _jackpot_soul(rest, taken, Essence.Rarity.LEGENDARY, rng)
+		var charm := _jackpot_charm(rest, held, charms_left, charm_pool, Charm.RARITY_LEGENDARY, rng)
+		var piece := soul if soul_turn or charm.is_empty() else charm
+		if piece.is_empty():
+			piece = charm
+		if piece.is_empty():
+			break
+		if String(piece["kind"]) == ITEM_SOUL:
+			taken.append((piece["pack"] as Pack).essence_id)
+		else:
+			held.append((piece["charm"] as Charm).id)
+			charms_left -= 1
 		items.append(piece)
 		rest -= item_points(piece)
+		soul_turn = not soul_turn
+	if items.is_empty():
+		var piece := {}
+		for rarity in range(int(Essence.Rarity.EPIC), int(Essence.Rarity.COMMON) - 1, -1):
+			piece = _jackpot_soul(value, taken, rarity, rng)
+			if not piece.is_empty():
+				break
+		for rarity: String in [Charm.RARITY_RARE, Charm.RARITY_UNCOMMON, Charm.RARITY_COMMON]:
+			var charm := _jackpot_charm(value, held, charms_left, charm_pool, rarity, rng)
+			if not charm.is_empty() and (piece.is_empty() or item_points(charm) > item_points(piece)):
+				piece = charm
+				break
+		if piece.is_empty():
+			var stamp := pick_stamp(value, rng, true)
+			var part := pick_part(value, rng, true) if room != 0 else {}
+			piece = stamp
+			if not part.is_empty() and (stamp.is_empty() or item_points(part) > item_points(stamp)):
+				piece = part
+		if not piece.is_empty():
+			items.append(piece)
+			rest -= item_points(piece)
 	_add_cash(items, rest, 0)
 	return _bundle(JACKPOT, items)
+
+## Eine bezahlbare Seelen-Karte genau dieser Rarität, die noch nicht genommen ist ({} = keine).
+static func _jackpot_soul(budget: int, taken: Array[String], rarity: int, rng: RandomNumberGenerator) -> Dictionary:
+	if soul_points(rarity) > budget:
+		return {}
+	var pool: Array[String] = []
+	for essence in Essence.tradeable():
+		if int(essence.rarity) == rarity and not taken.has(essence.id):
+			pool.append(essence.id)
+	if pool.is_empty():
+		return {}
+	var pick := (rng.randi_range(0, pool.size() - 1) if rng != null else randi_range(0, pool.size() - 1))
+	return {"kind": ITEM_SOUL, "pack": Pack.essence_card(pool[pick])}
+
+## Ein bezahlbarer Charm genau dieser Rarität, den der Spieler nicht hält ({} = keiner oder kein Projektor frei).
+static func _jackpot_charm(budget: int, held: Array[String], room: int, pool: Array[Charm], rarity: String,
+		rng: RandomNumberGenerator) -> Dictionary:
+	if room == 0:
+		return {}
+	var fits: Array[Charm] = []
+	for charm in pool:
+		if charm.rarity == rarity and not held.has(charm.id) and charm_points(charm) <= budget:
+			fits.append(charm)
+	if fits.is_empty():
+		return {}
+	var pick := (rng.randi_range(0, fits.size() - 1) if rng != null else randi_range(0, fits.size() - 1))
+	return {"kind": ITEM_CHARM, "charm": fits[pick]}
 
 ## Ein bezahlbarer Stempel ({} = keiner): die Größe nach Pack.TIER_WEIGHTS (für den Topf ungemessen),
 ## die Sorte nach Regal-Gewicht; top nimmt die größte.

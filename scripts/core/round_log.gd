@@ -92,10 +92,10 @@ static func flatten(breakdown: Dictionary, charm_ids: Array[String] = []) -> Arr
 	var overrides: Dictionary = {}
 
 	var combo: Dictionary = breakdown.get("combo", {})
-	var combo_base := int(combo.get("base_add", 0))
+	var combo_base := float(combo.get("base_add", 0))
 	var combo_mult := float(combo.get("mult_add", 0))
-	steps.append(_step(STEP_COMBO, "%s · +%d Punkte · +%s Mult" % [
-			DiceScoring.label_for(String(breakdown.get("key", ""))), combo_base,
+	steps.append(_step(STEP_COMBO, "%s · +%s Punkte · +%s Mult" % [
+			DiceScoring.label_for(String(breakdown.get("key", ""))), ScoreBreakdown.format_points(combo_base),
 			ScoreBreakdown.format_number(combo_mult)],
 		combo_base, combo_mult, overrides))
 
@@ -104,7 +104,7 @@ static func flatten(breakdown: Dictionary, charm_ids: Array[String] = []) -> Arr
 	for factor_step: Dictionary in breakdown.get("combo_factor_steps", []):
 		var factor := _step(STEP_COMBO_FACTOR,
 			"%s · Kombination ×3" % charm_name(Charm.DOUBLE_BOTTOM),
-			int(factor_step.get("base_after", 0)), float(factor_step.get("mult_after", 0.0)),
+			float(factor_step.get("base_after", 0)), float(factor_step.get("mult_after", 0.0)),
 			overrides)
 		factor["charm_indices"] = _int_list(factor_step.get("charm_indices", []))
 		steps.append(factor)
@@ -114,8 +114,8 @@ static func flatten(breakdown: Dictionary, charm_ids: Array[String] = []) -> Arr
 		var step_key := String(part_step.get("key", key))
 		var part_parts: Array[String] = ["%s aktiviert" % DiceScoring.label_for(step_key)
 			if bool(part_step.get("activated", false)) else part_name(String(part_step.get("part_id", "")))]
-		_add_amounts(part_parts, int(part_step.get("base_add", 0)), float(part_step.get("mult_add", 0)))
-		var part := _step(STEP_PART, " · ".join(part_parts), int(part_step.get("base_after", 0)),
+		_add_amounts(part_parts, float(part_step.get("base_add", 0)), float(part_step.get("mult_add", 0)))
+		var part := _step(STEP_PART, " · ".join(part_parts), float(part_step.get("base_after", 0)),
 			float(part_step.get("mult_after", 1.0)), overrides)
 		_mark_parts(part, step_key, [int(part_step.get("slot", -1))])
 		steps.append(part)
@@ -132,7 +132,7 @@ static func flatten(breakdown: Dictionary, charm_ids: Array[String] = []) -> Arr
 		var crit_x := float(crit_step.get("crit_x", 1.0))
 		var part_crit := _step(STEP_CRIT, "%s %s" % [part_name(String(crit_step.get("part_id", ""))),
 				ScoreBreakdown.format_mult(crit_x)],
-			int(crit_step.get("base_after", 0)), float(crit_step.get("mult_after", 1.0)), overrides)
+			float(crit_step.get("base_after", 0)), float(crit_step.get("mult_after", 1.0)), overrides)
 		part_crit["crit_x"] = crit_x
 		_mark_parts(part_crit, String(crit_step.get("key", key)), [int(crit_step.get("slot", -1))])
 		steps.append(part_crit)
@@ -142,30 +142,30 @@ static func flatten(breakdown: Dictionary, charm_ids: Array[String] = []) -> Arr
 
 	for rig_step: Dictionary in breakdown.get("expansion_steps", []):
 		var rig_parts: Array[String] = [rig_label(rig_step)]
-		_add_amounts(rig_parts, int(rig_step.get("base_add", 0)), float(rig_step.get("mult_add", 0.0)))
+		_add_amounts(rig_parts, float(rig_step.get("base_add", 0)), float(rig_step.get("mult_add", 0.0)))
 		var rig_x := float(rig_step.get("x", 1.0))
 		if not is_equal_approx(rig_x, 1.0):
 			rig_parts.append(ScoreBreakdown.format_mult(rig_x))
-		var expansion := _step(STEP_EXPANSION, " · ".join(rig_parts), int(rig_step.get("base_after", 0)),
+		var expansion := _step(STEP_EXPANSION, " · ".join(rig_parts), float(rig_step.get("base_after", 0)),
 			float(rig_step.get("mult_after", 1.0)), overrides)
 		expansion["expansion"] = String(rig_step.get("expansion", ""))
 		expansion["patch"] = String(rig_step.get("patch", ""))
 		expansion["crit_x"] = rig_x
 		steps.append(expansion)
 
-	var merge_total := int(breakdown.get("merge_total", 0))
-	var final_base := int(breakdown.get("base", 0))
+	var merge_total := float(breakdown.get("merge_total", 0.0))
+	var final_base := float(breakdown.get("base", 0))
 	var final_mult := float(breakdown.get("mult", 1.0))
-	var merge := _step(STEP_MERGE, "Verschmelzen: %d × %s = %d" % [
-			final_base, ScoreBreakdown.format_number(final_mult), merge_total],
+	var merge := _step(STEP_MERGE, "Verschmelzen: %s × %s = %s" % [
+			ScoreBreakdown.format_points(final_base), ScoreBreakdown.format_number(final_mult), ScoreBreakdown.format_points(merge_total)],
 		final_base, final_mult, overrides)
 	merge["total_after"] = merge_total
 	steps.append(merge)
 
 	for final: Dictionary in breakdown.get("final_steps", []):
-		var final_total := int(final.get("total_after", 0))
-		var final_step := _step(STEP_FINAL, "%s · %s → %d" % [rig_label(final),
-				ScoreBreakdown.format_mult(float(final.get("x", 1.0))), final_total],
+		var final_total := float(final.get("total_after", 0.0))
+		var final_step := _step(STEP_FINAL, "%s · %s → %s" % [rig_label(final),
+				ScoreBreakdown.format_mult(float(final.get("x", 1.0))), ScoreBreakdown.format_points(final_total)],
 			final_base, final_mult, overrides)
 		final_step["total_after"] = final_total
 		final_step["expansion"] = String(final.get("expansion", ""))
@@ -174,10 +174,10 @@ static func flatten(breakdown: Dictionary, charm_ids: Array[String] = []) -> Arr
 		steps.append(final_step)
 
 	for post: Dictionary in breakdown.get("post_steps", []):
-		var total_after := int(post.get("total_after", 0))
-		var post_step := _step(STEP_POST, "%s · %s → %d" % [
+		var total_after := float(post.get("total_after", 0.0))
+		var post_step := _step(STEP_POST, "%s · %s → %s" % [
 				String(post.get("label", _charm_label(post.get("charm_indices", []), charm_ids))),
-				ScoreBreakdown.format_mult(float(post.get("total_x", 1.0))), total_after],
+				ScoreBreakdown.format_mult(float(post.get("total_x", 1.0))), ScoreBreakdown.format_points(total_after)],
 			final_base, final_mult, overrides)
 		post_step["total_after"] = total_after
 		post_step["charm_indices"] = _int_list(post.get("charm_indices", []))
@@ -186,8 +186,8 @@ static func flatten(breakdown: Dictionary, charm_ids: Array[String] = []) -> Arr
 	for step: Dictionary in steps:
 		if not (step["part_slots"] as Array).is_empty() and String(step["part_key"]) == "":
 			step["part_key"] = key
-	var total := int(breakdown.get("total", 0))
-	var result := _step(STEP_RESULT, "Ergebnis: %d Punkte" % total, final_base, final_mult, overrides)
+	var total := float(breakdown.get("total", 0.0))
+	var result := _step(STEP_RESULT, "Ergebnis: %s Punkte" % ScoreBreakdown.format_points(total), final_base, final_mult, overrides)
 	result["total_after"] = total
 	steps.append(result)
 	return steps
@@ -198,8 +198,8 @@ static func _append_firing(steps: Array[Dictionary], firing: Dictionary, slot: i
 		charm_ids: Array[String], overrides: Dictionary) -> void:
 	var value := int(firing.get("value", 0))
 	var parts: Array[String] = ["Würfel %d" % value]
-	_add_amounts(parts, int(firing.get("base_add", 0)), float(firing.get("mult_add", 0)))
-	var charm_base := int(firing.get("charm_base_add", 0))
+	_add_amounts(parts, float(firing.get("base_add", 0)), float(firing.get("mult_add", 0)))
+	var charm_base := float(firing.get("charm_base_add", 0))
 	var charm_mult := int(firing.get("charm_mult_add", 0))
 	if charm_base != 0 or charm_mult != 0:
 		var charm_part: Array[String] = [_charm_label(firing.get("die_charm_indices", []), charm_ids)]
@@ -208,7 +208,7 @@ static func _append_firing(steps: Array[Dictionary], firing: Dictionary, slot: i
 	if firing.has("value_after"):
 		overrides[slot] = int(firing["value_after"])
 	var step := _step(STEP_FIRING, " · ".join(parts),
-		int(firing.get("charm_base_after", firing.get("base_after", 0))),
+		float(firing.get("charm_base_after", firing.get("base_after", 0))),
 		float(firing.get("charm_mult_after", firing.get("mult_after", 1.0))), overrides)
 	step["part_slots"] = _int_list(firing.get("part_slots", []))
 	step["part_foreign"] = firing.get("part_foreign", [])
@@ -225,9 +225,9 @@ static func _append_link(steps: Array[Dictionary], link: Dictionary, slot: int,
 	var face := int(link.get("face", 0))
 	var head := "Röntgen → Seite %d" % (face + 1)
 	var parts: Array[String] = [head]
-	_add_amounts(parts, int(link.get("base_add", 0)), float(link.get("mult_add", 0)))
+	_add_amounts(parts, float(link.get("base_add", 0)), float(link.get("mult_add", 0)))
 	var step := _step(kind, " · ".join(parts),
-		int(link.get("charm_base_after", link.get("base_after", 0))),
+		float(link.get("charm_base_after", link.get("base_after", 0))),
 		float(link.get("charm_mult_after", link.get("mult_after", 1.0))), overrides)
 	step["slot"] = slot
 	step["flash_slot"] = slot
@@ -248,7 +248,7 @@ static func _append_crits(steps: Array[Dictionary], entry: Dictionary, slot: int
 		var firedamp := int(crit.get("firedamp_add", 0))
 		if firedamp != 0:
 			label += " · +%d Punkte" % firedamp
-		var step := _step(STEP_CRIT, label, int(crit.get("base_after", 0)),
+		var step := _step(STEP_CRIT, label, float(crit.get("base_after", 0)),
 			float(crit.get("mult_after", 1.0)), overrides)
 		step["slot"] = slot
 		step["flash_slot"] = slot
@@ -266,16 +266,16 @@ static func _append_charm(steps: Array[Dictionary], charm_step: Dictionary,
 	if not pulses.is_empty():
 		for pulse: Dictionary in pulses:
 			var pulse_parts: Array[String] = [charm_text]
-			_add_amounts(pulse_parts, int(pulse.get("base", 0)), float(pulse.get("mult", 0)))
+			_add_amounts(pulse_parts, float(pulse.get("base", 0)), float(pulse.get("mult", 0)))
 			var pulse_step := _step(STEP_CHARM_PULSE, " · ".join(pulse_parts),
-				int(pulse.get("base_after", 0)), float(pulse.get("mult_after", 1.0)), overrides)
+				float(pulse.get("base_after", 0)), float(pulse.get("mult_after", 1.0)), overrides)
 			pulse_step["slot"] = int(pulse.get("slot", -1))
 			pulse_step["flash_slot"] = int(pulse.get("slot", -1))
 			pulse_step["charm_indices"] = indices.duplicate()
 			steps.append(pulse_step)
 		return
 	var parts: Array[String] = [charm_text]
-	_add_amounts(parts, int(charm_step.get("base_add", 0)), float(charm_step.get("mult_add", 0)))
+	_add_amounts(parts, float(charm_step.get("base_add", 0)), float(charm_step.get("mult_add", 0)))
 	var base_x := int(charm_step.get("base_x", 1))
 	if base_x != 1:
 		parts.append("Basis %s" % ScoreBreakdown.format_mult(float(base_x)))
@@ -286,7 +286,7 @@ static func _append_charm(steps: Array[Dictionary], charm_step: Dictionary,
 		parts.append("Rampenlicht")
 	var crit_x := float(charm_step.get("crit_x", 1.0))
 	var kind := STEP_CRIT if not is_equal_approx(crit_x, 1.0) else STEP_CHARM
-	var step := _step(kind, " · ".join(parts), int(charm_step.get("base_after", 0)),
+	var step := _step(kind, " · ".join(parts), float(charm_step.get("base_after", 0)),
 		float(charm_step.get("mult_after", 1.0)), overrides)
 	step["crit_x"] = crit_x
 	step["charm_indices"] = indices
@@ -310,7 +310,7 @@ static func part_name(id: String) -> String:
 	return part.display_name if part != null else "Modul"
 
 ## Grundgerüst jedes Schritts - die Überschreibungen reisen als Momentaufnahme mit.
-static func _step(kind: String, label: String, base_after: int, mult_after: float,
+static func _step(kind: String, label: String, base_after: float, mult_after: float,
 		overrides: Dictionary) -> Dictionary:
 	var no_charms: Array[int] = []
 	return {
@@ -331,9 +331,9 @@ static func _step(kind: String, label: String, base_after: int, mult_after: floa
 		"part_foreign": [],
 	}
 
-static func _add_amounts(parts: Array[String], base_add: int, mult_add: float) -> void:
-	if base_add != 0:
-		parts.append("+%d Punkte" % base_add)
+static func _add_amounts(parts: Array[String], base_add: float, mult_add: float) -> void:
+	if base_add != 0.0:
+		parts.append("+%s Punkte" % ScoreBreakdown.format_points(base_add))
 	if not is_zero_approx(mult_add):
 		parts.append("+%s Mult" % ScoreBreakdown.format_number(mult_add))
 

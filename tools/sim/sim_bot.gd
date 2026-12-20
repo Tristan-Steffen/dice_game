@@ -41,7 +41,7 @@ func pick_expansion(_sim, offers: Array[String]) -> String:
 func pick_firmware(_sim, offers: Array[Patch]) -> int:
 	return 0 if not offers.is_empty() else -1
 
-## Grober Dollarwert der Kristalle im Topf (Wert in Kasse-Punkten).
+## Grober Dollarwert der Gems im Topf (Wert in Kasse-Punkten).
 static func pot_dollars(run: GameRun) -> float:
 	return float(run.pot.value()) / float(PotBundle.POINTS_PER_DOLLAR)
 

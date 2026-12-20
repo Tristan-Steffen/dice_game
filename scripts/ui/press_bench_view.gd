@@ -25,6 +25,10 @@ signal soul_struck(bay: int, essence_id: String)
 signal block_struck(block: int)
 ## ENTLADEN schaltete um.
 signal discharge_changed(on: bool)
+## Eine Block-Taste: der Spieler will Block k auf der Bank.
+signal block_chosen(block: int)
+## FERTIG: weiter in die Grube.
+signal done_pressed
 
 const BLOCK := 6
 ## Bretter der Bank: Bucht = Brett × BLOCK + Spalte.
@@ -34,10 +38,16 @@ const BOARDS := GameRun.BENCH_BLOCKS
 const SIDE_GAP_UNITS := 9.5
 const FRAME_UNITS := 1.2
 const BAY_PAD_UNITS := 1.6
-## Die Tasten stehen rechts am Brett (PRÄGEN breit, ENDZIFFER darunter).
+## Die Tasten stehen rechts am Brett (ANWENDEN breit, ENDZIFFER darunter).
 const KEYS_ROW_UNITS := 11.0
 const PRESS_KEY_SHARE := 1.6
 const KEY_GAP_UNITS := 4.0
+## Block-Leiste und FERTIG unter ENTLADEN: Höhe je Zeile in Tasten-Zeilen, Fugen enger.
+const BLOCK_KEY_SHARE := 0.8
+const DONE_KEY_SHARE := 0.9
+const LOWER_GAP_SHARE := 0.5
+## So viele Block-Tasten stehen immer, auch wenn der Vorrat weniger Blöcke hat.
+const BLOCK_KEYS := GameRun.POOL_SIZE / GameRun.BLOCK_SIZE
 ## Vom Brett zu den Tasten: so beginnen sie bündig mit dem Info-Schirm rechts des Lagers.
 const KEYS_SIDE_UNITS := 10.6
 ## Fuge zwischen den Teilen der rechten Spalte (0,8 Welt).
@@ -78,8 +88,10 @@ const INVALID_RIM := Color("#ff4d4d")
 
 const STEP_SOUL := "Klick auf einen Würfel · die Seele zieht ein"
 const SOUL_REPLACES := "Ersetzt %s"
-const PRESS_TEXT := "PRÄGEN"
-const PRESS_COUNT_TEXT := "PRÄGEN %d/%d"
+const PRESS_TEXT := "ANWENDEN"
+## Wo der Geist eines frisch gewählten Stempels liegt, bis der Zeiger aufs Brett kommt.
+const HOME_CELL := Vector2i(2, 2)
+const PRESS_COUNT_TEXT := "ANWENDEN %d/%d"
 const PRESS_DISCHARGE := "%d Prägungen · %s"
 const DISCHARGE_LINE := "Entladen: %d Prägungen auf %s · %d Energie"
 const DISCHARGE_TEXT := "ENTLADEN"
@@ -91,16 +103,24 @@ const FLASHOVER_TEXT := "%s (+%s %% weiterer)"
 const PRESS_READY := "%d Stempel · %s"
 const BLOCKS_TEXT := "Blöcke %d + %d"
 const BLOCK_TEXT := "Block %d"
-const RUNNING_TEXT := "PRÄGT %d / %d"
+const RUNNING_TEXT := "WIRKT %d / %d"
 const SKIP_TEXT := "Klick springt ans Ende"
 const DIGITS_TEXT := "ENDZIFFER"
 const DIGITS_SUB_ON := "157 → 7"
 const DIGITS_SUB_OFF := "ganze Zahl"
 const DIGITS_TITLE := "Endziffer"
+const BLOCK_KEY_TITLE := "Block %d"
+const BLOCK_KEY_SUB_ON := "liegt auf der Bank"
+const BLOCK_KEY_SUB_PICK := "Klick legt ihn auf die Bank"
+const BLOCK_KEY_SUB_LOCKED := "gesperrt"
+const BLOCK_KEY_BODY := "Wähle, welcher Block auf die Bank kommt. Ein Wechsel schickt gesteckte Stempel heim; nach der Prägung der Runde bleibt die Wahl stehen."
+const DONE_TEXT := "FERTIG"
+const DONE_SUB := "zur Grube"
+const DONE_BODY := "Fährt an die Grube. Die Werkstatt bleibt bis zum ersten Wurf offen."
 const DIGITS_BODY := "Zeigt auf dem Brett von jeder Zahl nur die letzte Ziffer – die zählt für Kombinationen. Nur Anzeige."
 const STEP_CARD := "Stempel aus dem Lager wählen"
 const STEP_PLACE := "Klick aufs Brett heftet · Rechtsklick dreht"
-const STEP_READY := "Bereit – PRÄGEN drücken"
+const STEP_READY := "Bereit – ANWENDEN drücken"
 const ERROR_TEXTS := {
 	"row": "Kein Block auf der Bank",
 	"empty": "Erst einen Stempel in einen Leser stecken",
@@ -120,6 +140,7 @@ const ERROR_TEXTS := {
 	"soul_precise_only": "Seelen entladen nicht – nur genau prägen",
 	"banned": "Werkstattsperre",
 	"spent": "Prägung dieser Runde verbraucht",
+	"block": "Block steht bis zur nächsten Runde fest",
 	"board_catalyst": "Die Erdungsklemme steckt nur im Leser",
 	"board_soul": "Seelen auf die Fassung über einem Würfel",
 }
@@ -269,6 +290,14 @@ static func layout(pool: Rect2, u: float, width := 0.0, edge := 0.0, rise := 0.0
 	var digits := Rect2(Vector2(keys_x, press.end.y + key_gap), Vector2(keys_w, keys_h))
 	# ENTLADEN hat immer seinen Platz, auch ohne Entlader: der Grundriß hängt nie am Inhalt.
 	var unload := Rect2(Vector2(keys_x, digits.end.y + key_gap), Vector2(keys_w, keys_h))
+	var lower_gap := key_gap * LOWER_GAP_SHARE
+	var block_keys: Array[Rect2] = []
+	var block_w := (keys_w - lower_gap * float(BLOCK_KEYS - 1)) / float(BLOCK_KEYS)
+	for k in BLOCK_KEYS:
+		block_keys.append(Rect2(Vector2(keys_x + float(k) * (block_w + lower_gap), unload.end.y + lower_gap),
+			Vector2(block_w, keys_h * BLOCK_KEY_SHARE)))
+	var blocks := block_keys[0].merge(block_keys[BLOCK_KEYS - 1])
+	var done := Rect2(Vector2(keys_x, blocks.end.y + lower_gap), Vector2(keys_w, keys_h * DONE_KEY_SHARE))
 	var strip := Rect2(pool.position.x, maxf(pool.end.y, bench.end.y) + u * STRIP_GAP_UNITS,
 		bench.end.x - pool.position.x, u * STRIP_UNITS)
 	var matrix := Rect2(strip.position, Vector2(pool.size.x, strip.size.y))
@@ -278,13 +307,14 @@ static func layout(pool: Rect2, u: float, width := 0.0, edge := 0.0, rise := 0.0
 	# nur die Matrix.
 	var column_w := minf(COLUMN_WORLD * w, right_edge - keys_x)
 	if right_edge > 0.0 and column_w >= COLUMN_WORLD * w * 0.6:
-		info = Rect2(Vector2(keys_x, unload.end.y + u * COLUMN_GAP_UNITS), Vector2(column_w, u * INFO_COLUMN_UNITS))
+		info = Rect2(Vector2(keys_x, done.end.y + u * COLUMN_GAP_UNITS), Vector2(column_w, u * INFO_COLUMN_UNITS))
 		strip = Rect2(strip.position, Vector2(matrix.size.x, strip.size.y))
 	return {"bench": bench, "board": board, "boards": boards, "bays": bays, "nets": nets, "beds": bays,
 		"sockets": sockets, "plates": plates, "names": plates, "cell": cell, "u": u,
 		"strip": strip, "matrix": matrix, "info": info, "band": band, "sockel": sockel,
-		"windows": windows, "lips": lips, "stubs": stubs, "keys": press.merge(digits).merge(unload),
-		"press": press, "digits": digits, "discharge": unload, "area": bench.merge(strip).merge(info)}
+		"windows": windows, "lips": lips, "stubs": stubs, "keys": press.merge(digits).merge(unload).merge(blocks).merge(done),
+		"press": press, "digits": digits, "discharge": unload, "blocks": blocks, "block_keys": block_keys,
+		"done": done, "area": bench.merge(strip).merge(info)}
 
 ## Stellt das Fenster: es deckt Bank ∪ Streifen, Klicks nimmt es nur auf hit_rects().
 func place(pool: Rect2, u: float, width := 0.0, edge := 0.0) -> void:
@@ -395,6 +425,50 @@ func digits_rect() -> Rect2:
 
 func discharge_rect() -> Rect2:
 	return part_rect("discharge")
+
+## Block-Taste k (0 .. BLOCK_KEYS-1).
+func block_key_rect(k: int) -> Rect2:
+	return _pick(_layout.get("block_keys", []), k)
+
+func done_rect() -> Rect2:
+	return part_rect("done")
+
+## Gesperrt von außen (scene_root: die Runde ist festgezurrt).
+var choice_locked := false:
+	set(value):
+		if choice_locked == value:
+			return
+		choice_locked = value
+		queue_redraw()
+
+## Block k auf der Bank wählbar? Nur mit Würfeln, vor der Prägung der Runde und ohne Zeremonie.
+func block_key_enabled(k: int) -> bool:
+	return run != null and not choice_locked and _cer.is_empty() and k >= 0 and k < run.block_count() \
+		and run.press_allowed()
+
+## Anzeige einer Block-Taste: {number, selected, enabled, exists}.
+func block_key_state(k: int) -> Dictionary:
+	var exists := run != null and k < run.block_count()
+	return {"number": k + 1, "selected": exists and row_of(0) == k, "enabled": block_key_enabled(k),
+		"exists": exists}
+
+## Die Block-Taste unter dem Pixel (-1 = keine).
+func block_key_at(pixel: Vector2) -> int:
+	for k in BLOCK_KEYS:
+		if block_key_rect(k).has_point(pixel):
+			return k
+	return -1
+
+func show_block_key_info(k: int) -> void:
+	var state := block_key_state(k)
+	var sub := BLOCK_KEY_SUB_ON if bool(state["selected"]) \
+		else (BLOCK_KEY_SUB_PICK if bool(state["enabled"]) else BLOCK_KEY_SUB_LOCKED)
+	show_text_info({"title": BLOCK_KEY_TITLE % (k + 1), "sub": sub,
+		"sub_tint": GOLD if bool(state["selected"]) else (MUTED if bool(state["enabled"]) else INVALID_RIM),
+		"body": BLOCK_KEY_BODY})
+
+func show_done_info() -> void:
+	show_text_info({"title": DONE_TEXT, "sub": DONE_SUB, "body": DONE_BODY})
 
 ## Was Klick und Zeiger trägt (Display-Pixel): Brett samt Band, Tasten, Matrix. Unter den Tasten
 ## liegt der Info-Schirm, darum nie die ganze Bank.
@@ -608,7 +682,7 @@ func pick_up(uid: int) -> bool:
 		plan_changed.emit()
 		return true
 	_park_held()
-	_held = {"uid": uid, "cell": _grip(pack.stamp), "turns": 0}
+	_held = {"uid": uid, "cell": _grip(pack.stamp), "turns": 0, "at": HOME_CELL}
 	_refresh()
 	plan_changed.emit()
 	return true
@@ -799,13 +873,14 @@ func _target_at(pixel: Vector2, pack: Pack) -> Dictionary:
 			reason = "soul_twice"
 		return {"over": "soul", "board": board, "col": slot, "valid": reason == "", "reason": reason,
 			"cells": [Vector2i(slot, -1)] as Array[Vector2i]}
+	var at: Vector2i = _held.get("at", HOME_CELL)
 	var hit := cell_at(pixel)
-	if hit.is_empty():
-		return {}
-	var at := Vector2i(int(hit["die"]), DieNet.LINE.find(int(hit["face"])))
+	if not hit.is_empty():
+		at = Vector2i(int(hit["die"]), DieNet.LINE.find(int(hit["face"])))
 	if pack.is_catalyst() or pack.stamp == null:
-		return {"over": "board", "board": int(hit["board"]), "col": at.x, "row": at.y, "valid": false,
+		return {"over": "board", "board": 0, "col": at.x, "row": at.y, "valid": false,
 			"reason": "board_catalyst", "cells": [at] as Array[Vector2i]}
+	at = _clamped(pack.stamp, at, int(_held["cell"]), int(_held["turns"]))
 	var lay := {"col": at.x, "row": at.y, "cell": int(_held["cell"]), "turns": int(_held["turns"])}
 	var cells := _lay_cells(pack.stamp, lay)
 	var reason := ""
@@ -818,8 +893,22 @@ func _target_at(pixel: Vector2, pack: Pack) -> Dictionary:
 			for board in _rows.size():
 				if not _die_exists(board, field.x):
 					reason = "placement"
-	return {"over": "board", "board": int(hit["board"]), "col": at.x, "row": at.y, "cells": cells,
+	return {"over": "board", "board": 0, "col": at.x, "row": at.y, "cells": cells,
 		"valid": reason == "", "reason": reason}
+
+## Schiebt die Griffzelle so, daß die ganze Form im Brett liegt: der Rand hält sie auf.
+static func _clamped(stamp: BossStamp, at: Vector2i, cell: int, turns: int) -> Vector2i:
+	var offs := stamp.offsets(turns)
+	if cell < 0 or cell >= offs.size():
+		return at
+	var low := Vector2i(1 << 20, 1 << 20)
+	var high := -low
+	for off in offs:
+		low = low.min(off - offs[cell])
+		high = high.max(off - offs[cell])
+	var top := Vector2i(BossStamp.BOARD_COLUMNS - 1, BossStamp.BOARD_ROWS - 1)
+	# Paßt die Form nicht ganz hinein, gewinnt der obere linke Rand.
+	return Vector2i(maxi(mini(at.x, top.x - high.x), -low.x), maxi(mini(at.y, top.y - high.y), -low.y))
 
 ## Die Bucht, über deren Fassung oder Spalte pixel liegt (-1 = keine).
 func _soul_bay_at(pixel: Vector2) -> int:
@@ -859,7 +948,7 @@ func dock_held() -> bool:
 	if _held.is_empty() or not _cer.is_empty():
 		return false
 	var h := held()
-	if String(h["over"]) == "":
+	if String(h["over"]) == "" or (String(h["over"]) == "board" and cell_at(_pointer).is_empty()):
 		return false
 	if not bool(h["valid"]):
 		deny(String(h["reason"]))
@@ -893,9 +982,11 @@ func lift(index: int, grip := 0) -> bool:
 	var entry := _laid[index]
 	_laid.remove_at(index)
 	var cell := int(entry["cell"])
+	var at := HOME_CELL
 	if String(entry["seat"]) != GameRun.PRESS_SEAT_SOUL and not (entry["cells"] as Array).is_empty():
 		cell = clampi(grip, 0, (entry["cells"] as Array).size() - 1)
-	_held = {"uid": int(entry["uid"]), "cell": cell, "turns": int(entry["turns"])}
+		at = (entry["cells"] as Array)[cell]
+	_held = {"uid": int(entry["uid"]), "cell": cell, "turns": int(entry["turns"]), "at": at}
 	_refresh()
 	plan_changed.emit()
 	return true
@@ -1059,10 +1150,24 @@ func hover_at(pixel: Vector2) -> void:
 	if over >= 0 and over < _rows.size() and over != _matrix_board:
 		_matrix_board = over
 		_sync_matrix()
+	if not _held.is_empty():
+		var near := nearest_cell(pixel)
+		if near.x >= 0:
+			_held["at"] = near
 	if moved and not _held.is_empty():
 		_follow_ghost()
 	_follow_focus()
 	_follow_link()
+
+## Das Brettfeld (Spalte, Reihe), das pixel am nächsten liegt; außerhalb das nächste am Rand.
+## (-1, -1) = kein Brett oder der Zeiger ist fort.
+func nearest_cell(pixel: Vector2) -> Vector2i:
+	var cell := cell_size()
+	if cell <= 0.0 or absf(pixel.x) > 1e8 or absf(pixel.y) > 1e8:
+		return Vector2i(-1, -1)
+	var origin := net_rect(bay_of(0, 0)).position
+	return Vector2i(clampi(int(floorf((pixel.x - origin.x) / cell)), 0, BLOCK - 1),
+		clampi(int(floorf((pixel.y - origin.y) / cell)), 0, DieNet.LINE.size() - 1))
 
 ## Das Brett, dessen Block die Matrix gerade zeigt (-1 = ein fremder Block).
 func _matrix_link_board() -> int:
@@ -1509,6 +1614,24 @@ func bay_state(board: int, slot: int) -> Dictionary:
 				"mirror": int(h["board"]) != board, "tint": StampStoreView.pack_tint(pack)}
 	return out
 
+## Die FLÄCHE des Stempels in der Hand über dem Brett: {board, cells (nur Felder auf dem Brett),
+## tint, valid}; {} = keiner. Der Körper leuchtet daraus die ganze Form samt Fugen aus.
+func ghost_area() -> Dictionary:
+	if not _cer.is_empty() or run == null:
+		return {}
+	var h := held()
+	var pack := held_pack()
+	if String(h.get("over", "")) != "board" or pack == null:
+		return {}
+	var cells: Array[Vector2i] = []
+	for at: Vector2i in h["cells"]:
+		if at.x >= 0 and at.x < BLOCK and at.y >= 0 and at.y < DieNet.LINE.size():
+			cells.append(at)
+	if cells.is_empty():
+		return {}
+	return {"board": int(h["board"]), "cells": cells, "valid": bool(h["valid"]),
+		"tint": StampStoreView.pack_tint(pack)}
+
 ## Die Seite (col, row) auf Brett board: {face, die, value, changed, under}; under = Tönung des
 ## angedockten Stempels darüber (null = keiner).
 func face_state(board: int, col: int, row: int) -> Dictionary:
@@ -1743,9 +1866,14 @@ func hit_at(pixel: Vector2) -> Dictionary:
 		return {"kind": "digits", "index": 0}
 	if discharge_available() and discharge_rect().has_point(pixel):
 		return {"kind": "discharge", "index": 0}
+	var block := block_key_at(pixel)
+	if block >= 0:
+		return {"kind": "block", "index": block}
+	if done_rect().has_point(pixel):
+		return {"kind": "done", "index": 0}
 	return {}
 
-## Ein Linksklick (Display-Pixel): docken, zurück in die Hand, PRÄGEN, ENDZIFFER.
+## Ein Linksklick (Display-Pixel): docken, zurück in die Hand, PRÄGEN, ENDZIFFER, Block, FERTIG.
 func click(pixel: Vector2) -> bool:
 	if not _cer.is_empty():
 		skip()
@@ -1761,11 +1889,21 @@ func click(pixel: Vector2) -> bool:
 	if kind == "discharge":
 		set_discharge(not discharge)
 		return true
+	if kind == "block":
+		if block_key_enabled(int(hit["index"])):
+			block_chosen.emit(int(hit["index"]))
+		else:
+			deny("block")
+		return true
+	if kind == "done":
+		done_pressed.emit()
+		return true
 	if kind == "reader":
 		var uid := int(hit["uid"])
 		return activate(uid) if uid >= 0 else false
 	if not _held.is_empty():
-		if String(held()["over"]) != "":
+		var over := String(held()["over"])
+		if over == "soul" or (over == "board" and not cell_at(pixel).is_empty()):
 			dock_held()
 			return true
 		return false
@@ -1854,6 +1992,31 @@ func _draw_keys(font: Font) -> void:
 		HORIZONTAL_ALIGNMENT_CENTER, key.size.x, digits_px, Color(tone, 0.8))
 	if discharge_available():
 		_draw_discharge_key(font)
+	_draw_block_keys(font)
+	var done := done_rect()
+	var done_px := _fit(font, DONE_TEXT, done.size.x * 0.9, maxi(8, int(done.size.y * 0.4)))
+	draw_string(font, _local(done).position + Vector2(0.0, done.size.y * 0.5), DONE_TEXT,
+		HORIZONTAL_ALIGNMENT_CENTER, done.size.x, done_px, GOLD)
+	var done_sub_px := _fit(font, DONE_SUB, done.size.x * 0.9, maxi(8, int(done.size.y * 0.22)))
+	draw_string(font, _local(done).position + Vector2(0.0, done.size.y * 0.84), DONE_SUB,
+		HORIZONTAL_ALIGNMENT_CENTER, done.size.x, done_sub_px, Color(MUTED, 0.9))
+
+## Die Block-Leiste: die Ziffer je Block, der auf der Bank gold hinterlegt.
+func _draw_block_keys(font: Font) -> void:
+	for k in BLOCK_KEYS:
+		var key := block_key_rect(k)
+		var state := block_key_state(k)
+		if key.size.x <= 0.0 or not bool(state["exists"]):
+			continue
+		var selected := bool(state["selected"])
+		if selected:
+			draw_rect(_local(key), Color(GOLD, 0.28))
+		var tone := GOLD if selected else (INK if bool(state["enabled"]) else MUTED)
+		var text := str(int(state["number"]))
+		var px := _fit(font, text, key.size.x * 0.8, maxi(8, int(key.size.y * 0.62)))
+		var base := key.size.y * 0.5 + float(px) * 0.36
+		draw_string(font, _local(key).position + Vector2(0.0, base), text,
+			HORIZONTAL_ALIGNMENT_CENTER, key.size.x, px, tone)
 
 ## ENTLADEN in derselben Schrift wie ENDZIFFER: violett, solange es an ist.
 func _draw_discharge_key(font: Font) -> void:

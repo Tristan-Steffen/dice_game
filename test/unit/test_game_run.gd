@@ -106,17 +106,17 @@ func test_selling_frees_a_slot_again():
 
 func test_secret_market_charm_slot_is_barred_at_capacity():
 	# Der Schwarzmarkt geht denselben Weg: voller Dock, keine Energie abgebucht.
-	run.energy = GameRun.SECRET_CHARM_PRICE
+	run.energy = GameRun.SECRET_CHARM_PRICES[Charm.RARITY_LEGENDARY]
 	run.secret_stock.clear()
 	run.secret_stock.append({
 		GameRun.OFFER_KIND: GameRun.KIND_CHARM,
 		GameRun.OFFER_ITEM: Charm.horseshoe(),
-		GameRun.OFFER_PRICE: GameRun.SECRET_CHARM_PRICE,
+		GameRun.OFFER_PRICE: GameRun.SECRET_CHARM_PRICES[Charm.RARITY_LEGENDARY],
 		GameRun.OFFER_SOLD: false,
 	})
 	_fill_charm_dock()
 	assert_false(run.buy_secret_offer(0))
-	assert_eq(run.energy, GameRun.SECRET_CHARM_PRICE, "kein Abzug")
+	assert_eq(run.energy, GameRun.SECRET_CHARM_PRICES[Charm.RARITY_LEGENDARY], "kein Abzug")
 	assert_false(bool(run.secret_stock[0][GameRun.OFFER_SOLD]), "der Platz bleibt liegen")
 
 func test_charm_ids_lists_owned_ids_in_order():
@@ -397,7 +397,7 @@ func test_the_boss_reward_never_fizzles():
 	_into_boss()
 	for i in GameRun.STORE_CAPACITY:
 		run.grant_pack(Pack.number_pack())
-	run.pot.crystals[Pot.TIER_JACKPOT] = 20
+	run.pot.gems[100] = 8
 	run.grant_boss_reward()
 	var jackpot: Dictionary = run.pot_offers[run.pot_offers.size() - 1]
 	assert_false(run.take_pot(run.pot_offers.size() - 1).is_empty(), "ein volles Lager sperrt keine Wahl")
@@ -459,11 +459,12 @@ func test_the_pack_stock_counts_by_type_and_tier():
 # --- Rundenfortschritt: Etappen und Boss auf Ansage ------------------------------
 
 func test_advance_round_grows_by_the_leg_round():
-	run.advance_round()
-	run.advance_round()
-	assert_eq(run.round_number, 3)
-	assert_eq(run.leg_round, 3)
-	var want := GameRun.BASE_GOAL * (1.0 + GameRun.blind_growth(2)) * (1.0 + GameRun.blind_growth(3))
+	var want := float(GameRun.BASE_GOAL)
+	for leg in range(2, GameRun.LEG_ROUNDS + 1):
+		run.advance_round()
+		want *= 1.0 + GameRun.blind_growth(leg)
+	assert_eq(run.round_number, GameRun.LEG_ROUNDS)
+	assert_eq(run.leg_round, GameRun.LEG_ROUNDS)
 	assert_almost_eq(run.blind_value, want, 0.001, "der Akkumulator bleibt exakt")
 	assert_eq(run.round_goal, GameRun.floor_to_blind(want), "abwärts gerundet")
 
@@ -486,14 +487,13 @@ func test_after_four_rounds_the_boss_is_offered():
 		run.advance_round()
 		assert_false(run.boss_pending())
 	run.advance_round()
-	assert_true(run.boss_pending(), "nach der vierten Runde liegt das Angebot")
+	assert_true(run.boss_pending(), "nach der letzten Runde der Etappe liegt das Angebot")
 	assert_eq(run.round_number, GameRun.LEG_ROUNDS + 1)
 	var offer: Dictionary = run.leg_state()["offer"]
 	assert_true(DealClause.boss_ids().has(String(offer["clause"]["id"])))
 	assert_false(offer.has("soul"), "keine Seele im Angebot")
-	assert_eq(int(offer["number"]), GameRun.BOSS_POT_NUMBER)
 	assert_eq(int(offer["pot_value"]), run.pot.value())
-	assert_eq(offer["boss_range"], Pot.range_for(GameRun.BOSS_POT_NUMBER, run.pot.factor(), run.pot_deposit_bonus()))
+	assert_eq(int(offer["boss_gems"]), run.boss_pot_value(), "die Karte nennt den genauen Wert")
 
 func test_the_boss_goal_is_two_and_a_half_blinds():
 	for i in GameRun.LEG_ROUNDS:
@@ -537,7 +537,7 @@ static func _plan_blind(k: int, delays: int) -> float:
 func test_the_blind_before_each_boss_follows_the_build_plan():
 	for k in GameRun.BOSS_COUNT:
 		assert_almost_eq(_blind_before_boss(k + 1, 0), _plan_blind(k + 1, 0), 1.0, "vor Boss %d" % (k + 1))
-	assert_gt(_plan_blind(2, 0), 1.8 * _plan_blind(1, 0), "der Blind wächst je Etappe deutlich")
+	assert_gt(_plan_blind(2, 0), 1.3 * _plan_blind(1, 0), "der Blind wächst je Etappe deutlich")
 
 func test_one_postponement_per_leg_follows_the_build_plan():
 	for k in 3:
@@ -553,7 +553,7 @@ func test_postponing_plays_another_growing_round_and_raises_the_number():
 	assert_almost_eq(run.blind_value, value * (1.0 + GameRun.blind_growth(GameRun.LEG_ROUNDS + 1)), 0.001)
 	run.advance_round()
 	assert_true(run.boss_pending(), "nach der Aufschub-Runde ein neues Angebot")
-	assert_eq(int(run.leg_state()["offer"]["number"]), GameRun.BOSS_POT_NUMBER + 1)
+	assert_eq(int(run.leg_state()["offer"]["boss_gems"]), run.boss_pot_value(1), "je Aufschub mehr")
 
 func test_a_new_offer_never_repeats_the_last_condition():
 	for i in GameRun.LEG_ROUNDS:
@@ -585,14 +585,76 @@ func test_the_fifth_boss_wins_the_run():
 			run.advance_round()
 	assert_true(run.run_won())
 
+func _win_the_run() -> void:
+	for k in GameRun.BOSS_COUNT:
+		_into_boss()
+		run.grant_boss_reward()
+		if k < GameRun.BOSS_COUNT - 1:
+			run.advance_round()
+
+func test_the_final_boss_asks_about_ten_thousand():
+	for k in GameRun.BOSS_COUNT - 1:
+		_into_boss()
+		run.grant_boss_reward()
+		run.advance_round()
+	for i in GameRun.LEG_ROUNDS:
+		run.advance_round()
+	var goal := run.boss_goal()
+	assert_between(goal, 9000, 11000, "der fünfte Boss fordert etwa 10 000")
+
+func test_the_won_run_offers_the_pot_and_waits_for_endless():
+	_win_the_run()
+	assert_true(run.pot_payout_pending, "auch der letzte Boss zahlt den Topf")
+	assert_true(run.victory_pending())
+	assert_false(bool(run.leg_state()["endless"]))
+	assert_true(run.enter_endless())
+	assert_false(run.victory_pending())
+	assert_false(run.enter_endless(), "nur einmal")
+	assert_true(run.run_won())
+
+func test_endless_stages_grow_ever_faster():
+	_win_the_run()
+	run.enter_endless()
+	run.take_pot()
+	var blind := run.blind_value
+	run.advance_round()
+	assert_eq(run.endless_stage(), 1)
+	assert_almost_eq(run.blind_value, blind * (1.0 + GameRun.blind_growth(1) + GameRun.ENDLESS_GROWTH_STEP), 0.01)
+	var stage_gain: Array[float] = []
+	for k in 3:
+		var start := run.blind_value
+		for i in GameRun.LEG_ROUNDS:
+			run.advance_round()
+		assert_true(run.accept_boss(), "Endlos-Boss %d" % (k + 1))
+		run.grant_boss_reward()
+		run.take_pot()
+		run.advance_round()
+		stage_gain.append(run.blind_value / start)
+	assert_eq(run.endless_stage(), 4)
+	assert_gt(stage_gain[1], stage_gain[0])
+	assert_gt(stage_gain[2], stage_gain[1])
+	var reward := run.leg_state()
+	assert_false(bool(reward["won"]), "endlos gibt es keinen Sieg mehr")
+
+func test_endless_projection_matches_the_played_blind():
+	_win_the_run()
+	run.enter_endless()
+	run.take_pot()
+	var ahead := run.projected_blind(run.round_number + 2)
+	run.advance_round()
+	run.advance_round()
+	assert_eq(run.effective_goal(), ahead)
+
 func test_projected_blind_reads_the_curve_ahead():
 	var g := func(leg: int) -> float: return 1.0 + GameRun.blind_growth(leg)
 	var b := float(GameRun.BASE_GOAL)
 	assert_eq(run.projected_blind(1), GameRun.BASE_GOAL)
-	assert_eq(run.projected_blind(3), GameRun.floor_to_blind(b * g.call(2) * g.call(3)))
-	assert_eq(run.projected_blind(5), GameRun.floor_to_blind(b * g.call(2) * g.call(3) * g.call(4)),
-		"die Boss-Runde nennt den Blind")
-	assert_eq(run.projected_blind(6), GameRun.floor_to_blind(b * g.call(2) * g.call(3) * g.call(4) * g.call(1)))
+	for leg in range(2, GameRun.LEG_ROUNDS + 1):
+		b *= g.call(leg)
+	var last := GameRun.LEG_ROUNDS
+	assert_eq(run.projected_blind(last), GameRun.floor_to_blind(b))
+	assert_eq(run.projected_blind(last + 1), GameRun.floor_to_blind(b), "die Boss-Runde nennt den Blind")
+	assert_eq(run.projected_blind(last + 2), GameRun.floor_to_blind(b * g.call(1)))
 
 func test_advance_round_remembers_the_played_blind():
 	var played := run.effective_goal()
@@ -1044,3 +1106,20 @@ func test_ten_ports_are_the_limit():
 	assert_false(run.buy_secret_offer(0))
 	assert_eq(run.energy, 99, "kein Abzug")
 	assert_eq(run.projectors, GameRun.MAX_PROJECTORS)
+
+func test_powerbank_payout_grows_the_energy_cap():
+	var bet := _ware("blank_check", SideBet.Payout.POWERBANK)
+	run.money = bet.stake
+	run.place_side_bet(bet)
+	var cap := run.energy_cap()
+	run.resolve_side_bets({"cleared": true, "first_hand_score": float(bet.target)})
+	assert_eq(run.energy_cap(), cap + GameRun.ENERGY_ROW, "eine Reihe mehr")
+
+func test_powerbank_payout_on_full_storage_pays_energy():
+	var bet := _ware("blank_check", SideBet.Payout.POWERBANK)
+	run.money = bet.stake
+	run.place_side_bet(bet)
+	run.storage_rows = GameRun.ENERGY_CAP_LIMIT / GameRun.ENERGY_ROW
+	run.energy = 0
+	run.resolve_side_bets({"cleared": true, "first_hand_score": float(bet.target)})
+	assert_eq(run.energy, bet.payout_value() / SideBet.ENERGY_PRICE, "Gewinnwert als Energie")

@@ -17,7 +17,7 @@ func before_each() -> void:
 	for i in 30:
 		pool.append(DieDefinition.fixed(3, "fest %d" % i))
 	run.owned_pool = pool
-	run.bench_roll = ROW  # die Bank trägt Block ROW
+	run.bench_block = ROW  # die Bank trägt Block ROW
 	view = PressBenchView.new()
 	add_child_autofree(view)
 	view.place(POOL, U, 0.0, EDGE)

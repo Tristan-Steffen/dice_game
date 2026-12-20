@@ -25,9 +25,9 @@ func test_the_card_names_condition_goal_and_reward() -> void:
 	assert_has(texts, String(offer["clause"]["name"]))
 	assert_has(texts, BigNumber.short(int(offer["goal"])))
 	assert_has(texts, BossOfferView.POT_LINE % PotReadoutView.group_digits(int(offer["pot_value"])))
-	var span := PotReadoutView.range_text(offer["boss_range"] as Vector2i)
-	assert_ne(span, "", "die Spanne der Boss-Einzahlung steht")
-	assert_has(texts, BossOfferView.DEPOSIT_LINE % span)
+	assert_gt(int(offer["boss_gems"]), 0)
+	assert_has(texts, BossOfferView.DEPOSIT_LINE % PotReadoutView.group_digits(int(offer["boss_gems"])),
+		"die Boss-Einzahlung steht genau")
 	assert_false(offer.has("soul"), "keine Seele mehr als Lohn")
 	assert_has(texts, "Expansion", "Boss 1 bringt eine Expansion")
 	assert_has(texts, BossOfferView.GOAL_SHARE % view.goal_percent())
@@ -39,7 +39,9 @@ func test_postpone_names_its_cost() -> void:
 	var texts := _labels(view.postpone_button)
 	assert_has(texts, BossOfferView.POSTPONE_TEXT)
 	var growth := int(run.leg_state()["next_growth_percent"])
-	assert_has(texts, BossOfferView.POSTPONE_NOTE % [growth, GameRun.BOSS_POT_NUMBER + 1])
+	var later := int(run.leg_state()["offer"]["postponed_gems"])
+	assert_gt(later, int(run.leg_state()["offer"]["boss_gems"]), "aufgeschoben zahlt der Boss mehr")
+	assert_has(texts, BossOfferView.POSTPONE_NOTE % [growth, PotReadoutView.group_digits(later)])
 
 func test_buttons_report() -> void:
 	view.open(run.leg_state())

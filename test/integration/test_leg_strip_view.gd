@@ -1,5 +1,5 @@
 extends GutTest
-## Die Etappe der Hub-Startseite (LegStripView): vier Runden, jede aufgeschobene dazu, dann der Boss.
+## Die Etappe der Hub-Startseite (LegStripView): LEG_ROUNDS Runden, jede aufgeschobene dazu, dann der Boss.
 
 var view: LegStripView
 var run: GameRun

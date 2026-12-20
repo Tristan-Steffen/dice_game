@@ -534,7 +534,7 @@ static func crystal_ball() -> Charm:
 # --- Farkle-Charms ---
 
 static func chimney_sweep() -> Charm:
-	return _make(CHIMNEY_SWEEP, "Schornsteinfeger", "Erster Fumble der Runde: keine Punkte verloren, der Faktor hält, die Kristalle halbieren sich.")
+	return _make(CHIMNEY_SWEEP, "Schornsteinfeger", "Erster Fumble der Runde: keine Punkte verloren, der Faktor hält, die Gems halbieren sich.")
 
 # --- Pool-/Shop-Charms ---
 
@@ -589,7 +589,7 @@ static func high_stacker() -> Charm:
 	return _make(HIGH_STACKER, "Hochstapler", "+(höchste gewertete Augenzahl) Mult.")
 
 static func prime_time() -> Charm:
-	return _make(PRIME_TIME, "Prime Time", "Jede gewertete Primzahl (2, 3, 5, 7 …): +(Augenzahl) Mult.")
+	return _make(PRIME_TIME, "Prime Time", "Einmal je Hand: +Mult in Höhe der höchsten gewerteten Primzahl (2, 3, 5, 7 …).")
 
 static func front_runner() -> Charm:
 	return _make(FRONT_RUNNER, "Vorreiter", "+(Augensumme aller liegenden Würfel) Basispunkte.")
@@ -677,7 +677,7 @@ static func rag_collector_description(value: int) -> String:
 	return base
 
 static func interest_penny() -> Charm:
-	return _make(INTEREST_PENNY, "Zinsgroschen", "Rundenende: +$1 je $10 Besitz (max. $20).")
+	return _make(INTEREST_PENNY, "Zinsgroschen", "Rundenende: +$1 je $10, die du vor dem Kassieren besitzt (max. $20).")
 
 static func street_musician() -> Charm:
 	return _make(STREET_MUSICIAN, "Straßenmusiker", "+$1 je gewertetem Würfel.")
@@ -689,7 +689,7 @@ static func cash_discount() -> Charm:
 	return _make(CASH_DISCOUNT, "Rabattmarke", "Charms kosten 40 % weniger.")
 
 static func high_flyer() -> Charm:
-	return _make(HIGH_FLYER, "Überflieger", "+$5 je geräumter Überladungs-Stufe.")
+	return _make(HIGH_FLYER, "Überflieger", "+$5 je Überladung, sobald ihr Balken voll wird (der Blind zählt nicht).")
 
 # --- Materialien (Seiten) ---
 
@@ -818,7 +818,7 @@ static func polarizer() -> Charm:
 	return _make(POLARIZER, "Polarfilter", "Polarlicht: Krit ×(Zahl, die es für die Kombination annimmt).")
 
 static func alkahest() -> Charm:
-	return _make(ALKAHEST, "Alkahest", "Quintessenz borgt auch Seelen aus der Ablage dieser Runde.")
+	return _make(ALKAHEST, "Alkahest", "Quintessenz borgt die Seelen der ganzen Hand statt nur der Nachbarn.")
 
 static func magnetic_trap() -> Charm:
 	return _make(MAGNETIC_TRAP, "Magnetfalle", "Antimaterie-Augen zählen nicht mehr negativ, ihr Krit bleibt.")

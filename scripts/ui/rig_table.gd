@@ -76,7 +76,7 @@ static func sheet(run: GameRun, place: int, slot := -1, headline := "") -> Dicti
 			"rule": "Boss %d bringt die Wahl einer Expansion." % (place + 1), "live": [], "rows": [], "empty": true,
 			"focus": -1, "headline": headline}
 	var e := run.rig.owned[place]
-	var lines := run.rig.explain(e, {"money": run.money, "crystals": run.pot.total(), "keeps": run.pot.keeps,
+	var lines := run.rig.explain(e, {"money": run.money, "gems": run.pot.value(), "keeps": run.pot.keeps,
 		"sitting_out": run.sitting_out_block(), "sitting_out_next": run.sit_out_next})
 	var seen: Array[String] = []
 	for p in e.slots:
@@ -155,7 +155,7 @@ static func round_begin_notes(report: Dictionary, wrap: Dictionary) -> Array[Str
 		out.append("Umbuchung: +%d Energie" % int(report["energy"]))
 	var pot_added := int(report.get("pot_added", 0))
 	if pot_added > 0:
-		out.append("Archiv: Topf +%d Kristalle" % pot_added)
+		out.append("Archiv: Topf +%d Wert" % pot_added)
 	if not wrap.is_empty():
 		out.append("Wraparound: −$%d → $%d" % [-int(wrap.get("from", 0)), int(wrap.get("to", 0))])
 	return out

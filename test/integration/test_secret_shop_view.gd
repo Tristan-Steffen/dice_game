@@ -9,11 +9,15 @@ var run: GameRun
 func after_all() -> void:
 	GameRun.secret_projector_chance = GameRun.SECRET_PROJECTOR_CHANCE
 	GameRun.secret_powerbank_chance = GameRun.SECRET_POWERBANK_CHANCE
+	GameRun.secret_charm_chance = GameRun.SECRET_CHARM_CHANCE
 
+## Fach 0 trägt einen Charm, Fach 1 Ware.
 func before_each() -> void:
 	GameRun.secret_projector_chance = 0.0
 	GameRun.secret_powerbank_chance = 0.0
+	GameRun.secret_charm_chance = 1.0
 	run = GameRun.new_run()
+	GameRun.secret_charm_chance = 0.0
 	run.round_number = 1 + (GameRun.TIER_MAX - 1) * GameRun.ROUNDS_PER_TIER
 	run.storage_rows = 4
 	run.energy = run.energy_cap()
@@ -45,7 +49,7 @@ func test_the_rects_are_stable_through_every_state() -> void:
 	view.refresh()
 	assert_eq(view.layout(), before, "kein Zustand verschiebt ein Teil")
 
-func test_three_equal_bays_side_by_side_under_the_housing() -> void:
+func test_equal_bays_side_by_side_under_the_housing() -> void:
 	var leiste := view.part_rect("leiste")
 	for i in SecretShopView.BAYS:
 		var bay := view.bay_rect(i)
@@ -92,7 +96,8 @@ func test_the_buttons_cover_tray_and_nose() -> void:
 		var button := view.bay_buttons[i]
 		assert_eq(Rect2(button.position, button.size), view.bay_hit_rect(i))
 		var key := view.reroll_buttons[i]
-		assert_eq(Rect2(key.position, key.size), view.reroll_rect(i))
+		assert_eq(Rect2(key.position, key.size), view.reroll_hit_rect(i))
+		assert_true(Rect2(key.position, key.size).encloses(view.reroll_rect(i)), "der Knopf ist größer als die Taste")
 		assert_true(view.nose_rect(i).encloses(view.reroll_rect(i)), "die Taste sitzt auf der Nase")
 		assert_gt(key.get_index(), button.get_index(), "sie liegt über dem Fach-Knopf")
 
@@ -113,15 +118,15 @@ func test_a_purchase_reports_its_goods() -> void:
 	assert_eq(reported.size(), 1, "die Karte reist als Licht ins Magazin")
 
 func test_a_soul_pack_offer_reports_its_opening() -> void:
-	run.secret_stock[2] = run._secret_offer(GameRun.KIND_SOUL_PACK, CardPack.secret_soul_pack(),
+	run.secret_stock[1] = run._secret_offer(GameRun.KIND_SOUL_PACK, CardPack.secret_soul_pack(),
 		GameRun.SECRET_SOUL_PACK_ENERGY)
 	view.refresh()
-	var info := view.bay_info(2)
+	var info := view.bay_info(1)
 	assert_null(info["net"], "ein Paket hat kein Netz")
-	assert_eq(String(info["body"]), CardPack.info_body(run.secret_stock[2][GameRun.OFFER_ITEM]))
+	assert_eq(String(info["body"]), CardPack.info_body(run.secret_stock[1][GameRun.OFFER_ITEM]))
 	var bought: Array = []
 	view.soul_pack_purchased.connect(func(choice: PackChoice) -> void: bought.append(choice))
-	view.buy_offer(2)
+	view.buy_offer(1)
 	assert_eq(bought.size(), 1, "geöffnet, die Wahl wartet")
 	assert_true(run.pending_pack_choices.has(bought[0]))
 
@@ -129,12 +134,12 @@ func test_a_projector_offer_takes_one_bay() -> void:
 	GameRun.secret_projector_chance = 1.0
 	run._roll_secret_stock()
 	GameRun.secret_projector_chance = 0.0
-	assert_eq(run.secret_stock.size(), 3)
-	assert_eq(String(view.bay_state(1)["kind"]), GameRun.KIND_PROJECTOR)
-	assert_true(view.bay_open(2), "das dritte Fach trägt seine Ware")
+	assert_eq(run.secret_stock.size(), SecretShopView.BAYS)
+	assert_eq(String(view.bay_state(0)["kind"]), GameRun.KIND_PROJECTOR)
+	assert_true(view.bay_open(1), "das andere Fach trägt seine Ware")
 	var order: Array[String] = []
 	view.projector_buying.connect(func() -> void: order.append("projektor"))
-	view.buy_offer(1)
+	view.buy_offer(0)
 	assert_eq(order, ["projektor"], "der Körper fliegt vor der Buchung")
 	assert_eq(run.projectors, GameRun.START_PROJECTORS + 1)
 
@@ -164,11 +169,10 @@ func test_a_reroll_key_swaps_only_its_bay_and_reports_energy() -> void:
 	var before := run.secret_stock.duplicate()
 	var spent: Array = []
 	view.energy_spent.connect(func(amount: int) -> void: spent.append(amount))
-	view.reroll_buttons[2].pressed.emit()
+	view.reroll_buttons[1].pressed.emit()
 	assert_eq(spent, [GameRun.SECRET_REROLL_BASE])
-	assert_ne(run.secret_stock[2], before[2], "Fach 2 ist neu")
-	assert_same(run.secret_stock[0], before[0], "die übrigen bleiben")
-	assert_same(run.secret_stock[1], before[1])
+	assert_ne(run.secret_stock[1], before[1], "Fach 1 ist neu")
+	assert_same(run.secret_stock[0], before[0], "das andere bleibt")
 
 ## Eingefahren steht die Taste eine Fachtiefe weiter oben - dort, wo die Nase dann ist.
 func test_the_key_of_a_sold_bay_rides_in_with_the_nose_and_restocks() -> void:
@@ -176,7 +180,7 @@ func test_the_key_of_a_sold_bay_rides_in_with_the_nose_and_restocks() -> void:
 	view.buy_offer(0)
 	var closed_key := view.reroll_rect(0)
 	assert_almost_eq(open_key.position.y - closed_key.position.y, view.bay_rect(0).size.y, 0.01)
-	assert_eq(Rect2(view.reroll_buttons[0].position, view.reroll_buttons[0].size), closed_key,
+	assert_true(Rect2(view.reroll_buttons[0].position, view.reroll_buttons[0].size).encloses(closed_key),
 		"der Knopf folgt ihr")
 	view.reroll_buttons[0].pressed.emit()
 	assert_true(view.bay_open(0), "der verkaufte Platz ist neu bestückt")

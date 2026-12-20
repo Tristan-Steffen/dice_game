@@ -29,7 +29,7 @@ const IDLE_TITLE := "Nächster Schritt"
 const STEP_DIE_FIRST := "Würfel im Vorrat antippen"
 const STEP_CARD := "Stempel aus dem Lager wählen"
 const STEP_DIE := "Würfel wählen"
-const STEP_READY := "Prägen bereit"
+const STEP_READY := "Bereit zum Anwenden"
 const STEP_SPENT := "Geprägt — die nächste Prägung gibt es in der nächsten Runde"
 ## Die Unterzeile einer Netz-Zelle.
 const CELL_SUB := "Zelle"
@@ -367,7 +367,7 @@ static func pack_info(pack: Pack, action := "") -> Dictionary:
 	if pack == null:
 		return idle_info(false, false, false)
 	var shelf := Pack.shelf_of(pack)
-	var sort := Pack.shelf_name(shelf)
+	var sort := Pack.shelf_name(shelf) if pack.essence_id == "" else "Seele"
 	var tier := Pack.tier_label(pack.tier)
 	return {"title": pack.display_name,
 		"sub": tier if sort == pack.display_name else "%s%s%s" % [tier, JOIN, sort],

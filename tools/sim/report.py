@@ -84,7 +84,7 @@ def economy(runs):
     allr = [x for r in runs for x in r.get("rounds", [])]
     nr = max(1, len(allr))
     wares = ("money", "energy", "coin", "goods")
-    out["crystals_in_round"] = {k: sum(float(x.get("dep", {}).get(k, 0)) for x in allr) / nr for k in wares}
+    out["gems_in_round"] = {k: sum(float(x.get("dep", {}).get(k, 0)) for x in allr) / nr for k in wares}
     out["shattered_round"] = {k: sum(float(x.get("shattered", {}).get(k, 0)) for x in allr) / nr for k in wares}
     pieces = {k: sum(float((x.get("pot") or {}).get("pieces", {}).get(k, 0)) for x in allr) for k in wares}
     pieces["coin"] = sum(float((x.get("pot") or {}).get("coins", 0)) for x in allr)
@@ -96,7 +96,7 @@ def economy(runs):
     takes = [d for d in decided if d.get("take")]
     out["take_share"] = len(takes) / len(decided) if decided else 0
     out["take_factor"] = mean([float(d.get("factor_before", 1)) for d in takes]) or 0
-    out["take_crystals"] = mean([float(d.get("crystals", 0)) for d in takes]) or 0
+    out["take_gems"] = mean([float(d.get("gems", 0)) for d in takes]) or 0
     out["factor_mean"] = mean([float(x.get("factor", 1)) for x in allr]) or 0
     draws = Counter()
     for x in allr:
@@ -140,11 +140,11 @@ def text_summary(name, runs):
              f" · Fumble je Hand {e['fumble_rate']:.1%} (Boss {e['boss_fumble_rate']:.1%}) · Balken Ø {e['stages_mean']:.2f}",
              f"  Topf je Runde: ${e['pot_money_round']:.1f} als Geld-Stücke (Geld gesamt ${e['cash_money_round']:.1f})"
              f" · je 20 Runden ⚡{e['pot_energy_20']:.1f} Münzen {e['pot_coins_20']:.1f} Waren {e['pot_goods_20']:.1f}",
-             "  Kristalle je Runde ein " + " ".join(f"{k} {v:.1f}" for k, v in e["crystals_in_round"].items())
+             "  Gems je Runde ein " + " ".join(f"{k} {v:.1f}" for k, v in e["gems_in_round"].items())
              + " · zerstört " + " ".join(f"{k} {v:.1f}" for k, v in e["shattered_round"].items()),
              f"  Nehmen {e['take_share']:.0%} der Entscheidungen, dabei Faktor Ø {e['take_factor']:.2f},"
-             f" Kristalle Ø {e['take_crystals']:.0f} · Faktor am Rundenende Ø {e['factor_mean']:.2f}",
-             "  Kristall-Anteile " + " ".join(f"{k} {v:.0%}" for k, v in sorted(e["draw_share"].items())),
+             f" Gems Ø {e['take_gems']:.0f} · Faktor am Rundenende Ø {e['factor_mean']:.2f}",
+             "  Gem-Anteile " + " ".join(f"{k} {v:.0%}" for k, v in sorted(e["draw_share"].items())),
              "  Geld je Runde " + " ".join(f"{k} {v:.1f}" for k, v in e["income_round"].items())
              + " · Energie je Runde " + " ".join(f"{k} {v:.2f}" for k, v in e["energy_round"].items())
              + f" · Schwarzmarkt je Etappe {e['secret_per_leg']:.2f} · Patches/Lauf {e['patches_run']:.1f}",

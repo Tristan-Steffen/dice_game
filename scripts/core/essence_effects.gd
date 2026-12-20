@@ -489,12 +489,10 @@ static func bare_die_money_of(essence_ids: Array[String], bare_dice: int,
 const UNCOPYABLE := [Essence.AURORA, Essence.PHOSPHORESCENCE]
 
 ## Wirksame Essenz-Mengen je Slot: normal die eigene, für die Quintessenz die
-## eigene PLUS die jedes anderen liegenden Würfels. Diese Funktion ist die
-## einzige Stelle, an der kopiert wird - der ctx-Bau ruft sie, alle Effekt-Hooks
-## lesen danach nur noch fertige Mengen.
-## extra_borrowed: Seelen, die NICHT auf dem Tisch liegen und die Quintessenz
-## trotzdem greift (Alkahest holt sie aus der Ablage) - dieselbe Unikat-Sperre.
-static func effective_sets(own_by_slot: Dictionary, extra_borrowed: Array[String] = []) -> Dictionary:
+## eigene PLUS die ihrer direkten Nachbarn (Slot ± 1), mit dem Alkahest
+## (whole_hand) die jedes anderen liegenden Würfels. Einzige Stelle, an der
+## kopiert wird - alle Effekt-Hooks lesen danach nur noch fertige Mengen.
+static func effective_sets(own_by_slot: Dictionary, whole_hand: bool = false) -> Dictionary:
 	var sets := {}
 	for slot in own_by_slot:
 		var own := str(own_by_slot[slot])
@@ -503,11 +501,9 @@ static func effective_sets(own_by_slot: Dictionary, extra_borrowed: Array[String
 			effective.append(own)
 		if own == Essence.QUINTESSENCE:
 			for other in own_by_slot:
-				if other == slot:
+				if other == slot or (not whole_hand and absi(int(other) - int(slot)) != 1):
 					continue
 				_borrow_into(effective, str(own_by_slot[other]))
-			for borrowed in extra_borrowed:
-				_borrow_into(effective, borrowed)
 		if not effective.is_empty():
 			sets[slot] = effective
 	return sets

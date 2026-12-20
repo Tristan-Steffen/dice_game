@@ -7,7 +7,7 @@ var run: GameRun
 func before_each() -> void:
 	run = GameRun.new_run()
 	_fixed_pool(30, 3)
-	run.bench_roll = 0
+	run.bench_block = 0
 	run.energy = 4
 	run.rig.add(Expansion.ENTLADER)
 
@@ -73,7 +73,7 @@ func test_a_precise_stamp_costs_one_charge_and_the_card_stays() -> void:
 	assert_eq((result["steps"] as Array).size(), 1, "ein Schlag")
 
 func test_blind_spends_every_charge_on_the_block() -> void:
-	run.bench_roll = 2
+	run.bench_block = 2
 	var card := _card(StampNet.value_cell(1), 3)
 	var before := _block_sum(2)
 	var others := _block_sum(1)
@@ -271,7 +271,7 @@ func test_the_block_is_the_border() -> void:
 
 func test_an_incomplete_block_spreads_over_its_dice() -> void:
 	_fixed_pool(8, 3)
-	run.bench_roll = 1
+	run.bench_block = 1
 	var card := _card(StampNet.value_cell(1), 3)
 	var steps: Array = run.press_cards([_blind(card)], _rng(), true)["steps"]
 	assert_eq(steps.size(), 9)
@@ -484,16 +484,40 @@ func test_discharging_costs_one_energy_per_stamp() -> void:
 
 # --- Der Block auf der Bank -----------------------------------------------------------------
 
-func test_the_bench_block_follows_the_roll() -> void:
-	var seen := []
-	for n in 7:
-		run.bench_roll = n
-		seen.append(run.bench_blocks())
-	assert_eq(seen, [[0], [1], [2], [3], [4], [0], [1]], "ein Block, aus dem Zug der Runde")
+func test_the_bench_carries_the_chosen_block() -> void:
+	assert_eq(run.bench_blocks(), [0] as Array[int], "der Lauf beginnt mit Block 1")
+	var heard := [0]
+	run.press_changed.connect(func() -> void: heard[0] += 1)
+	assert_true(run.choose_bench_block(3))
+	assert_eq(run.bench_blocks(), [3] as Array[int])
+	assert_eq(heard[0], 1, "ein Wechsel meldet sich")
+	assert_true(run.choose_bench_block(3), "dieselbe Wahl ist kein Fehler")
+	assert_eq(heard[0], 1, "und meldet nichts")
+
+func test_choosing_outside_the_pool_changes_nothing() -> void:
+	run.choose_bench_block(2)
+	assert_false(run.choose_bench_block(-1))
+	assert_false(run.choose_bench_block(run.block_count()))
+	assert_eq(run.bench_blocks(), [2] as Array[int])
+
+func test_the_choice_locks_after_the_press_of_the_round() -> void:
+	run.choose_bench_block(1)
+	var card := _card(StampNet.value_cell(1), 1)
+	assert_false(run.press_cards([_precise(card, 0, 0)]).is_empty())
+	assert_false(run.choose_bench_block(2), "nach der Prägung steht die Wahl")
+	assert_eq(run.bench_blocks(), [1] as Array[int])
+	run.apply_round_start_charms()
+	assert_true(run.choose_bench_block(2), "die neue Runde gibt sie frei")
+
+func test_a_sitting_out_block_can_be_chosen() -> void:
+	run.sit_out_block = 4
+	assert_eq(run.sitting_out_block(), 4)
+	assert_true(run.choose_bench_block(4))
+	assert_eq(run.bench_blocks(), [4] as Array[int])
 
 func test_a_short_pool_never_names_an_invalid_row() -> void:
 	_fixed_pool(8, 3)
-	run.bench_roll = 7
+	run.bench_block = 7
 	assert_eq(run.bench_blocks(), [1] as Array[int])
 	_fixed_pool(4, 3)
 	assert_eq(run.bench_blocks(), [0] as Array[int])
@@ -503,18 +527,20 @@ func test_a_short_pool_never_names_an_invalid_row() -> void:
 	run.owned_pool = [] as Array[DieDefinition]
 	assert_true(run.bench_blocks().is_empty())
 
-func test_advancing_the_round_draws_and_announces_the_new_bench() -> void:
-	var heard := [0]
-	run.press_changed.connect(func() -> void: heard[0] += 1)
-	seed(5)
-	var want := posmod(randi(), run.block_count())
-	seed(5)
+func test_advancing_the_round_keeps_the_chosen_block() -> void:
+	run.choose_bench_block(3)
 	run.advance_round()
-	assert_eq(heard[0], 1)
-	assert_eq(run.bench_blocks(), [want] as Array[int], "neu gezogen aus dem globalen Zufall")
+	assert_eq(run.bench_blocks(), [3] as Array[int], "die Wahl bleibt über die Runde")
+
+func test_advancing_the_round_clamps_a_shrunk_pool() -> void:
+	run.choose_bench_block(4)
+	_fixed_pool(8, 3)
+	run.advance_round()
+	assert_eq(run.bench_block, 1, "nur noch zwei Blöcke")
+	assert_eq(run.bench_blocks(), [1] as Array[int])
 
 func test_a_plan_books_only_the_bench_block() -> void:
-	run.bench_roll = 1
+	run.bench_block = 1
 	var line := Pack.number_pack()
 	line.stamp = BossStamp.make(BossStamp.LINIE3, [StampNet.value_cell(1), StampNet.value_cell(2),
 		StampNet.material_cell(DieMaterial.all()[0].id)])
@@ -532,7 +558,7 @@ func test_a_plan_books_only_the_bench_block() -> void:
 	assert_eq(_block_sum(2), 6 * 6 * 3, "Block 3 auch nicht")
 
 func test_a_soul_lands_on_its_die() -> void:
-	run.bench_roll = 1
+	run.bench_block = 1
 	var soul := _soul(Essence.NEON)
 	var result := run.press_cards([{"uid": soul.pack_uid, "die": 9, "block": 0}])
 	assert_false(result.is_empty())

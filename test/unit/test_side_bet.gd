@@ -492,3 +492,23 @@ func test_side_bets_never_pay_packs():
 	for i in 200:
 		var bet := SideBet._from_template(SideBet.TEMPLATES[i % SideBet.TEMPLATES.size()], 3225)
 		assert_lte(bet.reward_cards().size(), 1, "%s: höchstens eine Karte" % bet.id)
+
+# --- Powerbank als Gewinn schwerer Wetten ----------------------------------------
+
+func _powerbank_seen(odds: float, room: bool) -> bool:
+	var bet := _bet("blank_check")
+	bet.odds = odds
+	bet._context = {SideBet.CTX_POWERBANK_ROOM: room}
+	for i in 300:
+		bet.roll_reward()
+		if bet.payout_kind == SideBet.Payout.POWERBANK:
+			return true
+	return false
+
+func test_hard_bet_can_pay_a_powerbank():
+	assert_true(_powerbank_seen(SideBet.ODDS_HARD, true))
+	assert_eq(_with("blank_check", SideBet.Payout.POWERBANK).reward_label(), "1 Powerbank")
+
+func test_powerbank_only_on_hard_bets_with_room():
+	assert_false(_powerbank_seen(SideBet.ODDS_MEDIUM, true), "nur schwere Wetten")
+	assert_false(_powerbank_seen(SideBet.ODDS_HARD, false), "voller Speicher: keine")

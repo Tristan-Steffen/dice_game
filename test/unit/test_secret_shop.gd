@@ -3,14 +3,28 @@ extends GutTest
 ## Aufteilung in Börse und Überlauf, erste Auslage samt Ausschlüssen,
 ## Neuwurf-Preise und Kauf.
 
+## Ohne Projektor, Powerbank und Charm: beide Fächer tragen Seelen-Paket oder Sonderbestand.
 func _run() -> GameRun:
-	GameRun.secret_projector_chance = 0.0  # die Auslage bleibt bei drei Plätzen
+	GameRun.secret_projector_chance = 0.0
 	GameRun.secret_powerbank_chance = 0.0
+	GameRun.secret_charm_chance = 0.0
 	return GameRun.new_run()
+
+## Fach 0 trägt einen Charm.
+func _charm_run() -> GameRun:
+	var run := _run()
+	GameRun.secret_charm_chance = 1.0
+	run._roll_secret_stock()
+	GameRun.secret_charm_chance = 0.0
+	return run
+
+func _charm_price(run: GameRun) -> int:
+	return int(run.secret_stock[0][GameRun.OFFER_PRICE])
 
 func after_all() -> void:
 	GameRun.secret_powerbank_chance = GameRun.SECRET_POWERBANK_CHANCE
 	GameRun.secret_projector_chance = GameRun.SECRET_PROJECTOR_CHANCE
+	GameRun.secret_charm_chance = GameRun.SECRET_CHARM_CHANCE
 
 # --- Der Projektor als Angebot ---------------------------------------------------
 
@@ -20,47 +34,40 @@ func _projector_run() -> GameRun:
 	GameRun.secret_projector_chance = 0.0
 	return run
 
-func test_a_projector_takes_one_bay_and_the_stock_stays_three() -> void:
+func test_a_projector_takes_one_bay_never_both() -> void:
 	var run := _projector_run()
-	assert_eq(run.secret_stock.size(), 3, "der Projektor ist Ware wie jede andere")
-	assert_eq(run.secret_stock[1][GameRun.OFFER_KIND], GameRun.KIND_PROJECTOR)
-	assert_ne(run.secret_stock[2][GameRun.OFFER_KIND], GameRun.KIND_PROJECTOR, "nie zwei zugleich")
-	assert_eq(int(run.secret_stock[1][GameRun.OFFER_PRICE]), GameRun.PROJECTOR_PRICE_STEP)
-
-func test_the_projector_never_lies_in_the_charm_bay() -> void:
-	var run := _run()
-	run.energy = 99
-	GameRun.secret_projector_chance = 1.0
-	for i in 10:
-		assert_true(run.reroll_secret_offer(0))
-		assert_ne(run.secret_stock[0][GameRun.OFFER_KIND], GameRun.KIND_PROJECTOR)
-	GameRun.secret_projector_chance = 0.0
-
-func test_a_reroll_of_bay_two_can_bring_the_projector() -> void:
-	var run := _run()
-	run.energy = 99
-	GameRun.secret_projector_chance = 1.0
-	assert_true(run.reroll_secret_offer(2))
-	assert_eq(run.secret_stock[2][GameRun.OFFER_KIND], GameRun.KIND_PROJECTOR)
-	assert_true(run.reroll_secret_offer(1))
+	assert_eq(run.secret_stock.size(), GameRun.SECRET_BAYS)
+	assert_eq(run.secret_stock[0][GameRun.OFFER_KIND], GameRun.KIND_PROJECTOR)
 	assert_ne(run.secret_stock[1][GameRun.OFFER_KIND], GameRun.KIND_PROJECTOR, "nie zwei zugleich")
+	assert_eq(int(run.secret_stock[0][GameRun.OFFER_PRICE]), GameRun.PROJECTOR_PRICE_STEP)
+
+func test_a_reroll_can_bring_the_projector_into_either_bay() -> void:
+	var run := _run()
+	run.energy = 99
+	GameRun.secret_projector_chance = 1.0
+	assert_true(run.reroll_secret_offer(1))
+	assert_eq(run.secret_stock[1][GameRun.OFFER_KIND], GameRun.KIND_PROJECTOR)
+	assert_true(run.reroll_secret_offer(0))
+	assert_ne(run.secret_stock[0][GameRun.OFFER_KIND], GameRun.KIND_PROJECTOR, "nie zwei zugleich")
+	assert_true(run.reroll_secret_offer(1))
+	assert_eq(run.secret_stock[1][GameRun.OFFER_KIND], GameRun.KIND_PROJECTOR, "das eigene Fach sperrt nicht")
 	GameRun.secret_projector_chance = 0.0
 
 func test_buying_the_projector_adds_a_charm_place() -> void:
 	var run := _projector_run()
 	watch_signals(run)
 	run.energy = GameRun.PROJECTOR_PRICE_STEP
-	assert_true(run.buy_secret_offer(1))
+	assert_true(run.buy_secret_offer(0))
 	assert_eq(run.energy, 0, "der Preis ist abgebucht")
 	assert_eq(run.charm_capacity(), GameRun.START_PROJECTORS + 1)
-	assert_true(bool(run.secret_stock[1][GameRun.OFFER_SOLD]))
+	assert_true(bool(run.secret_stock[0][GameRun.OFFER_SOLD]))
 	assert_signal_emitted(run, "projectors_changed")
-	assert_false(run.buy_secret_offer(1), "je Auslage einmal")
+	assert_false(run.buy_secret_offer(0), "je Auslage einmal")
 
 func test_the_projector_needs_its_energy() -> void:
 	var run := _projector_run()
 	run.energy = GameRun.PROJECTOR_PRICE_STEP - 1
-	assert_false(run.buy_secret_offer(1))
+	assert_false(run.buy_secret_offer(0))
 	assert_eq(run.projectors, GameRun.START_PROJECTORS)
 
 func test_the_projector_price_climbs_with_every_purchase() -> void:
@@ -75,19 +82,20 @@ func test_no_projector_lies_out_once_all_ports_are_taken() -> void:
 	run._roll_secret_stock()
 	GameRun.secret_projector_chance = 0.0
 	assert_eq(run.projector_price(), -1)
-	assert_eq(run.secret_stock.size(), 3, "die gewohnte Auslage")
+	for offer in run.secret_stock:
+		assert_ne(offer[GameRun.OFFER_KIND], GameRun.KIND_PROJECTOR)
 
 ## Erste Runde der gewünschten Fortschrittsstufe.
 func _at_tier(run: GameRun, tier: int) -> void:
 	run.round_number = 1 + (tier - 1) * GameRun.ROUNDS_PER_TIER
 
-## Die legendären Charms, die ein frischer Lauf überhaupt angeboten bekommt -
+## Die seltenen und legendären Charms, die ein frischer Lauf überhaupt angeboten bekommt -
 ## Essenz-Charms fallen raus, solange ihre Seele nicht im Pool steckt.
-func _legendaries() -> Array[Charm]:
+func _secret_charms() -> Array[Charm]:
 	var no_souls: Array[String] = []
 	var out: Array[Charm] = []
 	for charm in Charm.offerable(Charm.all(), no_souls):
-		if charm.rarity == Charm.RARITY_LEGENDARY:
+		if GameRun.SECRET_CHARM_PRICES.has(charm.rarity):
 			out.append(charm)
 	return out
 
@@ -116,20 +124,31 @@ func _powerbank_run() -> GameRun:
 	GameRun.secret_powerbank_chance = 0.0
 	return run
 
-func test_the_powerbank_takes_the_wildcard_seat() -> void:
+func test_the_powerbank_takes_one_bay_never_both() -> void:
 	var run := _powerbank_run()
-	assert_eq(run.secret_stock.size(), 3)
-	assert_eq(run.secret_stock[2][GameRun.OFFER_KIND], GameRun.KIND_POWERBANK)
-	assert_eq(int(run.secret_stock[2][GameRun.OFFER_PRICE]), GameRun.POWERBANK_PRICE_BASE)
+	assert_eq(run.secret_stock.size(), GameRun.SECRET_BAYS)
+	assert_eq(run.secret_stock[0][GameRun.OFFER_KIND], GameRun.KIND_POWERBANK)
+	assert_eq(int(run.secret_stock[0][GameRun.OFFER_PRICE]), GameRun.POWERBANK_PRICE_BASE)
+	assert_ne(run.secret_stock[1][GameRun.OFFER_KIND], GameRun.KIND_POWERBANK, "nie zwei zugleich")
 
 func test_buying_the_powerbank_lifts_the_cap_by_one_row() -> void:
 	var run := _powerbank_run()
 	run.energy = GameRun.POWERBANK_PRICE_BASE
-	assert_true(run.buy_secret_offer(2))
+	assert_true(run.buy_secret_offer(0))
 	assert_eq(run.energy, 0, "der Preis ist abgebucht")
 	assert_eq(run.energy_cap(), GameRun.ENERGY_ROW * (GameRun.START_ENERGY_ROWS + 1))
 	assert_eq(run.powerbank_price(), GameRun.POWERBANK_PRICE_BASE + 1, "die nächste kostet mehr")
-	assert_false(run.buy_secret_offer(2), "je Auslage einmal")
+	assert_false(run.buy_secret_offer(0), "je Auslage einmal")
+
+func test_a_sold_powerbank_does_not_block_the_other_bay() -> void:
+	var run := _powerbank_run()
+	run.energy = 99
+	assert_true(run.buy_secret_offer(0))
+	GameRun.secret_powerbank_chance = 1.0
+	assert_true(run.reroll_secret_offer(1))
+	GameRun.secret_powerbank_chance = 0.0
+	assert_eq(run.secret_stock[1][GameRun.OFFER_KIND], GameRun.KIND_POWERBANK)
+	assert_eq(int(run.secret_stock[1][GameRun.OFFER_PRICE]), GameRun.POWERBANK_PRICE_BASE + 1)
 
 func test_the_powerbank_price_always_fits_the_wallet() -> void:
 	var run := _run()
@@ -143,7 +162,8 @@ func test_no_powerbank_lies_out_at_the_limit() -> void:
 	GameRun.secret_powerbank_chance = 1.0
 	run._roll_secret_stock()
 	GameRun.secret_powerbank_chance = 0.0
-	assert_ne(run.secret_stock[2][GameRun.OFFER_KIND], GameRun.KIND_POWERBANK)
+	for offer in run.secret_stock:
+		assert_ne(offer[GameRun.OFFER_KIND], GameRun.KIND_POWERBANK, "der Speicher ist voll ausgebaut")
 
 func test_add_energy_stores_to_cap_and_returns_overflow() -> void:
 	var run := _run()  # Deckel 10 (zwei Reihen)
@@ -178,7 +198,7 @@ func test_spend_energy_clamps_at_zero_and_emits() -> void:
 
 func test_a_fresh_run_lays_out_its_first_stock_for_free() -> void:
 	var run := _run()
-	assert_eq(run.secret_stock.size(), 3, "die erste Auslage liegt ab Runde 1")
+	assert_eq(run.secret_stock.size(), GameRun.SECRET_BAYS, "die erste Auslage liegt ab Runde 1")
 	assert_eq(run.energy, 0, "und sie hat nichts gekostet")
 
 # --- Auslage -------------------------------------------------------------------
@@ -189,23 +209,47 @@ func test_a_fresh_run_lays_out_its_first_stock_for_free() -> void:
 func _force_engraving_slot(run: GameRun) -> void:
 	run.secret_stock[1] = run._secret_engraving_offer()
 
-func test_stock_slots_are_charm_special_wildcard() -> void:
+func test_without_charms_both_bays_carry_ware() -> void:
 	var run := _run()
-	assert_eq(run.secret_stock[0][GameRun.OFFER_KIND], GameRun.KIND_CHARM)
-	var special: String = run.secret_stock[1][GameRun.OFFER_KIND]
-	assert_true(special == GameRun.KIND_ENGRAVING or special == GameRun.KIND_CATALYST
-		or special == GameRun.KIND_PART,
-		"unbekannte Sonderbestands-Ware: %s" % special)
-	# Der dritte Platz ist die Wildcard - und sie würfelt nur noch WARE.
-	var wildcard: String = run.secret_stock[2][GameRun.OFFER_KIND]
-	assert_true(wildcard == GameRun.KIND_ENGRAVING or wildcard == GameRun.KIND_CATALYST
-		or wildcard == GameRun.KIND_SOUL_PACK
-		or wildcard == GameRun.KIND_PART,
-		"unbekannte Wildcard-Ware: %s" % wildcard)
+	assert_eq(run.secret_stock.size(), GameRun.SECRET_BAYS)
+	for offer in run.secret_stock:
+		var kind: String = offer[GameRun.OFFER_KIND]
+		assert_true(kind in [GameRun.KIND_ENGRAVING, GameRun.KIND_CATALYST, GameRun.KIND_PART,
+			GameRun.KIND_SOUL_PACK], "unbekannte Ware: %s" % kind)
 
+func test_a_charm_bay_lists_a_rare_or_legendary_at_its_price() -> void:
+	var run := _charm_run()
+	assert_eq(run.secret_stock[0][GameRun.OFFER_KIND], GameRun.KIND_CHARM)
 	var charm: Charm = run.secret_stock[0][GameRun.OFFER_ITEM]
-	assert_eq(charm.rarity, Charm.RARITY_LEGENDARY)
-	assert_eq(int(run.secret_stock[0][GameRun.OFFER_PRICE]), GameRun.SECRET_CHARM_PRICE)
+	assert_true(GameRun.SECRET_CHARM_PRICES.has(charm.rarity), "selten oder legendär")
+	assert_eq(_charm_price(run), GameRun.secret_charm_price(charm))
+	assert_ne(run.secret_stock[1][GameRun.OFFER_KIND], GameRun.KIND_CHARM, "nie zwei zugleich")
+
+func test_both_rarities_turn_up_and_legendaries_are_rarer() -> void:
+	var run := _run()
+	var counts := {Charm.RARITY_RARE: 0, Charm.RARITY_LEGENDARY: 0}
+	GameRun.secret_charm_chance = 1.0
+	for i in 300:
+		run._roll_secret_stock()
+		var charm: Charm = run.secret_stock[0][GameRun.OFFER_ITEM]
+		counts[charm.rarity] += 1
+	GameRun.secret_charm_chance = 0.0
+	assert_gt(int(counts[Charm.RARITY_LEGENDARY]), 0)
+	assert_gt(int(counts[Charm.RARITY_RARE]), int(counts[Charm.RARITY_LEGENDARY]))
+
+func test_no_charm_is_guaranteed() -> void:
+	var run := _run()
+	GameRun.secret_charm_chance = GameRun.SECRET_CHARM_CHANCE
+	var without := 0
+	for i in 60:
+		run._roll_secret_stock()
+		if _charm_count(run) == 0:
+			without += 1
+	GameRun.secret_charm_chance = 0.0
+	assert_gt(without, 0, "manche Auslage führt keinen Charm")
+
+func test_a_special_engraving_pairs_strength_and_price() -> void:
+	var run := _run()
 	_force_engraving_slot(run)
 	var card: Pack = run.secret_stock[1][GameRun.OFFER_ITEM]
 	assert_true(Engraving.is_special_id(card.fixed_engraving.id), "Sonderbestand statt Regalware")
@@ -247,8 +291,8 @@ func test_the_stock_never_lists_a_catalyst_twice() -> void:
 func test_buying_a_catalyst_stocks_the_sealed_cassette() -> void:
 	var run := _run()
 	# Liegt der eine Katalysator schon aus, gäbe es keinen zweiten.
+	run.secret_stock[0] = run._secret_engraving_offer()
 	run.secret_stock[1] = run._secret_engraving_offer()
-	run.secret_stock[2] = run._secret_engraving_offer()
 	run.secret_stock[1] = run._secret_catalyst_offer()
 	run.energy = 99
 	var pack: Pack = run.secret_stock[1][GameRun.OFFER_ITEM]
@@ -268,7 +312,7 @@ func test_the_energy_price_follows_the_house_rate() -> void:
 
 func test_stock_never_lists_a_charm_twice() -> void:
 	for i in 10:
-		var run := _run()
+		var run := _charm_run()
 		var ids: Array[String] = []
 		for offer in run.secret_stock:
 			if offer[GameRun.OFFER_KIND] == GameRun.KIND_CHARM:
@@ -294,22 +338,17 @@ func test_stock_never_lists_a_special_twice() -> void:
 				assert_false(ids.has(engraving.id), "kein Sonderposten doppelt in der Auslage")
 			ids.append(engraving.id)
 
-func test_owned_legendaries_are_excluded_from_the_roll() -> void:
+func test_owned_charms_are_excluded_from_the_roll() -> void:
 	var run := _run()
-	var pool := _legendaries()
+	var pool := _secret_charms()
 	var spared: Charm = pool.pop_back()
 	for charm in pool:
 		run.owned_charms.append(charm)
+	GameRun.secret_charm_chance = 1.0
 	run._roll_secret_stock()
+	GameRun.secret_charm_chance = 0.0
 	var offered: Charm = run.secret_stock[0][GameRun.OFFER_ITEM]
-	assert_eq(offered.id, spared.id, "nur der noch nicht besessene Legendäre bleibt übrig")
-	assert_ne(run.secret_stock[2][GameRun.OFFER_KIND], GameRun.KIND_CHARM,
-		"die Wildcard führt ohnehin keine Karte mehr")
-
-# --- Genau EINE Karte je Auslage -----------------------------------------------
-# Das Hinterzimmer hat EINEN Karten-Sitz; die übrige Auslage liegt körperlich in
-# der Vitrine. Also darf nie eine zweite Karte gewürfelt werden - und solange der
-# legendäre Topf trägt, fehlt auch nie eine.
+	assert_eq(offered.id, spared.id, "nur der noch nicht besessene bleibt übrig")
 
 func _charm_count(run: GameRun) -> int:
 	var seen := 0
@@ -318,43 +357,24 @@ func _charm_count(run: GameRun) -> int:
 			seen += 1
 	return seen
 
-func test_every_stock_lays_out_exactly_one_card() -> void:
+func test_a_stock_never_lays_out_two_charms() -> void:
 	var run := _run()
-	for i in 120:
+	GameRun.secret_charm_chance = 1.0
+	for i in 60:
 		run._roll_secret_stock()
-		assert_eq(_charm_count(run), 1,
-			"ein Sitz, eine Karte - nie zwei, nie null (Wurf %d)" % i)
+		assert_eq(_charm_count(run), 1, "Wurf %d" % i)
+	GameRun.secret_charm_chance = 0.0
 
-func test_the_wildcard_never_deals_a_card() -> void:
-	# Der Charm-Zweig der Wildcard ist tot: der dritte Platz würfelt nur Ware.
+func test_an_exhausted_charm_pool_falls_back_to_ware() -> void:
 	var run := _run()
-	for i in 120:
-		run._roll_secret_stock()
-		assert_ne(run.secret_stock[2][GameRun.OFFER_KIND], GameRun.KIND_CHARM,
-			"der Wildcard-Platz trägt Ware, keine Karte")
-
-func test_an_exhausted_legendary_pot_leaves_the_seat_empty() -> void:
-	# Der EINE erlaubte Ausfall: ist der Topf leer, rückt eine Sonder-Gravur nach -
-	# deren Kassette steht dann in der Vitrine und der Sitz bleibt leer.
-	var run := _run()
-	for charm in _legendaries():
+	for charm in _secret_charms():
 		run.owned_charms.append(charm)
-	run._roll_secret_stock()
+	GameRun.secret_charm_chance = 1.0
 	for i in 20:
 		run._roll_secret_stock()
 		assert_eq(_charm_count(run), 0, "keine Karte mehr zu vergeben")
-		assert_eq(run.secret_stock.size(), 3, "die Plätze bleiben trotzdem besetzt")
-
-func test_all_legendaries_owned_falls_back_to_specials() -> void:
-	var run := _run()
-	for charm in _legendaries():
-		run.owned_charms.append(charm)
-	run._roll_secret_stock()
-	assert_eq(run.secret_stock.size(), 3)
-	for offer in run.secret_stock:
-		# Ohne Charms bleiben Sonderposten und Essenzwürfel - tot wird die
-		# Auslage nie.
-		assert_ne(offer[GameRun.OFFER_KIND], GameRun.KIND_CHARM, "die Auslage kann nie tot sein")
+		assert_eq(run.secret_stock.size(), GameRun.SECRET_BAYS, "die Plätze bleiben trotzdem besetzt")
+	GameRun.secret_charm_chance = 0.0
 
 # --- Neuwurf je Fach -----------------------------------------------------------
 
@@ -364,7 +384,7 @@ func test_the_reroll_costs_one_energy_every_time() -> void:
 	run.energy = 5
 	assert_eq(run.secret_reroll_cost(), 1)
 	for i in 3:
-		assert_true(run.reroll_secret_offer(i))
+		assert_true(run.reroll_secret_offer(i % GameRun.SECRET_BAYS))
 	assert_eq(run.energy, 2)
 	assert_eq(run.secret_reroll_cost(), 1, "der Preis steigt nicht")
 	assert_eq(run.secret_rerolls, 3, "der Zähler läuft weiter")
@@ -372,32 +392,33 @@ func test_the_reroll_costs_one_energy_every_time() -> void:
 func test_a_reroll_touches_only_its_bay() -> void:
 	var run := _run()
 	run.energy = 1
-	var others: Array = [run.secret_stock[0], run.secret_stock[2]]
+	var other: Dictionary = run.secret_stock[0]
 	var before: Dictionary = run.secret_stock[1]
 	var fired: Array = []
 	run.secret_stock_changed.connect(func() -> void: fired.append(true))
 	assert_true(run.reroll_secret_offer(1))
-	assert_eq(run.secret_stock.size(), 3)
+	assert_eq(run.secret_stock.size(), GameRun.SECRET_BAYS)
 	assert_ne(run.secret_stock[1], before, "frisch gewürfelt")
-	assert_same(run.secret_stock[0], others[0], "die übrigen bleiben")
-	assert_same(run.secret_stock[2], others[1])
+	assert_same(run.secret_stock[0], other, "das andere bleibt")
 	assert_eq(fired.size(), 1)
 
 func test_a_reroll_restocks_a_sold_bay() -> void:
-	var run := _run()
-	run.energy = GameRun.SECRET_CHARM_PRICE + 1
+	var run := _charm_run()
+	run.energy = _charm_price(run) + 1
 	assert_true(run.buy_secret_offer(0))
 	assert_true(bool(run.secret_stock[0][GameRun.OFFER_SOLD]))
 	assert_true(run.reroll_secret_offer(0))
 	assert_false(bool(run.secret_stock[0][GameRun.OFFER_SOLD]), "der Platz trägt frische Ware")
 
-func test_the_charm_bay_rerolls_a_charm() -> void:
-	var run := _run()
+func test_a_charm_reroll_brings_another_charm() -> void:
+	var run := _charm_run()
 	run.energy = 1
 	var before: Charm = run.secret_stock[0][GameRun.OFFER_ITEM]
+	GameRun.secret_charm_chance = 1.0
 	assert_true(run.reroll_secret_offer(0))
+	GameRun.secret_charm_chance = 0.0
 	assert_eq(run.secret_stock[0][GameRun.OFFER_KIND], GameRun.KIND_CHARM)
-	assert_ne((run.secret_stock[0][GameRun.OFFER_ITEM] as Charm).id, before.id, "ein anderer Legendärer")
+	assert_ne((run.secret_stock[0][GameRun.OFFER_ITEM] as Charm).id, before.id, "ein anderer")
 
 func test_reroll_without_energy_changes_nothing() -> void:
 	var run := _run()
@@ -411,8 +432,8 @@ func test_reroll_without_energy_changes_nothing() -> void:
 # --- Kauf ----------------------------------------------------------------------
 
 func test_buying_a_charm_spends_energy_and_docks_it() -> void:
-	var run := _run()
-	run.energy = GameRun.SECRET_CHARM_PRICE
+	var run := _charm_run()
+	run.energy = _charm_price(run)
 	var charm: Charm = run.secret_stock[0][GameRun.OFFER_ITEM]
 	assert_true(run.buy_secret_offer(0))
 	assert_eq(run.energy, 0)
@@ -475,6 +496,7 @@ func test_sold_slot_cannot_be_bought_twice() -> void:
 	var run := _run()
 	_at_tier(run, GameRun.TIER_MAX)
 	run.energy = 99  # reicht für jede Stärke
+	_force_engraving_slot(run)
 	assert_true(run.buy_secret_offer(1))
 	var energy_after := run.energy
 	var owned := run.owned_packs.size()
@@ -483,22 +505,22 @@ func test_sold_slot_cannot_be_bought_twice() -> void:
 	assert_eq(run.owned_packs.size(), owned)
 
 func test_buying_without_energy_is_rejected() -> void:
-	var run := _run()
-	run.energy = GameRun.SECRET_CHARM_PRICE - 1
+	var run := _charm_run()
+	run.energy = _charm_price(run) - 1
 	assert_false(run.buy_secret_offer(0))
 	assert_eq(run.owned_charms.size(), 0)
 	assert_false(bool(run.secret_stock[0][GameRun.OFFER_SOLD]))
 
 func test_invalid_index_is_rejected() -> void:
-	var run := _run()
-	run.energy = GameRun.SECRET_CHARM_PRICE
+	var run := _charm_run()
+	run.energy = 5
 	assert_false(run.buy_secret_offer(-1))
 	assert_false(run.buy_secret_offer(run.secret_stock.size()))
-	assert_eq(run.energy, GameRun.SECRET_CHARM_PRICE)
+	assert_eq(run.energy, 5)
 
 func test_buy_emits_stock_changed() -> void:
-	var run := _run()
-	run.energy = GameRun.SECRET_CHARM_PRICE
+	var run := _charm_run()
+	run.energy = _charm_price(run)
 	var fired: Array = []
 	run.secret_stock_changed.connect(func() -> void: fired.append(true))
 	assert_true(run.buy_secret_offer(0))
@@ -525,25 +547,29 @@ func test_rag_collector_rolls_its_number_on_either_path() -> void:
 
 # --- Seelen-Paket „Hinterzimmer“: der einzige Weg an eine Schwarzmarkt-Seele ------
 
-func test_the_wildcard_can_offer_a_back_room_soul_pack() -> void:
-	# 50 Würfe verfehlen bei 34 % nur mit ~1e-9.
+func test_a_bay_can_offer_a_back_room_soul_pack() -> void:
 	var run := _run()
 	var seen := false
 	for i in 50:
 		run._roll_secret_stock()
-		if run.secret_stock[2][GameRun.OFFER_KIND] == GameRun.KIND_SOUL_PACK:
+		var packs := 0
+		for offer in run.secret_stock:
+			if offer[GameRun.OFFER_KIND] != GameRun.KIND_SOUL_PACK:
+				continue
 			seen = true
-			var card_pack: CardPack = run.secret_stock[2][GameRun.OFFER_ITEM]
+			packs += 1
+			var card_pack: CardPack = offer[GameRun.OFFER_ITEM]
 			assert_true(card_pack.is_soul())
 			assert_true(card_pack.secret, "das Hinterzimmer-Paket")
-			assert_eq(int(run.secret_stock[2][GameRun.OFFER_PRICE]), GameRun.SECRET_SOUL_PACK_ENERGY)
-	assert_true(seen, "der Wildcard-Platz zeigt auch das Seelen-Paket")
+			assert_eq(int(offer[GameRun.OFFER_PRICE]), GameRun.SECRET_SOUL_PACK_ENERGY)
+		assert_lte(packs, 1, "nie zwei zugleich")
+	assert_true(seen, "die Fächer zeigen auch das Seelen-Paket")
 
 func _run_with_soul_pack() -> GameRun:
 	var run := _run()
 	run.energy = 40
 	run._roll_secret_stock()
-	run.secret_stock[2] = {
+	run.secret_stock[1] = {
 		GameRun.OFFER_KIND: GameRun.KIND_SOUL_PACK, GameRun.OFFER_ITEM: CardPack.secret_soul_pack(),
 		GameRun.OFFER_PRICE: GameRun.SECRET_SOUL_PACK_ENERGY, GameRun.OFFER_SOLD: false,
 	}
@@ -552,9 +578,9 @@ func _run_with_soul_pack() -> GameRun:
 func test_buying_the_soul_pack_opens_it_at_once() -> void:
 	var run := _run_with_soul_pack()
 	var before := run.energy
-	assert_true(run.buy_secret_offer(2))
+	assert_true(run.buy_secret_offer(1))
 	assert_eq(run.energy, before - GameRun.SECRET_SOUL_PACK_ENERGY, "der Preis ist abgebucht")
-	assert_true(bool(run.secret_stock[2][GameRun.OFFER_SOLD]), "der Platz bleibt leer")
+	assert_true(bool(run.secret_stock[1][GameRun.OFFER_SOLD]), "der Platz bleibt leer")
 	var choice := run.current_pack_choice()
 	assert_not_null(choice, "es öffnet sofort")
 	assert_true(choice.is_souls())

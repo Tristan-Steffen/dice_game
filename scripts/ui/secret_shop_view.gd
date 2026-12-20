@@ -2,7 +2,7 @@ class_name SecretShopView
 extends Control
 ## Die THEKE des Ladens (2026-12-08, Plan docs/plan_laden_theke.md): EIN Bauteil aus Gehäuse
 ## mit INFO-DISPLAY und Tasten, dem REGAL (drei Charm-Wannen, das PATCH-FELD, vier Paket-Wannen, Geld) und
-## UNTER DER THEKE drei SCHUBFÄCHERN des Schwarzmarkts (Energie). Dieses Fenster ist die EINE
+## UNTER DER THEKE zwei SCHUBFÄCHERN des Schwarzmarkts (Energie). Dieses Fenster ist die EINE
 ## Quelle des Grundrisses (PARTS) und führt die Schubfächer; das Regal führt ShopController
 ## auf denselben Teilen. Gemalt wird nichts: unsichtbare Knöpfe tragen den Klick, den Körper
 ## (SecretShopBody, ShopPlaceBody) stellt scene_root. Gebucht wird ausschließlich über GameRun.
@@ -24,7 +24,7 @@ signal charm_buying
 ## Gleich wird der Projektor gebucht: sein Körper fliegt an den Port.
 signal projector_buying
 
-const BAYS := 3
+const BAYS := GameRun.SECRET_BAYS
 const CHARMS := 3
 const PACKS := 4
 const PATCHES := ShopStock.PATCH_FIELD
@@ -60,21 +60,20 @@ const PARTS := {
 	"pack2": Rect2(3.45, -1.8, 6.5, 4.6),
 	"pack3": Rect2(10.35, -1.8, 6.5, 4.6),
 	"leiste": Rect2(0.0, -6.4, 28.0, 1.2),
-	"label0": Rect2(-9.4, -6.4, 7.0, 0.8),
-	"label1": Rect2(0.0, -6.4, 7.0, 0.8),
-	"label2": Rect2(9.4, -6.4, 7.0, 0.8),
+	"label0": Rect2(-4.7, -6.4, 7.0, 0.8),
+	"label1": Rect2(4.7, -6.4, 7.0, 0.8),
 	# Rechts auf der Thekenleiste: dort mündet die Hub-Ader.
 	"contacts": Rect2(13.55, -6.4, 0.9, 0.7),
-	"bay0": Rect2(-9.4, -11.0, 9.2, 8.0),
-	"bay1": Rect2(0.0, -11.0, 9.2, 8.0),
-	"bay2": Rect2(9.4, -11.0, 9.2, 8.0),
-	"nose0": Rect2(-9.4, -15.5, 9.2, 1.0),
-	"nose1": Rect2(0.0, -15.5, 9.2, 1.0),
-	"nose2": Rect2(9.4, -15.5, 9.2, 1.0),
-	"reroll0": Rect2(-6.25, -15.5, 2.4, 0.76),
-	"reroll1": Rect2(3.15, -15.5, 2.4, 0.76),
-	"reroll2": Rect2(12.55, -15.5, 2.4, 0.76),
+	"bay0": Rect2(-4.7, -11.0, 9.2, 8.0),
+	"bay1": Rect2(4.7, -11.0, 9.2, 8.0),
+	"nose0": Rect2(-4.7, -15.5, 9.2, 1.0),
+	"nose1": Rect2(4.7, -15.5, 9.2, 1.0),
+	"reroll0": Rect2(-1.55, -15.5, 2.4, 0.76),
+	"reroll1": Rect2(7.85, -15.5, 2.4, 0.76),
 }
+
+## Rand um die Neuwurf-Taste, der noch neu würfelt statt zu kaufen (Einheiten; Breite, Tiefe).
+const REROLL_PAD := Vector2(0.3, 0.15)
 
 const STATE_AFFORD := "bezahlbar"
 const STATE_DEAR := "zu teuer"
@@ -144,6 +143,11 @@ func reroll_rect(i: int) -> Rect2:
 	if not bay_open(i):
 		rect.position.y -= bay_rect(i).size.y
 	return rect
+
+## Die Neuwurf-Taste samt Rand: dort würfelt der Klick neu, auch über der Nase.
+func reroll_hit_rect(i: int) -> Rect2:
+	var pad := REROLL_PAD * unit()
+	return reroll_rect(i).grow_individual(pad.x, pad.y, pad.x, pad.y)
 
 ## Schale und Nase eines Fachs: dort kauft der Klick, dort fragt der Zeiger.
 func bay_hit_rect(i: int) -> Rect2:
@@ -311,7 +315,7 @@ func _refresh_buttons() -> void:
 		_place_reroll_button(i)
 
 func _place_reroll_button(i: int) -> void:
-	var rect := reroll_rect(i)
+	var rect := reroll_hit_rect(i)
 	reroll_buttons[i].position = rect.position
 	reroll_buttons[i].size = rect.size
 

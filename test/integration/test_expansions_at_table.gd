@@ -239,7 +239,7 @@ func test_rollback_books_diff_and_crashdump_for_the_ceremony() -> void:
 	run.rig.add(Expansion.ROLLBACK)
 	run.rig.install(Patch.make(Patch.CRASHDUMP))
 	run.rig.install(Patch.make(Patch.DIFF))
-	run.pot.crystals[Pot.TIER_PLAIN] = 10
+	run.pot.gems[1] = 10
 	run.pot.keeps = 2
 	run.begin_hand()
 	run.note_throw({"defs": [], "thrown": _s([]), "kept": _s([]), "first_throw": true})
@@ -248,7 +248,7 @@ func test_rollback_books_diff_and_crashdump_for_the_ceremony() -> void:
 	assert_eq(String(booking["kind"]), "rollback")
 	assert_gt(float(booking["mult"]), 0.0, "Crashdump")
 	assert_gt(float(booking["base"]), 0.0, "Diff")
-	assert_eq(int(run.pot.crystals[Pot.TIER_PLAIN]), 10, "die Kristalle bleiben")
+	assert_eq(int(run.pot.gems[1]), 10, "die Gems bleiben")
 	assert_eq(run.pot.keeps, 2, "der Faktor bleibt")
 
 # --- Zählung: Schritte bis genau zur Summe ---

@@ -202,13 +202,13 @@ static func ozone() -> Essence:
 		"Krit ×(1 + Krits davor).",
 		"Krit ×(1 + Krits davor)", Rarity.EPIC, Color(0.78, 0.65, 0.95))
 
-## Quintessenz: der fünfte Stoff - sie borgt sich die Seelen aller anderen
-## liegenden Würfel. Legendär und damit Unikat, also gibt es nie den Fall
+## Quintessenz: der fünfte Stoff - sie borgt sich die Seelen ihrer direkten
+## Nachbarn. Legendär und damit Unikat, also gibt es nie den Fall
 ## "Quintessenz kopiert Quintessenz".
 static func quintessence() -> Essence:
 	return _make(QUINTESSENCE, "Quintessenz",
-		"Trägt zusätzlich die Essenzen aller liegenden Würfel.",
-		"borgt jede fremde Seele", Rarity.LEGENDARY, Color(0.85, 0.9, 1.0))
+		"Trägt zusätzlich die Essenzen ihrer direkten Nachbarn links und rechts.",
+		"borgt die Nachbar-Seelen", Rarity.LEGENDARY, Color(0.85, 0.9, 1.0))
 
 ## Polarlicht: der einzige Joker des Spiels - Legendär und damit Unikat, worauf
 ## sich die Erkennung verlässt (es kann NIE zwei Joker geben).

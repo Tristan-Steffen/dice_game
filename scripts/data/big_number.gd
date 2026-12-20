@@ -9,8 +9,10 @@ const SHORT_FROM := 100000.0
 const UNITS := [[1.0e3, "Tsd"], [1.0e6, "Mio"], [1.0e9, "Mrd"], [1.0e12, "Bio"]]
 
 static func short(value: float) -> String:
-	if is_nan(value) or is_inf(value):
+	if is_nan(value):
 		return "–"
+	if is_inf(value):
+		return "-inf" if value < 0.0 else "inf"
 	var minus := "-" if value < 0.0 else ""
 	var v := absf(value)
 	if roundf(v) < SHORT_FROM:

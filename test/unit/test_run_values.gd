@@ -22,12 +22,12 @@ func test_a_fresh_run_has_no_values() -> void:
 func test_advance_round_books_the_round_points_beside_the_blind() -> void:
 	run.round_points = 420
 	run.advance_round()
-	assert_eq(run.round_scores, [420] as Array[int])
+	assert_eq(run.round_scores, [420.0] as Array[float])
 	assert_eq(run.round_scores.size(), run.blind_history.size(), "derselbe Index wie der Blind")
 	assert_eq(run.round_points, 0, "die neue Runde beginnt bei null")
 	run.round_points = 900
 	run.advance_round()
-	assert_eq(run.round_scores, [420, 900] as Array[int])
+	assert_eq(run.round_scores, [420.0, 900.0] as Array[float])
 
 func test_one_round_is_its_own_typical_score() -> void:
 	_scores([600])

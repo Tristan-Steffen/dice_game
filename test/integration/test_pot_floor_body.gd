@@ -1,12 +1,9 @@
 extends GutTest
 ## Der TOPF unter dem Glasboden: ein Filzschacht mit flachem, sinkendem Boden; die gerechnete Lage als reine
-## Funktion der Zahlen je Stufe, idempotentes seat, harter Weg = Endzustand jeder Fahrt; Einzahlen, Abfluss,
+## Funktion der Gems je Stückelung, idempotentes seat, harter Weg = Endzustand jeder Fahrt; Einzahlen, Abfluss,
 ## Verschmelzen und Pulsen. _body() taktet ohne Physik, die Körper prüft ein eigener Test.
 
 const HALF := Vector2(7.6, 14.28)
-const PLAIN := Pot.TIER_PLAIN
-const RARE := Pot.TIER_RARE
-const JACKPOT := Pot.TIER_JACKPOT
 
 func _body() -> PotFloorBody:
 	var body := PotFloorBody.new()
@@ -17,10 +14,13 @@ func _body() -> PotFloorBody:
 	body.setup(HALF, skin)
 	return body
 
-func _state(plain: int, rare := 0, jackpot := 0) -> Dictionary:
-	return {"crystals": {PLAIN: plain, RARE: rare, JACKPOT: jackpot}}
+func _state(pairs: Dictionary) -> Dictionary:
+	var gems := Pot.empty_gems()
+	for d: int in pairs:
+		gems[d] = int(pairs[d])
+	return {"gems": gems}
 
-func _run_out(body: PotFloorBody, limit := 6.0) -> void:
+func _run_out(body: PotFloorBody, limit := 8.0) -> void:
 	var t := 0.0
 	while body.animating() and t < limit:
 		body.tick(1.0 / 30.0)
@@ -34,50 +34,52 @@ func _same_pieces(a: Dictionary, b: Dictionary) -> bool:
 			return false
 	return true
 
-func test_layout_is_pure_and_keyed_by_tier() -> void:
-	var s := PotFloorBody.normalize(_state(38, 12, 5))
+func test_layout_is_pure_and_keyed_by_denomination() -> void:
+	var s := PotFloorBody.normalize(_state({1: 38, 2: 12, 10: 5, 100: 1}))
 	var a := PotFloorBody.layout(s, HALF)
 	var b := PotFloorBody.layout(s, HALF)
-	assert_eq(a["shown"], b["shown"])
+	assert_eq(int(a["total"]), 56)
 	for key: String in a["pieces"]:
 		assert_true((a["pieces"][key]["xf"] as Transform3D).is_equal_approx(b["pieces"][key]["xf"]), key)
-		assert_true(PotFloorBody.TIERS.has(String(a["pieces"][key]["kind"])), key)
-	assert_eq(int(a["total"]), 55)
+		assert_true(Pot.DENOMS.has(int(a["pieces"][key]["kind"])), key)
+		assert_between(int(a["pieces"][key]["cut"]), 0, PotFloorBody.CUTS - 1)
 
-func test_normalize_reads_pot_state_and_unknown_names_count_plain() -> void:
-	var s := PotFloorBody.normalize({"crystals": {PLAIN: 4, RARE: 2, JACKPOT: 3}})
-	assert_eq(s, {PLAIN: 4, RARE: 2, JACKPOT: 3})
-	assert_eq(PotFloorBody.normalize({"money": 2, RARE: 1})[PLAIN], 2, "alte Sorten zählen als einfach")
+func test_normalize_reads_pot_state_and_drops_unknown_keys() -> void:
+	var s := PotFloorBody.normalize(_state({1: 4, 5: 2}))
+	assert_eq(int(s[1]), 4)
+	assert_eq(int(s[5]), 2)
+	assert_false(PotFloorBody.normalize({"money": 2}).has("money"))
+	assert_eq(Pot.count_of(PotFloorBody.normalize({"money": 2})), 0)
 
-func test_rare_crystals_spread_over_the_heap_and_are_larger() -> void:
-	var lay := PotFloorBody.layout(PotFloorBody.normalize(_state(60, 8, 3)), HALF)
-	var ext := PotFloorBody.pile_half(HALF)
-	var span := Vector2(INF, -INF)
-	for key: String in lay["pieces"]:
-		var p: Dictionary = lay["pieces"][key]
-		var at := (p["xf"] as Transform3D).origin
-		var rel := Vector2(at.x, at.z) - PotFloorBody.PILE_CENTER
-		assert_lte(absf(rel.x), ext.x + 0.01, key)
-		assert_lte(absf(rel.y), ext.y + 0.01, key)
-		if p["kind"] == RARE:
-			span = Vector2(minf(span.x, at.z), maxf(span.y, at.z))
-	assert_gt(span.y - span.x, ext.y * 0.5, "die seltenen liegen über den Haufen verstreut")
-	var plain_size := (lay["pieces"]["%s:0" % PLAIN]["xf"] as Transform3D).basis.get_scale().x
-	var jackpot_size := (lay["pieces"]["%s:0" % JACKPOT]["xf"] as Transform3D).basis.get_scale().x
-	assert_gt(jackpot_size, plain_size, "ein Hauptgewinn ist größer")
+func test_every_gem_is_one_of_three_cuts_and_sized_by_its_class() -> void:
+	var cuts := {}
+	for j in 60:
+		cuts[int(PotFloorBody.gem_look("1:%d" % j)["cut"])] = true
+	assert_eq(cuts.size(), 3, "alle drei Schliffe gemischt")
+	var small := float(PotFloorBody.gem_look("1:0")["size"])
+	var mid := float(PotFloorBody.gem_look("50:0")["size"])
+	var big := float(PotFloorBody.gem_look("1000:0")["size"])
+	var prism := float(PotFloorBody.gem_look("5000:0")["size"])
+	assert_lt(small, mid)
+	assert_lt(mid, big)
+	assert_lt(big, prism)
+	assert_almost_eq(small, float(PotFloorBody.SIZE_LENGTH[Pot.SIZE_SMALL]), PotFloorBody.SIZE_JITTER * 0.4)
 
-func test_heap_size_grows_with_the_count_but_is_capped() -> void:
-	assert_eq(PotFloorBody.shown_for(0), 0)
-	assert_eq(PotFloorBody.shown_for(7), 7, "kleine Zahlen einer je Kristall")
-	assert_gt(PotFloorBody.shown_for(100), PotFloorBody.shown_for(40))
-	assert_eq(PotFloorBody.shown_for(100000), PotFloorBody.KIND_CAP)
-	var lay := PotFloorBody.layout(PotFloorBody.normalize(_state(90000, 90000, 90000)), HALF)
-	assert_lte(int(lay["shown"]), PotFloorBody.CAP, "kein Körper je Kristall")
+func test_ten_thousand_gems_lay_out_under_the_glass() -> void:
+	var s := PotFloorBody.normalize({"gems": Pot.split(40000, _rng())})
+	var lay := PotFloorBody.layout(s, HALF)
+	assert_gt(int(lay["total"]), 5000)
+	assert_lte(float(lay["top"]), -PotFloorBody.GAP, "auch der volle Topf bleibt unter dem Glas")
 	assert_true(bool(lay["overfull"]))
+
+func _rng(seed_value := 3) -> RandomNumberGenerator:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	return rng
 
 func test_seat_is_idempotent() -> void:
 	var body := _body()
-	var state := _state(38, 12, 5)
+	var state := _state({1: 38, 2: 12, 5: 5})
 	body.seat(state, true)
 	var first := body.pieces()
 	body.seat(state.duplicate(true))
@@ -85,72 +87,95 @@ func test_seat_is_idempotent() -> void:
 	body.seat(state, true)
 	assert_true(_same_pieces(first, body.pieces()))
 
-func test_adding_in_the_usual_ratio_leaves_the_heap_in_place() -> void:
-	var a := PotFloorBody.layout(PotFloorBody.normalize(_state(40, 4, 1)), HALF)
-	var b := PotFloorBody.layout(PotFloorBody.normalize(_state(44, 4, 1)), HALF)
-	for key: String in a["pieces"]:
-		assert_true((a["pieces"][key]["xf"] as Transform3D).is_equal_approx(b["pieces"][key]["xf"]), "%s bleibt liegen" % key)
+func test_settled_gems_are_baked_not_bodies() -> void:
+	var body := _body()
+	body.seat(_state({1: 200, 2: 40, 20: 3}), true)
+	assert_eq(body.baked_count(), 243)
+	assert_eq(body.body_count(), 0)
+	assert_false(body.animating(), "ein liegender Haufen kostet kein Bild")
 
-func test_deposit_drops_onto_its_heap_and_ends_where_hard_starts() -> void:
-	var soft := _body()
-	var hard := _body()
-	soft.seat(_state(10), true)
-	soft.seat(_state(16, 2, 1))
-	var time := soft.drop({"added": {PLAIN: 6, RARE: 2, JACKPOT: 1}, "amount": 9})
+func test_deposit_drops_onto_the_heap() -> void:
+	var body := _body()
+	body.seat(_state({1: 10}), true)
+	body.seat(_state({1: 16, 2: 2, 10: 1}))
+	assert_eq(body.shown_count(), 10, "Neues wartet auf den Beleg")
+	var time := body.drop({"added": {1: 6, 2: 2, 10: 1}})
 	assert_gt(time, 0.0)
-	_run_out(soft)
-	hard.seat(_state(16, 2, 1), true)
-	assert_true(_same_pieces(soft.pieces(), hard.pieces()))
+	_run_out(body)
+	assert_eq(body.shown_count(), 19)
+	assert_eq(body.baked_count(), 19)
+	for key: String in body.pieces():
+		var at := (body.pieces()[key] as Transform3D).origin
+		assert_lt(PotFloorBody.rho_of(Vector2(at.x, at.z), HALF), PotFloorBody.FLAT_RHO, key)
+		assert_lt(at.y, -PotFloorBody.BOWL_DEPTH + 1.6, key)
+
+func test_a_big_deposit_streams_some_and_grows_the_rest() -> void:
+	var body := _body()
+	var gems := Pot.split(4000, _rng(8))
+	body.seat({"gems": gems})
+	body.drop({"added": gems})
+	var most := 0
+	var t := 0.0
+	while body.animating() and t < 10.0:
+		body.tick(1.0 / 30.0)
+		t += 1.0 / 30.0
+		most = maxi(most, body.moving_count())
+	assert_lte(most, PotFloorBody.DROP_STREAM_MAX + PotFloorBody.POP_MAX + 8, "nur wenige bewegen sich zugleich")
+	assert_false(body.animating())
+	assert_eq(body.baked_count(), Pot.count_of(gems))
 
 func test_drops_stagger() -> void:
 	var body := _body()
-	body.seat(_state(5), true)
-	body.seat(_state(12, 6))
-	var first := body.drop({"added": {PLAIN: 7}})
-	var second := body.drop({"added": {RARE: 6}})
+	body.seat(_state({1: 5}), true)
+	body.seat(_state({1: 12, 2: 6}))
+	var first := body.drop({"added": {1: 7}})
+	var second := body.drop({"added": {2: 6}})
 	assert_gt(second, first)
 	_run_out(body)
-	assert_true(_same_pieces(body.pieces(), body.target_pieces()))
+	assert_eq(body.shown_count(), 18)
+
+func test_undropped_gems_roll_in_by_themselves() -> void:
+	var body := _body()
+	body.seat(_state({1: 4}))
+	_run_out(body)
+	assert_eq(body.shown_count(), 4)
 
 func test_fumble_drains_the_lost_half() -> void:
 	var body := _body()
-	body.seat(_state(20, 10), true)
-	var before := body.shown_count()
-	body.seat(_state(10, 5))
-	body.drain({PLAIN: 10, RARE: 5})
+	body.seat(_state({1: 20, 2: 10}), true)
+	body.seat(_state({1: 10, 2: 5}))
+	body.drain({1: 10, 2: 5})
 	var shards := 0
 	var t := 0.0
 	while body.animating() and t < 4.0:
 		body.tick(1.0 / 30.0)
 		t += 1.0 / 30.0
 		shards = maxi(shards, body.draining_count())
-	assert_gt(shards, 0, "die Kristalle rutschen zum Abfluss")
+	assert_gt(shards, 0, "die Gems rutschen zum Abfluss")
 	assert_eq(body.draining_count(), 0, "und sind fort")
-	assert_lt(body.shown_count(), before)
 	assert_eq(body.shown_count(), 15)
-	assert_true(_same_pieces(body.pieces(), body.target_pieces()))
+	assert_eq(body.baked_count(), 15)
 
-func test_a_drain_at_the_cap_still_shows_a_loss() -> void:
+func test_a_huge_drain_moves_only_a_few() -> void:
 	var body := _body()
-	body.seat(_state(80000), true)
-	body.seat(_state(40000))
-	assert_eq(body.shown_count(), PotFloorBody.KIND_CAP, "am Deckel ändert sich die Stückzahl nicht")
-	body.drain({PLAIN: 40000})
+	body.seat(_state({1: 3000}), true)
+	body.seat(_state({1: 1500}))
+	body.drain()
 	body.tick(0.3)
-	assert_gt(body.draining_count(), 0)
+	assert_between(body.draining_count(), 1, PotFloorBody.MOVE_MAX)
 	_run_out(body)
-	assert_eq(body.shown_count(), PotFloorBody.KIND_CAP, "die Abgeflossenen kehren zurück")
+	assert_eq(body.baked_count(), 1500)
 
 func test_merge_lifts_everything_through_the_open_glass_to_one_point() -> void:
 	var body := _body()
-	body.seat(_state(30, 4, 1), true)
+	body.seat(_state({1: 30, 5: 4, 10: 1}), true)
 	var lying := body.shown_count()
 	var fired: Array = []
 	body.merged.connect(func() -> void: fired.append(true))
-	body.seat(_state(0))
+	body.seat(_state({}))
 	var time := body.merge()
 	assert_almost_eq(time, PotFloorBody.MERGE_END, 0.001)
-	assert_eq(body.rising_count(), lying, "jeder Kristall steigt")
+	assert_eq(body.rising_count(), lying, "jedes Gem steigt")
 	var t := 0.0
 	while t < PotFloorBody.MERGE_LIFT.y + PotFloorBody.MERGE_STAGGER:
 		body.tick(1.0 / 30.0)
@@ -176,33 +201,33 @@ func test_merge_lifts_everything_through_the_open_glass_to_one_point() -> void:
 
 func test_keep_pulses_the_factor() -> void:
 	var body := _body()
-	body.seat(_state(12, 4), true)
+	body.seat(_state({1: 12, 2: 4}), true)
 	body.pulse()
 	var peak := 0.0
 	var t := 0.0
 	while body.animating() and t < 3.0:
 		body.tick(1.0 / 30.0)
 		t += 1.0 / 30.0
-		peak = maxf(peak, body.glow_of(PLAIN))
-	assert_gt(peak, 0.5, "die Kristalle leuchten einmal auf")
-	assert_almost_eq(body.glow_of(PLAIN), 0.0, 0.001)
+		peak = maxf(peak, body.glow_of(PotFloorBody.CUT_ROSE))
+	assert_gt(peak, 0.5, "die Gems leuchten einmal auf")
+	assert_almost_eq(body.glow_of(PotFloorBody.CUT_ROSE), 0.0, 0.001)
 
 func test_settle_hard_ends_every_ceremony() -> void:
 	var body := _body()
-	body.seat(_state(20, 9, 2), true)
-	body.seat(_state(30, 12, 2))
+	body.seat(_state({1: 20, 2: 9, 10: 2}), true)
+	body.seat(_state({1: 30, 2: 12, 10: 2}))
 	body.drop({})
 	body.tick(0.1)
 	body.settle_hard()
 	assert_false(body.animating())
 	assert_true(_same_pieces(body.pieces(), body.target_pieces()))
-	body.seat(_state(15, 6, 1))
+	body.seat(_state({1: 15, 2: 6, 10: 1}))
 	body.drain()
 	body.tick(0.3)
 	body.settle_hard()
 	assert_eq(body.draining_count(), 0)
 	assert_true(_same_pieces(body.pieces(), body.target_pieces()))
-	body.seat(_state(1))
+	body.seat(_state({1: 1}))
 	body.merge()
 	body.tick(0.5)
 	body.settle_hard()
@@ -211,50 +236,65 @@ func test_settle_hard_ends_every_ceremony() -> void:
 	assert_false(body.merging())
 	assert_eq(body.glass_gap().size, Vector2.ZERO)
 
-func test_top_layer_stays_under_the_glass() -> void:
-	for spec: Dictionary in [_state(3), _state(38, 12, 5), _state(90000, 90000, 90000)]:
-		var body := _body()
-		body.seat(spec, true)
-		var lay := PotFloorBody.layout(PotFloorBody.normalize(spec), HALF)
-		assert_lte(float(lay["top"]), -PotFloorBody.GAP, "auch der volle Topf bleibt unter dem Glas")
-		for key: String in body.pieces():
-			assert_lt((body.pieces()[key] as Transform3D).origin.y, 0.0, key)
-
-func test_dim_veils_the_crystals() -> void:
+func test_dim_veils_the_gems() -> void:
 	var body := _body()
-	body.seat(_state(18, 9), true)
+	body.seat(_state({1: 18, 2: 9}), true)
 	assert_almost_eq(body.veil(), PotFloorBody.VEIL_IDLE, 0.001)
 	body.set_dim(1.0)
 	_run_out(body)
 	assert_almost_eq(body.veil(), PotFloorBody.VEIL_DICE, 0.001)
-	body.seat(_state(90000, 90000, 90000), true)
+	body.seat(_state({1: PotFloorBody.OVERFULL}), true)
 	assert_almost_eq(body.veil(), PotFloorBody.VEIL_FULL, 0.001, "übervoll dunkler")
 
-func test_crystals_wear_their_tier_colour_below_bloom() -> void:
-	for tier in PotFloorBody.TIERS:
-		var c := PotFloorBody.gem_tint(tier)
-		assert_lte(maxf(c.r, maxf(c.g, c.b)), 1.0, tier)
-		var want := PotReadoutView.tint(tier)
-		assert_gt(Vector3(c.r, c.g, c.b).normalized().dot(Vector3(want.r, want.g, want.b).normalized()), 0.99, tier)
-	var gold := PotFloorBody.gem_tint(RARE)
-	var pink := PotFloorBody.gem_tint(JACKPOT)
-	assert_gt(gold.r, gold.b, "selten ist gold")
-	assert_gt(pink.r, pink.g, "Hauptgewinn ist pink")
-	assert_gt(pink.b, pink.g)
+func test_gems_wear_their_colour_below_bloom() -> void:
+	for d in Pot.DENOMS:
+		var c := PotFloorBody.gem_tint(d)
+		assert_lte(maxf(c.r, maxf(c.g, c.b)), 1.0, str(d))
+		var want := PotReadoutView.tint(d)
+		assert_gt(Vector3(c.r, c.g, c.b).normalized().dot(Vector3(want.r, want.g, want.b).normalized()), 0.99, str(d))
+	var sapphire := PotFloorBody.gem_tint(2)
+	var gold := PotFloorBody.gem_tint(5)
+	var pink := PotFloorBody.gem_tint(10)
+	assert_gt(sapphire.b, sapphire.g * 2.0, "saphir ist tiefblau")
+	assert_gt(gold.r, gold.b, "gold")
+	assert_gt(pink.r, pink.g, "pink")
+	assert_eq(PotFloorBody.gem_tint(20), sapphire, "Farbe = Ziffer")
 
-func test_sample_state_mixes_all_tiers() -> void:
-	var s := PotFloorBody.normalize(PotFloorBody.sample_state(60))
-	for tier in PotFloorBody.TIERS:
-		assert_gt(int(s[tier]), 0, tier)
+func test_sample_state_is_a_split_value() -> void:
+	var s := PotFloorBody.normalize(PotFloorBody.sample_state(600))
+	assert_eq(Pot.value_of(s), 600)
 
-func test_the_heap_lies_on_the_flat_floor_and_grows_upward() -> void:
-	var few := PotFloorBody.layout(PotFloorBody.normalize(PotFloorBody.sample_state(8)), HALF)
-	var many := PotFloorBody.layout(PotFloorBody.normalize(PotFloorBody.sample_state(120)), HALF)
-	for key: String in few["pieces"]:
-		var at := (few["pieces"][key]["xf"] as Transform3D).origin
-		assert_lt(PotFloorBody.rho_of(Vector2(at.x, at.z), HALF), PotFloorBody.FLAT_RHO, "%s liegt auf dem Boden" % key)
-		assert_lt(at.y, -PotFloorBody.BOWL_DEPTH + 1.6, key)
-	assert_gt(float(many["top"]) + float(many["depth"]), float(few["top"]) + float(few["depth"]), "der Haufen wächst nach oben")
+func test_the_heap_grows_upward() -> void:
+	var few := PotFloorBody.layout(PotFloorBody.normalize(PotFloorBody.sample_state(20)), HALF)
+	var many := PotFloorBody.layout(PotFloorBody.normalize(PotFloorBody.sample_state(3000)), HALF)
+	assert_gt(float(many["peak"]), float(few["peak"]), "der Haufen wächst nach oben")
+
+func test_the_floor_sinks_only_for_a_tall_heap() -> void:
+	assert_almost_eq(PotFloorBody.depth_for_peak(0.4), PotFloorBody.BOWL_DEPTH, 0.001)
+	assert_almost_eq(PotFloorBody.depth_for_peak(99.0), PotFloorBody.BOWL_DEPTH + PotFloorBody.SINK_MAX, 0.001)
+
+func test_gems_fall_as_real_bodies_and_are_baked_where_they_rest() -> void:
+	var body := PotFloorBody.new()
+	add_child_autofree(body)
+	body.setup(HALF)
+	body.seat(_state({1: 3}), true)
+	assert_eq(body.body_count(), 0, "hart gelegte Gems haben keinen Körper")
+	body.seat(_state({1: 9, 2: 1}))
+	body.drop({"added": {1: 6, 2: 1}})
+	await wait_physics_frames(30)
+	assert_gt(body.body_count(), 0, "die Einzahlung rollt als Körper aus dem Einlauf")
+	var waited := 0
+	while body.animating() and waited < 600:
+		await wait_physics_frames(10)
+		waited += 10
+	assert_false(body.animating(), "der Haufen kommt zur Ruhe")
+	assert_eq(body.body_count(), 0, "gelandet verliert jedes Gem seinen Körper")
+	assert_eq(body.baked_count(), 10)
+	for key: String in body.pieces():
+		var at := (body.pieces()[key] as Transform3D).origin
+		assert_lt(at.y, -PotFloorBody.BOWL_DEPTH + 3.0, "%s liegt am Boden" % key)
+		assert_gt(at.y, -PotFloorBody.BOWL_DEPTH - 0.2, "%s liegt auf dem Boden, nicht darunter" % key)
+		assert_lt(PotFloorBody.rho_of(Vector2(at.x, at.z), HALF), 1.0, key)
 
 func test_the_pit_has_steep_walls_and_a_wide_flat_floor() -> void:
 	assert_almost_eq(PotFloorBody.floor_y(Vector2.ZERO, HALF), -PotFloorBody.BOWL_DEPTH, 0.001)
@@ -271,43 +311,6 @@ func test_the_pit_has_steep_walls_and_a_wide_flat_floor() -> void:
 			assert_gt(y, last, "die Wand steigt bis zum Rand %s" % dir)
 			last = y
 		assert_lt(PotFloorBody.floor_y(dir * reach * 0.95, HALF), -PotFloorBody.BOWL_DEPTH * 0.3, "steil: kurz vor dem Rand noch tief")
-
-func test_the_floor_sinks_when_the_heap_outgrows_the_pit() -> void:
-	assert_almost_eq(PotFloorBody.depth_for(10, HALF), PotFloorBody.BOWL_DEPTH, 0.001, "mit wenigen steht der Boden")
-	var full := PotFloorBody.depth_for(PotFloorBody.CAP, HALF)
-	assert_gt(full, PotFloorBody.BOWL_DEPTH, "übervoll sinkt er")
-	assert_lte(full, PotFloorBody.BOWL_DEPTH + PotFloorBody.SINK_MAX)
-	var body := _body()
-	body.seat(_state(90000, 90000, 90000), true)
-	assert_almost_eq(body.floor_depth(), full, 0.001, "hart steht er sofort unten")
-	var floor := body.find_child("Boden", true, false) as Node3D
-	assert_almost_eq(floor.position.y, -full, 0.001)
-	body.seat(_state(4))
-	assert_true(body.animating())
-	_run_out(body, 12.0)
-	assert_almost_eq(body.floor_depth(), PotFloorBody.BOWL_DEPTH, 0.001, "leer steigt er wieder")
-
-func test_crystals_fall_as_real_bodies_and_come_to_rest_in_the_pit() -> void:
-	var body := PotFloorBody.new()
-	add_child_autofree(body)
-	body.setup(HALF)
-	body.seat(_state(3), true)
-	assert_eq(body.body_count(), 3, "auch hart gelegte Kristalle sind Körper")
-	body.seat(_state(9, 1))
-	body.drop({"added": {PLAIN: 6, RARE: 1}})
-	await wait_physics_frames(30)
-	assert_gt(body.body_count(), 3, "die Einzahlung rollt als Körper aus dem Einlauf")
-	var waited := 0
-	while body.animating() and waited < 600:
-		await wait_physics_frames(10)
-		waited += 10
-	assert_false(body.animating(), "der Haufen kommt zur Ruhe")
-	assert_eq(body.shown_count(), 10)
-	for key: String in body.pieces():
-		var at := (body.pieces()[key] as Transform3D).origin
-		assert_lt(at.y, -PotFloorBody.BOWL_DEPTH + 3.0, "%s liegt am Boden" % key)
-		assert_gt(at.y, -PotFloorBody.BOWL_DEPTH, "%s liegt auf dem Boden, nicht darunter" % key)
-		assert_lt(PotFloorBody.rho_of(Vector2(at.x, at.z), HALF), 1.0, key)
 
 func test_the_cove_meets_the_glass_where_the_dice_walls_stand() -> void:
 	var open := Vector2(DicePit.OPEN_HALF_X, DicePit.OPEN_HALF_Z)

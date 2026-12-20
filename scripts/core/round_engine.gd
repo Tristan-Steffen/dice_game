@@ -69,8 +69,8 @@ var last_rig_income: Array[Dictionary] = []
 var hand_note := ""
 
 # --- Wett-Bilanz der Runde (v1 nur mitgeführt) ---
-var best_hand_score := 0
-var first_hand_score := 0
+var best_hand_score := 0.0
+var first_hand_score := 0.0
 var farkled := false
 var combo_keys := {}  # Kombination -> wie oft genommen
 var combo_repeated := false
@@ -100,9 +100,9 @@ var _ended := false
 var _finished := false
 
 ## Die Punkte der Runde wohnen in GameRun (scene_root.hand_total ebenso).
-var hand_total: int:
+var hand_total: float:
 	get:
-		return run.round_points if run != null else 0
+		return run.round_points if run != null else 0.0
 	set(value):
 		if run != null:
 			run.round_points = value
@@ -123,8 +123,8 @@ func begin_round() -> void:
 	taken_dice = 0
 	recycling_used = false
 	first_hand_after_farkle = false
-	best_hand_score = 0
-	first_hand_score = 0
+	best_hand_score = 0.0
+	first_hand_score = 0.0
 	farkled = false
 	combo_keys = {}
 	combo_repeated = false
@@ -139,7 +139,7 @@ func begin_round() -> void:
 		run.apply_round_start_charms()
 	next_draw_index = 0
 	_load_blocks()
-	hand_total = 0
+	hand_total = 0.0
 	hand_note = ""
 	_ended = false
 	_finished = false
@@ -313,7 +313,7 @@ func _on_roll_finished() -> Dictionary:
 		old_ctx[DiceScoring.CTX_ESSENCE_LINKS] = _pre_essence_links
 		old_ctx[DiceScoring.CTX_MATERIAL_LEVELS] = _pre_levels
 		old_ctx[DiceScoring.CTX_ESSENCES] = _pre_essences
-		old_ctx[DiceScoring.CTX_ESSENCE_SET] = EssenceEffects.effective_sets(_pre_essences, discarded_essence_ids(run, discarded))
+		old_ctx[DiceScoring.CTX_ESSENCE_SET] = EssenceEffects.effective_sets(_pre_essences, quintessence_whole_hand(run))
 		old_ctx[DiceScoring.CTX_RUNES] = _pre_runes
 		old_ctx[DiceScoring.CTX_PHOSPHOR_STORE] = _pre_phosphor
 		old_ctx[DiceScoring.CTX_PHOSPHOR_MULT] = _pre_phosphor_mult
@@ -497,10 +497,10 @@ func preview(slots: Array[int]) -> Dictionary:
 		var ctx := score_ctx_for(hand_slots)
 		var hand := DiceScoring.best_hand(sel_values, ids, hands_taken == 0, sel_materials, run.scoring_parts(), ctx)
 		var key := String(hand["key"])
-		out = {"key": key, "slots": hand_slots, "total": 0}
+		out = {"key": key, "slots": hand_slots, "total": 0.0}
 		if key != DiceScoring.NO_HAND:
 			var breakdown := ScoreBreakdown.build(key, sel_values, ids, hands_taken == 0, sel_materials, run.scoring_parts(), ctx)
-			out["total"] = int(breakdown["total"])
+			out["total"] = float(breakdown["total"])
 			out["breakdown"] = breakdown
 	selected.assign(saved)
 	return out
@@ -582,7 +582,7 @@ func _combination_in(slots: Array[int]) -> Dictionary:
 
 ## Der ganze Rumpf von _on_take_button_pressed samt den Buchungen der Zähl-Animation; die
 ## erreichten Überladungen zahlen in den Topf, BEVOR die nächste Hand beginnt.
-## Ergebnis {key, total, breakdown, slots, receipts}; leer, wenn die Auswahl nichts wertet.
+## Ergebnis {key, total, breakdown, slots, gems}; leer, wenn die Auswahl nichts wertet.
 func take(slots: Array[int]) -> Dictionary:
 	if not has_rolled or round_over():
 		return {}
@@ -628,17 +628,18 @@ func take(slots: Array[int]) -> Dictionary:
 	run.book_part_energy(key)
 	hands_taken += 1
 	var old_total := hand_total
-	var new_total: int = hand_total + int(breakdown["total"])
+	var new_total: float = hand_total + float(breakdown["total"])
 	run.tax_side_bets(hand_slots.size())
 	_book_take_ceremony(breakdown, key)
 	hand_total = new_total
-	var receipts := run.pay_overcharge(old_total, new_total)
-	best_hand_score = maxi(best_hand_score, int(breakdown["total"]))
+	run.pay_overcharge(old_total, new_total)
+	var gems := run.pay_hand_gems(float(breakdown["total"]))
+	best_hand_score = maxf(best_hand_score, float(breakdown["total"]))
 	var participating: Array[int] = scored_slots.duplicate()
 	var combination: Array[int] = []
 	for p in sel_participating:
 		combination.append(hand_slots[p])
-	_note_hand_for_side_bets(key, int(breakdown["total"]), hand_slots.size(), combination.size(),
+	_note_hand_for_side_bets(key, float(breakdown["total"]), hand_slots.size(), combination.size(),
 		CharmEffects.transform_values(sel_values, ids), sel_scored)
 	var echo_sel: int = sel_shape["echo_slot"]
 	var echo_slot := hand_slots[echo_sel] if echo_sel >= 0 else -1
@@ -665,7 +666,7 @@ func take(slots: Array[int]) -> Dictionary:
 		run.note_pool_changed()
 	run.apply_midas_glove(active, faces, participating)
 	take_money += CharmEffects.rag_collector_income(values, run.lumpensammler_value, ids)
-	take_money += CharmEffects.jackpot_income(ids, int(breakdown["total"]),
+	take_money += CharmEffects.jackpot_income(ids, float(breakdown["total"]),
 		run.effective_goal(), hands_taken == 1)
 	if take_money > 0:
 		run.add_money(take_money)
@@ -686,8 +687,8 @@ func take(slots: Array[int]) -> Dictionary:
 		_ended = true
 	else:
 		_start_new_hand()
-	return {"key": key, "total": int(breakdown["total"]), "breakdown": breakdown, "slots": hand_slots,
-		"receipts": receipts}
+	return {"key": key, "total": float(breakdown["total"]), "breakdown": breakdown, "slots": hand_slots,
+		"gems": gems}
 
 ## Was _play_take_animation bucht, in Schritt-Reihenfolge: je Würfel-Schritt Straßenmusiker
 ## und Zündungs-Geld; je Charm-Schritt Schutzgeld, Rampenlicht, Trinkgeld.
@@ -787,7 +788,7 @@ static func _remap_keys(source: Dictionary, slots: Array[int]) -> Dictionary:
 		out[slots[int(k)]] = source[k]
 	return out
 
-func _note_hand_for_side_bets(combo_key: String, score: int, hand_dice: int, combo_dice: int,
+func _note_hand_for_side_bets(combo_key: String, score: float, hand_dice: int, combo_dice: int,
 		shown: Array[int], scored: Array[int]) -> void:
 	if hands_taken == 1:
 		first_hand_score = score
@@ -838,7 +839,7 @@ func take_pot(index: int = 0) -> Dictionary:
 
 ## _on_round_complete bis vor den Laden. Ruft NICHT advance_round - das tut scene_root
 ## erst beim Schließen des Ladens (_on_shop_closed). Eine normale Runde hebt den Faktor
-## (pot_raise); ein Boss-Sieg zahlt Überladung BOSS_POT_NUMBER + Aufschübe ein, danach warten
+## (pot_raise); ein Boss-Sieg zahlt boss_pot_value() ein, danach warten
 ## die Bündel (pot_offers) auf take_pot (run.pot_payout_pending).
 func finish_round() -> Dictionary:
 	if _finished:
@@ -861,7 +862,7 @@ func finish_round() -> Dictionary:
 	# _play_round_clear_payout
 	run.add_money(run.round_income(stages))
 	run.add_energy(run.round_energy(stages))
-	_book_round_end_charms(ids, stages)
+	_book_round_end_charms(ids, money_before)
 	if ids.has(Charm.OLD_PENNY):
 		run.old_penny_payouts += 1
 	var boss_receipt := {}
@@ -872,17 +873,17 @@ func finish_round() -> Dictionary:
 		pot_raise = run.raise_pot()
 	return {"won": true, "stages": stages, "money": run.money - money_before,
 		"energy": run.energy - energy_before, "pot_offers": run.pot_offers.duplicate(),
-		"boss_receipt": boss_receipt, "run_won": run.run_won(), "pot_raise": pot_raise}
+		"boss_receipt": boss_receipt, "run_won": run.victory_pending(), "pot_raise": pot_raise}
 
 ## _play_round_end_charm_ceremony: strikt in Dock-Reihenfolge, Beträge einmal vorab.
-func _book_round_end_charms(ids: Array[String], stages: int) -> void:
+func _book_round_end_charms(ids: Array[String], penny_basis: int) -> void:
 	var amounts := {}
-	for entry in CharmEffects.round_end_income_entries(run.money, stages, ids,
+	for entry in CharmEffects.round_end_income_entries(run.money, penny_basis, ids,
 			run.old_penny_payouts, run.owned_packs.size(), run.farkle_count):
 		amounts[int(entry["charm_index"])] = int(entry["amount"])
 	for j in ids.size():
 		match ids[j]:
-			Charm.INTEREST_PENNY, Charm.HIGH_FLYER, Charm.OLD_PENNY, Charm.EMERGENCY_FUND, \
+			Charm.INTEREST_PENNY, Charm.OLD_PENNY, Charm.EMERGENCY_FUND, \
 					Charm.DEPOSIT_SHELF, Charm.FUMBLE_PENSION:
 				if amounts.has(j):
 					run.add_money(amounts[j])
@@ -952,18 +953,12 @@ func _phosphor_mults() -> Dictionary:
 			stores[i] = stored
 	return stores
 
-## Seelen der Würfel in der Ablage dieser Runde - nur mit dem Alkahest.
-static func discarded_essence_ids(game_run: GameRun, pile: Array[DieDefinition]) -> Array[String]:
-	var ids: Array[String] = []
-	if not game_run.charm_ids().has(Charm.ALKAHEST):
-		return ids
-	for def in pile:
-		if def != null and def.essence_id != "" and not ids.has(def.essence_id):
-			ids.append(def.essence_id)
-	return ids
+## Alkahest: die Quintessenz borgt von der ganzen Hand statt nur von den Nachbarn.
+static func quintessence_whole_hand(game_run: GameRun) -> bool:
+	return game_run.charm_ids().has(Charm.ALKAHEST)
 
 func _effective_essence_sets() -> Dictionary:
-	return EssenceEffects.effective_sets(_slot_essences(), discarded_essence_ids(run, discarded))
+	return EssenceEffects.effective_sets(_slot_essences(), quintessence_whole_hand(run))
 
 func _essence_link_map() -> Dictionary:
 	var links := {}

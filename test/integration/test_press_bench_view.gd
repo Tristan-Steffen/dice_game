@@ -17,7 +17,7 @@ func before_each() -> void:
 	for i in 30:
 		pool.append(DieDefinition.fixed(3, "fest %d" % i))
 	run.owned_pool = pool
-	run.bench_roll = 1  # die Bank trägt Block 1 (Würfel 7-12)
+	run.bench_block = 1  # die Bank trägt Block 1 (Würfel 7-12)
 	view = PressBenchView.new()
 	add_child_autofree(view)
 	view.place(POOL, U, 0.0, EDGE)
@@ -58,6 +58,31 @@ func test_bench_is_flush_on_top_and_holds_board_band_and_keys() -> void:
 	assert_almost_eq(view.band_rect().position.y, view.board_rect().end.y, 0.01, "das Band an der Vorderkante")
 	assert_gt(view.press_rect().position.x, view.board_rect().end.x, "die Tasten rechts am Brett")
 	assert_gt(view.digits_rect().position.y, view.press_rect().end.y, "ENDZIFFER unter PRÄGEN")
+
+func test_block_keys_and_done_stand_under_discharge() -> void:
+	var keys := view.part_rect("keys")
+	for k in PressBenchView.BLOCK_KEYS:
+		assert_gt(view.block_key_rect(k).position.y, view.discharge_rect().end.y, "unter ENTLADEN")
+		assert_true(keys.grow(0.01).encloses(view.block_key_rect(k)))
+	assert_gt(view.done_rect().position.y, view.block_key_rect(0).end.y, "FERTIG unter der Leiste")
+	assert_gt(view.info_rect().position.y, view.done_rect().end.y, "der Info-Schirm darunter")
+
+func test_a_block_key_asks_for_its_block() -> void:
+	var heard := []
+	view.block_chosen.connect(func(block: int) -> void: heard.append(block))
+	assert_true(bool(view.block_key_state(1)["selected"]), "Block 2 liegt auf")
+	assert_true(view.click(view.block_key_rect(3).get_center()))
+	assert_eq(heard, [3])
+	view.choice_locked = true
+	assert_true(view.click(view.block_key_rect(2).get_center()))
+	assert_eq(heard, [3], "gesperrt meldet nichts")
+	assert_eq(view.deny_reason(), "block")
+
+func test_done_reports_itself() -> void:
+	var heard := [0]
+	view.done_pressed.connect(func() -> void: heard[0] += 1)
+	assert_true(view.click(view.done_rect().get_center()))
+	assert_eq(heard[0], 1)
 	assert_true(view.sockel_rect().encloses(view.board_rect()), "das Brett steht auf dem Sockel")
 
 func test_rise_lifts_the_bench_top_to_the_pool_frame() -> void:
@@ -140,13 +165,22 @@ func test_empty_card_cannot_be_held() -> void:
 func test_hand_follows_the_pointer_and_docks_on_click() -> void:
 	var card := _card(StampNet.value_cell(2), 1, BossStamp.LINIE3)
 	view.pick_up(card.pack_uid)
-	view.hover_at(Vector2(10, 10))
-	assert_eq(String(view.held()["over"]), "", "außerhalb folgt er dem Zeiger")
-	view.hover_at(_over(2, 2))
 	var h := view.held()
-	assert_eq(String(h["over"]), "board")
-	assert_true(bool(h["valid"]))
+	assert_eq(String(h["over"]), "board", "gewählt liegt er sofort auf dem Brett")
 	assert_eq((h["cells"] as Array).size(), 3)
+	view.hover_at(_over(2, 2))
+	var left := view.board_cell_rect(Vector2i(0, 4)).get_center() - Vector2(view.cell_size() * 3.0, 0.0)
+	view.hover_at(left)
+	assert_eq(view.nearest_cell(left), Vector2i(0, 4))
+	assert_true((view.held()["cells"] as Array).has(Vector2i(0, 4)), "außerhalb liegt er am nächsten Rand")
+	view.click(left)
+	assert_true(view.laid().is_empty(), "neben dem Brett dockt nichts")
+	view.hover_at(Vector2(-1e9, -1e9))
+	assert_true((view.held()["cells"] as Array).has(Vector2i(0, 4)), "ist der Zeiger fort, bleibt er liegen")
+	view.hover_at(_over(2, 2))
+	assert_true(view.laid().is_empty())
+	h = view.held()
+	assert_true(bool(h["valid"]))
 	var docked: Array = []
 	view.docked.connect(func(uid: int) -> void: docked.append(uid))
 	assert_true(view.click(_over(2, 2)))
@@ -167,19 +201,20 @@ func test_rotate_turns_the_held_stamp() -> void:
 	assert_ne(view.held()["cells"], before)
 	assert_eq(int(view.held()["turns"]), 1)
 
-func test_over_the_edge_is_invalid_and_does_not_dock() -> void:
+func test_the_board_edge_stops_the_shape() -> void:
 	var card := _card(StampNet.value_cell(2), 1, BossStamp.LINIE3)
 	view.pick_up(card.pack_uid)
-	view.hover_at(_over(5, 2))
-	var h := view.held()
-	if bool(h["valid"]):
+	for turns in 2:
+		for at: Vector2i in [Vector2i(5, 2), Vector2i(0, 0), Vector2i(5, 5), Vector2i(0, 5)]:
+			view.hover_at(_over(at.x, at.y))
+			var cells: Array = view.held()["cells"]
+			assert_eq(cells.size(), 3, "die ganze Form bleibt auf dem Brett")
+			for field: Vector2i in cells:
+				assert_true(BossStamp.on_board(field), "%s im Brett" % field)
+			assert_true(bool(view.held()["valid"]))
 		view.rotate(1)
-		view.hover_at(_over(5, 0))
-		h = view.held()
-	assert_false(bool(h["valid"]))
-	view.click(_over(int(h["col"]), int(h["row"])))
-	assert_true(view.laid().is_empty(), "ungültig dockt nichts an")
-	assert_false(view.held().is_empty(), "bleibt in der Hand")
+	assert_true(view.click(_over(5, 5)))
+	assert_eq(view.laid().size(), 1, "am Rand dockt er, wo er steht")
 
 func test_stamps_may_stack() -> void:
 	var a := _card(StampNet.value_cell(2))
@@ -346,6 +381,9 @@ func test_a_held_stamp_previews_under_the_pointer() -> void:
 	assert_false(bool(ghost["mirror"]))
 	assert_true(view.bay_state(0, 1)["pins"].is_empty(), "noch nicht geheftet")
 	assert_true(view.plan().is_empty())
+	var area := view.ghost_area()
+	assert_eq(area["cells"], [Vector2i(1, 2)], "die Fläche des Geists")
+	assert_true(bool(area["valid"]))
 	view.hover_at(_over(3, 4))
 	assert_eq(int(view.face_state(0, 1, 2)["value"]), 3, "der Geist zog weiter")
 	assert_true(view.bay_state(0, 1)["ghost"].is_empty())
@@ -375,7 +413,7 @@ func test_a_new_block_sends_everything_home() -> void:
 	var returned: Array = []
 	view.card_returned.connect(func(uid: int) -> void: returned.append(uid))
 	assert_false(view.sync_rows(), "dieselbe Runde, derselbe Block")
-	run.bench_roll = 2
+	run.bench_block = 2
 	assert_true(view.sync_rows())
 	assert_eq(view.rows(), [2] as Array[int])
 	assert_eq(returned, [a.pack_uid])
@@ -482,7 +520,7 @@ func test_press_title_counts_presses() -> void:
 func test_the_matrix_numbers_the_dice_of_its_block() -> void:
 	var matrix := view.get_node("Matrix") as BlockSummaryView
 	assert_eq(matrix.first_number, 7, "Block 2 zeigt die Würfel 7-12")
-	run.bench_roll = 3
+	run.bench_block = 3
 	view.sync_rows()
 	assert_eq(matrix.first_number, 19)
 

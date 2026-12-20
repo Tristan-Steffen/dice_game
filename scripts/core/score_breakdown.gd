@@ -7,6 +7,29 @@ class_name ScoreBreakdown
 ## Reihenfolge, zuletzt das Verschmelzen. Jeder Schritt trägt Zwischenstände,
 ## damit die Anzeige nie von der Rechnung abweicht.
 
+## Ab hier wissenschaftlich („1.23e45“); darunter die ganze Zahl wie bisher.
+const POINTS_SCIENTIFIC_FROM := 1.0e11
+
+## DIE Anzeige einer Punktzahl: ganz bis < 1e11, dann „1.23e45“, INF als „inf“, nie „nan“.
+static func format_points(v: float) -> String:
+	if is_nan(v):
+		return "0"
+	if is_inf(v):
+		return "-inf" if v < 0.0 else "inf"
+	var a := absf(v)
+	if a < POINTS_SCIENTIFIC_FROM:
+		return "%d" % int(roundf(v))
+	var power := floori(log(a) / log(10.0))
+	var lead := a / pow(10.0, power)
+	# Rundungsgrenzen: 9.995 wird 1.00 der nächsten Potenz.
+	if lead >= 10.0 or snappedf(lead, 0.01) >= 10.0:
+		power += 1
+		lead = a / pow(10.0, power)
+	elif lead < 1.0:
+		power -= 1
+		lead = a / pow(10.0, power)
+	return "%s%.2fe%d" % ["-" if v < 0.0 else "", lead, power]
+
 ## Baut die Schrittliste - Parameter wie DiceScoring.score_category.
 ## Ergebnis: key, participating, eye_slots, combo, combo_factor_steps, part_steps,
 ## die_steps, part_crit_steps, charm_steps, base,
@@ -43,11 +66,11 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 	var rig_extra: Dictionary = rig.get("extra", {})
 	var runes: Dictionary = rig["runes"] if not rig.is_empty() else DiceScoring.runes_in(ctx)
 	var is_boss := bool(ctx.get(DiceScoring.CTX_BOSS, false))
-	# Brücken und Parallelschaltungen ziehen ihre Energie zuerst - wie in DiceScoring.
+	# Parallelschaltungen ziehen ihre Energie zuerst - wie in DiceScoring.
 	var circuit_energy := maxi(0, int(ctx.get(DiceScoring.CTX_ENERGY, 0)))
-	var chain := ComboPartEffects.chain_keys(combo_parts, key, ctx.get(DiceScoring.CTX_THROTTLED, []), circuit_energy)
+	var chain := ComboPartEffects.chain_keys(combo_parts, key, ctx.get(DiceScoring.CTX_THROTTLED, []))
 	var chip := ComboPartEffects.merged_chip(combo_parts, chain, circuit_energy)
-	var circuit_spent := ComboPartEffects.circuit_cost(chip, chain)
+	var circuit_spent := ComboPartEffects.circuit_cost(chip)
 	var chain_sockets := ComboPartEffects.merged_sockets(combo_parts, chain)
 	var has_die_bonus := not materials.is_empty() or not charm_ids.is_empty() \
 		or not essences.is_empty() or not runes.is_empty() or ComboPartEffects.has_die_parts(chip)
@@ -84,7 +107,7 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 	# bekommt je Kopie einen eigenen Schritt, wie jeder Krit seinen eigenen
 	# Einschlag bekommt. Er hebt nur die Basis; der Mult bleibt die reine Stufe.
 	var growth := DiceScoring.combo_growth_in(ctx, key)
-	var base := DiceScoring.points_for(key) + growth.x + DiceScoring.rig_base(rig_growth.x)
+	var base := float(DiceScoring.points_for(key) + growth.x) + DiceScoring.rig_base(rig_growth.x)
 	var combo_mult := DiceScoring.mult_for(key) + growth.y
 	var mult := float(combo_mult) + rig_growth.y
 	var combo := {"base_add": base, "mult_add": mult}
@@ -539,19 +562,19 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 
 	# 4. Verschmelzen: base × mult, die EINZIGE Rundung der Rechnung (aufgerundet).
 	# Antimaterie kann die Basis negativ machen - geklemmt wie in DiceScoring.
-	base = maxi(0, base)
+	base = maxf(0.0, base)
 	mult = maxf(1.0, mult)
-	var merge_total := ceili(float(base) * mult)
-	var running := float(base) * mult
+	var merge_total := DiceScoring.merge_points(base, mult)
+	var running := merge_total
 	if not rig.is_empty():
 		for step: Dictionary in rig["finals"]:
 			var before := running
 			final_x *= float(step["x"])
-			running *= float(step["x"])
+			running = DiceScoring.merge_points(base, mult, final_x)
 			final_steps.append({"expansion": String(step["expansion"]), "patch": String(step["patch"]),
 				"x": float(step["x"]), "value_before": before, "value_after": running,
-				"total_before": ceili(before), "total_after": ceili(running)})
-	var total := ceili(float(base) * mult * final_x)
+				"total_before": before, "total_after": running})
+	var total := DiceScoring.merge_points(base, mult, final_x)
 	if not final_steps.is_empty():
 		final_steps[final_steps.size() - 1]["total_after"] = total
 
@@ -561,8 +584,8 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 	# Sicherheitsnetz: die echte Wertung gewinnt, falls die Schrittliste je
 	# hinter einer DiceScoring-Änderung zurückbleibt.
 	var expected := DiceScoring.score_category(key, raw, charm_ids, is_first_hand, materials, combo_parts, ctx)
-	if total != expected:
-		push_warning("ScoreBreakdown weicht von DiceScoring ab (%d statt %d) - Schrittliste veraltet?" % [total, expected])
+	if total != expected and not (is_inf(total) and is_inf(expected)):
+		push_warning("ScoreBreakdown weicht von DiceScoring ab (%s statt %s) - Schrittliste veraltet?" % [format_points(total), format_points(expected)])
 		total = expected
 
 	return {
@@ -656,7 +679,7 @@ static func _merge_indices(into: Array[int], extra: Array[int]) -> void:
 
 ## Ein einzelner Krit-Schlag einer Zündung. charm_index < 0 = der Schlag kommt vom
 ## Würfel selbst (Material, Essenz) und hat kein Dock-Pad, aus dem er fliegen könnte.
-static func _crit_step(crit_x: float, charm_index: int, base_after: int, mult_after: float, charm_ids: Array[String] = []) -> Dictionary:
+static func _crit_step(crit_x: float, charm_index: int, base_after: float, mult_after: float, charm_ids: Array[String] = []) -> Dictionary:
 	var indices: Array[int] = []
 	if charm_index >= 0:
 		indices.append(charm_index)
@@ -675,6 +698,8 @@ static func _crit_step(crit_x: float, charm_index: int, base_after: int, mult_af
 ## dürfen: höchstens zwei Nachkommastellen, nachlaufende Nullen und das ".0"
 ## fallen weg ("2", "1.5", "2.25").
 static func format_number(value: float) -> String:
+	if is_nan(value) or is_inf(value) or absf(value) >= POINTS_SCIENTIFIC_FROM:
+		return format_points(value)
 	var text := "%.2f" % value
 	if text.contains("."):
 		text = text.rstrip("0").rstrip(".")

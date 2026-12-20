@@ -133,7 +133,9 @@ func test_the_hero_names_the_growth_of_the_next_round() -> void:
 	hub.set_leg_state(_leg(run))
 	var growth := int(run.leg_state()["next_growth_percent"])
 	assert_eq(hub.round_hero.tier_label.text, RoundHeroView.GROWTH_TEXT % growth)
-	assert_eq(hub.round_hero.note_label.text, RoundHeroView.OFFER_IN % (GameRun.LEG_ROUNDS - 1))
+	var rest := GameRun.LEG_ROUNDS - 1
+	assert_eq(hub.round_hero.note_label.text,
+		RoundHeroView.OFFER_ONE if rest == 1 else RoundHeroView.OFFER_IN % rest)
 
 func test_the_boss_offer_and_the_boss_round() -> void:
 	var hub := _hub()
@@ -157,9 +159,8 @@ func test_the_header_names_leg_and_round() -> void:
 	await wait_frames(2)
 	var run := GameRun.new_run()
 	run.advance_round()
-	run.advance_round()
 	hub.set_run_info(run.leg_state(), 12)
-	assert_eq(hub.round_label.text, "Etappe 1 · Runde 3")
+	assert_eq(hub.round_label.text, "Etappe 1 · Runde 2")
 	assert_eq(hub.money_label.text, "$12")
 	hub.set_energy_display(3, 5)
 	assert_eq(hub.energy_label.text, "3/5", "der Blitz ist gezeichnet, nicht geschrieben")

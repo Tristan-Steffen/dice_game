@@ -10,11 +10,15 @@ var run: GameRun
 func after_all() -> void:
 	GameRun.secret_projector_chance = GameRun.SECRET_PROJECTOR_CHANCE
 	GameRun.secret_powerbank_chance = GameRun.SECRET_POWERBANK_CHANCE
+	GameRun.secret_charm_chance = GameRun.SECRET_CHARM_CHANCE
 
+## Fach 0 trägt einen Charm, Fach 1 Ware.
 func before_each() -> void:
 	GameRun.secret_projector_chance = 0.0
 	GameRun.secret_powerbank_chance = 0.0
+	GameRun.secret_charm_chance = 1.0
 	run = GameRun.new_run()
+	GameRun.secret_charm_chance = 0.0
 	run.storage_rows = 4
 	run.energy = run.energy_cap()
 	view = SecretShopView.new()
@@ -95,18 +99,18 @@ func test_carried_ware_leaves_the_bay_before_it_retracts() -> void:
 
 func test_a_reroll_retracts_swaps_inside_and_extends_only_its_bay() -> void:
 	_seat(true)
-	var old := body.ware(2)
-	var kept := body.ware(1)
-	run.reroll_secret_offer(2)
+	var old := body.ware(1)
+	var kept := body.ware(0)
+	run.reroll_secret_offer(1)
 	_seat()
 	await wait_seconds(SecretShopBody.close_time() * 0.6)
-	assert_lt(body.share(2), 1.0, "erst fährt das Fach mit der alten Ware ein")
-	assert_eq(body.ware(2), old)
-	assert_eq(body.share(1), 1.0, "die Nachbarn bleiben stehen")
+	assert_lt(body.share(1), 1.0, "erst fährt das Fach mit der alten Ware ein")
+	assert_eq(body.ware(1), old)
+	assert_eq(body.share(0), 1.0, "der Nachbar bleibt stehen")
 	await wait_seconds(SecretShopBody.close_time() + SecretShopBody.OPEN_TIME + 0.3)
-	assert_eq(body.share(2), 1.0, "dann mit der neuen aus")
-	assert_ne(body.ware(2), old, "drinnen getauscht")
-	assert_eq(body.ware(1), kept)
+	assert_eq(body.share(1), 1.0, "dann mit der neuen aus")
+	assert_ne(body.ware(1), old, "drinnen getauscht")
+	assert_eq(body.ware(0), kept)
 
 func test_a_rerolled_sold_bay_comes_back_out() -> void:
 	run.secret_stock[1] = run._secret_engraving_offer()
@@ -122,7 +126,7 @@ func test_a_rerolled_sold_bay_comes_back_out() -> void:
 func test_settle_hard_owes_nothing() -> void:
 	_seat(true)
 	run.reroll_secret_offer(0)
-	run.reroll_secret_offer(2)
+	run.reroll_secret_offer(1)
 	_seat()
 	await wait_frames(3)
 	body.settle_hard()
@@ -137,11 +141,11 @@ func test_a_projector_offer_fills_one_bay() -> void:
 	run._roll_secret_stock()
 	GameRun.secret_projector_chance = 0.0
 	_seat(true)
-	assert_true(body.ware(1) is CharmReaderView, "ein leerer Projektor")
+	assert_true(body.ware(0) is CharmReaderView, "ein leerer Projektor")
 	assert_lt(CharmReaderView.SIZE.y + SecretShopBody.FLOOR_TOP + LiftShaftView.FLOOR_CLEAR - SecretShopBody.SINK,
 		SecretShopBody.DECK - 0.16, "im versenkten Fach paßt er durchs Maul der Theke")
-	assert_eq(body.share(2), 1.0, "das dritte Fach trägt seine Ware")
-	assert_not_null(body.ware(2))
+	assert_eq(body.share(1), 1.0, "das andere Fach trägt seine Ware")
+	assert_not_null(body.ware(1))
 
 ## Das Fach ist EIN Stück: kein zweites Segment, Boden und Nase fahren gemeinsam.
 func test_the_drawer_is_one_solid_piece() -> void:
@@ -206,6 +210,28 @@ func test_each_key_reads_its_price_and_dims_without_energy() -> void:
 	_seat()
 	for i in SecretShopView.BAYS:
 		assert_false(body.reroll_lit(i), "ohne Energie gedimmt")
+
+## Die Taste steht erhöht: ein schräger Strahl auf ihre Oberseite trifft SIE, nicht das Fach
+## dahinter, wo er die Tischebene erreicht.
+func test_a_slanted_ray_on_the_raised_key_hits_the_key() -> void:
+	_seat(true)
+	var key := body.slide(1).get_node("Neuwurf") as MeshInstance3D
+	var top := key.global_position + key.global_basis.y * SecretShopBody.KEY_HEIGHT * 0.5
+	var origin := top + Vector3(-6.0, 8.0, 0.0)
+	assert_eq(body.reroll_at(origin, (top - origin).normalized()), 1)
+	var behind := top + Vector3(1.5, 0.0, 0.0)
+	assert_eq(body.reroll_at(behind + Vector3(0, 5, 0), Vector3.DOWN), -1, "hinter der Taste liegt das Fach")
+
+func test_the_hovered_key_lights_up_only_when_it_can_fire() -> void:
+	_seat(true)
+	body.set_reroll_hovered(1)
+	assert_true(body.reroll_hovered(1))
+	assert_false(body.reroll_hovered(0))
+	assert_true(body.reroll_lit(1))
+	run.energy = 0
+	_seat()
+	assert_false(body.reroll_hovered(1), "ohne Energie bleibt sie dunkel")
+	assert_false(body.reroll_lit(1))
 
 ## Die Haut leuchtet selbst, aber unter der Bloom-Schwelle.
 func test_the_look_stays_under_the_bloom_threshold() -> void:

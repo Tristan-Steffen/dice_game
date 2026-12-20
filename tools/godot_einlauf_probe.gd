@@ -45,11 +45,11 @@ func _play() -> void:
 	for style in PotFloorBody.INLET_NAMES.size():
 		var name := "%d_%s" % [style + 1, PotFloorBody.INLET_NAMES[style]]
 		floor.set_inlet_style(style)
-		run.pot.crystals = {Pot.TIER_PLAIN: 12, Pot.TIER_RARE: 2, Pot.TIER_JACKPOT: 0}
+		run.pot.gems = Pot.split((12) + (2) * 3 + (0) * 10)
 		game.call("_pot_hard")
 		await _wait(0.6)
 		_shot(name + "_ruhe")
-		var receipt := run.pot.deposit(3, 1.5)
+		var receipt := run.pot.deposit_value(63)
 		game.call("_play_pot_deposits", [receipt] as Array[Dictionary])
 		await _wait(0.3)
 		_shot(name + "_rollt")

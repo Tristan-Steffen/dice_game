@@ -9,7 +9,7 @@ func before_each() -> void:
 	for i in 30:
 		pool.append(DieDefinition.fixed(3, "fest %d" % i))
 	run.owned_pool = pool
-	run.bench_roll = 0
+	run.bench_block = 0
 	run.energy = 4
 	run.rig.add(Expansion.ENTLADER)
 
@@ -174,7 +174,7 @@ func test_wildfire_hits_every_block_with_charges_times_two() -> void:
 
 func test_overvoltage_cubes_and_sits_out_the_next_round() -> void:
 	run.rig.install(Patch.make(Patch.OVERVOLTAGE))
-	run.bench_roll = 1
+	run.bench_block = 1
 	var card := _card(2)
 	assert_eq(run.discharge_shots(card), 8)
 	var result := run.press_cards([{"uid": card.pack_uid}], _rng(), true)

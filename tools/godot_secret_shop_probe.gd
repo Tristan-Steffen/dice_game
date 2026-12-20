@@ -91,8 +91,8 @@ func _process(_delta: float) -> bool:
 			_use_style(key)
 			run.storage_rows = 4
 			run.energy = run.energy_cap()
-			run.secret_stock[1] = run._secret_part_offer()
-			run.secret_stock[2] = run._secret_die_offer()
+			run.secret_stock[0] = run._secret_part_offer()
+			run.secret_stock[1] = run._secret_engraving_offer()
 			run.secret_stock_changed.emit()
 			game.set("_secret_hard", true)
 			_station()

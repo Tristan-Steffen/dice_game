@@ -3,13 +3,13 @@ extends Node3D
 ## Der Körper der THEKE (2026-12-08, Plan docs/plan_laden_theke.md; Haut „A · Graphit“ und
 ## Schubfächer aus dem Schwarzmarkt vom 2026-11-26): hinten das GEHÄUSE als Pult mit SCHRÄGEM
 ## Schirm (INFO-DISPLAY links, Tasten NACHSCHUB, Schloß, FERTIG rechts), vorn die THEKENLEISTE
-## mit der Gravur „UNTER DER THEKE“ und den Kontakten der Hub-Ader, darunter drei SCHUBFÄCHER
+## mit der Gravur „UNTER DER THEKE“ und den Kontakten der Hub-Ader, darunter zwei SCHUBFÄCHER
 ## zum Spieler hin. Die Wannen des Regals dazwischen sind eigene Geräte (ShopPlaceBody).
 ## Ursprung = Stationsmitte auf dem Tisch, lokal +X = Bild-oben, +Z = Bild-rechts.
 ## Eingefahren liegt ein Fach hinter der Thekenleiste: was dahinter läge, schneidet der
 ## Shader ab (clip_plane), die Ware ist dann schon verborgen.
 
-const BAYS := 3
+const BAYS := SecretShopView.BAYS
 ## Das Pult: vorn niedrig, hinten hoch - der Schirm liegt schräg zur Kamera.
 const HOUSING_FRONT := 0.55
 const HOUSING_BACK := 2.0
@@ -28,6 +28,8 @@ const RIM := 0.25
 const NOSE_HEIGHT := 0.66
 const GRIP_DEPTH := 0.08
 const KEY_HEIGHT := 0.12
+## Rand um die Neuwurf-Taste, der noch als Treffer zählt (Breite, Tiefe in Einheiten).
+const REROLL_HIT_PAD := Vector2(0.3, 0.15)
 const OPEN_TIME := 0.42
 const CLOSE_TIME := 0.42
 const HOVER_LIFT := 0.3
@@ -72,6 +74,9 @@ var _key_prices: Array[Label3D] = []
 var _key_rims: Array[MultiMeshInstance3D] = []
 var _key_arrows: Array[MeshInstance3D] = []
 var _key_bolts: Array[MeshInstance3D] = []
+var _key_glass: Array[MeshInstance3D] = []
+var _key_rerolls: Array[Dictionary] = []
+var _reroll_hovered := -1
 var _clip_mats: Array[ShaderMaterial] = []
 var _info_quad: MeshInstance3D
 var _info_viewport: SubViewport
@@ -90,14 +95,14 @@ var _mat := {}
 var _look := {}
 
 ## Der Stand je Fach: 0 = eingefahren, 1 = ausgefahren.
-var _share: Array[float] = [0.0, 0.0, 0.0]
-var _want_key: Array[String] = ["", "", ""]
-var _want_open: Array[bool] = [false, false, false]
-var _ware: Array[Node3D] = [null, null, null]
-var _ware_key: Array[String] = ["", "", ""]
-var _ware_kind: Array[String] = ["", "", ""]
-var _want_ware: Array = [null, null, null]
-var _tweens: Array = [null, null, null]
+var _share: Array[float] = [0.0, 0.0]
+var _want_key: Array[String] = ["", ""]
+var _want_open: Array[bool] = [false, false]
+var _ware: Array[Node3D] = [null, null]
+var _ware_key: Array[String] = ["", ""]
+var _ware_kind: Array[String] = ["", ""]
+var _want_ware: Array = [null, null]
+var _tweens: Array = [null, null]
 var _hovered := -1
 var _writes := 0
 var _travel := 9.2
@@ -125,7 +130,7 @@ func setup(parts: Dictionary) -> void:
 		remove_child(child)
 		child.queue_free()
 	for list: Array in [_drawers, _slides, _lifts, _names, _prices, _bolts, _bars, _floor_mats,
-			_dot_mats, _key_prices, _key_rims, _key_arrows, _key_bolts, _clip_mats]:
+			_dot_mats, _key_prices, _key_rims, _key_arrows, _key_bolts, _key_glass, _key_rerolls, _clip_mats]:
 		list.clear()
 	_key_labels.clear()
 	_key_prices_top.clear()
@@ -133,12 +138,12 @@ func setup(parts: Dictionary) -> void:
 	_key_nodes.clear()
 	_key_halves.clear()
 	_key_caps.clear()
-	_ware = [null, null, null]
-	_ware_key = ["", "", ""]
-	_ware_kind = ["", "", ""]
-	_want_key = ["", "", ""]
-	_want_open = [false, false, false]
-	_share = [0.0, 0.0, 0.0]
+	_ware = [null, null]
+	_ware_key = ["", ""]
+	_ware_kind = ["", ""]
+	_want_key = ["", ""]
+	_want_open = [false, false]
+	_share = [0.0, 0.0]
 	_look = LOOK
 	var housing: Rect2 = parts["housing"]
 	var leiste: Rect2 = parts["leiste"]
@@ -506,7 +511,43 @@ func reroll_price_shown(i: int) -> String:
 
 func reroll_lit(i: int) -> bool:
 	var base: Color = (_key_rims[i].material_override as ShaderMaterial).get_shader_parameter("base")
-	return base == Color(_look["trim"])
+	return base != Color(_look["trim_dim"])
+
+func reroll_hovered(i: int) -> bool:
+	return i == _reroll_hovered and bool(_key_rerolls[i].get("afford", false))
+
+## Die Neuwurf-Taste unter einem Strahl (-1 = keine): sie steht erhöht auf der Nase, darum
+## zählt der Treffer an ihrer Oberseite, nicht ihr Schatten auf der Tischebene.
+func reroll_at(origin: Vector3, direction: Vector3) -> int:
+	if not is_visible_in_tree():
+		return -1
+	var best := -1
+	var nearest := INF
+	for i in _key_glass.size():
+		var node := _key_glass[i]
+		var up := node.global_basis.y.normalized()
+		var hit: Variant = Plane(up, up.dot(node.global_position + node.global_basis.y * KEY_HEIGHT * 0.5)) \
+			.intersects_ray(origin, direction)
+		if hit == null:
+			continue
+		var local := node.global_transform.affine_inverse() * (hit as Vector3)
+		var half := Vector2((node.mesh as BoxMesh).size.x, (node.mesh as BoxMesh).size.z) * 0.5
+		var dist := origin.distance_to(hit as Vector3)
+		if absf(local.x) <= half.x + REROLL_HIT_PAD.y and absf(local.z) <= half.y + REROLL_HIT_PAD.x \
+				and dist < nearest:
+			best = i
+			nearest = dist
+	return best
+
+## Die Neuwurf-Taste unter dem Zeiger leuchtet auf, wenn ein Klick sie auslöst (-1 = keine).
+func set_reroll_hovered(index: int) -> void:
+	if index == _reroll_hovered:
+		return
+	var old := _reroll_hovered
+	_reroll_hovered = index
+	for i in [old, index]:
+		if i >= 0 and i < _key_rerolls.size():
+			_write_reroll(i, _key_rerolls[i])
 
 ## Der Schub eines Fachs (ein Stück) - für Proben und Tests.
 func slide(i: int) -> Node3D:
@@ -1047,8 +1088,9 @@ func _build_nose(i: int, host: Node3D, nose: Rect2, key: Rect2) -> void:
 func _build_key(_i: int, host: Node3D, key: Rect2) -> void:
 	var kc := key.get_center()
 	var top := NOSE_HEIGHT + KEY_HEIGHT
-	StationParts.box(host, "Neuwurf", Vector3(key.size.y, KEY_HEIGHT, key.size.x),
-		_at(kc, NOSE_HEIGHT + KEY_HEIGHT * 0.5), _mat["glass"])
+	_key_glass.append(StationParts.box(host, "Neuwurf", Vector3(key.size.y, KEY_HEIGHT, key.size.x),
+		_at(kc, NOSE_HEIGHT + KEY_HEIGHT * 0.5), StationParts.lit(GLASS)))
+	_key_rerolls.append({})
 	var rim := StationParts.swarm(host, "NeuwurfRahmen", StationParts.frame_boxes(Vector2(-kc.y, kc.x),
 		Vector2(key.size.y, key.size.x), Vector2(key.size.y - 0.1, key.size.x - 0.1), top + 0.008, 0.016),
 		_skin(_look["trim"], true, true))
@@ -1163,12 +1205,16 @@ static func _fit(label: Label3D, width: float) -> int:
 
 ## Die Neuwurf-Taste: hell, solange die Energie reicht, sonst gedimmt.
 func _write_reroll(i: int, reroll: Dictionary) -> void:
+	_key_rerolls[i] = reroll
 	var afford := bool(reroll.get("afford", false))
+	var hot := reroll_hovered(i)
 	_key_prices[i].text = String(reroll.get("price", ""))
 	_key_prices[i].modulate = CasinoStyle.ENERGY if afford else CasinoStyle.ENERGY.darkened(0.6)
 	_key_bolts[i].visible = _key_prices[i].text != ""
 	(_key_bolts[i].material_override as StandardMaterial3D).albedo_color = CasinoStyle.ENERGY \
 		if afford else CasinoStyle.ENERGY.darkened(0.6)
-	(_key_arrows[i].material_override as StandardMaterial3D).albedo_color = LABEL if afford else LABEL_DIM
-	(_key_rims[i].material_override as ShaderMaterial).set_shader_parameter("base",
-		_look["trim"] if afford else _look["trim_dim"])
+	(_key_arrows[i].material_override as StandardMaterial3D).albedo_color = Color.WHITE if hot \
+		else (LABEL if afford else LABEL_DIM)
+	var rim: Color = (_look["trim"] as Color).lightened(0.45) if hot else (_look["trim"] if afford else _look["trim_dim"])
+	(_key_rims[i].material_override as ShaderMaterial).set_shader_parameter("base", rim)
+	(_key_glass[i].material_override as StandardMaterial3D).albedo_color = rim.darkened(0.7) if hot else GLASS

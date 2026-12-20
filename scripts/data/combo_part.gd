@@ -237,10 +237,10 @@ static func resonator() -> ComboPart:
 	return _make(RESONATOR, "Schwingkreis", "×1,1 Mult, wächst dauerhaft um ×0,1 bei jeder Wertung dieser Kombination.", PHASE_CRIT, 40, true)
 
 static func cross_bridge() -> ComboPart:
-	return _make(CROSS_BRIDGE, "Querbrücke", "Kostet 1 ⚡: aktiviert auch die Kombination rechts daneben samt ihrer Module.", PHASE_LINK, 60, true)
+	return _make(CROSS_BRIDGE, "Querbrücke", "Aktiviert auch die Kombination rechts daneben samt ihrer Module.", PHASE_LINK, 60, true)
 
 static func down_bridge() -> ComboPart:
-	return _make(DOWN_BRIDGE, "Längsbrücke", "Kostet 1 ⚡: aktiviert auch die Kombination darunter samt ihrer Module.", PHASE_LINK, 60, true)
+	return _make(DOWN_BRIDGE, "Längsbrücke", "Aktiviert auch die Kombination darunter samt ihrer Module.", PHASE_LINK, 60, true)
 
 static func afterburner() -> ComboPart:
 	return _make(AFTERBURNER, "Nachbrenner", "×2 Mult in der ersten Hand dieser Kombination nach einem Fumble.", PHASE_CRIT, 40, true)

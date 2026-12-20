@@ -45,7 +45,7 @@ func _zoom(mode: int) -> void:
 	await _wait(CameraRig.ZOOM_DURATION + 0.4)
 
 func _fill(plain: int, rare: int, jackpot: int, keeps := 0) -> void:
-	run.pot.crystals = {Pot.TIER_PLAIN: plain, Pot.TIER_RARE: rare, Pot.TIER_JACKPOT: jackpot}
+	run.pot.gems = Pot.split((plain) + (rare) * 3 + (jackpot) * 10)
 	run.pot.keeps = keeps
 	game.call("_pot_hard")
 
@@ -54,7 +54,7 @@ func _boss_won() -> void:
 	run.bosses_beaten = 1
 	game.set("phase", PAYOUT)
 	run.pot_payout_pending = true
-	run.pot_offers = PotBundle.roll(run, run.pot.value_with(run.rig.take_bonus()))
+	run.pot_offers = PotBundle.roll(run, Pot.take_budget(run.pot.value_with(run.rig.take_bonus())))
 	print("PROBE bündel ", run.pot_offers.size(), " wert ", run.pot.value())
 	game.call("_pot_payout_hold")
 

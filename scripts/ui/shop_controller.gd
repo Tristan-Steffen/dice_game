@@ -121,7 +121,7 @@ func open() -> void:
 	_vitrine_grade = GRADE_RISE
 	_show()
 
-## FERTIG - oder die Grube als zweiter Ausgang. Die Tore stellt scene_root.
+## FERTIG: der einzige Ausgang aus dem Laden. Die Tore stellt scene_root.
 func close() -> void:
 	closed.emit()
 
@@ -591,7 +591,7 @@ func key_info(key: String) -> Dictionary:
 			return {"title": "SORTIMENT-SPERRE",
 				"body": "Gesperrt würfelt der nächste Besuch nichts neu - das Regal wartet auf dich."}
 		"key_done":
-			return {"title": "FERTIG", "body": "Die Tore schließen mit dem ersten Wurf; weiter geht es in der Grube."}
+			return {"title": "FERTIG", "body": "Die Tore schließen mit dem ersten Wurf; weiter geht es in der Werkstatt."}
 	return {}
 
 ## Die Ruhe-Auskunft: Laden offen (samt Wett-Ergebnis) oder Runde läuft. Mit Schulden nennt

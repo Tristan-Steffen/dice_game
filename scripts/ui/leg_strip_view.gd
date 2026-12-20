@@ -29,7 +29,7 @@ var state: Dictionary = {}
 var _ignite: Dictionary = {}
 var _time := 0.0
 ## Punkte der laufenden Runde.
-var progress := 0
+var progress := 0.0
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -43,7 +43,7 @@ static func leg_stops(run: GameRun) -> Array:
 	var stops := []
 	for k in normal:
 		var r := first + k
-		var stop := {"round": r, "boss": false, "blind": run.roadmap_goal(r), "score": -1}
+		var stop := {"round": r, "boss": false, "blind": run.roadmap_goal(r), "score": -1.0}
 		if r < run.round_number:
 			stop["state"] = STOP_DONE
 			if r - 1 < run.round_scores.size():
@@ -53,7 +53,7 @@ static func leg_stops(run: GameRun) -> Array:
 		else:
 			stop["state"] = STOP_AHEAD
 		stops.append(stop)
-	var boss := {"round": first + normal, "boss": true, "score": -1}
+	var boss := {"round": first + normal, "boss": true, "score": -1.0}
 	if bool(leg["boss_round"]):
 		boss["state"] = STOP_NOW
 		boss["blind"] = run.effective_goal()
@@ -80,7 +80,7 @@ func set_state(view_state: Dictionary) -> void:
 			_ignite[r] = 1.0
 	queue_redraw()
 
-func set_progress(points: int) -> void:
+func set_progress(points: float) -> void:
 	if points == progress:
 		return
 	progress = points
@@ -105,18 +105,20 @@ func stop_rects() -> Array[Rect2]:
 
 ## Abstand einer geschafften Runde zum Blind ("+39 %"), leer ohne Punkte.
 static func margin_text(stop: Dictionary) -> String:
-	var score := int(stop.get("score", -1))
+	var score := float(stop.get("score", -1.0))
 	var blind := int(stop.get("blind", 0))
-	if score < 0 or blind <= 0:
+	if score < 0.0 or blind <= 0:
 		return ""
-	var percent := roundi((float(score) / float(blind) - 1.0) * 100.0)
+	if is_inf(score):
+		return "+inf %"
+	var percent := roundi(clampf((score / float(blind) - 1.0) * 100.0, -100.0, 1.0e15))
 	return ("+%d %%" if percent >= 0 else "−%d %%") % absi(percent)
 
 ## Anteil des Balkens an seiner Bahn (Blind = LINE_SHARE).
-static func bar_share(points: int, blind: int) -> float:
-	if points <= 0 or blind <= 0:
+static func bar_share(points: float, blind: int) -> float:
+	if points <= 0.0 or blind <= 0:
 		return 0.0
-	return minf(float(points) / float(blind), BAR_CAP) * LINE_SHARE
+	return minf(points / float(blind), BAR_CAP) * LINE_SHARE
 
 ## Die zwei Texte einer Spalte: Name und Blind (Runden zählen in der Etappe).
 static func stop_lines(stop: Dictionary, index: int) -> Array[String]:
@@ -175,9 +177,9 @@ func _draw_stop(rect: Rect2, stop: Dictionary, index: int) -> void:
 	var lines := stop_lines(stop, index)
 	_draw_text(Rect2(rect.position.x + pad, rect.position.y, rect.size.x - pad * 2.0, head_h), lines[0],
 		u * HEAD_UNITS, text_tint, HORIZONTAL_ALIGNMENT_CENTER)
-	var points := progress if now else int(stop.get("score", -1))
+	var points := progress if now else float(stop.get("score", -1.0))
 	var margin := WAIT_TEXT if wait else (margin_text(stop) if not now \
-		else (BigNumber.short(points) if points > 0 else ""))
+		else (BigNumber.short(points) if points > 0.0 else ""))
 	var good := points >= blind
 	var margin_tint := tint if wait else (CasinoStyle.CARD_TEXT if now \
 		else (CasinoStyle.CARD_BONUS if good else CasinoStyle.CARD_MALUS))

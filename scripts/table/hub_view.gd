@@ -199,25 +199,22 @@ func layout() -> void:
 	column.add_child(hand_band)
 	hand_band.resized.connect(_layout_band)
 
-	# Kopfzeile im Band rechts neben der Neuwurf-Auskunft: Block und Runde, Geld, Energie.
+	# Kopfzeile im Band rechts neben der Neuwurf-Auskunft: links Geld und Energie, rechts Etappe und Runde.
 	header = HBoxContainer.new()
 	header.name = "Header"
 	header.add_theme_constant_override("separation", int(u * 1.2))
 	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hand_band.add_child(header)
-	round_label = CasinoStyle.label(HEADER_TEXT % [1, 1], u * 2.8, CasinoStyle.CARD_TEXT)
-	round_label.clip_text = true
-	round_label.name = "RoundLabel"
-	round_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	round_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	header.add_child(round_label)
-	money_label = CasinoStyle.label("$0", u * 4.0, CasinoStyle.MONEY, HORIZONTAL_ALIGNMENT_RIGHT)
+	money_label = CasinoStyle.label("$0", u * 4.0, CasinoStyle.MONEY, HORIZONTAL_ALIGNMENT_LEFT)
 	money_label.name = "MoneyLabel"
 	header.add_child(money_label)
-	credit_label = CasinoStyle.label("", u * 1.7, CasinoStyle.RED, HORIZONTAL_ALIGNMENT_RIGHT)
+	credit_label = CasinoStyle.label("", u * 1.7, CasinoStyle.RED, HORIZONTAL_ALIGNMENT_LEFT)
 	credit_label.name = "CreditLabel"
 	credit_label.visible = false
-	hand_band.add_child(credit_label)
+	# Der Schuldrahmen steht klein auf der Grundlinie gleich hinter dem Geld.
+	credit_label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	credit_label.size_flags_vertical = Control.SIZE_FILL
+	header.add_child(credit_label)
 	var gap := Control.new()
 	gap.custom_minimum_size.x = u * 1.2
 	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -226,9 +223,16 @@ func layout() -> void:
 	energy_bolt.name = "EnergyBolt"
 	energy_bolt.custom_minimum_size = Vector2(u * 2.4, u * 4.0)
 	header.add_child(energy_bolt)
-	energy_label = CasinoStyle.label("0/0", u * 4.0, ENERGY_COLOR, HORIZONTAL_ALIGNMENT_RIGHT)
+	energy_label = CasinoStyle.label("0/0", u * 4.0, ENERGY_COLOR, HORIZONTAL_ALIGNMENT_LEFT)
 	energy_label.name = "EnergyLabel"
 	header.add_child(energy_label)
+	round_label = CasinoStyle.label(HEADER_TEXT % [1, 1], u * 2.8, CasinoStyle.CARD_TEXT,
+		HORIZONTAL_ALIGNMENT_RIGHT)
+	round_label.clip_text = true
+	round_label.name = "RoundLabel"
+	round_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	round_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	header.add_child(round_label)
 
 	# Die Bühne: laufende Runde, Leiter, Boss-Prämie, Laufwerte.
 	roadmap_stage = Control.new()
@@ -633,7 +637,7 @@ func _pop_suppressed() -> Control:
 			return candidate
 	return null
 
-## Kopfzeile des Laufs aus GameRun.leg_state(): "Etappe e · Runde r", dazu das Geld (Schulden rot, der Rahmen klein darunter).
+## Kopfzeile des Laufs aus GameRun.leg_state(): "Etappe e · Runde r", dazu das Geld (Schulden rot, der Rahmen klein dahinter).
 func set_run_info(leg: Dictionary, money: int, credit := 0) -> void:
 	if not _built:
 		return
@@ -642,19 +646,8 @@ func set_run_info(leg: Dictionary, money: int, credit := 0) -> void:
 	money_label.modulate = CasinoStyle.RED if money < 0 else CasinoStyle.MONEY
 	credit_label.text = CREDIT_TEXT % credit
 	credit_label.visible = money < 0 and credit > 0
-	_place_credit.call_deferred()
 
 const CREDIT_TEXT := "Rahmen −$%d"
-
-## Rechtsbündig unter dem Geld; die Kopfzeile behält ihre Höhe.
-func _place_credit() -> void:
-	if credit_label == null or not credit_label.visible or header == null:
-		return
-	var u := size.x / 100.0
-	var at := header.position + money_label.position
-	var w := maxf(money_label.size.x, u * 14.0)
-	_place(credit_label, Rect2(at.x + money_label.size.x - w, at.y + money_label.size.y - u * 0.9, w, u * 2.4))
-	credit_label.move_to_front()
 
 ## "$12", mit Schulden "−$35 / −$50" (Rahmen nur, wenn es einen gibt).
 static func money_text(money: int, credit := 0) -> String:
@@ -728,7 +721,7 @@ func set_leg_state(view_state: Dictionary) -> void:
 	strip_title.text = STRIP_TITLE % int(view_state.get("leg", 1))
 
 ## Punkte der laufenden Runde: die Säule der Etappen-Leiste.
-func set_round_progress(points: int) -> void:
+func set_round_progress(points: float) -> void:
 	if _built and leg_strip != null:
 		leg_strip.set_progress(points)
 
@@ -835,7 +828,6 @@ func _layout_band() -> void:
 	var x := round_hero.card_left() + pad * 0.5
 	var head := round_hero.unit_px * HEADER_UNITS
 	_place(header, Rect2(x, pad * 0.6, hand_band.size.x - x - pad, head))
-	_place_credit.call_deferred()
 	# Liegt ein Wurf, steht das Fumble-Risiko unter Geld und Energie, die Konditionen rücken hinab.
 	var risk_h := round_hero.unit_px * RerollPanelView.RISK_UNITS if reroll_risk.visible else 0.0
 	if reroll_risk.visible:
@@ -968,6 +960,7 @@ class HubGlyph extends Control:
 class BossTrack extends Control:
 	const TITLE := "Boss %d von %d"
 	const WON := "Lauf gewonnen"
+	const ENDLESS := "Endlos · Boss %d"
 	var unit_px := 8.0
 	var state: Dictionary = {}
 	var _time := 0.0
@@ -981,6 +974,8 @@ class BossTrack extends Control:
 
 	## Der Boss, um den es geht (1..count).
 	func current() -> int:
+		if bool(state.get("endless", false)):
+			return int(state.get("bosses_beaten", 0)) + 1
 		return mini(int(state.get("bosses_beaten", 0)) + 1, int(state.get("boss_count", GameRun.BOSS_COUNT)))
 
 	static func reward_of(boss: int) -> String:
@@ -989,17 +984,18 @@ class BossTrack extends Control:
 	func title_text() -> String:
 		if bool(state.get("won", false)):
 			return WON
+		if bool(state.get("endless", false)):
+			return ENDLESS % current()
 		return TITLE % [current(), int(state.get("boss_count", GameRun.BOSS_COUNT))]
 
-	## "Lohn: Expansion · Boss zahlt 12–30 Kristalle".
+	## "Lohn: Expansion · Boss zahlt 225 Gems".
 	func reward_text() -> String:
 		if bool(state.get("won", false)):
 			return ""
-		var r: Variant = state.get("boss_range", Vector2i.ZERO)
-		var span := PotReadoutView.range_text(r if r is Vector2i else Vector2i.ZERO)
-		if span == "":
+		var gems := int(state.get("boss_gems", 0))
+		if gems <= 0:
 			return "Lohn: %s" % reward_of(current())
-		return "Lohn: %s · Boss zahlt %s Kristalle" % [reward_of(current()), span]
+		return "Lohn: %s · Boss zahlt %s Gems" % [reward_of(current()), PotReadoutView.group_digits(gems)]
 
 	func _process(delta: float) -> void:
 		_time += minf(delta, 0.05)

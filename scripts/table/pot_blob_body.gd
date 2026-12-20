@@ -1,8 +1,7 @@
 class_name PotBlobBody
 extends Node3D
-## Das LICHT des Topfs nach dem Boss-Sieg (docs/plan_topf_buendel.md): die verschmolzenen Kristalle als
-## EINE weich pulsende Kugel über der Grube, weiß mit goldenen und pinken Funken nach den Stufen im
-## Haufen. Es teilt sich in ein Licht je Bündel, die zu ihren Karten fliegen (split), oder zerfällt an
+## Das LICHT des Topfs nach dem Boss-Sieg (docs/plan_topf_buendel.md): die verschmolzenen Gems als
+## EINE weich pulsende Kugel über der Grube, weiß mit Funken in den Farben der Gems im Haufen. Es teilt sich in ein Licht je Bündel, die zu ihren Karten fliegen (split), oder zerfällt an
 ## einem Punkt (burst). seat schreibt das Ziel, die Fahrt folgt; settle_hard springt ans Ende.
 
 const MODE_OFF := "off"
@@ -23,6 +22,8 @@ const SPLIT_TIME := 0.7
 const SPLIT_HUMP := 1.6
 const BURST_TIME := 0.55
 const MAX_SPARKS := 24
+const SPARK_COLORS: Array[int] = [Pot.COLOR_WHITE, Pot.COLOR_SAPPHIRE, Pot.COLOR_GOLD, Pot.COLOR_PINK, Pot.COLOR_PRISM]
+const SPARK_WEIGHT := {Pot.COLOR_SAPPHIRE: 1.0, Pot.COLOR_GOLD: 1.0, Pot.COLOR_PINK: 1.5, Pot.COLOR_PRISM: 4.0}
 const SPARK_SIZE := 0.2
 ## Kern und Hof: der Kern blüht, der Hof bleibt ein Schimmer.
 const CORE_ENERGY := 1.15
@@ -80,21 +81,21 @@ func setup() -> void:
 	dot.height = SPARK_SIZE * 2.0
 	dot.radial_segments = 8
 	dot.rings = 4
-	for tier in Pot.TIERS:
+	for color in SPARK_COLORS:
 		var multi := MultiMesh.new()
 		multi.transform_format = MultiMesh.TRANSFORM_3D
 		multi.mesh = dot
 		multi.instance_count = MAX_SPARKS
 		multi.visible_instance_count = 0
 		var node := MultiMeshInstance3D.new()
-		node.name = "Funken_" + tier
+		node.name = "Funken_%d" % color
 		node.multimesh = multi
-		node.material_override = StationParts.lit(spark_tint(tier))
+		node.material_override = StationParts.lit(spark_tint(color))
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		# Die Funken kreisen weit um den Kern: feste Hülle, sonst verwirft sie das Culling.
 		node.custom_aabb = AABB(-Vector3.ONE * 12.0, Vector3.ONE * 24.0)
 		add_child(node)
-		_sparks[tier] = node
+		_sparks[color] = node
 	_write()
 
 static func _core_shader() -> Shader:
@@ -131,16 +132,27 @@ func _sphere(part: String, radius: float, material: Material) -> MeshInstance3D:
 static func radius_for(value: int) -> float:
 	return clampf(RADIUS_MIN + RADIUS_GAIN * sqrt(float(maxi(value, 0))), RADIUS_MIN, RADIUS_MAX)
 
-## Funken je Stufe: je seltenem Kristall ein goldener, je Hauptgewinn drei pinke, dazu weiße; gedeckelt.
-static func spark_counts(crystals: Dictionary) -> Dictionary:
-	var pink := mini(int(crystals.get(Pot.TIER_JACKPOT, 0)) * 3, MAX_SPARKS / 3)
-	var gold := mini(int(crystals.get(Pot.TIER_RARE, 0)), MAX_SPARKS / 2)
-	var white := mini(6, MAX_SPARKS - pink - gold) if int(crystals.get(Pot.TIER_PLAIN, 0)) > 0 else 0
-	return {Pot.TIER_PLAIN: white, Pot.TIER_RARE: gold, Pot.TIER_JACKPOT: pink}
+## Funken je Farbe (Pot.COLOR_…) aus den Gems (Stückelung → Zahl): weiße fest, die übrigen nach
+## Stückzahl mit der Wurzel, seltene Farben schwerer, je Farbe gedeckelt.
+static func spark_counts(gems: Dictionary) -> Dictionary:
+	var pieces := {}
+	for color in SPARK_COLORS:
+		pieces[color] = 0
+	for d: int in Pot.DENOMS:
+		var c := int(Pot.COLOR_OF[d])
+		pieces[c] = int(pieces[c]) + int(gems.get(d, 0))
+	var out := {}
+	for color in SPARK_COLORS:
+		var n := int(pieces[color])
+		if color == Pot.COLOR_WHITE:
+			out[color] = 6 if n > 0 else 0
+		else:
+			out[color] = mini(ceili(sqrt(float(n)) * float(SPARK_WEIGHT[color])), MAX_SPARKS / 3)
+	return out
 
-## Die Farbe eines Funkens: die Stufe, auf volle Helligkeit gebracht.
-static func spark_tint(tier: String) -> Color:
-	var c := PotReadoutView.tint(tier)
+## Die Farbe eines Funkens: die Farbe des Gems, auf volle Helligkeit gebracht.
+static func spark_tint(color: int) -> Color:
+	var c := PotReadoutView.color_tint(color)
 	var top := maxf(c.r, maxf(c.g, c.b))
 	return Color(c.r / top, c.g / top, c.b / top) if top > 0.0 else c
 
@@ -157,7 +169,7 @@ static func duration_of(mode: String) -> float:
 
 # --- Schreiber -------------------------------------------------------------------------------------
 
-## Der EINE Schreiber. state: {mode, value, crystals (Stufe → Zahl), targets: Array[Vector3] (Welt,
+## Der EINE Schreiber. state: {mode, value, gems (Stückelung → Zahl), targets: Array[Vector3] (Welt,
 ## split), at: Vector3 (Welt, burst; sonst die Mitte)}. Gleicher Zustand fährt nichts.
 func seat(state: Dictionary, hard := false) -> void:
 	var next := state.duplicate(true)
@@ -170,7 +182,7 @@ func seat(state: Dictionary, hard := false) -> void:
 		_from_mode = String(_state.get("mode", MODE_OFF))
 		_since = _clock
 	_state = next
-	_spark_counts = spark_counts(_state.get("crystals", {}))
+	_spark_counts = spark_counts(_state.get("gems", {}))
 	_build_lights()
 	if hard:
 		settle_hard()
@@ -215,11 +227,11 @@ func core_visible() -> bool:
 func core_scale() -> float:
 	return _core.scale.x if _core.visible else 0.0
 
-func spark_count(tier := "") -> int:
+func spark_count(color := -1) -> int:
 	var n := 0
-	for key: String in _sparks:
+	for key: int in _sparks:
 		var node: MultiMeshInstance3D = _sparks[key]
-		if node.visible and (tier == "" or tier == key):
+		if node.visible and (color < 0 or color == key):
 			n += node.multimesh.visible_instance_count
 	return n
 
@@ -282,9 +294,9 @@ func _write() -> void:
 func _write_sparks(m: String, u: float, size: float, center: Vector3, fade: float) -> void:
 	var live := m in [MODE_GLOW, MODE_BURST] and size > 0.01 and fade > 0.01
 	var g := 0
-	for tier: String in _sparks:
-		var node: MultiMeshInstance3D = _sparks[tier]
-		var n := int(_spark_counts.get(tier, 0)) if live else 0
+	for color: int in _sparks:
+		var node: MultiMeshInstance3D = _sparks[color]
+		var n := int(_spark_counts.get(color, 0)) if live else 0
 		node.visible = n > 0
 		for i in n:
 			var seed := float(g) * 2.39996323

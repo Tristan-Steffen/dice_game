@@ -15,7 +15,7 @@ const FUSE := 500
 
 const FUMBLE_LOSS := 0.5
 const UNDO_FUMBLE_LOSS := 1.0
-## Kristall-Verlust je Fumble ohne bzw. mit Backup; ohne Backup fällt der Faktor um 1,0 (zwei halbe Schritte).
+## Gem-Verlust (Anteil der Stücke) je Fumble ohne bzw. mit Backup; ohne Backup fällt der Faktor um 1,0 (zwei halbe Schritte).
 const FUMBLE_POT_LOSS := 0.5
 const BACKUP_POT_LOSS := 0.25
 const FUMBLE_KEEP_LOSS := 2
@@ -316,7 +316,7 @@ func _offerable_ids(expansion_id: String) -> Array[String]:
 
 ## Rundenbeginn (bei Annahme der Runde). facts {money, pot_filled}.
 ## forgiven = erlassene Dollar, money = Geld OBENDRAUF (Überschuß über 100 %, Absolutwert-Zins);
-## das Konto ändert sich um forgiven + money. pot_growth = Anteil, um den die Kristalle im Topf wachsen.
+## das Konto ändert sich um forgiven + money. pot_growth = Anteil, um den der Wert im Topf wächst.
 func begin_round(facts: Dictionary = {}, rng: RandomNumberGenerator = null) -> Dictionary:
 	var out := {"forgiven": 0, "money": 0, "energy": 0, "pot_growth": 0.0}
 	base_rollback_spent = false
@@ -539,7 +539,7 @@ func use_undo(fumbled := false, facts: Dictionary = {}) -> Dictionary:
 		return _rolled_back(facts)
 	return {"money": 0, "fork": false, "base": 0.0, "mult": 0.0}
 
-## Anteil der Kristalle, den ein Fumble zerstört: Backup ein Viertel (minus Redundanz), Cold Storage 0.
+## Anteil der Gems, den ein Fumble zerstört: Backup ein Viertel (minus Redundanz), Cold Storage 0.
 func pot_loss() -> float:
 	if not has(Expansion.BACKUP):
 		return FUMBLE_POT_LOSS
@@ -555,11 +555,11 @@ func fumble_keep_loss(keeps: int) -> int:
 		return 0
 	return FUMBLE_KEEP_LOSS
 
-## Anteil Kristalle obendrauf je Einzahlung (Inkrement).
+## Anteil Wert obendrauf je Einzahlung (Inkrement).
 func deposit_bonus() -> float:
 	return sum(Patch.INCREMENT) / 100.0
 
-## Anteil Kristalle obendrauf vor dem Umwandeln (Snapshot).
+## Anteil Wert obendrauf vor dem Umwandeln (Snapshot).
 func take_bonus() -> float:
 	return sum(Patch.SNAPSHOT) / 100.0
 
@@ -854,7 +854,7 @@ static func _chance(chance: float, rng: RandomNumberGenerator) -> bool:
 
 # ============================================================ Wertung (rein)
 
-## Additive Schritte am Ende der Wertung. facts: {hands_taken, scored, materials, rune_hits, crystals,
+## Additive Schritte am Ende der Wertung. facts: {hands_taken, scored, materials, rune_hits, gems (Wert),
 ## keeps, money, block, chain (Ergebnis von roll_recursion)}.
 func hand_steps(key: String, facts: Dictionary = {}) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
@@ -912,7 +912,7 @@ func final_steps(key: String, facts: Dictionary = {}) -> Array[Dictionary]:
 		if outcome["active"] and not is_equal_approx(outcome["x"], 1.0):
 			out.append({"expansion": Expansion.PROGNOSE, "patch": "", "base": 0.0, "mult": 0.0, "x": outcome["x"]})
 	if firmware(Patch.LIVE_SYSTEM):
-		var x := 1.0 + Patch.LIVE_PER_CRYSTAL / 100.0 * float(facts.get("crystals", 0))
+		var x := 1.0 + float(facts.get("gems", 0)) / Patch.LIVE_GEMS_PER_PERCENT / 100.0
 		if not is_equal_approx(x, 1.0):
 			out.append({"expansion": Expansion.BACKUP, "patch": Patch.LIVE_SYSTEM, "base": 0.0, "mult": 0.0, "x": x})
 	if has(Expansion.BOOTLOADER) and boot_hands == 0:
@@ -1018,7 +1018,7 @@ func note_hand(key: String, total_base: float, total_mult: float, facts: Diction
 # ============================================================ Tooltip
 
 ## Zeilen für den Tooltip: Regel, Zustand, dann die Patches (gleiche summiert).
-## facts optional: {money, crystals, keeps}.
+## facts optional: {money, gems, keeps}.
 func explain(expansion, facts: Dictionary = {}) -> Array[String]:
 	var e: Expansion = expansion if expansion is Expansion else get_expansion(str(expansion))
 	var lines: Array[String] = []
@@ -1060,7 +1060,7 @@ func _state_lines(expansion_id: String, facts: Dictionary) -> Array[String]:
 			if firmware(Patch.UNDO):
 				out.append("Undo bereit." if undo_ready() else "Undo dieser Hand verbraucht.")
 		Expansion.BACKUP:
-			out.append("Kristall-Verlust beim Fumble %s %%" % _pct(pot_loss()))
+			out.append("Gem-Verlust beim Fumble %s %%" % _pct(pot_loss()))
 			var locked := pot_locked()
 			if locked != "":
 				out.append(locked)

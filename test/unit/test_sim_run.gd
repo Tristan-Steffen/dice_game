@@ -48,7 +48,7 @@ func test_every_expansion_runs_with_patches() -> void:
 		var id: String = Expansion.IDS[i]
 		var line := _play(Zufall.new(), 60 + i, {"grant": [id], "grant_patches": "5"})
 		_assert_clean(line)
-		assert_eq(line["rig"], [id], "%s steckt" % id)
+		assert_eq((line["rig"] as Array).front(), id, "%s steckt" % id)
 
 ## Der gierige Bot mit Expansions, Aufschub und Topf-Politik erreicht den ersten Boss ohne Fehler.
 func test_greedy_reaches_the_boss_with_a_rig() -> void:

@@ -413,7 +413,7 @@ func test_the_fenced_goods_charm_is_always_offered():
 func test_the_back_room_charm_slot_passes_the_gate():
 	# Der Schwarzmarkt würfelt seine Charms durch dieselbe Schleuse - sein eigener
 	# Stand ist beim Würfeln längst offen.
-	assert_eq(run.secret_stock.size(), 3, "die Auslage steht")
+	assert_eq(run.secret_stock.size(), GameRun.SECRET_BAYS, "die Auslage steht")
 
 ## Versiegelte Fixinhalt-Pakete dieser Gravur im Lager - lose wartet nichts mehr.
 func _pack_stock(run: GameRun, id: String) -> int:

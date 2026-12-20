@@ -44,7 +44,7 @@ func test_the_boss_round_overcharges_too() -> void:
 	var run := _run(400)
 	run.in_boss_round = true
 	assert_eq(run.stages_cleared(1000), 3)
-	assert_eq(run.thresholds_crossed(0, 1000), [400, 600, 1000] as Array[int])
+	assert_eq(run.thresholds_crossed(0, 1000), [400.0, 600.0, 1000.0] as Array[float])
 
 func test_round_energy() -> void:
 	var run := _run()
@@ -86,9 +86,47 @@ func test_stage_progress_runs_past_the_fifth_bar() -> void:
 
 func test_thresholds_crossed() -> void:
 	var run := _run(400)
-	assert_eq(run.thresholds_crossed(10, 390), [] as Array[int])
-	assert_eq(run.thresholds_crossed(100, 500), [400] as Array[int])
-	assert_eq(run.thresholds_crossed(100, 1200), [400, 600, 1000] as Array[int])
-	assert_eq(run.thresholds_crossed(0, 400), [400] as Array[int], "genau auf der Schwelle zählt")
-	assert_eq(run.thresholds_crossed(400, 500), [] as Array[int], "Untergrenze exklusiv")
+	assert_eq(run.thresholds_crossed(10, 390), [] as Array[float])
+	assert_eq(run.thresholds_crossed(100, 500), [400.0] as Array[float])
+	assert_eq(run.thresholds_crossed(100, 1200), [400.0, 600.0, 1000.0] as Array[float])
+	assert_eq(run.thresholds_crossed(0, 400), [400.0] as Array[float], "genau auf der Schwelle zählt")
+	assert_eq(run.thresholds_crossed(400, 500), [] as Array[float], "Untergrenze exklusiv")
 	assert_eq(run.thresholds_crossed(0, 99999).size(), 9)
+
+func test_high_flyer_pays_once_per_bar_when_it_fills() -> void:
+	var run := _run(400)
+	run.money = 0
+	run.owned_charms.append(Charm.high_flyer())
+	run.pay_overcharge(0, 400)
+	assert_eq(run.money, 0, "der Blind ist keine Überladung")
+	assert_true(run.last_flyer_payouts.is_empty())
+	run.pay_overcharge(400, 600)
+	assert_eq(run.money, CharmEffects.HIGH_FLYER_PER_STAGE, "Balken 2")
+	assert_eq(run.last_flyer_payouts.size(), 1)
+	assert_eq(int(run.last_flyer_payouts[0]["amount"]), 5)
+	run.pay_overcharge(600, 700)
+	assert_eq(run.money, 5, "kein neuer Balken")
+	assert_true(run.last_flyer_payouts.is_empty())
+	run.pay_overcharge(400, 600)
+	assert_eq(run.money, 5, "nach einem Fumble zahlt derselbe Balken nicht noch einmal")
+	run.pay_overcharge(600, 1000)
+	assert_eq(run.money, 10)
+
+func test_high_flyer_skips_the_blind_in_one_big_hand() -> void:
+	var run := _run(400)
+	run.money = 0
+	run.owned_charms.append(Charm.high_flyer())
+	run.pay_overcharge(0, 600)
+	assert_eq(run.money, CharmEffects.HIGH_FLYER_PER_STAGE, "Blind und Balken 2 auf einmal: nur Balken 2")
+
+func test_high_flyer_pays_per_copy_but_not_for_the_boss_goal() -> void:
+	var run := _run(400)
+	run.money = 0
+	run.in_boss_round = true
+	run.owned_charms.append(Charm.high_flyer())
+	run.owned_charms.append(Charm.high_flyer())
+	run.pay_overcharge(0, run.cumulative_threshold(1))
+	assert_eq(run.money, 0, "das Boss-Ziel ist keine Überladung")
+	run.pay_overcharge(run.cumulative_threshold(1), run.cumulative_threshold(2))
+	assert_eq(run.money, 2 * CharmEffects.HIGH_FLYER_PER_STAGE, "je Exemplar, ungewichtet")
+	assert_eq(run.last_flyer_payouts.size(), 2)

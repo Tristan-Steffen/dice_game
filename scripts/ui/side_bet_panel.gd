@@ -319,7 +319,7 @@ static func prize_tint(bet: SideBet) -> Color:
 	match bet.payout_kind:
 		SideBet.Payout.MONEY:
 			return CasinoStyle.MONEY
-		SideBet.Payout.ENERGY:
+		SideBet.Payout.ENERGY, SideBet.Payout.POWERBANK:
 			return ENERGY_COLOR
 	return GOLD
 

@@ -5,7 +5,7 @@ extends Node3D
 ## Brett × 6 + Spalte), darüber die Fassung der Seele und ganz oben das Nummernschild. Vorn am
 ## Sockel das BAND: vier LESER (Fenster
 ## mit Mini-Form und Wert, darunter Schlitz, Lampe, Klemme und Lippe); die TASTEN (PRÄGEN,
-## ENDZIFFER, ENTLADEN nur mit dem Entlader) stehen auf dem Tisch. Die
+## ENDZIFFER, ENTLADEN nur mit dem Entlader, die Block-Leiste, FERTIG) stehen auf dem Tisch. Die
 ## aufgeklappten Würfel und die Riegel gehören scene_root. Gebaut aus den gemeldeten
 ## Display-Rechtecken der PressBenchView, geschrieben nur über seat(). Unbeleuchtet.
 
@@ -34,7 +34,7 @@ const BEVEL := 0.06
 const KEY_BEZEL := 0.12
 const KEY_HEIGHT := 0.16
 const GUARD_HEIGHT := 0.3
-const KEYS: Array[String] = ["press", "digits", "discharge"]
+const KEYS: Array[String] = ["press", "digits", "discharge", "done"]
 ## ENTLADEN: Saum am Ring, violett wie Energie, solange es an ist.
 const DISCHARGE_IDLE := Color(0.12, 0.1, 0.18)
 const DISCHARGE_ON := Color(0.6, 0.38, 0.95)
@@ -64,6 +64,15 @@ const SOUL_PREVIEW_PINNED := 1.0
 const SOUL_PREVIEW_HOVER := 0.6
 const IGNITE_TIME := 0.5
 const IGNITE_FLASH := Color(1.0, 0.97, 0.85)
+## Der GEIST des Stempels in der Hand: deckende Fläche über alle Felder samt Fugen, Saum um die Form.
+const GHOST_FILL_Y := 0.062
+const GHOST_FILL_H := 0.008
+const GHOST_FILL := 0.5
+const GHOST_EDGE_W := 0.13
+const GHOST_EDGE_H := 0.05
+const GHOST_EDGE := 3.0
+const GHOST_PULSE_SPEED := 5.0
+const GHOST_PULSE := 0.25
 
 var _built_key := ""
 var _bays: Array[Dictionary] = []
@@ -82,6 +91,11 @@ var _sockel: Node3D
 var _readers: Array[Dictionary] = []
 var _reader_keys: Array = []
 var _front_x := 0.0
+var _ghost_node: Node3D
+var _ghost_key: Variant = null
+var _ghost_fill: StandardMaterial3D
+var _ghost_edge: StandardMaterial3D
+var _ghost_tint := Color.WHITE
 
 func _ready() -> void:
 	set_process(false)
@@ -90,7 +104,8 @@ func _ready() -> void:
 ## neuer Grundriß baut.
 func setup(parts: Dictionary, to_world: Callable) -> void:
 	var key := var_to_str([parts.get("bench"), parts.get("nets"), parts.get("cell"),
-		parts.get("press"), parts.get("digits"), parts.get("discharge"), parts.get("windows"), parts.get("sockel")])
+		parts.get("press"), parts.get("digits"), parts.get("discharge"), parts.get("windows"), parts.get("sockel"),
+		parts.get("block_keys"), parts.get("done")])
 	if key == _built_key:
 		return
 	_built_key = key
@@ -106,6 +121,8 @@ func setup(parts: Dictionary, to_world: Callable) -> void:
 	_readers.clear()
 	_reader_keys.clear()
 	_sockel = null
+	_ghost_node = null
+	_ghost_key = null
 	var bench: Rect2 = parts.get("bench", Rect2())
 	if bench.size.x <= 0.0:
 		return
@@ -114,6 +131,9 @@ func setup(parts: Dictionary, to_world: Callable) -> void:
 	for name: String in KEYS:
 		if parts.has(name):
 			_build_key(name, _world_rect(parts[name], to_world), steel, brass)
+	var block_keys: Array = parts.get("block_keys", [])
+	for k in block_keys.size():
+		_build_key("block%d" % k, _world_rect(block_keys[k], to_world), steel, brass)
 	var sockel_px: Rect2 = parts.get("sockel", Rect2())
 	if sockel_px.size.x <= 0.0:
 		return
@@ -235,10 +255,13 @@ func _build_bay(i: int, bed: Rect2, socket: Rect2, plate: Rect2, cell_px: float,
 	var pins: Array[Transform3D] = []
 	var seams: Array[Transform3D] = []
 	var cell_w := 0.0
+	var cells: Array[Rect2] = []
+	cells.resize(DieNet.LINE.size())
 	for face in 6:
 		var at := Vector2i(0, DieNet.LINE.find(face))
 		var px := Rect2(bed.position + Vector2(at) * cell_px, Vector2.ONE * cell_px)
 		var r := _world_rect(px, to_world)
+		cells[at.y] = r
 		cell_w = r.size.x
 		var c := r.get_center()
 		# Das Feld trägt nur die Platte; die Luft der Teilung bleibt dunkel.
@@ -284,7 +307,7 @@ func _build_bay(i: int, bed: Rect2, socket: Rect2, plate: Rect2, cell_px: float,
 	var number := StationParts.label(node, "Nummer", "", Vector3(pc.x, 0.026, pc.y),
 		minf(p.size.x * 0.62, (p.size.y - FIELD_INSET * 2.0) * 1.25), INK)
 	return {"node": node, "seam": seam_material, "ring": ring_material, "engrave": engrave,
-		"number": number, "cell": cell_w}
+		"number": number, "cell": cell_w, "cells": cells}
 
 ## Eine Taste als Körper: Stahlfassung um ihr Feld der Anzeige; PRÄGEN trägt zwei Schutzbügel.
 func _build_key(part: String, w: Rect2, steel: Material, brass: Material) -> void:
@@ -367,6 +390,7 @@ func reader_window(k: int) -> Dictionary:
 ## PressBenchView.reader_state], marks: [6 Farben]} - der EINE Schreiber; nur der Wechsel schreibt.
 func seat(state: Dictionary, hard := false) -> void:
 	_write_discharge_key(state.get("discharge_key", {}), hard)
+	_write_ghost(state.get("ghost", {}), hard)
 	var readers: Array = state.get("readers", [])
 	for k in _readers.size():
 		var want: Dictionary = readers[k] if k < readers.size() else {"uid": -1}
@@ -387,6 +411,64 @@ func seat(state: Dictionary, hard := false) -> void:
 		_state[i] = want.duplicate()
 		_writes += 1
 		_write_bay(i, want)
+
+## ghost {cells: [Vector2i(Spalte, Reihe)], tint, valid}: nur ein Wechsel der Form baut, der Puls läuft je Bild.
+func _write_ghost(want: Dictionary, hard: bool) -> void:
+	if _sockel == null:
+		return
+	var key: Variant = null if want.is_empty() else [want.get("cells", []), want.get("tint"), want.get("valid")]
+	if hard or key != _ghost_key:
+		_ghost_key = key
+		_writes += 1
+		_build_ghost(want)
+	if _ghost_node != null:
+		var beat := 1.0 + GHOST_PULSE * sin(Time.get_ticks_msec() * 0.001 * GHOST_PULSE_SPEED)
+		_ghost_fill.albedo_color = Color(_ghost_tint * GHOST_FILL * beat, 1.0)
+		_ghost_edge.albedo_color = Color(_ghost_tint * GHOST_EDGE * beat, 1.0)
+
+func _build_ghost(want: Dictionary) -> void:
+	if _ghost_node != null:
+		_ghost_node.free()
+		_ghost_node = null
+	var cells: Array = want.get("cells", [])
+	if cells.is_empty():
+		return
+	_ghost_tint = want.get("tint", Color.WHITE) if bool(want.get("valid", false)) else DENY_COLOR
+	var fills: Array[Transform3D] = []
+	var edges: Array[Transform3D] = []
+	for at: Vector2i in cells:
+		if at.x < 0 or at.x >= _bays.size():
+			continue
+		var rects: Array = _bays[at.x].get("cells", [])
+		if at.y < 0 or at.y >= rects.size():
+			continue
+		var r: Rect2 = rects[at.y]
+		var c := r.get_center()
+		fills.append(StationParts.cube(Vector3(r.size.x, GHOST_FILL_H, r.size.y), Vector3(c.x, GHOST_FILL_Y, c.y)))
+		# Saum nur, wo die Form endet; Display +x = Welt +Z, Display +y = Welt -X.
+		var y := GHOST_FILL_Y + GHOST_EDGE_H * 0.5
+		if not cells.has(at + Vector2i(1, 0)):
+			edges.append(StationParts.cube(Vector3(r.size.x + GHOST_EDGE_W, GHOST_EDGE_H, GHOST_EDGE_W), Vector3(c.x, y, r.end.y)))
+		if not cells.has(at + Vector2i(-1, 0)):
+			edges.append(StationParts.cube(Vector3(r.size.x + GHOST_EDGE_W, GHOST_EDGE_H, GHOST_EDGE_W), Vector3(c.x, y, r.position.y)))
+		if not cells.has(at + Vector2i(0, 1)):
+			edges.append(StationParts.cube(Vector3(GHOST_EDGE_W, GHOST_EDGE_H, r.size.y + GHOST_EDGE_W), Vector3(r.position.x, y, c.y)))
+		if not cells.has(at + Vector2i(0, -1)):
+			edges.append(StationParts.cube(Vector3(GHOST_EDGE_W, GHOST_EDGE_H, r.size.y + GHOST_EDGE_W), Vector3(r.end.x, y, c.y)))
+	if fills.is_empty():
+		return
+	_ghost_node = Node3D.new()
+	_ghost_node.name = "Geist"
+	_sockel.add_child(_ghost_node)
+	_ghost_fill = StationParts.lit(_ghost_tint * GHOST_FILL)
+	_ghost_edge = StationParts.lit(_ghost_tint * GHOST_EDGE)
+	StationParts.swarm(_ghost_node, "Flaeche", fills, _ghost_fill)
+	var seam := StationParts.swarm(_ghost_node, "Saum", edges, _ghost_edge)
+	seam.set_meta("boxes", edges.size())
+
+## Die Felder des Geists (Spalte, Reihe); leer = keiner.
+func ghost_cells() -> Array:
+	return (_ghost_key as Array)[0] if _ghost_key is Array and _ghost_node != null else []
 
 ## ENTLADEN {shown, on}: steht nur mit dem Entlader, leuchtet violett, solange es an ist.
 func _write_discharge_key(want: Dictionary, hard: bool) -> void:

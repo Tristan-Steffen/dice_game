@@ -153,8 +153,8 @@ func _check() -> bool:
 		_fail("Charms %d > Kapazität %d" % [run.owned_charms.size(), run.charm_capacity()])
 	elif run.owned_pool.size() != GameRun.POOL_SIZE:
 		_fail("Vorrat %d statt %d" % [run.owned_pool.size(), GameRun.POOL_SIZE])
-	elif pot.keeps < 0 or pot.keeps > Pot.MAX_KEEPS or _negative_crystals(pot):
-		_fail("Topf kaputt: %s Faktor-Schritte %d" % [pot.crystals, pot.keeps])
+	elif pot.keeps < 0 or pot.keeps > Pot.MAX_KEEPS or _negative_gems(pot):
+		_fail("Topf kaputt: %s Faktor-Schritte %d" % [pot.gems, pot.keeps])
 	elif run.pot_payout_pending and step.ends_with("shop"):
 		_fail("Topf nach dem Boss nicht genommen")
 	elif run.round_points < 0:
@@ -175,11 +175,11 @@ func _check() -> bool:
 				_fail("%s: %d Plätze, %d Firmware" % [e.id, e.slots.size(), firmware])
 	return error_reason == ""
 
-static func _negative_crystals(pot: Pot) -> bool:
-	for tier in Pot.TIERS:
-		if int(pot.crystals.get(tier, -1)) < 0:
+static func _negative_gems(pot: Pot) -> bool:
+	for d in Pot.DENOMS:
+		if int(pot.gems.get(d, -1)) < 0:
 			return true
-	return pot.crystals.size() != Pot.TIERS.size()
+	return pot.gems.size() != Pot.DENOMS.size()
 
 func _offer(kind: String, id: String) -> void:
 	_note_leak(kind, id)
@@ -232,7 +232,7 @@ func _close_round_log(result: Dictionary) -> void:
 	cur["hands"] = engine.hands_taken
 	cur["fumbles"] = run.round_fumbles
 	cur["factor"] = run.pot.factor()
-	cur["crystals"] = run.pot.total()
+	cur["gems"] = run.pot.value()
 	cur["money_end"] = run.money
 	cur["energy_end"] = run.energy
 	cur["charms"] = run.owned_charms.size()
@@ -261,9 +261,10 @@ func _log_deposit(receipt: Dictionary) -> void:
 	if receipt.is_empty():
 		return
 	_bump("all", 1, "dep_n")
+	_bump("value", int(receipt.get("value", 0)), "dep")
 	var added: Dictionary = receipt.get("added", {})
 	for ware in added:
-		_bump(String(ware), int(added[ware]), "dep")
+		_bump(str(ware), int(added[ware]), "dep")
 
 # --- Boss, Ansage, Expansions ---------------------------------------------------------
 
@@ -365,8 +366,7 @@ func _play_hands() -> bool:
 				if result.is_empty():
 					_fail("Nehmen verweigert")
 					return false
-				for receipt: Dictionary in result.get("receipts", []):
-					_log_deposit(receipt)
+				_log_deposit(result.get("gems", {}))
 				_book_share(result, defs, faces)
 				if bot.has_method("note_take"):
 					bot.note_take(String(result["key"]), int(result["total"]))
@@ -406,9 +406,7 @@ func _note_throw(result: Dictionary) -> bool:
 		return false
 	var lost: Dictionary = booking.get("pot_lost", {})
 	for ware in lost:
-		_bump(String(ware), int(lost[ware]), "shattered")
-	for receipt: Dictionary in booking.get("receipts", []):
-		_log_deposit(receipt)
+		_bump(str(ware), int(lost[ware]), "shattered")
 	var before_keeps := roundi((float(booking.get("factor_before", 1.0)) - 1.0) / Pot.KEEP_GAIN)
 	var want := before_keeps if bool(booking.get("point_free", false)) \
 		else clampi(before_keeps - run.rig.fumble_keep_loss(before_keeps), 0, Pot.MAX_KEEPS)
@@ -428,14 +426,14 @@ func _decide_pot(result: Dictionary) -> bool:
 		return true
 	var mark := _mark()
 	var factor_before := run.pot.factor()
-	var crystals := run.pot.total()
+	var gems := run.pot.value()
 	var index: int = bot.pick_pot_bundle(self, run.pot_offers)
 	var receipt := engine.take_pot(index)
 	if receipt.is_empty():
 		_fail("Nehmen des Topfs verweigert")
 		return false
 	_book_delta(mark, "pot")
-	cur["pot"] = {"take": true, "factor_before": factor_before, "crystals": crystals,
+	cur["pot"] = {"take": true, "factor_before": factor_before, "gems": gems,
 		"value": int(receipt["value"]), "bundle": String((receipt["bundle"] as Dictionary)["id"]),
 		"pieces": {"money": int(receipt["money"]), "energy": int(receipt["energy"]),
 			"goods": (receipt["packs"] as Array).size() + (receipt["parts"] as Array).size()},

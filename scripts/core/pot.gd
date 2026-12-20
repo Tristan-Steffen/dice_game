@@ -1,25 +1,52 @@
 class_name Pot
 extends RefCounted
-## Der EINE Topf (docs/plan_topf_buendel.md): Kristalle je Stufe und der Faktor aus den
-## geschafften Runden der Etappe. Rein; was beim Nehmen wohin geht, bucht GameRun.
+## Der EINE Topf (docs/plan_gems.md): Gems je Stückelung und der Faktor aus den geschafften
+## Runden der Etappe. Rein; was beim Nehmen wohin geht, bucht GameRun.
 
-const TIER_PLAIN := "plain"
-const TIER_RARE := "rare"
-const TIER_JACKPOT := "jackpot"
-const TIERS: Array[String] = [TIER_PLAIN, TIER_RARE, TIER_JACKPOT]
-## Wert-Punkte je Kristall. [V]
-const VALUE := {TIER_PLAIN: 1, TIER_RARE: 3, TIER_JACKPOT: 10}
-## Jeder Kristall zieht seine Stufe selbst (Prozent). [V]
-const DRAW_CHANCE := {TIER_PLAIN: 88, TIER_RARE: 10, TIER_JACKPOT: 2}
-const ROLL_MIN := 2
-const ROLL_MAX := 5
+## Stückelungen 2-5-10 in drei Größen; der 5000er entsteht nur durch Verschmelzen.
+const DENOMS: Array[int] = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 5000]
+const SIZE_SMALL := 0
+const SIZE_MEDIUM := 1
+const SIZE_LARGE := 2
+const SIZE_PRISM := 3
+const SIZE_OF := {1: SIZE_SMALL, 2: SIZE_SMALL, 5: SIZE_SMALL, 10: SIZE_SMALL, 20: SIZE_MEDIUM,
+	50: SIZE_MEDIUM, 100: SIZE_MEDIUM, 200: SIZE_LARGE, 500: SIZE_LARGE, 1000: SIZE_LARGE, 5000: SIZE_PRISM}
+## Farbe = Ziffer: weiß 1, saphir 2, gold 5, pink 10, prismatisch 5000.
+const COLOR_WHITE := 0
+const COLOR_SAPPHIRE := 1
+const COLOR_GOLD := 2
+const COLOR_PINK := 3
+const COLOR_PRISM := 4
+const COLOR_OF := {1: COLOR_WHITE, 2: COLOR_SAPPHIRE, 5: COLOR_GOLD, 10: COLOR_PINK, 20: COLOR_SAPPHIRE,
+	50: COLOR_GOLD, 100: COLOR_PINK, 200: COLOR_SAPPHIRE, 500: COLOR_GOLD, 1000: COLOR_PINK, 5000: COLOR_PRISM}
+## Jedes Stück zieht seine Größe (Prozent klein/mittel/groß), dann seine Farbe darin. [U]
+const SIZE_WEIGHTS: Array[int] = [94, 5, 1]
+const SIZE_DENOMS: Array = [[1, 2, 5, 10], [20, 50, 100], [200, 500, 1000]]
+const COLOR_WEIGHTS: Array = [[70, 18, 8, 4], [70, 22, 8], [70, 22, 8]]
+## Kein Stück ist mehr wert als ein Fünftel der Einzahlung.
+const MAX_PIECE_SHARE := 5
+## So viele Stücke dürfen liegen; darüber verschmelzen die kleinsten wertgleich.
+const GEM_CAP := 10000
+## Tausch von unten nach oben: [Stückelung, Zahl, wird zu].
+const FUSES: Array = [[1, 2, 2], [2, 5, 10], [5, 2, 10], [10, 2, 20], [20, 5, 100], [50, 2, 100],
+	[100, 2, 200], [200, 5, 1000], [500, 2, 1000], [1000, 5, 5000]]
+## Einzahlung je Hand: 100 · log10(1 + K · Punkte/Ziel), mindestens GEM_MIN. [U]
+const GEM_SCALE := 100.0
+const GEM_K := 1.0
+const GEM_MIN := 1
+const GEM_JITTER := 0.1
+## Höchstes Verhältnis vor dem log: INF und 1e308 bleiben endlich.
+const RATIO_CAP := 1e300
 ## Faktor = 1 + KEEP_GAIN × keeps, höchstens MAX_KEEPS (×3).
 const KEEP_GAIN := 0.5
 const MAX_KEEPS := 4
+## Nehmen: ein Topf vom Wert TAKE_REF kauft TAKE_REF_DOLLARS, die Kaufkraft wächst mit der Wurzel (1k → $20, 10k → $63, 100k → $200).
+const TAKE_REF := 1000.0
+const TAKE_REF_DOLLARS := 20.0
 ## Rundungs-Spiel gegen 2,4 = 2,3999…
 const EPS := 0.000001
 
-var crystals := empty_crystals()
+var gems := empty_gems()
 var keeps := 0
 
 func factor() -> float:
@@ -28,67 +55,114 @@ func factor() -> float:
 static func factor_of(keep_count: int) -> float:
 	return 1.0 + KEEP_GAIN * float(clampi(keep_count, 0, MAX_KEEPS))
 
-## Kristalle einer Einzahlung bei diesem Wurf: aufgerundet.
-static func amount_for(roll: int, number: int, p_factor: float, bonus: float) -> int:
-	return ceili(float(roll) * float(number) * p_factor * (1.0 + bonus) - EPS)
+## Rohwert einer Hand vor Faktor und Zufall: 100 · log10(1 + K · r), r geklemmt.
+static func hand_worth(points: float, goal: float) -> float:
+	var r := points / maxf(goal, 1.0) if not is_nan(points) else 0.0
+	r = clampf(r, 0.0, RATIO_CAP) if not is_inf(r) else (RATIO_CAP if r > 0.0 else 0.0)
+	return GEM_SCALE * log(1.0 + GEM_K * r) / log(10.0)
 
-## Kleinste und größte Zahl Kristalle, die Überladung number bringen kann.
-static func range_for(number: int, p_factor: float, bonus := 0.0) -> Vector2i:
-	return Vector2i(amount_for(ROLL_MIN, number, p_factor, bonus), amount_for(ROLL_MAX, number, p_factor, bonus))
+## Wert einer Hand: Rohwert × gain × Zufall(1 ± GEM_JITTER), gerundet, nie unter GEM_MIN.
+static func hand_value(points: float, goal: float, gain: float, roll := 1.0) -> int:
+	return maxi(GEM_MIN, roundi(hand_worth(points, goal) * maxf(gain, 0.0) * roll))
 
-## Die Stufe EINES Kristalls.
-static func draw_tier(rng: RandomNumberGenerator = null) -> String:
-	var total := 0
-	for tier in TIERS:
-		total += int(DRAW_CHANCE[tier])
-	var roll := (rng.randi_range(1, total) if rng != null else randi_range(1, total))
-	for tier in TIERS:
-		roll -= int(DRAW_CHANCE[tier])
-		if roll <= 0:
-			return tier
-	return TIER_PLAIN
+static func empty_gems() -> Dictionary:
+	var out := {}
+	for d in DENOMS:
+		out[d] = 0
+	return out
 
-static func empty_crystals() -> Dictionary:
-	return {TIER_PLAIN: 0, TIER_RARE: 0, TIER_JACKPOT: 0}
-
-## Wert eines Haufens Stufe → Zahl.
+## Wert eines Haufens Stückelung → Zahl.
 static func value_of(counts: Dictionary) -> int:
 	var n := 0
-	for tier in TIERS:
-		n += int(counts.get(tier, 0)) * int(VALUE[tier])
+	for d in DENOMS:
+		n += int(counts.get(d, 0)) * d
 	return n
 
-## Legt count neu gezogene Kristalle ein; liefert sie je Stufe.
-func add_drawn(count: int, rng: RandomNumberGenerator = null) -> Dictionary:
-	var added := empty_crystals()
-	for i in maxi(count, 0):
-		var tier := draw_tier(rng)
-		added[tier] = int(added[tier]) + 1
-	for tier in TIERS:
-		crystals[tier] = int(crystals[tier]) + int(added[tier])
+static func count_of(counts: Dictionary) -> int:
+	var n := 0
+	for d in DENOMS:
+		n += int(counts.get(d, 0))
+	return n
+
+static func _pick(weights: Array, rng: RandomNumberGenerator) -> int:
+	var total := 0
+	for w in weights:
+		total += int(w)
+	var roll := (rng.randi_range(1, total) if rng != null else randi_range(1, total))
+	for i in weights.size():
+		roll -= int(weights[i])
+		if roll <= 0:
+			return i
+	return 0
+
+## Stückelt value (Summe EXAKT): Größe 94/5/1, dann Farbe; zu große Stücke fallen auf die nächstkleinere
+## Stufe. Nie ein 5000er. Stückelung → Zahl.
+static func split(value: int, rng: RandomNumberGenerator = null) -> Dictionary:
+	var out := empty_gems()
+	var rest := maxi(value, 0)
+	var top := maxi(1, value / MAX_PIECE_SHARE)
+	while rest > 0:
+		var size := _pick(SIZE_WEIGHTS, rng)
+		var d: int = SIZE_DENOMS[size][_pick(COLOR_WEIGHTS[size], rng)]
+		var i := DENOMS.find(d)
+		while i > 0 and (DENOMS[i] > top or DENOMS[i] > rest):
+			i -= 1
+		d = DENOMS[i]
+		out[d] = int(out[d]) + 1
+		rest -= d
+	return out
+
+func _add(counts: Dictionary) -> void:
+	for d in DENOMS:
+		gems[d] = int(gems[d]) + int(counts.get(d, 0))
+
+## Legt value neu gestückelt ein; liefert die Stücke.
+func add_value(value: int, rng: RandomNumberGenerator = null) -> Dictionary:
+	var added := split(value, rng)
+	_add(added)
 	return added
 
-## Legt Überladung number ein; jeder Kristall zieht seine Stufe. {number, amount, roll, added: {Stufe → int}}.
-func deposit(number: int, p_factor: float, bonus := 0.0, rng: RandomNumberGenerator = null) -> Dictionary:
-	var roll := (rng.randi_range(ROLL_MIN, ROLL_MAX) if rng != null else randi_range(ROLL_MIN, ROLL_MAX))
-	var amount := amount_for(roll, number, p_factor, bonus)
-	var added := add_drawn(amount, rng)
-	return {"number": number, "amount": amount, "roll": roll, "added": added}
+## Einzahlung eines Werts: {value, added: {Stückelung → int}, fused}.
+func deposit_value(value: int, rng: RandomNumberGenerator = null) -> Dictionary:
+	var added := add_value(value, rng)
+	var fused := fuse()
+	return {"value": maxi(value, 0), "added": added, "fused": fused}
 
-## Zerstört share der Kristalle (abgerundet behalten), je Kristall zufällig über alle Stufen
-## gezogen. Liefert den Verlust je Stufe.
+## Über GEM_CAP Stücken tauscht der Topf von unten nach oben wertgleich. true = es wurde getauscht.
+func fuse() -> bool:
+	var changed := false
+	var progress := true
+	while total() > GEM_CAP and progress:
+		progress = false
+		for rule: Array in FUSES:
+			var over := total() - GEM_CAP
+			if over <= 0:
+				break
+			var from := int(rule[0])
+			var n := int(rule[1])
+			var swaps := mini(int(gems[from]) / n, ceili(float(over) / float(n - 1)))
+			if swaps <= 0:
+				continue
+			gems[from] = int(gems[from]) - swaps * n
+			gems[int(rule[2])] = int(gems[int(rule[2])]) + swaps
+			progress = true
+			changed = true
+	return changed
+
+## Zerstört share der Stücke (abgerundet behalten), je Stück zufällig über alle Stückelungen.
+## Liefert den Verlust je Stückelung.
 func shatter(share: float, rng: RandomNumberGenerator = null) -> Dictionary:
-	var lost := empty_crystals()
+	var lost := empty_gems()
 	var n := total()
 	var kept := int(floor(float(n) * (1.0 - clampf(share, 0.0, 1.0)) + EPS))
 	for i in n - kept:
 		var left := total()
 		var pick := (rng.randi_range(0, left - 1) if rng != null else randi_range(0, left - 1))
-		for tier in TIERS:
-			pick -= int(crystals[tier])
+		for d in DENOMS:
+			pick -= int(gems[d])
 			if pick < 0:
-				crystals[tier] = int(crystals[tier]) - 1
-				lost[tier] = int(lost[tier]) + 1
+				gems[d] = int(gems[d]) - 1
+				lost[d] = int(lost[d]) + 1
 				break
 	return lost
 
@@ -99,36 +173,41 @@ func lower(steps: int) -> void:
 func keep() -> void:
 	keeps = mini(keeps + 1, MAX_KEEPS)
 
-## Wert aller Kristalle.
 func value() -> int:
-	return value_of(crystals)
+	return value_of(gems)
 
 ## Wert samt bonus (Snapshot), abgerundet.
 func value_with(bonus := 0.0) -> int:
 	return int(floor(float(value()) * (1.0 + maxf(bonus, 0.0)) + EPS))
 
-## Gibt spent Wert-Punkte aus; der Rest (Wert samt bonus minus spent) bleibt als einfache
-## Kristalle, der Faktor fällt auf ×1. {value, spent, left}.
-func take(spent: int, bonus := 0.0) -> Dictionary:
-	var worth := value_with(bonus)
-	var used := clampi(spent, 0, worth)
-	crystals = empty_crystals()
-	crystals[TIER_PLAIN] = worth - used
-	keeps = 0
-	return {"value": worth, "spent": used, "left": worth - used}
+## Was ein Topf vom Wert worth beim Nehmen kauft (Wert-Punkte): Wurzel-Kurve, nie mehr als worth.
+static func take_budget(worth: int) -> int:
+	if worth <= 0:
+		return 0
+	var budget := TAKE_REF_DOLLARS * float(PotBundle.POINTS_PER_DOLLAR) * sqrt(float(worth) / TAKE_REF)
+	return mini(worth, floori(budget + EPS))
 
-## Leert die Kristalle; liefert, was lag. Der Faktor bleibt.
+## Gibt spent vom Budget aus (take_budget des Werts samt bonus); der Rest des Budgets wird neu
+## gestückelt, der Faktor fällt auf ×1. {value, budget, spent, left}.
+func take(spent: int, bonus := 0.0, rng: RandomNumberGenerator = null) -> Dictionary:
+	var worth := value_with(bonus)
+	var budget := take_budget(worth)
+	var used := clampi(spent, 0, budget)
+	gems = empty_gems()
+	add_value(budget - used, rng)
+	fuse()
+	keeps = 0
+	return {"value": worth, "budget": budget, "spent": used, "left": budget - used}
+
+## Leert die Gems; liefert, was lag. Der Faktor bleibt.
 func clear() -> Dictionary:
-	var out := crystals.duplicate()
-	crystals = empty_crystals()
+	var out := gems.duplicate()
+	gems = empty_gems()
 	return out
 
-## Zahl der Kristalle.
+## Zahl der Stücke.
 func total() -> int:
-	var n := 0
-	for tier in TIERS:
-		n += int(crystals[tier])
-	return n
+	return count_of(gems)
 
 func is_empty() -> bool:
 	return total() <= 0

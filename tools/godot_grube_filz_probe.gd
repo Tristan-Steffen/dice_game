@@ -43,7 +43,7 @@ func _zoom(mode: int) -> void:
 	await _wait(CameraRig.ZOOM_DURATION + 0.4)
 
 func _fill(money: int, energy: int, goods: int, keeps := 0) -> void:
-	run.pot.crystals = {Pot.TIER_PLAIN: money, Pot.TIER_RARE: energy, Pot.TIER_JACKPOT: goods}
+	run.pot.gems = Pot.split((money) + (energy) * 3 + (goods) * 10)
 	run.pot.keeps = keeps
 	game.call("_pot_hard")
 
@@ -62,7 +62,7 @@ func _play() -> void:
 	_fill(5, 6, 2)
 	await _frames(30)
 	_shot("haufen_13_hart")
-	var receipt := run.pot.deposit(4, 1.5)
+	var receipt := run.pot.deposit_value(84)
 	game.call("_play_pot_deposits", [receipt] as Array[Dictionary])
 	await _wait(0.5)
 	_shot("einzahlung_rollt")
@@ -70,7 +70,7 @@ func _play() -> void:
 	_shot("einzahlung_faellt")
 	await _wait(4.0)
 	_shot("einzahlung_liegt")
-	var big := run.pot.deposit(14, 3.0)
+	var big := run.pot.deposit_value(588)
 	game.call("_play_pot_deposits", [big] as Array[Dictionary])
 	await _wait(2.0)
 	_shot("grosse_einzahlung_faellt")
@@ -85,7 +85,7 @@ func _play() -> void:
 	_fill(400, 300, 250, 4)
 	await _frames(30)
 	_shot("voll_hart")
-	var more := run.pot.deposit(3, 1.0)
+	var more := run.pot.deposit_value(42)
 	game.call("_play_pot_deposits", [more] as Array[Dictionary])
 	await _wait(5.0)
 	_shot("voll_nach_einzahlung")

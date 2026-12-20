@@ -295,8 +295,8 @@ const SHOP_BAY_PITS: Array[int] = [PIT_SHOP_BAY0, PIT_SHOP_BAY0 + 1, PIT_SHOP_BA
 
 ## Der EINZUG einer ausgeworfenen Charm-Diskette.
 const PIT_CHARM := 31
-## Die Gräben der drei Schubfächer unter der Theke.
-const SECRET_TRENCH_PITS: Array[int] = [3, 4, 9]
+## Die Gräben der zwei Schubfächer unter der Theke (9 ist frei).
+const SECRET_TRENCH_PITS: Array[int] = [3, 4]
 ## Die Mulden der drei Einsatz-Halter am Wett-Tresen (28-30).
 const PIT_BET_HOLDER0 := 28
 
@@ -1408,7 +1408,7 @@ func clear_pit(slot: int) -> void:
 const PERMANENT_PITS: Array[int] = [
 	PIT_SHOP_BAY0, PIT_SHOP_BAY0 + 1, PIT_SHOP_BAY0 + 2, 2,
 	PIT_SHOP_BAY_TAIL0, PIT_SHOP_BAY_TAIL0 + 1,
-	PIT_TRAY, 3, 4, 9,
+	PIT_TRAY, 3, 4,
 	PIT_SOCKET, PIT_ENERGY,
 	PIT_BET_HOLDER0, PIT_BET_HOLDER0 + 1, PIT_BET_HOLDER0 + 2]
 
@@ -1756,22 +1756,22 @@ func place_score_screen() -> void:
 ## Rollover-Blitz. into_stage/stage_size = Punkte in der Stufe, cleared = gefüllte Stufen.
 ## points/goal (>= 0): die Beschriftung nennt den Rundenstand wie der Hub („300 / 225“),
 ## nach dem Blind gegen die nächste Überladung; ohne sie der Stand der laufenden Stufe.
-func set_goal_progress(into_stage: int, stage_size: int, _stage: int, cleared: int,
-		points := -1, goal := 0, next_at := 0) -> void:
+func set_goal_progress(into_stage: float, stage_size: float, _stage: int, cleared: int,
+		points := -1.0, goal := 0, next_at := 0.0) -> void:
 	var full_w := GOAL_BAR_SIZE.x - GOAL_BAR_INSET * 2.0
 	# Basis-Bahn: bei ≥1 gefüllter Stufe volle Breite in der Farbe der LETZTEN Stufe.
 	goal_bar_base.size.x = full_w if cleared >= 1 else 0.0
 	goal_bar_base.color = _stage_fill_color(cleared)
 	# Aktuelle Bahn: Fortschritt der laufenden Stufe in der NÄCHSTEN Farbe, darüber.
-	var fraction := clampf(float(into_stage) / float(maxi(1, stage_size)), 0.0, 1.0)
+	var fraction := clampf(into_stage / maxf(1.0, stage_size), 0.0, 1.0)
 	goal_bar_fill.size.x = full_w * fraction
 	goal_bar_fill.color = _stage_fill_color(cleared + 1)
-	if points >= 0 and goal > 0:
+	if points >= 0.0 and goal > 0:
 		# Nach dem Blind zählt der Balken gegen die nächste Überladung.
-		var target := next_at if cleared >= 1 and next_at > points else goal
+		var target := next_at if cleared >= 1 and next_at > points else float(goal)
 		goal_bar_label.text = "%s / %s" % [BigNumber.short(points), BigNumber.short(target)]
 	else:
-		goal_bar_label.text = "%d / %d" % [into_stage, stage_size]
+		goal_bar_label.text = "%s / %s" % [ScoreBreakdown.format_points(into_stage), ScoreBreakdown.format_points(stage_size)]
 	# Rollover: eine Stufe wurde frisch gefüllt -> Blitz + Stoßwelle.
 	if cleared > _goal_last_cleared:
 		_goal_rollover()
@@ -1848,7 +1848,7 @@ func _place_counter(counter: PitScoreView, center_px: Vector2, new_size: Vector2
 
 ## Setzt Basis + Mult (die Orbs ploppen bei echter Änderung selbst). Blendet
 ## den Gesamt-Orb aus und holt die Zähler an ihre Ruheplätze zurück.
-func update_pit_score(base: int, mult: float) -> void:
+func update_pit_score(base: float, mult: float) -> void:
 	if base_counter.visible and is_equal_approx(base_counter.value, float(base)) \
 			and is_equal_approx(mult_counter.value, mult):
 		return
@@ -1883,7 +1883,7 @@ var _crit_tween: Tween
 ## der Mult-Orb spannt sich überhell an (Hit-Stop), slammt dann auf den neuen
 ## Wert - Stoßwelle + Nachhall-Welle in Krit-Farbe, ×N-Zahl, abklingendes
 ## Beben, sauber zurück auf den Ruheplatz. Liefert die Gesamtdauer.
-func crit_pit_mult(base: int, mult_after: float, crit_x: float) -> float:
+func crit_pit_mult(base: float, mult_after: float, crit_x: float) -> float:
 	update_pit_score(base, mult_counter.value)
 	if _crit_tween != null and _crit_tween.is_valid():
 		_crit_tween.kill()
@@ -1924,7 +1924,7 @@ func _spawn_crit_wave(center: Vector2, radius_frac: float, duration: float, alph
 ## Verschmelzungs-Zeremonie (siehe MERGE_*-Konstanten): Aufladen -> Umkreisen
 ## (beschleunigend) -> Hit-Stop -> Einschlag (überheiß, Stoßwelle) -> Halten.
 ## Liefert die GESAMTDAUER, damit der Aufrufer exakt so lange wartet.
-func merge_orbs(total: int, clears_goal: bool) -> float:
+func merge_orbs(total: float, clears_goal: bool) -> float:
 	var gc := goal_bar.position + goal_bar.size / 2.0
 	var base_target := gc - base_counter.size / 2.0
 	var mult_target := gc - mult_counter.size / 2.0
@@ -1966,7 +1966,7 @@ func _merge_arc(a: Vector2, b: Vector2, p: float, side: float) -> Vector2:
 	var perp := Vector2(-dir.y, dir.x) * side
 	return straight + perp * sin(p * PI) * span * MERGE_ARC_FRAC
 
-func _slam_total(total: int, clears_goal: bool) -> void:
+func _slam_total(total: float, clears_goal: bool) -> void:
 	base_counter.visible = false
 	mult_counter.visible = false
 	base_counter.position = _base_home
@@ -1992,8 +1992,8 @@ func _slam_total(total: int, clears_goal: bool) -> void:
 	wave.setup(gc, wave_color, total_orb.size.y * 0.9, 0.5)
 
 ## Aktualisiert die Gesamtzahl (Nach-Schritte auf der Summe) - kein neuer Merge.
-func update_pit_total(total: int, clears_goal: bool) -> void:
-	if float(total) > total_orb.value:
+func update_pit_total(total: float, clears_goal: bool) -> void:
+	if total > total_orb.value:
 		pit_total_raised.emit()
 	total_orb.set_overbright(clears_goal)
 	total_orb.set_value(total)
@@ -3693,15 +3693,13 @@ func pit_half_width_px(y: float) -> float:
 func pit_head_y() -> float:
 	return pit_window.position.y + pit_window.size.y * PIT_HEAD_SHARE
 
-# --- Die STECKPLÄTZE: Hinweis und Einbau-Kopfzeile ------------------------------
+# --- Die STECKPLÄTZE: Hinweis ------------------------------
 
 ## Grundmaß der Modul-Karten (HintCard-u): groß, denn der freie Platz gibt es her.
 const PART_HINT_U := 3.0 * SUPERSAMPLE
 ## Die Karte wächst aus ihrem Platz nach unten in den freien Filz.
 const PART_HINT_TALL := 2.25
 var part_hint: HintCard
-var install_banner: HintCard
-var _install_banner_wanted := false
 
 ## Der Platz der Modul-Karten: über der linken Chip-Spalte, so hoch, daß die
 ## Karte (PART_HINT_TALL) knapp über dem Cluster endet.
@@ -3719,14 +3717,12 @@ func _seat_part_card(card: HintCard, title: String, body: String, accent: Color)
 	card.position = slot.position
 	return Rect2(card.position, card.size)
 
-## Hinweis-Karte eines Steckplatzes; im Einbau vertritt sie die Kopfzeile kurz.
+## Hinweis-Karte eines Steckplatzes.
 func show_part_hint(title: String, body: String, accent: Color) -> void:
 	if part_hint == null:
 		part_hint = HintCard.new(PART_HINT_U)
 		part_hint.name = "PartHint"
 		add_child(part_hint)
-	if install_banner != null:
-		install_banner.visible = false
 	_seat_part_card(part_hint, title, body, accent)
 
 ## Wo die Modul-Karten stehen können - der Einbau rahmt diesen Streifen mit.
@@ -3737,24 +3733,4 @@ func part_hint_lane() -> Rect2:
 func hide_part_hint() -> void:
 	if part_hint != null:
 		part_hint.hide_card()
-	if install_banner != null and _install_banner_wanted:
-		install_banner.visible = true
 
-## Die Kopfzeile des EINBAUS steht im selben Platz. Liefert ihr Rechteck.
-func show_install_banner(title: String, body: String, accent: Color) -> Rect2:
-	if install_banner == null:
-		install_banner = HintCard.new(PART_HINT_U)
-		install_banner.name = "InstallBanner"
-		add_child(install_banner)
-	_install_banner_wanted = true
-	return _seat_part_card(install_banner, title, body, accent)
-
-func hide_install_banner() -> void:
-	_install_banner_wanted = false
-	if install_banner != null:
-		install_banner.hide_card()
-
-func install_banner_text() -> String:
-	if install_banner == null or not _install_banner_wanted:
-		return ""
-	return install_banner.title_label.text

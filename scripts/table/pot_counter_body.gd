@@ -1,13 +1,13 @@
 class_name PotCounterBody
 extends Node3D
 ## Die ZÄHLLEISTE des Topfs: eine Messingplatte, flach auf dem Kopf des Gruben-Rahmens. Links
-## das Fenster des FAKTORS, daneben ein Kristall als Probe und das Zählwerk des WERTS aller Kristalle.
+## das Fenster des FAKTORS, daneben ein weißes Gem als Probe und das Zählwerk des WERTS aller Gems.
 ## Links neben der Platte steht auf dem Rahmen der Hand-Zähler (set_hand).
 ## Lokal: Ursprung = Mitte der Platte auf dem Rahmen, +X Bild-oben, +Z Bild-rechts.
 
 const VALUE := "value"
 const COUNTERS: Array[String] = [VALUE]
-const DRUMS := {VALUE: 5}
+const DRUMS := {VALUE: 6}
 
 const WIDTH := 12.6
 const DEPTH := 1.4
@@ -20,14 +20,14 @@ const SMALL_DRUM := 0.5
 const FACTOR_WIDE := 2.9
 const FACTOR_AT := -1.55
 const LABEL_AT := -4.7
-## Probe-Kristall je Zählwerk und der Abstand bis zur Mitte seines Fensters.
+## Probe-Gem je Zählwerk und der Abstand bis zur Mitte seines Fensters.
 const GEM_AT := {VALUE: 1.0}
-const GEM_TO_WINDOW := {VALUE: 2.75}
+const GEM_TO_WINDOW := {VALUE: 3.05}
 ## Der Hand-Zähler: so hoch die Schrift, so weit links der Plattenmitte endet er höchstens.
 const HAND_HEIGHT := 0.6
 const HAND_COLOR := Color(0.74, 0.78, 0.86)
-const GEM_SCALE := 0.7
-const SMALL_GEM := 0.55
+const GEM_SCALE := 0.95
+const SMALL_GEM := 0.75
 
 const ROLL_TIME := 0.22
 const ROLL_REACH := 0.3
@@ -74,15 +74,14 @@ func setup() -> void:
 	_factor = _digit(FACTOR_AT, PotReadoutView.FACTOR_TEXT, DIGIT_HEIGHT)
 	for key in COUNTERS:
 		var small := key != VALUE
-		var tier := Pot.TIER_PLAIN if key == VALUE else key
 		var gem_at := float(GEM_AT[key])
 		var scale := SMALL_GEM if small else GEM_SCALE
 		var gem := MeshInstance3D.new()
 		gem.name = "Probe_" + key
-		gem.mesh = PotFloorBody.gem_mesh()
-		gem.material_override = PotFloorBody.gem_material(tier)
-		gem.transform = Transform3D(Basis(Vector3(0, 0, 1), 0.5).scaled(Vector3.ONE * scale),
-			Vector3(gem_at, 0.0, PotFloorBody.GEM_RADIUS * scale * 0.8))
+		gem.mesh = PotFloorBody.cut_mesh(PotFloorBody.CUT_BRILLIANT)
+		gem.material_override = PotFloorBody.cut_material(PotFloorBody.CUT_BRILLIANT)
+		gem.transform = Transform3D(Basis(Vector3.RIGHT, PI * 0.5).scaled(Vector3.ONE * scale),
+			Vector3(gem_at, 0.0, 0.2 * scale))
 		gem.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_face.add_child(gem)
 		var drums := int(DRUMS[key])
@@ -92,7 +91,7 @@ func setup() -> void:
 		var row: Array[Label3D] = []
 		for d in drums:
 			var x := at + (float(d) - float(drums - 1) * 0.5) * wide
-			row.append(_digit(x, PotReadoutView.tint(tier), SMALL_DIGIT if small else DIGIT_HEIGHT))
+			row.append(_digit(x, PotReadoutView.FACTOR_TEXT, SMALL_DIGIT if small else DIGIT_HEIGHT))
 			if d > 0:
 				StationParts.box(_face, "Steg", Vector3(0.03, WINDOW_HEIGHT * (0.8 if small else 1.0), 0.012),
 					Vector3(x - wide * 0.5, 0.0, 0.012), dark)
@@ -130,7 +129,7 @@ static func right_edge() -> float:
 	var key := VALUE
 	return float(GEM_AT[key]) + float(GEM_TO_WINDOW[key]) + SMALL_DRUM * float(DRUMS[key]) * 0.5
 
-## state wie GameRun.pot_state(): {factor, crystals}. Ergebnis: {factor: Text, value: Ziffern}.
+## state wie GameRun.pot_state(): {factor, gems}. Ergebnis: {factor: Text, value: Ziffern}.
 static func readings(state: Dictionary) -> Dictionary:
 	var out := {"factor": PotReadoutView.factor_text(float(state.get("factor", 1.0)))}
 	var counts := PotReadoutView.counts_of(state)

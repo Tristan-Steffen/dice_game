@@ -89,6 +89,23 @@ func test_next_track_skips_switched_off_songs_left_to_right() -> void:
 	var all_but_one: Array[int] = [0, 1, 3]
 	assert_eq(MusicDirector.next_track(2, 4, all_but_one), 2, "der letzte an wiederholt sich")
 
+## Mit Wechsler und nur einem Song an: er beginnt von vorn, statt auf eine Nadel zu warten, die nie kommt.
+func test_the_only_song_on_loops_with_the_changer() -> void:
+	var director := MusicDirector.new()
+	add_child_autofree(director)
+	if director.track_count() < 2:
+		pending("braucht mindestens zwei Songs im Ordner")
+		return
+	director.deferred = true
+	for i in director.track_count():
+		if i != director.track_index():
+			director.toggle_enabled(i)
+	var only := director.track_index()
+	director._play_next_track()
+	assert_eq(director.track_index(), only)
+	assert_false(director._cued, "wartet auf keine Nadel")
+	assert_true(director.is_playing_track())
+
 func test_jukebox_settings_survive_save_and_load() -> void:
 	var path := "user://test_jukebox_settings.cfg"
 	var settings := GameSettings.new()
