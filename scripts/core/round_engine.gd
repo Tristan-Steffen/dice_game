@@ -1100,6 +1100,11 @@ func score_ctx_for(slots: Array[int]) -> Dictionary:
 			if to_filtered.has(slot):
 				mapped[to_filtered[slot]] = source[slot]
 		ctx[essence_key] = mapped
+	var shown := shown_pit_values()
+	var pit: Array[int] = []
+	for s in visible_slots():
+		pit.append(shown[s])
+	ctx[DiceScoring.CTX_PIT_VALUES] = pit
 	return ctx
 
 ## Bodensatz: die Slots des LETZTEN Blocks.

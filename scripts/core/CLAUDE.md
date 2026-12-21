@@ -114,6 +114,7 @@ Jeder Krit ist ein eigener Schlag (`crit_steps`), nie ein zusammengefaßtes Prod
 ### Der ctx
 - Schlüssel sind die `CTX_*`-Konstanten in `DiceScoring` und `CharmEffects`, nie nackte Strings: ein Tippfehler fiele sonst still auf die Vorgabe zurück.
 - Würfelgebundene Schlüssel müssen in `scene_root._score_ctx_for_slots` UND `RoundEngine.score_ctx_for` auf die Auswahl umgeschlüsselt werden, sonst urteilt die Vorschau still über falsche Würfel.
+- `CTX_PIT_VALUES` (nur im umgeschlüsselten ctx) trägt die gezeigten Augen ALLER liegenden Würfel: Vorreiter, Zwillingsring und Snake Eyes lesen über `CharmEffects.pit_values` die ganze Grube, nicht die Auswahl. Ganze Würfe (Fumble-Vergleich, `RerollOdds`) kommen ohne ihn aus.
 - Die Schrittliste rechnet in Auswahl-Indizes; `RoundEngine.remap_breakdown_to_slots` setzt sie auf echte Plätze zurück. Ein neues Feld mit Würfel-Index gehört dort hinein.
 
 ### Expansions in der Wertung
@@ -253,7 +254,7 @@ Ab `FaceValue.BIG_FROM` schreibt eine Seite zweiteilig: groß die Kombinationszi
 
 ## Extending content
 - **Charm, Essenz, Gravur**: id-`const`, Fabrikmethode und Eintrag in `all()` in `data/`, die Wirkung in der passenden `*_effects.gd` über dieselbe id. Eine Registrierung gibt es nicht. Asset-Dateiname = id.
-- **Charm**: erst entscheiden, wo er hingehört (oben, „Wo ein Charm hingehört“). Betrifft er Laden, Preis, Fumble oder Rundenende: Hook in `CharmEffects`, Aufruf in `GameRun`, `scene_root` UND `RoundEngine`. `Charm.NOT_OFFERED` hält einen Charm im Katalog, aber aus jeder Auslage.
+- **Charm**: erst entscheiden, wo er hingehört (oben, „Wo ein Charm hingehört“). Betrifft er Laden, Preis, Fumble oder Rundenende: Hook in `CharmEffects`, Aufruf in `GameRun`, `scene_root` UND `RoundEngine`.
 - **Essenz**: ab `Essence.Rarity.RARE` braucht sie genau EINEN Charm in `Charm.ESSENCE_REQUIREMENT`; derselbe Eintrag sperrt den Charm, solange seine Seele nicht im Pool liegt (`Charm.offerable`, `pool_essence_ids`). Test: `test/unit/test_charm.gd`.
 - **Material**: id in `DieMaterial`, Wirkung je Stufe in `MaterialEffects`, Oberfläche je Stufe im Seiten-Shader (`DieMaterial.LOOKS`).
 - **Modul**: `ComboPart` (Phase, Rarität, Preis) und Wirkung in `ComboPartEffects`; eine neue Phase gehört in beide Wertungs-Läufe.

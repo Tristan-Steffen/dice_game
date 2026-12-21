@@ -320,3 +320,17 @@ func test_interest_penny_counts_the_money_before_the_payout() -> void:
 	engine.hand_total = run.cumulative_threshold(1)
 	var result := engine.finish_round()
 	assert_eq(result["money"], GameRun.ROUND_CLEAR_MONEY + 2, "$25 vor dem Lohn: +$2, nicht +$3")
+
+## Vorreiter, Zwillingsring und Snake Eyes lesen die ganze Grube: die Auswahl der übrigen Würfel ändert nichts.
+func test_pit_charms_ignore_what_is_selected() -> void:
+	_fixed_pool([1, 1, 3, 4, 6, 8])
+	var cases := {Charm.front_runner(): 23.0, Charm.snake_eyes(): 21.0, Charm.twin_ring(): 2.0}
+	for charm: Charm in cases:
+		run.owned_charms.assign([charm])
+		engine = RoundEngine.new(run)
+		engine.begin_round()
+		engine.throw()
+		var pair := engine.preview(_slots([0, 1]))
+		assert_eq(pair["total"], engine.preview(_slots([0, 1, 2, 3, 4, 5]))["total"], charm.id)
+		var step: Dictionary = pair["breakdown"]["charm_steps"][0]
+		assert_eq(maxf(float(step["base_add"]), float(step["crit_x"])), float(cases[charm]), charm.id)

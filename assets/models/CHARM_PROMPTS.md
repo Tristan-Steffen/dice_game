@@ -43,7 +43,7 @@ kommt aus den Generatoren meist kaputt heraus).
 - ✔ `piggy_bank.glb` **Sparschwein** — A chubby ceramic piggy bank in glossy pastel pink with a gold coin half inserted in its slot, cheeks blushing.
 - ✔ `crystal_ball.glb` **Kristallkugel** — A flawless crystal ball on a polished brass claw stand, a graceful violet mist swirling inside.
 - ✔ `chimney_sweep.glb` **Schornsteinfeger** — A tidy chimney sweep figurine in a crisp black suit and top hat, carrying a golden ladder and brush, cheeks rosy.
-- ✔ `con_artist_cuff.glb` **Trickdieb-Manschette** — A snow-white shirt cuff with a gleaming golden cufflink, a crisp playing card sliding out on a tiny polished rail.
+- ✘ (entfernt 2026-12-21) `con_artist_cuff.glb` **Trickdieb-Manschette** — A snow-white shirt cuff with a gleaming golden cufflink, a crisp playing card sliding out on a tiny polished rail.
 - ✔ `collectors_amulet.glb` **Sammler-Amulett** — A polished gold amulet with an empty gem socket ringed by six sparkling gems, on a gleaming chain.
 
 ## Wurf & Neuwurf
@@ -132,8 +132,8 @@ kommt aus den Generatoren meist kaputt heraus).
 
 ## Shop & Angebote
 
-- ✔ `seal_of_quality.glb` **Gütesiegel** — A golden wax seal stamp standing beside a flawless pressed wax medallion with a crisp star emblem.
-- ✔ `bulk_discount.glb` **Mengenrabatt** — A neat miniature shipping pallet with three identical crates wrapped in glossy translucent film, one glowing tag.
+- ✘ (entfernt 2026-12-21) `seal_of_quality.glb` **Gütesiegel** — A golden wax seal stamp standing beside a flawless pressed wax medallion with a crisp star emblem.
+- ✘ (entfernt 2026-12-21) `bulk_discount.glb` **Mengenrabatt** — A neat miniature shipping pallet with three identical crates wrapped in glossy translucent film, one glowing tag.
 
 ## Verträge mit dem Haus
 

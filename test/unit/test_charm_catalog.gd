@@ -667,10 +667,22 @@ func test_snake_eyes_never_crits_below_one():
 	assert_eq(CharmEffects.charm_crit_at(0, _d([1, 1, 1]), ids, {}, _p([0, 1]), DiceScoring.TWO_KIND), 1.0,
 		"Augensumme 1 ist kein Krit")
 
-func test_cult_of_one_crits_per_one():
-	# Paar Fünfer mit EINER 1: Basis 20 × (Mult 2, Krit ×2) = 80.
-	var score := DiceScoring.score_category(DiceScoring.TWO_KIND, _d(PAIR), _ids([Charm.CULT_OF_ONE]))
-	assert_eq(score, 80)
+func test_cult_of_one_crits_per_scored_one():
+	var ids := _ids([Charm.CULT_OF_ONE])
+	# Paar Fünfer, die 1 liegt nur daneben: Basis 20 × 2 = 40.
+	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, _d(PAIR), ids), 40)
+	# Der Vollzähler wertet sie mit: ein Krit.
+	assert_eq(CharmEffects.charm_crit_at(0, _d(PAIR), ids, {}, _p([0, 1]), DiceScoring.TWO_KIND,
+		_p([0, 1, 2, 3, 4, 5])), 2.0)
+	# Paar Einser: Basis 12 × (Mult 2, Krit ×2 ×2) = 96.
+	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, _d([1, 1]), ids), 96)
+
+func test_pit_charms_read_the_whole_pit_not_the_selection():
+	var ctx := {DiceScoring.CTX_PIT_VALUES: [1, 1, 3, 3, 6, 8]}
+	var pair := _d([1, 1])
+	assert_eq(CharmEffects.charm_crit_at(0, pair, _ids([Charm.SNAKE_EYES]), ctx, _p([0, 1]), DiceScoring.TWO_KIND), 20.0)
+	assert_eq(CharmEffects.charm_crit_at(0, pair, _ids([Charm.TWIN_RING]), ctx, _p([0, 1]), DiceScoring.TWO_KIND), 3.0)
+	assert_eq(CharmEffects.charm_base_bonus_at(0, DiceScoring.TWO_KIND, pair, _p([0, 1]), _ids([Charm.FRONT_RUNNER]), ctx), 22)
 
 func test_after_work_beer_crits_when_the_pool_is_empty():
 	# Paar Fünfer: Basis 20 × (Mult 2, Krit ×5) = 200; mit Würfeln im Stapel nur 40.
@@ -938,7 +950,6 @@ func test_shop_price_hooks():
 	assert_eq(CharmEffects.pack_price(10, Pack.TYPE_NUMBER, _ids([Charm.BARGAIN_HUNTER])), 7)
 	assert_eq(CharmEffects.pack_price(10, Pack.TYPE_MATERIAL, _ids([Charm.BARGAIN_HUNTER])), 7, "jede Sorte")
 	assert_eq(CharmEffects.pack_price(1, Pack.TYPE_MATERIAL, _ids([Charm.BARGAIN_HUNTER])), 1, "nie unter $1")
-	assert_eq(CharmEffects.die_price(20, _ids([Charm.BULK_DISCOUNT])), 14, "-30 %")
 	assert_almost_eq(CharmEffects.pack_refund_chance(_ids([Charm.FINE_PRINT])), 0.2, 0.001)
 
 # --- GameRun: Totems, Stammgast, Rundenbeginn ---------------------------------------------
@@ -1100,13 +1111,13 @@ func test_a_free_pack_has_nothing_to_refund():
 # --- Wertungs-Reihenfolge: Krits wirken an ihrer Besitz-Position -------------------
 
 func test_static_crits_apply_at_their_dock_position():
-	# KEINE Ausnahmen von der Trigger-Reihenfolge: Einserkult vor dem Hausjoker
+	# KEINE Ausnahmen von der Trigger-Reihenfolge: Zwillingsring vor dem Hausjoker
 	# kritet nur den Kombi-Mult (2×2 = 4, dann +4 = 8, ×20 Basis = 160); dahinter
 	# kritet er auch den Charm-Mult ((2+4)×2 = 12, ×20 = 240).
-	var cult_first := _ids([Charm.CULT_OF_ONE, Charm.HOUSE_JOKER])
-	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, _d(PAIR), cult_first), 160)
-	var cult_last := _ids([Charm.HOUSE_JOKER, Charm.CULT_OF_ONE])
-	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, _d(PAIR), cult_last), 240)
+	var ring_first := _ids([Charm.TWIN_RING, Charm.HOUSE_JOKER])
+	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, _d(PAIR), ring_first), 160)
+	var ring_last := _ids([Charm.HOUSE_JOKER, Charm.TWIN_RING])
+	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, _d(PAIR), ring_last), 240)
 
 # --- Raritäten (siehe Obsidian "12 Charms": Abschnitt "Raritäten") -------------
 

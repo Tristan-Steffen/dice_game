@@ -117,6 +117,8 @@ func test_album_pays_per_opened_pack() -> void:
 	run.owned_charms.append(Charm.album())
 	_buy_open(CardPack.make(CardPack.SORT_NUMBER), 9)
 	assert_eq(run.money, 500 - 9 + GameRun.ALBUM_MONEY)
+	run.purchase_module_pack(ModulePack.make(0), 10)
+	assert_eq(run.money, 500 - 9 - 10 + 2 * GameRun.ALBUM_MONEY, "auch das Modul-Paket")
 
 func test_fine_print_refunds_pack_prices() -> void:
 	for i in 4:

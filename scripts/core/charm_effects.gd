@@ -396,19 +396,6 @@ static func farkle_survival_income(charm_ids: Array[String]) -> int:
 static func first_fumble_point_free(charm_ids: Array[String]) -> bool:
 	return charm_ids.has(Charm.CHIMNEY_SWEEP)
 
-# --- Pool / Shop -------------------------------------------------------------
-
-## Würfelpreis nach Rabatten (Trickdieb -33 %, Mengenrabatt -30 %, je Vorkommen).
-static func die_price(base_price: int, charm_ids: Array[String]) -> int:
-	var price := float(base_price)
-	for charm_id in charm_ids:
-		match charm_id:
-			Charm.CON_ARTIST_CUFF:
-				price *= 0.67
-			Charm.BULK_DISCOUNT:
-				price *= 1.0 - BULK_DISCOUNT_CUT
-	return maxi(1, int(round(price)))
-
 # ==============================================================================
 # Effektkatalog-Hooks: brauchen Wurf-/Runden-Zustand als ctx-Dictionary (alle
 # Schlüssel optional, Konstanten siehe CTX_* oben).
@@ -426,9 +413,8 @@ static func charm_base_bonus_at(j: int, _key: String, values: Array[int], _parti
 			# Der Pool ist Laufzustand - er reitet als fertige Zahl im ctx herein.
 			return INVENTORY_BASE_PER_MATERIAL * maxi(0, int(ctx.get(DiceScoring.CTX_POOL_MATERIALS, 0)))
 		Charm.FRONT_RUNNER:
-			# Die ganze Grube, nicht nur die Kombination - values sind alle liegenden.
 			var total := 0
-			for v in values:
+			for v in pit_values(values, ctx):
 				total += v
 			return total
 	return 0
@@ -438,6 +424,15 @@ static func charm_base_bonus(key: String, values: Array[int], participating: Arr
 	for j in charm_ids.size():
 		bonus += charm_base_bonus_at(j, key, values, participating, charm_ids, ctx)
 	return bonus
+
+## Die gezeigten Augen ALLER liegenden Würfel, auch der ungewählten. Ohne den Schlüssel
+## (Vergleich ganzer Würfe) sind values schon die ganze Grube.
+static func pit_values(values: Array[int], ctx: Dictionary) -> Array[int]:
+	if not ctx.has(DiceScoring.CTX_PIT_VALUES):
+		return values
+	var out: Array[int] = []
+	out.assign(ctx[DiceScoring.CTX_PIT_VALUES])
+	return out
 
 ## Slots der exakten Paare eines Wurfs (Zwillingsring): gruppiert wird nach der
 ## KOMBINATIONSZIFFER wie bei der Hand-Erkennung (11 und 31 sind ein Paar), je
@@ -615,16 +610,20 @@ static func target_die(values: Array[int], candidates: Array[int], highest: bool
 ## KRIT der Position j: multipliziert den AKTUELLEN Mult (Mult 10, Krit ×3
 ## -> 30) - wie jeder Faktor an der Besitz-Position, spätere Mult-Boni
 ## bleiben unberührt. 1 = kein Krit. Nur STATISCHE Krits (Einserkult je
-## gewürfelter 1, Galgenhumor nach Farkle, Feierabendbier bei leerem
+## gewerteter 1, Galgenhumor nach Farkle, Feierabendbier bei leerem
 ## Nachziehstapel, Snake Eyes auf ein 1er-Paar, Zwillingsring auf die Paare des
 ## Wurfs, Beherit auf die niedrigste gewertete Augenzahl) - sie feuern EINMAL je
 ## Hand an ihrer Dock-Position.
 ## scored: die GEWERTETEN Slots (Vollzähler/Krypton weiten sie über participating
-## hinaus) - nur das Beherit fragt nach ihrer Zahl.
+## hinaus) - Beherit fragt nach ihrer Zahl, der Einserkult nach ihren Einsen.
 static func charm_crit_at(j: int, values: Array[int], charm_ids: Array[String], ctx: Dictionary = {}, participating: Array[int] = [], key: String = "", scored: Array[int] = []) -> float:
 	match charm_ids[j]:
 		Charm.CULT_OF_ONE:
-			return float(1 << values.count(1))
+			var ones := 0
+			for slot in scored:
+				if values[slot] == 1:
+					ones += 1
+			return float(1 << ones)
 		Charm.BEHERIT:
 			# Erst ab drei gewerteten Würfeln; Ziel bleibt der niedrigste Würfel der
 			# Kombination, Gleichstand an den kleinsten Slot.
@@ -641,16 +640,17 @@ static func charm_crit_at(j: int, values: Array[int], charm_ids: Array[String], 
 				return 5.0
 		Charm.TWIN_RING:
 			# Krit ×(1 + Zahl der exakten Paare im Wurf); ohne Paar kein Krit.
-			var pairs := twin_pair_slots(values).size()
+			var pairs := twin_pair_slots(pit_values(values, ctx)).size()
 			return 1.0 + float(pairs) if pairs > 0 else 1.0
 		Charm.SNAKE_EYES:
 			# Genau ein 1er-Paar genommen: Krit ×Augensumme der Unbeteiligten.
 			# Nie unter ×1 - eine Summe von 0 oder 1 darf den Mult nicht fressen.
 			if key == DiceScoring.TWO_KIND and _participating_are_ones(values, participating):
 				var eyes := 0
-				for i in values.size():
-					if not participating.has(i):
-						eyes += values[i]
+				for v in pit_values(values, ctx):
+					eyes += v
+				for i in participating:
+					eyes -= values[i]
 				return maxf(1.0, float(eyes))
 	return 1.0
 
@@ -883,7 +883,6 @@ static func recycles_first_hand(charm_ids: Array[String]) -> bool:
 ## Rabatte als Anteil des Preises - feste Abzüge fräßen die günstigen Waren auf.
 const CASH_DISCOUNT_CUT := 0.4
 const BARGAIN_HUNTER_CUT := 0.3
-const BULK_DISCOUNT_CUT := 0.3
 
 ## Charm-Preis nach Rabattmarke (je Vorkommen -40 %, min. $1).
 static func charm_price(base_price: int, charm_ids: Array[String]) -> int:
@@ -895,7 +894,7 @@ static func charm_sell_value(base_value: int, _charm_ids: Array[String]) -> int:
 	return maxi(1, base_value)
 
 ## Pack-Preis: Schnäppchenjäger -30 % je Vorkommen auf JEDE Paketsorte; min. $1.
-## Bei Würfel-Paketen liegt der Würfel-Rabatt (die_price) schon im base_price.
+## Bei Modul-Paketen liegt der Supraleiter (part_price) schon im base_price.
 static func pack_price(base_price: int, _pack_id: String, charm_ids: Array[String]) -> int:
 	var price := float(base_price)
 	for charm_id in charm_ids:

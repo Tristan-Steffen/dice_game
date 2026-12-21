@@ -599,9 +599,12 @@ var module_keeps := 0
 ## Was der letzte Einbau verfallen ließ (der Wurf ist aufgebraucht) - für die Zeremonie.
 var last_lapsed_parts: Array[ComboPart] = []
 
-## Jedes geöffnete Paket zählt.
+## Jedes geöffnete Paket zählt, auch das Modul-Paket; das Sammelalbum zahlt je Paket.
 func _note_pack_opened() -> void:
 	packs_opened_this_round += 1
+	var album := charm_ids().count(Charm.ALBUM)
+	if album > 0:
+		add_money(ALBUM_MONEY * album)
 
 # --- Die PAKET-ARTEN ---------------------------------------------------------------
 
@@ -637,9 +640,6 @@ func _open_pack(pack: Resource, from_bet: bool, rng: RandomNumberGenerator) -> P
 func _queue_opened(choice: PackChoice) -> PackChoice:
 	_note_pack_opened()
 	pending_pack_choices.append(choice)
-	var album := charm_ids().count(Charm.ALBUM)
-	if album > 0:
-		add_money(ALBUM_MONEY * album)
 	return choice
 
 ## Die Optionen eines KARTEN-Pakets nach seiner Sorte. Seelen-Pakete würfelt DiceOffer:
@@ -1416,9 +1416,10 @@ func _round_goal_factor_reprieve() -> float:
 	var reprieve := charm_ids().count(Charm.GALLOWS_REPRIEVE)
 	return pow(1.0 - CharmEffects.GALLOWS_REPRIEVE_CUT, round_fumbles * reprieve)
 
-## Ladenpreis eines Modul-Pakets in $ (Supraleiter wie bei Modulen, dann der Ladenfaktor).
+## Ladenpreis eines Modul-Pakets in $ (Supraleiter, Schnäppchenjäger, dann der Ladenfaktor).
 func module_pack_shop_price(module_pack: ModulePack) -> int:
-	return shop_price(CharmEffects.part_price(module_pack.price, charm_ids()))
+	var ids := charm_ids()
+	return shop_price(CharmEffects.pack_price(CharmEffects.part_price(module_pack.price, ids), "", ids))
 
 ## Die Stufen-Gewichte der Modul-Pakete im Laden.
 func shop_module_pack_grade_weights() -> Array:

@@ -229,6 +229,10 @@ const CTX_BOSS := "boss_round"
 ## ohne Umschlüsselung.
 const CTX_POOL_MATERIALS := "pool_materials"
 
+## Gezeigte Augen ALLER liegenden Würfel, wenn nur eine Auswahl gewertet wird (Vorreiter,
+## Zwillingsring, Snake Eyes; CharmEffects.pit_values). Hand-weit, ohne Umschlüsselung.
+const CTX_PIT_VALUES := "pit_values"
+
 ## Expansions (ctx-Schlüssel, hand-weit): das ExpansionRig, in der Wertung nur gelesen.
 ## Fehlt es (oder ist es leer), läuft die Wertung wie ohne Rig und kostet nichts.
 const CTX_RIG := "expansion_rig"

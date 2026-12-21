@@ -180,12 +180,6 @@ func test_old_penny_pays_three_first_and_grows_afterwards():
 func test_farkle_survival_income_crystal_ball():
 	assert_eq(CharmEffects.farkle_survival_income(_ids([Charm.CRYSTAL_BALL])), 7)
 
-func test_die_price_con_artist_discount():
-	assert_eq(CharmEffects.die_price(15, _ids([Charm.CON_ARTIST_CUFF])), 10, "33% Rabatt")
-
-func test_die_price_no_discount():
-	assert_eq(CharmEffects.die_price(15, _ids([])), 15)
-
 # --- Farkle-Milderung --------------------------------------------------------
 
 func test_first_fumble_point_free_chimney_sweep():

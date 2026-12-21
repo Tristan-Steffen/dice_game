@@ -42,7 +42,8 @@ func test_all_returns_all_charms():
 	# −1: der Glückspilz starb mit dem Glück.
 	# −3 mit den übrigen Würfeln: Sparschwein, Schmuckkästchen, Zündschnur.
 	# −3 mit den Material-Stufen: Stichel, Leuchtfarbe, Glasglocke.
-	assert_eq(Charm.all().size(), 138)
+	# −3 ohne Würfel im Laden: Trickdieb-Manschette, Gütesiegel, Mengenrabatt.
+	assert_eq(Charm.all().size(), 135)
 
 func test_all_ids_are_unique():
 	var seen := {}
@@ -60,7 +61,6 @@ func test_factory_id_matches_constant():
 	# Stichproben: die Fabrikmethode setzt genau die zugehörige id-Konstante.
 	assert_eq(Charm.rabbits_foot().id, Charm.RABBITS_FOOT)
 	assert_eq(Charm.collectors_amulet().id, Charm.COLLECTORS_AMULET)
-	assert_eq(Charm.con_artist_cuff().id, Charm.CON_ARTIST_CUFF)
 
 func test_model_path_follows_the_file_on_disk():
 	# _make verdrahtet ein Modell GENAU DANN, wenn MODEL_DIR + id + ".glb" da ist;

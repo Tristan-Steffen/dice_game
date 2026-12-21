@@ -140,3 +140,8 @@ func test_a_null_pack_books_nothing() -> void:
 
 func test_the_choice_record_knows_no_module_kind() -> void:
 	assert_false(PackChoice.new().has_method("is_modules"))
+
+func test_bargain_hunter_cuts_module_packs() -> void:
+	var pack := ModulePack.make(0)
+	run.owned_charms.append(Charm.bargain_hunter())
+	assert_eq(run.module_pack_shop_price(pack), roundi(pack.price * 0.7))

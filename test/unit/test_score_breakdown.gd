@@ -364,10 +364,10 @@ func test_nonlinear_charms_still_sum_exactly():
 	_build_and_check(DiceScoring.TWO_KIND, _d([5, 5, 1, 2, 3, 6]), _ids([Charm.HERMIT_CRAB, Charm.COLLECTORS_AMULET]))
 
 func test_cult_of_one_becomes_a_crit_step():
-	var breakdown := _build_and_check(DiceScoring.TWO_KIND, _d([5, 5, 1, 1, 3, 6]), _ids([Charm.CULT_OF_ONE]))
+	var breakdown := _build_and_check(DiceScoring.TWO_KIND, _d([1, 1, 3, 4, 6, 8]), _ids([Charm.CULT_OF_ONE]))
 	var steps: Array = breakdown["charm_steps"]
 	assert_eq(steps.size(), 1)
-	assert_eq(steps[0]["crit_x"], 4.0, "×2 je gewürfelter 1 (zwei Einsen)")
+	assert_eq(steps[0]["crit_x"], 4.0, "×2 je gewerteter 1 (zwei Einsen)")
 	assert_eq(steps[0]["mult_x"], 4.0)
 	assert_eq(steps[0]["charm_indices"], [0])
 
@@ -403,18 +403,18 @@ func test_spotlight_stays_silent_on_a_different_combination():
 	assert_eq(breakdown["charm_steps"].size(), 0, "andere Kombination, kein Schritt")
 
 func test_crit_charm_respects_dock_order():
-	# KEINE Ausnahmen: Einserkult VOR Schwungrad kritet dessen +6 nicht,
+	# KEINE Ausnahmen: Zwillingsring VOR Schwungrad kritet dessen +6 nicht,
 	# dahinter schon - und die Schrittliste läuft in Besitz-Reihenfolge.
 	var ctx := {CharmEffects.CTX_STREAK: 3}
 	var dice := _d([5, 5, 1, 2, 3, 6])
-	var cult_first := _build_and_check(DiceScoring.TWO_KIND, dice, _ids([Charm.CULT_OF_ONE, Charm.MOMENTUM]), false, NO_MATS, {}, ctx)
-	var cult_last := _build_and_check(DiceScoring.TWO_KIND, dice, _ids([Charm.MOMENTUM, Charm.CULT_OF_ONE]), false, NO_MATS, {}, ctx)
-	# Eine 1 im Wurf: Krit ×2. Vorn: (2×2 + 6) = 10 Mult, Basis 20 -> 200.
+	var ring_first := _build_and_check(DiceScoring.TWO_KIND, dice, _ids([Charm.TWIN_RING, Charm.MOMENTUM]), false, NO_MATS, {}, ctx)
+	var ring_last := _build_and_check(DiceScoring.TWO_KIND, dice, _ids([Charm.MOMENTUM, Charm.TWIN_RING]), false, NO_MATS, {}, ctx)
+	# Ein Paar im Wurf: Krit ×2. Vorn: (2×2 + 6) = 10 Mult, Basis 20 -> 200.
 	# Hinten: (2 + 6) × 2 = 16 Mult, Basis 20 -> 320.
-	assert_eq(cult_first["total"], 200)
-	assert_eq(cult_last["total"], 320)
-	assert_eq(cult_first["charm_steps"][0]["charm_indices"], [0], "Schritte folgen der Dock-Reihenfolge")
-	assert_eq(cult_first["charm_steps"][1]["charm_indices"], [1])
+	assert_eq(ring_first["total"], 200)
+	assert_eq(ring_last["total"], 320)
+	assert_eq(ring_first["charm_steps"][0]["charm_indices"], [0], "Schritte folgen der Dock-Reihenfolge")
+	assert_eq(ring_first["charm_steps"][1]["charm_indices"], [1])
 
 # --- Nach-Schritte (auf die fertige Punktzahl) ------------------------------------
 

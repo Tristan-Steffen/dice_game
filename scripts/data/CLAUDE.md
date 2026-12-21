@@ -35,7 +35,7 @@ Jedes zeigt 3 Optionen für 1 Wahl (`CardPack.OPTIONS`, `PackChoice.PICKS` in co
 
 ## Module, Charms, Boss-Konditionen
 - **`ComboPart`**: ein Modul mit `phase` (wann es wirkt), Rarität, `secret` (nur Schwarzmarkt), Laufzustand `counter`. Ein NEUES Teil braucht: Fabrik und Eintrag in `all()`, seine Zahlen in `ComboPartEffects` (core/), ein Modell `pin_<id>.glb` (Funktion in `tools/blender_pin_models.py`) und, falls es einen Zustand zeigt, einen Fall in `ComboPartBody._write_state` (table/).
-- **`Charm`**: `NOT_OFFERED` hält Charms aus jeder Auslage (der Katalog bleibt), `offerable` zusätzlich solche, deren Essenz man nicht besitzt.
+- **`Charm`**: `offerable` hält Charms aus jeder Auslage, deren Essenz man nicht besitzt.
 - **`DealClause`** ist die Boss-Kondition (der Klassenname ist historisch): Name, Zeile und Tags; `boss_ids()` sind die Auslage. Die Wirkung fragt `GameRun` über die id. Die übrigen Werte von `Tier` hält nur noch `BossStamp.tier`.
 
 ## Expansions und Patches (Plan `docs/plan_apparate_und_topf.md`)

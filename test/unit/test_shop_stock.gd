@@ -62,7 +62,7 @@ func test_owned_charms_never_lie_out() -> void:
 			assert_ne(charm.id, Charm.RABBITS_FOOT)
 
 func test_prices_follow_the_old_formulas() -> void:
-	run.owned_charms.append(Charm.con_artist_cuff())
+	run.owned_charms.append(Charm.bargain_hunter())
 	var ids := run.charm_ids()
 	var souls := ShopStock.roll_pack(run, GameRun.LANE_SOULS)
 	assert_eq(ShopStock.pack_price(run, souls),

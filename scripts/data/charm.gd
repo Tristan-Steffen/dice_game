@@ -22,7 +22,6 @@ const RAINBOW_TROUT := "rainbow_trout"
 const OLD_PENNY := "old_penny"
 const CRYSTAL_BALL := "crystal_ball"
 const CHIMNEY_SWEEP := "chimney_sweep"
-const CON_ARTIST_CUFF := "con_artist_cuff"
 const COLLECTORS_AMULET := "collectors_amulet"
 
 # Effektkatalog-Charms (Obsidian "12 Charms - Effektkatalog"):
@@ -94,9 +93,6 @@ const RESHUFFLE := "reshuffle"
 # Pool & Trays
 const RECYCLING := "recycling"
 const SEDIMENT := "sediment"
-# Shop & Angebote
-const SEAL_OF_QUALITY := "seal_of_quality"
-const BULK_DISCOUNT := "bulk_discount"
 # Verträge mit dem Haus
 # Meta & Totem-Reihe
 const PARROT_TOTEM := "parrot_totem"
@@ -210,15 +206,9 @@ static func essence_requirement(charm_id: String) -> String:
 ## Die Charms, die dem Spieler überhaupt angeboten werden dürfen: alles ohne
 ## Essenz-Bedingung plus die, deren Seele er besitzt. EINE Quelle für Auslage
 ## und Schwarzmarkt.
-## Charms ohne Ziel seit dem festen Vorrat (Würfel liegen nicht mehr im Laden): bleiben im
-## Katalog, liegen aber nirgends aus - offene Spieler-Entscheidung.
-const NOT_OFFERED: Array[String] = [SEAL_OF_QUALITY, BULK_DISCOUNT, CON_ARTIST_CUFF]
-
 static func offerable(pool: Array[Charm], owned_essence_ids: Array[String]) -> Array[Charm]:
 	var out: Array[Charm] = []
 	for charm in pool:
-		if NOT_OFFERED.has(charm.id):
-			continue
 		var needed := essence_requirement(charm.id)
 		if needed != "" and not owned_essence_ids.has(needed):
 			continue
@@ -323,10 +313,6 @@ const RARITIES := {
 	# Pool & Trays
 	RECYCLING: RARITY_UNCOMMON,
 	SEDIMENT: RARITY_UNCOMMON,
-	# Shop & Angebote
-	CON_ARTIST_CUFF: RARITY_COMMON,
-	SEAL_OF_QUALITY: RARITY_UNCOMMON,
-	BULK_DISCOUNT: RARITY_COMMON,
 	# Verträge mit dem Haus
 	# Meta & Totem-Reihe
 	COLLECTORS_AMULET: RARITY_UNCOMMON,
@@ -529,15 +515,10 @@ static func crystal_ball() -> Charm:
 static func chimney_sweep() -> Charm:
 	return _make(CHIMNEY_SWEEP, "Schornsteinfeger", "Erster Fumble der Runde: keine Punkte verloren, die Gems halbieren sich.")
 
-# --- Pool-/Shop-Charms ---
-
-static func con_artist_cuff() -> Charm:
-	return _make(CON_ARTIST_CUFF, "Trickdieb-Manschette", "Würfel im Laden kosten 33 % weniger.")
-
 # --- Meta-Charm ---
 
 static func collectors_amulet() -> Charm:
-	return _make(COLLECTORS_AMULET, "Sammler-Amulett", "+2 Mult je Charm.")
+	return _make(COLLECTORS_AMULET, "Sammler-Amulett", "+2 Mult je anderem Charm.")
 
 # === Effektkatalog-Charms ====================================================
 
@@ -608,7 +589,7 @@ static func free_drink() -> Charm:
 	return _make(FREE_DRINK, "Freigetränk", "+50 Basispunkte.")
 
 static func spotlight() -> Charm:
-	return _make(SPOTLIGHT, "Rampenlicht", "Je Runde eine Kombination im Rampenlicht.")
+	return _make(SPOTLIGHT, "Rampenlicht", "Je Runde steht eine Kombination im Rampenlicht: gewertet wächst sie dauerhaft um +5 Basispunkte und +1 Mult (einmal je Runde).")
 
 static func full_counter() -> Charm:
 	return _make(FULL_COUNTER, "Vollzähler", "Alle liegenden Würfel werden gewertet.")
@@ -744,14 +725,6 @@ static func recycling() -> Charm:
 static func sediment() -> Charm:
 	return _make(SEDIMENT, "Bodensatz", "Letzter Block der Runde: +4 Mult je gewertetem Würfel.")
 
-# --- Shop & Angebote ---
-
-static func seal_of_quality() -> Charm:
-	return _make(SEAL_OF_QUALITY, "Gütesiegel", "Würfel im Laden tragen immer eine Material-Seite der Stufe 2.")
-
-static func bulk_discount() -> Charm:
-	return _make(BULK_DISCOUNT, "Mengenrabatt", "Würfel im Laden kosten 30 % weniger.")
-
 # --- Meta & Totem-Reihe ---
 
 static func parrot_totem() -> Charm:
@@ -863,14 +836,14 @@ static func soldering_iron() -> Charm:
 # --- Werkbank ---
 
 static func kiln() -> Charm:
-	return _make(KILN, "Härteofen", "Seiten der Stufe 3 wirken doppelt.")
+	return _make(KILN, "Härteofen", "Seiten der Stufe 3 wirken doppelt, außer Quarz.")
 
 ## bench_clamp statt clamp: clamp() ist eine eingebaute Godot-Funktion.
 static func bench_clamp() -> Charm:
 	return _make(CLAMP, "Zwinge", "Stempel brennen mit 25 % Chance nicht aus.")
 
 static func encore() -> Charm:
-	return _make(ENCORE, "Füllhorn", "Überladungs-Stufe 5 erreicht: ein Sonderbestand gratis.")
+	return _make(ENCORE, "Füllhorn", "Überladungs-Stufe 5 erreicht: ein Pointer gratis.")
 
 # --- Nebenwette & Hinterzimmer ---
 
@@ -950,7 +923,6 @@ static func all() -> Array[Charm]:
 		horseshoe(), ladybug(), pearl_necklace(), magic_card(), rainbow_trout(),
 		old_penny(), crystal_ball(),
 		chimney_sweep(),
-		con_artist_cuff(),
 		collectors_amulet(),
 		# Effektkatalog
 		pendulum(), all_or_nothing(), anchor(),
@@ -970,7 +942,6 @@ static func all() -> Array[Charm]:
 		bargain_hunter(), stamp_machine(), fine_print(),
 		album(), reshuffle(),
 		recycling(), sediment(),
-		seal_of_quality(), bulk_discount(),
 		parrot_totem(), echo_totem(), hermit_crab(),
 		# Essenz-Charms
 		amalgam(), lead_apron(), storm_glass(), lightning_rod(), darkroom(),

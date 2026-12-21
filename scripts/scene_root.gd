@@ -9524,6 +9524,11 @@ func _score_ctx_for_slots(slots: Array[int]) -> Dictionary:
 			if to_filtered.has(slot):
 				mapped[to_filtered[slot]] = source[slot]
 		ctx[essence_key] = mapped
+	var shown := _shown_pit_values()
+	var pit: Array[int] = []
+	for s in _visible_pit_slots():
+		pit.append(shown[s])
+	ctx[DiceScoring.CTX_PIT_VALUES] = pit
 	return ctx
 
 ## Bodensatz: die Hand aus dem LETZTEN Block der Runde.
