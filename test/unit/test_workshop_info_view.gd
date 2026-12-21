@@ -132,6 +132,8 @@ func test_pack_info_carries_description_and_net_line() -> void:
 	pack.rarity = Pack.RARITY_LEGENDARY
 	assert_string_contains(String(WorkshopInfoView.pack_info(pack)["sub"]),
 		"Legendär", "eine Seltenheit steht davor")
+	assert_eq(WorkshopInfoView.pack_info(pack)["sub_tint"], Pack.rarity_color(Pack.RARITY_LEGENDARY),
+		"die Unterzeile trägt die Farbe der Seltenheit, nie die der Sorte")
 
 ## Eine ZELLE gehört jemandem, und der steht im Titel.
 func test_cell_info_names_its_owner() -> void:

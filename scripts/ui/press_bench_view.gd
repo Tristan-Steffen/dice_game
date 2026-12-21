@@ -173,7 +173,8 @@ var _pointer := Vector2(-1e9, -1e9)
 var _hover_board := -1
 var _hover_die := -1
 var _hover_face := -1
-## Die VERBINDUNG Matrix <-> Brett: das Brett, die gemeinte Zelle (Sitz, End-Ziffer; -1 = keine).
+## Die VERBINDUNG Matrix <-> Brett: das Brett, die gemeinte Zelle (Sitz, End-Ziffer; -1 = keine);
+## Sitz -1 mit Ziffer aus der Matrix heißt: die ganze Zeile.
 var _link_board := -1
 var _link_seat := -1
 var _link_digit := -1
@@ -416,6 +417,9 @@ func info_view() -> WorkshopInfoView:
 
 func matrix_rect() -> Rect2:
 	return part_rect("matrix")
+
+func matrix_view() -> BlockSummaryView:
+	return _matrix
 
 func press_rect() -> Rect2:
 	return part_rect("press")
@@ -1190,7 +1194,7 @@ func _follow_link() -> void:
 			if def != null:
 				seat = _hover_die
 				digit = absi(int(def.faces[_hover_face])) % 10
-	_set_link(board if seat >= 0 else -1, seat, digit, from_matrix)
+	_set_link(board if digit >= 0 else -1, seat, digit, from_matrix)
 
 func _set_link(board: int, seat: int, digit: int, from_matrix: bool) -> void:
 	if board == _link_board and seat == _link_seat and digit == _link_digit \
@@ -1206,22 +1210,26 @@ func _set_link(board: int, seat: int, digit: int, from_matrix: bool) -> void:
 func clear_link() -> void:
 	_set_link(-1, -1, -1, false)
 
-## Die Matrix-Zelle unter einem Display-Pixel: {die, digit}; {} = keine.
+## Die Matrix-Zelle unter einem Display-Pixel: {die, digit}; über Ziffer oder Summe einer Zeile
+## {die: -1, digit}; {} = keine.
 func matrix_cell_at(pixel: Vector2) -> Dictionary:
 	var rect := matrix_rect()
 	if not rect.has_point(pixel):
 		return {}
+	var board := _matrix_link_board()
+	var line := _matrix.row_at(pixel - rect.position)
+	if line >= 0:
+		return {"die": -1, "digit": line} if board >= 0 else {}
 	var seat := _matrix.die_at(pixel - rect.position)
 	var digit := _matrix.digit_at(pixel - rect.position)
-	var board := _matrix_link_board()
 	if seat < 0 or digit < 0 or not _die_exists(board, seat):
 		return {}
 	return {"die": seat, "digit": digit}
 
-## Die Seiten der Spalte slot auf Brett board, die die überfahrene Matrix-Zelle meint.
+## Die Seiten der Spalte slot auf Brett board, die die überfahrene Matrix-Zelle bzw. -Zeile meint.
 func linked_faces(board: int, slot: int) -> Array[int]:
 	var out: Array[int] = []
-	if not _link_from_matrix or board != _link_board or slot != _link_seat:
+	if not _link_from_matrix or board != _link_board or (_link_seat >= 0 and slot != _link_seat):
 		return out
 	var def := _shown_at(board, slot)
 	if def == null:

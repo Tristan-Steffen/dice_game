@@ -361,7 +361,7 @@ static func die_info(def: DieDefinition, action := "") -> Dictionary:
 	return {"title": title, "sub": "", "sub_tint": WorkshopView.MUTED_COLOR,
 		"body": body, "action": action, "die": def}
 
-## Ein STEMPEL: Name, Seltenheit·Sorte in der Sortenfarbe, Wirkung plus Netz-Zeile.
+## Ein STEMPEL: Name, Seltenheit·Sorte in der Farbe der Seltenheit, Wirkung plus Netz-Zeile.
 ## Die Sorte fällt weg, wenn sie schon der Titel ist (gewöhnliche Stempel heißen so).
 static func pack_info(pack: Pack, action := "") -> Dictionary:
 	if pack == null:
@@ -371,7 +371,7 @@ static func pack_info(pack: Pack, action := "") -> Dictionary:
 	var rarity := Pack.rarity_name(pack.rarity).capitalize()
 	return {"title": pack.display_name,
 		"sub": rarity if sort == pack.display_name else "%s%s%s" % [rarity, JOIN, sort],
-		"sub_tint": StampStoreView.pack_tint(pack),
+		"sub_tint": Pack.rarity_color(pack.rarity),
 		"body": Pack.info_body(pack), "action": action}
 
 ## Eine NETZ-ZELLE: sie gehört jemandem, und der steht im Titel.

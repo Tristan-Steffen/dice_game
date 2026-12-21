@@ -1,7 +1,7 @@
 class_name Pot
 extends RefCounted
-## Der EINE Topf (docs/plan_gems.md): Gems je Stückelung und der Faktor aus den geschafften
-## Runden der Etappe. Rein; was beim Nehmen wohin geht, bucht GameRun.
+## Der EINE Topf (docs/plan_gems.md): Gems je Stückelung und die Beute. Rein; was beim Nehmen
+## wohin geht, bucht GameRun.
 
 ## Stückelungen 2-5-10 in drei Größen; der 5000er entsteht nur durch Verschmelzen.
 const DENOMS: Array[int] = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 5000]
@@ -32,29 +32,19 @@ const FUSES: Array = [[1, 2, 2], [2, 5, 10], [5, 2, 10], [10, 2, 20], [20, 5, 10
 	[100, 2, 200], [200, 5, 1000], [500, 2, 1000], [1000, 5, 5000]]
 ## Einzahlung je Hand: 100 · log10(1 + K · Punkte/Ziel), mindestens GEM_MIN. [U]
 const GEM_SCALE := 100.0
-const GEM_K := 1.0
+const GEM_K := 4.0  # Hände je Runde: r misst die Hand an ihrem Anteil am Ziel.
 const GEM_MIN := 1
 const GEM_JITTER := 0.1
 ## Höchstes Verhältnis vor dem log: INF und 1e308 bleiben endlich.
 const RATIO_CAP := 1e300
-## Faktor = 1 + KEEP_GAIN × keeps, höchstens MAX_KEEPS (×3).
-const KEEP_GAIN := 0.5
-const MAX_KEEPS := 4
 ## Rundungs-Spiel gegen 2,4 = 2,3999…
 const EPS := 0.000001
 
 var gems := empty_gems()
-var keeps := 0
 ## Geprägte Stücke (PotPrize: kind, tier, pack | part | charm), die bis zum Boss im Topf liegen.
 var loot: Array[Dictionary] = []
 
-func factor() -> float:
-	return 1.0 + KEEP_GAIN * float(keeps)
-
-static func factor_of(keep_count: int) -> float:
-	return 1.0 + KEEP_GAIN * float(clampi(keep_count, 0, MAX_KEEPS))
-
-## Rohwert einer Hand vor Faktor und Zufall: 100 · log10(1 + K · r), r geklemmt.
+## Rohwert einer Hand vor Gewinn und Zufall: 100 · log10(1 + K · r), r geklemmt.
 static func hand_worth(points: float, goal: float) -> float:
 	var r := points / maxf(goal, 1.0) if not is_nan(points) else 0.0
 	r = clampf(r, 0.0, RATIO_CAP) if not is_inf(r) else (RATIO_CAP if r > 0.0 else 0.0)
@@ -165,13 +155,6 @@ func shatter(share: float, rng: RandomNumberGenerator = null) -> Dictionary:
 				break
 	return lost
 
-## Senkt den Faktor um so viele halbe Schritte, nie unter ×1.
-func lower(steps: int) -> void:
-	keeps = clampi(keeps - steps, 0, MAX_KEEPS)
-
-func keep() -> void:
-	keeps = mini(keeps + 1, MAX_KEEPS)
-
 func value() -> int:
 	return value_of(gems)
 
@@ -180,7 +163,7 @@ func value_with(bonus := 0.0) -> int:
 	return int(floor(float(value()) * (1.0 + maxf(bonus, 0.0)) + EPS))
 
 ## Gibt amount vom Wert samt bonus aus; der Rest, auf den echten Wert zurückgerechnet und nie mehr als
-## liegt, wird neu gestückelt und verschmolzen. Der Faktor bleibt. {value, spent, left}.
+## liegt, wird neu gestückelt und verschmolzen. {value, spent, left}.
 func spend(amount: int, bonus := 0.0, rng: RandomNumberGenerator = null) -> Dictionary:
 	var worth := value_with(bonus)
 	var used := clampi(amount, 0, worth)
@@ -216,7 +199,7 @@ func shatter_loot(share: float, rng: RandomNumberGenerator = null) -> Array[Dict
 	loot = kept
 	return lost
 
-## Leert die Gems; liefert, was lag. Faktor und Beute bleiben.
+## Leert die Gems; liefert, was lag. Die Beute bleibt.
 func clear() -> Dictionary:
 	var out := gems.duplicate()
 	gems = empty_gems()

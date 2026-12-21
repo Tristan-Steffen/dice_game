@@ -57,12 +57,12 @@ func _money(entries: Array[Dictionary], patch_id: String) -> int:
 func test_empty_rig_exits_early() -> void:
 	var rig := ExpansionRig.new()
 	assert_true(rig.is_empty())
-	assert_eq(rig.hand_steps(FH, {"keeps": 4}).size(), 0)
+	assert_eq(rig.hand_steps(FH, {"postponed": 4}).size(), 0)
 	assert_eq(rig.final_steps(FH, {}).size(), 0)
 	assert_eq(rig.shader_growth(FH, {"materials": ["gold"]}).size(), 0)
 	assert_eq(rig.fumble_loss(), 0.5)
 	assert_eq(rig.pot_loss(), ExpansionRig.FUMBLE_POT_LOSS)
-	assert_eq(rig.fumble_keep_loss(4), ExpansionRig.FUMBLE_KEEP_LOSS)
+	assert_true(rig.lever_deal_allowed())
 	assert_eq(rig.deposit_bonus(), 0.0)
 	assert_eq(rig.keep_income(), 0)
 	assert_eq(rig.pot_locked(), "")
@@ -277,7 +277,7 @@ func _v(patch_id: String, rarity := COM) -> float:
 func test_backup_base_rules() -> void:
 	var rig := _rig_on(Expansion.BACKUP)
 	assert_eq(rig.pot_loss(), ExpansionRig.BACKUP_POT_LOSS)
-	assert_eq(rig.fumble_keep_loss(3), 0, "der Faktor sinkt nicht")
+	assert_true(rig.lever_deal_allowed())
 	assert_eq(rig.take_bonus(), 0.0)
 	assert_eq(rig.pot_locked(), "")
 
@@ -294,11 +294,12 @@ func test_archive() -> void:
 	assert_almost_eq(_rig(Patch.ARCHIVE, 5, LEG).begin_round({"pot_filled": true})["pot_growth"], 0.5, 0.0001)
 	assert_eq(_rig(Patch.ARCHIVE).begin_round({"pot_filled": false})["pot_growth"], 0.0)
 
-func test_release() -> void:
-	assert_almost_eq(_mult(_rig(Patch.RELEASE).hand_steps(FH, {"keeps": 4}), Patch.RELEASE), 4 * _v(Patch.RELEASE), 0.001)
-	assert_almost_eq(_mult(_rig(Patch.RELEASE, 5, LEG).hand_steps(FH, {"keeps": 4}), Patch.RELEASE),
-		20 * _v(Patch.RELEASE, LEG), 0.001)
-	assert_eq(_rig(Patch.RELEASE).hand_steps(FH, {"keeps": 0}).size(), 0, "bei ×1 nichts")
+func test_release_pays_per_postponement() -> void:
+	assert_eq(Patch.CATALOG[Patch.RELEASE]["values"], [1, 2, 3, 5, 7])
+	assert_almost_eq(_mult(_rig(Patch.RELEASE).hand_steps(FH, {"postponed": 2}), Patch.RELEASE), 2 * _v(Patch.RELEASE), 0.001)
+	assert_almost_eq(_mult(_rig(Patch.RELEASE, 5, LEG).hand_steps(FH, {"postponed": 2}), Patch.RELEASE),
+		10 * _v(Patch.RELEASE, LEG), 0.001)
+	assert_eq(_rig(Patch.RELEASE).hand_steps(FH, {"postponed": 0}).size(), 0, "ohne Aufschub nichts")
 
 func test_maintenance() -> void:
 	assert_eq(_rig(Patch.MAINTENANCE).keep_income(), 2)
@@ -312,7 +313,7 @@ func test_snapshot() -> void:
 func test_cold_storage() -> void:
 	var rig := _rig(Patch.COLD_STORAGE)
 	assert_eq(rig.pot_loss(), 0.0)
-	assert_eq(rig.fumble_keep_loss(3), 3, "der Faktor fällt auf ×1")
+	assert_false(rig.lever_deal_allowed(), "AUFSCHIEBEN bietet nur den Vorschuß")
 	assert_eq(rig.pot_locked(), "")
 	assert_false(rig.patch_offerable(Patch.REDUNDANCY))
 

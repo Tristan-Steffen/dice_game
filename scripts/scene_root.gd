@@ -1082,13 +1082,14 @@ func _place_workshop_strip() -> Rect2:
 	table_screen.place_workshop_window(bounds)
 	table_screen.place_press_bench(_bank_px)
 	_place_press_bench_body()
+	_place_digit_matrix_body()
 	var quiet: Array[Rect2] = []
-	# Ruhig liegt nur, was die Bank wirklich belegt: Brett samt Steigleitung, Tasten, Streifen.
+	# Ruhig liegt nur, was die Bank wirklich belegt: Brett samt Steigleitung, Tasten, Band, Info; die Matrix ist ein Möbel.
 	var bank_bench: Rect2 = _bank_px["bench"]
 	var bank_board: Rect2 = _bank_px["board"]
 	quiet.append(Rect2(bank_bench.position, Vector2(bank_board.end.x - bank_bench.position.x,
 		bank_bench.size.y)).grow(u))
-	for part: String in ["keys", "band", "matrix", "info"]:
+	for part: String in ["keys", "band", "info"]:
 		quiet.append((_bank_px[part] as Rect2).grow(u))
 	quiet.append((frame["store"] as Rect2).grow(u))
 	table_screen.store_rect = frame["store"]
@@ -1403,7 +1404,7 @@ func _setup_panels() -> void:
 	else:
 		$UI.add_child(boss_offer_view)
 	boss_offer_view.accepted.connect(_decide_boss.bind(true))
-	boss_offer_view.postponed.connect(_decide_boss.bind(false))
+	boss_offer_view.postponed.connect(func(deal_index: int) -> void: _decide_boss(false, deal_index))
 	# Das Wett-Angebot liegt vor dem ersten Wurf ebenfalls auf dem Grubenboden.
 	pit_bet_offer_view = PitBetOfferView.new()
 	if table_screen != null:
@@ -1593,7 +1594,7 @@ func _on_title_new_game() -> void:
 
 func _begin_fresh_run() -> void:
 	_reset_game()
-	# Der Aufbau (30 Würfel neu bauen) kostet ein Fünftel einer Sekunde. Er läuft
+	# Der Aufbau (alle Würfel neu bauen) kostet ein Fünftel einer Sekunde. Er läuft
 	# im dunklen Moment ab; Einblende und Rückzieher starten erst danach, sonst
 	# fräße der Ruck ihre ersten Bilder.
 	await get_tree().process_frame
@@ -6858,6 +6859,7 @@ const BENCH_DISCHARGE_LOW := 0.8
 const BENCH_BLOOM_BASIS := Basis(Vector3(0, 0, 1), Vector3(0, 1, 0), Vector3(-1, 0, 0))
 
 var press_bench_body: PressBenchBody
+var digit_matrix_body: DigitMatrixBody
 ## Die Würfel des Bank-Blocks (im Flug, beim Aufklappen oder offen): Definition → DieBloom;
 ## Meta "bay" = Brett × BLOCK + Spalte.
 var _bench_blooms := {}
@@ -6928,6 +6930,7 @@ func _sync_bench_dice() -> void:
 		if not _bench_blooms.is_empty() or not _bench_homing.is_empty():
 			_bench_dice_home_hard()
 		_sync_bench_body()
+		_sync_matrix_body()
 		return
 	var want: Array = _bench_bay_dice(bench)
 	for def: DieDefinition in _bench_blooms.keys():
@@ -6945,6 +6948,7 @@ func _sync_bench_dice() -> void:
 	_sync_bench_plates()
 	_sync_bench_souls()
 	_sync_bench_body()
+	_sync_matrix_body()
 
 func _bring_bloom(def: DieDefinition, bay: int) -> void:
 	var seat := pool_tray_view.slot_defs.find(def)
@@ -7232,6 +7236,28 @@ func _place_press_bench_body() -> void:
 	press_bench_body.setup(_bank_px, table_screen.pixel_to_world)
 	table_screen.set_raised_floor(_bank_px.get("sockel", Rect2()), PressBenchBody.SOCKEL, &"bench")
 
+## Baut die Ziffern-Matrix aus dem gemeldeten Grundriß (nur ein neuer baut); über dem Sockel
+## mißt der Zeiger auf Tastenhöhe.
+func _place_digit_matrix_body() -> void:
+	var bench := table_screen.press_bench if table_screen != null else null
+	if bench == null or bench.matrix_rect().size.x <= 0.0:
+		return
+	if digit_matrix_body == null or not is_instance_valid(digit_matrix_body):
+		digit_matrix_body = DigitMatrixBody.new()
+		digit_matrix_body.name = "DigitMatrixBody"
+		add_child(digit_matrix_body)
+	digit_matrix_body.setup(bench.matrix_view().body_rects(bench.matrix_rect().position), table_screen.pixel_to_world)
+	table_screen.set_raised_floor(bench.matrix_rect(), DigitMatrixBody.KEY_TOP, &"matrix")
+
+## Je Bild: der Stand der Matrix auf ihren Körper; sie steht, solange die Bank steht.
+func _sync_matrix_body() -> void:
+	if digit_matrix_body == null or not is_instance_valid(digit_matrix_body):
+		return
+	var bench := table_screen.press_bench
+	digit_matrix_body.visible = bench.visible
+	if bench.visible:
+		digit_matrix_body.seat(bench.matrix_view().body_state())
+
 # --- Die RIEGEL der PRÄGEBANK (Plan docs/plan_stempel_riegel.md, Welle 2) ----------------------
 # Jeder Stempel auf der Bank steckt als StampStick in einem LESER; auf dem
 # Brett liegt kein Körper, die Platten zeigen die Lage. Die Bank meldet, was wo steckt
@@ -7400,6 +7426,8 @@ func _bench_stamps_home_hard() -> void:
 	_press_burned.clear()
 	if press_bench_body != null and is_instance_valid(press_bench_body):
 		press_bench_body.settle_hard()
+	if digit_matrix_body != null and is_instance_valid(digit_matrix_body):
+		digit_matrix_body.settle_hard()
 	_sync_stamp_homing()
 
 ## Zwei Reihen des Vorrats tauschen als ganze Blöcke (false = abgelehnt).
@@ -10161,7 +10189,7 @@ func _resume_hand(line_up: bool) -> void:
 	_refresh_ui()
 
 ## Fumble: der ganze Block geht ohne Punkte in die Ablage, GameRun.resolve_failed_reroll bucht alles
-## Übrige (Punkte, Gems, Faktor, Zähler, Charms) - wie RoundEngine._on_farkle. Der Flickenteppich
+## Übrige (Punkte, Gems, Beute, Zähler, Charms) - wie RoundEngine._on_farkle. Der Flickenteppich
 ## rettet die Hand, die Phönixfeder schickt den Block ans Stapel-Ende.
 func _on_farkle() -> void:
 	var ids := run.charm_ids()
@@ -10215,7 +10243,7 @@ func _on_farkle() -> void:
 		_flash_charm_and_pad(ids.find(Charm.SHARD_COURT))
 	if bool(booking["point_free"]):
 		_flash_charm_and_pad(ids.find(Charm.CHIMNEY_SWEEP))
-		hand_note = "Schornsteinfeger: Fumble ohne Punktverlust – der Faktor hält, die Gems halbieren sich."
+		hand_note = "Schornsteinfeger: Fumble ohne Punktverlust – die Gems halbieren sich."
 	elif CharmEffects.farkle_doubles_points(ids) and float(booking["lost_points"]) == 0.0 and hand_total > 0.0:
 		_flash_charm_and_pad(ids.find(Charm.GRANDFATHER_CLOCK))
 		hand_note = "Standuhr: Fumble – die Rundenpunkte verdoppeln sich!"
@@ -11919,7 +11947,7 @@ func _pit_bet_offer_wanted() -> bool:
 		return false
 	return betting_open and gameplay_ui_state_visible and is_pit_focused and phase == Phase.IDLE \
 		and not has_rolled_current_hand and not _boss_waits() and not _pit_screen_covered() \
-		and not log_open and not _sheet_hides_pit() and not _pit_install_mode()
+		and _call_complete() and not log_open and not _sheet_hides_pit() and not _pit_install_mode()
 
 func _pit_bet_offer_open() -> bool:
 	return pit_bet_offer_view != null and pit_bet_offer_view.visible
@@ -11962,15 +11990,17 @@ func _open_boss_offer() -> void:
 	_place_boss_offer()
 	boss_offer_view.open(run.leg_state())
 
-## ANNEHMEN oder AUFSCHIEBEN: GameRun bucht, dann Zurren und Rundenbeginn-Wirkungen, wie
+## ANNEHMEN oder AUFSCHIEBEN mit Deal: GameRun bucht, dann Zurren und Rundenbeginn-Wirkungen, wie
 ## RoundEngine._start_decided_round.
-func _decide_boss(accept: bool) -> void:
+func _decide_boss(accept: bool, deal_index := 0) -> void:
 	if not _boss_waits() or phase != Phase.IDLE:
 		return
-	var booked := run.accept_boss() if accept else run.postpone_boss()
+	var booked := run.accept_boss() if accept else run.postpone_boss(deal_index)
 	if not booked:
 		return
 	_sfx(&"pack_confirm")
+	if not accept:
+		_play_deal(run.last_deal)
 	_note_bet_refund()
 	_refresh_side_bet_panel()
 	if boss_offer_view != null:
@@ -11983,7 +12013,8 @@ func _decide_boss(accept: bool) -> void:
 	_animate_points_to(hand_total, false)
 	_refresh_hub_info()
 	_refresh_ui()
-	if camera_rig.mode != CameraRig.Mode.WORKSHOP:
+	# Zur Werkstatt nur, wenn dort etwas zu prägen liegt.
+	if run.press_allowed() and not run.owned_packs.is_empty() and camera_rig.mode != CameraRig.Mode.WORKSHOP:
 		camera_rig.zoom_to(CameraRig.Mode.WORKSHOP)
 
 ## Rundenbeginn-Wirkungen (Charms und Boss-Kondition): Glückszahl, Drossel, Rampenlicht.
@@ -12190,7 +12221,7 @@ func _on_round_complete() -> void:
 			if phase != Phase.PAYOUT:
 				return
 		else:
-			_play_pot_raise(run.raise_pot())
+			_play_round_cleared_income(run.round_cleared_income())
 		# Die Seite steht still, bis der Spieler kassiert. Gepollt statt auf ein
 		# Signal gewartet: ein Reset darf nicht auf etwas warten, das nie kommt.
 		if payout_ledger != null:
@@ -13036,12 +13067,12 @@ func _sync_pot() -> void:
 	if not _pot_drops.is_empty() and not _pit_dice_lie():
 		_release_pot_drops()
 	var state := run.pot_state()
-	# Gems wie unter dem Glas (bis zur Zeremonie), der Faktor wie gebucht.
+	# Gems wie unter dem Glas (bis zur Zeremonie), der Hebel wie gebucht.
 	var view := state.duplicate()
 	if _pot_shown.has("gems"):
 		view["gems"] = _pot_shown["gems"]
 	# Liegt eine Karte oder Wahl auf dem Boden, deckt das Glas ganz: sonst liest sie sich über den Gems nicht.
-	pot_floor.set_cover(_boss_offer_open() or _rig_choice_open() or _pit_bet_offer_open())
+	pot_floor.set_cover(_boss_offer_open() or _rig_choice_open() or _pit_bet_offer_open() or _sheet_hides_pit())
 	pot_counter.seat(view)
 	pot_counter.visible = not _pit_screen_covered()
 	if pot_loot != null:
@@ -13112,7 +13143,7 @@ func _release_pot_drops() -> void:
 	_pot_drops.clear()
 	_sfx(&"energy_gain")
 
-## Fumble (gebucht): die verlorenen Gems fallen durch den Abfluß; ein gesunkener Faktor pulst nicht.
+## Fumble (gebucht): die verlorenen Gems fallen durch den Abfluß.
 func _play_pot_fumble(booking: Dictionary) -> void:
 	_pot_drops.clear()
 	var lost: Dictionary = booking.get("pot_lost", {})
@@ -13137,7 +13168,7 @@ func _pot_wait(seconds: float, launched: GameRun) -> bool:
 ## Grube, die Einzahlung des Bosses fällt, dann bucht take_pot ALLES in einem Zug; die Zeremonie zeigt
 ## nur: die Beute steigt aufs Glas, die Gems verschmelzen zum Licht, das seine Gewinne von oben nach
 ## unten auswirft, die Namen stehen, dann gehen alle ihre Wege und der Rest fällt zurück. Ein Klick
-## springt ans Ende; ohne Beute und Gewinne fällt nur der Faktor.
+## springt ans Ende; ohne Beute und Gewinne bleibt alles liegen.
 func _pot_payout_hold() -> void:
 	if run == null or not run.pot_payout_pending:
 		return
@@ -13351,16 +13382,19 @@ func _book_pot_take() -> Dictionary:
 			_pot_withheld.append(int(uid))
 	return receipt
 
-## Der Faktor ist gestiegen (gebucht): er pulst; Wartungsvertrag zahlt als Licht von der Grube.
-func _play_pot_raise(receipt: Dictionary) -> void:
-	if receipt.is_empty():
-		return
-	_pot_shown["factor"] = receipt["factor"]
-	if pot_floor != null:
-		pot_floor.pulse()
+## Die normale Runde ist geschafft (gebucht): der Wartungsvertrag zahlt als Licht von der Grube.
+func _play_round_cleared_income(receipt: Dictionary) -> void:
 	if int(receipt.get("money", 0)) > 0:
 		_ledger_money("pot_keep", "Wartungsvertrag", int(receipt["money"]))
-	_sfx(&"energy_gain")
+		_sfx(&"energy_gain")
+
+## Der Deal des Aufschiebens (gebucht): der Vorschuß rollt ein wie eine Hand, der Hebel pulst den Topf.
+func _play_deal(deal: Dictionary) -> void:
+	var receipt: Dictionary = deal.get("receipt", {})
+	if not receipt.is_empty():
+		_play_pot_deposits([receipt] as Array[Dictionary])
+	if not deal.is_empty() and pot_floor != null:
+		pot_floor.pulse()
 
 ## Der fünfte Boss ist geschlagen: das eigene Ende am Titel, wie die Niederlage.
 func _show_run_won() -> void:
@@ -13784,7 +13818,7 @@ func _undo_button_hit(pixel: Vector2) -> bool:
 	return _undo_button != null and _undo_button.visible \
 		and Rect2(_undo_button.position, _undo_button.size).has_point(pixel)
 
-## Undo von Hand: kostet nichts; Gems und Faktor bleiben, die Würfel gleiten zurück.
+## Undo von Hand: kostet nichts; die Gems bleiben, die Würfel gleiten zurück.
 func _on_undo_pressed() -> void:
 	if run == null or phase != Phase.IDLE or not run.undo_available():
 		return

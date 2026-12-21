@@ -329,12 +329,10 @@ func test_the_preview_is_the_booking_of_the_precise_slices() -> void:
 
 func test_every_shelf_card_carries_a_stamp_and_charges() -> void:
 	for rarity in Pack.RARITIES:
-		var recipe: Dictionary = BossStamp.CARD_RECIPES[rarity]
 		for i in 20:
 			var pack := Pack.number_pack(null, rarity)
 			assert_not_null(pack.stamp)
-			if not pack.stamp.is_factor():
-				assert_eq(BossStamp.shape_class(pack.stamp.shape_id), String(recipe["class"]))
+			assert_false(pack.stamp.is_factor())
 			assert_eq(pack.stamp.size(), (BossStamp.SHAPES[pack.stamp.shape_id] as Array).size())
 			assert_between(pack.charges_max, 1, 3)
 			assert_eq(pack.charges, pack.charges_max)

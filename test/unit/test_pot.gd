@@ -43,17 +43,18 @@ func test_value_sums_the_denominations_and_total_counts_pieces() -> void:
 
 # --- Einzahlung je Hand ------------------------------------------------------------------
 
-func test_the_formula_hits_its_targets_before_roll_and_factor() -> void:
-	assert_eq(roundi(Pot.hand_worth(10.0, 1.0)), 104, "10× Blind ≈ 104")
-	assert_eq(roundi(Pot.hand_worth(1e50, 1.0)), 5000, "10^50× Blind = 5000")
-	assert_almost_eq(Pot.hand_worth(1.0, 1.0), 30.103, 0.01, "der Blind selbst")
-	assert_eq(Pot.hand_value(10.0, 1.0, 1.0), 104)
-	assert_eq(Pot.hand_value(10.0, 1.0, 2.0), 208, "Faktor vervielfacht")
+func test_the_formula_hits_its_targets_before_roll_and_gain() -> void:
+	assert_eq(roundi(Pot.hand_worth(2.5, 1.0)), 104, "10× Handanteil ≈ 104")
+	assert_eq(roundi(Pot.hand_worth(2.5e49, 1.0)), 5000, "10^50× Handanteil = 5000")
+	assert_almost_eq(Pot.hand_worth(0.25, 1.0), 30.103, 0.01, "der Handanteil selbst")
+	assert_almost_eq(Pot.hand_worth(1.0, 1.0), 69.897, 0.01, "der ganze Blind in einer Hand")
+	assert_eq(Pot.hand_value(2.5, 1.0, 1.0), 104)
+	assert_eq(Pot.hand_value(2.5, 1.0, 2.0), 208, "der Gewinn vervielfacht")
 
 func test_infinite_points_stay_finite() -> void:
 	var worth := Pot.hand_worth(INF, 400.0)
 	assert_false(is_inf(worth) or is_nan(worth))
-	assert_almost_eq(worth, 30000.0, 1.0, "geklemmt auf 1e300")
+	assert_almost_eq(worth, 30060.2, 1.0, "geklemmt auf 1e300")
 	assert_eq(Pot.hand_worth(NAN, 400.0), 0.0)
 	assert_eq(Pot.hand_value(INF, 400.0, 3.0), roundi(worth * 3.0))
 
@@ -62,9 +63,9 @@ func test_every_taken_hand_pays_at_least_the_floor() -> void:
 	assert_eq(Pot.hand_value(1.0, 400.0, 1.0), Pot.GEM_MIN)
 	assert_eq(Pot.hand_value(-5.0, 400.0, 1.0), Pot.GEM_MIN)
 
-func test_pay_hand_gems_books_the_value_with_roll_factor_and_weight() -> void:
+func test_pay_hand_gems_books_the_value_with_roll_lever_and_weight() -> void:
 	run.round_goal = 100
-	run.pot.keeps = 2
+	run.round_gem_mult = 2
 	for i in 30:
 		var before := run.pot.value()
 		var r := run.pay_hand_gems(1000.0, _rng(i))
@@ -74,7 +75,7 @@ func test_pay_hand_gems_books_the_value_with_roll_factor_and_weight() -> void:
 		assert_eq(int(r["value"]) + int(r["minted"]), v, "geprägt und eingezahlt ergeben die Hand")
 		assert_eq(run.pot.value() - before, int(r["value"]), "der Rest ist gebucht")
 		assert_eq(Pot.value_of(r["added"]), int(r["value"]), "die Stücke ergeben den Rest")
-	assert_eq(run.pot.keeps, 2, "Einzahlen ändert den Faktor nicht")
+	assert_eq(run.round_gem_mult, 2, "Einzahlen ändert den Hebel nicht")
 
 func test_the_boss_round_doubles_each_hand() -> void:
 	run.round_goal = 100
@@ -165,20 +166,6 @@ func test_add_value_adds_new_pieces() -> void:
 	assert_eq(pot.value(), 30)
 	assert_eq(pot.gems, added)
 
-# --- Faktor -----------------------------------------------------------------------------
-
-func test_the_factor_climbs_by_half_up_to_three() -> void:
-	var pot := Pot.new()
-	assert_almost_eq(pot.factor(), 1.0, 0.0001)
-	for i in 10:
-		pot.keep()
-	assert_eq(pot.keeps, Pot.MAX_KEEPS)
-	assert_almost_eq(pot.factor(), 3.0, 0.0001)
-	pot.lower(2)
-	assert_almost_eq(pot.factor(), 2.0, 0.0001)
-	pot.lower(9)
-	assert_almost_eq(pot.factor(), 1.0, 0.0001, "nie unter ×1")
-
 # --- Zerspringen und Nehmen -------------------------------------------------------------
 
 func test_shatter_keeps_the_rounded_down_rest_of_the_pieces() -> void:
@@ -202,7 +189,6 @@ func test_shatter_draws_per_piece_not_per_denomination() -> void:
 
 func test_spend_takes_the_amount_and_splits_the_rest_anew() -> void:
 	var pot := Pot.new()
-	pot.keeps = 3
 	pot.gems = _gems({1: 5, 2: 3, 10: 1})
 	var r := pot.spend(15, 0.0, _rng(1))
 	assert_eq(int(r["value"]), 21)
@@ -210,7 +196,6 @@ func test_spend_takes_the_amount_and_splits_the_rest_anew() -> void:
 	assert_eq(int(r["left"]), 6)
 	assert_eq(pot.value(), 6, "der Rest liegt neu gestückelt im Topf")
 	assert_eq(int(pot.gems[5000]), 0)
-	assert_eq(pot.keeps, 3, "den Faktor setzt erst take_pot")
 
 func test_spend_counts_the_bonus_back_to_the_real_value() -> void:
 	var pot := Pot.new()
@@ -269,24 +254,21 @@ func test_no_boss_win_no_take() -> void:
 	assert_eq(run.pot.value(), 260, "nichts gebucht")
 
 func test_take_books_loot_and_prizes_and_keeps_the_rest() -> void:
-	run.pot.gems = _gems({1000: 1, 100: 9})
-	run.pot.keeps = 2
+	run.pot.gems = _gems({1000: 1, 100: 3, 10: 3})
 	var loot := _piece(Pack.RARITY_RARE)
 	run.pot.add_loot(loot)
 	_open_take()
 	var prizes := run.pot_prizes.duplicate()
-	assert_eq(prizes.size(), 3, "1900: 2 selten, 1 gewöhnlich")
+	assert_eq(prizes.size(), 3, "1330: 2 selten, 1 gewöhnlich")
 	var r := run.take_pot()
 	assert_false(r.is_empty())
 	assert_false(run.pot_payout_pending)
 	assert_true(run.pot_prizes.is_empty())
 	assert_true(run.pot.loot.is_empty(), "die Beute ist genommen")
 	assert_eq((r["loot"] as Array).size(), 1)
-	assert_eq(int(r["value"]), 1900)
+	assert_eq(int(r["value"]), 1330)
 	assert_eq(int(r["left"]), 0)
 	assert_eq(run.pot.value(), 0)
-	assert_almost_eq(float(r["factor_before"]), 2.0, 0.0001)
-	assert_almost_eq(run.pot.factor(), 1.0, 0.0001)
 	assert_true(run.owned_packs.has(loot["pack"]), "das gezeigte Stück ist das gebuchte")
 	for item: Dictionary in prizes:
 		match String(item["kind"]):
@@ -301,7 +283,9 @@ func test_take_grants_charms_into_free_projectors_else_money() -> void:
 	var charm := _legendary_charm()
 	run.pot_payout_pending = true
 	run.pot_prizes.assign([{"kind": PotPrize.ITEM_CHARM, "tier": Pack.RARITY_LEGENDARY, "charm": charm}])
-	run.pot.gems[1000] = 8
+	run.pot.gems[1000] = 5
+	run.pot.gems[500] = 1
+	run.pot.gems[100] = 1
 	var before := run.owned_charms.size()
 	var r := run.take_pot()
 	assert_eq(run.owned_charms.size(), before + 1, "der Charm steckt im Projektor")
@@ -349,29 +333,21 @@ func test_a_full_store_lets_stamps_wait() -> void:
 	assert_eq(run.owned_packs.size(), GameRun.STORE_CAPACITY)
 	assert_eq(run.store_waiting.size(), 1)
 
-func test_a_cleared_round_raises_the_factor_once() -> void:
+func test_a_cleared_round_pays_its_income_once() -> void:
 	_fill()
-	var r := run.raise_pot()
-	assert_almost_eq(float(r["factor_before"]), 1.0, 0.0001)
-	assert_almost_eq(float(r["factor"]), 1.5, 0.0001)
+	var r := run.round_cleared_income()
 	assert_eq(int(r["money"]), 0)
 	assert_eq(run.money, 0, "nichts genommen")
-	assert_true(run.raise_pot().is_empty(), "einmal je Runde")
+	assert_eq(run.pot.value(), 260, "der Topf bleibt, wie er ist")
+	assert_true(run.round_cleared_income().is_empty(), "einmal je Runde")
 	run.advance_round()
 	assert_eq(run.round_number, 2)
 	run.apply_round_start_charms()
-	assert_almost_eq(float(run.raise_pot()["factor"]), 2.0, 0.0001)
+	assert_false(run.round_cleared_income().is_empty(), "die nächste Runde zahlt wieder")
 
-func test_the_factor_stops_at_three() -> void:
-	for i in Pot.MAX_KEEPS + 2:
-		run.apply_round_start_charms()
-		run.raise_pot()
-	assert_almost_eq(run.pot.factor(), 3.0, 0.0001)
-
-func test_the_boss_round_does_not_raise_the_factor() -> void:
+func test_the_boss_round_pays_no_round_income() -> void:
 	run.in_boss_round = true
-	assert_true(run.raise_pot().is_empty())
-	assert_almost_eq(run.pot.factor(), 1.0, 0.0001)
+	assert_true(run.round_cleared_income().is_empty())
 
 func test_an_untaken_pot_is_taken_before_the_next_round() -> void:
 	run.pot.gems[100] = 10
@@ -392,7 +368,7 @@ func test_the_boss_win_deposits_and_rolls_the_prizes() -> void:
 	run.pot.gems[100] = 6
 	var reward := run.grant_boss_reward(_rng())
 	var receipt: Dictionary = reward["receipt"]
-	assert_eq(int(receipt["value"]), GameRun.BOSS_POT_GEMS + GameRun.BOSS_POT_GEMS_STEP, "genau, ohne Zufall")
+	assert_eq(int(receipt["value"]), GameRun.BOSS_POT_GEMS, "genau, ohne Zufall, Aufschübe heben nichts")
 	assert_true(run.pot_payout_pending)
 	assert_eq(PotPrize.signature(run.pot_prizes).size(), PotPrize.counts(run.pot.value()).reduce(
 		func(a: int, b: int) -> int: return a + b, 0))
@@ -402,15 +378,16 @@ func test_the_boss_win_deposits_and_rolls_the_prizes() -> void:
 
 func test_the_pot_state() -> void:
 	run.round_goal = 100
-	run.pot.keeps = 1
+	run.round_gem_mult = 4
 	run.pot.gems = _gems({1: 3, 5: 1, 10: 1})
 	var state := run.pot_state()
 	assert_false(state.has("next_range"), "keine Spanne der nächsten Einzahlung")
-	assert_almost_eq(float(state["factor"]), 1.5, 0.0001)
+	assert_false(state.has("factor"), "kein Faktor mehr")
+	assert_eq(int(state["gem_mult"]), 4, "der Hebel der Runde")
 	assert_eq(int(state["total"]), 5)
 	assert_eq(int(state["value"]), 18)
 	assert_eq(int(state["gems"][5]), 1)
-	assert_eq(int(state["boss_gems"]), roundi(GameRun.BOSS_POT_GEMS * 1.5))
+	assert_eq(int(state["boss_gems"]), GameRun.BOSS_POT_GEMS)
 	assert_true((state["prizes"] as Array).is_empty())
 	assert_true((state["loot"] as Array).is_empty())
 	assert_eq(state["counts"], [0, 0, 0, 0] as Array[int], "18 Gems kaufen nichts")
@@ -422,14 +399,14 @@ func test_the_pot_state() -> void:
 
 func test_a_fumble_halves_the_gems() -> void:
 	run.pot.gems[1] = 10
-	run.pot.keeps = 2
 	var r := run.book_fumble(false)
 	assert_eq(int(run.pot.gems[1]), 5)
 	assert_eq(int((r["pot_lost"] as Dictionary)[1]), 5)
 	assert_true((r["loot_lost"] as Array).is_empty())
 
-func test_the_boss_deposit_is_exact_and_grows_per_delay() -> void:
-	run.pot.keeps = 2
+func test_the_boss_deposit_is_exact_and_only_the_increment_raises_it() -> void:
 	run.postponed = 2
-	assert_eq(run.boss_pot_value(), roundi((GameRun.BOSS_POT_GEMS + 2 * GameRun.BOSS_POT_GEMS_STEP) * 2.0))
-	assert_eq(run.boss_pot_value(0), roundi(GameRun.BOSS_POT_GEMS * 2.0))
+	assert_eq(run.boss_pot_value(), GameRun.BOSS_POT_GEMS, "Aufschübe heben ihn nicht")
+	run.rig.add(Expansion.BACKUP)
+	run.rig.install(Patch.make(Patch.INCREMENT, Patch.Rarity.RARE))
+	assert_eq(run.boss_pot_value(), roundi(GameRun.BOSS_POT_GEMS * (1.0 + run.pot_deposit_bonus())))

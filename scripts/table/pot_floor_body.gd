@@ -134,7 +134,7 @@ const NOZZLE_REACH := 0.9
 const SEAM_HALF_Z := 2.4
 const MATERIALIZE_TIME := 0.3
 const RING_COLOR := Color(0.8, 0.6, 0.24)
-## Der Faktor ist weiß wie im Hub.
+## Der Topf ist weiß wie seine Zählleiste.
 const PULSE_COLOR := Color(1.0, 1.0, 1.0)
 const ALARM := Color(1.0, 0.25, 0.3)
 
@@ -1267,7 +1267,7 @@ func open_glass(seconds: float) -> void:
 func merging() -> bool:
 	return not _merge.is_empty()
 
-## Der Faktor steigt: Haufen und Messing pulsen einmal weiß.
+## Ein Deal greift (Vorschuß oder Hebel): Haufen und Messing pulsen einmal weiß.
 func pulse() -> float:
 	_settled = false
 	_pulse = _clock

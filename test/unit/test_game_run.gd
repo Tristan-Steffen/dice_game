@@ -552,7 +552,8 @@ func test_postponing_plays_another_growing_round_and_raises_the_number():
 	assert_almost_eq(run.blind_value, value * (1.0 + GameRun.blind_growth(GameRun.LEG_ROUNDS + 1)), 0.001)
 	run.advance_round()
 	assert_true(run.boss_pending(), "nach der Aufschub-Runde ein neues Angebot")
-	assert_eq(int(run.leg_state()["offer"]["boss_gems"]), run.boss_pot_value(1), "je Aufschub mehr")
+	assert_eq(int(run.leg_state()["offer"]["boss_gems"]), GameRun.BOSS_POT_GEMS, "der Aufschub hebt die Boss-Einzahlung nicht")
+	assert_eq(run.boss_deals().size(), GameRun.DEAL_OFFER_COUNT, "das neue Angebot trägt neue Deals")
 
 func test_a_new_offer_never_repeats_the_last_condition():
 	for i in GameRun.LEG_ROUNDS:

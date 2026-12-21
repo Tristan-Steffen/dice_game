@@ -3,9 +3,9 @@ extends SceneTree
 ## Grubenboden unter der Würfelreihe; dazu Platzwahl, Übersicht, Boss-Wahl und Patch-Feld der Theke. Aufruf:
 ##   Godot --path . --resolution 1280x720 --position 4000,2400 --quit-after 9000 \
 ##     --script tools/godot_expansion_sheet_probe.gd
-## Bilder: E:/Generated Images/Fumble/datenblatt_2026-12-18/
+## Bilder: E:/Generated Images/Fumble/datenblatt_2026-12-21/
 
-const OUT := "E:/Generated Images/Fumble/datenblatt_2026-12-18/"
+const OUT := "E:/Generated Images/Fumble/datenblatt_2026-12-21/"
 const IDLE := 0
 const PAYOUT := 4
 const SHOP := 5
@@ -147,7 +147,7 @@ func _boss_choice() -> void:
 	var run := _run()
 	_rig([])
 	run.bosses_beaten = 1
-	run.expansion_offers.assign([Expansion.ROLLBACK, Expansion.PROGNOSE, Expansion.HOT_SWAP])
+	run.expansion_offers.assign([Expansion.ROLLBACK, Expansion.PROGNOSE])
 	game.set("phase", PAYOUT)
 	game.call("_boss_choice_hold")
 	await create_timer(CameraRig.ZOOM_DURATION + 1.8).timeout

@@ -28,25 +28,25 @@ func test_the_ladder_and_the_half_hand_price() -> void:
 	for tier in PotPrize.TIERS:
 		pot.append(PotPrize.price(tier))
 		hand.append(PotPrize.hand_price(tier))
-	assert_eq(pot, [8000, 2400, 800, 300] as Array[int])
-	assert_eq(hand, [4000, 1200, 400, 150] as Array[int])
+	assert_eq(pot, [5600, 1700, 560, 210] as Array[int])
+	assert_eq(hand, [2800, 850, 280, 105] as Array[int])
 	assert_almost_eq(PotPrize.HAND_RATE, 0.5, 0.0001)
 
 func test_counts_spend_top_down_and_keep_the_rest() -> void:
-	assert_eq(PotPrize.counts(1900), [0, 0, 2, 1] as Array[int], "das Beispiel: 2 selten, 1 gewöhnlich")
-	assert_eq(PotPrize.rest_of(1900), 0)
-	assert_eq(PotPrize.counts(299), [0, 0, 0, 0] as Array[int])
-	assert_eq(PotPrize.rest_of(299), 299, "unter 300 bleibt alles")
-	assert_eq(PotPrize.counts(100000), [12, 1, 2, 0] as Array[int])
-	assert_eq(PotPrize.rest_of(100000), 0)
-	assert_eq(PotPrize.counts(8000 + 2400 + 800 + 300 + 299), [1, 1, 1, 1] as Array[int])
+	assert_eq(PotPrize.counts(1330), [0, 0, 2, 1] as Array[int], "das Beispiel: 2 selten, 1 gewöhnlich")
+	assert_eq(PotPrize.rest_of(1330), 0)
+	assert_eq(PotPrize.counts(209), [0, 0, 0, 0] as Array[int])
+	assert_eq(PotPrize.rest_of(209), 209, "unter 210 bleibt alles")
+	assert_eq(PotPrize.counts(100000), [17, 2, 2, 1] as Array[int])
+	assert_eq(PotPrize.rest_of(100000), 70)
+	assert_eq(PotPrize.counts(5600 + 1700 + 560 + 210 + 209), [1, 1, 1, 1] as Array[int])
 
 func test_the_hand_tier_is_the_highest_paid_one() -> void:
-	assert_eq(PotPrize.hand_tier(149), -1, "um 1 verfehlt")
-	assert_eq(PotPrize.hand_tier(150), Pack.RARITY_COMMON, "genau getroffen")
-	assert_eq(PotPrize.hand_tier(399), Pack.RARITY_COMMON)
-	assert_eq(PotPrize.hand_tier(400), Pack.RARITY_RARE)
-	assert_eq(PotPrize.hand_tier(1200), Pack.RARITY_EPIC)
+	assert_eq(PotPrize.hand_tier(104), -1, "um 1 verfehlt")
+	assert_eq(PotPrize.hand_tier(105), Pack.RARITY_COMMON, "genau getroffen")
+	assert_eq(PotPrize.hand_tier(279), Pack.RARITY_COMMON)
+	assert_eq(PotPrize.hand_tier(280), Pack.RARITY_RARE)
+	assert_eq(PotPrize.hand_tier(850), Pack.RARITY_EPIC)
 	assert_eq(PotPrize.hand_tier(999999), Pack.RARITY_LEGENDARY, "die höchste gewinnt")
 
 # --- Chancen je Stück --------------------------------------------------------------------
@@ -116,7 +116,7 @@ func test_a_locked_type_drops_out() -> void:
 func test_one_roll_never_grabs_more_than_is_free() -> void:
 	var rng := _rng(11)
 	for i in 30:
-		var prizes := PotPrize.roll(run, 8000 * 12, rng)
+		var prizes := PotPrize.roll(run, 5600 * 12, rng)
 		assert_eq(prizes.size(), 12)
 		var parts := 0
 		var charms: Array[String] = []
@@ -164,7 +164,7 @@ func test_a_hand_below_the_cheapest_hand_price_never_mints() -> void:
 	PotPrize.MINT_CHANCE = 1.0
 	for i in 20:
 		var r := run.pay_hand_gems(0.5, _rng(i))
-		assert_lt(int(r["hand"]), 150)
+		assert_lt(int(r["hand"]), PotPrize.hand_price(Pack.RARITY_COMMON))
 		assert_true((r["loot"] as Dictionary).is_empty())
 	assert_true(run.pot.loot.is_empty())
 
@@ -184,25 +184,25 @@ func test_minted_parts_count_as_taken() -> void:
 
 func test_the_plan_example_with_fixed_rolls() -> void:
 	run.pot.gems = Pot.split(180, _rng(2))
-	# Runde 1: Hand 3 prägt gewöhnlich (151 → 1 Gem), Runde 2: Hand 2 prägt selten (405 → 5 Gems).
+	# Runde 1: Hand 3 prägt gewöhnlich (151 → 46 Gems), Runde 2: Hand 2 prägt selten (405 → 125 Gems).
 	run.pot.deposit_value(20 + 54)
 	var first := PotPrize.roll_piece(run, PotPrize.hand_tier(151), _rng(4))
 	run.pot.add_loot(first)
 	run.pot.deposit_value(151 - PotPrize.hand_price(PotPrize.hand_tier(151)))
 	run.pot.deposit_value(34 + 70)
-	assert_eq(run.pot.value(), 359)
+	assert_eq(run.pot.value(), 404)
 	assert_eq(int(first["tier"]), Pack.RARITY_COMMON)
 	run.pot.deposit_value(72)
 	var second := PotPrize.roll_piece(run, PotPrize.hand_tier(405), _rng(5))
 	run.pot.add_loot(second)
 	run.pot.deposit_value(405 - PotPrize.hand_price(PotPrize.hand_tier(405)))
-	assert_eq(run.pot.value(), 436)
+	assert_eq(run.pot.value(), 601)
 	assert_eq(int(second["tier"]), Pack.RARITY_RARE)
 	# Der Fumble: die Hälfte der Gems, der gewöhnliche Stempel fällt, das seltene Stück bleibt.
 	run.pot.gems = Pot.split(218, _rng(6))
 	run.pot.loot.assign([second])
-	run.pot.deposit_value(60 + 70 + 143 + 601 + 312 + 181 + 90 + 225)
-	assert_eq(run.pot.value(), 1900, "Boss besiegt: 1 900 Gems")
+	run.pot.deposit_value(60 + 70 + 143 + 431 + 312 + 96)
+	assert_eq(run.pot.value(), 1330, "Boss besiegt: 1 330 Gems")
 	run.in_boss_round = true
 	run.boss_paid = true
 	run.pot_payout_pending = true
@@ -212,7 +212,6 @@ func test_the_plan_example_with_fixed_rolls() -> void:
 	var r := run.take_pot()
 	assert_eq((r["loot"] as Array).size(), 1, "die Beute geht ganz an den Spieler")
 	assert_eq((r["prizes"] as Array).size(), 3)
-	assert_eq(int(r["spent"]), 1900)
+	assert_eq(int(r["spent"]), 1330)
 	assert_eq(int(r["left"]), 0, "Rest 0")
 	assert_eq(run.pot.value(), 0)
-	assert_almost_eq(run.pot.factor(), 1.0, 0.0001)

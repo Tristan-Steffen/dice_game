@@ -26,7 +26,7 @@ const CYAN := Color("#8be9fd")
 ## Zellgröße des Würfelnetzes und der Rand der Kachel darum. Die Augensumme
 ## braucht KEINEN eigenen Streifen mehr: sie sitzt in der leeren unteren rechten
 ## Kreuz-Ecke (DieNetView.total_badge), also wird die Kachel genau so groß wie
-## das Netz - alle 30 Kacheln teilen sich eine feste Fläche, jeder gesparte
+## das Netz - alle Kacheln teilen sich eine feste Fläche, jeder gesparte
 ## Streifen wird zu größeren Zellen.
 const DETAIL_CELL := 2.0
 const TILE_PAD := 0.4

@@ -20,14 +20,24 @@ const OP_MIRROR := "mirror"
 const OP_RASTER := "raster"
 const OP_PRISM := "prism"
 
-const OPERATOR_IDS := [OP_DOUBLER, OP_MIRROR, OP_RASTER, OP_PRISM]
+## Die Faktoren: ×4 auf einer Zelle, ×2 auf zwei.
+const OP_QUAD := "quad"
+const OP_TWIN := "twin"
+
+const OPERATOR_IDS := [OP_DOUBLER, OP_QUAD, OP_TWIN, OP_MIRROR, OP_RASTER, OP_PRISM]
+## Faktor-Operatoren: ihr Stempel trägt Faktor-Zellen [Zellen, Faktor].
+const FACTOR_OPERATORS := {OP_DOUBLER: [1, 2], OP_QUAD: [1, 4], OP_TWIN: [2, 2]}
 
 ## Die Ziel-Endziffer eines Rasters steht in der Zelle ("value"), gewürfelt 1-6.
 const RASTER_DIGITS := [1, 6]
 
 const OPERATORS := {
-	OP_DOUBLER: {"name": "Verdoppler", "glyph": "×2", "price": 12, "rarity": Pack.RARITY_LEGENDARY,
+	OP_DOUBLER: {"name": "Verdoppler", "glyph": "×2", "price": 12, "rarity": Pack.RARITY_EPIC,
 		"effect": "Verdoppelt diese Seite - Augen des Würfels samt bisherigen Boni"},
+	OP_QUAD: {"name": "Vervierfacher", "glyph": "×4", "price": 18, "rarity": Pack.RARITY_LEGENDARY,
+		"effect": "Vervierfacht diese Seite - Augen des Würfels samt bisherigen Boni"},
+	OP_TWIN: {"name": "Zwilling", "glyph": "×2", "price": 16, "rarity": Pack.RARITY_LEGENDARY,
+		"effect": "Verdoppelt zwei benachbarte Seiten - Augen des Würfels samt bisherigen Boni"},
 	OP_MIRROR: {"name": "Spiegel", "glyph": "⇄", "price": 11, "rarity": Pack.RARITY_EPIC,
 		"effect": "Kopiert die Summe dieser Seite auf die Gegenseite"},
 	OP_RASTER: {"name": "Raster", "glyph": "≈", "price": 12, "rarity": Pack.RARITY_EPIC,
@@ -73,6 +83,9 @@ static func operator_rarity(op_id: String) -> int:
 
 static func is_operator_id(op_id: String) -> bool:
 	return OPERATORS.has(op_id)
+
+static func is_factor_operator(op_id: String) -> bool:
+	return FACTOR_OPERATORS.has(op_id)
 
 ## --- Zellen --------------------------------------------------------------------
 

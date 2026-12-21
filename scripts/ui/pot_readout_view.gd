@@ -3,8 +3,8 @@ extends RefCounted
 ## Die EINE Quelle für die Farben der Gems und die Zahlentexte des Topfs (Zählleiste, Karte,
 ## Gewinntafel). Den Stand selbst zeigt die Zählleiste in der Grube (PotCounterBody, table/).
 
-## Weiß ist die Farbe des Topfs (Faktor und weiße Gems), nicht Gold: Gold ist Mult.
-const FACTOR_TEXT := Color(0.96, 0.97, 1.0)
+## Weiß ist die Farbe des Topfs (Hebel und weiße Gems), nicht Gold: Gold ist Mult.
+const POT_WHITE := Color(0.96, 0.97, 1.0)
 ## Saphir: tiefes Blau, deutlich dunkler als die Ansage (RigTable.CALL_COLOR) und weit weg vom Basis-Cyan.
 const SAPPHIRE := Color(0.13, 0.26, 0.86)
 ## Der 5000er: ein heller Grund, den der Shader voll regenbogen färbt.
@@ -23,7 +23,7 @@ static func color_tint(color: int) -> Color:
 			return Color(c.r, c.g, c.b, 1.0)
 		Pot.COLOR_PRISM:
 			return PRISM
-	return FACTOR_TEXT
+	return POT_WHITE
 
 ## Farbe eines Gems seiner Stückelung.
 static func tint(denom: int) -> Color:
@@ -46,7 +46,7 @@ static func total_of(counts: Dictionary) -> int:
 static func value_of(counts: Dictionary) -> int:
 	return Pot.value_of(counts)
 
-static func factor_text(factor: float) -> String:
+static func mult_text(factor: float) -> String:
 	var text := "%.1f" % factor
 	if text.ends_with(".0"):
 		text = text.left(-2)

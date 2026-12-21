@@ -12,10 +12,10 @@ Stand 2026-12-20: beschlossen und gebaut (2026-12-20). Ersetzt in `plan_topf_kri
 2. **Einzahlung je genommener Hand** (nie aus Balken, nie aus Fumble-Rückbau):
    ```
    r     = Punkte der Hand / Ziel der Runde      (normale Runde: Blind; Boss-Runde: Boss-Ziel)
-   wert  = 100 · log10(1 + k · r)                k = GEM_K = 1
+   wert  = 100 · log10(1 + k · r)                k = GEM_K = 4 (Hände je Runde)
    gems  = max(GEM_MIN, round(wert · Faktor · (1 + Inkrement) · Boss-Gewicht · Zufall(0,9…1,1)))
    ```
-   10× Blind ≈ 104, 10^50× Blind = 5000; r wird vor dem log auf höchstens 1e300 geklemmt (INF-fest). `gems` ist ein WERT, kein Stückzahl.
+   Ein Viertel des Blinds (der Handanteil) = 30, der ganze Blind ≈ 70, 10× Blind ≈ 161; r wird vor dem log auf höchstens 1e300 geklemmt (INF-fest). `gems` ist ein WERT, kein Stückzahl.
 3. **Stückelung 2-5-10** in drei Größen; Farbe = Ziffer, Größe = Zehnerstufe:
 
    | Größe | weiß | saphir | gold (Mult) | pink (Krit) | prismatisch |

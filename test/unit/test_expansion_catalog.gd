@@ -17,7 +17,7 @@ const TABLE := {
 	Patch.CRASHDUMP: [4, 7, 11, 16, 25], Patch.DIFF: [50, 75, 100, 150, 250], Patch.FALLBACK: [2, 4, 6, 8, 10],
 	Patch.VERSIONING: [10, 15, 20, 30, 40], Patch.ERROR_BOUNTY: [2, 4, 6, 9, 12], Patch.CLEAN_RUN: [3, 6, 9, 13, 18],
 	Patch.INCREMENT: [5, 10, 15, 20, 30], Patch.REDUNDANCY: [2, 4, 6, 8, 10], Patch.ARCHIVE: [2, 4, 6, 8, 10],
-	Patch.RELEASE: [0.5, 1, 1.5, 2.5, 3.5], Patch.MAINTENANCE: [2, 4, 6, 9, 12], Patch.SNAPSHOT: [5, 10, 15, 20, 30],
+	Patch.RELEASE: [1, 2, 3, 5, 7], Patch.MAINTENANCE: [2, 4, 6, 9, 12], Patch.SNAPSHOT: [5, 10, 15, 20, 30],
 	Patch.QUICKSTART: [8, 15, 25, 35, 50], Patch.CLOCK_RATE: [4, 8, 12, 18, 25], Patch.DRIVER: [10, 20, 30, 45, 60],
 	Patch.SIGNATURE: [25, 50, 75, 100, 150],
 	Patch.ADDRESS_SPACE: [10, 20, 30, 45, 60], Patch.UNDERFLOW: [5, 10, 15, 22, 30], Patch.UPTIME: [1, 2, 3, 4, 6],
@@ -102,7 +102,7 @@ func test_texts_carry_the_number_of_their_rarity() -> void:
 			assert_true(t.ends_with("."), t)
 			if not p.is_firmware:
 				assert_true(t.contains(Patch.number(p.value)), "%s: %s" % [patch_id, t])
-	assert_eq(Patch.make(Patch.RELEASE, Patch.Rarity.COMMON).text(), "+0,5 Mult je halbem Schritt des Faktors über ×1.")
+	assert_eq(Patch.make(Patch.RELEASE, Patch.Rarity.COMMON).text(), "+1 Mult je Aufschub dieser Etappe.")
 	assert_eq(Patch.make(Patch.ERROR_BOUNTY, Patch.Rarity.LEGENDARY).text(), "Rollback: +$12.")
 	assert_eq(Patch.text_for(Patch.CRASHDUMP, 125), "Zurückgerollte Hand: +125 Mult.")
 

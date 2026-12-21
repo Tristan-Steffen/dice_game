@@ -5,7 +5,7 @@ extends Node3D
 ## Änderung komplett neu gesetzt (siehe fill). Führt die Hebebühne draußen einen
 ## Platz (slot_riding), schweigt der Sitz-Takt.
 
-@export var rows: int = 5
+@export var rows: int = 4
 @export var columns: int = 6
 const SPACING := Vector2(2.94, 2.94)
 ## In BLÖCKEN (der Vorrat, Spieler-Wahl „A · Kassette“ 2026-12-07): die sechs Würfel einer Reihe

@@ -557,6 +557,28 @@ func test_a_matrix_cell_lights_its_faces() -> void:
 	assert_true((view.bay_state(0, 5)["linked"] as Array).is_empty())
 	assert_false(matrix.cell_hovered())
 
+## Ziffer links oder Summe rechts einer Zeile: auf jedem Würfel leuchten die Seiten dieser End-Ziffer.
+func test_a_matrix_row_lights_its_faces_on_every_die() -> void:
+	for slot in 6:
+		var die := run.owned_pool[view.row_of(0) * 6 + slot]
+		for face in 6:
+			die.faces[face] = 10 * slot + (5 if face == slot % 3 else 2)
+	view.clear()
+	var matrix := view.matrix_view()
+	for pixel: Vector2 in [view.matrix_rect().position + matrix.label_rect(5).get_center(),
+			view.matrix_rect().position + matrix.total_rect(5).get_center()]:
+		view.hover_at(pixel)
+		assert_eq(view.matrix_cell_at(pixel), {"die": -1, "digit": 5})
+		for slot in 6:
+			assert_eq(view.bay_state(0, slot)["linked"], [slot % 3] as Array[int], "Spalte %d" % slot)
+		assert_true(matrix.row_hovered())
+		assert_false(matrix.cell_hovered())
+	view.hover_at(view.matrix_rect().position + matrix.label_rect(7).get_center())
+	for slot in 6:
+		assert_true((view.bay_state(0, slot)["linked"] as Array).is_empty(), "die 7 trägt keiner")
+	view.clear_link()
+	assert_false(matrix.row_hovered())
+
 func test_a_face_lights_its_matrix_cell() -> void:
 	var die := run.owned_pool[view.row_of(0) * 6 + 2]
 	die.faces[4] = 238

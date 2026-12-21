@@ -50,7 +50,7 @@ func _fill(money: int, energy: int, goods: int) -> void:
 
 func _readout() -> void:
 	var counter := game.get("pot_counter") as PotCounterBody
-	print("PROBE zählleiste faktor=%s wert=%s selten=%s hauptgewinn=%s" % [counter.factor_label(),
+	print("PROBE zählleiste hebel=%s wert=%s selten=%s hauptgewinn=%s" % [counter.lever_label(),
 		counter.digits("value"), "", ""])
 
 func _play() -> void:
@@ -97,15 +97,15 @@ func _play() -> void:
 	# Das Nehmen nach dem Boss zeigt tools/godot_pot_take_probe.gd.
 	# Würfel liegen, die Knöpfe stehen.
 	_fill(26, 11, 7)
-	run.pot.keeps = 2
+	run.round_gem_mult = 3
 	game.call("_on_throw_button_pressed")
 	await _until(func() -> bool: return bool(game.get("has_rolled_current_hand")))
 	await _wait(1.5)
 	_readout()
 	_shot("wuerfel_knoepfe")
-	# Spät im Lauf: ein voller Topf bei ×3.
+	# Spät im Lauf: ein voller Topf mit Hebel ×5.
 	_fill(1460, 520, 210)
-	run.pot.keeps = 4
+	run.round_gem_mult = 5
 	await _frames(40)
 	_readout()
 	_shot("voller_topf")

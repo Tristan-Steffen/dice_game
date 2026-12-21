@@ -1,6 +1,6 @@
 class_name BossStamp
 extends Resource
-## Ein STEMPEL (Pack.stamp): eine Form aus 1-12 Zellen, jede trägt genau EINE Wirkung (eine StampNet-Zelle).
+## Ein STEMPEL (Pack.stamp): eine Form aus 1-16 Zellen, jede trägt genau EINE Wirkung (eine StampNet-Zelle).
 ## Er darf über jede Würfelkante laufen, gedreht in Vierteldrehungen, nie gespiegelt; gebucht wird in CardStamping.
 
 const PUNKT := "punkt"
@@ -22,6 +22,53 @@ const RING4 := "ring4"
 const BARREN := "barren"
 const TREPPE4 := "treppe4"
 const BLITZ5 := "blitz5"
+const L4 := "l4"
+const Z4 := "z4"
+const BLOCK6 := "block6"
+const KLAMMER := "klammer"
+const FAHNE := "fahne"
+const SCHLANGE := "schlange"
+const SCHWERT := "schwert"
+const HAMMER := "hammer"
+const KELCH := "kelch"
+const KEIL := "keil"
+const BOGEN := "bogen"
+const TRAEGER := "traeger"
+const LINSE := "linse"
+const RAMPE := "rampe"
+const PFANNE := "pfanne"
+const PLATTE := "platte"
+const BEIL := "beil"
+const WAPPEN := "wappen"
+const SCHLUESSEL := "schluessel"
+const DREIECK := "dreieck"
+const BRUECKE := "bruecke"
+const SCHAUFEL := "schaufel"
+const PORTAL := "portal"
+const SOCKEL := "sockel"
+const SCHARTE := "scharte"
+const ZANGE := "zange"
+const LUKE := "luke"
+const KASKADE := "kaskade"
+const FLANKE := "flanke"
+const TAFEL := "tafel"
+const ACHTECK := "achteck"
+const AMBOSS := "amboss"
+const LAWINE := "lawine"
+const SPORN := "sporn"
+const KIESEL := "kiesel"
+const ZINNE := "zinne"
+const SCHLOSS := "schloss"
+const KRISTALL := "kristall"
+const KUPPEL := "kuppel"
+const SCHLITZ := "schlitz"
+const WANNE := "wanne"
+const SIEB := "sieb"
+const KERBE := "kerbe"
+const LUECKE := "luecke"
+const NUT := "nut"
+const OESE := "oese"
+const SIEGEL := "siegel"
 
 ## Jede Form hängt über KANTEN zusammen (nie nur über Ecken).
 ## Form -> Zell-Versätze (Spalte, Zeile; Zeile wächst nach Bild-unten) in Ausgangslage.
@@ -50,32 +97,145 @@ const SHAPES := {
 	TREPPE4: [Vector2i(0, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(1, 2), Vector2i(2, 2),
 		Vector2i(2, 3), Vector2i(3, 3)],
 	BLITZ5: [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(2, 1), Vector2i(3, 1)],
+	L4: [Vector2i(0, 0), Vector2i(0, 1), Vector2i(0, 2), Vector2i(1, 2)],
+	Z4: [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(2, 1)],
+	BLOCK6: [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(0, 1), Vector2i(1, 1),
+		Vector2i(2, 1)],
+	KLAMMER: [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(3, 0), Vector2i(0, 1),
+		Vector2i(3, 1)],
+	FAHNE: [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(0, 2),
+		Vector2i(0, 3)],
+	SCHLANGE: [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(2, 1), Vector2i(2, 2),
+		Vector2i(3, 2)],
+	SCHWERT: [Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(2, 1), Vector2i(1, 2),
+		Vector2i(1, 3)],
+	HAMMER: [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(0, 1), Vector2i(1, 1),
+		Vector2i(2, 1), Vector2i(1, 2)],
+	KELCH: [Vector2i(0, 0), Vector2i(2, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(2, 1),
+		Vector2i(1, 2), Vector2i(1, 3)],
+	KEIL: [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(3, 0), Vector2i(0, 1),
+		Vector2i(1, 1), Vector2i(2, 1)],
+	BOGEN: [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(0, 1), Vector2i(2, 1),
+		Vector2i(0, 2), Vector2i(2, 2)],
+	TRAEGER: [Vector2i(0, 0), Vector2i(3, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(2, 1),
+		Vector2i(3, 1), Vector2i(0, 2), Vector2i(3, 2)],
+	LINSE: [Vector2i(1, 0), Vector2i(2, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(2, 1),
+		Vector2i(3, 1), Vector2i(1, 2), Vector2i(2, 2)],
+	RAMPE: [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(3, 0), Vector2i(0, 1),
+		Vector2i(1, 1), Vector2i(2, 1), Vector2i(0, 2)],
+	PFANNE: [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(0, 1), Vector2i(1, 1),
+		Vector2i(2, 1), Vector2i(1, 2), Vector2i(1, 3)],
+	PLATTE: [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(0, 1), Vector2i(1, 1),
+		Vector2i(2, 1), Vector2i(0, 2), Vector2i(1, 2), Vector2i(2, 2)],
+	BEIL: [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(3, 0), Vector2i(0, 1),
+		Vector2i(1, 1), Vector2i(2, 1), Vector2i(3, 1), Vector2i(0, 2)],
+	WAPPEN: [Vector2i(0, 0), Vector2i(2, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(2, 1),
+		Vector2i(0, 2), Vector2i(1, 2), Vector2i(2, 2), Vector2i(1, 3)],
+	SCHLUESSEL: [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(0, 1), Vector2i(2, 1),
+		Vector2i(0, 2), Vector2i(1, 2), Vector2i(2, 2), Vector2i(1, 3)],
+	DREIECK: [Vector2i(0, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(0, 2), Vector2i(1, 2),
+		Vector2i(2, 2), Vector2i(0, 3), Vector2i(1, 3), Vector2i(2, 3), Vector2i(3, 3)],
+	BRUECKE: [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(3, 0), Vector2i(0, 1),
+		Vector2i(1, 1), Vector2i(2, 1), Vector2i(3, 1), Vector2i(0, 2), Vector2i(3, 2)],
+	SCHAUFEL: [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(0, 1), Vector2i(1, 1),
+		Vector2i(2, 1), Vector2i(0, 2), Vector2i(1, 2), Vector2i(2, 2), Vector2i(1, 3)],
+	PORTAL: [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(3, 0), Vector2i(0, 1),
+		Vector2i(3, 1), Vector2i(0, 2), Vector2i(3, 2), Vector2i(0, 3), Vector2i(3, 3)],
+	SOCKEL: [Vector2i(1, 0), Vector2i(2, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(2, 1),
+		Vector2i(3, 1), Vector2i(0, 2), Vector2i(1, 2), Vector2i(2, 2), Vector2i(3, 2)],
+	SCHARTE: [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(3, 0), Vector2i(0, 1),
+		Vector2i(1, 1), Vector2i(2, 1), Vector2i(3, 1), Vector2i(0, 2), Vector2i(1, 2), Vector2i(2, 2)],
+	ZANGE: [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(0, 1), Vector2i(1, 1),
+		Vector2i(2, 1), Vector2i(0, 2), Vector2i(1, 2), Vector2i(2, 2), Vector2i(0, 3), Vector2i(2, 3)],
+	LUKE: [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(0, 1), Vector2i(2, 1),
+		Vector2i(0, 2), Vector2i(1, 2), Vector2i(2, 2), Vector2i(0, 3), Vector2i(1, 3), Vector2i(2, 3)],
+	KASKADE: [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(2, 1),
+		Vector2i(0, 2), Vector2i(1, 2), Vector2i(2, 2), Vector2i(3, 2), Vector2i(2, 3), Vector2i(3, 3)],
+	FLANKE: [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(3, 0), Vector2i(0, 1),
+		Vector2i(1, 1), Vector2i(2, 1), Vector2i(3, 1), Vector2i(0, 2), Vector2i(1, 2), Vector2i(0, 3)],
+	TAFEL: [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(3, 0), Vector2i(0, 1),
+		Vector2i(1, 1), Vector2i(2, 1), Vector2i(3, 1), Vector2i(0, 2), Vector2i(1, 2), Vector2i(2, 2),
+		Vector2i(3, 2)],
+	ACHTECK: [Vector2i(1, 0), Vector2i(2, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(2, 1),
+		Vector2i(3, 1), Vector2i(0, 2), Vector2i(1, 2), Vector2i(2, 2), Vector2i(3, 2), Vector2i(1, 3),
+		Vector2i(2, 3)],
+	AMBOSS: [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(3, 0), Vector2i(1, 1),
+		Vector2i(2, 1), Vector2i(1, 2), Vector2i(2, 2), Vector2i(0, 3), Vector2i(1, 3), Vector2i(2, 3),
+		Vector2i(3, 3)],
+	LAWINE: [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(2, 1),
+		Vector2i(0, 2), Vector2i(1, 2), Vector2i(2, 2), Vector2i(3, 2), Vector2i(1, 3), Vector2i(2, 3),
+		Vector2i(3, 3)],
+	SPORN: [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(3, 0), Vector2i(0, 1),
+		Vector2i(1, 1), Vector2i(2, 1), Vector2i(3, 1), Vector2i(0, 2), Vector2i(1, 2), Vector2i(2, 2),
+		Vector2i(3, 2), Vector2i(0, 3)],
+	KIESEL: [Vector2i(1, 0), Vector2i(2, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(2, 1),
+		Vector2i(3, 1), Vector2i(0, 2), Vector2i(1, 2), Vector2i(2, 2), Vector2i(3, 2), Vector2i(0, 3),
+		Vector2i(1, 3), Vector2i(2, 3)],
+	ZINNE: [Vector2i(0, 0), Vector2i(3, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(2, 1),
+		Vector2i(3, 1), Vector2i(0, 2), Vector2i(1, 2), Vector2i(2, 2), Vector2i(3, 2), Vector2i(0, 3),
+		Vector2i(1, 3), Vector2i(2, 3)],
+	SCHLOSS: [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(3, 0), Vector2i(0, 1),
+		Vector2i(1, 1), Vector2i(3, 1), Vector2i(0, 2), Vector2i(3, 2), Vector2i(0, 3), Vector2i(1, 3),
+		Vector2i(2, 3), Vector2i(3, 3)],
+	KRISTALL: [Vector2i(1, 0), Vector2i(2, 0), Vector2i(3, 0), Vector2i(0, 1), Vector2i(1, 1),
+		Vector2i(2, 1), Vector2i(3, 1), Vector2i(0, 2), Vector2i(1, 2), Vector2i(2, 2), Vector2i(3, 2),
+		Vector2i(0, 3), Vector2i(1, 3), Vector2i(2, 3)],
+	KUPPEL: [Vector2i(1, 0), Vector2i(2, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(2, 1),
+		Vector2i(3, 1), Vector2i(0, 2), Vector2i(1, 2), Vector2i(2, 2), Vector2i(3, 2), Vector2i(0, 3),
+		Vector2i(1, 3), Vector2i(2, 3), Vector2i(3, 3)],
+	SCHLITZ: [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(3, 0), Vector2i(0, 1),
+		Vector2i(3, 1), Vector2i(0, 2), Vector2i(1, 2), Vector2i(2, 2), Vector2i(3, 2), Vector2i(0, 3),
+		Vector2i(1, 3), Vector2i(2, 3), Vector2i(3, 3)],
+	WANNE: [Vector2i(0, 0), Vector2i(3, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(2, 1),
+		Vector2i(3, 1), Vector2i(0, 2), Vector2i(1, 2), Vector2i(2, 2), Vector2i(3, 2), Vector2i(0, 3),
+		Vector2i(1, 3), Vector2i(2, 3), Vector2i(3, 3)],
+	SIEB: [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(3, 0), Vector2i(0, 1),
+		Vector2i(2, 1), Vector2i(3, 1), Vector2i(0, 2), Vector2i(1, 2), Vector2i(3, 2), Vector2i(0, 3),
+		Vector2i(1, 3), Vector2i(2, 3), Vector2i(3, 3)],
+	KERBE: [Vector2i(1, 0), Vector2i(2, 0), Vector2i(3, 0), Vector2i(0, 1), Vector2i(1, 1),
+		Vector2i(2, 1), Vector2i(3, 1), Vector2i(0, 2), Vector2i(1, 2), Vector2i(2, 2), Vector2i(3, 2),
+		Vector2i(0, 3), Vector2i(1, 3), Vector2i(2, 3), Vector2i(3, 3)],
+	LUECKE: [Vector2i(0, 0), Vector2i(2, 0), Vector2i(3, 0), Vector2i(0, 1), Vector2i(1, 1),
+		Vector2i(2, 1), Vector2i(3, 1), Vector2i(0, 2), Vector2i(1, 2), Vector2i(2, 2), Vector2i(3, 2),
+		Vector2i(0, 3), Vector2i(1, 3), Vector2i(2, 3), Vector2i(3, 3)],
+	NUT: [Vector2i(0, 0), Vector2i(1, 0), Vector2i(3, 0), Vector2i(0, 1), Vector2i(1, 1),
+		Vector2i(2, 1), Vector2i(3, 1), Vector2i(0, 2), Vector2i(1, 2), Vector2i(2, 2), Vector2i(3, 2),
+		Vector2i(0, 3), Vector2i(1, 3), Vector2i(2, 3), Vector2i(3, 3)],
+	OESE: [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(3, 0), Vector2i(0, 1),
+		Vector2i(2, 1), Vector2i(3, 1), Vector2i(0, 2), Vector2i(1, 2), Vector2i(2, 2), Vector2i(3, 2),
+		Vector2i(0, 3), Vector2i(1, 3), Vector2i(2, 3), Vector2i(3, 3)],
+	SIEGEL: [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(3, 0), Vector2i(0, 1),
+		Vector2i(1, 1), Vector2i(2, 1), Vector2i(3, 1), Vector2i(0, 2), Vector2i(1, 2), Vector2i(2, 2),
+		Vector2i(3, 2), Vector2i(0, 3), Vector2i(1, 3), Vector2i(2, 3), Vector2i(3, 3)],
 }
 const SHAPE_NAMES := {
 	PUNKT: "Punkt", PAAR: "Paar", LINIE3: "Linie", WINKEL3: "Winkel", T4: "T-Stück", LINIE4: "Linie",
 	KREUZ: "Kreuz", L5: "Haken", Y5: "Gabel", T5: "Anker", RING3: "Ring", QUADRAT: "Quadrat",
 	S4: "Stufe", U5: "Bügel", ECKE5: "Ecke", RING4: "Rahmen", BARREN: "Barren",
 	TREPPE4: "Treppe", BLITZ5: "Blitz",
+	L4: "Stiefel", Z4: "Zacke", BLOCK6: "Block", KLAMMER: "Klammer", FAHNE: "Fahne", SCHLANGE:
+	"Schlange", SCHWERT: "Schwert", HAMMER: "Hammer", KELCH: "Kelch", KEIL: "Keil", BOGEN: "Bogen",
+	TRAEGER: "Träger", LINSE: "Linse", RAMPE: "Rampe", PFANNE: "Pfanne", PLATTE: "Platte", BEIL: "Beil",
+	WAPPEN: "Wappen", SCHLUESSEL: "Schlüssel", DREIECK: "Dreieck", BRUECKE: "Brücke", SCHAUFEL:
+	"Schaufel", PORTAL: "Portal", SOCKEL: "Sockel", SCHARTE: "Scharte", ZANGE: "Zange", LUKE: "Luke",
+	KASKADE: "Kaskade", FLANKE: "Flanke", TAFEL: "Tafel", ACHTECK: "Achteck", AMBOSS: "Amboss", LAWINE:
+	"Lawine", SPORN: "Sporn", KIESEL: "Kiesel", ZINNE: "Zinne", SCHLOSS: "Schloss", KRISTALL:
+	"Kristall", KUPPEL: "Kuppel", SCHLITZ: "Schlitz", WANNE: "Wanne", SIEB: "Sieb", KERBE: "Kerbe",
+	LUECKE: "Lücke", NUT: "Nut", OESE: "Öse", SIEGEL: "Siegel",
 }
 ## GRÖSSENKLASSE nach Umriß: klein = höchstens 3 Zellen in 3 × 2, mittel = bis 3 × 3, groß = eine Seite 4.
 const CLASS_KLEIN := "klein"
 const CLASS_MITTEL := "mittel"
 const CLASS_GROSS := "gross"
-const SHAPE_CLASS := {
-	PUNKT: CLASS_KLEIN, PAAR: CLASS_KLEIN, LINIE3: CLASS_KLEIN, WINKEL3: CLASS_KLEIN,
-	T4: CLASS_MITTEL, KREUZ: CLASS_MITTEL, T5: CLASS_MITTEL, RING3: CLASS_MITTEL, QUADRAT: CLASS_MITTEL,
-	S4: CLASS_MITTEL, U5: CLASS_MITTEL, ECKE5: CLASS_MITTEL,
-	LINIE4: CLASS_GROSS, L5: CLASS_GROSS, Y5: CLASS_GROSS, RING4: CLASS_GROSS, BARREN: CLASS_GROSS,
-	TREPPE4: CLASS_GROSS, BLITZ5: CLASS_GROSS,
-}
-## Die Formen je Klasse, in Tabellen-Reihenfolge (der Zug ist gleichverteilt).
-const CLASS_SHAPES := {
+## Die Formen der MATERIAL-Stempel je Klasse (der Zug ist gleichverteilt).
+const MATERIAL_SHAPES := {
 	CLASS_KLEIN: [PUNKT, PAAR, LINIE3, WINKEL3],
 	CLASS_MITTEL: [T4, KREUZ, T5, RING3, QUADRAT, S4, U5, ECKE5],
-	CLASS_GROSS: [LINIE4, L5, Y5, RING4, BARREN, TREPPE4, BLITZ5],
 }
-const SIZE_SHAPES := {1: [PUNKT], 2: [PAAR], 3: [LINIE3, WINKEL3], 4: [T4, LINIE4],
-	5: [KREUZ, L5, Y5, T5]}
+## Die Form eines Fixinhalts je Zellzahl (filled).
+const FILL_SHAPES := {1: PUNKT, 2: PAAR, 3: LINIE3, 4: T4, 5: KREUZ}
+## Kein Stempel ragt über dieses Quadrat: so groß sind die Raster der Paket-Fenster.
+const MAX_SPAN := 4
 ## Ein Pfeil des Stempels zeigt in eine dieser Richtungen (im Bild des ungedrehten Stempels).
 const DIRECTIONS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1)]
 ## Ein Pfeil hebt die Nachbarseite nur, wenn seine Seite mehr Augen trägt.
@@ -109,7 +269,27 @@ func cell_at(i: int) -> Dictionary:
 	return cells[i]["cell"] if i >= 0 and i < cells.size() else {}
 
 static func shape_class(shape: String) -> String:
-	return String(SHAPE_CLASS.get(shape, CLASS_KLEIN))
+	var offs: Array = SHAPES.get(shape, SHAPES[PUNKT])
+	var box := Vector2i.ZERO
+	for at: Vector2i in offs:
+		box = Vector2i(maxi(box.x, at.x + 1), maxi(box.y, at.y + 1))
+	if maxi(box.x, box.y) >= 4:
+		return CLASS_GROSS
+	if offs.size() <= 3 and mini(box.x, box.y) <= 2:
+		return CLASS_KLEIN
+	return CLASS_MITTEL
+
+static var _by_size: Dictionary = {}
+
+## Alle Formen mit genau count Zellen, in Tabellen-Reihenfolge.
+static func shapes_of_size(count: int) -> Array:
+	if _by_size.is_empty():
+		for shape: String in SHAPES:
+			var n := (SHAPES[shape] as Array).size()
+			if not _by_size.has(n):
+				_by_size[n] = []
+			(_by_size[n] as Array).append(shape)
+	return _by_size.get(count, [])
 
 ## Umriß des Stempels in Ausgangslage (Breite, Höhe).
 func bounds() -> Vector2i:
@@ -227,57 +407,99 @@ func _has_pointer() -> bool:
 	return false
 
 ## --- Die KARTEN-Stempel ---------------------------------------------------------
-## Je Seltenheit (Pack.RARITY_*): Klasse und AUGEN-BUDGET der Zahlen-Form (es teilt sich gleich
-## auf die Zellen, mindestens 1 je Zelle), die Material-Varianten [Klasse, Stufe] und der
-## Faktor-Zweig: so oft ist ein Zahlen-Stempel ein Faktor, dann eine Variante [Zellen, Faktor].
-const CARD_RECIPES := [
-	{"class": CLASS_KLEIN, "budget": Vector2i(2, 4), "material": [[CLASS_KLEIN, 1]],
-		"factor_share": 0.0, "factors": []},
-	{"class": CLASS_MITTEL, "budget": Vector2i(8, 12), "material": [[CLASS_MITTEL, 1]],
-		"factor_share": 0.0, "factors": []},
-	{"class": CLASS_GROSS, "budget": Vector2i(12, 18), "material": [[CLASS_KLEIN, 2], [CLASS_MITTEL, 2]],
-		"factor_share": 1.0 / 3.0, "factors": [[1, 2]]},
-	{"class": CLASS_GROSS, "budget": Vector2i(24, 36), "material": [[CLASS_KLEIN, 3], [CLASS_MITTEL, 2]],
-		"factor_share": 0.5, "factors": [[1, 4], [2, 2]]},
+## Material je Seltenheit (Pack.RARITY_*): die Varianten [Klasse, Stufe].
+const MATERIAL_RECIPES := [
+	[[CLASS_KLEIN, 1]],
+	[[CLASS_MITTEL, 1]],
+	[[CLASS_KLEIN, 2], [CLASS_MITTEL, 2]],
+	[[CLASS_KLEIN, 3], [CLASS_MITTEL, 2]],
 ]
 
-static func recipe(card_rarity: int) -> Dictionary:
-	return CARD_RECIPES[clampi(card_rarity, 0, CARD_RECIPES.size() - 1)]
+## Die drei PHÄNOTYPEN der Zahlen-Stempel: Breit deckt mehr Zellen mit weniger Augen, Hoch umgekehrt.
+const PHENO_NORMAL := "normal"
+const PHENO_BIG := "big"
+const PHENO_TALL := "tall"
+const PHENOTYPE_WEIGHTS := {PHENO_NORMAL: 60.0, PHENO_BIG: 20.0, PHENO_TALL: 20.0}
+## Je Phänotyp und Seltenheit die Spannen: Augen je Zelle und Zellzahl (alles ungemessen).
+const NUMBER_RECIPES := {
+	PHENO_NORMAL: [
+		{"magnitude": Vector2i(1, 3), "size": Vector2i(1, 3)},
+		{"magnitude": Vector2i(3, 6), "size": Vector2i(3, 6)},
+		{"magnitude": Vector2i(6, 12), "size": Vector2i(5, 10)},
+		{"magnitude": Vector2i(10, 20), "size": Vector2i(8, 16)},
+	],
+	PHENO_BIG: [
+		{"magnitude": Vector2i(1, 1), "size": Vector2i(3, 5)},
+		{"magnitude": Vector2i(1, 3), "size": Vector2i(5, 9)},
+		{"magnitude": Vector2i(3, 6), "size": Vector2i(8, 14)},
+		{"magnitude": Vector2i(5, 10), "size": Vector2i(12, 16)},
+	],
+	PHENO_TALL: [
+		{"magnitude": Vector2i(3, 6), "size": Vector2i(1, 1)},
+		{"magnitude": Vector2i(6, 12), "size": Vector2i(1, 2)},
+		{"magnitude": Vector2i(12, 24), "size": Vector2i(2, 4)},
+		{"magnitude": Vector2i(20, 40), "size": Vector2i(3, 6)},
+	],
+}
+## Der AUSGLEICH: liegen die Augen über der Mitte ihrer Spanne, fällt eine große Zellzahl
+## seltener (und umgekehrt). 0 = aus, 1 = das Beste aus beidem wäre unmöglich.
+const BALANCE := 0.6
 
-## Augen je Zelle aus Budget und Zellzahl (große Formen breit, aber flach).
-static func card_value(budget: int, count: int) -> int:
-	return maxi(1, budget / maxi(count, 1))
+static func number_recipe(phenotype: String, card_rarity: int) -> Dictionary:
+	var rows: Array = NUMBER_RECIPES.get(phenotype, NUMBER_RECIPES[PHENO_NORMAL])
+	return rows[clampi(card_rarity, 0, rows.size() - 1)]
+
+## Lage eines Werts in seiner Spanne: -1 unten, 0 Mitte, +1 oben.
+static func deviation(value: int, span: Vector2i) -> float:
+	if span.y <= span.x:
+		return 0.0
+	return (float(value) - float(span.x + span.y) * 0.5) / (float(span.y - span.x) * 0.5)
+
+## Gewicht der Zellzahl size nach dem Ausgleich gegen die Abweichung der Augen.
+static func size_weight(size: int, span: Vector2i, magnitude_dev: float) -> float:
+	return 1.0 - BALANCE * magnitude_dev * deviation(size, span)
+
+static func roll_phenotype(rng: RandomNumberGenerator = null) -> String:
+	return StampNet._pick_weighted(PHENOTYPE_WEIGHTS, rng)
+
+## Ein Zahlen-Stempel: erst die Augen, dann die Zellzahl mit Ausgleich, dann eine Form dieser Zellzahl.
+static func roll_number(card_rarity: int, rng: RandomNumberGenerator = null, phenotype := "") -> BossStamp:
+	var rec := number_recipe(phenotype if phenotype != "" else roll_phenotype(rng), card_rarity)
+	var mags: Vector2i = rec["magnitude"]
+	var sizes: Vector2i = rec["size"]
+	var magnitude := StampNet._range(rng, mags.x, mags.y)
+	var dev := deviation(magnitude, mags)
+	var total := 0.0
+	for n in range(sizes.x, sizes.y + 1):
+		total += size_weight(n, sizes, dev)
+	var roll := StampNet._roll_float(rng) * total
+	var count := sizes.y
+	for n in range(sizes.x, sizes.y + 1):
+		roll -= size_weight(n, sizes, dev)
+		if roll < 0.0:
+			count = n
+			break
+	var shapes := shapes_of_size(count)
+	var shape := String(shapes[StampNet._range(rng, 0, shapes.size() - 1)])
+	var cell_list: Array[Dictionary] = []
+	for i in count:
+		cell_list.append(StampNet.value_cell(magnitude))
+	return make(shape, cell_list)
 
 ## Stempel einer Regal-Karte: category ist die Engraving-Kategorie (Zahl, Material), rarity
-## wählt das Rezept; die Form fällt gleichverteilt in ihrer Klasse, ALLE Zellen tragen dieselbe
-## EINE Wirkung.
+## wählt das Rezept; ALLE Zellen tragen dieselbe EINE Wirkung.
 static func roll_card(category: String, card_rarity: int, rng: RandomNumberGenerator = null) -> BossStamp:
-	var rec := recipe(card_rarity)
-	var cell: Dictionary
-	var shape: String
-	if category == Engraving.CATEGORY_MATERIAL:
-		var options: Array = rec["material"]
-		var pick: Array = options[StampNet._range(rng, 0, options.size() - 1)]
-		shape = _class_shape(String(pick[0]), rng)
-		cell = StampNet.material_cell(StampNet._pick_material(rng), int(pick[1]))
-	elif float(rec["factor_share"]) > 0.0 and StampNet._roll_float(rng) < float(rec["factor_share"]):
-		var factors: Array = rec["factors"]
-		var pick: Array = factors[StampNet._range(rng, 0, factors.size() - 1)]
-		shape = String(SIZE_SHAPES[int(pick[0])][0])
-		cell = StampNet.factor_cell(int(pick[1]))
-	else:
-		shape = _class_shape(String(rec["class"]), rng)
-		var budget: Vector2i = rec["budget"]
-		cell = StampNet.value_cell(card_value(StampNet._range(rng, budget.x, budget.y),
-			(SHAPES[shape] as Array).size()))
+	if category != Engraving.CATEGORY_MATERIAL:
+		return roll_number(card_rarity, rng)
+	var options: Array = MATERIAL_RECIPES[clampi(card_rarity, 0, MATERIAL_RECIPES.size() - 1)]
+	var pick: Array = options[StampNet._range(rng, 0, options.size() - 1)]
+	var shapes: Array = MATERIAL_SHAPES[String(pick[0])]
+	var shape := String(shapes[StampNet._range(rng, 0, shapes.size() - 1)])
+	var cell := StampNet.material_cell(StampNet._pick_material(rng), int(pick[1]))
 	var cell_list: Array[Dictionary] = []
 	for i in (SHAPES[shape] as Array).size():
 		cell_list.append(cell.duplicate())
 	return make(shape, cell_list)
-
-static func _class_shape(shape_class: String, rng: RandomNumberGenerator) -> String:
-	var shapes: Array = CLASS_SHAPES[shape_class]
-	return String(shapes[StampNet._range(rng, 0, shapes.size() - 1)])
 
 ## Ein Faktor-Stempel (×2, ×4 auf den aktuellen Wert der Seite)?
 func is_factor() -> bool:
@@ -314,7 +536,7 @@ static func filled(cell: Dictionary, count := 1) -> BossStamp:
 	var cell_list: Array[Dictionary] = []
 	for i in n:
 		cell_list.append(cell)
-	return make(SIZE_SHAPES[n][0], cell_list)
+	return make(String(FILL_SHAPES[n]), cell_list)
 
 ## Die Pfeil-Karte (Pointer): der Spieler dreht sie in die Richtung, die er will.
 static func pointer_card(dir := Vector2i(1, 0)) -> BossStamp:

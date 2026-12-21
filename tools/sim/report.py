@@ -95,9 +95,9 @@ def economy(runs):
     decided = [x["pot"] for x in allr if x.get("pot") and not x["pot"].get("auto")]
     takes = [d for d in decided if d.get("take")]
     out["take_share"] = len(takes) / len(decided) if decided else 0
-    out["take_factor"] = mean([float(d.get("factor_before", 1)) for d in takes]) or 0
     out["take_gems"] = mean([float(d.get("gems", 0)) for d in takes]) or 0
-    out["factor_mean"] = mean([float(x.get("factor", 1)) for x in allr]) or 0
+    deals = Counter(x.get("deal", "") for x in allr if x.get("deal"))
+    out["lever_share"] = deals["lever"] / max(1, sum(deals.values()))
     draws = Counter()
     for x in allr:
         for k, v in x.get("dep", {}).items():
@@ -142,8 +142,8 @@ def text_summary(name, runs):
              f" · je 20 Runden ⚡{e['pot_energy_20']:.1f} Münzen {e['pot_coins_20']:.1f} Waren {e['pot_goods_20']:.1f}",
              "  Gems je Runde ein " + " ".join(f"{k} {v:.1f}" for k, v in e["gems_in_round"].items())
              + " · zerstört " + " ".join(f"{k} {v:.1f}" for k, v in e["shattered_round"].items()),
-             f"  Nehmen {e['take_share']:.0%} der Entscheidungen, dabei Faktor Ø {e['take_factor']:.2f},"
-             f" Gems Ø {e['take_gems']:.0f} · Faktor am Rundenende Ø {e['factor_mean']:.2f}",
+             f"  Nehmen {e['take_share']:.0%} der Entscheidungen, dabei Gems Ø {e['take_gems']:.0f}"
+             f" · Hebel-Anteil der Deals {e['lever_share']:.0%}",
              "  Gem-Anteile " + " ".join(f"{k} {v:.0%}" for k, v in sorted(e["draw_share"].items())),
              "  Geld je Runde " + " ".join(f"{k} {v:.1f}" for k, v in e["income_round"].items())
              + " · Energie je Runde " + " ".join(f"{k} {v:.2f}" for k, v in e["energy_round"].items())

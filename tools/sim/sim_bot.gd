@@ -25,6 +25,10 @@ func begin_run(_sim) -> void:
 func decide_boss(_sim) -> bool:
 	return true
 
+## Beim Aufschieben: Index des Deals in run.boss_deals(); 0 = der sichere Vorschuß.
+func pick_deal(_sim) -> int:
+	return 0
+
 ## Prognose: need Kombinationen ansagen (1 oder 3).
 func pick_calls(_sim, need: int) -> Array:
 	return ExpansionRig.CALLABLE.slice(0, need)

@@ -14,8 +14,8 @@ func _fixed_pool(values: Array) -> void:
 		pool.append(DieDefinition.fixed(int(v), "fest %d" % int(v)))
 	run.owned_pool = pool
 
-func test_the_pool_is_five_blocks_of_six() -> void:
-	assert_eq(run.block_count(), 5)
+func test_the_pool_is_four_blocks_of_six() -> void:
+	assert_eq(run.block_count(), 4)
 	assert_eq(GameRun.block_of(0), 0)
 	assert_eq(GameRun.block_of(5), 0)
 	assert_eq(GameRun.block_of(6), 1)
@@ -43,19 +43,19 @@ func test_swap_pool_refuses_foreign_blocks() -> void:
 func test_swap_pool_refuses_bad_indices() -> void:
 	assert_false(run.swap_pool(2, 2))
 	assert_false(run.swap_pool(-1, 2))
-	assert_false(run.swap_pool(0, 30))
+	assert_false(run.swap_pool(0, GameRun.POOL_SIZE))
 
 func test_swap_blocks_exchanges_whole_blocks() -> void:
 	var before := run.owned_pool.duplicate()
-	assert_true(run.swap_blocks(0, 4))
+	assert_true(run.swap_blocks(0, 3))
 	for k in 6:
-		assert_same(run.owned_pool[k], before[24 + k])
-		assert_same(run.owned_pool[24 + k], before[k])
+		assert_same(run.owned_pool[k], before[18 + k])
+		assert_same(run.owned_pool[18 + k], before[k])
 		assert_same(run.owned_pool[6 + k], before[6 + k], "die übrigen bleiben")
 
 func test_every_hand_plays_exactly_one_block() -> void:
 	var values: Array = []
-	for i in 30:
+	for i in GameRun.POOL_SIZE:
 		values.append(6)
 	_fixed_pool(values)
 	run.round_goal = 1000000000
@@ -67,7 +67,7 @@ func test_every_hand_plays_exactly_one_block() -> void:
 			assert_same(engine.active[k], run.owned_pool[hands * 6 + k])
 		engine.take(engine.best_selection())
 		hands += 1
-	assert_eq(hands, 5)
+	assert_eq(hands, 4)
 
 func test_playing_a_round_never_changes_the_pool_order() -> void:
 	var before := run.owned_pool.duplicate()

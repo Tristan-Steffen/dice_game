@@ -104,18 +104,19 @@ Wörter.
   eingecheckten Material-Stufen (`plan_material_stufen.md`), die vorher eingecheckt sein müssen.
 
 ## Womit zu rechnen ist
-Eine Hand zahlt `100 · log10(1 + r)` × Faktor, r = Handpunkte / Rundenziel; die Etappe hat
-`LEG_ROUNDS` = 2 Runden (Faktor ×1, ×1,5), dann den Boss (×2, Gems doppelt, Einzahlung 150 × Faktor).
+Eine Hand zahlt `100 · log10(1 + 4 · r)` × Faktor, r = Handpunkte / Rundenziel; die Etappe hat
+`LEG_ROUNDS` = 2 Runden zu 4 Händen (Faktor ×1, ×1,5), dann den Boss (×2, Gems doppelt, Einzahlung
+150 × Faktor). Geschätzt, ungemessen, mit gleichem r in der Boss-Runde und ohne Fumble:
 
 | r je Hand | Hand ×1 | Hand ×1,5 | Boss-Hand ×4 | Etappe etwa |
 |---|---|---|---|---|
-| 0,3 (knapp geschafft) | 11 | 17 | 20 | 550 |
-| 3 | 60 | 90 | 137 | 1 750 |
-| 100 | 200 | 300 | 645 | 6 000 |
-| 1 000 000 | 600 | 900 | 2 300 | 19 000 |
+| 0,3 (knapp geschafft) | 34 | 51 | 137 | 1 200 |
+| 3 | 111 | 167 | 446 | 3 200 |
+| 100 | 260 | 390 | 1 041 | 7 100 |
+| 1 000 000 | 660 | 990 | 2 641 | 17 500 |
 
-Ein früher Topf kauft also ein bis zwei gewöhnliche Stücke, ein mittlerer ein seltenes und gewöhnliche,
-ein später zwei epische; Legendäres ist das Ziel sehr starker Läufe oder aufgeschobener Bosse.
+Ein knapper Topf kauft also ein seltenes und ein gewöhnliches Stück, ein mittlerer ein episches und ein
+seltenes, ein später zwei epische; Legendäres ist das Ziel sehr starker Läufe oder aufgeschobener Bosse.
 
 ## Regel 1: Die Hand prägt (Beute)
 - Erreicht der Gem-Wert EINER genommenen Hand (nach Faktor, Inkrement, Boss-Gewicht und Zufall) einen

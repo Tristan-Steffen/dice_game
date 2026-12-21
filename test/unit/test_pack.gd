@@ -193,7 +193,7 @@ func test_the_special_roll_weights_are_the_documented_table() -> void:
 	for id in Pack.catalyst_ids() + StampNet.OPERATOR_IDS:
 		assert_eq(int(Pack.SPECIAL_ROLL_WEIGHTS[id]), 10, "%s" % id)
 		rest += int(Pack.SPECIAL_ROLL_WEIGHTS[id])
-	assert_eq(rest, 50, "ein Katalysator und vier Operatoren")
+	assert_eq(rest, 70, "ein Katalysator und sechs Operatoren")
 
 # --- Die Seltenheit -------------------------------------------------------------
 
@@ -228,7 +228,9 @@ func test_special_cards_carry_their_fixed_rarity() -> void:
 	assert_eq(Pack.fixed_engraving_pack(Engraving.pointer_engraving()).rarity, Pack.RARITY_RARE)
 	assert_eq(Pack.operator_pack(StampNet.OP_MIRROR).rarity, Pack.RARITY_EPIC)
 	assert_eq(Pack.operator_pack(StampNet.OP_RASTER).rarity, Pack.RARITY_EPIC)
-	assert_eq(Pack.operator_pack(StampNet.OP_DOUBLER).rarity, Pack.RARITY_LEGENDARY)
+	assert_eq(Pack.operator_pack(StampNet.OP_DOUBLER).rarity, Pack.RARITY_EPIC)
+	assert_eq(Pack.operator_pack(StampNet.OP_QUAD).rarity, Pack.RARITY_LEGENDARY)
+	assert_eq(Pack.operator_pack(StampNet.OP_TWIN).rarity, Pack.RARITY_LEGENDARY)
 	assert_eq(Pack.operator_pack(StampNet.OP_PRISM).rarity, Pack.RARITY_LEGENDARY)
 	var soul := Pack.essence_card(Essence.NEON)
 	assert_eq(soul.rarity, soul.essence_rarity())
@@ -251,18 +253,33 @@ func test_the_shop_roll_carries_the_rarity_through() -> void:
 	assert_eq(Pack.roll_engraving_pack().rarity, Pack.RARITY_COMMON,
 		"ohne Angabe prägt jede Quelle gewöhnlich")
 
-## Faktor-Stempel tragen genau eine Ladung.
-func test_a_factor_stamp_has_one_charge() -> void:
+## Faktoren sind Sonderbestand: eine Ladung, ×2 auf einer Zelle, ×4 auf einer, ×2 auf zweien.
+func test_factor_stamps_are_sonderbestand() -> void:
+	var shapes := {StampNet.OP_DOUBLER: [1, 2], StampNet.OP_QUAD: [1, 4], StampNet.OP_TWIN: [2, 2]}
+	for op_id: String in shapes:
+		var pack := Pack.operator_pack(op_id)
+		assert_true(pack.stamp.is_factor(), op_id)
+		assert_eq(pack.stamp.size(), int(shapes[op_id][0]), op_id)
+		assert_eq(int(pack.stamp.cell_at(0)["value"]), int(shapes[op_id][1]), op_id)
+		assert_eq(pack.charges_max, 1)
+		assert_eq(Pack.shelf_of(pack), Pack.SHELF_SPECIAL)
+		assert_false(pack.blind_allowed(), "Sonderbestand wird nie entladen")
+	assert_eq(Pack.stamp_line(Pack.operator_pack(StampNet.OP_TWIN)), "Paar · 2 Zellen · ×2 · 1 Ladung")
+
+## Die Ladungen eines Zahlen-Stempels folgen allein der Seltenheit.
+func test_number_charges_follow_the_rarity() -> void:
+	assert_eq(Pack.NUMBER_CHARGE_WEIGHTS, [[60, 30, 10], [50, 35, 15], [40, 40, 20], [30, 40, 30]])
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 3
-	var factors := 0
-	for i in 200:
-		var pack := Pack.number_pack(rng, Pack.RARITY_LEGENDARY)
-		if pack.stamp.is_factor():
-			factors += 1
-			assert_eq(pack.charges_max, 1)
-			assert_eq(Pack.shelf_of(pack), Engraving.CATEGORY_NUMBER, "ein Faktor ist ein Zahlen-Stempel")
-	assert_gt(factors, 0)
+	var threes := [0, 0]
+	for i in 1500:
+		for k in 2:
+			var pack := Pack.number_pack(rng, [Pack.RARITY_COMMON, Pack.RARITY_LEGENDARY][k])
+			assert_between(pack.charges_max, 1, 3)
+			if pack.charges_max == 3:
+				threes[k] += 1
+	assert_almost_eq(threes[0] / 1500.0, 0.1, 0.04)
+	assert_almost_eq(threes[1] / 1500.0, 0.3, 0.05)
 
 ## Die Zeile der Fläche nennt Form, Wirkung und Ladungen (stamp_line) - kein Kreuz mehr.
 func test_the_net_line_reads_the_card() -> void:

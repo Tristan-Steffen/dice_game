@@ -340,7 +340,7 @@ func _state(rig: ExpansionRig) -> String:
 
 func test_preview_functions_are_pure() -> void:
 	var rig := _full_rig()
-	var facts := {"chain": {"links": 2}, "materials": THREE, "keeps": 3}
+	var facts := {"chain": {"links": 2}, "materials": THREE, "postponed": 3}
 	var before := _state(rig)
 	var a := rig.hand_steps(FH, facts)
 	var b := rig.final_steps(FH, facts)

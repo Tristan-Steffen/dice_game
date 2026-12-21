@@ -1,11 +1,11 @@
 class_name BossOfferView
 extends Control
 ## Das BOSS-ANGEBOT auf dem Grubenboden: EINE Karte mit Kondition, Ziel und Lohn, darunter
-## ANNEHMEN und AUFSCHIEBEN samt dem, was sie kosten. Gespeist aus GameRun.leg_state();
+## ANNEHMEN und je Deal ein AUFSCHIEBEN (Vorschuß oder Hebel). Gespeist aus GameRun.leg_state();
 ## gerechnet wird nichts, gebucht bucht scene_root.
 
 signal accepted
-signal postponed
+signal postponed(deal_index: int)
 
 const KICKER := "BOSS %d VON %d"
 const ENDLESS_KICKER := "ENDLOS · BOSS %d"
@@ -20,7 +20,9 @@ const PRIZE_HEAD := "Gewinne heute:"
 const NO_PRIZE := "noch keine"
 const LOOT_LINE := "Beute: %d %s"
 const ACCEPT_NOTE := "Boss-Runde, Blind bleibt"
-const POSTPONE_NOTE := "Blind +%d %% · Boss zahlt %s"
+const POSTPONE_NOTE := "Blind +%d %%"
+const ADVANCE_LINE := "Vorschuß: +%s Gems sofort"
+const LEVER_LINE := "Hebel: Gems ×%d diese Runde"
 const CARD_BG := Color(0.07, 0.06, 0.16, 0.96)
 const ACCENT := CasinoStyle.BOSS_COLOR
 
@@ -37,7 +39,8 @@ const ICON_UNITS := 8.0
 
 var state: Dictionary = {}
 var accept_button: Button
-var postpone_button: Button
+## Je Deal eine Taste, in der Folge von leg_state()["offer"]["deals"].
+var postpone_buttons: Array[Button] = []
 
 func _init() -> void:
 	visible = false
@@ -71,8 +74,16 @@ func goal_percent() -> int:
 	return roundi(factor * 100.0)
 
 func postpone_note() -> String:
-	return POSTPONE_NOTE % [int(state.get("next_growth_percent", 0)),
-		PotReadoutView.group_digits(int(offer().get("postponed_gems", 0)))]
+	return POSTPONE_NOTE % int(state.get("next_growth_percent", 0))
+
+func deals() -> Array:
+	return offer().get("deals", [])
+
+## „Vorschuß: +600 Gems sofort“ bzw. „Hebel: Gems ×3 diese Runde“.
+static func deal_line(deal: Dictionary) -> String:
+	if String(deal.get("kind", "")) == GameRun.DEAL_LEVER:
+		return LEVER_LINE % int(deal.get("mult", 1))
+	return ADVANCE_LINE % PotReadoutView.group_digits(int(deal.get("gems", 0)))
 
 ## Maßeinheit aus BEIDEN Achsen: die Grube ist breit und flach.
 func _unit() -> float:
@@ -128,8 +139,14 @@ func _build() -> void:
 	column.add_child(buttons)
 	accept_button = _choice_button(buttons, "Accept", ACCEPT_TEXT, ACCEPT_NOTE, CasinoStyle.GOLD, u)
 	accept_button.pressed.connect(func() -> void: accepted.emit())
-	postpone_button = _choice_button(buttons, "Postpone", POSTPONE_TEXT, postpone_note(), CasinoStyle.CARD_TEXT, u)
-	postpone_button.pressed.connect(func() -> void: postponed.emit())
+	postpone_buttons.clear()
+	var offered := deals()
+	for i in maxi(1, offered.size()):
+		var line := deal_line(offered[i]) if i < offered.size() else ""
+		var button := _choice_button(buttons, "Postpone%d" % i, POSTPONE_TEXT, postpone_note(),
+			CasinoStyle.CARD_TEXT, u, line)
+		button.pressed.connect(func() -> void: postponed.emit(i))
+		postpone_buttons.append(button)
 
 func _label(node_name: String, text: String, px: float, color: Color, align := HORIZONTAL_ALIGNMENT_LEFT) -> Label:
 	var label := CasinoStyle.label(text, px, color, align, 2)
@@ -226,7 +243,7 @@ func _reward_block(u: float) -> Control:
 	var block := _column(u, 1.3)
 	block.name = "Reward"
 	block.add_child(_label("Word", REWARD_WORD, u * WORD_UNITS, CasinoStyle.CARD_MUTED, HORIZONTAL_ALIGNMENT_CENTER))
-	block.add_child(_label("Pot", pot_line(), u * REWARD_UNITS, PotReadoutView.FACTOR_TEXT, HORIZONTAL_ALIGNMENT_CENTER))
+	block.add_child(_label("Pot", pot_line(), u * REWARD_UNITS, PotReadoutView.POT_WHITE, HORIZONTAL_ALIGNMENT_CENTER))
 	var deposit := _label("Deposit", deposit_line(), u * TEXT_UNITS, CasinoStyle.CARD_TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	deposit.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	deposit.custom_minimum_size.x = 1.0
@@ -254,15 +271,15 @@ func _prize_flow(u: float) -> HFlowContainer:
 		flow.add_child(_label("Tier%d" % i, text, u * WORD_UNITS, parts[i]["color"]))
 	return flow
 
-## Ein Knopf mit Wort und Kosten darunter.
+## Ein Knopf mit Wort, dem Deal (weiß wie der Topf) und Kosten darunter.
 func _choice_button(parent: Control, node_name: String, text: String, note: String, accent: Color,
-		u: float) -> Button:
+		u: float, deal := "") -> Button:
 	var button := Button.new()
 	button.name = node_name
 	button.focus_mode = Control.FOCUS_NONE
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	button.custom_minimum_size.y = u * (BUTTON_UNITS + NOTE_UNITS) * 1.55
+	button.custom_minimum_size.y = u * (BUTTON_UNITS + NOTE_UNITS * 2.0) * 1.55
 	HubView.style_steel_button(button, accent, u, accent == CasinoStyle.GOLD)
 	parent.add_child(button)
 	var words := VBoxContainer.new()
@@ -272,5 +289,7 @@ func _choice_button(parent: Control, node_name: String, text: String, note: Stri
 	words.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	button.add_child(words)
 	words.add_child(_label("Word", text, u * BUTTON_UNITS, accent, HORIZONTAL_ALIGNMENT_CENTER))
+	if deal != "":
+		words.add_child(_label("Deal", deal, u * NOTE_UNITS, PotReadoutView.POT_WHITE, HORIZONTAL_ALIGNMENT_CENTER))
 	words.add_child(_label("Note", note, u * NOTE_UNITS, CasinoStyle.CARD_MUTED, HORIZONTAL_ALIGNMENT_CENTER))
 	return button

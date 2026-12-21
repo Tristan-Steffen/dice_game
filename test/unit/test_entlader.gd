@@ -6,7 +6,7 @@ var run: GameRun
 func before_each() -> void:
 	run = GameRun.new_run()
 	var pool: Array[DieDefinition] = []
-	for i in 30:
+	for i in GameRun.POOL_SIZE:
 		pool.append(DieDefinition.fixed(3, "fest %d" % i))
 	run.owned_pool = pool
 	run.bench_block = 0
@@ -163,14 +163,14 @@ func test_wildfire_hits_every_block_with_charges_times_two() -> void:
 	var steps: Array = run.press_cards([{"uid": card.pack_uid}], _rng(), true)["steps"]
 	assert_eq(_steps_on(steps, 0).size(), 6)
 	var extra := _steps_on(steps, -1)
-	assert_eq(extra.size(), 24, "vier weitere Blöcke je Prägung, kein Überschlag obendrauf")
+	assert_eq(extra.size(), 18, "drei weitere Blöcke je Prägung, kein Überschlag obendrauf")
 	for shot in 6:
 		var blocks := []
 		for step: Dictionary in extra:
 			if int(step["shot"]) == shot:
 				blocks.append(int(step["block"]))
 		blocks.sort()
-		assert_eq(blocks, [1, 2, 3, 4])
+		assert_eq(blocks, [1, 2, 3])
 
 func test_overvoltage_cubes_and_sits_out_the_next_round() -> void:
 	run.rig.install(Patch.make(Patch.OVERVOLTAGE))
@@ -180,11 +180,11 @@ func test_overvoltage_cubes_and_sits_out_the_next_round() -> void:
 	var result := run.press_cards([{"uid": card.pack_uid}], _rng(), true)
 	assert_eq(int(result["sit_out"]), 1, "der Bank-Block")
 	assert_eq(run.sitting_out_block(), -1, "die laufende Runde spielt noch voll")
-	assert_eq(run.round_blocks().size(), 5)
+	assert_eq(run.round_blocks().size(), 4)
 	run.apply_round_start_charms()
 	assert_eq(run.sitting_out_block(), 1)
-	assert_eq(run.round_blocks().size(), 4, "eine Hand weniger")
-	assert_eq(run.round_blocks(true).size(), 5, "der Vorrat zeigt ihn noch")
+	assert_eq(run.round_blocks().size(), 3, "eine Hand weniger")
+	assert_eq(run.round_blocks(true).size(), 4, "der Vorrat zeigt ihn noch")
 	assert_false(run.round_blocks().has(run.block_dice(1)))
 	run.swap_blocks(1, 3)
 	assert_eq(run.sitting_out_block(), 3, "er reist mit seinen Würfeln")

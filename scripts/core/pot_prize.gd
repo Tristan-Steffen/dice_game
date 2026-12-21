@@ -3,10 +3,10 @@ extends RefCounted
 ## Die Gewinne des Topfs (docs/plan_topf_beute.md): EINE Preisleiter nach Seltenheit. Nach dem Boss
 ## zum Topf-Preis von oben nach unten, eine große Hand prägt zum Hand-Preis als Beute. Rein.
 
-## Stufen von oben nach unten, je Seltenheit (Pack.RARITY_*) ihr Topf-Preis in Gems. [U]
+## Stufen von oben nach unten, je Seltenheit (Pack.RARITY_*) ihr Topf-Preis in Gems (× 0,7 zum Ausgleich der Deals). [U]
 const TIERS: Array[int] = [Pack.RARITY_LEGENDARY, Pack.RARITY_EPIC, Pack.RARITY_RARE, Pack.RARITY_COMMON]
-const PRICES := {Pack.RARITY_LEGENDARY: 8000, Pack.RARITY_EPIC: 2400, Pack.RARITY_RARE: 800,
-	Pack.RARITY_COMMON: 300}
+const PRICES := {Pack.RARITY_LEGENDARY: 5600, Pack.RARITY_EPIC: 1700, Pack.RARITY_RARE: 560,
+	Pack.RARITY_COMMON: 210}
 ## Der Hand-Preis ist immer dieser Anteil des Topf-Preises.
 const HAND_RATE := 0.5
 ## Chance, daß eine Hand über einem Hand-Preis prägt; static var, damit Tests sie festhalten. [U]

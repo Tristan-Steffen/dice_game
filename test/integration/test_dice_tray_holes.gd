@@ -121,7 +121,7 @@ func test_der_sitz_kommt_aus_dem_raster_und_nicht_vom_koerper() -> void:
 const LEGACY_Z := 12.15
 
 func test_die_beiden_tray_spannen_messen_wie_eh_und_je() -> void:
-	assert_eq(tray.rows, 5)
+	assert_eq(tray.rows, GameRun.POOL_SIZE / GameRun.BLOCK_SIZE)
 	assert_eq(tray.columns, 6)
 	var lo := Vector2(INF, INF)
 	var hi := Vector2(-INF, -INF)
@@ -131,7 +131,7 @@ func test_die_beiden_tray_spannen_messen_wie_eh_und_je() -> void:
 			var at := tray.global_position + tray.field_offset(i) + Vector3(0.0, 0.0, shift)
 			lo = Vector2(minf(lo.x, at.x), minf(lo.y, at.z))
 			hi = Vector2(maxf(hi.x, at.x), maxf(hi.y, at.z))
-	# Fünf Reihen in Welt-X, sechs Spalten plus der Versatz in Welt-Z - alles aus
+	# Je Block eine Reihe in Welt-X, sechs Spalten plus der Versatz in Welt-Z - alles aus
 	# SPACING gerechnet, damit ein Abstands-Tweak die Zahlen nicht einfriert.
 	var sx := DiceTrayView.SPACING.x
 	var sy := DiceTrayView.SPACING.y

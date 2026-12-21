@@ -114,12 +114,3 @@ static func trait_counts(dice: Array) -> Array[int]:
 static func trait_line(dice: Array) -> String:
 	var counts := trait_counts(dice)
 	return "Seelen %d · Material %d" % [counts[0], counts[1]]
-
-## Die Ziffer, die die meisten Würfel tragen (-1 = leerer Block) - dieselbe Wahl wie best_share.
-static func best_digit(dice: Array) -> int:
-	var best := -1
-	for row: Array in digit_matrix(dice):
-		var digit := int(row[0])
-		if best < 0 or _ranks_above(dice, digit, best):
-			best = digit
-	return best

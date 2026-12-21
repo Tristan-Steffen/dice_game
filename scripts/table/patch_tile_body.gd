@@ -6,7 +6,7 @@ extends Node3D
 
 const SHADER := preload("res://assets/shaders/expansion_body.gdshader")
 ## Die EINE Größe der Kachel: jedes Maß unten ist ein Vielfaches davon.
-const SIZE := 1.5
+const SIZE := 1.8
 const INRADIUS := 0.8 * SIZE
 const HEIGHT := 0.36 * SIZE
 const FOOT := 0.12 * SIZE

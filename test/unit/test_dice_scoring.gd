@@ -422,6 +422,16 @@ func test_best_hand_falls_back_past_the_throttle():
 	var hand := DiceScoring.best_hand(_d([6, 6, 6, 6]), [], false, [], {}, ctx)
 	assert_eq(hand["key"], DiceScoring.THREE_KIND)
 
+func test_throttled_higher_rank_is_no_fumble():
+	var ctx := {DiceScoring.CTX_THROTTLED: _ids([DiceScoring.FULL_HOUSE])}
+	var triple := _d([4, 4, 4, 1, 2, 6])
+	assert_true(DiceScoring.is_strictly_better(_d([4, 4, 4, 1, 1, 6]), triple, [], [], [], {}, ctx, ctx),
+		"ein gedrosseltes Full House hebt den Rang")
+	assert_false(DiceScoring.is_strictly_better(triple, _d([4, 4, 4, 1, 1, 6]), [], [], [], {}, ctx, ctx),
+		"zurück unter das gedrosselte Full House ist ein Fumble")
+	assert_false(DiceScoring.is_strictly_better(_d([4, 4, 4, 2, 2, 6]), _d([4, 4, 4, 1, 1, 6]), [], [], [], {}, ctx, ctx),
+		"derselbe gedrosselte Rang ohne mehr Punkte bleibt ein Fumble")
+
 func test_best_hand_falls_past_two_throttled_categories():
 	# Doppelbelastung schaltet zwei Chips ab - die Hand rutscht entsprechend tiefer.
 	var ctx := {DiceScoring.CTX_THROTTLED: _ids([DiceScoring.FOUR_KIND, DiceScoring.THREE_KIND])}

@@ -192,7 +192,7 @@ var face_levels: Dictionary = {}
 ## Material-Einlage (faul). _dress_face entscheidet, welches hängt.
 var face_plain: Dictionary = {}    # Achse -> StandardMaterial3D
 var face_inlay: Dictionary = {}    # Achse -> ShaderMaterial
-## Phase der bewegten Stufe 3: 30 Würfel schimmern nie im Gleichschritt.
+## Phase der bewegten Stufe 3: die Würfel schimmern nie im Gleichschritt.
 var _look_phase := randf()
 ## Essenz des Würfels ("" = keine): sie allein färbt die Kanten.
 var essence_id: String = ""

@@ -60,7 +60,7 @@ func _init(values: Array[int], materials: Array[String], reroll: Dictionary,
 		_faces.append(sides)
 		_outcomes *= (sides["values"] as Array).size()
 	var old := DiceScoring.hand_options(_values, _charm_ids, _first, _materials, _parts, _ctx)
-	_old_rank = int(old[0]["rank"]) if not old.is_empty() else DiceScoring.HAND_PRIORITY.size()
+	_old_rank = DiceScoring.lying_rank(_values, _charm_ids, _ctx)
 	_old_top = DiceScoring.top_score(old)
 	_exact = full or _outcomes <= EXACT_LIMIT
 	_goal = 0 if _slots.is_empty() else (_outcomes if _exact else SAMPLES)
@@ -152,9 +152,19 @@ func step_for(usec: int) -> void:
 ## Liefert die ranghöchste Kombination eines sicheren Ausgangs, sonst "".
 func _safe_key(values: Array[int], materials: Array[String]) -> String:
 	var shown := DiceScoring.shown_values(values, _charm_ids, _ctx)
-	var keys := DiceScoring.qualifying_keys(shown, _ctx, _charm_ids)
-	if keys.is_empty():
+	var lying := DiceScoring.qualifying_keys(shown, _ctx, _charm_ids, true)
+	if lying.is_empty():
 		return ""
+	var keys: Array[String] = []
+	for key in lying:
+		if not DiceScoring.is_throttled(key, _ctx):
+			keys.append(key)
+	# Auch eine gedrosselte Kombination hebt den Rang.
+	if keys.is_empty() or keys[0] != lying[0]:
+		if DiceScoring.hand_rank(lying[0]) < _old_rank:
+			return keys[0] if not keys.is_empty() else lying[0]
+		if keys.is_empty():
+			return ""
 	# Ein höherer Rang ist sicher, sobald er punktet; gerechnet wird das nur im vollen Vergleich,
 	# sonst gilt eine zutreffende Kombination als punktend (Basis 0 bringen nur Sonderfälle).
 	if DiceScoring.hand_rank(keys[0]) < _old_rank:

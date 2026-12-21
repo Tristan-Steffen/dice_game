@@ -199,7 +199,7 @@ func test_merge_lifts_everything_through_the_open_glass_to_one_point() -> void:
 	assert_eq(body.shown_count(), 0, "die Schale ist leer")
 	assert_eq(body.glass_gap(), Rect2(), "das Glas ist wieder zu")
 
-func test_keep_pulses_the_factor() -> void:
+func test_a_deal_pulses_the_pot() -> void:
 	var body := _body()
 	body.seat(_state({1: 12, 2: 4}), true)
 	body.pulse()

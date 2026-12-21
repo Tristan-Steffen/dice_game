@@ -39,7 +39,7 @@ func test_round_log_holds_the_invariants() -> void:
 		assert_true(int(entry["money_end"]) >= 0)
 		assert_true(int(entry["energy_end"]) >= 0)
 		assert_true(entry.has("dep") and entry.has("shattered") and entry.has("pot") and entry.has("blind"))
-		assert_true(float(entry["factor"]) >= 1.0 and float(entry["factor"]) <= Pot.factor_of(Pot.MAX_KEEPS))
+		assert_true(int(entry["gem_mult"]) >= 1)
 	assert_true(line.has("offered") and line.has("taken"))
 
 ## Jede Expansion samt zufälliger Patches (auch Firmware) läuft ohne Fehler durch.
@@ -53,7 +53,7 @@ func test_every_expansion_runs_with_patches() -> void:
 ## Der gierige Bot mit Expansions, Aufschub und Topf-Politik erreicht den ersten Boss ohne Fehler.
 func test_greedy_reaches_the_boss_with_a_rig() -> void:
 	var bot = Gierig.new()
-	bot.set_policy({"postpone": "once", "take": "factor", "take_at": "2"})
+	bot.set_policy({"postpone": "once", "deal": "lever"})
 	var line := _play(bot, 3, {"grant": [Expansion.BACKUP, Expansion.PROGNOSE]}, 6)
 	_assert_clean(line)
 	var postponed := 0

@@ -14,7 +14,7 @@ extends RefCounted
 ## - Undo von Hand: run.undo_reroll(), dann den Tisch zurückstellen.
 ## - Nehmen: run.roll_hand_chance → ctx[CTX_RIG_PLAN] → Schrittliste, Zündungs-Geld (rig der
 ##   Schrittliste) → remap → apply_take_effects(..., breakdown.rig) → run.note_take(...).
-## - Rundenende: run.round_end_rig_income(), dann run.raise_pot() bzw. nach dem Boss
+## - Rundenende: run.round_end_rig_income(), dann run.round_cleared_income() bzw. nach dem Boss
 ##   grant_boss_reward → take_pot, vor dem Laden.
 
 const HAND_SIZE := GameRun.BLOCK_SIZE
@@ -167,9 +167,9 @@ func accept_boss() -> bool:
 	_start_decided_round()
 	return true
 
-## AUFSCHIEBEN: eine weitere normale Runde beginnt.
-func postpone_boss() -> bool:
-	if not boss_pending or not run.postpone_boss():
+## AUFSCHIEBEN mit einem Deal: eine weitere normale Runde beginnt.
+func postpone_boss(deal_index := 0) -> bool:
+	if not boss_pending or not run.postpone_boss(deal_index):
 		return false
 	_start_decided_round()
 	return true
@@ -834,8 +834,8 @@ func take_pot() -> Dictionary:
 	return run.take_pot()
 
 ## _on_round_complete bis vor den Laden. Ruft NICHT advance_round - das tut scene_root
-## erst beim Schließen des Ladens (_on_shop_closed). Eine normale Runde hebt den Faktor
-## (pot_raise); ein Boss-Sieg zahlt boss_pot_value() ein, danach warten
+## erst beim Schließen des Ladens (_on_shop_closed). Eine normale Runde zahlt den Wartungsvertrag
+## (cleared_income); ein Boss-Sieg zahlt boss_pot_value() ein, danach warten
 ## Beute und Gewinne (pot_prizes) auf take_pot (run.pot_payout_pending).
 func finish_round() -> Dictionary:
 	if _finished:
@@ -846,7 +846,7 @@ func finish_round() -> Dictionary:
 	var stages := run.stages_cleared(hand_total)
 	if stages < 1:
 		return {"won": false, "stages": stages, "money": 0, "energy": 0, "pot_prizes": [],
-			"boss_receipt": {}, "run_won": false, "pot_raise": {}}
+			"boss_receipt": {}, "run_won": false, "cleared_income": {}}
 	if not run.active_side_bets.is_empty():
 		var stats := side_bet_stats()
 		stats["cleared"] = true
@@ -862,14 +862,14 @@ func finish_round() -> Dictionary:
 	if ids.has(Charm.OLD_PENNY):
 		run.old_penny_payouts += 1
 	var boss_receipt := {}
-	var pot_raise := {}
+	var cleared_income := {}
 	if run.is_boss_round():
 		boss_receipt = run.grant_boss_reward().get("receipt", {})
 	else:
-		pot_raise = run.raise_pot()
+		cleared_income = run.round_cleared_income()
 	return {"won": true, "stages": stages, "money": run.money - money_before,
 		"energy": run.energy - energy_before, "pot_prizes": run.pot_prizes.duplicate(),
-		"boss_receipt": boss_receipt, "run_won": run.victory_pending(), "pot_raise": pot_raise}
+		"boss_receipt": boss_receipt, "run_won": run.victory_pending(), "cleared_income": cleared_income}
 
 ## _play_round_end_charm_ceremony: strikt in Dock-Reihenfolge, Beträge einmal vorab.
 func _book_round_end_charms(ids: Array[String], penny_basis: int) -> void:

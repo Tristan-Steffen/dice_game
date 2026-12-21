@@ -311,8 +311,8 @@ func test_every_template_carries_an_odds_class():
 
 func test_stake_value_per_stake_kind():
 	assert_eq(_bet("two_pair").stake_value(), 5, "Geld wie gedruckt")
-	assert_eq(_bet("table_fee").stake_value(), 15, "$3 je Hand × 5 Hände")
-	assert_eq(_bet("dice_toll").stake_value(), 20, "$1 je Würfel × 20 Würfel")
+	assert_eq(_bet("table_fee").stake_value(), 12, "$3 je Hand × 4 Hände")
+	assert_eq(_bet("dice_toll").stake_value(), 16, "$1 je Würfel × 16 Würfel")
 	assert_eq(_bet("feedback_loop").stake_value(), 40, "4 ⚡ × $10")
 	var two := _bet("collateral")
 	two.stake_pack_type = Pack.TYPE_MATERIAL

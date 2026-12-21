@@ -153,8 +153,8 @@ func _check() -> bool:
 		_fail("Charms %d > Kapazität %d" % [run.owned_charms.size(), run.charm_capacity()])
 	elif run.owned_pool.size() != GameRun.POOL_SIZE:
 		_fail("Vorrat %d statt %d" % [run.owned_pool.size(), GameRun.POOL_SIZE])
-	elif pot.keeps < 0 or pot.keeps > Pot.MAX_KEEPS or _negative_gems(pot):
-		_fail("Topf kaputt: %s Faktor-Schritte %d" % [pot.gems, pot.keeps])
+	elif _negative_gems(pot) or run.round_gem_mult < 1:
+		_fail("Topf kaputt: %s Hebel %d" % [pot.gems, run.round_gem_mult])
 	elif run.pot_payout_pending and step.ends_with("shop"):
 		_fail("Topf nach dem Boss nicht genommen")
 	elif run.round_points < 0:
@@ -231,7 +231,7 @@ func _close_round_log(result: Dictionary) -> void:
 	cur["bars"] = run.bars_paid
 	cur["hands"] = engine.hands_taken
 	cur["fumbles"] = run.round_fumbles
-	cur["factor"] = run.pot.factor()
+	cur["gem_mult"] = run.round_gem_mult
 	cur["gems"] = run.pot.value()
 	cur["money_end"] = run.money
 	cur["energy_end"] = run.energy
@@ -273,7 +273,8 @@ func _decide_boss() -> bool:
 	ban.filter_boss(self)
 	_offer("condition", String(run.boss_offer.get("clause", "")))
 	var accept: bool = bot.decide_boss(self)
-	var ok := engine.accept_boss() if accept else engine.postpone_boss()
+	var deal: int = 0 if accept else bot.pick_deal(self)
+	var ok := engine.accept_boss() if accept else engine.postpone_boss(deal)
 	if not ok:
 		_fail("Boss-Entscheid verweigert")
 		return false
@@ -281,6 +282,7 @@ func _decide_boss() -> bool:
 		_take("condition", run.boss_clause)
 	else:
 		cur["postponed"] = 1
+		cur["deal"] = String(run.last_deal.get("kind", ""))
 	return true
 
 ## Ansage vor dem ersten Wurf (Prognose, Ensemble).
@@ -407,32 +409,23 @@ func _note_throw(result: Dictionary) -> bool:
 	var lost: Dictionary = booking.get("pot_lost", {})
 	for ware in lost:
 		_bump(str(ware), int(lost[ware]), "shattered")
-	var before_keeps := roundi((float(booking.get("factor_before", 1.0)) - 1.0) / Pot.KEEP_GAIN)
-	var want := before_keeps if bool(booking.get("point_free", false)) \
-		else clampi(before_keeps - run.rig.fumble_keep_loss(before_keeps), 0, Pot.MAX_KEEPS)
-	if run.pot.keeps != want:
-		_fail("Fumble: Faktor-Schritte %d statt %d" % [run.pot.keeps, want])
-		return false
 	return true
 
-## Nach der geschafften Runde: der Faktor ist gestiegen; nach dem Boss wird der Topf genommen.
+## Nach der geschafften Runde: der Wartungsvertrag hat gezahlt; nach dem Boss wird der Topf genommen.
 func _decide_pot(result: Dictionary) -> bool:
 	step = "round %d pot" % run.round_number
 	if not run.pot_payout_pending:
-		var raised: Dictionary = result.get("pot_raise", {})
-		cur["pot"] = {"take": false, "auto": true,
-			"factor_before": float(raised.get("factor_before", run.pot.factor())),
-			"money": int(raised.get("money", 0))}
+		var income: Dictionary = result.get("cleared_income", {})
+		cur["pot"] = {"take": false, "auto": true, "money": int(income.get("money", 0))}
 		return true
 	var mark := _mark()
-	var factor_before := run.pot.factor()
 	var gems := run.pot.value()
 	var receipt := engine.take_pot()
 	if receipt.is_empty():
 		_fail("Nehmen des Topfs verweigert")
 		return false
 	_book_delta(mark, "pot")
-	cur["pot"] = {"take": true, "factor_before": factor_before, "gems": gems,
+	cur["pot"] = {"take": true, "gems": gems,
 		"value": int(receipt["value"]), "loot": (receipt["loot"] as Array).size(),
 		"prizes": (receipt["prizes"] as Array).size(), "left": int(receipt["left"]),
 		"pieces": {"money": int(receipt["money"]), "energy": 0,

@@ -38,7 +38,8 @@ func test_the_reward_names_loot_and_what_the_value_buys_today() -> void:
 	view.open(run.leg_state())
 	assert_eq(view.loot_line(), "", "ohne Beute keine Zeile")
 	assert_has(_labels(view), BossOfferView.NO_PRIZE, "ein leerer Topf kauft nichts")
-	run.pot.gems[100] = 19
+	run.pot.gems[100] = 13
+	run.pot.gems[10] = 3
 	run.pot.add_loot({"kind": PotPrize.ITEM_STAMP, "tier": 1, "pack": Pack.number_pack(null, 1)})
 	view.open(run.leg_state())
 	assert_eq(view.loot_line(), BossOfferView.LOOT_LINE % [1, "Stück"])
@@ -54,10 +55,12 @@ func test_the_whole_ladder_fits_uncut() -> void:
 	for i in 12:
 		run.pot.add_loot({"kind": PotPrize.ITEM_STAMP, "tier": 0, "pack": Pack.number_pack()})
 	run.pot.gems[5000] = 4
-	run.pot.gems[1000] = 2
+	run.pot.gems[1000] = 4
 	run.pot.gems[500] = 1
 	run.pot.gems[200] = 1
-	run.pot.gems[100] = 2
+	run.pot.gems[100] = 1
+	run.pot.gems[50] = 1
+	run.pot.gems[20] = 1
 	view.size = Vector2(1048, 549)
 	view.open(run.leg_state())
 	var counts: Array = run.leg_state()["offer"]["counts"]
@@ -75,23 +78,34 @@ func test_the_whole_ladder_fits_uncut() -> void:
 		if label.autowrap_mode == TextServer.AUTOWRAP_OFF:
 			assert_lte(w, rect.size.x + 1.0, "„%s“ ungeschnitten" % label.text)
 
-func test_postpone_names_its_cost() -> void:
+func test_two_postpone_buttons_name_their_deal_and_cost() -> void:
 	view.open(run.leg_state())
-	var texts := _labels(view.postpone_button)
-	assert_has(texts, BossOfferView.POSTPONE_TEXT)
+	var deals: Array = run.leg_state()["offer"]["deals"]
+	assert_eq(view.postpone_buttons.size(), 2, "je Deal eine Taste")
 	var growth := int(run.leg_state()["next_growth_percent"])
-	var later := int(run.leg_state()["offer"]["postponed_gems"])
-	assert_gt(later, int(run.leg_state()["offer"]["boss_gems"]), "aufgeschoben zahlt der Boss mehr")
-	assert_has(texts, BossOfferView.POSTPONE_NOTE % [growth, PotReadoutView.group_digits(later)])
+	for i in 2:
+		var texts := _labels(view.postpone_buttons[i])
+		assert_has(texts, BossOfferView.POSTPONE_TEXT)
+		assert_has(texts, BossOfferView.POSTPONE_NOTE % growth)
+		assert_has(texts, BossOfferView.deal_line(deals[i]))
+	assert_has(_labels(view.postpone_buttons[0]),
+		BossOfferView.ADVANCE_LINE % PotReadoutView.group_digits(int(deals[0]["gems"])), "erst der Vorschuß")
+	assert_has(_labels(view.postpone_buttons[1]), BossOfferView.LEVER_LINE % int(deals[1]["mult"]), "dann der Hebel")
 
-func test_buttons_report() -> void:
+func test_cold_storage_leaves_one_postpone_button() -> void:
+	run.boss_offer["deals"] = [{"kind": GameRun.DEAL_ADVANCE, "gems": 444}]
+	view.open(run.leg_state())
+	assert_eq(view.postpone_buttons.size(), 1)
+
+func test_buttons_report_the_deal_index() -> void:
 	view.open(run.leg_state())
 	var got: Array[String] = []
 	view.accepted.connect(func() -> void: got.append("a"))
-	view.postponed.connect(func() -> void: got.append("p"))
+	view.postponed.connect(func(i: int) -> void: got.append("p%d" % i))
 	view.accept_button.pressed.emit()
-	view.postpone_button.pressed.emit()
-	assert_eq(got, ["a", "p"] as Array[String])
+	view.postpone_buttons[1].pressed.emit()
+	view.postpone_buttons[0].pressed.emit()
+	assert_eq(got, ["a", "p1", "p0"] as Array[String])
 
 func test_rewards_by_boss() -> void:
 	assert_eq(BossOfferView.reward_of(1), "Expansion")

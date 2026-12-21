@@ -166,7 +166,7 @@ func test_rampenlicht_in_the_charm_text_links_the_concept() -> void:
 
 
 func test_the_run_terms_have_entries() -> void:
-	for id in [Lexikon.ETAPPE, Lexikon.TOPF, Lexikon.FAKTOR, Lexikon.GEMS, Lexikon.ENTSCHEIDUNG,
+	for id in [Lexikon.ETAPPE, Lexikon.TOPF, Lexikon.AUFSCHUB, Lexikon.GEMS, Lexikon.ENTSCHEIDUNG,
 			Lexikon.BEUTE, Lexikon.GEWINN, Lexikon.SOFORTGEWINN,
 			Lexikon.EXPANSION, Lexikon.PATCH, Lexikon.FIRMWARE, Lexikon.SELTENHEIT, Lexikon.PATCH_FELD,
 			Lexikon.SCHULDEN, Lexikon.ANSAGE, Lexikon.BOSS]:

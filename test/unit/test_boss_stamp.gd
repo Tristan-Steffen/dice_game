@@ -52,20 +52,39 @@ func test_the_summary_and_view() -> void:
 
 # --- Größenklassen (2026-12-13) ------------------------------------------------------
 
-func test_every_shape_has_a_class_that_matches_its_bounds() -> void:
+func test_every_shape_has_a_name_and_a_class_and_fits_the_window() -> void:
 	for shape: String in BossStamp.SHAPES:
-		assert_true(BossStamp.SHAPE_CLASS.has(shape), "%s hat eine Klasse" % shape)
 		assert_true(BossStamp.SHAPE_NAMES.has(shape), "%s hat einen Namen" % shape)
+		var box := BossStamp.make(shape, []).bounds()
+		assert_lte(maxi(box.x, box.y), BossStamp.MAX_SPAN, "%s paßt ins Paket-Fenster" % shape)
+	assert_eq(BossStamp.shape_class(BossStamp.WINKEL3), BossStamp.CLASS_KLEIN)
+	assert_eq(BossStamp.shape_class(BossStamp.RING3), BossStamp.CLASS_MITTEL)
+	assert_eq(BossStamp.shape_class(BossStamp.LINIE4), BossStamp.CLASS_GROSS)
+	for shape_class: String in BossStamp.MATERIAL_SHAPES:
+		for shape: String in BossStamp.MATERIAL_SHAPES[shape_class]:
+			assert_eq(BossStamp.shape_class(shape), shape_class, shape)
+
+## Jede Zellzahl von 1 bis 16 hat Formen, ab vier Zellen mindestens vier (16 = das volle Quadrat).
+func test_every_size_has_enough_shapes() -> void:
+	for count in range(1, 17):
+		var shapes := BossStamp.shapes_of_size(count)
+		assert_gt(shapes.size(), 0, "%d Zellen" % count)
+		if count >= 4 and count < 16:
+			assert_gte(shapes.size(), 4, "%d Zellen" % count)
+		for shape: String in shapes:
+			assert_eq((BossStamp.SHAPES[shape] as Array).size(), count)
+
+## Keine Form doppelt, auch nicht gedreht.
+func test_no_shape_is_a_turn_of_another() -> void:
+	var seen := {}
+	for shape: String in BossStamp.SHAPES:
 		var stamp := BossStamp.make(shape, [])
-		var box := stamp.bounds()
-		var wide := maxi(box.x, box.y)
-		var expected := BossStamp.CLASS_MITTEL
-		if wide >= 4:
-			expected = BossStamp.CLASS_GROSS
-		elif stamp.size() <= 3 and wide <= 3 and mini(box.x, box.y) <= 2:
-			expected = BossStamp.CLASS_KLEIN
-		assert_eq(BossStamp.shape_class(shape), expected, shape)
-		assert_true((BossStamp.CLASS_SHAPES[expected] as Array).has(shape), "%s steht in seiner Klasse" % shape)
+		var keys: Array = []
+		for turns in 4:
+			keys.append(str(_sorted(stamp.offsets(turns))))
+		keys.sort()
+		assert_false(seen.has(keys[0]), "%s gleicht %s" % [shape, seen.get(keys[0], "")])
+		seen[keys[0]] = shape
 
 func test_the_new_shapes_carry_their_cells() -> void:
 	var counts := {BossStamp.RING3: 8, BossStamp.QUADRAT: 4, BossStamp.S4: 4, BossStamp.U5: 5,
@@ -112,67 +131,91 @@ func test_cells_overlap() -> void:
 	assert_false(BossStamp.cells_overlap(a, c))
 	assert_false(BossStamp.cells_overlap(a, [] as Array[Vector2i]))
 
-func test_card_rarities_pick_the_class() -> void:
+## Je Phänotyp und Seltenheit liegen Augen und Zellzahl in ihrer Spanne, und beide Enden fallen.
+func test_number_stamps_stay_in_their_ranges() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 13
-	var classes := [BossStamp.CLASS_KLEIN, BossStamp.CLASS_MITTEL, BossStamp.CLASS_GROSS,
-		BossStamp.CLASS_GROSS]
-	for rarity in 4:
-		var seen := {}
-		for i in 300:
-			var stamp := BossStamp.roll_card(Engraving.CATEGORY_NUMBER, rarity, rng)
-			if stamp.is_factor():
-				continue
-			assert_eq(BossStamp.shape_class(stamp.shape_id), String(classes[rarity]))
-			seen[stamp.shape_id] = true
-			var budget: Vector2i = BossStamp.CARD_RECIPES[rarity]["budget"]
-			assert_between(int(stamp.cell_at(0)["value"]), BossStamp.card_value(budget.x, stamp.size()),
-				BossStamp.card_value(budget.y, stamp.size()))
-		assert_eq(seen.size(), (BossStamp.CLASS_SHAPES[classes[rarity]] as Array).size(),
-			"jede Form der Klasse fällt")
+	for phenotype: String in BossStamp.NUMBER_RECIPES:
+		for rarity in Pack.RARITIES:
+			var rec := BossStamp.number_recipe(phenotype, rarity)
+			var mags: Vector2i = rec["magnitude"]
+			var sizes: Vector2i = rec["size"]
+			var seen_mag := {}
+			var seen_size := {}
+			for i in 600:
+				var stamp := BossStamp.roll_number(rarity, rng, phenotype)
+				assert_true(stamp.uniform())
+				assert_between(stamp.value(), mags.x, mags.y)
+				assert_between(stamp.size(), sizes.x, sizes.y)
+				seen_mag[stamp.value()] = true
+				seen_size[stamp.size()] = true
+			assert_eq(seen_mag.size(), mags.y - mags.x + 1, "%s %d: jede Augenzahl fällt" % [phenotype, rarity])
+			assert_eq(seen_size.size(), sizes.y - sizes.x + 1, "%s %d: jede Zellzahl fällt" % [phenotype, rarity])
 
-## Faktoren: episch jeder dritte ×2 auf einer Zelle, legendär jeder zweite (×4 auf einer, ×2 auf zwei).
-func test_factor_stamps_follow_the_rarity() -> void:
+## Seltener heißt mehr Augen und mehr Zellen; Breit ist breiter und flacher, Hoch schmaler und höher.
+func test_the_ranges_climb_with_rarity_and_phenotype() -> void:
+	for phenotype: String in BossStamp.NUMBER_RECIPES:
+		for rarity in range(1, 4):
+			var low := BossStamp.number_recipe(phenotype, rarity - 1)
+			var high := BossStamp.number_recipe(phenotype, rarity)
+			assert_gte((high["magnitude"] as Vector2i).y, (low["magnitude"] as Vector2i).y)
+			assert_gte((high["size"] as Vector2i).y, (low["size"] as Vector2i).y)
+	for rarity in Pack.RARITIES:
+		var normal := BossStamp.number_recipe(BossStamp.PHENO_NORMAL, rarity)
+		var big := BossStamp.number_recipe(BossStamp.PHENO_BIG, rarity)
+		var tall := BossStamp.number_recipe(BossStamp.PHENO_TALL, rarity)
+		assert_gte((big["size"] as Vector2i).x, (normal["size"] as Vector2i).x)
+		assert_gte((big["size"] as Vector2i).y, (normal["size"] as Vector2i).y)
+		assert_lte((big["magnitude"] as Vector2i).y, (normal["magnitude"] as Vector2i).x)
+		assert_lte((tall["size"] as Vector2i).y, (normal["size"] as Vector2i).x)
+		assert_gte((tall["magnitude"] as Vector2i).x, (normal["magnitude"] as Vector2i).y)
+	assert_eq(BossStamp.number_recipe(BossStamp.PHENO_NORMAL, Pack.RARITY_COMMON)["magnitude"], Vector2i(1, 3))
+	assert_eq(BossStamp.number_recipe(BossStamp.PHENO_NORMAL, Pack.RARITY_LEGENDARY)["magnitude"], Vector2i(10, 20))
+	assert_eq(BossStamp.number_recipe(BossStamp.PHENO_NORMAL, Pack.RARITY_LEGENDARY)["size"], Vector2i(8, 16))
+
+## Der Ausgleich: viele Augen machen viele Zellen seltener, wenige häufiger, nie unmöglich.
+func test_high_magnitude_makes_big_sizes_rarer() -> void:
+	var span := Vector2i(8, 16)
+	assert_almost_eq(BossStamp.deviation(20, Vector2i(10, 20)), 1.0, 0.001)
+	assert_almost_eq(BossStamp.deviation(15, Vector2i(10, 20)), 0.0, 0.001)
+	assert_almost_eq(BossStamp.deviation(3, Vector2i(3, 3)), 0.0, 0.001, "eine Spanne ohne Breite kippt nichts")
+	assert_almost_eq(BossStamp.size_weight(16, span, 1.0), 1.0 - BossStamp.BALANCE, 0.001)
+	assert_almost_eq(BossStamp.size_weight(8, span, 1.0), 1.0 + BossStamp.BALANCE, 0.001)
+	assert_almost_eq(BossStamp.size_weight(16, span, 0.0), 1.0, 0.001)
+	assert_gt(BossStamp.size_weight(16, span, -1.0), 1.0, "wenige Augen heben die große Zellzahl")
+	assert_gt(BossStamp.size_weight(16, span, 1.0), 0.0, "das Beste bleibt möglich")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 29
+	var high := [0, 0]
+	var low := [0, 0]
+	for i in 6000:
+		var stamp := BossStamp.roll_number(Pack.RARITY_LEGENDARY, rng, BossStamp.PHENO_NORMAL)
+		var bucket: Array = high if stamp.value() >= 18 else (low if stamp.value() <= 12 else [])
+		if bucket.is_empty():
+			continue
+		bucket[0] += 1
+		if stamp.size() >= 13:
+			bucket[1] += 1
+	assert_lt(float(high[1]) / float(high[0]), float(low[1]) / float(low[0]) - 0.1)
+
+func test_every_phenotype_falls() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 31
+	var seen := {}
+	for i in 600:
+		var key := BossStamp.roll_phenotype(rng)
+		seen[key] = int(seen.get(key, 0)) + 1
+	assert_eq(seen.size(), 3)
+	assert_gt(int(seen[BossStamp.PHENO_NORMAL]), int(seen[BossStamp.PHENO_BIG]))
+	assert_gt(int(seen[BossStamp.PHENO_NORMAL]), int(seen[BossStamp.PHENO_TALL]))
+
+## Zahlen-Stempel sind nie Faktoren: die liegen im Sonderbestand.
+func test_number_stamps_are_never_factors() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 17
-	for rarity in [Pack.RARITY_COMMON, Pack.RARITY_RARE]:
-		for i in 100:
+	for rarity in Pack.RARITIES:
+		for i in 200:
 			assert_false(BossStamp.roll_card(Engraving.CATEGORY_NUMBER, rarity, rng).is_factor())
-	var epic := 0
-	for i in 900:
-		var stamp := BossStamp.roll_card(Engraving.CATEGORY_NUMBER, Pack.RARITY_EPIC, rng)
-		if stamp.is_factor():
-			epic += 1
-			assert_eq(stamp.size(), 1)
-			assert_eq(int(stamp.cell_at(0)["value"]), 2)
-	assert_almost_eq(epic / 900.0, 1.0 / 3.0, 0.05)
-	var kinds := {}
-	var legendary := 0
-	for i in 900:
-		var stamp := BossStamp.roll_card(Engraving.CATEGORY_NUMBER, Pack.RARITY_LEGENDARY, rng)
-		if stamp.is_factor():
-			legendary += 1
-			assert_true(stamp.uniform())
-			kinds["%d×%d" % [stamp.size(), int(stamp.cell_at(0)["value"])]] = true
-	assert_almost_eq(legendary / 900.0, 0.5, 0.05)
-	assert_eq(kinds.keys().size(), 2)
-	assert_true(kinds.has("1×4") and kinds.has("2×2"), str(kinds))
-
-## Das Budget der Klasse teilt sich auf die Zellen: breit heißt flach, nie unter 1.
-func test_the_budget_spreads_over_the_cells() -> void:
-	assert_eq(BossStamp.card_value(4, 1), 4)
-	assert_eq(BossStamp.card_value(12, 4), 3)
-	assert_eq(BossStamp.card_value(12, 12), 1)
-	assert_eq(BossStamp.card_value(2, 3), 1, "mindestens 1")
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 5
-	for i in 200:
-		var punkt := BossStamp.roll_card(Engraving.CATEGORY_NUMBER, Pack.RARITY_COMMON, rng)
-		var rahmen := BossStamp.roll_card(Engraving.CATEGORY_NUMBER, Pack.RARITY_EPIC, rng)
-		if punkt.size() == 1:
-			assert_gt(int(punkt.cell_at(0)["value"]), 1, "ein Punkt bündelt sein Budget")
-		if rahmen.shape_id == BossStamp.RING4 and not rahmen.is_factor():
-			assert_eq(int(rahmen.cell_at(0)["value"]), 1, "der Rahmen ist breit und flach")
 
 ## EIN Wert je Stempel: jede gewürfelte Karte jeder Sorte und Seltenheit trägt in allen Zellen
 ## dieselbe Wirkung, Pfeil und Operator gibt es nur einzellig.

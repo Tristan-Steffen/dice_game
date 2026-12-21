@@ -191,7 +191,7 @@ func test_wraparound_flips_at_the_exact_limit_once_per_leg() -> void:
 
 func test_backup_patches_shape_the_pot() -> void:
 	run.rig.add(Expansion.BACKUP)
-	assert_eq(run.rig.fumble_keep_loss(4), 0)
+	assert_true(run.rig.lever_deal_allowed(), "ohne Cold Storage gibt es den Hebel")
 	assert_almost_eq(run.pot_loss(), ExpansionRig.BACKUP_POT_LOSS, 0.001)
 	_install(Patch.INCREMENT, 1)
 	_install(Patch.SNAPSHOT, 1)
@@ -208,31 +208,28 @@ func test_backup_patches_shape_the_pot() -> void:
 
 func test_maintenance_pays_each_cleared_round() -> void:
 	_install(Patch.MAINTENANCE, 1)
-	var r := run.raise_pot()
+	var r := run.round_cleared_income()
 	assert_eq(int(r["money"]), 2)
 	assert_eq(run.money, 2)
 
 func test_snapshot_raises_the_value_and_lifts_a_tier() -> void:
-	run.pot.gems[100] = 16
-	assert_eq(PotPrize.counts(run.pot.value_with(run.rig.take_bonus())), [0, 0, 2, 0] as Array[int])
+	run.pot.gems[100] = 11
+	assert_eq(PotPrize.counts(run.pot.value_with(run.rig.take_bonus())), [0, 0, 1, 2] as Array[int])
 	_install(Patch.SNAPSHOT, 2, LEG)
-	var boosted := floori(1600.0 * (1.0 + run.rig.take_bonus()) + 0.000001)
-	assert_eq(boosted, 2560)
+	var boosted := floori(1100.0 * (1.0 + run.rig.take_bonus()) + 0.000001)
+	assert_eq(boosted, 1760)
 	assert_eq(run.pot_state()["counts"], [0, 1, 0, 0] as Array[int], "Snapshot hebt auf episch")
 	run.pot_payout_pending = true
 	run.pot_prizes = PotPrize.roll(run, run.pot.value_with(run.rig.take_bonus()))
 	assert_eq(int(run.pot_prizes[0]["tier"]), Pack.RARITY_EPIC)
 	var r := run.take_pot()
 	assert_eq(int(r["value"]), boosted)
-	assert_eq(int(r["spent"]), 2400)
-	assert_eq(run.pot.value(), 100, "160 Rest, auf den echten Wert zurückgerechnet")
+	assert_eq(int(r["spent"]), 1700)
+	assert_eq(run.pot.value(), 37, "60 Rest, auf den echten Wert zurückgerechnet")
 
 func test_live_system_is_never_taken_and_clears_each_leg() -> void:
 	_install(Patch.LIVE_SYSTEM)
 	run.pot.gems[1] = 30
-	run.apply_round_start_charms()
-	run.raise_pot()
-	assert_almost_eq(run.pot.factor(), 1.5, 0.0001)
 	run.apply_round_start_charms()
 	_win_boss()
 	assert_false(run.pot_payout_pending, "auch nach dem Boss nicht")
@@ -241,7 +238,6 @@ func test_live_system_is_never_taken_and_clears_each_leg() -> void:
 	var held := run.pot.gems.duplicate()
 	run.advance_round()
 	assert_true(run.pot.is_empty(), "nach dem Boss beginnt er leer")
-	assert_almost_eq(run.pot.factor(), 1.0, 0.0001)
 	assert_eq(run.last_leg_pot_cleared, held)
 	assert_gte(Pot.value_of(held), 30)
 
@@ -258,10 +254,9 @@ func test_live_system_still_hands_out_the_loot() -> void:
 	assert_eq(run.owned_packs.size(), 1)
 	assert_eq(run.pot.value(), value, "keine Gems ausgegeben")
 
-func test_cold_storage_trades_gems_for_the_factor() -> void:
+func test_cold_storage_keeps_gems_and_loot() -> void:
 	_install(Patch.COLD_STORAGE)
 	run.pot.gems[1] = 30
-	run.pot.keeps = 2
 	run.pot.add_loot({"kind": PotPrize.ITEM_STAMP, "tier": 0, "pack": Pack.number_pack()})
 	run.round_goal = 100
 	run.round_points = 300
@@ -269,7 +264,7 @@ func test_cold_storage_trades_gems_for_the_factor() -> void:
 	assert_eq(int(run.pot.gems[1]), 30, "Fumbles zerstören keine Gems")
 	assert_true((f["loot_lost"] as Array).is_empty())
 	assert_eq(run.pot.loot.size(), 1, "auch die Beute bleibt")
-	assert_almost_eq(float(f["factor"]), 1.0, 0.0001, "der Faktor fällt auf ×1")
+	assert_false(run.rig.lever_deal_allowed(), "dafür kein Hebel beim Aufschieben")
 	run.apply_round_start_charms()
 	_win_boss()
 	assert_true(run.pot_payout_pending, "nach dem Boss wird er genommen")
@@ -281,7 +276,6 @@ func test_rollback_restores_the_table_and_keeps_the_pot() -> void:
 	_fixed_pool(5)
 	run.rig.add(Expansion.ROLLBACK)
 	run.pot.gems[1] = 20
-	run.pot.keeps = 4
 	engine.begin_round()
 	run.round_goal = 100000
 	engine.throw()
@@ -303,7 +297,6 @@ func test_rollback_restores_the_table_and_keeps_the_pot() -> void:
 	assert_eq(run.round_points, points, "die Punkte sind gerettet")
 	assert_eq(run.pot.gems, gems, "die Gems bleiben")
 	assert_eq(run.pot.loot, loot, "ein verziehener Fumble nimmt keine Beute")
-	assert_eq(run.pot.keeps, 4, "der Faktor bleibt")
 	assert_eq(run.farkle_count, 0, "kein Fumble")
 	result = engine.throw(_s([0, 1]))
 	assert_true(result["fumble"], "der zweite zählt ganz")
@@ -314,7 +307,6 @@ func test_manual_undo_costs_nothing_and_a_fumble_after_it_costs_everything() -> 
 	_fixed_pool(5)
 	_install(Patch.UNDO)
 	run.pot.gems[1] = 20
-	run.pot.keeps = 4
 	engine.begin_round()
 	run.round_goal = 100000
 	engine.throw()
@@ -325,7 +317,6 @@ func test_manual_undo_costs_nothing_and_a_fumble_after_it_costs_everything() -> 
 	_safe_reroll([0])
 	assert_false(engine.undo().is_empty())
 	assert_eq(engine.values, values)
-	assert_eq(run.pot.keeps, 4, "von Hand bleibt der Faktor")
 	assert_eq(run.pot.gems, gems)
 	assert_true(engine.undo().is_empty(), "einmal je Hand")
 	var result := engine.throw(_s([0]))

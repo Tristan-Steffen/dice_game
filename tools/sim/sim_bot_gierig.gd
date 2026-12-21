@@ -6,7 +6,8 @@ extends "res://tools/sim/sim_bot.gd"
 ##
 ## Politik (--policy key=wert,...):
 ##   postpone=never|once|smart, post_margin=<typische Runde ÷ Boss-Ziel, unter dem smart aufschiebt>,
-##   post_hard=<Konditionen, die smart immer aufschiebt, mit / getrennt>, post_max=<Aufschübe je Etappe>
+##   post_hard=<Konditionen, die smart immer aufschiebt, mit / getrennt>, post_max=<Aufschübe je Etappe>,
+##   deal=advance|lever (welcher Deal beim Aufschieben, ohne Hebel immer der Vorschuß)
 ##   risk=<Gewicht der Fumble-Kosten>, pot_scale=<Topf-Dollar, die einen Blind an Punkten wiegen>
 ##   patches=1|0, exp=<Vorzugsreihe der Expansions, mit / getrennt>, k=<Stichproben je Neuwurf>
 
@@ -57,6 +58,14 @@ func decide_boss(sim) -> bool:
 			var next_blind := run.blind_value * (1.0 + GameRun.blind_growth(run.leg_round + 1))
 			return typical >= goal * p_float("post_margin", 1.2) or typical < next_blind * 1.5
 	return true
+
+func pick_deal(sim) -> int:
+	var deals: Array[Dictionary] = (sim.run as GameRun).boss_deals()
+	var want := GameRun.DEAL_LEVER if p_str("deal", "advance") == "lever" else GameRun.DEAL_ADVANCE
+	for i in deals.size():
+		if String(deals[i]["kind"]) == want:
+			return i
+	return 0
 
 ## Die Ansage mit dem größten erwarteten Faktor aus den bisher genommenen Kombinationen.
 func pick_calls(_sim, need: int) -> Array:
@@ -131,10 +140,10 @@ func after_throw(sim) -> Dictionary:
 		return {"action": "take", "slots": best}
 	var sample := sample_reroll(engine, best, int(p_float("k", 12)))
 	var gain := float(sample.x) - now
-	# Ein Fumble kostet außer der Hand halbe Rundenpunkte, Gems und Faktor.
+	# Ein Fumble kostet außer der Hand halbe Rundenpunkte und Gems.
 	var points := run.round_points
 	var lost := float(points - run.fumble_points(points))
-	var pot_value := pot_dollars(run) * run.pot_loss() + 2.0 * float(run.rig.fumble_keep_loss(run.pot.keeps))
+	var pot_value := pot_dollars(run) * run.pot_loss()
 	var pot_cost := pot_value * float(run.effective_goal()) / maxf(1.0, p_float("pot_scale", 20.0))
 	# In der Boss-Runde zählt nur der Sieg.
 	if run.is_boss_round():

@@ -15,10 +15,9 @@ const FUSE := 500
 
 const FUMBLE_LOSS := 0.5
 const UNDO_FUMBLE_LOSS := 1.0
-## Gem-Verlust (Anteil der Stücke) je Fumble ohne bzw. mit Backup; ohne Backup fällt der Faktor um 1,0 (zwei halbe Schritte).
+## Gem-Verlust (Anteil der Stücke) je Fumble ohne bzw. mit Backup.
 const FUMBLE_POT_LOSS := 0.5
 const BACKUP_POT_LOSS := 0.25
-const FUMBLE_KEEP_LOSS := 2
 const CREDIT_BASE := 50
 const FORGIVE_RATE := 20.0
 const ABSOLUTE_CAP := 3
@@ -547,13 +546,9 @@ func pot_loss() -> float:
 		return 0.0
 	return clampf(BACKUP_POT_LOSS - sum(Patch.REDUNDANCY) / 100.0, 0.0, 1.0)
 
-## Halbe Schritte des Faktors, die ein Fumble kostet: Backup keine, Cold Storage alle.
-func fumble_keep_loss(keeps: int) -> int:
-	if firmware(Patch.COLD_STORAGE):
-		return keeps
-	if has(Expansion.BACKUP):
-		return 0
-	return FUMBLE_KEEP_LOSS
+## Bietet AUFSCHIEBEN den Hebel? Cold Storage läßt nur den Vorschuß.
+func lever_deal_allowed() -> bool:
+	return not firmware(Patch.COLD_STORAGE)
 
 ## Anteil Wert obendrauf je Einzahlung (Inkrement).
 func deposit_bonus() -> float:
@@ -853,7 +848,7 @@ static func _chance(chance: float, rng: RandomNumberGenerator) -> bool:
 # ============================================================ Wertung (rein)
 
 ## Additive Schritte am Ende der Wertung. facts: {hands_taken, scored, materials, quartz_hits, gems (Wert),
-## keeps, money, block, chain (Ergebnis von roll_recursion)}.
+## postponed (Aufschübe der Etappe), money, block, chain (Ergebnis von roll_recursion)}.
 func hand_steps(key: String, facts: Dictionary = {}) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	if owned.is_empty():
@@ -862,7 +857,7 @@ func hand_steps(key: String, facts: Dictionary = {}) -> Array[Dictionary]:
 		_step(out, Expansion.ROLLBACK, Patch.DIFF, diff_base, 0.0)
 		_step(out, Expansion.ROLLBACK, Patch.CRASHDUMP, 0.0, crash_mult)
 	if has(Expansion.BACKUP):
-		_step(out, Expansion.BACKUP, Patch.RELEASE, 0.0, sum(Patch.RELEASE) * int(facts.get("keeps", 0)))
+		_step(out, Expansion.BACKUP, Patch.RELEASE, 0.0, sum(Patch.RELEASE) * int(facts.get("postponed", 0)))
 	if has(Expansion.BOOTLOADER):
 		var boot := boot_bonus(key)
 		_step(out, Expansion.BOOTLOADER, "", 0.0, boot["mult"])
@@ -1016,7 +1011,7 @@ func note_hand(key: String, total_base: float, total_mult: float, facts: Diction
 # ============================================================ Tooltip
 
 ## Zeilen für den Tooltip: Regel, Zustand, dann die Patches (gleiche summiert).
-## facts optional: {money, gems, keeps}.
+## facts optional: {money, gems, postponed}.
 func explain(expansion, facts: Dictionary = {}) -> Array[String]:
 	var e: Expansion = expansion if expansion is Expansion else get_expansion(str(expansion))
 	var lines: Array[String] = []

@@ -1262,6 +1262,7 @@ func deck_furniture(extra: Array = []) -> Array:
 			raw.append([entry[0], Rect2(control.position, control.size), kind])
 	if press_bench != null and press_bench.visible:
 		raw.append(["PRÄGEBANK", press_bench.board_side_rect(), PcbDeckView.KIND_MARKET])
+		raw.append(["ZIFFERN", press_bench.matrix_rect(), PcbDeckView.KIND_MARKET])
 	if store_rect.size.x > 4.0:
 		raw.append(["LAGER", store_rect, PcbDeckView.KIND_MARKET])
 	raw.append_array(extra)

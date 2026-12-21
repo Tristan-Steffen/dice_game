@@ -29,7 +29,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.005979538, 0, 0.08044052)
 [node name="DiceTray" parent="." unique_id=427822618 instance=ExtResource("1_w2g3p")]
 
 [node name="PoolTrayView" parent="." unique_id=263660363 instance=ExtResource("14_pooltray")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -18.15, 0, 24.87)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -16.68, 0, 24.87)
 
 [node name="DiceShell" type="Node3D" parent="." unique_id=1800299088]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.5, 0, 20)

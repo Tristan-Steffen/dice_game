@@ -232,7 +232,7 @@ const CTX_POOL_MATERIALS := "pool_materials"
 ## Expansions (ctx-Schlüssel, hand-weit): das ExpansionRig, in der Wertung nur gelesen.
 ## Fehlt es (oder ist es leer), läuft die Wertung wie ohne Rig und kostet nichts.
 const CTX_RIG := "expansion_rig"
-## Hand-Fakten des Rigs: {gems (Wert im Topf), keeps, money, block, shader: {key: Vector2}}.
+## Hand-Fakten des Rigs: {gems (Wert im Topf), postponed, money, block, shader: {key: Vector2}}.
 const CTX_RIG_FACTS := "rig_facts"
 ## Beim Nehmen EINMAL gewürfelt (GameRun.roll_hand_chance): {extra: {slot: n}, chain, threads}.
 const CTX_RIG_PLAN := "rig_plan"
@@ -485,7 +485,8 @@ static func score_qualified(key: String, raw: Array[int], shown: Array[int], cha
 	return merge_points(float(pair[0]), float(pair[1]), float(pair[2]))
 
 ## Alle zutreffenden, ungedrosselten Kategorien, ranghöchste zuerst - der Filter läuft EINMAL.
-static func qualifying_keys(shown: Array[int], ctx: Dictionary = {}, charm_ids: Array[String] = []) -> Array[String]:
+## with_throttled nimmt gedrosselte mit (Fumble-Rang).
+static func qualifying_keys(shown: Array[int], ctx: Dictionary = {}, charm_ids: Array[String] = [], with_throttled := false) -> Array[String]:
 	var out: Array[String] = []
 	var legal := legal_indices(shown, ctx)
 	var sub := shown if legal.size() == shown.size() else _legal_dice(shown, legal)
@@ -498,7 +499,7 @@ static func qualifying_keys(shown: Array[int], ctx: Dictionary = {}, charm_ids: 
 			variant[wild] = value
 			variants.append(variant)
 	for key in HAND_PRIORITY:
-		if is_throttled(key, ctx):
+		if not with_throttled and is_throttled(key, ctx):
 			continue
 		for variant: Array[int] in variants:
 			if _qualifies_plain(key, variant, charm_ids):
@@ -1003,13 +1004,20 @@ static func _participating_unsorted(key: String, dice: Array[int], charm_ids: Ar
 
 ## Fumble-Regel: ein Neuwurf ist sicher, wenn seine ranghöchste Kombination höher steht
 ## ODER seine beste Kombination mehr Punkte bringt als die beste liegende (auch eine tiefere).
+## Für den Rang zählt auch eine gedrosselte Kombination.
 ## old_ctx trägt, was an den Würfeln VOR dem Neuwurf hing (wie old_materials).
 static func is_strictly_better(new_dice: Array[int], old_dice: Array[int], charm_ids: Array[String] = [], new_materials: Array[String] = [], old_materials: Array[String] = [], combo_parts: Dictionary = {}, ctx: Dictionary = {}, old_ctx: Dictionary = {}, is_first_hand: bool = false) -> bool:
 	ctx = safe_ctx(ctx)
 	old_ctx = safe_ctx(old_ctx)
 	var new_options := hand_options(new_dice, charm_ids, is_first_hand, new_materials, combo_parts, ctx)
 	var old_options := hand_options(old_dice, charm_ids, is_first_hand, old_materials, combo_parts, ctx if old_ctx.is_empty() else old_ctx)
-	return options_beat(new_options, old_options)
+	return options_beat(new_options, old_options, lying_rank(new_dice, charm_ids, ctx),
+		lying_rank(old_dice, charm_ids, ctx if old_ctx.is_empty() else old_ctx))
+
+## Rang der ranghöchsten liegenden Kombination, gedrosselte eingeschlossen.
+static func lying_rank(dice: Array[int], charm_ids: Array[String] = [], ctx: Dictionary = {}) -> int:
+	var keys := qualifying_keys(shown_values(dice, charm_ids, ctx), ctx, charm_ids, true)
+	return hand_rank(keys[0]) if not keys.is_empty() else HAND_PRIORITY.size()
 
 ## Der ctx für Fumble-Vergleich und Neuwurf-Chance: ohne Expansion-Schritte, Schluß-Faktoren und Rekursion.
 static func safe_ctx(ctx: Dictionary) -> Dictionary:
@@ -1058,15 +1066,18 @@ static func firing_counts(key: String, raw: Array[int], charm_ids: Array[String]
 	return {"order": order, "counts": counts, "hits": hits}
 
 ## Die Fumble-Regel auf fertigen Optionen - auch die Neuwurf-Chance (RerollOdds) rechnet mit ihr.
-static func options_beat(new_options: Array[Dictionary], old_options: Array[Dictionary]) -> bool:
-	# Eine Hand, die gar nichts wertet (Drossel/Parität), ist nie ein Fortschritt.
+## new_rank/old_rank: lying_rank beider Lagen (-1 = aus den Optionen, also ohne Drossel).
+static func options_beat(new_options: Array[Dictionary], old_options: Array[Dictionary], new_rank := -1, old_rank := -1) -> bool:
+	var new_open := int(new_options[0]["rank"]) if not new_options.is_empty() else HAND_PRIORITY.size()
+	var old_open := int(old_options[0]["rank"]) if not old_options.is_empty() else HAND_PRIORITY.size()
+	var new_top := new_open if new_rank < 0 else mini(new_rank, new_open)
+	var old_top := old_open if old_rank < 0 else mini(old_rank, old_open)
+	# Ein höherer Rang ist sicher, auch gedrosselt; ungedrosselt nur, wenn die Lage wertet.
+	if new_top < old_top and (new_top < new_open or top_score(new_options) > 0):
+		return true
 	if top_score(new_options) <= 0:
 		return false
-	if old_options.is_empty():
-		return true
-	if int(new_options[0]["rank"]) < int(old_options[0]["rank"]):
-		return true
-	return top_score(new_options) > top_score(old_options)
+	return old_options.is_empty() or top_score(new_options) > top_score(old_options)
 
 ## Jede zutreffende, nicht gedrosselte Kategorie des Wurfs, ranghöchste zuerst:
 ## {key, label, rank, score, participating}. Eintrag 0 ist best_hand.

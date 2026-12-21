@@ -17,7 +17,7 @@ const TYPE_MATERIAL := "material"
 const ENGRAVING_PACK_COUNT := 1
 
 ## Die SELTENHEIT eines Stempels: gewöhnlich ist die unmarkierte Norm, die übrigen stehen als
-## Adjektiv im Namen. Sie wählt das Rezept (BossStamp.CARD_RECIPES) und den Preis.
+## Adjektiv im Namen. Sie wählt das Rezept (BossStamp.NUMBER_RECIPES, MATERIAL_RECIPES) und den Preis.
 const RARITY_COMMON := 0
 const RARITY_RARE := 1
 const RARITY_EPIC := 2
@@ -115,8 +115,10 @@ func essence_rarity() -> int:
 	var essence := Essence.by_id(essence_id)
 	return int(essence.rarity) if essence != null else -1
 
-## Ladungen 1..3 je Zellzahl (Gewichte): Budget Zellen × Ladungen, ein Punkt trägt eher drei;
-## ab 6 Zellen meist eine, selten zwei (vorläufig).
+## Ladungen 1..3 eines Zahlen-Stempels je Seltenheit (Gewichte, ungemessen).
+const NUMBER_CHARGE_WEIGHTS := [[60, 30, 10], [50, 35, 15], [40, 40, 20], [30, 40, 30]]
+
+## Ladungen 1..3 eines Material-Stempels je Zellzahl (Gewichte): ein Punkt trägt eher drei.
 const CHARGE_WEIGHTS := {
 	1: [20, 35, 45],
 	2: [30, 45, 25],
@@ -133,7 +135,12 @@ const CHARGE_WEIGHTS := {
 }
 
 static func roll_charges(cells: int, rng: RandomNumberGenerator = null) -> int:
-	var weights: Array = CHARGE_WEIGHTS.get(clampi(cells, 1, 12), CHARGE_WEIGHTS[1])
+	return _roll_charge_row(CHARGE_WEIGHTS.get(clampi(cells, 1, 12), CHARGE_WEIGHTS[1]), rng)
+
+static func roll_number_charges(pack_rarity: int, rng: RandomNumberGenerator = null) -> int:
+	return _roll_charge_row(NUMBER_CHARGE_WEIGHTS[clampi(pack_rarity, 0, NUMBER_CHARGE_WEIGHTS.size() - 1)], rng)
+
+static func _roll_charge_row(weights: Array, rng: RandomNumberGenerator) -> int:
 	var total := 0
 	for w: int in weights:
 		total += w
@@ -149,10 +156,12 @@ static func _set_stamp(pack: Pack, card_stamp: BossStamp, amount: int) -> void:
 	pack.charges_max = clampi(amount, 1, 3)
 	pack.charges = pack.charges_max
 
-## Stempel und Ladungen einer Regal-Karte nach Sorte und Seltenheit; ein Faktor trägt immer eine.
+## Stempel und Ladungen einer Regal-Karte nach Sorte und Seltenheit.
 static func _roll_card_stamp(pack: Pack, pack_rarity: int, rng: RandomNumberGenerator) -> void:
 	var card_stamp := BossStamp.roll_card(pack.engraving_category(), pack_rarity, rng)
-	_set_stamp(pack, card_stamp, 1 if card_stamp.is_factor() else roll_charges(card_stamp.size(), rng))
+	var amount := roll_number_charges(pack_rarity, rng) if pack.type == TYPE_NUMBER \
+		else roll_charges(card_stamp.size(), rng)
+	_set_stamp(pack, card_stamp, amount)
 
 ## Darf die Karte blind auf einen Block? Nie aus dem Sonderbestand.
 func blind_allowed() -> bool:
@@ -265,8 +274,6 @@ static func _dress(pack: Pack, pack_rarity: int, rng: RandomNumberGenerator) -> 
 	pack.display_name = base if adjective == "" else "%s %s" % [adjective, base]
 	pack.price = rarity_price(pack.type, pack.rarity)
 	_roll_card_stamp(pack, pack.rarity, rng)
-	if pack.stamp.is_factor():
-		pack.description = "Ein Faktor-Stempel: vervielfacht den aktuellen Wert der Seite, versiegelt."
 	return pack
 
 ## Gewichteter Griff in eine Seltenheits-Tabelle.
@@ -385,7 +392,7 @@ static func _fixed_stamp(pack: Pack, engraving: Engraving, cells: int,
 	_set_stamp(pack, card_stamp, roll_charges(card_stamp.size(), rng))
 
 ## --- Die OPERATOR-KARTEN ---------------------------------------------------
-## Sonderbestand mit genau EINER Operator-Zelle (StampNet.OPERATORS).
+## Sonderbestand (StampNet.OPERATORS): eine Operator-Zelle oder Faktor-Zellen.
 
 ## digit nur beim Raster (0 = gewürfelt).
 static func operator_pack(op_id: String, rng: RandomNumberGenerator = null,
@@ -400,11 +407,11 @@ static func operator_pack(op_id: String, rng: RandomNumberGenerator = null,
 	pack.display_name = StampNet.operator_cell_title(cell)
 	pack.operator_id = op_id
 	pack.rarity = StampNet.operator_rarity(op_id)
-	match op_id:
-		StampNet.OP_DOUBLER:
-			_set_stamp(pack, BossStamp.factor_card(2), 1)
-		_:
-			_set_stamp(pack, BossStamp.operator_card(op_id, int(cell.get("value", 0))), 1)
+	if StampNet.is_factor_operator(op_id):
+		var spec: Array = StampNet.FACTOR_OPERATORS[op_id]
+		_set_stamp(pack, BossStamp.filled(StampNet.factor_cell(int(spec[1])), int(spec[0])), 1)
+	else:
+		_set_stamp(pack, BossStamp.operator_card(op_id, int(cell.get("value", 0))), 1)
 	return pack
 
 ## --- Die KATALYSATOR-KARTEN ------------------------------------------------
@@ -467,6 +474,8 @@ const SPECIAL_ROLL_WEIGHTS := {
 	SPECIAL_ENGRAVING: 5,
 	CATALYST_GROUND: 10,
 	StampNet.OP_DOUBLER: 10,
+	StampNet.OP_QUAD: 10,
+	StampNet.OP_TWIN: 10,
 	StampNet.OP_MIRROR: 10,
 	StampNet.OP_RASTER: 10,
 	StampNet.OP_PRISM: 10,

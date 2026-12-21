@@ -114,14 +114,14 @@ const CATALOG := {
 		"text": "Fumble: Gem-Verlust −{v} Prozentpunkte."},
 	ARCHIVE: {"exp": "backup", "name": "Archiv", "values": [2, 4, 6, 8, 10],
 		"text": "Rundenbeginn: Gems im Topf +{v} % Wert."},
-	RELEASE: {"exp": "backup", "name": "Freigabe", "values": [0.5, 1.0, 1.5, 2.5, 3.5],
-		"text": "+{v} Mult je halbem Schritt des Faktors über ×1."},
+	RELEASE: {"exp": "backup", "name": "Freigabe", "values": [1, 2, 3, 5, 7],  # [U]
+		"text": "+{v} Mult je Aufschub dieser Etappe."},
 	MAINTENANCE: {"exp": "backup", "name": "Wartungsvertrag", "values": [2, 4, 6, 9, 12],
 		"text": "Runde geschafft: +${v}."},
 	SNAPSHOT: {"exp": "backup", "name": "Snapshot", "values": [5, 10, 15, 20, 30],
 		"text": "Nehmen: +{v} % Wert."},
 	COLD_STORAGE: {"exp": "backup", "name": "Cold Storage", "firmware": true,
-		"text": "Fumbles zerstören weder Gems noch Beute, der Faktor fällt dabei auf ×1."},
+		"text": "Fumbles zerstören weder Gems noch Beute. Aufschieben bietet nur noch den Vorschuß."},
 	LIVE_SYSTEM: {"exp": "backup", "name": "Live-System", "firmware": true,
 		"text": "Die Gems werden nie genommen, nur die Beute. Jede Hand zählt +1 % je 5 Wert im Topf. Nach jedem Boss leer."},
 
@@ -241,7 +241,7 @@ const CATALOG := {
 	REIGNITION: {"exp": "entlader", "name": "Nachzündung", "values": [10, 15, 20, 30, 40],
 		"text": "Jede Prägung: {v} % Chance auf eine weitere."},
 	WILDFIRE: {"exp": "entlader", "name": "Flächenbrand", "firmware": true,
-		"text": "Entladen trifft alle fünf Blöcke. Jeder Stempel prägt Ladungen × 2 mal statt Ladungen²."},
+		"text": "Entladen trifft alle Blöcke. Jeder Stempel prägt Ladungen × 2 mal statt Ladungen²."},
 	OVERVOLTAGE: {"exp": "entlader", "name": "Überspannung", "firmware": true,
 		"text": "Stempel prägen Ladungen³ mal. Der Bank-Block setzt die nächste Runde aus."},
 }

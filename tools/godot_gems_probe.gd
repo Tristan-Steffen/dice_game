@@ -44,7 +44,7 @@ func _until(cond: Callable, limit := 3000) -> bool:
 func _hands(ratios: Array) -> void:
 	run.pot.gems = Pot.empty_gems()
 	for r: float in ratios:
-		run.pot.deposit_value(Pot.hand_value(r, 1.0, run.pot.factor(), rng.randf_range(0.9, 1.1)), rng)
+		run.pot.deposit_value(Pot.hand_value(r, 1.0, run.hand_gem_gain(), rng.randf_range(0.9, 1.1)), rng)
 	_hard()
 
 func _hard() -> void:
@@ -72,10 +72,9 @@ func _play() -> void:
 		ratios.append(pow(10.0, rng.randf_range(0.3, 4.0)))
 		var pieces := 0
 		for r: float in ratios:
-			pieces += Pot.count_of(Pot.split(Pot.hand_value(r, 1.0, 2.0), rng))
+			pieces += Pot.count_of(Pot.split(Pot.hand_value(r, 1.0, 1.0), rng))
 		if pieces >= 3000:
 			break
-	run.pot.keeps = 2
 	_hands(ratios)
 	await _frames(20)
 	_shot("haufen_3000")

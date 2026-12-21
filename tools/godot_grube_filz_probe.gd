@@ -42,9 +42,9 @@ func _zoom(mode: int) -> void:
 	game.call("_zoom_to_mode", mode)
 	await _wait(CameraRig.ZOOM_DURATION + 0.4)
 
-func _fill(money: int, energy: int, goods: int, keeps := 0) -> void:
+func _fill(money: int, energy: int, goods: int, mult := 1) -> void:
 	run.pot.gems = Pot.split((money) + (energy) * 3 + (goods) * 10)
-	run.pot.keeps = keeps
+	run.round_gem_mult = mult
 	game.call("_pot_hard")
 
 func _play() -> void:
@@ -82,14 +82,14 @@ func _play() -> void:
 	_shot("fumble_abfluss")
 	await _wait(3.0)
 	_shot("nach_fumble")
-	_fill(400, 300, 250, 4)
+	_fill(400, 300, 250, 5)
 	await _frames(30)
 	_shot("voll_hart")
 	var more := run.pot.deposit_value(42)
 	game.call("_play_pot_deposits", [more] as Array[Dictionary])
 	await _wait(5.0)
 	_shot("voll_nach_einzahlung")
-	_fill(26, 11, 7, 2)
+	_fill(26, 11, 7, 3)
 	game.call("_on_throw_button_pressed")
 	await _until(func() -> bool: return bool(game.get("has_rolled_current_hand")))
 	await _wait(1.5)

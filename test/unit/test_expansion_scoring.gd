@@ -89,7 +89,7 @@ func _hand(count: int) -> void:
 func _finish() -> void:
 	run.round_goal = 1
 	var r := engine.finish_round()
-	log_lines.append(["finish", r.get("money", 0), engine.last_rig_income, engine.block_sizes.size(), r.get("pot_raise", {}), engine.take_pot().get("value", 0)])
+	log_lines.append(["finish", r.get("money", 0), engine.last_rig_income, engine.block_sizes.size(), r.get("cleared_income", {}), engine.take_pot().get("value", 0)])
 	run.advance_round()
 
 func _observe() -> String:
@@ -99,7 +99,7 @@ func _observe() -> String:
 		for f in 6:
 			faces += d.faces[f]
 		materials.append(d.materials)
-	return str([log_lines, run.money, run.energy, run.round_points, run.round_scores, run.pot.gems, run.pot.keeps, faces, materials,
+	return str([log_lines, run.money, run.energy, run.round_points, run.round_scores, run.pot.gems, run.round_gem_mult, faces, materials,
 		run.combo_growth, run.shader_growth, run.shop_price(100), run.credit_limit(), run.pot_payout_pending,
 		engine.block_sizes.size(), run.rig.version_charge, run.rig.loop_count, run.rig.training_rounds])
 
@@ -135,6 +135,7 @@ func _sc_backup(setup: Callable) -> String:
 	_throw()
 	_throw([0, 1])
 	_finish()
+	run.postponed = 1  # Freigabe zählt Aufschübe der Etappe.
 	_begin(40)
 	_hand(1)
 	# Nur ein Boss-Sieg nimmt den Topf (Snapshot).

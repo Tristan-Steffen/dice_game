@@ -44,9 +44,9 @@ const ODDS_MEDIUM := 2.5
 const ODDS_HARD := 3.0
 ## Ware statt Geld gibt ein Viertel mehr her - Geld ist die flexiblere Wahl.
 const WARE_BONUS := 1.25
-## Einsatzwert der Steuern und der Energie in $: jede Runde spielt alle fünf Blöcke.
-const PER_HAND_HANDS := 5
-const PER_DIE_DICE := 20  # geschätzt: etwa vier Würfel je Hand
+## Einsatzwert der Steuern und der Energie in $: jede Runde spielt alle Blöcke.
+const PER_HAND_HANDS := GameRun.POOL_SIZE / GameRun.BLOCK_SIZE
+const PER_DIE_DICE := PER_HAND_HANDS * 4  # geschätzt: etwa vier Würfel je Hand
 const ENERGY_STAKE_MONEY := 10
 ## Energie als Gewinn: 1 ⚡ je so viel Gewinnwert (besser als der Hauskurs $10).
 const ENERGY_PRICE := 8
@@ -232,10 +232,10 @@ const TEMPLATES := [
 		"stake": 12, "odds": ODDS_HARD, "name": "Patent", "unlock": 8,
 		"desc": "Nimm genau zwei Hände Full House."},
 	# --- Privatclub (9) ---
-	{"id": "collector", "condition": Condition.DISTINCT_COMBOS, "target": 5, "clean": true,
+	{"id": "collector", "condition": Condition.DISTINCT_COMBOS, "target": 4, "clean": true,
 		"stake_kind": Stake.PACKS, "stake_packs": 1, "odds": ODDS_HARD,
 		"name": "Sammler", "unlock": 9,
-		"desc": "Nimm fünf verschiedene Kombinationen ohne Fumble."},
+		"desc": "Nimm vier verschiedene Kombinationen ohne Fumble."},
 	{"id": "whale", "condition": Condition.HAND_SCORE, "target_factor": 2.5,
 		"stake": 25, "odds": ODDS_HARD, "name": "Der Wal",
 		"unlock": 9, "desc": "Werte eine Hand mit %d+ Punkten."},
