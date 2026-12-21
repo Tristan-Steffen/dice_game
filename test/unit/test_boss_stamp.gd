@@ -46,7 +46,9 @@ func test_the_summary_and_view() -> void:
 	assert_eq(int(view["size"]), 3)
 	assert_eq((view["cells"] as Array)[2]["material"], material.id)
 	assert_eq((view["cells"] as Array)[0]["value"], 3)
-	assert_eq(BossStamp.make(BossStamp.PUNKT, [StampNet.dope_cell()]).summary(), "1 Zelle · Veredelung")
+	assert_eq(BossStamp.make(BossStamp.PUNKT, [StampNet.material_cell(material.id, 2)]).summary(),
+		"1 Zelle · %s" % material.name_for(2), "die Stufe steht im Namen")
+	assert_eq(int(((BossStamp.make(BossStamp.PUNKT, [StampNet.material_cell(material.id, 2)]).view()["cells"] as Array)[0])["level"]), 2)
 
 # --- Größenklassen (2026-12-13) ------------------------------------------------------
 
@@ -147,7 +149,7 @@ func test_the_budget_spreads_over_the_cells() -> void:
 func test_every_card_carries_one_value() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 21
-	var sorts := [Engraving.CATEGORY_NUMBER, Engraving.CATEGORY_MATERIAL, Engraving.CATEGORY_DICE]
+	var sorts := [Engraving.CATEGORY_NUMBER, Engraving.CATEGORY_MATERIAL]
 	for sort: String in sorts:
 		for tier in [Pack.TIER_NORMAL, Pack.TIER_GROSS, Pack.TIER_KOLOSSAL]:
 			for i in 60:
@@ -156,7 +158,7 @@ func test_every_card_carries_one_value() -> void:
 				assert_false(BossStamp.is_special_kind(StampNet.kind_of(stamp.cell_at(0))))
 	var cards: Array[Pack] = []
 	for tier in [Pack.TIER_NORMAL, Pack.TIER_GROSS, Pack.TIER_KOLOSSAL]:
-		for factory: Callable in [Pack.number_pack, Pack.material_pack, Pack.dice_mod_pack]:
+		for factory: Callable in [Pack.number_pack, Pack.material_pack]:
 			cards.append(Pack.tiered(factory.call(rng), tier, rng))
 	for op_id: String in StampNet.OPERATOR_IDS:
 		cards.append(Pack.operator_pack(op_id, rng))

@@ -92,14 +92,14 @@ func test_shader_runtime_and_recursion_need_their_material() -> void:
 		_win_boss()
 		for id in run.expansion_offers:
 			assert_false(id in [Expansion.SHADER, Expansion.RUNTIME, Expansion.RECURSION],
-				"ohne Material, Rune oder erneute Auslösung liegt %s nicht aus" % id)
+				"ohne Material, Quarz oder erneute Auslösung liegt %s nicht aus" % id)
 		run.bosses_beaten = 0
 	run.owned_pool[0].set_face_material(0, DieMaterial.RUBY)
-	run.owned_pool[1].set_rune(0, Rune.ECHO)
+	run.owned_pool[1].set_face_material(0, DieMaterial.QUARTZ)
 	var facts := run.expansion_facts()
-	assert_eq(int(facts["materials"]), 1)
-	assert_eq(int(facts["runes"]), 1)
-	assert_eq(int(facts["retriggers"]), 1, "das Echo ist eine Quelle erneuter Auslösungen")
+	assert_eq(int(facts["materials"]), 2, "Quarz ist auch ein Material")
+	assert_eq(int(facts["quartz"]), 1)
+	assert_eq(int(facts["retriggers"]), 1, "Quarz ist eine Quelle erneuter Auslösungen")
 
 func test_firmware_needs_a_slot_when_full_and_replacing_names_it() -> void:
 	_install(Patch.CRASHDUMP, 5)

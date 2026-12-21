@@ -120,12 +120,12 @@ func test_the_clamp_keeps_the_last_charge_with_its_chance() -> void:
 
 func test_special_cards_never_go_blind() -> void:
 	var mirror := run.grant_pack(Pack.operator_pack(StampNet.OP_MIRROR))
-	var dope := run.grant_pack(Pack.fixed_engraving_pack(Engraving.by_id(Engraving.DOPING)))
+	var pointer := run.grant_pack(Pack.fixed_engraving_pack(Engraving.pointer_engraving()))
 	assert_false(mirror.blind_allowed())
-	assert_false(dope.blind_allowed())
+	assert_false(pointer.blind_allowed())
 	assert_true(Pack.number_pack().blind_allowed())
 	assert_eq(run.press_plan_error([_blind(mirror)], true), "blind_forbidden")
-	assert_eq(run.press_plan_error([_blind(dope)], true), "blind_forbidden")
+	assert_eq(run.press_plan_error([_blind(pointer)], true), "blind_forbidden")
 	assert_eq(mirror.charges, 1)
 
 func test_stamps_on_the_board_stack() -> void:
@@ -342,8 +342,6 @@ func test_every_shelf_card_carries_a_stamp_and_charges() -> void:
 func test_a_card_stamp_carries_its_sort() -> void:
 	for cell in BossStamp.roll_card(Engraving.CATEGORY_MATERIAL, Pack.TIER_GROSS).cells:
 		assert_eq(StampNet.kind_of(cell["cell"]), StampNet.KIND_MATERIAL)
-	for cell in BossStamp.roll_card(Engraving.CATEGORY_DICE, Pack.TIER_GROSS).cells:
-		assert_eq(StampNet.kind_of(cell["cell"]), StampNet.KIND_RUNE)
 	for cell in BossStamp.roll_card(Engraving.CATEGORY_NUMBER, Pack.TIER_KOLOSSAL).cells:
 		assert_eq(StampNet.kind_of(cell["cell"]), StampNet.KIND_VALUE)
 

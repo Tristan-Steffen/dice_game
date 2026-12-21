@@ -1,6 +1,6 @@
 extends GutTest
 ## Die ZUSAMMENFASSUNG eines Blocks: eine Matrix Ziffer × Würfel (Spalte = Würfel), der Zeiger
-## trifft Spalte und Zeile, darunter Augen, häufigste Ziffer und Seelen/Material/Runen.
+## trifft Spalte und Zeile, darunter Augen, häufigste Ziffer und Seelen/Material.
 
 func _dice() -> Array:
 	var run := GameRun.new_run()

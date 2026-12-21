@@ -1,5 +1,5 @@
 extends GutTest
-## Tests des Kupfers: das ⚡-Material. Es speist je Zündung, veredelt doppelt, und
+## Tests des Kupfers: das ⚡-Material. Es speist je Zündung 1/2/3 nach Stufe, und
 ## was über den Speicher hinausläuft, zahlt bar - dieselbe Überlauf-Grammatik wie
 ## die Stufen-Auszahlung.
 
@@ -25,12 +25,10 @@ func _defs(values: Array) -> Array[DieDefinition]:
 
 const NO_CHARMS: Array[String] = []
 
-## Ein Würfel mit Kupfer auf Seite 0 (doped = veredelt).
-func _copper_die(doped := false) -> DieDefinition:
+## Ein Würfel mit Kupfer auf Seite 0 in dieser Stufe.
+func _copper_die(level := 1) -> DieDefinition:
 	var def := DieDefinition.new()
-	def.set_face_material(0, DieMaterial.COPPER)
-	if doped:
-		def.dope(0)
+	def.set_face_material(0, DieMaterial.COPPER, level)
 	return def
 
 func _take(def: DieDefinition, charm_ids: Array[String] = NO_CHARMS,
@@ -40,30 +38,25 @@ func _take(def: DieDefinition, charm_ids: Array[String] = NO_CHARMS,
 
 # --- Datensatz ----------------------------------------------------------------
 
-func test_copper_is_the_sixth_material():
+func test_copper_is_a_material():
 	assert_true(DieMaterial.is_valid_id(DieMaterial.COPPER))
-	assert_eq(DieMaterial.all().size(), 6, "sechs Materialien, sechs Icons")
 
-func test_copper_states_read_as_energy():
+func test_copper_levels_read_as_energy():
 	var copper := DieMaterial.by_id(DieMaterial.COPPER)
-	assert_eq(copper.short, "+1 ⚡")
-	assert_eq(copper.short_doped, "+3 ⚡")
-	assert_ne(copper.description_doped, "", "der veredelte Zustand erklärt sich")
-
-func test_copper_has_a_texture_even_without_its_own_file():
-	# Konvention Dateiname = id; fehlt copper.png, trägt die Basis-Textur.
-	assert_not_null(DieMaterial.die_texture_for(DieMaterial.COPPER),
-		"eine musterlose Seite läse sich wie gar kein Material")
+	assert_eq(copper.short_for(1), "+1 ⚡")
+	assert_eq(copper.short_for(2), "+2 ⚡")
+	assert_eq(copper.short_for(3), "+3 ⚡")
 
 # --- Zündung ------------------------------------------------------------------
 
 func test_a_copper_face_feeds_one_energy_per_firing():
 	var report := _take(_copper_die())
-	assert_eq(report.copper_energy, MaterialEffects.COPPER_ENERGY)
+	assert_eq(report.copper_energy, 1)
 	assert_eq(report.copper, [0] as Array[int], "der Slot meldet seine Zündung")
 
-func test_a_doped_copper_face_feeds_twice():
-	assert_eq(_take(_copper_die(true)).copper_energy, MaterialEffects.COPPER_ENERGY_DOPED)
+func test_higher_copper_feeds_by_its_level():
+	assert_eq(_take(_copper_die(2)).copper_energy, 2)
+	assert_eq(_take(_copper_die(3)).copper_energy, 3)
 
 func test_copper_fires_once_per_activation_on_both_axes():
 	# Argon zündet den Würfel zweimal, die Hasenpfote die 6 ein weiteres Mal.
@@ -73,12 +66,12 @@ func test_copper_fires_once_per_activation_on_both_axes():
 	assert_eq(report.copper_energy, 4, "2 Würfel-Trigger × 2 Seiten-Zündungen")
 	assert_eq(report.copper.size(), 4, "je Zündung ein Eintrag")
 
-func test_the_kiln_doubles_the_doped_payout():
-	assert_eq(_take(_copper_die(true), _ids([Charm.KILN])).copper_energy,
-		MaterialEffects.COPPER_ENERGY_DOPED * 2)
+func test_the_kiln_doubles_level_three():
+	assert_eq(_take(_copper_die(3), _ids([Charm.KILN])).copper_energy, 6)
 
-func test_the_kiln_leaves_the_undoped_face_alone():
-	assert_eq(_take(_copper_die(), _ids([Charm.KILN])).copper_energy, MaterialEffects.COPPER_ENERGY)
+func test_the_kiln_leaves_lower_levels_alone():
+	assert_eq(_take(_copper_die(), _ids([Charm.KILN])).copper_energy, 1)
+	assert_eq(_take(_copper_die(2), _ids([Charm.KILN])).copper_energy, 2)
 
 func test_another_material_feeds_nothing():
 	var def := DieDefinition.new()

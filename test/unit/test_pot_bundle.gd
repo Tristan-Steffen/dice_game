@@ -30,8 +30,8 @@ func test_prices_come_from_the_shop_prices() -> void:
 	assert_eq(PotBundle.ware_points(4), 36, "4 × 12 × 0,75")
 	assert_eq(PotBundle.ware_points(5), 45, "5 × 12 × 0,75")
 	assert_eq(PotBundle.stamp_points(Pack.TYPE_NUMBER, Pack.TIER_NORMAL), PotBundle.ware_points(Pack.NUMBER_PRICE))
-	assert_eq(PotBundle.stamp_points(Pack.TYPE_DICE_MOD, Pack.TIER_GROSS),
-		PotBundle.ware_points(Pack.tier_price(Pack.DICE_MOD_PRICE, Pack.TIER_GROSS)))
+	assert_eq(PotBundle.stamp_points(Pack.TYPE_MATERIAL, Pack.TIER_GROSS),
+		PotBundle.ware_points(Pack.tier_price(Pack.MATERIAL_PRICE, Pack.TIER_GROSS)))
 	assert_eq(PotBundle.part_points(ComboPart.shunt()), PotBundle.ware_points(ComboPart.shunt().price))
 	assert_eq(PotBundle.soul_points(Essence.Rarity.EPIC),
 		PotBundle.ware_points(int(Pack.ESSENCE_CARD_PRICES[Essence.Rarity.EPIC])))
@@ -87,7 +87,7 @@ func test_goods_alternate_stamps_and_modules() -> void:
 			assert_false((item["part"] as ComboPart).secret, "keine Schwarzmarkt-Module")
 
 func test_stamps_take_a_weighted_size_and_top_takes_the_biggest() -> void:
-	var budget := PotBundle.stamp_points(Pack.TYPE_DICE_MOD, Pack.TIER_GROSS)
+	var budget := PotBundle.stamp_points(Pack.TYPE_MATERIAL, Pack.TIER_GROSS)
 	var tiers := {}
 	for s in 40:
 		tiers[(PotBundle.pick_stamp(budget, _rng(s))["pack"] as Pack).tier] = true

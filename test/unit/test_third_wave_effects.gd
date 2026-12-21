@@ -253,15 +253,14 @@ func test_the_star_fires_often_but_crits_once():
 	# Echo-Kammer × Nachglühen: vier Zündungen à 5 Augen plus der Mitwürfel -
 	# Basis 35, Mult 2, und GENAU ein Strich ×4.
 	var ctx := _soul_ctx(Essence.SHOOTING_STAR)
-	ctx[DiceScoring.CTX_RUNES] = {0: _ids([Rune.ECHO])}
 	ctx[DiceScoring.CTX_FIRST_SCORING] = {0: true}
 	var ids := _ids([Charm.ECHO_CHAMBER])
-	assert_eq(DiceScoring.score_category(PAIR, _d([5, 5]), ids, false, _m(["", ""]), {}, ctx), 280)
+	assert_eq(DiceScoring.score_category(PAIR, _d([5, 5]), ids, false, _m([DieMaterial.QUARTZ, ""]), {}, ctx), 280)
 	ctx.erase(DiceScoring.CTX_FIRST_SCORING)
-	assert_eq(DiceScoring.score_category(PAIR, _d([5, 5]), ids, false, _m(["", ""]), {}, ctx), 70,
+	assert_eq(DiceScoring.score_category(PAIR, _d([5, 5]), ids, false, _m([DieMaterial.QUARTZ, ""]), {}, ctx), 70,
 		"die zweite Wertung der Runde kritet nicht mehr")
 	assert_eq(DiceScoring.score_category(PAIR, _d([5, 5]), _ids([Charm.ECHO_CHAMBER, Charm.METEORITE]),
-		false, _m(["", ""]), {}, ctx), 280, "mit Meteorit kritet auch sie - einmal")
+		false, _m([DieMaterial.QUARTZ, ""]), {}, ctx), 280, "mit Meteorit kritet auch sie - einmal")
 
 # --- Fuchsfeuer & Pilzgeflecht: die Ablage -----------------------------------------
 
@@ -421,12 +420,11 @@ func test_the_breakdown_mirrors_the_midnight_sun_activations():
 
 func test_the_breakdown_mirrors_the_firing_star():
 	var ctx := _soul_ctx(Essence.SHOOTING_STAR)
-	ctx[DiceScoring.CTX_RUNES] = {0: _ids([Rune.ECHO])}
 	ctx[DiceScoring.CTX_FIRST_SCORING] = {0: true}
 	var ids := _ids([Charm.ECHO_CHAMBER])
-	var breakdown := ScoreBreakdown.build(PAIR, _d([5, 5]), ids, false, _m(["", ""]), {}, ctx)
+	var breakdown := ScoreBreakdown.build(PAIR, _d([5, 5]), ids, false, _m([DieMaterial.QUARTZ, ""]), {}, ctx)
 	assert_eq(int(breakdown["total"]),
-		DiceScoring.score_category(PAIR, _d([5, 5]), ids, false, _m(["", ""]), {}, ctx))
+		DiceScoring.score_category(PAIR, _d([5, 5]), ids, false, _m([DieMaterial.QUARTZ, ""]), {}, ctx))
 	var step: Dictionary = breakdown["die_steps"][0]
 	assert_eq((step["die_triggers"] as Array).size(), 2, "Echo-Kammer: zwei Antritte")
 	assert_eq(((step["die_triggers"][0] as Dictionary)["firings"] as Array).size(), 2,

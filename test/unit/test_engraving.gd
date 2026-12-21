@@ -1,9 +1,9 @@
 extends GutTest
 ## Tier-1-Tests des Gravur-Datensatzes (Kategorien, Materialien, Sonderposten).
 
-func test_all_returns_specials_materials_and_runes():
-	# Pointer + Veredelung + 6 Material-Gravuren + 3 Runen.
-	assert_eq(Engraving.all().size(), 11)
+func test_all_returns_specials_and_materials():
+	# Pointer + 7 Material-Gravuren.
+	assert_eq(Engraving.all().size(), 8)
 
 ## Die sechs Zahl-Verben sind mit der Serienschaltung gestorben: eine Zahl-Zelle
 ## im Prägenetz ist ein nackter Bonus, kein Archetyp.
@@ -26,10 +26,7 @@ func test_no_engraving_targets_the_edges_anymore():
 	for engraving in Engraving.all():
 		if engraving.category == Engraving.CATEGORY_DICE:
 			dice_ids.append(engraving.id)
-	assert_eq(dice_ids.size(), 4, "Pointer + drei Runen")
-	assert_true(dice_ids.has(Engraving.POINTER))
-	for rune in Rune.all():
-		assert_true(dice_ids.has(Engraving.RUNE_PREFIX + rune.id), "Rune für %s" % rune.id)
+	assert_eq(dice_ids, [Engraving.POINTER] as Array[String], "nur der Pointer")
 
 func test_all_ids_are_unique():
 	var seen := {}
@@ -55,29 +52,19 @@ func test_material_engravings_use_the_material_id():
 
 func test_factory_id_matches_constant():
 	assert_eq(Engraving.pointer_engraving().id, Engraving.POINTER)
-	assert_eq(Engraving.doping().id, Engraving.DOPING)
 
 func test_by_id_finds_every_archetype():
 	for engraving in Engraving.all():
 		assert_not_null(Engraving.by_id(engraving.id), "by_id findet %s" % engraving.id)
 	assert_null(Engraving.by_id("gibt_es_nicht"))
 
-func test_the_specials_are_the_pointer_and_the_doping():
-	assert_eq(Engraving.SPECIAL_IDS, [Engraving.POINTER, Engraving.DOPING],
-		"beide liegen im Sonderbestand, in keiner Wurftabelle")
-	for special in [Engraving.pointer_engraving(), Engraving.doping()]:
-		assert_eq(special.material_id(), "", "%s belegt kein Material" % special.id)
+func test_the_only_special_is_the_pointer():
+	assert_eq(Engraving.SPECIAL_IDS, [Engraving.POINTER], "der einzige Gravur-Sonderposten")
+	assert_eq(Engraving.pointer_engraving().material_id(), "", "der Pointer belegt kein Material")
+	assert_null(Engraving.by_id("doping"))
 
-## Die Veredelung behält die Material-Kategorie (und damit Paketsorte), belegt
-## aber selbst nichts - sie sättigt, was schon liegt.
-func test_the_doping_is_a_material_special_without_a_material():
-	var doping := Engraving.doping()
-	assert_eq(doping.id, Engraving.DOPING)
-	assert_eq(doping.category, Engraving.CATEGORY_MATERIAL)
-	assert_true(Engraving.is_special_id(doping.id))
-	assert_false(DieMaterial.is_valid_id(doping.id), "\"doping\" ist keine Material-id")
-	assert_eq(Pack.pack_type_for_category(doping.category), Pack.TYPE_MATERIAL,
-		"versiegelt geht sie als Material-Paket raus")
+func test_quartz_is_rare():
+	assert_eq(Engraving.MATERIAL_RARITY[DieMaterial.QUARTZ], Engraving.Rarity.RARE)
 
 func test_rarity_name_is_german():
 	assert_eq(Engraving.rarity_name(Engraving.Rarity.COMMON), "häufig")

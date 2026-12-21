@@ -4,7 +4,7 @@ extends GutTest
 
 const COUNTS := {
 	Expansion.ROLLBACK: 6, Expansion.BACKUP: 6, Expansion.BOOTLOADER: 4, Expansion.OVERFLOW: 5,
-	Expansion.PROGNOSE: 6, Expansion.SHADER: 5, Expansion.HOT_SWAP: 6, Expansion.RUNTIME: 4,
+	Expansion.PROGNOSE: 6, Expansion.SHADER: 5, Expansion.HOT_SWAP: 6, Expansion.RUNTIME: 3,
 	Expansion.RECURSION: 6, Expansion.ENTLADER: 6,
 }
 const FIRMWARE_COUNTS := {
@@ -29,8 +29,7 @@ const TABLE := {
 	Patch.CONTRAST: [0.5, 0.75, 1, 1.5, 2], Patch.RELIEF: [20, 40, 60, 80, 100],
 	Patch.THROUGHPUT: [5, 8, 12, 18, 30], Patch.QUEUE: [0.5, 1, 1.5, 2.5, 4], Patch.BURST: [5, 10, 15, 23, 35],
 	Patch.BUFFER: [2, 4, 6, 8, 10], Patch.BURN_IN: [1, 2, 3, 4, 6], Patch.SWAP_BONUS: [1, 2, 3, 4, 5],
-	Patch.LOGBOOK: [1.5, 2, 2.5, 3, 4], Patch.THREADING: [10, 20, 30, 40, 60], Patch.HEAP: [10, 15, 20, 30, 40],
-	Patch.FIREWALL: [6, 10, 15, 22, 35],
+	Patch.LOGBOOK: [1.5, 2, 2.5, 3, 4], Patch.THREADING: [10, 20, 30, 40, 60], Patch.HEAP: [6, 10, 15, 22, 35],
 	Patch.BRANCHING: [3, 6, 10, 15, 20], Patch.STACK_DEPTH: [1, 2, 3, 4, 6], Patch.TAIL_CALL: [5, 10, 15, 22, 30],
 	Patch.BASE_CASE: [1, 2, 3, 4, 6], Patch.RETURN_VALUE: [1, 2, 3, 4, 6], Patch.MEMOIZATION: [1, 2, 3, 4, 6],
 	Patch.CAPACITOR: [1, 2, 3, 4, 6], Patch.RESIDUAL: [10, 15, 20, 30, 40], Patch.RECOVERY: [1, 2, 3, 4, 6],
@@ -45,14 +44,14 @@ func test_counts_per_expansion() -> void:
 		assert_eq(Patch.firmware_for(key).size(), FIRMWARE_COUNTS[key], key)
 		total_fw += Patch.firmware_for(key).size()
 	assert_eq(total_fw, 19)
-	assert_eq(Patch.CATALOG.size(), 54 + 19)
+	assert_eq(Patch.CATALOG.size(), 53 + 19)
 
 func test_every_patch_belongs_to_a_known_expansion() -> void:
 	for patch_id: String in Patch.CATALOG:
 		assert_true(Expansion.IDS.has(Patch.CATALOG[patch_id]["exp"]), patch_id)
 
 func test_every_value_of_the_tables() -> void:
-	assert_eq(TABLE.size(), 54)
+	assert_eq(TABLE.size(), 53)
 	for patch_id: String in TABLE:
 		var want: Array = TABLE[patch_id]
 		var got := Patch.values(patch_id)
@@ -80,7 +79,7 @@ func test_names_and_glyphs_unique() -> void:
 	for i in glyphs.size():
 		assert_eq(glyphs.count(glyphs[i]), 1, glyphs[i])
 		assert_eq(shapes.count(shapes[i]), 1, "Zeichen doppelt: " + glyphs[i])
-	assert_eq(glyphs.size(), 83)
+	assert_eq(glyphs.size(), 82)
 
 func _shape(lines: Array[PackedVector2Array], label: String) -> String:
 	assert_false(lines.is_empty(), "Zeichen fehlt: " + label)

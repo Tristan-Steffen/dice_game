@@ -84,33 +84,23 @@ func test_the_factory_finish_pays_only_bare_dice():
 	assert_eq(CharmEffects.die_charm_base_at(0, 2, DiceScoring.THREE_KIND, values, ids, ctx, order, 0, mats), 0,
 		"eine Seele ist nicht mehr nackt")
 
-func test_a_rune_takes_the_factory_finish_away():
+## Die Schutzfolie fragt nur Material und Essenz; ihr Text sagt es genau so.
+func test_the_factory_finish_asks_only_material_and_soul():
 	var ids := _ids([Charm.FACTORY_FINISH])
-	var runed := {DiceScoring.CTX_RUNES: {0: _ids([Rune.ECHO])}}
-	assert_eq(CharmEffects.die_charm_base_at(0, 0, DiceScoring.TWO_KIND, _d([5, 5]), ids, runed, _p([0, 1]),
-		0, _m(["", ""])), 0)
-	assert_eq(CharmEffects.die_charm_base_at(0, 1, DiceScoring.TWO_KIND, _d([5, 5]), ids, runed, _p([0, 1]),
-		0, _m(["", ""])), CharmEffects.FACTORY_FINISH_BASE)
+	assert_eq(Charm.factory_finish().description,
+		"Würfel ohne Material und Essenz: +15 Basispunkte.")
+	assert_eq(CharmEffects.FACTORY_FINISH_BASE, 15)
+	var quartz := _m([DieMaterial.QUARTZ, ""])
+	assert_eq(CharmEffects.die_charm_base_at(0, 0, DiceScoring.TWO_KIND, _d([5, 5]), ids, {}, _p([0, 1]),
+		0, quartz), 0, "auch Quarz ist ein Material")
+	assert_eq(CharmEffects.die_charm_base_at(0, 1, DiceScoring.TWO_KIND, _d([5, 5]), ids, {}, _p([0, 1]),
+		0, quartz), CharmEffects.FACTORY_FINISH_BASE)
 
 func test_the_factory_finish_lands_in_the_score():
 	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, _d([5, 5]), _ids([Charm.FACTORY_FINISH]),
 		false, _m(["", ""]), {}, {}), (10 + 10 + 2 * CharmEffects.FACTORY_FINISH_BASE) * 2)
 
-# --- Leuchtfarbe & Leerer Sockel: statische Mult-Charms --------------------------
-
-func test_luminous_paint_counts_every_rune_of_the_scored_dice():
-	var ids := _ids([Charm.LUMINOUS_PAINT])
-	var ctx := {DiceScoring.CTX_RUNES: {
-		0: _ids([Rune.ECHO, Rune.SHIELD]),
-		1: _ids([Rune.HARVEST]),
-		2: _ids([Rune.SHIELD]),
-	}}
-	assert_eq(CharmEffects.charm_mult_bonus_at(0, DiceScoring.TWO_KIND, _d([5, 5, 3]), NO_MATS, ids, ctx,
-		_p([0, 1]), _p([0, 1])), 3 * CharmEffects.LUMINOUS_PAINT_MULT,
-		"beide Runen der ersten Seite zählen, die des unbeteiligten Würfels nicht")
-	var unscored: Array[int] = []
-	assert_eq(CharmEffects.charm_mult_bonus_at(0, DiceScoring.TWO_KIND, _d([5, 5, 3]), NO_MATS, ids, ctx,
-		_p([0, 1]), unscored), 0, "ohne gewertete Würfel leuchtet nichts")
+# --- Leerer Sockel: statischer Mult-Charm --------------------------
 
 func test_the_empty_plinth_pays_for_the_free_spots():
 	assert_eq(CharmEffects.charm_mult_bonus_at(0, DiceScoring.TWO_KIND, _d([5, 5]), NO_MATS,
@@ -238,7 +228,7 @@ func test_the_pressure_gauge_doubles_the_face_growth_in_sim_and_def():
 	var defs: Array[DieDefinition] = [_die([5, 2, 3, 4, 5, 6], "", Essence.HELIUM)]
 	MaterialEffects.apply_take_effects(defs, _p([0]), _m([""]), _p([0]), ids, -1, sets, _p([0]))
 	assert_eq(defs[0].faces[0], 5 + 2 * EssenceEffects.HELIUM_GROWTH)
-	assert_eq(MaterialEffects.mutate_value_once(5, "", ids, 1, _ids([Essence.HELIUM]), _ids([]), 2),
+	assert_eq(MaterialEffects.mutate_value_once(5, "", ids, 1, _ids([Essence.HELIUM]), 2),
 		5 + 2 * EssenceEffects.HELIUM_GROWTH, "dieselbe Rechnung wie die Simulation")
 
 # --- Lichtsäule & Eisspiegel: die Gleichzahlen ------------------------------------
@@ -282,7 +272,7 @@ func test_black_light_pays_for_every_bare_die():
 	var report := MaterialEffects.apply_take_effects(defs, _p([0, 0, 0]),
 		_m(["", "", DieMaterial.GOLD]), _p([0, 1, 2]), NO_CHARMS, -1,
 		{0: Essence.BLACK_LIGHT}, _p([0, 1, 2]))
-	assert_eq(report.total_money(), 2 * EssenceEffects.BLACK_LIGHT_PER_DIE + MaterialEffects.GOLD_PAYOUT,
+	assert_eq(report.total_money(), 2 * EssenceEffects.BLACK_LIGHT_PER_DIE + MaterialEffects.last_digit(golden.faces[0]),
 		"zwei materiallose Würfel, dazu die Gold-Seite selbst")
 
 func test_black_light_pays_once_per_take_not_per_activation():

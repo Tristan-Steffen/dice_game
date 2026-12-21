@@ -195,7 +195,7 @@ func firmware_conflicts(firmware_id: String) -> Array[String]:
 			out.append(patch_id)
 	return out
 
-## Darf die Expansion nach dem Boss ausliegen? facts {materials, runes, retriggers}: Anzahlen im Besitz.
+## Darf die Expansion nach dem Boss ausliegen? facts {materials, quartz, retriggers}: Anzahlen im Besitz.
 func expansion_offerable(expansion_id: String, facts: Dictionary = {}) -> bool:
 	if has(expansion_id) or not Expansion.IDS.has(expansion_id):
 		return false
@@ -203,7 +203,7 @@ func expansion_offerable(expansion_id: String, facts: Dictionary = {}) -> bool:
 		Expansion.SHADER:
 			return int(facts.get("materials", 0)) > 0
 		Expansion.RUNTIME:
-			return int(facts.get("runes", 0)) > 0
+			return int(facts.get("quartz", 0)) > 0
 		Expansion.RECURSION:
 			return int(facts.get("retriggers", 0)) > 0 or has(Expansion.HOT_SWAP)
 	return true
@@ -660,54 +660,56 @@ func note_swap(fires: Array, thrown_count: int) -> Dictionary:
 
 # ============================================================ Runtime
 
-## Weitergabe der Runen entlang der Spieler-Reihe. runes: {slot: Array[String]} der oben liegenden Seiten.
-## {runes: {slot: eigene + weitergegebene}, passed: {slot: weitergegebene}, hits: [{rune, slot, passed}],
-##  install: {slot, rune} oder {} (Installer-Vorschlag, gebucht über note_hand facts.install)}.
-func pass_runes(order: Array, runes: Dictionary) -> Dictionary:
-	var out_runes := {}
+## Weitergabe der Quarz-Auslösungen entlang der Zählreihe. own: {slot: Auslösungen aus eigenem Quarz},
+## materials: {slot: Material der oberen Seite}. {passed: {slot: n}, hits: [{slot, amount, passed}],
+##  install: {slot} oder {} (Installer-Vorschlag, gebucht über note_hand facts.install)}.
+func pass_quartz(order: Array, own: Dictionary, materials: Dictionary = {}) -> Dictionary:
 	var passed := {}
 	var hits: Array[Dictionary] = []
 	for slot in order:
-		var own: Array[String] = []
-		own.assign(runes.get(slot, []))
-		out_runes[slot] = own.duplicate()
-		passed[slot] = [] as Array[String]
-		for r in own:
-			hits.append({"rune": r, "slot": slot, "passed": false})
-	var result := {"runes": out_runes, "passed": passed, "hits": hits, "install": {}}
+		if int(own.get(slot, 0)) > 0:
+			hits.append({"slot": slot, "amount": int(own[slot]), "passed": false})
+	var result := {"passed": passed, "hits": hits, "install": {}}
 	if not has(Expansion.RUNTIME):
 		return result
 	if firmware(Patch.BROADCAST):
-		var kinds: Array[String] = []
+		# Das stärkste Quarz (bei Gleichstand das erste der Reihe) wirkt für jeden anderen Würfel.
+		var source = null
+		var best := 0
 		for slot in order:
-			for r: String in runes.get(slot, []):
-				if kinds.has(r):
-					continue
-				kinds.append(r)
-				for other in order:
-					if other != slot:
-						_pass(out_runes, passed, hits, other, r)
+			if int(own.get(slot, 0)) > best:
+				best = int(own[slot])
+				source = slot
+		if source != null:
+			for other in order:
+				if other != source:
+					_pass(passed, hits, other, best)
 	else:
 		for i in order.size() - 1:
-			for r: String in runes.get(order[i], []):
-				_pass(out_runes, passed, hits, order[i + 1], r)
+			if int(own.get(order[i], 0)) > 0:
+				_pass(passed, hits, order[i + 1], int(own[order[i]]))
 	if firmware(Patch.INSTALLER):
 		for i in order.size() - 1:
-			var src: Array = runes.get(order[i], [])
-			var dst: Array = runes.get(order[i + 1], [])
-			if not src.is_empty() and dst.is_empty():
-				result["install"] = {"slot": order[i + 1], "rune": src[0]}
+			if int(own.get(order[i], 0)) > 0 and String(materials.get(order[i + 1], "")) == "":
+				result["install"] = {"slot": order[i + 1]}
 				break
 	return result
 
-func _pass(out_runes: Dictionary, passed: Dictionary, hits: Array[Dictionary], slot, rune: String) -> void:
-	out_runes[slot].append(rune)
-	passed[slot].append(rune)
-	hits.append({"rune": rune, "slot": slot, "passed": true})
+func _pass(passed: Dictionary, hits: Array[Dictionary], slot, amount: int) -> void:
+	passed[slot] = int(passed.get(slot, 0)) + amount
+	hits.append({"slot": slot, "amount": amount, "passed": true})
 
-## Threading: zusätzliche Seiten-Auslösungen je Platz aus weitergegebenen Echos.
+## Weitergegebene Auslösungen der ganzen Hand (Heap).
+static func passed_total(hits: Array) -> int:
+	var total := 0
+	for hit: Dictionary in hits:
+		if hit.get("passed", false):
+			total += int(hit.get("amount", 0))
+	return total
+
+## Threading: zusätzliche Seiten-Auslösungen je Platz, je weitergegebenem Quarz ein Wurf.
 ## Ohne rng nur der sichere Teil (je volle 100 %).
-func thread_echoes(hits: Array, rng: RandomNumberGenerator = null) -> Dictionary:
+func thread_quartz(hits: Array, rng: RandomNumberGenerator = null) -> Dictionary:
 	var out := {}
 	var chance := sum(Patch.THREADING) / 100.0
 	if chance <= 0.0:
@@ -715,7 +717,7 @@ func thread_echoes(hits: Array, rng: RandomNumberGenerator = null) -> Dictionary
 	var sure := floori(chance + 0.000001)
 	var rest := chance - sure
 	for hit: Dictionary in hits:
-		if not hit.get("passed", false) or hit.get("rune", "") != Rune.ECHO:
+		if not hit.get("passed", false):
 			continue
 		var n := sure
 		if rng != null and rest > 0.000001 and rng.randf() < rest:
@@ -723,10 +725,6 @@ func thread_echoes(hits: Array, rng: RandomNumberGenerator = null) -> Dictionary
 		if n > 0:
 			out[hit["slot"]] = int(out.get(hit["slot"], 0)) + n
 	return out
-
-## Ernte-Prozent einer Rune; weitergegebene wachsen um Heap stärker.
-func harvest_percent(passed: bool) -> float:
-	return RuneEffects.HARVEST_PERCENT + (sum(Patch.HEAP) if passed else 0.0)
 
 # ============================================================ Rekursion
 
@@ -854,7 +852,7 @@ static func _chance(chance: float, rng: RandomNumberGenerator) -> bool:
 
 # ============================================================ Wertung (rein)
 
-## Additive Schritte am Ende der Wertung. facts: {hands_taken, scored, materials, rune_hits, gems (Wert),
+## Additive Schritte am Ende der Wertung. facts: {hands_taken, scored, materials, quartz_hits, gems (Wert),
 ## keeps, money, block, chain (Ergebnis von roll_recursion)}.
 func hand_steps(key: String, facts: Dictionary = {}) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
@@ -883,14 +881,10 @@ func hand_steps(key: String, facts: Dictionary = {}) -> Array[Dictionary]:
 		for c in carry["crits"]:
 			out.append({"expansion": Expansion.HOT_SWAP, "patch": "", "base": 0.0, "mult": 0.0, "x": float(c)})
 	if has(Expansion.RUNTIME):
-		var hits: Array = facts.get("rune_hits", [])
+		var hits: Array = facts.get("quartz_hits", [])
 		var n := hits.size()
 		_step(out, Expansion.RUNTIME, Patch.LOGBOOK, 0.0, sum(Patch.LOGBOOK) * n * (n + 1) / 2.0)
-		var shields := 0
-		for hit: Dictionary in hits:
-			if hit.get("passed", false) and hit.get("rune", "") == Rune.SHIELD:
-				shields += 1
-		_step(out, Expansion.RUNTIME, Patch.FIREWALL, sum(Patch.FIREWALL) * shields, 0.0)
+		_step(out, Expansion.RUNTIME, Patch.HEAP, sum(Patch.HEAP) * passed_total(hits), 0.0)
 	if has(Expansion.RECURSION):
 		var chain: Dictionary = facts.get("chain", {})
 		_step(out, Expansion.RECURSION, Patch.STACK_DEPTH, 0.0, sum(Patch.STACK_DEPTH) * int(chain.get("links", 0)))
@@ -939,19 +933,23 @@ func boot_bonus(key: String) -> Dictionary:
 	return out
 
 ## Wachstum der Kombinationen durch Shader: {key: Vector2(basis, mult)}. facts.materials: Material je
-## gewertetem Würfel ("" = keins), facts.rune_hits für Relief.
+## gewertetem Würfel ("" = keins), facts.levels parallel dazu ihre Stufe (Relief).
 func shader_growth(key: String, facts: Dictionary = {}) -> Dictionary:
 	var out := {}
 	if owned.is_empty() or not has(Expansion.SHADER):
 		return out
 	var counts := {}
-	var plain := 0
-	for m in facts.get("materials", []):
+	var amount := 0.0
+	var relief := sum(Patch.RELIEF) / 100.0
+	var materials: Array = facts.get("materials", [])
+	var levels: Array = facts.get("levels", [])
+	for i in materials.size():
+		var m = materials[i]
 		if m == null or str(m) == "":
 			continue
 		counts[m] = int(counts.get(m, 0)) + 1
-		plain += 1
-	var amount := plain + sum(Patch.RELIEF) / 100.0 * Array(facts.get("rune_hits", [])).size()
+		var level := int(levels[i]) if i < levels.size() else 1
+		amount += 1.0 + relief * maxi(0, level - 1)
 	if amount <= 0.0:
 		return out
 	var mult := amount * (SHADER_MULT + sum(Patch.SATURATION))
@@ -974,9 +972,9 @@ func shader_growth(key: String, facts: Dictionary = {}) -> Dictionary:
 # ============================================================ Nach der Hand
 
 ## Schreibt allen Zustand nach einer genommenen Hand fort. total_base/total_mult: die Endwerte der Hand.
-## facts wie hand_steps, dazu install (aus pass_runes). {money, growth: {slot: augen}, rune_copies: [{slot, rune}]}.
+## facts wie hand_steps, dazu install (aus pass_quartz). {money, growth: {slot: augen}, installs: [{slot}]}.
 func note_hand(key: String, total_base: float, total_mult: float, facts: Dictionary = {}) -> Dictionary:
-	var out := {"money": 0, "growth": {}, "rune_copies": []}
+	var out := {"money": 0, "growth": {}, "installs": []}
 	if owned.is_empty():
 		return out
 	if has(Expansion.BOOTLOADER):
@@ -1012,7 +1010,7 @@ func note_hand(key: String, total_base: float, total_mult: float, facts: Diction
 	if has(Expansion.RUNTIME) and firmware(Patch.INSTALLER):
 		var install: Dictionary = facts.get("install", {})
 		if not install.is_empty():
-			out["rune_copies"].append(install)
+			out["installs"].append(install)
 	return out
 
 # ============================================================ Tooltip

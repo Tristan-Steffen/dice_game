@@ -10,7 +10,7 @@ enum Rarity { COMMON, UNCOMMON, RARE, EPIC, LEGENDARY }
 
 # categories: ZAHL hebt Augen (nur noch als nackte Netz-Zelle, ohne Archetyp),
 # MATERIAL belegt eine Seite (id = Material-id), WÜRFEL wirkt auf den ganzen
-# Würfel (Pointer, Runen - die Kanten sind als Ausbau-Slot gestrichen).
+# Würfel (nur noch der Pointer, als Sonderposten).
 const CATEGORY_NUMBER := "number"
 const CATEGORY_MATERIAL := "material"
 const CATEGORY_DICE := "dice"
@@ -18,25 +18,17 @@ const CATEGORY_DICE := "dice"
 # --- Würfel-Gravur ohne Material: der Pointer (die Kopie im Stempel) ---
 const POINTER := "pointer"
 
-# --- Material-Gravur ohne eigenes Material: die Veredelung ---
-const DOPING := "doping"
-
-# --- Runen: Schablonen, die ein Zeichen in eine Seite ätzen. Die Gravur-id IST
-# die Runen-id, wie bei den Material-Gravuren.
-const RUNE_PREFIX := "rune_"
-
 ## Sonderposten: Spezial-Gravuren, die auf keinem Ikonensatz liegen. Sie behalten
 ## ihre Kategorie (und damit Paketsorte), liegen aber NICHT im normalen Regal,
 ## sondern im Sonderbestand: gekauft im Hinterzimmer, versiegelt als Fixinhalt,
 ## gepresst wie alles andere.
-const SPECIAL_IDS := [POINTER, DOPING]
+const SPECIAL_IDS := [POINTER]
 
 static func is_special_id(engraving_id: String) -> bool:
 	return SPECIAL_IDS.has(engraving_id)
 
-## Ziehgewichte der Sonderposten: der Pointer kopiert eine ganze Seite und ist darum
-## der seltene Fund.
-const SPECIAL_WEIGHTS := {POINTER: 1, DOPING: 8}
+## Ziehgewichte der Sonderposten.
+const SPECIAL_WEIGHTS := {POINTER: 1}
 
 ## Gewichteter Griff unter den Sonderposten-ids (leer = alle).
 static func roll_special_id(among: Array = []) -> String:
@@ -51,8 +43,8 @@ static func roll_special_id(among: Array = []) -> String:
 			return String(id)
 	return String(pool[0])
 
-## Die drei käuflichen/ziehbaren Kategorien.
-const CATEGORIES := [CATEGORY_NUMBER, CATEGORY_MATERIAL, CATEGORY_DICE]
+## Die käuflichen/ziehbaren Kategorien.
+const CATEGORIES := [CATEGORY_NUMBER, CATEGORY_MATERIAL]
 
 ## CATEGORY_NUMBER hat keine Gravuren: eine Zahl-Zelle im Stempel ist ein nackter
 ## Bonus; die Kategorie lebt als Regal- und Paketsorte.
@@ -90,38 +82,9 @@ static func _make(engraving_id: String, name: String, desc: String, rarity: Rari
 	return engraving
 
 
-## Runen-Seltenheit: Schild und Los sind eine Stufe über Alltagsware, Echo und
-## Ernte die begehrten Zeichen.
-const RUNE_RARITY := {
-	Rune.SHIELD: Rarity.UNCOMMON,
-	Rune.ECHO: Rarity.RARE,
-	Rune.HARVEST: Rarity.RARE,
-}
-
-## Rune: ätzt EIN Zeichen in eine Seite, das ihren Kernlicht-Funken anzapft.
-## Name und Beschreibung kommen direkt von der Rune.
-static func rune_engraving(rune: Rune, rarity: Rarity) -> Engraving:
-	return _make(RUNE_PREFIX + rune.id, "Rune: %s" % rune.display_name,
-		rune.description, rarity, CATEGORY_DICE)
-
-## Runen-id hinter einer Runen-Gravur ("" bei allen anderen Gravuren).
-static func rune_id_of(engraving_id: String) -> String:
-	if not engraving_id.begins_with(RUNE_PREFIX):
-		return ""
-	var rune_id := engraving_id.trim_prefix(RUNE_PREFIX)
-	return rune_id if Rune.is_valid_id(rune_id) else ""
-
-static func is_rune_id(engraving_id: String) -> bool:
-	return rune_id_of(engraving_id) != ""
-
 ## Pointer: die Netz-Zelle, die den Serien-Stand ihrer Seite auf die Nachbarseite kopiert.
 static func pointer_engraving() -> Engraving:
-	return _make(POINTER, "Pointer", "Kopiert beim Prägen die ganze Seite, wie sie bis hierhin steht (Augenzahl, Material samt Veredelung, Runen), auf die Nachbarseite, auf die er zeigt. Die Kopie überdeckt.", Rarity.EPIC, CATEGORY_DICE)
-
-## Veredelung: die einzige Material-Gravur, die selbst kein Material belegt - sie
-## sättigt eins, das schon auf der Seite liegt.
-static func doping() -> Engraving:
-	return _make(DOPING, "Veredelung", "Veredelt das Material einer gewählten Seite: es wirkt fortan in seiner starken Form. Nackte und schon veredelte Seiten sind kein Ziel.", Rarity.EPIC, CATEGORY_MATERIAL)
+	return _make(POINTER, "Pointer", "Kopiert beim Prägen die ganze Seite, wie sie bis hierhin steht (Augenzahl, Material samt Stufe), auf die Nachbarseite, auf die er zeigt. Die Kopie überdeckt.", Rarity.EPIC, CATEGORY_DICE)
 
 # --- Material-Gravuren: Name/Beschreibung kommen direkt vom DieMaterial ---
 
@@ -135,16 +98,15 @@ const MATERIAL_RARITY := {
 	DieMaterial.BONE: Rarity.UNCOMMON,
 	DieMaterial.RUBY: Rarity.UNCOMMON,
 	DieMaterial.COPPER: Rarity.UNCOMMON,
+	DieMaterial.QUARTZ: Rarity.RARE,
 }
 
 ## Kanonische Registrierung aller Gravur-Archetypen; die Material-Gravuren
 ## kommen aus DieMaterial.all().
 static func all() -> Array[Engraving]:
-	var result: Array[Engraving] = [pointer_engraving(), doping()]
+	var result: Array[Engraving] = [pointer_engraving()]
 	for material in DieMaterial.all():
 		result.append(material_engraving(material, MATERIAL_RARITY.get(material.id, Rarity.UNCOMMON)))
-	for rune in Rune.all():
-		result.append(rune_engraving(rune, RUNE_RARITY.get(rune.id, Rarity.RARE)))
 	return result
 
 ## Archetyp zur id (null bei unbekannter id).

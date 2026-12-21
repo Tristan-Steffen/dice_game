@@ -2,7 +2,7 @@ class_name CardPackView
 extends Node3D
 ## Der Körper eines PAKETS (EIN Grundriß für jede Art). Ein KARTEN-Paket kommt aus der Welt seines
 ## Datenträgers (tools/blender_card_pack_media.py, Export tools/blender_card_pack_export.py):
-## Zahlen die LOCHTASCHE, Material das KASSETTENFACH, Runen die STEINHÜLLE, Sonder der BLISTER.
+## Zahlen die LOCHTASCHE, Material das KASSETTENFACH, Sonder der BLISTER.
 ## Ein SICHTFENSTER zeigt die Form des vordersten Stempels (CardPack.front) als Druck in der
 ## Sortenfarbe, drei Punkte die Optionen, die Schärpe die Güte. Ein SEELEN-Paket ist die SCHALE
 ## mit leuchtenden Kernen, ein MODUL-Paket das STANGENMAGAZIN. Ursprung = Glaspunkt, der Körper
@@ -67,6 +67,7 @@ var _shell_material: StandardMaterial3D
 var _core_material: StandardMaterial3D
 var _edge_material: StandardMaterial3D
 var _print_material: StandardMaterial3D
+var _step_material: StandardMaterial3D
 ## Die Zellen des Drucks im Sichtfenster (Versatz im Bild, Ausgangslage).
 var _print_cells: Array[Vector2i] = []
 var _window: Node3D
@@ -109,7 +110,6 @@ const FOIL_ENERGIES := [0.3, 0.25, 0.3]
 const SASH_SEATS := {
 	CardPack.SORT_NUMBER: CASSETTE_THICKNESS,
 	CardPack.SORT_MATERIAL: CASSETTE_THICKNESS,
-	CardPack.SORT_RUNE: CASSETTE_THICKNESS,
 	CardPack.SORT_SPECIAL: 0.024,
 }
 const SASH_SEAT_DICE := DICE_THICKNESS + 0.002
@@ -344,6 +344,8 @@ func _set_glow(energy: float) -> void:
 		_edge_material.emission_energy_multiplier = rest + maxf(energy - rest_energy(), 0.0) * EDGE_FLARE_SHARE
 	if _print_material != null:
 		_print_material.emission_energy_multiplier = PRINT_ENERGY * (0.2 if _dimmed else 1.0)
+		if _step_material != null:
+			_step_material.emission_energy_multiplier = _print_material.emission_energy_multiplier
 
 ## Aus dem Nichts an ihren Platz - delay: nur das Wachsen wartet.
 func materialize(delay: float = 0.0) -> void:
@@ -705,9 +707,20 @@ func _build_window(cell: Node3D) -> void:
 	var pitch := side / float(WINDOW_GRID)
 	var fill := pitch * PRINT_FILL
 	var i := 0
+	# Höhere Stufe: je Pixel eine Terrasse (DieMaterial.terrace_rect), heller.
+	var level := StampStick.level_of(front)
+	_step_material = null
+	if level > 1:
+		_step_material = _print_material.duplicate()
+		_step_material.albedo_color = _print_material.albedo_color.lerp(Color.WHITE, StampStick.TERRACE_LIGHTEN)
+		_step_material.emission = _print_material.emission.lerp(Color.WHITE, StampStick.TERRACE_LIGHTEN)
 	for at in print_layout(_print_cells):
 		TableProps.box(_window, "Druck%d" % i, Vector3(fill, fill, 0.008),
 			Vector3(-at.y * side, -at.x * side, 0.01), _print_material)
+		for tier in range(2, level + 1):
+			var edge := DieMaterial.terrace_rect(Rect2(Vector2.ZERO, Vector2.ONE * fill), tier).size.x
+			TableProps.box(_window, "Terrasse%d_%d" % [i, tier], Vector3(edge, edge, 0.008),
+				Vector3(-at.y * side, -at.x * side, 0.01 + 0.008 * float(tier - 1)), _step_material)
 		i += 1
 	var glass := StandardMaterial3D.new()
 	glass.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED

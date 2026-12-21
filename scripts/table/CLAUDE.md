@@ -151,7 +151,7 @@ Der Körper unter `PressBenchView`; Regeln von Brett, Plan und Geist in `scripts
 
 ## Der Riegel (`StampStick`)
 Der EINE Körper jedes Stempels, überall gleich groß (`LENGTH` × `WIDTH` × `THICK`). Plan `docs/plan_stempel_riegel.md`.
-- Auf dem Deckel: je Ladung eine Lampe, der EINE Wert (`word_of`, Runen als Zeichen `rune_of`) und die Mini-Form. Ihr Raster ist auf den UMRISS der Form zugeschnitten (`fit_pitch`), sonst liest eine kleine Form winzig. `set_pack` ist der EINE Schreiber.
+- Auf dem Deckel: je Ladung eine Lampe, der EINE Wert (`word_of`) und die Mini-Form. Ihr Raster ist auf den UMRISS der Form zugeschnitten (`fit_pitch`), sonst liest eine kleine Form winzig. Ein Material-Stempel der Stufe 2 (`level_of`) trägt je Pixel eine hellere Terrasse in den Maßen des Würfels (`pixel_boxes`, ebenso Lager-Fenster, Leser und Sichtfenster der Paket-Hülle). `set_pack` ist der EINE Schreiber.
 - **Lagen**: `basis_flat` längs, `basis_across` quer (freies Ende Bild-rechts; Wert und Form lesen trotzdem aufrecht), `basis_plugged` im Leser, `basis_stored` schräg im Lager-Schlitz. Als Ware liegt er in einem BETT (`bedded`, `stick_of`).
 - **Einstecken heißt abschneiden**: `set_clip` gibt eine Weltebene an `stick_skin.gdshader`, dahinter ist er fort. So steckt er in Pult und Sockel, ohne daß dort ein Loch im Tisch wäre. Ein neues Teil am Riegel muß dieselbe Ebene tragen, sonst schwebt es weiter.
 - **Wege**: `arc_to` (Trage-Bogen), `slide_to` (gerade hinein), `burn_out` (leer), `dematerialize` (nicht gewählt), `settle` (hart). `arc_hump_cap` deckelt den Bogen, sonst schwingt er bei kurzen Wegen hinter das Ziel.
@@ -177,7 +177,7 @@ EIN Bauteil: hinten das Gehäuse mit INFO-DISPLAY und Tasten, davor das REGAL (C
 - Tests `test_secret_shop_body`, `test_shop_place_body`, `test_card_recess_view`; Proben `tools/godot_shop_counter_probe.gd`, `tools/godot_secret_shop_probe.gd`.
 
 ## Paket-Hüllen (`CardPackView`)
-- EIN Grundriß und EINE Dicke für jedes Paket. Stempel-Pakete tragen die Hülle ihrer Sorte aus Blender: Lochtasche (Zahlen), Kassettenfach (Material), Steinhülle (Runen), Blister (Sonder); Seelen-Pakete sind eine Schale mit glühenden Kernen. `setup_pack(sort, dice, quality, front)` ist der Eingang.
+- EIN Grundriß und EINE Dicke für jedes Paket. Stempel-Pakete tragen die Hülle ihrer Sorte aus Blender: Lochtasche (Zahlen), Kassettenfach (Material), Blister (Sonder); Seelen-Pakete sind eine Schale mit glühenden Kernen. `setup_pack(sort, dice, quality, front)` ist der Eingang.
 - Im SICHTFENSTER steht die Form des vordersten Stempels (`print_layout`); er ist ab der Auslage gewürfelt und wird beim Öffnen Option 0. Drei Punkte darunter sind die drei Optionen.
 - **Die Güte liest man von weitem**: Schärpe über der Kopf-Ecke und ein Schimmer als `material_overlay` über der ganzen Hülle (`pack_shimmer.gdshader`); Standard trägt nichts.
 - **Modul-Pakete** (`setup_module_bag(grade)`) sind ein Stangenmagazin, die Stufe steht auf der Schärpe. Geöffnet zieht die rechte Kappe ab (`tear_open`; offen ist es sofort).
@@ -265,7 +265,7 @@ Busse in `default_bus_layout.tres`: Music (duckt per Sidechain unter Score), SFX
 
 ## Gemeinsame Bausteine
 - `StationParts`: gebürsteter Stahl mit festem Schlüssellicht (`steel`), Eigenlicht unter der Bloom-Schwelle (`lit`), viele Quader als EIN MultiMesh (`swarm`), flache Schrift (`label`). `TableProps`: schattenloser Quader (`box`), leuchtendes Metall, Reihen-Plätze, nächstes Stück unter dem Zeiger.
-- `DrumView.lacquer()` ist der Klavierlack aller Bauteile. `DrumFaceDress.glyph_mesh` baut Runen-Zeichen als Netz.
+- `DrumView.lacquer()` ist der Klavierlack aller Bauteile.
 - `PackPitView` ist eine stehende Grube mit Auskleidung, `CardRecessView` die Mulde einer Theken-Wanne. Die Paneele der Wände messen sich an der LÄNGSTEN Kante, sonst bekommt eine flache Grube ein dichtes Streifenmuster.
 - `ChipFrameView` baut Rahmen als Ring längs eines gerundeten Rechtecks (`ring_mesh`, `collar`) und liefert den Stahl-Shader der Stationen.
 - `ScoreShockwave` ist ein Stoßwellen-Ring in der Anzeige, der sich selbst wegräumt.

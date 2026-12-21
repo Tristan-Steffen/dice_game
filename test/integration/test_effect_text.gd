@@ -25,7 +25,7 @@ func test_bare_words_color_but_compounds_do_not() -> void:
 	assert_eq(_phrases("Krit ×2 auf den Mult, statt zu addieren."),
 		[["Krit ×2", EffectText.KIND_CRIT], ["Mult", EffectText.KIND_MULT]])
 	assert_eq(_phrases("Ein Multiplikator-Netz, Tscherenkow-Krits und Basis-Textur."), [])
-	assert_eq(_phrases("Veredelte Seiten wirken doppelt."), [])
+	assert_eq(_phrases("Seiten der Stufe 3 wirken doppelt."), [])
 
 func test_bbcode_colors_only_the_phrase() -> void:
 	var hex := EffectText.color_of(EffectText.KIND_CRIT).to_html(false)
@@ -43,7 +43,7 @@ func test_colorize_overlays_a_label() -> void:
 	assert_true(rich.visible, "bunter Text steht über dem Label")
 	assert_eq(label.self_modulate.a, 0.0, "das Label selbst schweigt")
 	assert_eq(rich.get_parsed_text(), label.text)
-	label.text = "Veredelte Seiten wirken doppelt."
+	label.text = "Seiten der Stufe 3 wirken doppelt."
 	await wait_frames(2)
 	assert_false(rich.visible, "ohne Phrase spricht das Label selbst")
 	assert_eq(label.self_modulate.a, 1.0)

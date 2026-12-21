@@ -60,11 +60,11 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 	var essences := DiceScoring.essence_sets_in(ctx)
 	# Reihen-Ordnung = die aufgereihte Reihe (wertungsrelevant, siehe trigger_order).
 	var eye_slots: Array[int] = shape["order"]
-	# Expansions wie in DiceScoring: Shader-Wachstum, Runtime-Runen, weitere Zündungen.
+	# Expansions wie in DiceScoring: Shader-Wachstum, weitergegebenes Quarz, weitere Zündungen.
 	var rig := DiceScoring.rig_hand(key, eye_slots, materials, ctx)
 	var rig_growth: Vector2 = rig.get("growth", Vector2.ZERO)
 	var rig_extra: Dictionary = rig.get("extra", {})
-	var runes: Dictionary = rig["runes"] if not rig.is_empty() else DiceScoring.runes_in(ctx)
+	var passed: Dictionary = rig.get("passed", {})
 	var is_boss := bool(ctx.get(DiceScoring.CTX_BOSS, false))
 	# Parallelschaltungen ziehen ihre Energie zuerst - wie in DiceScoring.
 	var circuit_energy := maxi(0, int(ctx.get(DiceScoring.CTX_ENERGY, 0)))
@@ -73,7 +73,7 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 	var circuit_spent := ComboPartEffects.circuit_cost(chip)
 	var chain_sockets := ComboPartEffects.merged_sockets(combo_parts, chain)
 	var has_die_bonus := not materials.is_empty() or not charm_ids.is_empty() \
-		or not essences.is_empty() or not runes.is_empty() or ComboPartEffects.has_die_parts(chip)
+		or not essences.is_empty() or not passed.is_empty() or ComboPartEffects.has_die_parts(chip)
 	# Krits dieser Hand, laufend gezählt - wie in DiceScoring._base_and_mult
 	# (Ozon wächst mit ihnen, das Grubengas legt sie auf seine eigene Zündung).
 	# Beide Zähler
@@ -100,7 +100,7 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 	var tail_slot: int = shape["tail_slot"]
 	var singles: Array[int] = []
 	if charm_ids.has(Charm.METRONOME):
-		singles = DiceScoring.single_trigger_slots(eye_slots, dice, charm_ids, ctx, int(shape["echo_slot"]), tail_slot, participating, chip, rig)
+		singles = DiceScoring.single_trigger_slots(eye_slots, dice, charm_ids, ctx, int(shape["echo_slot"]), tail_slot, participating, chip, rig, materials)
 
 	# 1. Kombination: feste Punkte + Kategorie-Mult, PUR.
 	# Der Dreifache Boden reist NICHT stillschweigend in dieser Zahl mit - er
@@ -154,7 +154,6 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 		var level := MaterialEffects.level_in(info)
 		var face_material: String = materials[i] if i < materials.size() else ""
 		var essence_ids := EssenceEffects.set_at(essences, i)
-		var rune_ids := RuneEffects.runes_at(runes, i)
 		var in_combination := participating.has(i)
 		# Phosphoreszenz kippt ihren Speicher als eigenen Basis-Eintrag aus - mit
 		# Leuchtstoffröhre dazu den gespeicherten Mult.
@@ -174,12 +173,13 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 		# je Antritt zündet die obere Seite face_count-mal.
 		var die_count := 1
 		var face_count := 1
-		var once_base := 0
+		var once_base := 0.0
 		if has_die_bonus:
 			die_count = MaterialEffects.die_trigger_count(i, charm_ids, echo_slot, essence_ids, is_boss,
 				EssenceEffects.extra_activations(i, eye_slots, essences, charm_ids, dice, hands_taken), eye_slots.size(), tail_slot,
 				hands_taken == 0, in_combination, chip, ends.x, ends.y)
-			face_count = MaterialEffects.face_trigger_count(dice[i], charm_ids, RuneEffects.extra_activations(rune_ids, charm_ids), essence_ids)
+			face_count = MaterialEffects.face_trigger_count(dice[i], charm_ids, int(passed.get(i, 0))
+				+ MaterialEffects.quartz_activations(face_material, MaterialEffects.raw_level_in(info)), essence_ids)
 		# Manometer: wie oft die SEELE wirkt - Krit, Wachstum und Glieder.
 		var essence_repeat := EssenceEffects.essence_repeat_count(i, eye_slots, essences, charm_ids)
 		# Röntgenlicht: sein Glied feuert je Würfel-Trigger - wie in DiceScoring.
@@ -214,8 +214,8 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 				triggers += 1
 				var mult_now := 0
 				# Bernstein zahlt die laufende Augenzahl, also je Zündung neu.
-				var mat_base_now := 0
-				# Material-Krit (Rubin III, Glas III): zählt in crit_x mit, bekommt aber
+				var mat_base_now := 0.0
+				# Material-Krit (Glas): zählt in crit_x mit, bekommt aber
 				# keinen Charm-Index - er kommt vom Würfel, nicht von einem Dock-Pad.
 				var mat_crit_now := 1.0
 				if has_die_bonus:
@@ -294,7 +294,7 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 				# ihrem Produkt.
 				var crit_steps: Array[Dictionary] = []
 				var crit_once := 1.0
-				# Härteofen: veredelt schlägt der Material-Krit zweimal - zwei
+				# Härteofen: ab Stufe 3 schlägt der Material-Krit zweimal - zwei
 				# eigene Schritte, nie einer im Quadrat.
 				for _r in MaterialEffects.payoff_repeats(level, charm_ids):
 					if is_equal_approx(mat_crit_now, 1.0):
@@ -345,15 +345,15 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 				# physischen Bereich, "value" ist die GEZÄHLTE (gezeigte) Zahl.
 				entry["value_before"] = running_values[i]
 				if has_die_bonus:
-					running_values[i] = MaterialEffects.mutate_value_once(running_values[i], face_material, charm_ids, level, essence_ids, rune_ids, essence_repeat)
+					running_values[i] = MaterialEffects.mutate_value_once(running_values[i], face_material, charm_ids, level, essence_ids, essence_repeat)
 					# Ansteckung an derselben Stelle wie in DiceScoring: der Miasma-
 					# Würfel gibt jetzt ab, die Mitwürfel tragen es in ihre nächste Zündung.
-					var spread := MaterialEffects.spread_miasma_once(running_values, i, scored, essence_ids, rune_ids, charm_ids)
+					var spread := MaterialEffects.spread_miasma_once(running_values, i, scored, essence_ids, charm_ids)
 					if spread > 0:
 						# Nur MITGESCHRIEBEN, nie noch einmal angewandt: spread_miasma_once
 						# hat den Eigenverlust schon abgezogen und jeden anderen beschenkt.
 						entry["miasma_amount"] = spread
-						entry["miasma_self_loss"] = MaterialEffects.miasma_self_loss(spread, charm_ids, essence_ids, rune_ids)
+						entry["miasma_self_loss"] = MaterialEffects.miasma_self_loss(spread, charm_ids, essence_ids)
 						var recipients: Array[int] = []
 						for other in scored:
 							if other != i:
@@ -383,7 +383,7 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 				var link_level := int(link.get("level", 1))
 				var link_eye := CharmEffects.eye_value(link_value, charm_ids)
 				triggers += 1
-				var link_base_once := 0
+				var link_base_once := 0.0
 				var link_mult_once := 0
 				var link_mat_crit := 1.0
 				if has_die_bonus:
@@ -626,7 +626,7 @@ static func _rig_take_info(rig: Dictionary) -> Dictionary:
 		return {}
 	return {"passed": rig["passed"], "extra": rig["extra"], "install": rig["install"], "hits": rig["hits"],
 		"growth_all": rig["growth_all"], "materials": rig["materials"], "chain": rig["chain"],
-		"threads": rig["threads"], "heap": rig["heap"]}
+		"threads": rig["threads"]}
 
 ## Hängt das Geld EINZELNER Zündungen an die Schrittliste: MaterialEffects plant
 ## es in derselben Verschachtelung, die der Zug läuft, die Zeremonie zahlt es im

@@ -1,16 +1,14 @@
 class_name StampNet
 extends Resource
 ## Das ZELL-VOKABULAR der Stempel: Zell-Sorten, Zell-Konstruktoren, der Operator-Katalog
-## und ihre Lesarten. Je Zelle GENAU EINES: Zahl, Faktor, Material, Rune, Operator,
-## Veredelung oder Pfeil. Gelegt wird ein Stempel in CardStamping.
+## und ihre Lesarten. Je Zelle GENAU EINES: Zahl, Faktor, Material, Operator
+## oder Pfeil. Gelegt wird ein Stempel in CardStamping.
 
 ## Zell-Sorten - "kind" entscheidet, welche weiteren Felder eine Zelle trägt.
 const KIND_VALUE := "value"        # {"value": int}
 const KIND_FACTOR := "factor"      # {"value": int} - vervielfacht die ganze Seite (Augen samt Summe)
-const KIND_MATERIAL := "material"  # {"id": DieMaterial-id}
-const KIND_RUNE := "rune"          # {"id": Rune-id}
+const KIND_MATERIAL := "material"  # {"id": DieMaterial-id, "level": 1 oder 2}
 const KIND_OPERATOR := "operator"  # {"id": OP_*}
-const KIND_DOPE := "dope"          # sättigt das Material dieser Seite
 const KIND_POINTER := "pointer"    # {"to": Nachbarseite}
 
 ## --- Die OPERATOREN ------------------------------------------------------------
@@ -81,19 +79,17 @@ static func value_cell(amount: int) -> Dictionary:
 static func factor_cell(factor: int) -> Dictionary:
 	return {"kind": KIND_FACTOR, "value": factor}
 
-static func material_cell(material_id: String) -> Dictionary:
-	return {"kind": KIND_MATERIAL, "id": material_id}
+static func material_cell(material_id: String, level := 1) -> Dictionary:
+	return {"kind": KIND_MATERIAL, "id": material_id, "level": level}
 
-static func rune_cell(rune_id: String) -> Dictionary:
-	return {"kind": KIND_RUNE, "id": rune_id}
+## Stufe einer Material-Zelle (ohne Eintrag 1).
+static func cell_level(cell: Dictionary) -> int:
+	return int(cell.get("level", 1))
 
 static func operator_cell(op_id: String, digit := 0) -> Dictionary:
 	if op_id == OP_RASTER:
 		return {"kind": KIND_OPERATOR, "id": op_id, "value": digit}
 	return {"kind": KIND_OPERATOR, "id": op_id}
-
-static func dope_cell() -> Dictionary:
-	return {"kind": KIND_DOPE}
 
 static func pointer_cell(to_face: int) -> Dictionary:
 	return {"kind": KIND_POINTER, "to": to_face}
@@ -108,7 +104,7 @@ static func factor_glyph(factor: int) -> String:
 ## --- Anzeige -------------------------------------------------------------------
 
 ## Was EINE Zelle tut, im Klartext ("" = leere Zelle). Die Quellen sind die
-## bestehenden: das Material seine Seiten-Zeile, die Rune ihre, der Operator seine
+## bestehenden: das Material seine Seiten-Zeile, der Operator seine
 ## Wirkung - hier wird nichts zweitformuliert.
 static func cell_hint(cell: Dictionary) -> String:
 	match kind_of(cell):
@@ -118,13 +114,9 @@ static func cell_hint(cell: Dictionary) -> String:
 			var factor := factor_glyph(int(cell.get("value", 0)))
 			return "Multiplikator: %s auf die ganze Seite - Augen des Würfels samt bisherigen Boni" % factor
 		KIND_MATERIAL:
-			return DieMaterial.face_hint(String(cell.get("id", "")))
-		KIND_RUNE:
-			return Rune.hint(String(cell.get("id", "")))
+			return DieMaterial.face_hint(String(cell.get("id", "")), cell_level(cell))
 		KIND_OPERATOR:
 			return "%s: %s" % [operator_cell_title(cell), operator_cell_effect(cell)]
-		KIND_DOPE:
-			return "Veredelung: sättigt das Material dieser Seite"
 		KIND_POINTER:
 			return "Pointer: kopiert diese Seite auf Seite %d" % (int(cell.get("to", 0)) + 1)
 	return ""
@@ -141,22 +133,15 @@ static func _range(rng: RandomNumberGenerator, from: int, to: int) -> int:
 		return rng.randi_range(from, to)
 	return randi_range(from, to)
 
-## Material bzw. Rune fallen nach der SELTENHEIT ihrer Gravur (Engraving.RARITY_WEIGHTS);
-## die Tabellen werden EINMAL gebaut.
+## Materialien fallen nach der SELTENHEIT ihrer Gravur (Engraving.RARITY_WEIGHTS);
+## die Tabelle wird EINMAL gebaut.
 static var _material_weights: Dictionary = {}
-static var _rune_weights: Dictionary = {}
 
 static func _pick_material(rng: RandomNumberGenerator) -> String:
 	if _material_weights.is_empty():
 		for material in DieMaterial.all():
 			_material_weights[material.id] = Engraving.weight_of(material.id)
 	return _pick_weighted(_material_weights, rng)
-
-static func _pick_rune(rng: RandomNumberGenerator) -> String:
-	if _rune_weights.is_empty():
-		for rune in Rune.all():
-			_rune_weights[rune.id] = Engraving.weight_of(Engraving.RUNE_PREFIX + rune.id)
-	return _pick_weighted(_rune_weights, rng)
 
 static func _pick_weighted(weights: Dictionary, rng: RandomNumberGenerator) -> String:
 	var total := 0.0

@@ -31,13 +31,8 @@ func test_every_material_has_entry() -> void:
 		assert_true(Lexikon.has_entry("material:%s" % material.id), material.id)
 
 
-func test_every_rune_has_entry() -> void:
-	for rune in Rune.all():
-		assert_true(Lexikon.has_entry("rune:%s" % rune.id), rune.id)
-
-
 func test_every_engraving_has_entry() -> void:
-	# Spiegel-Gravuren (Material/Rune/Sonderposten) lösen als Alias auf.
+	# Spiegel-Gravuren (Material/Sonderposten) lösen als Alias auf.
 	for engraving in Engraving.all():
 		assert_true(Lexikon.has_entry("engraving:%s" % engraving.id), engraving.id)
 
@@ -62,10 +57,8 @@ func test_entries_carry_title_body_and_known_category() -> void:
 func test_mirror_engravings_alias_their_target() -> void:
 	var gold: Dictionary = Lexikon.entry("engraving:%s" % DieMaterial.GOLD)
 	assert_eq(gold["id"], "material:%s" % DieMaterial.GOLD)
-	var afterglow: Dictionary = Lexikon.entry("engraving:rune_%s" % Rune.ECHO)
-	assert_eq(afterglow["id"], "rune:%s" % Rune.ECHO)
 	assert_eq(Lexikon.entry("engraving:%s" % Engraving.POINTER)["id"], Lexikon.POINTER)
-	assert_eq(Lexikon.entry("engraving:%s" % Engraving.DOPING)["id"], Lexikon.VEREDELUNG)
+	assert_eq(Lexikon.entry(Lexikon.STUFE)["id"], Lexikon.STUFE, "die Stufe ist ein eigener Begriff")
 
 
 # --- Verweis-Integrität ------------------------------------------------------
@@ -111,7 +104,7 @@ func test_no_self_link_on_own_page() -> void:
 
 
 func test_decorate_colors_without_links() -> void:
-	var marked := Lexikon.decorate("Jede Rune zahlt Energie.")
+	var marked := Lexikon.decorate("Jede Gravur zahlt Energie.")
 	assert_string_contains(marked, "[color=#")
 	assert_false(marked.contains("[url="), "decorate darf keine Klicks anbieten")
 

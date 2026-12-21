@@ -53,11 +53,9 @@ func test_face_writes_never_touch_the_essence():
 	var def := DieDefinition.new()
 	def.essence_id = Essence.ARGON
 	def.set_face_material(0, DieMaterial.RUBY)
-	def.dope(0)
+	def.raise(0)
 	def.set_face_material(0, DieMaterial.GOLD)
-	def.set_rune(0, Rune.ECHO)
-	def.set_rune(0, Rune.SHIELD)
-	assert_eq(def.essence_id, Essence.ARGON, "Material, Veredelung und Rune lassen die Seele in Ruhe")
+	assert_eq(def.essence_id, Essence.ARGON, "Material und Stufe lassen die Seele in Ruhe")
 
 func test_a_projection_never_touches_the_essence():
 	var run := GameRun.new_run()

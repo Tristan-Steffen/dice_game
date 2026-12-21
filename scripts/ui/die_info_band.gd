@@ -2,8 +2,8 @@ class_name DieInfoBand
 extends Control
 ## Die EINE Würfel-Auskunft, feste Plätze, je Ding seine Farbe.
 ## WÜRFEL: der Seelen-Name in ihrem Glühen, daneben bzw. darunter ihre Wirkung.
-## Ohne Seele schweigt er. SEITE: Augen (weiß) | Material (seine Farbe) | Runen (ihre).
-## Zwei Fassungen: LINE (eine Zeile, drei Spalten - die Grube) und ROWS (drei Zeilen).
+## Ohne Seele schweigt er. SEITE: Augen (weiß) | Material (seine Farbe).
+## Zwei Fassungen: LINE (eine Zeile, zwei Spalten - die Grube) und ROWS (Zeilen).
 
 enum Layout { LINE, ROWS }
 
@@ -12,16 +12,16 @@ enum Layout { LINE, ROWS }
 const LINE_EM := 34.0
 const LINE_FONT_SHARE := 0.55
 const LINE_STEPS := [1.0, 0.9, 0.8, 0.7, 0.62]
-const LINE_SHARES := [0.14, 0.45, 0.41]
+const LINE_SHARES := [0.16, 0.84]
 ## ROWS: die längste Zeile samt Etikett (gemessen 27).
 const ROW_EM := 28.0
 const ROW_BOX := 1.4
 const TAG_EM := 5.2
 const GAP_EM := 0.7
-const TAGS: Array[String] = ["Augen", "Material", "Runen"]
-const DOPED := "veredelt"
+const TAGS: Array[String] = ["Augen", "Material"]
+## ROWS teilt die Höhe in so viele Zeilen (die Seele: Name in einer, Wirkung in zwei).
+const ROW_COUNT := 3
 const JOIN := "  ·  "
-const PLUS := " + "
 const TAG_COLOR := Color(0.62, 0.66, 0.74)
 const PIPS_COLOR := Color(1.0, 1.0, 1.0)
 ## Die Wirkung trägt die Farbe ihres Dings, zum Weiß hin aufgehellt.
@@ -51,7 +51,7 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_soul_name = _label(false)
 	_soul_text = _label(true)
-	for i in 3:
+	for i in TAGS.size():
 		_tags.append(_label(false))
 		_heads.append(_label(false))
 		_values.append(_label(false))
@@ -74,7 +74,7 @@ static func die_data(def: DieDefinition) -> Dictionary:
 			"text": essence.description, "short": essence.short}
 	return _soul_cache[def.essence_id]
 
-## Eine Seite: Augen, Material samt Veredelung, Runen. Der Seelen-Chip und alles
+## Eine Seite: Augen, Material samt Stufe. Der Seelen-Chip und alles
 ## außerhalb des Kreuzes fallen auf den Würfel zurück.
 static func face_data(def: DieDefinition, face: int) -> Dictionary:
 	if def == null:
@@ -82,28 +82,14 @@ static func face_data(def: DieDefinition, face: int) -> Dictionary:
 	if face < 0 or face >= def.faces.size():
 		return die_data(def)
 	var data := {"mode": "face", "pips": pips_text(int(def.faces[face])),
-		"material": "", "material_text": "", "material_tint": Color.WHITE,
-		"runes": "", "runes_text": "", "runes_tint": Color.WHITE}
+		"material": "", "material_text": "", "material_tint": Color.WHITE}
 	var material := DieMaterial.by_id(def.materials[face]) \
 		if face < def.materials.size() else null
 	if material != null:
 		var level := MaterialEffects.face_level(def, face)
-		var doped := level >= DieMaterial.MAX_LEVEL
-		data["material"] = material.display_name + (JOIN + DOPED if doped else "")
+		data["material"] = material.name_for(level)
 		data["material_text"] = material.short_for(level)
 		data["material_tint"] = readable(DieMaterial.tint_for(material.id, level))
-	var names: PackedStringArray = []
-	var effects: PackedStringArray = []
-	for rune_id in def.runes_on(face):
-		var rune := Rune.by_id(rune_id)
-		if rune == null:
-			continue
-		if names.is_empty():
-			data["runes_tint"] = readable(Rune.tint_for(rune_id))
-		names.append(rune.display_name)
-		effects.append(rune.short)
-	data["runes"] = PLUS.join(names)
-	data["runes_text"] = JOIN.join(effects)
 	return data
 
 ## Die Augenzahl ausgeschrieben, mit Tausenderpunkten.
@@ -153,7 +139,7 @@ func mode() -> String:
 func plain_text() -> String:
 	var parts: PackedStringArray = []
 	var order: Array[Label] = [_soul_name, _soul_text]
-	for i in 3:
+	for i in TAGS.size():
 		order.append(_tags[i])
 		order.append(_heads[i])
 		order.append(_values[i])
@@ -162,10 +148,10 @@ func plain_text() -> String:
 			parts.append(label.text)
 	return JOIN.join(parts)
 
-## Der feste Platz eines Dings (0 Augen, 1 Material, 2 Runen).
+## Der feste Platz eines Dings (0 Augen, 1 Material).
 func place_rect(place: int) -> Rect2:
 	if layout == Layout.ROWS:
-		var row := size.y / 3.0
+		var row := size.y / float(ROW_COUNT)
 		return Rect2(0.0, row * place, size.x, row)
 	var left := 0.0
 	for i in place:
@@ -211,8 +197,8 @@ func _paint() -> void:
 	var rows := layout == Layout.ROWS
 	_soul_name.visible = die
 	_soul_text.visible = die
-	for i in 3:
-		# Die Zeile nennt ihr Ding immer; in der Spalte genügt bei Material und Rune die Farbe.
+	for i in TAGS.size():
+		# Die Zeile nennt ihr Ding immer; in der Spalte genügt beim Material die Farbe.
 		_tags[i].visible = face and (rows or i == 0)
 		_heads[i].visible = face
 		_values[i].visible = face
@@ -224,7 +210,6 @@ func _paint() -> void:
 	elif face:
 		_write(0, String(_data["pips"]), PIPS_COLOR, "")
 		_write(1, String(_data["material"]), _data["material_tint"], String(_data["material_text"]))
-		_write(2, String(_data["runes"]), _data["runes_tint"], String(_data["runes_text"]))
 	_lay()
 
 func _write(place: int, head: String, tint: Color, value: String) -> void:
@@ -265,9 +250,9 @@ func _chain(labels: Array[Label], field: Rect2, px: int, tag_w: float) -> float:
 	return x - gap - field.position.x
 
 func _lay_rows() -> void:
-	var row := size.y / 3.0
+	var row := size.y / float(ROW_COUNT)
 	var px := maxi(8, int(minf(row / ROW_BOX, size.x / ROW_EM)))
-	for i in 3:
+	for i in TAGS.size():
 		_chain([_tags[i], _heads[i], _values[i]], place_rect(i), px, px * TAG_EM)
 	# Die Seele: Name in Zeile eins, die Wirkung über die zwei darunter.
 	_soul_name.add_theme_font_size_override("font_size", px)
@@ -285,7 +270,7 @@ func _lay_line() -> void:
 	for step: float in LINE_STEPS:
 		px = maxi(8, int(base * step))
 		var fits := true
-		for i in 3:
+		for i in TAGS.size():
 			var field := place_rect(i)
 			var need := _width(_heads[i].text, px) + _width(_values[i].text, px) + px * GAP_EM * 2.0
 			if i == 0:
@@ -297,7 +282,7 @@ func _lay_line() -> void:
 			fits = false
 		if fits:
 			break
-	for i in 3:
+	for i in TAGS.size():
 		_chain([_tags[i], _heads[i], _values[i]], place_rect(i), px, 0.0)
 	_soul_text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_chain([_soul_name, _soul_text], Rect2(Vector2.ZERO, size), px, 0.0)

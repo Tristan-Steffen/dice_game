@@ -32,8 +32,8 @@ const NO_CHARMS: Array[String] = []
 func _argon(slot: int) -> Dictionary:
 	return {DiceScoring.CTX_ESSENCES: {slot: Essence.ARGON}}
 
-## Würfel für die Nehmen-Tests; levels veredelt einzelne Seiten (Seite -> Zustand),
-## jede andere Material-Seite bleibt normal.
+## Würfel für die Nehmen-Tests; levels setzt die Stufe einzelner Seiten (Seite -> Stufe),
+## jede andere Material-Seite trägt Stufe 1.
 func _die(faces: Array, materials: Array = [], levels: Dictionary = {}) -> DieDefinition:
 	var def := DieDefinition.new()
 	var typed_faces: Array[int] = []
@@ -98,47 +98,41 @@ func test_the_six_pack_stacks_and_multiplies_with_the_face_axis():
 
 # --- base_bonus (Bernstein) ------------------------------------------------------
 
-func test_amber_adds_twenty_to_base():
+func test_amber_adds_twenty_plus_its_eyes_to_base():
 	var bonus := MaterialEffects.base_bonus(_d([5, 5, 1, 2, 3, 4]), _m([DieMaterial.AMBER, "", "", "", "", ""]), _p([0, 1]), NO_CHARMS)
-	assert_eq(bonus, 20)
+	assert_eq(bonus, 25.0, "20 + 5")
 
 func test_charm_retriggers_count_the_face_again():
 	# Hasenpfote +1 Auslösung auf jede 6: beide Würfel zählen zweimal, der
 	# Bernstein-Träger auch sein Material.
 	var bonus := MaterialEffects.base_bonus(_d([6, 6, 1, 2, 3, 4]), _m([DieMaterial.AMBER, "", "", "", "", ""]), _p([0, 1]), _ids([Charm.RABBITS_FOOT]))
-	assert_eq(bonus, 52, "Bernstein 2 × 20 plus die zweite Augen-Zählung beider Sechser")
+	assert_eq(bonus, 64.0, "Bernstein 2 × (20 + 6) plus die zweite Augen-Zählung beider Sechser")
 
 func test_base_bonus_ignores_non_participating_faces():
 	var bonus := MaterialEffects.base_bonus(_d([5, 5, 1, 2, 3, 4]), _m(["", "", DieMaterial.AMBER, "", "", ""]), _p([0, 1]), NO_CHARMS)
 	assert_eq(bonus, 0, "Bernstein außerhalb der Kombination wirkt nicht")
 
-func test_multiple_amber_faces_each_add_twenty():
+func test_multiple_amber_faces_each_add():
 	var bonus := MaterialEffects.base_bonus(_d([5, 5, 1, 2, 3, 4]), _m([DieMaterial.AMBER, DieMaterial.AMBER, "", "", "", ""]), _p([0, 1]), NO_CHARMS)
-	assert_eq(bonus, 40, "zwei Bernstein-Seiten = 2 × 20")
+	assert_eq(bonus, 50.0, "zwei Bernstein-Seiten = 2 × (20 + 5)")
 
-# --- mult_bonus (Rubin / Glas) ---------------------------------------------------
+# --- mult_bonus (Rubin) ----------------------------------------------------------
 
 func test_ruby_adds_four_mult():
 	var bonus := MaterialEffects.mult_bonus(_d([5, 5, 1, 2, 3, 4]), _m([DieMaterial.RUBY, "", "", "", "", ""]), _p([0, 1]))
 	assert_eq(bonus, 4)
 
-func test_glass_adds_face_eyes_to_mult():
+func test_glass_adds_no_mult():
 	var bonus := MaterialEffects.mult_bonus(_d([5, 5, 1, 2, 3, 4]), _m(["", DieMaterial.GLASS, "", "", "", ""]), _p([0, 1]))
-	assert_eq(bonus, 5, "Glas: Mult += Augen der Seite")
+	assert_eq(bonus, 0, "Glas kritet nur, es addiert nie")
 
 func test_mult_bonus_ignores_non_participating_faces():
 	var bonus := MaterialEffects.mult_bonus(_d([5, 5, 1, 2, 3, 4]), _m(["", "", "", "", "", DieMaterial.RUBY]), _p([0, 1]))
 	assert_eq(bonus, 0)
 
-func test_multiple_materials_stack():
-	var bonus := MaterialEffects.mult_bonus(_d([5, 5, 1, 2, 3, 4]), _m([DieMaterial.RUBY, DieMaterial.GLASS, "", "", "", ""]), _p([0, 1]))
-	assert_eq(bonus, 9, "Rubin +4 und Glas +5 stapeln sich")
-
-func test_glass_mult_scales_with_face_value():
-	var high := MaterialEffects.mult_bonus(_d([6, 6, 1, 2, 3, 4]), _m([DieMaterial.GLASS, "", "", "", "", ""]), _p([0]))
-	var low := MaterialEffects.mult_bonus(_d([2, 2, 1, 3, 4, 5]), _m([DieMaterial.GLASS, "", "", "", "", ""]), _p([0]))
-	assert_eq(high, 6)
-	assert_eq(low, 2, "Glas skaliert mit der Augenzahl der Seite")
+func test_multiple_rubies_stack():
+	var bonus := MaterialEffects.mult_bonus(_d([5, 5, 1, 2, 3, 4]), _m([DieMaterial.RUBY, DieMaterial.RUBY, "", "", "", ""]), _p([0, 1]))
+	assert_eq(bonus, 8)
 
 # --- Randfälle ---------------------------------------------------------------------
 
@@ -154,64 +148,64 @@ func test_none_and_unknown_materials_have_no_effect():
 func test_materials_shorter_than_values_are_safe():
 	# materials kürzer als die beteiligten Indizes: der Guard überspringt still.
 	var bonus := MaterialEffects.base_bonus(_d([5, 5, 1, 2, 3, 4]), _m([DieMaterial.AMBER]), _p([0, 1]), NO_CHARMS)
-	assert_eq(bonus, 20, "nur Slot 0 hat ein Material; Slot 1 wird übersprungen")
+	assert_eq(bonus, 25.0, "nur Slot 0 hat ein Material; Slot 1 wird übersprungen")
 	var mult := MaterialEffects.mult_bonus(_d([5, 5, 1, 2, 3, 4]), _m([DieMaterial.RUBY]), _p([0, 1]))
 	assert_eq(mult, 4)
 
 # --- apply_take_effects (Gold / Knochen / Glas) ----------------------------------
 
-func test_gold_pays_three_per_participating_face():
+func test_gold_pays_its_last_digit_per_participating_face():
 	var defs: Array[DieDefinition] = [_die([5, 2, 3, 4, 5, 6]), _die([5, 2, 3, 4, 5, 6])]
 	var report := MaterialEffects.apply_take_effects(defs, _p([0, 0]), _m([DieMaterial.GOLD, DieMaterial.GOLD]), _p([0, 1]))
-	assert_eq(report.total_money(), 6, "$3 je beteiligter Gold-Seite")
+	assert_eq(report.total_money(), 10, "$5 je beteiligter Gold-Seite mit 5 Augen")
 	assert_eq(defs[0].faces[0], 5, "Gold verändert die Seite nicht")
 
 func test_gold_pays_twice_on_a_retriggered_six():
 	# Hasenpfote löst die 6 erneut aus - inklusive Nehmen-Effekte.
 	var defs: Array[DieDefinition] = [_die([6, 2, 3, 4, 5, 6])]
 	var report := MaterialEffects.apply_take_effects(defs, _p([0]), _m([DieMaterial.GOLD]), _p([0]), _ids([Charm.RABBITS_FOOT]))
-	assert_eq(report.total_money(), 6, "Gold-Seite feuert je Auslösung")
+	assert_eq(report.total_money(), 12, "Gold-Seite feuert je Auslösung")
 
 func test_take_retrigger_checks_the_transformed_value():
-	# Glückszigaretten: die 1 IST eine 6 - Hasenpfote löst auch sie erneut aus.
+	# Glückszigaretten: die 1 IST eine 6 - Hasenpfote löst auch sie erneut aus, Gold liest die 6.
 	var defs: Array[DieDefinition] = [_die([1, 2, 3, 4, 5, 6])]
 	var report := MaterialEffects.apply_take_effects(defs, _p([0]), _m([DieMaterial.GOLD]), _p([0]),
 		_ids([Charm.RABBITS_FOOT, Charm.LUCKY_CIGARETTES]))
-	assert_eq(report.total_money(), 6, "zwei Auslösungen à $3")
+	assert_eq(report.total_money(), 12, "zwei Auslösungen à $6")
 
 func test_gold_vein_pays_per_gold_firing_before_it():
 	# Drei Gold-Seiten, je eine Zündung: die Ader wächst in Zählreihenfolge um $1
-	# je Gold-Zündung davor - $3 + $4 + $5. Ein Rubin zählt nicht mehr mit.
+	# je Gold-Zündung davor - $5 + $6 + $7.
 	var defs: Array[DieDefinition] = [_die([5, 2, 3, 4, 5, 6]), _die([5, 2, 3, 4, 5, 6]), _die([5, 2, 3, 4, 5, 6])]
 	var faces := _m([DieMaterial.GOLD, DieMaterial.GOLD, DieMaterial.GOLD])
 	var report := MaterialEffects.apply_take_effects(defs, _p([0, 0, 0]), faces, _p([0, 1, 2]), _ids([Charm.GOLD_VEIN]))
-	assert_eq(report.total_money(), 12, "$3 + $4 + $5")
+	assert_eq(report.total_money(), 18, "$5 + $6 + $7")
 	var two_copies := MaterialEffects.apply_take_effects(defs, _p([0, 0, 0]), faces, _p([0, 1, 2]),
 		_ids([Charm.GOLD_VEIN, Charm.GOLD_VEIN]))
-	assert_eq(two_copies.total_money(), 15, "je Exemplar $1 je Zündung davor")
+	assert_eq(two_copies.total_money(), 21, "je Exemplar $1 je Zündung davor")
 
 func test_gold_vein_ignores_other_materials():
 	var defs: Array[DieDefinition] = [_die([5, 2, 3, 4, 5, 6]), _die([5, 2, 3, 4, 5, 6])]
 	var faces := _m([DieMaterial.GOLD, DieMaterial.RUBY])
 	var report := MaterialEffects.apply_take_effects(defs, _p([0, 0]), faces, _p([0, 1]), _ids([Charm.GOLD_VEIN]))
-	assert_eq(report.total_money(), 3, "ein Rubin ist keine Gold-Zündung")
+	assert_eq(report.total_money(), 5, "ein Rubin ist keine Gold-Zündung")
 
 func test_gold_vein_counts_every_firing_of_the_same_die():
 	# Hasenpfote zündet die 6 zweimal: die zweite Zündung sieht die erste.
 	var defs: Array[DieDefinition] = [_die([6, 2, 3, 4, 5, 6])]
 	var report := MaterialEffects.apply_take_effects(defs, _p([0]), _m([DieMaterial.GOLD]), _p([0]),
 		_ids([Charm.GOLD_VEIN, Charm.RABBITS_FOOT]))
-	assert_eq(report.total_money(), 7, "$3 + $4")
+	assert_eq(report.total_money(), 13, "$6 + $7")
 
 func test_gold_vein_without_other_carriers_pays_the_plain_rate():
 	var defs: Array[DieDefinition] = [_die([5, 2, 3, 4, 5, 6])]
 	var report := MaterialEffects.apply_take_effects(defs, _p([0]), _m([DieMaterial.GOLD]), _p([0]), _ids([Charm.GOLD_VEIN]))
-	assert_eq(report.total_money(), 3, "allein bleibt Gold bei $3")
+	assert_eq(report.total_money(), 5, "allein bleibt Gold bei seiner Ziffer")
 
 func test_bone_grows_the_face_permanently():
 	var defs: Array[DieDefinition] = [_die([5, 2, 3, 4, 5, 6])]
 	var report := MaterialEffects.apply_take_effects(defs, _p([0]), _m([DieMaterial.BONE]), _p([0]))
-	assert_eq(defs[0].faces[0], 7, "Knochen: Seite +2")
+	assert_eq(defs[0].faces[0], 8, "Knochen: Seite +3")
 	assert_eq(report.grown, [0])
 
 func test_glass_shrinks_the_face_permanently():
@@ -229,14 +223,13 @@ func test_glass_never_shrinks_below_one():
 func test_take_effects_ignore_non_participating_faces():
 	var defs: Array[DieDefinition] = [_die([5, 2, 3, 4, 5, 6]), _die([5, 2, 3, 4, 5, 6])]
 	var report := MaterialEffects.apply_take_effects(defs, _p([0, 0]), _m([DieMaterial.GOLD, DieMaterial.BONE]), _p([0]))
-	assert_eq(report.total_money(), 3, "nur die beteiligte Gold-Seite zahlt")
+	assert_eq(report.total_money(), 5, "nur die beteiligte Gold-Seite zahlt")
 	assert_eq(defs[1].faces[0], 5, "unbeteiligter Knochen wächst nicht")
 
 func test_bone_grows_without_upper_cap():
-	# Knochen ist nach oben offen (wie Überzahlen) - eine 6 wächst zu 8.
 	var defs: Array[DieDefinition] = [_die([6, 2, 3, 4, 5, 1])]
 	MaterialEffects.apply_take_effects(defs, _p([0]), _m([DieMaterial.BONE]), _p([0]))
-	assert_eq(defs[0].faces[0], 8, "Knochen kennt keine Obergrenze")
+	assert_eq(defs[0].faces[0], 9, "Knochen kennt keine Obergrenze")
 
 func test_take_effects_skip_unrolled_face():
 	# face_indices[i] < 0 (Slot lag nicht oben / kein Wert) -> kein Effekt.
@@ -248,18 +241,18 @@ func test_take_effects_skip_unrolled_face():
 func test_take_effects_combined_report_across_slots():
 	var defs: Array[DieDefinition] = [_die([5, 2, 3, 4, 5, 6]), _die([5, 2, 3, 4, 5, 6]), _die([5, 2, 3, 4, 5, 6])]
 	var report := MaterialEffects.apply_take_effects(defs, _p([0, 0, 0]), _m([DieMaterial.GOLD, DieMaterial.BONE, DieMaterial.GLASS]), _p([0, 1, 2]))
-	assert_eq(report.total_money(), 3, "eine Gold-Seite")
+	assert_eq(report.total_money(), 5, "eine Gold-Seite")
 	assert_eq(report.grown, [1], "Slot 1 ist gewachsen")
 	assert_eq(report.shrunk, [2], "Slot 2 ist geschrumpft")
-	assert_eq(defs[1].faces[0], 7)
+	assert_eq(defs[1].faces[0], 8)
 	assert_eq(defs[2].faces[0], 4)
 
 func test_multiple_bone_faces_each_grow():
 	var defs: Array[DieDefinition] = [_die([5, 2, 3, 4, 5, 6]), _die([3, 2, 3, 4, 5, 6])]
 	var report := MaterialEffects.apply_take_effects(defs, _p([0, 0]), _m([DieMaterial.BONE, DieMaterial.BONE]), _p([0, 1]))
 	assert_eq(report.grown, [0, 1])
-	assert_eq(defs[0].faces[0], 7)
-	assert_eq(defs[1].faces[0], 5)
+	assert_eq(defs[0].faces[0], 8)
+	assert_eq(defs[1].faces[0], 6)
 
 # --- Einrechnung in DiceScoring ---------------------------------------------------
 
@@ -282,12 +275,12 @@ func test_amber_raises_base_of_pair():
 	var score: int = DiceScoring.score_category(DiceScoring.TWO_KIND, dice, NO_CHARMS, false, _m([DieMaterial.AMBER, "", "", "", "", ""]))
 	assert_eq(score, 90, "(10+5+5+20+5) × 2")
 
-func test_glass_mult_flows_through_best_hand():
-	# Paar Sechser: Basis (10+12), Mult 2 -> 44. Glas auf einer Paar-Seite: Mult += 6.
+func test_glass_crit_flows_through_best_hand():
+	# Paar Sechser: Basis (10+12), Mult 2 -> 44. Glas auf einer Paar-Seite: Krit ×2.
 	var dice := _d([6, 6, 1, 2, 3, 5])
 	var glass_first := _m([DieMaterial.GLASS, "", "", "", "", ""])
 	assert_eq(DiceScoring.best_hand(dice)["score"], 44)
-	assert_eq(DiceScoring.best_hand(dice, NO_CHARMS, false, glass_first)["score"], 176, "(10+6+6) × (2+6)")
+	assert_eq(DiceScoring.best_hand(dice, NO_CHARMS, false, glass_first)["score"], 88, "(10+6+6) × (2 ×2)")
 
 func test_best_hand_mult_field_includes_material_bonus():
 	var dice := _d([5, 5, 1, 2, 3, 6])
@@ -309,215 +302,319 @@ func test_is_strictly_better_counts_material_points():
 	assert_false(DiceScoring.is_strictly_better(same, same, NO_CHARMS, none, ruby_first))
 
 func test_is_strictly_better_judges_each_side_with_its_own_levels():
-	# Die alte Seite bringt ihren Zustand als eigenes old_ctx mit (Momentaufnahme
-	# vor dem Neuwurf) - die Veredelung zählt nur auf der Seite, die sie trägt.
+	# Die alte Seite bringt ihre Stufe als eigenes old_ctx mit (Momentaufnahme vor dem Neuwurf).
 	var same := _d([5, 5, 1, 2, 3, 6])
 	var better := _d([5, 5, 5, 2, 3, 6])
 	var ruby := _m([DieMaterial.RUBY, "", "", "", "", ""])
 	var new_ctx := {DiceScoring.CTX_MATERIAL_LEVELS: {0: {"level": 2, "eye_sum": 21}}}
 	var old_ctx := {DiceScoring.CTX_MATERIAL_LEVELS: {0: {"level": 1, "eye_sum": 21}}}
-	# Am Paar wertet der normale Rubin (+4 Mult) mehr als der veredelte (Krit ×2).
-	assert_false(DiceScoring.is_strictly_better(same, same, NO_CHARMS, ruby, ruby, {}, new_ctx, old_ctx),
-		"die veredelte neue Seite wertet hier weniger")
-	assert_true(DiceScoring.is_strictly_better(same, same, NO_CHARMS, ruby, ruby, {}, old_ctx, new_ctx),
-		"die normale neue Seite wertet mehr")
-	assert_true(DiceScoring.is_strictly_better(better, same, NO_CHARMS, ruby, ruby, {}, new_ctx, old_ctx),
-		"Dreierpasch schlägt das Paar - unabhängig von der Veredelung")
+	assert_true(DiceScoring.is_strictly_better(same, same, NO_CHARMS, ruby, ruby, {}, new_ctx, old_ctx),
+		"Rubin II (+10) wertet mehr als Rubin (+4)")
+	assert_false(DiceScoring.is_strictly_better(same, same, NO_CHARMS, ruby, ruby, {}, old_ctx, new_ctx))
+	assert_true(DiceScoring.is_strictly_better(better, same, NO_CHARMS, ruby, ruby, {}, old_ctx, new_ctx),
+		"Dreierpasch schlägt das Paar - unabhängig von der Stufe")
 
-# --- Veredelung: normal vs. veredelt ----------------------------------------------
-# Der veredelte Zustand ist von Hand gesetzt - mal Skalierung (Bernstein, Gold,
-# Knochen), mal Verwandlung (Rubin und Glas kriten). Charm-Aufschläge liegen über
-# BEIDEN Zuständen (Bernsteinzimmer, Knochenleim, Goldschmied ...), nie als Faktor.
+# --- Stufen: jede Stufe ihre reine Formel ------------------------------------------
+# Charm-Aufschläge liegen über JEDER Stufe (Bernsteinzimmer, Knochenleim, Goldschmied ...), nie als Faktor.
 
 ## Material-Infos eines Slots (Form wie DiceScoring.CTX_MATERIAL_LEVELS).
 func _ctx_lvl(slot: int, level: int, eye_sum := 0) -> Dictionary:
 	return {DiceScoring.CTX_MATERIAL_LEVELS: {slot: {"level": level, "eye_sum": eye_sum}}}
 
-# Bernstein: +20 Basis plus die Augen seiner Seite, veredelt nur die sechsfachen Augen.
+func test_amber_at_every_level():
+	assert_eq(MaterialEffects.base_once_for(DieMaterial.AMBER, NO_CHARMS, 1, 5), 25.0, "20 + 5")
+	assert_eq(MaterialEffects.base_once_for(DieMaterial.AMBER, NO_CHARMS, 2, 5), 50.0, "10 × 5")
+	assert_eq(MaterialEffects.base_once_for(DieMaterial.AMBER, NO_CHARMS, 3, 5), 25.0, "5², unter 10 Augen weniger - gewollt")
+	assert_eq(MaterialEffects.base_once_for(DieMaterial.AMBER, NO_CHARMS, 3, 40), 1600.0)
 
-func test_amber_pays_its_face_in_both_states():
-	assert_eq(MaterialEffects.base_once_for(DieMaterial.AMBER, NO_CHARMS, 1, 5), 25, "20 + 5")
-	assert_eq(MaterialEffects.base_once_for(DieMaterial.AMBER, NO_CHARMS, 2, 5), 30,
-		"veredelt: 6 × 5, ohne festen Zuschlag")
+func test_amber_squares_in_float():
+	var eyes := 3000000000
+	assert_almost_eq(MaterialEffects.base_once_for(DieMaterial.AMBER, NO_CHARMS, 3, eyes), 9.0e18, 1.0e6,
+		"Augen² sprengt int nicht")
 
-func test_amber_keeps_the_amber_room_surplus_in_both_states():
-	var surplus := MaterialEffects.AMBER_ROOM_SURPLUS
-	assert_eq(MaterialEffects.base_once_for(DieMaterial.AMBER, _ids([Charm.AMBER_ROOM]), 1, 5),
-		MaterialEffects.AMBER_BASE + surplus + 5, "20 + Aufschlag + 5")
-	assert_eq(MaterialEffects.base_once_for(DieMaterial.AMBER, _ids([Charm.AMBER_ROOM]), 2, 5),
-		MaterialEffects.AMBER_EYE_FACTOR * 5 + surplus,
-		"6 × 5 + Aufschlag - der Aufschlag wird nie zum Faktor")
+func test_amber_keeps_the_amber_room_surplus_on_every_level():
+	var surplus := float(MaterialEffects.AMBER_ROOM_SURPLUS)
+	var room := _ids([Charm.AMBER_ROOM])
+	assert_eq(MaterialEffects.base_once_for(DieMaterial.AMBER, room, 1, 5), 25.0 + surplus)
+	assert_eq(MaterialEffects.base_once_for(DieMaterial.AMBER, room, 2, 5), 50.0 + surplus)
+	assert_eq(MaterialEffects.base_once_for(DieMaterial.AMBER, room, 3, 5), 25.0 + surplus)
 
-func test_amber_doping_flows_through_the_score():
+func test_amber_levels_flow_through_the_score():
 	var dice := _d([5, 5, 1, 2, 3, 6])
 	var mats := _m([DieMaterial.AMBER, "", "", "", "", ""])
 	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, dice, NO_CHARMS, false, mats, {}, _ctx_lvl(0, 1)),
-		90, "(10+5+5+20+5) × 2")
+		90.0, "(10+5+5+25) × 2")
 	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, dice, NO_CHARMS, false, mats, {}, _ctx_lvl(0, 2)),
-		100, "(10+5+5+30) × 2")
+		140.0, "(10+5+5+50) × 2")
+	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, dice, NO_CHARMS, false, mats, {}, _ctx_lvl(0, 3)),
+		90.0, "(10+5+5+25) × 2")
 
-# Rubin: +4 Mult, veredelt ein Krit ×2.
-
-func test_ruby_crits_when_doped():
+func test_ruby_at_every_level_never_crits():
 	assert_eq(MaterialEffects.mult_once_for(DieMaterial.RUBY, 5, NO_CHARMS, 1), 4)
-	assert_eq(MaterialEffects.mult_once_for(DieMaterial.RUBY, 5, NO_CHARMS, 2), 0, "veredelt addiert nicht mehr")
-	assert_eq(MaterialEffects.mult_crit_once_for(DieMaterial.RUBY, 5, NO_CHARMS, 2), 2)
-	assert_eq(MaterialEffects.mult_crit_once_for(DieMaterial.RUBY, 5, NO_CHARMS, 1), 1, "normal kritet nicht")
+	assert_eq(MaterialEffects.mult_once_for(DieMaterial.RUBY, 5, NO_CHARMS, 2), 10)
+	assert_eq(MaterialEffects.mult_once_for(DieMaterial.RUBY, 5, NO_CHARMS, 3), 5, "Mult + Augen")
+	assert_eq(MaterialEffects.mult_once_for(DieMaterial.RUBY, 40, NO_CHARMS, 3), 40)
+	for level in [1, 2, 3]:
+		assert_eq(MaterialEffects.mult_crit_once_for(DieMaterial.RUBY, 5, NO_CHARMS, level), 1.0, "Rubin kritet nie")
 
-func test_ruby_keeps_the_blood_diamond_additive_in_both_states():
-	# Sonst würde der Aufschlag den Krit exponentiell machen.
-	assert_eq(MaterialEffects.mult_once_for(DieMaterial.RUBY, 5, _ids([Charm.BLOOD_DIAMOND]), 1), 9, "4 + 5")
-	assert_eq(MaterialEffects.mult_once_for(DieMaterial.RUBY, 5, _ids([Charm.BLOOD_DIAMOND]), 2), 5,
-		"veredelt bleibt nur der Aufschlag additiv")
-	assert_eq(MaterialEffects.mult_once_for(DieMaterial.RUBY, 5, _ids([Charm.BLOOD_DIAMOND, Charm.BLOOD_DIAMOND]), 2), 5,
+func test_ruby_keeps_the_blood_diamond_additive_on_every_level():
+	var diamond := _ids([Charm.BLOOD_DIAMOND])
+	assert_eq(MaterialEffects.mult_once_for(DieMaterial.RUBY, 5, diamond, 1), 9, "4 + 5")
+	assert_eq(MaterialEffects.mult_once_for(DieMaterial.RUBY, 5, diamond, 2), 15, "10 + 5")
+	assert_eq(MaterialEffects.mult_once_for(DieMaterial.RUBY, 5, diamond, 3), 10, "5 + 5")
+	assert_eq(MaterialEffects.mult_once_for(DieMaterial.RUBY, 5, _ids([Charm.BLOOD_DIAMOND, Charm.BLOOD_DIAMOND]), 2), 15,
 		"kein Stapeln je Exemplar")
-	assert_eq(MaterialEffects.mult_crit_once_for(DieMaterial.RUBY, 5, _ids([Charm.BLOOD_DIAMOND]), 2), 2,
-		"der Krit bleibt ×2")
 
-func test_ruby_doping_flows_through_the_score():
+func test_ruby_levels_flow_through_the_score():
 	var dice := _d([5, 5, 1, 2, 3, 6])
 	var mats := _m([DieMaterial.RUBY, "", "", "", "", ""])
 	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, dice, NO_CHARMS, false, mats, {}, _ctx_lvl(0, 1)),
-		120, "20 × (2 + 4)")
+		120.0, "20 × (2 + 4)")
 	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, dice, NO_CHARMS, false, mats, {}, _ctx_lvl(0, 2)),
-		80, "20 × (2 ×2)")
+		240.0, "20 × (2 + 10)")
+	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, dice, NO_CHARMS, false, mats, {}, _ctx_lvl(0, 3)),
+		140.0, "20 × (2 + 5)")
 
-# Glas: +Augen ohne Deckel, veredelt Krit ×(1 + Augen/10) statt additiv.
+func test_glass_crits_on_every_level():
+	assert_eq(MaterialEffects.mult_once_for(DieMaterial.GLASS, 5, NO_CHARMS, 1), 0, "Glas addiert nie")
+	assert_eq(MaterialEffects.mult_crit_once_for(DieMaterial.GLASS, 6, NO_CHARMS, 1), 2.0)
+	assert_eq(MaterialEffects.mult_crit_once_for(DieMaterial.GLASS, 6, NO_CHARMS, 2), 3.0)
+	assert_eq(MaterialEffects.mult_crit_once_for(DieMaterial.GLASS, 193, NO_CHARMS, 3), 9.0, "höchste Ziffer")
+	assert_eq(MaterialEffects.mult_crit_once_for(DieMaterial.GLASS, 6, NO_CHARMS, 3), 6.0)
+	assert_eq(MaterialEffects.mult_crit_once_for(DieMaterial.GLASS, 11, NO_CHARMS, 3), 1.0, "×1 ist kein Krit")
+	assert_eq(MaterialEffects.mult_crit_once_for(DieMaterial.GLASS, 0, NO_CHARMS, 3), 1.0, "nie unter ×1")
 
-func test_glass_adds_all_its_eyes_when_undoped():
-	assert_eq(MaterialEffects.mult_once_for(DieMaterial.GLASS, 5, NO_CHARMS, 1), 5)
-	assert_eq(MaterialEffects.mult_once_for(DieMaterial.GLASS, 40, NO_CHARMS, 1), 40, "kein Deckel mehr")
-	assert_eq(MaterialEffects.mult_once_for(DieMaterial.GLASS, 5, NO_CHARMS, 2), 0, "veredelt addiert nicht mehr")
-
-func test_glass_crits_only_when_doped():
-	assert_eq(MaterialEffects.mult_crit_once_for(DieMaterial.GLASS, 6, NO_CHARMS, 1), 1)
-	assert_almost_eq(MaterialEffects.mult_crit_once_for(DieMaterial.GLASS, 6, NO_CHARMS, 2), 1.6, 0.0001, "Krit ×(1 + Augen/10)")
-	assert_almost_eq(MaterialEffects.mult_crit_once_for(DieMaterial.GLASS, 40, NO_CHARMS, 2), 5.0, 0.0001)
-	assert_eq(MaterialEffects.mult_crit_once_for(DieMaterial.GLASS, 0, NO_CHARMS, 2), 1, "nie unter ×1")
-
-func test_doped_glass_only_crits_in_the_score():
-	# Paar Fünfer, veredeltes Glas auf Slot 0: Mult 2 ×1,5 = 3, nichts Additives dazu.
+func test_glass_levels_flow_through_the_score():
 	var dice := _d([5, 5, 1, 2, 3, 6])
 	var mats := _m([DieMaterial.GLASS, "", "", "", "", ""])
+	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, dice, NO_CHARMS, false, mats, {}, _ctx_lvl(0, 1)),
+		80.0, "20 × (2 ×2)")
 	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, dice, NO_CHARMS, false, mats, {}, _ctx_lvl(0, 2)),
-		60, "20 × 3")
+		120.0, "20 × (2 ×3)")
+	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, dice, NO_CHARMS, false, mats, {}, _ctx_lvl(0, 3)),
+		200.0, "20 × (2 ×5)")
 
 ## Eine Seite trägt genau EIN Material - also höchstens ein Material-Krit.
-func test_only_the_face_carrier_can_crit():
-	assert_eq(MaterialEffects.mult_crit_once_for("", 5, NO_CHARMS, 2), 1)
-	assert_eq(MaterialEffects.mult_crit_once_for(DieMaterial.AMBER, 5, NO_CHARMS, 2), 1)
+func test_only_glass_can_crit():
+	assert_eq(MaterialEffects.mult_crit_once_for("", 5, NO_CHARMS, 2), 1.0)
+	assert_eq(MaterialEffects.mult_crit_once_for(DieMaterial.AMBER, 5, NO_CHARMS, 2), 1.0)
 
 # Der Material-Krit schlägt an der Position SEINES Würfels ein.
 
 func test_material_crit_fires_at_its_own_die_not_at_the_end():
-	# Veredelter Rubin auf Slot 0 (Krit ×2), Glas auf Slot 1 (+5 Mult danach).
-	# Feuerte der Krit erst am Ende, wäre es (2+5)×2 = 14 statt 9.
+	# Glas auf Slot 0 (Krit ×2), Rubin auf Slot 1 (+4 Mult danach).
+	# Feuerte der Krit erst am Ende, wäre es (2+4)×2 = 12 statt 8.
 	var dice := _d([5, 5, 1, 2, 3, 6])
-	var mats := _m([DieMaterial.RUBY, DieMaterial.GLASS, "", "", "", ""])
-	var score: int = DiceScoring.score_category(DiceScoring.TWO_KIND, dice, NO_CHARMS, false, mats, {}, _ctx_lvl(0, 2))
-	assert_eq(score, 180, "20 × (2 ×2 + 5)")
+	var mats := _m([DieMaterial.GLASS, DieMaterial.RUBY, "", "", "", ""])
+	var score := DiceScoring.score_category(DiceScoring.TWO_KIND, dice, NO_CHARMS, false, mats)
+	assert_eq(score, 160.0, "20 × (2 ×2 + 4)")
 
 func test_the_material_crit_lands_in_the_die_phase_beherit_only_after_it():
-	# Slot 0: Mult 3 -> Material-Krit ×2 = 6, dann Glas +5 = 11 - und ERST in der
-	# Charm-Phase Beherit ×6 (1 + niedrigste gewertete 5) = 66. Dreierpasch, weil
-	# das Siegel unter drei gewerteten Würfeln stumm bleibt.
+	# Slot 0: Mult 3 -> Glas-Krit ×2 = 6, dann Rubin +4 = 10 - und ERST in der
+	# Charm-Phase Beherit ×6 (1 + niedrigste gewertete 5) = 60.
 	var dice := _d([5, 5, 5, 2, 3, 6])
-	var mats := _m([DieMaterial.RUBY, DieMaterial.GLASS, "", "", "", ""])
-	var score: int = DiceScoring.score_category(DiceScoring.THREE_KIND, dice, _ids([Charm.BEHERIT]), false, mats, {}, _ctx_lvl(0, 2))
-	assert_eq(score, 2178, "33 × 66")
+	var mats := _m([DieMaterial.GLASS, DieMaterial.RUBY, "", "", "", ""])
+	var score := DiceScoring.score_category(DiceScoring.THREE_KIND, dice, _ids([Charm.BEHERIT]), false, mats)
+	assert_eq(score, 1980.0, "33 × 60")
 
 func test_breakdown_mirrors_the_material_crit():
 	var dice := _d([5, 5, 1, 2, 3, 6])
-	var mats := _m([DieMaterial.RUBY, DieMaterial.GLASS, "", "", "", ""])
-	var ctx := _ctx_lvl(0, 2)
+	var mats := _m([DieMaterial.GLASS, DieMaterial.RUBY, "", "", "", ""])
+	var ctx := {}
 	var breakdown := ScoreBreakdown.build(DiceScoring.TWO_KIND, dice, NO_CHARMS, false, mats, {}, ctx)
-	assert_eq(int(breakdown["total"]), DiceScoring.score_category(DiceScoring.TWO_KIND, dice, NO_CHARMS, false, mats, {}, ctx))
+	assert_eq(float(breakdown["total"]), DiceScoring.score_category(DiceScoring.TWO_KIND, dice, NO_CHARMS, false, mats, {}, ctx))
 	var first_step: Dictionary = breakdown["die_steps"][0]
 	assert_eq(int(first_step["crit_x"]), 2, "der Material-Krit steht im Schritt")
 	assert_eq((first_step["crit_charm_indices"] as Array).size(), 0, "kein Charm-Index dafür")
 	var activation: Dictionary = ((first_step["die_triggers"] as Array)[0]["firings"] as Array)[0]
 	assert_true(bool(activation["crit_from_die"]), "der Strahl kommt vom Würfel, nicht vom Dock-Pad")
 
-# Gold: $3, veredelt $7 plus je weitere Gold-Seite DESSELBEN Würfels $1 (veredelt $3).
+# Gold: Einerstelle, Einer + Zehner, Quersumme der Augen.
 
-func test_gold_pays_three_when_undoped():
-	var defs: Array[DieDefinition] = [_die([5, 2, 3, 4, 5, 6])]
+func test_digit_helpers():
+	assert_eq(MaterialEffects.last_digit(59), 9)
+	assert_eq(MaterialEffects.tens_digit(59), 5)
+	assert_eq(MaterialEffects.tens_digit(7), 0)
+	assert_eq(MaterialEffects.digit_sum(9999), 36)
+	assert_eq(MaterialEffects.digit_sum(0), 0)
+	assert_eq(MaterialEffects.highest_digit(193), 9)
+	assert_eq(MaterialEffects.highest_digit(1000), 1)
+	assert_eq(MaterialEffects.highest_digit(-47), 7, "das Vorzeichen zählt nicht")
+
+func test_gold_at_every_level():
+	assert_eq(MaterialEffects.gold_money_once_for(DieMaterial.GOLD, 1, 59, 0, NO_CHARMS), 9)
+	assert_eq(MaterialEffects.gold_money_once_for(DieMaterial.GOLD, 2, 59, 0, NO_CHARMS), 14, "59 → $14")
+	assert_eq(MaterialEffects.gold_money_once_for(DieMaterial.GOLD, 3, 9999, 0, NO_CHARMS), 36, "9999 → $36")
+	assert_eq(MaterialEffects.gold_money_once_for(DieMaterial.GOLD, 1, 10, 0, NO_CHARMS), 0, "eine 0 zahlt nichts")
+	assert_eq(MaterialEffects.gold_money_once_for(DieMaterial.RUBY, 1, 59, 0, NO_CHARMS), 0)
+
+func test_gold_levels_through_the_take():
+	var defs: Array[DieDefinition] = [_die([59, 2, 3, 4, 5, 6], [DieMaterial.GOLD, "", "", "", "", ""], {0: 2})]
 	var report := MaterialEffects.apply_take_effects(defs, _p([0]), _m([DieMaterial.GOLD]), _p([0]))
-	assert_eq(report.total_money(), 3, "normal zahlt fest, ohne Zähler")
+	assert_eq(report.total_money(), 14)
+	var rich: Array[DieDefinition] = [_die([9999, 2, 3, 4, 5, 6], [DieMaterial.GOLD, "", "", "", "", ""], {0: 3})]
+	assert_eq(MaterialEffects.apply_take_effects(rich, _p([0]), _m([DieMaterial.GOLD]), _p([0])).total_money(), 36)
 
-func test_doped_gold_pays_seven_alone():
-	var defs: Array[DieDefinition] = [_die([5, 2, 3, 4, 5, 6], [DieMaterial.GOLD, "", "", "", "", ""], {0: 2})]
-	var report := MaterialEffects.apply_take_effects(defs, _p([0]), _m([DieMaterial.GOLD]), _p([0]))
-	assert_eq(report.total_money(), 7, "ohne weitere Gold-Seite nur $7")
-
-func test_doped_gold_counts_the_other_gold_faces_of_its_die():
-	# Seite 0 veredelt, Seite 1 normal, Seite 2 veredelt: $7 + $1 + $3. Der zweite
-	# Würfel zahlt normal $3, und seine Gold-Seite zählt beim ersten nicht mit.
+func test_gold_ignores_the_other_gold_faces_of_its_die():
 	var gilded := _die([5, 2, 3, 4, 5, 6], [DieMaterial.GOLD, DieMaterial.GOLD, DieMaterial.GOLD, "", "", ""], {0: 2, 2: 2})
-	var defs: Array[DieDefinition] = [gilded, _die([5, 2, 3, 4, 5, 6], [DieMaterial.GOLD, "", "", "", "", ""])]
-	var gold := _m([DieMaterial.GOLD, DieMaterial.GOLD])
-	var report := MaterialEffects.apply_take_effects(defs, _p([0, 0]), gold, _p([0, 1]))
-	assert_eq(report.total_money(), 14, "($7+$1+$3) + $3")
+	var defs: Array[DieDefinition] = [gilded]
+	var report := MaterialEffects.apply_take_effects(defs, _p([0]), _m([DieMaterial.GOLD]), _p([0]))
+	assert_eq(report.total_money(), 5, "Stufe 2 mit 5 Augen: 5 + 0, keine Nachbar-Zuschläge mehr")
 
-func test_gold_keeps_the_goldsmith_surplus_when_doped():
-	var defs: Array[DieDefinition] = [_die([5, 2, 3, 4, 5, 6], [], {0: 2})]
+func test_gold_keeps_the_goldsmith_surplus_on_every_level():
+	var defs: Array[DieDefinition] = [_die([59, 2, 3, 4, 5, 6], [], {0: 2})]
 	var report := MaterialEffects.apply_take_effects(defs, _p([0]), _m([DieMaterial.GOLD]), _p([0]), _ids([Charm.GOLDSMITH]))
-	assert_eq(report.total_money(), 10, "$7 + $3 Aufschlag")
+	assert_eq(report.total_money(), 17, "$14 + $3 Aufschlag")
 
-# Knochen: +2, veredelt mind. +4 bzw. 10 % - je Aktivierung neu gerechnet.
+func test_gold_reads_the_eyes_each_firing_starts_with():
+	# Helium hebt die obere Seite je Zündung: die zweite Argon-Zündung liest die gewachsene Zahl.
+	var def := _die([9, 2, 3, 4, 5, 6], [DieMaterial.GOLD, "", "", "", "", ""])
+	var souls := _ids([Essence.ARGON, Essence.HELIUM])
+	var essences := {0: souls}
+	var plan := MaterialEffects.plan_activation_money([def] as Array[DieDefinition], _p([0]),
+		_m([DieMaterial.GOLD]), _p([0]), NO_CHARMS, -1, essences, _p([0]))
+	var firings: Array = []
+	for group: Dictionary in plan[0]["groups"]:
+		firings.append_array(group["firings"])
+	assert_eq(firings.size(), 2)
+	var grown := 9 + EssenceEffects.face_growth_of(souls, NO_CHARMS, 9)
+	assert_ne(grown, 9, "Helium wächst die Seite")
+	assert_eq(firings[0], 9)
+	assert_eq(firings[1], MaterialEffects.last_digit(grown), "die zweite Zündung zahlt die Ziffer des neuen Werts")
 
-func test_bone_grows_by_two_when_undoped():
+# Knochen: +3, dann 10 % und 20 % (aufgerundet, ohne Mindestschritt) - je Aktivierung neu.
+
+func test_bone_grows_by_three_on_level_one():
 	var defs: Array[DieDefinition] = [_die([5, 2, 3, 4, 5, 6])]
 	var report := MaterialEffects.apply_take_effects(defs, _p([0]), _m([DieMaterial.BONE]), _p([0]))
-	assert_eq(defs[0].faces[0], 7, "normal wächst flach +2")
+	assert_eq(defs[0].faces[0], 8, "Stufe 1 wächst flach +3")
 	assert_eq(report.grown, [0])
 
-func test_doped_bone_grows_by_a_tenth():
-	var defs: Array[DieDefinition] = [_die([100, 2, 3, 4, 5, 6], [], {0: 2})]
-	MaterialEffects.apply_take_effects(defs, _p([0]), _m([DieMaterial.BONE]), _p([0]))
-	assert_eq(defs[0].faces[0], 110, "10 % von 100")
-	var small: Array[DieDefinition] = [_die([30, 2, 3, 4, 5, 6], [], {0: 2})]
-	MaterialEffects.apply_take_effects(small, _p([0]), _m([DieMaterial.BONE]), _p([0]))
-	assert_eq(small[0].faces[0], 34, "10 % von 30 wären 3 - die Untergrenze +4 greift")
+func test_bone_grows_by_percent_on_levels_two_and_three():
+	var cases := [[100, 2, 110], [30, 2, 33], [5, 2, 6], [100, 3, 120], [7, 3, 9], [30, 3, 36]]
+	for case in cases:
+		var defs: Array[DieDefinition] = [_die([int(case[0]), 2, 3, 4, 5, 6], [], {0: int(case[1])})]
+		MaterialEffects.apply_take_effects(defs, _p([0]), _m([DieMaterial.BONE]), _p([0]))
+		assert_eq(defs[0].faces[0], int(case[2]), "%d Augen, Stufe %d" % [case[0], case[1]])
 
 func test_the_magic_card_grows_only_the_combination_bone():
 	# Die Nehmen-Seite muss dieselbe Grenze ziehen wie die Wertung: die Zauberkarte
-	# gibt dem Kombinations-Würfel einen zweiten Antritt, dem nur mitgewerteten
-	# (Vollzähler/Krypton) nicht - sonst liefen Simulation und Def auseinander.
+	# gibt dem Kombinations-Würfel einen zweiten Antritt, dem nur mitgewerteten nicht.
 	var defs: Array[DieDefinition] = [_die([5, 2, 3, 4, 5, 6]), _die([5, 2, 3, 4, 5, 6])]
 	MaterialEffects.apply_take_effects(defs, _p([0, 0]), _m([DieMaterial.BONE, DieMaterial.BONE]),
 		_p([0, 1]), _ids([Charm.MAGIC_CARD]), -1, {}, _p([0, 1]), false, _p([0, 1]), 0, 0,
 		[] as Array[DieDefinition], _p([0]))
-	assert_eq(defs[0].faces[0], 9, "Kombinations-Würfel: zwei Auslösungen à +2")
-	assert_eq(defs[1].faces[0], 7, "nur mitgewertet: eine Auslösung")
+	assert_eq(defs[0].faces[0], 11, "Kombinations-Würfel: zwei Auslösungen à +3")
+	assert_eq(defs[1].faces[0], 8, "nur mitgewertet: eine Auslösung")
 
 func test_bone_keeps_the_glue_surplus():
-	# Knochenleim = Aufschlag +3 über den Schritt (+2).
 	var defs: Array[DieDefinition] = [_die([5, 2, 3, 4, 5, 6])]
 	MaterialEffects.apply_take_effects(defs, _p([0]), _m([DieMaterial.BONE]), _p([0]), _ids([Charm.BONE_GLUE]))
-	assert_eq(defs[0].faces[0], 10, "+2 (normal) +3 (Aufschlag)")
+	assert_eq(defs[0].faces[0], 11, "+3 (Stufe 1) +3 (Aufschlag)")
 
-func test_doped_bone_compounds_per_marrow_trigger():
-	# Knochenmark gibt eine zweite Auslösung; veredelt rechnet die ihren
-	# Prozentschritt am schon gewachsenen Wert neu (40 -> +4+3 = 47 -> +5+3 = 55),
-	# nie 2 × denselben Schritt.
+func test_percent_bone_compounds_per_marrow_trigger():
+	# Knochenmark gibt eine zweite Auslösung; Stufe 2 rechnet ihren Prozentschritt am
+	# schon gewachsenen Wert neu (40 -> +4+3 = 47 -> +5+3 = 55).
 	var defs: Array[DieDefinition] = [_die([40, 2, 3, 4, 5, 6], [], {0: 2})]
 	MaterialEffects.apply_take_effects(defs, _p([0]), _m([DieMaterial.BONE]), _p([0]),
 		_ids([Charm.BONE_GLUE, Charm.BONE_MARROW]))
 	assert_eq(defs[0].faces[0], 55)
 
-# Glas: in beiden Zuständen −20 %, aufgerundet.
+# Kupfer: 1, 2, 3 Energie.
 
-func test_glass_shrinks_by_a_fifth_when_undoped():
+func test_copper_at_every_level():
+	assert_eq(MaterialEffects.copper_energy_once_for(DieMaterial.COPPER, 1, NO_CHARMS), 1)
+	assert_eq(MaterialEffects.copper_energy_once_for(DieMaterial.COPPER, 2, NO_CHARMS), 2)
+	assert_eq(MaterialEffects.copper_energy_once_for(DieMaterial.COPPER, 3, NO_CHARMS), 3)
+
+# Härteofen: nur Seiten der Stufe 3 wirken doppelt.
+
+func test_the_kiln_doubles_level_three_only():
+	var kiln := _ids([Charm.KILN])
+	assert_eq(MaterialEffects.payoff_repeats(2, kiln), 1)
+	assert_eq(MaterialEffects.payoff_repeats(3, kiln), 2)
+	assert_eq(MaterialEffects.payoff_repeats(3, NO_CHARMS), 1)
+	assert_eq(MaterialEffects.copper_energy_once_for(DieMaterial.COPPER, 2, kiln), 2)
+	assert_eq(MaterialEffects.copper_energy_once_for(DieMaterial.COPPER, 3, kiln), 6)
+	assert_eq(MaterialEffects.mult_once_for(DieMaterial.RUBY, 5, kiln, 2), 10)
+	assert_eq(MaterialEffects.mult_once_for(DieMaterial.RUBY, 5, kiln, 3), 10, "(Augen) × 2")
+	assert_eq(MaterialEffects.gold_money_once_for(DieMaterial.GOLD, 3, 59, 0, kiln), 28)
+
+func test_the_kiln_strikes_the_glass_crit_twice_on_level_three():
+	var dice := _d([5, 5, 1, 2, 3, 6])
+	var mats := _m([DieMaterial.GLASS, "", "", "", "", ""])
+	var kiln := _ids([Charm.KILN])
+	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, dice, kiln, false, mats, {}, _ctx_lvl(0, 2)),
+		120.0, "Stufe 2: ein Schlag ×3")
+	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, dice, kiln, false, mats, {}, _ctx_lvl(0, 3)),
+		1000.0, "Stufe 3: zwei Schläge ×5")
+
+# Firnis: eine Stufe höher in der Wertung, höchstens 3.
+
+func test_varnish_raises_the_scored_level_by_one():
+	var varnish := _ids([Essence.VARNISH])
+	assert_eq(EssenceEffects.boosted_level(1, varnish), 2)
+	assert_eq(EssenceEffects.boosted_level(2, varnish), 3)
+	assert_eq(EssenceEffects.boosted_level(3, varnish), 3, "höchstens 3")
+	assert_eq(EssenceEffects.boosted_level(0, varnish), 0, "eine nackte Seite bleibt nackt")
+	assert_eq(EssenceEffects.boosted_level(1, NO_CHARMS), 1)
+
+# Quarz: weitere Auslösungen der Seite, additiv auf der Seiten-Achse.
+
+func test_quartz_activations_per_level():
+	assert_eq(MaterialEffects.quartz_activations(DieMaterial.QUARTZ, 1), 1)
+	assert_eq(MaterialEffects.quartz_activations(DieMaterial.QUARTZ, 2), 2)
+	assert_eq(MaterialEffects.quartz_activations(DieMaterial.QUARTZ, 3), 3)
+	assert_eq(MaterialEffects.quartz_activations(DieMaterial.RUBY, 3), 0)
+	assert_eq(MaterialEffects.quartz_activations(DieMaterial.QUARTZ, 0), 0)
+
+func test_quartz_fires_the_face_again_in_the_score():
+	# Paar Fünfer, Quarz II auf Slot 0: die Seite zählt dreimal - (10 + 5 × 3 + 5) × 2.
+	var dice := _d([5, 5, 1, 2, 3, 6])
+	var mats := _m([DieMaterial.QUARTZ, "", "", "", "", ""])
+	var ctx := {DiceScoring.CTX_MATERIAL_LEVELS: {0: {"level": 2, "raw_level": 2}}}
+	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, dice, NO_CHARMS, false, mats, {}, ctx), 60.0)
+	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, dice, NO_CHARMS, false, mats), 50.0, "Stufe 1: zweimal")
+	var breakdown := ScoreBreakdown.build(DiceScoring.TWO_KIND, dice, NO_CHARMS, false, mats, {}, ctx)
+	assert_eq(float(breakdown["total"]), 60.0, "die Schrittliste zählt dieselben Zündungen")
+	assert_eq(_firings(breakdown["die_steps"][0]).size(), 3)
+
+func test_quartz_counts_its_true_level_not_the_varnish():
+	# Firnis hebt die Wertung, die Zahl der Zündungen bleibt bei der echten Stufe.
+	var dice := _d([5, 5, 1, 2, 3, 6])
+	var mats := _m([DieMaterial.QUARTZ, "", "", "", "", ""])
+	var ctx := {DiceScoring.CTX_MATERIAL_LEVELS: {0: {"level": 2, "raw_level": 1}}}
+	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, dice, NO_CHARMS, false, mats, {}, ctx), 50.0)
+
+func test_quartz_stacks_with_a_retrigger_charm():
+	assert_eq(MaterialEffects.face_trigger_count(6, _ids([Charm.RABBITS_FOOT]),
+		MaterialEffects.quartz_activations(DieMaterial.QUARTZ, 2)), 4, "1 + Hasenpfote + 2")
+
+func test_quartz_activations_drive_the_take():
+	# Helium wächst je Zündung: Quarz III zündet viermal, die Def landet auf der Simulation.
+	var def := _die([6, 2, 3, 4, 5, 6], [DieMaterial.QUARTZ, "", "", "", "", ""], {0: 3})
+	def.essence_id = Essence.HELIUM
+	var defs: Array[DieDefinition] = [def]
+	var essences := {0: Essence.HELIUM}
+	MaterialEffects.apply_take_effects(defs, _p([0]), _m([DieMaterial.QUARTZ]), _p([0]), NO_CHARMS, -1, essences, _p([0]))
+	var activations := MaterialEffects.total_trigger_count(0, NO_CHARMS, 6, -1, _ids([Essence.HELIUM]), false, 0, 3)
+	assert_eq(activations, 4)
+	assert_eq(defs[0].faces[0], MaterialEffects.value_after_activations(6, activations, DieMaterial.QUARTZ,
+		NO_CHARMS, 3, _ids([Essence.HELIUM])))
+
+# Glas: in jeder Stufe −20 %, aufgerundet.
+
+func test_glass_shrinks_by_a_fifth_on_level_one():
 	var defs: Array[DieDefinition] = [_die([40, 2, 3, 4, 5, 6])]
 	var report := MaterialEffects.apply_take_effects(defs, _p([0]), _m([DieMaterial.GLASS]), _p([0]))
 	assert_eq(defs[0].faces[0], 32, "20 % von 40")
 	assert_eq(report.shrunk, [0])
 
-func test_doped_glass_shrinks_by_a_fifth_too():
-	var defs: Array[DieDefinition] = [_die([40, 2, 3, 4, 5, 6], [], {0: 2})]
-	MaterialEffects.apply_take_effects(defs, _p([0]), _m([DieMaterial.GLASS]), _p([0]))
-	assert_eq(defs[0].faces[0], 32)
+func test_glass_shrinks_by_a_fifth_on_every_level():
+	for level in [2, 3]:
+		var defs: Array[DieDefinition] = [_die([40, 2, 3, 4, 5, 6], [], {0: level})]
+		MaterialEffects.apply_take_effects(defs, _p([0]), _m([DieMaterial.GLASS]), _p([0]))
+		assert_eq(defs[0].faces[0], 32, "Stufe %d" % level)
 
 func test_glass_always_loses_at_least_one():
 	# Aufgerundet, damit auch eine kleine Seite wirklich fällt.
@@ -545,7 +642,7 @@ func test_glass_shrinks_to_the_lungs_floor():
 # Auslösung zählt schon den neuen Wert. Simulation (DiceScoring) und Buchung
 # (apply_take_effects) rechnen dieselbe Kette - dieser Block sichert das ab.
 
-## Fälle: [Seitenwert, Seiten-Material, Charms, Zustand, Essenz].
+## Fälle: [Seitenwert, Seiten-Material, Charms, Stufe, Essenz].
 func _mutation_cases() -> Array:
 	return [
 		[5, DieMaterial.BONE, [], 1, ""],
@@ -556,6 +653,9 @@ func _mutation_cases() -> Array:
 		[40, DieMaterial.BONE, [], 2, ""],
 		[40, DieMaterial.GLASS, [], 1, ""],
 		[40, DieMaterial.GLASS, [], 2, ""],
+		[40, DieMaterial.GLASS, [], 3, ""],
+		[40, DieMaterial.BONE, [], 3, ""],
+		[40, DieMaterial.BONE, [Charm.KILN], 3, ""],
 		[8, DieMaterial.GLASS, [Charm.GLASSBLOWER_LUNG], 2, ""],
 		[3, DieMaterial.GLASS, [], 2, ""],
 		[6, "", [], 1, Essence.HELIUM],
@@ -619,18 +719,18 @@ func _firings(step: Dictionary) -> Array:
 	return out
 
 func test_the_second_activation_counts_the_grown_bone():
-	# Argon löst zweimal aus: 5 Augen, dann 7 (der Knochen wuchs dazwischen).
+	# Argon löst zweimal aus: 5 Augen, dann 8 (der Knochen wuchs dazwischen).
 	var mats := _m([DieMaterial.BONE, "", "", "", "", ""])
 	var score := DiceScoring.score_category(DiceScoring.TWO_KIND, _d([5, 5, 1, 2, 3, 4]),
 		NO_CHARMS, false, mats, {}, _argon(0))
-	assert_eq(score, (10 + 5 + 7 + 5) * 2)
+	assert_eq(score, float((10 + 5 + 8 + 5) * 2))
 
 func test_the_second_activation_counts_the_shrunken_glass():
-	# Glas zählt seine Augen als Mult UND als Basis: 6 dann 4 (−20 %, aufgerundet 2).
+	# Basis zählt 6 dann 4 (−20 %, aufgerundet 2); jede Zündung kritet ×2.
 	var mats := _m([DieMaterial.GLASS, "", "", "", "", ""])
 	var score := DiceScoring.score_category(DiceScoring.TWO_KIND, _d([6, 6, 1, 2, 3, 4]),
 		NO_CHARMS, false, mats, {}, _argon(0))
-	assert_eq(score, (10 + 6 + 4 + 6) * (2 + 6 + 4))
+	assert_eq(score, float((10 + 6 + 4 + 6) * (2 * 2 * 2)))
 
 func test_preview_and_take_agree_on_a_growing_bone():
 	# Vorschau (best_hand) und Nahme (score_category) laufen durch dieselbe
@@ -643,12 +743,12 @@ func test_preview_and_take_agree_on_a_growing_bone():
 
 func test_the_running_value_rides_the_physical_face_not_the_transform():
 	# Glückszigaretten zeigen die 1 als 6, gewachsen wird die ECHTE Seite:
-	# Auslösung 1 zählt 6, Auslösung 2 die gewachsene 3.
+	# Auslösung 1 zählt 6, Auslösung 2 die gewachsene 4.
 	var mats := _m([DieMaterial.BONE, "", "", "", "", ""])
 	var ids := _ids([Charm.LUCKY_CIGARETTES])
 	var score := DiceScoring.score_category(DiceScoring.TWO_KIND, _d([1, 1, 3, 4, 5, 2]),
 		ids, false, mats, {}, _argon(0))
-	assert_eq(score, (10 + 6 + 3 + 6) * 2)
+	assert_eq(score, float((10 + 6 + 4 + 6) * 2))
 
 func test_breakdown_carries_the_value_of_every_activation():
 	var mats := _m([DieMaterial.BONE, "", "", "", "", ""])
@@ -657,9 +757,9 @@ func test_breakdown_carries_the_value_of_every_activation():
 	var acts: Array = _firings(breakdown["die_steps"][0])
 	assert_eq(acts.size(), 2, "Argon löst zweimal aus")
 	assert_eq(acts[0]["value"], 5)
-	assert_eq(acts[0]["value_after"], 7, "zwischen den Zählungen gewachsen")
-	assert_eq(acts[1]["value"], 7)
-	assert_eq(acts[1]["value_after"], 9)
+	assert_eq(acts[0]["value_after"], 8, "zwischen den Zählungen gewachsen")
+	assert_eq(acts[1]["value"], 8)
+	assert_eq(acts[1]["value_after"], 11)
 
 # --- Gleichrichter: der LETZTE Wertwandel des Zuges ------------------------------
 
@@ -681,7 +781,7 @@ func test_the_rectifier_levels_the_scored_faces_to_the_rounded_mean():
 	assert_eq(report.shrunk, [2], "der hohe ist geschrumpft")
 
 func test_the_rectifier_runs_after_the_value_mutations():
-	# Der Knochen wächst erst von 5 auf 7, DANN wird gemittelt: (7 + 2) / 2 = 4,5 -> 5.
+	# Der Knochen wächst erst von 5 auf 8, DANN wird gemittelt: (8 + 2) / 2 = 5.
 	var defs := _rectifier_defs([5, 2])
 	var report := MaterialEffects.apply_take_effects(defs, _p([0, 0]),
 		_m([DieMaterial.BONE, ""]), _p([0, 1]), _ids([Charm.RECTIFIER]))
@@ -737,44 +837,53 @@ func test_instantiate_and_become_copy_the_levels():
 func test_a_fresh_definition_has_no_levels():
 	assert_eq(DieDefinition.new().levels, [0, 0, 0, 0, 0, 0] as Array[int])
 
-# --- dope: der einzige Weg in den veredelten Zustand ------------------------------
+# --- raise: eine Stufe höher, höchstens MAX_LEVEL --------------------------------
 
-func test_dope_lifts_the_face_once():
+func test_raise_lifts_the_face_one_level_at_a_time():
 	var def := DieDefinition.new()
 	def.set_face_material(0, DieMaterial.RUBY)
-	assert_eq(def.material_level(0), 1, "ein frisches Material steht normal")
-	assert_true(def.dope(0))
+	assert_eq(def.material_level(0), 1, "ein frisches Material steht auf Stufe 1")
+	assert_true(def.raise(0))
+	assert_eq(def.material_level(0), 2)
+	assert_true(def.raise(0))
 	assert_eq(def.material_level(0), DieMaterial.MAX_LEVEL)
-	assert_false(def.dope(0), "veredelt ist der Deckel")
-	assert_eq(def.material_level(0), DieMaterial.MAX_LEVEL)
+	assert_false(def.raise(0), "Stufe 3 ist das Ende")
+	assert_eq(def.material_level(0), 3)
 
-func test_dope_needs_a_material():
+func test_raise_needs_a_material():
 	var def := DieDefinition.new()
-	assert_false(def.dope(0), "eine nackte Seite hat nichts zu veredeln")
+	assert_false(def.raise(0), "eine nackte Seite hat nichts zu heben")
 	assert_eq(def.material_level(0), 0)
 
-func test_dope_ignores_faces_out_of_range():
+func test_raise_ignores_faces_out_of_range():
 	var def := DieDefinition.new()
-	assert_false(def.dope(-1))
-	assert_false(def.dope(9))
+	assert_false(def.raise(-1))
+	assert_false(def.raise(9))
 
-# --- set_face_material: EINZIGER Schreibweg, setzt den Zustand zurück -----------
+# --- set_face_material: EINZIGER Schreibweg, setzt die Stufe ----------------------
 
 func test_set_face_material_resets_the_level():
 	var def := _die([5, 2, 3, 4, 5, 6], [DieMaterial.RUBY, "", "", "", "", ""], {0: 2})
 	def.set_face_material(0, DieMaterial.GOLD)
 	assert_eq(def.materials[0], DieMaterial.GOLD)
-	assert_eq(def.material_level(0), 1, "die Veredelung wohnt in der Glasur, nicht in der Seite")
+	assert_eq(def.material_level(0), 1, "ein neues Material bringt seine eigene Stufe")
+
+func test_set_face_material_takes_a_level():
+	var def := DieDefinition.new()
+	def.set_face_material(0, DieMaterial.GOLD, 2)
+	assert_eq(def.material_level(0), 2)
+	def.set_face_material(1, DieMaterial.GOLD, 7)
+	assert_eq(def.material_level(1), DieMaterial.MAX_LEVEL, "nie über MAX_LEVEL")
 
 func test_set_face_material_clears_the_level_when_wiped():
 	var def := _die([5, 2, 3, 4, 5, 6], [DieMaterial.RUBY, "", "", "", "", ""], {0: 2})
 	def.set_face_material(0, "")
-	assert_eq(def.material_level(0), 0, "ohne Material kein Zustand")
+	assert_eq(def.material_level(0), 0, "ohne Material keine Stufe")
 
 func test_set_face_material_leaves_other_faces_alone():
 	var def := _die([5, 2, 3, 4, 5, 6], [DieMaterial.RUBY, DieMaterial.GOLD, "", "", "", ""], {0: 1, 1: 2})
 	def.set_face_material(0, DieMaterial.AMBER)
-	assert_eq(def.material_level(1), 2, "die Nachbarseite bleibt veredelt")
+	assert_eq(def.material_level(1), 2, "die Nachbarseite behält ihre Stufe")
 
 func test_set_face_material_ignores_faces_out_of_range():
 	var def := _die([5, 2, 3, 4, 5, 6])
@@ -800,15 +909,17 @@ func _plan_sum(plan: Dictionary) -> int:
 				total += amount
 	return total
 
-## Fälle: [Name, Seiten-Material, Zustand, Charms, Seelen, Rest].
+## Fälle: [Name, Seiten-Material, Stufe, Charms, Seelen, Rest].
 func _activation_money_cases() -> Array:
 	return [
 		["Neon einfach", "", 1, [], [Essence.NEON], {}],
 		["Neon × Argon", "", 1, [], [Essence.NEON, Essence.ARGON], {}],
 		["Neon × Quecksilberdampf", "", 1, [], [Essence.NEON, Essence.MERCURY_VAPOR], {}],
-		["Gold normal", DieMaterial.GOLD, 1, [], [], {}],
-		["Gold veredelt", DieMaterial.GOLD, 2, [], [], {}],
-		["Gold im Härteofen", DieMaterial.GOLD, 2, [Charm.KILN], [], {}],
+		["Gold Stufe 1", DieMaterial.GOLD, 1, [], [], {}],
+		["Gold Stufe 2", DieMaterial.GOLD, 2, [], [], {}],
+		["Gold Stufe 3", DieMaterial.GOLD, 3, [], [], {}],
+		["Gold im Härteofen", DieMaterial.GOLD, 3, [Charm.KILN], [], {}],
+		["Quarz + Seele", DieMaterial.QUARTZ, 2, [], [Essence.NEON], {}],
 		["Gold + Seele", DieMaterial.GOLD, 1, [], [Essence.NEON], {}],
 	]
 
@@ -848,7 +959,7 @@ func test_the_breakdown_carries_the_same_activation_money():
 			for link: Dictionary in group["links"]:
 				shown += int(link.get("money", 0))
 	assert_eq(shown, _plan_sum(plan), "die Zeremonie zeigt exakt den Plan")
-	assert_eq(shown, 2 * MaterialEffects.GOLD_PAYOUT, "zwei Argon-Zündungen à $3")
+	assert_eq(shown, 2 * 5, "zwei Argon-Zündungen à $5")
 
 func test_per_turn_money_stays_out_of_the_activation_plan():
 	# Schwarzlicht zahlt je ZUG - es gehört weiter in money, damit der
@@ -867,12 +978,12 @@ func test_per_turn_money_stays_out_of_the_activation_plan():
 func test_work_hardening_adds_its_eye_to_every_firing():
 	# Sie legt ihr Auge ÜBER das, was sonst auf der Seite passiert - nie statt ihm.
 	var no_ids: Array[String] = []
-	assert_eq(MaterialEffects.mutate_value_once(5, "", NO_CHARMS, 1, no_ids, no_ids, 1, 1), 6)
+	assert_eq(MaterialEffects.mutate_value_once(5, "", NO_CHARMS, 1, no_ids, 1, 1), 6)
 	assert_eq(MaterialEffects.mutate_link_value_once(5, "", NO_CHARMS, 1, no_ids, 1), 6,
 		"auch das gezündete Glied")
-	assert_eq(MaterialEffects.mutate_value_once(5, DieMaterial.BONE, NO_CHARMS, 1, no_ids, no_ids, 1, 1),
+	assert_eq(MaterialEffects.mutate_value_once(5, DieMaterial.BONE, NO_CHARMS, 1, no_ids, 1, 1),
 		5 + MaterialEffects.BONE_GROWTH + 1, "additiv über dem Knochen")
-	assert_eq(MaterialEffects.mutate_value_once(5, "", NO_CHARMS, 1, no_ids, no_ids, 1, 0), 5,
+	assert_eq(MaterialEffects.mutate_value_once(5, "", NO_CHARMS, 1, no_ids, 1, 0), 5,
 		"ohne Klausel wächst nichts")
 
 func test_work_hardening_lands_in_sim_and_def_alike():

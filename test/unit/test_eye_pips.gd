@@ -111,18 +111,6 @@ func test_a_protected_face_spreads_fully_but_loses_three_less():
 	assert_eq(amount, 4, "angesteckt wird mit der vollen Hälfte")
 	assert_eq(loss, 1, "Stickstoff mindert den eigenen Verlust um 3")
 
-func test_a_burn_in_rune_softens_the_self_loss_too():
-	var ctx := {
-		DiceScoring.CTX_ESSENCE_SET: {0: _ids([Essence.MIASMA])},
-		DiceScoring.CTX_RUNES: {0: _ids([Rune.SHIELD])},
-	}
-	var breakdown := ScoreBreakdown.build(DiceScoring.TWO_KIND, _d([8, 8]), NO_CHARMS, false, _m(["", ""]), {}, ctx)
-	var firing := _first_firing(breakdown, 0)
-	var amount: int = firing["miasma_amount"]
-	var loss: int = firing["miasma_self_loss"]
-	assert_eq(amount, 4)
-	assert_eq(loss, 1, "der Einbrand mindert den eigenen Verlust um 3")
-
 func test_a_soulless_die_records_neither_amount_nor_recipients():
 	var firing := _first_firing(_hand({0: _ids([Essence.MIASMA])}), 1)
 	assert_false(firing.has("miasma_amount"), "Slot 1 hat keine Seele")

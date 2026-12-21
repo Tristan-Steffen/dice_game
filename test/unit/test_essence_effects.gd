@@ -618,7 +618,7 @@ func test_borrowed_protection_and_growth():
 	var sets := EssenceEffects.effective_sets(
 		{0: Essence.NITROGEN, 1: Essence.QUINTESSENCE, 2: Essence.HELIUM})
 	var borrowed := EssenceEffects.set_at(sets, 1)
-	assert_eq(MaterialEffects.loss_shield(borrowed, []), MaterialEffects.LOSS_SHIELD, "Schutzatmosphäre geborgt")
+	assert_eq(MaterialEffects.loss_shield(borrowed), MaterialEffects.LOSS_SHIELD, "Schutzatmosphäre geborgt")
 	assert_eq(EssenceEffects.face_growth_of(borrowed), EssenceEffects.HELIUM_GROWTH,
 		"Helium hebt auch sie")
 
@@ -695,34 +695,34 @@ func test_essence_links_pull_the_opposite_face():
 	var faces := EssenceEffects.essence_link_faces(die, 1, _ids([Essence.XRAY]))
 	assert_eq(faces, _p([DieDefinition.opposite_face(1)]), "die Gegenseite, sonst nichts")
 
-func test_varnish_clamps_at_doped_and_spares_bare_faces():
+func test_varnish_clamps_at_level_three_and_spares_bare_faces():
 	var varnish := _ids([Essence.VARNISH])
 	assert_eq(EssenceEffects.boosted_level(0, varnish), 0, "eine nackte Seite bleibt nackt")
-	assert_eq(EssenceEffects.boosted_level(1, varnish), DieMaterial.MAX_LEVEL)
+	assert_eq(EssenceEffects.boosted_level(1, varnish), 2)
+	assert_eq(EssenceEffects.boosted_level(2, varnish), 3)
 	assert_eq(EssenceEffects.boosted_level(DieMaterial.MAX_LEVEL, varnish), DieMaterial.MAX_LEVEL,
-		"veredelt bleibt veredelt")
+		"Stufe 3 bleibt Stufe 3")
 	assert_eq(EssenceEffects.boosted_level(1, _ids([Essence.NEON])), 1, "ohne Firnis keine Schicht")
 
 func test_varnish_lifts_the_level_only_in_the_score():
 	assert_eq(EssenceEffects.level_boost(Essence.VARNISH), 1)
 	assert_eq(EssenceEffects.level_boost(Essence.NEON), 0)
-	# Rubin zahlt normal +4 Mult, veredelt kritet er ×2 - der Firnis hebt eine
-	# echte Normal-Seite in den Krit-Zweig.
+	# Rubin zahlt auf Stufe 1 +4 Mult, auf Stufe 2 +10.
 	var plain := DiceScoring.score_category(DiceScoring.TWO_KIND, _d([5, 5]), NO_CHARMS, false,
 		_m([DieMaterial.RUBY, ""]), {}, {DiceScoring.CTX_MATERIAL_LEVELS: {0: {"level": 1}}})
-	var doped := DiceScoring.score_category(DiceScoring.TWO_KIND, _d([5, 5]), NO_CHARMS, false,
-		_m([DieMaterial.RUBY, ""]), {}, {DiceScoring.CTX_MATERIAL_LEVELS: {0: {"level": DieMaterial.MAX_LEVEL}}})
-	assert_eq(plain, 20 * 6)
-	assert_eq(doped, 20 * 4, "veredelt kritet statt zu addieren")
+	var raised := DiceScoring.score_category(DiceScoring.TWO_KIND, _d([5, 5]), NO_CHARMS, false,
+		_m([DieMaterial.RUBY, ""]), {}, {DiceScoring.CTX_MATERIAL_LEVELS: {0: {"level": 2}}})
+	assert_eq(plain, 20.0 * 6)
+	assert_eq(raised, 20.0 * 12, "eine Stufe höher")
 
 func test_varnish_never_writes_the_level_into_the_def():
 	var die := _die_with(Essence.VARNISH)
+	die.faces[0] = 59
 	die.set_face_material(0, DieMaterial.GOLD)
 	var defs: Array[DieDefinition] = [die]
-	var report := MaterialEffects.apply_take_effects(defs, _p([0]), _m([DieMaterial.GOLD]), _p([0]),
+	MaterialEffects.apply_take_effects(defs, _p([0]), _m([DieMaterial.GOLD]), _p([0]),
 		NO_CHARMS, -1, {0: Essence.VARNISH}, _p([0]))
 	assert_eq(die.material_level(0), 1, "die Def bleibt auf ihrem echten Zustand")
-	assert_eq(report.total_money(), MaterialEffects.GOLD_PAYOUT, "Gold zahlt den echten, unveredelten Satz")
 
 func test_phosphorescence_stores_and_repeats_its_base():
 	var run := GameRun.new_run()
@@ -804,16 +804,6 @@ func test_nitrogen_and_the_brand_soften_the_self_loss():
 		NO_CHARMS, -1, sets, _p([0, 1]))
 	assert_eq(sick.faces[0], 7, "−4 minus 3 Schutz")
 	assert_eq(other.faces[0], 5, "angesteckt wird mit der vollen Hälfte")
-	# Einbrand auf DER Seite tut dasselbe.
-	var burned := _die_with(Essence.MIASMA)
-	burned.faces[0] = 8
-	burned.set_rune(0, Rune.SHIELD)
-	var third := DieDefinition.standard()
-	var burned_defs: Array[DieDefinition] = [burned, third]
-	MaterialEffects.apply_take_effects(burned_defs, _p([0, 0]), _m(["", ""]), _p([0, 1]),
-		NO_CHARMS, -1, {0: Essence.MIASMA}, _p([0, 1]))
-	assert_eq(burned.faces[0], 7, "der Einbrand mindert den Verlust")
-	assert_eq(third.faces[0], 5)
 
 func test_miasma_no_longer_pays_money():
 	assert_eq(EssenceEffects.money_for(Essence.MIASMA, 6, 3), 0)
@@ -895,13 +885,13 @@ func test_nitrogen_softens_the_self_loss_at_every_trigger():
 	assert_eq(defs[1].faces[0], 15)
 
 func test_the_bone_grows_first_then_the_infection_halves():
-	# 8 +2 = 10 gibt 5 ab (5 / 13); 5 +2 = 7 gibt 3 ab (4 / 16).
+	# 8 +3 = 11 gibt 5 ab (6 / 13); 6 +3 = 9 gibt 4 ab (5 / 17).
 	var hand := _infection_hand({0: _ids([Essence.MIASMA, Essence.ARGON])}, NO_CHARMS,
 		_m([DieMaterial.BONE, ""]))
-	assert_eq(int(hand["score"]), (10 + 8 + 5 + 16) * 2)
+	assert_eq(int(hand["score"]), (10 + 8 + 6 + 17) * 2)
 	var defs: Array = hand["defs"]
-	assert_eq(defs[0].faces[0], 4)
-	assert_eq(defs[1].faces[0], 16)
+	assert_eq(defs[0].faces[0], 5)
+	assert_eq(defs[1].faces[0], 17)
 	var simulated := _simulated_values(hand["breakdown"])
 	assert_eq(int(simulated[0]), defs[0].faces[0], "Simulation und Def enden gleich")
 	assert_eq(int(simulated[1]), defs[1].faces[0])

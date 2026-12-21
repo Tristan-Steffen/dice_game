@@ -107,9 +107,7 @@ const SUPERCONDUCTOR := "superconductor"
 const DYNAMO := "dynamo"
 const STANDBY_LIGHT := "standby_light"
 const SOLDERING_IRON := "soldering_iron"
-# Runen & Werkbank
-const BURIN := "burin"
-const LUMINOUS_PAINT := "luminous_paint"
+# Werkbank
 const KILN := "kiln"
 const CLAMP := "clamp"
 const ENCORE := "encore"
@@ -150,7 +148,6 @@ const CONTRAST_AGENT := "contrast_agent"
 const CENSER := "censer"
 const SOLAR_SAIL := "solar_sail"
 const STORM_FRONT := "storm_front"
-const BELL_JAR := "bell_jar"
 const GLAZE_BRUSH := "glaze_brush"
 const FLUORESCENT_TUBE := "fluorescent_tube"
 const POLARIZER := "polarizer"
@@ -186,7 +183,6 @@ const ESSENCE_REQUIREMENT := {
 	CENSER: Essence.MIASMA,
 	SOLAR_SAIL: Essence.SOLAR_WIND,
 	STORM_FRONT: Essence.OZONE,
-	BELL_JAR: Essence.VACUUM,
 	GLAZE_BRUSH: Essence.VARNISH,
 	FLUORESCENT_TUBE: Essence.PHOSPHORESCENCE,
 	POLARIZER: Essence.AURORA,
@@ -342,9 +338,7 @@ const RARITIES := {
 	DYNAMO: RARITY_UNCOMMON,
 	STANDBY_LIGHT: RARITY_RARE,
 	SOLDERING_IRON: RARITY_RARE,
-	# Runen & Werkbank
-	BURIN: RARITY_RARE,
-	LUMINOUS_PAINT: RARITY_COMMON,
+	# Werkbank
 	KILN: RARITY_LEGENDARY,
 	CLAMP: RARITY_UNCOMMON,
 	ENCORE: RARITY_UNCOMMON,
@@ -385,7 +379,6 @@ const RARITIES := {
 	CENSER: RARITY_RARE,
 	SOLAR_SAIL: RARITY_RARE,
 	STORM_FRONT: RARITY_RARE,
-	BELL_JAR: RARITY_RARE,
 	GLAZE_BRUSH: RARITY_RARE,
 	FLUORESCENT_TUBE: RARITY_LEGENDARY,
 	POLARIZER: RARITY_LEGENDARY,
@@ -721,7 +714,7 @@ static func mercury_vapor() -> Charm:
 	return _make(MERCURY_VAPOR, "Quecksilberlampe", "Essenzen mit Mehrfach-Auslösung: +1 Auslösung.")
 
 static func display_case() -> Charm:
-	return _make(DISPLAY_CASE, "Vitrine", "+2 Mult je oberer Material-Seite, veredelt +6.")
+	return _make(DISPLAY_CASE, "Vitrine", "+2 / +4 / +6 Mult je oberer Material-Seite nach Stufe.")
 
 static func rectifier() -> Charm:
 	return _make(RECTIFIER, "Gleichrichter", "Nach jeder Hand: obere Seiten der gewerteten Würfel werden dauerhaft ihr Mittelwert (aufgerundet).")
@@ -754,7 +747,7 @@ static func sediment() -> Charm:
 # --- Shop & Angebote ---
 
 static func seal_of_quality() -> Charm:
-	return _make(SEAL_OF_QUALITY, "Gütesiegel", "Würfel im Laden tragen immer eine veredelte Material-Seite.")
+	return _make(SEAL_OF_QUALITY, "Gütesiegel", "Würfel im Laden tragen immer eine Material-Seite der Stufe 2.")
 
 static func bulk_discount() -> Charm:
 	return _make(BULK_DISCOUNT, "Mengenrabatt", "Würfel im Laden kosten 30 % weniger.")
@@ -805,11 +798,8 @@ static func solar_sail() -> Charm:
 static func storm_front() -> Charm:
 	return _make(STORM_FRONT, "Gewitterfront", "Ozon: Krits früherer Hände der Runde zählen mit.")
 
-static func bell_jar() -> Charm:
-	return _make(BELL_JAR, "Glasglocke", "Vakuum-Würfel: jede Seite trägt eine dritte Rune.")
-
 static func glaze_brush() -> Charm:
-	return _make(GLAZE_BRUSH, "Lasurpinsel", "Firnis trifft veredelte Seite: stattdessen ein Veredelungs-Stempel.")
+	return _make(GLAZE_BRUSH, "Lasurpinsel", "Firnis trifft Stufe 3: stattdessen ein Stempel desselben Materials, Stufe 2.")
 
 static func fluorescent_tube() -> Charm:
 	return _make(FLUORESCENT_TUBE, "Leuchtstoffröhre", "Phosphoreszenz speichert auch ihren Mult und zahlt ihn erneut aus.")
@@ -870,16 +860,10 @@ static func standby_light() -> Charm:
 static func soldering_iron() -> Charm:
 	return _make(SOLDERING_IRON, "Lötkolben", "Pointer überdecken nicht mehr, sie addieren ihre Zahl.")
 
-# --- Runen & Werkbank ---
-
-static func burin() -> Charm:
-	return _make(BURIN, "Stichel", "Runen wirken doppelt.")
-
-static func luminous_paint() -> Charm:
-	return _make(LUMINOUS_PAINT, "Leuchtfarbe", "+2 Mult je Rune auf gewerteten Würfeln.")
+# --- Werkbank ---
 
 static func kiln() -> Charm:
-	return _make(KILN, "Härteofen", "Veredelte Seiten wirken doppelt.")
+	return _make(KILN, "Härteofen", "Seiten der Stufe 3 wirken doppelt.")
 
 ## bench_clamp statt clamp: clamp() ist eine eingebaute Godot-Funktion.
 static func bench_clamp() -> Charm:
@@ -911,7 +895,7 @@ static func consolation_prize() -> Charm:
 # --- Auslösungen & Zählreihenfolge ---
 
 static func factory_finish() -> Charm:
-	return _make(FACTORY_FINISH, "Schutzfolie", "Würfel ohne Material, Rune und Essenz: +15 Basispunkte.")
+	return _make(FACTORY_FINISH, "Schutzfolie", "Würfel ohne Material und Essenz: +15 Basispunkte.")
 
 static func bottle_rack() -> Charm:
 	return _make(BOTTLE_RACK, "Flaschenregal", "+4 Mult je Essenz-Würfel in der Ablage.")
@@ -992,13 +976,13 @@ static func all() -> Array[Charm]:
 		amalgam(), lead_apron(), storm_glass(), lightning_rod(), darkroom(),
 		pressure_vessel(), aqua_fortis(), contrast_agent(),
 		censer(), solar_sail(), storm_front(),
-		bell_jar(), glaze_brush(), fluorescent_tube(),
+		glaze_brush(), fluorescent_tube(),
 		polarizer(), alkahest(), magnetic_trap(), camouflage(),
 		cutting_torch(), moderator(), meteorite(), mycelium(), highlighter(), ash_cloud(),
 		ice_mirror(), polar_day(), magnetar(), radio_telescope(),
 		# Zweite Welle
 		superconductor(), dynamo(), standby_light(), soldering_iron(),
-		burin(), luminous_paint(), kiln(), bench_clamp(), encore(),
+		kiln(), bench_clamp(), encore(),
 		odds_sheet(), fenced_goods(), jackpot_bell(), deposit_shelf(),
 		tip_jar(), consolation_prize(),
 		factory_finish(), bottle_rack(), pressure_gauge(), empty_plinth(), odometer(),

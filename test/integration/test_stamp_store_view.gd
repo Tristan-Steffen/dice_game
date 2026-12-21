@@ -11,8 +11,6 @@ func _stamp(shape: String, shelf := Engraving.CATEGORY_NUMBER) -> Pack:
 	match shelf:
 		Engraving.CATEGORY_MATERIAL:
 			pack = Pack.material_pack()
-		Engraving.CATEGORY_DICE:
-			pack = Pack.dice_mod_pack()
 		_:
 			pack = Pack.number_pack()
 	var cells: Array = []

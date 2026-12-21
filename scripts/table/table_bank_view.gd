@@ -106,7 +106,7 @@ const STACK_HULLS := 3
 
 static func pack_stacks() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	for sort: String in [CardPack.SORT_NUMBER, CardPack.SORT_MATERIAL, CardPack.SORT_RUNE,
+	for sort: String in [CardPack.SORT_NUMBER, CardPack.SORT_MATERIAL,
 			CardPack.SORT_SPECIAL, CardPack.SORT_SOUL]:
 		out.append({"kind": "card", "sort": sort, "level": CardPack.QUALITY_STANDARD, "count": STACK_HULLS})
 	out.append({"kind": "module", "sort": "", "level": ModulePack.GRADE_COMMON, "count": STACK_HULLS})

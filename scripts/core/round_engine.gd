@@ -83,7 +83,6 @@ var blind_hand := 0  # die Hand, mit der der Blind stand
 var _pre_values: Array[int] = []
 var _pre_materials: Array[String] = []
 var _pre_essences := {}
-var _pre_runes := {}
 var _pre_essence_links := {}
 var _pre_levels := {}
 var _pre_phosphor := {}
@@ -255,7 +254,6 @@ func throw(keep: Array[int] = []) -> Dictionary:
 		_pre_values = values.duplicate()
 		_pre_materials = rolled_materials()
 		_pre_essences = _slot_essences()
-		_pre_runes = _slot_runes()
 		_pre_essence_links = _essence_link_map()
 		_pre_levels = _material_levels()
 		_pre_phosphor = _phosphor_stores()
@@ -314,7 +312,6 @@ func _on_roll_finished() -> Dictionary:
 		old_ctx[DiceScoring.CTX_MATERIAL_LEVELS] = _pre_levels
 		old_ctx[DiceScoring.CTX_ESSENCES] = _pre_essences
 		old_ctx[DiceScoring.CTX_ESSENCE_SET] = EssenceEffects.effective_sets(_pre_essences, quintessence_whole_hand(run))
-		old_ctx[DiceScoring.CTX_RUNES] = _pre_runes
 		old_ctx[DiceScoring.CTX_PHOSPHOR_STORE] = _pre_phosphor
 		old_ctx[DiceScoring.CTX_PHOSPHOR_MULT] = _pre_phosphor_mult
 		old_ctx[DiceScoring.CTX_FIRST_SCORING] = _pre_first_scoring
@@ -654,7 +651,6 @@ func take(slots: Array[int]) -> Dictionary:
 	run.note_phosphor_stores(active, breakdown)
 	run.note_hand_counters(breakdown)
 	run.apply_glaze_brush(active, faces, participating)
-	run.book_take_runes(report, key)
 	last_take_rig = run.note_take(key, breakdown, active, faces)
 	var energy_spent := int(breakdown.get("energy_spent", 0))
 	if energy_spent > 0:
@@ -767,7 +763,7 @@ static func remap_rig_info(rig: Dictionary, slots: Array[int]) -> Dictionary:
 		out[field] = _remap_keys(rig.get(field, {}), slots)
 	var install: Dictionary = rig.get("install", {})
 	if not install.is_empty():
-		out["install"] = {"slot": slots[int(install["slot"])], "rune": install["rune"]}
+		out["install"] = {"slot": slots[int(install["slot"])]}
 	var hits: Array = []
 	for hit: Dictionary in rig.get("hits", []):
 		var mapped := hit.duplicate()
@@ -912,17 +908,6 @@ func shown_pit_values() -> Array[int]:
 	return DiceScoring.shown_values(values, run.charm_ids(),
 		{DiceScoring.CTX_ESSENCE_SET: _effective_essence_sets()})
 
-func _slot_runes() -> Dictionary:
-	var out := {}
-	for i in SLOT_COUNT:
-		var def: DieDefinition = slot_defs[i]
-		if def == null:
-			continue
-		var on_face := def.runes_on(faces[i])
-		if not on_face.is_empty():
-			out[i] = on_face
-	return out
-
 func _slot_essences() -> Dictionary:
 	var essences := {}
 	for i in SLOT_COUNT:
@@ -982,7 +967,6 @@ func _essence_link_map() -> Dictionary:
 				"material": material,
 				"level": EssenceEffects.boosted_level(level, essence_ids),
 				"raw_level": level,
-				"runes": def.runes_on(link_face),
 			})
 		links[i] = entries
 	return links
@@ -994,10 +978,9 @@ func _material_levels() -> Dictionary:
 		var def: DieDefinition = slot_defs[i]
 		if def == null:
 			continue
-		levels[i] = {
-			"level": EssenceEffects.boosted_level(
-				MaterialEffects.face_level(def, faces[i]), EssenceEffects.set_at(sets, i)),
-		}
+		var level := MaterialEffects.face_level(def, faces[i])
+		levels[i] = {"level": EssenceEffects.boosted_level(level, EssenceEffects.set_at(sets, i)),
+			"raw_level": level}
 	return levels
 
 func score_ctx() -> Dictionary:
@@ -1020,7 +1003,6 @@ func score_ctx() -> Dictionary:
 		DiceScoring.CTX_ESSENCES: _slot_essences(),
 		DiceScoring.CTX_EQUAL_FACES: equal_face_values(slot_defs, SLOT_COUNT),
 		DiceScoring.CTX_ESSENCE_SET: _effective_essence_sets(),
-		DiceScoring.CTX_RUNES: _slot_runes(),
 		DiceScoring.CTX_BOSS: run.is_boss_round(),
 		DiceScoring.CTX_PHOSPHOR_STORE: _phosphor_stores(),
 		DiceScoring.CTX_PHOSPHOR_MULT: _phosphor_mults(),
@@ -1109,7 +1091,7 @@ func score_ctx_for(slots: Array[int]) -> Dictionary:
 		if to_filtered.has(s):
 			mapped_levels[to_filtered[s]] = levels[s]
 	ctx[DiceScoring.CTX_MATERIAL_LEVELS] = mapped_levels
-	for essence_key in [DiceScoring.CTX_ESSENCES, DiceScoring.CTX_ESSENCE_SET, DiceScoring.CTX_RUNES,
+	for essence_key in [DiceScoring.CTX_ESSENCES, DiceScoring.CTX_ESSENCE_SET,
 			DiceScoring.CTX_PHOSPHOR_STORE, DiceScoring.CTX_PHOSPHOR_MULT,
 			DiceScoring.CTX_FIRST_SCORING, DiceScoring.CTX_EQUAL_FACES]:
 		var mapped := {}

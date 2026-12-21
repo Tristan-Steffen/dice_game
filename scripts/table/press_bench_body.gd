@@ -394,7 +394,8 @@ func seat(state: Dictionary, hard := false) -> void:
 	var readers: Array = state.get("readers", [])
 	for k in _readers.size():
 		var want: Dictionary = readers[k] if k < readers.size() else {"uid": -1}
-		var key := {"uid": want.get("uid", -1), "cells": want.get("cells", []), "word": want.get("word", ""),
+		var key := {"uid": want.get("uid", -1), "cells": want.get("cells", []), "level": want.get("level", 1),
+			"word": want.get("word", ""),
 			"tint": want.get("tint", Color.BLACK), "active": want.get("active", false),
 			"pinned": want.get("pinned", false), "discharge": want.get("discharge", false),
 			"deny": snappedf(float(want.get("deny", 0.0)), 0.05)}
@@ -513,7 +514,7 @@ func _write_reader(k: int, key: Dictionary) -> void:
 	var word := String(key["word"])
 	# Die Form links im Fenster, der Wert rechts (Display +x = Welt +Z).
 	var form_at := Vector3(0.0, 0.0, -0.42 if word != "" else 0.0)
-	StampStoreBody.write_mini(shown, cells, form_at, tint * share)
+	StampStoreBody.write_mini(shown, cells, form_at, tint * share, int(key.get("level", 1)))
 	if word != "":
 		StationParts.label(shown, "Wert", word, Vector3(0.0, 0.004, 0.55), VALUE_H, Color(tint, 1.0).lerp(INK, 0.4))
 

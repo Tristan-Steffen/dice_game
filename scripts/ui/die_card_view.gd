@@ -358,7 +358,7 @@ func _build_soul_row(rect: Rect2, def: DieDefinition, tag: String, tone: Color,
 ## VERGLEICH: je End-Ziffer, die einer der beiden trägt, die Felder des neuen gefüllt, die
 ## des alten golden umrissen, rechts die Änderung.
 func _build_faces_compare(rect: Rect2) -> void:
-	var slot := _panel("Seiten", rect, RUNE_BG, NUMBER_RIM, 3.0)
+	var slot := _panel("Seiten", rect, SLOT_BG, NUMBER_RIM, 3.0)
 	var digits := {}
 	for def in [_old, _def]:
 		for value: int in (def as DieDefinition).faces:
@@ -389,11 +389,12 @@ func _build_faces_compare(rect: Rect2) -> void:
 			if k < faces.size():
 				var face := int(faces[k])
 				var material_id := String(_def.materials[face])
-				fill = DieMaterial.tint_for(material_id, _def.material_level(face)) \
-					if material_id != "" else PIP_PLAIN
+				fill = DieMaterial.tint_for(material_id, 1) if material_id != "" else PIP_PLAIN
 			var box := Rect2(Vector2(label_w + pad + float(k) * wide * 1.1,
 				y + (row_h - cell) * 0.5), Vector2(wide, cell))
 			var field := _panel("Feld%d_%d" % [i, k], box, fill, fill.darkened(0.35), 1.0, slot)
+			if k < faces.size():
+				_add_terraces(field, int(faces[k]))
 			if k < had:
 				_panel("Vorher", Rect2(Vector2.ZERO, box.size), Color(0, 0, 0, 0), OLD_TONE, rim,
 					field)
@@ -407,7 +408,7 @@ func _build_faces(rect: Rect2) -> void:
 	if _old != null:
 		_build_faces_compare(rect)
 		return
-	var slot := _panel("Seiten", rect, RUNE_BG, NUMBER_RIM, 3.0)
+	var slot := _panel("Seiten", rect, SLOT_BG, NUMBER_RIM, 3.0)
 	var groups := face_groups(_def)
 	var pad := rect.size.y * 0.06
 	var row_h := (rect.size.y - pad * 2.0) / float(maxi(groups.size(), 3))
@@ -427,11 +428,22 @@ func _build_faces(rect: Rect2) -> void:
 			if k < faces.size():
 				var face := int(faces[k])
 				var material_id := String(_def.materials[face])
-				fill = DieMaterial.tint_for(material_id, _def.material_level(face)) \
-					if material_id != "" else PIP_PLAIN
+				fill = DieMaterial.tint_for(material_id, 1) if material_id != "" else PIP_PLAIN
 			var box := Rect2(Vector2(label_w + pad + float(k) * wide * 1.1,
 				y + (row_h - cell) * 0.5), Vector2(wide, cell))
-			_panel("Feld%d_%d" % [i, k], box, fill, fill.darkened(0.35), 1.0, slot)
+			var field := _panel("Feld%d_%d" % [i, k], box, fill, fill.darkened(0.35), 1.0, slot)
+			if k < faces.size():
+				_add_terraces(field, int(faces[k]))
+
+## Die Stufe einer Seite als Terrassen auf ihrem Feld.
+func _add_terraces(field: Control, face: int) -> void:
+	var terraces := TerraceMark.for_face(String(_def.materials[face]), _def.material_level(face))
+	if terraces == null:
+		return
+	var side := minf(field.size.x, field.size.y)
+	terraces.position = (field.size - Vector2.ONE * side) * 0.5
+	terraces.size = Vector2.ONE * side
+	field.add_child(terraces)
 
 func _build_stats(rect: Rect2) -> void:
 	var gap := row_gap() if tall() else rect.size.y * 0.05

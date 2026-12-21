@@ -1,7 +1,7 @@
 extends SceneTree
-## Sichtprobe: jede Material-Seite (normal und veredelt), frontal von
-## oben, ohne Ziffer - die Hintergründe des Material-Fachs der Seiten-Auskunft (FaceCardView).
-## Nach einer Änderung an Material oder Veredelung neu backen, dann einmal --import. Aufruf:
+## Sichtprobe: jede Material-Seite in jeder Stufe, frontal von oben, ohne Ziffer - die
+## Hintergründe des Material-Fachs der Seiten-Auskunft (FaceCardView.face_texture: <id>_<Stufe>).
+## Nach einer Änderung an Material oder Terrassen neu backen, dann einmal --import. Aufruf:
 ##   Godot --path . --resolution 640x360 --position 4000,2400 --quit-after 1500 \
 ##     --script tools/godot_face_material_probe.gd
 ## Bilder: res://assets/textures/ui/face_cards/
@@ -21,10 +21,9 @@ func _initialize() -> void:
 	game = (load("res://scenes/scene_root.tscn") as PackedScene).instantiate()
 	root.add_child(game)
 	current_scene = game
-	for id: String in [DieMaterial.RUBY, DieMaterial.AMBER, DieMaterial.GOLD, DieMaterial.BONE,
-			DieMaterial.GLASS, DieMaterial.COPPER]:
-		shots.append([id, id, 1])
-		shots.append([id + "_veredelt", id, 2])
+	for material in DieMaterial.all():
+		for level in range(1, DieMaterial.MAX_LEVEL + 1):
+			shots.append(["%s_%d" % [material.id, level], material.id, level])
 
 func _setup() -> void:
 	view = SubViewport.new()
@@ -50,8 +49,7 @@ func _apply(material_id: String, level: int) -> void:
 	for face in 6:
 		def.faces[face] = 5
 		if material_id != "":
-			def.set_face_material(face, material_id)
-			def.levels[face] = level
+			def.set_face_material(face, material_id, level)
 	var display := die.get_node("RigidBody3D/Faces") as DieFaceDisplay
 	display.apply_definition(def)
 	for label in die.find_children("*", "Label3D", true, false):

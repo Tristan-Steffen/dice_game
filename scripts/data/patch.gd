@@ -67,7 +67,6 @@ const PLUG_AND_PLAY := "plug_and_play"
 const LOGBOOK := "logbook"
 const THREADING := "threading"
 const HEAP := "heap"
-const FIREWALL := "firewall"
 const BROADCAST := "broadcast"
 const INSTALLER := "installer"
 # --- Rekursion ---
@@ -178,7 +177,7 @@ const CATALOG := {
 	CONTRAST: {"exp": "shader", "name": "Kontrast", "values": [0.5, 0.75, 1.0, 1.5, 2.0],
 		"text": "Drei gleiche Materialien: Mult-Wachstum +{v}."},
 	RELIEF: {"exp": "shader", "name": "Relief", "values": [20, 40, 60, 80, 100],
-		"text": "Eine Rune zählt {v} % eines Materials."},
+		"text": "Je Stufe über 1 zählt ein Material {v} % mehr."},
 	GLOBAL_ILLUMINATION: {"exp": "shader", "name": "Global Illumination", "firmware": true,
 		"text": "Material läßt jede Kombination wachsen, jede um ein Viertel."},
 	MONOCHROME: {"exp": "shader", "name": "Monochrom", "firmware": true,
@@ -202,17 +201,15 @@ const CATALOG := {
 		"text": "Auch der erste Wurf zählt: alle Würfel lösen beim Landen aus."},
 
 	LOGBOOK: {"exp": "runtime", "name": "Logbuch", "values": [1.5, 2.0, 2.5, 3.0, 4.0],
-		"text": "+{v} Mult je wirkender Rune, steigend (1×, 2×, 3× …)."},
+		"text": "+{v} Mult je wirkendem Quarz, steigend."},
 	THREADING: {"exp": "runtime", "name": "Threading", "values": [10, 20, 30, 40, 60],
-		"text": "Weitergegebenes Echo: {v} % Chance auf eine weitere Auslösung."},
-	HEAP: {"exp": "runtime", "name": "Heap", "values": [10, 15, 20, 30, 40],
-		"text": "Weitergegebene Ernte: Wachstum +{v} %."},
-	FIREWALL: {"exp": "runtime", "name": "Firewall", "values": [6, 10, 15, 22, 35],
-		"text": "+{v} Basis je weitergegebenem Schild."},
+		"text": "Weitergegebenes Quarz: {v} % Chance auf eine weitere Auslösung."},
+	HEAP: {"exp": "runtime", "name": "Heap", "values": [6, 10, 15, 22, 35],
+		"text": "Jede weitergegebene Auslösung: +{v} Basis."},
 	BROADCAST: {"exp": "runtime", "name": "Broadcast", "firmware": true,
-		"text": "Eine Rune wirkt für alle Würfel der Hand, jede Sorte einmal."},
+		"text": "Das stärkste Quarz der Hand wirkt für alle Würfel."},
 	INSTALLER: {"exp": "runtime", "name": "Installer", "firmware": true,
-		"text": "Trägt die Seite rechts keine Rune, wird sie dauerhaft kopiert. Einmal je Hand."},
+		"text": "Trägt die Seite rechts kein Material, wird Quarz Stufe 1 dauerhaft kopiert. Einmal je Hand."},
 
 	BRANCHING: {"exp": "recursion", "name": "Verzweigung", "values": [3, 6, 10, 15, 20],
 		"text": "Schließt {v} % der Lücke bis 100 % Chance."},
@@ -634,10 +631,6 @@ static func glyph_lines(key: String) -> Array[PackedVector2Array]:
 		HEAP:
 			return _lines([_rect(0.08, 0.64, 0.36, 0.88), _rect(0.36, 0.64, 0.64, 0.88), _rect(0.64, 0.64, 0.92, 0.88),
 				_rect(0.22, 0.4, 0.5, 0.64), _rect(0.5, 0.4, 0.78, 0.64), _rect(0.36, 0.16, 0.64, 0.4)])
-		FIREWALL:
-			return _lines([_rect(0.08, 0.18, 0.92, 0.82), _seg(Vector2(0.08, 0.5), Vector2(0.92, 0.5)),
-				_seg(Vector2(0.36, 0.18), Vector2(0.36, 0.5)), _seg(Vector2(0.64, 0.18), Vector2(0.64, 0.5)),
-				_seg(Vector2(0.22, 0.5), Vector2(0.22, 0.82)), _seg(Vector2(0.5, 0.5), Vector2(0.5, 0.82)), _seg(Vector2(0.78, 0.5), Vector2(0.78, 0.82))])
 		BROADCAST:
 			var top := Vector2(0.5, 0.4)
 			return _lines([_seg(Vector2(0.5, 0.46), Vector2(0.5, 0.9)), _circle(top, 0.06),

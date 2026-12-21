@@ -181,7 +181,7 @@ func _paint_board() -> void:
 		_text("S%d" % (row + 1), Rect2(BOARD_X - 34, GRID_Y + row * CELL, 30, CELL), 14, MUTED)
 
 func _paint_slots() -> void:
-	var names := ["Zahl · Kreuz", "Material · Winkel", "Rune · Paar"]
+	var names := ["Zahl · Kreuz", "Material · Winkel", "Sonder · Paar"]
 	for k in 3:
 		var tint: Color = STAMPS[k][0]
 		var rect := _slot_rect(k)

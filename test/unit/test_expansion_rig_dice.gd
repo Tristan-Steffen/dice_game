@@ -42,11 +42,8 @@ func _base(steps: Array[Dictionary], patch_id: String) -> float:
 			total += s["base"]
 	return total
 
-func _growth(rig: ExpansionRig, materials: Array, runes := 0, key := FH) -> Vector2:
-	var hits: Array = []
-	for i in runes:
-		hits.append({"rune": Rune.ECHO, "slot": i, "passed": false})
-	return rig.shader_growth(key, {"materials": materials, "rune_hits": hits}).get(key, Vector2.ZERO)
+func _growth(rig: ExpansionRig, materials: Array, levels: Array = [], key := FH) -> Vector2:
+	return rig.shader_growth(key, {"materials": materials, "levels": levels}).get(key, Vector2.ZERO)
 
 const THREE := ["gold", "ruby", "glass"]
 
@@ -81,9 +78,11 @@ func test_contrast() -> void:
 	assert_almost_eq(_growth(_rig(Patch.CONTRAST, 5, LEG), THREE).y, 1.5, 0.001)
 
 func test_relief() -> void:
-	assert_eq(_growth(_rig_on(Expansion.SHADER), [], 2), Vector2.ZERO)
-	assert_almost_eq(_growth(_rig(Patch.RELIEF), [], 2).x, 1.6, 0.001)
-	assert_almost_eq(_growth(_rig(Patch.RELIEF, 5, LEG), [], 2).x, 40.0, 0.001)
+	var mats := ["gold", "ruby"]
+	assert_almost_eq(_growth(_rig_on(Expansion.SHADER), mats, [3, 1]).x, 8.0, 0.001, "ohne Relief zählt die Stufe nicht")
+	assert_almost_eq(_growth(_rig(Patch.RELIEF), mats, [3, 1]).x, 4.0 * 2.4, 0.001, "Stufe 3: zwei Stufen × 20 %")
+	assert_almost_eq(_growth(_rig(Patch.RELIEF, 5, LEG), mats, [3, 1]).x, 4.0 * 12.0, 0.001)
+	assert_almost_eq(_growth(_rig(Patch.RELIEF), mats).x, 8.0, 0.001, "ohne Stufen Stufe 1")
 
 func test_global_illumination() -> void:
 	var rig := _rig(Patch.GLOBAL_ILLUMINATION)
@@ -185,58 +184,62 @@ func test_snapshot_restores_hand_state() -> void:
 
 # ------------------------------------------------------------ Runtime
 
-func test_runes_pass_right_once() -> void:
+func test_quartz_passes_right_once() -> void:
 	var rig := _rig_on(Expansion.RUNTIME)
-	var r := rig.pass_runes([2, 0, 1], {2: [Rune.ECHO], 0: [Rune.SHIELD]})
-	assert_eq(r["runes"][0], [Rune.SHIELD, Rune.ECHO] as Array[String])
-	assert_eq(r["runes"][1], [Rune.SHIELD] as Array[String], "weitergegebenes Echo wandert nicht weiter")
-	assert_eq(r["runes"][2], [Rune.ECHO] as Array[String])
-	assert_eq(r["hits"].size(), 4)
-	var none := ExpansionRig.new().pass_runes([2, 0], {2: [Rune.ECHO]})
-	assert_eq(none["runes"][0], [] as Array[String])
+	var r := rig.pass_quartz([2, 0, 1], {2: 1, 0: 3})
+	assert_eq(r["passed"], {0: 1, 1: 3}, "je Quarz an den nächsten der Zählreihe")
+	assert_eq(r["hits"].size(), 4, "zwei eigene, zwei weitergegebene")
+	assert_eq(ExpansionRig.passed_total(r["hits"]), 4)
+	var tail := rig.pass_quartz([0, 1], {1: 2})
+	assert_true(tail["passed"].is_empty(), "der letzte gibt an niemanden weiter")
+	var none := ExpansionRig.new().pass_quartz([2, 0], {2: 1})
+	assert_true(none["passed"].is_empty(), "ohne Runtime bleibt Quarz bei sich")
 	assert_eq(none["hits"].size(), 1)
 
 func test_logbook() -> void:
-	var hits := [{"rune": Rune.ECHO, "passed": false}, {"rune": Rune.ECHO, "passed": true}, {"rune": Rune.HARVEST}]
-	assert_almost_eq(_mult(_rig(Patch.LOGBOOK).hand_steps(FH, {"rune_hits": hits}), Patch.LOGBOOK), 9.0, 0.001)
-	assert_almost_eq(_mult(_rig(Patch.LOGBOOK, 5, LEG).hand_steps(FH, {"rune_hits": hits}), Patch.LOGBOOK), 120.0, 0.001)
+	var hits := [{"slot": 0, "amount": 1, "passed": false}, {"slot": 1, "amount": 1, "passed": true},
+		{"slot": 2, "amount": 2, "passed": false}]
+	assert_almost_eq(_mult(_rig(Patch.LOGBOOK).hand_steps(FH, {"quartz_hits": hits}), Patch.LOGBOOK), 9.0, 0.001,
+		"1,5 + 3 + 4,5: steigend je wirkendem Quarz")
+	assert_almost_eq(_mult(_rig(Patch.LOGBOOK, 5, LEG).hand_steps(FH, {"quartz_hits": hits}), Patch.LOGBOOK), 120.0, 0.001)
+	assert_eq(_mult(_rig(Patch.LOGBOOK).hand_steps(FH, {}), Patch.LOGBOOK), 0.0)
 
 func test_threading() -> void:
-	var hits := [{"rune": Rune.ECHO, "slot": 3, "passed": true}, {"rune": Rune.ECHO, "slot": 1, "passed": false}]
-	assert_eq(_rig(Patch.THREADING).thread_echoes(hits), {}, "Vorschau: nur der sichere Teil")
-	assert_eq(_rig(Patch.THREADING, 5, LEG).thread_echoes(hits), {3: 3})
+	var hits := [{"slot": 3, "amount": 1, "passed": true}, {"slot": 1, "amount": 1, "passed": false}]
+	assert_eq(_rig(Patch.THREADING).thread_quartz(hits), {}, "Vorschau: nur der sichere Teil")
+	assert_eq(_rig(Patch.THREADING, 5, LEG).thread_quartz(hits), {3: 3}, "300 %: drei sichere")
 	var rig := _rig(Patch.THREADING)
 	var rng := _rng(2)
 	var total := 0
 	for i in 5000:
-		total += int(rig.thread_echoes(hits, rng).get(3, 0))
+		total += int(rig.thread_quartz(hits, rng).get(3, 0))
 	assert_almost_eq(total / 5000.0, 0.1, 0.02)
+	assert_eq(_rig_on(Expansion.RUNTIME).thread_quartz(hits), {})
 
 func test_heap() -> void:
-	assert_eq(_rig(Patch.HEAP).harvest_percent(false), 20.0)
-	assert_eq(_rig(Patch.HEAP).harvest_percent(true), 30.0)
-	assert_eq(_rig(Patch.HEAP, 5, LEG).harvest_percent(true), 220.0)
+	var hits := [{"slot": 0, "amount": 2, "passed": false}, {"slot": 1, "amount": 2, "passed": true},
+		{"slot": 2, "amount": 1, "passed": true}]
+	assert_almost_eq(_base(_rig(Patch.HEAP).hand_steps(FH, {"quartz_hits": hits}), Patch.HEAP), 18.0, 0.001,
+		"6 je weitergegebener Auslösung, drei weitergegeben")
+	assert_almost_eq(_base(_rig(Patch.HEAP, 5, LEG).hand_steps(FH, {"quartz_hits": hits}), Patch.HEAP), 525.0, 0.001)
 
-func test_firewall() -> void:
-	var hits := [{"rune": Rune.SHIELD, "passed": true}, {"rune": Rune.SHIELD, "passed": false}]
-	assert_almost_eq(_base(_rig(Patch.FIREWALL).hand_steps(FH, {"rune_hits": hits}), Patch.FIREWALL), 6.0, 0.001)
-	assert_almost_eq(_base(_rig(Patch.FIREWALL, 5, LEG).hand_steps(FH, {"rune_hits": hits}), Patch.FIREWALL), 175.0, 0.001)
-
-func test_broadcast_each_kind_once() -> void:
+func test_broadcast_lends_the_strongest_quartz_to_everyone() -> void:
 	var rig := _rig(Patch.BROADCAST)
-	var r := rig.pass_runes([0, 1, 2], {0: [Rune.ECHO], 2: [Rune.ECHO, Rune.SHIELD]})
-	assert_eq(r["passed"][0], [Rune.SHIELD] as Array[String])
-	assert_eq(r["passed"][1], [Rune.ECHO, Rune.SHIELD] as Array[String])
-	assert_eq(r["passed"][2], [Rune.ECHO] as Array[String])
+	var r := rig.pass_quartz([0, 1, 2, 3], {0: 1, 2: 3})
+	assert_eq(r["passed"], {0: 3, 1: 3, 3: 3}, "das stärkste wirkt für alle anderen")
+	var tie := rig.pass_quartz([1, 0], {0: 2, 1: 2})
+	assert_eq(tie["passed"], {0: 2}, "Gleichstand: das erste der Reihe")
 
 func test_installer() -> void:
 	var rig := _rig(Patch.INSTALLER)
-	var r := rig.pass_runes([0, 1, 2, 3], {0: [Rune.ECHO], 1: [Rune.SHIELD], 2: [Rune.HARVEST]})
-	assert_eq(r["install"], {"slot": 3, "rune": Rune.HARVEST})
-	assert_eq(r["runes"][3], [Rune.HARVEST] as Array[String], "das Weitergeben bleibt")
+	var r := rig.pass_quartz([0, 1, 2], {0: 1}, {0: DieMaterial.QUARTZ, 1: DieMaterial.GOLD, 2: ""})
+	assert_eq(r["install"], {}, "rechts liegt Gold")
+	r = rig.pass_quartz([0, 1, 2], {0: 1, 1: 1}, {0: DieMaterial.QUARTZ, 1: DieMaterial.QUARTZ, 2: ""})
+	assert_eq(r["install"], {"slot": 2})
+	assert_eq(r["passed"], {1: 1, 2: 1}, "das Weitergeben bleibt")
 	var done := rig.note_hand(FH, 1.0, 1.0, {"install": r["install"]})
-	assert_eq(done["rune_copies"], [{"slot": 3, "rune": Rune.HARVEST}])
-	assert_eq(_rig_on(Expansion.RUNTIME).pass_runes([0, 1], {0: [Rune.ECHO]})["install"], {})
+	assert_eq(done["installs"], [{"slot": 2}])
+	assert_eq(_rig_on(Expansion.RUNTIME).pass_quartz([0, 1], {0: 1}, {1: ""})["install"], {})
 
 # ------------------------------------------------------------ Rekursion
 

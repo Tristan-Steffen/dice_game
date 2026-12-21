@@ -194,7 +194,7 @@ func test_purchase_opens_at_once() -> void:
 
 func test_purchases_queue_their_choices() -> void:
 	var a := run.purchase_card_pack(CardPack.make(CardPack.SORT_NUMBER), 0)
-	var b := run.purchase_card_pack(CardPack.make(CardPack.SORT_RUNE), 0)
+	var b := run.purchase_card_pack(CardPack.make(CardPack.SORT_MATERIAL), 0)
 	assert_eq(run.pending_pack_choices.size(), 2)
 	assert_same(run.current_pack_choice(), a)
 	run.confirm_pack_choice(a, [])

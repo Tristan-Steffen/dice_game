@@ -7,11 +7,9 @@ extends Resource
 ## Jede Karte trägt einen STEMPEL (BossStamp) mit LADUNGEN, bei der Erzeugung gewürfelt;
 ## gelegt wird er an der Prägebank (GameRun.press_cards).
 
-## Paketsorten - alle drei bilden auf Engraving-Kategorien ab (siehe engraving_category).
+## Paketsorten - beide bilden auf Engraving-Kategorien ab (siehe engraving_category).
 const TYPE_NUMBER := "number"
 const TYPE_MATERIAL := "material"
-## Runen-Paket.
-const TYPE_DICE_MOD := "dice_mod"
 
 ## Ein Gravur-Paket = ein Stempel. Die Zahl steht als Konstante, damit niemand
 ## sie an einer Fabrik wieder aufbläht; > 1 heißt Bündel: so viele EINZELNE Karten
@@ -38,23 +36,19 @@ const TIER_PRICE_FACTORS := [1.0, 2.5, 4.5]
 ## Auslage-Gewichte der Größen: die Norm liegt meistens da, das Kolossale selten.
 const TIER_WEIGHTS := [0.6, 0.3, 0.1]
 
-## Preise je 1er-Paket - Runen sind die teuerste Sorte, sechs Zahlen-Pakete sind
-## der Lauf auf den Sechserpasch.
+## Preise je 1er-Paket - sechs Zahlen-Pakete sind der Lauf auf den Sechserpasch.
 const NUMBER_PRICE := 4
 const MATERIAL_PRICE := 5
-const DICE_MOD_PRICE := 6
 
 ## Auslage-Gewichte der Gravur-Pakete (relativ).
 const SHELF_WEIGHTS := {
 	TYPE_NUMBER: 6,
-	TYPE_MATERIAL: 3,
-	TYPE_DICE_MOD: 2,
+	TYPE_MATERIAL: 4,
 }
 
 const TYPE_NAMES := {
 	TYPE_NUMBER: "Zahlen-Stempel",
 	TYPE_MATERIAL: "Material-Stempel",
-	TYPE_DICE_MOD: "Runen-Stempel",
 }
 
 @export var type: String = TYPE_NUMBER
@@ -85,7 +79,7 @@ const TYPE_NAMES := {
 @export var charges_max: int = 1
 ## SEELEN-KARTE: die Seele, die sie einem Würfel gibt ("" = keine Seelen-Karte).
 @export var essence_id: String = ""
-## Sonderbestand nach Inhalt (Stempel mit Veredelung, Faktor, Pfeil oder Operator).
+## Sonderbestand nach Inhalt (Stempel mit Faktor, Pfeil oder Operator).
 @export var special: bool = false
 
 ## Preis einer Seelen-Karte je Seltenheit der Seele.
@@ -298,8 +292,6 @@ static func type_price(pack_type: String) -> int:
 	match pack_type:
 		TYPE_MATERIAL:
 			return MATERIAL_PRICE
-		TYPE_DICE_MOD:
-			return DICE_MOD_PRICE
 	return NUMBER_PRICE
 
 ## Preis einer Größe aus dem Grundpreis - dieselbe Rundung wie tiered.
@@ -330,16 +322,28 @@ static func number_pack(rng: RandomNumberGenerator = null) -> Pack:
 	_roll_card_stamp(pack, TIER_NORMAL, rng)
 	return pack
 
-static func material_pack(rng: RandomNumberGenerator = null) -> Pack:
+static func material_pack(rng: RandomNumberGenerator = null, level := 1) -> Pack:
 	var pack := _make(TYPE_MATERIAL, ENGRAVING_PACK_COUNT, MATERIAL_PRICE,
 		"Ein Stempel aus Material-Zellen, versiegelt.")
 	_roll_card_stamp(pack, TIER_NORMAL, rng)
+	return with_material_level(pack, level)
+
+## Setzt jede Material-Zelle des Stempels auf diese Stufe (alle Zellen eines Stempels gleich).
+static func with_material_level(pack: Pack, level: int) -> Pack:
+	if pack == null or pack.stamp == null:
+		return pack
+	for entry in pack.stamp.cells:
+		var cell: Dictionary = entry["cell"]
+		if StampNet.kind_of(cell) == StampNet.KIND_MATERIAL:
+			cell["level"] = level
 	return pack
 
-static func dice_mod_pack(rng: RandomNumberGenerator = null) -> Pack:
-	var pack := _make(TYPE_DICE_MOD, ENGRAVING_PACK_COUNT, DICE_MOD_PRICE,
-		"Ein Stempel aus Runen-Zellen, versiegelt.")
-	_roll_card_stamp(pack, TIER_NORMAL, rng)
+## Ein Material-Stempel aus genau diesem Material und dieser Stufe (Lasurpinsel).
+static func material_stamp_pack(material_id: String, level: int,
+		rng: RandomNumberGenerator = null) -> Pack:
+	var pack := material_pack(rng, level)
+	for entry in pack.stamp.cells:
+		(entry["cell"] as Dictionary)["id"] = material_id
 	return pack
 
 ## Fester Goldpreis eines Sonderposten-Einzelstücks im normalen Regal - er hängt
@@ -366,22 +370,15 @@ static func fixed_engraving_pack(engraving: Engraving, amount := ENGRAVING_PACK_
 	_fixed_stamp(pack, engraving, faces, rng)
 	return pack
 
-## Der Stempel eines Fixinhalts: Veredelung und Pointer als Punkt mit EINER Ladung, Material
-## und Rune als Form aus cells Zellen.
+## Der Stempel eines Fixinhalts: Pointer als Punkt mit EINER Ladung, Material (Stufe 1)
+## als Form aus cells Zellen.
 static func _fixed_stamp(pack: Pack, engraving: Engraving, cells: int,
 		rng: RandomNumberGenerator) -> void:
-	match engraving.id:
-		Engraving.DOPING:
-			_set_stamp(pack, BossStamp.dope_card(), 1)
-			return
-		Engraving.POINTER:
-			_set_stamp(pack, BossStamp.pointer_card(), 1)
-			return
+	if engraving.id == Engraving.POINTER:
+		_set_stamp(pack, BossStamp.pointer_card(), 1)
+		return
 	var cell := StampNet.value_cell(1)
-	var rune_id := Engraving.rune_id_of(engraving.id)
-	if rune_id != "":
-		cell = StampNet.rune_cell(rune_id)
-	elif engraving.material_id() != "":
+	if engraving.material_id() != "":
 		cell = StampNet.material_cell(engraving.material_id())
 	var card_stamp := BossStamp.filled(cell, cells)
 	_set_stamp(pack, card_stamp, roll_charges(card_stamp.size(), rng))
@@ -458,10 +455,10 @@ static func catalyst(id: String) -> Pack:
 ## Schlüssel des Sonderposten-Wurfs, der KEIN Katalysator und kein Operator ist.
 const SPECIAL_ENGRAVING := "engraving"
 
-## Gewichte des Sonderposten-Platzes (relativ): Gravur-Sonderposten, Katalysator und
-## jeder Operator - EINE Tabelle, an der Wurf und Test hängen.
+## Gewichte des Sonderposten-Platzes (relativ): Gravur-Sonderposten (nur noch der Pointer),
+## Katalysator und jeder Operator - EINE Tabelle, an der Wurf und Test hängen.
 const SPECIAL_ROLL_WEIGHTS := {
-	SPECIAL_ENGRAVING: 30,
+	SPECIAL_ENGRAVING: 5,
 	CATALYST_GROUND: 10,
 	StampNet.OP_DOUBLER: 10,
 	StampNet.OP_MIRROR: 10,
@@ -506,13 +503,11 @@ static func pack_type_for_category(category: String) -> String:
 	match category:
 		Engraving.CATEGORY_MATERIAL:
 			return TYPE_MATERIAL
-		Engraving.CATEGORY_DICE:
-			return TYPE_DICE_MOD
 	return TYPE_NUMBER
 
 ## Kanonische Auslage der Gravur-Pakete.
 static func all_engraving_packs() -> Array[Pack]:
-	return [number_pack(), material_pack(), dice_mod_pack()]
+	return [number_pack(), material_pack()]
 
 ## Frisches Gravur-Paket zur Sorte - damit Tabellen mit Typ-ids
 ## arbeiten können statt mit Fabrik-Referenzen.
@@ -520,21 +515,18 @@ static func by_type(pack_type: String) -> Pack:
 	match pack_type:
 		TYPE_MATERIAL:
 			return material_pack()
-		TYPE_DICE_MOD:
-			return dice_mod_pack()
 	return number_pack()
 
 # --- Lager-Taxonomie: welcher Sorte ein Paket im Lager zugehört -----------------
 # Wohnt in data/, weil auch GameRun (tidy_packs) danach sortiert; die Farben dazu
-# hält die UI (StampStoreView.COLORS spiegelt die Schlüssel, Rune.tint-Regel).
+# hält die UI (StampStoreView.COLORS spiegelt die Schlüssel).
 
 ## Pseudo-Sorte der Sonderposten (Engraving.SPECIAL_IDS): sie trägt keine
 ## Gravur-Kategorie, braucht aber ihren Platz im Lager.
 const SHELF_SPECIAL := "special"
 
 ## Kanonische Sorten-Reihenfolge - EINE Quelle für Lager, tidy und Siegel.
-const SHELF_ORDER := [Engraving.CATEGORY_NUMBER, Engraving.CATEGORY_MATERIAL,
-	Engraving.CATEGORY_DICE, SHELF_SPECIAL]
+const SHELF_ORDER := [Engraving.CATEGORY_NUMBER, Engraving.CATEGORY_MATERIAL, SHELF_SPECIAL]
 
 ## Ein Fixinhalt-Paket mit Sonderposten gehört zum Sonderbestand, und die
 ## Katalysatoren wie die Operatoren liegen als weitere Familien daneben; alles
@@ -566,7 +558,7 @@ static func shelf_rank(pack: Pack) -> int:
 ## Sonderbestand, dessen Zeichen der Eckrahmen ist). EINE Zuordnung, in beide
 ## Richtungen gelesen - eine zweite Tabelle liefe auseinander.
 static func pack_type_of_shelf(shelf: String) -> String:
-	for pack_type: String in [TYPE_NUMBER, TYPE_MATERIAL, TYPE_DICE_MOD]:
+	for pack_type: String in [TYPE_NUMBER, TYPE_MATERIAL]:
 		if shelf_for_pack_type(pack_type) == shelf:
 			return pack_type
 	return ""
@@ -577,8 +569,6 @@ static func shelf_for_pack_type(pack_type: String) -> String:
 	match pack_type:
 		TYPE_MATERIAL:
 			return Engraving.CATEGORY_MATERIAL
-		TYPE_DICE_MOD:
-			return Engraving.CATEGORY_DICE
 	return Engraving.CATEGORY_NUMBER
 
 ## Name einer Lager-Sorte: die Paketsorte, die dort wohnt - der Sonderbestand
@@ -597,8 +587,6 @@ func engraving_category() -> String:
 			return Engraving.CATEGORY_NUMBER
 		TYPE_MATERIAL:
 			return Engraving.CATEGORY_MATERIAL
-		TYPE_DICE_MOD:
-			return Engraving.CATEGORY_DICE
 	return ""
 
 ## Eine Katalysator-Karte? Sie prägt nichts - sie verändert die Prägung, in der

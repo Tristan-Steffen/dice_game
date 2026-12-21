@@ -30,11 +30,13 @@ enum Condition { COMBO, HAND_SCORE, FEW_DICE, NO_FARKLE, FIRST_HAND, OVERCHARGE,
 enum Stake { MONEY, PACKS, MONEY_PER_HAND, MONEY_PER_DIE, ENERGY }
 ## In welcher WARE der Gewinnwert ausgezahlt wird. PACKS = Regal-Karten einer Sorte,
 ## PACK = EIN gewürfelter Sonderposten, SPECIAL =
-## der feste Sonderposten (Pointer, Veredelung), PART = ein Modul, DIE = eine Seelen-Karte,
+## der feste Sonderposten (Pointer, Material-Stempel Stufe 2), PART = ein Modul, DIE = eine Seelen-Karte,
 ## CARD_PACK = EIN Karten-Paket, DICE_PACK = EIN Seelen-Paket; Pakete öffnen nach dem Kassieren.
 ## POWERBANK = +1 Reihe Energie-Deckel, nur bei schweren Wetten.
 enum Payout { PACKS, MONEY, SPECIAL, ENERGY, PACK, PART, DIE, CATALYST, OPERATOR,
 	CARD_PACK, DICE_PACK, POWERBANK }
+## SPECIAL-Gewinn ohne Gravur: ein Material-Stempel der Stufe 2.
+const SPECIAL_MATERIAL_II := "material_ii"
 
 ## Quoten je Schwierigkeit.
 const ODDS_EASY := 2.0
@@ -56,7 +58,6 @@ const WARES := [
 	{"kind": Payout.MONEY, "weight": 20, "min": 0},
 	{"kind": Payout.PACKS, "type": Pack.TYPE_NUMBER, "weight": 14, "min": 4},
 	{"kind": Payout.PACKS, "type": Pack.TYPE_MATERIAL, "weight": 10, "min": 5},
-	{"kind": Payout.PACKS, "type": Pack.TYPE_DICE_MOD, "weight": 8, "min": 6},
 	{"kind": Payout.PART, "weight": 10, "min": 5},
 	{"kind": Payout.ENERGY, "weight": 8, "min": 8},
 	{"kind": Payout.CATALYST, "weight": 5, "min": 8},
@@ -102,7 +103,7 @@ var odds: float = ODDS_MEDIUM
 var payout_kind: int = Payout.MONEY
 ## Sorte der Regal-Karten (Payout.PACKS); Größe und Zahl folgen dem Gewinnwert.
 var reward_pack_type: String = Pack.TYPE_NUMBER
-var special_id: String = ""    # nur Payout.SPECIAL: Engraving.SPECIAL_IDS
+var special_id: String = ""    # nur Payout.SPECIAL: Engraving.SPECIAL_IDS oder SPECIAL_MATERIAL_II
 ## CATALYST: Katalysator-id, OPERATOR: Operator-id - beim Auslegen festgelegt.
 var reward_item_id: String = ""
 ## nur Payout.PART: das Modul, beim Auswürfeln der Auslage festgelegt.
@@ -251,7 +252,7 @@ const TEMPLATES := [
 		"name": "Platinenauftrag", "unlock": 10,
 		"desc": "Räume mindestens sechs Überladungs-Stufen."},
 	{"id": "clean_room", "condition": Condition.HAND_SCORE, "target_factor": 2.0,
-		"stake": 20, "odds": ODDS_HARD, "payout": Payout.SPECIAL, "special": Engraving.DOPING,
+		"stake": 20, "odds": ODDS_HARD, "payout": Payout.SPECIAL, "special": SPECIAL_MATERIAL_II,
 		"name": "Reinraum", "unlock": 10,
 		"desc": "Werte eine Hand mit %d+ Punkten."},
 	{"id": "all_in_hand", "condition": Condition.BLIND_BY_HAND, "target": 1,
@@ -807,6 +808,8 @@ func _single_card() -> Pack:
 			var special := special_engraving()
 			if special != null:
 				_fixed_card = Pack.fixed_engraving_pack(special)
+			elif special_id == SPECIAL_MATERIAL_II:
+				_fixed_card = Pack.material_pack(null, 2)
 		Payout.CATALYST:
 			_fixed_card = Pack.catalyst(reward_item_id)
 		Payout.OPERATOR:
@@ -895,5 +898,7 @@ func reward_label(factor: float = 1.0, charm_ids: Array[String] = []) -> String:
 		Payout.DICE_PACK:
 			var soul_pack := reward_soul_pack(factor)
 			return "1 %s" % (soul_pack.display_name if soul_pack != null else "Paket")
+	if special_id == SPECIAL_MATERIAL_II:
+		return "1 %s II" % Pack.TYPE_NAMES[Pack.TYPE_MATERIAL]
 	var card := _single_card()
 	return "1 %s" % (card.display_name if card != null else special_id)

@@ -23,11 +23,11 @@ func test_all_returns_all_charms():
 	# ersten Vertrags-Charms Werbetrommel und Winkeladvokat.
 	# +3 aus den Playtest-Notizen: Schutzgeld, Wasserfall, Doppelter Boden.
 	# +38 der zweiten Welle: 11 Essenz-Charms zu den 11 neuen Seelen und 27
-	# allgemeine (Energie/Pointer, Runen/Werkbank, Automat, Auslösungen).
+	# allgemeine (Energie/Pointer, Werkbank, Automat, Auslösungen).
 	# −5 im Charm-Rework: Goldener Skarabäus, Leuchtturm, Blackjack, Runde Sache
 	# (zu flach oder zu eng) und der Rubinschleifer, dessen Wirkung der Blood
 	# Diamond geerbt hat.
-	# −2 mit der Veredelung: Politur und Gießkanne hatten keine Stufenleiter mehr.
+	# −2: Politur und Gießkanne hatten keine Stufenleiter mehr.
 	# −1 mit der Presse: der Gravierstift schonte einen Verbrauchs-Haushalt, den
 	# es nicht mehr gibt.
 	# +1 Gleichschliff: der Würfel mit sechs gleichen Seiten.
@@ -41,7 +41,8 @@ func test_all_returns_all_charms():
 	# −1: das Freispiel starb mit den Automaten.
 	# −1: der Glückspilz starb mit dem Glück.
 	# −3 mit den übrigen Würfeln: Sparschwein, Schmuckkästchen, Zündschnur.
-	assert_eq(Charm.all().size(), 141)
+	# −3 mit den Material-Stufen: Stichel, Leuchtfarbe, Glasglocke.
+	assert_eq(Charm.all().size(), 138)
 
 func test_all_ids_are_unique():
 	var seen := {}

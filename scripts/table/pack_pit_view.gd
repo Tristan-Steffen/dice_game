@@ -5,7 +5,7 @@ extends Node3D
 ## blickende Wände, ein Boden und ein Kragen, der die harte Schnittkante deckt.
 ## Rein per Code gebaut wie EnergyBankView - kein .tscn.
 ## Drei Tischregeln gelten auch hier: nur EMISSION (die Bodenkacheln vertragen
-## 16 Lichter), das Ruhelicht bleibt unter Rune.IDLE_CEILING, und gespiegelt wird
+## 16 Lichter), das Ruhelicht bleibt unter BLOOM_CEILING, und gespiegelt wird
 ## sie NICHT - ein Loch hat kein Spiegelbild.
 ## Ihre Auskleidung (pit_lining.gdshader) ist ARCHIV - Samtboden, dunkles Metall, eine Neon-Fuge.
 
@@ -31,7 +31,9 @@ const WALL_SINK := RIM_SINK
 ## Wände, und die Grube läse sich als schwarzes Rechteck statt als Vertiefung.
 ## In die Grube fällt KEIN Szenenlicht - sie ist ein Loch im Tisch. Alles, was
 ## ihre Wände zeichnet, ist ihre eigene Emission; entsprechend hoch stehen die
-## Energien, ihr Produkt mit der Farbe bleibt trotzdem unter Rune.IDLE_CEILING.
+## Energien, ihr Produkt mit der Farbe bleibt trotzdem unter BLOOM_CEILING.
+## Die Bloom-Schwelle des Renderers: Ruhelicht bleibt darunter.
+const BLOOM_CEILING := 0.95
 const GLOW_H := 0.06
 const GLOW_DROP := 0.10
 const GLOW_COLOR := Color(0.44, 0.48, 0.66)
@@ -41,7 +43,7 @@ const WALL_ALBEDO := Color(0.062, 0.058, 0.086)
 const FLOOR_ALBEDO := Color(0.046, 0.042, 0.066)
 ## Grundhelligkeit der Auskleidung. Sie liegt bewusst knapp unter dem Filz
 ## ringsum: eine Grube ist dunkler als der Tisch, aber kein Loch ins Nichts.
-## Ihr Produkt mit der Farbe bleibt weit unter Rune.IDLE_CEILING - was hier
+## Ihr Produkt mit der Farbe bleibt weit unter BLOOM_CEILING - was hier
 ## blühte, nähme der Ware die Show.
 const WALL_FIELD_ENERGY := 2.1
 ## Grundhelligkeit UNTER der bestellten Wandhaut. Die Schacht-Gruben brauchen keine

@@ -1,8 +1,8 @@
-"""Fumble: exportiert die HÜLLEN der vier Datenträger (Welle 3, 2026-11-18) nach
-assets/models/hardware/ - data_punch_card.glb, data_crystal.glb, data_rune_stone.glb,
+"""Fumble: exportiert die HÜLLEN der drei Datenträger (Welle 3, 2026-11-18) nach
+assets/models/hardware/ - data_punch_card.glb, data_crystal.glb,
 data_service_module.glb. Vorbild ist tools/blender_data_media_set.py (der Kristall seit dem 2026-12-05 nach
 tools/blender_material_medium_variants.py); dies ist die Fassung OHNE
-Inhalt: kein Netz, keine Werte, keine Runen, kein Text. Das Netz backt Godot (StampNetOven).
+Inhalt: kein Netz, keine Werte, kein Text. Das Netz backt Godot (StampNetOven).
 
 Aufruf (kopflos):
   blender -b -P tools/blender_data_media_export.py -- <ausgabe-ordner> [render <bild-ordner>]
@@ -293,46 +293,6 @@ def crystal():
     net_cross("DunkelPlatte", CT + 0.0033, PLATE_PAD - 0.01, m["Dunkel"], 0.042)
 
 
-# --- RUNEN: der RUNENSTEIN (BASALT, Spieler-Wahl 2026-12-03) ----------------------------------
-
-TT = 0.128
-
-# Die vier Futhark-Zeichen (-1..1, y nach oben), wie tools/blender_rune_stone_variants.py.
-FUTHARK = [
-    [(-0.64, -0.88, -0.64, 0.88), (-0.64, 0.88, 0.0, 0.2), (0.0, 0.2, 0.64, 0.88),
-     (0.64, 0.88, 0.64, -0.88)],
-    [(0.0, -0.88, 0.0, 0.88), (0.0, -0.04, -0.72, 0.8), (0.0, -0.04, 0.72, 0.8)],
-    [(-0.12, 0.88, -0.72, 0.4), (-0.72, 0.4, -0.12, -0.08), (0.12, 0.08, 0.72, -0.4),
-     (0.72, -0.4, 0.12, -0.88)],
-    [(-0.52, -0.88, -0.52, 0.88), (-0.52, 0.88, 0.08, 0.32), (0.08, 0.32, 0.68, 0.84),
-     (-0.52, -0.88, 0.08, -0.32), (0.08, -0.32, 0.68, -0.84)],
-]
-
-
-def rune_stone():
-    """Polierter schwarzer Basalt mit scharfen Kanten; die Zeichen und eine Randfuge glimmen
-    schwach in der Sortenfarbe (Rolle Druck), hell ist allein das Netz."""
-    m = mats("rune")
-    basalt = led.mat("Basalt", (0.03, 0.03, 0.036), 0.0, 0.25)
-    box("Koerper", (L - 0.008, W - 0.008, TT), (0, 0, TT * 0.5), basalt, 0.012, 0.006, 4)
-    fuge = box("DruckFuge", (L - 0.05, W - 0.05, 0.003), (0, 0, TT + 0.0015), m["Druck"], 0.03)
-    led.cut(fuge, box("SchnittFuge", (L - 0.064, W - 0.064, 0.05), (0, 0, TT), m["Dunkel"], 0.025))
-    bpy.data.objects["SchnittFuge"].display_type = "WIRE"
-    rnd = random.Random(7)
-    size, step, rim = 0.05, 0.16, 0.08
-    y, k = W * 0.5 - rim - size, 0
-    while y > -W * 0.5 + rim + size * 0.5:
-        x = -L * 0.5 + rim + size
-        while x < L * 0.5 - rim - size * 0.5:
-            if not in_net(x, y, 0.06):
-                for n, (a0, b0, a1, b1) in enumerate(rnd.choice(FUTHARK)):
-                    line("DruckZeichen%d_%d" % (k, n), TT, x + a0 * size, y + b0 * size,
-                         x + a1 * size, y + b1 * size, size * 0.22, m["Druck"])
-                k += 1
-            x += step
-        y -= step * 1.05
-
-
 # --- SONDERBESTAND: das Service-Modul (2026-11-19) ---------------------------------------------
 
 MT = 0.034
@@ -491,7 +451,7 @@ def report(name):
 
 
 CARRIERS = [("data_punch_card", punch_card), ("data_crystal", crystal),
-            ("data_rune_stone", rune_stone), ("data_service_module", service_module)]
+            ("data_service_module", service_module)]
 
 
 def export_all():

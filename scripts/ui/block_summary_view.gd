@@ -3,7 +3,7 @@ extends Control
 ## Die ZUSAMMENFASSUNG eines Blocks im Auskunft-Display der Auslage: eine MATRIX End-Ziffer ×
 ## Würfel (Spalte = Sitz wie auf dem Brett der Prägebank, Zeile = Ziffer 0-9, die Zelle leuchtet
 ## nach der Zahl ihrer Seiten), rechts je Ziffer die Summe und ihre Änderung, darunter zwei Kacheln (Augen, häufigste Ziffer) und
-## eine Zeile Seelen/Material/Runen. Die Rechnung steht in BlockCardView; hier wird gemalt.
+## eine Zeile Seelen/Material. Die Rechnung steht in BlockCardView; hier wird gemalt.
 ## VERGLEICH: die Spalte des gewählten Würfels ist golden; ein Kandidat aus dem Vorrat schreibt
 ## sie grün neu (was der gewählte trug, bleibt als goldener Umriß) - Gold geht, Grün kommt.
 ## Ohne Wahl ändert ein Kandidat nichts.
@@ -167,7 +167,7 @@ func die_at(local: Vector2) -> int:
 			return seat
 	return -1
 
-## Die drei Aussagen: Augen, häufigste Ziffer, Seelen/Material/Runen.
+## Die drei Aussagen: Augen, häufigste Ziffer, Seelen/Material.
 func lines() -> Array[String]:
 	var dice := shown_dice()
 	var out: Array[String] = []
@@ -179,7 +179,7 @@ func lines() -> Array[String]:
 	out.append(foot_text())
 	return out
 
-## Die Fußzeile: Seelen/Material/Runen.
+## Die Fußzeile: Seelen/Material.
 func foot_text() -> String:
 	return BlockCardView.trait_line(shown_dice())
 

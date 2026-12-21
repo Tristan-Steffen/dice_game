@@ -307,6 +307,12 @@ func option_cells(index: int) -> Array[Vector2i]:
 		return [] as Array[Vector2i]
 	return centered_cells(StampStick.cells_of(option as Pack), GRID, GRID)
 
+## Stufe der Karten-Option (1 ohne Material-Stempel).
+func option_level(index: int) -> int:
+	if choice == null or index < 0 or index >= choice.option_count() or not (choice.options[index] is Pack):
+		return 1
+	return StampStick.level_of(choice.options[index] as Pack)
+
 ## Schilder tragen nur Seelen-Stempel; ein Zahlen-Stempel spricht durch Druck und Riegel.
 func labeled() -> bool:
 	if choice == null:
@@ -447,8 +453,15 @@ func _draw() -> void:
 		var line := Color(rim, 0.35)
 		# Der DRUCK der Form in ihrer Sortenfarbe; der Riegel darunter trägt sie im Kleinen.
 		var ink := Color(tint, 0.85) if tint.a > 0.0 else Color(EDGE_HOVER, 0.6)
+		# Höhere Stufe: jede Zelle trägt ihre Terrasse (TerraceMark), heller als der Druck.
+		var level := option_level(i)
+		var steps: Array[Color] = [ink, ink.lerp(Color.WHITE, StampStick.TERRACE_LIGHTEN),
+			ink.lerp(Color.WHITE, StampStick.TERRACE_LIGHTEN)]
 		for at in option_cells(i):
-			draw_rect(Rect2(grid.position + Vector2(at) * cell, Vector2.ONE * cell).grow(-cell * 0.06), ink)
+			var print_rect := Rect2(grid.position + Vector2(at) * cell, Vector2.ONE * cell).grow(-cell * 0.06)
+			draw_rect(print_rect, ink)
+			if level > 1:
+				TerraceMark.draw_terraces(self, print_rect, steps, level)
 		for k in GRID + 1:
 			var t := float(k) * cell
 			draw_line(grid.position + Vector2(t, 0.0), grid.position + Vector2(t, grid.size.y), line,

@@ -14,7 +14,7 @@ func _def_with_materials() -> DieDefinition:
 func _cells(net: Control) -> Array:
 	var cells := []
 	for child in net.get_children():
-		if child is Panel and child.get_child_count() == 1 \
+		if child is Panel and child.get_child_count() >= 1 \
 				and child.get_child(0) is Label:
 			cells.append(child)
 	return cells
@@ -22,17 +22,12 @@ func _cells(net: Control) -> Array:
 func _digit(cell: Control) -> String:
 	return (cell.get_child(0) as Label).text
 
-## Die Ziffer liegt ÜBER dem Runen-Zeichen, das die Zelle füllt.
-func test_die_ziffer_liegt_ueber_dem_runen_zeichen() -> void:
-	var def := _def_with_materials()
-	def.set_rune(0, Rune.ECHO)
-	var net := DieNetView.build(def, -1, 40.0)
+## Die Ziffer liegt über den Terrassen der Zelle.
+func test_die_ziffer_liegt_oben() -> void:
+	var net := DieNetView.build(_def_with_materials(), -1, 40.0)
 	add_child_autofree(net)
 	for cell in _cells(net):
 		assert_eq((cell.get_child(0) as Label).z_index, 1, "die Ziffer zeichnet zuletzt")
-	var glyphs := net.get_children().filter(func(c): return c is DieNetView.RuneGlyph)
-	assert_eq(glyphs.size(), 1)
-	assert_eq((glyphs[0] as Control).size, Vector2.ONE * 40.0, "das Zeichen hat die ganze Zelle")
 
 func test_net_zeigt_alle_sechs_seiten_im_kreuz() -> void:
 	var def := _def_with_materials()
@@ -117,127 +112,38 @@ func test_ohne_zeiger_keine_pfeile() -> void:
 
 # --- Sättigung: Stufen-Plakette in der Zellecke ----------------------------------
 
-func _badges(net: Control) -> Array:
-	var found := []
-	for child in net.get_children():
-		if child is DieNetView.LevelBadge:
-			found.append(child)
-	return found
+func _terraces(net: Node) -> Array:
+	return net.find_children("Terrassen", "", true, false).filter(func(n): return n is TerraceMark)
 
-func test_gehobene_seiten_bekommen_eine_plakette() -> void:
+func test_gehobene_seiten_tragen_ihre_terrassen() -> void:
 	var def := _def_with_materials()
 	def.levels[0] = 2
 	def.levels[4] = 3
 	var net := DieNetView.build(def, -1, 40.0)
 	add_child_autofree(net)
-	assert_eq(_badges(net).size(), 2, "je gehobener Seite eine Plakette")
+	var marks := _terraces(net)
+	assert_eq(marks.size(), 2, "je gehobener Seite eine Marke")
+	var levels := marks.map(func(m): return (m as TerraceMark).level)
+	levels.sort()
+	assert_eq(levels, [2, 3], "die Marke zählt die Stufe ab")
 
-func test_stufe_eins_bleibt_unmarkiert() -> void:
-	# Stufe I ist der Normalfall - eine Marke auf jeder Material-Zelle wäre Rauschen.
+func test_stufe_eins_bleibt_flach() -> void:
 	var def := _def_with_materials()
-	for face in 6:
-		if def.materials[face] != "":
-			def.levels[face] = 1
 	var net := DieNetView.build(def, -1, 40.0)
 	add_child_autofree(net)
-	assert_eq(_badges(net).size(), 0)
+	assert_eq(_terraces(net).size(), 0)
 
-func test_jede_veredelte_seite_bekommt_ihre_plakette() -> void:
+func test_die_terrassen_liegen_in_ihrer_zelle_unter_der_ziffer() -> void:
 	var def := _def_with_materials()
-	def.levels[0] = DieMaterial.MAX_LEVEL
-	def.levels[4] = DieMaterial.MAX_LEVEL
-	var net := DieNetView.build(def, -1, 40.0)
-	add_child_autofree(net)
-	assert_eq(_badges(net).size(), 2, "eine Marke je veredelter Seite, mehr Zustände gibt es nicht")
-
-func test_die_plakette_sitzt_in_der_freien_zellecke() -> void:
-	# Untere RECHTE Ecke der Quell-Zelle: dort liegt kein Zeiger-Pfeil (die sitzen
-	# mittig auf den Zellrändern) und keine Ziffer (die steht in der Zellmitte).
-	var def := _def_with_materials()
-	def.levels[0] = 2  # Seite 0 = Kreuzmitte (Zeile 1, Spalte 1)
-	var cell := 40.0
-	var net := DieNetView.build(def, -1, cell)
-	add_child_autofree(net)
-	var badge: Control = _badges(net)[0]
-	var cell_pos := DieNetView.cell_position(0, cell)
-	assert_gt(badge.position.x, cell_pos.x + cell * 0.5, "rechte Zellhälfte")
-	assert_gt(badge.position.y, cell_pos.y + cell * 0.5, "untere Zellhälfte")
-	assert_true(Rect2(cell_pos, Vector2.ONE * cell).encloses(Rect2(badge.position, badge.size)),
-		"die Plakette bleibt ganz in ihrer Zelle")
-
-func test_die_plakette_traegt_die_materialfarbe() -> void:
-	var def := _def_with_materials()
-	def.levels[4] = 2  # Rubin
-	var net := DieNetView.build(def, -1, 40.0)
-	add_child_autofree(net)
-	var badge: DieNetView.LevelBadge = _badges(net)[0]
-	# In der Sättigung IHRER Stufe - die Plakette sitzt auf der Zelle und darf
-	# nicht heller sein als der Grund, auf dem sie liegt.
-	assert_eq(badge.tint, DieMaterial.tint_for(DieMaterial.RUBY, 2))
-
-func test_die_plakette_skaliert_mit_der_zelle() -> void:
-	# Sie muss auch im 30er-Raster (Zelle ~17 px) noch eine Fläche haben.
-	var def := _def_with_materials()
-	def.levels[0] = 2
-	for cell: float in [17.0, 35.0, 46.0]:
+	def.levels[4] = 3  # Rubin
+	for cell: float in [17.0, 40.0]:
 		var net := DieNetView.build(def, -1, cell)
 		add_child_autofree(net)
-		var badge: Control = _badges(net)[0]
-		assert_almost_eq(badge.size.x, cell * DieNetView.LEVEL_BADGE, 0.01,
-			"Plakette skaliert mit der Zelle (%d)" % int(cell))
-		assert_gt(badge.size.x, 4.0, "auch bei Zelle %d noch sichtbar" % int(cell))
-
-# --- Runen: Glyphenlinien quer durch die Zellmitte ---------------------------------
-
-func _cracks(net: Control) -> Array:
-	var found := []
-	for child in net.get_children():
-		if child is DieNetView.RuneGlyph:
-			found.append(child)
-	return found
-
-func test_gebrochene_seiten_zeigen_ihre_risslinien() -> void:
-	var def := _def_with_materials()
-	def.set_rune(0, Rune.ECHO)
-	def.set_rune(4, Rune.SHIELD)
-	var net := DieNetView.build(def, -1, 40.0)
-	add_child_autofree(net)
-	assert_eq(_cracks(net).size(), 2, "je gebrochener Seite ein Linienzug")
-
-func test_ohne_rune_keine_risse() -> void:
-	var net := DieNetView.build(_def_with_materials(), -1, 40.0)
-	add_child_autofree(net)
-	assert_eq(_cracks(net).size(), 0)
-
-func test_der_riss_traegt_die_runefarbe_und_sitzt_in_seiner_zelle() -> void:
-	var def := _def_with_materials()
-	def.set_rune(0, Rune.ECHO)  # Seite 0 = Kreuzmitte
-	var cell := 40.0
-	var net := DieNetView.build(def, -1, cell)
-	add_child_autofree(net)
-	var crack: DieNetView.RuneGlyph = _cracks(net)[0]
-	assert_eq(crack.tint, Rune.tint_for(Rune.ECHO))
-	assert_eq(crack.position, DieNetView.cell_position(0, cell), "der Rune liegt auf seiner Zelle")
-	assert_false(crack.lines.is_empty(), "das Runenzeichen kommt aus dem Datensatz")
-
-func test_vakuum_bricht_schwarz() -> void:
-	var def := _def_with_materials()
-	def.essence_id = Essence.VACUUM
-	def.set_rune(0, Rune.SHIELD)
-	var net := DieNetView.build(def, -1, 40.0)
-	add_child_autofree(net)
-	var crack: DieNetView.RuneGlyph = _cracks(net)[0]
-	assert_ne(crack.tint, Rune.tint_for(Rune.SHIELD), "nicht die Runefarbe")
-	assert_eq(crack.tint, RuneEffects.glyph_color(Rune.SHIELD, Essence.VACUUM))
-
-func test_der_vakuum_doppelriss_zeigt_zwei_linienzuege() -> void:
-	var def := _def_with_materials()
-	def.essence_id = Essence.VACUUM
-	def.set_rune(0, Rune.ECHO, 0)
-	def.set_rune(0, Rune.HARVEST, 1)
-	var net := DieNetView.build(def, -1, 40.0)
-	add_child_autofree(net)
-	assert_eq(_cracks(net).size(), 2, "beide Runen einer Seite werden gezeichnet")
+		var mark: TerraceMark = _terraces(net)[0]
+		var chip := mark.get_parent() as Panel
+		assert_eq((chip.get_child(0) as Label).z_index, 1, "die Ziffer liegt darüber")
+		assert_true(Rect2(Vector2.ZERO, chip.size).encloses(Rect2(mark.position, mark.size)))
+		assert_eq(mark.colors, DieMaterial.ruby().tints, "in den Farben der Stufen")
 
 # --- Sättigung im Netz --------------------------------------------------------------
 
@@ -247,26 +153,15 @@ func _cell_for(net: Control, value: String) -> Panel:
 			return cell
 	return null
 
-func test_die_zellfuellung_folgt_der_veredelung() -> void:
+func test_die_zelle_traegt_stufe_eins_und_die_terrasse_den_rest() -> void:
 	var def := _def_with_materials()
-	def.dope(0)  # Bernstein veredelt
+	def.raise(0)  # Bernstein II
 	var net := DieNetView.build(def, -1, 40.0)
 	add_child_autofree(net)
 	var box: StyleBoxFlat = _cell_for(net, "1").get_theme_stylebox("panel")
-	assert_eq(box.bg_color, DieMaterial.tint_for(DieMaterial.AMBER, DieMaterial.MAX_LEVEL),
-		"veredelte Seite: die Zelle wird satter")
-	var plain: StyleBoxFlat = _cell_for(net, "3").get_theme_stylebox("panel")
-	assert_eq(plain.bg_color, DieMaterial.tint_for(DieMaterial.AMBER),
-		"dasselbe Material unveredelt bleibt exakt wie vorher")
-	assert_gt(box.bg_color.s, plain.bg_color.s, "und zwar SATTER, nicht nur anders")
-
-func test_die_veredelungs_plakette_traegt_dieselbe_saettigung() -> void:
-	var def := _def_with_materials()
-	def.dope(0)
-	var badges := DieNetView.level_badges(def, 40.0)
-	assert_eq(badges.size(), 1, "nur die veredelte Seite bekommt eine Plakette")
-	assert_eq((badges[0] as DieNetView.LevelBadge).tint,
-		DieMaterial.tint_for(DieMaterial.AMBER, DieMaterial.MAX_LEVEL))
+	assert_eq(box.bg_color, DieMaterial.tint_for(DieMaterial.AMBER), "der Grund bleibt Stufe 1")
+	assert_eq((_terraces(_cell_for(net, "1"))[0] as TerraceMark).level, 2)
+	assert_eq(_terraces(_cell_for(net, "3")).size(), 0)
 
 # --- Jede Seiten-Zelle ist ein QUADRAT --------------------------------------------
 # Vorher war die Zelle selbst ein Label: sein MINDESTMASS (Theme-Schrift, gesetzt

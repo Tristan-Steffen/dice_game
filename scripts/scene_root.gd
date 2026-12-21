@@ -29,9 +29,6 @@ const CHARM_PAYOUT_STEP_INTERVAL := 0.45
 const STAMP_METEOR_GAP := 0.18
 ## Flugzeit eines Stempel-Körpers an seinen Lager-Platz.
 const STAMP_HOME_TIME := 0.6
-## Abklingzeit des Runen-Ausbruchs: kurz genug, dass der nächste Würfel seinen
-## eigenen Ausbruch bekommt, lang genug zum Sehen.
-const RUNE_FLARE_TIME := 0.45
 ## Pendel-Schwung: verlorener Mult steigt in Warnrot auf, gewonnener in Gold.
 const PENDULUM_LOSS_COLOR := Color(1.0, 0.35, 0.3)
 const PENDULUM_SWING_FONT := 0.7
@@ -556,7 +553,6 @@ var last_thrown_slots: Array[int] = []
 var pre_reroll_values: Array[int] = []  # Werte VOR dem Neu-Würfeln (Farkle-Vergleich)
 var pre_reroll_materials: Array[String] = []
 var pre_reroll_essences: Dictionary = {}  # Essenzen VOR dem Neu-Würfeln
-var pre_reroll_runes: Dictionary = {}  # Runen der oberen Seiten VOR dem Neu-Würfeln
 var pre_reroll_essence_links: Dictionary = {}  # Röntgen-Glieder VOR dem Neu-Würfeln
 var pre_reroll_levels: Dictionary = {}  # Material-Zustände VOR dem Neu-Würfeln
 var pre_reroll_phosphor: Dictionary = {}  # Phosphor-Speicher VOR dem Neu-Würfeln
@@ -694,10 +690,6 @@ const DICE_START_POSITIONS: Array[Vector3] = [
 ]
 
 func _ready() -> void:
-	# Die vier Runenzeichen EINMAL backen, bevor irgendein Würfel sie braucht -
-	# sonst zahlt der erste beschriftete Würfel mitten im Spiel dafür. Hier kostet es
-	# ~190 ms in einem Start, der ohnehin den ganzen Tisch aufbaut.
-	RuneTextures.warm()
 	_strip_table_rim()
 	_setup_dice()
 	_setup_table_screen()
@@ -1493,9 +1485,6 @@ func _setup_settings_ui() -> void:
 		table_screen.hub.debug_money_requested.connect(_on_debug_money_pressed)
 		table_screen.hub.debug_energy_requested.connect(_on_debug_energy_pressed)
 		table_screen.hub.debug_energy_cap_requested.connect(_on_debug_energy_cap_pressed)
-		table_screen.hub.debug_runes_requested.connect(func() -> void:
-			if run != null:
-				run.debug_rune_all_dice())
 		table_screen.hub.debug_random_faces_requested.connect(func() -> void:
 			if run != null:
 				run.debug_randomize_faces())
@@ -2065,44 +2054,17 @@ func _bet_stake_height(bet: SideBet, chips: Array[int]) -> float:
 	return BetPrizeView.FLOOR_CLEAR + ChipStackView.CHIP_HEIGHT \
 		+ ChipStackView.stack_lift(mini(chips.size(), THROW_SALVO_CAP) - 1)
 
-## Ernte: je Würfel ein Licht im Basis-Cyan an den Chip der genommenen Kombination;
-## mit dem letzten Einschlag zeigt der Chip seinen gewachsenen Grundwert.
-func _play_rune_harvest(slots: Array[int], combo_key: String, points: int) -> void:
-	if slots.is_empty() or table_screen == null:
-		return
-	var to_px := _part_socket_px(combo_key, -1)
-	var launched := run
-	var longest := 0.0
-	for slot in slots:
-		_flare_runes(slot)
-		longest = maxf(longest, table_screen.press_meteor(_die_px_for(slot), to_px, TableScreen.TRAIL_BASE_COLOR))
-	get_tree().create_timer(maxf(longest, 0.05)).timeout.connect(func() -> void:
-		_pulsing_combos.erase(combo_key)  # der Halt endet auch bei Abbruch
-		if run != launched or table_screen == null:
-			return
-		_refresh_combo_display(combo_key)
-		if combo_chips.has(combo_key):
-			combo_chips[combo_key].play_arrival_flash()
-		table_screen.spawn_gain_number(to_px, "+%d" % points, TableScreen.TRAIL_BASE_COLOR, 1.0, true))
-
 ## ⚡-Salve aus der Grube auf die bestehende ⚡-Route (Dynamo, Trostpreis, Module).
-## Die Energie ist beim Aufruf SCHON gebucht - reine Anzeige. sparks nennt je ⚡ den
-## Würfel, dessen Runen beim Abflug lodern (leer = ohne Würfel).
-func _play_rune_energy_volley(count: int, sparks: Array[int] = []) -> void:
+## Die Energie ist beim Aufruf SCHON gebucht - reine Anzeige.
+func _play_pit_energy_volley(count: int) -> void:
 	var launched := run
 	for i in count:
-		var slot: int = sparks[i] if i < sparks.size() else -1
 		if i == 0:
-			_launch_rune_spark(slot)
+			_fly_energy_to_capacitor()
 		else:
 			get_tree().create_timer(float(i) * STAMP_METEOR_GAP).timeout.connect(func() -> void:
 				if run == launched:
-					_launch_rune_spark(slot))
-
-func _launch_rune_spark(slot: int) -> void:
-	if slot >= 0 and slot < dice.count():
-		_flare_runes(slot)
-	_fly_energy_to_capacitor()
+					_fly_energy_to_capacitor())
 
 ## Die ⚡-Salve AB HUB: je Energie ein Komet die Hub-Cluster-Ader zur Bank, dicht
 ## gestaffelt wie der Funkenflug. Die ⚡ sind beim Aufruf SCHON gebucht, hier fliegt
@@ -9310,21 +9272,6 @@ func _shown_pit_values() -> Array[int]:
 	return DiceScoring.shown_values(dice.values, run.charm_ids(),
 		{DiceScoring.CTX_ESSENCE_SET: _effective_essence_sets()})
 
-## Runen je Wurf-Slot (Slot -> Liste der Runen auf der OBEN liegenden Seite).
-## Einmal HIER aufgelöst - das Echo ändert
-## Auslösungen, also muss auch der Farkle-Vergleich dieselben Runen sehen.
-func _slot_runes() -> Dictionary:
-	var out := {}
-	for i in dice.count():
-		var def: DieDefinition = dice.slot_defs[i]
-		if def == null:
-			continue
-		var face: int = dice.face_indices[i]
-		var on_face := def.runes_on(face)
-		if not on_face.is_empty():
-			out[i] = on_face
-	return out
-
 ## Essenz je Wurf-Slot (Slot -> id; Slots ohne Essenz fehlen). Einmal HIER
 ## aufgelöst, damit Vorschau, Nehmen und Farkle-Vergleich dieselben Würfel
 ## beseelt sehen.
@@ -9391,12 +9338,11 @@ func _essence_links() -> Dictionary:
 				# Der ECHTE Zustand daneben: das Manometer rollt die Liste weiter
 				# aus und muss dafür wandeln wie die Def, nicht wie die Wertung.
 				"raw_level": level,
-				"runes": def.runes_on(link_face),
 			})
 		links[i] = entries
 	return links
 
-## Material-Infos je Wurf-Slot: der Zustand des Materials der OBEREN Seite.
+## Material-Infos je Wurf-Slot: die Stufe des Materials der OBEREN Seite.
 func _material_levels() -> Dictionary:
 	var levels := {}
 	var sets := _effective_essence_sets()
@@ -9404,12 +9350,10 @@ func _material_levels() -> Dictionary:
 		var def: DieDefinition = dice.slot_defs[i]
 		if def == null:
 			continue
-		# Der Firnis legt eine zweite Schicht auf - nur für die Wertung.
-		levels[i] = {
-			"level": EssenceEffects.boosted_level(
-				MaterialEffects.face_level(def, dice.face_indices[i]),
-				EssenceEffects.set_at(sets, i)),
-		}
+		# Der Firnis hebt die Stufe nur für die Wertung; Quarz zählt die echte.
+		var level := MaterialEffects.face_level(def, dice.face_indices[i])
+		levels[i] = {"level": EssenceEffects.boosted_level(level, EssenceEffects.set_at(sets, i)),
+			"raw_level": level}
 	return levels
 
 ## Wurf-/Runden-Zustand der Effektkatalog-Charms - in JEDE Wertung gereicht
@@ -9434,13 +9378,12 @@ func _score_ctx() -> Dictionary:
 		DiceScoring.CTX_SHUNTED: ComboPartEffects.shunted_keys(run.scoring_parts(), run.throttled_combos, run.energy),
 		DiceScoring.CTX_PARITY: run.parity_filter(),  # Schieflage/Gleichgewicht
 		DiceScoring.CTX_ESSENCE_LINKS: _essence_links(),  # Röntgenlicht
-		DiceScoring.CTX_MATERIAL_LEVELS: _material_levels(),  # Veredelung der Seiten
+		DiceScoring.CTX_MATERIAL_LEVELS: _material_levels(),  # Stufen der Seiten
 		DiceScoring.CTX_ESSENCES: _slot_essences(),  # Seele je Würfel
 		DiceScoring.CTX_EQUAL_FACES: RoundEngine.equal_face_values(dice.slot_defs, dice.count()),  # Gleichschliff
 		# Die EINE Aggregation: die Quintessenz borgt sich hier die Seelen der
 		# anderen liegenden Würfel - danach lesen alle Hooks nur fertige Mengen.
 		DiceScoring.CTX_ESSENCE_SET: _effective_essence_sets(),
-		DiceScoring.CTX_RUNES: _slot_runes(),  # Runen der oben liegenden Seiten
 		DiceScoring.CTX_BOSS: run.is_boss_round(),
 		DiceScoring.CTX_PHOSPHOR_STORE: _phosphor_stores(),  # Speicherlicht
 		DiceScoring.CTX_PHOSPHOR_MULT: _phosphor_mults(),  # Speicherlicht + Leuchtstoffröhre
@@ -9521,16 +9464,16 @@ func _score_ctx_for_slots(slots: Array[int]) -> Dictionary:
 		if to_filtered.has(s):
 			mapped_links[to_filtered[s]] = links[s]
 	ctx[DiceScoring.CTX_ESSENCE_LINKS] = mapped_links
-	# Material-Zustände hängen ebenso am Slot - ohne Umschlüsselung wertet jede
-	# Auswahl-Vorschau die falschen Würfel als veredelt.
+	# Material-Stufen hängen ebenso am Slot - ohne Umschlüsselung wertet jede
+	# Auswahl-Vorschau die Stufen der falschen Würfel.
 	var mapped_levels := {}
 	var levels: Dictionary = ctx.get(DiceScoring.CTX_MATERIAL_LEVELS, {})
 	for s in levels:
 		if to_filtered.has(s):
 			mapped_levels[to_filtered[s]] = levels[s]
 	ctx[DiceScoring.CTX_MATERIAL_LEVELS] = mapped_levels
-	# Essenzen, Runen und der Phosphor-Speicher hängen ebenso am Slot.
-	for essence_key in [DiceScoring.CTX_ESSENCES, DiceScoring.CTX_ESSENCE_SET, DiceScoring.CTX_RUNES,
+	# Essenzen und der Phosphor-Speicher hängen ebenso am Slot.
+	for essence_key in [DiceScoring.CTX_ESSENCES, DiceScoring.CTX_ESSENCE_SET,
 			DiceScoring.CTX_PHOSPHOR_STORE, DiceScoring.CTX_PHOSPHOR_MULT,
 			DiceScoring.CTX_FIRST_SCORING, DiceScoring.CTX_EQUAL_FACES]:
 		var mapped := {}
@@ -9812,7 +9755,6 @@ func _on_throw_button_pressed() -> void:
 		pre_reroll_values = dice.values.duplicate()
 		pre_reroll_materials = _rolled_materials()
 		pre_reroll_essences = _slot_essences()
-		pre_reroll_runes = _slot_runes()
 		pre_reroll_essence_links = _essence_links()
 		pre_reroll_levels = _material_levels()
 		pre_reroll_phosphor = _phosphor_stores()
@@ -10095,7 +10037,6 @@ func _on_roll_finished() -> void:
 	old_ctx[DiceScoring.CTX_MATERIAL_LEVELS] = pre_reroll_levels
 	old_ctx[DiceScoring.CTX_ESSENCES] = pre_reroll_essences
 	old_ctx[DiceScoring.CTX_ESSENCE_SET] = EssenceEffects.effective_sets(pre_reroll_essences, RoundEngine.quintessence_whole_hand(run))
-	old_ctx[DiceScoring.CTX_RUNES] = pre_reroll_runes
 	old_ctx[DiceScoring.CTX_PHOSPHOR_STORE] = pre_reroll_phosphor
 	old_ctx[DiceScoring.CTX_PHOSPHOR_MULT] = pre_reroll_phosphor_mult
 	old_ctx[DiceScoring.CTX_FIRST_SCORING] = pre_reroll_first_scoring
@@ -10130,9 +10071,9 @@ func _on_roll_finished() -> void:
 	_refresh_deck_trays()
 	_refresh_ui()
 
-## Was die Expansions am Nehmen gebucht haben (Geld, Wachstum, Runen-Kopien); Welle 3 zeigt es.
+## Was die Expansions am Nehmen gebucht haben (Geld, Wachstum, Installer-Quarz); Welle 3 zeigt es.
 func _note_rig_take(rig_take: Dictionary) -> void:
-	if not (rig_take.get("growth", {}) as Dictionary).is_empty() or not (rig_take.get("rune_copies", []) as Array).is_empty():
+	if not (rig_take.get("growth", {}) as Dictionary).is_empty() or not (rig_take.get("installs", []) as Array).is_empty():
 		dice.refresh_faces()
 	for slot in rig_take.get("growth", {}):
 		if int(slot) < dice.count() and dice.roots[int(slot)].visible:
@@ -10255,7 +10196,7 @@ func _on_farkle() -> void:
 		_eject_charm_disk(disk)
 	if int(booking["energy"]) > 0:
 		_flash_charm_and_pad(ids.find(Charm.CONSOLATION_PRIZE))
-		_play_rune_energy_volley(int(booking["energy"]))
+		_play_pit_energy_volley(int(booking["energy"]))
 	if int(booking["money"]) > 0:
 		_flash_charm_and_pad(ids.find(Charm.SHARD_COURT))
 	if bool(booking["point_free"]):
@@ -10444,15 +10385,10 @@ func _on_take_button_pressed() -> void:
 	# Lasurpinsel: läuft die Firnis-Schicht auf einer Stufe-III-Seite ins Leere,
 	# fällt stattdessen eine Material-Kopie in den Vorrat.
 	run.apply_glaze_brush(active_kinds, dice.face_indices, participating)
-	# Ernte: gebucht SOFORT, das Licht fliegt hinterher.
-	var harvest_key := String(hand["key"])
-	if report.harvest > 0 and combo_labels.has(harvest_key):
-		_pulsing_combos[harvest_key] = true  # der Chip zeigt den alten Wert bis zum Einschlag
-	run.book_take_runes(report, harvest_key)
-	_play_rune_harvest(report.harvests, harvest_key, report.harvest)
+	var taken_key := String(hand["key"])
 	# Shader: der Chip zeigt den alten Wert, bis das Licht der Maschine ankommt.
 	_shader_held = ((breakdown.get("rig", {}) as Dictionary).get("growth_all", {}) as Dictionary).duplicate()
-	_note_rig_take(run.note_take(harvest_key, breakdown, active_kinds, dice.face_indices))
+	_note_rig_take(run.note_take(taken_key, breakdown, active_kinds, dice.face_indices))
 	# Parallelschaltungen und Tscherenkow-Krits ziehen Energie. Ausgeben animiert nicht -
 	# der Speicher zieht sich still aus energy_changed nach.
 	report.energy_spent = int(breakdown.get("energy_spent", 0))
@@ -10464,10 +10400,6 @@ func _on_take_button_pressed() -> void:
 		var banked := run.energy
 		run.book_copper_energy(report.copper_energy)
 		_play_hub_energy_volley(run.energy - banked)
-	# Der Schild feuert NICHT beim Zählen - er wehrt einen Verlust ab und braucht
-	# darum seinen eigenen Auslöser.
-	for slot in report.blocked:
-		_flare_runes(slot, true)
 	# Nur der REST des Zug-Geldes: was an einer Zündung hing (Goldseiten,
 	# Seelen-Geld), ist längst gebucht - Paket für Paket in seinem Moment.
 	var take_money := report.money
@@ -10873,8 +10805,7 @@ func _play_die_pulse(pulse: Dictionary, slot: int, die_px: Vector2, gain_px: Vec
 		if not await _score_arrival_gap(ctravel):
 			return false
 	# Krit-Schläge dieser Auslösung, EINZELN: der Würfel blitzt je Schlag erneut,
-	# dann schlägt der heiße Komet am Mult ein (Hit-Stop, Stoßwellen). Ein veredelter
-	# Rubin im Härteofen schlägt darum zweimal ×2 statt einmal ×4.
+	# dann schlägt der heiße Komet am Mult ein (Hit-Stop, Stoßwellen).
 	for crit: Dictionary in pulse.get("crit_steps", []):
 		var crit_x := float(crit["crit_x"])
 		var crit_indices: Array = crit["charm_indices"]
@@ -11218,7 +11149,7 @@ func _play_part_scored_beat(keys: Array) -> void:
 			elif part.id == ComboPart.POWER_PICKUP:
 				_flash_part_socket(key, slot)
 	_part_money_shown = 0
-	_play_rune_energy_volley(_part_energy_shown)
+	_play_pit_energy_volley(_part_energy_shown)
 	_part_energy_shown = 0
 	_release_part_growth()
 
@@ -11469,28 +11400,6 @@ func _flash_scoring_die(slot: int) -> void:
 		return
 	var tint: Color = DiceController.KIND_TINTS.get(dice.slot_defs[slot].style_id, Color.WHITE)
 	_flash_die_tint(dice.face_displays[slot], tint, Vector3.ONE * DiceTrayView.DIE_SCALE)
-	_flare_runes(slot)
-
-## Runen-Ausbruch im Aktivierungs-Puls: der Rune flammt auf und fällt zurück auf
-## sein Ruhe-Schimmern. Die Essenz glüht durchgehend weiter - die zeitliche
-## Signatur trennt die beiden Licht-Systeme.
-## block = der Schutz-Blitz des Schilds (ein verhinderter Schrumpf), sonst die
-## Wertungs-Bewegung des jeweiligen Runen.
-func _flare_runes(slot: int, block := false) -> void:
-	var display: DieFaceDisplay = dice.face_displays[slot]
-	if display == null:
-		return
-	# NUR die obere Seite: der Rune gehört der Seite, die gewertet wird - eine
-	# Seitenfläche, die mitleuchtet, behauptet eine Wirkung, die es nicht gibt.
-	var face_index: int = dice.face_indices[slot] if slot < dice.face_indices.size() else -1
-	display.flare_runes(1.0, face_index, block)
-	var tween := create_tween()
-	tween.tween_method(func(strength: float) -> void:
-		if is_instance_valid(display):
-			display.flare_runes(strength, face_index, block), 1.0, 0.0, RUNE_FLARE_TIME)
-	# Die Grubenkarte blitzt im selben Takt mit, sofern sie diesen Würfel zeigt.
-	if table_screen != null and slot < dice.slot_defs.size():
-		table_screen.flare_pit_runes(dice.slot_defs[slot], face_index, RUNE_FLARE_TIME)
 
 ## Kleiner Größen-Pop eines Goldlichts, wenn sein Würfel gezählt wird.
 func _pulse_glow(glow: Control) -> void:
@@ -11767,7 +11676,7 @@ func _refresh_test_materials_button() -> void:
 		table_screen.hub.set_test_materials_label(label)
 
 ## Testlieferung: TEST_PACK_COUNT Datenkarten je Sorte ins Regal - Zahlen,
-## Material, Runen und der Sonderbestand. Rührt die Würfel nicht an, darum auch
+## Material und der Sonderbestand. Rührt die Würfel nicht an, darum auch
 ## kein Rundenneustart; mehrfaches Drücken legt nach.
 func _on_test_engravings_pressed() -> void:
 	if run == null:
@@ -14397,7 +14306,7 @@ func _log_socket_state() -> Dictionary:
 	return {"layout": ComboPart.copy_layout(layout), "dimmed": dimmed}
 
 ## Die liegende Grube als Chronik-Zeilen. Aufgezeichnet wird die SEITE, nicht nur
-## der Wert: Material und Rune hängen an ihr, und ein Wert kann auf
+## der Wert: das Material hängt an ihr, und ein Wert kann auf
 ## mehreren Seiten stehen.
 func _log_pit_state() -> Array[Dictionary]:
 	var pit: Array[Dictionary] = []

@@ -5,7 +5,6 @@ extends GutTest
 func test_engraving_packs_map_to_their_category() -> void:
 	assert_eq(Pack.number_pack().engraving_category(), Engraving.CATEGORY_NUMBER)
 	assert_eq(Pack.material_pack().engraving_category(), Engraving.CATEGORY_MATERIAL)
-	assert_eq(Pack.dice_mod_pack().engraving_category(), Engraving.CATEGORY_DICE)
 
 func test_there_is_no_dice_pack_sort_any_more() -> void:
 	# Würfel werden nie versiegelt - sie gehen als Ware ins Ausgabefach.
@@ -27,21 +26,14 @@ func test_the_mixed_pack_is_gone() -> void:
 	assert_false(Pack.TYPE_NAMES.has("mixed"))
 	assert_false(Pack.SHELF_WEIGHTS.has("mixed"))
 
-func test_the_rune_pack_is_on_the_shelf_now() -> void:
-	var pack := Pack.dice_mod_pack()
-	assert_eq(pack.price, Pack.DICE_MOD_PRICE)
-	assert_gt(pack.price, 0, "es ist Ware, kein reiner Automaten-Gewinn mehr")
-	assert_true(Pack.SHELF_WEIGHTS.has(Pack.TYPE_DICE_MOD), "und liegt darum im Regal")
-
 func test_shelf_weights_are_the_authored_ones() -> void:
 	assert_eq(int(Pack.SHELF_WEIGHTS[Pack.TYPE_NUMBER]), 6)
-	assert_eq(int(Pack.SHELF_WEIGHTS[Pack.TYPE_MATERIAL]), 3)
-	assert_eq(int(Pack.SHELF_WEIGHTS[Pack.TYPE_DICE_MOD]), 2)
+	assert_eq(int(Pack.SHELF_WEIGHTS[Pack.TYPE_MATERIAL]), 4)
+	assert_eq(Pack.SHELF_WEIGHTS.size(), 2, "nur Zahlen und Material")
 
 func test_prices_are_the_authored_ones() -> void:
 	assert_eq(Pack.number_pack().price, 4)
 	assert_eq(Pack.material_pack().price, 5)
-	assert_eq(Pack.dice_mod_pack().price, 6)
 
 func test_every_shelf_sort_really_rolls() -> void:
 	var seen := {}
@@ -65,18 +57,52 @@ func test_fixed_engraving_pack_carries_its_piece_sealed() -> void:
 	assert_eq(pack.fixed_engraving.id, DieMaterial.GOLD)
 
 func test_fixed_engraving_pack_sorts_every_category() -> void:
-	assert_eq(Pack.fixed_engraving_pack(Engraving.doping()).type, Pack.TYPE_MATERIAL)
-	assert_eq(Pack.fixed_engraving_pack(Engraving.pointer_engraving()).type, Pack.TYPE_DICE_MOD)
-	assert_eq(Pack.pack_type_for_category(Engraving.CATEGORY_DICE), Pack.TYPE_DICE_MOD)
+	assert_eq(Pack.fixed_engraving_pack(Engraving.material_engraving(
+		DieMaterial.by_id(DieMaterial.QUARTZ), Engraving.Rarity.RARE)).type, Pack.TYPE_MATERIAL)
+	assert_eq(Pack.fixed_engraving_pack(Engraving.pointer_engraving()).type, Pack.TYPE_NUMBER)
+	assert_eq(Pack.shelf_of(Pack.fixed_engraving_pack(Engraving.pointer_engraving())),
+		Pack.SHELF_SPECIAL, "der Pointer liegt im Sonderbestand")
 
 # --- Sonderposten: Einzelstueck im Regal, starke Karte im Hinterzimmer ---------
 
 func test_a_fixed_pack_holds_one_piece_by_default() -> void:
-	var pack := Pack.fixed_engraving_pack(Engraving.doping())
+	var pack := Pack.fixed_engraving_pack(Engraving.pointer_engraving())
 	assert_eq(pack.count, Pack.ENGRAVING_PACK_COUNT)
 	assert_eq(pack.price, 0, "gefunden oder abgegossen wird gratis")
-	assert_eq(pack.fixed_engraving.id, Engraving.DOPING)
-	assert_eq(pack.type, Pack.TYPE_MATERIAL, "die Kategorie entscheidet die Sorte")
+	assert_eq(pack.fixed_engraving.id, Engraving.POINTER)
+	assert_eq(pack.type, Pack.TYPE_NUMBER, "ohne eigene Sorte fällt er auf die Zahlen")
+
+# --- Material-Stufe der Stempel -------------------------------------------------
+
+func _cell_levels(pack: Pack) -> Array:
+	var out := []
+	for entry in pack.stamp.cells:
+		out.append(StampNet.cell_level(entry["cell"]))
+	return out
+
+func test_a_loose_material_stamp_is_level_one() -> void:
+	for level in _cell_levels(Pack.material_pack()):
+		assert_eq(level, 1)
+
+func test_a_material_stamp_can_carry_level_two() -> void:
+	var pack := Pack.material_pack(null, 2)
+	for level in _cell_levels(pack):
+		assert_eq(level, 2)
+	assert_eq(int((pack.stamp.view()["cells"] as Array)[0]["level"]), 2, "die Ansicht kennt die Stufe")
+
+func test_the_level_two_chance_follows_the_pack_quality() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var chances: Array[float] = []
+	for quality in CardPack.QUALITY_LEVEL2_CHANCES.size():
+		var hits := 0
+		for i in 2000:
+			if CardPack.roll_material_level(quality, rng) == 2:
+				hits += 1
+		chances.append(hits / 2000.0)
+		assert_almost_eq(chances[quality], float(CardPack.QUALITY_LEVEL2_CHANCES[quality]), 0.04)
+	assert_lt(chances[0], chances[1])
+	assert_lt(chances[1], chances[2])
 
 ## Die STARKE Karte des Schwarzmarkts (2026-10-29): EINE Karte, mehrere Zellen.
 func test_a_strong_fixed_pack_is_one_card_with_several_cells() -> void:
@@ -85,7 +111,6 @@ func test_a_strong_fixed_pack_is_one_card_with_several_cells() -> void:
 	assert_eq(pack.fixed_engraving.id, Engraving.POINTER)
 	assert_eq(pack.stamp.size(), 1, "der Pointer prägt als Punkt")
 	assert_true(pack.description.contains("3 Seiten"), "die Stärke steht auf der Karte")
-	assert_eq(pack.type, Pack.TYPE_DICE_MOD)
 
 ## Der Sonderposten-Platz führt zwei Familien: das Gravur-Einzelstück zum flachen
 ## Preis und die Katalysator-Kassette zu ihrem eigenen. Nichts Drittes.
@@ -165,7 +190,7 @@ func test_a_catalyst_carries_no_engraving() -> void:
 ## Die Gewichtstabelle IST die Regel: Gravur 30, je 10 für jeden Katalysator des
 ## Regals und jeden Operator.
 func test_the_special_roll_weights_are_the_documented_table() -> void:
-	assert_eq(int(Pack.SPECIAL_ROLL_WEIGHTS[Pack.SPECIAL_ENGRAVING]), 30)
+	assert_eq(int(Pack.SPECIAL_ROLL_WEIGHTS[Pack.SPECIAL_ENGRAVING]), 5, "nur noch der Pointer")
 	var rest := 0
 	for id in Pack.catalyst_ids() + StampNet.OPERATOR_IDS:
 		assert_eq(int(Pack.SPECIAL_ROLL_WEIGHTS[id]), 10, "%s" % id)
@@ -184,14 +209,14 @@ func test_the_size_stands_in_the_name() -> void:
 		"Große Zahlen-Stempel")
 	assert_eq(Pack.tiered(Pack.material_pack(), Pack.TIER_KOLOSSAL).display_name,
 		"Kolossale Material-Stempel")
-	assert_eq(Pack.tiered(Pack.dice_mod_pack(), Pack.TIER_NORMAL).display_name,
-		"Runen-Stempel", "der Standard bleibt unmarkiert")
+	assert_eq(Pack.tiered(Pack.material_pack(), Pack.TIER_NORMAL).display_name,
+		"Material-Stempel", "der Standard bleibt unmarkiert")
 
 func test_the_price_climbs_with_the_size() -> void:
 	assert_eq(Pack.tiered(Pack.number_pack(), Pack.TIER_GROSS).price, 10)
 	assert_eq(Pack.tiered(Pack.number_pack(), Pack.TIER_KOLOSSAL).price, 18)
-	assert_eq(Pack.tiered(Pack.dice_mod_pack(), Pack.TIER_GROSS).price, 15)
-	assert_eq(Pack.tiered(Pack.dice_mod_pack(), Pack.TIER_KOLOSSAL).price, 27)
+	assert_eq(Pack.tiered(Pack.material_pack(), Pack.TIER_GROSS).price, 13)
+	assert_eq(Pack.tiered(Pack.material_pack(), Pack.TIER_KOLOSSAL).price, 23)
 
 func test_only_pressable_packs_carry_a_size() -> void:
 	var catalyst := Pack.catalyst(Pack.CATALYST_GROUND)

@@ -771,7 +771,7 @@ func reader_state(k: int) -> Dictionary:
 		elif not _cer.is_empty():
 			pinned = true
 	return {"uid": uid, "tint": StampStick.tint_of(pack), "cells": StampStick.cells_of(pack, turns),
-		"turns": turns, "word": StampStick.word_of(pack), "charges": pack.charges,
+		"level": StampStick.level_of(pack), "turns": turns, "word": StampStick.word_of(pack), "charges": pack.charges,
 		"charges_max": pack.charges_max, "active": active_uid() == uid, "pinned": pinned,
 		"discharge": discharge, "deny": deny_now}
 
@@ -1502,14 +1502,12 @@ func _preview() -> Array:
 
 static func _differs(a: DieDefinition, b: DieDefinition, face: int) -> bool:
 	return (a.faces[face] != b.faces[face] or a.materials[face] != b.materials[face]
-		or a.levels[face] != b.levels[face] or a.runes[face] != b.runes[face]
-		or a.second_runes[face] != b.second_runes[face])
+		or a.levels[face] != b.levels[face])
 
 static func _signature(def: DieDefinition) -> String:
 	if def == null:
 		return "-"
-	return var_to_str([def.faces, def.materials, def.levels, def.runes, def.second_runes,
-		def.third_runes, def.essence_id])
+	return var_to_str([def.faces, def.materials, def.levels, def.essence_id])
 
 func _refresh() -> void:
 	_changed.clear()

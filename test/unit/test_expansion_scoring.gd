@@ -18,21 +18,18 @@ func _s(list: Array) -> Array[int]:
 	out.assign(list)
 	return out
 
-func _die(value: int, material := "", rune := "", essence := "") -> DieDefinition:
+func _die(value: int, material := "", essence := "") -> DieDefinition:
 	var d := DieDefinition.fixed(value, "t%d" % value)
 	for f in 6:
 		if material != "":
 			d.set_face_material(f, material)
-		if rune != "":
-			d.set_rune(f, rune)
 	d.essence_id = essence
 	return d
 
-func _block(values: Array, materials: Array = [], runes: Array = []) -> Array:
+func _block(values: Array, materials: Array = []) -> Array:
 	var out: Array = []
 	for i in values.size():
-		out.append(_die(int(values[i]), String(materials[i]) if i < materials.size() else "",
-			String(runes[i]) if i < runes.size() else ""))
+		out.append(_die(int(values[i]), String(materials[i]) if i < materials.size() else ""))
 	return out
 
 ## Patch id → Rig mit n Exemplaren (Firmware einmal), die Expansion kommt mit.
@@ -97,12 +94,12 @@ func _finish() -> void:
 
 func _observe() -> String:
 	var faces := 0
-	var runes := 0
+	var materials := []
 	for d in run.owned_pool:
 		for f in 6:
 			faces += d.faces[f]
-			runes += d.runes_on(f).size()
-	return str([log_lines, run.money, run.energy, run.round_points, run.round_scores, run.pot.gems, run.pot.keeps, faces, runes,
+		materials.append(d.materials)
+	return str([log_lines, run.money, run.energy, run.round_points, run.round_scores, run.pot.gems, run.pot.keeps, faces, materials,
 		run.combo_growth, run.shader_growth, run.shop_price(100), run.credit_limit(), run.pot_payout_pending,
 		engine.block_sizes.size(), run.rig.version_charge, run.rig.loop_count, run.rig.training_rounds])
 
@@ -190,8 +187,10 @@ func _sc_prognose(setup: Callable) -> String:
 func _sc_shader(setup: Callable) -> String:
 	var blocks: Array = []
 	for b in 5:
-		blocks.append(_block([5, 5, 5, 5, 1, 8], [DieMaterial.RUBY, DieMaterial.RUBY, DieMaterial.RUBY, DieMaterial.AMBER],
-			["", "", "", Rune.HARVEST]))
+		var block := _block([5, 5, 5, 5, 1, 8], [DieMaterial.RUBY, DieMaterial.RUBY, DieMaterial.RUBY, DieMaterial.AMBER])
+		for f in 6:
+			(block[0] as DieDefinition).set_face_material(f, DieMaterial.RUBY, 3)
+		blocks.append(block)
 	_new_run(blocks, setup)
 	_begin(100000)
 	_hand(3)
@@ -220,8 +219,8 @@ func _sc_hot_swap(setup: Callable) -> String:
 func _sc_runtime(setup: Callable) -> String:
 	var blocks: Array = []
 	for b in 5:
-		blocks.append(_block([5, 5, 5, 5, 5, 5], ["", "", DieMaterial.GLASS, DieMaterial.GLASS, DieMaterial.GLASS],
-			[Rune.ECHO, Rune.HARVEST, Rune.SHIELD]))
+		blocks.append(_block([5, 5, 5, 5, 5, 5], [DieMaterial.QUARTZ, "", DieMaterial.GLASS, DieMaterial.QUARTZ,
+			DieMaterial.GLASS]))
 	_new_run(blocks, setup)
 	_begin(100000)
 	_hand(2)
@@ -231,7 +230,8 @@ func _sc_runtime(setup: Callable) -> String:
 func _sc_recursion(setup: Callable) -> String:
 	var blocks: Array = []
 	for b in 5:
-		blocks.append(_block([6, 6, 6, 6, 6, 6], [], [Rune.ECHO, Rune.ECHO, Rune.ECHO, Rune.ECHO, Rune.ECHO, Rune.ECHO]))
+		blocks.append(_block([6, 6, 6, 6, 6, 6], [DieMaterial.QUARTZ, DieMaterial.QUARTZ, DieMaterial.QUARTZ,
+			DieMaterial.QUARTZ, DieMaterial.QUARTZ, DieMaterial.QUARTZ]))
 	_new_run(blocks, setup, [Charm.rabbits_foot()])
 	_begin(100000)
 	_hand(3)
@@ -466,10 +466,10 @@ func test_hot_swap_is_silent_under_the_anchor_and_plug_and_play_fires_the_landin
 	_throw([0])
 	assert_eq(engine.last_swap["fires"].size(), 0, "unter dem Anker löst nichts aus")
 
-func test_runtime_passes_runes_without_changing_dice() -> void:
+func test_runtime_passes_quartz_without_changing_dice() -> void:
 	var blocks: Array = []
 	for b in 5:
-		blocks.append(_block([5, 5, 5, 5, 5, 5], [], [Rune.ECHO]))
+		blocks.append(_block([5, 5, 5, 5, 5, 5], [DieMaterial.QUARTZ]))
 	_new_run(blocks, func(r: ExpansionRig) -> void: r.add(Expansion.RUNTIME))
 	_begin(100000)
 	_throw()
@@ -478,14 +478,17 @@ func test_runtime_passes_runes_without_changing_dice() -> void:
 	for step: Dictionary in taken["breakdown"]["die_steps"]:
 		if int(step["slot"]) == 1:
 			groups = step["die_triggers"]
-	assert_eq(groups[0]["firings"].size(), 2, "das Echo von links zündet den rechten Nachbarn zweimal")
-	assert_true(run.owned_pool[1].runes_on(0).is_empty(), "der Würfel selbst trägt keine Rune")
+	assert_eq(groups[0]["firings"].size(), 2, "das Quarz von links zündet den rechten Nachbarn zweimal")
+	for f in 6:
+		assert_eq(run.owned_pool[1].materials[f], "", "der Würfel selbst trägt kein Quarz")
 
 func test_recursion_plan_is_mirrored_by_every_run() -> void:
 	var blocks: Array = []
 	for b in 5:
-		blocks.append(_block([6, 6, 6, 6, 6, 6], [DieMaterial.GOLD, DieMaterial.BONE], [Rune.ECHO, Rune.ECHO]))
-	_new_run(blocks, func(r: ExpansionRig) -> void: install(r, Patch.BRANCHING, 5), [Charm.rabbits_foot()])
+		blocks.append(_block([6, 6, 6, 6, 6, 6], [DieMaterial.QUARTZ, DieMaterial.BONE]))
+	_new_run(blocks, func(r: ExpansionRig) -> void:
+		r.add(Expansion.RUNTIME)
+		install(r, Patch.BRANCHING, 5), [Charm.rabbits_foot()])
 	seed(SEED)
 	_begin(100000)
 	_throw()
@@ -517,8 +520,7 @@ const SWEEP_CHARMS := [Charm.RABBITS_FOOT, Charm.ECHO_CHAMBER, Charm.WATERFALL, 
 	Charm.EQUALIZER, Charm.FULL_COUNTER, Charm.METRONOME, Charm.SIX_PACK, Charm.PROTECTION_MONEY]
 const SWEEP_SOULS := [Essence.ARGON, Essence.XENON, Essence.OXYGEN, Essence.FIREDAMP, Essence.NITROGEN]
 const SWEEP_MATERIALS := ["", "", DieMaterial.RUBY, DieMaterial.AMBER, DieMaterial.GLASS, DieMaterial.BONE,
-	DieMaterial.GOLD, DieMaterial.COPPER]
-const SWEEP_RUNES := ["", "", "", Rune.ECHO, Rune.SHIELD, Rune.HARVEST]
+	DieMaterial.GOLD, DieMaterial.COPPER, DieMaterial.QUARTZ, DieMaterial.QUARTZ]
 
 func _random_rig(rng: RandomNumberGenerator) -> ExpansionRig:
 	var rig := ExpansionRig.new()
@@ -563,7 +565,6 @@ func test_breakdown_total_matches_scoring_for_random_rigs() -> void:
 			ids.append(SWEEP_CHARMS[rng.randi_range(0, SWEEP_CHARMS.size() - 1)])
 		var dice: Array[int] = []
 		var mats: Array[String] = []
-		var runes := {}
 		var essences := {}
 		var defs: Array[DieDefinition] = []
 		var faces: Array[int] = []
@@ -571,10 +572,7 @@ func test_breakdown_total_matches_scoring_for_random_rigs() -> void:
 			var v := rng.randi_range(1, 6) if rng.randf() < 0.7 else 5
 			dice.append(v)
 			mats.append(SWEEP_MATERIALS[rng.randi_range(0, SWEEP_MATERIALS.size() - 1)])
-			var rune: String = SWEEP_RUNES[rng.randi_range(0, SWEEP_RUNES.size() - 1)]
-			var d := _die(v, mats[i], rune)
-			if rune != "":
-				runes[i] = [rune] as Array[String]
+			var d := _die(v, mats[i])
 			if rng.randf() < 0.15:
 				d.essence_id = SWEEP_SOULS[rng.randi_range(0, SWEEP_SOULS.size() - 1)]
 				essences[i] = d.essence_id
@@ -583,7 +581,7 @@ func test_breakdown_total_matches_scoring_for_random_rigs() -> void:
 		var parts := {}
 		if rng.randf() < 0.3:
 			parts[DiceScoring.TWO_KIND] = [ComboPart.relay(), ComboPart.capacitor(), null]
-		var ctx := {DiceScoring.CTX_RUNES: runes, DiceScoring.CTX_ESSENCES: essences,
+		var ctx := {DiceScoring.CTX_ESSENCES: essences,
 			DiceScoring.CTX_HANDS_TAKEN: rng.randi_range(0, 2)}
 		ctx.merge(game.rig_score_ctx())
 		var key: String = DiceScoring.best_hand(dice, ids, false, mats, parts, ctx)["key"]

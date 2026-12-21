@@ -25,7 +25,7 @@ const ITEM_PART := "part"
 const ITEM_SOUL := "soul"
 const ITEM_CHARM := "charm"
 
-const STAMP_TYPES: Array[String] = [Pack.TYPE_NUMBER, Pack.TYPE_MATERIAL, Pack.TYPE_DICE_MOD]
+const STAMP_TYPES: Array[String] = [Pack.TYPE_NUMBER, Pack.TYPE_MATERIAL]
 ## Lose Stempel sind höchstens Groß (Pack.loose_tier).
 const STAMP_TIERS: Array[int] = [Pack.TIER_GROSS, Pack.TIER_NORMAL]
 const PART_RARITIES: Array[String] = [ComboPart.RARITY_LEGENDARY, ComboPart.RARITY_EPIC,
@@ -295,8 +295,6 @@ static func _plain_stamp(pack_type: String, rng: RandomNumberGenerator) -> Pack:
 	match pack_type:
 		Pack.TYPE_MATERIAL:
 			return Pack.material_pack(rng)
-		Pack.TYPE_DICE_MOD:
-			return Pack.dice_mod_pack(rng)
 	return Pack.number_pack(rng)
 
 static func _add_cash(items: Array[Dictionary], money_points: int, energy: int) -> void:

@@ -45,17 +45,18 @@ const GOLD := Color(0.9, 0.7, 0.3)
 const SCREEN_COLOR := Color(0.012, 0.016, 0.026)
 const LAMP_ON := Color(0.95, 0.92, 0.84)
 const LAMP_OFF := Color(0.07, 0.07, 0.09)
-## Deckel je Sorte: Onyx-Lack, Quarz, Basalt, Platine.
+## Deckel je Sorte: Onyx-Lack, Quarz, Platine.
 const DECK_COLORS := {
 	Engraving.CATEGORY_NUMBER: Color(0.035, 0.035, 0.042),
 	Engraving.CATEGORY_MATERIAL: Color(0.13, 0.07, 0.11),
-	Engraving.CATEGORY_DICE: Color(0.075, 0.075, 0.08),
 	Pack.SHELF_SPECIAL: Color(0.04, 0.035, 0.08),
 }
 const SKIN := preload("res://assets/shaders/stick_skin.gdshader")
 const MATERIALIZE_FROM := 0.05
 const MATERIALIZE_TIME := 0.3
 const BURN_TIME := 0.35
+## Die Terrasse einer höheren Stufe steht heller als ihr Pixel.
+const TERRACE_LIGHTEN := 0.45
 
 var pack: Pack
 var _state := STATE_LOOSE
@@ -76,6 +77,8 @@ var across := false
 var _hovered := false
 var _edge_skin: ShaderMaterial
 var _raster_skin: ShaderMaterial
+var _terrace_skin: ShaderMaterial
+var _level := 1
 var _scale_tween: Tween
 var _burning := false
 var _from_pos := Vector3.ZERO
@@ -98,7 +101,7 @@ static func cells_of(p: Pack, turns := 0) -> Array[Vector2i]:
 		return p.stamp.offsets(turns)
 	return [Vector2i.ZERO] as Array[Vector2i]
 
-## Der EINE Wert in Kurzform („+2“, „RUB“, „×2“, Seele „O 8“); Runen zeigen ihr Zeichen (leer).
+## Der EINE Wert in Kurzform („+2“, „RUB“, „×2“, Seele „O 8“).
 static func word_of(p: Pack) -> String:
 	if p == null:
 		return ""
@@ -114,22 +117,27 @@ static func word_of(p: Pack) -> String:
 			return "+%d" % int(cell.get("value", 0))
 		StampNet.KIND_FACTOR:
 			return StampNet.factor_glyph(int(cell.get("value", 1)))
-		StampNet.KIND_RUNE:
-			return ""
 		StampNet.KIND_POINTER:
 			return "PFL"
-		StampNet.KIND_DOPE:
-			return "VER"
 	return BossStamp.cell_name(cell).left(3).to_upper()
 
-## Die Rune eines Runen-Stempels (null = keine).
-static func rune_of(p: Pack) -> Rune:
+## Stufe eines Material-Stempels (alle Zellen gleich); 1 für jeden anderen Stempel.
+static func level_of(p: Pack) -> int:
 	if p == null or p.stamp == null or p.stamp.size() == 0:
-		return null
+		return 1
 	var cell := p.stamp.cell_at(0)
-	if StampNet.kind_of(cell) != StampNet.KIND_RUNE:
-		return null
-	return Rune.by_id(String(cell.get("id", "")))
+	return StampNet.cell_level(cell) if StampNet.kind_of(cell) == StampNet.KIND_MATERIAL else 1
+
+## Ein Pixel der Mini-Form samt Terrassen seiner Stufe (je Stufe über 1 eine kleinere, höhere
+## Platte nach DieMaterial.terrace_rect); [Quader, Terrassen].
+static func pixel_boxes(side: float, height: float, at: Vector3, level: int) -> Array:
+	var base := StationParts.cube(Vector3(side, height, side), at)
+	var steps: Array[Transform3D] = []
+	var inlay := Rect2(Vector2.ONE * -side * 0.5, Vector2.ONE * side)
+	for tier in range(2, mini(level, DieMaterial.MAX_LEVEL) + 1):
+		var edge := DieMaterial.terrace_rect(inlay, tier).size.x
+		steps.append(StationParts.cube(Vector3(edge, height, edge), at + Vector3.UP * height * float(tier - 1)))
+	return [base, steps]
 
 ## Liegend, freies Ende Bild-oben (+X), Deckel lesbar.
 static func basis_flat() -> Basis:
@@ -305,7 +313,8 @@ func _write_display() -> void:
 	var cap := maxi(pack.charges_max if pack != null else 0, 0)
 	_word = word_of(pack)
 	_cells = cells_of(pack)
-	var key := var_to_str([_word, _cells, cap, _tint, across])
+	_level = level_of(pack)
+	var key := var_to_str([_word, _cells, cap, _tint, across, _level])
 	if key == _display_key and _display != null:
 		return
 	_display_key = key
@@ -324,29 +333,27 @@ func _write_display() -> void:
 	var mid := (low + high) * 0.5
 	var pitch := raster_pitch()
 	var pixels: Array[Transform3D] = []
+	var steps: Array[Transform3D] = []
+	_terrace_skin = null
 	for at in _cells:
 		var d := (Vector2(at) - mid) * pitch
 		# Spalten laufen Bild-rechts, Reihen Bild-unten - flach wie quer.
 		var local := Vector3(-d.y, 0.0, d.x) if not across else Vector3(d.x, 0.0, d.y)
-		pixels.append(StationParts.cube(Vector3(pitch * PIXEL_SHARE, 0.012, pitch * PIXEL_SHARE),
-			Vector3(LENGTH - SCREEN_AT, THICK + 0.012, 0.0) + local))
+		var boxes := pixel_boxes(pitch * PIXEL_SHARE, 0.012,
+			Vector3(LENGTH - SCREEN_AT, THICK + 0.012, 0.0) + local, _level)
+		pixels.append(boxes[0])
+		steps.append_array(boxes[1])
 	_raster_skin = _skin(_tint * _raster_gain())
 	StationParts.swarm(_display, "Raster", pixels, _raster_skin)
-	var rune := rune_of(pack)
+	if not steps.is_empty():
+		_terrace_skin = _skin(_tint.lerp(Color.WHITE, TERRACE_LIGHTEN) * _raster_gain())
+		StationParts.swarm(_display, "Terrassen", steps, _terrace_skin)
 	var at_value := Vector3(LENGTH - VALUE_AT, THICK + 0.01, 0.0)
 	var upright := Basis(Vector3.UP, PI * 0.5) if across else Basis()
-	if rune != null:
-		var mesh := MeshInstance3D.new()
-		mesh.name = "Rune"
-		mesh.mesh = DrumFaceDress.glyph_mesh(rune.glyph, VALUE_H * 1.1, VALUE_H * 0.12, 0.0)
-		mesh.material_override = _skin(rune.tint)
-		mesh.transform = Transform3D(upright, at_value)
-		_display.add_child(mesh)
-	else:
-		var label := StationParts.label(_display, "Wert", _word, at_value, VALUE_H,
-			_tint.lerp(Color.WHITE, 0.35))
-		label.font = DieFaceDisplay.NUMBER_FONT
-		label.transform = Transform3D(upright * label.transform.basis, at_value)
+	var label := StationParts.label(_display, "Wert", _word, at_value, VALUE_H,
+		_tint.lerp(Color.WHITE, 0.35))
+	label.font = DieFaceDisplay.NUMBER_FONT
+	label.transform = Transform3D(upright * label.transform.basis, at_value)
 	for k in cap:
 		var skin := _skin(LAMP_OFF)
 		var lamp := StationParts.cyl(_display, "Ladung%d" % k, LAMP_R, 0.03,
@@ -391,6 +398,9 @@ func set_hovered(on: bool) -> void:
 		_edge_skin.set_shader_parameter("base", Color(_tint * _edge_gain(), 1.0))
 	if _raster_skin != null:
 		_raster_skin.set_shader_parameter("base", Color(_tint * _raster_gain(), 1.0))
+	if _terrace_skin != null:
+		_terrace_skin.set_shader_parameter("base",
+			Color(_tint.lerp(Color.WHITE, TERRACE_LIGHTEN) * _raster_gain(), 1.0))
 
 func hovered() -> bool:
 	return _hovered

@@ -6,7 +6,7 @@ class_name EssenceEffects
 ##
 ## AUSLÖSE-MATHE (Invariante): genau ZWEI Achsen, die sich multiplizieren -
 ## Würfel-Trigger (Essenz-Faktor, Echo-Kammer, Sauerstoff/Sonnenwind) × Seiten-
-## Trigger (Echo, Hasenpfote & Co.). INNERHALB einer Achse addiert alles.
+## Trigger (Quarz, Hasenpfote & Co.). INNERHALB einer Achse addiert alles.
 ## Mehr Achsen gibt es nicht, darum kann nichts explodieren.
 
 ## Radon strahlt auf jeden anderen Würfel der Kombination; die Bleischürze hebt
@@ -273,7 +273,7 @@ static func round_crit_offset(charm_ids: Array[String], round_crits: int) -> int
 ## Radon strahlt: bei JEDER seiner Zündungen wachsen die oberen Seiten aller
 ## ANDEREN gewerteten Würfel DAUERHAFT um +2 Augen - unter der Bleischürze um +3.
 ## Die Augen wandern also wirklich (Miasma-Grammatik ins Positive); ein Gewinn
-## wird nie geblockt, Stickstoff und Schild wehren nur Verluste ab.
+## wird nie geblockt, Stickstoff wehrt nur Verluste ab.
 static func radon_eye_gift(essence_ids: Array[String], charm_ids: Array[String] = []) -> int:
 	if not essence_ids.has(Essence.RADON):
 		return 0
@@ -388,13 +388,12 @@ static func all_faces_growth(essence_id: String, charm_ids: Array[String] = [], 
 		return face_growth(essence_id, charm_ids, value)
 	return 0
 
-## Firnis: seine Materialseiten zählen in der WERTUNG als veredelt - nie in der
-## Def, die Nehmen-Effekte rechnen weiter mit dem echten Zustand.
+## Firnis: seine Materialseiten zählen in der WERTUNG eine Stufe höher - nie in der
+## Def, die Nehmen-Effekte rechnen weiter mit der echten Stufe.
 static func level_boost(essence_id: String) -> int:
 	return 1 if essence_id == Essence.VARNISH else 0
 
-## Zustand, mit dem die WERTUNG rechnet. Eine nackte Seite bleibt nackt (der
-## Firnis legt auf Glasur, nicht auf Schale), veredelt bleibt veredelt.
+## Stufe, mit der die WERTUNG rechnet. Eine nackte Seite bleibt nackt, Stufe 3 bleibt 3.
 static func boosted_level(level: int, essence_ids: Array[String]) -> int:
 	var boost := level_boost_of(essence_ids)
 	if level <= 0 or boost <= 0:
@@ -413,7 +412,7 @@ static func always_scored_of(sets: Dictionary, slot: int) -> bool:
 
 ## Die Seiten, die das RÖNTGENLICHT mitwertet: die Gegenseite, einmal je
 ## WÜRFEL-Trigger (ein Argon-Röntgen-Würfel belichtet also zweimal). Keine
-## Chance, keine Kette, keine Runen; das Glied hängt hinter dem
+## Chance, keine Kette; das Glied hängt hinter dem
 ## Zündungs-Batch seines Antritts.
 static func essence_link_faces(die: DieDefinition, up_face: int, essence_ids: Array[String]) -> Array[int]:
 	var faces: Array[int] = []
@@ -577,7 +576,7 @@ static func combo_part_mult_of(essence_ids: Array[String], part_count: int, char
 		total += combo_part_mult(essence_id, part_count, charm_ids)
 	return total
 
-## Veredelungs-Aufschlag der Wertung (Firnis) - das Maximum, nie die Summe.
+## Stufen-Aufschlag der Wertung (Firnis) - das Maximum, nie die Summe.
 static func level_boost_of(essence_ids: Array[String]) -> int:
 	var best := 0
 	for essence_id in essence_ids:

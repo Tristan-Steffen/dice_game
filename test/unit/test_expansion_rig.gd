@@ -100,7 +100,7 @@ func test_offers_respect_conditions() -> void:
 	var rng := _rng(3)
 	for i in 100:
 		var rig := ExpansionRig.new()
-		var offered := rig.offers({"materials": 0, "runes": 0, "retriggers": 0}, rng)
+		var offered := rig.offers({"materials": 0, "quartz": 0, "retriggers": 0}, rng)
 		assert_eq(offered.size(), ExpansionRig.OFFER_COUNT)
 		for key in offered:
 			assert_false([Expansion.SHADER, Expansion.RUNTIME, Expansion.RECURSION].has(key), key)
@@ -109,7 +109,7 @@ func test_offers_respect_conditions() -> void:
 	rig.add(Expansion.ROLLBACK)
 	var seen := {}
 	for i in 300:
-		for key in rig.offers({"materials": 1, "runes": 1, "retriggers": 1}, rng):
+		for key in rig.offers({"materials": 1, "quartz": 1, "retriggers": 1}, rng):
 			assert_false(rig.has(key))
 			seen[key] = true
 	assert_eq(seen.size(), Expansion.IDS.size() - 1)

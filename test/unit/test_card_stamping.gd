@@ -78,14 +78,77 @@ func test_the_raster_rounds_only_its_face() -> void:
 func test_the_prism_spreads_the_material_on_its_own_die() -> void:
 	var dice := _block()
 	var die: DieDefinition = dice[0]
-	die.set_face_material(0, "ruby")
-	die.dope(0)
+	die.set_face_material(0, DieMaterial.RUBY, 2)
 	_at(dice, BossStamp.operator_card(StampNet.OP_PRISM), 0, 0)
 	for n in DieDefinition.adjacent_faces(0):
-		assert_eq(die.materials[n], "ruby")
-		assert_eq(die.material_level(n), DieMaterial.MAX_LEVEL, "samt Veredelung")
+		assert_eq(die.materials[n], DieMaterial.RUBY)
+		assert_eq(die.material_level(n), 2, "samt Stufe")
 	assert_eq(die.materials[DieDefinition.opposite_face(0)], "", "die Gegenseite nicht")
 	assert_eq((dice[1] as DieDefinition).materials[0], "", "der Nachbar-Würfel nicht")
+
+func test_the_prism_keeps_a_higher_level_of_the_same_material() -> void:
+	var dice := _block()
+	var die: DieDefinition = dice[0]
+	die.set_face_material(0, DieMaterial.RUBY, 1)
+	var neighbors := DieDefinition.adjacent_faces(0)
+	die.set_face_material(neighbors[0], DieMaterial.RUBY, 3)
+	die.set_face_material(neighbors[1], DieMaterial.GOLD, 3)
+	_at(dice, BossStamp.operator_card(StampNet.OP_PRISM), 0, 0)
+	assert_eq(die.material_level(neighbors[0]), 3, "dasselbe Material behält Stufe 3")
+	assert_eq(die.materials[neighbors[1]], DieMaterial.RUBY)
+	assert_eq(die.material_level(neighbors[1]), 1, "fremdes Material wird samt Stufe überschrieben")
+
+# --- Material-Zellen: die Stufen-Regel -------------------------------------------
+
+func _material(id: String, level := 1) -> BossStamp:
+	return _punkt(StampNet.material_cell(id, level))
+
+func test_a_material_cell_gives_a_naked_face_its_level() -> void:
+	var dice := _block()
+	_at(dice, _material(DieMaterial.GOLD, 2), 0, 0)
+	assert_eq((dice[0] as DieDefinition).materials[0], DieMaterial.GOLD)
+	assert_eq((dice[0] as DieDefinition).material_level(0), 2)
+
+func test_a_foreign_material_is_overwritten_with_the_cell_level() -> void:
+	var dice := _block()
+	var die: DieDefinition = dice[0]
+	die.set_face_material(0, DieMaterial.RUBY, 3)
+	var result := _at(dice, _material(DieMaterial.GOLD, 1), 0, 0)
+	assert_eq(die.materials[0], DieMaterial.GOLD)
+	assert_eq(die.material_level(0), 1, "die fremde Stufe ist verloren")
+	assert_true((result["fizzled"] as Array).is_empty())
+
+func test_the_same_material_rises_one_level() -> void:
+	var dice := _block()
+	var die: DieDefinition = dice[0]
+	die.set_face_material(0, DieMaterial.RUBY, 1)
+	_at(dice, _material(DieMaterial.RUBY, 1), 0, 0)
+	assert_eq(die.material_level(0), 2, "Stempel 1 macht aus 1 eine 2")
+	_at(dice, _material(DieMaterial.RUBY, 2), 0, 0)
+	assert_eq(die.material_level(0), 3, "Stempel 2 macht aus 2 eine 3")
+
+func test_a_level_two_cell_raises_a_level_one_face_by_one_only() -> void:
+	var dice := _block()
+	var die: DieDefinition = dice[0]
+	die.set_face_material(0, DieMaterial.RUBY, 1)
+	_at(dice, _material(DieMaterial.RUBY, 2), 0, 0)
+	assert_eq(die.material_level(0), 2)
+
+func test_a_weaker_cell_fizzles_on_the_same_material() -> void:
+	var dice := _block()
+	var die: DieDefinition = dice[0]
+	die.set_face_material(0, DieMaterial.RUBY, 2)
+	var result := _at(dice, _material(DieMaterial.RUBY, 1), 0, 0)
+	assert_eq(die.material_level(0), 2, "Stempel 1 hebt keine 2")
+	assert_eq(String(result["fizzled"][0]["reason"]), CardStamping.FIZZLE_LEVEL)
+
+func test_level_three_is_the_end() -> void:
+	var dice := _block()
+	var die: DieDefinition = dice[0]
+	die.set_face_material(0, DieMaterial.RUBY, 3)
+	var result := _at(dice, _material(DieMaterial.RUBY, 2), 0, 0)
+	assert_eq(die.material_level(0), 3)
+	assert_eq(String(result["fizzled"][0]["reason"]), CardStamping.FIZZLE_LEVEL)
 
 func test_the_prism_fizzles_on_a_naked_face() -> void:
 	var result := _at(_block(), BossStamp.operator_card(StampNet.OP_PRISM), 0, 0)
@@ -96,15 +159,6 @@ func test_a_dead_operator_fizzles() -> void:
 	var result := _at(dice, BossStamp.operator_card("collector"), 0, 0)
 	assert_eq(String(result["fizzled"][0]["reason"]), CardStamping.FIZZLE_OPERATOR)
 	assert_eq((dice[0] as DieDefinition).faces[0], 3)
-
-func test_a_duplicate_rune_moves_to_a_free_slot_with_the_vacuum() -> void:
-	var dice := _block()
-	var die: DieDefinition = dice[0]
-	die.essence_id = Essence.VACUUM
-	var rune_id: String = Rune.all()[0].id
-	die.set_rune(0, rune_id)
-	_at(dice, _punkt(StampNet.rune_cell(rune_id)), 0, 0)
-	assert_eq(die.second_runes[0], rune_id)
 
 func test_the_soldering_iron_adds_the_pointer() -> void:
 	var dice := _block(2)

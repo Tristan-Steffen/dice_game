@@ -1,7 +1,7 @@
 extends RefCounted
 ## Ablation: sperrt Dinge aus dem Lauf. Eine Sperre heißt "art:id" wie im Protokoll
 ## (charm:top_hat, soul:argon, module:relay, condition:all_in, expansion:backup, patch:diff, card:number:t1,
-## card_pack:rune:q0, soul_pack:soul:q0, module_pack:grade0, secret:powerbank).
+## card_pack:material:q0, soul_pack:soul:q0, module_pack:grade0, secret:powerbank).
 ## Gefiltert wird NACH dem Würfeln des Spiels; ersetzt wird nur, wo eine Sperre trifft -
 ## ein Lauf ohne Treffer zieht darum exakt dieselben Zufallszahlen wie ohne Sperre.
 

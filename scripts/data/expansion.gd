@@ -32,7 +32,7 @@ const RULES := {
 	PROGNOSE: "Zu Rundenbeginn eine Kombination ansagen. Ein Treffer zählt ×4, jede andere Hand halb.",
 	SHADER: "Jedes gewertete Material läßt die genommene Kombination dauerhaft wachsen: +0,5 Mult, +4 Basis.",
 	HOT_SWAP: "Jeder neu geworfene Würfel löst die Seite aus, die er abgibt.",
-	RUNTIME: "Jede Rune wirkt auch für den nächsten Würfel der Zählreihe.",
+	RUNTIME: "Quarz wirkt auch für den nächsten Würfel der Zählreihe.",
 	RECURSION: "Löst ein Würfel erneut aus, hat er 20 % Chance auf eine weitere Auslösung.",
 	ENTLADER: "Taste ENTLADEN an der Prägebank: jeder Stempel gibt alle Ladungen und prägt Ladungen² mal an zufälliger Stelle. 1 Energie je Stempel.",
 }

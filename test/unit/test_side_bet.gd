@@ -335,7 +335,7 @@ func test_special_bets_keep_their_fixed_prize():
 		for i in 10:
 			var bet := _bet(id)
 			assert_eq(bet.payout_kind, SideBet.Payout.SPECIAL, "%s würfelt nichts" % id)
-			assert_true(Engraving.is_special_id(bet.special_id))
+			assert_true(Engraving.is_special_id(bet.special_id) or bet.special_id == SideBet.SPECIAL_MATERIAL_II)
 
 ## Unter jedem Mindestwert bleibt nur Geld.
 func test_ware_roll_respects_minimum_values():
@@ -362,8 +362,6 @@ func test_card_amount_rule():
 	assert_eq(bet.reward_tier(), Pack.TIER_NORMAL)
 	assert_eq(bet.reward_count(), 1)
 	assert_eq(bet.reward_label(), "1 Material-Stempel")
-	var runes := _with("two_pair", SideBet.Payout.PACKS, Pack.TYPE_DICE_MOD)  # Ware $16
-	assert_eq(runes.reward_label(), "1 Runen-Stempel")
 	var ship := _with("shipment", SideBet.Payout.PACKS)  # Ware $38
 	assert_eq(ship.reward_label(), "1 Zahlen-Stempel", "klein, was der Wert auch trägt")
 	var whale := _with("whale", SideBet.Payout.PACKS)  # Ware $94
@@ -390,7 +388,7 @@ func test_payout_factor_lifts_every_ware():
 	assert_eq(_with("feedback_loop", SideBet.Payout.ENERGY).reward_label(), "15 ⚡")
 	assert_eq(_with("feedback_loop", SideBet.Payout.ENERGY).reward_label(2.0), "31 ⚡")
 	assert_eq(_bet("circuit_contract").reward_label(2.0), "1 Pointer")
-	assert_eq(_bet("clean_room").reward_label(2.0), "1 Veredelung")
+	assert_eq(_bet("clean_room").reward_label(2.0), "1 Material-Stempel II")
 	var patent := _with("patent", SideBet.Payout.PART)
 	patent.reward_part_id = ComboPart.RELAY
 	assert_eq(patent.reward_label(2.0), "1 Relais")

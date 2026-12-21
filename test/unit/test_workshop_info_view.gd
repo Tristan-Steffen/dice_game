@@ -44,7 +44,7 @@ func test_set_info_is_idempotent() -> void:
 ## Zeilenabstand in seine Kiste, auch die längste Wirkung und die längste Geste.
 func test_nothing_is_cut_at_the_measured_block() -> void:
 	await wait_frames(2)
-	var long_body := "Verdichten: die Karten der Reihe werden zu EINER. Zahlen und Multiplikatoren addieren sich, Material und Rune liegen danach auf derselben Seite."
+	var long_body := "Verdichten: die Karten der Reihe werden zu EINER. Zahlen und Multiplikatoren addieren sich, Material und Stufe liegen danach auf derselben Seite."
 	view.set_info("Großes Zahlen-Paket", "Groß  ·  Zahlen", Color.WHITE, long_body,
 		"Klick: zurück ins Magazin · Zug: umsortieren")
 	await wait_frames(1)

@@ -1,7 +1,7 @@
 class_name BlockCardView
 extends RefCounted
 ## Die BLOCK-RECHNUNG (rein, statisch): je END-ZIFFER, wie oft und auf wie vielen Würfeln
-## sie im Block steht, Augen, Schnitt und die Zahl der Seelen, Materialien und Runen. Ihre
+## sie im Block steht, Augen, Schnitt und die Zahl der Seelen und Materialien. Ihre
 ## Ansicht ist die Zusammenfassung der Auslage (BlockSummaryView).
 
 # --- Die reine Rechnung --------------------------------------------------------
@@ -96,9 +96,9 @@ static func average_text(dice: Array) -> String:
 		return str(int(roundf(avg)))
 	return ("%.1f" % avg).replace(".", ",")
 
-## Die Würfel mit Seele, die Seiten mit Material und die Runen des Blocks: [Seelen, Material, Runen].
+## Die Würfel mit Seele und die Seiten mit Material des Blocks: [Seelen, Material].
 static func trait_counts(dice: Array) -> Array[int]:
-	var out: Array[int] = [0, 0, 0]
+	var out: Array[int] = [0, 0]
 	for die in dice:
 		var def := die as DieDefinition
 		if def == null:
@@ -108,13 +108,12 @@ static func trait_counts(dice: Array) -> Array[int]:
 		for face in def.faces.size():
 			if def.materials[face] != "":
 				out[1] += 1
-			out[2] += def.runes_on(face).size()
 	return out
 
-## Die Zeile „Seelen n · Material n · Runen n“.
+## Die Zeile „Seelen n · Material n“.
 static func trait_line(dice: Array) -> String:
 	var counts := trait_counts(dice)
-	return "Seelen %d · Material %d · Runen %d" % [counts[0], counts[1], counts[2]]
+	return "Seelen %d · Material %d" % [counts[0], counts[1]]
 
 ## Die Ziffer, die die meisten Würfel tragen (-1 = leerer Block) - dieselbe Wahl wie best_share.
 static func best_digit(dice: Array) -> int:

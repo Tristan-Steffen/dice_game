@@ -220,10 +220,6 @@ static func card_value(pack: Pack) -> float:
 				total += 3.0 * float(cell.get("value", 0))
 			StampNet.KIND_MATERIAL:
 				total += 6.0
-			StampNet.KIND_RUNE:
-				total += 5.0
-			StampNet.KIND_DOPE:
-				total += 4.0
 			StampNet.KIND_OPERATOR:
 				total += 6.0
 			StampNet.KIND_POINTER:
@@ -249,9 +245,6 @@ static func die_score(def: DieDefinition) -> float:
 	for m in def.materials:
 		if m != "":
 			total += 3.0
-	for r in def.runes:
-		if r != "":
-			total += 2.0
 	if def.essence_id != "":
 		total += 6.0
 	return total

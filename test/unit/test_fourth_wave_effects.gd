@@ -46,9 +46,7 @@ func _die(faces: Array, face_material := "", level := 1) -> DieDefinition:
 	var def := DieDefinition.new()
 	def.faces = _d(faces)
 	if face_material != "":
-		def.set_face_material(0, face_material)
-		if level >= DieMaterial.MAX_LEVEL:
-			def.dope(0)
+		def.set_face_material(0, face_material, level)
 	return def
 
 func _has_id(pool: Array[Charm], charm_id: String) -> bool:
@@ -304,38 +302,20 @@ func test_the_jackpot_bell_measures_against_the_effective_goal():
 	assert_eq(CharmEffects.jackpot_income(run.charm_ids(), 151, run.effective_goal(), true),
 		CharmEffects.JACKPOT_BELL_MONEY)
 
-# --- Stichel: JEDE Rune wirkt doppelt ---------------------------------------------
+# --- Quarz: Auslösungen der Seite ------------------------------------------------
 
-func test_the_burin_doubles_the_harvest():
-	assert_eq(RuneEffects.harvest_points(_ids([Rune.HARVEST]), 10), 2, "20 % von 10")
-	assert_eq(RuneEffects.harvest_points(_ids([Rune.HARVEST]), 10, _ids([Charm.BURIN])), 4, "40 %")
-
-func test_the_burin_doubles_the_shield():
-	assert_eq(MaterialEffects.loss_shield([], _ids([Rune.SHIELD]), _ids([Charm.BURIN])), 6)
-	assert_eq(MaterialEffects.loss_shield(_ids([Essence.NITROGEN]), [], _ids([Charm.BURIN])), 3,
-		"Stickstoff ist keine Rune")
-
-func test_the_burin_doubles_the_echo():
-	var runes := _ids([Rune.ECHO])
-	assert_eq(RuneEffects.extra_activations(runes), 1)
-	assert_eq(RuneEffects.extra_activations(runes, _ids([Charm.BURIN])), 2)
-	assert_eq(RuneEffects.extra_activations(_ids([Rune.ECHO, Rune.ECHO]),
-		_ids([Charm.BURIN])), 4, "je Rune verdoppelt")
-
-func test_the_echo_activations_land_in_the_score():
-	var ctx := {DiceScoring.CTX_RUNES: {0: _ids([Rune.ECHO])}}
-	var plain := DiceScoring.score_category(PAIR, _d([5, 5]), NO_CHARMS, false, _m(["", ""]), {}, ctx)
-	var burin := DiceScoring.score_category(PAIR, _d([5, 5]), _ids([Charm.BURIN]), false,
-		_m(["", ""]), {}, ctx)
-	# Slot 0 zündet dreimal statt zweimal: eine Augenzahl mehr auf der Basis.
+func test_the_quartz_activations_land_in_the_score():
+	var plain := DiceScoring.score_category(PAIR, _d([5, 5]), NO_CHARMS, false,
+		_m([DieMaterial.QUARTZ, ""]), {}, {})
+	# Slot 0 zündet zweimal: eine Augenzahl mehr auf der Basis.
 	assert_eq(plain, (10 + 5 * 3) * 2)
-	assert_eq(burin, (10 + 5 * 4) * 2)
 
-# --- Härteofen: veredelte Materialien zahlen doppelt ----------------------------------
+# --- Härteofen: Seiten der Stufe 3 zahlen doppelt ------------------------------------
 
-func test_the_kiln_only_repeats_the_doped_state():
+func test_the_kiln_only_repeats_level_three():
 	assert_eq(MaterialEffects.payoff_repeats(DieMaterial.MAX_LEVEL, _ids([Charm.KILN])), 2)
-	assert_eq(MaterialEffects.payoff_repeats(1, _ids([Charm.KILN])), 1, "erst veredelt")
+	assert_eq(MaterialEffects.payoff_repeats(2, _ids([Charm.KILN])), 1, "erst Stufe 3")
+	assert_eq(MaterialEffects.payoff_repeats(1, _ids([Charm.KILN])), 1)
 	assert_eq(MaterialEffects.payoff_repeats(DieMaterial.MAX_LEVEL, NO_CHARMS), 1)
 
 func test_the_kiln_doubles_base_and_mult():
@@ -344,11 +324,10 @@ func test_the_kiln_doubles_base_and_mult():
 		2 * MaterialEffects.base_once_for(DieMaterial.AMBER, NO_CHARMS, DieMaterial.MAX_LEVEL, 6))
 	assert_eq(MaterialEffects.base_once_for(DieMaterial.AMBER, kiln, 1, 6),
 		MaterialEffects.base_once_for(DieMaterial.AMBER, NO_CHARMS, 1, 6), "normal unberührt")
-	# Veredelt addiert kein Material mehr von sich aus - der einzige additive Mult,
-	# den der Ofen dort verdoppeln kann, sind die Blood-Diamond-Augen.
+	# Rubin III: Augen + Blood-Diamond-Augen, im Ofen zweimal.
 	var bloody := _ids([Charm.KILN, Charm.BLOOD_DIAMOND])
-	assert_eq(MaterialEffects.mult_once_for(DieMaterial.RUBY, 5, bloody, DieMaterial.MAX_LEVEL), 10)
-	assert_eq(MaterialEffects.mult_once_for(DieMaterial.RUBY, 5, _ids([Charm.BLOOD_DIAMOND]), DieMaterial.MAX_LEVEL), 5)
+	assert_eq(MaterialEffects.mult_once_for(DieMaterial.RUBY, 5, bloody, DieMaterial.MAX_LEVEL), 20)
+	assert_eq(MaterialEffects.mult_once_for(DieMaterial.RUBY, 5, _ids([Charm.BLOOD_DIAMOND]), DieMaterial.MAX_LEVEL), 10)
 
 func test_the_kiln_doubles_the_growth_but_never_the_cost():
 	var kiln := _ids([Charm.KILN])
@@ -365,18 +344,18 @@ func test_the_kiln_doubles_the_growth_but_never_the_cost():
 
 func test_the_kiln_crit_strikes_twice_instead_of_squaring_once():
 	var ctx := {DiceScoring.CTX_MATERIAL_LEVELS: {0: {"level": DieMaterial.MAX_LEVEL, "eye_sum": 0}}}
-	var mats := _m([DieMaterial.RUBY, ""])
+	var mats := _m([DieMaterial.GLASS, ""])
 	var plain := DiceScoring.score_category(PAIR, _d([5, 5]), NO_CHARMS, false, mats, {}, ctx)
 	var kiln := DiceScoring.score_category(PAIR, _d([5, 5]), _ids([Charm.KILN]), false, mats, {}, ctx)
-	assert_eq(plain, 20 * 2 * MaterialEffects.RUBY_CRIT)
-	assert_eq(kiln, 20 * 2 * MaterialEffects.RUBY_CRIT * MaterialEffects.RUBY_CRIT)
+	assert_eq(plain, 20.0 * 2 * 5, "Glas III kritet mit der höchsten Ziffer")
+	assert_eq(kiln, 20.0 * 2 * 5 * 5)
 
 func test_the_breakdown_mirrors_the_doubled_material_steps():
 	var ctx := {DiceScoring.CTX_MATERIAL_LEVELS: {0: {"level": DieMaterial.MAX_LEVEL, "eye_sum": 0}}}
 	var ids := _ids([Charm.KILN])
-	var mats := _m([DieMaterial.RUBY, ""])
+	var mats := _m([DieMaterial.GLASS, ""])
 	var breakdown := ScoreBreakdown.build(PAIR, _d([5, 5]), ids, false, mats, {}, ctx)
-	assert_eq(int(breakdown["total"]),
+	assert_eq(float(breakdown["total"]),
 		DiceScoring.score_category(PAIR, _d([5, 5]), ids, false, mats, {}, ctx))
 	var step: Dictionary = breakdown["die_steps"][0]
 	var firing: Dictionary = step["die_triggers"][0]["firings"][0]
@@ -394,7 +373,7 @@ func test_the_kiln_pays_its_gold_twice_and_the_def_follows_the_simulation():
 	assert_eq(report.total_money(), 2 * plain.total_money(), "die Auszahlung läuft zweimal")
 
 func test_the_kiln_keeps_simulation_and_def_byte_identical():
-	# Ein veredelter Knochen unter dem Härteofen: die Def muss exakt dort landen,
+	# Ein Knochen der Stufe 3 unter dem Härteofen: die Def muss exakt dort landen,
 	# wo value_after_activations sie erwartet (Drift-Doktrin).
 	var kiln := _ids([Charm.KILN])
 	var bone := _die([8, 2, 3, 4, 5, 6], DieMaterial.BONE, DieMaterial.MAX_LEVEL)

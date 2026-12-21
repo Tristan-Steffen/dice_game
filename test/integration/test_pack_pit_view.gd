@@ -83,9 +83,9 @@ func test_the_lining_measures_itself_at_the_pit() -> void:
 		"der Boden ist Samt")
 
 func test_nothing_in_the_pit_blooms_at_rest() -> void:
-	assert_lt(PackPitView.GLOW_ENERGY * PackPitView.GLOW_COLOR.r, Rune.IDLE_CEILING)
-	assert_lt(PackPitView.GLOW_ENERGY * PackPitView.GLOW_COLOR.g, Rune.IDLE_CEILING)
-	assert_lt(PackPitView.GLOW_ENERGY * PackPitView.GLOW_COLOR.b, Rune.IDLE_CEILING)
+	assert_lt(PackPitView.GLOW_ENERGY * PackPitView.GLOW_COLOR.r, PackPitView.BLOOM_CEILING)
+	assert_lt(PackPitView.GLOW_ENERGY * PackPitView.GLOW_COLOR.g, PackPitView.BLOOM_CEILING)
+	assert_lt(PackPitView.GLOW_ENERGY * PackPitView.GLOW_COLOR.b, PackPitView.BLOOM_CEILING)
 
 func test_the_pit_casts_no_shadow_and_is_never_mirrored() -> void:
 	# Ein Loch hat kein Spiegelbild, und in der Grube steht kein Szenenlicht.

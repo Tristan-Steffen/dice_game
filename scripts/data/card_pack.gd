@@ -7,16 +7,14 @@ extends Resource
 
 const SORT_NUMBER := "number"
 const SORT_MATERIAL := "material"
-const SORT_RUNE := "rune"
 const SORT_SPECIAL := "special"
 ## Drei SEELEN-Karten; den Inhalt würfelt core/ (DiceOffer.roll_soul_cards).
 const SORT_SOUL := "soul"
-const SORTS := [SORT_NUMBER, SORT_MATERIAL, SORT_RUNE, SORT_SPECIAL, SORT_SOUL]
+const SORTS := [SORT_NUMBER, SORT_MATERIAL, SORT_SPECIAL, SORT_SOUL]
 
 const SORT_NAMES := {
 	SORT_NUMBER: "Zahlen-Paket",
 	SORT_MATERIAL: "Material-Paket",
-	SORT_RUNE: "Runen-Paket",
 	SORT_SPECIAL: "Sonder-Paket",
 	SORT_SOUL: "Seelen-Paket",
 }
@@ -49,7 +47,6 @@ static func shop_quality_weights(tier: int) -> Array:
 const SORT_TYPES := {
 	SORT_NUMBER: Pack.TYPE_NUMBER,
 	SORT_MATERIAL: Pack.TYPE_MATERIAL,
-	SORT_RUNE: Pack.TYPE_DICE_MOD,
 }
 
 ## Die PREISE je Sorte und Güte (Standard, Edel, Royal) - eingefroren aus den alten 3er-Paketen.
@@ -57,7 +54,6 @@ const SORT_TYPES := {
 const PRICES := {
 	SORT_NUMBER: [9, 12, 17],
 	SORT_MATERIAL: [11, 15, 21],
-	SORT_RUNE: [13, 18, 25],
 	SORT_SPECIAL: [25],
 	SORT_SOUL: [27, 46, 76],
 }
@@ -68,8 +64,10 @@ const QUALITY_TIER_WEIGHTS := [[0.75, 0.25, 0.0], [0.45, 0.55, 0.0], [0.20, 0.45
 const QUALITY_SIZE_LINES := ["Stempel bis 3 Zellen.", "Stempel bis 3 × 3.", "Stempel bis 4 × 4."]
 ## Garantie unter den Optionen je Güte: so groß ist mindestens eine Karte (-1 = keine).
 const QUALITY_GUARANTEE := [-1, Pack.TIER_GROSS, Pack.TIER_KOLOSSAL]
-## Auslage-Gewichte: Zahlen/Material/Runen wie Pack.SHELF_WEIGHTS (×3), Sonder selten.
-const SHOP_SORT_WEIGHTS := {SORT_NUMBER: 18, SORT_MATERIAL: 9, SORT_RUNE: 6, SORT_SPECIAL: 4}
+## Auslage-Gewichte: Zahlen/Material wie Pack.SHELF_WEIGHTS (×3), Sonder selten.
+const SHOP_SORT_WEIGHTS := {SORT_NUMBER: 18, SORT_MATERIAL: 12, SORT_SPECIAL: 4}
+## Chance auf Stufe 2 je Material-Stempel nach Güte (Standard, Edel, Royal).
+const QUALITY_LEVEL2_CHANCES := [0.10, 0.25, 0.45]
 ## Jedes Paket zeigt so viele Optionen (PackChoice liest sie hier, data/ kennt core/ nicht).
 const OPTIONS := 3
 ## So oft wird eine doppelte Karte neu gewürfelt, bevor sie bleibt.
@@ -124,7 +122,7 @@ func is_soul() -> bool:
 func front_card(rng: RandomNumberGenerator = null) -> Pack:
 	if front == null and not is_soul():
 		var weights: Array = QUALITY_TIER_WEIGHTS[_quality(quality)]
-		front = _roll_card(sort, Pack.roll_tier(rng, weights), rng)
+		front = _roll_card(sort, Pack.roll_tier(rng, weights), rng, quality)
 	return front
 
 static func sort_name(pack_sort: String) -> String:
@@ -173,8 +171,6 @@ static func _content_line(pack_sort: String) -> String:
 	match pack_sort:
 		SORT_MATERIAL:
 			return "Nur Material-Stempel."
-		SORT_RUNE:
-			return "Nur Runen-Stempel."
 		SORT_SPECIAL:
 			return "Nur Sonder-Stempel."
 	return "Zahlen-Stempel, manchmal ein Multiplikator."
@@ -214,10 +210,10 @@ static func roll_contents(card_pack: CardPack, rng: RandomNumberGenerator = null
 	cards.append(shown)
 	var seen := {content_key(shown): true}
 	for i in range(1, count):
-		cards.append(_roll_unique(card_pack.sort, tiers[i], rng, seen))
+		cards.append(_roll_unique(card_pack.sort, tiers[i], rng, seen, card_pack.quality))
 	# Die Garantie trägt nur eine Karte MIT Größe - sonst übernimmt eine Regal-Karte.
 	if guarantee >= 0 and count > 1 and not _meets(cards, guarantee):
-		cards[count - 1] = _tiered_card(_regular_type(card_pack.sort), guarantee, rng)
+		cards[count - 1] = _tiered_card(_regular_type(card_pack.sort), guarantee, rng, card_pack.quality)
 	return cards
 
 static func _meets(cards: Array[Pack], tier: int) -> bool:
@@ -227,10 +223,10 @@ static func _meets(cards: Array[Pack], tier: int) -> bool:
 	return false
 
 static func _roll_unique(pack_sort: String, tier: int, rng: RandomNumberGenerator,
-		seen: Dictionary) -> Pack:
+		seen: Dictionary, pack_quality := QUALITY_STANDARD) -> Pack:
 	var card: Pack = null
 	for attempt in DUPLICATE_RETRIES:
-		card = _roll_card(pack_sort, tier, rng)
+		card = _roll_card(pack_sort, tier, rng, pack_quality)
 		if not seen.has(content_key(card)):
 			break
 	seen[content_key(card)] = true
@@ -246,22 +242,29 @@ static func content_key(card: Pack) -> String:
 		stamp = "%s:%s" % [card.stamp.shape_id, var_to_str(card.stamp.cells)]
 	return "%s|%s|%s|%s|%s" % [card.type, card.catalyst_id, card.operator_id, fixed, stamp]
 
-static func _roll_card(pack_sort: String, tier: int, rng: RandomNumberGenerator) -> Pack:
+static func _roll_card(pack_sort: String, tier: int, rng: RandomNumberGenerator,
+		pack_quality := QUALITY_STANDARD) -> Pack:
 	if pack_sort == SORT_SPECIAL:
 		return Pack.roll_special_pack()
-	return _tiered_card(String(SORT_TYPES.get(pack_sort, Pack.TYPE_NUMBER)), tier, rng)
+	return _tiered_card(String(SORT_TYPES.get(pack_sort, Pack.TYPE_NUMBER)), tier, rng, pack_quality)
 
-## Eine Regal-Karte dieses Typs in dieser Größe.
-static func _tiered_card(pack_type: String, tier: int, rng: RandomNumberGenerator) -> Pack:
+## Eine Regal-Karte dieses Typs in dieser Größe; ein Material-Stempel würfelt seine Stufe nach Güte.
+static func _tiered_card(pack_type: String, tier: int, rng: RandomNumberGenerator,
+		pack_quality := QUALITY_STANDARD) -> Pack:
 	var base: Pack
 	match pack_type:
 		Pack.TYPE_MATERIAL:
 			base = Pack.material_pack(rng)
-		Pack.TYPE_DICE_MOD:
-			base = Pack.dice_mod_pack(rng)
 		_:
 			base = Pack.number_pack(rng)
-	return Pack.tiered(base, tier, rng)
+	var card := Pack.tiered(base, tier, rng)
+	if pack_type == Pack.TYPE_MATERIAL:
+		Pack.with_material_level(card, roll_material_level(pack_quality, rng))
+	return card
+
+## Stufe eines Material-Stempels aus einem Paket dieser Güte: 1 oder 2.
+static func roll_material_level(pack_quality: int, rng: RandomNumberGenerator = null) -> int:
+	return 2 if _unit(rng) < float(QUALITY_LEVEL2_CHANCES[_quality(pack_quality)]) else 1
 
 ## Der Kartentyp der Garantie-Karte.
 static func _regular_type(pack_sort: String) -> String:

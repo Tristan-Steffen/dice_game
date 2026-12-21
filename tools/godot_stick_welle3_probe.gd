@@ -60,7 +60,7 @@ func _grant_stamps() -> void:
 			1:
 				pack = Pack.material_pack()
 			_:
-				pack = Pack.dice_mod_pack()
+				pack = Pack.material_pack(null, 2)
 		if pack.stamp != null and pack.stamp.size() > 0:
 			var cell: Dictionary = pack.stamp.cell_at(0)
 			if i % 3 == 0:

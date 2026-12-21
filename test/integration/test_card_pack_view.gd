@@ -5,7 +5,7 @@ extends GutTest
 ## Schale mit drei glühenden Kernen unter einer Klarsicht-Haube.
 
 ## Die Sorten mit Datenträger-Hülle (das Seelen-Paket trägt die Schale).
-const CARD_SORTS := [CardPack.SORT_NUMBER, CardPack.SORT_MATERIAL, CardPack.SORT_RUNE,
+const CARD_SORTS := [CardPack.SORT_NUMBER, CardPack.SORT_MATERIAL,
 	CardPack.SORT_SPECIAL]
 
 func _hull(pack_sort: String, quality := CardPack.QUALITY_STANDARD,
@@ -275,7 +275,7 @@ func test_footprint_and_height_of_the_case() -> void:
 	assert_lte(hull.rise_depth(), CardPackView.lying_height(CardPackView.BODY_SCALE))
 
 func test_it_rises_by_its_own_height() -> void:
-	var hull := _hull(CardPack.SORT_RUNE)
+	var hull := _hull(CardPack.SORT_MATERIAL)
 	assert_almost_eq(hull.rise_depth(), hull.thickness() * CardPackView.BODY_SCALE, 0.0001)
 	assert_lte(hull.rise_depth(), CardPackView.lying_height(CardPackView.BODY_SCALE),
 		"die Schächte messen am dicksten Paket")

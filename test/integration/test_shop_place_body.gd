@@ -67,7 +67,7 @@ func test_no_pack_reaches_through_the_gate() -> void:
 	var s := CardPackView.BODY_SCALE
 	var rest := -CardPackView.RAW_DEPTH * s
 	var hulls: Array[CardPackView] = []
-	for sort in [CardPack.SORT_NUMBER, CardPack.SORT_MATERIAL, CardPack.SORT_RUNE, CardPack.SORT_SPECIAL]:
+	for sort in [CardPack.SORT_NUMBER, CardPack.SORT_MATERIAL, CardPack.SORT_SPECIAL]:
 		var hull := CardPackView.new()
 		add_child_autofree(hull)
 		hull.setup_pack(sort, CardPack.QUALITY_ROYAL, null)

@@ -241,7 +241,6 @@ func reroll_state(i: int) -> Dictionary:
 ## Die Auskunft eines Fachs für das INFO-DISPLAY ({} = keine Ware).
 ## Die Kurzzeilen der Sonderposten: das Display wird aus der Ferne gelesen.
 const SHORT_LINES := {
-	Engraving.DOPING: "Material einer Seite wird stark",
 	Engraving.POINTER: "Kopiert eine Seite auf ihre Nachbarin",
 }
 

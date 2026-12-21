@@ -58,16 +58,11 @@ const CHARM_SLOTS := 3
 ## Leerer Sockel: Mult je freiem Charm-Platz.
 const EMPTY_PLINTH_MULT := 3
 
-## Leuchtfarbe: Mult je Rune auf einem gewerteten Würfel.
-const LUMINOUS_PAINT_MULT := 2
-
-## Vitrine: Mult je oben liegender Material-Seite - veredelt zählt sie mehr,
-## statt zusätzlich. Schwungrad: je Hand in Folge.
-const DISPLAY_CASE_MULT := 2
-const DISPLAY_CASE_DOPED_MULT := 6
+## Vitrine: Mult je oben liegender Material-Seite nach ihrer Stufe 1/2/3. Schwungrad: je Hand in Folge.
+const DISPLAY_CASE_MULTS := [2, 4, 6]
 const MOMENTUM_MULT := 2
 
-## Schutzfolie: Basispunkte je gewertetem Würfel ohne Material, Rune und Essenz.
+## Schutzfolie: Basispunkte je gewertetem Würfel ohne Material und Essenz.
 const FACTORY_FINISH_BASE := 15
 
 ## Metronom: Basispunkte je Paar von Würfeln, die beide genau EINMAL zünden.
@@ -247,13 +242,10 @@ static func die_charm_base_at(j: int, slot: int, key: String, values: Array[int]
 				return SMALL_FRY_BASE
 	return 0
 
-## Schutzfolie-Prüfung: der Würfel zeigt eine nackte Seite (kein Material, keine
-## Rune) und trägt keine eigene Seele. Gemessen wird an der OBEREN Seite - mehr
-## kennt die Wertung von einem Würfel nicht.
+## Schutzfolie-Prüfung: der Würfel zeigt eine Seite ohne Material und trägt keine
+## eigene Seele. Gemessen wird an der OBEREN Seite - mehr kennt die Wertung von einem Würfel nicht.
 static func _is_bare_die(slot: int, materials: Array[String], ctx: Dictionary) -> bool:
 	if slot < materials.size() and materials[slot] != "":
-		return false
-	if not DiceScoring.runes_for(ctx, slot).is_empty():
 		return false
 	return EssenceEffects.essence_at(DiceScoring.essences_in(ctx), slot) == ""
 
@@ -471,18 +463,13 @@ static func twin_pair_slots(values: Array[int]) -> Array[int]:
 ## Kombi-Multiplikator der Position j (Effektkatalog; Pendel kann nie negativ
 ## beitragen). Pro-Würfel-Charms liegen in die_charm_mult_at.
 ## scored: die GEWERTETEN Slots (Vollzähler/Krypton weiten sie über participating
-## hinaus) - nur die Leuchtfarbe fragt danach.
+## hinaus).
 static func charm_mult_bonus_at(j: int, _key: String, values: Array[int], materials: Array[String], charm_ids: Array[String], ctx: Dictionary = {}, _participating: Array[int] = [], scored: Array[int] = []) -> int:
 	match charm_ids[j]:
 		Charm.HOUSE_JOKER:
 			return HOUSE_JOKER_MULT
 		Charm.EMPTY_PLINTH:
 			return EMPTY_PLINTH_MULT * maxi(0, int(ctx.get(DiceScoring.CTX_CHARM_SLOTS, CHARM_SLOTS)) - charm_ids.size())
-		Charm.LUMINOUS_PAINT:
-			var runes := 0
-			for slot in scored:
-				runes += DiceScoring.runes_for(ctx, slot).size()
-			return LUMINOUS_PAINT_MULT * runes
 		Charm.STANDBY_LIGHT:
 			return STANDBY_LIGHT_MULT * maxi(0, int(ctx.get(DiceScoring.CTX_ENERGY, 0)))
 		Charm.ODOMETER:
@@ -514,7 +501,7 @@ static func charm_mult_bonus_at(j: int, _key: String, values: Array[int], materi
 				if materials[i] == "":
 					continue
 				var lvl := MaterialEffects.level_in(DiceScoring.level_info_for(ctx, i))
-				display += DISPLAY_CASE_DOPED_MULT if lvl >= DieMaterial.MAX_LEVEL else DISPLAY_CASE_MULT
+				display += int(DISPLAY_CASE_MULTS[clampi(lvl, 1, DISPLAY_CASE_MULTS.size()) - 1])
 			return display
 		Charm.COLLECTORS_AMULET:
 			return 2 * maxi(0, charm_ids.size() - 1)

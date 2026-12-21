@@ -11,7 +11,6 @@ const CARD := Vector2(388, 259)
 const MUTED := Color(0.55, 0.58, 0.7)
 const NUMBER := Color(0.45, 0.95, 0.55)
 const MATERIAL := Color(1.0, 0.5, 0.75)
-const RUNE := Color(1.0, 0.85, 0.3)
 const SPECIAL := Color(0.7, 0.6, 1.0)
 
 ## [Name, Farbe, Form, Zell-Texte, Ladungen gesamt, Ladungen übrig]
@@ -19,7 +18,7 @@ const CARDS := [
 	["Zahl · Linie", NUMBER, BossStamp.LINIE3, ["+3", "+3", "+3"], 3, 3],
 	["Material · Winkel", MATERIAL, BossStamp.WINKEL3, ["Rubin", "Rubin", "Rubin"], 2, 1],
 	["Sonder · Verdoppler", SPECIAL, BossStamp.PUNKT, ["×2"], 1, 1],
-	["Runen · Kreuz", RUNE, BossStamp.KREUZ, ["Echo", "Los", "Echo", "Los", "Echo"], 3, 2],
+	["Material · Kreuz", MATERIAL, BossStamp.KREUZ, ["Quarz", "Quarz", "Quarz", "Quarz", "Quarz"], 3, 2],
 	["Zahl · Haken", NUMBER, BossStamp.L5, ["+2", "+2", "+2", "+2", "+6"], 1, 1],
 	["Sonder · Raster 4", SPECIAL, BossStamp.LINIE4, ["≈4", "≈4", "≈4", "≈4"], 2, 2],
 ]

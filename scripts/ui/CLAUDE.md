@@ -16,7 +16,7 @@ Alles, was im `SubViewport` des Tisches gemalt wird oder dort Rechtecke und Klic
 - **Schrift wird GEMESSEN, nie getippt**: Text bricht um oder steigt eine Leiter hinab, bis er ungeschnitten paßt. Umbruchhöhe liefert `ShopController.wrapped_height` (mit Zeilenabstand). Umbruch und `clip_text` VOR dem Maß setzen, sonst klemmt die Mindestgröße das Label hoch. Wo feste Texte hineinmüssen (Wetten, Boss-Konditionen), schickt ein Test den ganzen Katalog durch.
 - `EffectText.colorize(label)` legt über einen Wirkungstext eine Überlagerung, die Krit-, Mult- und Basis-Phrasen in ihrer Wertungsfarbe zeigt; das Label bleibt Maß und Quelle. Test `test/integration/test_effect_text.gd`.
 - Das Zeichen ⚡ kennt die Würfel-Schrift nicht (es käme als buntes Emoji): der Hub zeichnet einen Blitz (`HubView.HubGlyph`), Karten schreiben „Energie“.
-- Gezeichnete Zeichen haben je EINE Quelle: `DealIconView` (Boss-Kondition nach ihrem Tag), `DieNetView` (Rune, Veredelung). Die Farbe je Paketsorte steht in `PackIconRenderer.COLORS`.
+- Gezeichnete Zeichen haben je EINE Quelle: `DealIconView` (Boss-Kondition nach ihrem Tag), `TerraceMark` (Stufe einer Material-Fläche: je Stufe über 1 ein Quadrat in ihrer Farbe, Maße aus `DieMaterial.terrace_rect`; Netz, Seiten- und Würfel-Auskunft, Druck der Paket-Öffnung). Die Farbe je Paketsorte steht in `PackIconRenderer.COLORS`.
 
 ## Der Hub (`HubView`, liegt in `scripts/table/hub_view.gd`)
 - **EINE Seite oder Home, nie beides.** `attach_panel` hängt eine Seite an; wer sichtbar wird, verdrängt die anderen, verdrängte kehren beim Schließen zurück (zuletzt verdrängt, zuerst zurück). Eine Seite, die im verdrängten Zustand schließt, MUSS `forget_page` rufen, sonst kommt sie als totes Standbild wieder. `reset_pages` ist der harte Reset.
@@ -35,7 +35,7 @@ Alles, was im `SubViewport` des Tisches gemalt wird oder dort Rechtecke und Klic
 - Einstellungen meldet die Ansicht nur (`settings_changed`), scene_root wendet an und sichert.
 
 ## Lexikon (`Lexikon`, `LexikonView`)
-- `Lexikon` (static) baut die Einträge: handgeschriebene Begriffe (auch Etappe, Topf, Gems, Faktor (Topf), Topf nehmen, Expansion, Patch, Entladen) plus je Charm, Essenz, Material, Rune, Gravur, Boss-Kondition, Modul und Expansion einen aus den data-Katalogen. Quelltexte bleiben unmarkiert; `linkify` macht bekannte Wortformen beim Rendern zu Verweisen. Es wohnt in ui/, weil der Verweis die Farbe aus `CasinoStyle` trägt.
+- `Lexikon` (static) baut die Einträge: handgeschriebene Begriffe (auch Etappe, Topf, Gems, Faktor (Topf), Topf nehmen, Expansion, Patch, Entladen) plus je Charm, Essenz, Material, Gravur, Boss-Kondition, Modul und Expansion einen aus den data-Katalogen. Quelltexte bleiben unmarkiert; `linkify` macht bekannte Wortformen beim Rendern zu Verweisen. Es wohnt in ui/, weil der Verweis die Farbe aus `CasinoStyle` trägt.
 - Der Matcher nimmt die längste Form zuerst. Der Bindestrich ist KEINE Wortgrenze („Gold-Seite“ soll Gold treffen), darum brauchen Komposita eigene Zeilen in der Formenliste. Bei Namenskollision gewinnt der zuerst Eingetragene.
 - `LexikonView` ist die Hub-Seite: zugeklappter Index nach Kategorien und Eintragskarte mit Historie (`go_back`). `scene_root.open_lexikon(id)` merkt sich die Station, `_close_lexikon` fliegt dorthin zurück, aber nur, wenn die Kamera noch am Hub steht. Wer wegfährt, schließt es hart.
 - **Klickbar sind Verweise nur im Lexikon selbst.** `LexikonText` (Wort-Labels mit Klick und `HintCard`) ist fertig, aber nirgends eingebaut; wer Verweise in eine Tisch-Auskunft will, nimmt ihn und kein `RichTextLabel`: dessen Link-Hover springt bei weitergereichten Ereignissen nie an.
@@ -71,7 +71,7 @@ Alles, was im `SubViewport` des Tisches gemalt wird oder dort Rechtecke und Klic
 ## Der Rückblick (`LogView`, `RoundLog`)
 - `RoundLog` (core/) schreibt je Wurf, Nehmen und Fumble der laufenden Runde einen Eintrag; `LogView` zeigt die LISTE auf dem ganzen Grubenboden, nach der Wahl nur die schmale LEISTE, damit der posierte Tisch frei liegt. Pfeile springen je Trigger. Offen nur zwischen zwei Händen (`scene_root._log_can_open`), das Verlassen der Grube schließt samt Wiederherstellung.
 - **Nie wird in `GameRun` geschrieben**: seine Setter lösen Zeremonien aus. Der Modus malt nur die Anzeigen (`_log_apply_display`); `log_open` ist das eine Bit, das alle Schreiber je Bild schweigen läßt, die Phase bleibt `IDLE`. Ein neuer Anzeige-Schreiber in scene_root muß es fragen.
-- Aufgezeichnet werden Anzeigewerte und KOPIEN der Würfel samt Seiten-Index (`RoundLog.pit_slot_record`), nie nur der Augenwert: Material und Rune hängen an der Seite, und Würfel wachsen mitten in der Runde.
+- Aufgezeichnet werden Anzeigewerte und KOPIEN der Würfel samt Seiten-Index (`RoundLog.pit_slot_record`), nie nur der Augenwert: das Material hängt an der Seite, und Würfel wachsen mitten in der Runde.
 - Die Schritte kommen aus der Aufschlüsselung (`RoundLog.flatten`, in der Reihenfolge der Zähl-Animation). Jeder trägt seine fertigen Stände, darum ist `_log_render_cursor` ein idempotenter Maler und der Cursor darf rückwärts springen. Charm-Plätze stehen im Eintrag, der lebende Lauf wird nie gefragt.
 - Posiert wird hart, ohne Tween. Beim Öffnen spiegelt `_log_snapshot_live_pit` die Grube mit den Würfel-REFERENZEN, beim Schließen kehren dieselben Instanzen zurück: die Grube muß mit dem Vorrat verbunden bleiben. Tests `test/unit/test_round_log.gd`, `test/integration/test_log_view.gd`.
 
@@ -127,7 +127,7 @@ Alles, was im `SubViewport` des Tisches gemalt wird oder dort Rechtecke und Klic
 - Tests `test/integration/test_press_bench_view.gd`, `test/integration/test_reader_soul_and_clamp.gd`; Probe `tools/godot_block_board_probe.gd`.
 
 ## Die Ziffern-Matrix (`BlockSummaryView`)
-- Je Würfel eine SPALTE wie auf dem Brett, je End-Ziffer eine Zeile, rechts die Summe, darunter Augen, häufigste Ziffer, Seelen/Material/Runen. `show_block` ist der EINE Schreiber; die Rechnung steht statisch in `BlockCardView`. Der Kopf nennt echte Würfelnummern (`first_number`: Block 2 zeigt 7–12).
+- Je Würfel eine SPALTE wie auf dem Brett, je End-Ziffer eine Zeile, rechts die Summe, darunter Augen, häufigste Ziffer, Seelen/Material. `show_block` ist der EINE Schreiber; die Rechnung steht statisch in `BlockCardView`. Der Kopf nennt echte Würfelnummern (`first_number`: Block 2 zeigt 7–12).
 - `PressBenchView.hover_block(row)` läßt sie den Block zeigen, den der Zeiger im Vorrat überfährt (Würfel oder Nummernschild, `scene_root._pool_hover_block`); sonst den Block des zuletzt überfahrenen Bretts (`matrix_row`).
 - **Die VERBINDUNG Matrix ⇄ Brett**: der Zeiger über einer Matrix-Zelle läßt auf dem Brett alle Seiten dieses Würfels mit dieser End-Ziffer leuchten (`bay_state`["linked"], Saum und Ziffer in `scene_root.BENCH_LINK_TINT`, Hub wie der Geist); der Zeiger über einer Platte rahmt ihre Matrix-Zelle (`BlockSummaryView.cell_hovered`). EIN Zustand in `PressBenchView._follow_link`, `clear_link` löst ihn. Gerechnet wird am gezeigten (ERGEBNIS-)Stand des Bretts, dessen Block die Matrix zeigt; still in der Zeremonie und wenn die Matrix einen Block außerhalb der Bank zeigt. Probe `tools/godot_matrix_link_probe.gd`.
 - Wahl und Kandidat (`pick`, `candidate`, Gold geht, Grün kommt) kann die Ansicht noch, im Spiel reicht sie niemand. Tests `test/integration/test_block_summary_view.gd`, `test/unit/test_block_card_view.gd`.
@@ -140,7 +140,7 @@ Alles, was im `SubViewport` des Tisches gemalt wird oder dort Rechtecke und Klic
 
 ## INFO-SCHIRM und Auskunft-Karten
 - **INFO-SCHIRM der Werkstatt** (`WorkshopInfoView`, Kind der Bank: `show_die_info`, `show_text_info`, `show_soul_compare`, `show_idle_info`; je Bild aus `scene_root._write_press_bench_hint`): Stempel unter dem Zeiger oder in der Hand > Seelen-Vergleich > Bank-Seite > Bank- oder Vorrats-Würfel > nächster Schritt.
-- **SEITEN-AUSKUNFT** (`FaceCardView`, `WorkshopInfoView.set_die(def, face)`): Zahl, Material auf seiner gebackenen Würfelseite (`assets/textures/ui/face_cards/`, nach einer Material-Änderung neu backen mit `tools/godot_face_material_probe.gd` und `--import`), je Rune ein Streifen. Jeder Wert steht in der Farbe seiner Wertungsart (`kind_color`); `MATERIAL_EFFECTS`/`RUNE_EFFECTS` brauchen je Material und Rune einen Eintrag (Test).
+- **SEITEN-AUSKUNFT** (`FaceCardView`, `WorkshopInfoView.set_die(def, face)`): Zahl, Material auf seiner gebackenen Würfelseite je Stufe (`assets/textures/ui/face_cards/<id>_<Stufe>.png`, nach einer Material-Änderung neu backen mit `tools/godot_face_material_probe.gd` und `--import`; fehlt sie, flach mit `TerraceMark`). Jeder Wert steht in der Farbe seiner Wertungsart (`kind_color`); `MATERIAL_EFFECTS` braucht je Material und Stufe einen Eintrag (Test).
 - **WÜRFEL-AUSKUNFT** (`DieCardView`, ohne Seite): Seele als Element-Kachel, die Seiten nach End-Ziffer gruppiert, Summe und Schnitt. `show_compare` stellt zwei Stände in EINE Karte (Seelen-Karte: `set_compare`, darunter rot, welche Seele weicht).
 - Beide Karten legen ihre Fächer als ZEILEN, sobald sie höher als breit sind (`tall()`), im INFO-DISPLAY der Theke als Spalten. `show_face` bzw. `show_die`/`show_compare` sind die einzigen Schreiber.
 - **`DieInfoBand`** ist die schmale Auskunft mit festen Plätzen: `LINE` in der Grube, `ROWS` als Rückfall im Info-Schirm, dazu der Fuß des Rasters. Ohne Seele schweigt sie über den Würfel.
@@ -148,9 +148,9 @@ Alles, was im `SubViewport` des Tisches gemalt wird oder dort Rechtecke und Klic
 - Tests `test/integration/test_face_card_view.gd`, `test/integration/test_die_card_view.gd`, `test/unit/test_die_info_band.gd`, `test/unit/test_workshop_info_view.gd`; Probe `tools/godot_face_card_probe.gd`.
 
 ## Würfelnetze (`DieNetView`)
-- Das aufgeklappte Kreuz ist die EINE flache Darstellung eines Würfels (Grube, Raster, INFO-DISPLAY); die Lage der Zellen kommt aus `DieNet` (data/). Zellfarbe = Material, Saum = Essenzglühen, Gold = Seite oben; in freien Kreuz-Ecken Seelen-Raute (`EDGE`) und Augensumme (`total_badge`), Veredelung als Plakette, Runen über die volle Zelle (`rune_glyphs`).
+- Das aufgeklappte Kreuz ist die EINE flache Darstellung eines Würfels (Grube, Raster, INFO-DISPLAY); die Lage der Zellen kommt aus `DieNet` (data/). Zellfarbe = Material in Stufe 1, darauf je höherer Stufe eine Terrasse (`TerraceMark`, Kind der Zelle unter der Ziffer), Saum = Essenzglühen, Gold = Seite oben; in freien Kreuz-Ecken Seelen-Raute (`EDGE`) und Augensumme (`total_badge`).
 - **Jede Zelle ist eine PLATTE mit der Ziffer darin**: eine Zelle, die selbst ein `Label` ist, klemmt sich am Mindestmaß der Schrift hochkant. `write_value` schreibt Zahlen ab vier Stellen zweiteilig; Farb-Overrides des Labels VORHER setzen, die Größe erbt sie.
-- Netze animieren NICHT (30 Würfel mal sechs Runen wären bis zu 180 neu gemalte Controls je Bild); allein die Grubenkarte läßt gefeuerte Runen aufblitzen.
+- Netze animieren NICHT: 30 Würfel wären bis zu 180 neu gemalte Zellen je Bild.
 - `hint_for(def, face)` ist die Textquelle einer Zelle in Worten. `DiceRowView.eye_total` ist die geteilte Augensumme. Tests `test/integration/test_die_net_view.gd`, `test/unit/test_dice_grid_view.gd`.
 
 ## Das Raster des Vorrats (`DeckGlassView`, GLAS-ANSICHT)

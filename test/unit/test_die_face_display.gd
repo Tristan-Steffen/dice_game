@@ -92,62 +92,89 @@ func test_reset_number_tints_restores_all_digits():
 	display.reset_number_tints()
 	assert_eq(display.labels[_axis_for(2)].modulate, DieFaceDisplay.NUMBER_COLOR)
 
-# --- Shading-Profile (Einlagen aus echtem Material) ------------------------------
+# --- Material-Einlage (Terrassen je Stufe) ------------------------------------------
 
-func test_amber_face_glows_from_within_brighter_than_plain_faces():
-	var def := DieDefinition.standard()
-	def.materials[0] = DieMaterial.AMBER
-	var display := _display()
-	display.apply_definition(def)
-	var amber := DieMaterial.amber()
-	var amber_emission: Color = _face_material(display, 0).emission
-	var plain_emission: Color = _face_material(display, 1).emission
-	assert_almost_eq(amber_emission.r, DieFaceDisplay.intense(amber.tint).r * amber.glow, 0.001,
-		"Material-Seite glüht in Tint × Profil-glow")
-	assert_gt(amber_emission.r, plain_emission.r, "Bernstein heller als neutrale Seite")
-	assert_almost_eq(plain_emission.r,
-		DieFaceDisplay.intense(DieFaceDisplay.EDGE_NEON).r * DieFaceDisplay.FACE_GLOW, 0.001,
-		"neutrale Seite glimmt nur schwach (dunkles Glas)")
+func _inlay(display: DieFaceDisplay, face_index: int) -> ShaderMaterial:
+	return display.quads[_axis_for(face_index)].get_surface_override_material(0) as ShaderMaterial
 
-func test_gold_face_carries_its_profile():
+func _leveled(face_index: int, material_id: String, level: int) -> DieDefinition:
 	var def := DieDefinition.standard()
-	def.materials[0] = DieMaterial.GOLD
-	var display := _display()
-	display.apply_definition(def)
-	var material := _face_material(display, 0)
-	var gold := DieMaterial.gold()
-	assert_almost_eq(material.metallic, DieMaterial.gold().metallic, 0.001, "Gold ist Metall")
-	assert_eq(material.albedo_color, gold.surface_color * Color.WHITE,
-		"helle Metall-Albedo statt dunklem Glas")
-	assert_gt(_peak(material.emission), 0.0, "Gold strahlt selbst")
+	def.set_face_material(face_index, material_id, level)
+	return def
 
-func test_bone_face_is_matte():
-	var def := DieDefinition.standard()
-	def.materials[0] = DieMaterial.BONE
+func test_a_material_face_hangs_the_inlay_and_a_bare_one_stays_glass():
 	var display := _display()
-	display.apply_definition(def)
-	var material := _face_material(display, 0)
-	assert_almost_eq(material.roughness, DieMaterial.bone().roughness, 0.001, "stumpf-matt")
+	display.apply_definition(_leveled(0, DieMaterial.AMBER, 1))
+	assert_not_null(_inlay(display, 0), "die Material-Seite trägt die Einlage")
+	assert_eq(_inlay(display, 0).shader, DieFaceDisplay.INLAY_SHADER)
+	assert_true(_face_material(display, 1) is StandardMaterial3D, "die blanke Seite bleibt schwarzes Glas")
+	assert_eq(_face_material(display, 1).albedo_color, DieFaceDisplay.BODY_COLOR)
+	display.apply_definition(DieDefinition.standard())
+	assert_true(_face_material(display, 0) is StandardMaterial3D, "und wieder zurück")
 
-func test_glass_face_is_transparent():
-	var def := DieDefinition.standard()
-	def.materials[0] = DieMaterial.GLASS
+func test_the_inlay_reads_its_look_from_die_material():
 	var display := _display()
-	display.apply_definition(def)
-	var material := _face_material(display, 0)
-	assert_eq(material.transparency, BaseMaterial3D.TRANSPARENCY_ALPHA)
-	assert_almost_eq(material.albedo_color.a, DieMaterial.glass().alpha, 0.001,
-		"das Würfelinnere scheint durch die Glas-Seite")
-	assert_eq(_face_material(display, 1).transparency, BaseMaterial3D.TRANSPARENCY_DISABLED,
-		"neutrale Seiten bleiben deckend")
+	for material in DieMaterial.all():
+		for level in range(1, DieMaterial.MAX_LEVEL + 1):
+			display.apply_definition(_leveled(0, material.id, level))
+			var inlay := _inlay(display, 0)
+			assert_eq(int(inlay.get_shader_parameter("look")), DieMaterial.LOOKS.find(material.id))
+			assert_eq(int(inlay.get_shader_parameter("level")), level)
+			var top := material.surface_at(3)
+			assert_eq(inlay.get_shader_parameter("surface3"), Vector3(top.r, top.g, top.b))
+			assert_eq(inlay.get_shader_parameter("glows"), material.glows)
 
-func test_ruby_face_gets_its_facet_normal_map():
-	var def := DieDefinition.standard()
-	def.materials[0] = DieMaterial.RUBY
+func test_every_material_has_a_look_in_the_shader():
+	for material in DieMaterial.all():
+		assert_gte(material.look(), 0, "%s fehlt in LOOKS" % material.id)
+	assert_eq(DieMaterial.LOOKS.size(), DieMaterial.all().size())
+
+func test_body_tint_reaches_the_inlay():
 	var display := _display()
-	display.apply_definition(def)
-	assert_true(_face_material(display, 0).normal_enabled, "Rubin-Facetten fangen Licht")
-	assert_false(_face_material(display, 1).normal_enabled, "neutrale Seiten bleiben flach")
+	display.apply_definition(_leveled(0, DieMaterial.RUBY, 2))
+	display.set_tint(Color(0.5, 0.5, 0.5))
+	assert_eq(_inlay(display, 0).get_shader_parameter("tint"), Vector3(0.5, 0.5, 0.5))
+
+func test_only_level_three_moves():
+	var display := _display()
+	for level in range(1, DieMaterial.MAX_LEVEL + 1):
+		display.apply_definition(_leveled(0, DieMaterial.GOLD, level))
+		assert_eq(DieFaceDisplay.inlay_moves(_inlay(display, 0)), level == DieMaterial.MAX_LEVEL,
+			"Stufe %d" % level)
+	# Im Shader rechnet allein die innerste Terrasse der Stufe 3 mit der Zeit.
+	var code := DieFaceDisplay.INLAY_SHADER.code
+	assert_eq(code.count("TIME"), 1, "die Zeit liest nur eine Stelle")
+	assert_eq(code.count("moving(uv"), 1, "das bewegte Programm hat einen Aufruf")
+	assert_true(code.contains("if (tier == 3) {\n\t\tcol = moving(uv"), "und der hängt an Stufe 3")
+
+func test_every_inlay_is_opaque():
+	assert_false(DieFaceDisplay.INLAY_SHADER.code.contains("ALPHA"), "auch Glas deckt")
+
+func test_the_terrace_measures_come_from_one_place():
+	var display := _display()
+	display.apply_definition(_leveled(0, DieMaterial.QUARTZ, 3))
+	var halves := DieFaceDisplay.terrace_halves()
+	var inlay_rect := DieMaterial.inlay_rect(Rect2(0.0, 0.0, 1.0, 1.0))
+	assert_almost_eq(halves.x, 0.5 - DieMaterial.INLAY_GAP, 0.0001)
+	assert_almost_eq(halves.y, inlay_rect.size.x * DieMaterial.TERRACE_EDGES[1] * 0.5, 0.0001)
+	assert_almost_eq(halves.z, inlay_rect.size.x * DieMaterial.TERRACE_EDGES[2] * 0.5, 0.0001)
+	var inlay := _inlay(display, 0)
+	assert_almost_eq(float(inlay.get_shader_parameter("inlay_half")), halves.x, 0.0001)
+	assert_eq(inlay.get_shader_parameter("terrace_half"), Vector2(halves.y, halves.z))
+
+func test_the_terraces_have_the_decided_size():
+	var inlay := Rect2(0.0, 0.0, 1.0, 1.0)
+	var top := DieMaterial.terrace_rect(inlay, 3)
+	var mid := DieMaterial.terrace_rect(inlay, 2)
+	assert_almost_eq(top.get_area(), 0.5, 0.01, "Stufe 3 deckt etwa die halbe Einlage")
+	assert_almost_eq(mid.size.x, (top.size.x + 1.0) * 0.5, 0.01, "Stufe 2 liegt mittig zwischen ihr und dem Rand")
+	assert_eq(top.get_center(), inlay.get_center(), "mittig")
+	assert_eq(DieMaterial.terrace_rect(inlay, 1), inlay, "Stufe 1 ist die ganze Einlage")
+
+func test_the_level_reaches_the_pool_through_face_base():
+	var display := _display()
+	display.apply_definition(_leveled(0, DieMaterial.RUBY, DieMaterial.MAX_LEVEL))
+	assert_eq(display.face_base[_axis_for(0)], DieMaterial.tint_for(DieMaterial.RUBY, DieMaterial.MAX_LEVEL))
 
 func test_glass_edges_stay_opaque():
 	# Der Füllkörper hinter dem Rahmen IST die Würfelmasse - Alpha würde ihn aushöhlen.
@@ -380,112 +407,3 @@ func test_pool_follows_the_die_size():
 	display._process(0.016)
 	assert_almost_eq(display.glow_pool.scale.x, 0.5, 0.05,
 		"halb so großer Würfel, halb so große Lache")
-
-# --- Veredelung: das Material glüht, Edelmetall an zwei Ecken -----------------------
-
-func _face_refined(display: DieFaceDisplay, face_index: int) -> ShaderMaterial:
-	return display.quads[_axis_for(face_index)].get_surface_override_material(0)
-
-func _leveled(face_index: int, material_id: String, level: int) -> DieDefinition:
-	var def := DieDefinition.standard()
-	def.set_face_material(face_index, material_id)
-	if level >= DieMaterial.MAX_LEVEL:
-		def.dope(face_index)
-	return def
-
-func test_doping_hangs_the_glow_of_the_material_on_the_face():
-	var display := _display()
-	display.apply_definition(_leveled(0, DieMaterial.RUBY, 1))
-	assert_true(_face_material(display, 0) is StandardMaterial3D,
-		"normal bleibt die glatte Oberfläche")
-	display.apply_definition(_leveled(0, DieMaterial.RUBY, DieMaterial.MAX_LEVEL))
-	var refined := _face_refined(display, 0)
-	assert_true(refined is ShaderMaterial, "veredelt hängt die Glut")
-	var ruby := DieMaterial.by_id(DieMaterial.RUBY).refined_color
-	assert_eq(refined.get_shader_parameter("vivid"), Vector3(ruby.r, ruby.g, ruby.b),
-		"und zwar in der Farbe DIESES Materials")
-	# Zurück auf normal hängt wieder die glatte Oberfläche - ein Weg hin, einer zurück.
-	display.apply_definition(_leveled(0, DieMaterial.RUBY, 1))
-	assert_true(_face_material(display, 0) is StandardMaterial3D, "und wieder zurück")
-
-func test_no_two_materials_look_alike_when_doped():
-	# Veredelt trägt jedes Material dieselbe Kante - trennen muss sie die FARBE.
-	var all := DieMaterial.all()
-	for i in all.size():
-		for j in range(i + 1, all.size()):
-			var a: Color = all[i].refined_color
-			var b: Color = all[j].refined_color
-			var apart := Vector3(a.r - b.r, a.g - b.g, a.b - b.b).length()
-			assert_gt(apart, 0.2, "%s und %s liegen zu dicht" % [all[i].id, all[j].id])
-
-func test_doping_makes_the_colour_more_intense():
-	# Veredeln heißt satter und heller, nie blasser - Knochen wird heller statt bunter.
-	for material in DieMaterial.all():
-		assert_gte(material.refined_color.v, material.tint.v, "%s: heller" % material.id)
-		if material.id != DieMaterial.BONE:
-			assert_gt(material.refined_color.s, material.tint.s, "%s: satter" % material.id)
-
-func test_gold_is_mounted_in_platinum():
-	var display := _display()
-	display.apply_definition(_leveled(0, DieMaterial.GOLD, DieMaterial.MAX_LEVEL))
-	var platinum := DieFaceDisplay.MOUNT_PLATINUM
-	assert_eq(_face_refined(display, 0).get_shader_parameter("mount"),
-		Vector3(platinum.r, platinum.g, platinum.b), "Gold fasst sich nicht in Gold")
-	display.apply_definition(_leveled(0, DieMaterial.RUBY, DieMaterial.MAX_LEVEL))
-	var gold := DieFaceDisplay.MOUNT_GOLD
-	assert_eq(_face_refined(display, 0).get_shader_parameter("mount"),
-		Vector3(gold.r, gold.g, gold.b))
-
-func test_the_glow_carries_the_tint_like_the_plain_surface():
-	var display := _display()
-	display.apply_definition(_leveled(0, DieMaterial.RUBY, DieMaterial.MAX_LEVEL))
-	var full: Vector3 = _face_refined(display, 0).get_shader_parameter("vivid")
-	display.set_tint(Color(0.5, 0.5, 0.5))
-	var dimmed: Vector3 = _face_refined(display, 0).get_shader_parameter("vivid")
-	assert_almost_eq(dimmed.x, full.x * 0.5, 0.001, "body_tint moduliert auch die Glut")
-
-func test_glass_stays_sheer_when_doped():
-	var display := _display()
-	display.apply_definition(_leveled(0, DieMaterial.GLASS, DieMaterial.MAX_LEVEL))
-	assert_eq(_face_refined(display, 0).shader, DieFaceDisplay.DOPE_SHADER_SHEER,
-		"Glas bleibt durchscheinend")
-	display.apply_definition(_leveled(0, DieMaterial.RUBY, DieMaterial.MAX_LEVEL))
-	assert_eq(_face_refined(display, 0).shader, DieFaceDisplay.DOPE_SHADER,
-		"alle anderen decken")
-
-func test_the_plain_state_leaves_the_face_exactly_where_it_was():
-	# Normal ist der Regelfall und kündigt sich nie an.
-	var display := _display()
-	display.apply_definition(_leveled(0, DieMaterial.RUBY, 1))
-	var expected := DieMaterial.by_id(DieMaterial.RUBY).surface_color * display.body_tint
-	assert_eq(_face_material(display, 0).albedo_color, expected)
-
-func test_the_plain_face_never_lifts_over_the_bloom_threshold():
-	# Der NORMALE Zustand ist der Regelfall und kündigt sich nie an - er bleibt
-	# genau auf dem Glühen seines Materials.
-	var display := _display()
-	for material in DieMaterial.all():
-		display.apply_definition(_leveled(0, material.id, 1))
-		var lit: Color = _face_material(display, 0).emission
-		var grew := _peak(lit) - _peak(DieFaceDisplay.intense(material.tint) * material.glow)
-		assert_lt(grew, 0.10, "%s leuchtet höchstens einen Hauch heller" % material.id)
-
-func test_bone_glows_in_both_states():
-	# Seit dem 2026-11-26 leuchtet Knochen auch normal - ohne las er fern der Lampen schwarz.
-	var display := _display()
-	var bone := DieMaterial.by_id(DieMaterial.BONE)
-	assert_gt(bone.refined_glow, 0.0, "veredelt")
-	display.apply_definition(_leveled(0, DieMaterial.BONE, 1))
-	assert_gt(_peak(_face_material(display, 0).emission), 0.0, "und normal")
-
-func test_doping_reaches_the_pool_through_face_base():
-	var display := _display()
-	display.apply_definition(_leveled(0, DieMaterial.RUBY, DieMaterial.MAX_LEVEL))
-	assert_eq(display.face_base[_axis_for(0)], DieMaterial.tint_for(DieMaterial.RUBY, DieMaterial.MAX_LEVEL),
-		"Lache, Hülle und Neon-Mischung erben die Sättigung von hier")
-
-func test_material_faces_carry_no_frame():
-	# Der Leucht-Rahmen der Material-Seiten ist gestorben (2026-11-19): die Fläche trägt sich selbst.
-	var display := _display()
-	display.apply_definition(_leveled(0, DieMaterial.RUBY, 1))
-	assert_null(display.quads[_axis_for(0)].get_node_or_null("MaterialFrame"))

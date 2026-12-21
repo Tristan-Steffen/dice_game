@@ -272,19 +272,19 @@ func test_beherit_reads_the_settled_value_not_the_grown_one():
 	assert_almost_eq(float(charm_steps[0]["crit_x"]), 5.0, 0.0001)
 
 func test_every_crit_gets_its_own_slam():
-	# Zwei Härteofen-Schläge auf einem veredelten Rubin: ZWEIMAL ×2, nie einmal ×4 -
+	# Zwei Härteofen-Schläge auf Glas III (eine 4): ZWEIMAL ×4, nie einmal ×16 -
 	# die Zeremonie soll jeden Krit zeigen. Das Produkt bleibt crit_x.
 	var ids := _ids([Charm.KILN])
-	var mats := _m([DieMaterial.RUBY, "", "", "", "", ""])
+	var mats := _m([DieMaterial.GLASS, "", "", "", "", ""])
 	var levels := {DiceScoring.CTX_MATERIAL_LEVELS: {0: {"level": DieMaterial.MAX_LEVEL, "eye_sum": 0}}}
 	var breakdown := _build_and_check(DiceScoring.TWO_KIND, _d([4, 4, 1, 2, 3, 5]), ids, false, mats, {}, levels)
 	var pulse: Dictionary = _firings(breakdown["die_steps"][0])[0]
 	var crits: Array = pulse["crit_steps"]
 	assert_eq(crits.size(), 2, "je Schlag ein eigener Eintrag")
 	for crit: Dictionary in crits:
-		assert_almost_eq(float(crit["crit_x"]), 2.0, 0.0001)
+		assert_almost_eq(float(crit["crit_x"]), 4.0, 0.0001)
 		assert_true(bool(crit["from_die"]), "beide kommen vom Würfel, nicht vom Dock-Pad")
-	assert_almost_eq(float(pulse["crit_x"]), 4.0, 0.0001, "crit_x bleibt das Produkt")
+	assert_almost_eq(float(pulse["crit_x"]), 16.0, 0.0001, "crit_x bleibt das Produkt")
 
 func test_the_high_stacker_amount_follows_the_running_value():
 	# Dasselbe für einen additiven würfelgebundenen Charm - das ZIEL bleibt am
@@ -293,11 +293,11 @@ func test_the_high_stacker_amount_follows_the_running_value():
 	var breakdown := _build_and_check(DiceScoring.TWO_KIND, _d([4, 4, 1, 2, 3, 5]), _ids([Charm.HIGH_STACKER]), false, mats, {}, _argon(0))
 	var acts: Array = _firings(breakdown["die_steps"][0])
 	assert_eq(int(acts[0]["charm_mult_add"]), 4)
-	assert_eq(int(acts[1]["charm_mult_add"]), 6, "die gewachsene Seite legt mehr Mult")
+	assert_eq(int(acts[1]["charm_mult_add"]), 7, "die gewachsene Seite legt mehr Mult")
 
 func test_a_material_crit_slams_without_a_dock_pad():
-	# Rubin III kommt vom Würfel selbst - sein Schlag nennt keine Charm-Position.
-	var mats := _m([DieMaterial.RUBY, "", "", "", "", ""])
+	# Glas III kommt vom Würfel selbst - sein Schlag nennt keine Charm-Position.
+	var mats := _m([DieMaterial.GLASS, "", "", "", "", ""])
 	var ctx := {DiceScoring.CTX_MATERIAL_LEVELS: {0: {"level": 3, "eye_sum": 21}}}
 	var breakdown := _build_and_check(DiceScoring.TWO_KIND, _d([5, 5, 1, 2, 3, 6]), _ids([]), false, mats, {}, ctx)
 	var crits: Array = _firings(breakdown["die_steps"][0])[0]["crit_steps"]

@@ -47,7 +47,6 @@ const BALL_LIGHTNING := "ball_lightning"
 const SOLAR_WIND := "solar_wind"
 const PHOTON_GAS := "photon_gas"
 const OZONE := "ozone"
-const VACUUM := "vacuum"
 const QUINTESSENCE := "quintessence"
 const AURORA := "aurora"
 const ANTIMATTER := "antimatter"
@@ -217,14 +216,6 @@ static func aurora() -> Essence:
 		"Joker für die Kombination; gezählt werden seine echten Augen.",
 		"Joker für die Kombination", Rarity.LEGENDARY, Color(0.45, 1.0, 0.65))
 
-## Vakuum: die einzige Essenz OHNE eigene Wirkung - ihr Wert liegt in der Schale.
-## Ohne Innendruck trägt jede Seite zwei Runen, und die sind schwarz: das Vakuum
-## saugt das Kernlicht nach innen, statt es zu entlassen.
-static func vacuum() -> Essence:
-	return _make(VACUUM, "Vakuum",
-		"Jede Seite trägt bis zu zwei Runen.",
-		"zwei Runen je Seite", Rarity.EPIC, Color(0.06, 0.05, 0.09))
-
 static func radiation_pressure() -> Essence:
 	return _make(RADIATION_PRESSURE, "Strahlungsdruck",
 		"Jede Auslösung: alle Seiten dauerhaft +2.",
@@ -242,8 +233,8 @@ static func xray() -> Essence:
 
 static func varnish() -> Essence:
 	return _make(VARNISH, "Firnis",
-		"Material-Seiten zählen als veredelt.",
-		"Materialseiten zählen veredelt", Rarity.EPIC, Color(0.9, 0.7, 0.4))
+		"Material-Seiten zählen eine Stufe höher (höchstens III).",
+		"Material +1 Stufe", Rarity.EPIC, Color(0.9, 0.7, 0.4))
 
 static func phosphorescence() -> Essence:
 	return _make(PHOSPHORESCENCE, "Phosphoreszenz",
@@ -302,7 +293,7 @@ static func antimatter() -> Essence:
 
 ## Das ELEMENT-ZEICHEN jeder Seele: Kürzel und Ordnungszahl wie im
 ## Periodensystem. Echte Elemente tragen ihre echte Zahl, Moleküle die Summe ihrer Protonen,
-## Licht und Leere die 0, alles Erfundene liegt jenseits der Tafel ab 119.
+## das Licht die 0, alles Erfundene liegt jenseits der Tafel ab 119.
 const SYMBOLS := {
 	HELIUM: ["He", 2], NEON: ["Ne", 10], ARGON: ["Ar", 18], KRYPTON: ["Kr", 36],
 	XENON: ["Xe", 54], NITROGEN: ["N", 7], OXYGEN: ["O", 8], HYDROGEN: ["H", 1],
@@ -310,7 +301,7 @@ const SYMBOLS := {
 	HALOGEN: ["Cl", 17], ACETYLENE: ["C₂H₂", 14], SCAR: ["Nb", 139],
 	MERCURY_VAPOR: ["Hg", 80], RADON: ["Rn", 86], MIASMA: ["Mi", 119],
 	ST_ELMOS_FIRE: ["Ef", 120], BALL_LIGHTNING: ["Kb", 121], SOLAR_WIND: ["Sw", 122],
-	PHOTON_GAS: ["γ", 0], OZONE: ["O₃", 24], VACUUM: ["Va", 0],
+	PHOTON_GAS: ["γ", 0], OZONE: ["O₃", 24],
 	RADIATION_PRESSURE: ["Sd", 126], CYANIDE: ["HCN", 14], XRAY: ["Rö", 127],
 	VARNISH: ["Fi", 128], PHOSPHORESCENCE: ["P", 15],
 	AURORA: ["Pl", 124], QUINTESSENCE: ["Qe", 123], ANTIMATTER: ["Am", 125],
@@ -334,7 +325,7 @@ static func all() -> Array[Essence]:
 		hydrogen(), sodium_vapor(), firedamp(), carbon_dioxide(), halogen(), acetylene(),
 		scar(),
 		mercury_vapor(), radon(), miasma(), st_elmos_fire(), ball_lightning(),
-		solar_wind(), photon_gas(), ozone(), vacuum(),
+		solar_wind(), photon_gas(), ozone(),
 		radiation_pressure(), cyanide(), xray(), varnish(),
 		phosphorescence(), aurora(), quintessence(), antimatter(),
 		cherenkov(), shooting_star(), foxfire(), black_light(), volcanic_lightning(),

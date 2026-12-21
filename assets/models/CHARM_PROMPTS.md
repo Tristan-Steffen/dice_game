@@ -158,7 +158,6 @@ kommt aus den Generatoren meist kaputt heraus).
 - ✔ `solar_sail.glb` **Sonnensegel** — A flawless golden foil solar sail stretched taut on slim struts around a polished probe hub, catching brilliant light.
 - ✔ `storm_front.glb` **Gewitterfront** — A crystal-clear glass dome containing a dramatic rolling storm cloud with crisp lightning flashes, on a polished walnut base.
 - ✔ `ignition_coil.glb` **Zündspule** — A factory-new ignition coil with a glossy red high-tension lead, a crisp blue spark jumping from its polished terminal.
-- `bell_jar.glb` **Glasglocke** — A spotless laboratory bell jar on a lacquered wooden base, a bright wisp of light hovering inside, polished brass valve on top.
 - ✔ `glaze_brush.glb` **Lasurpinsel** — A fine varnish brush resting across an open polished tin of crystal-clear glowing glaze, one elegant glossy drip on the rim.
 - ✔ `fluorescent_tube.glb` **Leuchtstoffröhre** — A gracefully bent fluorescent tube on polished chrome mounts, glowing an even cool white-green.
 - ✔ `polarizer.glb` **Polarfilter** — A camera polarizing filter ring standing upright in a sleek holder, its glass shifting in clean iridescent teal-to-violet.
@@ -186,10 +185,8 @@ kommt aus den Generatoren meist kaputt heraus).
 - ✔ `soldering_iron.glb` **Lötkolben** — A brand-new soldering iron resting on a gleaming coiled-spring stand, tip glowing, a neat curl of silver solder beside it.
 - ✔ `ground_wire.glb` **Erdungskabel** — A neatly coiled yellow-green grounding cable with a polished copper clamp gripping a clean steel spike.
 
-## Runen & Werkbank
+## Werkbank
 
-- ✔ `burin.glb` **Stichel** — A fine engraver's burin with a polished mushroom grip and glowing steel V-tip, resting on a spotless leather pad with a few elegant metal curls.
-- ✔ `luminous_paint.glb` **Leuchtfarbe** — A pristine paint tin of luminous cyan-green paint, a clean brush laid across it with one glowing drop about to fall.
 - ✔ `kiln.glb` **Härteofen** — A compact hardening kiln with gleaming panels, its door slit glowing white-orange, crisp warning stripes and a polished temperature dial.
 - ✔ `clamp.glb` **Zwinge** — A precision screw clamp in polished steel and pale beechwood, gently holding a glowing die blank.
 - `encore.glb` **Füllhorn** — A magnificent polished golden cornucopia spilling neat wax-sealed scrolls and sparkling gems, a warm glow from inside.

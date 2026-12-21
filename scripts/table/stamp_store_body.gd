@@ -184,8 +184,8 @@ func seat(state: Dictionary, hard := false) -> void:
 	var moving := false
 	for i in _windows.size():
 		var want: Dictionary = slots[i] if i < slots.size() else {}
-		var key := var_to_str([want.get("uid", 0), want.get("cells", []), want.get("word", ""),
-			want.get("rune", ""), want.get("tint", Color.BLACK), want.get("away", false)])
+		var key := var_to_str([want.get("uid", 0), want.get("cells", []), want.get("level", 1), want.get("word", ""),
+			want.get("tint", Color.BLACK), want.get("away", false)])
 		if key != _slot_keys[i] or hard:
 			_slot_keys[i] = key
 			_writes += 1
@@ -228,23 +228,14 @@ func _write_window(i: int, want: Dictionary) -> void:
 	var gain := AWAY_DIM if bool(want.get("away", false)) else 1.0
 	var tint: Color = want.get("tint", Color.WHITE)
 	var cells: Array = want.get("cells", [])
-	write_mini(host, cells, Vector3(0.0, 0.0, -MINI_OFFSET), tint * gain)
-	var glyph := String(want.get("rune", ""))
-	if glyph != "":
-		var mesh := MeshInstance3D.new()
-		mesh.name = "Rune"
-		mesh.mesh = DrumFaceDress.glyph_mesh(glyph, VALUE_H, VALUE_H * 0.12, 0.004)
-		mesh.material_override = StationParts.lit((want.get("rune_tint", tint) as Color) * gain)
-		mesh.position = Vector3(0.0, 0.0, MINI_OFFSET)
-		host.add_child(mesh)
-	else:
-		var label := StationParts.label(host, "Wert", String(want.get("word", "")), Vector3(0.0, 0.004, MINI_OFFSET),
-			VALUE_H, tint.lerp(Color.WHITE, 0.35) * gain)
-		label.font = DieFaceDisplay.NUMBER_FONT
+	write_mini(host, cells, Vector3(0.0, 0.0, -MINI_OFFSET), tint * gain, int(want.get("level", 1)))
+	var label := StationParts.label(host, "Wert", String(want.get("word", "")), Vector3(0.0, 0.004, MINI_OFFSET),
+		VALUE_H, tint.lerp(Color.WHITE, 0.35) * gain)
+	label.font = DieFaceDisplay.NUMBER_FONT
 
 ## Eine Mini-Form auf eine Fläche (oben = Welt +X, rechts = Welt +Z), um at zentriert, auf ihren
-## Umriß zugeschnitten (MINI_BOX, MINI_CAP).
-static func write_mini(host: Node3D, cells: Array, at: Vector3, tint: Color) -> void:
+## Umriß zugeschnitten (MINI_BOX, MINI_CAP); höhere Stufen tragen ihre Terrassen.
+static func write_mini(host: Node3D, cells: Array, at: Vector3, tint: Color, level := 1) -> void:
 	var pitch := StampStick.fit_pitch(cells, MINI_BOX, MINI_CAP)
 	var pixel := pitch * MINI_SHARE
 	if cells.is_empty():
@@ -256,10 +247,16 @@ static func write_mini(host: Node3D, cells: Array, at: Vector3, tint: Color) -> 
 		high = high.max(Vector2(v))
 	var mid := (low + high) * 0.5
 	var boxes: Array[Transform3D] = []
+	var steps: Array[Transform3D] = []
 	for v: Vector2i in cells:
 		var d := Vector2(v) - mid
-		boxes.append(StationParts.cube(Vector3(pixel, 0.006, pixel), at + Vector3(-d.y * pitch, 0.003, d.x * pitch)))
+		var parts := StampStick.pixel_boxes(pixel, 0.006, at + Vector3(-d.y * pitch, 0.003, d.x * pitch), level)
+		boxes.append(parts[0])
+		steps.append_array(parts[1])
 	StationParts.swarm(host, "Form", boxes, StationParts.lit(Color(tint, 1.0)))
+	if not steps.is_empty():
+		StationParts.swarm(host, "Terrassen", steps,
+			StationParts.lit(Color(tint.lerp(Color.WHITE, StampStick.TERRACE_LIGHTEN), 1.0)))
 
 ## Was das Fenster i zeigt (für Tests): {uid, word}.
 func window_state(i: int) -> Dictionary:

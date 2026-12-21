@@ -17,7 +17,6 @@ signal debug_money_requested
 signal debug_energy_requested
 signal debug_energy_cap_requested
 signal debug_parts_requested
-signal debug_runes_requested
 signal debug_random_faces_requested
 signal library_requested
 signal test_materials_requested
@@ -359,8 +358,6 @@ func _build_debug_menu(u: float) -> void:
 		u, debug_energy_requested.emit, true)
 	_make_menu_button(box, "+5 ⚡-Speicher", CasinoStyle.BLUE, CasinoStyle.BLUE_DARK,
 		u, debug_energy_cap_requested.emit, true)
-	_make_menu_button(box, "Runen auf alle Würfel", CasinoStyle.GOLD, CasinoStyle.GOLD_DARK,
-		u, debug_runes_requested.emit, true)
 	_make_menu_button(box, "Seiten 1–2000", CasinoStyle.PURPLE, CasinoStyle.PURPLE_DARK,
 		u, debug_random_faces_requested.emit, true)
 	if OS.is_debug_build():

@@ -344,14 +344,14 @@ func shop_special_chance() -> float:
 		return 0.0
 	return float(SHOP_SPECIAL_CHANCE.get(tier, 0.0))
 
-## Debug-Lieferung: count Regal-Karten je Sorte (Zahl, Material, Rune), gewürfelt wie
+## Debug-Lieferung: count Regal-Karten je Sorte (Zahl, Material), gewürfelt wie
 ## aus Laden-Paketen auf dieser Fortschrittsstufe. Bucht nichts.
 static func debug_cards(count: int, tier: int,
 		rng: RandomNumberGenerator = null) -> Array[Pack]:
 	tier = clampi(tier, 1, TIER_MAX)
 	var qualities := CardPack.shop_quality_weights(tier)
 	var out: Array[Pack] = []
-	for sort in [CardPack.SORT_NUMBER, CardPack.SORT_MATERIAL, CardPack.SORT_RUNE]:
+	for sort in [CardPack.SORT_NUMBER, CardPack.SORT_MATERIAL]:
 		for i in count:
 			var pack := CardPack.make(sort, CardPack._pick_index(qualities, rng))
 			out.append(pack.front_card(rng))
@@ -796,9 +796,8 @@ func _sort_packs() -> void:
 func _tidy_key(pack: Pack) -> Array:
 	return _type_key(pack) + [pack.pack_uid]
 
-## Der TYP eines Pakets: Sorten-Rang, Inhalts-id und - für Material- und Runen-Karten,
-## deren Inhalt sonst gleich hieße - das häufigste Material bzw. die häufigste Rune
-## ihres Stempels. So liegen Glas-Karten bei Glas-Karten. Seelen-Karten stehen hinter
+## Der TYP eines Pakets: Sorten-Rang, Inhalts-id und - für Material-Karten, deren
+## Inhalt sonst gleich hieße - das häufigste Material ihres Stempels. So liegen Glas-Karten bei Glas-Karten. Seelen-Karten stehen hinter
 ## den übrigen Sonderkarten, nach Seltenheit, dann id.
 func _type_key(pack: Pack) -> Array:
 	var shelf_rank := Pack.SHELF_ORDER.find(Pack.shelf_of(pack))
@@ -819,13 +818,12 @@ func _type_key(pack: Pack) -> Array:
 			cells.append(entry["cell"])
 	return [shelf_rank, 0, 0, content, _dominant_id(cells)]
 
-## Die häufigste Material- bzw. Runen-id dieser Zellen ("" = keine); gleich häufige
+## Die häufigste Material-id dieser Zellen ("" = keine); gleich häufige
 ## entscheidet die id selbst, damit der Schlüssel fest steht.
 static func _dominant_id(net: Array) -> String:
 	var counts := {}
 	for cell in net:
-		if cell is Dictionary and (cell.get("kind") == StampNet.KIND_MATERIAL
-				or cell.get("kind") == StampNet.KIND_RUNE):
+		if cell is Dictionary and cell.get("kind") == StampNet.KIND_MATERIAL:
 			var id := String(cell.get("id", ""))
 			counts[id] = int(counts.get(id, 0)) + 1
 	var best := ""
@@ -864,11 +862,6 @@ func press_limit() -> int:
 
 func press_allowed() -> bool:
 	return presses_this_round < press_limit()
-
-## Zusätzliche Runen-Plätze aus dem Dock: die Glasglocke gibt dem Vakuum einen
-## dritten.
-func extra_rune_slots() -> int:
-	return 1 if charm_ids().has(Charm.BELL_JAR) else 0
 
 # --- Die PRÄGUNG mit KARTEN-STEMPELN ---------------------------------------------------
 # Ein PLAN ist ein Array von Einträgen {uid, seat, col, row, cell, turns, die, block}: seat BOARD =
@@ -922,10 +915,9 @@ func sitting_out_dice() -> Array[DieDefinition]:
 	var b := sitting_out_block()
 	return block_dice(b) if b >= 0 else [] as Array[DieDefinition]
 
-## Die Zulagen jeder Karten-Stempelung: Glasglocke und Lötkolben.
+## Die Zulage jeder Karten-Stempelung: der Lötkolben.
 func card_stamp_terms() -> Dictionary:
-	return {"extra_rune_slots": extra_rune_slots(),
-		"pointer_add": charm_ids().has(Charm.SOLDERING_IRON)}
+	return {"pointer_add": charm_ids().has(Charm.SOLDERING_IRON)}
 
 ## Der Block auf der Bank (bench_block, auf die Blockzahl geklemmt). Die Bank zeigt eine Reihe,
 ## ein Blocktausch ändert sie also nicht.
@@ -2037,16 +2029,6 @@ func claim_spotlight(combo_key: String) -> bool:
 	combo_growth[combo_key] = growth_of(combo_key) + Vector2i(SPOTLIGHT_POINTS, SPOTLIGHT_MULT)
 	return true
 
-## Ernte: die genommene Kombination wächst dauerhaft um points Basispunkte.
-func harvest_combo(combo_key: String, points: int) -> void:
-	if combo_key == "" or points <= 0:
-		return
-	combo_growth[combo_key] = growth_of(combo_key) + Vector2i(points, 0)
-
-## Bucht die Ernte eines Zuges.
-func book_take_runes(report: MaterialEffects.TakeReport, combo_key: String) -> void:
-	harvest_combo(combo_key, report.harvest)
-
 ## Dauerhaftes Wachstum einer Kombination (Basispunkte, Mult).
 func growth_of(combo_key: String) -> Vector2i:
 	return combo_growth.get(combo_key, Vector2i.ZERO)
@@ -2078,9 +2060,9 @@ func apply_midas_glove(defs: Array[DieDefinition], face_indices: Array[int], par
 		pool_changed.emit()
 	return gilded
 
-## Lasurpinsel: läuft die Firnis-Schicht ins Leere, weil die obere Seite schon
-## veredelt ist, fällt stattdessen ein versiegeltes Veredelungs-Paket an - einmal
-## je gewertetem Firnis-Würfel und Zug. Liefert die Zahl der Pakete.
+## Lasurpinsel: läuft der Firnis ins Leere, weil die obere Seite schon Stufe 3 ist,
+## fällt ein Stempel desselben Materials der Stufe 2 an - einmal je gewertetem
+## Firnis-Würfel und Zug. Liefert die Zahl der Stempel.
 func apply_glaze_brush(defs: Array[DieDefinition], face_indices: Array[int],
 		participating: Array[int]) -> int:
 	if not charm_ids().has(Charm.GLAZE_BRUSH):
@@ -2096,7 +2078,7 @@ func apply_glaze_brush(defs: Array[DieDefinition], face_indices: Array[int],
 			continue
 		if defs[i].material_level(face) < DieMaterial.MAX_LEVEL:
 			continue
-		grant_engraving_pack(Engraving.by_id(Engraving.DOPING))
+		grant_pack(Pack.material_stamp_pack(defs[i].materials[face], 2))
 		copied += 1
 	return copied
 
@@ -3081,12 +3063,11 @@ func _secret_offer(kind: String, item: Resource, price: int) -> Dictionary:
 
 # --- Testhilfen (Testmodus im Einstellungs-Menü) -----------------------------
 
-## Chance, eine Seite im Testmodus veredelt auszuliefern - sonst wäre der
-## veredelte Zustand nur über die Gravur zu sehen.
+## Chance je Stufe, eine Seite im Testmodus eine Stufe höher auszuliefern.
 const TEST_LEVEL_CHANCE := 0.34
 
-## Belegt jede Seite aller Pool-Würfel mit zufälligen Materialien und veredelt
-## einen Teil davon. Jeder Würfel bekommt frische Arrays (nie geteilt).
+## Belegt jede Seite aller Pool-Würfel mit zufälligen Materialien und Stufen.
+## Jeder Würfel bekommt frische Arrays (nie geteilt).
 func randomize_all_materials() -> void:
 	var ids: Array[String] = []
 	for material in DieMaterial.all():
@@ -3110,20 +3091,9 @@ func clear_all_materials() -> void:
 		var levels: Array[int] = []
 		for i in die.materials.size():
 			mats.append("")
-			levels.append(0)  # ohne Material kein Zustand
+			levels.append(0)  # ohne Material keine Stufe
 		die.materials = mats
 		die.levels = levels
-	pool_changed.emit()
-
-## Debug: jede Seite jedes Pool-Würfels bekommt eine zufällige Rune (Slot 0).
-func debug_rune_all_dice(rng: RandomNumberGenerator = null) -> void:
-	var ids: Array[String] = []
-	for rune in Rune.all():
-		ids.append(rune.id)
-	for die in owned_pool:
-		for face in die.runes.size():
-			var pick := rng.randi_range(0, ids.size() - 1) if rng != null else randi() % ids.size()
-			die.set_rune(face, ids[pick])
 	pool_changed.emit()
 
 ## Debug: jede Seite jedes Pool-Würfels bekommt eine Zufallszahl 1..2000.
@@ -3151,12 +3121,10 @@ func randomize_all_essences() -> void:
 		owned_pool[i].essence_id = essence.id
 	pool_changed.emit()
 
-## Nimmt jedem Pool-Würfel die Seele - und mit dem Vakuum den zweite Rune,
-## den allein seine Schale trägt (rune_slots).
+## Nimmt jedem Pool-Würfel die Seele.
 func clear_all_essences() -> void:
 	for die in owned_pool:
 		die.essence_id = ""
-		die.second_runes = ["", "", "", "", "", ""] as Array[String]
 	pool_changed.emit()
 
 # --- Blöcke: Pool-Sitz i liegt in Block i / BLOCK_SIZE, ein Block ist eine Hand ----
@@ -3284,10 +3252,10 @@ func rig_score_ctx() -> Dictionary:
 
 # --- Erwerb ---
 
-## Fakten für die Wahl nach dem Boss: Material-Seiten, Runen-Seiten und Quellen erneuter Auslösungen.
+## Fakten für die Wahl nach dem Boss: Material-Seiten, Quarz-Seiten und Quellen erneuter Auslösungen.
 func expansion_facts() -> Dictionary:
 	var materials := 0
-	var runes := 0
+	var quartz := 0
 	var retriggers := 0
 	for def: DieDefinition in owned_pool:
 		if def == null:
@@ -3297,9 +3265,9 @@ func expansion_facts() -> Dictionary:
 		for face in def.faces.size():
 			if face < def.materials.size() and def.materials[face] != "":
 				materials += 1
-			var on_face := def.runes_on(face)
-			runes += on_face.size()
-			retriggers += on_face.count(Rune.ECHO)
+			if face < def.materials.size() and def.materials[face] == DieMaterial.QUARTZ:
+				quartz += 1
+				retriggers += 1
 	for charm_id in owned_charm_ids():
 		if RETRIGGER_CHARMS.has(charm_id):
 			retriggers += 1
@@ -3307,7 +3275,7 @@ func expansion_facts() -> Dictionary:
 		for part in parts_of(key):
 			if part != null and (RETRIGGER_PARTS.has(part.id) or part.overtime > 0):
 				retriggers += 1
-	return {"materials": materials, "runes": runes, "retriggers": retriggers}
+	return {"materials": materials, "quartz": quartz, "retriggers": retriggers}
 
 const RETRIGGER_CHARMS: Array[String] = [Charm.ECHO_CHAMBER, Charm.TAIL_LIGHT, Charm.SIX_PACK,
 	Charm.MAGIC_CARD, Charm.RABBITS_FOOT, Charm.FOUR_LEAF_CLOVER, Charm.AMALGAM, Charm.CAMOUFLAGE]
@@ -3505,9 +3473,9 @@ func note_throw(pit: Dictionary) -> Dictionary:
 			var base := value + MaterialEffects.base_once_for(material, none, level, value)
 			var mult := float(MaterialEffects.mult_once_for(material, value, none, level))
 			var crit := MaterialEffects.mult_crit_once_for(material, value, none, level)
-			var gold := MaterialEffects.gold_money_once_for(material, level, 0, MaterialEffects.gold_neighbors(def, face), none)
+			var gold := MaterialEffects.gold_money_once_for(material, level, value, 0, none)
 			var copper := MaterialEffects.copper_energy_once_for(material, level, none)
-			def.faces[face] = MaterialEffects.mutate_value_once(value, material, none, level, none, def.runes_on(face))
+			def.faces[face] = MaterialEffects.mutate_value_once(value, material, none, level, none)
 			changed = changed or def.faces[face] != value
 			money_in += gold
 			energy_in += copper
@@ -3606,7 +3574,7 @@ func roll_hand_chance(key: String, values: Array[int], materials: Array[String],
 	var counts := DiceScoring.firing_counts(key, values, charm_ids(), materials, scoring_parts(), ctx)
 	var order: Array = counts["order"]
 	rng = _rig_rng(rng)
-	var threads := rig.thread_echoes(counts["hits"], rng)
+	var threads := rig.thread_quartz(counts["hits"], rng)
 	var retriggers := {}
 	for slot in order:
 		retriggers[slot] = int(counts["counts"].get(slot, 1)) - 1 + int(threads.get(slot, 0))
@@ -3619,10 +3587,10 @@ func roll_hand_chance(key: String, values: Array[int], materials: Array[String],
 	return {"extra": extra, "chain": chain, "threads": threads}
 
 ## Nach apply_take_effects: schreibt den Rig-Zustand fort und bucht Geld (Belohnung, Rückgabewert),
-## Basisfall-Wachstum, Installer-Runen und dauerhaftes Shader-Wachstum. breakdown ist auf echte
-## Slots umgerechnet, defs/faces gelten je Platz. {money, growth: {slot: augen}, rune_copies, shader}.
+## Basisfall-Wachstum, Installer-Quarz und dauerhaftes Shader-Wachstum. breakdown ist auf echte
+## Slots umgerechnet, defs/faces gelten je Platz. {money, growth: {slot: augen}, installs: [slot], shader}.
 func note_take(key: String, breakdown: Dictionary, defs: Array[DieDefinition], faces: Array[int]) -> Dictionary:
-	var out := {"money": 0, "growth": {}, "rune_copies": [], "shader": {}}
+	var out := {"money": 0, "growth": {}, "installs": [], "shader": {}}
 	_throw_snapshot = {}
 	if rig.is_empty():
 		return out
@@ -3639,12 +3607,13 @@ func note_take(key: String, breakdown: Dictionary, defs: Array[DieDefinition], f
 			defs[i].faces[faces[i]] += int(noted["growth"][slot])
 			out["growth"][i] = int(noted["growth"][slot])
 			changed = true
-	for copy: Dictionary in noted["rune_copies"]:
-		var i := int(copy["slot"])
-		if i < defs.size() and defs[i] != null and i < faces.size() and defs[i].runes_on(faces[i]).is_empty():
-			if defs[i].set_rune(faces[i], String(copy["rune"])):
-				out["rune_copies"].append({"slot": i, "rune": copy["rune"]})
-				changed = true
+	for install: Dictionary in noted["installs"]:
+		var i := int(install["slot"])
+		if i < defs.size() and defs[i] != null and i < faces.size() and faces[i] >= 0 \
+				and faces[i] < defs[i].materials.size() and defs[i].materials[faces[i]] == "":
+			defs[i].set_face_material(faces[i], DieMaterial.QUARTZ, 1)
+			out["installs"].append(i)
+			changed = true
 	var growth_all: Dictionary = info.get("growth_all", {})
 	for k in growth_all:
 		shader_growth[k] = shader_growth.get(k, Vector2.ZERO) + growth_all[k]
@@ -3654,7 +3623,7 @@ func note_take(key: String, breakdown: Dictionary, defs: Array[DieDefinition], f
 	expansions_changed.emit()
 	return out
 
-## Kombinations-Wachstum fürs Anzeigen: dauerhaft (Rampenlicht, Ernte) plus Shader, als Vector2.
+## Shader-Wachstum einer Kombination fürs Anzeigen, als Vector2.
 func shader_growth_of(combo_key: String) -> Vector2:
 	return shader_growth.get(combo_key, Vector2.ZERO)
 

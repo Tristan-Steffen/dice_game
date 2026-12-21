@@ -10,11 +10,10 @@ extends Control
 signal stamp_pressed(uid: int)
 
 const GOLD := Color("#ffd319")
-## Sorten-Farben - Schlüssel sind Pack.SHELF_ORDER (Rune.tint-Regel: data importiert nie ui).
+## Sorten-Farben - Schlüssel sind Pack.SHELF_ORDER (data importiert nie ui).
 const COLORS := {
 	Engraving.CATEGORY_NUMBER: Color("#50fa7b"),
 	Engraving.CATEGORY_MATERIAL: Color("#ff79c6"),
-	Engraving.CATEGORY_DICE: Color("#ffd319"),
 	Pack.SHELF_SPECIAL: Color("#bd93f9"),
 }
 ## Das SEELEN-Paket: die Schale in Seelen-Violett.
@@ -221,12 +220,10 @@ func slot_state(row: int, col: int) -> Dictionary:
 	var uid := uid_in(row, col)
 	var pack := _pack_of(uid) if uid != 0 else null
 	if pack == null:
-		return {"uid": 0, "tint": EMPTY_TINT, "cells": [] as Array[Vector2i], "word": "", "charges": 0,
-			"charges_max": 0, "away": false, "hover": false, "rune": ""}
-	var rune := StampStick.rune_of(pack)
+		return {"uid": 0, "tint": EMPTY_TINT, "cells": [] as Array[Vector2i], "level": 1, "word": "", "charges": 0,
+			"charges_max": 0, "away": false, "hover": false}
 	return {"uid": uid, "tint": StampStick.tint_of(pack), "cells": StampStick.cells_of(pack),
-		"word": StampStick.word_of(pack), "rune": rune.glyph if rune != null else "",
-		"rune_tint": rune.tint if rune != null else Color.WHITE,
+		"level": StampStick.level_of(pack), "word": StampStick.word_of(pack),
 		"charges": pack.charges, "charges_max": pack.charges_max, "away": _absent.has(uid),
 		"hover": uid == _hover and not _absent.has(uid)}
 

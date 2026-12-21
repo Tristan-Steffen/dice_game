@@ -20,7 +20,6 @@ const CAP_SIZE := 0.46
 ## Gleiche PhysicsMaterial-Charakteristik liegt auch auf den Grubenwänden,
 ## damit beide Seiten eines Aufpralls Energie zurückgeben.
 const POOL_SHADER := preload("res://assets/shaders/die_glow_pool.gdshader")
-const RUNE_SHADER := preload("res://assets/shaders/die_rune.gdshader")
 
 const BOUNCE := 0.25
 const FRICTION := 0.4
@@ -133,7 +132,7 @@ static func build() -> Node3D:
 	# ist dunkles poliertes Glas, die Kanten tragen das Licht (Tron-Prinzip).
 	var edge_res := StandardMaterial3D.new()
 	edge_res.albedo_color = DieFaceDisplay.BODY_COLOR
-	edge_res.albedo_texture = DieMaterial.die_texture_for("")
+	edge_res.albedo_texture = DieMaterial.base_texture()
 	edge_res.emission_texture = edge_res.albedo_texture
 	# MULTIPLY statt (Standard) ADD - sonst ADDIERT die helle Textur Vollweiß.
 	edge_res.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
@@ -175,7 +174,7 @@ static func build() -> Node3D:
 	var beam_material := ShaderMaterial.new()
 	beam_material.shader = load("res://assets/shaders/die_edge_flow.gdshader")
 	# Dieselbe Oberfläche wie bisher; Konstanten bleiben in DieFaceDisplay.
-	beam_material.set_shader_parameter("surface_tex", DieMaterial.die_texture_for(""))
+	beam_material.set_shader_parameter("surface_tex", DieMaterial.base_texture())
 	beam_material.set_shader_parameter("metallic_amount", DieFaceDisplay.EDGE_METALLIC)
 	beam_material.set_shader_parameter("roughness_amount", DieFaceDisplay.EDGE_ROUGHNESS)
 	beams.material_override = beam_material
@@ -193,7 +192,7 @@ static func build() -> Node3D:
 	cap_material.shader = load("res://assets/shaders/die_corner_lamp.gdshader")
 	# Dieselbe Oberfläche wie der Rahmen - die Kappen sind sein Fortsatz, nur
 	# ihre Emission tanzt. Konstanten bleiben in DieFaceDisplay, eine Quelle.
-	cap_material.set_shader_parameter("surface_tex", DieMaterial.die_texture_for(""))
+	cap_material.set_shader_parameter("surface_tex", DieMaterial.base_texture())
 	cap_material.set_shader_parameter("metallic_amount", DieFaceDisplay.EDGE_METALLIC)
 	cap_material.set_shader_parameter("roughness_amount", DieFaceDisplay.EDGE_ROUGHNESS)
 	caps.material_override = cap_material
@@ -217,7 +216,7 @@ static func build() -> Node3D:
 		var default_value: int = DiceController.AXIS_FACE_INDEX[axis] + 1
 		var mat := StandardMaterial3D.new()
 		mat.albedo_color = DieFaceDisplay.BODY_COLOR
-		mat.albedo_texture = DieMaterial.die_texture_for("")
+		mat.albedo_texture = DieMaterial.base_texture()
 		mat.emission_texture = mat.albedo_texture
 		mat.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
 		mat.roughness = DieFaceDisplay.FACE_ROUGHNESS
@@ -228,37 +227,12 @@ static func build() -> Node3D:
 		faces.add_child(quad)
 		faces.quads[axis] = quad
 
-		var crack := build_rune_overlay()
-		quad.add_child(crack)
-		faces.rune_overlays[axis] = crack
-
 		var label := _build_label(default_value)
 		quad.add_child(label)
 		faces.labels[axis] = label
 		DieFaceDisplay.fit_label(label)
 
 	return root
-
-## Runen-Auflage einer gebrochenen Seite (unsichtbar ohne Rune): das farblose
-## Runenzeichen unter die_rune.gdshader - das Kernlicht bricht aus der Schale. Ein
-## eigenes Light je Rune verbietet das 16-Light-Budget des gekachelten Bodens,
-## also trägt die Helligkeit allein die ALBEDO des Shaders.
-## Die Shader-RESSOURCE ist preloaded, also gibt es genau EINEN Compile, auch
-## wenn jede Seite ihr eigenes ShaderMaterial trägt (wie vorher ihr eigenes
-## StandardMaterial3D - an der Zahl der Materialien ändert sich nichts).
-static func build_rune_overlay(depth := 0.008) -> MeshInstance3D:
-	var crack := MeshInstance3D.new()
-	crack.name = "RuneGlyphs"
-	var mesh := QuadMesh.new()
-	mesh.size = Vector2.ONE * FACE_SIZE
-	crack.mesh = mesh
-	crack.position = Vector3(0, 0, depth)  # vor dem Rahmen, hinter der Ziffer
-	crack.visible = false
-	crack.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var material := ShaderMaterial.new()
-	material.shader = RUNE_SHADER
-	crack.material_override = material
-	return crack
 
 ## Additive Licht-Lache am Boden unter dem Würfel (Neon-Kontaktschatten).
 ## top_level: folgt NICHT der Würfeldrehung - DieFaceDisplay._process setzt
@@ -299,7 +273,7 @@ static func _build_label(value: int) -> Label3D:
 	label.alpha_cut = Label3D.ALPHA_CUT_OPAQUE_PREPASS  # schreibt Tiefe: korrektes Sortieren bei vielen Würfeln
 	# Dunkler Saum um die Ziffer: Bloom blutet im Bildschirmraum, also wäscht eine
 	# auflodernde Naht die Zahl auch dann aus, wenn sie sie gar nicht berührt. Weil
-	# der Prepass auch für den Saum Tiefe schreibt, VERDECKT der Ring die Rune
+	# der Prepass auch für den Saum Tiefe schreibt, VERDECKT der Ring alles
 	# dahinter - ein Trennband, das Bloom nicht überqueren kann.
 	label.outline_size = DieFaceDisplay.LABEL_OUTLINE_SIZE
 	label.outline_modulate = DieFaceDisplay.LABEL_OUTLINE_COLOR

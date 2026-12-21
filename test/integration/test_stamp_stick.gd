@@ -71,3 +71,18 @@ func test_arc_lands_on_target_and_burn_out_frees_it() -> void:
 	assert_true(stick.burning())
 	await wait_seconds(StampStick.BURN_TIME + 0.2)
 	assert_false(is_instance_valid(stick), "ausgebrannt ist er fort")
+
+func test_a_level_two_stamp_shows_one_terrace_per_cell() -> void:
+	var plain := _stick(Pack.material_stamp_pack(DieMaterial.RUBY, 1))
+	assert_null(plain.find_child("Terrassen", true, false), "Stufe 1 bleibt flach")
+	var raised_pack := Pack.material_stamp_pack(DieMaterial.RUBY, 2)
+	assert_eq(StampStick.level_of(raised_pack), 2)
+	var raised := _stick(raised_pack)
+	var steps := raised.find_child("Terrassen", true, false)
+	assert_not_null(steps, "Stufe 2 trägt Terrassen")
+	assert_eq(StampStick.level_of(_number(4, 1)), 1, "Zahlen-Stempel haben keine Stufe")
+	var parts := StampStick.pixel_boxes(1.0, 0.01, Vector3.ZERO, 2)
+	assert_eq((parts[1] as Array).size(), 1, "eine Terrasse je Zelle")
+	var step: Transform3D = parts[1][0]
+	assert_almost_eq(step.basis.get_scale().x, DieMaterial.TERRACE_EDGES[1], 0.001,
+		"dieselben Maße wie am Würfel")

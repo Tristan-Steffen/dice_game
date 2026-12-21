@@ -445,7 +445,7 @@ func _decide_pot(result: Dictionary) -> bool:
 # --- Punkt-Anteile ---------------------------------------------------------------
 
 ## Je Quelle die Basis- und Mult-Zuwächse der Schrittliste (wie RoundLog.flatten sie
-## zerlegt): Kombination, Augen, Material, Rune, Seele, Charm-Id, Modul-Id, Expansion. Krits zählen
+## zerlegt): Kombination, Augen, Material, Seele, Charm-Id, Modul-Id, Expansion. Krits zählen
 ## mit dem Zuwachs, den sie dem laufenden Mult geben.
 func _book_share(result: Dictionary, defs: Array, faces: Array) -> void:
 	var breakdown: Dictionary = result["breakdown"]

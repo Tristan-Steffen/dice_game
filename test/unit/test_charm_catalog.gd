@@ -221,15 +221,15 @@ func test_hermit_crab_wants_few_charms():
 func test_display_case_counts_face_up_materials():
 	var materials := _m(["", "", DieMaterial.RUBY, DieMaterial.AMBER, "", ""])
 	assert_eq(CharmEffects.charm_mult_bonus(DiceScoring.TWO_KIND, _d(PAIR), materials, _ids([Charm.DISPLAY_CASE])),
-		2 * CharmEffects.DISPLAY_CASE_MULT)
+		2 * CharmEffects.DISPLAY_CASE_MULTS[0])
 
-func test_display_case_pays_more_for_a_doped_side():
-	# Veredelt zählt die Seite MEHR, nicht zusätzlich: 6 statt 2.
+func test_display_case_pays_by_level():
+	# Die Stufe ersetzt den Satz, sie addiert nicht: +2 / +4 / +6.
 	var materials := _m(["", "", DieMaterial.RUBY, DieMaterial.AMBER, "", ""])
-	var ctx := {DiceScoring.CTX_MATERIAL_LEVELS: {3: {"level": DieMaterial.MAX_LEVEL, "eye_sum": 0}}}
-	assert_eq(CharmEffects.charm_mult_bonus(DiceScoring.TWO_KIND, _d(PAIR), materials,
-		_ids([Charm.DISPLAY_CASE]), ctx),
-		CharmEffects.DISPLAY_CASE_MULT + CharmEffects.DISPLAY_CASE_DOPED_MULT)
+	for level in [2, 3]:
+		var ctx := {DiceScoring.CTX_MATERIAL_LEVELS: {3: {"level": level, "eye_sum": 0}}}
+		assert_eq(CharmEffects.charm_mult_bonus(DiceScoring.TWO_KIND, _d(PAIR), materials,
+			_ids([Charm.DISPLAY_CASE]), ctx), 2 + 2 * level)
 
 func test_high_stacker_mult_follows_highest_counted_die():
 	# Paar Vierer: Mult 2 + 4 = 6, Basis (10 Punkte + 8 Augen) -> 108.
@@ -683,7 +683,7 @@ func test_after_work_beer_crits_when_the_pool_is_empty():
 
 func test_amber_room_adds_its_flat_surplus_to_amber():
 	var bonus := MaterialEffects.base_bonus(_d(PAIR), _m([DieMaterial.AMBER, "", "", "", "", ""]), _p([0, 1]), _ids([Charm.AMBER_ROOM]))
-	assert_eq(bonus, MaterialEffects.AMBER_BASE + MaterialEffects.AMBER_ROOM_SURPLUS)
+	assert_eq(bonus, float(MaterialEffects.AMBER_BASE + 5 + MaterialEffects.AMBER_ROOM_SURPLUS), "20 + Augen + Aufschlag")
 
 func test_blood_diamond_adds_the_face_value_to_the_ruby_mult():
 	# Rubin auf der gewerteten 5: +4 fest + 5 Augen - EINMAL, nie je Exemplar.
@@ -698,11 +698,11 @@ func test_bone_marrow_adds_one_flat_trigger():
 	# Knochenmark verlängert nicht den Schritt, sondern die Zahl der Auslösungen.
 	var defs: Array[DieDefinition] = [_die([5, 2, 3, 4, 5, 6])]
 	MaterialEffects.apply_take_effects(defs, _p([0]), _m([DieMaterial.BONE]), _p([0]), _ids([Charm.BONE_MARROW]))
-	assert_eq(defs[0].faces[0], 9, "zwei Auslösungen à +2")
+	assert_eq(defs[0].faces[0], 11, "zwei Auslösungen à +3")
 	var twice: Array[DieDefinition] = [_die([5, 2, 3, 4, 5, 6])]
 	MaterialEffects.apply_take_effects(twice, _p([0]), _m([DieMaterial.BONE]), _p([0]),
 		_ids([Charm.BONE_MARROW, Charm.BONE_MARROW, Charm.BONE_GLUE]))
-	assert_eq(twice[0].faces[0], 15, "Leim setzt den Satz 5, das Mark bleibt bei zwei Auslösungen")
+	assert_eq(twice[0].faces[0], 17, "Leim setzt den Satz 6, das Mark bleibt bei zwei Auslösungen")
 
 func test_mercury_vapor_lifts_every_retrigger_essence():
 	# Das verbannte Material lebt als Verstärker weiter: es hebt JEDEN Essenz-
@@ -715,8 +715,8 @@ func test_mercury_vapor_lifts_every_retrigger_essence():
 func test_goldsmith_and_bone_glue_strengthen_takes():
 	var defs: Array[DieDefinition] = [_die([5, 2, 3, 4, 5, 6]), _die([5, 2, 3, 4, 5, 6])]
 	var report := MaterialEffects.apply_take_effects(defs, _p([0, 0]), _m([DieMaterial.GOLD, DieMaterial.BONE]), _p([0, 1]), _ids([Charm.GOLDSMITH, Charm.BONE_GLUE]))
-	assert_eq(report.total_money(), 6, "Goldschmied legt $3 auf die $3")
-	assert_eq(defs[1].faces[0], 10, "Knochenleim wächst +5: Stufe I +2 plus Aufschlag +3")
+	assert_eq(report.total_money(), 8, "Goldschmied legt $3 auf die Ziffer 5")
+	assert_eq(defs[1].faces[0], 11, "Knochenleim wächst +6: Stufe 1 +3 plus Aufschlag +3")
 
 func test_glassblower_lung_holds_the_glass_floor_at_six():
 	var defs: Array[DieDefinition] = [_die([6, 2, 3, 4, 5, 6])]
@@ -730,7 +730,7 @@ func test_goldsmith_lifts_every_gold_face():
 	var defs: Array[DieDefinition] = [_die([5, 2, 3, 4, 5, 6]), _die([5, 2, 3, 4, 5, 6])]
 	var faces := _m([DieMaterial.GOLD, DieMaterial.GOLD])
 	var report := MaterialEffects.apply_take_effects(defs, _p([0, 0]), faces, _p([0, 1]), _ids([Charm.GOLDSMITH]))
-	assert_eq(report.total_money(), 12, "$6 je beteiligter Gold-Seite")
+	assert_eq(report.total_money(), 16, "$8 je beteiligter Gold-Seite")
 
 func _die(faces: Array) -> DieDefinition:
 	var def := DieDefinition.new()
@@ -792,12 +792,12 @@ func test_tip_jar_collects_every_crit_of_the_hand():
 	assert_eq(ScoreBreakdown.tip_money_total(plain), 0, "ohne Krit kein Trinkgeld")
 
 func test_tip_jar_pays_each_kiln_slam_separately():
-	# Härteofen: der veredelte Rubin schlägt zweimal ×2 - also zweimal $2.
+	# Härteofen: Glas III auf der 5 schlägt zweimal ×5 - also zweimal $5.
 	var ids := _ids([Charm.KILN, Charm.TIP_JAR])
-	var mats := _m([DieMaterial.RUBY, "", "", "", "", ""])
-	var ctx := {DiceScoring.CTX_MATERIAL_LEVELS: {0: {"level": 2}}}
+	var mats := _m([DieMaterial.GLASS, "", "", "", "", ""])
+	var ctx := {DiceScoring.CTX_MATERIAL_LEVELS: {0: {"level": 3}}}
 	var breakdown := ScoreBreakdown.build(DiceScoring.TWO_KIND, _d(PAIR), ids, false, mats, {}, ctx)
-	assert_eq(ScoreBreakdown.tip_money_total(breakdown), 4)
+	assert_eq(ScoreBreakdown.tip_money_total(breakdown), 10)
 
 func test_tip_jar_also_pays_the_static_crits():
 	# Beherit schlägt in der Charm-Phase zu (×5) - auch der zahlt.
@@ -936,7 +936,7 @@ func test_shop_price_hooks():
 	assert_eq(CharmEffects.charm_price(20, _ids([Charm.CASH_DISCOUNT, Charm.CASH_DISCOUNT])), 7, "zweimal angewandt")
 	assert_eq(CharmEffects.charm_price(1, _ids([Charm.CASH_DISCOUNT])), 1, "nie unter $1")
 	assert_eq(CharmEffects.pack_price(10, Pack.TYPE_NUMBER, _ids([Charm.BARGAIN_HUNTER])), 7)
-	assert_eq(CharmEffects.pack_price(10, Pack.TYPE_DICE_MOD, _ids([Charm.BARGAIN_HUNTER])), 7, "jede Sorte")
+	assert_eq(CharmEffects.pack_price(10, Pack.TYPE_MATERIAL, _ids([Charm.BARGAIN_HUNTER])), 7, "jede Sorte")
 	assert_eq(CharmEffects.pack_price(1, Pack.TYPE_MATERIAL, _ids([Charm.BARGAIN_HUNTER])), 1, "nie unter $1")
 	assert_eq(CharmEffects.die_price(20, _ids([Charm.BULK_DISCOUNT])), 14, "-30 %")
 	assert_almost_eq(CharmEffects.pack_refund_chance(_ids([Charm.FINE_PRINT])), 0.2, 0.001)

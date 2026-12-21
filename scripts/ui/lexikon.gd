@@ -1,7 +1,7 @@
 class_name Lexikon
 extends RefCounted
 ## Das Nachschlagewerk des Tisches: je Begriff ein Eintrag, dazu einer je Charm,
-## Essenz, Material, Rune, Gravur, Boss-Kondition, Modul und Expansion (aus den data/-Katalogen erzeugt).
+## Essenz, Material, Gravur, Boss-Kondition, Modul und Expansion (aus den data/-Katalogen erzeugt).
 ## Die Quelltexte in data/ bleiben unmarkiert - linkify() macht bekannte
 ## Wortformen erst beim Rendern zu BBCode-Verweisen. Wohnt in ui/, nicht data/:
 ## der Verweis trägt CasinoStyle.LEXIKON_LINK, und ui/ darf aus data/ lesen.
@@ -11,13 +11,12 @@ const CAT_BEGRIFFE := "Begriffe"
 const CAT_CHARMS := "Charms"
 const CAT_ESSENZEN := "Essenzen"
 const CAT_MATERIALIEN := "Materialien"
-const CAT_RUNEN := "Runen"
 const CAT_GRAVUREN := "Gravuren"
 const CAT_KLAUSELN := "Boss-Konditionen"
 const CAT_MODULE := "Module"
 const CAT_EXPANSIONS := "Expansions"
 const CATEGORIES: Array[String] = [CAT_BEGRIFFE, CAT_CHARMS, CAT_ESSENZEN,
-	CAT_MATERIALIEN, CAT_RUNEN, CAT_GRAVUREN, CAT_KLAUSELN, CAT_MODULE, CAT_EXPANSIONS]
+	CAT_MATERIALIEN, CAT_GRAVUREN, CAT_KLAUSELN, CAT_MODULE, CAT_EXPANSIONS]
 
 # --- Konzept-ids (Konvention: Konzepte prefixlos, Items "typ:id") ---
 const KRIT := "krit"
@@ -25,10 +24,9 @@ const MULT := "mult"
 const BASISPUNKTE := "basispunkte"
 const ENERGIE := "energie"
 const AUSLOESUNG := "ausloesung"
-const RUNE := "rune"
 const GRAVUR := "gravur"
 const MATERIAL := "material"
-const VEREDELUNG := "veredelung"
+const STUFE := "stufe"
 const POINTER := "pointer"
 const ESSENZ := "essenz"
 const CHARM := "charm"
@@ -66,7 +64,7 @@ const ENTLADEN := "entladen"
 
 ## Alle Konzept-ids - test_lexikon hält Liste und _build_concepts() im Gleichschritt.
 const CONCEPT_IDS: Array[String] = [KRIT, MULT, BASISPUNKTE, ENERGIE, AUSLOESUNG,
-	RUNE, GRAVUR, MATERIAL, VEREDELUNG, POINTER, ESSENZ, CHARM, KOMBINATION,
+	GRAVUR, MATERIAL, STUFE, POINTER, ESSENZ, CHARM, KOMBINATION,
 	QUOTA, UEBERLADUNG, FUMBLE, BOSS, KONDITION, NEBENWETTE, LAGER,
 	PRESSE, PRAEGENETZ, SERIE, SCHWARZMARKT, LADEN, STECKPLATZ, RAMPENLICHT,
 	KARTE, PAKET, OPTION, ETAPPE, TOPF, FAKTOR, GEMS, ENTSCHEIDUNG, EXPANSION, PATCH,
@@ -82,11 +80,9 @@ const EXTRA_SURFACES := {
 	"⚡": ENERGIE,
 	"Blinds": QUOTA,
 	"Auslösungen": AUSLOESUNG, "auslösen": AUSLOESUNG,
-	"Runen": RUNE,
 	"Gravuren": GRAVUR,
 	"Materialien": MATERIAL,
-	"veredelt": VEREDELUNG, "Veredelt": VEREDELUNG,
-	"veredelte": VEREDELUNG, "veredelten": VEREDELUNG, "veredelter": VEREDELUNG,
+	"Stufen": STUFE,
 	"Essenzen": ESSENZ, "Seele": ESSENZ, "Seelen": ESSENZ,
 	"Charms": CHARM,
 	"Kombinationen": KOMBINATION,
@@ -122,10 +118,9 @@ const SUMMARIES := {
 	BASISPUNKTE: "Die linke Hälfte der Wertung: Punkte = Basispunkte × Mult.",
 	ENERGIE: "Die Zweitwährung ⚡ für Schwarzmarkt und Werkstatt.",
 	AUSLOESUNG: "Ein Feuern eines gewerteten Würfels: Augen, Material und Charms zählen einmal.",
-	RUNE: "Ein Zeichen auf einer Würfelseite mit eigener Wirkung.",
 	GRAVUR: "Eine Aufwertung für Würfel, getragen von einem Stempel.",
 	MATERIAL: "Die Belegung einer Würfelseite, etwa Rubin, Gold oder Glas.",
-	VEREDELUNG: "Die starke Form eines Materials.",
+	STUFE: "Wie stark ein Material wirkt: Stufe 1 bis 3.",
 	POINTER: "Eine Netz-Zelle, die den Stand ihrer Seite auf die Nachbarseite kopiert.",
 	ESSENZ: "Die angeborene Seele eines Würfels mit eigener Wirkung.",
 	CHARM: "Ein Glücksbringer als Diskette in einem Projektor, höchstens zehn zugleich.",
@@ -292,7 +287,7 @@ static func _add(id: String, title: String, body: String, category: String) -> v
 ## Verlinkung fällt aus dem Matcher, nie aus Markup im Text.
 static func _build_concepts() -> void:
 	_add(KRIT, "Krit",
-		"Ein Krit schlägt multiplikativ auf den Mult, statt zu addieren - jeder Schlag ist ein eigener Faktor, und mehrere Krits einer Hand wirken nacheinander. Sie kommen aus veredelten Materialien wie Rubin und Glas, aus Essenzen wie Xenon oder Kugelblitz und aus Charms.",
+		"Ein Krit schlägt multiplikativ auf den Mult, statt zu addieren - jeder Schlag ist ein eigener Faktor, und mehrere Krits einer Hand wirken nacheinander. Sie kommen aus Glas, aus Essenzen wie Xenon oder Kugelblitz und aus Charms.",
 		CAT_BEGRIFFE)
 	_add(MULT, "Mult",
 		"Der Multiplikator der Wertung: Punkte = Basispunkte × Mult. Die Kombination bringt ihren Grund-Mult mit; Materialien, Charms und Krits treiben ihn während des Zählens weiter. Gerundet wird erst ganz am Ende, ein einziges Mal.",
@@ -304,19 +299,16 @@ static func _build_concepts() -> void:
 		"Die Betriebswährung des Casinos, angezeigt als ⚡ und gelagert in der Akku-Bank. Energie kommt aus dem Topf, aus Nebenwetten, Kupfer-Seiten und aus Charms. Ausgegeben wird sie im Schwarzmarkt und in der Werkstatt.",
 		CAT_BEGRIFFE)
 	_add(AUSLOESUNG, "Auslösung",
-		"Ein volles Feuern eines gewerteten Würfels: Augen, Material und Charms zählen einmal. Essenzen wie Argon lassen den ganzen Würfel mehrfach auslösen, die Rune Echo legt je Seite eine Auslösung obendrauf - Würfel-Faktor und Seiten-Faktor multiplizieren sich.",
-		CAT_BEGRIFFE)
-	_add(RUNE, "Rune",
-		"Ein uraltes Zeichen aus dem Futhark, in die Würfelschale geschlagen. Materialien sagen, was eine Seite beim Werten zahlt; Runen sagen, wie der Würfel sich über die Zeit verhält. Jede Seite trägt höchstens eine Rune; nur das Vakuum erlaubt zwei. Runen kommen von Runen-Stempeln über die Prägebank.",
+		"Ein volles Feuern eines gewerteten Würfels: Augen, Material und Charms zählen einmal. Essenzen wie Argon lassen den ganzen Würfel mehrfach auslösen, Quarz legt je Seite Auslösungen obendrauf - Würfel-Faktor und Seiten-Faktor multiplizieren sich.",
 		CAT_BEGRIFFE)
 	_add(GRAVUR, "Gravur",
-		"Die Aufwertungs-Art der Werkstatt. Zahl-Gravuren verändern Augen, Material-Gravuren belegen eine Seite, Würfel-Gravuren (Pointer, Runen) wirken über die Seite hinaus. Eine Gravur existiert nur in einem Stempel oder angewendet - auf der Prägebank auf die Würfel eines Blocks gelegt.",
+		"Die Aufwertungs-Art der Werkstatt. Zahl-Gravuren verändern Augen, Material-Gravuren belegen eine Seite, der Pointer wirkt über die Seite hinaus. Eine Gravur existiert nur in einem Stempel oder angewendet - auf der Prägebank auf die Würfel eines Blocks gelegt.",
 		CAT_BEGRIFFE)
 	_add(MATERIAL, "Material",
-		"Die Belegung einer einzelnen Würfelseite: Rubin, Bernstein, Gold, Knochen, Glas oder Kupfer. Ein Material wirkt, wenn seine Seite in der Kombination liegt. Die Veredelung hebt es in seine starke Form.",
+		"Die Belegung einer einzelnen Würfelseite: Rubin, Bernstein, Gold, Knochen, Glas, Kupfer oder Quarz. Ein Material wirkt, wenn seine Seite in der Kombination liegt, und zwar nach seiner Stufe.",
 		CAT_BEGRIFFE)
-	_add(VEREDELUNG, "Veredelung",
-		"Der starke Zustand eines Materials: die Veredelung sättigt die Glasur einer Seite, die schon ein Material trägt - es wirkt fortan in seiner starken Form (Rubin etwa kritet ×2, statt Mult zu addieren). Nackte und schon veredelte Seiten sind kein Ziel. Zu haben als Sonderposten im Laden und im Schwarzmarkt.",
+	_add(STUFE, "Stufe",
+		"Jedes Material steht in Stufe 1, 2 oder 3, am Namen als „Rubin II“, „Rubin III“. Ein Material-Stempel bringt Stufe 1 oder 2; trifft er dasselbe Material, steigt die Seite um eine Stufe, wenn der Stempel mindestens ihre Stufe trägt. Stufe 3 entsteht nur durch Heben. Ein fremdes Material überschreibt die Seite samt Stufe.",
 		CAT_BEGRIFFE)
 	_add(POINTER, "Pointer",
 		"Eine Pfeil-Zelle eines Stempels: Beim Prägen hebt sie die Nachbarseite auf dem Brett in Pfeilrichtung auf die Augen ihrer Seite. Liegt dort keine Seite, verpufft er. Zu haben als epischer Sonderposten.",
@@ -357,7 +349,7 @@ static func _build_concepts() -> void:
 		"Die Prägebank der Werkstatt: du wählst, welcher Block aufliegt - über die Block-Leiste neben ANWENDEN oder per Klick auf einen Würfel oder ein Nummernschild im Vorrat; nach der Prägung der Runde steht die Wahl, und sie bleibt über die Runden. FERTIG fährt von dort an die Grube. Bis zu vier Stempel stecken in den Lesern und liegen auf dem Brett, und EIN Anwenden je Runde legt sie auf die Würfel dieses Blocks. Jeder kostet eine Ladung und zeigt vorher das Ergebnis; eine Seele gehört dem einen Würfel, auf den sie gelegt wird. Mit der Expansion Entlader steht daneben die Taste ENTLADEN.",
 		CAT_BEGRIFFE)
 	_add(PRAEGENETZ, "Stempelform",
-		"Die Form eines Stempels: zusammenhängende Zellen, alle mit derselben Wirkung - Augen, ein Material, eine Rune, eine Veredelung, ein Faktor, ein Pfeil oder ein Operator. Er wird bei der Herstellung gewürfelt, steht ab da fest und liegt im Laden offen. Gelegt trifft er die Seiten des Bretts unter seinen Zellen; die Ladungen sagen, wie oft er noch prägt.",
+		"Die Form eines Stempels: zusammenhängende Zellen, alle mit derselben Wirkung - Augen, ein Material samt Stufe, ein Faktor, ein Pfeil oder ein Operator. Er wird bei der Herstellung gewürfelt, steht ab da fest und liegt im Laden offen. Gelegt trifft er die Seiten des Bretts unter seinen Zellen; die Ladungen sagen, wie oft er noch prägt.",
 		CAT_BEGRIFFE)
 	_add(SERIE, "Operator",
 		"Ein Stempel, der eine Seite rechnet statt sie zu belegen. Gelegte Stempel wirken in Planfolge nacheinander. Der Verdoppler verdoppelt die ganze Seite samt den Augen des Würfels (10, +2, ×2 = 24), der Spiegel kopiert sie auf die Gegenseite - die Reihenfolge ist darum die Entscheidung. Das Raster rundet jede Seite auf die nächste Zahl mit seiner Endziffer, und das Prisma breitet das Material seiner Seite auf alle vier Nachbarseiten aus.",
@@ -372,10 +364,10 @@ static func _build_concepts() -> void:
 		"Jeder Kombinations-Chip hat drei Steckplätze für Module - Punkte, Mult, zusätzliche Auslösungen und mehr. Flache Module gibt es im Laden, vervielfachende nur im Schwarzmarkt. Gesteckt wird nach dem Kauf, umgesteckt im Laden und vor dem ersten Wurf.",
 		CAT_BEGRIFFE)
 	_add(KARTE, "Stempel",
-		"Ein Riegel mit Form, Wirkung und ein bis drei Ladungen: er steckt im Stempellager, bis die Prägebank ihn auf die Würfel eines Blocks prägt; leer brennt er aus. Sorten: Zahlen, Material, Runen und Sonder. Der Laden verkauft sie in Paketen und auf dem Sonderposten-Platz einzeln; Schwarzmarkt, Nebenwetten und Charms liefern auch einzelne.",
+		"Ein Riegel mit Form, Wirkung und ein bis drei Ladungen: er steckt im Stempellager, bis die Prägebank ihn auf die Würfel eines Blocks prägt; leer brennt er aus. Sorten: Zahlen, Material und Sonder. Der Laden verkauft sie in Paketen und auf dem Sonderposten-Platz einzeln; Schwarzmarkt, Nebenwetten und Charms liefern auch einzelne.",
 		CAT_BEGRIFFE)
 	_add(PAKET, "Paket",
-		"Versiegelte Ware des Ladens: von außen sieht man Art, Sorte und Güte. Stempel-Pakete (Zahlen, Material, Runen, Sonder) zeigen im Sichtfenster EINEN Stempel - er ist beim Öffnen sicher unter den Optionen, genau so, auch nach Neu mischen -, dazu Seelen- und Modul-Pakete. Gekauft öffnet es sich und zeigt immer drei Optionen, eine davon nimmst du. Die Güte (Standard, Edel, Royal) macht den Inhalt besser. Der gewählte Stempel fliegt ins Stempellager; Ungewähltes verfällt.",
+		"Versiegelte Ware des Ladens: von außen sieht man Art, Sorte und Güte. Stempel-Pakete (Zahlen, Material, Sonder) zeigen im Sichtfenster EINEN Stempel - er ist beim Öffnen sicher unter den Optionen, genau so, auch nach Neu mischen -, dazu Seelen- und Modul-Pakete. Gekauft öffnet es sich und zeigt immer drei Optionen, eine davon nimmst du. Die Güte (Standard, Edel, Royal) macht den Inhalt besser. Der gewählte Stempel fliegt ins Stempellager; Ungewähltes verfällt.",
 		CAT_BEGRIFFE)
 	_add(OPTION, "Option",
 		"Was ein geöffnetes Paket zeigt: immer drei, und eine davon nimmst du. Neu mischen würfelt die Optionen eines Stempel-Pakets einmal neu (1 Energie).",
@@ -424,7 +416,7 @@ static func _build_concepts() -> void:
 		"Mit der Expansion Prognose sagst du vor dem ersten Wurf jeder Runde eine Kombination an: ein Klick auf ihren Kombi-Chip, änderbar bis zum ersten Wurf. Die angesagte Kombination trägt einen blauen Rahmen samt Schild mit ihrem Faktor. Eine Hand dieser Kombination zählt ×4, jede andere halb.",
 		CAT_BEGRIFFE)
 
-## Item-Einträge aus den data/-Katalogen. Spiegel-Gravuren (Material/Rune/
+## Item-Einträge aus den data/-Katalogen. Spiegel-Gravuren (Material/
 ## Sonderposten) werden ALIAS statt Dublette: ihr Eintrag IST der des Ziels.
 static func _build_items() -> void:
 	for charm in Charm.all():
@@ -437,23 +429,16 @@ static func _build_items() -> void:
 			body += "\nSchwarzmarktware."
 		_add("essence:%s" % essence.id, essence.display_name, body, CAT_ESSENZEN)
 	for material in DieMaterial.all():
-		var body := material.description
-		if material.description_doped != "":
-			body += "\nVeredelt: %s" % material.description_doped
+		var body := ""
+		for level in range(1, DieMaterial.MAX_LEVEL + 1):
+			body += "%sStufe %d: %s" % ["" if level == 1 else "\n", level, material.description_for(level)]
 		_add("material:%s" % material.id, material.display_name, body, CAT_MATERIALIEN)
-	for rune in Rune.all():
-		_add("rune:%s" % rune.id, rune.display_name,
-			"%s\nKlasse: %s" % [rune.description, rune.kind], CAT_RUNEN)
 	for engraving in Engraving.all():
 		var id := "engraving:%s" % engraving.id
-		if Engraving.is_rune_id(engraving.id):
-			_aliases[id] = "rune:%s" % Engraving.rune_id_of(engraving.id)
-		elif DieMaterial.is_valid_id(engraving.id):
+		if DieMaterial.is_valid_id(engraving.id):
 			_aliases[id] = "material:%s" % engraving.id
 		elif engraving.id == Engraving.POINTER:
 			_aliases[id] = POINTER
-		elif engraving.id == Engraving.DOPING:
-			_aliases[id] = VEREDELUNG
 		else:
 			_add(id, engraving.display_name,
 				"%s\nZahl-Gravur, %s." % [engraving.description,

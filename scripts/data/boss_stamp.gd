@@ -239,7 +239,7 @@ const CARD_RECIPES := [
 static func card_value(budget: int, count: int) -> int:
 	return maxi(1, budget / maxi(count, 1))
 
-## Stempel einer Regal-Karte: category ist die Engraving-Kategorie (Zahl, Material, Rune),
+## Stempel einer Regal-Karte: category ist die Engraving-Kategorie (Zahl, Material),
 ## tier die Paketgröße (sie wählt die Klasse, die Form fällt gleichverteilt darin);
 ## ALLE Zellen tragen dieselbe EINE Wirkung.
 static func roll_card(category: String, card_tier: int, rng: RandomNumberGenerator = null) -> BossStamp:
@@ -251,8 +251,6 @@ static func roll_card(category: String, card_tier: int, rng: RandomNumberGenerat
 	match category:
 		Engraving.CATEGORY_MATERIAL:
 			cell = StampNet.material_cell(StampNet._pick_material(rng))
-		Engraving.CATEGORY_DICE:
-			cell = StampNet.rune_cell(StampNet._pick_rune(rng))
 		_:
 			var budget: Vector2i = recipe["budget"]
 			cell = StampNet.value_cell(card_value(StampNet._range(rng, budget.x, budget.y), count))
@@ -268,11 +266,11 @@ func uniform() -> bool:
 			return false
 	return true
 
-## Sonder-Wirkungen (Pfeil, Veredelung, Operator, Faktor) gibt es nur einzellig.
+## Sonder-Wirkungen (Pfeil, Operator, Faktor) gibt es nur einzellig.
 static func is_special_kind(kind: String) -> bool:
-	return kind in [StampNet.KIND_POINTER, StampNet.KIND_DOPE, StampNet.KIND_OPERATOR, StampNet.KIND_FACTOR]
+	return kind in [StampNet.KIND_POINTER, StampNet.KIND_OPERATOR, StampNet.KIND_FACTOR]
 
-## Der EINE Wert der Karte im Klartext: „+2 Augen“, „Rubin“, „Echo“, „×2“, „Pfeil“ …
+## Der EINE Wert der Karte im Klartext: „+2 Augen“, „Rubin II“, „×2“, „Pfeil“ …
 func value_word() -> String:
 	var cell := cell_at(0)
 	match StampNet.kind_of(cell):
@@ -293,9 +291,6 @@ static func filled(cell: Dictionary, count := 1) -> BossStamp:
 	for i in n:
 		cell_list.append(cell)
 	return make(SIZE_SHAPES[n][0], cell_list)
-
-static func dope_card() -> BossStamp:
-	return filled(StampNet.dope_cell())
 
 ## Die Pfeil-Karte (Pointer): der Spieler dreht sie in die Richtung, die er will.
 static func pointer_card(dir := Vector2i(1, 0)) -> BossStamp:
@@ -319,17 +314,12 @@ func eye_total() -> int:
 			total += int(cell.get("value", 0))
 	return total
 
-## Name einer Sonder-Zelle („Rubin“, „Echo“, „Veredelung“, „×2“, „Pfeil“; "" für Augen).
+## Name einer Sonder-Zelle („Rubin“, „Rubin II“; "" für Augen).
 static func cell_name(cell: Dictionary) -> String:
 	match StampNet.kind_of(cell):
 		StampNet.KIND_MATERIAL:
 			var material := DieMaterial.by_id(String(cell.get("id", "")))
-			return material.display_name if material != null else ""
-		StampNet.KIND_RUNE:
-			var rune := Rune.by_id(String(cell.get("id", "")))
-			return rune.display_name if rune != null else ""
-		StampNet.KIND_DOPE:
-			return "Veredelung"
+			return material.name_for(StampNet.cell_level(cell)) if material != null else ""
 	return ""
 
 ## „3 Zellen · +10 Augen · Rubin“.
@@ -353,7 +343,7 @@ func view() -> Dictionary:
 		list.append({"at": entry["at"], "kind": kind,
 			"value": int(cell.get("value", 0)) if kind == StampNet.KIND_VALUE else 0,
 			"material": String(cell.get("id", "")) if kind == StampNet.KIND_MATERIAL else "",
-			"rune": String(cell.get("id", "")) if kind == StampNet.KIND_RUNE else "",
+			"level": StampNet.cell_level(cell) if kind == StampNet.KIND_MATERIAL else 0,
 			"name": cell_name(cell)})
 	return {"cells": list, "size": size(), "shape": shape_id,
 		"shape_name": SHAPE_NAMES.get(shape_id, ""), "summary": summary(), "tier": tier}

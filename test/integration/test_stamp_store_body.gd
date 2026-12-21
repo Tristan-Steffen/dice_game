@@ -15,7 +15,7 @@ func _slots(hover_index := -1) -> Array:
 	for i in StampStoreView.ROWS * StampStoreView.COLS:
 		if i < 3:
 			out.append({"uid": i + 1, "tint": Color.GREEN, "cells": [Vector2i(0, 0), Vector2i(1, 0)],
-				"word": "+%d" % (i + 1), "rune": "", "away": false, "hover": i == hover_index})
+				"word": "+%d" % (i + 1), "away": false, "hover": i == hover_index})
 		else:
 			out.append({"uid": 0})
 	return out

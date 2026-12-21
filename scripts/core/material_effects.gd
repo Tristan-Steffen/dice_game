@@ -7,48 +7,42 @@ class_name MaterialEffects
 ## (apply_take_effects, einmal beim echten Nehmen).
 ## values/materials sind parallele Arrays je Wurf-Slot.
 ##
-## VEREDELUNG: jedes Material steht normal oder veredelt (DieDefinition.levels).
-## Veredelt ist nie nur eine größere Zahl - mal skaliert es (Bernstein, Gold,
-## Knochen), mal verwandelt es (Rubin und Glas kriten).
+## STUFEN: jedes Material steht in Stufe 1 bis DieMaterial.MAX_LEVEL; jede Stufe ist ihre
+## reine Formel, ohne Mindest- oder Höchstwert. „Augen“ ist der Wert, mit dem die Zündung beginnt.
 
-## Gold zahlt je Träger beim Nehmen; der Goldschmied legt auf beide Zustände drauf.
-## Veredelt zählt jede ANDERE Gold-Seite desselben Würfels mit, veredelte dreifach.
-const GOLD_PAYOUT := 3
+## Gold zahlt Ziffern der Augen (Einer; Einer + Zehner; Quersumme); der Goldschmied legt auf jede Stufe drauf.
 const GOLDSMITH_BONUS := 3
-const GOLD_PAYOUT_DOPED := 7
-const GOLD_NEIGHBOR := 1
-const GOLD_NEIGHBOR_DOPED := 3
 
-## Rubin: fester Mult je Träger (Blutdiamant addiert die Augenzahl).
-const RUBY_MULT := 4
-const RUBY_CRIT := 2              # veredelt kritet, statt zu addieren
+## Rubin: Mult je Stufe 1 und 2, Stufe 3 die Augen (Blutdiamant addiert die Augen dazu).
+const RUBY_MULTS := [4, 10]
 
-## Bernstein zahlt die Augen SEINER Seite; das Bernsteinzimmer legt +30 je
-## Auslösung drauf, veredelt wie unveredelt.
+## Bernstein: +20 + Augen, 10 × Augen, Augen²; das Bernsteinzimmer legt +30 auf jede Stufe.
 const AMBER_BASE := 20
 const AMBER_ROOM_SURPLUS := 30
-const AMBER_EYE_FACTOR := 6       # veredelt: nur noch die Augen, dafür ×6
+const AMBER_EYE_FACTOR := 10
 
-## Knochen wächst normal flach und veredelt prozentual (mind. +4); Glas schrumpft
-## in beiden Zuständen um 20 % (aufgerundet) - je Auslösung am schon veränderten Wert.
-const BONE_GROWTH := 2
-const BONE_GROWTH_MIN_DOPED := 4
-const BONE_GROWTH_PERCENT_DOPED := 10
+## Knochen wächst +3, dann 10 % und 20 % (aufgerundet) - je Auslösung am schon veränderten Wert.
+const BONE_GROWTH := 3
+const BONE_GROWTH_PERCENTS := [10, 20]
+
+## Glas kritet ×2, ×3, × höchste Ziffer und schrumpft in jeder Stufe um 20 % (aufgerundet, mind. 1).
+const GLASS_CRITS := [2, 3]
 const GLASS_SHRINK_PERCENT := 20
-
-## Veredeltes Glas addiert nicht, es kritet ×(1 + Augen/10).
-const GLASS_CRIT_DIVISOR := 10.0
 
 ## Glasbläserpfeife: Glas schrumpft weiter, aber nie unter diesen Wert.
 const GLASSBLOWER_LUNG_FLOOR := 6
 
-## Schild (je Rune der Seite) und Stickstoff (je Seele) mindern jeden Augen-
-## Verlust um diesen Betrag - sie stapeln.
+## Stickstoff mindert je Seele jeden Augen-Verlust um diesen Betrag - er stapelt.
 const LOSS_SHIELD := 3
 
 ## Kupfer speist je Zündung Energie; was über den Speicher hinausläuft, verfällt.
-const COPPER_ENERGY := 1
-const COPPER_ENERGY_DOPED := 3
+const COPPER_ENERGY := [1, 2, 3]
+
+## Quarz: weitere Auslösungen auf der Seiten-Achse je Stufe.
+const QUARTZ_ACTIVATIONS := [1, 2, 3]
+
+## Ab dieser Stufe wirkt der Härteofen.
+const KILN_LEVEL := 3
 
 ## Bericht der Nehmen-Effekte für die UI.
 class TakeReport:
@@ -74,13 +68,6 @@ class TakeReport:
 	var copper: Array[int] = []
 	var grown: Array[int] = []  # Slots, deren Seite gewachsen ist (Knochen/Helium)
 	var shrunk: Array[int] = []  # Slots, deren Seite geschrumpft ist (Glas)
-	## Slots, an denen ein Schild wirklich einen Verlust abgefangen hat. Der
-	## einzige Moment, in dem dieser Schutz überhaupt sichtbar wird.
-	var blocked: Array[int] = []
-	## Ernte: Basispunkte für die genommene Kombination (GameRun.harvest_combo bucht).
-	var harvest: int = 0
-	## Slots, deren Ernte geschrieben hat.
-	var harvests: Array[int] = []
 	## Materiallose Würfel dieser Hand - der Neonmarker schreibt sie als Runden-
 	## zähler fort (GameRun bucht, der Bericht meldet nur).
 	var bare_dice: int = 0
@@ -116,8 +103,8 @@ static func die_trigger_count(i: int, charm_ids: Array[String], echo_slot: int =
 	return maxi(1, count + extra)
 
 ## SEITEN-Achse: wie oft die obere Seite je Würfel-Trigger zündet. Rein additiv -
-## Retrigger-Charms auf value (Hasenpfote & Co.), extra für das Echo
-## (RuneEffects.extra_activations). value ist der VERWANDELTE Wert.
+## Retrigger-Charms auf value (Hasenpfote & Co.), extra für Quarz samt dem
+## weitergegebenen (Runtime). value ist der VERWANDELTE Wert.
 static func face_trigger_count(value: int, charm_ids: Array[String], extra: int = 0, _essence_ids: Array[String] = []) -> int:
 	return maxi(1, 1 + CharmEffects.retrigger_count(value, charm_ids) + extra)
 
@@ -127,75 +114,97 @@ static func total_trigger_count(i: int, charm_ids: Array[String], value: int = 0
 	return die_trigger_count(i, charm_ids, echo_slot, essence_ids, is_boss, die_extra, scored_count, tail_slot, is_first_hand, in_combination, chip_parts, combo_head, combo_tail) \
 		* face_trigger_count(value, charm_ids, face_extra, essence_ids)
 
-## Härteofen: die AUSZAHLUNG einer veredelten Seite läuft zweimal - Basis, Mult,
+## Härteofen: die AUSZAHLUNG einer Seite der Stufe 3 läuft zweimal - Basis, Mult,
 ## Geld und Wachstum. Die KOSTEN bleiben einfach (das Glas frisst sich weiter im
-## alten Tempo): ein Charm darf einen Würfel nie schlechter machen. Der Krit wird
-## darum auch nicht quadriert, sondern zweimal geschlagen - je Kopie ein Schlag.
+## alten Tempo); der Krit wird zweimal geschlagen, nie quadriert.
 static func payoff_repeats(level: int, charm_ids: Array[String]) -> int:
-	return 2 if level >= DieMaterial.MAX_LEVEL and charm_ids.has(Charm.KILN) else 1
+	return 2 if level >= KILN_LEVEL and charm_ids.has(Charm.KILN) else 1
 
 ## Basis-Bonus EINER Auslösung des Slots i - nur der Träger, ohne die Augen der Zählung.
-static func base_bonus_once(i: int, materials: Array[String], charm_ids: Array[String], level: int = 1, face_value: int = 0) -> int:
+static func base_bonus_once(i: int, materials: Array[String], charm_ids: Array[String], level: int = 1, face_value: int = 0) -> float:
 	return base_once_for(materials[i] if i < materials.size() else "", charm_ids, level, face_value)
 
 ## Wie base_bonus_once, aber direkt über die Material-id - so feuern auch
-## Glieder (fremde Seite) über dieselbe Tabelle.
-## face_value: die zündende Augenzahl - Bernstein zahlt sie zusätzlich, veredelt
-## sechsfach und ohne festen Zuschlag.
-static func base_once_for(face_material: String, charm_ids: Array[String], level: int = 1, face_value: int = 0) -> int:
+## Glieder (fremde Seite) über dieselbe Tabelle. Float: Augen² sprengt sonst int.
+static func base_once_for(face_material: String, charm_ids: Array[String], level: int = 1, face_value: int = 0) -> float:
 	if face_material != DieMaterial.AMBER:
-		return 0
+		return 0.0
 	var room := AMBER_ROOM_SURPLUS if charm_ids.has(Charm.AMBER_ROOM) else 0
-	var eyes := maxi(0, face_value) * (AMBER_EYE_FACTOR if level >= DieMaterial.MAX_LEVEL else 1)
-	return (_amber_flat(level) + room + eyes) * payoff_repeats(level, charm_ids)
+	var eyes := float(maxi(0, face_value))
+	var pay := float(AMBER_BASE) + eyes
+	if level >= 3:
+		pay = eyes * eyes
+	elif level == 2:
+		pay = float(AMBER_EYE_FACTOR) * eyes
+	return (pay + float(room)) * float(payoff_repeats(level, charm_ids))
 
-## Mult-Bonus EINER Auslösung des Slots i: Rubin fest (der Blutdiamant legt die
-## Augenzahl drauf); Glas + rohe Augenzahl der oberen Seite.
+## Mult-Bonus EINER Auslösung des Slots i (nur Rubin addiert).
 static func mult_bonus_once(i: int, values: Array[int], materials: Array[String], charm_ids: Array[String], level: int = 1) -> int:
 	return mult_once_for(materials[i] if i < materials.size() else "", values[i], charm_ids, level)
 
 ## Wie mult_bonus_once über die Material-id; value ist die feuernde Augenzahl
-## (beim Glied die der Zielseite). Was kritet, addiert hier NICHT
-## (veredelter Rubin, veredeltes Glas) - siehe mult_crit_once_for; nur der Blood
-## Diamond bleibt beim Rubin additiv, damit der Krit nicht exponentiell wird.
+## (beim Glied die der Zielseite). Der Blutdiamant legt die Augen EINMAL drauf, nie je Exemplar.
 static func mult_once_for(face_material: String, value: int, charm_ids: Array[String], level: int = 1) -> int:
-	# Der Blutdiamant legt die Augenzahl EINMAL drauf, nie je Exemplar.
+	if face_material != DieMaterial.RUBY:
+		return 0
 	var eye_stacks := int(charm_ids.has(Charm.BLOOD_DIAMOND))
-	var repeats := payoff_repeats(level, charm_ids)
-	if face_material == DieMaterial.RUBY:
-		return (_ruby_mult(level) + value * eye_stacks) * repeats
-	if face_material == DieMaterial.GLASS:
-		return _glass_mult(value, level) * repeats
-	return 0
+	return (_ruby_mult(level, value) + value * eye_stacks) * payoff_repeats(level, charm_ids)
 
-## Material-Krit EINER Auslösung: eine Seite trägt genau ein Material - also
-## höchstens ein Faktor. 1 = kein Krit. Beide Kriter warten auf die Veredelung;
-## unter ×1 drückt keiner, ein Krit macht eine Hand nie schlechter.
+## Material-Krit EINER Auslösung: nur Glas kritet, in jeder Stufe. 1 = kein Krit;
+## ein Faktor unter ×2 ist keiner (Stufe 3 mit höchster Ziffer 1, oder 0 Augen).
 static func mult_crit_once_for(face_material: String, value: int, _charm_ids: Array[String], level: int) -> float:
-	if level < DieMaterial.MAX_LEVEL:
+	if face_material != DieMaterial.GLASS:
 		return 1.0
-	match face_material:
-		DieMaterial.RUBY:
-			return float(RUBY_CRIT)
-		DieMaterial.GLASS:
-			return 1.0 + maxf(0.0, float(value)) / GLASS_CRIT_DIVISOR
-	return 1.0
+	var factor := highest_digit(value) if level >= 3 else int(GLASS_CRITS[clampi(level, 1, 2) - 1])
+	return float(factor) if factor > 1 else 1.0
 
 ## Material-Infos eines Slots (Form wie DiceScoring.CTX_MATERIAL_LEVELS).
 static func level_of(levels: Dictionary, slot: int) -> Dictionary:
 	return levels.get(slot, {})
 
-## Zustand aus einem solchen Eintrag - ohne Eintrag gilt normal.
+## Stufe der Wertung aus einem solchen Eintrag (mit Firnis) - ohne Eintrag gilt 1.
 static func level_in(info: Dictionary) -> int:
 	return int(info.get("level", 1))
 
-## Fester Bernstein-Zuschlag (veredelt zahlt nur noch die Augen ×6).
-static func _amber_flat(level: int) -> int:
-	return 0 if level >= DieMaterial.MAX_LEVEL else AMBER_BASE
+## Die ECHTE Stufe (ohne Firnis): Quarz-Auslösungen zählen in allen Läufen gleich.
+static func raw_level_in(info: Dictionary) -> int:
+	return int(info.get("raw_level", info.get("level", 1)))
 
-## Additiver Rubin-Mult (veredelt kritet stattdessen).
-static func _ruby_mult(level: int) -> int:
-	return 0 if level >= DieMaterial.MAX_LEVEL else RUBY_MULT
+## Weitere Seiten-Auslösungen aus dem Material der Seite (Quarz).
+static func quartz_activations(face_material: String, level: int) -> int:
+	if face_material != DieMaterial.QUARTZ or level <= 0:
+		return 0
+	return int(QUARTZ_ACTIVATIONS[clampi(level, 1, QUARTZ_ACTIVATIONS.size()) - 1])
+
+## Additiver Rubin-Mult je Stufe; Stufe 3 sind die Augen.
+static func _ruby_mult(level: int, value: int) -> int:
+	if level >= 3:
+		return maxi(0, value)
+	return int(RUBY_MULTS[clampi(level, 1, 2) - 1])
+
+# --- Ziffern der Augen (Gold, Glas) ----------------------------------------------
+
+static func last_digit(value: int) -> int:
+	return absi(value) % 10
+
+static func tens_digit(value: int) -> int:
+	return (absi(value) / 10) % 10
+
+static func digit_sum(value: int) -> int:
+	var rest := absi(value)
+	var total := 0
+	while rest > 0:
+		total += rest % 10
+		rest /= 10
+	return total
+
+static func highest_digit(value: int) -> int:
+	var rest := absi(value)
+	var best := 0
+	while rest > 0:
+		best = maxi(best, rest % 10)
+		rest /= 10
+	return best
 
 # --- Wertwandel zwischen den Aktivierungen -------------------------------------
 # Knochen wächst und Glas schrumpft ZWISCHEN den Auslösungen eines Zuges: die
@@ -207,7 +216,7 @@ static func _ruby_mult(level: int) -> int:
 const BONE_GLUE_SURPLUS := 3
 
 ## Wachstumsschritt einer Knochen-Seite; der Knochenleim legt seinen Aufschlag auf
-## beide Zustände drauf, nie als Faktor auf sie.
+## jede Stufe drauf, nie als Faktor auf sie.
 static func bone_growth_step(value: int, level: int, charm_ids: Array[String]) -> int:
 	return _bone_step(value, level) + (BONE_GLUE_SURPLUS if charm_ids.has(Charm.BONE_GLUE) else 0)
 
@@ -223,7 +232,7 @@ static func glass_floor_for(charm_ids: Array[String]) -> int:
 		glass_floor = maxi(glass_floor, GLASSBLOWER_LUNG_FLOOR)
 	return glass_floor
 
-## Wachstum über triggers Auslösungen; veredelt rechnet die Seite ihren
+## Wachstum über triggers Auslösungen; ab Stufe 2 rechnet die Seite ihren
 ## Prozentschritt je Auslösung am schon gewachsenen Wert neu.
 static func grow_bone_value(value: int, level: int, charm_ids: Array[String], triggers: int) -> int:
 	var result := value
@@ -237,22 +246,22 @@ static func shrink_value(value: int, step: int, floor_value: int) -> int:
 	return target if target < value else value
 
 ## Wertwandel EINER Auslösung: Knochen wächst, Glas schrumpft, Helium hebt die
-## obere Seite - dieselbe Folge wie apply_take_effects. Stickstoff (Essenz) und
-## Schild (Rune dieser Seite) mindern den Schwund (loss_shield).
+## obere Seite - dieselbe Folge wie apply_take_effects. Stickstoff (Essenz) mindert
+## den Schwund (loss_shield).
 ## essence_repeat: wie oft die SEELE wirkt (Manometer) - nur ihr Wachstum läuft
 ## mehrfach, Knochen und Glas bleiben einfach.
 ## clause_growth: die Kaltverfestigung, ein Knochen auf Zeit - sie legt auf JEDE
 ## Zündung ihr Auge obendrauf, gleich was sonst auf der Seite sitzt.
 static func mutate_value_once(value: int, face_material: String,
 		charm_ids: Array[String], level: int = 1, essence_ids: Array[String] = [],
-		rune_ids: Array[String] = [], essence_repeat: int = 1, clause_growth: int = 0) -> int:
+		essence_repeat: int = 1, clause_growth: int = 0) -> int:
 	var result := value
 	if face_material == DieMaterial.BONE:
-		# Härteofen: das Wachstum ist eine Auszahlung und läuft veredelt doppelt.
+		# Härteofen: das Wachstum ist eine Auszahlung und läuft ab Stufe 3 doppelt.
 		for _r in payoff_repeats(level, charm_ids):
 			result = grow_bone_value(result, level, charm_ids, bone_trigger_count(charm_ids))
 	if face_material == DieMaterial.GLASS:
-		result = shrink_value(result, shielded_loss(_glass_step(result), essence_ids, rune_ids, charm_ids),
+		result = shrink_value(result, shielded_loss(_glass_step(result), essence_ids),
 			glass_floor_for(charm_ids))
 	# Das Essenz-Wachstum reitet auf dem SCHON gewandelten Wert - der Druckkessel
 	# rechnet prozentual, also muss die Zahl stimmen, auf die er fällt.
@@ -262,58 +271,54 @@ static func mutate_value_once(value: int, face_material: String,
 
 ## Wertwandel EINER Glied-Zündung: wie mutate_value_once, aber OHNE das
 ## Essenz-Wachstum - ein Glied ist eine fremde Seite, kein Aufblähen der Schale.
-## link_runes sind die Runen der GLIED-Seite (ihr Schild mindert ihren Schwund).
 ## Einzige Quelle, damit Wertung und apply_take_effects nie auseinanderlaufen.
-static func mutate_link_value_once(value: int, face_material: String, charm_ids: Array[String], level: int = 1, essence_ids: Array[String] = [], clause_growth: int = 0, link_runes: Array = []) -> int:
+static func mutate_link_value_once(value: int, face_material: String, charm_ids: Array[String], level: int = 1, essence_ids: Array[String] = [], clause_growth: int = 0) -> int:
 	var result := value
 	if face_material == DieMaterial.BONE:
 		for _r in payoff_repeats(level, charm_ids):
 			result = grow_bone_value(result, level, charm_ids, bone_trigger_count(charm_ids))
 	if face_material == DieMaterial.GLASS:
-		result = shrink_value(result, shielded_loss(_glass_step(result), essence_ids, link_runes, charm_ids),
+		result = shrink_value(result, shielded_loss(_glass_step(result), essence_ids),
 			glass_floor_for(charm_ids))
 	# Die Kaltverfestigung greift auch am Glied - eine gezündete Seite ist eine
 	# gezündete Seite.
 	return result + maxi(0, clause_growth)
 
-## Um wie viel ein Augen-Verlust dieser Seite gemindert wird: Stickstoff je Seele
-## des Würfels, Schild je Rune der Seite, je LOSS_SHIELD - gestapelt.
-## Der Stichel verdoppelt den Rune-Anteil, nie den Stickstoff.
-static func loss_shield(essence_ids: Array, rune_ids: Array, charm_ids: Array = []) -> int:
-	var shields := rune_ids.count(Rune.SHIELD) * (2 if charm_ids.has(Charm.BURIN) else 1)
-	return LOSS_SHIELD * (essence_ids.count(Essence.NITROGEN) + shields)
+## Um wie viel ein Augen-Verlust dieser Seite gemindert wird: LOSS_SHIELD je Stickstoff des Würfels.
+static func loss_shield(essence_ids: Array) -> int:
+	return LOSS_SHIELD * essence_ids.count(Essence.NITROGEN)
 
 ## Der Verlust, der nach dem Schutz übrig bleibt (nie negativ).
-static func shielded_loss(loss: int, essence_ids: Array, rune_ids: Array, charm_ids: Array = []) -> int:
-	return maxi(0, loss - loss_shield(essence_ids, rune_ids, charm_ids))
+static func shielded_loss(loss: int, essence_ids: Array) -> int:
+	return maxi(0, loss - loss_shield(essence_ids))
 
 ## Ansteckung: was eine Miasma-Seite NACH dieser Zündung an jeden anderen
 ## gewerteten Würfel abgibt (0 = nichts). Gerechnet auf dem schon gewandelten
 ## Wert, damit Knochen/Glas zuerst greifen. Der Schutz mindert nur den eigenen
 ## Verlust, nie die Gabe.
-static func miasma_spread_once(value: int, essence_ids: Array[String], _rune_ids: Array[String] = []) -> int:
+static func miasma_spread_once(value: int, essence_ids: Array[String]) -> int:
 	if not EssenceEffects.redistributes_faces_of(essence_ids):
 		return 0
 	return maxi(0, value / 2)
 
 ## Was die Quelle dabei selbst verliert - mit dem Weihrauchfass nichts (der Dunst
 ## steckt weiter an, ohne dass die Zahl je kleiner wird), sonst gemindert um den Schutz.
-static func miasma_self_loss(amount: int, charm_ids: Array[String], essence_ids: Array = [], rune_ids: Array = []) -> int:
+static func miasma_self_loss(amount: int, charm_ids: Array[String], essence_ids: Array = []) -> int:
 	if charm_ids.has(Charm.CENSER):
 		return 0
-	return shielded_loss(amount, essence_ids, rune_ids, charm_ids)
+	return shielded_loss(amount, essence_ids)
 
 ## Dieselbe Ansteckung auf die LAUFENDEN Werte einer Hand (Wertung und
 ## Schrittliste; apply_take_effects läuft die gleiche Rechnung auf den Defs).
 ## Liefert den verteilten Betrag.
 static func spread_miasma_once(running: Array[int], slot: int, scored: Array[int],
-		essence_ids: Array[String], rune_ids: Array[String], charm_ids: Array[String]) -> int:
+		essence_ids: Array[String], charm_ids: Array[String]) -> int:
 	if slot < 0 or slot >= running.size():
 		return 0
-	var amount := miasma_spread_once(running[slot], essence_ids, rune_ids)
+	var amount := miasma_spread_once(running[slot], essence_ids)
 	if amount <= 0:
 		return 0
-	running[slot] -= miasma_self_loss(amount, charm_ids, essence_ids, rune_ids)
+	running[slot] -= miasma_self_loss(amount, charm_ids, essence_ids)
 	for other in scored:
 		if other != slot and other >= 0 and other < running.size():
 			running[other] += amount
@@ -337,10 +342,10 @@ static func spread_radon_once(running: Array[int], slot: int, scored: Array[int]
 ## apply_take_effects in die Def schreibt (per Test abgesichert).
 static func value_after_activations(value: int, activations: int, face_material: String,
 		charm_ids: Array[String], level: int = 1, essence_ids: Array[String] = [],
-		rune_ids: Array[String] = [], essence_repeat: int = 1, clause_growth: int = 0) -> int:
+		essence_repeat: int = 1, clause_growth: int = 0) -> int:
 	var result := value
 	for _a in maxi(0, activations):
-		result = mutate_value_once(result, face_material, charm_ids, level, essence_ids, rune_ids,
+		result = mutate_value_once(result, face_material, charm_ids, level, essence_ids,
 			essence_repeat, clause_growth)
 	return result
 
@@ -348,28 +353,33 @@ static func value_after_activations(value: int, activations: int, face_material:
 ## jede Extra-Aktivierung zählt die Augen erneut. Rechnet mit dem LIEGENDEN
 ## Wert - den Wertwandel zwischen den Aktivierungen (Knochen/Glas) kennt nur
 ## DiceScoring._base_and_mult.
-static func base_bonus(values: Array[int], materials: Array[String], participating: Array[int], charm_ids: Array[String], echo_slot: int = -1, levels: Dictionary = {}) -> int:
-	var bonus := 0
+static func base_bonus(values: Array[int], materials: Array[String], participating: Array[int], charm_ids: Array[String], echo_slot: int = -1, levels: Dictionary = {}) -> float:
+	var bonus := 0.0
 	for i in participating:
 		var info := level_of(levels, i)
-		var activations := total_trigger_count(i, charm_ids, values[i], echo_slot, [], false, 0, 0, participating.size())
-		bonus += base_bonus_once(i, materials, charm_ids, level_in(info), int(info.get("eye_sum", 0))) * activations
+		var activations := total_trigger_count(i, charm_ids, values[i], echo_slot, [], false, 0,
+			_quartz_at(materials, i, raw_level_in(info)), participating.size())
+		bonus += base_bonus_once(i, materials, charm_ids, level_in(info), values[i]) * activations
 		if activations > 1:
 			bonus += CharmEffects.eye_value(values[i], charm_ids) * (activations - 1)
 	return bonus
 
 ## Mult-Boni der beteiligten Träger über ALLE Aktivierungen (Vorschau/Tests).
-## Nur ADDITIV und nur auf dem LIEGENDEN Wert - ein Material-Krit (veredelter
-## Rubin, veredeltes Glas) und der Wertwandel zwischen den Aktivierungen
-## (Knochen/Glas) lassen sich als Summe nicht ausdrücken; maßgeblich ist
+## Nur ADDITIV und nur auf dem LIEGENDEN Wert - der Glas-Krit und der Wertwandel
+## zwischen den Aktivierungen lassen sich als Summe nicht ausdrücken; maßgeblich ist
 ## DiceScoring._base_and_mult.
 static func mult_bonus(values: Array[int], materials: Array[String], participating: Array[int], charm_ids: Array[String] = [], echo_slot: int = -1, levels: Dictionary = {}) -> int:
 	var bonus := 0
 	for i in participating:
-		var level := level_in(level_of(levels, i))
-		var effect_count := total_trigger_count(i, charm_ids, values[i], echo_slot, [], false, 0, 0, participating.size())
+		var info := level_of(levels, i)
+		var level := level_in(info)
+		var effect_count := total_trigger_count(i, charm_ids, values[i], echo_slot, [], false, 0,
+			_quartz_at(materials, i, raw_level_in(info)), participating.size())
 		bonus += mult_bonus_once(i, values, materials, charm_ids, level) * effect_count
 	return bonus
+
+static func _quartz_at(materials: Array[String], i: int, level: int) -> int:
+	return quartz_activations(materials[i] if i < materials.size() else "", level)
 
 ## Nehmen-Effekte: mutiert die faces der Pool-Würfel direkt (dauerhaft).
 ## Gold zahlt seinen Satz (Goldschmied legt drauf); Knochen wächst
@@ -382,8 +392,8 @@ static func mult_bonus(values: Array[int], materials: Array[String], participati
 ## in genau dieser REIHENFOLGE (_take_order), weil die Ansteckung (Miasma) quer
 ## über die Würfel wirkt: wer später zählt, findet den Zuwachs schon vor.
 ## lying: ALLE Slots mit einem Würfel auf dem Tisch - nur so kann ein ungewerteter Würfel
-## die ungewerteten Übriggebliebenen sehen. Runen liest diese Seite direkt aus
-## den Defs (wie die Veredelung), nicht aus dem ctx.
+## die ungewerteten Übriggebliebenen sehen. Die Stufe liest diese Seite direkt aus
+## den Defs, nicht aus dem ctx.
 ## hands_taken/round_bare_dice: Rundenstand VOR dieser Hand (Mitternachtssonne,
 ## Neonmarker). discard_defs: die Ablage - nur das Radioteleskop greift hinein.
 ## participating sind die GEWERTETEN Slots (Vollzähler/Krypton weiten sie);
@@ -391,7 +401,7 @@ static func mult_bonus(values: Array[int], materials: Array[String], participati
 ## gleich", was ohne diese beiden Erweiterungen immer stimmt. Nur die Zauberkarte
 ## fragt nach ihr.
 ## chip_parts: die Steckplätze der genommenen Kombination (Relais, Endstufe).
-## rig: das "rig" der Schrittliste in denselben Slots ({passed, extra, heap}; {} ohne Expansions).
+## rig: das "rig" der Schrittliste in denselben Slots ({passed, extra}; {} ohne Expansions).
 static func apply_take_effects(defs: Array[DieDefinition], face_indices: Array[int], materials: Array[String], participating: Array[int], charm_ids: Array[String] = [], echo_slot: int = -1, essences: Dictionary = {}, order: Array[int] = [], is_boss: bool = false, lying: Array[int] = [], hands_taken: int = 0, round_bare_dice: int = 0, discard_defs: Array[DieDefinition] = [], combination: Array[int] = [], clause_growth: int = 0, chip_parts: Array = [], rig: Dictionary = {}) -> TakeReport:
 	var combo_slots := participating if combination.is_empty() else combination
 	var ends := ComboPartEffects.combo_ends(_take_order(order, participating), combo_slots)
@@ -415,7 +425,8 @@ static func apply_take_effects(defs: Array[DieDefinition], face_indices: Array[i
 	# Zündungs-Geld (Goldseiten, Seelen-Geld) zahlt die Zeremonie im Moment JEDER
 	# Zündung - hier steht es nur noch als Summe, damit nichts doppelt bucht.
 	report.activation_money = activation_money_total(plan_activation_money(defs, face_indices,
-		materials, participating, charm_ids, echo_slot, essences, order, is_boss, hands_taken, combination, chip_parts, rig))
+		materials, participating, charm_ids, echo_slot, essences, order, is_boss, hands_taken, combination, chip_parts, rig,
+		clause_growth))
 	var passed: Dictionary = rig.get("passed", {})
 	var rig_extra: Dictionary = rig.get("extra", {})
 	for i in _take_order(order, participating):
@@ -427,32 +438,20 @@ static func apply_take_effects(defs: Array[DieDefinition], face_indices: Array[i
 		var face_material: String = materials[i] if i < materials.size() else ""
 		var essence_ids := EssenceEffects.set_at(essences, i)
 		var level := face_level(defs[i], face)
-		var rune_ids := defs[i].runes_on(face)
-		var passed_ids := RuneEffects.runes_at(passed, i)
-		rune_ids.append_array(passed_ids)
 		# Retrigger prüft den VERWANDELTEN Wert - wie in der Wertung.
 		var shown: int = charm_values[i] if i < charm_values.size() else 0
-		# Ernte schreibt EINMAL je Zug, nie je Zündung; weitergereichte wächst um Heap stärker.
-		var harvest := RuneEffects.harvest_points(defs[i].runes_on(face), shown, charm_ids) \
-			+ RuneEffects.harvest_points(passed_ids, shown, charm_ids, RuneEffects.HARVEST_PERCENT + float(rig.get("heap", 0.0)))
-		if harvest > 0:
-			report.harvest += harvest
-			report.harvests.append(i)
 		# Die beiden Achsen, exakt wie DiceScoring sie zählt.
 		var die_triggers := die_trigger_count(i, charm_ids, echo_slot, essence_ids, is_boss,
 			EssenceEffects.extra_activations(i, order, essences, charm_ids, shown_values, hands_taken),
 			participating.size(), tail_slot, is_first_hand, combo_slots.has(i), chip_parts, ends.x, ends.y)
-		var face_triggers := face_trigger_count(shown, charm_ids, RuneEffects.extra_activations(rune_ids, charm_ids), essence_ids)
+		var face_triggers := face_trigger_count(shown, charm_ids, int(passed.get(i, 0))
+			+ quartz_activations(face_material, level), essence_ids)
 		# Manometer: wie oft die SEELE dieses Würfels wirkt (Wachstum, Geld, Glieder).
 		var essence_repeat := EssenceEffects.essence_repeat_count(i, order, essences, charm_ids)
 
 		# Schwarzlicht zahlt je ZUG und hängt an keiner Zündung - es bleibt hier.
 		report.money += EssenceEffects.bare_die_money_of(essence_ids, bare_dice, charm_ids,
 			round_bare_dice + bare_dice)
-
-		# Der Schild hat wirklich etwas abgefangen - nur dann lohnt die Geste.
-		if face_material == DieMaterial.GLASS and loss_shield([], rune_ids, charm_ids) > 0:
-			report.blocked.append(i)
 
 		# Knochen/Glas/Helium laufen Zündung für Zündung: der prozentuale Satz
 		# rechnet sich am schon veränderten Wert neu. Verschachtelt wie in der
@@ -467,13 +466,13 @@ static func apply_take_effects(defs: Array[DieDefinition], face_indices: Array[i
 				if copper_once > 0:
 					report.copper_energy += copper_once
 					report.copper.append(i)
-				defs[i].faces[face] = mutate_value_once(defs[i].faces[face], face_material, charm_ids, level, essence_ids, rune_ids, essence_repeat, clause_growth)
+				defs[i].faces[face] = mutate_value_once(defs[i].faces[face], face_material, charm_ids, level, essence_ids, essence_repeat, clause_growth)
 				# Strahlungsdruck bläht die GANZE Schale: die obere Seite ist über
 				# mutate_value_once schon gewachsen, die übrigen fünf folgen je
 				# Zündung - jede auf IHREM Wert, der Druckkessel rechnet prozentual.
 				swelled = _swell_other_faces(defs[i], face, essence_ids, charm_ids, essence_repeat) or swelled
 				# Ansteckung an genau dieser Stelle - dieselbe wie in der Wertung.
-				_infect_from(defs, face_indices, participating, i, face, essence_ids, rune_ids, charm_ids, report)
+				_infect_from(defs, face_indices, participating, i, face, essence_ids, charm_ids, report)
 				# ...und direkt danach die Bestrahlung, in derselben Folge wie dort.
 				_irradiate_from(defs, face_indices, participating, i, essence_ids, charm_ids, report, essence_repeat)
 			# Röntgenlicht: die Gegenseite belichtet bei JEDEM Antritt, hinter dem
@@ -503,11 +502,12 @@ static func apply_take_effects(defs: Array[DieDefinition], face_indices: Array[i
 ## Geld, das EINZELNE Zündungen erzeugen - Gold-Seiten und Seelen-Geld. Es zahlt
 ## im Moment seiner Zündung, nicht am Zugende, also braucht die Zeremonie es in
 ## genau der Verschachtelung, die auch apply_take_effects läuft (Würfel-Trigger ->
-## Seiten-Zündungen -> Glieder dieses Triggers, zuletzt die Runen-Glieder).
+## Seiten-Zündungen -> Glieder dieses Triggers). Gold liest die Augen, mit denen die
+## Zündung beginnt: die Werte laufen darum mit wie in apply_take_effects.
 ## Parameter wie apply_take_effects. Ergebnis je Slot:
 ##   {"groups": [{"firings": [int], "links": [int]}], "total": int}
 ## EINE Quelle: der Zug meldet die Summe als activation_money und bucht sie nicht.
-static func plan_activation_money(defs: Array[DieDefinition], face_indices: Array[int], materials: Array[String], participating: Array[int], charm_ids: Array[String] = [], echo_slot: int = -1, essences: Dictionary = {}, order: Array[int] = [], is_boss: bool = false, hands_taken: int = 0, combination: Array[int] = [], chip_parts: Array = [], rig: Dictionary = {}) -> Dictionary:
+static func plan_activation_money(defs: Array[DieDefinition], face_indices: Array[int], materials: Array[String], participating: Array[int], charm_ids: Array[String] = [], echo_slot: int = -1, essences: Dictionary = {}, order: Array[int] = [], is_boss: bool = false, hands_taken: int = 0, combination: Array[int] = [], chip_parts: Array = [], rig: Dictionary = {}, clause_growth: int = 0) -> Dictionary:
 	var passed: Dictionary = rig.get("passed", {})
 	var rig_extra: Dictionary = rig.get("extra", {})
 	var combo_slots := participating if combination.is_empty() else combination
@@ -517,6 +517,11 @@ static func plan_activation_money(defs: Array[DieDefinition], face_indices: Arra
 	var gold_surplus := GOLDSMITH_BONUS if charm_ids.has(Charm.GOLDSMITH) else 0
 	var shown_values := _shown_values(defs, face_indices, charm_ids, essences)
 	var tail_slot: int = int(order[order.size() - 1]) if not order.is_empty() else -1
+	# Laufende obere Seiten der ganzen Hand: Ansteckung und Bestrahlung wirken quer.
+	var running: Array[int] = []
+	for k in defs.size():
+		var top: int = face_indices[k] if k < face_indices.size() else -1
+		running.append(defs[k].faces[top] if defs[k] != null and top >= 0 and top < defs[k].faces.size() else 0)
 	var plan := {}
 	# Die Goldader zählt die Gold-Zündungen der ganzen Nahme mit - deshalb läuft
 	# der Plan in ZÄHLREIHENFOLGE, nicht slot-sortiert.
@@ -529,46 +534,48 @@ static func plan_activation_money(defs: Array[DieDefinition], face_indices: Arra
 			continue
 		var face_material: String = materials[i] if i < materials.size() else ""
 		var essence_ids := EssenceEffects.set_at(essences, i)
-		var rune_ids := defs[i].runes_on(face)
-		rune_ids.append_array(RuneEffects.runes_at(passed, i))
 		var shown := CharmEffects.shown_by_charms(defs[i].faces[face], charm_ids)
+		var level := face_level(defs[i], face)
 		var die_triggers := die_trigger_count(i, charm_ids, echo_slot, essence_ids, is_boss,
 			EssenceEffects.extra_activations(i, order, essences, charm_ids, shown_values, hands_taken),
 			participating.size(), tail_slot, hands_taken == 0, combo_slots.has(i), chip_parts, ends.x, ends.y)
-		var face_triggers := face_trigger_count(shown, charm_ids, RuneEffects.extra_activations(rune_ids, charm_ids), essence_ids)
+		var face_triggers := face_trigger_count(shown, charm_ids, int(passed.get(i, 0))
+			+ quartz_activations(face_material, level), essence_ids)
 		# Manometer: das SEELEN-Geld zahlt mehrfach, das Gold der Seite nicht.
 		var essence_repeat := EssenceEffects.essence_repeat_count(i, order, essences, charm_ids)
-		# Das Seelen-Geld hängt am Wert der Seite bei Zugbeginn und wandert innerhalb
-		# des Zuges nicht; das Gold rechnet je Zündung neu, weil die Goldader mit
-		# jeder Gold-Zündung davor wächst.
-		var level := face_level(defs[i], face)
+		# Das Seelen-Geld hängt am Wert der Seite bei Zugbeginn und wandert innerhalb des Zuges nicht.
 		var soul_per_firing := EssenceEffects.money_of(essence_ids, defs[i].faces[face], participating.size()) * essence_repeat
 		# Zyanidgas laugt die eigene Schale aus: je ZUG einmal, also an der ERSTEN
-		# Zündung dieses Würfels - dort sieht man es aus ihm herauskommen. Das
-		# Scheidewasser greift dazu die Gold-Seiten der Mitwürfel an.
+		# Zündung dieses Würfels. Das Scheidewasser greift dazu die Gold-Seiten der Mitwürfel an.
 		var cyanide := EssenceEffects.gold_face_money_of(essence_ids, defs[i].materials, charm_ids,
 			_foreign_gold_faces(defs, participating, i)) * essence_repeat
 		var groups: Array[Dictionary] = []
 		var total := 0
 		var rig_more := int(rig_extra.get(i, 0))
+		var link_values := {}
 		for t in die_triggers + (1 if rig_more > 0 else 0):
 			var firings: Array[int] = []
 			for f in (face_triggers if t < die_triggers else rig_more):
 				var vein := CharmEffects.gold_vein_rate(gold_so_far, charm_ids)
-				var amount := gold_money_once_for(face_material, level, gold_surplus + vein,
-					gold_neighbors(defs[i], face), charm_ids) + soul_per_firing
+				var eyes := EssenceEffects.lens_value_of(essence_ids, CharmEffects.shown_by_charms(running[i], charm_ids))
+				var amount := gold_money_once_for(face_material, level, eyes, gold_surplus + vein, charm_ids) \
+					+ soul_per_firing
 				if t == 0 and f == 0:
 					amount += cyanide
 				if face_material == DieMaterial.GOLD:
 					gold_so_far += 1
 				firings.append(amount)
 				total += amount
+				running[i] = mutate_value_once(running[i], face_material, charm_ids, level, essence_ids,
+					essence_repeat, clause_growth)
+				spread_miasma_once(running, i, participating, essence_ids, charm_ids)
+				spread_radon_once(running, i, participating, essence_ids, charm_ids, essence_repeat)
 			var links: Array[int] = []
 			# Das Röntgen-Glied hängt an diesem Antritt, nicht am Zugende.
 			for xray_face in (EssenceEffects.essence_link_faces(defs[i], face, essence_ids) if t < die_triggers else [] as Array[int]):
 				for _r in essence_repeat:
 					var lit := _link_money(defs[i], xray_face, charm_ids,
-						gold_surplus + CharmEffects.gold_vein_rate(gold_so_far, charm_ids))
+						gold_surplus + CharmEffects.gold_vein_rate(gold_so_far, charm_ids), link_values, essence_ids, clause_growth)
 					if _face_is_gold(defs[i], xray_face):
 						gold_so_far += 1
 					links.append(lit)
@@ -584,46 +591,47 @@ static func activation_money_total(plan: Dictionary) -> int:
 		total += int(plan[slot]["total"])
 	return total
 
-## Geld EINER Zündung einer Seite: nur Gold zahlt je Zündung, der Härteofen
-## zweimal. EINE Quelle für Plan und Zeremonie. neighbors: gold_neighbors der Seite.
-static func gold_money_once_for(face_material: String, level: int, surplus: int, neighbors: int, charm_ids: Array[String]) -> int:
+## Geld EINER Zündung einer Seite: nur Gold zahlt je Zündung, aus den Ziffern der Augen,
+## der Härteofen zweimal. surplus = Goldschmied und Goldader. EINE Quelle für Plan und Zeremonie.
+static func gold_money_once_for(face_material: String, level: int, eyes: int, surplus: int, charm_ids: Array[String]) -> int:
 	if face_material != DieMaterial.GOLD:
 		return 0
-	return _gold_payout(level, surplus, neighbors) * payoff_repeats(level, charm_ids)
+	return (gold_digits(eyes, level) + surplus) * payoff_repeats(level, charm_ids)
 
-## Zuschlag der veredelten Gold-Seite face: je ANDERER Gold-Seite des Würfels $1,
-## ist sie veredelt $3.
-static func gold_neighbors(def: DieDefinition, face: int) -> int:
-	if def == null:
-		return 0
-	var total := 0
-	for other in def.materials.size():
-		if other != face and def.materials[other] == DieMaterial.GOLD:
-			total += GOLD_NEIGHBOR_DOPED if face_level(def, other) >= DieMaterial.MAX_LEVEL else GOLD_NEIGHBOR
-	return total
+## Die Ziffern, die Gold je Stufe zahlt: Einer; Einer + Zehner; Quersumme.
+static func gold_digits(eyes: int, level: int) -> int:
+	if level >= 3:
+		return digit_sum(eyes)
+	if level == 2:
+		return last_digit(eyes) + tens_digit(eyes)
+	return last_digit(eyes)
 
 ## Energie EINER Zündung einer Seite: nur Kupfer speist, der Härteofen zweimal.
 ## EINE Quelle für obere Seite und Glied.
 static func copper_energy_once_for(face_material: String, level: int, charm_ids: Array[String]) -> int:
-	if face_material != DieMaterial.COPPER:
+	if face_material != DieMaterial.COPPER or level <= 0:
 		return 0
-	var amount := COPPER_ENERGY_DOPED if level >= DieMaterial.MAX_LEVEL else COPPER_ENERGY
-	return amount * payoff_repeats(level, charm_ids)
+	return int(COPPER_ENERGY[clampi(level, 1, COPPER_ENERGY.size()) - 1]) * payoff_repeats(level, charm_ids)
 
 ## Trägt diese Seite Gold? Die Goldader zählt ZÜNDUNGEN, also auch die der
 ## Glieder - und die kennen ihre Seite nur über die Def.
 static func _face_is_gold(def: DieDefinition, face: int) -> bool:
-	return def != null and face >= 0 and face < def.materials.size() \
+	return def != null and face >= 0 and face < def.faces.size() \
 		and def.materials[face] == DieMaterial.GOLD
 
-## Gold EINER Glied-Zündung - das Glied trägt seine eigene Seite, also auch deren
-## Zustand (nie den der oberen).
-static func _link_money(def: DieDefinition, link_face: int, charm_ids: Array[String], surplus: int) -> int:
+## Gold EINER Glied-Zündung - das Glied trägt seine eigene Seite samt Stufe (nie die der
+## oberen); running hält ihren laufenden Wert über die Antritte.
+static func _link_money(def: DieDefinition, link_face: int, charm_ids: Array[String], surplus: int,
+		running: Dictionary = {}, essence_ids: Array[String] = [], clause_growth: int = 0) -> int:
 	if def == null or link_face < 0 or link_face >= def.faces.size():
 		return 0
 	var link_material: String = def.materials[link_face] if link_face < def.materials.size() else ""
-	return gold_money_once_for(link_material, face_level(def, link_face), surplus,
-		gold_neighbors(def, link_face), charm_ids)
+	var link_level := face_level(def, link_face)
+	var value: int = running.get(link_face, def.faces[link_face])
+	running[link_face] = mutate_link_value_once(value, link_material, charm_ids, link_level, essence_ids,
+		clause_growth)
+	return gold_money_once_for(link_material, link_level, CharmEffects.transform_value(value, charm_ids),
+		surplus, charm_ids)
 
 ## Die übrigen fünf Seiten unter Strahlungsdruck - jede wächst auf IHREM eigenen
 ## Wert (der Druckkessel rechnet prozentual). true, wenn wirklich etwas gewachsen ist.
@@ -650,14 +658,14 @@ static func _foreign_gold_faces(defs: Array[DieDefinition], participating: Array
 
 ## Kontrastmittel: beim Werten eines Röntgenlicht-Würfels halbiert sich seine
 ## obere Seite dauerhaft, seine Gegenseite verdreifacht sich. Einmal je Zug, nie
-## je Auslösung; Stickstoff und Schild mindern nur die Halbierung.
+## je Auslösung; Stickstoff mindert nur die Halbierung.
 static func _apply_contrast_agent(def: DieDefinition, face: int, essence_ids: Array[String],
 		charm_ids: Array[String], report: TakeReport, slot: int) -> void:
 	if def == null or not charm_ids.has(Charm.CONTRAST_AGENT) or not essence_ids.has(Essence.XRAY):
 		return
 	if face < 0 or face >= def.faces.size() or def.faces[face] / 2 <= 0:
 		return
-	var loss := shielded_loss(def.faces[face] / 2, essence_ids, def.runes_on(face), charm_ids)
+	var loss := shielded_loss(def.faces[face] / 2, essence_ids)
 	if loss > 0:
 		def.faces[face] -= loss
 		if not report.shrunk.has(slot):
@@ -675,12 +683,12 @@ static func _apply_contrast_agent(def: DieDefinition, face: int, essence_ids: Ar
 ## und Def nicht driften; die Empfänger meldet sie selbst als gewachsen, weil ihr
 ## eigener Vorher/Nachher-Vergleich längst gelaufen sein kann.
 static func _infect_from(defs: Array[DieDefinition], face_indices: Array[int], participating: Array[int],
-		slot: int, face: int, essence_ids: Array[String], rune_ids: Array[String],
+		slot: int, face: int, essence_ids: Array[String],
 		charm_ids: Array[String], report: TakeReport) -> void:
-	var amount := miasma_spread_once(defs[slot].faces[face], essence_ids, rune_ids)
+	var amount := miasma_spread_once(defs[slot].faces[face], essence_ids)
 	if amount <= 0:
 		return
-	defs[slot].faces[face] -= miasma_self_loss(amount, charm_ids, essence_ids, rune_ids)
+	defs[slot].faces[face] -= miasma_self_loss(amount, charm_ids, essence_ids)
 	_grow_others(defs, face_indices, participating, slot, amount, report)
 
 ## Bestrahlung EINER Zündung auf die Defs: die oberen Seiten aller ANDEREN
@@ -710,8 +718,8 @@ static func _grow_others(defs: Array[DieDefinition], face_indices: Array[int],
 			report.grown.append(other)
 
 ## Hintergrundstrahlung: wird sie gewertet, wachsen ALLE Seiten ALLER liegenden
-## Würfel dauerhaft - sie selbst eingeschlossen. Wachstum, also nie vom Schild
-## geblockt (der wehrt nur Verluste ab). Das Radioteleskop erreicht auch die
+## Würfel dauerhaft - sie selbst eingeschlossen. Wachstum, also nie vom Stickstoff
+## gemindert (der wehrt nur Verluste ab). Das Radioteleskop erreicht auch die
 ## Ablage; deren Würfel haben keinen Grubenslot, darum meldet sie eine Flagge.
 static func _spread_background_radiation(defs: Array[DieDefinition], participating: Array[int],
 		essences: Dictionary, charm_ids: Array[String], lying: Array[int],
@@ -776,8 +784,8 @@ static func _rectify_faces(defs: Array[DieDefinition], face_indices: Array[int],
 		elif not report.shrunk.has(i):
 			report.shrunk.append(i)
 
-## EINE Glied-Zündung auf die Def: Knochen/Glas wandeln die GLIED-Seite in IHREM
-## Zustand (nie dem der oberen). Ein Glied kann mehrfach zünden - dann wandert
+## EINE Glied-Zündung auf die Def: Knochen/Glas wandeln die GLIED-Seite in IHRER
+## Stufe (nie der der oberen). Ein Glied kann mehrfach zünden - dann wandert
 ## der Wert Zündung für Zündung weiter, wie der eingefrorene Wurf ihn gezählt
 ## hat. Das Gold des Glieds zahlt der Plan, nicht diese Buchung.
 static func _fire_link(def: DieDefinition, link_face: int, charm_ids: Array[String], essence_ids: Array[String], report: TakeReport, slot: int, clause_growth: int = 0) -> void:
@@ -792,7 +800,7 @@ static func _fire_link(def: DieDefinition, link_face: int, charm_ids: Array[Stri
 		report.copper.append(slot)
 	var before: int = def.faces[link_face]
 	def.faces[link_face] = mutate_link_value_once(before, link_material, charm_ids, link_level, essence_ids,
-		clause_growth, def.runes_on(link_face))
+		clause_growth)
 	if def.faces[link_face] > before and not report.grown.has(slot):
 		report.grown.append(slot)
 	elif def.faces[link_face] < before and not report.shrunk.has(slot):
@@ -811,7 +819,7 @@ static func _take_order(order: Array[int], participating: Array[int]) -> Array[i
 			walk.append(i)
 	return walk
 
-## Zustand des Materials DIESER Seite (Guard für Defs ohne volles levels-Array).
+## Stufe des Materials DIESER Seite (Guard für Defs ohne volles levels-Array).
 static func face_level(def: DieDefinition, face: int) -> int:
 	return def.material_level(face) if def != null else 0
 
@@ -841,26 +849,13 @@ static func _shown_values(defs: Array[DieDefinition], face_indices: Array[int], 
 			CharmEffects.shown_by_charms(defs[k].faces[face], charm_ids)))
 	return out
 
-## Gold-Satz; surplus = Charm-/Goldader-Aufschlag, neighbors zählt nur veredelt.
-static func _gold_payout(level: int, surplus: int, neighbors: int) -> int:
-	if level >= DieMaterial.MAX_LEVEL:
-		return GOLD_PAYOUT_DOPED + surplus + neighbors
-	return GOLD_PAYOUT + surplus
-
-## Nackter Wachstumsschritt einer Knochen-Seite: normal +2, veredelt mind. +4
-## bzw. 10 % (aufgerundet).
+## Nackter Wachstumsschritt einer Knochen-Seite: +3, dann 10 % bzw. 20 % (aufgerundet).
 static func _bone_step(value: int, level: int) -> int:
-	if level >= DieMaterial.MAX_LEVEL:
-		return maxi(BONE_GROWTH_MIN_DOPED, ceili(float(value) * BONE_GROWTH_PERCENT_DOPED / 100.0))
+	if level >= 2:
+		var percent := int(BONE_GROWTH_PERCENTS[clampi(level, 2, 3) - 2])
+		return ceili(float(maxi(0, value)) * percent / 100.0)
 	return BONE_GROWTH
 
-## Additiver Glas-Mult: normal die Augen der Seite, veredelt addiert es nicht -
-## es kritet (mult_crit_once_for).
-static func _glass_mult(value: int, level: int) -> int:
-	if level >= DieMaterial.MAX_LEVEL:
-		return 0
-	return maxi(0, value)
-
-## Schrumpfschritt einer Glas-Seite in beiden Zuständen: 20 % (aufgerundet, mind. 1).
+## Schrumpfschritt einer Glas-Seite in jeder Stufe: 20 % (aufgerundet, mind. 1).
 static func _glass_step(value: int) -> int:
 	return maxi(1, ceili(float(value) * GLASS_SHRINK_PERCENT / 100.0))

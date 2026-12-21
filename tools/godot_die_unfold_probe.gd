@@ -94,7 +94,7 @@ func _definition(soul: bool) -> DieDefinition:
 	def.set_face_material(0, "gold")
 	def.levels[0] = 2
 	def.set_face_material(1, "glass")
-	def.set_rune(4, Rune.all()[0].id)
+	def.set_face_material(4, DieMaterial.QUARTZ, 3)
 	def.essence_id = Essence.NEON if soul else ""
 	return def
 
@@ -281,10 +281,6 @@ func _pose(t: float) -> void:
 			hinge.basis = Basis(d.cross(Vector3.UP), angle)
 		var turn: float = turns.get(axis, 0.0) * upright
 		(faces.labels[axis] as Node3D).rotation.z = turn
-		for overlays: Dictionary in [faces.rune_overlays, faces.rune_overlays_second,
-				faces.rune_overlays_third]:
-			if overlays.has(axis):
-				(overlays[axis] as Node3D).rotation.z = turn
 	die.position = Vector3(0, lerpf(HOVER, REST, lower), 0)
 	# Die Kugel reist auf Höhe des Kreuzes und sinkt erst mit ihm.
 	var seat := SOCKET + Vector3(0, maxf(0.45, die.position.y + 1.0), 0)

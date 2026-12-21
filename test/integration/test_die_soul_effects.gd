@@ -45,17 +45,6 @@ func test_only_a_legendary_soul_boils_over_into_motes() -> void:
 	legendary.apply_definition(_def(Essence.QUINTESSENCE))
 	assert_not_null(legendary.soul_motes, "legendär kocht über")
 
-func test_the_flow_carries_the_void_floor_for_a_near_black_soul() -> void:
-	# Vakuum glüht fast schwarz - Ballungen in Fast-Schwarz wären unsichtbar,
-	# also trägt der Fluss den Void-Ton; die STATISCHE Röhre bleibt dunkel.
-	var display := _display()
-	display.apply_definition(_def(Essence.VACUUM))
-	var flow: Vector3 = display.beam_material.get_shader_parameter("flow_color")
-	assert_gte(Color(flow.x, flow.y, flow.z).get_luminance(),
-		DieFaceDisplay.SOUL_MOTION_MIN_LUMA, "der Void-Boden trägt die Bewegung")
-	assert_lt(DieFaceDisplay.intense(display.edge_base).get_luminance(),
-		DieFaceDisplay.SOUL_MOTION_MIN_LUMA, "die statische Identität bleibt dunkel")
-
 # --- Rahmen-Farbe und Stations-Auswahl ----------------------------------------
 
 func test_beams_and_caps_carry_the_colour_of_the_frame() -> void:

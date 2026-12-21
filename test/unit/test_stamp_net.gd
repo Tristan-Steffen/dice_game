@@ -20,11 +20,6 @@ func test_a_material_cell_names_its_material() -> void:
 		"dieselbe Seiten-Zeile, die auch das Würfelnetz nennt")
 	assert_true(hint.contains(material.display_name), "und sie nennt das Material")
 
-func test_a_rune_cell_names_its_rune() -> void:
-	var rune_id: String = Rune.all()[0].id
-	assert_eq(StampNet.cell_hint(StampNet.rune_cell(rune_id)), Rune.hint(rune_id),
-		"dieselbe Zeile, die auch der Würfel nennt")
-
 func test_a_value_cell_and_an_operator_cell_say_what_they_do() -> void:
 	assert_true(StampNet.cell_hint(StampNet.value_cell(3)).contains("+3"))
 	var op := StampNet.cell_hint(StampNet.operator_cell(StampNet.OP_DOUBLER))

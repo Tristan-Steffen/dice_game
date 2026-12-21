@@ -4,7 +4,7 @@
 
 ## Klassen
 - `GameRun`: der ganze Laufzustand (Geld, Energie, 30 Würfel in `owned_pool`, Charms, Stempel in `owned_packs`, Module, Wetten, Etappe und Boss, Topf `pot`, Expansions `rig`) und JEDE Buchung. Views ändern nur über seine Methoden, er meldet über Signale.
-- `DiceScoring`: Erkennung und Wertung. `CharmEffects`, `MaterialEffects`, `EssenceEffects`, `RuneEffects`, `ComboPartEffects`: die Wirkungen, statisch und über die id verteilt. `EtchingEffects` hält nur `MIN_FACE_VALUE`.
+- `DiceScoring`: Erkennung und Wertung. `CharmEffects`, `MaterialEffects`, `EssenceEffects`, `ComboPartEffects`: die Wirkungen, statisch und über die id verteilt. `EtchingEffects` hält nur `MIN_FACE_VALUE`.
 - `ScoreBreakdown`: dieselbe Wertung als Schrittliste für die Zähl-Zeremonie. `RoundLog`: die Chronik der Runde; `flatten` macht daraus einen Schritt je Auslösung, jeder mit eigenen After-Ständen, damit der Rückblick auch rückwärts springen kann.
 - `CardStamping`: die EINE Buchung eines Stempels oder einer Seele auf Würfel.
 - `PackChoice`: ein geöffnetes Paket. `DiceOffer`: alle Seelen-Würfe (`roll_essence`, `roll_soul_cards`, `bet_soul_rarity`). `ShopStock`: das Regal der Theke. `SideBet`: eine Nebenwette.
@@ -43,7 +43,7 @@
 ## Fumble-Regel
 - `DiceScoring.is_strictly_better` fragt `options_beat` auf `hand_options` (alle zutreffenden, ungedrosselten Kategorien, ranghöchste zuerst; Eintrag 0 ist `best_hand`).
 - Ein Neuwurf ist SICHER, wenn die neue Lage mehr als 0 Punkte wertet UND eines gilt: vorher lag nichts Wertbares, ihre ranghöchste Kombination steht höher, oder ihr `top_score` ist größer als der alte — auch durch eine tiefere Kombination. Sonst Fumble. Gleichstand ist ein Fumble.
-- Verglichen wird über ALLE liegenden Würfel, die alte Lage mit ihrem eigenen `old_ctx` (in `scene_root` die Schnappschüsse `pre_reroll_values`, `pre_reroll_runes` usw.). Wer einen Würfel-Schlüssel in den ctx nimmt, schnappt ihn dort mit.
+- Verglichen wird über ALLE liegenden Würfel, die alte Lage mit ihrem eigenen `old_ctx` (in `scene_root` die Schnappschüsse `pre_reroll_values` usw.). Wer einen Würfel-Schlüssel in den ctx nimmt, schnappt ihn dort mit.
 - Verzeihen, in dieser Folge: Anker, Löschgas, Ankerklausel, Flickenteppich, dann `resolve_failed_reroll`: Undo, Rollback (stellen den Tisch aus `_throw_snapshot` zurück, kein Fumble für Charms), sonst der echte Fumble. Löschgas und Flickenteppich nur einmal je HAND, sonst wäre sie unverlierbar; die Ankerklausel einmal je Runde. Verziehen heißt: nichts verloren, auch der Topf nicht; das gilt auch für Undo und Rollback.
 - `book_fumble(volcanic, ctx)` ist die EINE Buchung: Zähler für Runde, Etappe und Lauf, Aschewolke, Nachbrenner, Trostpreis, Narbe, Scherbengeld, Strafgebühr (der Aufrufer zerstört den Charm), Punkte (`fumble_points`: der Anteil `fumble_loss()`, nie unter den letzten vollen Balken), Gems (`pot_loss()`: die Hälfte der STÜCKE, mit Backup ein Viertel, abgerundet behalten; `Pot.shatter` zieht je Stück zufällig über alle Stückelungen, mit `ctx.rng`) und Faktor (−1,0 = `rig.fumble_keep_loss`, nie unter ×1; Backup hält ihn, Cold Storage setzt ×1). Schornsteinfeger: der erste der Runde ist punktfrei, der Faktor hält, die Gems halbieren sich. Standuhr: die Punkte verdoppeln sich, neu erreichte Balken zählen (`pay_overcharge`), Gems bringt ein Fumble nie. Tests `test_fumble_booking`, `test_fumble_content`.
 - `RerollOdds` rechnet die angezeigte STUFE (`RISK_BOUNDS`, nie eine Prozentzahl) mit derselben Regel, aber sparsam: erst die Ränge (`qualifying_keys`), Punkte (`score_qualified`) nur, wenn der Rang nicht schon entscheidet; ein höherer Rang gilt ohne Rechnung als punktend. Bis `EXACT_LIMIT` Ausgänge der Reihe nach, sonst geseedete Stichproben bis `SAMPLES`; Schluß, sobald die Stufe feststeht (Rest kann sie nicht kippen bzw. Wilson-Band in einer Stufe, ab `MIN_SAMPLES`). „Sicher“ nur nach allen Ausgängen. `full` rechnet jeden Ausgang voll (Vergleich in `test_reroll_odds`). Es nimmt den ctx des LIEGENDEN Wurfs und zählt Löschgas und Flickenteppich nicht mit.
@@ -93,12 +93,12 @@ Der Wandel kommt zuletzt: die Zündung zählt den Wert, mit dem sie begann, die 
 ### Auslösungen: genau zwei Achsen
 - Zündungen = Würfel-Achse × Seiten-Achse. In sich addiert jede Achse, eine dritte gibt es nicht, einen Deckel auch nicht: nur so kann nichts explodieren.
 - Würfel-Achse: der Essenz-Faktor (der EINZIGE Faktor, `activation_factor_of`; bei geborgten Seelen das Maximum, nie das Produkt) plus Echo-Kammer (Kopf), Rücklicht (Schluß), Sechserpack, Zauberkarte, die Module Relais, Endstufe, Parallelschaltung und Überstunden (`ComboPartEffects.die_retriggers`) und `EssenceEffects.extra_activations`.
-- Seiten-Achse: 1 + Retrigger-Charms (`retrigger_count`, am VERWANDELTEN Wert) + Echo-Runen.
+- Seiten-Achse: 1 + Retrigger-Charms (`retrigger_count`, am VERWANDELTEN Wert) + Quarz (`quartz_activations` an der ECHTEN Stufe `raw_level`, Firnis zählt dort nicht) + weitergegebenes Quarz der Runtime (`rig["passed"]`).
 - Jeder Aufrufer reicht ALLE Parameter; ein vergessener fällt still auf seine Vorgabe.
 - Das Manometer (`essence_repeat_count`) wiederholt nur, was die SEELE tut (Krit, Geld, Wachstum, Glied), nie den Würfel.
 
 ### Glieder
-Einzige Quelle ist das Röntgenlicht (`essence_link_faces`, `CTX_ESSENCE_LINKS`): je Würfel-Trigger einmal die Gegenseite, hinter dessen Zündungen. Ein Glied bringt eigenen Wert, eigenes Material samt Zustand und die würfelgebundenen Charms samt Krits, aber nie Retrigger, Runen-Zündung, Erkennung, Miasma oder Radon. Ein Schild auf der Glied-Seite mindert ihren Schwund.
+Einzige Quelle ist das Röntgenlicht (`essence_link_faces`, `CTX_ESSENCE_LINKS`): je Würfel-Trigger einmal die Gegenseite, hinter dessen Zündungen. Ein Glied bringt eigenen Wert, eigenes Material samt Stufe und die würfelgebundenen Charms samt Krits, aber nie Retrigger, Quarz, Erkennung, Miasma oder Radon.
 
 ### Wo ein Charm hingehört
 - **würfelgebunden** (`die_charm_base_at`, `die_charm_mult_at`, `die_charm_target_mult_at`, `die_charm_crit_at`): feuert mit seinem Würfel, je Zündung erneut. Der gezählte Wert kommt als `value_override`; Ziel- und Mengenbezüge bleiben an den liegenden Werten.
@@ -118,7 +118,7 @@ Jeder Krit ist ein eigener Schlag (`crit_steps`), nie ein zusammengefaßtes Prod
 
 ### Expansions in der Wertung
 - Das Rig reist als `CTX_RIG` (nur gelesen) samt `CTX_RIG_FACTS` aus `GameRun.rig_score_ctx()`; ohne Expansion fehlt der Schlüssel und die Wertung kostet nichts.
-- `rig_hand` rechnet je Hand einmal: Runtime-Runen (jede Runen-Abfrage liest sie, die Würfel bleiben), Shader-Wachstum (gespeichert + laufende Hand, vor der Wertung), weitere Zündungen.
+- `rig_hand` rechnet je Hand einmal: weitergegebenes Quarz der Runtime (`ExpansionRig.pass_quartz`: Auslösungen, keine Material-Ids; die Würfel bleiben, nur der Installer kopiert beim Nehmen Quarz I), Shader-Wachstum (gespeichert + laufende Hand, vor der Wertung; Relief liest die gewertete Stufe), weitere Zündungen.
 - Weitere Zündungen (Threading, Rekursion, Schleifenzähler) sind eine eigene Gruppe HINTER den Antritten eines Würfels, ohne Glied. Gewürfelt wird beim Nehmen EINMAL (`GameRun.roll_hand_chance` → `CTX_RIG_PLAN`); ohne Plan zählt nur der sichere Teil.
 - Fumble-Vergleich und `RerollOdds` rechnen über `safe_ctx`: ohne Expansion-Schritte, Schluß-Faktoren und Plan.
 - `apply_take_effects` und `plan_activation_money` bekommen das `rig` der Schrittliste (auf dieselben Slots umgerechnet, `RoundEngine.remap_rig_info`).
@@ -130,24 +130,19 @@ Jeder Krit ist ein eigener Schlag (`crit_steps`), nie ein zusammengefaßtes Prod
 2. `book_combo_scored` (Zählwerk, Schwingkreis, Nachbrenner, Münzprüfer) und `book_part_energy`.
 3. Wettsteuer (`tax_side_bets`), dann die erreichten Balken zählen (`pay_overcharge`: Hochflieger, `bars_paid`) und die Hand zahlt ihre Gems (`pay_hand_gems`).
 4. Die Beträge der Zeremonie: je Würfel Straßenmusiker und Zündungs-Geld, je Charm Gebühr, Rampenlicht und Trinkgeld.
-5. `apply_take_effects` schreibt die Würfel; danach Phosphor, Runen (`book_take_runes`), das Rig (`note_take`), verbrannte Energie, Kupfer-Energie, `note_pool_changed`, Geld des Zuges.
+5. `apply_take_effects` schreibt die Würfel; danach Phosphor, das Rig (`note_take`, samt Installer), verbrannte Energie, Kupfer-Energie, `note_pool_changed`, Geld des Zuges.
 6. `note_hand_taken`, Block in die Ablage (oder per Bumerang zurück auf den Stapel), Rundenende prüfen.
 
 `TakeReport.money` wird gebucht; `activation_money` und `tip_money` sind dort nur GEMELDET, weil die Zeremonie sie zahlt. Beides zu buchen zahlte doppelt.
 
 ## Materialien
-- Zustand je Seite in `DieDefinition.levels` (ohne, unveredelt, veredelt; `DieMaterial.MAX_LEVEL`). `set_face_material` beginnt unveredelt, `dope` ist der einzige Weg zur Veredelung; Runen bleiben dabei liegen.
-- Bernstein: feste Basis plus die Augen seiner Seite; veredelt zählen die Augen mit Faktor. Rubin: Mult; veredelt Krit. Glas: Augen als Mult; veredelt ein Krit, der mit den Augen wächst; schrumpft in beiden Zuständen prozentual.
-- Knochen: die Seite wächst fest; veredelt prozentual mit Mindestschritt. Gold: Geld je Zündung; veredelt mehr je weiterer Gold-Seite des Würfels. Kupfer: Energie je Zündung. Zahlen: Konstanten in `MaterialEffects`.
-- Stütz-Charms legen einen AUFSCHLAG auf ein Material, nie einen Faktor. Der Härteofen verdoppelt nur die Auszahlung, nie den Schwund.
+- Stufe je Seite in `DieDefinition.levels` (0 ohne Material, sonst 1 bis `DieMaterial.MAX_LEVEL` = 3). `set_face_material(face, id, level)` setzt Material samt Stufe, `raise` hebt um eins. Firnis hebt nur die WERTUNG um eine Stufe (`EssenceEffects.boosted_level`), nie die Def.
+- Jede Stufe ist ihre eigene Formel, ohne Mindest- oder Höchstwert (Tabelle in `docs/plan_material_stufen.md`): Rubin +Mult, auf III + Augen; Bernstein Basis 20 + Augen, 10 × Augen, Augen² (float); Gold Geld aus den Ziffern der Augen (Einer, Einer + Zehner, Quersumme; `gold_digits`); Knochen wächst +3, 10 %, 20 %; Glas kritet ×2, ×3, × höchste Ziffer (×1 ist kein Krit) und schrumpft danach 20 %; Kupfer 1/2/3 Energie; Quarz 1/2/3 weitere Seiten-Auslösungen. Ziffern liest jede Zündung am Wert, mit dem sie beginnt. Zahlen: Konstanten in `MaterialEffects`.
+- Stütz-Charms legen auf jeder Stufe einen AUFSCHLAG auf ein Material, nie einen Faktor. Der Härteofen verdoppelt nur die Auszahlung der Stufe III (`payoff_repeats`), nie den Schwund.
 - Material-Krits fallen in der Würfelphase; die additive Vorschau `mult_bonus` kennt sie darum nicht.
 - Tests: `test/unit/test_material_effects.gd`, `test/unit/test_copper.gd`.
 
-## Runen
-- Echo, Schild und Ernte (`Rune`) wirken nur auf der oben liegenden Seite. Echo gibt eine Seiten-Auslösung; Schild mindert den Augen-Verlust; Ernte läßt die genommene Kombination einmal je Zug wachsen (`combo_growth`, gebucht von `book_take_runes`). Der Stichel verdoppelt alle.
-- `loss_shield` (Schild und Stickstoff, stapelnd) mindert jeden Augen-VERLUST der eigenen Seite, nie einen Gewinn, nie was Miasma den Mitwürfeln gibt, nie den Gleichrichter.
-- Eine Seite trägt eine Rune; ein Vakuum-Würfel trägt zwei, mit Glasglocke drei (`rune_slots`, `extra_rune_slots`).
-- Test: `test/unit/test_rune_effects.gd`.
+- `loss_shield` (Stickstoff) mindert jeden Augen-VERLUST der eigenen Seite, nie einen Gewinn, nie was Miasma den Mitwürfeln gibt, nie den Gleichrichter.
 
 ## Seelen (Essenzen)
 - Eine Seele gehört dem ganzen Würfel und wirkt, sobald er wertet. Auf Würfel kommt sie nur als Seelen-Karte an der Prägebank.
@@ -171,8 +166,8 @@ Jeder Krit ist ein eigener Schlag (`crit_steps`), nie ein zusammengefaßtes Prod
 ## Stempel und Prägung (docs/plan_block_brett.md, docs/plan_stempel_riegel.md)
 - Die Bank trägt `bench_blocks()`: EINEN Block (`BENCH_BLOCKS`), den der Spieler wählt (`bench_block`, auf die Blockzahl geklemmt; ohne Würfel keiner = Fehler "row"). `choose_bench_block(k)` ist gesperrt nach der Prägung der Runde und außerhalb der Blöcke, ein ausgesetzter Block ist wählbar; ein Wechsel meldet `press_changed`. `advance_round` behält die Wahl und klemmt sie nur. Test `test_press_cards`.
 - Das Brett: Spalte = Würfel des Blocks, Reihe = Seite nach `DieNet.LINE`. Gültig ist ein Brett-Eintrag nur, wo der Bank-Block Würfel trägt (`_bench_width`). Gebucht wird über `CardStamping.apply_board(dice, stamp, col, row, cell, turns, terms)`, `terms` kommt aus `GameRun.card_stamp_terms()`; eine Lage neben dem Brett oder auf leerem Sitz bucht nichts.
-- Folge INNERHALB eines Stempels: Werte, Materialien, Runen und Veredelung Zelle für Zelle → Faktor und Verdoppler → Operatoren (Spiegel, Raster, Prisma) → Pfeile. So vervielfacht ein Faktor schon die neuen Augen, und der Pfeil hebt auf das Ergebnis.
-- Pfeil: zielt auf den Brett-Nachbarn, auch auf einem anderen Würfel, und HEBT nur (sonst `BossStamp.FIZZLE_LOW`); mit dem Lötkolben (`pointer_add`) addiert er. Spiegel: Gegenseite desselben Würfels. Dasselbe Material noch einmal veredelt. Was verpufft, meldet seinen Grund als `FIZZLE_*`.
+- Folge INNERHALB eines Stempels: Werte und Materialien Zelle für Zelle → Faktor und Verdoppler → Operatoren (Spiegel, Raster, Prisma) → Pfeile. So vervielfacht ein Faktor schon die neuen Augen, und der Pfeil hebt auf das Ergebnis.
+- Pfeil: zielt auf den Brett-Nachbarn, auch auf einem anderen Würfel, und HEBT nur (sonst `BossStamp.FIZZLE_LOW`); mit dem Lötkolben (`pointer_add`) addiert er. Spiegel: Gegenseite desselben Würfels. Material-Zelle (`apply_material`): fremdes Material wird samt Zellen-Stufe überschrieben; dasselbe hebt um eins, wenn die Zelle mindestens die Stufe der Seite trägt und die Seite unter III liegt, sonst `FIZZLE_LEVEL`. Prisma trägt das Material samt Stufe. Was verpufft, meldet seinen Grund als `FIZZLE_*`.
 - Plan-Eintrag: `{uid, seat, col, row, cell, turns, die, block}`, `seat` ist `PRESS_SEAT_BOARD`, `PRESS_SEAT_SOUL` oder `PRESS_SEAT_CLAMP` (Katalysator). Seele: `die` ist ihr Pool-Index, `block` das Brett (0; fehlt es, das Brett ihres Blocks). `press_plan_error(plan, discharge)` nennt den Grund als Schlüssel, `press_preview(plan)` rechnet je Brett Kopien (`boards`), `press_cards(plan, rng, discharge)` bucht alles oder nichts: Brett → Seelen. Jeder Schritt trägt `board` und `shot` (die Lage). Der Code rechnet über `BENCH_BLOCKS` Bretter, im Spiel ist es eines.
 - Stempel dürfen sich überlappen; jeder wirkt auf den Stand, den der vorige hinterließ. Die Reihenfolge im Plan ist also eine Spielentscheidung.
 - Kosten: auf dem Brett 1 Ladung; eine Seele brennt immer aus, auch mit Zwinge.
@@ -182,7 +177,7 @@ Jeder Krit ist ein eigener Schlag (`crit_steps`), nie ein zusammengefaßtes Prod
 - Tests: `test/unit/test_block_board.gd`, `test/unit/test_card_stamping.gd`, `test/unit/test_press_cards.gd`.
 
 ## Lager
-- `owned_packs` steht immer sortiert (`_type_key`: Sorte, Inhalt, häufigstes Material bzw. Rune; Seelen hinten). `_stash_pack` ist der EINE Weg hinein und vergibt `pack_uid`. An der uid hängt alles; Indizes brechen mit jeder Sortierung.
+- `owned_packs` steht immer sortiert (`_type_key`: Sorte, Inhalt, häufigstes Material; Seelen hinten). `_stash_pack` ist der EINE Weg hinein und vergibt `pack_uid`. An der uid hängt alles; Indizes brechen mit jeder Sortierung.
 - Es faßt `STORE_CAPACITY`. Offene Karten- und Seelen-Wahlen und laufende Wetten mit Karten-Lohn reservieren je einen Platz (`store_reserved`, `store_free`, `store_full`).
 - Voll: Käufe und solche Wetten buchen nichts. Eine freie Lieferung geht nie verloren, sie wartet in `store_waiting` und rückt über `_admit_waiting` nach (Signal `store_admitted`). Jeder Weg, der Karten entfernt, ruft `_admit_waiting`.
 - Test: `test/unit/test_store_capacity.gd`.
@@ -253,10 +248,10 @@ Jeder Krit ist ein eigener Schlag (`crit_steps`), nie ein zusammengefaßtes Prod
 Ab `FaceValue.BIG_FROM` schreibt eine Seite zweiteilig: groß die Kombinationsziffer, klein die Größe. Das ist die einzige Quelle für alle Anzeigen (`DieFaceDisplay.write_value`, `DieNetView.write_value`). Test: `test/unit/test_face_value.gd`.
 
 ## Extending content
-- **Charm, Essenz, Rune, Gravur**: id-`const`, Fabrikmethode und Eintrag in `all()` in `data/`, die Wirkung in der passenden `*_effects.gd` über dieselbe id. Eine Registrierung gibt es nicht. Asset-Dateiname = id.
+- **Charm, Essenz, Gravur**: id-`const`, Fabrikmethode und Eintrag in `all()` in `data/`, die Wirkung in der passenden `*_effects.gd` über dieselbe id. Eine Registrierung gibt es nicht. Asset-Dateiname = id.
 - **Charm**: erst entscheiden, wo er hingehört (oben, „Wo ein Charm hingehört“). Betrifft er Laden, Preis, Fumble oder Rundenende: Hook in `CharmEffects`, Aufruf in `GameRun`, `scene_root` UND `RoundEngine`. `Charm.NOT_OFFERED` hält einen Charm im Katalog, aber aus jeder Auslage.
 - **Essenz**: ab `Essence.Rarity.RARE` braucht sie genau EINEN Charm in `Charm.ESSENCE_REQUIREMENT`; derselbe Eintrag sperrt den Charm, solange seine Seele nicht im Pool liegt (`Charm.offerable`, `pool_essence_ids`). Test: `test/unit/test_charm.gd`.
-- **Material**: Wirkung in `MaterialEffects`, für beide Zustände.
+- **Material**: id in `DieMaterial`, Wirkung je Stufe in `MaterialEffects`, Oberfläche je Stufe im Seiten-Shader (`DieMaterial.LOOKS`).
 - **Modul**: `ComboPart` (Phase, Rarität, Preis) und Wirkung in `ComboPartEffects`; eine neue Phase gehört in beide Wertungs-Läufe.
 - **Boss-Kondition**: id, Fabrik und `all()` in `DealClause`, die Wirkung als Abfrage in `GameRun`. Kann ihr das Ziel fehlen, einen Fall in `_clause_offerable`.
 - **Patch**: Eintrag in `Patch.CATALOG` (Expansion, Name, `values` je Seltenheit, Satz mit `{v}`), Zeichen in `Patch.glyph_lines`, die Wirkung über `sum(id)` bzw. `firmware(id)` im passenden Hook von `ExpansionRig`; eine Firmware braucht `firmware: true` und ggf. `ABOLISHED_BY`. Lexikon und Feld lesen den Katalog von selbst.

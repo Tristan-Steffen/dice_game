@@ -7,8 +7,7 @@ extends Node3D
 ## Tron-Prinzip: dunkle Masse, konzentriertes Licht. Der Körper ist dunkles
 ## Glas (Albedo überall gleich), NUR Kanten-Linien und Ziffern leuchten -
 ## breite Flächen glimmen kaum. Material-Seiten brechen die Regel bewusst:
-## sie sind Einlagen aus echtem Material (helle Albedo + eigene Physik aus
-## DieMaterial.surface_color/metallic/roughness/glow/alpha statt nur Neon-Tint).
+## sie sind Einlagen mit Terrassen je Stufe (die_material_face.gdshader).
 const BODY_COLOR := Color(0.05, 0.05, 0.08)
 ## Ziffern als sanftes Neonlicht (knapp überhell -> weicher Bloom, nicht grell).
 const NUMBER_COLOR := Color(1.15, 1.14, 1.0)
@@ -43,7 +42,7 @@ const MATERIAL_EDGE_GLOW_FLOOR := 1.15
 const DIE_SATURATION := 1.2
 const DIE_VALUE := 1.12
 
-## Neutrale Oberflächen-Physik (Material-Seiten bringen ihre eigene mit).
+## Neutrale Oberflächen-Physik der blanken Seite und der Kanten.
 const FACE_ROUGHNESS := 0.2
 const EDGE_ROUGHNESS := 0.25
 const EDGE_METALLIC := 0.35
@@ -96,7 +95,7 @@ const PULSE_AMOUNT_MATERIAL := 0.16
 ## in der Luft - gestrichen), und Bewegung braucht Dunkelheit, die ihr gehört,
 ## verankert um die kalibrierte Rahmenhelligkeit (siehe die_edge_flow).
 ## Bewegungsfarbe unter dieser Leuchtdichte -> Void-Ton: additive Bewegung in
-## Fast-Schwarz (Vakuum) wäre unsichtbar; die STATISCHE Identität bleibt dunkel.
+## Fast-Schwarz (dunkle Seele) wäre unsichtbar; die STATISCHE Identität bleibt dunkel.
 const SOUL_MOTION_MIN_LUMA := 0.12
 const VOID_MOTION_COLOR := Color(0.38, 0.33, 0.5)
 ## Seelenfunken: wenige Motten je Würfel - legendäre Seelen sind Unikate,
@@ -107,9 +106,7 @@ const MOTE_GLOW := 1.5
 ## Stützpunkte je Kante, aus denen die Funken treten (12 Kanten × 6).
 const MOTE_EDGE_SAMPLES := 6
 
-## Höhe der Ziffer über der Seite. Der Abstand zur Runen-Auflage muss gross bleiben:
-## bei 0,002 reichte unter flachem Blick die Tiefen-Auflösung nicht, und die Rune
-## schnitt durch die Zahl.
+## Höhe der Ziffer über der Seite: unter flachem Blick muss die Tiefen-Auflösung reichen.
 const LABEL_LIFT := 0.02
 
 ## Interne Glyphen-Auflösung (Font-Atlas-Pixel) - Weltgröße steuert pixel_size.
@@ -117,9 +114,7 @@ const LABEL_FONT_SIZE := 160
 ## Schmal und fett: die Breite begrenzt die Zahl, also trägt eine schmale Schrift sie größer.
 const NUMBER_FONT := preload("res://assets/fonts/BarlowCondensed-Bold.ttf")
 ## Basis-Umrechnung Font-Pixel -> Welteinheiten (Höhe einer einstelligen Ziffer).
-## Seit den GRUNDFORMEN (2026-10-24) um DIGIT_SHARE kleiner als die 0.0085 davor:
-## die Figur läuft hinter der Ziffer durch, und eine kleinere Zahl gibt mehr von
-## ihr frei. EINE Zahl für beide Maße - LABEL_FIT_EXTENT trägt denselben Faktor,
+## Um DIGIT_SHARE kleiner als 0.0085. EINE Zahl für beide Maße - LABEL_FIT_EXTENT trägt denselben Faktor,
 ## sonst schrumpfte die einstellige Ziffer stärker als die dreistellige.
 const DIGIT_SHARE := 0.72
 const LABEL_PIXEL_SIZE := 0.0085 * DIGIT_SHARE
@@ -133,9 +128,8 @@ const MAGNITUDE_COLOR := Color(0.82, 0.84, 0.9)
 ## Nutzbare Kantenlänge des Ziffernfelds (< DieBuilder.FACE_SIZE).
 const LABEL_FIT_EXTENT := 1.5 * DIGIT_SHARE
 ## SCHWARZER Saum der Ziffer in Font-Pixeln (15 % von LABEL_FONT_SIZE) - das
-## UNTERTITEL-Band: es trennt die Zahl von der Rune dahinter, und weil es im
-## Tiefen-Prepass mitschreibt, SCHNEIDET es die Figur um die Ziffer herum weg - nicht
-## die BREITE schneidet, sondern der Prepass (LABEL_ALPHA_SCISSOR).
+## UNTERTITEL-Band: es trennt die Zahl von der Fläche dahinter und schreibt im
+## Tiefen-Prepass mit (LABEL_ALPHA_SCISSOR).
 const LABEL_OUTLINE_SIZE := 24
 ## Auf einer MATERIAL-Seite ist der Grund hell und farbig: dort ist das Band
 ## breiter, damit die Ziffer immer auf eigenem Dunkel steht.
@@ -144,17 +138,11 @@ const LABEL_OUTLINE_MATERIAL := 32
 ## ihn ohnehin nicht, auf einer hellen Material-Seite ist er das Band.
 const LABEL_OUTLINE_COLOR := Color(0, 0, 0)
 ## Ab dieser Deckung schreibt die Ziffer Tiefe (ALPHA_CUT_OPAQUE_PREPASS). Tiefer
-## als Godots 0.5, damit auch der weiche Rand des Bandes die Rune noch wegschneidet
-## - sonst schimmert sie im Antialias-Saum durch.
+## als Godots 0.5, damit auch der weiche Rand des Bandes noch deckt.
 const LABEL_ALPHA_SCISSOR := 0.25
 
 var quads: Dictionary = {}   # Achse -> MeshInstance3D (Körper-Quad)
 var labels: Dictionary = {}  # Achse -> Label3D (Augenzahl)
-var rune_overlays: Dictionary = {}  # Achse -> MeshInstance3D (Runen-Auflage)
-## Zweite und dritte Auflage NUR für Vakuum-Würfel (bis zu drei Zeichen je
-## Seite, die dritte erst unter der Glasglocke), beide faul gebaut.
-var rune_overlays_second: Dictionary = {}
-var rune_overlays_third: Dictionary = {}
 ## Eck-Kappen der Kanten (Silhouetten-Signal); nur mit Essenz sichtbar. EIN
 ## Mesh mit eigenem Lampen-Material.
 var corner_caps: MeshInstance3D = null
@@ -187,15 +175,6 @@ var _pool_color := Color(0, 0, 0, 0)
 ## Spanne, über die das Polarlicht seinen Farbton wandern lässt (Grün -> Violett).
 const AURORA_HUE_SPAN := 0.22
 
-## Tiefe der Runen-Auflage und der Schritt je weiterem Platz. Beide Zusatz-Plätze
-## müssen UNTER der Ziffer (0.01) bleiben - sonst
-## läge der dritte Rune eines Vakuum-Würfels VOR der Zahl.
-## Deckung des dunklen Unterzugs einer Rune auf einer Material-Seite.
-const RUNE_CASING := 0.85
-var _rune_casing := 0.0
-const RUNE_LIFT := 0.008
-const SECOND_RUNE_STEP := 0.0004
-
 ## Lebendiges Licht: das Kanten-Neon atmet langsam - Material-Würfel stärker.
 var _pulse_phase := randf() * TAU
 var _has_material := false
@@ -207,18 +186,19 @@ var edge_base: Color = EDGE_COLOR
 var body_tint: Color = Color.WHITE
 ## Material-id je Achse ("" = ohne) - Schlüssel ins Shading-Profil.
 var face_ids: Dictionary = {}
-## Material-Zustand je Achse (1 normal, 2 veredelt). Normal färbt nur satter;
-## VEREDELT hängt Glut und Kante des Materials an die Seite (siehe _dress_face).
+## Material-Stufe je Achse (1 bis DieMaterial.MAX_LEVEL).
 var face_levels: Dictionary = {}
-## Die zwei Materialien EINER Seite: die glatte Standard-Oberfläche vom Bau und
-## das veredelte (faul). _dress_face entscheidet, welches hängt.
+## Die zwei Materialien EINER Seite: die blanke Oberfläche vom Bau und die
+## Material-Einlage (faul). _dress_face entscheidet, welches hängt.
 var face_plain: Dictionary = {}    # Achse -> StandardMaterial3D
-var face_refined: Dictionary = {}  # Achse -> ShaderMaterial
+var face_inlay: Dictionary = {}    # Achse -> ShaderMaterial
+## Phase der bewegten Stufe 3: 30 Würfel schimmern nie im Gleichschritt.
+var _look_phase := randf()
 ## Essenz des Würfels ("" = keine): sie allein färbt die Kanten.
 var essence_id: String = ""
 ## Rarität der Essenz (-1 = seelenlos) - entscheidet die Animationsstufen.
 var essence_rarity: int = -1
-## Seelenfunken (nur legendär, faul gebaut wie das zweite Runen-Overlay).
+## Seelenfunken (nur legendär, faul gebaut).
 var soul_motes: CPUParticles3D = null
 ## Gemeinsames Punktbild aller Funken - einmal für alle Würfel.
 static var _mote_tex: GradientTexture2D = null
@@ -238,10 +218,8 @@ func apply_definition(def: DieDefinition) -> void:
 		face_ids[axis] = material_id
 		var level := def.material_level(face_index)
 		face_levels[axis] = level
-		# Die Lache erbt die Sättigung von hier.
 		face_base[axis] = DieMaterial.tint_for(material_id, level)
 		(labels[axis] as Label3D).outline_size = LABEL_OUTLINE_MATERIAL if material_id != "" else LABEL_OUTLINE_SIZE
-		_set_textures(_plain_face(axis), material_id)
 	for axis in labels:
 		(labels[axis] as Label3D).modulate = NUMBER_COLOR
 	# Ein Zugriff statt is_valid_id + glow_for; die Rarität entscheidet die
@@ -250,21 +228,7 @@ func apply_definition(def: DieDefinition) -> void:
 	essence_id = def.essence_id if essence != null else ""
 	essence_rarity = essence.rarity if essence != null else -1
 	edge_base = essence.glow if essence != null else EDGE_COLOR
-	if edge_material_res != null:
-		_set_textures(edge_material_res, "")
-	_refresh_rune_overlays(def)
 	_refresh_face_colors()
-
-## Muster + Relief einer Oberfläche; Emission teilt die Albedo-Textur, damit
-## das Muster auch im Glühen sichtbar bleibt (Albedo ist ohne Material dunkel).
-func _set_textures(material: StandardMaterial3D, material_id: String) -> void:
-	var texture := DieMaterial.die_texture_for(material_id)
-	material.albedo_texture = texture
-	material.emission_texture = texture
-	var normal := DieMaterial.die_normal_for(material_id)
-	material.normal_enabled = normal != null
-	material.normal_texture = normal
-	material.uv1_offset = Vector3.ZERO
 
 func _set_face_value(axis: String, value: int) -> void:
 	DieFaceDisplay.write_value(labels[axis], value)
@@ -308,7 +272,7 @@ static func intense(color: Color) -> Color:
 
 ## Emission des Kantenrahmens (Balken, Kappen): mit Seele ihr Glühen über dem
 ## Material-Boden, kahl das neutrale Neon unter der Bloom-Schwelle - dieselben
-## zwei Fälle wie _apply_essence_edge/_apply_profile für den Füllkörper.
+## zwei Fälle wie _apply_essence_edge/_apply_bare für den Füllkörper.
 func _frame_glow_color() -> Color:
 	return intense(edge_base) * MATERIAL_EDGE_GLOW_FLOOR * body_tint \
 		if essence_id != "" else intense(EDGE_NEON) * EDGE_GLOW * body_tint
@@ -325,7 +289,7 @@ func _soul_motion_color() -> Color:
 ## Stations-Auswahl wieder auf (set_tint stellt den Rahmen wieder her).
 func _refresh_soul_motion() -> void:
 	# Balken wie Kappen tragen Farbe UND Körper des Rahmens - body_tint
-	# (Gold-Blitz) muss beide erreichen wie bei _apply_profile.
+	# (Gold-Blitz) muss beide erreichen wie bei _apply_bare.
 	var lamp := _frame_glow_color()
 	var body := BODY_COLOR * body_tint
 	if beam_material != null:
@@ -336,7 +300,7 @@ func _refresh_soul_motion() -> void:
 			PULSE_AMOUNT_MATERIAL if _has_material else PULSE_AMOUNT)
 		beam_material.set_shader_parameter("flat_tint", Vector4.ZERO)
 		# Erregung der Flüssigkeit nach Rarität; die Ballungen tragen den
-		# Void-Boden, damit auch eine fast schwarze Seele (Vakuum) fließt.
+		# Void-Boden, damit auch eine fast schwarze Seele fließt.
 		var style := 0.0
 		var flow := Color.BLACK
 		if essence_rarity >= Essence.Rarity.RARE:
@@ -441,169 +405,75 @@ func _apply_essence_edge() -> void:
 	if edge_material_res == null:
 		return
 	edge_material_res.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
-	_apply_profile(edge_material_res, null, true)
+	_apply_bare(edge_material_res, true)
 	# EINE Quelle für Balken, Kappen und Füllkörper.
 	edge_material_res.emission = _frame_glow_color()
 
-## Ohne Material: dunkler Glas-Körper, das Licht liegt allein in der Emission.
-## Mit Material: die Einlage trägt die echte Oberfläche aus dem Profil.
-## body_tint moduliert beides (Auswahl-/Stil-Tints bleiben sichtbar).
-func _apply_profile(material: StandardMaterial3D, profile: DieMaterial, is_edge: bool,
-		level := 1) -> void:
-	if profile == null:
-		material.albedo_color = BODY_COLOR * body_tint
-		material.emission = intense(EDGE_NEON) * (EDGE_GLOW if is_edge else FACE_GLOW) * body_tint
-		material.metallic = EDGE_METALLIC if is_edge else 0.0
-		material.roughness = EDGE_ROUGHNESS if is_edge else FACE_ROUGHNESS
-		material.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
-		return
-	var albedo := DieMaterial.saturated(profile.surface_color, level) * body_tint
-	# Kanten bleiben deckend - der Füllkörper hinter ihnen IST die Würfelmasse.
-	if not is_edge and profile.alpha < 1.0:
-		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		albedo.a = profile.alpha
-	else:
-		material.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
-	material.albedo_color = albedo
-	var glow := profile.glow
-	if is_edge and glow > 0.0:
-		glow = maxf(glow, MATERIAL_EDGE_GLOW_FLOOR)
-	material.emission = intense(DieMaterial.saturated(profile.tint, level)) * glow * body_tint
-	material.metallic = profile.metallic
-	material.roughness = profile.roughness
+## Dunkler Glas-Körper, das Licht liegt allein in der Emission; body_tint moduliert
+## (Auswahl-/Stil-Tints bleiben sichtbar).
+func _apply_bare(material: StandardMaterial3D, is_edge: bool) -> void:
+	material.albedo_color = BODY_COLOR * body_tint
+	material.emission = intense(EDGE_NEON) * (EDGE_GLOW if is_edge else FACE_GLOW) * body_tint
+	material.metallic = EDGE_METALLIC if is_edge else 0.0
+	material.roughness = EDGE_ROUGHNESS if is_edge else FACE_ROUGHNESS
+	material.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
 
-# --- Die VEREDELUNG am Körper --------------------------------------------------
-# Veredelt GLÜHT das Material selbst satt von innen, und Edelmetall liegt als
-# Fassung an zwei Ecken. Farbe und Glut stehen
-# in DieMaterial - hier hängt nur das Material an der Seite.
-const DOPE_SHADER := preload("res://assets/shaders/die_dope_mount.gdshader")
-## Glas bleibt durchscheinend; ein geschriebenes ALPHA braucht eigene Variante.
-const DOPE_SHADER_SHEER := preload("res://assets/shaders/die_dope_mount_sheer.gdshader")
-const MOUNT_GOLD := Color(1.0, 0.80, 0.26)
-## Gold fasst sich nicht in Gold: dort trägt Platin.
-const MOUNT_PLATINUM := Color(0.93, 0.95, 1.0)
+# --- Die Material-Einlage ------------------------------------------------------
+# Die Stufe ist eine ZAHL von Terrassen; Farben und Maße stehen in DieMaterial.
+const INLAY_SHADER := preload("res://assets/shaders/die_material_face.gdshader")
 
-## Die glatte Standard-Oberfläche einer Seite - vom Bau, auch wenn gerade die
-## Veredelung hängt (EIN Ort kennt beide Materialien einer Seite).
+## Die blanke Oberfläche einer Seite - vom Bau, auch wenn gerade die Einlage hängt.
 func _plain_face(axis: String) -> StandardMaterial3D:
 	if not face_plain.has(axis):
 		face_plain[axis] = quads[axis].get_surface_override_material(0)
 	return face_plain[axis]
 
-## Was an einer Seite hängt: veredelt Glut und Kante, sonst die glatte
-## Oberfläche.
+## Was an einer Seite hängt: mit Material die Einlage, sonst die blanke Oberfläche.
 func _dress_face(axis: String, profile: DieMaterial, level: int) -> void:
 	var quad: MeshInstance3D = quads[axis]
-	if profile != null and level >= DieMaterial.MAX_LEVEL:
-		var refined := _refined_face(axis, profile)
-		_apply_refined(refined, profile)
-		if quad.get_surface_override_material(0) != refined:
-			quad.set_surface_override_material(0, refined)
-		return
+	# Erst merken, dann tauschen: sonst hielte der Cache die Einlage für die blanke Seite.
 	var plain := _plain_face(axis)
-	_apply_profile(plain, profile, false, level)
+	if profile != null:
+		var inlay: ShaderMaterial = face_inlay.get(axis)
+		if inlay == null:
+			inlay = ShaderMaterial.new()
+			inlay.shader = INLAY_SHADER
+			face_inlay[axis] = inlay
+		write_inlay(inlay, profile, level, body_tint, _look_phase)
+		if quad.get_surface_override_material(0) != inlay:
+			quad.set_surface_override_material(0, inlay)
+		return
+	_apply_bare(plain, false)
 	if quad.get_surface_override_material(0) != plain:
 		quad.set_surface_override_material(0, plain)
 
-## Das Veredelungs-Material einer Seite, faul gebaut wie die Runen-Auflagen.
-func _refined_face(axis: String, profile: DieMaterial) -> ShaderMaterial:
-	var material: ShaderMaterial = face_refined.get(axis)
-	if material == null:
-		material = ShaderMaterial.new()
-		face_refined[axis] = material
-	var shader := DOPE_SHADER_SHEER if profile.refined_alpha < 1.0 else DOPE_SHADER
-	if material.shader != shader:
-		material.shader = shader
-	return material
+## Halbe Kanten von Einlage und Terrassen 2, 3 in Seiten-UV (aus DieMaterial).
+static func terrace_halves() -> Vector3:
+	var inlay := DieMaterial.inlay_rect(Rect2(0.0, 0.0, 1.0, 1.0))
+	return Vector3(inlay.size.x, DieMaterial.terrace_rect(inlay, 2).size.x,
+		DieMaterial.terrace_rect(inlay, 3).size.x) * 0.5
 
-## body_tint moduliert Glut und Kante wie bei der glatten Oberfläche.
-func _apply_refined(material: ShaderMaterial, profile: DieMaterial) -> void:
-	var vivid := profile.refined_color * body_tint
-	var mount := (MOUNT_PLATINUM if profile.id == DieMaterial.GOLD else MOUNT_GOLD) * body_tint
-	material.set_shader_parameter("vivid", Vector3(vivid.r, vivid.g, vivid.b))
-	material.set_shader_parameter("mount", Vector3(mount.r, mount.g, mount.b))
-	material.set_shader_parameter("glow", profile.refined_glow)
-	material.set_shader_parameter("alpha_amount", profile.refined_alpha)
+## Schreibt eine Einlage; die Stufe 3 (und nur sie) setzt das bewegte Oberflächen-Programm.
+static func write_inlay(material: ShaderMaterial, profile: DieMaterial, level: int, tint: Color,
+		phase: float) -> void:
+	var halves := terrace_halves()
+	material.set_shader_parameter("look", profile.look())
+	material.set_shader_parameter("level", clampi(level, 1, DieMaterial.MAX_LEVEL))
+	for tier in DieMaterial.MAX_LEVEL:
+		var c := profile.surface_at(tier + 1)
+		material.set_shader_parameter("surface%d" % (tier + 1), Vector3(c.r, c.g, c.b))
+	material.set_shader_parameter("shine", Vector3(profile.shine.r, profile.shine.g, profile.shine.b))
+	material.set_shader_parameter("glows", profile.glows)
+	material.set_shader_parameter("roughs", profile.roughs)
+	material.set_shader_parameter("metal", profile.metallic)
+	material.set_shader_parameter("tint", Vector3(tint.r, tint.g, tint.b))
+	material.set_shader_parameter("phase", phase)
+	material.set_shader_parameter("inlay_half", halves.x)
+	material.set_shader_parameter("terrace_half", Vector2(halves.y, halves.z))
 
-## Runen der Seiten: sichtbar nur, wo eine Rune sitzt. In Ruhe schimmern sie
-## schwach - erst im Moment ihres Feuerns flammen sie auf (flare_runes). Genau
-## diese zeitliche Signatur trennt sie vom DAUERND glühenden Essenz-Rand.
-## Der Vakuum-Würfel trägt bis zu drei Zeichen je Seite; jedes weitere bekommt
-## seine eigene Auflage, erst bei Bedarf gebaut, und seine eigene Spiegelung.
-func _refresh_rune_overlays(def: DieDefinition) -> void:
-	for axis in rune_overlays:
-		var face_index: int = DiceController.AXIS_FACE_INDEX[axis]
-		var on_face := def.runes_on(face_index)
-		_rune_casing = RUNE_CASING if String(face_ids.get(axis, "")) != "" else 0.0
-		_apply_rune_overlay(rune_overlays[axis], on_face, 0, def)
-		for slot in range(1, Rune.SLOT_SCALES.size()):
-			var extra: MeshInstance3D = _extra_overlays(slot).get(axis)
-			if on_face.size() > slot:
-				if extra == null:
-					extra = DieBuilder.build_rune_overlay(RUNE_LIFT + SECOND_RUNE_STEP * float(slot))
-					quads[axis].add_child(extra)
-					_inherit_layers(extra)
-					_extra_overlays(slot)[axis] = extra
-				_apply_rune_overlay(extra, on_face, slot, def)
-			elif extra != null:
-				extra.visible = false
-
-## Auflagen-Ablage eines Runen-Platzes > 0 (faul gebaut, nur am Vakuum belegt).
-func _extra_overlays(slot: int) -> Dictionary:
-	return rune_overlays_second if slot == 1 else rune_overlays_third
-
-func _apply_rune_overlay(overlay: MeshInstance3D, on_face: Array[String], index: int,
-		def: DieDefinition) -> void:
-	overlay.visible = index < on_face.size()
-	if not overlay.visible:
-		return
-	var rune_id: String = on_face[index]
-	var rune := Rune.by_id(rune_id)
-	# Die Essenz schlägt die Rune: auf einem Vakuum-Würfel saugt jede Rune.
-	var profile := Rune.profile_for(rune_id, def.essence_id)
-	if rune == null or profile == null:
-		overlay.visible = false
-		return
-	var material: ShaderMaterial = overlay.material_override
-	material.set_shader_parameter("glyph_map", RuneTextures.for_glyph(rune.glyph))
-	var seam := profile.normalized_seam()
-	material.set_shader_parameter("seam_color", Vector3(seam.r, seam.g, seam.b))
-	material.set_shader_parameter("core_color",
-		Vector3(profile.core.r, profile.core.g, profile.core.b))
-	material.set_shader_parameter("motion", profile.motion)
-	material.set_shader_parameter("idle_low", profile.idle_low)
-	material.set_shader_parameter("idle_high", profile.idle_high)
-	material.set_shader_parameter("idle_speed", 1.0 / maxf(profile.idle_period, 0.01))
-	material.set_shader_parameter("flare_peak", profile.flare_peak)
-	material.set_shader_parameter("core_share", profile.core_share)
-	material.set_shader_parameter("halo_width", profile.halo_width)
-	material.set_shader_parameter("halo_flare", profile.halo_flare)
-	material.set_shader_parameter("halo_bias", profile.halo_bias)
-	# Je Würfel eine eigene Phase - 30 Tray-Würfel atmen nie im Gleichschritt.
-	material.set_shader_parameter("phase", _pulse_phase)
-	# Der Platz ist ein Maßstab derselben Maske - die Grundformen liegen ineinander.
-	material.set_shader_parameter("glyph_scale", Rune.slot_scale(index))
-	# Das Vakuum deckt selbst schwarz.
-	material.set_shader_parameter("casing",
-		0.0 if profile.motion == Rune.MOTION_INTAKE else _rune_casing)
-	material.set_shader_parameter("flare", 0.0)
-	material.set_shader_parameter("block_flare", false)
-
-## Lässt die Runen EINER Seite auflodern (0 = Ruhe, 1 = voller Ausbruch) -
-## scene_root ruft das im Aktivierungs-Puls der Zählanimation. face_index < 0
-## meint alle Seiten (Vorschau/Test); im Spiel feuert immer nur die OBERE, denn
-## dort sitzt die Rune, die gewertet wird.
-func flare_runes(strength: float, face_index := -1, block := false) -> void:
-	for axis in rune_overlays:
-		if face_index >= 0 and DiceController.AXIS_FACE_INDEX[axis] != face_index:
-			continue
-		for store in [rune_overlays, rune_overlays_second, rune_overlays_third]:
-			var overlay: MeshInstance3D = store.get(axis)
-			if overlay == null or not overlay.visible:
-				continue
-			var material: ShaderMaterial = overlay.material_override
-			material.set_shader_parameter("flare", strength)
-			material.set_shader_parameter("block_flare", block)
+## Bewegt sich diese Einlage? Allein die Stufe 3.
+static func inlay_moves(material: ShaderMaterial) -> bool:
+	return int(material.get_shader_parameter("level")) >= DieMaterial.MAX_LEVEL
 
 ## Grenzen des Bodens, auf den die Lache fällt (abgerundetes Rechteck in
 ## Weltkoordinaten). Setzt scene_root aus den Grubenmaßen - die Würfel

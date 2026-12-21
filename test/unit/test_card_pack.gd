@@ -53,7 +53,7 @@ func _shelf_of_sort(pack_sort: String) -> String:
 	return Pack.shelf_for_pack_type(String(CardPack.SORT_TYPES[pack_sort]))
 
 func test_the_front_card_survives_a_copy_of_the_pack() -> void:
-	var card_pack := CardPack.make(CardPack.SORT_RUNE)
+	var card_pack := CardPack.make(CardPack.SORT_MATERIAL)
 	var shown := card_pack.front_card()
 	assert_eq((card_pack.duplicate() as CardPack).front_card(), shown, "der Kauf kopiert das Paket")
 
@@ -68,7 +68,7 @@ func test_special_packs_hold_only_special_cards() -> void:
 
 func test_regular_sorts_hold_only_their_own_cards() -> void:
 	var expected := {CardPack.SORT_NUMBER: Pack.TYPE_NUMBER,
-		CardPack.SORT_MATERIAL: Pack.TYPE_MATERIAL, CardPack.SORT_RUNE: Pack.TYPE_DICE_MOD}
+		CardPack.SORT_MATERIAL: Pack.TYPE_MATERIAL}
 	for pack_sort: String in expected:
 		for seed_value in 30:
 			for card in CardPack.roll_contents(CardPack.make(pack_sort), _rng(seed_value)):
@@ -103,7 +103,7 @@ func _max_tier(cards: Array[Pack]) -> int:
 
 func test_no_duplicate_card_inside_one_pack() -> void:
 	for seed_value in 60:
-		var cards := CardPack.roll_contents(CardPack.make(CardPack.SORT_RUNE,
+		var cards := CardPack.roll_contents(CardPack.make(CardPack.SORT_MATERIAL,
 			CardPack.QUALITY_ROYAL), _rng(seed_value))
 		var keys := {}
 		for card in cards:
@@ -115,7 +115,6 @@ func test_prices_are_the_table() -> void:
 	var expected := {
 		CardPack.SORT_NUMBER: [9, 12, 17],
 		CardPack.SORT_MATERIAL: [11, 15, 21],
-		CardPack.SORT_RUNE: [13, 18, 25],
 		CardPack.SORT_SPECIAL: [25],
 		CardPack.SORT_SOUL: [27, 46, 76],
 	}
@@ -135,8 +134,17 @@ func test_names_and_info_never_tell_the_contents() -> void:
 	assert_string_contains(info, CardPack.CHOICE_LINE)
 	assert_string_contains(info, "Kolossale")
 	assert_string_contains(info, "4 × 4")
-	assert_string_contains(CardPack.info_body(CardPack.make(CardPack.SORT_RUNE, CardPack.QUALITY_FINE)), "3 × 3")
+	assert_string_contains(CardPack.info_body(CardPack.make(CardPack.SORT_MATERIAL, CardPack.QUALITY_FINE)), "3 × 3")
 	assert_false(info.contains("Glück"), "kein Glück mehr")
+
+## Die Gewichte der Stempel-Bahnen im Laden: Zahlen 18, Material 12, Sonder 4.
+func test_shop_sort_weights_are_the_table() -> void:
+	assert_eq(CardPack.SHOP_SORT_WEIGHTS, {CardPack.SORT_NUMBER: 18, CardPack.SORT_MATERIAL: 12,
+		CardPack.SORT_SPECIAL: 4})
+	var seen := {}
+	for i in 200:
+		seen[CardPack.roll_shop(_rng(i)).sort] = true
+	assert_eq(seen.size(), 3, "jede Sorte kommt vor")
 
 func test_bargain_hunter_works_on_packs() -> void:
 	var ids: Array[String] = [Charm.BARGAIN_HUNTER]
@@ -147,7 +155,7 @@ func test_debug_cards_roll_at_the_given_tier() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
 	var cards := GameRun.debug_cards(60, GameRun.TIER_MAX, rng)
-	assert_eq(cards.size(), 180)
+	assert_eq(cards.size(), 120, "je Sorte 60: Zahlen und Material")
 	var big := 0
 	for card in cards:
 		if card.tier > Pack.TIER_NORMAL:
@@ -236,7 +244,7 @@ func test_the_soul_market_lifts_the_shop_souls() -> void:
 func test_only_royal_mints_kolossal() -> void:
 	for pack_quality in [CardPack.QUALITY_STANDARD, CardPack.QUALITY_FINE]:
 		for seed_value in 150:
-			for pack_sort: String in [CardPack.SORT_NUMBER, CardPack.SORT_MATERIAL, CardPack.SORT_RUNE]:
+			for pack_sort: String in [CardPack.SORT_NUMBER, CardPack.SORT_MATERIAL]:
 				var cards := CardPack.roll_contents(CardPack.make(pack_sort, pack_quality), _rng(seed_value))
 				assert_lt(_max_tier(cards), Pack.TIER_KOLOSSAL, "%s / %d" % [pack_sort, pack_quality])
 	var rng := _rng(5)

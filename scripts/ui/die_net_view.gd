@@ -18,10 +18,6 @@ const EDGE_CELL := Vector2i(0, 0)
 ## Pointer-Pfeile der Karten-Netze: Farbe wie das Siegel (Ätzungs-Cyan).
 const POINTER_COLOR := Color("#8be9fd")
 
-## Veredelungs-Plakette in der unteren RECHTEN Zellecke - Kantenanteil.
-## Die Ecke ist frei: die Zeiger-Pfeile sitzen mittig auf den Zellrändern.
-const LEVEL_BADGE := 0.34
-
 ## Gesamtgröße des Netzes bei Zellgröße cell (4 Spalten × 3 Zeilen + Lücken).
 ## Ab vier Stellen (FaceValue): Höhe des Größen-Bands je Zelle und Grad der Ziffer.
 const MAGNITUDE_NAME := "Magnitude"
@@ -31,11 +27,6 @@ const BIG_DIGIT_SHARE := 0.82
 static func net_size(cell: float) -> Vector2:
 	var gap := cell * GAP_FACTOR
 	return Vector2(4.0 * cell + 3.0 * gap, 3.0 * cell + 2.0 * gap)
-
-## Größte Zellgröße, bei der das Netz noch in avail passt.
-static func cell_for(avail: Vector2) -> float:
-	var span := net_size(1.0)
-	return maxf(1.0, minf(avail.x / span.x, avail.y / span.y))
 
 ## Baut das Netz; up_face (-1 = keiner) bekommt den Gold-Rahmen.
 static func build(def: DieDefinition, up_face: int, cell: float) -> Control:
@@ -54,10 +45,6 @@ static func build(def: DieDefinition, up_face: int, cell: float) -> Control:
 				root.add_child(_up_frame(pos, cell))
 			root.add_child(_face_cell(def, face_index, pos, cell))
 	root.add_child(_edge_chip(def, cell))
-	for crack in rune_glyphs(def, cell):
-		root.add_child(crack)
-	for badge in level_badges(def, cell):
-		root.add_child(badge)
 	return root
 
 ## Face-Index der Zelle unter local (Netz-Lokalkoordinaten, Zellgröße cell);
@@ -75,8 +62,8 @@ static func face_at(local: Vector2, cell: float) -> int:
 		return EDGE
 	return NET_LAYOUT[row][col]
 
-## Kurz-Erklärzeile zu einer Netz-Zelle: Materialname + Kurzwirkung (face_hint),
-## dazu die Runen dieser Seite; der Kanten-Chip (EDGE) erklärt
+## Kurz-Erklärzeile zu einer Netz-Zelle: Materialname + Kurzwirkung (face_hint);
+## der Kanten-Chip (EDGE) erklärt
 ## die Seele des Würfels. "" für eine nackte Seite oder außerhalb des Kreuzes.
 ## EINE Quelle für alle Netze - Grube wie Werkbank.
 static func hint_for(def: DieDefinition, face: int) -> String:
@@ -86,11 +73,7 @@ static func hint_for(def: DieDefinition, face: int) -> String:
 		return Essence.hint(def.essence_id)
 	if face < 0 or face >= def.materials.size():
 		return ""
-	var hint := DieMaterial.face_hint(def.materials[face], MaterialEffects.face_level(def, face))
-	for rune_id in def.runes_on(face):
-		var rune_hint := Rune.hint(rune_id)
-		hint = "%s  ·  %s" % [hint, rune_hint] if hint != "" else rune_hint
-	return hint
+	return DieMaterial.face_hint(def.materials[face], MaterialEffects.face_level(def, face))
 
 ## Größter Schriftgrad, der samt Saum noch IN eine Zelle der Kantenlänge cell paßt.
 ## Gemessen: die Mindesthöhe eines Labels ist ~1,42 × Grad, der Saum kommt beidseits
@@ -156,9 +139,9 @@ static func face_font_size(cell: float) -> int:
 static func _face_cell(def: DieDefinition, face_index: int, pos: Vector2, cell: float) -> Panel:
 	var value: int = def.faces[face_index] if face_index < def.faces.size() else 1
 	var material_id: String = def.materials[face_index] if face_index < def.materials.size() else ""
-	# Die Veredelung sättigt die Zelle - der Blick von weitem; die Plakette daneben
-	# ist die genaue Marke.
-	var fill := DieMaterial.tint_for(material_id, def.material_level(face_index))
+	var level := def.material_level(face_index)
+	# Die Zelle trägt Stufe 1, jede höhere Stufe eine Terrasse darauf (TerraceMark).
+	var fill := DieMaterial.tint_for(material_id, 1)
 	var chip := Panel.new()
 	chip.position = pos
 	chip.size = Vector2(cell, cell)
@@ -168,7 +151,8 @@ static func _face_cell(def: DieDefinition, face_index: int, pos: Vector2, cell: 
 	var has_essence := Essence.is_valid_id(def.essence_id)
 	box.border_color = Essence.glow_for(def.essence_id) if has_essence else DiceRowView.CHIP_BORDER
 	# Essenzglühen dick und farbig, sonst dezente Haarlinie.
-	box.set_border_width_all(maxi(2, int(cell * (0.1 if has_essence else 0.04))))
+	var border := maxi(2, int(cell * (0.1 if has_essence else 0.04)))
+	box.set_border_width_all(border)
 	box.set_corner_radius_all(int(cell * 0.2))
 	chip.add_theme_stylebox_override("panel", box)
 
@@ -182,13 +166,18 @@ static func _face_cell(def: DieDefinition, face_index: int, pos: Vector2, cell: 
 	# Saum in der Plattenfarbe: auf der Zelle unsichtbar, aber dort, wo eine
 	# Glyphenlinie die Ziffer kreuzt, hält er sie frei. Dasselbe Trennband wie am
 	# 3D-Würfel, nur trennt es hier gegen die Linie statt gegen den Bloom.
-	digit.add_theme_color_override("font_outline_color", fill)
+	digit.add_theme_color_override("font_outline_color", TerraceMark.center_color(material_id, level))
 	digit.add_theme_constant_override("outline_size", maxi(1, int(cell * 0.06)))
-	# Über den Runen-Zeichen, die als Geschwister NACH der Platte kommen.
 	digit.z_index = 1
 	chip.add_child(digit)
 	digit.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	write_value(digit, value, cell)
+	# Die Terrassen liegen unter der Ziffer (z_index), Kind nach ihr: die Ziffer bleibt Kind 0.
+	var terraces := TerraceMark.for_face(material_id, level)
+	if terraces != null:
+		terraces.position = Vector2.ONE * float(border)
+		terraces.size = Vector2.ONE * (cell - float(border) * 2.0)
+		chip.add_child(terraces)
 	return chip
 
 ## Essenz-Chip in der leeren oberen linken Kreuz-Ecke: eine auf die Spitze
@@ -234,132 +223,6 @@ static func total_badge(def: DieDefinition, cell: float) -> Label:
 	badge.position = Vector2(2.0 * (cell + gap), 2.0 * (cell + gap))
 	badge.size = Vector2(2.0 * cell + gap, cell)
 	return badge
-
-## Je veredelter Seite eine Plakette in ihrer unteren rechten Zellecke. Der normale
-## Zustand bleibt unmarkiert - er ist der Regelfall, und eine Marke auf jeder
-## Material-Zelle wäre Rauschen. Geometrie statt Schrift: im 30er-Raster misst
-## eine Zelle nur ~17 px, eine Ziffer wäre dort Matsch.
-static func level_badges(def: DieDefinition, cell: float) -> Array[Control]:
-	var badges: Array[Control] = []
-	for face in mini(6, def.levels.size()):
-		var level: int = def.levels[face]
-		if level < DieMaterial.MAX_LEVEL:
-			continue
-		var badge := LevelBadge.new()
-		badge.tint = DieMaterial.tint_for(
-			def.materials[face] if face < def.materials.size() else "", level)
-		var side := cell * LEVEL_BADGE
-		var inset := cell * 0.04
-		badge.size = Vector2(side, side)
-		badge.position = _cell_pos(face, cell) + Vector2.ONE * (cell - side - inset)
-		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		badges.append(badge)
-	return badges
-
-## Je beschrifteter Seite ihr Zeichen, auf seinen Kasten gezogen und damit die
-## Kachel FÜLLEND - genau wie auf der Karte (Spieler-Wunsch 2026-09-11: im Kranz
-## las die Figur als kleines Zeichen in der Ecke). Die Ziffer liegt darüber
-## (z_index). Die Zeichnung selbst kommt aus derselben EINEN Quelle wie der Bake,
-## sonst zeigt die Werkbank ein anderes Zeichen als der Tisch. Geometrie statt
-## Typo: bei ~17 px Zelle liest sich ein Linienzug, eine Ziffer nicht. Das Vakuum
-## steht schwarz.
-static func rune_glyphs(def: DieDefinition, cell: float) -> Array[Control]:
-	var glyphs: Array[Control] = []
-	for face in mini(6, def.runes.size()):
-		var on_face := def.runes_on(face)
-		for slot in on_face.size():
-			var rune_id: String = on_face[slot]
-			var rune := Rune.by_id(rune_id)
-			if rune == null:
-				continue
-			var mark := RuneGlyph.new()
-			mark.face = face
-			mark.lines = Rune.glyph_lines(rune.glyph)
-			mark.weights = Rune.glyph_weights(rune.glyph)
-			mark.slot = slot
-			mark.bounds = Rune.glyph_bounds(rune.glyph)
-			mark.tint = RuneEffects.glyph_color(rune_id, def.essence_id)
-			mark.core = rune.core
-			mark.size = Vector2.ONE * cell
-			mark.position = _cell_pos(face, cell)
-			mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			glyphs.append(mark)
-	return glyphs
-
-## Der Rune selbst: heller Linienzug auf dunklem Unterzug - dieselbe Sprache wie
-## Zeiger-Pfeile und Veredelungs-Plakette, damit er auch auf einer hellen Material-
-## Zelle steht.
-##
-## Das Netz animiert NICHT. 30 Würfel × bis zu 6 Runen hieße bis zu 180 Controls,
-## die je Frame neu zeichnen - für eine Figur von 9 px Breite. Die Werkbank ist
-## eine Lesefläche, keine Bühne. Einzige Ausnahme ist die Grubenkarte, die beim
-## Zählen ohnehin schon lebt: sie setzt flare, und das wirkt allein auf Farbe und
-## Breite. Ein wandernder Kopf ist bei Kartengröße nicht darstellbar; heller und
-## dicker ist die ehrliche Übersetzung von "hat gefeuert".
-class RuneGlyph:
-	extends Control
-	## Seite, auf der dieser Rune sitzt - die Grubenkarte lässt gezielt SIE
-	## aufblitzen, nie das ganze Netz.
-	var face: int = -1
-	var lines: Array[PackedVector2Array] = []
-	var weights := PackedFloat32Array()
-	## Runen-Platz = Maßstab (Rune.SLOT_SCALES), genau wie am 3D-Würfel: mehrere
-	## Runen einer Zelle liegen ineinander.
-	var slot: int = 0
-	var tint := Color.WHITE
-	var core := Color.WHITE
-	var flare: float = 0.0
-	## Der Kasten, auf den die Figur gezogen wird (leer = sie bleibt, wo sie ist).
-	## Karte UND Würfelnetz setzen ihn (Rune.glyph_bounds) - im Netz liegt die
-	## Ziffer über der Figur, nur die 3D-Seite lässt sie im Kranz.
-	var bounds := Rect2()
-	## Rand, den die gezogene Figur in der Zelle frei lässt - er trägt die halbe
-	## Strichbreite samt Unterzug, sonst liefe sie über den Zellsaum hinaus.
-	const FILL_INSET := 0.10
-
-	func _draw() -> void:
-		for index in lines.size():
-			var line: PackedVector2Array = lines[index]
-			if line.size() < 2:
-				continue
-			var points := PackedVector2Array()
-			for point in line:
-				var seat := Rune.fit_to_bounds(point, bounds)
-				if bounds.size.x > 0.0 and bounds.size.y > 0.0:
-					seat = seat * (1.0 - FILL_INSET * 2.0) + Vector2.ONE * FILL_INSET
-				points.append(Rune.place(seat, slot) * size)
-			# Strich-Boden: bei 17 px Kachel wäre ein Beistrich sonst weg.
-			var weight: float = weights[index] if index < weights.size() else 1.0
-			var width := maxf(1.2, size.x * 0.07 * weight) * (1.0 + 0.8 * flare)
-			# Unterzug zuerst, dann die Kernlinie darüber.
-			draw_polyline(points, Color(0.03, 0.05, 0.12, 0.9), width * 2.0)
-			draw_polyline(points, tint.lerp(core, flare), width)
-
-## Die Plakette selbst: dunkle Platte mit einem DOPPEL-CHEVRON in der Materialfarbe
-## (zwei Winkel nach oben lesen als "aufgewertet"). Heller Strich auf dunklem Unterzug wie
-## die Zeiger-Pfeile; die Platte trägt allein, wenn der Winkel bei winzigen Zellen
-## zerfällt: jede Material-Zelle ist hell.
-class LevelBadge:
-	extends Control
-	var tint := Color.WHITE
-
-	const CHEVRONS := 2
-
-	func _draw() -> void:
-		var mark := tint.lightened(0.35)
-		mark.a = 1.0
-		draw_rect(Rect2(Vector2.ZERO, size), Color(0.03, 0.05, 0.12, 0.95), true)
-		draw_rect(Rect2(Vector2.ZERO, size), mark, false, maxf(1.0, size.x * 0.09))
-		# Strich-Boden: im 30er-Raster misst die Plakette nur ~6 px, ein dünnerer
-		# Winkel wäre dort weg.
-		var width := maxf(1.2, size.x * 0.13)
-		var half := size.x * 0.27
-		var rise := size.y * 0.17
-		for i in CHEVRONS:
-			var y: float = size.y * (0.64 - float(i) * 0.26)
-			draw_polyline(PackedVector2Array([
-				Vector2(size.x * 0.5 - half, y), Vector2(size.x * 0.5, y - rise),
-				Vector2(size.x * 0.5 + half, y)]), mark, width)
 
 ## Zellposition eines Seiten-Index im Kreuz.
 static func _cell_pos(face_index: int, cell: float) -> Vector2:

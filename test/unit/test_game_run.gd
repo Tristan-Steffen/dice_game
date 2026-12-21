@@ -268,7 +268,7 @@ func test_a_pack_leaves_the_stock_only_through_the_press():
 func test_stashed_packs_carry_unique_uids():
 	run.grant_pack(Pack.number_pack())
 	run.grant_pack(Pack.material_pack())
-	run.grant_packs([Pack.dice_mod_pack(), Pack.number_pack()] as Array[Pack])
+	run.grant_packs([Pack.material_pack(), Pack.number_pack()] as Array[Pack])
 	var seen := {}
 	for pack in run.owned_packs:
 		assert_gt(pack.pack_uid, 0, "jedes eingelagerte Paket trägt eine uid")
@@ -286,21 +286,21 @@ func test_pack_by_uid_finds_its_pack_and_survives_tidy():
 	assert_null(run.pack_by_uid(999), "unbekannte uid = kein Paket")
 
 func test_tidy_packs_sorts_by_shelf_then_content_then_uid():
-	run.grant_packs([Pack.dice_mod_pack(), Pack.number_pack(),
+	run.grant_packs([Pack.material_pack(), Pack.number_pack(),
 		Pack.catalyst(Pack.CATALYST_GROUND), Pack.number_pack()] as Array[Pack])
 	run.tidy_packs()
 	var shelves: Array[String] = []
 	for pack in run.owned_packs:
 		shelves.append(Pack.shelf_of(pack))
 	assert_eq(shelves, [Engraving.CATEGORY_NUMBER, Engraving.CATEGORY_NUMBER,
-		Engraving.CATEGORY_DICE, Pack.SHELF_SPECIAL] as Array[String],
+		Engraving.CATEGORY_MATERIAL, Pack.SHELF_SPECIAL] as Array[String],
 		"Sortenfolge = SHELF_ORDER")
 	assert_lt(run.owned_packs[0].pack_uid, run.owned_packs[1].pack_uid,
 		"gleicher Inhalt: die uid bricht den Gleichstand")
 
 ## Das Magazin ist IMMER nach Typ sortiert (Spieler-Wunsch 2026-10-28): eine
-## Lieferung landet unter ihresgleichen, ohne Aufräum-Doppelklick - Material- und
-## Runen-Stempel nach dem häufigsten Material bzw. der häufigsten Rune ihres Netzes.
+## Lieferung landet unter ihresgleichen, ohne Aufräum-Doppelklick - Material-Stempel
+## nach dem häufigsten Material ihres Netzes.
 func test_a_delivery_lands_among_its_own_type():
 	var glass_a := _material_card(DieMaterial.GLASS)
 	var bone := _material_card(DieMaterial.BONE)
@@ -330,12 +330,10 @@ func _material_card(material_id: String) -> Pack:
 func test_the_sort_decides_the_tray():
 	var number := run.grant_pack(Pack.number_pack())
 	var material := run.grant_pack(Pack.material_pack())
-	var runes := run.grant_pack(Pack.dice_mod_pack())
 	var special := run.grant_pack(Pack.catalyst(Pack.CATALYST_GROUND))
 	assert_eq(run.pack_tray_of(number.pack_uid), 0, "Zahlen liegen im ersten Tablett")
 	assert_eq(run.pack_tray_of(material.pack_uid), 1)
-	assert_eq(run.pack_tray_of(runes.pack_uid), 2)
-	assert_eq(run.pack_tray_of(special.pack_uid), 3, "der Sonderbestand im letzten")
+	assert_eq(run.pack_tray_of(special.pack_uid), 2, "der Sonderbestand im letzten")
 	assert_eq(run.pack_tray_of(999), -1, "ein unbekanntes Paket liegt nirgends")
 
 ## Der PLATZ ist der Rang unter den Paketen DERSELBEN Sorte, in Listenordnung.
@@ -371,7 +369,7 @@ func test_the_next_spot_is_the_end_of_its_type():
 	assert_eq(run.next_pack_spot(_material_card(DieMaterial.GLASS), 2), Vector2i(1, 3))
 	assert_eq(run.next_pack_spot(_material_card(DieMaterial.BONE)), Vector2i(1, 0),
 		"Knochen sortiert vor Glas")
-	assert_eq(run.next_pack_spot(Pack.operator_pack(StampNet.OP_DOUBLER)), Vector2i(3, 0),
+	assert_eq(run.next_pack_spot(Pack.operator_pack(StampNet.OP_DOUBLER)), Vector2i(2, 0),
 		"ein Operator ist Sonderbestand")
 
 ## Freie Quellen zerfallen nie; nur der KAUF hält am vollen Lager (STORE_CAPACITY).
@@ -387,7 +385,7 @@ func test_free_grants_never_fizzle_but_a_full_store_stops_the_purchase():
 
 func test_a_multi_grant_lands_everything():
 	var landed := run.grant_packs([Pack.number_pack(), Pack.material_pack(),
-		Pack.dice_mod_pack(), Pack.number_pack()] as Array[Pack])
+		Pack.material_pack(), Pack.number_pack()] as Array[Pack])
 	assert_eq(landed.size(), 4)
 	for pack in landed:
 		assert_not_null(pack, "nichts zerfällt")
@@ -599,7 +597,13 @@ func test_the_final_boss_asks_about_ten_thousand():
 		run.advance_round()
 	for i in GameRun.LEG_ROUNDS:
 		run.advance_round()
-	var goal := run.boss_goal()
+	# Die Kondition ist gewürfelt; Hohe Erwartungen verdoppelt das Ziel und zählt hier nicht.
+	var clause := ""
+	for id: String in DealClause.boss_ids():
+		if id != DealClause.HIGH_EXPECTATIONS:
+			clause = id
+			break
+	var goal := run.boss_goal(clause)
 	assert_between(goal, 9000, 11000, "der fünfte Boss fordert etwa 10 000")
 
 func test_the_won_run_offers_the_pot_and_waits_for_endless():
@@ -740,16 +744,11 @@ func test_randomize_all_essences_keeps_uniques_unique():
 		if Essence.by_id(id).unique:
 			assert_eq(counts[id], 1, "%s bleibt Unikat" % id)
 
-func test_clear_all_essences_also_takes_the_second_break():
-	# Ohne Vakuum trägt die Schale keinen zweite Rune mehr.
+func test_clear_all_essences_takes_every_soul():
 	run.randomize_all_essences()
-	run.owned_pool[0].essence_id = Essence.VACUUM
-	run.owned_pool[0].set_rune(0, Rune.ECHO, 1)
 	run.clear_all_essences()
 	for die in run.owned_pool:
 		assert_eq(die.essence_id, "", "Seele entfernt")
-		for rune_id: String in die.second_runes:
-			assert_eq(rune_id, "", "zweiter Bruch entfernt")
 
 # --- Nebenwetten --------------------------------------------------------------
 

@@ -185,7 +185,7 @@ func _tile_size() -> Vector2:
 	return detail_tile_size(u)
 
 ## Detail-Kachel: das WÜRFELNETZ wie im Netzfeld der Grube, damit Materialien
-## UND Runen hier wie dort gelesen werden - die Augensumme sitzt in der
+## hier wie dort gelesen werden - die Augensumme sitzt in der
 ## leeren unteren rechten Kreuz-Ecke. Keine oben
 ## liegende Seite: im Lager liegt kein Würfel.
 func _fill_detailed(tile: Button, def: DieDefinition, highlighted: bool, index: int) -> void:

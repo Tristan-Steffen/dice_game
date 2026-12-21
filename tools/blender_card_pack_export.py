@@ -1,7 +1,6 @@
-"""Fumble: exportiert die vier gewählten KARTEN-PAKETE (Spieler-Wahl 2026-11-20 aus
+"""Fumble: exportiert die drei gewählten KARTEN-PAKETE (Spieler-Wahl 2026-11-20 aus
 tools/blender_card_pack_media.py) nach assets/models/hardware/card_pack_<sorte>_<n>.glb:
-  number   - LOCHTASCHE     material - KASSETTENFACH
-  rune     - STEINHÜLLE     special  - BLISTER
+  number   - LOCHTASCHE     material - KASSETTENFACH     special  - BLISTER
 Je Sorte und Kartenzahl (2..6) EIN Netz "Pack"; Godot gibt die Materialien nach ihrem
 NAMEN (CardPackView._dress_pack_part): Tinte_<sorte> = Sortendruck, Sorte_* = Sortenlicht,
 Praegung / MetallGuete = die Güte, Klar_* = Klarsicht. Die Karten legt Godot hinein.
@@ -18,7 +17,7 @@ import blender_card_pack_media as pm
 
 OUT = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else "assets/models/hardware"
 PACKS = [("number", "zahl", pm.lochtasche), ("material", "material", pm.kassettenfach),
-         ("rune", "rune", pm.tonhuelle), ("special", "sonder", pm.blister)]
+         ("special", "sonder", pm.blister)]
 
 
 def quality_foil(_q):

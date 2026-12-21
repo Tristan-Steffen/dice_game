@@ -36,9 +36,8 @@ func test_traits_and_best_digit() -> void:
 	var soul := _die([1, 2, 3, 4, 5, 6])
 	soul.essence_id = "x"
 	soul.materials[0] = "gold"
-	soul.runes[1] = "echo"
 	var dice := [soul, null, _die([4, 4, 4, 1, 1, 1])]
-	assert_eq(BlockCardView.trait_counts(dice), [1, 1, 1] as Array[int])
-	assert_eq(BlockCardView.trait_line(dice), "Seelen 1 · Material 1 · Runen 1")
+	assert_eq(BlockCardView.trait_counts(dice), [1, 1] as Array[int])
+	assert_eq(BlockCardView.trait_line(dice), "Seelen 1 · Material 1")
 	assert_eq(BlockCardView.best_digit(dice), 4)
 	assert_eq(BlockCardView.best_digit([null]), -1)

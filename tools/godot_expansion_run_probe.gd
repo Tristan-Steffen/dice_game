@@ -162,7 +162,7 @@ func _expansion_hand(id: String) -> void:
 			d.set_face_material(1, DieMaterial.AMBER)
 	if id == Expansion.RUNTIME:
 		for d in _run().owned_pool:
-			d.set_rune(2, Rune.ECHO)
+			d.set_face_material(2, DieMaterial.QUARTZ)
 	if id == Expansion.RECURSION:
 		_rig([id, Expansion.HOT_SWAP], patches + [[Patch.QUEUE, 3]])
 	await _hand(id, id == Expansion.HOT_SWAP or id == Expansion.ROLLBACK or id == Expansion.RECURSION)

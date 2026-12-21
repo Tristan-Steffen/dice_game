@@ -43,7 +43,7 @@ func test_effect_splits_its_value_from_the_words() -> void:
 	assert_eq(DieCardView.effect_parts("+$1 je Mitwürfel"), ["+$1", FaceCardView.KIND_MONEY,
 		"je Mitwürfel"])
 	assert_eq(DieCardView.effect_parts("+4 Mult je Seite")[1], FaceCardView.KIND_MULT)
-	assert_eq(DieCardView.effect_parts("zwei Runen je Seite")[0], "", "ohne Zahl spricht der Satz")
+	assert_eq(DieCardView.effect_parts("borgt die Nachbar-Seelen")[0], "", "ohne Zahl spricht der Satz")
 
 func test_the_card_names_the_soul_once() -> void:
 	card.show_die(_die(Essence.SODIUM_VAPOR))

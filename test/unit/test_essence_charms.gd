@@ -62,7 +62,6 @@ func test_offerable_lets_the_owned_soul_through():
 	for charm in pool:
 		if charm.id == Charm.STORM_FRONT:
 			found = true
-		assert_ne(charm.id, Charm.BELL_JAR, "das Vakuum fehlt im Pool")
 	assert_true(found, "die Gewitterfront liegt zum Ozon-Würfel")
 
 func test_the_shop_pool_follows_the_pool_of_dice():
@@ -234,9 +233,9 @@ func test_aqua_fortis_reaches_the_gold_of_the_others():
 		_ids([Charm.AQUA_FORTIS]), -1, {0: Essence.CYANIDE}, _p([0, 1]))
 	# Eigene Gold-Seite + zwei fremde, dazu die Gold-Seite, auf der der Mitwürfel liegt.
 	assert_eq(report.total_money(), EssenceEffects.CYANIDE_PER_GOLD + 2 * EssenceEffects.AQUA_FORTIS_PER_GOLD
-		+ MaterialEffects.GOLD_PAYOUT)
+		+ MaterialEffects.last_digit(mate.faces[0]))
 
-# --- Seiten & Runen ---------------------------------------------------------------
+# --- Seiten ---------------------------------------------------------------
 
 func test_contrast_agent_halves_the_top_and_triples_the_bottom():
 	var die := _die_with(Essence.XRAY)
@@ -246,17 +245,6 @@ func test_contrast_agent_halves_the_top_and_triples_the_bottom():
 		_ids([Charm.CONTRAST_AGENT]), -1, {0: Essence.XRAY}, _p([0]))
 	assert_eq(die.faces[0], 4, "obere Seite halbiert")
 	assert_eq(die.faces[DieDefinition.opposite_face(0)], 18, "Gegenseite verdreifacht")
-
-func test_the_bell_jar_opens_a_third_rune_only_on_the_vacuum():
-	var vacuum := _die_with(Essence.VACUUM)
-	assert_eq(vacuum.rune_slots(), 2, "ohne Charm zwei")
-	assert_eq(vacuum.rune_slots(1), 3)
-	assert_true(vacuum.set_rune(0, Rune.ECHO, 2, 1))
-	assert_eq(vacuum.runes_on(0).size(), 1, "die ersten beiden Plätze sind noch leer")
-	assert_true(vacuum.runes_on(0).has(Rune.ECHO))
-	var plain := DieDefinition.standard()
-	assert_eq(plain.rune_slots(1), 1, "ohne Vakuum bleibt es bei einer Rune")
-	assert_false(plain.set_rune(0, Rune.ECHO, 2, 1))
 
 func test_the_censer_spreads_without_paying():
 	var miasma := _die_with(Essence.MIASMA)
@@ -314,7 +302,7 @@ func test_the_round_counters_reset_with_the_round():
 	assert_eq(run.round_trigger_count, 0)
 	assert_eq(run.round_crit_count, 0)
 
-func test_the_glaze_brush_grants_a_doping_pack_on_a_capped_face():
+func test_the_glaze_brush_grants_a_level_two_stamp_on_a_capped_face():
 	var run := GameRun.new_run()
 	var die := _die_with(Essence.VARNISH)
 	die.set_face_material(0, DieMaterial.GOLD)
@@ -322,12 +310,18 @@ func test_the_glaze_brush_grants_a_doping_pack_on_a_capped_face():
 	assert_eq(run.apply_glaze_brush(defs, _p([0]), _p([0])), 0, "ohne Charm kein Paket")
 	run.owned_charms.append(Charm.glaze_brush())
 	assert_eq(run.apply_glaze_brush(defs, _p([0]), _p([0])), 0, "Stufe I lässt sich noch heben")
+	die.levels[0] = 2
+	assert_eq(run.apply_glaze_brush(defs, _p([0]), _p([0])), 0, "Stufe II auch")
 	die.levels[0] = DieMaterial.MAX_LEVEL
+	var before := run.owned_packs.size()
 	assert_eq(run.apply_glaze_brush(defs, _p([0]), _p([0])), 1)
-	assert_eq(_pack_stock(run, Engraving.DOPING), 1, "ein versiegeltes Veredelungs-Paket")
-	assert_eq(_pack_stock(run, DieMaterial.GOLD), 0, "keine Material-Kopie mehr")
-	assert_eq(Pack.shelf_of(run.owned_packs[0]), Pack.SHELF_SPECIAL,
-		"es liegt im Sonderbestand")
+	assert_eq(run.owned_packs.size(), before + 1)
+	var pack: Pack = run.owned_packs[run.owned_packs.size() - 1]
+	assert_eq(pack.type, Pack.TYPE_MATERIAL)
+	for entry in pack.stamp.cells:
+		var cell: Dictionary = entry["cell"]
+		assert_eq(String(cell["id"]), DieMaterial.GOLD, "dasselbe Material")
+		assert_eq(StampNet.cell_level(cell), 2, "auf Stufe 2")
 
 func test_alkahest_widens_the_quintessence_to_the_whole_hand():
 	var run := GameRun.new()
@@ -338,11 +332,3 @@ func test_alkahest_widens_the_quintessence_to_the_whole_hand():
 	var borrowed := EssenceEffects.set_at(EssenceEffects.effective_sets(lying, true), 0)
 	assert_true(borrowed.has(Essence.XENON), "die ganze Hand zählt")
 	assert_false(borrowed.has(Essence.AURORA), "die Unikat-Sperre gilt weiter")
-
-## Versiegelte Fixinhalt-Pakete dieser Gravur im Lager - lose wartet nichts mehr.
-func _pack_stock(run: GameRun, id: String) -> int:
-	var count := 0
-	for pack in run.owned_packs:
-		if pack.fixed_engraving != null and pack.fixed_engraving.id == id:
-			count += 1
-	return count
