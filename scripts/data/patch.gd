@@ -121,9 +121,9 @@ const CATALOG := {
 	SNAPSHOT: {"exp": "backup", "name": "Snapshot", "values": [5, 10, 15, 20, 30],
 		"text": "Nehmen: +{v} % Wert."},
 	COLD_STORAGE: {"exp": "backup", "name": "Cold Storage", "firmware": true,
-		"text": "Fumbles zerstören keine Gems, der Faktor fällt dabei auf ×1."},
+		"text": "Fumbles zerstören weder Gems noch Beute, der Faktor fällt dabei auf ×1."},
 	LIVE_SYSTEM: {"exp": "backup", "name": "Live-System", "firmware": true,
-		"text": "Der Topf wird nie genommen. Jede Hand zählt +1 % je 5 Wert im Topf. Nach jedem Boss leer."},
+		"text": "Die Gems werden nie genommen, nur die Beute. Jede Hand zählt +1 % je 5 Wert im Topf. Nach jedem Boss leer."},
 
 	QUICKSTART: {"exp": "bootloader", "name": "Schnellstart", "values": [8, 15, 25, 35, 50],
 		"text": "Erste Hand: bringt doch {v} % ihrer Punkte."},

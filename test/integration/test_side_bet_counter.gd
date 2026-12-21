@@ -184,7 +184,7 @@ func test_the_open_seat_carries_condition_and_trade():
 
 ## JEDE Bedingung des Katalogs muß ungeschnitten über das Band, Einsatz und Gewinn
 ## hinein - die Grade werden gemessen, nicht getippt. Geprüft wird jede Vorlage mit
-## ihrem LÄNGSTEN Paket-Namen (Kolossal + Material).
+## ihrem LÄNGSTEN Paket-Namen (Legendär + Material).
 func test_every_condition_of_the_catalogue_fits_its_button():
 	var font := panel.get_theme_default_font()
 	var room := panel.goal_room()
@@ -193,7 +193,7 @@ func test_every_condition_of_the_catalogue_fits_its_button():
 	for t: Dictionary in SideBet.TEMPLATES:
 		var bet := SideBet._from_template(t, 3225)
 		bet.stake_pack_type = Pack.TYPE_MATERIAL
-		bet.stake_pack_tier = Pack.TIER_KOLOSSAL
+		bet.stake_pack_rarity = Pack.RARITY_LEGENDARY
 		if bet.payout_kind != SideBet.Payout.SPECIAL:
 			bet.payout_kind = SideBet.Payout.PACKS
 		var bets: Array[SideBet] = [bet]

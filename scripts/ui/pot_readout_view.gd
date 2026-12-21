@@ -1,7 +1,7 @@
 class_name PotReadoutView
 extends RefCounted
 ## Die EINE Quelle für die Farben der Gems und die Zahlentexte des Topfs (Zählleiste, Karte,
-## Bündel). Den Stand selbst zeigt die Zählleiste in der Grube (PotCounterBody, table/).
+## Gewinntafel). Den Stand selbst zeigt die Zählleiste in der Grube (PotCounterBody, table/).
 
 ## Weiß ist die Farbe des Topfs (Faktor und weiße Gems), nicht Gold: Gold ist Mult.
 const FACTOR_TEXT := Color(0.96, 0.97, 1.0)

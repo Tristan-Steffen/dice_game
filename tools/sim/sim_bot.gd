@@ -41,13 +41,12 @@ func pick_expansion(_sim, offers: Array[String]) -> String:
 func pick_firmware(_sim, offers: Array[Patch]) -> int:
 	return 0 if not offers.is_empty() else -1
 
-## Grober Dollarwert der Gems im Topf (Wert in Kasse-Punkten).
-static func pot_dollars(run: GameRun) -> float:
-	return float(run.pot.value()) / float(PotBundle.POINTS_PER_DOLLAR)
+## Gems je $ beim Topf-Preis gewöhnlicher Stücke, grob (ungemessen).
+const POT_GEMS_PER_DOLLAR := 50.0
 
-## Bündel nach dem Boss-Sieg: Index in run.pot_offers (0 = Kasse).
-func pick_pot_bundle(_sim, _offers: Array[Dictionary]) -> int:
-	return 0
+## Grober Dollarwert der Gems im Topf.
+static func pot_dollars(run: GameRun) -> float:
+	return float(run.pot.value()) / POT_GEMS_PER_DOLLAR
 
 ## Nach einem gelungenen Neuwurf: zurücknehmen (Firmware Undo)? before = Punkte davor.
 func want_undo(_sim, _before: int) -> bool:

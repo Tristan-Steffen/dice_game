@@ -86,3 +86,18 @@ func test_a_level_two_stamp_shows_one_terrace_per_cell() -> void:
 	var step: Transform3D = parts[1][0]
 	assert_almost_eq(step.basis.get_scale().x, DieMaterial.TERRACE_EDGES[1], 0.001,
 		"dieselben Maße wie am Würfel")
+
+## Die Seltenheit steht als Lampe auf dem Deckel, in der Farbe der Module; die Sortenfarbe bleibt.
+func test_the_rarity_lamp_shows_the_rarity() -> void:
+	var common := _stick(Pack.number_pack())
+	var legend := _stick(Pack.number_pack(null, Pack.RARITY_LEGENDARY))
+	for pair in [[common, Pack.RARITY_COMMON], [legend, Pack.RARITY_LEGENDARY]]:
+		var lamp: MeshInstance3D = (pair[0] as StampStick).rarity_lamp()
+		assert_not_null(lamp)
+		var base: Color = (lamp.material_override as ShaderMaterial).get_shader_parameter("base")
+		var want := Pack.rarity_color(int(pair[1])) * StampStick.RARITY_GAIN
+		assert_almost_eq(base.r, want.r, 0.01)
+		assert_almost_eq(base.b, want.b, 0.01)
+	assert_eq(common.tint(), legend.tint(), "die Sorte färbt, nicht die Seltenheit")
+	var box := (legend.get_node("Platine") as MeshInstance3D).get_aabb()
+	assert_almost_eq(box.size.x, StampStick.LENGTH, 0.001, "EINE Größe für jede Seltenheit")

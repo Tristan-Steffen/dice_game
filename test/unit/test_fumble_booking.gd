@@ -39,6 +39,30 @@ func test_a_fumble_halves_the_gems_and_lowers_the_factor_by_one() -> void:
 	run.book_fumble(false)
 	assert_almost_eq(run.pot.factor(), 1.0, 0.0001, "nie unter ×1")
 
+func _loot(n: int) -> void:
+	for i in n:
+		run.pot.add_loot({"kind": PotPrize.ITEM_STAMP, "tier": 0, "pack": Pack.number_pack()})
+
+func test_a_fumble_breaks_loot_piece_by_piece_with_the_gem_share() -> void:
+	var fallen := 0
+	for i in 100:
+		run = GameRun.new_run()
+		_loot(2)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = i
+		var r := run.book_fumble(false, {"rng": rng})
+		assert_eq((r["loot_lost"] as Array).size() + run.pot.loot.size(), 2)
+		fallen += (r["loot_lost"] as Array).size()
+	assert_between(fallen, 70, 130, "je Stück mit pot_loss() = die Hälfte")
+	run = GameRun.new_run()
+	run.rig.add(Expansion.BACKUP)
+	var backed := 0
+	for i in 100:
+		run.pot.loot = []
+		_loot(2)
+		backed += (run.book_fumble(false)["loot_lost"] as Array).size()
+	assert_between(backed, 25, 80, "mit Backup ein Viertel")
+
 func test_the_chimney_sweep_makes_the_first_fumble_point_free() -> void:
 	run.owned_charms.append(Charm.chimney_sweep())
 	run.round_points = 300

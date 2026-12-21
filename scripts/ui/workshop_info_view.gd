@@ -361,16 +361,16 @@ static func die_info(def: DieDefinition, action := "") -> Dictionary:
 	return {"title": title, "sub": "", "sub_tint": WorkshopView.MUTED_COLOR,
 		"body": body, "action": action, "die": def}
 
-## Ein STEMPEL: Name, Größe·Sorte in der Sortenfarbe, Wirkung plus Netz-Zeile.
-## Die Sorte fällt weg, wenn sie schon der Titel ist (Standard-Pakete heißen so).
+## Ein STEMPEL: Name, Seltenheit·Sorte in der Sortenfarbe, Wirkung plus Netz-Zeile.
+## Die Sorte fällt weg, wenn sie schon der Titel ist (gewöhnliche Stempel heißen so).
 static func pack_info(pack: Pack, action := "") -> Dictionary:
 	if pack == null:
 		return idle_info(false, false, false)
 	var shelf := Pack.shelf_of(pack)
 	var sort := Pack.shelf_name(shelf) if pack.essence_id == "" else "Seele"
-	var tier := Pack.tier_label(pack.tier)
+	var rarity := Pack.rarity_name(pack.rarity).capitalize()
 	return {"title": pack.display_name,
-		"sub": tier if sort == pack.display_name else "%s%s%s" % [tier, JOIN, sort],
+		"sub": rarity if sort == pack.display_name else "%s%s%s" % [rarity, JOIN, sort],
 		"sub_tint": StampStoreView.pack_tint(pack),
 		"body": Pack.info_body(pack), "action": action}
 

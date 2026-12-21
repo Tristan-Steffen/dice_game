@@ -112,21 +112,51 @@ func test_cells_overlap() -> void:
 	assert_false(BossStamp.cells_overlap(a, c))
 	assert_false(BossStamp.cells_overlap(a, [] as Array[Vector2i]))
 
-func test_card_tiers_pick_the_class() -> void:
+func test_card_rarities_pick_the_class() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 13
-	var classes := [BossStamp.CLASS_KLEIN, BossStamp.CLASS_MITTEL, BossStamp.CLASS_GROSS]
-	for tier in 3:
+	var classes := [BossStamp.CLASS_KLEIN, BossStamp.CLASS_MITTEL, BossStamp.CLASS_GROSS,
+		BossStamp.CLASS_GROSS]
+	for rarity in 4:
 		var seen := {}
-		for i in 200:
-			var stamp := BossStamp.roll_card(Engraving.CATEGORY_NUMBER, tier, rng)
-			assert_eq(BossStamp.shape_class(stamp.shape_id), String(classes[tier]))
+		for i in 300:
+			var stamp := BossStamp.roll_card(Engraving.CATEGORY_NUMBER, rarity, rng)
+			if stamp.is_factor():
+				continue
+			assert_eq(BossStamp.shape_class(stamp.shape_id), String(classes[rarity]))
 			seen[stamp.shape_id] = true
-			var budget: Vector2i = BossStamp.CARD_RECIPES[tier]["budget"]
+			var budget: Vector2i = BossStamp.CARD_RECIPES[rarity]["budget"]
 			assert_between(int(stamp.cell_at(0)["value"]), BossStamp.card_value(budget.x, stamp.size()),
 				BossStamp.card_value(budget.y, stamp.size()))
-		assert_eq(seen.size(), (BossStamp.CLASS_SHAPES[classes[tier]] as Array).size(),
+		assert_eq(seen.size(), (BossStamp.CLASS_SHAPES[classes[rarity]] as Array).size(),
 			"jede Form der Klasse fällt")
+
+## Faktoren: episch jeder dritte ×2 auf einer Zelle, legendär jeder zweite (×4 auf einer, ×2 auf zwei).
+func test_factor_stamps_follow_the_rarity() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 17
+	for rarity in [Pack.RARITY_COMMON, Pack.RARITY_RARE]:
+		for i in 100:
+			assert_false(BossStamp.roll_card(Engraving.CATEGORY_NUMBER, rarity, rng).is_factor())
+	var epic := 0
+	for i in 900:
+		var stamp := BossStamp.roll_card(Engraving.CATEGORY_NUMBER, Pack.RARITY_EPIC, rng)
+		if stamp.is_factor():
+			epic += 1
+			assert_eq(stamp.size(), 1)
+			assert_eq(int(stamp.cell_at(0)["value"]), 2)
+	assert_almost_eq(epic / 900.0, 1.0 / 3.0, 0.05)
+	var kinds := {}
+	var legendary := 0
+	for i in 900:
+		var stamp := BossStamp.roll_card(Engraving.CATEGORY_NUMBER, Pack.RARITY_LEGENDARY, rng)
+		if stamp.is_factor():
+			legendary += 1
+			assert_true(stamp.uniform())
+			kinds["%d×%d" % [stamp.size(), int(stamp.cell_at(0)["value"])]] = true
+	assert_almost_eq(legendary / 900.0, 0.5, 0.05)
+	assert_eq(kinds.keys().size(), 2)
+	assert_true(kinds.has("1×4") and kinds.has("2×2"), str(kinds))
 
 ## Das Budget der Klasse teilt sich auf die Zellen: breit heißt flach, nie unter 1.
 func test_the_budget_spreads_over_the_cells() -> void:
@@ -137,29 +167,29 @@ func test_the_budget_spreads_over_the_cells() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5
 	for i in 200:
-		var punkt := BossStamp.roll_card(Engraving.CATEGORY_NUMBER, Pack.TIER_NORMAL, rng)
-		var rahmen := BossStamp.roll_card(Engraving.CATEGORY_NUMBER, Pack.TIER_KOLOSSAL, rng)
+		var punkt := BossStamp.roll_card(Engraving.CATEGORY_NUMBER, Pack.RARITY_COMMON, rng)
+		var rahmen := BossStamp.roll_card(Engraving.CATEGORY_NUMBER, Pack.RARITY_EPIC, rng)
 		if punkt.size() == 1:
 			assert_gt(int(punkt.cell_at(0)["value"]), 1, "ein Punkt bündelt sein Budget")
-		if rahmen.shape_id == BossStamp.RING4:
+		if rahmen.shape_id == BossStamp.RING4 and not rahmen.is_factor():
 			assert_eq(int(rahmen.cell_at(0)["value"]), 1, "der Rahmen ist breit und flach")
 
-## EIN Wert je Stempel: jede gewürfelte Karte jeder Sorte und Größe trägt in allen Zellen
-## dieselbe Wirkung, Sonder-Wirkungen gibt es nur einzellig.
+## EIN Wert je Stempel: jede gewürfelte Karte jeder Sorte und Seltenheit trägt in allen Zellen
+## dieselbe Wirkung, Pfeil und Operator gibt es nur einzellig.
 func test_every_card_carries_one_value() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 21
 	var sorts := [Engraving.CATEGORY_NUMBER, Engraving.CATEGORY_MATERIAL]
 	for sort: String in sorts:
-		for tier in [Pack.TIER_NORMAL, Pack.TIER_GROSS, Pack.TIER_KOLOSSAL]:
+		for rarity in Pack.RARITIES:
 			for i in 60:
-				var stamp := BossStamp.roll_card(sort, tier, rng)
-				assert_true(stamp.uniform(), "%s Größe %d: %s" % [sort, tier, str(stamp.cells)])
+				var stamp := BossStamp.roll_card(sort, rarity, rng)
+				assert_true(stamp.uniform(), "%s Seltenheit %d: %s" % [sort, rarity, str(stamp.cells)])
 				assert_false(BossStamp.is_special_kind(StampNet.kind_of(stamp.cell_at(0))))
 	var cards: Array[Pack] = []
-	for tier in [Pack.TIER_NORMAL, Pack.TIER_GROSS, Pack.TIER_KOLOSSAL]:
-		for factory: Callable in [Pack.number_pack, Pack.material_pack]:
-			cards.append(Pack.tiered(factory.call(rng), tier, rng))
+	for rarity in Pack.RARITIES:
+		for pack_type: String in [Pack.TYPE_NUMBER, Pack.TYPE_MATERIAL]:
+			cards.append(Pack.by_type(pack_type, rarity, rng))
 	for op_id: String in StampNet.OPERATOR_IDS:
 		cards.append(Pack.operator_pack(op_id, rng))
 	for engraving in Engraving.all():

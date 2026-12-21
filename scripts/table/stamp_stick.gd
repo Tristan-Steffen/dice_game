@@ -3,7 +3,7 @@ extends Node3D
 ## Der RIEGEL (Plan docs/plan_stempel_riegel.md): ein Stempel als Speicherriegel, überall gleich
 ## groß. Lokal: Ursprung = Spitze des Steckers, +X zum freien Ende, +Y Deckel oben, Z quer. Platine
 ## mit Goldfingern, Deckel im Material der Sorte, darauf die ANZEIGE (Form im Mini-Raster, der EINE
-## Wert, Ladungs-Lampen am freien Ende, Lichtkante in der Sortenfarbe). Gelesen wird der Deckel mit
+## Wert, Ladungs-Lampen am freien Ende, Seltenheits-Lampe an der Schulter, Lichtkante in der Sortenfarbe). Gelesen wird der Deckel mit
 ## dem freien Ende OBEN. Was in Leser oder Lager steckt, schneidet die Clip-Ebene ab.
 
 const STATE_LOOSE := 0
@@ -26,6 +26,10 @@ const LAMP_PITCH := 0.3
 const VALUE_AT := 1.25
 const VALUE_H := 0.55
 const SCREEN_AT := 2.2
+## Die Seltenheits-Lampe hinter dem Schirm, am Rand (wie die Schulter-LED der Module).
+const RARITY_AT := 3.3
+const RARITY_R := 0.11
+const RARITY_GAIN := 0.9
 ## Der Schirm: längs × quer. Das Raster ist auf den Umriß der Form zugeschnitten (fit_pitch).
 const SCREEN_LEN := 1.5
 const SCREEN_W := 1.3
@@ -79,6 +83,7 @@ var _edge_skin: ShaderMaterial
 var _raster_skin: ShaderMaterial
 var _terrace_skin: ShaderMaterial
 var _level := 1
+var _rarity_lamp: MeshInstance3D
 var _scale_tween: Tween
 var _burning := false
 var _from_pos := Vector3.ZERO
@@ -87,13 +92,17 @@ var _from_rot := Quaternion.IDENTITY
 var _to_rot := Quaternion.IDENTITY
 var _hump := 0.0
 
-## Sortenfarbe samt Stufe (wie der Glas-Stempel).
+## Sortenfarbe (wie der Glas-Stempel).
 static func tint_of(p: Pack) -> Color:
 	if p == null:
 		return Color.WHITE
 	if p.targets_die():
 		return StampShapeView.soul_glow(p.essence_id)
-	return StampStoreView.tier_shade(StampStoreView.pack_tint(p), p.tier)
+	return StampStoreView.pack_tint(p)
+
+## Die Farbe der Seltenheits-Lampe.
+static func rarity_tint(p: Pack) -> Color:
+	return Pack.rarity_color(p.rarity if p != null else Pack.RARITY_COMMON)
 
 ## Die Form in Ausgangslage (Drehung 0); ohne Stempel eine Zelle.
 static func cells_of(p: Pack, turns := 0) -> Array[Vector2i]:
@@ -314,7 +323,8 @@ func _write_display() -> void:
 	_word = word_of(pack)
 	_cells = cells_of(pack)
 	_level = level_of(pack)
-	var key := var_to_str([_word, _cells, cap, _tint, across, _level])
+	var rarity := rarity_tint(pack)
+	var key := var_to_str([_word, _cells, cap, _tint, across, _level, rarity])
 	if key == _display_key and _display != null:
 		return
 	_display_key = key
@@ -354,6 +364,8 @@ func _write_display() -> void:
 		_tint.lerp(Color.WHITE, 0.35))
 	label.font = DieFaceDisplay.NUMBER_FONT
 	label.transform = Transform3D(upright * label.transform.basis, at_value)
+	_rarity_lamp = StationParts.cyl(_display, "Seltenheit", RARITY_R, 0.03,
+		Vector3(LENGTH - RARITY_AT, THICK + 0.015, -(WIDTH * 0.5 - 0.3)), _skin(rarity * RARITY_GAIN), 16)
 	for k in cap:
 		var skin := _skin(LAMP_OFF)
 		var lamp := StationParts.cyl(_display, "Ladung%d" % k, LAMP_R, 0.03,
@@ -413,6 +425,9 @@ func lamp_count() -> int:
 
 func word() -> String:
 	return _word
+
+func rarity_lamp() -> MeshInstance3D:
+	return _rarity_lamp
 
 func raster_cells() -> Array[Vector2i]:
 	return _cells.duplicate()

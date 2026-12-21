@@ -16,29 +16,33 @@ const TYPE_MATERIAL := "material"
 ## (nur die Hinterzimmer-Auslage), nie mehr Zellen auf einer.
 const ENGRAVING_PACK_COUNT := 1
 
-## Die drei PAKETGRÖSSEN. Standard ist die unmarkierte Norm, Groß und Kolossal
-## stehen als Adjektiv im Namen. Die Größe entscheidet das Rezept des Stempels.
-const TIER_NORMAL := 0
-const TIER_GROSS := 1
-const TIER_KOLOSSAL := 2
-
-## Adjektiv vor dem Sortennamen - Standard trägt keins, er ist der Normalfall.
-## Alle Sortennamen enden auf "-Karte" (weiblich), darum passt eine Form je Größe.
-const TIER_ADJECTIVES := {TIER_GROSS: "Große", TIER_KOLOSSAL: "Kolossale"}
-## Dieselben Adjektive im Plural ("2 Große Zahlen-Karten").
-const TIER_ADJECTIVES_PLURAL := {TIER_GROSS: "Große", TIER_KOLOSSAL: "Kolossale"}
-## Wie die Größe heißt, wo sie ALLEIN steht (Hinweiszeile, Netz-Auskunft).
-const TIER_LABELS := {TIER_NORMAL: "Standard", TIER_GROSS: "Groß",
-	TIER_KOLOSSAL: "Kolossal"}
-
-## Preisfaktoren der Größen: mehr Zellen und höhere Werte auf EINER Karte.
-const TIER_PRICE_FACTORS := [1.0, 2.5, 4.5]
-## Auslage-Gewichte der Größen: die Norm liegt meistens da, das Kolossale selten.
-const TIER_WEIGHTS := [0.6, 0.3, 0.1]
+## Die SELTENHEIT eines Stempels: gewöhnlich ist die unmarkierte Norm, die übrigen stehen als
+## Adjektiv im Namen. Sie wählt das Rezept (BossStamp.CARD_RECIPES) und den Preis.
+const RARITY_COMMON := 0
+const RARITY_RARE := 1
+const RARITY_EPIC := 2
+const RARITY_LEGENDARY := 3
+const RARITIES: Array[int] = [RARITY_COMMON, RARITY_RARE, RARITY_EPIC, RARITY_LEGENDARY]
+## Namen und Farben leiht ComboPart: eine Seltenheit sieht überall gleich aus.
+const RARITY_KEYS: Array[String] = [ComboPart.RARITY_COMMON, ComboPart.RARITY_RARE,
+	ComboPart.RARITY_EPIC, ComboPart.RARITY_LEGENDARY]
+const RARITY_ADJECTIVES := {RARITY_RARE: "Seltener", RARITY_EPIC: "Epischer",
+	RARITY_LEGENDARY: "Legendärer"}
+const RARITY_ADJECTIVES_PLURAL := {RARITY_RARE: "Seltene", RARITY_EPIC: "Epische",
+	RARITY_LEGENDARY: "Legendäre"}
+## Gewichte loser Quellen ohne eigene Tabelle (ungemessen).
+const RARITY_WEIGHTS := [0.6, 0.3, 0.08, 0.02]
 
 ## Preise je 1er-Paket - sechs Zahlen-Pakete sind der Lauf auf den Sechserpasch.
 const NUMBER_PRICE := 4
 const MATERIAL_PRICE := 5
+## Ladenpreis je Seltenheit.
+const RARITY_PRICES := {
+	TYPE_NUMBER: [NUMBER_PRICE, 10, 18, 30],
+	TYPE_MATERIAL: [MATERIAL_PRICE, 12, 20, 32],
+}
+## Der Pfeil (Gravur-Sonderposten) ist selten.
+const POINTER_RARITY := RARITY_RARE
 
 ## Auslage-Gewichte der Gravur-Pakete (relativ).
 const SHELF_WEIGHTS := {
@@ -52,9 +56,8 @@ const TYPE_NAMES := {
 }
 
 @export var type: String = TYPE_NUMBER
-## Paketgröße (TIER_*). Nur Gravur-Pakete ohne Fixinhalt tragen eine - ein
-## Würfel-Paket presst nie, ein Fixinhalt würfelt nichts aus.
-@export var tier: int = TIER_NORMAL
+## Seltenheit (RARITY_*); Sonderstempel tragen ihre feste, Seelen-Karten die der Seele.
+@export var rarity: int = RARITY_COMMON
 @export var display_name: String = ""
 @export var description: String = ""
 @export var count: int = 1
@@ -79,7 +82,7 @@ const TYPE_NAMES := {
 @export var charges_max: int = 1
 ## SEELEN-KARTE: die Seele, die sie einem Würfel gibt ("" = keine Seelen-Karte).
 @export var essence_id: String = ""
-## Sonderbestand nach Inhalt (Stempel mit Faktor, Pfeil oder Operator).
+## Sonderbestand nach Inhalt (Stempel mit Pfeil oder Operator).
 @export var special: bool = false
 
 ## Preis einer Seelen-Karte je Seltenheit der Seele.
@@ -99,6 +102,7 @@ static func essence_card(soul_id: String) -> Pack:
 		"%s." % essence.description.trim_suffix("."))
 	pack.display_name = essence.display_name
 	pack.essence_id = essence.id
+	pack.rarity = int(essence.rarity)
 	_set_stamp(pack, null, 1)
 	return pack
 
@@ -145,10 +149,10 @@ static func _set_stamp(pack: Pack, card_stamp: BossStamp, amount: int) -> void:
 	pack.charges_max = clampi(amount, 1, 3)
 	pack.charges = pack.charges_max
 
-## Stempel und Ladungen einer Regal-Karte nach Sorte und Größe.
-static func _roll_card_stamp(pack: Pack, pack_tier: int, rng: RandomNumberGenerator) -> void:
-	var card_stamp := BossStamp.roll_card(pack.engraving_category(), pack_tier, rng)
-	_set_stamp(pack, card_stamp, roll_charges(card_stamp.size(), rng))
+## Stempel und Ladungen einer Regal-Karte nach Sorte und Seltenheit; ein Faktor trägt immer eine.
+static func _roll_card_stamp(pack: Pack, pack_rarity: int, rng: RandomNumberGenerator) -> void:
+	var card_stamp := BossStamp.roll_card(pack.engraving_category(), pack_rarity, rng)
+	_set_stamp(pack, card_stamp, 1 if card_stamp.is_factor() else roll_charges(card_stamp.size(), rng))
 
 ## Darf die Karte blind auf einen Block? Nie aus dem Sonderbestand.
 func blind_allowed() -> bool:
@@ -217,27 +221,26 @@ static func _make(pack_type: String, amount: int, cost: int, desc: String) -> Pa
 	pack.description = desc
 	return pack
 
-## --- Die Paketgröße ---------------------------------------------------------
+## --- Die Seltenheit -------------------------------------------------------
 
-static func tier_label(pack_tier: int) -> String:
-	return String(TIER_LABELS.get(pack_tier, TIER_LABELS[TIER_NORMAL]))
+static func rarity_name(pack_rarity: int) -> String:
+	return String(ComboPart.RARITY_NAMES[RARITY_KEYS[clampi(pack_rarity, 0, RARITY_LEGENDARY)]])
 
-## Das Adjektiv einer Größe im passenden Numerus ("" bei Standard) - eine Quelle
-## für den Paketnamen und für jede Anzeige, die Beute in Mehrzahl nennt.
-static func tier_adjective(pack_tier: int, amount: int = 1) -> String:
-	var table: Dictionary = TIER_ADJECTIVES if amount == 1 else TIER_ADJECTIVES_PLURAL
-	return String(table.get(pack_tier, ""))
+static func rarity_color(pack_rarity: int) -> Color:
+	return ComboPart.RARITY_COLORS[RARITY_KEYS[clampi(pack_rarity, 0, RARITY_LEGENDARY)]]
 
-## Die EINE Formulierung einer Stempel-MENGE: Zahl, Größe, Sorte ("2 Große
-## Material-Stempel", "1 Zahlen-Stempel"). Namensquellen sind TYPE_NAMES und
-## tier_adjective - wer Ware in Worten nennt, nennt sie hier und nirgends sonst.
-static func amount_phrase(pack_type: String, pack_tier: int, amount: int) -> String:
-	return named_phrase(String(TYPE_NAMES.get(pack_type, pack_type)), pack_tier, amount)
+## Das Adjektiv einer Seltenheit im passenden Numerus ("" bei gewöhnlich).
+static func rarity_adjective(pack_rarity: int, amount: int = 1) -> String:
+	var table: Dictionary = RARITY_ADJECTIVES if amount == 1 else RARITY_ADJECTIVES_PLURAL
+	return String(table.get(pack_rarity, ""))
 
-## Dieselbe Formulierung für einen eigenen Namen ("2 Große Multiplikator-Karten").
-static func named_phrase(singular: String, pack_tier: int, amount: int) -> String:
+## Die EINE Formulierung einer Stempel-MENGE ("2 Seltene Material-Stempel", "1 Zahlen-Stempel").
+static func amount_phrase(pack_type: String, pack_rarity: int, amount: int) -> String:
+	return named_phrase(String(TYPE_NAMES.get(pack_type, pack_type)), pack_rarity, amount)
+
+static func named_phrase(singular: String, pack_rarity: int, amount: int) -> String:
 	var sort := singular if amount == 1 else plural(singular)
-	var adjective := tier_adjective(pack_tier, amount)
+	var adjective := rarity_adjective(pack_rarity, amount)
 	if adjective == "":
 		return "%d %s" % [amount, sort]
 	return "%d %s %s" % [amount, adjective, sort]
@@ -248,34 +251,26 @@ static func plural(singular: String) -> String:
 		return singular
 	return singular + ("n" if singular.ends_with("e") else "e")
 
-static func tier_price_factor(pack_tier: int) -> float:
-	if pack_tier < 0 or pack_tier >= TIER_PRICE_FACTORS.size():
-		return 1.0
-	return float(TIER_PRICE_FACTORS[pack_tier])
-
-## Darf dieses Paket überhaupt eine Größe tragen? Fixinhalt, Katalysator und Operator
-## sind größenlos.
-static func tierable(pack: Pack) -> bool:
+## Regalware: ein gewürfelter Zahlen- oder Material-Stempel (kein Fixinhalt, Katalysator,
+## Operator, keine Seele).
+static func regular(pack: Pack) -> bool:
 	return pack != null and pack.fixed_engraving == null and pack.catalyst_id == "" \
 		and pack.operator_id == "" and pack.essence_id == "" and not pack.special
 
-## Setzt einem Gravur-Paket seine Größe auf: Name, Preis UND Stempel wachsen mit.
-static func tiered(pack: Pack, pack_tier: int, rng: RandomNumberGenerator = null) -> Pack:
-	if not tierable(pack) or pack_tier == TIER_NORMAL:
-		return pack
-	pack.tier = pack_tier
-	pack.display_name = "%s %s" % [tier_adjective(pack_tier), pack.display_name]
-	pack.price = int(roundf(float(pack.price) * tier_price_factor(pack_tier)))
-	_roll_card_stamp(pack, pack_tier, rng)
+## Name, Preis und Stempel einer Regal-Karte in dieser Seltenheit.
+static func _dress(pack: Pack, pack_rarity: int, rng: RandomNumberGenerator) -> Pack:
+	pack.rarity = clampi(pack_rarity, RARITY_COMMON, RARITY_LEGENDARY)
+	var adjective := rarity_adjective(pack.rarity)
+	var base := String(TYPE_NAMES.get(pack.type, pack.type))
+	pack.display_name = base if adjective == "" else "%s %s" % [adjective, base]
+	pack.price = rarity_price(pack.type, pack.rarity)
+	_roll_card_stamp(pack, pack.rarity, rng)
+	if pack.stamp.is_factor():
+		pack.description = "Ein Faktor-Stempel: vervielfacht den aktuellen Wert der Seite, versiegelt."
 	return pack
 
-## Die Größe einer Karte, die NICHT aus einem Karten-Paket kommt: Kolossal (4 × 4) gibt nur Royal.
-static func loose_tier(pack_tier: int) -> int:
-	return clampi(pack_tier, TIER_NORMAL, TIER_GROSS)
-
-## Gewichteter Griff in die Größen-Tabelle (60 / 30 / 10 %, der Großauftrag reicht
-## eine eigene herein).
-static func roll_tier(rng: RandomNumberGenerator = null, weights: Array = TIER_WEIGHTS) -> int:
+## Gewichteter Griff in eine Seltenheits-Tabelle.
+static func roll_rarity(rng: RandomNumberGenerator = null, weights: Array = RARITY_WEIGHTS) -> int:
 	var total := 0.0
 	for weight in weights:
 		total += float(weight)
@@ -287,16 +282,22 @@ static func roll_tier(rng: RandomNumberGenerator = null, weights: Array = TIER_W
 			return i
 	return weights.size() - 1
 
-## Grundpreis einer Regal-Sorte (ohne Netz-Wurf).
+## Grundpreis einer Regal-Sorte (gewöhnlich).
 static func type_price(pack_type: String) -> int:
-	match pack_type:
-		TYPE_MATERIAL:
-			return MATERIAL_PRICE
-	return NUMBER_PRICE
+	return rarity_price(pack_type, RARITY_COMMON)
 
-## Preis einer Größe aus dem Grundpreis - dieselbe Rundung wie tiered.
-static func tier_price(base_price: int, pack_tier: int) -> int:
-	return int(roundf(float(base_price) * tier_price_factor(pack_tier)))
+static func rarity_price(pack_type: String, pack_rarity: int) -> int:
+	var row: Array = RARITY_PRICES.get(pack_type, RARITY_PRICES[TYPE_NUMBER])
+	return int(row[clampi(pack_rarity, 0, row.size() - 1)])
+
+## Die Seltenheit, aus der ein Material-Stempel dieser Stufe kommt.
+static func rarity_of_level(level: int) -> int:
+	match level:
+		2:
+			return RARITY_EPIC
+		3:
+			return RARITY_LEGENDARY
+	return RARITY_COMMON
 
 ## Was auf der Fläche dieser Karte steht - Form, Wirkung, Ladungen (stamp_line).
 static func net_line(pack: Pack) -> String:
@@ -316,17 +317,16 @@ static func info_body(pack: Pack) -> String:
 		return pack.description
 	return "%s\n%s" % [pack.description, net]
 
-static func number_pack(rng: RandomNumberGenerator = null) -> Pack:
+static func number_pack(rng: RandomNumberGenerator = null, pack_rarity := RARITY_COMMON) -> Pack:
 	var pack := _make(TYPE_NUMBER, ENGRAVING_PACK_COUNT, NUMBER_PRICE,
 		"Ein Stempel aus Zahl-Zellen, versiegelt.")
-	_roll_card_stamp(pack, TIER_NORMAL, rng)
-	return pack
+	return _dress(pack, pack_rarity, rng)
 
-static func material_pack(rng: RandomNumberGenerator = null, level := 1) -> Pack:
+## Die Stufe folgt der Seltenheit (Rezept).
+static func material_pack(rng: RandomNumberGenerator = null, pack_rarity := RARITY_COMMON) -> Pack:
 	var pack := _make(TYPE_MATERIAL, ENGRAVING_PACK_COUNT, MATERIAL_PRICE,
 		"Ein Stempel aus Material-Zellen, versiegelt.")
-	_roll_card_stamp(pack, TIER_NORMAL, rng)
-	return with_material_level(pack, level)
+	return _dress(pack, pack_rarity, rng)
 
 ## Setzt jede Material-Zelle des Stempels auf diese Stufe (alle Zellen eines Stempels gleich).
 static func with_material_level(pack: Pack, level: int) -> Pack:
@@ -341,7 +341,7 @@ static func with_material_level(pack: Pack, level: int) -> Pack:
 ## Ein Material-Stempel aus genau diesem Material und dieser Stufe (Lasurpinsel).
 static func material_stamp_pack(material_id: String, level: int,
 		rng: RandomNumberGenerator = null) -> Pack:
-	var pack := material_pack(rng, level)
+	var pack := with_material_level(material_pack(rng, rarity_of_level(level)), level)
 	for entry in pack.stamp.cells:
 		(entry["cell"] as Dictionary)["id"] = material_id
 	return pack
@@ -375,6 +375,7 @@ static func fixed_engraving_pack(engraving: Engraving, amount := ENGRAVING_PACK_
 static func _fixed_stamp(pack: Pack, engraving: Engraving, cells: int,
 		rng: RandomNumberGenerator) -> void:
 	if engraving.id == Engraving.POINTER:
+		pack.rarity = POINTER_RARITY
 		_set_stamp(pack, BossStamp.pointer_card(), 1)
 		return
 	var cell := StampNet.value_cell(1)
@@ -398,6 +399,7 @@ static func operator_pack(op_id: String, rng: RandomNumberGenerator = null,
 		"%s." % StampNet.operator_cell_effect(cell))
 	pack.display_name = StampNet.operator_cell_title(cell)
 	pack.operator_id = op_id
+	pack.rarity = StampNet.operator_rarity(op_id)
 	match op_id:
 		StampNet.OP_DOUBLER:
 			_set_stamp(pack, BossStamp.factor_card(2), 1)
@@ -415,7 +417,7 @@ const CATALYST_GROUND := "ground"
 ## steht (und die Reihenfolge, in der sie ausgewürfelt werden). "secret" = nur im
 ## Schwarzmarkt.
 const CATALYSTS := {
-	CATALYST_GROUND: {"name": "Erdungsklemme", "price": 8,
+	CATALYST_GROUND: {"name": "Erdungsklemme", "price": 8, "rarity": RARITY_RARE,
 		"effect": "Dieses Prägen verbraucht die Prägung der Runde nicht"},
 }
 
@@ -441,6 +443,9 @@ static func catalyst_effect(id: String) -> String:
 static func catalyst_price(id: String) -> int:
 	return int(Dictionary(CATALYSTS.get(id, {})).get("price", 0))
 
+static func catalyst_rarity(id: String) -> int:
+	return int(Dictionary(CATALYSTS.get(id, {})).get("rarity", RARITY_COMMON))
+
 ## Eine Katalysator-Karte (null bei unbekannter id - eine namenlose Karte im
 ## Lager wäre schlimmer als gar keine).
 static func catalyst(id: String) -> Pack:
@@ -450,6 +455,7 @@ static func catalyst(id: String) -> Pack:
 		"%s. %s" % [catalyst_effect(id), catalyst_scope(id)])
 	pack.display_name = catalyst_name(id)
 	pack.catalyst_id = id
+	pack.rarity = catalyst_rarity(id)
 	return pack
 
 ## Schlüssel des Sonderposten-Wurfs, der KEIN Katalysator und kein Operator ist.
@@ -511,11 +517,12 @@ static func all_engraving_packs() -> Array[Pack]:
 
 ## Frisches Gravur-Paket zur Sorte - damit Tabellen mit Typ-ids
 ## arbeiten können statt mit Fabrik-Referenzen.
-static func by_type(pack_type: String) -> Pack:
+static func by_type(pack_type: String, pack_rarity := RARITY_COMMON,
+		rng: RandomNumberGenerator = null) -> Pack:
 	match pack_type:
 		TYPE_MATERIAL:
-			return material_pack()
-	return number_pack()
+			return material_pack(rng, pack_rarity)
+	return number_pack(rng, pack_rarity)
 
 # --- Lager-Taxonomie: welcher Sorte ein Paket im Lager zugehört -----------------
 # Wohnt in data/, weil auch GameRun (tidy_packs) danach sortiert; die Farben dazu
@@ -600,13 +607,10 @@ func is_catalyst() -> bool:
 func is_operator() -> bool:
 	return operator_id != ""
 
-## Zufällige Gravur-Paketsorte für einen Auslage-Platz. Bewusst OHNE Fortschrittsstufe:
-## die Sorte entscheiden allein die Regal-Gewichte - stark wird eine Karte an
-## ihrem Netz (Größe, Seltenheits-Gewichte).
-## Die GRÖSSE kommt von außen, höchstens Groß (loose_tier).
-static func roll_engraving_pack(pack_tier: int = TIER_NORMAL,
+## Zufällige Gravur-Paketsorte nach den Regal-Gewichten; die Seltenheit nennt die Quelle.
+static func roll_engraving_pack(pack_rarity: int = RARITY_COMMON,
 		rng: RandomNumberGenerator = null) -> Pack:
-	return tiered(by_type(roll_engraving_type()), loose_tier(pack_tier), rng)
+	return by_type(roll_engraving_type(), pack_rarity, rng)
 
 ## Nur die SORTE, ohne ein Paket zu bauen - dieselben Regal-Gewichte. Der Wett-Tresen
 ## würfelt sie beim Auslegen und NENNT seinen Gewinn danach beim Namen.

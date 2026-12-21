@@ -1,12 +1,13 @@
 class_name PotBlobBody
 extends Node3D
-## Das LICHT des Topfs nach dem Boss-Sieg (docs/plan_topf_buendel.md): die verschmolzenen Gems als
-## EINE weich pulsende Kugel über der Grube, weiß mit Funken in den Farben der Gems im Haufen. Es teilt sich in ein Licht je Bündel, die zu ihren Karten fliegen (split), oder zerfällt an
+## Das LICHT des Topfs nach dem Boss-Sieg (docs/plan_topf_beute.md): die verschmolzenen Gems als
+## EINE weich pulsende Kugel über der Grube, weiß mit Funken in den Farben der Gems im Haufen. Sie
+## wirft ihre Gewinne einzeln aus und schrumpft dabei auf den Restwert (eject) oder zerfällt an
 ## einem Punkt (burst). seat schreibt das Ziel, die Fahrt folgt; settle_hard springt ans Ende.
 
 const MODE_OFF := "off"
 const MODE_GLOW := "glow"
-const MODE_SPLIT := "split"
+const MODE_EJECT := "eject"
 const MODE_BURST := "burst"
 
 ## Radius nach Wert: wächst mit der Wurzel, gedeckelt.
@@ -18,8 +19,8 @@ const LIGHT_RADIUS := 0.45
 const APPEAR_TIME := 0.35
 const PULSE_RATE := 2.6
 const PULSE_DEPTH := 0.07
-const SPLIT_TIME := 0.7
-const SPLIT_HUMP := 1.6
+const EJECT_TIME := 0.55
+const EJECT_HUMP := 1.2
 const BURST_TIME := 0.55
 const MAX_SPARKS := 24
 const SPARK_COLORS: Array[int] = [Pot.COLOR_WHITE, Pot.COLOR_SAPPHIRE, Pot.COLOR_GOLD, Pot.COLOR_PINK, Pot.COLOR_PRISM]
@@ -161,16 +162,17 @@ static func duration_of(mode: String) -> float:
 	match mode:
 		MODE_GLOW:
 			return APPEAR_TIME
-		MODE_SPLIT:
-			return SPLIT_TIME
+		MODE_EJECT:
+			return EJECT_TIME
 		MODE_BURST:
 			return BURST_TIME
 	return 0.0
 
 # --- Schreiber -------------------------------------------------------------------------------------
 
-## Der EINE Schreiber. state: {mode, value, gems (Stückelung → Zahl), targets: Array[Vector3] (Welt,
-## split), at: Vector3 (Welt, burst; sonst die Mitte)}. Gleicher Zustand fährt nichts.
+## Der EINE Schreiber. state: {mode, value, gems (Stückelung → Zahl), at: Vector3 (Welt, burst; sonst
+## die Mitte)}; eject dazu {full (Wert vor dem ersten Auswurf), from_value, target: Vector3 (Welt), tint,
+## serial}: je neuem Auswurf fliegt ein Licht von der Kugel ans Ziel, sie schrumpft von from_value auf value. Gleicher Zustand fährt nichts.
 func seat(state: Dictionary, hard := false) -> void:
 	var next := state.duplicate(true)
 	if not next.has("mode"):
@@ -178,12 +180,13 @@ func seat(state: Dictionary, hard := false) -> void:
 	if next == _state and not hard:
 		return
 	var mode_changed := String(next["mode"]) != String(_state.get("mode", MODE_OFF))
-	if mode_changed:
+	if mode_changed or String(next["mode"]) == MODE_EJECT:
 		_from_mode = String(_state.get("mode", MODE_OFF))
 		_since = _clock
 	_state = next
 	_spark_counts = spark_counts(_state.get("gems", {}))
 	_build_lights()
+	_light_material.set_shader_parameter("tint", _state.get("tint", WHITE))
 	if hard:
 		settle_hard()
 		return
@@ -197,8 +200,7 @@ func settle_hard() -> void:
 	set_process(false)
 
 func _build_lights() -> void:
-	var targets: Array = _state.get("targets", [])
-	var want := targets.size() if mode() == MODE_SPLIT else 0
+	var want := 1 if mode() == MODE_EJECT else 0
 	while _lights.size() > want:
 		_lights.pop_back().free()
 	while _lights.size() < want:
@@ -221,6 +223,13 @@ func animating() -> bool:
 func radius() -> float:
 	return radius_for(int(_state.get("value", 0)))
 
+## Größe der Kugel beim Auswurf: vom Radius des vollen Werts mit der Wurzel des Rests geschrumpft
+## (radius_for ist früh gedeckelt, sonst sähe man kein Schrumpfen); ausgegeben ist sie fort.
+static func eject_size(value: int, full: int) -> float:
+	if value <= 0 or full <= 0:
+		return 0.0
+	return radius_for(full) * sqrt(clampf(float(value) / float(full), 0.0, 1.0))
+
 func core_visible() -> bool:
 	return _core.visible and _core.scale.x > 0.01
 
@@ -235,7 +244,7 @@ func spark_count(color := -1) -> int:
 			n += node.multimesh.visible_instance_count
 	return n
 
-## Wo die Lichter gerade stehen (Welt), nur beim Teilen.
+## Wo das Licht des Auswurfs gerade steht (Welt).
 func light_points() -> Array[Vector3]:
 	var out: Array[Vector3] = []
 	for light in _lights:
@@ -252,7 +261,7 @@ func _process(delta: float) -> void:
 func tick(delta: float) -> void:
 	_clock += delta
 	_write()
-	if mode() == MODE_OFF or (mode() != MODE_GLOW and not animating()):
+	if mode() == MODE_OFF or (mode() == MODE_BURST and not animating()):
 		set_process(false)
 
 static func _ease(u: float) -> float:
@@ -271,8 +280,10 @@ func _write() -> void:
 	match m:
 		MODE_GLOW:
 			size = r * _ease(u) * pulse
-		MODE_SPLIT:
-			size = r * (1.0 - _ease(minf(u * 1.6, 1.0)))
+		MODE_EJECT:
+			var full := int(_state.get("full", _state.get("from_value", 0)))
+			var before := eject_size(int(_state.get("from_value", full)), full)
+			size = lerpf(before, eject_size(int(_state.get("value", 0)), full), _ease(u)) * pulse
 		MODE_BURST:
 			size = r * (1.0 + 0.8 * _ease(u))
 			fade = 1.0 - _ease(u)
@@ -292,7 +303,7 @@ func _write() -> void:
 
 ## Funken kreisen um den Kern; beim Zerfall fliegen sie hinaus.
 func _write_sparks(m: String, u: float, size: float, center: Vector3, fade: float) -> void:
-	var live := m in [MODE_GLOW, MODE_BURST] and size > 0.01 and fade > 0.01
+	var live := m in [MODE_GLOW, MODE_EJECT, MODE_BURST] and size > 0.01 and fade > 0.01
 	var g := 0
 	for color: int in _sparks:
 		var node: MultiMeshInstance3D = _sparks[color]
@@ -313,18 +324,14 @@ func _write_sparks(m: String, u: float, size: float, center: Vector3, fade: floa
 			node.multimesh.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * maxf(fade, 0.05)), at))
 		node.multimesh.visible_instance_count = n
 
-## Die Lichter der Bündel fliegen im Bogen von der Mitte an ihre Karten und verlöschen dort.
+## Das Licht eines Auswurfs fliegt im Bogen von der Kugel an sein Ziel und verlöscht dort.
 func _write_lights(m: String, u: float) -> void:
-	var targets: Array = _state.get("targets", [])
-	for i in _lights.size():
-		var light := _lights[i]
-		if m != MODE_SPLIT or i >= targets.size():
+	for light in _lights:
+		if m != MODE_EJECT or not _state.has("target"):
 			light.visible = false
 			continue
-		var to := to_local(targets[i] as Vector3)
+		var to := to_local(_state["target"] as Vector3)
 		var k := _ease(u)
-		var at := Vector3.ZERO.lerp(to, k) + Vector3.UP * SPLIT_HUMP * 4.0 * k * (1.0 - k)
-		light.position = at
-		var s := 1.0 - _ease(inverse_lerp(0.8, 1.0, u)) * 0.9
-		light.scale = Vector3.ONE * maxf(s, 0.001)
+		light.position = Vector3.ZERO.lerp(to, k) + Vector3.UP * EJECT_HUMP * 4.0 * k * (1.0 - k)
+		light.scale = Vector3.ONE * maxf(1.0 - _ease(inverse_lerp(0.75, 1.0, u)) * 0.9, 0.001)
 		light.visible = u < 1.0

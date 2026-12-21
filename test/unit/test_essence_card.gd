@@ -19,8 +19,8 @@ func test_every_soul_has_its_card() -> void:
 	assert_null(Pack.essence_card("gibt_es_nicht"))
 	assert_false(Pack.number_pack().targets_die())
 
-func test_soul_cards_are_no_stake_and_no_tier_ware() -> void:
-	assert_false(Pack.tierable(Pack.essence_card(Essence.NEON)))
+func test_soul_cards_are_no_stake_and_no_shelf_ware() -> void:
+	assert_false(Pack.regular(Pack.essence_card(Essence.NEON)))
 
 func test_soul_cards_sort_behind_the_other_specials_by_rarity_then_id() -> void:
 	var run := GameRun.new_run()

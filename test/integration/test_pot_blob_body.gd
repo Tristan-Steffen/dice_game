@@ -1,5 +1,5 @@
 extends GutTest
-## Das LICHT des Topfs: Kugel nach Wert (gedeckelt), Funken nach den Farben der Gems, Teilen in Lichter je Bündel,
+## Das LICHT des Topfs: Kugel nach Wert (gedeckelt), Funken nach den Farben der Gems, Auswurf je Gewinn,
 ## Zerfall; idempotentes seat, harter Weg = Endzustand.
 
 func _blob() -> PotBlobBody:
@@ -60,21 +60,28 @@ func test_seat_is_idempotent() -> void:
 	blob.seat(_glow(50))
 	assert_false(blob.animating(), "derselbe Zustand fährt nichts")
 
-func test_split_sends_one_light_per_bundle_to_its_card() -> void:
+func _eject(from_value: int, value: int, target: Vector3, serial: int) -> Dictionary:
+	return {"mode": PotBlobBody.MODE_EJECT, "full": 1900, "from_value": from_value, "value": value, "gems": {1: 80},
+		"target": target, "tint": Pack.rarity_color(Pack.RARITY_RARE), "serial": serial}
+
+func test_eject_sends_one_light_to_its_place_and_shrinks_by_the_price() -> void:
 	var blob := _blob()
-	blob.seat(_glow(80, {1: 80}), true)
-	var targets: Array = [blob.global_position + Vector3(0, -3, -6), blob.global_position + Vector3(0, -3, 0),
-		blob.global_position + Vector3(0, -3, 6)]
-	blob.seat({"mode": PotBlobBody.MODE_SPLIT, "value": 80, "gems": {}, "targets": targets})
-	blob.tick(PotBlobBody.SPLIT_TIME * 0.5)
-	assert_eq(blob.light_points().size(), 3, "ein Licht je Bündel")
-	blob.tick(PotBlobBody.SPLIT_TIME * 0.5 - 0.02)
-	var points := blob.light_points()
-	for i in points.size():
-		assert_lt(points[i].distance_to(targets[i]), 0.5, "Licht %d steht an seiner Karte" % i)
+	blob.seat(_glow(1900, {1: 80}), true)
+	var target := blob.global_position + Vector3(-3, -3, 4)
+	blob.seat(_eject(1900, 1100, target, 1))
+	blob.tick(PotBlobBody.EJECT_TIME * 0.5)
+	assert_eq(blob.light_points().size(), 1, "ein Licht je Stück")
+	blob.tick(PotBlobBody.EJECT_TIME * 0.5 - 0.02)
+	assert_lt(blob.light_points()[0].distance_to(target), 0.5, "das Licht steht an seinem Platz")
 	_run_out(blob)
-	assert_eq(blob.light_points().size(), 0, "gelandet verlöschen sie")
-	assert_false(blob.core_visible(), "der Kern ist aufgeteilt")
+	assert_eq(blob.light_points().size(), 0, "gelandet verlischt es")
+	var rest := PotBlobBody.eject_size(1100, 1900)
+	assert_lt(rest, PotBlobBody.radius_for(1900) * 0.9, "der Rest ist sichtbar kleiner")
+	assert_almost_eq(blob.core_scale(), rest, rest * PotBlobBody.PULSE_DEPTH + 0.01, "geschrumpft auf den Rest")
+	blob.seat(_eject(1100, 300, target, 2))
+	assert_true(blob.animating(), "der nächste Auswurf fährt neu")
+	blob.seat(_eject(300, 0, target, 3), true)
+	assert_false(blob.core_visible(), "ganz ausgegeben ist die Kugel fort")
 
 func test_burst_fades_at_its_point_and_off_hides() -> void:
 	var blob := _blob()
@@ -87,10 +94,10 @@ func test_burst_fades_at_its_point_and_off_hides() -> void:
 	blob.seat({"mode": PotBlobBody.MODE_OFF}, true)
 	assert_false(blob.visible)
 
-func test_settle_hard_ends_a_split() -> void:
+func test_settle_hard_ends_an_eject() -> void:
 	var blob := _blob()
 	blob.seat(_glow(60), true)
-	blob.seat({"mode": PotBlobBody.MODE_SPLIT, "value": 60, "targets": [blob.global_position + Vector3.RIGHT]})
+	blob.seat(_eject(900, 100, blob.global_position + Vector3.RIGHT, 1))
 	blob.tick(0.1)
 	blob.settle_hard()
 	assert_false(blob.animating())

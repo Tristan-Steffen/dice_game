@@ -30,8 +30,8 @@ func _bet(id: String, quota: int = 0) -> SideBet:
 func _full_stock() -> Dictionary:
 	var stock: Dictionary = {}
 	for pack_type: String in Pack.SHELF_WEIGHTS:
-		for tier in [Pack.TIER_NORMAL, Pack.TIER_GROSS, Pack.TIER_KOLOSSAL]:
-			stock[SideBet.pack_stock_key(pack_type, tier)] = 4
+		for rarity in Pack.RARITIES:
+			stock[SideBet.pack_stock_key(pack_type, rarity)] = 4
 	return stock
 
 func test_roll_offers_returns_distinct_bets():
@@ -69,22 +69,22 @@ func test_pack_stakes_stay_off_the_shelf_without_the_ware():
 ## Der falsche Typ hilft nicht, und die falsche ZAHL auch nicht - erst genug von
 ## einer Sorte macht die Vorlage auslegbar.
 func test_a_pack_stake_needs_enough_of_ONE_named_sort():
-	var thin: Dictionary = {SideBet.pack_stock_key(Pack.TYPE_NUMBER, Pack.TIER_NORMAL): 1}
+	var thin: Dictionary = {SideBet.pack_stock_key(Pack.TYPE_NUMBER, Pack.RARITY_COMMON): 1}
 	var seen := {}
 	for bet in SideBet.roll_offers(99, TOP_TIER, 400, thin):
 		if bet.stake_kind == SideBet.Stake.PACKS:
 			seen[bet.id] = bet
 			assert_eq(bet.stake_packs, 1, "nur die Ein-Paket-Vorlagen liegen aus")
 			assert_eq(bet.stake_pack_type, Pack.TYPE_NUMBER, "und sie nennen den Besitz")
-			assert_eq(bet.stake_pack_tier, Pack.TIER_NORMAL)
+			assert_eq(bet.stake_pack_rarity, Pack.RARITY_COMMON)
 	assert_gt(seen.size(), 0, "ein passendes Paket genügt für die kleinen Vorlagen")
-	var fat: Dictionary = {SideBet.pack_stock_key(Pack.TYPE_MATERIAL, Pack.TIER_GROSS): 2}
+	var fat: Dictionary = {SideBet.pack_stock_key(Pack.TYPE_MATERIAL, Pack.RARITY_RARE): 2}
 	var big := false
 	for bet in SideBet.roll_offers(99, TOP_TIER, 400, fat):
 		if bet.stake_kind == SideBet.Stake.PACKS and bet.stake_packs == 2:
 			big = true
 			assert_eq(bet.stake_pack_type, Pack.TYPE_MATERIAL)
-			assert_eq(bet.stake_pack_tier, Pack.TIER_GROSS)
+			assert_eq(bet.stake_pack_rarity, Pack.RARITY_RARE)
 	assert_true(big, "zwei passende Pakete tragen auch die große Vorlage")
 
 ## Und die Auslage bleibt VOLL, solange der Katalog hergibt: eine ausgefallene
@@ -316,8 +316,8 @@ func test_stake_value_per_stake_kind():
 	assert_eq(_bet("feedback_loop").stake_value(), 40, "4 ⚡ × $10")
 	var two := _bet("collateral")
 	two.stake_pack_type = Pack.TYPE_MATERIAL
-	two.stake_pack_tier = Pack.TIER_GROSS
-	assert_eq(two.stake_value(), 26, "zwei Große Material-Stempel zum Ladenpreis")
+	two.stake_pack_rarity = Pack.RARITY_RARE
+	assert_eq(two.stake_value(), 24, "zwei Seltene Material-Stempel zum Ladenpreis")
 
 func test_payout_value_is_stake_times_odds_and_ware_bonus():
 	var easy := _with("tinkerer", SideBet.Payout.MONEY)
@@ -355,22 +355,22 @@ func test_ware_roll_respects_minimum_values():
 	assert_false(kinds.has(SideBet.Payout.PACK), "Sonderposten erst ab $18")
 	assert_true(kinds.has(SideBet.Payout.MONEY) and kinds.has(SideBet.Payout.PACKS))
 
-## Immer genau EIN Stempel (Spieler-Entscheid 2026-12-01), und KLEIN: größere passen nicht
-## ins Lesegerät des Tresens (2026-12-13).
+## Immer genau EIN Stempel (Spieler-Entscheid 2026-12-01), in der höchsten Seltenheit, die der
+## Wert trägt.
 func test_card_amount_rule():
 	var bet := _with("full_house", SideBet.Payout.PACKS, Pack.TYPE_MATERIAL)  # Ware $13
-	assert_eq(bet.reward_tier(), Pack.TIER_NORMAL)
+	assert_eq(bet.reward_rarity(), Pack.RARITY_RARE)
 	assert_eq(bet.reward_count(), 1)
-	assert_eq(bet.reward_label(), "1 Material-Stempel")
+	assert_eq(bet.reward_label(), "1 Seltener Material-Stempel")
 	var ship := _with("shipment", SideBet.Payout.PACKS)  # Ware $38
-	assert_eq(ship.reward_label(), "1 Zahlen-Stempel", "klein, was der Wert auch trägt")
+	assert_eq(ship.reward_label(), "1 Legendärer Zahlen-Stempel")
 	var whale := _with("whale", SideBet.Payout.PACKS)  # Ware $94
 	assert_eq(whale.reward_count(), 1, "nie mehr als eine Karte")
 	var cards := ship.reward_cards()
 	assert_eq(cards.size(), 1)
 	for card in cards:
 		assert_eq(card.type, Pack.TYPE_NUMBER)
-		assert_eq(card.tier, Pack.TIER_NORMAL)
+		assert_eq(card.rarity, Pack.RARITY_LEGENDARY)
 
 ## Die Karten stehen fest: dieselben bei jeder Frage, der Faktor legt nach.
 func test_reward_cards_are_rolled_once():
@@ -381,10 +381,10 @@ func test_reward_cards_are_rolled_once():
 func test_payout_factor_lifts_every_ware():
 	assert_eq(_with("economist", SideBet.Payout.MONEY).reward_label(2.0), "$30")
 	var cards := _with("full_house", SideBet.Payout.PACKS)
-	assert_eq(cards.reward_label(), "1 Zahlen-Stempel")
-	assert_eq(cards.reward_label(2.0), "1 Zahlen-Stempel", "mehr Wert, trotzdem ein Stempel")
+	assert_eq(cards.reward_label(), "1 Seltener Zahlen-Stempel")
+	assert_eq(cards.reward_label(2.0), "1 Epischer Zahlen-Stempel", "mehr Wert, ein seltenerer Stempel")
 	var mats := _with("full_house", SideBet.Payout.PACKS, Pack.TYPE_MATERIAL)
-	assert_eq(mats.reward_label(2.0), "1 Material-Stempel", "höchstens klein")
+	assert_eq(mats.reward_label(2.0), "1 Epischer Material-Stempel")
 	assert_eq(_with("feedback_loop", SideBet.Payout.ENERGY).reward_label(), "15 ⚡")
 	assert_eq(_with("feedback_loop", SideBet.Payout.ENERGY).reward_label(2.0), "31 ⚡")
 	assert_eq(_bet("circuit_contract").reward_label(2.0), "1 Pointer")
@@ -448,20 +448,20 @@ func test_money_stake_label():
 	assert_eq(bet.stake_kind, SideBet.Stake.MONEY)
 	assert_eq(bet.stake_label(), "$%d" % bet.stake)
 
-## Der Einsatz NENNT seine Ware: Zahl, Größe, Sorte. Aus den EINEN Namensquellen
-## (Pack.TYPE_NAMES + tier_adjective) - eine zweite Formulierung gibt es nicht.
+## Der Einsatz NENNT seine Ware: Zahl, Seltenheit, Sorte. Aus den EINEN Namensquellen
+## (Pack.TYPE_NAMES + rarity_adjective) - eine zweite Formulierung gibt es nicht.
 func test_pack_stake_label_names_type_and_size():
 	var bet := _bet("pawn")  # 1 Paket
 	assert_eq(bet.stake_kind, SideBet.Stake.PACKS)
 	bet.stake_pack_type = Pack.TYPE_MATERIAL
-	bet.stake_pack_tier = Pack.TIER_NORMAL
+	bet.stake_pack_rarity = Pack.RARITY_COMMON
 	assert_eq(bet.stake_label(), "1 Material-Stempel")
 	var two := _bet("collateral")  # 2 Pakete
 	two.stake_pack_type = Pack.TYPE_MATERIAL
-	two.stake_pack_tier = Pack.TIER_GROSS
-	assert_eq(two.stake_label(), "2 Große Material-Stempel")
+	two.stake_pack_rarity = Pack.RARITY_RARE
+	assert_eq(two.stake_label(), "2 Seltene Material-Stempel")
 	assert_eq(two.stake_label(),
-		Pack.amount_phrase(Pack.TYPE_MATERIAL, Pack.TIER_GROSS, 2),
+		Pack.amount_phrase(Pack.TYPE_MATERIAL, Pack.RARITY_RARE, 2),
 		"und zwar aus der EINEN Quelle")
 
 func test_tax_and_energy_stake_labels():

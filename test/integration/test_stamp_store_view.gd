@@ -109,3 +109,11 @@ func test_anchors_and_the_arrival_prediction() -> void:
 	after.append(fresh)
 	view.set_packs(after)
 	assert_eq(view.pack_anchor_px(fresh.pack_uid), predicted)
+
+## Die Sortenfarbe ist für jede Seltenheit dieselbe: nichts wird entsättigt.
+func test_the_tint_follows_the_sort_not_the_rarity() -> void:
+	for pack_type: String in [Pack.TYPE_NUMBER, Pack.TYPE_MATERIAL]:
+		var common := Pack.by_type(pack_type)
+		for rarity in Pack.RARITIES:
+			assert_eq(StampStoreView.pack_tint(Pack.by_type(pack_type, rarity)),
+				StampStoreView.pack_tint(common), "%s / %d" % [pack_type, rarity])

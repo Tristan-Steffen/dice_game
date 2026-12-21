@@ -7,7 +7,7 @@ extends Resource
 ## Zell-Sorten - "kind" entscheidet, welche weiteren Felder eine Zelle trägt.
 const KIND_VALUE := "value"        # {"value": int}
 const KIND_FACTOR := "factor"      # {"value": int} - vervielfacht die ganze Seite (Augen samt Summe)
-const KIND_MATERIAL := "material"  # {"id": DieMaterial-id, "level": 1 oder 2}
+const KIND_MATERIAL := "material"  # {"id": DieMaterial-id, "level": 1 bis 3}
 const KIND_OPERATOR := "operator"  # {"id": OP_*}
 const KIND_POINTER := "pointer"    # {"to": Nachbarseite}
 
@@ -26,13 +26,13 @@ const OPERATOR_IDS := [OP_DOUBLER, OP_MIRROR, OP_RASTER, OP_PRISM]
 const RASTER_DIGITS := [1, 6]
 
 const OPERATORS := {
-	OP_DOUBLER: {"name": "Verdoppler", "glyph": "×2", "price": 12,
+	OP_DOUBLER: {"name": "Verdoppler", "glyph": "×2", "price": 12, "rarity": Pack.RARITY_LEGENDARY,
 		"effect": "Verdoppelt diese Seite - Augen des Würfels samt bisherigen Boni"},
-	OP_MIRROR: {"name": "Spiegel", "glyph": "⇄", "price": 11,
+	OP_MIRROR: {"name": "Spiegel", "glyph": "⇄", "price": 11, "rarity": Pack.RARITY_EPIC,
 		"effect": "Kopiert die Summe dieser Seite auf die Gegenseite"},
-	OP_RASTER: {"name": "Raster", "glyph": "≈", "price": 12,
+	OP_RASTER: {"name": "Raster", "glyph": "≈", "price": 12, "rarity": Pack.RARITY_EPIC,
 		"effect": "Rundet jede Seite auf die nächste Zahl mit der Endziffer %d"},
-	OP_PRISM: {"name": "Prisma", "glyph": "❖", "price": 15,
+	OP_PRISM: {"name": "Prisma", "glyph": "❖", "price": 15, "rarity": Pack.RARITY_LEGENDARY,
 		"effect": "Breitet das Material dieser Seite auf alle vier Nachbarseiten aus"},
 }
 
@@ -67,6 +67,9 @@ static func operator_cell_title(cell: Dictionary) -> String:
 
 static func operator_price(op_id: String) -> int:
 	return int(Dictionary(OPERATORS.get(op_id, {})).get("price", 0))
+
+static func operator_rarity(op_id: String) -> int:
+	return int(Dictionary(OPERATORS.get(op_id, {})).get("rarity", Pack.RARITY_COMMON))
 
 static func is_operator_id(op_id: String) -> bool:
 	return OPERATORS.has(op_id)

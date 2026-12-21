@@ -4,7 +4,7 @@ extends GutTest
 func _stack(count: int, span: float) -> BetCardStack:
 	var packs: Array[Pack] = []
 	for i in count:
-		packs.append(Pack.tiered(Pack.by_type(Pack.TYPE_NUMBER), Pack.TIER_NORMAL))
+		packs.append(Pack.by_type(Pack.TYPE_NUMBER, Pack.RARITY_COMMON))
 	var stack := BetCardStack.new()
 	add_child_autofree(stack)
 	stack.setup(packs, span)

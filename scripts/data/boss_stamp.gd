@@ -227,37 +227,61 @@ func _has_pointer() -> bool:
 	return false
 
 ## --- Die KARTEN-Stempel ---------------------------------------------------------
-## Je Paketgröße (Pack.TIER_*): die Größenklasse der Form und das AUGEN-BUDGET der ganzen
-## Form (vorläufig); es teilt sich gleich auf die Zellen, mindestens 1 je Zelle.
+## Je Seltenheit (Pack.RARITY_*): Klasse und AUGEN-BUDGET der Zahlen-Form (es teilt sich gleich
+## auf die Zellen, mindestens 1 je Zelle), die Material-Varianten [Klasse, Stufe] und der
+## Faktor-Zweig: so oft ist ein Zahlen-Stempel ein Faktor, dann eine Variante [Zellen, Faktor].
 const CARD_RECIPES := [
-	{"class": CLASS_KLEIN, "budget": Vector2i(2, 4)},
-	{"class": CLASS_MITTEL, "budget": Vector2i(8, 12)},
-	{"class": CLASS_GROSS, "budget": Vector2i(12, 18)},
+	{"class": CLASS_KLEIN, "budget": Vector2i(2, 4), "material": [[CLASS_KLEIN, 1]],
+		"factor_share": 0.0, "factors": []},
+	{"class": CLASS_MITTEL, "budget": Vector2i(8, 12), "material": [[CLASS_MITTEL, 1]],
+		"factor_share": 0.0, "factors": []},
+	{"class": CLASS_GROSS, "budget": Vector2i(12, 18), "material": [[CLASS_KLEIN, 2], [CLASS_MITTEL, 2]],
+		"factor_share": 1.0 / 3.0, "factors": [[1, 2]]},
+	{"class": CLASS_GROSS, "budget": Vector2i(24, 36), "material": [[CLASS_KLEIN, 3], [CLASS_MITTEL, 2]],
+		"factor_share": 0.5, "factors": [[1, 4], [2, 2]]},
 ]
+
+static func recipe(card_rarity: int) -> Dictionary:
+	return CARD_RECIPES[clampi(card_rarity, 0, CARD_RECIPES.size() - 1)]
 
 ## Augen je Zelle aus Budget und Zellzahl (große Formen breit, aber flach).
 static func card_value(budget: int, count: int) -> int:
 	return maxi(1, budget / maxi(count, 1))
 
-## Stempel einer Regal-Karte: category ist die Engraving-Kategorie (Zahl, Material),
-## tier die Paketgröße (sie wählt die Klasse, die Form fällt gleichverteilt darin);
-## ALLE Zellen tragen dieselbe EINE Wirkung.
-static func roll_card(category: String, card_tier: int, rng: RandomNumberGenerator = null) -> BossStamp:
-	var recipe: Dictionary = CARD_RECIPES[clampi(card_tier, 0, CARD_RECIPES.size() - 1)]
-	var shapes: Array = CLASS_SHAPES[recipe["class"]]
-	var shape: String = shapes[StampNet._range(rng, 0, shapes.size() - 1)]
-	var count: int = (SHAPES[shape] as Array).size()
+## Stempel einer Regal-Karte: category ist die Engraving-Kategorie (Zahl, Material), rarity
+## wählt das Rezept; die Form fällt gleichverteilt in ihrer Klasse, ALLE Zellen tragen dieselbe
+## EINE Wirkung.
+static func roll_card(category: String, card_rarity: int, rng: RandomNumberGenerator = null) -> BossStamp:
+	var rec := recipe(card_rarity)
 	var cell: Dictionary
-	match category:
-		Engraving.CATEGORY_MATERIAL:
-			cell = StampNet.material_cell(StampNet._pick_material(rng))
-		_:
-			var budget: Vector2i = recipe["budget"]
-			cell = StampNet.value_cell(card_value(StampNet._range(rng, budget.x, budget.y), count))
+	var shape: String
+	if category == Engraving.CATEGORY_MATERIAL:
+		var options: Array = rec["material"]
+		var pick: Array = options[StampNet._range(rng, 0, options.size() - 1)]
+		shape = _class_shape(String(pick[0]), rng)
+		cell = StampNet.material_cell(StampNet._pick_material(rng), int(pick[1]))
+	elif float(rec["factor_share"]) > 0.0 and StampNet._roll_float(rng) < float(rec["factor_share"]):
+		var factors: Array = rec["factors"]
+		var pick: Array = factors[StampNet._range(rng, 0, factors.size() - 1)]
+		shape = String(SIZE_SHAPES[int(pick[0])][0])
+		cell = StampNet.factor_cell(int(pick[1]))
+	else:
+		shape = _class_shape(String(rec["class"]), rng)
+		var budget: Vector2i = rec["budget"]
+		cell = StampNet.value_cell(card_value(StampNet._range(rng, budget.x, budget.y),
+			(SHAPES[shape] as Array).size()))
 	var cell_list: Array[Dictionary] = []
-	for i in count:
+	for i in (SHAPES[shape] as Array).size():
 		cell_list.append(cell.duplicate())
-	return make(shape, cell_list, card_tier)
+	return make(shape, cell_list)
+
+static func _class_shape(shape_class: String, rng: RandomNumberGenerator) -> String:
+	var shapes: Array = CLASS_SHAPES[shape_class]
+	return String(shapes[StampNet._range(rng, 0, shapes.size() - 1)])
+
+## Ein Faktor-Stempel (×2, ×4 auf den aktuellen Wert der Seite)?
+func is_factor() -> bool:
+	return StampNet.kind_of(cell_at(0)) == StampNet.KIND_FACTOR
 
 ## Tragen alle Zellen dieselbe Wirkung?
 func uniform() -> bool:
@@ -266,9 +290,9 @@ func uniform() -> bool:
 			return false
 	return true
 
-## Sonder-Wirkungen (Pfeil, Operator, Faktor) gibt es nur einzellig.
+## Sonder-Wirkungen (Pfeil, Operator) gibt es nur einzellig; Faktoren auch auf zwei Zellen.
 static func is_special_kind(kind: String) -> bool:
-	return kind in [StampNet.KIND_POINTER, StampNet.KIND_OPERATOR, StampNet.KIND_FACTOR]
+	return kind in [StampNet.KIND_POINTER, StampNet.KIND_OPERATOR]
 
 ## Der EINE Wert der Karte im Klartext: „+2 Augen“, „Rubin II“, „×2“, „Pfeil“ …
 func value_word() -> String:

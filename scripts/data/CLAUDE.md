@@ -16,21 +16,21 @@ So kurz wie möglich, Form „Auslöser: Wirkung.“ (ohne Doppelpunkt = jede ge
 - **`Essence`**: die Seelen samt Seltenheit und Element (`SYMBOLS`, `symbol_of`, `number_of`: echte Elemente echt, Moleküle die Summe ihrer Protonen, das Licht 0, Erfundenes ab 119).
 
 ## Stempel
-- **`BossStamp`** (der Name ist historisch; jede Karte trägt einen): Form (`SHAPES`, hängt immer über KANTEN zusammen — ein Test hält es) × EINE Wirkung. Klassen `CLASS_KLEIN/MITTEL/GROSS` (`SHAPE_CLASS`, `CLASS_SHAPES`). `roll_card(category, tier, rng)` würfelt nach `CARD_RECIPES`: die Größe wählt die Klasse, die Form fällt darin gleichverteilt, das Augen-Budget teilt sich auf die Zellen (`card_value`), alle Zellen sind gleich (`uniform`). Pfeil, Faktor und Operatoren gibt es nur einzellig (`is_special_kind`). Eine Material-Zelle trägt `level` 1 oder 2 (`StampNet.cell_level`); Stufe 2 würfelt nur ein Karten-Paket nach seiner Güte (`CardPack.QUALITY_LEVEL2_CHANCES`), lose Quellen geben Stufe 1.
+- **`BossStamp`** (der Name ist historisch; jede Karte trägt einen): Form (`SHAPES`, hängt immer über KANTEN zusammen — ein Test hält es) × EINE Wirkung. Klassen `CLASS_KLEIN/MITTEL/GROSS` (`SHAPE_CLASS`, `CLASS_SHAPES`). `roll_card(category, rarity, rng)` würfelt nach `CARD_RECIPES` (je Seltenheit eines): Klasse und Augen-Budget der Zahlen (`card_value`), Material-Varianten [Klasse, Stufe] und der Faktor-Zweig (episch ⅓ ×2 auf einer Zelle, legendär ½ ×4 auf einer oder ×2 auf zwei; `is_factor`). Die Form fällt gleichverteilt in ihrer Klasse, alle Zellen sind gleich (`uniform`). Pfeil und Operatoren gibt es nur einzellig (`is_special_kind`). Eine Material-Zelle trägt `level` 1 bis 3 (`StampNet.cell_level`), die Stufe folgt allein der Seltenheit.
 - **Lagen auf dem Brett** (Plan `docs/plan_block_brett.md`): 6 × 6, Spalte = Würfel, Reihe = Seite. `board_cells(col, row, cell, turns)` ist leer bei ungültiger Lage, `board_placements()` zählt alle auf, `board_pointer_target` nennt das Ziel eines Pfeils. Gedreht wird in Vierteln, nie gespiegelt.
-- **`StampNet`** ist nur das ZELL-Vokabular: Sorten `KIND_*`, Bauer (`value_cell` …), `cell_hint`, die vier Operatoren (`OPERATORS`: Verdoppler, Spiegel, Raster, Prisma). Gebucht wird in `CardStamping` (core/).
+- **`StampNet`** ist nur das ZELL-Vokabular: Sorten `KIND_*`, Bauer (`value_cell` …), `cell_hint`, die vier Operatoren (`OPERATORS`: Verdoppler, Spiegel, Raster, Prisma, je mit fester Seltenheit `operator_rarity`). Gebucht wird in `CardStamping` (core/).
 - **`Engraving`**: die Gravur-Sonderposten und die Kategorien der Karten (`CATEGORY_*`).
 
 ## `Pack` — eine Karte (im UI „Stempel“)
-- `stamp` (null beim Katalysator), `charges`/`charges_max` nach `CHARGE_WEIGHTS` (Sonderkarten immer eine), `tier` (Größe), `pack_uid` (Identität, vergeben beim Eintritt in `owned_packs`).
+- `stamp` (null beim Katalysator), `charges`/`charges_max` nach `CHARGE_WEIGHTS` (Sonderkarten und Faktoren immer eine), `rarity`, `pack_uid` (Identität, vergeben beim Eintritt in `owned_packs`).
+- **Seltenheit** (`RARITY_*`, vier Stufen): Namen und Farben leiht `ComboPart` (`RARITY_KEYS`, `rarity_name`, `rarity_color`). Regalware (`regular`) baut `number_pack`/`material_pack`/`by_type(type, rarity, rng)`: Name mit Adjektiv (`rarity_adjective`, `amount_phrase`), Preis `RARITY_PRICES`, Stempel nach Rezept. Sonderstempel tragen ihre feste (Pfeil `POINTER_RARITY`, `CATALYSTS`, `StampNet.OPERATORS`), Seelen-Karten die der Seele. Lose Quellen nennen ihre Seltenheit ausdrücklich; `RARITY_WEIGHTS` gilt, wo keine eigene Tabelle steht.
 - **Sorten des Lagers**: `SHELF_ORDER`, `shelf_of`, `shelf_rank`, `pack_belongs`. Der Sonderbestand (`SHELF_SPECIAL`) wird nie entladen (`blind_allowed`).
 - **Sonderkarten**: Seele `essence_card` (`targets_die()`), Katalysator Erdungsklemme (`catalyst`, `needs_placement()` falsch), Operatoren (`operator_pack`), Fixinhalte (`fixed_engraving_pack`). Gewichte in der EINEN Tabelle `SPECIAL_ROLL_WEIGHTS`. Wer ausdrücklich einen Gravur-Sonderposten VERSPRICHT, zieht `roll_special_engraving_pack`, nicht `roll_special_pack`.
-- **Groß nur aus Royal-Paketen**: jede lose Quelle kappt die Größe über `loose_tier`.
 - Auskunft: `stamp_line(pack)` (Form, der EINE Wert, Ladungen), `info_body(pack)`.
 
 ## Pakete
 Jedes zeigt 3 Optionen für 1 Wahl (`CardPack.OPTIONS`, `PackChoice.PICKS` in core/). Preise sind feste Tabellen, Tests halten jede Zahl.
-- **`CardPack`**: Sorte (`SORT_NUMBER/MATERIAL/SPECIAL/SOUL`, Laden-Gewichte `SHOP_SORT_WEIGHTS`) und Güte. Die Güte hebt die Größen (`QUALITY_TIER_WEIGHTS`) und garantiert eine Mindestgröße (`QUALITY_GUARANTEE`). `front_card()` würfelt die sichtbare vorderste Karte einmal; `roll_contents` stellt sie IMMER als Option 0, auch nach Neu mischen. Das Seelen-Paket zeigt keine.
+- **`CardPack`**: Sorte (`SORT_NUMBER/MATERIAL/SPECIAL/SOUL`, Laden-Gewichte `SHOP_SORT_WEIGHTS`) und Güte. Die Güte verschiebt die Seltenheit (`QUALITY_RARITY_WEIGHTS`), Royal garantiert eine ab episch (`QUALITY_GUARANTEE`). `front_card()` würfelt die sichtbare vorderste Karte einmal; `roll_contents` stellt sie IMMER als Option 0, auch nach Neu mischen. Das Seelen-Paket zeigt keine.
 - **`ModulePack`**: Seltenheits-Stufe `grade` (Farbe über `grade_tint`), Inhalt ohne Dubletten aus `ComboPart.pool(false)`.
 
 ## Module, Charms, Boss-Konditionen

@@ -52,6 +52,9 @@ const ETAPPE := "etappe"
 const TOPF := "topf"
 const FAKTOR := "faktor"
 const GEMS := "gems"
+const BEUTE := "beute"
+const GEWINN := "gewinn"
+const SOFORTGEWINN := "sofortgewinn"
 const ENTSCHEIDUNG := "entscheidung"
 const EXPANSION := "expansion"
 const PATCH := "patch"
@@ -67,7 +70,7 @@ const CONCEPT_IDS: Array[String] = [KRIT, MULT, BASISPUNKTE, ENERGIE, AUSLOESUNG
 	GRAVUR, MATERIAL, STUFE, POINTER, ESSENZ, CHARM, KOMBINATION,
 	QUOTA, UEBERLADUNG, FUMBLE, BOSS, KONDITION, NEBENWETTE, LAGER,
 	PRESSE, PRAEGENETZ, SERIE, SCHWARZMARKT, LADEN, STECKPLATZ, RAMPENLICHT,
-	KARTE, PAKET, OPTION, ETAPPE, TOPF, FAKTOR, GEMS, ENTSCHEIDUNG, EXPANSION, PATCH,
+	KARTE, PAKET, OPTION, ETAPPE, TOPF, FAKTOR, GEMS, BEUTE, GEWINN, SOFORTGEWINN, ENTSCHEIDUNG, EXPANSION, PATCH,
 	FIRMWARE, SELTENHEIT, PATCH_FELD, SCHULDEN, ANSAGE, ENTLADEN]
 
 ## Oberflächenformen -> Eintrags-id, NUR für Formen abseits der Titel (Flexion,
@@ -96,6 +99,8 @@ const EXTRA_SURFACES := {
 	"Seltenheiten": SELTENHEIT, "Schuldenrahmen": SCHULDEN,
 	"ansagen": ANSAGE, "Ansagen": ANSAGE, "angesagt": ANSAGE, "angesagte": ANSAGE,
 	"Topfs": TOPF, "Gem": GEMS, "FAKTOR": FAKTOR,
+	"Gewinntafel": GEWINN, "Topf-Preis": GEWINN, "Topf-Preise": GEWINN,
+	"Sofortgewinne": SOFORTGEWINN, "Hand-Preis": SOFORTGEWINN, "Hand-Preise": SOFORTGEWINN,
 	"NEHMEN": ENTSCHEIDUNG,
 	"Nebenwetten": NEBENWETTE,
 	"Pressung": PRESSE, "Prägen": PRESSE, "Prägebank": PRESSE,
@@ -127,7 +132,7 @@ const SUMMARIES := {
 	KOMBINATION: "Die gewertete Hand eines Wurfs, etwa Paar oder Straße.",
 	QUOTA: "Die Punktzahl, die eine Runde besteht.",
 	UEBERLADUNG: "Jeder volle Balken über dem Blind zahlt am Rundenende Geld und Energie.",
-	FUMBLE: "Ein Neuwurf ohne Verbesserung: die Hand verfällt, Punkte und Gems halbieren sich, der Faktor sinkt.",
+	FUMBLE: "Ein Neuwurf ohne Verbesserung: die Hand verfällt, Punkte und Gems halbieren sich, Beute kann verloren gehen, der Faktor sinkt.",
 	BOSS: "Nach jeder Etappe bietet sich der Boss an: annehmen oder aufschieben.",
 	KONDITION: "Die Erschwernis einer Boss-Runde, neu gewürfelt bei jedem Angebot.",
 	NEBENWETTE: "Ein Einsatz auf eine Bedingung dieser Runde.",
@@ -141,11 +146,14 @@ const SUMMARIES := {
 	KARTE: "Ein Riegel mit Form und Ladungen, den die Prägebank auf die Würfel eines Blocks prägt.",
 	PAKET: "Versiegelte Ladenware: geöffnet zeigt es drei Optionen, du nimmst eine.",
 	OPTION: "Was ein geöffnetes Paket zeigt: drei, und eine davon nimmst du.",
-	ETAPPE: "Vier Runden, danach bietet sich der Boss an.",
-	TOPF: "Unter dem Glasboden der Grube: Gems aus jeder genommenen Hand, bis ein Boss-Sieg sie verschmilzt.",
+	ETAPPE: "Die Runden bis zum nächsten Boss-Angebot.",
+	TOPF: "Unter dem Glasboden der Grube: Gems und Beute aus den genommenen Händen, bis ein Boss-Sieg sie auszahlt.",
 	FAKTOR: "Vervielfacht jede Einzahlung in den Topf: ×1, je geschaffter Runde +0,5, höchstens ×3.",
 	GEMS: "Die eine Währung des Topfs: Steine im Wert 1 bis 5000, Farbe gleich Ziffer, Größe gleich Zehnerstufe.",
-	ENTSCHEIDUNG: "Nach einem Boss-Sieg verschmilzt der Topf zu bis zu drei Bündeln, du wählst eines.",
+	BEUTE: "Fertige Stücke im Topf, schon in der Runde gewonnen; nach dem Boss-Sieg gehören sie dir.",
+	GEWINN: "Ein Stück einer Seltenheit, das die Gems nach dem Boss-Sieg zum Preis der Gewinntafel kaufen.",
+	SOFORTGEWINN: "Eine große Hand wird mit etwas Glück sofort zu einem Stück zum halben Preis und fällt als Beute in den Topf.",
+	ENTSCHEIDUNG: "Nach einem Boss-Sieg gehen Beute und Gewinne ohne Wahl an dich, von der höchsten Seltenheit abwärts.",
 	EXPANSION: "Eine Maschine am Rand der Grube, die eine Regel des Spiels ändert.",
 	PATCH: "Ein Steckteil für eine Expansion, nur im Patch-Feld des Ladens.",
 	FIRMWARE: "Der legendäre Patch, der das Verhalten seiner Expansion grundlegend ändert.",
@@ -296,7 +304,7 @@ static func _build_concepts() -> void:
 		"Die linke Hälfte der Wertung: Punkte = Basispunkte × Mult. Die Kombination legt ihre Basis, jeder gezählte Würfel wirft seine Augen darauf, und Materialien wie Bernstein legen nach.",
 		CAT_BEGRIFFE)
 	_add(ENERGIE, "Energie",
-		"Die Betriebswährung des Casinos, angezeigt als ⚡ und gelagert in der Akku-Bank. Energie kommt aus dem Topf, aus Nebenwetten, Kupfer-Seiten und aus Charms. Ausgegeben wird sie im Schwarzmarkt und in der Werkstatt.",
+		"Die Betriebswährung des Casinos, angezeigt als ⚡ und gelagert in der Akku-Bank. Energie kommt aus geschafften Runden, aus Nebenwetten, Kupfer-Seiten und aus Charms. Ausgegeben wird sie im Schwarzmarkt und in der Werkstatt.",
 		CAT_BEGRIFFE)
 	_add(AUSLOESUNG, "Auslösung",
 		"Ein volles Feuern eines gewerteten Würfels: Augen, Material und Charms zählen einmal. Essenzen wie Argon lassen den ganzen Würfel mehrfach auslösen, Quarz legt je Seite Auslösungen obendrauf - Würfel-Faktor und Seiten-Faktor multiplizieren sich.",
@@ -308,10 +316,10 @@ static func _build_concepts() -> void:
 		"Die Belegung einer einzelnen Würfelseite: Rubin, Bernstein, Gold, Knochen, Glas, Kupfer oder Quarz. Ein Material wirkt, wenn seine Seite in der Kombination liegt, und zwar nach seiner Stufe.",
 		CAT_BEGRIFFE)
 	_add(STUFE, "Stufe",
-		"Jedes Material steht in Stufe 1, 2 oder 3, am Namen als „Rubin II“, „Rubin III“. Ein Material-Stempel bringt Stufe 1 oder 2; trifft er dasselbe Material, steigt die Seite um eine Stufe, wenn der Stempel mindestens ihre Stufe trägt. Stufe 3 entsteht nur durch Heben. Ein fremdes Material überschreibt die Seite samt Stufe.",
+		"Jedes Material steht in Stufe 1, 2 oder 3, am Namen als „Rubin II“, „Rubin III“. Ein Material-Stempel bringt Stufe 1 bis 3 nach seiner Seltenheit; trifft er dasselbe Material, steigt die Seite um eine Stufe, wenn der Stempel mindestens ihre Stufe trägt. Stufe 3 bringt nur ein legendärer Stempel oder das Heben. Ein fremdes Material überschreibt die Seite samt Stufe.",
 		CAT_BEGRIFFE)
 	_add(POINTER, "Pointer",
-		"Eine Pfeil-Zelle eines Stempels: Beim Prägen hebt sie die Nachbarseite auf dem Brett in Pfeilrichtung auf die Augen ihrer Seite. Liegt dort keine Seite, verpufft er. Zu haben als epischer Sonderposten.",
+		"Eine Pfeil-Zelle eines Stempels: Beim Prägen hebt sie die Nachbarseite auf dem Brett in Pfeilrichtung auf die Augen ihrer Seite. Liegt dort keine Seite, verpufft er. Zu haben als seltener Sonderposten.",
 		CAT_BEGRIFFE)
 	_add(ESSENZ, "Essenz",
 		"Die Seele eines Würfels: ein Leuchtgas, beim Guss in der Schale versiegelt. Sie ist angeboren - kein Auftragen, kein Entfernen, kein Tauschen. Die Essenz ist der einzige Faktor auf der Würfel-Achse der Auslösungen, und ihr Glühen färbt die Kanten. Geheime Seelen führt nur der Schwarzmarkt.",
@@ -331,10 +339,10 @@ static func _build_concepts() -> void:
 		"Die Balken einer Runde, nach oben offen: der erste ist der Blind, der zweite die Hälfte des Blinds, danach verdoppelt sich jeder. Eine geschaffte Runde zahlt $10 und $5 je Balken über dem Blind, dazu 1 Energie und 1 je Balken darüber; in der Boss-Runde zählt jeder dieser Balken fürs Geld doppelt. In den Topf zahlen nicht die Balken, sondern die Hände. Die Runde endet erst, wenn alle Blöcke gespielt sind.",
 		CAT_BEGRIFFE)
 	_add(FUMBLE, "Fumble",
-		"Ein Neuwurf muß eine höhere Kombination bringen - oder eine Kombination mit mehr Punkten, auch eine tiefere. Sonst verfällt die Hand, dazu die Hälfte der Punkte der Runde - nie unter den letzten vollen Balken. Im Topf fällt die Hälfte der Gems durch den Abfluss, zufällig über alle Steine, und der Faktor sinkt um 1, nie unter ×1. Jeder echte Fumble zählt im Lauf mit: Charms wie Pechvogel oder Fumble-Rente lesen ihn. Rollback, Backup und Undo mildern ihn.",
+		"Ein Neuwurf muß eine höhere Kombination bringen - oder eine Kombination mit mehr Punkten, auch eine tiefere. Sonst verfällt die Hand, dazu die Hälfte der Punkte der Runde - nie unter den letzten vollen Balken. Im Topf fällt die Hälfte der Gems durch den Abfluss, zufällig über alle Steine; mit derselben Chance fällt jedes Stück Beute für sich. Der Faktor sinkt um 1, nie unter ×1. Jeder echte Fumble zählt im Lauf mit: Charms wie Pechvogel oder Fumble-Rente lesen ihn. Rollback, Backup und Undo mildern ihn.",
 		CAT_BEGRIFFE)
 	_add(BOSS, "Boss-Runde",
-		"Nach jeder Etappe bietet sich der Boss als Karte in der Grube an. ANNEHMEN: die Boss-Runde beginnt, ihr Ziel sind 250 % des laufenden Blinds (mit Hohe Erwartungen 500 %), dazu genau eine Boss-Kondition. AUFSCHIEBEN: eine weitere normale Runde, der Blind wächst wie gewohnt, und die Einzahlung des Bosses steigt; danach liegt ein neues Angebot mit neuer Kondition. Der Sieg zahlt in den Topf und verschmilzt ihn zu Bündeln, aus denen du eines wählst; dazu nach Boss 1 und 2 eine Expansion, nach Boss 3 einen seltenen Patch, nach Boss 4 eine Firmware; Boss 5 ist das Finale des Laufs.",
+		"Nach jeder Etappe bietet sich der Boss als Karte in der Grube an. ANNEHMEN: die Boss-Runde beginnt, ihr Ziel sind 250 % des laufenden Blinds (mit Hohe Erwartungen 500 %), dazu genau eine Boss-Kondition. AUFSCHIEBEN: eine weitere normale Runde, der Blind wächst wie gewohnt, und die Einzahlung des Bosses steigt; danach liegt ein neues Angebot mit neuer Kondition. Der Sieg zahlt in den Topf, und du nimmst ihn: Beute und Gewinne; dazu nach Boss 1 und 2 eine Expansion, nach Boss 3 einen seltenen Patch, nach Boss 4 eine Firmware; Boss 5 ist das Finale des Laufs.",
 		CAT_BEGRIFFE)
 	_add(KONDITION, "Kondition",
 		"Die Erschwernis einer Boss-Runde, etwa nur eine Hand oder nur gerade Augen. Sie steht auf der Karte des Bosses in der Grube, wird bei jedem Angebot neu gewürfelt und ist nie zweimal hintereinander dieselbe.",
@@ -343,7 +351,7 @@ static func _build_concepts() -> void:
 		"Eine Wette neben dem Rundenziel: ein Einsatz auf eine Bedingung dieser Runde, ihre Zielwerte skalieren mit dem Blind. Manche Einsätze kosten nichts im Voraus und besteuern stattdessen jede Hand oder jeden Würfel - reicht das Geld nicht mehr, platzt die Wette.",
 		CAT_BEGRIFFE)
 	_add(LAGER, "Stempellager",
-		"Das Lager der Werkstatt: eine Speicherbank mit 36 Plätzen, jeder Stempel steckt dort als Riegel, nach Sorten sortiert. Ein Tipp steckt ihn in den nächsten freien Leser der Prägebank.",
+		"Das Lager der Werkstatt: eine Speicherbank mit %d Plätzen, jeder Stempel steckt dort als Riegel, nach Sorten sortiert. Ein Tipp steckt ihn in den nächsten freien Leser der Prägebank." % GameRun.STORE_CAPACITY,
 		CAT_BEGRIFFE)
 	_add(PRESSE, "Presse",
 		"Die Prägebank der Werkstatt: du wählst, welcher Block aufliegt - über die Block-Leiste neben ANWENDEN oder per Klick auf einen Würfel oder ein Nummernschild im Vorrat; nach der Prägung der Runde steht die Wahl, und sie bleibt über die Runden. FERTIG fährt von dort an die Grube. Bis zu vier Stempel stecken in den Lesern und liegen auf dem Brett, und EIN Anwenden je Runde legt sie auf die Würfel dieses Blocks. Jeder kostet eine Ladung und zeigt vorher das Ergebnis; eine Seele gehört dem einen Würfel, auf den sie gelegt wird. Mit der Expansion Entlader steht daneben die Taste ENTLADEN.",
@@ -364,7 +372,7 @@ static func _build_concepts() -> void:
 		"Jeder Kombinations-Chip hat drei Steckplätze für Module - Punkte, Mult, zusätzliche Auslösungen und mehr. Flache Module gibt es im Laden, vervielfachende nur im Schwarzmarkt. Gesteckt wird nach dem Kauf, umgesteckt im Laden und vor dem ersten Wurf.",
 		CAT_BEGRIFFE)
 	_add(KARTE, "Stempel",
-		"Ein Riegel mit Form, Wirkung und ein bis drei Ladungen: er steckt im Stempellager, bis die Prägebank ihn auf die Würfel eines Blocks prägt; leer brennt er aus. Sorten: Zahlen, Material und Sonder. Der Laden verkauft sie in Paketen und auf dem Sonderposten-Platz einzeln; Schwarzmarkt, Nebenwetten und Charms liefern auch einzelne.",
+		"Ein Riegel mit Form, Wirkung und ein bis drei Ladungen: er steckt im Stempellager, bis die Prägebank ihn auf die Würfel eines Blocks prägt; leer brennt er aus. Sorten: Zahlen, Material und Sonder; jeder trägt eine Seltenheit von gewöhnlich bis legendär. Epische und legendäre Zahlen-Stempel sind manchmal Faktoren (×2, ×4), die den aktuellen Wert der Seite vervielfachen. Der Laden verkauft sie in Paketen und auf dem Sonderposten-Platz einzeln; Schwarzmarkt, Nebenwetten und Charms liefern auch einzelne.",
 		CAT_BEGRIFFE)
 	_add(PAKET, "Paket",
 		"Versiegelte Ware des Ladens: von außen sieht man Art, Sorte und Güte. Stempel-Pakete (Zahlen, Material, Sonder) zeigen im Sichtfenster EINEN Stempel - er ist beim Öffnen sicher unter den Optionen, genau so, auch nach Neu mischen -, dazu Seelen- und Modul-Pakete. Gekauft öffnet es sich und zeigt immer drei Optionen, eine davon nimmst du. Die Güte (Standard, Edel, Royal) macht den Inhalt besser. Der gewählte Stempel fliegt ins Stempellager; Ungewähltes verfällt.",
@@ -376,20 +384,31 @@ static func _build_concepts() -> void:
 		"Je Runde pulst eine Kombination golden. Wertest du sie, wächst sie dauerhaft um +1 Mult und +5 Basispunkte - einmal je Runde. Das Rampenlicht kommt vom gleichnamigen Charm; eine gedrosselte Kombination steht nie darin.",
 		CAT_BEGRIFFE)
 	_add(ETAPPE, "Etappe",
-		"Vier Runden, danach bietet sich der Boss an. Wer ihn aufschiebt, spielt eine weitere Runde; nach einem Boss beginnt eine neue Etappe, und wieder vergehen vier Runden bis zum nächsten Angebot. Fünf Bosse sind ein Lauf, der fünfte gewinnt ihn.",
+		"%d Runden, danach bietet sich der Boss an. Wer ihn aufschiebt, spielt eine weitere Runde; nach einem Boss beginnt eine neue Etappe, und wieder vergehen %d Runden bis zum nächsten Angebot. %d Bosse sind ein Lauf, der letzte gewinnt ihn." % [
+			GameRun.LEG_ROUNDS, GameRun.LEG_ROUNDS, GameRun.BOSS_COUNT],
 		CAT_BEGRIFFE)
 	_add(TOPF, "Topf",
-		"Der Schatz unter dem Glasboden der Grube: EIN Haufen Gems. Jede genommene Hand zahlt hinein, mehr für mehr Punkte, aber gedämpft: 100 × log10(1 + Punkte / Ziel der Runde), mal Faktor, mal einem kleinen Zufall. Zehnmal das Ziel bringt etwa 100, 10^50-mal das Ziel 5000. In der Boss-Runde zahlt jede Hand doppelt, der Sieg noch einmal einen festen Betrag. Sein Wert ist die Summe der Gems; genommen wird er nur nach einem Boss-Sieg. Die Leiste auf dem Rahmen der Grube nennt Faktor und Wert. Ein Fumble läßt die Hälfte der Gems durch den Abfluss fallen.",
+		"Der Schatz unter dem Glasboden der Grube: Gems, gemischt in EINER Schale. Jede genommene Hand zahlt hinein, mehr für mehr Punkte, aber gedämpft: 100 × log10(1 + Punkte / Ziel der Runde), mal Faktor, mal einem kleinen Zufall. Zehnmal das Ziel bringt etwa 100, 10^50-mal das Ziel 5000. In der Boss-Runde zahlt jede Hand doppelt, der Sieg noch einmal einen festen Betrag. Eine große Hand kann statt Gems einen Sofortgewinn bringen; er liegt als Beute neben den Gems. Sein Wert ist die Summe der Gems; genommen wird er nur nach einem Boss-Sieg, dann kaufen die Gems Gewinne. Die Leiste auf dem Rahmen der Grube nennt Faktor und Wert, die Gewinntafel rechts daneben, was er heute kauft. Ein Fumble läßt die Hälfte der Gems und mit derselben Chance jedes Stück Beute durch den Abfluss fallen.",
 		CAT_BEGRIFFE)
 	_add(GEMS, "Gems",
 		"Die eine Währung des Topfs, gestückelt 2-5-10: klein weiß 1, saphirblau 2, golden 5, pink 10; mittel 20, 50, 100; groß 200, 500, 1000 in denselben Farben. Ein prismatischer 5000er entsteht nur, wenn mehr als %s Gems liegen: dann verschmelzen die kleinsten wertgleich zu größeren. Fast alle Gems sind klein, jedes ist ein Brillant, eine Quarzspitze oder ein Rosenschliff. Ihre Summe ist der Wert des Topfs; was beim Nehmen übrig bleibt, liegt neu gestückelt wieder im Topf." % [
 			PotReadoutView.group_digits(Pot.GEM_CAP)],
 		CAT_BEGRIFFE)
 	_add(FAKTOR, "Faktor (Topf)",
-		"Vervielfacht jede Einzahlung in den Topf, nie das Umwandeln. Er beginnt bei ×1, steigt um 0,5 je geschaffter Runde bis ×3, fällt beim Nehmen auf ×1 und sinkt mit jedem Fumble um 1.",
+		"Vervielfacht jede Einzahlung in den Topf, nie die Preise der Gewinne. Er beginnt bei ×1, steigt um 0,5 je geschaffter Runde bis ×3, fällt beim Nehmen auf ×1 und sinkt mit jedem Fumble um 1.",
+		CAT_BEGRIFFE)
+	_add(BEUTE, "Beute",
+		"Fertige Stücke im Topf: ein Sofortgewinn legt sie schon während der Runde in den Schacht, wo sie still um die Gems liegen. Ein Fumble kann sie zerstören: jedes Stück fällt für sich mit derselben Chance durch den Abfluss wie die Gems, mit Backup seltener. Ein verziehener Fumble nimmt nichts, ein verlorener Boss alles. Nach dem Boss-Sieg gehört die ganze Beute dir, auch mit Live-System.",
+		CAT_BEGRIFFE)
+	_add(GEWINN, "Gewinn (Topf)",
+		"Was der Topf nach einem Boss-Sieg auszahlt: Stücke nach Seltenheit, jede Stufe zu ihrem Topf-Preis in Gems: %s. Der Wert wird von oben nach unten ausgegeben, so viele Stücke der höchsten Stufe wie möglich, vom Rest die nächste; was unter dem kleinsten Preis bleibt, liegt weiter als Gems im Topf. Die Art jedes Stücks würfelt der Tisch: Zahlen-, Sonder- oder Material-Stempel, ein Modul, eine Seele, legendär auch ein Charm; Seelen sind in jeder Stufe am seltensten. Gewählt wird nichts. Die Gewinntafel rechts der Grube nennt je Seltenheit den Preis und JETZT: wie viele Stücke der Topf heute kaufen würde." % prize_ladder(false),
+		CAT_BEGRIFFE)
+	_add(SOFORTGEWINN, "Sofortgewinn",
+		"Erreicht der Gem-Wert EINER genommenen Hand einen Hand-Preis, die Hälfte des Topf-Preises (%s), wird er mit %d %% Chance sofort zu einem Stück der höchsten Stufe, die er bezahlt. Es fällt fertig aus dem Einlauf als Beute in den Topf, der Rest der Hand fällt als Gems. Jede passende Hand würfelt für sich, ohne Grenze je Runde. Billiger als nach dem Boss, aber die Beute liegt bis dahin im Fumble-Risiko." % [
+			prize_ladder(true), roundi(PotPrize.MINT_CHANCE * 100.0)],
 		CAT_BEGRIFFE)
 	_add(ENTSCHEIDUNG, "Topf nehmen",
-		"Nach einem Boss-Sieg, vor dem Kassieren, steigen die Gems aus der Schale und verschmelzen zu einem Licht. Es teilt sich in drei Bündel desselben Werts: KASSE (Geld und Energie), WARE (Stempel und Module) und HAUPTGEWINN (eine Seelen-Karte, sonst das teuerste Stück). Du wählst eines; ist der Topf zu klein für Ware, zahlt die Kasse von selbst. Geld geht ins Chip-Tray, Energie in die Bank (über dem Speicher wird sie Geld), Stempel und Seelen ins Lager, Module auf ihre Chips. Der Faktor fällt auf ×1. Wer den Boss aufschiebt, füllt den Topf eine Runde länger; wer am Boss scheitert, verliert ihn mit dem Lauf.",
+		"Nach einem Boss-Sieg, vor dem Kassieren, nimmst du den Topf, ohne Wahl. Zuerst steigt die Beute durchs Glas. Dann verschmelzen die Gems zu einem Licht, das seine Gewinne von der höchsten Seltenheit abwärts einzeln auswirft, zum Preis der Gewinntafel; was übrig bleibt, fällt als Gems zurück in den Topf. Stempel und Seelen fliegen ins Lager, Charms in einen freien Projektor, Module bleiben zum Stecken in der Grube; was keinen Platz mehr findet, zahlt seinen Ladenpreis als Geld. Der Faktor fällt auf ×1. Wer den Boss aufschiebt, füllt den Topf eine Runde länger; wer am Boss scheitert, verliert ihn samt Beute mit dem Lauf.",
 		CAT_BEGRIFFE)
 	_add(EXPANSION, "Expansion",
 		"Eine kleine Maschine am Rand der Grube, die eine Regel des Spiels ändert. Höchstens zwei je Lauf: nach Boss 1 und 2 liegen bis zu drei zur Wahl, eine steckst du ein. Jede hat fünf Steckplätze für Patches. Alle zehn stehen unter Expansions im Index.",
@@ -401,7 +420,7 @@ static func _build_concepts() -> void:
 		"Der legendäre Patch einer Expansion: er ändert ihr Verhalten grundlegend und steckt höchstens einmal je Expansion. Nach Boss 4 liegt Firmware zur Wahl, sonst steht sie selten und teuer im Patch-Feld. Manche Firmware schaltet gewöhnliche Patches derselben Expansion ab.",
 		CAT_BEGRIFFE)
 	_add(SELTENHEIT, "Seltenheit",
-		"Die Stufe eines Patches: Normal (grau), Ungewöhnlich (grün), Selten (blau), Episch (violett), Legendär (orange). Sie bestimmt die Zahl des Patches und seinen Preis; die LED an der Kachel zeigt sie.",
+		"Die Stufe eines Patches: Normal (grau), Ungewöhnlich (grün), Selten (blau), Episch (violett), Legendär (orange). Sie bestimmt die Zahl des Patches und seinen Preis; die LED an der Kachel zeigt sie. Stempel, Module und Seelen kennen vier: gewöhnlich, selten, episch, legendär; beim Stempel bestimmt sie Form, Wert und Preis, die Lampe am Riegel zeigt sie.",
 		CAT_BEGRIFFE)
 	_add(PATCH_FELD, "Patch-Feld",
 		"Der Platz neben den Charms im Regal: ein Patch für eine deiner Expansions, je Besuch des Ladens neu. Ohne Expansion bleibt das Feld leer. Firmware liegt nur aus, wenn ihre Expansion noch keine trägt.",
@@ -450,6 +469,14 @@ static func _build_items() -> void:
 		_add("part:%s" % part.id, part.display_name, part_body(part), CAT_MODULE)
 	for expansion in Expansion.all():
 		_add("expansion:%s" % expansion.id, expansion.display_name, expansion_body(expansion.id), CAT_EXPANSIONS)
+
+## Die Preisleiter als Text, oben zuerst: Topf-Preis oder Hand-Preis.
+static func prize_ladder(hand: bool) -> String:
+	var parts: Array[String] = []
+	for tier in PotPrize.TIERS:
+		var price := PotPrize.hand_price(tier) if hand else PotPrize.price(tier)
+		parts.append("%s %s" % [Pack.rarity_name(tier), PotReadoutView.group_digits(price)])
+	return ", ".join(parts)
 
 ## Regel einer Expansion, dazu ihre Patches und Firmware beim Namen.
 static func expansion_body(expansion_id: String) -> String:

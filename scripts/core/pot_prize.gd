@@ -1,0 +1,242 @@
+class_name PotPrize
+extends RefCounted
+## Die Gewinne des Topfs (docs/plan_topf_beute.md): EINE Preisleiter nach Seltenheit. Nach dem Boss
+## zum Topf-Preis von oben nach unten, eine große Hand prägt zum Hand-Preis als Beute. Rein.
+
+## Stufen von oben nach unten, je Seltenheit (Pack.RARITY_*) ihr Topf-Preis in Gems. [U]
+const TIERS: Array[int] = [Pack.RARITY_LEGENDARY, Pack.RARITY_EPIC, Pack.RARITY_RARE, Pack.RARITY_COMMON]
+const PRICES := {Pack.RARITY_LEGENDARY: 8000, Pack.RARITY_EPIC: 2400, Pack.RARITY_RARE: 800,
+	Pack.RARITY_COMMON: 300}
+## Der Hand-Preis ist immer dieser Anteil des Topf-Preises.
+const HAND_RATE := 0.5
+## Chance, daß eine Hand über einem Hand-Preis prägt; static var, damit Tests sie festhalten. [U]
+static var MINT_CHANCE := 0.3
+
+const ITEM_STAMP := "stamp"
+const ITEM_PART := "part"
+const ITEM_SOUL := "soul"
+const ITEM_CHARM := "charm"
+
+## Arten der Chancen-Tabelle; TYPE_NUMBER trägt ab Selten auch die Sonderstempel.
+const TYPE_NUMBER := "number"
+const TYPE_MATERIAL := "material"
+const TYPE_PART := "part"
+const TYPE_CHARM := "charm"
+const TYPE_SOUL := "soul"
+const TYPES: Array[String] = [TYPE_NUMBER, TYPE_MATERIAL, TYPE_PART, TYPE_CHARM, TYPE_SOUL]
+## Prozent je Art und Stufe; die Seele ist überall die kleinste, Charms nur legendär. [U]
+const TYPE_WEIGHTS := {
+	Pack.RARITY_COMMON: {TYPE_NUMBER: 35, TYPE_MATERIAL: 30, TYPE_PART: 25, TYPE_CHARM: 0, TYPE_SOUL: 10},
+	Pack.RARITY_RARE: {TYPE_NUMBER: 30, TYPE_MATERIAL: 30, TYPE_PART: 28, TYPE_CHARM: 0, TYPE_SOUL: 12},
+	Pack.RARITY_EPIC: {TYPE_NUMBER: 25, TYPE_MATERIAL: 30, TYPE_PART: 30, TYPE_CHARM: 0, TYPE_SOUL: 15},
+	Pack.RARITY_LEGENDARY: {TYPE_NUMBER: 22, TYPE_MATERIAL: 25, TYPE_PART: 25, TYPE_CHARM: 16, TYPE_SOUL: 12},
+}
+## Anteil der Sonderstempel unter TYPE_NUMBER, soweit es welche dieser Seltenheit gibt.
+const SPECIAL_SHARE := 0.25
+## Rundungs-Spiel gegen 0,999…
+const EPS := 0.000001
+
+static func price(tier: int) -> int:
+	return int(PRICES.get(tier, 0))
+
+static func hand_price(tier: int) -> int:
+	return int(floor(float(price(tier)) * HAND_RATE + EPS))
+
+## Die höchste Stufe, die ein Hand-Wert zum Hand-Preis bezahlt (−1 = keine).
+static func hand_tier(value: int) -> int:
+	for tier in TIERS:
+		if value >= hand_price(tier):
+			return tier
+	return -1
+
+## Stückzahl je Stufe in TIERS-Folge (oben zuerst), wenn worth von oben nach unten ausgegeben wird.
+static func counts(worth: int) -> Array[int]:
+	var out: Array[int] = []
+	var rest := maxi(worth, 0)
+	for tier in TIERS:
+		var n := rest / price(tier)
+		out.append(n)
+		rest -= n * price(tier)
+	return out
+
+## Was nach dem Ausgeben von worth als Gems bleibt.
+static func rest_of(worth: int) -> int:
+	var rest := maxi(worth, 0)
+	for tier in TIERS:
+		rest %= price(tier)
+	return rest
+
+## Summe der Topf-Preise dieser Stücke.
+static func spent(items: Array) -> int:
+	var total := 0
+	for item: Dictionary in items:
+		total += price(int(item.get("tier", 0)))
+	return total
+
+## Die Stücke für worth, von oben nach unten; jedes würfelt seine Art und sein Stück.
+static func roll(run: GameRun, worth: int, rng: RandomNumberGenerator = null) -> Array[Dictionary]:
+	var room := room_of(run)
+	var out: Array[Dictionary] = []
+	var numbers := counts(worth)
+	for i in TIERS.size():
+		for k in numbers[i]:
+			out.append(roll_piece(run, TIERS[i], rng, room))
+	return out
+
+## Was frei ist: Steckplätze und Projektoren ohne die liegende Beute, gehaltene Seelen und Charms samt Beute.
+## Ohne Lauf (Tests): alles frei. roll_piece schreibt hinein, was es greift.
+static func room_of(run: GameRun) -> Dictionary:
+	var souls: Array[String] = []
+	var charms: Array[String] = []
+	var parts := -1
+	var projectors := -1
+	var pool := Charm.offerable(Charm.all(), [] as Array[String])
+	if run != null:
+		souls = run.owned_essence_ids()
+		for charm in run.owned_charms:
+			charms.append(charm.id)
+		parts = maxi(0, run.free_socket_count() - run.pending_parts.size())
+		projectors = maxi(0, run.charm_capacity() - run.owned_charms.size())
+		pool = Charm.offerable(Charm.all(), run.pool_essence_ids())
+		for item: Dictionary in run.pot.loot:
+			match String(item.get("kind", "")):
+				ITEM_PART:
+					parts = maxi(0, parts - 1)
+				ITEM_CHARM:
+					projectors = maxi(0, projectors - 1)
+					charms.append((item["charm"] as Charm).id)
+				ITEM_SOUL:
+					souls.append((item["pack"] as Pack).essence_id)
+	return {"parts": parts, "projectors": projectors, "souls": souls, "charms": charms, "charm_pool": pool}
+
+## Geht diese Art in dieser Stufe gerade? Stempel immer.
+static func type_open(type: String, tier: int, room: Dictionary) -> bool:
+	match type:
+		TYPE_PART:
+			return int(room["parts"]) != 0 and not _parts_of(tier).is_empty()
+		TYPE_CHARM:
+			return int(room["projectors"]) != 0 and not _charms_of(tier, room).is_empty()
+		TYPE_SOUL:
+			return not _souls_of(tier, room).is_empty()
+	return true
+
+## Die Art eines Stücks nach TYPE_WEIGHTS über die Arten, die gehen.
+static func roll_type(run: GameRun, tier: int, rng: RandomNumberGenerator = null, room: Dictionary = {}) -> String:
+	if room.is_empty():
+		room = room_of(run)
+	var weights: Dictionary = TYPE_WEIGHTS.get(tier, TYPE_WEIGHTS[Pack.RARITY_COMMON])
+	var total := 0
+	for type in TYPES:
+		if type_open(type, tier, room):
+			total += int(weights.get(type, 0))
+	var pick := (rng.randi_range(1, total) if rng != null else randi_range(1, total))
+	for type in TYPES:
+		if type_open(type, tier, room):
+			pick -= int(weights.get(type, 0))
+			if pick <= 0:
+				return type
+	return TYPE_NUMBER
+
+## EIN Stück genau dieser Seltenheit: {kind, tier, pack | part | charm}.
+static func roll_piece(run: GameRun, tier: int, rng: RandomNumberGenerator = null, room: Dictionary = {}) -> Dictionary:
+	if room.is_empty():
+		room = room_of(run)
+	match roll_type(run, tier, rng, room):
+		TYPE_MATERIAL:
+			return {"kind": ITEM_STAMP, "tier": tier, "pack": Pack.material_pack(rng, tier)}
+		TYPE_PART:
+			_use(room, "parts")
+			return {"kind": ITEM_PART, "tier": tier, "part": ComboPart.pick_weighted(_parts_of(tier), rng).instantiate()}
+		TYPE_CHARM:
+			var charms := _charms_of(tier, room)
+			var charm := charms[_index(charms.size(), rng)]
+			_use(room, "projectors")
+			(room["charms"] as Array[String]).append(charm.id)
+			return {"kind": ITEM_CHARM, "tier": tier, "charm": charm}
+		TYPE_SOUL:
+			var souls := _souls_of(tier, room)
+			var soul := souls[_index(souls.size(), rng)]
+			(room["souls"] as Array[String]).append(soul)
+			return {"kind": ITEM_SOUL, "tier": tier, "pack": Pack.essence_card(soul)}
+	var special: Pack = null
+	if tier >= Pack.RARITY_RARE and (rng.randf() if rng != null else randf()) < SPECIAL_SHARE:
+		special = special_stamp(tier, rng)
+	return {"kind": ITEM_STAMP, "tier": tier, "pack": special if special != null else Pack.number_pack(rng, tier)}
+
+## Ein Sonderstempel genau dieser Seltenheit (null = es gibt keinen): Pfeil, Katalysatoren, Operatoren.
+static func special_stamp(tier: int, rng: RandomNumberGenerator = null) -> Pack:
+	var keys: Array[String] = []
+	if Pack.POINTER_RARITY == tier:
+		keys.append(Engraving.POINTER)
+	for id in Pack.catalyst_ids():
+		if Pack.catalyst_rarity(id) == tier:
+			keys.append(id)
+	for op_id: String in StampNet.OPERATOR_IDS:
+		if StampNet.operator_rarity(op_id) == tier:
+			keys.append(op_id)
+	if keys.is_empty():
+		return null
+	var key := keys[_index(keys.size(), rng)]
+	if key == Engraving.POINTER:
+		return Pack.fixed_engraving_pack(Engraving.by_id(Engraving.POINTER), Pack.ENGRAVING_PACK_COUNT,
+			Pack.SPECIAL_PRICE, rng)
+	if Pack.catalyst_ids().has(key):
+		return Pack.catalyst(key)
+	return Pack.operator_pack(key, rng)
+
+## Ladenpreis eines Stücks in $ (zahlt, wenn ein Modul oder Charm keinen Platz mehr findet).
+static func shop_price(item: Dictionary) -> int:
+	match String(item.get("kind", "")):
+		ITEM_PART:
+			return (item["part"] as ComboPart).price
+		ITEM_CHARM:
+			return (item["charm"] as Charm).price
+		ITEM_STAMP, ITEM_SOUL:
+			return (item["pack"] as Pack).price
+	return 0
+
+## Gleiche Zusammensetzung (Art und Seltenheit je Stück) heißt gleicher Satz.
+static func signature(items: Array) -> Array:
+	var out: Array = []
+	for item: Dictionary in items:
+		out.append([String(item.get("kind", "")), int(item.get("tier", 0))])
+	return out
+
+## Ein Platz weniger frei (−1 = unbegrenzt bleibt).
+static func _use(room: Dictionary, key: String) -> void:
+	if int(room[key]) > 0:
+		room[key] = int(room[key]) - 1
+
+static func _parts_of(tier: int) -> Array[ComboPart]:
+	var key := Pack.RARITY_KEYS[clampi(tier, 0, Pack.RARITY_LEGENDARY)]
+	var out: Array[ComboPart] = []
+	for part in ComboPart.pool(false):
+		if part.rarity == key:
+			out.append(part)
+	# Legendäre Module gibt es nur im Schwarzmarkt: dann greift der Topf dort.
+	if out.is_empty():
+		for part in ComboPart.all():
+			if part.rarity == key:
+				out.append(part)
+	return out
+
+static func _charms_of(tier: int, room: Dictionary) -> Array[Charm]:
+	var out: Array[Charm] = []
+	if tier != Pack.RARITY_LEGENDARY:
+		return out
+	var held: Array[String] = room["charms"]
+	for charm: Charm in room["charm_pool"]:
+		if charm.rarity == Charm.RARITY_LEGENDARY and not held.has(charm.id):
+			out.append(charm)
+	return out
+
+static func _souls_of(tier: int, room: Dictionary) -> Array[String]:
+	var held: Array[String] = room["souls"]
+	var out: Array[String] = []
+	for essence in Essence.tradeable():
+		if int(essence.rarity) == tier and not held.has(essence.id):
+			out.append(essence.id)
+	return out
+
+static func _index(size: int, rng: RandomNumberGenerator) -> int:
+	return rng.randi_range(0, size - 1) if rng != null else randi_range(0, size - 1)

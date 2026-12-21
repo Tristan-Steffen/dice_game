@@ -40,14 +40,13 @@ const RATIO_CAP := 1e300
 ## Faktor = 1 + KEEP_GAIN × keeps, höchstens MAX_KEEPS (×3).
 const KEEP_GAIN := 0.5
 const MAX_KEEPS := 4
-## Nehmen: ein Topf vom Wert TAKE_REF kauft TAKE_REF_DOLLARS, die Kaufkraft wächst mit der Wurzel (1k → $20, 10k → $63, 100k → $200).
-const TAKE_REF := 1000.0
-const TAKE_REF_DOLLARS := 20.0
 ## Rundungs-Spiel gegen 2,4 = 2,3999…
 const EPS := 0.000001
 
 var gems := empty_gems()
 var keeps := 0
+## Geprägte Stücke (PotPrize: kind, tier, pack | part | charm), die bis zum Boss im Topf liegen.
+var loot: Array[Dictionary] = []
 
 func factor() -> float:
 	return 1.0 + KEEP_GAIN * float(keeps)
@@ -180,26 +179,44 @@ func value() -> int:
 func value_with(bonus := 0.0) -> int:
 	return int(floor(float(value()) * (1.0 + maxf(bonus, 0.0)) + EPS))
 
-## Was ein Topf vom Wert worth beim Nehmen kauft (Wert-Punkte): Wurzel-Kurve, nie mehr als worth.
-static func take_budget(worth: int) -> int:
-	if worth <= 0:
-		return 0
-	var budget := TAKE_REF_DOLLARS * float(PotBundle.POINTS_PER_DOLLAR) * sqrt(float(worth) / TAKE_REF)
-	return mini(worth, floori(budget + EPS))
-
-## Gibt spent vom Budget aus (take_budget des Werts samt bonus); der Rest des Budgets wird neu
-## gestückelt, der Faktor fällt auf ×1. {value, budget, spent, left}.
-func take(spent: int, bonus := 0.0, rng: RandomNumberGenerator = null) -> Dictionary:
+## Gibt amount vom Wert samt bonus aus; der Rest, auf den echten Wert zurückgerechnet und nie mehr als
+## liegt, wird neu gestückelt und verschmolzen. Der Faktor bleibt. {value, spent, left}.
+func spend(amount: int, bonus := 0.0, rng: RandomNumberGenerator = null) -> Dictionary:
 	var worth := value_with(bonus)
-	var budget := take_budget(worth)
-	var used := clampi(spent, 0, budget)
-	gems = empty_gems()
-	add_value(budget - used, rng)
-	fuse()
-	keeps = 0
-	return {"value": worth, "budget": budget, "spent": used, "left": budget - used}
+	var used := clampi(amount, 0, worth)
+	var left := mini(value(), int(floor(float(worth - used) / (1.0 + maxf(bonus, 0.0)) + EPS)))
+	if left != value():
+		gems = empty_gems()
+		add_value(left, rng)
+		fuse()
+	return {"value": worth, "spent": used, "left": left}
 
-## Leert die Gems; liefert, was lag. Der Faktor bleibt.
+func add_loot(item: Dictionary) -> void:
+	if not item.is_empty():
+		loot.append(item)
+
+## Leert die Beute; liefert, was lag.
+func clear_loot() -> Array[Dictionary]:
+	var out := loot.duplicate()
+	loot = []
+	return out
+
+## Jedes Stück fällt für sich mit der Chance share; liefert die verlorenen.
+func shatter_loot(share: float, rng: RandomNumberGenerator = null) -> Array[Dictionary]:
+	var lost: Array[Dictionary] = []
+	var kept: Array[Dictionary] = []
+	for item in loot:
+		var falls := share >= 1.0
+		if share > 0.0 and not falls:
+			falls = (rng.randf() if rng != null else randf()) < share
+		if falls:
+			lost.append(item)
+		else:
+			kept.append(item)
+	loot = kept
+	return lost
+
+## Leert die Gems; liefert, was lag. Faktor und Beute bleiben.
 func clear() -> Dictionary:
 	var out := gems.duplicate()
 	gems = empty_gems()

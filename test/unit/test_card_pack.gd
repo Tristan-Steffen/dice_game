@@ -63,8 +63,8 @@ func test_special_packs_hold_only_special_cards() -> void:
 			assert_eq(Pack.shelf_of(card), Pack.SHELF_SPECIAL, "nur Sonderbestand")
 	assert_eq(CardPack.make(CardPack.SORT_SPECIAL, CardPack.QUALITY_ROYAL).quality,
 		CardPack.QUALITY_STANDARD, "das Sonder-Paket gibt es nur in Standard")
-	assert_eq(CardPack.make(CardPack.SORT_SPECIAL).guaranteed_tier(), -1,
-		"Sonder-Stempel kennen keine Größe, also keine Garantie")
+	assert_eq(CardPack.make(CardPack.SORT_SPECIAL).guaranteed_rarity(), -1,
+		"Sonder-Stempel tragen ihre feste Seltenheit, also keine Garantie")
 
 func test_regular_sorts_hold_only_their_own_cards() -> void:
 	var expected := {CardPack.SORT_NUMBER: Pack.TYPE_NUMBER,
@@ -75,30 +75,39 @@ func test_regular_sorts_hold_only_their_own_cards() -> void:
 				assert_eq(card.type, String(expected[pack_sort]), pack_sort)
 				assert_false(card.is_catalyst() or card.is_operator(), "keine Sonderware")
 
-func test_fine_and_royal_keep_their_guarantee_among_the_options() -> void:
+func test_royal_keeps_its_guarantee_among_the_options() -> void:
+	assert_eq(CardPack.make(CardPack.SORT_NUMBER, CardPack.QUALITY_FINE).guaranteed_rarity(), -1)
 	for pack_sort: String in [CardPack.SORT_NUMBER, CardPack.SORT_MATERIAL]:
 		for seed_value in 60:
-			var fine := CardPack.roll_contents(CardPack.make(pack_sort, CardPack.QUALITY_FINE),
-				_rng(seed_value))
 			var royal := CardPack.roll_contents(CardPack.make(pack_sort, CardPack.QUALITY_ROYAL),
 				_rng(seed_value + 1000))
-			assert_true(_max_tier(fine) >= Pack.TIER_GROSS, "Edel: mindestens eine Große")
-			assert_true(_max_tier(royal) >= Pack.TIER_KOLOSSAL, "Royal: eine Kolossale")
+			assert_true(_max_rarity(royal) >= Pack.RARITY_EPIC, "Royal: eine ab episch")
 
-func test_quality_lifts_the_card_sizes() -> void:
+## Die Gewichte je Güte sind die Tabelle: Standard 70/25/5/0, Edel 40/40/17/3, Royal 15/40/35/10.
+func test_quality_rarity_weights_are_the_table() -> void:
+	assert_eq(CardPack.QUALITY_RARITY_WEIGHTS, [[70, 25, 5, 0], [40, 40, 17, 3], [15, 40, 35, 10]])
+
+func test_quality_lifts_the_card_rarity() -> void:
 	var sums := [0, 0, 0]
 	for pack_quality in CardPack.QUALITIES:
 		for seed_value in 200:
 			for card in CardPack.roll_contents(CardPack.make(CardPack.SORT_NUMBER, pack_quality),
 					_rng(seed_value)):
-				sums[pack_quality] += card.tier
-	assert_gt(sums[1], sums[0], "Edel größer als Standard")
-	assert_gt(sums[2], sums[1], "Royal größer als Edel")
+				sums[pack_quality] += card.rarity
+	assert_gt(sums[1], sums[0], "Edel seltener als Standard")
+	assert_gt(sums[2], sums[1], "Royal seltener als Edel")
 
-func _max_tier(cards: Array[Pack]) -> int:
+## Standard gibt nie Legendäres.
+func test_standard_never_mints_legendary() -> void:
+	for seed_value in 150:
+		for pack_sort: String in [CardPack.SORT_NUMBER, CardPack.SORT_MATERIAL]:
+			var cards := CardPack.roll_contents(CardPack.make(pack_sort), _rng(seed_value))
+			assert_lt(_max_rarity(cards), Pack.RARITY_LEGENDARY, pack_sort)
+
+func _max_rarity(cards: Array[Pack]) -> int:
 	var best := -1
 	for card in cards:
-		best = maxi(best, card.tier)
+		best = maxi(best, card.rarity)
 	return best
 
 func test_no_duplicate_card_inside_one_pack() -> void:
@@ -132,9 +141,8 @@ func test_names_and_info_never_tell_the_contents() -> void:
 		"%s · Edel" % CardPack.sort_name(CardPack.SORT_MATERIAL))
 	var info := CardPack.info_body(CardPack.make(CardPack.SORT_NUMBER, CardPack.QUALITY_ROYAL))
 	assert_string_contains(info, CardPack.CHOICE_LINE)
-	assert_string_contains(info, "Kolossale")
-	assert_string_contains(info, "4 × 4")
-	assert_string_contains(CardPack.info_body(CardPack.make(CardPack.SORT_MATERIAL, CardPack.QUALITY_FINE)), "3 × 3")
+	assert_string_contains(info, "ab episch")
+	assert_false(info.contains("Kolossal") or info.contains("Groß"), "keine Größen mehr")
 	assert_false(info.contains("Glück"), "kein Glück mehr")
 
 ## Die Gewichte der Stempel-Bahnen im Laden: Zahlen 18, Material 12, Sonder 4.
@@ -150,7 +158,7 @@ func test_bargain_hunter_works_on_packs() -> void:
 	var ids: Array[String] = [Charm.BARGAIN_HUNTER]
 	assert_eq(CharmEffects.pack_price(20, "", ids), 14, "30 % weniger")
 
-## Die Debug-Lieferung würfelt auf hoher Stufe deutlich mehr große Karten als auf Stufe 1.
+## Die Debug-Lieferung würfelt auf hoher Stufe deutlich mehr seltene Karten als auf Stufe 1.
 func test_debug_cards_roll_at_the_given_tier() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
@@ -158,12 +166,12 @@ func test_debug_cards_roll_at_the_given_tier() -> void:
 	assert_eq(cards.size(), 120, "je Sorte 60: Zahlen und Material")
 	var big := 0
 	for card in cards:
-		if card.tier > Pack.TIER_NORMAL:
+		if card.rarity > Pack.RARITY_COMMON:
 			big += 1
 	rng.seed = 7
 	var low := 0
 	for card in GameRun.debug_cards(60, 1, rng):
-		if card.tier > Pack.TIER_NORMAL:
+		if card.rarity > Pack.RARITY_COMMON:
 			low += 1
 	assert_gt(big, low)
 
@@ -240,20 +248,15 @@ func test_the_soul_market_lifts_the_shop_souls() -> void:
 			lifted += card.essence_rarity()
 	assert_gt(lifted, plain)
 
-## Kolossal (4 × 4) kommt NUR aus einem Royal-Paket; alle losen Quellen enden bei Groß.
-func test_only_royal_mints_kolossal() -> void:
-	for pack_quality in [CardPack.QUALITY_STANDARD, CardPack.QUALITY_FINE]:
-		for seed_value in 150:
-			for pack_sort: String in [CardPack.SORT_NUMBER, CardPack.SORT_MATERIAL]:
-				var cards := CardPack.roll_contents(CardPack.make(pack_sort, pack_quality), _rng(seed_value))
-				assert_lt(_max_tier(cards), Pack.TIER_KOLOSSAL, "%s / %d" % [pack_sort, pack_quality])
-	var rng := _rng(5)
-	for i in 300:
-		assert_lt(Pack.roll_engraving_pack(Pack.roll_tier(rng), rng).tier, Pack.TIER_KOLOSSAL)
+## Lose Quellen nennen ihre Seltenheit: eine Wette zahlt die höchste, die ihr Wert trägt.
+func test_bet_cards_take_the_best_affordable_rarity() -> void:
 	for template: Dictionary in SideBet.TEMPLATES:
 		var bet := SideBet._from_template(template)
 		bet.payout_kind = SideBet.Payout.PACKS
 		for factor in [1.0, 2.0, 5.0]:
-			assert_lt(bet.reward_tier(factor), Pack.TIER_KOLOSSAL)
+			var rarity := bet.reward_rarity(factor)
+			assert_lte(bet.card_price(rarity), maxi(bet.payout_value(factor), bet.card_price(Pack.RARITY_COMMON)))
+			if rarity < Pack.RARITY_LEGENDARY:
+				assert_gt(bet.card_price(rarity + 1), bet.payout_value(factor))
 			for card in bet.reward_cards(factor):
-				assert_lt(card.tier, Pack.TIER_KOLOSSAL)
+				assert_eq(card.rarity, rarity)

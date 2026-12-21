@@ -49,18 +49,6 @@ static func pack_tint(pack: Pack) -> Color:
 		return GOLD
 	return tint_of(Pack.shelf_of(pack))
 
-## ... nach Größe getönt.
-static func card_shade(shelf: String, tier: int) -> Color:
-	return tier_shade(tint_of(shelf), tier)
-
-## Die GRÖSSE ist die Sättigung: entsättigt wird zum Grau gleicher Helligkeit.
-const TIER_SATURATION := [0.55, 0.8, 1.0]
-
-static func tier_shade(base: Color, tier: int) -> Color:
-	var grey := base.get_luminance()
-	var share: float = TIER_SATURATION[clampi(tier, 0, TIER_SATURATION.size() - 1)]
-	return Color(grey, grey, grey, base.a).lerp(base, share)
-
 ## Die Farbe eines PAKETS (CardPack-Sorte): die Sortenfarbe seiner Karten.
 static func card_pack_tint(card_pack_sort: String) -> Color:
 	if card_pack_sort == CardPack.SORT_SOUL:

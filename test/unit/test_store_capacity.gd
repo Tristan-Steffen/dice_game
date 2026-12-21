@@ -99,7 +99,7 @@ func test_a_pack_stake_frees_its_own_places() -> void:
 	bet.stake_kind = SideBet.Stake.PACKS
 	bet.stake_packs = 1
 	bet.stake_pack_type = Pack.TYPE_NUMBER
-	bet.stake_pack_tier = Pack.TIER_NORMAL
+	bet.stake_pack_rarity = Pack.RARITY_COMMON
 	assert_true(run.can_place_side_bet(bet), "der Einsatz macht seinen Platz frei")
 
 func test_a_full_store_blocks_the_secret_cards() -> void:

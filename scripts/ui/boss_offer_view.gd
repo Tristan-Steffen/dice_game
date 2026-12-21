@@ -16,7 +16,9 @@ const GOAL_SHARE := "%d %% des Blinds"
 const REWARD_WORD := "Lohn"
 const POT_LINE := "Topf: Wert %s"
 const DEPOSIT_LINE := "Boss zahlt %s Gems ein"
-const MERGE_LINE := "dann bis zu drei Bündel zur Wahl"
+const PRIZE_HEAD := "Gewinne heute:"
+const NO_PRIZE := "noch keine"
+const LOOT_LINE := "Beute: %d %s"
 const ACCEPT_NOTE := "Boss-Runde, Blind bleibt"
 const POSTPONE_NOTE := "Blind +%d %% · Boss zahlt %s"
 const CARD_BG := Color(0.07, 0.06, 0.16, 0.96)
@@ -195,7 +197,31 @@ func pot_line() -> String:
 func deposit_line() -> String:
 	return DEPOSIT_LINE % PotReadoutView.group_digits(int(offer().get("boss_gems", 0)))
 
-## Der Lohn: der Topf und seine Einzahlung, die Bündel, dazu Expansion / Patch / Firmware / Finale.
+## „Beute: 2 Stücke“ ("" ohne Beute): was die Hände schon geprägt haben.
+func loot_line() -> String:
+	var loot := int(offer().get("loot", 0))
+	return LOOT_LINE % [loot, "Stück" if loot == 1 else "Stücke"] if loot > 0 else ""
+
+## Was der Wert heute nach dem Boss kauft (ohne die Einzahlung), je Stufe in ihrer Farbe.
+func prize_parts() -> Array[Dictionary]:
+	var counts: Array = offer().get("counts", [])
+	var out: Array[Dictionary] = []
+	for i in mini(counts.size(), PotPrize.TIERS.size()):
+		if int(counts[i]) > 0:
+			out.append({"text": "%d %s" % [int(counts[i]), Pack.rarity_name(PotPrize.TIERS[i]).capitalize()],
+				"color": Pack.rarity_color(PotPrize.TIERS[i])})
+	if out.is_empty():
+		out.append({"text": NO_PRIZE, "color": CasinoStyle.CARD_MUTED})
+	return out
+
+## „Gewinne heute: 2 Selten, 1 Gewöhnlich“ in einem Satz.
+func prize_line() -> String:
+	var words: Array[String] = []
+	for part in prize_parts():
+		words.append(String(part["text"]))
+	return "%s %s" % [PRIZE_HEAD, ", ".join(words)]
+
+## Der Lohn: der Topf und seine Einzahlung, die Gewinne, dazu Expansion / Patch / Firmware / Finale.
 func _reward_block(u: float) -> Control:
 	var block := _column(u, 1.3)
 	block.name = "Reward"
@@ -205,10 +231,28 @@ func _reward_block(u: float) -> Control:
 	deposit.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	deposit.custom_minimum_size.x = 1.0
 	block.add_child(deposit)
-	block.add_child(_label("Merge", MERGE_LINE, u * WORD_UNITS, CasinoStyle.CARD_MUTED, HORIZONTAL_ALIGNMENT_CENTER))
+	if loot_line() != "":
+		block.add_child(_label("Loot", loot_line(), u * WORD_UNITS, CasinoStyle.CARD_TEXT, HORIZONTAL_ALIGNMENT_CENTER))
+	block.add_child(_prize_flow(u))
 	block.add_child(_label("Machine", reward_of(boss_number()), u * REWARD_UNITS, CasinoStyle.GOLD,
 		HORIZONTAL_ALIGNMENT_CENTER))
 	return block
+
+## Die Gewinne als Wörter in ihrer Seltenheit; sie brechen um, statt die Spalte zu sprengen.
+func _prize_flow(u: float) -> HFlowContainer:
+	var flow := HFlowContainer.new()
+	flow.name = "Prizes"
+	flow.alignment = FlowContainer.ALIGNMENT_CENTER
+	flow.add_theme_constant_override("h_separation", int(u * 0.8))
+	flow.add_theme_constant_override("v_separation", 0)
+	flow.custom_minimum_size.x = 1.0
+	flow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	flow.add_child(_label("Head", PRIZE_HEAD, u * WORD_UNITS, CasinoStyle.CARD_MUTED))
+	var parts := prize_parts()
+	for i in parts.size():
+		var text := String(parts[i]["text"]) + ("," if i < parts.size() - 1 else "")
+		flow.add_child(_label("Tier%d" % i, text, u * WORD_UNITS, parts[i]["color"]))
+	return flow
 
 ## Ein Knopf mit Wort und Kosten darunter.
 func _choice_button(parent: Control, node_name: String, text: String, note: String, accent: Color,

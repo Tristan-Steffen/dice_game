@@ -186,7 +186,7 @@ func test_postponing_starts_a_normal_round() -> void:
 	assert_eq(run.postponed, 1)
 	assert_eq(run.leg_round, GameRun.LEG_ROUNDS + 1)
 
-func test_a_passed_boss_round_pays_the_pot_and_offers_bundles() -> void:
+func test_a_passed_boss_round_pays_the_pot_and_rolls_prizes() -> void:
 	_to_boss_offer()
 	run.postpone_boss()
 	run.advance_round()
@@ -200,13 +200,14 @@ func test_a_passed_boss_round_pays_the_pot_and_offers_bundles() -> void:
 	assert_eq(int(result["boss_receipt"]["value"]), run.boss_pot_value(1) if run.postponed == 1 else int(result["boss_receipt"]["value"]))
 	assert_gt(int(result["boss_receipt"]["value"]), GameRun.BOSS_POT_GEMS, "je Aufschub mehr")
 	assert_eq(run.bosses_beaten, 1)
-	var offers: Array = result["pot_offers"]
-	assert_false(offers.is_empty())
-	assert_true(engine.take_pot(offers.size()).is_empty(), "ungültige Wahl bucht nichts")
-	var taken := engine.take_pot(offers.size() - 1)
+	var prizes: Array = result["pot_prizes"]
+	assert_eq(prizes.size(), run.pot_prizes.size())
+	assert_true(run.pot_payout_pending)
+	var taken := engine.take_pot()
 	assert_false(taken.is_empty())
-	assert_eq(String((taken["bundle"] as Dictionary)["id"]), String(offers[offers.size() - 1]["id"]))
+	assert_eq((taken["prizes"] as Array).size(), prizes.size(), "das gezeigte Stück ist das gebuchte")
 	assert_false(run.pot_payout_pending)
+	assert_true(engine.take_pot().is_empty(), "nur einmal")
 
 func test_every_take_pays_gems_by_its_points() -> void:
 	_fixed_pool([6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6])
@@ -216,10 +217,28 @@ func test_every_take_pays_gems_by_its_points() -> void:
 	var taken := engine.take(engine.best_selection())
 	var gems: Dictionary = taken["gems"]
 	var raw := Pot.hand_worth(float(taken["total"]), 5.0)
-	assert_between(int(gems["value"]), roundi(raw * 0.9) - 1, roundi(raw * 1.1) + 1)
+	assert_between(int(gems["hand"]), roundi(raw * 0.9) - 1, roundi(raw * 1.1) + 1)
 	assert_eq(run.pot.value(), int(gems["value"]))
 	assert_eq(run.bars_paid, run.stages_cleared(engine.hand_total), "die Balken zählen weiter")
 	assert_eq(run.pot.keeps, 0, "Einzahlen hebt den Faktor nicht")
+
+func test_a_big_hand_mints_loot_and_a_fumble_can_break_it() -> void:
+	_fixed_pool([6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6])
+	run.round_goal = 1
+	run.pot.keeps = 4
+	var chance := PotPrize.MINT_CHANCE
+	PotPrize.MINT_CHANCE = 1.0
+	engine.begin_round()
+	engine.throw()
+	var gems: Dictionary = engine.take(engine.best_selection())["gems"]
+	PotPrize.MINT_CHANCE = chance
+	assert_gte(int(gems["hand"]), PotPrize.hand_price(Pack.RARITY_COMMON))
+	assert_false((gems["loot"] as Dictionary).is_empty(), "die Hand prägt")
+	assert_eq(int(gems["value"]), int(gems["hand"]) - int(gems["minted"]))
+	assert_eq(run.pot.loot.size(), 1)
+	run.pot.gems[1] = 9
+	var lost := run.book_fumble(false, {"rng": RandomNumberGenerator.new()})
+	assert_eq((lost["loot_lost"] as Array).size() + run.pot.loot.size(), 1, "je Stück gezogen")
 
 func test_a_fumble_halves_the_points_and_the_gems() -> void:
 	_fixed_pool([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1])

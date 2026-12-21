@@ -212,16 +212,20 @@ func test_maintenance_pays_each_cleared_round() -> void:
 	assert_eq(int(r["money"]), 2)
 	assert_eq(run.money, 2)
 
-func test_snapshot_raises_the_value_when_taking() -> void:
+func test_snapshot_raises_the_value_and_lifts_a_tier() -> void:
+	run.pot.gems[100] = 16
+	assert_eq(PotPrize.counts(run.pot.value_with(run.rig.take_bonus())), [0, 0, 2, 0] as Array[int])
 	_install(Patch.SNAPSHOT, 2, LEG)
-	run.pot.gems[1] = 100
+	var boosted := floori(1600.0 * (1.0 + run.rig.take_bonus()) + 0.000001)
+	assert_eq(boosted, 2560)
+	assert_eq(run.pot_state()["counts"], [0, 1, 0, 0] as Array[int], "Snapshot hebt auf episch")
 	run.pot_payout_pending = true
-	var boosted := floori(100.0 * (1.0 + run.rig.take_bonus()) + 0.000001)
-	run.pot_offers = PotBundle.roll(run, Pot.take_budget(run.pot.value_with(run.rig.take_bonus())))
+	run.pot_prizes = PotPrize.roll(run, run.pot.value_with(run.rig.take_bonus()))
+	assert_eq(int(run.pot_prizes[0]["tier"]), Pack.RARITY_EPIC)
 	var r := run.take_pot()
-	assert_gt(boosted, 100)
 	assert_eq(int(r["value"]), boosted)
-	assert_eq(run.pot.value(), Pot.take_budget(boosted) - int((r["bundle"] as Dictionary)["spent"]))
+	assert_eq(int(r["spent"]), 2400)
+	assert_eq(run.pot.value(), 100, "160 Rest, auf den echten Wert zurückgerechnet")
 
 func test_live_system_is_never_taken_and_clears_each_leg() -> void:
 	_install(Patch.LIVE_SYSTEM)
@@ -233,6 +237,7 @@ func test_live_system_is_never_taken_and_clears_each_leg() -> void:
 	_win_boss()
 	assert_false(run.pot_payout_pending, "auch nach dem Boss nicht")
 	assert_true(run.take_pot().is_empty())
+	assert_eq(run.pot_state()["counts"], [0, 0, 0, 0] as Array[int], "die Tafel kauft nichts")
 	var held := run.pot.gems.duplicate()
 	run.advance_round()
 	assert_true(run.pot.is_empty(), "nach dem Boss beginnt er leer")
@@ -240,14 +245,30 @@ func test_live_system_is_never_taken_and_clears_each_leg() -> void:
 	assert_eq(run.last_leg_pot_cleared, held)
 	assert_gte(Pot.value_of(held), 30)
 
+func test_live_system_still_hands_out_the_loot() -> void:
+	_install(Patch.LIVE_SYSTEM)
+	run.pot.gems[100] = 30
+	run.pot.add_loot({"kind": PotPrize.ITEM_STAMP, "tier": 1, "pack": Pack.number_pack(null, 1)})
+	_win_boss()
+	assert_true(run.pot_payout_pending, "die Beute wartet")
+	assert_true(run.pot_prizes.is_empty(), "die Gems bleiben gesperrt")
+	var value := run.pot.value()
+	var r := run.take_pot()
+	assert_eq((r["loot"] as Array).size(), 1)
+	assert_eq(run.owned_packs.size(), 1)
+	assert_eq(run.pot.value(), value, "keine Gems ausgegeben")
+
 func test_cold_storage_trades_gems_for_the_factor() -> void:
 	_install(Patch.COLD_STORAGE)
 	run.pot.gems[1] = 30
 	run.pot.keeps = 2
+	run.pot.add_loot({"kind": PotPrize.ITEM_STAMP, "tier": 0, "pack": Pack.number_pack()})
 	run.round_goal = 100
 	run.round_points = 300
 	var f := run.book_fumble(false)
 	assert_eq(int(run.pot.gems[1]), 30, "Fumbles zerstören keine Gems")
+	assert_true((f["loot_lost"] as Array).is_empty())
+	assert_eq(run.pot.loot.size(), 1, "auch die Beute bleibt")
 	assert_almost_eq(float(f["factor"]), 1.0, 0.0001, "der Faktor fällt auf ×1")
 	run.apply_round_start_charms()
 	_win_boss()
@@ -267,6 +288,8 @@ func test_rollback_restores_the_table_and_keeps_the_pot() -> void:
 	engine.take(engine.best_selection())
 	var points := run.round_points
 	var gems := run.pot.gems.duplicate()
+	run.pot.add_loot({"kind": PotPrize.ITEM_STAMP, "tier": 0, "pack": Pack.number_pack()})
+	var loot := run.pot.loot.duplicate()
 	engine.throw()
 	var values := engine.values.duplicate()
 	var faces := engine.faces.duplicate()
@@ -279,6 +302,7 @@ func test_rollback_restores_the_table_and_keeps_the_pot() -> void:
 	assert_true(engine.has_rolled, "die Hand läuft weiter")
 	assert_eq(run.round_points, points, "die Punkte sind gerettet")
 	assert_eq(run.pot.gems, gems, "die Gems bleiben")
+	assert_eq(run.pot.loot, loot, "ein verziehener Fumble nimmt keine Beute")
 	assert_eq(run.pot.keeps, 4, "der Faktor bleibt")
 	assert_eq(run.farkle_count, 0, "kein Fumble")
 	result = engine.throw(_s([0, 1]))

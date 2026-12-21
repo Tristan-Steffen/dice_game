@@ -427,17 +427,17 @@ func _decide_pot(result: Dictionary) -> bool:
 	var mark := _mark()
 	var factor_before := run.pot.factor()
 	var gems := run.pot.value()
-	var index: int = bot.pick_pot_bundle(self, run.pot_offers)
-	var receipt := engine.take_pot(index)
+	var receipt := engine.take_pot()
 	if receipt.is_empty():
 		_fail("Nehmen des Topfs verweigert")
 		return false
 	_book_delta(mark, "pot")
 	cur["pot"] = {"take": true, "factor_before": factor_before, "gems": gems,
-		"value": int(receipt["value"]), "bundle": String((receipt["bundle"] as Dictionary)["id"]),
-		"pieces": {"money": int(receipt["money"]), "energy": int(receipt["energy"]),
-			"goods": (receipt["packs"] as Array).size() + (receipt["parts"] as Array).size()},
-		"energy_money": int(receipt["energy_money"])}
+		"value": int(receipt["value"]), "loot": (receipt["loot"] as Array).size(),
+		"prizes": (receipt["prizes"] as Array).size(), "left": int(receipt["left"]),
+		"pieces": {"money": int(receipt["money"]), "energy": 0,
+			"goods": (receipt["packs"] as Array).size() + (receipt["parts"] as Array).size()
+				+ (receipt["charms"] as Array).size()}}
 	for pack: Pack in receipt["packs"]:
 		_take("pot_soul" if pack.targets_die() else "pot_card", pack.essence_id if pack.targets_die() else _card_id(pack))
 	return _install_modules()
@@ -755,7 +755,7 @@ func _card_id(pack: Pack) -> String:
 		return "operator:" + pack.operator_id
 	if pack.fixed_engraving != null:
 		return "special:" + pack.fixed_engraving.id
-	return "%s:t%d" % [pack.type, pack.tier]
+	return "%s:r%d" % [pack.type, pack.rarity]
 
 # --- Schwarzmarkt ----------------------------------------------------------------
 

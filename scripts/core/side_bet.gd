@@ -94,14 +94,14 @@ var target_factor: float = 0.0
 var stake_kind: int = Stake.MONEY
 var stake: int = 0              # Geld-Einsatz (einmalig bzw. je Hand/Würfel)
 var stake_packs: int = 0           # nur Stake.PACKS: Anzahl geopferter Pakete
-## Und WELCHE Pakete: Sorte und Größe, beim Auslegen aus dem BESITZ des Spielers
+## Und WELCHE Pakete: Sorte und Seltenheit, beim Auslegen aus dem BESITZ des Spielers
 ## gezogen (nie frei gewürfelt) - verzehrt wird genau, was der Knopf nennt.
 var stake_pack_type: String = Pack.TYPE_NUMBER
-var stake_pack_tier: int = Pack.TIER_NORMAL
+var stake_pack_rarity: int = Pack.RARITY_COMMON
 var stake_energy: int = 0          # nur Stake.ENERGY: Energie (⚡)
 var odds: float = ODDS_MEDIUM
 var payout_kind: int = Payout.MONEY
-## Sorte der Regal-Karten (Payout.PACKS); Größe und Zahl folgen dem Gewinnwert.
+## Sorte der Regal-Karten (Payout.PACKS); Seltenheit und Zahl folgen dem Gewinnwert.
 var reward_pack_type: String = Pack.TYPE_NUMBER
 var special_id: String = ""    # nur Payout.SPECIAL: Engraving.SPECIAL_IDS oder SPECIAL_MATERIAL_II
 ## CATALYST: Katalysator-id, OPERATOR: Operator-id - beim Auslegen festgelegt.
@@ -129,7 +129,7 @@ var paid_packs: Array[Pack] = []
 var awarded_choice: PackChoice = null
 ## Lauf-Daten für den Seelen-Gewinn (charm_ids, owned_essences, tier).
 var _context: Dictionary = {}
-var _rolled_cards: Dictionary = {}  # Größe -> gewürfelte Karten
+var _rolled_cards: Dictionary = {}  # Seltenheit -> gewürfelte Karten
 var _card_packs: Dictionary = {}  # (Güte, Art) -> CardPack
 var _fixed_card: Pack = null
 var _soul_card: Pack = null
@@ -300,10 +300,10 @@ static func _from_template(t: Dictionary, quota: int = 0, context: Dictionary = 
 		bet.roll_reward()
 	return bet
 
-## Der Schlüssel der Inventar-Sicht: Sorte plus Größe. EINE Schreibweise, an der
+## Der Schlüssel der Inventar-Sicht: Sorte plus Seltenheit. EINE Schreibweise, an der
 ## GameRun.pack_stock und _name_stake_packs hängen.
-static func pack_stock_key(pack_type: String, pack_tier: int) -> String:
-	return "%s|%d" % [pack_type, pack_tier]
+static func pack_stock_key(pack_type: String, pack_rarity: int) -> String:
+	return "%s|%d" % [pack_type, pack_rarity]
 
 ## Würfelt count verschiedene Wett-Angebote aus (ohne Zurücklegen). tier
 ## filtert die Auslage (jede Vorlage hat ihre Freischalt-Stufe), der Blind (quota) füllt
@@ -332,7 +332,7 @@ static func roll_offers(count: int, tier: int, quota: int,
 		bets.append(bet)
 	return bets
 
-## Sucht dem Paket-Einsatz seine konkrete Sorte und Größe aus dem BESITZ. false =
+## Sucht dem Paket-Einsatz seine konkrete Sorte und Seltenheit aus dem BESITZ. false =
 ## der Spieler hat nichts, was reicht; dann fällt die Vorlage aus der Auslage.
 static func _name_stake_packs(bet: SideBet, stock: Dictionary) -> bool:
 	var fits: Array[String] = []
@@ -344,7 +344,7 @@ static func _name_stake_packs(bet: SideBet, stock: Dictionary) -> bool:
 	fits.sort()  # ohne feste Reihenfolge hinge der Griff an der Dictionary-Laune
 	var pick: String = fits.pick_random()
 	bet.stake_pack_type = pick.get_slice("|", 0)
-	bet.stake_pack_tier = int(pick.get_slice("|", 1))
+	bet.stake_pack_rarity = int(pick.get_slice("|", 1))
 	return true
 
 # --- Der GEWINNWERT -----------------------------------------------------------
@@ -353,7 +353,7 @@ static func _name_stake_packs(bet: SideBet, stock: Dictionary) -> bool:
 func stake_value() -> int:
 	match stake_kind:
 		Stake.PACKS:
-			return Pack.tier_price(Pack.type_price(stake_pack_type), stake_pack_tier) * stake_packs
+			return Pack.rarity_price(stake_pack_type, stake_pack_rarity) * stake_packs
 		Stake.MONEY_PER_HAND:
 			return stake * PER_HAND_HANDS
 		Stake.MONEY_PER_DIE:
@@ -507,26 +507,23 @@ static func _pick_ware(pool: Array[Dictionary]) -> Dictionary:
 			return entry
 	return pool.back()
 
-## Preis EINER Karte der gewürfelten Sorte in dieser Größe.
-func card_price(pack_tier: int) -> int:
-	return Pack.tier_price(Pack.type_price(reward_pack_type), pack_tier)
+## Preis EINER Karte der gewürfelten Sorte in dieser Seltenheit.
+func card_price(pack_rarity: int) -> int:
+	return Pack.rarity_price(reward_pack_type, pack_rarity)
 
-## Die größte Größe, deren Preis der Gewinnwert trägt (Regal-Karten).
-## Wett-Stempel sind KLEIN (höchstens 3 × 2): größere passen nicht ins Lesegerät des Tresens.
-const MAX_REWARD_TIER := Pack.TIER_NORMAL
-
-func reward_tier(factor: float = 1.0) -> int:
+## Die höchste Seltenheit, deren Preis der Gewinnwert trägt (Regal-Karten).
+func reward_rarity(factor: float = 1.0) -> int:
 	var value := payout_value(factor)
-	for pack_tier in range(mini(Pack.loose_tier(Pack.TIER_KOLOSSAL), MAX_REWARD_TIER), Pack.TIER_NORMAL, -1):
-		if card_price(pack_tier) <= value:
-			return pack_tier
-	return Pack.TIER_NORMAL
+	for pack_rarity in range(Pack.RARITY_LEGENDARY, Pack.RARITY_COMMON, -1):
+		if card_price(pack_rarity) <= value:
+			return pack_rarity
+	return Pack.RARITY_COMMON
 
-## Wie viele Karten: was der Wert in dieser Größe kauft, höchstens MAX_REWARD_CARDS.
+## Wie viele Karten: was der Wert in dieser Seltenheit kauft, höchstens MAX_REWARD_CARDS.
 func reward_count(factor: float = 1.0) -> int:
 	match payout_kind:
 		Payout.PACKS:
-			var price := maxi(card_price(reward_tier(factor)), 1)
+			var price := maxi(card_price(reward_rarity(factor)), 1)
 			return clampi(payout_value(factor) / price, 1, MAX_REWARD_CARDS)
 		Payout.SPECIAL, Payout.PACK, Payout.CATALYST, Payout.OPERATOR, Payout.CARD_PACK, \
 				Payout.DICE_PACK, Payout.DIE, Payout.POWERBANK:
@@ -774,19 +771,19 @@ func goal_parts() -> PackedStringArray:
 func goal_text() -> String:
 	return "".join(goal_parts())
 
-## Die GEWINN-KARTEN samt Stempel, je Größe einmal gewürfelt und dann fest: die
+## Die GEWINN-KARTEN samt Stempel, je Seltenheit einmal gewürfelt und dann fest: die
 ## Grube zeigt genau die Karten, die die Abrechnung gewährt. factor hebt den Wert -
-## mehr Karten oder eine größere.
+## mehr Karten oder eine seltenere.
 func reward_cards(factor: float = 1.0) -> Array[Pack]:
 	var out: Array[Pack] = []
 	match payout_kind:
 		Payout.PACKS:
-			var pack_tier := reward_tier(factor)
+			var pack_rarity := reward_rarity(factor)
 			var count := reward_count(factor)
-			var cards: Array = _rolled_cards.get(pack_tier, [])
+			var cards: Array = _rolled_cards.get(pack_rarity, [])
 			while cards.size() < count:
-				cards.append(Pack.tiered(Pack.by_type(reward_pack_type), pack_tier))
-			_rolled_cards[pack_tier] = cards
+				cards.append(Pack.by_type(reward_pack_type, pack_rarity))
+			_rolled_cards[pack_rarity] = cards
 			for i in count:
 				out.append(cards[i])
 		Payout.SPECIAL, Payout.PACK, Payout.CATALYST, Payout.OPERATOR:
@@ -809,7 +806,7 @@ func _single_card() -> Pack:
 			if special != null:
 				_fixed_card = Pack.fixed_engraving_pack(special)
 			elif special_id == SPECIAL_MATERIAL_II:
-				_fixed_card = Pack.material_pack(null, 2)
+				_fixed_card = Pack.material_pack(null, Pack.rarity_of_level(2))
 		Payout.CATALYST:
 			_fixed_card = Pack.catalyst(reward_item_id)
 		Payout.OPERATOR:
@@ -860,12 +857,12 @@ func reward_soul_card(factor: float = 1.0) -> Pack:
 		_soul_rarity = rarity
 	return _soul_card
 
-## Einsatz-Etikett: Geld, die BENANNTEN Pakete (Sorte + Größe aus dem Besitz gezogen),
+## Einsatz-Etikett: Geld, die BENANNTEN Pakete (Sorte + Seltenheit aus dem Besitz gezogen),
 ## Energie oder laufende Steuer.
 func stake_label() -> String:
 	match stake_kind:
 		Stake.PACKS:
-			return Pack.amount_phrase(stake_pack_type, stake_pack_tier, stake_packs)
+			return Pack.amount_phrase(stake_pack_type, stake_pack_rarity, stake_packs)
 		Stake.MONEY_PER_HAND:
 			return "$%d je Hand" % stake
 		Stake.MONEY_PER_DIE:
@@ -891,7 +888,7 @@ func reward_label(factor: float = 1.0, charm_ids: Array[String] = []) -> String:
 			var soul := reward_soul_card(factor)
 			return "1 %s" % (soul.display_name if soul != null else "Seelen-Stempel")
 		Payout.PACKS:
-			return Pack.amount_phrase(reward_pack_type, reward_tier(factor), reward_count(factor))
+			return Pack.amount_phrase(reward_pack_type, reward_rarity(factor), reward_count(factor))
 		Payout.CARD_PACK:
 			var card_pack := reward_card_pack(factor)
 			return "1 %s" % (card_pack.display_name if card_pack != null else "Paket")

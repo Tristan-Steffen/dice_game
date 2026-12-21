@@ -1,8 +1,7 @@
 class_name CardPack
 extends Resource
 ## Ein KARTEN-PAKET des Ladens: Sorte und GÜTE. Geöffnet zeigt es drei OPTIONEN (je eine
-## Karte), der Spieler nimmt EINE; die Güte entscheidet die Kartengrößen bzw. die
-## Seltenheit der Seelen. Je Kartensorte EIN Paket, und die vorderste Karte (front) liegt
+## Karte), der Spieler nimmt EINE; die Güte verschiebt die Seltenheit der Stempel bzw. Seelen. Je Kartensorte EIN Paket, und die vorderste Karte (front) liegt
 ## sichtbar darin: sie ist IMMER Option 0, genau so (das Seelen-Paket zeigt keine).
 
 const SORT_NUMBER := "number"
@@ -58,16 +57,12 @@ const PRICES := {
 	SORT_SOUL: [27, 46, 76],
 }
 
-## Kartengrößen (Standard/Groß/Kolossal) je GÜTE; Kolossal (4 × 4) nur aus Royal.
-const QUALITY_TIER_WEIGHTS := [[0.75, 0.25, 0.0], [0.45, 0.55, 0.0], [0.20, 0.45, 0.35]]
-## Wie groß die Stempel der Güte werden.
-const QUALITY_SIZE_LINES := ["Stempel bis 3 Zellen.", "Stempel bis 3 × 3.", "Stempel bis 4 × 4."]
-## Garantie unter den Optionen je Güte: so groß ist mindestens eine Karte (-1 = keine).
-const QUALITY_GUARANTEE := [-1, Pack.TIER_GROSS, Pack.TIER_KOLOSSAL]
+## Seltenheiten (gewöhnlich/selten/episch/legendär) je GÜTE.
+const QUALITY_RARITY_WEIGHTS := [[70, 25, 5, 0], [40, 40, 17, 3], [15, 40, 35, 10]]
+## Garantie unter den Optionen je Güte: so selten ist mindestens eine Karte (-1 = keine).
+const QUALITY_GUARANTEE := [-1, -1, Pack.RARITY_EPIC]
 ## Auslage-Gewichte: Zahlen/Material wie Pack.SHELF_WEIGHTS (×3), Sonder selten.
 const SHOP_SORT_WEIGHTS := {SORT_NUMBER: 18, SORT_MATERIAL: 12, SORT_SPECIAL: 4}
-## Chance auf Stufe 2 je Material-Stempel nach Güte (Standard, Edel, Royal).
-const QUALITY_LEVEL2_CHANCES := [0.10, 0.25, 0.45]
 ## Jedes Paket zeigt so viele Optionen (PackChoice liest sie hier, data/ kennt core/ nicht).
 const OPTIONS := 3
 ## So oft wird eine doppelte Karte neu gewürfelt, bevor sie bleibt.
@@ -103,7 +98,7 @@ var price: int:
 	get:
 		return price_of(sort, quality)
 
-func guaranteed_tier() -> int:
+func guaranteed_rarity() -> int:
 	if not SORT_TYPES.has(sort):
 		return -1
 	return int(QUALITY_GUARANTEE[_quality(quality)])
@@ -121,8 +116,8 @@ func is_soul() -> bool:
 ## Das Seelen-Paket zeigt keine (null).
 func front_card(rng: RandomNumberGenerator = null) -> Pack:
 	if front == null and not is_soul():
-		var weights: Array = QUALITY_TIER_WEIGHTS[_quality(quality)]
-		front = _roll_card(sort, Pack.roll_tier(rng, weights), rng, quality)
+		var weights: Array = QUALITY_RARITY_WEIGHTS[_quality(quality)]
+		front = _roll_card(sort, Pack.roll_rarity(rng, weights), rng)
 	return front
 
 static func sort_name(pack_sort: String) -> String:
@@ -144,15 +139,17 @@ static func info_body(card_pack: CardPack) -> String:
 	var line := CHOICE_LINE
 	if card_pack.is_soul():
 		return "%s\n%s" % [_soul_line(card_pack), line]
-	match card_pack.guaranteed_tier():
-		Pack.TIER_GROSS:
-			line += " Mindestens eine Große."
-		Pack.TIER_KOLOSSAL:
-			line += " Mindestens eine Kolossale."
+	var guarantee := card_pack.guaranteed_rarity()
+	if guarantee >= 0:
+		line += " Mindestens einer ab %s." % Pack.rarity_name(guarantee)
 	var content := _content_line(card_pack.sort) + " Der sichtbare Stempel ist dabei."
 	if SORT_TYPES.has(card_pack.sort):
-		content += " " + String(QUALITY_SIZE_LINES[_quality(card_pack.quality)])
+		content += " " + String(QUALITY_RARITY_LINES[_quality(card_pack.quality)])
 	return "%s\n%s" % [content, line]
+
+## Was die Güte an Seltenheit verspricht.
+const QUALITY_RARITY_LINES := ["Meist gewöhnlich.", "Oft selten, manchmal legendär.",
+	"Oft episch, öfter legendär."]
 
 ## Die Auskunft der Wahl jedes Karten-Pakets.
 const CHOICE_LINE := "3 Stempel. Wähle 1."
@@ -199,34 +196,34 @@ static func roll_contents(card_pack: CardPack, rng: RandomNumberGenerator = null
 		count = OPTIONS
 	if count <= 0 or card_pack.is_soul():
 		return cards
-	var weights: Array = QUALITY_TIER_WEIGHTS[_quality(card_pack.quality)]
+	var weights: Array = QUALITY_RARITY_WEIGHTS[_quality(card_pack.quality)]
 	var shown := card_pack.front_card(rng)
-	var tiers: Array[int] = [shown.tier]
+	var rarities: Array[int] = [shown.rarity]
 	for i in count - 1:
-		tiers.append(Pack.roll_tier(rng, weights))
-	var guarantee := card_pack.guaranteed_tier()
-	if guarantee >= 0 and count > 1 and tiers.max() < guarantee:
-		tiers[1 + _roll_unit_index(count - 1, rng)] = guarantee
+		rarities.append(Pack.roll_rarity(rng, weights))
+	var guarantee := card_pack.guaranteed_rarity()
+	if guarantee >= 0 and count > 1 and rarities.max() < guarantee:
+		rarities[1 + _roll_unit_index(count - 1, rng)] = guarantee
 	cards.append(shown)
 	var seen := {content_key(shown): true}
 	for i in range(1, count):
-		cards.append(_roll_unique(card_pack.sort, tiers[i], rng, seen, card_pack.quality))
-	# Die Garantie trägt nur eine Karte MIT Größe - sonst übernimmt eine Regal-Karte.
+		cards.append(_roll_unique(card_pack.sort, rarities[i], rng, seen))
+	# Das Sonder-Paket kennt keine Garantie; hier hält sie stets eine Regal-Karte.
 	if guarantee >= 0 and count > 1 and not _meets(cards, guarantee):
-		cards[count - 1] = _tiered_card(_regular_type(card_pack.sort), guarantee, rng, card_pack.quality)
+		cards[count - 1] = _rarity_card(_regular_type(card_pack.sort), guarantee, rng)
 	return cards
 
-static func _meets(cards: Array[Pack], tier: int) -> bool:
+static func _meets(cards: Array[Pack], least: int) -> bool:
 	for card in cards:
-		if card.tier >= tier:
+		if card.rarity >= least:
 			return true
 	return false
 
-static func _roll_unique(pack_sort: String, tier: int, rng: RandomNumberGenerator,
-		seen: Dictionary, pack_quality := QUALITY_STANDARD) -> Pack:
+static func _roll_unique(pack_sort: String, pack_rarity: int, rng: RandomNumberGenerator,
+		seen: Dictionary) -> Pack:
 	var card: Pack = null
 	for attempt in DUPLICATE_RETRIES:
-		card = _roll_card(pack_sort, tier, rng, pack_quality)
+		card = _roll_card(pack_sort, pack_rarity, rng)
 		if not seen.has(content_key(card)):
 			break
 	seen[content_key(card)] = true
@@ -242,29 +239,14 @@ static func content_key(card: Pack) -> String:
 		stamp = "%s:%s" % [card.stamp.shape_id, var_to_str(card.stamp.cells)]
 	return "%s|%s|%s|%s|%s" % [card.type, card.catalyst_id, card.operator_id, fixed, stamp]
 
-static func _roll_card(pack_sort: String, tier: int, rng: RandomNumberGenerator,
-		pack_quality := QUALITY_STANDARD) -> Pack:
+## Das Sonder-Paket würfelt den Sonderbestand, dessen Seltenheit fest am Stück hängt.
+static func _roll_card(pack_sort: String, pack_rarity: int, rng: RandomNumberGenerator) -> Pack:
 	if pack_sort == SORT_SPECIAL:
 		return Pack.roll_special_pack()
-	return _tiered_card(String(SORT_TYPES.get(pack_sort, Pack.TYPE_NUMBER)), tier, rng, pack_quality)
+	return _rarity_card(String(SORT_TYPES.get(pack_sort, Pack.TYPE_NUMBER)), pack_rarity, rng)
 
-## Eine Regal-Karte dieses Typs in dieser Größe; ein Material-Stempel würfelt seine Stufe nach Güte.
-static func _tiered_card(pack_type: String, tier: int, rng: RandomNumberGenerator,
-		pack_quality := QUALITY_STANDARD) -> Pack:
-	var base: Pack
-	match pack_type:
-		Pack.TYPE_MATERIAL:
-			base = Pack.material_pack(rng)
-		_:
-			base = Pack.number_pack(rng)
-	var card := Pack.tiered(base, tier, rng)
-	if pack_type == Pack.TYPE_MATERIAL:
-		Pack.with_material_level(card, roll_material_level(pack_quality, rng))
-	return card
-
-## Stufe eines Material-Stempels aus einem Paket dieser Güte: 1 oder 2.
-static func roll_material_level(pack_quality: int, rng: RandomNumberGenerator = null) -> int:
-	return 2 if _unit(rng) < float(QUALITY_LEVEL2_CHANCES[_quality(pack_quality)]) else 1
+static func _rarity_card(pack_type: String, pack_rarity: int, rng: RandomNumberGenerator) -> Pack:
+	return Pack.by_type(pack_type, pack_rarity, rng)
 
 ## Der Kartentyp der Garantie-Karte.
 static func _regular_type(pack_sort: String) -> String:

@@ -665,3 +665,32 @@ func test_die_schirm_haut_bildet_genau_das_glas_rechteck_ab():
 func test_das_filz_loch_der_vorwelle_ist_gestorben():
 	assert_false(screen.has_method("set_felt_hole"),
 	"der Schirm liest echtes Alpha - der Filz muss seinen Grund nicht mehr schwaerzen")
+
+# --- Die Gewinntafel und die Namen auf dem Glas ------------------------------------
+
+func test_the_pay_table_is_deck_print_without_clicks() -> void:
+	var rect := Rect2(2900, 1360, 410, 440)
+	screen.place_pot_table_window(rect)
+	var table := screen.pot_table_window
+	assert_not_null(table)
+	assert_eq(Rect2(table.position, table.size), rect)
+	assert_eq(table.mouse_filter, Control.MOUSE_FILTER_IGNORE, "die Tafel nimmt keine Klicks")
+	var named := false
+	for entry: Array in screen.deck_furniture():
+		if String(entry[0]) == "GEWINNE":
+			named = true
+			assert_eq(String(entry[2]), PcbDeckView.KIND_MARKET, "kein Bestückungsdruck unter der Schrift")
+	assert_true(named, "das Deck hält ihr den Platz frei")
+
+func test_prize_labels_share_one_size_and_clear() -> void:
+	screen.set_pit_prize_labels([
+		{"text": "Seltener Material-Stempel", "color": Pack.rarity_color(1), "center": Vector2(500, 300), "width": 170.0},
+		{"text": "Relais", "color": Pack.rarity_color(0), "center": Vector2(700, 300), "width": 170.0}])
+	assert_eq(screen.pit_prize_texts(), ["Seltener Material-Stempel", "Relais"] as Array[String])
+	var sizes := {}
+	for label in screen.pit_prize_labels.get_children():
+		sizes[(label as Label).get_theme_font_size("font_size")] = true
+		assert_lte((label as Label).size.x, 170.0 + 0.5)
+	assert_eq(sizes.size(), 1, "eine Schriftgröße für alle")
+	screen.set_pit_prize_labels([])
+	assert_eq(screen.pit_prize_texts().size(), 0)

@@ -23,7 +23,7 @@ func test_eine_karte_ohne_stempel_behaelt_ihr_zeichen() -> void:
 func test_eine_regal_karte_zeigt_ihren_stempel() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
-	var pack := Pack.tiered(Pack.material_pack(rng), Pack.TIER_KOLOSSAL, rng)
+	var pack := Pack.material_pack(rng, Pack.RARITY_LEGENDARY)
 	var face := StampShapeView.face_of(pack)
 	assert_eq(StampShapeView.cell_count(face), pack.stamp.size())
 	assert_eq(int(face["charges"]), pack.charges)

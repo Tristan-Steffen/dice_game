@@ -58,6 +58,38 @@ func test_the_doubler_doubles_like_a_factor() -> void:
 	_at(other, BossStamp.factor_card(2), 1, 2)
 	assert_eq((other[1] as DieDefinition).faces[2], 8, "Verdoppler-Karte = Faktor ×2")
 
+## ×4 vervielfacht den AKTUELLEN Wert der Seite; über zwei Stempel zählt die Planfolge.
+func test_a_times_four_multiplies_the_current_value() -> void:
+	var dice := _block(3)
+	_at(dice, _punkt(StampNet.value_cell(2)), 0, 1)
+	_at(dice, BossStamp.factor_card(4), 0, 1)
+	assert_eq((dice[0] as DieDefinition).faces[1], 20, "(3 + 2) × 4")
+	var other := _block(3)
+	_at(other, BossStamp.factor_card(4), 0, 1)
+	_at(other, _punkt(StampNet.value_cell(2)), 0, 1)
+	assert_eq((other[0] as DieDefinition).faces[1], 14, "3 × 4 + 2")
+
+## ×2 auf zwei Zellen verdoppelt beide getroffenen Seiten, auch über zwei Würfel.
+func test_a_two_cell_factor_doubles_both_faces() -> void:
+	var dice := _block(5)
+	var stamp := BossStamp.filled(StampNet.factor_cell(2), 2)
+	var result := CardStamping.apply_board(dice, stamp, 2, 3, 0, 0)
+	assert_true(result["valid"])
+	assert_eq((result["hits"] as Array).size(), 2)
+	for hit: Dictionary in result["hits"]:
+		assert_eq((dice[int(hit["slot"])] as DieDefinition).faces[int(hit["face"])], 10)
+	assert_ne(int(result["hits"][0]["slot"]), int(result["hits"][1]["slot"]), "das Paar liegt quer über zwei Würfel")
+
+## Innerhalb eines Stempels wirkt der Faktor nach den Augen: ein Pfeil hebt auf das Ergebnis.
+func test_the_factor_acts_before_the_pointer_of_the_same_stamp() -> void:
+	var dice := _block(3)
+	dice[1] = _die(5)
+	var stamp := BossStamp.make(BossStamp.PAAR, [StampNet.factor_cell(4), BossStamp.pointer_cell(Vector2i(-1, 0))])
+	var result := CardStamping.apply_board(dice, stamp, 0, 0, 0, 0)
+	assert_true(result["valid"])
+	assert_eq((dice[0] as DieDefinition).faces[0], 12, "erst ×4 (12), dann hebt der Pfeil die 5 nicht")
+	assert_eq((dice[1] as DieDefinition).faces[0], 5)
+
 func test_the_mirror_copies_the_eyes_to_the_opposite_face_of_the_same_die() -> void:
 	var dice := _block(1)
 	var die: DieDefinition = dice[3]

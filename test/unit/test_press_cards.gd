@@ -328,21 +328,22 @@ func test_the_preview_is_the_booking_of_the_precise_slices() -> void:
 # --- Fabriken ---------------------------------------------------------------------------
 
 func test_every_shelf_card_carries_a_stamp_and_charges() -> void:
-	for tier in [Pack.TIER_NORMAL, Pack.TIER_GROSS, Pack.TIER_KOLOSSAL]:
-		var recipe: Dictionary = BossStamp.CARD_RECIPES[tier]
+	for rarity in Pack.RARITIES:
+		var recipe: Dictionary = BossStamp.CARD_RECIPES[rarity]
 		for i in 20:
-			var pack := Pack.tiered(Pack.number_pack(), tier)
+			var pack := Pack.number_pack(null, rarity)
 			assert_not_null(pack.stamp)
-			assert_eq(BossStamp.shape_class(pack.stamp.shape_id), String(recipe["class"]))
+			if not pack.stamp.is_factor():
+				assert_eq(BossStamp.shape_class(pack.stamp.shape_id), String(recipe["class"]))
 			assert_eq(pack.stamp.size(), (BossStamp.SHAPES[pack.stamp.shape_id] as Array).size())
 			assert_between(pack.charges_max, 1, 3)
 			assert_eq(pack.charges, pack.charges_max)
 			assert_string_contains(Pack.stamp_line(pack), "Ladung")
 
 func test_a_card_stamp_carries_its_sort() -> void:
-	for cell in BossStamp.roll_card(Engraving.CATEGORY_MATERIAL, Pack.TIER_GROSS).cells:
+	for cell in BossStamp.roll_card(Engraving.CATEGORY_MATERIAL, Pack.RARITY_RARE).cells:
 		assert_eq(StampNet.kind_of(cell["cell"]), StampNet.KIND_MATERIAL)
-	for cell in BossStamp.roll_card(Engraving.CATEGORY_NUMBER, Pack.TIER_KOLOSSAL).cells:
+	for cell in BossStamp.roll_card(Engraving.CATEGORY_NUMBER, Pack.RARITY_RARE).cells:
 		assert_eq(StampNet.kind_of(cell["cell"]), StampNet.KIND_VALUE)
 
 ## Die Zeile nennt Form, den EINEN Wert und die Ladungen - nicht jede Zelle.

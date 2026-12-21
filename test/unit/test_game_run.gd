@@ -211,7 +211,7 @@ func _fill(key: String, n: int) -> void:
 		sockets.append(ComboPart.resistor())
 	run.combo_parts[key] = sockets
 
-# --- Boss-Belohnung: die Einzahlung und die Bündel, keine Seele ------------------
+# --- Boss-Belohnung: die Einzahlung und die Gewinne, keine Seele ------------------
 
 ## Bis in die angenommene Boss-Runde.
 func _into_boss() -> void:
@@ -224,7 +224,7 @@ func test_boss_reward_gives_no_soul_card():
 	var reward := run.grant_boss_reward()
 	assert_false(reward.has("soul_card"), "der Boss gibt keine Seele mehr")
 	assert_true(run.owned_packs.is_empty())
-	assert_false(run.pot_offers.is_empty(), "das Recht, den Topf zu verschmelzen")
+	assert_true(run.pot_payout_pending, "das Recht, den Topf zu nehmen")
 
 func test_boss_reward_pays_once():
 	_into_boss()
@@ -397,11 +397,12 @@ func test_the_boss_reward_never_fizzles():
 		run.grant_pack(Pack.number_pack())
 	run.pot.gems[100] = 8
 	run.grant_boss_reward()
-	var jackpot: Dictionary = run.pot_offers[run.pot_offers.size() - 1]
-	assert_false(run.take_pot(run.pot_offers.size() - 1).is_empty(), "ein volles Lager sperrt keine Wahl")
+	var prizes := run.pot_prizes.duplicate()
+	assert_false(prizes.is_empty())
+	assert_false(run.take_pot().is_empty(), "ein volles Lager sperrt nichts")
 	var ware := 0
-	for item: Dictionary in jackpot["items"]:
-		ware += 1 if String(item["kind"]) == PotBundle.ITEM_STAMP or String(item["kind"]) == PotBundle.ITEM_SOUL else 0
+	for item: Dictionary in prizes:
+		ware += 1 if String(item["kind"]) == PotPrize.ITEM_STAMP or String(item["kind"]) == PotPrize.ITEM_SOUL else 0
 	assert_eq(run.store_waiting_count(), ware, "die Ware wartet")
 
 func test_a_pack_stake_consumes_exactly_the_named_packs():
@@ -414,7 +415,7 @@ func test_a_pack_stake_consumes_exactly_the_named_packs():
 	bet.stake_kind = SideBet.Stake.PACKS
 	bet.stake_packs = 2
 	bet.stake_pack_type = Pack.TYPE_MATERIAL
-	bet.stake_pack_tier = Pack.TIER_NORMAL
+	bet.stake_pack_rarity = Pack.RARITY_COMMON
 	assert_true(run.can_place_side_bet(bet), "drei Material-Stempel liegen da")
 	var doomed := run.stake_packs_for(bet)
 	assert_eq(doomed.size(), 2, "genau zwei werden geopfert")
@@ -426,25 +427,25 @@ func test_a_pack_stake_consumes_exactly_the_named_packs():
 		assert_false(run.owned_packs.has(pack), "die gemerkten Kassetten sind fort")
 
 ## Und ohne die BENANNTE Ware ist er unbezahlbar, egal wie voll das Magazin ist.
-func test_a_pack_stake_checks_the_named_type_not_the_shelf_size():
+func test_a_pack_stake_checks_the_named_type_and_rarity():
 	run.grant_packs([Pack.number_pack(), Pack.number_pack(),
 		Pack.number_pack()] as Array[Pack])
 	var bet := SideBet.new()
 	bet.stake_kind = SideBet.Stake.PACKS
 	bet.stake_packs = 1
 	bet.stake_pack_type = Pack.TYPE_MATERIAL
-	bet.stake_pack_tier = Pack.TIER_NORMAL
+	bet.stake_pack_rarity = Pack.RARITY_COMMON
 	assert_false(run.can_place_side_bet(bet), "drei Zahlen-Stempel zahlen kein Material")
 	run.grant_packs([Pack.material_pack()] as Array[Pack])
 	assert_true(run.can_place_side_bet(bet), "eines genügt")
-	bet.stake_pack_tier = Pack.TIER_GROSS
-	assert_false(run.can_place_side_bet(bet), "und die GRÖSSE zählt mit")
+	bet.stake_pack_rarity = Pack.RARITY_RARE
+	assert_false(run.can_place_side_bet(bet), "und die SELTENHEIT zählt mit")
 
-## Die Inventar-Sicht der Auslage: Sorte+Größe -> Anzahl, reine Daten. Fixinhalt und
+## Die Inventar-Sicht der Auslage: Sorte+Seltenheit -> Anzahl, reine Daten. Fixinhalt und
 ## Katalysator zählen nicht mit - ein Einsatz nimmt normale Regal-Ware.
-func test_the_pack_stock_counts_by_type_and_tier():
+func test_the_pack_stock_counts_by_type_and_rarity():
 	run.grant_packs([Pack.number_pack(),
-		Pack.roll_engraving_pack(Pack.TIER_GROSS)] as Array[Pack])
+		Pack.roll_engraving_pack(Pack.RARITY_RARE)] as Array[Pack])
 	run.grant_packs([Pack.catalyst(Pack.CATALYST_GROUND)] as Array[Pack])
 	var stock := run.pack_stock()
 	var plain := 0
@@ -452,7 +453,7 @@ func test_the_pack_stock_counts_by_type_and_tier():
 		plain += int(stock[key])
 	assert_eq(plain, 2, "der Katalysator zählt nicht als Einsatz-Ware")
 	assert_eq(int(stock.get(SideBet.pack_stock_key(Pack.TYPE_NUMBER,
-		Pack.TIER_NORMAL), 0)), 1)
+		Pack.RARITY_COMMON), 0)), 1)
 
 # --- Rundenfortschritt: Etappen und Boss auf Ansage ------------------------------
 

@@ -829,14 +829,14 @@ func side_bet_stats() -> Dictionary:
 
 # --- Rundenende ------------------------------------------------------------------
 
-## Der Topf nach einem Boss-Sieg als Bündel index (0 = Kasse): {} = nichts gebucht, sonst der Beleg von GameRun.
-func take_pot(index: int = 0) -> Dictionary:
-	return run.take_pot(index)
+## Der Topf nach einem Boss-Sieg, ohne Wahl: {} = nichts gebucht, sonst der Beleg von GameRun.
+func take_pot() -> Dictionary:
+	return run.take_pot()
 
 ## _on_round_complete bis vor den Laden. Ruft NICHT advance_round - das tut scene_root
 ## erst beim Schließen des Ladens (_on_shop_closed). Eine normale Runde hebt den Faktor
 ## (pot_raise); ein Boss-Sieg zahlt boss_pot_value() ein, danach warten
-## die Bündel (pot_offers) auf take_pot (run.pot_payout_pending).
+## Beute und Gewinne (pot_prizes) auf take_pot (run.pot_payout_pending).
 func finish_round() -> Dictionary:
 	if _finished:
 		return {}
@@ -845,7 +845,7 @@ func finish_round() -> Dictionary:
 	var energy_before := run.energy
 	var stages := run.stages_cleared(hand_total)
 	if stages < 1:
-		return {"won": false, "stages": stages, "money": 0, "energy": 0, "pot_offers": [],
+		return {"won": false, "stages": stages, "money": 0, "energy": 0, "pot_prizes": [],
 			"boss_receipt": {}, "run_won": false, "pot_raise": {}}
 	if not run.active_side_bets.is_empty():
 		var stats := side_bet_stats()
@@ -868,7 +868,7 @@ func finish_round() -> Dictionary:
 	else:
 		pot_raise = run.raise_pot()
 	return {"won": true, "stages": stages, "money": run.money - money_before,
-		"energy": run.energy - energy_before, "pot_offers": run.pot_offers.duplicate(),
+		"energy": run.energy - energy_before, "pot_prizes": run.pot_prizes.duplicate(),
 		"boss_receipt": boss_receipt, "run_won": run.victory_pending(), "pot_raise": pot_raise}
 
 ## _play_round_end_charm_ceremony: strikt in Dock-Reihenfolge, Beträge einmal vorab.

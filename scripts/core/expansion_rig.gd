@@ -569,10 +569,10 @@ func keep_income() -> int:
 		return 0
 	return floori(sum(Patch.MAINTENANCE) + 0.000001)
 
-## Grund, warum der Topf auch nach dem Boss nicht genommen wird, oder "".
+## Grund, warum die Gems auch nach dem Boss nicht genommen werden, oder "".
 func pot_locked() -> String:
 	if firmware(Patch.LIVE_SYSTEM):
-		return "Live-System: der Topf wird nie genommen."
+		return "Live-System: die Gems werden nie genommen."
 	return ""
 
 ## Leert der Topf sich zu Beginn jeder Etappe (Live-System)?

@@ -978,6 +978,18 @@ func clear_fumble_marks() -> void:
 		_fumble_marks.queue_free()
 	_fumble_marks = null
 
+## Die GEWINNTAFEL rechts der Grube: ein Aufdruck auf dem Deck, kein Spiegel-Fenster, keine Klicks.
+var pot_table_window: PotPayTableView
+
+func place_pot_table_window(rect: Rect2) -> void:
+	if pot_table_window == null:
+		pot_table_window = PotPayTableView.new()
+		pot_table_window.name = "PotPayTable"
+		add_child(pot_table_window)
+	pot_table_window.position = rect.position
+	pot_table_window.size = rect.size
+	pot_table_window.visible = rect.has_area()
+
 ## Spannt das Nebenwetten-Fenster über rect auf (rechts vom Becher).
 func place_side_bet_window(rect: Rect2) -> void:
 	side_bet_window.position = rect.position
@@ -1232,6 +1244,9 @@ func deck_furniture(extra: Array = []) -> Array:
 		raw.append(["HUB", Rect2(hub.position, hub.size), PcbDeckView.KIND_HUB])
 	for rect in expansion_rects:
 		raw.append(["EXPANSION", rect, PcbDeckView.KIND_MARKET])
+	# Die Gewinntafel ist selbst ein Aufdruck: kein Bestückungsdruck unter ihrer Schrift.
+	if pot_table_window != null and pot_table_window.visible:
+		raw.append(["GEWINNE", Rect2(pot_table_window.position, pot_table_window.size), PcbDeckView.KIND_MARKET])
 	for entry in [["WETTEN", side_bet_window], ["MARKT", secret_shop_window],
 			["CHIPS", treasure_window], ["ENERGIE", null]]:
 		if entry[0] == "ENERGIE":
@@ -3508,6 +3523,60 @@ func set_pit_backing(rect: Rect2) -> void:
 	pit_window.get_parent().move_child(pit_backing, pit_window.get_index())
 	pit_backing.position = rect.position
 	pit_backing.size = rect.size
+
+## Die NAMEN der Topf-Stücke auf dem Glas, je {text, color, center (Display-Pixel, Oberkante), width}; leer = fort.
+## Alle teilen EINE Schriftgröße, die längste bestimmt sie (höchstens zwei Zeilen).
+var pit_prize_labels: Control
+const PRIZE_LABEL_LINES := 2
+const PRIZE_LABEL_MAX := 15.0 * SUPERSAMPLE
+const PRIZE_LABEL_MIN := 8
+
+func set_pit_prize_labels(entries: Array) -> void:
+	if pit_prize_labels == null:
+		pit_prize_labels = Control.new()
+		pit_prize_labels.name = "PitPrizeLabels"
+		pit_prize_labels.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(pit_prize_labels)
+	for child in pit_prize_labels.get_children():
+		pit_prize_labels.remove_child(child)
+		child.queue_free()
+	pit_prize_labels.visible = not entries.is_empty()
+	if entries.is_empty():
+		return
+	var font := pit_prize_labels.get_theme_default_font()
+	var px := int(PRIZE_LABEL_MAX)
+	while px > PRIZE_LABEL_MIN:
+		var fits := true
+		for entry: Dictionary in entries:
+			var h := ShopController.wrapped_height(font, String(entry["text"]), float(entry["width"]), px, 0)
+			if h > font.get_height(px) * float(PRIZE_LABEL_LINES) + 1.0:
+				fits = false
+				break
+		if fits:
+			break
+		px -= SUPERSAMPLE
+	for entry: Dictionary in entries:
+		var label := Label.new()
+		label.text = String(entry["text"])
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.add_theme_font_size_override("font_size", px)
+		var color: Color = entry["color"]
+		label.modulate = Color(minf(color.r, 1.0), minf(color.g, 1.0), minf(color.b, 1.0))
+		var width := float(entry["width"])
+		var center: Vector2 = entry["center"]
+		label.size = Vector2(width, ShopController.wrapped_height(font, label.text, width, px, 0))
+		label.position = Vector2(center.x - width * 0.5, center.y)
+		pit_prize_labels.add_child(label)
+
+func pit_prize_texts() -> Array[String]:
+	var out: Array[String] = []
+	if pit_prize_labels != null and pit_prize_labels.visible:
+		for child in pit_prize_labels.get_children():
+			if not child.is_queued_for_deletion():
+				out.append((child as Label).text)
+	return out
 
 ## „HAND 2 / 5“ oben links in der Grube; leer = fort.
 func set_pit_hand(text: String, shown: bool) -> void:

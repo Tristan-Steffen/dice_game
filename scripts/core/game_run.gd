@@ -60,8 +60,6 @@ const BOSS_POT_GEMS_STEP := 50
 ## Laufwerte: typische Rundenpunkte über so viele Runden, der Trend über so viele.
 const SCORE_WINDOW := 3
 const TREND_WINDOW := 4
-## Energie über dem Deckel wird beim Nehmen des Topfs zu so viel Geld je ⚡.
-const POT_ENERGY_MONEY := 3
 
 ## Überladung: Stufe 1 ist der Blind, Stufe 2 ein halber, danach verdoppelt sich der Balken.
 ## Der Punktestand ist kumulativ, die Zahl der Balken nach oben offen.
@@ -359,8 +357,8 @@ static func debug_cards(count: int, tier: int,
 
 ## Boss geschafft (Buchung vor dem Licht): die Kondition verfällt, verkaufte Schubfächer füllen
 ## sich nach, der Topf bekommt boss_pot_value() und wartet danach aufs
-## Nehmen (pot_payout_pending samt pot_offers; nie mit Live-System, nie nach dem letzten Boss).
-## {receipt, offers, won: Lauf gewonnen}.
+## Nehmen (pot_payout_pending samt den gewürfelten pot_prizes; das Live-System sperrt nur die Gems,
+## die Beute geht immer an den Spieler). {receipt, prizes, loot, won: Lauf gewonnen}.
 func grant_boss_reward(rng: RandomNumberGenerator = null) -> Dictionary:
 	if not in_boss_round or boss_paid:
 		return {}
@@ -371,12 +369,13 @@ func grant_boss_reward(rng: RandomNumberGenerator = null) -> Dictionary:
 	bosses_beaten += 1
 	rig.new_leg()
 	_roll_rig_offers(rng)
-	pot_payout_pending = rig.pot_locked() == ""
-	pot_offers = PotBundle.roll(self, Pot.take_budget(pot.value_with(rig.take_bonus())), rng) if pot_payout_pending \
-		else ([] as Array[Dictionary])
+	var locked := rig.pot_locked() != ""
+	pot_prizes = ([] as Array[Dictionary]) if locked else PotPrize.roll(self, pot.value_with(rig.take_bonus()), rng)
+	pot_payout_pending = not locked or not pot.loot.is_empty()
 	pot_changed.emit()
 	leg_changed.emit()
-	return {"receipt": receipt, "offers": pot_offers, "won": victory_pending()}
+	return {"receipt": receipt, "prizes": pot_prizes.duplicate(), "loot": pot.loot.duplicate(),
+		"won": victory_pending()}
 
 ## Kauft einen Charm - der Preis wird nur fällig, wenn der Dock ihn auch aufnimmt.
 func purchase_charm(charm: Charm, price: int) -> bool:
@@ -1895,6 +1894,8 @@ func leg_state() -> Dictionary:
 	if boss_pending():
 		offer = {"clause": _clause_view(String(boss_offer["clause"])),
 			"goal": int(boss_offer["goal"]), "pot_value": pot.value(), "boss_gems": boss_pot_value(),
+			"loot": pot.loot.size(), "counts": PotPrize.counts(0 if rig.pot_locked() != "" else
+				pot.value_with(rig.take_bonus())),
 			"postponed_gems": roundi(float(BOSS_POT_GEMS + BOSS_POT_GEMS_STEP * (postponed + 1))
 				* Pot.factor_of(pot.keeps + 1) * (1.0 + pot_deposit_bonus()))}
 	return {"round": round_number, "bosses_beaten": bosses_beaten, "boss_count": BOSS_COUNT,
@@ -2145,9 +2146,10 @@ func fumble_points(points: float) -> float:
 	return maxf(after, minf(points, floor_at))
 
 ## DIE Buchung eines echten Fumbles: Zähler, Aschewolke, Nachbrenner, Trostpreis, Narbe,
-## Scherbengeld, Strafgebühr (gewählt, entfernt der Aufrufer per destroy_charm), Punkte, Gems
-## und Faktor. Schornsteinfeger: der erste der Runde ist punktfrei, der Faktor hält, die Gems
-## halbieren sich. Standuhr: die Punkte verdoppeln sich; erreichte Balken zählen, Gems bringen sie nie.
+## Scherbengeld, Strafgebühr (gewählt, entfernt der Aufrufer per destroy_charm), Punkte, Gems,
+## Beute (je Stück mit demselben Anteil) und Faktor. Schornsteinfeger: der erste der Runde ist
+## punktfrei, der Faktor hält, Gems und Beute halbieren sich. Standuhr: die Punkte verdoppeln sich;
+## erreichte Balken zählen, Gems bringen sie nie.
 ## ctx {dice: Array[DieDefinition], faces: Array[int], rng}.
 func book_fumble(volcanic: bool, ctx: Dictionary = {}) -> Dictionary:
 	var ids := charm_ids()
@@ -2180,7 +2182,9 @@ func book_fumble(volcanic: bool, ctx: Dictionary = {}) -> Dictionary:
 	elif not point_free:
 		after = fumble_points(before)
 	var factor_before := pot.factor()
-	var pot_lost := pot.shatter(minf(CHIMNEY_POT_LOSS, pot_loss()) if point_free else pot_loss(), rng)
+	var share := minf(CHIMNEY_POT_LOSS, pot_loss()) if point_free else pot_loss()
+	var pot_lost := pot.shatter(share, rng)
+	var loot_lost := pot.shatter_loot(share, rng)
 	if not point_free:
 		pot.lower(rig.fumble_keep_loss(pot.keeps))
 	round_points = after
@@ -2188,7 +2192,7 @@ func book_fumble(volcanic: bool, ctx: Dictionary = {}) -> Dictionary:
 		pay_overcharge(before, after)
 	pot_changed.emit()
 	return {"points": after, "lost_points": 0.0 if after >= before else before - after, "pot_lost": pot_lost,
-		"factor_before": factor_before, "factor": pot.factor(), "point_free": point_free,
+		"loot_lost": loot_lost, "factor_before": factor_before, "factor": pot.factor(), "point_free": point_free,
 		"energy": minted, "money": shards, "charm_loss": charm_loss}
 
 ## Schornsteinfeger: der verziehene Fumble halbiert die Gems.
@@ -2294,23 +2298,23 @@ static func _order_around(count: int, from: int, to: int, fixed: Array[int]) -> 
 			k += 1
 	return order
 
-## Die Inventar-Sicht der Wett-Auslage: Sorte+Größe -> Anzahl, reine Daten. Nur
+## Die Inventar-Sicht der Wett-Auslage: Sorte+Seltenheit -> Anzahl, reine Daten. Nur
 ## würfelbare Gravur-Pakete zählen - ein Fixinhalt oder Katalysator ist kein Einsatz.
 func pack_stock() -> Dictionary:
 	var out: Dictionary = {}
 	for pack in owned_packs:
 		if not _stakeable(pack):
 			continue
-		var key := SideBet.pack_stock_key(pack.type, pack.tier)
+		var key := SideBet.pack_stock_key(pack.type, pack.rarity)
 		out[key] = int(out.get(key, 0)) + 1
 	return out
 
-## Was ein Paket-Einsatz nehmen darf: Regalware mit Größe.
+## Was ein Paket-Einsatz nehmen darf: Regalware.
 static func _stakeable(pack: Pack) -> bool:
-	return Pack.tierable(pack)
+	return Pack.regular(pack)
 
 ## Welche Pakete ein Paket-Einsatz WIRKLICH verzehrt: die letzten passenden, typ- und
-## größengenau. EINE Auswahl - die Buchung nimmt sie, und die Wurf-Anker der Zeremonie
+## seltenheitsgenau. EINE Auswahl - die Buchung nimmt sie, und die Wurf-Anker der Zeremonie
 ## fragen dieselbe VOR der Buchung.
 func stake_packs_for(bet: SideBet) -> Array[Pack]:
 	var out: Array[Pack] = []
@@ -2322,7 +2326,7 @@ func stake_packs_for(bet: SideBet) -> Array[Pack]:
 			break
 		var pack := owned_packs[i]
 		if _stakeable(pack) and pack.type == bet.stake_pack_type \
-				and pack.tier == bet.stake_pack_tier:
+				and pack.rarity == bet.stake_pack_rarity:
 			out.append(pack)
 	return out
 
@@ -2490,7 +2494,7 @@ func _pay_side_bet(bet: SideBet, factor: float) -> void:
 ## nach einem Boss eine neue Etappe, nach LEG_ROUNDS Runden das Boss-Angebot (der Blind wächst
 ## erst mit der Entscheidung), sonst die nächste normale Runde.
 func advance_round() -> void:
-	# Ein nach dem Boss noch nicht genommener Topf verfällt nie: er zahlt als Kasse.
+	# Ein nach dem Boss noch nicht genommener Topf verfällt nie.
 	if pot_payout_pending:
 		take_pot()
 	while blind_history.size() < round_number - 1:
@@ -2597,11 +2601,25 @@ func hand_gem_gain() -> float:
 	return pot.factor() * (1.0 + pot_deposit_bonus()) * float(overcharge_weight())
 
 ## Jede genommene Hand zahlt Gems (docs/plan_gems.md): Pot.hand_value über ihre Punkte und das Ziel
-## der Runde, × hand_gem_gain × Zufall. Beleg {value, added, fused}.
+## der Runde, × hand_gem_gain × Zufall. Erreicht der Wert einen Hand-Preis, prägt er mit MINT_CHANCE
+## EIN Stück der höchsten bezahlten Stufe als Beute, eingezahlt wird der Rest.
+## Beleg {value (eingezahlt), added, fused, hand (Wert der Hand), loot ({} = keine), minted (Preis)}.
 func pay_hand_gems(hand_points: float, rng: RandomNumberGenerator = null) -> Dictionary:
 	var jitter := Pot.GEM_JITTER
 	var roll := (rng.randf_range(1.0 - jitter, 1.0 + jitter) if rng != null else randf_range(1.0 - jitter, 1.0 + jitter))
-	var receipt := pot.deposit_value(Pot.hand_value(hand_points, float(effective_goal()), hand_gem_gain(), roll), rng)
+	var worth := Pot.hand_value(hand_points, float(effective_goal()), hand_gem_gain(), roll)
+	var loot := {}
+	var minted := 0
+	var tier := PotPrize.hand_tier(worth)
+	if tier >= 0 and PotPrize.MINT_CHANCE > 0.0 \
+			and (rng.randf() if rng != null else randf()) < PotPrize.MINT_CHANCE:
+		loot = PotPrize.roll_piece(self, tier, rng)
+		minted = PotPrize.hand_price(tier)
+		pot.add_loot(loot)
+	var receipt := pot.deposit_value(worth - minted, rng)
+	receipt["hand"] = worth
+	receipt["loot"] = loot
+	receipt["minted"] = minted
 	pot_changed.emit()
 	return receipt
 
@@ -2653,62 +2671,63 @@ func raise_pot() -> Dictionary:
 	pot_changed.emit()
 	return {"factor_before": factor_before, "factor": pot.factor(), "money": income}
 
-## Die Bündel zur Wahl, gewürfelt mit pot_payout_pending (PotBundle.roll); Eintrag 0 ist die Kasse.
-var pot_offers: Array[Dictionary] = []
+## Die Gewinne nach dem Boss, gewürfelt mit pot_payout_pending (PotPrize.roll), von oben nach unten.
+var pot_prizes: Array[Dictionary] = []
 
-## Der Topf nach dem Boss-Sieg: bucht Bündel index atomar (ungültig: {}), der Rest wird neu
-## gestückelt, der Faktor fällt auf ×1. Energie über dem Deckel × POT_ENERGY_MONEY als Geld,
-## Stempel und Seelen ins Lager (voll: store_waiting), Module als from_pot nach pending_parts
-## (receipt parts = die wartenden Instanzen).
-func take_pot(index: int = 0, rng: RandomNumberGenerator = null) -> Dictionary:
-	if not pot_payout_pending or index < 0 or index >= pot_offers.size():
+## Der Topf nach dem Boss-Sieg ({} = nichts wartet): bucht Beute UND Gewinne atomar, gibt die Preise
+## der Gewinne vom Wert aus (der Rest bleibt als Gems), der Faktor fällt auf ×1. Stempel und Seelen
+## ins Lager (voll: store_waiting), Module als from_pot nach pending_parts, Charms in freie Projektoren;
+## was keinen Platz mehr findet, zahlt seinen Ladenpreis als Geld.
+func take_pot(rng: RandomNumberGenerator = null) -> Dictionary:
+	if not pot_payout_pending:
 		return {}
-	var bundle: Dictionary = pot_offers[index]
 	var factor_before := pot.factor()
-	var result := pot.take(int(bundle["spent"]), rig.take_bonus(), rng)
+	var loot := pot.clear_loot()
+	var prizes := pot_prizes.duplicate()
+	var result := pot.spend(PotPrize.spent(prizes), rig.take_bonus(), rng)
+	pot.keeps = 0
 	pot_payout_pending = false
-	pot_offers = []
+	pot_prizes = []
 	var money_got := 0
-	var energy_got := 0
 	var packs: Array[Pack] = []
 	var parts: Array[ComboPart] = []
 	var uids: Array[int] = []
 	var charms_got: Array[String] = []
-	for item: Dictionary in bundle["items"]:
+	for item: Dictionary in loot + prizes:
 		match String(item["kind"]):
-			PotBundle.ITEM_MONEY:
-				money_got += int(item["amount"])
-			PotBundle.ITEM_ENERGY:
-				energy_got += int(item["amount"])
-			PotBundle.ITEM_STAMP, PotBundle.ITEM_SOUL:
+			PotPrize.ITEM_STAMP, PotPrize.ITEM_SOUL:
 				var pack: Pack = item["pack"]
 				packs.append(pack)
 				uids.append(_stash_pack(pack).pack_uid)
-			PotBundle.ITEM_PART:
-				parts.append(stash_part(item["part"] as ComboPart, false, true))
-			PotBundle.ITEM_CHARM:
+			PotPrize.ITEM_PART:
+				if parts_room():
+					parts.append(stash_part(item["part"] as ComboPart, false, true))
+				else:
+					money_got += PotPrize.shop_price(item)
+			PotPrize.ITEM_CHARM:
 				if _grant_charm(item["charm"] as Charm):
 					charms_got.append((item["charm"] as Charm).id)
 				else:
-					money_got += PotBundle.charm_points(item["charm"] as Charm) / PotBundle.POINTS_PER_DOLLAR
-	var overflow := add_energy(energy_got)
-	var energy_money := overflow * POT_ENERGY_MONEY
-	add_money(money_got + energy_money)
+					money_got += PotPrize.shop_price(item)
+	if money_got > 0:
+		add_money(money_got)
 	if not packs.is_empty():
 		packs_changed.emit()
 	if not parts.is_empty():
 		pending_parts_changed.emit()
 	pot_changed.emit()
-	return {"bundle": bundle, "money": money_got, "energy": energy_got, "energy_money": energy_money,
-		"packs": packs, "parts": parts, "uids": uids, "charms": charms_got, "left": int(result["left"]),
+	return {"loot": loot, "prizes": prizes, "money": money_got, "packs": packs, "parts": parts, "uids": uids,
+		"charms": charms_got, "spent": int(result["spent"]), "left": int(result["left"]),
 		"factor_before": factor_before, "value": int(result["value"])}
 
-## Topf für Körper und Anzeigen: Gems je Stückelung, Wert, Faktor, Bündel, Boss-Einzahlung.
+## Topf für Körper und Anzeigen: Gems je Stückelung, Wert, Faktor, Beute, Gewinne, Boss-Einzahlung.
+## counts: Stücke je Stufe (PotPrize.TIERS, oben zuerst), die der Wert heute nach dem Boss kauft.
 func pot_state() -> Dictionary:
 	var missing := maxf(0.0, cumulative_threshold(bars_paid + 1) - round_points)
+	var take_value := pot.value_with(rig.take_bonus())
 	return {"gems": pot.gems.duplicate(), "total": pot.total(), "value": pot.value(),
-		"take_value": pot.value_with(rig.take_bonus()),
-		"take_budget": Pot.take_budget(pot.value_with(rig.take_bonus())), "offers": pot_offers.duplicate(),
+		"take_value": take_value, "loot": pot.loot.duplicate(), "prizes": pot_prizes.duplicate(),
+		"counts": PotPrize.counts(0 if rig.pot_locked() != "" else take_value),
 		"factor": pot.factor(), "keeps": pot.keeps,
 		"payout": pot_payout_pending,
 		"locked": rig.pot_locked(),
@@ -2716,7 +2735,7 @@ func pot_state() -> Dictionary:
 		"boss_gems": boss_pot_value()}
 
 ## --- Energie (⚡) & Schwarzmarkt -----------------------------------------------
-## Die Börse ist GEDECKELT; Überlauf verfällt, nur beim Nehmen des Topfs wird er Geld.
+## Die Börse ist GEDECKELT; Überlauf verfällt.
 
 ## Der Deckel wächst NUR in Fünferschritten, damit eine neue Stufe als "eine Gruppe
 ## des Energie-Rings erwacht" lesbar ist - nie als krumme Zahl.

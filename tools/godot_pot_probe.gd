@@ -94,7 +94,7 @@ func _play() -> void:
 	await _wait(1.6)
 	_readout()
 	_shot("fumble_ende_muenze_bleibt")
-	# Das Nehmen nach dem Boss zeigt tools/godot_pot_bundle_probe.gd.
+	# Das Nehmen nach dem Boss zeigt tools/godot_pot_take_probe.gd.
 	# Würfel liegen, die Knöpfe stehen.
 	_fill(26, 11, 7)
 	run.pot.keeps = 2

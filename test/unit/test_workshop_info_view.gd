@@ -45,7 +45,7 @@ func test_set_info_is_idempotent() -> void:
 func test_nothing_is_cut_at_the_measured_block() -> void:
 	await wait_frames(2)
 	var long_body := "Verdichten: die Karten der Reihe werden zu EINER. Zahlen und Multiplikatoren addieren sich, Material und Stufe liegen danach auf derselben Seite."
-	view.set_info("Großes Zahlen-Paket", "Groß  ·  Zahlen", Color.WHITE, long_body,
+	view.set_info("Legendärer Zahlen-Stempel", "Legendär  ·  Zahlen", Color.WHITE, long_body,
 		"Klick: zurück ins Magazin · Zug: umsortieren")
 	await wait_frames(1)
 	var font := ThemeDB.fallback_font
@@ -119,19 +119,19 @@ func test_die_info_names_the_soul() -> void:
 	assert_eq(String(info["sub"]), "")
 	assert_eq(String(info["action"]), "Klick: wählen")
 
-## Eine KASSETTE: Größe·Sorte in der Unterzeile, Beschreibung plus Netz-Zeile.
+## Eine KASSETTE: Seltenheit·Sorte in der Unterzeile, Beschreibung plus Netz-Zeile.
 func test_pack_info_carries_description_and_net_line() -> void:
 	var pack := Pack.number_pack()
 	var info := WorkshopInfoView.pack_info(pack, "Klick: auf die Walze")
 	assert_eq(String(info["title"]), pack.display_name)
-	assert_eq(String(info["sub"]), Pack.tier_label(Pack.TIER_NORMAL),
-		"die Sorte ist schon der Titel, also bleibt nur die Größe")
+	assert_eq(String(info["sub"]), "Gewöhnlich",
+		"die Sorte ist schon der Titel, also bleibt nur die Seltenheit")
 	assert_eq(String(info["body"]), Pack.info_body(pack),
 		"die EINE Quelle, die auch der Laden druckt")
 	assert_eq(String(info["action"]), "Klick: auf die Walze")
-	pack.tier = Pack.TIER_KOLOSSAL
+	pack.rarity = Pack.RARITY_LEGENDARY
 	assert_string_contains(String(WorkshopInfoView.pack_info(pack)["sub"]),
-		Pack.tier_label(Pack.TIER_KOLOSSAL), "eine Größe steht davor")
+		"Legendär", "eine Seltenheit steht davor")
 
 ## Eine ZELLE gehört jemandem, und der steht im Titel.
 func test_cell_info_names_its_owner() -> void:

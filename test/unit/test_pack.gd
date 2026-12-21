@@ -84,25 +84,25 @@ func test_a_loose_material_stamp_is_level_one() -> void:
 	for level in _cell_levels(Pack.material_pack()):
 		assert_eq(level, 1)
 
-func test_a_material_stamp_can_carry_level_two() -> void:
-	var pack := Pack.material_pack(null, 2)
-	for level in _cell_levels(pack):
-		assert_eq(level, 2)
-	assert_eq(int((pack.stamp.view()["cells"] as Array)[0]["level"]), 2, "die Ansicht kennt die Stufe")
-
-func test_the_level_two_chance_follows_the_pack_quality() -> void:
+## Die Stufe folgt der Seltenheit: I, I, II, legendär III (klein) oder II (mittel).
+func test_the_material_level_follows_the_rarity() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
-	var chances: Array[float] = []
-	for quality in CardPack.QUALITY_LEVEL2_CHANCES.size():
-		var hits := 0
-		for i in 2000:
-			if CardPack.roll_material_level(quality, rng) == 2:
-				hits += 1
-		chances.append(hits / 2000.0)
-		assert_almost_eq(chances[quality], float(CardPack.QUALITY_LEVEL2_CHANCES[quality]), 0.04)
-	assert_lt(chances[0], chances[1])
-	assert_lt(chances[1], chances[2])
+	var expected := {Pack.RARITY_COMMON: [1], Pack.RARITY_RARE: [1], Pack.RARITY_EPIC: [2],
+		Pack.RARITY_LEGENDARY: [2, 3]}
+	for rarity: int in expected:
+		var seen := {}
+		for i in 80:
+			var pack := Pack.material_pack(rng, rarity)
+			var levels := _cell_levels(pack)
+			seen[levels[0]] = true
+			assert_true((expected[rarity] as Array).has(levels[0]), "%d: Stufe %d" % [rarity, levels[0]])
+			if levels[0] == 3:
+				assert_eq(BossStamp.shape_class(pack.stamp.shape_id), BossStamp.CLASS_KLEIN,
+					"Stufe III nur klein")
+		assert_eq(seen.size(), (expected[rarity] as Array).size(), "jede Variante fällt")
+	var two := Pack.material_pack(rng, Pack.RARITY_EPIC)
+	assert_eq(int((two.stamp.view()["cells"] as Array)[0]["level"]), 2, "die Ansicht kennt die Stufe")
 
 ## Die STARKE Karte des Schwarzmarkts (2026-10-29): EINE Karte, mehrere Zellen.
 func test_a_strong_fixed_pack_is_one_card_with_several_cells() -> void:
@@ -172,15 +172,13 @@ func test_the_catalyst_prices_are_the_authored_ones() -> void:
 func test_an_unknown_catalyst_builds_nothing() -> void:
 	assert_null(Pack.catalyst("gibtsnicht"), "lieber keine Karte als eine namenlose")
 
-## Ein Katalysator wirft nichts aus - also trägt er auch keine Größe.
-func test_a_catalyst_is_never_tierable() -> void:
+## Ein Katalysator ist keine Regalware; seine Seltenheit steht fest in der Tabelle.
+func test_a_catalyst_has_its_fixed_rarity() -> void:
 	for id in Pack.catalyst_ids():
 		var pack := Pack.catalyst(id)
-		assert_false(Pack.tierable(pack))
-		var before := pack.display_name
-		Pack.tiered(pack, Pack.TIER_KOLOSSAL)
-		assert_eq(pack.tier, Pack.TIER_NORMAL, "die Größe bleibt draußen")
-		assert_eq(pack.display_name, before, "und der Name unangetastet")
+		assert_false(Pack.regular(pack))
+		assert_eq(pack.rarity, Pack.catalyst_rarity(id))
+	assert_eq(Pack.catalyst_rarity(Pack.CATALYST_GROUND), Pack.RARITY_RARE)
 
 func test_a_catalyst_carries_no_engraving() -> void:
 	var pack := Pack.catalyst(Pack.CATALYST_GROUND)
@@ -197,62 +195,74 @@ func test_the_special_roll_weights_are_the_documented_table() -> void:
 		rest += int(Pack.SPECIAL_ROLL_WEIGHTS[id])
 	assert_eq(rest, 50, "ein Katalysator und vier Operatoren")
 
-# --- Die drei Paketgrößen -------------------------------------------------------
+# --- Die Seltenheit -------------------------------------------------------------
 
-func test_a_fresh_pack_is_a_standard_one() -> void:
+func test_a_fresh_pack_is_a_common_one() -> void:
 	for pack in Pack.all_engraving_packs():
-		assert_eq(pack.tier, Pack.TIER_NORMAL, "%s ist der Normalfall" % pack.type)
-		assert_false(pack.display_name.begins_with("Groß"), "und trägt kein Adjektiv")
+		assert_eq(pack.rarity, Pack.RARITY_COMMON, "%s ist der Normalfall" % pack.type)
+		assert_eq(pack.display_name, Pack.TYPE_NAMES[pack.type], "und trägt kein Adjektiv")
 
-func test_the_size_stands_in_the_name() -> void:
-	assert_eq(Pack.tiered(Pack.number_pack(), Pack.TIER_GROSS).display_name,
-		"Große Zahlen-Stempel")
-	assert_eq(Pack.tiered(Pack.material_pack(), Pack.TIER_KOLOSSAL).display_name,
-		"Kolossale Material-Stempel")
-	assert_eq(Pack.tiered(Pack.material_pack(), Pack.TIER_NORMAL).display_name,
-		"Material-Stempel", "der Standard bleibt unmarkiert")
+func test_the_rarity_stands_in_the_name() -> void:
+	assert_eq(Pack.number_pack(null, Pack.RARITY_RARE).display_name, "Seltener Zahlen-Stempel")
+	assert_eq(Pack.material_pack(null, Pack.RARITY_LEGENDARY).display_name,
+		"Legendärer Material-Stempel")
+	assert_eq(Pack.amount_phrase(Pack.TYPE_NUMBER, Pack.RARITY_EPIC, 2), "2 Epische Zahlen-Stempel")
+	assert_eq(Pack.amount_phrase(Pack.TYPE_NUMBER, Pack.RARITY_COMMON, 1), "1 Zahlen-Stempel")
 
-func test_the_price_climbs_with_the_size() -> void:
-	assert_eq(Pack.tiered(Pack.number_pack(), Pack.TIER_GROSS).price, 10)
-	assert_eq(Pack.tiered(Pack.number_pack(), Pack.TIER_KOLOSSAL).price, 18)
-	assert_eq(Pack.tiered(Pack.material_pack(), Pack.TIER_GROSS).price, 13)
-	assert_eq(Pack.tiered(Pack.material_pack(), Pack.TIER_KOLOSSAL).price, 23)
+func test_the_price_climbs_with_the_rarity() -> void:
+	var number := [4, 10, 18, 30]
+	var material := [5, 12, 20, 32]
+	for r in Pack.RARITIES:
+		assert_eq(Pack.number_pack(null, r).price, number[r])
+		assert_eq(Pack.material_pack(null, r).price, material[r])
+		assert_eq(Pack.rarity_price(Pack.TYPE_NUMBER, r), number[r])
 
-func test_only_pressable_packs_carry_a_size() -> void:
-	var catalyst := Pack.catalyst(Pack.CATALYST_GROUND)
-	var before := catalyst.display_name
-	assert_false(Pack.tierable(catalyst), "ein Katalysator wirft gar nichts aus")
-	assert_eq(Pack.tiered(catalyst, Pack.TIER_KOLOSSAL).display_name, before)
-	assert_eq(catalyst.tier, Pack.TIER_NORMAL)
-	var fixed := Pack.fixed_engraving_pack(Engraving.pointer_engraving())
-	assert_false(Pack.tierable(fixed), "ein Fixinhalt würfelt nichts aus")
-	assert_eq(Pack.tiered(fixed, Pack.TIER_GROSS).tier, Pack.TIER_NORMAL)
-	var op := Pack.operator_pack(StampNet.OP_DOUBLER)
-	assert_false(Pack.tierable(op), "ein Operator trägt genau eine Zelle")
-	assert_eq(Pack.tiered(op, Pack.TIER_GROSS).tier, Pack.TIER_NORMAL)
+## Namen und Farben der Seltenheit sind die der Module.
+func test_rarity_names_and_colors_come_from_the_modules() -> void:
+	for r in Pack.RARITIES:
+		assert_eq(Pack.rarity_name(r), ComboPart.RARITY_NAMES[Pack.RARITY_KEYS[r]])
+		assert_eq(Pack.rarity_color(r), ComboPart.RARITY_COLORS[Pack.RARITY_KEYS[r]])
 
-func test_the_size_weights_are_sixty_thirty_ten() -> void:
-	assert_eq(Pack.TIER_WEIGHTS, [0.6, 0.3, 0.1])
-	var sum := 0.0
-	for weight in Pack.TIER_WEIGHTS:
-		sum += float(weight)
-	assert_almost_eq(sum, 1.0, 0.0001, "die Gewichte schließen die Verteilung")
+## Sonderstempel tragen ihre feste Seltenheit, Seelen-Karten die ihrer Seele.
+func test_special_cards_carry_their_fixed_rarity() -> void:
+	assert_eq(Pack.fixed_engraving_pack(Engraving.pointer_engraving()).rarity, Pack.RARITY_RARE)
+	assert_eq(Pack.operator_pack(StampNet.OP_MIRROR).rarity, Pack.RARITY_EPIC)
+	assert_eq(Pack.operator_pack(StampNet.OP_RASTER).rarity, Pack.RARITY_EPIC)
+	assert_eq(Pack.operator_pack(StampNet.OP_DOUBLER).rarity, Pack.RARITY_LEGENDARY)
+	assert_eq(Pack.operator_pack(StampNet.OP_PRISM).rarity, Pack.RARITY_LEGENDARY)
+	var soul := Pack.essence_card(Essence.NEON)
+	assert_eq(soul.rarity, soul.essence_rarity())
+	for card in [Pack.catalyst(Pack.CATALYST_GROUND), Pack.operator_pack(StampNet.OP_PRISM), soul]:
+		assert_false(Pack.regular(card), "%s ist keine Regalware" % card.display_name)
 
-func test_the_roll_hands_out_every_size_and_prefers_the_norm() -> void:
+func test_the_roll_hands_out_every_rarity_and_prefers_the_norm() -> void:
 	var seen := {}
-	for i in 400:
-		seen[Pack.roll_tier()] = int(seen.get(Pack.roll_tier(), 0)) + 1
-	for tier in [Pack.TIER_NORMAL, Pack.TIER_GROSS, Pack.TIER_KOLOSSAL]:
-		assert_true(seen.has(tier), "Größe %d fällt überhaupt" % tier)
+	for i in 2000:
+		var r := Pack.roll_rarity()
+		seen[r] = int(seen.get(r, 0)) + 1
+	for r in Pack.RARITIES:
+		assert_true(seen.has(r), "Seltenheit %d fällt überhaupt" % r)
+	assert_gt(int(seen[Pack.RARITY_COMMON]), int(seen[Pack.RARITY_RARE]))
 
-func test_the_shop_roll_carries_the_size_through() -> void:
-	var pack := Pack.roll_engraving_pack(Pack.TIER_GROSS)
-	assert_eq(pack.tier, Pack.TIER_GROSS)
-	assert_true(pack.display_name.begins_with("Große "))
-	assert_eq(Pack.roll_engraving_pack(Pack.TIER_KOLOSSAL).tier, Pack.TIER_GROSS,
-		"Kolossal gibt nur ein Royal-Paket")
-	assert_eq(Pack.roll_engraving_pack().tier, Pack.TIER_NORMAL,
-		"ohne Angabe prägt jede Quelle Standard")
+func test_the_shop_roll_carries_the_rarity_through() -> void:
+	var pack := Pack.roll_engraving_pack(Pack.RARITY_LEGENDARY)
+	assert_eq(pack.rarity, Pack.RARITY_LEGENDARY)
+	assert_true(pack.display_name.begins_with("Legendärer "))
+	assert_eq(Pack.roll_engraving_pack().rarity, Pack.RARITY_COMMON,
+		"ohne Angabe prägt jede Quelle gewöhnlich")
+
+## Faktor-Stempel tragen genau eine Ladung.
+func test_a_factor_stamp_has_one_charge() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	var factors := 0
+	for i in 200:
+		var pack := Pack.number_pack(rng, Pack.RARITY_LEGENDARY)
+		if pack.stamp.is_factor():
+			factors += 1
+			assert_eq(pack.charges_max, 1)
+			assert_eq(Pack.shelf_of(pack), Engraving.CATEGORY_NUMBER, "ein Faktor ist ein Zahlen-Stempel")
+	assert_gt(factors, 0)
 
 ## Die Zeile der Fläche nennt Form, Wirkung und Ladungen (stamp_line) - kein Kreuz mehr.
 func test_the_net_line_reads_the_card() -> void:
@@ -277,11 +287,6 @@ func test_a_rolled_raster_digit_lies_between_one_and_six() -> void:
 	for i in 30:
 		var cell := Pack.operator_pack(StampNet.OP_RASTER, rng).stamp.cell_at(0)
 		assert_between(int(cell["value"]), 1, 6)
-
-func test_loose_cards_stop_at_gross() -> void:
-	assert_eq(Pack.loose_tier(Pack.TIER_NORMAL), Pack.TIER_NORMAL)
-	assert_eq(Pack.loose_tier(Pack.TIER_GROSS), Pack.TIER_GROSS)
-	assert_eq(Pack.loose_tier(Pack.TIER_KOLOSSAL), Pack.TIER_GROSS)
 
 func test_charges_cover_every_cell_count() -> void:
 	for cells in range(1, 13):

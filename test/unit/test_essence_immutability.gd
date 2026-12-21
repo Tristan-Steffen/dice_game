@@ -62,7 +62,7 @@ func test_a_projection_never_touches_the_essence():
 	var def := run.owned_pool[0]
 	def.essence_id = Essence.KRYPTON
 	run.bench_block = 0
-	var pack := run.grant_pack(Pack.tiered(Pack.number_pack(), Pack.TIER_KOLOSSAL))
+	var pack := run.grant_pack(Pack.number_pack(null, Pack.RARITY_LEGENDARY))
 	run.press_cards([{"uid": pack.pack_uid, "mode": GameRun.PRESS_PRECISE, "col": 0,
 		"row": 0, "cell": 0, "turns": 0}])
 	assert_eq(def.essence_id, Essence.KRYPTON, "Prägungen ändern Augen, nie die Seele")

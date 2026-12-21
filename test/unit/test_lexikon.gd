@@ -167,6 +167,7 @@ func test_rampenlicht_in_the_charm_text_links_the_concept() -> void:
 
 func test_the_run_terms_have_entries() -> void:
 	for id in [Lexikon.ETAPPE, Lexikon.TOPF, Lexikon.FAKTOR, Lexikon.GEMS, Lexikon.ENTSCHEIDUNG,
+			Lexikon.BEUTE, Lexikon.GEWINN, Lexikon.SOFORTGEWINN,
 			Lexikon.EXPANSION, Lexikon.PATCH, Lexikon.FIRMWARE, Lexikon.SELTENHEIT, Lexikon.PATCH_FELD,
 			Lexikon.SCHULDEN, Lexikon.ANSAGE, Lexikon.BOSS]:
 		assert_true(Lexikon.has_entry(id), id)
@@ -186,3 +187,19 @@ func test_the_station_is_gone_from_the_lexikon() -> void:
 	assert_false(Lexikon.CATEGORIES.has("Stationen"))
 	assert_false(String(Lexikon.entry(Lexikon.PRESSE).get("body", "")).contains("Dock"),
 		"die Presse kennt kein Dock")
+
+func test_the_pot_entries_name_the_ladder_and_the_hand_rule() -> void:
+	var prize := String(Lexikon.entry(Lexikon.GEWINN)["body"])
+	var hand := String(Lexikon.entry(Lexikon.SOFORTGEWINN)["body"])
+	for tier in PotPrize.TIERS:
+		assert_string_contains(prize, PotReadoutView.group_digits(PotPrize.price(tier)))
+		assert_string_contains(hand, PotReadoutView.group_digits(PotPrize.hand_price(tier)))
+	assert_string_contains(hand, "%d %%" % roundi(PotPrize.MINT_CHANCE * 100.0))
+	assert_string_contains(Lexikon.linkify("Ein Sofortgewinn fällt als Beute."), "[url=%s]" % Lexikon.SOFORTGEWINN)
+	assert_string_contains(Lexikon.linkify("Die Gewinntafel."), "[url=%s]" % Lexikon.GEWINN)
+
+func test_no_entry_names_the_dead_bundles() -> void:
+	for id: String in Lexikon.entries():
+		var body := String(Lexikon.entry(id)["body"])
+		for word in ["Bündel", "KASSE", "HAUPTGEWINN", "Kolossal"]:
+			assert_false(body.contains(word), "%s nennt %s" % [id, word])

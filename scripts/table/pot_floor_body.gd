@@ -288,7 +288,7 @@ var _cover := 0.0
 var _cover_to := 0.0
 var _last_drop := -100.0
 var _merge := {}
-## Offenes Glas, durch das die nicht gewählten Haufen fallen ({t0, dur}).
+## Offenes Glas, durch das die Beute beim Nehmen steigt ({t0, dur}).
 var _opening := {}
 var _shatter := {}
 var _pulse := -100.0
@@ -1258,11 +1258,7 @@ func _held() -> Array[Dictionary]:
 func merge_world() -> Vector3:
 	return to_global(MERGE_POINT)
 
-## Der Abfluß in der Mitte des Bodens (Welt): dorthin fällt, was durch das Glas geht.
-func drain_world() -> Vector3:
-	return to_global(Vector3(0.0, -_depth + 0.4, 0.0))
-
-## Das Glas fährt für seconds auf (die nicht gewählten Haufen fallen hindurch).
+## Das Glas fährt für seconds auf (die Beute steigt hindurch).
 func open_glass(seconds: float) -> void:
 	_settled = false
 	_opening = {"t0": _clock, "dur": maxf(seconds, MERGE_GLASS * 2.0)}
@@ -1370,6 +1366,10 @@ func baked_count() -> int:
 ## Wie hoch der Haufen über dem Boden steht.
 func pile_peak() -> float:
 	return _peak
+
+## Das Höhenfeld des Haufens über dem Boden (Boden-lokal) samt seinen Maßen: darauf legt sich die Beute.
+func pile_field() -> Array:
+	return [_heights, _dims]
 
 # --- Lauf ---------------------------------------------------------------------------------------
 

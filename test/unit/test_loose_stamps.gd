@@ -1,7 +1,7 @@
 extends GutTest
 ## Lose Stempel (Schubfach, Sonder-Platz der Theke, Wett-Gewinn) liegen als Riegel in ihren
-## Betten: das Hinterzimmer würfelt keinen aus der GROSS-Klasse, Wett-Stempel sind klein, und das
-## Mini-Raster jeder Form paßt auf den Deckel.
+## Betten: das Hinterzimmer würfelt keinen aus der GROSS-Klasse, und das Mini-Raster jeder Form
+## jeder Seltenheit paßt auf den Deckel.
 
 const ROUNDS := 120
 
@@ -31,12 +31,10 @@ func test_the_shop_special_fits_its_deck() -> void:
 	for _i in ROUNDS:
 		_fits_deck(Pack.roll_special_pack())
 
-func test_bet_stamps_are_small() -> void:
-	assert_eq(SideBet.MAX_REWARD_TIER, Pack.TIER_NORMAL)
-	for _i in ROUNDS:
-		var pack := Pack.roll_engraving_pack(SideBet.MAX_REWARD_TIER)
-		assert_eq(BossStamp.shape_class(pack.stamp.shape_id), BossStamp.CLASS_KLEIN)
-		_fits_deck(pack)
+func test_every_rarity_fits_its_deck() -> void:
+	for rarity in Pack.RARITIES:
+		for _i in ROUNDS / 4:
+			_fits_deck(Pack.roll_engraving_pack(rarity))
 
 func test_a_bed_holds_its_stick() -> void:
 	for across: bool in [false, true]:
