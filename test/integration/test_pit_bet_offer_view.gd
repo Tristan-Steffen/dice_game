@@ -18,7 +18,7 @@ func before_each() -> void:
 
 func _gem_offers() -> Array[SideBet]:
 	var bets: Array[SideBet] = []
-	for id in ["two_pair", "big_hand", "economist"]:
+	for id in ["two_pair", "big_hand", "bulk_order"]:
 		for t in SideBet.TEMPLATES:
 			if t["id"] == id:
 				bets.append(_dressed(SideBet._from_template(t)))

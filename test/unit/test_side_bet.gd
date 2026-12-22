@@ -30,7 +30,7 @@ func _loot(tier := Pack.RARITY_COMMON) -> Dictionary:
 func _result(overrides: Dictionary = {}) -> Dictionary:
 	var base := {
 		"cleared": true, "combo_counts": {}, "best_hand_score": 0,
-		"first_hand_score": 0, "dice_taken": 0, "farkled": false,
+		"first_hand_score": 0, "dice_scored": 0, "farkled": false,
 		"stages_cleared": 0, "distinct_combos": 0, "hands_taken": 0,
 		"combo_repeated": false, "high_hand": false,
 		"max_hand_dice": 0, "full_combos": 0, "blind_hand": 0,
@@ -208,10 +208,10 @@ func test_hand_score_bet():
 	assert_true(bet.evaluate(_result({"best_hand_score": 999})))
 	assert_false(bet.evaluate(_result({"best_hand_score": 399})))
 
-func test_few_dice_bet():
-	var bet := _bet("economist")  # <= 15 gewählte Würfel
-	assert_true(bet.evaluate(_result({"dice_taken": 15})))
-	assert_false(bet.evaluate(_result({"dice_taken": 16})))
+func test_many_dice_bet():
+	var bet := _bet("bulk_order")  # >= 20 gewertete Würfel
+	assert_true(bet.evaluate(_result({"dice_scored": 20})))
+	assert_false(bet.evaluate(_result({"dice_scored": 19})))
 
 func test_no_farkle_bet():
 	var bet := _bet("clean_run")
@@ -312,10 +312,10 @@ func test_live_state_combo():
 	assert_eq(bet.live_state(_counts({DiceScoring.FOUR_KIND_AND_PAIR: 1})),
 		SideBet.Live.PENDING, "anderes -> noch offen (kann noch kommen)")
 
-func test_live_state_few_dice_fails_when_exceeded():
-	var bet := _bet("economist")  # <= 15 Würfel
-	assert_eq(bet.live_state(_result({"dice_taken": 15})), SideBet.Live.ON_TRACK)
-	assert_eq(bet.live_state(_result({"dice_taken": 16})), SideBet.Live.FAILED, "zu viele Würfel -> verloren")
+func test_live_state_many_dice_waits_until_reached():
+	var bet := _bet("bulk_order")  # >= 20 Würfel
+	assert_eq(bet.live_state(_result({"dice_scored": 19})), SideBet.Live.PENDING)
+	assert_eq(bet.live_state(_result({"dice_scored": 20})), SideBet.Live.ON_TRACK)
 
 func test_live_state_no_farkle_fails_on_farkle():
 	var bet := _bet("clean_run")
@@ -334,7 +334,7 @@ func test_progress_fraction_is_binary_for_flag_conditions():
 
 func test_stand_counts_progress():
 	assert_eq(_bet("big_hand", 400).stand(_result({"best_hand_score": 260})), "260 / 400")
-	assert_eq(_bet("economist").stand(_result({"dice_taken": 6})), "6 / 15")
+	assert_eq(_bet("bulk_order").stand(_result({"dice_scored": 6})), "6 / 20")
 	assert_eq(_bet("clean_run").stand(_result({"farkled": false})), "")
 	assert_eq(_bet("overclocker").stand(_result({"stages_cleared": 1})), "1 / 3")
 	assert_eq(_bet("efficiency").stand(_result({"hands_taken": 2})), "Hand 2 / 3")
@@ -524,12 +524,12 @@ func test_a_charm_prize_comes_alone_and_first() -> void:
 
 func test_monotone_conditions_decide_early():
 	for id in ["full_house", "big_hand", "overclocker", "connoisseur", "comeback",
-			"upper_class", "quick_start", "efficiency", "full_grip"]:
+			"upper_class", "quick_start", "efficiency", "full_grip", "bulk_order", "shipment"]:
 		assert_true(_bet(id).decides_early(),
 			"%s kann mitten in der Runde erfüllt sein" % id)
 
 func test_end_of_round_conditions_do_not():
-	for id in ["economist", "pawn", "two_pair", "small_fry",
+	for id in ["pawn", "two_pair", "small_fry",
 			"variety", "collector", "table_fee", "dice_toll"]:
 		assert_false(_bet(id).decides_early(),
 			"%s entscheidet sich erst am Rundenende" % id)

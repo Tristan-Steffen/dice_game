@@ -95,6 +95,21 @@ func test_stamp_options_show_print_and_bar_without_label() -> void:
 		assert_almost_eq(view.bed_rect(i).size, PackChoiceView.bed_px(CELL.x), Vector2.ONE * 0.01, "der Riegel behält sein Maß")
 		assert_false(view.bed_rect(i).intersects(view.grid_rect(i)))
 
+## Material-Stempel sagen Material und Stufe auf dem Schild, der Druck bleibt.
+func test_material_options_name_material_and_level() -> void:
+	var view := _page_view()
+	view.open(_card_choice(CardPack.SORT_MATERIAL), CELL, 1, 5)
+	assert_true(view.captioned())
+	assert_true(view.printed())
+	assert_true(view.bays_fit())
+	for i in 3:
+		var cell := (view.choice.options[i] as Pack).stamp.cell_at(0)
+		var name := DieMaterial.by_id(String(cell["id"])).display_name
+		assert_eq(view.bay_label(i), "%s\nStufe %s" % [name, ["I", "II", "III"][StampNet.cell_level(cell) - 1]])
+		var sign := view.get_node("Schild%d" % i) as Label
+		assert_true(view.bay_rect(i).grow(0.5).encloses(Rect2(sign.position, sign.size)), "Schild in seiner Bucht")
+		assert_lte(float(sign.get_line_count() * sign.get_line_height()), sign.size.y + 0.5, "beide Zeilen haben Platz")
+
 ## Essenz-Stempel: kein Druck, das Schild nennt nur die Essenz; die Auskunft heißt sie Essenz, ohne Lager-Zeile.
 func test_soul_options_show_only_bar_and_name() -> void:
 	var view := _page_view()

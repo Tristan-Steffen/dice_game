@@ -6,7 +6,7 @@ extends RefCounted
 ## Bedingung, die die Runde erfüllen muss:
 ## COMBO           - eine genommene Hand GENAU der Kombination target_combo,
 ## HAND_SCORE      - eine einzelne Hand mit >= target Punkten,
-## FEW_DICE        - höchstens target Würfel in allen Händen der Runde zusammen,
+## MANY_DICE       - mindestens target GEWERTETE Würfel in allen Händen der Runde zusammen,
 ## NO_FARKLE       - die Runde ohne einen einzigen Farkle räumen,
 ## FIRST_HAND      - schon die ERSTE genommene Hand wertet >= target Punkte,
 ## OVERCHARGE      - die Runde räumt >= target Überladungs-Stufen,
@@ -19,7 +19,7 @@ extends RefCounted
 ## FULL_HANDS      - >= target Hände, deren Kombination alle sechs Würfel nutzt,
 ## NO_REPEAT       - keine Kombination zweimal genommen,
 ## COMBO_COUNT     - GENAU target Hände der Kombination target_combo.
-enum Condition { COMBO, HAND_SCORE, FEW_DICE, NO_FARKLE, FIRST_HAND, OVERCHARGE,
+enum Condition { COMBO, HAND_SCORE, MANY_DICE, NO_FARKLE, FIRST_HAND, OVERCHARGE,
 	DISTINCT_COMBOS, BLIND_BY_HAND, COMEBACK, HIGH_DICE, CLEARED, MAX_HAND_DICE,
 	FULL_HANDS, NO_REPEAT, COMBO_COUNT }
 
@@ -53,7 +53,7 @@ const HIGH_DICE_EYES := 6
 
 var id: String = ""
 var condition: int = Condition.COMBO
-var target: int = 0             # HAND_SCORE: Punkte; FEW_DICE: max. Würfel; ...
+var target: int = 0             # HAND_SCORE: Punkte; MANY_DICE: min. Würfel; ...
 var target_combo: String = ""   # COMBO, COMBO_COUNT: DiceScoring-Kategorie-Key
 ## Zusätzlich: ein Fumble verliert die Wette.
 var clean: bool = false
@@ -96,9 +96,9 @@ const TEMPLATES := [
 	{"id": "big_hand", "condition": Condition.HAND_SCORE, "target_factor": 1.0,
 		"odds": ODDS_MEDIUM, "name": "Großer Wurf",
 		"desc": "Werte eine einzelne Hand mit %d+ Punkten."},
-	{"id": "economist", "condition": Condition.FEW_DICE, "target": 15,
-		"odds": ODDS_MEDIUM, "name": "Sparsam",
-		"desc": "Nimm in der ganzen Runde höchstens 15 Würfel in deine Hände."},
+	{"id": "bulk_order", "condition": Condition.MANY_DICE, "target": 20,
+		"odds": ODDS_MEDIUM, "name": "Großabnahme",
+		"desc": "Werte in der ganzen Runde mindestens 20 Würfel."},
 	{"id": "jackpot", "condition": Condition.COMBO, "combo": DiceScoring.FOUR_KIND,
 		"odds": ODDS_MEDIUM, "name": "Jackpot",
 		"desc": "Nimm einen Viererpasch - genau diese Kombination."},
@@ -178,9 +178,9 @@ const TEMPLATES := [
 	{"id": "whale", "condition": Condition.HAND_SCORE, "target_factor": 2.5,
 		"odds": ODDS_HARD, "name": "Der Wal",
 		"unlock": 9, "desc": "Werte eine Hand mit %d+ Punkten."},
-	{"id": "shipment", "condition": Condition.FEW_DICE, "target": 12,
+	{"id": "shipment", "condition": Condition.MANY_DICE, "target": 22,
 		"odds": ODDS_HARD, "name": "Warensendung", "unlock": 9,
-		"desc": "Nimm in der ganzen Runde höchstens 12 Würfel in deine Hände."},
+		"desc": "Werte in der ganzen Runde mindestens 22 Würfel."},
 	{"id": "full_grip", "condition": Condition.FULL_HANDS, "target": 2,
 		"odds": ODDS_HARD,
 		"name": "Vollgriff", "unlock": 9,
@@ -363,8 +363,8 @@ func evaluate(result: Dictionary) -> bool:
 			return combo_count(result) == target
 		Condition.HAND_SCORE:
 			return float(result.get("best_hand_score", 0.0)) >= float(target)
-		Condition.FEW_DICE:
-			return int(result.get("dice_taken", 9999)) <= target
+		Condition.MANY_DICE:
+			return int(result.get("dice_scored", 0)) >= target
 		Condition.NO_FARKLE:
 			return not bool(result.get("farkled", true))
 		Condition.FIRST_HAND:
@@ -418,8 +418,8 @@ func live_state(result: Dictionary) -> int:
 			return Live.ON_TRACK if count == target else Live.PENDING
 		Condition.HAND_SCORE:
 			return Live.ON_TRACK if float(result.get("best_hand_score", 0.0)) >= float(target) else Live.PENDING
-		Condition.FEW_DICE:
-			return Live.FAILED if int(result.get("dice_taken", 0)) > target else Live.ON_TRACK
+		Condition.MANY_DICE:
+			return Live.ON_TRACK if int(result.get("dice_scored", 0)) >= target else Live.PENDING
 		Condition.NO_FARKLE:
 			return Live.FAILED if bool(result.get("farkled", false)) else Live.ON_TRACK
 		Condition.FIRST_HAND:
@@ -469,8 +469,8 @@ func progress_fraction(result: Dictionary) -> float:
 			return _ratio(combo_count(result))
 		Condition.HAND_SCORE:
 			return _ratio_points(float(result.get("best_hand_score", 0.0)))
-		Condition.FEW_DICE:
-			return _ratio(int(result.get("dice_taken", 0)))
+		Condition.MANY_DICE:
+			return _ratio(int(result.get("dice_scored", 0)))
 		Condition.NO_FARKLE:
 			return 1.0
 		Condition.FIRST_HAND:
@@ -513,8 +513,8 @@ func goal_parts() -> PackedStringArray:
 			return ["", "%d+" % target, " Punkte in einer Hand"]
 		Condition.FIRST_HAND:
 			return ["", "%d+" % target, " Punkte in der ersten Hand"]
-		Condition.FEW_DICE:
-			return ["Höchstens ", "%d Würfel" % target, " insgesamt"]
+		Condition.MANY_DICE:
+			return ["Mindestens ", "%d Würfel" % target, " gewertet"]
 		Condition.NO_FARKLE:
 			return ["", "Kein Fumble", ""]
 		Condition.OVERCHARGE:
@@ -551,8 +551,8 @@ func short_goal() -> String:
 			return "%d+ Punkte" % target
 		Condition.FIRST_HAND:
 			return "1. Hand %d+" % target
-		Condition.FEW_DICE:
-			return "Max. %d Würfel" % target
+		Condition.MANY_DICE:
+			return "Min. %d Würfel" % target
 		Condition.NO_FARKLE:
 			return "Kein Fumble"
 		Condition.OVERCHARGE:
@@ -582,8 +582,8 @@ func stand(result: Dictionary) -> String:
 			return "%d / %d" % [combo_count(result), target]
 		Condition.HAND_SCORE:
 			return "%s / %d" % [ScoreBreakdown.format_points(float(result.get("best_hand_score", 0.0))), target]
-		Condition.FEW_DICE:
-			return "%d / %d" % [int(result.get("dice_taken", 0)), target]
+		Condition.MANY_DICE:
+			return "%d / %d" % [int(result.get("dice_scored", 0)), target]
 		Condition.OVERCHARGE:
 			return "%d / %d" % [int(result.get("stages_cleared", 0)), target]
 		Condition.DISTINCT_COMBOS:

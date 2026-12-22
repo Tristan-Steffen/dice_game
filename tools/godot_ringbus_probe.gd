@@ -45,7 +45,7 @@ func _shot(file: String) -> void:
 			if not part.has("body"):
 				continue
 			top = maxf(top, node.position.y)
-			out += int(node.position.y < PotFloorBody.BASIN_Y - 0.4)
+			out += int(node.position.y < PotFloorBody.RING_Y - 0.4)
 			down += int(bool(part["upright"]) and node.basis.y.y < 0.0)
 	print("PROBE %s koerper=%d wach=%s hoechstes=%.2f unter_dem_boden=%d gesicht_unten=%d gems=%d bett=%.2f" % [file,
 		loot.body_count(), loot.call("_awake"), top, out, down, Pot.count_of(run.pot.gems), (game.get("pot_floor") as PotFloorBody).floor_depth()])

@@ -1623,6 +1623,16 @@ func fumble_charm_loss(rng: RandomNumberGenerator = null) -> int:
 	return slots[rng.randi_range(0, slots.size() - 1) if rng != null \
 		else randi_range(0, slots.size() - 1)]
 
+## Flickenteppich: rettet die Hand für eine seiner Ladungen (false = keiner geladen). Ein Totem
+## daneben bringt keine eigenen mit.
+func use_patchwork() -> bool:
+	for charm in owned_charms:
+		if charm.id == Charm.PATCHWORK_RUG and charm.charges > 0:
+			charm.charges -= 1
+			charm.description = Charm.patchwork_description(charm.charges)
+			return true
+	return false
+
 ## Entfernt den Charm auf Platz index ersatzlos.
 func destroy_charm(index: int) -> void:
 	if index < 0 or index >= owned_charms.size():

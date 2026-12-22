@@ -525,9 +525,7 @@ func _apply_shut(s: float) -> void:
 	for i in multi.instance_count:
 		var u := lead - SLAT_PITCH * (float(i) + 0.5)
 		multi.set_instance_transform(i, _slat_at(u))
-		var joint := _slat_at(u + SLAT_PITCH * 0.5)
-		joint.basis = Basis.from_scale(Vector3(0.06, SLAT_THICK * 0.4, _slat_width))
-		_joints.multimesh.set_instance_transform(i, joint)
+		_joints.multimesh.set_instance_transform(i, _joint_at(u + SLAT_PITCH * 0.5))
 	_apply_light()
 	_grip.visible = _shut > 0.02
 	var at := _path_point(lead)
@@ -542,6 +540,13 @@ func _slat_at(u: float) -> Transform3D:
 		return Transform3D(Basis.from_scale(Vector3.ZERO), Vector3.ZERO)  # noch im Kasten
 	return Transform3D(Basis.from_scale(Vector3(SLAT_PITCH - 0.03, SLAT_THICK, _slat_width)),
 		_path_point(u))
+
+## Die dunkle Fuge vor einer Lamelle; im Kasten ist auch sie fort, sonst läge sie quer über dem offenen Platz.
+func _joint_at(u: float) -> Transform3D:
+	var joint := _slat_at(u)
+	if u >= 0.0:
+		joint.basis = Basis.from_scale(Vector3(0.06, SLAT_THICK * 0.4, _slat_width))
+	return joint
 
 ## Die Oberkante des höchsten liegenden Pakets über dem Tisch.
 static func ware_top() -> float:

@@ -409,6 +409,12 @@ func test_example_dice_score_their_own_category():
 
 # --- Stresstest-Drossel (CTX_THROTTLED) --------------------------------------------
 
+## Boss sperrt Drei Zweierpäsche: Zwei Paare werten nur ihre vier Würfel, nie alle sechs.
+func test_two_pair_takes_only_the_two_highest_of_three_pairs():
+	var part := DiceScoring.participating_indices(DiceScoring.TWO_PAIR, [2, 2, 9, 9, 5, 5] as Array[int])
+	part.sort()
+	assert_eq(Array(part), [2, 3, 4, 5])
+
 func test_throttled_category_scores_zero():
 	var ctx := {DiceScoring.CTX_THROTTLED: _ids([DiceScoring.FOUR_KIND])}
 	assert_gt(DiceScoring.score_category(DiceScoring.FOUR_KIND, _d([6, 6, 6, 6])), 0)

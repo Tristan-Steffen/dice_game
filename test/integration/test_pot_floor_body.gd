@@ -104,8 +104,8 @@ func test_deposit_drops_onto_the_heap() -> void:
 	assert_eq(body.baked_count(), 19)
 	for key: String in body.pieces():
 		var at := (body.pieces()[key] as Transform3D).origin
-		assert_true(PotFloorBody.on_ring(Vector2(at.x, at.z), HALF), key)
-		assert_between(at.y, PotFloorBody.RING_Y - 0.01, PotFloorBody.RING_Y + 1.6, key)
+		assert_true(PotFloorBody.in_basin(Vector2(at.x, at.z), HALF), key)
+		assert_between(at.y, PotFloorBody.BASIN_Y - 0.01, PotFloorBody.BASIN_Y + 1.8, key)
 
 func test_a_big_deposit_streams_some_and_grows_the_rest() -> void:
 	var body := _body()
@@ -267,18 +267,17 @@ func test_the_heap_grows_upward() -> void:
 	var many := PotFloorBody.layout(PotFloorBody.normalize(PotFloorBody.sample_state(3000)), HALF)
 	assert_gt(float(many["peak"]), float(few["peak"]), "der Haufen wächst nach oben")
 
-func test_every_gem_lies_on_the_ring_and_all_around_it() -> void:
+func test_every_gem_lies_in_the_central_basin() -> void:
 	var open := Vector2(DicePit.OPEN_HALF_X, DicePit.OPEN_HALF_Z)
 	var lay := PotFloorBody.layout(PotFloorBody.normalize(PotFloorBody.sample_state(1900)), open)
 	var sides := {}
 	for key: String in lay["pieces"]:
 		var at := (lay["pieces"][key]["lie"] as Transform3D).origin
-		assert_true(PotFloorBody.on_ring(Vector2(at.x, at.z), open), key)
+		assert_true(PotFloorBody.in_basin(Vector2(at.x, at.z), open), key)
 		sides[Vector2i(int(at.x > 0.0), int(at.z > 0.0))] = true
 	assert_eq(sides.size(), 4, "in jedem Viertel")
-	assert_gt(open.x * (PotFloorBody.RING_OUTER.x - PotFloorBody.RING_INNER.x), 2.0, "breit genug für die großen")
 
-func test_gems_ride_the_ring_and_never_cross_the_basin() -> void:
+func test_gems_jump_over_the_ring_and_roll_inside_the_basin() -> void:
 	var body := _body()
 	body.seat(_state({1: 40, 20: 4}))
 	body.drop({"added": {1: 40, 20: 4}})
@@ -290,16 +289,16 @@ func test_gems_ride_the_ring_and_never_cross_the_basin() -> void:
 		var pieces := body.pieces()
 		for key: String in pieces:
 			var xf: Transform3D = pieces[key]
-			if xf.basis.get_scale().x < 0.01 or xf.origin.y > PotFloorBody.RING_Y + 1.5:
+			if xf.basis.get_scale().x < 0.01 or xf.origin.y > PotFloorBody.RING_Y + PotFloorBody.LIP_HIGH:
 				continue
 			seen += 1
-			if not PotFloorBody.on_ring(Vector2(xf.origin.x, xf.origin.z), HALF):
-				fail_test("%s verläßt den Kanal bei %s" % [key, xf.origin])
+			if not PotFloorBody.in_basin(Vector2(xf.origin.x, xf.origin.z), HALF):
+				fail_test("%s verläßt das Becken bei %s" % [key, xf.origin])
 				return
 	assert_gt(seen, 100)
 	assert_eq(body.baked_count(), 44)
 
-func test_lost_gems_leave_the_ring_through_the_basin() -> void:
+func test_lost_gems_swirl_into_the_drain() -> void:
 	var body := _body()
 	body.seat(_state({1: 30}), true)
 	body.seat(_state({1: 0}))
@@ -308,8 +307,8 @@ func test_lost_gems_leave_the_ring_through_the_basin() -> void:
 	var inside := 0
 	for key: String in body.pieces():
 		var at := (body.pieces()[key] as Transform3D).origin
-		inside += int(PotFloorBody.rho_of(Vector2(at.x, at.z), HALF * PotFloorBody.RING_INNER) < 1.0)
-	assert_gt(inside, 10, "sie sind über die Lippe")
+		inside += int(Vector2(at.x, at.z).length() < 1.0)
+	assert_gt(inside, 10, "sie kreisen über dem Abfluß")
 
 func test_dice_over_the_glass_cast_shadows_that_fade_with_height() -> void:
 	var body := _body()
@@ -319,17 +318,16 @@ func test_dice_over_the_glass_cast_shadows_that_fade_with_height() -> void:
 	body.set_dice([] as Array[Vector3])
 	assert_eq(body.dice_shadows(), 0)
 
-func test_the_bed_sinks_only_for_a_brimming_ring() -> void:
-	assert_almost_eq(PotFloorBody.depth_for_peak(0.4), -PotFloorBody.RING_Y, 0.001)
-	assert_almost_eq(PotFloorBody.depth_for_peak(99.0), -PotFloorBody.RING_Y + PotFloorBody.SINK_MAX, 0.001)
+func test_the_bed_sinks_only_for_a_brimming_basin() -> void:
+	assert_almost_eq(PotFloorBody.depth_for_peak(0.4), -PotFloorBody.BASIN_Y, 0.001)
+	assert_almost_eq(PotFloorBody.depth_for_peak(99.0), -PotFloorBody.BASIN_Y + PotFloorBody.SINK_MAX, 0.001)
 
-func test_the_basin_lies_below_the_ring_inside_its_lip() -> void:
+func test_the_ring_holds_every_kind_of_loot_around_the_basin() -> void:
 	assert_almost_eq(PotFloorBody.RIM, 0.0, 0.05, "Kraftfeld und Rand sind bündig")
-	assert_lt(PotFloorBody.BASIN_Y, PotFloorBody.RING_Y - 2.0)
-	var lip := PotFloorBody.RING_INNER - PotFloorBody.LIP_WIDE
-	assert_lt(PotFloorBody.BASIN_SHARE.x, lip.x)
-	assert_lt(PotFloorBody.BASIN_SHARE.y, lip.y)
-	assert_gt(DicePit.OPEN_HALF_X * PotFloorBody.BASIN_SHARE.x * 2.0, StampStick.LENGTH, "ein Riegel paßt auch quer hinein")
+	assert_lt(PotFloorBody.BASIN_Y, PotFloorBody.RING_Y, "die Gems liegen im Becken")
+	var wide := Vector2(DicePit.OPEN_HALF_X, DicePit.OPEN_HALF_Z) * (PotFloorBody.RING_OUTER - PotFloorBody.RING_INNER)
+	assert_gt(wide.x, StampStick.WIDTH, "oben und unten liegt ein Riegel längs")
+	assert_gt(wide.y, CharmDiskView.SIZE.z, "links und rechts liegt eine Diskette")
 
 func test_a_wood_rail_fills_the_frame_around_the_bowl() -> void:
 	var body := PotFloorBody.new()
@@ -347,11 +345,11 @@ func test_a_wood_rail_fills_the_frame_around_the_bowl() -> void:
 
 func test_the_shell_is_built_once_and_the_bed_reaches_lip_and_wall() -> void:
 	var body := _body()
-	for part: String in ["Schale", "Kanalrand", "Kanallippe", "Becken", "Beckenboden", "Abfluss", "Bett"]:
+	for part: String in ["Schale", "Kanalrand", "Kanallippe", "Kanal", "Becken", "Beckenboden", "Abfluss", "Bett"]:
 		assert_eq(body.find_children(part, "", true, false).size(), 1, part)
 	var bed := (body.find_child("Bett", true, false) as Node3D)
-	assert_almost_eq(bed.position.y, PotFloorBody.RING_Y, 0.001)
-	assert_almost_eq((body.find_child("Beckenboden", true, false) as MeshInstance3D).mesh.get_aabb().position.y, PotFloorBody.BASIN_Y, 0.001)
+	assert_almost_eq(bed.position.y, PotFloorBody.BASIN_Y, 0.001)
+	assert_almost_eq((body.find_child("Kanal", true, false) as MeshInstance3D).mesh.get_aabb().position.y, PotFloorBody.RING_Y, 0.001)
 
 func test_deposits_start_at_the_inlet_under_the_field() -> void:
 	var body := PotFloorBody.new()

@@ -388,6 +388,8 @@ const RARITY_COLORS := {
 @export var price: int = 6
 ## Basis-Verkaufswert: der halbe Ladenpreis, abgerundet.
 @export var sell_value: int = 3
+## Verbleibende Ladungen am Exemplar (nur Flickenteppich); leer wirkt er nicht mehr.
+@export var charges: int = 0
 
 static func _make(charm_id: String, name: String, desc: String) -> Charm:
 	var charm := Charm.new()
@@ -604,7 +606,17 @@ static func phoenix_feather() -> Charm:
 	return _make(PHOENIX_FEATHER, "Phönixfeder", "Erster Fumble der Runde: der Block kehrt als weitere Hand ans Ende des Vorrats zurück.")
 
 static func patchwork_rug() -> Charm:
-	return _make(PATCHWORK_RUG, "Flickenteppich", "Einmal je Hand: statt zu fumblen bleibt der höchste Würfel liegen.")
+	var charm := _make(PATCHWORK_RUG, "Flickenteppich", patchwork_description(PATCHWORK_CHARGES))
+	charm.charges = PATCHWORK_CHARGES
+	return charm
+
+const PATCHWORK_CHARGES := 3
+
+static func patchwork_description(left: int) -> String:
+	if left <= 0:
+		return "Alle %d Ladungen verbraucht: ohne Wirkung." % PATCHWORK_CHARGES
+	return "Statt zu fumblen bleibt der höchste Würfel liegen. Jeder Fumble kostet eine Ladung.\nLadungen: %d/%d." \
+		% [left, PATCHWORK_CHARGES]
 
 # --- Geld ---
 

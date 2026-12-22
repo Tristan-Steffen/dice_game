@@ -414,6 +414,9 @@ func end_drag() -> void:
 ## Zähler-Chips je Platz (Platz -> Text) auf das Front-Display.
 func set_badges(texts: Dictionary) -> void:
 	_badges = texts.duplicate()
+	for disk: CharmDiskView in disks:
+		if disk != null and is_instance_valid(disk):
+			disk.refresh_text()
 	for i in readers.size():
 		readers[i].set_badge(String(_badges.get(i, "")))
 

@@ -54,11 +54,10 @@ var momentum_streak := 0
 var first_hand_after_farkle := false
 var phoenix_used := false
 var recycling_used := false
-var patchwork_used := false  # je Hand
 var smother_used := false  # je Hand
 ## Die Reihe der Grube - die Aufreihung schreibt sie, wie in scene_root._line_up_settled_dice.
 var player_order: Array[int] = []
-var taken_dice := 0
+var scored_dice := 0
 var round_committed := false
 ## Ein Boss-Angebot liegt: der Aufrufer nimmt an (accept_boss) oder schiebt auf (postpone_boss).
 var boss_pending := false
@@ -118,7 +117,7 @@ func begin_round() -> void:
 	round_committed = false
 	hands_taken = 0
 	phoenix_used = false
-	taken_dice = 0
+	scored_dice = 0
 	recycling_used = false
 	first_hand_after_farkle = false
 	best_hand_score = 0.0
@@ -186,7 +185,6 @@ func _start_new_hand() -> void:
 	has_rolled = false
 	active = []
 	rerolls_this_hand = 0
-	patchwork_used = false
 	smother_used = false
 	run.begin_hand()
 	# dice.reset(): die Defs bleiben stehen, nur Wert, Seite und Lage fallen.
@@ -368,8 +366,7 @@ var last_fumble: Dictionary = {}
 
 func _on_farkle(_forgivable: bool, cause: String) -> Dictionary:
 	var ids := run.charm_ids()
-	if CharmEffects.farkle_keeps_high_die(ids) and not patchwork_used:
-		patchwork_used = true
+	if run.use_patchwork():
 		_keep_highest_die_and_continue()
 		return _result(false, true, REASON_PATCHWORK)
 	var thrown_eyes := 0
@@ -783,7 +780,7 @@ func _note_hand_for_side_bets(combo_key: String, score: float, hand_dice: int, c
 	if combo_keys.has(combo_key):
 		combo_repeated = true
 	combo_keys[combo_key] = int(combo_keys.get(combo_key, 0)) + 1
-	taken_dice += hand_dice
+	scored_dice += scored.size()
 	max_hand_dice = maxi(max_hand_dice, hand_dice)
 	if combo_dice >= SideBet.FULL_HAND_DICE:
 		full_combos += 1
@@ -806,7 +803,7 @@ func side_bet_stats() -> Dictionary:
 	return {
 		"best_hand_score": best_hand_score,
 		"first_hand_score": first_hand_score,
-		"dice_taken": taken_dice,
+		"dice_scored": scored_dice,
 		"farkled": farkled,
 		"stages_cleared": run.stages_cleared(hand_total),
 		"distinct_combos": combo_keys.size(),

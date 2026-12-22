@@ -90,13 +90,17 @@ func test_a_block_without_a_hand_may_reroll_and_then_fumbles() -> void:
 	assert_eq(second["reason"], RoundEngine.REASON_REROLL)
 	assert_true(engine.round_over(), "ohne Block endet die Runde")
 
-func test_the_patchwork_forgives_once_per_hand() -> void:
+func test_the_patchwork_forgives_three_fumbles_then_never_again() -> void:
 	_fixed_pool([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1])
 	run.owned_charms.append(Charm.patchwork_rug())
 	engine.begin_round()
 	engine.throw()
-	assert_true(engine.throw()["forgiven"])
-	assert_true(engine.throw()["fumble"], "der zweite Fumble derselben Hand zählt")
+	for left in [2, 1, 0]:
+		assert_true(engine.throw()["forgiven"])
+		assert_eq(run.owned_charms[0].charges, left)
+		assert_eq(run.owned_charms[0].description, Charm.patchwork_description(left))
+	assert_true(engine.throw()["fumble"], "leer rettet er nichts mehr")
+	assert_false(run.use_patchwork())
 
 func test_take_books_the_hand_and_discards_every_lying_die() -> void:
 	_fixed_pool([6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6])

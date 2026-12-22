@@ -76,6 +76,8 @@ var strip_title: Label
 var values_grid: RunValuesGrid
 var values_note: Label
 var _strip_state: Dictionary = {}
+## Der BESTAND (Charms, Expansions) über der Bühne, solange an der Theke danach gefragt ist.
+var loadout: LoadoutView
 ## Maße der Bühne in u.
 const HERO_UNITS := 27.0
 const MARGIN_SIDE_UNITS := 2.5
@@ -782,7 +784,24 @@ func _build_rim_stage(u: float) -> void:
 		_show_hint(tile, title, hint, color))
 	values_grid.tile_left.connect(_hide_marker_hint)
 	roadmap_stage.add_child(values_grid)
+	loadout = LoadoutView.new()
+	loadout.name = "Bestand"
+	loadout.unit_px = u
+	roadmap_stage.add_child(loadout)
 	_build_marker_hint(u)  # zuletzt: der Hinweis liegt über allem
+
+## Zeigt den Bestand statt der Bühne (leer = Bühne); wide = so viel Breite sieht der Spieler gerade.
+## Geld, Energie und Hand-Band bleiben stehen.
+func set_loadout(data: Dictionary, wide := INF) -> void:
+	if not _built or loadout == null:
+		return
+	loadout.size = Vector2(clampf(wide, size.x * 0.35, roadmap_stage.size.x), roadmap_stage.size.y)
+	loadout.seat(data)
+	var veil := 0.0 if loadout.visible else 1.0
+	for part: CanvasItem in [leg_strip, boss_track, values_grid]:
+		part.modulate.a = veil
+	for text: CanvasItem in [strip_title, values_note]:  # ihre Schriftfarbe steckt in modulate
+		text.self_modulate.a = veil
 
 ## Setzt die wirkenden Boss-Konditionen (GameRun.active_clause_sides) als Zeilen.
 func set_clause_rows(sides: Array[Dictionary]) -> void:

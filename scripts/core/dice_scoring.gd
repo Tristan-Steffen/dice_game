@@ -999,8 +999,9 @@ static func _participating_unsorted(key: String, dice: Array[int], charm_ids: Ar
 		THREE_KIND:
 			return _indices_for_value(dice, _best_value_with_count(dice, 3), 3)
 		TWO_PAIR:
+			# Genau zwei Paare: liegen drei (das dritte gesperrt), zählen die beiden höchsten.
 			var result: Array[int] = []
-			for value in _values_with_count_at_least(dice, 2):
+			for value in _highest_values_with_count(dice, 2, 2):
 				result.append_array(_indices_for_value(dice, value, 2))
 			return result
 		TWO_KIND:
@@ -1260,6 +1261,17 @@ static func _values_with_count_at_least(dice: Array[int], n: int) -> Array[int]:
 		if counts[value] >= n:
 			found.append(value)
 	return found
+
+## Die limit Kombinationsziffern mit mindestens n Würfeln, deren höchster Würfel am größten ist.
+static func _highest_values_with_count(dice: Array[int], n: int, limit: int) -> Array[int]:
+	var found := _values_with_count_at_least(dice, n)
+	if found.size() <= limit:
+		return found
+	var top := {}
+	for value in dice:
+		top[_digit(value)] = maxi(value, int(top.get(_digit(value), value)))
+	found.sort_custom(func(a: int, b: int) -> bool: return int(top[a]) > int(top[b]))
+	return found.slice(0, limit)
 
 ## Je ein Index pro Ziffer der ersten passenden Straße; Duplikate bleiben außen
 ## vor, ein Loch (Zahnlücke) wird schlicht übersprungen.

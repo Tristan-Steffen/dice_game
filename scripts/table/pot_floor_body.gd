@@ -2,9 +2,9 @@ class_name PotFloorBody
 extends Node3D
 ## Der TOPF unter dem GLASBODEN der Wurfgrube, der RINGBUS (docs/plan_ringbus.md): das Glas trägt das Bild
 ## der Anzeige (sunk_floor_skin) und liegt bündig im Graphit-Rahmen des Schachts. Darunter ist die Grube eine
-## gestufte Platine: ringsum der KANAL, den die Gems füllen, in der Mitte das tiefere BECKEN mit dem Abfluß, in
-## dem die Beute liegt (PotLootBody). Gems fallen aus dem Einlauf auf den Kanal, laufen auf ihm an ihren Platz und
-## werden dort in das MultiMesh ihres Schliffs gebacken; das Bett des Kanals sinkt, wenn sie zu hoch liegen. Lokal:
+## gestufte Platine: in der Mitte das BECKEN, das die Gems füllen, ringsum der KANAL, in dem die Beute liegt
+## (PotLootBody). Gems springen aus dem Einlauf über den Kanal ins Becken, rollen über den Haufen an ihren Platz und
+## werden dort in das MultiMesh ihres Schliffs gebacken; das Bett des Beckens sinkt, wenn sie zu hoch liegen. Lokal:
 ## Ursprung = Mitte der Glasfläche, +X Bild-oben, +Z Bild-rechts. layout ist die gerechnete Lage.
 
 ## Die Gems sind über der Grube zu einem Punkt verschmolzen (merge_world): jetzt übernimmt das Licht.
@@ -21,36 +21,37 @@ const SIZE_JITTER := 0.1
 ## Regenbogen je Farbe: weiß leicht, farbig gedämpft, prismatisch voll aufgedreht.
 const SHIMMER := {Pot.COLOR_WHITE: 1.0, Pot.COLOR_SAPPHIRE: 0.6, Pot.COLOR_GOLD: 0.6, Pot.COLOR_PINK: 0.6,
 	Pot.COLOR_PRISM: 2.6}
-## So viele eines Belegs laufen über den Kanal, der Rest wächst an seinem Platz auf.
+## So viele eines Belegs rollen ins Becken, der Rest wächst an seinem Platz auf.
 const DROP_STREAM_MAX := 120
 const STREAM_TIME := 2.2
 ## So viele Gems wachsen sichtbar auf (der Rest erscheint), so viele gehen einzeln (der Rest vergeht).
 const POP_MAX := 160
 const MOVE_MAX := 300
-## Ausglimmen im Ring: Dauer je Gem und Staffel über alle.
+## Ausglimmen im Becken: Dauer je Gem und Staffel über alle.
 const FADE_TIME := 0.55
 const FADE_STAGGER := 0.45
 const VANISH_TIME := 0.5
 ## Plätze der Schwärme je Schliff: gebacken und in Bewegung.
 const BAKED_ROOM := Pot.GEM_CAP + 2048
 const MOVING_ROOM := 1200
-## Der KANAL als Anteil der Mulde (x, z): außen, innen; sein leeres Bett liegt RING_Y unter dem Glas.
+## Der KANAL der Beute als Anteil der Mulde (x, z): außen, innen; sein Boden liegt RING_Y unter dem Glas. Oben und
+## unten faßt er einen längs liegenden Riegel, links und rechts eine ganze Diskette.
 const RING_OUTER := Vector2(0.945, 0.965)
-const RING_INNER := Vector2(0.525, 0.765)
-const RING_Y := -3.7
-## Die Goldlippe zwischen Kanal und Becken: Höhe über dem leeren Bett, Dicke als Anteil.
+const RING_INNER := Vector2(0.565, 0.392)
+const RING_Y := -3.4
+## Die Goldlippe zwischen Kanal und Becken: Höhe über dem Kanal, Dicke als Anteil.
 const LIP_HIGH := 0.3
 const LIP_WIDE := Vector2(0.025, 0.012)
-## Das BECKEN der Beute: sein Boden als Anteil der Mulde und so tief unter dem Glas.
-const BASIN_SHARE := Vector2(0.475, 0.74)
-const BASIN_Y := -7.4
-## Die Kontaktkämme an beiden Rändern des Kanals (Anteil).
-const COMB_WIDE := Vector2(0.085, 0.04)
+## Das BECKEN der Gems in der Mitte: sein leeres Bett liegt BASIN_Y unter dem Glas.
+const BASIN_SHARE := RING_INNER - LIP_WIDE
+const BASIN_Y := -3.7
+## Die Kontaktkämme an den Rändern von Kanal und Becken (Anteil).
+const COMB_WIDE := Vector2(0.06, 0.028)
+## Gems liegen zur Mitte hin dichter: der Haufen wölbt sich.
+const HEAP_DENSE := 0.62
 ## Jedes Gem nimmt von TRIES Plätzen den tiefsten.
 const TRIES := 3
-## Plätze auf dem Kanal: gleichmäßig je Bogenlänge, quer zur Mitte hin dichter.
 const GOLDEN_SHARE := 0.61803399
-const ARC_STEPS := 720
 ## Raster des Höhenfelds (Bett-lokal, Punkte im Abstand CELL).
 const CELL := 0.25
 ## Die oberste Lage bleibt GAP unter dem Glas.
@@ -58,9 +59,9 @@ const GAP := 0.3
 ## Der Rahmen liegt eine Haaresbreite UNTER dem Glas: der ganze Schacht ist Bildschirm, Kraftfeld und Rand sind bündig.
 const RAIL_LIFT := -0.02 - DicePit.FLOOR_DROP
 const RIM := DicePit.FLOOR_DROP + RAIL_LIFT
-## Liegen die Gems höher als PILE_ROOM, sinkt das Bett um den Überstand: der Kanal ist randvoll, nie übervoll.
-const PILE_ROOM := 1.3
-const SINK_MAX := 11.0
+## Liegen die Gems höher als PILE_ROOM, sinkt das Bett um den Überstand: das Becken ist randvoll, nie übervoll.
+const PILE_ROOM := 1.8
+const SINK_MAX := 20.0
 const SINK_RATE := 2.5
 const RIM_STEPS := 96
 ## Übervoll ab so vielen Gems (dimmt stärker). [U]
@@ -74,9 +75,9 @@ const DIM_RATE := 4.0
 const PENDING_HOLD := 3.0
 const LEAVE_HOLD := 3.0
 const POP_TIME := 0.25
-## Ein Gem fällt FALL_DROP lang auf den Kanal und läuft bis zu FALL_RUN lang an seinen Platz.
+## Ein Gem fällt FALL_DROP lang ins Becken und rollt bis zu FALL_RUN lang an seinen Platz.
 const FALL_DROP := 0.35
-const FALL_RUN := 1.25
+const FALL_RUN := 0.8
 const FALL_TIME := FALL_DROP + FALL_RUN
 const PIECE_STAGGER := 0.05
 const DROP_STAGGER := 0.45
@@ -220,7 +221,7 @@ void fragment() {
 	vec3 c = c0 * lit * fall + (c0 * 0.6 + 0.12) * env * shine * fall;
 	float d = strip_y - at.y;
 	if (d > -0.05 && strip_y < 90.0) { glow += light * exp(-d * 1.5) * strip_gain * (0.35 + 0.65 * clamp(1.0 - n.y * 0.4, 0.0, 1.0)); }
-	float ember = exp(-length(at.xz * vec2(1.0, 0.55)) * 0.42) * smoothstep(-3.0, -5.0, at.y) * 0.9;
+	float ember = exp(-length(at.xz * vec2(1.0, 0.55)) * 0.42) * smoothstep(-2.6, -3.3, at.y) * 0.9;
 	ALBEDO = min(c * dice_shade(at) + glow * (tint * 0.8 + 0.35) + vec3(1.0, 0.25, 0.3) * ember * alarm, vec3(0.96));
 }
 """
@@ -320,8 +321,8 @@ var inlet_style := INLET_SLOT
 var _inlet: Node3D
 var half := Vector2(7.6, 14.28)
 var _floor: Node3D
-var _depth := -RING_Y
-var _depth_to := -RING_Y
+var _depth := -BASIN_Y
+var _depth_to := -BASIN_Y
 var _frame := Rect2()
 var _field: MeshInstance3D
 var _glass: MeshInstance3D
@@ -331,7 +332,7 @@ var _state: Dictionary = {}
 var _counts: Dictionary = {}
 var _layout: Dictionary = {}
 ## Schlüssel -> {key, kind (Stückelung), cut, size, color, custom, mode, to (Bett-lokal), from, t0, dur,
-## since, slot (gebacken), turn (Winkel auf dem Kanal)}. Wer geht, bekommt einen neuen Schlüssel ("x…"): Namen kehren nie zurück.
+## since, slot (gebacken), touch (wo es im Becken aufkommt)}. Wer geht, bekommt einen neuen Schlüssel ("x…"): Namen kehren nie zurück.
 var _visuals: Dictionary = {}
 var _serial := 0
 ## Wartende Einzahlung je Stückelung, älteste zuerst.
@@ -400,7 +401,7 @@ func setup(half_size: Vector2, skin: ShaderMaterial = null, frame := Rect2()) ->
 	_build_swarms()
 	_state = normalize({})
 	_settled = false
-	_depth = -RING_Y
+	_depth = -BASIN_Y
 	_depth_to = _depth
 	_write_floor()
 	_write_shadows()
@@ -421,8 +422,8 @@ func _build_swarms() -> void:
 			AABB(low, Vector3(half.x * 2.0 + 2.0, SINK_MAX + 8.0, half.y * 2.0 + 2.0))))
 		_baked_keys.append([] as Array[String])
 		_moving_mm.append(_swarm("Fliegend_%d" % cut, cut, material, MOVING_ROOM, self,
-			AABB(Vector3(-half.x - 2.0, RING_Y - SINK_MAX - 4.0, -half.y - 2.0),
-				Vector3(half.x * 2.0 + 4.0, SINK_MAX - RING_Y + MERGE_POINT.y + 8.0, half.y * 2.0 + 4.0))))
+			AABB(Vector3(-half.x - 2.0, BASIN_Y - SINK_MAX - 4.0, -half.y - 2.0),
+				Vector3(half.x * 2.0 + 4.0, SINK_MAX - BASIN_Y + MERGE_POINT.y + 8.0, half.y * 2.0 + 4.0))))
 
 func _swarm(part: String, cut: int, material: Material, room: int, parent: Node, box: AABB) -> MultiMesh:
 	var multi := MultiMesh.new()
@@ -458,7 +459,7 @@ func _board(tint: Color, pattern := PATTERN_PLAIN, gloss := 0.3, bottom := 0.35,
 	(_bed_boards if bed else _boards).append(m)
 	return m
 
-## Was steht: die Lagen der Platine, die Goldlippe, das Becken mit dem Abfluß, der Rahmen und der Einlauf.
+## Was steht: die Lagen der Platine, der Kanal, die Goldlippe, die Wand des Beckens, der Rahmen und der Einlauf.
 func _build_shell() -> void:
 	var board := _board(BOARD_COLOR, PATTERN_TRACES, 0.35, 0.65)
 	var core := _board(CORE_COLOR, PATTERN_PLAIN, 0.1, 0.6)
@@ -476,26 +477,20 @@ func _build_shell() -> void:
 		var share: Vector2 = wall[0] - Vector2(0.003, 0.002)
 		for drop: float in [0.35, 0.75]:
 			_turned("Kupfer", [Vector3(share.x, share.y, float(wall[1]) - drop), Vector3(share.x, share.y, float(wall[1]) - drop - 0.07)], copper)
-	_turned("Kanalrand", [Vector3(step.x, step.y, RING_Y), Vector3(o.x, o.y, RING_Y), Vector3(o.x, o.y, RING_Y - SINK_MAX)], gold)
-	var lip := i - LIP_WIDE
-	_turned("Kanallippe", [Vector3(i.x, i.y, RING_Y - SINK_MAX), Vector3(i.x, i.y, RING_Y + LIP_HIGH),
-		Vector3(lip.x, lip.y, RING_Y + LIP_HIGH), Vector3(lip.x, lip.y, RING_Y - 0.1)], gold)
+	_turned("Kanalrand", [Vector3(step.x, step.y, RING_Y), Vector3(o.x, o.y, RING_Y), Vector3(o.x, o.y, RING_Y - 0.1)], gold)
+	var a := o - COMB_WIDE
+	var b := i + COMB_WIDE
+	var comb := _board(COMB_COLOR, PATTERN_COMB, 0.3, 0.95)
+	_turned("Kanalkamm", [Vector3(o.x, o.y, RING_Y), Vector3(a.x, a.y, RING_Y)], comb)
+	_turned("Kanal", [Vector3(a.x, a.y, RING_Y), Vector3(b.x, b.y, RING_Y)], _board(BASIN_COLOR, PATTERN_TRACES, 0.2, 0.9))
+	_turned("Kanalkamm", [Vector3(b.x, b.y, RING_Y), Vector3(i.x, i.y, RING_Y)], comb)
+	var c := BASIN_SHARE
+	_turned("Kanallippe", [Vector3(i.x, i.y, RING_Y - 0.1), Vector3(i.x, i.y, RING_Y + LIP_HIGH),
+		Vector3(c.x, c.y, RING_Y + LIP_HIGH), Vector3(c.x, c.y, RING_Y - 0.1)], gold)
 	var basin := _board(BASIN_WALL_COLOR, PATTERN_PANELS, 0.8, 0.6)
 	basin.set_shader_parameter("strip_y", RING_Y)
 	basin.set_shader_parameter("strip_gain", 0.4)
-	_turned("Becken", [Vector3(lip.x, lip.y, RING_Y), Vector3(BASIN_SHARE.x, BASIN_SHARE.y, BASIN_Y)], basin)
-	_turned("Beckenboden", [Vector3(BASIN_SHARE.x, BASIN_SHARE.y, BASIN_Y), Vector3(0.001, 0.001, BASIN_Y)],
-		_board(BASIN_COLOR, PATTERN_TRACES, 0.2, 0.8))
-	var oval := Basis.from_scale(Vector3(1.0, 0.5, 1.5))
-	var ring := TorusMesh.new()
-	ring.inner_radius = 0.42
-	ring.outer_radius = 0.6
-	_flat("Abflussring", ring, gold).transform = Transform3D(oval, Vector3(0.0, BASIN_Y + 0.03, 0.0))
-	var hole := CylinderMesh.new()
-	hole.top_radius = 0.44
-	hole.bottom_radius = 0.44
-	hole.height = 0.02
-	_flat("Abfluss", hole, StationParts.lit(Color(0.006, 0.007, 0.009))).transform = Transform3D(oval, Vector3(0.0, BASIN_Y + 0.03, 0.0))
+	_turned("Becken", [Vector3(c.x, c.y, RING_Y), Vector3(c.x, c.y, BASIN_Y - SINK_MAX)], basin)
 	if _frame.has_area():
 		var graphite := StationParts.lit(FRAME_COLOR)
 		graphite.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -508,19 +503,26 @@ func _build_shell() -> void:
 	_build_field()
 	_build_inlet()
 
-## Das Bett des Kanals: Kontaktkämme an beiden Rändern, dazwischen die Bahn; es sinkt mit den Gems.
+## Das Bett des Beckens: Kontaktkamm am Rand, in der Mitte der Abfluß; es sinkt mit den Gems.
 func _build_bed() -> void:
 	_floor = Node3D.new()
 	_floor.name = "Bett"
 	add_child(_floor)
 	var comb := _board(COMB_COLOR, PATTERN_COMB, 0.3, 0.95, true)
-	var o := RING_OUTER
-	var i := RING_INNER
+	var o := BASIN_SHARE
 	var a := o - COMB_WIDE
-	var b := i + COMB_WIDE
 	_turned("Kamm", [Vector3(o.x, o.y, 0.0), Vector3(a.x, a.y, 0.0)], comb, _floor)
-	_turned("Bahn", [Vector3(a.x, a.y, 0.0), Vector3(b.x, b.y, 0.0)], _board(BED_COLOR, PATTERN_PLAIN, 0.25, 0.95, true), _floor)
-	_turned("Kamm", [Vector3(b.x, b.y, 0.0), Vector3(i.x, i.y, 0.0)], comb, _floor)
+	_turned("Beckenboden", [Vector3(a.x, a.y, 0.0), Vector3(0.001, 0.001, 0.0)], _board(BED_COLOR, PATTERN_PLAIN, 0.25, 0.95, true), _floor)
+	var oval := Basis.from_scale(Vector3(1.0, 0.5, 1.5))
+	var ring := TorusMesh.new()
+	ring.inner_radius = 0.42
+	ring.outer_radius = 0.6
+	_flat("Abflussring", ring, _board(GOLD_COLOR, PATTERN_PLAIN, 0.9, 0.95, true), _floor).transform = Transform3D(oval, Vector3(0.0, 0.03, 0.0))
+	var hole := CylinderMesh.new()
+	hole.top_radius = 0.44
+	hole.bottom_radius = 0.44
+	hole.height = 0.02
+	_flat("Abfluss", hole, StationParts.lit(Color(0.006, 0.007, 0.009)), _floor).transform = Transform3D(oval, Vector3(0.0, 0.03, 0.0))
 
 func _turned(part: String, rows: Array[Vector3], material: Material, parent: Node = null) -> void:
 	_flat(part, turned_mesh(half, rows), material, parent)
@@ -884,40 +886,13 @@ static func rho_of(at: Vector2, half_size: Vector2) -> float:
 static func on_ring(at: Vector2, half_size: Vector2) -> bool:
 	return rho_of(at, half_size * RING_OUTER) <= 1.0 and rho_of(at, half_size * RING_INNER) >= 1.0
 
+## Liegt ein Punkt (x, z) im Becken der Gems?
+static func in_basin(at: Vector2, half_size: Vector2) -> bool:
+	return rho_of(at, half_size * BASIN_SHARE) <= 1.0
+
 ## So tief liegt das Bett unter Gems dieser Höhe.
 static func depth_for_peak(peak: float) -> float:
-	return -RING_Y + clampf(peak - PILE_ROOM, 0.0, SINK_MAX)
-
-static var _arc_half := Vector2.ZERO
-static var _arc := PackedVector2Array()
-
-## Der Rand der Mulde bei s (0..1), gleichmäßig je Bogenlänge.
-static func _rim_at(half_size: Vector2, s: float) -> Vector2:
-	if _arc_half != half_size:
-		_arc_half = half_size
-		_arc = PackedVector2Array()
-		var rim := rim_points(half_size)
-		var around := 0.0
-		for i in rim.size():
-			around += rim[i].distance_to(rim[(i + 1) % rim.size()])
-		var walked := 0.0
-		for i in rim.size():
-			var a := rim[i]
-			var b := rim[(i + 1) % rim.size()]
-			var span := a.distance_to(b)
-			while _arc.size() < ARC_STEPS and around * float(_arc.size()) / float(ARC_STEPS) <= walked + span:
-				_arc.append(a.lerp(b, clampf((around * float(_arc.size()) / float(ARC_STEPS) - walked) / span, 0.0, 1.0)))
-			walked += span
-	return _arc[int(fposmod(s, 1.0) * float(_arc.size())) % _arc.size()]
-
-## Winkel eines Punkts auf dem Kanal: 0 unter dem Einlauf, ± PI gegenüber.
-static func turn_of(at: Vector2, half_size: Vector2) -> float:
-	return atan2(at.y / half_size.y, at.x / half_size.x)
-
-## Der Punkt des Kanals beim Winkel turn, quer beim Anteil across (0 innen, 1 außen).
-static func ring_at(turn: float, across: float, half_size: Vector2) -> Vector2:
-	var dir := Vector2(cos(turn), sin(turn))
-	return dir / rho_of(dir, Vector2.ONE) * half_size * RING_INNER.lerp(RING_OUTER, across)
+	return -BASIN_Y + clampf(peak - PILE_ROOM, 0.0, SINK_MAX)
 
 # --- Zustand und Lage (rein) ---------------------------------------------------------------------
 
@@ -925,12 +900,11 @@ static func ring_at(turn: float, across: float, half_size: Vector2) -> Vector2:
 static func normalize(state: Dictionary) -> Dictionary:
 	return PotReadoutView.counts_of(state)
 
-## Platz i auf dem Kanal für ein Gem der Länge length: fest gewürfelt, große liegen mittig.
-static func ring_spot(i: int, half_size: Vector2, length: float) -> Vector2:
-	var wide := (RING_OUTER.x - RING_INNER.x) * half_size.x
-	var free := 0.5 - clampf(length * 0.42 / wide, 0.1, 0.5)
-	var across := 0.5 + (_rand(i, 8) + _rand(i, 9)) * free
-	return _rim_at(half_size, float(i) * GOLDEN_SHARE) * RING_INNER.lerp(RING_OUTER, across)
+## Platz i im Becken für ein Gem der Länge length: fest gewürfelt, zur Mitte hin dichter, nie über der Lippe.
+static func basin_spot(i: int, half_size: Vector2, length: float) -> Vector2:
+	var room := (half_size * BASIN_SHARE - Vector2.ONE * length * 0.42).max(Vector2.ONE * 0.2)
+	var dir := Vector2.from_angle(TAU * fposmod(float(i) * GOLDEN_SHARE, 1.0))
+	return dir / rho_of(dir, Vector2.ONE) * room * pow(_rand(i, 8) + 0.5, HEAP_DENSE)
 
 ## Punkte des Höhenfelds je Achse: es spannt die ganze Mulde.
 static func grid_dims(half_size: Vector2) -> Vector2i:
@@ -961,7 +935,7 @@ static func place(heights: PackedFloat32Array, dims: Vector2i, half_size: Vector
 	var at := Vector2.ZERO
 	var base := INF
 	for c in TRIES:
-		var spot := ring_spot(seed * TRIES + c, half_size, length)
+		var spot := basin_spot(seed * TRIES + c, half_size, length)
 		var h := pile_height(heights, dims, spot)
 		if h < base:
 			base = h
@@ -1419,7 +1393,7 @@ func veil() -> float:
 func glow_of(cut := CUT_BRILLIANT) -> float:
 	return float(_materials[clampi(cut, 0, CUTS - 1)].get_shader_parameter("glow")) if not _materials.is_empty() else 0.0
 
-## Wie tief das Bett des Kanals gerade liegt (Tests).
+## Wie tief das Bett des Beckens gerade liegt (Tests).
 func floor_depth() -> float:
 	return _depth
 
@@ -1538,16 +1512,16 @@ func _place(v: Dictionary) -> void:
 	var lie: Transform3D = v["to"]
 	_peak = maxf(_peak, lie.origin.y + float(v["size"]) * 0.38)
 
-## Ein Gem startet: es fällt aus dem Einlauf auf den Kanal und läuft links- oder rechtsherum an seinen Platz.
+## Ein Gem startet: es springt aus dem Einlauf ins Becken und rollt über den Haufen an seinen Platz.
 func _start_fall(v: Dictionary) -> void:
 	v["t0"] = _clock
 	_place(v)
 	var to: Transform3D = v["to"]
 	var at := Vector2(to.origin.x, to.origin.z)
-	v["turn"] = turn_of(at, half)
-	var near := ring_at(float(v["turn"]), 0.0, half).length()
-	v["across"] = clampf(inverse_lerp(near, ring_at(float(v["turn"]), 1.0, half).length(), at.length()), 0.2, 0.8)
-	v["dur"] = FALL_DROP + FALL_RUN * sqrt(absf(float(v["turn"])) / PI)
+	var core := half * BASIN_SHARE
+	# Es kommt oben im Becken auf, zu seinem Platz hin versetzt.
+	v["touch"] = Vector2(core.x * 0.62, clampf(at.y * 0.4, -core.y * 0.5, core.y * 0.5))
+	v["dur"] = FALL_DROP + FALL_RUN * sqrt(clampf(at.distance_to(v["touch"]) / core.length(), 0.05, 1.0))
 	v["from"] = Transform3D(to.basis, inlet_launch(int(v.get("lane", 0)) % LANES, absi(hash(v["key"])))[0])
 	_moving[String(v["key"])] = true
 
@@ -1673,7 +1647,7 @@ func _eval(v: Dictionary) -> Transform3D:
 		"fall":
 			if t < 0.0 or not v.has("placed"):
 				return _hidden(lying)
-			return _on_the_bus(v, lying, t)
+			return _rolling(v, lying, t)
 		"fade":
 			var glow := _ease(t / FADE_TIME)
 			return Transform3D(to.basis.scaled_local(Vector3.ONE * maxf(1.0 - glow, 0.001)), lying.origin)
@@ -1685,9 +1659,9 @@ func _eval(v: Dictionary) -> Transform3D:
 			var slide := _ease(minf(u / 0.75, 1.0))
 			var sink := _ease(maxf(u - 0.75, 0.0) / 0.25)
 			var q := (Vector2(from.origin.x, from.origin.z) / half).rotated(slide * slide * DRAIN_SWIRL) * (1.0 - slide) * half
-			# Erst über die Lippe, dann ins Becken hinab.
+			# Erst ein Satz aus dem Haufen, dann kreisend in den Abfluß.
 			var over := maxf(from.origin.y, RING_Y + LIP_HIGH) + DRAIN_HOP
-			var y := lerpf(from.origin.y, over, _ease(u / 0.22)) if u < 0.22 else lerpf(over, BASIN_Y + 0.4, _ease((u - 0.22) / 0.53))
+			var y := lerpf(from.origin.y, over, _ease(u / 0.22)) if u < 0.22 else lerpf(over, -_depth + _peak * 0.6, _ease((u - 0.22) / 0.53))
 			return Transform3D(from.basis.scaled_local(Vector3.ONE * maxf(1.0 - 0.85 * sink, 0.001)), Vector3(q.x, y - 1.2 * sink, q.y))
 		"lift":
 			# Steigen nach eigener Staffel, Zusammenziehen für alle zugleich (in einer Spirale).
@@ -1702,26 +1676,26 @@ func _eval(v: Dictionary) -> Transform3D:
 			return Transform3D((spin * from.basis).scaled_local(Vector3.ONE * maxf(1.0 - gather * 0.85, 0.001)), at)
 	return lying
 
-## Ein Gem auf dem Weg: Fall auf den Kanal, dann rollt es über alles, was dort liegt, bis an seinen Platz.
-func _on_the_bus(v: Dictionary, lying: Transform3D, t: float) -> Transform3D:
+## Ein Gem auf dem Weg: Sprung ins Becken, dann rollt es über alles, was dort liegt, bis an seinen Platz.
+func _rolling(v: Dictionary, lying: Transform3D, t: float) -> Transform3D:
 	var from: Transform3D = v["from"]
 	var size := float(v["size"])
-	var goal := float(v["turn"])
-	var across := float(v["across"])
+	var touch: Vector2 = v["touch"]
+	var goal := Vector2(lying.origin.x, lying.origin.z)
 	var ride := size * 0.3
 	var run_time := maxf(float(v["dur"]) - FALL_DROP, 0.001)
 	var u := clampf((t - FALL_DROP) / run_time, 0.0, 1.0)
 	var went := 1.0 - (1.0 - u) * (1.0 - u)
-	var start := turn_of(Vector2(from.origin.x, from.origin.z), half)
-	var on := ring_at(lerpf(start, goal, went), across, half)
+	var on := touch.lerp(goal, went)
 	var y := -_depth + pile_height(_heights, _dims, on) + ride
 	var at := Vector3(on.x, y, on.y)
 	if t < FALL_DROP:
 		var k := clampf(t / FALL_DROP, 0.0, 1.0)
 		at = Vector3(lerpf(from.origin.x, on.x, k), lerpf(from.origin.y, y, k * k), lerpf(from.origin.z, on.y, k))
 	at = at.lerp(lying.origin, _ease((u - 0.75) / 0.25))
-	var axis := Vector3(on.x, 0.0, on.y).normalized()
-	var roll := Basis(axis, (goal - start) * (1.0 - went) * -8.0 / maxf(size, 0.5))
+	var way := goal - touch
+	var axis := Vector3(way.y, 0.0, -way.x).normalized() if way.length() > 0.01 else Vector3.RIGHT
+	var roll := Basis(axis, way.length() * (1.0 - went) * -2.0 / maxf(size, 0.5))
 	var grown := lerpf(0.5, 1.0, clampf(t / (FALL_DROP * 0.5), 0.0, 1.0))
 	return Transform3D((roll * lying.basis).scaled(Vector3.ONE * grown), at)
 
@@ -1775,7 +1749,7 @@ func _write_glass() -> void:
 		material.set_shader_parameter("pit_at", global_position if is_inside_tree() else Vector3.ZERO)
 		material.set_shader_parameter("peak", _peak)
 		material.set_shader_parameter("alarm", alarm)
-	for board in _boards:
+	for board: ShaderMaterial in _boards + _bed_boards:
 		board.set_shader_parameter("alarm", alarm)
 	if _glass_skin == null:
 		return

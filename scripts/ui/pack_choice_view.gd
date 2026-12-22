@@ -32,6 +32,9 @@ const GRID := 4
 const BAY_PAD_MAX_UNITS := 1.2
 const BAY_LABEL_UNITS := 6.5
 const BAY_LABEL_FONT_UNITS := 2.3
+## Das Schild eines Material-Stempels (Name und Stufe) spricht größer.
+const MATERIAL_LABEL_UNITS := 9.5
+const MATERIAL_LABEL_FONT_UNITS := 3.4
 ## Ohne Schild (Stempel) wächst der Druck in die freie Höhe, höchstens so weit; der Riegel behält sein Maß.
 const PRINT_GROW_MAX := 1.3
 const PRINT_GROW_STEP := 0.02
@@ -120,19 +123,20 @@ func _count() -> int:
 ## Ohne Schild wächst der Druck bis PRINT_GROW_MAX, solange alles paßt.
 ## Rückgabe: cell, pad, bays/grids/beds/labels (je Bucht ein Rect2), fits (alles paßt).
 static func tray_layout(area: Rect2, count: int, cell: float, u: float, bed := Vector2.ZERO,
-		labeled := true, printed := true) -> Dictionary:
+		labeled := true, printed := true, label_units := BAY_LABEL_UNITS) -> Dictionary:
+	var label_h := u * label_units if labeled else 0.0
 	if not printed:
-		return _tray_layout(area, count, 0.0, u, bed, labeled)
+		return _tray_layout(area, count, 0.0, u, bed, label_h)
 	if not labeled:
 		var grow := PRINT_GROW_MAX
 		while grow > 1.0:
-			var big := _tray_layout(area, count, cell * grow, u, bed, false)
+			var big := _tray_layout(area, count, cell * grow, u, bed, 0.0)
 			if bool(big["fits"]) and float(big["air"]) >= u * BAY_PAD_UNITS:
 				return big
 			grow -= PRINT_GROW_STEP
-	return _tray_layout(area, count, cell, u, bed, labeled)
+	return _tray_layout(area, count, cell, u, bed, label_h)
 
-static func _tray_layout(area: Rect2, count: int, cell: float, u: float, bed: Vector2, labeled: bool) -> Dictionary:
+static func _tray_layout(area: Rect2, count: int, cell: float, u: float, bed: Vector2, label_h: float) -> Dictionary:
 	var out := {"cell": cell, "pad": 0.0, "air": 0.0, "bays": [], "grids": [], "beds": [], "labels": [], "fits": false}
 	if count <= 0 or area.size.x <= 0.0 or area.size.y <= 0.0 or cell < 0.0:
 		return out
@@ -143,7 +147,6 @@ static func _tray_layout(area: Rect2, count: int, cell: float, u: float, bed: Ve
 	var bay_w := inner_w + pad * 2.0
 	var air := (area.size.x - bay_w * float(count)) / float(count + 1)
 	var bed_h := bed.y + (pad if bed.y > 0.0 else 0.0)
-	var label_h := u * BAY_LABEL_UNITS if labeled else 0.0
 	var bay_h := pad * 3.0 + side + bed_h + label_h
 	if bay_h > area.size.y:
 		label_h = maxf(area.size.y - pad * 3.0 - side - bed_h, 0.0)
@@ -173,7 +176,8 @@ static func bed_px(cell: float) -> Vector2:
 
 ## Der Grad des Schilds: BAY_LABEL_FONT_UNITS, kleiner, bis die längste Zeile in die Bucht paßt.
 func _label_font_size(text: String, width: float) -> int:
-	var size := int(maxf(_unit() * BAY_LABEL_FONT_UNITS, 8.0))
+	var units := BAY_LABEL_FONT_UNITS if labeled() else MATERIAL_LABEL_FONT_UNITS
+	var size := int(maxf(_unit() * units, 8.0))
 	var font := get_theme_default_font()
 	if font == null:
 		return size
@@ -245,7 +249,8 @@ func _frame_rects() -> Dictionary:
 ## Die Buchten (gerechnet, solange das Fenster mißt).
 func _bays() -> Dictionary:
 	var area: Rect2 = _frame_rects()["area"]
-	return tray_layout(area, _count(), item_px.x, _unit(), bed_px(item_px.x), labeled(), printed())
+	return tray_layout(area, _count(), item_px.x, _unit(), bed_px(item_px.x), captioned(), printed(),
+		BAY_LABEL_UNITS if labeled() else MATERIAL_LABEL_UNITS)
 
 ## Die Namen aller Teile.
 func part_names() -> Array[String]:
@@ -313,7 +318,26 @@ func option_level(index: int) -> int:
 		return 1
 	return StampStick.level_of(choice.options[index] as Pack)
 
-## Schilder tragen nur Essenzen; ein Zahlen-Stempel spricht durch Druck und Riegel.
+## Das Material einer Option ("" = kein Material-Stempel).
+func option_material(index: int) -> String:
+	if choice == null or index < 0 or index >= choice.option_count():
+		return DieMaterial.NONE
+	var pack := choice.options[index] as Pack
+	if pack == null or pack.stamp == null or pack.stamp.size() == 0:
+		return DieMaterial.NONE
+	var cell := pack.stamp.cell_at(0)
+	return String(cell["id"]) if StampNet.kind_of(cell) == StampNet.KIND_MATERIAL else DieMaterial.NONE
+
+## Schilder tragen Essenzen und Material-Stempel; ein Zahlen-Stempel spricht durch Druck und Riegel.
+func captioned() -> bool:
+	if labeled():
+		return true
+	for i in _count():
+		if option_material(i) != DieMaterial.NONE:
+			return true
+	return false
+
+## Essenz-Auslage: Schild statt Druck.
 func labeled() -> bool:
 	if choice == null:
 		return true
@@ -326,24 +350,18 @@ func labeled() -> bool:
 func printed() -> bool:
 	return choice == null or not labeled()
 
-## Das Schild unter einer Bucht: Form samt Rahmen und Zellen, darunter die Ladungen (leer ohne Schild).
+## Das Schild unter einer Bucht: der Name der Essenz oder Material und Stufe (leer ohne Schild).
 func bay_label(index: int) -> String:
 	if choice == null or index < 0 or index >= choice.option_count():
 		return ""
 	var pack := choice.options[index] as Pack
-	if pack == null or not labeled():
+	if pack == null:
 		return ""
 	if pack.essence_id != "":
 		var soul := Essence.by_id(pack.essence_id)
 		return soul.display_name if soul != null else "Essenz"
-	var cells := StampStick.cells_of(pack).size()
-	var line := "Punkt"
-	if pack.stamp != null:
-		var box := pack.stamp.bounds()
-		line = "%s %d × %d" % [String(BossStamp.SHAPE_NAMES.get(pack.stamp.shape_id, "Stempel")),
-			box.x, box.y]
-	return "%s · %d %s\n%s" % [line, cells, "Zelle" if cells == 1 else "Zellen",
-		Pack.charge_text(pack)]
+	var material := DieMaterial.by_id(option_material(index))
+	return "%s\nStufe %s" % [material.display_name, "I".repeat(option_level(index))] if material != null else ""
 
 ## Spalten und Reihen der Buchten: alle in EINER Reihe.
 func bay_grid() -> Vector2i:
@@ -457,11 +475,18 @@ func _draw() -> void:
 		var level := option_level(i)
 		var steps: Array[Color] = [ink, ink.lerp(Color.WHITE, StampStick.TERRACE_LIGHTEN),
 			ink.lerp(Color.WHITE, StampStick.TERRACE_LIGHTEN)]
+		# Ein Material druckt sich so, wie es auf der Seite liegen wird.
+		var material := DieMaterial.by_id(option_material(i))
+		var shade := Color(0.36, 0.36, 0.36)
+		if material != null:
+			ink = material.tint_at(1)
+			steps = material.tints
+			shade = material.under
 		for at in option_cells(i):
 			var print_rect := Rect2(grid.position + Vector2(at) * cell, Vector2.ONE * cell).grow(-cell * 0.06)
 			draw_rect(print_rect, ink)
 			if level > 1:
-				TerraceMark.draw_terraces(self, print_rect, steps, level)
+				TerraceMark.draw_terraces(self, print_rect, steps, level, shade)
 		for k in GRID + 1:
 			var t := float(k) * cell
 			draw_line(grid.position + Vector2(t, 0.0), grid.position + Vector2(t, grid.size.y), line,
@@ -513,10 +538,13 @@ func _build() -> void:
 	if mode() == MODE_NONE:
 		return
 	var count := _count()
-	for i in (count if labeled() else 0):
+	for i in (count if captioned() else 0):
 		var rect := part_rect("label%d" % i)
 		var label := CasinoStyle.label(bay_label(i), _label_font_size(bay_label(i), rect.size.x),
 			TEXT_COLOR, HORIZONTAL_ALIGNMENT_CENTER)
+		if option_material(i) != DieMaterial.NONE:
+			label.add_theme_color_override("font_color",
+				DieMaterial.tint_for(option_material(i), option_level(i)).lerp(Color.WHITE, 0.35))
 		label.name = "Schild%d" % i
 		label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 		label.clip_text = true

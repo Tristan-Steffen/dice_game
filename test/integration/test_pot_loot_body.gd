@@ -1,5 +1,5 @@
 extends GutTest
-## Die Beute im Becken des Ringbus (docs/plan_ringbus.md): Haufen, Flug aus dem Einlauf, Abfluß beim Fumble,
+## Die Beute im Kanal des Ringbus (docs/plan_ringbus.md): Lage, Flug aus dem Einlauf, Abfluß beim Fumble,
 ## Steigen aufs Glas in Gruppen, Auswurf der Gewinne, Module übernimmt der Aufrufer. before_each taktet ohne
 ## Physik, den echten Fall prüfen eigene Tests.
 
@@ -36,11 +36,11 @@ func _many(cards: int) -> Array:
 	return out
 
 func _assert_in_basin(node: Node3D, what: String) -> void:
-	assert_gt(node.position.y, PotFloorBody.BASIN_Y - 0.3, "%s: über dem Boden" % what)
+	assert_gt(node.position.y, PotFloorBody.RING_Y - 0.3, "%s: über dem Boden" % what)
 	assert_lt(node.position.y, -0.2, "%s: unter dem Glas" % what)
-	assert_lt(PotFloorBody.rho_of(Vector2(node.position.x, node.position.z), PotLootBody.basin_half(HALF)), 1.05, "%s: im Becken" % what)
+	assert_true(PotFloorBody.on_ring(Vector2(node.position.x, node.position.z), HALF), "%s: im Kanal" % what)
 
-func test_the_computed_heap_stacks_without_overlap_inside_the_basin() -> void:
+func test_the_computed_heap_stacks_without_overlap_in_the_ring() -> void:
 	var sizes: Array[Vector3] = []
 	var seeds: Array[int] = []
 	for i in 24:
@@ -51,14 +51,15 @@ func test_the_computed_heap_stacks_without_overlap_inside_the_basin() -> void:
 	var top := -99.0
 	for i in lay.size():
 		var at := lay[i].origin
-		assert_lt(PotFloorBody.rho_of(Vector2(at.x, at.z), PotLootBody.basin_half(HALF)), 1.0)
-		assert_gte(at.y, PotFloorBody.BASIN_Y)
+		var yaw := lay[i].basis.get_euler().y
+		assert_lt(PotLootBody.sticks_out(Vector2(at.x, at.z), yaw, sizes[i], HALF), 0.3, "%d liegt im Kanal" % i)
+		assert_gte(at.y, PotFloorBody.RING_Y)
 		top = maxf(top, at.y)
 		for j in i:
 			if Vector2(at.x, at.z).distance_to(Vector2(lay[j].origin.x, lay[j].origin.z)) < 1.6:
 				assert_gte(absf(at.y - lay[j].origin.y), 0.219, "%d und %d liegen aufeinander" % [i, j])
-	assert_gt(top, PotFloorBody.BASIN_Y + 0.5, "es ist ein Haufen")
-	assert_lt(top, PotFloorBody.RING_Y, "vierundzwanzig Karten bleiben unter der Lippe")
+	assert_gt(top, PotFloorBody.RING_Y + 0.2, "sie stapeln sich")
+	assert_lt(top, PotFloorBody.RING_Y + 1.6, "weit unter dem Glas")
 
 func test_money_falls_as_loose_chips_and_energy_as_violet_cells() -> void:
 	var money := PotPrize.money_piece(Pack.RARITY_LEGENDARY)
@@ -152,7 +153,7 @@ func test_a_fumble_drains_the_lost_pieces_and_the_rest_settles() -> void:
 	assert_true(loot.animating())
 	_run(PotLootBody.DRAIN_TIME)
 	assert_eq(loot.piece_count(), 1, "die verlorenen sind fort")
-	assert_almost_eq(_node("heap").position.y, PotFloorBody.BASIN_Y + LiftShaftView.FLOOR_CLEAR, 0.01, "der Rest liegt am Boden")
+	assert_almost_eq(_node("heap").position.y, PotFloorBody.RING_Y + LiftShaftView.FLOOR_CLEAR, 0.01, "der Rest liegt am Boden")
 
 func test_taking_raises_the_loot_and_ejects_the_prizes_into_one_row() -> void:
 	var prize := {"kind": PotPrize.ITEM_STAMP, "tier": 1, "pack": Pack.material_pack(null, 1)}
@@ -192,7 +193,7 @@ func test_the_pointer_names_the_topmost_piece_and_hard_settles() -> void:
 				top = o
 		var hit := loot.piece_at_ray(node.global_position + Vector3.UP * 20.0, Vector3.DOWN)
 		assert_eq(hit, goods[loot.pieces_in("heap").find([top] as Array[Node3D])], "das oberste antwortet")
-	assert_eq(loot.piece_at_ray(loot.to_global(Vector3(0, 20, 11.5)), Vector3.DOWN), {}, "auf dem Kanal liegt keins")
+	assert_eq(loot.piece_at_ray(loot.to_global(Vector3(0, 20, 0)), Vector3.DOWN), {}, "über den Gems liegt keins")
 	loot.seat(_state([]))
 	loot.settle_hard()
 	assert_false(loot.animating())
@@ -245,7 +246,7 @@ func test_a_live_piece_lands_and_the_rest_sags_after_a_fumble() -> void:
 	assert_eq(loot.body_count(), 1, "Verlorene geben ihren Körper sofort ab")
 	await _settle()
 	assert_eq(loot.piece_count(), 1)
-	assert_lt(_node("heap").position.y, PotFloorBody.BASIN_Y + 0.6, "der Rest liegt am Boden")
+	assert_lt(_node("heap").position.y, PotFloorBody.RING_Y + 0.6, "der Rest liegt am Boden")
 
 ## Der Wett-Einsatz verläßt den Haufen als derselbe Körper; die übrigen bleiben.
 func test_a_staked_piece_leaves_as_the_same_body() -> void:
@@ -275,3 +276,11 @@ func test_wide_pieces_never_open_a_third_row() -> void:
 		if i > 0 and (lay[i - 1]["at"] as Vector2).x == at.x:
 			assert_gte(at.y - (lay[i - 1]["at"] as Vector2).y, (feet[i].y + feet[i - 1].y) * 0.5, "kein Stück unter dem andern")
 	assert_eq(rows.size(), 2)
+
+func test_a_charm_disk_lies_beside_the_gems_and_settles() -> void:
+	loot.physical = true
+	loot.seat(_state([{"kind": PotPrize.ITEM_CHARM, "tier": 3, "charm": Charm.patchwork_rug()}]), true)
+	await _settle()
+	var disk := _node("heap")
+	_assert_in_basin(disk, "Diskette")
+	assert_gt(disk.basis.y.y, 0.8, "sie liegt flach")

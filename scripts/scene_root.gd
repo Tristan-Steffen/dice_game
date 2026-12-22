@@ -509,7 +509,7 @@ var player_order: Array[int] = []
 
 # Zustand der Effektkatalog-Charms (ctx-Schlüssel siehe CharmEffects):
 var rerolls_this_hand: int = 0  # Anker
-var taken_dice_this_round: int = 0  # gewählte Würfel aller Hände (Nebenwetten)
+var scored_dice_this_round: int = 0  # gewertete Würfel aller Hände (Nebenwetten)
 var pendulum_acc: int = 0  # Pendel: akkumulierter Mult, überlebt Runden (+2/Neuwurf, -1/genommen)
 var full_reroll_stacks: int = 0  # Roter Knopf
 var _pendulum_shown: int = 0  # zuletzt angezeigter Pendel-Mult (Schwung-Animation)
@@ -518,7 +518,6 @@ var first_hand_after_farkle: bool = false  # Galgenhumor
 var recycling_used_this_round: bool = false
 var round_block_sizes: Array[int] = []  # je Block der Runde seine Würfelzahl
 var next_block: int = 0
-var patchwork_used_this_hand := false
 var _pit_option_cache: Array[Dictionary] = []
 var _combo_options_live := false
 var smother_used_this_hand := false
@@ -1714,6 +1713,9 @@ func _update_charm_badges() -> void:
 				# Nicht der rohe Zähler, sondern was er JETZT auszahlen würde -
 				# die Zahl, die der Spieler beim Rundenende sehen wird.
 				texts[slot] = "$%d" % CharmEffects.old_penny_payout(run.old_penny_payouts)
+			Charm.PATCHWORK_RUG:
+				if run.owned_charms[slot].id == Charm.PATCHWORK_RUG:
+					texts[slot] = "%d/%d" % [run.owned_charms[slot].charges, Charm.PATCHWORK_CHARGES]
 			Charm.BROKEN_MIRROR:
 				if run.farkle_count > 0:
 					texts[slot] = "+%d" % run.farkle_count
@@ -1890,7 +1892,7 @@ func _on_payment_comet_arrived(chip_color: Color) -> void:
 	if hub != null:
 		hub.flash_frame(chip_color)
 
-## Wette gesetzt (gebucht): Gems glimmen im Ring aus und fahren als Licht vom Einlauf an ihre Fassung, ein
+## Wette gesetzt (gebucht): Gems glimmen im Becken aus und fahren als Licht vom Einlauf an ihre Fassung, ein
 ## Beute-Stück steigt durchs Glas und fliegt im Trage-Bogen auf deren Bühne. Der Gewinn kommt mit der Ankunft in Sicht.
 func _on_side_bet_placed(index: int) -> void:
 	var panel := _side_bet_panel()
@@ -4062,7 +4064,7 @@ func _show_bet_info(panel: SideBetPanel, spot: int) -> void:
 	_bet_info.size = board.size
 	_bet_info.show_info(panel.offers[spot].display_name, panel.info_body(spot), SideBetPanel.prize_tint(panel.offers[spot]))
 
-## Der EINSATZ aus der Beute (gebucht): seine Körper steigen aus dem Becken durchs Glas und fliegen im
+## Der EINSATZ aus der Beute (gebucht): seine Körper steigen aus dem Kanal durchs Glas und fliegen im
 ## Trage-Bogen auf die Bühne ihrer Fassung, die mit ihnen versinkt. bodies tragen ihre Lage als Meta loot_at.
 func _fly_bet_stake(spot: int, bodies: Array[Node3D]) -> void:
 	_drop_bet_flight(spot)
@@ -4334,6 +4336,39 @@ func _sync_secret_info(market: SecretShopView, hovered: int) -> void:
 		return
 	var face := secret_info.face_at(info_px) if info_px.x >= 0.0 and src.is_empty() else -1
 	secret_info.show_info(data, face)
+
+## Was der Spieler schon hat: spricht das INFO-DISPLAY über einen Charm oder Projektor, zeigt der Hub daneben
+## die eigenen Charms, bei Patch und Patch-Feld die eigenen Expansions.
+func _sync_hub_loadout() -> void:
+	var hub := table_screen.hub if table_screen != null else null
+	if hub == null or run == null:
+		return
+	var data := {}
+	var index := int(_secret_info_src.get("index", -1))
+	match String(_secret_info_src.get("kind", "")):
+		"charm":
+			if not charm_shop.charm_info(index).is_empty():
+				data = LoadoutView.charms(run)
+		"patch":
+			var patch := charm_shop.patch_at(index)
+			data = LoadoutView.expansions(run, patch.expansion if patch != null else "")
+		"bay":
+			var offer := _secret_window().offer_at(index)
+			if String(offer.get(GameRun.OFFER_KIND, "")) in [GameRun.KIND_CHARM, GameRun.KIND_PROJECTOR] \
+					and not bool(offer[GameRun.OFFER_SOLD]):
+				data = LoadoutView.charms(run)
+	hub.set_loadout(data, _hub_visible_width())
+
+## So breit (Display-Pixel) ist die Bühne des Hubs im Bild: an der Theke schneidet der Bildrand sie rechts ab.
+func _hub_visible_width() -> float:
+	var camera := get_viewport().get_camera_3d()
+	if camera == null:
+		return INF
+	var screen := get_viewport().get_visible_rect().size
+	var stage := table_screen.hub.roadmap_stage.get_global_rect()
+	var low := camera.unproject_position(table_screen.pixel_to_world(stage.end - Vector2(stage.size.x, 0.0))).y
+	var edge := Vector2(screen.x * 0.985, clampf(low, 0.0, screen.y))
+	return table_screen.pixel_from_ray(camera.project_ray_origin(edge), camera.project_ray_normal(edge)).x - stage.position.x
 
 ## Die Auskunft einer Quelle des INFO-DISPLAYS ({} = Ruhe).
 func _secret_info_data(market: SecretShopView, src: Dictionary) -> Dictionary:
@@ -7286,6 +7321,7 @@ func _process(delta: float) -> void:
 	_update_charm_hover()
 	_sync_shop_charm_disks()
 	_sync_secret_body()
+	_sync_hub_loadout()
 	_update_pit_hover(delta)
 	_update_workshop_hover()
 	_sync_vitrine_hover()
@@ -8749,10 +8785,9 @@ func _resume_hand(line_up: bool) -> void:
 func _on_farkle() -> void:
 	var ids := run.charm_ids()
 
-	# Flickenteppich: einmal je Hand bleibt der höchste Würfel gehalten liegen,
+	# Flickenteppich: für eine Ladung bleibt der höchste Würfel gehalten liegen,
 	# und die Hand läuft mit ihm weiter.
-	if CharmEffects.farkle_keeps_high_die(ids) and not patchwork_used_this_hand:
-		patchwork_used_this_hand = true
+	if run.use_patchwork():
 		_keep_highest_die_and_continue(ids)
 		return
 
@@ -8857,6 +8892,7 @@ func _keep_highest_die_and_continue(ids: Array[String]) -> void:
 	last_throw_was_reroll = false
 	hand_note = "Flickenteppich: Der höchste Würfel bleibt liegen – die Hand läuft weiter."
 	_flash_charm_and_pad(ids.find(Charm.PATCHWORK_RUG))
+	_update_charm_badges()
 	_log_record_throw()
 	_refresh_deck_trays()
 	_refresh_ui()
@@ -10589,7 +10625,7 @@ func _start_new_round() -> void:
 	_sync_editing_lock()
 	hands_taken_this_round = 0
 	phoenix_used_this_round = false
-	taken_dice_this_round = 0
+	scored_dice_this_round = 0
 	recycling_used_this_round = false
 	first_hand_after_farkle = false
 	round_best_hand_score = 0.0
@@ -10658,7 +10694,6 @@ func _start_new_hand() -> void:
 	has_rolled_current_hand = false
 	active_kinds = []
 	rerolls_this_hand = 0
-	patchwork_used_this_hand = false
 	smother_used_this_hand = false
 	run.begin_hand()
 	_update_charm_badges()
@@ -10819,7 +10854,7 @@ func _resolve_side_bets(cleared: bool) -> Array[SideBet]:
 	result["cleared"] = cleared
 	var placed := run.active_side_bets.size()
 	var won := run.resolve_side_bets(result)
-	# Gebucht ist alles; gezeigt wird es im Becken erst, wenn die Gewinne aus dem Einlauf fallen.
+	# Gebucht ist alles; gezeigt wird es im Kanal erst, wenn die Gewinne aus dem Einlauf fallen.
 	for bet in won:
 		_bet_loot_held.append_array(bet.awarded)
 	var panel := _side_bet_panel()
@@ -10873,7 +10908,7 @@ func _side_bet_stats() -> Dictionary:
 	return {
 		"best_hand_score": round_best_hand_score,
 		"first_hand_score": round_first_hand_score,
-		"dice_taken": taken_dice_this_round,
+		"dice_scored": scored_dice_this_round,
 		"farkled": round_farkled,
 		"stages_cleared": run.stages_cleared(hand_total),
 		"distinct_combos": round_combo_keys.size(),
@@ -10896,7 +10931,7 @@ func _note_hand_for_side_bets(combo_key: String, score: float, hand_dice: int, c
 	if round_combo_keys.has(combo_key):
 		round_combo_repeated = true
 	round_combo_keys[combo_key] = int(round_combo_keys.get(combo_key, 0)) + 1
-	taken_dice_this_round += hand_dice
+	scored_dice_this_round += scored.size()
 	round_max_hand_dice = maxi(round_max_hand_dice, hand_dice)
 	if combo_dice >= SideBet.FULL_HAND_DICE:
 		round_full_combos += 1
@@ -11378,7 +11413,7 @@ func _show_game_over(total: float) -> void:
 
 var pot_floor: PotFloorBody
 var pot_blob: PotBlobBody
-## Die Beute als Haufen im Becken und beim Nehmen als Reihen auf dem Glas.
+## Die Beute im Kanal rings um die Gems und beim Nehmen als Reihen auf dem Glas.
 var pot_loot: PotLootBody
 ## Stand der Zeremonie des Nehmens ({} = keine): {loot, shelf, plan, counts}; Körper und Tafel lesen ihn.
 var _pot_take: Dictionary = {}
@@ -11522,7 +11557,7 @@ func _pot_view() -> Dictionary:
 			return not held.has(PotLootBody.key_of(item)))
 	return view
 
-## Was die Beute zeigt: im Becken der Stand unter dem Glas, beim Nehmen der Stand der Zeremonie.
+## Was die Beute zeigt: im Kanal der Stand unter dem Glas, beim Nehmen der Stand der Zeremonie.
 func _pot_loot_state() -> Dictionary:
 	var state := {"half": pot_floor.half, "inlet": pot_floor.inlet_point(),
 		"eject_from": pot_loot.to_local(pot_blob.global_position) if pot_blob != null else PotFloorBody.MERGE_POINT}
@@ -11606,7 +11641,7 @@ func _pot_wait(seconds: float, launched: GameRun) -> bool:
 ## Nach dem Boss-Sieg, vor dem Kassieren (grant_boss_reward stellt pot_payout_pending): Kamera an die
 ## Grube, die Einzahlung des Bosses fällt, dann bucht take_pot ALLES in einem Zug; die Zeremonie zeigt
 ## nur: die Beute steigt aufs Glas, die Gems verschmelzen zum Licht, das seine Gewinne von oben nach
-## unten auswirft, die Namen stehen, dann gehen alle ihre Wege; der Rest glimmt im Ring aus. Was nicht in zwei
+## unten auswirft, die Namen stehen, dann gehen alle ihre Wege; der Rest glimmt im Becken aus. Was nicht in zwei
 ## Reihen paßt, kommt in Gruppen. Ein Klick springt ans Ende; ohne Beute und Gewinne glimmen nur die Gems aus.
 func _pot_payout_hold() -> void:
 	if run == null or not run.pot_payout_pending:
@@ -11690,7 +11725,7 @@ func _pot_take_show(receipt: Dictionary, before: Dictionary, launched: GameRun) 
 	_sfx(&"pack_confirm")
 	return await _pot_step(POT_PRIZE_HOLD, launched)
 
-## Diese Stücke steigen aus dem Becken aufs offene Glas; gesammeltes Geld nimmt seine Quellen mit.
+## Diese Stücke steigen aus dem Kanal aufs offene Glas; gesammeltes Geld nimmt seine Quellen mit.
 func _pot_raise(risen: Array, launched: GameRun) -> bool:
 	var rise := PotLootBody.RISE_TIME + PotLootBody.RISE_STAGGER * float(risen.size())
 	pot_floor.open_glass(rise + 0.2)
@@ -11704,7 +11739,7 @@ func _pot_raise(risen: Array, launched: GameRun) -> bool:
 	_sfx(&"part_move")
 	return await _pot_step(rise, launched)
 
-## Was die Gewinne kosten, verschmilzt über der Mitte zum Licht; der Rest (rest Gems) bleibt im Ring liegen.
+## Was die Gewinne kosten, verschmilzt über der Mitte zum Licht; der Rest (rest Gems) bleibt im Becken liegen.
 func _pot_merge(worth: int, before: Dictionary, rest: int, launched: GameRun) -> bool:
 	pot_blob.global_position = pot_floor.merge_world()
 	_pot_shown = _pot_view()
@@ -11729,7 +11764,7 @@ static func _gems_worth(gems: Dictionary, worth: int) -> Dictionary:
 		worth -= int(out[denom]) * denom
 	return out
 
-## Der Rest verfällt (gebucht): er glimmt im Ring aus. Dauer.
+## Der Rest verfällt (gebucht): er glimmt im Becken aus. Dauer.
 func _pot_expire() -> float:
 	_pot_shown = _pot_view()
 	pot_floor.seat(_pot_shown)
@@ -11763,7 +11798,7 @@ func _pot_step(seconds: float, launched: GameRun) -> bool:
 	return true
 
 ## Folge 5 und 6: Riegel ins Lager, Powerbanks in die Akku-Bank, Module bleiben in der Grube-Reihe, Charms
-## stehen schon im Projektor; was an Gems übrig ist, glimmt im Ring aus.
+## stehen schon im Projektor; was an Gems übrig ist, glimmt im Becken aus.
 func _pot_send_home(receipt: Dictionary) -> void:
 	table_screen.set_pit_prize_labels([])
 	_pot_stamps_home()

@@ -26,6 +26,9 @@ const LAMP_R := 0.09
 const LAMP_PITCH := 0.3
 const VALUE_AT := 1.25
 const VALUE_H := 0.55
+## Quer läuft das Wort längs: Mitte und Länge des Streifens zwischen Lampen und Raster.
+const WORD_AT := 0.96
+const WORD_ROOM := 0.84
 const SCREEN_AT := 2.2
 ## Die Seltenheits-Lampe hinter dem Schirm, am Rand (wie die Schulter-LED der Module).
 const RARITY_AT := 3.3
@@ -501,11 +504,14 @@ func _write_display() -> void:
 	build_terraces(_display, stacks, _level, func(tier: int) -> Material:
 		_terrace_skins[tier] = _skin(terrace_tint(_tint, tier, _level) * _raster_gain())
 		return _terrace_skins[tier])
-	var at_value := Vector3(LENGTH - VALUE_AT, THICK + 0.01, 0.0)
+	var at_value := Vector3(LENGTH - (WORD_AT if across else VALUE_AT), THICK + 0.01, 0.0)
 	var upright := Basis(Vector3.UP, PI * 0.5) if across else Basis()
 	var label := StationParts.label(_display, "Wert", _word, at_value, VALUE_H,
 		_tint.lerp(Color.WHITE, 0.35))
 	label.font = DieFaceDisplay.NUMBER_FONT
+	if across:
+		var span := label.font.get_string_size(_word, HORIZONTAL_ALIGNMENT_LEFT, -1, label.font_size).x * label.pixel_size
+		label.pixel_size *= minf(1.0, WORD_ROOM / maxf(span, 0.001))
 	label.transform = Transform3D(upright * label.transform.basis, at_value)
 	_rarity_lamp = StationParts.cyl(_display, "Seltenheit", RARITY_R, 0.03,
 		Vector3(LENGTH - RARITY_AT, THICK + 0.015, -(WIDTH * 0.5 - 0.3)), _skin(rarity * RARITY_GAIN), 16)

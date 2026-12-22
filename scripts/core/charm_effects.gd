@@ -758,11 +758,6 @@ static func anchor_saves(charm_ids: Array[String], reroll_index: int) -> bool:
 static func farkle_doubles_points(charm_ids: Array[String]) -> bool:
 	return charm_ids.has(Charm.GRANDFATHER_CLOCK)
 
-## Flickenteppich: bei einem Farkle bleibt der höchste Würfel gehalten liegen,
-## statt die Hand zu verlieren (siehe scene_root._keep_highest_die_and_continue).
-static func farkle_keeps_high_die(charm_ids: Array[String]) -> bool:
-	return charm_ids.has(Charm.PATCHWORK_RUG)
-
 ## Phönixfeder: geworfene Würfel kehren beim ERSTEN Farkle der Runde in den
 ## Stapel zurück (scene_root zählt die Runden-Nutzung über phoenix_used_this_round).
 static func has_phoenix(charm_ids: Array[String]) -> bool:

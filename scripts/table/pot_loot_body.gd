@@ -1,9 +1,9 @@
 class_name PotLootBody
 extends Node3D
-## Die BEUTE des Topfs (docs/plan_ringbus.md): geprägte Stücke als echte Körper, die im BECKEN in der Mitte
-## des Ringbus zu einem HAUFEN fallen (Riegel, Module, Disketten, Powerbanks, Geld als lose Chips, Energie als lose Elkos).
-## Neue fliegen aus dem Einlauf über den Kanal und fallen mit Physik (Jolt); Karten liegen immer mit dem Gesicht
-## nach oben. Verlorene rutschen durch den Abfluß, der Rest sackt nach. Beim Nehmen steigen sie als Reihen aufs
+## Die BEUTE des Topfs (docs/plan_ringbus.md): geprägte Stücke als echte Körper, die im KANAL rings um
+## die Gems liegen, links und rechts breit, oben und unten schmal (Riegel, Module, Disketten, Powerbanks, Geld als lose Chips, Energie als lose Elkos).
+## Neue fliegen aus dem Einlauf hinein und fallen mit Physik (Jolt); Karten liegen immer mit dem Gesicht
+## nach oben. Verlorene fliegen über die Lippe in den Abfluß, der Rest sackt nach. Beim Nehmen steigen sie als Reihen aufs
 ## Glas. seat ist der EINE Schreiber. Lokal = Ursprung des PotFloorBody (y 0 = Glas, x Bild-oben, z Bild-rechts).
 
 const KIND_STICK := "stick"
@@ -19,7 +19,7 @@ const CHIP_PITCH := ChipStackView.CHIP_RADIUS * 2.08
 const CELLS_ROW := 4
 const ENERGY_TINT := Color(CasinoStyle.ENERGY.r / CasinoStyle.ENERGY.b, CasinoStyle.ENERGY.g / CasinoStyle.ENERGY.b, 1.0)
 
-## Prägung: das Licht im Einlauf, der Flug über den Kanal, dann fällt das Stück ins Becken.
+## Prägung: das Licht im Einlauf, der Flug, dann fällt das Stück in den Kanal.
 const MINT_TIME := 0.35
 const MINT_RADIUS := 0.9
 const FLIGHT_TIME := 0.42
@@ -47,12 +47,16 @@ const CEILING := -0.25
 const SETTLE_MAX := 6.0
 ## So kräftig dreht sich eine Karte im Fall auf den Rücken.
 const RIGHTING := 45.0
-## Der gerechnete Haufen (harter Weg, Tests): Raster und Versuche je Stück; Streuung in z für wenige und viele Körper.
+## Die gerechnete Lage (harter Weg, Tests): Raster und Versuche je Stück. LANE_SHARE aller kleinen Stücke liegen
+## in den schmalen Bahnen oben und unten; so weit dreht sich ein Stück aus dem Lot, damit es lesbar bleibt.
 const CELL := 0.25
-const TRIES := 8
-const SPREAD_Z := Vector2(2.6, 7.2)
-const SPREAD_X := 1.7
-const SPREAD_FULL := 60.0
+const TRIES := 12
+const LANE_SHARE := 0.2
+const TWIST := 1.1
+## So viel Höhe wiegt ein Meter, den eine Ecke über den Rand ragt.
+const STICKS_OUT := 3.0
+## Hüpfer eines verlorenen Stücks über die Lippe.
+const DRAIN_HOP := 1.1
 
 ## Die Reihe auf dem Glas: Mitte so weit unter der Grubenmitte, so viel Luft zwischen den Stücken.
 const SHELF_X := -3.1
@@ -79,7 +83,7 @@ var _eject_from := PotFloorBody.MERGE_POINT
 var _clock := 0.0
 var _stirred := -100.0
 var _basin: StaticBody3D
-var _basin_half := Vector2.ZERO
+var _walls_half := Vector2.ZERO
 var _glow: MeshInstance3D
 var _glow_material: StandardMaterial3D
 var _glow_t0 := -100.0
@@ -89,10 +93,10 @@ var _heap_cache: Array[Transform3D] = []
 var _shelf_sig: Array[Vector2] = []
 var _shelf_cache: Array[Dictionary] = []
 
-## state: {loot: Array (im Becken), shelf: Array (auf dem Glas), plan: Array (alles, was auf diese Reihen
+## state: {loot: Array (im Kanal), shelf: Array (auf dem Glas), plan: Array (alles, was auf diese Reihen
 ## kommt, in Folge; fehlt es, die shelf), half, inlet, eject_from}. Ein Stück mit „from“ (gather) sammelt die
-## Körper seiner Quellen ein. Weich: Neues im Becken fällt aus dem Einlauf, Fortes rutscht zum Abfluß, aus dem
-## Becken aufs Glas steigt es, Neues auf dem Glas fliegt aus eject_from, vom Glas Fortes geht. Hart: alles steht.
+## Körper seiner Quellen ein. Weich: Neues im Kanal fällt aus dem Einlauf, Fortes fliegt in den Abfluß, aus dem
+## Kanal aufs Glas steigt es, Neues auf dem Glas fliegt aus eject_from, vom Glas Fortes geht. Hart: alles steht.
 func seat(state: Dictionary, hard := false) -> void:
 	_half = state.get("half", _half)
 	_inlet = state.get("inlet", _inlet)
@@ -277,19 +281,41 @@ static func foot_of(item: Dictionary) -> Vector2:
 
 # --- Lage (rein) -----------------------------------------------------------------------------------
 
-## Halbes Becken (x, z) am Boden.
-static func basin_half(half: Vector2) -> Vector2:
-	return half * PotFloorBody.BASIN_SHARE
+## Halbe Maße (x, z) des Kanals: außen und innen.
+static func ring_half(half: Vector2) -> Vector2:
+	return half * PotFloorBody.RING_OUTER
 
-## Wo Körper seed von count ins Becken fällt (x, z), zur Mitte hin dichter; reach = seine halbe Ausdehnung.
-static func heap_spot(seed: int, count: int, reach: Vector2, half: Vector2) -> Vector2:
-	var room := (basin_half(half) * 0.96 - reach).max(Vector2.ZERO)
-	var wide := Vector2(SPREAD_X, lerpf(SPREAD_Z.x, SPREAD_Z.y, clampf(float(count) / SPREAD_FULL, 0.0, 1.0)))
-	var at := Vector2(_rand(seed, 1) + _rand(seed, 2), _rand(seed, 3) + _rand(seed, 4)) * wide
-	at = at.clamp(-room, room)
-	# In den runden Enden rückt es zur Mitte, bis seine Ecke Platz hat.
-	var over := PotFloorBody.rho_of(at.abs() + reach * 0.8, basin_half(half))
-	return at / maxf(over, 1.0)
+static func core_half(half: Vector2) -> Vector2:
+	return half * PotFloorBody.RING_INNER
+
+## Wo Körper seed im Kanal liegt: x, z und Drehung. Links und rechts beliebig, oben und unten längs; was breiter
+## ist als die schmale Bahn, liegt nur links oder rechts.
+static func ring_spot(seed: int, size: Vector3, half: Vector2) -> Vector3:
+	var outer := ring_half(half)
+	var inner := core_half(half)
+	var side := 1.0 if _rand(seed, 1) > 0.0 else -1.0
+	var narrow := outer.x - inner.x
+	if minf(size.x, size.z) < narrow and _rand(seed, 2) + 0.5 < LANE_SHARE:
+		var along := PI * 0.5 if size.x > size.z else 0.0
+		return Vector3(side * (inner.x + narrow * 0.5), _rand(seed, 3) * inner.y * 2.0, along + _rand(seed, 5) * 0.12)
+	var free := clampf((outer.y - inner.y - maxf(size.x, size.z)) / 3.0, 0.02, 1.0)
+	var yaw := _rand(seed, 5) * TWIST * free
+	var reach := reach_of(size, yaw)
+	var room := (Vector2(outer.x, (outer.y - inner.y) * 0.5) * 0.98 - reach).max(Vector2.ZERO)
+	return Vector3(_rand(seed, 3) * 2.0 * room.x, side * ((outer.y + inner.y) * 0.5 + _rand(seed, 4) * 2.0 * room.y), yaw)
+
+## So weit (Meter, die schlimmste Ecke) ragt ein Grundriß über den Kanal.
+static func sticks_out(at: Vector2, yaw: float, size: Vector3, half: Vector2) -> float:
+	var outer := ring_half(half)
+	var inner := core_half(half)
+	var turn := Basis(Vector3.UP, yaw)
+	var worst := 0.0
+	for c: Vector2 in [Vector2(1, 1), Vector2(1, -1), Vector2(-1, 1), Vector2(-1, -1), Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
+		var e := turn * Vector3(size.x * 0.5 * c.x, 0.0, size.z * 0.5 * c.y)
+		var p := at + Vector2(e.x, e.z)
+		worst = maxf(worst, (PotFloorBody.rho_of(p, outer) - 1.0) * outer.x)
+		worst = maxf(worst, (1.0 - PotFloorBody.rho_of(p, inner)) * inner.x)
+	return worst
 
 ## Halbe Ausdehnung (x, z) eines gedrehten Grundrisses.
 static func reach_of(size: Vector3, yaw: float) -> Vector2:
@@ -297,32 +323,36 @@ static func reach_of(size: Vector3, yaw: float) -> Vector2:
 	var s := absf(sin(yaw))
 	return Vector2(size.x * c + size.z * s, size.x * s + size.z * c) * 0.5
 
-## Der gerechnete Haufen: je Körper (Größe, seed) die Lage seiner Unterseite; jeder nimmt von TRIES Plätzen
+## Die gerechnete Lage: je Körper (Größe, seed) die Lage seiner Unterseite; jeder nimmt von TRIES Plätzen
 ## den tiefsten und liegt flach auf dem Höchsten unter sich.
 static func heap_layout(sizes: Array[Vector3], seeds: Array[int], half: Vector2) -> Array[Transform3D]:
 	var out: Array[Transform3D] = []
-	var bh := basin_half(half)
+	var bh := ring_half(half)
 	var dims := Vector2i(int(ceil(bh.x * 2.0 / CELL)) + 1, int(ceil(bh.y * 2.0 / CELL)) + 1)
 	var heights := PackedFloat32Array()
 	heights.resize(dims.x * dims.y)
 	for i in sizes.size():
 		var best := INF
+		var level := 0.0
 		var lie := Transform3D()
 		var cells := PackedInt32Array()
 		for k in TRIES:
 			var seed := seeds[i] * TRIES + k
-			var yaw := _rand(seed, 5) * TAU
-			var at := heap_spot(seed, sizes.size(), reach_of(sizes[i], yaw), half)
+			var spot := ring_spot(seed, sizes[i], half)
+			var at := Vector2(spot.x, spot.y)
+			var yaw := spot.z
 			var under := _cells_under(at, yaw, sizes[i], dims)
 			var top := 0.0
 			for c in under:
 				top = maxf(top, heights[c])
-			if top < best:
-				best = top
-				lie = Transform3D(Basis(Vector3.UP, yaw), Vector3(at.x, PotFloorBody.BASIN_Y + LiftShaftView.FLOOR_CLEAR + top, at.y))
+			var cost := top + STICKS_OUT * sticks_out(at, yaw, sizes[i], half)
+			if cost < best:
+				best = cost
+				level = top
+				lie = Transform3D(Basis(Vector3.UP, yaw), Vector3(at.x, PotFloorBody.RING_Y + LiftShaftView.FLOOR_CLEAR + top, at.y))
 				cells = under
 		for c in cells:
-			heights[c] = best + sizes[i].y
+			heights[c] = level + sizes[i].y
 		out.append(lie)
 	return out
 
@@ -464,7 +494,7 @@ func release_parts() -> Array[ComboPartBody]:
 		_drop_piece(key)
 	return out
 
-## Löst die Körper eines liegenden Stücks aus dem Becken (der Einsatz einer Wette); der Aufrufer hängt sie um.
+## Löst die Körper eines liegenden Stücks aus dem Kanal (der Einsatz einer Wette); der Aufrufer hängt sie um.
 ## Der nächste Stand muß ohne das Stück kommen. Meta loot_at = Welt.
 func release_item(item: Dictionary) -> Array[Node3D]:
 	var out: Array[Node3D] = []
@@ -587,7 +617,7 @@ func tick(delta: float) -> void:
 		_write()
 		set_process(false)
 
-## Körper für Körper landet; mit Physik übernimmt über dem Becken der Fall.
+## Körper für Körper landet; mit Physik übernimmt über dem Kanal der Fall.
 func _tick_fall(key: String, t: float) -> void:
 	var p: Dictionary = _pieces[key]
 	var all := true
@@ -719,7 +749,7 @@ func _write_part(key: String, p: Dictionary, i: int, part: Dictionary, t: float,
 		"drain":
 			var u := clampf(t / DRAIN_TIME, 0.0, 1.0)
 			var at := from.lerp(Vector3(0.0, from.y, 0.0), _ease(minf(u / 0.75, 1.0)))
-			at.y = lerpf(from.y, PotFloorBody.BASIN_Y - 0.4, u * u)
+			at.y = lerpf(from.y, PotFloorBody.BASIN_Y, u * u) + DRAIN_HOP * 4.0 * u * (1.0 - u)
 			node.position = at
 			node.scale = Vector3.ONE * maxf(1.0 - 0.9 * _ease(maxf(u - 0.5, 0.0) / 0.5), 0.001)
 		"rise", "eject":
@@ -784,15 +814,26 @@ func _release(part: Dictionary) -> Transform3D:
 	var size: Vector3 = part["size"]
 	var seed := int(part["seed"])
 	var bodies := _bodies()
-	var yaw := _rand(seed, 5) * TAU
-	var at := heap_spot(seed, bodies.size() + 1, reach_of(size, yaw), _half)
-	var top := PotFloorBody.BASIN_Y
-	for other in bodies:
-		var p := (other["body"] as RigidBody3D).position
-		if Vector2(p.x, p.z).distance_to(at) < 2.4:
-			top = maxf(top, p.y)
-	var tip := Basis.from_euler(Vector3(_rand(seed, 6) * 0.6, yaw, _rand(seed, 7) * 0.6))
-	return Transform3D(tip, Vector3(at.x, clampf(top + 1.6, PotFloorBody.RING_Y + 1.2, CEILING - 0.9), at.y))
+	var spot := Vector3.ZERO
+	var top := PotFloorBody.RING_Y
+	var best := INF
+	for k in TRIES:
+		var next := ring_spot(seed * TRIES + k, size, _half)
+		var at := Vector2(next.x, next.y)
+		var under := PotFloorBody.RING_Y
+		for other in bodies:
+			var p := (other["body"] as RigidBody3D).position
+			if Vector2(p.x, p.z).distance_to(at) < maxf(2.4, size.x * 0.5):
+				under = maxf(under, p.y)
+		var cost := under + STICKS_OUT * sticks_out(at, next.z, size, _half)
+		if cost < best:
+			best = cost
+			spot = next
+			top = under
+	# Ein großes Stück fällt flacher, sonst stößt es ans Glas.
+	var lean := minf(1.0, 3.0 / maxf(size.x, size.z)) * 0.6
+	var tip := Basis.from_euler(Vector3(_rand(seed, 6) * lean, spot.z, _rand(seed, 7) * lean))
+	return Transform3D(tip, Vector3(spot.x, clampf(top + 1.4, PotFloorBody.RING_Y + 1.0, CEILING - 0.9), spot.y))
 
 func _spawn(part: Dictionary, velocity: Vector3) -> void:
 	_build_basin()
@@ -842,15 +883,17 @@ func _free_body(part: Dictionary) -> void:
 ## Solange der Haufen wach ist: Karten drehen das Gesicht nach oben, Ausreißer kommen zurück, Unruhe endet.
 func _tick_bodies(delta: float) -> void:
 	var bodies := _bodies()
-	var bh := basin_half(_half)
+	var outer := ring_half(_half)
+	var inner := core_half(_half)
 	var over := _clock - _stirred > SETTLE_MAX
 	for part in bodies:
 		var body: RigidBody3D = part["body"]
 		var at := body.position
-		if at.y < PotFloorBody.BASIN_Y - 0.5 or at.y > 0.5 or PotFloorBody.rho_of(Vector2(at.x, at.z), bh) > 1.2:
+		var flat := Vector2(at.x, at.z)
+		if at.y < PotFloorBody.RING_Y - 0.5 or at.y > 0.5 or PotFloorBody.rho_of(flat, outer) > 1.15 or PotFloorBody.rho_of(flat, inner) < 0.7:
 			body.linear_velocity = Vector3.ZERO
 			body.angular_velocity = Vector3.ZERO
-			body.transform = Transform3D(Basis(), Vector3(0.0, CEILING - 1.0, 0.0))
+			body.transform = Transform3D(Basis(), Vector3(0.0, CEILING - 1.0, (outer.y + inner.y) * 0.5 * (1.0 if at.z >= 0.0 else -1.0)))
 			continue
 		var up := body.basis.y
 		if bool(part["upright"]) and up.y < 0.0:
@@ -863,33 +906,36 @@ func _tick_bodies(delta: float) -> void:
 		if over and not body.sleeping:
 			body.sleeping = true
 
-## Das Becken der Physik: ein Kranz massiver Quader, Boden und Decke.
+## Der Kanal der Physik: außen und um die Gems je ein Kranz massiver Quader, Boden und Decke.
 func _build_basin() -> void:
-	if _basin != null and _basin_half == _half:
+	if _basin != null and _walls_half == _half:
 		return
 	if _basin != null:
 		_basin.queue_free()
-	_basin_half = _half
+	_walls_half = _half
 	_basin = StaticBody3D.new()
 	_basin.name = "Wand"
 	_basin.collision_layer = PHYS_LAYER
 	_basin.collision_mask = 0
 	_basin.physics_material_override = _grip()
-	var bh := basin_half(_half)
-	var rim := PotFloorBody.rim_points(bh)
-	var high := -PotFloorBody.BASIN_Y + WALL_THICK
-	for i in range(0, rim.size(), WALL_EVERY):
-		var a := rim[i]
-		var b := rim[(i + WALL_EVERY) % rim.size()]
-		var along := b - a
-		var out := Vector2(along.y, -along.x).normalized()
-		if out.dot(a) < 0.0:
-			out = -out
-		var mid := (a + b) * 0.5 + out * WALL_THICK * 0.5
-		_solid(Vector3(along.length() + 0.6, high, WALL_THICK), Transform3D(Basis(Vector3.UP, -atan2(along.y, along.x)),
-			Vector3(mid.x, PotFloorBody.BASIN_Y + high * 0.5 - WALL_THICK * 0.5, mid.y)))
+	var bh := ring_half(_half)
+	var high := -PotFloorBody.RING_Y + WALL_THICK
+	for side: float in [1.0, -1.0]:
+		var rim := PotFloorBody.rim_points(bh if side > 0.0 else core_half(_half))
+		# Innen dürfen die Quader an den Ecken nicht über die Lippe ragen.
+		var extra := 0.6 if side > 0.0 else 0.0
+		for i in range(0, rim.size(), WALL_EVERY):
+			var a := rim[i]
+			var b := rim[(i + WALL_EVERY) % rim.size()]
+			var along := b - a
+			var out := Vector2(along.y, -along.x).normalized()
+			if out.dot(a) < 0.0:
+				out = -out
+			var mid := (a + b) * 0.5 + out * side * WALL_THICK * 0.5
+			_solid(Vector3(along.length() + extra, high, WALL_THICK), Transform3D(Basis(Vector3.UP, -atan2(along.y, along.x)),
+				Vector3(mid.x, PotFloorBody.RING_Y + high * 0.5 - WALL_THICK * 0.5, mid.y)))
 	var plate := Vector3(bh.x * 2.0 + WALL_THICK, WALL_THICK, bh.y * 2.0 + WALL_THICK)
-	_solid(plate, Transform3D(Basis(), Vector3(0.0, PotFloorBody.BASIN_Y - WALL_THICK * 0.5, 0.0)))
+	_solid(plate, Transform3D(Basis(), Vector3(0.0, PotFloorBody.RING_Y - WALL_THICK * 0.5, 0.0)))
 	_solid(plate, Transform3D(Basis(), Vector3(0.0, CEILING + WALL_THICK * 0.5, 0.0)))
 	add_child(_basin)
 

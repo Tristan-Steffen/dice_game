@@ -224,6 +224,11 @@ func _build() -> void:
 		_body.add_child(lamp)
 		leds.append(lamp)
 
+## Die Wirkung im Glas folgt dem Exemplar (Glückszahl, Ladungen).
+func refresh_text() -> void:
+	if desc_label != null and charm != null and desc_label.text != charm.description:
+		desc_label.text = charm.description
+
 func _mount_shell() -> void:
 	if _model == null and ResourceLoader.exists(MODEL_PATH):
 		_model = load(MODEL_PATH) as PackedScene

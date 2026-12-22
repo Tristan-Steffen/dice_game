@@ -119,3 +119,8 @@ func test_a_cover_hides_a_place_that_cannot_sell() -> void:
 	assert_true(body.covered())
 	body.show_sign(_info())
 	assert_false(body.covered())
+
+## Eine Fuge, die noch im Kasten steckt, darf nicht als Strich über der offenen Wanne liegen.
+func test_joints_inside_the_box_are_gone() -> void:
+	assert_almost_eq(body._joint_at(-0.2).basis.get_scale().length(), 0.0, 0.001)
+	assert_gt(body._joint_at(0.5).basis.get_scale().z, 1.0, "vor der Lamelle deckt sie die ganze Breite")
