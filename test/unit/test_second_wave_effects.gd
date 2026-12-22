@@ -27,7 +27,7 @@ func _ids(values: Array) -> Array[String]:
 const NO_CHARMS: Array[String] = []
 const NO_MATS: Array[String] = []
 
-## Würfel mit gesetzten Seitenwerten (optional Material auf Seite 0 und Seele).
+## Würfel mit gesetzten Seitenwerten (optional Material auf Seite 0 und Essenz).
 func _die(faces: Array, face_material := "", essence_id := "") -> DieDefinition:
 	var def := DieDefinition.new()
 	def.faces = _d(faces)
@@ -82,13 +82,13 @@ func test_the_factory_finish_pays_only_bare_dice():
 	assert_eq(CharmEffects.die_charm_base_at(0, 1, DiceScoring.THREE_KIND, values, ids, ctx, order, 0, mats), 0,
 		"eine Material-Seite ist nicht mehr nackt")
 	assert_eq(CharmEffects.die_charm_base_at(0, 2, DiceScoring.THREE_KIND, values, ids, ctx, order, 0, mats), 0,
-		"eine Seele ist nicht mehr nackt")
+		"eine Essenz ist nicht mehr nackt")
 
 ## Die Schutzfolie fragt nur Material und Essenz; ihr Text sagt es genau so.
 func test_the_factory_finish_asks_only_material_and_soul():
 	var ids := _ids([Charm.FACTORY_FINISH])
 	assert_eq(Charm.factory_finish().description,
-		"Würfel ohne Material und Seele: +15 Basispunkte.")
+		"Würfel ohne Material und Essenz: +15 Basispunkte.")
 	assert_eq(CharmEffects.FACTORY_FINISH_BASE, 15)
 	var quartz := _m([DieMaterial.QUARTZ, ""])
 	assert_eq(CharmEffects.die_charm_base_at(0, 0, DiceScoring.TWO_KIND, _d([5, 5]), ids, {}, _p([0, 1]),
@@ -179,18 +179,18 @@ func test_the_tail_light_lands_in_the_score():
 	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, _d([5, 5]), _ids([Charm.TAIL_LIGHT]), false,
 		_m(["", ""]), {}, {}), (10 + 15) * 2)
 
-# --- Manometer: die SEELE des einzigen beseelten Würfels wirkt doppelt -------------
+# --- Manometer: die ESSENZ des einzigen beseelten Würfels wirkt doppelt -------------
 
 func test_the_pressure_gauge_doubles_the_only_soul_in_the_hand():
 	var order := _p([0, 1, 2])
 	var ids := _ids([Charm.PRESSURE_GAUGE])
 	var one := {1: Essence.NEON}
 	assert_eq(EssenceEffects.essence_repeat_count(1, order, one, ids), 2)
-	assert_eq(EssenceEffects.essence_repeat_count(0, order, one, ids), 1, "der seelenlose bleibt einfach")
+	assert_eq(EssenceEffects.essence_repeat_count(0, order, one, ids), 1, "der essenzlose bleibt einfach")
 	assert_eq(EssenceEffects.essence_repeat_count(1, order, one, NO_CHARMS), 1, "ohne Charm kein Druck")
 	assert_eq(EssenceEffects.essence_repeat_count(1, order, one,
 		_ids([Charm.PRESSURE_GAUGE, Charm.PRESSURE_GAUGE])), 3, "je Exemplar einmal mehr")
-	# Der WÜRFEL tritt weiter einfach an - es ist die Seele, die doppelt wirkt.
+	# Der WÜRFEL tritt weiter einfach an - es ist die Essenz, die doppelt wirkt.
 	assert_eq(EssenceEffects.extra_activations(1, order, one, ids), 0)
 
 func test_a_second_soul_lets_the_pressure_out():
@@ -214,7 +214,7 @@ func test_the_pressure_gauge_doubles_the_essence_money():
 	var sets := {0: _ids([Essence.NEON])}
 	var lone := MaterialEffects.apply_take_effects(defs, _p([0]), _m([""]), _p([0]),
 		_ids([Charm.PRESSURE_GAUGE]), -1, sets, _p([0]))
-	assert_eq(lone.total_money(), 2 * EssenceEffects.NEON_MONEY_PER_DIE, "die Seele zahlt zweimal")
+	assert_eq(lone.total_money(), 2 * EssenceEffects.NEON_MONEY_PER_DIE, "die Essenz zahlt zweimal")
 	var plain_defs: Array[DieDefinition] = [_die([5, 2, 3, 4, 5, 6], "", Essence.NEON)]
 	var plain := MaterialEffects.apply_take_effects(plain_defs, _p([0]), _m([""]), _p([0]),
 		NO_CHARMS, -1, sets, _p([0]))

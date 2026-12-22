@@ -56,9 +56,9 @@ func test_tooltip_names_faces_and_the_essence() -> void:
 	var tip: String = grid.tiles[0].tooltip_text
 	assert_string_contains(tip, "1 2 3 4 5 6", "Seiten aufsteigend")
 	assert_string_contains(tip, "Augensumme 21")
-	assert_string_contains(tip, Essence.by_id(Essence.NEON).display_name, "die Seele steht dabei")
+	assert_string_contains(tip, Essence.by_id(Essence.NEON).display_name, "die Essenz steht dabei")
 
-# --- Essenz-Sichtbarkeit: die Seele muss im 30er-Raster auffallen -------------
+# --- Essenz-Sichtbarkeit: die Essenz muss im 30er-Raster auffallen -------------
 
 func test_a_souled_tile_wears_a_thicker_glowing_seam() -> void:
 	grid.fill(_defs([_die([1, 2, 3, 4, 5, 6]),
@@ -76,16 +76,16 @@ func test_the_highlight_keeps_gold_but_the_soul_keeps_its_width() -> void:
 	var box: StyleBoxFlat = grid.tiles[0].get_theme_stylebox("normal")
 	assert_eq(box.border_color, DiceGridView.GOLD, "das Ziel bleibt gold umrandet")
 	assert_gt(box.border_width_left, maxi(1, int(grid.u * DiceGridView.PLAIN_BORDER_U)),
-		"die Saum-Dicke der Seele bleibt trotzdem")
+		"die Saum-Dicke der Essenz bleibt trotzdem")
 
-# --- Seelen-Auskunft beim Überfahren einer Kachel -----------------------------
+# --- Essenz-Auskunft beim Überfahren einer Kachel -----------------------------
 
 func test_hovering_a_souled_tile_names_its_essence() -> void:
 	grid.fill(_defs([_die([1, 2, 3, 4, 5, 6], "normal", Essence.NEON)]))
 	await wait_frames(2)
 	var hint := grid.hint_at(grid.tiles[0].get_global_rect().get_center())
 	assert_string_contains(hint, Essence.by_id(Essence.NEON).display_name,
-		"die überfahrene Kachel nennt ihre Seele")
+		"die überfahrene Kachel nennt ihre Essenz")
 	assert_eq(hint, Essence.hint(Essence.NEON),
 		"und zwar aus derselben Quelle wie der Essenz-Chip im Netz")
 
@@ -93,9 +93,9 @@ func test_a_soulless_tile_says_nothing() -> void:
 	grid.fill(_defs([_die([1, 2, 3, 4, 5, 6])]))
 	await wait_frames(2)
 	assert_eq(grid.hint_at(grid.tiles[0].get_global_rect().get_center()), "",
-		"ohne Seele gibt es nichts zu sagen")
+		"ohne Essenz gibt es nichts zu sagen")
 
-## Auch die DETAIL-Kachel füllt nichts auf: ohne Seele schweigt sie.
+## Auch die DETAIL-Kachel füllt nichts auf: ohne Essenz schweigt sie.
 func test_a_soulless_detail_tile_says_nothing_either() -> void:
 	grid.place(3, grid.u)
 	grid.fill(_defs([_die([1, 2, 3, 4, 5, 6])]))

@@ -97,7 +97,7 @@ func shown_total() -> int:
 	return total
 
 ## Die Spalten, die ein Bestand im Rack belegt - {value, count} je Turm, höchster
-## Wert zuerst. Rein statisch, damit der Wett-Tresen den Fußabdruck messen kann,
+## Wert zuerst. Rein statisch, damit ein Aufrufer den Fußabdruck messen kann,
 ## bevor der Stapel gebaut ist.
 static func pile_columns(counts: Dictionary) -> Array:
 	var columns: Array = []
@@ -150,16 +150,6 @@ func towers() -> Array:
 
 func top_y() -> float:
 	return _top_y
-
-## Ein frei beweglicher Turm (Wurf-Körper), ungeparkt - der Aufrufer hängt ihn ein.
-static func ghost_tower(value: int, count: int) -> Node3D:
-	var ghost := Node3D.new()
-	for j in count:
-		var chip := make_chip(value, j == count - 1)
-		chip.position = Vector3(0.0, CHIP_HEIGHT * (float(j) + 0.5), 0.0)
-		chip.rotation.y = _jitter(j, 7) * TAU
-		ghost.add_child(chip)
-	return ghost
 
 # --- Stückelungs-Mathematik (rein statisch, testbar) ------------------------
 

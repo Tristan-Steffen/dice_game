@@ -205,7 +205,7 @@ func test_a_passed_boss_round_pays_the_pot_and_rolls_prizes() -> void:
 	engine.hand_total = run.cumulative_threshold(1)
 	var result := engine.finish_round()
 	assert_true(result["won"])
-	assert_false(result.has("soul_card"), "keine Seele vom Boss")
+	assert_false(result.has("soul_card"), "keine Essenz vom Boss")
 	assert_true(run.owned_packs.is_empty())
 	assert_eq(int(result["boss_receipt"]["value"]), GameRun.BOSS_POT_GEMS, "der Aufschub hebt die Boss-Einzahlung nicht")
 	assert_eq(run.bosses_beaten, 1)
@@ -245,9 +245,10 @@ func test_a_big_hand_mints_loot_and_a_fumble_can_break_it() -> void:
 	assert_eq(run.pot.loot.size(), 1)
 	run.pot.gems[1] = 9
 	var lost := run.book_fumble(false, {"rng": RandomNumberGenerator.new()})
-	assert_eq((lost["loot_lost"] as Array).size() + run.pot.loot.size(), 1, "je Stück gezogen")
+	assert_eq((lost["loot_lost"] as Array).size(), 1, "der erste Fumble nimmt ein Stück")
+	assert_true(run.pot.loot.is_empty())
 
-func test_a_fumble_halves_the_points_and_the_gems() -> void:
+func test_a_fumble_halves_the_points_and_takes_a_fifth_of_the_gems() -> void:
 	_fixed_pool([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1])
 	run.round_goal = 1000
 	engine.begin_round()
@@ -257,7 +258,7 @@ func test_a_fumble_halves_the_points_and_the_gems() -> void:
 	var result := engine.throw(_slots([0]))
 	assert_true(result["fumble"])
 	assert_eq(engine.hand_total, 150)
-	assert_eq(int(run.pot.gems[1]), 4)
+	assert_eq(int(run.pot.gems[1]), 7, "9 × 0,8 abgerundet behalten")
 	assert_eq(int(result["fumble_booking"]["lost_points"]), 150)
 
 func test_a_normal_round_pays_its_income_and_takes_nothing() -> void:

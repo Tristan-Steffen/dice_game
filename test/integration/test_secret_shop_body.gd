@@ -237,7 +237,7 @@ func test_the_hovered_key_lights_up_only_when_it_can_fire() -> void:
 
 ## Die Haut leuchtet selbst, aber unter der Bloom-Schwelle.
 func test_the_look_stays_under_the_bloom_threshold() -> void:
-	for color_key: String in ["body", "top", "trim", "floor", "dot", "bevel"]:
+	for color_key: String in ["body", "house", "trim", "cushion", "bevel"]:
 		var color: Color = SecretShopBody.LOOK[color_key]
 		assert_lt(maxf(color.r, maxf(color.g, color.b)), 0.95, "%s unter der Bloom-Schwelle" % color_key)
 
@@ -263,3 +263,37 @@ func test_a_card_lies_as_a_stick_in_its_bed() -> void:
 	var size := StampStick.bed_size(false)
 	assert_lte(size.y, SecretShopView.BAY_INNER.x, "quer im Fach")
 	assert_lte(size.x, SecretShopView.BAY_INNER.y, "längs im Fach")
+
+## Kleine Ware liegt höher in einer Mulde nach Maß, der Projektor steht versenkt auf dem Boden.
+func test_each_ware_lies_in_a_bed_cut_to_its_size() -> void:
+	run.secret_stock[1] = run._secret_engraving_offer()
+	_seat(true)
+	assert_not_null(body.bed(1), "der Stempel hat sein Bett")
+	assert_gt(body.bed_raise(1), 0.0, "und liegt darin höher")
+	assert_eq(body.bed_raise(0), 0.0, "der hohe Projektor bleibt auf dem Boden")
+	var charm := body.ware(0)
+	assert_almost_eq(charm.global_position.y,
+		SecretShopBody.FLOOR_TOP + LiftShaftView.FLOOR_CLEAR - SecretShopBody.SINK, 0.001, "ganz unten im Fach")
+	run.secret_stock[1][GameRun.OFFER_SOLD] = true
+	_seat(true)
+	assert_null(body.bed(1), "ein leeres Fach trägt kein Bett")
+	_forgive_hologram_frees()
+
+## Vor dem ersten Boss deckt das Siegel das dritte Fach; fällt er, fährt es weg, dann kommt das Fach.
+func test_the_seal_covers_the_boss_bay_until_the_first_boss() -> void:
+	var bays := _bays()
+	var opened: Dictionary = bays[2]
+	bays[2] = {"key": "", "open": false, "sealed": true, "name": SecretShopView.BOSS_NAME}
+	body.seat(bays, true)
+	assert_true(body.sealed(), "versiegelt")
+	assert_eq(body.share(2), 0.0)
+	bays[2] = opened
+	body.seat(bays)
+	assert_eq(body.share(2), 0.0, "erst fährt das Siegel")
+	await wait_seconds(SecretShopBody.SEAL_TIME + SecretShopBody.OPEN_TIME + 0.3)
+	assert_false(body.sealed(), "das Siegel ist fort")
+	assert_eq(body.share(2), 1.0, "und das Fach steht offen")
+	bays[2] = {"key": "", "open": false, "sealed": true, "name": SecretShopView.BOSS_NAME}
+	body.seat(bays, true)
+	assert_true(body.sealed(), "ein neuer Lauf versiegelt es wieder")
+	_forgive_hologram_frees()

@@ -1,6 +1,6 @@
 extends GutTest
 ## Fumbles als Laufzähler und ihr Inhalt: Zähler im Kern, Pechsträhne, Strafgebühr,
-## die vier Charms, die zwei Seelen, und die zwei Module.
+## die vier Charms, die zwei Essenzen, und die zwei Module.
 
 var run: GameRun
 
@@ -31,10 +31,14 @@ func test_leg_fumbles_reset_after_the_boss_only() -> void:
 	run.advance_round()
 	assert_true(run.boss_pending())
 	assert_eq(run.leg_fumbles, 2, "noch in der ersten Etappe")
+	run.postpone_boss(0)
+	assert_eq(run.leg_fumbles, 2, "Aufschieben setzt nicht zurück")
+	run.advance_round()
 	run.accept_boss()
 	run.grant_boss_reward()
 	run.advance_round()
 	assert_eq(run.leg_fumbles, 0, "neue Etappe, neuer Speicher")
+	assert_eq(int(run.next_fumble_cost()["n"]), 1)
 	assert_eq(run.farkle_count, 2, "der Laufzähler sinkt nie")
 
 # --- Boss-Konditionen --------------------------------------------------------------
@@ -58,20 +62,6 @@ func test_the_boss_conditions_carry_their_tier() -> void:
 
 # --- Charms ------------------------------------------------------------------------
 
-func test_unlucky_bird_adds_one_mult_per_two_fumbles() -> void:
-	var ctx := {CharmEffects.CTX_FARKLE_STACKS: 7}
-	var values: Array[int] = [3, 3]
-	var materials: Array[String] = ["", ""]
-	assert_eq(CharmEffects.charm_mult_bonus(DiceScoring.TWO_KIND, values, materials,
-		_ids([Charm.UNLUCKY_BIRD]), ctx), 3)
-
-func test_fumble_pension_pays_one_per_three_fumbles() -> void:
-	var entries := CharmEffects.round_end_income_entries(0, 0, _ids([Charm.FUMBLE_PENSION]), 0, 0, 10)
-	assert_eq(entries.size(), 1)
-	assert_eq(int(entries[0]["amount"]), 3)
-	assert_eq(String(entries[0]["charm_id"]), Charm.FUMBLE_PENSION)
-	assert_eq(CharmEffects.round_end_income(0, 0, _ids([Charm.FUMBLE_PENSION]), 0, 0, 2), 0)
-
 func test_gallows_reprieve_lowers_only_this_rounds_blind() -> void:
 	run.owned_charms.append(Charm.gallows_reprieve())
 	var goal := run.effective_goal()
@@ -88,14 +78,14 @@ func test_black_cat_discounts_two_percent_per_fumble_capped() -> void:
 	assert_almost_eq(run.shop_price_factor(), 0.7, 0.0001, "höchstens −30 %")
 
 func test_the_new_charms_are_registered() -> void:
-	for charm_id in [Charm.UNLUCKY_BIRD, Charm.FUMBLE_PENSION, Charm.GALLOWS_REPRIEVE, Charm.BLACK_CAT]:
+	for charm_id in [Charm.GALLOWS_REPRIEVE, Charm.BLACK_CAT]:
 		var found := false
 		for charm in Charm.all():
 			found = found or charm.id == charm_id
 		assert_true(found, charm_id)
 		assert_true(Charm.RARITIES.has(charm_id), charm_id)
 
-# --- Seelen ------------------------------------------------------------------------
+# --- Essenzen ------------------------------------------------------------------------
 
 func test_scar_grows_every_face_on_a_real_fumble() -> void:
 	var die := DieDefinition.standard()
@@ -122,7 +112,16 @@ func test_the_afterburner_is_a_secret_crit_part() -> void:
 	assert_true(part.secret)
 
 func test_fumble_readers_name_what_reads_the_counter() -> void:
-	run.owned_charms.append(Charm.unlucky_bird())
+	run.owned_charms.append(Charm.broken_mirror())
 	_fumble(6)
 	var lines := run.fumble_readers()
-	assert_true(lines.has("Pechvogel: +3 Mult"), str(lines))
+	assert_true(lines.has("Zerbrochener Spiegel: +6 Mult"), str(lines))
+
+
+func test_the_boss_win_clears_the_leg_fumbles_at_once() -> void:
+	var run := GameRun.new_run()
+	run.in_boss_round = true
+	run.leg_fumbles = 3
+	run.grant_boss_reward()
+	assert_eq(run.leg_fumbles, 0)
+	assert_eq(run.pot_state()["fumbles"], 0)

@@ -27,7 +27,7 @@ func _p(values: Array) -> Array[int]:
 
 const NO_CHARMS: Array[String] = []
 
-## ctx mit einer Argon-Seele auf slot - seit dem Kanten-Umbau die Standard-Quelle
+## ctx mit einer Argon-Essenz auf slot - seit dem Kanten-Umbau die Standard-Quelle
 ## zweier Auslösungen (früher tat das die Quecksilber-Kante).
 func _argon(slot: int) -> Dictionary:
 	return {DiceScoring.CTX_ESSENCES: {slot: Essence.ARGON}}
@@ -70,7 +70,7 @@ func test_a_retrigger_charm_sits_on_the_face_axis():
 	assert_eq(MaterialEffects.total_trigger_count(0, ids, 6, -1, _ids([Essence.ARGON])), 4)
 
 func test_the_echo_chamber_sits_on_the_die_axis():
-	# Ohne Seele: die Echo-Kammer addiert einen ANTRITT, die Seiten-Achse bleibt 1.
+	# Ohne Essenz: die Echo-Kammer addiert einen ANTRITT, die Seiten-Achse bleibt 1.
 	var ids := _ids([Charm.ECHO_CHAMBER])
 	assert_eq(MaterialEffects.die_trigger_count(0, ids, 0), 2, "der Echo-Slot tritt zweimal an")
 	assert_eq(MaterialEffects.die_trigger_count(1, ids, 0), 1, "jeder andere Slot einmal")
@@ -907,7 +907,7 @@ func _plan_sum(plan: Dictionary) -> int:
 				total += amount
 	return total
 
-## Fälle: [Name, Seiten-Material, Stufe, Charms, Seelen, Rest].
+## Fälle: [Name, Seiten-Material, Stufe, Charms, Essenzen, Rest].
 func _activation_money_cases() -> Array:
 	return [
 		["Neon einfach", "", 1, [], [Essence.NEON], {}],
@@ -917,8 +917,8 @@ func _activation_money_cases() -> Array:
 		["Gold Stufe 2", DieMaterial.GOLD, 2, [], [], {}],
 		["Gold Stufe 3", DieMaterial.GOLD, 3, [], [], {}],
 		["Gold im Härteofen", DieMaterial.GOLD, 3, [Charm.KILN], [], {}],
-		["Quarz + Seele", DieMaterial.QUARTZ, 2, [], [Essence.NEON], {}],
-		["Gold + Seele", DieMaterial.GOLD, 1, [], [Essence.NEON], {}],
+		["Quarz + Essenz", DieMaterial.QUARTZ, 2, [], [Essence.NEON], {}],
+		["Gold + Essenz", DieMaterial.GOLD, 1, [], [Essence.NEON], {}],
 	]
 
 func test_activation_money_is_planned_exactly_as_the_take_reports_it():

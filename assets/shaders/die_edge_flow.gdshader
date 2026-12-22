@@ -2,17 +2,17 @@ shader_type spatial;
 render_mode cull_back;
 
 // Der Kantenrahmen als Röhrensystem: alle 12 Balken liegen in EINEM Mesh, und
-// in den Röhren zirkuliert das flüssige Licht der Seele. Je Rarität eine andere
+// in den Röhren zirkuliert das flüssige Licht der Essenz. Je Rarität eine andere
 // Erregung DERSELBEN Flüssigkeit: 1 = Strömung (selten, träges Ziehen),
 // 2 = Schübe (episch, Ballungen schwellen und teilen sich), 3 = Sieden
-// (legendär, das Licht kocht - die Seelenfunken sind seine Tropfen, sie treten
+// (legendär, das Licht kocht - die Essenzfunken sind seine Tropfen, sie treten
 // schon jetzt aus den Kanten aus). 0 = still, exakt das alte Bild.
 //
 // Welcher Balken und wohin der Fluss steckt in der GEOMETRIE: je Fragment sind
 // zwei Achsen am Anschlag (welche Kante), die dritte läuft. Riegel folgen der
 // Zirkulation um die Hochachse, Pfosten steigen. An den Pfosten-Enden ist die
 // Zuordnung mehrdeutig, aber dort sitzen die Eck-Kappen davor - Fluss gibt es
-// nur ab SELTEN, und jede Seele zeigt Kappen.
+// nur ab SELTEN, und jede Essenz zeigt Kappen.
 //
 // BESCHATTET wie der alte Rahmen (dunkles Albedo × Muster, Emission × Muster);
 // animiert wird allein die EMISSION. Der Lauf ankert um 1.0: die Ballung ist
@@ -22,9 +22,9 @@ render_mode cull_back;
 // statische Loch der alten Eck-Lampen las sich als Defekt.
 
 uniform sampler2D surface_tex : source_color, hint_default_white;
-// Röhren-Grundton = die Rahmen-Emission (Seelenfarbe bzw. neutrales Neon).
+// Röhren-Grundton = die Rahmen-Emission (Essenzfarbe bzw. neutrales Neon).
 uniform vec3 lamp_color = vec3(0.8, 0.8, 0.83);
-// Farbe der Ballungen: meist die Seelenfarbe, für Fast-Schwarz (Vakuum) der
+// Farbe der Ballungen: meist die Essenzfarbe, für Fast-Schwarz (Vakuum) der
 // Void-Boden - sonst flösse dort unsichtbares Licht.
 uniform vec3 flow_color = vec3(0.0);
 uniform vec3 body_color = vec3(0.05, 0.05, 0.08);

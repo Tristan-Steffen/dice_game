@@ -47,7 +47,7 @@ var _torn := false
 func _init() -> void:
 	name = "CardPack"
 
-## Ein Stempel- oder Seelen-Paket dieser Sorte und Seltenheit.
+## Ein Stempel- oder Essenz-Paket dieser Sorte und Seltenheit.
 func setup_pack(pack_sort: String, rarity := Pack.RARITY_COMMON) -> void:
 	module_bag = false
 	_build(String(PackGoodsBody.KIND_OF_SORT.get(pack_sort, PackGoodsBody.KIND_NUMBER)),

@@ -1,5 +1,5 @@
 extends GutTest
-## Die FLÄCHE einer Karte als reine Daten (StampShapeView): Zellen samt Ladungen oder die Seele.
+## Die FLÄCHE einer Karte als reine Daten (StampShapeView): Zellen samt Ladungen oder die Essenz.
 
 func _face(shape: String, charges := 3, left := 3) -> Dictionary:
 	var cells: Array[Dictionary] = []
@@ -29,8 +29,8 @@ func test_eine_regal_karte_zeigt_ihren_stempel() -> void:
 	assert_eq(int(face["charges"]), pack.charges)
 	assert_eq(int(face["charges_max"]), pack.charges_max)
 
-## Die SEELEN-KARTE: keine Zellen, die Seele, eine Ladung.
-func test_eine_seelen_karte_traegt_ihre_seele() -> void:
+## Die ESSENZ-KARTE: keine Zellen, die Essenz, eine Ladung.
+func test_eine_essenz_karte_traegt_ihre_essenz() -> void:
 	var pack := Pack.essence_card(Essence.ARGON)
 	var face := StampShapeView.face_of(pack)
 	assert_eq(StampShapeView.soul_id(face), Essence.ARGON)

@@ -3,7 +3,7 @@ extends GutTest
 ## Aufteilung in Börse und Überlauf, erste Auslage samt Ausschlüssen,
 ## Neuwurf-Preise und Kauf.
 
-## Ohne Projektor, Powerbank und Charm: beide Fächer tragen Seelen-Paket oder Sonderbestand.
+## Ohne Projektor, Powerbank und Charm: beide Fächer tragen Essenz-Paket oder Sonderbestand.
 func _run() -> GameRun:
 	GameRun.secret_projector_chance = 0.0
 	GameRun.secret_powerbank_chance = 0.0
@@ -90,7 +90,7 @@ func _at_tier(run: GameRun, tier: int) -> void:
 	run.round_number = 1 + (tier - 1) * GameRun.ROUNDS_PER_TIER
 
 ## Die seltenen und legendären Charms, die ein frischer Lauf überhaupt angeboten bekommt -
-## Essenz-Charms fallen raus, solange ihre Seele nicht im Pool steckt.
+## Essenz-Charms fallen raus, solange ihre Essenz nicht im Pool steckt.
 func _secret_charms() -> Array[Charm]:
 	var no_souls: Array[String] = []
 	var out: Array[Charm] = []
@@ -564,7 +564,7 @@ func test_rag_collector_rolls_its_number_on_either_path() -> void:
 	assert_true(market.buy_secret_offer(0))
 	assert_between(market.lumpensammler_value, 1, 6)
 
-# --- Seelen-Paket „Hinterzimmer“: der einzige Weg an eine Schwarzmarkt-Seele ------
+# --- Essenz-Paket „Hinterzimmer“: der einzige Weg an eine Schwarzmarkt-Essenz ------
 
 func test_a_bay_can_offer_a_back_room_soul_pack() -> void:
 	var run := _run()
@@ -582,7 +582,7 @@ func test_a_bay_can_offer_a_back_room_soul_pack() -> void:
 			assert_true(card_pack.secret, "das Hinterzimmer-Paket")
 			assert_eq(int(offer[GameRun.OFFER_PRICE]), GameRun.SECRET_SOUL_PACK_ENERGY)
 		assert_lte(packs, 1, "nie zwei zugleich")
-	assert_true(seen, "die Fächer zeigen auch das Seelen-Paket")
+	assert_true(seen, "die Fächer zeigen auch das Essenz-Paket")
 
 func _run_with_soul_pack() -> GameRun:
 	var run := _run()

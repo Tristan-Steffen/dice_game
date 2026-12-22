@@ -1,8 +1,8 @@
 extends GutTest
-## Animationsstufen der Seele nach Rarität: der Kantenrahmen ist das
-## Röhrensystem, in dem das flüssige Licht der Seele zirkuliert, und die
+## Animationsstufen der Essenz nach Rarität: der Kantenrahmen ist das
+## Röhrensystem, in dem das flüssige Licht der Essenz zirkuliert, und die
 ## Rarität ist seine Erregung - still (häufig), Strömung (selten), Schübe
-## (episch), Sieden + Seelenfunken als übertretende Tropfen (legendär).
+## (episch), Sieden + Essenzfunken als übertretende Tropfen (legendär).
 ## Signale sitzen auf ECHTER GEOMETRIE (die additive Fresnel-Hülle las sich
 ## als abgelöste Seite - gestrichen), und die Bewegung ankert um die
 ## kalibrierte Rahmenhelligkeit (die_edge_flow). Das Urteil über das Aussehen
@@ -26,7 +26,7 @@ func _flow(display: DieFaceDisplay) -> float:
 
 func test_the_flow_style_climbs_with_the_rarity() -> void:
 	var expected := {
-		"": 0.0, Essence.NEON: 0.0,           # seelenlos/häufig: still
+		"": 0.0, Essence.NEON: 0.0,           # essenzlos/häufig: still
 		Essence.ST_ELMOS_FIRE: 1.0,           # selten: Strömung
 		Essence.SOLAR_WIND: 2.0,              # episch: Schübe
 		Essence.QUINTESSENCE: 3.0,            # legendär: Sieden
@@ -61,7 +61,7 @@ func test_beams_and_caps_carry_the_colour_of_the_frame() -> void:
 
 func test_the_station_selection_covers_beams_and_caps() -> void:
 	# set_edge_tint färbt den GANZEN Rahmen flach - Balken und Kappen hängen an
-	# eigenen Shadern und dürfen nicht in Seelenfarbe weiterglühen.
+	# eigenen Shadern und dürfen nicht in Essenzfarbe weiterglühen.
 	var display := _display()
 	display.apply_definition(_def(Essence.SOLAR_WIND))
 	display.set_edge_tint(Color(0.66, 0.22, 1.0))
@@ -74,7 +74,7 @@ func test_the_station_selection_covers_beams_and_caps() -> void:
 		assert_eq((material.get_shader_parameter("flat_tint") as Vector4).w, 0.0,
 			"set_tint stellt den Rahmen wieder her")
 
-# --- Legendär: Seelenfunken ---------------------------------------------------
+# --- Legendär: Essenzfunken ---------------------------------------------------
 
 func test_a_legendary_soul_lights_the_motes() -> void:
 	var display := _display()
@@ -86,7 +86,7 @@ func test_a_legendary_soul_lights_the_motes() -> void:
 	assert_false(display.soul_motes.local_coords, "sie ziehen dem Wurf nach")
 
 func test_the_motes_leave_the_edge_frame_not_the_die_centre() -> void:
-	# Der Rahmen trägt das Seelenglühen; die Würfelmitte ist dunkles Glas.
+	# Der Rahmen trägt das Essenzglühen; die Würfelmitte ist dunkles Glas.
 	var display := _display()
 	display.apply_definition(_def(Essence.QUINTESSENCE))
 	assert_eq(display.soul_motes.emission_shape, CPUParticles3D.EMISSION_SHAPE_POINTS)

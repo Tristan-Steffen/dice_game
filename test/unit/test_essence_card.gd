@@ -1,5 +1,5 @@
 extends GutTest
-## Die SEELEN-KARTE: Sonderbestand, eine Ladung, nur genau, Ziel ist ein ganzer Würfel.
+## Die ESSENZ-KARTE: Sonderbestand, eine Ladung, nur genau, Ziel ist ein ganzer Würfel.
 
 func test_every_soul_has_its_card() -> void:
 	for essence in Essence.all():

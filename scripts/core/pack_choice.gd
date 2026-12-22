@@ -2,7 +2,7 @@ class_name PackChoice
 extends RefCounted
 ## Ein GEÖFFNETES Karten-Paket: seine Optionen und die Zahl der Wahlen stehen ab dem Öffnen
 ## fest (gebucht in GameRun.pending_pack_choices); die Öffnungs-Fläche zeigt nur. Auch das
-## Seelen-Paket öffnet so (Modul-Pakete haben keine Wahl).
+## Essenz-Paket öffnet so (Modul-Pakete haben keine Wahl).
 
 ## Jedes Paket zeigt OPTIONS Optionen, der Spieler nimmt PICKS davon.
 const OPTIONS := CardPack.OPTIONS
@@ -18,10 +18,8 @@ var options: Array = []
 var picks: int = PICKS
 ## Neu mischen ist je Paket einmal erlaubt.
 var rerolled: bool = false
-## Woher es kam (Laden-Kauf oder Wett-Gewinn) - nur Anzeige.
-var from_bet: bool = false
 
-## Ein Seelen-Paket? Seine Optionen sind Seelen-Karten.
+## Ein Essenz-Paket? Seine Optionen sind Essenz-Karten.
 func is_souls() -> bool:
 	return pack is CardPack and (pack as CardPack).is_soul()
 

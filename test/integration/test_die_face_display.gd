@@ -2,7 +2,7 @@ extends GutTest
 ## Die LADUNG am KÖRPER: vier Zustände auf EINEM Weg (apply_definition), dazu der
 ## transiente Zeremonie-Stand. Die Stufe färbt die ZIFFER (Weiß, Gelb, Orange, Rot),
 ## der Überschlag zittert und zündet die Eck-Lampen, und Ruß nimmt Lache, Lampen
-## und Seelen-Bewegung fort.
+## und Essenz-Bewegung fort.
 
 ## Die Bloom-Schwelle des Tisches (glow_hdr_threshold) - der kahle Würfel bleibt
 ## darunter, und Stufe 1 darf ihn nicht darüber heben.
@@ -53,10 +53,10 @@ func test_stumm_nimmt_funken_und_lache_fort() -> void:
 		if essence.rarity == Essence.Rarity.LEGENDARY:
 			legendary = essence.id
 			break
-	assert_ne(legendary, "", "es gibt eine legendäre Seele")
+	assert_ne(legendary, "", "es gibt eine legendäre Essenz")
 	var display := _display()
 	display.apply_definition(_def(legendary))
-	assert_not_null(display.soul_motes, "die legendäre Seele funkt")
+	assert_not_null(display.soul_motes, "die legendäre Essenz funkt")
 	assert_true(display.glow_pool.visible, "und wirft ihre Lache")
 
 	display.effects_muted = true

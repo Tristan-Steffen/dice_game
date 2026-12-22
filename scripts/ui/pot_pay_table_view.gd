@@ -31,6 +31,11 @@ const COUNT_ROOM := 34.0
 ## Mehr Ziffern faßt das Lötauge nicht lesbar.
 const COUNT_LIMIT := 999
 
+## Die Abstandszeile unter der letzten Reihe: was bis zum nächsten Stück fehlt.
+const GAP_BASE := 414.0
+const GAP_PX := 32
+const GAP_TRACK := 1.5
+
 const COPPER := Color(0.66, 0.5, 0.2)
 const INK := Color(0.86, 0.83, 0.7)
 const LACQUER := Color(0.024, 0.096, 0.074)
@@ -53,6 +58,7 @@ var _fill_target: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var _fill: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var _flash: Array[float] = [-100.0, -100.0, -100.0, -100.0]
 var _loss: Array[float] = [-100.0, -100.0, -100.0, -100.0]
+var _gap := {}
 var _next_tick := 0.0
 var _spend := false
 var _clock := 0.0
@@ -70,6 +76,10 @@ func seat(state: Dictionary) -> void:
 	_spend = bool(state.get("spend", false))
 	var counts := counts_of(state)
 	var fills := fills_of(worth_of(state), counts)
+	var gap: Dictionary = state.get("next_gap", {})
+	if gap != _gap:
+		_gap = gap.duplicate()
+		queue_redraw()
 	if counts == _target and fills == _fill_target:
 		return
 	_target = counts
@@ -142,6 +152,15 @@ static func text_width(text: String, px: int, track: float) -> float:
 
 static func _char_width(ch: String, px: int) -> float:
 	return FONT.get_string_size(ch, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+
+## „NOCH 37 BIS GEWÖHNLICH“; leer ohne Abstand (gesperrter Topf, beim Nehmen).
+static func gap_text(gap: Dictionary) -> String:
+	if gap.is_empty():
+		return ""
+	return "NOCH %s BIS %s" % [PotReadoutView.group_digits(int(gap["gems"])), Pack.rarity_name(int(gap["tier"])).to_upper()]
+
+func shown_gap() -> String:
+	return gap_text(_gap)
 
 func shown_counts() -> Array[int]:
 	return _shown.duplicate()
@@ -235,6 +254,10 @@ func _draw() -> void:
 	_arc_line(46.0, 6.0, BASE.x - 6.0, COPPER, 3.0)
 	for row in PotPrize.TIERS.size():
 		_draw_row(row)
+	var gap := shown_gap()
+	if gap != "":
+		_arc_text((BASE.x - text_width(gap, GAP_PX, GAP_TRACK)) * 0.5, GAP_BASE, gap, GAP_PX,
+			Pack.rarity_color(int(_gap["tier"])), GAP_TRACK, false)
 
 func _draw_row(row: int) -> void:
 	var base := ROW_BASE + ROW_STEP * float(row)
@@ -268,22 +291,6 @@ func _draw_row(row: int) -> void:
 		draw_circle(_on_arc(x, under), 7.0, COPPER)
 		draw_circle(_on_arc(x, under), 3.0, HOLE)
 
-## Name eines Topf-Stücks (Glas, Grubenschirm).
-static func item_name(item: Dictionary) -> String:
-	match String(item.get("kind", "")):
-		PotPrize.ITEM_PART:
-			return (item["part"] as ComboPart).display_name
-		PotPrize.ITEM_CHARM:
-			return "Charm %s" % (item["charm"] as Charm).display_name
-		PotPrize.ITEM_SOUL:
-			return "Seele %s" % (item["pack"] as Pack).display_name
-		PotPrize.ITEM_MONEY:
-			return "$%d in Chips" % int(item["amount"])
-		PotPrize.ITEM_ENERGY:
-			return "%d Energie" % int(item["amount"])
-	var pack: Pack = item.get("pack")
-	return pack.display_name if pack != null else ""
-
 ## Was ein Topf-Stück tut, für die Auskunft der Grube.
 static func item_body(item: Dictionary) -> String:
 	var tier := Pack.rarity_name(int(item.get("tier", 0))).capitalize()
@@ -296,5 +303,7 @@ static func item_body(item: Dictionary) -> String:
 			return "%s · Geld\nGehört dir, sobald du den Topf nimmst." % tier
 		PotPrize.ITEM_ENERGY:
 			return "%s · Energie\nLädt deinen Speicher, sobald du den Topf nimmst; was nicht hineinpaßt, verfällt." % tier
+		PotPrize.ITEM_POWERBANK:
+			return "%s · Speicher\nDein Energie-Speicher wächst um %d, sobald du den Topf nimmst." % [tier, GameRun.ENERGY_ROW]
 	var pack: Pack = item.get("pack")
 	return "%s · Beute\n%s" % [tier, Pack.info_body(pack) if pack != null else ""]

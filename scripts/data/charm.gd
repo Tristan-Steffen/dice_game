@@ -20,7 +20,6 @@ const PEARL_NECKLACE := "pearl_necklace"
 const MAGIC_CARD := "magic_card"
 const RAINBOW_TROUT := "rainbow_trout"
 const OLD_PENNY := "old_penny"
-const CRYSTAL_BALL := "crystal_ball"
 const CHIMNEY_SWEEP := "chimney_sweep"
 const COLLECTORS_AMULET := "collectors_amulet"
 
@@ -34,12 +33,10 @@ const ECHO_CHAMBER := "echo_chamber"
 const TWIN_RING := "twin_ring"
 const CULT_OF_ONE := "cult_of_one"
 const STREET_SWEEPER := "street_sweeper"
-const EQUALIZER := "equalizer"
 const EQUAL_GRIND := "equal_grind"
 const SMALL_FRY := "small_fry"
 const BEHERIT := "beherit"
 const HIGH_STACKER := "high_stacker"
-const PRIME_TIME := "prime_time"
 const FRONT_RUNNER := "front_runner"
 const QUADRATURE := "quadrature"
 const SIX_PACK := "six_pack"
@@ -87,9 +84,6 @@ const RECTIFIER := "rectifier"
 # Coupons & Packs
 const BARGAIN_HUNTER := "bargain_hunter"
 const STAMP_MACHINE := "stamp_machine"
-const FINE_PRINT := "fine_print"
-const ALBUM := "album"
-const RESHUFFLE := "reshuffle"
 # Pool & Trays
 const RECYCLING := "recycling"
 const SEDIMENT := "sediment"
@@ -99,7 +93,6 @@ const PARROT_TOTEM := "parrot_totem"
 const ECHO_TOTEM := "echo_totem"
 const HERMIT_CRAB := "hermit_crab"
 # Energie & Serie
-const SUPERCONDUCTOR := "superconductor"
 const DYNAMO := "dynamo"
 const STANDBY_LIGHT := "standby_light"
 const SOLDERING_IRON := "soldering_iron"
@@ -125,11 +118,8 @@ const STROBE := "strobe"
 const METRONOME := "metronome"
 # Erkennung, Hand-Spanne & Vorrat
 const GAP_TOOTH := "gap_tooth"
-const DROP_HEIGHT := "drop_height"
 const INVENTORY := "inventory"
 # Fumbles als Laufzähler
-const UNLUCKY_BIRD := "unlucky_bird"
-const FUMBLE_PENSION := "fumble_pension"
 const GALLOWS_REPRIEVE := "gallows_reprieve"
 const BLACK_CAT := "black_cat"
 # Essenz-Charms: je einer für jede Essenz ab "selten" - siehe ESSENCE_REQUIREMENT.
@@ -163,7 +153,7 @@ const RADIO_TELESCOPE := "radio_telescope"
 
 ## Essenz, die ein Charm verstärkt (Charm-id -> Essence-id). Sie ist zugleich
 ## seine ANGEBOTS-BEDINGUNG: ein solcher Charm liegt nur im Laden (Auslage,
-## Schwarzmarkt), wenn diese Seele wirklich im Pool steckt - sonst wäre
+## Schwarzmarkt), wenn diese Essenz wirklich im Pool steckt - sonst wäre
 ## er eine tote Karte, und zwanzig tote Karten verdünnen den Topf.
 ## Die Quecksilberlampe steht bewusst NICHT hier: sie gehört keiner
 ## einzelnen Essenz, sondern jedem Auslösungs-Faktor.
@@ -193,8 +183,8 @@ const ESSENCE_REQUIREMENT := {
 	POLAR_DAY: Essence.MIDNIGHT_SUN,
 	MAGNETAR: Essence.GAMMA_BURST,
 	RADIO_TELESCOPE: Essence.BACKGROUND_RADIATION,
-	# Ab hier auch HÄUFIGE Seelen: die Tabelle ist die Angebots-Regel, die
-	# Pflicht "je Seele ab selten genau ein Charm" bleibt davon unberührt.
+	# Ab hier auch HÄUFIGE Essenzen: die Tabelle ist die Angebots-Regel, die
+	# Pflicht "je Essenz ab selten genau ein Charm" bleibt davon unberührt.
 	CAMOUFLAGE: Essence.KRYPTON,
 	CUTTING_TORCH: Essence.ACETYLENE,
 }
@@ -204,7 +194,7 @@ static func essence_requirement(charm_id: String) -> String:
 	return String(ESSENCE_REQUIREMENT.get(charm_id, ""))
 
 ## Die Charms, die dem Spieler überhaupt angeboten werden dürfen: alles ohne
-## Essenz-Bedingung plus die, deren Seele er besitzt. EINE Quelle für Auslage
+## Essenz-Bedingung plus die, deren Essenz er besitzt. EINE Quelle für Auslage
 ## und Schwarzmarkt.
 static func offerable(pool: Array[Charm], owned_essence_ids: Array[String]) -> Array[Charm]:
 	var out: Array[Charm] = []
@@ -246,12 +236,10 @@ const RARITIES := {
 	TWIN_RING: RARITY_UNCOMMON,
 	CULT_OF_ONE: RARITY_RARE,
 	STREET_SWEEPER: RARITY_UNCOMMON,
-	EQUALIZER: RARITY_COMMON,
 	EQUAL_GRIND: RARITY_RARE,
 	SMALL_FRY: RARITY_COMMON,
 	BEHERIT: RARITY_UNCOMMON,
 	HIGH_STACKER: RARITY_UNCOMMON,
-	PRIME_TIME: RARITY_RARE,
 	FRONT_RUNNER: RARITY_COMMON,
 	QUADRATURE: RARITY_UNCOMMON,
 	SIX_PACK: RARITY_RARE,
@@ -284,7 +272,6 @@ const RARITIES := {
 	PATCHWORK_RUG: RARITY_UNCOMMON,
 	# Geld
 	OLD_PENNY: RARITY_COMMON,
-	CRYSTAL_BALL: RARITY_COMMON,
 	GOLD_RUSH: RARITY_RARE,
 	RAG_COLLECTOR: RARITY_UNCOMMON,
 	INTEREST_PENNY: RARITY_UNCOMMON,
@@ -307,9 +294,6 @@ const RARITIES := {
 	# Coupons & Packs
 	BARGAIN_HUNTER: RARITY_COMMON,
 	STAMP_MACHINE: RARITY_RARE,
-	FINE_PRINT: RARITY_UNCOMMON,
-	ALBUM: RARITY_COMMON,
-	RESHUFFLE: RARITY_UNCOMMON,
 	# Pool & Trays
 	RECYCLING: RARITY_UNCOMMON,
 	SEDIMENT: RARITY_UNCOMMON,
@@ -320,7 +304,6 @@ const RARITIES := {
 	ECHO_TOTEM: RARITY_LEGENDARY,
 	HERMIT_CRAB: RARITY_COMMON,
 	# Energie & Serie
-	SUPERCONDUCTOR: RARITY_RARE,
 	DYNAMO: RARITY_UNCOMMON,
 	STANDBY_LIGHT: RARITY_RARE,
 	SOLDERING_IRON: RARITY_RARE,
@@ -345,14 +328,11 @@ const RARITIES := {
 	STROBE: RARITY_UNCOMMON,
 	METRONOME: RARITY_COMMON,
 	GAP_TOOTH: RARITY_RARE,
-	DROP_HEIGHT: RARITY_UNCOMMON,
 	INVENTORY: RARITY_RARE,
 	# Fumbles
-	UNLUCKY_BIRD: RARITY_UNCOMMON,
-	FUMBLE_PENSION: RARITY_COMMON,
 	GALLOWS_REPRIEVE: RARITY_RARE,
 	BLACK_CAT: RARITY_UNCOMMON,
-	# Essenz-Charms: die Rarität misst die STÄRKE mit der Seele, nicht die Nische -
+	# Essenz-Charms: die Rarität misst die STÄRKE mit der Essenz, nicht die Nische -
 	# die Nische regelt schon die Angebots-Kopplung (ESSENCE_REQUIREMENT).
 	AMALGAM: RARITY_RARE,
 	LEAD_APRON: RARITY_RARE,
@@ -379,7 +359,7 @@ const RARITIES := {
 	ASH_CLOUD: RARITY_RARE,
 	ICE_MIRROR: RARITY_RARE,
 	POLAR_DAY: RARITY_RARE,
-	# Legendäre Seelen tragen legendäre Charms (wie Polarfilter/Alkahest).
+	# Legendäre Essenzen tragen legendäre Charms (wie Polarfilter/Alkahest).
 	MAGNETAR: RARITY_LEGENDARY,
 	RADIO_TELESCOPE: RARITY_LEGENDARY,
 }
@@ -461,29 +441,29 @@ static func pick_weighted(candidates: Array[Charm], owned_ids: Array[String] = [
 # --- Augenwert-Charms ---
 
 static func rabbits_foot() -> Charm:
-	return _make(RABBITS_FOOT, "Hasenpfote", "Jede 6: +1 Auslösung.")
+	return _make(RABBITS_FOOT, "Hasenpfote", "Jede Endziffer 6: +1 Auslösung.")
 
 static func lucky_cigarettes() -> Charm:
-	return _make(LUCKY_CIGARETTES, "Glückszigaretten", "Jede 1 zählt als 6.")
+	return _make(LUCKY_CIGARETTES, "Glückszigaretten", "Jede Endziffer 1 zählt als 6 (11 → 16).")
 
 static func four_leaf_clover() -> Charm:
-	return _make(FOUR_LEAF_CLOVER, "Vierblättriges Kleeblatt", "Jede 4: +1 Auslösung.")
+	return _make(FOUR_LEAF_CLOVER, "Vierblättriges Kleeblatt", "Jede Endziffer 4: +1 Auslösung.")
 
 static func fox_tail() -> Charm:
-	return _make(FOX_TAIL, "Fuchsschwanz", "Jede 3 zählt als 4.")
+	return _make(FOX_TAIL, "Fuchsschwanz", "Jede Endziffer 3 zählt als 4 (13 → 14).")
 
 static func pencil_stub() -> Charm:
-	return _make(PENCIL_STUB, "Croupier-Bleistift", "Jede 2 zählt als 3.")
+	return _make(PENCIL_STUB, "Croupier-Bleistift", "Jede Endziffer 2 zählt als 3 (12 → 13).")
 
 static func top_hat() -> Charm:
-	return _make(TOP_HAT, "Zylinderhut", "Jede 4 zählt als 5.")
+	return _make(TOP_HAT, "Zylinderhut", "Jede Endziffer 4 zählt als 5 (14 → 15).")
 
 static func silver_dollar() -> Charm:
-	return _make(SILVER_DOLLAR, "Silberdollar", "Jede 5 zählt als 6.")
+	return _make(SILVER_DOLLAR, "Silberdollar", "Jede Endziffer 5 zählt als 6 (15 → 16).")
 
-## Gravuren treiben Seiten über die 6 - der Knoten zieht beide Nachbarn zur 8.
+## Der Knoten zieht beide Nachbarn zur 8.
 static func eight_knot() -> Charm:
-	return _make(EIGHT_KNOT, "Achterknoten", "Jede 7 und 9 zählt als 8.")
+	return _make(EIGHT_KNOT, "Achterknoten", "Jede Endziffer 7 und 9 zählt als 8 (17 → 18).")
 
 # --- Wertungs-Charms ---
 
@@ -507,13 +487,10 @@ static func rainbow_trout() -> Charm:
 static func old_penny() -> Charm:
 	return _make(OLD_PENNY, "Glücksgroschen", "Rundenende: +$3, nach jeder Auszahlung $1 mehr.")
 
-static func crystal_ball() -> Charm:
-	return _make(CRYSTAL_BALL, "Kristallkugel", "Überlebter Fumble: +$7.")
-
 # --- Farkle-Charms ---
 
 static func chimney_sweep() -> Charm:
-	return _make(CHIMNEY_SWEEP, "Schornsteinfeger", "Erster Fumble der Runde: keine Punkte verloren, die Gems halbieren sich.")
+	return _make(CHIMNEY_SWEEP, "Schornsteinfeger", "Erster Fumble der Runde: keine Punkte verloren, und der Fumble-Zähler der Etappe steigt nicht.")
 
 # --- Meta-Charm ---
 
@@ -525,7 +502,7 @@ static func collectors_amulet() -> Charm:
 # --- Wurf & Neuwurf ---
 
 static func pendulum() -> Charm:
-	return _make(PENDULUM, "Pendel", "+2 Mult je neu geworfenem Würfel, −1 je genommenem (min. 0).")
+	return _make(PENDULUM, "Pendel", "+2 Mult je neu geworfenem Würfel, −6 je genommener Hand (min. 0).")
 
 static func all_or_nothing() -> Charm:
 	return _make(ALL_OR_NOTHING, "Roter Knopf", "Alle 6 Würfel neu geworfen: nächste Hand +15 Mult.")
@@ -542,28 +519,22 @@ static func twin_ring() -> Charm:
 	return _make(TWIN_RING, "Zwillingsring", "Krit ×(1 + Paare im Wurf).")
 
 static func cult_of_one() -> Charm:
-	return _make(CULT_OF_ONE, "Einserkult", "Jede gewertete 1: Krit ×2.")
+	return _make(CULT_OF_ONE, "Einserkult", "Jede gewertete Endziffer 1: Krit ×2.")
 
 static func street_sweeper() -> Charm:
 	return _make(STREET_SWEEPER, "Straßenbesen", "Straße: +15 Basispunkte je Würfel.")
-
-static func equalizer() -> Charm:
-	return _make(EQUALIZER, "Equalizer", "Jeder gewertete Würfel gibt min. 10 Basispunkte.")
 
 static func equal_grind() -> Charm:
 	return _make(EQUAL_GRIND, "Gleichschliff", "Gewerteter Würfel mit 6 gleichen Seiten: +(Augenzahl) Mult.")
 
 static func small_fry() -> Charm:
-	return _make(SMALL_FRY, "Kleinvieh", "Jede gewertete 1 und 2: +5 Basispunkte, +2 Mult.")
+	return _make(SMALL_FRY, "Kleinvieh", "Jede gewertete Endziffer 1 und 2: +5 Basispunkte, +2 Mult.")
 
 static func beherit() -> Charm:
 	return _make(BEHERIT, "Beherit", "Ab 3 gewerteten Würfeln: Krit ×(1 + niedrigste Augenzahl).")
 
 static func high_stacker() -> Charm:
 	return _make(HIGH_STACKER, "Hochstapler", "+(höchste gewertete Augenzahl) Mult.")
-
-static func prime_time() -> Charm:
-	return _make(PRIME_TIME, "Prime Time", "Einmal je Hand: +Mult in Höhe der höchsten gewerteten Primzahl (2, 3, 5, 7 …).")
 
 static func front_runner() -> Charm:
 	return _make(FRONT_RUNNER, "Vorreiter", "+(Augensumme aller liegenden Würfel) Basispunkte.")
@@ -610,7 +581,7 @@ static func odd_path() -> Charm:
 	return _make(ODD_PATH, "Schiefer Turm", "Nur ungerade Augenzahlen: +8 Mult.")
 
 static func snake_eyes() -> Charm:
-	return _make(SNAKE_EYES, "Snake Eyes", "Kombination ist ein Paar 1er: Krit ×(Augensumme der übrigen Würfel).")
+	return _make(SNAKE_EYES, "Snake Eyes", "Kombination ist ein Paar mit Endziffer 1: Krit ×(Augensumme der übrigen Würfel).")
 
 static func double_bottom() -> Charm:
 	return _make(DOUBLE_BOTTOM, "Dreifacher Boden", "Basispunkte der Kombination ×3.")
@@ -645,7 +616,7 @@ static func rag_collector() -> Charm:
 
 ## Beschreibung mit der aktuell gewürfelten Glückszahl; 0 = noch keine (Shop).
 static func rag_collector_description(value: int) -> String:
-	var base := "Je Runde eine Glückszahl (1–6). Abgelegter Würfel mit ihr oben: +$4."
+	var base := "Je Runde eine Glückszahl (1–6). Abgelegter Würfel mit ihr als Endziffer: +$4."
 	if value >= 1 and value <= 6:
 		return "%s\nGlückszahl diese Runde: %d." % [base, value]
 	return base
@@ -692,7 +663,7 @@ static func glassblower_lung() -> Charm:
 	return _make(GLASSBLOWER_LUNG, "Glasbläserpfeife", "Glas schrumpft nie unter 6.")
 
 static func mercury_vapor() -> Charm:
-	return _make(MERCURY_VAPOR, "Quecksilberlampe", "Seelen mit Mehrfach-Auslösung: +1 Auslösung.")
+	return _make(MERCURY_VAPOR, "Quecksilberlampe", "Essenzen mit Mehrfach-Auslösung: +1 Auslösung.")
 
 static func display_case() -> Charm:
 	return _make(DISPLAY_CASE, "Vitrine", "+2 / +4 / +6 Mult je oberer Material-Seite nach Stufe.")
@@ -707,15 +678,6 @@ static func bargain_hunter() -> Charm:
 
 static func stamp_machine() -> Charm:
 	return _make(STAMP_MACHINE, "Frankiermaschine", "Rundenende: 1 zufälliger Stempel.")
-
-static func fine_print() -> Charm:
-	return _make(FINE_PRINT, "Kleingedrucktes", "Paket-Kauf: 20 % Chance auf volle Erstattung.")
-
-static func album() -> Charm:
-	return _make(ALBUM, "Sammelalbum", "Paket geöffnet: +$1.")
-
-static func reshuffle() -> Charm:
-	return _make(RESHUFFLE, "Neu gemischt", "Einmal je Runde: Neu mischen gratis.")
 
 # --- Pool & Trays ---
 
@@ -766,7 +728,7 @@ static func censer() -> Charm:
 	return _make(CENSER, "Weihrauchfass", "Miasma steckt weiter an, ohne selbst zu verlieren.")
 
 static func solar_sail() -> Charm:
-	return _make(SOLAR_SAIL, "Sonnensegel", "Sonnenwind: +2 Auslösungen je verschiedener Seele vor ihm.")
+	return _make(SOLAR_SAIL, "Sonnensegel", "Sonnenwind: +2 Auslösungen je verschiedener Essenz vor ihm.")
 
 static func storm_front() -> Charm:
 	return _make(STORM_FRONT, "Gewitterfront", "Ozon: Krits früherer Hände der Runde zählen mit.")
@@ -781,7 +743,7 @@ static func polarizer() -> Charm:
 	return _make(POLARIZER, "Polarfilter", "Polarlicht: Krit ×(Zahl, die es für die Kombination annimmt).")
 
 static func alkahest() -> Charm:
-	return _make(ALKAHEST, "Alkahest", "Quintessenz borgt die Seelen aller gewerteten Würfel statt nur der Nachbarn.")
+	return _make(ALKAHEST, "Alkahest", "Quintessenz borgt die Essenzen aller gewerteten Würfel statt nur der Nachbarn.")
 
 static func magnetic_trap() -> Charm:
 	return _make(MAGNETIC_TRAP, "Magnetfalle", "Antimaterie-Augen zählen nicht mehr negativ, ihr Krit bleibt.")
@@ -821,9 +783,6 @@ static func radio_telescope() -> Charm:
 
 # --- Energie & Serie ---
 
-static func superconductor() -> Charm:
-	return _make(SUPERCONDUCTOR, "Supraleiter", "Module kosten 25 % weniger (min. 1).")
-
 static func dynamo() -> Charm:
 	return _make(DYNAMO, "Dynamo", "Geschaffte Runde: +1 ⚡.")
 
@@ -831,7 +790,7 @@ static func standby_light() -> Charm:
 	return _make(STANDBY_LIGHT, "Standby-Licht", "+1 Mult je gelagerter Energie.")
 
 static func soldering_iron() -> Charm:
-	return _make(SOLDERING_IRON, "Lötkolben", "Pointer überdecken nicht mehr, sie addieren ihre Zahl.")
+	return _make(SOLDERING_IRON, "Lötkolben", "Pointer addieren ihre Zahl auf die Zielseite, statt sie nur zu heben.")
 
 # --- Werkbank ---
 
@@ -848,7 +807,7 @@ static func encore() -> Charm:
 # --- Nebenwette & Hinterzimmer ---
 
 static func odds_sheet() -> Charm:
-	return _make(ODDS_SHEET, "Quotenblatt", "Gewonnene Nebenwetten zahlen doppelt.")
+	return _make(ODDS_SHEET, "Quotenblatt", "Jede gewonnene Nebenwette legt ein zweites Stück derselben Seltenheit in den Topf.")
 
 static func fenced_goods() -> Charm:
 	return _make(FENCED_GOODS, "Hehlerware", "Schwarzmarkt kostet 1 ⚡ weniger (min. 1).")
@@ -868,13 +827,13 @@ static func consolation_prize() -> Charm:
 # --- Auslösungen & Zählreihenfolge ---
 
 static func factory_finish() -> Charm:
-	return _make(FACTORY_FINISH, "Schutzfolie", "Würfel ohne Material und Seele: +15 Basispunkte.")
+	return _make(FACTORY_FINISH, "Schutzfolie", "Würfel ohne Material und Essenz: +15 Basispunkte.")
 
 static func bottle_rack() -> Charm:
-	return _make(BOTTLE_RACK, "Flaschenregal", "+4 Mult je Würfel mit Seele in der Ablage.")
+	return _make(BOTTLE_RACK, "Flaschenregal", "+4 Mult je Würfel mit Essenz in der Ablage.")
 
 static func pressure_gauge() -> Charm:
-	return _make(PRESSURE_GAUGE, "Manometer", "Genau 1 Würfel mit Seele in der Hand: seine Seele wirkt doppelt.")
+	return _make(PRESSURE_GAUGE, "Manometer", "Genau 1 Würfel mit Essenz in der Hand: seine Essenz wirkt doppelt.")
 
 static func empty_plinth() -> Charm:
 	return _make(EMPTY_PLINTH, "Leerer Sockel", "+3 Mult je freiem Charm-Platz.")
@@ -894,19 +853,10 @@ static func metronome() -> Charm:
 static func zahnluecke() -> Charm:
 	return _make(GAP_TOOTH, "Zahnlücke", "Straßen dürfen eine Lücke haben.")
 
-static func drop_height() -> Charm:
-	return _make(DROP_HEIGHT, "Fallhöhe", "+(höchster − niedrigster gewerteter Würfel) Mult.")
-
 static func inventory() -> Charm:
 	return _make(INVENTORY, "Inventur", "+2 Basispunkte je Material-Seite im Vorrat.")
 
 # --- Fumbles -----------------------------------------------------------------
-
-static func unlucky_bird() -> Charm:
-	return _make(UNLUCKY_BIRD, "Pechvogel", "+1 Mult je 2 Fumbles im Lauf.")
-
-static func fumble_pension() -> Charm:
-	return _make(FUMBLE_PENSION, "Fumble-Rente", "Rundenende: +$1 je 3 Fumbles im Lauf.")
 
 static func gallows_reprieve() -> Charm:
 	return _make(GALLOWS_REPRIEVE, "Galgenfrist", "Fumble: Blind dieser Runde −3 %.")
@@ -921,14 +871,14 @@ static func all() -> Array[Charm]:
 		rabbits_foot(), lucky_cigarettes(), four_leaf_clover(), fox_tail(), pencil_stub(),
 		top_hat(), silver_dollar(), eight_knot(),
 		horseshoe(), ladybug(), pearl_necklace(), magic_card(), rainbow_trout(),
-		old_penny(), crystal_ball(),
+		old_penny(),
 		chimney_sweep(),
 		collectors_amulet(),
 		# Effektkatalog
 		pendulum(), all_or_nothing(), anchor(),
-		echo_chamber(), twin_ring(), cult_of_one(), street_sweeper(), equalizer(), small_fry(),
+		echo_chamber(), twin_ring(), cult_of_one(), street_sweeper(), small_fry(),
 		equal_grind(),
-		beherit(), high_stacker(), prime_time(), front_runner(), quadrature(), six_pack(),
+		beherit(), high_stacker(), front_runner(), quadrature(), six_pack(),
 		protection_money(), waterfall(),
 		house_joker(), free_drink(), spotlight(),
 		full_counter(), momentum(), after_work_beer(),
@@ -939,8 +889,7 @@ static func all() -> Array[Charm]:
 		midas_glove(), gold_vein(), goldsmith(), amber_room(),
 		blood_diamond(), bone_glue(), bone_marrow(), glassblower_lung(), mercury_vapor(),
 		display_case(), rectifier(),
-		bargain_hunter(), stamp_machine(), fine_print(),
-		album(), reshuffle(),
+		bargain_hunter(), stamp_machine(),
 		recycling(), sediment(),
 		parrot_totem(), echo_totem(), hermit_crab(),
 		# Essenz-Charms
@@ -952,13 +901,13 @@ static func all() -> Array[Charm]:
 		cutting_torch(), moderator(), meteorite(), mycelium(), highlighter(), ash_cloud(),
 		ice_mirror(), polar_day(), magnetar(), radio_telescope(),
 		# Zweite Welle
-		superconductor(), dynamo(), standby_light(), soldering_iron(),
+		dynamo(), standby_light(), soldering_iron(),
 		kiln(), bench_clamp(), encore(),
 		odds_sheet(), fenced_goods(), jackpot_bell(), deposit_shelf(),
 		tip_jar(), consolation_prize(),
 		factory_finish(), bottle_rack(), pressure_gauge(), empty_plinth(), odometer(),
 		tail_light(), strobe(), metronome(),
-		zahnluecke(), drop_height(), inventory(),
+		zahnluecke(), inventory(),
 		# Fumbles
-		unlucky_bird(), fumble_pension(), gallows_reprieve(), black_cat(),
+		gallows_reprieve(), black_cat(),
 	]

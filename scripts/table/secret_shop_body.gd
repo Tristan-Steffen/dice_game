@@ -33,11 +33,21 @@ const REROLL_HIT_PAD := Vector2(0.3, 0.15)
 const OPEN_TIME := 0.42
 const CLOSE_TIME := 0.42
 const HOVER_LIFT := 0.3
-const DOT_PITCH := 0.42
 const BOLT := 0.55
 const SCREW := 0.09
 
-const SKIN_SHADER := preload("res://assets/shaders/secret_shop_skin.gdshader")
+const SKIN_SHADER := JewelParts.SKIN_SHADER
+## Das Bett eines Fachs: Oberkante des Polsters unter dem Tisch, so tief steckt kleine Ware darin.
+const BED_TOP := -0.12
+const BED_SINK := 0.45
+const BED_AIR := 0.5
+const BED_CORNER := 0.35
+const STITCH_PITCH := 2.56
+## Das SIEGEL des Boss-Fachs.
+const SEAL_BAY := BAYS - 1
+const SEAL_TEXT := "ÖFFNET NACH BOSS 1"
+const SEAL_RED := Color(0.97, 0.38, 0.42)
+const SEAL_TIME := 0.7
 
 const RED := Color(0.95, 0.22, 0.28)
 const LABEL := Color(0.92, 0.9, 1.0)
@@ -47,17 +57,12 @@ const GOLD := Color(0.72, 0.52, 0.18)
 
 ## Die Haut „A · Graphit“ (Spieler-Wahl 2026-11-26 aus Graphit, Nachtviolett, Perlmutt).
 ## body/top/front: Gehäuse und Nasen, bevel: Glanzgrat der Kanten, seam: Fugen, vent: Schlitze,
-## metal: Griff, Rahmen, Schienen, screw: Schrauben, trim/trim_dim: Leuchtkanten,
-## floor/dot: Fachboden und Raster (hell = bezahlbar), wall: Fachwände.
+## Die Farben des Juwelier-Stils: body/house Lack unten und oben, cushion Samt (hell = bezahlbar).
 const LOOK := {
-	"body": Color(0.2, 0.2, 0.225), "top": Color(0.25, 0.25, 0.28), "front": Color(0.16, 0.16, 0.185),
-	"brush": 1.0, "gloss": 0.15,
-	"bevel": Color(0.72, 0.75, 0.82), "seam": Color(0.05, 0.05, 0.06), "vent": Color(0.04, 0.04, 0.05),
-	"metal": Color(0.56, 0.58, 0.63), "screw": Color(0.66, 0.68, 0.74),
+	"body": Color(0.026, 0.018, 0.042), "house": Color(0.026, 0.024, 0.032),
+	"bevel": JewelParts.BRASS, "metal": JewelParts.BRASS, "mouth": Color(0.03, 0.03, 0.04),
 	"trim": Color(0.62, 0.3, 0.95), "trim_dim": Color(0.2, 0.1, 0.3),
-	"floor": Color(0.15, 0.07, 0.24), "floor_dim": Color(0.08, 0.04, 0.12),
-	"dot": Color(0.6, 0.38, 0.9), "dot_dim": Color(0.28, 0.17, 0.4),
-	"wall": Color(0.34, 0.35, 0.39), "mouth": Color(0.03, 0.03, 0.04),
+	"cushion": Color(0.105, 0.050, 0.190), "cushion_dim": Color(0.045, 0.026, 0.078),
 }
 
 ## Je Fach: Wurzel (fest, trägt die Schienen), der SCHUB als ein Stück, Hub der Ware.
@@ -69,7 +74,16 @@ var _prices: Array[Label3D] = []
 var _bolts: Array[MeshInstance3D] = []
 var _bars: Array[MeshInstance3D] = []
 var _floor_mats: Array[ShaderMaterial] = []
-var _dot_mats: Array[ShaderMaterial] = []
+## Je Fach das Bett nach Maß, sein Samt und der Hub, mit dem kleine Ware höher liegt.
+var _beds: Array[Node3D] = []
+var _bed_mats: Array = []
+var _raise: Array[float] = []
+var _bay_lit: Array[bool] = []
+var _bay_rects: Array[Rect2] = []
+var _seal: Node3D
+var _seal_home := 0.0
+var _seal_share := 0.0           # 1 = versiegelt, 0 = unter die Theke gefahren
+var _want_sealed := false
 var _key_prices: Array[Label3D] = []
 var _key_rims: Array[MultiMeshInstance3D] = []
 var _key_arrows: Array[MeshInstance3D] = []
@@ -130,7 +144,7 @@ func setup(parts: Dictionary) -> void:
 		remove_child(child)
 		child.queue_free()
 	for list: Array in [_drawers, _slides, _lifts, _names, _prices, _bolts, _bars, _floor_mats,
-			_dot_mats, _key_prices, _key_rims, _key_arrows, _key_bolts, _key_glass, _key_rerolls, _clip_mats]:
+			_beds, _bay_rects, _key_prices, _key_rims, _key_arrows, _key_bolts, _key_glass, _key_rerolls, _clip_mats]:
 		list.clear()
 	_key_labels.clear()
 	_key_prices_top.clear()
@@ -141,7 +155,7 @@ func setup(parts: Dictionary) -> void:
 	for i in _tweens.size():
 		_kill(i)
 	# Frisch gefüllt: je Fach ein leerer, eingefahrener Stand.
-	for list: Array in [_ware, _ware_key, _ware_kind, _want_key, _want_open, _want_ware, _share, _tweens]:
+	for list: Array in [_ware, _ware_key, _ware_kind, _want_key, _want_open, _want_ware, _share, _tweens, _bed_mats, _raise, _bay_lit]:
 		list.clear()
 		list.resize(BAYS)
 	_look = LOOK
@@ -164,14 +178,15 @@ func setup(parts: Dictionary) -> void:
 	for key: String in ShopController.KEYS:
 		_build_counter_key(key, parts[key])
 	_build_leiste(leiste, bays)
+	_build_engraving(leiste)
 	var shelf := Rect2(housing.position, Vector2(housing.size.x, leiste.end.y - housing.position.y))
 	var tub: Rect2 = parts["pack0"]
 	_build_plinth(shelf, Rect2(shelf.position.x, tub.position.y, shelf.size.x, tub.size.y),
 		shelf.merge(parts["nose0"]), bays)
 	for i in BAYS:
-		_build_engraving(i, parts["label%d" % i])
 		_build_drawer(i, parts["bay%d" % i], parts["nose%d" % i], parts["reroll%d" % i])
 	_build_foot(parts["contacts"])
+	_build_seal(parts["bay%d" % SEAL_BAY], parts["nose%d" % SEAL_BAY])
 	_built = true
 	_sync_clip()
 	if _info_viewport != null:
@@ -191,6 +206,12 @@ static func _at(p: Vector2, y: float) -> Vector3:
 func seat(bays: Array, hard := false) -> void:
 	if not _built:
 		return
+	_want_sealed = SEAL_BAY < bays.size() and bool((bays[SEAL_BAY] as Dictionary).get("sealed", false))
+	if _seal_share != (1.0 if _want_sealed else 0.0) and not _riding(SEAL_BAY):
+		if hard or _want_sealed:
+			_settle_bay(SEAL_BAY)
+		else:
+			_advance(SEAL_BAY)
 	for i in BAYS:
 		var bay: Dictionary = bays[i] if i < bays.size() else {}
 		var open := bool(bay.get("open", false))
@@ -216,6 +237,8 @@ func settle_hard() -> void:
 
 func _settle_bay(i: int) -> void:
 	_kill(i)
+	if i == SEAL_BAY:
+		_place_seal(1.0 if _want_sealed else 0.0)
 	if _ware_key[i] != _want_key[i]:
 		_swap_ware(i)
 	_share[i] = 1.0 if _want_open[i] else 0.0
@@ -235,6 +258,16 @@ func riding() -> bool:
 ## dann mit der neuen ausfahren. Ein laufender Schritt endet erst, dann wird neu gefragt.
 func _advance(i: int) -> void:
 	if _riding(i):
+		return
+	# Erst fährt das Siegel unter die Theke, dann das Fach heraus.
+	if i == SEAL_BAY and _seal_share > 0.0 and not _want_sealed:
+		var tween := create_tween()
+		_tweens[i] = tween
+		tween.tween_method(_place_seal, _seal_share, 0.0, SEAL_TIME * _seal_share) \
+			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+		tween.finished.connect(func() -> void:
+			_tweens[i] = null
+			_advance(i))
 		return
 	if _ware_key[i] != _want_key[i]:
 		if _share[i] > 0.0:
@@ -276,6 +309,8 @@ func _swap_ware(i: int) -> void:
 	_ware[i] = null
 	_ware_key[i] = _want_key[i]
 	_ware_kind[i] = ""
+	_raise[i] = 0.0
+	_clear_bed(i)
 	if _want_key[i] == "":
 		return
 	var bay: Dictionary = _want_ware[i]
@@ -286,6 +321,7 @@ func _swap_ware(i: int) -> void:
 	_ware[i] = body
 	_ware_kind[i] = kind
 	_lay_ware(i)
+	_build_bed(i)
 
 ## Der Körper einer Ware - wie überall, in seiner EINEN Größe.
 static func spawn_ware(kind: String, item: Variant, host: Node) -> Node3D:
@@ -304,7 +340,7 @@ static func spawn_ware(kind: String, item: Variant, host: Node) -> Node3D:
 		GameRun.KIND_SOUL_PACK:
 			var card_pack := item as CardPack
 			var hull := CardPackView.new()
-			hull.name = "SeelenPaket"
+			hull.name = "EssenzPaket"
 			host.add_child(hull)
 			hull.setup_pack(CardPack.SORT_SOUL, card_pack.rarity)
 			hull.rotation.y = -PI / 2.0
@@ -322,7 +358,7 @@ static func spawn_ware(kind: String, item: Variant, host: Node) -> Node3D:
 			reader.set_charm(null)
 			return reader
 		GameRun.KIND_POWERBANK:
-			var bank := _powerbank_body()
+			var bank := powerbank_body()
 			host.add_child(bank)
 			return bank
 	if item is Pack:
@@ -340,11 +376,13 @@ static func stamp_of(ware: Node) -> StampStick:
 		return null
 	return StampStick.stick_of(ware)
 
-## Die Powerbank: ein silberner Einschub wie die Batterien des Racks, flach liegend.
-static func _powerbank_body() -> Node3D:
+## Die Powerbank: ein silberner Einschub wie die Batterien des Racks, flach liegend; ihre Lampe trägt die Seltenheit.
+const POWERBANK_FOOT := Vector2(1.6, 5.4)
+
+static func powerbank_body() -> Node3D:
 	var root := Node3D.new()
 	root.name = "Powerbank"
-	StationParts.box(root, "Rumpf", Vector3(1.6, 0.36, 5.4), Vector3(0, 0.18, 0),
+	StationParts.box(root, "Rumpf", Vector3(POWERBANK_FOOT.x, 0.36, POWERBANK_FOOT.y), Vector3(0, 0.18, 0),
 		StationParts.steel(ChipFrameView.STEEL, 0.6))
 	StationParts.box(root, "Leiste", Vector3(0.62, 0.02, 4.2), Vector3(0, 0.37, 0),
 		StationParts.lit(GLASS))
@@ -353,7 +391,7 @@ static func _powerbank_body() -> Node3D:
 		windows.append(StationParts.cube(Vector3(0.38, 0.012, 0.6),
 			Vector3(0, 0.385, (float(k) - float(GameRun.ENERGY_ROW - 1) * 0.5) * 0.78)))
 	StationParts.swarm(root, "Fenster", windows, StationParts.lit(CasinoStyle.ENERGY))
-	StationParts.cyl(root, "Lampe", 0.12, 0.03, Vector3(0, 0.38, 2.45), StationParts.lit(Color(0.1, 0.9, 0.4)), 16)
+	StationParts.cyl(root, "Lampe", 0.12, 0.03, Vector3(0, 0.38, 2.45), StationParts.lit(Pack.rarity_color(GameRun.POWERBANK_RARITY)), 16)
 	return root
 
 ## Halbe Tiefe (Bild-oben/-unten) einer Ware - daran mißt, wann sie im Gehäuse verschwindet.
@@ -427,7 +465,7 @@ func _place(i: int) -> void:
 	if i >= _drawers.size():
 		return
 	_slides[i].position.x = _travel * (1.0 - _share[i])
-	_lifts[i].position.y = HOVER_LIFT if i == _hovered and _share[i] >= 0.999 else 0.0
+	_lifts[i].position.y = _raise[i] - SINK + (HOVER_LIFT if i == _hovered and _share[i] >= 0.999 else 0.0)
 	if _ware[i] != null and is_instance_valid(_ware[i]):
 		_ware[i].visible = ware_shown(_ware_kind[i], _share[i])
 		var projector := _ware[i] as CharmProjectorView
@@ -575,7 +613,7 @@ func drawer_footprint(i: int) -> AABB:
 func clips(mesh: GeometryInstance3D) -> bool:
 	var material := mesh.material_override as ShaderMaterial
 	return material != null and material.shader == SKIN_SHADER \
-		and bool(material.get_shader_parameter("clip_on"))
+		and material.get_shader_parameter("clip_on") == true
 
 ## Die Schnittebene an der Vorderkante der Thekenleiste in Welt: Normale (Bild-oben) und Abstand.
 func clip_plane() -> Plane:
@@ -628,19 +666,29 @@ func _info_quad_material() -> StandardMaterial3D:
 # --- Haut ---------------------------------------------------------------------------------
 
 ## Eine Haut des Entwurfs; clip = sie schneidet sich an der Rückwand ab.
-func _skin(color: Color, clip := false, flat := false, brush := -1.0, gloss := -1.0) -> ShaderMaterial:
-	var material := ShaderMaterial.new()
-	material.shader = SKIN_SHADER
-	material.set_shader_parameter("base", color)
-	material.set_shader_parameter("brush", float(_look["brush"]) if brush < 0.0 else brush)
-	material.set_shader_parameter("gloss", float(_look["gloss"]) if gloss < 0.0 else gloss)
-	material.set_shader_parameter("flat_lit", flat)
-	material.set_shader_parameter("clip_on", clip)
-	if clip:
-		_clip_mats.append(material)
+func _skin(color: Color, clip := false, flat := false) -> ShaderMaterial:
+	var material := JewelParts.skin(JewelParts.LIT if flat else JewelParts.METAL, color)
+	# Eigenlicht kommt als gewöhnliche Farbe.
+	if flat:
+		material.set_shader_parameter("base", color)
+	return _clipped(material) if clip else material
+
+## Diese Haut schneidet sich an der Thekenleiste ab.
+func _clipped(material: ShaderMaterial) -> ShaderMaterial:
+	material.set_shader_parameter("clip_on", true)
+	_clip_mats.append(material)
 	return material
 
+func _lacquer(color: Color, sheen: Color, power: float) -> ShaderMaterial:
+	return JewelParts.skin(JewelParts.LACQUER, color, sheen, power)
+
 func _sync_clip() -> void:
+	if not is_inside_tree():
+		return
+	JewelParts.set_center(global_position)
+	for key: String in ["body", "house", "body_clip", "metal_clip"]:
+		if _mat.has(key):
+			(_mat[key] as ShaderMaterial).set_shader_parameter("center", Vector2(global_position.x, global_position.z))
 	if _clip_mats.is_empty():
 		return
 	var plane := clip_plane()
@@ -651,25 +699,15 @@ func _sync_clip() -> void:
 func _build_materials() -> void:
 	var look := _look
 	_mat = {
-		"body": _skin(look["body"]),
-		"top": _skin(look["top"]),
-		"front": _skin(look["front"]),
-		"metal": _skin(look["metal"], false, false, 0.5, 0.5),
-		"screw": _skin(look["screw"], false, false, 0.0, 0.8),
+		"body": _lacquer(look["body"], JewelParts.PLUM, 0.09),
+		"house": _lacquer(look["house"], JewelParts.SHEEN, 0.10),
+		"metal": JewelParts.brass(),
 		"gold": StationParts.steel(GOLD, 0.1, 0.05),
-		"bevel": StationParts.lit(look["bevel"]),
-		"seam": StationParts.lit(look["seam"]),
-		"vent": StationParts.lit(look["vent"]),
 		"mouth": StationParts.lit(look["mouth"]),
-		"trim": StationParts.lit(look["trim"]),
 		"glass": StationParts.lit(GLASS),
-		# Der Schub: alles, was eingefahren hinter die Rückwand reicht, schneidet sich ab.
-		"wall_clip": _skin(look["wall"], true),
-		"metal_clip": _skin(look["metal"], true, false, 0.5, 0.5),
-		"bevel_clip": _skin(look["bevel"], true, true),
-		"seam_clip": _skin(look["seam"], true, true),
-		"trim_clip": _skin(look["trim"], true, true),
-		"screw_clip": _skin(look["screw"], true, false, 0.0, 0.8),
+		# Der Schub: alles, was eingefahren hinter die Thekenleiste reicht, schneidet sich ab.
+		"body_clip": _clipped(_lacquer(look["body"], JewelParts.PLUM, 0.09)),
+		"metal_clip": _clipped(JewelParts.skin(JewelParts.METAL, look["metal"])),
 	}
 
 # --- Bau ----------------------------------------------------------------------------------
@@ -696,14 +734,18 @@ func _build_housing(rect: Rect2, info: Rect2) -> void:
 	var body := MeshInstance3D.new()
 	body.name = "Gehaeuse"
 	body.mesh = st.commit()
-	body.material_override = _mat["body"]
+	body.material_override = _mat["house"]
 	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_top.add_child(body)
-	# Kanten: vorn ein Glanzgrat, hinten die violette Zierleiste.
-	StationParts.box(_top, "FrontGrat", Vector3(0.04, 0.04, rect.size.x - 0.1),
-		Vector3(x0, HOUSING_FRONT - 0.02, c.x), _mat["bevel"])
-	StationParts.box(_top, "Zierleiste", Vector3(0.08, 0.03, rect.size.x - 0.7),
-		Vector3(x1 - 0.12, HOUSING_BACK - 0.03, c.x), _mat["trim"])
+	# Kanten: vorn ein Messinggrat, hinten ein gestufter Sims - niedrig, dahinter stehen die Kombi-Chips.
+	StationParts.box(_top, "FrontGrat", Vector3(0.05, 0.04, rect.size.x - 0.1),
+		Vector3(x0, HOUSING_FRONT - 0.02, c.x), _mat["metal"])
+	var sims := x1 - 0.14
+	JewelParts.slab(_top, "Sims", Vector2(sims, c.x), Vector2(0.34, rect.size.x + 0.1), 0.1, HOUSING_BACK - 0.14,
+		HOUSING_BACK + 0.10, _mat["metal"], 0.05)
+	for step in 3:
+		JewelParts.slab(_top, "Simsstufe", Vector2(sims - 0.06, c.x), Vector2(0.44, 12.0 - float(step) * 3.4), 0.1,
+			HOUSING_BACK, HOUSING_BACK + 0.16 + float(step) * 0.07, _mat["metal"], 0.04)
 	_info_rect = info
 	var ic := info.get_center()
 	var long := info.size.y / cos(angle)
@@ -859,9 +901,9 @@ func lock_shown_shut() -> bool:
 func _build_leiste(rect: Rect2, bays: Array[Rect2]) -> void:
 	var c := rect.get_center()
 	StationParts.box(_top, "Thekenleiste", Vector3(rect.size.y, LEISTE_HEIGHT, rect.size.x),
-		_at(c, LEISTE_HEIGHT * 0.5), DrumView.lacquer())
+		_at(c, LEISTE_HEIGHT * 0.5), _mat["body"])
 	StationParts.box(_top, "Leistenkante", Vector3(0.05, 0.04, rect.size.x - 0.06),
-		Vector3(-rect.end.y + 0.025, LEISTE_HEIGHT - 0.02, c.x), _mat["bevel"])
+		Vector3(-rect.end.y + 0.025, LEISTE_HEIGHT - 0.02, c.x), _mat["metal"])
 	# Die Mäuler der Schubfächer in der Sockelfront, darüber eine Lichtlinie.
 	for bay in bays:
 		StationParts.box(self, "Maul", Vector3(0.03, DECK - 0.16 + SINK, bay.size.x + 0.08),
@@ -874,12 +916,12 @@ func _build_leiste(rect: Rect2, bays: Array[Rect2]) -> void:
 func _build_plinth(shelf: Rect2, band: Rect2, area: Rect2, bays: Array[Rect2]) -> void:
 	_shelf = shelf
 	_band = band
-	var lack: Material = DrumView.lacquer()
-	# Stahlkante rund um die Deckfläche, an den Flanken eine grüne Lichtlinie.
+	var lack: Material = JewelParts.lacquer()
+	# Messingkante rund um die Deckfläche, an den Flanken eine grüne Lichtlinie.
 	var sc := shelf.get_center()
 	for side: float in [-1.0, 1.0]:
-		StationParts.box(self, "Deckkante", Vector3(shelf.size.y, 0.03, 0.06),
-			_at(Vector2(sc.x + side * (shelf.size.x * 0.5 - 0.03), sc.y), DECK + 0.015), _mat["bevel"])
+		StationParts.box(self, "Deckkante", Vector3(shelf.size.y, 0.04, 0.16),
+			_at(Vector2(sc.x + side * (shelf.size.x * 0.5 - 0.08), sc.y), DECK + 0.02), _mat["metal"])
 		StationParts.box(self, "Flankenlicht", Vector3(shelf.size.y - 0.6, 0.05, 0.03),
 			_at(Vector2(sc.x + side * (shelf.size.x * 0.5 + 0.016), sc.y), DECK - 0.07),
 			StationParts.lit(CasinoStyle.MONEY))
@@ -894,9 +936,9 @@ func _build_plinth(shelf: Rect2, band: Rect2, area: Rect2, bays: Array[Rect2]) -
 			_at(piece.get_center(), PLATE * 0.5), lack)
 	for side: float in [-1.0, 1.0]:
 		StationParts.box(self, "Plattenrahmen", Vector3(plate.size.y, PLATE + 0.02, 0.08),
-			_at(Vector2(pc.x + side * (plate.size.x * 0.5 - 0.04), pc.y), (PLATE + 0.02) * 0.5), _mat["bevel"])
+			_at(Vector2(pc.x + side * (plate.size.x * 0.5 - 0.04), pc.y), (PLATE + 0.02) * 0.5), _mat["metal"])
 		StationParts.box(self, "Plattenrahmen", Vector3(0.08, PLATE + 0.02, plate.size.x),
-			_at(Vector2(pc.x, pc.y + side * (plate.size.y * 0.5 - 0.04)), (PLATE + 0.02) * 0.5), _mat["bevel"])
+			_at(Vector2(pc.x, pc.y + side * (plate.size.y * 0.5 - 0.04)), (PLATE + 0.02) * 0.5), _mat["metal"])
 	StationParts.box(self, "Plattenlicht", Vector3(0.05, 0.012, plate.size.x - 0.5),
 		_at(Vector2(pc.x, plate.end.y - 0.22), PLATE + 0.008), StationParts.lit(CasinoStyle.ENERGY))
 	var dim := StationParts.lit(CasinoStyle.ENERGY.darkened(0.55))
@@ -906,7 +948,7 @@ func _build_plinth(shelf: Rect2, band: Rect2, area: Rect2, bays: Array[Rect2]) -
 		# Stahlfase um die Grabenkante, auf dem Grabenboden Pfeile zur Theke.
 		StationParts.swarm(self, "Grabenfase", StationParts.frame_boxes(Vector2(-fc.y, fc.x),
 			Vector2(trench.size.y + 0.1, trench.size.x + 0.1), Vector2(trench.size.y, trench.size.x),
-			PLATE + 0.01, 0.02), _mat["bevel"])
+			PLATE + 0.01, 0.02), _mat["metal"])
 		for k in 3:
 			StationParts.box(self, "Stellpfeil", Vector3(0.08, 0.01, 1.6 - float(k) * 0.45),
 				_at(Vector2(fc.x, fc.y + 1.2 - float(k) * 1.2), -SINK + 0.006), dim)
@@ -960,18 +1002,23 @@ func _lay_band() -> void:
 	var band := Node3D.new()
 	band.name = "Sockelband"
 	add_child(band)
-	var lack: Material = DrumView.lacquer()
+	var lack: Material = JewelParts.lacquer()
 	var pieces := _cut(_shelf, _pads)
 	for piece in pieces:
 		if piece.size.x > 0.001 and piece.size.y > 0.001:
 			StationParts.box(band, "Bandstueck", Vector3(piece.size.y, DECK, piece.size.x),
 				_at(piece.get_center(), DECK * 0.5), lack)
 
-## Die violette Gravur „UNTER DER THEKE“ über einem Fach.
-func _build_engraving(i: int, rect: Rect2) -> void:
-	var label := StationParts.label(_top, "Gravur%d" % i, ENGRAVING, _at(rect.get_center(), LEISTE_HEIGHT + 0.005),
-		rect.size.y * 0.6, CasinoStyle.ENERGY)
-	label.font_size = _fit(label, rect.size.x)
+## EINE Gravur auf der Thekenleiste, links und rechts eine Linie.
+func _build_engraving(leiste: Rect2) -> void:
+	var c := leiste.get_center()
+	var label := StationParts.label(_top, "Gravur", " ".join(ENGRAVING.split("")), _at(c, LEISTE_HEIGHT + 0.012),
+		0.62, JewelParts.ENGRAVED)
+	label.font = DieFaceDisplay.NUMBER_FONT
+	for side: float in [-1.0, 1.0]:
+		StationParts.box(_top, "Gravurlinie", Vector3(0.05, 0.02, leiste.size.x * 0.26),
+			_at(Vector2(c.x + side * leiste.size.x * 0.31, c.y), LEISTE_HEIGHT + 0.005),
+			StationParts.lit(JewelParts.ENGRAVED.darkened(0.4)))
 
 func _build_drawer(i: int, bay: Rect2, nose: Rect2, key: Rect2) -> void:
 	var drawer := Node3D.new()
@@ -979,6 +1026,10 @@ func _build_drawer(i: int, bay: Rect2, nose: Rect2, key: Rect2) -> void:
 	drawer.position = Vector3(0, 0, bay.get_center().x)
 	add_child(drawer)
 	_drawers.append(drawer)
+	_bay_rects.append(bay)
+	_beds.append(null)
+	_bed_mats[i] = null
+	_raise[i] = 0.0
 	var back := bay.position.y
 	var width := bay.size.x
 	# Die Schienen auf dem Grabenboden (fest, unter dem Fach).
@@ -1003,11 +1054,11 @@ func _build_drawer(i: int, bay: Rect2, nose: Rect2, key: Rect2) -> void:
 	slide.add_child(lift)
 	_lifts.append(lift)
 
-## Die Schale: Leuchtboden mit Raster und Saum, Wände an drei Seiten mit Glanzgrat und
-## Schrauben - alles schneidet sich an der Rückwand ab.
+## Die Schale: dunkler Samtboden, Lackwände an drei Seiten mit Messinggrat und Schrauben - alles schneidet sich an der Rückwand ab.
 func _build_tray(host: Node3D, rect: Rect2) -> void:
 	var c := rect.get_center()
-	var floor_mat := _skin(_look["floor"], true, true)
+	var floor_mat := _clipped(JewelParts.skin(JewelParts.VELVET, _look["cushion_dim"], JewelParts.PLUM, 0.0, Vector2.ZERO,
+		Vector2(rect.size.y, rect.size.x) * 0.5))
 	_floor_mats.append(floor_mat)
 	StationParts.box(host, "Boden", Vector3(rect.size.y, FLOOR_TOP, rect.size.x - RIM * 2.0),
 		_at(c, FLOOR_TOP * 0.5), floor_mat)
@@ -1024,24 +1075,8 @@ func _build_tray(host: Node3D, rect: Rect2) -> void:
 		_at(Vector2(c.x, rect.position.y + RIM * 0.5), wall_h * 0.5)))
 	walls.append(StationParts.cube(Vector3(RIM, SINK, rect.size.x),
 		_at(Vector2(c.x, rect.end.y - RIM * 0.5), SINK * 0.5)))
-	StationParts.swarm(host, "Wand", walls, _mat["wall_clip"])
-	StationParts.swarm(host, "WandGrat", grat, _mat["bevel_clip"])
-	var dots: Array[Transform3D] = []
-	var across := int(floor((rect.size.x - RIM * 2.0 - 0.3) / DOT_PITCH))
-	var along := int(floor((rect.size.y - 0.3) / DOT_PITCH))
-	for a in across:
-		for b in along:
-			var p := Vector2(c.x + (float(a) - float(across - 1) * 0.5) * DOT_PITCH,
-				c.y + (float(b) - float(along - 1) * 0.5) * DOT_PITCH)
-			dots.append(StationParts.cube(Vector3(0.07, 0.004, 0.07), _at(p, FLOOR_TOP + 0.002)))
-	var dot_mat := _skin(_look["dot"], true, true)
-	_dot_mats.append(dot_mat)
-	StationParts.swarm(host, "Raster", dots, dot_mat)
-	var seam: Array[Transform3D] = []
-	for side in [-1.0, 1.0]:
-		seam.append(StationParts.cube(Vector3(rect.size.y, 0.006, 0.08),
-			_at(Vector2(c.x + side * (rect.size.x * 0.5 - RIM - 0.1), c.y), FLOOR_TOP + 0.003)))
-	StationParts.swarm(host, "Saum", seam, _mat["trim_clip"])
+	StationParts.swarm(host, "Wand", walls, _mat["body_clip"])
+	StationParts.swarm(host, "WandGrat", grat, _mat["metal_clip"])
 	# Schrauben auf den Wandköpfen, in festem Abstand längs.
 	var screws := 4
 	for side in [-1.0, 1.0]:
@@ -1049,7 +1084,157 @@ func _build_tray(host: Node3D, rect: Rect2) -> void:
 		for k in screws:
 			var y := rect.position.y + 0.6 + float(k) * (rect.size.y - 1.2) / float(screws - 1)
 			StationParts.cyl(host, "WandSchraube", 0.06, 0.02, _at(Vector2(z, y), SINK + RIM_HEIGHT + 0.01),
-				_mat["screw_clip"], 10)
+				_mat["metal_clip"], 10)
+
+## Der Grundriß der Mulde im Fach (Bild-oben × Bild-rechts), gemessen an der Ware.
+func _bed_hole(i: int, room: Vector2) -> Rect2:
+	var lift := _lifts[i].position
+	var size := Vector2.ZERO
+	var mid := Vector2(lift.x, 0.0)
+	match _ware_kind[i]:
+		GameRun.KIND_CHARM:
+			size = Vector2(CharmProjectorView.assembly_reach() * 2.0, CharmProjectorView.WIDTH)
+		GameRun.KIND_PROJECTOR:
+			size = room
+		GameRun.KIND_SOUL_PACK:
+			size = Vector2(CardPackView.RAW_WIDTH, CardPackView.RAW_HEIGHT) * CardPackView.BODY_SCALE
+		_:
+			var box := _ware_box(i)
+			size = Vector2(box.size.x, box.size.z)
+			mid += Vector2(box.get_center().x, box.get_center().z)
+	size = (size + Vector2.ONE * BED_AIR).min(room - Vector2(0.5, 0.4))
+	var play := ((room - size) * 0.5 - Vector2.ONE * 0.1).maxf(0.0)
+	var home := Vector2(_seat_x, 0.0)
+	mid = home + (mid - home).clamp(-play, play)
+	return Rect2(mid - size * 0.5, size)
+
+## Die Hülle der Ware im Hub.
+func _ware_box(i: int) -> AABB:
+	var box := AABB()
+	var first := true
+	var host := _lifts[i].global_transform.affine_inverse()
+	for child in _ware[i].find_children("*", "VisualInstance3D", true, false):
+		if child is Label3D or child is Light3D:
+			continue
+		var part := child as VisualInstance3D
+		var local := host * part.global_transform * part.get_aabb()
+		box = local if first else box.merge(local)
+		first = false
+	return box
+
+func _clear_bed(i: int) -> void:
+	if _beds[i] != null and is_instance_valid(_beds[i]):
+		_beds[i].get_parent().remove_child(_beds[i])
+		_beds[i].queue_free()
+	_beds[i] = null
+	_bed_mats[i] = null
+
+## Das BETT: ein gestepptes Polster mit einer Mulde nach Maß. Kleine Ware liegt darin höher,
+## Projektoren stehen auf dem Boden - die Ware bleibt überall gleich groß.
+func _build_bed(i: int) -> void:
+	_clear_bed(i)
+	if _ware[i] == null or not is_inside_tree():
+		return
+	var bay := _bay_rects[i]
+	var room := Vector2(bay.size.y - 0.04, bay.size.x - RIM * 2.0 - 0.06)
+	var home := Vector2(_seat_x, 0.0)
+	var hole := _bed_hole(i, room)
+	var mid := hole.get_center()
+	var tall := _ware_kind[i] in [GameRun.KIND_PROJECTOR, GameRun.KIND_CHARM]
+	var ground := FLOOR_TOP - SINK
+	if not tall:
+		ground = maxf(BED_TOP - minf(_ware_box(i).size.y * 0.6, BED_SINK), ground)
+	_raise[i] = ground - (FLOOR_TOP - SINK)
+	var bed := Node3D.new()
+	bed.name = "Einlage"
+	_slides[i].add_child(bed)
+	_beds[i] = bed
+	var cushion := _clipped(JewelParts.skin(JewelParts.VELVET, _look["cushion"], JewelParts.PLUM, 0.0, home, room * 0.5))
+	var well := _clipped(JewelParts.skin(JewelParts.VELVET, _look["cushion_dim"], JewelParts.LAMP, 0.0, mid, hole.size * 0.5))
+	var stitch := _skin(_look["cushion"], true, true)
+	_bed_mats[i] = [cushion, well, stitch]
+	JewelParts.hoop(bed, "Polster", home, room, 0.02, mid, hole.size, BED_CORNER, -SINK + 0.02, BED_TOP, cushion)
+	JewelParts.slab(bed, "Muldenboden", mid, hole.size + Vector2.ONE * 0.02, BED_CORNER, ground - 0.02, ground + 0.004, well)
+	JewelParts.hoop(bed, "Muldenrand", mid, hole.size + Vector2.ONE * 0.2, BED_CORNER + 0.1, mid, hole.size, BED_CORNER,
+		BED_TOP - 0.03, BED_TOP + 0.03, _mat["metal_clip"])
+	if not tall:
+		_stitch(bed, home, room, hole.grow(0.25), stitch)
+	_write_bed_light(i, _bay_lit[i])
+	_sync_clip()
+
+## Die Rautensteppung des Polsters in kurzen Stichen, die Mulde bleibt frei.
+func _stitch(bed: Node3D, home: Vector2, room: Vector2, hole: Rect2, material: Material) -> void:
+	var inside := Rect2(home - room * 0.5, room).grow(-0.12)
+	var reach := room.length() * 0.5
+	var stitches: Array[Transform3D] = []
+	for side: float in [-1.0, 1.0]:
+		var turn := Basis(Vector3.UP, -side * PI * 0.25)
+		for row in range(-5, 6):
+			var along := -reach
+			while along < reach:
+				var p := home + Vector2(along, side * along + float(row) * STITCH_PITCH)
+				along += 0.22
+				if inside.has_point(p) and not hole.has_point(p):
+					stitches.append(Transform3D(turn * Basis.from_scale(Vector3(0.2, 0.006, 0.035)),
+						Vector3(p.x, BED_TOP + 0.006, p.y)))
+	if not stitches.is_empty():
+		StationParts.swarm(bed, "Steppung", stitches, material)
+
+## Bezahlbare Ware liegt im Licht, zu teure auf dunklem Samt.
+func _write_bed_light(i: int, lit: bool) -> void:
+	_bay_lit[i] = lit
+	if _bed_mats[i] == null:
+		return
+	var velvet: Color = _look["cushion"] if lit else _look["cushion_dim"]
+	var parts: Array = _bed_mats[i]
+	(parts[0] as ShaderMaterial).set_shader_parameter("base", velvet.linear_to_srgb())
+	(parts[0] as ShaderMaterial).set_shader_parameter("power", 0.10 if lit else 0.02)
+	(parts[1] as ShaderMaterial).set_shader_parameter("power", 0.16 if lit else 0.04)
+	(parts[2] as ShaderMaterial).set_shader_parameter("base", velvet.lightened(0.16))
+
+## Das Bett eines Fachs (null = leer) und sein Hub - für Tests und Proben.
+func bed(i: int) -> Node3D:
+	return _beds[i]
+
+func bed_raise(i: int) -> float:
+	return _raise[i]
+
+## Das SIEGEL über dem Boss-Fach: geschlossene Lackfront mit Messing-Wabe, bis der erste Boss fällt.
+func _build_seal(bay: Rect2, nose: Rect2) -> void:
+	_seal = Node3D.new()
+	_seal.name = "Siegel"
+	add_child(_seal)
+	var area := bay.merge(nose)
+	var size := Vector2(area.size.y - 0.04, area.size.x - 0.06)
+	var c := area.get_center()
+	_seal_home = -c.y
+	_seal.position = Vector3(_seal_home, 0.0, c.x)
+	var brass: Material = _mat["metal_clip"]
+	JewelParts.slab(_seal, "Front", Vector2.ZERO, size, 0.12, 0.0, RIM_HEIGHT, _mat["body_clip"], 0.08)
+	JewelParts.hoop(_seal, "Zierrahmen", Vector2(0.1, 0.0), size - Vector2(1.0, 0.8), JewelParts.CORNER, Vector2(0.1, 0.0),
+		size - Vector2(1.16, 0.96), JewelParts.CORNER, RIM_HEIGHT - 0.02, RIM_HEIGHT + 0.03, brass)
+	var at := Vector3(0.7, 0.0, 0.0)
+	var pit := _clipped(_lacquer(Color(0.030, 0.012, 0.020), SEAL_RED, 0.08))
+	var heart := _skin(Color(0.30, 0.02, 0.05), true, true)
+	for ring: Array in [[2.35, 0.10, brass], [2.10, 0.14, pit], [1.35, 0.20, brass], [1.20, 0.24, heart]]:
+		StationParts.cyl(_seal, "Wabe", ring[0], ring[1], at + Vector3(0.0, RIM_HEIGHT + float(ring[1]) * 0.5, 0.0), ring[2], 6)
+	for line: Array in [["Wort", "BOSS", at.x, RIM_HEIGHT + 0.27, 0.92, SEAL_RED],
+			["Zeile", SEAL_TEXT, -size.x * 0.33, RIM_HEIGHT + 0.03, 0.62, JewelParts.ENGRAVED]]:
+		var label := StationParts.label(_seal, line[0], line[1], Vector3(line[2], line[3], 0.0), line[4], line[5])
+		label.font = DieFaceDisplay.NUMBER_FONT
+	_place_seal(0.0)
+
+## Schreibt die Lage des Siegels; Schrift läßt sich nicht abschneiden und geht, sobald es fährt.
+func _place_seal(share_now: float) -> void:
+	_seal_share = share_now
+	_seal.visible = share_now > 0.0
+	_seal.position.x = _seal_home + (1.0 - share_now) * (_travel + 2.0)
+	for part in ["Wort", "Zeile"]:
+		(_seal.get_node(part) as Label3D).visible = share_now >= 1.0
+	_drawers[SEAL_BAY].visible = share_now <= 0.0
+
+func sealed() -> bool:
+	return _seal_share > 0.0
 
 ## Die Nase: Name links, Preisfenster mit Blitz, Kauf-Leiste, Glanzgrat, vorn der Griff und
 ## rechts die NEUWURF-TASTE.
@@ -1061,7 +1246,7 @@ func _build_nose(i: int, host: Node3D, nose: Rect2, key: Rect2) -> void:
 	StationParts.box(host, "Nase", Vector3(face - nose.position.y, NOSE_HEIGHT, width),
 		_at(Vector2(0.0, (nose.position.y + face) * 0.5), NOSE_HEIGHT * 0.5), _mat["body"])
 	StationParts.box(host, "NaseGrat", Vector3(0.04, 0.03, width),
-		_at(Vector2(0.0, face - 0.02), NOSE_HEIGHT - 0.01), _mat["bevel"])
+		_at(Vector2(0.0, face - 0.02), NOSE_HEIGHT - 0.01), _mat["metal"])
 	StationParts.box(host, "Griff", Vector3(GRIP_DEPTH, 0.12, 3.2),
 		_at(Vector2(0.0, face + GRIP_DEPTH * 0.5), NOSE_HEIGHT * 0.5), _mat["metal"])
 	var bar := StationParts.box(host, "Leiste", Vector3(0.08, 0.02, nose.size.x - 0.5),
@@ -1081,7 +1266,7 @@ func _build_nose(i: int, host: Node3D, nose: Rect2, key: Rect2) -> void:
 	_bolts.append(_bolt(host, "Blitz", Vector2(1.55, nc.y + 0.06), NOSE_HEIGHT + 0.03, BOLT * 0.8))
 	for side in [-1.0, 1.0]:
 		StationParts.cyl(host, "NasenSchraube", SCREW, 0.02,
-			_at(Vector2(side * (width * 0.5 - 0.15), nc.y + 0.3), NOSE_HEIGHT + 0.01), _mat["screw"], 12)
+			_at(Vector2(side * (width * 0.5 - 0.15), nc.y + 0.3), NOSE_HEIGHT + 0.01), _mat["metal"], 12)
 	_build_key(i, host, key)
 
 ## Die NEUWURF-TASTE: dunkle Glas-Taste mit Leuchtrahmen, Kreispfeil, Preis und Blitz.
@@ -1185,6 +1370,8 @@ func _write_labels(i: int, bay: Dictionary) -> void:
 	_names[i].font_size = _fit(_names[i], float(_names[i].get_meta(&"room")))
 	_names[i].modulate = LABEL if state == SecretShopView.STATE_AFFORD else (RED
 		if state == SecretShopView.STATE_SOLD else LABEL_DIM)
+	if state == SecretShopView.STATE_AFFORD and String(bay.get("kind", "")) == GameRun.KIND_POWERBANK:
+		_names[i].modulate = Pack.rarity_color(GameRun.POWERBANK_RARITY)
 	var blocked := state == SecretShopView.STATE_BLOCKED
 	var tag := SecretShopView.blocked_tag(String(bay.get("kind", ""))) if blocked else ""
 	_prices[i].text = tag if blocked and tag != "" else String(bay.get("price", ""))
@@ -1196,8 +1383,7 @@ func _write_labels(i: int, bay: Dictionary) -> void:
 		if state == SecretShopView.STATE_SOLD else _look["trim_dim"])
 	(_bars[i].material_override as StandardMaterial3D).albedo_color = bar_tint
 	var lit := state == SecretShopView.STATE_AFFORD
-	_floor_mats[i].set_shader_parameter("base", _look["floor"] if lit else _look["floor_dim"])
-	_dot_mats[i].set_shader_parameter("base", _look["dot"] if lit else _look["dot_dim"])
+	_write_bed_light(i, lit)
 
 ## Eine Zeile so groß wie die Breite (Welt) erlaubt, höchstens die gebaute Größe.
 static func _fit(label: Label3D, width: float) -> int:

@@ -5,6 +5,7 @@ extends Node3D
 ## mit Goldfingern, Deckel im Material der Sorte, darauf die ANZEIGE (Form im Mini-Raster, der EINE
 ## Wert, Ladungs-Lampen am freien Ende, Seltenheits-Lampe an der Schulter, Lichtkante in der Sortenfarbe). Gelesen wird der Deckel mit
 ## dem freien Ende OBEN. Was in Leser oder Lager steckt, schneidet die Clip-Ebene ab.
+## Eine ESSENZ trägt auf demselben Stecker statt des Deckels drei Glasrohre (EssenceVial).
 
 const STATE_LOOSE := 0
 const STATE_PLUGGED := 1
@@ -59,6 +60,17 @@ const SKIN := preload("res://assets/shaders/stick_skin.gdshader")
 const MATERIALIZE_FROM := 0.05
 const MATERIALIZE_TIME := 0.3
 const BURN_TIME := 0.35
+## Der DRILLING einer Essenz: Oberkante (so hoch ist das Maul eines Lesers), Rohre, Kragen, Zeichenplatte.
+const VIAL_TOP := 0.27
+const TUBE_HALF := Vector2(0.21, 0.12)
+const TUBE_PITCH := 0.5
+const TUBE_FROM := 1.1
+const COLLAR_LEN := 0.2
+const PLATE_AT := 2.62
+const PLATE_SIZE := Vector2(1.16, 1.6)
+const SIGN_H := 1.15
+## So hell strömt sie im Lager; draußen und unter dem Zeiger voll.
+const STORED_GAIN := 0.62
 ## Die Terrasse einer höheren Stufe steht heller als ihr Pixel.
 const TERRACE_LIGHTEN := 0.45
 
@@ -87,6 +99,8 @@ var _level := 1
 var _rarity_lamp: MeshInstance3D
 var _scale_tween: Tween
 var _burning := false
+var _tubes: Array[ShaderMaterial] = []
+var _drain: Tween
 var _from_pos := Vector3.ZERO
 var _to_pos := Vector3.ZERO
 var _from_rot := Quaternion.IDENTITY
@@ -111,7 +125,7 @@ static func cells_of(p: Pack, turns := 0) -> Array[Vector2i]:
 		return p.stamp.offsets(turns)
 	return [Vector2i.ZERO] as Array[Vector2i]
 
-## Der EINE Wert in Kurzform („+2“, „RUB“, „×2“, Seele „O 8“).
+## Der EINE Wert in Kurzform („+2“, „RUB“, „×2“, Essenz „O 8“).
 static func word_of(p: Pack) -> String:
 	if p == null:
 		return ""
@@ -282,6 +296,7 @@ func state() -> int:
 
 func set_state(state: int) -> void:
 	_state = clampi(state, STATE_LOOSE, STATE_STORED)
+	_write_tubes()
 	if _state == STATE_LOOSE:
 		clear_clip()
 
@@ -327,16 +342,18 @@ func _build() -> void:
 	_lamp_skins.clear()
 	_display = null
 	_display_key = ""
+	_tubes.clear()
+	_edge_skin = null
+	_raster_skin = null
+	_rarity_lamp = null
+	_terrace_skins.clear()
+	if is_vial():
+		_build_vial()
+		return
 	var sort := Pack.shelf_of(pack) if pack != null else Engraving.CATEGORY_NUMBER
 	StationParts.box(self, "Platine", Vector3(LENGTH, BOARD, WIDTH), Vector3(LENGTH * 0.5, BOARD * 0.5, 0.0),
 		_skin(BOARD_COLOR, true))
-	var fingers: Array[Transform3D] = []
-	for k in range(-5, 6):
-		if k == 1:
-			continue  # die Kerbe
-		for y: float in [BOARD + 0.004, -0.004]:
-			fingers.append(StationParts.cube(Vector3(PLUG, 0.008, 0.09), Vector3(PLUG * 0.5, y, float(k) * 0.14)))
-	StationParts.swarm(self, "Goldfinger", fingers, _skin(GOLD, true))
+	_build_fingers()
 	var deck_len := LENGTH - DECK_FROM
 	var deck_h := THICK - BOARD
 	var deck_color: Color = DECK_COLORS.get(sort, DECK_COLORS[Engraving.CATEGORY_NUMBER])
@@ -353,6 +370,95 @@ func _build() -> void:
 		Vector3(LENGTH - SCREEN_AT, THICK + 0.004, 0.0), _skin(SCREEN_COLOR))
 	_write_display()
 	_write_lamps()
+
+func _build_fingers() -> void:
+	var fingers: Array[Transform3D] = []
+	for k in range(-5, 6):
+		if k == 1:
+			continue  # die Kerbe
+		for y: float in [BOARD + 0.004, -0.004]:
+			fingers.append(StationParts.cube(Vector3(PLUG, 0.008, 0.09), Vector3(PLUG * 0.5, y, float(k) * 0.14)))
+	StationParts.swarm(self, "Goldfinger", fingers, _skin(GOLD, true))
+
+## Trägt dieser Riegel eine Essenz?
+func is_vial() -> bool:
+	return pack != null and pack.targets_die()
+
+## Der DRILLING: Stecker, Fuß, drei Rohre zwischen Kragen im Metall der Seltenheit, davor die
+## Zeichenplatte. Voll sind die Rohre vom Stecker her.
+func _build_vial() -> void:
+	_word = word_of(pack)
+	_cells = cells_of(pack)
+	_level = 1
+	var wide := WIDTH - 0.1
+	StationParts.box(self, "Platine", Vector3(DECK_FROM + 0.3, BOARD, WIDTH),
+		Vector3((DECK_FROM + 0.3) * 0.5, BOARD * 0.5, 0.0), _skin(BOARD_COLOR, true))
+	_build_fingers()
+	var tone := EssenceVial.metal_of(pack.rarity)
+	var plate := Vector3(LENGTH - PLATE_AT + 0.6, 0.0, 0.0)
+	var bodies: Array[Transform3D] = []
+	var ridges: Array[Transform3D] = []
+	var grooves: Array[Transform3D] = []
+	bodies.append(StationParts.cube(Vector3(0.34, VIAL_TOP - 0.03, wide), Vector3(DECK_FROM + 0.17, (VIAL_TOP - 0.03) * 0.5, 0.0)))
+	for x: float in [TUBE_FROM, LENGTH - COLLAR_LEN * 0.5]:
+		bodies.append(StationParts.cube(Vector3(COLLAR_LEN, VIAL_TOP - 0.012, wide), Vector3(x, (VIAL_TOP - 0.012) * 0.5, 0.0)))
+		grooves.append(StationParts.cube(Vector3(0.035, VIAL_TOP - 0.006, wide + 0.02), Vector3(x, (VIAL_TOP - 0.006) * 0.5, 0.0)))
+		ridges.append(StationParts.cube(Vector3(0.03, 0.01, wide - 0.06), Vector3(x + 0.06, VIAL_TOP - 0.01, 0.0)))
+	bodies.append(StationParts.cube(Vector3(PLATE_SIZE.x, VIAL_TOP - 0.012, PLATE_SIZE.y),
+		plate + Vector3.UP * (VIAL_TOP - 0.012) * 0.5))
+	ridges.append_array(StationParts.frame_boxes(Vector2(plate.x, 0.0), PLATE_SIZE - Vector2.ONE * 0.03,
+		PLATE_SIZE - Vector2.ONE * 0.09, VIAL_TOP - 0.01, 0.01))
+	StationParts.swarm(self, "Beschlag", bodies, _skin(tone, true))
+	StationParts.swarm(self, "Grat", ridges, _skin(tone.lerp(Color.WHITE, 0.4), true))
+	StationParts.swarm(self, "Rille", grooves, _skin(SCREEN_COLOR))
+	StationParts.box(self, "Schirm", Vector3(PLATE_SIZE.x - 0.18, 0.01, PLATE_SIZE.y - 0.18),
+		plate + Vector3.UP * (VIAL_TOP - 0.008), _skin(SCREEN_COLOR))
+	var length := LENGTH - COLLAR_LEN - TUBE_FROM
+	for k in 3:
+		var skin := ShaderMaterial.new()
+		skin.shader = EssenceVial.TUBE
+		EssenceVial.write_tube(skin, _tint, pack.rarity)
+		skin.set_shader_parameter("seed", float(k) * 3.7)
+		_write_clip(skin)
+		_skins.append(skin)
+		_tubes.append(skin)
+		EssenceVial.tube(self, "Rohr%d" % k, length, TUBE_HALF,
+			Vector3(TUBE_FROM + length * 0.5, 0.02 + TUBE_HALF.y, float(k - 1) * TUBE_PITCH), EssenceVial.ALONG_X, skin)
+	var at := plate + Vector3.UP * (VIAL_TOP + 0.004)
+	var sign := StationParts.label(self, "Wert", _word, at, SIGN_H, _tint.lerp(Color.WHITE, 0.35))
+	sign.font = DieFaceDisplay.NUMBER_FONT
+	# Lange Zeichen (C₂H₂) bleiben auf der Platte.
+	var room := (PLATE_SIZE.x if across else PLATE_SIZE.y) - 0.26
+	var span := sign.font.get_string_size(_word, HORIZONTAL_ALIGNMENT_LEFT, -1, sign.font_size).x * sign.pixel_size
+	sign.pixel_size *= minf(1.0, room / maxf(span, 0.001))
+	if across:
+		sign.transform = Transform3D(Basis(Vector3.UP, PI * 0.5) * sign.transform.basis, at)
+	_write_lamps()
+	_write_tubes()
+
+func _write_tubes() -> void:
+	var gain := STORED_GAIN if _state == STATE_STORED and not _hovered else 1.0
+	for skin in _tubes:
+		skin.set_shader_parameter("gain", gain)
+
+## Die Essenz läuft in den Würfel: die Rohre leeren sich zum Stecker hin.
+func drain(time: float) -> void:
+	_kill(_drain)
+	if time <= 0.0 or not is_inside_tree():
+		_set_fill(0.0)
+		return
+	_drain = create_tween()
+	_drain.tween_method(_set_fill, fill(), 0.0, time)
+
+func fill() -> float:
+	if _tubes.is_empty():
+		return 0.0
+	var now: Variant = _tubes[0].get_shader_parameter("fill")
+	return float(now) if now != null else 1.0
+
+func _set_fill(value: float) -> void:
+	for skin in _tubes:
+		skin.set_shader_parameter("fill", value)
 
 ## Lampen, Wert und Raster aus pack; nur ein Wechsel baut die Anzeige neu.
 func _write_display() -> void:
@@ -412,19 +518,23 @@ func _write_display() -> void:
 
 func _write_lamps() -> void:
 	var lit := pack.charges if pack != null else 0
-	_lit = mini(maxi(lit, 0), _lamps.size())
+	# Eine Essenz zeigt keine Lampen: sie hat immer genau eine Ladung.
+	_lit = maxi(lit, 0) if is_vial() else mini(maxi(lit, 0), _lamps.size())
 	for k in _lamp_skins.size():
 		_lamp_skins[k].set_shader_parameter("base", LAMP_ON if k < lit else LAMP_OFF)
 
 ## Der EINE Schreiber von Lampen und Anzeige (nach dem Prägen, nach einem Wechsel).
 func set_pack(p: Pack) -> void:
+	var rebuild := is_vial() or (p != null and p.targets_die())
+	rebuild = rebuild and (pack == null or p == null or pack.essence_id != p.essence_id)
 	pack = p
 	var tint := tint_of(p)
-	if not tint.is_equal_approx(_tint):
+	if rebuild or not tint.is_equal_approx(_tint):
 		_tint = tint
 		_build()
 		return
-	_write_display()
+	if not is_vial():
+		_write_display()
 	_write_lamps()
 
 ## Die Teilung des Mini-Rasters auf dem Deckel (auf den Umriß der Form zugeschnitten).
@@ -443,6 +553,7 @@ func set_hovered(on: bool) -> void:
 	if on == _hovered:
 		return
 	_hovered = on
+	_write_tubes()
 	if _edge_skin != null:
 		_edge_skin.set_shader_parameter("base", Color(_tint * _edge_gain(), 1.0))
 	if _raster_skin != null:

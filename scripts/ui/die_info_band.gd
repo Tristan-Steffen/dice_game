@@ -1,8 +1,8 @@
 class_name DieInfoBand
 extends Control
 ## Die EINE Würfel-Auskunft, feste Plätze, je Ding seine Farbe.
-## WÜRFEL: der Seelen-Name in ihrem Glühen, daneben bzw. darunter ihre Wirkung.
-## Ohne Seele schweigt er. SEITE: Augen (weiß) | Material (seine Farbe).
+## WÜRFEL: der Essenz-Name in ihrem Glühen, daneben bzw. darunter ihre Wirkung.
+## Ohne Essenz schweigt er. SEITE: Augen (weiß) | Material (seine Farbe).
 ## Zwei Fassungen: LINE (eine Zeile, zwei Spalten - die Grube) und ROWS (Zeilen).
 
 enum Layout { LINE, ROWS }
@@ -19,7 +19,7 @@ const ROW_BOX := 1.4
 const TAG_EM := 5.2
 const GAP_EM := 0.7
 const TAGS: Array[String] = ["Augen", "Material"]
-## ROWS teilt die Höhe in so viele Zeilen (die Seele: Name in einer, Wirkung in zwei).
+## ROWS teilt die Höhe in so viele Zeilen (die Essenz: Name in einer, Wirkung in zwei).
 const ROW_COUNT := 3
 const JOIN := "  ·  "
 const TAG_COLOR := Color(0.62, 0.66, 0.74)
@@ -62,7 +62,7 @@ func _init() -> void:
 
 # --- Die Daten ---------------------------------------------------------------
 
-## Die Seele eines Würfels ({} ohne Würfel oder ohne Seele).
+## Die Essenz eines Würfels ({} ohne Würfel oder ohne Essenz).
 static func die_data(def: DieDefinition) -> Dictionary:
 	if def == null or def.essence_id == "":
 		return NO_DATA
@@ -74,7 +74,7 @@ static func die_data(def: DieDefinition) -> Dictionary:
 			"text": essence.description, "short": essence.short}
 	return _soul_cache[def.essence_id]
 
-## Eine Seite: Augen, Material samt Stufe. Der Seelen-Chip und alles
+## Eine Seite: Augen, Material samt Stufe. Der Essenz-Chip und alles
 ## außerhalb des Kreuzes fallen auf den Würfel zurück.
 static func face_data(def: DieDefinition, face: int) -> Dictionary:
 	if def == null:
@@ -254,7 +254,7 @@ func _lay_rows() -> void:
 	var px := maxi(8, int(minf(row / ROW_BOX, size.x / ROW_EM)))
 	for i in TAGS.size():
 		_chain([_tags[i], _heads[i], _values[i]], place_rect(i), px, px * TAG_EM)
-	# Die Seele: Name in Zeile eins, die Wirkung über die zwei darunter.
+	# Die Essenz: Name in Zeile eins, die Wirkung über die zwei darunter.
 	_soul_name.add_theme_font_size_override("font_size", px)
 	_soul_name.position = Vector2.ZERO
 	_soul_name.size = Vector2(size.x, row)

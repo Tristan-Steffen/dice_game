@@ -1,7 +1,7 @@
 class_name PotLootBody
 extends Node3D
 ## Die BEUTE des Topfs (docs/plan_ringbus.md): geprägte Stücke als echte Körper, die im BECKEN in der Mitte
-## des Ringbus zu einem HAUFEN fallen (Riegel, Module, Disketten, Geld als lose Chips, Energie als lose Elkos).
+## des Ringbus zu einem HAUFEN fallen (Riegel, Module, Disketten, Powerbanks, Geld als lose Chips, Energie als lose Elkos).
 ## Neue fliegen aus dem Einlauf über den Kanal und fallen mit Physik (Jolt); Karten liegen immer mit dem Gesicht
 ## nach oben. Verlorene rutschen durch den Abfluß, der Rest sackt nach. Beim Nehmen steigen sie als Reihen aufs
 ## Glas. seat ist der EINE Schreiber. Lokal = Ursprung des PotFloorBody (y 0 = Glas, x Bild-oben, z Bild-rechts).
@@ -11,6 +11,7 @@ const KIND_PART := "part"
 const KIND_DISK := "disk"
 const KIND_CHIPS := "chips"
 const KIND_ENERGY := "energy"
+const KIND_POWERBANK := "powerbank"
 ## Auf dem Glas steht Geld als Türme bis zu dieser Höhe (bei sehr viel höher), Energie in Reihen zu so vielen.
 const CHIP_COLUMN := 6
 const CHIP_COLUMNS_MAX := 4
@@ -174,9 +175,11 @@ static func kind_of(item: Dictionary) -> String:
 			return KIND_CHIPS
 		PotPrize.ITEM_ENERGY:
 			return KIND_ENERGY
+		PotPrize.ITEM_POWERBANK:
+			return KIND_POWERBANK
 	return KIND_STICK
 
-## Die Folge fürs Glas: Karten, Charms, dann alles Geld als EIN Stück und alle Energie als eines (from = ihre
+## Die Folge fürs Glas: Karten, Charms und Powerbanks, dann alles Geld als EIN Stück und alle Energie als eines (from = ihre
 ## Quellen), zuletzt die Module, die in der Grube liegen bleiben.
 static func gather(loot: Array) -> Array:
 	var cards: Array = []
@@ -187,7 +190,7 @@ static func gather(loot: Array) -> Array:
 		match kind_of(item):
 			KIND_STICK:
 				cards.append(item)
-			KIND_DISK:
+			KIND_DISK, KIND_POWERBANK:
 				disks.append(item)
 			KIND_PART:
 				modules.append(item)
@@ -261,6 +264,8 @@ static func foot_of(item: Dictionary) -> Vector2:
 			return Vector2(ComboPartBody.HULL.z, ComboPartBody.HULL.x)
 		KIND_DISK:
 			return Vector2(CharmDiskView.SIZE.x, CharmDiskView.SIZE.z)
+		KIND_POWERBANK:
+			return SecretShopBody.POWERBANK_FOOT
 		KIND_CHIPS:
 			one = Vector2.ONE * ChipStackView.CHIP_RADIUS * 2.0
 		KIND_ENERGY:
@@ -339,33 +344,31 @@ static func _cells_under(at: Vector2, yaw: float, size: Vector3, dims: Vector2i)
 static func _rand(a: int, b: int) -> float:
 	return fposmod(sin(float(a % 100003) * 12.9898 + float(b) * 78.233) * 43758.5453, 1.0) - 0.5
 
-## Plätze (x, z) und Breite der Reihe auf dem Glas: jedes Stück mindestens SHELF_PITCH breit (sein Name
-## steht darunter), mittig um 0; was nicht in span paßt, beginnt eine Reihe darüber.
+## Plätze (x, z) und Breite auf dem Glas: jedes Stück SHELF_PITCH breit (sein Name steht darunter), Breiteres
+## nach seinem Maß, dann rückt die Reihe zusammen; mittig um 0, je volle Reihe eine darüber.
 static func shelf_layout(feet: Array[Vector2], span := SHELF_SPAN) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	var rows: Array = [[]]
-	var used := 0.0
-	for i in feet.size():
-		var pitch := maxf(feet[i].y, SHELF_PITCH) + SHELF_GAP
-		if used + pitch > span + SHELF_GAP and not (rows.back() as Array).is_empty():
-			rows.append([])
-			used = 0.0
-		(rows.back() as Array).append(i)
-		used += pitch
-	var placed := {}
-	var low := SHELF_X_SINGLE if rows.size() == 1 else SHELF_X
-	for r in rows.size():
-		var members: Array = rows[r]
+	var per_row := maxi(1, floori((span + SHELF_GAP) / (SHELF_PITCH + SHELF_GAP)))
+	var rows := ceili(float(feet.size()) / float(per_row))
+	var low := SHELF_X_SINGLE if rows <= 1 else SHELF_X
+	for r in rows:
+		var row: Array[Vector2] = feet.slice(r * per_row, (r + 1) * per_row)
+		var room := span - SHELF_GAP * float(row.size() - 1)
+		var narrow := 0
+		for foot in row:
+			if foot.y > SHELF_PITCH:
+				room -= foot.y
+			else:
+				narrow += 1
+		var pitch := minf(SHELF_PITCH, room / float(maxi(narrow, 1)))
 		var total := -SHELF_GAP
-		for i: int in members:
-			total += maxf(feet[i].y, SHELF_PITCH) + SHELF_GAP
+		for foot in row:
+			total += (foot.y if foot.y > SHELF_PITCH else pitch) + SHELF_GAP
 		var z := -total * 0.5
-		for i: int in members:
-			var pitch := maxf(feet[i].y, SHELF_PITCH)
-			placed[i] = {"at": Vector2(low + SHELF_ROW_STEP * float(r), z + pitch * 0.5), "width": pitch}
-			z += pitch + SHELF_GAP
-	for i in feet.size():
-		out.append(placed[i])
+		for foot in row:
+			var wide := foot.y if foot.y > SHELF_PITCH else pitch
+			out.append({"at": Vector2(low + SHELF_ROW_STEP * float(r), z + wide * 0.5), "width": wide})
+			z += wide + SHELF_GAP
 	return out
 
 # --- Abfragen ----------------------------------------------------------------------------------------
@@ -459,6 +462,27 @@ func release_parts() -> Array[ComboPartBody]:
 		body.set_meta("loot_at", at)
 		out.append(body)
 		_drop_piece(key)
+	return out
+
+## Löst die Körper eines liegenden Stücks aus dem Becken (der Einsatz einer Wette); der Aufrufer hängt sie um.
+## Der nächste Stand muß ohne das Stück kommen. Meta loot_at = Welt.
+func release_item(item: Dictionary) -> Array[Node3D]:
+	var out: Array[Node3D] = []
+	var key := key_of(item)
+	if not _pieces.has(key) or _going(key):
+		return out
+	for part: Dictionary in _pieces[key]["parts"]:
+		var node: Node3D = part["node"]
+		_free_body(part)
+		var at := node.global_transform if node.is_inside_tree() else node.transform
+		remove_child(node)
+		node.visible = true
+		node.set_meta("loot_at", at)
+		out.append(node)
+	_pieces.erase(key)
+	_heap.erase(key)
+	_stir()
+	set_process(true)
 	return out
 
 # --- Lauf --------------------------------------------------------------------------------------------
@@ -609,9 +633,9 @@ func _add(key: String, item: Dictionary, place: String) -> Dictionary:
 	_ensure_glow()
 	var parts: Array = []
 	for sub in parts_of(item):
-		var node := _make_piece(sub)
+		var node := make_piece(sub)
 		add_child(node)
-		parts.append({"node": node, "size": BetRewardBody.item_bounds(node).size, "value": int(sub.get("chip", 0)),
+		parts.append({"node": node, "size": item_bounds(node).size, "value": int(sub.get("chip", 0)),
 			"seed": absi(hash("%s#%d" % [key, parts.size()])) % 1000003, "landed": true,
 			"from": Vector3.ZERO, "from_basis": Basis(), "upright": not sub.has("cell")})
 	var p := {"kind": kind_of(item), "item": item, "foot": foot_of(item), "place": place, "mode": "rest",
@@ -890,7 +914,7 @@ func _write_glow() -> void:
 		_glow.scale = Vector3.ONE * maxf(sin(PI * u), 0.001)
 
 ## Ein Körper aus parts_of, die Unterseite mittig im Ursprung.
-func _make_piece(item: Dictionary) -> Node3D:
+static func make_piece(item: Dictionary) -> Node3D:
 	var holder := Node3D.new()
 	var inner: Node3D
 	if item.has("chip"):
@@ -917,6 +941,10 @@ func _make_piece(item: Dictionary) -> Node3D:
 		holder.add_child(disk)
 		disk._ready()  # baut die Meshes schon vor dem Baum, sonst mißt item_bounds nichts
 		inner = disk
+	elif kind_of(item) == KIND_POWERBANK:
+		holder.name = "Speicher"
+		inner = SecretShopBody.powerbank_body()
+		holder.add_child(inner)
 	else:
 		holder.name = "Riegel"
 		var stick := StampStick.new()
@@ -924,9 +952,34 @@ func _make_piece(item: Dictionary) -> Node3D:
 		holder.add_child(stick)
 		stick.setup(item["pack"] as Pack)
 		inner = stick
-	var box := BetRewardBody.item_bounds(holder)
+	var box := item_bounds(holder)
 	inner.position -= Vector3(box.get_center().x, box.position.y, box.get_center().z)
 	return holder
+
+## Die Hülle eines Stücks im Raum seines Elternknotens (Lage ohne Verschiebung), aus seinen Netzen.
+static func item_bounds(item: Node3D) -> AABB:
+	var out := AABB()
+	var first := true
+	var stack: Array = [[item, Transform3D(item.transform.basis, Vector3.ZERO)]]
+	while not stack.is_empty():
+		var entry: Array = stack.pop_back()
+		var node: Node3D = entry[0]
+		var xf: Transform3D = entry[1]
+		var mesh := node as MeshInstance3D
+		if mesh != null and mesh.mesh != null and mesh.visible:
+			var box: AABB = xf * mesh.mesh.get_aabb()
+			out = box if first else out.merge(box)
+			first = false
+		var multi := node as MultiMeshInstance3D
+		if multi != null and multi.multimesh != null and multi.visible \
+				and multi.multimesh.instance_count > 0:
+			var mbox: AABB = xf * multi.multimesh.get_aabb()
+			out = mbox if first else out.merge(mbox)
+			first = false
+		for child in node.get_children():
+			if child is Node3D:
+				stack.append([child, xf * (child as Node3D).transform])
+	return out
 
 static func _ease(u: float) -> float:
 	u = clampf(u, 0.0, 1.0)

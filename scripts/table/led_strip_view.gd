@@ -9,9 +9,6 @@ const RAIL_TRACKS := 2
 
 ## Mittellinie der Leiste (Screen-px, achsenparallele L-Führung ab Hub-Oberkante).
 var strip_path := PackedVector2Array()
-## Abzweig (T-Stück) aus dem Korridor zu einem weiteren Fenster; rein dekorativ -
-## Lichtläufe (Kometen) fahren nur strip_path.
-var branch_path := PackedVector2Array()
 ## Beliebig viele weitere Adern in DIESEM Knoten (Sammelschienen + Stichleitungen
 ## des Kombi-Chip-Netzes); ebenfalls rein zeichnend.
 var rail_paths: Array[PackedVector2Array] = []
@@ -60,7 +57,6 @@ func link_edges(from_edge_y: float, exit_x: float, to_edge_y: float, enter_x: fl
 	strip_path = PackedVector2Array([
 		Vector2(exit_x, from_edge_y), Vector2(exit_x, lane_y),
 		Vector2(enter_x, lane_y), Vector2(enter_x, to_edge_y)])
-	branch_path = PackedVector2Array()
 	queue_redraw()
 
 ## Gerade waagerechte Ader zwischen zwei SEITEN-Kanten (Hub -> Werkstatt) - die
@@ -68,21 +64,18 @@ func link_edges(from_edge_y: float, exit_x: float, to_edge_y: float, enter_x: fl
 func link_horizontal(from_x: float, to_x: float, y: float, width: float) -> void:
 	_thickness = width
 	strip_path = PackedVector2Array([Vector2(from_x, y), Vector2(to_x, y)])
-	branch_path = PackedVector2Array()
 	queue_redraw()
 
 ## Freie Führung über beliebige Stützpunkte.
 func link_path(points: PackedVector2Array, width: float) -> void:
 	_thickness = width
 	strip_path = points
-	branch_path = PackedVector2Array()
 	queue_redraw()
 
 ## Ein BUS: die Schiene path, Abzweige als T-Stücke, dazu die Kontaktfelder der Geräte.
 func link_bus(path: PackedVector2Array, bus_taps: Array, pads: Array[Rect2], width: float) -> void:
 	_thickness = width
 	strip_path = path
-	branch_path = PackedVector2Array()
 	taps = bus_taps
 	contacts = pads
 	queue_redraw()
@@ -91,17 +84,6 @@ func link_bus(path: PackedVector2Array, bus_taps: Array, pads: Array[Rect2], wid
 func link_from_hub_top(hub_rect: Rect2, target_rect: Rect2, width: float, exit_x: float, lane_y: float) -> void:
 	link_edges(hub_rect.position.y, exit_x, target_rect.end.y, target_rect.get_center().x, lane_y, width)
 
-## Zweigt an der Korridor-Ecke (unter dem Hauptziel) ab: waagerecht weiter bis
-## unter target, senkrecht in dessen UNTERKANTE. Erst nach link_from_hub_top rufen.
-func fork_to(target_rect: Rect2) -> void:
-	if strip_path.size() < 4:
-		return
-	var from := strip_path[2]
-	var enter_x := target_rect.get_center().x
-	branch_path = PackedVector2Array([
-		from, Vector2(enter_x, from.y), Vector2(enter_x, target_rect.end.y)])
-	queue_redraw()
-
 ## Legt ein ganzes Adernetz (Schienen + Pin-Stiche) in EINEN Knoten - ohne
 ## Haupt-Ader: Kometen fahren hier über wiring_paths_to_cell, nicht über
 ## strip_path.
@@ -109,7 +91,6 @@ func link_rails(paths: Array[PackedVector2Array], width: float,
 		stubs: Array[PackedVector2Array] = []) -> void:
 	_thickness = width
 	strip_path = PackedVector2Array()
-	branch_path = PackedVector2Array()
 	rail_paths = paths
 	stub_paths = stubs
 	queue_redraw()
@@ -125,7 +106,7 @@ func _draw() -> void:
 		return
 	var paths: Array[PackedVector2Array] = []
 	var main := _drawn_strip()
-	for path in [main, branch_path]:
+	for path in [main]:
 		if path.size() >= 2:
 			paths.append(path)
 	for rail in rail_paths:

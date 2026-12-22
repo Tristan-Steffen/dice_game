@@ -223,7 +223,7 @@ func test_rarity_names_and_colors_come_from_the_modules() -> void:
 		assert_eq(Pack.rarity_name(r), ComboPart.RARITY_NAMES[Pack.RARITY_KEYS[r]])
 		assert_eq(Pack.rarity_color(r), ComboPart.RARITY_COLORS[Pack.RARITY_KEYS[r]])
 
-## Sonderstempel tragen ihre feste Seltenheit, Seelen-Karten die ihrer Seele.
+## Sonderstempel tragen ihre feste Seltenheit, Essenz-Karten die ihrer Essenz.
 func test_special_cards_carry_their_fixed_rarity() -> void:
 	assert_eq(Pack.fixed_engraving_pack(Engraving.pointer_engraving()).rarity, Pack.RARITY_RARE)
 	assert_eq(Pack.operator_pack(StampNet.OP_MIRROR).rarity, Pack.RARITY_EPIC)

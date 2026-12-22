@@ -8,7 +8,7 @@ extends Resource
 @export var faces: Array[int] = [1, 2, 3, 4, 5, 6]
 ## Seiten-Material je physischer Seite (DieMaterial-id, "" = keins), parallel zu faces.
 @export var materials: Array[String] = ["", "", "", "", "", ""]
-## Essenz des GANZEN Würfels ("" = keine). Geschrieben über set_essence (Seelen-Karte).
+## Essenz des GANZEN Würfels ("" = keine). Geschrieben über set_essence (Essenz-Karte).
 @export var essence_id: String = ""
 ## Stufe des Materials DIESER Seite (0 = keins, 1 bis DieMaterial.MAX_LEVEL).
 ## Ein neues Material bringt seine eigene Stufe mit, die alte ist verloren.
@@ -49,7 +49,7 @@ func set_face_material(face: int, material_id: String, level := 1) -> void:
 	if face < levels.size():
 		levels[face] = 0 if material_id == "" else clampi(level, 1, DieMaterial.MAX_LEVEL)
 
-## Der EINE Schreibweg der Seele (Seelen-Karte); liefert die alte ("" = keine). Die alte ist verloren.
+## Der EINE Schreibweg der Essenz (Essenz-Karte); liefert die alte ("" = keine). Die alte ist verloren.
 func set_essence(new_id: String) -> String:
 	var old := essence_id
 	essence_id = new_id

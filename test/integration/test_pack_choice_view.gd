@@ -1,7 +1,7 @@
 extends GutTest
 ## Die AUSLAGE als Seite im HUB: das Fenster malt seinen Schirm, meldet Teile und Buchten
 ## (Tablett, Raster, Schild) und trägt Auskunft-Display und Tasten. Nur Stempel-Pakete -
-## auch das Seelen-Paket - öffnen hier.
+## auch das Essenz-Paket - öffnen hier.
 
 ## Gemessen 1280 × 720: die Würfelkante (1,92 Welt) in Display-Pixeln.
 const CELL := Vector2(72.0, 72.0)
@@ -95,7 +95,7 @@ func test_stamp_options_show_print_and_bar_without_label() -> void:
 		assert_almost_eq(view.bed_rect(i).size, PackChoiceView.bed_px(CELL.x), Vector2.ONE * 0.01, "der Riegel behält sein Maß")
 		assert_false(view.bed_rect(i).intersects(view.grid_rect(i)))
 
-## Seelen-Stempel: kein Druck, das Schild nennt nur die Seele; die Auskunft heißt sie Seele, ohne Lager-Zeile.
+## Essenz-Stempel: kein Druck, das Schild nennt nur die Essenz; die Auskunft heißt sie Essenz, ohne Lager-Zeile.
 func test_soul_options_show_only_bar_and_name() -> void:
 	var view := _page_view()
 	var choice := _card_choice(CardPack.SORT_SOUL)
@@ -109,7 +109,7 @@ func test_soul_options_show_only_bar_and_name() -> void:
 	assert_true(view.bay_rect(0).encloses(view.bed_rect(0)), "Bett in seiner Bucht")
 	view.magazin_counts = [3, 1, 0, 2, 4]
 	view._on_slot_hover(0, true)
-	assert_string_contains(view.info_text(), "Seele")
+	assert_string_contains(view.info_text(), "Essenz")
 	assert_false(view.info_text().contains(Pack.SHELF_NAME_SPECIAL))
 	assert_false(view.info_text().contains("Im Lager:"))
 
@@ -218,7 +218,7 @@ func test_cards_speak_their_name_and_cell() -> void:
 	assert_string_contains(view.info_text(), "Zelle 1")
 	assert_string_contains(view.info_text(), StampShapeView.cell_hint(StampShapeView.entry(stamp, 0)))
 
-## Das Seelen-Paket öffnet hier wie jedes Stempel-Paket: drei Seelen-Stempel, Wahl 1.
+## Das Essenz-Paket öffnet hier wie jedes Stempel-Paket: drei Essenz-Stempel, Wahl 1.
 func test_a_soul_pack_opens_as_cards() -> void:
 	var view := _page_view()
 	var choice := _card_choice(CardPack.SORT_SOUL)
@@ -227,7 +227,7 @@ func test_a_soul_pack_opens_as_cards() -> void:
 	assert_eq(view.mode(), PackChoiceView.MODE_CARDS)
 	for i in choice.option_count():
 		var card := choice.options[i] as Pack
-		assert_true(card.targets_die(), "eine Seelen-Stempel")
+		assert_true(card.targets_die(), "eine Essenz-Stempel")
 		assert_eq(StampShapeView.soul_id(StampShapeView.face_of(card)), card.essence_id)
 	assert_eq(view.counter_text(), "Wähle 1 von 3")
 

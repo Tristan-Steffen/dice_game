@@ -97,7 +97,7 @@ func test_the_die_speaks_through_its_card() -> void:
 	assert_false(view.die_card().visible)
 	assert_true((view.get_node("Titel") as Label).visible, "ohne Würfel sprechen die Zeilen")
 
-## Ein Würfel OHNE Seele heißt "Normal".
+## Ein Würfel OHNE Essenz heißt "Normal".
 func test_a_soulless_die_is_not_blank() -> void:
 	await wait_frames(2)
 	var die := DieDefinition.standard()
@@ -106,9 +106,9 @@ func test_a_soulless_die_is_not_blank() -> void:
 	assert_eq(String(info["title"]), "Normal")
 	view.set_die(die)
 	assert_true(view.die_card().visible)
-	assert_eq((view.die_card().get_node("Seele/Name") as Label).text, "Normal")
+	assert_eq((view.die_card().get_node("Essenz/Name") as Label).text, "Normal")
 
-## Der Titel eines Würfels ist der Name seiner Seele.
+## Der Titel eines Würfels ist der Name seiner Essenz.
 func test_die_info_names_the_soul() -> void:
 	var die := DieDefinition.standard()
 	var essence: Essence = Essence.all()[0]

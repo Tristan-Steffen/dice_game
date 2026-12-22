@@ -401,9 +401,6 @@ func _on_farkle(_forgivable: bool, cause: String) -> Dictionary:
 	if _round_should_end():
 		_ended = true
 	else:
-		var income := CharmEffects.farkle_survival_income(ids)
-		if income > 0:
-			run.add_money(income)
 		_start_new_hand()
 	var out := _result(true, false, cause)
 	out["fumble_booking"] = last_fumble
@@ -622,11 +619,10 @@ func take(slots: Array[int]) -> Dictionary:
 	hands_taken += 1
 	var old_total := hand_total
 	var new_total: float = hand_total + float(breakdown["total"])
-	run.tax_side_bets(hand_slots.size())
 	_book_take_ceremony(breakdown, key)
 	hand_total = new_total
 	run.pay_overcharge(old_total, new_total)
-	var gems := run.pay_hand_gems(float(breakdown["total"]))
+	var gems := run.pay_hand_gems(float(breakdown["total"]), null, hand_slots.size())
 	best_hand_score = maxf(best_hand_score, float(breakdown["total"]))
 	var participating: Array[int] = scored_slots.duplicate()
 	var combination: Array[int] = []
@@ -847,7 +843,6 @@ func finish_round() -> Dictionary:
 		var stats := side_bet_stats()
 		stats["cleared"] = true
 		run.resolve_side_bets(stats)
-		run.last_side_bet_refund = {}
 	var ids := run.charm_ids()
 	run.apply_encore(stages)
 	last_rig_income = run.round_end_rig_income()
@@ -871,12 +866,12 @@ func finish_round() -> Dictionary:
 func _book_round_end_charms(ids: Array[String], penny_basis: int) -> void:
 	var amounts := {}
 	for entry in CharmEffects.round_end_income_entries(run.money, penny_basis, ids,
-			run.old_penny_payouts, run.owned_packs.size(), run.farkle_count):
+			run.old_penny_payouts, run.owned_packs.size()):
 		amounts[int(entry["charm_index"])] = int(entry["amount"])
 	for j in ids.size():
 		match ids[j]:
 			Charm.INTEREST_PENNY, Charm.OLD_PENNY, Charm.EMERGENCY_FUND, \
-					Charm.DEPOSIT_SHELF, Charm.FUMBLE_PENSION:
+					Charm.DEPOSIT_SHELF:
 				if amounts.has(j):
 					run.add_money(amounts[j])
 			Charm.STAMP_MACHINE:

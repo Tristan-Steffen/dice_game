@@ -192,7 +192,7 @@ func test_wraparound_flips_at_the_exact_limit_once_per_leg() -> void:
 func test_backup_patches_shape_the_pot() -> void:
 	run.rig.add(Expansion.BACKUP)
 	assert_true(run.rig.lever_deal_allowed(), "ohne Cold Storage gibt es den Hebel")
-	assert_almost_eq(run.pot_loss(), ExpansionRig.BACKUP_POT_LOSS, 0.001)
+	assert_almost_eq(float(run.next_fumble_cost()["share"]), ExpansionRig.FUMBLE_GEM_STEP * ExpansionRig.BACKUP_LOSS_FACTOR, 0.001)
 	_install(Patch.INCREMENT, 1)
 	_install(Patch.SNAPSHOT, 1)
 	assert_almost_eq(run.pot_deposit_bonus(), float(Patch.CATALOG[Patch.INCREMENT]["values"][0]) / 100.0, 0.0001)
@@ -225,7 +225,18 @@ func test_snapshot_raises_the_value_and_lifts_a_tier() -> void:
 	var r := run.take_pot()
 	assert_eq(int(r["value"]), boosted)
 	assert_eq(int(r["spent"]), 1700)
-	assert_eq(run.pot.value(), 37, "60 Rest, auf den echten Wert zurückgerechnet")
+	assert_eq(run.pot.value(), 0)
+	assert_eq(Pot.value_of(r["expired"]), 37, "60 Rest, auf den echten Wert zurückgerechnet")
+
+func test_the_gap_counts_real_gems_under_a_snapshot() -> void:
+	_install(Patch.SNAPSHOT, 2, LEG)
+	run.pot.gems[100] = 1
+	var gap: Dictionary = run.pot_state()["next_gap"]
+	assert_eq(int(gap["tier"]), Pack.RARITY_COMMON)
+	run.pot.gems[1] = int(gap["gems"]) - 1
+	assert_eq(run.pot_state()["counts"], [0, 0, 0, 0] as Array[int], "eins zu wenig")
+	run.pot.gems[1] += 1
+	assert_eq(run.pot_state()["counts"], [0, 0, 0, 1] as Array[int])
 
 func test_live_system_is_never_taken_and_clears_each_leg() -> void:
 	_install(Patch.LIVE_SYSTEM)
@@ -235,6 +246,7 @@ func test_live_system_is_never_taken_and_clears_each_leg() -> void:
 	assert_false(run.pot_payout_pending, "auch nach dem Boss nicht")
 	assert_true(run.take_pot().is_empty())
 	assert_eq(run.pot_state()["counts"], [0, 0, 0, 0] as Array[int], "die Tafel kauft nichts")
+	assert_true((run.pot_state()["next_gap"] as Dictionary).is_empty())
 	var held := run.pot.gems.duplicate()
 	run.advance_round()
 	assert_true(run.pot.is_empty(), "nach dem Boss beginnt er leer")
@@ -372,6 +384,64 @@ func test_round_end_income_is_booked_once() -> void:
 	assert_gte(run.money - before, 3)
 	assert_true(run.round_end_rig_income().is_empty(), "einmal je Runde")
 
+# --- Boss-Konditionen und Ketten ---
+
+func test_all_in_is_never_offered_with_the_bootloader() -> void:
+	seed(5)
+	var seen := {}
+	for i in 150:
+		run._roll_boss_offer()
+		seen[run.boss_offer["clause"]] = true
+	assert_true(seen.has(DealClause.ALL_IN), "ohne Bootloader liegt All in aus")
+	run.rig.add(Expansion.BOOTLOADER)
+	for i in 150:
+		run._roll_boss_offer()
+		assert_ne(String(run.boss_offer["clause"]), DealClause.ALL_IN)
+
+## Ein Würfel neu geworfen, fünf gehalten.
+func _swap_one(rng_seed: int) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = rng_seed
+	run.begin_hand()
+	var defs: Array = []
+	for i in 6:
+		defs.append(DieDefinition.fixed(3, "fest"))
+	return run.note_throw({"defs": defs, "faces_before": [0, 0, 0, 0, 0, 0], "faces": [1, 1, 1, 1, 1, 1],
+		"thrown": [0], "kept": [1, 2, 3, 4, 5], "order": [0, 1, 2, 3, 4, 5], "rng": rng})
+
+func test_binary_tree_fires_kept_dice_on_a_hot_swap() -> void:
+	run.rig.add(Expansion.HOT_SWAP)
+	_install(Patch.BINARY_TREE)
+	_install(Patch.STACK_DEPTH)
+	_install(Patch.THROUGHPUT, 1, LEG)
+	var depth := run.rig.sum(Patch.STACK_DEPTH)
+	var through := run.rig.sum(Patch.THROUGHPUT) / 100.0
+	var kept_hits := 0
+	for n in 60:
+		var result := _swap_one(n)
+		var fires: Array = result["fires"]
+		var booking: Dictionary = result["booking"]
+		assert_eq(fires.size(), 1 + roundi(float(booking["mult"]) / depth), "jedes Kettenglied löst aus")
+		var given := 0
+		for fire: Dictionary in fires:
+			if int(fire["slot"]) == 0:
+				given += 1
+			else:
+				kept_hits += 1
+				assert_true(fire["chained"])
+		assert_almost_eq(float(booking["base"]), 3.0 * fires.size() + 3.0 * given * through, 0.001,
+			"Durchsatz nur auf abgegebene Augen")
+	assert_gt(kept_hits, 0)
+
+func test_loop_counter_fires_the_whole_hand_on_a_hot_swap() -> void:
+	run.rig.add(Expansion.HOT_SWAP)
+	_install(Patch.LOOP_COUNTER)
+	run.rig.loop_count = ExpansionRig.LOOP_EVERY - 1
+	var slots := {}
+	for fire: Dictionary in _swap_one(1)["fires"]:
+		slots[int(fire["slot"])] = true
+	assert_eq(slots.size(), 6)
+
 # --- Ein ganzer Lauf ---
 
 func test_a_whole_run_of_five_bosses() -> void:
@@ -383,10 +453,9 @@ func test_a_whole_run_of_five_bosses() -> void:
 		rounds += 1
 		engine.begin_round()
 		if engine.boss_pending:
-			# Feste gerade Würfel: ungerade Parität wertet nichts, All-in verträgt keinen Bootloader.
+			# Feste gerade Würfel: ungerade Parität wertet nichts.
 			var clause := String(run.boss_offer["clause"])
-			if postpones == 0 or clause == DealClause.TILTED_FLOOR \
-					or (clause == DealClause.ALL_IN and run.rig.has(Expansion.BOOTLOADER)):
+			if postpones == 0 or clause == DealClause.TILTED_FLOOR:
 				postpones += 1
 				assert_true(engine.postpone_boss())
 			else:

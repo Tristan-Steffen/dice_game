@@ -14,7 +14,7 @@ func _shaft(covered := true) -> LiftShaftView:
 	shaft.setup(Vector3.ZERO, POOL_HALF, _tray_depth())
 	shaft.order_skin(PlaceholderTexture2D.new())
 	if covered:
-		shaft.order_cover("", Color.AQUA)
+		shaft.order_cover(Color.AQUA)
 	return shaft
 
 ## Dieselbe Rechnung wie scene_root._tray_shaft_depth.
@@ -34,8 +34,6 @@ func test_das_oeffnungsband_traegt_einen_schwebenden_wuerfel() -> void:
 		"und ihr Öffnungsband höher als der schwebende Würfel")
 	assert_almost_eq(shaft.park_y(), shaft.depth, 0.0001,
 		"der Park steht auf der Anzeige-Tiefe")
-	assert_almost_eq(shaft.travel_share, 1.0, 0.0001,
-		"die Würfel-Bühnen bestellen keine Tieffahrt - hier steht keine Nachbargrube")
 
 # --- Der Park nimmt seinen TRÄGER mit und läßt ihn SICHTBAR stehen -------------
 

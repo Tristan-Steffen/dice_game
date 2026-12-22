@@ -1,7 +1,7 @@
 class_name DiceOffer
 extends RefCounted
-## Würfel-Vorlagen, der Augen-Rahmen der Fortschrittsstufe und der Zug der SEELEN
-## (Seelen-Karten, Seelen-Pakete). Würfel werden nicht mehr verkauft.
+## Würfel-Vorlagen, der Augen-Rahmen der Fortschrittsstufe und der Zug der ESSENZEN
+## (Essenz-Karten, Essenz-Pakete). Würfel werden nicht mehr verkauft.
 
 ## Vorlagen: values = erlaubte Augenzahlen je Seite; pasch=true erzeugt gehäufte hohe Seiten.
 const TEMPLATES := [
@@ -82,10 +82,10 @@ static func _scaled_face(value: int, factor: float) -> int:
 ## Essenzen liegen NIE im normalen Handel; Unikate nur einzeln und nur, solange
 ## der Spieler keins besitzt (dieselbe Ausschluss-Regel wie bei den Charms).
 ## guaranteed überspringt den Chancen-Wurf (Prämien-Würfel tragen immer eine
-## Seele). Die Unikat-Sperre gilt weiter - läuft der Topf dadurch
-## leer, rückt ein NICHT-Unikat nach, statt den Würfel seelenlos zu lassen.
-## chance/boost: die Seelen-Regel des Ladens (Seelenmarkt, Seelenlos); boost hebt das
-## Gewicht jeder Seele über "häufig".
+## Essenz). Die Unikat-Sperre gilt weiter - läuft der Topf dadurch
+## leer, rückt ein NICHT-Unikat nach, statt den Würfel essenzlos zu lassen.
+## chance/boost: die Essenz-Regel des Ladens (Seelenmarkt, Seelenlos); boost hebt das
+## Gewicht jeder Essenz über "häufig".
 static func roll_essence(owned_essences: Array[String] = [], allow_unique: bool = true,
 		guaranteed: bool = false, chance: float = ESSENCE_CHANCE, boost: float = 1.0) -> String:
 	if not guaranteed and randf() >= chance:
@@ -115,35 +115,9 @@ static func _essence_weight(essence: Essence, boost: float) -> float:
 	var weight := float(ESSENCE_RARITY_WEIGHTS.get(essence.rarity, 1))
 	return weight * boost if essence.rarity != Essence.Rarity.COMMON else weight
 
-## Wett-Gewinn: ab diesem Gewinnwert (in $) trägt die Seelen-Karte diese Seltenheit.
-const BET_SOUL_STEPS := [[32, Essence.Rarity.LEGENDARY], [20, Essence.Rarity.EPIC],
-	[12, Essence.Rarity.RARE]]
+# --- ESSENZ-PAKETE ---------------------------------------------------------------------
 
-## Seltenheit der Seelen-Karte einer Wette zum Gewinnwert (-1 = gewöhnlich).
-static func bet_soul_rarity(value: int) -> int:
-	for step: Array in BET_SOUL_STEPS:
-		if value >= int(step[0]):
-			return int(step[1])
-	return -1
-
-## Eine handelbare Seele GENAU dieser Seltenheit; ist der Topf leer (Unikate im
-## Besitz), eine Seltenheit tiefer.
-static func roll_essence_of_rarity(owned_essences: Array[String], rarity: int) -> String:
-	for r in range(rarity, -1, -1):
-		var pool: Array[Essence] = []
-		for essence in Essence.tradeable():
-			if int(essence.rarity) != r:
-				continue
-			if essence.unique and owned_essences.has(essence.id):
-				continue
-			pool.append(essence)
-		if not pool.is_empty():
-			return pool.pick_random().id
-	return ""
-
-# --- SEELEN-PAKETE ---------------------------------------------------------------------
-
-## Die Seltenheiten der Optionen eines Seelen-Pakets: eine in der Seltenheit des Pakets, zwei
+## Die Seltenheiten der Optionen eines Essenz-Pakets: eine in der Seltenheit des Pakets, zwei
 ## höchstens so selten; das Hinterzimmer würfelt alle drei ab selten.
 static func soul_pack_rarities(card_pack: CardPack, rng: RandomNumberGenerator = null) -> Array[int]:
 	var out: Array[int] = []
@@ -156,7 +130,7 @@ static func soul_pack_rarities(card_pack: CardPack, rng: RandomNumberGenerator =
 			out.append(_roll_rarity(int(Essence.Rarity.COMMON), card_pack.rarity, rng))
 	return out
 
-## Die drei Seelen-Karten eines Seelen-Pakets: ohne Dublette, kein Unikat aus owned und
+## Die drei Essenz-Karten eines Essenz-Pakets: ohne Dublette, kein Unikat aus owned und
 ## keines zweimal. owned = GameRun.owned_essence_ids (Würfel UND Karten).
 static func roll_soul_cards(card_pack: CardPack, owned: Array[String],
 		rng: RandomNumberGenerator = null) -> Array[Pack]:
@@ -176,7 +150,7 @@ static func roll_soul_cards(card_pack: CardPack, owned: Array[String],
 		out.append(Pack.essence_card(soul))
 	return CardPack.shuffled(out, rng)
 
-## Eine handelbare Seele GENAU dieser Seltenheit, kein Unikat aus owned ("" = keine).
+## Eine handelbare Essenz GENAU dieser Seltenheit, kein Unikat aus owned ("" = keine).
 static func roll_tradeable_soul(owned: Array[String], rarity: int,
 		rng: RandomNumberGenerator = null) -> String:
 	var pool: Array[Essence] = []
@@ -187,12 +161,7 @@ static func roll_tradeable_soul(owned: Array[String], rarity: int,
 		return ""
 	return pool[mini(int(_unit(rng) * pool.size()), pool.size() - 1)].id
 
-## Eine Seelen-Karte genau dieser Seltenheit (Wett-Gewinn); null = Topf leer.
-static func soul_card_of_rarity(owned: Array[String], rarity: int) -> Pack:
-	var soul := roll_essence_of_rarity(owned, rarity)
-	return Pack.essence_card(soul) if soul != "" else null
-
-## Eine Seele dieser Seltenheit; leer weicht sie nach unten bis floor, dann nach oben aus.
+## Eine Essenz dieser Seltenheit; leer weicht sie nach unten bis floor, dann nach oben aus.
 static func _soul_for(rarity: int, floor_rarity: int, secret: bool, taken: Array[String],
 		chosen: Array[String], rng: RandomNumberGenerator) -> String:
 	var order: Array[int] = []

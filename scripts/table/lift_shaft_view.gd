@@ -22,15 +22,11 @@ extends Node3D
 ## 16 Lichter), das Ruhelicht bleibt gedämpft, und gespiegelt wird nichts - ein
 ## Loch hat kein Spiegelbild.
 ## Neben "zu" und "fährt" kennt er einen dritten Zustand: den PARK - Loch offen,
-## Plattform auf der ANZEIGE-Tiefe, Ware sichtbar darin (park_hard/run_park/run_rise/
-## run_leave_park). Das ist ein ENDZUSTAND, den der Wirt jederzeit hart schreiben darf.
-## Zum EIN- und AUSFAHREN darf er TIEFER sinken als der Park steht (travel_share): die
-## Band-Ebene liegt dann unter der Sohle der Nachbargrube, und wartende Ware kann in
-## deren offenem Loch nicht mehr erscheinen. Das Gruben-BILD bleibt davon unberührt.
+## Plattform unten, Ware sichtbar darin (park_hard/run_park/run_rise). Das ist ein
+## ENDZUSTAND, den der Wirt jederzeit hart schreiben darf.
 ## Über der geparkten Grube liegt der SCHIRM: zwei fast durchsichtige Paneele, die
 ## aus linker und rechter Wand herausfahren und sich in der Mitte treffen. Er wird
-## von draußen BESTELLT (order_cover für die Gewinn-Zeile, order_cover_goal für die
-## STEHENDE Bedingungs-Zeile) - eine Auslage ohne Bestellung baut keinen. Bestellt
+## von draußen BESTELLT (order_cover) - eine Auslage ohne Bestellung baut keinen. Bestellt
 ## werden kann auch seine ANZEIGE-HAUT (order_cover_skin): dann trägt das
 ## geschlossene Glas eine von draußen gemeldete Anzeige - fertiges Material samt
 ## eigenem Alpha, der Schacht mischt sich nicht ein.
@@ -139,35 +135,6 @@ const COVER_TIME := 0.24
 const COVER_ALPHA := 0.13
 const COVER_EMISSION_ENERGY := 0.85
 
-## Die Aufschrift des Schirms: EIN Label, flach auf den Paneelen, in Tisch-
-## Leserichtung, das ZWEI Zeilen trägt. Steht eine BEDINGUNG an, ist sie sichtbar,
-## sobald der Schirm ausgefahren ist; der Zeiger schaltet auf die GEWINN-Zeile um.
-## Ohne bestellte Bedingung bleibt die alte Regel: ohne Zeiger sagt der Deckel nichts.
-const COVER_FONT := 64
-## Anteil der Grube, den die Zeile höchstens einnimmt: längs (Welt-Z) ihre Breite,
-## quer (Welt-X) ihre Zeilenhöhe. Der kleinere der beiden Grade gewinnt.
-const COVER_TEXT_SHARE := 0.80
-const COVER_LINE_SHARE := 0.30
-## Und wieviele Zeilen sie höchstens umbricht: eine lange Gewinn-Zeile (der
-## Press-Schub nennt Limit UND Chance) schrumpfte einzeilig zur Unlesbarkeit.
-const COVER_LINES := 2
-const COVER_OUTLINE := 14
-const COVER_HOVER_TIME := 0.18
-## Die Zeile trägt IMMER dasselbe helle Gold - der Akzent der Wette bleibt am Saum des
-## Schirms. Überhellt aus der Haus-Goldquelle, damit sie über der Ware leuchtet.
-const COVER_TEXT_GAIN := 1.6
-## Ihr Umriß ist ein DUNKLES Gold derselben Familie: er trägt den Kontrast über heller
-## Ware (dem Chip-Stapel), und im Einblenden liest zu keinem Zeitpunkt etwas Schwarzes.
-const COVER_OUTLINE_GAIN := 0.45
-## Die STEHENDE Bedingungs-Zeile trägt dagegen den GEMELDETEN Ton (grün/rot/neutral) -
-## sie sagt einen Zustand, kein Geld. Dieselbe Familie, nur überhellt bzw. gedunkelt.
-const COVER_GOAL_TEXT_GAIN := 1.35
-const COVER_GOAL_OUTLINE_GAIN := 0.30
-## Ihr AUFLEUCHTEN, wenn eine Steuer-Buchung als Meteor eintrifft: kurz heller, dann
-## zurück in den gemeldeten Ton.
-const COVER_FLASH_GAIN := 2.2
-const COVER_FLASH_TIME := 0.5
-
 ## Die WANDHAUT und ihre BLENDEN. Die Haut ist eine gemeldete Textur; ihr WELTMASS ist
 ## eine Kachel, und weil sie per Welt-Triplanar liegt, gibt es keine UV-Naht und keinen
 ## Maßstabssprung zwischen Seitenwand, Sturz und Blende. Die Kachel trägt vier Lichtleisten,
@@ -193,48 +160,20 @@ const SHUTTER_TIME := 0.22
 signal opened(at: Vector3, half_extents: Vector2)
 signal closed
 
-## Wie lange EIN Zyklus dauert - der ehrliche Deckel jedes Auftritts.
-static func cycle_time() -> float:
-	return SINK_TIME + PUSH_TIME + LIFT_TIME + DIP_TIME
-
-## Der TAUSCH ist derselbe Zyklus: der Einschub trägt nur zwei Fuhren statt einer -
-## die alte hinaus, die neue herein, EIN Band-Schritt.
-static func swap_cycle_time() -> float:
-	return SINK_TIME + PUSH_TIME + LIFT_TIME + DIP_TIME
-
-## Und der ABGANG ebenso - nur fährt die Platte am Ende LEER herauf.
-static func exit_cycle_time() -> float:
-	return SINK_TIME + PUSH_TIME + LIFT_TIME + DIP_TIME
-
 ## Wann das gekaufte Stück AUSSER SICHT ist: nach Senken und Band-Schritt. Dort
 ## startet seine Lieferung - auf die leer hochfahrende Sektion wartet kein Komet.
 static func take_out_time() -> float:
 	return SINK_TIME + PUSH_TIME
 
-## Die drei PARK-Fahrpläne kennen ZWEI Ebenen - den Parkstand und die Band-Ebene -,
-## und ob die auseinanderliegen, weiß nur der einzelne Schacht. Ihre Deckel hängen
-## darum an ihm, nicht an der Klasse.
-## Der PARK-Zyklus: gesenkt auf die Band-Ebene, ein Band-Schritt, zurück auf den
-## Parkstand - und dort bleibt es; zuletzt fährt der Schirm aus. Fallen beide Ebenen
-## zusammen, entfällt der Hub. Ohne bestellten Schirm ist die Fahrt kürzer.
-func park_cycle_time() -> float:
-	return SINK_TIME + PUSH_TIME + _park_leg(LIFT_TIME) + COVER_TIME
+## Der PARK-Zyklus: senken, ein Band-Schritt, und dort bleibt es; zuletzt fährt der
+## Schirm aus. Ohne bestellten Schirm ist die Fahrt kürzer.
+static func park_cycle_time() -> float:
+	return SINK_TIME + PUSH_TIME + COVER_TIME
 
 ## Die AUFFAHRT aus dem Park kennt weder Senken noch Band-Schritt - nur der Schirm
-## muss zuerst fort, sonst stieße die Ware ihn durch. Sie läuft vom Parkstand bündig
-## herauf und weiß von der Band-Ebene nichts.
+## muss zuerst fort, sonst stieße die Ware ihn durch.
 static func rise_cycle_time() -> float:
 	return COVER_TIME + LIFT_TIME + DIP_TIME
-
-## Der ABGANG aus dem Park: Schirm ein, hinunter auf die Band-Ebene, ein Band-Schritt,
-## dann hebt die LEERE Platte.
-func leave_park_time() -> float:
-	return COVER_TIME + _park_leg(SINK_TIME) + PUSH_TIME + LIFT_TIME + DIP_TIME
-
-## Ein Schlag, den es nur mit Tieffahrt gibt: liegen Park und Band-Ebene aufeinander,
-## ist der Weg dazwischen null und der Schlag fällt aus.
-func _park_leg(beat: float) -> float:
-	return beat if park_rise() > 0.001 else 0.0
 
 var _wall_material: StandardMaterial3D
 var _cavity_material: StandardMaterial3D
@@ -258,23 +197,12 @@ var cavity_reach := 0.0
 var front_cavity_reach := 0.0
 ## Trägt der Schacht den türkisen Saum? Der Schluck nicht.
 var glow_rim := true
-## Wieviel TIEFER als der Parkstand die Maschine zum EIN- und AUSFAHREN sinkt (1 = gar
-## nicht). GEMELDET von draußen wie cavity_reach: nur eine Grube, die OFFEN stehen
-## bleibt, hat eine Nachbarin, in deren Loch die wartende Ware sonst erscheint - der
-## Hohlraum ist kürzer als ein Stück, also ragt es hinaus. Auf doppelter Fahrt-Tiefe
-## liegt es unter der Sohle der Nachbarin. Die ANZEIGE-Tiefe (der Park) bleibt davon
-## unberührt: sie ist das sichtbare Gruben-Bild.
-var travel_share := 1.0
-## Ein flacherer PARK als die Schachttiefe (0 = depth): die wartende Ware steht höher,
-## Fahrt-Ebene und Öffnungsbänder bleiben, wie sie sind.
-var park_depth := 0.0
 
 var _platform: Node3D
 ## Mit welcher Reichweite und welcher Fahrt-Tiefe der stehende Körper gebaut wurde -
 ## sonst bliebe eine geänderte Meldung unbeachtet.
 var _built_reach := -1.0
 var _built_front_reach := -1.0
-var _built_travel := -1.0
 ## So tief unter der Schnittkante beginnt der HINTERE Hohlraum: liegt hinter dem Schacht
 ## ein versenkter Boden (Wurfgrube), ragte er sonst als dunkler Kasten darüber.
 var back_cavity_sink := 0.0
@@ -293,31 +221,15 @@ var _cover_skin: MeshInstance3D
 ## trägt ihr eigenes Per-Pixel-Alpha - der Schacht mischt sich nicht ein.
 var cover_skin: Material = null
 
-## Der SCHIRM, sofern bestellt: seine Gewinn-Zeile und der Akzent seiner Wette.
-var cover_text := ""
+## Der SCHIRM, sofern bestellt: sein Glas-Ton.
 var cover_tint := GLOW_COLOR
-## Und die STEHENDE Zeile darunter (leer = keine): die Bedingung samt Live-Stand, im
-## gemeldeten Zustands-Ton. Der Schacht formuliert nichts, er bekommt sie fertig.
-var cover_goal := ""
-var cover_goal_tint := GLOW_COLOR
-## Welche der beiden zuletzt auf dem Label stand - der Wechsel am Hover-Schwellwert
-## schreibt Text, Grad und Ton neu, jedes andere Bild nur das Alpha.
-var _cover_shown := ""
 var _cover_wanted := false
 var _cover: Node3D
 var _cover_left: Node3D
 var _cover_right: Node3D
-var _cover_label: Label3D
 var _cover_material: StandardMaterial3D
-## 0 = in der Wand, 1 = geschlossen. Und wieviel von der Aufschrift zu sehen ist -
-## dazu, wohin sie GEFÜHRT wird. Kein Tween: die Zeile wird je Bild gefragt, und ein
-## Tween, den jedes Bild neu startet, kommt nie an (er kriecht exponentiell).
+## 0 = in der Wand, 1 = geschlossen.
 var _cover_share := 0.0
-var _hover_share := 0.0
-var _hover_goal := 0.0
-## Das Aufleuchten der stehenden Zeile: 1 = frisch eingeschlagen, 0 = Ruhelicht.
-var _goal_flash := 0.0
-var _flash_tween: Tween
 
 ## Die WANDHAUT, sofern bestellt, und die beiden Blenden, die sie mitträgt.
 var wall_skin: Texture2D = null
@@ -332,18 +244,6 @@ var _front_open := 0.0
 func _init(shaft_name := "LiftShaft") -> void:
 	name = shaft_name
 	visible = false  # die Maschine existiert nur während eines Auftritts
-	set_process(false)  # nur die Schirm-Zeile braucht einen Takt, und nur unterwegs
-
-## Der EINZIGE Takt der Maschine: die Aufschrift des Schirms läuft je Bild ein Stück
-## auf ihr Ziel zu. Angekommen legt sie sich selbst still.
-func _process(delta: float) -> void:
-	if not _cover_wanted or is_equal_approx(_hover_share, _hover_goal):
-		set_process(false)
-		return
-	_set_hover_share(move_toward(_hover_share, _hover_goal,
-		delta / maxf(COVER_HOVER_TIME, 0.0001)))
-	if is_equal_approx(_hover_share, _hover_goal):
-		set_process(false)
 
 ## Einziger Eingang: Mitte auf dem Glas, halbe Ausdehnung in Welt-X/Welt-Z und die
 ## Fahrstrecke der Plattform. Idempotent - dieselben Maße bauen nicht neu.
@@ -354,7 +254,6 @@ func setup(at: Vector3, half_extents: Vector2, shaft_depth: float) -> void:
 			and is_equal_approx(depth, travel) and _platform != null \
 			and is_equal_approx(_built_reach, cavity_reach) \
 			and is_equal_approx(_built_front_reach, front_cavity_reach) \
-			and is_equal_approx(_built_travel, travel_share) \
 			and is_equal_approx(_built_back_sink, back_cavity_sink):
 		return
 	center = at
@@ -362,7 +261,6 @@ func setup(at: Vector3, half_extents: Vector2, shaft_depth: float) -> void:
 	depth = travel
 	_built_reach = cavity_reach
 	_built_front_reach = front_cavity_reach
-	_built_travel = travel_share
 	_built_back_sink = back_cavity_sink
 	global_position = center
 	for child in get_children():
@@ -372,7 +270,6 @@ func setup(at: Vector3, half_extents: Vector2, shaft_depth: float) -> void:
 	_cover = null
 	_cover_left = null
 	_cover_right = null
-	_cover_label = null
 	_cover_material = null
 	_cover_skin = null
 	# Und die Blenden ebenso - die Bestellung der Wandhaut überlebt, ihr Körper nicht.
@@ -414,48 +311,13 @@ func mouth_height() -> float:
 ## Wie tief die Plattform zum EIN- und AUSFAHREN fährt: die BAND-EBENE. Dasselbe Maß,
 ## um das die Ware unter ihrem Platz startet.
 func drop() -> float:
-	return depth * maxf(travel_share, 1.0)
+	return depth
 
-## Und wie tief sie im PARK stehen bleibt: auf der ANZEIGE-Tiefe - das ist das
-## sichtbare Gruben-Bild, und es hängt nie an der Fahrt.
+## Und wie tief sie im PARK stehen bleibt.
 func park_y() -> float:
-	return park_depth if park_depth > 0.0 and park_depth < depth else depth
-
-## Der Weg zwischen Band-Ebene und Parkstand. Ohne bestellte Tieffahrt ist er null,
-## dann fallen die beiden Ebenen zusammen wie eh und je.
-func park_rise() -> float:
-	return maxf(drop() - park_y(), 0.0)
+	return depth
 
 # --- Die Fahrt ------------------------------------------------------------------
-
-## Der ganze Auftritt als EIN Tween: Loch auf und bündige LEERE Platte senken, Ware
-## von hinten durch die Rückwandöffnung einschieben, Platte und Ware GEMEINSAM
-## heben, Loch zu. bodies und seats sind index-parallel, und seats sind die
-## FERTIGEN Plätze - der Endzustand steht längst, gefahren wird nur der Weg.
-## Zwei getrennte Tweens (Platte hier, Ware dort) liefen auseinander, und die Ware
-## steht auf der Platte.
-## riders/rider_seats sind die MITFAHRER: Ware, die auf der Plattform stehen bleibt.
-## Sie sinkt und hebt mit ihr, der Band-Schritt rührt sie nicht an - ohne das
-## schwebte ein bleibender Körper über dem offenen Loch.
-func run_cycle(bodies: Array, seats: Array, delay: float,
-		riders: Array = [], rider_seats: Array = []) -> Tween:
-	settle_hard()
-	if bodies.is_empty() or bodies.size() != seats.size() or _platform == null:
-		return null
-	if riders.size() != rider_seats.size():
-		riders = []
-		rider_seats = []
-	_stage_behind(bodies, seats)
-	_tween = create_tween()
-	_tween.tween_interval(maxf(delay, 0.0))
-	_tween.tween_callback(_open)
-	_together(riders, rider_seats, -drop(), SINK_TIME, Tween.TRANS_LINEAR,
-		Tween.EASE_IN_OUT)
-	_shutter_step(BAND_BACK, 0.0, 1.0, true)  # nur der EINGANG wird gebraucht
-	_belt_step([], [], 0.0, bodies, seats)
-	_lift_and_seat(bodies + riders, seats + rider_seats, BAND_BACK)
-	_tween.tween_callback(_shut)
-	return _tween
 
 ## Wartestellung hinter der Rückwand auf der Band-Ebene: dort deckt das opake
 ## Display jedes Stück, bis es hereinschiebt.
@@ -472,67 +334,6 @@ func _stage_parked(bodies: Array, seats: Array) -> void:
 		var body: Node3D = bodies[i]
 		if body != null and is_instance_valid(body):
 			body.global_position = (seats[i] as Vector3) - Vector3.UP * park_y()
-
-## Der WARENUMSCHLAG als EIN Förderband-Schritt: Loch auf, Platte und ALTE Ware
-## GEMEINSAM senken, dann fährt das Band einen Schritt weiter - die alten Stücke
-## gleiten vorn hinaus, WÄHREND die neuen von hinten auf ihre Plätze nachrücken,
-## gleiche Richtung, gleiche Dauer -, dann heben Platte und NEUE Ware, Loch zu.
-## Beide Fuhren legen genau exit_offset() zurück: ihr Abstand bleibt über die ganze
-## Fahrt derselbe, sie können sich nicht einholen.
-## on_swept meldet am Ende des Band-Schritts, dass die alte Ware draußen ist - dort
-## gibt der Wirt ihre Körper frei.
-func run_swap(old_bodies: Array, old_seats: Array, new_bodies: Array,
-		new_seats: Array, delay: float, on_swept := Callable(),
-		riders: Array = [], rider_seats: Array = []) -> Tween:
-	settle_hard()
-	if _platform == null or old_bodies.size() != old_seats.size() \
-			or new_bodies.size() != new_seats.size():
-		return null
-	if old_bodies.is_empty() and new_bodies.is_empty():
-		return null
-	if riders.size() != rider_seats.size():
-		riders = []
-		rider_seats = []
-	var ahead := exit_offset()
-	_stage_behind(new_bodies, new_seats)  # die alten stehen schon
-	_tween = create_tween()
-	_tween.tween_interval(maxf(delay, 0.0))
-	_tween.tween_callback(_open)
-	var bands := _bands_of(new_bodies, old_bodies)
-	# Senken MIT der alten Ware und den Mitfahrern: sie stehen auf der Platte.
-	_together(old_bodies + riders, old_seats + rider_seats, -drop(), SINK_TIME,
-		Tween.TRANS_LINEAR, Tween.EASE_IN_OUT)
-	_shutter_step(bands, 0.0, 1.0, true)
-	_belt_step(old_bodies, old_seats, ahead, new_bodies, new_seats)
-	if on_swept.is_valid():
-		_tween.tween_callback(on_swept)
-	_lift_and_seat(new_bodies + riders, new_seats + rider_seats, bands)
-	_tween.tween_callback(_shut)
-	return _tween
-
-## Der ABGANG: senken MIT der Ware, sie vorn hinausschieben, die Platte LEER wieder
-## bündig heben und das Loch schließen. Danach ist die Auslage leer - die Platte IST
-## die Fläche, also darf sie nicht unten stehen bleiben.
-func run_exit(bodies: Array, seats: Array, delay: float,
-		on_swept := Callable(), riders: Array = [], rider_seats: Array = []) -> Tween:
-	settle_hard()
-	if bodies.is_empty() or bodies.size() != seats.size() or _platform == null:
-		return null
-	if riders.size() != rider_seats.size():
-		riders = []
-		rider_seats = []
-	_tween = create_tween()
-	_tween.tween_interval(maxf(delay, 0.0))
-	_tween.tween_callback(_open)
-	_together(bodies + riders, seats + rider_seats, -drop(), SINK_TIME,
-		Tween.TRANS_LINEAR, Tween.EASE_IN_OUT)
-	_shutter_step(BAND_FRONT, 0.0, 1.0, true)  # es geht nur hinaus
-	_belt_step(bodies, seats, exit_offset(), [], [])
-	if on_swept.is_valid():
-		_tween.tween_callback(on_swept)
-	_lift_and_seat(riders, rider_seats, BAND_FRONT)
-	_tween.tween_callback(_shut)
-	return _tween
 
 ## Der KAUF: derselbe Zyklus, nur fährt die SEKTION unter dem gekauften Stück. Sie
 ## senkt sich MIT ihm, dann fährt es durch die HINTERE Öffnung ab - die
@@ -563,8 +364,7 @@ func run_take(bodies: Array, seats: Array, delay: float,
 
 ## Der PARK-ZYKLUS: wie der Warenumschlag, nur endet er UNTEN. Loch auf, Platte und
 ## alte Ware auf die BAND-EBENE senken, EIN Band-Schritt (die alte vorn hinaus, die
-## neue von hinten auf ihren Platz), dann zurück auf den PARKSTAND - und dort bleibt
-## es stehen: Loch OFFEN, die Ware sichtbar am Grubenboden. Zuletzt fährt der SCHIRM
+## neue von hinten auf ihren Platz) - und dort bleibt es stehen: Loch OFFEN, die Ware sichtbar am Grubenboden. Zuletzt fährt der SCHIRM
 ## aus beiden Wänden darüber. Das ist ein ENDZUSTAND, kein Zwischenschritt.
 func run_park(old_bodies: Array, old_seats: Array, new_bodies: Array,
 		new_seats: Array, delay: float, on_swept := Callable(),
@@ -591,9 +391,6 @@ func run_park(old_bodies: Array, old_seats: Array, new_bodies: Array,
 	_belt_step(old_bodies, old_seats, exit_offset(), new_bodies, new_seats)
 	if on_swept.is_valid():
 		_tween.tween_callback(on_swept)
-	# Aus der Tiefe zurück auf den Parkstand: nur DA ist die Grube so tief, wie sie
-	# aussieht. Ohne Tieffahrt liegen beide Ebenen aufeinander, der Schlag entfällt.
-	_park_step(new_bodies + riders, new_seats + rider_seats)
 	_cover_step(0.0, 1.0)  # zuletzt schiebt sich der Schirm über die Grube
 	# Im selben Schlag fallen die Bänder zu: die geparkte Grube steht auf allen vier
 	# Seiten geschlossen da. Ohne Schirm nimmt die Blende einen eigenen Schlag - er
@@ -613,34 +410,6 @@ func run_rise(bodies: Array, seats: Array, delay: float) -> Tween:
 	_cover_step(1.0, 0.0)  # erst der Deckel, dann die Ware - nichts durchstößt ihn
 	# Kein Band wird gebraucht: die Ware steht schon in der Grube und fährt gerade herauf.
 	_lift_and_seat(bodies, seats)
-	_tween.tween_callback(_shut)
-	return _tween
-
-## Der ABGANG aus dem Park: der Schirm fährt ein, dann geht die Ware UNTEN vorn hinaus,
-## ohne je aufzutauchen (sie steht ja schon auf Schachttiefe); danach hebt die leere
-## Platte bündig und das Loch schließt.
-func run_leave_park(bodies: Array, seats: Array, delay: float,
-		on_swept := Callable(), riders: Array = [], rider_seats: Array = []) -> Tween:
-	if _platform == null or bodies.size() != seats.size() or bodies.is_empty():
-		return null
-	if riders.size() != rider_seats.size():
-		riders = []
-		rider_seats = []
-	park_hard()
-	_stage_parked(bodies, seats)
-	_tween = create_tween()
-	_tween.tween_interval(maxf(delay, 0.0))
-	_cover_step(1.0, 0.0)
-	# Der AUSGANG öffnet im selben Schlag, in dem der Schirm einfährt - beides muß fort
-	# sein, bevor die Ware losfährt.
-	_shutter_step(BAND_FRONT, 0.0, 1.0, _cover_wanted)
-	# Und hinaus geht es auf der BAND-EBENE: das Öffnungsband sitzt dort, nicht am
-	# Parkstand. Ohne Tieffahrt entfällt der Schlag.
-	_dive_step(bodies + riders, seats + rider_seats)
-	_belt_step(bodies, seats, exit_offset(), [], [])
-	if on_swept.is_valid():
-		_tween.tween_callback(on_swept)
-	_lift_and_seat(riders, rider_seats, BAND_FRONT)
 	_tween.tween_callback(_shut)
 	return _tween
 
@@ -813,29 +582,16 @@ func _shutter_step(bands: int, from: float, to: float, beside: bool) -> void:
 # unter ein fremdes Loch reichen), parkt ein Paneel auf Länge NULL in seinem
 # Wandschlitz und rollt daraus hervor, statt in eine Tasche zu schieben.
 
-## Der Schirm wird BESTELLT - eine Auslage ohne Bestellung baut keinen. Der Schacht
-## kennt keine Wetten: WAS in der Grube liegt, meldet der Wirt als fertige Zeile.
-func order_cover(text: String, accent: Color) -> void:
+## Der Schirm wird BESTELLT - eine Auslage ohne Bestellung baut keinen.
+func order_cover(accent: Color) -> void:
 	var fresh := not _cover_wanted or _cover == null or not is_instance_valid(_cover)
-	var changed := text != cover_text or accent != cover_tint
 	_cover_wanted = true
-	cover_text = text
 	cover_tint = accent
 	if fresh:
 		_build_cover()
-	elif changed:
+	else:
 		_write_cover()
 	_seat_cover(_cover_share)
-
-## Die STEHENDE Zeile bestellen: die Bedingung der Wette samt Live-Stand, im
-## gemeldeten Ton. Sie hängt NICHT am Zeiger - sie steht, sobald der Schirm steht;
-## leer heißt, es gibt keine. Idempotent, und sie baut nichts neu.
-func order_cover_goal(text: String, tint: Color) -> void:
-	if text == cover_goal and tint == cover_goal_tint:
-		return
-	cover_goal = text
-	cover_goal_tint = tint
-	_write_cover()
 
 ## Die Bestellung zurücknehmen - der Körper geht mit ihr.
 func drop_cover() -> void:
@@ -843,21 +599,13 @@ func drop_cover() -> void:
 	_cover_skin_wanted = false  # die Anzeige-Haut gehört dem Schirm, nicht dem Schacht
 	cover_skin = null
 	_cover_skin = null
-	cover_text = ""
-	cover_goal = ""
-	_cover_shown = ""
-	set_process(false)
 	_cover_share = 0.0
-	_hover_share = 0.0
-	_hover_goal = 0.0
-	_kill_goal_flash()
 	if _cover != null and is_instance_valid(_cover):
 		remove_child(_cover)
 		_cover.queue_free()
 	_cover = null
 	_cover_left = null
 	_cover_right = null
-	_cover_label = null
 	_cover_material = null
 
 func has_cover() -> bool:
@@ -889,49 +637,6 @@ func cover_skin_shown() -> bool:
 func cover_share() -> float:
 	return _cover_share
 
-## Und wieviel von seiner Aufschrift zu sehen ist. Ohne stehende Zeile gilt die alte
-## Regel: ohne Zeiger nichts. MIT stehender Zeile ist der Hover-Weg der UMSCHALTER -
-## die Schrift steht links und rechts davon ganz da und geht am Schwellwert (0,5)
-## durch null, wo sie tauscht. EIN Label, EIN Fade, zwei Texte.
-func cover_text_share() -> float:
-	if cover_goal == "":
-		return _hover_share * _cover_share
-	return _cover_share * clampf(absf(_hover_share - 0.5) * 2.0, 0.0, 1.0)
-
-## Der Zeiger liegt über der Grube: die Zeile blendet ein. GEFRAGT je Bild vom Wirt,
-## wie jeder andere Griff auf dem Tisch - hier landet darum nur das ZIEL, geführt wird
-## je Bild (_process). Ein Tween wäre der falsche Träger: der Wirt fragt je Bild, jede
-## Frage startete ihn neu, und ein Neustart verwirft den Rest - die Zeile käme nie an.
-func set_cover_hovered(on: bool) -> void:
-	if not _cover_wanted:
-		return
-	_hover_goal = 1.0 if on else 0.0
-	if not is_equal_approx(_hover_share, _hover_goal):
-		set_process(true)
-
-func cover_hovered() -> bool:
-	return _hover_share > 0.5
-
-## Die STEHENDE Zeile leuchtet kurz auf - der Einschlag eines Steuer-Meteors. Ohne
-## bestellte Bedingung gibt es nichts zum Aufleuchten.
-func flash_cover_goal() -> void:
-	if not _cover_wanted or cover_goal == "":
-		return
-	if _flash_tween != null and _flash_tween.is_valid():
-		_flash_tween.kill()
-	_set_goal_flash(1.0)  # der Einschlag steht SOFORT, der Tween fährt nur zurück
-	_flash_tween = create_tween()
-	_flash_tween.tween_method(_set_goal_flash, 1.0, 0.0, COVER_FLASH_TIME) \
-		.set_trans(Tween.TRANS_SINE)
-
-## Wie hell die stehende Zeile gerade über ihrem Ruhelicht steht.
-func cover_goal_flash() -> float:
-	return _goal_flash
-
-func _set_goal_flash(value: float) -> void:
-	_goal_flash = clampf(value, 0.0, 1.0)
-	_sync_cover_label()
-
 ## Ein Schlag des Schirms im laufenden Fahrplan. Ohne Bestellung kostet er nichts -
 ## die Zyklus-Deckel rechnen ihn trotzdem mit, sie sind Decken, keine Versprechen.
 func _cover_step(from: float, to: float) -> void:
@@ -941,27 +646,12 @@ func _cover_step(from: float, to: float) -> void:
 		.set_trans(Tween.TRANS_SINE)
 
 ## Der harte Schreiber des Schirm-Zustands - jeder Abbruch und jeder Endzustand geht
-## durch ihn. Eingefahren nimmt er die Aufschrift mit: sie hinge sonst über nichts.
+## durch ihn.
 func _cover_hard(share: float) -> void:
-	if share <= 0.001:
-		set_process(false)
-		_hover_share = 0.0
-		_hover_goal = 0.0
-		_kill_goal_flash()
 	_seat_cover(share)
-
-## Das Aufleuchten hart zurücknehmen - der EINE Aufräum-Pfad nimmt es mit.
-func _kill_goal_flash() -> void:
-	if _flash_tween != null and _flash_tween.is_valid():
-		_flash_tween.kill()
-	_goal_flash = 0.0
 
 func _set_cover_share(share: float) -> void:
 	_seat_cover(share)
-
-func _set_hover_share(share: float) -> void:
-	_hover_share = clampf(share, 0.0, 1.0)
-	_sync_cover_label()
 
 func _seat_cover(share: float) -> void:
 	# Ungebeten gibt es keinen Schirm - und darum auch keinen Zustand, der einen
@@ -978,7 +668,6 @@ func _seat_cover(share: float) -> void:
 	if _cover_right != null and is_instance_valid(_cover_right):
 		_cover_right.scale.z = out
 	_seat_cover_skin()
-	_sync_cover_label()
 
 ## Die Anzeige liegt auf dem GESCHLOSSENEN Glas und sonst nirgends.
 func _seat_cover_skin() -> void:
@@ -986,24 +675,7 @@ func _seat_cover_skin() -> void:
 		return
 	_cover_skin.visible = _cover_skin_wanted and _cover_share > 0.999
 
-func _sync_cover_label() -> void:
-	if _cover_label == null or not is_instance_valid(_cover_label):
-		return
-	if _cover_key() != _cover_shown:
-		_paint_cover_line()  # der Zeiger hat die Zeile getauscht
-	var seen := cover_text_share()
-	_cover_label.visible = seen > 0.004
-	_paint_cover_colors(seen)
-
-## Welche Zeile gerade gilt: ohne Zeiger die Bedingung, mit Zeiger der Gewinn.
-func _cover_on_goal() -> bool:
-	return cover_goal != "" and not cover_hovered()
-
-func _cover_key() -> String:
-	return ("goal:" if _cover_on_goal() else "prize:") \
-		+ (cover_goal if _cover_on_goal() else cover_text)
-
-## Der Körper des Schirms - je Wand ein Halter, dazwischen die eine Aufschrift.
+## Der Körper des Schirms - je Wand ein Halter.
 func _build_cover() -> void:
 	if _cover != null and is_instance_valid(_cover):
 		remove_child(_cover)
@@ -1019,23 +691,6 @@ func _build_cover() -> void:
 	var reach := maxf(half.y, 0.001)
 	_cover_left = _build_cover_wing("Links", -1.0, reach)
 	_cover_right = _build_cover_wing("Rechts", 1.0, reach)
-	_cover_label = Label3D.new()
-	_cover_label.name = "Aufschrift"
-	_cover_label.font_size = COVER_FONT
-	_cover_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_cover_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	# Der Prepass schreibt Tiefe (die Ziffern-Lehre der Würfel), damit die Zeile über
-	# dem Glas und über der Ware sauber sortiert; die niedrige Schwelle läßt das
-	# Einblenden trotzdem WEICH laufen, statt es hart umzuschalten.
-	_cover_label.alpha_cut = Label3D.ALPHA_CUT_OPAQUE_PREPASS
-	_cover_label.alpha_scissor_threshold = 0.02
-	_cover_label.outline_size = COVER_OUTLINE
-	# Flach auf dem Schirm und in TISCH-Leserichtung: die Zeile läuft entlang Welt +Z
-	# (Bildschirm rechts), ihre Oberkante zeigt nach Welt +X (Bildschirm oben).
-	_cover_label.transform.basis = Basis(Vector3.BACK, Vector3.RIGHT, Vector3.UP)
-	_cover_label.position = Vector3(0.0, -COVER_DROP + COVER_H, 0.0)
-	_cover_label.visible = false
-	_cover.add_child(_cover_label)
 	if _cover_skin_wanted:
 		_build_cover_skin()
 	_write_cover()
@@ -1053,7 +708,7 @@ func _build_cover_skin() -> void:
 	_cover_skin.name = "Anzeige"
 	_cover_skin.mesh = mesh
 	_cover_skin.material_override = cover_skin
-	# Über dem Glas, unter der Aufschrift - beide Ebenen bleiben getrennt.
+	# Über dem Glas - beide Ebenen bleiben getrennt.
 	_cover_skin.position = Vector3(0.0, -COVER_DROP + COVER_H * 0.7, 0.0)
 	_cover_skin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_cover_skin.visible = false
@@ -1084,84 +739,11 @@ func _build_cover_wing(wing_name: String, dir: float, reach: float) -> Node3D:
 	holder.add_child(pane)
 	return holder
 
-## Zeile und Akzent auf den bestehenden Körper schreiben - eine neue Wette baut
-## keinen neuen Schirm.
+## Den Ton auf den bestehenden Körper schreiben.
 func _write_cover() -> void:
 	if _cover_material != null:
 		_cover_material.albedo_color = _cover_albedo()
 		_cover_material.emission = Color(cover_tint.r, cover_tint.g, cover_tint.b, 1.0)
-	if _cover_label == null or not is_instance_valid(_cover_label):
-		return
-	_paint_cover_line()
-	_sync_cover_label()
-
-## Die geltende Zeile auf das Label schreiben: Text, Grad, Umbruch und Ton. Der Grad
-## ist gerechnet, und er gilt für BEIDE Texte - eine Bedingung ist länger als ein
-## Gewinn, also bricht sie eher um.
-func _paint_cover_line() -> void:
-	var goal := _cover_on_goal()
-	var line := cover_goal if goal else cover_text
-	_cover_shown = _cover_key()
-	_cover_label.text = line
-	var grade := _cover_font_scale(line)
-	_cover_label.pixel_size = grade
-	# Der Umbruch läuft auf der Grubenbreite, in Schrift-Pixeln gemessen - so bricht
-	# die Zeile genau dort, wo der gewählte Grad es vorsieht.
-	_cover_label.width = (half.y * 2.0) * COVER_TEXT_SHARE / maxf(grade, 0.0001)
-	_cover_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_paint_cover_colors(cover_text_share())
-
-## Ton und Alpha der geltenden Zeile - je Bild, denn Alpha und Aufleuchten laufen
-## beide hier durch. Aufleuchten kann nur die STEHENDE Zeile: sie ist die Bedingung,
-## und ihr gilt die Meldung.
-func _paint_cover_colors(seen: float) -> void:
-	if _cover_label == null or not is_instance_valid(_cover_label):
-		return
-	var goal := _cover_on_goal()
-	var gain := 1.0 + (COVER_FLASH_GAIN - 1.0) * _goal_flash if goal else 1.0
-	var body := cover_goal_text_color(cover_goal_tint) if goal else cover_text_color()
-	var edge := cover_goal_outline_color(cover_goal_tint) if goal \
-		else cover_outline_color()
-	_cover_label.modulate = Color(body.r * gain, body.g * gain, body.b * gain, seen)
-	_cover_label.outline_modulate = Color(edge.r, edge.g, edge.b, seen)
-
-## Die EINE Farbe der Aufschrift, unabhängig von der Wette: das Haus-Gold, überhellt.
-static func cover_text_color() -> Color:
-	var gold := CasinoStyle.GOLD_INTENSE
-	return Color(gold.r * COVER_TEXT_GAIN, gold.g * COVER_TEXT_GAIN,
-		gold.b * COVER_TEXT_GAIN)
-
-## Und der EINE Ton ihres Umrisses: dasselbe Gold, dunkel - nie Schwarz.
-static func cover_outline_color() -> Color:
-	var dark := CasinoStyle.GOLD_DARK
-	return Color(dark.r * COVER_OUTLINE_GAIN, dark.g * COVER_OUTLINE_GAIN,
-		dark.b * COVER_OUTLINE_GAIN)
-
-## Die STEHENDE Zeile leuchtet dagegen im gemeldeten Ton - überhellt, damit sie über
-## der Ware steht, und ihr Umriß dunkel aus derselben Farbe statt aus Schwarz.
-static func cover_goal_text_color(tint: Color) -> Color:
-	return Color(tint.r * COVER_GOAL_TEXT_GAIN, tint.g * COVER_GOAL_TEXT_GAIN,
-		tint.b * COVER_GOAL_TEXT_GAIN)
-
-static func cover_goal_outline_color(tint: Color) -> Color:
-	return Color(tint.r * COVER_GOAL_OUTLINE_GAIN, tint.g * COVER_GOAL_OUTLINE_GAIN,
-		tint.b * COVER_GOAL_OUTLINE_GAIN)
-
-## Der Schriftgrad: die Zeile muß LÄNGS in die Grubenbreite (Welt-Z) und QUER in ihre
-## Tiefe (Welt-X) passen - der kleinere der beiden Grade gewinnt. Gewählt wird die
-## ZEILENZAHL, die den größten Grad erlaubt: kurze Gewinne stehen einzeilig groß, ein
-## langer bricht um, statt auf ein Fünftel zu schrumpfen.
-func _cover_font_scale(text: String) -> float:
-	var chars := maxf(float(text.length()), 1.0)
-	var best := 0.0
-	for lines in range(1, COVER_LINES + 1):
-		var per_line := ceilf(chars / float(lines))
-		var wide := (half.y * 2.0) * COVER_TEXT_SHARE \
-			/ maxf(per_line * float(COVER_FONT) * 0.6, 1.0)
-		var high := (half.x * 2.0) * COVER_LINE_SHARE \
-			/ (float(COVER_FONT) * float(lines))
-		best = maxf(best, minf(wide, high))
-	return maxf(best, 0.0002)
 
 ## Die Scheibenfarbe des Schirms.
 func _cover_albedo() -> Color:
@@ -1183,21 +765,6 @@ func _glass_material() -> StandardMaterial3D:
 	# milchige halbe Schirm wüsche sein halbes Raster aus (gemessene Sichtprobe).
 	material.render_priority = -1
 	return material
-
-## Der Weg vom Band zurück auf den PARKSTAND (im Hub-Takt) und der hinunter (im
-## Senk-Takt). Beides gibt es nur mit Tieffahrt; sonst ist der Weg null und der Takt
-## wäre ein Stillstand.
-func _park_step(bodies: Array, seats: Array) -> void:
-	if park_rise() <= 0.001:
-		return
-	_together(bodies, seats, -park_y(), LIFT_TIME, Tween.TRANS_LINEAR,
-		Tween.EASE_IN_OUT)
-
-func _dive_step(bodies: Array, seats: Array) -> void:
-	if park_rise() <= 0.001:
-		return
-	_together(bodies, seats, -drop(), SINK_TIME, Tween.TRANS_LINEAR,
-		Tween.EASE_IN_OUT)
 
 ## Der BAND-SCHRITT: auf der Band-Ebene fahren alle Stücke um dasselbe Maß nach vorn -
 ## die abgehenden aus dem Schacht in den vorderen Hohlraum, die ankommenden aus dem

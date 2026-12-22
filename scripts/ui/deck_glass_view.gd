@@ -23,7 +23,7 @@ const HEAD_FONT_UNITS := 3.4
 const HEAD_GAP_UNITS := 1.6
 
 ## Die HINWEIS-ZEILE am UNTEREN Rand: sie nennt, was der
-## Zeiger berührt - die Seele des Würfels unter ihm oder die Wirkung seiner
+## Zeiger berührt - die Essenz des Würfels unter ihm oder die Wirkung seiner
 ## Netz-Zelle. Ihr Band ist RESERVIERT, auch wenn sie schweigt: sonst spränge das
 ## Raster bei jedem Überfahren. Dafür sitzt das Raster ein Stück höher.
 const FOOT_UNITS := 8.6
@@ -121,7 +121,7 @@ func _build() -> void:
 	_host.add_child(_grid)
 
 ## Die Belegung als reine Daten: je Sitz seine Instanz UND was seine Kachel zeigt -
-## Seiten, Materialien samt Stufe, Seele und Stil. Beides
+## Seiten, Materialien samt Stufe, Essenz und Stil. Beides
 ## ist nötig:
 ## ein Umlegen tauscht nur die Instanzen (inhaltsgleiche Würfel gibt es reichlich),
 ## ein Tausch schreibt per become IN die Instanz und läßt die Liste unberührt.

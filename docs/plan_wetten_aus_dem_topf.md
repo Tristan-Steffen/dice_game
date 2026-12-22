@@ -1,6 +1,6 @@
 # Plan: Wetten aus dem Topf, gestaffelter Fumble, restloser Topf
 
-Stand 2026-12-22: Entwurf, nicht gebaut. `[U]` = geschätzt, ungemessen (der Simulator läuft nur auf Ansage).
+Stand 2026-12-22: gebaut, ungespielt. `[U]` = geschätzt, ungemessen (der Simulator läuft nur auf Ansage).
 Baut auf `plan_topf_beute.md` und `plan_gems.md` auf und ersetzt dort: den Rest nach dem Boss, den
 Fumble-Anteil und den Satz „jedes Stück fällt für sich“.
 
@@ -68,7 +68,7 @@ Was am alten Anteil hängt:
   Runde 1 des Laufs hat wie heute keine Auslage.
 - Offen sind damit Runde 2 jeder Etappe, jede aufgeschobene Runde und die Boss-Runde. In der Boss-Runde werden
   Wetten vor `grant_boss_reward` abgerechnet: ihr Gewinn wird sofort mitgenommen.
-- Der Tresen bleibt in der gesperrten Runde leer, die Karten auf dem Grubenboden erscheinen nicht.
+- In der gesperrten Runde bleiben die Fassungen zu, die Karten auf dem Grubenboden erscheinen nicht.
 
 ### 3.5 Einsatz und Gewinn
 Drei Angebote wie bisher, Bedingung und Schwierigkeit aus `SideBet.TEMPLATES`. Den Einsatz würfelt das Auslegen aus
@@ -139,14 +139,19 @@ Gewinn ein gewöhnliches Stück.
 - **Neuwurf-Knopf**: statt „ · Topf!“ der Preis, „Fumble: −40 % Gems, 2 Stücke“ (mit Backup und Cold Storage die
   echten Zahlen, nur was wirklich liegt). Hebt die alte Regel „ohne Prozent“ auf. Paßt er nicht auf den Knopf,
   steht er in der Regelzeile darunter.
-- **Wett-Karten** (Grubenboden und Tresen): Ziel groß, darunter „85 Gems → Seltener Stempel“ bzw. „Dein Rubin-Stempel
+- **Wett-Karten** (Grubenboden, nur dort wird gesetzt): Ziel groß, darunter „85 Gems → Seltener Stempel“ bzw. „Dein Rubin-Stempel
   → …“; der Gewinn in der Farbe seiner Seltenheit, ein zurückkehrender Einsatz als „+ Einsatz zurück“.
-- **Setzen**: Gems verlassen den Topf als Licht vom Einlauf zum Wett-Chip (Zahlung ist Licht). Ein Beute-Stück steigt
-  durchs Glas und fliegt im Trage-Bogen in den Halter; dort steht es, bis die Wette entschieden ist. Das ist eine neue
+- **Fassungen** (Entwurf C, 2026-12-22, `BetSocketBody`): drei Schächte zwischen Grubenrahmen und Gewinntafel, vor dem
+  Setzen dunkel verschlossen. Sie ersetzen den alten Tresen hinter der Tafel samt Wett-Chip, Halter und Tablett.
+- **Zustand**: LÄUFT blau mit wanderndem Licht und Stand, GEWONNEN grün und still mit gehobenem Preis, VERLOREN rot mit
+  geschlossenem Laden. Er steht bis zur nächsten Auslage. Was nur gut steht, bleibt blau.
+- **Setzen**: Gems verlassen den Topf als Licht vom Einlauf zur Fassung (Zahlung ist Licht). Ein Beute-Stück steigt
+  durchs Glas, fliegt im Trage-Bogen auf ihre Bühne und versinkt mit ihr; dann steigt der Gewinn. Das ist eine
   Ausnahme im Bewegungs-Gesetz und wird dort benannt.
-- **Gewinn**: wartet wie heute in der Wett-Grube und hebt sich bei Erfüllung. Bei der Abrechnung versinkt er, sein
-  Licht läuft zum Einlauf, dort fällt er als Beute heraus: derselbe Weg wie der Sofortgewinn (`_release_pot_drops`).
-- **Anteil-Wette**: ihr Teil der Gems zweigt als Licht zum Wett-Chip ab, statt einzulaufen.
+- **Gewinn**: bei der Abrechnung versinkt er, sein Licht läuft zum Einlauf, dort fällt er als Beute heraus: derselbe Weg
+  wie der Sofortgewinn (`_release_bet_loot`).
+- **Anteil-Wette**: ihr Teil der Gems zweigt als Licht zur Fassung ab, statt einzulaufen; deren Lampen blitzen.
+- **Charm als Gewinn**: seine Diskette ist höher als eine Fassung, darum höchstens einer je Auslage, und zwar oben.
 - **Rest nach dem Boss**: die übrigen Gems verglimmen im Ring. Sie fallen NICHT in den Abfluß, denn der heißt Fumble.
   Auch das Leeren des Live-Systems nimmt diesen Weg.
 - **Auszahlungs-Seite**: Wetten stellen dort keine Ware und keine Geldzeile mehr.
@@ -217,4 +222,3 @@ prüfen.
   Stücke bei mittel und schwer.
 - **Anteil-Wette in einer Hebel-Runde** kostet ein Vielfaches bei gleichem Gewinn. Der Spieler kann sie nach der
   Hebel-Wahl noch meiden, eine schon gesetzte aber nicht zurücknehmen.
-- **Platz**: ob die Powerbank (5,4 lang) im Becken und im Wett-Halter ohne eigenen Maßstab paßt, zeigt die Sichtprobe.

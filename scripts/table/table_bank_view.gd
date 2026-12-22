@@ -13,13 +13,13 @@ const SCREEN_GLASS := Color(0.012, 0.014, 0.03)
 const IDLE_TITLE := "BIBLIOTHEK"
 const IDLE_TEXT := "Zeig auf einen Würfel oder ein Modul - hier steht, was es kann."
 const PLAIN_TITLE := "Schlichter Würfel"
-const PLAIN_TEXT := "Ohne Seele. Sechs Seiten, eins bis sechs."
+const PLAIN_TEXT := "Ohne Essenz. Sechs Seiten, eins bis sechs."
 const HOVER_LIFT := 0.45
 const PICK_PAD := 0.12
 ## Die WÜRFEL-AUSKUNFT der Werkstatt (DieCardView) auf dem Schirm: Pixel je Welt-Einheit und Rand.
 const CARD_PX_PER_UNIT := 96.0
 const CARD_PAD := 0.15
-## Breite zu Höhe der Seelen-Karte.
+## Breite zu Höhe der Essenz-Karte.
 const CARD_ASPECT := 4.2
 
 const RIM := 0.5
@@ -111,7 +111,7 @@ static func pack_stacks() -> Array[Dictionary]:
 	out.append({"kind": "module", "sort": "", "level": ModulePack.GRADE_COMMON, "count": STACK_HULLS})
 	return out
 
-## Ein schlichter Würfel und einer je Seele.
+## Ein schlichter Würfel und einer je Essenz.
 static func dice_stock() -> Array[DieDefinition]:
 	var out: Array[DieDefinition] = [DieDefinition.standard()]
 	for essence in Essence.all():
@@ -314,7 +314,7 @@ func _build_screen(rect: Rect2) -> void:
 	_build_card(Vector3(mid.x, y, mid.y), size)
 	show_item(-1)
 
-## Ein Würfel spricht mit dem SEELEN-Fach der Werkstatt-Auskunft (die Seiten sind überall
+## Ein Würfel spricht mit dem ESSENZ-Fach der Werkstatt-Auskunft (die Seiten sind überall
 ## schlicht): eigener SubViewport auf einem Quad mittig über dem Glas (u = Bild-rechts, v = Bild-unten).
 func _build_card(center: Vector3, screen: Vector2) -> void:
 	var size := Vector2(screen.x, minf(screen.x * CARD_ASPECT, screen.y))

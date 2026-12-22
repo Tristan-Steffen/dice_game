@@ -24,7 +24,7 @@ Der Spieler bekommt beim Öffnen eines Pakets genau EINE klare Entscheidung.
 | Rune Los | ersatzlos gestrichen (Spieler-Entscheid); es bleiben Echo, Schild, Ernte |
 | Charm Glückspilz | gestrichen samt Modell |
 | Wett-Gewinn Glück | gestrichen (`SideBet.Payout.LUCK`) |
-| Neu mischen | bleibt für KARTEN-Pakete (1 Energie, Charm Neu gemischt), Würfel-Pakete mischen nie |
+| Neu mischen | bleibt für KARTEN-Pakete (1 Energie), Würfel-Pakete mischen nie |
 | Umleiten | 1 Energie (`GameRun.TRADE_REROUTE_ENERGY`), jeder Pool-Sitz erlaubt |
 
 ## 3. Welle A — Glück raus, Pakete 3 / 1

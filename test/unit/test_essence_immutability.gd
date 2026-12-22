@@ -3,7 +3,7 @@ extends GutTest
 ## NIE.** Sie wird beim Guss versiegelt; der einzige legale Schreibweg ist
 ## DieDefinition.become() beim VOLLSTÄNDIGEN Ersetzen eines Pool-Platzes, dazu
 ## die Fabriken/Angebote auf FRISCHEN Instanzen. Kein Gravur-, Charm- oder
-## Nehmen-Effekt darf eine bestehende Seele umschreiben.
+## Nehmen-Effekt darf eine bestehende Essenz umschreiben.
 
 func _d(values: Array) -> Array[int]:
 	var typed: Array[int] = []
@@ -25,7 +25,7 @@ func _p(values: Array) -> Array[int]:
 	typed.assign(values)
 	return typed
 
-## Lauf, dessen Pool-Würfel jeder eine andere Seele tragen - so fällt nicht nur
+## Lauf, dessen Pool-Würfel jeder eine andere Essenz tragen - so fällt nicht nur
 ## Löschen auf, sondern auch Verschieben.
 func _souled_run() -> GameRun:
 	var run := GameRun.new_run()
@@ -41,7 +41,7 @@ func _souls_of(run: GameRun) -> Array[String]:
 		out.append(die.essence_id)
 	return out
 
-# --- Startwürfel sind seelenlos (bleibt so) ----------------------------------------
+# --- Startwürfel sind essenzlos (bleibt so) ----------------------------------------
 
 func test_start_dice_have_no_soul():
 	for die in GameRun.new_run().owned_pool:
@@ -55,7 +55,7 @@ func test_face_writes_never_touch_the_essence():
 	def.set_face_material(0, DieMaterial.RUBY)
 	def.raise(0)
 	def.set_face_material(0, DieMaterial.GOLD)
-	assert_eq(def.essence_id, Essence.ARGON, "Material und Stufe lassen die Seele in Ruhe")
+	assert_eq(def.essence_id, Essence.ARGON, "Material und Stufe lassen die Essenz in Ruhe")
 
 func test_a_projection_never_touches_the_essence():
 	var run := GameRun.new_run()
@@ -65,17 +65,17 @@ func test_a_projection_never_touches_the_essence():
 	var pack := run.grant_pack(Pack.number_pack(null, Pack.RARITY_LEGENDARY))
 	run.press_cards([{"uid": pack.pack_uid, "mode": GameRun.PRESS_PRECISE, "col": 0,
 		"row": 0, "cell": 0, "turns": 0}])
-	assert_eq(def.essence_id, Essence.KRYPTON, "Prägungen ändern Augen, nie die Seele")
+	assert_eq(def.essence_id, Essence.KRYPTON, "Prägungen ändern Augen, nie die Essenz")
 
 func test_instantiate_keeps_the_soul_but_shares_nothing():
 	var def := DieDefinition.new()
 	def.essence_id = Essence.RADON
 	var copy := def.instantiate()
-	assert_eq(copy.essence_id, Essence.RADON, "die Kopie erbt die Seele")
+	assert_eq(copy.essence_id, Essence.RADON, "die Kopie erbt die Essenz")
 	copy.set_face_material(0, DieMaterial.GOLD)
 	assert_eq(def.essence_id, Essence.RADON, "und das Original behält seine")
 
-# --- Kein Lauf-Effekt schreibt eine Seele um ---------------------------------------
+# --- Kein Lauf-Effekt schreibt eine Essenz um ---------------------------------------
 
 func test_take_effects_never_rewrite_a_soul():
 	var run := _souled_run()
@@ -86,7 +86,7 @@ func test_take_effects_never_rewrite_a_soul():
 	MaterialEffects.apply_take_effects(defs, _p([0, 0]),
 		_m([DieMaterial.GOLD, DieMaterial.BONE]), _p([0, 1]),
 		_ids([Charm.GOLDSMITH]), -1, {0: Essence.NEON, 1: Essence.ARGON}, _p([0, 1]))
-	assert_eq(_souls_of(run), before, "Nehmen-Effekte fassen die Seelen nicht an")
+	assert_eq(_souls_of(run), before, "Nehmen-Effekte fassen die Essenzen nicht an")
 
 func test_charms_that_repaint_dice_never_rewrite_a_soul():
 	var run := _souled_run()
@@ -94,14 +94,14 @@ func test_charms_that_repaint_dice_never_rewrite_a_soul():
 	run.owned_charms.append(Charm.midas_glove())
 	var faces := _p([0, 0, 0, 0, 0, 0])
 	run.apply_midas_glove(run.owned_pool.slice(0, 6), faces, _p([0, 1, 2, 3, 4, 5]))
-	assert_eq(_souls_of(run), before, "der Midashandschuh malt Seiten, keine Seele")
+	assert_eq(_souls_of(run), before, "der Midashandschuh malt Seiten, keine Essenz")
 
 func test_the_test_mode_helpers_never_rewrite_a_soul():
 	var run := _souled_run()
 	var before := _souls_of(run)
 	run.randomize_all_materials()
 	run.clear_all_materials()
-	assert_eq(_souls_of(run), before, "auch der Testmodus lässt die Seelen stehen")
+	assert_eq(_souls_of(run), before, "auch der Testmodus lässt die Essenzen stehen")
 
 func test_only_the_named_test_helpers_may_deal_souls():
 	# Die EINZIGE Ausnahme der Regel, und sie steht im Namen: ein Debug-Werkzeug
@@ -118,9 +118,9 @@ func test_the_round_state_never_rewrites_a_soul():
 	var run := _souled_run()
 	var before := _souls_of(run)
 	run.roll_essence_round_state()
-	assert_eq(_souls_of(run), before, "Rundenmarken hängen neben der Seele, nicht darin")
+	assert_eq(_souls_of(run), before, "Rundenmarken hängen neben der Essenz, nicht darin")
 
-# --- Der EINE legale Schreibweg: die Seelen-Stempel -----------------------------------
+# --- Der EINE legale Schreibweg: die Essenz-Stempel -----------------------------------
 
 func _press_soul(run: GameRun, die: int, soul_id: String) -> void:
 	var card := run.grant_pack(Pack.essence_card(soul_id))
@@ -133,7 +133,7 @@ func test_a_soul_card_is_the_only_way_a_soul_changes():
 	var run := _souled_run()
 	run.owned_pool[5].essence_id = ""
 	_press_soul(run, 5, Essence.XENON)
-	assert_eq(run.owned_pool[5].essence_id, Essence.XENON, "die Karte setzt die neue Seele")
+	assert_eq(run.owned_pool[5].essence_id, Essence.XENON, "die Karte setzt die neue Essenz")
 
 func test_a_soul_card_touches_exactly_the_chosen_die():
 	var run := _souled_run()
@@ -145,5 +145,5 @@ func test_a_soul_card_touches_exactly_the_chosen_die():
 		if i == 7:
 			assert_eq(after[i], Essence.PHOTON_GAS, "der gewählte Würfel nimmt sie auf")
 		else:
-			assert_eq(after[i], before[i], "Platz %d behält seine Seele" % i)
+			assert_eq(after[i], before[i], "Platz %d behält seine Essenz" % i)
 

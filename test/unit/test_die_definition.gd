@@ -62,7 +62,7 @@ func test_instantiate_copies_materials_independently():
 	assert_eq(original.materials[0], "", "Original bleibt unverändert")
 
 func test_standard_has_no_essence():
-	assert_eq(DieDefinition.standard().essence_id, "", "Startwürfel sind seelenlos")
+	assert_eq(DieDefinition.standard().essence_id, "", "Startwürfel sind essenzlos")
 
 func test_instantiate_copies_the_essence_independently():
 	var original := DieDefinition.standard()

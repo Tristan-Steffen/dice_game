@@ -22,7 +22,7 @@ var _top_count := 0
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-## Der Platz der Fassung: genau das Rechteck des Wett-Tresens, eine Fuge rechts daneben.
+## Der Platz der Fassung: genau das gemeldete Rechteck, eine Fuge rechts der Gewinntafel.
 static func placed_beside(side_rect: Rect2, gap: float) -> Rect2:
 	return Rect2(Vector2(side_rect.end.x + gap, side_rect.position.y), side_rect.size)
 

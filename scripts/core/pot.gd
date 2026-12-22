@@ -162,17 +162,28 @@ func value() -> int:
 func value_with(bonus := 0.0) -> int:
 	return int(floor(float(value()) * (1.0 + maxf(bonus, 0.0)) + EPS))
 
-## Gibt amount vom Wert samt bonus aus; der Rest, auf den echten Wert zurückgerechnet und nie mehr als
-## liegt, wird neu gestückelt und verschmolzen. {value, spent, left}.
-func spend(amount: int, bonus := 0.0, rng: RandomNumberGenerator = null) -> Dictionary:
-	var worth := value_with(bonus)
-	var used := clampi(amount, 0, worth)
-	var left := mini(value(), int(floor(float(worth - used) / (1.0 + maxf(bonus, 0.0)) + EPS)))
-	if left != value():
-		gems = empty_gems()
-		add_value(left, rng)
-		fuse()
-	return {"value": worth, "spent": used, "left": left}
+## Nimmt genau amount heraus: große Stücke zuerst, das kleinste zu große wird gewechselt.
+## {taken, change} je Stückelung ({} = so viel liegt nicht, nichts gebucht).
+func withdraw(amount: int, rng: RandomNumberGenerator = null) -> Dictionary:
+	if amount < 0 or amount > value():
+		return {}
+	var taken := empty_gems()
+	var rest := amount
+	for i in range(DENOMS.size() - 1, -1, -1):
+		var d := DENOMS[i]
+		var n := mini(int(gems[d]), rest / d)
+		taken[d] = n
+		gems[d] = int(gems[d]) - n
+		rest -= n * d
+	var change := empty_gems()
+	if rest > 0:
+		for d in DENOMS:
+			if int(gems[d]) > 0:
+				gems[d] = int(gems[d]) - 1
+				taken[d] = int(taken[d]) + 1
+				change = add_value(d - rest, rng)
+				break
+	return {"taken": taken, "change": change}
 
 func add_loot(item: Dictionary) -> void:
 	if not item.is_empty():
@@ -184,19 +195,30 @@ func clear_loot() -> Array[Dictionary]:
 	loot = []
 	return out
 
-## Jedes Stück fällt für sich mit der Chance share; liefert die verlorenen.
-func shatter_loot(share: float, rng: RandomNumberGenerator = null) -> Array[Dictionary]:
+func has_loot(item: Dictionary) -> bool:
+	return _loot_index(item) >= 0
+
+## Nimmt genau dieses Stück heraus; false = es liegt nicht da.
+func take_loot(item: Dictionary) -> bool:
+	var at := _loot_index(item)
+	if at < 0:
+		return false
+	loot.remove_at(at)
+	return true
+
+func _loot_index(item: Dictionary) -> int:
+	for i in loot.size():
+		if is_same(loot[i], item):
+			return i
+	return -1
+
+## Zerstört count zufällige Stücke (höchstens alle); liefert die verlorenen.
+func shatter_loot(count: int, rng: RandomNumberGenerator = null) -> Array[Dictionary]:
 	var lost: Array[Dictionary] = []
-	var kept: Array[Dictionary] = []
-	for item in loot:
-		var falls := share >= 1.0
-		if share > 0.0 and not falls:
-			falls = (rng.randf() if rng != null else randf()) < share
-		if falls:
-			lost.append(item)
-		else:
-			kept.append(item)
-	loot = kept
+	for i in clampi(count, 0, loot.size()):
+		var at := (rng.randi_range(0, loot.size() - 1) if rng != null else randi_range(0, loot.size() - 1))
+		lost.append(loot[at])
+		loot.remove_at(at)
 	return lost
 
 ## Leert die Gems; liefert, was lag. Die Beute bleibt.

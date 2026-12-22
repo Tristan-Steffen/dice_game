@@ -26,6 +26,11 @@ const MINI_SHARE := 0.85
 const MINI_OFFSET := 0.5
 const VALUE_H := 0.46
 const AWAY_DIM := 0.35
+## Die Ampulle einer Essenz im Fenster; im Lager strömt sie gedämpft.
+const VIAL_LEN := 1.9
+const VIAL_HALF := Vector2(0.38, 0.16)
+const VIAL_SIGN := 0.74
+const VIAL_GAIN := 0.75
 
 const SCREEN_COLOR := Color(0.012, 0.016, 0.026)
 const MAW_COLOR := Color(0.004, 0.005, 0.007)
@@ -185,7 +190,8 @@ func seat(state: Dictionary, hard := false) -> void:
 	for i in _windows.size():
 		var want: Dictionary = slots[i] if i < slots.size() else {}
 		var key := var_to_str([want.get("uid", 0), want.get("cells", []), want.get("level", 1), want.get("word", ""),
-			want.get("tint", Color.BLACK), want.get("away", false)])
+			want.get("tint", Color.BLACK), want.get("away", false), want.get("essence", ""),
+			String(want.get("essence", "")) != "" and bool(want.get("hover", false))])
 		if key != _slot_keys[i] or hard:
 			_slot_keys[i] = key
 			_writes += 1
@@ -227,6 +233,12 @@ func _write_window(i: int, want: Dictionary) -> void:
 		return
 	var gain := AWAY_DIM if bool(want.get("away", false)) else 1.0
 	var tint: Color = want.get("tint", Color.WHITE)
+	var essence := String(want.get("essence", ""))
+	if essence != "":
+		var vial := EssenceVial.lying(host, VIAL_LEN, VIAL_HALF, Vector3.ZERO, VIAL_SIGN)
+		EssenceVial.seat(vial, String(want.get("word", "")), tint, EssenceVial.rarity_of(essence), 1.0,
+			gain * (1.0 if bool(want.get("hover", false)) else VIAL_GAIN))
+		return
 	var cells: Array = want.get("cells", [])
 	write_mini(host, cells, Vector3(0.0, 0.0, -MINI_OFFSET), tint * gain, int(want.get("level", 1)))
 	var label := StationParts.label(host, "Wert", String(want.get("word", "")), Vector3(0.0, 0.004, MINI_OFFSET),

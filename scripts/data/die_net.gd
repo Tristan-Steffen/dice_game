@@ -17,7 +17,7 @@ const LINE := [0, 1, 2, 3, 4, 5]
 const COLUMNS := 4
 const ROWS := 3
 const CENTER := Vector2i(1, 1)
-## Die freie Ecke oben links: Fassung der Seele bzw. Kanten-Chip.
+## Die freie Ecke oben links: Fassung der Essenz bzw. Kanten-Chip.
 const SOUL_CELL := Vector2i(0, 0)
 
 ## Zelle (Spalte, Reihe) einer Seite; (-1, -1) = keine.

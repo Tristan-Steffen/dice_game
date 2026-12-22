@@ -18,11 +18,11 @@ func test_all_returns_all_charms():
 	# Magnetring und Zargenglanz hatten kein Ziel mehr.
 	# +23 Essenz-Charms: je einer für jede Essenz ab "selten"
 	# (Charm.ESSENCE_REQUIREMENT ist die Liste) - Zündschnur kam mit Knallgas,
-	# und die Tarnkappe hängt als erste an einer HÄUFIGEN Seele (Krypton).
+	# und die Tarnkappe hängt als erste an einer HÄUFIGEN Essenz (Krypton).
 	# +5 Wirkungs-Charms: Quadratur, Sechserpack, Gleichrichter und die beiden
 	# ersten Vertrags-Charms Werbetrommel und Winkeladvokat.
 	# +3 aus den Playtest-Notizen: Schutzgeld, Wasserfall, Doppelter Boden.
-	# +38 der zweiten Welle: 11 Essenz-Charms zu den 11 neuen Seelen und 27
+	# +38 der zweiten Welle: 11 Essenz-Charms zu den 11 neuen Essenzen und 27
 	# allgemeine (Energie/Pointer, Werkbank, Automat, Auslösungen).
 	# −5 im Charm-Rework: Goldener Skarabäus, Leuchtturm, Blackjack, Runde Sache
 	# (zu flach oder zu eng) und der Rubinschleifer, dessen Wirkung der Blood
@@ -43,7 +43,9 @@ func test_all_returns_all_charms():
 	# −3 mit den übrigen Würfeln: Sparschwein, Schmuckkästchen, Zündschnur.
 	# −3 mit den Material-Stufen: Stichel, Leuchtfarbe, Glasglocke.
 	# −3 ohne Würfel im Laden: Trickdieb-Manschette, Gütesiegel, Mengenrabatt.
-	assert_eq(Charm.all().size(), 135)
+	# −10 übertroffene und Füller: Supraleiter, Prime Time, Fallhöhe, Neu gemischt,
+	# Kleingedrucktes, Kristallkugel, Equalizer, Pechvogel, Fumble-Rente, Sammelalbum.
+	assert_eq(Charm.all().size(), 125)
 
 func test_all_ids_are_unique():
 	var seen := {}

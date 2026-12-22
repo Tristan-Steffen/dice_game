@@ -88,3 +88,34 @@ func test_no_pack_reaches_through_the_gate() -> void:
 			var top := (v.global_transform * v.get_aabb()).end.y
 			assert_lt(top, ShopPlaceBody.ware_top() + ShopPlaceBody.TOP_AIR - 0.02,
 				"%s bleibt unter dem Tor" % v.name)
+
+## Das Licht der Wanne trägt die Seltenheit und geht mit dem Tor aus.
+func test_the_bay_light_carries_the_rarity() -> void:
+	var info := _info()
+	info["gem"] = Pack.rarity_color(Pack.RARITY_LEGENDARY)
+	body.show_sign(info)
+	body.settle_hard()
+	assert_eq(body.light_level(), 1.0, "offen brennt es")
+	assert_eq(body.light_color(), JewelParts.lamp_for(info["gem"]))
+	assert_not_null(body.get_node_or_null("Schildbild/Stein"), "der Stein sagt sie auf dem Schild")
+	var dear := info.duplicate()
+	dear["affordable"] = false
+	body.show_sign(dear)
+	assert_eq(body.light_level(), ShopPlaceBody.DEAR_LIGHT, "zu teuer: halbes Licht")
+	info["gem"] = Pack.rarity_color(Pack.RARITY_COMMON)
+	body.show_sign(info)
+	assert_eq(body.light_color(), JewelParts.LAMP, "gewöhnliche Ware liegt in warmem Licht")
+	info["locked"] = true
+	body.show_sign(info)
+	assert_true(body.lock_shown(), "gesperrt steht das Schloß")
+	assert_null(body.get_node_or_null("Schildbild/Stein"), "an der Stelle des Steins")
+	info["closed"] = true
+	body.show_sign(info)
+	body.settle_hard()
+	assert_eq(body.light_level(), 0.0, "hinter dem Tor ist es dunkel")
+
+func test_a_cover_hides_a_place_that_cannot_sell() -> void:
+	body.show_sign({"word": "", "state": "KEINE EXPANSION", "closed": true, "cover": true})
+	assert_true(body.covered())
+	body.show_sign(_info())
+	assert_false(body.covered())

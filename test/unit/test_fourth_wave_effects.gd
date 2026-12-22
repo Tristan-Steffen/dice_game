@@ -1,6 +1,6 @@
 extends GutTest
 ## Tier-3-Tests der vierten Inhalts-Welle: Ökonomie, Werkbank und Zeremonien -
-## Supraleiter, Dynamo, Trostpreis, Hehlerware, Quotenblatt, Zwinge,
+## Dynamo, Trostpreis, Hehlerware, Quotenblatt, Zwinge,
 ## Füllhorn, Pfandregal, Jackpotglocke, Politur, Stichel, Gießkanne, Härteofen und
 ## die Angebots-Sperren der Charms ohne ihr Spielzeug.
 
@@ -66,19 +66,6 @@ func _rng_rolling(below: bool, chance: float) -> RandomNumberGenerator:
 			return rng
 	return null
 
-# --- Supraleiter: Module kosten 25 % weniger ------------------------------------
-
-func test_the_superconductor_cuts_the_part_price():
-	assert_eq(CharmEffects.part_price(8, _ids([])), 8, "unverändert ohne Charm")
-	assert_eq(CharmEffects.part_price(8, _ids([Charm.SUPERCONDUCTOR])), 6)
-	assert_eq(CharmEffects.part_price(1, _ids([Charm.SUPERCONDUCTOR])), 1, "nie unter 1")
-
-func test_the_shop_price_of_a_module_pack_carries_the_charm():
-	var bag := ModulePack.make(ModulePack.GRADE_EPIC)
-	var plain := run.module_pack_shop_price(bag)
-	run.owned_charms.append(Charm.superconductor())
-	assert_lt(run.module_pack_shop_price(bag), plain, "der Laden liest dieselbe Abfrage")
-
 # --- Dynamo & Trostpreis: zwei neue ⚡-Quellen -------------------------------------
 
 func test_the_dynamo_mints_at_the_end_of_a_cleared_round():
@@ -131,49 +118,33 @@ func test_the_back_room_energys_the_discounted_price():
 	assert_true(run.buy_secret_offer(index), "der ermäßigte Preis reicht")
 	assert_eq(run.energy, 0)
 
-# --- Quotenblatt: Bargeld-Gewinne doppelt --------------------------------------------
+# --- Quotenblatt: ein zweites Stück ---------------------------------------------------
 
-func test_the_odds_sheet_doubles_the_money_payout():
-	assert_eq(CharmEffects.side_bet_money(10, _ids([Charm.ODDS_SHEET])), 20)
-	assert_eq(CharmEffects.side_bet_money(5, _ids([Charm.ODDS_SHEET])), 10)
-	assert_eq(CharmEffects.side_bet_money(10, NO_CHARMS), 10)
-	assert_eq(CharmEffects.side_bet_money(0, _ids([Charm.ODDS_SHEET])), 0)
+func test_the_odds_sheet_counts_extra_pieces():
+	assert_eq(CharmEffects.side_bet_extra(_ids([Charm.ODDS_SHEET])), 1)
+	assert_eq(CharmEffects.side_bet_extra(NO_CHARMS), 0)
 
-func test_the_odds_sheet_lands_in_the_settlement():
-	run.money = 50
+func test_the_odds_sheet_lays_a_second_piece_into_the_pot():
 	run.owned_charms.append(Charm.odds_sheet())
-	var bet := _money_bet("jackpot")
+	var stake := PotPrize.money_piece(Pack.RARITY_COMMON)
+	run.pot.add_loot(stake)
+	var bet := _jackpot()
+	bet.odds = SideBet.ODDS_HARD
+	bet.stake_loot(stake)
+	bet.prize = PotPrize.money_piece(bet.prize_tier)
+	assert_string_contains(bet.reward_label(run.charm_ids()), " + 1 Stück")
 	run.place_side_bet(bet)
-	var after_stake := run.money
-	var result := {"cleared": true, "combo_counts": {DiceScoring.FOUR_KIND: 1},
-		"best_hand_score": 0, "dice_taken": 0, "farkled": false}
-	run.resolve_side_bets(result)
-	assert_eq(run.money, after_stake + ceili(bet.reward_money() * CharmEffects.ODDS_SHEET_FACTOR))
+	run.resolve_side_bets({"cleared": true, "combo_counts": {DiceScoring.FOUR_KIND: 1}})
+	assert_eq(run.pot.loot.size(), 3, "Gewinn, Einsatz und EIN zweites Stück")
+	assert_eq(bet.awarded, run.pot.loot)
+	assert_same(run.pot.loot[1], stake, "der Einsatz verdoppelt sich nicht")
+	assert_eq(int(run.pot.loot[2]["tier"]), bet.prize_tier, "aus der Stufe des Gewinns")
 
-func test_the_odds_sheet_stands_on_the_bet_button():
-	var bet := _money_bet("jackpot")
-	assert_eq(bet.reward_label(1.0, _ids([Charm.ODDS_SHEET])),
-		"$%d" % ceili(bet.reward_money() * CharmEffects.ODDS_SHEET_FACTOR), "der Knopf verspricht, was die Abrechnung zahlt")
-	assert_eq(bet.reward_label(), "$%d" % bet.reward_money())
-
-func test_a_energy_payout_stays_untouched_by_the_odds_sheet():
-	run.owned_charms.append(Charm.odds_sheet())
-	var bet := SideBet.new()
-	bet.payout_kind = SideBet.Payout.ENERGY
-	bet.stake = 6  # Ware $15 -> 1 ⚡
-	run._pay_side_bet(bet, 1.0)
-	assert_eq(run.energy, bet.reward_energy(), "Energie ist keine Barauszahlung")
-
-func _money_bet(id: String) -> SideBet:
-	var bet := SideBet._from_template(_template(id))
-	bet.payout_kind = SideBet.Payout.MONEY
-	return bet
-
-func _template(id: String) -> Dictionary:
+func _jackpot() -> SideBet:
 	for t in SideBet.TEMPLATES:
-		if t["id"] == id:
-			return t
-	return {}
+		if t["id"] == "jackpot":
+			return SideBet._from_template(t)
+	return null
 
 # --- Zwinge: die gepresste Datenzelle brennt manchmal nicht aus -------------------
 

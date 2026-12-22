@@ -1,6 +1,6 @@
 extends GutTest
 ## Die PRÄGUNG mit Karten-Stempeln: ein Block auf der Bank, Brett genau, Entladen als Schalter der
-## ganzen Prägung, Seelen, Ladungen.
+## ganzen Prägung, Essenzen, Ladungen.
 
 var run: GameRun
 
@@ -152,7 +152,7 @@ func test_the_board_books_before_souls() -> void:
 	var board := _card(StampNet.value_cell(2), 1)
 	var result := run.press_cards([_soul_entry(soul, 0), _precise(board, 3, 0)], _rng())
 	var steps: Array = result["steps"]
-	assert_eq(steps.size(), 2, "erst das Brett, dann die Seele")
+	assert_eq(steps.size(), 2, "erst das Brett, dann die Essenz")
 	assert_eq(int(steps[0]["uid"]), board.pack_uid)
 	assert_eq(String(steps[0]["mode"]), GameRun.PRESS_PRECISE)
 	assert_eq(int(steps[1]["uid"]), soul.pack_uid)
@@ -175,7 +175,7 @@ func test_souls_and_the_clamp_count_as_readers() -> void:
 		_soul_entry(_soul(), 0)]
 	plan.append(_precise(_card(StampNet.value_cell(1), 1), 3, 0))
 	plan.append(_precise(_card(StampNet.value_cell(1), 1), 4, 0))
-	assert_eq(run.press_plan_error(plan), "", "Klemme, Seele, zwei Brett = vier Leser")
+	assert_eq(run.press_plan_error(plan), "", "Klemme, Essenz, zwei Brett = vier Leser")
 	plan.append(_precise(_card(StampNet.value_cell(1), 1), 5, 0))
 	assert_eq(run.press_plan_error(plan), "readers")
 
@@ -247,7 +247,7 @@ func test_discharge_switches_the_whole_press() -> void:
 	var clamp_plan := [{"uid": run.grant_pack(Pack.catalyst(Pack.CATALYST_GROUND)).pack_uid}, _blind(card)]
 	assert_eq(run.press_plan_error(clamp_plan, true), "blind_forbidden", "die Klemme entlädt nie")
 	assert_eq(run.press_plan_error([_soul_entry(_soul(), 0), _blind(card)], true),
-		GameRun.PRESS_SOUL_PRECISE_ONLY, "eine Seele entlädt nie")
+		GameRun.PRESS_SOUL_PRECISE_ONLY, "eine Essenz entlädt nie")
 	var before := _snapshot()
 	assert_true(run.press_cards(clamp_plan, _rng(), true).is_empty())
 	assert_eq(_snapshot(), before, "nichts gebucht")
@@ -377,7 +377,7 @@ func test_the_charges_travel_with_a_duplicate() -> void:
 	assert_eq(copy.charges_max, 3)
 	assert_same(copy.stamp, pack.stamp)
 
-# --- Seelen-Stempel -----------------------------------------------------------------
+# --- Essenz-Stempel -----------------------------------------------------------------
 
 func _soul(soul_id := Essence.NEON) -> Pack:
 	return run.grant_pack(Pack.essence_card(soul_id))
@@ -447,7 +447,7 @@ func test_the_preview_shows_the_new_soul_without_booking() -> void:
 	assert_eq((dice[1] as DieDefinition).essence_id, Essence.XENON)
 	assert_eq((dice[1] as DieDefinition).faces[0], 5)
 	assert_eq(run.owned_pool[1].essence_id, "", "die Vorschau bucht nichts")
-	assert_eq(String((preview["steps"] as Array)[1]["essence"]), Essence.XENON, "das Brett vor der Seele")
+	assert_eq(String((preview["steps"] as Array)[1]["essence"]), Essence.XENON, "das Brett vor der Essenz")
 
 # --- Das BRETT --------------------------------------------------------------------------
 

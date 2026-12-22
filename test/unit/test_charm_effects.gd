@@ -60,6 +60,15 @@ func test_transform_is_idempotent():
 		var once := CharmEffects.transform_value(v, ids)
 		assert_eq(CharmEffects.transform_value(once, ids), once, "Wert %d" % v)
 
+func test_number_charms_read_the_last_digit_and_keep_the_tens():
+	assert_eq(CharmEffects.transform_value(11, _ids([Charm.LUCKY_CIGARETTES])), 16)
+	assert_eq(CharmEffects.transform_value(12, _ids([Charm.PENCIL_STUB])), 13)
+	assert_eq(CharmEffects.transform_value(139, _ids([Charm.EIGHT_KNOT])), 138)
+	assert_eq(CharmEffects.transform_value(20, _ids([Charm.PENCIL_STUB])), 20, "die Zehner zählen nicht")
+	assert_eq(CharmEffects.retrigger_count(16, _ids([Charm.RABBITS_FOOT])), 1)
+	assert_eq(CharmEffects.retrigger_count(24, _ids([Charm.FOUR_LEAF_CLOVER])), 1)
+	assert_eq(CharmEffects.retrigger_count(61, _ids([Charm.RABBITS_FOOT])), 0)
+
 func test_transform_values_keeps_slots_aligned():
 	assert_eq(CharmEffects.transform_values(_d([1, 5, 3]), _ids([Charm.LUCKY_CIGARETTES])), _d([6, 5, 3]))
 
@@ -122,11 +131,6 @@ func test_scored_indices_is_participating_without_full_counter():
 func test_scored_indices_expands_to_all_dice_with_full_counter():
 	assert_eq(CharmEffects.scored_indices(_d([0, 1]), 4, _ids([Charm.FULL_COUNTER])), _d([0, 1, 2, 3]))
 
-# --- Basispunkte (erkennungsblind) -------------------------------------------
-
-func test_eye_value_no_charms_is_identity():
-	assert_eq(CharmEffects.eye_value(3, _ids([])), 3)
-
 # --- Wertung (ganze Hand) ----------------------------------------------------
 
 func test_mult_bonus_horseshoe_only_full_house():
@@ -176,9 +180,6 @@ func test_old_penny_pays_three_first_and_grows_afterwards():
 	assert_eq(CharmEffects.round_end_income(0, 0, penny), 3, "erste Auszahlung: $3")
 	assert_eq(CharmEffects.round_end_income(0, 0, penny, 2), 5, "nach zwei Auszahlungen: $5")
 	assert_eq(CharmEffects.round_end_income(0, 0, _ids([]), 3), 0)
-
-func test_farkle_survival_income_crystal_ball():
-	assert_eq(CharmEffects.farkle_survival_income(_ids([Charm.CRYSTAL_BALL])), 7)
 
 # --- Farkle-Milderung --------------------------------------------------------
 

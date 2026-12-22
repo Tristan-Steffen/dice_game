@@ -1,7 +1,7 @@
 class_name BlockCardView
 extends RefCounted
 ## Die BLOCK-RECHNUNG (rein, statisch): je END-ZIFFER, wie oft und auf wie vielen Würfeln
-## sie im Block steht, Augen, Schnitt und die Zahl der Seelen und Materialien. Ihre
+## sie im Block steht, Augen, Schnitt und die Zahl der Essenzen und Materialien. Ihre
 ## Ansicht ist die Zusammenfassung der Auslage (BlockSummaryView).
 
 # --- Die reine Rechnung --------------------------------------------------------
@@ -96,7 +96,7 @@ static func average_text(dice: Array) -> String:
 		return str(int(roundf(avg)))
 	return ("%.1f" % avg).replace(".", ",")
 
-## Die Würfel mit Seele und die Seiten mit Material des Blocks: [Seelen, Material].
+## Die Würfel mit Essenz und die Seiten mit Material des Blocks: [Essenzen, Material].
 static func trait_counts(dice: Array) -> Array[int]:
 	var out: Array[int] = [0, 0]
 	for die in dice:
@@ -110,7 +110,7 @@ static func trait_counts(dice: Array) -> Array[int]:
 				out[1] += 1
 	return out
 
-## Die Zeile „Seelen n · Material n“.
+## Die Zeile „Essenzen n · Material n“.
 static func trait_line(dice: Array) -> String:
 	var counts := trait_counts(dice)
-	return "Seelen %d · Material %d" % [counts[0], counts[1]]
+	return "Essenzen %d · Material %d" % [counts[0], counts[1]]

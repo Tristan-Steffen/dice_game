@@ -33,7 +33,7 @@ const STEP_READY := "Bereit zum Anwenden"
 const STEP_SPENT := "Geprägt — die nächste Prägung gibt es in der nächsten Runde"
 ## Die Unterzeile einer Netz-Zelle.
 const CELL_SUB := "Zelle"
-## Der Titel eines Würfels ohne Seele.
+## Der Titel eines Würfels ohne Essenz.
 const SOULLESS := "Normal"
 ## Das Trennzeichen zweier Teile - dieselbe Fuge wie in DieNetView.
 const JOIN := "  ·  "
@@ -59,7 +59,7 @@ var _shown := {"title": "", "sub": "", "sub_tint": Color.WHITE, "body": "", "act
 ## den Platz der Wirkung.
 var _die: DieDefinition = null
 var _die_face := -1
-## Der VERGLEICH einer Seelen-Karte: der alte Stand (null = keiner) und die rote Zeile darunter.
+## Der VERGLEICH einer Essenz-Karte: der alte Stand (null = keiner) und die rote Zeile darunter.
 var _compare_old: DieDefinition = null
 var _compare_note := ""
 var _note: Label
@@ -105,7 +105,7 @@ func set_die(def: DieDefinition, face := -1) -> void:
 	_compare_note = ""
 	_apply_die()
 
-## Der VERGLEICH: links die Würfel-Karte beider Stände, darunter rot, welche Seele weicht.
+## Der VERGLEICH: links die Würfel-Karte beider Stände, darunter rot, welche Essenz weicht.
 func set_compare(old_def: DieDefinition, new_def: DieDefinition, note := "") -> void:
 	_die = new_def
 	_die_face = -1
@@ -117,7 +117,7 @@ func _apply_die() -> void:
 	if _band == null or not is_instance_valid(_band):
 		return
 	_band.show_info(_die, _die_face)
-	# Schweigt die Würfel-Auskunft (ohne Seele), spricht die Wirkung - nie eine leere Fläche.
+	# Schweigt die Würfel-Auskunft (ohne Essenz), spricht die Wirkung - nie eine leere Fläche.
 	var speaks := _die != null and not _band.is_empty()
 	_band.visible = speaks
 	if _body != null and is_instance_valid(_body):
@@ -370,8 +370,8 @@ func _fit_wrapped(label: Label, font: Font, top_px: int) -> void:
 # Jede liefert {title, sub, sub_tint, body, action}. Formuliert wird hier nichts: die
 # Texte kommen aus DieInfoBand, Essence und Pack.
 
-## Ein WÜRFEL: oben der Name seiner Seele (ohne Seele "Normal"), darunter spricht die
-## Würfel-Auskunft bzw. ohne Seele die Augenzeile.
+## Ein WÜRFEL: oben der Name seiner Essenz (ohne Essenz "Normal"), darunter spricht die
+## Würfel-Auskunft bzw. ohne Essenz die Augenzeile.
 static func die_info(def: DieDefinition, action := "") -> Dictionary:
 	if def == null:
 		return idle_info(false, false, false)
@@ -390,7 +390,7 @@ static func pack_info(pack: Pack, action := "") -> Dictionary:
 	if pack == null:
 		return idle_info(false, false, false)
 	var shelf := Pack.shelf_of(pack)
-	var sort := Pack.shelf_name(shelf) if pack.essence_id == "" else "Seele"
+	var sort := Pack.shelf_name(shelf) if pack.essence_id == "" else "Essenz"
 	var rarity := Pack.rarity_name(pack.rarity).capitalize()
 	return {"title": pack.display_name,
 		"sub": rarity if sort == pack.display_name else "%s%s%s" % [rarity, JOIN, sort],

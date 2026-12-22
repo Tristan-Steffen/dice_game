@@ -2,6 +2,9 @@
 
 Stand 2026-12-20: beschlossen und gebaut (2026-12-20). Ersetzt in `plan_topf_kristalle.md` das Einzahlen (Regel 2), die Stufen und den Körper der Kristalle; Faktor, Nehmen nach dem Boss, Bündel und Haufen (`plan_topf_buendel.md`, `plan_topf_nach_boss.md`, `plan_topf_haufen.md`) bleiben. `[U]` = geschätzt, ungemessen (der Simulator läuft nur auf Ansage).
 
+**Überholt durch `plan_wetten_aus_dem_topf.md` (2026-12-22):** der Fumble-Anteil steigt je Fumble der Etappe, und nach
+dem Boss bleibt kein Rest liegen.
+
 ## 1. Warum
 - Der Topf soll sich wie ein Schatz anfühlen: viele kleine, verschieden glitzernde Steine statt weniger großer.
 - Kristalle kamen nur aus vollen Balken; knapp darunter gab eine Hand nichts. Jetzt zahlt JEDE genommene Hand.

@@ -3,7 +3,7 @@ extends Node3D
 ## Der Würfel BLÜHT AUF (Plan docs/plan_wuerfel_abwicklung.md): ein echter Würfel, dessen
 ## sechs Seiten an Scharnieren hängen. Offen liegt er erst als Kreuz flach, dann gleiten die
 ## Platten in die SPALTE des Bretts (Plan docs/plan_block_brett.md): Reihe r = Seite
-## DieNet.LINE[r], die Seele als Kugel darüber. Die Pose ist eine REINE Funktion zweier
+## DieNet.LINE[r], die Essenz als Kugel darüber. Die Pose ist eine REINE Funktion zweier
 ## Anteile (set_open, set_line). Lokal: x = rechts, z = unten, y = oben; der Ursprung liegt
 ## unter der Mitte des Kreuzes bzw. der Spalte auf der Standfläche.
 
@@ -15,11 +15,14 @@ const RIM_ENERGY := 1.1
 const LATCH_ENERGY := 1.9
 const KNUCKLE_RADIUS := 0.07
 const KNUCKLE_LENGTH := 0.42
-## Die Kugel der Seele (Würfel-Einheiten) und ihr Sitz über dem Bett.
+## Die Kugel der Essenz (Würfel-Einheiten) und ihr Sitz über dem Bett.
 const ORB_RADIUS := 0.42
 const ORB_SEAT := 0.38
 const ORB_HOP := 0.4
 const ORB_ENERGY := 2.6
+## So lange läuft eine neue Essenz durch die sechs Kantenrahmen, von Reihe 0 nach unten.
+const POUR_TIME := 0.7
+const POUR_DRY := 0.25
 ## Der Schlag der Präge-Zeremonie: so tief (Welt) und so lang.
 const STRIKE_DEPTH := 0.16
 const STRIKE_TIME := 0.2
@@ -54,6 +57,8 @@ var _rim_override := {}
 var _lift := {}
 var _strike := {}
 var _strike_tweens := {}
+var _pour := 1.0
+var _pour_tween: Tween
 var _plate_parts: Array[Node3D] = []
 var _knuckles: Array[Node3D] = []
 var _share := 0.0
@@ -157,6 +162,9 @@ func close(time := OPEN_TIME) -> void:
 ## Hart: offen (in der Spalte) oder zu, ohne Fahrt.
 func settle(to_open: bool) -> void:
 	_kill_tween()
+	if _pour_tween != null and _pour_tween.is_valid():
+		_pour_tween.kill()
+	_pour = 1.0
 	_target = 1.0 if to_open else 0.0
 	set_open(_target)
 	set_line(_target)
@@ -225,7 +233,9 @@ func set_open(share_value: float) -> void:
 	var seat := socket_offset()
 	seat.y = maxf(seat.y, center.y + (DieBuilder.HALF_EXTENT - THICK + ORB_SEAT) * die_scale)
 	_orb.position = center.lerp(seat, out) + Vector3.UP * sin(out * PI) * ORB_HOP * die_scale
-	_orb.visible = bool(_orb.get_meta("soul", false)) and out > 0.0
+	# Auf der Bank taucht sie in ihre Ampulle.
+	_orb.scale = Vector3.ONE * maxf(1.0 - smoothstep(0.4, 1.0, _line), 0.001)
+	_orb.visible = bool(_orb.get_meta("soul", false)) and out > 0.0 and _line < 1.0
 	for face in _rims:
 		_write_rim(face)
 
@@ -318,6 +328,26 @@ func strike(face: int) -> void:
 	tween.tween_method(write, 0.0, -STRIKE_DEPTH, STRIKE_TIME * 0.35)
 	tween.tween_method(write, -STRIKE_DEPTH, 0.0, STRIKE_TIME * 0.65)
 
+## Eine neue Essenz läuft nach delay Reihe für Reihe durch die Kantenrahmen; Endzustand ist voll.
+func pour(delay := 0.0) -> void:
+	if _pour_tween != null and _pour_tween.is_valid():
+		_pour_tween.kill()
+	if not is_inside_tree():
+		_set_pour(1.0)
+		return
+	_set_pour(0.0)
+	_pour_tween = create_tween()
+	_pour_tween.tween_interval(delay)
+	_pour_tween.tween_method(_set_pour, 0.0, 1.0, POUR_TIME)
+
+func pouring() -> bool:
+	return _pour < 1.0
+
+func _set_pour(share_value: float) -> void:
+	_pour = share_value
+	for face in _rims:
+		_write_rim(face)
+
 func _write_rim(face: int) -> void:
 	var material: StandardMaterial3D = _rims.get(face)
 	if material == null:
@@ -330,6 +360,10 @@ func _write_rim(face: int) -> void:
 	material.emission = DieFaceDisplay.intense(faces.edge_base)
 	material.emission_energy_multiplier = (LATCH_ENERGY if _share >= 0.9 else RIM_ENERGY) \
 		* (1.0 - RIM_VEIL * _veil_share if _veiled.has(face) else 1.0)
+	if _pour < 1.0:
+		var wet := clampf(_pour * 6.0 - float(DieNet.LINE.find(face)), 0.0, 1.0)
+		material.emission = DieFaceDisplay.EDGE_NEON.lerp(material.emission, wet)
+		material.emission_energy_multiplier *= lerpf(POUR_DRY, 1.0, wet)
 
 # --- Geometrie ------------------------------------------------------------------------------
 

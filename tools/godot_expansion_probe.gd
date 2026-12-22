@@ -240,7 +240,7 @@ func _process(_delta: float) -> bool:
 			_look(tiles[2].global_position, tiles[2].global_position + Vector3(-5.0, 6.0, -1.0), 50.0)
 			_then("31_kacheln_liegend")
 		26:
-			rig.zoom_to(CameraRig.Mode.SIDE_BETS, 0.01)
+			rig.zoom_to(CameraRig.Mode.PIT, 0.01)
 		27:
 			rig.current = true
 			_then("33_station_wetten", 0)

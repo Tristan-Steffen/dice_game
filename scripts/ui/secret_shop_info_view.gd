@@ -15,7 +15,7 @@ const IDLE_PX := 84
 ## Mit Stand-Zeile rückt der Titel nach oben und wird kleiner.
 const IDLE_TIGHT_PX := 60
 const STATUS_PX := 50
-const VIOLET := Color(0.75, 0.35, 1.0)
+const TITLE_INK := Color(0.95, 0.74, 0.40)
 const BG := Color(0.012, 0.01, 0.03)
 ## Die Würfel-Karte ist so breit wie in der Werkstatt-Auskunft, gemessen an ihrer Höhe.
 const CARD_ASPECT := 3.0
@@ -46,7 +46,7 @@ func _init() -> void:
 	bg.color = BG
 	bg.size = size
 	add_child(bg)
-	_idle = _label(IDLE_PX, Color(VIOLET.r, VIOLET.g, VIOLET.b, 0.9))
+	_idle = _label(IDLE_PX, TITLE_INK)
 	_idle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_idle.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_idle.position = Vector2.ZERO
@@ -125,6 +125,7 @@ func show_info(data: Dictionary, face := -1) -> void:
 	_price.size = Vector2(width, TITLE_PX * 1.3)
 	_price.visible = _price.text != ""
 	_title.text = String(data.get("title", ""))
+	_title.add_theme_color_override("font_color", data.get("title_color", CasinoStyle.GOLD))
 	_title.position = Vector2(PAD, PAD * 0.5)
 	_title.size = Vector2(width, TITLE_PX * 1.3)
 	_title.visible = true

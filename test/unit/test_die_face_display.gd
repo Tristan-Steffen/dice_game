@@ -232,7 +232,7 @@ func test_material_edges_glow_at_least_the_distance_floor():
 		"Gold-Kanten glühen mindestens auf Floor-Stärke (dünne Linien brauchen Emission)")
 
 func test_essence_less_edges_keep_the_neutral_neon():
-	# Ohne Seele glüht der Würfel nicht in einer Essenzfarbe, sondern im
+	# Ohne Essenz glüht der Würfel nicht in einer Essenzfarbe, sondern im
 	# neutralen Kanten-Neon.
 	var display := _display()
 	display.apply_definition(DieDefinition.standard())
@@ -386,7 +386,7 @@ func test_pool_reaches_far_and_stays_calm() -> void:
 
 func test_the_essence_alone_decides_the_radiated_color():
 	# Seit dem Wegfall der Fresnel-Hülle trägt der KANTENRAHMEN die Abstrahlung.
-	# Ein Seiten-Material darf ihre Farbe nicht mitbestimmen - die Seele allein.
+	# Ein Seiten-Material darf ihre Farbe nicht mitbestimmen - die Essenz allein.
 	var def := DieDefinition.standard()
 	def.essence_id = Essence.NEON
 	def.materials[0] = DieMaterial.RUBY
@@ -407,7 +407,7 @@ func test_an_essence_radiates_more_than_a_bare_die():
 	var souled := _display()
 	souled.apply_definition(def)
 	assert_gt(souled.edge_material_res.emission.get_luminance(),
-		plain.edge_material_res.emission.get_luminance(), "die Seele strahlt am stärksten")
+		plain.edge_material_res.emission.get_luminance(), "die Essenz strahlt am stärksten")
 
 func test_pool_follows_the_die_size():
 	# glow_pool ist top_level und erbt keine Skalierung: ein kleiner Tray-Würfel

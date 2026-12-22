@@ -429,18 +429,20 @@ def goods(kind, rarity):
         box((4.4, 0.9, 0.1), (0.2, 0, 0.05), principled("Fuss", (0.012, 0.012, 0.015), 0.2, 0.3), 0.03)
         shrine(rarity, (4.6, 1.5), 0.2)
     elif kind == "seelen":
-        # Schwerer Flakon, liegend: Kappe, Kragen und Bodenplatte sind Beschlag.
-        glass = film("Flakon", (0.9, 0.84, 1.0), 0.0, 0.01)
-        box((2.8, 2.7, 1.2), (0.6, 0, 0.73), glass, 0.28, 5)
-        box((2.3, 2.2, 0.85), (0.6, 0, 0.64), film("Essenz", (0.5, 0.2, 1.0), 0.3, 0.05, 0.75), 0.24, 5)
-        ball(0.42, (0.65, 0, 0.87), principled("SeeleC", (0.72, 0.55, 1.0), emit=9.0))
-        cyl(0.55, 0.5, (-1.0, 0, 0.66), metal, 0.04, "x")
-        cyl(0.62, 0.08, (-1.24, 0, 0.7), light, 0.0, "x")
-        cyl(0.74, 1.15, (-1.85, 0, 0.75), metal, 0.14, "x", 10)
-        box((0.36, 2.8, 1.33), (2.12, 0, 0.665), metal, 0.08)
-        box((0.07, 2.84, 1.37), (1.92, 0, 0.665), light, 0.02)
-        box((2.85, 2.72, 0.07), (0.6, 0, 0.09), principled("Fuss", (0.012, 0.012, 0.015), 0.2, 0.3), 0.02)
-        shrine(rarity, (3.1, 2.8), 0.75)
+        # Gestell mit drei Drillings-Ampullen; ihre neun Rohre stellt PackGoodsBody (sie strömen).
+        base = principled("Fuss", (0.012, 0.012, 0.015), 0.2, 0.3)
+        box((5.0, 3.2, 0.1), (0, 0, 0.09), base, 0.03)
+        for s in (-1, 1):
+            box((5.1, 0.5, 0.85), (0, s * 1.42, 0.425), metal, 0.1)
+            box((5.12, 0.07, 0.8), (0, s * 1.14, 0.4), light, 0.0)
+        for x in (-1.62, 0, 1.62):
+            for s in (-1, 1):
+                box((1.44, 0.2, 0.62), (x, s * 0.99, 0.45), metal, 0.05)
+            box((1.44, 0.78, 0.6), (x, 0, 0.47), metal, 0.05)
+            box((1.24, 0.58, 0.04), (x, 0, 0.77), principled("Schild", (0.01, 0.01, 0.014), 0.2, 0.35, 0.5), 0.01)
+            drop = [(0.2 * math.sin(a) * math.sin(a * 0.5) ** 1.4, 0.24 * math.cos(a)) for a in [math.tau * k / 28 for k in range(28)]]
+            plate([(px, py) for px, py in drop[::-1]], 0.03, (x, 0, 0.785), principled("Tropfen", (0.8, 0.9, 1.0), emit=2.0), 0.0)
+        shrine(rarity, (5.1, 3.3))
     else:
         # Antistatik-Schale mit Modul, Metallklammer am Kopf, Ecken am Fuß.
         size = (4.8, 3.3, 0.6)
@@ -456,7 +458,7 @@ def goods(kind, rarity):
 
 # --- Export ---
 # Höhe je Sorte: die Wannen der Theke fassen rund 1,1 (PackGoodsBody.HEIGHTS).
-HEIGHTS = {"zahlen": 1.0, "material": 1.06, "sonder": 1.06, "seelen": 1.06, "module": 0.8}
+HEIGHTS = {"zahlen": 1.0, "material": 1.06, "sonder": 1.06, "seelen": 0.85, "module": 0.8}
 NAMES = {"Metall3": "Beschlag", "Kante3": "Lichtkante", "Schein3": "Schein", "SiegelLicht": "Siegel"}
 
 

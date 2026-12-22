@@ -101,3 +101,27 @@ func test_the_rarity_lamp_shows_the_rarity() -> void:
 	assert_eq(common.tint(), legend.tint(), "die Sorte färbt, nicht die Seltenheit")
 	var box := (legend.get_node("Platine") as MeshInstance3D).get_aabb()
 	assert_almost_eq(box.size.x, StampStick.LENGTH, 0.001, "EINE Größe für jede Seltenheit")
+
+## Die ESSENZ: drei Rohre auf demselben Stecker, das Zeichen auf der Platte; flach genug fürs Maul.
+func test_an_essence_is_a_triple_tube_that_fits_the_reader() -> void:
+	for essence in Essence.all():
+		var pack := Pack.essence_card(essence.id)
+		var stick := StampStick.new()
+		autofree(stick)
+		stick.setup(pack)
+		assert_eq(stick.find_children("Rohr*", "MeshInstance3D", true, false).size(), 3)
+		assert_eq(stick.word(), Essence.symbol_of(essence.id))
+		assert_eq(stick.lit_lamps(), pack.charges, "der Abgleich der Bank liest die Ladung")
+		var box := PotLootBody.item_bounds(stick)
+		assert_lt(box.end.y, PressBenchBody.MAW.x * 0.5 + StampStick.THICK * 0.5, "paßt durchs Maul")
+		assert_lt(StampStick.VIAL_TOP, PressBenchBody.MAW.x * 0.5 + StampStick.THICK * 0.5)
+		assert_lte(box.end.x, StampStick.LENGTH + 0.01)
+
+func test_draining_empties_the_tubes() -> void:
+	var stick := _stick(Pack.essence_card(Essence.NEON))
+	assert_eq(stick.fill(), 1.0)
+	stick.drain(0.0)
+	assert_eq(stick.fill(), 0.0)
+	stick.set_pack(_number(2, 1))
+	assert_false(stick.is_vial())
+	assert_eq(stick.lamp_count(), 3, "ein Stempel trägt wieder Deckel und Lampen")

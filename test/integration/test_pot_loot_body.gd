@@ -78,6 +78,7 @@ func test_money_falls_as_loose_chips_and_energy_as_violet_cells() -> void:
 
 func test_every_kind_stands_inside_its_foot_on_the_glass() -> void:
 	var goods := [] + items
+	goods.append(PotPrize.powerbank_piece())
 	for tier in PotPrize.TIERS:
 		goods.append(PotPrize.money_piece(tier))
 		goods.append(PotPrize.energy_piece(tier))
@@ -85,11 +86,12 @@ func test_every_kind_stands_inside_its_foot_on_the_glass() -> void:
 		var foot := PotLootBody.foot_of(item)
 		var slots := PotLootBody.slots_of(PotLootBody.kind_of(item), PotLootBody.parts_of(item).size())
 		assert_eq(slots.size(), PotLootBody.parts_of(item).size())
-		assert_lte(foot.y, PotLootBody.SHELF_PITCH, "sein Name hat Platz")
-		assert_ne(PotPayTableView.item_name(item), "")
-		var node: Node3D = loot.call("_make_piece", PotLootBody.parts_of(item)[0])
+		var alone := PotLootBody.shelf_layout([foot] as Array[Vector2])
+		assert_gte(float(alone[0]["width"]), maxf(foot.y, PotLootBody.SHELF_PITCH), "sein Name hat Platz")
+		assert_ne(PotPrize.item_name(item), "")
+		var node: Node3D = PotLootBody.make_piece(PotLootBody.parts_of(item)[0])
 		add_child_autofree(node)
-		var box := BetRewardBody.item_bounds(node)
+		var box := PotLootBody.item_bounds(node)
 		assert_almost_eq(box.position.y, 0.0, 0.02, "liegt auf")
 		assert_lte(box.size.x, foot.x + 0.2)
 		assert_lte(box.size.z, foot.y + 0.2)
@@ -244,3 +246,32 @@ func test_a_live_piece_lands_and_the_rest_sags_after_a_fumble() -> void:
 	await _settle()
 	assert_eq(loot.piece_count(), 1)
 	assert_lt(_node("heap").position.y, PotFloorBody.BASIN_Y + 0.6, "der Rest liegt am Boden")
+
+## Der Wett-Einsatz verläßt den Haufen als derselbe Körper; die übrigen bleiben.
+func test_a_staked_piece_leaves_as_the_same_body() -> void:
+	loot.seat(_state(items), true)
+	var node := _node("heap", 0)
+	var out := loot.release_item(items[0])
+	assert_eq(out, [node] as Array[Node3D])
+	assert_null(node.get_parent(), "der Aufrufer besitzt ihn")
+	assert_true(node.has_meta("loot_at"))
+	loot.seat(_state(items.slice(1)))
+	assert_eq(loot.pieces_in("heap").size(), items.size() - 1)
+	assert_eq(loot.release_item(items[0]).size(), 0, "zweimal gibt es ihn nicht")
+	node.free()
+
+## Eine Powerbank ist breiter als ein Platz: die Reihe rückt zusammen, eine Gruppe bleibt in zwei Reihen.
+func test_wide_pieces_never_open_a_third_row() -> void:
+	var feet: Array[Vector2] = []
+	for i in PotLootBody.SHELF_PAGE:
+		feet.append(PotLootBody.foot_of(PotPrize.powerbank_piece() if i % 5 == 1 else items[0]))
+	var lay := PotLootBody.shelf_layout(feet)
+	var rows := {}
+	for i in lay.size():
+		var at: Vector2 = lay[i]["at"]
+		rows[at.x] = true
+		assert_gte(float(lay[i]["width"]), feet[i].y)
+		assert_lte(absf(at.y) + float(lay[i]["width"]) * 0.5, PotLootBody.SHELF_SPAN * 0.5 + 0.01)
+		if i > 0 and (lay[i - 1]["at"] as Vector2).x == at.x:
+			assert_gte(at.y - (lay[i - 1]["at"] as Vector2).y, (feet[i].y + feet[i - 1].y) * 0.5, "kein Stück unter dem andern")
+	assert_eq(rows.size(), 2)

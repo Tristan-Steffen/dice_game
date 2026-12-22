@@ -26,7 +26,7 @@ const NAMES := {
 
 const RULES := {
 	ROLLBACK: "Der erste Fumble der Runde wird zurückgerollt: die Würfel liegen wie vor dem Neuwurf. Punkte und Gems bleiben.",
-	BACKUP: "Ein Fumble zerstört nur ein Viertel der Gems.",
+	BACKUP: "Ein Fumble zerstört nur halb so viele Gems und ein Stück Beute weniger.",
 	BOOTLOADER: "Die erste genommene Hand bringt keine Punkte; ihr Mult kommt zu jeder weiteren Hand der Runde.",
 	OVERFLOW: "Schulden bis −$50. Zu jedem Rundenbeginn werden 20 % der Schulden erlassen.",
 	PROGNOSE: "Zu Rundenbeginn eine Kombination ansagen. Ein Treffer zählt ×4, jede andere Hand halb.",

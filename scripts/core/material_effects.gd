@@ -49,7 +49,7 @@ class TakeReport:
 	extends RefCounted
 
 	var money: int = 0
-	## Geld, das EINZELNE Zündungen erzeugt haben (Goldseiten, Seelen-Geld). Es
+	## Geld, das EINZELNE Zündungen erzeugt haben (Goldseiten, Essenz-Geld). Es
 	## steckt NICHT in money: die Zähl-Zeremonie zahlt es im Moment der Zündung,
 	## der Zug meldet es nur noch als Summe (siehe plan_activation_money).
 	var activation_money: int = 0
@@ -244,7 +244,7 @@ static func shrink_value(value: int, step: int, floor_value: int) -> int:
 ## Wertwandel EINER Auslösung: Knochen wächst, Glas schrumpft, Helium hebt die
 ## obere Seite - dieselbe Folge wie apply_take_effects. Stickstoff (Essenz) mindert
 ## den Schwund (shielded_loss).
-## essence_repeat: wie oft die SEELE wirkt (Manometer) - nur ihr Wachstum läuft
+## essence_repeat: wie oft die ESSENZ wirkt (Manometer) - nur ihr Wachstum läuft
 ## mehrfach, Knochen und Glas bleiben einfach.
 ## clause_growth: die Kaltverfestigung, ein Knochen auf Zeit - sie legt auf JEDE
 ## Zündung ihr Auge obendrauf, gleich was sonst auf der Seite sitzt.
@@ -320,7 +320,7 @@ static func spread_miasma_once(running: Array[int], slot: int, scored: Array[int
 
 ## Bestrahlung auf die LAUFENDEN Werte einer Hand: Schwester der Ansteckung, nur
 ## ins Positive - der Strahler gibt ab, ohne selbst zu verlieren, und niemand ist
-## davor geschützt (Schutz wehrt Verluste ab). repeat = wie oft die Seele wirkt
+## davor geschützt (Schutz wehrt Verluste ab). repeat = wie oft die Essenz wirkt
 ## (Manometer). Liefert den je Empfänger gutgeschriebenen Betrag.
 static func spread_radon_once(running: Array[int], slot: int, scored: Array[int],
 		essence_ids: Array[String], charm_ids: Array[String], repeat: int = 1) -> int:
@@ -355,7 +355,7 @@ static func base_bonus(values: Array[int], materials: Array[String], participati
 			_quartz_at(materials, i, level_in(info)), participating.size())
 		bonus += base_bonus_once(i, materials, charm_ids, level_in(info), values[i]) * activations
 		if activations > 1:
-			bonus += CharmEffects.eye_value(values[i], charm_ids) * (activations - 1)
+			bonus += values[i] * (activations - 1)
 	return bonus
 
 ## Mult-Boni der beteiligten Träger über ALLE Aktivierungen (Vorschau/Tests).
@@ -416,7 +416,7 @@ static func apply_take_effects(defs: Array[DieDefinition], face_indices: Array[i
 			bare_dice += 1
 	var report := TakeReport.new()
 	report.bare_dice = bare_dice
-	# Zündungs-Geld (Goldseiten, Seelen-Geld) zahlt die Zeremonie im Moment JEDER
+	# Zündungs-Geld (Goldseiten, Essenz-Geld) zahlt die Zeremonie im Moment JEDER
 	# Zündung - hier steht es nur noch als Summe, damit nichts doppelt bucht.
 	report.activation_money = activation_money_total(plan_activation_money(defs, face_indices,
 		materials, participating, charm_ids, echo_slot, essences, order, is_boss, hands_taken, combination, chip_parts, rig,
@@ -440,7 +440,7 @@ static func apply_take_effects(defs: Array[DieDefinition], face_indices: Array[i
 			participating.size(), tail_slot, is_first_hand, combo_slots.has(i), chip_parts, ends.x, ends.y)
 		var face_triggers := face_trigger_count(shown, charm_ids, int(passed.get(i, 0))
 			+ quartz_activations(face_material, level), essence_ids)
-		# Manometer: wie oft die SEELE dieses Würfels wirkt (Wachstum, Geld, Glieder).
+		# Manometer: wie oft die ESSENZ dieses Würfels wirkt (Wachstum, Geld, Glieder).
 		var essence_repeat := EssenceEffects.essence_repeat_count(i, order, essences, charm_ids)
 
 		# Schwarzlicht zahlt je ZUG und hängt an keiner Zündung - es bleibt hier.
@@ -493,7 +493,7 @@ static func apply_take_effects(defs: Array[DieDefinition], face_indices: Array[i
 	_spread_background_radiation(defs, participating, essences, charm_ids, lying, discard_defs, report)
 	return report
 
-## Geld, das EINZELNE Zündungen erzeugen - Gold-Seiten und Seelen-Geld. Es zahlt
+## Geld, das EINZELNE Zündungen erzeugen - Gold-Seiten und Essenz-Geld. Es zahlt
 ## im Moment seiner Zündung, nicht am Zugende, also braucht die Zeremonie es in
 ## genau der Verschachtelung, die auch apply_take_effects läuft (Würfel-Trigger ->
 ## Seiten-Zündungen -> Glieder dieses Triggers). Gold liest die Augen, mit denen die
@@ -535,9 +535,9 @@ static func plan_activation_money(defs: Array[DieDefinition], face_indices: Arra
 			participating.size(), tail_slot, hands_taken == 0, combo_slots.has(i), chip_parts, ends.x, ends.y)
 		var face_triggers := face_trigger_count(shown, charm_ids, int(passed.get(i, 0))
 			+ quartz_activations(face_material, level), essence_ids)
-		# Manometer: das SEELEN-Geld zahlt mehrfach, das Gold der Seite nicht.
+		# Manometer: das ESSENZ-Geld zahlt mehrfach, das Gold der Seite nicht.
 		var essence_repeat := EssenceEffects.essence_repeat_count(i, order, essences, charm_ids)
-		# Das Seelen-Geld hängt am Wert der Seite bei Zugbeginn und wandert innerhalb des Zuges nicht.
+		# Das Essenz-Geld hängt am Wert der Seite bei Zugbeginn und wandert innerhalb des Zuges nicht.
 		var soul_per_firing := EssenceEffects.money_of(essence_ids, defs[i].faces[face], participating.size()) * essence_repeat
 		# Zyanidgas laugt die eigene Schale aus: je ZUG einmal, also an der ERSTEN
 		# Zündung dieses Würfels. Das Scheidewasser greift dazu die Gold-Seiten der Mitwürfel an.

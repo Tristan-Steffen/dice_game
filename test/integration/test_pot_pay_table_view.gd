@@ -103,3 +103,23 @@ func test_taking_flashes_instead_of_red() -> void:
 func test_it_takes_no_clicks() -> void:
 	assert_eq(table.mouse_filter, Control.MOUSE_FILTER_IGNORE)
 	assert_eq(table.get_child_count(), 0, "gemalt, keine Knoten")
+
+## Die Abstandszeile unter den Stufen: wie viele Gems zum nächsten Gewinn fehlen.
+func test_the_distance_line_names_the_next_prize() -> void:
+	assert_eq(PotPayTableView.gap_text({}), "")
+	var state := _state(173)
+	state["next_gap"] = PotPrize.next_gap(173)
+	table.seat(state)
+	assert_eq(table.shown_gap(), "NOCH %d BIS GEWÖHNLICH" % (_price(PotPrize.TIERS.size() - 1) - 173))
+	table.seat(_state(173))
+	assert_eq(table.shown_gap(), "", "ohne Meldung schweigt sie")
+
+func test_the_distance_line_fits_the_table() -> void:
+	for tier in PotPrize.TIERS:
+		var text := PotPayTableView.gap_text({"tier": tier, "gems": 5599})
+		assert_lt(PotPayTableView.text_width(text, PotPayTableView.GAP_PX, PotPayTableView.GAP_TRACK),
+			PotPayTableView.BASE.x - 20.0, text)
+	var sag := PotPayTableView.RADIUS - sqrt(PotPayTableView.RADIUS ** 2 - (PotPayTableView.BASE.x * 0.5) ** 2)
+	assert_lt(PotPayTableView.GAP_BASE, PotPayTableView.BASE.y, "sie bleibt in der Tafel")
+	assert_gt(PotPayTableView.GAP_BASE - PotPayTableView.GAP_PX, PotPayTableView.ROW_BASE
+		+ PotPayTableView.ROW_STEP * (PotPrize.TIERS.size() - 1) + PotPayTableView.TRACE_DROP - sag, "unter dem letzten Bogen")

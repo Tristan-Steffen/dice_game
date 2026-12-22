@@ -163,7 +163,7 @@ var combo_cells: Dictionary = {}  # DiceScoring-Key -> ComboCellView
 var combo_wiring: LedStripView
 ## LED-Leiste Hub <-> Kombinationen (Geometrie via link_hub_to_cluster).
 var led_strip: LedStripView
-## Fassung des Chip-Trays (Geldstand als Rinnen-Börse) rechts des Wett-Tresens, plus die
+## Fassung des Chip-Trays (Geldstand als Rinnen-Börse) rechts der Gewinntafel, plus die
 ## LED-Leiste Hub <-> Tray (Geld-Lichtläufe).
 var treasure_window: TreasureChestView
 ## Die Plätze der EXPANSIONS links und rechts der Wertung (Display-Pixel, je Wabe samt Schild).
@@ -265,20 +265,12 @@ var _glass_material: ShaderMaterial
 ## spiegelt nicht, es ist weg. EIN Schreiber für Glas UND Filzboden: ein zweiter
 ## ließe irgendwann eines offen stehen.
 const MAX_PITS := 56
-## Der Wett-Tresen: je Angebots-Plot EIN eigener Schacht, denn drei Wetten können
-## gleichzeitig und UNABHÄNGIG geparkt stehen (eine parkt, während die nächste
-## auffährt) - drei Löcher, die einander nichts schulden.
+## Die Schächte der drei Wett-Fassungen neben der Wurfgrube (Möbel).
 const PIT_SIDE_BET0 := 5
 const PIT_SIDE_BET1 := 6
 const PIT_SIDE_BET2 := 7
 
-## Und die ABLAGE der Auszahlungs-Seite: EINE Plattform trägt die ganze gewonnene Ware
-## nebeneinander, also EIN Loch. Ein eigener Platz, weil die drei Wett-Gruben derweil
-## offen stehen dürfen.
-const PIT_PAYOUT := 8
-
-
-## 10-15 sind frei.
+## 8 und 10-15 sind frei.
 ## Die WÜRFEL-Hebebühne des Vorrats (ihr PARK-Zustand ist das offene PIT, in dem der Träger steht).
 const PIT_POOL := 16
 
@@ -297,8 +289,7 @@ const SHOP_BAY_PITS: Array[int] = [PIT_SHOP_BAY0, PIT_SHOP_BAY0 + 1, PIT_SHOP_BA
 const PIT_CHARM := 31
 ## Die Gräben der drei Schubfächer unter der Theke.
 const SECRET_TRENCH_PITS: Array[int] = [3, 4, 9]
-## Die Mulden der drei Einsatz-Halter am Wett-Tresen (28-30).
-const PIT_BET_HOLDER0 := 28
+## 28-30 sind frei.
 
 ## Die Grube des CHIP-TRAYS - Möbel, ans Ende gehängt.
 const PIT_TRAY := 32
@@ -1014,7 +1005,7 @@ func place_pot_table_window(rect: Rect2) -> void:
 	pot_table_window.size = rect.size
 	pot_table_window.visible = rect.has_area()
 
-## Spannt das Nebenwetten-Fenster über rect auf (rechts vom Becher).
+## Spannt die Spalte der Wett-Fassungen über rect auf (rechts am Grubenrahmen).
 func place_side_bet_window(rect: Rect2) -> void:
 	side_bet_window.position = rect.position
 	side_bet_window.size = rect.size
@@ -1279,9 +1270,9 @@ func deck_furniture(extra: Array = []) -> Array:
 			continue
 		var control: Control = entry[1]
 		if control != null and control.size.x > 4.0:
-			# Der Schwarzmarkt trägt seinen eigenen Körper: kein Druck um ihn.
+			# Theke und Wett-Fassungen tragen ihren eigenen Körper: kein Druck um sie.
 			var kind := ""
-			if entry[0] == "MARKT":
+			if entry[0] in ["MARKT", "WETTEN"]:
 				kind = PcbDeckView.KIND_MARKET
 			raw.append([entry[0], Rect2(control.position, control.size), kind])
 	if press_bench != null and press_bench.visible:
@@ -1383,7 +1374,7 @@ func bake_deck(extra: Array = [], reserved: Array[Rect2] = []) -> void:
 		kinds.append(entry[2])
 	var corridors := reserved.duplicate()
 	for strip: LedStripView in find_children("*", "LedStripView", true, false):
-		var paths: Array[PackedVector2Array] = [strip.strip_path, strip.branch_path]
+		var paths: Array[PackedVector2Array] = [strip.strip_path]
 		paths.append_array(strip.rail_paths)
 		for path in paths:
 			for i in path.size() - 1:
@@ -1450,7 +1441,7 @@ const PERMANENT_PITS: Array[int] = [
 	PIT_SHOP_BAY_TAIL0, PIT_SHOP_BAY_TAIL0 + 1,
 	PIT_TRAY, 3, 4, 9,
 	PIT_SOCKET, PIT_ENERGY,
-	PIT_BET_HOLDER0, PIT_BET_HOLDER0 + 1, PIT_BET_HOLDER0 + 2]
+	PIT_SIDE_BET0, PIT_SIDE_BET1, PIT_SIDE_BET2]
 
 func clear_lift_pits() -> void:
 	for slot in range(1, MAX_PITS):
@@ -1521,7 +1512,7 @@ func _sync_reflection_windows() -> void:
 		rects.append(Vector4(goal_bar.position.x, goal_bar.position.y,
 			goal_bar.position.x + goal_bar.size.x, goal_bar.position.y + goal_bar.size.y))
 		radii.append(10.0)
-	# Der Wett-Tresen ist KEIN Fenster mehr: die Wett-Chips stehen auf der Platine.
+	# Die Wett-Fassungen sind KEIN Fenster, sie stehen auf der Platine.
 	# Die WERKSTATT ist KEIN Fenster mehr: ihr Streifen hat seit 2026-09-03 keinen
 	# Schirm-Hintergrund, ihre Teile liegen auf dem Filz (wie der Kombi-Cluster).
 	# Die REPARATUR-BUCHT teilt diese Grammatik und steht darum ebenfalls nicht hier.
@@ -1553,7 +1544,7 @@ func _top_cell_rect(column: int) -> Rect2:
 	var cell: ComboCellView = combo_cells[key]
 	return Rect2(cell.position, cell.size)
 
-## Fuge zwischen der Grube und ihren Nachbarn links (Kombinationen) und rechts (Wett-Tresen).
+## Fuge zwischen der Grube und ihren Nachbarn links (Kombinationen) und rechts (Wett-Fassungen).
 const PIT_SIDE_GAP := LAYOUT_SIZE.x * 0.005
 
 ## Stellt den Kombi-Cluster (Zellen + Adernetz) neben die Grube: rechtsbündig - die
@@ -2554,9 +2545,6 @@ func link_main_bus() -> void:
 	if not joined and pit_window != null and pit_window.visible:
 		devices.append(Vector2(pit_window.position.x + pit_window.size.x * 0.5,
 			pit_window.position.y + pit_window.size.y))
-	if side_bet_window != null and side_bet_window.visible:
-		devices.append(Vector2(side_bet_window.position.x + side_bet_window.size.x * 0.5,
-			side_bet_window.position.y + side_bet_window.size.y))
 	if treasure_window != null and treasure_window.visible:
 		devices.append(Vector2(treasure_window.position.x + treasure_window.rail_x(),
 			treasure_window.position.y + treasure_window.size.y))
@@ -2615,16 +2603,6 @@ func link_hub_to_cluster() -> void:
 		_combo_bus_foot(), enter_x, _hub_strip_lane_y(), HUB_STRIP_WIDTH)
 	link_main_bus()
 
-## Stellt sicher, dass das Nebenwetten-Fenster sichtbar ist.
-func set_side_bet_installed(_installed: bool) -> void:
-	if side_bet_window == null or side_bet_window.size.x <= 0.0:
-		return  # noch nicht platziert
-	if side_bet_window.visible:
-		return
-	side_bet_window.visible = true
-	_sync_reflection_windows()
-	link_hub_to_treasure()
-
 ## Lieferung ins Lager (Prämie): eine Stoßwelle über der Werkbank. Bewusst KEIN Komet:
 ## die Paket-Ablage hat keinen Adern-Anschluss, und eine neue Ader nur für diesen
 ## Moment zu legen wäre teurer als die Geste wert ist.
@@ -2659,9 +2637,6 @@ func link_hub_to_treasure() -> void:
 	treasure_strip.link_from_hub_top(Rect2(hub.position, hub.size),
 		Rect2(Vector2(rail - 1.0, treasure_window.position.y), Vector2(2.0, treasure_window.size.y)),
 		HUB_STRIP_WIDTH, _hub_strip_exit_x(), _hub_strip_lane_y())
-	# Die Geld-Route zweigt im Korridor zusätzlich zu den Nebenwetten ab.
-	if side_bet_window != null and side_bet_window.visible:
-		treasure_strip.fork_to(Rect2(side_bet_window.position, side_bet_window.size))
 	link_main_bus()
 
 ## --- Wertungs-Leisten (Grube/Kombis -> Score) ----------------------------------
@@ -2915,7 +2890,7 @@ func _route_via_strips(from_px: Vector2, strips: Array, to_px: Vector2) -> Packe
 ## Fenster, auf dessen RAND beide Punkte liegen (das Licht müsste sonst quer
 ## hindurch); Rect2() wenn keins. Kandidaten sind die großen Durchfahrt-Fenster.
 func _window_between(a: Vector2, b: Vector2) -> Rect2:
-	var candidates: Array = [hub, workshop_window, side_bet_window]
+	var candidates: Array = [hub, workshop_window]
 	for window in candidates:
 		if window == null or not window.visible or window.size.x <= 0.0:
 			continue
@@ -3150,20 +3125,6 @@ func _round_end_route(from_px: Vector2, tail_strips: Array, to_px: Vector2) -> P
 		path.append(tail[i])
 	return path
 
-## Rückerstattung des Ladens (Kleingedrucktes): der Kaufpreis fährt vom Knopf am
-## Hub-Rahmen entlang auf die Geld-Leiste und ins Tray. Anders als der
-## Rundenende-Komet nimmt er keinen Konsolen-Vorlauf - der Laden IST der Hub.
-## Gebucht ist längst; das hier ist nur das Licht.
-func shop_refund_comet(from_px: Vector2, color := SIDE_MONEY_COLOR, rank := -1) -> float:
-	if treasure_strip == null or treasure_strip.strip_path.size() < 2:
-		return 0.0
-	var to_px := treasure_strip.strip_path[treasure_strip.strip_path.size() - 1]
-	var path := _route_via_strip(from_px, treasure_strip, to_px)
-	path.append_array(_tray_in_tail(rank))
-	var travel := _travel_time(path)
-	_pulse_along(path, travel, color)
-	return travel
-
 ## Geld-Komet eines Rundenende-Charms (EIN Chip-Paket in seiner Stückelungs-
 ## farbe): die Rundenende-Bahn bis zum Hub, dann am Hub-Rahmen zur Geld-Leiste
 ## und über sie ins Tray - der Aufrufer bucht bei Ankunft.
@@ -3177,7 +3138,7 @@ func charm_money_comet(from_px: Vector2, color := SIDE_MONEY_COLOR, rank := -1) 
 	_pulse_along(path, travel, color)
 	return travel
 
-## Geld-Komet eines Zuges (Goldseiten, Seelen-Geld): er startet am
+## Geld-Komet eines Zuges (Goldseiten, Essenz-Geld): er startet am
 ## Datenbus der Grube, umrundet die Grubenhälfte am RAHMEN, fährt über die
 ## Bank-Leiste in den Hub und von dort über die Geld-Leiste ins Tray -
 ## dieselbe Bahn wie ein Rundenende-Charm, nur ohne dessen Konsolen-Vorlauf.
@@ -3265,43 +3226,15 @@ func _tray_out_head(rank: int) -> PackedVector2Array:
 const SIDE_MONEY_COLOR := Color(CasinoStyle.MONEY, 0.9)
 const SIDE_ENGRAVING_COLOR := Color(1.5, 0.7, 2.0, 0.9)
 
-## Pfad Tray <-> Nebenwetten (Geld-Gewinn): Tray-Unterkante in den Korridor,
-## über die Abzweigung zur Nebenwetten-Unterkante. Leer, falls die Adern fehlen.
-func _treasure_to_side_path() -> PackedVector2Array:
-	var trunk := treasure_strip.strip_path
-	var branch := treasure_strip.branch_path
-	if trunk.size() < 4 or branch.size() < 3:
-		return PackedVector2Array()
-	return PackedVector2Array([trunk[3], trunk[2], branch[1], branch[2]])
-
-## Pfad Hub <-> Nebenwetten (Gravur- und Energie-Gewinn, Installation): Hub-Austritt
-## über den Korridor und die Abzweigung zur Nebenwetten-Unterkante.
-func _hub_to_side_path() -> PackedVector2Array:
-	var trunk := treasure_strip.strip_path
-	var branch := treasure_strip.branch_path
-	if trunk.size() < 4 or branch.size() < 3:
-		return PackedVector2Array()
-	return PackedVector2Array([trunk[0], trunk[1], trunk[2], branch[1], branch[2]])
-
-## Komet vom TRAY zum Nebenwetten-Fenster: die laufende Steuer einer Steuerwette,
-## je Buchung einer. Die benannte AUSNAHME des Bewegungs-Gesetzes - was der Spieler
-## zahlt, fliegt sonst als Körper, aber die Kleinsteuer reist als Licht.
-## Liefert die Laufzeit.
-func side_bet_tax_comet(color: Color) -> float:
-	var path := _treasure_to_side_path()
-	if path.size() < 2:
-		return 0.0
-	var travel := _travel_time(path)
-	_pulse_along(path, travel, color)
-	return travel
-
-## Auszahlungs-Komet VOM Nebenwetten-Fenster (to_hub = Gravur-Gewinn zum Hub,
-## sonst Geld-Gewinn zum Tray). Liefert die Laufzeit.
-func side_bet_payout_comet(to_hub: bool, color: Color) -> float:
-	var path := _hub_to_side_path() if to_hub else _treasure_to_side_path()
-	if path.size() < 2:
-		return 0.0
-	path.reverse()
+## Licht zwischen dem Einlauf der Grube und einer Wett-Fassung (to_bet = Einsatz und Anteil, sonst Gewinn):
+## über den Rahmen der Grube und davor hinab. Liefert die Laufzeit.
+func pot_bet_comet(inlet_px: Vector2, chip_px: Vector2, to_bet: bool, color: Color) -> float:
+	var frame := Rect2(pit_window.position, pit_window.size) if pit_window != null else Rect2(inlet_px, Vector2.ZERO)
+	var corner := Vector2(clampf(frame.end.x, inlet_px.x, maxf(chip_px.x, inlet_px.x)), minf(frame.position.y, inlet_px.y))
+	var path := PackedVector2Array([inlet_px, Vector2(inlet_px.x, corner.y), corner,
+		Vector2(corner.x, chip_px.y), chip_px])
+	if not to_bet:
+		path.reverse()
 	var travel := _travel_time(path)
 	_pulse_along(path, travel, color)
 	return travel

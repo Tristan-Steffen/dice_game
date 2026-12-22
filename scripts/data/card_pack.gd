@@ -1,12 +1,12 @@
 class_name CardPack
 extends Resource
-## Ein STEMPEL- oder SEELEN-PAKET des Ladens: außen Sorte und SELTENHEIT, innen drei OPTIONEN, der
+## Ein STEMPEL- oder ESSENZ-PAKET des Ladens: außen Sorte und SELTENHEIT, innen drei OPTIONEN, der
 ## Spieler nimmt EINE (docs/plan_paket_magazin.md). Von außen verrät es keine Karte.
 
 const SORT_NUMBER := "number"
 const SORT_MATERIAL := "material"
 const SORT_SPECIAL := "special"
-## Drei SEELEN-Karten; den Inhalt würfelt core/ (DiceOffer.roll_soul_cards).
+## Drei ESSENZ-Karten; den Inhalt würfelt core/ (DiceOffer.roll_soul_cards).
 const SORT_SOUL := "soul"
 const SORTS := [SORT_NUMBER, SORT_MATERIAL, SORT_SPECIAL, SORT_SOUL]
 
@@ -14,9 +14,9 @@ const SORT_NAMES := {
 	SORT_NUMBER: "Zahlen-Paket",
 	SORT_MATERIAL: "Material-Paket",
 	SORT_SPECIAL: "Sonder-Paket",
-	SORT_SOUL: "Seelen-Paket",
+	SORT_SOUL: "Essenz-Paket",
 }
-## Name des Seelen-Pakets aus dem Hinterzimmer.
+## Name des Essenz-Pakets aus dem Hinterzimmer.
 const SECRET_NAME := "Hinterzimmer"
 
 ## Regal-Paketsorte -> Pack-Typ seiner Karten (das Sonder-Paket würfelt den Sonderbestand).
@@ -58,7 +58,7 @@ const OPTIONS := 3
 
 @export var sort: String = SORT_NUMBER
 @export var rarity: int = Pack.RARITY_COMMON
-## Seelen-Paket aus dem Hinterzimmer: ab selten, Schwarzmarkt-Seelen eingeschlossen.
+## Essenz-Paket aus dem Hinterzimmer: ab selten, Schwarzmarkt-Essenzen eingeschlossen.
 @export var secret: bool = false
 
 static func make(pack_sort: String, pack_rarity: int = Pack.RARITY_COMMON) -> CardPack:
@@ -89,7 +89,7 @@ var price: int:
 	get:
 		return price_of(sort, rarity)
 
-## Das Seelen-Paket des Hinterzimmers: alle drei ab selten.
+## Das Essenz-Paket des Hinterzimmers: alle drei ab selten.
 static func secret_soul_pack() -> CardPack:
 	var card_pack := make(SORT_SOUL, Pack.RARITY_RARE)
 	card_pack.secret = true
@@ -112,14 +112,15 @@ static func named(base: String, pack_rarity: int) -> String:
 	return base if pack_rarity == Pack.RARITY_COMMON \
 		else "%s · %s" % [base, Pack.rarity_name(pack_rarity).capitalize()]
 
-## Die Auskunft der Wahl jedes Stempel- und Seelen-Pakets.
+## Die Auskunft der Wahl jedes Stempel- und Essenz-Pakets.
 const CHOICE_LINE := "3 Stempel. Wähle 1."
+const SOUL_CHOICE_LINE := "3 Essenzen. Wähle 1."
 
 const CONTENT_LINES := {
 	SORT_NUMBER: "Zahlen-Stempel: normal, breit und hoch.",
 	SORT_MATERIAL: "Material-Stempel: drei Materialien.",
 	SORT_SPECIAL: "Nur Sonder-Stempel.",
-	SORT_SOUL: "Seelen-Stempel.",
+	SORT_SOUL: "Essenzen: je eine füllt einen Würfel.",
 }
 
 ## Was das Paket von außen sagt: Inhalt, Seltenheit und Wahl - nie die Karten.
@@ -127,15 +128,16 @@ static func info_body(card_pack: CardPack) -> String:
 	if card_pack == null:
 		return ""
 	if card_pack.secret:
-		return "Seelen-Stempel ab selten, auch Schwarzmarkt-Seelen.\n" + CHOICE_LINE
-	return "%s %s\n%s" % [String(CONTENT_LINES[card_pack.sort]), _promise(card_pack), CHOICE_LINE]
+		return "Essenzen ab selten, auch vom Schwarzmarkt.\n" + SOUL_CHOICE_LINE
+	return "%s %s\n%s" % [String(CONTENT_LINES[card_pack.sort]), _promise(card_pack),
+		SOUL_CHOICE_LINE if card_pack.is_soul() else CHOICE_LINE]
 
 static func _promise(card_pack: CardPack) -> String:
 	var word := Pack.rarity_name(card_pack.rarity)
 	if card_pack.rarity == Pack.RARITY_COMMON and card_pack.is_soul():
 		return "Alle %s." % word
 	if not SORT_TYPES.has(card_pack.sort):
-		return "Einer ist sicher %s." % word
+		return "%s ist sicher %s." % ["Eine" if card_pack.is_soul() else "Einer", word]
 	if card_pack.rarity == Pack.RARITY_LEGENDARY:
 		return "Alle %s." % word
 	return "Alle %s, manchmal einer seltener." % word
@@ -160,7 +162,7 @@ static func roll_extra(tier := 1, rng: RandomNumberGenerator = null) -> CardPack
 
 # --- Der Inhalt -------------------------------------------------------------------
 
-## Die drei OPTIONEN (Seelen würfelt DiceOffer); Neu mischen ruft dasselbe noch einmal.
+## Die drei OPTIONEN (Essenzen würfelt DiceOffer); Neu mischen ruft dasselbe noch einmal.
 static func roll_contents(card_pack: CardPack, rng: RandomNumberGenerator = null) -> Array[Pack]:
 	if card_pack == null or card_pack.is_soul():
 		return [] as Array[Pack]

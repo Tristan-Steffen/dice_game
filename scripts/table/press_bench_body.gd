@@ -2,7 +2,7 @@ class_name PressBenchBody
 extends Node3D
 ## Der Körper der PRÄGEBANK (Plan docs/plan_block_brett.md): ein
 ## SOCKEL, SOCKEL Welt hoch, trägt das BRETT - je Würfel eine SPALTE als KONTAKTBETT (Bucht =
-## Brett × 6 + Spalte), darüber die Fassung der Seele und ganz oben das Nummernschild. Vorn am
+## Brett × 6 + Spalte), darüber die Fassung der Essenz und ganz oben das Nummernschild. Vorn am
 ## Sockel das BAND: vier LESER (Fenster
 ## mit Mini-Form und Wert, darunter Schlitz, Lampe, Klemme und Lippe); die TASTEN (PRÄGEN,
 ## ENDZIFFER, ENTLADEN nur mit dem Entlader, FERTIG) stehen auf dem Tisch. Die
@@ -49,9 +49,19 @@ const SEAM_HEIGHT := 0.056
 const PIN_SIZE := 0.07
 const PIN_HEIGHT := 0.018
 const PIN_GRID := 3
-const SOCKET_SHARE := 0.36
-## Das Kürzel der Seele in der Ecke: groß genug für 10 Bildschirm-px; die Zahl nennt der Info-Schirm.
-const ENGRAVE_SHARE := 0.27
+## Die AMPULLE über der Spalte: Länge, halbe Tiefe und Höhe, Zeichen; ihre zwei STUTZEN laufen in
+## den Kantenrahmen der ersten Seite (SPOUT_AT = Mitte des Rahmenbalkens).
+const VIAL_LEN := 1.96
+const VIAL_HALF := Vector2(0.52, 0.3)
+const VIAL_SIGN := 0.95
+const VIAL_SIGN_LEAN := 0.22
+const SPOUT := Vector2(0.09, 0.12)
+const SPOUT_AT := 0.88
+const SPOUT_REACH := 0.24
+const SPOUT_GAIN := 0.9
+const WINDOW_VIAL_LEN := 1.9
+const WINDOW_VIAL_HALF := Vector2(0.38, 0.16)
+const WINDOW_VIAL_SIGN := 0.74
 
 const BED_COLOR := Color(0.05, 0.055, 0.07)
 const FIELD_COLOR := Color(0.085, 0.09, 0.11)
@@ -64,11 +74,13 @@ const SEAM_EMPTY := Color(0.05, 0.06, 0.08)
 const SOCKET_DARK := Color(0.12, 0.12, 0.14)
 const INK := Color(0.75, 0.78, 0.86)
 const MUTED := Color(0.4, 0.42, 0.5)
-## Der Würfel-Geist einer Seelen-Karte: angeheftet voll, unter dem Zeiger gedämpft.
+## Der Würfel-Geist einer Essenz-Karte: angeheftet voll, unter dem Zeiger gedämpft; so viel steht
+## schon in der Ampulle.
+const SOUL_PREVIEW_FILL := 0.2
 const SOUL_PREVIEW_PINNED := 1.0
 const SOUL_PREVIEW_HOVER := 0.6
-const IGNITE_TIME := 0.5
-const IGNITE_FLASH := Color(1.0, 0.97, 0.85)
+## So lange steigt die Flüssigkeit in der Ampulle; danach laufen die Kanten (DieBloom.pour).
+const IGNITE_TIME := 0.45
 ## Der GEIST des Stempels in der Hand: deckende Fläche über alle Felder samt Fugen, Saum um die Form.
 const GHOST_FILL_Y := 0.062
 const GHOST_FILL_H := 0.008
@@ -98,9 +110,9 @@ var _done_seam: Node3D
 var _calls := {}
 var _state: Array = []
 var _writes := 0
-## Je Bucht die vorgeführte Seele {essence, pinned}; {} = keine.
+## Je Bucht die vorgeführte Essenz {essence, pinned}; {} = keine.
 var _soul_preview: Array = []
-## Je Bucht der Rest des Zünd-Blitzes (1 → 0).
+## Je Bucht, was der Ampulle noch fehlt (1 → 0).
 var _ignite: Array = []
 var _sockel: Node3D
 ## Je Leser: {window (Node3D), lamp, maw, center}.
@@ -313,13 +325,17 @@ func _build_bay(i: int, bed: Rect2, socket: Rect2, plate: Rect2, cell_px: float,
 	StationParts.swarm(node, "Lichtfuge", seams, seam_material)
 	var s := _world_rect(socket, to_world)
 	var sc := s.get_center()
-	var ring_material := StationParts.lit(SOCKET_DARK)
-	StationParts.cyl(node, "Fassung", s.size.x * SOCKET_SHARE + 0.05, BED_TOP,
+	StationParts.box(node, "Fassung", Vector3(VIAL_HALF.x * 2.0 + 0.3, BED_TOP, VIAL_LEN + 0.16),
 		Vector3(sc.x, BED_TOP * 0.5, sc.y), StationParts.lit(BED_COLOR))
-	StationParts.ring(node, "FassungRing", s.size.x * SOCKET_SHARE, 0.07,
-		Vector3(sc.x, BED_TOP, sc.y), ring_material)
-	var engrave := StationParts.label(node, "Gravur", "", Vector3(sc.x - s.size.x * 0.34, BED_TOP + 0.01,
-		sc.y - s.size.y * 0.34), s.size.x * ENGRAVE_SHARE, MUTED)
+	var vial := EssenceVial.lying(node, VIAL_LEN, VIAL_HALF, Vector3(sc.x, BED_TOP, sc.y), VIAL_SIGN,
+		VIAL_SIGN_LEAN)
+	var spout_material := StationParts.lit(SOCKET_DARK)
+	var spouts: Array[Transform3D] = []
+	var spout_from := s.position.x - SPOUT_REACH
+	for side: float in [-1.0, 1.0]:
+		spouts.append(StationParts.cube(Vector3(sc.x - spout_from, SPOUT.y, SPOUT.x),
+			Vector3((sc.x + spout_from) * 0.5, BED_TOP + SPOUT.y * 0.5, sc.y + side * SPOUT_AT)))
+	StationParts.swarm(node, "Stutzen", spouts, spout_material)
 	var p := _world_rect(plate, to_world)
 	var pc := p.get_center()
 	StationParts.box(node, "Schild", Vector3(p.size.x * 0.9, 0.02, p.size.y - FIELD_INSET * 2.0),
@@ -327,7 +343,7 @@ func _build_bay(i: int, bed: Rect2, socket: Rect2, plate: Rect2, cell_px: float,
 	# Die Ziffer füllt das Schild fast ganz (die Ziffernhöhe ist rund 0,75 des Grads).
 	var number := StationParts.label(node, "Nummer", "", Vector3(pc.x, 0.026, pc.y),
 		minf(p.size.x * 0.62, (p.size.y - FIELD_INSET * 2.0) * 1.25), INK)
-	return {"node": node, "seam": seam_material, "ring": ring_material, "engrave": engrave,
+	return {"node": node, "seam": seam_material, "vial": vial, "spouts": spout_material, "tone": SOCKET_DARK,
 		"number": number, "cell": cell_w, "cells": cells}
 
 ## Eine Taste als Körper: Stahlfassung um ihr Feld der Anzeige; PRÄGEN trägt zwei Schutzbügel.
@@ -392,7 +408,7 @@ func reader_approach(k: int) -> Transform3D:
 	var end := reader_mouth(k) + Vector3(-StampStick.LENGTH - 0.15, -StampStick.THICK * 0.5, 0.0)
 	return Transform3D(b, StampStick.origin_for_end(end, b))
 
-## Die Oberkante des Bretts in Welt-Y (Platten, Seelen, Geister stehen darauf).
+## Die Oberkante des Bretts in Welt-Y (Platten, Essenzen, Geister stehen darauf).
 func board_top() -> float:
 	return BOARD_TOP
 
@@ -423,7 +439,7 @@ func seat(state: Dictionary, hard := false) -> void:
 	for k in _readers.size():
 		var want: Dictionary = readers[k] if k < readers.size() else {"uid": -1}
 		var key := {"uid": want.get("uid", -1), "cells": want.get("cells", []), "level": want.get("level", 1),
-			"word": want.get("word", ""),
+			"word": want.get("word", ""), "essence": want.get("essence", ""),
 			"tint": want.get("tint", Color.BLACK), "active": want.get("active", false),
 			"pinned": want.get("pinned", false), "discharge": want.get("discharge", false),
 			"deny": snappedf(float(want.get("deny", 0.0)), 0.05)}
@@ -437,6 +453,11 @@ func seat(state: Dictionary, hard := false) -> void:
 		var want: Dictionary = bays[i] if i < bays.size() else {}
 		if want == _state[i]:
 			continue
+		# Der Würfel hat sich aufgeklappt: seine Kugel taucht ein, die Ampulle füllt sich.
+		if not hard and bool(want.get("lit", false)) and want.get("soul_tint") is Color \
+				and (_state[i] as Dictionary).get("lit") == false:
+			_ignite[i] = 1.0
+			set_process(true)
 		_state[i] = want.duplicate()
 		_writes += 1
 		_write_bay(i, want)
@@ -586,6 +607,11 @@ func _write_reader(k: int, key: Dictionary) -> void:
 	rim.albedo_color = Color(glow * share, 1.0).lerp(DENY_COLOR, deny)
 	var cells: Array = key["cells"]
 	var word := String(key["word"])
+	var essence := String(key.get("essence", ""))
+	if essence != "":
+		var vial := EssenceVial.lying(shown, WINDOW_VIAL_LEN, WINDOW_VIAL_HALF, Vector3.ZERO, WINDOW_VIAL_SIGN)
+		EssenceVial.seat(vial, word, tint, EssenceVial.rarity_of(essence), 1.0, share)
+		return
 	# Die Form links im Fenster, der Wert rechts (Display +x = Welt +Z).
 	var form_at := Vector3(0.0, 0.0, -0.42 if word != "" else 0.0)
 	StampStoreBody.write_mini(shown, cells, form_at, tint * share, int(key.get("level", 1)))
@@ -603,8 +629,8 @@ func _write_bay(i: int, want: Dictionary) -> void:
 	number.text = str(want.get("number", ""))
 	number.modulate = INK if exists else MUTED
 
-## Fassung und Gravur der Seele: die vorgeführte Seele schlägt die gebuchte, der Zünd-Blitz
-## liegt obenauf.
+## Ampulle und Stutzen: die vorgeführte Essenz schlägt die gebuchte und steht erst am Boden der
+## Ampulle; die Stutzen leuchten, sobald sie voll ist.
 func _write_socket(i: int) -> void:
 	var bay := _bays[i]
 	var want: Dictionary = _state[i]
@@ -612,20 +638,24 @@ func _write_socket(i: int) -> void:
 	var tint: Variant = want.get("soul_tint")
 	var symbol := str(want.get("symbol", ""))
 	var share := 0.85
+	var rarity := int(want.get("rarity", 0))
+	var level := 1.0 - clampf(float(_ignite[i]), 0.0, 1.0)
 	var preview: Dictionary = _soul_preview[i]
 	if exists and not preview.is_empty():
 		var essence := String(preview["essence"])
 		tint = StampShapeView.soul_glow(essence)
 		symbol = Essence.symbol_of(essence)
+		rarity = EssenceVial.rarity_of(essence)
+		level = SOUL_PREVIEW_FILL
 		share = SOUL_PREVIEW_PINNED if bool(preview["pinned"]) else SOUL_PREVIEW_HOVER
-	var ring: StandardMaterial3D = bay["ring"]
-	var color := (tint as Color) * share if tint is Color and exists else SOCKET_DARK
-	ring.albedo_color = Color(color, 1.0).lerp(IGNITE_FLASH, clampf(float(_ignite[i]), 0.0, 1.0))
-	var engrave: Label3D = bay["engrave"]
-	engrave.text = symbol if exists else ""
-	engrave.modulate = (tint as Color).lerp(INK, 0.35) if tint is Color else MUTED
+	var filled: bool = exists and tint is Color
+	var glow: Color = tint if tint is Color else SOCKET_DARK
+	bay["tone"] = Color(glow * share, 1.0) if filled else SOCKET_DARK
+	EssenceVial.seat(bay["vial"], symbol if filled else "", glow, rarity, level, share / 0.85)
+	var spouts: StandardMaterial3D = bay["spouts"]
+	spouts.albedo_color = Color(DieFaceDisplay.intense(glow) * SPOUT_GAIN, 1.0) if filled and level >= 1.0 else SOCKET_DARK
 
-## Der Würfel-Geist einer Seelen-Karte über Bucht slot ("" = fort). Der EINE Schreiber der
+## Der Würfel-Geist einer Essenz-Karte über Bucht slot ("" = fort). Der EINE Schreiber der
 ## Vorschau; nur der Wechsel schreibt.
 func set_soul_preview(slot: int, essence_id: String, pinned: bool) -> void:
 	if slot < 0 or slot >= _bays.size():
@@ -640,8 +670,8 @@ func set_soul_preview(slot: int, essence_id: String, pinned: bool) -> void:
 func soul_preview(slot: int) -> Dictionary:
 	return _soul_preview[slot] if slot >= 0 and slot < _soul_preview.size() else {}
 
-## Der ZÜND-MOMENT: die neue Seele steht sofort in der Fassung (Endzustand zuerst), ein
-## Blitz klingt darüber aus.
+## Der ZÜND-MOMENT: die neue Essenz ist sofort gesetzt (Endzustand zuerst), dann steigt sie in
+## ihrer Ampulle.
 func ignite_soul(slot: int, essence_id: String) -> void:
 	if slot < 0 or slot >= _bays.size():
 		return
@@ -649,6 +679,7 @@ func ignite_soul(slot: int, essence_id: String) -> void:
 	var want: Dictionary = (_state[slot] as Dictionary).duplicate()
 	want["soul_tint"] = StampShapeView.soul_glow(essence_id)
 	want["symbol"] = Essence.symbol_of(essence_id)
+	want["rarity"] = EssenceVial.rarity_of(essence_id)
 	_state[slot] = want
 	_ignite[slot] = 1.0
 	_writes += 1
@@ -672,11 +703,15 @@ func _process(delta: float) -> void:
 func seam_color(i: int) -> Color:
 	return (_bays[i]["seam"] as StandardMaterial3D).albedo_color
 
-func ring_color(i: int) -> Color:
-	return (_bays[i]["ring"] as StandardMaterial3D).albedo_color
+## Der Ton der Ampulle (SOCKET_DARK = leer), ihr Zeichen und ihr Füllstand.
+func vial_color(i: int) -> Color:
+	return _bays[i]["tone"]
 
-func engraving(i: int) -> String:
-	return (_bays[i]["engrave"] as Label3D).text
+func vial_sign(i: int) -> String:
+	return (_bays[i]["vial"]["sign"] as Label3D).text
+
+func vial_fill(i: int) -> float:
+	return float((_bays[i]["vial"]["skin"] as ShaderMaterial).get_shader_parameter("fill"))
 
 func number_text(i: int) -> String:
 	return (_bays[i]["number"] as Label3D).text

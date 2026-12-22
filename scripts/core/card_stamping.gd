@@ -10,7 +10,7 @@ const FIZZLE_LEVEL := "level"        # dasselbe Material, aber die Zelle reicht 
 const FIZZLE_POINTER := "pointer"    # Pfeil vom Brett hinaus
 const FIZZLE_OPERATOR := "operator"  # Operator, den ein Stempel nicht tragen kann (tote ids)
 
-## Gibt dem Würfel die Seele einer Seelen-Karte; liefert die alte ("" = keine), sie ist verloren.
+## Gibt dem Würfel die Essenz einer Essenz-Karte; liefert die alte ("" = keine), sie ist verloren.
 static func apply_essence(die: DieDefinition, essence_id: String) -> String:
 	if die == null:
 		return ""

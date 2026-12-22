@@ -66,3 +66,44 @@ func test_the_plate_fits_the_head_rail() -> void:
 	assert_lt(PotCounterBody.DEPTH, DicePit.RAIL, "die Platte liegt ganz auf dem Kopfholz")
 	assert_lt(PotCounterBody.WIDTH * 0.5, DicePit.PIT_HALF_Z)
 	assert_lt(PotCounterBody.right_edge(), PotCounterBody.WIDTH * 0.5, "das letzte Zählwerk sitzt auf der Platte")
+
+## Fünf Lampen: je Fumble der Etappe eine, die nächste glimmt, solange ein Neuwurf droht.
+func test_the_lamps_count_the_fumbles() -> void:
+	var body := _body()
+	for n in PotCounterBody.LAMPS + 1:
+		var state := _state(1, 0, 0)
+		state["fumbles"] = n
+		body.seat(state, true)
+		assert_eq(body.lamps_lit(), n)
+		for i in PotCounterBody.LAMPS:
+			assert_eq(body.lamp_color(i), PotCounterBody.LAMP_ON if i < n else PotCounterBody.LAMP_OFF, "Lampe %d bei %d" % [i, n])
+
+func test_a_new_fumble_flashes_and_a_boss_puts_all_out() -> void:
+	var body := _body()
+	var state := _state(1, 0, 0)
+	state["fumbles"] = 2
+	body.seat(state, true)
+	state["fumbles"] = 3
+	body.seat(state)
+	assert_gt(body.lamp_color(2).r, PotCounterBody.LAMP_ON.r, "die neue blitzt")
+	assert_eq(body.lamp_color(1), PotCounterBody.LAMP_ON, "die alten stehen")
+	body.settle_hard()
+	assert_eq(body.lamp_color(2), PotCounterBody.LAMP_ON, "hart steht sie")
+	state["fumbles"] = 0
+	body.seat(state, true)
+	assert_eq(body.lamps_lit(), 0)
+	assert_eq(body.lamp_color(0), PotCounterBody.LAMP_OFF)
+
+func test_the_next_lamp_glows_only_under_threat() -> void:
+	var body := _body()
+	var state := _state(1, 0, 0)
+	state["fumbles"] = 2
+	state["threat"] = true
+	body.seat(state)
+	assert_true(body.lamp_threatens())
+	assert_ne(body.lamp_color(2), PotCounterBody.LAMP_OFF)
+	assert_lt(body.lamp_color(2).r, PotCounterBody.LAMP_ON.r, "glimmt, brennt nicht")
+	assert_eq(body.lamp_color(3), PotCounterBody.LAMP_OFF)
+	state["fumbles"] = PotCounterBody.LAMPS
+	body.seat(state)
+	assert_false(body.lamp_threatens(), "alle brennen schon")

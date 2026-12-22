@@ -60,8 +60,9 @@ func test_type_weights_sum_to_100_with_the_soul_smallest_and_charms_only_legenda
 		assert_eq(total, 100, "Stufe %d" % tier)
 		var soul := int(weights[PotPrize.TYPE_SOUL])
 		for type in PotPrize.TYPES:
-			if type != PotPrize.TYPE_SOUL and int(weights[type]) > 0:
-				assert_lt(soul, int(weights[type]), "die Seele ist die seltenste (Stufe %d)" % tier)
+			if not type in [PotPrize.TYPE_SOUL, PotPrize.TYPE_POWERBANK] and int(weights[type]) > 0:
+				assert_lt(soul, int(weights[type]), "nur die Powerbank ist seltener (Stufe %d)" % tier)
+		assert_eq(int(weights[PotPrize.TYPE_POWERBANK]), 6 if tier == Pack.RARITY_EPIC else 0, "Powerbanks nur episch")
 		var charm := int(weights[PotPrize.TYPE_CHARM])
 		if tier == Pack.RARITY_LEGENDARY:
 			assert_gt(charm, 0)
@@ -80,7 +81,42 @@ func _rarity_of(item: Dictionary) -> int:
 			return PotPrize.MONEY_AMOUNTS.find_key(int(item["amount"]))
 		PotPrize.ITEM_ENERGY:
 			return PotPrize.ENERGY_AMOUNTS.find_key(int(item["amount"]))
+		PotPrize.ITEM_POWERBANK:
+			return GameRun.POWERBANK_RARITY
 	return (item["pack"] as Pack).rarity
+
+func _powerbanks(rolls: int) -> int:
+	var room := PotPrize.room_of(run)
+	var count := 0
+	var rng := _rng(5)
+	for i in rolls:
+		count += 1 if String(PotPrize.roll_piece(run, Pack.RARITY_EPIC, rng, room)["kind"]) == PotPrize.ITEM_POWERBANK else 0
+	return count
+
+func test_powerbanks_never_outgrow_the_storage() -> void:
+	var free := (GameRun.ENERGY_CAP_LIMIT - run.energy_cap()) / GameRun.ENERGY_ROW
+	assert_eq(_powerbanks(1500), free, "genau so viele, wie Reihen frei sind")
+	run.storage_rows = free - 2
+	assert_eq(_powerbanks(500), 2)
+	run.pot.add_loot(PotPrize.powerbank_piece())
+	assert_eq(_powerbanks(500), 1, "eine liegt schon")
+	var bet := SideBet.new()
+	bet.prize = PotPrize.powerbank_piece()
+	run.active_side_bets.append(bet)
+	assert_eq(_powerbanks(300), 0, "die andere ist verwettet")
+
+func test_every_piece_has_a_name() -> void:
+	var rng := _rng(12)
+	for tier in PotPrize.TIERS:
+		for i in 40:
+			assert_ne(PotPrize.item_name(PotPrize.roll_piece(run, tier, rng)), "")
+
+func test_the_next_gap_is_the_smallest() -> void:
+	assert_eq(PotPrize.next_gap(0), {"tier": Pack.RARITY_COMMON, "gems": 210})
+	assert_eq(PotPrize.next_gap(209), {"tier": Pack.RARITY_COMMON, "gems": 1})
+	assert_eq(PotPrize.next_gap(210), {"tier": Pack.RARITY_COMMON, "gems": 210}, "genau am Preis beginnt der nächste")
+	assert_eq(PotPrize.next_gap(500), {"tier": Pack.RARITY_RARE, "gems": 60}, "die höhere Stufe liegt näher")
+	assert_eq(PotPrize.next_gap(1699), {"tier": Pack.RARITY_EPIC, "gems": 1})
 
 func test_every_piece_carries_exactly_the_rarity_of_its_tier() -> void:
 	var rng := _rng(3)
@@ -116,7 +152,7 @@ func test_a_locked_type_drops_out() -> void:
 	assert_false(PotPrize.type_open(PotPrize.TYPE_ENERGY, Pack.RARITY_COMMON, room), "ohne Speicher")
 	assert_false(PotPrize.type_open(PotPrize.TYPE_CHARM, Pack.RARITY_LEGENDARY, room), "ohne Projektor")
 	assert_false(PotPrize.type_open(PotPrize.TYPE_PART, Pack.RARITY_LEGENDARY, room), "ohne Steckplatz")
-	assert_false(PotPrize.type_open(PotPrize.TYPE_SOUL, Pack.RARITY_LEGENDARY, room), "ohne freie Seele")
+	assert_false(PotPrize.type_open(PotPrize.TYPE_SOUL, Pack.RARITY_LEGENDARY, room), "ohne freie Essenz")
 	var rng := _rng(5)
 	for i in 80:
 		assert_true(String(PotPrize.roll_piece(run, Pack.RARITY_LEGENDARY, rng)["kind"]) in
@@ -145,7 +181,7 @@ func test_one_roll_never_grabs_more_than_is_free() -> void:
 					assert_false(charms.has((item["charm"] as Charm).id), "kein Charm doppelt")
 					charms.append((item["charm"] as Charm).id)
 				PotPrize.ITEM_SOUL:
-					assert_false(souls.has((item["pack"] as Pack).essence_id), "keine Seele doppelt")
+					assert_false(souls.has((item["pack"] as Pack).essence_id), "keine Essenz doppelt")
 					souls.append((item["pack"] as Pack).essence_id)
 		assert_lte(parts, run.free_socket_count())
 		assert_lte(charms.size(), run.charm_capacity() - run.owned_charms.size())

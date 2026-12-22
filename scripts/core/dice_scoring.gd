@@ -302,11 +302,11 @@ const UNRANKED := 1 << 30
 static func essences_in(ctx: Dictionary) -> Dictionary:
 	return ctx.get(CTX_ESSENCES, {})
 
-## Die Seelen, die beim Zählen der Reihe order wirken (Quintessenz borgt ihre Nachbarn).
+## Die Essenzen, die beim Zählen der Reihe order wirken (Quintessenz borgt ihre Nachbarn).
 static func counted_essences(ctx: Dictionary, order: Array[int], charm_ids: Array[String]) -> Dictionary:
 	return EssenceEffects.effective_sets(essences_in(ctx), order, EssenceEffects.borrows_whole_hand(charm_ids))
 
-## Der ctx der ZÄHLUNG: geborgte Seelen eingesetzt, der Firnis auf Stufen und Glieder gelegt.
+## Der ctx der ZÄHLUNG: geborgte Essenzen eingesetzt, der Firnis auf Stufen und Glieder gelegt.
 ## Nur einmal je Hand anwenden, hinter hand_shape.
 static func counted_ctx(ctx: Dictionary, order: Array[int], charm_ids: Array[String]) -> Dictionary:
 	var needed := false
@@ -795,7 +795,7 @@ static func _base_and_mult(key: String, dice: Array[int], raw: Array[int], charm
 			# der einzige Faktor der Würfel-Achse.
 			face_triggers = MaterialEffects.face_trigger_count(dice[i], charm_ids, int(passed.get(i, 0))
 				+ MaterialEffects.quartz_activations(face_material, MaterialEffects.level_in(info)), essence_ids)
-		# Manometer: wie oft die SEELE wirkt - Krit, Wachstum und Glieder, nie der
+		# Manometer: wie oft die ESSENZ wirkt - Krit, Wachstum und Glieder, nie der
 		# Würfel selbst (das bliebe ein zweiter Faktor auf der Würfel-Achse).
 		var essence_repeat := EssenceEffects.essence_repeat_count(i, order, essences, charm_ids)
 		# Röntgenlicht: die Gegenseite feuert JE Würfel-Trigger, direkt hinter dem
@@ -814,11 +814,11 @@ static func _base_and_mult(key: String, dice: Array[int], raw: Array[int], charm
 		for t in die_triggers + (1 if rig_more > 0 else 0):
 			for f in (face_triggers if t < die_triggers else rig_more):
 				var shown := shown_value(running_values[i], charm_ids, essence_ids)
-				# Augen erst durch die Charm-Linse, dann durch die Essenz (Antimaterie
+				# Die gezeigten Augen gehen durch die Essenz (Antimaterie
 				# kehrt um); das Photonengas legt das Licht jeder Zündung vor sich
 				# obendrauf. Radon addiert hier NICHTS mehr - es schiebt die Augen
 				# unten wirklich hinüber (spread_radon_once).
-				base += EssenceEffects.eye_value_of(essence_ids, CharmEffects.eye_value(shown, charm_ids), charm_ids) \
+				base += EssenceEffects.eye_value_of(essence_ids, shown, charm_ids) \
 					+ EssenceEffects.trigger_eye_bonus_of(essence_ids, triggers) \
 					+ EssenceEffects.combo_part_base_of(essence_ids, part_count) \
 					+ EssenceEffects.discard_eye_bonus_of(essence_ids, discard_values, charm_ids) \
@@ -888,7 +888,7 @@ static func _base_and_mult(key: String, dice: Array[int], raw: Array[int], charm
 				var link_value := CharmEffects.transform_value(int(link["value"]), charm_ids)
 				var link_material := String(link["material"])
 				var link_level := int(link.get("level", 1))
-				base += CharmEffects.eye_value(link_value, charm_ids)
+				base += link_value
 				triggers += 1
 				if not has_die_bonus:
 					continue
@@ -1144,12 +1144,6 @@ static func _counts(dice: Array[int]) -> Dictionary:
 		var d := _digit(value)
 		result[d] = result.get(d, 0) + 1
 	return result
-
-static func _sum(dice: Array[int], charm_ids: Array[String] = []) -> int:
-	var total := 0
-	for value in dice:
-		total += CharmEffects.eye_value(value, charm_ids)
-	return total
 
 ## Kombinationsziffer einer Gruppe mit mindestens n Würfeln - die des Würfels
 ## mit dem höchsten echten Wert (punktträchtigste Gruppe gewinnt). -1 = keine.

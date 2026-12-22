@@ -16,7 +16,7 @@ const COLORS := {
 	Engraving.CATEGORY_MATERIAL: Color("#ff79c6"),
 	Pack.SHELF_SPECIAL: Color("#ff8a3d"),
 }
-## Das SEELEN-Paket: Seelen-Violett.
+## Das ESSENZ-Paket: Essenz-Violett.
 const SOUL_PACK_TINT := Color("#a66bff")
 ## Der kühle Leerton eines unbelegten Platzes.
 const EMPTY_TINT := Color(0.34, 0.38, 0.58)
@@ -211,7 +211,7 @@ func slot_state(row: int, col: int) -> Dictionary:
 		return {"uid": 0, "tint": EMPTY_TINT, "cells": [] as Array[Vector2i], "level": 1, "word": "", "charges": 0,
 			"charges_max": 0, "away": false, "hover": false}
 	return {"uid": uid, "tint": StampStick.tint_of(pack), "cells": StampStick.cells_of(pack),
-		"level": StampStick.level_of(pack), "word": StampStick.word_of(pack),
+		"level": StampStick.level_of(pack), "word": StampStick.word_of(pack), "essence": pack.essence_id,
 		"charges": pack.charges, "charges_max": pack.charges_max, "away": _absent.has(uid),
 		"hover": uid == _hover and not _absent.has(uid)}
 

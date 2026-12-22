@@ -166,7 +166,7 @@ static func build() -> Node3D:
 	# Die 12 Kantenbalken: EIN Mesh mit dem Fluss-Shader statt 12 Knoten am
 	# geteilten Material. Welcher Balken, steckt in der Geometrie (zwei Achsen
 	# am Anschlag), also braucht der Shader weder 12 Materialien noch eine
-	# Instanz-Uniform - und das flüssige Licht der Seele kann längs der Kante
+	# Instanz-Uniform - und das flüssige Licht der Essenz kann längs der Kante
 	# laufen, was ein StandardMaterial nie konnte. Elf Draw-Calls gespart.
 	var beams := MeshInstance3D.new()
 	beams.name = "Beams"

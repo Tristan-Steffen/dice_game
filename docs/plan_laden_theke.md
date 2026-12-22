@@ -74,13 +74,13 @@ Von hinten (Bild-oben) nach vorn:
 1. **GEHÄUSE** mit schrägem Schirm über die ganze Breite: links das INFO-DISPLAY (das heutige
    `SecretShopInfoView`, es spricht jetzt für JEDE Ware des Ladens: Charm, Paket, Fach),
    rechts drei Tasten: NACHSCHUB samt Gebühr, die Sortiment-Sperre, FERTIG.
-2. **CHARM-REIHE**: drei Wannen mit eigenem Rolltor, davor je ein Schild (links „CHARM“, in
-   der Mitte die Seltenheits-Lampe, rechts der Preis grün). Der Charm steht darin wie heute
-   im Laden: Diskette im tragbaren Projektor (`CharmProjectorView`) mit Hologramm.
+2. **CHARM-REIHE**: drei Wannen mit eigenem Rolltor, davor je eine Messing-Plakette (links der
+   Stein und das Wort der Seltenheit, rechts der Preis grün). Der Charm steht darin als
+   Diskette im tragbaren Projektor (`CharmProjectorView`) mit Hologramm.
 3. **PAKET-REIHE**: vier Wannen mit eigenem Rolltor, davor je ein Schild (links der
    Bahn-Name KARTEN / KARTEN / WÜRFEL / MODULE, rechts der Preis grün).
-4. **THEKENLEISTE**: niedrig, Lack mit Stahlkante, je Fach die Gravur „UNTER DER THEKE“
-   violett, rechts die Kontaktleiste der Hub-Ader.
+4. **THEKENLEISTE**: niedrig, Lack mit Messingkante, mittig EINE Gravur „UNTER DER THEKE“
+   in Gold, rechts die Kontaktleiste der Hub-Ader.
 5. **DREI SCHUBFÄCHER** zum Spieler hin: das heutige Schubfach (`SecretShopBody`: Schale,
    Nase, Neuwurf-Taste, Preis violett mit Blitz), eingefahren bleibt nur die Nase an der
    Thekenfront, der Rest wird an der Front abgeschnitten (`secret_shop_skin.gdshader` kann das).

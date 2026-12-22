@@ -16,7 +16,7 @@ func test_platz_null_ist_frei() -> void:
 	assert_false(TableScreen.PERMANENT_PITS.has(0))
 	var slots := [
 		TableScreen.PIT_SIDE_BET0, TableScreen.PIT_SIDE_BET1,
-		TableScreen.PIT_SIDE_BET2, TableScreen.PIT_PAYOUT]
+		TableScreen.PIT_SIDE_BET2]
 	slots.append(TableScreen.PIT_POOL)
 	for i in TableScreen.SHOP_BAY_PIT_COUNT:
 		slots.append(TableScreen.SHOP_BAY_PITS[i])
@@ -47,16 +47,12 @@ func test_platz_null_ist_frei() -> void:
 	assert_false((TableScreen as GDScript).get_script_constant_map().has("SWALLOW_PIT_COUNT"), "der Schluck ist tot")
 	var source: String = load("res://scripts/table/table_screen.gd").source_code
 	assert_false(source.contains("clamp_pit"), "clamp_pit ist tot")
-	# Die Ablage der Auszahlungs-Seite ist EINE Plattform, also EIN Loch - und ein
-	# eigenes: die drei Wett-Gruben dürfen derweil offen stehen.
-	for i in SideBetPanel.OFFER_COUNT:
-		assert_ne(TableScreen.PIT_PAYOUT, TableScreen.side_bet_pit(i),
-			"die Ablage teilt keinen Platz mit dem Tresen")
-	# Jeder Wett-Plot hat SEINEN Platz: drei Gruben können gleichzeitig offen stehen.
+	# Jede Wett-Fassung hat ihren Platz und ist Möbel.
 	var seen: Array[int] = []
 	for i in SideBetPanel.OFFER_COUNT:
 		var slot := TableScreen.side_bet_pit(i)
-		assert_false(seen.has(slot), "Plot %d bekommt ein eigenes Loch" % i)
+		assert_false(seen.has(slot), "Fassung %d bekommt ein eigenes Loch" % i)
+		assert_true(TableScreen.PERMANENT_PITS.has(slot))
 		seen.append(slot)
 	assert_eq(seen, [TableScreen.PIT_SIDE_BET0, TableScreen.PIT_SIDE_BET1,
 		TableScreen.PIT_SIDE_BET2])
@@ -250,25 +246,6 @@ func test_die_halbe_parkhoehe_ist_tot() -> void:
 	# noch nachsenken. Beides ist bei voller Tiefe die Strecke NULL.
 	assert_false(code.contains("depth - park_y()"),
 		"kein Rest-Hub zwischen Parkhöhe und Sohle mehr")
-	# scene_root bestellt seit dem 2026-12-01 (Spieler-Wunsch) für die Wett-Gruben einen
-	# flacheren Park (BET_PARK_SHARE → LiftShaftView.park_depth) - das ist ein eigener,
-	# bestellter Stand, nicht die alte halbe Parkung des Schachts.
-	assert_false(FileAccess.get_file_as_string(
-		"res://test/integration/test_side_bet_counter.gd").contains("PARK_SHARE"))
-
-func test_ein_bestellter_flacherer_park_laesst_fahrt_und_baender_stehen() -> void:
-	var shaft := LiftShaftView.new()
-	autofree(shaft)
-	shaft.depth = 3.0
-	shaft.travel_share = 2.0
-	shaft.park_depth = 1.5
-	assert_almost_eq(shaft.park_y(), 1.5, 0.0001, "die Ware wartet höher")
-	assert_almost_eq(shaft.drop(), 6.0, 0.0001, "die Band-Ebene bleibt, wo sie war")
-	assert_almost_eq(shaft.park_rise(), 4.5, 0.0001, "dazwischen fährt der Hub")
-	shaft.park_depth = 5.0
-	assert_almost_eq(shaft.park_y(), 3.0, 0.0001, "nie tiefer als der Schacht")
-	shaft.park_depth = 0.0
-	assert_almost_eq(shaft.park_y(), 3.0, 0.0001, "ohne Bestellung die volle Tiefe")
 
 func test_der_park_endet_auf_der_anzeigetiefe() -> void:
 	var shaft := LiftShaftView.new()
@@ -276,109 +253,52 @@ func test_der_park_endet_auf_der_anzeigetiefe() -> void:
 	shaft.depth = 2.4
 	assert_almost_eq(shaft.park_y(), shaft.depth, 0.0001,
 		"geparkt wird auf der ANZEIGE-Tiefe - das ist das Gruben-Bild")
-	assert_almost_eq(shaft.drop(), shaft.depth, 0.0001,
-		"ohne bestellte Tieffahrt fällt die Band-Ebene damit zusammen")
-	assert_almost_eq(shaft.park_rise(), 0.0, 0.0001, "und es gibt keinen Weg dazwischen")
+	assert_almost_eq(shaft.drop(), shaft.depth, 0.0001, "und dort fährt auch das Band")
 
-## Die Takte, ehrlich nachgerechnet: ohne Tieffahrt hebt der Park nichts mehr zurück,
-## dafür fährt der SCHIRM - und jede Fahrt aus dem Park beginnt damit, ihn einzuziehen.
+## Der Park endet mit dem SCHIRM, die Auffahrt beginnt damit, ihn einzuziehen.
 func test_die_takte_des_parkens_rechnen_den_schirm_mit() -> void:
-	var shaft := LiftShaftView.new()
-	autofree(shaft)
-	shaft.depth = 2.4
-	assert_almost_eq(shaft.park_cycle_time(),
+	assert_almost_eq(LiftShaftView.park_cycle_time(),
 		LiftShaftView.SINK_TIME + LiftShaftView.PUSH_TIME + LiftShaftView.COVER_TIME,
 		0.0001, "senken, Band-Schritt, Schirm - kein Rest-Hub")
 	assert_almost_eq(LiftShaftView.rise_cycle_time(),
 		LiftShaftView.COVER_TIME + LiftShaftView.LIFT_TIME + LiftShaftView.DIP_TIME,
 		0.0001, "Schirm ein, dann hebt die Ware")
-	assert_almost_eq(shaft.leave_park_time(),
-		LiftShaftView.COVER_TIME + LiftShaftView.PUSH_TIME + LiftShaftView.LIFT_TIME
-			+ LiftShaftView.DIP_TIME, 0.0001,
-		"Schirm ein, Band-Schritt, leere Platte herauf - kein Vor-Senken mehr")
-	assert_lt(shaft.leave_park_time(), LiftShaftView.swap_cycle_time(),
-		"und der Abgang aus dem Park bleibt unter dem Deckel der Abrechnung")
-	# Mit Tieffahrt liegen Park und Band-Ebene auseinander: der Weg dazwischen ist ein
-	# eigener Schlag, und die beiden Deckel rechnen ihn ehrlich mit.
-	shaft.travel_share = 2.0
-	assert_almost_eq(shaft.park_cycle_time(),
-		LiftShaftView.SINK_TIME + LiftShaftView.PUSH_TIME + LiftShaftView.LIFT_TIME
-			+ LiftShaftView.COVER_TIME, 0.0001, "der Park hebt aus der Tiefe zurück")
-	assert_almost_eq(shaft.leave_park_time(),
-		LiftShaftView.COVER_TIME + LiftShaftView.SINK_TIME + LiftShaftView.PUSH_TIME
-			+ LiftShaftView.LIFT_TIME + LiftShaftView.DIP_TIME, 0.0001,
-		"und der Abgang sinkt erst auf sie hinunter")
-	assert_almost_eq(LiftShaftView.rise_cycle_time(),
-		LiftShaftView.COVER_TIME + LiftShaftView.LIFT_TIME + LiftShaftView.DIP_TIME,
-		0.0001, "die AUFFAHRT kennt nur den Parkstand und bleibt, wie sie war")
 
-## Der Schirm hat EINE Textquelle: die Gewinn-Beschriftung der Wette. Sie wird genau
-## einmal formuliert - der Setzen-Knopf und der Deckel lesen dieselbe Zeile.
+## Die Gewinn-Beschriftung der Wette wird genau einmal formuliert.
 func test_die_gewinn_beschriftung_hat_genau_eine_quelle() -> void:
 	var panel: String = FileAccess.get_file_as_string(
 		"res://scripts/ui/side_bet_panel.gd")
 	assert_eq(panel.count("reward_label("), 1,
 		"das Fenster formuliert den Gewinn an EINER Stelle (prize_label)")
 	for foreign: String in ["res://scripts/scene_root.gd",
-			"res://scripts/table/lift_shaft_view.gd",
-			"res://scripts/table/bet_prize_view.gd"]:
+			"res://scripts/table/bet_socket_body.gd"]:
 		var code: String = FileAccess.get_file_as_string(foreign)
 		assert_false(code.contains("reward_label"),
 			"%s formuliert keinen Gewinn - er bekommt ihn gemeldet" % foreign)
-	# Und die Maschine kennt keine Wetten: sie nimmt eine fertige Zeile entgegen.
+	# Und die Maschine kennt keine Wetten.
 	var machine: String = FileAccess.get_file_as_string(
 		"res://scripts/table/lift_shaft_view.gd")
 	for foreign: String in ["SideBet", "side_bet"]:
 		assert_false(machine.contains(foreign),
 			"der Schacht weiß nichts von %s" % foreign)
 
-# --- Die WANDHAUT wird BESTELLT, und nur der Tresen bestellt ----------------------
+# --- Die WANDHAUT wird BESTELLT ---------------------------------------------------
 
 ## JEDE Grube des Tisches trägt dieselbe Wand, und die Textur hat EINE Quelle:
 ## scene_root nennt sie, alle anderen bekommen sie GEMELDET.
 func test_die_wandhaut_hat_eine_quelle_und_deckt_jede_grube() -> void:
 	var root: String = FileAccess.get_file_as_string("res://scripts/scene_root.gd")
-	assert_true(root.contains("shaft.order_skin(PIT_SKIN)"),
-		"die Paket-Fläche des Ladens trägt sie")
-	assert_true(root.contains("shaft.order_skin(PIT_SKIN)"),
-		"und die Sektion eines Wett-Plots ebenso")
+	assert_true(root.contains("shaft.order_skin(PIT_SKIN)"), "die Schächte tragen sie")
 	for foreign: String in ["res://scripts/table/pack_pit_view.gd",
 			"res://scripts/table/lift_shaft_view.gd"]:
 		var code: String = FileAccess.get_file_as_string(foreign)
 		assert_false(code.contains("gruben_lichtleisten"),
 			"%s greift nicht selbst nach der Textur - sie wird gemeldet" % foreign)
 
-## Und die TIEFFAHRT ebenso: nur eine Grube, die OFFEN stehen bleibt, hat eine
-## Nachbarin, in deren Loch die wartende Ware erschiene. Alle anderen fahren flach.
-func test_die_tieffahrt_hat_genau_einen_besteller() -> void:
-	var root: String = FileAccess.get_file_as_string("res://scripts/scene_root.gd")
-	assert_eq(root.count("travel_share"), 1,
-		"scene_root bestellt die Tieffahrt an EINER Stelle (_bet_shaft_on)")
-	assert_eq(root.count("BET_PIT_DIVE"), 2,
-		"eine Quelle für das Maß - Deklaration und die eine Bestellung")
-	for foreign: String in ["res://scripts/table/pack_pit_view.gd",
-			"res://scripts/ui/shop_controller.gd",
-			"res://scripts/ui/secret_shop_view.gd",
-			"res://scripts/ui/pack_drawer_view.gd"]:
-		var code: String = FileAccess.get_file_as_string(foreign)
-		assert_false(code.contains("travel_share"),
-			"%s fährt flach - seine Grube steht nie offen" % foreign)
-	# Ungebeten ist die Fahrt genau die Anzeige-Tiefe: kein Laden merkt etwas davon.
-	var shaft := LiftShaftView.new()
-	autofree(shaft)
-	shaft.depth = LiftShaftView.standard_depth()
-	assert_almost_eq(shaft.travel_share, 1.0, 0.0001)
-	assert_almost_eq(shaft.drop(), LiftShaftView.standard_depth(), 0.0001)
-
 ## Der Takt der Blenden liegt IN den bestehenden Schlägen: die Zyklus-Deckel bleiben
 ## Zahl für Zahl dieselben, ein Öffnungsband kostet keine Zeit.
 func test_die_blenden_verlaengern_keinen_takt() -> void:
-	var shaft := LiftShaftView.new()
-	autofree(shaft)
-	assert_almost_eq(LiftShaftView.cycle_time(),
-		LiftShaftView.SINK_TIME + LiftShaftView.PUSH_TIME + LiftShaftView.LIFT_TIME
-			+ LiftShaftView.DIP_TIME, 0.0001)
-	assert_almost_eq(shaft.park_cycle_time(),
+	assert_almost_eq(LiftShaftView.park_cycle_time(),
 		LiftShaftView.SINK_TIME + LiftShaftView.PUSH_TIME + LiftShaftView.COVER_TIME,
 		0.0001)
 	for takt: float in [LiftShaftView.SINK_TIME, LiftShaftView.LIFT_TIME,

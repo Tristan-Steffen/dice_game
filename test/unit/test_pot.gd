@@ -187,51 +187,59 @@ func test_shatter_draws_per_piece_not_per_denomination() -> void:
 		kept_big += int(pot.gems[100])
 	assert_between(kept_big, 60, 140, "ein großes Stück fällt oder bleibt")
 
-func test_spend_takes_the_amount_and_splits_the_rest_anew() -> void:
+func test_withdraw_takes_exactly_the_amount() -> void:
 	var pot := Pot.new()
 	pot.gems = _gems({1: 5, 2: 3, 10: 1})
-	var r := pot.spend(15, 0.0, _rng(1))
-	assert_eq(int(r["value"]), 21)
-	assert_eq(int(r["spent"]), 15)
-	assert_eq(int(r["left"]), 6)
-	assert_eq(pot.value(), 6, "der Rest liegt neu gestückelt im Topf")
-	assert_eq(int(pot.gems[5000]), 0)
+	var r := pot.withdraw(15, _rng(1))
+	assert_eq(Pot.value_of(r["taken"]) - Pot.value_of(r["change"]), 15, "gezahlt minus Wechselgeld")
+	assert_eq(pot.value(), 6)
+	assert_true(pot.withdraw(7).is_empty(), "nie mehr als liegt")
+	assert_eq(pot.value(), 6, "nichts gebucht")
 
-func test_spend_counts_the_bonus_back_to_the_real_value() -> void:
-	var pot := Pot.new()
-	pot.gems[1] = 1000
-	var r := pot.spend(800, 0.25)
-	assert_eq(int(r["value"]), 1250, "Snapshot hebt den Wert")
-	assert_eq(int(r["left"]), 360, "450 Rest / 1,25")
-	assert_eq(pot.value(), 360)
-	var small := Pot.new()
-	small.gems[1] = 10
-	assert_eq(int(small.spend(0, 0.5)["left"]), 10, "nie mehr als liegt")
-	assert_eq(int(small.gems[1]), 10, "nichts ausgegeben: die Stücke bleiben")
-	assert_eq(int(small.spend(99)["spent"]), 10, "nie mehr ausgeben als liegt")
-	assert_eq(small.value(), 0)
+func test_withdraw_breaks_one_big_gem_when_nothing_small_lies() -> void:
+	for amount in [1, 85, 565, 999]:
+		var pot := Pot.new()
+		pot.gems[1000] = 2
+		var r := pot.withdraw(amount, _rng(amount))
+		assert_eq(int((r["taken"] as Dictionary)[1000]), 1)
+		assert_eq(Pot.value_of(r["change"]), 1000 - amount)
+		assert_eq(pot.value(), 2000 - amount)
+		assert_eq(int(pot.gems[1000]), 1)
 
 func _piece(tier := Pack.RARITY_COMMON) -> Dictionary:
 	return {"kind": PotPrize.ITEM_STAMP, "tier": tier, "pack": Pack.number_pack(_rng(), tier)}
 
-func test_loot_shatters_piece_by_piece() -> void:
+func test_loot_shatters_by_count() -> void:
 	var pot := Pot.new()
 	for i in 4:
 		pot.add_loot(_piece())
-	assert_true(pot.shatter_loot(0.0, _rng()).is_empty(), "Anteil 0 nimmt nichts")
+	assert_true(pot.shatter_loot(0, _rng()).is_empty(), "keines")
 	assert_eq(pot.loot.size(), 4)
-	var lost_all := pot.shatter_loot(1.0, _rng())
-	assert_eq(lost_all.size(), 4, "Anteil 1 nimmt alles")
+	var lost := pot.shatter_loot(3, _rng())
+	assert_eq(lost.size(), 3)
+	assert_eq(pot.loot.size(), 1)
+	assert_false(pot.has_loot(lost[0]), "das gefallene liegt nicht mehr")
+	assert_eq(pot.shatter_loot(5, _rng()).size(), 1, "liegen weniger, fallen alle")
 	assert_true(pot.loot.is_empty())
-	var fallen := 0
+	var first := 0
 	for i in 200:
-		var half := Pot.new()
-		half.add_loot(_piece())
-		half.add_loot(_piece())
-		var lost := half.shatter_loot(0.5, _rng(i))
-		assert_eq(lost.size() + half.loot.size(), 2, "nichts geht doppelt oder verloren")
-		fallen += lost.size()
-	assert_between(fallen, 160, 240, "je Stück etwa die Hälfte")
+		var two := Pot.new()
+		var a := _piece()
+		two.add_loot(a)
+		two.add_loot(_piece())
+		two.shatter_loot(1, _rng(i))
+		first += 0 if two.has_loot(a) else 1
+	assert_between(first, 70, 130, "welches fällt, ist Zufall")
+
+func test_take_loot_takes_exactly_this_piece() -> void:
+	var pot := Pot.new()
+	pot.add_loot(PotPrize.money_piece(0))
+	var wanted := PotPrize.money_piece(0)
+	pot.add_loot(wanted)
+	assert_true(pot.take_loot(wanted))
+	assert_eq(pot.loot.size(), 1)
+	assert_false(pot.take_loot(wanted), "nur einmal")
+	assert_eq(pot.loot.size(), 1)
 
 func test_clear_keeps_the_loot_and_clear_loot_empties_it() -> void:
 	var pot := Pot.new()
@@ -253,7 +261,53 @@ func test_no_boss_win_no_take() -> void:
 	assert_true(run.take_pot().is_empty())
 	assert_eq(run.pot.value(), 260, "nichts gebucht")
 
-func test_take_books_loot_and_prizes_and_keeps_the_rest() -> void:
+## Der Boss räumt den Topf: der Rest verfällt ohne Gegenwert.
+func test_the_rest_expires() -> void:
+	run.pot.gems = _gems({100: 2, 5: 1, 2: 2})
+	assert_eq(run.pot.value(), 209, "ein Gem unter dem gewöhnlichen Stück")
+	_open_take()
+	assert_true(run.pot_prizes.is_empty())
+	var money := run.money
+	var r := run.take_pot(_rng())
+	assert_eq(run.pot.value(), 0)
+	assert_eq(Pot.value_of(r["expired"]), 209)
+	assert_eq(int(r["left"]), 209)
+	assert_eq(int(r["spent"]), 0)
+	assert_eq(run.money, money, "keine Kleingeld-Zeile")
+
+func test_the_rest_of_a_purchase_expires_too() -> void:
+	run.pot.gems = _gems({100: 7})
+	_open_take()
+	var r := run.take_pot(_rng())
+	assert_eq(int(r["spent"]), 560)
+	assert_eq(Pot.value_of(r["expired"]), 140)
+	assert_true(run.pot.is_empty())
+
+# --- Powerbank --------------------------------------------------------------------------
+
+func test_a_powerbank_is_booked_before_the_energy() -> void:
+	run.energy = run.energy_cap()
+	var cap := run.energy_cap()
+	run.pot.add_loot(PotPrize.energy_piece(Pack.RARITY_COMMON))
+	run.pot.add_loot(PotPrize.powerbank_piece())
+	run.pot_payout_pending = true
+	var r := run.take_pot()
+	assert_eq(run.energy_cap(), cap + GameRun.ENERGY_ROW)
+	assert_eq(int(r["powerbanks"]), 1)
+	var amount := mini(GameRun.ENERGY_ROW, int(PotPrize.ENERGY_AMOUNTS[Pack.RARITY_COMMON]))
+	assert_eq(int(r["energy"]), amount, "die Energie paßt in die neue Reihe")
+
+func test_a_powerbank_on_a_full_storage_pays_energy() -> void:
+	run.storage_rows = GameRun.ENERGY_CAP_LIMIT / GameRun.ENERGY_ROW - GameRun.START_ENERGY_ROWS
+	run.energy = 0
+	run.pot.add_loot(PotPrize.powerbank_piece())
+	run.pot_payout_pending = true
+	var r := run.take_pot()
+	assert_eq(run.energy_cap(), GameRun.ENERGY_CAP_LIMIT)
+	assert_eq(int(r["powerbanks"]), 0)
+	assert_eq(run.energy, int(PotPrize.ENERGY_AMOUNTS[Pack.RARITY_EPIC]))
+
+func test_take_books_loot_and_prizes() -> void:
 	run.pot.gems = _gems({1000: 1, 100: 3, 10: 3})
 	var loot := _piece(Pack.RARITY_RARE)
 	run.pot.add_loot(loot)
@@ -389,7 +443,7 @@ func test_the_boss_win_deposits_and_rolls_the_prizes() -> void:
 	assert_eq(PotPrize.signature(run.pot_prizes).size(), PotPrize.counts(run.pot.value()).reduce(
 		func(a: int, b: int) -> int: return a + b, 0))
 	assert_eq((reward["prizes"] as Array).size(), run.pot_prizes.size(), "das gezeigte Stück ist das gebuchte")
-	assert_false(reward.has("soul_card"), "der Boss gibt keine Seele mehr")
+	assert_false(reward.has("soul_card"), "der Boss gibt keine Essenz mehr")
 	assert_true(run.owned_packs.is_empty())
 
 func test_the_pot_state() -> void:
@@ -412,12 +466,15 @@ func test_the_pot_state() -> void:
 	assert_eq(int(state["missing"]), 100)
 	assert_false(bool(state["payout"]))
 	assert_eq(String(state["locked"]), "")
+	assert_eq(int(state["fumbles"]), 0)
+	assert_eq(state["next_fumble"], run.next_fumble_cost())
+	assert_eq(state["next_gap"], {"tier": Pack.RARITY_COMMON, "gems": 192})
 
-func test_a_fumble_halves_the_gems() -> void:
+func test_a_fumble_takes_a_fifth_of_the_gems() -> void:
 	run.pot.gems[1] = 10
 	var r := run.book_fumble(false)
-	assert_eq(int(run.pot.gems[1]), 5)
-	assert_eq(int((r["pot_lost"] as Dictionary)[1]), 5)
+	assert_eq(int(run.pot.gems[1]), 8)
+	assert_eq(int((r["pot_lost"] as Dictionary)[1]), 2)
 	assert_true((r["loot_lost"] as Array).is_empty())
 
 func test_the_boss_deposit_is_exact_and_only_the_increment_raises_it() -> void:

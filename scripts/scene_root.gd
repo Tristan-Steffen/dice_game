@@ -80,6 +80,9 @@ const HUB_LID_IN := 0.3  # so weit greift der Deckel über Grube und Hub; dort b
 const HUB_FLANGE := 0.7
 ## Die Gewinntafel rechts der Grube (Welt-Breite); so hoch wie die Mulde.
 const POT_TABLE_WIDTH_WORLD := 11.0
+## Die Spalte der Wett-Fassungen zwischen Grubenrahmen und Gewinntafel (Welt-Breite) und ihre Fuge.
+const BET_DOCK_WIDTH_WORLD := 6.1
+const BET_DOCK_GAP_WORLD := 0.3
 const HUB_WIDTH_WORLD := 28.5
 ## So weit steht die Theke links vor der Kante der Kombinationen: Luft zum Hub.
 const SHOP_LEFT_WORLD := 0.8
@@ -110,12 +113,10 @@ const CLUSTER_SPILL_FACTOR := 2.6
 ## fetter schwarzer Ring zwischen Glas und Filz.
 const TABLE_HIDDEN_MESHES: Array[String] = ["Rail", "Skirt", "SkirtBottom", "Underglow", "LEDStrip", "ChromeTrim"]
 
-## Wuchs-Faktor des Wett-Tresens: die Fenster-
-## EINHEIT ist seine eigene Breite (SideBetPanel: size.x/UNIT_DIV), also wachsen
-## Plots, Fassungen, Löcher UND Schrift gemeinsam um dieses Maß.
 ## Fuge zwischen Wetten, Chips und Energie als Anteil der Layout-Breite.
 const STATION_GAP_SHARE := 0.011
-const WETTEN_ROOM := 1.3
+## Das Chip-Tray in Einheiten der Cluster-Breite / 100 (Breite, Höhe höchstens die Grube).
+const TRAY_UNITS := Vector2(39.0, 59.15)
 
 ## Ein Würfel schwebt über der Werkbank wie ein Tray-Würfel, auf derselben Höhe
 ## und über derselben Stasis-Station - er liegt nicht auf, er steht IM Feld.
@@ -367,8 +368,6 @@ var _transferring := false
 var _rising_packs: Dictionary = {}
 ## uid → Körper (Riegel oder gläserner Stempel), der gerade selbst ins Lager fliegt.
 var _flying_stamps: Dictionary = {}
-## Die Pakete, die der laufende Einsatz gleich verzehrt (gefragt vor der Buchung).
-var _bet_stake_packs: Array[Pack] = []
 ## Das STEMPELLAGER: das Pult und je gelagertem Stempel EIN StampStick (uid -> Riegel). Ein
 ## Riegel gehört immer genau einem von store_stamps, _bench_stamps und _bench_stamps_homing.
 var store_body: StampStoreBody
@@ -405,68 +404,22 @@ var _shop_pack_recesses: Array[CardRecessView] = []
 ## Wie schnell ein Paket nach einer Fahrt in seine Mulde sinkt.
 const SHOP_PACK_SETTLE_TIME := 0.14
 
-## Der WETT-TRESEN unter dem Nebenwetten-Fenster: je Angebot EIN Plot - das
-## Rechteck seines Setzen-Knopfes - und darauf sein GEWINN.
-## Das Fenster meldet die Plätze, die Körper gehören scene_root - dieselbe Grammatik
-## wie die Paket-Fläche des Ladens.
-## Die Körper sind reine ANZEIGE: keine Buchung hängt an einem von ihnen.
-var bet_bodies: Dictionary = {}
-## Signatur je Platz - eine andere Signatur heißt anderer Körper, kein umgestecktes
-## Blech.
-var _bet_keys: Dictionary = {}
-## Wo jeder Körper auf seinem Plot sitzt (Platz-Schlüssel -> Weltpunkt auf dem Glas) -
-## geschrieben vom EINEN Schreiber, gelesen von der Abrechnung.
-var _bet_seats: Dictionary = {}
-## Die GEPARKTEN Gruben: Plot-Index -> {depth, field}. Ihr Loch steht OFFEN und der
-## Gewinn wartet unten sichtbar darin - ein legitimer ENDZUSTAND, den der Schreiber
-## jederzeit hart wiederherstellt. Loch und Tiefe bleiben dabei gemerkt: ein neu
-## gemessener Schacht ließe die wartende Ware springen.
-var _bet_parked: Dictionary = {}
-## Der gelandete EINSATZ, den die Sektion ihres Plots gleich SCHLUCKT (Plot-Index ->
-## Wurfkörper). Vom Einsatz bleibt danach nichts liegen.
-var _bet_swallow: Dictionary = {}
-## Die Körper der Wett-Chips (einer je Plot) und der Geld-Einsatz, der in ihrem Halter
-## steht, bis die Wette entschieden ist: Plot -> Array der Chip-Körper.
-var bet_chip_bodies: Array[BetChipBody] = []
-var _bet_held: Dictionary = {}
-const BET_HOLD_SET_TIME := 0.15
-## Luft zwischen Halter und dem Stahlrahmen der Wurfgrube, der über ihr Fenster ragt.
-const BET_HOLDER_CLEAR_WORLD := 1.3
-const BET_HOLD_SINK_TIME := 0.35
-## Wo die Timeline gerade steht (die Regel dazu gehört dem Fenster,
-## SideBetPanel.counter_lies): nichts, die offene Wettannahme, die laufende Runde
-## oder in der Abrechnung allein die Gewinne.
-var _bet_stage := SideBetPanel.STAGE_NONE
-## Die gewonnenen Wetten der laufenden Abrechnung (nur für STAGE_WON).
-var _bet_won: Array[SideBet] = []
-## Wetten, deren Bedingung ERFÜLLT ist: ihr Gewinn fährt aus der Grube herauf.
-## Gespeist allein aus der bestehenden Fortschritts-Rechnung (_note_bet_progress) -
-## es gibt keine zweite Bedingungs-Auswertung.
-var _bet_fulfilled: Array[SideBet] = []
-## Und ihr Spiegel: Wetten, deren Bedingung GESCHEITERT ist - ihr Gewinn wird
-## eingezogen. Dieselbe eine Quelle, derselbe Melder.
-var _bet_failed: Array[SideBet] = []
-## Die Körper, die gerade HINAUSFAHREN, je Plot geführt - freigegeben am Ende des
-## Band-Schritts und beim Settle IHRER Sektion, nie durch die Fahrt eines Nachbarn.
-var _bet_leaving: Dictionary = {}
-## Die HEBEBÜHNEN des Tresens: je Plot EINE eigene Sektion mit eigenem Platz in der
-## Löcherliste. Drei Wetten parken, fahren auf und gehen ab, ohne einander zu stören.
-var bet_shafts: Array[LiftShaftView] = []
+## Die FASSUNGEN der Nebenwetten zwischen Grube und Gewinntafel (docs/plan_wetten_aus_dem_topf.md): das Fenster
+## meldet Platz und Zustand, die Körper stehen hier; dazu die Flüge eines verwetteten Beute-Stücks (Platz -> Flug).
+var bet_sockets: Array[BetSocketBody] = []
+var _bet_flights: Dictionary = {}
+var _bet_info: PitModuleInfoView
+## Gewonnene Stücke, die schon im Topf liegen, aber erst mit der Zeremonie aus dem Einlauf fallen.
+var _bet_loot_held: Array[Dictionary] = []
+const BET_STAKE_RISE := 0.35
+const BET_STAKE_FLIGHT := 0.65
+const BET_STAKE_STAGGER := 0.05
+const BET_STAKE_PEAK := 5.0
+## So lange stehen die Urteile der Wetten, ehe die Auszahlung beginnt.
+const BET_VERDICT_TIME := 1.1
 ## Die WANDHAUT, die NUR sie bestellen: matte schwarze Paneele mit versenkten
-## Lichtleisten (tools/gen_pit_skin.py). JEDE Grube des Tisches trägt sie - Wett-Tresen und Theke -, damit keine Vertiefung anders liest als die nächste.
+## Lichtleisten (tools/gen_pit_skin.py). JEDE Grube des Tisches trägt sie, damit keine Vertiefung anders liest als die nächste.
 const PIT_SKIN: Texture2D = preload("res://assets/textures/gruben_lichtleisten.png")
-## Und die TIEFFAHRT, die ebenfalls nur sie bestellen: zum Ein- und Ausfahren sinkt
-## eine Wett-Grube doppelt so tief wie sie aussieht. Nur hier steht die Nachbargrube
-## offen, und nur hier ragte die wartende Ware aus dem kurzen Hohlraum in ihr Loch.
-const BET_PIT_DIVE := 2.0
-## Der PARK einer Wett-Grube: so tief wie dieser Anteil der Schachttiefe, nie flacher,
-## als die wartende Ware samt Luft unter dem Schirm braucht.
-const BET_PARK_SHARE := 0.7
-const BET_PARK_CLEAR := 0.3
-## Ein AUFTRITT ist fällig, aber keiner schaut hin: der Tresen stellt still und
-## fährt ihn nach, sobald er wirklich zu sehen ist (die Grad-Regel der Läden).
-var _bet_pending_rise := false
-
 ## Die WÜRFEL-HEBEBÜHNE (siehe die Region "Die WUERFEL-BUEHNE"): der Vorrat auf seinem Platz.
 var pool_shaft: LiftShaftView = null
 ## Steht das Pool-Tray oben auf dem Tisch? Ab dem Zurren der Runde ist es der TRÄGER
@@ -485,28 +438,6 @@ var _round_seat_count := 0
 var _dice_flying: Dictionary = {}
 ## Die Lauf-/Generationsmarke der Bühnen-Zeremonien - jeder Abbruch dreht sie weiter.
 var _tray_stage_gen := 0
-
-## Die ABLAGE der Auszahlungs-Seite: die gewonnene Ware steht NEBENEINANDER auf EINER
-## Plattform, in den Zellen, die die Seite meldet. Jedes Stück steigt bei der Ankunft
-## seines Lichts aus der Fläche und versinkt beim Kassieren wieder - reine ANZEIGE,
-## gebucht ist längst.
-var payout_bodies: Dictionary = {}
-## Wo jeder von ihnen sitzt (Zellen-Index -> Weltpunkt auf dem Glas).
-var _payout_seats: Dictionary = {}
-## EINE Sektion mit EINEM Platz in der Löcherliste - eine Plattform, ein Loch.
-var payout_shaft: LiftShaftView = null
-## Ihre Tiefe, einmal am tiefsten Stück genommen: ein Neuschnitt mitten in der Reihe
-## setzte die schon stehende Ware zurück.
-var _payout_depth := 0.0
-## Die zurückgehaltenen Gewinn-Pakete: sie erscheinen erst NACH dem Kassieren im Lager.
-var _payout_packs: Array[int] = []
-## Was beim Kassieren noch als Licht an sein Ziel reist: je Wette {bet, money, energy}.
-var _payout_claims: Array[Dictionary] = []
-## Die Körper, die gerade VERSINKEN - freigegeben am Ende ihres Band-Schritts, und vom
-## EINEN Aufräum-Pfad, falls er sie dort überholt.
-var _payout_leaving: Array = []
-## Laufende Nummer der Ablage - nur die jüngste räumt sie ab.
-var _payout_gen := 0
 
 ## Der SCHWARZMARKT als Bauteil (seit 2026-11-26): Gehäuse und zwei Schubfächer, dazu
 ## der Inhalt seines INFO-DISPLAYS.
@@ -618,7 +549,7 @@ var is_pit_focused: bool = false
 var _net_die_def: DieDefinition
 var _net_linger := 0.0
 var _net_fade := 0.0
-## Seelen-Zeile des gezeigten Würfels - nur beim Wechsel gebaut (Essence.by_id
+## Essenz-Zeile des gezeigten Würfels - nur beim Wechsel gebaut (Essence.by_id
 ## legt den ganzen Katalog an, und _show_pit_net läuft je Frame).
 ## Glühen des Miasma für seine Augen-Pips - aus demselben Grund einmal geholt.
 var _miasma_glow := Color(0, 0, 0, 0)
@@ -680,6 +611,8 @@ var _charm_shaft: LiftShaftView
 var _money_comet_origin := Vector2.INF
 ## Das Geld des Topfs ist gebucht, das Tray füllt sich aber erst, wenn die Chips vom Glas gehen.
 var _pot_money_held := false
+## Genommene Powerbanks, die noch auf dem Glas stehen: solange zeigt die Akku-Bank sie nicht.
+var _pot_banks_held := 0
 var charm_drag_start_pos: Vector2
 var charm_is_dragging: bool = false
 
@@ -901,37 +834,26 @@ func _setup_table_screen() -> void:
 	table_screen.roll_action_button.pressed.connect(_on_throw_button_pressed)
 	table_screen.log_action_button.pressed.connect(_on_log_button_pressed)
 
-	# Rechts NEBEN der Grube der Wett-Tresen, dann das Chip-Tray. Der Tresen ist die Knopf-Spalte und meldet seine Maße selbst
-	# (SideBetPanel.preferred_units); der Zuschnitt wächst um WETTEN_ROOM, und weil die
-	# Fenster-Einheit die eigene Breite ist, wachsen Plots, Löcher und Schrift gemeinsam mit.
+	# Rechts NEBEN der Grube die Wett-Fassungen, die Gewinntafel, dann das Chip-Tray.
 	var pit_r := Rect2(table_screen.pit_window.position, table_screen.pit_window.size)
-	var win_size := SideBetPanel.preferred_units() \
-		* (table_screen.cluster_anchor_rect.size.x / 100.0) * WETTEN_ROOM
-	# Nie höher als die Grube — der Tresen ist ihr Beiwerk, kein Turm.
-	win_size.y = minf(win_size.y, pit_r.size.y)
-	# Links neben jedem Wett-Chip steht sein Einsatz-Halter: der Tresen rückt um ihn
-	# nach rechts, und alles rechts von ihm rückt mit.
-	var holder_room := maxf((BetChipBody.reach() + BET_HOLDER_CLEAR_WORLD) * ppw
-		- win_size.x * SideBetPanel.MARGIN_UNITS / SideBetPanel.UNIT_DIV, 0.0)
 	var station_gap := TableScreen.LAYOUT_SIZE.x * STATION_GAP_SHARE
 	_setup_expansion_field()
 	_setup_pot_views()
-	# Direkt neben dem Deckelrahmen die Gewinntafel, dahinter der Tresen samt allem rechts von ihm.
 	var frame_end := maxf(pit_rect.end.x, table_screen.hub.position.x + table_screen.hub.size.x) + HUB_FLANGE * ppw
-	var pay_rect := Rect2(Vector2(frame_end + TableScreen.PIT_SIDE_GAP, pit_r.position.y),
+	var dock := Rect2(Vector2(frame_end + BET_DOCK_GAP_WORLD * ppw, pit_r.position.y),
+		Vector2(BET_DOCK_WIDTH_WORLD * ppw, pit_r.size.y))
+	var pay_rect := Rect2(Vector2(dock.end.x + TableScreen.PIT_SIDE_GAP, pit_r.position.y),
 		Vector2(POT_TABLE_WIDTH_WORLD * ppw, pit_r.size.y))
 	table_screen.place_pot_table_window(pay_rect)
-	var win_pos := Vector2(pay_rect.end.x + TableScreen.PIT_SIDE_GAP + holder_room, pit_r.end.y - win_size.y)
-	table_screen.place_side_bet_window(Rect2(win_pos, win_size))
-	_setup_side_bets_zoom()
-	# Wurf und Auszahlung hängen am Fenster (einmalig verdrahtet - es überlebt
-	# Run-Wechsel, nur sein run wird neu gesetzt).
-	table_screen.side_bet_window.bet_selected.connect(_on_side_bet_selected)
+	table_screen.place_side_bet_window(dock)
+	_setup_bet_sockets()
+	side_bets_click_zone = _screen_click_zone("SideBetsClickZone", dock)
 	table_screen.side_bet_window.bet_placed.connect(_on_side_bet_placed)
 
-	# Dahinter das CHIP-TRAY, genau so groß wie der Tresen.
-	var side_r := Rect2(table_screen.side_bet_window.position, table_screen.side_bet_window.size)
-	var t_rect := TreasureChestView.placed_beside(side_r, station_gap)
+	# Dahinter das CHIP-TRAY, unten bündig mit der Grube.
+	var tray_size := TRAY_UNITS * (table_screen.cluster_anchor_rect.size.x / 100.0)
+	tray_size.y = minf(tray_size.y, pit_r.size.y)
+	var t_rect := Rect2(Vector2(pay_rect.end.x + station_gap, pit_r.end.y - tray_size.y), tray_size)
 	table_screen.place_treasure_window(t_rect)
 	var tray_pit := table_screen.tray_pit_rect()
 	var pit_a := table_screen.pixel_to_world(tray_pit.position)
@@ -1795,12 +1717,6 @@ func _update_charm_badges() -> void:
 			Charm.BROKEN_MIRROR:
 				if run.farkle_count > 0:
 					texts[slot] = "+%d" % run.farkle_count
-			Charm.UNLUCKY_BIRD:
-				if CharmEffects.unlucky_bird_mult(run.farkle_count) > 0:
-					texts[slot] = "+%d" % CharmEffects.unlucky_bird_mult(run.farkle_count)
-			Charm.FUMBLE_PENSION:
-				if CharmEffects.fumble_pension(run.farkle_count) > 0:
-					texts[slot] = "$%d" % CharmEffects.fumble_pension(run.farkle_count)
 			Charm.BOTTLE_RACK:
 				var souls := RoundEngine.discard_souls(discarded_this_round)
 				if souls > 0:
@@ -1831,32 +1747,21 @@ func _on_money_changed(new_money: int) -> void:
 	var delta := new_money - _shown_money
 	_shown_money = new_money
 	_refresh_hub_info()
-	_refresh_side_bet_affordability()
 	_play_tray_transition(new_money, delta)
 
-## Installiert das Nebenwetten-Fenster und zeigt die
-## Fortschrittsstufe am Hub. Idempotent - bei Spielstart und nach Reset gerufen.
+## Zeigt die Fortschrittsstufe am Hub. Idempotent - bei Spielstart und nach Reset gerufen.
 func _sync_installed_windows() -> void:
 	if run == null:
 		return
 	if table_screen != null and table_screen.hub != null:
 		table_screen.hub.set_progress_tier(run.progress_tier())
-	if table_screen != null:
-		table_screen.set_side_bet_installed(true)
 
 ## Die Sonderposten, die das Füllhorn an diesem Rundenende gebucht hat - je
 ## Dock-Exemplar eines, gezeigt an seinem Platz in der Charm-Zeremonie.
 var _encore_packs: Array[Pack] = []
 
-## Unterdrückt das generische Tray<->Hub-Geld-Licht, während eine Nebenwetten-
-## Transaktion (Einsatz/Auszahlung) ihr eigenes Licht fährt.
+## Unterdrückt das generische Tray<->Hub-Geld-Licht, während eine Buchung ihr eigenes Licht fährt.
 var _suppress_money_light := false
-## Die Lager-Plätze der Pakete, die der nächste Einsatz verzehrt, und die Chips
-## seines Zahlplans - gemerkt VOR der Buchung, denn danach steht an beiden Orten
-## nichts mehr, das sich werfen ließe.
-var _pending_bet_packs: Array[Vector2] = []
-var _pending_bet_chips: Array[int] = []
-
 ## Die Rinne des größten Pakets eines Betrags - Farbe und Ziel seines Kometen.
 func _money_rank(amount: int) -> int:
 	var packets := ChipStackView.split_gain(amount)
@@ -1985,85 +1890,47 @@ func _on_payment_comet_arrived(chip_color: Color) -> void:
 	if hub != null:
 		hub.flash_frame(chip_color)
 
-## Wette angeklickt (VOR der Zahlung): das generische Geld-Licht unterdrücken und
-## merken, was gleich fliegt - die Stückelung des Einsatzes und, solange die Pakete
-## noch liegen, ihre Lager-Plätze. Danach steht an beiden Orten nichts mehr.
-func _on_side_bet_selected(index: int) -> void:
-	_suppress_money_light = true
-	_pending_bet_packs.clear()
-	_pending_bet_chips.clear()
+## Wette gesetzt (gebucht): Gems glimmen im Ring aus und fahren als Licht vom Einlauf an ihre Fassung, ein
+## Beute-Stück steigt durchs Glas und fliegt im Trage-Bogen auf deren Bühne. Der Gewinn kommt mit der Ankunft in Sicht.
+func _on_side_bet_placed(index: int) -> void:
 	var panel := _side_bet_panel()
 	if panel == null or index < 0 or index >= panel.offers.size():
 		return
 	var bet: SideBet = panel.offers[index]
-	_pending_bet_packs = _bet_stake_pack_anchors(bet)
-	_pending_bet_chips = _bet_stake_chips(bet)
-
-## Die Chips, die der Spieler für diesen Einsatz hinlegt - der Einsatz gierig
-## gestückelt, höchster Wert zuerst. Gefragt VOR der Buchung.
-func _bet_stake_chips(bet: SideBet) -> Array[int]:
-	var out: Array[int] = []
-	if run == null or SideBetPanel.is_tax_bet(bet) \
-			or bet.stake_kind != SideBet.Stake.MONEY:
-		return out
-	return ChipStackView.split_greedy(run.side_bet_stake(bet))
-
-## Wette platziert (nach der Zahlung): der Einsatz WIRD GEWORFEN - Geld als
-## gestapelte Salve von der Einlauf seiner Rinne im Chip-Tray, jedes geopferte Paket von seinem
-## Lager-Sitz, ⚡ als lose Zelle von der Bank. Er landet auf der PLATTFORM, und die
-## senkt ihn ein: vom Einsatz liegt danach nie mehr etwas. In derselben Fahrt kommt
-## der GEWINN in Sicht. Reines Schmuckwerk - gebucht ist der Einsatz längst.
-func _on_side_bet_placed(index: int) -> void:
-	_suppress_money_light = false
-	var panel := table_screen.side_bet_window if table_screen != null else null
-	if panel == null or index < 0 or index >= panel.offers.size():
+	var bodies: Array[Node3D] = []
+	if bet.stake_kind == SideBet.Stake.LOOT and pot_loot != null:
+		bodies = pot_loot.release_item(bet.stake_item)
+	_pot_shown = _pot_view()
+	if pot_floor != null:
+		pot_floor.seat(_pot_shown)
+	if bet.stake_kind == SideBet.Stake.LOOT:
+		_fly_bet_stake(index, bodies)
 		return
-	var bet: SideBet = panel.offers[index]
-	# Steuerwetten zahlen beim Platzieren nichts - es fliegt kein Körper. Ihr Gewinn
-	# kommt sofort in Sicht, und die Rechnung tickt später als Licht.
-	if SideBetPanel.is_tax_bet(bet):
-		_sfx(&"bet_place")
-		panel.glow_bet(index, SideBetPanel.GOLD)
-		_write_bet_counter(ShopController.GRADE_RISE, true)
+	if not bet.is_share() and pot_floor != null:
+		pot_floor.fade()
+	var travel := 0.0 if bet.is_share() else _pot_bet_light(index, true, PotReadoutView.POT_WHITE)
+	if travel <= 0.0:
+		_bet_stake_arrived(index)
 		return
-	var glow_color := SideBetPanel.GOLD
-	if bet.stake_kind == SideBet.Stake.PACKS:
-		glow_color = SideBetPanel.ENGRAVING_GLOW
-	elif bet.stake_kind == SideBet.Stake.ENERGY:
-		glow_color = ENERGY_COMET_COLOR
-	# Das Maß des Einsatzes wird JETZT genommen - bei der Landung steht der nächste
-	# Zahlplan längst woanders, und der Schacht muß den ganzen Stapel schlucken.
-	var stake_high := _bet_stake_height(bet, _pending_bet_chips)
-	# Geld wandert in den HALTER und bleibt dort stehen, bis die Wette entschieden ist.
-	if bet.stake_kind == SideBet.Stake.MONEY and index < bet_chip_bodies.size():
-		_throw_bet_stake(bet, _pending_bet_packs, _pending_bet_chips,
-			_bet_seat_at(index), func(landed: Array) -> void:
-				_hold_bet_stake(index, landed)
-				_sfx(&"bet_place")
-				_write_bet_counter(ShopController.GRADE_RISE, true)
-				panel.glow_bet(index, glow_color), bet_chip_bodies[index])
-		return
-	_throw_bet_stake(bet, _pending_bet_packs, _pending_bet_chips,
-		_bet_seat_at(index), func(landed: Array) -> void:
-			# Der Stapel steht: jetzt SCHLUCKT ihn die Sektion, und der Gewinn kommt
-			# in derselben Fahrt herein.
-			_bet_swallow[index] = {"bodies": landed, "height": stake_high}
-			_sfx(&"bet_place")
-			_write_bet_counter(ShopController.GRADE_RISE, true)
-			panel.glow_bet(index, glow_color))
+	var launched := run
+	get_tree().create_timer(travel).timeout.connect(func() -> void:
+		if run == launched and index < panel.offers.size() and panel.offers[index] == bet:
+			_bet_stake_arrived(index))
 
-## Wie hoch der geworfene EINSATZ über der Plattform aufragt - der Schacht muß tief
-## genug sein, dass der ganze Stapel beim Schlucken darin verschwindet. Gemessen an
-## dem, was wirklich fliegt (der Wurf deckelt die Salve bei THROW_SALVO_CAP).
-func _bet_stake_height(bet: SideBet, chips: Array[int]) -> float:
-	match bet.stake_kind:
-		SideBet.Stake.PACKS:
-			return BetPrizeView.FLOOR_CLEAR \
-				+ StampStick.THICK
-		SideBet.Stake.ENERGY:
-			return BetPrizeView.FLOOR_CLEAR + ElkoBody.height()
-	return BetPrizeView.FLOOR_CLEAR + ChipStackView.CHIP_HEIGHT \
-		+ ChipStackView.stack_lift(mini(chips.size(), THROW_SALVO_CAP) - 1)
+## Der Einsatz ist da: der Gewinn fährt herauf.
+func _bet_stake_arrived(index: int) -> void:
+	var panel := _side_bet_panel()
+	if panel == null or index >= panel.offers.size():
+		return
+	_sfx(&"bet_place")
+	panel.arrive(index)
+
+## Licht zwischen dem Einlauf der Grube und der Fassung der Wette index; Laufzeit (0 = ungesehen).
+func _pot_bet_light(index: int, to_bet: bool, tint: Color) -> float:
+	if pot_floor == null or index < 0 or index >= bet_sockets.size():
+		return 0.0
+	return table_screen.pot_bet_comet(table_screen.world_to_pixel(pot_floor.to_global(pot_floor.inlet_point())),
+		table_screen.world_to_pixel(bet_sockets[index].port()), to_bet, tint)
 
 ## ⚡-Salve aus der Grube auf die bestehende ⚡-Route (Dynamo, Trostpreis, Module).
 ## Die Energie ist beim Aufruf SCHON gebucht - reine Anzeige.
@@ -2080,7 +1947,7 @@ func _play_pit_energy_volley(count: int) -> void:
 ## Die ⚡-Salve AB HUB: je Energie ein Komet die Hub-Cluster-Ader zur Bank, dicht
 ## gestaffelt wie der Funkenflug. Die ⚡ sind beim Aufruf SCHON gebucht, hier fliegt
 ## nur das Licht (book=false); ein Laufwechsel während der Salve lässt den Rest liegen.
-## Sie trägt die Kupfer-Energie eines Zuges und den kassierten Wett-Gewinn.
+## Sie trägt die Kupfer-Energie eines Zuges.
 func _play_hub_energy_volley(count: int) -> void:
 	if count <= 0 or table_screen == null:
 		return
@@ -2172,6 +2039,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	_skip_bench_dice(event)
 	_skip_patch_flight(event)
 	_skip_dice_home(event)
+	_skip_bet_stake(event)
 	_skip_pit_row(event)
 
 	if tray_drag_index != -1:
@@ -2778,12 +2646,6 @@ func _land_flying_stamp(uid: int) -> void:
 	if table_screen != null:
 		table_screen.pack_arrival_flash(_pack_arrival_px(workshop, uid), StampStick.tint_of(run.pack_by_uid(uid)))
 
-## Ein Abbruch mitten in einer Zeremonie darf keinen Stempel vergessen: was noch
-## schwebt, kommt sofort an.
-func _land_pending_packs(workshop: WorkshopView, uids: Array[int]) -> void:
-	for uid in uids:
-		_land_pack_in_store(workshop, uid, CasinoStyle.GOLD_INTENSE)
-
 ## Eine Lieferung von aussen (Hinterzimmer, Charm): Quelle und Flug
 ## bleiben, das Ziel ist der Lager-Platz. Liefert die Flugzeit.
 func _fly_pack_to_store(workshop: WorkshopView, uid: int, from_px: Vector2,
@@ -3366,188 +3228,6 @@ func _drop_shop_packs() -> void:
 		for pit: int in TableScreen.SHOP_BAY_PITS:
 			table_screen.clear_pit(pit)
 
-#region Der WURF
-# Das Bewegungs-Gesetz liest sich nach URHEBER: was der SPIELER ZAHLT, fliegt als
-# KÖRPER im ballistischen Bogen über den Filz - vom echten Zuhause der Ressource zum
-# Ziel. (Was der TISCH liefert, reist als Licht über die gelegten Adern; was er
-# präsentiert oder einzieht, fährt per Hebebühne - die bleibt dem Haus.)
-# EINE Zeremonie für alle Zahlungen: sie bekommt fertige Körper samt Weg, staffelt
-# sie zur Salve und meldet die Laufzeit. Die Körper gehören scene_root und sind reine
-# Zeremonie - keine Buchung hängt an einem von ihnen, die Quelle rendert längst OHNE
-# das geworfene Stück, und JEDER Abbruch läuft durch _settle_throws.
-
-## Ein Wurf dauert eine halbe Sekunde; eine Salve staffelt sich um THROW_STAGGER.
-const THROW_TIME := 0.5
-const THROW_STAGGER := 0.06
-## Scheitelhöhe des Bogens als Anteil der Wurfweite, gedeckelt - über den halben
-## Tisch fliegt nichts in den Himmel.
-const THROW_ARC_SHARE := 0.22
-const THROW_ARC_MIN := 1.4
-const THROW_ARC_MAX := 7.0
-## Das SETZEN bei der Landung: das Stück federt kurz nach.
-const THROW_SET := 0.35
-const THROW_SET_TIME := 0.1
-## Ein geworfenes Stück trudelt - und landet FLACH: das Trudeln endet auf GANZEN
-## Umdrehungen je Achse, also genau in der Lage, in der das Stück gebaut wurde.
-## Nichts bleibt schief im Glas stecken.
-const THROW_SPIN := Vector3(TAU, TAU, TAU)
-## Mehr Stücke wirft niemand: eine Salve ist eine Geste, keine Energie.
-const THROW_SALVO_CAP := 8
-## Wie weit eine Salve um ihren Platz streut - ein Haufen, kein Turm. Geld streut
-## NICHT: es stapelt (throw_stack_lift).
-const THROW_SCATTER := ChipStackView.CHIP_RADIUS * 1.5
-
-## Was gerade FLIEGT, und die Fahrten dazu - der eine Aufräum-Pfad räumt beides.
-var _thrown: Array[Node3D] = []
-var _throw_tweens: Array[Tween] = []
-
-## Die EINE Wurf-Zeremonie. entries sind {body, from, to} in Weltmaßen und fliegen
-## der Reihe nach gestaffelt los; on_land feuert, wenn das LETZTE Stück liegt, und
-## erst danach räumt die Zeremonie ihre Flugkörper ab. Liefert die Gesamtlaufzeit.
-## hand_over: die gelandeten Körper gehören danach dem Aufrufer (er bekommt sie in
-## on_land gereicht) - so kann die Hebebühne genau die Stücke einsenken, die eben
-## gelandet sind, statt sie zu ersetzen.
-func _throw_bodies(entries: Array, on_land := Callable(),
-		hand_over := false) -> float:
-	if entries.is_empty():
-		if on_land.is_valid():
-			if hand_over:
-				on_land.call([] as Array)
-			else:
-				on_land.call()
-		return 0.0
-	var launched := run
-	var bodies: Array[Node3D] = []
-	var tweens: Array[Tween] = []
-	for i in entries.size():
-		var entry: Dictionary = entries[i]
-		var body: Node3D = entry["body"]
-		if body == null or not is_instance_valid(body):
-			continue
-		bodies.append(body)
-		_thrown.append(body)
-		tweens.append(_throw_one(body, entry["from"], entry["to"],
-			THROW_STAGGER * float(i)))
-	var travel := THROW_TIME + THROW_SET_TIME \
-		+ THROW_STAGGER * float(maxi(entries.size() - 1, 0))
-	get_tree().create_timer(travel).timeout.connect(func() -> void:
-		if run != launched:
-			return  # der Laufwechsel hat längst alles abgeräumt
-		# Erst die Fahrt aus, dann der Körper fort - ein Tween, der auf einen
-		# entfernten Knoten schreibt, meldet einen Fehler.
-		_kill_throws(tweens)
-		if hand_over:
-			for body: Node3D in bodies:
-				_thrown.erase(body)
-			if on_land.is_valid():
-				on_land.call(bodies)
-			return
-		if on_land.is_valid():
-			on_land.call()
-		_clear_thrown(bodies))
-	return travel
-
-## EIN Wurf: ballistischer Bogen (XZ linear, Y als Parabel über dem Filz), Trudeln im
-## Flug und ein kurzes Setzen bei der Landung.
-func _throw_one(body: Node3D, from: Vector3, to: Vector3, delay: float) -> Tween:
-	body.global_position = from
-	body.visible = true
-	var peak := clampf(Vector2(to.x - from.x, to.z - from.z).length() * THROW_ARC_SHARE,
-		THROW_ARC_MIN, THROW_ARC_MAX)
-	var spin := body.rotation + THROW_SPIN
-	var tween := create_tween()
-	_throw_tweens.append(tween)
-	if delay > 0.0:
-		tween.tween_interval(delay)
-	tween.tween_method(_fly_arc.bind(body, from, to, peak), 0.0, 1.0, THROW_TIME)
-	tween.parallel().tween_property(body, "rotation", spin, THROW_TIME) \
-		.set_trans(Tween.TRANS_SINE)
-	tween.tween_property(body, "global_position", to + Vector3.UP * THROW_SET,
-		THROW_SET_TIME * 0.4).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-	tween.tween_property(body, "global_position", to, THROW_SET_TIME * 0.6) \
-		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
-	return tween
-
-## Die Bahn selbst - gebunden statt als Lambda, damit sie eine gewöhnliche Funktion
-## bleibt (der Tween reicht den Fortschritt voran).
-func _fly_arc(t: float, body: Node3D, from: Vector3, to: Vector3, peak: float) -> void:
-	if body == null or not is_instance_valid(body):
-		return
-	var at := from.lerp(to, t)
-	at.y += 4.0 * peak * t * (1.0 - t)
-	body.global_position = at
-
-## Wohin das i-te Stück einer Salve fällt: ein kleiner Fächer um den Platz - und
-## immer FLOOR_CLEAR über der Fläche, sonst steckte das Stück im Glas.
-func _throw_scatter(target: Vector3, index: int, count: int) -> Vector3:
-	var lie := target + Vector3.UP * BetPrizeView.FLOOR_CLEAR
-	if count <= 1:
-		return lie
-	var angle := TAU * float(index) / float(count) + 0.6
-	return lie + Vector3(cos(angle), 0.0, sin(angle)) * THROW_SCATTER
-
-## Der Einlauf der Rinne des geworfenen Werts - dort hebt geworfenes Geld ab.
-func _treasure_throw_point(value: int = 1) -> Vector3:
-	var rank := maxi(ChipTrayView.rank_of(value), 0)
-	return chip_tray.entry_point(rank) + Vector3.UP * ChipStackView.CHIP_HEIGHT
-
-## EIN Wurf-Chip in echter Stückelung (geteilte Meshes und Materialien).
-func _throw_chip_body(value: int) -> Node3D:
-	var ghost := ChipStackView.ghost_tower(value, 1)
-	add_child(ghost)
-	return ghost
-
-## Die Körper einer GELD-Salve: ein Chip je Stückelung des Zahlplans, höchster Wert
-## zuerst, gedeckelt - so fliegt sichtbar, was der Spieler wirklich hinlegt.
-func _throw_chip_bodies(values: Array[int]) -> Array[Node3D]:
-	var out: Array[Node3D] = []
-	for i in mini(values.size(), THROW_SALVO_CAP):
-		out.append(_throw_chip_body(values[i]))
-	return out
-
-## Eine lose Elko-Zelle als Wurfkörper - dieselbe Dose wie in der Bank, nur an einem
-## Halter, dessen Ursprung der Flug fassen darf.
-func _throw_energy_body() -> Node3D:
-	var holder := Node3D.new()
-	holder.name = "WurfElko"
-	add_child(holder)
-	holder.add_child(ElkoBody.build())
-	return holder
-
-## Ein Stempel als Wurfkörper - sein Riegel, quer liegend: geopfert wird, was der Knopf
-## genannt hat.
-func _throw_cell_body(at: Vector3, pack: Pack) -> Node3D:
-	var holder := Node3D.new()
-	holder.name = "WurfStempel"
-	add_child(holder)
-	holder.global_position = at
-	var stick := StampStick.new()
-	holder.add_child(stick)
-	stick.setup(pack, true)
-	stick.lay_in_bed()
-	return holder
-
-## Der EINE Aufräum-Pfad des Wurfs: jede Fahrt aus, jeder Flugkörper fort. Ein
-## Abbruch mitten im Flug hinterläßt weder Körper noch offene Schuld - gebucht war
-## längst, und der Endzustand steht ohnehin.
-func _settle_throws() -> void:
-	_kill_throws(_throw_tweens.duplicate())
-	_clear_thrown(_thrown.duplicate())
-
-func _kill_throws(tweens: Array) -> void:
-	for tween: Tween in tweens:
-		if tween != null and tween.is_valid():
-			tween.kill()
-		_throw_tweens.erase(tween)
-
-func _clear_thrown(bodies: Array) -> void:
-	for body: Node3D in bodies:
-		_thrown.erase(body)
-		if body == null or not is_instance_valid(body):
-			continue
-		remove_child(body)
-		body.queue_free()
-#endregion
 
 #region Die WUERFEL-BUEHNE
 # Mit dem Zurren der Runde sinkt das ganze Pool-Tray als TRÄGER auf die Plattform und
@@ -3592,7 +3272,7 @@ func _field_of(lo: Vector2, hi: Vector2) -> Dictionary:
 	}
 
 ## Wie weit der vordere Hohlraum des Vorrats reichen darf: bis vor die Prägebank - darunter
-## liegt die Prägebank. Zwilling von _bet_cavity_reach.
+## liegt die Prägebank.
 func _pool_cavity_reach(field: Dictionary) -> float:
 	if table_screen == null or field.is_empty():
 		return 0.0
@@ -3628,7 +3308,7 @@ func _pool_shaft_on(field: Dictionary) -> LiftShaftView:
 	pool_shaft.order_skin(PIT_SKIN)
 	pool_shaft.front_cavity_reach = _pool_cavity_reach(field)
 	if _deck_glass:
-		pool_shaft.order_cover("", DECK_GLASS_TINT)
+		pool_shaft.order_cover(DECK_GLASS_TINT)
 		pool_shaft.order_cover_skin(table_screen.deck_glass_skin())
 		pool_shaft.setup(field["at"], field["half"], _tray_shaft_depth(_pool_rest()))
 	else:
@@ -4147,7 +3827,7 @@ func _settle_deck_glass_hard() -> void:
 		_pool_shaft_on(_pool_parked_field)
 	_stand_pool_tray_hard()
 
-## Die AUFLAGEN der versenkten Würfel (Hitze, Blitze, Seelen-Funken, Lichtlache)
+## Die AUFLAGEN der versenkten Würfel (Hitze, Blitze, Essenz-Funken, Lichtlache)
 ## sind stumm, solange das Raster LIEGT: unter dem halb durchsichtigen Schirm zögen
 ## sie quer über die Kacheln. Sobald der Vorrat wieder
 ## STEIGT, sind sie zurück - darum zählt auch das Schließen schon als offen vorbei.
@@ -4318,37 +3998,8 @@ func _on_deck_glass_reordered(from_index: int, to_index: int) -> void:
 
 #endregion
 
-# --- Der WETT-TRESEN ------------------------------------------------------------
-# Die Nebenwetten sind körperlich, und ihre Timeline ist die des Spielers. DER
-# SETZEN-KNOPF IST DER STELLPLATZ: vor dem Setzen liegt NICHTS (der Knopf nennt den
-# Preis), beim Setzen WIRFT der Spieler seinen Einsatz von dessen Zuhause auf die
-# Plattform seines Plots - und der Tisch SCHLUCKT ihn: vom Einsatz liegt danach nie
-# mehr etwas. In derselben Fahrt kommt der GEWINN in Sicht. Kann die Wette mitten in
-# der Runde noch kippen (decides_early), wartet er UNTEN in der offen bleibenden
-# Grube und fährt erst bei der Erfüllung herauf; eine grün beginnende Wette zeigt
-# ihren Gewinn sofort ausgefahren, und er sinkt beim Scheitern.
-# Gefahren wird das je Plot von SEINER eigenen Sektion - drei Hebebühnen, drei feste
-# Plätze in der Löcherliste, drei unabhängige Lebensläufe. Die Körper sind reine
-# ANZEIGE: keine Buchung hängt an einem von ihnen, jede Zahl steht in GameRun.
-
-## Die eine Rolle, die ein Plot trägt: sein GEWINN; die Rechnung der Steuerwetten
-## reist als Licht.
-const BET_ROLE_PRIZE := "prize"
-
-## Der Schlüssel EINES Körper-Platzes: Plot plus Rolle. Der ORT (unten/oben) gehört
-## bewusst NICHT hinein - der Gewinn behält beim Auffahren SEINEN Körper, sonst wäre
-## die Erfüllung ein Neubau statt einer Fahrt.
-static func _bet_slot(spot: int, role: String) -> String:
-	return "%d|%s" % [spot, role]
-
-static func _bet_slot_spot(key: String) -> int:
-	return int(key.get_slice("|", 0))
-
-## Einen Eintrag in die Liste seines Plots legen (Plot-Index -> Array).
-static func _bet_push(map: Dictionary, spot: int, entry: Dictionary) -> void:
-	if not map.has(spot):
-		map[spot] = []
-	(map[spot] as Array).append(entry)
+# --- Die WETT-FASSUNGEN -----------------------------------------------------------
+# Reine Anzeige: das Fenster (SideBetPanel) hält Auslage und Urteil, _sync_bet_sockets seat'et je Bild.
 
 func _side_bet_panel() -> SideBetPanel:
 	if table_screen == null or table_screen.side_bet_window == null \
@@ -4356,1322 +4007,180 @@ func _side_bet_panel() -> SideBetPanel:
 		return null
 	return table_screen.side_bet_window
 
-## Die Plätze des Tresens - das Fenster meldet sie, die Körper gehören hierher.
-func _bet_rects() -> Array[Rect2]:
-	var empty: Array[Rect2] = []
-	var panel := _side_bet_panel()
-	return panel.counter_rects() if panel != null else empty
+func _setup_bet_sockets() -> void:
+	var rects := table_screen.side_bet_window.socket_rects()
+	for i in rects.size():
+		if bet_sockets.size() <= i:
+			var fresh := BetSocketBody.new()
+			fresh.name = "Wette%d" % i
+			add_child(fresh)
+			bet_sockets.append(fresh)
+		var a := table_screen.pixel_to_world(rects[i].position)
+		var b := table_screen.pixel_to_world(rects[i].end)
+		var body := bet_sockets[i]
+		body.setup(Vector3((a.x + b.x) * 0.5, 0.0, (a.z + b.z) * 0.5),
+			Vector2(absf(a.x - b.x), absf(a.z - b.z)))
+		table_screen.set_lift_pit(TableScreen.side_bet_pit(i), body.hole_center(), body.hole_half())
 
-## Der Tresen zeigt nur, solange sein Fenster wirklich auf dem Tisch steht: ein
-## abgebautes Fenster (Laufwechsel) läßt nichts liegen - und
-## ohne Sicht fährt auch keine Maschine, denn ihr Loch säße auf fremder Anzeige.
-func _bet_counter_visible() -> bool:
-	var panel := _side_bet_panel()
-	return panel != null and panel.visible and panel.counter_laid_out()
-
-## Hat das Fenster überhaupt schon ein Rechteck? Ohne Maß meldet es keine Plätze -
-## und ohne Plätze schreibt niemand an ihm.
-func _bet_counter_laid_out() -> bool:
-	var panel := _side_bet_panel()
-	return panel != null and panel.counter_laid_out()
-
-## Gefahren wird, sobald der Tresen SICHTBAR steht und der Tisch Bedienung nimmt -
-## nicht erst in einer Wett-Pose: die Auffahrt einer erfüllten Wette spielt SOFORT.
-## Nur eine laufende Kamerafahrt und ein verdeckter
-## Tresen sparen den Auftritt auf (_bet_pending_rise).
-func _bet_counter_watched() -> bool:
-	return _bet_counter_visible() and _table_operable()
-
-## Die reine Regel des Fensters, auf die laufende Auslage angewandt: Plot-Index ->
-## Liste von LIE_*. EINE Quelle für Bestand UND Ort (unten/oben).
-func _bet_lies() -> Dictionary:
-	var panel := _side_bet_panel()
-	if panel == null or run == null:
-		return {}
-	# Der Lebenszyklus wird dem Fenster GEMELDET, und es antwortet mit der reinen
-	# Regel: EINE Quelle für Körper, Ort und das Schweigen des Melders.
-	panel.set_lifecycle(_bet_stage, _bet_fulfilled, _bet_failed, _bet_won)
-	return panel.lies()
-
-## Was auf dem Tresen stehen soll: Platz-Schlüssel -> Beschreibung. WELCHER Plot was
-## trägt, entscheidet die reine Regel des Fensters; hier steht nur, WAS es ist und ob
-## es unten in der Grube wartet.
-func _bet_stock() -> Dictionary:
-	var out: Dictionary = {}
-	var panel := _side_bet_panel()
-	if panel == null or run == null:
-		return out
-	var lies := _bet_lies()
-	for index: int in lies:
-		if index < 0 or index >= panel.offers.size():
-			continue
-		var bet: SideBet = panel.offers[index]
-		if bet == null:
-			continue
-		for lie: String in lies[index]:
-			var prize := _bet_price_spec(bet)
-			prize["spot"] = index
-			prize["role"] = BET_ROLE_PRIZE
-			prize["stack"] = prize.has("packs")
-			prize["pit"] = lie == SideBetPanel.LIE_PRIZE_PIT
-			# Am Tresen sind Geld und Energie ein ganzes Tablett ihres Geräts.
-			prize["tray"] = true
-			out[_bet_slot(index, BET_ROLE_PRIZE)] = prize
-	return out
-
-## Der Körper eines GEWINNS - was die Wette NENNT, liegt da: Geld als echte
-## Stückelung, Energie als lose Elkos, ein Einzelstück als geprägte
-## Marke. Und jedes Paket als versiegelte Karte IHRER Sorte und Größe: die stehen
-## seit dem Auswürfeln der Auslage fest, also wirbt der Tresen mit dem, was er wirklich
-## ausschüttet.
-func _bet_price_spec(bet: SideBet) -> Dictionary:
-	match bet.payout_kind:
-		SideBet.Payout.MONEY:
-			return {"body": "chips", "amount": CharmEffects.side_bet_money(
-				bet.reward_money(), run.charm_ids())}
-		SideBet.Payout.ENERGY:
-			return {"body": "energy", "count": bet.reward_energy()}
-		SideBet.Payout.PART:
-			return {"body": "token", "text": "MODUL", "tint": CasinoStyle.GOLD_INTENSE,
-				"part": bet.reward_part()}
-		SideBet.Payout.POWERBANK:
-			return {"body": "token", "text": "POWERBANK", "tint": CasinoStyle.ENERGY}
-		SideBet.Payout.CARD_PACK:
-			# Die Hülle: geöffnet wird nach dem Kassieren, in der Grube.
-			var card_pack := bet.reward_card_pack()
-			return {"body": "card_pack", "sort": card_pack.sort,
-				"count": 1, "rarity": card_pack.rarity}
-		SideBet.Payout.DICE_PACK:
-			var soul_pack := bet.reward_soul_pack()
-			return {"body": "card_pack", "sort": soul_pack.sort,
-				"count": 1, "rarity": soul_pack.rarity}
-	return _bet_pack_spec(bet)
-
-## Die Karten eines Karten-Gewinns in ihrer echten Sorte und Seltenheit.
-func _bet_pack_spec(bet: SideBet) -> Dictionary:
-	var packs := bet.reward_cards()
-	var rarity := packs[0].rarity if not packs.is_empty() else Pack.RARITY_COMMON
-	return {"body": "cell", "sort": bet.reward_shelf(), "rarity": rarity,
-		"count": maxi(packs.size(), 1), "packs": packs}
-
-## Die Signatur eines Platzes: eine andere heißt ANDERER Körper. Der ORT (unten/oben)
-## steht bewusst NICHT darin - die Auffahrt ist eine FAHRT desselben Körpers, kein
-## Neubau.
-func _bet_spec_key(spec: Dictionary) -> String:
-	return "%s|%s|%d|%d|%d|%s|%s|%s" % [spec.get("body", ""), spec.get("sort", ""),
-		int(spec.get("rarity", Pack.RARITY_COMMON)), int(spec.get("count", 0)),
-		int(spec.get("amount", 0)), spec.get("text", ""), spec.get("role", ""),
-		spec.get("stack", false)]
-
-## Wo ein Körper AUF seinem Plot sitzt: mittig - die Regel gehört dem Fenster.
-func _bet_seat_at(spot: int) -> Vector3:
-	var rects := _bet_rects()
-	if spot < 0 or spot >= rects.size():
-		return Vector3.ZERO
-	return _data_cell_seat(SideBetPanel.seat_in(rects[spot]))
-
-## Der EINE idempotente Schreiber des Tresens: was stehen soll, steht - was nicht
-## mehr hingehört, fährt hinaus, und was unten warten soll, wartet in seiner offenen
-## Grube. GRADE_RISE fährt die Hebebühnen, swap heißt zusätzlich, dass die
-## abgeräumten Körper dabei durchs Band hinausfahren, statt still zu verschwinden.
-func _write_bet_counter(grade := ShopController.GRADE_STAND,
-		swap := false) -> void:
-	if table_screen == null or not _bet_counter_laid_out():
-		return
-	# Die Abgangsware, die schon VOR diesem Schreiber unterwegs war: nur sie räumt
-	# er beim Settle - was er selbst gleich auf die Reise schickt, fährt erst noch.
-	var stale: Dictionary = {}
-	for old_spot: int in _bet_leaving:
-		stale[old_spot] = (_bet_leaving[old_spot] as Array).duplicate()
-	var watched := _bet_counter_watched()
-	var rising := grade == ShopController.GRADE_RISE and watched
-	if grade == ShopController.GRADE_RISE and not watched:
-		# Der aufgesparte Auftritt wartet GANZ: ein harter Stand verschlänge die
-		# AUSGANGSLAGE der Fahrt (den Park), und der nachgeholte Auftritt fände nichts
-		# mehr zu fahren - gemessen sprang der Gewinn in der Gruben-Pose in EINEM Bild
-		# von -2,00 auf 0,00. Nur der gelandete Einsatz darf nicht liegen bleiben.
-		_bet_pending_rise = true
-		_drop_bet_swallow()
-		return
-	if rising:
-		_bet_pending_rise = false
-	var show := _bet_counter_visible()
-	var wanted := _bet_stock()
-	var plots := _bet_rects()
-	# Je Plot: was hinausgeht, was hereinkommt, was stehen bleibt.
-	var outgoing: Dictionary = {}
-	var entering: Dictionary = {}
-	var staying: Dictionary = {}
-	# Was seinen Platz verliert (oder anders aussieht), verläßt ihn: mit laufender
-	# Maschine durchs Band, sonst still.
-	for key: String in bet_bodies.keys():
-		var kept: Dictionary = wanted.get(key, {})
-		if not kept.is_empty() and String(_bet_keys.get(key, "")) == _bet_spec_key(kept):
-			continue
-		var spot := _bet_slot_spot(key)
-		var leaving: Node3D = bet_bodies[key]
-		var was_at: Vector3 = _bet_seats.get(key, Vector3.ZERO)
-		bet_bodies.erase(key)
-		_bet_keys.erase(key)
-		_bet_seats.erase(key)
-		if swap and rising and spot >= 0 and spot < plots.size() \
-				and is_instance_valid(leaving):
-			_set_bet_hovered(leaving, false)  # der Griff sitzt am Körper, nicht am Ort
-			_bet_push(outgoing, spot, {"body": leaving, "spot": spot, "target": was_at})
-			_bet_note_leaving(spot, leaving)
-		else:
-			_free_bet_body(leaving)
-	# Der gelandete EINSATZ gehört jetzt der Maschine: sie schluckt ihn in derselben
-	# Fahrt, in der der Gewinn hereinkommt. Sein Sitz ist, wo er WIRKLICH liegt -
-	# ein Stapel fiele sonst beim Senken in sich zusammen.
-	for spot: int in _bet_swallow.keys():
-		var stake: Dictionary = _bet_swallow[spot]
-		for body: Node3D in stake["bodies"]:
-			if body == null or not is_instance_valid(body):
-				continue
-			if not (rising and spot >= 0 and spot < plots.size()):
-				_free_bet_body(body)
-				continue
-			_bet_note_leaving(spot, body)
-			_bet_push(outgoing, spot, {"body": body, "spot": spot,
-				"target": body.global_position, "height": float(stake["height"])})
-	_bet_swallow.clear()
-	for key: String in wanted.keys():
-		var spec: Dictionary = wanted[key]
-		var spot := int(spec["spot"])
-		if spot < 0 or spot >= plots.size():
-			continue
-		var target := _bet_seat_at(spot)
-		var body: Node3D = bet_bodies.get(key)
-		var fresh := body == null or not is_instance_valid(body)
-		if fresh:
-			body = _spawn_bet_body(spec, target)
-			if body == null:
-				continue
-			bet_bodies[key] = body
-			_bet_keys[key] = _bet_spec_key(spec)
-		_bet_seats[key] = target
-		body.visible = show
-		var entry := {"body": body, "spot": spot, "target": target}
-		if fresh:
-			_bet_push(entering, spot, entry)
-		else:
-			_bet_push(staying, spot, entry)
-	for spot in SideBetPanel.OFFER_COUNT:
-		var to_pit := bool(wanted.get(_bet_slot(spot, BET_ROLE_PRIZE),
-			{}).get("pit", false))
-		# Geräumt und gefahren wird nur, was DIESER Schreiber ändert: ein unveränderter
-		# Nachbar bleibt stehen, wie er steht (läuft seine Fahrt noch, spielt sie zu Ende) -
-		# sonst führe jede gesetzte Wette alle drei Gruben neu auf.
-		if rising and not entering.has(spot) and not outgoing.has(spot) \
-				and to_pit == _bet_parked.has(spot):
-			continue
-		_settle_bet_shaft(spot, stale.get(spot, []) as Array)
-		_run_bet_plot(spot, entering.get(spot, []), outgoing.get(spot, []),
-			staying.get(spot, []), to_pit, rising, show)
-
-## Ein frisch gebauter Körper für einen Platz (null = unbekannte Bauform). Er liegt
-## in ECHTER Größe da und darf über seinen Plot hinausragen - der Schacht mißt an ihm.
-func _spawn_bet_body(spec: Dictionary, target: Vector3) -> Node3D:
-	var body_kind := String(spec.get("body", ""))
-	if bool(spec.get("tray", false)):
-		var tray := _bet_tray_body(spec)
-		if tray != null:
-			add_child(tray)
-			tray.global_position = target
-			return tray
-	if body_kind == "card_pack":
-		return _spawn_hull(String(spec.get("sort", "")), target,
-			int(spec.get("rarity", Pack.RARITY_COMMON)))
-	if body_kind == "cell":
-		# Jeder gewonnene Stempel liegt selbst da, 1:1.
-		var stack := BetCardStack.new()
-		add_child(stack)
-		var packs: Array[Pack] = []
-		packs.assign(spec.get("packs", []))
-		stack.setup(packs, float(spec.get("span", _bet_plot_world_span(int(spec.get("spot", -1))))))
-		stack.seat_hard(target)
-		return stack
-	var prize := BetPrizeView.new()
-	add_child(prize)
-	var tint: Color = spec.get("tint", CasinoStyle.GOLD_INTENSE)
-	match body_kind:
-		"chips":
-			prize.setup_chips(int(spec.get("amount", 0)))
-		"energy":
-			prize.setup_energy(int(spec.get("count", 1)))
-		"token":
-			prize.setup_token(String(spec.get("text", "")), tint)
-		_:
-			remove_child(prize)
-			prize.queue_free()
-			return null
-	prize.seat_hard(target)
-	return prize
-
-## Am Tresen ist jeder Gewinn ein ganzes TABLETT seiner Art (null = keins für diese Art).
-func _bet_tray_body(spec: Dictionary) -> BetRewardBody:
-	match String(spec.get("body", "")):
-		"chips":
-			return BetRewardBody.money(int(spec.get("amount", 0)))
-		"energy":
-			return BetRewardBody.energy(int(spec.get("count", 1)))
-		"cell":
-			var packs: Array = spec.get("packs", [])
-			if packs.is_empty():
-				return null
-			var pack: Pack = packs[0]
-			var sort := Pack.shelf_of(pack)
-			return BetRewardBody.card(pack, sort, StampStoreView.COLORS.get(sort, Color.WHITE),
-				pack.display_name)
-	var part: ComboPart = spec.get("part")
-	if part != null:
-		return BetRewardBody.module(part)
-	return null
-
-## Wie hoch ein Tresen-Körper über der Fläche steht - der Schacht muß tief genug
-## sein, dass er beim Sinken ganz darin verschwindet.
-func _bet_body_height(body: Node3D) -> float:
-	if body is BetCardStack:
-		return (body as BetCardStack).body_height()
-	if body is BetPrizeView:
-		return (body as BetPrizeView).body_height()
-	if body is BetRewardBody:
-		return (body as BetRewardBody).top
-	if body is CardPackView:
-		return CardPackView.lying_height(CardPackView.BODY_SCALE)
-	return 0.0
-
-## Hart auf seinen Platz - der Endzustand steht zuerst, gefahren wird nur der Weg.
-func _seat_bet_body(body: Node3D, target: Vector3) -> void:
-	if body is CardPackView:
-		(body as CardPackView).lie_on_glass(target)
-	elif body is BetPrizeView:
-		(body as BetPrizeView).seat_hard(target)
-	elif body is BetCardStack:
-		(body as BetCardStack).seat_hard(target)
-	else:
-		body.global_position = target
-
-## Ein Körper taucht an Ort und Stelle auf - der Weg ohne Maschine (niemand sieht
-## hin, also fährt nichts).
-func _appear_bet_body(body: Node3D) -> void:
-	if body is CardPackView:
-		(body as CardPackView).materialize()
-	elif body is BetPrizeView:
-		(body as BetPrizeView).materialize()
-	elif body is BetCardStack:
-		(body as BetCardStack).materialize()
-
-func _flare_bet_body(body: Node3D) -> void:
-	if body == null or not is_instance_valid(body):
-		return
-	if body is CardPackView:
-		(body as CardPackView).flare()
-	elif body is BetPrizeView:
-		(body as BetPrizeView).flare()
-	elif body is BetCardStack:
-		(body as BetCardStack).flare()
-
-func _set_bet_hovered(body: Node3D, on: bool) -> void:
-	if body is CardPackView:
-		(body as CardPackView).set_hovered(on)
-	elif body is BetPrizeView:
-		(body as BetPrizeView).set_hovered(on)
-	elif body is BetCardStack:
-		(body as BetCardStack).set_hovered(on)
-
-func _free_bet_body(body: Variant) -> void:
-	if body == null or not is_instance_valid(body):
-		return
-	var node: Node3D = body
-	remove_child(node)
-	node.queue_free()
-
-func _bodies_of(entries: Array) -> Array:
-	var out: Array = []
-	for entry: Dictionary in entries:
-		out.append(entry["body"])
-	return out
-
-func _release_bet_bodies(bodies: Array) -> void:
-	# Untypisiert: ein Band-Callback darf eine schon freigegebene Referenz reichen.
-	for body in bodies:
-		for spot: int in _bet_leaving:
-			(_bet_leaving[spot] as Array).erase(body)
-		_free_bet_body(body)
-
-## Die gelandeten Chips stellen sich hochkant in den Halter ihres Wett-Chips.
-func _hold_bet_stake(spot: int, landed: Array) -> void:
-	_release_bet_stake(spot, true)
-	if spot < 0 or spot >= bet_chip_bodies.size() or landed.is_empty():
-		for body: Variant in landed:
-			_free_bet_body(body)
-		return
-	var holder := bet_chip_bodies[spot]
-	var held: Array = []
-	for i in landed.size():
-		var body: Node3D = landed[i]
-		if body == null or not is_instance_valid(body):
-			continue
-		held.append(body)
-		var seat := holder.chip_transform(i, landed.size())
-		var tween := body.create_tween().set_parallel(true)
-		tween.tween_property(body, "global_position", seat.origin, BET_HOLD_SET_TIME)
-		tween.tween_property(body, "quaternion", seat.basis.get_rotation_quaternion(),
-			BET_HOLD_SET_TIME)
-	_bet_held[spot] = held
-
-## Der Halter gibt den Einsatz frei: er sinkt in den Tisch. hard = sofort fort.
-func _release_bet_stake(spot: int, hard := false) -> void:
-	if not _bet_held.has(spot):
-		return
-	var held: Array = _bet_held[spot]
-	_bet_held.erase(spot)
-	for body: Variant in held:
-		if body == null or not is_instance_valid(body):
-			continue
-		if hard:
-			_free_bet_body(body)
-			continue
-		var node: Node3D = body
-		var tween := node.create_tween()
-		tween.tween_property(node, "global_position:y",
-			node.global_position.y - ChipStackView.CHIP_RADIUS * 2.2, BET_HOLD_SINK_TIME) \
-			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
-		tween.tween_callback(_free_bet_body.bind(node))
-
-## Je Bild: die Körper der Wett-Chips stellen, ihren Zustand schreiben und einen
-## Einsatz freigeben, sobald seine Wette entschieden ist - gefragt wird der ZUSTAND.
-func _sync_bet_chips() -> void:
-	var panel := _side_bet_panel()
-	if panel == null or table_screen == null or not panel.counter_laid_out():
-		return
-	if bet_chip_bodies.is_empty():
-		for rect in panel.counter_rects():
-			var a := table_screen.pixel_to_world(rect.position)
-			var b := table_screen.pixel_to_world(rect.end)
-			var body := BetChipBody.new()
-			add_child(body)
-			body.setup(Vector3((a.x + b.x) * 0.5, 0.0, (a.z + b.z) * 0.5),
-				Vector2(absf(a.z - b.z), absf(a.x - b.x)))
-			bet_chip_bodies.append(body)
-	var shown := _bet_counter_visible()
-	for i in bet_chip_bodies.size():
-		var state := panel.plot_state(i)
-		bet_chip_bodies[i].visible = shown
-		bet_chip_bodies[i].set_state(state["tone"], float(state["share"]))
-		bet_chip_bodies[i].set_stake(String(state["stake"]), state["stake_tone"])
-		# die Mulde des Halters steht nur, solange sein Körper steht
-		if shown:
-			table_screen.set_lift_pit(TableScreen.PIT_BET_HOLDER0 + i,
-				bet_chip_bodies[i].holder_center(), bet_chip_bodies[i].holder_hole(),
-				BetChipBody.CORNER * 0.5 * table_screen.pixels_per_world())
-		else:
-			table_screen.clear_pit(TableScreen.PIT_BET_HOLDER0 + i)
-		if _bet_held.has(i) and not bool(state["holds"]):
-			_release_bet_stake(i, not shown)
-
-## Der gelandete EINSATZ, den keine Fahrt mehr schluckt: er gehört ab der Landung der
-## Maschine, also verschwindet er mit ihr - liegen bleiben darf er nie.
-func _drop_bet_swallow() -> void:
-	for spot: int in _bet_swallow:
-		for body: Node3D in (_bet_swallow[spot] as Dictionary)["bodies"]:
-			_free_bet_body(body)
-	_bet_swallow.clear()
-
-## Merkt einen Abgangs-Körper unter seinem Plot.
-func _bet_note_leaving(spot: int, body: Node3D) -> void:
-	var list: Array = _bet_leaving.get(spot, [])
-	list.append(body)
-	_bet_leaving[spot] = list
-
-## Die SEKTION EINES Plots: seine eigene Hebebühne mit seinem eigenen Loch. Sie kennt
-## sechs Wege - Auftritt nach oben, Auftritt in den PARK (Loch bleibt offen, die Ware
-## wartet sichtbar unten), Schluck-plus-Auftritt in beide Richtungen, Auffahrt aus dem
-## Park, Abgang aus dem Park und Abgang von oben. Welcher es ist, sagt der Bestand.
-## staying sind die Körper, die stehen bleiben und im offenen Loch mitfahren müssen.
-func _run_bet_plot(spot: int, entering: Array, outgoing: Array, staying: Array,
-		to_pit: bool, rising: bool, show: bool) -> void:
-	var here := entering + outgoing + staying
-	if here.is_empty() or table_screen == null:
-		_release_bet_bodies(_bodies_of(outgoing))
-		_bet_parked.erase(spot)
-		_drop_bet_cover(spot)
-		return
-	var was_parked := _bet_parked.has(spot)
-	var park: Dictionary = _bet_parked.get(spot, {})
-	# Das Loch IST der Setzen-Knopf - für jede Fahrt und für den Park dasselbe
-	# Rechteck. Eine geparkte Grube behält nur ihre TIEFE: neu gemessen ließe sie die
-	# wartende Ware springen.
-	var field := _bet_plot_field(spot)
-	var deep: float = float(park["depth"]) if was_parked else _bet_shaft_depth(here)
-	var parks: float = float(park.get("park", 0.0)) if was_parked \
-		else _bet_park_depth(deep, entering + staying)
-	var shaft := _bet_shaft_on(spot, field, deep, parks)
-	if shaft == null:
-		_release_bet_bodies(_bodies_of(outgoing))
-		_bet_parked.erase(spot)
-		_drop_bet_cover(spot)
-		return  # ohne gemeldeten Plot bleibt es beim harten Stand
-	# Der SCHIRM ist Teil des Park-Endzustands: nur eine parkende Grube bestellt ihn,
-	# und er trägt die EINE Gewinn-Zeile des Fensters (der Schacht kennt keine Wetten).
-	# Wer aus dem PARK fährt, nimmt ihn MIT: in der Fahrt rollt er sichtbar zur Seite,
-	# und erst wenn sie steht, erlischt die Bestellung. Vorher geworfen verschwände er
-	# in EINEM Bild - der Gewinn stiege dann aus einer Grube, die nie offen war.
-	var cover_rides := was_parked and not to_pit and rising
-	if to_pit:
-		shaft.order_cover(_bet_cover_text(spot), _bet_cover_tint(spot))
-		shaft.order_cover_goal(_bet_cover_goal(spot), _bet_cover_goal_tint(spot))
-	elif not cover_rides:
-		shaft.drop_cover()
-	# ENDZUSTAND ZUERST: jeder bleibende Körper steht hart auf seinem Platz - im Park
-	# um die Parkhöhe tiefer -, und erst dann fährt die Maschine den Weg dorthin.
-	var drop := shaft.park_y() if to_pit else 0.0
-	for entry: Dictionary in entering + staying:
-		_seat_bet_body(entry["body"], (entry["target"] as Vector3) - Vector3.UP * drop)
-	if to_pit:
-		_bet_parked[spot] = {"depth": deep, "park": parks}
-	else:
-		_bet_parked.erase(spot)
-	var out_bodies := _bodies_of(outgoing)
-	if not rising:
-		# Niemand sieht hin (oder es ist ein harter Stand): alles steht sofort.
-		_release_bet_bodies(out_bodies)
-		if show:
-			if to_pit:
-				_park_bet_shaft(spot)
-			for entry: Dictionary in entering:
-				_appear_bet_body(entry["body"])
-		return
-	var in_bodies := _bodies_of(entering)
-	var swept := _release_bet_bodies.bind(out_bodies)
-	var tween: Tween = null
-	if to_pit:
-		# Der Gewinn kommt in Sicht und BLEIBT unten: die Grube steht offen.
-		tween = shaft.run_park(out_bodies, _seats_of(outgoing), in_bodies,
-			_seats_of(entering), 0.0, swept, _bodies_of(staying), _seats_of(staying))
-	elif was_parked and in_bodies.is_empty() and out_bodies.is_empty():
-		tween = shaft.run_rise(_bodies_of(staying), _seats_of(staying), 0.0)
-	elif was_parked and in_bodies.is_empty():
-		tween = shaft.run_leave_park(out_bodies, _seats_of(outgoing), 0.0, swept,
-			_bodies_of(staying), _seats_of(staying))
-	elif in_bodies.is_empty():
-		tween = shaft.run_exit(out_bodies, _seats_of(outgoing), 0.0, swept,
-			_bodies_of(staying), _seats_of(staying))
-	elif out_bodies.is_empty():
-		tween = shaft.run_cycle(in_bodies, _seats_of(entering), 0.0,
-			_bodies_of(staying), _seats_of(staying))
-	else:
-		tween = shaft.run_swap(out_bodies, _seats_of(outgoing), in_bodies,
-			_seats_of(entering), 0.0, swept, _bodies_of(staying), _seats_of(staying))
-	if tween == null:
-		_release_bet_bodies(out_bodies)
-		if cover_rides:
-			shaft.drop_cover()  # ohne Fahrt gibt es nichts mitzunehmen
-		if to_pit and show:
-			_park_bet_shaft(spot)  # der Park ist ein Endzustand, er steht auch ohne Fahrt
-		return
-	tween.tween_callback(func() -> void:
-		if cover_rides and is_instance_valid(shaft):
-			shaft.drop_cover()  # die Fahrt steht, der Schirm ist zur Seite gerollt
-		for body: Node3D in in_bodies:
-			_flare_bet_body(body))
-
-## Die Länge eines Wett-Plots in Welt (Bild-waagerecht) - so weit darf sich ein
-## Karten-Gewinn fächern.
-func _bet_plot_world_span(spot: int) -> float:
-	var rects := _bet_rects()
-	if table_screen == null or spot < 0 or spot >= rects.size():
-		return 0.0
-	var rect: Rect2 = rects[spot]
-	var y := rect.get_center().y
-	return absf(table_screen.pixel_to_world(Vector2(rect.end.x, y)).z
-		- table_screen.pixel_to_world(Vector2(rect.position.x, y)).z)
-
-func _seats_of(entries: Array) -> Array:
-	var out: Array = []
-	for entry: Dictionary in entries:
-		out.append(entry["target"])
-	return out
-
-## Was auf dem SCHIRM einer geparkten Grube steht: die Gewinn-Beschriftung, die der
-## Setzen-Knopf schon nennt. EINE Textquelle - hier wird nichts formuliert.
-func _bet_cover_text(spot: int) -> String:
-	var panel := _side_bet_panel()
-	return panel.prize_label(spot) if panel != null else ""
-
-func _bet_cover_tint(spot: int) -> Color:
-	var panel := _side_bet_panel()
-	return panel.prize_accent(spot) if panel != null else CasinoStyle.GOLD_INTENSE
-
-## Und die STEHENDE Zeile: Bedingung plus Live-Stand, dieselbe, die der Sitz als
-## Melder trägt. EINE Formulierung aus DENSELBEN Stats - hier wird nichts gerechnet.
-func _bet_cover_goal(spot: int) -> String:
-	var panel := _side_bet_panel()
-	return panel.meter_line(spot) if panel != null else ""
-
-func _bet_cover_goal_tint(spot: int) -> Color:
-	var panel := _side_bet_panel()
-	return panel.meter_tint(spot) if panel != null else CasinoStyle.GOLD_INTENSE
-
-## Zieht die stehende Zeile je geparkter Grube nach - gerufen aus der EINEN
-## Stats-Stelle, nachdem das Fenster seine Melder gestellt hat.
-func _sync_bet_cover_goals() -> void:
-	for spot in mini(bet_shafts.size(), SideBetPanel.OFFER_COUNT):
-		var shaft := bet_shafts[spot]
-		if shaft == null or not is_instance_valid(shaft) or not shaft.has_cover():
-			continue
-		shaft.order_cover_goal(_bet_cover_goal(spot), _bet_cover_goal_tint(spot))
-
-## Ein Plot parkt nicht mehr: seine Schirm-Bestellung erlischt. Ein Schirm ohne Grube
-## darunter wäre ein Deckel über der blanken Anzeige.
-func _drop_bet_cover(spot: int) -> void:
-	if spot < 0 or spot >= bet_shafts.size():
-		return
-	var shaft := bet_shafts[spot]
-	if shaft != null and is_instance_valid(shaft):
-		shaft.drop_cover()
-
-## Der Grundriß EINES Plots: sein Stellplatz, sonst nichts. Das Loch hat EXAKT die
-## Maße des Setzen-Knopfs (und seine Eckenrundung) - die Grubenkante IST die Form des
-## Knopfs, und der Plot trägt jeden Körper des Katalogs ganz.
-func _bet_plot_field(spot: int) -> Rect2:
-	var rects := _bet_rects()
-	if spot < 0 or spot >= rects.size():
-		return Rect2()
-	return rects[spot]
-
-## Die Eckenrundung dieses Lochs - gemeldet vom Fenster, das auch seine Fassung malt.
-## Hier wird nichts gerechnet: eine zweite Zahl wäre eine zweite Form.
-func _bet_plot_radius() -> float:
-	var panel := _side_bet_panel()
-	return panel.counter_plot_radius() if panel != null else 0.0
-
-## Wie hoch EIN Eintrag über der Fläche aufragt. Ein geworfener Einsatz meldet sein
-## Maß mit (ein Chip-Stapel ist kein Körper, den man messen könnte).
-func _bet_entry_height(entry: Dictionary) -> float:
-	if entry.has("height"):
-		return float(entry["height"])
-	return _bet_body_height(entry["body"])
-
-## Wie tief die Sektion eines Plots fährt: das gewohnte Schachtmaß der Auslagen,
-## mindestens aber so tief, dass das HÖCHSTE beteiligte Stück durch sein Öffnungsband
-## paßt (Stückhöhe x SHAFT_ROOM) - im Kauf-Zyklus ist das meist der Einsatz-Stapel.
-## EIN Maß für alle Fahrten, und der Park endet genau darauf.
-func _bet_shaft_depth(entries: Array) -> float:
-	var tallest := 0.0
-	for entry: Dictionary in entries:
-		tallest = maxf(tallest, _bet_entry_height(entry))
-	return maxf(LiftShaftView.standard_depth(), tallest * LiftShaftView.SHAFT_ROOM)
-
-## Wie tief die wartende Ware eines Plots parkt: BET_PARK_SHARE der Schachttiefe, aber
-## immer so tief, dass das höchste Stück samt BET_PARK_CLEAR unter dem Schirm bleibt.
-func _bet_park_depth(deep: float, entries: Array) -> float:
-	var tallest := 0.0
-	for entry: Dictionary in entries:
-		tallest = maxf(tallest, _bet_entry_height(entry))
-	return minf(deep, maxf(deep * BET_PARK_SHARE, tallest + BET_PARK_CLEAR))
-
-## Wie weit die Sektion eines Plots hinter ihrer Öffnung Platz nehmen darf: bis an
-## den NACHBAR-Plot, nicht weiter. Die drei Plots stehen in einer Spalte, ihre
-## Maschinen schieben längs derselben Achse - ein Hohlraum unter dem offenen Loch der
-## Nachbarin läse sich dort als schwarzer Balken quer durch die Grube.
-func _bet_cavity_reach() -> float:
-	var rects := _bet_rects()
-	if table_screen == null or rects.size() < 2:
-		return 0.0
-	var above: Rect2 = rects[0]
-	var below: Rect2 = rects[1]
-	var a := table_screen.pixel_to_world(Vector2(above.get_center().x, above.end.y))
-	var b := table_screen.pixel_to_world(Vector2(below.get_center().x, below.position.y))
-	# Vor und hinter dem Hohlraum steht je eine Wand - die zählen mit.
-	return maxf(absf(a.x - b.x) - LiftShaftView.WALL * 2.0, 0.05)
-
-## Die Sektion EINES Wett-Plots, auf ein Display-Rechteck gestellt (null = keine
-## Spur). Je Plot ein eigener Schacht mit eigenem, festem Platz in der Löcherliste:
-## zwei geparkte Gruben dürfen einander nicht schließen.
-func _bet_shaft_on(spot: int, field: Rect2, deep: float, parks := 0.0) -> LiftShaftView:
-	if table_screen == null or spot < 0 or spot >= SideBetPanel.OFFER_COUNT \
-			or field.size.x <= 0.0 or field.size.y <= 0.0:
-		return null
-	while bet_shafts.size() < SideBetPanel.OFFER_COUNT:
-		bet_shafts.append(null)
-	var shaft := bet_shafts[spot]
-	if shaft == null or not is_instance_valid(shaft):
-		var slot := TableScreen.side_bet_pit(spot)
-		shaft = LiftShaftView.new("BetShaft%d" % spot)
-		add_child(shaft)
-		shaft.opened.connect(func(at: Vector3, hole: Vector2) -> void:
-			table_screen.set_lift_pit(slot, at, hole, _bet_plot_radius()))
-		shaft.closed.connect(func() -> void:
-			table_screen.clear_pit(slot))
-		bet_shafts[spot] = shaft
-	shaft.deck_skin = table_screen.display_skin()
-	shaft.order_skin(PIT_SKIN)
-	shaft.cavity_reach = _bet_cavity_reach()
-	shaft.travel_share = BET_PIT_DIVE  # und der EINE Besteller der Tieffahrt
-	shaft.park_depth = parks
-	var a := table_screen.pixel_to_world(field.position)
-	var b := table_screen.pixel_to_world(field.end)
-	shaft.setup(table_screen.pixel_to_world(field.get_center()),
-		Vector2(absf(a.x - b.x), absf(a.z - b.z)) * 0.5, deep)
-	return shaft
-
-## Der EINE Schreiber des PARK-Endzustands: die Sektion steht auf dem Loch ihres
-## Plots, ganz unten, Schirm darüber. Idempotent - dasselbe Feld schneidet nicht neu,
-## und eine laufende Fahrt schreibt ihren Zustand selbst.
-func _park_bet_shaft(spot: int) -> void:
-	var park: Dictionary = _bet_parked.get(spot, {})
-	if park.is_empty():
-		return
-	var shaft := _bet_shaft_on(spot, _bet_plot_field(spot), float(park["depth"]),
-		float(park.get("park", 0.0)))
-	if shaft == null or shaft.riding():
-		return
-	# Ein Neuschnitt baut den Körper neu, seine Platte steht dann wieder bündig - und
-	# genau daran erkennt der Abgleich, dass der Park nachzustellen ist.
-	if not shaft.visible or not is_equal_approx(shaft.platform_y(), -shaft.park_y()):
-		shaft.park_hard()
-
-## Der Abbruch der Maschine: jede Sektion bündig, jedes Loch zu - und was hinausfuhr,
-## ist frei. Der EINE Aufräum-Pfad; die drei denkbaren Reste (offenes Loch, geparkte
-## Grube, verwaister Abgangs-Körper) sterben hier zusammen. Was WEITER parken soll,
-## stellt der Schreiber gleich danach wieder hin - bzw. _sync_bet_counter je Bild.
-func _settle_bet_shafts() -> void:
-	for shaft in bet_shafts:
-		if shaft != null and is_instance_valid(shaft):
-			shaft.settle_hard()  # nimmt den Schirm mit zurück
-	var leaving: Array = []
-	for spot: int in _bet_leaving:
-		leaving.append_array(_bet_leaving[spot])
-	_release_bet_bodies(leaving)
-
-## Der Abbruch EINER Sektion: nur ihr Loch, nur ihre Abgangsware - die Fahrten der
-## Nachbarn gehen sie nichts an. leaving nennt, was freizugeben ist (der Schreiber
-## reicht hier nur die ALTE Ware, seine frisch geschluckte fährt erst noch).
-func _settle_bet_shaft(spot: int, leaving: Array = []) -> void:
-	if spot >= 0 and spot < bet_shafts.size():
-		var shaft := bet_shafts[spot]
-		if shaft != null and is_instance_valid(shaft):
-			shaft.settle_hard()  # nimmt den Schirm mit zurück
-	_release_bet_bodies(leaving.duplicate())
-
-## Laufwechsel: der Tresen des alten Laufs liegt nirgends mehr - und was noch flog,
-## fliegt nicht weiter.
-func _drop_bet_bodies() -> void:
-	for key: String in bet_bodies:
-		_free_bet_body(bet_bodies[key])
-	bet_bodies.clear()
-	_bet_keys.clear()
-	_bet_seats.clear()
-	_bet_parked.clear()
-	_drop_bet_swallow()
-	for spot: int in _bet_held.keys():
-		_release_bet_stake(spot, true)
-	_bet_pending_rise = false
-	_bet_won.clear()
-	_bet_fulfilled.clear()
-	_bet_failed.clear()
-	_bet_stage = SideBetPanel.STAGE_NONE
-	for shaft in bet_shafts:
-		if shaft != null and is_instance_valid(shaft):
-			shaft.drop_cover()  # die Bestellung des alten Laufs gilt nicht mehr
-	_settle_bet_shafts()
-	_settle_throws()
-
-## Je Bild: die Körper stehen nur, solange der Tresen zu sehen ist, und der Griff
-## hebt an, was OBEN unter dem Zeiger steht (gefragt, nie
-## gemeldet); geparkte Ware bleibt liegen, ihre Hover-Antwort ist der Schirm.
-## Und die GEPARKTEN Gruben stehen, solange das Fenster steht: sie sind Möbel, nicht
-## Zeremonie - ein fremder Aufräum-Pfad (Vorhangfall, Laufwechsel) schließt sie, und
-## hier stehen sie beim nächsten Hinsehen wieder.
-func _sync_bet_counter() -> void:
-	if not _bet_counter_laid_out():
-		return
-	# Ein aufgesparter Auftritt fährt, sobald jemand hinsieht - EINMAL.
-	if _bet_pending_rise and _bet_counter_watched():
-		_bet_pending_rise = false
-		_write_bet_counter(ShopController.GRADE_RISE, true)
-	var show := _bet_counter_visible()
-	var pixel := Vector2(-1, -1)
-	if show and _table_operable():
-		pixel = _screen_pixel(get_viewport().get_mouse_position())
-	var rects := _bet_rects()
-	for key: String in bet_bodies:
-		var body: Node3D = bet_bodies[key]
-		if body == null or not is_instance_valid(body):
-			continue
-		if body.visible != show:
-			body.visible = show
-		var spot := _bet_slot_spot(key)
-		# Was UNTEN wartet, hebt sich nicht: der Schirm ist die Hover-Antwort der
-		# geparkten Grube, der Griff gehört nur oben stehenden Körpern.
-		_set_bet_hovered(body, not _bet_parked.has(spot)
-			and pixel.x >= 0.0 and spot >= 0 and spot < rects.size()
-			and rects[spot].has_point(pixel))
-	for spot: int in _bet_parked:
-		if spot < 0 or spot >= bet_shafts.size():
-			continue
-		var shaft := bet_shafts[spot]
-		if shaft == null or not is_instance_valid(shaft):
-			continue
-		# Der SCHIRM sagt, was unten liegt - aber nur, solange der Zeiger auf dem Plot
-		# steht. Gefragt je Bild, dieselbe Griff-Grammatik wie die Körper darüber, und
-		# auch während einer Fahrt: eine Frage, die aussetzt, friert die Zeile ein.
-		shaft.set_cover_hovered(pixel.x >= 0.0 and spot < rects.size()
-			and rects[spot].has_point(pixel))
-		if shaft.riding():
-			continue  # eine laufende Fahrt schreibt ihren Zustand selbst
-		if show:
-			_park_bet_shaft(spot)
-		elif shaft.visible:
-			shaft.settle_hard()
-
-## Die Steuer EINER genommenen Hand: gebucht hat GameRun, hier fliegt je zahlender
-## Wette EIN Meteor vom Chip-Tray zu ihrem Fenster. Reine Anzeige.
-func _tax_side_bets(hand_dice: int) -> void:
-	var live: Array[SideBet] = []
-	for bet in run.active_side_bets:
-		if not bet.voided and SideBetPanel.is_tax_bet(bet):
-			live.append(bet)
-	run.tax_side_bets(hand_dice)
-	var broke := false
-	for bet in live:
-		if bet.voided:
-			broke = true  # zahlungsunfähig: nichts kam herein, der Gewinn geht
-			continue
-		var due := run.side_bet_stake(bet)
-		if bet.stake_kind == SideBet.Stake.MONEY_PER_DIE:
-			due *= maxi(hand_dice, 0)
-		if due > 0:
-			_fly_bet_tax(bet)
-	if broke:
-		# Eine gerissene Steuerwette hat nichts mehr auf dem Tresen zu suchen: ihr
-		# Gewinn fährt hinaus, wie alles Verlorene in der Abrechnung.
-		_write_bet_counter(ShopController.GRADE_RISE, true)
-
-## Die STEUER reist als LICHT: je Buchung EIN Meteor vom Chip-Tray zum Wettfenster, und
-## bei der Ankunft leuchtet die BEDINGUNG der Wette kurz auf. Das ist die benannte
-## AUSNAHME vom Bewegungs-Gesetz - was der Spieler zahlt, fliegt sonst als Körper,
-## aber eine Kleinsteuer je Hand ist keine Geste, sie ist ein Ticken.
-## Fire-and-forget mit Lauf-Marke; gebucht ist längst.
-func _fly_bet_tax(bet: SideBet) -> void:
-	var panel := _side_bet_panel()
-	if table_screen == null or panel == null or not _bet_counter_visible():
-		return
-	var index := panel.offers.find(bet)
-	if index < 0:
-		return
-	var launched := run
-	var travel := table_screen.side_bet_tax_comet(TableScreen.SIDE_MONEY_COLOR)
-	get_tree().create_timer(maxf(travel, 0.05)).timeout.connect(func() -> void:
-		if run == launched:
-			_flash_bet_condition(index))
-
-## Das Aufleuchten selbst: über einer geparkten Grube spricht der SCHIRM, sonst der
-## Melder im Sitz - dieselbe EINE Regel, die entscheidet, wo die Zeile überhaupt steht.
-func _flash_bet_condition(index: int) -> void:
+func _sync_bet_sockets() -> void:
 	var panel := _side_bet_panel()
 	if panel == null:
 		return
-	if not panel.plot_parked(index):
-		panel.flash_note(index)
-		return
-	if index < 0 or index >= bet_shafts.size():
-		return
-	var shaft := bet_shafts[index]
-	if shaft != null and is_instance_valid(shaft):
-		shaft.flash_cover_goal()
+	for i in bet_sockets.size():
+		bet_sockets[i].seat(panel.socket_state(i))
+	_sync_bet_info(panel)
 
-## Die ABRECHNUNG am Tresen. Erst nimmt das HAUS: alle nicht gewonnenen Gewinne fahren
-## hinaus - was UNTEN wartete, verläßt seine Grube, ohne je aufzutauchen. Dann verläßt
-## allein der gewonnene Preis den Tresen nach HINTEN: er reist zum Spieler.
-## Nicht erwartet, Lauf- und Token-Marke - gebucht hat GameRun längst.
-## Phase GELD der Wett-Abrechnung: je Geld-/⚡-Gewinn versinkt sein stehender Preis
-## im Tisch, der Meteor reist die Ader zum Hub, und die Ankunft tickt seine Zeile.
-## Nacheinander - gezählt wird EINE Wette nach der anderen; gebucht ist längst.
-func _play_bet_money_payouts() -> void:
-	for i in _payout_claims.size():
-		var claim: Dictionary = _payout_claims[i]
-		var bet: SideBet = claim["bet"]
-		if _payout_body_wanted(bet):
-			continue  # Ware zählt in der Karten-Phase danach
-		await _count_bet_payout(i, bet, claim)
-		if phase != Phase.PAYOUT:
-			return
-
-## Phase KARTEN: erst jetzt erscheinen Namen und Plattform der Seite, dann versinkt
-## je Ware-Gewinn seine Karte (bzw. Marke) am Tresen, reist als Meteor zum Hub
-## und steigt dort in ihrer Zelle aus der Fläche - eine nach der anderen.
-func _play_bet_goods_payouts() -> void:
-	if payout_ledger != null:
-		payout_ledger.set_plots(_payout_pending_plots)
-	_payout_pending_plots = []
-	var goods: Array[int] = []
-	for i in _payout_claims.size():
-		if _payout_body_wanted(_payout_claims[i]["bet"]):
-			goods.append(i)
-	if goods.is_empty():
-		return
-	var launched := run
-	# ALLE ZUGLEICH: jede Karte versinkt in ihrer
-	# eigenen Sektion im selben Schlag, die Meteore fliegen gemeinsam, und die
-	# ganze Ware steigt in EINER Fahrt auf die eine Plattform der Seite.
-	var drain := 0.0
-	for i in goods:
-		var tray := _bet_tray_of(_payout_claims[i]["bet"])
-		if tray != null:
-			drain = maxf(drain, tray.discharge())
-	if drain > 0.0:
-		await get_tree().create_timer(drain).timeout
-		if run != launched or phase != Phase.PAYOUT:
-			return
-	var taken := false
-	for i in goods:
-		if _take_bet_prize(_payout_claims[i]["bet"]):
-			taken = true
-	if taken:
-		# Erst wenn die Preise unter der Fläche sind, reist ihr Licht.
-		await get_tree().create_timer(LiftShaftView.SINK_TIME + 0.05).timeout
-		if run != launched or phase != Phase.PAYOUT:
-			return
-	var travel := 0.05
-	for i in goods:
-		travel = maxf(travel, table_screen.side_bet_payout_comet(true,
-			SideBetPanel.payout_accent(_payout_claims[i]["bet"])))
-	await get_tree().create_timer(travel).timeout
-	if run != launched or phase != Phase.PAYOUT:
-		return
-	for i in goods:
-		var claim: Dictionary = _payout_claims[i]
-		var bet: SideBet = claim["bet"]
-		_ledger_money("bet_%d" % i, bet.display_name, int(claim.get("money", 0)),
-			bet.description)
-		_ledger_energy(int(claim.get("energy", 0)))
-	_raise_payout_batch(goods)
-	await get_tree().create_timer(LiftShaftView.cycle_time()).timeout
-
-## Zählt EINE Geld-/⚡-Wette: ihr Preis versinkt am Tresen (die Kauf-Fahrt seiner
-## Sektion - Gewonnenes reist zum Spieler), der Meteor startet, sobald er unter der
-## Fläche ist, und die Ankunft tickt die Zeile.
-func _count_bet_payout(index: int, bet: SideBet, claim: Dictionary) -> void:
-	var launched := run
-	# Das Tablett digitalisiert seinen Gewinn: erst danach versinkt es, und das Licht reist.
-	var tray := _bet_tray_of(bet)
-	if tray != null:
-		await get_tree().create_timer(maxf(tray.discharge(), 0.05)).timeout
-		if run != launched or phase != Phase.PAYOUT:
-			return
-	if _take_bet_prize(bet):
-		# Erst wenn der Preis unter der Fläche ist, reist sein Licht.
-		await get_tree().create_timer(LiftShaftView.SINK_TIME + 0.05).timeout
-		if run != launched or phase != Phase.PAYOUT:
-			return
-	var travel: float = table_screen.side_bet_payout_comet(true,
-		SideBetPanel.payout_accent(bet))
-	await get_tree().create_timer(maxf(travel, 0.05)).timeout
-	if run != launched or phase != Phase.PAYOUT:
-		return
-	_ledger_money("bet_%d" % index, bet.display_name, int(claim.get("money", 0)),
-		bet.description)
-	_ledger_energy(int(claim.get("energy", 0)))
-	await get_tree().create_timer(PAYOUT_TEXT_HOLD_DURATION * 0.5).timeout
-
-## Das Gewinn-Tablett einer Wette am Tresen (null = sie trägt keins oder es steht nicht).
-func _bet_tray_of(bet: SideBet) -> BetRewardBody:
+## Laufwechsel: Auslage und Urteile sind fort, was flog, fliegt nicht weiter.
+func _bets_hard() -> void:
+	for spot: int in _bet_flights.keys():
+		_drop_bet_flight(spot)
+	_bet_loot_held.clear()
 	var panel := _side_bet_panel()
-	var spot := panel.offers.find(bet) if panel != null else -1
-	if spot < 0 or not _bet_counter_watched():
-		return null
-	var body: Variant = bet_bodies.get(_bet_slot(spot, BET_ROLE_PRIZE))
-	if body == null or not is_instance_valid(body):
-		return null
-	return body as BetRewardBody
+	if panel != null:
+		panel.clear()
+	for i in bet_sockets.size():
+		bet_sockets[i].seat(panel.socket_state(i) if panel != null else {}, true)
 
-## Nimmt den stehenden Preis EINER Wette vom Tresen (false = kein Körper da, der
-## Meteor fliegt sofort). Genommen ist genommen: die Wette verläßt die Gewinner-
-## Liste, damit kein späterer Schreiber ihren Preis wieder hinstellt.
-func _take_bet_prize(bet: SideBet) -> bool:
-	var panel := _side_bet_panel()
-	var spot := panel.offers.find(bet) if panel != null else -1
-	_bet_won.erase(bet)
+## Der Zeiger über einer gesetzten Wette: das ganze Ziel, Stand, Einsatz und Gewinn auf der Gewinntafel daneben.
+func _sync_bet_info(panel: SideBetPanel) -> void:
+	var spot := -1
+	if gameplay_ui_state_visible and _table_operable():
+		spot = panel.socket_at(_screen_pixel(get_viewport().get_mouse_position()))
 	if spot < 0:
-		return false
-	var key := _bet_slot(spot, BET_ROLE_PRIZE)
-	var body: Node3D = bet_bodies.get(key)
-	if body == null or not is_instance_valid(body) or not _bet_seats.has(key):
-		return false
-	var seat: Vector3 = _bet_seats[key]
-	_set_bet_hovered(body, false)
-	bet_bodies.erase(key)
-	_bet_keys.erase(key)
-	_bet_seats.erase(key)
-	_bet_parked.erase(spot)
-	_drop_bet_cover(spot)
-	_bet_note_leaving(spot, body)
-	var entries: Array = [{"body": body, "spot": spot, "target": seat}]
-	var bodies: Array = [body]
-	var shaft := _bet_shaft_on(spot, _bet_plot_field(spot),
-		_bet_shaft_depth(entries)) if _bet_counter_watched() else null
-	if shaft == null or shaft.run_take(bodies, [seat], 0.0,
-			_release_bet_bodies.bind(bodies)) == null:
-		_release_bet_bodies(bodies)
-		return false
-	return true
-
-## Der FORTSCHRITTS-MELDER und sein Spiegel, gespeist allein aus der EINEN
-## bestehenden Fortschritts-Rechnung - es gibt keine zweite Bedingungs-Auswertung.
-## Kippt der live_state einer Wette auf ON_TRACK, ist ihre Bedingung ERFÜLLT: ihr
-## Gewinn fährt aus der geparkten Grube herauf und steht ausgefahren da. Kippt er auf
-## FAILED, ist sie GESCHEITERT: ihr Gewinn wird eingezogen, das Loch schließt.
-## Gemeldet wird je Wette genau EINMAL, und je Seite nur, wer dort überhaupt kippen
-## kann - eine offen beginnende Wette (decides_early) erfüllt sich mitten in der
-## Runde, eine grün beginnende kann nur noch scheitern.
-func _note_bet_progress(stats: Dictionary) -> void:
-	if run == null or _bet_stage != SideBetPanel.STAGE_ROUND:
+		if _bet_info != null:
+			_bet_info.hide_info()
 		return
-	var fresh := false
-	for bet in run.active_side_bets:
-		if _bet_fulfilled.has(bet) or _bet_failed.has(bet):
-			continue
-		var live := bet.live_state(stats)
-		if live == SideBet.Live.FAILED:
-			_bet_failed.append(bet)
-			_sfx(&"bet_lose")
-			fresh = true
-		elif live == SideBet.Live.ON_TRACK and bet.decides_early():
-			_bet_fulfilled.append(bet)
-			_sfx(&"bet_win")
-			fresh = true
-	if fresh:
-		_write_bet_counter(ShopController.GRADE_RISE, true)
+	_show_bet_info(panel, spot)
 
-# --- Die ABLAGE der AUSZAHLUNGS-SEITE -------------------------------------------
-# Der gewonnene Preis wird am Tresen geschluckt (die Take-Fahrt) und taucht auf der
-# Auszahlungs-Seite wieder auf: je Wette EIN Licht über die Nebenwetten->Hub-Ader, und
-# bei seiner Ankunft tickt ihre Zeile. Einen KÖRPER stellt dabei nur WARE (Karte,
-# Marke) - als Ablage-ZEILE unter GESAMT, links ihr Name, rechts die Fassung, aus der
-# er steigt; Geld und ⚡ sind Zeilen wie jede andere Quelle. Das KASSIEREN senkt die
-# Körper wieder ein, und erst DANN reist der Gewinn als Licht an sein Ziel. Die Körper
-# sind reine ANZEIGE - jede Zahl steht längst in GameRun, keine Buchung hängt an ihnen.
+func _show_bet_info(panel: SideBetPanel, spot: int) -> void:
+	if _bet_info == null:
+		_bet_info = PitModuleInfoView.new()
+		_bet_info.name = "BetInfo"
+		table_screen.add_child(_bet_info)
+	var board := table_screen.pot_table_window
+	_bet_info.position = board.position
+	_bet_info.size = board.size
+	_bet_info.show_info(panel.offers[spot].display_name, panel.info_body(spot), SideBetPanel.prize_tint(panel.offers[spot]))
 
-## Ob der Gewinn dieser Wette als Körper auf der Ablage steht: Ware ja, Geld und ⚡
-## nein.
-func _payout_body_wanted(bet: SideBet) -> bool:
-	if bet.pays_cards():
-		return not bet.awarded_packs.is_empty()
-	match bet.payout_kind:
-		SideBet.Payout.MONEY, SideBet.Payout.ENERGY:
-			return false
-	return true  # die Marken (Modul, Würfel): Ware
-
-## Die gemeldeten ZELLEN der Ablage (Display-Pixel). ui/ meldet, scene_root stellt.
-func _payout_cells() -> Array[Rect2]:
-	var empty: Array[Rect2] = []
-	return payout_ledger.payout_cells() if payout_ledger != null else empty
-
-## Wo ein Körper in SEINER Zelle sitzt: mittig - dieselbe reine Regel wie am Tresen.
-func _payout_seat_at(index: int) -> Vector3:
-	var cells := _payout_cells()
-	if index < 0 or index >= cells.size():
-		return Vector3.ZERO
-	return _data_cell_seat(SideBetPanel.seat_in(cells[index]))
-
-## Die EINE Sektion der Ablage, auf die gemeldete Plattform gestellt (null = nichts
-## gemeldet). Ihr Loch ist EINES: die ganze Ware steht nebeneinander darauf und fährt
-## gemeinsam. Die Tiefe wächst nur - ein Neuschnitt setzte stehende Ware zurück.
-func _payout_shaft_on(deep: float) -> LiftShaftView:
-	if table_screen == null or payout_ledger == null:
-		return null
-	var field := payout_ledger.payout_platform()
-	if field.size.x <= 0.0 or field.size.y <= 0.0:
-		return null
-	if payout_shaft == null or not is_instance_valid(payout_shaft):
-		payout_shaft = LiftShaftView.new("PayoutShaft")
-		add_child(payout_shaft)
-		payout_shaft.opened.connect(func(at: Vector3, hole: Vector2) -> void:
-			table_screen.set_lift_pit(TableScreen.PIT_PAYOUT, at, hole,
-				_payout_plot_radius()))
-		payout_shaft.closed.connect(func() -> void:
-			table_screen.clear_pit(TableScreen.PIT_PAYOUT))
-	payout_shaft.deck_skin = table_screen.display_skin()
-	payout_shaft.order_skin(PIT_SKIN)
-	_payout_depth = maxf(_payout_depth, deep)
-	var a := table_screen.pixel_to_world(field.position)
-	var b := table_screen.pixel_to_world(field.end)
-	payout_shaft.setup(table_screen.pixel_to_world(field.get_center()),
-		Vector2(absf(a.x - b.x), absf(a.z - b.z)) * 0.5, _payout_depth)
-	return payout_shaft
-
-## Die Eckenrundung des Lochs - gemeldet von der Seite, die auch die Fassung malt.
-func _payout_plot_radius() -> float:
-	return payout_ledger.payout_plot_radius() if payout_ledger != null else 0.0
-
-## Wie tief die Sektion eines Ablage-Plots fährt: das gewohnte Schachtmaß, mindestens
-## aber so tief, dass sein Stück durch das Öffnungsband paßt.
-func _payout_shaft_depth(body: Node3D) -> float:
-	return maxf(LiftShaftView.standard_depth(), _bet_body_height(body) * LiftShaftView.SHAFT_ROOM)
-
-## Der AUFTRITT der GANZEN Ware in EINER Fahrt: je PLOT ein Körper in SEINER
-## Zelle - dieselbe Bauform, die am Tresen stand (die dortigen sind versunken),
-## bei gesammelten Paket-Plots mit der summierten Stückzahl aus der Plot-Spec -,
-## und die eine Plattform hebt alle zugleich. Mitfahrer braucht es nicht mehr:
-## es gibt nur diese eine Fahrt.
-func _raise_payout_batch(indices: Array[int]) -> void:
-	if run == null or payout_ledger == null or not payout_ledger.visible:
+## Der EINSATZ aus der Beute (gebucht): seine Körper steigen aus dem Becken durchs Glas und fliegen im
+## Trage-Bogen auf die Bühne ihrer Fassung, die mit ihnen versinkt. bodies tragen ihre Lage als Meta loot_at.
+func _fly_bet_stake(spot: int, bodies: Array[Node3D]) -> void:
+	_drop_bet_flight(spot)
+	var panel := _side_bet_panel()
+	if panel == null or spot >= bet_sockets.size() or bodies.is_empty():
+		for body in bodies:
+			body.queue_free()
+		_bet_stake_arrived(spot)
 		return
-	var bodies: Array = []
-	var seats: Array = []
-	var deep := 0.0
-	for index in indices:
-		var claim: Dictionary = _payout_claims[index]
-		var plot_id: String = claim.get("plot", "")
-		if plot_id == "":
-			continue
-		var slot := payout_ledger.plot_index(plot_id)
-		if slot < 0 or payout_bodies.has(slot) or slot >= _payout_cells().size():
-			continue
-		var target := _payout_seat_at(slot)
-		var spec: Dictionary = _payout_plot_specs.get(plot_id,
-			_bet_price_spec(claim["bet"]))
-		var cell_rect: Rect2 = _payout_cells()[slot]
-		var mid_y := cell_rect.get_center().y
-		spec["span"] = absf(table_screen.pixel_to_world(Vector2(cell_rect.end.x, mid_y)).z
-			- table_screen.pixel_to_world(Vector2(cell_rect.position.x, mid_y)).z)
-		var body := _spawn_bet_body(spec, target)
-		if body == null:
-			continue
-		payout_bodies[slot] = body
-		_payout_seats[slot] = target
-		bodies.append(body)
-		seats.append(target)
-		deep = maxf(deep, _payout_shaft_depth(body))
-	if bodies.is_empty():
-		return
-	var shaft := _payout_shaft_on(deep)
-	if shaft == null or shaft.run_cycle(bodies, seats, 0.0) == null:
-		for i in bodies.size():
-			_seat_bet_body(bodies[i], seats[i])  # ohne Sektion steht sie einfach da
-			_appear_bet_body(bodies[i])
-
-## Je Bild: die Ablage-Körper stehen, solange die Auszahlungs-Seite steht. Es gibt
-## hier keinen Hover und kein Klickziel - sie sind Ausweis, nicht Ware.
-func _sync_payout_bodies() -> void:
-	if payout_bodies.is_empty():
-		return
-	var show := payout_ledger != null and is_instance_valid(payout_ledger) \
-		and payout_ledger.visible
-	for index: int in payout_bodies:
-		var body: Node3D = payout_bodies[index]
-		if body != null and is_instance_valid(body) and body.visible != show:
-			body.visible = show
-
-## Das KASSIEREN räumt die Ablage: jeder Körper versinkt in seiner Fläche, dicht
-## gestaffelt, und abgewartet wird EINE Zykluszeit - kein Minuten-Stau.
-func _sink_payout_bodies() -> void:
-	if payout_bodies.is_empty():
-		_settle_payout_shafts()
-		return
-	_payout_gen += 1
-	var token := _payout_gen
-	var launched := run
-	# EINE Plattform, EINE Fahrt: die ganze Ware sinkt gemeinsam und geht vorn hinaus.
-	var leaving: Array = []
-	var seats: Array = []
-	var deep := 0.0
-	for index: int in payout_bodies:
-		var body: Node3D = payout_bodies[index]
-		if body == null or not is_instance_valid(body):
-			continue
-		leaving.append(body)
-		seats.append(_payout_seats.get(index, body.global_position))
-		deep = maxf(deep, _payout_shaft_depth(body))
-		_payout_leaving.append(body)
-	payout_bodies.clear()
-	_payout_seats.clear()
-	var shaft := _payout_shaft_on(deep) if not leaving.is_empty() else null
-	if shaft == null or shaft.run_exit(leaving, seats, 0.0,
-			_free_payout_bodies.bind(leaving)) == null:
-		_free_payout_bodies(leaving)
-	else:
-		await get_tree().create_timer(LiftShaftView.exit_cycle_time()).timeout
-		if run != launched or token != _payout_gen:
-			return
-	_settle_payout_shafts()
-
-## Und DANN je Gewinnart ihr ZIEL-Licht (gebucht ist alles längst): Geld zum Chip-Tray,
-## ⚡ zur Bank, Paket und Sonderposten auf ihren reservierten Lager-Platz, wo der
-## zurückgehaltene Stempel erscheint, ein Modul fährt zu den
-## Chips. Die Presse-Marke zeigt sich selbst.
-func _fly_payout_targets() -> void:
-	if table_screen == null:
-		_payout_claims.clear()
-		_payout_packs.clear()
-		return
-	var workshop: WorkshopView = table_screen.workshop_window
-	var hub_px := Vector2.ZERO
-	if table_screen.hub != null:
-		hub_px = table_screen.hub.position + table_screen.hub.size * 0.5
-	var launched := run
-	for i in _payout_claims.size():
-		var claim: Dictionary = _payout_claims[i]
-		var bet: SideBet = claim["bet"]
-		var wait := float(i) * MONEY_PULSE_GAP
-		var fire := func() -> void:
-			if run == launched:
-				_fly_payout_claim(bet, claim, workshop, hub_px)
-		if wait <= 0.0:
-			fire.call()
-		else:
-			get_tree().create_timer(wait).timeout.connect(fire)
-	_payout_claims.clear()
-	_payout_packs.clear()
-
-## Das Licht EINER kassierten Wette. JEDES gewährte Paket
-## bekommt seinen eigenen Kometen auf seinen reservierten Lager-Platz.
-func _fly_payout_claim(bet: SideBet, claim: Dictionary, workshop: WorkshopView,
-		hub_px: Vector2) -> void:
-	if workshop != null and is_instance_valid(workshop):
-		var launched := run
-		for i in bet.awarded_packs.size():
-			var pack: Pack = bet.awarded_packs[i]
-			if pack == null or pack.pack_uid <= 0:
-				continue
-			var tint: Color = PackIconRenderer.COLORS.get(pack.type,
-				CasinoStyle.GOLD_INTENSE)
-			if pack.fixed_engraving != null:
-				tint = pack.fixed_engraving.rarity_color()
-			if i == 0:
-				_fly_pack_to_store(workshop, pack.pack_uid, hub_px, tint)
-			else:
-				get_tree().create_timer(float(i) * STAMP_METEOR_GAP).timeout.connect(
-					func() -> void:
-						if run == launched and is_instance_valid(workshop):
-							_fly_pack_to_store(workshop, pack.pack_uid, hub_px, tint))
-	# Das Modul wartet längst in pending_parts - sein Licht fährt Hub -> Chips.
-	if bet.payout_kind == SideBet.Payout.PART:
-		var part := bet.reward_part()
-		if part != null:
-			table_screen.part_delivery_comet(hub_px, part.tint())
-	# Die Powerbank ist längst gebucht; ihr Licht fährt zur Akku-Bank.
-	if bet.payout_kind == SideBet.Payout.POWERBANK:
-		_fly_energy_to_capacitor()
-	var energy := int(claim.get("energy", 0))
-	if energy > 0:
-		_play_hub_energy_volley(energy)
-	if int(claim.get("money", 0)) > 0:
-		_fly_payout_money()
-
-## Geld ab HUB: der Komet fährt die Tray-Leiste hinunter, die Fassung quittiert.
-func _fly_payout_money() -> void:
-	var launched := run
-	var travel := table_screen.money_comet(true, TableScreen.SIDE_MONEY_COLOR)
-	get_tree().create_timer(maxf(travel, 0.05)).timeout.connect(func() -> void:
-		if run == launched and table_screen != null \
-				and table_screen.treasure_window != null:
-			table_screen.treasure_window.glint())
-
-## Gewinn-Pakete bleiben ZURÜCKGEHALTEN: gebucht sind sie mit der Abrechnung, aber
-## sie erscheinen erst nach dem Kassieren im Lager. Armiert wird im selben
-## synchronen Zug wie die Buchung - dazwischen liegt kein Bild.
-func _withhold_payout_packs(won: Array[SideBet]) -> void:
-	var workshop: WorkshopView = table_screen.workshop_window if table_screen != null else null
-	if workshop == null or not is_instance_valid(workshop):
-		return
-	for bet in won:
-		for pack in bet.awarded_packs:
-			if pack != null and pack.pack_uid > 0:
-				workshop.expect_pack_delivery(pack.pack_uid)
-				_payout_packs.append(pack.pack_uid)
-
-
-func _free_payout_bodies(bodies: Array) -> void:
 	for body in bodies:
-		_payout_leaving.erase(body)
-		_free_bet_body(body)
+		body.transform = Transform3D()
+	var seats := bet_sockets[spot].landing_of(panel.offers[spot].stake_item, bodies)
+	pot_floor.open_glass(BET_STAKE_RISE + 0.3)
+	_sfx(&"card_lift")
+	var tween := create_tween().set_parallel(true)
+	for i in bodies.size():
+		add_child(bodies[i])
+		var from: Transform3D = bodies[i].get_meta("loot_at", seats[i])
+		bodies[i].global_transform = from
+		tween.tween_method(_carry_bet_stake.bind(bodies[i], from, seats[i]), 0.0, 1.0,
+			BET_STAKE_RISE + BET_STAKE_FLIGHT).set_delay(BET_STAKE_STAGGER * float(i))
+	tween.chain().tween_callback(_land_bet_stake.bind(spot))
+	_bet_flights[spot] = {"tween": tween, "bodies": bodies, "seats": seats}
 
-func _settle_payout_shafts() -> void:
-	if payout_shaft != null and is_instance_valid(payout_shaft):
-		payout_shaft.settle_hard()
+## Die Bahn EINES Körpers: erst senkrecht durchs Glas, dann im Bogen an seinen Platz.
+func _carry_bet_stake(t: float, body: Node3D, from: Transform3D, to: Transform3D) -> void:
+	if not is_instance_valid(body):
+		return
+	var share := BET_STAKE_RISE / (BET_STAKE_RISE + BET_STAKE_FLIGHT)
+	var rise := smoothstep(0.0, share, t)
+	var fly := smoothstep(share * 0.7, 1.0, t)
+	var top := maxf(to.origin.y, 0.0) + 1.0
+	var at := from.origin.lerp(to.origin, fly)
+	at.y = lerpf(lerpf(from.origin.y, top, rise), to.origin.y, fly) + BET_STAKE_PEAK * sin(PI * fly)
+	body.global_transform = Transform3D(Basis(from.basis.get_rotation_quaternion().slerp(
+		to.basis.get_rotation_quaternion(), fly)), at)
 
-## Der EINE Aufräum-Pfad der Ablage: jeder Körper frei, jede Sektion bündig, jedes Loch
-## zu - und ein zurückgehaltener Stempel kommt sofort an, damit keiner vergessen wird. Reset und Laufwechsel laufen hier durch.
-func _drop_payout_bodies() -> void:
-	_payout_gen += 1
-	for index: int in payout_bodies:
-		_free_bet_body(payout_bodies[index])
-	payout_bodies.clear()
-	_payout_seats.clear()
-	_free_payout_bodies(_payout_leaving.duplicate())
-	_payout_claims.clear()
-	var workshop: WorkshopView = table_screen.workshop_window if table_screen != null else null
-	if workshop != null and is_instance_valid(workshop):
-		_land_pending_packs(workshop, _payout_packs)
-	_payout_packs.clear()
-	_payout_pending_plots = []
-	_payout_plot_specs.clear()
-	_payout_depth = 0.0  # die nächste Ablage mißt ihre Tiefe neu
-	_settle_payout_shafts()
+## Der Endzustand des Flugs, auch sein harter Weg: die Bühne nimmt den Einsatz mit hinab.
+func _land_bet_stake(spot: int) -> void:
+	if not _bet_flights.has(spot):
+		return
+	var flight: Dictionary = _bet_flights[spot]
+	_bet_flights.erase(spot)
+	(flight["tween"] as Tween).kill()
+	var bodies: Array[Node3D] = flight["bodies"]
+	for i in bodies.size():
+		if is_instance_valid(bodies[i]):
+			bodies[i].global_transform = flight["seats"][i]
+	bet_sockets[spot].take_stake(bodies)
+	_bet_stake_arrived(spot)
 
-## Die Lager-Plätze der Pakete, die dieser Einsatz gleich verzehrt - gefragt VOR
-## der Buchung, denn danach steht dort nichts mehr. WELCHE es sind, sagt GameRun
-## (typ- und größengenau); hier wird nicht zweitgewählt.
-func _bet_stake_pack_anchors(bet: SideBet) -> Array[Vector2]:
-	var out: Array[Vector2] = []
-	var workshop: WorkshopView = table_screen.workshop_window if table_screen != null else null
-	if workshop == null or run == null or bet.stake_kind != SideBet.Stake.PACKS:
-		return out
-	_bet_stake_packs.clear()
-	for pack in run.stake_packs_for(bet):
-		out.append(workshop.pack_anchor_px(pack.pack_uid))
-		_bet_stake_packs.append(pack)
-	return out
+func _drop_bet_flight(spot: int) -> void:
+	if not _bet_flights.has(spot):
+		return
+	(_bet_flights[spot]["tween"] as Tween).kill()
+	for body: Variant in _bet_flights[spot]["bodies"]:
+		if is_instance_valid(body):
+			(body as Node3D).queue_free()
+	_bet_flights.erase(spot)
 
-## Der EINSATZ wird GEWORFEN: was der Spieler zahlt, fliegt als Körper von seinem
-## echten Zuhause MITTIG auf den Plot - Geld als gestaffelte Salve vom Einlauf seiner
-## Rinne im Chip-Tray, die sich dort zu EINEM flachen Turm stapelt, jedes geopferte Paket von
-## SEINEM Lager-Sitz, ⚡ als lose Zelle vom Energie-Ring. Erst wenn der
-## Stapel VOLL steht, bekommt on_land die gelandeten Körper - und die Sektion senkt
-## sie ein. Liefert die Laufzeit der Salve.
-func _throw_bet_stake(bet: SideBet, pack_anchors: Array[Vector2],
-		chips: Array[int], seat: Vector3, on_land: Callable,
-		holder: BetChipBody = null) -> float:
-	if table_screen == null or not _bet_counter_visible():
-		on_land.call([] as Array)
-		return 0.0
-	var entries: Array = []
-	match bet.stake_kind:
-		SideBet.Stake.PACKS:
-			# Je geopfertem Paket EIN Stempel, jeder von SEINEM Sitz - ohne Lager
-			# (Werkbank nicht gestellt) wirft das Chip-Tray vom Hub-Rand her.
-			var anchors := pack_anchors.duplicate()
-			if anchors.is_empty():
-				anchors.append(Vector2(-1, -1))  # kein Lager: der Hub zahlt
-			for i in anchors.size():
-				var from := _data_cell_seat(anchors[i]) if anchors[i].x >= 0.0 \
-					else _treasure_throw_point()
-				var pack: Pack = _bet_stake_packs[i] if i < _bet_stake_packs.size() else null
-				entries.append({
-					"body": _throw_cell_body(from, pack),
-					"from": from, "to": _throw_scatter(seat, i, anchors.size())})
-		SideBet.Stake.ENERGY:
-			var count := BetPrizeView.energy_cells(run.side_bet_stake_energy(bet))
-			var from := energy_bank.global_position if energy_bank != null \
-				else _treasure_throw_point()
-			for i in mini(count, THROW_SALVO_CAP):
-				entries.append({"body": _throw_energy_body(), "from": from,
-					"to": _throw_scatter(seat, i, mini(count, THROW_SALVO_CAP))})
-		_:
-			var bodies := _throw_chip_bodies(chips)
-			for i in bodies.size():
-				var to := seat + Vector3.UP * (BetPrizeView.FLOOR_CLEAR
-					+ ChipStackView.stack_lift(i))
-				if holder != null:
-					to = holder.chip_seat(i, bodies.size()) + Vector3.UP * ChipStackView.CHIP_RADIUS
-				entries.append({"body": bodies[i], "from": _treasure_throw_point(chips[i]),
-					"to": to})
-	return _throw_bodies(entries, on_land, true)
+## Ein Linksklick springt den Flug des Einsatzes ans Ende.
+func _skip_bet_stake(event: InputEvent) -> void:
+	var button := event as InputEventMouseButton
+	if button != null and button.pressed and button.button_index == MOUSE_BUTTON_LEFT:
+		for spot: int in _bet_flights.keys():
+			_land_bet_stake(spot)
+
+## Der ANTEIL einer Hand (gebucht in pay_hand_gems): am Einlauf zweigt Licht an jede Anteil-Wette ab,
+## bei der Ankunft leuchten ihre Lampen auf.
+func _play_bet_shares(receipt: Dictionary) -> void:
+	var panel := _side_bet_panel()
+	if int(receipt.get("taxed", 0)) <= 0 or panel == null:
+		return
+	var launched := run
+	for bet in run.active_side_bets:
+		if not bet.is_share():
+			continue
+		var index := panel.offers.find(bet)
+		var travel := _pot_bet_light(index, true, PotReadoutView.POT_WHITE)
+		if travel > 0.0:
+			get_tree().create_timer(travel).timeout.connect(func() -> void:
+				if run == launched:
+					bet_sockets[index].flash())
+
+## Die GEWINNE der Wetten (gebucht, sie liegen schon im Topf): alle versinken, ihr Licht fährt in den Einlauf
+## der Grube, und dort fallen die Stücke wie ein Sofortgewinn heraus. Das Urteil bleibt an der Fassung stehen.
+func _play_bet_prizes(won: Array[SideBet]) -> void:
+	var launched := run
+	var panel := _side_bet_panel()
+	if won.is_empty() or panel == null:
+		_release_bet_loot()
+		return
+	var alive := func() -> bool: return run == launched and phase == Phase.PAYOUT
+	for bet in won:
+		panel.take(panel.offers.find(bet))
+	await get_tree().create_timer(BetSocketBody.LIFT_TIME).timeout
+	if not alive.call():
+		return
+	var travel := 0.0
+	for bet in won:
+		travel = maxf(travel, _pot_bet_light(panel.offers.find(bet), false, SideBetPanel.prize_tint(bet)))
+	if travel > 0.0:
+		await get_tree().create_timer(travel).timeout
+		if not alive.call():
+			return
+	if table_screen.pot_table_window != null:
+		for bet in won:
+			table_screen.pot_table_window.flash(bet.prize_tier)
+	_release_bet_loot()
+	_sfx(&"pack_confirm")
+	await get_tree().create_timer(PotLootBody.MINT_TIME + PotLootBody.FLIGHT_TIME).timeout
+
+## Die gewonnenen Stücke gehören ab jetzt dem Haufen (idempotent).
+func _release_bet_loot() -> void:
+	if _bet_loot_held.is_empty():
+		return
+	_bet_loot_held.clear()
+	_pot_shown = _pot_view()
 
 # --- Griff und Beschriftung in der Auslage -------------------------------------
 
@@ -5683,9 +4192,7 @@ func _sync_vitrine_hover() -> void:
 	# also wird beides hier je Bild mitgefragt.
 	_sync_shop_pack_visibility()
 	_sync_shop_pack_hover()
-	_sync_bet_counter()
-	_sync_bet_chips()
-	_sync_payout_bodies()
+	_sync_bet_sockets()
 
 func _secret_window() -> SecretShopView:
 	if table_screen == null or table_screen.secret_shop_window == null \
@@ -6093,7 +4600,7 @@ func _spawn_bag(module_pack: ModulePack, at: Vector3) -> CardPackView:
 	bag.global_position = at
 	return bag
 
-## Ein Paket-Platz ist gekauft. Ein Karten- oder Seelen-Paket ist damit schon geöffnet
+## Ein Paket-Platz ist gekauft. Ein Karten- oder Essenz-Paket ist damit schon geöffnet
 ## (GameRun): seine Hülle wird die Hülle der Öffnung und fliegt im Trage-Bogen in die
 ## Fläche (_open_pack_choice). Die Sonder-Karte sinkt mit ihrer Sektion (der Schreiber
 ## fährt sie), und ein Komet bringt sie ins Lager. Gebucht ist längst.
@@ -6702,27 +5209,6 @@ func _settle_pack_openings() -> void:
 	if not _choice_home.is_empty():
 		_leave_opening_frame()
 
-## Das Kleingedruckte hat den Kaufpreis zurückgegeben: er fährt vom Kaufknopf in
-## das Chip-Tray. Rein visuell - gebucht hat purchase_pack, sonst zahlte eine
-## verpasste Ankunft den Spieler nie aus.
-func _on_pack_refunded(from_px: Vector2, amount: int) -> void:
-	if table_screen == null or amount <= 0:
-		return
-	_sfx(&"shop_refund")
-	var launched := run
-	# Farbe wie bei jedem Geld-Kometen: die GRÖSSTE Stückelung des Betrags -
-	# denomination_color(6) gäbe es als Chip nicht und liefe weiß.
-	var rank := _money_rank(amount)
-	var chip_color := ChipStackView.denomination_color(ChipTrayView.VALUES[rank])
-	var travel := table_screen.shop_refund_comet(from_px, _money_trail_color(chip_color), rank)
-	if travel <= 0.0:
-		return
-	await get_tree().create_timer(travel).timeout
-	if run != launched or table_screen == null or table_screen.treasure_window == null:
-		return
-	table_screen.treasure_window.glint()
-	table_screen.treasure_window.flash_entry(rank, chip_color)
-
 ## Umlegen im Pool-Tray: Drücken merkt sich den Würfel, Loslassen über einem
 ## anderen SETZT ihn dort ein (die anderen rücken auf). Nur im Werkbank-Fenster
 ## (vor dem ersten Wurf bzw. im Laden) - danach ist der Vorrat für die Runde
@@ -7167,7 +5653,7 @@ func _sync_bench_plates() -> void:
 			else:
 				bloom.reset_plate(face)
 
-## Die SEELEN-Vorschau der Bank: je Bucht der Geist bzw. die angeheftete Seelen-Karte
+## Die ESSENZ-Vorschau der Bank: je Bucht der Geist bzw. die angeheftete Essenz-Karte
 ## in der Fassung des Betts (der EINE Schreiber, je Bild).
 func _sync_bench_souls() -> void:
 	if press_bench_body == null or not is_instance_valid(press_bench_body):
@@ -7184,10 +5670,16 @@ func _sync_bench_souls() -> void:
 		else:
 			press_bench_body.set_soul_preview(bay, "", false)
 
-## Eine Seelen-Karte schlägt ein: die neue Seele zündet in der Fassung (gebucht ist längst).
+## Eine Essenz-Karte schlägt ein: die neue Essenz zündet in der Fassung (gebucht ist längst).
 func _on_bench_soul_struck(bay: int, essence_id: String) -> void:
 	if press_bench_body != null and is_instance_valid(press_bench_body):
 		press_bench_body.ignite_soul(bay, essence_id)
+	for bloom: DieBloom in _bench_blooms.values():
+		if int(bloom.get_meta("bay", -1)) == bay:
+			bloom.pour(PressBenchBody.IGNITE_TIME)
+	for stick: StampStick in _bench_stamps.values():
+		if is_instance_valid(stick) and stick.pack != null and stick.pack.essence_id == essence_id:
+			stick.drain(PressBenchBody.IGNITE_TIME)
 	_sfx(&"pack_confirm")
 
 ## Die Reihe, die Überspannung rot zeigt: in der Runde der aussetzende Block, im Laden der der
@@ -7216,7 +5708,7 @@ func _on_bench_struck(bay: int, face: int) -> void:
 		if int(bloom.get_meta("bay", -1)) == bay:
 			bloom.strike(face)
 
-## Das Bett: je Bucht Nummer, Seele und Lichtfuge (an, sobald der Würfel offen liegt), dazu je
+## Das Bett: je Bucht Nummer, Essenz und Lichtfuge (an, sobald der Würfel offen liegt), dazu je
 ## Leser Fenster und Lampe und je Reihe die Marke.
 func _sync_bench_body() -> void:
 	if press_bench_body == null or not is_instance_valid(press_bench_body):
@@ -7237,7 +5729,8 @@ func _sync_bench_body() -> void:
 		var row := bench.row_of(i / PressBenchView.BLOCK)
 		bays.append({"exists": true, "number": str(row * PressBenchView.BLOCK + i % PressBenchView.BLOCK + 1),
 			"soul_tint": Essence.by_id(def.essence_id).glow if soul else null,
-			"symbol": Essence.symbol_of(def.essence_id) if soul else "", "lit": lit, "discharge": bench.discharging()})
+			"symbol": Essence.symbol_of(def.essence_id) if soul else "",
+			"rarity": EssenceVial.rarity_of(def.essence_id), "lit": lit, "discharge": bench.discharging()})
 	var readers: Array = []
 	for k in PressBenchView.READERS:
 		var state := bench.reader_state(k)
@@ -8084,6 +6577,14 @@ func _fly_projector_home(reader: CharmReaderView) -> void:
 			reader.visible = true
 		body.queue_free())
 
+## Bogen über dem Tisch; gebunden statt als Lambda, der Tween reicht den Fortschritt voran.
+func _fly_arc(t: float, body: Node3D, from: Vector3, to: Vector3, peak: float) -> void:
+	if body == null or not is_instance_valid(body):
+		return
+	var at := from.lerp(to, t)
+	at.y += 4.0 * peak * t * (1.0 - t)
+	body.global_position = at
+
 func _drop_shop_charm_disks() -> void:
 	for charm: Charm in _shop_charm_disks:
 		var disk: CharmDiskView = _shop_charm_disks[charm]
@@ -8188,8 +6689,11 @@ func _add_click_zone(zone_name: String, center: Vector3, box_size: Vector3) -> S
 ## einheitlich für alle Tisch-Fenster (Kombis, Wettannahme, künftige Screens):
 ## Klick zoomt heran, Rechtsklick zurück; im Zoom steht die Kamera still.
 func _screen_zoom_zone(zone_name: String, rect: Rect2, configure_target: Callable) -> StaticBody3D:
+	configure_target.call(table_screen.pixel_to_world(rect.get_center()))
+	return _screen_click_zone(zone_name, rect)
+
+func _screen_click_zone(zone_name: String, rect: Rect2) -> StaticBody3D:
 	var center := table_screen.pixel_to_world(rect.get_center())
-	configure_target.call(center)
 	# Weltausdehnung aus zwei gegenüberliegenden Ecken (Abbildung achsenparallel).
 	var corner_a := table_screen.pixel_to_world(rect.position)
 	var corner_b := table_screen.pixel_to_world(rect.end)
@@ -8357,12 +6861,6 @@ func _sync_slot_pick_marks() -> void:
 				continue
 			var lit := picking and place == int(_slot_pick["place"]) and (_slot_pick["allowed"] as Array).has(s)
 			tile.set_glow(lerpf(1.0, SLOT_PICK_GLOW, breath) if lit else 1.0)
-
-## Zoom-Ziel + Klickzone der Wettannahme (gleiche Mechanik wie der Kombi-Cluster).
-func _setup_side_bets_zoom() -> void:
-	var window := table_screen.side_bet_window
-	side_bets_click_zone = _screen_zoom_zone("SideBetsClickZone",
-		Rect2(window.position, window.size), camera_rig.configure_side_bets_target)
 
 ## Ein Projektor ist dazugekommen (oder der Lauf beginnt neu): Reihe, Adern, Klickzone
 ## und Kamera-Rahmen ziehen nach.
@@ -8532,13 +7030,6 @@ func _screen_forwards_pixel(pixel: Vector2, is_click: bool) -> bool:
 	# Blick ist, und hat keine leere Fläche, die etwas schlucken dürfte.
 	if not flying and _pit_forwards_pixel(pixel):
 		return true
-	# Gewettet wird, wo der Knopf zu sehen ist - auch aus
-	# der Grube, ohne erst an den Tresen zu fahren; ein Klick neben die Knöpfe zoomt.
-	var bets_focused := camera_rig.mode == CameraRig.Mode.SIDE_BETS
-	if TableScreen.window_takes_pixel(table_screen.side_bet_window,
-			_window_rect(table_screen.side_bet_window), pixel, is_click,
-			bets_focused, flying):
-		return true
 	# Die THEKE verkauft nur an der eigenen Station (benannte Ausnahme): aus der Ferne
 	# wird der Klick zum Zoom; Bewegungen laufen überall.
 	var shop_focused := camera_rig.mode == CameraRig.Mode.SHOP
@@ -8646,7 +7137,7 @@ func _zone_mode_at(screen_pos: Vector2) -> int:
 
 	var collider: Object = result.collider
 	var station := -1
-	if collider == pit_click_zone:
+	if collider == pit_click_zone or collider == side_bets_click_zone:
 		station = CameraRig.Mode.PIT
 	elif collider == pool_tray_view.click_zone:
 		station = CameraRig.Mode.POOL
@@ -8656,8 +7147,6 @@ func _zone_mode_at(screen_pos: Vector2) -> int:
 		station = CameraRig.Mode.CHARMS
 	elif collider == hub_click_zone:
 		station = CameraRig.Mode.HUB
-	elif collider == side_bets_click_zone:
-		station = CameraRig.Mode.SIDE_BETS
 	elif collider == expansions_click_zone:
 		station = RIG_STATION
 	elif collider == workshop_click_zone:
@@ -8954,7 +7443,7 @@ func _write_press_bench_hint(pixel: Vector2, mouse: Vector2, hover_uid: int) -> 
 	if pixel.x >= 0.0:
 		var shown := bench.shown_dice()
 		var slot := bench.die_at(pixel)
-		# Liegt eine Seelen-Karte für diese Bucht bereit, vergleicht der Schirm vorher und nachher.
+		# Liegt eine Essenz-Karte für diese Bucht bereit, vergleicht der Schirm vorher und nachher.
 		if slot >= 0 and shown[slot] != null:
 			var swap := bench.soul_compare(slot)
 			if String(swap.get("fresh", "")) != "":
@@ -9127,8 +7616,6 @@ const PIT_TAKE_ACCENT := Color("dfe6ee")
 const PIT_TAKE_DARK := Color("8d99a8")
 const PIT_RULE_COLOR := Color("f6efdd")
 
-const POT_AT_RISK_TEXT := " · Topf!"
-
 ## Was die Kombination selbst bringt: Grundwert × Mult wie am Chip (Module und Stufe, ohne Augen,
 ## Charms, Materialien und Expansions); 0 ohne Chip.
 func _combo_chip_value(key: String) -> int:
@@ -9154,11 +7641,8 @@ func _sync_pit_decision(can_take: bool) -> void:
 		roll_accent = CasinoStyle.BLUE
 		roll_dark = CasinoStyle.BLUE_DARK
 		if _reroll_odds != null and _reroll_odds.level() >= 0:
-			var risk := _reroll_odds.risk()
 			roll_accent = RerollPanelView.STEP_COLORS[_reroll_odds.level()]
 			roll_dark = roll_accent.darkened(0.35)
-			if risk > 0.0 and run.pot.total() > 0:
-				roll_text += POT_AT_RISK_TEXT
 	table_screen.set_pit_decision(take_text, PIT_TAKE_ACCENT, PIT_TAKE_DARK,
 		roll_text, roll_accent, roll_dark)
 
@@ -9505,7 +7989,7 @@ func _score_ctx() -> Dictionary:
 		DiceScoring.CTX_PARITY: run.parity_filter(),  # Schieflage/Gleichgewicht
 		DiceScoring.CTX_ESSENCE_LINKS: _essence_links(),  # Röntgenlicht
 		DiceScoring.CTX_MATERIAL_LEVELS: _material_levels(),  # Stufen der Seiten
-		DiceScoring.CTX_ESSENCES: _slot_essences(),  # Seele je Würfel
+		DiceScoring.CTX_ESSENCES: _slot_essences(),  # Essenz je Würfel
 		DiceScoring.CTX_EQUAL_FACES: RoundEngine.equal_face_values(dice.slot_defs, dice.count()),  # Gleichschliff
 		DiceScoring.CTX_BOSS: run.is_boss_round(),
 		DiceScoring.CTX_PHOSPHOR_STORE: _phosphor_stores(),  # Speicherlicht
@@ -10314,7 +8798,7 @@ func _on_farkle() -> void:
 		_flash_charm_and_pad(ids.find(Charm.SHARD_COURT))
 	if bool(booking["point_free"]):
 		_flash_charm_and_pad(ids.find(Charm.CHIMNEY_SWEEP))
-		hand_note = "Schornsteinfeger: Fumble ohne Punktverlust – die Gems halbieren sich."
+		hand_note = "Schornsteinfeger: Fumble ohne Punktverlust – der Topf verliert trotzdem."
 	elif CharmEffects.farkle_doubles_points(ids) and float(booking["lost_points"]) == 0.0 and hand_total > 0.0:
 		_flash_charm_and_pad(ids.find(Charm.GRANDFATHER_CLOCK))
 		hand_note = "Standuhr: Fumble – die Rundenpunkte verdoppeln sich!"
@@ -10346,10 +8830,6 @@ func _on_farkle() -> void:
 	if _round_should_end():
 		_on_round_complete()
 	else:
-		# Überlebter Farkle: Kristallkugel zahlt.
-		var income := CharmEffects.farkle_survival_income(ids)
-		if income > 0:
-			run.add_money(income)
 		_start_new_hand()
 		_auto_throw_next_hand()
 
@@ -10419,7 +8899,7 @@ func _on_take_button_pressed() -> void:
 	# Schrittliste VOR den Nehmen-Effekten bauen (Knochen/Glas verändern gleich
 	# die Seiten); ihre Indizes auf echte Slots zurückrechnen.
 	var breakdown := ScoreBreakdown.build(hand["key"], sel_values, ids, hands_taken_this_round == 0, sel_materials, run.scoring_parts(), sel_ctx)
-	# Geld, das EINZELNE Zündungen erzeugen (Goldseiten, Seelen-Geld), hängt an
+	# Geld, das EINZELNE Zündungen erzeugen (Goldseiten, Essenz-Geld), hängt an
 	# seiner Zündung: der Plan reist in der Schrittliste mit, die Zeremonie zahlt
 	# ihn dort. Noch in AUSWAHL-Indizes, also vor dem Rückrechnen anhängen.
 	ScoreBreakdown.attach_activation_money(breakdown, MaterialEffects.plan_activation_money(
@@ -10447,8 +8927,6 @@ func _on_take_button_pressed() -> void:
 	hands_taken_this_round += 1
 	var old_total := hand_total
 	var new_total: float = hand_total + float(breakdown["total"])
-	# Steuerwetten hängen an der HAND und fallen an, wenn sie gebankt wird - vor dem Zählen.
-	_tax_side_bets(slots.size())  # bucht wie eh und läßt je Zahlung einen Chip auflaufen
 	await _play_take_animation(breakdown, new_total)
 	if phase != Phase.SCORING:
 		return  # Reset während der Animation - nichts mehr anwenden
@@ -10456,7 +8934,9 @@ func _on_take_button_pressed() -> void:
 	# Jede genommene Hand zahlt Gems in den Topf; sie fallen nach dem Einlauf der Hand.
 	_suppress_money_light = true
 	run.pay_overcharge(old_total, new_total)
-	_play_pot_deposits([run.pay_hand_gems(float(breakdown["total"]))] as Array[Dictionary])
+	var gem_receipt := run.pay_hand_gems(float(breakdown["total"]), null, slots.size())
+	_play_bet_shares(gem_receipt)
+	_play_pot_deposits([gem_receipt] as Array[Dictionary])
 	_suppress_money_light = false
 	_play_high_flyer_payouts(run.last_flyer_payouts)
 
@@ -10514,7 +8994,7 @@ func _on_take_button_pressed() -> void:
 		run.book_copper_energy(report.copper_energy)
 		_play_hub_energy_volley(run.energy - banked)
 	# Nur der REST des Zug-Geldes: was an einer Zündung hing (Goldseiten,
-	# Seelen-Geld), ist längst gebucht - Paket für Paket in seinem Moment.
+	# Essenz-Geld), ist längst gebucht - Paket für Paket in seinem Moment.
 	var take_money := report.money
 	if not report.grown.is_empty() or not report.shrunk.is_empty() \
 			or report.discard_grown:
@@ -10744,7 +9224,7 @@ func _play_take_animation(breakdown: Dictionary, new_total: float) -> void:
 		# hinaus - Basis und Mult rührt sie nicht an.
 		var fee := int(step.get("fee", 0))
 		if fee > 0:
-			run.add_money(-mini(fee, run.money))
+			run.add_money(-mini(fee, maxi(0, run.money)))
 		# Rampenlicht: wertet nicht, hebt an SEINER Position die Kombination.
 		if step.get("spotlight", false):
 			if not await _play_spotlight_step(step, String(breakdown["key"])):
@@ -10871,7 +9351,7 @@ func _play_die_links(links: Array, slot: int, die_px: Vector2, gain_px: Vector2,
 func _play_die_pulse(pulse: Dictionary, slot: int, die_px: Vector2, gain_px: Vector2, glow_by_slot: Dictionary, eye_charm_indices: Array) -> bool:
 	var die_charm_indices: Array = pulse.get("die_charm_indices", [])
 	_flash_scoring_die(slot)
-	# Geld, das DIESE Zündung erzeugt, fliegt sofort los - eine Neon-Seele mit
+	# Geld, das DIESE Zündung erzeugt, fliegt sofort los - eine Neon-Essenz mit
 	# zwei Auslösungen zahlt ihr erstes Paket vor ihrer zweiten Zündung.
 	_fire_die_money(die_px, int(pulse.get("money", 0)))
 	if glow_by_slot.has(slot):
@@ -10991,7 +9471,7 @@ func _play_eye_pips(pulse: Dictionary, slot: int, die_px: Vector2) -> void:
 func _eye_pips_available() -> bool:
 	return table_screen != null and table_screen.pit_window != null and table_screen.pit_window.visible
 
-## Miasma-Pips tragen das Glühen ihrer Seele; einmal geholt, Essence.by_id baut
+## Miasma-Pips tragen das Glühen ihrer Essenz; einmal geholt, Essence.by_id baut
 ## sonst je Zündung den ganzen Katalog.
 func _miasma_pip_color() -> Color:
 	if _miasma_glow.a <= 0.0:
@@ -11576,8 +10056,8 @@ func _sync_combo_options() -> void:
 	_pit_rule_text = ""
 	if live:
 		var top: Dictionary = _pit_option_cache[0] if not _pit_option_cache.is_empty() else {}
-		_pit_rule_text = reroll_line(String(top.get("label", "")),
-			DiceScoring.top_score(_pit_option_cache))
+		_pit_rule_text = RerollPanelView.reroll_line(String(top.get("label", "")),
+			DiceScoring.top_score(_pit_option_cache), RerollPanelView.fumble_line(run.next_fumble_cost(), run.pot.total() > 0))
 
 var _reroll_odds: RerollOdds
 var _reroll_odds_key := 0
@@ -11628,12 +10108,6 @@ func _sync_reroll_panel() -> void:
 
 ## Die Neuwurf-Regel des liegenden Wurfs, gezeigt in der Grube unter den Knöpfen.
 var _pit_rule_text := ""
-
-## Was ein Neuwurf schlagen muß: die ranghöchste liegende Kombination (label) oder ihre Punkte, ohne Zahl.
-static func reroll_line(label: String, points: float) -> String:
-	if label == "" or points <= 0.0:
-		return "Neuwurf: jede Kombination zählt."
-	return "Neuwurf: höher als %s oder mehr Punkte,\nsonst Fumble." % label
 
 ## Ein Klick auf einen Chip, dessen Kombination liegt, SAGT sie AN: die Auswahl wird ihre
 ## beteiligten Würfel. Gilt an Gruben- und Kombinationen-Station.
@@ -11769,7 +10243,7 @@ func _combination_in(slots: Array[int]) -> Dictionary:
 func _on_reset_button_pressed() -> void:
 	_reset_game()
 
-## Testmodus umschalten: An = zufällige Materialien UND Seelen auf allen
+## Testmodus umschalten: An = zufällige Materialien UND Essenzen auf allen
 ## Würfeln + unbegrenzte Gravuren (KEINE Charms); Aus = beides entfernen.
 ## Beides startet die Runde neu, damit die Änderung sofort sichtbar ist.
 func _on_test_materials_pressed() -> void:
@@ -11892,8 +10366,7 @@ func _connect_run() -> void:
 	_drop_fach_drag_hard()  # ein Block-Zug des alten Laufs schuldet nichts mehr
 	_shop_pack_gen += 1
 	_drop_shop_packs()  # die Ware des alten Ladens liegt nirgends mehr
-	_drop_bet_bodies()  # und der Wett-Tresen des alten Laufs ebenso
-	_drop_payout_bodies()  # samt der Ablage seiner Auszahlungs-Seite
+	_bets_hard()
 	# Und die Schubfächer stellen die neue Auslage hart, ohne Fahrt.
 	_secret_depart_px = Vector2(-1, -1)
 	_secret_buying = -1
@@ -11906,8 +10379,6 @@ func _connect_run() -> void:
 			and not charm_shop.shop_pack_purchased.is_connected(_on_shop_pack_purchased):
 		charm_shop.shop_pack_purchased.connect(_on_shop_pack_purchased)
 	_settle_pack_openings()  # eine offene Auswahl gehört dem alten Lauf
-	if charm_shop != null and not charm_shop.pack_refunded.is_connected(_on_pack_refunded):
-		charm_shop.pack_refunded.connect(_on_pack_refunded)
 	_settle_part_install_hard()  # ein Einbau des alten Laufs schuldet nichts mehr
 	if chip_dress != null:
 		chip_dress.settle_hard()  # und die Fassung des Trays trägt keinen Blitz hinüber
@@ -11929,8 +10400,7 @@ func _connect_run() -> void:
 
 	_sfx_energy = run.energy
 	run.energy_changed.connect(_on_energy_changed)
-	# Paket-Einsätze werden bezahlbar oder knapp, während die Wettannahme offen ist.
-	run.packs_changed.connect(_refresh_side_bet_affordability)
+	# Wetten werden bezahlbar oder knapp, sobald sich der Topf ändert.
 	_shown_money = run.money  # kein Geld-Licht beim Spielstart
 	_on_money_changed(run.money)
 	_on_charms_changed()
@@ -11944,7 +10414,7 @@ func _sync_secret_shop_state() -> void:
 	if run == null:
 		return
 	if table_screen != null and table_screen.hub != null:
-		table_screen.hub.set_energy_display(run.energy, run.energy_cap())
+		table_screen.hub.set_energy_display(run.energy, _shown_energy_cap())
 	if table_screen != null:
 		table_screen.set_secret_shop_installed(true)
 	_sync_capacitor()
@@ -11954,16 +10424,19 @@ func _sync_secret_shop_state() -> void:
 func _sync_capacitor() -> void:
 	if energy_bank == null or run == null:
 		return
-	energy_bank.set_energy(run.energy, run.energy_cap())
+	energy_bank.set_energy(run.energy, _shown_energy_cap())
+
+## Der Speicher ohne die Powerbanks, die noch auf dem Glas der Grube stehen.
+func _shown_energy_cap() -> int:
+	return run.energy_cap() - _pot_banks_held * GameRun.ENERGY_ROW
 
 func _on_energy_changed(value: int) -> void:
 	if value != _sfx_energy:
 		_sfx(&"energy_gain" if value > _sfx_energy else &"energy_spend")
 	_sfx_energy = value
 	if table_screen != null and table_screen.hub != null:
-		table_screen.hub.set_energy_display(value, run.energy_cap())
+		table_screen.hub.set_energy_display(value, _shown_energy_cap())
 	_sync_capacitor()
-	_refresh_side_bet_affordability()
 	if pack_choice_view != null:
 		pack_choice_view.set_energy(value)
 
@@ -11972,7 +10445,7 @@ func _on_secret_shop_energy_spent(_amount: int) -> void:
 	if table_screen != null:
 		table_screen.secret_shop_pay_comet(CasinoStyle.ENERGY)
 
-## Gekauftes Seelen-Paket: es ist schon geöffnet (GameRun); seine Hülle verläßt das Fach
+## Gekauftes Essenz-Paket: es ist schon geöffnet (GameRun); seine Hülle verläßt das Fach
 ## und wird die Hülle der Öffnung - sie fliegt im Trage-Bogen auf die Hub-Seite.
 func _on_secret_soul_pack_purchased(_choice_now: PackChoice) -> void:
 	_sfx(&"shop_buy")
@@ -12010,7 +10483,7 @@ func _boss_offer_open() -> bool:
 func _boss_waits() -> bool:
 	return run != null and run.boss_pending()
 
-## Das Wett-Angebot auf dem Grubenboden: offen, solange am Tresen gesetzt werden darf und
+## Das Wett-Angebot auf dem Grubenboden: offen, solange gesetzt werden darf und
 ## vor dem ersten Wurf nichts anderes den Boden braucht.
 func _pit_bet_offer_wanted() -> bool:
 	if pit_bet_offer_view == null or table_screen == null or run == null:
@@ -12020,7 +10493,8 @@ func _pit_bet_offer_wanted() -> bool:
 		return false
 	return betting_open and gameplay_ui_state_visible and is_pit_focused and phase == Phase.IDLE \
 		and not has_rolled_current_hand and not _boss_waits() and not _pit_screen_covered() \
-		and _call_complete() and not log_open and not _sheet_hides_pit() and not _pit_install_mode()
+		and _call_complete() and not log_open and not _sheet_hides_pit() and not _pit_install_mode() \
+		and _bet_flights.is_empty()  # ein Beute-Stück steigt gerade durchs Glas
 
 func _pit_bet_offer_open() -> bool:
 	return pit_bet_offer_view != null and pit_bet_offer_view.visible
@@ -12038,7 +10512,7 @@ func _sync_pit_bet_offer() -> void:
 	pit_bet_offer_view.size = pit.size - Vector2(inset, inset) * 2.0
 	pit_bet_offer_view.show_offers(table_screen.side_bet_window)
 
-## Setzen auf der Grubenkarte bucht über denselben Weg wie der Knopf am Tresen.
+## Setzen auf der Grubenkarte bucht SideBetPanel.place.
 func _on_pit_bet_place(index: int) -> void:
 	if _pit_bet_offer_wanted():
 		table_screen.side_bet_window.place(index)
@@ -12074,7 +10548,6 @@ func _decide_boss(accept: bool, deal_index := 0) -> void:
 	_sfx(&"pack_confirm")
 	if not accept:
 		_play_deal(run.last_deal)
-	_note_bet_refund()
 	_refresh_side_bet_panel()
 	if boss_offer_view != null:
 		boss_offer_view.close()
@@ -12200,28 +10673,11 @@ func _start_new_hand() -> void:
 func _round_should_end() -> bool:
 	return hands_taken_this_round >= run.max_hands_this_round() or _remaining_in_pool() <= 0
 
-## Die WAREN-Plots der Seite, gemerkt bei der Buchung und gesetzt erst in der
-## Karten-Phase - die Namen erscheinen, wenn die Karten gezählt werden.
-var _payout_pending_plots: Array[Dictionary] = []
-## Die Körper-Spezifikation je Plot (id -> _bet_price_spec, bei gesammelten
-## Paket-Plots mit SUMMIERTER Stückzahl) - der Ablage-Auftritt baut daraus.
-var _payout_plot_specs: Dictionary = {}
-
-## Der Sammel-Schlüssel der Ablage: PAKET-Gewinne GLEICHER Sorte und Seltenheit stehen
-## als EINE Zeile mit summierter Stückzahl; alles andere (Sonderposten, Marken)
-## bleibt je Wette eigen - ein summierter Sonderposten löge über seinen Inhalt.
-func _payout_merge_key(bet: SideBet) -> String:
-	if bet.payout_kind == SideBet.Payout.PACKS and not bet.awarded_packs.is_empty():
-		return "%s|%d" % [bet.reward_pack_type, bet.awarded_packs[0].rarity]
-	return ""
-
 ## MELDET Geld an die Auszahlungs-Seite - immer NEBEN einer bestehenden Buchung,
 ## nie statt ihrer. Außerhalb der Auszahlung schweigt sie (Nehmen-Geld u. a.).
-## note ist der Untertitel der Zeile: die Wetten tragen dort ihre BEDINGUNG, und zwar
-## den Satz der Wette selbst - hier wird nichts zweitformuliert.
-func _ledger_money(id: String, caption: String, amount: int, note := "") -> void:
+func _ledger_money(id: String, caption: String, amount: int) -> void:
 	if payout_ledger != null and phase == Phase.PAYOUT:
-		payout_ledger.add_money(id, caption, amount, note)
+		payout_ledger.add_money(id, caption, amount)
 		if sfx_bank != null and amount > 0:
 			sfx_bank.play_money(amount)
 
@@ -12236,20 +10692,17 @@ func _on_round_complete() -> void:
 		phase = Phase.PAYOUT
 		_sfx(&"round_won")
 		# Der Hub wird zur Auszahlungs-Seite: leer aufschlagen, dann zählt sie mit.
-		_drop_payout_bodies()  # ein Rest der Vorrunde liegt hier nie
 		if payout_ledger != null:
 			payout_ledger.reset()
 			payout_ledger.set_round(run.round_number)
 			table_screen.hub.fade_page_in(payout_ledger)
-		# DER AUFDECK-SCHLAG ZUERST: jede noch offene
-		# Wette mit Reiß-Bedingung hebt ihren Gewinn als GEWONNEN aus der Grube,
-		# Verlierer sinken - und die Sieger BLEIBEN STEHEN. Gezählt (genommen, Meteor,
-		# Zeile) werden sie erst NACH dem Geld der Runde, in ihren eigenen Phasen.
+		# ZUERST die Urteile der Wetten; in den Topf fallen die Gewinne erst nach dem Geld der Runde.
 		# Gebucht ist trotzdem alles hier. Der Zinsgroschen zinst den Stand vor dem Kassieren.
 		var penny_basis := run.money
-		_resolve_side_bets(true)
-		if _bet_stage == SideBetPanel.STAGE_WON:
-			await get_tree().create_timer(LiftShaftView.swap_cycle_time()).timeout
+		var bets_open := not run.active_side_bets.is_empty()
+		var bets_won := _resolve_side_bets(true)
+		if bets_open:
+			await get_tree().create_timer(BET_VERDICT_TIME).timeout
 			if phase != Phase.PAYOUT:
 				return  # Spiel wurde während des Aufdeckens zurückgesetzt
 		var ids := run.charm_ids()
@@ -12271,16 +10724,9 @@ func _on_round_complete() -> void:
 		if ids.has(Charm.OLD_PENNY):
 			run.old_penny_payouts += 1
 			_update_charm_badges()  # sein Chip zeigt ab jetzt die nächste Summe
-		# NACH dem Geld der Runde werden die Wett-Gewinne gezählt: erst die
-		# Geld-/⚡-Wetten (Preis versinkt, Meteor, Zeile), dann die KARTEN (Karte
-		# versinkt, Meteor, Auftritt auf der Seite) - eine nach der anderen.
-		await _play_bet_money_payouts()
+		await _play_bet_prizes(bets_won)
 		if phase != Phase.PAYOUT:
 			return
-		await _play_bet_goods_payouts()
-		if phase != Phase.PAYOUT:
-			return
-		_bet_stage = SideBetPanel.STAGE_NONE  # der Tresen ist abgerechnet und leer
 		# Boss-Sieg: erst wischt die Kondition sichtbar, dann bucht GameRun Einzahlung, Gewinne und Sieg.
 		var boss_won := run.is_boss_round()
 		if boss_won:
@@ -12310,13 +10756,6 @@ func _on_round_complete() -> void:
 				await get_tree().process_frame
 			if phase != Phase.PAYOUT:
 				return  # Spiel wurde vor dem Kassieren zurückgesetzt
-			# Das KASSIEREN räumt die Ablage: erst versinken die Körper in der Fläche,
-			# dann erst reist jeder Gewinn als Licht an sein Ziel - eine Karte, die
-			# steigt, während ihr Körper noch auf der Seite steht, wäre zweimal da.
-			await _sink_payout_bodies()
-			if phase != Phase.PAYOUT:
-				return
-			_fly_payout_targets()
 			table_screen.hub.fade_page_out(payout_ledger)
 			# Die Blende wird ABGEWARTET: verdrängte der Laden die Seite mittendrin,
 			# stünde sie in der Rückkehr-Liste und käme beim Ladenschluß wieder.
@@ -12373,117 +10812,29 @@ func _sweep_clause_rows() -> void:
 ## Wertet die platzierten Nebenwetten gegen die Rundenbilanz aus. cleared =
 ## Runde geräumt (sonst verliert jede Wette). Das Ergebnis erscheint als Banner
 ## im gleich darauf öffnenden Shop.
-func _resolve_side_bets(cleared: bool) -> void:
+func _resolve_side_bets(cleared: bool) -> Array[SideBet]:
 	if run.active_side_bets.is_empty():
-		return
+		return [] as Array[SideBet]
 	var result := _side_bet_stats()
 	result["cleared"] = cleared
 	var placed := run.active_side_bets.size()
-	# Auszahlung bucht Geld (add_money) - das generische Licht unterdrücken, damit
-	# stattdessen die Nebenwetten-Kometen laufen.
-	# Gemeldet wird, was gebucht WURDE: die Beträge rechnen mit denselben Formeln
-	# wie GameRun._pay_side_bet gegen den Stand VOR der Buchung.
-	var ids := run.charm_ids()
-	var energy_room := maxi(run.energy_cap() - run.energy, 0)
-	_drop_payout_bodies()  # was die Vorrunde etwa liegenließ, geht VOR der Buchung
-	_suppress_money_light = true
 	var won := run.resolve_side_bets(result)
-	_suppress_money_light = false
-	# Im SELBEN synchronen Zug wie die Buchung: das Lager hält die Gewinn-Karte
-	# zurück, bis kassiert ist - dazwischen liegt kein Bild, sie blitzt also nie auf.
-	_withhold_payout_packs(won)
-	var plan := _bet_ledger_plan(won, ids, energy_room)
-	_refresh_side_bet_panel()  # Wetten geleert -> Fenster zeigt "keine aktiv"
-	# Die STELLPLÄTZE der Seite: nur WARE stellt einen Körper (Geld und ⚡ sind
-	# Zeilen), je Stück mit seinem NAMEN aus der EINEN Formulierung des Fensters
-	# (prize_label - hier wird nichts formuliert). PAKET-Gewinne GLEICHER Sorte
-	# und Seltenheit SAMMELN sich dabei in EINER Zeile mit summierter Stückzahl
-	# ("4 Seltene Zahlen-Stempel" statt zweimal "2 …");
-	# die Summe formuliert dieselbe Quelle, aus der prize_label liest
-	# (Pack.amount_phrase).
+	# Gebucht ist alles; gezeigt wird es im Becken erst, wenn die Gewinne aus dem Einlauf fallen.
+	for bet in won:
+		_bet_loot_held.append_array(bet.awarded)
 	var panel := _side_bet_panel()
-	_payout_pending_plots = []
-	_payout_plot_specs.clear()
-	var pack_plots: Dictionary = {}  # Sammel-Schlüssel -> Plot-Eintrag
-	for i in won.size():
-		var entry: Dictionary = plan[i] if i < plan.size() else {}
-		var claim := {"bet": won[i], "money": int(entry.get("money", 0)),
-			"energy": int(entry.get("energy", 0))}
-		if _payout_body_wanted(won[i]) and panel != null:
-			var bet: SideBet = won[i]
-			var spec := _bet_price_spec(bet)
-			var merge_key := _payout_merge_key(bet)
-			if merge_key != "" and pack_plots.has(merge_key):
-				var plot: Dictionary = pack_plots[merge_key]
-				var plot_id: String = plot["id"]
-				var total: int = int(_payout_plot_specs[plot_id].get("count", 1)) \
-					+ int(spec.get("count", 1))
-				_payout_plot_specs[plot_id]["count"] = total
-				var merged: Array = (_payout_plot_specs[plot_id].get("packs", []) as Array).duplicate()
-				merged.append_array(spec.get("packs", []))
-				_payout_plot_specs[plot_id]["packs"] = merged
-				plot["label"] = Pack.amount_phrase(bet.reward_pack_type,
-					bet.awarded_packs[0].rarity, total)
-				claim["plot"] = plot_id
-			else:
-				var plot := {"id": "bet_%d" % i,
-					"label": panel.prize_label(panel.offers.find(bet))}
-				_payout_pending_plots.append(plot)
-				_payout_plot_specs[plot["id"]] = spec
-				if merge_key != "":
-					pack_plots[merge_key] = plot
-				claim["plot"] = plot["id"]
-		_payout_claims.append(claim)
-	# Der AUFDECK-Schlag: Sieger heben aus der Grube bzw. bleiben stehen, Verlierer
-	# sinken - GENOMMEN wird noch NICHTS. Die Preise stehen auf dem Tresen, bis ihre
-	# Zähl-Phase sie holt (_play_bet_money_payouts/_play_bet_goods_payouts, nach dem
-	# Geld-Zählen der Runde).
-	_bet_won = won.duplicate()
-	_bet_stage = SideBetPanel.STAGE_WON
-	_write_bet_counter(ShopController.GRADE_RISE, true)
+	if panel != null:
+		panel.settle(won)
+	_sfx(&"bet_win" if not won.is_empty() else &"bet_lose")
 	if won.is_empty():
 		charm_shop.pending_bet_notice = "Nebenwetten: 0/%d gewonnen." % placed
-		return
+		return won
 	var names: Array[String] = []
 	for bet in won:
 		names.append(bet.display_name)
-	charm_shop.pending_bet_notice = "Nebenwette gewonnen (%d/%d): %s – Gewinn gutgeschrieben." \
+	charm_shop.pending_bet_notice = "Nebenwette gewonnen (%d/%d): %s – der Gewinn liegt im Topf." \
 		% [won.size(), placed, ", ".join(names)]
-
-## Die Boss-Runde hat Wetten auf mehr Überladungen erstattet: Stempel fliegen heim, Geld und
-## Energie bucht GameRun schon mit ihrem Licht.
-func _note_bet_refund() -> void:
-	var refund := run.last_side_bet_refund
-	var packs: Array = refund.get("packs", [])
-	var workshop: WorkshopView = table_screen.workshop_window if table_screen != null else null
-	if workshop != null and is_instance_valid(workshop):
-		var hub_px := table_screen.hub.position + table_screen.hub.size * 0.5 \
-			if table_screen.hub != null else Vector2.ZERO
-		for pack: Pack in packs:
-			workshop.expect_pack_delivery(pack.pack_uid)
-			_fly_pack_to_store(workshop, pack.pack_uid, hub_px,
-				PackIconRenderer.COLORS.get(pack.type, CasinoStyle.GOLD_INTENSE))
-	run.last_side_bet_refund = {}
-
-## Was JEDE gewonnene Wette der Auszahlungs-Seite meldet: dieselben Formeln wie
-## GameRun._pay_side_bet, gerechnet gegen den Stand VOR der Buchung. Sachgewinne
-## (Karten, Modul, Seele) melden nichts.
-func _bet_ledger_plan(won: Array[SideBet], ids: Array[String],
-		energy_room: int) -> Array[Dictionary]:
-	var plan: Array[Dictionary] = []
-	var room := energy_room
-	for bet in won:
-		var money := 0
-		var energy := 0
-		match bet.payout_kind:
-			SideBet.Payout.MONEY:
-				money = CharmEffects.side_bet_money(bet.reward_money(), ids)
-			SideBet.Payout.ENERGY:
-				var minted := bet.reward_energy()
-				energy = clampi(minted, 0, room)
-				room -= energy
-		plan.append({"money": money, "energy": energy})
-	return plan
+	return won
 
 ## Öffnet die Wettannahme im Tisch-Fenster mit frischer Auslage.
 func _open_side_bet_betting() -> void:
@@ -12491,20 +10842,13 @@ func _open_side_bet_betting() -> void:
 		return
 	betting_open = true
 	if table_screen != null and table_screen.side_bet_window != null:
-		# Ziele frieren HIER ein: der GESPEICHERTE Blind, nicht der wirksame.
-		# Und das LAGER reicht seine Inventar-Sicht mit: eine Paket-Einsatz-Vorlage
-		# liegt nur aus, wenn der Spieler die genannte Ware wirklich besitzt.
-		table_screen.side_bet_window.open_betting(
-			SideBet.roll_offers(SideBetPanel.OFFER_COUNT, run.progress_tier(), run.round_goal,
-				run.pack_stock(), run.side_bet_context()))
-		# Vor dem Setzen liegt NICHTS: der Tresen ist leer und die Knöpfe nennen die
-		# Preise. Eine laufende Abrechnung bricht dabei ab - EIN Aufräum-Pfad, und
-		# der räumt Loch wie Abgangs-Körper.
-		_bet_won.clear()
-		_bet_fulfilled.clear()
-		_bet_failed.clear()
-		_bet_stage = SideBetPanel.STAGE_OPEN
-		_write_bet_counter()
+		# Ziele frieren HIER ein: der GESPEICHERTE Blind, nicht der wirksame. Nach einem Boss ist der
+		# Topf leer: dann gibt es eine Runde lang keine Wette.
+		var open := run.side_bets_open()
+		var offers: Array[SideBet] = []
+		if open:
+			offers = SideBet.roll_offers(SideBetPanel.OFFER_COUNT, run.progress_tier(), run.round_goal, run)
+		table_screen.side_bet_window.open_betting(offers)
 
 ## Schließt die Wettannahme (erster Wurf) - ab jetzt zeigt das Fenster Fortschritt.
 func _close_side_bet_betting() -> void:
@@ -12513,28 +10857,15 @@ func _close_side_bet_betting() -> void:
 	betting_open = false
 	if table_screen != null and table_screen.side_bet_window != null:
 		table_screen.side_bet_window.close_betting()
-		# Der Rundenbeginn nimmt dem Tresen nichts: die Gewinne stehen, wo sie stehen -
-		# ab hier feuern nur die Melder für Erfüllung und Scheitern.
-		_bet_stage = SideBetPanel.STAGE_ROUND
-		_write_bet_counter()
 	_refresh_side_bet_panel()
-
-## Bezahlbarkeit der offenen Wett-Auslage nachziehen: Geld, Pakete und Energie
-## ändern sich während der Wettannahme, der Setzen-Knopf muss das sofort zeigen.
-func _refresh_side_bet_affordability() -> void:
-	if not betting_open:
-		return
-	if table_screen != null and table_screen.side_bet_window != null:
-		table_screen.side_bet_window.refresh_affordability()
 
 ## Aktualisiert den Live-Fortschritt der aktiven Wetten (Fortschritts-Modus).
 func _refresh_side_bet_panel() -> void:
 	if table_screen == null or table_screen.side_bet_window == null or run == null:
 		return
-	var stats := _side_bet_stats()
-	table_screen.side_bet_window.update_progress(stats)
-	_sync_bet_cover_goals()  # dieselbe Zeile auf den Schirm der geparkten Grube
-	_note_bet_progress(stats)  # und meldet, wer eben erfüllt hat bzw. gescheitert ist
+	var panel := table_screen.side_bet_window
+	for spot in panel.update_progress(_side_bet_stats()):
+		_sfx(&"bet_win" if panel.verdict(spot) == SideBetPanel.Verdict.WON else &"bet_lose")
 
 ## Die Rundenbilanz, gegen die die Nebenwetten laufen - EINE Quelle für Live-
 ## Fortschritt und Abrechnung ("cleared" setzt nur die Abrechnung dazu).
@@ -12609,13 +10940,13 @@ func _play_round_clear_payout(stages: int) -> void:
 func _play_round_end_charm_ceremony(ids: Array[String], penny_basis: int) -> void:
 	var amounts := {}
 	for entry in CharmEffects.round_end_income_entries(run.money, penny_basis, ids,
-			run.old_penny_payouts, run.owned_packs.size(), run.farkle_count):
+			run.old_penny_payouts, run.owned_packs.size()):
 		amounts[int(entry["charm_index"])] = int(entry["amount"])
 	var encore_copy := 0
 	for j in ids.size():
 		match ids[j]:
 			Charm.INTEREST_PENNY, Charm.OLD_PENNY, Charm.EMERGENCY_FUND, \
-					Charm.DEPOSIT_SHELF, Charm.FUMBLE_PENSION:
+					Charm.DEPOSIT_SHELF:
 				if amounts.has(j):
 					await _play_charm_money_payout(j, amounts[j])
 			Charm.STAMP_MACHINE:
@@ -12722,7 +11053,7 @@ func _book_money_packet_on_arrival(travel: float, value: int, _chip_color: Color
 		if table_screen.treasure_window != null:
 			table_screen.treasure_window.glint())
 
-## Geld EINER Zündung (Goldseite, Seelen-Geld): die Summe fährt als ECHTE
+## Geld EINER Zündung (Goldseite, Essenz-Geld): die Summe fährt als ECHTE
 ## Chip-Pakete dicht gestaffelt AUS DER GRUBE über die Zug-Bahn ins Chip-Tray,
 ## jedes bucht seinen Wert bei Ankunft. Bewusst nicht abgewartet - die nächste
 ## Zündung muss nur NACH dem Start kommen, nicht nach der Ankunft.
@@ -13151,11 +11482,15 @@ func _sync_pot() -> void:
 	if _pot_shown.has("gems"):
 		view["gems"] = _pot_shown["gems"]
 	# Liegt eine Karte oder Wahl auf dem Boden, deckt das Glas ganz: sonst liest sie sich über den Gems nicht.
-	pot_floor.set_cover(_boss_offer_open() or _rig_choice_open() or _pit_bet_offer_open() or _sheet_hides_pit())
+	var covered := _boss_offer_open() or _rig_choice_open() or _pit_bet_offer_open() or _sheet_hides_pit()
+	pot_floor.set_cover(covered)
+	view["fumbles"] = _pot_shown.get("fumbles", 0)
+	view["threat"] = has_rolled_current_hand and phase == Phase.IDLE and not log_open and not _reroll_slots().is_empty()
 	pot_counter.seat(view)
 	pot_counter.visible = not _pit_screen_covered()
 	if pot_loot != null:
 		pot_loot.seat(_pot_loot_state())
+		pot_loot.visible = not covered  # ihre hellen Ziffern stächen sonst durch die Karten
 	if table_screen.pot_table_window != null:
 		table_screen.pot_table_window.seat(_pot_take if not _pot_take.is_empty() else _pot_shown)
 	next_ware.visible = table_screen.goal_bar.visible
@@ -13173,6 +11508,19 @@ func _dice_over_pit() -> Array[Vector3]:
 
 func _pit_dice_lie() -> bool:
 	return dice != null and not dice.visible_slot_defs().is_empty()
+
+## Der gebuchte Topf ohne die Wett-Gewinne, die noch nicht aus dem Einlauf gefallen sind.
+func _pot_view() -> Dictionary:
+	if run == null:
+		return {}
+	var view := run.pot_state()
+	if not _bet_loot_held.is_empty():
+		var held := {}
+		for item in _bet_loot_held:
+			held[PotLootBody.key_of(item)] = true
+		view["loot"] = (view["loot"] as Array).filter(func(item: Dictionary) -> bool:
+			return not held.has(PotLootBody.key_of(item)))
+	return view
 
 ## Was die Beute zeigt: im Becken der Stand unter dem Glas, beim Nehmen der Stand der Zeremonie.
 func _pot_loot_state() -> Dictionary:
@@ -13193,10 +11541,12 @@ func _pot_hard() -> void:
 	_pot_holding = false
 	if pot_blob != null:
 		pot_blob.seat({"mode": PotBlobBody.MODE_OFF}, true)
-	_pot_shown = run.pot_state() if run != null else {}
+	_bet_loot_held.clear()
+	_pot_shown = _pot_view()
 	# Laufwechsel: zurückgehaltene Stempel gehörten dem alten Lauf.
 	_pot_withheld.clear()
 	_pot_money_held = false
+	_pot_banks_held = 0
 	_pot_take_hard()
 	if pot_floor != null:
 		pot_floor.seat(_pot_shown, true)
@@ -13213,7 +11563,7 @@ func _play_pot_deposits(receipts: Array[Dictionary]) -> void:
 		_release_pot_drops()
 
 func _release_pot_drops() -> void:
-	_pot_shown = run.pot_state()
+	_pot_shown = _pot_view()
 	pot_floor.seat(_pot_shown)
 	var launched := run
 	for receipt in _pot_drops:
@@ -13231,12 +11581,13 @@ func _release_pot_drops() -> void:
 	_pot_drops.clear()
 	_sfx(&"energy_gain")
 
-## Fumble (gebucht): die verlorenen Gems fallen durch den Abfluß.
+## Fumble (gebucht): die verlorenen Gems und Stücke fallen durch den Abfluß (die Stücke läßt die Beute selbst los).
 func _play_pot_fumble(booking: Dictionary) -> void:
 	_pot_drops.clear()
 	var lost: Dictionary = booking.get("pot_lost", {})
-	_pot_shown = run.pot_state()
-	if PotReadoutView.total_of(PotReadoutView.counts_of(lost)) <= 0 or pot_floor == null:
+	_pot_shown = _pot_view()
+	if pot_floor == null or (PotReadoutView.total_of(PotReadoutView.counts_of(lost)) <= 0
+			and (booking.get("loot_lost", []) as Array).is_empty()):
 		return
 	pot_floor.seat(_pot_shown)
 	pot_floor.drain(lost)
@@ -13255,8 +11606,8 @@ func _pot_wait(seconds: float, launched: GameRun) -> bool:
 ## Nach dem Boss-Sieg, vor dem Kassieren (grant_boss_reward stellt pot_payout_pending): Kamera an die
 ## Grube, die Einzahlung des Bosses fällt, dann bucht take_pot ALLES in einem Zug; die Zeremonie zeigt
 ## nur: die Beute steigt aufs Glas, die Gems verschmelzen zum Licht, das seine Gewinne von oben nach
-## unten auswirft, die Namen stehen, dann gehen alle ihre Wege und der Rest fällt zurück. Was nicht in zwei
-## Reihen paßt, kommt in Gruppen. Ein Klick springt ans Ende; ohne Beute und Gewinne bleibt alles liegen.
+## unten auswirft, die Namen stehen, dann gehen alle ihre Wege; der Rest glimmt im Ring aus. Was nicht in zwei
+## Reihen paßt, kommt in Gruppen. Ein Klick springt ans Ende; ohne Beute und Gewinne glimmen nur die Gems aus.
 func _pot_payout_hold() -> void:
 	if run == null or not run.pot_payout_pending:
 		return
@@ -13287,7 +11638,9 @@ func _pot_payout_hold() -> void:
 	var loot: Array = receipt.get("loot", [])
 	var prizes: Array = receipt.get("prizes", [])
 	if loot.is_empty() and prizes.is_empty():
-		_pot_ceremony_hard()
+		await _pot_wait(_pot_expire(), launched)
+		if run == launched:
+			_pot_ceremony_hard()
 		return
 	_pot_take = {"loot": loot.duplicate(), "shelf": [], "plan": [],
 		"counts": PotPayTableView.counts_of(before), "take_value": PotPayTableView.worth_of(before), "spend": true}
@@ -13305,7 +11658,7 @@ func _pot_take_show(receipt: Dictionary, before: Dictionary, launched: GameRun) 
 	var loot := PotLootBody.gather(receipt["loot"])
 	var prizes: Array = receipt["prizes"]
 	var all := loot + prizes
-	var worth := int(before.get("take_value", 0))
+	var worth := PotPrize.spent(prizes)
 	var left := worth
 	for first in range(0, all.size(), PotLootBody.SHELF_PAGE):
 		var last := mini(first + PotLootBody.SHELF_PAGE, all.size())
@@ -13314,7 +11667,7 @@ func _pot_take_show(receipt: Dictionary, before: Dictionary, launched: GameRun) 
 		if not risen.is_empty() and not await _pot_raise(risen, launched):
 			return false
 		if last > loot.size() and worth > 0:
-			if left == worth and not await _pot_merge(worth, before, launched):
+			if left == worth and not await _pot_merge(worth, before, int(receipt.get("left", 0)), launched):
 				return false
 			for i in range(maxi(first, loot.size()), last):
 				_pot_eject(all[i], i - first, i - loot.size(), left, worth, before)
@@ -13351,11 +11704,11 @@ func _pot_raise(risen: Array, launched: GameRun) -> bool:
 	_sfx(&"part_move")
 	return await _pot_step(rise, launched)
 
-## Alle Gems verschmelzen über der Mitte zum Licht.
-func _pot_merge(worth: int, before: Dictionary, launched: GameRun) -> bool:
+## Was die Gewinne kosten, verschmilzt über der Mitte zum Licht; der Rest (rest Gems) bleibt im Ring liegen.
+func _pot_merge(worth: int, before: Dictionary, rest: int, launched: GameRun) -> bool:
 	pot_blob.global_position = pot_floor.merge_world()
-	_pot_shown = run.pot_state()
-	_pot_shown["gems"] = Pot.empty_gems()
+	_pot_shown = _pot_view()
+	_pot_shown["gems"] = _gems_worth(before.get("gems", {}), rest)
 	pot_floor.seat(_pot_shown)
 	pot_floor.merge()
 	_sfx(&"pack_open")
@@ -13364,6 +11717,23 @@ func _pot_merge(worth: int, before: Dictionary, launched: GameRun) -> bool:
 		return false
 	pot_blob.seat({"mode": PotBlobBody.MODE_GLOW, "value": worth, "gems": before.get("gems", {})})
 	return await _pot_step(PotFloorBody.MERGE_END - lead, launched)
+
+## Liegende Gems für höchstens worth, die großen zuerst (nur Anzeige).
+static func _gems_worth(gems: Dictionary, worth: int) -> Dictionary:
+	var out := Pot.empty_gems()
+	var denoms: Array = gems.keys()
+	denoms.sort()
+	denoms.reverse()
+	for denom: int in denoms:
+		out[denom] = mini(int(gems[denom]), worth / denom)
+		worth -= int(out[denom]) * denom
+	return out
+
+## Der Rest verfällt (gebucht): er glimmt im Ring aus. Dauer.
+func _pot_expire() -> float:
+	_pot_shown = _pot_view()
+	pot_floor.seat(_pot_shown)
+	return pot_floor.fade()
 
 ## Das Licht wirft einen Gewinn auf Platz slot der Reihen; die Zeile der Gewinntafel zählt herunter.
 func _pot_eject(prize: Dictionary, slot: int, serial: int, left: int, worth: int, before: Dictionary) -> void:
@@ -13392,11 +11762,12 @@ func _pot_step(seconds: float, launched: GameRun) -> bool:
 		return false
 	return true
 
-## Folge 5 und 6: Riegel ins Lager, Module bleiben in der Grube-Reihe, Charms stehen schon im Projektor;
-## was vom Licht bleibt, fällt als Gems aus dem Einlauf zurück.
+## Folge 5 und 6: Riegel ins Lager, Powerbanks in die Akku-Bank, Module bleiben in der Grube-Reihe, Charms
+## stehen schon im Projektor; was an Gems übrig ist, glimmt im Ring aus.
 func _pot_send_home(receipt: Dictionary) -> void:
 	table_screen.set_pit_prize_labels([])
 	_pot_stamps_home()
+	_pot_banks_home()
 	_keep_pot_parts(receipt.get("parts", []))
 	_release_pot_money()
 	_play_pit_energy_volley(int(receipt.get("energy", 0)))
@@ -13404,17 +11775,37 @@ func _pot_send_home(receipt: Dictionary) -> void:
 	var left_state := run.pot_state()
 	_pot_take["counts"] = PotPayTableView.counts_of(left_state)
 	_pot_take["take_value"] = PotPayTableView.worth_of(left_state)
-	if int(receipt.get("left", 0)) > 0 and not (receipt["prizes"] as Array).is_empty():
-		pot_blob.seat({"mode": PotBlobBody.MODE_BURST, "value": int(receipt["left"]), "at": pot_floor.merge_world(),
-			"gems": run.pot.gems.duplicate()})
-		_pot_shown = run.pot_state()
-		pot_floor.seat(_pot_shown)
-		pot_floor.drop()
-	else:
-		pot_blob.seat({"mode": PotBlobBody.MODE_OFF}, true)
+	pot_blob.seat({"mode": PotBlobBody.MODE_OFF}, true)
+	_pot_expire()
 	_sfx(&"pack_confirm")
 
-## Stempel und Seelen auf dem Glas fliegen ins Lager.
+## Powerbanks fliegen vom Glas in ihr Rack; ohne Platz auf dem Glas (hart) stecken sie einfach.
+func _pot_banks_home() -> void:
+	if _pot_banks_held <= 0:
+		return
+	var points: Array[Vector3] = []
+	if pot_loot != null:
+		for point: Dictionary in pot_loot.shelf_points():
+			if String(point["item"].get("kind", "")) == PotPrize.ITEM_POWERBANK:
+				points.append(point["at"])
+	while _pot_banks_held > 0:
+		_pot_banks_held -= 1
+		_sync_capacitor()
+		if energy_bank != null and not points.is_empty():
+			energy_bank.fly_in(points.pop_front())
+	if table_screen != null and table_screen.hub != null and run != null:
+		table_screen.hub.set_energy_display(run.energy, run.energy_cap())
+
+## Der harte Weg: die Akku-Bank zeigt den gebuchten Speicher.
+func _pot_banks_hard() -> void:
+	if _pot_banks_held <= 0 or run == null:
+		return
+	_pot_banks_held = 0
+	_sync_capacitor()
+	if table_screen != null and table_screen.hub != null:
+		table_screen.hub.set_energy_display(run.energy, run.energy_cap())
+
+## Stempel und Essenzen auf dem Glas fliegen ins Lager.
 func _pot_stamps_home() -> void:
 	var workshop: WorkshopView = table_screen.workshop_window
 	for point: Dictionary in pot_loot.shelf_points():
@@ -13456,7 +11847,7 @@ func _show_pot_prize_labels() -> void:
 		var item: Dictionary = point["item"]
 		var foot: Vector2 = point["foot"]
 		var under := (point["at"] as Vector3) - Vector3(foot.x * 0.5 + POT_LABEL_GAP, 0.0, 0.0)
-		entries.append({"text": PotPayTableView.item_name(item), "color": Pack.rarity_color(int(item.get("tier", 0))),
+		entries.append({"text": PotPrize.item_name(item), "color": Pack.rarity_color(int(item.get("tier", 0))),
 			"center": table_screen.world_to_pixel(under), "width": float(point["width"]) * ppw})
 	table_screen.set_pit_prize_labels(entries)
 
@@ -13468,7 +11859,7 @@ func _pot_ceremony_hard() -> void:
 	if pot_blob != null:
 		pot_blob.seat({"mode": PotBlobBody.MODE_OFF}, true)
 	if pot_floor != null and run != null:
-		_pot_shown = run.pot_state()
+		_pot_shown = _pot_view()
 		pot_floor.seat(_pot_shown)
 		pot_floor.settle_hard()
 	_pot_take_hard()
@@ -13476,6 +11867,7 @@ func _pot_ceremony_hard() -> void:
 ## Beute, Namen, Tafel und zurückgehaltene Stempel auf den gebuchten Stand.
 func _pot_take_hard() -> void:
 	_pot_take = {}
+	_pot_banks_hard()
 	_release_pot_money()
 	if table_screen != null:
 		table_screen.set_pit_prize_labels([])
@@ -13509,11 +11901,16 @@ func _release_pot_money() -> void:
 	_on_money_changed(run.money)
 	_money_comet_origin = Vector2.INF
 
-## Bucht Beute und Gewinne (Buchung vor dem Licht); Stempel und Seelen bleiben zurückgehalten, bis sie
+## Bucht Beute und Gewinne (Buchung vor dem Licht); Stempel und Essenzen bleiben zurückgehalten, bis sie
 ## vom Glas ins Lager fliegen, das Geld, bis die Chips gehen (_release_pot_money).
 func _book_pot_take() -> Dictionary:
 	_pot_money_held = true
+	# Schon vor der Buchung gehalten: energy_changed zeigte den neuen Einschub sonst sofort.
+	for item: Dictionary in run.pot.loot + run.pot_prizes:
+		if String(item.get("kind", "")) == PotPrize.ITEM_POWERBANK and run.energy_cap() < GameRun.ENERGY_CAP_LIMIT:
+			_pot_banks_held += 1
 	var receipt := run.take_pot()
+	_pot_banks_held = int(receipt.get("powerbanks", 0))
 	if receipt.is_empty():
 		_sfx(&"ui_denied")
 		return receipt
@@ -14161,7 +12558,7 @@ func _play_rig_round_begin() -> void:
 		var from := _rig_flash(Expansion.BACKUP, Patch.ARCHIVE)
 		table_screen.press_meteor(from, table_screen.pit_window.position + table_screen.pit_window.size * 0.5,
 			CasinoStyle.MONEY)
-		_pot_shown = run.pot_state()
+		_pot_shown = _pot_view()
 	var notes := RigTable.round_begin_notes(report, run.last_wraparound)
 	if notes.is_empty():
 		return
@@ -14190,7 +12587,7 @@ func _play_rebooking_energy(count: int) -> void:
 
 var _leg_clear_shown := ""
 
-## Live-System: die neue Etappe beginnt mit leerem Topf; die Ware stürzt einmal sichtbar weg.
+## Live-System: die neue Etappe beginnt mit leerem Topf; die Gems glimmen einmal sichtbar aus.
 func _play_leg_pot_clear() -> void:
 	var mark := "%d:%d" % [run.get_instance_id(), run.bosses_beaten]
 	if run.last_leg_pot_cleared.is_empty() or _leg_clear_shown == mark or pot_floor == null:
@@ -14199,9 +12596,9 @@ func _play_leg_pot_clear() -> void:
 	_rig_flash(Expansion.BACKUP, Patch.LIVE_SYSTEM)
 	_rig_shout(Expansion.BACKUP, "LIVE-SYSTEM", CasinoStyle.RED)
 	_pot_drops.clear()
-	_pot_shown = run.pot_state()
+	_pot_shown = _pot_view()
 	pot_floor.seat(_pot_shown)
-	pot_floor.drain(run.last_leg_pot_cleared)
+	pot_floor.fade()
 
 ## Ein additiver Schritt einer Expansion in der Zählung: Maschine blitzt, Licht fährt in Basis und Mult.
 func _play_rig_step(step: Dictionary) -> bool:
@@ -15057,7 +13454,7 @@ func _sync_pot_loot_info() -> void:
 	if item.is_empty():
 		_hide_pit_module_info()
 		return
-	_show_pit_info(PotPayTableView.item_name(item), PotPayTableView.item_body(item),
+	_show_pit_info(PotPrize.item_name(item), PotPayTableView.item_body(item),
 		Pack.rarity_color(int(item.get("tier", 0))))
 
 ## Die Auskunft der Grube an ihrem Platz links der Reihe.

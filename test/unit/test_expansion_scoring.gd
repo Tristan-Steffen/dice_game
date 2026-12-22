@@ -518,7 +518,7 @@ func test_recursion_plan_is_mirrored_by_every_run() -> void:
 # --- Deckung: Schrittliste == Wertung für zufällige Rigs ---------------------------
 
 const SWEEP_CHARMS := [Charm.RABBITS_FOOT, Charm.ECHO_CHAMBER, Charm.WATERFALL, Charm.DOUBLE_BOTTOM,
-	Charm.EQUALIZER, Charm.FULL_COUNTER, Charm.METRONOME, Charm.SIX_PACK, Charm.PROTECTION_MONEY]
+	Charm.FULL_COUNTER, Charm.METRONOME, Charm.SIX_PACK, Charm.PROTECTION_MONEY]
 const SWEEP_SOULS := [Essence.ARGON, Essence.XENON, Essence.OXYGEN, Essence.FIREDAMP, Essence.NITROGEN,
 	Essence.QUINTESSENCE, Essence.VARNISH]
 const SWEEP_MATERIALS := ["", "", DieMaterial.RUBY, DieMaterial.AMBER, DieMaterial.GLASS, DieMaterial.BONE,

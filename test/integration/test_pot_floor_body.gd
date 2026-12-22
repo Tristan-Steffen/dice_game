@@ -393,3 +393,18 @@ func test_every_inlet_style_builds_and_launches_into_the_pit() -> void:
 			assert_lt(PotFloorBody.rho_of(Vector2(at.x, at.z), HALF), 1.0, "startet in der Grube")
 			assert_gt(at.y, PotFloorBody.RING_Y, "über dem Kanal")
 			assert_lt((launch[1] as Vector3).x, 0.0, "rollt von der oberen Wand weg")
+
+## Verfallene und verwettete Gems glimmen im Ring aus: keine Fahrt durchs Becken.
+func test_expired_gems_fade_where_they_lie() -> void:
+	var body := _body()
+	body.seat(_state({1: 30, 10: 4}), true)
+	body.seat(_state({1: 10}))
+	var time := body.fade()
+	assert_gt(time, 0.0)
+	assert_eq(body.fading_count(), 24)
+	_run_out(body)
+	assert_eq(body.fading_count(), 0, "danach sind sie fort")
+	body.seat(_state({}))
+	body.fade()
+	body.settle_hard()
+	assert_eq(body.fading_count(), 0, "hart sofort")

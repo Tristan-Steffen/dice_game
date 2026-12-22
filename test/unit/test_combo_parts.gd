@@ -350,9 +350,3 @@ func test_buying_a_secret_part_stashes_it():
 	assert_eq(run.pending_parts.size(), 1)
 	assert_true(run.pending_parts[0].secret)
 
-func test_the_superconductor_cuts_the_energy_price_too():
-	var offer := run._secret_part_offer()
-	var plain := run.secret_offer_price(offer)
-	run.owned_charms.append(Charm.superconductor())
-	assert_lte(run.secret_offer_price(offer), plain)
-	assert_eq(run.secret_offer_price(offer), CharmEffects.part_price(int(offer[GameRun.OFFER_PRICE]), run.charm_ids()))

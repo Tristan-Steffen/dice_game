@@ -12,7 +12,7 @@ Alles am Würfel selbst: Körper, Seiten, Physik der Grube, der Vorrat und das A
 ## Die Ziffer
 - **Die ZAHL gewinnt**: das `Label3D` liegt vor dem Material (`LABEL_LIFT`), schreibt mit `ALPHA_CUT_OPAQUE_PREPASS` Tiefe und schneidet mit seinem schwarzen Saum (`LABEL_OUTLINE_*`, `LABEL_ALPHA_SCISSOR`) jede Linie dahinter weg. Es schneidet der Prepass, nicht die Breite des Saums.
 - `DIGIT_SHARE` trägt `LABEL_PIXEL_SIZE` und `LABEL_FIT_EXTENT` gemeinsam, sonst schrumpfen ein- und dreistellige Zahlen verschieden. Schrift ist überall `NUMBER_FONT`, auch im 2D-Netz; geschrieben wird über `write_value`.
-- `effects_muted` schweigt Seelen-Funken und Lichtlache (der Vorrat unter dem Raster), nicht Körper und Ziffern.
+- `effects_muted` schweigt Essenz-Funken und Lichtlache (der Vorrat unter dem Raster), nicht Körper und Ziffern.
 
 ## Material und Stufe
 - **Die Stufe ist eine ZAHL von Terrassen** (Plan `docs/plan_material_stufen.md` 3.4): jede mit eigener FORM: Stufe 1 flaches Quadrat, Stufe 2 ein Achteck darauf, Stufe 3 ein Kreis auf dem dunkler gelegten Achteck (`under`); auf Distanz liest die Form, nicht der Ring. Maße und Formen allein aus `DieMaterial` (`INLAY_GAP`, `TERRACE_EDGES`, `TERRACE_SIDES`, `terrace_outline`), 3D wie 2D. Jede Terrasse trägt die Oberfläche IHRER Stufe; **nur die Stufe 3 bewegt sich** (Kreis, glühender Saum mit kreisenden Funken und Schein aufs Achteck: `medal_light`, Farbe `aura`, über 1 für den Bloom; hinter der Ziffer bleibt der Kreis dunkler), Stufe 1 und 2 stehen immer still. Keine Zier, keine Rahmen, keine Ecken.
@@ -29,5 +29,5 @@ Alles am Würfel selbst: Körper, Seiten, Physik der Grube, der Vorrat und das A
 Plan `docs/plan_wuerfel_abwicklung.md`, Brett `docs/plan_block_brett.md`, Test `test/integration/test_die_bloom.gd`.
 - Sechs Platten an Scharnieren nach `DieNet.LAYOUT`: geschlossener Würfel → flaches Kreuz → SPALTE des Bretts (Reihe r = Seite `DieNet.LINE[r]`). Die Pose ist eine REINE Funktion zweier Anteile (`share`, `line_share`); die Spalte gibt es nur bei ganz offenem Kreuz, `close` geht den Weg zurück.
 - `open`/`close` schreiben den Endzustand zuerst, `settle(to_open)` ist der harte Weg, `close_time` die wahre Dauer samt Spalte. `is_open()` heißt Kreuz UND Spalte.
-- `cell_center`, `socket_offset` und `orb_position` folgen der Spalte; die Seele schwebt als Kugel eine Zelle über Reihe 0.
+- `cell_center`, `socket_offset` und `orb_position` folgen der Spalte; die Essenz schwebt über dem Kreuz als Kugel und taucht in der Spalte eine Zelle über Reihe 0 in die Ampulle der Bank (`orb_shown` dann falsch). `pour` läßt eine neue Essenz durch die Kantenrahmen laufen.
 - Je Platte `set_plate_lift`, `set_plate_rim`, `reset_plate`, `strike` (der Schlag beim Prägen).

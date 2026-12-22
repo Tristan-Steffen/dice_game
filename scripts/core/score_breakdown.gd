@@ -181,7 +181,7 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 				hands_taken == 0, in_combination, chip, ends.x, ends.y)
 			face_count = MaterialEffects.face_trigger_count(dice[i], charm_ids, int(passed.get(i, 0))
 				+ MaterialEffects.quartz_activations(face_material, MaterialEffects.level_in(info)), essence_ids)
-		# Manometer: wie oft die SEELE wirkt - Krit, Wachstum und Glieder.
+		# Manometer: wie oft die ESSENZ wirkt - Krit, Wachstum und Glieder.
 		var essence_repeat := EssenceEffects.essence_repeat_count(i, eye_slots, essences, charm_ids)
 		# Röntgenlicht: sein Glied feuert je Würfel-Trigger - wie in DiceScoring.
 		var essence_links := DiceScoring.essence_link_groups(ctx, i, die_count, essence_repeat,
@@ -197,7 +197,7 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 		# PHYSISCHEN Wert (raw) ZWISCHEN den Zündungen, die Verwandlung liegt als
 		# Linse darüber. Augen, Mult-Material und Material-Krit rechnen je Zündung
 		# neu, alles andere bleibt. Die Kopfzeile trägt die ERSTE Zündung.
-		var eye := EssenceEffects.eye_value_of(essence_ids, CharmEffects.eye_value(dice[i], charm_ids), charm_ids)
+		var eye := EssenceEffects.eye_value_of(essence_ids, dice[i], charm_ids)
 		var once_mult := 0
 		var step_crit := 1.0
 		var first_firing := true
@@ -207,7 +207,7 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 			var firings: Array[Dictionary] = []
 			for f in (face_count if t < die_count else rig_more):
 				var shown := DiceScoring.shown_value(running_values[i], charm_ids, essence_ids)
-				var eye_now := EssenceEffects.eye_value_of(essence_ids, CharmEffects.eye_value(shown, charm_ids), charm_ids) \
+				var eye_now := EssenceEffects.eye_value_of(essence_ids, shown, charm_ids) \
 					+ EssenceEffects.trigger_eye_bonus_of(essence_ids, triggers) \
 					+ EssenceEffects.combo_part_base_of(essence_ids, part_count) \
 					+ EssenceEffects.discard_eye_bonus_of(essence_ids, discard_values, charm_ids) \
@@ -382,7 +382,7 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 				var link_value := CharmEffects.transform_value(int(link["value"]), charm_ids)
 				var link_material := String(link["material"])
 				var link_level := int(link.get("level", 1))
-				var link_eye := CharmEffects.eye_value(link_value, charm_ids)
+				var link_eye := link_value
 				triggers += 1
 				var link_base_once := 0.0
 				var link_mult_once := 0
@@ -735,4 +735,4 @@ static func _eye_charm_indices(value: int, charm_ids: Array[String]) -> Array[in
 	return result
 
 static func _eye_contribution(value: int, charm_ids: Array[String]) -> int:
-	return CharmEffects.eye_value(CharmEffects.shown_by_charms(value, charm_ids), charm_ids)
+	return CharmEffects.shown_by_charms(value, charm_ids)

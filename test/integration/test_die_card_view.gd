@@ -1,5 +1,5 @@
 extends GutTest
-## Die WÜRFEL-AUSKUNFT: Seele mit Element-Kachel, Seiten nach Augenzahl gruppiert in der
+## Die WÜRFEL-AUSKUNFT: Essenz mit Element-Kachel, Seiten nach Augenzahl gruppiert in der
 ## Farbe ihres Materials, Summe und Schnitt.
 
 var card: DieCardView
@@ -25,7 +25,7 @@ func test_every_essence_has_a_symbol_and_a_number() -> void:
 		seen[Essence.symbol_of(essence.id)] = true
 	assert_eq(Essence.symbol_of(Essence.SODIUM_VAPOR), "Na")
 	assert_eq(Essence.number_of(Essence.SODIUM_VAPOR), 11)
-	assert_eq(Essence.number_of(""), -1, "ohne Seele keine Zahl")
+	assert_eq(Essence.number_of(""), -1, "ohne Essenz keine Zahl")
 
 func test_faces_group_by_value() -> void:
 	var groups := DieCardView.face_groups(_die())
@@ -43,7 +43,7 @@ func test_effect_splits_its_value_from_the_words() -> void:
 	assert_eq(DieCardView.effect_parts("+$1 je Mitwürfel"), ["+$1", FaceCardView.KIND_MONEY,
 		"je Mitwürfel"])
 	assert_eq(DieCardView.effect_parts("+4 Mult je Seite")[1], FaceCardView.KIND_MULT)
-	assert_eq(DieCardView.effect_parts("borgt die Nachbar-Seelen")[0], "", "ohne Zahl spricht der Satz")
+	assert_eq(DieCardView.effect_parts("borgt die Nachbar-Essenzen")[0], "", "ohne Zahl spricht der Satz")
 
 func test_the_card_names_the_soul_once() -> void:
 	card.show_die(_die(Essence.SODIUM_VAPOR))
@@ -52,8 +52,8 @@ func test_the_card_names_the_soul_once() -> void:
 		if (label as Label).text == "Natriumdampf":
 			names += 1
 	assert_eq(names, 1, "der Name steht genau einmal")
-	assert_eq((card.get_node("Seele/Kachel/Kuerzel") as Label).text, "Na")
-	assert_eq((card.get_node("Seele/Kachel/Ordnungszahl") as Label).text, "11")
+	assert_eq((card.get_node("Essenz/Kachel/Kuerzel") as Label).text, "Na")
+	assert_eq((card.get_node("Essenz/Kachel/Ordnungszahl") as Label).text, "11")
 	assert_eq((card.get_node("Summe/Wert") as Label).text, "22")
 	assert_eq((card.get_node("Schnitt/Wert") as Label).text, "3,7")
 
@@ -69,18 +69,18 @@ func test_a_lit_pip_wears_its_material() -> void:
 
 func test_a_soulless_die_says_normal() -> void:
 	card.show_die(_die())
-	assert_eq((card.get_node("Seele/Name") as Label).text, WorkshopInfoView.SOULLESS)
+	assert_eq((card.get_node("Essenz/Name") as Label).text, WorkshopInfoView.SOULLESS)
 
-## VERGLEICH: beide Seelen untereinander, die Seiten des neuen gefüllt und golden umrissen,
+## VERGLEICH: beide Essenzen untereinander, die Seiten des neuen gefüllt und golden umrissen,
 ## wo der alte sie trug, die Änderung je Ziffer, Summe und Schnitt mit dem alten Wert.
 func test_compare_overlays_both_dice() -> void:
 	var old := _die("", [1, 2, 3, 4, 5, 6])
 	var fresh := _die(Essence.SODIUM_VAPOR, [5, 5, 5, 4, 6, 6])
 	card.show_compare(old, fresh)
 	assert_true(card.comparing())
-	assert_not_null(card.get_node_or_null("SeeleJetzt"), "die alte Seele")
-	assert_not_null(card.get_node_or_null("SeeleNeu"), "die neue Seele")
-	assert_null(card.get_node_or_null("Seele"))
+	assert_not_null(card.get_node_or_null("EssenzJetzt"), "die alte Essenz")
+	assert_not_null(card.get_node_or_null("EssenzNeu"), "die neue Essenz")
+	assert_null(card.get_node_or_null("Essenz"))
 	var faces := card.get_node("Seiten")
 	# Ziffern 1..6: die 5 ist Zeile 4, der neue trägt sie dreimal, der alte einmal.
 	assert_eq((faces.get_node("Aenderung4") as Label).text, "+2")
@@ -98,7 +98,7 @@ func test_a_tall_card_never_breaks_a_word() -> void:
 	card.size = Vector2(360, 360)
 	for essence: Essence in Essence.all():
 		card.show_die(_die(essence.id))
-		var label := card.get_node("Seele/Platte/Wirkung") as Label
+		var label := card.get_node("Essenz/Platte/Wirkung") as Label
 		var px := label.get_theme_font_size("font_size")
 		for word in label.text.split(" "):
 			assert_lte(label.get_theme_font("font").get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x,

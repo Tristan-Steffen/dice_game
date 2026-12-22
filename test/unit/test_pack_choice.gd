@@ -1,6 +1,6 @@
 extends GutTest
 ## Die PAKET-AUSWAHL: drei Optionen, eine Wahl, Öffnen beim KAUF, Bestätigen, Neu mischen
-## und die Charms - für Karten- und Seelen-Pakete.
+## und die Charms - für Karten- und Essenz-Pakete.
 
 var run: GameRun
 
@@ -98,90 +98,6 @@ func test_reshuffle_needs_energy() -> void:
 	var choice := _buy_open(CardPack.make(CardPack.SORT_NUMBER), 0, _rng(1))
 	assert_false(run.reshuffle_pack_choice(choice))
 
-func test_reshuffle_charm_is_free_once_per_round() -> void:
-	run.energy = 0
-	run.owned_charms.append(Charm.reshuffle())
-	var first := _buy_open(CardPack.make(CardPack.SORT_NUMBER), 0, _rng(1))
-	assert_eq(run.pack_reshuffle_cost(first), 0)
-	assert_true(run.reshuffle_pack_choice(first))
-	run.confirm_pack_choice(first, [])
-	var second := _buy_open(CardPack.make(CardPack.SORT_NUMBER), 0, _rng(2))
-	assert_eq(run.pack_reshuffle_cost(second), GameRun.PACK_RESHUFFLE_ENERGY,
-		"der Gratis-Neuwurf ist verbraucht")
-	run.apply_round_start_charms()
-	assert_eq(run.pack_reshuffle_cost(second), 0, "neue Runde, neuer Gratis-Neuwurf")
-
-# --- Charms -----------------------------------------------------------------------------
-
-func test_album_pays_per_opened_pack() -> void:
-	run.owned_charms.append(Charm.album())
-	_buy_open(CardPack.make(CardPack.SORT_NUMBER), 9)
-	assert_eq(run.money, 500 - 9 + GameRun.ALBUM_MONEY)
-	run.purchase_module_pack(ModulePack.make(0), 10)
-	assert_eq(run.money, 500 - 9 - 10 + 2 * GameRun.ALBUM_MONEY, "auch das Modul-Paket")
-
-func test_fine_print_refunds_pack_prices() -> void:
-	for i in 4:
-		run.owned_charms.append(Charm.fine_print())
-	var refunded := false
-	var kept := false
-	for seed_value in 20:
-		var money := run.money
-		var choice := run.purchase_card_pack(CardPack.make(CardPack.SORT_NUMBER), 9, _rng(seed_value))
-		assert_not_null(choice, "erstattet oder nicht: geöffnet wird immer")
-		if run.last_card_pack_refund == 9:
-			refunded = true
-			assert_eq(run.money, money, "voll zurück")
-		else:
-			kept = true
-			assert_eq(run.money, money - 9)
-		run.pending_pack_choices.clear()
-	assert_true(refunded, "das Kleingedruckte erstattet den Paketpreis")
-	assert_true(kept, "aber nicht immer")
-
-# --- Nebenwetten -------------------------------------------------------------------------
-
-func test_side_bet_pays_one_soul_pack() -> void:
-	var bet := SideBet.new()
-	bet.stake = 12
-	bet.odds = SideBet.ODDS_HARD
-	bet.payout_kind = SideBet.Payout.DICE_PACK
-	var soul_pack := bet.reward_soul_pack()
-	assert_not_null(soul_pack)
-	assert_true(soul_pack.is_soul())
-	assert_lte(soul_pack.price, bet.payout_value(), "der Preis passt in den Gewinnwert")
-	assert_same(bet.reward_soul_pack(), soul_pack, "Knopf und Abrechnung meinen dasselbe")
-	assert_eq(bet.reward_label(), "1 %s" % soul_pack.display_name)
-	run._pay_side_bet(bet, 1.0)
-	assert_not_null(bet.awarded_choice, "der Gewinn öffnet sofort")
-	assert_same(run.current_pack_choice(), bet.awarded_choice)
-	assert_true(bet.awarded_choice.is_souls())
-	assert_true(bet.awarded_choice.from_bet)
-
-func test_side_bet_card_pack_opens_a_choice() -> void:
-	var bet := SideBet.new()
-	bet.stake = 12
-	bet.odds = SideBet.ODDS_HARD
-	bet.payout_kind = SideBet.Payout.CARD_PACK
-	bet.reward_card_pack_sort = CardPack.SORT_MATERIAL
-	run._pay_side_bet(bet, 1.0)
-	assert_not_null(bet.awarded_choice, "geöffnet")
-	assert_false(bet.awarded_choice.is_souls())
-	assert_eq(run.owned_packs.size(), 0, "die Karten kommen erst mit der Wahl")
-
-func test_side_bet_packs_queue_one_after_another() -> void:
-	var choices: Array = []
-	for i in 2:
-		var bet := SideBet.new()
-		bet.stake = 12
-		bet.odds = SideBet.ODDS_HARD
-		bet.payout_kind = SideBet.Payout.CARD_PACK
-		bet.reward_card_pack_sort = CardPack.SORT_NUMBER
-		run._pay_side_bet(bet, 1.0)
-		choices.append(bet.awarded_choice)
-	assert_eq(run.pending_pack_choices.size(), 2)
-	assert_same(run.current_pack_choice(), choices[0], "das erste zuerst")
-
 # --- Öffnen beim KAUF ---------------------------------------------------------------------
 
 func test_purchase_opens_at_once() -> void:
@@ -191,7 +107,6 @@ func test_purchase_opens_at_once() -> void:
 	assert_not_null(choice)
 	assert_same(run.current_pack_choice(), choice, "die Auswahl wartet")
 	assert_eq(choice.rarity, Pack.RARITY_RARE)
-	assert_false(choice.from_bet)
 	assert_ne(choice.pack, offer, "die Auslage behält ihr Angebot")
 
 func test_purchases_queue_their_choices() -> void:
@@ -211,7 +126,7 @@ func test_a_new_run_has_no_open_choice() -> void:
 	var fresh := GameRun.new_run()
 	assert_true(fresh.pending_pack_choices.is_empty())
 
-# --- Seelen-Pakete ------------------------------------------------------------------------
+# --- Essenz-Pakete ------------------------------------------------------------------------
 
 func test_soul_packs_reshuffle_like_card_packs() -> void:
 	run.energy = 3
@@ -221,9 +136,3 @@ func test_soul_packs_reshuffle_like_card_packs() -> void:
 	assert_eq(choice.options.size(), 3)
 	for card: Pack in choice.options:
 		assert_true(card.targets_die())
-
-func test_side_bet_takes_the_dearest_affordable_rarity() -> void:
-	assert_eq(SideBet.reward_pack_rarity(CardPack.SORT_SOUL, 80), Pack.RARITY_LEGENDARY)
-	assert_eq(SideBet.reward_pack_rarity(CardPack.SORT_SOUL, 50), Pack.RARITY_EPIC)
-	assert_eq(SideBet.reward_pack_rarity(CardPack.SORT_SOUL, 5), Pack.RARITY_COMMON, "nichts bezahlbar: das billigste")
-	assert_eq(SideBet.reward_pack_rarity(CardPack.SORT_SPECIAL, 5), Pack.RARITY_RARE)

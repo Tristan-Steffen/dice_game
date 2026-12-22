@@ -60,15 +60,15 @@ func test_seat_writes_only_changes() -> void:
 
 func test_soul_lights_the_socket_and_engraves() -> void:
 	body.seat(_state(true, Color(1.0, 0.4, 0.2)))
-	assert_ne(body.ring_color(0), PressBenchBody.SOCKET_DARK)
-	assert_eq(body.engraving(0), "Fe 26")
+	assert_ne(body.vial_color(0), PressBenchBody.SOCKET_DARK)
+	assert_eq(body.vial_sign(0), "Fe 26")
 	body.seat(_state(true, null))
-	assert_eq(body.ring_color(0), PressBenchBody.SOCKET_DARK, "ohne Seele dunkel")
+	assert_eq(body.vial_color(0), PressBenchBody.SOCKET_DARK, "ohne Essenz dunkel")
 
 func test_empty_bay_goes_dark() -> void:
 	body.seat(_state(false, Color.RED))
 	assert_eq(body.seam_color(0), PressBenchBody.SEAM_EMPTY)
-	assert_eq(body.engraving(0), "")
+	assert_eq(body.vial_sign(0), "")
 
 func test_settle_hard_rewrites() -> void:
 	body.seat(_state())
@@ -77,33 +77,35 @@ func test_settle_hard_rewrites() -> void:
 	body.seat(_state())
 	assert_eq(body.writes(), before + body.bay_count() + body.reader_count() + 2, "dazu ENTLADEN und der Ruf der Tasten")
 
-## Der Würfel-Geist einer Seelen-Stempel färbt die Fassung; nur der Wechsel schreibt.
+## Der Würfel-Geist einer Essenz-Stempel färbt die Fassung; nur der Wechsel schreibt.
 func test_the_soul_preview_tints_the_socket() -> void:
 	body.seat(_state())
-	var dark := body.ring_color(2)
+	var dark := body.vial_color(2)
 	var writes := body.writes()
 	body.set_soul_preview(2, Essence.ARGON, false)
 	assert_eq(body.writes(), writes + 1)
-	assert_ne(body.ring_color(2), dark, "die Fassung trägt die neue Seele")
-	assert_eq(body.engraving(2), Essence.symbol_of(Essence.ARGON))
-	var hover := body.ring_color(2)
+	assert_ne(body.vial_color(2), dark, "die Fassung trägt die neue Essenz")
+	assert_eq(body.vial_sign(2), Essence.symbol_of(Essence.ARGON))
+	var hover := body.vial_color(2)
 	body.set_soul_preview(2, Essence.ARGON, false)
 	assert_eq(body.writes(), writes + 1, "derselbe Stand schreibt nicht")
 	body.set_soul_preview(2, Essence.ARGON, true)
-	assert_gt(body.ring_color(2).get_luminance(), hover.get_luminance(), "angeheftet heller")
+	assert_gt(body.vial_color(2).get_luminance(), hover.get_luminance(), "angeheftet heller")
 	body.set_soul_preview(2, "", false)
-	assert_eq(body.ring_color(2), dark, "fort ist die gebuchte zurück")
+	assert_eq(body.vial_color(2), dark, "fort ist die gebuchte zurück")
 
-## Der Zünd-Moment: die Seele steht sofort, ein Blitz klingt aus.
+## Der Zünd-Moment: die Essenz steht sofort, dann steigt sie in der Ampulle.
 func test_ignite_writes_the_soul_first_and_flashes() -> void:
 	body.seat(_state())
 	body.ignite_soul(1, Essence.ARGON)
 	assert_true(body.igniting(1))
-	assert_eq(body.engraving(1), Essence.symbol_of(Essence.ARGON), "Endzustand zuerst")
+	assert_lt(body.vial_fill(1), 0.1, "die Ampulle beginnt leer")
+	assert_eq(body.vial_sign(1), Essence.symbol_of(Essence.ARGON), "Endzustand zuerst")
 	for i in 60:
 		body._process(1.0 / 60.0)
-	assert_false(body.igniting(1), "der Blitz ist aus")
-	assert_eq(body.ring_color(1), Color(StampShapeView.soul_glow(Essence.ARGON) * 0.85, 1.0))
+	assert_false(body.igniting(1), "sie ist voll")
+	assert_eq(body.vial_fill(1), 1.0)
+	assert_eq(body.vial_color(1), Color(StampShapeView.soul_glow(Essence.ARGON) * 0.85, 1.0))
 	body.settle_hard()
 	assert_true(body.soul_preview(1).is_empty())
 

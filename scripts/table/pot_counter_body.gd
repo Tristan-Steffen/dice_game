@@ -2,7 +2,8 @@ class_name PotCounterBody
 extends Node3D
 ## Die ZÄHLLEISTE des Topfs: eine Messingplatte, flach auf dem Kopf des Gruben-Rahmens. Links
 ## ein weißes Gem als Probe und das Zählwerk des WERTS aller Gems.
-## Links neben der Platte steht auf dem Rahmen der Hand-Zähler (set_hand).
+## Links neben der Platte stehen auf dem Rahmen der Hand-Zähler (set_hand) und die FUMBLE-LAMPEN:
+## je Fumble der Etappe eine rote, die nächste glimmt, solange ein Neuwurf droht.
 ## Lokal: Ursprung = Mitte der Platte auf dem Rahmen, +X Bild-oben, +Z Bild-rechts.
 
 const VALUE := "value"
@@ -23,6 +24,17 @@ const GEM_TO_WINDOW := {VALUE: 3.05}
 ## Der Hand-Zähler: so hoch die Schrift, so weit links der Plattenmitte endet er höchstens.
 const HAND_HEIGHT := 0.6
 const HAND_COLOR := Color(0.74, 0.78, 0.86)
+## Die Fumble-Lampen: fünf links der Platte; ab fünf Fumbles brennen alle.
+const LAMPS := 5
+const LAMP_RADIUS := 0.2
+const LAMP_PITCH := 0.62
+const LAMP_GAP := 0.7
+const LAMP_ON := Color(0.95, 0.1, 0.12)
+const LAMP_OFF := Color(0.07, 0.025, 0.028)
+const LAMP_THREAT := Color(0.42, 0.06, 0.07)
+const LAMP_FLASH := Color(2.6, 0.5, 0.45)
+const LAMP_TIME := 0.6
+const LAMP_PULSE := 1.1
 const GEM_SCALE := 0.95
 const SMALL_GEM := 0.75
 
@@ -42,6 +54,11 @@ var _drums: Dictionary = {}
 var _shown := {}
 ## Label3D -> Startzeit seiner Rolle.
 var _rolls: Dictionary = {}
+var _lamps: Array[StandardMaterial3D] = []
+var _lit := 0
+var _threat := false
+## Lampe -> Zeit, zu der sie anging.
+var _lamp_t0: Dictionary = {}
 var _clock := 0.0
 
 func _ready() -> void:
@@ -54,6 +71,7 @@ func setup() -> void:
 	_drums.clear()
 	_rolls.clear()
 	_shown = {}
+	_build_lamps()
 	StationParts.box(self, "Platte", Vector3(DEPTH, THICK, WIDTH), Vector3(0.0, THICK * 0.5, 0.0),
 		StationParts.steel(BRASS, 0.3))
 	_face = Node3D.new()
@@ -101,6 +119,20 @@ func set_hand(text: String, left: float) -> void:
 		_hand.text = text
 	_hand.transform = Transform3D(Basis(), Vector3(left, 0.0, 0.006 - THICK))
 
+## Platz der Lampe i (lokal, auf dem Rahmen), die erste links.
+static func lamp_at(i: int) -> Vector3:
+	return Vector3(0.0, 0.0, -WIDTH * 0.5 - LAMP_GAP - float(LAMPS - 1 - i) * LAMP_PITCH)
+
+func _build_lamps() -> void:
+	_lamps.clear()
+	_lamp_t0.clear()
+	for i in LAMPS:
+		var at := lamp_at(i)
+		StationParts.cyl(self, "Lampenfassung", LAMP_RADIUS + 0.07, 0.05, at + Vector3(0.0, 0.025, 0.0), StationParts.steel(BRASS_DARK, 0.25), 20)
+		var glass := StationParts.lit(LAMP_OFF)
+		StationParts.cyl(self, "Fumble%d" % i, LAMP_RADIUS, 0.05, at + Vector3(0.0, 0.06, 0.0), glass, 20)
+		_lamps.append(glass)
+
 func hand_text() -> String:
 	return _hand.text if _hand != null and _hand.visible else ""
 
@@ -132,8 +164,10 @@ static func readings(state: Dictionary) -> Dictionary:
 
 # --- Schreiber -------------------------------------------------------------------------------------
 
-## Der EINE Schreiber: nur gewechselte Rollen drehen; hart stehen sie sofort.
+## Der EINE Schreiber: nur gewechselte Rollen drehen; hart stehen sie sofort. fumbles stellt die Lampen,
+## threat läßt die nächste glimmen.
 func seat(state: Dictionary, hard := false) -> void:
+	_seat_lamps(int(state.get("fumbles", 0)), bool(state.get("threat", false)))
 	var next := readings(state)
 	if next == _shown and not hard:
 		return
@@ -156,10 +190,44 @@ func seat(state: Dictionary, hard := false) -> void:
 	if hard:
 		settle_hard()
 
+func _seat_lamps(fumbles: int, threat: bool) -> void:
+	var lit := clampi(fumbles, 0, LAMPS)
+	if lit == _lit and threat == _threat:
+		return
+	for i in range(_lit, lit):
+		_lamp_t0[i] = _clock
+	for i in range(lit, _lit):
+		_lamp_t0.erase(i)
+	_lit = lit
+	_threat = threat
+	set_process(true)
+	_write_lamps()
+
+func _write_lamps() -> void:
+	for i in _lamps.size():
+		var tint := LAMP_ON if i < _lit else LAMP_OFF
+		if i == _lit and _threat:
+			tint = LAMP_OFF.lerp(LAMP_THREAT, 0.65 + 0.35 * sin(TAU * _clock / LAMP_PULSE))
+		elif _lamp_t0.has(i):
+			tint = LAMP_FLASH.lerp(LAMP_ON, clampf((_clock - float(_lamp_t0[i])) / LAMP_TIME, 0.0, 1.0))
+		_lamps[i].albedo_color = tint
+
+## Wie viele Lampen brennen, und ob die nächste glimmt (Tests).
+func lamps_lit() -> int:
+	return _lit
+
+func lamp_threatens() -> bool:
+	return _threat and _lit < LAMPS
+
+func lamp_color(i: int) -> Color:
+	return _lamps[i].albedo_color
+
 func settle_hard() -> void:
 	_rolls.clear()
+	_lamp_t0.clear()
+	_write_lamps()
 	_write()
-	set_process(false)
+	set_process(lamp_threatens())
 
 func _roll(label: Label3D, hard: bool) -> void:
 	if hard:
@@ -177,8 +245,12 @@ func tick(delta: float) -> void:
 	for label: Label3D in _rolls.keys():
 		if _clock - float(_rolls[label]) >= ROLL_TIME:
 			_rolls.erase(label)
+	for i: int in _lamp_t0.keys():
+		if _clock - float(_lamp_t0[i]) >= LAMP_TIME:
+			_lamp_t0.erase(i)
+	_write_lamps()
 	_write()
-	if _rolls.is_empty():
+	if _rolls.is_empty() and _lamp_t0.is_empty() and not lamp_threatens():
 		set_process(false)
 
 func _write() -> void:

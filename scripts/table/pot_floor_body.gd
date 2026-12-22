@@ -27,6 +27,9 @@ const STREAM_TIME := 2.2
 ## So viele Gems wachsen sichtbar auf (der Rest erscheint), so viele gehen einzeln (der Rest vergeht).
 const POP_MAX := 160
 const MOVE_MAX := 300
+## Ausglimmen im Ring: Dauer je Gem und Staffel über alle.
+const FADE_TIME := 0.55
+const FADE_STAGGER := 0.45
 const VANISH_TIME := 0.5
 ## Plätze der Schwärme je Schliff: gebacken und in Bewegung.
 const BAKED_ROOM := Pot.GEM_CAP + 2048
@@ -1268,6 +1271,25 @@ func drain(_lost: Dictionary = {}) -> float:
 	_busy = true
 	return SHATTER_END
 
+## VERFALLEN oder GESETZT: was seat schon als fort gemeldet hat, glimmt an seinem Platz aus; in den Abfluß fällt
+## dabei nichts. Rückgabe = Dauer.
+func fade() -> float:
+	var leavers := _held()
+	if leavers.is_empty():
+		return 0.0
+	_settled = false
+	var stride := maxi(1, ceili(float(leavers.size()) / float(MOVE_MAX)))
+	for i in leavers.size():
+		var v := leavers[i]
+		var late := FADE_STAGGER * float(i) / float(leavers.size())
+		if i % stride == 0:
+			_set_moving(v, "fade", _clock + late)
+		else:
+			v["mode"] = "vanishing"
+			_push("vanish", _clock + late + FADE_TIME * 0.5, v)
+	_busy = true
+	return FADE_STAGGER + FADE_TIME
+
 ## VERSCHMELZEN nach dem Boss-Sieg: das Glas fährt auf, die Gems, die seat schon als fort gemeldet hat
 ## (sonst alle), steigen gestaffelt aus der Schale (höchstens MOVE_MAX, der Rest vergeht im Licht) und
 ## ziehen über der Mitte zu EINEM Punkt (merge_world); dort meldet merged. Rückgabe = Dauer.
@@ -1355,6 +1377,10 @@ func shown_count(denom := -1) -> int:
 ## Wie viele Gems gerade zum Licht aufsteigen.
 func rising_count() -> int:
 	return _moving_in("lift")
+
+## Wie viele Gems gerade ausglimmen.
+func fading_count() -> int:
+	return _moving_in("fade")
 
 ## Wie viele Gems gerade zum Abfluss rutschen.
 func draining_count() -> int:
@@ -1460,7 +1486,7 @@ func tick(delta: float) -> void:
 		_drop_visual(v)
 	for key: String in _moving.keys():
 		_tick_moving(_visuals[key])
-	if _heights_stale and not _queued("vanish") and _moving_in("drain") + _moving_in("lift") == 0:
+	if _heights_stale and not _queued("vanish") and _moving_in("drain") + _moving_in("lift") + _moving_in("fade") == 0:
 		_rebuild_heights()
 	_depth_to = depth_for_peak(_peak)
 	if not is_equal_approx(_depth, _depth_to):
@@ -1485,6 +1511,9 @@ func _tick_moving(v: Dictionary) -> void:
 				_land(v)
 		"drain":
 			if _clock >= float(v["t0"]) + DRAIN_TIME:
+				_drop_visual(v)
+		"fade":
+			if _clock >= float(v["t0"]) + FADE_TIME:
 				_drop_visual(v)
 		"lift":
 			if _merge.is_empty() or _clock >= float(_merge["t0"]) + MERGE_GATHER.y:
@@ -1645,6 +1674,9 @@ func _eval(v: Dictionary) -> Transform3D:
 			if t < 0.0 or not v.has("placed"):
 				return _hidden(lying)
 			return _on_the_bus(v, lying, t)
+		"fade":
+			var glow := _ease(t / FADE_TIME)
+			return Transform3D(to.basis.scaled_local(Vector3.ONE * maxf(1.0 - glow, 0.001)), lying.origin)
 		"drain":
 			var from: Transform3D = v.get("from", lying)
 			if t < 0.0:

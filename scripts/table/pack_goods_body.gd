@@ -14,7 +14,7 @@ const SCENE := "res://assets/models/hardware/pack_goods_%s.glb"
 
 ## Grundriß (Bild-hoch, Bild-breit) und Höhe je Sorte; HEIGHT überragt keine Ware.
 const FOOT := Vector2(3.6, 5.4)
-const HEIGHTS := {KIND_NUMBER: 1.0, KIND_MATERIAL: 1.06, KIND_SPECIAL: 1.06, KIND_SOUL: 1.06, KIND_MODULE: 0.8}
+const HEIGHTS := {KIND_NUMBER: 1.0, KIND_MATERIAL: 1.06, KIND_SPECIAL: 1.06, KIND_SOUL: 0.85, KIND_MODULE: 0.8}
 const HEIGHT := 1.06
 ## Ihre Sorte je Paket-Sorte des Ladens (Modul-Pakete nennen KIND_MODULE selbst).
 const KIND_OF_SORT := {CardPack.SORT_NUMBER: KIND_NUMBER, CardPack.SORT_MATERIAL: KIND_MATERIAL,
@@ -50,19 +50,25 @@ const SKINS := {
 	"Rohr": [LOOK_METAL, Color(1.0, 0.38, 0.08), 0.0, 0.0],
 	"SternLicht": [LOOK_LIGHT, Color(1.0, 0.86, 0.6), 0.0, 0.0],
 	"Fuss": [LOOK_LACQUER, Color(0.06, 0.06, 0.075), 0.3, 0.0],
-	"SeeleC": [LOOK_LIGHT, Color(0.95, 0.88, 1.0), 0.0, 0.0],
+	"Schild": [LOOK_LACQUER, Color(0.03, 0.03, 0.04), 0.5, 0.0],
+	"Tropfen": [LOOK_LIGHT, Color(0.86, 0.93, 1.0), 0.0, 0.0],
 	"Platine": [LOOK_LACQUER, Color(0.03, 0.24, 0.29), 0.5, 0.0],
 	"Gehaeuse": [LOOK_LACQUER, Color(0.07, 0.07, 0.085), 0.4, 0.0],
 	"ChipLicht": [LOOK_LIGHT, Color(0.3, 0.92, 1.0), 0.0, 0.0],
 	"Kontakt": [LOOK_METAL, Color(1.0, 0.75, 0.35), 0.0, 0.0],
 	"SiegelGrund": [LOOK_LACQUER, Color(0.03, 0.03, 0.04), 0.5, 0.0],
 }
-## Glas: [Ton samt Dichte, Glanz, Reihenfolge] - die Essenz liegt IN der Flasche.
+## Glas: [Ton samt Dichte, Glanz, Reihenfolge].
 const GLASSES := {
-	"Essenz": [Color(0.3, 0.05, 0.85, 0.62), 0.0, 0],
-	"Flakon": [Color(0.72, 0.6, 1.0, 0.04), 0.35, 1],
 	"Schale": [Color(0.7, 0.88, 0.95, 0.02), 0.25, 1],
 }
+## Die drei Ampullen im Essenz-Paket: Mitte je Ampulle, Teilung, Länge und halbe Maße der Rohre.
+## Ihre Flüssigkeit wandert durch den Regenbogen, je Ampulle versetzt: es kann alles darin sein.
+const VIAL_PITCH := 1.62
+const TUBE_PITCH := 0.44
+const TUBE_LEN := 1.9
+const TUBE_HALF := Vector2(0.19, 0.2)
+const TUBE_Y := 0.48
 const SOLID_SHADER := preload("res://assets/shaders/pack_goods.gdshader")
 const GLASS_SHADER := preload("res://assets/shaders/pack_goods_glass.gdshader")
 const HALO_SHADER := preload("res://assets/shaders/pack_goods_halo.gdshader")
@@ -91,6 +97,8 @@ func setup(goods_kind: String, goods_rarity: int) -> void:
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_dress(mesh)
 	_lid = model.find_child("Schale", true, false) as MeshInstance3D
+	if kind == KIND_SOUL:
+		_build_tubes()
 	if lit():
 		_build_halo(model.find_child("Schein", true, false) as MeshInstance3D)
 	set_gain(_gain)
@@ -153,6 +161,22 @@ func _dress(mesh: MeshInstance3D) -> void:
 			mesh.material_override = _solid(spec[0], spec[1], 1.0, spec[2], spec[3])
 			if float(spec[3]) > 0.0:
 				mesh.set_meta(OWN_SPACE, true)
+
+## Neun strömende Rohre, je Ampulle EINE Haut; sie lesen ihren eigenen Raum (OWN_SPACE).
+func _build_tubes() -> void:
+	var holder := Node3D.new()
+	holder.name = "Rohre"
+	add_child(holder)
+	for i in 3:
+		var skin := _skin(EssenceVial.TUBE)
+		EssenceVial.write_tube(skin, Color.WHITE, rarity)
+		skin.set_shader_parameter("rainbow", true)
+		skin.set_shader_parameter("hue", float(i) / 3.0)
+		skin.set_shader_parameter("seed", float(i) * 5.3)
+		for k in 3:
+			EssenceVial.tube(holder, "Rohr%d" % (i * 3 + k), TUBE_LEN, TUBE_HALF,
+				Vector3(0.0, TUBE_Y, float(i - 1) * VIAL_PITCH + float(k - 1) * TUBE_PITCH), EssenceVial.ALONG_X,
+				skin).set_meta(OWN_SPACE, true)
 
 func _solid(look: int, color: Color, gain := 1.0, gloss := 0.5, guilloche := 0.0) -> ShaderMaterial:
 	var skin := _skin(SOLID_SHADER, gain)

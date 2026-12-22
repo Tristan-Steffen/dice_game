@@ -18,7 +18,7 @@ func test_every_template_makes_a_six_sided_special_die():
 		assert_eq(die.faces.size(), 6)
 		assert_eq(die.style_id, t["style_id"])
 		assert_ne(die.style_id, "normal")
-		assert_eq(die.essence_id, "", "eine Vorlage bringt keine Seele")
+		assert_eq(die.essence_id, "", "eine Vorlage bringt keine Essenz")
 
 func test_even_bundle_has_two_dice_with_only_even_faces():
 	var t := _template("even")

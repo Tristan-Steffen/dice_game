@@ -38,7 +38,7 @@ func test_every_place_holds_its_lane() -> void:
 				continue
 			assert_eq(GameRun.pack_kind_of(pack), GameRun.shop_pack_kind_for(seat), "Platz %d" % seat)
 			if seat == 2:
-				assert_true((pack as CardPack).is_soul(), "die dritte Bahn führt Seelen-Pakete")
+				assert_true((pack as CardPack).is_soul(), "die dritte Bahn führt Essenz-Pakete")
 
 func test_a_special_replaces_an_occupied_card_lane() -> void:
 	run.bosses_beaten = GameRun.TIER_MAX

@@ -1,37 +1,28 @@
 extends GutTest
-## Die Gewinn-Karten einer Wette stehen ab dem Auslegen fest: die Grube zeigt genau,
-## was die Abrechnung gewährt.
+## Der Gewinn einer Wette steht ab dem Auslegen fest: das gezeigte Stück ist das gebuchte.
 
-func _bet(id: String, kind: int) -> SideBet:
-	for t: Dictionary in SideBet.TEMPLATES:
-		if t["id"] == id:
-			var bet := SideBet._from_template(t)
-			bet.payout_kind = kind
-			bet.reward_pack_type = Pack.TYPE_NUMBER
-			return bet
-	return null
+const CLEAN := {"cleared": true, "farkled": false}
 
-func test_the_cards_are_rolled_once() -> void:
-	var bet := _bet("large_straight", SideBet.Payout.PACKS)
-	var first := bet.reward_cards()
-	assert_gt(first.size(), 0)
-	assert_eq(bet.reward_cards(), first, "dieselben Karten, kein zweiter Wurf")
-
-func test_the_won_cards_are_the_shown_cards() -> void:
-	var run := GameRun.new_run()
-	run.money = 100
-	var bet := _bet("large_straight", SideBet.Payout.PACKS)
-	var shown := bet.reward_cards()
-	run.place_side_bet(bet)
-	run.resolve_side_bets({"cleared": true,
-		"combo_counts": {DiceScoring.LARGE_STRAIGHT: 1}})
-	assert_eq(bet.awarded_packs.size(), shown.size())
-	for i in shown.size():
-		assert_same(bet.awarded_packs[i], shown[i], "Karte %d ist die aus der Grube" % i)
-
-func test_only_card_bets_lie_as_cards() -> void:
-	assert_true(_bet("large_straight", SideBet.Payout.PACKS).pays_cards())
-	assert_true(_bet("large_straight", SideBet.Payout.PACK).pays_cards())
-	assert_false(_bet("jackpot", SideBet.Payout.MONEY).pays_cards())
-	assert_false(_bet("chain_reaction", SideBet.Payout.PART).pays_cards())
-	assert_true(_bet("chain_reaction", SideBet.Payout.DIE).pays_cards(), "die Seelen-Stempel liegt als Karte")
+func test_the_shown_piece_is_the_booked_piece() -> void:
+	var checked := 0
+	for i in 40:
+		var run := GameRun.new_run()
+		run.pot.gems[1000] = 3
+		run.pot.add_loot(PotPrize.money_piece(Pack.RARITY_RARE))
+		var rng := RandomNumberGenerator.new()
+		rng.seed = i
+		for bet in SideBet.roll_offers(3, 10, 400, run, rng):
+			var shown := bet.prize
+			var label := bet.reward_label()
+			assert_ne(label, "")
+			assert_true(run.place_side_bet(bet, rng), "jedes ausgelegte Angebot ist bezahlbar")
+			bet.condition = SideBet.Condition.NO_FARKLE
+			bet.clean = false
+			var lying := run.pot.loot.size()
+			assert_eq(run.resolve_side_bets(CLEAN, rng), [bet] as Array[SideBet])
+			assert_same(bet.awarded[0], shown)
+			assert_eq(run.pot.loot.size(), lying + (2 if bet.returns_stake else 1))
+			assert_true(run.pot.has_loot(shown))
+			assert_eq(bet.reward_label(), label)
+			checked += 1
+	assert_eq(checked, 120)

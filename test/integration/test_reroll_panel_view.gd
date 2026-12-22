@@ -79,3 +79,20 @@ func test_das_risiko_steht_unter_geld_und_energie() -> void:
 	hub.set_reroll({})
 	assert_false(hub.reroll_risk.visible)
 	assert_almost_eq(hub.round_hero.tier_label.get_global_rect().position.y, tier_before, 0.5)
+
+## Der Preis des nächsten Fumbles nennt nur, was wirklich liegt.
+func test_der_fumble_preis_nennt_nur_liegendes() -> void:
+	assert_eq(RerollPanelView.fumble_line({"share": 0.4, "items": 2}, true), "−40 % Gems, 2 Stücke")
+	assert_eq(RerollPanelView.fumble_line({"share": 0.2, "items": 1}, false), "1 Stück")
+	assert_eq(RerollPanelView.fumble_line({"share": 0.2, "items": 0}, true), "−20 % Gems")
+	assert_eq(RerollPanelView.fumble_line({"share": 0.2, "items": 0}, false), "")
+	assert_eq(RerollPanelView.reroll_line("Paar", 40.0), "Neuwurf: höher als Paar oder mehr Punkte,\nsonst Fumble.")
+
+## Mit jeder Kombination und dem höchsten Preis paßt die Regel zwischen die Tasten auf dem Rahmen.
+func test_die_neuwurf_regel_passt_auf_den_rahmen() -> void:
+	var room := Vector2(681.0, 63.75)
+	var font := _panel({"dice": [], "risk": 0.4}).get_theme_default_font()
+	for category: Dictionary in DiceScoring.CATEGORIES:
+		var text := RerollPanelView.reroll_line(category["label"], 10.0,
+			RerollPanelView.fumble_line({"share": 1.0, "items": 12}, true))
+		assert_lte(ShopController.wrapped_height(font, text, room.x, TableScreen.PIT_RULE_FONT_MIN, 0), room.y, text)

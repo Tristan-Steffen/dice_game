@@ -7,23 +7,25 @@ var run: GameRun
 
 func before_each() -> void:
 	run = GameRun.new_run()
-	run.money = 100
+	run.pot.add_value(5000)
 	panel = SideBetPanel.new()
 	panel.size = Vector2(1000, 600)
 	add_child_autofree(panel)  # löst _ready aus
 	panel.run = run
 
 func _offers() -> Array[SideBet]:
-	return SideBet.roll_offers(SideBetPanel.OFFER_COUNT, run.progress_tier(), run.round_goal)
+	return SideBet.roll_offers(SideBetPanel.OFFER_COUNT, run.progress_tier(), run.round_goal, run)
 
-## Deterministische Geld-Auslage (index 0 = Geld-Einsatz), damit die Setz-Tests
-## nicht an einer zufällig gezogenen Gravur-Wette scheitern.
-func _money_offers() -> Array[SideBet]:
+## Deterministische Auslage mit Gem-Einsätzen.
+func _gem_offers() -> Array[SideBet]:
 	var bets: Array[SideBet] = []
 	for id in ["two_pair", "big_hand", "economist"]:
 		for t in SideBet.TEMPLATES:
 			if t["id"] == id:
-				bets.append(SideBet._from_template(t))
+				var bet := SideBet._from_template(t)
+				bet.stake_gem(Pack.RARITY_COMMON)
+				bet.prize = PotPrize.roll_piece(run, bet.prize_tier)
+				bets.append(bet)
 	return bets
 
 func test_open_betting_sets_mode_and_offers():
@@ -32,51 +34,126 @@ func test_open_betting_sets_mode_and_offers():
 	assert_eq(panel.offers.size(), SideBetPanel.OFFER_COUNT)
 
 func test_place_bet_deducts_and_registers():
-	var offers := _money_offers()
+	var offers := _gem_offers()
 	panel.open_betting(offers)
-	var before := run.money
-	panel._on_bet_pressed(0)
-	assert_eq(run.money, before - offers[0].stake, "Einsatz abgezogen")
+	var before := run.pot.value()
+	panel.place(0)
+	assert_eq(run.pot.value(), before - offers[0].stake_gems, "Einsatz aus dem Topf")
 	assert_eq(run.active_side_bets.size(), 1, "Wette registriert")
 	assert_true(panel.placed[0])
 
-func test_place_engraving_stake_bet_consumes_engraving():
-	run.grant_pack(Pack.number_pack())
-	var pawn: Array[SideBet] = []
-	for t in SideBet.TEMPLATES:
-		if t["id"] == "pawn":  # 1 Gravur Einsatz
-			pawn.append(SideBet._from_template(t))
-	panel.open_betting(pawn)
-	panel._on_bet_pressed(0)
-	assert_eq(run.owned_packs.size(), 0, "Paket als Einsatz geopfert")
-	assert_eq(run.active_side_bets.size(), 1, "Gravur-Wette registriert")
+func test_place_loot_stake_takes_the_piece() -> void:
+	var item := PotPrize.money_piece(Pack.RARITY_RARE)
+	run.pot.add_loot(item)
+	var offers := _gem_offers()
+	offers[0].stake_loot(item)
+	panel.open_betting(offers)
+	watch_signals(panel)
+	panel.place(0)
+	assert_false(run.pot.has_loot(item), "das Stück liegt nicht mehr im Topf")
+	assert_eq(run.active_side_bets.size(), 1)
+	assert_signal_emitted_with_parameters(panel, "bet_placed", [0])
 
 func test_cannot_place_twice():
-	panel.open_betting(_money_offers())
-	panel._on_bet_pressed(0)
-	var money_after := run.money
-	panel._on_bet_pressed(0)
-	assert_eq(run.money, money_after, "zweiter Klick tut nichts")
+	panel.open_betting(_gem_offers())
+	panel.place(0)
+	var after := run.pot.value()
+	panel.place(0)
+	assert_eq(run.pot.value(), after, "zweiter Klick tut nichts")
 	assert_eq(run.active_side_bets.size(), 1)
 
 func test_cannot_place_after_close():
 	panel.open_betting(_offers())
 	panel.close_betting()
 	assert_eq(panel.mode, SideBetPanel.Mode.PROGRESS)
-	panel._on_bet_pressed(0)
+	panel.place(0)
 	assert_eq(run.active_side_bets.size(), 0, "nach dem ersten Wurf keine Wette mehr")
 
 func test_unaffordable_not_placed():
-	run.money = 0
-	panel.open_betting(_offers())
-	panel._on_bet_pressed(0)
-	assert_eq(run.active_side_bets.size(), 0, "ohne Geld keine Wette")
+	run.pot.clear()
+	panel.open_betting(_gem_offers())
+	panel.place(0)
+	assert_eq(run.active_side_bets.size(), 0, "ohne Gems keine Wette")
 
-func test_progress_mode_reads_active_bets():
-	var offers := _offers()
-	panel.open_betting(offers)
-	panel._on_bet_pressed(0)
+# --- Das Urteil ------------------------------------------------------------------
+
+func _bet(id: String) -> SideBet:
+	for t in SideBet.TEMPLATES:
+		if t["id"] == id:
+			var bet := SideBet._from_template(t, 200.0)
+			bet.stake_gem(Pack.RARITY_COMMON)
+			bet.prize = PotPrize.money_piece(0)
+			return bet
+	return null
+
+func _placed(ids: Array) -> Array[SideBet]:
+	var bets: Array[SideBet] = []
+	for id: String in ids:
+		bets.append(_bet(id))
+	panel.open_betting(bets)
+	for i in bets.size():
+		panel.place(i)
+		panel.arrive(i)
 	panel.close_betting()
-	panel.update_progress({"best_combo_rank": -1, "best_hand_score": 0, "dice_taken": 0, "farkled": false})
-	# Kein Absturz und Modus bleibt Fortschritt.
-	assert_eq(panel.mode, SideBetPanel.Mode.PROGRESS)
+	return bets
+
+func _mark(index: int) -> String:
+	return panel.socket_state(index)["state"]
+
+func test_an_early_goal_is_won_and_stays_won() -> void:
+	var bets := _placed(["big_hand"])
+	assert_eq(panel.update_progress({"best_hand_score": bets[0].target - 1}), [] as Array[int])
+	assert_eq(_mark(0), BetSocketBody.RUNNING)
+	assert_eq(panel.update_progress({"best_hand_score": bets[0].target}), [0] as Array[int])
+	assert_eq(_mark(0), BetSocketBody.WON)
+	assert_eq(panel.update_progress({"best_hand_score": bets[0].target}), [] as Array[int], "gemeldet wird einmal")
+
+## „Kein Fumble“ ist bis zum Ende offen: gut stehen heißt noch nicht gewonnen.
+func test_a_bet_that_is_only_on_track_keeps_running() -> void:
+	_placed(["clean_run"])
+	panel.update_progress({"farkled": false})
+	assert_eq(_mark(0), BetSocketBody.RUNNING)
+	panel.update_progress({"farkled": true})
+	assert_eq(_mark(0), BetSocketBody.LOST)
+	assert_false(panel.socket_state(0).has("item"), "der Gewinn ist fort")
+
+func test_the_settlement_decides_what_was_open_and_the_verdict_stays() -> void:
+	var bets := _placed(["clean_run", "two_pair"])
+	panel.settle([bets[0]] as Array[SideBet])
+	assert_eq([_mark(0), _mark(1)], [BetSocketBody.WON, BetSocketBody.LOST])
+	assert_true(panel.socket_state(0).has("item"))
+	panel.take(0)
+	assert_eq(_mark(0), BetSocketBody.WON, "eingelöst bleibt gewonnen")
+	assert_false(panel.socket_state(0).has("item"))
+	panel.open_betting([] as Array[SideBet])
+	assert_eq(_mark(0), BetSocketBody.EMPTY, "die nächste Auslage räumt ab")
+
+func test_the_prize_waits_for_the_stake() -> void:
+	var item := PotPrize.money_piece(Pack.RARITY_RARE)
+	run.pot.add_loot(item)
+	var bet := _bet("full_house")
+	bet.stake_loot(item)
+	panel.open_betting([bet] as Array[SideBet])
+	assert_eq(_mark(0), BetSocketBody.EMPTY)
+	panel.place(0)
+	assert_true(panel.socket_state(0).get("waits", false), "offen für den Einsatz")
+	assert_false(panel.socket_state(0).has("item"))
+	panel.arrive(0)
+	assert_eq(panel.socket_state(0)["item"], bet.prize)
+
+func test_three_equal_places_one_above_the_other() -> void:
+	var rects := panel.socket_rects()
+	assert_eq(rects.size(), SideBetPanel.OFFER_COUNT)
+	for i in range(1, rects.size()):
+		assert_almost_eq(rects[i].size, rects[0].size, Vector2.ONE * 0.01)
+		assert_gt(rects[i].position.y, rects[i - 1].end.y, "mit Fuge")
+	assert_almost_eq(rects[2].end.y, panel.position.y + panel.size.y, 0.01)
+
+func test_only_a_placed_bet_answers_the_pointer() -> void:
+	panel.open_betting(_gem_offers())
+	var at := panel.socket_rects()[1].get_center()
+	assert_eq(panel.socket_at(at), -1)
+	panel.place(1)
+	assert_eq(panel.socket_at(at), 1)
+	assert_string_contains(panel.info_body(1), "läuft")
+	assert_string_contains(panel.info_body(1), panel.prize_label(1))

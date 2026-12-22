@@ -61,7 +61,9 @@ func test_empty_rig_exits_early() -> void:
 	assert_eq(rig.final_steps(FH, {}).size(), 0)
 	assert_eq(rig.shader_growth(FH, {"materials": ["gold"]}).size(), 0)
 	assert_eq(rig.fumble_loss(), 0.5)
-	assert_eq(rig.pot_loss(), ExpansionRig.FUMBLE_POT_LOSS)
+	assert_almost_eq(rig.pot_loss(1), ExpansionRig.FUMBLE_GEM_STEP, 0.0001)
+	assert_almost_eq(rig.pot_loss(9), 1.0, 0.0001)
+	assert_eq(rig.loot_loss(3), 3)
 	assert_true(rig.lever_deal_allowed())
 	assert_eq(rig.deposit_bonus(), 0.0)
 	assert_eq(rig.keep_income(), 0)
@@ -276,7 +278,11 @@ func _v(patch_id: String, rarity := COM) -> float:
 
 func test_backup_base_rules() -> void:
 	var rig := _rig_on(Expansion.BACKUP)
-	assert_eq(rig.pot_loss(), ExpansionRig.BACKUP_POT_LOSS)
+	for n in range(1, 8):
+		assert_almost_eq(rig.pot_loss(n), minf(0.5, 0.1 * n), 0.0001)
+		assert_eq(rig.loot_loss(n), n - 1)
+	assert_true(rig.explain(Expansion.BACKUP).has("Gem-Verlust beim nächsten Fumble 10 %"))
+	assert_true(rig.explain(Expansion.BACKUP, {"fumbles": 2}).has("Gem-Verlust beim nächsten Fumble 30 %"))
 	assert_true(rig.lever_deal_allowed())
 	assert_eq(rig.take_bonus(), 0.0)
 	assert_eq(rig.pot_locked(), "")
@@ -286,8 +292,10 @@ func test_increment() -> void:
 	assert_almost_eq(_rig(Patch.INCREMENT, 5, LEG).deposit_bonus(), 5 * _v(Patch.INCREMENT, LEG) / 100.0, 0.0001)
 
 func test_redundancy() -> void:
-	assert_almost_eq(_rig(Patch.REDUNDANCY).pot_loss(), 0.23, 0.0001)
-	assert_almost_eq(_rig(Patch.REDUNDANCY, 5, LEG).pot_loss(), 0.0, 0.0001)
+	assert_almost_eq(_rig(Patch.REDUNDANCY).pot_loss(1), 0.08, 0.0001)
+	assert_almost_eq(_rig(Patch.REDUNDANCY).pot_loss(3), 0.28, 0.0001)
+	assert_eq(_rig(Patch.REDUNDANCY, 5, LEG).pot_loss(1), 0.0, "nie unter null")
+	assert_eq(_rig(Patch.REDUNDANCY).loot_loss(2), 1, "die Beute bleibt davon unberührt")
 
 func test_archive() -> void:
 	assert_almost_eq(_rig(Patch.ARCHIVE).begin_round({"pot_filled": true})["pot_growth"], 0.02, 0.0001)
@@ -312,7 +320,8 @@ func test_snapshot() -> void:
 
 func test_cold_storage() -> void:
 	var rig := _rig(Patch.COLD_STORAGE)
-	assert_eq(rig.pot_loss(), 0.0)
+	assert_eq(rig.pot_loss(5), 0.0)
+	assert_eq(rig.loot_loss(5), 0)
 	assert_false(rig.lever_deal_allowed(), "AUFSCHIEBEN bietet nur den Vorschuß")
 	assert_eq(rig.pot_locked(), "")
 	assert_false(rig.patch_offerable(Patch.REDUNDANCY))

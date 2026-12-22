@@ -89,7 +89,7 @@ func _measure() -> void:
 	# Die Licht-Adern im Band über dem Loch (Segmente als Rechtecke).
 	var band := Rect2(hole.position.x - 40.0, hole.position.y - 120.0, hole.size.x + 80.0, 120.0)
 	for strip: LedStripView in screen.find_children("*", "LedStripView", true, false):
-		var paths: Array[PackedVector2Array] = [strip.strip_path, strip.branch_path]
+		var paths: Array[PackedVector2Array] = [strip.strip_path]
 		paths.append_array(strip.rail_paths)
 		for path in paths:
 			for i in path.size() - 1:

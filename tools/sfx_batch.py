@@ -49,7 +49,6 @@ SLOTS = [
     ("game", "energy_gain", 0.5, 0.3, "A quick rising electric charge blip, a small bright spark zipping upward."),
     ("game", "energy_spend", 0.5, 0.3, "A quick falling electric discharge blip, a small spark zipping downward and fading."),
     ("game", "shop_buy", 0.6, 0.5, "A short satisfying purchase confirmation, a soft glassy double tick with a tiny coin-like click, no melody."),
-    ("game", "shop_refund", 0.6, 0.5, "A short soft reversed swish with a gentle falling glassy tick, an item being returned."),
     ("game", "shop_flip", 0.5, 0.4, "A quick mechanical flap shuffle, a row of small panels flipping over with a soft rising swish."),
     ("game", "pack_burst", 0.7, 0.6, "A small cardboard and foil package bursting open with a crisp pop and a short scatter of debris."),
     ("game", "bag_tear", 0.8, 0.7, "An antistatic foil bag being torn open, a crinkly plastic rip."),

@@ -22,13 +22,6 @@ func test_link_edges_builds_four_waypoints_downward():
 		Vector2(300, 200), Vector2(300, 300), Vector2(600, 300), Vector2(600, 400)]))
 	strip.free()
 
-func test_link_edges_resets_branch():
-	var strip := _strip()
-	strip.branch_path = PackedVector2Array([Vector2(1, 1), Vector2(2, 2)])
-	strip.link_edges(1000.0, 200.0, 800.0, 500.0, 900.0, 10.0)
-	assert_eq(strip.branch_path.size(), 0, "neue Führung löscht den Abzweig")
-	strip.free()
-
 func test_link_from_hub_top_matches_edges():
 	# Wrapper = Hub-Oberkante -> Ziel-Unterkante, Eintritt mittig.
 	var strip := _strip()

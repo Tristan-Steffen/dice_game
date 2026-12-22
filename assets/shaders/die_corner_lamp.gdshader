@@ -2,7 +2,7 @@ shader_type spatial;
 render_mode cull_back;
 
 // Eck-Kappen des Würfels: die Fassungen des Rahmens. Sie tragen das
-// Silhouetten-Signal "hat eine Seele" (nur mit Essenz sichtbar) und atmen im
+// Silhouetten-Signal "hat eine Essenz" (nur mit Essenz sichtbar) und atmen im
 // Takt des Kantenneons - mehr nicht. Das Eck-Lauflicht ab Episch ist wieder
 // ausgebaut: es las sich nicht als Reklame, sondern als Fehler.
 //

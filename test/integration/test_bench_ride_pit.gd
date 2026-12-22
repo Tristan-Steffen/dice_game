@@ -1,8 +1,8 @@
 extends GutTest
 ## Das LOCH der Hebebühne: jede Fahrt SCHLIESST es wieder, ein Umsetzen der
 ## Maschine zwischen zwei Feldern läßt keines offen, und der harte Weg schließt es
-## auch mitten in der Fahrt. Die Regel gilt für JEDEN Besteller (Vitrine, Schluck,
-## Wett-Tresen); die Bühnen-Fahrt des Zielwürfels gehört seit der Welle T NICHT
+## auch mitten in der Fahrt. Die Regel gilt für JEDEN Besteller (Vorrat, Charm-Auswurf,
+## Beutel); die Bühnen-Fahrt des Zielwürfels gehört seit der Welle T NICHT
 ## mehr dazu - sie fliegt als TRAGE-BOGEN über den Tisch und gräbt gar kein Loch.
 ## Gebucht wird hier wie in scene_root: opened setzt, closed räumt.
 
@@ -29,7 +29,7 @@ func before_each() -> void:
 func test_ein_abgang_schliesst_sein_loch() -> void:
 	var shaft := _shaft()
 	var body := _body()
-	var tween := shaft.run_exit([body], [Vector3.ZERO], 0.0)
+	var tween := shaft.run_take([body], [Vector3.ZERO], 0.0)
 	assert_not_null(tween, "der Abgang ist ein Fahrplan")
 	await wait_for_signal(tween.finished, 5.0)
 	assert_false(_open, "nach dem Abgang steht kein Loch mehr offen")
@@ -39,10 +39,10 @@ func test_zwei_beine_ueber_zwei_felder_lassen_kein_loch_stehen() -> void:
 	# zweites umgesetzt und fährt dort Bein B.
 	var shaft := _shaft()
 	var body := _body()
-	var first := shaft.run_exit([body], [Vector3.ZERO], 0.0)
+	var first := shaft.run_take([body], [Vector3.ZERO], 0.0)
 	await wait_for_signal(first.finished, 5.0)
 	shaft.setup(Vector3(4.0, 0.0, -2.0), HALF, 3.0)
-	var second := shaft.run_cycle([body], [Vector3(4.0, 0.0, -2.0)], 0.0)
+	var second := shaft.run_take([body], [Vector3(4.0, 0.0, -2.0)], 0.0)
 	assert_not_null(second, "auch das zweite Bein ist ein Fahrplan")
 	await wait_for_signal(second.finished, 5.0)
 	assert_false(_open, "und danach ist das Loch zu")
@@ -50,7 +50,7 @@ func test_zwei_beine_ueber_zwei_felder_lassen_kein_loch_stehen() -> void:
 func test_der_harte_weg_schliesst_das_loch_mitten_in_der_fahrt() -> void:
 	var shaft := _shaft()
 	var body := _body()
-	shaft.run_cycle([body], [Vector3.ZERO], 0.0)
+	shaft.run_take([body], [Vector3.ZERO], 0.0)
 	await wait_frames(4)
 	assert_true(_open, "die laufende Fahrt hat ihr Loch offen")
 	shaft.settle_hard()
@@ -62,7 +62,7 @@ func test_ein_umsetzen_mitten_in_der_fahrt_schuldet_nichts() -> void:
 	# muß der harte Weg trotzdem alles schließen.
 	var shaft := _shaft()
 	var body := _body()
-	shaft.run_cycle([body], [Vector3.ZERO], 0.0)
+	shaft.run_take([body], [Vector3.ZERO], 0.0)
 	await wait_frames(4)
 	shaft.setup(Vector3(4.0, 0.0, -2.0), HALF, 3.0)
 	shaft.settle_hard()

@@ -1,5 +1,5 @@
 extends GutTest
-## Das LAGER faßt STORE_CAPACITY Stempel; offene Karten-Wahlen und Wetten mit Karten-Lohn
+## Das LAGER faßt STORE_CAPACITY Stempel; offene Karten-Wahlen
 ## reservieren je einen Platz, und ein volles Lager sperrt jeden Kauf einer Karte.
 
 var run: GameRun
@@ -19,13 +19,6 @@ func _fill(count: int) -> void:
 		packs.append(Pack.number_pack())
 	run.grant_packs(packs)
 
-func _card_bet(payout := SideBet.Payout.PACKS) -> SideBet:
-	var bet := SideBet.new()
-	bet.stake_kind = SideBet.Stake.MONEY
-	bet.stake = 1
-	bet.payout_kind = payout
-	return bet
-
 func test_the_store_holds_forty_nine() -> void:
 	assert_eq(GameRun.STORE_CAPACITY, 49)
 	assert_eq(StampStoreView.ROWS * StampStoreView.COLS, GameRun.STORE_CAPACITY, "7 × 7 Schlitze")
@@ -36,29 +29,22 @@ func test_the_store_holds_forty_nine() -> void:
 	assert_true(run.store_full())
 	assert_true(run.packs_full())
 
-func test_open_choices_and_card_bets_reserve_a_place() -> void:
+func test_open_choices_reserve_a_place() -> void:
 	_fill(GameRun.STORE_CAPACITY - 3)
 	var choice := PackChoice.new()
 	choice.pack = CardPack.make(CardPack.SORT_NUMBER, Pack.RARITY_COMMON)
 	run.pending_pack_choices.append(choice)
 	assert_eq(run.store_reserved(), 1)
-	var bet := _card_bet()
-	assert_true(bet.needs_store_place())
-	run.active_side_bets.append(bet)
-	var money_bet := _card_bet(SideBet.Payout.MONEY)
-	assert_false(money_bet.needs_store_place())
-	run.active_side_bets.append(money_bet)
-	assert_eq(run.store_reserved(), 2, "Geld reserviert nichts")
-	assert_eq(run.store_free(), 1)
+	assert_eq(run.store_free(), 2)
 	var module_choice := PackChoice.new()
 	module_choice.pack = ModulePack.make(0)
 	run.pending_pack_choices.append(module_choice)
-	assert_eq(run.store_reserved(), 2, "Module brauchen kein Lager")
+	assert_eq(run.store_reserved(), 1, "Module brauchen kein Lager")
 
 func test_a_full_store_sells_no_card() -> void:
 	_fill(GameRun.STORE_CAPACITY)
 	var money := run.money
-	assert_eq(run.purchase_pack(Pack.number_pack(), 5), -1)
+	assert_false(run.purchase_pack(Pack.number_pack(), 5))
 	assert_null(run.purchase_card_pack(CardPack.make(CardPack.SORT_NUMBER, Pack.RARITY_COMMON), 9))
 	assert_null(run.purchase_card_pack(CardPack.make(CardPack.SORT_SOUL, Pack.RARITY_COMMON), 27))
 	assert_eq(run.money, money, "nichts gezahlt")
@@ -70,37 +56,17 @@ func test_a_reservation_fills_the_last_place() -> void:
 	_fill(GameRun.STORE_CAPACITY - 1)
 	assert_not_null(run.purchase_card_pack(CardPack.make(CardPack.SORT_NUMBER, Pack.RARITY_COMMON), 9))
 	assert_true(run.store_full(), "die offene Wahl hält den letzten Platz")
-	assert_eq(run.purchase_pack(Pack.number_pack(), 5), -1)
+	assert_false(run.purchase_pack(Pack.number_pack(), 5))
 
-func test_a_full_store_blocks_card_bets_only() -> void:
+## Stempel kommen erst mit dem Topf: ein volles Lager sperrt keine Wette.
+func test_a_full_store_blocks_no_bet() -> void:
 	_fill(GameRun.STORE_CAPACITY)
-	var card_bet := _card_bet()
-	var pack_bet := _card_bet(SideBet.Payout.CARD_PACK)
-	var money_bet := _card_bet(SideBet.Payout.MONEY)
-	assert_false(run.can_place_side_bet(card_bet))
-	assert_false(run.can_place_side_bet(pack_bet))
-	assert_true(run.can_place_side_bet(money_bet))
-	var money := run.money
-	run.place_side_bet(card_bet)
-	assert_eq(run.money, money, "nichts gebucht")
-	assert_false(run.active_side_bets.has(card_bet))
-
-func test_a_placed_card_bet_takes_the_last_place() -> void:
-	_fill(GameRun.STORE_CAPACITY - 1)
-	var first := _card_bet()
-	assert_true(run.can_place_side_bet(first))
-	run.place_side_bet(first)
-	assert_true(run.store_full())
-	assert_false(run.can_place_side_bet(_card_bet()))
-
-func test_a_pack_stake_frees_its_own_places() -> void:
-	_fill(GameRun.STORE_CAPACITY)
-	var bet := _card_bet()
-	bet.stake_kind = SideBet.Stake.PACKS
-	bet.stake_packs = 1
-	bet.stake_pack_type = Pack.TYPE_NUMBER
-	bet.stake_pack_rarity = Pack.RARITY_COMMON
-	assert_true(run.can_place_side_bet(bet), "der Einsatz macht seinen Platz frei")
+	var bet := SideBet.new()
+	bet.stake_gem(Pack.RARITY_COMMON)
+	bet.prize = {"kind": PotPrize.ITEM_STAMP, "tier": 0, "pack": Pack.number_pack()}
+	run.pot.gems[100] = 3
+	assert_true(run.place_side_bet(bet))
+	assert_eq(run.store_reserved(), 0)
 
 func test_a_full_store_blocks_the_secret_cards() -> void:
 	_fill(GameRun.STORE_CAPACITY)
@@ -135,7 +101,8 @@ func test_the_oldest_waiting_moves_in_when_a_place_frees() -> void:
 	var second := run.grant_pack(Pack.number_pack())
 	var admitted: Array[int] = []
 	run.store_admitted.connect(func(uid: int) -> void: admitted.append(uid))
-	run._consume_packs([run.owned_packs[0]] as Array[Pack])
+	run.owned_packs.remove_at(0)
+	run._admit_waiting()
 	assert_eq(admitted, [first.pack_uid] as Array[int], "die älteste rückt nach")
 	assert_not_null(run.pack_by_uid(first.pack_uid))
 	assert_eq(run.store_waiting_count(), 1)

@@ -1,5 +1,5 @@
 extends GutTest
-## Die EINE Würfel-Auskunft: Würfel = Seele, Seite = Augen | Material.
+## Die EINE Würfel-Auskunft: Würfel = Essenz, Seite = Augen | Material.
 
 var band: DieInfoBand
 
@@ -16,7 +16,7 @@ func _die() -> DieDefinition:
 
 func test_a_soulless_die_says_nothing() -> void:
 	band.show_info(_die())
-	assert_true(band.is_empty(), "kein Füllsatz ohne Seele")
+	assert_true(band.is_empty(), "kein Füllsatz ohne Essenz")
 	assert_eq(band.plain_text(), "")
 	band.show_info(null)
 	assert_true(band.is_empty())

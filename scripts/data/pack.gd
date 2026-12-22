@@ -1,8 +1,8 @@
 class_name Pack
 extends Resource
 ## Eine einzelne Data-Card - im Spiel "Karte", im Code Pack (das PAKET des Ladens
-## ist CardPack). Würfel sind nie Karten; eine SEELEN-Karte gibt einem Würfel seine
-## Seele. ids sind Konstanten, damit Tippfehler Compilerfehler sind.
+## ist CardPack). Würfel sind nie Karten; eine ESSENZ-Karte gibt einem Würfel seine
+## Essenz. ids sind Konstanten, damit Tippfehler Compilerfehler sind.
 ##
 ## Jede Karte trägt einen STEMPEL (BossStamp) mit LADUNGEN, bei der Erzeugung gewürfelt;
 ## gelegt wird er an der Prägebank (GameRun.press_cards).
@@ -56,7 +56,7 @@ const TYPE_NAMES := {
 }
 
 @export var type: String = TYPE_NUMBER
-## Seltenheit (RARITY_*); Sonderstempel tragen ihre feste, Seelen-Karten die der Seele.
+## Seltenheit (RARITY_*); Sonderstempel tragen ihre feste, Essenz-Karten die der Essenz.
 @export var rarity: int = RARITY_COMMON
 @export var display_name: String = ""
 @export var description: String = ""
@@ -75,17 +75,17 @@ const TYPE_NAMES := {
 ## OPERATOR-Karte (StampNet.OP_*, "" = keine). Sonderbestand, kein Regal-Paket.
 @export var operator_id: String = ""
 
-## Der STEMPEL der Karte (null = sie wird nicht gelegt: Katalysator, Seelen-Karte).
+## Der STEMPEL der Karte (null = sie wird nicht gelegt: Katalysator, Essenz-Karte).
 @export var stamp: BossStamp = null
 ## LADUNGEN: übrig und ursprünglich. Genau kostet eine, blind alle; bei 0 brennt sie aus.
 @export var charges: int = 1
 @export var charges_max: int = 1
-## SEELEN-KARTE: die Seele, die sie einem Würfel gibt ("" = keine Seelen-Karte).
+## ESSENZ-KARTE: die Essenz, die sie einem Würfel gibt ("" = keine Essenz-Karte).
 @export var essence_id: String = ""
 ## Sonderbestand nach Inhalt (Stempel mit Pfeil oder Operator).
 @export var special: bool = false
 
-## Preis einer Seelen-Karte je Seltenheit der Seele.
+## Preis einer Essenz-Karte je Seltenheit der Essenz.
 const ESSENCE_CARD_PRICES := {
 	Essence.Rarity.COMMON: 8,
 	Essence.Rarity.RARE: 14,
@@ -93,7 +93,7 @@ const ESSENCE_CARD_PRICES := {
 	Essence.Rarity.LEGENDARY: 34,
 }
 
-## Die SEELEN-KARTE einer Seele: Sonderbestand, kein Stempel, eine Ladung, nur genau (null = unbekannte id).
+## Die ESSENZ-KARTE einer Essenz: Sonderbestand, kein Stempel, eine Ladung, nur genau (null = unbekannte id).
 static func essence_card(soul_id: String) -> Pack:
 	var essence := Essence.by_id(soul_id)
 	if essence == null:
@@ -106,11 +106,11 @@ static func essence_card(soul_id: String) -> Pack:
 	_set_stamp(pack, null, 1)
 	return pack
 
-## Eine Seelen-Karte? Ihr Ziel ist ein ganzer Würfel, keine Seite.
+## Eine Essenz-Karte? Ihr Ziel ist ein ganzer Würfel, keine Seite.
 func targets_die() -> bool:
 	return essence_id != ""
 
-## Seltenheit der Seele einer Seelen-Karte (-1 = keine).
+## Seltenheit der Essenz einer Essenz-Karte (-1 = keine).
 func essence_rarity() -> int:
 	var essence := Essence.by_id(essence_id)
 	return int(essence.rarity) if essence != null else -1
@@ -177,7 +177,7 @@ static func stamp_line(pack: Pack) -> String:
 		return ""
 	var parts: Array[String] = []
 	if pack.targets_die():
-		parts.append("Seele")
+		parts.append("Essenz")
 		var essence := Essence.by_id(pack.essence_id)
 		if essence != null:
 			parts.append(Essence.rarity_name(essence.rarity))
@@ -261,7 +261,7 @@ static func plural(singular: String) -> String:
 	return singular + ("n" if singular.ends_with("e") else "e")
 
 ## Regalware: ein gewürfelter Zahlen- oder Material-Stempel (kein Fixinhalt, Katalysator,
-## Operator, keine Seele).
+## Operator, keine Essenz).
 static func regular(pack: Pack) -> bool:
 	return pack != null and pack.fixed_engraving == null and pack.catalyst_id == "" \
 		and pack.operator_id == "" and pack.essence_id == "" and not pack.special
@@ -631,7 +631,7 @@ static func roll_engraving_pack(pack_rarity: int = RARITY_COMMON,
 		rng: RandomNumberGenerator = null) -> Pack:
 	return by_type(roll_engraving_type(), pack_rarity, rng)
 
-## Nur die SORTE, ohne ein Paket zu bauen - dieselben Regal-Gewichte. Der Wett-Tresen
+## Nur die SORTE, ohne ein Paket zu bauen - dieselben Regal-Gewichte. Die Nebenwette
 ## würfelt sie beim Auslegen und NENNT seinen Gewinn danach beim Namen.
 static func roll_engraving_type() -> String:
 	var pool: Array[String] = []

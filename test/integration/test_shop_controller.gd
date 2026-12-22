@@ -47,7 +47,7 @@ func _force_charm_options(charms: Array) -> void:
 	shop.spread.charm_held = bought.duplicate()
 	shop._show()
 
-## Zahlen, Material, Seelen, Module - die festen Bahnen.
+## Zahlen, Material, Essenzen, Module - die festen Bahnen.
 func _mixed() -> Array:
 	return [CardPack.make(CardPack.SORT_NUMBER),
 		CardPack.make(CardPack.SORT_MATERIAL),
@@ -120,7 +120,7 @@ func test_every_lane_buys_through_the_one_path() -> void:
 	shop.shop_pack_purchased.connect(func(seat: int) -> void: seats.append(seat))
 	for seat in 4:
 		shop.buy_pack(seat)
-	assert_eq(run.pending_pack_choices.size(), 3, "zwei Karten- und ein Seelen-Paket")
+	assert_eq(run.pending_pack_choices.size(), 3, "zwei Karten- und ein Essenz-Paket")
 	assert_false(run.pending_parts.is_empty(), "das Modul-Paket legt seine Module hin")
 	assert_eq(seats, [0, 1, 2, 3], "EIN Signal für jede Art")
 
@@ -156,7 +156,7 @@ func test_closed_gates_sell_nothing() -> void:
 
 func test_the_soul_pack_is_priced_like_a_card_pack() -> void:
 	_force_packs(_mixed())
-	assert_true((shop.packs[2] as CardPack).is_soul(), "die dritte Bahn trägt Seelen")
+	assert_true((shop.packs[2] as CardPack).is_soul(), "die dritte Bahn trägt Essenzen")
 	assert_eq(shop.pack_prices[2], ShopStock.card_pack_price(run, shop.packs[2]))
 
 func test_bargain_hunter_discounts_every_card_pack() -> void:
@@ -265,10 +265,10 @@ func test_a_dear_charm_answers_the_click_with_the_denied_sound() -> void:
 	shop.charm_buttons[0].pressed.emit()
 	assert_eq(denied.size(), 1)
 
-func test_the_charm_sign_names_the_charm_in_its_rarity() -> void:
+func test_the_charm_sign_names_the_rarity_the_disk_names_the_charm() -> void:
 	var sign := shop.charm_sign(0)
-	assert_eq(sign["word"], shop.charm_options[0].display_name.to_upper())
-	assert_eq(sign["word_tint"], shop.charm_options[0].rarity_color())
+	assert_eq(sign["word"], String(Lexikon.CHARM_RARITY_NAMES[shop.charm_options[0].rarity]).to_upper())
+	assert_eq(sign["gem"], shop.charm_options[0].rarity_color())
 	shop.buy_charm(0)
 	assert_eq(shop.charm_sign(0)["word"], ShopController.CHARM_WORD, "verkauft nennt es die Bahn")
 

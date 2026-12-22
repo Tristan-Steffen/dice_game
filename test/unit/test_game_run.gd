@@ -211,7 +211,7 @@ func _fill(key: String, n: int) -> void:
 		sockets.append(ComboPart.resistor())
 	run.combo_parts[key] = sockets
 
-# --- Boss-Belohnung: die Einzahlung und die Gewinne, keine Seele ------------------
+# --- Boss-Belohnung: die Einzahlung und die Gewinne, keine Essenz ------------------
 
 ## Bis in die angenommene Boss-Runde.
 func _into_boss() -> void:
@@ -222,7 +222,7 @@ func _into_boss() -> void:
 func test_boss_reward_gives_no_soul_card():
 	_into_boss()
 	var reward := run.grant_boss_reward()
-	assert_false(reward.has("soul_card"), "der Boss gibt keine Seele mehr")
+	assert_false(reward.has("soul_card"), "der Boss gibt keine Essenz mehr")
 	assert_true(run.owned_packs.is_empty())
 	assert_true(run.pot_payout_pending, "das Recht, den Topf zu nehmen")
 
@@ -354,7 +354,7 @@ func test_a_consumed_pack_closes_only_its_own_tray():
 	run.grant_packs([Pack.number_pack(), Pack.material_pack(), Pack.number_pack(),
 		Pack.material_pack()] as Array[Pack])
 	var last_material := run.owned_packs[3].pack_uid
-	run._consume_packs([run.owned_packs[0]] as Array[Pack])
+	run.owned_packs.remove_at(0)
 	assert_eq(run.pack_cell_of(run.owned_packs[1].pack_uid), 0,
 		"die zweite Zahl rückt auf den freien Platz")
 	assert_eq(run.pack_cell_of(last_material), 1, "das Material-Tablett rührt sich nicht")
@@ -378,7 +378,7 @@ func test_free_grants_never_fizzle_but_a_full_store_stops_the_purchase():
 		assert_not_null(run.grant_pack(Pack.number_pack()), "Platz %d" % i)
 	run.money = 500
 	var before := run.money
-	assert_eq(run.purchase_pack(Pack.number_pack(), 5), -1)
+	assert_false(run.purchase_pack(Pack.number_pack(), 5))
 	assert_eq(run.money, before, "am vollen Lager wird nichts gebucht")
 	assert_eq(run.owned_packs.size(), GameRun.STORE_CAPACITY, "das Lager ist voll")
 	assert_eq(run.store_waiting_count(), 120 - GameRun.STORE_CAPACITY, "der Rest wartet")
@@ -404,56 +404,6 @@ func test_the_boss_reward_never_fizzles():
 	for item: Dictionary in prizes:
 		ware += 1 if String(item["kind"]) == PotPrize.ITEM_STAMP or String(item["kind"]) == PotPrize.ITEM_SOUL else 0
 	assert_eq(run.store_waiting_count(), ware, "die Ware wartet")
-
-func test_a_pack_stake_consumes_exactly_the_named_packs():
-	var packs: Array[Pack] = [Pack.material_pack(), Pack.number_pack(),
-		Pack.material_pack(), Pack.material_pack()]
-	run.grant_packs(packs)
-	var keep := run.owned_packs[0]
-	var spared := run.owned_packs[1]
-	var bet := SideBet.new()
-	bet.stake_kind = SideBet.Stake.PACKS
-	bet.stake_packs = 2
-	bet.stake_pack_type = Pack.TYPE_MATERIAL
-	bet.stake_pack_rarity = Pack.RARITY_COMMON
-	assert_true(run.can_place_side_bet(bet), "drei Material-Stempel liegen da")
-	var doomed := run.stake_packs_for(bet)
-	assert_eq(doomed.size(), 2, "genau zwei werden geopfert")
-	run.place_side_bet(bet)
-	assert_eq(run.owned_packs.size(), 2)
-	assert_eq(run.owned_packs[0], keep, "vorn bleibt liegen")
-	assert_eq(run.owned_packs[1], spared, "und die falsche Sorte auch")
-	for pack in doomed:
-		assert_false(run.owned_packs.has(pack), "die gemerkten Kassetten sind fort")
-
-## Und ohne die BENANNTE Ware ist er unbezahlbar, egal wie voll das Magazin ist.
-func test_a_pack_stake_checks_the_named_type_and_rarity():
-	run.grant_packs([Pack.number_pack(), Pack.number_pack(),
-		Pack.number_pack()] as Array[Pack])
-	var bet := SideBet.new()
-	bet.stake_kind = SideBet.Stake.PACKS
-	bet.stake_packs = 1
-	bet.stake_pack_type = Pack.TYPE_MATERIAL
-	bet.stake_pack_rarity = Pack.RARITY_COMMON
-	assert_false(run.can_place_side_bet(bet), "drei Zahlen-Stempel zahlen kein Material")
-	run.grant_packs([Pack.material_pack()] as Array[Pack])
-	assert_true(run.can_place_side_bet(bet), "eines genügt")
-	bet.stake_pack_rarity = Pack.RARITY_RARE
-	assert_false(run.can_place_side_bet(bet), "und die SELTENHEIT zählt mit")
-
-## Die Inventar-Sicht der Auslage: Sorte+Seltenheit -> Anzahl, reine Daten. Fixinhalt und
-## Katalysator zählen nicht mit - ein Einsatz nimmt normale Regal-Ware.
-func test_the_pack_stock_counts_by_type_and_rarity():
-	run.grant_packs([Pack.number_pack(),
-		Pack.roll_engraving_pack(Pack.RARITY_RARE)] as Array[Pack])
-	run.grant_packs([Pack.catalyst(Pack.CATALYST_GROUND)] as Array[Pack])
-	var stock := run.pack_stock()
-	var plain := 0
-	for key: String in stock:
-		plain += int(stock[key])
-	assert_eq(plain, 2, "der Katalysator zählt nicht als Einsatz-Ware")
-	assert_eq(int(stock.get(SideBet.pack_stock_key(Pack.TYPE_NUMBER,
-		Pack.RARITY_COMMON), 0)), 1)
 
 # --- Rundenfortschritt: Etappen und Boss auf Ansage ------------------------------
 
@@ -490,7 +440,7 @@ func test_after_four_rounds_the_boss_is_offered():
 	assert_eq(run.round_number, GameRun.LEG_ROUNDS + 1)
 	var offer: Dictionary = run.leg_state()["offer"]
 	assert_true(DealClause.boss_ids().has(String(offer["clause"]["id"])))
-	assert_false(offer.has("soul"), "keine Seele im Angebot")
+	assert_false(offer.has("soul"), "keine Essenz im Angebot")
 	assert_eq(int(offer["pot_value"]), run.pot.value())
 	assert_eq(int(offer["boss_gems"]), run.boss_pot_value(), "die Karte nennt den genauen Wert")
 
@@ -709,24 +659,24 @@ func test_clear_all_materials_also_clears_the_levels():
 		for level: int in die.levels:
 			assert_eq(level, 0, "ohne Material keine Stufe")
 
-# --- Testhilfen: Zufalls-Seelen (Testmodus) -------------------------------------
+# --- Testhilfen: Zufalls-Essenzen (Testmodus) -------------------------------------
 
 func test_randomize_all_essences_gives_every_die_a_real_soul():
 	run.randomize_all_essences()
 	for die in run.owned_pool:
-		assert_not_null(Essence.by_id(die.essence_id), "echte Seele: %s" % die.essence_id)
+		assert_not_null(Essence.by_id(die.essence_id), "echte Essenz: %s" % die.essence_id)
 
 func test_randomize_all_essences_deals_instead_of_drawing():
-	# Ausgeteilt, nicht gewürfelt: 30 Würfel aus 33 Seelen heißt 30 verschiedene -
+	# Ausgeteilt, nicht gewürfelt: 30 Würfel aus 33 Essenzen heißt 30 verschiedene -
 	# nur so liegen alle Raritätsstufen zum Vergleich nebeneinander.
 	run.randomize_all_essences()
 	var seen := {}
 	for die in run.owned_pool:
 		seen[die.essence_id] = true
-	assert_eq(seen.size(), run.owned_pool.size(), "keine Seele doppelt")
+	assert_eq(seen.size(), run.owned_pool.size(), "keine Essenz doppelt")
 
 func test_randomize_all_essences_covers_every_rarity():
-	# Gesät: ausgeteilt werden 30 von 33 Seelen - fielen die drei Übrigen zufällig
+	# Gesät: ausgeteilt werden 30 von 33 Essenzen - fielen die drei Übrigen zufällig
 	# alle auf eine Stufe, wäre der Test flatterhaft statt aussagekräftig.
 	seed(20260808)
 	run.randomize_all_essences()
@@ -750,77 +700,7 @@ func test_clear_all_essences_takes_every_soul():
 	run.randomize_all_essences()
 	run.clear_all_essences()
 	for die in run.owned_pool:
-		assert_eq(die.essence_id, "", "Seele entfernt")
-
-# --- Nebenwetten --------------------------------------------------------------
-
-func test_place_side_bet_deducts_stake_and_stores():
-	watch_signals(run)
-	run.money = 20
-	var bet := SideBet._from_template(_template("two_pair"))  # Geld-Einsatz
-	run.place_side_bet(bet)
-	assert_eq(run.money, 20 - bet.stake, "Einsatz sofort fällig")
-	assert_eq(run.active_side_bets.size(), 1)
-	assert_signal_emitted(run, "side_bets_changed")
-
-func test_place_pack_stake_consumes_packs():
-	run.grant_pack(Pack.number_pack())
-	run.grant_pack(Pack.material_pack())
-	var before := run.owned_packs.size()
-	var bet := SideBet._from_template(_template("pawn"))  # 1 Paket Einsatz
-	assert_true(run.can_place_side_bet(bet), "mit Paketen bezahlbar")
-	run.place_side_bet(bet)
-	assert_eq(run.owned_packs.size(), before - 1, "ein Paket geopfert")
-
-func test_cannot_place_pack_stake_without_packs():
-	var bet := SideBet._from_template(_template("collateral"))  # 2 Pakete Einsatz
-	assert_false(run.can_place_side_bet(bet), "ohne genug Pakete nicht setzbar")
-
-func test_resolve_pack_payout_grants_packs_and_clears():
-	run.money = 50
-	var win := _ware("full_house", SideBet.Payout.PACKS)
-	var lose := SideBet._from_template(_template("big_hand"))
-	run.place_side_bet(win)
-	run.place_side_bet(lose)
-	var before := run.owned_packs.size()
-	var result := {"cleared": true, "combo_counts": {DiceScoring.FULL_HOUSE: 1},
-		"best_hand_score": 0, "dice_taken": 0, "farkled": false}
-	var won := run.resolve_side_bets(result)
-	assert_eq(won.size(), 1, "nur das volle Haus gewinnt")
-	assert_eq(won[0].id, "full_house")
-	assert_eq(run.owned_packs.size(), before + win.reward_count(), "Pakete ausgeschüttet")
-	assert_eq(run.active_side_bets.size(), 0, "Auslage geleert")
-	# JEDES gewährte Paket ist GEMERKT: die Auszahlungs-Seite hält genau diese
-	# Kassetten bis zum Kassieren zurück und zielt dann auf ihre uids.
-	assert_eq(win.awarded_packs.size(), win.reward_count(),
-		"alle Gravur-Paket-Gewinne stehen in awarded_packs")
-	for pack: Pack in win.awarded_packs:
-		assert_gt(pack.pack_uid, 0, "und jeder trägt seine Magazin-uid")
-
-func test_resolve_money_payout_adds_cash():
-	run.money = 50
-	var bet := _ware("jackpot", SideBet.Payout.MONEY)
-	run.place_side_bet(bet)
-	var after_stake := run.money  # Einsatz bereits abgezogen
-	var result := {"cleared": true, "combo_counts": {DiceScoring.FOUR_KIND: 1},
-		"best_hand_score": 0, "dice_taken": 0, "farkled": false}
-	run.resolve_side_bets(result)
-	assert_eq(run.money, after_stake + bet.reward_money(), "Barauszahlung gutgeschrieben")
-
-## Eine Wette mit fest gesetzter Ware - die Tests prüfen die Buchung, nicht den Wurf.
-func _ware(id: String, kind: int) -> SideBet:
-	var bet := SideBet._from_template(_template(id))
-	bet.payout_kind = kind
-	bet.reward_pack_type = Pack.TYPE_NUMBER
-	if kind == SideBet.Payout.PART:
-		bet.reward_part_id = ComboPart.RELAY
-	return bet
-
-func _template(id: String) -> Dictionary:
-	for t in SideBet.TEMPLATES:
-		if t["id"] == id:
-			return t
-	return {}
+		assert_eq(die.essence_id, "", "Essenz entfernt")
 
 # --- Rampenlicht & Midashandschuh -------------------------------------------------
 
@@ -939,129 +819,11 @@ func test_active_deal_sides_feed_the_hub_tokens():
 	run.advance_round()
 	assert_eq(run.active_clause_sides().size(), 0, "mit der Runde ist die Seite fort")
 
-# --- Nebenwetten: Steuer-Einsätze und neue Ausschüttungen -------------------------
-
-func _place(id: String) -> SideBet:
-	var bet := SideBet._from_template(_template(id))
-	run.place_side_bet(bet)
-	return bet
-
-func test_tax_bets_are_placeable_without_money():
-	run.money = 0
-	var bet := SideBet._from_template(_template("table_fee"))
-	assert_true(run.can_place_side_bet(bet), "die Gebühr kommt erst beim Nehmen")
-	run.place_side_bet(bet)
-	assert_eq(run.money, 0, "beim Platzieren wird nichts abgebucht")
-
-func test_per_hand_tax_is_energyd_at_every_take():
-	run.money = 20
-	var bet := _place("table_fee")  # $3 je Hand
-	assert_eq(run.tax_side_bets(4), bet.stake)
-	assert_eq(run.money, 20 - bet.stake)
-	run.tax_side_bets(2)
-	assert_eq(run.money, 20 - bet.stake * 2)
-
-func test_per_die_tax_scales_with_the_hand():
-	run.money = 20
-	var bet := _place("dice_toll")  # $1 je Würfel
-	assert_eq(run.tax_side_bets(5), bet.stake * 5)
-	assert_eq(run.money, 20 - bet.stake * 5)
-
-func test_insolvency_voids_the_tax_bet():
-	run.money = 2
-	var bet := _place("table_fee")  # $3 je Hand
-	run.tax_side_bets(1)
-	assert_true(bet.voided, "zu wenig Geld reißt die Wette ab")
-	assert_eq(run.money, 2, "eine verfallene Wette bucht nichts ab")
-	run.money = 50
-	run.tax_side_bets(1)
-	assert_eq(run.money, 50, "sie wird auch später nicht mehr besteuert")
-	var won := run.resolve_side_bets({"cleared": true})
-	assert_eq(won.size(), 0, "verfallen = verloren")
-
-func test_energy_stake_is_paid_from_the_capacitor():
-	var bet := SideBet._from_template(_template("feedback_loop"))
-	run.energy = bet.stake_energy - 1
-	assert_false(run.can_place_side_bet(bet))
-	run.energy = bet.stake_energy + 1
-	assert_true(run.can_place_side_bet(bet))
-	run.place_side_bet(bet)
-	assert_eq(run.energy, 1)
-
-func test_energy_payout_overflow_lapses():
-	var bet := _ware("feedback_loop", SideBet.Payout.ENERGY)
-	run.energy = bet.stake_energy
-	run.place_side_bet(bet)
-	run.energy = run.energy_cap() - 1  # nur noch EINE passt hinein
-	run.money = 0
-	run.resolve_side_bets({"cleared": true, "stages_cleared": bet.target})
-	assert_eq(run.energy, run.energy_cap(), "die Börse läuft voll")
-	assert_eq(run.money, 0, "der Rest verfällt")
-
-func test_pack_payout_lands_sealed_in_the_stash():
-	var bet := _ware("shipment", SideBet.Payout.PACKS)
-	run.money = 100
-	run.place_side_bet(bet)
-	run.resolve_side_bets({"cleared": true, "dice_taken": bet.target})
-	assert_eq(run.owned_packs.size(), bet.reward_count(), "versiegelte Pakete im Lager")
-	assert_not_null(bet.awarded_pack, "die Zeremonie erfährt die Sorte")
-
 func test_grant_pack_costs_nothing():
 	run.money = 10
 	run.grant_pack(Pack.number_pack())
 	assert_eq(run.owned_packs.size(), 1)
 	assert_eq(run.money, 10)
-
-func test_part_payout_stashes_the_named_part():
-	var bet := _ware("patent", SideBet.Payout.PART)
-	run.money = 100
-	run.place_side_bet(bet)
-	run.resolve_side_bets({"cleared": true, "combo_counts": {DiceScoring.FULL_HOUSE: 2}})
-	assert_eq(run.pending_parts.size(), 1)
-	assert_eq(run.pending_parts[0].id, bet.reward_part_id)
-
-func test_special_payout_grants_the_sonderposten():
-	var bet := SideBet._from_template(_template("circuit_contract"))
-	run.money = 100
-	run.place_side_bet(bet)
-	run.resolve_side_bets({"cleared": true, "stages_cleared": bet.target})
-	assert_eq(run.owned_packs.size(), 1, "auch der Sonderposten kommt versiegelt")
-	assert_eq(run.owned_packs[0].fixed_engraving.id, Engraving.POINTER)
-
-## Die Presse steht im LADEN der Runde - eine ROUND-Klausel muss dort noch leben,
-## sonst wären die Serien-Klauseln tote Buchstaben.
-
-func test_the_chain_reaction_bet_pays_one_module():
-	var bet := _ware("chain_reaction", SideBet.Payout.PART)
-	assert_eq(bet.unlock_level, SideBet.UNLOCK_BASE)
-	run.money = 100
-	run.place_side_bet(bet)
-	run.resolve_side_bets({"cleared": true, "combo_counts": {DiceScoring.SMALL_STRAIGHT: 2}})
-	assert_eq(run.pending_parts.size(), 1, "EIN Modul wartet auf den Einbau, nicht zwei")
-	assert_eq(run.pending_parts[0].id, bet.reward_part_id)
-
-## Jede Ware kann schon im Grundstock ausliegen - der Gewinnwert entscheidet.
-func test_every_ware_can_lie_out_from_round_one():
-	var kinds := {}
-	for i in 600:
-		kinds[SideBet._from_template(_template("whale")).payout_kind] = true
-	assert_false(kinds.has(SideBet.Payout.DIE), "Würfel zahlt keine Nebenwette mehr")
-	for kind in [SideBet.Payout.MONEY, SideBet.Payout.PACKS, SideBet.Payout.PART,
-			SideBet.Payout.ENERGY,
-			SideBet.Payout.CATALYST, SideBet.Payout.OPERATOR, SideBet.Payout.PACK]:
-		assert_true(kinds.has(kind), "Ware %d kommt vor" % kind)
-
-## Der Seelen-Gewinn (Payout.DIE) ist eine Seelen-Stempel im Magazin; der Vorrat bleibt.
-func test_die_payout_is_a_soul_card():
-	var bet := _ware("shipment", SideBet.Payout.DIE)
-	run.money = 100
-	run.place_side_bet(bet)
-	var pool_before := run.owned_pool.duplicate()
-	run.resolve_side_bets({"cleared": true, "dice_taken": bet.target})
-	assert_not_null(bet.awarded_pack)
-	assert_true(bet.awarded_pack.targets_die())
-	assert_true(run.owned_packs.has(bet.awarded_pack))
-	assert_eq(run.owned_pool, pool_before, "der Vorrat bleibt unberührt")
 
 func _seeded(value: int) -> RandomNumberGenerator:
 	var rng := RandomNumberGenerator.new()
@@ -1107,20 +869,3 @@ func test_ten_ports_are_the_limit():
 	assert_false(run.buy_secret_offer(0))
 	assert_eq(run.energy, 99, "kein Abzug")
 	assert_eq(run.projectors, GameRun.MAX_PROJECTORS)
-
-func test_powerbank_payout_grows_the_energy_cap():
-	var bet := _ware("blank_check", SideBet.Payout.POWERBANK)
-	run.money = bet.stake
-	run.place_side_bet(bet)
-	var cap := run.energy_cap()
-	run.resolve_side_bets({"cleared": true, "first_hand_score": float(bet.target)})
-	assert_eq(run.energy_cap(), cap + GameRun.ENERGY_ROW, "eine Reihe mehr")
-
-func test_powerbank_payout_on_full_storage_pays_energy():
-	var bet := _ware("blank_check", SideBet.Payout.POWERBANK)
-	run.money = bet.stake
-	run.place_side_bet(bet)
-	run.storage_rows = GameRun.ENERGY_CAP_LIMIT / GameRun.ENERGY_ROW
-	run.energy = 0
-	run.resolve_side_bets({"cleared": true, "first_hand_score": float(bet.target)})
-	assert_eq(run.energy, bet.payout_value() / SideBet.ENERGY_PRICE, "Gewinnwert als Energie")

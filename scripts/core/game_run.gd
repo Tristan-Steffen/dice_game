@@ -276,10 +276,6 @@ func add_money(amount: int) -> void:
 	money += amount
 	_check_wraparound()
 
-## Rücknahme einer AUSGABE (Kleingedrucktes): keine Einnahme.
-func refund_money(amount: int) -> void:
-	money += maxi(0, amount)
-
 # --- Kaufkraft: der EINE Weg jeder Kauf-Prüfung (Overflow hängt hier ein) ---
 
 ## Schuldenrahmen in Dollar (0 = keine Schulden erlaubt).
@@ -378,6 +374,7 @@ func grant_boss_reward(rng: RandomNumberGenerator = null) -> Dictionary:
 	settle_clauses()
 	var receipt := pot.deposit_value(boss_pot_value(), rng)
 	bosses_beaten += 1
+	leg_fumbles = 0  # die Etappe ist gewonnen, die Lampen gehen sofort aus
 	_open_boss_bay()
 	rig.new_leg()
 	_roll_rig_offers(rng)
@@ -495,26 +492,13 @@ func grant_material_pack(material: DieMaterial) -> Pack:
 	return grant_engraving_pack(Engraving.material_engraving(material,
 		Engraving.MATERIAL_RARITY.get(material.id, Engraving.Rarity.UNCOMMON)))
 
-## Kauft ein versiegeltes Paket. Erst zahlen, dann würfelt das Kleingedruckte auf
-## volle Rückerstattung - in dieser Reihenfolge, damit eine knappe Börse den Kauf
-## weiter sperrt und der Erstattungswurf nie im Preis mitgerechnet wird. Liefert
-## das zurückgegebene Geld (0 = keins); rng injizierbar, damit ein Test beide
-## Ausgänge erzwingt.
-func purchase_pack(pack: Pack, price: int, rng: RandomNumberGenerator = null) -> int:
+## Kauft ein versiegeltes Paket; false = nichts gebucht.
+func purchase_pack(pack: Pack, price: int) -> bool:
 	if pack == null or store_full():
-		return -1  # nichts gebucht
+		return false
 	add_money(-price)
 	grant_pack(pack)
-	var chance := CharmEffects.pack_refund_chance(charm_ids())
-	if price <= 0 or chance <= 0.0:
-		return 0  # erst prüfen, dann würfeln: ohne Charm wird gar nicht gezogen
-	if (rng.randf() if rng != null else randf()) >= chance:
-		return 0
-	refund_money(price)
-	return price
-
-## Was das Kleingedruckte beim letzten Paket-Kauf zurückgab (0 = nichts).
-var last_card_pack_refund := 0
+	return true
 
 # --- Die PAKET-AUSWAHL -------------------------------------------------------------
 # Ein Paket wird beim ÖFFNEN gewürfelt: Optionen und Zahl der Wahlen
@@ -522,27 +506,18 @@ var last_card_pack_refund := 0
 
 ## Geöffnete Pakete, die noch auf ihre Wahl warten - eines nach dem anderen.
 var pending_pack_choices: Array[PackChoice] = []
-## In dieser Runde geöffnete Pakete.
-var packs_opened_this_round: int = 0
-## Neu gemischt (Charm): der Gratis-Neuwurf dieser Runde ist verbraucht.
-var free_reshuffle_used_this_round: bool = false
 ## Neu mischen kostet so viel ⚡.
 const PACK_RESHUFFLE_ENERGY := 1
-## Sammelalbum: so viel Geld je geöffnetem Paket und Kopie.
-const ALBUM_MONEY := 1
-
-## Kauft ein KARTEN-PAKET (auch das Seelen-Paket): zahlen, Kleingedrucktes würfeln, sofort
+## Kauft ein KARTEN-PAKET (auch das Essenz-Paket): zahlen, sofort
 ## ÖFFNEN. null = nichts gebucht (auch bei vollem Lager).
 func purchase_card_pack(card_pack: CardPack, price: int,
 		rng: RandomNumberGenerator = null) -> PackChoice:
 	if store_full():
-		last_card_pack_refund = 0
 		return null
 	return _purchase_open(card_pack, price, rng)
 
 # --- Das LAGER faßt STORE_CAPACITY Stempel ------------------------------------------
-# Gemeinsame Plätze für jede Karte; eine offene Karten-/Seelen-Wahl und eine laufende Wette mit
-# Karten-Lohn reservieren je einen. Freie Quellen (Charms, Boss-Prämie, Erstattung) legen
+# Gemeinsame Plätze für jede Karte; eine offene Karten-/Essenz-Wahl reserviert je einen. Freie Quellen (Charms, Topf) legen
 # trotzdem ein - Wegwerfen gibt es nicht.
 
 const STORE_CAPACITY := 49
@@ -554,19 +529,16 @@ signal store_admitted(uid: int)
 func store_waiting_count() -> int:
 	return store_waiting.size()
 
-## Nimmt diese Ware einen Platz im Lager (einzelne Karte, Karten- oder Seelen-Paket)?
+## Nimmt diese Ware einen Platz im Lager (einzelne Karte, Karten- oder Essenz-Paket)?
 static func takes_store_place(ware: Resource) -> bool:
 	return ware is Pack or ware is CardPack
 
-## Reservierte Plätze: offene Karten-Wahlen und laufende Wetten mit Karten-Lohn.
+## Reservierte Plätze: offene Karten-Wahlen.
 func store_reserved() -> int:
 	var count := 0
 	for choice in pending_pack_choices:
 		if choice != null and choice.pack is CardPack:
 			count += choice.picks
-	for bet in active_side_bets:
-		if bet.needs_store_place():
-			count += 1
 	return count
 
 ## Freie Plätze nach Bestand und Reservierungen.
@@ -581,19 +553,10 @@ func packs_full() -> bool:
 	return store_full()
 
 func _purchase_open(pack: Resource, price: int, rng: RandomNumberGenerator) -> PackChoice:
-	last_card_pack_refund = 0
 	if pack == null:
 		return null
 	add_money(-price)
-	_roll_purchase_refund(price, rng)
-	return _open_pack(pack.duplicate(), false, rng)
-
-## Das Kleingedruckte: volle Erstattung mit einer Chance (gemerkt in last_card_pack_refund).
-func _roll_purchase_refund(price: int, rng: RandomNumberGenerator) -> void:
-	var chance := CharmEffects.pack_refund_chance(charm_ids())
-	if price > 0 and chance > 0.0 and (rng.randf() if rng != null else randf()) < chance:
-		refund_money(price)
-		last_card_pack_refund = price
+	return _open_pack(pack.duplicate(), rng)
 
 ## Kauft ein MODUL-PAKET: zahlen, drei Module würfeln - ALLE fallen nach pending_parts -,
 ## und genau eines darf EINGEBAUT werden (module_keeps; der Rest verfällt mit dem Beutel).
@@ -601,12 +564,9 @@ func _roll_purchase_refund(price: int, rng: RandomNumberGenerator) -> void:
 func purchase_module_pack(module_pack: ModulePack, price: int,
 		rng: RandomNumberGenerator = null) -> Array[ComboPart]:
 	var out: Array[ComboPart] = []
-	last_card_pack_refund = 0
 	if module_pack == null:
 		return out
 	add_money(-price)
-	_roll_purchase_refund(price, rng)
-	_note_pack_opened()
 	for part in ModulePack.roll_contents(module_pack, PackChoice.OPTIONS, rng):
 		stash_part(part, true)
 		out.append(pending_parts[pending_parts.size() - 1])
@@ -618,20 +578,13 @@ var module_keeps := 0
 ## Was der letzte Einbau verfallen ließ (der Wurf ist aufgebraucht) - für die Zeremonie.
 var last_lapsed_parts: Array[ComboPart] = []
 
-## Jedes geöffnete Paket zählt, auch das Modul-Paket; das Sammelalbum zahlt je Paket.
-func _note_pack_opened() -> void:
-	packs_opened_this_round += 1
-	var album := charm_ids().count(Charm.ALBUM)
-	if album > 0:
-		add_money(ALBUM_MONEY * album)
-
 # --- Die PAKET-ARTEN ---------------------------------------------------------------
 
 const LANE_NUMBERS := 0
 const LANE_EXTRA := 1
 const LANE_SOULS := 2
 const LANE_MODULES := 3
-## Die festen Bahnen der Paket-Plätze, von links: Zahlen, Material oder Sonder, Seelen, Module.
+## Die festen Bahnen der Paket-Plätze, von links: Zahlen, Material oder Sonder, Essenzen, Module.
 const SHOP_PACK_LANES: Array[int] = [LANE_NUMBERS, LANE_EXTRA, LANE_SOULS, LANE_MODULES]
 
 ## Die Art eines Pakets (LANE_*).
@@ -644,27 +597,19 @@ static func pack_kind_of(pack: Resource) -> int:
 		return LANE_NUMBERS
 	return LANE_EXTRA
 
-## Ein Gewinn-Paket öffnet sofort.
-func _award_pack(pack: Resource, rng: RandomNumberGenerator) -> PackChoice:
-	if pack == null:
-		return null
-	return _open_pack(pack, true, rng)
-
 ## Öffnet ein Paket in die Warteschlange der Auswahl.
-func _open_pack(pack: Resource, from_bet: bool, rng: RandomNumberGenerator) -> PackChoice:
+func _open_pack(pack: Resource, rng: RandomNumberGenerator) -> PackChoice:
 	var choice := PackChoice.new()
 	choice.pack = pack
-	choice.from_bet = from_bet
 	choice.options = _roll_pack_options(pack, rng)
 	choice.picks = mini(PackChoice.PICKS, choice.options.size())
 	return _queue_opened(choice)
 
 func _queue_opened(choice: PackChoice) -> PackChoice:
-	_note_pack_opened()
 	pending_pack_choices.append(choice)
 	return choice
 
-## Die Optionen eines KARTEN-Pakets nach seiner Sorte. Seelen-Pakete würfelt DiceOffer:
+## Die Optionen eines KARTEN-Pakets nach seiner Sorte. Essenz-Pakete würfelt DiceOffer:
 ## ohne Unikat im Besitz.
 func _roll_pack_options(pack: Resource, rng: RandomNumberGenerator) -> Array:
 	var out: Array = []
@@ -681,12 +626,10 @@ func _roll_pack_options(pack: Resource, rng: RandomNumberGenerator) -> Array:
 func current_pack_choice() -> PackChoice:
 	return pending_pack_choices[0] if not pending_pack_choices.is_empty() else null
 
-## Was Neu mischen gerade kostet (0 = gratis, -1 = nicht mehr erlaubt).
+## Was Neu mischen gerade kostet (-1 = nicht mehr erlaubt).
 func pack_reshuffle_cost(choice: PackChoice) -> int:
 	if choice == null or choice.rerolled:
 		return -1
-	if charm_ids().has(Charm.RESHUFFLE) and not free_reshuffle_used_this_round:
-		return 0
 	return PACK_RESHUFFLE_ENERGY
 
 func can_reshuffle_pack(choice: PackChoice) -> bool:
@@ -698,10 +641,7 @@ func reshuffle_pack_choice(choice: PackChoice, rng: RandomNumberGenerator = null
 	if not can_reshuffle_pack(choice) or not pending_pack_choices.has(choice):
 		return false
 	var cost := pack_reshuffle_cost(choice)
-	if cost == 0:
-		free_reshuffle_used_this_round = true
-	else:
-		spend_energy(cost)
+	spend_energy(cost)
 	choice.options = _roll_pack_options(choice.pack, rng)
 	choice.picks = mini(choice.picks, choice.options.size())
 	choice.rerolled = true
@@ -821,7 +761,7 @@ func _tidy_key(pack: Pack) -> Array:
 	return _type_key(pack) + [pack.pack_uid]
 
 ## Der TYP eines Pakets: Sorten-Rang, Inhalts-id und - für Material-Karten, deren
-## Inhalt sonst gleich hieße - das häufigste Material ihres Stempels. So liegen Glas-Karten bei Glas-Karten. Seelen-Karten stehen hinter
+## Inhalt sonst gleich hieße - das häufigste Material ihres Stempels. So liegen Glas-Karten bei Glas-Karten. Essenz-Karten stehen hinter
 ## den übrigen Sonderkarten, nach Seltenheit, dann id.
 func _type_key(pack: Pack) -> Array:
 	var shelf_rank := Pack.SHELF_ORDER.find(Pack.shelf_of(pack))
@@ -889,16 +829,16 @@ func press_allowed() -> bool:
 
 # --- Die PRÄGUNG mit KARTEN-STEMPELN ---------------------------------------------------
 # Ein PLAN ist ein Array von Einträgen {uid, seat, col, row, cell, turns, die, block}: seat BOARD =
-# genau aufs Brett (col = Spalte, row = Seite), CLAMP = ein Katalysator, SOUL = eine Seelen-Karte
+# genau aufs Brett (col = Spalte, row = Seite), CLAMP = ein Katalysator, SOUL = eine Essenz-Karte
 # auf den Würfel die (Pool-Index) des Bretts block. Die Reihenfolge im Array ist die Folge
-# innerhalb einer Sitz-Art; ohne seat sitzt eine Seele auf SOUL, ein Katalysator auf CLAMP, sonst
+# innerhalb einer Sitz-Art; ohne seat sitzt eine Essenz auf SOUL, ein Katalysator auf CLAMP, sonst
 # Brett. Ein Brett-Eintrag gilt jedem Bank-Block (BENCH_BLOCKS) an derselben Lage. discharge = true entlädt die
 # ganze Prägung (Taste ENTLADEN, nur mit dem Entlader).
 
 const PRESS_SEAT_BOARD := "board"
 const PRESS_SEAT_CLAMP := "clamp"
 const PRESS_SEAT_SOUL := "soul"
-## Höchstens so viele Leser je Prägung (Brett, Seele, Erdungsklemme zusammen).
+## Höchstens so viele Leser je Prägung (Brett, Essenz, Erdungsklemme zusammen).
 const PRESS_READERS := 4
 ## Alte Leser zählen noch Scheiben.
 const PRESS_SLICES := PRESS_READERS
@@ -909,7 +849,7 @@ const BENCH_BLOCKS := 1
 ## Der Block auf der Bank: der Spieler wählt ihn (choose_bench_block), er bleibt über Runden stehen.
 var bench_block := 0
 
-## Plan-Fehler der Seelen-Karte.
+## Plan-Fehler der Essenz-Karte.
 const PRESS_SOUL_NEEDS_DIE := "soul_needs_die"
 const PRESS_SOUL_PRECISE_ONLY := "soul_precise_only"
 
@@ -1141,7 +1081,7 @@ func press_fits(_plan: Array, uid: int, col: int, row_at: int, cell: int, turns:
 	return not fields.is_empty()
 
 ## VORSCHAU: je Bank-Brett Kopien seiner Würfel nach allen Brett-Einträgen in Reihenfolge, dann
-## seinen Seelen; ungültige Einträge fallen aus. {boards: [dice je Brett], rows, steps}; steps wie
+## seinen Essenzen; ungültige Einträge fallen aus. {boards: [dice je Brett], rows, steps}; steps wie
 ## bei press_cards.
 func press_preview(plan: Array) -> Dictionary:
 	var bench := _bench_indices()
@@ -1203,7 +1143,7 @@ func _count_discharge_hit(die: DieDefinition, slot: int, face: int) -> Array[Dic
 	die.discharge_hits[face] += 1
 	return out
 
-## Eine Seelen-Prägung samt Bericht: die neue Seele, die alte ist verloren. book = auf
+## Eine Essenz-Prägung samt Bericht: die neue Essenz, die alte ist verloren. book = auf
 ## dem echten Würfel (dann leert sich sein Laufzustand).
 func _soul_step(die: DieDefinition, pack: Pack, entry: Dictionary, board: int, shot: int,
 		book: bool) -> Dictionary:
@@ -1217,7 +1157,7 @@ func _soul_step(die: DieDefinition, pack: Pack, entry: Dictionary, board: int, s
 		"targets": [] as Array[Dictionary], "touched": [] as Array[Dictionary],
 		"fizzled": [] as Array[Dictionary]}
 
-## Leert den Laufzustand einer Seele an diesem Würfel (Phosphor-Speicher).
+## Leert den Laufzustand einer Essenz an diesem Würfel (Phosphor-Speicher).
 func clear_essence_state(die: DieDefinition) -> void:
 	if die == null:
 		return
@@ -1253,7 +1193,7 @@ static func _rand_index(rng: RandomNumberGenerator, count: int) -> int:
 	return rng.randi_range(0, count - 1) if rng != null else randi_range(0, count - 1)
 
 ## DIE PRÄGUNG: bucht den ganzen Plan atomar - erst das Brett in Planfolge (jede Stempelung auf
-## den Stand der vorigen), dann die Seelen. Jeder Stempel kostet 1 Ladung; Seelen brennen IMMER
+## den Stand der vorigen), dann die Essenzen. Jeder Stempel kostet 1 Ladung; Essenzen brennen IMMER
 ## aus. discharge: jeder Stempel gibt alle Ladungen als discharge_shots zufällige Lagen (Brett −1 =
 ## ein Block neben der Bank), kostet Energie und zählt die Treffer je Seite. Die
 ## Erdungsklemme läßt die Prägung stehen. Ungültig = {} und nichts gebucht.
@@ -1334,7 +1274,7 @@ func press_cards(plan: Array, rng: RandomNumberGenerator = null, discharge := fa
 		if pack.charges > 0:
 			continue
 		if pack.targets_die():
-			burned.append(pack.pack_uid)  # die Zwinge rettet keine Seele
+			burned.append(pack.pack_uid)  # die Zwinge rettet keine Essenz
 			continue
 		if discharge and rig.residual_keeps(rng):
 			pack.charges = 1
@@ -1412,14 +1352,8 @@ func _arm_afterburners() -> void:
 func fumble_readers() -> Array[String]:
 	var lines: Array[String] = []
 	var ids := charm_ids()
-	var mult := CharmEffects.unlucky_bird_mult(farkle_count) * ids.count(Charm.UNLUCKY_BIRD)
-	if mult > 0:
-		lines.append("Pechvogel: +%d Mult" % mult)
 	if ids.has(Charm.BROKEN_MIRROR) and farkle_count > 0:
 		lines.append("Zerbrochener Spiegel: +%d Mult" % (farkle_count * ids.count(Charm.BROKEN_MIRROR)))
-	var pension := CharmEffects.fumble_pension(farkle_count) * ids.count(Charm.FUMBLE_PENSION)
-	if pension > 0:
-		lines.append("Fumble-Rente: +$%d am Rundenende" % pension)
 	var cat := CharmEffects.black_cat_discount(farkle_count, ids)
 	if cat > 0.0:
 		lines.append("Schwarze Katze: Ladenpreise −%d%%" % roundi(cat * 100.0))
@@ -1431,10 +1365,10 @@ func _round_goal_factor_reprieve() -> float:
 	var reprieve := charm_ids().count(Charm.GALLOWS_REPRIEVE)
 	return pow(1.0 - CharmEffects.GALLOWS_REPRIEVE_CUT, round_fumbles * reprieve)
 
-## Ladenpreis eines Modul-Pakets in $ (Supraleiter, Schnäppchenjäger, dann der Ladenfaktor).
+## Ladenpreis eines Modul-Pakets in $ (Schnäppchenjäger, dann der Ladenfaktor).
 func module_pack_shop_price(module_pack: ModulePack) -> int:
 	var ids := charm_ids()
-	return shop_price(CharmEffects.pack_price(CharmEffects.part_price(module_pack.price, ids), "", ids))
+	return shop_price(CharmEffects.pack_price(module_pack.price, "", ids))
 
 ## Die Stufen-Gewichte der Modul-Pakete im Laden.
 func shop_module_pack_grade_weights() -> Array:
@@ -1645,8 +1579,6 @@ func apply_round_start_charms() -> void:
 		_roll_lumpensammler_value()
 	throttled_combos = [] as Array[String]
 	spotlight_claimed_this_round = false
-	packs_opened_this_round = 0
-	free_reshuffle_used_this_round = false
 	chimney_used_this_round = false
 	sit_out_block = sit_out_next
 	sit_out_next = -1
@@ -1901,6 +1833,9 @@ func _clause_offerable(clause_id: String) -> bool:
 	match clause_id:
 		DealClause.PENALTY_FEE:
 			return not owned_charms.is_empty()
+		DealClause.ALL_IN:
+			# Die einzige Hand brächte mit dem Bootloader keine Punkte.
+			return not rig.has(Expansion.BOOTLOADER)
 	return true
 
 ## ANNEHMEN: die Boss-Runde beginnt, der Blind wächst nicht.
@@ -2026,23 +1961,6 @@ func shop_price(base: int) -> int:
 	if base <= 0:
 		return base
 	return maxi(1, roundi(base * shop_price_factor()))
-
-## Fälliger Bar-Einsatz einer Wette.
-func side_bet_stake(bet: SideBet) -> int:
-	return bet.stake
-
-## Fälliger Paket-Einsatz einer Wette.
-func side_bet_stake_packs(bet: SideBet) -> int:
-	return bet.stake_packs
-
-## Fälliger Energie-Einsatz einer Wette (⚡).
-func side_bet_stake_energy(bet: SideBet) -> int:
-	return bet.stake_energy
-
-## Lauf-Daten, mit denen eine Wette ihren Gewinn würfelt.
-func side_bet_context() -> Dictionary:
-	return {"charm_ids": charm_ids(), "owned_essences": owned_essence_ids(),
-		"tier": progress_tier(), SideBet.CTX_POWERBANK_ROOM: powerbank_price() >= 0}
 
 ## Frankiermaschine: so viele 1er-Pakete prägt sie am Rundenende - je eines pro
 ## Meteor der Rundenende-Zeremonie (scene_root treibt Flug und grant).
@@ -2205,10 +2123,9 @@ func fumble_points(points: float) -> float:
 	return maxf(after, minf(points, floor_at))
 
 ## DIE Buchung eines echten Fumbles: Zähler, Aschewolke, Nachbrenner, Trostpreis, Narbe,
-## Scherbengeld, Strafgebühr (gewählt, entfernt der Aufrufer per destroy_charm), Punkte, Gems,
-## Beute (je Stück mit demselben Anteil). Schornsteinfeger: der erste der Runde ist
-## punktfrei, Gems und Beute halbieren sich. Standuhr: die Punkte verdoppeln sich;
-## erreichte Balken zählen, Gems bringen sie nie.
+## Scherbengeld, Strafgebühr (gewählt, entfernt der Aufrufer per destroy_charm), Punkte, Gems und
+## Beute nach next_fumble_cost(). Schornsteinfeger: der erste der Runde ist punktfrei und
+## zählt nicht für die Etappe. Standuhr: die Punkte verdoppeln sich; erreichte Balken zählen, Gems bringen sie nie.
 ## ctx {dice: Array[DieDefinition], faces: Array[int], rng}.
 func book_fumble(volcanic: bool, ctx: Dictionary = {}) -> Dictionary:
 	var ids := charm_ids()
@@ -2217,9 +2134,9 @@ func book_fumble(volcanic: bool, ctx: Dictionary = {}) -> Dictionary:
 	dice.assign(ctx.get("dice", []))
 	var faces: Array[int] = []
 	faces.assign(ctx.get("faces", []))
+	var cost := next_fumble_cost()
 	round_fumbles += 1
 	farkle_count += 1
-	leg_fumbles += 1
 	if volcanic:
 		ash_fumbles += 1
 	_arm_afterburners()
@@ -2234,29 +2151,29 @@ func book_fumble(volcanic: bool, ctx: Dictionary = {}) -> Dictionary:
 	var point_free := CharmEffects.first_fumble_point_free(ids) and not chimney_used_this_round
 	if point_free:
 		chimney_used_this_round = true
+	else:
+		leg_fumbles += 1
 	var before := round_points
 	var after := before
 	if CharmEffects.farkle_doubles_points(ids) and before > 0.0:
 		after = before * 2
 	elif not point_free:
 		after = fumble_points(before)
-	var share := minf(CHIMNEY_POT_LOSS, pot_loss()) if point_free else pot_loss()
-	var pot_lost := pot.shatter(share, rng)
-	var loot_lost := pot.shatter_loot(share, rng)
+	var pot_lost := pot.shatter(float(cost["share"]), rng)
+	var loot_lost := pot.shatter_loot(int(cost["items"]), rng)
 	round_points = after
 	if after > before:
 		pay_overcharge(before, after)
 	pot_changed.emit()
 	return {"points": after, "lost_points": 0.0 if after >= before else before - after, "pot_lost": pot_lost,
 		"loot_lost": loot_lost, "point_free": point_free,
-		"energy": minted, "money": shards, "charm_loss": charm_loss}
+		"energy": minted, "money": shards, "charm_loss": charm_loss, "cost": cost}
 
-## Schornsteinfeger: der verziehene Fumble halbiert die Gems.
-const CHIMNEY_POT_LOSS := 0.5
-
-## Anteil der Gems (Stücke), den ein Fumble zerstört.
-func pot_loss() -> float:
-	return rig.pot_loss()
+## Preis des nächsten Fumbles der Etappe: {n, share (Anteil der Gems), items (Stücke, soweit welche liegen)}.
+## Die EINE Quelle für Ankündigung und Buchung.
+func next_fumble_cost() -> Dictionary:
+	var n := leg_fumbles + 1
+	return {"n": n, "share": rig.pot_loss(n), "items": mini(rig.loot_loss(n), pot.loot.size())}
 
 ## Neonmarker: die materiallosen Würfel dieses Zuges wachsen in den Rundenzähler.
 func note_bare_dice(count: int) -> void:
@@ -2299,7 +2216,7 @@ func pool_material_faces() -> int:
 				count += 1
 	return count
 
-## Alle Seelen im Besitz - auf Würfeln UND als Seelen-Karte im Lager; Grundlage der
+## Alle Essenzen im Besitz - auf Würfeln UND als Essenz-Karte im Lager; Grundlage der
 ## Unikat-Sperre im Angebot.
 func owned_essence_ids() -> Array[String]:
 	var ids := pool_essence_ids()
@@ -2308,7 +2225,7 @@ func owned_essence_ids() -> Array[String]:
 			ids.append(pack.essence_id)
 	return ids
 
-## Die Seelen auf den Würfeln des Vorrats (Essenz-Charms liegen nur mit ihrer Seele im Pool aus).
+## Die Essenzen auf den Würfeln des Vorrats (Essenz-Charms liegen nur mit ihrer Essenz im Pool aus).
 func pool_essence_ids() -> Array[String]:
 	var ids: Array[String] = []
 	for die in owned_pool:
@@ -2343,197 +2260,77 @@ static func _order_around(count: int, from: int, to: int, fixed: Array[int]) -> 
 			k += 1
 	return order
 
-## Die Inventar-Sicht der Wett-Auslage: Sorte+Seltenheit -> Anzahl, reine Daten. Nur
-## würfelbare Gravur-Pakete zählen - ein Fixinhalt oder Katalysator ist kein Einsatz.
-func pack_stock() -> Dictionary:
-	var out: Dictionary = {}
-	for pack in owned_packs:
-		if not _stakeable(pack):
-			continue
-		var key := SideBet.pack_stock_key(pack.type, pack.rarity)
-		out[key] = int(out.get(key, 0)) + 1
-	return out
+# --- Nebenwetten aus dem Topf (docs/plan_wetten_aus_dem_topf.md) -------------------
 
-## Was ein Paket-Einsatz nehmen darf: Regalware.
-static func _stakeable(pack: Pack) -> bool:
-	return Pack.regular(pack)
+## Liegen Wetten aus? Nicht im Laden nach einem Boss: die erste Runde der Etappe bleibt ohne.
+func side_bets_open() -> bool:
+	return not (in_boss_round and boss_paid)
 
-## Welche Pakete ein Paket-Einsatz WIRKLICH verzehrt: die letzten passenden, typ- und
-## seltenheitsgenau. EINE Auswahl - die Buchung nimmt sie, und die Wurf-Anker der Zeremonie
-## fragen dieselbe VOR der Buchung.
-func stake_packs_for(bet: SideBet) -> Array[Pack]:
-	var out: Array[Pack] = []
-	if bet.stake_kind != SideBet.Stake.PACKS:
-		return out
-	var wanted := side_bet_stake_packs(bet)
-	for i in range(owned_packs.size() - 1, -1, -1):
-		if out.size() >= wanted:
-			break
-		var pack := owned_packs[i]
-		if _stakeable(pack) and pack.type == bet.stake_pack_type \
-				and pack.rarity == bet.stake_pack_rarity:
-			out.append(pack)
-	return out
-
-## Ob der Einsatz einer Wette bezahlbar ist. Steuerwetten sind immer platzierbar -
-## sie kosten erst beim Nehmen (und reißen dort ab, siehe tax_side_bets).
+## Liegt der Einsatz im Topf? Anteil-Wetten kosten beim Setzen nichts.
 func can_place_side_bet(bet: SideBet) -> bool:
-	if side_bet_store_blocked(bet):
+	if bet == null or not side_bets_open() or active_side_bets.has(bet):
 		return false
 	match bet.stake_kind:
-		SideBet.Stake.PACKS:
-			# Der Knopf NENNT seine Ware, also wird genau sie geprüft - die Werkstatt
-			# kann sie mitten in der Wettannahme verbraucht haben.
-			return stake_packs_for(bet).size() >= side_bet_stake_packs(bet)
-		SideBet.Stake.ENERGY:
-			return energy >= side_bet_stake_energy(bet)
-		SideBet.Stake.MONEY_PER_HAND, SideBet.Stake.MONEY_PER_DIE:
-			return true
-	return can_afford(side_bet_stake(bet))
+		SideBet.Stake.GEMS:
+			return pot.value() >= bet.stake_gems
+		SideBet.Stake.LOOT:
+			return pot.has_loot(bet.stake_item)
+	return true
 
-## Zahlt die Wette einen Stempel, braucht sie einen freien Platz im Lager. Ein Paket-Einsatz
-## gibt seine Plätze erst beim Setzen frei - er zählt hier mit.
-func side_bet_store_blocked(bet: SideBet) -> bool:
-	if bet == null or not bet.needs_store_place():
+## Setzt eine Nebenwette: der Einsatz verläßt den Topf sofort und liegt bis zur Abrechnung vor
+## jedem Fumble sicher. false = nichts gebucht.
+func place_side_bet(bet: SideBet, rng: RandomNumberGenerator = null) -> bool:
+	if not can_place_side_bet(bet):
 		return false
-	var freed := stake_packs_for(bet).size() if bet.stake_kind == SideBet.Stake.PACKS else 0
-	return STORE_CAPACITY - owned_packs.size() - store_reserved() + freed < 1
-
-## Platziert eine Nebenwette: Einsatz sofort fällig (Geld, geopferte Pakete
-## oder Energie), Auswertung am Rundenende. Ein volles Lager sperrt Wetten mit Karten-Lohn.
-func place_side_bet(bet: SideBet) -> void:
-	if side_bet_store_blocked(bet):
-		return
-	bet.paid_money = 0
-	bet.paid_energy = 0
-	bet.paid_packs.clear()
+	bet.paid_gems = {}
+	bet.taxed_gems = 0
+	bet.awarded.clear()
 	match bet.stake_kind:
-		SideBet.Stake.PACKS:
-			var packs := stake_packs_for(bet)
-			bet.paid_packs.assign(packs)
-			_consume_packs(packs)
-		SideBet.Stake.ENERGY:
-			bet.paid_energy = mini(energy, side_bet_stake_energy(bet))
-			spend_energy(side_bet_stake_energy(bet))
-		SideBet.Stake.MONEY_PER_HAND, SideBet.Stake.MONEY_PER_DIE:
-			pass  # Steuerwette: die Rechnung kommt Hand für Hand
-		_:
-			bet.paid_money = side_bet_stake(bet)
-			add_money(-side_bet_stake(bet))
+		SideBet.Stake.GEMS:
+			bet.paid_gems = pot.withdraw(bet.stake_gems, rng)
+		SideBet.Stake.LOOT:
+			pot.take_loot(bet.stake_item)
 	active_side_bets.append(bet)
+	if not bet.is_share():
+		pot_changed.emit()
 	side_bets_changed.emit()
+	return true
 
-## Zieht die laufende Steuer der Steuerwetten für EINE genommene Hand ein
-## (hand_dice = Würfel dieser Hand). Reicht das Geld nicht, verfällt die Wette:
-## sie zahlt nichts mehr und ist verloren. Liefert das insgesamt Gezahlte.
-func tax_side_bets(hand_dice: int) -> int:
+## Was die Anteil-Wetten von value Gems EINER Hand behalten (zusammen höchstens alles).
+func tax_side_bets(hand_dice: int, value: int) -> int:
 	var paid := 0
-	var changed := false
 	for bet in active_side_bets:
-		if bet.voided:
-			continue
-		var due := 0
-		match bet.stake_kind:
-			SideBet.Stake.MONEY_PER_HAND:
-				due = side_bet_stake(bet)
-			SideBet.Stake.MONEY_PER_DIE:
-				due = side_bet_stake(bet) * maxi(hand_dice, 0)
-		if due <= 0:
-			continue
-		changed = true
-		if money < due:
-			bet.voided = true
-			continue
-		add_money(-due)
-		bet.paid_money += due
+		var due := mini(bet.tax_of(value, hand_dice), maxi(value, 0) - paid)
+		bet.taxed_gems += due
 		paid += due
-	if changed:
+	if paid > 0:
 		side_bets_changed.emit()
 	return paid
 
-## Opfert GENAU diese Pakete (Einsatz einer Paket-Wette). Welche es sind, sagt
-## stake_packs_for - hier wird nichts zweitgewählt.
-func _consume_packs(packs: Array[Pack]) -> void:
-	var removed := false
-	for pack in packs:
-		var index := owned_packs.find(pack)
-		if index >= 0:
-			owned_packs.remove_at(index)
-			removed = true
-	if removed:
-		_admit_waiting()
-		packs_changed.emit()
-
-## Wertet alle platzierten Wetten gegen die Rundenbilanz aus, schüttet die
-## Gewinne aus (Gravuren oder Bargeld je payout_kind) und leert die Auslage.
-## Liefert die gewonnenen Wetten für die Auszahlungs-Anzeige.
-## Was die Rückversicherung bei der letzten Abrechnung erstattet hat (Anzeige).
-var last_side_bet_refund: Dictionary = {}
-
-func resolve_side_bets(result: Dictionary) -> Array[SideBet]:
+## Rechnet alle Wetten gegen die Rundenbilanz ab und leert die Auslage: Gewinne und zurückkehrende
+## Einsätze werden Beute (bet.awarded), verlorene Einsätze sind fort. Liefert die gewonnenen.
+func resolve_side_bets(result: Dictionary, rng: RandomNumberGenerator = null) -> Array[SideBet]:
 	var won: Array[SideBet] = []
-	last_side_bet_refund = {"money": 0, "energy": 0, "packs": [] as Array[Pack]}
-	for bet in active_side_bets:
-		if bet.evaluate(result):
-			won.append(bet)
-			_pay_side_bet(bet, 1.0)
-	active_side_bets.clear()
+	var extra := CharmEffects.side_bet_extra(charm_ids())
+	while not active_side_bets.is_empty():
+		var bet: SideBet = active_side_bets.pop_front()
+		if not bet.evaluate(result):
+			continue
+		won.append(bet)
+		bet.awarded.clear()
+		bet.awarded.append(bet.prize)
+		pot.add_loot(bet.prize)
+		if bet.returns_stake and not bet.stake_item.is_empty():
+			bet.awarded.append(bet.stake_item)
+			pot.add_loot(bet.stake_item)
+		for i in extra:
+			var piece := PotPrize.roll_piece(self, bet.prize_tier, rng)
+			bet.awarded.append(piece)
+			pot.add_loot(piece)
+	if not won.is_empty():
+		pot_changed.emit()
 	side_bets_changed.emit()
 	return won
-
-## Rückversicherung: Geld, ⚡ und gezahlte Steuer zurück, die geopferten Karten
-## (dieselben Exemplare) zurück ins Lager. Eine Erstattung ist keine Einnahme.
-func _refund_side_bet(bet: SideBet) -> void:
-	if bet.paid_money > 0:
-		refund_money(bet.paid_money)
-		last_side_bet_refund["money"] = int(last_side_bet_refund["money"]) + bet.paid_money
-	if bet.paid_energy > 0:
-		var overflow := add_energy(bet.paid_energy)
-		last_side_bet_refund["energy"] = int(last_side_bet_refund["energy"]) \
-			+ bet.paid_energy - overflow
-	if not bet.paid_packs.is_empty():
-		var back: Array[Pack] = last_side_bet_refund["packs"]
-		for pack in grant_packs(bet.paid_packs):
-			if pack != null:
-				back.append(pack)
-	bet.paid_money = 0
-	bet.paid_energy = 0
-	bet.paid_packs.clear()
-
-## Schüttet EINEN gewonnenen Einsatz in seiner Ware aus; factor hebt den
-## Gewinnwert. JEDES gewährte Paket wird in awarded_packs GEMERKT: die Auszahlungs-Seite hält die Karten
-## bis zum Kassieren zurück und zielt dann auf ihre uids.
-func _pay_side_bet(bet: SideBet, factor: float) -> void:
-	bet.awarded_choice = null
-	bet.awarded_packs.clear()
-	bet.awarded_pack = null
-	match bet.payout_kind:
-		SideBet.Payout.MONEY:
-			# Quotenblatt hebt NUR das Bargeld.
-			add_money(CharmEffects.side_bet_money(bet.reward_money(factor), charm_ids()))
-		SideBet.Payout.ENERGY:
-			add_energy(bet.reward_energy(factor))  # was nicht paßt, verfällt
-		SideBet.Payout.POWERBANK:
-			# Inzwischen voll ausgebaut: der Gewinnwert kommt als Energie.
-			if powerbank_price() >= 0:
-				storage_rows += 1
-				energy_changed.emit(energy)
-			else:
-				add_energy(bet.payout_value(factor) / SideBet.ENERGY_PRICE)
-		SideBet.Payout.PART:
-			var part := bet.reward_part()
-			if part != null:
-				stash_part(part)
-		SideBet.Payout.CARD_PACK:
-			bet.awarded_choice = _award_pack(bet.reward_card_pack(factor), null)
-		SideBet.Payout.DICE_PACK:
-			bet.awarded_choice = _award_pack(bet.reward_soul_pack(factor), null)
-		_:
-			# Genau die Karten, die in der Grube lagen.
-			for pack in bet.reward_cards(factor):
-				bet.awarded_packs.append(grant_pack(pack))
-			if not bet.awarded_packs.is_empty():
-				bet.awarded_pack = bet.awarded_packs[0]
 
 ## Nächste Runde (nur nach einer geschafften, beim Schließen des Ladens): Blind merken, dann
 ## nach einem Boss eine neue Etappe, nach LEG_ROUNDS Runden das Boss-Angebot (der Blind wächst
@@ -2648,9 +2445,9 @@ func hand_gem_gain() -> float:
 
 ## Jede genommene Hand zahlt Gems (docs/plan_gems.md): Pot.hand_value über ihre Punkte und das Ziel
 ## der Runde, × hand_gem_gain × Zufall. Erreicht der Wert einen Hand-Preis, prägt er mit MINT_CHANCE
-## EIN Stück der höchsten bezahlten Stufe als Beute, eingezahlt wird der Rest.
-## Beleg {value (eingezahlt), added, fused, hand (Wert der Hand), loot ({} = keine), minted (Preis)}.
-func pay_hand_gems(hand_points: float, rng: RandomNumberGenerator = null) -> Dictionary:
+## EIN Stück der höchsten bezahlten Stufe als Beute; vom Rest behalten die Anteil-Wetten ihren Teil.
+## Beleg {value (eingezahlt), added, fused, hand (Wert der Hand), loot ({} = keine), minted (Preis), taxed}.
+func pay_hand_gems(hand_points: float, rng: RandomNumberGenerator = null, hand_dice := 0) -> Dictionary:
 	var jitter := Pot.GEM_JITTER
 	var roll := (rng.randf_range(1.0 - jitter, 1.0 + jitter) if rng != null else randf_range(1.0 - jitter, 1.0 + jitter))
 	var worth := Pot.hand_value(hand_points, float(effective_goal()), hand_gem_gain(), roll)
@@ -2662,10 +2459,12 @@ func pay_hand_gems(hand_points: float, rng: RandomNumberGenerator = null) -> Dic
 		loot = PotPrize.roll_piece(self, tier, rng)
 		minted = PotPrize.hand_price(tier)
 		pot.add_loot(loot)
-	var receipt := pot.deposit_value(worth - minted, rng)
+	var taxed := tax_side_bets(hand_dice, worth - minted)
+	var receipt := pot.deposit_value(worth - minted - taxed, rng)
 	receipt["hand"] = worth
 	receipt["loot"] = loot
 	receipt["minted"] = minted
+	receipt["taxed"] = taxed
 	pot_changed.emit()
 	return receipt
 
@@ -2717,16 +2516,22 @@ func round_cleared_income() -> Dictionary:
 var pot_prizes: Array[Dictionary] = []
 
 ## Der Topf nach dem Boss-Sieg ({} = nichts wartet): bucht Beute UND Gewinne atomar, gibt die Preise
-## der Gewinne vom Wert aus (der Rest bleibt als Gems). Stempel und Seelen
-## ins Lager (voll: store_waiting), Module als from_pot nach pending_parts, Charms in freie Projektoren;
-## was keinen Platz mehr findet, zahlt seinen Ladenpreis als Geld. Chips werden Geld, Energie geht in die
-## Börse (Überlauf verfällt).
+## der Gewinne vom Wert aus, der Rest verfällt (expired; ein gesperrter Topf behält seine Gems bis zur neuen
+## Etappe). Stempel und Essenzen ins Lager (voll: store_waiting), Module als from_pot nach pending_parts, Charms in freie Projektoren;
+## was keinen Platz mehr findet, zahlt seinen Ladenpreis als Geld. Powerbanks bauen den Speicher aus, BEVOR
+## die Energie hineingeht (Überlauf verfällt; voll ausgebaut zahlen sie Energie). Chips werden Geld.
 func take_pot(rng: RandomNumberGenerator = null) -> Dictionary:
 	if not pot_payout_pending:
 		return {}
 	var loot := pot.clear_loot()
 	var prizes := pot_prizes.duplicate()
-	var result := pot.spend(PotPrize.spent(prizes), rig.take_bonus(), rng)
+	var worth := pot.value_with(rig.take_bonus())
+	var spent := mini(PotPrize.spent(prizes), worth)
+	var expired := Pot.empty_gems()
+	if rig.pot_locked() == "":
+		var rest := floori(float(worth - spent) / (1.0 + rig.take_bonus()) + Pot.EPS)
+		expired = Pot.split(mini(rest, pot.value()), rng)
+		pot.clear()
 	pot_payout_pending = false
 	pot_prizes = []
 	var money_got := 0
@@ -2735,6 +2540,7 @@ func take_pot(rng: RandomNumberGenerator = null) -> Dictionary:
 	var parts: Array[ComboPart] = []
 	var uids: Array[int] = []
 	var charms_got: Array[String] = []
+	var powerbanks := 0
 	for item: Dictionary in loot + prizes:
 		match String(item["kind"]):
 			PotPrize.ITEM_STAMP, PotPrize.ITEM_SOUL:
@@ -2755,6 +2561,14 @@ func take_pot(rng: RandomNumberGenerator = null) -> Dictionary:
 				money_got += int(item["amount"])
 			PotPrize.ITEM_ENERGY:
 				energy_got += int(item["amount"])
+			PotPrize.ITEM_POWERBANK:
+				if powerbank_price() >= 0:
+					storage_rows += 1
+					powerbanks += 1
+				else:
+					energy_got += int(PotPrize.ENERGY_AMOUNTS[POWERBANK_RARITY])
+	if powerbanks > 0:
+		energy_changed.emit(energy)
 	energy_got -= add_energy(energy_got)
 	if money_got > 0:
 		add_money(money_got)
@@ -2764,11 +2578,20 @@ func take_pot(rng: RandomNumberGenerator = null) -> Dictionary:
 		pending_parts_changed.emit()
 	pot_changed.emit()
 	return {"loot": loot, "prizes": prizes, "money": money_got, "energy": energy_got, "packs": packs, "parts": parts, "uids": uids,
-		"charms": charms_got, "spent": int(result["spent"]), "left": int(result["left"]),
-		"value": int(result["value"])}
+		"charms": charms_got, "powerbanks": powerbanks, "spent": spent, "left": Pot.value_of(expired),
+		"expired": expired, "value": worth}
+
+## Der Abstand in echten Gems: das Snapshot hebt auch die fehlenden.
+func _next_gap(take_value: int) -> Dictionary:
+	if rig.pot_locked() != "":
+		return {}
+	var gap := PotPrize.next_gap(take_value)
+	gap["gems"] = ceili(float(take_value + int(gap["gems"])) / (1.0 + rig.take_bonus()) - Pot.EPS) - pot.value()
+	return gap
 
 ## Topf für Körper und Anzeigen: Gems je Stückelung, Wert, Hebel, Beute, Gewinne, Boss-Einzahlung.
-## counts: Stücke je Stufe (PotPrize.TIERS, oben zuerst), die der Wert heute nach dem Boss kauft.
+## counts: Stücke je Stufe (PotPrize.TIERS, oben zuerst), die der Wert heute nach dem Boss kauft; next_gap:
+## {tier, gems} bis zum nächsten Stück ({} = gesperrt); fumbles der Etappe und next_fumble_cost().
 func pot_state() -> Dictionary:
 	var missing := maxf(0.0, cumulative_threshold(bars_paid + 1) - round_points)
 	var take_value := pot.value_with(rig.take_bonus())
@@ -2776,6 +2599,7 @@ func pot_state() -> Dictionary:
 		"take_value": take_value, "loot": pot.loot.duplicate(), "prizes": pot_prizes.duplicate(),
 		"counts": PotPrize.counts(0 if rig.pot_locked() != "" else take_value),
 		"gem_mult": round_gem_mult,
+		"fumbles": leg_fumbles, "next_fumble": next_fumble_cost(), "next_gap": _next_gap(take_value),
 		"payout": pot_payout_pending,
 		"locked": rig.pot_locked(),
 		"missing": missing, "bars_paid": bars_paid,
@@ -2818,9 +2642,9 @@ const SECRET_POINTER_GRADES := [
 ]
 ## Preis des Neuwurfs EINES Fachs - flach, jedes Mal derselbe (seit 2026-11-26 je Fach).
 const SECRET_REROLL_BASE := 1
-## Was nach Projektor, Powerbank und Charm bleibt: ein Drittel Seelen-Paket „Hinterzimmer“, sonst Sonderbestand.
+## Was nach Projektor, Powerbank und Charm bleibt: ein Drittel Essenz-Paket „Hinterzimmer“, sonst Sonderbestand.
 const SECRET_SOUL_CHANCE := 0.34
-## ⚡-Preis des Seelen-Pakets „Hinterzimmer“ (vorläufig).
+## ⚡-Preis des Essenz-Pakets „Hinterzimmer“ (vorläufig).
 const SECRET_SOUL_PACK_ENERGY := 6
 
 ## Schlüssel eines Angebots (Single Source of Truth wie die id-Konstanten).
@@ -2830,7 +2654,7 @@ const OFFER_PRICE := "price"
 const OFFER_SOLD := "sold"
 const KIND_CHARM := "charm"
 const KIND_ENGRAVING := "engraving"
-## Das Seelen-Paket „Hinterzimmer“ (CardPack, secret); gekauft öffnet es sofort.
+## Das Essenz-Paket „Hinterzimmer“ (CardPack, secret); gekauft öffnet es sofort.
 const KIND_SOUL_PACK := "soul_pack"
 ## Katalysator-Karte: die zweite Familie des Sonderbestands, also auch die
 ## zweite Ware des Sonderposten-Platzes.
@@ -2878,7 +2702,10 @@ func energy_cap() -> int:
 func energy_cap_rows() -> int:
 	return START_ENERGY_ROWS + storage_rows
 
-## Zusätzliche Fünfergruppen der Börse: Powerbanks des Schwarzmarkts und der Große Speicher.
+## Die EINE Seltenheit der Powerbank, im Topf wie im Schwarzmarkt.
+const POWERBANK_RARITY := Pack.RARITY_EPIC
+
+## Zusätzliche Fünfergruppen der Börse: Powerbanks aus Topf und Schwarzmarkt.
 var storage_rows: int = 0
 
 ## ⚡-Preis der nächsten Powerbank, nie über dem Deckel (-1 = der Speicher ist voll ausgebaut).
@@ -2918,8 +2745,6 @@ func secret_offer_price(offer: Dictionary) -> int:
 	var price := int(offer.get(OFFER_PRICE, 0))
 	if price <= 0:
 		return price
-	if offer.get(OFFER_KIND) == KIND_PART:
-		price = CharmEffects.part_price(price, charm_ids())
 	price -= CharmEffects.secret_price_cut(charm_ids())
 
 	return maxi(1, price)
@@ -2966,7 +2791,7 @@ func _open_boss_bay() -> void:
 		secret_stock.append(_secret_offer_for(index))
 	secret_stock_changed.emit()
 
-## Ein Stempel oder Seelen-Paket des Schwarzmarkts braucht einen freien Platz im Lager.
+## Ein Stempel oder Essenz-Paket des Schwarzmarkts braucht einen freien Platz im Lager.
 func secret_offer_store_blocked(offer: Dictionary) -> bool:
 	var item: Variant = offer.get(OFFER_ITEM)
 	return item is Resource and takes_store_place(item) and store_full()
@@ -3002,7 +2827,7 @@ func buy_secret_offer(index: int) -> bool:
 			_grant_charm(charm)
 		KIND_SOUL_PACK:
 			# Öffnet sofort; die Wahl wartet in pending_pack_choices.
-			_open_pack((offer[OFFER_ITEM] as CardPack).duplicate(), false, null)
+			_open_pack((offer[OFFER_ITEM] as CardPack).duplicate(), null)
 		KIND_PART:
 			stash_part(offer[OFFER_ITEM] as ComboPart)
 		_:
@@ -3018,7 +2843,7 @@ func _roll_secret_stock() -> void:
 	for index in secret_bays():
 		secret_stock.append(_secret_offer_for(index))
 
-## Die Ware EINES Fachs, der Reihe nach: Projektor, Powerbank, Charm, Seelen-Paket, Sonderbestand.
+## Die Ware EINES Fachs, der Reihe nach: Projektor, Powerbank, Charm, Essenz-Paket, Sonderbestand.
 ## Projektor, Powerbank, Charm und Paket liegen nie in beiden Fächern zugleich.
 func _secret_offer_for(index: int) -> Dictionary:
 	if projectors < MAX_PROJECTORS and not _secret_listed(KIND_PROJECTOR, index) \
@@ -3080,7 +2905,7 @@ func _secret_catalyst_card(id: String) -> Dictionary:
 		secret_energy_price(Pack.catalyst_price(id)))
 
 ## Ein vervielfachendes Modul - nur hier zu haben, Preis in ⚡ aus seinem
-## Grundpreis (Supraleiter drückt ihn in secret_offer_price).
+## Grundpreis.
 func _secret_part_offer() -> Dictionary:
 	var part := ComboPart.roll_secret()
 	return _secret_offer(KIND_PART, part, secret_energy_price(part.price))
@@ -3098,7 +2923,7 @@ func _secret_charm_offer() -> Dictionary:
 			var listed: Charm = offer[OFFER_ITEM]
 			taken.append(listed.id)
 	var pool: Array[Charm] = []
-	# Auch das Hinterzimmer führt keinen Essenz-Charm, dessen Seele fehlt.
+	# Auch das Hinterzimmer führt keinen Essenz-Charm, dessen Essenz fehlt.
 	for charm in Charm.offerable(Charm.all(), pool_essence_ids()):
 		if SECRET_CHARM_PRICES.has(charm.rarity) and not taken.has(charm.id):
 			pool.append(charm)
@@ -3187,7 +3012,7 @@ func debug_randomize_faces(rng: RandomNumberGenerator = null) -> void:
 			die.faces[face] = rng.randi_range(1, 2000) if rng != null else randi_range(1, 2000)
 	pool_changed.emit()
 
-## Verteilt Seelen über den ganzen Pool. Der EINZIGE Weg im Spiel, der eine
+## Verteilt Essenzen über den ganzen Pool. Der EINZIGE Weg im Spiel, der eine
 ## bestehende Essenz überschreibt - angeboren heißt sonst angeboren (siehe
 ## test_essence_immutability). Ausgeteilt statt gewürfelt: der gemischte Katalog
 ## wird reihum vergeben, damit alle Raritätsstufen nebeneinander liegen; 30
@@ -3200,12 +3025,12 @@ func randomize_all_essences() -> void:
 		if not essence.unique:
 			repeatable.append(essence)
 	for i in owned_pool.size():
-		# Mehr Würfel als Seelen: Unikate bleiben Unikate, der Rest wiederholt.
+		# Mehr Würfel als Essenzen: Unikate bleiben Unikate, der Rest wiederholt.
 		var essence: Essence = deck[i] if i < deck.size() else repeatable.pick_random()
 		owned_pool[i].essence_id = essence.id
 	pool_changed.emit()
 
-## Nimmt jedem Pool-Würfel die Seele.
+## Nimmt jedem Pool-Würfel die Essenz.
 func clear_all_essences() -> void:
 	for die in owned_pool:
 		die.essence_id = ""
@@ -3543,12 +3368,19 @@ func note_throw(pit: Dictionary) -> Dictionary:
 	var energy_in := 0
 	var growth := {}
 	var changed := false
-	for s in slots:
+	# Ketten (Binärbaum, Schleifenzähler) treffen auch die übrigen liegenden Würfel.
+	var firing := slots.duplicate()
+	if not chain.is_empty():
+		for s in order:
+			if (kept.has(s) or thrown.has(s)) and not firing.has(s):
+				firing.append(s)
+	for s in firing:
+		var swapped := slots.has(s)
 		var def: DieDefinition = defs[s] if s < defs.size() else null
 		var face := int((faces_now if first or kept.has(s) else faces_before)[s]) if s < faces_now.size() else -1
 		if def == null or face < 0 or face >= def.faces.size():
 			continue
-		var repeats := 1 + int(chain.get("extra", {}).get(s, 0)) + int(chain.get("all_again", 0))
+		var repeats := int(swapped) + int(chain.get("extra", {}).get(s, 0)) + int(chain.get("all_again", 0))
 		for k in repeats:
 			var value: int = def.faces[face]
 			var material: String = def.materials[face] if face < def.materials.size() else ""
@@ -3563,9 +3395,9 @@ func note_throw(pit: Dictionary) -> Dictionary:
 			money_in += gold
 			energy_in += copper
 			swaps.append({"slot": s, "base": base, "mult": mult, "crits": [crit] if not is_equal_approx(crit, 1.0) else [],
-				"eyes": value, "die": def.get_instance_id()})
+				"eyes": value, "die": def.get_instance_id(), "swapped": swapped})
 			fires.append({"slot": s, "face": face, "value": value, "value_after": def.faces[face], "base": base,
-				"mult": mult, "crit": crit, "money": gold, "energy": copper, "chained": k > 0})
+				"mult": mult, "crit": crit, "money": gold, "energy": copper, "chained": k > 0 or not swapped})
 	var booking := rig.note_swap(swaps, 0 if first else thrown.size())
 	money_in += int(booking["money"])
 	for s in booking["growth"]:

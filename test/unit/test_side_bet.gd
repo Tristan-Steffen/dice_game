@@ -1,10 +1,31 @@
 extends GutTest
-## Tier-1-Tests der Nebenwetten (SideBet): Auslage-Erzeugung samt Stufen-Filter und
-## Quota-Skalierung, Bedingungs-Auswertung gegen eine Rundenbilanz,
-## genaue Kombinationen, Verfall und Etiketten.
+## Tier-1-Tests der Nebenwetten (SideBet): Auslage aus dem Stand des Topfs, Bedingungs-Auswertung gegen eine
+## Rundenbilanz, Einsatz, Anteile, Abrechnung und Etiketten.
 
 ## Höchste Freischalt-Stufe im Katalog - damit rollt jede Vorlage.
 const TOP_TIER := 10
+const EASY := SideBet.ODDS_EASY
+const MEDIUM := SideBet.ODDS_MEDIUM
+const HARD := SideBet.ODDS_HARD
+
+var run: GameRun
+
+func before_each() -> void:
+	run = GameRun.new_run()
+	run.round_goal = 400
+
+func _rng(seed_value := 3) -> RandomNumberGenerator:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	return rng
+
+func _roll(count := 99, tier := TOP_TIER, quota := 400, seed_value := 3) -> Array[SideBet]:
+	return SideBet.roll_offers(count, tier, quota, run, _rng(seed_value))
+
+func _loot(tier := Pack.RARITY_COMMON) -> Dictionary:
+	var item := PotPrize.money_piece(tier)
+	run.pot.add_loot(item)
+	return item
 
 func _result(overrides: Dictionary = {}) -> Dictionary:
 	var base := {
@@ -24,75 +45,110 @@ func _bet(id: String, quota: int = 0) -> SideBet:
 			return SideBet._from_template(t, quota)
 	return null
 
-# --- Auslage: Stufen-Filter, Quota-Skalierung und das echte Inventar ----------
-
-## Ein Magazin, das jede Paket-Einsatz-Vorlage tragen kann (die teuerste nimmt 2).
-func _full_stock() -> Dictionary:
-	var stock: Dictionary = {}
-	for pack_type: String in Pack.SHELF_WEIGHTS:
-		for rarity in Pack.RARITIES:
-			stock[SideBet.pack_stock_key(pack_type, rarity)] = 4
-	return stock
+# --- Die Auslage --------------------------------------------------------------
 
 func test_roll_offers_returns_distinct_bets():
-	var bets := SideBet.roll_offers(3, TOP_TIER, 400, _full_stock())
-	assert_eq(bets.size(), 3)
-	var ids := {}
-	for bet in bets:
-		ids[bet.id] = true
-	assert_eq(ids.size(), 3, "keine Dubletten in der Auslage")
+	for i in 20:
+		var ids := {}
+		var bets := _roll(3, TOP_TIER, 400, i)
+		assert_eq(bets.size(), 3)
+		for bet in bets:
+			ids[bet.id] = true
+			assert_eq(int(bet.prize["tier"]), bet.prize_tier, "der Gewinn liegt fertig dabei")
+		assert_eq(ids.size(), 3, "keine Dubletten in der Auslage")
 
 func test_roll_offers_caps_at_template_count():
-	assert_eq(SideBet.roll_offers(99, TOP_TIER, 400, _full_stock()).size(),
-		SideBet.TEMPLATES.size())
+	assert_eq(_roll().size(), SideBet.TEMPLATES.size())
 
 func test_roll_offers_filters_by_tier():
-	var bets := SideBet.roll_offers(99, SideBet.UNLOCK_BASE, 400, _full_stock())
-	assert_gt(bets.size(), 3, "die Grundstufe trägt genug Vorlagen")
-	for bet in bets:
-		assert_eq(bet.unlock_level, SideBet.UNLOCK_BASE, "keine höhere Stufe in der Auslage")
-
-func test_roll_offers_opens_up_with_the_tier():
 	var ids := {}
-	for bet in SideBet.roll_offers(99, TOP_TIER, 400, _full_stock()):
+	for bet in _roll(99, SideBet.UNLOCK_BASE):
+		assert_eq(bet.unlock_level, SideBet.UNLOCK_BASE, "keine höhere Stufe in der Auslage")
 		ids[bet.id] = true
-	assert_true(ids.has("circuit_contract"), "Sonderposten-Wette ab Stufe 10 dabei")
-	assert_true(ids.has("quick_start"), "Stufe-5-Wette dabei")
+	assert_gt(ids.size(), 3)
+	assert_true(ids.has("table_fee") and ids.has("dice_toll"), "die Anteil-Wetten gehen ohne Stufe")
+	ids.clear()
+	for bet in _roll():
+		ids[bet.id] = true
+	assert_true(ids.has("circuit_contract") and ids.has("quick_start"))
+	assert_false(ids.has("resupply") or ids.has("clean_room"), "gestrichen")
 
-## OHNE passende Pakete erscheint keine Paket-Einsatz-Vorlage: der Tresen verlangt
-## nichts, was der Spieler nicht hat.
-func test_pack_stakes_stay_off_the_shelf_without_the_ware():
-	for bet in SideBet.roll_offers(99, TOP_TIER, 400):
-		assert_ne(bet.stake_kind, SideBet.Stake.PACKS,
-			"%s dürfte ohne Magazin nicht ausliegen" % bet.id)
+func test_the_price_table():
+	var table := {Pack.RARITY_COMMON: [105, 85, 70], Pack.RARITY_RARE: [280, 225, 185],
+		Pack.RARITY_EPIC: [850, 680, 565], Pack.RARITY_LEGENDARY: [2800, 2240, 1865]}
+	for tier: int in table:
+		for i in 3:
+			assert_eq(SideBet.gem_price(tier, [EASY, MEDIUM, HARD][i]), int(table[tier][i]))
 
-## Der falsche Typ hilft nicht, und die falsche ZAHL auch nicht - erst genug von
-## einer Sorte macht die Vorlage auslegbar.
-func test_a_pack_stake_needs_enough_of_ONE_named_sort():
-	var thin: Dictionary = {SideBet.pack_stock_key(Pack.TYPE_NUMBER, Pack.RARITY_COMMON): 1}
-	var seen := {}
-	for bet in SideBet.roll_offers(99, TOP_TIER, 400, thin):
-		if bet.stake_kind == SideBet.Stake.PACKS:
-			seen[bet.id] = bet
-			assert_eq(bet.stake_packs, 1, "nur die Ein-Paket-Vorlagen liegen aus")
-			assert_eq(bet.stake_pack_type, Pack.TYPE_NUMBER, "und sie nennen den Besitz")
-			assert_eq(bet.stake_pack_rarity, Pack.RARITY_COMMON)
-	assert_gt(seen.size(), 0, "ein passendes Paket genügt für die kleinen Vorlagen")
-	var fat: Dictionary = {SideBet.pack_stock_key(Pack.TYPE_MATERIAL, Pack.RARITY_RARE): 2}
-	var big := false
-	for bet in SideBet.roll_offers(99, TOP_TIER, 400, fat):
-		if bet.stake_kind == SideBet.Stake.PACKS and bet.stake_packs == 2:
-			big = true
-			assert_eq(bet.stake_pack_type, Pack.TYPE_MATERIAL)
-			assert_eq(bet.stake_pack_rarity, Pack.RARITY_RARE)
-	assert_true(big, "zwei passende Pakete tragen auch die große Vorlage")
+func test_the_tier_follows_worth_and_gems():
+	var bet := _bet("big_hand")  # mittel: 85, 225, 680, 2240
+	assert_eq(bet.gem_tier(84, 84), -1, "nicht einmal gewöhnlich")
+	assert_eq(bet.gem_tier(85, 85), Pack.RARITY_COMMON, "gewöhnlich auch über dem Anteil")
+	assert_eq(bet.gem_tier(562, 562), Pack.RARITY_COMMON)
+	assert_eq(bet.gem_tier(563, 563), Pack.RARITY_RARE, "225 sind 40 %")
+	assert_eq(bet.gem_tier(1700, 1700), Pack.RARITY_EPIC)
+	assert_eq(bet.gem_tier(5600, 5600), Pack.RARITY_LEGENDARY)
+	assert_eq(bet.gem_tier(5600, 700), Pack.RARITY_EPIC, "aber nie mehr, als an Gems liegt")
 
-## Und die Auslage bleibt VOLL, solange der Katalog hergibt: eine ausgefallene
-## Paket-Vorlage schiebt die nächste nach.
-func test_a_skipped_pack_template_lets_the_next_one_move_up():
-	for i in 20:
-		assert_eq(SideBet.roll_offers(3, TOP_TIER, 400).size(), 3,
-			"drei Angebote, auch ganz ohne Pakete im Magazin")
+func test_more_loot_lifts_the_offers():
+	run.pot.gems[100] = 4
+	for bet in _roll():
+		if bet.stake_kind == SideBet.Stake.GEMS and bet.odds == MEDIUM:
+			assert_eq(bet.prize_tier, Pack.RARITY_COMMON)
+	_loot(Pack.RARITY_RARE)
+	for bet in _roll():
+		if bet.stake_kind == SideBet.Stake.GEMS and bet.odds == MEDIUM:
+			assert_eq(bet.prize_tier, Pack.RARITY_RARE, "W = 960")
+			assert_eq(bet.stake_gems, 225)
+
+func test_an_empty_pot_offers_a_share_bet():
+	for i in 30:
+		var bets := _roll(3, SideBet.UNLOCK_BASE, 400, i)
+		assert_true(bets.any(func(b: SideBet) -> bool: return b.is_share()))
+	run.pot.gems[10] = 6
+	_loot()
+	for i in 30:
+		var bets := _roll(3, TOP_TIER, 400, i)
+		assert_true(bets.any(func(b: SideBet) -> bool: return b.is_share()), "auch neben der Beute-Wette")
+
+func test_exactly_one_loot_bet_when_loot_lies():
+	run.pot.gems[1000] = 2
+	assert_false(_roll().any(func(b: SideBet) -> bool: return b.stake_kind == SideBet.Stake.LOOT), "ohne Beute keine")
+	_loot()
+	_loot(Pack.RARITY_EPIC)
+	var epic := 0
+	for i in 200:
+		var found := 0
+		for bet in _roll(3, TOP_TIER, 400, i):
+			if bet.stake_kind == SideBet.Stake.LOOT:
+				found += 1
+				assert_true(run.pot.has_loot(bet.stake_item), "ein Stück aus dem Becken")
+				epic += 1 if int(bet.stake_item["tier"]) == Pack.RARITY_EPIC else 0
+		assert_eq(found, 1)
+	assert_between(epic, 125, 175, "Gewicht 3 gegen 1")
+
+func test_the_loot_table():
+	for odds in [EASY, MEDIUM, HARD]:
+		for tier in [Pack.RARITY_COMMON, Pack.RARITY_RARE, Pack.RARITY_EPIC]:
+			var bet := _bet("big_hand")
+			bet.odds = odds
+			bet.stake_loot(PotPrize.money_piece(tier))
+			assert_eq(bet.prize_tier, tier if odds == EASY else tier + 1)
+			assert_eq(bet.returns_stake, odds != MEDIUM)
+		var top := _bet("big_hand")
+		top.odds = odds
+		top.stake_loot(PotPrize.money_piece(Pack.RARITY_LEGENDARY))
+		assert_eq(top.prize_tier, Pack.RARITY_EPIC, "höher geht die Leiter nicht")
+		assert_true(top.returns_stake)
+
+func test_the_offers_share_one_room():
+	run.pot.gems[1000] = 9
+	run.storage_rows = 7  # eine Reihe frei
+	for i in 100:
+		var banks := 0
+		for bet in _roll(99, TOP_TIER, 400, i):
+			banks += 1 if String(bet.prize["kind"]) == PotPrize.ITEM_POWERBANK else 0
+		assert_lte(banks, 1)
 
 func test_nice_target_rounds_to_readable_numbers():
 	assert_eq(SideBet._nice_target(390.0), 400, "unter 1000 auf 25er")
@@ -112,7 +168,7 @@ func test_scaled_description_carries_the_number():
 	assert_false(bet.description.contains("%"), "Formatstring ist gefüllt")
 
 func test_offer_targets_are_frozen_at_roll_time():
-	for bet in SideBet.roll_offers(99, TOP_TIER, 300):
+	for bet in _roll(99, TOP_TIER, 300):
 		if bet.target_factor > 0.0:
 			assert_eq(bet.target, SideBet._nice_target(300.0 * bet.target_factor))
 
@@ -122,13 +178,6 @@ func test_unwon_when_round_not_cleared():
 	var bet := _bet("clean_run")
 	assert_false(bet.evaluate(_result({"cleared": false, "farkled": false})),
 		"verlorene Runde verliert jede Wette")
-
-func test_voided_bet_always_loses():
-	var bet := _bet("table_fee")
-	assert_true(bet.evaluate(_result()), "bezahlte Steuerwette gewinnt mit der Runde")
-	bet.voided = true
-	assert_false(bet.evaluate(_result()), "zahlungsunfähig = verloren")
-	assert_eq(bet.live_state(_result()), SideBet.Live.FAILED)
 
 func _counts(counts: Dictionary) -> Dictionary:
 	return _result({"combo_counts": counts})
@@ -151,7 +200,7 @@ func test_combo_count_bet_needs_the_exact_number():
 	assert_eq(bet.live_state(_counts({DiceScoring.TWO_PAIR: 3})), SideBet.Live.FAILED, "überzogen")
 	assert_false(bet.decides_early(), "ein Treffer kann noch überzogen werden")
 	assert_eq(bet.goal_text(), "Genau 2× Zwei Paare")
-	assert_eq(bet.status_label(_counts({DiceScoring.TWO_PAIR: 1})), "1 / 2")
+	assert_eq(bet.stand(_counts({DiceScoring.TWO_PAIR: 1})), "1 / 2")
 
 func test_hand_score_bet():
 	var bet := _bet("big_hand", 400)
@@ -283,158 +332,18 @@ func test_progress_fraction_is_binary_for_flag_conditions():
 	assert_eq(_bet("variety").progress_fraction(_result({"combo_repeated": false})), 1.0)
 	assert_eq(_bet("upper_class").progress_fraction(_result({"high_hand": true})), 1.0)
 
-func test_status_label_reads_progress():
-	assert_eq(_bet("big_hand", 400).status_label(_result({"best_hand_score": 260})), "260 / 400")
-	assert_eq(_bet("economist").status_label(_result({"dice_taken": 6})), "6 / 15 Würfel")
-	assert_eq(_bet("clean_run").status_label(_result({"farkled": false})), "sauber")
-	assert_eq(_bet("overclocker").status_label(_result({"stages_cleared": 1})), "1 / 3 Stufen")
-	assert_eq(_bet("efficiency").status_label(_result({"hands_taken": 2})), "Hand 2 / 3")
-	assert_eq(_bet("efficiency").status_label(_result({"hands_taken": 3, "blind_hand": 2})), "Hand 2")
-
-## Eine Wette mit fest gesetzter Ware - die Tests prüfen Mengen, nicht den Wurf.
-func _with(id: String, kind: int, pack_type: String = Pack.TYPE_NUMBER) -> SideBet:
-	var bet := _bet(id)
-	bet.payout_kind = kind
-	bet.reward_pack_type = pack_type
-	bet._fixed_card = null  # eine beim Auslegen schon gewürfelte Karte gehört der alten Art
-	return bet
-
-# --- Der GEWINNWERT -------------------------------------------------------------
+func test_stand_counts_progress():
+	assert_eq(_bet("big_hand", 400).stand(_result({"best_hand_score": 260})), "260 / 400")
+	assert_eq(_bet("economist").stand(_result({"dice_taken": 6})), "6 / 15")
+	assert_eq(_bet("clean_run").stand(_result({"farkled": false})), "")
+	assert_eq(_bet("overclocker").stand(_result({"stages_cleared": 1})), "1 / 3")
+	assert_eq(_bet("efficiency").stand(_result({"hands_taken": 2})), "Hand 2 / 3")
 
 func test_every_template_carries_an_odds_class():
-	var odds := [SideBet.ODDS_EASY, SideBet.ODDS_MEDIUM, SideBet.ODDS_HARD]
 	for t in SideBet.TEMPLATES:
-		assert_true(t.has("odds"), "%s nennt seine Quote" % t["id"])
-		assert_true(odds.has(float(t["odds"])), "%s: eine der drei Quoten" % t["id"])
-		assert_false(t.has("payout_money") or t.has("reward") or t.has("payout_energy"),
-			"%s trägt keinen festen Gewinn mehr" % t["id"])
-
-func test_stake_value_per_stake_kind():
-	assert_eq(_bet("two_pair").stake_value(), 5, "Geld wie gedruckt")
-	assert_eq(_bet("table_fee").stake_value(), 12, "$3 je Hand × 4 Hände")
-	assert_eq(_bet("dice_toll").stake_value(), 16, "$1 je Würfel × 16 Würfel")
-	assert_eq(_bet("feedback_loop").stake_value(), 40, "4 ⚡ × $10")
-	var two := _bet("collateral")
-	two.stake_pack_type = Pack.TYPE_MATERIAL
-	two.stake_pack_rarity = Pack.RARITY_RARE
-	assert_eq(two.stake_value(), 24, "zwei Seltene Material-Stempel zum Ladenpreis")
-
-func test_payout_value_is_stake_times_odds_and_ware_bonus():
-	var easy := _with("tinkerer", SideBet.Payout.MONEY)
-	assert_eq(easy.payout_value(), 10, "$5 × 2")
-	easy.payout_kind = SideBet.Payout.PACKS
-	assert_eq(easy.payout_value(), 13, "als Ware × 1,25")
-	var medium := _with("economist", SideBet.Payout.MONEY)
-	assert_eq(medium.payout_value(), 15, "$6 × 2,5")
-	var hard := _with("shipment", SideBet.Payout.MONEY)
-	assert_eq(hard.payout_value(), 30, "$10 × 3")
-	assert_eq(hard.payout_value(2.0), 60, "der Faktor hebt den Wert")
-
-func test_special_bets_keep_their_fixed_prize():
-	for id in ["circuit_contract", "clean_room"]:
-		for i in 10:
-			var bet := _bet(id)
-			assert_eq(bet.payout_kind, SideBet.Payout.SPECIAL, "%s würfelt nichts" % id)
-			assert_true(Engraving.is_special_id(bet.special_id) or bet.special_id == SideBet.SPECIAL_MATERIAL_II)
-
-## Unter jedem Mindestwert bleibt nur Geld.
-func test_ware_roll_respects_minimum_values():
-	var cheap := {"id": "x", "condition": SideBet.Condition.CLEARED, "stake": 1,
-		"odds": SideBet.ODDS_EASY, "name": "x", "desc": "x"}
-	for i in 40:
-		assert_eq(SideBet._from_template(cheap).payout_kind, SideBet.Payout.MONEY)
-	var mid := {"id": "y", "condition": SideBet.Condition.CLEARED, "stake": 4,
-		"odds": SideBet.ODDS_EASY, "name": "y", "desc": "y"}
-	var kinds := {}
-	for i in 400:
-		var bet := SideBet._from_template(mid)
-		kinds[bet.payout_kind] = true
-		if bet.payout_kind == SideBet.Payout.PART:
-			assert_true(bet.reward_part().price <= 10, "ein Modul bis zum Wert")
-	assert_false(kinds.has(SideBet.Payout.OPERATOR), "Operatoren erst ab $11")
-	assert_false(kinds.has(SideBet.Payout.PACK), "Sonderposten erst ab $18")
-	assert_true(kinds.has(SideBet.Payout.MONEY) and kinds.has(SideBet.Payout.PACKS))
-
-## Immer genau EIN Stempel (Spieler-Entscheid 2026-12-01), in der höchsten Seltenheit, die der
-## Wert trägt.
-func test_card_amount_rule():
-	var bet := _with("full_house", SideBet.Payout.PACKS, Pack.TYPE_MATERIAL)  # Ware $13
-	assert_eq(bet.reward_rarity(), Pack.RARITY_RARE)
-	assert_eq(bet.reward_count(), 1)
-	assert_eq(bet.reward_label(), "1 Seltener Material-Stempel")
-	var ship := _with("shipment", SideBet.Payout.PACKS)  # Ware $38
-	assert_eq(ship.reward_label(), "1 Legendärer Zahlen-Stempel")
-	var whale := _with("whale", SideBet.Payout.PACKS)  # Ware $94
-	assert_eq(whale.reward_count(), 1, "nie mehr als eine Karte")
-	var cards := ship.reward_cards()
-	assert_eq(cards.size(), 1)
-	for card in cards:
-		assert_eq(card.type, Pack.TYPE_NUMBER)
-		assert_eq(card.rarity, Pack.RARITY_LEGENDARY)
-
-## Die Karten stehen fest: dieselben bei jeder Frage, der Faktor legt nach.
-func test_reward_cards_are_rolled_once():
-	var bet := _with("full_house", SideBet.Payout.PACKS)
-	var first := bet.reward_cards()
-	assert_eq(bet.reward_cards(), first, "kein zweiter Wurf")
-
-func test_payout_factor_lifts_every_ware():
-	assert_eq(_with("economist", SideBet.Payout.MONEY).reward_label(2.0), "$30")
-	var cards := _with("full_house", SideBet.Payout.PACKS)
-	assert_eq(cards.reward_label(), "1 Seltener Zahlen-Stempel")
-	assert_eq(cards.reward_label(2.0), "1 Epischer Zahlen-Stempel", "mehr Wert, ein seltenerer Stempel")
-	var mats := _with("full_house", SideBet.Payout.PACKS, Pack.TYPE_MATERIAL)
-	assert_eq(mats.reward_label(2.0), "1 Epischer Material-Stempel")
-	assert_eq(_with("feedback_loop", SideBet.Payout.ENERGY).reward_label(), "15 ⚡")
-	assert_eq(_with("feedback_loop", SideBet.Payout.ENERGY).reward_label(2.0), "31 ⚡")
-	assert_eq(_bet("circuit_contract").reward_label(2.0), "1 Pointer")
-	assert_eq(_bet("clean_room").reward_label(2.0), "1 Material-Stempel II")
-	var patent := _with("patent", SideBet.Payout.PART)
-	patent.reward_part_id = ComboPart.RELAY
-	assert_eq(patent.reward_label(2.0), "1 Relais")
-
-func test_catalyst_and_operator_labels():
-	var cat := _with("full_house", SideBet.Payout.CATALYST)
-	cat.reward_item_id = Pack.CATALYST_GROUND
-	assert_eq(cat.reward_label(), "1 Erdungsklemme")
-	assert_true(cat.reward_cards()[0].is_catalyst())
-	var op := _with("shipment", SideBet.Payout.OPERATOR)
-	op.reward_item_id = StampNet.OP_MIRROR
-	assert_eq(op.reward_label(), "1 Spiegel")
-	assert_true(op.pays_cards() and cat.pays_cards())
-
-## Die Seele einer Wett-Seelen-Stempel hängt am Wert.
-func test_soul_card_rarity_follows_the_value():
-	assert_eq(DiceOffer.bet_soul_rarity(11), -1)
-	assert_eq(DiceOffer.bet_soul_rarity(12), Essence.Rarity.RARE)
-	assert_eq(DiceOffer.bet_soul_rarity(20), Essence.Rarity.EPIC)
-	assert_eq(DiceOffer.bet_soul_rarity(32), Essence.Rarity.LEGENDARY)
-	for i in 20:
-		var low := DiceOffer.soul_card_of_rarity([], Essence.Rarity.COMMON)
-		assert_eq(low.essence_rarity(), int(Essence.Rarity.COMMON))
-		var top := DiceOffer.soul_card_of_rarity([], Essence.Rarity.LEGENDARY)
-		assert_eq(top.essence_rarity(), int(Essence.Rarity.LEGENDARY))
-		assert_false(Essence.by_id(top.essence_id).secret, "nie eine Schwarzmarkt-Seele")
-
-func test_die_payout_is_a_named_soul_card_that_stays():
-	var bet := _with("shipment", SideBet.Payout.DIE)  # Ware $38: legendär
-	var card := bet.reward_soul_card()
-	assert_not_null(card)
-	assert_true(card.targets_die())
-	assert_eq(card.essence_rarity(), int(Essence.Rarity.LEGENDARY))
-	assert_same(bet.reward_soul_card(), card, "eine Karte, einmal gewürfelt")
-	assert_eq(bet.reward_label(), "1 %s" % card.display_name)
-	assert_true(bet.pays_cards(), "die Grube zeigt sie als Karte")
-	assert_eq(bet.reward_cards(), [card] as Array[Pack])
-
-# --- Wett-Sorten und Etiketten --------------------------------------------------
-
-func test_templates_cover_money_and_pack_stakes():
-	var seen := {}
-	for t in SideBet.TEMPLATES:
-		seen[int(t.get("stake_kind", SideBet.Stake.MONEY))] = true
-	assert_true(seen.has(SideBet.Stake.MONEY) and seen.has(SideBet.Stake.PACKS))
-	assert_true(seen.has(SideBet.Stake.ENERGY) and seen.has(SideBet.Stake.MONEY_PER_HAND))
+		assert_true([EASY, MEDIUM, HARD].has(float(t.get("odds", 0.0))), "%s: eine der drei Quoten" % t["id"])
+		for dead in ["stake", "stake_packs", "stake_energy", "payout", "special"]:
+			assert_false(t.has(dead), "%s trägt kein %s mehr" % [t["id"], dead])
 
 func test_template_ids_are_unique():
 	var ids := {}
@@ -443,32 +352,17 @@ func test_template_ids_are_unique():
 		assert_false(ids.has(id), "doppelte Vorlagen-id: %s" % id)
 		ids[id] = true
 
-func test_money_stake_label():
-	var bet := _bet("two_pair")
-	assert_eq(bet.stake_kind, SideBet.Stake.MONEY)
-	assert_eq(bet.stake_label(), "$%d" % bet.stake)
-
-## Der Einsatz NENNT seine Ware: Zahl, Seltenheit, Sorte. Aus den EINEN Namensquellen
-## (Pack.TYPE_NAMES + rarity_adjective) - eine zweite Formulierung gibt es nicht.
-func test_pack_stake_label_names_type_and_size():
-	var bet := _bet("pawn")  # 1 Paket
-	assert_eq(bet.stake_kind, SideBet.Stake.PACKS)
-	bet.stake_pack_type = Pack.TYPE_MATERIAL
-	bet.stake_pack_rarity = Pack.RARITY_COMMON
-	assert_eq(bet.stake_label(), "1 Material-Stempel")
-	var two := _bet("collateral")  # 2 Pakete
-	two.stake_pack_type = Pack.TYPE_MATERIAL
-	two.stake_pack_rarity = Pack.RARITY_RARE
-	assert_eq(two.stake_label(), "2 Seltene Material-Stempel")
-	assert_eq(two.stake_label(),
-		Pack.amount_phrase(Pack.TYPE_MATERIAL, Pack.RARITY_RARE, 2),
-		"und zwar aus der EINEN Quelle")
-
-func test_tax_and_energy_stake_labels():
-	assert_eq(_bet("table_fee").stake_label(), "$3 je Hand")
-	assert_eq(_bet("dice_toll").stake_label(), "$1 je Würfel")
-	assert_eq(_bet("feedback_loop").stake_label(), "4 ⚡")
-
+func test_stake_and_reward_labels():
+	var bet := _bet("big_hand", 400)
+	bet.stake_gem(Pack.RARITY_COMMON)
+	bet.prize = PotPrize.powerbank_piece()
+	assert_eq(bet.stake_label(), "85 Gems")
+	assert_eq(bet.reward_label(), "Powerbank")
+	bet.stake_loot(PotPrize.money_piece(Pack.RARITY_LEGENDARY))
+	assert_eq(bet.stake_label(), PotPrize.item_name(bet.stake_item))
+	assert_eq(bet.reward_label(), "Powerbank + Einsatz zurück")
+	assert_eq(_bet("table_fee").stake_label(), "40 % der Gems je Hand")
+	assert_eq(_bet("dice_toll").stake_label(), "10 % der Gems je Würfel")
 
 ## Der Setzen-Knopf nennt die Bedingung KURZ: jede Vorlage hat einen Kern und bleibt knapp.
 func test_every_template_has_a_short_goal():
@@ -482,31 +376,168 @@ func test_every_template_has_a_short_goal():
 			"%s: nie länger als der volle Satz" % t["id"])
 
 
-## Nebenwetten würfeln keine Pakete aus ihrem Katalog, nur Einzelstücke (Spieler-Entscheid 2026-12-01).
-func test_side_bets_never_pay_packs():
-	for entry: Dictionary in SideBet.WARES:
-		assert_false(int(entry["kind"]) in [SideBet.Payout.CARD_PACK, SideBet.Payout.DICE_PACK],
-			"kein Paket im Gewinn-Katalog")
-	for i in 200:
-		var bet := SideBet._from_template(SideBet.TEMPLATES[i % SideBet.TEMPLATES.size()], 3225)
-		assert_lte(bet.reward_cards().size(), 1, "%s: höchstens eine Karte" % bet.id)
+# --- Setzen und Abrechnen im Lauf -----------------------------------------------
 
-# --- Powerbank als Gewinn schwerer Wetten ----------------------------------------
+const WIN := {"cleared": true, "farkled": false}
+const LOSS := {"cleared": true, "farkled": true}
 
-func _powerbank_seen(odds: float, room: bool) -> bool:
-	var bet := _bet("blank_check")
-	bet.odds = odds
-	bet._context = {SideBet.CTX_POWERBANK_ROOM: room}
-	for i in 300:
-		bet.roll_reward()
-		if bet.payout_kind == SideBet.Payout.POWERBANK:
-			return true
-	return false
+func _clean(prize_tier := Pack.RARITY_COMMON) -> SideBet:
+	var bet := _bet("clean_run")
+	bet.stake_gem(prize_tier)
+	bet.prize = PotPrize.money_piece(prize_tier)
+	return bet
 
-func test_hard_bet_can_pay_a_powerbank():
-	assert_true(_powerbank_seen(SideBet.ODDS_HARD, true))
-	assert_eq(_with("blank_check", SideBet.Payout.POWERBANK).reward_label(), "1 Powerbank")
+func test_a_gem_stake_leaves_the_pot_at_once():
+	watch_signals(run)
+	run.pot.gems[100] = 1
+	var bet := _clean()
+	var second := _clean()
+	assert_true(run.place_side_bet(bet, _rng()))
+	assert_eq(run.pot.value(), 15)
+	assert_signal_emitted(run, "side_bets_changed")
+	assert_signal_emitted(run, "pot_changed")
+	assert_false(run.can_place_side_bet(second), "kein Gem wird zweimal gesetzt")
+	assert_false(run.place_side_bet(second))
+	assert_eq(run.pot.value(), 15, "nichts gebucht")
+	assert_eq(run.active_side_bets, [bet] as Array[SideBet])
 
-func test_powerbank_only_on_hard_bets_with_room():
-	assert_false(_powerbank_seen(SideBet.ODDS_MEDIUM, true), "nur schwere Wetten")
-	assert_false(_powerbank_seen(SideBet.ODDS_HARD, false), "voller Speicher: keine")
+func test_a_loot_stake_is_exactly_that_piece():
+	var other := _loot()
+	var item := _loot()
+	var bet := _bet("clean_run")
+	bet.stake_loot(item)
+	bet.prize = PotPrize.money_piece(bet.prize_tier)
+	var twin := _bet("big_hand")
+	twin.stake_loot(item)
+	assert_true(run.place_side_bet(bet))
+	assert_eq(run.pot.loot.size(), 1)
+	assert_same(run.pot.loot[0], other)
+	assert_false(run.can_place_side_bet(twin), "das Stück ist schon verwettet")
+
+func test_a_fumble_leaves_the_stakes_alone():
+	run.leg_fumbles = 9
+	run.pot.gems[1] = 100
+	var item := _loot()
+	var loot_bet := _bet("tinkerer")  # leicht: das Stück kehrt zurück
+	loot_bet.stake_loot(item)
+	loot_bet.prize = PotPrize.money_piece(loot_bet.prize_tier)
+	run.place_side_bet(loot_bet)
+	run.place_side_bet(_clean())
+	run.book_fumble(false)
+	assert_true(run.pot.is_empty())
+	var won := run.resolve_side_bets({"cleared": true, "farkled": true, "distinct_combos": 3})
+	assert_eq(won, [loot_bet] as Array[SideBet])
+	assert_eq(run.pot.loot.size(), 2)
+	assert_true(run.pot.has_loot(item), "der Einsatz ist zurück")
+
+func test_a_lost_stake_is_gone():
+	for result: Dictionary in [LOSS, {"cleared": false}]:
+		run.pot.clear()
+		run.pot.gems[100] = 1
+		run.place_side_bet(_clean())
+		assert_true(run.resolve_side_bets(result).is_empty())
+		assert_eq(run.pot.value(), 15)
+		assert_true(run.pot.loot.is_empty())
+		assert_true(run.active_side_bets.is_empty())
+
+func test_the_shares_keep_their_part_of_each_hand():
+	run.round_goal = 100
+	var plain := run.pay_hand_gems(300.0, _rng(), 5)
+	assert_eq(int(plain["taxed"]), 0)
+	var fee := _bet("table_fee")
+	assert_true(run.place_side_bet(fee), "setzen kostet nichts")
+	var chance := PotPrize.MINT_CHANCE
+	PotPrize.MINT_CHANCE = 0.0
+	var before := run.pot.value()
+	var taxed := run.pay_hand_gems(300.0, _rng(), 5)
+	assert_eq(int(taxed["taxed"]), roundi(int(taxed["hand"]) * 0.4))
+	assert_eq(int(taxed["value"]), int(taxed["hand"]) - int(taxed["taxed"]))
+	assert_eq(run.pot.value() - before, int(taxed["value"]))
+	assert_eq(fee.taxed_gems, int(taxed["taxed"]))
+	run.place_side_bet(_bet("dice_toll"))
+	assert_eq(run.tax_side_bets(6, 100), 100, "40 + 60: zusammen höchstens alles")
+	assert_eq(run.tax_side_bets(6, 1), 1)
+	assert_eq(run.tax_side_bets(2, 100), 60)
+	PotPrize.MINT_CHANCE = chance
+
+func test_the_share_leaves_the_minted_piece_alone():
+	run.round_goal = 1
+	run.place_side_bet(_bet("table_fee"))
+	var chance := PotPrize.MINT_CHANCE
+	PotPrize.MINT_CHANCE = 1.0
+	var r := run.pay_hand_gems(100000.0, _rng(), 5)
+	PotPrize.MINT_CHANCE = chance
+	assert_false((r["loot"] as Dictionary).is_empty())
+	assert_eq(int(r["taxed"]), roundi((int(r["hand"]) - int(r["minted"])) * 0.4))
+
+func test_running_bets_count_as_taken_room():
+	var charm: Charm = Charm.all().filter(func(c: Charm) -> bool: return c.rarity == Charm.RARITY_LEGENDARY)[0]
+	var free := int(PotPrize.room_of(run)["projectors"])
+	var bet := _bet("clean_run")
+	bet.prize = {"kind": PotPrize.ITEM_CHARM, "tier": Pack.RARITY_LEGENDARY, "charm": charm}
+	bet.stake_item = {"kind": PotPrize.ITEM_CHARM, "tier": Pack.RARITY_LEGENDARY, "charm": charm}
+	run.active_side_bets.append(bet)
+	var room := PotPrize.room_of(run)
+	assert_eq(int(room["projectors"]), free - 2, "Gewinn und Einsatz")
+	assert_true((room["charms"] as Array).has(charm.id))
+
+func test_no_bets_right_after_the_boss():
+	assert_true(run.side_bets_open())
+	run.in_boss_round = true
+	run.boss_paid = false
+	assert_true(run.side_bets_open(), "die Boss-Runde selbst nimmt Wetten")
+	run.grant_boss_reward(_rng())
+	assert_false(run.side_bets_open(), "im Laden nach dem Boss nicht")
+	run.pot.gems[1000] = 1
+	assert_false(run.can_place_side_bet(_clean()))
+	run.take_pot()
+	run.advance_round()
+	assert_true(run.side_bets_open(), "die neue Etappe öffnet sie wieder")
+
+func test_a_boss_round_win_goes_straight_to_the_player():
+	run.in_boss_round = true
+	run.boss_paid = false
+	run.pot.gems[100] = 1
+	var bet := _clean()
+	run.place_side_bet(bet)
+	run.resolve_side_bets(WIN)
+	run.grant_boss_reward(_rng())
+	var r := run.take_pot()
+	assert_true((r["loot"] as Array).has(bet.prize))
+	assert_gte(run.money, int(bet.prize["amount"]))
+
+# Eine Diskette ragt über ihre Fassung hinaus: höchstens eine je Auslage, und sie steht oben.
+func test_a_charm_prize_comes_alone_and_first() -> void:
+	var run := GameRun.new_run()
+	run.pot.add_value(20000)
+	var seen := 0
+	for i in 150:
+		var at: Array[int] = []
+		var bets := SideBet.roll_offers(3, 4, 200.0, run)
+		for k in bets.size():
+			if bets[k].prize["kind"] == PotPrize.ITEM_CHARM:
+				at.append(k)
+		if not at.is_empty():
+			seen += 1
+			assert_eq(at, [0] as Array[int])
+	assert_gt(seen, 0, "und es gibt sie")
+
+func test_monotone_conditions_decide_early():
+	for id in ["full_house", "big_hand", "overclocker", "connoisseur", "comeback",
+			"upper_class", "quick_start", "efficiency", "full_grip"]:
+		assert_true(_bet(id).decides_early(),
+			"%s kann mitten in der Runde erfüllt sein" % id)
+
+func test_end_of_round_conditions_do_not():
+	for id in ["economist", "pawn", "two_pair", "small_fry",
+			"variety", "collector", "table_fee", "dice_toll"]:
+		assert_false(_bet(id).decides_early(),
+			"%s entscheidet sich erst am Rundenende" % id)
+
+func test_the_reporter_flips_exactly_once():
+	var bet := _bet("big_hand")
+	bet.target = 100
+	assert_eq(bet.live_state({"best_hand_score": 40}), SideBet.Live.PENDING)
+	assert_eq(bet.live_state({"best_hand_score": 120}), SideBet.Live.ON_TRACK)
+	assert_eq(bet.live_state({"best_hand_score": 400}), SideBet.Live.ON_TRACK,
+		"einmal erfüllt bleibt erfüllt - der Melder darf nur EINMAL zünden")

@@ -1,11 +1,11 @@
 class_name DieCardView
 extends FaceCardView
 ## Die WÜRFEL-AUSKUNFT: drei Fächer wie die Seiten-Auskunft -
-## links die SEELE (Element-Kachel mit Kürzel und Ordnungszahl, Name, Seltenheit, Wirkung
+## links die ESSENZ (Element-Kachel mit Kürzel und Ordnungszahl, Name, Seltenheit, Wirkung
 ## auf einer Platte), in der Mitte die SEITEN (je End-Ziffer eine Reihe aus sechs Feldern,
 ## so viele leuchten, wie oft sie vorkommt, jedes in der Farbe seines Materials), rechts
 ## SUMME und SCHNITT der Augen. `show_die` ist der EINE Schreiber, nur der Wechsel baut.
-## Höher als breit liegen Seele, Seiten und Augen als ZEILEN untereinander.
+## Höher als breit liegen Essenz, Seiten und Augen als ZEILEN untereinander.
 
 const SOUL_SHARE := 0.34
 const STATS_SHARE := 0.24
@@ -19,10 +19,10 @@ const WORSE_TONE := BlockSummaryView.WORSE
 ## Im VERGLEICH tragen die Seiten das meiste: zwei Felder für 6 Zellen samt Änderung.
 const COMPARE_SOUL_SHARE := 0.28
 const COMPARE_STATS_SHARE := 0.18
-## ZEILEN: die Anteile von Seele und Augen an der Höhe, den Rest tragen die Seiten.
+## ZEILEN: die Anteile von Essenz und Augen an der Höhe, den Rest tragen die Seiten.
 const SOUL_ROW_SHARE := 0.4
 const STATS_ROW_SHARE := 0.2
-## Nur das Seelen-Fach - wo die Seiten nichts sagen (die Bank: alle schlicht).
+## Nur das Essenz-Fach - wo die Seiten nichts sagen (die Bank: alle schlicht).
 var soul_only := false
 
 var _def: DieDefinition
@@ -45,7 +45,7 @@ func show_die(def: DieDefinition) -> void:
 	_key = key
 	_rebuild_from_key(key)
 
-## Der VERGLEICH: beide Würfel in EINER Karte - Seelen untereinander, die Seiten des neuen
+## Der VERGLEICH: beide Würfel in EINER Karte - Essenzen untereinander, die Seiten des neuen
 ## gefüllt mit goldenem Umriß dort, wo der alte sie trug, Summe und Schnitt mit Änderung.
 func show_compare(old_def: DieDefinition, new_def: DieDefinition) -> void:
 	if old_def == null or new_def == null:
@@ -79,7 +79,7 @@ static func eye_total(def: DieDefinition) -> int:
 		total += value
 	return total
 
-## Die Wirkung einer Seele, zerlegt in Wert, Art und Rest (die Worte von Essence.short).
+## Die Wirkung einer Essenz, zerlegt in Wert, Art und Rest (die Worte von Essence.short).
 ## Ohne Zahl vorn spricht der ganze Satz.
 static func effect_parts(short: String) -> Array:
 	var tokens := short.split(" ", false, 1)
@@ -167,7 +167,7 @@ func _build_die_rows() -> void:
 		Vector2(size.x, size.y - soul_h - stats_h - gap * 2.0)))
 	_build_stats(Rect2(Vector2(0.0, size.y - stats_h), Vector2(size.x, stats_h)))
 
-## Die Seele als Zeile: oben Kachel, Seltenheit und Name, darunter die Platte über die volle
+## Die Essenz als Zeile: oben Kachel, Seltenheit und Name, darunter die Platte über die volle
 ## Breite - links der Wert, rechts die Wirkung.
 func _build_soul_tall(rect: Rect2) -> void:
 	var essence := Essence.by_id(_def.essence_id)
@@ -175,7 +175,7 @@ func _build_soul_tall(rect: Rect2) -> void:
 		_build_soul(rect)
 		return
 	var glow := _peak_one(essence.glow)
-	var slot := _panel("Seele", rect, Color(glow.r * 0.16, glow.g * 0.12, glow.b * 0.12),
+	var slot := _panel("Essenz", rect, Color(glow.r * 0.16, glow.g * 0.12, glow.b * 0.12),
 		glow, 3.0)
 	var pad := rect.size.y * 0.06
 	var side := rect.size.y * 0.42
@@ -215,14 +215,14 @@ func _build_soul_tall(rect: Rect2) -> void:
 func _build_soul(rect: Rect2) -> void:
 	var essence := Essence.by_id(_def.essence_id)
 	if essence == null:
-		var slot := _panel("Seele", rect, SOULLESS_BG, NUMBER_RIM, 3.0)
+		var slot := _panel("Essenz", rect, SOULLESS_BG, NUMBER_RIM, 3.0)
 		_text(slot, "Name", WorkshopInfoView.SOULLESS, Rect2(Vector2(0, rect.size.y * 0.3),
 			Vector2(rect.size.x, rect.size.y * 0.24)), Color.WHITE, true, rect.size.y * 0.22)
-		_text(slot, "Was", "ohne Seele", Rect2(Vector2(0, rect.size.y * 0.54),
+		_text(slot, "Was", "ohne Essenz", Rect2(Vector2(0, rect.size.y * 0.54),
 			Vector2(rect.size.x, rect.size.y * 0.14)), EMPTY_TEXT, false, rect.size.y * 0.1)
 		return
 	var glow := _peak_one(essence.glow)
-	var slot := _panel("Seele", rect, Color(glow.r * 0.16, glow.g * 0.12, glow.b * 0.12),
+	var slot := _panel("Essenz", rect, Color(glow.r * 0.16, glow.g * 0.12, glow.b * 0.12),
 		glow, 3.0)
 	var pad := rect.size.x * 0.05
 	var side := minf(rect.size.y * 0.3, rect.size.x * 0.36)
@@ -264,14 +264,14 @@ func _build_soul(rect: Rect2) -> void:
 	rest.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	rest.add_theme_font_size_override("font_size", _wrapped_size(rest, plate_rect.size.y * 0.17))
 
-## Das Seelen-Fach als ZEILE: Kachel links, Seltenheit und Name daneben, rechts die Platte.
+## Das Essenz-Fach als ZEILE: Kachel links, Seltenheit und Name daneben, rechts die Platte.
 func _build_soul_wide(rect: Rect2) -> void:
 	var essence := Essence.by_id(_def.essence_id)
 	if essence == null:
 		_build_soul(rect)
 		return
 	var glow := _peak_one(essence.glow)
-	var slot := _panel("Seele", rect, Color(glow.r * 0.16, glow.g * 0.12, glow.b * 0.12),
+	var slot := _panel("Essenz", rect, Color(glow.r * 0.16, glow.g * 0.12, glow.b * 0.12),
 		glow, 3.0)
 	var pad := rect.size.y * 0.1
 	var side := rect.size.y - pad * 2.0
@@ -309,25 +309,25 @@ func _build_soul_wide(rect: Rect2) -> void:
 	rest.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	rest.add_theme_font_size_override("font_size", _wrapped_size(rest, side * 0.2))
 
-## VERGLEICH: die zwei Seelen untereinander, oben die alte (Gold), unten die neue (Grün).
+## VERGLEICH: die zwei Essenzen untereinander, oben die alte (Gold), unten die neue (Grün).
 func _build_soul_pair(rect: Rect2) -> void:
 	if tall():
 		# In der Zeile stehen sie nebeneinander: links die alte, rechts die neue.
 		var seam := row_gap()
 		var wide := (rect.size.x - seam) * 0.5
 		_build_soul_row(Rect2(rect.position, Vector2(wide, rect.size.y)), _old, "JETZT", OLD_TONE,
-			"SeeleJetzt")
+			"EssenzJetzt")
 		_build_soul_row(Rect2(rect.position + Vector2(wide + seam, 0.0), Vector2(wide, rect.size.y)),
-			_def, "NEU", NEW_TONE, "SeeleNeu")
+			_def, "NEU", NEW_TONE, "EssenzNeu")
 		return
 	var gap := rect.size.y * 0.04
 	var high := (rect.size.y - gap) * 0.5
 	_build_soul_row(Rect2(rect.position, Vector2(rect.size.x, high)), _old, "JETZT", OLD_TONE,
-		"SeeleJetzt")
+		"EssenzJetzt")
 	_build_soul_row(Rect2(rect.position + Vector2(0.0, high + gap), Vector2(rect.size.x, high)),
-		_def, "NEU", NEW_TONE, "SeeleNeu")
+		_def, "NEU", NEW_TONE, "EssenzNeu")
 
-## Eine Seele als Zeile: oben Schild und Kürzel, darunter Name und Wirkung über die ganze Breite.
+## Eine Essenz als Zeile: oben Schild und Kürzel, darunter Name und Wirkung über die ganze Breite.
 func _build_soul_row(rect: Rect2, def: DieDefinition, tag: String, tone: Color,
 		node_name: String) -> void:
 	var essence := Essence.by_id(def.essence_id)
@@ -352,7 +352,7 @@ func _build_soul_row(rect: Rect2, def: DieDefinition, tag: String, tone: Color,
 		glow if essence != null else Color.WHITE, false, line_h * 0.9).horizontal_alignment 		= HORIZONTAL_ALIGNMENT_LEFT
 	var effect_rect := Rect2(Vector2(pad, pad + line_h * 2.2),
 		Vector2(wide, rect.size.y - pad * 2.0 - line_h * 2.2))
-	_wrapped(slot, "Wirkung", essence.short if essence != null else "ohne Seele", effect_rect,
+	_wrapped(slot, "Wirkung", essence.short if essence != null else "ohne Essenz", effect_rect,
 		Color(0.89, 0.9, 0.96), line_h * 0.75).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 
 ## VERGLEICH: je End-Ziffer, die einer der beiden trägt, die Felder des neuen gefüllt, die

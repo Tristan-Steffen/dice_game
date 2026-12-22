@@ -13,13 +13,13 @@ signal plan_changed
 signal press_requested
 ## Ein Stempel verläßt die Bank und fliegt heim ins Lager.
 signal card_returned(uid: int)
-## Ein Stempel rastet ein (Leser, Brett oder Fassung der Seele).
+## Ein Stempel rastet ein (Leser, Brett oder Fassung der Essenz).
 signal docked(uid: int)
 ## Der ENDZIFFER-Schalter rastet (nur Anzeige).
 signal digits_changed(on: bool)
 ## Ein Schlag der Zeremonie trifft Seite face der Bucht bay (Brett × BLOCK + Spalte).
 signal struck(bay: int, face: int)
-## Eine Seelen-Karte zündet an der Bucht bay (der Zünd-Moment für PressBenchBody.ignite_soul).
+## Eine Essenz-Karte zündet an der Bucht bay (der Zünd-Moment für PressBenchBody.ignite_soul).
 signal soul_struck(bay: int, essence_id: String)
 ## Ein Schlag trifft einen Block NEBEN der Bank (Überschlag, Flächenbrand): sein Platz im Vorrat blitzt.
 signal block_struck(block: int)
@@ -45,7 +45,7 @@ const DONE_KEY_SHARE := 0.9
 const KEYS_SIDE_UNITS := 13.0
 ## Fuge zwischen den Teilen der rechten Spalte (0,8 Welt).
 const COLUMN_GAP_UNITS := 5.3
-## Das Brett: Schild (= halbe Zelle) über der Fassung der Seele.
+## Das Brett: Schild (= halbe Zelle) über der Fassung der Essenz.
 const SOCKET_CELLS := 1.0
 const PLATE_CELLS := 0.5
 const STRIP_GAP_UNITS := 4.0
@@ -87,7 +87,7 @@ const TOGGLE_ON := Color(0.3, 0.85, 0.95)
 const HOVER_RIM := Color("#fff2b3")
 const INVALID_RIM := Color("#ff4d4d")
 
-const STEP_SOUL := "Klick auf einen Würfel · die Seele zieht ein"
+const STEP_SOUL := "Klick auf einen Würfel · die Essenz läuft ein"
 const SOUL_REPLACES := "Ersetzt %s"
 const PRESS_TEXT := "ANWENDEN"
 ## Wo der Geist eines frisch gewählten Stempels liegt, bis der Zeiger aufs Brett kommt.
@@ -140,17 +140,17 @@ const ERROR_TEXTS := {
 	"blind_forbidden": "Sonderstempel entladen nicht – nur aufs Brett",
 	"energy": "Zu wenig Energie zum Entladen",
 	"no_discharge": "Entladen braucht den Entlader",
-	"soul_twice": "Eine Seele je Würfel",
+	"soul_twice": "Eine Essenz je Würfel",
 	"no_stamp": "Ohne Stempel-Form",
 	"die": "Stempel aufs Brett legen",
 	"placement": "Lage ungültig – drehen oder versetzen",
-	"soul_needs_die": "Seele auf einen Würfel legen",
-	"soul_precise_only": "Seelen entladen nicht – nur genau prägen",
+	"soul_needs_die": "Essenz auf einen Würfel legen",
+	"soul_precise_only": "Essenzen entladen nicht – nur genau prägen",
 	"banned": "Werkstattsperre",
 	"spent": "Prägung dieser Runde verbraucht",
 	"block": "Block steht bis zur nächsten Runde fest",
 	"board_catalyst": "Die Erdungsklemme steckt nur im Leser",
-	"board_soul": "Seelen auf die Fassung über einem Würfel",
+	"board_soul": "Essenzen auf die Fassung über einem Würfel",
 }
 ## So lange blinkt eine Abweisung rot (Sekunden).
 const DENY_TIME := 0.9
@@ -173,7 +173,7 @@ var _peek_row := -1
 ## Das zuletzt überfahrene Brett: die Matrix zeigt seinen Block.
 var _matrix_board := 0
 ## Angedockte Stempel in Dock-Reihenfolge: {uid, seat, col, row, cell, turns, cells, die, board, ids};
-## die einer Seele ist die Spalte auf ihrem Brett board.
+## die einer Essenz ist die Spalte auf ihrem Brett board.
 var _laid: Array[Dictionary] = []
 ## Der Stempel in der Hand: {uid, cell (Griffzelle), turns}; {} = leer.
 var _held: Dictionary = {}
@@ -191,7 +191,7 @@ var _link_from_matrix := false
 var _digits := false
 ## Je Brett die gezeigten Würfel (BLOCK Plätze, null = leer).
 var _shown: Array = []
-## Bucht -> geänderte Seiten; Bucht -> neue Seele.
+## Bucht -> geänderte Seiten; Bucht -> neue Essenz.
 var _changed: Dictionary = {}
 var _soul_changed: Dictionary = {}
 var _matrix: BlockSummaryView
@@ -357,11 +357,11 @@ func net_rect(i: int) -> Rect2:
 func bed_rect(i: int) -> Rect2:
 	return _pick(_layout.get("beds", []), i)
 
-## Die Fassung der Seele über der Bucht i.
+## Die Fassung der Essenz über der Bucht i.
 func socket_rect(i: int) -> Rect2:
 	return _pick(_layout.get("sockets", []), i)
 
-## Der Sitz einer Seelen-Karte = die Fassung der Seele.
+## Der Sitz einer Essenz-Karte = die Fassung der Essenz.
 func soul_rect(i: int) -> Rect2:
 	return socket_rect(i)
 
@@ -516,7 +516,7 @@ func show_die_info(def: DieDefinition, face := -1) -> void:
 	_info.set_info("", "", WorkshopView.MUTED_COLOR, "")
 	_info.set_die(def, face)
 
-## Der INFO-SCHIRM vergleicht einen Würfel vor und nach einer Seelen-Karte (note rot darunter).
+## Der INFO-SCHIRM vergleicht einen Würfel vor und nach einer Essenz-Karte (note rot darunter).
 func show_soul_compare(old_def: DieDefinition, new_def: DieDefinition, note := "") -> void:
 	var key := "soul|%d|%s|%s" % [old_def.get_instance_id() if old_def != null else 0,
 		new_def.essence_id if new_def != null else "", note]
@@ -808,7 +808,7 @@ func reader_state(k: int) -> Dictionary:
 		elif not _cer.is_empty():
 			pinned = true
 	return {"uid": uid, "tint": StampStick.tint_of(pack), "cells": StampStick.cells_of(pack, turns),
-		"level": StampStick.level_of(pack), "turns": turns, "word": StampStick.word_of(pack), "charges": pack.charges,
+		"level": StampStick.level_of(pack), "turns": turns, "word": StampStick.word_of(pack), "essence": pack.essence_id, "charges": pack.charges,
 		"charges_max": pack.charges_max, "active": active_uid() == uid, "pinned": pinned,
 		"discharge": discharge, "deny": deny_now}
 
@@ -954,7 +954,7 @@ func _soul_bay_at(pixel: Vector2) -> int:
 			return bay
 	return -1
 
-## Der Laid-Eintrag einer Seele auf Brett board, Spalte slot (-1 = keiner).
+## Der Laid-Eintrag einer Essenz auf Brett board, Spalte slot (-1 = keiner).
 func _soul_on(board: int, slot: int) -> int:
 	for i in _laid.size():
 		if String(_laid[i]["seat"]) == GameRun.PRESS_SEAT_SOUL and int(_laid[i]["die"]) == slot \
@@ -1374,7 +1374,7 @@ func check_pins() -> void:
 	if not gone.is_empty():
 		plan_changed.emit()
 
-## Der WÜRFEL-GEIST einer Seelen-Karte in der Hand: {board, die, essence, tint, hover}; {} = keiner.
+## Der WÜRFEL-GEIST einer Essenz-Karte in der Hand: {board, die, essence, tint, hover}; {} = keiner.
 func soul_ghost() -> Dictionary:
 	var pack := held_pack()
 	if pack == null or not pack.targets_die():
@@ -1385,7 +1385,7 @@ func soul_ghost() -> Dictionary:
 	return {"slice": -1, "board": int(h["board"]), "die": int(h["col"]), "essence": pack.essence_id,
 		"tint": StampShapeView.soul_glow(pack.essence_id), "hover": true}
 
-## Seelen-Tausch an der Bucht bay: {old, fresh, replaces}; fresh "" = keine Seele kommt.
+## Essenz-Tausch an der Bucht bay: {old, fresh, replaces}; fresh "" = keine Essenz kommt.
 func soul_compare(bay: int) -> Dictionary:
 	var board := bay / BLOCK if bay >= 0 else -1
 	var slot := bay % BLOCK if bay >= 0 else -1
@@ -1405,8 +1405,8 @@ func soul_compare(bay: int) -> Dictionary:
 		replaces = SOUL_REPLACES % (essence.display_name if essence != null else old)
 	return {"old": old, "fresh": fresh, "replaces": replaces}
 
-## Der Plan im Sitz-Format: Brett (Heft-Reihenfolge), Seelen, Erdungsklemme; slice = Platz im Plan.
-## Eine Seele trägt ihren Pool-Index und ihr Brett (block). Beim Entladen jeder gesteckte Stempel
+## Der Plan im Sitz-Format: Brett (Heft-Reihenfolge), Essenzen, Erdungsklemme; slice = Platz im Plan.
+## Eine Essenz trägt ihren Pool-Index und ihr Brett (block). Beim Entladen jeder gesteckte Stempel
 ## in Steck-Reihenfolge, ohne Lage.
 func plan() -> Array:
 	var out: Array = []
@@ -1523,7 +1523,7 @@ static func _empty_boards() -> Array:
 		out.append(dice)
 	return out
 
-## Das ERGEBNIS der angedockten Stempel (Brett und Seelen), je Brett.
+## Das ERGEBNIS der angedockten Stempel (Brett und Essenzen), je Brett.
 func _preview() -> Array:
 	var shots := plan()
 	if _focus_uid >= 0:
@@ -1610,7 +1610,7 @@ func _sync_matrix() -> void:
 
 ## Was die Platten der Spalte slot auf Brett board zeigen sollen: der gezeigte Würfel (Zeremonie >
 ## ERGEBNIS > gebucht), geänderte Seiten, je angedocktem Brett-Stempel {slot, tint, faces} (die
-## Seiten unter ihm, auf beiden Brettern), Schlag-Blitze {face: Anteil}, die Seelen-Vorschau,
+## Seiten unter ihm, auf beiden Brettern), Schlag-Blitze {face: Anteil}, die Essenz-Vorschau,
 ## ghost {faces, valid, tint, mirror} = der aktive Stempel unter dem Zeiger (mirror auf dem anderen
 ## Brett), linked = die Seiten der überfahrenen Matrix-Zelle. {} ohne Block.
 func bay_state(board: int, slot: int) -> Dictionary:

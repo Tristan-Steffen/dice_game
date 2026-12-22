@@ -11,7 +11,7 @@ extends Control
 signal energy_spent(amount: int)
 ## Eine Karte ist gekauft: sie liegt schon im Lager.
 signal goods_purchased(uids: Array[int])
-## Ein Seelen-Paket ist gekauft: es ist schon geöffnet, die Wahl wartet in pending_pack_choices.
+## Ein Essenz-Paket ist gekauft: es ist schon geöffnet, die Wahl wartet in pending_pack_choices.
 signal soul_pack_purchased(choice: PackChoice)
 ## Ein Modul ist gekauft: es wartet in pending_parts.
 signal part_purchased(part: ComboPart)
@@ -197,7 +197,7 @@ func bay_state(i: int) -> Dictionary:
 	var offer := offer_at(i)
 	if run != null and i >= run.secret_bays():
 		return {"kind": "", "item": null, "name": BOSS_NAME, "price": "", "state": STATE_EMPTY,
-			"open": false}
+			"open": false, "sealed": true}
 	if held_back:
 		return {"kind": "", "item": null, "name": HELD_NAME, "price": "", "state": STATE_EMPTY,
 			"open": false}
@@ -270,6 +270,7 @@ func bay_info(i: int) -> Dictionary:
 			data["body"] = "+1 Charm-Platz"
 		GameRun.KIND_POWERBANK:
 			data["body"] = "+%d ⚡ Speicher" % GameRun.ENERGY_ROW
+			data["title_color"] = Pack.rarity_color(GameRun.POWERBANK_RARITY)
 		GameRun.KIND_CATALYST:
 			data["body"] = Pack.catalyst_effect((offer[GameRun.OFFER_ITEM] as Pack).catalyst_id)
 		_:

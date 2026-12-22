@@ -6,6 +6,9 @@ Boss-Sieg werden die Gems zum TOPF-PREIS von oben nach unten zu Gewinnen; eine e
 schon in der Runde einen Gewinn zum halben HAND-PREIS, der als BEUTE in den Topf fällt. Alle Zahlen hier
 sind geschätzt und ungemessen.
 
+**Überholt durch `plan_wetten_aus_dem_topf.md` (2026-12-22):** der Rest nach dem Boss verfällt, der Fumble nimmt
+gestaffelt Gems und feste Stückzahlen, Nebenwetten zahlen in die Beute, die Powerbank ist ein episches Stück.
+
 ## Warum
 1. **Keine echte Wahl**: drei ungleiche Arten gleichen Werts haben immer einen Sieger (meist die Ware).
 2. **Verwirrende Körper**: die Gems werden zu drei Haufen, zwei davon fallen weg. Das liest sich, als

@@ -15,9 +15,9 @@ const FUSE := 500
 
 const FUMBLE_LOSS := 0.5
 const UNDO_FUMBLE_LOSS := 1.0
-## Gem-Verlust (Anteil der Stücke) je Fumble ohne bzw. mit Backup.
-const FUMBLE_POT_LOSS := 0.5
-const BACKUP_POT_LOSS := 0.25
+## Gem-Verlust (Anteil der Stücke): je Fumble der Etappe eine Stufe mehr; Backup halbiert ihn. [U]
+const FUMBLE_GEM_STEP := 0.2
+const BACKUP_LOSS_FACTOR := 0.5
 const CREDIT_BASE := 50
 const FORGIVE_RATE := 20.0
 const ABSOLUTE_CAP := 3
@@ -538,13 +538,20 @@ func use_undo(fumbled := false, facts: Dictionary = {}) -> Dictionary:
 		return _rolled_back(facts)
 	return {"money": 0, "fork": false, "base": 0.0, "mult": 0.0}
 
-## Anteil der Gems, den ein Fumble zerstört: Backup ein Viertel (minus Redundanz), Cold Storage 0.
-func pot_loss() -> float:
+## Anteil der Gems, den der n-te Fumble der Etappe zerstört: Backup halbiert (minus Redundanz), Cold Storage 0.
+func pot_loss(n: int) -> float:
+	var share := minf(1.0, FUMBLE_GEM_STEP * float(maxi(0, n)))
 	if not has(Expansion.BACKUP):
-		return FUMBLE_POT_LOSS
+		return share
 	if firmware(Patch.COLD_STORAGE):
 		return 0.0
-	return clampf(BACKUP_POT_LOSS - sum(Patch.REDUNDANCY) / 100.0, 0.0, 1.0)
+	return clampf(share * BACKUP_LOSS_FACTOR - sum(Patch.REDUNDANCY) / 100.0, 0.0, 1.0)
+
+## Beute-Stücke, die der n-te Fumble der Etappe zerstört: Backup rettet eines, Cold Storage alle.
+func loot_loss(n: int) -> int:
+	if not has(Expansion.BACKUP):
+		return maxi(0, n)
+	return 0 if firmware(Patch.COLD_STORAGE) else maxi(0, n - 1)
 
 ## Bietet AUFSCHIEBEN den Hebel? Cold Storage läßt nur den Vorschuß.
 func lever_deal_allowed() -> bool:
@@ -618,7 +625,7 @@ func reroll_slots(thrown: Array[int], kept: Array[int], first_throw := false) ->
 
 ## Bucht die Auslösungen eines Neuwurfs ins Guthaben der Hand.
 ## fires: [{slot, base, mult, crits, eyes?, die?}] — eyes für Durchsatz (sonst base), die = Würfel-Schlüssel
-## für Einbrennen (sonst slot). Rückgabe {money, growth: {slot: augen}, base, mult, crits}.
+## für Einbrennen (sonst slot), swapped = false: nur von einer Kette getroffen, ohne Durchsatz und Einbrennen. Rückgabe {money, growth: {slot: augen}, base, mult, crits}.
 func note_swap(fires: Array, thrown_count: int) -> Dictionary:
 	var out := {"money": 0, "growth": {}, "base": 0.0, "mult": 0.0, "crits": []}
 	if not has(Expansion.HOT_SWAP):
@@ -627,7 +634,8 @@ func note_swap(fires: Array, thrown_count: int) -> Dictionary:
 	var burn := floori(sum(Patch.BURN_IN) + 0.000001)
 	for fire: Dictionary in fires:
 		var base := float(fire.get("base", 0.0))
-		out["base"] += base + float(fire.get("eyes", base)) * through
+		var swapped := bool(fire.get("swapped", true))
+		out["base"] += base + (float(fire.get("eyes", base)) * through if swapped else 0.0)
 		out["mult"] += float(fire.get("mult", 0.0))
 		var crits = fire.get("crits", [])
 		if crits is Array:
@@ -636,7 +644,7 @@ func note_swap(fires: Array, thrown_count: int) -> Dictionary:
 		elif float(crits) > 0.0 and not is_equal_approx(float(crits), 1.0):
 			out["crits"].append(float(crits))
 		var die = fire.get("die", fire.get("slot", -1))
-		if burn > 0 and not burned.has(die):
+		if swapped and burn > 0 and not burned.has(die):
 			burned[die] = true
 			out["growth"][int(fire.get("slot", -1))] = burn
 	var queue := sum(Patch.QUEUE)
@@ -1011,7 +1019,7 @@ func note_hand(key: String, total_base: float, total_mult: float, facts: Diction
 # ============================================================ Tooltip
 
 ## Zeilen für den Tooltip: Regel, Zustand, dann die Patches (gleiche summiert).
-## facts optional: {money, gems, postponed}.
+## facts optional: {money, gems, postponed, fumbles}.
 func explain(expansion, facts: Dictionary = {}) -> Array[String]:
 	var e: Expansion = expansion if expansion is Expansion else get_expansion(str(expansion))
 	var lines: Array[String] = []
@@ -1053,7 +1061,7 @@ func _state_lines(expansion_id: String, facts: Dictionary) -> Array[String]:
 			if firmware(Patch.UNDO):
 				out.append("Undo bereit." if undo_ready() else "Undo dieser Hand verbraucht.")
 		Expansion.BACKUP:
-			out.append("Gem-Verlust beim Fumble %s %%" % _pct(pot_loss()))
+			out.append("Gem-Verlust beim nächsten Fumble %s %%" % _pct(pot_loss(int(facts.get("fumbles", 0)) + 1)))
 			var locked := pot_locked()
 			if locked != "":
 				out.append(locked)

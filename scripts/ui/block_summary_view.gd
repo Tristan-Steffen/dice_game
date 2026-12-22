@@ -1,7 +1,7 @@
 class_name BlockSummaryView
 extends Control
 ## Die ZIFFERN-MATRIX eines Blocks: End-Ziffer × Würfel (Spalte = Sitz wie auf dem Brett der
-## Prägebank), links die Ziffer, rechts ihre Summe, darunter EINE Zeile Augen/Seelen/Material.
+## Prägebank), links die Ziffer, rechts ihre Summe, darunter EINE Zeile Augen/Essenzen/Material.
 ## MELDENDES Fenster: es malt nichts, der Körper ist DigitMatrixBody (table/). Die Rechnung steht
 ## in BlockCardView. VERGLEICH: Gold geht (gewählter Sitz), Grün kommt (Kandidat).
 
@@ -110,7 +110,7 @@ func columns_rect() -> Rect2:
 	return Rect2(Vector2(pad, pad), Vector2(maxf(size.x - pad * 2.0, 1.0),
 		maxf(size.y * (1.0 - FOOT_SHARE) - pad * 2.0, 1.0)))
 
-## Die Zeile Augen/Seelen/Material unter der Matrix (lokal).
+## Die Zeile Augen/Essenzen/Material unter der Matrix (lokal).
 func foot_rect() -> Rect2:
 	var pad := _pad()
 	var top := columns_rect().end.y
@@ -198,13 +198,13 @@ func die_at(local: Vector2) -> int:
 			return seat
 	return -1
 
-## Die Aussagen: Augen samt Schnitt, Seelen/Material.
+## Die Aussagen: Augen samt Schnitt, Essenzen/Material.
 func lines() -> Array[String]:
 	var dice := shown_dice()
 	return ["Augen %d · Schnitt %s" % [BlockCardView.eye_total(dice), BlockCardView.average_text(dice)],
 		foot_text()] as Array[String]
 
-## Die Fußzeile: Seelen/Material.
+## Die Fußzeile: Essenzen/Material.
 func foot_text() -> String:
 	return BlockCardView.trait_line(shown_dice())
 

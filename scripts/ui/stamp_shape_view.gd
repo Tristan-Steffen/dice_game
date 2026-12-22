@@ -1,10 +1,10 @@
 class_name StampShapeView
 extends RefCounted
-## Die FLÄCHE einer Karte als reine Daten: Zellen des Stempels samt Ladungen, oder die Seele.
+## Die FLÄCHE einer Karte als reine Daten: Zellen des Stempels samt Ladungen, oder die Essenz.
 ## Gezeichnet wird sie nirgends mehr - der Stempel ist ein Körper (StampStick).
 ##
 ## Eine FLÄCHE ist ein Dictionary {cells: [{at, cell}], charges, charges_max}; at in
-## Ausgangslage (Drehung 0), cell eine StampNet-Zelle. Eine SEELEN-Karte trägt statt Zellen
+## Ausgangslage (Drehung 0), cell eine StampNet-Zelle. Eine ESSENZ-Karte trägt statt Zellen
 ## "soul" = Essenz-Id.
 
 ## Die Sorte des Katalysator-Zeichens (er trägt keinen Stempel).
@@ -28,14 +28,14 @@ static func face_of(pack: Pack) -> Dictionary:
 		cells.append({"at": Vector2i.ZERO, "cell": StampNet.operator_cell(pack.operator_id)})
 	return {"cells": cells, "charges": pack.charges, "charges_max": pack.charges_max}
 
-## Die Seele einer Seelen-Karte ("" = keine).
+## Die Essenz einer Essenz-Karte ("" = keine).
 static func soul_of(pack: Pack) -> String:
 	return pack.essence_id if pack != null else ""
 
 static func soul_id(face: Dictionary) -> String:
 	return String(face.get("soul", ""))
 
-## Trägt die Fläche etwas (Stempel-Zellen oder eine Seele)?
+## Trägt die Fläche etwas (Stempel-Zellen oder eine Essenz)?
 static func has_content(face: Dictionary) -> bool:
 	return soul_id(face) != "" or not (face.get("cells", []) as Array).is_empty()
 
@@ -60,7 +60,7 @@ static func entry(face: Dictionary, i: int) -> Dictionary:
 
 # --- Die RECHNUNG -----------------------------------------------------------------
 
-## Das Leuchten einer Seele, auf höchstens 1 gedeckelt (die Kachel ist kein Bloom).
+## Das Leuchten einer Essenz, auf höchstens 1 gedeckelt (die Kachel ist kein Bloom).
 static func soul_glow(essence_id: String) -> Color:
 	var glow := Essence.glow_for(essence_id)
 	var top := maxf(glow.r, maxf(glow.g, glow.b))

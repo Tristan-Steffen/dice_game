@@ -18,6 +18,7 @@ const ITEM_SOUL := "soul"
 const ITEM_CHARM := "charm"
 const ITEM_MONEY := "money"
 const ITEM_ENERGY := "energy"
+const ITEM_POWERBANK := "powerbank"
 
 ## Arten der Chancen-Tabelle; TYPE_NUMBER trägt ab Selten auch die Sonderstempel.
 const TYPE_NUMBER := "number"
@@ -27,17 +28,19 @@ const TYPE_CHARM := "charm"
 const TYPE_SOUL := "soul"
 const TYPE_MONEY := "money"
 const TYPE_ENERGY := "energy"
-const TYPES: Array[String] = [TYPE_NUMBER, TYPE_MATERIAL, TYPE_PART, TYPE_MONEY, TYPE_ENERGY, TYPE_CHARM, TYPE_SOUL]
-## Prozent je Art und Stufe; die Seele ist überall die kleinste, Charms nur legendär. [U]
+const TYPE_POWERBANK := "powerbank"
+const TYPES: Array[String] = [TYPE_NUMBER, TYPE_MATERIAL, TYPE_PART, TYPE_MONEY, TYPE_ENERGY, TYPE_CHARM, TYPE_SOUL,
+	TYPE_POWERBANK]
+## Prozent je Art und Stufe; Charms nur legendär, die Powerbank nur episch. [U]
 const TYPE_WEIGHTS := {
 	Pack.RARITY_COMMON: {TYPE_NUMBER: 27, TYPE_MATERIAL: 24, TYPE_PART: 18, TYPE_MONEY: 13, TYPE_ENERGY: 10,
-		TYPE_CHARM: 0, TYPE_SOUL: 8},
+		TYPE_CHARM: 0, TYPE_SOUL: 8, TYPE_POWERBANK: 0},
 	Pack.RARITY_RARE: {TYPE_NUMBER: 23, TYPE_MATERIAL: 23, TYPE_PART: 22, TYPE_MONEY: 13, TYPE_ENERGY: 10,
-		TYPE_CHARM: 0, TYPE_SOUL: 9},
-	Pack.RARITY_EPIC: {TYPE_NUMBER: 19, TYPE_MATERIAL: 23, TYPE_PART: 23, TYPE_MONEY: 13, TYPE_ENERGY: 12,
-		TYPE_CHARM: 0, TYPE_SOUL: 10},
+		TYPE_CHARM: 0, TYPE_SOUL: 9, TYPE_POWERBANK: 0},
+	Pack.RARITY_EPIC: {TYPE_NUMBER: 17, TYPE_MATERIAL: 21, TYPE_PART: 21, TYPE_MONEY: 13, TYPE_ENERGY: 12,
+		TYPE_CHARM: 0, TYPE_SOUL: 10, TYPE_POWERBANK: 6},
 	Pack.RARITY_LEGENDARY: {TYPE_NUMBER: 17, TYPE_MATERIAL: 20, TYPE_PART: 20, TYPE_MONEY: 11, TYPE_ENERGY: 10,
-		TYPE_CHARM: 14, TYPE_SOUL: 8},
+		TYPE_CHARM: 14, TYPE_SOUL: 8, TYPE_POWERBANK: 0},
 }
 ## Chips in $ und Energie je Stufe, etwas über dem Ladenpreis eines Stempels dieser Seltenheit. [U]
 const MONEY_AMOUNTS := {Pack.RARITY_COMMON: 10, Pack.RARITY_RARE: 20, Pack.RARITY_EPIC: 35, Pack.RARITY_LEGENDARY: 60}
@@ -70,7 +73,18 @@ static func counts(worth: int) -> Array[int]:
 		rest -= n * price(tier)
 	return out
 
-## Was nach dem Ausgeben von worth als Gems bleibt.
+## Der kleinste Abstand zum nächsten Stück: {tier, gems}; bei Gleichstand die höhere Stufe.
+static func next_gap(worth: int) -> Dictionary:
+	var out := {}
+	var rest := maxi(worth, 0)
+	for tier in TIERS:
+		var gap := price(tier) - rest % price(tier)
+		if out.is_empty() or gap < int(out["gems"]):
+			out = {"tier": tier, "gems": gap}
+		rest %= price(tier)
+	return out
+
+## Was nach dem Ausgeben von worth übrigbleibt und verfällt.
 static func rest_of(worth: int) -> int:
 	var rest := maxi(worth, 0)
 	for tier in TIERS:
@@ -94,7 +108,8 @@ static func roll(run: GameRun, worth: int, rng: RandomNumberGenerator = null) ->
 			out.append(roll_piece(run, TIERS[i], rng, room))
 	return out
 
-## Was frei ist: Steckplätze, Projektoren und Energie-Speicher ohne die liegende Beute, gehaltene Seelen und Charms samt Beute.
+## Was frei ist: Steckplätze, Projektoren, Energie-Speicher und Speicher-Reihen ohne die liegende Beute und ohne
+## Gewinne und Einsätze laufender Wetten; gehaltene Essenzen und Charms samt diesen.
 ## Ohne Lauf (Tests): alles frei. roll_piece schreibt hinein, was es greift.
 static func room_of(run: GameRun) -> Dictionary:
 	var souls: Array[String] = []
@@ -102,6 +117,7 @@ static func room_of(run: GameRun) -> Dictionary:
 	var parts := -1
 	var projectors := -1
 	var energy := -1
+	var rows := -1
 	var pool := Charm.offerable(Charm.all(), [] as Array[String])
 	if run != null:
 		souls = run.owned_essence_ids()
@@ -110,8 +126,14 @@ static func room_of(run: GameRun) -> Dictionary:
 		parts = maxi(0, run.free_socket_count() - run.pending_parts.size())
 		projectors = maxi(0, run.charm_capacity() - run.owned_charms.size())
 		energy = maxi(0, run.energy_cap() - run.energy)
+		rows = maxi(0, ceili(float(GameRun.ENERGY_CAP_LIMIT - run.energy_cap()) / GameRun.ENERGY_ROW))
 		pool = Charm.offerable(Charm.all(), run.pool_essence_ids())
-		for item: Dictionary in run.pot.loot:
+		var held: Array[Dictionary] = run.pot.loot.duplicate()
+		for bet in run.active_side_bets:
+			for item: Dictionary in [bet.prize, bet.stake_item]:
+				if not item.is_empty():
+					held.append(item)
+		for item in held:
 			match String(item.get("kind", "")):
 				ITEM_PART:
 					parts = maxi(0, parts - 1)
@@ -122,8 +144,10 @@ static func room_of(run: GameRun) -> Dictionary:
 					souls.append((item["pack"] as Pack).essence_id)
 				ITEM_ENERGY:
 					energy = maxi(0, energy - int(item["amount"]))
+				ITEM_POWERBANK:
+					rows = maxi(0, rows - 1)
 	return {"parts": parts, "projectors": projectors, "souls": souls, "charms": charms, "charm_pool": pool,
-		"energy": energy}
+		"energy": energy, "rows": rows}
 
 ## Geht diese Art in dieser Stufe gerade? Stempel und Geld immer.
 static func type_open(type: String, tier: int, room: Dictionary) -> bool:
@@ -137,6 +161,8 @@ static func type_open(type: String, tier: int, room: Dictionary) -> bool:
 		TYPE_ENERGY:
 			# Überlauf verfiele: sie fällt nur, wenn sie ganz in den Speicher paßt.
 			return int(room["energy"]) < 0 or int(room["energy"]) >= int(ENERGY_AMOUNTS[tier])
+		TYPE_POWERBANK:
+			return tier == GameRun.POWERBANK_RARITY and int(room["rows"]) != 0
 	return true
 
 ## Die Art eines Stücks nach TYPE_WEIGHTS über die Arten, die gehen.
@@ -183,6 +209,9 @@ static func roll_piece(run: GameRun, tier: int, rng: RandomNumberGenerator = nul
 			if int(room["energy"]) > 0:
 				room["energy"] = maxi(0, int(room["energy"]) - int(ENERGY_AMOUNTS[tier]))
 			return energy_piece(tier)
+		TYPE_POWERBANK:
+			_use(room, "rows")
+			return powerbank_piece()
 	var special: Pack = null
 	if tier >= Pack.RARITY_RARE and (rng.randf() if rng != null else randf()) < SPECIAL_SHARE:
 		special = special_stamp(tier, rng)
@@ -194,6 +223,28 @@ static func money_piece(tier: int) -> Dictionary:
 
 static func energy_piece(tier: int) -> Dictionary:
 	return {"kind": ITEM_ENERGY, "tier": tier, "amount": int(ENERGY_AMOUNTS[tier]), "serial": _next_serial()}
+
+## +1 Reihe Energie-Speicher, immer in ihrer einen Seltenheit.
+static func powerbank_piece() -> Dictionary:
+	return {"kind": ITEM_POWERBANK, "tier": GameRun.POWERBANK_RARITY, "serial": _next_serial()}
+
+## Name eines Stücks.
+static func item_name(item: Dictionary) -> String:
+	match String(item.get("kind", "")):
+		ITEM_PART:
+			return (item["part"] as ComboPart).display_name
+		ITEM_CHARM:
+			return "Charm %s" % (item["charm"] as Charm).display_name
+		ITEM_SOUL:
+			return "Essenz %s" % (item["pack"] as Pack).display_name
+		ITEM_MONEY:
+			return "$%d in Chips" % int(item["amount"])
+		ITEM_ENERGY:
+			return "%d Energie" % int(item["amount"])
+		ITEM_POWERBANK:
+			return "Powerbank"
+	var pack: Pack = item.get("pack")
+	return pack.display_name if pack != null else ""
 
 static var _serial := 0
 

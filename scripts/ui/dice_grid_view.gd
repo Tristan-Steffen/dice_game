@@ -79,7 +79,7 @@ func slot_at(global_point: Vector2) -> int:
 ## Erklärzeile zu dem, was unter pixel liegt ("" = leerer Platz oder keine Kachel).
 ## ZWEI Auskünfte, und die feinere gewinnt: liegt der
 ## Zeiger auf einer NETZ-ZELLE, erklärt sich DIESE (DieNetView.hint_for - dieselbe
-## Quelle wie Grube und Werkbank), sonst nennt die Kachel die SEELE ihres Würfels.
+## Quelle wie Grube und Werkbank), sonst nennt die Kachel die ESSENZ ihres Würfels.
 ## GEFRAGT statt gemeldet - dieselbe Lösung wie am Netzfeld der Grube.
 func hint_at(pixel: Vector2) -> String:
 	var index := slot_at(pixel)
@@ -207,14 +207,14 @@ func _fill_detailed(tile: Button, def: DieDefinition, highlighted: bool, index: 
 		_totals[index] = total
 
 ## Saum-Breite (in u) einer beseelten Kachel gegen die eines gewöhnlichen Würfels;
-## bei ~17 px Zellgröße ist ein dünner Saum die Seele nicht zu finden wert.
+## bei ~17 px Zellgröße ist ein dünner Saum die Essenz nicht zu finden wert.
 const SOUL_BORDER_U := 0.45
 const PLAIN_BORDER_U := 0.2
 const SOUL_GLOW_ALPHA := 0.35
 
 ## Kachel-Saum: gold für das aktuelle Ziel, sonst das Essenzglühen
 ## bzw. Cyan bei normalen Würfeln - Spezialwürfel sind so vor Versehen geschützt.
-## Eine Seele trägt zusätzlich dickeren Saum, Außenschein und getönten Grund; der
+## Eine Essenz trägt zusätzlich dickeren Saum, Außenschein und getönten Grund; der
 ## Gold-Saum des Ziels gewinnt weiterhin, die Dicke bleibt.
 func _style_tile(tile: Button, def: DieDefinition, highlighted: bool) -> void:
 	tile.add_theme_color_override("font_color", GOLD if highlighted else TEXT_COLOR)
@@ -257,7 +257,7 @@ func _describe(def: DieDefinition) -> String:
 		parts.append(str(v))
 	var text := "%s\nAugensumme %d\nSeiten: %s" % [
 		def.display_name, DiceRowView.eye_total(def), " ".join(parts)]
-	# Der Kanten-Chip erklärt die Seele - ein zweiter Name stünde sonst doppelt.
+	# Der Kanten-Chip erklärt die Essenz - ein zweiter Name stünde sonst doppelt.
 	var edge := DieNetView.hint_for(def, DieNetView.EDGE)
 	if edge != "":
 		text += "\n%s" % edge

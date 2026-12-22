@@ -1,7 +1,7 @@
 class_name ShopController
 extends Control
 ## Das REGAL der Theke (2026-12-08, Plan docs/plan_laden_theke.md): drei Charm- und vier
-## Paket-Wannen in festen Bahnen (Stempel, Stempel, Seelen, Module), das PATCH-FELD (drei Patches
+## Paket-Wannen in festen Bahnen (Stempel, Stempel, Essenzen, Module), das PATCH-FELD (drei Patches
 ## für die eigenen Expansions, ein Kauf leert es bis zum Nachschub), dazu die Tasten
 ## NACHSCHUB, SPERRE und FERTIG auf dem Gehäuse. Das Fenster malt nichts: es liegt auf dem
 ## Grundriß der Theke (SecretShopView.layout_rect), MELDET Rechtecke, Schilder und Auskünfte,
@@ -12,8 +12,6 @@ extends Control
 signal closed
 ## Ein Paket-Platz ist gekauft (VOR dem Neuaufbau): scene_root fliegt die Hülle zur Öffnung.
 signal shop_pack_purchased(seat: int)
-## Das Kleingedruckte hat den Kaufpreis zurückgegeben - gebucht ist er längst.
-signal pack_refunded(from_px: Vector2, amount: int)
 ## Die Auslage hat sich geändert (Auftritt, Nachschub, Kauf) - scene_root stellt die Körper nach.
 signal vitrine_changed
 ## Ein Kauf wurde abgelehnt (zu wenig Geld) - scene_root spielt den Ton.
@@ -42,7 +40,7 @@ const CHARM_PAD_ROOM := 1.02
 const BOX_ROOM := 0.22
 
 const KEYS := ["key_restock", "key_lock", "key_done"]
-const LANE_WORDS := {GameRun.LANE_NUMBERS: "ZAHLEN", GameRun.LANE_EXTRA: "MATERIAL", GameRun.LANE_SOULS: "SEELEN", GameRun.LANE_MODULES: "MODULE"}
+const LANE_WORDS := {GameRun.LANE_NUMBERS: "ZAHLEN", GameRun.LANE_EXTRA: "MATERIAL", GameRun.LANE_SOULS: "ESSENZEN", GameRun.LANE_MODULES: "MODULE"}
 const NEON_TEXT := Color(1.35, 1.35, 1.3)
 const SOUL_MIN_LUMINANCE := 0.45
 const SOUL_LIFT := 0.6
@@ -453,6 +451,8 @@ func place_sign(seat: int) -> Dictionary:
 		word = String(sign_words(pack)["word"])
 	var out := {"word": word, "closed": not selling, "locked": is_held("pack", seat),
 		"tint": ware_tint(pack) if pack != null else NEON_TEXT}
+	if pack != null:
+		out["gem"] = Pack.rarity_color(rarity_of(pack))
 	if pack == null or seat >= pack_prices.size():
 		out["sold"] = true
 		return out
@@ -464,13 +464,19 @@ func place_sign(seat: int) -> Dictionary:
 		"sold": seat < pack_bought.size() and pack_bought[seat]}, true)
 	return out
 
-## Am vollen Lager ist kein Stempel und kein Karten-/Seelen-Paket kaufbar.
+## Die Seltenheit einer Paket-Ware (0 = gewöhnlich).
+static func rarity_of(pack: Resource) -> int:
+	if pack is ModulePack:
+		return (pack as ModulePack).grade
+	return int(pack.get("rarity")) if pack != null else 0
+
+## Am vollen Lager ist kein Stempel und kein Karten-/Essenz-Paket kaufbar.
 const STORE_FULL_TEXT := "Lager voll"
 
 func _store_blocked(pack: Resource) -> bool:
 	return run != null and GameRun.takes_store_place(pack) and run.store_full()
 
-## Das SCHILD eines Charm-Platzes: sein Name in der Farbe der Seltenheit, der Preis.
+## Das SCHILD eines Charm-Platzes: Seltenheit und Preis; den Namen trägt die Diskette.
 func charm_sign(index: int) -> Dictionary:
 	var out := {"word": CHARM_WORD, "closed": not selling}
 	if index < 0 or index >= charm_options.size():
@@ -483,7 +489,8 @@ func charm_sign(index: int) -> Dictionary:
 		"price_color": CasinoStyle.MONEY if afford else CasinoStyle.MONEY.darkened(0.55),
 		"locked": is_held("charm", index), "sold": sold}, true)
 	if not sold:
-		out.merge({"word": charm.display_name.to_upper(), "word_tint": charm.rarity_color(),
+		out.merge({"word": String(Lexikon.CHARM_RARITY_NAMES[charm.rarity]).to_upper(), "gem": charm.rarity_color(),
+			"word_tint": JewelParts.INK if JewelParts.is_plain(charm.rarity_color()) else charm.rarity_color().lerp(JewelParts.INK, 0.25),
 			"word_share": 0.64}, true)
 	return out
 
@@ -520,7 +527,8 @@ static func sign_words(pack: Resource) -> Dictionary:
 	return {"word": "", "line": ""}
 
 static func _sort_word(sort_name: String) -> String:
-	return sort_name.split("-")[0].to_upper()
+	var word := sort_name.split("-")[0].to_upper()
+	return String(LANE_WORDS[GameRun.LANE_SOULS]) if word == "ESSENZ" else word
 
 # --- Auskunft fürs INFO-DISPLAY ----------------------------------------------------
 
@@ -627,7 +635,7 @@ func patch_conflicts(index: int) -> Array[String]:
 func patch_sign(index: int) -> Dictionary:
 	if not patch_field_open():
 		return {"word": "", "state": NO_EXPANSION_TEXT if index == 0 else "", "closed": true,
-			"price_color": ShopPlaceBody.GREY, "tint": NEON_TEXT}
+			"cover": true, "price_color": ShopPlaceBody.GREY, "tint": NEON_TEXT}
 	var out := {"word": PATCH_WORD, "closed": not selling, "word_share": 0.62}
 	var patch := patch_at(index)
 	if patch == null:
@@ -638,7 +646,7 @@ func patch_sign(index: int) -> Dictionary:
 	var tint := Patch.FIRMWARE_COLOR if patch.is_firmware else Patch.rarity_color(patch.rarity)
 	out.merge({"word": Expansion.name_of(patch.expansion).to_upper(), "line": patch.display_name,
 		"locked": is_held("patch", index),
-		"effect": patch.text(), "tint": tint, "price": price_tag(price), "affordable": afford,
+		"effect": patch.text(), "tint": tint, "gem": tint, "price": price_tag(price), "affordable": afford,
 		"price_color": CasinoStyle.MONEY if afford else CasinoStyle.MONEY.darkened(0.55)}, true)
 	return out
 
@@ -856,23 +864,18 @@ func buy_pack(seat: int) -> void:
 	if not _affords(price) or _store_blocked(pack):
 		purchase_denied.emit()
 		return
-	var refund := 0
+	var bought := false
 	if pack is Pack:
-		refund = run.purchase_pack(pack as Pack, price)
-	else:
-		var bought := false
-		if pack is CardPack:
-			bought = run.purchase_card_pack(pack as CardPack, price) != null
-		elif pack is ModulePack:
-			bought = not run.purchase_module_pack(pack as ModulePack, price).is_empty()
-		if not bought:
-			return
-		refund = run.last_card_pack_refund
+		bought = run.purchase_pack(pack as Pack, price)
+	elif pack is CardPack:
+		bought = run.purchase_card_pack(pack as CardPack, price) != null
+	elif pack is ModulePack:
+		bought = not run.purchase_module_pack(pack as ModulePack, price).is_empty()
+	if not bought:
+		return
 	pack_bought[seat] = true
 	set_held("pack", seat, false)
 	shop_pack_purchased.emit(seat)
-	if refund > 0:
-		pack_refunded.emit(place_anchor(seat), refund)
 	_vitrine_grade = GRADE_STAND
 	_show()
 
@@ -928,7 +931,7 @@ static func ware_tint(item: Object) -> Color:
 		return StampStoreView.pack_tint(item as Pack)
 	return NEON_TEXT
 
-## Der Ton einer Seelen-Zeile; ein dunkler Ton wird auf ein lesbares Maß gehoben.
+## Der Ton einer Essenz-Zeile; ein dunkler Ton wird auf ein lesbares Maß gehoben.
 static func soul_tint(essence_id: String) -> Color:
 	var glow := Essence.glow_for(essence_id)
 	if glow.get_luminance() >= SOUL_MIN_LUMINANCE:

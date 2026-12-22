@@ -1,7 +1,6 @@
 extends GutTest
 ## Integrationstests der Fortschrittsstufe über die Ansichten: HubView-Plakette +
-## Rahmen-Stufe, TableScreen.set_side_bet_installed (Fenster + Fork), und der
-## Laden, der mit der Stufe wächst.
+## Rahmen-Stufe und der Laden, der mit der Stufe wächst.
 
 # --- HubView-Plakette ----------------------------------------------------------
 
@@ -27,33 +26,6 @@ func test_hub_frame_recolors_per_tier() -> void:
 	var high: Color = hub._frame_style.border_color
 	assert_ne(low, high, "jede Stufe hat eine eigene Signaturfarbe")
 
-# --- Nebenwetten-Installation (TableScreen) ----------------------------------
-
-func _screen() -> TableScreen:
-	var ts: TableScreen = add_child_autofree(TableScreen.new())
-	ts.configure_pit_score(Vector2(1500, 650), Vector2(3180, 650), Vector2(900, 400))
-	ts.place_goal_bar(Vector2(2340, 650))
-	ts.place_combo_cluster(Vector2(700, 650))
-	ts.place_score_screen()
-	ts.place_hub(Vector2(2340, 2500), Vector2(1700, 520))
-	ts.place_pit_window(Rect2(Vector2(1640, 1150), Vector2(1400, 760)), 60.0)
-	ts.place_treasure_window(Rect2(Vector2(3400, 1600), Vector2(700, 430)))
-	ts.place_side_bet_window(Rect2(Vector2(3400, 1150), Vector2(700, 430)))
-	ts.link_hub_to_treasure()
-	return ts
-
-func test_side_bet_window_always_visible() -> void:
-	var ts := _screen()
-	# Das Fenster steht immer.
-	assert_true(ts.side_bet_window.visible, "Fenster immer sichtbar")
-	ts.set_side_bet_installed(false)
-	assert_true(ts.side_bet_window.visible, "auch nach false bleibt es sichtbar")
-
-func test_side_bet_fork_always_present() -> void:
-	var ts := _screen()
-	# Der Fork liegt immer, weil das Fenster immer sichtbar ist.
-	assert_true(ts.treasure_strip.branch_path.size() >= 2, "Fork immer vorhanden")
-
 # --- Das Regal der Theke auf jeder Stufe (ShopController) ----------------------
 
 func _shop(tier: int) -> ShopController:
@@ -78,14 +50,13 @@ func test_restock_is_open_from_round_one() -> void:
 	assert_true(shop.restock_allowed(), "Stufe 1: Nachschub frei und bezahlbar")
 	assert_true(bool(shop.key_state("key_restock")["enabled"]))
 
-func test_tier_six_spread_contains_a_non_common_charm() -> void:
-	# Über mehrere Läufe stabil: der erste Platz ist garantiert nicht-gewöhnlich.
-	var shop := _shop(6)
-	var has_premium := false
-	for charm in shop.charm_options:
-		if charm.rarity != Charm.RARITY_COMMON:
-			has_premium = true
-	assert_true(has_premium, "Stufe 6 garantiert einen besseren Charm")
+func test_a_beaten_boss_guarantees_a_non_common_charm() -> void:
+	# Die Ladenstufe folgt den Bossen; über viele Auslagen, damit kein Glück mitspielt.
+	var run := GameRun.new_run()
+	run.bosses_beaten = 1
+	for i in 40:
+		var ranks: Array = ShopStock.roll(run).charm_options.map(ShopStock.charm_rank)
+		assert_gt(int(ranks.max()), 0, "nach Boss 1 liegt immer ein besserer Charm")
 
 ## Jedes Stück liegt körperlich in seiner Wanne - das Regal malt nichts.
 func test_every_offer_has_its_own_tub() -> void:

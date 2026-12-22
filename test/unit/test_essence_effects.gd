@@ -99,7 +99,7 @@ func test_oxygen_fans_the_next_die_in_the_order():
 func test_solar_wind_rides_every_essence_counted_before_it():
 	var order := _p([0, 1, 2])
 	var essences := {0: Essence.NEON, 1: Essence.KRYPTON, 2: Essence.SOLAR_WIND}
-	assert_eq(EssenceEffects.extra_activations(2, order, essences), 2, "zwei Seelen vor ihm")
+	assert_eq(EssenceEffects.extra_activations(2, order, essences), 2, "zwei Essenzen vor ihm")
 	var alone := {2: Essence.SOLAR_WIND}
 	assert_eq(EssenceEffects.extra_activations(2, order, alone), 0, "ohne Vorläufer kein Rückenwind")
 
@@ -351,7 +351,7 @@ func test_helium_grows_the_up_face():
 const KRYPTON_DICE := [5, 5, 4]
 
 func test_a_parity_clause_locks_krypton_out_like_any_other_die():
-	# Nur ungerade: die 4 fällt raus, auch mit Seele - Krypton weitet die gewertete
+	# Nur ungerade: die 4 fällt raus, auch mit Essenz - Krypton weitet die gewertete
 	# Menge, er hebelt keine Klausel aus.
 	var ctx := _ctx({2: Essence.KRYPTON}, {DiceScoring.CTX_PARITY: DiceScoring.PARITY_ODD})
 	assert_eq(DiceScoring.legal_indices(_d(KRYPTON_DICE), ctx), _p([0, 1]))
@@ -510,7 +510,7 @@ func test_the_parity_filter_judges_the_wilds_printed_value():
 	assert_true(DiceScoring.qualifies(DiceScoring.FOUR_KIND, dice, ctx), "die vier Fünfer bleiben")
 
 func test_no_essence_takes_a_die_out_of_the_parity_lock():
-	# Gegenprobe zur Regel: auch Krypton bleibt gesperrt - keine Seele hebelt eine
+	# Gegenprobe zur Regel: auch Krypton bleibt gesperrt - keine Essenz hebelt eine
 	# Würfel-Sperre aus.
 	var dice := _d([5, 5, 5, 5, 2])
 	var ctx := _ctx({4: Essence.KRYPTON}, {DiceScoring.CTX_PARITY: DiceScoring.PARITY_ODD})
@@ -539,12 +539,12 @@ func test_the_farkle_verdict_sees_the_wild_on_both_sides():
 	# Umgekehrt: alte Seite ohne Joker, neue mit - der Rang steigt.
 	assert_true(DiceScoring.is_strictly_better(after, before, NO_CHARMS, NO_MATS, NO_MATS, {}, wild_ctx, plain_ctx))
 
-# --- Quintessenz: der fünfte Stoff borgt sich die anderen Seelen -------------------
+# --- Quintessenz: der fünfte Stoff borgt sich die anderen Essenzen -------------------
 
 func test_quintessence_borrows_only_its_direct_neighbours():
 	var lying := {0: Essence.NEON, 1: Essence.QUINTESSENCE, 2: Essence.RADON, 3: Essence.ARGON}
 	var borrowed := EssenceEffects.set_at(EssenceEffects.effective_sets(lying, _p([0, 1, 2, 3])), 1)
-	assert_true(borrowed.has(Essence.QUINTESSENCE), "die eigene Seele bleibt")
+	assert_true(borrowed.has(Essence.QUINTESSENCE), "die eigene Essenz bleibt")
 	assert_true(borrowed.has(Essence.NEON), "links")
 	assert_true(borrowed.has(Essence.RADON), "rechts")
 	assert_false(borrowed.has(Essence.ARGON), "zwei Plätze weg zählt nicht")
@@ -592,7 +592,7 @@ func test_the_state_carrying_souls_are_never_borrowed():
 		{0: Essence.QUINTESSENCE, 1: Essence.PHOSPHORESCENCE}, _p([0, 1, 2]))
 	var borrowed := EssenceEffects.set_at(sets, 0)
 	assert_false(borrowed.has(Essence.PHOSPHORESCENCE))
-	assert_eq(borrowed.size(), 1, "nur die eigene Seele bleibt übrig")
+	assert_eq(borrowed.size(), 1, "nur die eigene Essenz bleibt übrig")
 
 func test_the_wild_is_never_borrowed_either():
 	# Sonst gäbe es zwei Joker und die Erkennung verlöre ihre Unikat-Annahme.
@@ -624,7 +624,7 @@ func test_borrowed_protection_and_growth():
 	assert_eq(EssenceEffects.face_growth_of(borrowed), EssenceEffects.HELIUM_GROWTH,
 		"Helium hebt auch sie")
 
-# --- Die sieben neuen Seelen ------------------------------------------------------
+# --- Die sieben neuen Essenzen ------------------------------------------------------
 
 func _die_with(essence_id: String) -> DieDefinition:
 	var die := DieDefinition.standard()

@@ -41,7 +41,7 @@ func test_the_split_sums_back_to_its_amount():
 
 # --- Mitschrift der Wandlung -----------------------------------------------------
 
-## Hand aus zwei Achtern wie in test_essence_effects: Slot 0 trägt die Seele,
+## Hand aus zwei Achtern wie in test_essence_effects: Slot 0 trägt die Essenz,
 ## Slot 1 zählt danach. mats = Seiten-Material je Slot.
 func _hand(sets: Dictionary, charm_ids: Array[String] = NO_CHARMS,
 		mats: Array[String] = _m(["", ""])) -> Dictionary:
@@ -113,7 +113,7 @@ func test_a_protected_face_spreads_fully_but_loses_three_less():
 
 func test_a_soulless_die_records_neither_amount_nor_recipients():
 	var firing := _first_firing(_hand({0: _ids([Essence.MIASMA])}), 1)
-	assert_false(firing.has("miasma_amount"), "Slot 1 hat keine Seele")
+	assert_false(firing.has("miasma_amount"), "Slot 1 hat keine Essenz")
 	assert_true(firing.has("value_before"), "die Mitschrift des Werts steht trotzdem")
 
 func test_the_record_leaves_the_sums_untouched():

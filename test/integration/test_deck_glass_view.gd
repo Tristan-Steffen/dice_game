@@ -123,10 +123,10 @@ func test_ohne_ziel_ist_keine_zelle_gesaeumt() -> void:
 	assert_eq(view.target_index(), -1)
 	assert_eq(view.grid()._highlight, -1, "der Saum ist fort")
 
-func test_die_zellen_nennen_ihre_seele_im_tooltip() -> void:
+func test_die_zellen_nennen_ihre_essenz_im_tooltip() -> void:
 	# Die Kachel sagt es selbst - dieselbe Auskunft wie an jedem anderen Raster.
 	run.owned_pool[3].essence_id = Essence.NEON
-	# Frisch aufgeschlagen: die Seele steht, bevor das Raster den Vorrat liest.
+	# Frisch aufgeschlagen: die Essenz steht, bevor das Raster den Vorrat liest.
 	var fresh := DeckGlassView.new()
 	fresh.size = RECT
 	add_child_autofree(fresh)
@@ -134,7 +134,7 @@ func test_die_zellen_nennen_ihre_seele_im_tooltip() -> void:
 	fresh.show_pool("Vorrat", run.owned_pool, 6)
 	await wait_frames(2)
 	assert_true(fresh.grid().tiles[3].tooltip_text.contains(
-		Essence.by_id(Essence.NEON).display_name), "die Seele steht an der Kachel")
+		Essence.by_id(Essence.NEON).display_name), "die Essenz steht an der Kachel")
 
 # --- Die LADUNG als FARBSTUFE ------------------------------------------------------
 # Jede Kachel trägt ihre Ladung als Saum und Außenschein, durchgebrannte stehen
@@ -171,7 +171,7 @@ func test_die_hinweis_zeile_traegt_was_ihr_gereicht_wird() -> void:
 	assert_eq(band.mode(), "face")
 	assert_string_contains(band.plain_text(), DieMaterial.by_id(DieMaterial.GOLD).display_name)
 	view.set_info(die)
-	assert_true(band.is_empty(), "ein Würfel ohne Seele sagt nichts")
+	assert_true(band.is_empty(), "ein Würfel ohne Essenz sagt nichts")
 	view.set_info(null)
 	assert_true(band.is_empty(), "leer heißt still")
 

@@ -561,16 +561,13 @@ func test_die_schacht_loecher_kommen_und_gehen_die_grube_bleibt():
 	var store := Rect2(120, 640, 900, 150)
 	screen.set_pit(0, store)
 	screen.set_pit(TableScreen.PIT_POOL, Rect2(200, 300, 400, 80))
-	# Jeder Wett-Plot hat seinen EIGENEN Platz - drei Gruben stehen unabhängig offen.
+	# Die drei Wett-Fassungen sind Möbel, jede mit eigenem Loch.
 	for i in SideBetPanel.OFFER_COUNT:
 		screen.set_pit(TableScreen.side_bet_pit(i),
 			Rect2(900, 200 + 140 * i, 300, 120))
 	assert_true(screen.pit_open(TableScreen.PIT_POOL), "der Schacht steht offen")
-	for i in SideBetPanel.OFFER_COUNT:
-		assert_true(screen.pit_open(TableScreen.side_bet_pit(i)),
-			"und die Grube von Plot %d auch" % i)
 	assert_true(screen.pit_open(0))
-	assert_false(screen.pit_open(TableScreen.PIT_PAYOUT), "was nie auffuhr")
+	assert_false(screen.pit_open(TableScreen.PIT_CHARM), "was nie auffuhr")
 	# Der EINE Aufräum-Pfad: jeder Schacht zu, die Möbel-Gruben unberührt.
 	screen.clear_lift_pits()
 	for slot in range(0 + 1, TableScreen.MAX_PITS):
@@ -579,30 +576,31 @@ func test_die_schacht_loecher_kommen_und_gehen_die_grube_bleibt():
 		assert_false(screen.pit_open(slot), "Platz %d ist zu" % slot)
 	assert_eq(screen.pit_rect(0), store,
 		"das Lager-Fenster ist Möbel, kein Auftritt")
+	for i in SideBetPanel.OFFER_COUNT:
+		assert_true(screen.pit_open(TableScreen.side_bet_pit(i)), "Fassung %d bleibt offen" % i)
 	assert_false(TableScreen.PERMANENT_PITS.has(20), "kein Graben mehr")
 
 func test_ein_schacht_wird_in_weltmassen_genannt():
 	# Der Körper steht in der Welt, das Loch wird in Pixeln geschnitten - die
 	# Umrechnung gehört dem Bildschirm, nicht dem Aufrufer.
 	var at := screen.pixel_to_world(Vector2(500, 400))
-	screen.set_lift_pit(TableScreen.PIT_PAYOUT, at, Vector2(3.0, 5.0))
-	var rect := screen.pit_rect(TableScreen.PIT_PAYOUT)
+	screen.set_lift_pit(TableScreen.PIT_SIDE_BET2, at, Vector2(3.0, 5.0))
+	var rect := screen.pit_rect(TableScreen.PIT_SIDE_BET2)
 	assert_gt(rect.size.x, 0.0)
 	assert_gt(rect.size.y, 0.0)
 	assert_almost_eq(rect.get_center().x, 500.0, 1.0, "das Loch liegt am genannten Punkt")
 	assert_almost_eq(rect.get_center().y, 400.0, 1.0)
-	screen.set_lift_pit(TableScreen.PIT_PAYOUT, at, Vector2.ZERO)
-	assert_false(screen.pit_open(TableScreen.PIT_PAYOUT),
+	screen.set_lift_pit(TableScreen.PIT_SIDE_BET2, at, Vector2.ZERO)
+	assert_false(screen.pit_open(TableScreen.PIT_SIDE_BET2),
 		"ohne Ausdehnung gibt es kein Loch")
 
-## Ein Schacht darf die Form seiner Fassung tragen: der Wett-Tresen meldet den Radius
-## seines Setzen-Knopfs mit, der Laden meldet keinen und bleibt eckig.
+## Ein Schacht darf die Form seiner Fassung tragen: ohne Meldung bleibt er eckig.
 func test_ein_schacht_traegt_den_gemeldeten_eckenradius():
 	var at := screen.pixel_to_world(Vector2(500, 400))
 	screen.set_lift_pit(TableScreen.PIT_SIDE_BET0, at, Vector2(3.0, 5.0), 12.0)
 	assert_almost_eq(screen.pit_radius(TableScreen.PIT_SIDE_BET0), 12.0, 0.0001)
-	screen.set_lift_pit(TableScreen.PIT_PAYOUT, at, Vector2(3.0, 5.0))
-	assert_almost_eq(screen.pit_radius(TableScreen.PIT_PAYOUT), 0.0, 0.0001,
+	screen.set_lift_pit(TableScreen.PIT_SIDE_BET2, at, Vector2(3.0, 5.0))
+	assert_almost_eq(screen.pit_radius(TableScreen.PIT_SIDE_BET2), 0.0, 0.0001,
 		"ohne Meldung bleibt das Loch eckig")
 
 # --- Die GLAS-ANSICHT hat ihren EIGENEN Viewport ----------------------------------

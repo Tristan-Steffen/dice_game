@@ -86,19 +86,19 @@ const PULSE_SPEED := 1.4       # rad/s ~ ruhiger Atem
 const PULSE_AMOUNT := 0.08
 const PULSE_AMOUNT_MATERIAL := 0.16
 
-## Animationsstufen der Seele nach Rarität - der Kantenrahmen ist das
-## Röhrensystem, in dem das flüssige Licht der Seele zirkuliert, und die
+## Animationsstufen der Essenz nach Rarität - der Kantenrahmen ist das
+## Röhrensystem, in dem das flüssige Licht der Essenz zirkuliert, und die
 ## Rarität ist seine Erregung: still (häufig), Strömung (selten), Schübe
-## (episch), Sieden + Seelenfunken als übertretende Tropfen (legendär).
+## (episch), Sieden + Essenzfunken als übertretende Tropfen (legendär).
 ## Zwei Lehren binden jede Änderung: Signale sitzen auf ECHTER GEOMETRIE
 ## (die additive Fresnel-Hülle flimmerte deckungsgleich oder stand abgehoben
 ## in der Luft - gestrichen), und Bewegung braucht Dunkelheit, die ihr gehört,
 ## verankert um die kalibrierte Rahmenhelligkeit (siehe die_edge_flow).
 ## Bewegungsfarbe unter dieser Leuchtdichte -> Void-Ton: additive Bewegung in
-## Fast-Schwarz (dunkle Seele) wäre unsichtbar; die STATISCHE Identität bleibt dunkel.
+## Fast-Schwarz (dunkle Essenz) wäre unsichtbar; die STATISCHE Identität bleibt dunkel.
 const SOUL_MOTION_MIN_LUMA := 0.12
 const VOID_MOTION_COLOR := Color(0.38, 0.33, 0.5)
-## Seelenfunken: wenige Motten je Würfel - legendäre Seelen sind Unikate,
+## Essenzfunken: wenige Motten je Würfel - legendäre Essenzen sind Unikate,
 ## mehr als 3 Systeme gibt es also nie.
 const MOTE_COUNT := 10
 const MOTE_LIFETIME := 2.4
@@ -151,7 +151,7 @@ var cap_material: ShaderMaterial = null
 var beam_material: ShaderMaterial = null
 ## Gemeinsames Material ALLER Kanten-Teile - eine Zuweisung färbt den Rahmen.
 var edge_material_res: StandardMaterial3D = null
-## STUMM: der Würfel trägt seine AUFLAGEN nicht - Seelen-Funken
+## STUMM: der Würfel trägt seine AUFLAGEN nicht - Essenz-Funken
 ## und Lichtlache bleiben fort, Körper und Ziffern nicht. Die
 ## GLAS-ANSICHT schaltet die versenkten Vorrats-Würfel so: unter dem halb
 ## durchsichtigen Schirm zögen ihre Effekte quer über
@@ -196,9 +196,9 @@ var face_inlay: Dictionary = {}    # Achse -> ShaderMaterial
 var _look_phase := randf()
 ## Essenz des Würfels ("" = keine): sie allein färbt die Kanten.
 var essence_id: String = ""
-## Rarität der Essenz (-1 = seelenlos) - entscheidet die Animationsstufen.
+## Rarität der Essenz (-1 = essenzlos) - entscheidet die Animationsstufen.
 var essence_rarity: int = -1
-## Seelenfunken (nur legendär, faul gebaut).
+## Essenzfunken (nur legendär, faul gebaut).
 var soul_motes: CPUParticles3D = null
 ## Gemeinsames Punktbild aller Funken - einmal für alle Würfel.
 static var _mote_tex: GradientTexture2D = null
@@ -223,7 +223,7 @@ func apply_definition(def: DieDefinition) -> void:
 	for axis in labels:
 		(labels[axis] as Label3D).modulate = NUMBER_COLOR
 	# Ein Zugriff statt is_valid_id + glow_for; die Rarität entscheidet die
-	# Animationsstufen der Seele.
+	# Animationsstufen der Essenz.
 	var essence := Essence.by_id(def.essence_id)
 	essence_id = def.essence_id if essence != null else ""
 	essence_rarity = essence.rarity if essence != null else -1
@@ -270,20 +270,20 @@ static func intense(color: Color) -> Color:
 	c.v = clampf(c.v * DIE_VALUE, 0.0, 1.0)
 	return c
 
-## Emission des Kantenrahmens (Balken, Kappen): mit Seele ihr Glühen über dem
+## Emission des Kantenrahmens (Balken, Kappen): mit Essenz ihr Glühen über dem
 ## Material-Boden, kahl das neutrale Neon unter der Bloom-Schwelle - dieselben
 ## zwei Fälle wie _apply_essence_edge/_apply_bare für den Füllkörper.
 func _frame_glow_color() -> Color:
 	return intense(edge_base) * MATERIAL_EDGE_GLOW_FLOOR * body_tint \
 		if essence_id != "" else intense(EDGE_NEON) * EDGE_GLOW * body_tint
 
-## Bewegungsfarbe der Seele (Fluss-Ballungen, Seelenfunken): die Glow-Farbe,
+## Bewegungsfarbe der Essenz (Fluss-Ballungen, Essenzfunken): die Glow-Farbe,
 ## unter dem Luma-Boden der kalte Void-Ton.
 func _soul_motion_color() -> Color:
 	var color := intense(edge_base)
 	return color if color.get_luminance() >= SOUL_MOTION_MIN_LUMA else VOID_MOTION_COLOR
 
-## Hält Kantenfluss, Eck-Kappen und Seelenfunken mit dem Würfelzustand synchron.
+## Hält Kantenfluss, Eck-Kappen und Essenzfunken mit dem Würfelzustand synchron.
 ## Sitzt in _refresh_face_colors, damit jede apply_definition (become!) und
 ## jeder body_tint-Wechsel neu ausspielt - das hebt auch flat_tint der
 ## Stations-Auswahl wieder auf (set_tint stellt den Rahmen wieder her).
@@ -300,7 +300,7 @@ func _refresh_soul_motion() -> void:
 			PULSE_AMOUNT_MATERIAL if _has_material else PULSE_AMOUNT)
 		beam_material.set_shader_parameter("flat_tint", Vector4.ZERO)
 		# Erregung der Flüssigkeit nach Rarität; die Ballungen tragen den
-		# Void-Boden, damit auch eine fast schwarze Seele fließt.
+		# Void-Boden, damit auch eine fast schwarze Essenz fließt.
 		var style := 0.0
 		var flow := Color.BLACK
 		if essence_rarity >= Essence.Rarity.RARE:
@@ -336,7 +336,7 @@ func _build_soul_motes() -> CPUParticles3D:
 	# Beim ersten Blick hängen die Funken schon in der Luft.
 	motes.preprocess = MOTE_LIFETIME
 	motes.local_coords = false
-	# Die Funken lösen sich aus dem KANTENRAHMEN - dort sitzt das Seelenglühen,
+	# Die Funken lösen sich aus dem KANTENRAHMEN - dort sitzt das Essenzglühen,
 	# die Würfelmitte ist dunkles Glas.
 	motes.emission_shape = CPUParticles3D.EMISSION_SHAPE_POINTS
 	motes.emission_points = _edge_emission_points()
@@ -399,7 +399,7 @@ static func _mote_texture() -> GradientTexture2D:
 	return _mote_tex
 
 ## Kantenglühen der Essenz: die Kanten sind kein Ausbau-Slot mehr, sondern die
-## Bühne, auf der die Seele leuchtet - essenzlose Würfel behalten das neutrale
+## Bühne, auf der die Essenz leuchtet - essenzlose Würfel behalten das neutrale
 ## Neon. set_edge_tint schaltet für die Auswahl auf unschattiert, darum hier zurück.
 func _apply_essence_edge() -> void:
 	if edge_material_res == null:

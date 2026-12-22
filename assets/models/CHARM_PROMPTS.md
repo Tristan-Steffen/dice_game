@@ -41,7 +41,6 @@ kommt aus den Generatoren meist kaputt heraus).
 - ✔ `rainbow_trout.glb` **Regenbogenforelle** — A leaping trophy trout with smooth painted panels, scales in loud clean neon gradients, on a lacquered base.
 - ✔ `old_penny.glb` **Glücksgroschen** — An antique copper coin polished to a warm shine, its face a plain embossed four-leaf clover with a smooth blank rim, resting on a plump red velvet cushion.
 - ✔ `piggy_bank.glb` **Sparschwein** — A chubby ceramic piggy bank in glossy pastel pink with a gold coin half inserted in its slot, cheeks blushing.
-- ✔ `crystal_ball.glb` **Kristallkugel** — A flawless crystal ball on a polished brass claw stand, a graceful violet mist swirling inside.
 - ✔ `chimney_sweep.glb` **Schornsteinfeger** — A tidy chimney sweep figurine in a crisp black suit and top hat, carrying a golden ladder and brush, cheeks rosy.
 - ✘ (entfernt 2026-12-21) `con_artist_cuff.glb` **Trickdieb-Manschette** — A snow-white shirt cuff with a gleaming golden cufflink, a crisp playing card sliding out on a tiny polished rail.
 - ✔ `collectors_amulet.glb` **Sammler-Amulett** — A polished gold amulet with an empty gem socket ringed by six sparkling gems, on a gleaming chain.
@@ -58,12 +57,10 @@ kommt aus den Generatoren meist kaputt heraus).
 - ✔ `twin_ring.glb` **Zwillingsring** — Two identical interlocked polished gold rings standing upright on a plump velvet cushion, a warm glow at their joint.
 - ✔ `cult_of_one.glb` **Einserkult** — A tiny immaculate shrine: a polished obsidian monolith bearing one glowing white die pip, flanked by two neat golden candles.
 - ✔ `street_sweeper.glb` **Straßenbesen** — A brand-new push broom leaning at an angle, varnished wooden handle, dense sharp bristles with neon glitter sparkling at the tips.
-- ✔ `equalizer.glb` **Equalizer** — A sleek audio equalizer unit with a spotless faceplate, a row of glowing sliders aligned at exactly the same height, chrome knobs.
 - ✔ `equal_grind.glb` **Gleichschliff** — A jeweler's grinding wheel mid-work, six identical polished die faces fanned out beside it, all showing the same pip count, fine metal dust catching the light.
 - ✔ `small_fry.glb` **Kleinvieh** — A polished brass hen with two little brass chicks, standing on a shiny oversized coin, folk-art style.
 - ✔ `beherit.glb` **Beherit** — A smooth egg-shaped idol with scrambled human facial features embossed across its flawless dark-red shell, thin crimson glow lines tracing the seams.
 - ✔ `high_stacker.glb` **Hochstapler** — A wildly leaning tower of glossy casino chips in crisp alternating colors, spotless and gleaming, tilted but never falling.
-- ✔ `prime_time.glb` **Prime Time** — A polished broadcast warning lamp: a glowing red glass box on a chrome pole stand, a neat little antenna on top.
 - ✔ `front_runner.glb` **Vorreiter** — A gleaming golden jockey-on-horseback trophy mid-gallop on a polished oval base, enamel racing silks in bold colors.
 - ✔ `quadrature.glb` **Quadratur** — A polished brass drafting compass standing on a spotless glass tile, scribing a glowing circle inside a crisply etched square.
 - ✔ `six_pack.glb` **Sechserpack** — A neat cardboard six-pack carrier holding six glowing bottles, each cap a different bright color, the cardboard crisp and new.
@@ -122,7 +119,6 @@ kommt aus den Generatoren meist kaputt heraus).
 
 - ✔ `bargain_hunter.glb` **Schnäppchenjäger** — A glossy red price-tag gun with a crisp glowing percent tag hanging out, clean ergonomic grip.
 - ✔ `stamp_machine.glb` **Frankiermaschine** — A gleaming retro postage meter in cream enamel with polished brass rollers, a crisp envelope sliding out.
-- ✔ `fine_print.glb` **Kleingedrucktes** — A polished brass magnifying glass resting on a neatly rolled contract scroll dense with micro print, one clause circled in glowing marker.
 
 ## Pool & Trays
 
@@ -179,7 +175,6 @@ kommt aus den Generatoren meist kaputt heraus).
 
 ## Energie & Pointer
 
-- ✔ `superconductor.glb` **Supraleiter** — A flawless black ceramic puck levitating above a polished chrome magnet block, a gentle frost mist and a clean cyan underglow.
 - ✔ `dynamo.glb` **Dynamo** — A polished brass hand-crank dynamo with gleaming gears and a small bright bulb, its crank handle lacquered.
 - ✔ `standby_light.glb` **Standby-Licht** — A sleek spotless matte-black device slab with one glowing amber power symbol and a tiny red LED beside it.
 - ✔ `soldering_iron.glb` **Lötkolben** — A brand-new soldering iron resting on a gleaming coiled-spring stand, tip glowing, a neat curl of silver solder beside it.
@@ -215,7 +210,6 @@ kommt aus den Generatoren meist kaputt heraus).
 ## Erkennung, Hand-Spanne & Vorrat
 
 - ✔ `gap_tooth.glb` **Zahnlücke** — A cheerful set of pristine porcelain teeth on a polished brass display stand, one front tooth missing, a soft cyan glow filling the gap.
-- ✔ `drop_height.glb` **Fallhöhe** — A sleek chrome high-dive tower miniature with a tall ladder and top platform, a glossy die caught mid-drop trailing a crisp neon streak down to a small crystal-clear pool.
 - ✔ `inventory.glb` **Inventur** — A glossy white handheld barcode scanner sweeping a crisp red scan beam across a tidy stack of polished dice on a spotless tray.
 
 ## Ladung

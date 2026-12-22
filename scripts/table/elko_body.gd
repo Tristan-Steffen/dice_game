@@ -1,5 +1,5 @@
 class_name ElkoBody
-## Ein loser liegender Radial-Elko: der Körper eines Energie-Preises am Wett-Tresen
+## Ein loser liegender Radial-Elko: der Körper eines Energie-Preises (Beute, Wette)
 ## und eines geworfenen Energie-Einsatzes. Die Dose glüht, Ring und Beine sind Zierrat.
 
 ## Teilung, wenn mehrere Elkos beieinander liegen.

@@ -112,7 +112,7 @@ static func activation_factor(essence_id: String, charm_ids: Array[String] = [],
 ## ADDITIVE Würfel-Trigger aus der Zählreihenfolge: Sauerstoff facht den NÄCHSTEN
 ## an, das Amalgam macht den Quecksilberdampf zur zweiten solchen Quelle, der
 ## Sonnenwind reitet auf jedem Essenz-Würfel, der vor ihm gezählt wurde (mit
-## Sonnensegel: +2 je VERSCHIEDENER Seele statt +1 je Würfel), und die Tarnkappe
+## Sonnensegel: +2 je VERSCHIEDENER Essenz statt +1 je Würfel), und die Tarnkappe
 ## gibt jedem Krypton-Würfel einen Antritt dazu.
 ## Das Manometer facht den Würfel an, wenn er der EINZIGE beseelte der Hand ist;
 ## die Lichtsäule facht jeden anderen gewerteten Würfel gleicher Augenzahl an
@@ -131,7 +131,7 @@ static func extra_activations(slot: int, order: Array[int], sets: Dictionary, ch
 		if before.has(Essence.OXYGEN):
 			extra += 1
 	# Amalgam: der Quecksilberdampf-Würfel selbst tritt zweimal mehr an
-	# (Würfel-Achse, additiv - der Faktor 3 der Seele bleibt unberührt).
+	# (Würfel-Achse, additiv - der Faktor 3 der Essenz bleibt unberührt).
 	if charm_ids.has(Charm.AMALGAM) and set_at(sets, slot).has(Essence.MERCURY_VAPOR):
 		extra += AMALGAM_EXTRA
 	# Tarnkappe: der verborgene Würfel tritt einmal mehr an.
@@ -152,7 +152,7 @@ static func extra_activations(slot: int, order: Array[int], sets: Dictionary, ch
 	return extra
 
 ## Manometer: liegt GENAU EIN beseelter Würfel in der gewerteten Reihe, wirkt
-## seine SEELE mehrfach - je Exemplar einmal mehr. Nicht der Würfel tritt öfter
+## seine ESSENZ mehrfach - je Exemplar einmal mehr. Nicht der Würfel tritt öfter
 ## an (das wäre ein zweiter Faktor auf der Würfel-Achse), sondern die Essenz
 ## wirkt zweimal.
 ## Wiederholt wird: der Essenz-Krit (je Wiederholung ein EIGENER Schlag, nie im
@@ -489,7 +489,7 @@ static func bare_die_money_of(essence_ids: Array[String], bare_dice: int,
 
 # --- Quintessenz: EINE Aggregation, nie verstreute Sonderfälle ------------------
 
-## Nicht borgbar ist die Seele mit EIGENEM Speicher am Würfel-Exemplar (die
+## Nicht borgbar ist die Essenz mit EIGENEM Speicher am Würfel-Exemplar (die
 ## Phosphoreszenz hängt an ihrem Basis-Speicher) - ein geborgter Speicher gehörte
 ## sonst zwei Würfeln. Dazu die Joker-Eigenschaft des Polarlichts: zwei Joker, und
 ## die Erkennung verlöre ihre Unikat-Annahme.
@@ -498,7 +498,7 @@ const UNCOPYABLE := [Essence.AURORA, Essence.PHOSPHORESCENCE]
 ## Wirksame Essenz-Mengen beim ZÄHLEN: normal die eigene, für die Quintessenz dazu die
 ## der Würfel direkt links und rechts in der Zählreihe order, mit dem Alkahest
 ## (whole_hand) die der ganzen Reihe. Einzige Stelle, an der kopiert wird. Was VOR dem
-## Zählen gilt (Erkennung, Reihe, Fumble), liest nur die eigene Seele (before_count).
+## Zählen gilt (Erkennung, Reihe, Fumble), liest nur die eigene Essenz (before_count).
 static func effective_sets(essences: Dictionary, order: Array[int], whole_hand: bool = false) -> Dictionary:
 	var sets := {}
 	for slot in essences:
@@ -515,7 +515,7 @@ static func effective_sets(essences: Dictionary, order: Array[int], whole_hand: 
 		sets[order[k]] = effective
 	return sets
 
-## Die Seelen, die schon VOR dem Zählen gelten: geborgt wird erst in der Reihe.
+## Die Essenzen, die schon VOR dem Zählen gelten: geborgt wird erst in der Reihe.
 static func before_count(essence_ids: Array[String]) -> Array[String]:
 	if essence_ids.has(Essence.QUINTESSENCE):
 		return [Essence.QUINTESSENCE]
@@ -524,14 +524,14 @@ static func before_count(essence_ids: Array[String]) -> Array[String]:
 static func borrows_whole_hand(charm_ids: Array[String]) -> bool:
 	return charm_ids.has(Charm.ALKAHEST)
 
-## Nimmt eine fremde Seele in die Menge auf - leere, unkopierbare und schon
+## Nimmt eine fremde Essenz in die Menge auf - leere, unkopierbare und schon
 ## enthaltene fallen durch.
 static func _borrow_into(effective: Array[String], borrowed: String) -> void:
 	if borrowed != "" and not UNCOPYABLE.has(borrowed) and not effective.has(borrowed):
 		effective.append(borrowed)
 
-## Wirksame Menge eines Slots ([] = seelenlos). Liest BEIDE Formen: Slot -> id
-## und Slot -> Menge (die eigene Seele vorn, dahinter die geborgten).
+## Wirksame Menge eines Slots ([] = essenzlos). Liest BEIDE Formen: Slot -> id
+## und Slot -> Menge (die eigene Essenz vorn, dahinter die geborgten).
 static func set_at(sets: Dictionary, slot: int) -> Array[String]:
 	var out: Array[String] = []
 	var value: Variant = sets.get(slot, [])
@@ -543,7 +543,7 @@ static func set_at(sets: Dictionary, slot: int) -> Array[String]:
 	out.assign(value)
 	return out
 
-## Der EINZIGE Faktor der Würfel-Achse: bei geborgten Seelen das MAXIMUM, nie
+## Der EINZIGE Faktor der Würfel-Achse: bei geborgten Essenzen das MAXIMUM, nie
 ## das Produkt - genau ein Faktor je Achse ist der ganze Grund, warum Quecksilber
 ## als Seiten-Material gehen musste.
 static func activation_factor_of(essence_ids: Array[String], charm_ids: Array[String] = [], is_boss: bool = false) -> int:
@@ -552,7 +552,7 @@ static func activation_factor_of(essence_ids: Array[String], charm_ids: Array[St
 		best = maxi(best, activation_factor(essence_id, charm_ids, is_boss))
 	return best
 
-## Augen-Beitrag durch ALLE wirksamen Seelen nacheinander (Antimaterie kehrt um -
+## Augen-Beitrag durch ALLE wirksamen Essenzen nacheinander (Antimaterie kehrt um -
 ## Verkettung ist gewollt).
 static func eye_value_of(essence_ids: Array[String], eyes: int, charm_ids: Array[String] = []) -> int:
 	var result := eyes
@@ -560,7 +560,7 @@ static func eye_value_of(essence_ids: Array[String], eyes: int, charm_ids: Array
 		result = eye_value(essence_id, result, charm_ids)
 	return result
 
-## Linse ALLER wirksamen Seelen auf den gezeigten Wert (Wasserstoff verdoppelt).
+## Linse ALLER wirksamen Essenzen auf den gezeigten Wert (Wasserstoff verdoppelt).
 static func lens_value_of(essence_ids: Array[String], value: int) -> int:
 	var result := value
 	for essence_id in essence_ids:
@@ -616,7 +616,7 @@ static func all_faces_growth_of(essence_ids: Array[String], charm_ids: Array[Str
 		total += all_faces_growth(essence_id, charm_ids, value)
 	return total
 
-## Krits ALLER wirksamen Seelen multipliziert - hier ist das Produkt richtig, es
+## Krits ALLER wirksamen Essenzen multipliziert - hier ist das Produkt richtig, es
 ## sind verschiedene Schläge (geborgtes Xenon + Kugelblitz ergibt ×3).
 static func crit_of(essence_ids: Array[String], value: int, crits_before: int = 0,
 		ball_bonus: int = 0, wild_value: int = 0, charm_ids: Array[String] = [],
@@ -631,7 +631,7 @@ static func crit_of(essence_ids: Array[String], value: int, crits_before: int = 
 ## Essenz-id eines Slots aus dem ctx-Dictionary ("" = keine).
 ## Die EIGENE Essenz eines Slots ("" = keine) - Identität, nicht Wirkung. Für
 ## das, was an einem Würfel WIRKT, gibt es set_at (die Quintessenz borgt sich
-## fremde Seelen). Liest beide ctx-Formen.
+## fremde Essenzen). Liest beide ctx-Formen.
 static func essence_at(essences: Dictionary, slot: int) -> String:
 	var found := set_at(essences, slot)
 	return found[0] if not found.is_empty() else ""

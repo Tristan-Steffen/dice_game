@@ -161,3 +161,21 @@ func _draw_risk(font: Font) -> void:
 		word_color = STEP_COLORS[RerollOdds.risk_step(risk)]
 	var base := mid + float(word_px) * 0.36
 	draw_string(font, Vector2(x, base), risk_text(), HORIZONTAL_ALIGNMENT_LEFT, w, word_px, word_color)
+
+## Was ein Neuwurf schlagen muß: die ranghöchste liegende Kombination (label) oder ihre Punkte, ohne Zahl;
+## dahinter, was der nächste Fumble den Topf kostet.
+static func reroll_line(label: String, points: float, cost := "") -> String:
+	if label == "" or points <= 0.0:
+		return "Neuwurf: jede Kombination zählt." + ("" if cost == "" else "\nFumble: %s." % cost)
+	return "Neuwurf: höher als %s oder mehr Punkte,\nsonst Fumble%s." % [label, "" if cost == "" else ": " + cost]
+
+## „−40 % Gems, 2 Stücke“ aus GameRun.next_fumble_cost(): nur, was wirklich liegt.
+static func fumble_line(cost: Dictionary, gems_lie: bool) -> String:
+	var parts: PackedStringArray = []
+	var share := roundi(float(cost.get("share", 0.0)) * 100.0)
+	if gems_lie and share > 0:
+		parts.append("−%d %% Gems" % share)
+	var items := int(cost.get("items", 0))
+	if items > 0:
+		parts.append("1 Stück" if items == 1 else "%d Stücke" % items)
+	return ", ".join(parts)

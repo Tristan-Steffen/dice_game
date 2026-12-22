@@ -25,17 +25,17 @@ func test_jedes_paket_des_ladens_liegt_in_einem_stapel() -> void:
 		seen[key] = true
 		packs += int(stack["count"])
 	assert_eq(stacks.size(), CardPack.SORTS.size() + 1,
-		"Stempel-Pakete je Sorte samt Seelen, ein Modul-Paket - nur die Grundstufe")
+		"Stempel-Pakete je Sorte samt Essenzen, ein Modul-Paket - nur die Grundstufe")
 	assert_eq(packs, stacks.size() * TableBankView.STACK_HULLS, "je Stapel gleich viele Hüllen")
 	for stack in stacks:
 		assert_eq(stack["level"], CardPack.nearest_rarity(stack["sort"], 0), "die niedrigste Seltenheit")
 
-func test_ein_wuerfel_je_seele_und_ein_schlichter() -> void:
+func test_ein_wuerfel_je_essenz_und_ein_schlichter() -> void:
 	var dice := TableBankView.dice_stock()
 	assert_eq(dice.size(), Essence.all().size() + 1)
 	var seen := {}
 	for def in dice:
-		assert_false(seen.has(def.essence_id), "keine Seele doppelt")
+		assert_false(seen.has(def.essence_id), "keine Essenz doppelt")
 		seen[def.essence_id] = true
 	assert_true(seen.has(""), "der schlichte Würfel")
 
@@ -85,8 +85,8 @@ func test_ein_wuerfel_spricht_ueber_die_wuerfel_karte() -> void:
 	bank.show_item(1)
 	assert_true(bank.card_shown(), "ein Würfel zeigt die Karte der Werkstatt")
 	assert_ne(bank.card().shown_key(), "")
-	assert_true(bank.card().soul_only, "die Seiten sind schlicht - nur das Seelen-Fach spricht")
-	assert_not_null(bank.card().find_child("Seele", true, false))
+	assert_true(bank.card().soul_only, "die Seiten sind schlicht - nur das Essenz-Fach spricht")
+	assert_not_null(bank.card().find_child("Essenz", true, false))
 	assert_null(bank.card().find_child("Seiten", true, false))
 	bank.show_item(bank.item_count() - 1)
 	assert_false(bank.card_shown(), "ein Modul spricht in Zeilen")

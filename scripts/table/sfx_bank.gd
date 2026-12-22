@@ -95,7 +95,6 @@ func _ready() -> void:
 		&"energy_gain": _load_or(&"energy_gain", _zap.bind(D5, G5, 0.16)),
 		&"energy_spend": _load_or(&"energy_spend", _zap.bind(G5, D5, 0.16)),
 		&"shop_buy": _load_or(&"shop_buy", _chime.bind([G5, D6], 0.4, 0.05)),
-		&"shop_refund": _load_or(&"shop_refund", _chime.bind([D6, G5], 0.4, 0.05)),
 		&"shop_flip": _load_or(&"shop_flip", _whoosh.bind(0.3, true)),
 		&"store_land": _load_or(&"store_land", _thud.bind(D3, 0.18)),
 		&"pack_burst": _load_or(&"pack_burst", _tear.bind(0.3)),

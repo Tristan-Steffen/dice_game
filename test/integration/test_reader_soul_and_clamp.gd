@@ -1,5 +1,5 @@
 extends GutTest
-## Seele und Erdungsklemme in einem LESER (Plan docs/plan_stempel_riegel.md, Entscheid j):
+## Essenz und Erdungsklemme in einem LESER (Plan docs/plan_stempel_riegel.md, Entscheid j):
 ## stecken, Würfel-Spalte wählen bzw. ohne Lage stecken, PRÄGEN bucht, der Riegel brennt aus.
 
 const POOL := Rect2(2916.4, 1994.8, 664.2, 551.2)
@@ -36,16 +36,16 @@ func _reader_of(uid: int) -> int:
 
 func test_a_soul_in_a_reader_picks_its_column_and_presses() -> void:
 	var soul := run.grant_pack(Pack.essence_card(Essence.ARGON))
-	assert_true(view.pick_up(soul.pack_uid), "die Seele steckt")
+	assert_true(view.pick_up(soul.pack_uid), "die Essenz steckt")
 	assert_ne(_reader_of(soul.pack_uid), -1, "in einem Leser")
 	assert_eq(view.active_uid(), soul.pack_uid, "und ist aktiv")
 	var over := view.soul_rect(2).get_center()
 	view.hover_at(over)
 	assert_eq(String(view.held()["over"]), "soul", "über der Fassung")
 	assert_true(bool(view.held()["valid"]))
-	assert_false(view.soul_ghost().is_empty(), "der Geist der Seele")
+	assert_false(view.soul_ghost().is_empty(), "der Geist der Essenz")
 	assert_false((view.bay_state(0, 2)["soul_ghost"] as Dictionary).is_empty(), "die Fassung zeigt ihn")
-	assert_true(view.click(over), "Klick heftet die Seele an die Spalte")
+	assert_true(view.click(over), "Klick heftet die Essenz an die Spalte")
 	var plan := view.plan()
 	assert_eq(plan.size(), 1)
 	assert_eq(String(plan[0]["seat"]), GameRun.PRESS_SEAT_SOUL)

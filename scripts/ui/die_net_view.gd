@@ -3,7 +3,7 @@ class_name DieNetView
 ## aufgeklapptes Kreuz. Zellfarbe = Seiten-Material, Zellrahmen = Essenzglühen
 ## (Echo der Kanten), Gold-Rahmen markiert die oben liegende Seite. In der leeren
 ## oberen linken Kreuz-Ecke sitzt der Essenz-Chip (eine getönte Raute) - fester
-## Platz, an dem die Seele des Würfels lebt; leer bleibt er als schwacher Umriss.
+## Platz, an dem die Essenz des Würfels lebt; leer bleibt er als schwacher Umriss.
 
 const GAP_FACTOR := 0.1  # Zellabstand relativ zur Zellgröße
 
@@ -64,7 +64,7 @@ static func face_at(local: Vector2, cell: float) -> int:
 
 ## Kurz-Erklärzeile zu einer Netz-Zelle: Materialname + Kurzwirkung (face_hint);
 ## der Kanten-Chip (EDGE) erklärt
-## die Seele des Würfels. "" für eine nackte Seite oder außerhalb des Kreuzes.
+## die Essenz des Würfels. "" für eine nackte Seite oder außerhalb des Kreuzes.
 ## EINE Quelle für alle Netze - Grube wie Werkbank.
 static func hint_for(def: DieDefinition, face: int) -> String:
 	if def == null:
@@ -182,7 +182,7 @@ static func _face_cell(def: DieDefinition, face_index: int, pos: Vector2, cell: 
 
 ## Essenz-Chip in der leeren oberen linken Kreuz-Ecke: eine auf die Spitze
 ## gestellte Raute (der Würfel Kante-von-vorn) im Essenzglühen; ohne Essenz nur
-## ein schwacher Umriss - der Platz bleibt, damit der Spieler die Seele des
+## ein schwacher Umriss - der Platz bleibt, damit der Spieler die Essenz des
 ## Würfels immer hier findet.
 static func _edge_chip(def: DieDefinition, cell: float) -> Panel:
 	var d := cell * 0.62

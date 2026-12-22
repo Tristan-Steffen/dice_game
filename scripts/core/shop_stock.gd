@@ -13,7 +13,7 @@ class Spread:
 	## GEHALTENE Ware übersteht Nachschub und Besuche, bis sie gekauft oder losgelassen wird.
 	var charm_held: Array[bool] = []
 	## Die vier PAKET-PLÄTZE in ihren Bahnen (GameRun.SHOP_PACK_LANES), index-treu:
-	## CardPack (auch das Seelen-Paket), ModulePack oder die einzelne Sonder-Karte (Pack). Verkauft = Lücke.
+	## CardPack (auch das Essenz-Paket), ModulePack oder die einzelne Sonder-Karte (Pack). Verkauft = Lücke.
 	var packs: Array[Resource] = []
 	var pack_prices: Array[int] = []
 	var pack_bought: Array[bool] = []
@@ -29,7 +29,7 @@ class Spread:
 static func roll(run: GameRun, keep: Spread = null) -> Spread:
 	var spread := Spread.new()
 	# Besitz SPERRT: was im Dock steht, liegt nicht noch einmal aus; Essenz-Charms
-	# nur, wenn ihre Seele im Pool steckt.
+	# nur, wenn ihre Essenz im Pool steckt.
 	var owned := run.owned_charm_ids()
 	var available := without_owned(
 		Charm.offerable(Charm.all(), run.pool_essence_ids()), owned)

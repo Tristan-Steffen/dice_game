@@ -38,4 +38,4 @@ func test_traits() -> void:
 	soul.materials[0] = "gold"
 	var dice := [soul, null, _die([4, 4, 4, 1, 1, 1])]
 	assert_eq(BlockCardView.trait_counts(dice), [1, 1] as Array[int])
-	assert_eq(BlockCardView.trait_line(dice), "Seelen 1 · Material 1")
+	assert_eq(BlockCardView.trait_line(dice), "Essenzen 1 · Material 1")

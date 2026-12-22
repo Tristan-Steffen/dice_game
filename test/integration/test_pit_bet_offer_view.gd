@@ -1,5 +1,5 @@
 extends GutTest
-## Das Wett-Angebot auf dem Grubenboden (PitBetOfferView): liest die Auslage des Tresens,
+## Das Wett-Angebot auf dem Grubenboden (PitBetOfferView): liest die Auslage,
 ## gesetzt wird über SideBetPanel.place.
 
 var panel: SideBetPanel
@@ -8,7 +8,7 @@ var run: GameRun
 
 func before_each() -> void:
 	run = GameRun.new_run()
-	run.money = 100
+	run.pot.add_value(20000)
 	panel = SideBetPanel.new()
 	panel.size = Vector2(1000, 600)
 	add_child_autofree(panel)
@@ -16,13 +16,19 @@ func before_each() -> void:
 	view = add_child_autofree(PitBetOfferView.new())
 	view.size = Vector2(1000, 460)
 
-func _money_offers() -> Array[SideBet]:
+func _gem_offers() -> Array[SideBet]:
 	var bets: Array[SideBet] = []
 	for id in ["two_pair", "big_hand", "economist"]:
 		for t in SideBet.TEMPLATES:
 			if t["id"] == id:
-				bets.append(SideBet._from_template(t))
+				bets.append(_dressed(SideBet._from_template(t)))
 	return bets
+
+func _dressed(bet: SideBet) -> SideBet:
+	if not bet.is_share():
+		bet.stake_gem(Pack.RARITY_COMMON)
+	bet.prize = PotPrize.roll_piece(run, bet.prize_tier)
+	return bet
 
 func _labels(root: Node) -> Array[String]:
 	var out: Array[String] = []
@@ -35,7 +41,7 @@ func _rich_text(card: Node, node_name: String) -> String:
 
 ## Ziel groß, darunter „Einsatz → Gewinn“; Name und Beschriftungen fallen weg.
 func test_one_card_per_offer_with_goal_and_trade() -> void:
-	var offers := _money_offers()
+	var offers := _gem_offers()
 	panel.open_betting(offers)
 	view.show_offers(panel)
 	assert_eq(view.buttons.size(), offers.size())
@@ -44,20 +50,25 @@ func test_one_card_per_offer_with_goal_and_trade() -> void:
 		var card := view.buttons[i]
 		assert_eq(_rich_text(card, "Goal"), offers[i].goal_text())
 		assert_eq(_rich_text(card, "Trade"), "%s %s %s" % [PitBetOfferView.stake_text(offers[i]),
-			PitBetOfferView.ARROW, PitBetOfferView.prize_text(panel.prize_label(i))])
+			PitBetOfferView.ARROW, panel.prize_label(i)])
 
-func test_a_single_prize_drops_its_one() -> void:
-	assert_eq(PitBetOfferView.prize_text("1 Material-Stempel"), "Material-Stempel")
-	assert_eq(PitBetOfferView.prize_text("12 ⚡"), "12 Energie")
+func test_a_loot_stake_is_yours() -> void:
+	var bet := _dressed(SideBet._from_template(SideBet.TEMPLATES[0]))
+	bet.stake_loot(PotPrize.powerbank_piece())
+	assert_eq(PitBetOfferView.stake_text(bet), "Deine Powerbank")
+	bet.stake_loot({"kind": PotPrize.ITEM_STAMP, "tier": 0, "pack": Pack.number_pack()})
+	assert_string_starts_with(PitBetOfferView.stake_text(bet), "Dein ")
+	bet.stake_loot(PotPrize.money_piece(Pack.RARITY_RARE))
+	assert_string_ends_with(PitBetOfferView.stake_text(bet), "in Chips")
 
 func test_place_on_the_card_books_like_the_counter() -> void:
-	var offers := _money_offers()
+	var offers := _gem_offers()
 	panel.open_betting(offers)
 	view.show_offers(panel)
 	view.place_requested.connect(panel.place)
-	var before := run.money
+	var before := run.pot.value()
 	view.buttons[0].pressed.emit()
-	assert_eq(run.money, before - offers[0].stake, "Einsatz abgezogen")
+	assert_eq(run.pot.value(), before - offers[0].stake_gems, "Einsatz aus dem Topf")
 	assert_true(panel.placed[0])
 	view.show_offers(panel)
 	assert_true(view.buttons[0].disabled, "gesetzt: die Karte schweigt")
@@ -65,21 +76,38 @@ func test_place_on_the_card_books_like_the_counter() -> void:
 	assert_does_not_have(_labels(view.buttons[1]), PitBetOfferView.PLACED_TEXT)
 
 func test_unaffordable_offer_steps_back() -> void:
-	run.money = 0
-	panel.open_betting(_money_offers())
+	run.pot.clear()
+	panel.open_betting(_gem_offers())
 	view.show_offers(panel)
-	if run.can_place_side_bet(panel.offers[0]):
-		pass_test("Schuldenrahmen deckt den Einsatz")
-		return
 	assert_true(view.buttons[0].disabled)
 	assert_almost_eq(view.buttons[0].modulate.a, PitBetOfferView.SHORT_ALPHA, 0.001, "gedimmt")
 
-func test_energy_stake_never_shows_the_glyph() -> void:
-	for t in SideBet.TEMPLATES:
-		assert_false(PitBetOfferView.stake_text(SideBet._from_template(t)).contains("⚡"))
+## JEDE Vorlage mit den längsten Einsätzen und Gewinnen paßt auf eine Karte, gesetzt wie offen.
+func test_every_text_of_the_catalogue_fits_a_card() -> void:
+	view.size = Vector2(1200, 540)
+	var pieces: Array[Dictionary] = [PotPrize.powerbank_piece()]
+	for i in 300:
+		pieces.append(PotPrize.roll_piece(run, i % 4))
+	pieces.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return PotPrize.item_name(a).length() > PotPrize.item_name(b).length())
+	var u := view._unit()
+	for t: Dictionary in SideBet.TEMPLATES:
+		var bet := _dressed(SideBet._from_template(t, 32250))
+		if not bet.is_share():
+			bet.stake_loot(pieces[0])
+			bet.returns_stake = true
+		bet.prize = pieces[1]
+		for placed: bool in [false, true]:
+			panel.open_betting([bet] as Array[SideBet])
+			panel.placed[0] = placed
+			var fonts := view.fit_fonts(panel)
+			assert_true(view._fits(panel, view.get_theme_default_font(), view.card_room(), u,
+				float(fonts.y) / (u * PitBetOfferView.TRADE_UNITS)), "%s paßt" % t["id"])
+			assert_gte(float(fonts.y), u * PitBetOfferView.TRADE_MIN_UNITS - 2.0, "%s bleibt lesbar" % t["id"])
+			assert_false(PitBetOfferView.stake_text(bet).contains("⚡"))
 
 func test_hit_only_on_cards() -> void:
-	panel.open_betting(_money_offers())
+	panel.open_betting(_gem_offers())
 	view.show_offers(panel)
 	await wait_frames(2)
 	assert_true(view.hit(view.buttons[1].get_global_rect().get_center()))

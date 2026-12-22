@@ -8,7 +8,7 @@ const PLACES := ExpansionRig.MAX_OWNED
 ## Fuge zwischen Bildschirm (samt Blende) und Wabe sowie zwischen Wabe und Schild (Welt).
 const FLANK_GAP := 1.4
 const LABEL_GAP := 0.3
-## Die Wabe steht so weit über der Mitte des Bildschirms: unten beginnen Kombi-Chips und Wett-Tresen.
+## Die Wabe steht so weit über der Mitte des Bildschirms: unten beginnen Kombi-Chips und Wett-Fassungen.
 const FLANK_LIFT := 0.3
 ## Name und Zähler lesen von der Grube aus (ab etwa 10 Bildschirm-px).
 const NAME_HEIGHT := 1.25

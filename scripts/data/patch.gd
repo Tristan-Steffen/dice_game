@@ -123,7 +123,7 @@ const CATALOG := {
 	COLD_STORAGE: {"exp": "backup", "name": "Cold Storage", "firmware": true,
 		"text": "Fumbles zerstören weder Gems noch Beute. Aufschieben bietet nur noch den Vorschuß."},
 	LIVE_SYSTEM: {"exp": "backup", "name": "Live-System", "firmware": true,
-		"text": "Die Gems werden nie genommen, nur die Beute. Jede Hand zählt +1 % je 5 Wert im Topf. Nach jedem Boss leer."},
+		"text": "Die Gems werden nie genommen, nur die Beute. Jede Hand zählt +1 % je 5 Wert im Topf."},
 
 	QUICKSTART: {"exp": "bootloader", "name": "Schnellstart", "values": [8, 15, 25, 35, 50],
 		"text": "Erste Hand: bringt doch {v} % ihrer Punkte."},

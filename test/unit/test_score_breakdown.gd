@@ -23,7 +23,7 @@ func _m(values: Array) -> Array[String]:
 
 const NO_MATS: Array[String] = []
 
-## ctx mit einer Argon-Seele auf slot: seit dem Kanten-Umbau die Standard-Quelle
+## ctx mit einer Argon-Essenz auf slot: seit dem Kanten-Umbau die Standard-Quelle
 ## zweier Auslösungen (früher tat das die Quecksilber-Kante).
 func _argon(slot: int) -> Dictionary:
 	return {DiceScoring.CTX_ESSENCES: {slot: Essence.ARGON}}
@@ -538,14 +538,14 @@ func _prop_charm_sets() -> Array:
 		[Charm.LADYBUG], [Charm.PEARL_NECKLACE], [Charm.RAINBOW_TROUT], [Charm.MAGIC_CARD],
 		[Charm.CULT_OF_ONE], [Charm.GALLOWS_HUMOR], [Charm.AFTER_WORK_BEER],
 		[Charm.LUCKY_CIGARETTES], [Charm.PENCIL_STUB], [Charm.FOX_TAIL],
-		[Charm.SMALL_FRY], [Charm.EQUALIZER],
+		[Charm.SMALL_FRY],
 		[Charm.RABBITS_FOOT], [Charm.FOUR_LEAF_CLOVER],
 		[Charm.PROTECTION_MONEY], [Charm.WATERFALL], [Charm.DOUBLE_BOTTOM],
-		[Charm.BEHERIT], [Charm.HIGH_STACKER], [Charm.PRIME_TIME], [Charm.QUADRATURE],
+		[Charm.BEHERIT], [Charm.HIGH_STACKER], [Charm.QUADRATURE],
 		[Charm.FRONT_RUNNER], [Charm.SIX_PACK],
 		[Charm.CULT_OF_ONE, Charm.GALLOWS_HUMOR, Charm.MAGIC_CARD],
 		[Charm.LUCKY_CIGARETTES, Charm.ECHO_CHAMBER, Charm.FREE_DRINK],
-		[Charm.EQUALIZER, Charm.SMALL_FRY, Charm.ECHO_CHAMBER, Charm.FULL_COUNTER],
+		[Charm.SMALL_FRY, Charm.ECHO_CHAMBER, Charm.FULL_COUNTER],
 		[Charm.WATERFALL, Charm.BEHERIT, Charm.ECHO_CHAMBER],
 		[Charm.PROTECTION_MONEY, Charm.RABBITS_FOOT, Charm.DOUBLE_BOTTOM],
 		[Charm.WATERFALL, Charm.PROTECTION_MONEY, Charm.FULL_COUNTER, Charm.HIGH_STACKER],

@@ -140,10 +140,10 @@ func after_throw(sim) -> Dictionary:
 		return {"action": "take", "slots": best}
 	var sample := sample_reroll(engine, best, int(p_float("k", 12)))
 	var gain := float(sample.x) - now
-	# Ein Fumble kostet außer der Hand halbe Rundenpunkte und Gems.
+	# Ein Fumble kostet außer der Hand halbe Rundenpunkte und die Gems seiner Stufe.
 	var points := run.round_points
 	var lost := float(points - run.fumble_points(points))
-	var pot_value := pot_dollars(run) * run.pot_loss()
+	var pot_value := pot_dollars(run) * float(run.next_fumble_cost()["share"])
 	var pot_cost := pot_value * float(run.effective_goal()) / maxf(1.0, p_float("pot_scale", 20.0))
 	# In der Boss-Runde zählt nur der Sieg.
 	if run.is_boss_round():

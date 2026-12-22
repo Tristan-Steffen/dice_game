@@ -1,8 +1,8 @@
 extends GutTest
 ## Die PAKETE des Ladens: Sorte und Seltenheit, drei Optionen, Zusagen, Preise -
-## und das SEELEN-Paket.
+## und das ESSENZ-Paket.
 
-## Die Regal-Sorten (das Seelen-Paket würfelt DiceOffer).
+## Die Regal-Sorten (das Essenz-Paket würfelt DiceOffer).
 func _card_sorts() -> Array:
 	var out: Array = CardPack.SORTS.duplicate()
 	out.erase(CardPack.SORT_SOUL)
@@ -106,7 +106,7 @@ func test_names_and_info_never_tell_the_contents() -> void:
 	for pack_sort: String in CardPack.SORTS:
 		for rarity in CardPack.rarities_of(pack_sort):
 			var info := CardPack.info_body(CardPack.make(pack_sort, rarity))
-			assert_string_contains(info, CardPack.CHOICE_LINE)
+			assert_string_contains(info, CardPack.SOUL_CHOICE_LINE if pack_sort == CardPack.SORT_SOUL else CardPack.CHOICE_LINE)
 			assert_string_contains(info, Pack.rarity_name(rarity))
 			assert_false(info.contains("Multiplikator"), "Faktoren liegen nur im Sonderbestand")
 
@@ -150,7 +150,7 @@ func test_debug_cards_roll_at_the_given_tier() -> void:
 			low += 1
 	assert_gt(big, low)
 
-# --- Das SEELEN-PAKET ---------------------------------------------------------------
+# --- Das ESSENZ-PAKET ---------------------------------------------------------------
 
 func _souls(card_pack: CardPack, seed_value: int, owned: Array[String] = []) -> Array[Pack]:
 	return DiceOffer.roll_soul_cards(card_pack, owned, _rng(seed_value))
@@ -159,14 +159,14 @@ func test_a_soul_pack_holds_three_soul_cards_pick_one() -> void:
 	var card_pack := CardPack.make(CardPack.SORT_SOUL)
 	assert_true(card_pack.is_soul())
 	assert_true(CardPack.roll_contents(card_pack).is_empty(), "den Inhalt würfelt core/")
-	assert_string_contains(CardPack.info_body(card_pack), CardPack.CHOICE_LINE)
+	assert_string_contains(CardPack.info_body(card_pack), CardPack.SOUL_CHOICE_LINE)
 	for seed_value in 60:
 		var cards := _souls(card_pack, seed_value)
 		assert_eq(cards.size(), 3)
 		var ids := {}
 		for card in cards:
 			assert_true(card.targets_die())
-			assert_false(Essence.by_id(card.essence_id).secret, "keine Schwarzmarkt-Seele im Laden")
+			assert_false(Essence.by_id(card.essence_id).secret, "keine Schwarzmarkt-Essenz im Laden")
 			ids[card.essence_id] = true
 		assert_eq(ids.size(), 3, "ohne Dublette")
 	var run := GameRun.new_run()
@@ -196,17 +196,4 @@ func test_the_back_room_pack_starts_at_rare_and_knows_secret_souls() -> void:
 		for card in _souls(card_pack, seed_value):
 			assert_true(card.essence_rarity() >= int(Essence.Rarity.RARE), "ab selten")
 			secret = secret or Essence.by_id(card.essence_id).secret
-	assert_true(secret, "Schwarzmarkt-Seelen eingeschlossen")
-
-## Lose Quellen nennen ihre Seltenheit: eine Wette zahlt die höchste, die ihr Wert trägt.
-func test_bet_cards_take_the_best_affordable_rarity() -> void:
-	for template: Dictionary in SideBet.TEMPLATES:
-		var bet := SideBet._from_template(template)
-		bet.payout_kind = SideBet.Payout.PACKS
-		for factor in [1.0, 2.0, 5.0]:
-			var rarity := bet.reward_rarity(factor)
-			assert_lte(bet.card_price(rarity), maxi(bet.payout_value(factor), bet.card_price(Pack.RARITY_COMMON)))
-			if rarity < Pack.RARITY_LEGENDARY:
-				assert_gt(bet.card_price(rarity + 1), bet.payout_value(factor))
-			for card in bet.reward_cards(factor):
-				assert_eq(card.rarity, rarity)
+	assert_true(secret, "Schwarzmarkt-Essenzen eingeschlossen")

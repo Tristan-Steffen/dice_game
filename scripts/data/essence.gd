@@ -1,7 +1,7 @@
 class_name Essence
 extends Resource
-## Die Seele eines Würfels: ein Leuchtgas in der Schale. Sie kommt als
-## Seelen-Karte an der Prägebank auf den Würfel und ersetzt dessen alte.
+## Die Essenz eines Würfels: flüssiges Licht in der Schale. Sie kommt als
+## Essenz-Karte an der Prägebank auf den Würfel und ersetzt dessen alte.
 ## Nur Anzeige-Infos; die Wirkung löst EssenceEffects über die id auf. ids sind
 ## Konstanten, damit Tippfehler Compilerfehler sind.
 ##
@@ -75,7 +75,7 @@ const NONE := ""
 @export var rarity: Rarity = Rarity.COMMON
 ## Kantenglühen des Würfels - essenzlose Würfel glühen nicht.
 @export var glow: Color = Color.WHITE
-## Nur im Seelen-Paket „Hinterzimmer“ des Schwarzmarkts.
+## Nur im Essenz-Paket „Hinterzimmer“ des Schwarzmarkts.
 @export var secret: bool = false
 ## Unikat: höchstens ein Exemplar im Pool, danach nicht mehr im Angebot.
 @export var unique: bool = false
@@ -187,8 +187,8 @@ static func ball_lightning() -> Essence:
 
 static func solar_wind() -> Essence:
 	return _make(SOLAR_WIND, "Sonnenwind",
-		"+1 Auslösung je Würfel mit Seele vor ihm.",
-		"+1 Auslösung je Seele vor ihm", Rarity.EPIC, Color(1.0, 0.85, 0.45))
+		"+1 Auslösung je Würfel mit Essenz vor ihm.",
+		"+1 Auslösung je Essenz vor ihm", Rarity.EPIC, Color(1.0, 0.85, 0.45))
 
 static func photon_gas() -> Essence:
 	return _make(PHOTON_GAS, "Photonengas",
@@ -200,13 +200,13 @@ static func ozone() -> Essence:
 		"Krit ×(1 + Krits davor).",
 		"Krit ×(1 + Krits davor)", Rarity.EPIC, Color(0.78, 0.65, 0.95))
 
-## Quintessenz: der fünfte Stoff - beim Zählen borgt sie die Seelen der Würfel direkt
+## Quintessenz: der fünfte Stoff - beim Zählen borgt sie die Essenzen der Würfel direkt
 ## links und rechts in der Reihe. Legendär und damit Unikat, also gibt es nie den Fall
 ## "Quintessenz kopiert Quintessenz".
 static func quintessence() -> Essence:
 	return _make(QUINTESSENCE, "Quintessenz",
-		"Gewertet: trägt zusätzlich die Seelen der gewerteten Würfel direkt links und rechts in der Reihe.",
-		"borgt die Nachbar-Seelen", Rarity.LEGENDARY, Color(0.85, 0.9, 1.0))
+		"Gewertet: trägt zusätzlich die Essenzen der gewerteten Würfel direkt links und rechts in der Reihe.",
+		"borgt die Nachbar-Essenzen", Rarity.LEGENDARY, Color(0.85, 0.9, 1.0))
 
 ## Polarlicht: der einzige Joker des Spiels - Legendär und damit Unikat, worauf
 ## sich die Erkennung verlässt (es kann NIE zwei Joker geben).
@@ -290,7 +290,7 @@ static func antimatter() -> Essence:
 		"Augen zählen negativ, dafür Krit ×(Augenzahl).",
 		"Augen negativ, Krit ×Augen", Rarity.LEGENDARY, Color(0.45, 0.2, 0.6)))
 
-## Das ELEMENT-ZEICHEN jeder Seele: Kürzel und Ordnungszahl wie im
+## Das ELEMENT-ZEICHEN jeder Essenz: Kürzel und Ordnungszahl wie im
 ## Periodensystem. Echte Elemente tragen ihre echte Zahl, Moleküle die Summe ihrer Protonen,
 ## das Licht die 0, alles Erfundene liegt jenseits der Tafel ab 119.
 const SYMBOLS := {
@@ -309,7 +309,7 @@ const SYMBOLS := {
 	MIDNIGHT_SUN: ["Ms", 136], BACKGROUND_RADIATION: ["Hs", 137], GAMMA_BURST: ["Gb", 138],
 }
 
-## Das Kürzel einer Seele ("" ohne Essenz).
+## Das Kürzel einer Essenz ("" ohne Essenz).
 static func symbol_of(essence_id: String) -> String:
 	return String(SYMBOLS.get(essence_id, ["", 0])[0])
 

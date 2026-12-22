@@ -1,7 +1,7 @@
 extends GutTest
-## Die Essenz-Charms: je einer verstärkt genau eine Seele ab "selten". Geprüft
+## Die Essenz-Charms: je einer verstärkt genau eine Essenz ab "selten". Geprüft
 ## wird die Wirkung (Tier 1, reine Logik) und die ANGEBOTS-KOPPLUNG - ohne die
-## Seele im Pool darf kein solcher Charm im Laden liegen.
+## Essenz im Pool darf kein solcher Charm im Laden liegen.
 
 func _ids(values: Array) -> Array[String]:
 	var typed: Array[String] = []
@@ -33,7 +33,7 @@ func test_every_essence_charm_names_a_real_essence():
 			"unbekannte Essenz bei %s" % charm_id)
 
 func test_every_essence_from_rare_upwards_has_exactly_one_charm():
-	# Die Pflicht gilt ab "selten"; HÄUFIGE Seelen DÜRFEN einen Charm haben
+	# Die Pflicht gilt ab "selten"; HÄUFIGE Essenzen DÜRFEN einen Charm haben
 	# (Tarnkappe/Krypton), müssen aber nicht - die Tabelle ist zugleich die
 	# Angebots-Regel, und die trägt jede Kopplung.
 	var claimed: Array[String] = []
@@ -51,7 +51,7 @@ func test_offerable_hides_charms_whose_soul_is_missing():
 	var none: Array[String] = []
 	var without := Charm.offerable(Charm.all(), none)
 	for charm in without:
-		assert_eq(Charm.essence_requirement(charm.id), "", "%s liegt ohne Seele aus" % charm.id)
+		assert_eq(Charm.essence_requirement(charm.id), "", "%s liegt ohne Essenz aus" % charm.id)
 	assert_eq(without.size(), Charm.all().size() - Charm.ESSENCE_REQUIREMENT.size())
 
 func test_offerable_lets_the_owned_soul_through():
@@ -67,7 +67,7 @@ func test_the_shop_pool_follows_the_pool_of_dice():
 	var run := GameRun.new_run()
 	assert_eq(Charm.offerable(Charm.all(), run.owned_essence_ids()).size(),
 		Charm.all().size() - Charm.ESSENCE_REQUIREMENT.size(),
-		"seelenloser Start")
+		"essenzloser Start")
 	run.owned_pool[0].essence_id = Essence.OZONE
 	var pool := Charm.offerable(Charm.all(), run.owned_essence_ids())
 	var ids: Array[String] = []
@@ -92,7 +92,7 @@ func test_solar_sail_counts_distinct_souls_twice():
 	assert_eq(EssenceEffects.extra_activations(3, order, sets, NO_CHARMS), 3,
 		"ohne Segel: je Essenz-WÜRFEL eine")
 	assert_eq(EssenceEffects.extra_activations(3, order, sets, _ids([Charm.SOLAR_SAIL])),
-		2 * EssenceEffects.SOLAR_SAIL_PER_ESSENCE, "mit Segel: je VERSCHIEDENER Seele zwei")
+		2 * EssenceEffects.SOLAR_SAIL_PER_ESSENCE, "mit Segel: je VERSCHIEDENER Essenz zwei")
 
 func test_storm_glass_keeps_st_elmos_fire_in_the_storm():
 	assert_eq(EssenceEffects.activation_factor(Essence.ST_ELMOS_FIRE, NO_CHARMS, false), 2)
@@ -157,7 +157,7 @@ func test_lightning_rod_grows_with_the_ball_lightnings_in_the_hand():
 	assert_almost_eq(EssenceEffects.crit_of(_ids([Essence.BALL_LIGHTNING]), 5, 0, bonus), 4.0, 0.0001,
 		"zwei Kugelblitze: ×(2+2)")
 	assert_almost_eq(EssenceEffects.crit_of(_ids([Essence.XENON]), 5, 0, bonus),
-		EssenceEffects.XENON_CRIT, 0.0001, "andere Seelen bleiben unberührt")
+		EssenceEffects.XENON_CRIT, 0.0001, "andere Essenzen bleiben unberührt")
 
 func test_polarizer_crits_with_the_number_the_wild_becomes():
 	var wild := _ids([Essence.AURORA])

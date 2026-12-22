@@ -645,7 +645,7 @@ func _buy_pack(spread, index: int) -> bool:
 		return false
 	_take(_pack_kind(pack), _pack_id(pack))
 	if pack is Pack:
-		if run.purchase_pack(pack as Pack, price) < 0:
+		if not run.purchase_pack(pack as Pack, price):
 			_fail("Karten-Kauf verweigert")
 			return false
 	elif pack is CardPack:

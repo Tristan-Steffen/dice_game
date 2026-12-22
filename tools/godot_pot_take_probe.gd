@@ -1,5 +1,5 @@
 extends SceneTree
-## Sichtprobe des NEHMENS (docs/plan_topf_beute.md): Gruben-Station mit Gewinntafel und Tresen, Beute im
+## Sichtprobe des NEHMENS (docs/plan_topf_beute.md): Gruben-Station mit Gewinntafel und Wett-Fassungen, Beute im
 ## Schacht samt Gem-Haufen, eine Prägung am Einlauf, dann die Zeremonie: Beute steigt aufs Glas, Licht
 ## wirft die Gewinne aus, Namen stehen, alle gehen ihre Wege. Aufruf:
 ##   Godot --path . --resolution 1280x720 --position 4000,2400 --quit-after 2400 \
@@ -66,7 +66,7 @@ func _play() -> void:
 	game.call("_pot_hard")
 	await _frames(30)
 	_shot("grube_tafel_beute")
-	await _zoom(CameraRig.Mode.SIDE_BETS)
+	await _zoom(CameraRig.Mode.PIT)
 	_shot("tresen_station")
 	await _zoom(CameraRig.Mode.PIT)
 	# Eine Prägung: die Hand zahlt über einem Hand-Preis, MINT_CHANCE fest auf 1.

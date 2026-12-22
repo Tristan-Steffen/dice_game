@@ -1,6 +1,6 @@
 class_name PackChoiceView
 extends Control
-## Die AUSLAGE als Seite im HUB: nur noch Karten-Pakete (auch Seelen-Pakete). Der Schirm malt
+## Die AUSLAGE als Seite im HUB: nur noch Karten-Pakete (auch Essenz-Pakete). Der Schirm malt
 ## Buchten, Schilder, Display-Grund und Tasten selbst. Es MELDET in Fenster-Pixeln die Teile
 ## (part_rect) und je Bucht Sitz und Chip.
 ## Gebucht ist schon (GameRun.pending_pack_choices); das Fenster sammelt nur die Wahl: drei
@@ -313,7 +313,7 @@ func option_level(index: int) -> int:
 		return 1
 	return StampStick.level_of(choice.options[index] as Pack)
 
-## Schilder tragen nur Seelen-Stempel; ein Zahlen-Stempel spricht durch Druck und Riegel.
+## Schilder tragen nur Essenzen; ein Zahlen-Stempel spricht durch Druck und Riegel.
 func labeled() -> bool:
 	if choice == null:
 		return true
@@ -322,7 +322,7 @@ func labeled() -> bool:
 			return true
 	return false
 
-## Seelen haben keine Form: ohne Druck liegt nur der Riegel in der Bucht.
+## Essenzen haben keine Form: ohne Druck liegt nur der Riegel in der Bucht.
 func printed() -> bool:
 	return choice == null or not labeled()
 
@@ -335,7 +335,7 @@ func bay_label(index: int) -> String:
 		return ""
 	if pack.essence_id != "":
 		var soul := Essence.by_id(pack.essence_id)
-		return soul.display_name if soul != null else "Seele"
+		return soul.display_name if soul != null else "Essenz"
 	var cells := StampStick.cells_of(pack).size()
 	var line := "Punkt"
 	if pack.stamp != null:
@@ -822,11 +822,11 @@ func _idle_panel() -> Dictionary:
 		return out
 	out["color"] = CasinoStyle.GOLD
 	if not _counted:
-		out["title"] = CardPack.CHOICE_LINE
+		out["title"] = CardPack.SOUL_CHOICE_LINE if labeled() else CardPack.CHOICE_LINE
 		out["lines"] = [pack_line()]
 		return out
 	var left := choice.picks - _selected.size()
-	out["title"] = "Wähle deinen Stempel." if left > 0 else "Gewählt."
+	out["title"] = ("Wähle deine Essenz." if labeled() else "Wähle deinen Stempel.") if left > 0 else "Gewählt."
 	out["lines"] = ["Ungewähltes verfällt.", pack_line()]
 	return out
 
@@ -837,7 +837,7 @@ func plate_name() -> String:
 		return ""
 	if not (choice.pack is CardPack):
 		return choice.display_name
-	return "%s · %d Stempel" % [choice.display_name, choice.option_count()]
+	return "%s · %d %s" % [choice.display_name, choice.option_count(), "Essenzen" if labeled() else "Stempel"]
 
 ## Die Paket-Zeile: Name samt Seltenheit.
 func pack_line() -> String:

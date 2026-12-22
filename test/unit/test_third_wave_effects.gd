@@ -42,7 +42,7 @@ func _die(faces: Array, face_material := "", essence_id := "") -> DieDefinition:
 	def.essence_id = essence_id
 	return def
 
-## Ein Paar 5er mit einer Seele auf Slot 0 - die kleinste Bühne für jeden Krit.
+## Ein Paar 5er mit einer Essenz auf Slot 0 - die kleinste Bühne für jeden Krit.
 func _soul_ctx(essence_id: String) -> Dictionary:
 	return {DiceScoring.CTX_ESSENCES: {0: essence_id}}
 
@@ -78,7 +78,7 @@ func test_the_cherenkov_crit_lands_in_the_score():
 	assert_eq(_pair_score(NO_CHARMS, ctx), 20 * 2 * 8, "×8 an der Zündung des Würfels")
 	assert_eq(_pair_score(_ids([Charm.MODERATOR]), ctx), 20 * 2 * 10, "mit Steuerstab ×(Energie)")
 
-## Zwei Schläge in einer Hand: das Manometer wiederholt die Seele, jeder
+## Zwei Schläge in einer Hand: das Manometer wiederholt die Essenz, jeder
 ## wiederholte Schlag zahlt seine eigene Energie.
 func _cherenkov_double_slam(energy: int, charm_ids: Array[String]) -> Dictionary:
 	var ctx := _soul_ctx(Essence.CHERENKOV)
@@ -125,7 +125,7 @@ func test_the_bottle_rack_counts_the_souls_in_the_discard():
 	assert_eq(_pair_score(_ids([Charm.BOTTLE_RACK]), {}), 40, "leere Ablage, leerer Charm")
 
 func test_the_bottle_rack_counts_dice_not_kinds():
-	# Zwei Würfel mit derselben Seele zahlen zweimal - gezählt wird der Würfel.
+	# Zwei Würfel mit derselben Essenz zahlen zweimal - gezählt wird der Würfel.
 	assert_eq(_pair_score(_ids([Charm.BOTTLE_RACK]), {DiceScoring.CTX_DISCARD_SOULS: 2}),
 		20 * (2 + 2 * CharmEffects.BOTTLE_RACK_MULT))
 

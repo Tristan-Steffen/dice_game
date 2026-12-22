@@ -1,8 +1,7 @@
 class_name SideBet
 extends RefCounted
-## Eine Nebenwette der "Bank": vor einer Runde platziert (Einsatz sofort fällig
-## oder als laufende Steuer je Hand), wird sie am Rundenende gegen die
-## Rundenbilanz geprüft. Reine Daten/Logik, keine Nodes.
+## Eine Nebenwette aus dem Topf (docs/plan_wetten_aus_dem_topf.md): Einsatz sind Gems, ein Stück Beute oder ein
+## Anteil jeder Hand, Gewinn ein fertiges Topf-Stück; geprüft am Rundenende gegen die Rundenbilanz. Rein.
 
 ## Bedingung, die die Runde erfüllen muss:
 ## COMBO           - eine genommene Hand GENAU der Kombination target_combo,
@@ -15,7 +14,7 @@ extends RefCounted
 ## BLIND_BY_HAND   - der Blind steht spätestens nach der target-ten genommenen Hand,
 ## COMEBACK        - nach einem Farkle trotzdem geräumt,
 ## HIGH_DICE       - eine Hand aus >= HIGH_DICE_MIN Würfeln, alle mit >= HIGH_DICE_EYES Augen,
-## CLEARED         - nur räumen (die Steuerwetten tragen die Herausforderung im Einsatz),
+## CLEARED         - nur räumen (die Anteil-Wetten tragen die Herausforderung im Einsatz),
 ## MAX_HAND_DICE   - keine Hand nutzt mehr als target Würfel,
 ## FULL_HANDS      - >= target Hände, deren Kombination alle sechs Würfel nutzt,
 ## NO_REPEAT       - keine Kombination zweimal genommen,
@@ -24,55 +23,23 @@ enum Condition { COMBO, HAND_SCORE, FEW_DICE, NO_FARKLE, FIRST_HAND, OVERCHARGE,
 	DISTINCT_COMBOS, BLIND_BY_HAND, COMEBACK, HIGH_DICE, CLEARED, MAX_HAND_DICE,
 	FULL_HANDS, NO_REPEAT, COMBO_COUNT }
 
-## Womit der Einsatz bezahlt wird. MONEY/PACKS/ENERGY sind beim Platzieren
-## fällig, MONEY_PER_HAND/MONEY_PER_DIE laufen als Steuer je genommener Hand -
-## reicht das Geld dafür nicht, verfällt die Wette (voided).
-enum Stake { MONEY, PACKS, MONEY_PER_HAND, MONEY_PER_DIE, ENERGY }
-## In welcher WARE der Gewinnwert ausgezahlt wird. PACKS = Regal-Karten einer Sorte,
-## PACK = EIN gewürfelter Sonderposten, SPECIAL =
-## der feste Sonderposten (Pointer, Material-Stempel Stufe 2), PART = ein Modul, DIE = eine Seelen-Karte,
-## CARD_PACK = EIN Karten-Paket, DICE_PACK = EIN Seelen-Paket; Pakete öffnen nach dem Kassieren.
-## POWERBANK = +1 Reihe Energie-Deckel, nur bei schweren Wetten.
-enum Payout { PACKS, MONEY, SPECIAL, ENERGY, PACK, PART, DIE, CATALYST, OPERATOR,
-	CARD_PACK, DICE_PACK, POWERBANK }
-## SPECIAL-Gewinn ohne Gravur: ein Material-Stempel der Stufe 2.
-const SPECIAL_MATERIAL_II := "material_ii"
+## GEMS und LOOT sind beim Setzen fällig, die Anteile behalten je Hand etwas von dem, was sie einzahlt.
+enum Stake { GEMS, LOOT, GEMS_PER_HAND, GEMS_PER_DIE }
 
-## Quoten je Schwierigkeit.
+## Quoten je Schwierigkeit: Topf-Preis des Gewinns / Quote = Gem-Einsatz.
 const ODDS_EASY := 2.0
 const ODDS_MEDIUM := 2.5
 const ODDS_HARD := 3.0
-## Ware statt Geld gibt ein Viertel mehr her - Geld ist die flexiblere Wahl.
-const WARE_BONUS := 1.25
-## Einsatzwert der Steuern und der Energie in $: jede Runde spielt alle Blöcke.
-const PER_HAND_HANDS := GameRun.POOL_SIZE / GameRun.BLOCK_SIZE
-const PER_DIE_DICE := PER_HAND_HANDS * 4  # geschätzt: etwa vier Würfel je Hand
-const ENERGY_STAKE_MONEY := 10
-## Energie als Gewinn: 1 ⚡ je so viel Gewinnwert (besser als der Hauskurs $10).
-const ENERGY_PRICE := 8
-## Höchstens so viele Karten zahlt eine Wette aus.
-const MAX_REWARD_CARDS := 1  # ein Gewinn ist EIN Stück
-
-## Die GEWINN-TABELLE: Art, Gewicht und Mindestwert (Geld ohne, Ware mit ×1,25).
-const WARES := [
-	{"kind": Payout.MONEY, "weight": 20, "min": 0},
-	{"kind": Payout.PACKS, "type": Pack.TYPE_NUMBER, "weight": 14, "min": 4},
-	{"kind": Payout.PACKS, "type": Pack.TYPE_MATERIAL, "weight": 10, "min": 5},
-	{"kind": Payout.PART, "weight": 10, "min": 5},
-	{"kind": Payout.ENERGY, "weight": 8, "min": 8},
-	{"kind": Payout.CATALYST, "weight": 5, "min": 8},
-	{"kind": Payout.OPERATOR, "weight": 4, "min": 11},
-	{"kind": Payout.PACK, "weight": 3, "min": 18},
-	# Geschätzt, ungemessen; "hard": nur bei ODDS_HARD.
-	{"kind": Payout.POWERBANK, "weight": 6, "min": 30, "hard": true},
-]
-## Kontext-Schlüssel: kann der Energie-Speicher noch wachsen?
-const CTX_POWERBANK_ROOM := "powerbank_room"
-## Sorten-Gewichte des Paket-Gewinns.
-const CARD_PACK_SORT_WEIGHTS := {CardPack.SORT_NUMBER: 18, CardPack.SORT_MATERIAL: 12,
-	CardPack.SORT_SPECIAL: 4}
-## Die Katalysatoren, die eine Wette zahlen darf.
-const BET_CATALYSTS := [Pack.CATALYST_GROUND]
+## Höchstens dieser Anteil des Gesamtwerts (Gems + Topf-Preise der Beute) ist ein Gem-Einsatz. [U]
+const STAKE_SHARE := 0.4
+const STAKE_ROUND := 5
+## Anteil der Gems je Hand bzw. je genommenem Würfel. [U]
+const HAND_SHARE := 0.4
+const DIE_SHARE := 0.1
+## Gewinn der Anteil-Wetten und Beigabe der legendären Beute-Wette.
+const SHARE_PRIZE_TIER := Pack.RARITY_COMMON
+const LEGENDARY_PRIZE_TIER := Pack.RARITY_EPIC
+const EPS := 0.000001
 
 ## Fortschrittsstufe, ab der eine Wette ohne eigenen "unlock" ausliegt: ab Runde 1.
 const UNLOCK_BASE := 1
@@ -92,172 +59,138 @@ var target_combo: String = ""   # COMBO, COMBO_COUNT: DiceScoring-Kategorie-Key
 var clean: bool = false
 ## > 0: target wird beim Auslegen aus dem Blind gerechnet (siehe _nice_target).
 var target_factor: float = 0.0
-var stake_kind: int = Stake.MONEY
-var stake: int = 0              # Geld-Einsatz (einmalig bzw. je Hand/Würfel)
-var stake_packs: int = 0           # nur Stake.PACKS: Anzahl geopferter Pakete
-## Und WELCHE Pakete: Sorte und Seltenheit, beim Auslegen aus dem BESITZ des Spielers
-## gezogen (nie frei gewürfelt) - verzehrt wird genau, was der Knopf nennt.
-var stake_pack_type: String = Pack.TYPE_NUMBER
-var stake_pack_rarity: int = Pack.RARITY_COMMON
-var stake_energy: int = 0          # nur Stake.ENERGY: Energie (⚡)
+var stake_kind: int = Stake.GEMS
+var stake_gems: int = 0            # nur GEMS
+var stake_item: Dictionary = {}    # nur LOOT: genau dieses Stück aus pot.loot
+var share: float = 0.0             # nur Anteile: je Hand bzw. je Würfel
 var odds: float = ODDS_MEDIUM
-var payout_kind: int = Payout.MONEY
-## Sorte der Regal-Karten (Payout.PACKS); Seltenheit und Zahl folgen dem Gewinnwert.
-var reward_pack_type: String = Pack.TYPE_NUMBER
-var special_id: String = ""    # nur Payout.SPECIAL: Engraving.SPECIAL_IDS oder SPECIAL_MATERIAL_II
-## CATALYST: Katalysator-id, OPERATOR: Operator-id - beim Auslegen festgelegt.
-var reward_item_id: String = ""
-## nur Payout.PART: das Modul, beim Auswürfeln der Auslage festgelegt.
-var reward_part_id: String = ""
-## nur Payout.CARD_PACK: die Paket-Sorte; die Seltenheit folgt dem Gewinnwert (auch beim Seelen-Paket).
-var reward_card_pack_sort: String = CardPack.SORT_NUMBER
+## Das gewürfelte Topf-Stück (PotPrize); das gezeigte ist das gebuchte.
+var prize: Dictionary = {}
+var prize_tier: int = Pack.RARITY_COMMON
+## Kehrt der Beute-Einsatz beim Gewinn zurück?
+var returns_stake: bool = false
 var unlock_level: int = UNLOCK_BASE
 var display_name: String = ""
 var description: String = ""
-## Zahlungsunfähig geworden (Steuer nicht mehr bezahlbar) - die Wette ist tot.
-var voided: bool = false
-## Was ein PACK-Gewinn tatsächlich ausgeschüttet hat (die Zeremonie liest die
-## Sorte für ihren Farbton).
-var awarded_pack: Pack = null
-## ALLE bei der Abrechnung gewährten Pakete dieser Wette - die Auszahlungs-Seite
-## hält genau diese Karten bis zum Kassieren zurück und zielt dann auf ihre uids.
-var awarded_packs: Array[Pack] = []
-## Was der Einsatz WIRKLICH gekostet hat - die Rückversicherung gibt genau das zurück.
-var paid_money: int = 0
-var paid_energy: int = 0
-var paid_packs: Array[Pack] = []
-## Das gewonnene Paket (CARD_PACK/DICE_PACK), sofort geöffnet.
-var awarded_choice: PackChoice = null
-## Lauf-Daten für den Seelen-Gewinn (charm_ids, owned_essences, tier).
-var _context: Dictionary = {}
-var _rolled_cards: Dictionary = {}  # Seltenheit -> gewürfelte Karten
-var _card_packs: Dictionary = {}  # (Seltenheit, Art) -> CardPack
-var _fixed_card: Pack = null
-var _soul_card: Pack = null
-var _soul_rarity: int = -2
+## Beleg des Gem-Einsatzes (Pot.withdraw) und die bisher einbehaltenen Gems einer Anteil-Wette.
+var paid_gems: Dictionary = {}
+var taxed_gems: int = 0
+## Was die gewonnene Wette in den Topf gelegt hat: Gewinn, zurückkehrender Einsatz, Quotenblatt.
+var awarded: Array[Dictionary] = []
 
 ## Vorlagen der Auslage (id -> Parameter). Fehlende Schlüssel = Standard
-## (Geld-Einsatz, Quote mittel, unlock UNLOCK_BASE). Die WARE würfelt das Auslegen.
-## desc = NUR die Gewinnbedingung; Einsatz und Gewinn stehen bereits auf dem Knopf.
+## (Quote mittel, unlock UNLOCK_BASE). Einsatz und Gewinn würfelt das Auslegen aus dem Topf;
+## stake_kind nennen nur die Anteil-Wetten. desc = NUR die Gewinnbedingung.
 ## Mit target_factor ist desc ein Formatstring: der Blind füllt die Zahl.
 const TEMPLATES := [
 	# --- Grundstock (ab UNLOCK_BASE) ---
 	{"id": "two_pair", "condition": Condition.COMBO_COUNT, "combo": DiceScoring.TWO_PAIR, "target": 2,
-		"stake": 5, "odds": ODDS_MEDIUM, "name": "Doppelspiel",
+		"odds": ODDS_MEDIUM, "name": "Doppelspiel",
 		"desc": "Nimm genau zwei Hände Zwei Paare."},
 	{"id": "full_house", "condition": Condition.COMBO, "combo": DiceScoring.FULL_HOUSE,
-		"stake": 5, "odds": ODDS_EASY, "name": "Volles Haus",
+		"odds": ODDS_EASY, "name": "Volles Haus",
 		"desc": "Nimm ein Full House - genau diese Kombination."},
 	{"id": "large_straight", "condition": Condition.COMBO, "combo": DiceScoring.LARGE_STRAIGHT,
-		"stake": 9, "odds": ODDS_HARD, "name": "Die lange Reihe",
+		"odds": ODDS_HARD, "name": "Die lange Reihe",
 		"desc": "Nimm eine Große Straße."},
 	{"id": "big_hand", "condition": Condition.HAND_SCORE, "target_factor": 1.0,
-		"stake": 6, "odds": ODDS_MEDIUM, "name": "Großer Wurf",
+		"odds": ODDS_MEDIUM, "name": "Großer Wurf",
 		"desc": "Werte eine einzelne Hand mit %d+ Punkten."},
 	{"id": "economist", "condition": Condition.FEW_DICE, "target": 15,
-		"stake": 6, "odds": ODDS_MEDIUM, "name": "Sparsam",
+		"odds": ODDS_MEDIUM, "name": "Sparsam",
 		"desc": "Nimm in der ganzen Runde höchstens 15 Würfel in deine Hände."},
 	{"id": "jackpot", "condition": Condition.COMBO, "combo": DiceScoring.FOUR_KIND,
-		"stake": 7, "odds": ODDS_MEDIUM, "name": "Jackpot",
+		"odds": ODDS_MEDIUM, "name": "Jackpot",
 		"desc": "Nimm einen Viererpasch - genau diese Kombination."},
 	{"id": "pawn", "condition": Condition.COMBO_COUNT, "combo": DiceScoring.THREE_KIND, "target": 2,
-		"stake_kind": Stake.PACKS, "stake_packs": 1, "odds": ODDS_MEDIUM, "name": "Pfandleihe",
+		"odds": ODDS_MEDIUM, "name": "Pfandleihe",
 		"desc": "Nimm genau zwei Hände Dreierpasch."},
-	{"id": "clean_run", "condition": Condition.NO_FARKLE, "stake_kind": Stake.PACKS, "stake_packs": 1,
-		"odds": ODDS_MEDIUM, "name": "Saubere Runde",
+	{"id": "clean_run", "condition": Condition.NO_FARKLE, "odds": ODDS_MEDIUM, "name": "Saubere Runde",
 		"desc": "Räume die Runde ohne Fumble."},
 	{"id": "chain_reaction", "condition": Condition.COMBO_COUNT, "combo": DiceScoring.SMALL_STRAIGHT,
-		"target": 2, "stake": 8, "odds": ODDS_HARD, "name": "Kettenreaktion",
+		"target": 2, "odds": ODDS_HARD, "name": "Kettenreaktion",
 		"desc": "Nimm genau zwei Hände Kleine Straße."},
 	{"id": "tinkerer", "condition": Condition.DISTINCT_COMBOS, "target": 3,
-		"stake": 5, "odds": ODDS_EASY, "name": "Bastler",
+		"odds": ODDS_EASY, "name": "Bastler",
 		"desc": "Nimm drei verschiedene Kombinationen."},
 	# --- Salon (5) ---
 	{"id": "high_roller", "condition": Condition.HAND_SCORE, "target_factor": 2.0,
-		"stake": 10, "odds": ODDS_HARD, "name": "Hoher Einsatz",
+		"odds": ODDS_HARD, "name": "Hoher Einsatz",
 		"unlock": 5, "desc": "Werte eine Hand mit %d+ Punkten."},
 	{"id": "prototype", "condition": Condition.HAND_SCORE, "target_factor": 1.5,
-		"stake": 9, "odds": ODDS_MEDIUM, "name": "Prototyp",
+		"odds": ODDS_MEDIUM, "name": "Prototyp",
 		"unlock": 5, "desc": "Werte eine Hand mit %d+ Punkten."},
 	{"id": "quick_start", "condition": Condition.FIRST_HAND, "target_factor": 0.6,
-		"stake": 5, "odds": ODDS_MEDIUM, "name": "Blitzstart", "unlock": 5,
+		"odds": ODDS_MEDIUM, "name": "Blitzstart", "unlock": 5,
 		"desc": "Werte schon die erste Hand mit %d+ Punkten."},
 	{"id": "overclocker", "condition": Condition.OVERCHARGE, "target": 3,
-		"stake": 6, "odds": ODDS_MEDIUM, "name": "Übertakter", "unlock": 5,
+		"odds": ODDS_MEDIUM, "name": "Übertakter", "unlock": 5,
 		"desc": "Räume mindestens drei Überladungs-Stufen."},
 	{"id": "table_fee", "condition": Condition.CLEARED,
-		"stake_kind": Stake.MONEY_PER_HAND, "stake": 3, "odds": ODDS_EASY, "name": "Tischgebühr",
-		"unlock": 5, "desc": "Räume die Runde - jede genommene Hand kostet."},
+		"stake_kind": Stake.GEMS_PER_HAND, "odds": ODDS_EASY, "name": "Tischgebühr",
+		"desc": "Räume die Runde - jede genommene Hand kostet."},
 	# --- VIP-Lounge (6) ---
 	{"id": "collateral", "condition": Condition.HAND_SCORE, "target_factor": 1.3,
-		"stake_kind": Stake.PACKS, "stake_packs": 2, "odds": ODDS_MEDIUM, "name": "Sicherheit",
+		"odds": ODDS_MEDIUM, "name": "Sicherheit",
 		"unlock": 6, "desc": "Werte eine Hand mit %d+ Punkten."},
-	{"id": "resupply", "condition": Condition.COMBO, "combo": DiceScoring.LARGE_STRAIGHT,
-		"stake_kind": Stake.PACKS, "stake_packs": 1, "odds": ODDS_HARD, "name": "Nachschub",
-		"unlock": 6, "desc": "Nimm eine Große Straße."},
 	{"id": "connoisseur", "condition": Condition.DISTINCT_COMBOS, "target": 4,
-		"stake": 7, "odds": ODDS_MEDIUM, "name": "Kenner", "unlock": 6,
+		"odds": ODDS_MEDIUM, "name": "Kenner", "unlock": 6,
 		"desc": "Nimm vier verschiedene Kombinationen."},
 	{"id": "upper_class", "condition": Condition.HIGH_DICE,
-		"stake": 6, "odds": ODDS_MEDIUM, "name": "Oberklasse",
+		"odds": ODDS_MEDIUM, "name": "Oberklasse",
 		"unlock": 6, "desc": "Werte eine Hand aus mindestens drei Würfeln mit je 6+ Augen."},
 	{"id": "dice_toll", "condition": Condition.CLEARED,
-		"stake_kind": Stake.MONEY_PER_DIE, "stake": 1, "odds": ODDS_EASY, "name": "Würfelzoll",
-		"unlock": 6, "desc": "Räume die Runde - jeder genommene Würfel kostet Zoll."},
+		"stake_kind": Stake.GEMS_PER_DIE, "odds": ODDS_EASY, "name": "Würfelzoll",
+		"desc": "Räume die Runde - jeder genommene Würfel kostet Zoll."},
 	{"id": "variety", "condition": Condition.NO_REPEAT,
-		"stake": 6, "odds": ODDS_HARD, "name": "Abwechslung",
+		"odds": ODDS_HARD, "name": "Abwechslung",
 		"unlock": 6, "desc": "Nimm keine Kombination zweimal."},
 	# --- Suite (7) ---
 	{"id": "efficiency", "condition": Condition.BLIND_BY_HAND, "target": 3,
-		"stake": 8, "odds": ODDS_HARD, "name": "Effizienz", "unlock": 7,
+		"odds": ODDS_HARD, "name": "Effizienz", "unlock": 7,
 		"desc": "Erreiche den Blind spätestens mit der dritten Hand."},
 	{"id": "comeback", "condition": Condition.COMEBACK,
-		"stake": 4, "odds": ODDS_MEDIUM, "name": "Comeback",
+		"odds": ODDS_MEDIUM, "name": "Comeback",
 		"unlock": 7, "desc": "Räume die Runde nach einem Fumble."},
 	{"id": "small_fry", "condition": Condition.MAX_HAND_DICE, "target": 3,
-		"stake": 7, "odds": ODDS_HARD, "name": "Kleinvieh", "unlock": 7,
+		"odds": ODDS_HARD, "name": "Kleinvieh", "unlock": 7,
 		"desc": "Nimm keine Hand aus mehr als drei Würfeln."},
 	# --- Penthouse (8) ---
 	{"id": "deep_energy", "condition": Condition.OVERCHARGE, "target": 5,
-		"stake_kind": Stake.PACKS, "stake_packs": 1, "odds": ODDS_HARD,
+		"odds": ODDS_HARD,
 		"name": "Tiefenladung", "unlock": 8,
 		"desc": "Räume mindestens fünf Überladungs-Stufen."},
 	{"id": "blank_check", "condition": Condition.FIRST_HAND, "target_factor": 1.2,
-		"stake": 12, "odds": ODDS_HARD, "name": "Blankoscheck",
+		"odds": ODDS_HARD, "name": "Blankoscheck",
 		"unlock": 8, "desc": "Werte schon die erste Hand mit %d+ Punkten."},
 	{"id": "feedback_loop", "condition": Condition.OVERCHARGE, "target": 4,
-		"stake_kind": Stake.ENERGY, "stake_energy": 4, "odds": ODDS_MEDIUM,
+		"odds": ODDS_MEDIUM,
 		"name": "Rückkopplung", "unlock": 8,
 		"desc": "Räume mindestens vier Überladungs-Stufen."},
 	{"id": "patent", "condition": Condition.COMBO_COUNT, "combo": DiceScoring.FULL_HOUSE, "target": 2,
-		"stake": 12, "odds": ODDS_HARD, "name": "Patent", "unlock": 8,
+		"odds": ODDS_HARD, "name": "Patent", "unlock": 8,
 		"desc": "Nimm genau zwei Hände Full House."},
 	# --- Privatclub (9) ---
 	{"id": "collector", "condition": Condition.DISTINCT_COMBOS, "target": 4, "clean": true,
-		"stake_kind": Stake.PACKS, "stake_packs": 1, "odds": ODDS_HARD,
+		"odds": ODDS_HARD,
 		"name": "Sammler", "unlock": 9,
 		"desc": "Nimm vier verschiedene Kombinationen ohne Fumble."},
 	{"id": "whale", "condition": Condition.HAND_SCORE, "target_factor": 2.5,
-		"stake": 25, "odds": ODDS_HARD, "name": "Der Wal",
+		"odds": ODDS_HARD, "name": "Der Wal",
 		"unlock": 9, "desc": "Werte eine Hand mit %d+ Punkten."},
 	{"id": "shipment", "condition": Condition.FEW_DICE, "target": 12,
-		"stake": 10, "odds": ODDS_HARD, "name": "Warensendung", "unlock": 9,
+		"odds": ODDS_HARD, "name": "Warensendung", "unlock": 9,
 		"desc": "Nimm in der ganzen Runde höchstens 12 Würfel in deine Hände."},
 	{"id": "full_grip", "condition": Condition.FULL_HANDS, "target": 2,
-		"stake_kind": Stake.PACKS, "stake_packs": 1, "odds": ODDS_HARD,
+		"odds": ODDS_HARD,
 		"name": "Vollgriff", "unlock": 9,
 		"desc": "Nimm zwei Hände, deren Kombination alle sechs Würfel nutzt."},
-	# --- High Roller (10): die Sonderposten - sie behalten ihren FESTEN Gewinn ---
+	# --- High Roller (10) ---
 	{"id": "circuit_contract", "condition": Condition.OVERCHARGE, "target": 6,
-		"stake": 20, "odds": ODDS_HARD, "payout": Payout.SPECIAL, "special": Engraving.POINTER,
-		"name": "Platinenauftrag", "unlock": 10,
+		"odds": ODDS_HARD, "name": "Platinenauftrag", "unlock": 10,
 		"desc": "Räume mindestens sechs Überladungs-Stufen."},
-	{"id": "clean_room", "condition": Condition.HAND_SCORE, "target_factor": 2.0,
-		"stake": 20, "odds": ODDS_HARD, "payout": Payout.SPECIAL, "special": SPECIAL_MATERIAL_II,
-		"name": "Reinraum", "unlock": 10,
-		"desc": "Werte eine Hand mit %d+ Punkten."},
 	{"id": "all_in_hand", "condition": Condition.BLIND_BY_HAND, "target": 1,
-		"stake": 15, "odds": ODDS_HARD, "name": "Alles auf eine Hand", "unlock": 10,
+		"odds": ODDS_HARD, "name": "Alles auf eine Hand", "unlock": 10,
 		"desc": "Erreiche den Blind schon mit der ersten Hand."},
 ]
 
@@ -272,9 +205,8 @@ static func _nice_target(raw: float) -> int:
 	var step := 100 if raw >= 1000.0 else MIN_TARGET
 	return maxi(MIN_TARGET, roundi(raw / float(step)) * step)
 
-## quota = der GESPEICHERTE Blind (nicht effective_goal). context = Lauf-Daten für den Seelen-Gewinn
-## (GameRun.side_bet_context).
-static func _from_template(t: Dictionary, quota: int = 0, context: Dictionary = {}) -> SideBet:
+## quota = der GESPEICHERTE Blind (nicht effective_goal). Ohne Einsatz und Gewinn, die setzt stake_….
+static func _from_template(t: Dictionary, quota: int = 0) -> SideBet:
 	var bet := SideBet.new()
 	bet.id = t["id"]
 	bet.condition = t["condition"]
@@ -282,268 +214,145 @@ static func _from_template(t: Dictionary, quota: int = 0, context: Dictionary = 
 	bet.target_combo = t.get("combo", "")
 	bet.clean = bool(t.get("clean", false))
 	bet.target_factor = float(t.get("target_factor", 0.0))
-	bet.stake_kind = int(t.get("stake_kind", Stake.MONEY))
-	bet.stake = int(t.get("stake", 0))
-	bet.stake_packs = int(t.get("stake_packs", 0))
-	bet.stake_energy = int(t.get("stake_energy", 0))
+	bet.stake_kind = int(t.get("stake_kind", Stake.GEMS))
+	bet.share = _share_of(bet.stake_kind)
 	bet.odds = float(t.get("odds", ODDS_MEDIUM))
-	bet.special_id = t.get("special", "")
 	bet.unlock_level = int(t.get("unlock", UNLOCK_BASE))
 	bet.display_name = t["name"]
 	bet.description = t["desc"]
 	if bet.target_factor > 0.0:
 		bet.target = _nice_target(float(quota) * bet.target_factor)
 		bet.description = t["desc"] % bet.target
-	bet._context = context
-	if t.has("payout"):
-		bet.payout_kind = int(t["payout"])
-	else:
-		bet.roll_reward()
 	return bet
 
-## Der Schlüssel der Inventar-Sicht: Sorte plus Seltenheit. EINE Schreibweise, an der
-## GameRun.pack_stock und _name_stake_packs hängen.
-static func pack_stock_key(pack_type: String, pack_rarity: int) -> String:
-	return "%s|%d" % [pack_type, pack_rarity]
+static func _share_of(kind: int) -> float:
+	match kind:
+		Stake.GEMS_PER_HAND:
+			return HAND_SHARE
+		Stake.GEMS_PER_DIE:
+			return DIE_SHARE
+	return 0.0
 
-## Würfelt count verschiedene Wett-Angebote aus (ohne Zurücklegen). tier
-## filtert die Auslage (jede Vorlage hat ihre Freischalt-Stufe), der Blind (quota) füllt
-## die skalierten Punktziele - beide werden HIER eingefroren. stock ist die
-## Inventar-Sicht des Lagers (GameRun.pack_stock, reine Daten): eine
-## Paket-Einsatz-Vorlage liegt nur aus, wenn der Spieler die genannte Ware WIRKLICH
-## besitzt - sonst rückt die nächste Vorlage nach.
-static func roll_offers(count: int, tier: int, quota: int,
-		stock: Dictionary = {}, context: Dictionary = {}) -> Array[SideBet]:
-	var templates: Array = []
+func is_share() -> bool:
+	return stake_kind in [Stake.GEMS_PER_HAND, Stake.GEMS_PER_DIE]
+
+# --- Die Auslage ----------------------------------------------------------------
+
+## Würfelt count verschiedene Wetten aus dem Stand des Topfs: tier filtert die Vorlagen, quota füllt die
+## Punktziele. Liegt Beute, ist genau eine Beute-Wette dabei; unbezahlbare Gem-Wetten kommen zuletzt,
+## reichen die Gems für keine, stehen also die Anteil-Wetten vorn.
+static func roll_offers(count: int, tier: int, quota: int, run: GameRun,
+		rng: RandomNumberGenerator = null) -> Array[SideBet]:
+	var pool: Array[SideBet] = []
 	for t: Dictionary in TEMPLATES:
-		if int(t.get("unlock", UNLOCK_BASE)) > tier:
-			continue
-		templates.append(t)
-	templates.shuffle()
+		if int(t.get("unlock", UNLOCK_BASE)) <= tier:
+			pool.append(_from_template(t, quota))
+	_shuffle(pool, rng)
+	var room := PotPrize.room_of(run)
+	var gems := run.pot.value()
+	var worth := gems + PotPrize.spent(run.pot.loot)
 	var bets: Array[SideBet] = []
-	for t: Dictionary in templates:
-		if bets.size() >= count:
-			break
-		var bet := _from_template(t, quota, context)
-		if bet.stake_kind == Stake.PACKS:
-			if not _name_stake_packs(bet, stock):
-				continue
-			if not t.has("payout"):
-				bet.roll_reward()  # der Einsatzwert steht erst jetzt fest
-		bets.append(bet)
+	var unpaid: Array[SideBet] = []
+	var wants_loot := not run.pot.loot.is_empty()
+	for bet in pool:
+		if bet.is_share():
+			bet.prize_tier = SHARE_PRIZE_TIER
+			bets.append(bet)
+		elif wants_loot:
+			wants_loot = false
+			bet.stake_loot(_pick_loot(run.pot.loot, rng))
+			bets.push_front(bet)
+		else:
+			var prize_at := bet.gem_tier(worth, gems)
+			bet.stake_gem(maxi(prize_at, Pack.RARITY_COMMON))
+			if prize_at < 0:
+				unpaid.append(bet)
+			else:
+				bets.append(bet)
+	bets.append_array(unpaid)
+	bets.resize(mini(count, bets.size()))
+	_shuffle(bets, rng)
+	for bet in bets:
+		bet.prize = PotPrize.roll_piece(run, bet.prize_tier, rng, room)
+		if String(bet.prize["kind"]) == PotPrize.ITEM_CHARM:
+			room["projectors"] = 0  # höchstens EIN Charm je Auslage
+	_charm_first(bets)
 	return bets
 
-## Sucht dem Paket-Einsatz seine konkrete Sorte und Seltenheit aus dem BESITZ. false =
-## der Spieler hat nichts, was reicht; dann fällt die Vorlage aus der Auslage.
-static func _name_stake_packs(bet: SideBet, stock: Dictionary) -> bool:
-	var fits: Array[String] = []
-	for key: String in stock:
-		if int(stock[key]) >= bet.stake_packs:
-			fits.append(key)
-	if fits.is_empty():
-		return false
-	fits.sort()  # ohne feste Reihenfolge hinge der Griff an der Dictionary-Laune
-	var pick: String = fits.pick_random()
-	bet.stake_pack_type = pick.get_slice("|", 0)
-	bet.stake_pack_rarity = int(pick.get_slice("|", 1))
-	return true
+## Eine Diskette ragt über ihre Fassung hinaus, nur über der obersten ist Platz.
+static func _charm_first(bets: Array[SideBet]) -> void:
+	for i in bets.size():
+		if String(bets[i].prize.get("kind", "")) == PotPrize.ITEM_CHARM:
+			var held := bets[i]
+			bets.remove_at(i)
+			bets.push_front(held)
+			return
 
-# --- Der GEWINNWERT -----------------------------------------------------------
+static func _shuffle(bets: Array[SideBet], rng: RandomNumberGenerator) -> void:
+	for i in range(bets.size() - 1, 0, -1):
+		var k := rng.randi_range(0, i) if rng != null else randi_range(0, i)
+		var held := bets[i]
+		bets[i] = bets[k]
+		bets[k] = held
 
-## Was der Einsatz in $ wert ist - aus dem UNBESTEUERTEN Grund-Einsatz.
-func stake_value() -> int:
+## Ein Stück der Beute, bessere öfter (Gewicht = Stufe + 1).
+static func _pick_loot(loot: Array[Dictionary], rng: RandomNumberGenerator) -> Dictionary:
+	var total := 0
+	for item in loot:
+		total += int(item["tier"]) + 1
+	var pick := rng.randi_range(1, total) if rng != null else randi_range(1, total)
+	for item in loot:
+		pick -= int(item["tier"]) + 1
+		if pick <= 0:
+			return item
+	return loot.back()
+
+## Gem-Einsatz für einen Gewinn dieser Stufe.
+static func gem_price(tier: int, bet_odds: float) -> int:
+	return roundi(float(PotPrize.price(tier)) / bet_odds / float(STAKE_ROUND)) * STAKE_ROUND
+
+## Die höchste Stufe, deren Einsatz in STAKE_SHARE des Gesamtwerts und in die Gems paßt; sonst Gewöhnlich,
+## soweit die Gems reichen (−1 = nicht einmal das).
+func gem_tier(worth: int, gems: int) -> int:
+	for tier in PotPrize.TIERS:
+		var price := gem_price(tier, odds)
+		if price <= gems and float(price) <= float(worth) * STAKE_SHARE + EPS:
+			return tier
+	return Pack.RARITY_COMMON if gem_price(Pack.RARITY_COMMON, odds) <= gems else -1
+
+func stake_gem(tier: int) -> void:
+	stake_kind = Stake.GEMS
+	stake_gems = gem_price(tier, odds)
+	prize_tier = tier
+	returns_stake = false
+
+## Leicht: Stück zurück und eines derselben Stufe; mittel: die nächste Stufe; schwer: beides.
+## Legendär geht es nicht höher: Stück zurück und ein episches.
+func stake_loot(item: Dictionary) -> void:
+	stake_kind = Stake.LOOT
+	stake_item = item
+	var tier := int(item["tier"])
+	if tier >= Pack.RARITY_LEGENDARY:
+		prize_tier = LEGENDARY_PRIZE_TIER
+		returns_stake = true
+		return
+	prize_tier = tier if odds <= ODDS_EASY else tier + 1
+	returns_stake = odds <= ODDS_EASY or odds >= ODDS_HARD
+
+## Was die Wette von value Gems einer Hand mit hand_dice Würfeln behält.
+func tax_of(value: int, hand_dice: int) -> int:
+	var part := 0.0
 	match stake_kind:
-		Stake.PACKS:
-			return Pack.rarity_price(stake_pack_type, stake_pack_rarity) * stake_packs
-		Stake.MONEY_PER_HAND:
-			return stake * PER_HAND_HANDS
-		Stake.MONEY_PER_DIE:
-			return stake * PER_DIE_DICE
-		Stake.ENERGY:
-			return stake_energy * ENERGY_STAKE_MONEY
-	return stake
-
-func pays_money() -> bool:
-	return payout_kind == Payout.MONEY
-
-## Der Gewinnwert in $: Einsatzwert × Quote × factor (Quotenbonus),
-## als Ware ×1,25.
-func payout_value(factor: float = 1.0) -> int:
-	var value := float(stake_value()) * odds * factor
-	if not pays_money():
-		value *= WARE_BONUS
-	return roundi(value)
-
-## Würfelt die WARE aus dem Gewinnwert (Grundwert, ohne Faktor) - danach steht sie.
-func roll_reward() -> void:
-	var money := roundi(float(stake_value()) * odds)
-	var ware := roundi(float(stake_value()) * odds * WARE_BONUS)
-	var pool: Array[Dictionary] = []
-	for entry: Dictionary in WARES:
-		var kind := int(entry["kind"])
-		if bool(entry.get("hard", false)) and odds < ODDS_HARD:
-			continue
-		if kind == Payout.MONEY:
-			if money >= int(entry["min"]):
-				pool.append(entry)
-		elif ware >= int(entry["min"]) and _ware_fits(kind, ware):
-			pool.append(entry)
-	var pick := _pick_ware(pool)
-	payout_kind = int(pick.get("kind", Payout.MONEY))
-	reward_pack_type = String(pick.get("type", Pack.TYPE_NUMBER))
-	_rolled_cards.clear()
-	_fixed_card = null
-	_soul_card = null
-	_soul_rarity = -2
-	match payout_kind:
-		Payout.CATALYST:
-			reward_item_id = String(_affordable_ids(BET_CATALYSTS, ware, true).pick_random())
-		Payout.OPERATOR:
-			reward_item_id = String(_affordable_ids(StampNet.OPERATORS.keys(), ware, false).pick_random())
-		Payout.PART:
-			reward_part_id = ComboPart.pick_weighted(_affordable_parts(ware)).id
-		Payout.PACK:
-			_fixed_card = Pack.roll_special_pack()
-		Payout.CARD_PACK:
-			_card_packs.clear()
-			reward_card_pack_sort = String(_pick_pack_sort(CARD_PACK_SORT_WEIGHTS, ware, false))
-		Payout.DICE_PACK:
-			_card_packs.clear()
-
-## Gibt es für diese Art überhaupt eine Ware bis zu diesem Wert?
-func _ware_fits(kind: int, ware: int) -> bool:
-	match kind:
-		Payout.CATALYST:
-			return not _affordable_ids(BET_CATALYSTS, ware, true).is_empty()
-		Payout.OPERATOR:
-			return not _affordable_ids(StampNet.OPERATORS.keys(), ware, false).is_empty()
-		Payout.PART:
-			return not _affordable_parts(ware).is_empty()
-		Payout.CARD_PACK:
-			return not _affordable_pack_sorts(CARD_PACK_SORT_WEIGHTS, ware, false).is_empty()
-		Payout.DICE_PACK:
-			return CardPack.price_of(CardPack.SORT_SOUL) <= ware
-		Payout.POWERBANK:
-			return bool(_context.get(CTX_POWERBANK_ROOM, false))
-	return true
-
-## Die Paket-Sorten, deren billigstes Paket der Wert trägt.
-static func _affordable_pack_sorts(weights: Dictionary, ware: int, _dice := false) -> Array:
-	var out: Array = []
-	for pack_sort: String in weights:
-		if CardPack.price_of(pack_sort) <= ware:
-			out.append(pack_sort)
-	out.sort()
-	return out
-
-static func _pick_pack_sort(weights: Dictionary, ware: int, _dice := false) -> String:
-	var sorts := _affordable_pack_sorts(weights, ware)
-	if sorts.is_empty():
-		return CardPack.SORT_NUMBER
-	var total := 0
-	for pack_sort: String in sorts:
-		total += int(weights[pack_sort])
-	var pick := randi() % total
-	for pack_sort: String in sorts:
-		pick -= int(weights[pack_sort])
-		if pick < 0:
-			return pack_sort
-	return String(sorts.back())
-
-## Das gewonnene KARTEN-PAKET: die beste bezahlbare Seltenheit.
-## Je Seltenheit einmal gebaut, damit Knopf, Grube und Abrechnung dasselbe meinen.
-func reward_card_pack(factor: float = 1.0) -> CardPack:
-	if payout_kind != Payout.CARD_PACK:
-		return null
-	var rarity := reward_pack_rarity(reward_card_pack_sort, payout_value(factor))
-	var key := Vector2i(rarity, 0)
-	if not _card_packs.has(key):
-		_card_packs[key] = CardPack.make(reward_card_pack_sort, rarity)
-	return _card_packs[key]
-
-## Die beste Seltenheit eines Pakets bis zu diesem Wert; keine: die billigste.
-static func reward_pack_rarity(pack_sort: String, value: int) -> int:
-	var known := CardPack.rarities_of(pack_sort)
-	var best := known[0]
-	for pack_rarity in known:
-		if CardPack.price_of(pack_sort, pack_rarity) <= value:
-			best = pack_rarity
-	return best
-
-## Das gewonnene SEELEN-PAKET (Payout.DICE_PACK): die beste bezahlbare Seltenheit, je einmal gebaut.
-func reward_soul_pack(factor: float = 1.0) -> CardPack:
-	if payout_kind != Payout.DICE_PACK:
-		return null
-	var rarity := reward_pack_rarity(CardPack.SORT_SOUL, payout_value(factor))
-	var key := Vector2i(rarity, 1)
-	if not _card_packs.has(key):
-		_card_packs[key] = CardPack.make(CardPack.SORT_SOUL, rarity)
-	return _card_packs[key]
-
-static func _affordable_ids(ids: Array, ware: int, catalysts: bool) -> Array:
-	var out: Array = []
-	for item_id in ids:
-		var price := Pack.catalyst_price(item_id) if catalysts \
-			else StampNet.operator_price(item_id)
-		if price <= ware:
-			out.append(item_id)
-	return out
-
-static func _affordable_parts(ware: int) -> Array[ComboPart]:
-	var out: Array[ComboPart] = []
-	for part in ComboPart.pool(false):
-		if part.price <= ware:
-			out.append(part)
-	return out
-
-static func _pick_ware(pool: Array[Dictionary]) -> Dictionary:
-	var total := 0
-	for entry in pool:
-		total += int(entry["weight"])
-	if total <= 0:
-		return {"kind": Payout.MONEY}
-	var pick := randi() % total
-	for entry in pool:
-		pick -= int(entry["weight"])
-		if pick < 0:
-			return entry
-	return pool.back()
-
-## Preis EINER Karte der gewürfelten Sorte in dieser Seltenheit.
-func card_price(pack_rarity: int) -> int:
-	return Pack.rarity_price(reward_pack_type, pack_rarity)
-
-## Die höchste Seltenheit, deren Preis der Gewinnwert trägt (Regal-Karten).
-func reward_rarity(factor: float = 1.0) -> int:
-	var value := payout_value(factor)
-	for pack_rarity in range(Pack.RARITY_LEGENDARY, Pack.RARITY_COMMON, -1):
-		if card_price(pack_rarity) <= value:
-			return pack_rarity
-	return Pack.RARITY_COMMON
-
-## Wie viele Karten: was der Wert in dieser Seltenheit kauft, höchstens MAX_REWARD_CARDS.
-func reward_count(factor: float = 1.0) -> int:
-	match payout_kind:
-		Payout.PACKS:
-			var price := maxi(card_price(reward_rarity(factor)), 1)
-			return clampi(payout_value(factor) / price, 1, MAX_REWARD_CARDS)
-		Payout.SPECIAL, Payout.PACK, Payout.CATALYST, Payout.OPERATOR, Payout.CARD_PACK, \
-				Payout.DICE_PACK, Payout.DIE, Payout.POWERBANK:
-			return 1
-	return 0
-
-## Der Bargewinn (Payout.MONEY) vor dem Quotenblatt.
-func reward_money(factor: float = 1.0) -> int:
-	return payout_value(factor) if payout_kind == Payout.MONEY else 0
-
-## Der Energie-Gewinn (Payout.ENERGY).
-func reward_energy(factor: float = 1.0) -> int:
-	return payout_value(factor) / ENERGY_PRICE if payout_kind == Payout.ENERGY else 0
+		Stake.GEMS_PER_HAND:
+			part = share
+		Stake.GEMS_PER_DIE:
+			part = share * float(maxi(hand_dice, 0))
+	return roundi(float(maxi(value, 0)) * minf(part, 1.0))
 
 ## Prüft die Wette gegen die Rundenbilanz (siehe scene_root._round_result).
-## Eine nicht geräumte Runde (Game Over) und eine verfallene Wette verlieren immer.
+## Eine nicht geräumte Runde (Game Over) verliert immer.
 func evaluate(result: Dictionary) -> bool:
-	if voided or not result.get("cleared", false):
+	if not result.get("cleared", false):
 		return false
 	if clean and bool(result.get("farkled", true)):
 		return false
@@ -597,8 +406,6 @@ enum Live { PENDING, ON_TRACK, FAILED }
 ## result trägt dieselben Schlüssel wie evaluate(), aber ohne "cleared" (die
 ## Runde läuft noch). Siehe scene_root._refresh_side_bet_panel.
 func live_state(result: Dictionary) -> int:
-	if voided:
-		return Live.FAILED  # zahlungsunfähig - die Steuer hat die Wette gerissen
 	if clean and bool(result.get("farkled", false)):
 		return Live.FAILED
 	match condition:
@@ -694,46 +501,6 @@ func _ratio(value: int) -> float:
 func _ratio_points(value: float) -> float:
 	return clampf(value / float(maxi(target, 1)), 0.0, 1.0)
 
-## Kurzer Fortschrittstext für die Anzeige.
-func status_label(result: Dictionary) -> String:
-	match condition:
-		Condition.COMBO:
-			return "%s%s" % [DiceScoring.label_for(target_combo), " ✓" if combo_count(result) >= 1 else ""]
-		Condition.COMBO_COUNT:
-			return "%d / %d" % [combo_count(result), target]
-		Condition.HAND_SCORE:
-			return "%s / %d" % [ScoreBreakdown.format_points(float(result.get("best_hand_score", 0.0))), target]
-		Condition.FEW_DICE:
-			return "%d / %d Würfel" % [int(result.get("dice_taken", 0)), target]
-		Condition.NO_FARKLE:
-			return "Fumble!" if bool(result.get("farkled", false)) else "sauber"
-		Condition.FIRST_HAND:
-			if int(result.get("hands_taken", 0)) <= 0:
-				return "offen / %d" % target
-			return "%s / %d" % [ScoreBreakdown.format_points(float(result.get("first_hand_score", 0.0))), target]
-		Condition.OVERCHARGE:
-			return "%d / %d Stufen" % [int(result.get("stages_cleared", 0)), target]
-		Condition.DISTINCT_COMBOS:
-			return "%d / %d Sorten" % [int(result.get("distinct_combos", 0)), target]
-		Condition.BLIND_BY_HAND:
-			var at := int(result.get("blind_hand", 0))
-			if at >= 1:
-				return "Hand %d" % at
-			return "Hand %d / %d" % [int(result.get("hands_taken", 0)), target]
-		Condition.COMEBACK:
-			return "Fumble ✓" if bool(result.get("farkled", false)) else "noch kein Fumble"
-		Condition.HIGH_DICE:
-			return "erreicht" if bool(result.get("high_hand", false)) else "offen"
-		Condition.CLEARED:
-			return "läuft"
-		Condition.MAX_HAND_DICE:
-			return "max. %d / %d" % [int(result.get("max_hand_dice", 0)), target]
-		Condition.FULL_HANDS:
-			return "%d / %d" % [int(result.get("full_combos", 0)), target]
-		Condition.NO_REPEAT:
-			return "Dublette!" if bool(result.get("combo_repeated", false)) else "verschieden"
-	return ""
-
 ## Die Bedingung KURZ, für den Setzen-Knopf: [davor, Kern, danach]. Der Kern ist das,
 ## woran man die Wette erkennt; der volle Satz bleibt description.
 func goal_parts() -> PackedStringArray:
@@ -773,131 +540,79 @@ func goal_parts() -> PackedStringArray:
 func goal_text() -> String:
 	return "".join(goal_parts())
 
-## Die GEWINN-KARTEN samt Stempel, je Seltenheit einmal gewürfelt und dann fest: die
-## Grube zeigt genau die Karten, die die Abrechnung gewährt. factor hebt den Wert -
-## mehr Karten oder eine seltenere.
-func reward_cards(factor: float = 1.0) -> Array[Pack]:
-	var out: Array[Pack] = []
-	match payout_kind:
-		Payout.PACKS:
-			var pack_rarity := reward_rarity(factor)
-			var count := reward_count(factor)
-			var cards: Array = _rolled_cards.get(pack_rarity, [])
-			while cards.size() < count:
-				cards.append(Pack.by_type(reward_pack_type, pack_rarity))
-			_rolled_cards[pack_rarity] = cards
-			for i in count:
-				out.append(cards[i])
-		Payout.SPECIAL, Payout.PACK, Payout.CATALYST, Payout.OPERATOR:
-			var card := _single_card()
-			if card != null:
-				out.append(card)
-		Payout.DIE:
-			var soul := reward_soul_card(factor)
-			if soul != null:
-				out.append(soul)
-	return out
+## Das Ziel in höchstens drei Wörtern, für die Fassung neben der Grube.
+func short_goal() -> String:
+	match condition:
+		Condition.COMBO:
+			return DiceScoring.label_for(target_combo)
+		Condition.COMBO_COUNT:
+			return "%d× %s" % [target, DiceScoring.label_for(target_combo)]
+		Condition.HAND_SCORE:
+			return "%d+ Punkte" % target
+		Condition.FIRST_HAND:
+			return "1. Hand %d+" % target
+		Condition.FEW_DICE:
+			return "Max. %d Würfel" % target
+		Condition.NO_FARKLE:
+			return "Kein Fumble"
+		Condition.OVERCHARGE:
+			return "%d Stufen" % target
+		Condition.DISTINCT_COMBOS:
+			return "%d Sorten sauber" % target if clean else "%d Sorten" % target
+		Condition.BLIND_BY_HAND:
+			return "Blind mit Hand 1" if target == 1 else "Blind bis Hand %d" % target
+		Condition.COMEBACK:
+			return "Nach Fumble"
+		Condition.HIGH_DICE:
+			return "%d× %d+ Augen" % [HIGH_DICE_MIN, HIGH_DICE_EYES]
+		Condition.CLEARED:
+			return "Runde schaffen"
+		Condition.MAX_HAND_DICE:
+			return "Max. %d je Hand" % target
+		Condition.FULL_HANDS:
+			return "%d× %d Würfel" % [target, FULL_HAND_DICE]
+		Condition.NO_REPEAT:
+			return "Nichts doppelt"
+	return display_name
 
-## Der EINE feste Karten-Gewinn (Sonderposten, Katalysator, Operator).
-func _single_card() -> Pack:
-	if _fixed_card != null:
-		return _fixed_card
-	match payout_kind:
-		Payout.SPECIAL:
-			var special := special_engraving()
-			if special != null:
-				_fixed_card = Pack.fixed_engraving_pack(special)
-			elif special_id == SPECIAL_MATERIAL_II:
-				_fixed_card = Pack.material_pack(null, Pack.rarity_of_level(2))
-		Payout.CATALYST:
-			_fixed_card = Pack.catalyst(reward_item_id)
-		Payout.OPERATOR:
-			_fixed_card = Pack.operator_pack(reward_item_id)
-	return _fixed_card
+## Der gezählte Stand „1 / 2“; leer, wo es nichts zu zählen gibt.
+func stand(result: Dictionary) -> String:
+	match condition:
+		Condition.COMBO_COUNT:
+			return "%d / %d" % [combo_count(result), target]
+		Condition.HAND_SCORE:
+			return "%s / %d" % [ScoreBreakdown.format_points(float(result.get("best_hand_score", 0.0))), target]
+		Condition.FEW_DICE:
+			return "%d / %d" % [int(result.get("dice_taken", 0)), target]
+		Condition.OVERCHARGE:
+			return "%d / %d" % [int(result.get("stages_cleared", 0)), target]
+		Condition.DISTINCT_COMBOS:
+			return "%d / %d" % [int(result.get("distinct_combos", 0)), target]
+		Condition.BLIND_BY_HAND:
+			return "Hand %d / %d" % [int(result.get("hands_taken", 0)), target]
+		Condition.MAX_HAND_DICE:
+			return "%d / %d" % [int(result.get("max_hand_dice", 0)), target]
+		Condition.FULL_HANDS:
+			return "%d / %d" % [int(result.get("full_combos", 0)), target]
+	return ""
 
-## Zählt die Grube als KARTEN? Jede Karten-Art ja (auch die Seelen-Karte), Geld, Energie,
-## Modul und Pakete nicht.
-func pays_cards() -> bool:
-	return payout_kind in [Payout.PACKS, Payout.PACK, Payout.SPECIAL, Payout.CATALYST,
-		Payout.OPERATOR, Payout.DIE]
-
-## Braucht der Gewinn einen Platz im Lager? Jede Karte und jedes Karten-/Seelen-Paket (eine Wahl).
-func needs_store_place() -> bool:
-	return pays_cards() or payout_kind in [Payout.CARD_PACK, Payout.DICE_PACK]
-
-## Die Lager-Sorte der Gewinn-Karten (für Körper und Sammel-Zeile).
-func reward_shelf(factor: float = 1.0) -> String:
-	var cards := reward_cards(factor)
-	if cards.is_empty():
-		return Pack.shelf_for_pack_type(reward_pack_type)
-	return Pack.shelf_of(cards[0])
-
-## Das gewonnene Modul, frisch (null = keins benannt).
-func reward_part() -> ComboPart:
-	return ComboPart.make(reward_part_id)
-
-## Die Sonderposten-Gravur eines SPECIAL-Gewinns (null, wenn keine id steht).
-func special_engraving() -> Engraving:
-	if special_id == "":
-		return null
-	for engraving in Engraving.all():
-		if engraving.id == special_id:
-			return engraving
-	return null
-
-## Die gewonnene SEELEN-KARTE (Payout.DIE): ihre Seltenheit hängt am Gewinnwert
-## (bet_soul_rarity, darunter gewöhnlich). Je Seltenheit einmal gewürfelt - ein
-## Quotenbonus kann sie also noch heben.
-func reward_soul_card(factor: float = 1.0) -> Pack:
-	if payout_kind != Payout.DIE:
-		return null
-	var rarity := maxi(DiceOffer.bet_soul_rarity(payout_value(factor)), int(Essence.Rarity.COMMON))
-	if _soul_card == null or rarity != _soul_rarity:
-		var owned: Array[String] = []
-		owned.assign(_context.get("owned_essences", []))
-		_soul_card = DiceOffer.soul_card_of_rarity(owned, rarity)
-		_soul_rarity = rarity
-	return _soul_card
-
-## Einsatz-Etikett: Geld, die BENANNTEN Pakete (Sorte + Seltenheit aus dem Besitz gezogen),
-## Energie oder laufende Steuer.
+## Der Einsatz, wie ihn der Knopf nennt.
 func stake_label() -> String:
 	match stake_kind:
-		Stake.PACKS:
-			return Pack.amount_phrase(stake_pack_type, stake_pack_rarity, stake_packs)
-		Stake.MONEY_PER_HAND:
-			return "$%d je Hand" % stake
-		Stake.MONEY_PER_DIE:
-			return "$%d je Würfel" % stake
-		Stake.ENERGY:
-			return "%d ⚡" % stake_energy
-	return "$%d" % stake
+		Stake.LOOT:
+			return PotPrize.item_name(stake_item)
+		Stake.GEMS_PER_HAND:
+			return "%d %% der Gems je Hand" % roundi(share * 100.0)
+		Stake.GEMS_PER_DIE:
+			return "%d %% der Gems je Würfel" % roundi(share * 100.0)
+	return "%d Gems" % stake_gems
 
-## Gewinn-Etikett: was die Wette in ihrer Ware wirklich zahlt. factor = Quotenbonus;
-## charm_ids nur für den Barbetrag (das Quotenblatt muss auf dem Knopf stehen).
-func reward_label(factor: float = 1.0, charm_ids: Array[String] = []) -> String:
-	match payout_kind:
-		Payout.MONEY:
-			return "$%d" % CharmEffects.side_bet_money(reward_money(factor), charm_ids)
-		Payout.ENERGY:
-			return "%d ⚡" % reward_energy(factor)
-		Payout.POWERBANK:
-			return "1 Powerbank"
-		Payout.PART:
-			var part := reward_part()
-			return "1 %s" % (part.display_name if part != null else "Modul")
-		Payout.DIE:
-			var soul := reward_soul_card(factor)
-			return "1 %s" % (soul.display_name if soul != null else "Seelen-Stempel")
-		Payout.PACKS:
-			return Pack.amount_phrase(reward_pack_type, reward_rarity(factor), reward_count(factor))
-		Payout.CARD_PACK:
-			var card_pack := reward_card_pack(factor)
-			return "1 %s" % (card_pack.display_name if card_pack != null else "Paket")
-		Payout.DICE_PACK:
-			var soul_pack := reward_soul_pack(factor)
-			return "1 %s" % (soul_pack.display_name if soul_pack != null else "Paket")
-	if special_id == SPECIAL_MATERIAL_II:
-		return "1 %s II" % Pack.TYPE_NAMES[Pack.TYPE_MATERIAL]
-	var card := _single_card()
-	return "1 %s" % (card.display_name if card != null else special_id)
+## Der Gewinn, wie ihn der Knopf nennt; das Quotenblatt legt ein weiteres Stück der Stufe dazu.
+func reward_label(charm_ids: Array[String] = []) -> String:
+	var out := PotPrize.item_name(prize)
+	var extra := CharmEffects.side_bet_extra(charm_ids)
+	if extra > 0:
+		out += " + %d %s" % [extra, "Stück" if extra == 1 else "Stücke"]
+	if returns_stake:
+		out += " + Einsatz zurück"
+	return out

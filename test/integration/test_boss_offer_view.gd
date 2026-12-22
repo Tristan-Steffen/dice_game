@@ -28,7 +28,7 @@ func test_the_card_names_condition_goal_and_reward() -> void:
 	assert_gt(int(offer["boss_gems"]), 0)
 	assert_has(texts, BossOfferView.DEPOSIT_LINE % PotReadoutView.group_digits(int(offer["boss_gems"])),
 		"die Boss-Einzahlung steht genau")
-	assert_false(offer.has("soul"), "keine Seele mehr als Lohn")
+	assert_false(offer.has("soul"), "keine Essenz mehr als Lohn")
 	assert_has(texts, "Expansion", "Boss 1 bringt eine Expansion")
 	assert_has(texts, BossOfferView.GOAL_SHARE % view.goal_percent())
 	var want := 500 if String(offer["clause"]["id"]) == DealClause.HIGH_EXPECTATIONS else 250
