@@ -45,7 +45,6 @@ const SIGN_AIR := 0.05
 const SIGN_RIM := 0.07
 const SIGN_TOP := 0.37
 const SIGN_RIM_TOP := 0.42
-const WORD_HEIGHT := 0.3
 const DIGIT_HEIGHT := 1.35
 ## Die gegriffene Schale fährt so hoch, daß sie über jeder sitzenden Reihe (Würfel bis 2,014) kreuzt.
 const CARRY_HEIGHT := 2.2
@@ -532,7 +531,7 @@ func label_color(state: int) -> Color:
 	return LABEL_IDLE if state == LEER else state_color(state)
 
 func label(row: int) -> Label3D:
-	return _labels[row][1]
+	return _labels[row][0]
 
 func floor_color(state: int) -> Color:
 	return BED_DARK if state == LEER else state_color(state) * FLOOR_GAIN
@@ -730,11 +729,9 @@ func _build_label(node: Node3D, seats: Node3D, r: int, inner: Vector2) -> void:
 		Vector3(0.0, y + (SIGN_TOP + PLATE_TOP) * 0.5, 0.0), _mat["epoxy"])
 	_swarm(host, "Schildrand", StationParts.frame_boxes(Vector2.ZERO, size + Vector2.ONE * SIGN_RIM * 2.0, size,
 		y + (SIGN_RIM_TOP + PLATE_TOP) * 0.5, SIGN_RIM_TOP - PLATE_TOP), _mat["gold"])
-	var word := StationParts.label(host, "Wort", "BLOCK" if r < rows else "",
-		Vector3(size.x * 0.5 - WORD_HEIGHT * 1.1, y + SIGN_TOP + 0.004, 0.0), WORD_HEIGHT, OFF)
 	var digit := StationParts.label(host, "Nummer", str(r + 1) if r < rows else "",
-		Vector3(-WORD_HEIGHT * 0.9, y + SIGN_TOP + 0.004, 0.0), DIGIT_HEIGHT, OFF)
-	_labels.append([word, digit])
+		Vector3(0.0, y + SIGN_TOP + 0.004, 0.0), DIGIT_HEIGHT, OFF)
+	_labels.append([digit])
 
 ## Ein Quader längs dir: radial um at, depth tief, quer und hoch je wide.
 static func _radial(dir: Vector2, along: float, at: float, depth: float, wide: float) -> Transform3D:

@@ -28,8 +28,8 @@ func test_every_pack_kind_shows_three_options_and_one_pick() -> void:
 	assert_eq(PackChoice.OPTIONS, 3)
 	assert_eq(PackChoice.PICKS, 1)
 	for pack_sort: String in CardPack.SORTS:
-		for pack_quality in CardPack.qualities_of(pack_sort):
-			var cards := _buy_open(CardPack.make(pack_sort, pack_quality), 0, _rng(pack_quality + 1))
+		for rarity in CardPack.rarities_of(pack_sort):
+			var cards := _buy_open(CardPack.make(pack_sort, rarity), 0, _rng(rarity + 1))
 			assert_eq(cards.option_count(), 3, pack_sort)
 			assert_eq(cards.picks, 1, pack_sort)
 			assert_eq(cards.is_souls(), pack_sort == CardPack.SORT_SOUL)
@@ -185,12 +185,12 @@ func test_side_bet_packs_queue_one_after_another() -> void:
 # --- Öffnen beim KAUF ---------------------------------------------------------------------
 
 func test_purchase_opens_at_once() -> void:
-	var offer := CardPack.make(CardPack.SORT_SOUL, CardPack.QUALITY_FINE)
+	var offer := CardPack.make(CardPack.SORT_SOUL, Pack.RARITY_RARE)
 	var choice := run.purchase_card_pack(offer, 40)
 	assert_eq(run.money, 460, "bezahlt")
 	assert_not_null(choice)
 	assert_same(run.current_pack_choice(), choice, "die Auswahl wartet")
-	assert_eq(choice.quality, CardPack.QUALITY_FINE)
+	assert_eq(choice.rarity, Pack.RARITY_RARE)
 	assert_false(choice.from_bet)
 	assert_ne(choice.pack, offer, "die Auslage behält ihr Angebot")
 
@@ -222,23 +222,8 @@ func test_soul_packs_reshuffle_like_card_packs() -> void:
 	for card: Pack in choice.options:
 		assert_true(card.targets_die())
 
-func test_shop_quality_weights_shift_with_the_tier() -> void:
-	assert_eq(CardPack.shop_quality_weights(1), [65, 27, 8])
-	assert_eq(CardPack.shop_quality_weights(3), [55, 33, 12])
-	assert_eq(CardPack.shop_quality_weights(10), [20, 54, 26])
-	assert_eq(run.shop_card_pack_quality_weights(), [65, 27, 8])
-
-func test_shop_text_names_quality_but_no_odds() -> void:
-	var soul_pack := CardPack.make(CardPack.SORT_SOUL, CardPack.QUALITY_FINE)
-	assert_eq(soul_pack.display_name, "Seelen-Paket · Edel")
-	assert_eq(CardPack.make(CardPack.SORT_SOUL).display_name, "Seelen-Paket")
-	var text := CardPack.info_body(soul_pack)
-	assert_string_contains(text, CardPack.CHOICE_LINE)
-	assert_false(text.contains("%"), "keine Chancen")
-
-func test_side_bet_takes_the_dearest_affordable_quality() -> void:
-	assert_eq(SideBet.reward_card_quality(CardPack.SORT_SOUL, 80), CardPack.QUALITY_ROYAL,
-		"76 ist das teuerste bis 80")
-	assert_eq(SideBet.reward_card_quality(CardPack.SORT_SOUL, 50), CardPack.QUALITY_FINE)
-	assert_eq(SideBet.reward_card_quality(CardPack.SORT_SOUL, 5), CardPack.QUALITY_STANDARD,
-		"nichts bezahlbar: Standard")
+func test_side_bet_takes_the_dearest_affordable_rarity() -> void:
+	assert_eq(SideBet.reward_pack_rarity(CardPack.SORT_SOUL, 80), Pack.RARITY_LEGENDARY)
+	assert_eq(SideBet.reward_pack_rarity(CardPack.SORT_SOUL, 50), Pack.RARITY_EPIC)
+	assert_eq(SideBet.reward_pack_rarity(CardPack.SORT_SOUL, 5), Pack.RARITY_COMMON, "nichts bezahlbar: das billigste")
+	assert_eq(SideBet.reward_pack_rarity(CardPack.SORT_SPECIAL, 5), Pack.RARITY_RARE)

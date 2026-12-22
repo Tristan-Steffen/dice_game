@@ -68,8 +68,9 @@ const WARES := [
 ]
 ## Kontext-Schlüssel: kann der Energie-Speicher noch wachsen?
 const CTX_POWERBANK_ROOM := "powerbank_room"
-## Sorten-Gewichte des Paket-Gewinns: die Auslage-Gewichte des Ladens.
-const CARD_PACK_SORT_WEIGHTS := CardPack.SHOP_SORT_WEIGHTS
+## Sorten-Gewichte des Paket-Gewinns.
+const CARD_PACK_SORT_WEIGHTS := {CardPack.SORT_NUMBER: 18, CardPack.SORT_MATERIAL: 12,
+	CardPack.SORT_SPECIAL: 4}
 ## Die Katalysatoren, die eine Wette zahlen darf.
 const BET_CATALYSTS := [Pack.CATALYST_GROUND]
 
@@ -108,7 +109,7 @@ var special_id: String = ""    # nur Payout.SPECIAL: Engraving.SPECIAL_IDS oder 
 var reward_item_id: String = ""
 ## nur Payout.PART: das Modul, beim Auswürfeln der Auslage festgelegt.
 var reward_part_id: String = ""
-## nur Payout.CARD_PACK: die Paket-Sorte; die Güte folgt dem Gewinnwert (auch beim Seelen-Paket).
+## nur Payout.CARD_PACK: die Paket-Sorte; die Seltenheit folgt dem Gewinnwert (auch beim Seelen-Paket).
 var reward_card_pack_sort: String = CardPack.SORT_NUMBER
 var unlock_level: int = UNLOCK_BASE
 var display_name: String = ""
@@ -130,7 +131,7 @@ var awarded_choice: PackChoice = null
 ## Lauf-Daten für den Seelen-Gewinn (charm_ids, owned_essences, tier).
 var _context: Dictionary = {}
 var _rolled_cards: Dictionary = {}  # Seltenheit -> gewürfelte Karten
-var _card_packs: Dictionary = {}  # (Güte, Art) -> CardPack
+var _card_packs: Dictionary = {}  # (Seltenheit, Art) -> CardPack
 var _fixed_card: Pack = null
 var _soul_card: Pack = null
 var _soul_rarity: int = -2
@@ -426,7 +427,7 @@ func _ware_fits(kind: int, ware: int) -> bool:
 			return bool(_context.get(CTX_POWERBANK_ROOM, false))
 	return true
 
-## Die Paket-Sorten, deren Standard-Paket der Wert trägt.
+## Die Paket-Sorten, deren billigstes Paket der Wert trägt.
 static func _affordable_pack_sorts(weights: Dictionary, ware: int, _dice := false) -> Array:
 	var out: Array = []
 	for pack_sort: String in weights:
@@ -449,33 +450,34 @@ static func _pick_pack_sort(weights: Dictionary, ware: int, _dice := false) -> S
 			return pack_sort
 	return String(sorts.back())
 
-## Das gewonnene KARTEN-PAKET: die beste bezahlbare Güte.
-## Je Güte einmal gebaut, damit Knopf, Grube und Abrechnung dasselbe meinen.
+## Das gewonnene KARTEN-PAKET: die beste bezahlbare Seltenheit.
+## Je Seltenheit einmal gebaut, damit Knopf, Grube und Abrechnung dasselbe meinen.
 func reward_card_pack(factor: float = 1.0) -> CardPack:
 	if payout_kind != Payout.CARD_PACK:
 		return null
-	var quality := reward_card_quality(reward_card_pack_sort, payout_value(factor))
-	var key := Vector2i(quality, 0)
+	var rarity := reward_pack_rarity(reward_card_pack_sort, payout_value(factor))
+	var key := Vector2i(rarity, 0)
 	if not _card_packs.has(key):
-		_card_packs[key] = CardPack.make(reward_card_pack_sort, quality)
+		_card_packs[key] = CardPack.make(reward_card_pack_sort, rarity)
 	return _card_packs[key]
 
-## Die beste Güte eines Karten-Pakets bis zu diesem Wert; keine: Standard.
-static func reward_card_quality(pack_sort: String, value: int) -> int:
-	var best := CardPack.QUALITY_STANDARD
-	for pack_quality in CardPack.qualities_of(pack_sort):
-		if CardPack.price_of(pack_sort, pack_quality) <= value:
-			best = pack_quality
+## Die beste Seltenheit eines Pakets bis zu diesem Wert; keine: die billigste.
+static func reward_pack_rarity(pack_sort: String, value: int) -> int:
+	var known := CardPack.rarities_of(pack_sort)
+	var best := known[0]
+	for pack_rarity in known:
+		if CardPack.price_of(pack_sort, pack_rarity) <= value:
+			best = pack_rarity
 	return best
 
-## Das gewonnene SEELEN-PAKET (Payout.DICE_PACK): die beste bezahlbare Güte. Je Güte einmal gebaut.
+## Das gewonnene SEELEN-PAKET (Payout.DICE_PACK): die beste bezahlbare Seltenheit, je einmal gebaut.
 func reward_soul_pack(factor: float = 1.0) -> CardPack:
 	if payout_kind != Payout.DICE_PACK:
 		return null
-	var quality := reward_card_quality(CardPack.SORT_SOUL, payout_value(factor))
-	var key := Vector2i(quality, 1)
+	var rarity := reward_pack_rarity(CardPack.SORT_SOUL, payout_value(factor))
+	var key := Vector2i(rarity, 1)
 	if not _card_packs.has(key):
-		_card_packs[key] = CardPack.make(CardPack.SORT_SOUL, quality)
+		_card_packs[key] = CardPack.make(CardPack.SORT_SOUL, rarity)
 	return _card_packs[key]
 
 static func _affordable_ids(ids: Array, ware: int, catalysts: bool) -> Array:

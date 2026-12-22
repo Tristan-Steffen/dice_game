@@ -88,7 +88,7 @@ func test_the_factory_finish_pays_only_bare_dice():
 func test_the_factory_finish_asks_only_material_and_soul():
 	var ids := _ids([Charm.FACTORY_FINISH])
 	assert_eq(Charm.factory_finish().description,
-		"Würfel ohne Material und Essenz: +15 Basispunkte.")
+		"Würfel ohne Material und Seele: +15 Basispunkte.")
 	assert_eq(CharmEffects.FACTORY_FINISH_BASE, 15)
 	var quartz := _m([DieMaterial.QUARTZ, ""])
 	assert_eq(CharmEffects.die_charm_base_at(0, 0, DiceScoring.TWO_KIND, _d([5, 5]), ids, {}, _p([0, 1]),
@@ -245,6 +245,10 @@ func test_the_light_pillar_fans_every_other_die_with_its_value():
 		"nie die Säule selbst")
 	assert_eq(EssenceEffects.extra_activations(1, order, sets, NO_CHARMS), 0,
 		"ohne Werte kein Vergleich")
+
+func test_the_light_pillar_compares_the_digit():
+	assert_eq(EssenceEffects.extra_activations(1, _p([0, 1]), {0: Essence.LIGHT_PILLAR}, NO_CHARMS, _d([16, 26])),
+		EssenceEffects.LIGHT_PILLAR_ACTIVATIONS, "16 und 26 bilden ein Paar")
 
 func test_the_ice_mirror_doubles_the_pillar():
 	var order := _p([0, 1])

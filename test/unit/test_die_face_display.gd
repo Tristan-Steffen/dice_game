@@ -141,11 +141,12 @@ func test_only_level_three_moves():
 		display.apply_definition(_leveled(0, DieMaterial.GOLD, level))
 		assert_eq(DieFaceDisplay.inlay_moves(_inlay(display, 0)), level == DieMaterial.MAX_LEVEL,
 			"Stufe %d" % level)
-	# Im Shader rechnet allein die innerste Terrasse der Stufe 3 mit der Zeit.
+	# Im Shader rechnet allein die Stufe 3 mit der Zeit: ihr Kreis, dessen Saum und Schein.
 	var code := DieFaceDisplay.INLAY_SHADER.code
 	assert_eq(code.count("TIME"), 1, "die Zeit liest nur eine Stelle")
 	assert_eq(code.count("moving(uv"), 1, "das bewegte Programm hat einen Aufruf")
 	assert_true(code.contains("if (tier == 3) {\n\t\tcol = moving(uv"), "und der hängt an Stufe 3")
+	assert_true(code.contains("if (level >= 3) {\n\t\tlight = medal_light("), "Saum und Schein ebenso")
 
 func test_every_inlay_is_opaque():
 	assert_false(DieFaceDisplay.INLAY_SHADER.code.contains("ALPHA"), "auch Glas deckt")
@@ -166,8 +167,20 @@ func test_the_terraces_have_the_decided_size():
 	var inlay := Rect2(0.0, 0.0, 1.0, 1.0)
 	var top := DieMaterial.terrace_rect(inlay, 3)
 	var mid := DieMaterial.terrace_rect(inlay, 2)
-	assert_almost_eq(top.get_area(), 0.5, 0.01, "Stufe 3 deckt etwa die halbe Einlage")
-	assert_almost_eq(mid.size.x, (top.size.x + 1.0) * 0.5, 0.01, "Stufe 2 liegt mittig zwischen ihr und dem Rand")
+	assert_almost_eq(top.size.x, 0.75, 0.001, "der Kreis trägt drei Stellen")
+	assert_almost_eq(mid.size.x, 0.96, 0.001, "das Achteck reicht fast bis an den Rand")
+	var shapes := [4, 8, 32]
+	for tier in range(1, DieMaterial.MAX_LEVEL + 1):
+		var outline := DieMaterial.terrace_outline(inlay, tier)
+		assert_eq(outline.size(), shapes[tier - 1], "jede Stufe hat ihre eigene Form")
+		var box := Rect2(outline[0], Vector2.ZERO)
+		for point in outline:
+			box = box.expand(point)
+		assert_almost_eq(box.size.x, DieMaterial.terrace_rect(inlay, tier).size.x, 0.01, "so breit wie ihr Rahmen")
+	for material in DieMaterial.all():
+		var plate := material.tint_at(2)
+		assert_lt(DieMaterial.tier_color(plate, 2, 3, material.under).v, plate.v, "unter dem Kreis liegt das Achteck dunkel")
+		assert_eq(DieMaterial.tier_color(plate, 2, 2, material.under), plate)
 	assert_eq(top.get_center(), inlay.get_center(), "mittig")
 	assert_eq(DieMaterial.terrace_rect(inlay, 1), inlay, "Stufe 1 ist die ganze Einlage")
 

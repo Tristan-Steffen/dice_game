@@ -140,9 +140,9 @@ func test_the_scored_set_stays_its_own_list():
 	assert_eq(participating.size(), 2)
 	assert_eq(scored.size(), 3)
 
-func test_the_quintessence_borrows_the_always_scored_rule():
-	var sets := EssenceEffects.effective_sets({0: Essence.QUINTESSENCE, 1: Essence.KRYPTON})
-	assert_true(EssenceEffects.always_scored_of(sets, 0), "die geborgte Seele zählt auch immer mit")
+func test_the_quintessence_never_borrows_the_always_scored_rule():
+	var sets := EssenceEffects.effective_sets({0: Essence.QUINTESSENCE, 1: Essence.KRYPTON}, _p([0, 1]))
+	assert_false(EssenceEffects.always_scored_of(sets, 0), "sie borgt erst, wenn sie gewertet ist")
 	assert_true(EssenceEffects.always_scored_of(sets, 1))
 	assert_false(EssenceEffects.always_scored_of({}, 0))
 
@@ -283,7 +283,7 @@ func test_the_mult_store_never_counts_a_crit():
 	# Der Krit vervielfacht den laufenden Mult der ganzen Hand - gespeichert wird
 	# nur, was DIESER Würfel selbst dazugelegt hat (hier: Halogens +5).
 	var essences := {0: [Essence.PHOSPHORESCENCE, Essence.HALOGEN, Essence.XENON] as Array[String]}
-	var ctx := {DiceScoring.CTX_ESSENCE_SET: essences}
+	var ctx := {DiceScoring.CTX_ESSENCES: essences}
 	var breakdown := ScoreBreakdown.build(DiceScoring.TWO_KIND, _p([4, 4]), NO_CHARMS, false,
 		_m(["", ""]), {}, ctx)
 	var step: Dictionary = breakdown["die_steps"][0]
@@ -323,11 +323,9 @@ func test_the_glaze_brush_grants_a_level_two_stamp_on_a_capped_face():
 		assert_eq(StampNet.cell_level(cell), 2, "auf Stufe 2")
 
 func test_alkahest_widens_the_quintessence_to_the_whole_hand():
-	var run := GameRun.new()
-	assert_false(RoundEngine.quintessence_whole_hand(run))
-	run.owned_charms.append(Charm.alkahest())
-	assert_true(RoundEngine.quintessence_whole_hand(run))
+	assert_false(EssenceEffects.borrows_whole_hand(NO_CHARMS))
+	assert_true(EssenceEffects.borrows_whole_hand(_ids([Charm.ALKAHEST])))
 	var lying := {0: Essence.QUINTESSENCE, 4: Essence.XENON, 5: Essence.AURORA}
-	var borrowed := EssenceEffects.set_at(EssenceEffects.effective_sets(lying, true), 0)
+	var borrowed := EssenceEffects.set_at(EssenceEffects.effective_sets(lying, _p([0, 3, 4, 5]), true), 0)
 	assert_true(borrowed.has(Essence.XENON), "die ganze Hand zählt")
 	assert_false(borrowed.has(Essence.AURORA), "die Unikat-Sperre gilt weiter")

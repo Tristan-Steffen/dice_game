@@ -1,8 +1,7 @@
 class_name Essence
 extends Resource
-## Die Seele eines Würfels: ein Leuchtgas, beim Guss in der Schale versiegelt.
-## Sie ist ANGEBOREN - kein Auftragen, kein Entfernen, kein Tauschen. Die einzige
-## Quelle ist der Kauf eines Würfels, der sie schon trägt (DiceOffer/Pack/Slot).
+## Die Seele eines Würfels: ein Leuchtgas in der Schale. Sie kommt als
+## Seelen-Karte an der Prägebank auf den Würfel und ersetzt dessen alte.
 ## Nur Anzeige-Infos; die Wirkung löst EssenceEffects über die id auf. ids sind
 ## Konstanten, damit Tippfehler Compilerfehler sind.
 ##
@@ -76,7 +75,7 @@ const NONE := ""
 @export var rarity: Rarity = Rarity.COMMON
 ## Kantenglühen des Würfels - essenzlose Würfel glühen nicht.
 @export var glow: Color = Color.WHITE
-## Nur im Schwarzmarkt zu haben (nie im normalen Shop, nie in Paketen).
+## Nur im Seelen-Paket „Hinterzimmer“ des Schwarzmarkts.
 @export var secret: bool = false
 ## Unikat: höchstens ein Exemplar im Pool, danach nicht mehr im Angebot.
 @export var unique: bool = false
@@ -126,8 +125,8 @@ static func xenon() -> Essence:
 
 static func nitrogen() -> Essence:
 	return _make(NITROGEN, "Stickstoff",
-		"Verliert eine Seite Augen, verliert sie 3 weniger.",
-		"Seiten verlieren 3 Augen weniger", Rarity.COMMON, Color(0.88, 0.93, 0.98))
+		"Verliert eine Seite Augen, verliert sie nur die Hälfte, mindestens 3 weniger.",
+		"Seiten verlieren nur halb so viele Augen", Rarity.COMMON, Color(0.88, 0.93, 0.98))
 
 static func oxygen() -> Essence:
 	return _make(OXYGEN, "Sauerstoff",
@@ -141,8 +140,8 @@ static func hydrogen() -> Essence:
 
 static func sodium_vapor() -> Essence:
 	return _make(SODIUM_VAPOR, "Natriumdampf",
-		"+$1 je Mitwürfel.",
-		"+$1 je Mitwürfel", Rarity.COMMON, Color(1.0, 0.65, 0.25))
+		"+$3 je Mitwürfel.",
+		"+$3 je Mitwürfel", Rarity.COMMON, Color(1.0, 0.65, 0.25))
 
 static func firedamp() -> Essence:
 	return _make(FIREDAMP, "Grubengas",
@@ -156,8 +155,8 @@ static func acetylene() -> Essence:
 
 static func scar() -> Essence:
 	return _make(SCAR, "Narbe",
-		"Fumble mit ihm: obere Seite dauerhaft +1.",
-		"Fumble: obere Seite +1", Rarity.COMMON, Color(0.85, 0.45, 0.5))
+		"Fumble mit ihm: alle Seiten dauerhaft +3.",
+		"Fumble: alle Seiten +3", Rarity.COMMON, Color(0.85, 0.45, 0.5))
 
 # --- Phänomene --------------------------------------------------------------------
 
@@ -188,8 +187,8 @@ static func ball_lightning() -> Essence:
 
 static func solar_wind() -> Essence:
 	return _make(SOLAR_WIND, "Sonnenwind",
-		"+1 Auslösung je Essenz-Würfel vor ihm.",
-		"+1 Auslösung je Essenz vor ihm", Rarity.EPIC, Color(1.0, 0.85, 0.45))
+		"+1 Auslösung je Würfel mit Seele vor ihm.",
+		"+1 Auslösung je Seele vor ihm", Rarity.EPIC, Color(1.0, 0.85, 0.45))
 
 static func photon_gas() -> Essence:
 	return _make(PHOTON_GAS, "Photonengas",
@@ -201,12 +200,12 @@ static func ozone() -> Essence:
 		"Krit ×(1 + Krits davor).",
 		"Krit ×(1 + Krits davor)", Rarity.EPIC, Color(0.78, 0.65, 0.95))
 
-## Quintessenz: der fünfte Stoff - sie borgt sich die Seelen ihrer direkten
-## Nachbarn. Legendär und damit Unikat, also gibt es nie den Fall
+## Quintessenz: der fünfte Stoff - beim Zählen borgt sie die Seelen der Würfel direkt
+## links und rechts in der Reihe. Legendär und damit Unikat, also gibt es nie den Fall
 ## "Quintessenz kopiert Quintessenz".
 static func quintessence() -> Essence:
 	return _make(QUINTESSENCE, "Quintessenz",
-		"Trägt zusätzlich die Essenzen ihrer direkten Nachbarn links und rechts.",
+		"Gewertet: trägt zusätzlich die Seelen der gewerteten Würfel direkt links und rechts in der Reihe.",
 		"borgt die Nachbar-Seelen", Rarity.LEGENDARY, Color(0.85, 0.9, 1.0))
 
 ## Polarlicht: der einzige Joker des Spiels - Legendär und damit Unikat, worauf
@@ -223,8 +222,8 @@ static func radiation_pressure() -> Essence:
 
 static func cyanide() -> Essence:
 	return _make(CYANIDE, "Zyanidgas",
-		"+$2 je eigener Gold-Seite.",
-		"+$2 je eigener Gold-Seite", Rarity.RARE, Color(0.75, 0.9, 0.3))
+		"+$4 je eigener Gold-Seite.",
+		"+$4 je eigener Gold-Seite", Rarity.RARE, Color(0.75, 0.9, 0.3))
 
 static func xray() -> Essence:
 	return _make(XRAY, "Röntgenlicht",
@@ -248,8 +247,8 @@ static func cherenkov() -> Essence:
 
 static func shooting_star() -> Essence:
 	return _make(SHOOTING_STAR, "Sternschnuppe",
-		"Erste Auslösung der Runde: Krit ×4.",
-		"einmal je Runde Krit ×4", Rarity.RARE, Color(1.0, 0.95, 0.75))
+		"Erste genommene Hand der Runde: einmal Krit ×4.",
+		"erste Hand der Runde: Krit ×4", Rarity.RARE, Color(1.0, 0.95, 0.75))
 
 static func foxfire() -> Essence:
 	return _make(FOXFIRE, "Fuchsfeuer",
@@ -263,13 +262,13 @@ static func black_light() -> Essence:
 
 static func volcanic_lightning() -> Essence:
 	return _make(VOLCANIC_LIGHTNING, "Vulkanblitz",
-		"Jede Auslösung: Krit ×(1 + Fumbles der Runde).",
-		"kritet ×(1 + Fumbles der Runde)", Rarity.EPIC, Color(1.0, 0.5, 0.15))
+		"Jede Auslösung: Krit ×(1 + 2 je Fumble der Runde).",
+		"kritet ×(1 + 2 je Fumble der Runde)", Rarity.EPIC, Color(1.0, 0.5, 0.15))
 
 static func light_pillar() -> Essence:
 	return _make(LIGHT_PILLAR, "Lichtsäule",
-		"Mitwürfel mit gleicher Augenzahl: +2 Auslösungen.",
-		"Gleichzahlen lösen +2× aus", Rarity.EPIC, Color(0.92, 0.97, 1.0))
+		"Mitwürfel mit gleicher Endziffer: +2 Auslösungen.",
+		"gleiche Endziffern lösen +2× aus", Rarity.EPIC, Color(0.92, 0.97, 1.0))
 
 static func midnight_sun() -> Essence:
 	return _make(MIDNIGHT_SUN, "Mitternachtssonne",
@@ -283,8 +282,8 @@ static func background_radiation() -> Essence:
 
 static func gamma_burst() -> Essence:
 	return _secret(_make(GAMMA_BURST, "Gammablitz",
-		"Erste Wertung der Runde: Krit ×10.",
-		"Erstwertung der Runde kritet ×10", Rarity.LEGENDARY, Color(0.9, 0.8, 1.0)))
+		"Erste genommene Hand der Runde: jede Auslösung Krit ×10.",
+		"erste Hand der Runde: kritet ×10", Rarity.LEGENDARY, Color(0.9, 0.8, 1.0)))
 
 static func antimatter() -> Essence:
 	return _secret(_make(ANTIMATTER, "Antimaterie",

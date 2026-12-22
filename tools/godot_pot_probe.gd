@@ -50,8 +50,7 @@ func _fill(money: int, energy: int, goods: int) -> void:
 
 func _readout() -> void:
 	var counter := game.get("pot_counter") as PotCounterBody
-	print("PROBE zählleiste hebel=%s wert=%s selten=%s hauptgewinn=%s" % [counter.lever_label(),
-		counter.digits("value"), "", ""])
+	print("PROBE zählleiste wert=%s" % counter.digits("value"))
 
 func _play() -> void:
 	await _wait(2.5)

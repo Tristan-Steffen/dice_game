@@ -11,6 +11,8 @@ const PICK := Color(1.0, 0.72, 0.15)
 const CANDIDATE := Color(0.35, 0.95, 0.5)
 const WORSE := Color(1.0, 0.42, 0.38)
 const PAD_SHARE := 0.04
+## Unter dem Brett ist die Höhe knapp.
+const PAD_SHARE_FLAT := 0.015
 ## Die Zeile unter der Matrix, als Anteil der Höhe.
 const FOOT_SHARE := 0.09
 ## Kopfzeile (Würfel-Nummern) in Zeilenhöhen; Spalten in Würfel-Spaltenbreiten: Ziffer, je
@@ -104,20 +106,39 @@ func die_count() -> int:
 
 ## Das Feld der Matrix samt Kopf, Ziffern-Spalte und Summe (lokal).
 func columns_rect() -> Rect2:
-	var pad := size.y * PAD_SHARE
+	var pad := _pad()
 	return Rect2(Vector2(pad, pad), Vector2(maxf(size.x - pad * 2.0, 1.0),
 		maxf(size.y * (1.0 - FOOT_SHARE) - pad * 2.0, 1.0)))
 
 ## Die Zeile Augen/Seelen/Material unter der Matrix (lokal).
 func foot_rect() -> Rect2:
-	var pad := size.y * PAD_SHARE
+	var pad := _pad()
 	var top := columns_rect().end.y
 	return Rect2(Vector2(pad, top), Vector2(maxf(size.x - pad * 2.0, 1.0), maxf(size.y - pad - top, 1.0)))
+
+## Die Spalten-Teilung des Bretts darüber: linker Rand (lokal) und Spaltenbreite; links < 0 = eigene.
+var _board_left := -1.0
+var _board_column := 0.0
+
+func set_board_columns(left: float, column: float) -> void:
+	_board_left = left
+	_board_column = column
+
+func _on_board() -> bool:
+	return _board_left >= 0.0 and _board_column > 0.0
+
+func _pad() -> float:
+	return size.y * (PAD_SHARE_FLAT if _on_board() else PAD_SHARE)
+
+func _columns_left() -> float:
+	return _board_left if _on_board() else columns_rect().position.x + _col_width() * LABEL_COLS
 
 func _row_height() -> float:
 	return columns_rect().size.y / (HEAD_ROWS + 10.0)
 
 func _col_width() -> float:
+	if _on_board():
+		return _board_column
 	return columns_rect().size.x / (LABEL_COLS + float(die_count()) + TOTAL_COLS)
 
 ## Die Zeile einer Ziffer über die Würfel-Spalten (lokal).
@@ -125,25 +146,25 @@ func digit_rect(digit: int) -> Rect2:
 	var field := columns_rect()
 	var high := _row_height()
 	var wide := _col_width()
-	return Rect2(Vector2(field.position.x + wide * LABEL_COLS,
+	return Rect2(Vector2(_columns_left(),
 		field.position.y + high * (HEAD_ROWS + float(digit))), Vector2(wide * float(die_count()), high))
 
 ## Die Ziffer links ihrer Zeile (lokal).
 func label_rect(digit: int) -> Rect2:
 	var line := digit_rect(digit)
-	return Rect2(Vector2(columns_rect().position.x, line.position.y), Vector2(_col_width() * LABEL_COLS, line.size.y))
+	return Rect2(Vector2(columns_rect().position.x, line.position.y), Vector2(line.position.x - columns_rect().position.x, line.size.y))
 
 ## Die Summe rechts ihrer Zeile (lokal).
 func total_rect(digit: int) -> Rect2:
 	var line := digit_rect(digit)
-	return Rect2(Vector2(line.end.x, line.position.y), Vector2(_col_width() * TOTAL_COLS, line.size.y))
+	return Rect2(Vector2(line.end.x, line.position.y), Vector2(columns_rect().end.x - line.end.x, line.size.y))
 
 ## Die Spalte eines Sitzes über alle Ziffern (lokal).
 func die_rect(seat: int) -> Rect2:
 	var field := columns_rect()
 	var high := _row_height()
 	var wide := _col_width()
-	return Rect2(Vector2(field.position.x + wide * (LABEL_COLS + float(seat)),
+	return Rect2(Vector2(_columns_left() + wide * float(seat),
 		field.position.y + high * HEAD_ROWS), Vector2(wide, high * 10.0))
 
 ## Das Nummernfeld über der Spalte eines Sitzes (lokal).

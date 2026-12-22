@@ -17,6 +17,14 @@ const U_PER_FACE := 11.0
 ## Fuge zwischen Streifen und Lager, in u.
 const DRUM_SHELF_GAP := 4.0
 ## Fuge zwischen Info-Schirm und Lager darunter, in u.
+## Die Matrix unter den Lesern: Luft darüber, Höhe (eine Zeile trägt noch lesbare Schrift), Überstand
+## links für die Ziffern und rechts für die Summen, beides in den Fugen des Bretts.
+const MATRIX_AIR_UNITS := 4.5
+const MATRIX_UNITS := 65.0
+const MATRIX_LEFT_UNITS := 8.4
+const MATRIX_RIGHT_UNITS := 8.4
+## ENDZIFFER ist ein Schalter neben der Matrix, schmaler als eine Handlung.
+const DIGITS_SHARE := 0.62
 const INFO_GAP := PressBenchView.COLUMN_GAP_UNITS
 ## Rückfall-Zelle des Lagers ohne gemeldete Würfelkante, in u.
 const CELL_FALLBACK_UNITS := 14.4
@@ -132,30 +140,39 @@ static func drum_layout(pool: Rect2, die_edge: float, u: float, pit_floor := 0.0
 	if pit_floor > 0.0:
 		store_y = maxf(pit_floor - size.y, store_y)
 	var store := Rect2(Vector2(pool.position.x, store_y), size)
-	# Steht der Info-Schirm unter den Tasten, liegt das Lager im Streifen rechts neben der Matrix.
+	var bounds := strip.merge(store)
+	# Der Grundriß im Spiel (Plan docs/plan_werkstatt_ordnung.md): links Vorrat und Lager, in der
+	# Mitte Brett, Leser und Matrix, rechts die Tasten. Lager, Matrix und FERTIG enden bündig.
 	var info: Rect2 = bank["info"]
 	if info.position.y < strip.position.y:
-		# Seine sechs Spalten stehen genau unter den sechs Spalten des Bretts.
 		var board: Rect2 = bank["board"]
-		var store_x := board.position.x - StampStoreView.MARGIN_X * StampStoreView.px_per_world(cell)
-		# Unten bündig mit der Hub-Kante (pit_floor), nie höher als der Streifen.
-		store = Rect2(Vector2(store_x, maxf(pit_floor - size.y, strip.position.y)), size)
-		# Die Matrix reicht dann von knapp unter dem Vorrat bis zur Unterkante des Lagers.
-		var top := pool.end.y + u * PressBenchView.MATRIX_GAP_UNITS
-		var matrix := Rect2(Vector2(pool.position.x, top), Vector2(pool.size.x, maxf(store.end.y - top, 1.0)))
+		var press: Rect2 = bank["press"]
+		var gap := u * INFO_GAP
+		var lips: Rect2 = (bank["lips"] as Array)[0]
+		var matrix_y := lips.end.y + u * MATRIX_AIR_UNITS
+		var store_top := pool.end.y + u * PressBenchView.MATRIX_GAP_UNITS
+		var floor_y := maxf(maxf(pit_floor, matrix_y + u * MATRIX_UNITS), store_top + size.y)
+		store = Rect2(Vector2(pool.position.x, floor_y - size.y), size)
+		var matrix_x := board.position.x - u * MATRIX_LEFT_UNITS
+		var matrix := Rect2(matrix_x, matrix_y, board.end.x + u * MATRIX_RIGHT_UNITS - matrix_x, floor_y - matrix_y)
 		bank["matrix"] = matrix
-		bank["area"] = (bank["area"] as Rect2).merge(matrix)
-		strip = strip.merge(matrix)
-		# Der Info-Schirm steht unter den Tasten über dem Lager und endet rechts bündig mit ihm.
-		var info_end := maxf(store.position.y - u * INFO_GAP, info.position.y + 1.0)
-		var info_w := maxf(store.end.x - info.position.x, 1.0)
-		bank["info"] = Rect2(info.position.x, info.position.y, info_w, info_end - info.position.y)
-	# Das Fenster trägt den Info-Schirm nur ab der Oberkante des Streifens.
-	var info_now: Rect2 = bank["info"]
-	var info_top := maxf(info_now.position.y, strip.position.y)
-	var bounds := strip.merge(store)
-	if info_now.end.y > info_top:
-		bounds = bounds.merge(Rect2(info_now.position.x, info_top, info_now.size.x, info_now.end.y - info_top))
+		bank["matrix_left"] = board.position.x - matrix_x
+		var unload := Rect2(bank["digits"])
+		var digits := Rect2(press.position.x, matrix_y, press.size.x * DIGITS_SHARE, unload.size.y)
+		var done := Rect2(bank["done"])
+		done.position = Vector2(press.position.x, floor_y - done.size.y)
+		bank["discharge"] = unload
+		bank["digits"] = digits
+		bank["done"] = done
+		bank["keys"] = press.merge(unload)
+		var info_y := unload.end.y + gap
+		bank["info"] = Rect2(press.position.x, info_y, press.size.x, maxf(matrix_y - gap - info_y, 1.0))
+		strip = matrix
+		bank["strip"] = strip
+		bounds = store.merge(matrix)
+		bank["area"] = (bank["bench"] as Rect2).merge(matrix).merge(done)
+	else:
+		bounds = bounds.merge(info)
 	return {"stamp": bank["press"], "store": store, "store_window": store,
 		"store_cell": cell, "bank": bank, "equation": bank["area"], "bounds": bounds}
 

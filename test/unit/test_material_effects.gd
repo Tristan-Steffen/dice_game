@@ -572,19 +572,17 @@ func test_quartz_fires_the_face_again_in_the_score():
 	# Paar Fünfer, Quarz II auf Slot 0: die Seite zählt dreimal - (10 + 5 × 3 + 5) × 2.
 	var dice := _d([5, 5, 1, 2, 3, 6])
 	var mats := _m([DieMaterial.QUARTZ, "", "", "", "", ""])
-	var ctx := {DiceScoring.CTX_MATERIAL_LEVELS: {0: {"level": 2, "raw_level": 2}}}
+	var ctx := {DiceScoring.CTX_MATERIAL_LEVELS: {0: {"level": 2}}}
 	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, dice, NO_CHARMS, false, mats, {}, ctx), 60.0)
 	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, dice, NO_CHARMS, false, mats), 50.0, "Stufe 1: zweimal")
 	var breakdown := ScoreBreakdown.build(DiceScoring.TWO_KIND, dice, NO_CHARMS, false, mats, {}, ctx)
 	assert_eq(float(breakdown["total"]), 60.0, "die Schrittliste zählt dieselben Zündungen")
 	assert_eq(_firings(breakdown["die_steps"][0]).size(), 3)
 
-func test_quartz_counts_its_true_level_not_the_varnish():
-	# Firnis hebt die Wertung, die Zahl der Zündungen bleibt bei der echten Stufe.
-	var dice := _d([5, 5, 1, 2, 3, 6])
-	var mats := _m([DieMaterial.QUARTZ, "", "", "", "", ""])
-	var ctx := {DiceScoring.CTX_MATERIAL_LEVELS: {0: {"level": 2, "raw_level": 1}}}
-	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, dice, NO_CHARMS, false, mats, {}, ctx), 50.0)
+func test_varnish_lifts_the_quartz_too():
+	var ctx := {DiceScoring.CTX_MATERIAL_LEVELS: {0: {"level": 1}}, DiceScoring.CTX_ESSENCES: {0: Essence.VARNISH}}
+	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, _d([5, 5, 1, 2, 3, 6]), NO_CHARMS, false,
+		_m([DieMaterial.QUARTZ, "", "", "", "", ""]), {}, ctx), 60.0)
 
 func test_quartz_stacks_with_a_retrigger_charm():
 	assert_eq(MaterialEffects.face_trigger_count(6, _ids([Charm.RABBITS_FOOT]),

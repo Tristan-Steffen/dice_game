@@ -25,8 +25,8 @@ func test_a_spread_carries_charms_and_four_places() -> void:
 
 func test_every_place_holds_its_lane() -> void:
 	assert_eq(GameRun.SHOP_PACK_LANES.size(), GameRun.SHOP_PACK_PLACES)
-	assert_eq(GameRun.shop_pack_kind_for(0), GameRun.LANE_CARDS)
-	assert_eq(GameRun.shop_pack_kind_for(1), GameRun.LANE_CARDS)
+	assert_eq(GameRun.shop_pack_kind_for(0), GameRun.LANE_NUMBERS)
+	assert_eq(GameRun.shop_pack_kind_for(1), GameRun.LANE_EXTRA)
 	assert_eq(GameRun.shop_pack_kind_for(2), GameRun.LANE_SOULS)
 	assert_eq(GameRun.shop_pack_kind_for(3), GameRun.LANE_MODULES)
 	for i in 30:
@@ -34,14 +34,14 @@ func test_every_place_holds_its_lane() -> void:
 		for seat in spread.packs.size():
 			var pack: Resource = spread.packs[seat]
 			if pack is Pack:
-				assert_eq(GameRun.shop_pack_kind_for(seat), GameRun.LANE_CARDS, "Sonder nur in Kartenbahnen")
+				assert_eq(GameRun.shop_pack_kind_for(seat), GameRun.LANE_EXTRA, "Sonder nur in der zweiten Bahn")
 				continue
 			assert_eq(GameRun.pack_kind_of(pack), GameRun.shop_pack_kind_for(seat), "Platz %d" % seat)
 			if seat == 2:
 				assert_true((pack as CardPack).is_soul(), "die dritte Bahn führt Seelen-Pakete")
 
 func test_a_special_replaces_an_occupied_card_lane() -> void:
-	run.round_number = GameRun.TIER_MAX * GameRun.ROUNDS_PER_TIER
+	run.bosses_beaten = GameRun.TIER_MAX
 	var found := 0
 	for i in 80:
 		var spread := ShopStock.roll(run)
@@ -50,7 +50,7 @@ func test_a_special_replaces_an_occupied_card_lane() -> void:
 		for seat in spread.packs.size():
 			if spread.packs[seat] is Pack:
 				specials += 1
-				assert_eq(GameRun.shop_pack_kind_for(seat), GameRun.LANE_CARDS, "nur eine Kartenbahn")
+				assert_eq(GameRun.shop_pack_kind_for(seat), GameRun.LANE_EXTRA, "nur die zweite Bahn")
 		assert_lte(specials, 1, "höchstens ein Sonderposten")
 		found += specials
 	assert_gt(found, 0, "auf hoher Stufe liegt einer aus")
@@ -67,7 +67,7 @@ func test_prices_follow_the_old_formulas() -> void:
 	var souls := ShopStock.roll_pack(run, GameRun.LANE_SOULS)
 	assert_eq(ShopStock.pack_price(run, souls),
 		run.shop_price(CharmEffects.pack_price(souls.get("price"), "", ids)))
-	var cards := CardPack.roll_shop(null, run.shop_card_pack_quality_weights())
+	var cards := CardPack.roll_shop(CardPack.SORT_NUMBER, run.shop_tier())
 	assert_eq(ShopStock.pack_price(run, cards),
 		run.shop_price(CharmEffects.pack_price(cards.price, "", ids)))
 	var modules := ModulePack.roll_shop(null, run.shop_module_pack_grade_weights())

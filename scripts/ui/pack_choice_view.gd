@@ -830,19 +830,16 @@ func _idle_panel() -> Dictionary:
 	out["lines"] = ["Ungewähltes verfällt.", pack_line()]
 	return out
 
-## Das Schild: Sorte und Güte, die Zahl als eigene Ziffer dahinter - „6er“ las in der
+## Das Schild: Sorte und Seltenheit, die Zahl als eigene Ziffer dahinter - „6er“ las in der
 ## Disketten-Schrift wie „GER“.
 func plate_name() -> String:
 	if choice == null:
 		return ""
 	if not (choice.pack is CardPack):
 		return choice.display_name
-	var sort := CardPack.sort_name((choice.pack as CardPack).sort)
-	if choice.quality != CardPack.QUALITY_STANDARD:
-		sort += " " + CardPack.quality_name(choice.quality)
-	return "%s · %d Stempel" % [sort, choice.option_count()]
+	return "%s · %d Stempel" % [choice.display_name, choice.option_count()]
 
-## Die Paket-Zeile: Name samt Güte.
+## Die Paket-Zeile: Name samt Seltenheit.
 func pack_line() -> String:
 	if choice == null:
 		return ""

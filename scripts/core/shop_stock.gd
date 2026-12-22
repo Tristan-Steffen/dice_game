@@ -10,18 +10,23 @@ class Spread:
 
 	var charm_options: Array[Charm] = []
 	var charm_bought: Array[bool] = []
+	## GEHALTENE Ware übersteht Nachschub und Besuche, bis sie gekauft oder losgelassen wird.
+	var charm_held: Array[bool] = []
 	## Die vier PAKET-PLÄTZE in ihren Bahnen (GameRun.SHOP_PACK_LANES), index-treu:
 	## CardPack (auch das Seelen-Paket), ModulePack oder die einzelne Sonder-Karte (Pack). Verkauft = Lücke.
 	var packs: Array[Resource] = []
 	var pack_prices: Array[int] = []
 	var pack_bought: Array[bool] = []
+	var pack_held: Array[bool] = []
 	## Das Patch-Feld: drei Patches für die eigenen Expansions; ein Kauf leert es bis zum Nachschub.
 	var patches: Array[Patch] = []
 	var patch_prices: Array[int] = []
 	var patch_sold := false
+	var patch_held := false
 
 ## Frisches Regal. Die Reihenfolge der Zufalls-Aufrufe ist Teil der Regel.
-static func roll(run: GameRun) -> Spread:
+## keep = das stehende Regal: was darin gehalten liegt, bleibt auf seinem Platz.
+static func roll(run: GameRun, keep: Spread = null) -> Spread:
 	var spread := Spread.new()
 	# Besitz SPERRT: was im Dock steht, liegt nicht noch einmal aus; Essenz-Charms
 	# nur, wenn ihre Seele im Pool steckt.
@@ -30,6 +35,10 @@ static func roll(run: GameRun) -> Spread:
 		Charm.offerable(Charm.all(), run.pool_essence_ids()), owned)
 	var rarity_factors := {}
 	var charm_slots := run.shop_charm_slots()
+	var held := held_charms(run, keep)
+	var fresh := available.filter(func(charm: Charm) -> bool:
+		return not held.values().any(func(kept: Charm) -> bool: return kept.id == charm.id))
+	available.assign(fresh)
 	var rarity_tier := run.shop_rarity_tier()
 	# Raritäts-Schub: der erste Platz zieht einen Charm ab der Mindest-Rarität der Stufe.
 	if rarity_tier >= 1 and charm_slots > 0:
@@ -44,24 +53,58 @@ static func roll(run: GameRun) -> Spread:
 		available.erase(pick)
 	spread.charm_bought.resize(spread.charm_options.size())
 	spread.charm_bought.fill(false)
+	spread.charm_held.resize(spread.charm_options.size())
+	spread.charm_held.fill(false)
+	for i: int in held:
+		if i < spread.charm_options.size():
+			spread.charm_options[i] = held[i]
+			spread.charm_held[i] = true
+		else:
+			spread.charm_options.append(held[i])
+			spread.charm_bought.append(false)
+			spread.charm_held.append(true)
 
 	# Jeder Paket-Platz würfelt ein Paket SEINER Bahn.
 	for seat in run.shop_pack_places():
 		spread.packs.append(roll_pack(run, GameRun.shop_pack_kind_for(seat)))
 	spread.pack_bought.resize(spread.packs.size())
 	spread.pack_bought.fill(false)
-	var card_seats: Array[int] = []
-	for seat in spread.packs.size():
-		if GameRun.shop_pack_kind_for(seat) == GameRun.LANE_CARDS:
-			card_seats.append(seat)
-	# Sonderposten ERSETZT einen zufälligen belegten KARTEN-Platz.
-	if not card_seats.is_empty() and randf() < run.shop_special_chance():
-		spread.packs[card_seats[randi_range(0, card_seats.size() - 1)]] = Pack.roll_special_pack()
+	# Der einzelne Sonderposten ERSETZT das Paket der zweiten Bahn.
+	var extra := GameRun.SHOP_PACK_LANES.find(GameRun.LANE_EXTRA)
+	if extra < spread.packs.size() and randf() < run.shop_special_chance():
+		spread.packs[extra] = Pack.roll_special_pack()
+	spread.pack_held.resize(spread.packs.size())
+	spread.pack_held.fill(false)
+	if keep != null:
+		for seat in mini(spread.packs.size(), keep.packs.size()):
+			if is_held(keep.pack_held, seat) and not keep.pack_bought[seat]:
+				spread.packs[seat] = keep.packs[seat]
+				spread.pack_held[seat] = true
 	for pack in spread.packs:
 		spread.pack_prices.append(pack_price(run, pack))
 	# Zuletzt gewürfelt, damit gleiche Seeds ohne Expansion dasselbe Regal behalten.
 	roll_patches(run, spread)
+	if keep != null and keep.patch_held and not keep.patch_sold and not keep.patches.is_empty():
+		spread.patches = keep.patches
+		spread.patch_held = true
+		spread.patch_prices.clear()
+		for patch in spread.patches:
+			spread.patch_prices.append(patch_price(run, patch))
 	return spread
+
+static func is_held(marks: Array[bool], index: int) -> bool:
+	return index >= 0 and index < marks.size() and marks[index]
+
+## Die gehaltenen, noch käuflichen Charms (Platz -> Charm); inzwischen besessene fallen weg.
+static func held_charms(run: GameRun, keep: Spread) -> Dictionary:
+	var out := {}
+	if keep == null:
+		return out
+	var owned := run.owned_charm_ids()
+	for i in keep.charm_options.size():
+		if is_held(keep.charm_held, i) and not keep.charm_bought[i] and not owned.has(keep.charm_options[i].id):
+			out[i] = keep.charm_options[i]
+	return out
 
 ## Würfelt das Patch-Feld (Nachschub und Auslage); ohne Expansion bleibt es leer, ohne Zufall.
 static func roll_patches(run: GameRun, spread: Spread) -> void:
@@ -89,20 +132,19 @@ static func buy_patch(run: GameRun, spread: Spread, index: int, slot := -1) -> b
 	if not run.buy_patch(spread.patches[index], spread.patch_prices[index], slot):
 		return false
 	spread.patch_sold = true
+	spread.patch_held = false
 	return true
 
 ## Ein Paket der gewürfelten Art (GameRun.LANE_*).
 static func roll_pack(run: GameRun, lane: int) -> Resource:
 	match lane:
 		GameRun.LANE_SOULS:
-			return CardPack.make(CardPack.SORT_SOUL,
-				CardPack._pick_index(run.shop_card_pack_quality_weights(), null))
+			return CardPack.roll_shop(CardPack.SORT_SOUL, run.shop_tier())
 		GameRun.LANE_MODULES:
 			return ModulePack.roll_shop(null, run.shop_module_pack_grade_weights())
-	var card_pack := CardPack.roll_shop(null, run.shop_card_pack_quality_weights())
-	# Die vorderste Karte steht ab der Auslage fest: sie liegt sichtbar im Paket.
-	card_pack.front_card()
-	return card_pack
+		GameRun.LANE_EXTRA:
+			return CardPack.roll_extra(run.shop_tier())
+	return CardPack.roll_shop(CardPack.SORT_NUMBER, run.shop_tier())
 
 ## Ohne besessene Archetypen; ein leeres Ergebnis fällt auf den vollen Topf zurück.
 static func without_owned(pool: Array[Charm], owned: Array[String]) -> Array[Charm]:

@@ -52,13 +52,13 @@ const CATEGORIES := [CATEGORY_NUMBER, CATEGORY_MATERIAL]
 ## Konvention: Textur-Dateiname = Gravur-id (gold.jpg, ...).
 const TEXTURE_DIR := "res://assets/textures/engravings/"
 
-## Seltenheit -> Akzentfarbe (das Charm.RARITY_COLORS-Muster).
+## Seltenheit -> Akzentfarbe: die EINE Skala jeder Ware (Charm.RARITY_COLORS).
 const RARITY_COLORS := {
 	Rarity.COMMON: Color(0.78, 0.81, 0.88, 0.55),
-	Rarity.UNCOMMON: Color("#8be9fd"),
-	Rarity.RARE: Color("#ffd319"),
-	Rarity.EPIC: Color("#bd93f9"),
-	Rarity.LEGENDARY: Color("#ff79c6"),
+	Rarity.UNCOMMON: Color("#3ad17a"),
+	Rarity.RARE: Color("#3f6dff"),
+	Rarity.EPIC: Color("#a35cff"),
+	Rarity.LEGENDARY: Color("#ffc53d"),
 }
 
 @export var id: String = ""

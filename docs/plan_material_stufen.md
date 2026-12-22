@@ -1,6 +1,6 @@
 # Plan: Material-Stufen, Quarz, Runen entfallen
 
-Stand 2026-12-21: beschlossen und gebaut (Wellen A1, A2, B, C). Offen bleiben Abschnitt 5 und zwei Befunde der Sichtprobe: Gold Stufe 3 überstrahlt, und im 2D-Netz liest Stufe 2 bei kleinen Zellen als Doppelrand. Ersetzt die Veredelung (zwei Zustände, eigener Stempel) durch drei Stufen je Material und löst die Runen auf: Echo wird das Material Quarz, Schild und Ernte entfallen. `[U]` = geschätzt, ungemessen (der Simulator läuft nur auf Ansage). `[F]` = meine Festlegung, vom Spieler noch nicht bestätigt.
+Stand 2026-12-21: beschlossen und gebaut (Wellen A1, A2, B, C). Offen bleiben Abschnitt 5 und ein Befund der Sichtprobe: im 2D-Netz liest Stufe 2 bei kleinen Zellen als Doppelrand. Ersetzt die Veredelung (zwei Zustände, eigener Stempel) durch drei Stufen je Material und löst die Runen auf: Echo wird das Material Quarz, Schild und Ernte entfallen. `[U]` = geschätzt, ungemessen (der Simulator läuft nur auf Ansage). `[F]` = meine Festlegung, vom Spieler noch nicht bestätigt.
 
 ## 1. Warum
 - Veredeln braucht heute einen eigenen, einzelligen Sonderstempel. Mit Stufen wird jeder Material-Stempel zur Lage-Frage: möglichst viel Gleiches treffen, nichts Fremdes überschreiben.
@@ -55,7 +55,7 @@ Stufe-3-Stempel gibt es nicht; Stufe 3 entsteht nur durch Heben. Stufe 2 fällt 
 | Härteofen | „Seiten der Stufe 3 wirken doppelt.“ (Auszahlung, nie der Schwund) |
 | Vitrine | +2 / +4 / +6 Mult je oberer Material-Seite nach Stufe `[U]` |
 | Gütesiegel | „…immer eine Material-Seite der Stufe 2.“ |
-| Firnis | „Material-Seiten zählen eine Stufe höher“ (höchstens 3, nur in der Wertung) |
+| Firnis | „Material-Seiten zählen eine Stufe höher“ (höchstens 3, jedes Material, beim Zählen und Nehmen; die Stufe der Seite bleibt) |
 | Lasurpinsel | Firnis trifft Stufe 3: stattdessen ein Stempel desselben Materials, Stufe 2 |
 | Blutdiamant, Bernsteinzimmer, Goldschmied, Goldader, Knochenleim, Knochenmark, Glasbläserpfeife | unverändert, Aufschlag auf jede Stufe |
 | Midashandschuh | Gold Stufe 1; eine Gold-Seite bleibt, wie sie ist |
@@ -79,9 +79,9 @@ Stufe-3-Stempel gibt es nicht; Stufe 3 entsteht nur durch Heben. Stufe 2 fällt 
 
 ### 3.4 Aussehen: Terrassen (vom Spieler an der Sichtprobe entschieden, 2026-12-21)
 Vorlage ist die Attrappe `tools/godot_material_levels_probe.gd` (Bild `E:/Generated Images/Fumble/material_stufen_2026-12-21/terrassen.gif`); die Maße unten weichen von ihr ab und gelten.
-- **Die Stufe ist eine ZAHL von Terrassen**: Stufe 1 ist die flache Seite, Stufe 2 trägt eine erhabene Platte darauf, Stufe 3 eine zweite, kleinere auf der ersten. Wer das Material nie sah, zählt die Stufen ab.
-- **Maße**: die Terrasse der Stufe 3 bedeckt etwa die HÄLFTE der Seitenfläche (Kante ≈ 0,71 der Einlage), die der Stufe 2 liegt mittig zwischen ihr und dem Rand (Kante ≈ 0,85). Jede Terrasse hat außen einen Schlagschatten und innen einen hellen Grat, damit sie als Stufe liest.
-- **Jede Terrasse trägt die Oberfläche IHRER Stufe**, die Ringe darunter bleiben sichtbar: außen roh, dann veredelt, innen das Beste. NUR die innerste Terrasse der Stufe 3 bewegt sich, ruhig und stetig; Stufe 1 und 2 stehen still, auch als Ring einer Stufe-3-Seite.
+- **Die Stufe ist eine ZAHL von Terrassen**: und jede hat ihre FORM (entschieden 2026-12-22): Stufe 1 ist die flache quadratische Seite, Stufe 2 trägt ein Achteck darauf, Stufe 3 einen Kreis auf dem Achteck. In Spielgröße sind Ringe nur 1 bis 2 Pixel breit; die freien Ecken zeigen die Form.
+- **Maße**: das Achteck reicht fast bis an den Rand (0,96 der Einlage), der Kreis mißt 0,75 (Platz für drei Stellen). Unter dem Kreis liegt das Achteck dunkel (`under` je Material, Gold bronzen, Knochen warmbraun). Jede Terrasse hat außen einen Schlagschatten und innen einen hellen Grat, damit sie als Stufe liest.
+- **Jede Terrasse trägt die Oberfläche IHRER Stufe**, die Ringe darunter bleiben sichtbar: außen roh, dann veredelt, innen das Beste. NUR die Stufe 3 bewegt sich: die Oberfläche ihres Kreises, sein glühender Saum mit zwei kreisenden Funken und der atmende Schein auf dem dunklen Achteck (`aura`, entschieden 2026-12-22); Stufe 1 und 2 stehen still, auch als Ring einer Stufe-3-Seite.
 - **Dunkle Fuge** zwischen Würfelrahmen und Einlage, damit helle Materialien als Einlage lesen. Eine blanke Seite bleibt schwarzes Glas.
 - Fassungen an den Ecken (`die_dope_mount`), Glut-Leiter und Sättigungs-Stufe (`LEVEL_SATURATION`) entfallen: die Stufe liest allein über Terrassen und Oberfläche.
 
@@ -90,13 +90,13 @@ Vorlage ist die Attrappe `tools/godot_material_levels_probe.gd` (Bild `E:/Genera
 | Rubin | rauher dunkler Stein | geschliffene Facetten | feinere Facetten, ein Glanz kreist |
 | Bernstein | trübes Harz | klar, Licht aus der Mitte | helle Schlieren treiben |
 | Gold | gebürstet, stumpf | poliert, stehender Glanz | Spiegel, ein Glanz zieht durch |
-| Knochen | matt mit Maserung | poliertes Elfenbein | Perlmutt-Schimmer wandert |
+| Knochen | matt mit Poren und Haarrissen | poliertes Elfenbein | Perlmutt-Schimmer wandert |
 | Glas | mattiert | klar mit Reflex | Prisma, ein Regenbogen zieht |
 | Kupfer | fleckige Patina | poliert | Lichtpulse laufen schräg |
 | Quarz | milchig | geschliffene Facetten | Ringe laufen nach außen (Echo) |
 
-- Farben: Knochen Stufe 1 heller und wärmer als in der Attrappe (Bein, nicht Leder), Quarz Stufe 1 klar von Glas Stufe 1 getrennt (kälter, heller, ohne Blau-Sättigung) `[F]`. Der Abstands-Test der Materialien gilt für alle sieben in Stufe 1.
-- Dasselbe Zeichen überall: 3D-Seite, 2D-Netz, Karten und Riegel zeigen die Terrassen (in 2D als geschachtelte Quadrate derselben Maße); ein Stufe-2-Stempel zeigt seine Zelle mit einer Terrasse.
+- Farben: Knochen Stufe 1 heller und wärmer als in der Attrappe (Bein, nicht Leder), Quarz eisblau: heller und blasser als Glas, nie neutral (läge auf dem grauen Rahmen) und nie violett (Energie) `[F]`. Kein Glanz der Stufe 3 von Gold und Kupfer wird weiß, sonst verschluckt er die Ziffer. Der Abstands-Test der Materialien gilt für alle sieben in Stufe 1.
+- Dasselbe Zeichen überall: 3D-Seite, 2D-Netz, Karten und Riegel zeigen die Terrassen (in 2D als dieselben Formen, `DieMaterial.terrace_outline`); ein Stufe-2-Stempel zeigt seine Zelle mit einer Terrasse.
 - Die Regel „genau sechs Materialien, eine je Seite“ in `DieMaterial.all()` fällt: es sind sieben. Wer sich darauf stützt (Material-Stempel, Würfel-Ziehungen, Tests), wird geprüft. Quarz fällt als Stempel so selten wie bisher die Echo-Rune (`Rarity.RARE`) `[F]`.
 - Hover und Karten nennen die Wirkung der STUFE (`short_for(level)`), der Name trägt die Stufe.
 

@@ -12,6 +12,9 @@ const PAD := 10.0
 const TITLE_PX := 64
 const BODY_STEPS := [56, 50, 44, 38, 32, 26]
 const IDLE_PX := 84
+## Mit Stand-Zeile rückt der Titel nach oben und wird kleiner.
+const IDLE_TIGHT_PX := 60
+const STATUS_PX := 50
 const VIOLET := Color(0.75, 0.35, 1.0)
 const BG := Color(0.012, 0.01, 0.03)
 ## Die Würfel-Karte ist so breit wie in der Werkstatt-Auskunft, gemessen an ihrer Höhe.
@@ -25,6 +28,7 @@ var _title: Label
 var _body: Label
 var _idle: Label
 var _idle_sub: Label
+var _idle_status: Label
 const IDLE_SUB := "Zeiger auf ein Fach"
 var _hint: Label
 var _price: Label
@@ -52,6 +56,11 @@ func _init() -> void:
 	_idle_sub.position = Vector2(0.0, size.y * 0.58)
 	_idle_sub.size = Vector2(size.x, size.y * 0.3)
 	_idle_sub.text = IDLE_SUB
+	_idle_status = _label(STATUS_PX, CasinoStyle.CREAM)
+	_idle_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_idle_status.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_idle_status.position = Vector2(PAD, size.y * 0.72)
+	_idle_status.size = Vector2(size.x - PAD * 2.0, size.y * 0.26)
 	_idle.text = SecretShopView.IDLE_TITLE
 	_title = _label(TITLE_PX, CasinoStyle.GOLD)
 	_body = _label(BODY_STEPS[0], CasinoStyle.CREAM)
@@ -100,6 +109,7 @@ func show_info(data: Dictionary, face := -1) -> void:
 	_key = key
 	_idle.visible = false
 	_idle_sub.visible = false
+	_idle_status.visible = false
 	_drop_net()
 	var width := size.x - PAD * 2.0
 	if net != null:
@@ -175,18 +185,33 @@ static func body_px(text: String, room: Vector2) -> int:
 			return px
 	return BODY_STEPS[BODY_STEPS.size() - 1]
 
-## Die Ruhe-Zeilen (Titel groß, darunter eine Zeile); gezeigt, sobald nichts überfahren ist.
-func show_idle(title: String, sub: String, sub_color := HINT_COLOR) -> void:
-	var key := title + "|" + sub + "|" + sub_color.to_html()
+## Die Ruhe-Zeilen (Titel groß, darunter eine Zeile, unten der Stand); gezeigt, sobald nichts überfahren ist.
+func show_idle(title: String, sub: String, sub_color := HINT_COLOR, status := "") -> void:
+	var key := title + "|" + sub + "|" + sub_color.to_html() + "|" + status
 	if key == _idle_key:
 		return
 	_idle_key = key
+	var tight := status != ""
+	_idle.size.y = size.y * (0.3 if tight else 0.72)
+	_idle.add_theme_font_size_override("font_size", IDLE_TIGHT_PX if tight else IDLE_PX)
+	_idle_sub.position.y = size.y * (0.32 if tight else 0.58)
+	_idle_sub.size.y = size.y * (0.38 if tight else 0.3)
+	_idle_status.text = status
+	_idle_status.add_theme_font_size_override("font_size", _line_px(status, STATUS_PX, _idle_status.size.x))
 	_idle.text = title
 	_idle_sub.text = sub
 	_idle_sub.add_theme_color_override("font_color", sub_color)
 	_idle_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var px := body_px(sub, _idle_sub.size) if sub.length() > 40 else HINT_PX + 4
 	_idle_sub.add_theme_font_size_override("font_size", px)
+
+## Der größte Grad, in dem eine Zeile ohne Umbruch in die Breite paßt.
+static func _line_px(text: String, px: int, width: float) -> int:
+	var font := ThemeDB.fallback_font
+	if font == null or text == "":
+		return px
+	var wide := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+	return px if wide <= width else maxi(int(float(px) * width / wide), 20)
 
 ## Ruhe: dunkel bis auf die Ruhe-Zeilen.
 func clear() -> void:
@@ -195,6 +220,7 @@ func clear() -> void:
 	_key = ""
 	_idle.visible = true
 	_idle_sub.visible = true
+	_idle_status.visible = true
 	_price.visible = false
 	_title.visible = false
 	_body.visible = false

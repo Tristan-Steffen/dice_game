@@ -307,6 +307,18 @@ func _fit() -> void:
 	var u := unit()
 	var head := head_rect()
 	var title_px := maxi(8, int(u * TITLE_UNITS))
+	var body := band_rect()
+	if size.y > size.x and _sub.text != "" and _head_width(font, title_px) > head.size.x:
+		_stack_head(font, head, title_px)
+		var drop := _sub.size.y
+		body = Rect2(body.position + Vector2(0.0, drop), Vector2(body.size.x, maxf(body.size.y - drop, 1.0)))
+		_body.position = body.position
+		_body.size = body.size
+		_fit_wrapped(_body, font, int(u * BODY_UNITS))
+		_fit_wrapped(_action, font, int(u * ACTION_UNITS))
+		return
+	_body.position = body.position
+	_body.size = body.size
 	while title_px > 8 and (_head_width(font, title_px) > head.size.x
 			or font.get_height(title_px) > head.size.y):
 		title_px -= 1
@@ -319,6 +331,17 @@ func _fit() -> void:
 	_sub.size = Vector2(maxf(head.size.x - shift, 1.0), head.size.y)
 	_fit_wrapped(_body, font, int(u * BODY_UNITS))
 	_fit_wrapped(_action, font, int(u * ACTION_UNITS))
+
+## Der hochkante Schirm stellt die Unterzeile UNTER den Titel, statt beide winzig zu schrumpfen.
+func _stack_head(font: Font, head: Rect2, top_px: int) -> void:
+	for line: Label in [_title, _sub]:
+		var px := top_px if line == _title else int(top_px * SUB_SHARE)
+		while px > 8 and _text_width(font, line.text, px) + 1.0 > head.size.x:
+			px -= 1
+		line.add_theme_font_size_override("font_size", px)
+		line.size = head.size
+	_title.position = head.position
+	_sub.position = head.position + Vector2(0.0, head.size.y)
 
 ## Wie breit Titel und Unterzeile nebeneinander im Grad px stehen.
 func _head_width(font: Font, px: int) -> float:

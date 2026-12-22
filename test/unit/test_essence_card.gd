@@ -61,7 +61,7 @@ func test_the_unique_lock_counts_cards_and_dice() -> void:
 	run.owned_packs.clear()
 	run.owned_pool[0].set_essence(unique)
 	assert_true(run.owned_essence_ids().has(unique), "auf einem Würfel")
-	var card_pack := CardPack.make(CardPack.SORT_SOUL, CardPack.QUALITY_ROYAL)
+	var card_pack := CardPack.make(CardPack.SORT_SOUL, Pack.RARITY_LEGENDARY)
 	for i in 200:
 		for card in DiceOffer.roll_soul_cards(card_pack, run.owned_essence_ids()):
 			assert_ne(card.essence_id, unique, "ein besessenes Unikat liegt nicht mehr aus")

@@ -48,20 +48,23 @@ bekommen sie mit Welle 0 (unten, „Stempel in Seltenheiten“).
 
 | Art | Gewöhnlich | Selten | Episch | Legendär |
 |---|---|---|---|---|
-| Zahlen- bzw. Sonderstempel | 35 | 30 | 25 | 22 |
-| Material-Stempel | 30 | 30 | 30 | 25 |
-| Modul | 25 | 28 | 30 | 25 |
-| Charm | 0 | 0 | 0 | 16 |
-| Seele | 10 | 12 | 15 | 12 |
+| Zahlen- bzw. Sonderstempel | 27 | 23 | 19 | 17 |
+| Material-Stempel | 24 | 23 | 23 | 20 |
+| Modul | 18 | 22 | 23 | 20 |
+| Geld in Chips ($10 / 20 / 35 / 60) | 13 | 13 | 13 | 11 |
+| Energie (1 / 2 / 4 / 6) | 10 | 10 | 12 | 10 |
+| Charm | 0 | 0 | 0 | 14 |
+| Seele | 8 | 9 | 10 | 8 |
 
 - Die Seele ist in jeder Stufe die seltenste Art, Charms gibt es nur legendär.
 - Jedes Stück würfelt seine Art für sich. Eine Art, die gerade nicht geht (kein freier Steckplatz, kein
   freier Projektor, keine freie Seele dieser Seltenheit), fällt aus; ihr Anteil verteilt sich im
-  Verhältnis auf die übrigen. Stempel gehen immer.
+  Verhältnis auf die übrigen. Stempel und Geld gehen immer.
+  Energie fällt nur, wenn sie samt liegender ganz in den Speicher paßt.
 - Innerhalb „Zahlen- bzw. Sonderstempel“ ist ab Selten jedes vierte Stück ein Sonderstempel dieser
   Seltenheit, sonst ein Zahlen-Stempel.
 - Drei legendäre Stücke sind also zum Beispiel eine Seele, ein Material-Stempel III und ein Modul; alle
-  drei Seelen hat eine Chance von etwa 0,2 %.
+  drei Seelen hat eine Chance von etwa 0,05 %.
 
 ## Stempel in Seltenheiten (Welle 0, Voraussetzung)
 Heute hat ein Stempel eine GRÖSSE (`Pack.tier`: Standard, Groß, Kolossal) und Material-Zellen eine Stufe.
@@ -135,7 +138,7 @@ seltenes, ein später zwei epische; Legendäres ist das Ziel sehr starker Läufe
 ## Regel 2: Der Topf nach dem Boss
 - Der Wert (samt `rig.take_bonus()`) wird zum Topf-Preis AUTOMATISCH von oben nach unten ausgegeben: so
   viele legendäre Stücke wie möglich, vom Rest epische, dann seltene, dann gewöhnliche. Was unter 300
-  bleibt, BLEIBT als Gems im Topf. Auslassen kann der Spieler keine Stufe; JETZT auf der Gewinntafel ist
+  bleibt, BLEIBT als Gems im Topf. Auslassen kann der Spieler keine Stufe; die Stückzahl auf der Gewinntafel ist
   genau, was er bekommt.
 - Jedes Stück wird gewürfelt wie bei der Hand (Art nach den Chancen oben, dann das Stück); gewählt wird
   nichts, und nichts wird verworfen.
@@ -197,29 +200,22 @@ zwei Prägungen kosteten 550 Gems statt 1 100.
 - **Prägung am Einlauf**: die Gems der Hand sammeln sich im Einlauf zu einem kurzen Licht, daraus fällt
   das fertige Stück als Körper, dahinter der Rest als Gems. Die Zeile seiner Stufe auf der Gewinntafel
   blitzt. Verfehlt der Wurf, fällt alles als Gems, ohne Zeichen.
-- **Beute im Schacht** (`PotLootBody`, aus `PotHeapsBody` umgebaut): die Stücke liegen still als echte
-  Körper auf dem Rand des flachen Bodens um den Gem-Haufen (reine Lage `layout`, Ring; sie sinken mit dem
-  Boden), in ihrer EINEN Größe. `seat({loot, floor}, hard)` je Bild aus `_sync_pot`; der Zeiger über
-  einem Stück nennt es auf dem Grubenschirm. Gedimmt, solange Würfel liegen, wie der Haufen. Beim Fumble
-  rutschen die verlorenen Stücke mit den Gems zum Abfluß (`drain`).
-- **Die GEWINNTAFEL** (`PotPayTableView`, ui/, malend): eine Schrift-Tafel direkt auf dem Deck rechts
-  der Grube, wie der Aufdruck eines Craps-Tisches: dünne Linien und Schrift in den Kennfarben, kein
-  Kasten, kein Körper. Der Wett-Tresen und alles rechts von ihm (Chip-Tray, Akku-Bank) rücken um ihre
-  Breite samt Fuge nach rechts.
+- **Beute im Becken** (`PotLootBody`, `plan_ringbus.md`): die Stücke fallen als echte Körper in der Mitte der
+  Grube zu einem Haufen, die Gems füllen den Ring darum. Der Zeiger über dem obersten Stück nennt es auf dem
+  Grubenschirm. Beim Fumble rutschen die verlorenen Stücke mit den Gems durch den Abfluß.
+- **Die GEWINNTAFEL** (`PotPayTableView`, ui/, malend): ein Aufdruck direkt auf dem Deck rechts der
+  Grube, Regelbögen wie auf dem Filz eines Blackjack-Tisches, gedruckt wie auf einer Platine: Kupferlinien
+  mit Lötaugen, kein Kasten, kein Körper. Der Wett-Tresen und alles rechts von ihm (Chip-Tray, Akku-Bank)
+  rücken um ihre Breite samt Fuge nach rechts.
 
-  | TOPF ZAHLT | PREIS | JETZT |
-  |---|---|---|
-  | LEGENDÄR | 8 000 | 0 |
-  | EPISCH | 2 400 | 0 |
-  | SELTEN | 800 | 1 |
-  | GEWÖHNLICH | 300 | 2 |
-
-  Je Stufe eine Zeile in der Farbe ihrer Seltenheit, sonst nichts: der Topf-Preis und JETZT (wie viele
-  Stücke der heutige Wert nach dem Boss kaufen würde, dieselbe Rechnung wie beim Nehmen). Den
-  Hand-Preis (immer die Hälfte) und die Beute nennt sie nicht: die Beute liegt sichtbar unter dem Glas,
-  die Regel der Hand steht im Lexikon. `seat(state)` aus `run.pot_state()` je Bild aus `_sync_pot`,
-  schlüssel-geschützt; eine Prägung läßt ihre Zeile aufblitzen, ein Fumble zählt JETZT sichtbar zurück.
-  Die Tafel nimmt keine Klicks. Die Zählleiste bleibt bei Faktor und Wert.
+  Oben der Satz TOPF ZAHLT NACH DEM BOSS, darunter je Stufe ein Bogen in der Farbe ihrer Seltenheit: Name,
+  Topf-Preis und im Lötauge die Stückzahl, die der heutige Wert nach dem Boss kauft (dieselbe Rechnung wie
+  beim Nehmen). Gekauft leuchtet die Zeile, sonst steht sie matt. Der Leiterzug darunter füllt sich bis zum
+  Preis, mit dem, was die höheren Stufen übriglassen: voll heißt immer leuchtend. Den Hand-Preis (immer die
+  Hälfte) und die Beute nennt sie nicht: die Beute liegt sichtbar unter dem Glas, die Regel der Hand steht
+  im Lexikon. `seat(state)` aus `run.pot_state()` je Bild aus `_sync_pot`, schlüssel-geschützt; eine
+  Prägung läßt ihre Zeile aufblitzen, ein Fumble zählt die Stückzahl sichtbar zurück. Die Tafel nimmt keine
+  Klicks. Die Zählleiste bleibt bei Faktor und Wert.
 - **Nehmen** (`_pot_payout_hold`): gebucht wird ALLES in einem Zug vor dem Licht (`take_pot()`), die
   Zeremonie zeigt nur. Folge:
   1. Kamera zur Grube, die Boss-Einzahlung fällt.
@@ -281,9 +277,8 @@ zwei Prägungen kosteten 550 Gems statt 1 100.
   Snapshot hebt eine Stufe, volles Lager (`store_waiting`).
 
 ### Welle 2: table/, ui/, scene_root
-- **`PotLootBody`** (aus `PotHeapsBody`): Ring-Lage im Schacht, Fall aus dem Einlauf, `drain` beim
-  Fumble, `rise` beim Nehmen; baut die Stück-Körper wie bisher und legt beim Nehmen Beute und Gewinne als
-  Reihen auf das Glas. `fall` in den Abfluß gibt es nur noch für den Fumble.
+- **`PotLootBody`** (aus `PotHeapsBody`): Lage nach `plan_ringbus.md`; beim Nehmen liegen Beute und Gewinne
+  als Reihen auf dem Glas. In den Abfluß fällt nur beim Fumble etwas.
 - **`PotPayTableView`** (neu, ui/) und `TableScreen.place_pot_table_window(rect)`: die Gewinntafel. Ihr
   Rechteck rechnet `scene_root._setup_table_screen` aus der Grube (`pit_r.end.x + PIT_SIDE_GAP`, so
   hoch wie die Grube); `win_pos` des Wett-Tresens beginnt dahinter. Sie steht in `deck_furniture`

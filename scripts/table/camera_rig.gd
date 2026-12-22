@@ -48,9 +48,9 @@ const WORKSHOP_MIN_DISTANCE := 7.0
 ## ±5°-Schwenk des Rundschauens - das ruht in den Stationen, die Rahmung bleibt.
 const WORKSHOP_WIDE_MARGIN := 1.0
 
-## Zweite Werkbank-Stufe (Doppelklick auf leere Fläche): rahmt NUR Fenster und
-## Schubladen, mit einem Hauch Zugabe - anders als der Titel (TITLE_MARGIN), der
-## bewusst Tisch daneben zeigt. Über 1.0, damit die Ecke IMMER ganz ins Bild
+## Zweite Werkbank-Stufe (Doppelklick auf die Bank): rahmt NUR Brett, Leser und
+## Info-Spalte, mit einem Hauch Zugabe - anders als der Titel (TITLE_MARGIN), der
+## bewusst Tisch daneben zeigt. Über 1.0, damit die Bank IMMER ganz ins Bild
 ## passt; wohin der Rest fällt, klärt _workshop_close_origin.
 const WORKSHOP_CLOSE_MARGIN := 1.02
 ## Seitlich dagegen ein Hauch Luft: dort gibt es kein "fällt oben weg", ein zu
@@ -671,7 +671,7 @@ func zoom_to(target_mode: Mode, duration := ZOOM_DURATION,
 	tilt_offset = Vector2.ZERO
 	_animate_to(target_origin, target_basis, duration, ease_mode)
 
-## Zweite Werkbank-Stufe: rahmt Fenster + Schubladen, die Trays fallen aus dem
+## Zweite Werkbank-Stufe: rahmt die Bank, Vorrat und Lager fallen aus dem
 ## Bild. Der Modus bleibt WORKSHOP - die Nahsicht ist derselbe Arbeitsplatz,
 ## nur näher, und erbt damit Klickweiterleitung und Zeremonie unverändert.
 func zoom_workshop_close() -> void:

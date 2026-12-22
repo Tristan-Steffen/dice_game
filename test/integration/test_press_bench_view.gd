@@ -47,6 +47,26 @@ func _dock_on_board(pack: Pack, col: int, row: int) -> bool:
 	view.hover_at(_over(col, row))
 	return view.click(_over(col, row))
 
+func test_a_double_click_zooms_only_where_a_click_does_nothing() -> void:
+	var gap := view.info_rect().get_center()
+	assert_true(view.takes_zoom(_over(2, 2)), "leeres Brett")
+	assert_true(view.takes_zoom(gap), "Info-Schirm")
+	for rect in [view.press_rect(), view.digits_rect(), view.done_rect(), view.window_rect(0)]:
+		assert_false(view.takes_zoom(rect.get_center()), "Taste oder Leser")
+	var pack := _card(StampNet.value_cell(2))
+	view.pick_up(pack.pack_uid)
+	assert_false(view.takes_zoom(_over(2, 2)), "hier wird gesetzt")
+	assert_true(view.takes_zoom(gap), "neben dem Brett geht es auch mit Stempel zurück")
+	assert_true(view.click(_over(2, 2)))
+	assert_false(view.takes_zoom(_over(2, 2)), "der gesetzte Stempel")
+
+func test_the_idle_screen_names_the_way_between_the_zoom_steps() -> void:
+	view.show_idle_info()
+	assert_eq(view.info_view().action_text(), PressBenchView.ZOOM_IN_TEXT)
+	view.zoomed = true
+	view.show_idle_info()
+	assert_eq(view.info_view().action_text(), PressBenchView.ZOOM_OUT_TEXT)
+
 # --- Layout --------------------------------------------------------------------------------
 
 func test_bench_is_flush_on_top_and_holds_board_band_and_keys() -> void:
@@ -59,24 +79,15 @@ func test_bench_is_flush_on_top_and_holds_board_band_and_keys() -> void:
 	assert_gt(view.press_rect().position.x, view.board_rect().end.x, "die Tasten rechts am Brett")
 	assert_gt(view.digits_rect().position.y, view.press_rect().end.y, "ENDZIFFER unter PRÄGEN")
 
-func test_block_keys_and_done_stand_under_discharge() -> void:
-	var keys := view.part_rect("keys")
-	for k in PressBenchView.BLOCK_KEYS:
-		assert_gt(view.block_key_rect(k).position.y, view.discharge_rect().end.y, "unter ENTLADEN")
-		assert_true(keys.grow(0.01).encloses(view.block_key_rect(k)))
-	assert_gt(view.done_rect().position.y, view.block_key_rect(0).end.y, "FERTIG unter der Leiste")
+func test_done_stands_under_discharge_above_the_info() -> void:
+	assert_gt(view.done_rect().position.y, view.discharge_rect().end.y)
 	assert_gt(view.info_rect().position.y, view.done_rect().end.y, "der Info-Schirm darunter")
 
-func test_a_block_key_asks_for_its_block() -> void:
-	var heard := []
-	view.block_chosen.connect(func(block: int) -> void: heard.append(block))
-	assert_true(bool(view.block_key_state(1)["selected"]), "Block 2 liegt auf")
-	assert_true(view.click(view.block_key_rect(3).get_center()))
-	assert_eq(heard, [3])
+func test_a_block_says_whether_it_can_be_chosen() -> void:
+	assert_true(bool(view.block_state(1)["selected"]), "Block 2 liegt auf")
+	assert_true(bool(view.block_state(3)["enabled"]))
 	view.choice_locked = true
-	assert_true(view.click(view.block_key_rect(2).get_center()))
-	assert_eq(heard, [3], "gesperrt meldet nichts")
-	assert_eq(view.deny_reason(), "block")
+	assert_false(bool(view.block_state(3)["enabled"]), "die Runde läuft")
 
 func test_done_reports_itself() -> void:
 	var heard := [0]
@@ -512,6 +523,36 @@ func test_digits_toggle() -> void:
 	assert_true(view.click(view.digits_rect().get_center()))
 	assert_true(view.digits_only())
 	assert_true(bool(view.bay_state(0, 0)["digits"]))
+
+func test_the_next_step_says_why_nothing_can_be_stamped() -> void:
+	run.owned_packs.clear()
+	assert_eq(view.next_step_text(), PressBenchView.STEP_NO_STAMP, "leeres Lager")
+	assert_true(bool(view.key_state()["done"]), "FERTIG ruft")
+	_card({"kind": StampNet.KIND_VALUE, "value": 1})
+	assert_eq(view.next_step_text(), PressBenchView.STEP_CARD)
+	assert_false(bool(view.key_state()["done"]))
+	run.presses_this_round = 1
+	assert_eq(view.next_step_text(), WorkshopInfoView.STEP_SPENT, "geprägt")
+	view.choice_locked = true
+	assert_eq(view.next_step_text(), PressBenchView.STEP_LOCKED, "die Runde läuft")
+
+func test_a_pinned_stamp_reports_its_area_and_ends_the_aim() -> void:
+	var pack := _card(StampNet.value_cell(2))
+	view.pick_up(pack.pack_uid)
+	assert_true(view.aiming())
+	assert_true(view.pin_areas().is_empty())
+	view.hover_at(_over(1, 2))
+	view.click(_over(1, 2))
+	assert_false(view.aiming(), "geheftet ist die Hand leer")
+	assert_eq(view.pin_areas()[0]["cells"], [Vector2i(1, 2)])
+
+func test_never_both_keys_call() -> void:
+	run.owned_packs.clear()
+	var pack := _card({"kind": StampNet.KIND_VALUE, "value": 1})
+	assert_true(_dock_on_board(pack, 1, 1))
+	var keys := view.key_state()
+	assert_true(bool(keys["press"]), "der Plan steht, ANWENDEN ruft")
+	assert_false(bool(keys["done"]))
 
 func test_press_title_counts_presses() -> void:
 	assert_eq(view.press_title(), PressBenchView.PRESS_TEXT if run.press_limit() == 1

@@ -40,6 +40,8 @@ SPEC["hw"] = HW
 A_OUT, B_OUT = HW + BAND, RISE + BAND
 # Wo die Blasenröhren aufsetzen: im Spiel auf dem Säulenfuß (JukeboxView.PLINTH_TOP + PLINTH_CAP).
 BUBBLE_FOOT = 0.0
+# Im Spiel baut JukeboxLight Rosette und Blasenröhren selbst (Shader); hier bleiben die Kappen.
+GAME = False
 
 
 def roof_z(p):
@@ -106,11 +108,12 @@ def bubbles(flat):
         for j in range(3):
             x = side * (HW + 0.9 + (BAND - 1.8) * j / 2)
             f = BUBBLE_FOOT
-            dm.cyl(flat, "Rohr%d_%d" % (side, j), 0.34, LEG - 1.0 - f, (x, y, (LEG - 1.0 - f) / 2 + 0.3 + f),
-                   ja.m_glass(), 24)
+            if not GAME:
+                dm.cyl(flat, "Rohr%d_%d" % (side, j), 0.34, LEG - 1.0 - f, (x, y, (LEG - 1.0 - f) / 2 + 0.3 + f),
+                       ja.m_glass(), 24)
             for k, z in enumerate((0.15 + f, LEG - 0.55)):
                 dm.cyl(flat, "Kappe%d_%d_%d" % (side, j, k), 0.42, 0.3, (x, y, z), jc.m_gold(), 24)
-            beads = 10 if f == 0.0 else 5
+            beads = 0 if GAME else 10
             for b in range(beads):
                 bpy.ops.mesh.primitive_ico_sphere_add(radius=0.17 + 0.05 * (b % 3), subdivisions=2,
                                                       location=(x, y, f + 1.2 + b * (LEG - 2.6 - f) / (beads - 1)))
@@ -154,10 +157,18 @@ def apse(root):
     ja.mesh(root, "Apsis", verts, faces, jc.m_smoke())
     lamp = jc.m_light(jc.AMBER, 1.6)
     for k, (a, p) in enumerate(arc[6:-6:14]):
+        if GAME and abs((math.degrees(a) - 45 + 180) % 360 - 180) > 90:
+            continue  # die Endleisten steckten in der Krone
         q = RING_AT + (p - RING_AT) * ((APSE - 0.15) / APSE)
         top = roof_z(p) - 0.8
         jt.tube(root, "Leiste%d" % k, [(q.x, q.y, 0.6), (q.x, q.y, top)], 0.09, lamp)
-    # Rosette hinten, über dem Ring
+    if not GAME:
+        rosette(root)
+    stage_floor(root)
+
+
+def rosette(root):
+    """Rosette hinten, über dem Ring."""
     back = RING_AT + DIR * (APSE - 0.25)
     rose = ja.empty(root, "Rosette", (back.x, back.y, LEG + 0.4), (math.pi / 2, 0, -math.pi / 4))
     dm.annulus(rose, "RosetteRing", 0, 0, 0, 2.6, 3.0, jc.m_light(jc.AMBER, 3.0))
@@ -170,7 +181,10 @@ def apse(root):
         a = math.tau * (k + 0.5) / 12
         dm.cyl(rose, "Glas%d" % k, 0.45, 0.04, (math.cos(a) * 1.8, math.sin(a) * 1.8, 0),
                ja.m_glow(ja.SONGS[k % len(ja.SONGS)], 1.4), 24)
-    # Bühnenboden: rund, über den Layout-Linien des Tischs
+
+
+def stage_floor(root):
+    """Bühnenboden: rund, über den Layout-Linien des Tischs."""
     dm.cyl(root, "Buehne", APSE, 0.14, (RING_AT.x, RING_AT.y, 0.07),
            led.mat("Buehne", (0.012, 0.01, 0.018), 0.3, 0.3, clearcoat=0.8), 128)
     dm.annulus(root, "BuehnenRand", RING_AT.x, RING_AT.y, 0.145, APSE - 0.3, APSE,

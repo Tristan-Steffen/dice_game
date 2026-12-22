@@ -184,8 +184,12 @@ var pit_window: Panel
 var pit_beckon: VBoxContainer
 ## Schriftgrade des Lockruf-Schilds als Anteil der Grubenhöhe.
 const PIT_BECKON_TITLE := "WÜRFELN"
+const PIT_BECKON_RISE := 0.75
 const PIT_BECKON_TITLE_SHARE := 0.16
 const PIT_BECKON_SUB_SHARE := 0.08
+## Auf dem Rahmen: Schriftgrade als Anteil seiner Höhe (Titel allein, Titel mit Unterzeile, Unterzeile).
+const PIT_BECKON_RAIL := Vector3(0.62, 0.5, 0.26)
+var _pit_beckon_on_rail := false
 ## Punkt-Pulse: Overlay im Gruben-Fenster (pit_waves.gdshader).
 var pit_waves: ColorRect
 ## Fumble-Welle: Vollbild-Overlay ÜBER allen Fenstern (fumble_wave.gdshader).
@@ -244,8 +248,6 @@ var pit_keys_physical := false:
 				button.mouse_filter = Control.MOUSE_FILTER_IGNORE if value else Control.MOUSE_FILTER_STOP
 const PIT_RULE_FONT := 10 * SUPERSAMPLE
 const PIT_RULE_FONT_MIN := 7 * SUPERSAMPLE
-## Die Regel bricht im schmalen Fuß des Ovals in zwei Zeilen um (mit Luft für den Wortumbruch).
-const PIT_RULE_LINES := 1.7
 ## Der Hand-Zähler oben links in der Grube, gegenüber dem Rückblick.
 var pit_hand_label: Label
 const PIT_HAND_FONT := 13.0 * SUPERSAMPLE
@@ -263,7 +265,6 @@ var _glass_material: ShaderMaterial
 ## spiegelt nicht, es ist weg. EIN Schreiber für Glas UND Filzboden: ein zweiter
 ## ließe irgendwann eines offen stehen.
 const MAX_PITS := 56
-## 3 und 4 sind frei.
 ## Der Wett-Tresen: je Angebots-Plot EIN eigener Schacht, denn drei Wetten können
 ## gleichzeitig und UNABHÄNGIG geparkt stehen (eine parkt, während die nächste
 ## auffährt) - drei Löcher, die einander nichts schulden.
@@ -276,7 +277,6 @@ const PIT_SIDE_BET2 := 7
 ## offen stehen dürfen.
 const PIT_PAYOUT := 8
 
-## 9 ist frei.
 
 ## 10-15 sind frei.
 ## Die WÜRFEL-Hebebühne des Vorrats (ihr PARK-Zustand ist das offene PIT, in dem der Träger steht).
@@ -295,8 +295,8 @@ const SHOP_BAY_PITS: Array[int] = [PIT_SHOP_BAY0, PIT_SHOP_BAY0 + 1, PIT_SHOP_BA
 
 ## Der EINZUG einer ausgeworfenen Charm-Diskette.
 const PIT_CHARM := 31
-## Die Gräben der zwei Schubfächer unter der Theke (9 ist frei).
-const SECRET_TRENCH_PITS: Array[int] = [3, 4]
+## Die Gräben der drei Schubfächer unter der Theke.
+const SECRET_TRENCH_PITS: Array[int] = [3, 4, 9]
 ## Die Mulden der drei Einsatz-Halter am Wett-Tresen (28-30).
 const PIT_BET_HOLDER0 := 28
 
@@ -704,6 +704,7 @@ func _build_content() -> void:
 	pit_rule_label.name = "PitRule"
 	pit_rule_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	pit_rule_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	pit_rule_label.add_theme_constant_override("line_spacing", 0)
 	pit_rule_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pit_rule_label.add_theme_color_override("font_outline_color", CasinoStyle.SHADOW)
 	pit_rule_label.add_theme_constant_override("outline_size", 3 * SUPERSAMPLE)
@@ -794,12 +795,17 @@ func _build_pit_beckon() -> void:
 
 func _fit_pit_beckon() -> void:
 	var h := pit_window.size.y
+	if _pit_beckon_on_rail and pit_rule_label != null and pit_rule_label.size.y > 0.0:
+		_fit_beckon_on_rail(pit_rule_label.size.y)
+		return
 	# Unter der Kopfzeile (Hand-Zähler) und über dem Netz-Feld.
 	var head := pit_edge_px().y + PIT_WALL_MARGIN + PIT_HAND_FONT * 1.4
 	pit_beckon.position = Vector2(0.0, head)
 	pit_beckon.size = pit_window.size - Vector2(0.0, head)
 	if pit_info_bar != null and pit_info_bar.size.y > 0.0:
 		pit_beckon.size.y = clampf(pit_info_bar.position.y - pit_window.position.y - head, h * 0.3, h - head)
+	# Weit oben, frei vom vollen Haufen.
+	pit_beckon.size.y *= PIT_BECKON_RISE
 	var title: Label = pit_beckon.get_child(0)
 	title.add_theme_font_size_override("font_size", int(h * PIT_BECKON_TITLE_SHARE))
 	title.add_theme_constant_override("outline_size", int(h * 0.02))
@@ -807,10 +813,23 @@ func _fit_pit_beckon() -> void:
 	sub.add_theme_font_size_override("font_size", int(h * PIT_BECKON_SUB_SHARE))
 	sub.add_theme_constant_override("outline_size", int(h * 0.012))
 
+func _fit_beckon_on_rail(h: float) -> void:
+	var title: Label = pit_beckon.get_child(0)
+	var sub: Label = pit_beckon.get_child(1)
+	title.add_theme_font_size_override("font_size", int(h * (PIT_BECKON_RAIL.x if sub.text == "" else PIT_BECKON_RAIL.y)))
+	title.add_theme_constant_override("outline_size", int(h * 0.06))
+	sub.add_theme_font_size_override("font_size", int(h * PIT_BECKON_RAIL.z))
+	sub.add_theme_constant_override("outline_size", int(h * 0.04))
+	# Erst die Schrift, dann das Maß: sonst hält die alte Mindesthöhe das Schild zu groß.
+	pit_beckon.reset_size()
+	pit_beckon.position = pit_rule_label.position - pit_window.position
+	pit_beckon.size = pit_rule_label.size
+
 ## share 0..1 blendet das Schild, breath 0..1 ist der Atem der Wände; leere
-## Unterzeile heißt: man steht schon an der Grube.
+## Unterzeile heißt: man steht schon an der Grube. on_rail: es steht auf dem Rahmen zwischen den Tasten
+## (der Platz der Neuwurf-Regel), frei von Gems und Beute.
 func set_pit_beckon(share: float, breath: float, sub_text: String,
-		title_text := PIT_BECKON_TITLE, color := CasinoStyle.GREEN) -> void:
+		title_text := PIT_BECKON_TITLE, color := CasinoStyle.GREEN, on_rail := false) -> void:
 	if pit_beckon == null:
 		return
 	pit_beckon.visible = share > 0.001
@@ -820,7 +839,12 @@ func set_pit_beckon(share: float, breath: float, sub_text: String,
 	var title: Label = pit_beckon.get_child(0)
 	title.text = title_text
 	var sub: Label = pit_beckon.get_child(1)
+	var moved := on_rail != _pit_beckon_on_rail or (sub.text == "") != (sub_text == "")
 	sub.text = sub_text
+	sub.visible = sub_text != "" or not on_rail
+	_pit_beckon_on_rail = on_rail
+	if moved:
+		_fit_pit_beckon()
 	for label: Label in [title, sub]:
 		label.add_theme_color_override("font_color", color)
 
@@ -1424,7 +1448,7 @@ func clear_pit(slot: int) -> void:
 const PERMANENT_PITS: Array[int] = [
 	PIT_SHOP_BAY0, PIT_SHOP_BAY0 + 1, PIT_SHOP_BAY0 + 2, 2,
 	PIT_SHOP_BAY_TAIL0, PIT_SHOP_BAY_TAIL0 + 1,
-	PIT_TRAY, 3, 4,
+	PIT_TRAY, 3, 4, 9,
 	PIT_SOCKET, PIT_ENERGY,
 	PIT_BET_HOLDER0, PIT_BET_HOLDER0 + 1, PIT_BET_HOLDER0 + 2]
 
@@ -3489,10 +3513,15 @@ func place_pit_net_hint(rect: Rect2) -> void:
 		return
 	pit_net_hint.position = rect.position
 	pit_net_hint.size = rect.size
+
+## Der Platz der Neuwurf-Regel: auf dem Rahmen zwischen NEHMEN und WÜRFELN, frei von Würfeln und Gems.
+func place_pit_rule(rect: Rect2) -> void:
+	if pit_rule_label == null:
+		return
 	pit_rule_label.position = rect.position
 	pit_rule_label.size = rect.size
 
-## Die Neuwurf-Regel in der Leiste unter den Knöpfen; leer oder shown falsch = fort.
+## Die Neuwurf-Regel; leer oder shown falsch = fort.
 func set_pit_rule(text: String, color: Color, shown: bool) -> void:
 	if pit_rule_label == null:
 		return
@@ -3502,9 +3531,10 @@ func set_pit_rule(text: String, color: Color, shown: bool) -> void:
 		return
 	pit_rule_label.text = text
 	var font := PIT_RULE_FONT
-	while font > PIT_RULE_FONT_MIN and pit_rule_label.get_theme_font("font").get_string_size(
-			text, HORIZONTAL_ALIGNMENT_LEFT, -1, font).x > pit_rule_label.size.x * PIT_RULE_LINES:
-		font -= SUPERSAMPLE
+	var face := pit_rule_label.get_theme_font("font")
+	while font > PIT_RULE_FONT_MIN and ShopController.wrapped_height(face, text, pit_rule_label.size.x, font, 0) \
+			> pit_rule_label.size.y:
+		font -= 1
 	pit_rule_label.add_theme_font_size_override("font_size", font)
 
 ## Dunkler Grund unter dem ganzen Schacht der Grube: das Glas darüber deckt nur Helles, so bleiben

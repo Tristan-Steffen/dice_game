@@ -97,17 +97,20 @@ const TIER_MAX := 10
 const SHOP_CHARM_SLOTS := 3
 const SHOP_PACK_PLACES := 4
 
-## Ab dieser Fortschrittsstufe führt auch das normale Regal Sonderposten - vorher
-## gibt es sie einzig im Hinterzimmer.
-const SHOP_SPECIAL_TIER := 8
-## Chance je Auslage, dass einer dabei ist; auf der letzten Stufe liegt öfter
-## einer aus als nicht.
-const SHOP_SPECIAL_CHANCE := {8: 0.25, 9: 0.4, 10: 0.55}
+## LADENSTUFE: 1 + so viel je geschlagenem Boss (shop_tier), also 1, 3, 5, 7, 9 im Lauf, 10 im
+## Endlos-Modus. Jeder Boss-Sieg schaltet eine der Schwellen frei. Ungemessen.
+const SHOP_TIERS_PER_BOSS := 2
 
-## Schwellen der Fortschrittsstufe.
-const TIER_RARITY_UNCOMMON := 6
-const TIER_CHEAP_FLIP := 8    # halbierte Blätter-Gebühr
-const TIER_RARITY_RARE := 9
+## Ab dieser Ladenstufe führt auch das normale Regal Sonderposten - vorher
+## gibt es sie einzig im Hinterzimmer.
+const SHOP_SPECIAL_TIER := 5
+## Chance je Auslage, dass einer dabei ist: es gilt die höchste erreichte Stufe.
+const SHOP_SPECIAL_CHANCE := {5: 0.25, 7: 0.4, 9: 0.55}
+
+## Schwellen der Ladenstufe.
+const TIER_RARITY_UNCOMMON := 3
+const TIER_RARITY_RARE := 7
+const TIER_CHEAP_FLIP := 9    # halbierte Nachschub-Gebühr
 const TIER_RARITY_LEGENDARY := 10
 
 var money: int = 0:
@@ -212,9 +215,6 @@ var round_fumbles: int = 0
 var ash_fumbles: int = 0
 ## Materiallose Würfel, die diese Runde schon gewertet haben (Neonmarker).
 var round_bare_dice: int = 0
-## Würfel-Exemplare, die diese Runde schon gewertet haben - ihre nächste Wertung
-## ist keine Erstwertung mehr (Sternschnuppe, Gammablitz).
-var die_scored_this_round: Dictionary = {}
 
 static func new_run() -> GameRun:
 	var run := GameRun.new()
@@ -311,12 +311,12 @@ func fumble_hint() -> String:
 
 ## Halbierte Nachschub-Gebühr ab TIER_CHEAP_FLIP (stapelt mit dem Wechselgeld-Charm).
 func shop_flip_fee_factor() -> float:
-	return 0.5 if progress_tier() >= TIER_CHEAP_FLIP else 1.0
+	return 0.5 if shop_tier() >= TIER_CHEAP_FLIP else 1.0
 
-## Die Fortschrittsstufe, mit der der LADEN würfelt (Seltenheit, Multiplikator,
-## Sonderposten, Würfel-Augen).
+## Die Stufe, mit der der LADEN würfelt (Seltenheit, Sonderposten, Nachschub-Gebühr): sie
+## folgt den Bossen, nicht den Runden.
 func shop_tier() -> int:
-	return progress_tier()
+	return clampi(1 + SHOP_TIERS_PER_BOSS * bosses_beaten, 1, TIER_MAX)
 
 ## Ob ein Paket-Platz belegt wird.
 func shop_seat_offered(seat: int) -> bool:
@@ -348,21 +348,22 @@ func shop_pack_places() -> int:
 ## Doppelseite: er ersetzt einen zufälligen Paket-Platz, statt einen dazuzustellen.
 func shop_special_chance() -> float:
 	var tier := shop_tier()
-	if tier < SHOP_SPECIAL_TIER:
-		return 0.0
-	return float(SHOP_SPECIAL_CHANCE.get(tier, 0.0))
+	var chance := 0.0
+	for step: int in SHOP_SPECIAL_CHANCE:
+		if tier >= step:
+			chance = maxf(chance, float(SHOP_SPECIAL_CHANCE[step]))
+	return chance
 
 ## Debug-Lieferung: count Regal-Karten je Sorte (Zahl, Material), gewürfelt wie
 ## aus Laden-Paketen auf dieser Fortschrittsstufe. Bucht nichts.
 static func debug_cards(count: int, tier: int,
 		rng: RandomNumberGenerator = null) -> Array[Pack]:
 	tier = clampi(tier, 1, TIER_MAX)
-	var qualities := CardPack.shop_quality_weights(tier)
 	var out: Array[Pack] = []
 	for sort in [CardPack.SORT_NUMBER, CardPack.SORT_MATERIAL]:
 		for i in count:
-			var pack := CardPack.make(sort, CardPack._pick_index(qualities, rng))
-			out.append(pack.front_card(rng))
+			var pack := CardPack.roll_shop(sort, tier, rng)
+			out.append(Pack.by_type(String(CardPack.SORT_TYPES[sort]), pack.rarity, rng))
 	return out
 
 ## Boss geschafft (Buchung vor dem Licht): die Kondition verfällt, verkaufte Schubfächer füllen
@@ -377,6 +378,7 @@ func grant_boss_reward(rng: RandomNumberGenerator = null) -> Dictionary:
 	settle_clauses()
 	var receipt := pot.deposit_value(boss_pot_value(), rng)
 	bosses_beaten += 1
+	_open_boss_bay()
 	rig.new_leg()
 	_roll_rig_offers(rng)
 	var locked := rig.pot_locked() != ""
@@ -393,6 +395,23 @@ func purchase_charm(charm: Charm, price: int) -> bool:
 		return false
 	add_money(-price)
 	return _grant_charm(charm)
+
+## Was der TAUSCH gegen den Charm auf Platz index kostet: Preis minus dessen Verkaufswert
+## (negativ = es kommt Geld heraus).
+func charm_swap_cost(index: int, price: int) -> int:
+	return price - charm_sell_value(index)
+
+func can_swap_charm(index: int, price: int) -> bool:
+	return index >= 0 and index < owned_charms.size() and owned_charms.size() <= charm_capacity() \
+		and can_afford(charm_swap_cost(index, price))
+
+## TAUSCH am vollen Dock: der alte Charm geht zum Verkaufswert, der neue kommt. Alles oder nichts;
+## price ist der gezeigte Preis, auch wenn mit dem alten ein Rabatt geht.
+func swap_charm(index: int, charm: Charm, price: int) -> bool:
+	if charm == null or not can_swap_charm(index, price):
+		return false
+	sell_charm(index)
+	return purchase_charm(charm, price)
 
 var projectors: int = START_PROJECTORS
 
@@ -526,7 +545,7 @@ func purchase_card_pack(card_pack: CardPack, price: int,
 # Karten-Lohn reservieren je einen. Freie Quellen (Charms, Boss-Prämie, Erstattung) legen
 # trotzdem ein - Wegwerfen gibt es nicht.
 
-const STORE_CAPACITY := 50
+const STORE_CAPACITY := 49
 ## Freie Lieferungen am vollen Lager (älteste zuerst); sie zählen nicht als Reservierung und
 ## rücken nach, sobald ein Platz frei wird (_admit_waiting).
 var store_waiting: Array[Pack] = []
@@ -608,11 +627,12 @@ func _note_pack_opened() -> void:
 
 # --- Die PAKET-ARTEN ---------------------------------------------------------------
 
-const LANE_CARDS := 0
-const LANE_SOULS := 1
-const LANE_MODULES := 2
-## Die festen Bahnen der Paket-Plätze, von links: Karten, Karten, Seelen, Module.
-const SHOP_PACK_LANES: Array[int] = [LANE_CARDS, LANE_CARDS, LANE_SOULS, LANE_MODULES]
+const LANE_NUMBERS := 0
+const LANE_EXTRA := 1
+const LANE_SOULS := 2
+const LANE_MODULES := 3
+## Die festen Bahnen der Paket-Plätze, von links: Zahlen, Material oder Sonder, Seelen, Module.
+const SHOP_PACK_LANES: Array[int] = [LANE_NUMBERS, LANE_EXTRA, LANE_SOULS, LANE_MODULES]
 
 ## Die Art eines Pakets (LANE_*).
 static func pack_kind_of(pack: Resource) -> int:
@@ -620,7 +640,9 @@ static func pack_kind_of(pack: Resource) -> int:
 		return LANE_SOULS
 	if pack is ModulePack:
 		return LANE_MODULES
-	return LANE_CARDS
+	if pack is CardPack and (pack as CardPack).sort == CardPack.SORT_NUMBER:
+		return LANE_NUMBERS
+	return LANE_EXTRA
 
 ## Ein Gewinn-Paket öffnet sofort.
 func _award_pack(pack: Resource, rng: RandomNumberGenerator) -> PackChoice:
@@ -633,7 +655,7 @@ func _open_pack(pack: Resource, from_bet: bool, rng: RandomNumberGenerator) -> P
 	var choice := PackChoice.new()
 	choice.pack = pack
 	choice.from_bet = from_bet
-	choice.options = _roll_pack_options(pack, PackChoice.OPTIONS, rng, from_bet)
+	choice.options = _roll_pack_options(pack, rng)
 	choice.picks = mini(PackChoice.PICKS, choice.options.size())
 	return _queue_opened(choice)
 
@@ -644,23 +666,16 @@ func _queue_opened(choice: PackChoice) -> PackChoice:
 
 ## Die Optionen eines KARTEN-Pakets nach seiner Sorte. Seelen-Pakete würfelt DiceOffer:
 ## ohne Unikat im Besitz.
-func _roll_pack_options(pack: Resource, count: int, rng: RandomNumberGenerator,
-		_from_bet := false) -> Array:
+func _roll_pack_options(pack: Resource, rng: RandomNumberGenerator) -> Array:
 	var out: Array = []
 	if not (pack is CardPack):
 		return out
 	var card_pack := pack as CardPack
 	if card_pack.is_soul():
-		for card in DiceOffer.roll_soul_cards(card_pack, owned_essence_ids(), 0, rng):
-			out.append(card)
-		return out.slice(0, count)
-	for card in CardPack.roll_contents(card_pack, rng, count):
-		out.append(card)
+		out.append_array(DiceOffer.roll_soul_cards(card_pack, owned_essence_ids(), rng))
+	else:
+		out.append_array(CardPack.roll_contents(card_pack, rng))
 	return out
-
-## Die Güte-Gewichte der Karten- und Seelen-Pakete im Laden.
-func shop_card_pack_quality_weights() -> Array:
-	return CardPack.shop_quality_weights(shop_tier())
 
 ## Die Auswahl, die gerade dran ist (null = keine).
 func current_pack_choice() -> PackChoice:
@@ -687,7 +702,7 @@ func reshuffle_pack_choice(choice: PackChoice, rng: RandomNumberGenerator = null
 		free_reshuffle_used_this_round = true
 	else:
 		spend_energy(cost)
-	choice.options = _roll_pack_options(choice.pack, choice.options.size(), rng, choice.from_bet)
+	choice.options = _roll_pack_options(choice.pack, rng)
 	choice.picks = mini(choice.picks, choice.options.size())
 	choice.rerolled = true
 	return true
@@ -2132,7 +2147,6 @@ func apply_glaze_brush(defs: Array[DieDefinition], face_indices: Array[int],
 ## Alles hängt am Würfel-Exemplar, also an seiner Instanz-id - eine Def wandert
 ## nie zwischen Pool-Plätzen.
 func roll_essence_round_state() -> void:
-	die_scored_this_round.clear()
 	round_trigger_count = 0
 	round_crit_count = 0
 	round_fumbles = 0
@@ -2244,23 +2258,11 @@ const CHIMNEY_POT_LOSS := 0.5
 func pot_loss() -> float:
 	return rig.pot_loss()
 
-## Wertet dieses Würfel-Exemplar in dieser Runde zum ersten Mal? Die Marke hängt
-## am Exemplar wie jede andere Runden-Marke.
-func first_scoring(die: DieDefinition) -> bool:
-	return die != null and not die_scored_this_round.has(die.get_instance_id())
-
-## Merkt die gewerteten Würfel als "hat diese Runde gewertet" - beim Buchen des
-## Zuges, nie schon in der Vorschau.
-func note_dice_scored(defs: Array[DieDefinition], participating: Array[int]) -> void:
-	for i in participating:
-		if i >= 0 and i < defs.size() and defs[i] != null:
-			die_scored_this_round[defs[i].get_instance_id()] = true
-
 ## Neonmarker: die materiallosen Würfel dieses Zuges wachsen in den Rundenzähler.
 func note_bare_dice(count: int) -> void:
 	round_bare_dice += maxi(0, count)
 
-## Fumble: die Narbe wächst an der oberen Seite um +1 (faces = obere Seite je Slot).
+## Fumble: die Narbe wächst an allen Seiten (faces = obere Seite je Slot, -1 = lag nicht).
 func scar_fumble_dice(defs: Array[DieDefinition], faces: Array[int] = []) -> void:
 	var scarred := false
 	for i in defs.size():
@@ -2269,13 +2271,14 @@ func scar_fumble_dice(defs: Array[DieDefinition], faces: Array[int] = []) -> voi
 			continue
 		var face: int = faces[i] if i < faces.size() else -1
 		if EssenceEffects.scars_on_fumble(die.essence_id) and face >= 0 and face < die.faces.size():
-			die.faces[face] += EssenceEffects.SCAR_GROWTH
+			for k in die.faces.size():
+				die.faces[k] += EssenceEffects.SCAR_GROWTH
 			scarred = true
 	if scarred:
 		note_pool_changed()
 
-## Erster beteiligter Löschgas-Würfel (-1 = keiner). Er schluckt JEDEN Fumble,
-## an dem er beteiligt war - kein Rundenlimit, kein Preis.
+## Erster beteiligter Löschgas-Würfel (-1 = keiner). Er schluckt EINEN Fumble
+## je Hand; die Grenze führt der Aufrufer.
 func smother_slot(defs: Array[DieDefinition], slots: Array[int]) -> int:
 	for i in slots:
 		if i >= defs.size() or defs[i] == null:
@@ -2716,7 +2719,8 @@ var pot_prizes: Array[Dictionary] = []
 ## Der Topf nach dem Boss-Sieg ({} = nichts wartet): bucht Beute UND Gewinne atomar, gibt die Preise
 ## der Gewinne vom Wert aus (der Rest bleibt als Gems). Stempel und Seelen
 ## ins Lager (voll: store_waiting), Module als from_pot nach pending_parts, Charms in freie Projektoren;
-## was keinen Platz mehr findet, zahlt seinen Ladenpreis als Geld.
+## was keinen Platz mehr findet, zahlt seinen Ladenpreis als Geld. Chips werden Geld, Energie geht in die
+## Börse (Überlauf verfällt).
 func take_pot(rng: RandomNumberGenerator = null) -> Dictionary:
 	if not pot_payout_pending:
 		return {}
@@ -2726,6 +2730,7 @@ func take_pot(rng: RandomNumberGenerator = null) -> Dictionary:
 	pot_payout_pending = false
 	pot_prizes = []
 	var money_got := 0
+	var energy_got := 0
 	var packs: Array[Pack] = []
 	var parts: Array[ComboPart] = []
 	var uids: Array[int] = []
@@ -2746,6 +2751,11 @@ func take_pot(rng: RandomNumberGenerator = null) -> Dictionary:
 					charms_got.append((item["charm"] as Charm).id)
 				else:
 					money_got += PotPrize.shop_price(item)
+			PotPrize.ITEM_MONEY:
+				money_got += int(item["amount"])
+			PotPrize.ITEM_ENERGY:
+				energy_got += int(item["amount"])
+	energy_got -= add_energy(energy_got)
 	if money_got > 0:
 		add_money(money_got)
 	if not packs.is_empty():
@@ -2753,7 +2763,7 @@ func take_pot(rng: RandomNumberGenerator = null) -> Dictionary:
 	if not parts.is_empty():
 		pending_parts_changed.emit()
 	pot_changed.emit()
-	return {"loot": loot, "prizes": prizes, "money": money_got, "packs": packs, "parts": parts, "uids": uids,
+	return {"loot": loot, "prizes": prizes, "money": money_got, "energy": energy_got, "packs": packs, "parts": parts, "uids": uids,
 		"charms": charms_got, "spent": int(result["spent"]), "left": int(result["left"]),
 		"value": int(result["value"])}
 
@@ -2784,6 +2794,8 @@ const START_ENERGY_ROWS := 2
 
 ## Zwei gleichwertige Schubfächer; jedes würfelt aus demselben Bestand.
 const SECRET_BAYS := 2
+## Dazu das BOSS-FACH: es öffnet mit dem ersten Boss-Sieg, zuerst mit einem Projektor.
+const SECRET_BAYS_MAX := SECRET_BAYS + 1
 ## ⚡-Preis eines Schwarzmarkt-Charms je Seltenheit; legendär kostet eine volle Reihe.
 const SECRET_CHARM_PRICES := {Charm.RARITY_RARE: 3, Charm.RARITY_LEGENDARY: 5}
 ## Chance eines Fachs auf einen Charm (selten oder legendär, nie zwei zugleich).
@@ -2938,6 +2950,22 @@ func restock_sold_secret_offers() -> int:
 		secret_stock_changed.emit()
 	return count
 
+## Fächer, die der Lauf schon hat.
+func secret_bays() -> int:
+	return SECRET_BAYS_MAX if bosses_beaten > 0 else SECRET_BAYS
+
+## Der erste Boss-Sieg öffnet das Boss-Fach. Darin liegt ein Projektor, außer ein anderes Fach
+## führt ihn schon oder alle Ports sind belegt; danach ist es ein Fach wie jedes.
+func _open_boss_bay() -> void:
+	if secret_stock.size() >= secret_bays():
+		return
+	var index := secret_stock.size()
+	if projectors < MAX_PROJECTORS and not _secret_listed(KIND_PROJECTOR, index):
+		secret_stock.append(_secret_offer(KIND_PROJECTOR, null, projector_price()))
+	else:
+		secret_stock.append(_secret_offer_for(index))
+	secret_stock_changed.emit()
+
 ## Ein Stempel oder Seelen-Paket des Schwarzmarkts braucht einen freien Platz im Lager.
 func secret_offer_store_blocked(offer: Dictionary) -> bool:
 	var item: Variant = offer.get(OFFER_ITEM)
@@ -2987,7 +3015,7 @@ func buy_secret_offer(index: int) -> bool:
 
 func _roll_secret_stock() -> void:
 	secret_stock.clear()
-	for index in SECRET_BAYS:
+	for index in secret_bays():
 		secret_stock.append(_secret_offer_for(index))
 
 ## Die Ware EINES Fachs, der Reihe nach: Projektor, Powerbank, Charm, Seelen-Paket, Sonderbestand.

@@ -76,15 +76,21 @@ func _rarity_of(item: Dictionary) -> int:
 			return Pack.RARITY_LEGENDARY if (item["charm"] as Charm).rarity == Charm.RARITY_LEGENDARY else -1
 		PotPrize.ITEM_SOUL:
 			return (item["pack"] as Pack).essence_rarity()
+		PotPrize.ITEM_MONEY:
+			return PotPrize.MONEY_AMOUNTS.find_key(int(item["amount"]))
+		PotPrize.ITEM_ENERGY:
+			return PotPrize.ENERGY_AMOUNTS.find_key(int(item["amount"]))
 	return (item["pack"] as Pack).rarity
 
 func test_every_piece_carries_exactly_the_rarity_of_its_tier() -> void:
 	var rng := _rng(3)
 	var specials := 0
+	var seen := {}
 	for tier in PotPrize.TIERS:
 		var kinds := {}
 		for i in 120:
 			var item := PotPrize.roll_piece(run, tier, rng)
+			seen[String(item["kind"])] = true
 			assert_eq(int(item["tier"]), tier)
 			assert_eq(_rarity_of(item), tier, "%s in Stufe %d" % [item["kind"], tier])
 			kinds[String(item["kind"])] = true
@@ -93,6 +99,7 @@ func test_every_piece_carries_exactly_the_rarity_of_its_tier() -> void:
 				assert_ne(tier, Pack.RARITY_COMMON, "gewöhnlich gibt es keine Sonderstempel")
 		assert_true(kinds.has(PotPrize.ITEM_STAMP) and kinds.has(PotPrize.ITEM_PART) and kinds.has(PotPrize.ITEM_SOUL))
 		assert_eq(kinds.has(PotPrize.ITEM_CHARM), tier == Pack.RARITY_LEGENDARY)
+	assert_true(seen.has(PotPrize.ITEM_MONEY) and seen.has(PotPrize.ITEM_ENERGY), "auch Chips und Energie fallen")
 	assert_gt(specials, 0, "ab Selten fallen Sonderstempel")
 
 func test_a_locked_type_drops_out() -> void:
@@ -104,14 +111,23 @@ func test_a_locked_type_drops_out() -> void:
 	for essence in Essence.tradeable():
 		if int(essence.rarity) == Pack.RARITY_LEGENDARY:
 			run.pot.add_loot({"kind": PotPrize.ITEM_SOUL, "tier": 3, "pack": Pack.essence_card(essence.id)})
+	run.energy = run.energy_cap()
 	var room := PotPrize.room_of(run)
+	assert_false(PotPrize.type_open(PotPrize.TYPE_ENERGY, Pack.RARITY_COMMON, room), "ohne Speicher")
 	assert_false(PotPrize.type_open(PotPrize.TYPE_CHARM, Pack.RARITY_LEGENDARY, room), "ohne Projektor")
 	assert_false(PotPrize.type_open(PotPrize.TYPE_PART, Pack.RARITY_LEGENDARY, room), "ohne Steckplatz")
 	assert_false(PotPrize.type_open(PotPrize.TYPE_SOUL, Pack.RARITY_LEGENDARY, room), "ohne freie Seele")
 	var rng := _rng(5)
 	for i in 80:
-		assert_eq(String(PotPrize.roll_piece(run, Pack.RARITY_LEGENDARY, rng)["kind"]), PotPrize.ITEM_STAMP,
-			"Stempel gehen immer")
+		assert_true(String(PotPrize.roll_piece(run, Pack.RARITY_LEGENDARY, rng)["kind"]) in
+			[PotPrize.ITEM_STAMP, PotPrize.ITEM_MONEY], "Stempel und Geld gehen immer")
+
+func test_lying_energy_fills_the_storage() -> void:
+	run.energy = run.energy_cap() - 3
+	assert_true(PotPrize.type_open(PotPrize.TYPE_ENERGY, Pack.RARITY_RARE, PotPrize.room_of(run)))
+	assert_false(PotPrize.type_open(PotPrize.TYPE_ENERGY, Pack.RARITY_EPIC, PotPrize.room_of(run)), "4 passen nicht in 3")
+	run.pot.add_loot(PotPrize.energy_piece(Pack.RARITY_RARE))
+	assert_false(PotPrize.type_open(PotPrize.TYPE_ENERGY, Pack.RARITY_RARE, PotPrize.room_of(run)), "2 liegen schon")
 
 func test_one_roll_never_grabs_more_than_is_free() -> void:
 	var rng := _rng(11)

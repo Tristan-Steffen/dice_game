@@ -1,7 +1,7 @@
 class_name PotCounterBody
 extends Node3D
 ## Die ZÄHLLEISTE des Topfs: eine Messingplatte, flach auf dem Kopf des Gruben-Rahmens. Links
-## das Fenster des HEBELS (leer ohne), daneben ein weißes Gem als Probe und das Zählwerk des WERTS aller Gems.
+## ein weißes Gem als Probe und das Zählwerk des WERTS aller Gems.
 ## Links neben der Platte steht auf dem Rahmen der Hand-Zähler (set_hand).
 ## Lokal: Ursprung = Mitte der Platte auf dem Rahmen, +X Bild-oben, +Z Bild-rechts.
 
@@ -9,7 +9,7 @@ const VALUE := "value"
 const COUNTERS: Array[String] = [VALUE]
 const DRUMS := {VALUE: 6}
 
-const WIDTH := 12.6
+const WIDTH := 6.4
 const DEPTH := 1.4
 const THICK := 0.1
 const WINDOW_HEIGHT := 1.04
@@ -17,11 +17,8 @@ const DIGIT_HEIGHT := 1.16
 const SMALL_DIGIT := 0.86
 const DRUM_WIDE := 0.66
 const SMALL_DRUM := 0.5
-const LEVER_WIDE := 2.9
-const LEVER_AT := -1.55
-const LABEL_AT := -4.7
 ## Probe-Gem je Zählwerk und der Abstand bis zur Mitte seines Fensters.
-const GEM_AT := {VALUE: 1.0}
+const GEM_AT := {VALUE: -2.4}
 const GEM_TO_WINDOW := {VALUE: 3.05}
 ## Der Hand-Zähler: so hoch die Schrift, so weit links der Plattenmitte endet er höchstens.
 const HAND_HEIGHT := 0.6
@@ -35,12 +32,10 @@ const ROLL_REACH := 0.3
 const BRASS := Color(0.78, 0.57, 0.22)
 const BRASS_DARK := Color(0.45, 0.32, 0.12)
 const WINDOW := Color(0.02, 0.018, 0.016)
-const LABEL := "HEBEL"
 ## Führende Nullen stehen nur als Schatten auf der Rolle.
 const IDLE_SHARE := 0.28
 
 var _face: Node3D
-var _lever: Label3D
 var _hand: Label3D
 ## Zählwerk -> [Label3D je Rolle, höchste Stelle zuerst].
 var _drums: Dictionary = {}
@@ -68,10 +63,6 @@ func setup() -> void:
 	var dark := StationParts.steel(BRASS_DARK, 0.2)
 	for side: float in [-1.0, 1.0]:
 		StationParts.box(_face, "Leiste", Vector3(WIDTH, 0.07, 0.03), Vector3(0.0, side * (DEPTH * 0.5 - 0.06), 0.015), dark)
-	var word := StationParts.label(_face, "Wort", LABEL, Vector3(LABEL_AT, 0.0, 0.006), 0.68, ChipFrameView.ETCH)
-	word.transform = Transform3D(Basis(), Vector3(LABEL_AT, 0.0, 0.006))
-	_window(LEVER_AT, LEVER_WIDE)
-	_lever = _digit(LEVER_AT, PotReadoutView.POT_WHITE, DIGIT_HEIGHT)
 	for key in COUNTERS:
 		var small := key != VALUE
 		var gem_at := float(GEM_AT[key])
@@ -129,10 +120,9 @@ static func right_edge() -> float:
 	var key := VALUE
 	return float(GEM_AT[key]) + float(GEM_TO_WINDOW[key]) + SMALL_DRUM * float(DRUMS[key]) * 0.5
 
-## state wie GameRun.pot_state(): {gem_mult, gems}. Ergebnis: {lever: Text ("" bei ×1), value: Ziffern}.
+## state wie GameRun.pot_state(): {gems}. Ergebnis: {value: Ziffern}.
 static func readings(state: Dictionary) -> Dictionary:
-	var mult := int(state.get("gem_mult", 1))
-	var out := {"lever": PotReadoutView.mult_text(float(mult)) if mult > 1 else ""}
+	var out := {}
 	var counts := PotReadoutView.counts_of(state)
 	var numbers := {VALUE: PotReadoutView.value_of(counts)}
 	for key in COUNTERS:
@@ -147,9 +137,6 @@ func seat(state: Dictionary, hard := false) -> void:
 	var next := readings(state)
 	if next == _shown and not hard:
 		return
-	if _lever.text != String(next["lever"]):
-		_lever.text = String(next["lever"])
-		_roll(_lever, hard)
 	for key in COUNTERS:
 		var digits := String(next[key])
 		var lead := true
@@ -195,7 +182,7 @@ func tick(delta: float) -> void:
 		set_process(false)
 
 func _write() -> void:
-	var labels: Array = [_lever]
+	var labels: Array = []
 	for key in COUNTERS:
 		labels.append_array(_drums[key])
 	for label: Label3D in labels:
@@ -208,9 +195,6 @@ func _write() -> void:
 		label.modulate = Color(rest.r, rest.g, rest.b, rest.a * u)
 
 # --- Abfragen (Tests) ------------------------------------------------------------------------------
-
-func lever_label() -> String:
-	return _lever.text
 
 ## Ziffern des Zählwerks "value".
 func digits(key: String) -> String:

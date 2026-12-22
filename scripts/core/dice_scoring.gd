@@ -113,7 +113,7 @@ static func essence_link_groups(ctx: Dictionary, slot: int, die_triggers: int, r
 				entry["value"] = value
 				group.append(entry)
 				running[face] = MaterialEffects.mutate_link_value_once(value, String(link["material"]),
-					charm_ids, int(link.get("raw_level", link.get("level", 1))), essence_ids, clause_growth)
+					charm_ids, int(link.get("level", 1)), essence_ids, clause_growth)
 		groups.append(group)
 	return groups
 
@@ -121,17 +121,17 @@ static func essence_link_groups(ctx: Dictionary, slot: int, die_triggers: int, r
 static func essence_links_at(groups: Array, trigger_index: int) -> Array:
 	return groups[trigger_index] if trigger_index >= 0 and trigger_index < groups.size() else []
 
-## Material-Stufen (ctx-Schlüssel): Dictionary Slot -> {"level": Stufe der Wertung (mit Firnis),
-## "raw_level": echte Stufe} des Materials der OBEREN Seite (0 = keins). Wie die
+## Material-Stufen (ctx-Schlüssel): Dictionary Slot -> {"level": Stufe} (den Firnis legt
+## erst counted_ctx darauf) des Materials der OBEREN Seite (0 = keins). Wie die
 ## Essenz-Glieder löst der Aufrufer das EINMAL auf.
 const CTX_MATERIAL_LEVELS := "material_levels"
 
-## Quarz-Auslösungen des Slots aus Material und ECHTER Stufe.
+## Quarz-Auslösungen des Slots aus Material und Stufe.
 static func quartz_extra(materials: Array[String], slot: int, ctx: Dictionary) -> int:
 	var material: String = materials[slot] if slot < materials.size() else ""
-	return MaterialEffects.quartz_activations(material, MaterialEffects.raw_level_in(level_info_for(ctx, slot)))
+	return MaterialEffects.quartz_activations(material, MaterialEffects.level_in(level_info_for(ctx, slot)))
 
-## Weitergabe der Quarz-Auslösungen über die Reihe (ExpansionRig.pass_quartz), aus Material und echter Stufe.
+## Weitergabe der Quarz-Auslösungen über die Reihe (ExpansionRig.pass_quartz), aus Material und Stufe.
 static func quartz_passing(order: Array[int], materials: Array[String], ctx: Dictionary, rig: ExpansionRig) -> Dictionary:
 	var own := {}
 	var tops := {}
@@ -181,34 +181,19 @@ const CTX_DISCARD_SOULS := "discard_souls"
 ## spätere Wertwandel durchschlagen (Fuchsfeuer, Pilzgeflecht).
 const CTX_DISCARD_VALUES := "discard_values"
 
-## Erstwertung (ctx-Schlüssel): Slot -> hat dieser Würfel in DIESER Runde noch
-## nicht gewertet. Slot-gebunden, also umgeschlüsselt und für den Farkle-Vergleich
-## mitgeschnappt (Sternschnuppe, Gammablitz).
-const CTX_FIRST_SCORING := "first_scoring"
-
-## Wertet dieser Slot in dieser Runde zum ersten Mal?
-static func first_scoring_for(ctx: Dictionary, slot: int) -> bool:
-	var flags: Dictionary = ctx.get(CTX_FIRST_SCORING, {})
-	return bool(flags.get(slot, false))
-
 ## Die oben liegenden Werte der Ablage ([] = leere Ablage).
 static func discard_values_in(ctx: Dictionary) -> Array[int]:
 	var out: Array[int] = []
 	out.assign(ctx.get(CTX_DISCARD_VALUES, []))
 	return out
 
-## Fumbles, mit denen der Vulkanblitz kritet: die dieser Runde, mit Aschewolke
-## dazu der run-lange Zähler.
-static func volcanic_fumbles_in(ctx: Dictionary, charm_ids: Array[String]) -> int:
-	var fumbles := int(ctx.get(CTX_FUMBLES, 0))
+## Was der Vulkanblitz auf ×1 legt: VOLCANIC_PER_FUMBLE je Fumble der Runde, mit
+## Aschewolke +1 je Fumble des run-langen Zählers.
+static func volcanic_bonus_in(ctx: Dictionary, charm_ids: Array[String]) -> int:
+	var bonus := int(ctx.get(CTX_FUMBLES, 0)) * EssenceEffects.VOLCANIC_PER_FUMBLE
 	if charm_ids.has(Charm.ASH_CLOUD):
-		fumbles += int(ctx.get(CTX_ASH_FUMBLES, 0))
-	return maxi(0, fumbles)
-
-## Wirksame Essenz-Mengen (ctx-Schluessel): Slot -> Array der Essenz-ids, die an
-## diesem Wuerfel WIRKEN. Normal genau die eigene; die Quintessenz borgt sich die
-## ihrer Nachbarn dazu (siehe EssenceEffects.effective_sets).
-const CTX_ESSENCE_SET := "essence_sets"
+		bonus += int(ctx.get(CTX_ASH_FUMBLES, 0))
+	return maxi(0, bonus)
 
 ## Gleichschliff (ctx-Schlüssel): Slot -> die Zahl, die auf ALLEN SECHS Seiten
 ## steht (0 = nicht einheitlich). Aus den Defs gelesen, weil die Hooks die Würfel
@@ -317,13 +302,42 @@ const UNRANKED := 1 << 30
 static func essences_in(ctx: Dictionary) -> Dictionary:
 	return ctx.get(CTX_ESSENCES, {})
 
-## Wirksame Essenz-MENGEN je Slot (die Quintessenz borgt sich fremde Seelen).
-## Fehlt der Schluessel, wird er aus CTX_ESSENCES abgeleitet - so bleiben
-## Aufrufer gueltig, die nur die eigenen Essenzen mitgeben.
-static func essence_sets_in(ctx: Dictionary) -> Dictionary:
-	if ctx.has(CTX_ESSENCE_SET):
-		return ctx[CTX_ESSENCE_SET]
-	return EssenceEffects.effective_sets(essences_in(ctx))
+## Die Seelen, die beim Zählen der Reihe order wirken (Quintessenz borgt ihre Nachbarn).
+static func counted_essences(ctx: Dictionary, order: Array[int], charm_ids: Array[String]) -> Dictionary:
+	return EssenceEffects.effective_sets(essences_in(ctx), order, EssenceEffects.borrows_whole_hand(charm_ids))
+
+## Der ctx der ZÄHLUNG: geborgte Seelen eingesetzt, der Firnis auf Stufen und Glieder gelegt.
+## Nur einmal je Hand anwenden, hinter hand_shape.
+static func counted_ctx(ctx: Dictionary, order: Array[int], charm_ids: Array[String]) -> Dictionary:
+	var needed := false
+	for slot in essences_in(ctx):
+		var own := EssenceEffects.set_at(essences_in(ctx), slot)
+		needed = needed or own.has(Essence.QUINTESSENCE) or own.has(Essence.VARNISH)
+	if not needed:
+		return ctx
+	var sets := counted_essences(ctx, order, charm_ids)
+	var levels: Dictionary = (ctx.get(CTX_MATERIAL_LEVELS, {}) as Dictionary).duplicate()
+	var links: Dictionary = (ctx.get(CTX_ESSENCE_LINKS, {}) as Dictionary).duplicate()
+	for slot in sets:
+		var ids := EssenceEffects.set_at(sets, slot)
+		# Die Gegenseite der Quintessenz reist immer mit, sie zündet nur mit geborgtem Röntgenlicht.
+		if ids.has(Essence.QUINTESSENCE) and not ids.has(Essence.XRAY):
+			links.erase(slot)
+		if EssenceEffects.level_boost_of(ids) <= 0:
+			continue
+		levels[slot] = {"level": EssenceEffects.boosted_level(MaterialEffects.level_in(levels.get(slot, {})), ids)}
+		if links.has(slot):
+			var raised: Array = []
+			for link: Dictionary in links[slot]:
+				var entry := link.duplicate()
+				entry["level"] = EssenceEffects.boosted_level(int(link.get("level", 1)), ids)
+				raised.append(entry)
+			links[slot] = raised
+	var out := ctx.duplicate()
+	out[CTX_ESSENCES] = sets
+	out[CTX_MATERIAL_LEVELS] = levels
+	out[CTX_ESSENCE_LINKS] = links
+	return out
 
 ## Gespeicherte Basispunkte des Slots (Phosphoreszenz; 0 = leer).
 static func phosphor_store_for(ctx: Dictionary, slot: int) -> int:
@@ -339,12 +353,13 @@ static func phosphor_mult_for(ctx: Dictionary, slot: int) -> float:
 ## (Wasserstoff verdoppelt). Alles, was erkennt, ordnet oder zielt, rechnet auf
 ## ihnen; der physische Wert (raw) bleibt davon unberührt.
 static func shown_values(dice: Array[int], charm_ids: Array[String], ctx: Dictionary = {}) -> Array[int]:
-	var sets := essence_sets_in(ctx)
+	var sets := essences_in(ctx)
 	if sets.is_empty():
 		return CharmEffects.shown_by_charms_all(dice, charm_ids)
 	var out: Array[int] = []
 	for i in dice.size():
-		out.append(shown_value(dice[i], charm_ids, EssenceEffects.set_at(sets, i)))
+		out.append(shown_value(dice[i], charm_ids,
+			EssenceEffects.before_count(EssenceEffects.set_at(sets, i))))
 	return out
 
 ## Gezeigter Wert EINER Seite - dieselbe Reihenfolge wie shown_values.
@@ -407,11 +422,14 @@ static func wild_value(key: String, shown: Array[int], ctx: Dictionary, charm_id
 	if wild < 0:
 		return 0
 	var sub := (shown if legal.size() == shown.size() else _legal_dice(shown, legal)).duplicate()
-	for value in range(6, 0, -1):
+	for value in range(WILD_MAX, 0, -1):
 		sub[wild] = value
 		if _qualifies_plain(key, sub, charm_ids):
 			return value
 	return 0
+
+## Der Joker probiert jede Kombinationsziffer: 10 steht für die 0.
+const WILD_MAX := 10
 
 ## Position des Jokers INNERHALB der gefilterten Liste (-1, wenn er gar nicht
 ## mitspielt - der Paritätsfilter urteilt über seine AUFGEDRUCKTE Zahl).
@@ -428,7 +446,7 @@ static func qualifies(key: String, dice: Array[int], ctx: Dictionary = {}, charm
 	var wild := _wild_index_in(legal, ctx)
 	if wild < 0:
 		return _qualifies_plain(key, sub, charm_ids)
-	for value in range(6, 0, -1):
+	for value in range(WILD_MAX, 0, -1):
 		var variant := sub.duplicate()
 		variant[wild] = value
 		if _qualifies_plain(key, variant, charm_ids):
@@ -498,7 +516,7 @@ static func qualifying_keys(shown: Array[int], ctx: Dictionary = {}, charm_ids: 
 	var variants: Array = [sub]
 	if wild >= 0:
 		variants.clear()
-		for value in range(6, 0, -1):
+		for value in range(WILD_MAX, 0, -1):
 			var variant := sub.duplicate()
 			variant[wild] = value
 			variants.append(variant)
@@ -634,7 +652,7 @@ static func hand_shape(key: String, raw: Array[int], charm_ids: Array[String], c
 	# Krypton zählt IMMER mit - auch außerhalb der Kombination. Er wächst nur in
 	# die gewertete Menge, nie in participating: die Erkennung und die Kombi-Charms
 	# bleiben unberührt (dieselbe Trennung wie beim Vollzähler).
-	var sets := essence_sets_in(ctx)
+	var sets := essences_in(ctx)
 	if not sets.is_empty():
 		var extra: Array[int] = []
 		for i in legal:
@@ -667,7 +685,7 @@ static func hand_shape(key: String, raw: Array[int], charm_ids: Array[String], c
 static func single_trigger_slots(order: Array[int], dice: Array[int], charm_ids: Array[String], ctx: Dictionary, echo_slot: int, tail_slot: int, participating: Array[int] = [], chip_parts: Array = [], rig: Dictionary = {}, materials: Array[String] = []) -> Array[int]:
 	var singles: Array[int] = []
 	var ends := ComboPartEffects.combo_ends(order, participating)
-	var essences := essence_sets_in(ctx)
+	var essences := essences_in(ctx)
 	var passed: Dictionary = rig.get("passed", {})
 	var rig_extra: Dictionary = rig.get("extra", {})
 	var is_boss := bool(ctx.get(CTX_BOSS, false))
@@ -688,6 +706,7 @@ static func single_trigger_slots(order: Array[int], dice: Array[int], charm_ids:
 ## mult ungeklemmt und ungerundet; gerundet wird erst beim Verschmelzen.
 static func _base_and_mult(key: String, dice: Array[int], raw: Array[int], charm_ids: Array[String], materials: Array[String], combo_parts: Dictionary, ctx: Dictionary) -> Array:
 	var shape := hand_shape(key, raw, charm_ids, ctx)
+	ctx = counted_ctx(ctx, shape["order"], charm_ids)
 	var participating: Array[int] = shape["participating"]
 	var scored: Array[int] = shape["scored"]
 	var echo_slot: int = shape["echo_slot"]
@@ -714,7 +733,7 @@ static func _base_and_mult(key: String, dice: Array[int], raw: Array[int], charm
 	# Acetylen und Schneidbrenner zählen die Module der Kombination.
 	var part_count := ComboPartEffects.chain_part_count(combo_parts, chain)
 	var ends := ComboPartEffects.combo_ends(shape["order"], participating)
-	var essences := essence_sets_in(ctx)
+	var essences := essences_in(ctx)
 	var passed: Dictionary = rig.get("passed", {})
 	var is_boss := bool(ctx.get(CTX_BOSS, false))
 	# Krits dieser Hand, laufend gezählt: Ozon wächst mit ihnen, das Grubengas legt
@@ -735,7 +754,7 @@ static func _base_and_mult(key: String, dice: Array[int], raw: Array[int], charm
 	# sich kein Krit mitten in der Zählung verschiebt.
 	# Laufender REST der Energie: der Tscherenkow verbrennt je Schlag eine.
 	var hands_taken := int(ctx.get(CTX_HANDS_TAKEN, 0))
-	var volcanic := volcanic_fumbles_in(ctx, charm_ids)
+	var volcanic := volcanic_bonus_in(ctx, charm_ids)
 	var discard_values := discard_values_in(ctx)
 	# Auch ohne Materialien können Charms und Essenzen Aktivierungen stapeln.
 	var has_die_bonus := not materials.is_empty() or not charm_ids.is_empty() \
@@ -775,7 +794,7 @@ static func _base_and_mult(key: String, dice: Array[int], raw: Array[int], charm
 			# Quarz (eigenes und weitergegebenes) addiert auf der SEITEN-Achse; die Essenz bleibt
 			# der einzige Faktor der Würfel-Achse.
 			face_triggers = MaterialEffects.face_trigger_count(dice[i], charm_ids, int(passed.get(i, 0))
-				+ MaterialEffects.quartz_activations(face_material, MaterialEffects.raw_level_in(info)), essence_ids)
+				+ MaterialEffects.quartz_activations(face_material, MaterialEffects.level_in(info)), essence_ids)
 		# Manometer: wie oft die SEELE wirkt - Krit, Wachstum und Glieder, nie der
 		# Würfel selbst (das bliebe ein zweiter Faktor auf der Würfel-Achse).
 		var essence_repeat := EssenceEffects.essence_repeat_count(i, order, essences, charm_ids)
@@ -842,7 +861,7 @@ static func _base_and_mult(key: String, dice: Array[int], raw: Array[int], charm
 					for _e in essence_repeat:
 						var ess_crit := EssenceEffects.crit_of(essence_ids, shown, crits_before_essence, ball_bonus,
 							wild_eyes if i == wild else 0, charm_ids, energy,
-							first_scoring_for(ctx, i), volcanic, t == 0 and f == 0)
+							hands_taken == 0, volcanic, t == 0 and f == 0)
 						if spends_energy and energy > 0:
 							energy -= 1
 						if not is_equal_approx(ess_crit, 1.0):
@@ -954,7 +973,7 @@ static func participating_indices(key: String, dice: Array[int], charm_ids: Arra
 	var wild := _wild_index_in(legal, ctx)
 	if wild >= 0:
 		sub = sub.duplicate()
-		for value in range(6, 0, -1):
+		for value in range(WILD_MAX, 0, -1):
 			sub[wild] = value
 			if _qualifies_plain(key, sub, charm_ids):
 				break
@@ -1036,6 +1055,7 @@ static func safe_ctx(ctx: Dictionary) -> Dictionary:
 ## {order, counts: {slot: n}, hits}.
 static func firing_counts(key: String, raw: Array[int], charm_ids: Array[String], materials: Array[String], combo_parts: Dictionary, ctx: Dictionary) -> Dictionary:
 	var shape := hand_shape(key, raw, charm_ids, ctx)
+	ctx = counted_ctx(ctx, shape["order"], charm_ids)
 	var dice: Array[int] = shape["dice"]
 	var order: Array[int] = shape["order"]
 	var participating: Array[int] = shape["participating"]
@@ -1050,7 +1070,7 @@ static func firing_counts(key: String, raw: Array[int], charm_ids: Array[String]
 	var chain := ComboPartEffects.chain_keys(combo_parts, key, ctx.get(CTX_THROTTLED, []))
 	var chip := ComboPartEffects.merged_chip(combo_parts, chain, energy)
 	var ends := ComboPartEffects.combo_ends(order, participating)
-	var essences := essence_sets_in(ctx)
+	var essences := essences_in(ctx)
 	var is_boss := bool(ctx.get(CTX_BOSS, false))
 	var hands_taken := int(ctx.get(CTX_HANDS_TAKEN, 0))
 	var has_die_bonus := not materials.is_empty() or not charm_ids.is_empty() \

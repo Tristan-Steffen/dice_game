@@ -54,8 +54,8 @@ const SEVEN := {"0": "abcdef", "1": "bc", "2": "abdeg", "3": "abcdg", "4": "bcfg
 const DIGITS := 3
 
 ## Rarität -> Randfarbe, wenn niemand eine Quelle reicht (Normal .. Legendär).
-const RARITY_COLORS := [Color("#c9d1e0"), Color("#3ad17a"), Color("#3f6dff"), Color("#a35cff"), Color("#ff9416")]
-const FIRMWARE_COLOR := Color("#ffc53d")
+const RARITY_COLORS := [Color("#c9d1e0"), Color("#3ad17a"), Color("#3f6dff"), Color("#a35cff"), Color("#ffc53d")]
+const FIRMWARE_COLOR := Color("#ff9416")
 
 ## Patch-id -> Array[PackedVector2Array] im Einheitsquadrat; gereicht von scene_root (Patch.glyph_lines).
 var glyph_source: Callable

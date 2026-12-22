@@ -16,6 +16,8 @@ const ITEM_STAMP := "stamp"
 const ITEM_PART := "part"
 const ITEM_SOUL := "soul"
 const ITEM_CHARM := "charm"
+const ITEM_MONEY := "money"
+const ITEM_ENERGY := "energy"
 
 ## Arten der Chancen-Tabelle; TYPE_NUMBER trägt ab Selten auch die Sonderstempel.
 const TYPE_NUMBER := "number"
@@ -23,14 +25,23 @@ const TYPE_MATERIAL := "material"
 const TYPE_PART := "part"
 const TYPE_CHARM := "charm"
 const TYPE_SOUL := "soul"
-const TYPES: Array[String] = [TYPE_NUMBER, TYPE_MATERIAL, TYPE_PART, TYPE_CHARM, TYPE_SOUL]
+const TYPE_MONEY := "money"
+const TYPE_ENERGY := "energy"
+const TYPES: Array[String] = [TYPE_NUMBER, TYPE_MATERIAL, TYPE_PART, TYPE_MONEY, TYPE_ENERGY, TYPE_CHARM, TYPE_SOUL]
 ## Prozent je Art und Stufe; die Seele ist überall die kleinste, Charms nur legendär. [U]
 const TYPE_WEIGHTS := {
-	Pack.RARITY_COMMON: {TYPE_NUMBER: 35, TYPE_MATERIAL: 30, TYPE_PART: 25, TYPE_CHARM: 0, TYPE_SOUL: 10},
-	Pack.RARITY_RARE: {TYPE_NUMBER: 30, TYPE_MATERIAL: 30, TYPE_PART: 28, TYPE_CHARM: 0, TYPE_SOUL: 12},
-	Pack.RARITY_EPIC: {TYPE_NUMBER: 25, TYPE_MATERIAL: 30, TYPE_PART: 30, TYPE_CHARM: 0, TYPE_SOUL: 15},
-	Pack.RARITY_LEGENDARY: {TYPE_NUMBER: 22, TYPE_MATERIAL: 25, TYPE_PART: 25, TYPE_CHARM: 16, TYPE_SOUL: 12},
+	Pack.RARITY_COMMON: {TYPE_NUMBER: 27, TYPE_MATERIAL: 24, TYPE_PART: 18, TYPE_MONEY: 13, TYPE_ENERGY: 10,
+		TYPE_CHARM: 0, TYPE_SOUL: 8},
+	Pack.RARITY_RARE: {TYPE_NUMBER: 23, TYPE_MATERIAL: 23, TYPE_PART: 22, TYPE_MONEY: 13, TYPE_ENERGY: 10,
+		TYPE_CHARM: 0, TYPE_SOUL: 9},
+	Pack.RARITY_EPIC: {TYPE_NUMBER: 19, TYPE_MATERIAL: 23, TYPE_PART: 23, TYPE_MONEY: 13, TYPE_ENERGY: 12,
+		TYPE_CHARM: 0, TYPE_SOUL: 10},
+	Pack.RARITY_LEGENDARY: {TYPE_NUMBER: 17, TYPE_MATERIAL: 20, TYPE_PART: 20, TYPE_MONEY: 11, TYPE_ENERGY: 10,
+		TYPE_CHARM: 14, TYPE_SOUL: 8},
 }
+## Chips in $ und Energie je Stufe, etwas über dem Ladenpreis eines Stempels dieser Seltenheit. [U]
+const MONEY_AMOUNTS := {Pack.RARITY_COMMON: 10, Pack.RARITY_RARE: 20, Pack.RARITY_EPIC: 35, Pack.RARITY_LEGENDARY: 60}
+const ENERGY_AMOUNTS := {Pack.RARITY_COMMON: 1, Pack.RARITY_RARE: 2, Pack.RARITY_EPIC: 4, Pack.RARITY_LEGENDARY: 6}
 ## Anteil der Sonderstempel unter TYPE_NUMBER, soweit es welche dieser Seltenheit gibt.
 const SPECIAL_SHARE := 0.25
 ## Rundungs-Spiel gegen 0,999…
@@ -83,13 +94,14 @@ static func roll(run: GameRun, worth: int, rng: RandomNumberGenerator = null) ->
 			out.append(roll_piece(run, TIERS[i], rng, room))
 	return out
 
-## Was frei ist: Steckplätze und Projektoren ohne die liegende Beute, gehaltene Seelen und Charms samt Beute.
+## Was frei ist: Steckplätze, Projektoren und Energie-Speicher ohne die liegende Beute, gehaltene Seelen und Charms samt Beute.
 ## Ohne Lauf (Tests): alles frei. roll_piece schreibt hinein, was es greift.
 static func room_of(run: GameRun) -> Dictionary:
 	var souls: Array[String] = []
 	var charms: Array[String] = []
 	var parts := -1
 	var projectors := -1
+	var energy := -1
 	var pool := Charm.offerable(Charm.all(), [] as Array[String])
 	if run != null:
 		souls = run.owned_essence_ids()
@@ -97,6 +109,7 @@ static func room_of(run: GameRun) -> Dictionary:
 			charms.append(charm.id)
 		parts = maxi(0, run.free_socket_count() - run.pending_parts.size())
 		projectors = maxi(0, run.charm_capacity() - run.owned_charms.size())
+		energy = maxi(0, run.energy_cap() - run.energy)
 		pool = Charm.offerable(Charm.all(), run.pool_essence_ids())
 		for item: Dictionary in run.pot.loot:
 			match String(item.get("kind", "")):
@@ -107,9 +120,12 @@ static func room_of(run: GameRun) -> Dictionary:
 					charms.append((item["charm"] as Charm).id)
 				ITEM_SOUL:
 					souls.append((item["pack"] as Pack).essence_id)
-	return {"parts": parts, "projectors": projectors, "souls": souls, "charms": charms, "charm_pool": pool}
+				ITEM_ENERGY:
+					energy = maxi(0, energy - int(item["amount"]))
+	return {"parts": parts, "projectors": projectors, "souls": souls, "charms": charms, "charm_pool": pool,
+		"energy": energy}
 
-## Geht diese Art in dieser Stufe gerade? Stempel immer.
+## Geht diese Art in dieser Stufe gerade? Stempel und Geld immer.
 static func type_open(type: String, tier: int, room: Dictionary) -> bool:
 	match type:
 		TYPE_PART:
@@ -118,6 +134,9 @@ static func type_open(type: String, tier: int, room: Dictionary) -> bool:
 			return int(room["projectors"]) != 0 and not _charms_of(tier, room).is_empty()
 		TYPE_SOUL:
 			return not _souls_of(tier, room).is_empty()
+		TYPE_ENERGY:
+			# Überlauf verfiele: sie fällt nur, wenn sie ganz in den Speicher paßt.
+			return int(room["energy"]) < 0 or int(room["energy"]) >= int(ENERGY_AMOUNTS[tier])
 	return true
 
 ## Die Art eines Stücks nach TYPE_WEIGHTS über die Arten, die gehen.
@@ -137,7 +156,7 @@ static func roll_type(run: GameRun, tier: int, rng: RandomNumberGenerator = null
 				return type
 	return TYPE_NUMBER
 
-## EIN Stück genau dieser Seltenheit: {kind, tier, pack | part | charm}.
+## EIN Stück genau dieser Seltenheit: {kind, tier, pack | part | charm | amount}.
 static func roll_piece(run: GameRun, tier: int, rng: RandomNumberGenerator = null, room: Dictionary = {}) -> Dictionary:
 	if room.is_empty():
 		room = room_of(run)
@@ -158,10 +177,29 @@ static func roll_piece(run: GameRun, tier: int, rng: RandomNumberGenerator = nul
 			var soul := souls[_index(souls.size(), rng)]
 			(room["souls"] as Array[String]).append(soul)
 			return {"kind": ITEM_SOUL, "tier": tier, "pack": Pack.essence_card(soul)}
+		TYPE_MONEY:
+			return money_piece(tier)
+		TYPE_ENERGY:
+			if int(room["energy"]) > 0:
+				room["energy"] = maxi(0, int(room["energy"]) - int(ENERGY_AMOUNTS[tier]))
+			return energy_piece(tier)
 	var special: Pack = null
 	if tier >= Pack.RARITY_RARE and (rng.randf() if rng != null else randf()) < SPECIAL_SHARE:
 		special = special_stamp(tier, rng)
 	return {"kind": ITEM_STAMP, "tier": tier, "pack": special if special != null else Pack.number_pack(rng, tier)}
+
+## Chips bzw. Energie einer Stufe; serial macht gleiche Stücke unterscheidbar.
+static func money_piece(tier: int) -> Dictionary:
+	return {"kind": ITEM_MONEY, "tier": tier, "amount": int(MONEY_AMOUNTS[tier]), "serial": _next_serial()}
+
+static func energy_piece(tier: int) -> Dictionary:
+	return {"kind": ITEM_ENERGY, "tier": tier, "amount": int(ENERGY_AMOUNTS[tier]), "serial": _next_serial()}
+
+static var _serial := 0
+
+static func _next_serial() -> int:
+	_serial += 1
+	return _serial
 
 ## Ein Sonderstempel genau dieser Seltenheit (null = es gibt keinen): Pfeil, Katalysatoren, Operatoren.
 static func special_stamp(tier: int, rng: RandomNumberGenerator = null) -> Pack:

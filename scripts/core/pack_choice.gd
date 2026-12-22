@@ -11,7 +11,7 @@ const PICKS := 1
 const KIND_CARDS := "cards"
 
 var kind: String = KIND_CARDS
-## Das Paket selbst (CardPack) - Name, Sorte, Güte.
+## Das Paket selbst (CardPack) - Name, Sorte, Seltenheit.
 var pack: Resource = null
 ## Je Option eine Karte (Pack).
 var options: Array = []
@@ -34,12 +34,10 @@ var display_name: String:
 			return (pack as CardPack).display_name
 		return "Paket"
 
-## Die Güte des Pakets.
-var quality: int:
+## Die Seltenheit des Pakets.
+var rarity: int:
 	get:
-		if pack is CardPack:
-			return (pack as CardPack).quality
-		return CardPack.QUALITY_STANDARD
+		return (pack as CardPack).rarity if pack is CardPack else Pack.RARITY_COMMON
 
 ## Ob diese Auswahl gültig ist: verschiedene, vorhandene Optionen, höchstens picks.
 func valid_selection(indices: Array) -> bool:

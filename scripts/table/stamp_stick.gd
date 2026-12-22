@@ -53,7 +53,7 @@ const LAMP_OFF := Color(0.07, 0.07, 0.09)
 const DECK_COLORS := {
 	Engraving.CATEGORY_NUMBER: Color(0.035, 0.035, 0.042),
 	Engraving.CATEGORY_MATERIAL: Color(0.13, 0.07, 0.11),
-	Pack.SHELF_SPECIAL: Color(0.04, 0.035, 0.08),
+	Pack.SHELF_SPECIAL: Color(0.08, 0.042, 0.02),
 }
 const SKIN := preload("res://assets/shaders/stick_skin.gdshader")
 const MATERIALIZE_FROM := 0.05
@@ -81,7 +81,8 @@ var across := false
 var _hovered := false
 var _edge_skin: ShaderMaterial
 var _raster_skin: ShaderMaterial
-var _terrace_skin: ShaderMaterial
+## Je Terrassen-Stufe ihre Haut.
+var _terrace_skins := {}
 var _level := 1
 var _rarity_lamp: MeshInstance3D
 var _scale_tween: Tween
@@ -138,7 +139,7 @@ static func level_of(p: Pack) -> int:
 	return StampNet.cell_level(cell) if StampNet.kind_of(cell) == StampNet.KIND_MATERIAL else 1
 
 ## Ein Pixel der Mini-Form samt Terrassen seiner Stufe (je Stufe über 1 eine kleinere, höhere
-## Platte nach DieMaterial.terrace_rect); [Quader, Terrassen].
+## Platte nach DieMaterial.terrace_rect); [Quader, Terrassen ab Stufe 2].
 static func pixel_boxes(side: float, height: float, at: Vector3, level: int) -> Array:
 	var base := StationParts.cube(Vector3(side, height, side), at)
 	var steps: Array[Transform3D] = []
@@ -147,6 +148,42 @@ static func pixel_boxes(side: float, height: float, at: Vector3, level: int) -> 
 		var edge := DieMaterial.terrace_rect(inlay, tier).size.x
 		steps.append(StationParts.cube(Vector3(edge, height, edge), at + Vector3.UP * height * float(tier - 1)))
 	return [base, steps]
+
+## Der Einheits-Körper einer Terrasse: Achteck (2) oder Kreis (3), flache Seiten zu den Achsen.
+static var _terrace_meshes := {}
+
+static func terrace_mesh(tier: int) -> Mesh:
+	if not _terrace_meshes.has(tier):
+		var sides: int = DieMaterial.TERRACE_SIDES[tier - 1]
+		var body := CylinderMesh.new()
+		body.radial_segments = sides
+		body.rings = 0
+		body.height = 1.0
+		body.top_radius = 0.5 / cos(PI / sides)
+		body.bottom_radius = body.top_radius
+		var builder := SurfaceTool.new()
+		builder.begin(Mesh.PRIMITIVE_TRIANGLES)
+		builder.append_from(body, 0, Transform3D(Basis(Vector3.UP, PI / sides), Vector3.ZERO))
+		_terrace_meshes[tier] = builder.commit()
+	return _terrace_meshes[tier]
+
+static func terrace_tint(tint: Color, tier: int, level: int) -> Color:
+	var ring := DieMaterial.tier_color(tint, tier, level)
+	return ring if ring != tint else tint.lerp(Color.WHITE, TERRACE_LIGHTEN)
+
+## Stellt die Terrassen vieler Pixel (stacks = je Pixel seine Stapel aus pixel_boxes) unter
+## "Terrassen"; skin(tier) liefert das Material.
+static func build_terraces(host: Node3D, stacks: Array, level: int, skin: Callable) -> void:
+	if level < 2 or stacks.is_empty():
+		return
+	var root := Node3D.new()
+	root.name = "Terrassen"
+	host.add_child(root)
+	for tier in range(2, mini(level, DieMaterial.MAX_LEVEL) + 1):
+		var plates: Array[Transform3D] = []
+		for stack: Array in stacks:
+			plates.append(stack[tier - 2])
+		StationParts.swarm(root, "Stufe%d" % tier, plates, skin.call(tier), terrace_mesh(tier))
 
 ## Liegend, freies Ende Bild-oben (+X), Deckel lesbar.
 static func basis_flat() -> Basis:
@@ -343,8 +380,8 @@ func _write_display() -> void:
 	var mid := (low + high) * 0.5
 	var pitch := raster_pitch()
 	var pixels: Array[Transform3D] = []
-	var steps: Array[Transform3D] = []
-	_terrace_skin = null
+	var stacks: Array = []
+	_terrace_skins.clear()
 	for at in _cells:
 		var d := (Vector2(at) - mid) * pitch
 		# Spalten laufen Bild-rechts, Reihen Bild-unten - flach wie quer.
@@ -352,12 +389,12 @@ func _write_display() -> void:
 		var boxes := pixel_boxes(pitch * PIXEL_SHARE, 0.012,
 			Vector3(LENGTH - SCREEN_AT, THICK + 0.012, 0.0) + local, _level)
 		pixels.append(boxes[0])
-		steps.append_array(boxes[1])
+		stacks.append(boxes[1])
 	_raster_skin = _skin(_tint * _raster_gain())
 	StationParts.swarm(_display, "Raster", pixels, _raster_skin)
-	if not steps.is_empty():
-		_terrace_skin = _skin(_tint.lerp(Color.WHITE, TERRACE_LIGHTEN) * _raster_gain())
-		StationParts.swarm(_display, "Terrassen", steps, _terrace_skin)
+	build_terraces(_display, stacks, _level, func(tier: int) -> Material:
+		_terrace_skins[tier] = _skin(terrace_tint(_tint, tier, _level) * _raster_gain())
+		return _terrace_skins[tier])
 	var at_value := Vector3(LENGTH - VALUE_AT, THICK + 0.01, 0.0)
 	var upright := Basis(Vector3.UP, PI * 0.5) if across else Basis()
 	var label := StationParts.label(_display, "Wert", _word, at_value, VALUE_H,
@@ -410,9 +447,9 @@ func set_hovered(on: bool) -> void:
 		_edge_skin.set_shader_parameter("base", Color(_tint * _edge_gain(), 1.0))
 	if _raster_skin != null:
 		_raster_skin.set_shader_parameter("base", Color(_tint * _raster_gain(), 1.0))
-	if _terrace_skin != null:
-		_terrace_skin.set_shader_parameter("base",
-			Color(_tint.lerp(Color.WHITE, TERRACE_LIGHTEN) * _raster_gain(), 1.0))
+	for tier: int in _terrace_skins:
+		(_terrace_skins[tier] as ShaderMaterial).set_shader_parameter("base",
+			Color(terrace_tint(_tint, tier, _level) * _raster_gain(), 1.0))
 
 func hovered() -> bool:
 	return _hovered

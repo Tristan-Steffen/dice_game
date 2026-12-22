@@ -143,6 +143,17 @@ func test_cell_info_names_its_owner() -> void:
 	assert_eq(String(info["body"]), "Knochen: bricht.")
 
 ## RUHE ist der NÄCHSTE SCHRITT, nie leer.
+func test_a_tall_screen_stacks_the_head_instead_of_shrinking_it() -> void:
+	var view := WorkshopInfoView.new()
+	view.unit_px = 5.0
+	view.size = Vector2(315, 520)
+	add_child_autofree(view)
+	await wait_frames(2)
+	view.set_info("Seltener Material-Stempel", "Selten · Material-Stempel", Color.WHITE, "Rubin", "")
+	assert_gte(view._title.get_theme_font_size("font_size"), 20, "lesbar")
+	assert_gte(view._sub.position.y, view._title.position.y + view._title.size.y - 0.01, "darunter")
+	assert_gte(view._body.position.y, view._sub.position.y + view._sub.size.y - 0.01)
+
 func test_idle_info_names_the_next_step() -> void:
 	var cases := [
 		[false, false, false, "", WorkshopInfoView.STEP_DIE_FIRST],

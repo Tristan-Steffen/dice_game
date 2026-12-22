@@ -105,7 +105,7 @@ func _play() -> void:
 	_shot("prismatisch")
 	var cam := game.get("camera_rig") as CameraRig
 	var floor := game.get("pot_floor") as PotFloorBody
-	var aim := floor.to_global(Vector3(0.0, -PotFloorBody.BOWL_DEPTH, 0.0))
+	var aim := floor.to_global(Vector3(0.0, PotFloorBody.RING_Y, 0.0))
 	cam.frame_rect(aim, Vector2(3.0, 4.5), 1.0)
 	await _wait(1.2)
 	_shot("prismatisch_nah")

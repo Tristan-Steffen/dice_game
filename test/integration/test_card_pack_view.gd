@@ -1,301 +1,77 @@
 extends GutTest
-## Die Hülle eines Pakets: EIN Grundriß für Stempel-Paket, Schale und Beutel, Sorte als Farbe.
-## Das Stempel-Paket kommt aus der Welt seines Datenträgers (Lochtasche, Kassettenfach,
-## Steinhülle, Blister) und zeigt vorn die Karte, die es garantiert; das SEELEN-Paket ist die
-## Schale mit drei glühenden Kernen unter einer Klarsicht-Haube.
+## Das Paket als Körper: Ware nach Sorte und Seltenheit, Lage, Licht, Öffnen, Grundriß.
 
-## Die Sorten mit Datenträger-Hülle (das Seelen-Paket trägt die Schale).
-const CARD_SORTS := [CardPack.SORT_NUMBER, CardPack.SORT_MATERIAL,
-	CardPack.SORT_SPECIAL]
-
-func _hull(pack_sort: String, quality := CardPack.QUALITY_STANDARD,
-		front: Pack = null) -> CardPackView:
+func _hull(pack_sort: String, rarity := Pack.RARITY_COMMON) -> CardPackView:
 	var hull := CardPackView.new()
 	add_child_autofree(hull)
-	hull.setup_pack(pack_sort, quality, front)
+	hull.setup_pack(pack_sort, rarity)
+	hull.rotation.y = -PI / 2.0
 	hull.set_body_scale(CardPackView.BODY_SCALE)
 	return hull
 
-func _marks(hull: CardPackView) -> int:
-	var count := 0
-	for child in hull.find_child("Hull", true, false).get_children():
-		if String(child.name).begins_with("Mark"):
-			count += 1
-	return count
+func _bag(grade := ModulePack.GRADE_COMMON) -> CardPackView:
+	var bag := CardPackView.new()
+	add_child_autofree(bag)
+	bag.setup_module_bag(grade)
+	bag.rotation.y = -PI / 2.0
+	bag.set_body_scale(CardPackView.BODY_SCALE)
+	return bag
 
-## Das EINE Netz des Stempel-Pakets.
-func _pack_mesh(hull: CardPackView) -> MeshInstance3D:
-	return (hull.find_child("Cassette", true, false) as Node3D).find_children("*",
-		"MeshInstance3D", true, false)[0] as MeshInstance3D
+func _box(hull: CardPackView) -> AABB:
+	var box := AABB()
+	for mesh: MeshInstance3D in hull.goods.get_node("Ware").find_children("*", "MeshInstance3D", true, false):
+		var part := mesh.global_transform * mesh.get_aabb()
+		box = part if box.size == Vector3.ZERO else box.merge(part)
+	return box
 
-## Breite, Länge, Höhe des Pakets (Roh-Maß).
-func _shell(hull: CardPackView) -> Vector3:
-	var model := hull.find_child("Cassette", true, false) as Node3D
-	var mesh := _pack_mesh(hull)
-	var box := (model.global_transform.affine_inverse() * mesh.global_transform) * mesh.get_aabb()
-	# glTF: Blender (x, y, z) liegt als (x, z, -y).
-	return Vector3(box.size.x, box.size.z, box.size.y)
+func test_every_sort_shows_its_ware_in_its_rarity() -> void:
+	var seen := {}
+	for pack_sort: String in CardPack.SORTS:
+		for rarity in CardPack.rarities_of(pack_sort):
+			var hull := _hull(pack_sort, rarity)
+			assert_eq(hull.goods.rarity, rarity, pack_sort)
+			seen[hull.goods.kind] = true
+	seen[_bag().goods.kind] = true
+	assert_eq(seen.size(), PackGoodsBody.KINDS.size(), "jede Sorte ihre eigene Ware")
+	assert_eq(_hull(CardPack.SORT_SPECIAL).goods.rarity, Pack.RARITY_RARE, "Sonder beginnt bei selten")
 
-## Die Mitte des Pakets in Welt - im eigenen Raum gemessen, gekippte Hüllkästen wüchsen
-## sonst schief.
-func _center(hull: CardPackView) -> Vector3:
-	var model := hull.find_child("Cassette", true, false) as Node3D
-	var mesh := _pack_mesh(hull)
-	var box := (model.global_transform.affine_inverse() * mesh.global_transform) * mesh.get_aabb()
-	return model.global_transform * box.get_center()
+func test_it_lies_across_on_its_ground_inside_the_footprint() -> void:
+	var foot := Vector2(CardPackView.RAW_WIDTH, CardPackView.RAW_HEIGHT) * CardPackView.FOOT_ROOM * CardPackView.BODY_SCALE
+	var hulls: Array[CardPackView] = [_bag()]
+	for pack_sort: String in CardPack.SORTS:
+		hulls.append(_hull(pack_sort, Pack.RARITY_LEGENDARY))
+	for hull in hulls:
+		var box := _box(hull)
+		assert_almost_eq(box.position.y, 0.0, 0.01, "der Ursprung ist der Grund")
+		assert_almost_eq(box.end.y, hull.rise_depth(), 0.01, hull.goods.kind)
+		assert_lte(hull.rise_depth(), CardPackView.lying_height(CardPackView.BODY_SCALE) + 0.0001)
+		assert_lte(box.size.x, foot.x + 0.02, "Bild-hoch")
+		assert_lte(box.size.z, foot.y + 0.02, "Bild-breit")
+		assert_gt(box.size.z, box.size.x, "quer im Bild")
 
-## Die Materialien, die das Paket trägt.
-func _materials(hull: CardPackView) -> Array:
-	var mesh := _pack_mesh(hull)
-	var out: Array = []
-	for surface in mesh.get_surface_override_material_count():
-		out.append(mesh.get_surface_override_material(surface))
-	return out
-
-## Wie viele Teile mit diesem Namensanfang sichtbar sind.
-func _visible_parts(hull: CardPackView, prefix: String) -> int:
-	var count := 0
-	for mesh: MeshInstance3D in hull.find_children(prefix + "*", "MeshInstance3D", true, false):
-		if mesh.visible:
-			count += 1
-	return count
-
-## Die Lage der Zelle: x Breite, y Kopf, z Deckel-Normale.
-func _cell_basis(hull: CardPackView) -> Basis:
-	return (hull.find_child("Hull", true, false) as Node3D).global_basis
-
-## EIN Grundriß und EINE Dicke für jede Sorte und Kartenzahl (Zierteile ragen eine Spur vor).
-func test_every_card_pack_has_one_footprint_and_one_thickness() -> void:
-	var foot := Vector2(CardPackView.RAW_WIDTH, CardPackView.RAW_HEIGHT) * CardPackView.FOOT_ROOM
-	for pack_sort: String in CARD_SORTS:
-		var box := _shell(_hull(pack_sort))
-		assert_almost_eq(box.x, foot.x, 0.02, "%s quer" % pack_sort)
-		assert_almost_eq(box.y, foot.y, 0.02, "%s längs" % pack_sort)
-		assert_almost_eq(box.z, CardPackView.CASSETTE_THICKNESS, 0.045, "%s dick" % pack_sort)
-
-func test_the_hull_is_a_touch_bigger_than_a_lying_card() -> void:
-	var box := _shell(_hull(CardPack.SORT_NUMBER))
-	assert_gt(box.x, CardPackView.RAW_WIDTH)
-	assert_gt(box.y, CardPackView.RAW_HEIGHT)
-	assert_lt(box.y, CardPackView.RAW_HEIGHT * ShopController.PLACE_ROOM, "paßt in den Stellplatz")
-
-## Je Sorte und Kartenzahl liegt ein Modell bereit.
-func test_every_sort_and_count_has_its_model() -> void:
-	for pack_sort: String in CARD_SORTS:
-		for count in [3, 4, 5]:
-			assert_not_null(CardPackView.pack_model(pack_sort, count), "%s %d" % [pack_sort, count])
-
-## Das SICHTFENSTER zeigt die Form der vordersten Karte als Druck, mittig, und jede Form
-## bis 4 × 4 paßt hinein; darunter drei Punkte für die drei Optionen.
-func test_the_window_prints_the_front_stamp() -> void:
-	for pack_sort: String in CARD_SORTS:
-		var card_pack := CardPack.make(pack_sort, CardPack.QUALITY_ROYAL)
-		var shown := card_pack.front_card()
-		var hull := _hull(pack_sort, card_pack.quality, shown)
-		assert_eq(hull.print_count(), StampStick.cells_of(shown).size(), pack_sort)
-		assert_not_null(hull.find_child("Sichtfenster", true, false), pack_sort)
-		for k in CardPack.OPTIONS:
-			assert_not_null(hull.find_child("Option%d" % k, true, false), "Punkt %d" % k)
-
-func test_every_shape_fits_the_window() -> void:
-	for shape: String in BossStamp.SHAPES:
-		var cells: Array[Vector2i] = []
-		for at in BossStamp.SHAPES[shape]:
-			cells.append(Vector2i(at))
-		var spots := CardPackView.print_layout(cells)
-		assert_eq(spots.size(), cells.size(), shape)
-		var half := 0.5 - 0.5 / float(CardPackView.WINDOW_GRID) + 0.001
-		for spot in spots:
-			assert_lte(absf(spot.x), half, "%s quer" % shape)
-			assert_lte(absf(spot.y), half, "%s längs" % shape)
-
-func test_the_window_lies_on_the_hull() -> void:
-	var half := Vector2(CardPackView.RAW_WIDTH, CardPackView.RAW_HEIGHT) * 0.5
-	var reach := CardPackView.WINDOW_SIDE * 0.5 + CardPackView.WINDOW_FRAME
-	assert_lt(absf(CardPackView.WINDOW_CENTER.x) + reach, half.x)
-	assert_lt(absf(CardPackView.WINDOW_CENTER.y) + reach, half.y)
-
-## Der Sortendruck trägt Hover und Flare; die GÜTE ist Folie bzw. Metall.
-func test_the_print_carries_sort_and_quality() -> void:
-	for pack_sort: String in CARD_SORTS:
-		var seen := {}
-		for quality in CardPack.QUALITIES:
-			var hull := _hull(pack_sort, quality)
-			var materials := _materials(hull)
-			assert_true(materials.has(hull._edge_material) or materials.has(hull._core_material),
-				"%s: Sortenfarbe" % pack_sort)
-			assert_false(materials.has(null), "jede Fläche hat ihr Material")
-			var marks := []
-			for material in materials:
-				if material != hull._edge_material and material != hull._core_material:
-					marks.append(material.albedo_color)
-			seen[marks] = true
-		assert_eq(seen.size(), CardPack.QUALITIES.size(), "%s: jede Güte liest anders" % pack_sort)
-
-## Die GÜTE liest an JEDEM Paket gleich: Standard ohne Zeichen; Edel und Royal tragen die
-## Schärpe mit ihrem Namen, und die Hülle schimmert silbern bzw. golden.
-func test_every_pack_shows_its_quality_the_same_way() -> void:
-	var hulls := {}
-	for pack_sort: String in CARD_SORTS:
-		hulls[pack_sort] = false
-	hulls[CardPack.SORT_SOUL] = true
-	for pack_sort: String in hulls:
-		var model := "Case" if hulls[pack_sort] else "Cassette"
-		var plain := _hull(pack_sort, CardPack.QUALITY_STANDARD)
-		assert_null(plain.find_child("QualitySash", true, false), "%s: Standard ohne" % pack_sort)
-		for mesh: MeshInstance3D in (plain.find_child(model, true, false) as Node3D) \
-				.find_children("*", "MeshInstance3D", true, false):
-			assert_null(mesh.material_overlay, "%s: Standard schimmert nicht" % pack_sort)
-		for quality in [CardPack.QUALITY_FINE, CardPack.QUALITY_ROYAL]:
-			var hull := _hull(pack_sort, quality)
-			var sash := hull.find_child("QualitySash", true, false) as Node3D
-			assert_not_null(sash, "%s: Schärpe ab Edel" % pack_sort)
-			assert_eq((sash.get_node("Name") as Label3D).text, CardPackView.SASH_NAMES[quality])
-			assert_eq(((sash.get_node("Band") as MeshInstance3D).material_override
-				as StandardMaterial3D).albedo_color, CardPackView.QUALITY_TINTS[quality])
-			for mesh: MeshInstance3D in (hull.find_child(model, true, false) as Node3D) \
-					.find_children("*", "MeshInstance3D", true, false):
-				if String(mesh.name).begins_with("Kern"):
-					continue  # die Seelen-Kerne leuchten selbst
-				var shimmer := mesh.material_overlay as ShaderMaterial
-				assert_not_null(shimmer, "%s: die Hülle schimmert" % pack_sort)
-				assert_eq(shimmer.get_shader_parameter("tint"), CardPackView.QUALITY_TINTS[quality],
-					"silbern bzw. golden")
-				assert_eq(float(shimmer.get_shader_parameter("glitter")) > 0.0,
-					quality == CardPack.QUALITY_ROYAL, "nur Royal funkelt")
-
-func test_the_sort_reads_as_colour() -> void:
-	assert_eq(_hull(CardPack.SORT_MATERIAL).tint,
-		StampStoreView.COLORS[Engraving.CATEGORY_MATERIAL])
-	assert_eq(_hull(CardPack.SORT_SPECIAL).tint, StampStoreView.COLORS[Pack.SHELF_SPECIAL])
-	assert_eq(_hull(CardPack.SORT_SOUL).tint, StampStoreView.card_pack_tint(CardPack.SORT_SOUL))
-	assert_eq(StampStoreView.card_pack_tint(CardPack.SORT_SOUL), StampStoreView.SOUL_PACK_TINT)
-
-## Das SEELEN-Paket ist die Schale in seiner Farbe, mit einem glühenden Kern je Option.
-func test_the_soul_pack_is_the_tray_with_glowing_cores() -> void:
+func test_the_outline_is_the_footprint() -> void:
 	var hull := _hull(CardPack.SORT_SOUL)
-	assert_true(hull.soul_pack)
-	assert_not_null(hull.find_child("Case", true, false), "die Schale aus Blender")
-	var tray := (hull.find_child("Schale", true, false) as MeshInstance3D).material_override \
-		as StandardMaterial3D
-	assert_eq(tray.albedo_color, StampStoreView.SOUL_PACK_TINT, "die Schale trägt die Seelenfarbe")
-	assert_eq(CardPackView.case_pips(), PackChoice.OPTIONS)
-	assert_eq(hull.soul_cores_shown(), PackChoice.OPTIONS, "ein Kern je Option")
-	assert_eq(_shown(hull, "Wuerfel"), 0, "keine Würfel mehr in den Mulden")
-	assert_eq(_shown(hull, "Muldenboden"), 6, "alle sechs Mulden sichtbar")
-
-## Das kürzere Maß des Grundrisses: die Breite.
-func _across(hull: CardPackView) -> float:
-	var lo := Vector3.ONE * INF
-	var hi := -Vector3.ONE * INF
+	var outline := AABB(hull.global_transform * hull.case_outline_local()[0], Vector3.ZERO)
 	for corner in hull.case_outline_local():
-		lo = lo.min(corner)
-		hi = hi.max(corner)
-	var span := hi - lo
-	return minf(span.x, span.z) if span.y < 0.001 else minf(minf(span.x, span.y), span.z)
+		outline = outline.expand(hull.global_transform * corner)
+	assert_almost_eq(outline.size.x, CardPackView.max_case_across() * CardPackView.BODY_SCALE, 0.01)
+	assert_gt(outline.size.z, outline.size.x)
 
-func test_the_soul_tray_is_as_wide_as_any_case() -> void:
-	assert_almost_eq(_across(_hull(CardPack.SORT_SOUL)),
-		CardPackView.max_case_across() * CardPackView.BODY_SCALE, 0.2)
+func test_hover_and_dim_write_one_light() -> void:
+	var hull := _hull(CardPack.SORT_NUMBER, Pack.RARITY_EPIC)
+	hull.set_hovered(true)
+	assert_almost_eq(hull.goods.gain(), CardPackView.HOVER_GAIN, 0.001)
+	hull.set_hovered(false)
+	hull.set_dimmed(true)
+	assert_almost_eq(hull.goods.gain(), CardPackView.DIM_GAIN, 0.001)
+	hull.set_dimmed(false)
+	assert_almost_eq(hull.goods.gain(), CardPackView.REST_GAIN, 0.001)
 
-func _quality_hull(quality: int) -> CardPackView:
-	var hull := CardPackView.new()
-	add_child_autofree(hull)
-	hull.setup_pack(CardPack.SORT_SOUL, quality)
-	return hull
-
-func _shown(hull: CardPackView, prefix: String) -> int:
-	var count := 0
-	for mesh: MeshInstance3D in hull.find_children(prefix + "*", "MeshInstance3D", true, false):
-		if mesh.visible:
-			count += 1
-	return count
-
-## Die GÜTE ist die Prägefolie auf der Banderole: weißer Druck, Silber, Gold.
-func test_the_foil_tells_the_quality_of_a_tray() -> void:
-	var foils := []
-	for quality in [CardPack.QUALITY_STANDARD, CardPack.QUALITY_FINE, CardPack.QUALITY_ROYAL]:
-		var hull := _quality_hull(quality)
-		var foil := (hull.find_child("PraegungBandA", true, false) as MeshInstance3D) \
-			.material_override as StandardMaterial3D
-		assert_eq(foil, hull._foil_material())
-		foils.append(foil)
-	assert_lt(foils[0].metallic, foils[1].metallic, "Edel ist Metall")
-	assert_gt(foils[2].albedo_color.r, foils[2].albedo_color.b + 0.3, "Royal ist Gold")
-	assert_almost_eq(foils[1].albedo_color.r, foils[1].albedo_color.b, 0.1, "Edel ist Silber")
-
-func test_nothing_on_the_tray_pulses() -> void:
-	var royal := _quality_hull(CardPack.QUALITY_ROYAL)
-	assert_false(royal.is_processing(), "Royal steht still")
-
-func _global_box(mesh: MeshInstance3D) -> AABB:
-	return mesh.global_transform * mesh.get_aabb()
-
-## Kein Teil der Schatulle teilt eine Fläche mit einem anderen (Band über dem Lack, das
-## Zeichen über dem Band) - sonst flimmerte sie.
-func test_no_two_case_parts_share_a_face() -> void:
-	for pack_sort: String in [CardPack.SORT_SOUL]:
-		for _once in 1:
-			var hull := _quality_hull(CardPack.QUALITY_ROYAL)
-			var meshes: Array[MeshInstance3D] = []
-			for mesh: MeshInstance3D in hull.find_children("*", "MeshInstance3D", true, false):
-				if mesh.is_visible_in_tree():
-					meshes.append(mesh)
-			var fights: Array[String] = []
-			for i in meshes.size():
-				for j in range(i + 1, meshes.size()):
-					var a := meshes[i]
-					var b := meshes[j]
-					if a.material_override == b.material_override and a.material_override != null:
-						continue
-					if _share_face(_global_box(a), _global_box(b)):
-						fights.append("%s/%s" % [a.name, b.name])
-			assert_eq(fights, [] as Array[String], pack_sort)
-
-func _share_face(a: AABB, b: AABB) -> bool:
-	for axis in 3:
-		for side in 2:
-			var fa: float = a.end[axis] if side == 1 else a.position[axis]
-			var fb: float = b.end[axis] if side == 1 else b.position[axis]
-			if absf(fa - fb) > 0.0005:
-				continue
-			var overlap := true
-			for other in 3:
-				if other == axis:
-					continue
-				if minf(a.end[other], b.end[other]) - maxf(a.position[other], b.position[other]) <= 0.0005:
-					overlap = false
-			if overlap:
-				return true
-	return false
-
-func test_footprint_and_height_of_the_case() -> void:
-	var hull := _hull(CardPack.SORT_SOUL)
-	assert_almost_eq(hull.thickness(), CardPackView.DICE_THICKNESS, 0.0001)
-	assert_lte(hull.rise_depth(), CardPackView.lying_height(CardPackView.BODY_SCALE))
-
-func test_it_rises_by_its_own_height() -> void:
-	var hull := _hull(CardPack.SORT_MATERIAL)
-	assert_almost_eq(hull.rise_depth(), hull.thickness() * CardPackView.BODY_SCALE, 0.0001)
-	assert_lte(hull.rise_depth(), CardPackView.lying_height(CardPackView.BODY_SCALE),
-		"die Schächte messen am dicksten Paket")
-
-func test_the_hood_and_the_upper_band_hang_on_the_hinge() -> void:
-	var hull := _hull(CardPack.SORT_SOUL)
-	var hinge := hull.find_child("Scharnier", true, false)
-	assert_not_null(hinge, "die Schale hat ein Scharnier")
-	for part in ["Haube", "BanderoleDeckel", "DruckBand", "SchwarzMarke"]:
-		var node := hull.find_child(part, true, false)
-		assert_not_null(node, part)
-		assert_true(hinge.is_ancestor_of(node), "%s geht mit der Haube auf" % part)
-	for part in ["Boden", "Schale", "BanderoleBoden"]:
-		var node := hull.find_child(part, true, false)
-		assert_not_null(node, part)
-		assert_false(hinge.is_ancestor_of(node), "%s bleibt am Boden" % part)
-	assert_eq((hull.find_child("Haube", true, false) as MeshInstance3D).material_override,
-		hull._film_material(), "die Haube ist Klarsichtfolie")
-	assert_null(_hull(CardPack.SORT_NUMBER).find_child("Scharnier", true, false),
-		"die Schachtel hat keine Haube")
+func test_a_flare_ends_at_rest() -> void:
+	var hull := _hull(CardPack.SORT_NUMBER)
+	hull.flare()
+	await wait_seconds(CardPackView.FLARE_TIME + 0.1)
+	assert_almost_eq(hull.goods.gain(), CardPackView.REST_GAIN, 0.001)
 
 func test_burst_takes_the_hull_away() -> void:
 	var hull := _hull(CardPack.SORT_NUMBER)
@@ -303,135 +79,16 @@ func test_burst_takes_the_hull_away() -> void:
 	await wait_seconds(CardPackView.DEMATERIALIZE_TIME + 0.1)
 	assert_false(hull.visible, "aufgebrochen ist die Hülle fort")
 
-## Zwei Flächen verschiedener Teile in DERSELBEN Ebene, gleich gerichtet und überlappend,
-## streiten im Tiefenpuffer - das Flimmern der Kassette im Lager.
-func _coplanar_fights(hull: CardPackView) -> Array[String]:
-	var boxes: Array[MeshInstance3D] = []
-	for child in hull.find_child("Hull", true, false).get_children():
-		if child is MeshInstance3D and (child as MeshInstance3D).mesh is BoxMesh:
-			boxes.append(child)
-	var fights: Array[String] = []
-	for i in boxes.size():
-		for j in range(i + 1, boxes.size()):
-			var a := boxes[i]
-			var b := boxes[j]
-			if a.material_override == b.material_override:
-				continue
-			var ha: Vector3 = (a.mesh as BoxMesh).size * 0.5
-			var hb: Vector3 = (b.mesh as BoxMesh).size * 0.5
-			for axis in 3:
-				for side: float in [-1.0, 1.0]:
-					if absf((a.position[axis] + side * ha[axis]) - (b.position[axis] + side * hb[axis])) > 0.0005:
-						continue
-					var overlap := true
-					for other in 3:
-						if other == axis:
-							continue
-						var lo := maxf(a.position[other] - ha[other], b.position[other] - hb[other])
-						var hi := minf(a.position[other] + ha[other], b.position[other] + hb[other])
-						if hi - lo <= 0.0005:
-							overlap = false
-					if overlap:
-						fights.append("%s/%s" % [a.name, b.name])
-	return fights
-
-func test_no_two_cassette_parts_share_a_face() -> void:
-	for pack_sort: String in CARD_SORTS:
-		for _once in 1:
-			var fights := _coplanar_fights(_hull(pack_sort))
-			assert_eq(fights, [] as Array[String], pack_sort)
-
-# --- Das STANGENMAGAZIN des Modul-Pakets ------------------------------------------------
-
-func _bag(grade: int) -> CardPackView:
-	var bag := CardPackView.new()
-	add_child_autofree(bag)
-	bag.setup_module_bag(grade)
-	bag.set_body_scale(CardPackView.BODY_SCALE)
-	return bag
-
-func _case_shown(bag: CardPackView, prefix: String) -> int:
-	var shown := 0
-	for node in bag.find_children(prefix + "?", "MeshInstance3D", true, false):
-		if (node as MeshInstance3D).visible:
-			shown += 1
-	return shown
-
-func _case_box(bag: CardPackView) -> AABB:
-	var box := AABB()
-	var first := true
-	for node in bag.find_children("*", "MeshInstance3D", true, false):
-		var mesh := node as MeshInstance3D
-		var own: AABB = bag.global_transform.affine_inverse() * mesh.global_transform * mesh.get_aabb()
-		box = own if first else box.merge(own)
-		first = false
-	return box
-
-func test_the_case_shares_the_one_footprint_and_one_thickness() -> void:
-	var cassette := Vector2(CardPackView.RAW_WIDTH, CardPackView.RAW_HEIGHT) * CardPackView.FOOT_ROOM \
-		* CardPackView.BODY_SCALE
-	for _once in 1:
-		var bag := _bag(ModulePack.GRADE_COMMON)
-		var box := _case_box(bag)
-		var foot := [box.size.x, box.size.z]
-		foot.sort()
-		assert_almost_eq(float(foot[0]), cassette.x, 0.12, "dieselbe Breite wie jede Hülle")
-		assert_almost_eq(float(foot[1]), cassette.y, 0.12, "dieselbe Länge wie jede Hülle")
-		assert_eq(bag.thickness(), CardPackView.MODULE_CASE_THICKNESS, "für jede Größe gleich dick")
-		assert_lte(box.size.y, CardPackView.lying_height(CardPackView.BODY_SCALE) + 0.05,
-			"nie höher als die höchste Hülle")
-
-func test_the_case_shows_one_module_per_option_and_counts_them() -> void:
-	for _once in 1:
-		var bag := _bag(ModulePack.GRADE_EPIC)
-		var count := CardPack.OPTIONS
-		assert_true(bag.module_bag)
-		assert_eq(bag.case_modules(), count)
-		assert_eq(bag.tint, ModulePack.TINT, "jedes Modul-Paket trägt dieselbe Farbe")
-		assert_eq(_case_shown(bag, "Modul"), count, "so viele Module in den Röhren")
-		assert_eq(bag.find_children("Rohr?", "MeshInstance3D", true, false).size(), 3, "drei Röhren")
-		assert_eq(_case_shown(bag, "Bein"), count)
-		var lit := 0
-		for i in 6:
-			var led := bag.find_child("Auge%d" % i, true, false) as MeshInstance3D
-			assert_not_null(led, "sechs Augen auf der Kappe")
-			if led.material_override == bag._core_material:
-				lit += 1
-		assert_eq(lit, count, "die Augen zählen mit")
-		assert_null(bag.find_child("TearStrip", true, false), "kein Beutel mehr")
-
-func test_every_case_has_one_colour_and_the_grade_reads_like_a_quality() -> void:
-	var trims := {}
-	for pack_grade in [ModulePack.GRADE_COMMON, ModulePack.GRADE_RARE, ModulePack.GRADE_EPIC,
-			ModulePack.GRADE_LEGENDARY]:
-		var bag := _bag(pack_grade)
-		var trim := (bag.find_child("Kappenband0", true, false) as MeshInstance3D).material_override as StandardMaterial3D
-		trims[trim.emission] = true
-		var sash := bag.find_child("QualitySash", true, false) as Node3D
-		var light := (bag.find_child("ModulLicht0", true, false) as MeshInstance3D).material_override as StandardMaterial3D
-		assert_eq(light.emission, ModulePack.grade_tint(pack_grade), "die Modul-LEDs tragen die Stufe")
-		if pack_grade == ModulePack.GRADE_COMMON:
-			assert_null(sash, "Gewöhnlich trägt keine Schärpe")
-			continue
-		assert_not_null(sash, "die Schärpe nennt die Stufe")
-		assert_eq((sash.get_node("Name") as Label3D).text, CardPackView.GRADE_SASH_NAMES[pack_grade])
-		var band := (sash.get_node("Band") as MeshInstance3D).material_override as StandardMaterial3D
-		assert_eq(band.albedo_color, ModulePack.grade_tint(pack_grade), "in der Farbe der Stufe")
-	assert_eq(trims.size(), 1, "der Druck ist bei jeder Stufe derselbe")
-
 func test_opening_writes_the_end_state_first() -> void:
-	var bag := _bag(0)
-	var cap := bag.find_child("Kappe", true, false) as Node3D
-	assert_not_null(cap, "die rechte Kappe ist ein eigener Knoten")
-	assert_true(cap.visible)
+	var bag := _bag()
+	var lid := bag.find_child("Schale", true, false) as Node3D
+	assert_true(lid.visible)
 	assert_almost_eq(bag.lid_share(), 0.0, 0.001, "zu")
 	assert_gt(bag.tear_open(), 0.0)
-	assert_true(bag.torn(), "offen ist er sofort")
+	assert_true(bag.torn(), "offen ist es sofort")
 	bag.set_torn(true)
-	assert_almost_eq(bag.lid_share(), 1.0, 0.001, "hart gesetzt ist die Kappe ab")
-	assert_false(cap.visible, "und fort")
+	assert_almost_eq(bag.lid_share(), 1.0, 0.001)
+	assert_false(lid.visible, "der Deckel ist fort")
 	bag.set_torn(false)
 	assert_almost_eq(bag.lid_share(), 0.0, 0.001)
-	assert_true(cap.visible, "zu sitzt sie wieder")
-	assert_eq(bag.case_outline_local().size(), 4, "sein Grundriß trägt die Einzugs-Sektion")
-
+	assert_true(lid.visible, "zu sitzt er wieder")

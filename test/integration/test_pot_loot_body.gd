@@ -1,80 +1,156 @@
 extends GutTest
-## Die Beute im Schacht (docs/plan_topf_beute.md): Ring um den Haufen, Fall aus dem Einlauf, Abfluß beim
-## Fumble, Steigen aufs Glas beim Nehmen, Auswurf der Gewinne, Module übernimmt der Aufrufer.
+## Die Beute im Becken des Ringbus (docs/plan_ringbus.md): Haufen, Flug aus dem Einlauf, Abfluß beim Fumble,
+## Steigen aufs Glas in Gruppen, Auswurf der Gewinne, Module übernimmt der Aufrufer. before_each taktet ohne
+## Physik, den echten Fall prüfen eigene Tests.
 
 const HALF := Vector2(5.9, 12.58)
-const DEPTH := 9.8
 
 var loot: PotLootBody
 var items: Array
 
 func before_each() -> void:
-	loot = add_child_autofree(PotLootBody.new())
+	loot = PotLootBody.new()
+	loot.physical = false
+	add_child_autofree(loot)
 	items = [
 		{"kind": PotPrize.ITEM_STAMP, "tier": 0, "pack": Pack.number_pack()},
 		{"kind": PotPrize.ITEM_PART, "tier": 1, "part": ComboPart.pool(false)[0].instantiate()},
 		{"kind": PotPrize.ITEM_SOUL, "tier": 2, "pack": Pack.essence_card(Essence.tradeable()[0].id)},
 	]
 
-func _state(in_shaft: Array, shelf := [], plan := []) -> Dictionary:
-	return {"loot": in_shaft, "shelf": shelf, "plan": plan if not plan.is_empty() else shelf,
-		"half": HALF, "depth": DEPTH, "inlet": Vector3(5.0, -2.6, 0.0), "eject_from": Vector3(0, 3.2, 0)}
+func _state(in_basin: Array, shelf := [], plan := []) -> Dictionary:
+	return {"loot": in_basin, "shelf": shelf, "plan": plan if not plan.is_empty() else shelf,
+		"half": HALF, "inlet": Vector3(5.9, PotFloorBody.INLET_Y, 0.0), "eject_from": Vector3(0, 3.2, 0)}
 
 func _run(seconds: float) -> void:
 	for i in ceili(seconds / 0.05) + 2:
 		loot.tick(0.05)
 
-func test_the_ring_lies_on_the_flat_floor_and_spreads_evenly() -> void:
-	var feet: Array[Vector2] = [Vector2(4.4, 1.7), Vector2(2.3, 1.68), Vector2(4.4, 1.7)]
-	var lay := PotLootBody.ring_layout(feet, HALF)
-	assert_eq(lay.size(), 3)
-	for entry in lay:
-		var at: Vector2 = entry["at"]
-		assert_lt(PotFloorBody.rho_of(at, HALF), PotFloorBody.FLAT_RHO, "die Mitte liegt auf dem flachen Boden")
-		assert_eq(int(entry["layer"]), 0, "drei passen in eine Lage")
+func _node(place: String, i := 0) -> Node3D:
+	return loot.pieces_in(place)[i][0]
+
+func _many(cards: int) -> Array:
+	var out := []
+	for i in cards:
+		out.append({"kind": PotPrize.ITEM_STAMP, "tier": i % 4, "pack": Pack.number_pack(null, i % 4)})
+	return out
+
+func _assert_in_basin(node: Node3D, what: String) -> void:
+	assert_gt(node.position.y, PotFloorBody.BASIN_Y - 0.3, "%s: über dem Boden" % what)
+	assert_lt(node.position.y, -0.2, "%s: unter dem Glas" % what)
+	assert_lt(PotFloorBody.rho_of(Vector2(node.position.x, node.position.z), PotLootBody.basin_half(HALF)), 1.05, "%s: im Becken" % what)
+
+func test_the_computed_heap_stacks_without_overlap_inside_the_basin() -> void:
+	var sizes: Array[Vector3] = []
+	var seeds: Array[int] = []
+	for i in 24:
+		sizes.append(Vector3(4.4, 0.22, 1.7))
+		seeds.append(i * 37 + 5)
+	var lay := PotLootBody.heap_layout(sizes, seeds, HALF)
+	assert_eq(lay, PotLootBody.heap_layout(sizes, seeds, HALF), "rein")
+	var top := -99.0
 	for i in lay.size():
-		for j in range(i + 1, lay.size()):
-			assert_gt((lay[i]["at"] as Vector2).distance_to(lay[j]["at"]), 2.5, "verteilt, nicht gestapelt")
-	var many: Array[Vector2] = []
-	for i in 14:
-		many.append(Vector2(4.4, 1.7))
-	var crowded := PotLootBody.ring_layout(many, HALF)
-	assert_gt(int(crowded[crowded.size() - 1]["layer"]), 0, "was nicht paßt, liegt eine Lage höher")
+		var at := lay[i].origin
+		assert_lt(PotFloorBody.rho_of(Vector2(at.x, at.z), PotLootBody.basin_half(HALF)), 1.0)
+		assert_gte(at.y, PotFloorBody.BASIN_Y)
+		top = maxf(top, at.y)
+		for j in i:
+			if Vector2(at.x, at.z).distance_to(Vector2(lay[j].origin.x, lay[j].origin.z)) < 1.6:
+				assert_gte(absf(at.y - lay[j].origin.y), 0.219, "%d und %d liegen aufeinander" % [i, j])
+	assert_gt(top, PotFloorBody.BASIN_Y + 0.5, "es ist ein Haufen")
+	assert_lt(top, PotFloorBody.RING_Y, "vierundzwanzig Karten bleiben unter der Lippe")
 
-func test_hard_seat_puts_every_piece_on_the_ring_with_the_floor() -> void:
-	loot.seat(_state(items), true)
-	var pieces := loot.pieces_in("ring")
-	assert_eq(pieces.size(), 3, "jedes Stück ein Körper")
-	for piece in pieces:
-		assert_almost_eq(piece.position.y, -DEPTH + LiftShaftView.FLOOR_CLEAR, 0.01, "auf dem Boden")
-	var deeper := _state(items)
-	deeper["depth"] = DEPTH + 3.0
-	loot.seat(deeper, true)
-	assert_almost_eq(loot.pieces_in("ring")[0].position.y, -DEPTH - 3.0 + LiftShaftView.FLOOR_CLEAR, 0.01,
-		"sie sinken mit dem Boden")
+func test_money_falls_as_loose_chips_and_energy_as_violet_cells() -> void:
+	var money := PotPrize.money_piece(Pack.RARITY_LEGENDARY)
+	var energy := PotPrize.energy_piece(Pack.RARITY_EPIC)
+	assert_ne(PotLootBody.key_of(PotPrize.money_piece(0)), PotLootBody.key_of(PotPrize.money_piece(0)), "gleiche Chips sind zwei Stücke")
+	loot.seat(_state([money, energy]), true)
+	var heap := loot.pieces_in("heap")
+	assert_eq(heap[0].size(), ChipStackView.split_greedy(int(money["amount"])).size(), "je Chip ein Körper")
+	assert_eq(heap[1].size(), int(energy["amount"]), "je Energie ein Elko")
+	for piece: Array in heap:
+		for node: Node3D in piece:
+			_assert_in_basin(node, node.name)
+	var cell := (heap[1][0] as Node3D).get_child(0) as MeshInstance3D
+	var tint := (cell.material_override as StandardMaterial3D).albedo_color
+	assert_gt(tint.b, tint.g * 1.5, "violett")
+	assert_gt(tint.r, tint.g, "violett")
 
-func test_a_minted_piece_falls_from_the_inlet() -> void:
+func test_every_kind_stands_inside_its_foot_on_the_glass() -> void:
+	var goods := [] + items
+	for tier in PotPrize.TIERS:
+		goods.append(PotPrize.money_piece(tier))
+		goods.append(PotPrize.energy_piece(tier))
+	for item: Dictionary in goods:
+		var foot := PotLootBody.foot_of(item)
+		var slots := PotLootBody.slots_of(PotLootBody.kind_of(item), PotLootBody.parts_of(item).size())
+		assert_eq(slots.size(), PotLootBody.parts_of(item).size())
+		assert_lte(foot.y, PotLootBody.SHELF_PITCH, "sein Name hat Platz")
+		assert_ne(PotPayTableView.item_name(item), "")
+		var node: Node3D = loot.call("_make_piece", PotLootBody.parts_of(item)[0])
+		add_child_autofree(node)
+		var box := BetRewardBody.item_bounds(node)
+		assert_almost_eq(box.position.y, 0.0, 0.02, "liegt auf")
+		assert_lte(box.size.x, foot.x + 0.2)
+		assert_lte(box.size.z, foot.y + 0.2)
+
+func test_gather_makes_one_pile_of_all_money_and_puts_modules_last() -> void:
+	var a := PotPrize.money_piece(1)
+	var b := PotPrize.money_piece(2)
+	var e := PotPrize.energy_piece(1)
+	var out := PotLootBody.gather([items[1], a, items[0], e, b])
+	assert_eq(out.size(), 4)
+	assert_eq(out[0], items[0])
+	assert_eq(int(out[1]["amount"]), int(a["amount"]) + int(b["amount"]))
+	assert_eq(int(out[1]["tier"]), 2, "die höchste Seltenheit")
+	assert_eq(out[2], e, "ein einzelnes bleibt es selbst")
+	assert_eq(out[3], items[1], "Module bleiben in der Grube, also zuletzt")
+	assert_eq(PotLootBody.parts_of(out[1]).size(), PotLootBody.parts_of(a).size() + PotLootBody.parts_of(b).size())
+
+func test_gathered_money_rises_with_the_same_bodies() -> void:
+	var a := PotPrize.money_piece(2)
+	var b := PotPrize.money_piece(3)
+	loot.seat(_state([a, b]), true)
+	var before := {}
+	for piece: Array in loot.pieces_in("heap"):
+		for node: Node3D in piece:
+			before[node] = true
+	var sum := PotLootBody.gather([a, b])
+	loot.seat(_state([], sum))
+	assert_eq(loot.pieces_in("shelf").size(), 1)
+	assert_eq(loot.pieces_in("shelf")[0].size(), before.size())
+	for node: Node3D in loot.pieces_in("shelf")[0]:
+		assert_true(before.has(node), "dieselben Chips")
+	_run(PotLootBody.RISE_TIME)
+	assert_false(loot.animating())
+	for node: Node3D in loot.pieces_in("shelf")[0]:
+		assert_gte(node.position.y, 0.0, "auf dem Glas")
+	loot.seat(_state([]))
+	_run(PotLootBody.TAKE_TIME)
+	assert_eq(loot.piece_count(), 0)
+
+func test_a_minted_piece_flies_from_the_inlet_over_the_ring() -> void:
 	loot.seat(_state([]), true)
 	loot.seat(_state([items[0]]))
 	assert_true(loot.animating())
-	var piece := loot.pieces_in("ring")[0]
+	var piece := _node("heap")
 	loot.tick(PotLootBody.MINT_TIME * 0.5)
 	assert_false(piece.visible, "erst das Licht im Einlauf")
-	loot.tick(PotLootBody.MINT_TIME * 0.5 + PotLootBody.FALL_TIME * 0.05)
+	loot.tick(PotLootBody.MINT_TIME * 0.5 + 0.01)
+	loot.tick(PotLootBody.FLIGHT_TIME * 0.05)
 	assert_true(piece.visible)
 	assert_gt(piece.position.x, 3.0, "es kommt aus dem Einlauf")
-	_run(PotLootBody.FALL_TIME + 0.5)
+	_run(PotLootBody.FLIGHT_TIME + 0.8)
 	assert_false(loot.animating())
-	assert_almost_eq(piece.position.y, -DEPTH + LiftShaftView.FLOOR_CLEAR, 0.05, "es liegt")
+	_assert_in_basin(piece, "gelandet")
 
-func test_a_fumble_drains_the_lost_pieces() -> void:
+func test_a_fumble_drains_the_lost_pieces_and_the_rest_settles() -> void:
 	loot.seat(_state(items), true)
 	loot.seat(_state([items[1]]))
 	assert_true(loot.animating())
 	_run(PotLootBody.DRAIN_TIME)
-	await wait_frames(1)
 	assert_eq(loot.piece_count(), 1, "die verlorenen sind fort")
-	assert_eq(loot.pieces_in("ring").size(), 1)
+	assert_almost_eq(_node("heap").position.y, PotFloorBody.BASIN_Y + LiftShaftView.FLOOR_CLEAR, 0.01, "der Rest liegt am Boden")
 
 func test_taking_raises_the_loot_and_ejects_the_prizes_into_one_row() -> void:
 	var prize := {"kind": PotPrize.ITEM_STAMP, "tier": 1, "pack": Pack.material_pack(null, 1)}
@@ -99,24 +175,30 @@ func test_taking_raises_the_loot_and_ejects_the_prizes_into_one_row() -> void:
 	parts[0].free()
 	loot.seat(_state([], [], plan))
 	_run(PotLootBody.TAKE_TIME)
-	await wait_frames(1)
 	assert_eq(loot.piece_count(), 0, "die übrigen gehen")
 
-func test_the_pointer_names_a_lying_piece_and_hard_settles() -> void:
-	loot.seat(_state(items), true)
-	var piece := loot.pieces_in("ring")[0]
-	var hit := loot.piece_at(loot.to_global(piece.position))
-	assert_false(hit.is_empty(), "über dem Stück")
-	assert_eq(loot.piece_at(loot.to_global(Vector3(0, -DEPTH, 0))), {}, "die Mitte ist frei")
+func test_the_pointer_names_the_topmost_piece_and_hard_settles() -> void:
+	var goods := _many(12)
+	loot.seat(_state(goods), true)
+	for piece: Array in loot.pieces_in("heap"):
+		var node: Node3D = piece[0]
+		var top := node
+		for other: Array in loot.pieces_in("heap"):
+			var o: Node3D = other[0]
+			var rel := o.basis.inverse() * (node.position - o.position)
+			if absf(rel.x) < StampStick.LENGTH * 0.5 and absf(rel.z) < StampStick.WIDTH * 0.5 and o.position.y > top.position.y:
+				top = o
+		var hit := loot.piece_at_ray(node.global_position + Vector3.UP * 20.0, Vector3.DOWN)
+		assert_eq(hit, goods[loot.pieces_in("heap").find([top] as Array[Node3D])], "das oberste antwortet")
+	assert_eq(loot.piece_at_ray(loot.to_global(Vector3(0, 20, 11.5)), Vector3.DOWN), {}, "auf dem Kanal liegt keins")
 	loot.seat(_state([]))
 	loot.settle_hard()
 	assert_false(loot.animating())
-	await wait_frames(1)
 	assert_eq(loot.piece_count(), 0)
 
-func test_the_shelf_wraps_into_a_second_row_with_room_for_names() -> void:
+func test_a_full_page_makes_two_rows_with_room_for_names() -> void:
 	var feet: Array[Vector2] = []
-	for i in 6:
+	for i in PotLootBody.SHELF_PAGE:
 		feet.append(Vector2(StampStick.LENGTH, StampStick.WIDTH))
 	var lay := PotLootBody.shelf_layout(feet)
 	var rows := {}
@@ -125,5 +207,40 @@ func test_the_shelf_wraps_into_a_second_row_with_room_for_names() -> void:
 		assert_gte(float(entry["width"]), PotLootBody.SHELF_PITCH, "jeder Name hat seine Breite")
 		assert_lte(absf((entry["at"] as Vector2).y) + float(entry["width"]) * 0.5,
 			PotLootBody.SHELF_SPAN * 0.5 + 0.01, "innerhalb der Spanne")
-	assert_eq(rows.size(), 2, "was nicht paßt, liegt eine Reihe darüber")
-	assert_eq((lay[0]["at"] as Vector2).x, PotLootBody.SHELF_X, "die erste Reihe unten")
+	assert_eq(rows.size(), 2, "eine Gruppe füllt zwei Reihen")
+	assert_almost_eq((lay[0]["at"] as Vector2).x, PotLootBody.SHELF_X, 0.001, "die erste Reihe unten")
+	assert_gt(PotLootBody.SHELF_ROW_STEP - StampStick.LENGTH, 1.5, "zwischen den Reihen stehen die Namen der oberen")
+
+func _settle(limit := 480) -> void:
+	var waited := 0
+	while loot.animating() and waited < limit:
+		await wait_physics_frames(10)
+		waited += 10
+
+func test_a_big_load_really_falls_and_nothing_gets_lost() -> void:
+	loot.physical = true
+	var goods := _many(20)
+	for i in 6:
+		goods.append(PotPrize.money_piece(i % 4))
+	loot.seat(_state(goods), true)
+	assert_gt(loot.body_count(), 25, "liegende Stücke bleiben Körper der Physik")
+	await _settle()
+	assert_false(loot.animating(), "der Haufen kommt zur Ruhe")
+	for piece: Array in loot.pieces_in("heap"):
+		for node: Node3D in piece:
+			_assert_in_basin(node, node.name)
+			assert_gt(node.basis.y.y, 0.0, "%s zeigt sein Gesicht" % node.name)
+
+func test_a_live_piece_lands_and_the_rest_sags_after_a_fumble() -> void:
+	loot.physical = true
+	loot.seat(_state([items[0]]), true)
+	loot.seat(_state(items))
+	await wait_physics_frames(int((PotLootBody.MINT_TIME + PotLootBody.FLIGHT_TIME) * 60.0) + 20)
+	assert_eq(loot.body_count(), 3, "gelandet übernimmt die Physik")
+	await _settle()
+	assert_false(loot.animating())
+	loot.seat(_state([items[2]]))
+	assert_eq(loot.body_count(), 1, "Verlorene geben ihren Körper sofort ab")
+	await _settle()
+	assert_eq(loot.piece_count(), 1)
+	assert_lt(_node("heap").position.y, PotFloorBody.BASIN_Y + 0.6, "der Rest liegt am Boden")

@@ -1,8 +1,7 @@
 class_name CardPack
 extends Resource
-## Ein KARTEN-PAKET des Ladens: Sorte und GÜTE. Geöffnet zeigt es drei OPTIONEN (je eine
-## Karte), der Spieler nimmt EINE; die Güte verschiebt die Seltenheit der Stempel bzw. Seelen. Je Kartensorte EIN Paket, und die vorderste Karte (front) liegt
-## sichtbar darin: sie ist IMMER Option 0, genau so (das Seelen-Paket zeigt keine).
+## Ein STEMPEL- oder SEELEN-PAKET des Ladens: außen Sorte und SELTENHEIT, innen drei OPTIONEN, der
+## Spieler nimmt EINE (docs/plan_paket_magazin.md). Von außen verrät es keine Karte.
 
 const SORT_NUMBER := "number"
 const SORT_MATERIAL := "material"
@@ -20,237 +19,198 @@ const SORT_NAMES := {
 ## Name des Seelen-Pakets aus dem Hinterzimmer.
 const SECRET_NAME := "Hinterzimmer"
 
-# --- Die GÜTE ----------------------------------------------------------------------
-
-const QUALITY_STANDARD := 0
-const QUALITY_FINE := 1
-const QUALITY_ROYAL := 2
-const QUALITIES := [QUALITY_STANDARD, QUALITY_FINE, QUALITY_ROYAL]
-const QUALITY_NAMES := ["Standard", "Edel", "Royal"]
-## Laden: Grund-Gewichte Standard/Edel/Royal; je Stufe über 1 wandern +3 Edel, +2 Royal.
-const SHOP_QUALITY_WEIGHTS := [65, 27, 8]
-const SHOP_QUALITY_SHIFT := [-5, 3, 2]
-
-static func quality_name(pack_quality: int) -> String:
-	return String(QUALITY_NAMES[clampi(pack_quality, 0, QUALITY_ROYAL)])
-
-## Güte-Gewichte des Ladens auf dieser Stufe.
-static func shop_quality_weights(tier: int) -> Array:
-	var steps := maxi(tier - 1, 0)
-	var out: Array = []
-	for i in SHOP_QUALITY_WEIGHTS.size():
-		out.append(maxi(int(SHOP_QUALITY_WEIGHTS[i]) + int(SHOP_QUALITY_SHIFT[i]) * steps, 0))
-	return out
-
 ## Regal-Paketsorte -> Pack-Typ seiner Karten (das Sonder-Paket würfelt den Sonderbestand).
 const SORT_TYPES := {
 	SORT_NUMBER: Pack.TYPE_NUMBER,
 	SORT_MATERIAL: Pack.TYPE_MATERIAL,
 }
 
-## Die PREISE je Sorte und Güte (Standard, Edel, Royal) - eingefroren aus den alten 3er-Paketen.
-## Das Sonder-Paket gibt es nur in Standard.
+## Preis je Sorte und Seltenheit (Pack.RARITY_*), NONE = gibt es nicht. Ungemessen.
+const NONE := -1
 const PRICES := {
-	SORT_NUMBER: [9, 12, 17],
-	SORT_MATERIAL: [11, 15, 21],
-	SORT_SPECIAL: [25],
-	SORT_SOUL: [27, 46, 76],
+	SORT_NUMBER: [6, 12, 20, 34],
+	SORT_MATERIAL: [8, 15, 24, 38],
+	SORT_SPECIAL: [NONE, 18, 25, 34],
+	SORT_SOUL: [20, 32, 50, 76],
 }
 
-## Seltenheiten (gewöhnlich/selten/episch/legendär) je GÜTE.
-const QUALITY_RARITY_WEIGHTS := [[70, 25, 5, 0], [40, 40, 17, 3], [15, 40, 35, 10]]
-## Garantie unter den Optionen je Güte: so selten ist mindestens eine Karte (-1 = keine).
-const QUALITY_GUARANTEE := [-1, -1, Pack.RARITY_EPIC]
-## Auslage-Gewichte: Zahlen/Material wie Pack.SHELF_WEIGHTS (×3), Sonder selten.
-const SHOP_SORT_WEIGHTS := {SORT_NUMBER: 18, SORT_MATERIAL: 12, SORT_SPECIAL: 4}
+## Auslage-Gewichte der Seltenheiten auf Stufe 1 und ihre Verschiebung je Laden-Stufe. Geeicht
+## (gerechnet) an der besten Option der alten Pakete; Sonder am alten Durchschnittspreis.
+const SHOP_WEIGHTS := {
+	SORT_NUMBER: [26.0, 47.0, 25.0, 2.0],
+	SORT_MATERIAL: [26.0, 47.0, 25.0, 2.0],
+	SORT_SPECIAL: [0.0, 35.0, 40.0, 25.0],
+	SORT_SOUL: [24.0, 38.0, 28.0, 10.0],
+}
+const SHOP_SHIFT := {
+	SORT_NUMBER: [-1.7, -1.2, 2.3, 0.6],
+	SORT_MATERIAL: [-1.7, -1.2, 2.3, 0.6],
+	SORT_SPECIAL: [0.0, 0.0, 0.0, 0.0],
+	SORT_SOUL: [-1.6, -0.5, 1.5, 0.6],
+}
+## Die zweite Bahn führt Material oder, seltener, Sonder.
+const EXTRA_WEIGHTS := {SORT_MATERIAL: 3, SORT_SPECIAL: 1}
+
+## Zahlen und Material: mit dieser Chance liegt EINE Option eine Stufe höher. Ungemessen.
+const STEP_UP_CHANCE := 0.1
 ## Jedes Paket zeigt so viele Optionen (PackChoice liest sie hier, data/ kennt core/ nicht).
 const OPTIONS := 3
-## So oft wird eine doppelte Karte neu gewürfelt, bevor sie bleibt.
-const DUPLICATE_RETRIES := 8
 
 @export var sort: String = SORT_NUMBER
-@export var quality: int = QUALITY_STANDARD
+@export var rarity: int = Pack.RARITY_COMMON
 ## Seelen-Paket aus dem Hinterzimmer: ab selten, Schwarzmarkt-Seelen eingeschlossen.
 @export var secret: bool = false
-## Die VORDERSTE Karte: sie liegt sichtbar im Paket und ist beim Öffnen Option 0.
-@export var front: Pack
 
-static func make(pack_sort: String, pack_quality: int = QUALITY_STANDARD) -> CardPack:
+static func make(pack_sort: String, pack_rarity: int = Pack.RARITY_COMMON) -> CardPack:
 	var card_pack := CardPack.new()
 	card_pack.sort = pack_sort if SORTS.has(pack_sort) else SORT_NUMBER
-	card_pack.quality = mini(_quality(pack_quality), qualities_of(card_pack.sort).size() - 1)
+	card_pack.rarity = nearest_rarity(card_pack.sort, pack_rarity)
 	return card_pack
 
-## Die Güten, die es für diese Sorte gibt (das Sonder-Paket nur Standard).
-static func qualities_of(pack_sort: String) -> Array:
+## Die Seltenheiten, die es für diese Sorte gibt (Sonder beginnt bei selten).
+static func rarities_of(pack_sort: String) -> Array[int]:
 	var row: Array = PRICES.get(pack_sort, PRICES[SORT_NUMBER])
-	return range(row.size())
+	var out: Array[int] = []
+	for i in row.size():
+		if int(row[i]) != NONE:
+			out.append(i)
+	return out
 
-static func _quality(pack_quality: int) -> int:
-	return clampi(pack_quality, QUALITY_STANDARD, QUALITY_ROYAL)
+static func nearest_rarity(pack_sort: String, pack_rarity: int) -> int:
+	var known := rarities_of(pack_sort)
+	return clampi(pack_rarity, known[0], known[known.size() - 1])
 
-## Der EINE Preis (vor Rabatten) aus der festen Tabelle.
-static func price_of(pack_sort: String, pack_quality: int = QUALITY_STANDARD) -> int:
+## Der EINE Preis (vor Rabatten); ohne Seltenheit der des billigsten Pakets.
+static func price_of(pack_sort: String, pack_rarity: int = Pack.RARITY_COMMON) -> int:
 	var row: Array = PRICES.get(pack_sort, PRICES[SORT_NUMBER])
-	return int(row[clampi(pack_quality, 0, row.size() - 1)])
+	return int(row[nearest_rarity(pack_sort, pack_rarity)])
 
 var price: int:
 	get:
-		return price_of(sort, quality)
+		return price_of(sort, rarity)
 
-func guaranteed_rarity() -> int:
-	if not SORT_TYPES.has(sort):
-		return -1
-	return int(QUALITY_GUARANTEE[_quality(quality)])
-
-## Das Seelen-Paket des Hinterzimmers.
+## Das Seelen-Paket des Hinterzimmers: alle drei ab selten.
 static func secret_soul_pack() -> CardPack:
-	var card_pack := make(SORT_SOUL, QUALITY_STANDARD)
+	var card_pack := make(SORT_SOUL, Pack.RARITY_RARE)
 	card_pack.secret = true
 	return card_pack
 
 func is_soul() -> bool:
 	return sort == SORT_SOUL
 
-## Die vorderste Karte; beim ersten Fragen gewürfelt (Sorte und Güte des Pakets) und dann fest.
-## Das Seelen-Paket zeigt keine (null).
-func front_card(rng: RandomNumberGenerator = null) -> Pack:
-	if front == null and not is_soul():
-		var weights: Array = QUALITY_RARITY_WEIGHTS[_quality(quality)]
-		front = _roll_card(sort, Pack.roll_rarity(rng, weights), rng)
-	return front
-
 static func sort_name(pack_sort: String) -> String:
 	return String(SORT_NAMES.get(pack_sort, SORT_NAMES[SORT_NUMBER]))
 
-## "Zahlen-Paket · Edel"; Standard bleibt unmarkiert.
+## "Zahlen-Paket · Selten"; gewöhnlich bleibt unmarkiert.
 var display_name: String:
 	get:
-		var base := sort_name(sort)
 		if secret:
-			return "%s · %s" % [base, SECRET_NAME]
-		return base if quality == QUALITY_STANDARD \
-			else "%s · %s" % [base, quality_name(quality)]
+			return "%s · %s" % [sort_name(sort), SECRET_NAME]
+		return named(sort_name(sort), rarity)
 
-## Was das Paket von außen sagt: Inhalt, Wahl und Garantie - nie die Karten.
+static func named(base: String, pack_rarity: int) -> String:
+	return base if pack_rarity == Pack.RARITY_COMMON \
+		else "%s · %s" % [base, Pack.rarity_name(pack_rarity).capitalize()]
+
+## Die Auskunft der Wahl jedes Stempel- und Seelen-Pakets.
+const CHOICE_LINE := "3 Stempel. Wähle 1."
+
+const CONTENT_LINES := {
+	SORT_NUMBER: "Zahlen-Stempel: normal, breit und hoch.",
+	SORT_MATERIAL: "Material-Stempel: drei Materialien.",
+	SORT_SPECIAL: "Nur Sonder-Stempel.",
+	SORT_SOUL: "Seelen-Stempel.",
+}
+
+## Was das Paket von außen sagt: Inhalt, Seltenheit und Wahl - nie die Karten.
 static func info_body(card_pack: CardPack) -> String:
 	if card_pack == null:
 		return ""
-	var line := CHOICE_LINE
-	if card_pack.is_soul():
-		return "%s\n%s" % [_soul_line(card_pack), line]
-	var guarantee := card_pack.guaranteed_rarity()
-	if guarantee >= 0:
-		line += " Mindestens einer ab %s." % Pack.rarity_name(guarantee)
-	var content := _content_line(card_pack.sort) + " Der sichtbare Stempel ist dabei."
-	if SORT_TYPES.has(card_pack.sort):
-		content += " " + String(QUALITY_RARITY_LINES[_quality(card_pack.quality)])
-	return "%s\n%s" % [content, line]
-
-## Was die Güte an Seltenheit verspricht.
-const QUALITY_RARITY_LINES := ["Meist gewöhnlich.", "Oft selten, manchmal legendär.",
-	"Oft episch, öfter legendär."]
-
-## Die Auskunft der Wahl jedes Karten-Pakets.
-const CHOICE_LINE := "3 Stempel. Wähle 1."
-
-static func _soul_line(card_pack: CardPack) -> String:
 	if card_pack.secret:
-		return "Seelen-Stempel ab selten, auch Schwarzmarkt-Seelen."
-	match _quality(card_pack.quality):
-		QUALITY_FINE:
-			return "Seelen-Stempel, oft eine Stufe seltener."
-		QUALITY_ROYAL:
-			return "Seelen-Stempel, mindestens eine epische Seele."
-	return "Seelen-Stempel."
+		return "Seelen-Stempel ab selten, auch Schwarzmarkt-Seelen.\n" + CHOICE_LINE
+	return "%s %s\n%s" % [String(CONTENT_LINES[card_pack.sort]), _promise(card_pack), CHOICE_LINE]
 
-static func _content_line(pack_sort: String) -> String:
-	match pack_sort:
-		SORT_MATERIAL:
-			return "Nur Material-Stempel."
-		SORT_SPECIAL:
-			return "Nur Sonder-Stempel."
-	return "Zahlen-Stempel, manchmal ein Multiplikator."
+static func _promise(card_pack: CardPack) -> String:
+	var word := Pack.rarity_name(card_pack.rarity)
+	if card_pack.rarity == Pack.RARITY_COMMON and card_pack.is_soul():
+		return "Alle %s." % word
+	if not SORT_TYPES.has(card_pack.sort):
+		return "Einer ist sicher %s." % word
+	if card_pack.rarity == Pack.RARITY_LEGENDARY:
+		return "Alle %s." % word
+	return "Alle %s, manchmal einer seltener." % word
 
 # --- Die Auslage ------------------------------------------------------------------
 
-## Ein Paket für einen Laden-Platz: Sorte und Güte nach den Auslage-Gewichten;
-## quality_weights leer = die Güte-Gewichte der Stufe 1 (dieselben wie bei Würfel-Paketen).
-static func roll_shop(rng: RandomNumberGenerator = null, quality_weights: Array = []) -> CardPack:
-	var pack_sort := String(_pick_key(SHOP_SORT_WEIGHTS, rng))
-	var weights := quality_weights if not quality_weights.is_empty() \
-		else SHOP_QUALITY_WEIGHTS
-	return make(pack_sort, _pick_index(weights, rng))
+static func shop_weights(pack_sort: String, tier: int) -> Array:
+	var base: Array = SHOP_WEIGHTS[pack_sort]
+	var shift: Array = SHOP_SHIFT[pack_sort]
+	var out: Array = []
+	for i in base.size():
+		out.append(maxf(float(base[i]) + float(shift[i]) * maxi(tier - 1, 0), 0.0))
+	return out
+
+## Ein Paket dieser Sorte, wie es auf dieser Laden-Stufe ausliegt.
+static func roll_shop(pack_sort: String, tier := 1, rng: RandomNumberGenerator = null) -> CardPack:
+	return make(pack_sort, _pick_index(shop_weights(pack_sort, tier), rng))
+
+## Das Paket der zweiten Bahn: Material oder Sonder.
+static func roll_extra(tier := 1, rng: RandomNumberGenerator = null) -> CardPack:
+	return roll_shop(String(_pick_key(EXTRA_WEIGHTS, rng)), tier, rng)
 
 # --- Der Inhalt -------------------------------------------------------------------
 
-## Würfelt count OPTIONEN (ohne count: OPTIONS) nach Sorte und Güte,
-## mit Garantie und ohne doppeltes Netz. Option 0 ist IMMER die vorderste Karte des Pakets,
-## unverändert - auch nach Neu mischen. Nie Reparatur-Karte.
-static func roll_contents(card_pack: CardPack, rng: RandomNumberGenerator = null,
-		count := -1) -> Array[Pack]:
+## Die drei OPTIONEN (Seelen würfelt DiceOffer); Neu mischen ruft dasselbe noch einmal.
+static func roll_contents(card_pack: CardPack, rng: RandomNumberGenerator = null) -> Array[Pack]:
+	if card_pack == null or card_pack.is_soul():
+		return [] as Array[Pack]
+	if card_pack.sort == SORT_SPECIAL:
+		return _roll_specials(card_pack.rarity, rng)
+	return _roll_regular(card_pack, rng)
+
+## Zahlen: je ein Phänotyp; Material: drei verschiedene. Alle in der Seltenheit des Pakets.
+static func _roll_regular(card_pack: CardPack, rng: RandomNumberGenerator) -> Array[Pack]:
+	var rarities: Array[int] = []
+	for i in OPTIONS:
+		rarities.append(card_pack.rarity)
+	if card_pack.rarity < Pack.RARITY_LEGENDARY and _unit(rng) < STEP_UP_CHANCE:
+		rarities[_roll_unit_index(OPTIONS, rng)] += 1
+	var kinds: Array = [BossStamp.PHENO_NORMAL, BossStamp.PHENO_BIG, BossStamp.PHENO_TALL]
+	if card_pack.sort == SORT_MATERIAL:
+		kinds = StampNet.pick_materials(OPTIONS, rng)
 	var cards: Array[Pack] = []
-	if card_pack == null:
-		return cards
-	if count < 0:
-		count = OPTIONS
-	if count <= 0 or card_pack.is_soul():
-		return cards
-	var weights: Array = QUALITY_RARITY_WEIGHTS[_quality(card_pack.quality)]
-	var shown := card_pack.front_card(rng)
-	var rarities: Array[int] = [shown.rarity]
-	for i in count - 1:
-		rarities.append(Pack.roll_rarity(rng, weights))
-	var guarantee := card_pack.guaranteed_rarity()
-	if guarantee >= 0 and count > 1 and rarities.max() < guarantee:
-		rarities[1 + _roll_unit_index(count - 1, rng)] = guarantee
-	cards.append(shown)
-	var seen := {content_key(shown): true}
-	for i in range(1, count):
-		cards.append(_roll_unique(card_pack.sort, rarities[i], rng, seen))
-	# Das Sonder-Paket kennt keine Garantie; hier hält sie stets eine Regal-Karte.
-	if guarantee >= 0 and count > 1 and not _meets(cards, guarantee):
-		cards[count - 1] = _rarity_card(_regular_type(card_pack.sort), guarantee, rng)
+	for i in OPTIONS:
+		cards.append(Pack.by_type(String(SORT_TYPES[card_pack.sort]), rarities[i], rng, String(kinds[i])))
 	return cards
 
-static func _meets(cards: Array[Pack], least: int) -> bool:
-	for card in cards:
-		if card.rarity >= least:
-			return true
-	return false
+## Ein Sonderstück in der Seltenheit des Pakets, zwei höchstens so selten, ohne Dublette;
+## reicht der Katalog nicht, die nächsthöhere.
+static func _roll_specials(pack_rarity: int, rng: RandomNumberGenerator) -> Array[Pack]:
+	var left: Array = Pack.SPECIAL_ROLL_WEIGHTS.keys()
+	var cards: Array[Pack] = []
+	for i in OPTIONS:
+		var pool := {}
+		var least := pack_rarity if i == 0 else Pack.RARITY_COMMON
+		for most in range(pack_rarity, Pack.RARITY_LEGENDARY + 1):
+			for key: String in left:
+				var key_rarity := Pack.special_rarity(key)
+				if key_rarity >= least and key_rarity <= most:
+					pool[key] = Pack.SPECIAL_ROLL_WEIGHTS[key]
+			if not pool.is_empty():
+				break
+		var picked := String(_pick_key(pool, rng))
+		left.erase(picked)
+		cards.append(Pack.special_by_key(picked, rng))
+	return shuffled(cards, rng)
 
-static func _roll_unique(pack_sort: String, pack_rarity: int, rng: RandomNumberGenerator,
-		seen: Dictionary) -> Pack:
-	var card: Pack = null
-	for attempt in DUPLICATE_RETRIES:
-		card = _roll_card(pack_sort, pack_rarity, rng)
-		if not seen.has(content_key(card)):
-			break
-	seen[content_key(card)] = true
-	return card
-
-## Der Inhalts-Schlüssel einer Karte: zwei Karten mit gleichem gelten als Dublette.
-static func content_key(card: Pack) -> String:
-	if card.targets_die():
-		return "soul|%s" % card.essence_id
-	var fixed := card.fixed_engraving.id if card.fixed_engraving != null else ""
-	var stamp := ""
-	if card.stamp != null:
-		stamp = "%s:%s" % [card.stamp.shape_id, var_to_str(card.stamp.cells)]
-	return "%s|%s|%s|%s|%s" % [card.type, card.catalyst_id, card.operator_id, fixed, stamp]
-
-## Das Sonder-Paket würfelt den Sonderbestand, dessen Seltenheit fest am Stück hängt.
-static func _roll_card(pack_sort: String, pack_rarity: int, rng: RandomNumberGenerator) -> Pack:
-	if pack_sort == SORT_SPECIAL:
-		return Pack.roll_special_pack()
-	return _rarity_card(String(SORT_TYPES.get(pack_sort, Pack.TYPE_NUMBER)), pack_rarity, rng)
-
-static func _rarity_card(pack_type: String, pack_rarity: int, rng: RandomNumberGenerator) -> Pack:
-	return Pack.by_type(pack_type, pack_rarity, rng)
-
-## Der Kartentyp der Garantie-Karte.
-static func _regular_type(pack_sort: String) -> String:
-	return String(SORT_TYPES.get(pack_sort, Pack.TYPE_NUMBER))
+## Die Lage des sicheren Stücks verrät nichts.
+static func shuffled(cards: Array[Pack], rng: RandomNumberGenerator) -> Array[Pack]:
+	for i in range(cards.size() - 1, 0, -1):
+		var k := _roll_unit_index(i + 1, rng)
+		var held := cards[i]
+		cards[i] = cards[k]
+		cards[k] = held
+	return cards
 
 # --- Würfel-Helfer ------------------------------------------------------------------
 

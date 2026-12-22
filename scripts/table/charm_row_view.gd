@@ -422,6 +422,11 @@ func set_sale(index: int, text: String) -> void:
 	for i in readers.size():
 		readers[i].set_sale(text if i == index else "")
 
+## TAUSCH: je Platz der Preis auf dem Display (Platz -> Text), leer = kein Tausch.
+func set_offers(texts: Dictionary) -> void:
+	for i in readers.size():
+		readers[i].set_offer(String(texts.get(i, "")))
+
 ## Hologramm, Laufwerk UND Diskette blitzen ("dieser Charm feuert").
 func flash_charm(index: int) -> void:
 	if index < 0 or index >= current_charms.size():

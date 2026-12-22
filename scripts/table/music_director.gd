@@ -292,6 +292,33 @@ func track_progress() -> float:
 	var length := _track_player.stream.get_length()
 	return clampf(_track_player.get_playback_position() / length, 0.0, 1.0) if length > 0.0 else 0.0
 
+## Baß, Mitten und Höhen der klingenden Musik (0..1), jedes Band an seiner eigenen Spitze gemessen:
+## so bewegen leise und laute Songs das Licht gleich stark.
+const BANDS: Array[Vector2] = [Vector2(35, 140), Vector2(300, 2000), Vector2(4000, 12000)]
+const BAND_FLOOR := 0.0004
+const BAND_PEAK_FALL := 0.12
+const BAND_ATTACK := 24.0
+const BAND_RELEASE := 5.0
+var _band_peak := Vector3.ONE * BAND_FLOOR
+var _band_level := Vector3.ZERO
+var _analyzer: AudioEffectSpectrumAnalyzerInstance
+
+func music_levels(delta: float) -> Vector3:
+	if _analyzer == null:
+		var bus := AudioServer.get_bus_index(GameSettings.BUS_MUSIC)
+		for i in (AudioServer.get_bus_effect_count(bus) if bus >= 0 else 0):
+			if AudioServer.get_bus_effect(bus, i) is AudioEffectSpectrumAnalyzer:
+				_analyzer = AudioServer.get_bus_effect_instance(bus, i) as AudioEffectSpectrumAnalyzerInstance
+	if _analyzer == null:
+		return Vector3.ZERO
+	for i in BANDS.size():
+		var loud := _analyzer.get_magnitude_for_frequency_range(BANDS[i].x, BANDS[i].y).length()
+		_band_peak[i] = maxf(maxf(loud, BAND_FLOOR), _band_peak[i] * exp(-BAND_PEAK_FALL * delta))
+		var goal := loud / _band_peak[i]
+		var rate := BAND_ATTACK if goal > _band_level[i] else BAND_RELEASE
+		_band_level[i] = lerpf(_band_level[i], goal, 1.0 - exp(-rate * delta))
+	return _band_level
+
 func is_playing_track() -> bool:
 	return _track_player != null and _track_player.playing
 

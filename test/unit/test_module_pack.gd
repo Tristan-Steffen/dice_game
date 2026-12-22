@@ -23,40 +23,25 @@ func test_three_options_one_install() -> void:
 		run.pending_parts.clear()
 		run.module_keeps = 0
 
-## Die Preise Zahl für Zahl: Gewöhnlich, Selten, Episch, Legendär.
+## Die Preise Zahl für Zahl: Gewöhnlich, Selten, Episch.
 func test_prices_are_the_table() -> void:
-	var expected := [10, 14, 19, 26]
+	var expected := [10, 14, 19]
 	for grade in ModulePack.GRADES:
 		assert_eq(ModulePack.price_of(grade), int(expected[grade]), "Stufe %d" % grade)
 		assert_eq(ModulePack.make(grade).price, int(expected[grade]))
 
-func test_the_grade_shifts_the_rarity_weights_up() -> void:
-	var common := ComboPart.resistor()
-	var rare := ComboPart.relay()
-	var epic := ComboPart.counter_part()
-	for grade in range(1, ModulePack.GRADES.size()):
-		assert_lt(ModulePack.weight_of(common, grade), ModulePack.weight_of(common, grade - 1),
-			"gewöhnliche werden seltener")
-		assert_gt(ModulePack.weight_of(epic, grade), ModulePack.weight_of(epic, grade - 1),
-			"epische häufiger")
-	assert_gt(ModulePack.weight_of(rare, ModulePack.GRADE_RARE),
-		ModulePack.weight_of(rare, ModulePack.GRADE_COMMON))
-
-func test_a_higher_grade_rolls_rarer_modules_on_average() -> void:
-	var rng := _rng(11)
-	var ranks := [0.0, 0.0]
-	for i in 300:
-		for side in 2:
-			var bag := ModulePack.make(ModulePack.GRADE_COMMON if side == 0
-				else ModulePack.GRADE_LEGENDARY)
-			for part in ModulePack.roll_contents(bag, -1, rng):
-				ranks[side] += float(ModulePack.GRADE_RARITIES.find(part.rarity))
-	assert_gt(ranks[1], ranks[0] * 1.3, "Legendär zieht deutlich höher")
+func test_one_module_has_the_grade_and_none_is_rarer() -> void:
+	for grade in ModulePack.GRADES:
+		for seed_value in 40:
+			var best := -1
+			for part in ModulePack.roll_contents(ModulePack.make(grade), -1, _rng(seed_value)):
+				best = maxi(best, ModulePack.rank_of(part))
+			assert_eq(best, grade, "Seed %d" % seed_value)
 
 func test_contents_are_shop_modules_without_duplicates_and_own_instances() -> void:
 	var rng := _rng(5)
 	for i in 30:
-		var parts := ModulePack.roll_contents(ModulePack.make(i % 4), -1, rng)
+		var parts := ModulePack.roll_contents(ModulePack.make(i % 3), -1, rng)
 		assert_eq(parts.size(), PackChoice.OPTIONS, "drei Optionen")
 		var ids := {}
 		for part in parts:
@@ -73,7 +58,7 @@ func test_the_shop_grade_weights_climb_with_the_tier() -> void:
 	var high := ModulePack.shop_grade_weights(10)
 	assert_eq(low, ModulePack.SHOP_GRADE_WEIGHTS)
 	assert_lt(int(high[0]), int(low[0]))
-	assert_gt(int(high[3]), int(low[3]))
+	assert_gt(int(high[2]), int(low[2]))
 
 func test_name_and_info_say_the_grade_never_the_modules() -> void:
 	var bag := ModulePack.make(ModulePack.GRADE_EPIC)

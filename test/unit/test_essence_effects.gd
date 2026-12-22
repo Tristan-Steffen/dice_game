@@ -296,7 +296,7 @@ func test_photon_gas_counts_its_own_earlier_activations():
 	# Argon + Photonengas auf demselben Würfel (2 Auslösungen), Slot 1 von zweien:
 	# die Auslösungen sind 1 (Slot 0), dann 2× Slot 1 -> Boni 5 und 10.
 	var sets := {1: [Essence.PHOTON_GAS, Essence.ARGON] as Array[String]}
-	var ctx := {DiceScoring.CTX_ESSENCE_SET: sets}
+	var ctx := {DiceScoring.CTX_ESSENCES: sets}
 	var score := DiceScoring.score_category(DiceScoring.TWO_KIND, _d([5, 5]),
 		NO_CHARMS, false, NO_MATS, {}, ctx)
 	assert_eq(score, (10 + 5 + (5 + 5) + (5 + 10)) * 2)
@@ -308,7 +308,7 @@ func test_neon_and_sodium_vapor_pay_on_the_take():
 	assert_eq(EssenceEffects.money_for(Essence.NEON, 5, 3), 6, "$2 je gezähltem Würfel")
 	assert_eq(EssenceEffects.money_for(Essence.NEON, 5, 1), EssenceEffects.NEON_MONEY_PER_DIE,
 		"allein bleibt der eigene Würfel")
-	assert_eq(EssenceEffects.money_for(Essence.SODIUM_VAPOR, 5, 3), 2, "$1 je anderem Würfel")
+	assert_eq(EssenceEffects.money_for(Essence.SODIUM_VAPOR, 5, 3), 6, "$3 je anderem Würfel")
 	assert_eq(EssenceEffects.money_for(Essence.SODIUM_VAPOR, 5, 1), 0, "allein zahlt die Laterne nichts")
 
 func test_essence_money_lands_in_the_take_report():
@@ -334,11 +334,11 @@ func test_the_soul_money_counts_the_whole_scored_hand():
 
 # --- Schutz und Sperren ------------------------------------------------------------
 
-func test_nitrogen_softens_the_glass_shrink_by_three():
+func test_nitrogen_halves_the_glass_shrink():
 	var kept := MaterialEffects.mutate_value_once(5, DieMaterial.GLASS, NO_CHARMS, 1, _ids([Essence.NITROGEN]))
 	assert_eq(kept, 5, "−1 minus 3 Schutz: die Seite verliert nichts")
 	var big := MaterialEffects.mutate_value_once(40, DieMaterial.GLASS, NO_CHARMS, 1, _ids([Essence.NITROGEN]))
-	assert_eq(big, 35, "−8 minus 3 Schutz")
+	assert_eq(big, 36, "−8 halbiert")
 	var plain := MaterialEffects.mutate_value_once(5, DieMaterial.GLASS, NO_CHARMS, 1, _ids([]))
 	assert_eq(plain, 4, "ohne Stickstoff schrumpft Glas normal")
 
@@ -543,35 +543,35 @@ func test_the_farkle_verdict_sees_the_wild_on_both_sides():
 
 func test_quintessence_borrows_only_its_direct_neighbours():
 	var lying := {0: Essence.NEON, 1: Essence.QUINTESSENCE, 2: Essence.RADON, 3: Essence.ARGON}
-	var borrowed := EssenceEffects.set_at(EssenceEffects.effective_sets(lying), 1)
+	var borrowed := EssenceEffects.set_at(EssenceEffects.effective_sets(lying, _p([0, 1, 2, 3])), 1)
 	assert_true(borrowed.has(Essence.QUINTESSENCE), "die eigene Seele bleibt")
 	assert_true(borrowed.has(Essence.NEON), "links")
 	assert_true(borrowed.has(Essence.RADON), "rechts")
 	assert_false(borrowed.has(Essence.ARGON), "zwei Plätze weg zählt nicht")
-	assert_eq(EssenceEffects.set_at(EssenceEffects.effective_sets(lying), 0), _ids([Essence.NEON]), "die anderen borgen nichts")
+	assert_eq(EssenceEffects.set_at(EssenceEffects.effective_sets(lying, _p([0, 1, 2, 3])), 0), _ids([Essence.NEON]), "die anderen borgen nichts")
 
 func test_alkahest_lets_the_quintessence_borrow_the_whole_hand():
 	var lying := {0: Essence.QUINTESSENCE, 1: Essence.NEON, 3: Essence.RADON}
-	assert_false(EssenceEffects.set_at(EssenceEffects.effective_sets(lying), 0).has(Essence.RADON))
-	var borrowed := EssenceEffects.set_at(EssenceEffects.effective_sets(lying, true), 0)
+	assert_false(EssenceEffects.set_at(EssenceEffects.effective_sets(lying, _p([0, 1, 2, 3])), 0).has(Essence.RADON))
+	var borrowed := EssenceEffects.set_at(EssenceEffects.effective_sets(lying, _p([0, 1, 2, 3]), true), 0)
 	assert_true(borrowed.has(Essence.NEON))
 	assert_true(borrowed.has(Essence.RADON), "mit dem Alkahest die ganze Hand")
 
 func test_a_plain_die_keeps_exactly_its_own_soul():
-	var sets := EssenceEffects.effective_sets({0: Essence.ARGON, 1: Essence.NEON})
+	var sets := EssenceEffects.effective_sets({0: Essence.ARGON, 1: Essence.NEON}, _p([0, 1, 2]))
 	assert_eq(EssenceEffects.set_at(sets, 0), _ids([Essence.ARGON]))
 	assert_eq(EssenceEffects.set_at(sets, 1), _ids([Essence.NEON]))
 
 func test_the_borrowed_factor_is_the_max_never_the_product():
 	# DIE Invariante: Argon (2) + Quecksilberdampf (3) ergeben 3, nie 6.
 	var sets := EssenceEffects.effective_sets(
-		{0: Essence.ARGON, 1: Essence.QUINTESSENCE, 2: Essence.MERCURY_VAPOR})
+		{0: Essence.ARGON, 1: Essence.QUINTESSENCE, 2: Essence.MERCURY_VAPOR}, _p([0, 1, 2]))
 	var factor := EssenceEffects.activation_factor_of(EssenceEffects.set_at(sets, 1))
 	assert_eq(factor, 3, "das Maximum der geborgten Faktoren")
 	assert_ne(factor, 6, "niemals das Produkt")
 
 func test_the_borrowed_factor_still_takes_the_vapor_charm_bonus():
-	var sets := EssenceEffects.effective_sets({0: Essence.QUINTESSENCE, 1: Essence.ARGON})
+	var sets := EssenceEffects.effective_sets({0: Essence.QUINTESSENCE, 1: Essence.ARGON}, _p([0, 1, 2]))
 	assert_eq(EssenceEffects.activation_factor_of(EssenceEffects.set_at(sets, 0),
 		_ids([Charm.MERCURY_VAPOR])), 3, "Argon 2 + Dampf 1")
 
@@ -579,7 +579,7 @@ func test_the_flash_crits_are_borrowable_now():
 	# Xenon und Kugelblitz kriten unbedingt - kein Speicher mehr am Würfel, also
 	# borgt die Quintessenz sie mit: ×1,5 × ×2 = ×3.
 	var sets := EssenceEffects.effective_sets(
-		{0: Essence.XENON, 1: Essence.QUINTESSENCE, 2: Essence.BALL_LIGHTNING})
+		{0: Essence.XENON, 1: Essence.QUINTESSENCE, 2: Essence.BALL_LIGHTNING}, _p([0, 1, 2]))
 	var borrowed := EssenceEffects.set_at(sets, 1)
 	assert_true(borrowed.has(Essence.XENON))
 	assert_true(borrowed.has(Essence.BALL_LIGHTNING))
@@ -589,20 +589,20 @@ func test_the_state_carrying_souls_are_never_borrowed():
 	# Die Phosphoreszenz führt einen Speicher am Würfel-Exemplar - geborgt
 	# gehörte der zwei Würfeln.
 	var sets := EssenceEffects.effective_sets(
-		{0: Essence.QUINTESSENCE, 1: Essence.PHOSPHORESCENCE})
+		{0: Essence.QUINTESSENCE, 1: Essence.PHOSPHORESCENCE}, _p([0, 1, 2]))
 	var borrowed := EssenceEffects.set_at(sets, 0)
 	assert_false(borrowed.has(Essence.PHOSPHORESCENCE))
 	assert_eq(borrowed.size(), 1, "nur die eigene Seele bleibt übrig")
 
 func test_the_wild_is_never_borrowed_either():
 	# Sonst gäbe es zwei Joker und die Erkennung verlöre ihre Unikat-Annahme.
-	var sets := EssenceEffects.effective_sets({0: Essence.QUINTESSENCE, 1: Essence.AURORA})
+	var sets := EssenceEffects.effective_sets({0: Essence.QUINTESSENCE, 1: Essence.AURORA}, _p([0, 1, 2]))
 	assert_false(EssenceEffects.set_at(sets, 0).has(Essence.AURORA))
 
 func test_borrowed_radon_irradiates_the_others():
 	# Die Quintessenz strahlt wie ein Radon-Würfel auf ihre Mitwürfel - beide
 	# Quellen zünden, also bekommt der Dritte zweimal.
-	var sets := EssenceEffects.effective_sets({0: Essence.QUINTESSENCE, 1: Essence.RADON})
+	var sets := EssenceEffects.effective_sets({0: Essence.QUINTESSENCE, 1: Essence.RADON}, _p([0, 1, 2]))
 	var running := _d([5, 5, 5])
 	var scored := _p([0, 1, 2])
 	MaterialEffects.spread_radon_once(running, 0, scored, EssenceEffects.set_at(sets, 0), NO_CHARMS)
@@ -610,15 +610,17 @@ func test_borrowed_radon_irradiates_the_others():
 	assert_eq(running[2], 5 + EssenceEffects.RADON_EYE_BONUS * 2, "beide Quellen strahlen")
 
 func test_borrowed_lenses_chain():
-	var sets := EssenceEffects.effective_sets({0: Essence.QUINTESSENCE, 1: Essence.HYDROGEN})
+	var sets := EssenceEffects.effective_sets({0: Essence.QUINTESSENCE, 1: Essence.HYDROGEN}, _p([0, 1, 2]))
 	assert_eq(EssenceEffects.lens_value_of(EssenceEffects.set_at(sets, 0), 5), 10,
 		"der geborgte Wasserstoff verdoppelt auch die Quintessenz")
+	assert_eq(DiceScoring.shown_values(_d([5, 5]), NO_CHARMS, {DiceScoring.CTX_ESSENCES: sets}), _d([5, 10]),
+		"aber erst beim Zählen, nie in der Erkennung")
 
 func test_borrowed_protection_and_growth():
 	var sets := EssenceEffects.effective_sets(
-		{0: Essence.NITROGEN, 1: Essence.QUINTESSENCE, 2: Essence.HELIUM})
+		{0: Essence.NITROGEN, 1: Essence.QUINTESSENCE, 2: Essence.HELIUM}, _p([0, 1, 2]))
 	var borrowed := EssenceEffects.set_at(sets, 1)
-	assert_eq(MaterialEffects.loss_shield(borrowed), MaterialEffects.LOSS_SHIELD, "Schutzatmosphäre geborgt")
+	assert_eq(MaterialEffects.shielded_loss(10, borrowed), 5, "Schutzatmosphäre geborgt")
 	assert_eq(EssenceEffects.face_growth_of(borrowed), EssenceEffects.HELIUM_GROWTH,
 		"Helium hebt auch sie")
 
@@ -704,7 +706,7 @@ func test_varnish_clamps_at_level_three_and_spares_bare_faces():
 		"Stufe 3 bleibt Stufe 3")
 	assert_eq(EssenceEffects.boosted_level(1, _ids([Essence.NEON])), 1, "ohne Firnis keine Schicht")
 
-func test_varnish_lifts_the_level_only_in_the_score():
+func test_varnish_lifts_every_material_in_score_and_take():
 	assert_eq(EssenceEffects.level_boost(Essence.VARNISH), 1)
 	assert_eq(EssenceEffects.level_boost(Essence.NEON), 0)
 	# Rubin zahlt auf Stufe 1 +4 Mult, auf Stufe 2 +10.
@@ -714,6 +716,19 @@ func test_varnish_lifts_the_level_only_in_the_score():
 		_m([DieMaterial.RUBY, ""]), {}, {DiceScoring.CTX_MATERIAL_LEVELS: {0: {"level": 2}}})
 	assert_eq(plain, 20.0 * 6)
 	assert_eq(raised, 20.0 * 12, "eine Stufe höher")
+	var own := DiceScoring.score_category(DiceScoring.TWO_KIND, _d([5, 5]), NO_CHARMS, false,
+		_m([DieMaterial.RUBY, ""]), {}, {DiceScoring.CTX_ESSENCES: {0: Essence.VARNISH},
+			DiceScoring.CTX_MATERIAL_LEVELS: {0: {"level": 1}}})
+	assert_eq(own, raised, "der Firnis hebt genau einmal")
+	for case: Array in [[DieMaterial.GOLD, 34, 7, 0], [DieMaterial.COPPER, 34, 0, 2], [DieMaterial.BONE, 38, 0, 0]]:
+		var die := _die_with(Essence.VARNISH)
+		die.faces[0] = 34
+		die.set_face_material(0, case[0])
+		var report := MaterialEffects.apply_take_effects([die] as Array[DieDefinition], _p([0]), _m([case[0]]), _p([0]),
+			NO_CHARMS, -1, {0: Essence.VARNISH}, _p([0]))
+		assert_eq(die.faces[0], case[1], "%s: Augen" % case[0])
+		assert_eq(report.activation_money, case[2], "%s: Geld" % case[0])
+		assert_eq(report.copper_energy, case[3], "%s: Energie" % case[0])
 
 func test_varnish_never_writes_the_level_into_the_def():
 	var die := _die_with(Essence.VARNISH)
@@ -818,7 +833,7 @@ func test_miasma_no_longer_pays_money():
 func _infection_hand(sets: Dictionary, charm_ids: Array[String] = NO_CHARMS,
 		mats: Array[String] = _m(["", ""])) -> Dictionary:
 	var dice := _d([8, 8])
-	var ctx := {DiceScoring.CTX_ESSENCE_SET: sets}
+	var ctx := {DiceScoring.CTX_ESSENCES: sets}
 	var defs: Array[DieDefinition] = []
 	for i in 2:
 		var die := DieDefinition.new()
@@ -905,14 +920,48 @@ func test_the_breakdown_mirrors_the_infection():
 		assert_eq(int(hand["breakdown"]["merge_total"]), int(hand["score"]),
 			"Schrittliste und Wertung zählen dieselbe Ansteckung")
 
-func test_borrowed_krypton_still_counts_every_lying_die():
-	var sets := EssenceEffects.effective_sets({0: Essence.QUINTESSENCE, 1: Essence.KRYPTON})
-	var ctx := {DiceScoring.CTX_ESSENCE_SET: sets}
+func test_krypton_is_not_borrowed_into_the_hand():
+	# Geborgt wird erst, wer schon gewertet ist - die Quintessenz kommt so nicht in die Hand.
+	var ctx := {DiceScoring.CTX_ESSENCES: {0: Essence.QUINTESSENCE, 1: Essence.KRYPTON}}
 	var shape := DiceScoring.hand_shape(DiceScoring.TWO_KIND, _d([2, 4, 4]), NO_CHARMS, ctx)
-	assert_eq(Array(shape["scored"]), [0, 1, 2], "die geborgte Seele zählt alle mit")
+	assert_eq(Array(shape["scored"]), [1, 2])
+
+func test_quintessence_borrows_along_the_counting_row_not_the_slots():
+	# Drilling 5-5-5; Xenon auf Platz 2, die Quintessenz auf Platz 0.
+	var souls := {0: Essence.QUINTESSENCE, 2: Essence.XENON}
+	var far := DiceScoring.score_category(DiceScoring.THREE_KIND, _d([5, 5, 5]), NO_CHARMS, false, NO_MATS, {},
+		{DiceScoring.CTX_ESSENCES: souls})
+	assert_eq(far, ceilf(33 * 3 * 1.5), "Reihe 0-1-2: kein Nachbar")
+	var ctx := {DiceScoring.CTX_ESSENCES: souls, DiceScoring.CTX_PLAYER_ORDER: [1, 0, 2]}
+	var near := DiceScoring.score_category(DiceScoring.THREE_KIND, _d([5, 5, 5]), NO_CHARMS, false, NO_MATS, {}, ctx)
+	assert_eq(near, ceilf(33 * 3 * 1.5 * 1.5), "Reihe 1-0-2: Xenon liegt daneben")
+	var breakdown := ScoreBreakdown.build(DiceScoring.THREE_KIND, _d([5, 5, 5]), NO_CHARMS, false, NO_MATS, {}, ctx)
+	assert_eq(ceilf(float(breakdown["base"]) * float(breakdown["mult"])), near, "die Schrittliste borgt dasselbe")
+
+func test_quintessence_ignores_a_neighbour_that_is_not_counted():
+	var ctx := {DiceScoring.CTX_ESSENCES: {0: Essence.QUINTESSENCE, 1: Essence.XENON},
+		DiceScoring.CTX_PLAYER_ORDER: [2, 0, 1]}
+	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, _d([5, 3, 5]), NO_CHARMS, false, NO_MATS, {}, ctx),
+		20.0 * 2, "die 3 liegt daneben, wird aber nicht gewertet")
+
+func test_quintessence_borrows_xray_and_varnish_when_counted():
+	var link := {"face": 5, "value": 6, "material": "", "level": 0}
+	var ctx := {DiceScoring.CTX_ESSENCES: {0: Essence.QUINTESSENCE}, DiceScoring.CTX_ESSENCE_LINKS: {0: [link]}}
+	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, _d([5, 5]), NO_CHARMS, false, NO_MATS, {}, ctx), 40.0,
+		"ohne Nachbar bleibt die Gegenseite dunkel")
+	ctx[DiceScoring.CTX_ESSENCES] = {0: Essence.QUINTESSENCE, 1: Essence.XRAY}
+	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, _d([5, 5]), NO_CHARMS, false, NO_MATS, {}, ctx), 52.0)
+	ctx[DiceScoring.CTX_ESSENCES] = {0: Essence.QUINTESSENCE, 1: Essence.VARNISH}
+	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, _d([5, 5]), NO_CHARMS, false,
+		_m([DieMaterial.RUBY, ""]), {}, ctx), 20.0 * 12, "Rubin I zählt als II")
+
+func test_the_wild_reaches_every_digit():
+	for v: int in [7, 8, 9, 10, 48]:
+		assert_eq(DiceScoring.best_hand(_d([v, v, v, v, 3]), NO_CHARMS, false, NO_MATS, {}, _wild(4))["key"],
+			DiceScoring.FIVE_KIND, "Vierer aus %d" % v)
 
 func test_borrowed_money_adds_up():
-	var sets := EssenceEffects.effective_sets({0: Essence.QUINTESSENCE, 1: Essence.NEON})
+	var sets := EssenceEffects.effective_sets({0: Essence.QUINTESSENCE, 1: Essence.NEON}, _p([0, 1, 2]))
 	assert_eq(EssenceEffects.money_of(EssenceEffects.set_at(sets, 0), 5, 2),
 		2 * EssenceEffects.NEON_MONEY_PER_DIE, "die geborgte Reklame zahlt")
 
@@ -921,8 +970,7 @@ func test_quintessence_is_a_unique_so_it_never_copies_itself():
 	assert_eq(Essence.by_id(Essence.QUINTESSENCE).rarity, Essence.Rarity.LEGENDARY)
 
 func test_the_set_reader_takes_both_ctx_shapes():
-	# CTX_ESSENCES trägt die Identität (Slot -> id), CTX_ESSENCE_SET die Wirkung
-	# (Slot -> Menge) - set_at liest beide.
+	# Slot -> id und Slot -> Menge - set_at liest beide.
 	assert_eq(EssenceEffects.set_at({0: Essence.NEON}, 0), _ids([Essence.NEON]))
 	assert_eq(EssenceEffects.set_at({0: [Essence.NEON, Essence.RADON]}, 0),
 		_ids([Essence.NEON, Essence.RADON]))

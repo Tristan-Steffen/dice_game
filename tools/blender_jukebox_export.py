@@ -41,7 +41,8 @@ def main():
     root = bpy.context.active_object
     root.name = "kathedrale"
     flat = ja.empty(root, "Flach", (0, 0, 0))
-    k3.BUBBLE_FOOT = 6.14
+    k3.BUBBLE_FOOT = 6.74
+    k3.GAME = True
     k3.body(flat)
     jt.bend(flat, k3.RF, k3.D)
     k3.apse(root)

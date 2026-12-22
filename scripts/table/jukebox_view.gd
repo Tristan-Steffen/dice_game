@@ -34,12 +34,22 @@ const ROW := Vector3(-0.70710678, 0.0, 0.70710678)
 const VINYL_SHADER := preload("res://assets/shaders/vinyl_record.gdshader")
 const COVER_DIR := "res://assets/textures/jukebox/"
 const RECORD_SEGMENTS := 96
+## Die Stile von jukebox_body.gdshader.
+const STYLE_PLAIN := 0
+const STYLE_APSE := 1
+const STYLE_QUILT := 2
+const STYLE_METAL := 3
+const STYLE_FLOOR := 4
+const STYLE_LAMP := 5
+const STYLE_KEY := 6
+const APSE_TINT := Color(0.165, 0.15, 0.18)
+const AMBER := Color(1.0, 0.62, 0.12)
 ## Der COVER-SCHIRM: ein Kegelband um die Ringmitte, nach hinten geneigt, über SCREEN_SPAN.
 const SCREEN_RADIUS := 12.47
 const SCREEN_SPAN := 122.0
 const SCREEN_HEIGHT := 3.8
-const SCREEN_LEAN := 28.0
-const SCREEN_BASE := 0.75
+const SCREEN_LEAN := 20.0
+const SCREEN_BASE := 1.3
 const SCREEN_STEPS := 48
 const RIM_WIDE := 0.14
 ## Das GEHÄUSE reicht von Wange zu Wange (WALL_GAP vor den Wandebenen, dort stehen die Säulen):
@@ -79,7 +89,7 @@ const FLARE_REACH := 1.3
 const FLARE_RADIUS := 0.75
 ## Der Säulenfuß: so breit wie die Säule (Wand-z), bis PLINTH_TOP hoch; die Blasenröhren stehen darauf.
 const PILLAR_Z := Vector2(-17.1, -12.95)
-const PLINTH_TOP := 6.0
+const PLINTH_TOP := 6.6
 const PLINTH_CAP := 0.14
 ## Der Flügel des Fußes: der Gehäuse-Umriß, um so viel gewachsen, reicht über die Säule hinaus.
 const PLINTH_GROW := 0.3
@@ -88,11 +98,16 @@ const PLINTH_GROW := 0.3
 const STAGE_SHIFT := 5.0
 const STAGE_HALF := 19.0
 ## Die Kamera der Station blickt die Front GERADE an: längs der Diagonale zur Ecke, um
-## EYE_PITCH geneigt, auf einen Punkt EYE_SHIFT vor der Ringmitte in EYE_HEIGHT Höhe.
-const EYE_PITCH := 38.0
-const EYE_DISTANCE := 17.0
-const EYE_SHIFT := 5.5
-const EYE_HEIGHT := 2.2
+## EYE_PITCH geneigt, auf einen Punkt EYE_SHIFT vor der Ringmitte in EYE_HEIGHT Höhe. So flach
+## und weit, daß Bogen, Rosette, Platten und Cover zusammen im Bild stehen.
+const EYE_PITCH := 18.0
+const EYE_DISTANCE := 20.0
+const EYE_SHIFT := 5.0
+const EYE_HEIGHT := 6.3
+## Der Messing-Halter eines Platzes: ein Bogen unter dem Plattenrand (Einheiten der Trommel).
+const CRADLE_RADIUS := 0.625
+const CRADLE_HALF := 62.0
+const CRADLE_WIRE := 0.02
 
 static var _materials := {}
 
@@ -108,6 +123,9 @@ var _hover := Vector2i(KIND_NONE, -1)
 var _disabled: Array[int] = []
 var _drum_angle := 0.0
 var _changer: JukeboxChanger
+var _light: JukeboxLight
+## _places[song] = Platz in der Trommel: wenige Songs verteilen sich rundum.
+var _places: Array[int] = []
 var _discs: Array[MeshInstance3D] = []
 var _playing_disc: MeshInstance3D
 var _screen: JukeboxScreenView
@@ -125,6 +143,9 @@ func _ready() -> void:
 	# glTF legt Blender-XY als (x, -y) ab; die Vierteldrehung macht daraus Bild-oben/Bild-rechts.
 	_model.rotation = Vector3(0.0, -PI * 0.5, 0.0)
 	add_child(_model)
+	_light = JukeboxLight.new()
+	_light.name = "Licht"
+	add_child(_light)
 	_dress(_model)
 	_drum = _model.find_child("Trommel", true, false) as Node3D
 	_record = _model.find_child("Laeuft", true, false) as Node3D
@@ -132,6 +153,8 @@ func _ready() -> void:
 	for k in SLOTS:
 		_records.append(_model.find_child("Platte%d" % k, true, false) as Node3D)
 		_discs.append(_build_disc(_records[k]))
+		_places.append(k)
+	_build_cradles()
 	_build_plaque()
 	_build_screen()
 	_build_housing()
@@ -139,6 +162,7 @@ func _ready() -> void:
 	_changer = JukeboxChanger.new()
 	_changer.name = "Wechsler"
 	add_child(_changer)
+	(_playing_disc.material_override as ShaderMaterial).set_shader_parameter("spot", 1.0)
 	_changer.setup(_drum, _record, _records, _discs, _playing_disc, _write_disc)
 	_changer.needle_down.connect(func(slot: int) -> void: needle_down.emit(slot))
 	_changer.sound.connect(func(sfx: StringName, pitch: float) -> void: sound.emit(sfx, pitch))
@@ -161,48 +185,58 @@ static func material_for(blender_name: String) -> Material:
 	if blender_name.begins_with("Licht_"):
 		var parts := blender_name.split("_")
 		var c := Color(float(parts[1]), float(parts[2]), float(parts[3]))
-		m = light(c, clampf(float(parts[4]) / 4.0, 0.3, 0.9))
+		# Rangordnung: Bogen und Krone vorn, Teller und Felge dahinter, die Leisten zuletzt.
+		match parts[4]:
+			"3.6", "3.2":
+				m = lamp(c, 1.9, Vector3(0.5, 0.0, 0.0))
+			"3.4":
+				m = lamp(c, 1.6, Vector3(0.25, 0.0, 0.1))
+			"3.0":
+				m = lamp(c, 1.2, Vector3(0.2, 0.0, 0.0))
+			_:
+				m = lamp(c, 0.95, Vector3(0.0, 0.35, 0.0))
 	else:
 		match blender_name:
 			"Tisch_Gold":
-				m = body(TableBodyView.GOLD, 0.8)
+				m = body(TableBodyView.GOLD, 0.8, STYLE_METAL)
 			"Tisch_Leder":
-				m = body(TableBodyView.LEATHER, 0.4, TableBodyView.STYLE_QUILT)
+				m = body(TableBodyView.LEATHER, 0.4, STYLE_QUILT)
 			"Tisch_Rauch":
-				m = body(TableBodyView.SMOKE, 0.5, TableBodyView.STYLE_PYRAMID)
+				m = body(APSE_TINT, 0.5, STYLE_APSE)
 			"Tisch_Lack":
 				m = body(TableBodyView.LACQUER, 0.95)
 			"Chrom":
-				m = body(Color(0.55, 0.56, 0.6), 0.9)
-			"Vinyl":
-				m = body(Color(0.015, 0.015, 0.02), 0.9)
-			"Rille":
-				m = body(Color(0.07, 0.07, 0.08), 0.5)
+				m = body(Color(0.8, 0.82, 0.88), 0.9, STYLE_METAL)
 			"Buehne":
-				m = body(Color(0.012, 0.01, 0.018), 0.8)
-			"Glas":
-				var glass := StandardMaterial3D.new()
-				glass.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-				glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-				glass.albedo_color = Color(0.6, 0.75, 0.95, 0.12)
-				m = glass
+				m = body(Color(0.03, 0.024, 0.04), 0.8, STYLE_FLOOR)
 			_:
-				m = body(TableBodyView.DARK, 0.3)
+				m = body(Color(0.03, 0.028, 0.04), 0.5)
 	_materials[blender_name] = m
 	return m
 
-static func body(color: Color, gloss := 0.25, style := TableBodyView.STYLE_PLAIN) -> ShaderMaterial:
+static func body(color: Color, gloss := 0.25, style := STYLE_PLAIN) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
-	m.shader = TableBodyView.SHADER
+	m.shader = JukeboxLight.LAMP_SHADER
 	m.set_shader_parameter("tint", color)
 	m.set_shader_parameter("gloss", gloss)
 	m.set_shader_parameter("style", style)
+	return JukeboxLight.share(m)
+
+## Eine Neonlampe: power über 1 blüht; beat = wie stark Baß, Mitten und Höhen sie bewegen.
+static func lamp(color: Color, power: float, beat := Vector3.ZERO) -> ShaderMaterial:
+	var m := body(color, 0.0, STYLE_LAMP)
+	m.set_shader_parameter("power", power)
+	m.set_shader_parameter("beat", beat)
 	return m
 
-static func light(color: Color, level: float) -> ShaderMaterial:
-	var m := body(color * level, 0.0)
-	m.set_shader_parameter("glow", 1.0)
-	return m
+## Eine beleuchtete Taste: flach, ohne Neonkern.
+static func key_light(color: Color, level: float) -> ShaderMaterial:
+	var id := "Taste_%s_%.2f" % [color.to_html(), level]
+	if not _materials.has(id):
+		var m := body(color, 0.0, STYLE_KEY)
+		m.set_shader_parameter("power", level)
+		_materials[id] = m
+	return _materials[id]
 
 static func song_color(slot: int) -> Color:
 	return SONG_COLORS[posmod(slot, SONG_COLORS.size())]
@@ -304,9 +338,9 @@ func _build_housing() -> void:
 	var half := deg_to_rad(SCREEN_SPAN * 0.5)
 	var lacquer := material_for("Tisch_Lack")
 	var leather := material_for("Tisch_Leder")
-	var gold := body(TableBodyView.GOLD, 0.8)
+	var gold := material_for("Tisch_Gold")
 	var dark := body(Color(0.006, 0.005, 0.01), 0.2)
-	var amber := light(Color(1.0, 0.62, 0.12), 0.8)
+	var amber := lamp(AMBER, 1.1, Vector3(0.3, 0.0, 0.0))
 	var full := func(r: float) -> Vector2: return Vector2(-wall_angle(r), wall_angle(r))
 	var trims := [func(r: float) -> Vector2: return Vector2(-wall_angle(r), -wall_angle(r) + END_TRIM / r),
 		func(r: float) -> Vector2: return Vector2(wall_angle(r) - END_TRIM / r, wall_angle(r))]
@@ -508,7 +542,7 @@ func _build_junction(host: Node3D, side: float, gold: Material, leather: Materia
 	var node := Node3D.new()
 	node.name = "Uebergang" + ("Links" if side < 0.0 else "Rechts")
 	host.add_child(node)
-	var amber := light(Color(1.0, 0.62, 0.12), 0.85)
+	var amber := lamp(AMBER, 1.2, Vector3(0.3, 0.0, 0.0))
 	var poly := end_section()
 	var loops := []
 	var steps := 10
@@ -725,7 +759,7 @@ func _build_arrows() -> void:
 		ring.size = Vector3(ARROW_HALF.x * 2.0 + 0.2, 0.1, ARROW_HALF.y * 2.0 + 0.2)
 		collar.mesh = ring
 		collar.position = Vector3(0.0, -ARROW_TOP * 0.5 + 0.08, 0.0)
-		collar.material_override = body(TableBodyView.GOLD, 0.8)
+		collar.material_override = material_for("Tisch_Gold")
 		key.add_child(collar)
 		var glyph := _flat_label("Pfeil", 110, 0.01)
 		glyph.text = "◀" if side == 0 else "▶"
@@ -748,13 +782,76 @@ func set_tracks(names: Array[String]) -> void:
 	for k in _names.size():
 		colors.append(song_color(k))
 	_screen.set_songs(_names, _covers, colors)
+	_spread_songs()
 	for k in SLOTS:
 		_write_disc(_discs[k], k)
 		if _records[k] != null:
-			_records[k].visible = k != _playing
+			_records[k].visible = k != _playing and k < _names.size()
 	_write_arrows()
 	_write_plaque()
 	_redraw()
+
+## Welcher Trommel-Platz welchem Song gehört: n Songs in gleichen Abständen, der Rest bleibt leer.
+static func spread(songs: int) -> Array[int]:
+	var out: Array[int] = []
+	var n := clampi(songs, 0, SLOTS)
+	for k in n:
+		out.append(roundi(float(k) * SLOTS / n) % SLOTS)
+	for p in SLOTS:
+		if not out.has(p):
+			out.append(p)
+	return out
+
+func _spread_songs() -> void:
+	var places := spread(_names.size())
+	if places == _places:
+		return
+	if _changer != null:
+		_changer.settle()
+	var records: Array[Node3D] = []
+	var discs: Array[MeshInstance3D] = []
+	records.resize(SLOTS)
+	discs.resize(SLOTS)
+	for k in SLOTS:
+		var was := _places.find(places[k])
+		records[k] = _records[was]
+		discs[k] = _discs[was]
+	_places = places
+	_records = records
+	_discs = discs
+	if _changer != null:
+		_changer.set_places(_records, _discs, _places)
+		_drum_angle = _changer.drum_angle()
+
+## Die Platte eines Songs in der Trommel.
+func record_of(slot: int) -> Node3D:
+	return _records[slot]
+
+## Die Messing-Halter: jeder Platz trägt einen, leer oder besetzt.
+func _build_cradles() -> void:
+	if _drum == null:
+		return
+	for k in _records.size():
+		var record := _records[k]
+		if record == null or _discs[k] == null:
+			continue
+		var at := _drum.to_local(_discs[k].global_position)
+		var out := Vector3(at.x, 0.0, at.z).normalized()
+		var points := PackedVector3Array()
+		for i in 25:
+			var a := deg_to_rad(lerpf(-CRADLE_HALF, CRADLE_HALF, i / 24.0))
+			points.append(at + (out * sin(a) - Vector3.UP * cos(a)) * CRADLE_RADIUS)
+		var cradle := MeshInstance3D.new()
+		cradle.name = "Halter%d" % k
+		cradle.mesh = JukeboxLight.tube_mesh(points, CRADLE_WIRE, 8)
+		cradle.material_override = material_for("Tisch_Gold")
+		cradle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_drum.add_child(cradle)
+
+## Baß, Mitten, Höhen der Musik: das Licht der Kathedrale geht mit.
+func set_levels(levels: Vector3) -> void:
+	if _light != null:
+		_light.set_levels(levels)
 
 ## Die abgeschalteten Songs; schreibt nur den Wechsel.
 func set_disabled(off: Array[int]) -> void:
@@ -801,6 +898,7 @@ func hover() -> Vector2i:
 func set_playing(index: int, playing_now := true, hard := false) -> void:
 	if _changer != null:
 		_changer.set_spinning(playing_now and index >= 0)
+		_light.set_turning(playing_now and index >= 0)
 	if index == _playing or _model == null:
 		return
 	_playing = index
@@ -830,6 +928,8 @@ func set_progress(share: float) -> void:
 func settle() -> void:
 	if _changer != null:
 		_changer.settle()
+		_sync_light()
+		_light.settle()
 	if _screen != null:
 		_screen.settle()
 		_redraw()
@@ -852,6 +952,16 @@ func screen_view() -> JukeboxScreenView:
 func _process(delta: float) -> void:
 	if _screen != null and _screen.advance(delta):
 		_redraw()
+	if _changer != null:
+		_sync_light()
+
+## Das Licht folgt dem Teller: gedämpft, bis die Nadel liegt, der Schacht in der Songfarbe.
+func _sync_light() -> void:
+	_light.set_dimmed(_changer.busy())
+	_light.set_song(_changer.on_platter())
+
+func light_view() -> JukeboxLight:
+	return _light
 
 ## Das Bild des Schirms neu malen (er rendert nur auf Bestellung).
 func _redraw() -> void:
@@ -901,6 +1011,7 @@ func _build_disc(host: Node3D) -> MeshInstance3D:
 	disc.transform = Transform3D(Basis(side, up, side.cross(up)).orthonormalized(), box.get_center())
 	var m := ShaderMaterial.new()
 	m.shader = VINYL_SHADER
+	JukeboxLight.share(m)
 	m.set_shader_parameter("radius", cyl.top_radius)
 	disc.material_override = m
 	host.add_child(disc)
@@ -985,7 +1096,7 @@ func _write_arrow(side: int) -> void:
 	var level := ARROW_OFF
 	if can_scroll(side):
 		level = ARROW_HOVER if hovered_now else ARROW_ON
-	_arrows[side].material_override = light(TableBodyView.GOLD, level)
+	_arrows[side].material_override = key_light(TableBodyView.GOLD, level)
 
 func _write_plaque() -> void:
 	if _plaque == null:

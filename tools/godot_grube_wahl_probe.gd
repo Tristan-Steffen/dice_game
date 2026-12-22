@@ -210,7 +210,7 @@ func _choice(name: String, with_dice: bool) -> void:
 
 func _stamps() -> void:
 	var run := _run()
-	run.purchase_card_pack(CardPack.make(CardPack.SORT_NUMBER, CardPack.QUALITY_STANDARD), 0)
+	run.purchase_card_pack(CardPack.make(CardPack.SORT_NUMBER, Pack.RARITY_COMMON), 0)
 	var pcv := game.get("pack_choice_view") as PackChoiceView
 	await _until(func() -> bool: return pcv.mode() != PackChoiceView.MODE_NONE and pcv.choosing() \
 		and not (game.get("camera_rig") as CameraRig).is_animating)

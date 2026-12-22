@@ -127,13 +127,16 @@ func test_firmware_names_what_it_abolishes() -> void:
 	assert_false(shop.patch_conflicts(0).is_empty())
 	assert_string_contains(String(shop.patch_info(0)["body"]), "Schafft ab")
 
-func test_too_dear_disables_the_button_and_dims() -> void:
+func test_too_dear_dims_and_answers_denied() -> void:
 	_rollback_one()
 	run.money = 1
 	run.money_changed.emit(run.money)
 	assert_eq(shop.patch_refusal(0), "Zu wenig Geld.")
 	assert_false(bool(shop.patch_sign(0)["affordable"]))
-	assert_true(shop.patch_buttons[0].disabled)
+	var denied: Array = []
+	shop.purchase_denied.connect(func() -> void: denied.append(true))
+	shop.patch_buttons[0].pressed.emit()
+	assert_eq(denied.size(), 1)
 
 func test_closed_gates_sell_no_patch() -> void:
 	_rollback_one()

@@ -5,7 +5,7 @@ extends Node3D
 ## Brett × 6 + Spalte), darüber die Fassung der Seele und ganz oben das Nummernschild. Vorn am
 ## Sockel das BAND: vier LESER (Fenster
 ## mit Mini-Form und Wert, darunter Schlitz, Lampe, Klemme und Lippe); die TASTEN (PRÄGEN,
-## ENDZIFFER, ENTLADEN nur mit dem Entlader, die Block-Leiste, FERTIG) stehen auf dem Tisch. Die
+## ENDZIFFER, ENTLADEN nur mit dem Entlader, FERTIG) stehen auf dem Tisch. Die
 ## aufgeklappten Würfel und die Riegel gehören scene_root. Gebaut aus den gemeldeten
 ## Display-Rechtecken der PressBenchView, geschrieben nur über seat(). Unbeleuchtet.
 
@@ -38,6 +38,9 @@ const KEYS: Array[String] = ["press", "digits", "discharge", "done"]
 ## ENTLADEN: Saum am Ring, violett wie Energie, solange es an ist.
 const DISCHARGE_IDLE := Color(0.12, 0.1, 0.18)
 const DISCHARGE_ON := Color(0.6, 0.38, 0.95)
+## FERTIG ruft: Goldsaum am Ring; ANWENDEN ohne Plan trägt mattes Metall statt Messing.
+const DONE_CALL := Color(1.0, 0.72, 0.15)
+const KEY_DULL := Color(0.16, 0.17, 0.2)
 const DOCK_EDGE := Color(0.68, 0.45, 1.0)
 const DENY_COLOR := Color(1.0, 0.3, 0.3)
 const FIELD_INSET := 0.06
@@ -47,6 +50,8 @@ const PIN_SIZE := 0.07
 const PIN_HEIGHT := 0.018
 const PIN_GRID := 3
 const SOCKET_SHARE := 0.36
+## Das Kürzel der Seele in der Ecke: groß genug für 10 Bildschirm-px; die Zahl nennt der Info-Schirm.
+const ENGRAVE_SHARE := 0.27
 
 const BED_COLOR := Color(0.05, 0.055, 0.07)
 const FIELD_COLOR := Color(0.085, 0.09, 0.11)
@@ -73,6 +78,11 @@ const GHOST_EDGE_H := 0.05
 const GHOST_EDGE := 3.0
 const GHOST_PULSE_SPEED := 5.0
 const GHOST_PULSE := 0.25
+## Die HEFTUNG: dieselbe Form knapp unter dem Geist, ohne Puls.
+const PINS_Y := 0.056
+const PINS_STEP := 0.0015
+const PINS_FILL := 0.4
+const PINS_EDGE := 2.2
 
 var _built_key := ""
 var _bays: Array[Dictionary] = []
@@ -80,6 +90,12 @@ var _key_rects := {}
 ## ENTLADEN: {node, field}; {} = nicht gebaut.
 var _discharge_key := {}
 var _discharge_want := {}
+## ANWENDEN: seine Messingteile; FERTIG: sein Saum.
+var _press_metal: Array[GeometryInstance3D] = []
+var _press_brass: Material
+var _press_dull: Material
+var _done_seam: Node3D
+var _calls := {}
 var _state: Array = []
 var _writes := 0
 ## Je Bucht die vorgeführte Seele {essence, pinned}; {} = keine.
@@ -93,6 +109,8 @@ var _reader_keys: Array = []
 var _front_x := 0.0
 var _ghost_node: Node3D
 var _ghost_key: Variant = null
+var _pins_node: Node3D
+var _pins_want: Array = []
 var _ghost_fill: StandardMaterial3D
 var _ghost_edge: StandardMaterial3D
 var _ghost_tint := Color.WHITE
@@ -105,13 +123,17 @@ func _ready() -> void:
 func setup(parts: Dictionary, to_world: Callable) -> void:
 	var key := var_to_str([parts.get("bench"), parts.get("nets"), parts.get("cell"),
 		parts.get("press"), parts.get("digits"), parts.get("discharge"), parts.get("windows"), parts.get("sockel"),
-		parts.get("block_keys"), parts.get("done")])
+		parts.get("done")])
 	if key == _built_key:
 		return
 	_built_key = key
 	_key_rects.clear()
 	_discharge_key = {}
 	_discharge_want = {}
+	_press_metal.clear()
+	_press_dull = StationParts.steel(KEY_DULL, 0.25, 0.0)
+	_done_seam = null
+	_calls = {}
 	for child in get_children():
 		child.free()
 	_bays.clear()
@@ -123,6 +145,8 @@ func setup(parts: Dictionary, to_world: Callable) -> void:
 	_sockel = null
 	_ghost_node = null
 	_ghost_key = null
+	_pins_node = null
+	_pins_want = []
 	var bench: Rect2 = parts.get("bench", Rect2())
 	if bench.size.x <= 0.0:
 		return
@@ -131,9 +155,6 @@ func setup(parts: Dictionary, to_world: Callable) -> void:
 	for name: String in KEYS:
 		if parts.has(name):
 			_build_key(name, _world_rect(parts[name], to_world), steel, brass)
-	var block_keys: Array = parts.get("block_keys", [])
-	for k in block_keys.size():
-		_build_key("block%d" % k, _world_rect(block_keys[k], to_world), steel, brass)
 	var sockel_px: Rect2 = parts.get("sockel", Rect2())
 	if sockel_px.size.x <= 0.0:
 		return
@@ -297,8 +318,8 @@ func _build_bay(i: int, bed: Rect2, socket: Rect2, plate: Rect2, cell_px: float,
 		Vector3(sc.x, BED_TOP * 0.5, sc.y), StationParts.lit(BED_COLOR))
 	StationParts.ring(node, "FassungRing", s.size.x * SOCKET_SHARE, 0.07,
 		Vector3(sc.x, BED_TOP, sc.y), ring_material)
-	var engrave := StationParts.label(node, "Gravur", "", Vector3(sc.x - s.size.x * 0.4, BED_TOP + 0.01, sc.y),
-		s.size.x * 0.16, MUTED)
+	var engrave := StationParts.label(node, "Gravur", "", Vector3(sc.x - s.size.x * 0.34, BED_TOP + 0.01,
+		sc.y - s.size.y * 0.34), s.size.x * ENGRAVE_SHARE, MUTED)
 	var p := _world_rect(plate, to_world)
 	var pc := p.get_center()
 	StationParts.box(node, "Schild", Vector3(p.size.x * 0.9, 0.02, p.size.y - FIELD_INSET * 2.0),
@@ -319,7 +340,7 @@ func _build_key(part: String, w: Rect2, steel: Material, brass: Material) -> voi
 	var c := w.get_center()
 	StationParts.swarm(node, "Fassung", StationParts.frame_boxes(c,
 		w.size + Vector2.ONE * KEY_BEZEL * 2.0, w.size, KEY_HEIGHT * 0.5, KEY_HEIGHT), steel)
-	StationParts.swarm(node, "Sockel", StationParts.frame_boxes(c,
+	var foot := StationParts.swarm(node, "Sockel", StationParts.frame_boxes(c,
 		w.size + Vector2.ONE * (KEY_BEZEL * 2.0 + 0.1), w.size + Vector2.ONE * KEY_BEZEL * 2.0,
 		0.02, 0.04), brass)
 	if part == "press":
@@ -327,7 +348,12 @@ func _build_key(part: String, w: Rect2, steel: Material, brass: Material) -> voi
 		for side: float in [-1.0, 1.0]:
 			bars.append(StationParts.cube(Vector3(w.size.x + KEY_BEZEL, GUARD_HEIGHT, KEY_BEZEL * 0.6),
 				Vector3(c.x, GUARD_HEIGHT * 0.5, c.y + side * (w.size.y * 0.5 + KEY_BEZEL * 0.5))))
-		StationParts.swarm(node, "Buegel", bars, brass)
+		_press_brass = brass
+		_press_metal = [foot, StationParts.swarm(node, "Buegel", bars, brass)]
+	if part == "done":
+		_done_seam = StationParts.swarm(node, "Saum", StationParts.frame_boxes(c, w.size,
+			w.size - Vector2.ONE * 0.16, 0.03, 0.06), StationParts.lit(DONE_CALL))
+		_done_seam.visible = false
 	if part == "discharge":
 		# Ein Leuchtsaum innen am Ring; die Schrift malt die Anzeige darunter.
 		var field := StationParts.lit(DISCHARGE_IDLE)
@@ -390,6 +416,8 @@ func reader_window(k: int) -> Dictionary:
 ## PressBenchView.reader_state], marks: [6 Farben]} - der EINE Schreiber; nur der Wechsel schreibt.
 func seat(state: Dictionary, hard := false) -> void:
 	_write_discharge_key(state.get("discharge_key", {}), hard)
+	_write_calls(state.get("keys", {}), hard)
+	_write_pins(state.get("pins", []), hard)
 	_write_ghost(state.get("ghost", {}), hard)
 	var readers: Array = state.get("readers", [])
 	for k in _readers.size():
@@ -435,27 +463,9 @@ func _build_ghost(want: Dictionary) -> void:
 	if cells.is_empty():
 		return
 	_ghost_tint = want.get("tint", Color.WHITE) if bool(want.get("valid", false)) else DENY_COLOR
-	var fills: Array[Transform3D] = []
-	var edges: Array[Transform3D] = []
-	for at: Vector2i in cells:
-		if at.x < 0 or at.x >= _bays.size():
-			continue
-		var rects: Array = _bays[at.x].get("cells", [])
-		if at.y < 0 or at.y >= rects.size():
-			continue
-		var r: Rect2 = rects[at.y]
-		var c := r.get_center()
-		fills.append(StationParts.cube(Vector3(r.size.x, GHOST_FILL_H, r.size.y), Vector3(c.x, GHOST_FILL_Y, c.y)))
-		# Saum nur, wo die Form endet; Display +x = Welt +Z, Display +y = Welt -X.
-		var y := GHOST_FILL_Y + GHOST_EDGE_H * 0.5
-		if not cells.has(at + Vector2i(1, 0)):
-			edges.append(StationParts.cube(Vector3(r.size.x + GHOST_EDGE_W, GHOST_EDGE_H, GHOST_EDGE_W), Vector3(c.x, y, r.end.y)))
-		if not cells.has(at + Vector2i(-1, 0)):
-			edges.append(StationParts.cube(Vector3(r.size.x + GHOST_EDGE_W, GHOST_EDGE_H, GHOST_EDGE_W), Vector3(c.x, y, r.position.y)))
-		if not cells.has(at + Vector2i(0, 1)):
-			edges.append(StationParts.cube(Vector3(GHOST_EDGE_W, GHOST_EDGE_H, r.size.y + GHOST_EDGE_W), Vector3(r.position.x, y, c.y)))
-		if not cells.has(at + Vector2i(0, -1)):
-			edges.append(StationParts.cube(Vector3(GHOST_EDGE_W, GHOST_EDGE_H, r.size.y + GHOST_EDGE_W), Vector3(r.end.x, y, c.y)))
+	var boxes := _shape_boxes(cells, GHOST_FILL_Y)
+	var fills: Array[Transform3D] = boxes["fills"]
+	var edges: Array[Transform3D] = boxes["edges"]
 	if fills.is_empty():
 		return
 	_ghost_node = Node3D.new()
@@ -466,6 +476,55 @@ func _build_ghost(want: Dictionary) -> void:
 	StationParts.swarm(_ghost_node, "Flaeche", fills, _ghost_fill)
 	var seam := StationParts.swarm(_ghost_node, "Saum", edges, _ghost_edge)
 	seam.set_meta("boxes", edges.size())
+
+## Flächen und Außensaum einer Form auf dem Brett, ab Höhe base.
+func _shape_boxes(cells: Array, base: float) -> Dictionary:
+	var fills: Array[Transform3D] = []
+	var edges: Array[Transform3D] = []
+	for at: Vector2i in cells:
+		if at.x < 0 or at.x >= _bays.size():
+			continue
+		var rects: Array = _bays[at.x].get("cells", [])
+		if at.y < 0 or at.y >= rects.size():
+			continue
+		var r: Rect2 = rects[at.y]
+		var c := r.get_center()
+		fills.append(StationParts.cube(Vector3(r.size.x, GHOST_FILL_H, r.size.y), Vector3(c.x, base, c.y)))
+		# Saum nur, wo die Form endet; Display +x = Welt +Z, Display +y = Welt -X.
+		var y := base + GHOST_EDGE_H * 0.5
+		if not cells.has(at + Vector2i(1, 0)):
+			edges.append(StationParts.cube(Vector3(r.size.x + GHOST_EDGE_W, GHOST_EDGE_H, GHOST_EDGE_W), Vector3(c.x, y, r.end.y)))
+		if not cells.has(at + Vector2i(-1, 0)):
+			edges.append(StationParts.cube(Vector3(r.size.x + GHOST_EDGE_W, GHOST_EDGE_H, GHOST_EDGE_W), Vector3(c.x, y, r.position.y)))
+		if not cells.has(at + Vector2i(0, 1)):
+			edges.append(StationParts.cube(Vector3(GHOST_EDGE_W, GHOST_EDGE_H, r.size.y + GHOST_EDGE_W), Vector3(r.position.x, y, c.y)))
+		if not cells.has(at + Vector2i(0, -1)):
+			edges.append(StationParts.cube(Vector3(GHOST_EDGE_W, GHOST_EDGE_H, r.size.y + GHOST_EDGE_W), Vector3(r.end.x, y, c.y)))
+	return {"fills": fills, "edges": edges}
+
+## Je GEHEFTETEM Stempel {cells, tint} derselbe Umriß wie der Geist, ruhig; der spätere liegt obenauf.
+func _write_pins(want: Array, hard: bool) -> void:
+	if _sockel == null or (want == _pins_want and not hard):
+		return
+	_pins_want = want.duplicate(true)
+	_writes += 1
+	if _pins_node != null:
+		_pins_node.free()
+		_pins_node = null
+	if want.is_empty():
+		return
+	_pins_node = Node3D.new()
+	_pins_node.name = "Heftungen"
+	_sockel.add_child(_pins_node)
+	for k in want.size():
+		var boxes := _shape_boxes(want[k]["cells"], PINS_Y + PINS_STEP * float(k))
+		var tint: Color = want[k]["tint"]
+		StationParts.swarm(_pins_node, "Flaeche%d" % k, boxes["fills"], StationParts.lit(Color(tint * PINS_FILL, 1.0)))
+		StationParts.swarm(_pins_node, "Saum%d" % k, boxes["edges"], StationParts.lit(Color(tint * PINS_EDGE, 1.0)))
+
+## So viele Heftungen stehen umrissen auf dem Brett.
+func pin_count() -> int:
+	return _pins_want.size() if _pins_node != null else 0
 
 ## Die Felder des Geists (Spalte, Reihe); leer = keiner.
 func ghost_cells() -> Array:
@@ -480,6 +539,21 @@ func _write_discharge_key(want: Dictionary, hard: bool) -> void:
 	(_discharge_key["node"] as Node3D).visible = bool(want.get("shown", false))
 	(_discharge_key["field"] as StandardMaterial3D).albedo_color = DISCHARGE_ON if bool(want.get("on", false)) \
 		else DISCHARGE_IDLE
+
+## keys {press, done}: welche Taste ruft (PressBenchView.key_state).
+func _write_calls(want: Dictionary, hard: bool) -> void:
+	if _done_seam == null or (want == _calls and not hard):
+		return
+	_calls = want.duplicate()
+	_writes += 1
+	_done_seam.visible = bool(want.get("done", false))
+	for part in _press_metal:
+		part.material_override = _press_brass if bool(want.get("press", false)) else _press_dull
+
+## Was gerade ruft: {press, done}.
+func key_calls() -> Dictionary:
+	return {"press": not _press_metal.is_empty() and _press_metal[0].material_override == _press_brass,
+		"done": _done_seam != null and _done_seam.visible}
 
 ## Steht die Taste ENTLADEN, und ist sie an? {shown, on}.
 func discharge_key_state() -> Dictionary:
@@ -615,6 +689,7 @@ func settle_hard() -> void:
 	for k in _reader_keys.size():
 		_reader_keys[k] = null
 	_discharge_want = {"_": true}
+	_calls = {"_": true}
 	for i in _state.size():
 		_state[i] = {"_": true}
 		_soul_preview[i] = {}

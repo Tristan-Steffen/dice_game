@@ -1,76 +1,90 @@
 class_name PotPayTableView
 extends Control
-## Die GEWINNTAFEL rechts der Grube (docs/plan_topf_beute.md): ein Aufdruck auf dem Deck wie auf dem
-## Filz eines Craps-Tisches, nur dünne Linien und Schrift. Je Seltenheit eine Zeile mit Topf-Preis und
-## JETZT (was der Wert heute nach dem Boss kauft). Nimmt keine Klicks; seat ist der EINE Schreiber.
+## Die GEWINNTAFEL rechts der Grube (docs/plan_topf_beute.md): Regelbögen wie auf dem Filz eines
+## Blackjack-Tisches, als Bestückungsdruck. Je Seltenheit ein Bogen mit Topf-Preis, darunter ein
+## Leiterzug, der sich bis zum Preis füllt, und ein Lötauge mit der Stückzahl, die der Wert nach dem
+## Boss kauft. Nimmt keine Klicks; seat ist der EINE Schreiber.
 
-const HEADS: Array[String] = ["TOPF ZAHLT", "PREIS", "JETZT"]
-const ROWS := 5
-const COLS := 3
-## Die Linien leuchten kühl, unter der Bloom-Schwelle; nur ein Blitz geht darüber.
-const LINE_COLOR := Color(0.55, 0.74, 1.0, 0.55)
-const HEAD_COLOR := Color(0.74, 0.84, 1.0, 0.9)
+const RULE := "TOPF ZAHLT NACH DEM BOSS"
+const FONT := preload("res://assets/fonts/BarlowCondensed-Bold.ttf")
+## Entwurfsmaß; die Tafel skaliert als Ganzes in ihr Rechteck.
+const BASE := Vector2(412.0, 442.0)
+const RADIUS := 560.0
+const RULE_PX := 27
+const RULE_BASE := 34.0
+const RULE_TRACK := 3.5
+const ROW_PX := 44
+const ROW_BASE := 100.0
+const ROW_STEP := 84.0
+const NAME_X := 14.0
+const NAME_TRACK := 1.5
+const PRICE_END := BASE.x - 74.0
+const PRICE_TRACK := 1.0
+const TRACE_DROP := 19.0
+const TRACE_X := 14.0
+const PAD_X := BASE.x - 34.0
+const PAD_OFFSET := Vector2(3.0, -14.0)
+const PAD_R := 25.0
+const PAD_HOLE_R := 20.5
+const COUNT_PX := 32
+const COUNT_ROOM := 34.0
+## Mehr Ziffern faßt das Lötauge nicht lesbar.
+const COUNT_LIMIT := 999
+
+const COPPER := Color(0.66, 0.5, 0.2)
+const INK := Color(0.86, 0.83, 0.7)
+const LACQUER := Color(0.024, 0.096, 0.074)
+const HOLE := Color(0.004, 0.012, 0.012)
 const LOSS_COLOR := Color(1.0, 0.32, 0.32)
-const LINE_PX := 2.0
-## Schrift höchstens dieser Anteil der Zeilenhöhe; je Fuge so viel Luft (in Schriftgrößen).
-const FONT_SHARE := 0.46
-const HEAD_SHARE := 0.8
-const GAP_SHARE := 0.9
-const PAD_SHARE := 0.2
-const MIN_FONT := 8
+## Anteil der Kennfarbe, solange der Wert keins kauft; gewonnen leuchtet die Zeile darüber hinaus.
+const UNLIT := 0.5
+const LIT_GAIN := 1.15
 const FLASH_TIME := 0.9
 const FLASH_GAIN := 0.9
-## JETZT zählt je Stück so schnell; ein Rückgang leuchtet so lange rot.
+## Die Stückzahl zählt je Stück so schnell; ein Rückgang leuchtet so lange rot.
 const TICK_TIME := 0.12
 const LOSS_TIME := 0.6
-## Mindestbreite der Zahlenspalten: so viele Ziffern passen immer.
-const NUMBER_ROOM := "0.000"
+## Ein ganzer Leiterzug füllt sich in dieser Zeit.
+const FILL_TIME := 0.8
 
-var _labels: Array[Label] = []
 var _target: Array[int] = [0, 0, 0, 0]
 var _shown: Array[int] = [0, 0, 0, 0]
+var _fill_target: Array[float] = [0.0, 0.0, 0.0, 0.0]
+var _fill: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var _flash: Array[float] = [-100.0, -100.0, -100.0, -100.0]
 var _loss: Array[float] = [-100.0, -100.0, -100.0, -100.0]
 var _next_tick := 0.0
 var _spend := false
 var _clock := 0.0
-var _lay: Dictionary = {}
-var _lay_key: Array = []
+var _scale := 1.0
+var _origin := Vector2.ZERO
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for r in ROWS:
-		for c in COLS:
-			var label := Label.new()
-			label.name = "Zelle%d_%d" % [r, c]
-			label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-			label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if c == 0 else HORIZONTAL_ALIGNMENT_RIGHT
-			label.clip_text = false
-			add_child(label)
-			_labels.append(label)
-	resized.connect(_refresh)
+	resized.connect(queue_redraw)
 	set_process(false)
-	_refresh()
 
 ## Der EINE Schreiber: state wie GameRun.pot_state() (counts in PotPrize.TIERS-Folge; spend = das
-## Nehmen zählt herunter, das blitzt statt rot). Nur der Wechsel zählt; JETZT läuft Stück für Stück.
+## Nehmen zählt herunter, das blitzt statt rot). Nur der Wechsel zählt; die Zahl läuft Stück für Stück.
 func seat(state: Dictionary) -> void:
 	_spend = bool(state.get("spend", false))
 	var counts := counts_of(state)
-	if counts == _target:
+	var fills := fills_of(worth_of(state), counts)
+	if counts == _target and fills == _fill_target:
 		return
 	_target = counts
+	_fill_target = fills
 	set_process(true)
 
-## Springt ans Ende: JETZT steht, kein Blitz.
+## Springt ans Ende: Zahlen und Leiterzüge stehen, kein Blitz.
 func settle_hard() -> void:
 	_shown = _target.duplicate()
+	_fill = _fill_target.duplicate()
 	for i in _flash.size():
 		_flash[i] = -100.0
 		_loss[i] = -100.0
 	set_process(false)
-	_refresh()
+	queue_redraw()
 
 ## Eine Prägung: die Zeile ihrer Stufe blitzt auf.
 func flash(tier: int) -> void:
@@ -87,54 +101,53 @@ static func counts_of(state: Dictionary) -> Array[int]:
 		out.append(maxi(int(raw[i]), 0) if i < raw.size() else 0)
 	return out
 
-## Die Texte der Tafel: Kopf, dann je Stufe von oben Name, Topf-Preis, JETZT.
-static func texts(counts: Array[int]) -> Array:
-	var out: Array = [HEADS.duplicate()]
+## Der Wert, der nach dem Boss kauft; ein gesperrter Topf kauft nichts.
+static func worth_of(state: Dictionary) -> int:
+	return 0 if String(state.get("locked", "")) != "" else maxi(int(state.get("take_value", 0)), 0)
+
+## Füllung je Stufe: gekauft voll, sonst was die höheren Stufen übriglassen im Verhältnis zum Preis.
+## So ist ein Leiterzug genau dann voll, wenn seine Zeile leuchtet.
+static func fills_of(worth: int, counts: Array[int]) -> Array[float]:
+	var out: Array[float] = []
+	var rest := worth
 	for i in PotPrize.TIERS.size():
-		var tier := PotPrize.TIERS[i]
-		out.append([Pack.rarity_name(tier).to_upper(), PotReadoutView.group_digits(PotPrize.price(tier)),
-			PotReadoutView.group_digits(counts[i] if i < counts.size() else 0)])
+		var price := PotPrize.price(PotPrize.TIERS[i])
+		out.append(1.0 if counts[i] > 0 else clampf(float(rest) / float(price), 0.0, 1.0))
+		rest = maxi(rest - counts[i] * price, 0)
 	return out
 
-## Rein: Schriftgröße und Spalten (x, Breite) für diese Fläche und Texte. Die Schrift steigt hinab, bis
-## jede Zelle ungeschnitten paßt; Zahlenspalten fassen immer NUMBER_ROOM.
-static func layout(area: Vector2, rows: Array, font: Font) -> Dictionary:
-	var row_h := area.y / float(ROWS)
-	var size := maxi(int(row_h * FONT_SHARE), MIN_FONT)
-	var widths := PackedFloat32Array([0.0, 0.0, 0.0])
-	while true:
-		widths = _widths(rows, font, size)
-		var need := widths[0] + widths[1] + widths[2] + float(size) * (GAP_SHARE * 2.0 + PAD_SHARE * 2.0)
-		if need <= area.x or size <= MIN_FONT:
-			break
-		size -= 1
-	var pad := float(size) * PAD_SHARE
-	var spare := maxf(area.x - (widths[0] + widths[1] + widths[2]) - pad * 2.0, 0.0)
-	var gap := spare / 2.0
-	var cols: Array[Vector2] = [Vector2(pad, widths[0]), Vector2(pad + widths[0] + gap, widths[1]),
-		Vector2(pad + widths[0] + widths[1] + gap * 2.0, widths[2])]
-	return {"font_size": size, "head_size": maxi(int(float(size) * HEAD_SHARE), MIN_FONT), "row_h": row_h,
-		"cols": cols, "gap": gap}
+static func name_text(row: int) -> String:
+	return Pack.rarity_name(PotPrize.TIERS[row]).to_upper()
 
-static func _widths(rows: Array, font: Font, size: int) -> PackedFloat32Array:
-	var out := PackedFloat32Array([0.0, 0.0, 0.0])
-	for r in rows.size():
-		for c in COLS:
-			var text := String(rows[r][c])
-			var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
-			if c > 0:
-				w = maxf(w, font.get_string_size(NUMBER_ROOM, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x)
-			out[c] = maxf(out[c], w)
-	return out
+static func price_text(row: int) -> String:
+	return PotReadoutView.group_digits(PotPrize.price(PotPrize.TIERS[row]))
 
-func cell(row: int, col: int) -> Label:
-	return _labels[row * COLS + col]
+## Leer, solange der Wert keins kauft.
+static func count_text(count: int) -> String:
+	if count <= 0:
+		return ""
+	return str(count) if count <= COUNT_LIMIT else "%d+" % COUNT_LIMIT
+
+static func count_px(text: String) -> int:
+	var px := COUNT_PX
+	while px > 8 and text_width(text, px, 0.0) > COUNT_ROOM:
+		px -= 1
+	return px
+
+static func text_width(text: String, px: int, track: float) -> float:
+	var w := 0.0
+	for ch in text:
+		w += _char_width(ch, px) + track
+	return maxf(w - track, 0.0)
+
+static func _char_width(ch: String, px: int) -> float:
+	return FONT.get_string_size(ch, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
 
 func shown_counts() -> Array[int]:
 	return _shown.duplicate()
 
-func current_layout() -> Dictionary:
-	return _lay
+func shown_fills() -> Array[float]:
+	return _fill.duplicate()
 
 func _process(delta: float) -> void:
 	tick(delta)
@@ -153,71 +166,107 @@ func tick(delta: float) -> void:
 					_flash[i] = _clock
 				else:
 					_loss[i] = _clock
-	var busy := _shown != _target
+	for i in _fill.size():
+		_fill[i] = move_toward(_fill[i], _fill_target[i], delta / FILL_TIME)
+	var busy := _shown != _target or _fill != _fill_target
 	for i in _flash.size():
 		busy = busy or _clock - _flash[i] < FLASH_TIME or _clock - _loss[i] < LOSS_TIME
-	_refresh()
+	queue_redraw()
 	if not busy:
 		set_process(false)
 
-func _refresh() -> void:
-	if _labels.is_empty():
-		return
-	var rows := texts(_shown)
-	var font := get_theme_default_font()
-	var key := [size, rows]
-	if key != _lay_key:
-		_lay_key = key
-		_lay = layout(size, rows, font)
-	var row_h := float(_lay.get("row_h", 0.0))
-	var cols: Array = _lay.get("cols", [])
-	for r in ROWS:
-		for c in COLS:
-			var label := cell(r, c)
-			label.text = String(rows[r][c])
-			label.add_theme_font_size_override("font_size", int(_lay["head_size"] if r == 0 else _lay["font_size"]))
-			var col: Vector2 = cols[c] if c < cols.size() else Vector2.ZERO
-			label.position = Vector2(col.x, row_h * float(r))
-			label.size = Vector2(col.y, row_h)
-			label.modulate = _tint(r, c)
-	queue_redraw()
+func is_lit(row: int) -> bool:
+	return _shown[row] > 0
 
-## Farbe einer Zelle: der Kopf kühl, die Zeilen in ihrer Seltenheit; Blitz heller, Rückgang rot.
-func _tint(row: int, col: int) -> Color:
-	if row == 0:
-		return HEAD_COLOR
-	var i := row - 1
-	var base := Pack.rarity_color(PotPrize.TIERS[i])
-	var since := _clock - _flash[i]
-	if since >= 0.0 and since < FLASH_TIME:
-		var k := 1.0 + FLASH_GAIN * (1.0 - since / FLASH_TIME)
-		base = Color(base.r * k, base.g * k, base.b * k)
-	var lost := _clock - _loss[i]
-	if col == 2 and lost >= 0.0 and lost < LOSS_TIME:
-		base = base.lerp(LOSS_COLOR, 1.0 - lost / LOSS_TIME)
-	return base
+## Druckfarbe einer Zeile: matt im Lack, gekauft leuchtend, im Blitz heller.
+func row_color(row: int) -> Color:
+	var hue := Pack.rarity_color(PotPrize.TIERS[row])
+	var ink := _gain(hue, LIT_GAIN) if is_lit(row) else LACQUER.lerp(hue, UNLIT)
+	return ink.lerp(_gain(hue, 1.0 + FLASH_GAIN), _fade(_flash[row], FLASH_TIME))
+
+## Die Stückzahl leuchtet bei einem Rückgang rot.
+func count_color(row: int) -> Color:
+	return row_color(row).lerp(LOSS_COLOR, _fade(_loss[row], LOSS_TIME))
+
+func _fade(since: float, span: float) -> float:
+	return clampf(1.0 - (_clock - since) / span, 0.0, 1.0)
+
+static func _gain(c: Color, k: float) -> Color:
+	return Color(c.r * k, c.g * k, c.b * k, c.a)
+
+func _on_arc(x: float, top: float) -> Vector2:
+	var dx := x - BASE.x * 0.5
+	return Vector2(x, top + RADIUS - sqrt(RADIUS * RADIUS - dx * dx))
+
+func _arc_line(top: float, x0: float, x1: float, c: Color, w: float) -> void:
+	var pts := PackedVector2Array()
+	for k in 41:
+		pts.append(_on_arc(lerpf(x0, x1, k / 40.0), top))
+	draw_polyline(pts, c, w, true)
+
+## Setzt Text Zeichen für Zeichen auf den Bogen; x ist der linke Rand.
+func _arc_text(x: float, top: float, text: String, px: int, c: Color, track: float, glow: bool) -> void:
+	for halo: bool in ([true, false] if glow else [false]):
+		var pen := x
+		for ch in text:
+			var w := _char_width(ch, px)
+			var mid := pen + w * 0.5
+			draw_set_transform(_origin + _on_arc(mid, top) * _scale, asin((mid - BASE.x * 0.5) / RADIUS),
+				Vector2.ONE * _scale)
+			_glyph(Vector2(-w * 0.5, 0.0), ch, px, c, halo)
+			pen += w + track
+	draw_set_transform(_origin, 0.0, Vector2.ONE * _scale)
+
+func _glyph(at: Vector2, text: String, px: int, c: Color, halo: bool) -> void:
+	if not halo:
+		draw_string(FONT, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, px, c)
+		return
+	draw_string_outline(FONT, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, px, 16, Color(c, 0.07))
+	draw_string_outline(FONT, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, px, 8, Color(c, 0.12))
 
 func _draw() -> void:
-	var row_h := float(_lay.get("row_h", 0.0))
-	if row_h <= 0.0:
+	_scale = minf(size.x / BASE.x, size.y / BASE.y)
+	if _scale <= 0.0:
 		return
-	var w := size.x
-	# Doppelte Linie oben und unten, eine kräftige unter dem Kopf, feine zwischen den Zeilen.
-	draw_line(Vector2(0, 0), Vector2(w, 0), LINE_COLOR, LINE_PX)
-	draw_line(Vector2(0, LINE_PX * 2.5), Vector2(w, LINE_PX * 2.5), Color(LINE_COLOR, LINE_COLOR.a * 0.5), LINE_PX * 0.5)
-	draw_line(Vector2(0, row_h), Vector2(w, row_h), LINE_COLOR, LINE_PX)
-	for r in range(2, ROWS):
-		draw_line(Vector2(0, row_h * float(r)), Vector2(w, row_h * float(r)), Color(LINE_COLOR, LINE_COLOR.a * 0.4),
-			LINE_PX * 0.5)
-	draw_line(Vector2(0, size.y), Vector2(w, size.y), LINE_COLOR, LINE_PX)
-	draw_line(Vector2(0, size.y - LINE_PX * 2.5), Vector2(w, size.y - LINE_PX * 2.5),
-		Color(LINE_COLOR, LINE_COLOR.a * 0.5), LINE_PX * 0.5)
-	var cols: Array = _lay.get("cols", [])
-	var gap := float(_lay.get("gap", 0.0))
-	for c in range(1, cols.size()):
-		var x := (cols[c] as Vector2).x - gap * 0.5
-		draw_line(Vector2(x, row_h * 0.15), Vector2(x, size.y - row_h * 0.15), Color(LINE_COLOR, LINE_COLOR.a * 0.6),
-			LINE_PX * 0.5)
+	_origin = (size - BASE * _scale) * 0.5
+	draw_set_transform(_origin, 0.0, Vector2.ONE * _scale)
+	_arc_line(4.0, 6.0, BASE.x - 6.0, COPPER, 3.0)
+	_arc_text((BASE.x - text_width(RULE, RULE_PX, RULE_TRACK)) * 0.5, RULE_BASE, RULE, RULE_PX, INK, RULE_TRACK, false)
+	_arc_line(46.0, 6.0, BASE.x - 6.0, COPPER, 3.0)
+	for row in PotPrize.TIERS.size():
+		_draw_row(row)
+
+func _draw_row(row: int) -> void:
+	var base := ROW_BASE + ROW_STEP * float(row)
+	var hue := Pack.rarity_color(PotPrize.TIERS[row])
+	var ink := row_color(row)
+	var lit := is_lit(row)
+	var glow := lit or _fade(_flash[row], FLASH_TIME) > 0.0
+	_arc_text(NAME_X, base, name_text(row), ROW_PX, ink, NAME_TRACK, glow)
+	var price := price_text(row)
+	_arc_text(PRICE_END - text_width(price, ROW_PX, PRICE_TRACK), base, price, ROW_PX, ink, PRICE_TRACK, glow)
+	# Beim letzten verlorenen Stück bleibt das Auge rot, bis der Rückgang verklungen ist.
+	var pad := _on_arc(PAD_X, base) + PAD_OFFSET
+	var loss := _fade(_loss[row], LOSS_TIME)
+	draw_circle(pad, PAD_R, COPPER if lit else _gain(COPPER, 0.55))
+	draw_circle(pad, PAD_HOLE_R, HOLE)
+	if lit or loss > 0.0:
+		draw_circle(pad, PAD_HOLE_R, Color(hue.lerp(LOSS_COLOR, loss), 0.22 if lit else 0.5 * loss))
+	var count := count_text(_shown[row])
+	if count != "":
+		var px := count_px(count)
+		var at := pad + Vector2(-text_width(count, px, 0.0) * 0.5, float(px) * 0.35)
+		_glyph(at, count, px, count_color(row), true)
+		_glyph(at, count, px, count_color(row), false)
+	var under := base + TRACE_DROP
+	_arc_line(under, TRACE_X, BASE.x - TRACE_X, _gain(COPPER, 0.5), 4.0)
+	if _fill[row] > 0.0:
+		var end := lerpf(TRACE_X, BASE.x - TRACE_X, _fill[row])
+		_arc_line(under, TRACE_X, end, Color(hue, 0.18), 13.0)
+		_arc_line(under, TRACE_X, end, hue, 4.0)
+	for x: float in [TRACE_X, BASE.x - TRACE_X]:
+		draw_circle(_on_arc(x, under), 7.0, COPPER)
+		draw_circle(_on_arc(x, under), 3.0, HOLE)
 
 ## Name eines Topf-Stücks (Glas, Grubenschirm).
 static func item_name(item: Dictionary) -> String:
@@ -228,6 +277,10 @@ static func item_name(item: Dictionary) -> String:
 			return "Charm %s" % (item["charm"] as Charm).display_name
 		PotPrize.ITEM_SOUL:
 			return "Seele %s" % (item["pack"] as Pack).display_name
+		PotPrize.ITEM_MONEY:
+			return "$%d in Chips" % int(item["amount"])
+		PotPrize.ITEM_ENERGY:
+			return "%d Energie" % int(item["amount"])
 	var pack: Pack = item.get("pack")
 	return pack.display_name if pack != null else ""
 
@@ -239,5 +292,9 @@ static func item_body(item: Dictionary) -> String:
 			return "%s · Modul\n%s" % [tier, (item["part"] as ComboPart).description]
 		PotPrize.ITEM_CHARM:
 			return "%s · Charm\n%s" % [tier, (item["charm"] as Charm).description]
+		PotPrize.ITEM_MONEY:
+			return "%s · Geld\nGehört dir, sobald du den Topf nimmst." % tier
+		PotPrize.ITEM_ENERGY:
+			return "%s · Energie\nLädt deinen Speicher, sobald du den Topf nimmst; was nicht hineinpaßt, verfällt." % tier
 	var pack: Pack = item.get("pack")
 	return "%s · Beute\n%s" % [tier, Pack.info_body(pack) if pack != null else ""]

@@ -21,10 +21,12 @@ const LEVEL_NUMERALS := ["", "", " II", " III"]
 
 ## Reihenfolge der Oberflächen-Programme in die_material_face.gdshader (Uniform look).
 const LOOKS := [RUBY, AMBER, GOLD, BONE, GLASS, COPPER, QUARTZ]
-## Die Stufe als ZAHL von Terrassen: Fuge je Rand als Anteil der Seite, Kante der Terrasse je
-## Stufe als Anteil der Einlage (Stufe 3 ≈ halbe Fläche). EINE Quelle für 3D und 2D.
-const INLAY_GAP := 0.05
-const TERRACE_EDGES := [1.0, 0.85, 0.71]
+## Die Stufe als ZAHL von Terrassen: Fuge je Rand als Anteil der Seite, Breite der Terrasse je
+## Stufe als Anteil der Einlage. Jede Stufe hat ihre FORM: Quadrat, Achteck, Kreis - auf Distanz
+## liest die Form, nicht der Ring. EINE Quelle für 3D und 2D.
+const INLAY_GAP := 0.08
+const TERRACE_SIDES := [4, 8, 32]
+const TERRACE_EDGES := [1.0, 0.96, 0.75]
 
 @export var id: String = ""
 @export var display_name: String = ""
@@ -37,6 +39,10 @@ const TERRACE_EDGES := [1.0, 0.85, 0.71]
 @export var surfaces: Array[Color] = []
 ## Glanzfarbe der bewegten Stufe 3.
 @export var shine: Color = Color.WHITE
+## Leuchtfarbe der Stufe 3: Saum des Kreises, sein kreisender Funke und der Schein auf dem Achteck.
+@export var aura: Color = Color.WHITE
+## Tönung des Achtecks unter dem Kreis der Stufe 3.
+@export var under := Color(0.36, 0.36, 0.36)
 ## Eigenlicht und Rauheit je Stufe (x, y, z = Stufe 1, 2, 3).
 @export var glows := Vector3(0.6, 0.8, 1.0)
 @export var roughs := Vector3(0.3, 0.1, 0.05)
@@ -69,8 +75,10 @@ static func ruby() -> DieMaterial:
 		"+10 Mult, wenn diese Seite in der Kombination liegt.",
 		"Die Augen dieser Seite als Mult, wenn sie in der Kombination liegt."],
 		[Color(0.82, 0.12, 0.29), Color(1.0, 0.07, 0.27), Color(1.0, 0.45, 0.55)],
-		[Color(0.55, 0.04, 0.13), Color(0.88, 0.04, 0.17), Color(1.0, 0.05, 0.2)])
+		[Color(0.74, 0.05, 0.17), Color(0.88, 0.04, 0.17), Color(1.0, 0.05, 0.2)])
 	m.shine = Color(1.0, 0.62, 0.66)
+	m.aura = Color(1.0, 0.12, 0.3)
+	m.glows = Vector3(0.66, 0.8, 1.0)
 	m.roughs = Vector3(0.3, 0.08, 0.05)
 	return m
 
@@ -80,8 +88,9 @@ static func amber() -> DieMaterial:
 		"Die zehnfachen Augen dieser Seite als Basispunkte.",
 		"Die Augen dieser Seite im Quadrat als Basispunkte."],
 		[Color(0.91, 0.48, 0.07), Color(1.0, 0.6, 0.05), Color(1.0, 0.82, 0.35)],
-		[Color(0.8, 0.4, 0.08), Color(1.0, 0.5, 0.05), Color(1.0, 0.4, 0.02)])
+		[Color(0.92, 0.34, 0.05), Color(1.0, 0.5, 0.05), Color(1.0, 0.4, 0.02)])
 	m.shine = Color(1.0, 0.88, 0.38)
+	m.aura = Color(1.0, 0.45, 0.06)
 	m.glows = Vector3(0.6, 0.85, 1.1)
 	m.roughs = Vector3(0.3, 0.3, 0.3)
 	return m
@@ -92,9 +101,13 @@ static func gold() -> DieMaterial:
 		"Einer- plus Zehnerstelle der Augen als $ (59 → +$14).",
 		"Die Quersumme der Augen als $ (9999 → +$36)."],
 		[Color(0.94, 0.8, 0.1), Color(1.0, 0.88, 0.2), Color(1.0, 0.97, 0.62)],
-		[Color(0.84, 0.64, 0.1), Color(1.0, 0.8, 0.08), Color(1.0, 0.82, 0.05)])
-	m.shine = Color(1.0, 1.0, 0.82)
-	m.glows = Vector3(0.6, 0.85, 1.0)
+		[Color(1.0, 0.74, 0.12), Color(1.0, 0.8, 0.08), Color(1.0, 0.77, 0.06)])
+	# Der Glanz bleibt gelb: Weiß verschluckte die Ziffer.
+	m.shine = Color(1.0, 0.95, 0.5)
+	m.aura = Color(1.0, 0.6, 0.08)
+	# Bronze: neutral abgedunkelt kippt Gold ins Oliv.
+	m.under = Color(0.42, 0.22, 0.3)
+	m.glows = Vector3(0.68, 0.85, 1.0)
 	m.roughs = Vector3(0.55, 0.15, 0.05)
 	m.metallic = 0.6
 	return m
@@ -105,9 +118,11 @@ static func bone() -> DieMaterial:
 		"Diese Seite wächst dauerhaft um 10 % (aufgerundet).",
 		"Diese Seite wächst dauerhaft um 20 % (aufgerundet)."],
 		[Color(0.9, 0.82, 0.62), Color(0.96, 0.92, 0.8), Color(1.0, 0.98, 0.93)],
-		[Color(0.96, 0.85, 0.62), Color(1.0, 0.95, 0.84), Color(1.0, 0.95, 0.85)])
-	# Bein, nicht Leder: hell und warm, matt mit Maserung.
-	m.glows = Vector3(0.68, 0.78, 0.95)
+		[Color(0.98, 0.9, 0.74), Color(1.0, 0.95, 0.84), Color(1.0, 0.95, 0.85)])
+	m.aura = Color(1.0, 0.58, 0.28)
+	m.under = Color(0.42, 0.29, 0.19)
+	# Bein, nicht Leder: hell und warm, matt mit Poren und Haarrissen.
+	m.glows = Vector3(0.68, 0.92, 0.98)
 	m.roughs = Vector3(0.9, 0.4, 0.2)
 	return m
 
@@ -118,6 +133,7 @@ static func glass() -> DieMaterial:
 		"Krit × die höchste Ziffer der Augen (193 → ×9); danach schrumpft die Seite dauerhaft um 20 %."],
 		[Color(0.25, 0.52, 0.9), Color(0.2, 0.65, 1.0), Color(0.55, 0.85, 1.0)],
 		[Color(0.36, 0.52, 0.8), Color(0.16, 0.5, 1.0), Color(0.25, 0.6, 1.0)])
+	m.aura = Color(0.3, 0.7, 1.0)
 	m.glows = Vector3(0.55, 0.8, 1.0)
 	m.roughs = Vector3(0.6, 0.05, 0.05)
 	return m
@@ -128,10 +144,11 @@ static func copper() -> DieMaterial:
 		"+2 ⚡, wenn diese Seite in der genommenen Kombination liegt.",
 		"+3 ⚡, wenn diese Seite in der genommenen Kombination liegt."],
 		[Color(0.18, 0.66, 0.54), Color(0.1, 0.88, 0.69), Color(0.5, 1.0, 0.88)],
-		[Color(0.1, 0.42, 0.36), Color(0.05, 0.72, 0.56), Color(0.05, 0.76, 0.6)])
+		[Color(0.16, 0.6, 0.5), Color(0.05, 0.72, 0.56), Color(0.05, 0.76, 0.6)])
 	# PATINA-Grün: warm läge es zu dicht an Bernstein.
-	m.shine = Color(0.72, 1.0, 0.95)
-	m.glows = Vector3(0.5, 0.8, 0.9)
+	m.shine = Color(0.5, 1.0, 0.8)
+	m.aura = Color(0.1, 1.0, 0.7)
+	m.glows = Vector3(0.62, 0.8, 0.95)
 	m.roughs = Vector3(0.7, 0.15, 0.1)
 	m.metallic = 0.6
 	return m
@@ -141,10 +158,12 @@ static func quartz() -> DieMaterial:
 		["Diese Seite zündet +1 Mal, wenn sie in der Kombination liegt.",
 		"Diese Seite zündet +2 Mal, wenn sie in der Kombination liegt.",
 		"Diese Seite zündet +3 Mal, wenn sie in der Kombination liegt."],
-		[Color(0.86, 0.9, 0.97), Color(0.92, 0.95, 1.0), Color(0.98, 0.98, 1.0)],
-		[Color(0.8, 0.84, 0.9), Color(0.8, 0.92, 1.0), Color(0.82, 0.93, 1.0)])
-	# Kalt und milchig: heller und kaum blau gegen Glas, kühler als Knochen.
-	m.glows = Vector3(0.7, 0.8, 1.0)
+		[Color(0.8, 0.83, 0.97), Color(0.88, 0.9, 1.0), Color(0.95, 0.96, 1.0)],
+		[Color(0.68, 0.71, 0.9), Color(0.84, 0.88, 1.0), Color(0.73, 0.78, 1.0)])
+	# Eisblau: neutral läge es auf dem grauen Rahmen, satter bei Glas, violett bei der Energie.
+	m.shine = Color(0.85, 0.9, 1.0)
+	m.aura = Color(0.3, 0.48, 1.0)
+	m.glows = Vector3(0.66, 0.86, 1.0)
 	m.roughs = Vector3(0.3, 0.04, 0.04)
 	return m
 
@@ -182,11 +201,26 @@ static func inlay_rect(face: Rect2) -> Rect2:
 	return face.grow_individual(-face.size.x * INLAY_GAP, -face.size.y * INLAY_GAP,
 		-face.size.x * INLAY_GAP, -face.size.y * INLAY_GAP)
 
-## Die Terrasse der Stufe tier (1 = die ganze Einlage), mittig in der Einlage.
+## Der Rahmen der Terrasse der Stufe tier (1 = die ganze Einlage), mittig in der Einlage.
 static func terrace_rect(inlay: Rect2, tier: int) -> Rect2:
 	var edge: float = TERRACE_EDGES[clampi(tier, 1, MAX_LEVEL) - 1]
 	var size := inlay.size * edge
 	return Rect2(inlay.get_center() - size * 0.5, size)
+
+## Der Umriß der Terrasse, um grow nach außen versetzt.
+static func terrace_outline(inlay: Rect2, tier: int, grow := 0.0) -> PackedVector2Array:
+	var sides: int = TERRACE_SIDES[clampi(tier, 1, MAX_LEVEL) - 1]
+	var rect := terrace_rect(inlay, tier).grow(grow)
+	# Vielecke tragen ihr Maß über die flachen Seiten, darum der Zuschlag auf den Eckradius.
+	var reach := rect.size * 0.5 / cos(PI / sides)
+	var points := PackedVector2Array()
+	for k in sides:
+		points.append(rect.get_center() + Vector2.from_angle(TAU * (k + 0.5) / sides) * reach)
+	return points
+
+## Farbe einer Terrasse unter der Stufe level: nur das Achteck unter dem Kreis liegt dunkel.
+static func tier_color(color: Color, tier: int, level: int, shade := Color(0.36, 0.36, 0.36)) -> Color:
+	return color * shade if tier == 2 and level >= MAX_LEVEL else color
 
 ## Index des Oberflächen-Programms im Seiten-Shader.
 func look() -> int:

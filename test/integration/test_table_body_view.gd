@@ -56,12 +56,33 @@ func test_das_technik_fenster_bleibt_im_freien_band() -> void:
 func test_der_koerper_baut_seine_teile() -> void:
 	var body := TableBodyView.new()
 	add_child_autofree(body)
-	for part: String in ["Teppich", "Deck", "Layoutlinie", "Pyramidenwand", "LedLeiste", "Lichtlippe", "Reling",
+	for part: String in ["Teppich", "Deck", "Layoutlinie", "Pyramidenwand", "Fuge", "FugenSchein", "Fussleiste", "Rippen", "Lichtlippe", "Reling",
 			"Zarge", "Stange", "Bein", "Bank"]:
 		assert_not_null(body.get_node_or_null(part), part)
 	# Über der Tischebene steht nichts im Inneren der Wanne außer Linie und Fenster.
 	var deck := body.get_node("Deck") as MeshInstance3D
 	assert_lt(deck.get_aabb().end.y, 0.05)
+
+func test_die_felder_gehen_um_die_wanne_auf() -> void:
+	var run := TableBodyView.wall_run(TableBodyView.inner_outline())
+	var way: PackedFloat32Array = run["way"]
+	assert_almost_eq(way[-1], float(run["bays"]), 0.001, "ganze Felder bis zur Jukebox")
+	assert_between(float(run["pitch"]), TableBodyView.BAY * 0.9, TableBodyView.BAY * 1.1)
+	for i in way.size() - 1:
+		assert_gt(way[i + 1], way[i])
+
+func test_die_fuge_zeigt_boss_und_gewinn() -> void:
+	var body := TableBodyView.new()
+	add_child_autofree(body)
+	assert_eq(body.seam_color(), TableBodyView.SEAM)
+	body.set_boss(true)
+	body.settle_hard()
+	assert_eq(body.seam_color(), TableBodyView.SEAM_BOSS)
+	body.celebrate(1.0)
+	assert_eq(body.seam_color(), TableBodyView.SEAM_WIN)
+	for i in 240:
+		body._process(1.0 / 60.0)
+	assert_eq(body.seam_color().to_html(), TableBodyView.SEAM_BOSS.to_html(), "der Gewinn verklingt")
 
 func test_room_stellt_den_tischkoerper() -> void:
 	var room := (load("res://scenes/room.tscn") as PackedScene).instantiate()

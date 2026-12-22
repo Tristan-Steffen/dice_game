@@ -45,7 +45,6 @@ const ROWS := [
 ]
 
 const PACK_COLUMNS := 4
-const PACK_THICKNESS := CardPackView.CASSETTE_THICKNESS * CardPackView.BODY_SCALE
 const DICE_ACROSS := 9
 const DIE_HALF := DieBuilder.HALF_EXTENT * DiceTrayView.DIE_SCALE
 const MODULES_ACROSS := 4
@@ -100,7 +99,7 @@ static func section_rects(tray: Rect2) -> Dictionary:
 		top -= depth + gap
 	return out
 
-## Die Pakete des Ladens in ihrer Grundstufe (Spieler-Wunsch 2026-11-23: ohne Edel und Royal):
+## Die Pakete des Ladens in ihrer Grundstufe (je Sorte nur die niedrigste Seltenheit):
 ## je Stapel eine Sorte, gestapelt zu STACK_HULLS gleichen Hüllen.
 const STACK_HULLS := 3
 
@@ -108,7 +107,7 @@ static func pack_stacks() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for sort: String in [CardPack.SORT_NUMBER, CardPack.SORT_MATERIAL,
 			CardPack.SORT_SPECIAL, CardPack.SORT_SOUL]:
-		out.append({"kind": "card", "sort": sort, "level": CardPack.QUALITY_STANDARD, "count": STACK_HULLS})
+		out.append({"kind": "card", "sort": sort, "level": CardPack.rarities_of(sort)[0], "count": STACK_HULLS})
 	out.append({"kind": "module", "sort": "", "level": ModulePack.GRADE_COMMON, "count": STACK_HULLS})
 	return out
 
@@ -219,17 +218,12 @@ func _build_packs(rect: Rect2) -> void:
 			hull.set_process(false)
 			hulls.append(hull)
 			covered.append(k < count - 1)
-			y += _hull_height(stack)
+			y += hull.rise_depth()
 	# Die Hüllen bauen Teile verzögert: erst danach steht ihr Bild.
 	await get_tree().process_frame
 	await get_tree().process_frame
 	if is_inside_tree():
 		_bake(hulls, covered)
-
-static func _hull_height(stack: Dictionary) -> float:
-	if stack["kind"] == "module":
-		return CardPackView.MODULE_CASE_THICKNESS * CardPackView.BODY_SCALE
-	return PACK_THICKNESS
 
 func _build_dice(rect: Rect2) -> void:
 	var defs := dice_stock()
@@ -483,7 +477,8 @@ func _bake(hulls: Array[Node3D], covered: Array[bool]) -> void:
 			if covered[i] and not _reaches_rim(boxes[j], hull_box):
 				continue
 			var mesh_node := visuals[j] as MeshInstance3D
-			if mesh_node == null or mesh_node.mesh == null or not _mergeable(mesh_node.mesh):
+			if mesh_node == null or mesh_node.mesh == null or not _mergeable(mesh_node.mesh) \
+					or mesh_node.has_meta(PackGoodsBody.OWN_SPACE):
 				visuals[j].reparent(holder)
 				continue
 			_collect(groups, mesh_node, to_bank * mesh_node.global_transform)

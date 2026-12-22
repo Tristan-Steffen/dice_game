@@ -153,11 +153,23 @@ static func _range(rng: RandomNumberGenerator, from: int, to: int) -> int:
 ## die Tabelle wird EINMAL gebaut.
 static var _material_weights: Dictionary = {}
 
-static func _pick_material(rng: RandomNumberGenerator) -> String:
+static func _material_table() -> Dictionary:
 	if _material_weights.is_empty():
 		for material in DieMaterial.all():
 			_material_weights[material.id] = Engraving.weight_of(material.id)
-	return _pick_weighted(_material_weights, rng)
+	return _material_weights
+
+static func _pick_material(rng: RandomNumberGenerator) -> String:
+	return _pick_weighted(_material_table(), rng)
+
+## count VERSCHIEDENE Materialien nach denselben Gewichten.
+static func pick_materials(count: int, rng: RandomNumberGenerator = null) -> Array[String]:
+	var left := _material_table().duplicate()
+	var out: Array[String] = []
+	for i in mini(count, left.size()):
+		out.append(_pick_weighted(left, rng))
+		left.erase(out[i])
+	return out
 
 static func _pick_weighted(weights: Dictionary, rng: RandomNumberGenerator) -> String:
 	var total := 0.0

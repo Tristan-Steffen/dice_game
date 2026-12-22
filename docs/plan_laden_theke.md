@@ -29,8 +29,8 @@ Der Hub trägt keine Ladenseite mehr. Pakete öffnen weiter in der ÖFFNUNGS-ZON
 | Paket-Plätze | 6, Art je Platz gewürfelt 3 : 2 : 1 | **4 feste BAHNEN**: Karten, Karten, Würfel, Module |
 | Leere Regale | hintere zwei Plätze leer | Bahn 2 (zweite Karten-Bahn) und Bahn 4 (Module) leer |
 | Sonder-Karte | ersetzt einen zufälligen belegten Platz | ersetzt eine zufällige belegte KARTEN-Bahn |
-| Blättern | Seiten, vor und zurück, Gebühr ab $2 | **NACHSCHUB**: nur vorwärts, dieselbe Gebühr (`FLIP_FEE_BASE`, +1 je Mal); die unverkaufte Ware wird ersetzt, verkaufte Plätze werden neu bestückt |
-| Sortiment-Sperre | Taste im Kopf | bleibt, als Taste am Gehäuse |
+| Blättern | Seiten, vor und zurück, Gebühr ab $2 | **NACHSCHUB**: nur vorwärts, Gebühr ab $4 (`FLIP_FEE_BASE`, +1 je Mal, seit 2026-12-22, ungemessen); Gesperrtes bleibt, die übrige unverkaufte Ware wird ersetzt, verkaufte Plätze werden neu bestückt |
+| Sortiment-Sperre | Taste im Kopf | je Ware per Rechtsklick (seit 2026-12-22), die Taste am Gehäuse sperrt oder löst alle |
 | Schubfächer | 3, Rollen Charm / Sonderposten / Wildcard, Neuwurf 1 ⚡ je Fach, bestückt nur bei Laufbeginn | Rollen und Neuwurf unverändert; **ein verkauftes Fach wird nach jeder bestandenen Boss-Runde kostenlos neu bestückt** (unverkaufte bleiben liegen) |
 
 - `GameRun.SHOP_PACK_PLACES` 4, neue Konstante der Bahnen (z. B. `SHOP_PACK_LANES`

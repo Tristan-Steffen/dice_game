@@ -12,10 +12,20 @@ func test_title_from_file_name() -> void:
 	assert_eq(MusicDirector.title_of("01_neon_lounge.mp3"), "Neon Lounge")
 	assert_eq(MusicDirector.title_of("ambient.ogg"), "Ambient")
 
-func test_every_slot_has_a_record_and_the_old_lights_are_gone() -> void:
+func test_songs_spread_around_the_drum_and_empty_slots_are_bare_holders() -> void:
 	var view := _jukebox()
 	for k in JukeboxView.SLOTS:
-		assert_true(view.record_shown(k), "Platte %d" % k)
+		assert_eq(view.record_shown(k), k < NAMES.size(), "Platte %d" % k)
+		assert_not_null(view.get_node("Modell").find_child("Halter%d" % k, true, false), "Halter %d" % k)
+	for n in [0, 1, 3, 5, 13, 20]:
+		var places := JukeboxView.spread(n)
+		var sorted := places.duplicate()
+		sorted.sort()
+		assert_eq(sorted, range(JukeboxView.SLOTS), "%d Songs: jeder Platz genau einmal" % n)
+	assert_eq(JukeboxView.spread(3).slice(0, 3), [0, 4, 9] as Array[int])
+
+func test_the_old_lights_are_gone() -> void:
+	var view := _jukebox()
 	for old in ["Taste0", "Wahl0", "TastenBogen"]:
 		assert_null(view.get_node("Modell").find_child(old + "*", true, false), "%s ist gestorben" % old)
 
@@ -63,7 +73,7 @@ func test_playing_record_leaves_the_drum_and_its_gap_turns_to_the_front() -> voi
 func test_changer_carries_old_record_home_then_brings_the_new_one() -> void:
 	var view := _jukebox()
 	view.set_playing(2, true, true)
-	var slot2 := (view.get_node("Modell").find_child("Platte2", true, false) as Node3D) 		.get_node("Scheibe") as Node3D
+	var slot2 := view.record_of(2).get_node("Scheibe") as Node3D
 	var home := slot2.position
 	var changer := view.get_node("Wechsler") as JukeboxChanger
 	watch_signals(view)
@@ -197,6 +207,40 @@ func test_needle_runs_from_the_outer_groove_inward() -> void:
 	var inner: float = reach.call()
 	assert_almost_eq(outer, radius * JukeboxChanger.GROOVE_OUT, 0.05, "Einlauf außen")
 	assert_almost_eq(inner, radius * JukeboxChanger.GROOVE_IN, 0.05, "Auslauf innen")
+
+func test_light_steps_back_during_a_change_and_returns_with_the_needle() -> void:
+	var view := _jukebox()
+	view.set_playing(2, true, true)
+	view.settle()
+	var light := view.light_view()
+	var shaft := light.get_node("Lichtschacht") as Node3D
+	assert_eq(light.stage_light(), 1.0)
+	assert_true(shaft.visible)
+	view.set_playing(0)
+	for i in 60:
+		view._process(1.0 / 30.0)
+		light._process(1.0 / 30.0)
+	assert_almost_eq(light.stage_light(), JukeboxLight.DIM, 0.02, "gedämpft, solange der Kran fährt")
+	view.settle()
+	assert_eq(light.stage_light(), 1.0, "mit der Nadel ist es wieder da")
+
+func test_station_frames_arch_window_and_desk() -> void:
+	var view := _jukebox()
+	var eye := view.station_eye()
+	var half := 37.5
+	for p in [JukeboxLight.front_point(0.0, JukeboxLight.LEG + JukeboxLight.RISE, 0.0),
+			JukeboxLight.wall_point(0.0, JukeboxLight.ROSE_HEIGHT + JukeboxLight.ROSE_RADIUS, 0.3),
+			JukeboxView.desk_point(0.0, 1.0)]:
+		var at: Vector3 = eye.affine_inverse() * view.to_global(p)
+		assert_lt(absf(rad_to_deg(atan2(at.y, -at.z))), half, "im Bild: %s" % p)
+
+func test_music_levels_stay_in_range_without_sound() -> void:
+	var director := MusicDirector.new()
+	add_child_autofree(director)
+	for i in 5:
+		var levels := director.music_levels(0.016)
+		for band in 3:
+			assert_between(levels[band], 0.0, 1.0)
 
 func test_changer_sounds_its_steps() -> void:
 	var view := _jukebox()

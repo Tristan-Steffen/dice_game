@@ -65,6 +65,7 @@ var _parts := {}  # Name -> MeshInstance3D
 var _flash_tween: Tween
 var _badge := ""
 var _sale := ""
+var _offer := ""
 func _ready() -> void:
 	if _glow == null:
 		_build()
@@ -189,6 +190,13 @@ func set_badge(text: String) -> void:
 	_badge = text
 	_write_display()
 
+## Beim Tausch: was dieser Charm im Tausch kostet, statt des Zählers ("" = kein Tausch).
+func set_offer(text: String) -> void:
+	if _offer == text:
+		return
+	_offer = text
+	_write_display()
+
 ## Beim Hover: der Verkaufspreis ("" = zurück zum Zähler).
 func set_sale(text: String) -> void:
 	_sale = text
@@ -211,7 +219,7 @@ func _write_display() -> void:
 	if display_label == null:
 		return
 	var selling := _sale != "" and charm != null
-	display_label.text = _sale if selling else (_badge if charm != null else "")
+	display_label.text = _sale if selling else ((_offer if _offer != "" else _badge) if charm != null else "")
 	display_label.modulate = SELL_TEXT if selling else DISPLAY_TEXT
 	# Der Preis steht mittig allein, der Zähler rechtsbündig neben dem Namen.
 	var right := DISPLAY_CENTER.z + DISPLAY_SIZE.x * 0.5 - DISPLAY_PAD

@@ -32,7 +32,7 @@ const GLASS_SHRINK_PERCENT := 20
 ## Glasbläserpfeife: Glas schrumpft weiter, aber nie unter diesen Wert.
 const GLASSBLOWER_LUNG_FLOOR := 6
 
-## Stickstoff mindert je Seele jeden Augen-Verlust um diesen Betrag - er stapelt.
+## So viel nimmt der Stickstoff einem Augen-Verlust mindestens.
 const LOSS_SHIELD := 3
 
 ## Kupfer speist je Zündung Energie; was über den Speicher hinausläuft, verfällt.
@@ -162,13 +162,9 @@ static func mult_crit_once_for(face_material: String, value: int, _charm_ids: Ar
 static func level_of(levels: Dictionary, slot: int) -> Dictionary:
 	return levels.get(slot, {})
 
-## Stufe der Wertung aus einem solchen Eintrag (mit Firnis) - ohne Eintrag gilt 1.
+## Stufe aus einem solchen Eintrag - ohne Eintrag gilt 1.
 static func level_in(info: Dictionary) -> int:
 	return int(info.get("level", 1))
-
-## Die ECHTE Stufe (ohne Firnis): Quarz-Auslösungen zählen in allen Läufen gleich.
-static func raw_level_in(info: Dictionary) -> int:
-	return int(info.get("raw_level", info.get("level", 1)))
 
 ## Weitere Seiten-Auslösungen aus dem Material der Seite (Quarz).
 static func quartz_activations(face_material: String, level: int) -> int:
@@ -247,7 +243,7 @@ static func shrink_value(value: int, step: int, floor_value: int) -> int:
 
 ## Wertwandel EINER Auslösung: Knochen wächst, Glas schrumpft, Helium hebt die
 ## obere Seite - dieselbe Folge wie apply_take_effects. Stickstoff (Essenz) mindert
-## den Schwund (loss_shield).
+## den Schwund (shielded_loss).
 ## essence_repeat: wie oft die SEELE wirkt (Manometer) - nur ihr Wachstum läuft
 ## mehrfach, Knochen und Glas bleiben einfach.
 ## clause_growth: die Kaltverfestigung, ein Knochen auf Zeit - sie legt auf JEDE
@@ -284,13 +280,11 @@ static func mutate_link_value_once(value: int, face_material: String, charm_ids:
 	# gezündete Seite.
 	return result + maxi(0, clause_growth)
 
-## Um wie viel ein Augen-Verlust dieser Seite gemindert wird: LOSS_SHIELD je Stickstoff des Würfels.
-static func loss_shield(essence_ids: Array) -> int:
-	return LOSS_SHIELD * essence_ids.count(Essence.NITROGEN)
-
-## Der Verlust, der nach dem Schutz übrig bleibt (nie negativ).
+## Der Verlust, der nach dem Stickstoff übrig bleibt: die Hälfte, mindestens LOSS_SHIELD weniger.
 static func shielded_loss(loss: int, essence_ids: Array) -> int:
-	return maxi(0, loss - loss_shield(essence_ids))
+	if not essence_ids.has(Essence.NITROGEN):
+		return maxi(0, loss)
+	return maxi(0, loss - maxi(LOSS_SHIELD, ceili(loss / 2.0)))
 
 ## Ansteckung: was eine Miasma-Seite NACH dieser Zündung an jeden anderen
 ## gewerteten Würfel abgibt (0 = nichts). Gerechnet auf dem schon gewandelten
@@ -358,7 +352,7 @@ static func base_bonus(values: Array[int], materials: Array[String], participati
 	for i in participating:
 		var info := level_of(levels, i)
 		var activations := total_trigger_count(i, charm_ids, values[i], echo_slot, [], false, 0,
-			_quartz_at(materials, i, raw_level_in(info)), participating.size())
+			_quartz_at(materials, i, level_in(info)), participating.size())
 		bonus += base_bonus_once(i, materials, charm_ids, level_in(info), values[i]) * activations
 		if activations > 1:
 			bonus += CharmEffects.eye_value(values[i], charm_ids) * (activations - 1)
@@ -374,7 +368,7 @@ static func mult_bonus(values: Array[int], materials: Array[String], participati
 		var info := level_of(levels, i)
 		var level := level_in(info)
 		var effect_count := total_trigger_count(i, charm_ids, values[i], echo_slot, [], false, 0,
-			_quartz_at(materials, i, raw_level_in(info)), participating.size())
+			_quartz_at(materials, i, level_in(info)), participating.size())
 		bonus += mult_bonus_once(i, values, materials, charm_ids, level) * effect_count
 	return bonus
 
@@ -437,7 +431,7 @@ static func apply_take_effects(defs: Array[DieDefinition], face_indices: Array[i
 			continue
 		var face_material: String = materials[i] if i < materials.size() else ""
 		var essence_ids := EssenceEffects.set_at(essences, i)
-		var level := face_level(defs[i], face)
+		var level := EssenceEffects.boosted_level(face_level(defs[i], face), essence_ids)
 		# Retrigger prüft den VERWANDELTEN Wert - wie in der Wertung.
 		var shown: int = charm_values[i] if i < charm_values.size() else 0
 		# Die beiden Achsen, exakt wie DiceScoring sie zählt.
@@ -535,7 +529,7 @@ static func plan_activation_money(defs: Array[DieDefinition], face_indices: Arra
 		var face_material: String = materials[i] if i < materials.size() else ""
 		var essence_ids := EssenceEffects.set_at(essences, i)
 		var shown := CharmEffects.shown_by_charms(defs[i].faces[face], charm_ids)
-		var level := face_level(defs[i], face)
+		var level := EssenceEffects.boosted_level(face_level(defs[i], face), essence_ids)
 		var die_triggers := die_trigger_count(i, charm_ids, echo_slot, essence_ids, is_boss,
 			EssenceEffects.extra_activations(i, order, essences, charm_ids, shown_values, hands_taken),
 			participating.size(), tail_slot, hands_taken == 0, combo_slots.has(i), chip_parts, ends.x, ends.y)
@@ -626,7 +620,7 @@ static func _link_money(def: DieDefinition, link_face: int, charm_ids: Array[Str
 	if def == null or link_face < 0 or link_face >= def.faces.size():
 		return 0
 	var link_material: String = def.materials[link_face] if link_face < def.materials.size() else ""
-	var link_level := face_level(def, link_face)
+	var link_level := EssenceEffects.boosted_level(face_level(def, link_face), essence_ids)
 	var value: int = running.get(link_face, def.faces[link_face])
 	running[link_face] = mutate_link_value_once(value, link_material, charm_ids, link_level, essence_ids,
 		clause_growth)
@@ -792,7 +786,7 @@ static func _fire_link(def: DieDefinition, link_face: int, charm_ids: Array[Stri
 	if def == null or link_face < 0 or link_face >= def.faces.size():
 		return
 	var link_material: String = def.materials[link_face] if link_face < def.materials.size() else ""
-	var link_level := face_level(def, link_face)
+	var link_level := EssenceEffects.boosted_level(face_level(def, link_face), essence_ids)
 	# Ein Glied ist eine Zündung wie jede andere - auch sein Kupfer speist.
 	var copper_once := copper_energy_once_for(link_material, link_level, charm_ids)
 	if copper_once > 0:
@@ -845,7 +839,7 @@ static func _shown_values(defs: Array[DieDefinition], face_indices: Array[int], 
 		if defs[k] == null or face < 0 or face >= defs[k].faces.size():
 			out.append(0)
 			continue
-		out.append(EssenceEffects.lens_value_of(EssenceEffects.set_at(essences, k),
+		out.append(EssenceEffects.lens_value_of(EssenceEffects.before_count(EssenceEffects.set_at(essences, k)),
 			CharmEffects.shown_by_charms(defs[k].faces[face], charm_ids)))
 	return out
 

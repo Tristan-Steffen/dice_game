@@ -158,6 +158,7 @@ func ensure_capacity(capacity: int) -> void:
 	columns = int(ceil(float(capacity) / rows))
 	for child in slots_container.get_children():
 		child.queue_free()
+	_veil_share = 0.0
 	_build_slots()
 
 ## Zeigt ein Tray den Körper dieses Würfels, oder steht der gerade WOANDERS? Die
@@ -188,6 +189,31 @@ func set_effects_muted(muted: bool) -> void:
 	for display in slot_face_displays:
 		if display != null and is_instance_valid(display):
 			display.effects_muted = muted
+
+## So dunkel wird der Vorrat unter vollem Schleier.
+const VEIL := 0.62
+var _veil: StandardMaterial3D
+var _veil_share := 0.0
+
+## Läßt alle Würfel des Trays zurücktreten (0 = gar nicht, 1 = ganz); nur ein Wechsel schreibt.
+func set_veil(share: float) -> void:
+	share = clampf(share, 0.0, 1.0)
+	if is_equal_approx(share, _veil_share):
+		return
+	var switched := (share > 0.0) != (_veil_share > 0.0)
+	_veil_share = share
+	if _veil == null:
+		_veil = DieFaceDisplay.veil()
+	_veil.albedo_color.a = VEIL * share
+	if not switched:
+		return
+	for i in slot_bodies.size():
+		for part: Node in slot_bodies[i].find_children("*", "MeshInstance3D", true, false):
+			if part != slot_face_displays[i].glow_pool:
+				(part as MeshInstance3D).material_overlay = _veil if share > 0.0 else null
+
+func veil_share() -> float:
+	return _veil_share
 
 ## Leert das Tray (z.B. zu Rundenbeginn).
 func clear() -> void:

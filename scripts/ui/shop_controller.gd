@@ -20,6 +20,8 @@ signal vitrine_changed
 signal purchase_denied
 ## Gleich wird der Charm dieses Platzes gebucht: seine Diskette fliegt zum Projektor.
 signal charm_purchasing(index: int)
+## Alle Projektoren sind belegt: scene_root fragt, welcher Charm weicht, dann bucht swap_charm.
+signal charm_swap_requested(index: int)
 ## Ein Patch wurde angeklickt: scene_root fragt bei voller Expansion den Platz, dann bucht buy_patch.
 signal patch_pressed(index: int)
 
@@ -27,8 +29,8 @@ signal patch_pressed(index: int)
 const GRADE_STAND := "stand"
 const GRADE_RISE := "rise"
 
-## Gebühr des ersten NACHSCHUBS eines Besuchs: $2, dann $3, $4 ...
-const FLIP_FEE_BASE := 2
+## Gebühr des ersten NACHSCHUBS eines Besuchs: $4, dann $5, $6 ... (geschätzt, ungemessen).
+const FLIP_FEE_BASE := 4
 const FREE_TEXT := "GRATIS"
 
 ## Der STELLPLATZ eines Pakets: liegender Kartengrundriß plus Stellluft, mindestens so tief
@@ -40,12 +42,24 @@ const CHARM_PAD_ROOM := 1.02
 const BOX_ROOM := 0.22
 
 const KEYS := ["key_restock", "key_lock", "key_done"]
-const LANE_WORDS := {GameRun.LANE_CARDS: "KARTEN", GameRun.LANE_SOULS: "SEELEN", GameRun.LANE_MODULES: "MODULE"}
+const LANE_WORDS := {GameRun.LANE_NUMBERS: "ZAHLEN", GameRun.LANE_EXTRA: "MATERIAL", GameRun.LANE_SOULS: "SEELEN", GameRun.LANE_MODULES: "MODULE"}
 const NEON_TEXT := Color(1.35, 1.35, 1.3)
 const SOUL_MIN_LUMINANCE := 0.45
 const SOUL_LIFT := 0.6
 const IDLE_SELLING := "Zeiger auf eine Ware"
+const CHARM_WORD := "CHARM"
 const PATCH_WORD := "PATCH"
+const HOLD_HINT := "Rechtsklick sperrt sie für später."
+const HELD_HINT := "Gesperrt: bleibt bis zum Kauf liegen. Rechtsklick gibt sie frei."
+const SWAP_HINT := "Alle Projektoren belegt: du wählst, welcher Charm weicht, sein Verkaufswert geht vom Preis ab."
+## Was eine Ladenstufe freischaltet (erster Besuch danach).
+const TIER_NEWS := {
+	GameRun.TIER_RARITY_UNCOMMON: "immer ein ungewöhnlicher Charm oder besser, Boss-Fach offen",
+	GameRun.SHOP_SPECIAL_TIER: "Sonder-Stempel auch einzeln im Regal",
+	GameRun.TIER_RARITY_RARE: "immer ein seltener Charm oder besser",
+	GameRun.TIER_CHEAP_FLIP: "Nachschub zum halben Preis",
+	GameRun.TIER_RARITY_LEGENDARY: "immer ein legendärer Charm",
+}
 const NO_EXPANSION_TEXT := "KEINE EXPANSION"
 const PATCH_IDLE_BODY := "Patches gibt es erst mit der ersten Expansion: sie kommt nach dem ersten Boss."
 ## Die Mulde eines Patches: die Kachel samt Luft (Welt).
@@ -61,8 +75,9 @@ var run: GameRun:
 		if run != null and run.charms_changed.is_connected(_on_run_changed):
 			run.charms_changed.disconnect(_on_run_changed)
 		run = value
-		# Ein frischer Lauf bekommt einen frischen Laden - auch ohne Sperre.
-		sortiment_locked = false
+		# Ein frischer Lauf bekommt einen frischen Laden, ohne Sperren.
+		seen_tier = 1
+		tier_notice = ""
 		spread = null
 		restocks = 0
 		selling = false
@@ -79,8 +94,9 @@ var selling := false
 var spread: ShopStock.Spread = null
 ## Nachschübe dieses Besuchs: daran wächst die Gebühr.
 var restocks := 0
-## Sortiment-Sperre: solange sie steht, würfelt open() NICHTS neu.
-var sortiment_locked := false
+## Die Ladenstufe des letzten Besuchs: steigt sie, nennt das Display, was neu ist.
+var seen_tier := 1
+var tier_notice := ""
 ## Gemeldete Grundrisse in Display-Pixeln (scene_root).
 var pack_lie_px := Vector2.ZERO
 var dice_case_across_px := 0.0
@@ -110,13 +126,14 @@ func _ready() -> void:
 
 # --- Besuch --------------------------------------------------------------------
 
-## Nach dem Kassieren: das Regal würfelt neu (außer gesperrt), die Tore dürfen auf.
+## Nach dem Kassieren: das Regal würfelt neu (gesperrte Ware bleibt), die Tore dürfen auf.
 func open() -> void:
 	bet_notice = pending_bet_notice
 	pending_bet_notice = ""
 	restocks = 0
-	if not sortiment_locked or spread == null:
-		spread = ShopStock.roll(run)
+	tier_notice = tier_news(seen_tier, run.shop_tier())
+	seen_tier = run.shop_tier()
+	spread = ShopStock.roll(run, spread)
 	selling = true
 	_vitrine_grade = GRADE_RISE
 	_show()
@@ -132,10 +149,19 @@ func set_selling(on: bool) -> void:
 	selling = on
 	if not on:
 		bet_notice = ""
+		tier_notice = ""
 	_vitrine_grade = GRADE_STAND
 	_show()
 
-## NACHSCHUB: unverkaufte Ware wird ersetzt, verkaufte Plätze neu bestückt - nur vorwärts.
+## Was zwischen zwei Ladenstufen dazukam ("" = nichts).
+static func tier_news(from: int, to: int) -> String:
+	var lines: Array[String] = []
+	for step: int in TIER_NEWS:
+		if step > from and step <= to:
+			lines.append(String(TIER_NEWS[step]))
+	return "NEU: " + ", ".join(lines) if not lines.is_empty() else ""
+
+## NACHSCHUB: unverkaufte Ware wird ersetzt, verkaufte Plätze neu bestückt; Gesperrtes bleibt.
 func restock() -> bool:
 	if not restock_allowed():
 		if selling:
@@ -143,7 +169,7 @@ func restock() -> bool:
 		return false
 	run.add_money(-next_restock_fee())
 	restocks += 1
-	spread = ShopStock.roll(run)
+	spread = ShopStock.roll(run, spread)
 	_vitrine_grade = GRADE_RISE
 	_show()
 	return true
@@ -163,9 +189,75 @@ func restock_price_text() -> String:
 	var fee := next_restock_fee()
 	return FREE_TEXT if fee <= 0 else "$%d" % fee
 
+# --- Sperre je Ware ---------------------------------------------------------------
+
+func is_held(kind: String, index: int) -> bool:
+	if spread == null:
+		return false
+	match kind:
+		"charm":
+			return ShopStock.is_held(spread.charm_held, index)
+		"pack":
+			return ShopStock.is_held(spread.pack_held, index)
+		"patch":
+			return spread.patch_held and patch_at(index) != null
+	return false
+
+## Liegt auf dem Platz Ware, die sich sperren läßt?
+func can_hold(kind: String, index: int) -> bool:
+	match kind:
+		"charm":
+			return index >= 0 and index < charm_options.size() and not charm_bought[index]
+		"pack":
+			return _shown_pack(index) != null
+		"patch":
+			return patch_at(index) != null
+	return false
+
+func set_held(kind: String, index: int, on: bool) -> void:
+	if spread == null or (on and not can_hold(kind, index)):
+		return
+	match kind:
+		"charm":
+			if index >= 0 and index < spread.charm_held.size():
+				spread.charm_held[index] = on
+		"pack":
+			if index >= 0 and index < spread.pack_held.size():
+				spread.pack_held[index] = on
+		"patch":
+			spread.patch_held = on
+
+## Rechtsklick auf eine Ware: sperren oder freigeben. false = dort liegt nichts.
+func toggle_hold(kind: String, index: int) -> bool:
+	if not selling or not can_hold(kind, index):
+		return false
+	set_held(kind, index, not is_held(kind, index))
+	return true
+
+func _wares() -> Array:
+	var out: Array = []
+	for i in charm_options.size():
+		out.append(["charm", i])
+	for seat in packs.size():
+		out.append(["pack", seat])
+	for k in patches.size():
+		out.append(["patch", k])
+	return out
+
+func any_held() -> bool:
+	return _wares().any(func(w: Array) -> bool: return is_held(w[0], w[1]))
+
+## Die Taste SPERRE: ohne Sperre sperrt sie alles, sonst gibt sie alles frei.
 func toggle_lock() -> void:
-	sortiment_locked = not sortiment_locked
+	var on := not any_held()
+	for ware: Array in _wares():
+		set_held(ware[0], ware[1], on)
 	_refresh_buttons()
+
+func _hold_hint(kind: String, index: int) -> String:
+	if not selling:
+		return ""
+	return " " + (HELD_HINT if is_held(kind, index) else HOLD_HINT)
 
 func _show() -> void:
 	_mirror()
@@ -357,9 +449,10 @@ func place_sign(seat: int) -> Dictionary:
 	var lane: int = GameRun.shop_pack_kind_for(seat)
 	var pack := pack_at(seat)
 	var word := String(LANE_WORDS.get(lane, ""))
-	if pack is Pack:
-		word = "SONDER"
-	var out := {"word": word, "closed": not selling, "tint": ware_tint(pack) if pack != null else NEON_TEXT}
+	if pack != null:
+		word = String(sign_words(pack)["word"])
+	var out := {"word": word, "closed": not selling, "locked": is_held("pack", seat),
+		"tint": ware_tint(pack) if pack != null else NEON_TEXT}
 	if pack == null or seat >= pack_prices.size():
 		out["sold"] = true
 		return out
@@ -377,47 +470,51 @@ const STORE_FULL_TEXT := "Lager voll"
 func _store_blocked(pack: Resource) -> bool:
 	return run != null and GameRun.takes_store_place(pack) and run.store_full()
 
-## Das SCHILD eines Charm-Platzes: „CHARM“, die Raritätslampe, der Preis.
+## Das SCHILD eines Charm-Platzes: sein Name in der Farbe der Seltenheit, der Preis.
 func charm_sign(index: int) -> Dictionary:
-	var out := {"word": "CHARM", "closed": not selling}
+	var out := {"word": CHARM_WORD, "closed": not selling}
 	if index < 0 or index >= charm_options.size():
 		out["sold"] = true
 		return out
 	var charm := charm_options[index]
-	var price := _charm_price(charm)
-	var afford := _affords(price) and not run.charms_full()
-	out.merge({"tint": charm.rarity_color(), "lamp": charm.rarity_color(),
-		"price": charm_tag_text(index), "affordable": afford,
+	var afford := charm_affordable(index)
+	var sold := index < charm_bought.size() and charm_bought[index]
+	out.merge({"tint": charm.rarity_color(), "price": charm_tag_text(index), "affordable": afford,
 		"price_color": CasinoStyle.MONEY if afford else CasinoStyle.MONEY.darkened(0.55),
-		"sold": index < charm_bought.size() and charm_bought[index]}, true)
+		"locked": is_held("charm", index), "sold": sold}, true)
+	if not sold:
+		out.merge({"word": charm.display_name.to_upper(), "word_tint": charm.rarity_color(),
+			"word_share": 0.64}, true)
 	return out
 
-## Das Preisschild eines Charm-Platzes ("gekauft" / "voll" / "gratis" / "$n").
+## Bezahlbar - am vollen Dock im Tausch gegen irgendeinen eigenen Charm.
+func charm_affordable(index: int) -> bool:
+	if run == null or index < 0 or index >= charm_options.size():
+		return false
+	var price := _charm_price(charm_options[index])
+	if not run.charms_full():
+		return _affords(price)
+	return range(run.owned_charms.size()).any(func(i: int) -> bool: return run.can_swap_charm(i, price))
+
+## Das Preisschild eines Charm-Platzes ("gekauft" / "gratis" / "$n").
 func charm_tag_text(index: int) -> String:
 	if index < 0 or index >= charm_options.size():
 		return ""
 	if index < charm_bought.size() and charm_bought[index]:
 		return "gekauft"
-	if run.charms_full():
-		return "voll"
 	var price := _charm_price(charm_options[index])
 	return "gratis" if price <= 0 else price_tag(price)
 
-## Sorte groß, Art klein, dazu die Güte. Rein und prüfbar.
+## Sorte groß, Art klein, dazu die Seltenheit. Rein und prüfbar.
 static func sign_words(pack: Resource) -> Dictionary:
 	if pack is CardPack:
 		var card_pack := pack as CardPack
 		return {"word": _sort_word(CardPack.sort_name(card_pack.sort)),
-			"line": "Stempel-Paket",
-			"grade": CardPackView.SASH_NAMES[card_pack.quality],
-			"grade_color": CardPackView.QUALITY_TINTS[card_pack.quality],
-			"grade_wide": card_pack.quality >= CardPack.QUALITY_ROYAL}
+			"line": "Stempel-Paket", "grade": Pack.rarity_name(card_pack.rarity).to_upper()}
 	if pack is ModulePack:
 		var module_pack := pack as ModulePack
 		return {"word": "MODULE", "line": "Modul-Paket",
-			"grade": CardPackView.GRADE_SASH_NAMES[module_pack.grade],
-			"grade_color": ModulePack.grade_tint(module_pack.grade),
-			"grade_wide": module_pack.grade >= 3}
+			"grade": Pack.rarity_name(module_pack.grade).to_upper()}
 	if pack is Pack:
 		return {"word": "SONDER", "line": String((pack as Pack).display_name)}
 	return {"word": "", "line": ""}
@@ -437,15 +534,15 @@ func pack_info(seat: int) -> Dictionary:
 	if pack is CardPack:
 		body = CardPack.info_body(pack as CardPack)
 	elif pack is ModulePack:
-		body = ModulePack.CHOICE_LINE
+		body = ModulePack.info_body(pack as ModulePack)
 	elif pack is Pack:
 		body = (pack as Pack).description
 	var grade := String(words.get("grade", ""))
 	var title := "%s · %s" % [String(words["word"]), String(words["line"])]
-	if grade != "" and grade != CardPackView.SASH_NAMES[0]:
+	if grade != "":
 		title += " · " + grade
 	var price := pack_prices[seat] if seat < pack_prices.size() else 0
-	return {"title": title, "body": body,
+	return {"title": title, "body": body + _hold_hint("pack", seat),
 		"price": STORE_FULL_TEXT if _store_blocked(pack) else price_tag(price),
 		"price_color": CasinoStyle.MONEY, "net": null}
 
@@ -455,7 +552,10 @@ func charm_info(index: int) -> Dictionary:
 	if index < 0 or index >= stock.size() or stock[index] == null:
 		return {}
 	var charm: Charm = stock[index]
-	return {"title": charm.display_name, "body": charm.description,
+	var body := charm.description
+	if run != null and run.charms_full():
+		body += " " + SWAP_HINT
+	return {"title": charm.display_name, "body": body + _hold_hint("charm", index),
 		"price": charm_tag_text(index), "price_color": CasinoStyle.MONEY, "net": null}
 
 # --- Das PATCH-FELD -------------------------------------------------------------------
@@ -537,6 +637,7 @@ func patch_sign(index: int) -> Dictionary:
 	var afford := _affords(price) and patch_refusal(index) in ["", "Das Regal ist zu."]
 	var tint := Patch.FIRMWARE_COLOR if patch.is_firmware else Patch.rarity_color(patch.rarity)
 	out.merge({"word": Expansion.name_of(patch.expansion).to_upper(), "line": patch.display_name,
+		"locked": is_held("patch", index),
 		"effect": patch.text(), "tint": tint, "price": price_tag(price), "affordable": afford,
 		"price_color": CasinoStyle.MONEY if afford else CasinoStyle.MONEY.darkened(0.55)}, true)
 	return out
@@ -558,7 +659,7 @@ func patch_info(index: int) -> Dictionary:
 	if refusal != "" and refusal != "Das Regal ist zu." and refusal != "Zu wenig Geld.":
 		lines.append(refusal)
 	return {"title": "%s · %s · %s" % [patch.display_name, patch.rarity_label(),
-		Expansion.name_of(patch.expansion).to_upper()], "body": " ".join(lines),
+		Expansion.name_of(patch.expansion).to_upper()], "body": " ".join(lines) + _hold_hint("patch", index),
 		"price": price_tag(patch_price_at(index)), "price_color": CasinoStyle.MONEY, "net": null}
 
 ## Bucht den Patch (slot = der Platz, der weicht; −1 = der freie). Book first: das Feld ist danach leer.
@@ -586,16 +687,16 @@ func key_info(key: String) -> Dictionary:
 	match key:
 		"key_restock":
 			return {"title": "NACHSCHUB · " + String(state["price"]),
-				"body": "Ersetzt die ganze Ware im Regal und füllt verkaufte Plätze. Jeder weitere kostet $1 mehr."}
+				"body": "Ersetzt die Ware im Regal und füllt verkaufte Plätze; Gesperrtes bleibt. Jeder weitere kostet $1 mehr."}
 		"key_lock":
-			return {"title": "SORTIMENT-SPERRE",
-				"body": "Gesperrt würfelt der nächste Besuch nichts neu - das Regal wartet auf dich."}
+			return {"title": "SPERRE",
+				"body": "Gesperrte Ware übersteht Nachschub und Besuche, bis du sie kaufst. Die Taste sperrt alles oder gibt alles frei, ein Rechtsklick eine einzelne Ware."}
 		"key_done":
 			return {"title": "FERTIG", "body": "Die Tore schließen mit dem ersten Wurf; weiter geht es in der Werkstatt."}
 	return {}
 
-## Die Ruhe-Auskunft: Laden offen (samt Wett-Ergebnis) oder Runde läuft. Mit Schulden nennt
-## die Zeile rot Kontostand und Rahmen.
+## Die Ruhe-Auskunft: Laden offen (Neues und Wett-Ergebnis, darunter der Stand) oder Runde läuft.
+## Mit Schulden nennt die Zeile rot Kontostand und Rahmen.
 func idle_info() -> Dictionary:
 	var debt := debt_line()
 	if not selling:
@@ -604,8 +705,25 @@ func idle_info() -> Dictionary:
 		return {"title": ROUND_TITLE,
 			"sub": FIRST_ROUND_LINE if run != null and run.round_number <= 1 else ROUND_LINE}
 	if debt != "":
-		return {"title": SecretShopView.IDLE_TITLE, "sub": debt, "sub_color": CasinoStyle.RED}
-	return {"title": SecretShopView.IDLE_TITLE, "sub": bet_notice if bet_notice != "" else IDLE_SELLING}
+		return {"title": SecretShopView.IDLE_TITLE, "sub": debt, "sub_color": CasinoStyle.RED,
+			"status": status_line()}
+	var news: Array[String] = []
+	for line: String in [tier_notice, bet_notice]:
+		if line != "":
+			news.append(line)
+	return {"title": SecretShopView.IDLE_TITLE,
+		"sub": " · ".join(news) if not news.is_empty() else IDLE_SELLING, "status": status_line(),
+		"sub_color": CasinoStyle.GOLD if not news.is_empty() else SecretShopInfoView.HINT_COLOR}
+
+## Womit der Spieler rechnet: Geld, was als Nächstes kommt, freie Plätze.
+func status_line() -> String:
+	if run == null:
+		return ""
+	var next := "Nächster Blind %s" % BigNumber.short(run.projected_blind(run.round_number + 1))
+	if run.leg_round >= GameRun.LEG_ROUNDS and not run.in_boss_round:
+		next = "Als Nächstes der Boss"
+	return "Geld %s · %s · Lager %d frei · Charms %d/%d" % [signed_money(run.money), next,
+		run.store_free(), run.owned_charms.size(), run.charm_capacity()]
 
 ## „Kontostand −$23 · Rahmen −$50“ (samt Rabatt), solange Schulden stehen; sonst "".
 func debt_line() -> String:
@@ -642,8 +760,9 @@ func key_state(key: String) -> Dictionary:
 			return {"text": "NACHSCHUB", "price": restock_price_text() if selling else "gesperrt",
 				"enabled": restock_allowed(), "lit": selling}
 		"key_lock":
-			return {"text": "GESPERRT" if sortiment_locked else "SPERRE", "price": "",
-				"enabled": run != null, "lit": sortiment_locked, "locked": sortiment_locked}
+			var held := any_held()
+			return {"text": "GESPERRT" if held else "SPERRE", "price": "",
+				"enabled": run != null and spread != null, "lit": held, "locked": held}
 		"key_done":
 			return {"text": "FERTIG", "price": "", "enabled": selling, "lit": selling}
 	return {}
@@ -687,20 +806,20 @@ func _fit(button: Button, display_rect: Rect2) -> void:
 	button.position = display_rect.position - position
 	button.size = display_rect.size
 
+## Taub ist ein Knopf nur, wo keine Ware liegt oder das Tor zu ist: was am Geld oder am Platz
+## scheitert, antwortet mit dem Ton der Ablehnung.
 func _refresh_buttons() -> void:
 	if charm_buttons.is_empty() or run == null:
 		return
 	for i in charm_buttons.size():
-		var free := i < charm_options.size() and not charm_bought[i]
-		charm_buttons[i].disabled = not selling or not free or run.charms_full() \
-			or not _affords(_charm_price(charm_options[i]))
+		charm_buttons[i].disabled = not selling or not can_hold("charm", i)
 	for seat in pack_buttons.size():
-		pack_buttons[seat].disabled = not selling or _shown_pack(seat) == null \
-			or _store_blocked(_shown_pack(seat))
+		pack_buttons[seat].disabled = not selling or not can_hold("pack", seat)
 	for k in patch_buttons.size():
-		patch_buttons[k].disabled = patch_refusal(k) != ""
+		patch_buttons[k].disabled = not selling or not can_hold("patch", k)
 	for key: String in key_buttons:
-		(key_buttons[key] as Button).disabled = not bool(key_state(key).get("enabled", false))
+		(key_buttons[key] as Button).disabled = not selling if key == "key_restock" \
+			else not bool(key_state(key).get("enabled", false))
 
 func press_key(key: String) -> void:
 	match key:
@@ -750,26 +869,52 @@ func buy_pack(seat: int) -> void:
 			return
 		refund = run.last_card_pack_refund
 	pack_bought[seat] = true
+	set_held("pack", seat, false)
 	shop_pack_purchased.emit(seat)
 	if refund > 0:
 		pack_refunded.emit(place_anchor(seat), refund)
 	_vitrine_grade = GRADE_STAND
 	_show()
 
-## Kauft den Charm eines Platzes (je einmal).
+## Kauft den Charm eines Platzes (je einmal); am vollen Dock beginnt der Tausch.
 func buy_charm(index: int) -> void:
 	if run == null or not selling or index < 0 or index >= charm_options.size():
 		return
 	var charm := charm_options[index]
-	if charm_bought[index] or run.charms_full():
+	if charm_bought[index]:
 		return
-	var price := _charm_price(charm)
-	if not _affords(price):
+	if not charm_affordable(index):
 		purchase_denied.emit()
 		return
+	if run.charms_full():
+		charm_swap_requested.emit(index)
+		return
 	charm_purchasing.emit(index)
-	run.purchase_charm(charm, price)
+	run.purchase_charm(charm, _charm_price(charm))
+	_mark_charm_sold(index)
+
+## Was der Tausch gegen den eigenen Charm auf Platz owned kostet (negativ = es kommt Geld heraus).
+func swap_cost(index: int, owned: int) -> int:
+	return run.charm_swap_cost(owned, _charm_price(charm_options[index]))
+
+## Darf der eigene Charm auf Platz owned für diesen weichen?
+func can_swap(index: int, owned: int) -> bool:
+	return run != null and selling and can_hold("charm", index) \
+		and run.can_swap_charm(owned, _charm_price(charm_options[index]))
+
+## Bucht den TAUSCH: der eigene Charm auf Platz owned weicht, der des Regals kommt.
+func swap_charm(index: int, owned: int) -> bool:
+	if not can_swap(index, owned):
+		purchase_denied.emit()
+		return false
+	charm_purchasing.emit(index)
+	run.swap_charm(owned, charm_options[index], _charm_price(charm_options[index]))
+	_mark_charm_sold(index)
+	return true
+
+func _mark_charm_sold(index: int) -> void:
 	charm_bought[index] = true
+	set_held("charm", index, false)
 	_vitrine_grade = GRADE_STAND
 	_show()
 

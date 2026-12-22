@@ -447,7 +447,7 @@ func _dress_face(axis: String, profile: DieMaterial, level: int) -> void:
 	if quad.get_surface_override_material(0) != plain:
 		quad.set_surface_override_material(0, plain)
 
-## Halbe Kanten von Einlage und Terrassen 2, 3 in Seiten-UV (aus DieMaterial).
+## Halbe Breiten von Einlage und Terrassen 2, 3 in Seiten-UV (aus DieMaterial).
 static func terrace_halves() -> Vector3:
 	var inlay := DieMaterial.inlay_rect(Rect2(0.0, 0.0, 1.0, 1.0))
 	return Vector3(inlay.size.x, DieMaterial.terrace_rect(inlay, 2).size.x,
@@ -470,6 +470,8 @@ static func write_inlay(material: ShaderMaterial, profile: DieMaterial, level: i
 	material.set_shader_parameter("phase", phase)
 	material.set_shader_parameter("inlay_half", halves.x)
 	material.set_shader_parameter("terrace_half", Vector2(halves.y, halves.z))
+	material.set_shader_parameter("under", Vector3(profile.under.r, profile.under.g, profile.under.b))
+	material.set_shader_parameter("aura", Vector3(profile.aura.r, profile.aura.g, profile.aura.b))
 
 ## Bewegt sich diese Einlage? Allein die Stufe 3.
 static func inlay_moves(material: ShaderMaterial) -> bool:
@@ -583,6 +585,14 @@ func set_edge_tint(color: Color) -> void:
 
 ## Färbt NUR die Ziffer einer Seite (Auswahl-Hervorhebung); der Körper bleibt
 ## neutral. Gegenstück: reset_number_tints.
+## Der SCHLEIER: legt sich als Überzug auf Körperteile, die zurücktreten sollen; Ziffern bleiben hell.
+static func veil() -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.albedo_color = Color(0.0, 0.0, 0.0, 0.0)
+	return material
+
 func set_face_number_tint(face_index: int, color: Color) -> void:
 	for axis in labels:
 		if DiceController.AXIS_FACE_INDEX[axis] == face_index:

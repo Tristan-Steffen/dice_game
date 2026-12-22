@@ -27,6 +27,14 @@ func test_closed_is_a_cube_with_face_zero_on_top() -> void:
 		assert_almost_eq(_normal(face).distance_to(expected), 0.0, 0.001, "Seite %d" % face)
 	assert_almost_eq(bloom.center_offset().y, 2.0, 0.001)
 
+func test_veiled_plates_step_back_and_return() -> void:
+	bloom.set_plate_veil([1, 2], 1.0)
+	assert_true(bloom.plate_veiled(1))
+	assert_not_null((bloom.quad_of(1) as MeshInstance3D).material_overlay)
+	assert_null((bloom.quad_of(0) as MeshInstance3D).material_overlay)
+	bloom.set_plate_veil([], 0.0)
+	assert_null((bloom.quad_of(1) as MeshInstance3D).material_overlay)
+
 func test_open_lays_every_face_flat_in_its_net_cell() -> void:
 	bloom.set_open(1.0)
 	bloom.set_line(0.0)

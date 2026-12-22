@@ -50,6 +50,8 @@ var _records: Array[Node3D] = []
 var _discs: Array[MeshInstance3D] = []
 var _playing_disc: MeshInstance3D
 var _write_disc: Callable
+## _places[song] = Platz in der Trommel (leer = der Reihe nach).
+var _places: Array[int] = []
 
 var _ring := Vector3.ZERO
 ## Der Wechselplatz liegt Bild-rechts (ROW): dort fährt der Kran quer durchs Bild, und die
@@ -118,6 +120,14 @@ func setup(drum: Node3D, record: Node3D, records: Array[Node3D], discs: Array[Me
 	_build_crane()
 	_build_arm()
 	_build_carrier()
+	_apply()
+
+## Neue Verteilung der Songs auf die Plätze (records und discs nach Song geordnet).
+func set_places(records: Array[Node3D], discs: Array[MeshInstance3D], places: Array[int]) -> void:
+	_records = records
+	_discs = discs
+	_places = places
+	_s["drum"] = _drum_target(_on_platter, _s["drum"])
 	_apply()
 
 func _local(p: Vector3) -> Vector3:
@@ -254,7 +264,8 @@ func _build_carrier() -> void:
 	_carrier = MeshInstance3D.new()
 	_carrier.name = "Wechselplatte"
 	_carrier.mesh = _playing_disc.mesh
-	_carrier.material_override = (_playing_disc.material_override as ShaderMaterial).duplicate()
+	_carrier.material_override = JukeboxLight.share((_playing_disc.material_override as ShaderMaterial).duplicate())
+	(_carrier.material_override as ShaderMaterial).set_shader_parameter("spot", 0.0)
 	_carrier.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_carrier.visible = false
 	add_child(_carrier)
@@ -335,7 +346,8 @@ func _drum_target(slot: int, from: float) -> float:
 
 ## Trommelwinkel, bei dem Platz `slot` am Wechselplatz steht.
 func drum_angle_for(slot: int) -> float:
-	return wrapf(-TAU * float(slot) / JukeboxView.SLOTS + _drum_offset, -PI, PI)
+	var place := _places[slot] if slot < _places.size() else slot
+	return wrapf(-TAU * float(place) / JukeboxView.SLOTS + _drum_offset, -PI, PI)
 
 func drum_angle() -> float:
 	return _s["drum"]

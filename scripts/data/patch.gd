@@ -261,8 +261,8 @@ const ABOLISHED_BY := {
 
 const RARITY_NAMES := ["Normal", "Ungewöhnlich", "Selten", "Episch", "Legendär"]
 ## Randfarben wie bei Modulen und Charms (Blau, Violett), die Punkte sagen dasselbe ohne Farbe.
-const RARITY_COLORS := [Color("#c9d1e0"), Color("#3ad17a"), Color("#3f6dff"), Color("#a35cff"), Color("#ff9416")]
-const FIRMWARE_COLOR := Color("#ffc53d")
+const RARITY_COLORS := [Color("#c9d1e0"), Color("#3ad17a"), Color("#3f6dff"), Color("#a35cff"), Color("#ffc53d")]
+const FIRMWARE_COLOR := Color("#ff9416")
 const FIRMWARE_NAME := "Firmware"
 ## Chance je Platz im Patch-Feld, in Prozent; der letzte Eintrag ist Firmware.
 const OFFER_CHANCES := [40, 28, 18, 10, 3, 1]

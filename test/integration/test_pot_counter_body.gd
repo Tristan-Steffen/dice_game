@@ -1,5 +1,5 @@
 extends GutTest
-## Die ZÄHLLEISTE des Topfs: Hebel-Fenster und EIN Zählwerk für den Wert aller Gems, daneben der Hand-Zähler;
+## Die ZÄHLLEISTE des Topfs: EIN Zählwerk für den Wert aller Gems, daneben der Hand-Zähler;
 ## idempotentes seat, harter Weg = Endzustand.
 
 func _body() -> PotCounterBody:
@@ -8,26 +8,23 @@ func _body() -> PotCounterBody:
 	body.setup()
 	return body
 
-func _state(ones: int, twos: int, tens: int, mult := 1) -> Dictionary:
+func _state(ones: int, twos: int, tens: int) -> Dictionary:
 	var gems := Pot.empty_gems()
 	gems[1] = ones
 	gems[2] = twos
 	gems[10] = tens
-	return {"gem_mult": mult, "gems": gems}
+	return {"gems": gems}
 
 func test_readings_are_pure() -> void:
-	var r := PotCounterBody.readings(_state(13, 9, 5, 4))
-	assert_eq(r["lever"], "×4")
+	var r := PotCounterBody.readings(_state(13, 9, 5))
 	assert_eq(r[PotCounterBody.VALUE], "%06d" % (13 + 9 * 2 + 5 * 10), "der Wert, nicht die Zahl")
 	assert_false(r.has(2), "die Stückelungen zählt sie nicht einzeln")
-	assert_eq(PotCounterBody.readings({})["lever"], "", "ohne Hebel bleibt das Fenster leer")
 	assert_eq(PotCounterBody.readings(_state(0, 0, 54321))[PotCounterBody.VALUE], "543210", "sechsstellig")
 	assert_eq(PotCounterBody.readings(_state(12345678, 0, 0))[PotCounterBody.VALUE], "999999", "das Zählwerk läuft nicht über")
 
-func test_seat_writes_lever_and_counters() -> void:
+func test_seat_writes_the_counter() -> void:
 	var body := _body()
-	body.seat(_state(38, 12, 5, 3), true)
-	assert_eq(body.lever_label(), "×3")
+	body.seat(_state(38, 12, 5), true)
 	assert_eq(body.digits("value"), "000112")
 	assert_eq(body.digits("rare"), "", "kein eigenes Zählwerk je Stufe")
 	assert_false(body.rolling(), "hart steht alles sofort")
@@ -50,11 +47,10 @@ func test_seat_is_idempotent_and_only_changed_drums_roll() -> void:
 func test_settle_hard_ends_a_roll() -> void:
 	var body := _body()
 	body.seat(_state(1, 1, 1), true)
-	body.seat(_state(250, 9, 7, 5))
+	body.seat(_state(250, 9, 7))
 	body.settle_hard()
 	assert_false(body.rolling())
 	assert_eq(body.digits("value"), "000338")
-	assert_eq(body.lever_label(), "×5")
 
 func test_the_hand_counter_stands_left_of_the_plate() -> void:
 	var body := _body()

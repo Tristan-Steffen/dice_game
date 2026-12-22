@@ -14,16 +14,16 @@ const GOLD := Color("#ffd319")
 const COLORS := {
 	Engraving.CATEGORY_NUMBER: Color("#50fa7b"),
 	Engraving.CATEGORY_MATERIAL: Color("#ff79c6"),
-	Pack.SHELF_SPECIAL: Color("#bd93f9"),
+	Pack.SHELF_SPECIAL: Color("#ff8a3d"),
 }
-## Das SEELEN-Paket: die Schale in Seelen-Violett.
+## Das SEELEN-Paket: Seelen-Violett.
 const SOUL_PACK_TINT := Color("#a66bff")
 ## Der kühle Leerton eines unbelegten Platzes.
 const EMPTY_TINT := Color(0.34, 0.38, 0.58)
 
-## Die ersten sechs Spalten stehen unter dem Brett, der Rest reicht unter Tasten und Info-Schirm.
-const ROWS := 5
-const COLS := 10
+## Das Pult steht unter dem Vorrat und ist so breit wie er; die Spalte ist die des Bretts.
+const ROWS := 7
+const COLS := 7
 ## Maße in Welt (1 Brettzelle = 1,92 Welt = cell Display-px).
 const COL_PITCH := 1.92 * DieBloom.LINE_PITCH
 const ROW_PITCH := 2.05

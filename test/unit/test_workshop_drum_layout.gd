@@ -44,37 +44,51 @@ func test_the_store_lies_below_the_strip_at_the_board_cell() -> void:
 	assert_gt(store.position.y, strip.end.y, "unter dem Streifen")
 	assert_true((frame["bounds"] as Rect2).encloses(store), "das Fenster trägt das Lager")
 
-func test_with_room_on_the_right_info_stands_below_the_keys_and_the_store_beside_the_matrix() -> void:
-	var wide := WorkshopView.drum_layout(POOL, EDGE, U, FLOOR, 0.0, 99999.0)
-	var bank: Dictionary = wide["bank"]
-	var info: Rect2 = bank["info"]
-	assert_gt(info.position.y, (bank["digits"] as Rect2).end.y, "unter den Tasten")
-	assert_gt(info.position.x, (bank["board"] as Rect2).end.x, "rechts vom Brett")
-	var store: Rect2 = wide["store"]
-	assert_gte(store.position.y, (bank["strip"] as Rect2).position.y - 0.01)
-	assert_gt(store.position.x, (bank["matrix"] as Rect2).end.x, "rechts neben der Matrix")
-
 func test_no_dead_parts_are_reported() -> void:
 	for key in ["preview", "info", "podium", "upgrades", "signs", "podium_net", "chamber", "pit",
 			"slices", "shelf", "columns", "trays"]:
 		assert_false(frame.has(key), "%s ist gestorben" % key)
 
-func test_the_info_stands_above_the_store_flush_on_the_right() -> void:
-	var wide := WorkshopView.drum_layout(POOL, EDGE, U, FLOOR, 0.0, 99999.0)
-	var bank: Dictionary = wide["bank"]
-	var info: Rect2 = bank["info"]
+# --- Der Grundriß im Spiel (docs/plan_werkstatt_ordnung.md) ----------------------------------
+
+func _wide() -> Dictionary:
+	return WorkshopView.drum_layout(POOL, EDGE, U, FLOOR, 0.0, 99999.0)
+
+func test_the_store_stands_under_the_pool() -> void:
+	var wide := _wide()
 	var store: Rect2 = wide["store"]
-	assert_false(wide.has("station"), "die Bucht ist gestorben")
-	assert_almost_eq(info.end.x, store.end.x, 0.01, "rechts bündig mit dem Lager")
-	assert_lt(info.end.y, store.position.y, "über dem Lager")
-	assert_almost_eq(info.position.x, (bank["keys"] as Rect2).position.x, 0.01, "unter den Tasten")
+	assert_almost_eq(store.position.x, POOL.position.x, 0.01)
+	assert_gt(store.position.y, POOL.end.y)
+	assert_lt(store.end.x, ((wide["bank"] as Dictionary)["matrix"] as Rect2).position.x, "links der Matrix")
 	assert_true((wide["bounds"] as Rect2).grow(0.01).encloses(store), "das Fenster trägt das Lager")
 
-func test_the_store_columns_stand_under_the_board() -> void:
-	var wide := WorkshopView.drum_layout(POOL, EDGE, U, FLOOR, 0.0, 99999.0)
-	var store: Rect2 = wide["store"]
-	var nets: Array = (wide["bank"] as Dictionary)["nets"]
-	assert_eq(nets.size(), 6)
-	for col in nets.size():
-		var slot := StampStoreView.slot_rect_in(store, EDGE, 0, col)
-		assert_almost_eq(slot.get_center().x, (nets[col] as Rect2).get_center().x, 0.01, "Spalte %d" % col)
+func test_the_matrix_columns_stand_under_the_board_columns() -> void:
+	var bank: Dictionary = _wide()["bank"]
+	var view := BlockSummaryView.new()
+	add_child_autofree(view)
+	var matrix: Rect2 = bank["matrix"]
+	view.size = matrix.size
+	view.set_board_columns(float(bank["matrix_left"]), float(bank["cell"]))
+	for col in 6:
+		assert_almost_eq(view.die_rect(col).get_center().x + matrix.position.x,
+			((bank["nets"] as Array)[col] as Rect2).get_center().x, 0.01, "Spalte %d" % col)
+	for d in 10:
+		assert_gt(view.label_rect(d).size.x, 20.0)
+		assert_gt(view.total_rect(d).size.x, 20.0)
+	assert_gt(matrix.position.y, ((bank["lips"] as Array)[0] as Rect2).end.y, "unter den Lesern")
+
+func test_the_right_column_reads_apply_info_done() -> void:
+	var wide := _wide()
+	var bank: Dictionary = wide["bank"]
+	var order: Array[Rect2] = [bank["press"], bank["discharge"], bank["info"], bank["digits"], bank["done"]]
+	for i in order.size():
+		assert_almost_eq(order[i].position.x, order[0].position.x, 0.01)
+		assert_gt(order[i].position.x, (bank["matrix"] as Rect2).end.x, "rechts der Matrix")
+		if i > 0:
+			assert_gt(order[i].position.y, order[i - 1].end.y, "Teil %d darunter" % i)
+
+func test_store_matrix_and_done_end_flush() -> void:
+	var wide := _wide()
+	var bank: Dictionary = wide["bank"]
+	assert_almost_eq((wide["store"] as Rect2).end.y, (bank["matrix"] as Rect2).end.y, 0.01)
+	assert_almost_eq((bank["done"] as Rect2).end.y, (bank["matrix"] as Rect2).end.y, 0.01)

@@ -391,12 +391,12 @@ const RARITY_WEIGHTS := {
 	RARITY_LEGENDARY: 0.1,
 }
 
-## Signalfarben: Weiß / Grün / Blau / Violett.
+## Die EINE Skala jeder Ware: Weiß, Grün, Blau, (Violett = episch, bei Charms leer), Gold.
 const RARITY_COLORS := {
 	RARITY_COMMON: Color(0.85, 0.9, 1.0),
 	RARITY_UNCOMMON: Color(0.3, 1.0, 0.5),
 	RARITY_RARE: Color(0.25, 0.55, 1.0),
-	RARITY_LEGENDARY: Color(0.75, 0.35, 1.0),
+	RARITY_LEGENDARY: Color(1.0, 0.75, 0.2),
 }
 
 @export var id: String = ""
@@ -692,7 +692,7 @@ static func glassblower_lung() -> Charm:
 	return _make(GLASSBLOWER_LUNG, "Glasbläserpfeife", "Glas schrumpft nie unter 6.")
 
 static func mercury_vapor() -> Charm:
-	return _make(MERCURY_VAPOR, "Quecksilberlampe", "Essenzen mit Mehrfach-Auslösung: +1 Auslösung.")
+	return _make(MERCURY_VAPOR, "Quecksilberlampe", "Seelen mit Mehrfach-Auslösung: +1 Auslösung.")
 
 static func display_case() -> Charm:
 	return _make(DISPLAY_CASE, "Vitrine", "+2 / +4 / +6 Mult je oberer Material-Seite nach Stufe.")
@@ -766,7 +766,7 @@ static func censer() -> Charm:
 	return _make(CENSER, "Weihrauchfass", "Miasma steckt weiter an, ohne selbst zu verlieren.")
 
 static func solar_sail() -> Charm:
-	return _make(SOLAR_SAIL, "Sonnensegel", "Sonnenwind: +2 Auslösungen je verschiedener Essenz vor ihm.")
+	return _make(SOLAR_SAIL, "Sonnensegel", "Sonnenwind: +2 Auslösungen je verschiedener Seele vor ihm.")
 
 static func storm_front() -> Charm:
 	return _make(STORM_FRONT, "Gewitterfront", "Ozon: Krits früherer Hände der Runde zählen mit.")
@@ -781,7 +781,7 @@ static func polarizer() -> Charm:
 	return _make(POLARIZER, "Polarfilter", "Polarlicht: Krit ×(Zahl, die es für die Kombination annimmt).")
 
 static func alkahest() -> Charm:
-	return _make(ALKAHEST, "Alkahest", "Quintessenz borgt die Seelen der ganzen Hand statt nur der Nachbarn.")
+	return _make(ALKAHEST, "Alkahest", "Quintessenz borgt die Seelen aller gewerteten Würfel statt nur der Nachbarn.")
 
 static func magnetic_trap() -> Charm:
 	return _make(MAGNETIC_TRAP, "Magnetfalle", "Antimaterie-Augen zählen nicht mehr negativ, ihr Krit bleibt.")
@@ -796,7 +796,7 @@ static func moderator() -> Charm:
 	return _make(MODERATOR, "Steuerstab", "Tscherenkow-Krits kosten keine Energie und schlagen ×(gelagerte Energie).")
 
 static func meteorite() -> Charm:
-	return _make(METEORITE, "Meteorit", "Sternschnuppe kritet bei jeder Wertung.")
+	return _make(METEORITE, "Meteorit", "Sternschnuppe kritet in jeder Hand.")
 
 static func mycelium() -> Charm:
 	return _make(MYCELIUM, "Pilzgeflecht", "Fuchsfeuer: +(Summe der oberen Ablage-Seiten) Augen.")
@@ -808,13 +808,13 @@ static func ash_cloud() -> Charm:
 	return _make(ASH_CLOUD, "Aschewolke", "Fumble mit Vulkanblitz: sein Krit dauerhaft +1.")
 
 static func ice_mirror() -> Charm:
-	return _make(ICE_MIRROR, "Eisspiegel", "Lichtsäule: Gleichzahlen +4 Auslösungen statt +2.")
+	return _make(ICE_MIRROR, "Eisspiegel", "Lichtsäule: gleiche Endziffern +4 Auslösungen statt +2.")
 
 static func polar_day() -> Charm:
 	return _make(POLAR_DAY, "Polartag", "Mitternachtssonne: +2 Auslösungen je Hand statt +1.")
 
 static func magnetar() -> Charm:
-	return _make(MAGNETAR, "Magnetar", "Gammablitz: jede Auslösung Krit ×10.")
+	return _make(MAGNETAR, "Magnetar", "Gammablitz kritet in jeder Hand.")
 
 static func radio_telescope() -> Charm:
 	return _make(RADIO_TELESCOPE, "Radioteleskop", "Hintergrundstrahlung lässt auch die Ablage wachsen.")
@@ -868,13 +868,13 @@ static func consolation_prize() -> Charm:
 # --- Auslösungen & Zählreihenfolge ---
 
 static func factory_finish() -> Charm:
-	return _make(FACTORY_FINISH, "Schutzfolie", "Würfel ohne Material und Essenz: +15 Basispunkte.")
+	return _make(FACTORY_FINISH, "Schutzfolie", "Würfel ohne Material und Seele: +15 Basispunkte.")
 
 static func bottle_rack() -> Charm:
-	return _make(BOTTLE_RACK, "Flaschenregal", "+4 Mult je Essenz-Würfel in der Ablage.")
+	return _make(BOTTLE_RACK, "Flaschenregal", "+4 Mult je Würfel mit Seele in der Ablage.")
 
 static func pressure_gauge() -> Charm:
-	return _make(PRESSURE_GAUGE, "Manometer", "Genau 1 Essenz-Würfel in der Hand: seine Essenz wirkt doppelt.")
+	return _make(PRESSURE_GAUGE, "Manometer", "Genau 1 Würfel mit Seele in der Hand: seine Seele wirkt doppelt.")
 
 static func empty_plinth() -> Charm:
 	return _make(EMPTY_PLINTH, "Leerer Sockel", "+3 Mult je freiem Charm-Platz.")

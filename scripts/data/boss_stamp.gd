@@ -487,15 +487,16 @@ static func roll_number(card_rarity: int, rng: RandomNumberGenerator = null, phe
 	return make(shape, cell_list)
 
 ## Stempel einer Regal-Karte: category ist die Engraving-Kategorie (Zahl, Material), rarity
-## wählt das Rezept; ALLE Zellen tragen dieselbe EINE Wirkung.
-static func roll_card(category: String, card_rarity: int, rng: RandomNumberGenerator = null) -> BossStamp:
+## wählt das Rezept; ALLE Zellen tragen dieselbe EINE Wirkung. kind = Phänotyp bzw. Material
+## (leer = gewürfelt).
+static func roll_card(category: String, card_rarity: int, rng: RandomNumberGenerator = null, kind := "") -> BossStamp:
 	if category != Engraving.CATEGORY_MATERIAL:
-		return roll_number(card_rarity, rng)
+		return roll_number(card_rarity, rng, kind)
 	var options: Array = MATERIAL_RECIPES[clampi(card_rarity, 0, MATERIAL_RECIPES.size() - 1)]
 	var pick: Array = options[StampNet._range(rng, 0, options.size() - 1)]
 	var shapes: Array = MATERIAL_SHAPES[String(pick[0])]
 	var shape := String(shapes[StampNet._range(rng, 0, shapes.size() - 1)])
-	var cell := StampNet.material_cell(StampNet._pick_material(rng), int(pick[1]))
+	var cell := StampNet.material_cell(kind if kind != "" else StampNet._pick_material(rng), int(pick[1]))
 	var cell_list: Array[Dictionary] = []
 	for i in (SHAPES[shape] as Array).size():
 		cell_list.append(cell.duplicate())

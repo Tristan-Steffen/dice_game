@@ -25,8 +25,6 @@ signal soul_struck(bay: int, essence_id: String)
 signal block_struck(block: int)
 ## ENTLADEN schaltete um.
 signal discharge_changed(on: bool)
-## Eine Block-Taste: der Spieler will Block k auf der Bank.
-signal block_chosen(block: int)
 ## FERTIG: weiter in die Grube.
 signal done_pressed
 
@@ -42,14 +40,9 @@ const BAY_PAD_UNITS := 1.6
 const KEYS_ROW_UNITS := 11.0
 const PRESS_KEY_SHARE := 1.6
 const KEY_GAP_UNITS := 4.0
-## Block-Leiste und FERTIG unter ENTLADEN: Höhe je Zeile in Tasten-Zeilen, Fugen enger.
-const BLOCK_KEY_SHARE := 0.8
 const DONE_KEY_SHARE := 0.9
-const LOWER_GAP_SHARE := 0.5
-## So viele Block-Tasten stehen immer, auch wenn der Vorrat weniger Blöcke hat.
-const BLOCK_KEYS := GameRun.POOL_SIZE / GameRun.BLOCK_SIZE
 ## Vom Brett zu den Tasten: so beginnen sie bündig mit dem Info-Schirm rechts des Lagers.
-const KEYS_SIDE_UNITS := 10.6
+const KEYS_SIDE_UNITS := 13.0
 ## Fuge zwischen den Teilen der rechten Spalte (0,8 Welt).
 const COLUMN_GAP_UNITS := 5.3
 ## Das Brett: Schild (= halbe Zelle) über der Fassung der Seele.
@@ -62,6 +55,8 @@ const STRIP_UNITS := 42.0
 const PART_GAP_UNITS := 4.0
 ## Die rechte Spalte unter den Tasten: Breite (Welt) und Höhe des INFO-SCHIRMS darin.
 const COLUMN_WORLD := 10.2
+## Tasten und INFO-SCHIRM teilen eine Breite.
+const KEYS_WORLD := 8.4
 const INFO_COLUMN_UNITS := 50.0
 ## Maße der Leser in Welt (Plan docs/plan_stempel_riegel.md): eine Brettzelle ist die Würfelkante
 ## 1,92 Welt mal die Teilung der Spalte (Luft zwischen den Platten).
@@ -82,6 +77,12 @@ const MUTED := Color(0.55, 0.58, 0.7)
 const GOLD := Color(1.0, 0.72, 0.15)
 ## Entladen trägt die Farbe der Energie (CasinoStyle.ENERGY, hier ohne HDR).
 const VIOLET := Color(0.68, 0.45, 1.0)
+## So blaß steht ANWENDEN, solange nichts anzuwenden ist.
+const KEY_IDLE := 0.5
+## Schriftgrade in Tastenhöhen: 21 Display-px sind an der Station 10 Bildschirm-px. Die kleinen
+## Tasten tragen darum nur ihr Wort, den Rest sagt der Info-Schirm.
+const KEY_SUB_SHARE := 0.26
+const KEY_WORD_SHARE := 0.46
 const TOGGLE_ON := Color(0.3, 0.85, 0.95)
 const HOVER_RIM := Color("#fff2b3")
 const INVALID_RIM := Color("#ff4d4d")
@@ -92,12 +93,10 @@ const PRESS_TEXT := "ANWENDEN"
 ## Wo der Geist eines frisch gewählten Stempels liegt, bis der Zeiger aufs Brett kommt.
 const HOME_CELL := Vector2i(2, 2)
 const PRESS_COUNT_TEXT := "ANWENDEN %d/%d"
-const PRESS_DISCHARGE := "%d Prägungen · %s"
+const PRESS_DISCHARGE := "%d Prägungen"
 const DISCHARGE_LINE := "Entladen: %d Prägungen auf %s · %d Energie"
 const DISCHARGE_TEXT := "ENTLADEN"
-const DISCHARGE_SUB_ON := "an · %d Energie"
 const DISCHARGE_SUB_OFF := "aus"
-const DISCHARGE_SUB_LOCKED := "gesperrt"
 const ALL_BLOCKS_TEXT := "allen Blöcken"
 const FLASHOVER_TEXT := "%s (+%s %% weiterer)"
 const PRESS_READY := "%d Stempel · %s"
@@ -109,16 +108,25 @@ const DIGITS_TEXT := "ENDZIFFER"
 const DIGITS_SUB_ON := "157 → 7"
 const DIGITS_SUB_OFF := "ganze Zahl"
 const DIGITS_TITLE := "Endziffer"
-const BLOCK_KEY_TITLE := "Block %d"
-const BLOCK_KEY_SUB_ON := "liegt auf der Bank"
-const BLOCK_KEY_SUB_PICK := "Klick legt ihn auf die Bank"
-const BLOCK_KEY_SUB_LOCKED := "gesperrt"
-const BLOCK_KEY_BODY := "Wähle, welcher Block auf die Bank kommt. Ein Wechsel schickt gesteckte Stempel heim; nach der Prägung der Runde bleibt die Wahl stehen."
+const BLOCK_INFO_TITLE := "Block %d"
+const BLOCK_INFO_SUB_ON := "liegt auf der Bank"
+const BLOCK_INFO_SUB_PICK := "Klick legt ihn auf die Bank"
+const BLOCK_INFO_SUB_LOCKED := "gesperrt"
+const BLOCK_INFO_BODY := "Wähle, welcher Block auf die Bank kommt. Ein Wechsel schickt gesteckte Stempel heim; nach der Prägung der Runde bleibt die Wahl stehen."
 const DONE_TEXT := "FERTIG"
 const DONE_SUB := "zur Grube"
 const DONE_BODY := "Fährt an die Grube. Die Werkstatt bleibt bis zum ersten Wurf offen."
 const DIGITS_BODY := "Zeigt auf dem Brett von jeder Zahl nur die letzte Ziffer – die zählt für Kombinationen. Nur Anzeige."
 const STEP_CARD := "Stempel aus dem Lager wählen"
+const STEP_NO_STAMP := "Keine Stempel im Lager – Nachschub gibt es an der Theke"
+const STEP_LOCKED := "Die Runde läuft – geprägt wird erst wieder danach"
+## Dieselben Gründe kurz, unter ANWENDEN.
+const KEY_NO_STAMP := "Lager leer"
+const KEY_LOCKED := "Runde läuft"
+const KEY_PICK := "Stempel wählen"
+const KEY_SPENT := "schon geprägt"
+const KEY_INVALID := "geht so nicht"
+const KEY_SKIP := "Klick: ans Ende"
 const STEP_PLACE := "Klick aufs Brett heftet · Rechtsklick dreht"
 const STEP_READY := "Bereit – ANWENDEN drücken"
 const ERROR_TEXTS := {
@@ -207,6 +215,7 @@ var _focus_uid := -1
 var store_waiting := 0
 var _info: WorkshopInfoView
 var _info_key := ""
+var _keys_drawn: Dictionary = {}
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -253,7 +262,7 @@ static func layout(pool: Rect2, u: float, width := 0.0, edge := 0.0, rise := 0.0
 	var part_gap := u * PART_GAP_UNITS
 	var bench_x := pool.end.x + side_gap
 	var keys_x := bench_x + frame + pad + boards_w + u * KEYS_SIDE_UNITS
-	var keys_w := READER_PITCH_WORLD * 2.4 * w
+	var keys_w := KEYS_WORLD * w
 	width = maxf(width, keys_x + keys_w + frame + pad - bench_x)
 	var bench := Rect2(bench_x, pool.position.y - rise, width, bench_h)
 	var top := bench.position.y + frame + pad
@@ -291,14 +300,7 @@ static func layout(pool: Rect2, u: float, width := 0.0, edge := 0.0, rise := 0.0
 	var digits := Rect2(Vector2(keys_x, press.end.y + key_gap), Vector2(keys_w, keys_h))
 	# ENTLADEN hat immer seinen Platz, auch ohne Entlader: der Grundriß hängt nie am Inhalt.
 	var unload := Rect2(Vector2(keys_x, digits.end.y + key_gap), Vector2(keys_w, keys_h))
-	var lower_gap := key_gap * LOWER_GAP_SHARE
-	var block_keys: Array[Rect2] = []
-	var block_w := (keys_w - lower_gap * float(BLOCK_KEYS - 1)) / float(BLOCK_KEYS)
-	for k in BLOCK_KEYS:
-		block_keys.append(Rect2(Vector2(keys_x + float(k) * (block_w + lower_gap), unload.end.y + lower_gap),
-			Vector2(block_w, keys_h * BLOCK_KEY_SHARE)))
-	var blocks := block_keys[0].merge(block_keys[BLOCK_KEYS - 1])
-	var done := Rect2(Vector2(keys_x, blocks.end.y + lower_gap), Vector2(keys_w, keys_h * DONE_KEY_SHARE))
+	var done := Rect2(Vector2(keys_x, unload.end.y + key_gap), Vector2(keys_w, keys_h * DONE_KEY_SHARE))
 	var strip := Rect2(pool.position.x, maxf(pool.end.y, bench.end.y) + u * STRIP_GAP_UNITS,
 		bench.end.x - pool.position.x, u * STRIP_UNITS)
 	var matrix := Rect2(strip.position, Vector2(pool.size.x, strip.size.y))
@@ -313,8 +315,8 @@ static func layout(pool: Rect2, u: float, width := 0.0, edge := 0.0, rise := 0.0
 	return {"bench": bench, "board": board, "boards": boards, "bays": bays, "nets": nets, "beds": bays,
 		"sockets": sockets, "plates": plates, "names": plates, "cell": cell, "u": u,
 		"strip": strip, "matrix": matrix, "info": info, "band": band, "sockel": sockel,
-		"windows": windows, "lips": lips, "stubs": stubs, "keys": press.merge(digits).merge(unload).merge(blocks).merge(done),
-		"press": press, "digits": digits, "discharge": unload, "blocks": blocks, "block_keys": block_keys,
+		"windows": windows, "lips": lips, "stubs": stubs, "keys": press.merge(digits).merge(unload).merge(done),
+		"press": press, "digits": digits, "discharge": unload,
 		"done": done, "area": bench.merge(strip).merge(info)}
 
 ## Stellt das Fenster: es deckt Bank ∪ Streifen, Klicks nimmt es nur auf hit_rects().
@@ -332,6 +334,7 @@ func place_layout(computed: Dictionary) -> void:
 	size = area.size
 	_matrix.position = matrix_rect().position - _origin
 	_matrix.size = matrix_rect().size
+	_matrix.set_board_columns(float(_layout.get("matrix_left", -1.0)), cell_size())
 	_info.position = info_rect().position - _origin
 	_info.size = info_rect().size
 	_info.unit_px = float(_layout.get("u", 0.0))
@@ -430,10 +433,6 @@ func digits_rect() -> Rect2:
 func discharge_rect() -> Rect2:
 	return part_rect("discharge")
 
-## Block-Taste k (0 .. BLOCK_KEYS-1).
-func block_key_rect(k: int) -> Rect2:
-	return _pick(_layout.get("block_keys", []), k)
-
 func done_rect() -> Rect2:
 	return part_rect("done")
 
@@ -446,33 +445,39 @@ var choice_locked := false:
 		queue_redraw()
 
 ## Block k auf der Bank wählbar? Nur mit Würfeln, vor der Prägung der Runde und ohne Zeremonie.
-func block_key_enabled(k: int) -> bool:
+func block_enabled(k: int) -> bool:
 	return run != null and not choice_locked and _cer.is_empty() and k >= 0 and k < run.block_count() \
 		and run.press_allowed()
 
-## Anzeige einer Block-Taste: {number, selected, enabled, exists}.
-func block_key_state(k: int) -> Dictionary:
+## Stand eines Blocks für sein Nummernschild am Vorrat: {number, selected, enabled, exists}.
+func block_state(k: int) -> Dictionary:
 	var exists := run != null and k < run.block_count()
-	return {"number": k + 1, "selected": exists and row_of(0) == k, "enabled": block_key_enabled(k),
+	return {"number": k + 1, "selected": exists and row_of(0) == k, "enabled": block_enabled(k),
 		"exists": exists}
 
-## Die Block-Taste unter dem Pixel (-1 = keine).
-func block_key_at(pixel: Vector2) -> int:
-	for k in BLOCK_KEYS:
-		if block_key_rect(k).has_point(pixel):
-			return k
-	return -1
-
-func show_block_key_info(k: int) -> void:
-	var state := block_key_state(k)
-	var sub := BLOCK_KEY_SUB_ON if bool(state["selected"]) \
-		else (BLOCK_KEY_SUB_PICK if bool(state["enabled"]) else BLOCK_KEY_SUB_LOCKED)
-	show_text_info({"title": BLOCK_KEY_TITLE % (k + 1), "sub": sub,
+func show_block_info(k: int) -> void:
+	var state := block_state(k)
+	var sub := BLOCK_INFO_SUB_ON if bool(state["selected"]) \
+		else (BLOCK_INFO_SUB_PICK if bool(state["enabled"]) else BLOCK_INFO_SUB_LOCKED)
+	show_text_info({"title": BLOCK_INFO_TITLE % (k + 1), "sub": sub,
 		"sub_tint": GOLD if bool(state["selected"]) else (MUTED if bool(state["enabled"]) else INVALID_RIM),
-		"body": BLOCK_KEY_BODY})
+		"body": BLOCK_INFO_BODY})
 
 func show_done_info() -> void:
 	show_text_info({"title": DONE_TEXT, "sub": DONE_SUB, "body": DONE_BODY})
+
+## Die Nahsicht steht (scene_root): dann nennt die Ruhe den Weg zurück zum Lager.
+var zoomed := false
+const ZOOM_IN_TEXT := "Doppelklick: näher"
+const ZOOM_OUT_TEXT := "Doppelklick: zurück zum Lager"
+
+## Ob ein Doppelklick hier die Zoomstufe wechselt: nie auf Tasten, Lesern oder gesetzten
+## Stempeln, nie während der Prägung, mit einem Stempel in der Hand nur neben dem Brett.
+func takes_zoom(pixel: Vector2) -> bool:
+	if not _cer.is_empty():
+		return false
+	var kind := String(hit_at(pixel).get("kind", ""))
+	return kind == "" or (kind in ["net", "bay"] and _held.is_empty())
 
 ## Was Klick und Zeiger trägt (Display-Pixel): Brett samt Band, Tasten, Matrix. Unter den Tasten
 ## liegt der Info-Schirm, darum nie die ganze Bank.
@@ -481,7 +486,7 @@ func hit_rects() -> Array[Rect2]:
 	if _layout.is_empty():
 		return out
 	out.append(board_side_rect())
-	for part: String in ["keys", "matrix"]:
+	for part: String in ["press", "digits", "discharge", "done", "matrix"]:
 		out.append(part_rect(part))
 	return out
 
@@ -544,7 +549,8 @@ func show_idle_info() -> void:
 		show_text_info({"title": WorkshopInfoView.IDLE_TITLE, "sub": WAITING_TEXT % store_waiting,
 			"sub_tint": INVALID_RIM, "body": next_step_text()})
 		return
-	show_text_info({"title": WorkshopInfoView.IDLE_TITLE, "body": next_step_text()})
+	show_text_info({"title": WorkshopInfoView.IDLE_TITLE, "body": next_step_text(),
+		"action": "" if not _cer.is_empty() else (ZOOM_OUT_TEXT if zoomed else ZOOM_IN_TEXT)})
 
 ## Alle Leser belegt?
 func readers_full() -> bool:
@@ -578,11 +584,38 @@ func next_step_text() -> String:
 		var pack := held_pack()
 		return STEP_SOUL if pack != null and pack.targets_die() else STEP_PLACE
 	if plan().is_empty():
-		return STEP_CARD
+		return String({"": STEP_CARD, "none": STEP_NO_STAMP, "locked": STEP_LOCKED,
+			"spent": WorkshopInfoView.STEP_SPENT}[idle_block()])
 	if plan_ready():
 		return STEP_READY
 	var err := error_text()
 	return err if err != "" else STEP_PLACE
+
+## Warum hier gerade kein Stempel zu wählen ist: "" (es geht), "locked", "none" oder "spent".
+func idle_block() -> String:
+	if choice_locked:
+		return "locked"
+	var stamps := false
+	var grounded := false
+	if run != null:
+		for pack: Pack in run.owned_packs:
+			stamps = stamps or (pack.charges > 0 and not pack.is_catalyst())
+			grounded = grounded or pack.catalyst_id == Pack.CATALYST_GROUND
+	if run != null and not run.press_allowed() and not (stamps and grounded):
+		return "spent"
+	return "" if stamps else "none"
+
+## Welche Taste ruft: ANWENDEN, sobald der Plan steht, FERTIG, wenn hier nichts mehr zu tun ist;
+## nie beide. Je Bild gefragt, nur ein Wechsel malt neu.
+func key_state() -> Dictionary:
+	var block := idle_block()
+	var press := plan_ready() or not _cer.is_empty()
+	var state := {"press": press, "done": not press and plan().is_empty() and _held.is_empty() and block != "",
+		"block": block}
+	if state != _keys_drawn:
+		_keys_drawn = state
+		queue_redraw()
+	return state
 
 # --- ZUSTAND ------------------------------------------------------------------------------
 
@@ -1638,6 +1671,23 @@ func ghost_area() -> Dictionary:
 	return {"board": int(h["board"]), "cells": cells, "valid": bool(h["valid"]),
 		"tint": StampStoreView.pack_tint(pack)}
 
+## Die FLÄCHEN der gehefteten Stempel in Legefolge: [{cells, tint}]; unter dem Zeiger nur dessen.
+func pin_areas() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if not _cer.is_empty() or run == null:
+		return out
+	for entry in laid():
+		var pack := run.pack_by_uid(int(entry["uid"]))
+		if pack == null or String(entry["seat"]) != GameRun.PRESS_SEAT_BOARD \
+				or (_focus_uid >= 0 and int(entry["uid"]) != _focus_uid):
+			continue
+		out.append({"cells": (entry["cells"] as Array).duplicate(), "tint": StampStoreView.pack_tint(pack)})
+	return out
+
+## Führt der Spieler gerade einen Stempel? Dann treten Vorrat und nicht getroffene Platten zurück.
+func aiming() -> bool:
+	return _cer.is_empty() and not _held.is_empty()
+
 ## Die Seite (col, row) auf Brett board: {face, die, value, changed, under}; under = Tönung des
 ## angedockten Stempels darüber (null = keiner).
 func face_state(board: int, col: int, row: int) -> Dictionary:
@@ -1872,9 +1922,6 @@ func hit_at(pixel: Vector2) -> Dictionary:
 		return {"kind": "digits", "index": 0}
 	if discharge_available() and discharge_rect().has_point(pixel):
 		return {"kind": "discharge", "index": 0}
-	var block := block_key_at(pixel)
-	if block >= 0:
-		return {"kind": "block", "index": block}
 	if done_rect().has_point(pixel):
 		return {"kind": "done", "index": 0}
 	return {}
@@ -1894,12 +1941,6 @@ func click(pixel: Vector2) -> bool:
 		return true
 	if kind == "discharge":
 		set_discharge(not discharge)
-		return true
-	if kind == "block":
-		if block_key_enabled(int(hit["index"])):
-			block_chosen.emit(int(hit["index"]))
-		else:
-			deny("block")
 		return true
 	if kind == "done":
 		done_pressed.emit()
@@ -1971,72 +2012,45 @@ func _draw_keys(font: Font) -> void:
 	var press := press_rect()
 	var ready := plan_ready()
 	var title := press_title()
-	var sub := error_text() if not plan().is_empty() else STEP_CARD
+	var keys := key_state()
+	var sub := KEY_INVALID
+	if plan().is_empty():
+		sub = String({"": KEY_PICK, "none": KEY_NO_STAMP, "locked": KEY_LOCKED,
+			"spent": KEY_SPENT}[keys["block"]])
 	if not _cer.is_empty():
 		var at := ceremony_progress()
 		title = RUNNING_TEXT % [at.x, at.y]
-		sub = SKIP_TEXT
+		sub = KEY_SKIP
 	elif ready:
 		sub = PRESS_READY % [_laid.size(), blocks_text()]
 		if discharge_count() > 0:
-			sub = PRESS_DISCHARGE % [discharge_count(), discharge_blocks_text()]
-	var accent := (VIOLET if discharging() or discharge else GOLD) if ready or not _cer.is_empty() else MUTED
+			sub = PRESS_DISCHARGE % discharge_count()
+	var accent := (VIOLET if discharging() or discharge else GOLD) if bool(keys["press"]) else Color(MUTED, KEY_IDLE)
 	var title_px := _fit(font, title, press.size.x * 0.9, maxi(10, int(press.size.y * 0.36)))
 	draw_string(font, _local(press).position + Vector2(0.0, press.size.y * 0.48), title,
 		HORIZONTAL_ALIGNMENT_CENTER, press.size.x, title_px, accent)
-	var sub_px := _fit(font, sub, press.size.x * 0.9, maxi(8, int(press.size.y * 0.17)))
-	draw_string(font, _local(press).position + Vector2(0.0, press.size.y * 0.8), sub,
+	var sub_px := _fit(font, sub, press.size.x * 0.9, maxi(8, int(press.size.y * KEY_SUB_SHARE)))
+	draw_string(font, _local(press).position + Vector2(0.0, press.size.y * 0.82), sub,
 		HORIZONTAL_ALIGNMENT_CENTER, press.size.x, sub_px, INK if ready else MUTED)
 	var key := digits_rect()
 	var tone := TOGGLE_ON if _digits else MUTED
-	var px := _fit(font, DIGITS_TEXT, key.size.x * 0.9, maxi(8, int(key.size.y * 0.36)))
-	draw_string(font, _local(key).position + Vector2(0.0, key.size.y * 0.48), DIGITS_TEXT,
-		HORIZONTAL_ALIGNMENT_CENTER, key.size.x, px, tone)
-	var digits_sub := DIGITS_SUB_ON if _digits else DIGITS_SUB_OFF
-	var digits_px := _fit(font, digits_sub, key.size.x * 0.9, maxi(8, int(key.size.y * 0.22)))
-	draw_string(font, _local(key).position + Vector2(0.0, key.size.y * 0.82), digits_sub,
-		HORIZONTAL_ALIGNMENT_CENTER, key.size.x, digits_px, Color(tone, 0.8))
+	_draw_word(font, key, DIGITS_TEXT, tone)
 	if discharge_available():
 		_draw_discharge_key(font)
-	_draw_block_keys(font)
-	var done := done_rect()
-	var done_px := _fit(font, DONE_TEXT, done.size.x * 0.9, maxi(8, int(done.size.y * 0.4)))
-	draw_string(font, _local(done).position + Vector2(0.0, done.size.y * 0.5), DONE_TEXT,
-		HORIZONTAL_ALIGNMENT_CENTER, done.size.x, done_px, GOLD)
-	var done_sub_px := _fit(font, DONE_SUB, done.size.x * 0.9, maxi(8, int(done.size.y * 0.22)))
-	draw_string(font, _local(done).position + Vector2(0.0, done.size.y * 0.84), DONE_SUB,
-		HORIZONTAL_ALIGNMENT_CENTER, done.size.x, done_sub_px, Color(MUTED, 0.9))
+	_draw_word(font, done_rect(), DONE_TEXT, GOLD if bool(keys["done"]) else INK)
 
-## Die Block-Leiste: die Ziffer je Block, der auf der Bank gold hinterlegt.
-func _draw_block_keys(font: Font) -> void:
-	for k in BLOCK_KEYS:
-		var key := block_key_rect(k)
-		var state := block_key_state(k)
-		if key.size.x <= 0.0 or not bool(state["exists"]):
-			continue
-		var selected := bool(state["selected"])
-		if selected:
-			draw_rect(_local(key), Color(GOLD, 0.28))
-		var tone := GOLD if selected else (INK if bool(state["enabled"]) else MUTED)
-		var text := str(int(state["number"]))
-		var px := _fit(font, text, key.size.x * 0.8, maxi(8, int(key.size.y * 0.62)))
-		var base := key.size.y * 0.5 + float(px) * 0.36
-		draw_string(font, _local(key).position + Vector2(0.0, base), text,
-			HORIZONTAL_ALIGNMENT_CENTER, key.size.x, px, tone)
+## EIN Wort mittig auf einer kleinen Taste.
+func _draw_word(font: Font, key: Rect2, text: String, tone: Color) -> void:
+	var px := _fit(font, text, key.size.x * 0.9, maxi(8, int(key.size.y * KEY_WORD_SHARE)))
+	draw_string(font, _local(key).position + Vector2(0.0, key.size.y * 0.5 + float(px) * 0.36), text,
+		HORIZONTAL_ALIGNMENT_CENTER, key.size.x, px, tone)
 
 ## ENTLADEN in derselben Schrift wie ENDZIFFER: violett, solange es an ist.
 func _draw_discharge_key(font: Font) -> void:
 	var key := discharge_rect()
 	var locked := not discharge and discharge_lock() != ""
 	var tone := VIOLET if discharge else (INVALID_RIM if locked else MUTED)
-	var px := _fit(font, DISCHARGE_TEXT, key.size.x * 0.9, maxi(8, int(key.size.y * 0.36)))
-	draw_string(font, _local(key).position + Vector2(0.0, key.size.y * 0.48), DISCHARGE_TEXT,
-		HORIZONTAL_ALIGNMENT_CENTER, key.size.x, px, tone)
-	var sub := DISCHARGE_SUB_ON % discharge_cost() if discharge \
-		else (DISCHARGE_SUB_LOCKED if locked else DISCHARGE_SUB_OFF)
-	var sub_px := _fit(font, sub, key.size.x * 0.9, maxi(8, int(key.size.y * 0.22)))
-	draw_string(font, _local(key).position + Vector2(0.0, key.size.y * 0.82), sub,
-		HORIZONTAL_ALIGNMENT_CENTER, key.size.x, sub_px, Color(tone, 0.8))
+	_draw_word(font, key, DISCHARGE_TEXT, tone)
 
 ## Größter Grad bis start, bei dem text in width paßt.
 static func _fit(font: Font, text: String, width: float, start: int) -> int:

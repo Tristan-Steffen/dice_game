@@ -519,7 +519,8 @@ func test_recursion_plan_is_mirrored_by_every_run() -> void:
 
 const SWEEP_CHARMS := [Charm.RABBITS_FOOT, Charm.ECHO_CHAMBER, Charm.WATERFALL, Charm.DOUBLE_BOTTOM,
 	Charm.EQUALIZER, Charm.FULL_COUNTER, Charm.METRONOME, Charm.SIX_PACK, Charm.PROTECTION_MONEY]
-const SWEEP_SOULS := [Essence.ARGON, Essence.XENON, Essence.OXYGEN, Essence.FIREDAMP, Essence.NITROGEN]
+const SWEEP_SOULS := [Essence.ARGON, Essence.XENON, Essence.OXYGEN, Essence.FIREDAMP, Essence.NITROGEN,
+	Essence.QUINTESSENCE, Essence.VARNISH]
 const SWEEP_MATERIALS := ["", "", DieMaterial.RUBY, DieMaterial.AMBER, DieMaterial.GLASS, DieMaterial.BONE,
 	DieMaterial.GOLD, DieMaterial.COPPER, DieMaterial.QUARTZ, DieMaterial.QUARTZ]
 
@@ -606,7 +607,7 @@ func test_breakdown_total_matches_scoring_for_random_rigs() -> void:
 		# Dieselbe Verschachtelung im Nehmen: Zündungs-Plan und Würfel enden wie die Schrittliste.
 		var shape := DiceScoring.hand_shape(key, dice, ids, ctx)
 		var chip := ComboPartEffects.merged_chip(parts, ComboPartEffects.chain_keys(parts, key, []), 0)
-		var sets := DiceScoring.essence_sets_in(ctx)
+		var sets := DiceScoring.counted_essences(ctx, shape["order"], ids)
 		var money_plan := MaterialEffects.plan_activation_money(defs, faces, mats, shape["scored"], ids,
 			int(shape["echo_slot"]), sets, shape["order"], false, int(ctx[DiceScoring.CTX_HANDS_TAKEN]),
 			shape["participating"], chip, bd["rig"])

@@ -3,7 +3,7 @@ extends GutTest
 var body: ShopPlaceBody
 
 func _info(sold := false, closed := false) -> Dictionary:
-	return {"word": "KARTEN", "price": "$10", "price_color": CasinoStyle.MONEY,
+	return {"word": "ZAHLEN", "price": "$10", "price_color": CasinoStyle.MONEY,
 		"affordable": true, "sold": sold, "closed": closed, "tint": Color("#50fa7b")}
 
 func before_each() -> void:
@@ -16,7 +16,7 @@ func test_an_offer_stands_open_and_names_its_lane() -> void:
 	body.settle_hard()
 	assert_eq(body.shut(), 0.0, "das Tor steht offen")
 	assert_eq(body.slats_shown(), 0, "keine Lamelle über der Mulde")
-	assert_eq(body.sign_lines(), ["KARTEN", "$10"] as Array[String])
+	assert_eq(body.sign_lines(), ["ZAHLEN", "$10"] as Array[String])
 	var face := (body.get_node("Schildbild") as Node3D)
 	assert_lt(face.position.x, -2.0, "das Schild liegt VOR der Wanne")
 	var bahn := face.get_node("Bahn") as Label3D
@@ -65,21 +65,20 @@ func test_restock_without_reopen_stays_shut() -> void:
 ## Kein Paket ragt durch das geschlossene Tor: gemessen am echten Modell, wie der Laden es legt.
 func test_no_pack_reaches_through_the_gate() -> void:
 	var s := CardPackView.BODY_SCALE
-	var rest := -CardPackView.RAW_DEPTH * s
 	var hulls: Array[CardPackView] = []
 	for sort in [CardPack.SORT_NUMBER, CardPack.SORT_MATERIAL, CardPack.SORT_SPECIAL]:
 		var hull := CardPackView.new()
 		add_child_autofree(hull)
-		hull.setup_pack(sort, CardPack.QUALITY_ROYAL, null)
+		hull.setup_pack(sort, Pack.RARITY_LEGENDARY)
 		hulls.append(hull)
 	var case := CardPackView.new()
 	add_child_autofree(case)
-	case.setup_pack(CardPack.SORT_SOUL, CardPack.QUALITY_ROYAL, null)
+	case.setup_pack(CardPack.SORT_SOUL, Pack.RARITY_LEGENDARY)
 	hulls.append(case)
 	for hull in hulls:
 		hull.rotation.y = -PI / 2.0
 		hull.set_body_scale(s)
-		hull.lie_on_glass(Vector3(0.0, rest, 0.0))
+		hull.lie_on_glass(Vector3.ZERO)
 	await wait_frames(1)
 	for hull in hulls:
 		for child in hull.find_children("*", "VisualInstance3D", true, false):

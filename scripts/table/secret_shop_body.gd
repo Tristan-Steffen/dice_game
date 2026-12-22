@@ -3,7 +3,7 @@ extends Node3D
 ## Der Körper der THEKE (2026-12-08, Plan docs/plan_laden_theke.md; Haut „A · Graphit“ und
 ## Schubfächer aus dem Schwarzmarkt vom 2026-11-26): hinten das GEHÄUSE als Pult mit SCHRÄGEM
 ## Schirm (INFO-DISPLAY links, Tasten NACHSCHUB, Schloß, FERTIG rechts), vorn die THEKENLEISTE
-## mit der Gravur „UNTER DER THEKE“ und den Kontakten der Hub-Ader, darunter zwei SCHUBFÄCHER
+## mit der Gravur „UNTER DER THEKE“ und den Kontakten der Hub-Ader, darunter drei SCHUBFÄCHER
 ## zum Spieler hin. Die Wannen des Regals dazwischen sind eigene Geräte (ShopPlaceBody).
 ## Ursprung = Stationsmitte auf dem Tisch, lokal +X = Bild-oben, +Z = Bild-rechts.
 ## Eingefahren liegt ein Fach hinter der Thekenleiste: was dahinter läge, schneidet der
@@ -95,14 +95,14 @@ var _mat := {}
 var _look := {}
 
 ## Der Stand je Fach: 0 = eingefahren, 1 = ausgefahren.
-var _share: Array[float] = [0.0, 0.0]
-var _want_key: Array[String] = ["", ""]
-var _want_open: Array[bool] = [false, false]
-var _ware: Array[Node3D] = [null, null]
-var _ware_key: Array[String] = ["", ""]
-var _ware_kind: Array[String] = ["", ""]
-var _want_ware: Array = [null, null]
-var _tweens: Array = [null, null]
+var _share: Array[float] = []
+var _want_key: Array[String] = []
+var _want_open: Array[bool] = []
+var _ware: Array[Node3D] = []
+var _ware_key: Array[String] = []
+var _ware_kind: Array[String] = []
+var _want_ware: Array = []
+var _tweens: Array = []
 var _hovered := -1
 var _writes := 0
 var _travel := 9.2
@@ -138,12 +138,12 @@ func setup(parts: Dictionary) -> void:
 	_key_nodes.clear()
 	_key_halves.clear()
 	_key_caps.clear()
-	_ware = [null, null]
-	_ware_key = ["", ""]
-	_ware_kind = ["", ""]
-	_want_key = ["", ""]
-	_want_open = [false, false]
-	_share = [0.0, 0.0]
+	for i in _tweens.size():
+		_kill(i)
+	# Frisch gefüllt: je Fach ein leerer, eingefahrener Stand.
+	for list: Array in [_ware, _ware_key, _ware_kind, _want_key, _want_open, _want_ware, _share, _tweens]:
+		list.clear()
+		list.resize(BAYS)
 	_look = LOOK
 	var housing: Rect2 = parts["housing"]
 	var leiste: Rect2 = parts["leiste"]
@@ -306,7 +306,7 @@ static func spawn_ware(kind: String, item: Variant, host: Node) -> Node3D:
 			var hull := CardPackView.new()
 			hull.name = "SeelenPaket"
 			host.add_child(hull)
-			hull.setup_pack(CardPack.SORT_SOUL, card_pack.quality)
+			hull.setup_pack(CardPack.SORT_SOUL, card_pack.rarity)
 			hull.rotation.y = -PI / 2.0
 			return hull
 		GameRun.KIND_PART:
@@ -768,19 +768,19 @@ func _build_counter_key(key: String, rect: Rect2) -> void:
 	_key_prices_top[key] = price
 	if key == "key_lock":
 		label.visible = false
-		_lock_open = _padlock(node, "SchlossOffen", true)
-		_lock_shut = _padlock(node, "SchlossZu", false)
+		_lock_open = padlock(node, "SchlossOffen", true, Vector3(-0.15, KEY_LIFT + 0.012, 0.0), 1.25, LABEL)
+		_lock_shut = padlock(node, "SchlossZu", false, Vector3(-0.15, KEY_LIFT + 0.012, 0.0), 1.25, LABEL)
 
 ## Ein Vorhängeschloß flach auf der Kappe (+x = Bild-oben); offen steht der Bügel rechts frei.
-func _padlock(host: Node3D, part: String, open: bool) -> Node3D:
+static func padlock(host: Node3D, part: String, open: bool, at: Vector3, grow: float, ink: Color) -> Node3D:
 	const BAR := 0.08
 	const WIDE := 0.5
 	var node := Node3D.new()
 	node.name = part
-	node.position = Vector3(-0.15, KEY_LIFT + 0.012, 0.0)
-	node.scale = Vector3.ONE * 1.25
+	node.position = at
+	node.scale = Vector3.ONE * grow
 	host.add_child(node)
-	var look := StationParts.lit(LABEL)
+	var look := StationParts.lit(ink)
 	StationParts.box(node, "Koerper", Vector3(0.42, 0.012, WIDE), Vector3.ZERO, look)
 	var lift := 0.14 if open else 0.0
 	var reach := 0.3
@@ -851,7 +851,7 @@ func set_keys(states: Dictionary) -> void:
 					if box.name != "Schluesselloch":
 						((box as MeshInstance3D).material_override as StandardMaterial3D).albedo_color = ink
 
-## Steht das Schloß der Sortiment-Sperre zu?
+## Steht das Schloß der Sperre zu?
 func lock_shown_shut() -> bool:
 	return _lock_shut != null and _lock_shut.visible
 

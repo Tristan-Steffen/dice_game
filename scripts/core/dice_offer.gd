@@ -143,32 +143,22 @@ static func roll_essence_of_rarity(owned_essences: Array[String], rarity: int) -
 
 # --- SEELEN-PAKETE ---------------------------------------------------------------------
 
-## Edel hebt jede Karte mit dieser Chance um eine Seltenheit.
-const SOUL_FINE_LIFT_CHANCE := 0.5
-
-## Die Seltenheiten der Optionen eines Seelen-Pakets: Standard nach ESSENCE_RARITY_WEIGHTS,
-## Edel hebt je Karte mit 50 % um eine Stufe, Royal garantiert eine ab episch, das
-## Hinterzimmer würfelt ab selten; lift (Seelenmarkt) hebt danach jede Karte.
-static func soul_pack_rarities(card_pack: CardPack, lift: int = 0,
-		rng: RandomNumberGenerator = null) -> Array[int]:
+## Die Seltenheiten der Optionen eines Seelen-Pakets: eine in der Seltenheit des Pakets, zwei
+## höchstens so selten; das Hinterzimmer würfelt alle drei ab selten.
+static func soul_pack_rarities(card_pack: CardPack, rng: RandomNumberGenerator = null) -> Array[int]:
 	var out: Array[int] = []
-	var floor_rarity := int(Essence.Rarity.RARE) if card_pack.secret else int(Essence.Rarity.COMMON)
 	for i in CardPack.OPTIONS:
-		var rarity := _roll_rarity(floor_rarity, rng)
-		if not card_pack.secret and card_pack.quality == CardPack.QUALITY_FINE \
-				and _unit(rng) < SOUL_FINE_LIFT_CHANCE:
-			rarity += 1
-		out.append(rarity)
-	if not card_pack.secret and card_pack.quality == CardPack.QUALITY_ROYAL \
-			and out.max() < int(Essence.Rarity.EPIC):
-		out[mini(int(_unit(rng) * out.size()), out.size() - 1)] = _roll_rarity(int(Essence.Rarity.EPIC), rng)
-	for i in out.size():
-		out[i] = mini(out[i] + maxi(lift, 0), int(Essence.Rarity.LEGENDARY))
+		if card_pack.secret:
+			out.append(_roll_rarity(int(Essence.Rarity.RARE), int(Essence.Rarity.LEGENDARY), rng))
+		elif i == 0:
+			out.append(card_pack.rarity)
+		else:
+			out.append(_roll_rarity(int(Essence.Rarity.COMMON), card_pack.rarity, rng))
 	return out
 
 ## Die drei Seelen-Karten eines Seelen-Pakets: ohne Dublette, kein Unikat aus owned und
 ## keines zweimal. owned = GameRun.owned_essence_ids (Würfel UND Karten).
-static func roll_soul_cards(card_pack: CardPack, owned: Array[String], lift: int = 0,
+static func roll_soul_cards(card_pack: CardPack, owned: Array[String],
 		rng: RandomNumberGenerator = null) -> Array[Pack]:
 	var out: Array[Pack] = []
 	if card_pack == null:
@@ -176,7 +166,7 @@ static func roll_soul_cards(card_pack: CardPack, owned: Array[String], lift: int
 	var taken: Array[String] = owned.duplicate()
 	var chosen: Array[String] = []
 	var floor_rarity := int(Essence.Rarity.RARE) if card_pack.secret else int(Essence.Rarity.COMMON)
-	for rarity in soul_pack_rarities(card_pack, lift, rng):
+	for rarity in soul_pack_rarities(card_pack, rng):
 		var soul := _soul_for(rarity, floor_rarity, card_pack.secret, taken, chosen, rng)
 		if soul == "":
 			continue
@@ -184,7 +174,7 @@ static func roll_soul_cards(card_pack: CardPack, owned: Array[String], lift: int
 		if Essence.by_id(soul).unique:
 			taken.append(soul)
 		out.append(Pack.essence_card(soul))
-	return out
+	return CardPack.shuffled(out, rng)
 
 ## Eine handelbare Seele GENAU dieser Seltenheit, kein Unikat aus owned ("" = keine).
 static func roll_tradeable_soul(owned: Array[String], rarity: int,
@@ -222,20 +212,17 @@ static func _soul_for(rarity: int, floor_rarity: int, secret: bool, taken: Array
 			return pool[mini(int(_unit(rng) * pool.size()), pool.size() - 1)].id
 	return ""
 
-## Eine Seltenheit nach ESSENCE_RARITY_WEIGHTS, ab floor_rarity.
-static func _roll_rarity(floor_rarity: int, rng: RandomNumberGenerator) -> int:
+## Eine Seltenheit nach ESSENCE_RARITY_WEIGHTS zwischen least und most.
+static func _roll_rarity(least: int, most: int, rng: RandomNumberGenerator) -> int:
 	var total := 0.0
-	for key in ESSENCE_RARITY_WEIGHTS:
-		if int(key) >= floor_rarity:
-			total += float(ESSENCE_RARITY_WEIGHTS[key])
+	for rarity in range(least, most + 1):
+		total += float(ESSENCE_RARITY_WEIGHTS[rarity])
 	var pick := _unit(rng) * total
-	for key in ESSENCE_RARITY_WEIGHTS:
-		if int(key) < floor_rarity:
-			continue
-		pick -= float(ESSENCE_RARITY_WEIGHTS[key])
+	for rarity in range(least, most + 1):
+		pick -= float(ESSENCE_RARITY_WEIGHTS[rarity])
 		if pick < 0.0:
-			return int(key)
-	return int(Essence.Rarity.LEGENDARY)
+			return rarity
+	return most
 
 static func _unit(rng: RandomNumberGenerator) -> float:
 	return rng.randf() if rng != null else randf()

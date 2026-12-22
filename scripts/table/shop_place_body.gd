@@ -1,7 +1,7 @@
 class_name ShopPlaceBody
 extends Node3D
 ## Eine WANNE des Regals als festes GERÄT (Charm- und Paket-Platz der Theke): vorn das
-## SCHILD (Bahn links, Lampe mittig, Preis bzw. Zustand rechts), dahinter der Lack-Kragen um
+## SCHILD (Bahn oder Name links, Preis bzw. Zustand rechts), dahinter der Lack-Kragen um
 ## die Mulde, hinten der TORKASTEN, aus dem ein ROLLTOR fährt: BÜNDIG auf dem Kragen flach
 ## nach vorn bis an die Muldenkante. Die Ware steht darunter versenkt im SCHACHT (well_depth).
 ## Gewechselt wird unter dem geschlossenen Tor (restock); im Tisch öffnet sich nichts.
@@ -15,7 +15,7 @@ const BOX_DEPTH := 0.2           # Torkasten hinter der Mulde
 const TOP_AIR := 0.08            # Tor über der höchsten Ware
 const WELL_WALL := 0.03
 const WELL_FLOOR := Color(0.03, 0.032, 0.045)
-## Was die Modelle über ihr Nennmaß ragen (gemessen: Kassettenfach 0,131 Welt, Steinhülle 0,096).
+## Luft über dem Nennmaß der höchsten Ware.
 const WARE_PROUD := 0.14
 const SIGN_HEIGHT := 0.16
 const SLAT_PITCH := 0.3
@@ -28,6 +28,7 @@ const AMBER := Color("#ff9d3c")
 const GREY := Color("#8a90a8")
 const CYAN := Color("#7fd8ff")
 const PALE := Color("#c9d2ec")
+const LOCK_GROW := 0.85
 const BUSY_TEXT := "NACHSCHUB"
 const SOLD_TEXT := "VERKAUFT"
 const CLOSED_TEXT := "ZU"
@@ -144,8 +145,8 @@ func setup(plate_size: Vector2, pad: Rect2, sign_depth := 1.0, gate_top := -1.0)
 
 # --- Das Schild ---------------------------------------------------------------------
 
-## Der Inhalt des Schilds ({word, line, price, price_color, affordable, sold, closed, state, tint, lamp,
-## word_share}). line = zweite Zeile unter dem Wort; state ersetzt jeden Zustandstext. Gebaut wird nur,
+## Der Inhalt des Schilds ({word, line, price, price_color, affordable, sold, closed, state, tint,
+## word_tint, word_share, locked}). locked = goldenes Schloß vor dem Wort. line = zweite Zeile unter dem Wort; state ersetzt jeden Zustandstext. Gebaut wird nur,
 ## was sich ändert.
 func show_sign(info: Dictionary) -> void:
 	if info == _info or _face == null:
@@ -210,6 +211,11 @@ func _write_face() -> void:
 		color = AMBER
 	elif sold:
 		color = GREY
+	if bool(_info.get("locked", false)) and not sold:
+		var tall := _info.has("effect")
+		var grow := LOCK_GROW * (0.7 if tall else 1.0)
+		var up := _sign_depth * 0.36 if tall else -0.12
+		SecretShopBody.padlock(_face, "Schloss", false, Vector3(up, 0.012, left + 0.27 * grow), grow, CasinoStyle.GOLD)
 	if word != "" and line != "" and _info.has("effect") and not sold:
 		_write_tall_face(word, line, String(_info["effect"]), text, color, tint, lit, room)
 		return
@@ -225,17 +231,22 @@ func _write_face() -> void:
 		_label("Zeile", line, left, size, tint if lit else GREY, HORIZONTAL_ALIGNMENT_LEFT, room, -row)
 		return
 	if word != "":
-		_label("Bahn", word, left, height * 0.8, PALE if lit else GREY,
-			HORIZONTAL_ALIGNMENT_LEFT, room * share)
-	if text != "" and word == "" and _info.get("lamp") == null:
+		var ink: Color = _info.get("word_tint", PALE)
+		_label("Bahn", word, left + _lock_room(), height * 0.8, ink if lit else GREY,
+			HORIZONTAL_ALIGNMENT_LEFT, room * share - _lock_room())
+	if text != "" and word == "":
 		_label("Preis", text, 0.0, height * 0.8, color, HORIZONTAL_ALIGNMENT_CENTER, room)
 	elif text != "":
 		_label("Preis", text, right, height, color, HORIZONTAL_ALIGNMENT_RIGHT,
 			room * minf(0.4, 0.96 - share))
-	var lamp: Variant = _info.get("lamp")
-	if lamp is Color:
-		StationParts.cyl(_face, "Lampe", 0.13, 0.02, Vector3(0.0, 0.01, 0.0),
-			StationParts.lit((lamp as Color) if lit else (lamp as Color) * 0.3), 16)
+
+## So weit rückt das Wort hinter das Schloß.
+func _lock_room() -> float:
+	return LOCK_GROW * (0.5 if _info.has("effect") else 0.72) if bool(_info.get("locked", false)) else 0.0
+
+## Trägt das Schild das Schloß einer gesperrten Ware?
+func lock_shown() -> bool:
+	return _face != null and _face.has_node("Schloss")
 
 ## Das hohe Schild: oben Wort und Preis, darunter die Zeile in der Farbe der Ware, dann die Wirkung umbrochen.
 func _write_tall_face(word: String, line: String, effect: String, text: String, color: Color, tint: Color,
@@ -247,7 +258,8 @@ func _write_tall_face(word: String, line: String, effect: String, text: String, 
 	var price_wide := 0.0
 	if text != "":
 		price_wide = _label("Preis", text, room * 0.5, size * 1.05, color, HORIZONTAL_ALIGNMENT_RIGHT, room * 0.45, top)
-	_label("Bahn", word, left, size, PALE if lit else GREY, HORIZONTAL_ALIGNMENT_LEFT, room - price_wide - 0.2, top)
+	_label("Bahn", word, left + _lock_room(), size, PALE if lit else GREY, HORIZONTAL_ALIGNMENT_LEFT,
+		room - price_wide - 0.2 - _lock_room(), top)
 	var row := top - size * 1.45
 	_label("Zeile", line, left, size * 1.1, tint if lit else GREY, HORIZONTAL_ALIGNMENT_LEFT, room, row)
 	var body_top := row - size * 0.95
@@ -428,7 +440,7 @@ func _slat_at(u: float) -> Transform3D:
 ## Die Oberkante des höchsten liegenden Pakets über dem Tisch.
 static func ware_top() -> float:
 	var s := CardPackView.BODY_SCALE
-	return CardPackView.lying_height(s) + WARE_PROUD - CardPackView.RAW_DEPTH * s
+	return CardPackView.lying_height(s) + WARE_PROUD
 
 ## Lamellen über der Mulde (kopflos liest die MultiMesh nichts zurück).
 func slats_shown() -> int:

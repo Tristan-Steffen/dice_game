@@ -70,9 +70,9 @@ func _steps() -> Array:
 			func() -> bool: return true],
 		["4_karten_3", func() -> void:
 			pcv._on_slot_hover(2, false)
-			card.call(CardPack.SORT_NUMBER, CardPack.QUALITY_STANDARD),
+			card.call(CardPack.SORT_NUMBER, Pack.RARITY_COMMON),
 			func() -> bool: return _shows(PackChoiceView.MODE_CARDS, 3)],
-		["5_karten_5", func() -> void: card.call(CardPack.SORT_MATERIAL, CardPack.QUALITY_ROYAL),
+		["5_karten_5", func() -> void: card.call(CardPack.SORT_MATERIAL, Pack.RARITY_LEGENDARY),
 			func() -> bool: return _shows(PackChoiceView.MODE_CARDS, 3)],
 		["6_karten_5_hover", func() -> void: pcv._on_slot_hover(1, true),
 			func() -> bool: return true],

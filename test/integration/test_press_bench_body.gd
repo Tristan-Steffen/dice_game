@@ -75,7 +75,7 @@ func test_settle_hard_rewrites() -> void:
 	var before := body.writes()
 	body.settle_hard()
 	body.seat(_state())
-	assert_eq(body.writes(), before + body.bay_count() + body.reader_count() + 1, "dazu die Taste ENTLADEN")
+	assert_eq(body.writes(), before + body.bay_count() + body.reader_count() + 2, "dazu ENTLADEN und der Ruf der Tasten")
 
 ## Der Würfel-Geist einer Seelen-Stempel färbt die Fassung; nur der Wechsel schreibt.
 func test_the_soul_preview_tints_the_socket() -> void:
@@ -155,6 +155,26 @@ func test_the_discharge_key_stands_only_with_the_expansion() -> void:
 	assert_eq(body.discharge_key_state(), {"shown": true, "on": false})
 	body.seat({"bays": [], "readers": [], "discharge_key": {"shown": true, "on": true}})
 	assert_true(bool(body.discharge_key_state()["on"]), "an leuchtet sie violett")
+
+func test_each_pinned_stamp_keeps_its_outline() -> void:
+	var cells: Array[Vector2i] = [Vector2i(0, 0), Vector2i(1, 0)]
+	var state := _state()
+	state["pins"] = [{"cells": cells, "tint": Color.GREEN}, {"cells": [Vector2i(3, 3)], "tint": Color.RED}]
+	body.seat(state)
+	assert_eq(body.pin_count(), 2)
+	assert_eq((body.get_node("Brett/Heftungen/Saum0") as MultiMeshInstance3D).multimesh.instance_count, 6)
+	var writes := body.writes()
+	body.seat(state)
+	assert_eq(body.writes(), writes, "derselbe Stand baut nicht neu")
+	state.erase("pins")
+	body.seat(state)
+	assert_null(body.get_node_or_null("Brett/Heftungen"))
+
+func test_only_the_calling_key_shines() -> void:
+	body.seat({"bays": [], "readers": [], "keys": {"press": false, "done": true}})
+	assert_eq(body.key_calls(), {"press": false, "done": true})
+	body.seat({"bays": [], "readers": [], "keys": {"press": true, "done": false}})
+	assert_eq(body.key_calls(), {"press": true, "done": false})
 
 func test_no_row_marks_and_no_gold_fingers() -> void:
 	assert_null(body.find_child("Marke0", true, false))

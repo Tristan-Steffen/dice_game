@@ -19,8 +19,8 @@ const RADON_EYE_BONUS_SHIELDED := 3
 ## Gold-Seite - das Scheidewasser legt seinen kleineren Satz auf die Gold-Seiten
 ## der MITWÜRFEL.
 const NEON_MONEY_PER_DIE := 2
-const SODIUM_MONEY_PER_DIE := 1
-const CYANIDE_PER_GOLD := 2
+const SODIUM_MONEY_PER_DIE := 3
+const CYANIDE_PER_GOLD := 4
 const AQUA_FORTIS_PER_GOLD := 1
 
 ## Grubengas: Basispunkte je Krit, der in dieser Hand VOR seiner Zündung fiel.
@@ -61,7 +61,7 @@ const CUTTING_TORCH_PER_PART := 3
 const BLACK_LIGHT_PER_DIE := 3
 
 ## Lichtsäule: zusätzliche Antritte, die JEDER andere gewertete Würfel gleicher
-## Augenzahl bekommt - der Eisspiegel verdoppelt den Satz.
+## ZIFFER bekommt (wie die Kombination: 16 und 26 gehören zusammen) - der Eisspiegel verdoppelt den Satz.
 const LIGHT_PILLAR_ACTIVATIONS := 2
 const LIGHT_PILLAR_ACTIVATIONS_MIRRORED := 4
 
@@ -75,10 +75,13 @@ const MIDNIGHT_SUN_ACTIVATIONS_POLAR := 2
 ## festen Faktor gegen die gelagerte Energie.
 const CHERENKOV_CRIT := 8.0
 
-## Sternschnuppe und Gammablitz kriten an ihrer ERSTEN Wertung der Runde; der
-## Magnetar löst den Gammablitz von dieser Bedingung.
+## Sternschnuppe und Gammablitz kriten nur in der ERSTEN genommenen Hand der Runde;
+## Meteorit und Magnetar lösen sie davon.
 const SHOOTING_STAR_CRIT := 4.0
 const GAMMA_BURST_CRIT := 10.0
+
+## Vulkanblitz: Krit-Zuschlag je Fumble der Runde.
+const VOLCANIC_PER_FUMBLE := 2
 
 ## Fuchsfeuer: Augen je zwei Würfeln in der Ablage (Pilzgeflecht legt zusätzlich
 ## die Augensumme der Ablage drauf).
@@ -167,7 +170,7 @@ static func essence_repeat_count(slot: int, order: Array[int], sets: Dictionary,
 			return 1
 	return 1 + copies
 
-## Lichtsäule: jeder ANDERE gewertete Würfel mit derselben Augenzahl tritt öfter
+## Lichtsäule: jeder ANDERE gewertete Würfel mit derselben Ziffer tritt öfter
 ## an - der Eisspiegel verdoppelt den Satz. Die Säule selbst geht leer aus.
 static func _light_pillar_activations(slot: int, order: Array[int], sets: Dictionary, charm_ids: Array[String], values: Array[int]) -> int:
 	if slot >= values.size():
@@ -175,7 +178,7 @@ static func _light_pillar_activations(slot: int, order: Array[int], sets: Dictio
 	var rate := LIGHT_PILLAR_ACTIVATIONS_MIRRORED if charm_ids.has(Charm.ICE_MIRROR) else LIGHT_PILLAR_ACTIVATIONS
 	var extra := 0
 	for other in order:
-		if other == slot or other >= values.size() or values[other] != values[slot]:
+		if other == slot or other >= values.size() or values[other] % 10 != values[slot] % 10:
 			continue
 		if set_at(sets, other).has(Essence.LIGHT_PILLAR):
 			extra += rate
@@ -298,14 +301,13 @@ static func ball_crit_bonus(scored: Array[int], sets: Dictionary, charm_ids: Arr
 ## setzt sie, sonst 0 (= kein Krit).
 ## energy: die noch VERFÜGBARE Energie (Tscherenkow verbrennt je Schlag eine,
 ## der Aufrufer zählt herunter - siehe spends_energy).
-## first_scoring: erste Wertung dieses Würfels in der Runde (Sternschnuppe,
-## Gammablitz - der Magnetar löst den Blitz davon).
-## fumbles: Fumbles, mit denen der Vulkanblitz kritet (Runde + Aschewolke).
+## first_hand: erste genommene Hand der Runde (Sternschnuppe, Gammablitz).
+## volcanic: was der Vulkanblitz auf ×1 legt (DiceScoring.volcanic_bonus_in).
 ## first_firing: die ERSTE Zündung dieser Nahme (Würfel-Trigger 0, Seiten-Zündung
 ## 0) - nur die Sternschnuppe fragt danach, ihr Strich fällt genau einmal.
 static func crit_once_for(essence_id: String, value: int, crits_before: int = 0,
 		ball_bonus: int = 0, wild_value: int = 0, charm_ids: Array[String] = [],
-		energy: int = 0, first_scoring: bool = false, fumbles: int = 0,
+		energy: int = 0, first_hand: bool = false, volcanic: int = 0,
 		first_firing: bool = true) -> float:
 	match essence_id:
 		Essence.XENON:
@@ -325,15 +327,15 @@ static func crit_once_for(essence_id: String, value: int, crits_before: int = 0,
 			return CHERENKOV_CRIT if energy > 0 else 1.0
 		Essence.SHOOTING_STAR:
 			# Ein Strich am Himmel: der Würfel löst normal aus, der Krit fällt aber
-			# genau EINMAL - beim ersten Zünden der ersten Wertung der Runde. Der
-			# Meteorit lässt ihn bei JEDER Wertung eintreten, nie öfter als einmal.
+			# genau EINMAL - beim ersten Zünden in der ersten Hand der Runde. Der
+			# Meteorit lässt ihn in JEDER Hand eintreten, nie öfter als einmal.
 			if not first_firing:
 				return 1.0
-			return SHOOTING_STAR_CRIT if (first_scoring or charm_ids.has(Charm.METEORITE)) else 1.0
+			return SHOOTING_STAR_CRIT if (first_hand or charm_ids.has(Charm.METEORITE)) else 1.0
 		Essence.GAMMA_BURST:
-			return GAMMA_BURST_CRIT if (first_scoring or charm_ids.has(Charm.MAGNETAR)) else 1.0
+			return GAMMA_BURST_CRIT if (first_hand or charm_ids.has(Charm.MAGNETAR)) else 1.0
 		Essence.VOLCANIC_LIGHTNING:
-			return maxf(1.0, 1.0 + float(maxi(0, fumbles)))
+			return maxf(1.0, 1.0 + float(maxi(0, volcanic)))
 	return 1.0
 
 ## Zahlt DIESER Schlag Energie? Nur der Tscherenkow, und nur ohne Steuerstab.
@@ -388,12 +390,12 @@ static func all_faces_growth(essence_id: String, charm_ids: Array[String] = [], 
 		return face_growth(essence_id, charm_ids, value)
 	return 0
 
-## Firnis: seine Materialseiten zählen in der WERTUNG eine Stufe höher - nie in der
-## Def, die Nehmen-Effekte rechnen weiter mit der echten Stufe.
+## Firnis: seine Materialseiten zählen in Wertung UND Nehmen eine Stufe höher; die
+## Stufe in der Def bleibt.
 static func level_boost(essence_id: String) -> int:
 	return 1 if essence_id == Essence.VARNISH else 0
 
-## Stufe, mit der die WERTUNG rechnet. Eine nackte Seite bleibt nackt, Stufe 3 bleibt 3.
+## Stufe, mit der gezählt wird. Eine nackte Seite bleibt nackt, Stufe 3 bleibt 3.
 static func boosted_level(level: int, essence_ids: Array[String]) -> int:
 	var boost := level_boost_of(essence_ids)
 	if level <= 0 or boost <= 0:
@@ -408,7 +410,7 @@ static func always_scored(essence_ids: Array[String]) -> bool:
 	return essence_ids.has(Essence.KRYPTON)
 
 static func always_scored_of(sets: Dictionary, slot: int) -> bool:
-	return always_scored(set_at(sets, slot))
+	return always_scored(before_count(set_at(sets, slot)))
 
 ## Die Seiten, die das RÖNTGENLICHT mitwertet: die Gegenseite, einmal je
 ## WÜRFEL-Trigger (ein Argon-Röntgen-Würfel belichtet also zweimal). Keine
@@ -422,19 +424,25 @@ static func essence_link_faces(die: DieDefinition, up_face: int, essence_ids: Ar
 		faces.append(DieDefinition.opposite_face(up_face))
 	return faces
 
+## Die Glied-Seiten, die der ctx mitträgt: auch die der Quintessenz, die sich das
+## Röntgenlicht erst beim Zählen borgt (DiceScoring.counted_ctx siebt).
+static func carried_link_faces(die: DieDefinition, up_face: int) -> Array[int]:
+	if die == null or not [Essence.XRAY, Essence.QUINTESSENCE].has(die.essence_id):
+		return []
+	return essence_link_faces(die, up_face, [Essence.XRAY] as Array[String])
+
 ## Polarlicht: seine Augenzahl gilt der KOMBINATIONSSUCHE als Joker. Die Augen
 ## selbst bleiben die aufgedruckten - der Joker verschiebt nur, WELCHE Kategorie
 ## zutrifft, nie wie viel sie zahlt.
 static func is_wild(essence_id: String) -> bool:
 	return essence_id == Essence.AURORA
 
-## Löschgas: dieser Würfel schluckt jeden Fumble, an dem er beteiligt war -
-## ohne Limit und ohne Preis.
+## Löschgas: dieser Würfel schluckt einen Fumble, an dem er beteiligt war, einmal je Hand.
 static func smothers_farkle(essence_id: String) -> bool:
 	return essence_id == Essence.CARBON_DIOXIDE
 
-## Narbe: ein echter Fumble mit ihm lässt seine obere Seite dauerhaft wachsen.
-const SCAR_GROWTH := 1
+## Narbe: ein echter Fumble mit ihm lässt ALLE seine Seiten dauerhaft wachsen.
+const SCAR_GROWTH := 3
 
 static func scars_on_fumble(essence_id: String) -> bool:
 	return essence_id == Essence.SCAR
@@ -487,25 +495,34 @@ static func bare_die_money_of(essence_ids: Array[String], bare_dice: int,
 ## die Erkennung verlöre ihre Unikat-Annahme.
 const UNCOPYABLE := [Essence.AURORA, Essence.PHOSPHORESCENCE]
 
-## Wirksame Essenz-Mengen je Slot: normal die eigene, für die Quintessenz die
-## eigene PLUS die ihrer direkten Nachbarn (Slot ± 1), mit dem Alkahest
-## (whole_hand) die jedes anderen liegenden Würfels. Einzige Stelle, an der
-## kopiert wird - alle Effekt-Hooks lesen danach nur noch fertige Mengen.
-static func effective_sets(own_by_slot: Dictionary, whole_hand: bool = false) -> Dictionary:
+## Wirksame Essenz-Mengen beim ZÄHLEN: normal die eigene, für die Quintessenz dazu die
+## der Würfel direkt links und rechts in der Zählreihe order, mit dem Alkahest
+## (whole_hand) die der ganzen Reihe. Einzige Stelle, an der kopiert wird. Was VOR dem
+## Zählen gilt (Erkennung, Reihe, Fumble), liest nur die eigene Seele (before_count).
+static func effective_sets(essences: Dictionary, order: Array[int], whole_hand: bool = false) -> Dictionary:
 	var sets := {}
-	for slot in own_by_slot:
-		var own := str(own_by_slot[slot])
-		var effective: Array[String] = []
-		if own != "":
-			effective.append(own)
-		if own == Essence.QUINTESSENCE:
-			for other in own_by_slot:
-				if other == slot or (not whole_hand and absi(int(other) - int(slot)) != 1):
-					continue
-				_borrow_into(effective, str(own_by_slot[other]))
-		if not effective.is_empty():
-			sets[slot] = effective
+	for slot in essences:
+		var own := set_at(essences, slot)
+		if not own.is_empty():
+			sets[slot] = own
+	for k in order.size():
+		if essence_at(essences, order[k]) != Essence.QUINTESSENCE:
+			continue
+		var effective: Array[String] = [Essence.QUINTESSENCE]
+		for other in order.size():
+			if other != k and (whole_hand or absi(other - k) == 1):
+				_borrow_into(effective, essence_at(essences, order[other]))
+		sets[order[k]] = effective
 	return sets
+
+## Die Seelen, die schon VOR dem Zählen gelten: geborgt wird erst in der Reihe.
+static func before_count(essence_ids: Array[String]) -> Array[String]:
+	if essence_ids.has(Essence.QUINTESSENCE):
+		return [Essence.QUINTESSENCE]
+	return essence_ids
+
+static func borrows_whole_hand(charm_ids: Array[String]) -> bool:
+	return charm_ids.has(Charm.ALKAHEST)
 
 ## Nimmt eine fremde Seele in die Menge auf - leere, unkopierbare und schon
 ## enthaltene fallen durch.
@@ -513,10 +530,8 @@ static func _borrow_into(effective: Array[String], borrowed: String) -> void:
 	if borrowed != "" and not UNCOPYABLE.has(borrowed) and not effective.has(borrowed):
 		effective.append(borrowed)
 
-## Wirksame Menge eines Slots ([] = seelenlos). Liest BEIDE Formen: die
-## Mengen-Landkarte (CTX_ESSENCE_SET) und die schlichte Slot -> id-Landkarte
-## (CTX_ESSENCES) - letztere trägt die Identität des Würfels, erstere seine
-## geborgten Seelen. Ein einzelner String zählt als einelementige Menge.
+## Wirksame Menge eines Slots ([] = seelenlos). Liest BEIDE Formen: Slot -> id
+## und Slot -> Menge (die eigene Seele vorn, dahinter die geborgten).
 static func set_at(sets: Dictionary, slot: int) -> Array[String]:
 	var out: Array[String] = []
 	var value: Variant = sets.get(slot, [])
@@ -605,12 +620,12 @@ static func all_faces_growth_of(essence_ids: Array[String], charm_ids: Array[Str
 ## sind verschiedene Schläge (geborgtes Xenon + Kugelblitz ergibt ×3).
 static func crit_of(essence_ids: Array[String], value: int, crits_before: int = 0,
 		ball_bonus: int = 0, wild_value: int = 0, charm_ids: Array[String] = [],
-		energy: int = 0, first_scoring: bool = false, fumbles: int = 0,
+		energy: int = 0, first_hand: bool = false, volcanic: int = 0,
 		first_firing: bool = true) -> float:
 	var factor := 1.0
 	for essence_id in essence_ids:
 		factor *= crit_once_for(essence_id, value, crits_before, ball_bonus, wild_value,
-			charm_ids, energy, first_scoring, fumbles, first_firing)
+			charm_ids, energy, first_hand, volcanic, first_firing)
 	return maxf(1.0, factor)
 
 ## Essenz-id eines Slots aus dem ctx-Dictionary ("" = keine).

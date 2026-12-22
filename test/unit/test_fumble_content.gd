@@ -97,12 +97,13 @@ func test_the_new_charms_are_registered() -> void:
 
 # --- Seelen ------------------------------------------------------------------------
 
-func test_scar_grows_its_up_face_on_a_real_fumble() -> void:
+func test_scar_grows_every_face_on_a_real_fumble() -> void:
 	var die := DieDefinition.standard()
 	die.essence_id = Essence.SCAR
-	var before: int = die.faces[2]
+	var before := die.faces.duplicate()
 	run.scar_fumble_dice([die] as Array[DieDefinition], [2] as Array[int])
-	assert_eq(die.faces[2], before + 1)
+	for k in 6:
+		assert_eq(die.faces[k], before[k] + EssenceEffects.SCAR_GROWTH)
 
 func test_afterburner_fires_once_after_a_fumble() -> void:
 	var part := ComboPart.afterburner()

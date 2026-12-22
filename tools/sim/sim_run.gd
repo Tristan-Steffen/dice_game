@@ -733,7 +733,7 @@ func _pack_id(pack: Resource) -> String:
 	if pack is ModulePack:
 		return "grade%d" % (pack as ModulePack).grade
 	if pack is CardPack:
-		return "%s:q%d" % [(pack as CardPack).sort, (pack as CardPack).quality]
+		return "%s:r%d" % [(pack as CardPack).sort, (pack as CardPack).rarity]
 	return _card_id(pack as Pack)
 
 ## Karten nach Pack-Art: Katalysator, Operator, Sonder-Gravur, Multiplikator, sonst Sorte:Größe.

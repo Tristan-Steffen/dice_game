@@ -83,7 +83,7 @@ func test_the_cherenkov_crit_lands_in_the_score():
 func _cherenkov_double_slam(energy: int, charm_ids: Array[String]) -> Dictionary:
 	var ctx := _soul_ctx(Essence.CHERENKOV)
 	ctx[DiceScoring.CTX_ENERGY] = energy
-	ctx[DiceScoring.CTX_ESSENCE_SET] = {0: _ids([Essence.CHERENKOV])}
+	ctx[DiceScoring.CTX_ESSENCES] = {0: _ids([Essence.CHERENKOV])}
 	var ids := _ids([Charm.PRESSURE_GAUGE])
 	ids.append_array(charm_ids)
 	return ScoreBreakdown.build(PAIR, _d([5, 5]), ids, false, _m(["", ""]), {}, ctx)
@@ -162,15 +162,15 @@ func test_the_volcanic_lightning_crits_with_the_round_fumbles():
 
 func test_the_ash_cloud_adds_the_run_long_counter():
 	var ctx := {DiceScoring.CTX_FUMBLES: 1, DiceScoring.CTX_ASH_FUMBLES: 3}
-	assert_eq(DiceScoring.volcanic_fumbles_in(ctx, NO_CHARMS), 1, "ohne Wolke zählt nur die Runde")
-	assert_eq(DiceScoring.volcanic_fumbles_in(ctx, _ids([Charm.ASH_CLOUD])), 4)
+	assert_eq(DiceScoring.volcanic_bonus_in(ctx, NO_CHARMS), 2, "ohne Wolke zählt nur die Runde, 2 je Fumble")
+	assert_eq(DiceScoring.volcanic_bonus_in(ctx, _ids([Charm.ASH_CLOUD])), 5)
 
 func test_the_volcanic_crit_lands_in_the_score():
 	var ctx := _soul_ctx(Essence.VOLCANIC_LIGHTNING)
 	ctx[DiceScoring.CTX_FUMBLES] = 2
-	assert_eq(_pair_score(NO_CHARMS, ctx), 20 * 2 * 3)
+	assert_eq(_pair_score(NO_CHARMS, ctx), 20 * 2 * 5)
 	ctx[DiceScoring.CTX_ASH_FUMBLES] = 1
-	assert_eq(_pair_score(_ids([Charm.ASH_CLOUD]), ctx), 20 * 2 * 4)
+	assert_eq(_pair_score(_ids([Charm.ASH_CLOUD]), ctx), 20 * 2 * 6)
 
 func test_game_run_counts_the_fumbles_on_both_ledgers():
 	var run := GameRun.new_run()
@@ -182,18 +182,9 @@ func test_game_run_counts_the_fumbles_on_both_ledgers():
 	assert_eq(run.round_fumbles, 0, "der Rundenzähler fängt neu an")
 	assert_eq(run.ash_fumbles, 1, "der run-lange bleibt stehen")
 
-# --- Erstwertung: Sternschnuppe, Gammablitz, Magnetar ------------------------------
+# --- Erste Hand: Sternschnuppe, Gammablitz, Magnetar ------------------------------
 
-func test_game_run_marks_a_die_after_its_first_scoring():
-	var run := GameRun.new_run()
-	var die := DieDefinition.standard()
-	assert_true(run.first_scoring(die))
-	run.note_dice_scored(_defs([die]), _p([0]))
-	assert_false(run.first_scoring(die))
-	run.roll_essence_round_state()
-	assert_true(run.first_scoring(die), "jede Runde ist wieder eine erste")
-
-func test_the_shooting_star_crits_only_on_its_first_scoring():
+func test_the_shooting_star_crits_only_in_the_first_hand():
 	var soul := _ids([Essence.SHOOTING_STAR])
 	assert_almost_eq(EssenceEffects.crit_of(soul, 5, 0, 0, 0, NO_CHARMS, 0, true),
 		EssenceEffects.SHOOTING_STAR_CRIT, 0.0001)
@@ -209,25 +200,12 @@ func test_the_gamma_burst_crits_once_and_the_magnetar_always():
 	assert_almost_eq(EssenceEffects.crit_of(soul, 5, 0, 0, 0, _ids([Charm.MAGNETAR]), 0, false),
 		EssenceEffects.GAMMA_BURST_CRIT, 0.0001, "der Magnetar strahlt ohne Pause")
 
-func test_the_first_scoring_crit_lands_in_the_score():
+func test_the_star_lands_only_in_the_first_hand_of_the_round():
 	var ctx := _soul_ctx(Essence.SHOOTING_STAR)
-	assert_eq(_pair_score(NO_CHARMS, ctx), 40, "eine zweite Wertung zahlt nichts extra")
-	ctx[DiceScoring.CTX_FIRST_SCORING] = {0: true}
 	assert_eq(_pair_score(NO_CHARMS, ctx), 20 * 2 * 4)
-
-func test_the_farkle_comparison_carries_the_first_scoring_snapshot():
-	# Die alte Seite rechnet mit IHREN Marken (vor dem Neuwurf), die neue mit den
-	# aktuellen - genau dafür schnappt scene_root pre_reroll_first_scoring.
-	var new_ctx := {DiceScoring.CTX_ESSENCES: {0: Essence.SHOOTING_STAR}}
-	var old_ctx := {DiceScoring.CTX_ESSENCES: {0: Essence.SHOOTING_STAR},
-		DiceScoring.CTX_FIRST_SCORING: {0: true}}
-	var fresh: int = DiceScoring.best_hand(_d([5, 5]), NO_CHARMS, false, _m(["", ""]), {}, old_ctx)["score"]
-	var used: int = DiceScoring.best_hand(_d([5, 5]), NO_CHARMS, false, _m(["", ""]), {}, new_ctx)["score"]
-	assert_eq(fresh, 20 * 2 * 4)
-	assert_eq(used, 40)
-	# Der Rang entscheidet weiterhin allein: Dreier schlägt Paar, egal wer kritet.
-	assert_true(DiceScoring.is_strictly_better(_d([5, 5, 5]), _d([5, 5]), NO_CHARMS,
-		_m(["", "", ""]), _m(["", ""]), {}, new_ctx, old_ctx))
+	ctx[DiceScoring.CTX_HANDS_TAKEN] = 1
+	assert_eq(_pair_score(NO_CHARMS, ctx), 40, "ab der zweiten Hand bleibt sie dunkel")
+	assert_eq(_pair_score(_ids([Charm.METEORITE]), ctx), 20 * 2 * 4, "der Meteorit löst sie davon")
 
 # --- Sternschnuppe & Meteorit ------------------------------------------------------
 
@@ -253,10 +231,9 @@ func test_the_star_fires_often_but_crits_once():
 	# Echo-Kammer × Nachglühen: vier Zündungen à 5 Augen plus der Mitwürfel -
 	# Basis 35, Mult 2, und GENAU ein Strich ×4.
 	var ctx := _soul_ctx(Essence.SHOOTING_STAR)
-	ctx[DiceScoring.CTX_FIRST_SCORING] = {0: true}
 	var ids := _ids([Charm.ECHO_CHAMBER])
 	assert_eq(DiceScoring.score_category(PAIR, _d([5, 5]), ids, false, _m([DieMaterial.QUARTZ, ""]), {}, ctx), 280)
-	ctx.erase(DiceScoring.CTX_FIRST_SCORING)
+	ctx[DiceScoring.CTX_HANDS_TAKEN] = 1
 	assert_eq(DiceScoring.score_category(PAIR, _d([5, 5]), ids, false, _m([DieMaterial.QUARTZ, ""]), {}, ctx), 70,
 		"die zweite Wertung der Runde kritet nicht mehr")
 	assert_eq(DiceScoring.score_category(PAIR, _d([5, 5]), _ids([Charm.ECHO_CHAMBER, Charm.METEORITE]),
@@ -398,7 +375,6 @@ func test_the_breakdown_mirrors_every_new_source():
 		DiceScoring.CTX_FUMBLES: 1,
 		DiceScoring.CTX_DISCARD_SOULS: 2,
 		DiceScoring.CTX_DISCARD_VALUES: _d([3, 4, 5]),
-		DiceScoring.CTX_FIRST_SCORING: {0: true, 1: true},
 	}
 	var ids := _ids([Charm.STANDBY_LIGHT, Charm.ODOMETER, Charm.BOTTLE_RACK])
 	var dice := _d([5, 5, 5])
@@ -420,7 +396,6 @@ func test_the_breakdown_mirrors_the_midnight_sun_activations():
 
 func test_the_breakdown_mirrors_the_firing_star():
 	var ctx := _soul_ctx(Essence.SHOOTING_STAR)
-	ctx[DiceScoring.CTX_FIRST_SCORING] = {0: true}
 	var ids := _ids([Charm.ECHO_CHAMBER])
 	var breakdown := ScoreBreakdown.build(PAIR, _d([5, 5]), ids, false, _m([DieMaterial.QUARTZ, ""]), {}, ctx)
 	assert_eq(int(breakdown["total"]),

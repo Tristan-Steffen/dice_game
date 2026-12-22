@@ -1,62 +1,48 @@
 class_name ModulePack
 extends Resource
-## Ein MODUL-PAKET des Ladens: von außen nur die SELTENHEITS-STUFE (die Farbe der Schärpe).
+## Ein MODUL-PAKET des Ladens: von außen nur die SELTENHEITS-STUFE.
 ## Darin liegen drei Module, und genau eines darf EINGEBAUT werden.
 
-const GRADE_COMMON := 0
-const GRADE_RARE := 1
-const GRADE_EPIC := 2
-const GRADE_LEGENDARY := 3
-const GRADES := [GRADE_COMMON, GRADE_RARE, GRADE_EPIC, GRADE_LEGENDARY]
-## Die Stufe trägt den Namen und die Farbe der Modul-Seltenheit gleichen Rangs.
-const GRADE_RARITIES := [ComboPart.RARITY_COMMON, ComboPart.RARITY_RARE,
-	ComboPart.RARITY_EPIC, ComboPart.RARITY_LEGENDARY]
-const GRADE_NAMES := ["Gewöhnlich", "Selten", "Episch", "Legendär"]
+## Die Stufe IST eine Seltenheit (Pack.RARITY_*); legendäre Module gibt es nur im Schwarzmarkt.
+const GRADE_COMMON := Pack.RARITY_COMMON
+const GRADE_RARE := Pack.RARITY_RARE
+const GRADE_EPIC := Pack.RARITY_EPIC
+const GRADES := [GRADE_COMMON, GRADE_RARE, GRADE_EPIC]
+## Preis je Stufe. Ungemessen.
+const PRICES := [10, 14, 19]
 
-## Je Stufe die Gewichte der Modul-Seltenheiten (gewöhnlich, selten, episch, legendär).
-const GRADE_WEIGHTS := [[1.0, 0.45, 0.2, 0.08], [0.6, 0.8, 0.35, 0.15],
-	[0.3, 0.7, 0.8, 0.3], [0.15, 0.5, 1.0, 0.6]]
-## Die Stufe hebt den Preis wie die Güte das Würfel-Paket.
-const GRADE_PRICE_FACTORS := [1.0, 1.4, 1.9, 2.6]
-## Grundpreis (Gewöhnlich), × GRADE_PRICE_FACTORS.
-const PRICE := 10
-
-## Laden: Gewichte der Stufen; je Fortschrittsstufe über 1 wandern sie nach oben.
-const SHOP_GRADE_WEIGHTS := [70, 22, 7, 1]
-const SHOP_GRADE_SHIFT := [-5, 2, 2, 1]
+## Laden: Gewichte der Stufen und ihre Verschiebung je Laden-Stufe, gerechnet nach dem besten
+## Modul der alten Pakete.
+const SHOP_GRADE_WEIGHTS := [17, 64, 19]
+const SHOP_GRADE_SHIFT := [-1, -1, 2]
 
 @export var grade: int = GRADE_COMMON
 
 static func make(pack_grade: int) -> ModulePack:
 	var module_pack := ModulePack.new()
-	module_pack.grade = clampi(pack_grade, GRADE_COMMON, GRADE_LEGENDARY)
+	module_pack.grade = clampi(pack_grade, GRADE_COMMON, GRADE_EPIC)
 	return module_pack
 
 static func price_of(pack_grade: int) -> int:
-	return roundi(float(PRICE) * float(GRADE_PRICE_FACTORS[clampi(pack_grade, 0, GRADES.size() - 1)]))
+	return int(PRICES[clampi(pack_grade, 0, PRICES.size() - 1)])
 
 var price: int:
 	get:
 		return price_of(grade)
 
 static func grade_name(pack_grade: int) -> String:
-	return String(GRADE_NAMES[clampi(pack_grade, 0, GRADE_NAMES.size() - 1)])
+	return Pack.rarity_name(pack_grade)
 
-static func grade_rarity(pack_grade: int) -> String:
-	return String(GRADE_RARITIES[clampi(pack_grade, 0, GRADE_RARITIES.size() - 1)])
-
-## Die Farbe der Stufe - dieselbe wie die der Modul-Seltenheit.
-## Die EINE Farbe jedes Modul-Pakets (wie die Sortenfarbe der Karten-Pakete); die Stufe
-## steht als Schärpe darauf.
+## Die EINE Farbe jedes Modul-Pakets (wie die Sortenfarbe der Stempel-Pakete).
 const TINT := Color("#3fb8d6")
 
 static func grade_tint(pack_grade: int) -> Color:
-	return ComboPart.RARITY_COLORS[grade_rarity(pack_grade)]
+	return Pack.rarity_color(pack_grade)
 
 ## "Modul-Paket · Selten" (Gewöhnlich unmarkiert).
 var display_name: String:
 	get:
-		return "Modul-Paket" if grade == GRADE_COMMON else "Modul-Paket · %s" % grade_name(grade)
+		return CardPack.named("Modul-Paket", grade)
 
 ## Die Auskunft der Wahl jedes Modul-Pakets.
 const CHOICE_LINE := "3 Module. Baue 1 ein."
@@ -65,7 +51,8 @@ const CHOICE_LINE := "3 Module. Baue 1 ein."
 static func info_body(module_pack: ModulePack) -> String:
 	if module_pack == null:
 		return ""
-	return "Module für die Steckplätze.\n%s · %s" % [CHOICE_LINE, grade_name(module_pack.grade)]
+	var promise := "Alle %s." if module_pack.grade == GRADE_COMMON else "Eines ist sicher %s."
+	return "%s\n%s" % [promise % grade_name(module_pack.grade), CHOICE_LINE]
 
 # --- Die Auslage ------------------------------------------------------------------
 
@@ -83,15 +70,8 @@ static func roll_shop(rng: RandomNumberGenerator = null, grade_weights: Array = 
 
 # --- Der Inhalt -------------------------------------------------------------------
 
-## Das Gewicht eines Moduls in einem Paket dieser Stufe.
-static func weight_of(part: ComboPart, pack_grade: int) -> float:
-	var row: Array = GRADE_WEIGHTS[clampi(pack_grade, 0, GRADE_WEIGHTS.size() - 1)]
-	var rank := GRADE_RARITIES.find(part.rarity)
-	return float(row[clampi(rank, 0, row.size() - 1)])
-
-## Würfelt count Module aus den Laden-Modulen, ohne Dublette (gehen die Teile aus,
-## darf eines doppelt liegen - ein leerer Platz wäre schlimmer). Jedes ist eine
-## EIGENE Instanz; count < 0 = CardPack.OPTIONS.
+## Würfelt count Laden-Module ohne Dublette: EINES in der Stufe des Pakets, die übrigen höchstens
+## so selten. Jedes ist eine EIGENE Instanz; count < 0 = CardPack.OPTIONS.
 static func roll_contents(module_pack: ModulePack, count := -1,
 		rng: RandomNumberGenerator = null) -> Array[ComboPart]:
 	var out: Array[ComboPart] = []
@@ -99,24 +79,18 @@ static func roll_contents(module_pack: ModulePack, count := -1,
 		return out
 	if count < 0:
 		count = CardPack.OPTIONS
-	var pool := ComboPart.pool(false)
-	var left := pool.duplicate()
-	for i in count:
-		if left.is_empty():
-			left = pool.duplicate()
-		var pick := _pick(left, module_pack.grade, rng)
+	var left: Array[ComboPart] = []
+	for part in ComboPart.pool(false):
+		if rank_of(part) <= module_pack.grade:
+			left.append(part)
+	for i in mini(count, left.size()):
+		var candidates := left
+		if i == 0:
+			candidates = left.filter(func(part: ComboPart) -> bool: return rank_of(part) == module_pack.grade)
+		var pick := ComboPart.pick_weighted(candidates, rng)
 		left.erase(pick)
-		out.append(pick.instantiate())
+		out.insert(CardPack._roll_unit_index(out.size() + 1, rng), pick.instantiate())
 	return out
 
-static func _pick(candidates: Array[ComboPart], pack_grade: int,
-		rng: RandomNumberGenerator) -> ComboPart:
-	var total := 0.0
-	for part in candidates:
-		total += weight_of(part, pack_grade)
-	var roll := CardPack._unit(rng) * total
-	for part in candidates:
-		roll -= weight_of(part, pack_grade)
-		if roll < 0.0:
-			return part
-	return candidates[candidates.size() - 1]
+static func rank_of(part: ComboPart) -> int:
+	return Pack.RARITY_KEYS.find(part.rarity)

@@ -300,6 +300,22 @@ func test_take_grants_charms_into_free_projectors_else_money() -> void:
 	assert_true((full["charms"] as Array).is_empty())
 	assert_eq(run.money - money, charm.price, "ohne Projektor zahlt der Ladenpreis")
 
+func test_take_turns_chips_into_money_and_charges_the_storage() -> void:
+	run.energy = run.energy_cap() - 1
+	run.pot.add_loot(PotPrize.money_piece(Pack.RARITY_RARE))
+	run.pot.add_loot(PotPrize.energy_piece(Pack.RARITY_RARE))
+	run.pot_payout_pending = true
+	run.pot_prizes.assign([PotPrize.money_piece(Pack.RARITY_COMMON)])
+	run.pot.gems[100] = 3
+	var money := run.money
+	var r := run.take_pot()
+	var paid := int(PotPrize.MONEY_AMOUNTS[Pack.RARITY_RARE]) + int(PotPrize.MONEY_AMOUNTS[Pack.RARITY_COMMON])
+	assert_eq(run.money - money, paid)
+	assert_eq(int(r["money"]), paid)
+	assert_eq(int(r["energy"]), 1, "der Überlauf verfällt")
+	assert_eq(run.energy, run.energy_cap())
+	assert_true(run.pot.loot.is_empty())
+
 func test_pot_modules_wait_in_the_pit_and_are_all_kept() -> void:
 	var parts_in: Array[Dictionary] = []
 	for i in 2:

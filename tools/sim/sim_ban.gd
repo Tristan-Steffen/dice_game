@@ -186,7 +186,9 @@ func _roll_option(run: GameRun, choice: PackChoice, old):
 		return souls[0] if not souls.is_empty() else null
 	if card_pack == null:
 		return null
-	return CardPack._roll_card(card_pack.sort, (old as Pack).rarity, null)
+	if card_pack.sort == CardPack.SORT_SPECIAL:
+		return Pack.roll_special_pack()
+	return Pack.by_type(String(CardPack.SORT_TYPES[card_pack.sort]), (old as Pack).rarity)
 
 # --- Module ------------------------------------------------------------------------
 

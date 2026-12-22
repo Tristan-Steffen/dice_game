@@ -14,6 +14,8 @@ uniform vec4 gap_rect = vec4(0.0);
 uniform vec3 gap_edge_color : source_color = vec3(0.55, 0.92, 1.0);
 uniform vec4 well_rect = vec4(0.0);
 uniform vec4 rim_color = vec4(1.0, 0.25, 0.3, 0.0);
+uniform float oval_power = 4.0;  // Form der Mulde (DicePit.OPEN_POWER)
+uniform float glint = 0.075;     // schräger Lichtreflex auf dem Glas, wandert mit der Kamera
 
 const int MAX_PITS = 56;
 uniform int pit_count = 0;
@@ -45,11 +47,19 @@ void fragment() {
 		}
 	}
 	vec3 c = texture(screen_texture, clamp(uv, vec2(0.0), vec2(1.0))).rgb * emission_energy;
-	// Randlicht: weich von der Kante der Grube nach innen.
-	if (rim_color.a > 0.0 && well_rect.z > well_rect.x) {
-		vec2 w = world_position.xz;
-		float edge = min(min(w.x - well_rect.x, well_rect.z - w.x), min(w.y - well_rect.y, well_rect.w - w.y));
-		c += rim_color.rgb * rim_color.a * (1.0 - smoothstep(0.0, 1.6, edge));
+	// Nur über der Mulde: Randlicht längs ihres Ovals und der Lichtreflex; der Rahmen bleibt dunkel.
+	if (well_rect.z > well_rect.x) {
+		vec2 mid = (well_rect.xy + well_rect.zw) * 0.5;
+		vec2 span = (well_rect.zw - well_rect.xy) * 0.5;
+		vec2 w = world_position.xz - mid;
+		vec2 q = abs(w) / span;
+		float rho = pow(pow(q.x, oval_power) + pow(q.y, oval_power), 1.0 / oval_power);
+		float inside = 1.0 - smoothstep(0.985, 1.0, rho);
+		c += rim_color.rgb * rim_color.a * smoothstep(0.8, 1.0, rho) * inside;
+		float s = w.y + w.x * 0.55 + (CAMERA_POSITION_WORLD.z - mid.y) * 0.35;
+		float band = smoothstep(-9.6, -9.0, s) * (1.0 - smoothstep(-6.4, -5.6, s))
+			+ 0.6 * smoothstep(-4.9, -4.6, s) * (1.0 - smoothstep(-4.0, -3.7, s));
+		c += vec3(0.75, 0.95, 1.0) * glint * band * inside * (0.35 + 0.65 * smoothstep(-0.8, 0.9, w.x / span.x)) * (1.0 - veil);
 	}
 	// Offene Scheibe: innen fort, an der Kante eine helle Glaskante.
 	if (gap_rect.z > gap_rect.x && gap_rect.w > gap_rect.y) {

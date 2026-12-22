@@ -2,7 +2,7 @@ class_name SecretShopView
 extends Control
 ## Die THEKE des Ladens (2026-12-08, Plan docs/plan_laden_theke.md): EIN Bauteil aus Gehäuse
 ## mit INFO-DISPLAY und Tasten, dem REGAL (drei Charm-Wannen, das PATCH-FELD, vier Paket-Wannen, Geld) und
-## UNTER DER THEKE zwei SCHUBFÄCHERN des Schwarzmarkts (Energie). Dieses Fenster ist die EINE
+## UNTER DER THEKE drei SCHUBFÄCHERN des Schwarzmarkts, das rechte öffnet der erste Boss (Energie). Dieses Fenster ist die EINE
 ## Quelle des Grundrisses (PARTS) und führt die Schubfächer; das Regal führt ShopController
 ## auf denselben Teilen. Gemalt wird nichts: unsichtbare Knöpfe tragen den Klick, den Körper
 ## (SecretShopBody, ShopPlaceBody) stellt scene_root. Gebucht wird ausschließlich über GameRun.
@@ -17,6 +17,8 @@ signal soul_pack_purchased(choice: PackChoice)
 signal part_purchased(part: ComboPart)
 ## Eine Powerbank ist gekauft (Display-Pixel des Fachs).
 signal powerbank_purchased(from_px: Vector2)
+## Kauf oder Neuwurf wurde abgelehnt (Energie oder Platz fehlt) - scene_root spielt den Ton.
+signal purchase_denied
 ## Gleich wird Fach index gebucht - vor charm_buying/projector_buying.
 signal offer_buying(index: int)
 ## Gleich wird der Charm gebucht: seine Diskette fliegt zum Projektor.
@@ -24,7 +26,7 @@ signal charm_buying
 ## Gleich wird der Projektor gebucht: sein Körper fliegt an den Port.
 signal projector_buying
 
-const BAYS := GameRun.SECRET_BAYS
+const BAYS := GameRun.SECRET_BAYS_MAX
 const CHARMS := 3
 const PACKS := 4
 const PATCHES := ShopStock.PATCH_FIELD
@@ -60,16 +62,20 @@ const PARTS := {
 	"pack2": Rect2(3.45, -1.8, 6.5, 4.6),
 	"pack3": Rect2(10.35, -1.8, 6.5, 4.6),
 	"leiste": Rect2(0.0, -6.4, 28.0, 1.2),
-	"label0": Rect2(-4.7, -6.4, 7.0, 0.8),
-	"label1": Rect2(4.7, -6.4, 7.0, 0.8),
+	"label0": Rect2(-9.4, -6.4, 7.0, 0.8),
+	"label1": Rect2(0.0, -6.4, 7.0, 0.8),
+	"label2": Rect2(9.4, -6.4, 7.0, 0.8),
 	# Rechts auf der Thekenleiste: dort mündet die Hub-Ader.
 	"contacts": Rect2(13.55, -6.4, 0.9, 0.7),
-	"bay0": Rect2(-4.7, -11.0, 9.2, 8.0),
-	"bay1": Rect2(4.7, -11.0, 9.2, 8.0),
-	"nose0": Rect2(-4.7, -15.5, 9.2, 1.0),
-	"nose1": Rect2(4.7, -15.5, 9.2, 1.0),
-	"reroll0": Rect2(-1.55, -15.5, 2.4, 0.76),
-	"reroll1": Rect2(7.85, -15.5, 2.4, 0.76),
+	"bay0": Rect2(-9.4, -11.0, 9.2, 8.0),
+	"bay1": Rect2(0.0, -11.0, 9.2, 8.0),
+	"bay2": Rect2(9.4, -11.0, 9.2, 8.0),
+	"nose0": Rect2(-9.4, -15.5, 9.2, 1.0),
+	"nose1": Rect2(0.0, -15.5, 9.2, 1.0),
+	"nose2": Rect2(9.4, -15.5, 9.2, 1.0),
+	"reroll0": Rect2(-6.25, -15.5, 2.4, 0.76),
+	"reroll1": Rect2(3.15, -15.5, 2.4, 0.76),
+	"reroll2": Rect2(12.55, -15.5, 2.4, 0.76),
 }
 
 ## Rand um die Neuwurf-Taste, der noch neu würfelt statt zu kaufen (Einheiten; Breite, Tiefe).
@@ -82,6 +88,7 @@ const STATE_SOLD := "verkauft"
 const STATE_EMPTY := "leer"
 const EMPTY_NAME := "— — —"
 const HELD_NAME := "AB RUNDE 2"
+const BOSS_NAME := "NACH BOSS 1"
 const SOLD_NAME := "VERKAUFT"
 const IDLE_TITLE := "LADEN"
 
@@ -188,6 +195,9 @@ func offer_at(i: int) -> Dictionary:
 ## Name, Preis und Zustand eines Fachs - was das Schild, die Nase und die Leiste tragen.
 func bay_state(i: int) -> Dictionary:
 	var offer := offer_at(i)
+	if run != null and i >= run.secret_bays():
+		return {"kind": "", "item": null, "name": BOSS_NAME, "price": "", "state": STATE_EMPTY,
+			"open": false}
 	if held_back:
 		return {"kind": "", "item": null, "name": HELD_NAME, "price": "", "state": STATE_EMPTY,
 			"open": false}
@@ -308,9 +318,9 @@ func _refresh_buttons() -> void:
 	if bay_buttons.is_empty() or run == null:
 		return
 	for i in BAYS:
-		var state := bay_state(i)
-		bay_buttons[i].disabled = String(state["state"]) != STATE_AFFORD
-		reroll_buttons[i].disabled = not bool(reroll_state(i)["afford"])
+		# Taub nur ohne Ware: was an Energie oder Platz scheitert, meldet purchase_denied.
+		bay_buttons[i].disabled = not bay_open(i)
+		reroll_buttons[i].disabled = held_back or i >= run.secret_stock.size()
 		_place_reroll_button(i)
 
 func _place_reroll_button(i: int) -> void:
@@ -341,6 +351,7 @@ func _on_offer_pressed(index: int) -> void:
 			projector_buying.emit()
 	var powerbank: bool = offer[GameRun.OFFER_KIND] == GameRun.KIND_POWERBANK
 	if not run.buy_secret_offer(index):
+		purchase_denied.emit()
 		return
 	energy_spent.emit(price)
 	if powerbank:
@@ -365,6 +376,8 @@ func _on_reroll_pressed(index: int) -> void:
 	var cost := run.secret_reroll_cost()
 	if run.reroll_secret_offer(index):
 		energy_spent.emit(cost)
+	else:
+		purchase_denied.emit()
 
 func _on_run_changed() -> void:
 	_refresh_buttons()

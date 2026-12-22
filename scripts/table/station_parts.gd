@@ -60,11 +60,12 @@ static func ring(host: Node3D, part: String, radius: float, width: float, at: Ve
 static func cube(size: Vector3, at: Vector3) -> Transform3D:
 	return Transform3D(Basis.from_scale(size), at)
 
-## Viele Quader als EIN MultiMesh (null, wenn es keine gibt).
+## Viele Quader (oder shape in Einheitsgröße) als EIN MultiMesh.
 static func swarm(host: Node3D, part: String, boxes: Array[Transform3D],
-		material: Material) -> MultiMeshInstance3D:
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3.ONE
+		material: Material, shape: Mesh = null) -> MultiMeshInstance3D:
+	var mesh := shape
+	if mesh == null:
+		mesh = BoxMesh.new()
 	var multi := MultiMesh.new()
 	multi.transform_format = MultiMesh.TRANSFORM_3D
 	multi.mesh = mesh

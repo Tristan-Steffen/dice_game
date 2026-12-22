@@ -157,8 +157,8 @@ static func _set_stamp(pack: Pack, card_stamp: BossStamp, amount: int) -> void:
 	pack.charges = pack.charges_max
 
 ## Stempel und Ladungen einer Regal-Karte nach Sorte und Seltenheit.
-static func _roll_card_stamp(pack: Pack, pack_rarity: int, rng: RandomNumberGenerator) -> void:
-	var card_stamp := BossStamp.roll_card(pack.engraving_category(), pack_rarity, rng)
+static func _roll_card_stamp(pack: Pack, pack_rarity: int, rng: RandomNumberGenerator, kind := "") -> void:
+	var card_stamp := BossStamp.roll_card(pack.engraving_category(), pack_rarity, rng, kind)
 	var amount := roll_number_charges(pack_rarity, rng) if pack.type == TYPE_NUMBER \
 		else roll_charges(card_stamp.size(), rng)
 	_set_stamp(pack, card_stamp, amount)
@@ -267,13 +267,13 @@ static func regular(pack: Pack) -> bool:
 		and pack.operator_id == "" and pack.essence_id == "" and not pack.special
 
 ## Name, Preis und Stempel einer Regal-Karte in dieser Seltenheit.
-static func _dress(pack: Pack, pack_rarity: int, rng: RandomNumberGenerator) -> Pack:
+static func _dress(pack: Pack, pack_rarity: int, rng: RandomNumberGenerator, kind := "") -> Pack:
 	pack.rarity = clampi(pack_rarity, RARITY_COMMON, RARITY_LEGENDARY)
 	var adjective := rarity_adjective(pack.rarity)
 	var base := String(TYPE_NAMES.get(pack.type, pack.type))
 	pack.display_name = base if adjective == "" else "%s %s" % [adjective, base]
 	pack.price = rarity_price(pack.type, pack.rarity)
-	_roll_card_stamp(pack, pack.rarity, rng)
+	_roll_card_stamp(pack, pack.rarity, rng, kind)
 	return pack
 
 ## Gewichteter Griff in eine Seltenheits-Tabelle.
@@ -324,16 +324,17 @@ static func info_body(pack: Pack) -> String:
 		return pack.description
 	return "%s\n%s" % [pack.description, net]
 
-static func number_pack(rng: RandomNumberGenerator = null, pack_rarity := RARITY_COMMON) -> Pack:
+## phenotype (BossStamp.PHENO_*) leer = gewürfelt.
+static func number_pack(rng: RandomNumberGenerator = null, pack_rarity := RARITY_COMMON, phenotype := "") -> Pack:
 	var pack := _make(TYPE_NUMBER, ENGRAVING_PACK_COUNT, NUMBER_PRICE,
 		"Ein Stempel aus Zahl-Zellen, versiegelt.")
-	return _dress(pack, pack_rarity, rng)
+	return _dress(pack, pack_rarity, rng, phenotype)
 
-## Die Stufe folgt der Seltenheit (Rezept).
-static func material_pack(rng: RandomNumberGenerator = null, pack_rarity := RARITY_COMMON) -> Pack:
+## Die Stufe folgt der Seltenheit (Rezept); material_id leer = gewürfelt.
+static func material_pack(rng: RandomNumberGenerator = null, pack_rarity := RARITY_COMMON, material_id := "") -> Pack:
 	var pack := _make(TYPE_MATERIAL, ENGRAVING_PACK_COUNT, MATERIAL_PRICE,
 		"Ein Stempel aus Material-Zellen, versiegelt.")
-	return _dress(pack, pack_rarity, rng)
+	return _dress(pack, pack_rarity, rng, material_id)
 
 ## Setzt jede Material-Zelle des Stempels auf diese Stufe (alle Zellen eines Stempels gleich).
 static func with_material_level(pack: Pack, level: int) -> Pack:
@@ -484,14 +485,23 @@ const SPECIAL_ROLL_WEIGHTS := {
 ## Sonderposten fürs normale Regal: welche der DREI Familien, entscheidet der
 ## Wurf - dass überhaupt einer ausliegt, entscheidet GameRun.shop_special_chance.
 static func roll_special_pack() -> Pack:
-	var key := _roll_special_key()
+	return special_by_key(_roll_special_key())
+
+## Das Sonderstück zu einem Schlüssel aus SPECIAL_ROLL_WEIGHTS.
+static func special_by_key(key: String, rng: RandomNumberGenerator = null) -> Pack:
 	if key != SPECIAL_ENGRAVING:
 		var card := catalyst(key)
 		if card == null:
-			card = operator_pack(key)
+			card = operator_pack(key, rng)
 		if card != null:
 			return card
 	return roll_special_engraving_pack()
+
+## Die feste Seltenheit eines Sonderstücks.
+static func special_rarity(key: String) -> int:
+	if key == SPECIAL_ENGRAVING:
+		return POINTER_RARITY
+	return catalyst_rarity(key) if CATALYSTS.has(key) else StampNet.operator_rarity(key)
 
 ## Nur die Gravur-Familie des Sonderbestands. Der Weg jeder QUELLE, die einen
 ## Sonderposten VERSPRICHT (Füllhorn, Reinraum): dort ist "ein Sonderposten" die
@@ -525,13 +535,13 @@ static func all_engraving_packs() -> Array[Pack]:
 	return [number_pack(), material_pack()]
 
 ## Frisches Gravur-Paket zur Sorte - damit Tabellen mit Typ-ids
-## arbeiten können statt mit Fabrik-Referenzen.
+## arbeiten können statt mit Fabrik-Referenzen. kind = Phänotyp bzw. Material (leer = gewürfelt).
 static func by_type(pack_type: String, pack_rarity := RARITY_COMMON,
-		rng: RandomNumberGenerator = null) -> Pack:
+		rng: RandomNumberGenerator = null, kind := "") -> Pack:
 	match pack_type:
 		TYPE_MATERIAL:
-			return material_pack(rng, pack_rarity)
-	return number_pack(rng, pack_rarity)
+			return material_pack(rng, pack_rarity, kind)
+	return number_pack(rng, pack_rarity, kind)
 
 # --- Lager-Taxonomie: welcher Sorte ein Paket im Lager zugehört -----------------
 # Wohnt in data/, weil auch GameRun (tidy_packs) danach sortiert; die Farben dazu

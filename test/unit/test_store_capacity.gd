@@ -26,10 +26,10 @@ func _card_bet(payout := SideBet.Payout.PACKS) -> SideBet:
 	bet.payout_kind = payout
 	return bet
 
-func test_the_store_holds_fifty() -> void:
-	assert_eq(GameRun.STORE_CAPACITY, 50)
-	assert_eq(StampStoreView.ROWS * StampStoreView.COLS, GameRun.STORE_CAPACITY, "5 × 10 Schlitze")
-	_fill(49)
+func test_the_store_holds_forty_nine() -> void:
+	assert_eq(GameRun.STORE_CAPACITY, 49)
+	assert_eq(StampStoreView.ROWS * StampStoreView.COLS, GameRun.STORE_CAPACITY, "7 × 7 Schlitze")
+	_fill(48)
 	assert_eq(run.store_free(), 1)
 	assert_false(run.store_full())
 	_fill(1)
@@ -39,7 +39,7 @@ func test_the_store_holds_fifty() -> void:
 func test_open_choices_and_card_bets_reserve_a_place() -> void:
 	_fill(GameRun.STORE_CAPACITY - 3)
 	var choice := PackChoice.new()
-	choice.pack = CardPack.make(CardPack.SORT_NUMBER, CardPack.QUALITY_STANDARD)
+	choice.pack = CardPack.make(CardPack.SORT_NUMBER, Pack.RARITY_COMMON)
 	run.pending_pack_choices.append(choice)
 	assert_eq(run.store_reserved(), 1)
 	var bet := _card_bet()
@@ -59,8 +59,8 @@ func test_a_full_store_sells_no_card() -> void:
 	_fill(GameRun.STORE_CAPACITY)
 	var money := run.money
 	assert_eq(run.purchase_pack(Pack.number_pack(), 5), -1)
-	assert_null(run.purchase_card_pack(CardPack.make(CardPack.SORT_NUMBER, CardPack.QUALITY_STANDARD), 9))
-	assert_null(run.purchase_card_pack(CardPack.make(CardPack.SORT_SOUL, CardPack.QUALITY_STANDARD), 27))
+	assert_null(run.purchase_card_pack(CardPack.make(CardPack.SORT_NUMBER, Pack.RARITY_COMMON), 9))
+	assert_null(run.purchase_card_pack(CardPack.make(CardPack.SORT_SOUL, Pack.RARITY_COMMON), 27))
 	assert_eq(run.money, money, "nichts gezahlt")
 	assert_eq(run.owned_packs.size(), GameRun.STORE_CAPACITY)
 	assert_true(run.pending_pack_choices.is_empty())
@@ -68,7 +68,7 @@ func test_a_full_store_sells_no_card() -> void:
 
 func test_a_reservation_fills_the_last_place() -> void:
 	_fill(GameRun.STORE_CAPACITY - 1)
-	assert_not_null(run.purchase_card_pack(CardPack.make(CardPack.SORT_NUMBER, CardPack.QUALITY_STANDARD), 9))
+	assert_not_null(run.purchase_card_pack(CardPack.make(CardPack.SORT_NUMBER, Pack.RARITY_COMMON), 9))
 	assert_true(run.store_full(), "die offene Wahl hält den letzten Platz")
 	assert_eq(run.purchase_pack(Pack.number_pack(), 5), -1)
 

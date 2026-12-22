@@ -270,6 +270,35 @@ func reset_plate(face: int) -> void:
 	_write_rim(face)
 	set_plate_lift(face, 0.0)
 
+## So dunkel wird die Einlage einer zurücktretenden Platte, so schwach ihr Saum.
+const PLATE_VEIL := 0.6
+const RIM_VEIL := 0.7
+var _veil: StandardMaterial3D
+var _veiled := {}
+var _veil_share := 0.0
+
+## Läßt diese Seiten zurücktreten (share 0..1), die Ziffern bleiben hell; leer = keine.
+func set_plate_veil(shown_faces: Array, share: float) -> void:
+	var want := {}
+	if share > 0.0:
+		for face: int in shown_faces:
+			want[face] = true
+	if want == _veiled and is_equal_approx(share, _veil_share):
+		return
+	if _veil == null:
+		_veil = DieFaceDisplay.veil()
+	_veil.albedo_color.a = PLATE_VEIL * share
+	_veil_share = share
+	_veiled = want
+	for face: int in _quads:
+		var quad := _quads[face] as MeshInstance3D
+		if quad != null:
+			quad.material_overlay = _veil if want.has(face) else null
+		_write_rim(face)
+
+func plate_veiled(face: int) -> bool:
+	return _veiled.has(face)
+
 func plate_rim(face: int) -> Color:
 	var material: StandardMaterial3D = _rims.get(face)
 	return material.emission if material != null else Color.BLACK
@@ -299,7 +328,8 @@ func _write_rim(face: int) -> void:
 		material.emission_energy_multiplier = float(over[1])
 		return
 	material.emission = DieFaceDisplay.intense(faces.edge_base)
-	material.emission_energy_multiplier = LATCH_ENERGY if _share >= 0.9 else RIM_ENERGY
+	material.emission_energy_multiplier = (LATCH_ENERGY if _share >= 0.9 else RIM_ENERGY) \
+		* (1.0 - RIM_VEIL * _veil_share if _veiled.has(face) else 1.0)
 
 # --- Geometrie ------------------------------------------------------------------------------
 

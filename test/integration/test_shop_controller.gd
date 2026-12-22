@@ -5,13 +5,14 @@ extends GutTest
 var shop: ShopController
 var run: GameRun
 
-static func _round_of(tier: int) -> int:
-	return 1 + (tier - 1) * GameRun.ROUNDS_PER_TIER
+## So viele Bosse hebt die Ladenstufe auf tier.
+static func _bosses_for(tier: int) -> int:
+	return ceili(float(tier - 1) / float(GameRun.SHOP_TIERS_PER_BOSS))
 
 func before_each() -> void:
 	run = GameRun.new_run()
 	run.money = 100
-	run.round_number = _round_of(7)
+	run.bosses_beaten = _bosses_for(3)
 	shop = ShopController.new()
 	add_child_autofree(shop)
 	shop.size = SecretShopView.UNITS * 37.5
@@ -32,6 +33,7 @@ func _force_packs(list: Array) -> void:
 	bought.resize(typed.size())
 	bought.fill(false)
 	shop.spread.pack_bought = bought
+	shop.spread.pack_held = bought.duplicate()
 	shop._show()
 
 func _force_charm_options(charms: Array) -> void:
@@ -42,9 +44,10 @@ func _force_charm_options(charms: Array) -> void:
 	bought.resize(typed.size())
 	bought.fill(false)
 	shop.spread.charm_bought = bought
+	shop.spread.charm_held = bought.duplicate()
 	shop._show()
 
-## Karten, Karten, Seelen, Module - die festen Bahnen.
+## Zahlen, Material, Seelen, Module - die festen Bahnen.
 func _mixed() -> Array:
 	return [CardPack.make(CardPack.SORT_NUMBER),
 		CardPack.make(CardPack.SORT_MATERIAL),
@@ -55,7 +58,7 @@ func _mixed() -> Array:
 
 func test_the_shelf_carries_three_charms_and_four_lanes() -> void:
 	for tier in [1, 7, GameRun.TIER_MAX]:
-		run.round_number = _round_of(tier)
+		run.bosses_beaten = _bosses_for(tier)
 		shop.open()
 		assert_eq(shop.charm_options.size(), 3, "Stufe %d: drei Charms" % tier)
 		assert_eq(shop.packs.size(), GameRun.SHOP_PACK_PLACES, "Stufe %d: vier Pakete" % tier)
@@ -63,8 +66,8 @@ func test_the_shelf_carries_three_charms_and_four_lanes() -> void:
 		for seat in shop.packs.size():
 			var pack: Resource = shop.packs[seat]
 			if pack is Pack:
-				assert_eq(GameRun.shop_pack_kind_for(seat), GameRun.LANE_CARDS,
-					"die Sonder-Stempel nur in einer Karten-Bahn")
+				assert_eq(GameRun.shop_pack_kind_for(seat), GameRun.LANE_EXTRA,
+					"die Sonder-Stempel nur in der zweiten Bahn")
 			else:
 				assert_eq(GameRun.pack_kind_of(pack), GameRun.shop_pack_kind_for(seat),
 					"Platz %d trägt seine Bahn" % seat)
@@ -87,14 +90,14 @@ func test_an_all_owned_pool_falls_back_instead_of_leaving_slots_empty() -> void:
 		assert_false(seen.has(option.id), "Archetyp '%s' liegt doppelt aus" % option.id)
 		seen[option.id] = true
 
-func test_tier_six_spread_contains_a_non_common_charm() -> void:
-	run.round_number = _round_of(6)
+func test_the_first_boss_brings_a_non_common_charm() -> void:
+	run.bosses_beaten = 1
 	shop.open()
 	var has_premium := false
 	for charm in shop.charm_options:
 		if charm.rarity != Charm.RARITY_COMMON:
 			has_premium = true
-	assert_true(has_premium, "Stufe 6 garantiert einen besseren Charm")
+	assert_true(has_premium, "nach dem ersten Boss liegt immer ein besserer Charm aus")
 
 # --- Paketkauf ----------------------------------------------------------------
 
@@ -207,25 +210,67 @@ func test_charm_cannot_be_bought_twice() -> void:
 	assert_eq(run.money, money_after)
 	assert_eq(run.owned_charms.size(), 1)
 
-func test_a_full_dock_locks_every_charm() -> void:
+func _fill_dock() -> void:
 	for i in run.charm_capacity():
 		run.owned_charms.append(Charm.rabbits_foot())
-	shop.open()
-	for button in shop.charm_buttons:
-		assert_true(button.disabled, "voller Dock sperrt jede Charm-Wanne")
-	assert_eq(shop.charm_tag_text(0), "voll")
-	shop.buy_charm(0)
-	assert_eq(run.owned_charms.size(), run.charm_capacity())
 
-func test_selling_a_charm_re_enables_the_buttons() -> void:
-	for i in run.charm_capacity():
-		run.owned_charms.append(Charm.rabbits_foot())
-	shop.open()
-	run.sell_charm(0)
-	var any_free := false
-	for button in shop.charm_buttons:
-		any_free = any_free or not button.disabled
-	assert_true(any_free, "ein freier Platz macht die Wannen wieder kaufbar")
+func test_a_full_dock_asks_which_charm_leaves() -> void:
+	_fill_dock()
+	_force_charm_options([Charm.cash_discount()])
+	var asked: Array[int] = []
+	shop.charm_swap_requested.connect(func(i: int) -> void: asked.append(i))
+	shop.charm_buttons[0].pressed.emit()
+	assert_eq(asked, [0] as Array[int], "der Klick fragt")
+	assert_eq(run.money, 100, "gebucht ist noch nichts")
+	assert_string_contains(String(shop.charm_info(0)["body"]), ShopController.SWAP_HINT)
+
+func test_a_swap_pays_the_price_minus_the_sale_value() -> void:
+	_fill_dock()
+	_force_charm_options([Charm.cash_discount()])
+	var price := ShopStock.charm_price(run, shop.charm_options[0])
+	var value := run.charm_sell_value(1)
+	assert_eq(shop.swap_cost(0, 1), price - value)
+	assert_true(shop.swap_charm(0, 1))
+	assert_eq(run.money, 100 - price + value)
+	assert_eq(run.owned_charms.size(), run.charm_capacity(), "der Platz ist getauscht")
+	assert_eq(run.owned_charms.back().id, Charm.CASH_DISCOUNT)
+	assert_true(shop.charm_bought[0])
+
+func test_the_sale_value_may_pay_for_the_swap() -> void:
+	_fill_dock()
+	_force_charm_options([Charm.cash_discount()])
+	var price := ShopStock.charm_price(run, shop.charm_options[0])
+	run.money = price - run.charm_sell_value(0)
+	assert_true(shop.charm_affordable(0), "der Erlös zählt mit")
+	assert_true(shop.swap_charm(0, 0))
+	assert_eq(run.money, 0)
+
+func test_a_swap_out_of_reach_books_nothing() -> void:
+	_fill_dock()
+	_force_charm_options([Charm.cash_discount()])
+	run.money = ShopStock.charm_price(run, shop.charm_options[0]) - run.charm_sell_value(0) - 1
+	var denied: Array = []
+	shop.purchase_denied.connect(func() -> void: denied.append(true))
+	assert_false(shop.swap_charm(0, 0))
+	shop.buy_charm(0)
+	assert_eq(denied.size(), 2)
+	assert_false(run.owned_charm_ids().has(Charm.CASH_DISCOUNT))
+	assert_false(shop.swap_charm(0, 99), "kein solcher Platz")
+
+func test_a_dear_charm_answers_the_click_with_the_denied_sound() -> void:
+	run.money = 0
+	var denied: Array = []
+	shop.purchase_denied.connect(func() -> void: denied.append(true))
+	assert_false(shop.charm_buttons[0].disabled)
+	shop.charm_buttons[0].pressed.emit()
+	assert_eq(denied.size(), 1)
+
+func test_the_charm_sign_names_the_charm_in_its_rarity() -> void:
+	var sign := shop.charm_sign(0)
+	assert_eq(sign["word"], shop.charm_options[0].display_name.to_upper())
+	assert_eq(sign["word_tint"], shop.charm_options[0].rarity_color())
+	shop.buy_charm(0)
+	assert_eq(shop.charm_sign(0)["word"], ShopController.CHARM_WORD, "verkauft nennt es die Bahn")
 
 func test_cash_discount_lowers_the_second_charm_in_the_same_visit() -> void:
 	_force_charm_options([Charm.cash_discount(), Charm.rabbits_foot()])
@@ -246,11 +291,11 @@ func test_the_purchase_is_announced_before_it_is_booked() -> void:
 func test_restock_replaces_the_shelf_with_a_rising_fee() -> void:
 	var old_packs := shop.packs
 	assert_true(shop.restock())
-	assert_eq(run.money, 98, "der erste Nachschub kostet $2")
+	assert_eq(run.money, 96, "der erste Nachschub kostet $4")
 	assert_false(shop.packs == old_packs, "neue Ware")
 	assert_eq(shop.vitrine_grade(), ShopController.GRADE_RISE, "unter den Toren getauscht")
 	assert_true(shop.restock())
-	assert_eq(run.money, 95, "der zweite $3")
+	assert_eq(run.money, 91, "der zweite $5")
 
 func test_restock_refills_sold_places() -> void:
 	_force_packs(_mixed())
@@ -272,27 +317,73 @@ func test_the_fee_resets_with_the_next_visit() -> void:
 	shop.open()
 	assert_eq(shop.next_restock_fee(), ShopController.FLIP_FEE_BASE)
 
-func test_money_gain_re_enables_the_restock_key() -> void:
+func test_a_dear_restock_dims_but_answers() -> void:
 	run.money = 1
-	assert_true(shop.key_buttons["key_restock"].disabled)
+	run.money_changed.emit(run.money)
+	var denied: Array = []
+	shop.purchase_denied.connect(func() -> void: denied.append(true))
+	assert_false(bool(shop.key_state("key_restock")["enabled"]))
+	assert_false(shop.key_buttons["key_restock"].disabled)
+	shop.key_buttons["key_restock"].pressed.emit()
+	assert_eq(denied.size(), 1)
 	run.add_money(10)
-	assert_false(shop.key_buttons["key_restock"].disabled, "nach Geldzuwachs wieder frei")
+	assert_true(bool(shop.key_state("key_restock")["enabled"]), "nach Geldzuwachs wieder frei")
 
 func test_restock_has_no_way_back() -> void:
 	assert_false(shop.has_method("flip_back"), "Blättern zurück ist gestorben")
 	assert_false("spreads" in shop, "es gibt keine Seiten mehr")
 
-# --- Sortiment-Sperre ----------------------------------------------------------
+# --- Sperre je Ware ------------------------------------------------------------
 
-func test_locked_shop_keeps_the_same_offers_and_marks() -> void:
+func test_the_lock_key_keeps_the_whole_shelf_and_refills_sold_places() -> void:
 	_force_packs(_mixed())
 	shop.buy_pack(0)
-	var charms := shop.charm_options
+	var charms := shop.charm_options.duplicate()
+	var packs := shop.packs.duplicate()
 	shop.toggle_lock()
-	shop.open()
-	assert_true(shop.charm_options == charms, "dieselben Charms")
-	assert_true(shop.pack_bought[0], "das gekaufte Paket bleibt verkauft")
 	assert_eq(shop.key_state("key_lock")["text"], "GESPERRT")
+	shop.open()
+	assert_eq(shop.charm_options, charms, "dieselben Charms")
+	assert_eq(shop.packs.slice(1), packs.slice(1), "dieselben Pakete")
+	assert_false(shop.pack_bought[0], "der verkaufte Platz ist neu bestückt")
+	assert_true(shop.any_held(), "die Sperre hält bis zum Kauf")
+
+func test_one_held_ware_survives_restock_and_visit_alone() -> void:
+	_force_packs(_mixed())
+	var pack := shop.packs[1]
+	var other := shop.packs[3]
+	var charm := shop.charm_options[2]
+	assert_true(shop.toggle_hold("pack", 1))
+	assert_true(shop.toggle_hold("charm", 2))
+	assert_true(bool(shop.place_sign(1)["locked"]))
+	for i in 5:
+		run.money = 100
+		assert_true(shop.restock())
+		assert_eq(shop.packs[1], pack)
+		assert_eq(shop.charm_options[2], charm)
+		assert_ne(shop.packs[3], other, "der Rest wechselt")
+		var ids := shop.charm_options.map(func(c: Charm) -> String: return c.id)
+		assert_eq(ids.count(charm.id), 1, "nie doppelt neben der gesperrten")
+	shop.open()
+	assert_eq(shop.packs[1], pack)
+	assert_true(shop.is_held("charm", 2))
+
+func test_buying_frees_the_lock() -> void:
+	_force_packs(_mixed())
+	shop.toggle_hold("pack", 0)
+	shop.toggle_hold("charm", 0)
+	shop.buy_pack(0)
+	shop.buy_charm(0)
+	assert_false(shop.any_held())
+	assert_false(shop.toggle_hold("pack", 0), "auf leerem Platz liegt nichts zum Sperren")
+
+func test_a_held_charm_owned_meanwhile_leaves_the_shelf() -> void:
+	_force_charm_options([Charm.rabbits_foot(), Charm.cash_discount(), Charm.bargain_hunter()])
+	shop.toggle_hold("charm", 0)
+	run.owned_charms.append(Charm.rabbits_foot())
+	shop.restock()
+	assert_ne(shop.charm_options[0].id, Charm.RABBITS_FOOT)
+	assert_false(shop.is_held("charm", 0))
 
 func test_unlocking_resumes_the_reroll() -> void:
 	shop.toggle_lock()
@@ -304,7 +395,7 @@ func test_unlocking_resumes_the_reroll() -> void:
 func test_a_new_run_clears_the_lock() -> void:
 	shop.toggle_lock()
 	shop.run = GameRun.new_run()
-	assert_false(shop.sortiment_locked)
+	assert_false(shop.any_held())
 
 # --- Geometrie und Schilder ------------------------------------------------------
 
@@ -353,7 +444,6 @@ func test_a_full_store_closes_card_and_soul_packs_but_not_modules() -> void:
 	for seat in 3:
 		assert_eq(shop.place_sign(seat)["price"], ShopController.STORE_FULL_TEXT)
 		assert_false(shop.place_sign(seat)["affordable"])
-		assert_true(shop.pack_buttons[seat].disabled)
 		shop.buy_pack(seat)
 		assert_false(shop.pack_bought[seat], "nichts gekauft (%d)" % seat)
 	assert_eq(run.money, money, "kein Geld abgezogen")
@@ -388,8 +478,17 @@ func test_the_bet_notice_stands_while_nothing_is_hovered() -> void:
 	shop.pending_bet_notice = "Wette gewonnen"
 	shop.open()
 	assert_eq(shop.idle_info()["sub"], "Wette gewonnen")
+	assert_string_contains(String(shop.idle_info()["status"]), "$100")
 	shop.set_selling(false)
 	assert_eq(shop.bet_notice, "", "mit der Runde ist sie fort")
+
+func test_a_new_tier_is_announced_once() -> void:
+	run.bosses_beaten = 2
+	shop.open()
+	assert_string_contains(String(shop.idle_info()["sub"]),
+		String(ShopController.TIER_NEWS[GameRun.SHOP_SPECIAL_TIER]))
+	shop.open()
+	assert_eq(shop.idle_info()["sub"], ShopController.IDLE_SELLING)
 
 # --- Fertig und Grade ------------------------------------------------------------
 
@@ -416,8 +515,8 @@ func test_the_price_line_is_a_pure_function() -> void:
 	assert_eq(ShopController.price_tint(5, 5), CasinoStyle.MONEY)
 
 func test_sign_words_name_each_kind() -> void:
-	var words := ShopController.sign_words(CardPack.make(CardPack.SORT_SOUL, CardPack.QUALITY_ROYAL))
+	var words := ShopController.sign_words(CardPack.make(CardPack.SORT_SOUL, Pack.RARITY_EPIC))
 	assert_eq(words["word"], ShopController._sort_word(CardPack.sort_name(CardPack.SORT_SOUL)))
 	assert_eq(words["line"], "Stempel-Paket")
-	assert_eq(words["grade"], "ROYAL")
+	assert_eq(words["grade"], "EPISCH")
 

@@ -247,16 +247,15 @@ static func write_mini(host: Node3D, cells: Array, at: Vector3, tint: Color, lev
 		high = high.max(Vector2(v))
 	var mid := (low + high) * 0.5
 	var boxes: Array[Transform3D] = []
-	var steps: Array[Transform3D] = []
+	var stacks: Array = []
 	for v: Vector2i in cells:
 		var d := Vector2(v) - mid
 		var parts := StampStick.pixel_boxes(pixel, 0.006, at + Vector3(-d.y * pitch, 0.003, d.x * pitch), level)
 		boxes.append(parts[0])
-		steps.append_array(parts[1])
+		stacks.append(parts[1])
 	StationParts.swarm(host, "Form", boxes, StationParts.lit(Color(tint, 1.0)))
-	if not steps.is_empty():
-		StationParts.swarm(host, "Terrassen", steps,
-			StationParts.lit(Color(tint.lerp(Color.WHITE, StampStick.TERRACE_LIGHTEN), 1.0)))
+	StampStick.build_terraces(host, stacks, level, func(tier: int) -> Material:
+		return StationParts.lit(Color(StampStick.terrace_tint(tint, tier, level), 1.0)))
 
 ## Was das Fenster i zeigt (für Tests): {uid, word}.
 func window_state(i: int) -> Dictionary:

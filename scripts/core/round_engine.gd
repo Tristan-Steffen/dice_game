@@ -87,7 +87,6 @@ var _pre_essence_links := {}
 var _pre_levels := {}
 var _pre_phosphor := {}
 var _pre_phosphor_mult := {}
-var _pre_first_scoring := {}
 var _pre_order: Array = []
 var _pre_faces: Array[int] = []
 var _pre_selected: Array[bool] = []
@@ -258,7 +257,6 @@ func throw(keep: Array[int] = []) -> Dictionary:
 		_pre_levels = _material_levels()
 		_pre_phosphor = _phosphor_stores()
 		_pre_phosphor_mult = _phosphor_mults()
-		_pre_first_scoring = _first_scoring_flags()
 		_pre_order = declared_before
 		_pre_faces = faces_before
 		_pre_selected = selected.duplicate()
@@ -311,10 +309,8 @@ func _on_roll_finished() -> Dictionary:
 		old_ctx[DiceScoring.CTX_ESSENCE_LINKS] = _pre_essence_links
 		old_ctx[DiceScoring.CTX_MATERIAL_LEVELS] = _pre_levels
 		old_ctx[DiceScoring.CTX_ESSENCES] = _pre_essences
-		old_ctx[DiceScoring.CTX_ESSENCE_SET] = EssenceEffects.effective_sets(_pre_essences, quintessence_whole_hand(run))
 		old_ctx[DiceScoring.CTX_PHOSPHOR_STORE] = _pre_phosphor
 		old_ctx[DiceScoring.CTX_PHOSPHOR_MULT] = _pre_phosphor_mult
-		old_ctx[DiceScoring.CTX_FIRST_SCORING] = _pre_first_scoring
 		old_ctx[DiceScoring.CTX_PLAYER_ORDER] = _pre_order
 		if not DiceScoring.is_strictly_better(values, _pre_values, run.charm_ids(), rolled_materials(),
 				_pre_materials, run.scoring_parts(), score_ctx(), old_ctx, hands_taken == 0):
@@ -523,7 +519,7 @@ func _hand_slots() -> Array[int]:
 	var slots := _scoring_slots()
 	if _shunt_widens(slots):
 		return visible_slots()
-	var sets := _effective_essence_sets()
+	var sets := _slot_essences()
 	if sets.is_empty():
 		return slots
 	var widened: Array[int] = []
@@ -614,7 +610,7 @@ func take(slots: Array[int]) -> Dictionary:
 		sel_faces.append(faces[s])
 	ScoreBreakdown.attach_activation_money(breakdown, MaterialEffects.plan_activation_money(
 		sel_defs, sel_faces, sel_materials, sel_scored, ids,
-		int(sel_shape["echo_slot"]), DiceScoring.essence_sets_in(sel_ctx), sel_order,
+		int(sel_shape["echo_slot"]), DiceScoring.counted_essences(sel_ctx, sel_order, ids), sel_order,
 		run.is_boss_round(), hands_taken, sel_participating, run.chain_chip(key), breakdown.get("rig", {})))
 	remap_breakdown_to_slots(breakdown, hand_slots)
 	var scored_slots: Array[int] = []
@@ -642,11 +638,11 @@ func take(slots: Array[int]) -> Dictionary:
 	var echo_slot := hand_slots[echo_sel] if echo_sel >= 0 else -1
 	var take_order := DiceScoring.trigger_order(participating, shown_pit_values(), player_order, combination)
 	var report := MaterialEffects.apply_take_effects(active, faces, materials, participating,
-		ids, echo_slot, _effective_essence_sets(), take_order,
+		ids, echo_slot, EssenceEffects.effective_sets(_slot_essences(), take_order,
+			EssenceEffects.borrows_whole_hand(ids)), take_order,
 		run.is_boss_round(), visible_slots(),
 		hands_taken - 1, run.round_bare_dice, discarded, combination,
 		0, take_parts, breakdown.get("rig", {}))
-	run.note_dice_scored(active, participating)
 	run.note_bare_dice(report.bare_dice)
 	run.note_phosphor_stores(active, breakdown)
 	run.note_hand_counters(breakdown)
@@ -906,7 +902,7 @@ func rolled_materials() -> Array[String]:
 
 func shown_pit_values() -> Array[int]:
 	return DiceScoring.shown_values(values, run.charm_ids(),
-		{DiceScoring.CTX_ESSENCE_SET: _effective_essence_sets()})
+		{DiceScoring.CTX_ESSENCES: _slot_essences()})
 
 func _slot_essences() -> Dictionary:
 	var essences := {}
@@ -938,49 +934,35 @@ func _phosphor_mults() -> Dictionary:
 			stores[i] = stored
 	return stores
 
-## Alkahest: die Quintessenz borgt von der ganzen Hand statt nur von den Nachbarn.
-static func quintessence_whole_hand(game_run: GameRun) -> bool:
-	return game_run.charm_ids().has(Charm.ALKAHEST)
-
-func _effective_essence_sets() -> Dictionary:
-	return EssenceEffects.effective_sets(_slot_essences(), quintessence_whole_hand(run))
-
 func _essence_link_map() -> Dictionary:
 	var links := {}
-	var sets := _effective_essence_sets()
 	for i in SLOT_COUNT:
 		var face: int = faces[i]
 		var def: DieDefinition = slot_defs[i]
 		if face < 0 or def == null:
 			continue
-		var essence_ids := EssenceEffects.set_at(sets, i)
-		var chain: Array[int] = EssenceEffects.essence_link_faces(def, face, essence_ids)
+		var chain: Array[int] = EssenceEffects.carried_link_faces(def, face)
 		if chain.is_empty():
 			continue
 		var entries: Array[Dictionary] = []
 		for link_face in chain:
 			var material: String = def.materials[link_face] if link_face < def.materials.size() else ""
-			var level := MaterialEffects.face_level(def, link_face)
 			entries.append({
 				"face": link_face,
 				"value": def.faces[link_face],
 				"material": material,
-				"level": EssenceEffects.boosted_level(level, essence_ids),
-				"raw_level": level,
+				"level": MaterialEffects.face_level(def, link_face),
 			})
 		links[i] = entries
 	return links
 
 func _material_levels() -> Dictionary:
 	var levels := {}
-	var sets := _effective_essence_sets()
 	for i in SLOT_COUNT:
 		var def: DieDefinition = slot_defs[i]
 		if def == null:
 			continue
-		var level := MaterialEffects.face_level(def, faces[i])
-		levels[i] = {"level": EssenceEffects.boosted_level(level, EssenceEffects.set_at(sets, i)),
-			"raw_level": level}
+		levels[i] = {"level": MaterialEffects.face_level(def, faces[i])}
 	return levels
 
 func score_ctx() -> Dictionary:
@@ -1002,7 +984,6 @@ func score_ctx() -> Dictionary:
 		DiceScoring.CTX_MATERIAL_LEVELS: _material_levels(),
 		DiceScoring.CTX_ESSENCES: _slot_essences(),
 		DiceScoring.CTX_EQUAL_FACES: equal_face_values(slot_defs, SLOT_COUNT),
-		DiceScoring.CTX_ESSENCE_SET: _effective_essence_sets(),
 		DiceScoring.CTX_BOSS: run.is_boss_round(),
 		DiceScoring.CTX_PHOSPHOR_STORE: _phosphor_stores(),
 		DiceScoring.CTX_PHOSPHOR_MULT: _phosphor_mults(),
@@ -1016,7 +997,6 @@ func score_ctx() -> Dictionary:
 		DiceScoring.CTX_ASH_FUMBLES: run.ash_fumbles,
 		DiceScoring.CTX_DISCARD_SOULS: discard_souls(discarded),
 		DiceScoring.CTX_DISCARD_VALUES: _discard_values(),
-		DiceScoring.CTX_FIRST_SCORING: _first_scoring_flags(),
 		DiceScoring.CTX_POOL_MATERIALS: run.pool_material_faces(),
 	}.merged(run.rig_score_ctx())
 
@@ -1055,14 +1035,6 @@ static func equal_face_values(defs: Array[DieDefinition], count: int) -> Diction
 			uniform[i] = value
 	return uniform
 
-func _first_scoring_flags() -> Dictionary:
-	var flags := {}
-	for i in SLOT_COUNT:
-		var def: DieDefinition = slot_defs[i]
-		if def != null and run.first_scoring(def):
-			flags[i] = true
-	return flags
-
 ## score_ctx auf einen Auswahl-Teilwurf umgeschlüsselt (_score_ctx_for_slots).
 func score_ctx_for(slots: Array[int]) -> Dictionary:
 	var ctx := score_ctx()
@@ -1091,9 +1063,9 @@ func score_ctx_for(slots: Array[int]) -> Dictionary:
 		if to_filtered.has(s):
 			mapped_levels[to_filtered[s]] = levels[s]
 	ctx[DiceScoring.CTX_MATERIAL_LEVELS] = mapped_levels
-	for essence_key in [DiceScoring.CTX_ESSENCES, DiceScoring.CTX_ESSENCE_SET,
+	for essence_key in [DiceScoring.CTX_ESSENCES,
 			DiceScoring.CTX_PHOSPHOR_STORE, DiceScoring.CTX_PHOSPHOR_MULT,
-			DiceScoring.CTX_FIRST_SCORING, DiceScoring.CTX_EQUAL_FACES]:
+			DiceScoring.CTX_EQUAL_FACES]:
 		var mapped := {}
 		var source: Dictionary = ctx.get(essence_key, {})
 		for slot in source:

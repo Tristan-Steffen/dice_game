@@ -45,7 +45,7 @@ func test_the_split_sums_back_to_its_amount():
 ## Slot 1 zählt danach. mats = Seiten-Material je Slot.
 func _hand(sets: Dictionary, charm_ids: Array[String] = NO_CHARMS,
 		mats: Array[String] = _m(["", ""])) -> Dictionary:
-	var ctx := {DiceScoring.CTX_ESSENCE_SET: sets}
+	var ctx := {DiceScoring.CTX_ESSENCES: sets}
 	return ScoreBreakdown.build(DiceScoring.TWO_KIND, _d([8, 8]), charm_ids, false, mats, {}, ctx)
 
 ## Erste Zündung eines Slots aus der Schrittliste.
@@ -84,7 +84,7 @@ func test_value_after_plus_self_loss_is_the_state_before_the_exhale():
 
 func test_glass_and_miasma_split_into_two_volleys():
 	# 9 wird zu 7 (Glas frisst 20 %, aufgerundet 2), davon geht die Hälfte 3 weg - Endstand 4.
-	var ctx := {DiceScoring.CTX_ESSENCE_SET: {0: _ids([Essence.MIASMA])}}
+	var ctx := {DiceScoring.CTX_ESSENCES: {0: _ids([Essence.MIASMA])}}
 	var mats := _m([DieMaterial.GLASS, ""])
 	var breakdown := ScoreBreakdown.build(DiceScoring.TWO_KIND, _d([9, 9]), NO_CHARMS, false, mats, {}, ctx)
 	var firing := _first_firing(breakdown, 0)
@@ -117,7 +117,7 @@ func test_a_soulless_die_records_neither_amount_nor_recipients():
 	assert_true(firing.has("value_before"), "die Mitschrift des Werts steht trotzdem")
 
 func test_the_record_leaves_the_sums_untouched():
-	var ctx := {DiceScoring.CTX_ESSENCE_SET: {0: _ids([Essence.MIASMA])}}
+	var ctx := {DiceScoring.CTX_ESSENCES: {0: _ids([Essence.MIASMA])}}
 	var breakdown := ScoreBreakdown.build(DiceScoring.TWO_KIND, _d([8, 8]), NO_CHARMS, false, _m(["", ""]), {}, ctx)
 	var scored := DiceScoring.score_category(DiceScoring.TWO_KIND, _d([8, 8]), NO_CHARMS, false, _m(["", ""]), {}, ctx)
 	assert_eq(int(breakdown["total"]), scored, "Mitschreiben ist keine Wirkung")

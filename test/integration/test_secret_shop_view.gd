@@ -18,7 +18,6 @@ func before_each() -> void:
 	GameRun.secret_charm_chance = 1.0
 	run = GameRun.new_run()
 	GameRun.secret_charm_chance = 0.0
-	run.round_number = 1 + (GameRun.TIER_MAX - 1) * GameRun.ROUNDS_PER_TIER
 	run.storage_rows = 4
 	run.energy = run.energy_cap()
 	view = SecretShopView.new()
@@ -98,17 +97,31 @@ func test_the_buttons_cover_tray_and_nose() -> void:
 		var key := view.reroll_buttons[i]
 		assert_eq(Rect2(key.position, key.size), view.reroll_hit_rect(i))
 		assert_true(Rect2(key.position, key.size).encloses(view.reroll_rect(i)), "der Knopf ist größer als die Taste")
-		assert_true(view.nose_rect(i).encloses(view.reroll_rect(i)), "die Taste sitzt auf der Nase")
+		if view.bay_open(i):
+			assert_true(view.nose_rect(i).encloses(view.reroll_rect(i)), "die Taste sitzt auf der Nase")
 		assert_gt(key.get_index(), button.get_index(), "sie liegt über dem Fach-Knopf")
 
-func test_too_dear_dims_and_disables() -> void:
+func test_too_dear_dims_and_answers_denied() -> void:
 	run.energy = 0
 	view.refresh()
 	for i in run.secret_stock.size():
 		assert_eq(String(view.bay_state(i)["state"]), SecretShopView.STATE_DEAR)
-		assert_true(view.bay_buttons[i].disabled)
-		assert_true(view.reroll_buttons[i].disabled, "auch die Taste")
 		assert_false(bool(view.reroll_state(i)["afford"]))
+	var denied: Array = []
+	view.purchase_denied.connect(func() -> void: denied.append(true))
+	view.bay_buttons[0].pressed.emit()
+	view.reroll_buttons[0].pressed.emit()
+	assert_eq(denied.size(), 2, "Fach und Taste antworten")
+
+func test_the_boss_bay_waits_for_the_first_boss() -> void:
+	var last := SecretShopView.BAYS - 1
+	assert_false(view.bay_open(last))
+	assert_eq(String(view.bay_state(last)["name"]), SecretShopView.BOSS_NAME)
+	assert_true(view.bay_buttons[last].disabled)
+	run.bosses_beaten = 1
+	run._open_boss_bay()
+	assert_true(view.bay_open(last))
+	assert_eq(String(view.bay_state(last)["kind"]), GameRun.KIND_PROJECTOR)
 
 func test_a_purchase_reports_its_goods() -> void:
 	run.secret_stock[1] = run._secret_engraving_offer()
@@ -134,7 +147,7 @@ func test_a_projector_offer_takes_one_bay() -> void:
 	GameRun.secret_projector_chance = 1.0
 	run._roll_secret_stock()
 	GameRun.secret_projector_chance = 0.0
-	assert_eq(run.secret_stock.size(), SecretShopView.BAYS)
+	assert_eq(run.secret_stock.size(), GameRun.SECRET_BAYS)
 	assert_eq(String(view.bay_state(0)["kind"]), GameRun.KIND_PROJECTOR)
 	assert_true(view.bay_open(1), "das andere Fach trägt seine Ware")
 	var order: Array[String] = []

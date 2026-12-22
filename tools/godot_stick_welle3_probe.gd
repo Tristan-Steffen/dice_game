@@ -196,7 +196,7 @@ func _steps() -> Array:
 			_run().money = 200
 			for uid in bench.reserved_uids():
 				bench.eject(uid)
-			_run().purchase_card_pack(CardPack.make(CardPack.SORT_NUMBER, CardPack.QUALITY_ROYAL), 0),
+			_run().purchase_card_pack(CardPack.make(CardPack.SORT_NUMBER, Pack.RARITY_LEGENDARY), 0),
 			func() -> bool:
 				return bool(game.get("_choice_landed")) and not _rig().is_animating and wait > 90],
 	]

@@ -55,9 +55,10 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 	# Derselbe Vorspann wie in DiceScoring._base_and_mult - eine Quelle, sonst
 	# zeigt die Animation einen Würfel, den die Wertung übersprungen hat.
 	var shape := DiceScoring.hand_shape(key, raw, charm_ids, ctx)
+	ctx = DiceScoring.counted_ctx(ctx, shape["order"], charm_ids)
 	var participating: Array[int] = shape["participating"]
 	var scored: Array[int] = shape["scored"]
-	var essences := DiceScoring.essence_sets_in(ctx)
+	var essences := DiceScoring.essences_in(ctx)
 	# Reihen-Ordnung = die aufgereihte Reihe (wertungsrelevant, siehe trigger_order).
 	var eye_slots: Array[int] = shape["order"]
 	# Expansions wie in DiceScoring: Shader-Wachstum, weitergegebenes Quarz, weitere Zündungen.
@@ -91,7 +92,7 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 	var energy := circuit_energy - circuit_spent
 	var energy_spent := circuit_spent
 	var hands_taken := int(ctx.get(DiceScoring.CTX_HANDS_TAKEN, 0))
-	var volcanic := DiceScoring.volcanic_fumbles_in(ctx, charm_ids)
+	var volcanic := DiceScoring.volcanic_bonus_in(ctx, charm_ids)
 	var discard_values := DiceScoring.discard_values_in(ctx)
 	# Acetylen/Schneidbrenner zählen die Module, das Metronom die einmal
 	# zündenden Würfel - beide stehen vor der Zählung fest.
@@ -179,7 +180,7 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 				EssenceEffects.extra_activations(i, eye_slots, essences, charm_ids, dice, hands_taken), eye_slots.size(), tail_slot,
 				hands_taken == 0, in_combination, chip, ends.x, ends.y)
 			face_count = MaterialEffects.face_trigger_count(dice[i], charm_ids, int(passed.get(i, 0))
-				+ MaterialEffects.quartz_activations(face_material, MaterialEffects.raw_level_in(info)), essence_ids)
+				+ MaterialEffects.quartz_activations(face_material, MaterialEffects.level_in(info)), essence_ids)
 		# Manometer: wie oft die SEELE wirkt - Krit, Wachstum und Glieder.
 		var essence_repeat := EssenceEffects.essence_repeat_count(i, eye_slots, essences, charm_ids)
 		# Röntgenlicht: sein Glied feuert je Würfel-Trigger - wie in DiceScoring.
@@ -311,7 +312,7 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 				for _e in essence_repeat:
 					var essence_crit := EssenceEffects.crit_of(essence_ids, shown, crits_before_essence, ball_bonus,
 						wild_eyes if i == wild else 0, charm_ids, energy,
-						DiceScoring.first_scoring_for(ctx, i), volcanic, t == 0 and f == 0)
+						hands_taken == 0, volcanic, t == 0 and f == 0)
 					if spends_energy and energy > 0:
 						energy -= 1
 						energy_spent += 1

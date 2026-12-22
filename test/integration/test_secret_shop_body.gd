@@ -19,6 +19,8 @@ func before_each() -> void:
 	GameRun.secret_charm_chance = 1.0
 	run = GameRun.new_run()
 	GameRun.secret_charm_chance = 0.0
+	run.bosses_beaten = 1
+	run._open_boss_bay()
 	run.storage_rows = 4
 	run.energy = run.energy_cap()
 	view = SecretShopView.new()
