@@ -29,7 +29,7 @@ func _hue_near(a: Color, b: Color) -> bool:
 func test_every_module_has_its_parts_and_the_empty_place_its_own_look() -> void:
 	for part in ComboPart.all():
 		var pin := _pin(part)
-		for node_name in ["Model", "Korpus", "Stufe1", "Zeichen", "Seltenheit"]:
+		for node_name in ["Model", "Korpus", "Plaettchen", "Stufe", "Zeichen", "Seltenheit"]:
 			assert_not_null(pin.find_child(node_name, true, false), "%s: %s" % [part.id, node_name])
 		assert_eq(pin.rarity_light(), part.rarity_color(), "%s: die LED nennt die Seltenheit" % part.id)
 	var blank := _pin(null)
@@ -56,24 +56,32 @@ func test_every_body_stays_within_its_hull_around_its_center() -> void:
 			assert_almost_eq(korpus.size.z, hull.x, 0.001)
 			assert_almost_eq(korpus.size.x, hull.y, 0.001)
 
-func test_the_level_is_the_form_of_the_top_terrace() -> void:
+func test_the_level_is_the_form_of_the_tube() -> void:
+	var seen: Array[Mesh] = []
 	for level in [1, 2, 3]:
 		var body := _body(ComboPart.RELAY, level)
-		assert_not_null(_node(body, "Stufe%d" % level))
-		assert_null(_node(body, "Stufe%d" % (level + 1)), "Stufe %d: so viele Terrassen" % level)
+		var tube := _node(body, "Stufe").mesh
+		assert_false(seen.has(tube), "Stufe %d: eine eigene Form" % level)
+		seen.append(tube)
 		assert_eq(body.moves(), level == 3, "nur III bewegt sich")
-
-func test_a_module_without_level_has_a_form_of_its_own() -> void:
-	var levels: Array = []
-	for level in [1, 2, 3]:
-		levels.append(_node(_body(ComboPart.RELAY, level), "Stufe%d" % level).mesh)
 	for part in ComboPart.all():
 		if part.has_levels():
 			continue
 		var body := _pin(part)
-		for mesh in body.find_children("Stufe*", "MeshInstance3D", true, false):
-			assert_false(levels.has(mesh.mesh), "%s: keine Stufenform" % part.id)
+		assert_false(seen.has(_node(body, "Stufe").mesh), "%s: keine Stufenform" % part.id)
 		assert_false(body.moves(), part.id)
+
+func test_every_sign_stays_inside_its_tube() -> void:
+	for part in ComboPart.all():
+		for level in ([1, 2, 3] if part.has_levels() else [0]):
+			var body := _body(part.id, level)
+			var sign := _node(body, "Zeichen")
+			var edge := ComboPartBody.form_outline(level, ComboPartBody.TUBE_INSET + ComboPartBody.TUBE_WIDTH)
+			var out := 0
+			for p in sign.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array:
+				if not Geometry2D.is_point_in_polygon(Vector2(p.x, p.z + sign.position.z - ComboPartBody.SHAPE_Y), edge):
+					out += 1
+			assert_eq(out, 0, "%s %d" % [part.id, level])
 
 func test_no_two_modules_share_a_sign() -> void:
 	var seen := {}

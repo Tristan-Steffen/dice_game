@@ -2709,20 +2709,6 @@ func play_combo_pulse(combo_key: String) -> void:
 	await get_tree().create_timer(link_time).timeout
 	await get_tree().create_timer(_pulse_wiring_to_chip(combo_key)).timeout
 
-## Eine Brücke zündet die Reihe darunter mit: ein kleiner Puls läuft vom Gehäuse der Reihe über die
-## rechte Schiene eine Reihe tiefer. Liefert seine Laufzeit (0 = kein Weg).
-func play_bridge_pulse(from_row: int) -> float:
-	if not ComboPartEffects.bridge_reaches(from_row):
-		return 0.0
-	var from_tip := _combo_pin(from_row, 1, 1.0)
-	var to_tip := _combo_pin(from_row + 1, 1, 1.0)
-	var bus_x := combo_rail_xs()[1]
-	var path := PackedVector2Array([from_tip, Vector2(bus_x, from_tip.y), Vector2(bus_x, to_tip.y),
-		to_tip])
-	var time := maxf(0.12, _path_length(path) / PULSE_SPEED)
-	_pulse_along(path, time, LINK_PULSE_COLOR, LedStripView.RAIL_TRACKS)
-	return time
-
 ## Bus-Kometen von den Randkontakten zum Chip; liefert ihre Laufzeit.
 func _pulse_wiring_to_chip(combo_key: String) -> float:
 	var paths := wiring_paths_to_cell(DiceScoring.HAND_PRIORITY.find(combo_key))

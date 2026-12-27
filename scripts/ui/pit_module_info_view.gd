@@ -46,18 +46,15 @@ static func _spot_text(run: GameRun, part: ComboPart, row: int, slot: int, edita
 		var stand := "\nDie Stände addieren sich: +%d Mult." % ComboPartEffects.combo_values(merged).y \
 			if merged.id == ComboPart.COUNTER else ""
 		return _text("Verschmelzen: %s" % merged.display_name, merged.description + stand, CasinoStyle.GREEN)
-	var idle := part.id == ComboPart.BRIDGE and not ComboPartEffects.bridge_reaches(row)
-	var note := "Hier wirkt die Brücke nicht: unter %s liegt keine Reihe." % ComboRows.title_of(row) if idle else part.description
 	if there == null:
-		return _text("%s %s" % [verb, ComboRows.title_of(row)], note, CasinoStyle.RED if idle else part.tint())
+		return _text("%s %s" % [verb, ComboRows.title_of(row)], part.description, part.tint())
 	var loses := fate.ends_with("verloren")
 	var top := " Stufe III verschmilzt nicht mehr." if part.id == there.id and part.level == there.level \
 		and part.level == ComboPart.MAX_LEVEL else ""
 	if fate == "":  # am Zeiger der Station ist nur für Kurzes Platz
-		return _text("Tausch mit %s" % there.display_name, note if idle else "Es kommt auf den alten Steckplatz." + top,
-			CasinoStyle.RED if idle else part.tint())
+		return _text("Tausch mit %s" % there.display_name, "Es kommt auf den alten Steckplatz." + top, part.tint())
 	return _text(("Ersetzt %s" if loses else "Tausch mit %s") % there.display_name,
-		"%s %s.%s\n\n%s" % [there.display_name, fate, top, note], CasinoStyle.RED if loses or idle else part.tint())
+		"%s %s.%s\n\n%s" % [there.display_name, fate, top, part.description], CasinoStyle.RED if loses else part.tint())
 
 static func _text(title: String, body: String, p_accent: Color) -> Dictionary:
 	return {"title": title, "body": body, "accent": p_accent}

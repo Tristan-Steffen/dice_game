@@ -56,9 +56,9 @@
 
 ### Die Reihenfolge
 1. **Kombination**: (`points_for` + Kombi-Wachstum) × `CharmEffects.combo_factor` (Dreifacher Boden, NUR die Basispunkte); Mult = `mult_for` + Wachstum.
-2. **Kombi-Module**, Steckplatz für Steckplatz über die Reihen der Kette (`chain_rows` → `chain_steps`).
+2. **Kombi-Module**, Steckplatz für Steckplatz ihrer Reihe (`combo_steps`).
 3. **Würfelphase** in `trigger_order`, Würfel für Würfel: Phosphor-Speicher, dann seine Würfel-Trigger, je Trigger alle Seiten-Zündungen und dahinter das Röntgen-Glied.
-4. **Krit-Module** (`chain_crit_steps`), jedes Teil ein eigener Schlag.
+4. **Krit-Module** (`crit_steps`), jedes Teil ein eigener Schlag.
 5. **Statische Charms** strikt in Dock-Reihenfolge, Boni UND Krits an ihrer Position. Darum ist die Ordnung am Dock eine Spielentscheidung.
 6. **Expansions** (`DiceScoring.rig_hand`): additive Schritte (`hand_steps`), dann die Schluß-Faktoren (`final_steps`).
 7. **EINE Rundung** am Schluß: `DiceScoring.merge_points` = `ceil(Basis × max(1, Mult) × Schluß-Faktor)`, Basis nie unter 0.
@@ -159,7 +159,7 @@ Jeder Krit ist ein eigener Schlag (`crit_steps`), nie ein zusammengefaßtes Prod
 - `combo_parts`: REIHE (`ComboRows`, 0 = die seltenste) → `ComboRows.SLOTS` Plätze. Lesen über `parts_of(row)`; die Wertung bekommt `scoring_parts()` und fragt mit der Kombination, `ComboPartEffects.chip(combo_parts, key)` schlägt deren Reihe nach.
 - Weg: `stash_part` → `pending_parts` → `install_pending_part_at`, Umstecken `move_part`. Auf dem ZWILLING (gleiche id und Stufe unter III) verschmilzt beides zu einem NEUEN Exemplar am Ziel, Zählstände addiert, nichts geht verloren (`merge_result` fragt vorab, `merge_targets` nennt alle Plätze); ein anderes belegtes Fach tauscht. Ein Paket-Modul (`from_pack`) und ein bei vollem Brett im Schwarzmarkt gekauftes (`from_secret_full`) VERLIEREN das verdrängte. `module_keeps` zählt die erlaubten Einbauten, auch einen verschmelzenden; der Rest verfällt (`last_lapsed_parts`).
 - Platz hat ein Modul, das einen freien Steckplatz ODER einen Zwilling findet (`can_place`, gerechnet in `ComboRows.room_of`/`claim`; wartende belegen ihren schon). Danach richten sich Topf, Wetten und Schwarzmarkt; dieser verkauft bei vollem Brett nur im Bearbeitungs-Fenster (`secret_part_blocked(offer, editable)`).
-- Die Brücke (`chain_rows`) zündet auch die Module der Reihe darunter, genau eine tief und ohne zweiten Grundwert; in der untersten Reihe tut sie nichts. Eine gedrosselte Kombination hält sie nicht auf, denn die Drossel trifft Kombinationen, nicht Module. `CIRCUIT_ENERGY` zahlt nur die Parallelschaltung, der Reihe nach, ohne Energie bleibt sie dunkel.
+- Eine Wertung zündet nur die Module ihrer eigenen Reihe. `CIRCUIT_ENERGY` zahlt nur die Parallelschaltung, der Reihe nach, ohne Energie bleibt sie dunkel.
 - Die Kopplung läßt jedes andere Modul ihrer Reihe einmal mehr zählen, je Reihe wirkt höchstens eine (`weight`, `weighted`); `part_count` zählt weiter die Körper, nie die Stufen.
 - Zahlen je Stufe stehen als Tabellen in `ComboPartEffects` (`at_level`), die Texte in `ComboPart.LEVEL_TEXTS`; ein Test hält beide gleich. `firing_mult` ist gebrochen (Lötpunkt II: 2,5).
 - Tests: `test/unit/test_combo_rows.gd`, `test_combo_merge.gd`, `test_combo_parts.gd`, `test_combo_parts_wave2.gd`.

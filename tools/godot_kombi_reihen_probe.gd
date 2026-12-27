@@ -4,7 +4,7 @@ extends SceneTree
 ## "orte" (Wett-Fassung, Grube samt Paket und Topf, Schwarzmarkt, Bibliothek; einzeln als "orte wetten|grube|haus") und "wege" (Einbau per Tipp und
 ## Zug, Umstecken, Verschmelzen, eine gespielte Hand, Rückblick, Neustart), "verschmelzen" (Zwillinge,
 ## Zeremonie, Sperre, Klick und Laufwechsel darin, Schwarzmarkt bei vollem Brett) und "wertung" (Ansage,
-## Rampenlicht, eine Hand mit Brücke, Boss-Drossel). Aufruf:
+## Rampenlicht, eine Hand, Boss-Drossel). Aufruf:
 ##   Godot --path . --resolution 1280x720 --position 4000,2400 --quit-after 4000 \
 ##     --script tools/godot_kombi_reihen_probe.gd -- reihen
 ## Bilder: E:/Generated Images/Fumble/kombi_reihen_bau_2026-12-22/
@@ -101,7 +101,7 @@ func _rows() -> void:
 		_part(ComboPart.AMPLIFIER_TUBE, 0), _part(ComboPart.COUPLING, 0)])
 	_put(1, [_part(ComboPart.COUNTER, 1, 26), _part(ComboPart.SERIES_TERMINAL, 3), _part(ComboPart.STARTER, 2), _part(ComboPart.PARALLEL_CIRCUIT, 0)])
 	_put(2, [_part(ComboPart.COIN_VALIDATOR, 1), _part(ComboPart.POWER_PICKUP, 3), _part(ComboPart.RESONATOR, 0, 3)])
-	_put(3, [_part(ComboPart.BRIDGE, 0), _part(ComboPart.AFTERBURNER, 0, 1)])
+	_put(3, [_part(ComboPart.PARALLEL_CIRCUIT, 0), _part(ComboPart.AFTERBURNER, 0, 1)])
 	await _shot("03_station_module")
 	_check_picks()
 	var rows := _views()
@@ -458,10 +458,10 @@ func _paths() -> void:
 	await _shot("31_umstecken_in_der_hand")
 	game.call("_handle_part_drag_input", _button(_slot_px(1, 3), false))
 	_say("umgesteckt von 0/4 nach 1/3", run.parts_of(0)[4] == null and run.parts_of(1)[3] != null)
-	# Eine Hand mit Modulen in jeder Reihe und einer Brücke.
+	# Eine Hand mit Modulen in jeder Reihe.
 	_put(0, [null, _part(ComboPart.SERIES_RESISTOR, 1)])
-	_put(1, [_part(ComboPart.SOLDER_JOINT, 2), _part(ComboPart.BRIDGE, 0), _part(ComboPart.COUNTER, 1)])
-	_put(2, [null, _part(ComboPart.HIGH_VOLTAGE_TUBE, 0), _part(ComboPart.BRIDGE, 0)])
+	_put(1, [_part(ComboPart.SOLDER_JOINT, 2), _part(ComboPart.PARALLEL_CIRCUIT, 0), _part(ComboPart.COUNTER, 1)])
+	_put(2, [null, _part(ComboPart.HIGH_VOLTAGE_TUBE, 0), _part(ComboPart.PARALLEL_CIRCUIT, 0)])
 	_put(3, [_part(ComboPart.COIN_VALIDATOR, 1), null])
 	game.call("_zoom_to_mode", CameraRig.Mode.PIT)
 	await _wait(1.0)
@@ -711,7 +711,7 @@ func _merge_at_station() -> void:
 	await _wait(1.2)
 	_put(0, [_part(ComboPart.SERIES_RESISTOR, 2), _part(ComboPart.OUTPUT_STAGE, 3), _part(ComboPart.STARTER, 1)])
 	_put(1, [null, _part(ComboPart.OUTPUT_STAGE, 3), _part(ComboPart.SERIES_RESISTOR, 2)])
-	_put(3, [_part(ComboPart.BRIDGE, 0)])
+	_put(3, [_part(ComboPart.PARALLEL_CIRCUIT, 0)])
 	game.call("_zoom_to_mode", CameraRig.Mode.COMBOS)
 	await _wait(0.3)
 	await _freeze()
@@ -739,7 +739,7 @@ func _merge_at_station() -> void:
 	await _wait(0.8)
 	_say("fertig gestellt", _settled())
 	await _drag(Vector2i(3, 0), Vector2i(3, 1))
-	await _shot("53_bruecke_ohne_wirkung")
+	await _shot("53_schwarzmarkt_modul_im_zug")
 	_drop(Vector2i(3, 1))
 	_say("umgesteckt", run.parts_of(3)[1] != null and run.parts_of(3)[0] == null)
 	game.call("_settle_seat_show")
@@ -824,7 +824,7 @@ func _scoring() -> void:
 	game.call("_set_spotlight_combo", run.spotlight_combo)
 	run.rig.add(Expansion.PROGNOSE)
 	run.expansions_changed.emit()
-	_put(2, [_part(ComboPart.COUNTER, 2, 5), _part(ComboPart.SOLDER_JOINT, 1), _part(ComboPart.BRIDGE, 0)])
+	_put(2, [_part(ComboPart.COUNTER, 2, 5), _part(ComboPart.SOLDER_JOINT, 1), _part(ComboPart.PARALLEL_CIRCUIT, 0)])
 	_put(3, [_part(ComboPart.COIN_VALIDATOR, 2), _part(ComboPart.POWER_PICKUP, 2)])
 	_put(1, [_part(ComboPart.RELAY, 2)])
 	run.energy = 0
@@ -880,7 +880,7 @@ func _scoring() -> void:
 			_snap("59a_zuwachs_zaehlwerk")
 		if not seen.has("unten") and below.socket_flash(0) > 0.3:
 			seen["unten"] = view.gain_text(0)
-			_snap("59b_bruecke_unten")
+			_snap("59b_wertung")
 		if not seen.has("zahlt") and below.gain_text(0) != "":
 			seen["zahlt"] = true
 			await _wait(0.1)

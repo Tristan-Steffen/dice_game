@@ -605,12 +605,12 @@ func take(slots: Array[int]) -> Dictionary:
 	ScoreBreakdown.attach_activation_money(breakdown, MaterialEffects.plan_activation_money(
 		sel_defs, sel_faces, sel_materials, sel_scored, ids,
 		int(sel_shape["echo_slot"]), DiceScoring.counted_essences(sel_ctx, sel_order, ids), sel_order,
-		run.is_boss_round(), hands_taken, sel_participating, run.chain_chip(key), breakdown.get("rig", {})))
+		run.is_boss_round(), hands_taken, sel_participating, run.scoring_chip(key), breakdown.get("rig", {})))
 	remap_breakdown_to_slots(breakdown, hand_slots)
 	var scored_slots: Array[int] = []
 	for p in sel_scored:
 		scored_slots.append(hand_slots[p])
-	var take_parts := run.chain_chip(key)
+	var take_parts := run.scoring_chip(key)
 	run.book_combo_scored(key)
 	run.book_part_energy(key)
 	hands_taken += 1

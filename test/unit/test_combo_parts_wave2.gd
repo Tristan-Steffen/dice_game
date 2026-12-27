@@ -1,13 +1,8 @@
 extends GutTest
-## Reihenklemme, Anlasser, Stromabnehmer, Nebenschluss, Parallelschaltung, Schwingkreis
-## und die Brücke, die die Module der Reihe darunter mitzündet.
+## Reihenklemme, Anlasser, Stromabnehmer, Nebenschluss, Parallelschaltung und Schwingkreis.
 
 const PAIR := DiceScoring.TWO_KIND
 const ROW := 3
-## Die Brücken-Fälle: Vier Gleiche in Reihe 2 über der untersten.
-const QUAD := DiceScoring.FOUR_KIND
-const UPPER := 2
-const FOUR_FIVES := [5, 5, 5, 5]
 ## Genug Energie für jede Parallelschaltung; ohne sie bleibt sie dunkel.
 const FIRST := {DiceScoring.CTX_HANDS_TAKEN: 0, DiceScoring.CTX_ENERGY: 50}
 const LATER := {DiceScoring.CTX_HANDS_TAKEN: 1, DiceScoring.CTX_ENERGY: 50}
@@ -45,10 +40,9 @@ func _breakdown(key: String, values: Array, layout: Dictionary, ctx: Dictionary 
 	return ScoreBreakdown.build(key, _d(values), [] as Array[String], false, _m(values.size()), layout, ctx)
 
 func test_the_catalog_carries_the_new_parts() -> void:
-	for id in [ComboPart.PARALLEL_CIRCUIT, ComboPart.BRIDGE]:
-		var part := ComboPart.make(id)
-		assert_eq(part.rarity, ComboPart.RARITY_LEGENDARY, id)
-		assert_true(part.secret, id)
+	var circuit := ComboPart.make(ComboPart.PARALLEL_CIRCUIT)
+	assert_eq(circuit.rarity, ComboPart.RARITY_LEGENDARY)
+	assert_true(circuit.secret)
 	assert_true(ComboPart.make(ComboPart.RESONATOR).secret)
 	for id in [ComboPart.SERIES_TERMINAL, ComboPart.STARTER, ComboPart.POWER_PICKUP, ComboPart.SHUNT]:
 		assert_false(ComboPart.make(id).secret, id)
@@ -146,94 +140,6 @@ func test_the_solder_joint_keeps_its_half() -> void:
 	var parts := [_at(ComboPart.solder_joint(), 2), ComboPart.relay()]
 	assert_eq(_pair(parts), ceili(25.0 * 9.5))
 	assert_eq(int(_breakdown(PAIR, [5, 5], {ROW: parts})["total"]), ceili(25.0 * 9.5))
-
-# --- Brücke ----------------------------------------------------------------------
-
-func test_a_bridge_fires_the_modules_below_but_no_second_base_value() -> void:
-	var layout := {UPPER: [ComboPart.bridge(), null, null], ROW: [ComboPart.series_terminal(), null]}
-	var points := DiceScoring.points_for(QUAD) + 20 + 5
-	var mult := DiceScoring.mult_for(QUAD) + 2
-	assert_eq(_score_with(QUAD, FOUR_FIVES, layout), points * mult)
-	var breakdown := _breakdown(QUAD, FOUR_FIVES, layout)
-	assert_eq(int(breakdown["total"]), points * mult, "Schrittliste und Wertung gleich")
-	assert_eq(breakdown["chain_rows"], [UPPER, ROW] as Array[int])
-	var steps: Array = breakdown["part_steps"]
-	assert_eq(steps.size(), 1)
-	assert_eq(int(steps[0]["row"]), ROW)
-	assert_eq(ComboPartEffects.display_values(layout, QUAD),
-		Vector2i(DiceScoring.points_for(QUAD), DiceScoring.mult_for(QUAD)), "die Zeile zeigt nur die eigene Reihe")
-
-func test_a_bridge_alone_adds_nothing() -> void:
-	assert_eq(_score_with(QUAD, FOUR_FIVES, {UPPER: [ComboPart.bridge(), null, null]}), _score_with(QUAD, FOUR_FIVES, {}))
-
-func test_a_bridge_reaches_one_row_and_never_chains() -> void:
-	var layout := {0: [ComboPart.bridge()], 1: [ComboPart.bridge()], 2: [ComboPart.bridge()], 3: [ComboPart.bridge()]}
-	assert_eq(ComboPartEffects.chain_rows(layout, DiceScoring.SIX_KIND), [0, 1] as Array[int])
-	assert_eq(ComboPartEffects.chain_rows(layout, QUAD), [2, 3] as Array[int])
-	assert_eq(ComboPartEffects.chain_rows(layout, PAIR), [3] as Array[int], "in Reihe 1 wirkungslos")
-	assert_false(ComboPartEffects.bridge_reaches(3))
-	assert_eq(ComboPartEffects.chain_rows(layout, DiceScoring.NO_HAND), [] as Array[int])
-
-func test_two_bridges_fire_the_row_below_once() -> void:
-	var layout := {UPPER: [ComboPart.bridge(), ComboPart.bridge(), ComboPart.coupling()]}
-	assert_eq(ComboPartEffects.chain_rows(layout, QUAD), [UPPER, ROW] as Array[int])
-
-func test_a_bridge_costs_no_energy() -> void:
-	var layout := {UPPER: [ComboPart.bridge(), null, null], ROW: [ComboPart.counter_part(), null]}
-	assert_eq(_score_with(QUAD, FOUR_FIVES, layout, DRAINED), _score_with(QUAD, FOUR_FIVES, layout, LATER))
-	assert_eq(int(_breakdown(QUAD, FOUR_FIVES, layout)["energy_spent"]), 0)
-
-func test_a_throttled_combination_below_leaves_its_modules_on_the_bridge() -> void:
-	var layout := {UPPER: [ComboPart.bridge(), null, null], ROW: [ComboPart.counter_part(), null]}
-	var ctx := LATER.duplicate()
-	ctx[DiceScoring.CTX_THROTTLED] = ComboRows.keys_of(ROW)
-	assert_eq(_score_with(QUAD, FOUR_FIVES, layout, ctx), _score_with(QUAD, FOUR_FIVES, layout))
-
-func test_die_parts_below_fire_on_the_scored_combination() -> void:
-	var layout := {UPPER: [ComboPart.bridge(), null, null], ROW: [ComboPart.solder_joint(), ComboPart.output_stage()]}
-	var breakdown := _breakdown(QUAD, FOUR_FIVES, layout)
-	assert_eq((breakdown["die_steps"] as Array).size(), 4)
-	var firing: Dictionary = breakdown["die_steps"][3]["die_triggers"][0]["firings"][0]
-	assert_eq((firing["part_slots"] as Array).size(), 0, "die eigene Reihe blitzt nicht")
-	assert_eq((firing["part_foreign"] as Array)[0], {"row": ROW, "slot": 0})
-	assert_almost_eq(float(firing["charm_mult_add"]), 1.0, 0.0001)
-	assert_eq(int(breakdown["total"]),
-		(DiceScoring.points_for(QUAD) + 25) * (DiceScoring.mult_for(QUAD) + 5), "die Endstufe trifft den vierten Fünfer")
-
-func test_crit_parts_below_strike_from_their_row() -> void:
-	var layout := {UPPER: [ComboPart.bridge(), null, null], ROW: [ComboPart.high_voltage_tube(), null]}
-	var crits: Array = _breakdown(QUAD, FOUR_FIVES, layout)["part_crit_steps"]
-	assert_eq(crits.size(), 1)
-	assert_eq(int(crits[0]["row"]), ROW)
-
-func test_the_starter_below_counts_the_dice_of_the_scored_hand() -> void:
-	var layout := {UPPER: [ComboPart.bridge(), null, null], ROW: [ComboPart.starter(), null]}
-	assert_eq(_score_with(QUAD, FOUR_FIVES, layout, FIRST),
-		(DiceScoring.points_for(QUAD) + 20) * (DiceScoring.mult_for(QUAD) + 8))
-
-func test_a_coupling_above_does_not_double_the_row_below() -> void:
-	var counter := ComboPart.counter_part()
-	run.combo_parts[UPPER] = [ComboPart.bridge(), ComboPart.coupling(), null]
-	run.combo_parts[ROW] = [counter, ComboPart.coin_validator()]
-	assert_eq(run.book_combo_scored(QUAD), 2)
-	assert_eq(counter.counter, 1)
-
-func test_a_bridge_books_growth_money_and_energy_below() -> void:
-	var counter := _at(ComboPart.counter_part(), 2)
-	run.energy = 0
-	run.combo_parts[UPPER] = [ComboPart.bridge(), ComboPart.power_pickup(), null]
-	run.combo_parts[ROW] = [counter, _at(ComboPart.coin_validator(), 2)]
-	assert_eq(run.book_combo_scored(QUAD), 5)
-	assert_eq(counter.counter, 2)
-	run.combo_parts[ROW] = [_at(ComboPart.power_pickup(), 3), null]
-	assert_eq(run.book_part_energy(QUAD), 1 + 3)
-
-func test_a_shunt_below_reaches_up_the_bridge() -> void:
-	var layout := {UPPER: [ComboPart.bridge(), null, null], ROW: [ComboPart.shunt(), null]}
-	var keys := ComboPartEffects.shunted_keys(layout)
-	for key in ComboRows.keys_of(UPPER) + ComboRows.keys_of(ROW):
-		assert_true(keys.has(key), key)
-	assert_eq(keys.size(), 6)
 
 func test_new_parts_keep_score_and_breakdown_in_step() -> void:
 	var layout := {0: [ComboPart.series_terminal(), ComboPart.starter(), ComboPart.parallel_circuit(),

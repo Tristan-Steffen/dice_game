@@ -8957,7 +8957,7 @@ func _on_take_button_pressed() -> void:
 		int(sel_shape["echo_slot"]), DiceScoring.counted_essences(sel_ctx, sel_order, ids), sel_order,
 		run.is_boss_round(), hands_taken_this_round,
 		sel_participating,
-		run.chain_chip(String(hand["key"])), breakdown.get("rig", {})))
+		run.scoring_chip(String(hand["key"])), breakdown.get("rig", {})))
 	RoundEngine.remap_breakdown_to_slots(breakdown, slots)
 	# Die Chronik hält den Zug fest, BEVOR irgendetwas gebucht wird: die Zerlegung
 	# ist fertig und die Grube liegt noch so da, wie sie gezählt wurde.
@@ -8966,10 +8966,10 @@ func _on_take_button_pressed() -> void:
 	var scored_slots: Array[int] = []
 	for p in sel_scored:
 		scored_slots.append(slots[p])
-	# Module der Kette: Zählwerk wächst, Münzprüfer zahlt, Stromabnehmer lädt -
+	# Module der Reihe: Zählwerk wächst, Münzprüfer zahlt, Stromabnehmer lädt -
 	# alles vor dem Licht.
-	var take_parts := run.chain_chip(String(hand["key"]))
-	_hold_part_growth(run.chain_rows(String(hand["key"])))
+	var take_parts := run.scoring_chip(String(hand["key"]))
+	_hold_part_growth(ComboRows.row_of(String(hand["key"])))
 	_suppress_money_light = true
 	_part_money_shown = run.book_combo_scored(String(hand["key"]))
 	_part_energy_shown = run.book_part_energy(String(hand["key"]))
@@ -9230,18 +9230,11 @@ func _play_take_animation(breakdown: Dictionary, new_total: float) -> void:
 			return
 
 	# 2c) Kombi-Module: je Steckplatz ein Schritt aus seinem Sockel.
-	var chain: Array = breakdown.get("chain_rows", [])
-	var bridged := chain.size() < 2
+	var part_row := int(breakdown.get("row", -1))
 	for step: Dictionary in breakdown.get("part_steps", []):
-		if not bridged and int(step["row"]) != int(chain[0]):
-			bridged = true
-			if not await _play_bridge(chain):
-				return
 		if not await _play_part_step(step):
 			return
-	if not bridged and not await _play_bridge(chain):
-		return
-	_play_part_scored_beat(chain)
+	_play_part_scored_beat(part_row)
 
 	# Straßenmusiker zahlt PRO ausgelöstem Würfel: je Dock-Position ein $1-Paket,
 	# im Moment des Würfel-Triggers (nicht gebündelt am Ende).
@@ -9275,7 +9268,7 @@ func _play_take_animation(breakdown: Dictionary, new_total: float) -> void:
 	for step: Dictionary in breakdown.get("part_crit_steps", []):
 		if not await _play_part_crit_step(step):
 			return
-	_release_crit_parts(chain)
+	_release_crit_parts(part_row)
 
 	# 4) Charm-Schritte strikt in Besitz-Reihenfolge (Boni UND Faktoren an ihrer
 	# Position): je Komet vom Dock-Pad in die betroffene Zahl.
@@ -9441,14 +9434,13 @@ func _play_die_pulse(pulse: Dictionary, slot: int, die_px: Vector2, gain_px: Vec
 			pctargets.append("mult")
 		for charm_index: int in die_charm_indices:
 			_flash_charm_and_pad(charm_index)
-		var sockets: Array = pulse.get("part_foreign", []).duplicate()
-		for part_slot: int in pulse.get("part_slots", []):
-			sockets.push_front({"row": ComboRows.row_of(_take_combo_key), "slot": part_slot})
+		var part_row := ComboRows.row_of(_take_combo_key)
+		var part_slots: Array = pulse.get("part_slots", [])
 		# Module zeigen ihren Anteil am eigenen Platz, der Rest gehört den Charms.
-		var by_parts := _play_firing_parts(sockets)
+		var by_parts := _play_firing_parts(part_row, part_slots)
 		var pcharm_px := _charm_trail_source_px(die_charm_indices)
-		if die_charm_indices.is_empty() and not sockets.is_empty():
-			pcharm_px = _part_socket_px(int(sockets[0]["row"]), int(sockets[0]["slot"]))
+		if die_charm_indices.is_empty() and not part_slots.is_empty():
+			pcharm_px = _part_socket_px(part_row, int(part_slots[0]))
 		_spawn_score_gains(pcharm_px, pc_base - by_parts.x, snappedf(pc_mult - by_parts.y, 0.001))
 		var ctravel := _fire_score_light(pcharm_px, "charm", pctargets,
 			func() -> void: table_screen.update_pit_score(pca_base, pca_mult))
@@ -9761,63 +9753,45 @@ func _play_part_crit_step(step: Dictionary) -> bool:
 
 ## Was beim Nehmen längst gebucht ist, zeigt sich hier: das Zählwerk wächst sichtbar am Modul (der
 ## Schwingkreis erst nach seinem Schlag), Münzprüfer und Stromabnehmer zahlen aus ihrem Platz.
-func _play_part_scored_beat(rows: Array) -> void:
-	for row: int in rows:
-		var sockets := ComboPartEffects.row_sockets(run.scoring_parts(), row)
-		for slot in sockets.size():
-			var part: ComboPart = sockets[slot]
-			if part == null:
-				continue
-			var weight := ComboPartEffects.weight(sockets, part)
-			if part.id == ComboPart.COUNTER:
-				_flash_part_socket(row, slot)
-				_show_part_gain(row, slot, "+%d" % (ComboPartEffects.growth_of(part) * weight), TableScreen.TRAIL_MULT_COLOR, 1)
-				_row_view(row).slot_body(slot).release_state()
-			elif part.id == ComboPart.COIN_VALIDATOR and _part_money_shown > 0:
-				_flash_part_socket(row, slot)
-				var amount := int(ComboPartEffects.at_level(ComboPartEffects.COIN_VALIDATOR_MONEY, part)) * weight
-				_show_part_gain(row, slot, "+$%d" % amount, TableScreen.SIDE_MONEY_COLOR)
-				_play_part_money(_part_socket_px(row, slot), amount, false)
-			elif part.id == ComboPart.POWER_PICKUP and _part_energy_shown > 0:
-				_flash_part_socket(row, slot)
-				var energy := mini(int(ComboPartEffects.at_level(ComboPartEffects.POWER_PICKUP_ENERGY, part)) * weight, _part_energy_shown)
-				_part_energy_shown -= energy
-				_show_part_gain(row, slot, "+%d⚡" % energy, CasinoStyle.ENERGY)
-				_play_pit_energy_volley(energy, _part_socket_px(row, slot))
+func _play_part_scored_beat(row: int) -> void:
+	var sockets := ComboPartEffects.row_sockets(run.scoring_parts(), row)
+	for slot in sockets.size():
+		var part: ComboPart = sockets[slot]
+		if part == null:
+			continue
+		var weight := ComboPartEffects.weight(sockets, part)
+		if part.id == ComboPart.COUNTER:
+			_flash_part_socket(row, slot)
+			_show_part_gain(row, slot, "+%d" % (ComboPartEffects.growth_of(part) * weight), TableScreen.TRAIL_MULT_COLOR, 1)
+			_row_view(row).slot_body(slot).release_state()
+		elif part.id == ComboPart.COIN_VALIDATOR and _part_money_shown > 0:
+			_flash_part_socket(row, slot)
+			var amount := int(ComboPartEffects.at_level(ComboPartEffects.COIN_VALIDATOR_MONEY, part)) * weight
+			_show_part_gain(row, slot, "+$%d" % amount, TableScreen.SIDE_MONEY_COLOR)
+			_play_part_money(_part_socket_px(row, slot), amount, false)
+		elif part.id == ComboPart.POWER_PICKUP and _part_energy_shown > 0:
+			_flash_part_socket(row, slot)
+			var energy := mini(int(ComboPartEffects.at_level(ComboPartEffects.POWER_PICKUP_ENERGY, part)) * weight, _part_energy_shown)
+			_part_energy_shown -= energy
+			_show_part_gain(row, slot, "+%d⚡" % energy, CasinoStyle.ENERGY)
+			_play_pit_energy_volley(energy, _part_socket_px(row, slot))
 	_part_money_shown = 0
 	_play_pit_energy_volley(_part_energy_shown)
 	_part_energy_shown = 0
 	_release_part_growth()
 
-## Eine BRÜCKE zündet: sie blitzt, ihr Puls läuft in die Reihe darunter, deren Module antworten.
-## false = Abbruch (Reset).
-func _play_bridge(rows: Array) -> bool:
-	var from_row := int(rows[0])
-	var sockets := ComboPartEffects.row_sockets(run.scoring_parts(), from_row)
-	for slot in sockets.size():
-		if sockets[slot] != null and sockets[slot].id == ComboPart.BRIDGE:
-			_flash_part_socket(from_row, slot, 1.4)
-	if not await _score_step_wait(maxf(table_screen.play_bridge_pulse(from_row), 0.05)):
-		return false
-	var below := ComboPartEffects.row_sockets(run.scoring_parts(), int(rows[1]))
-	for slot in below.size():
-		if below[slot] != null:
-			_flash_part_socket(int(rows[1]), slot, 0.6)
-	return await _score_step_wait(_score_gap)
-
 ## Zeigt den Anteil jedes Moduls an einer Zündung an seinem Platz; liefert die Summe (Punkte, Mult).
-func _play_firing_parts(sockets: Array) -> Vector2:
+func _play_firing_parts(row: int, slots: Array) -> Vector2:
 	var sum := Vector2.ZERO
 	var shares := {}
-	for socket: Dictionary in sockets:
-		var at := Vector2i(int(socket["row"]), int(socket["slot"]))
-		var fired := [run.parts_of(at.x)[at.y]]
+	for slot: int in slots:
+		var fired := [run.parts_of(row)[slot]]
 		var share := Vector2(ComboPartEffects.firing_base(fired, true), ComboPartEffects.firing_mult(fired, true))
-		shares[at] = shares.get(at, Vector2.ZERO) + share
+		shares[slot] = shares.get(slot, Vector2.ZERO) + share
 		sum += share
-	for at: Vector2i in shares:
-		_flash_part_socket(at.x, at.y)
-		_show_part_gains(at.x, at.y, shares[at].x, shares[at].y)
+	for slot: int in shares:
+		_flash_part_socket(row, slot)
+		_show_part_gains(row, slot, shares[slot].x, shares[slot].y)
 	return sum
 
 ## Relais, Endstufe, Parallelschaltung und Nebenschluss blitzen mit dem Würfel, den sie öfter auslösen.
@@ -9829,26 +9803,25 @@ func _flash_retrigger_parts(breakdown: Dictionary, step_index: int) -> void:
 	combination.assign(breakdown.get("participating", []))
 	var ends := ComboPartEffects.combo_ends(order, combination)
 	var die := order[step_index]
-	for row: int in breakdown.get("chain_rows", []):
-		var sockets := ComboPartEffects.row_sockets(run.scoring_parts(), row)
-		for slot in sockets.size():
-			var extra := ComboPartEffects.die_retriggers([sockets[slot]], die, ends.x, ends.y, combination.has(die))
-			if extra > 0:
-				_flash_part_socket(row, slot)
-				_show_part_gain(row, slot, "+%d×" % (extra * ComboPartEffects.weight(sockets, sockets[slot])), ComboPart.RETRIGGER_TINT)
+	var row := int(breakdown.get("row", -1))
+	var sockets := ComboPartEffects.row_sockets(run.scoring_parts(), row)
+	for slot in sockets.size():
+		var extra := ComboPartEffects.die_retriggers([sockets[slot]], die, ends.x, ends.y, combination.has(die))
+		if extra > 0:
+			_flash_part_socket(row, slot)
+			_show_part_gain(row, slot, "+%d×" % (extra * ComboPartEffects.weight(sockets, sockets[slot])), ComboPart.RETRIGGER_TINT)
 
 ## Nach den Krit-Schlägen: der Schwingkreis wächst sichtbar, der Nachbrenner ist verbraucht.
-func _release_crit_parts(rows: Array) -> void:
-	for row: int in rows:
-		var view := _row_view(row)
-		for slot in view.socket_count():
-			var body := view.slot_body(slot)
-			if body == null or not body.holds_state():
-				continue
-			body.release_state()
-			if body.part.id == ComboPart.RESONATOR:
-				_flash_part_socket(row, slot)
-				_show_part_gain(row, slot, "×+0,1", TableScreen.CRIT_COLOR, 1)
+func _release_crit_parts(row: int) -> void:
+	var view := _row_view(row)
+	for slot in view.socket_count() if view != null else 0:
+		var body := view.slot_body(slot)
+		if body == null or not body.holds_state():
+			continue
+		body.release_state()
+		if body.part.id == ComboPart.RESONATOR:
+			_flash_part_socket(row, slot)
+			_show_part_gain(row, slot, "×+0,1", TableScreen.CRIT_COLOR, 1)
 
 func _show_part_gain(row: int, slot: int, text: String, color: Color, lane := 0) -> void:
 	var view := _row_view(row)
@@ -9885,19 +9858,18 @@ func _play_part_money(from_px: Vector2, amount: int, number := true) -> void:
 		table_screen.treasure_window.flash_entry(rank, chip_color))
 
 ## Wächst ein Zählwerk, zeigen es selbst und die Kombinationen seiner Reihe bis zu seinem Schlag den ALTEN Wert.
-func _hold_part_growth(rows: Array[int]) -> void:
+func _hold_part_growth(row: int) -> void:
 	_release_part_growth()
-	for row in rows:
-		var view := _row_view(row)
-		for slot in view.socket_count() if view != null else 0:
-			var part := view.socket_part(slot)
-			if part != null and part.id in [ComboPart.COUNTER, ComboPart.RESONATOR, ComboPart.AFTERBURNER]:
-				view.slot_body(slot).hold_state()
-		if not ComboPartEffects.has_part(ComboPartEffects.row_sockets(run.scoring_parts(), row), ComboPart.COUNTER):
-			continue
-		for key in ComboRows.keys_of(row):
-			_part_growth_held.append(key)
-			_pulsing_combos[key] = true
+	var view := _row_view(row)
+	for slot in view.socket_count() if view != null else 0:
+		var part := view.socket_part(slot)
+		if part != null and part.id in [ComboPart.COUNTER, ComboPart.RESONATOR, ComboPart.AFTERBURNER]:
+			view.slot_body(slot).hold_state()
+	if not ComboPartEffects.has_part(ComboPartEffects.row_sockets(run.scoring_parts(), row), ComboPart.COUNTER):
+		return
+	for key in ComboRows.keys_of(row):
+		_part_growth_held.append(key)
+		_pulsing_combos[key] = true
 
 ## Der EINE Ausgang des Halts - Schlag wie Abbruch.
 func _release_part_growth() -> void:
@@ -13170,8 +13142,6 @@ func _log_play_step_effects(entry: Dictionary, step: Dictionary, kind: String) -
 	for part_slot: int in part_slots:
 		_flash_part_socket(part_row, part_slot,
 			PART_CRIT_FLASH if kind == RoundLog.STEP_CRIT else 1.0)
-	for socket: Dictionary in step.get("part_foreign", []):
-		_flash_part_socket(int(socket["row"]), int(socket["slot"]))
 	if kind == RoundLog.STEP_CRIT and slot < 0 and not part_slots.is_empty():
 		_show_part_gain(part_row, int(part_slots[0]),
 			"×" + Patch.number(float(step.get("crit_x", 1.0))), TableScreen.CRIT_COLOR)

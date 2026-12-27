@@ -720,18 +720,17 @@ static func _base_and_mult(key: String, dice: Array[int], raw: Array[int], charm
 	var rig_extra: Dictionary = rig.get("extra", {})
 	var base := (float(points_for(key) + growth.x) + rig_base(rig_growth.x)) * combo_factor
 	var mult := float(mult_for(key) + growth.y) + rig_growth.y
-	# Kombi-Teile Steckplatz für Steckplatz, nach dem Dreifachen Boden; eine Brücke
-	# zündet auch die Module der Reihe darunter.
+	# Kombi-Teile Steckplatz für Steckplatz, nach dem Dreifachen Boden.
 	# Parallelschaltungen ziehen ihre Energie zuerst.
 	var energy := maxi(0, int(ctx.get(CTX_ENERGY, 0)))
-	var chain := ComboPartEffects.chain_rows(combo_parts, key)
-	var chip := ComboPartEffects.merged_chip(combo_parts, chain, energy)
+	var sockets := ComboPartEffects.chip(combo_parts, key)
+	var chip := ComboPartEffects.merged_chip(sockets, energy)
 	energy -= ComboPartEffects.circuit_cost(chip)
-	for step in ComboPartEffects.chain_steps(combo_parts, chain, int(ctx.get(CTX_HANDS_TAKEN, 0)) == 0, participating.size()):
+	for step in ComboPartEffects.combo_steps(combo_parts, ComboRows.row_of(key), int(ctx.get(CTX_HANDS_TAKEN, 0)) == 0, participating.size()):
 		base += int(step["points"])
 		mult += float(step["mult"])
 	# Acetylen und Schneidbrenner zählen die Module der Reihe.
-	var part_count := ComboPartEffects.chain_part_count(combo_parts, chain)
+	var part_count := ComboPartEffects.part_count(sockets)
 	var ends := ComboPartEffects.combo_ends(shape["order"], participating)
 	var essences := essences_in(ctx)
 	var passed: Dictionary = rig.get("passed", {})
@@ -913,7 +912,7 @@ static func _base_and_mult(key: String, dice: Array[int], raw: Array[int], charm
 						crits += 1
 					mult *= link_die_crit
 	# Krit-Teile nach allen Würfeln, vor den statischen Charms.
-	for step in ComboPartEffects.chain_crit_steps(combo_parts, chain):
+	for step in ComboPartEffects.crit_steps(sockets):
 		crits += 1
 		mult *= float(step["crit_x"])
 	for j in charm_ids.size():
@@ -1068,8 +1067,7 @@ static func firing_counts(key: String, raw: Array[int], charm_ids: Array[String]
 		hits = passing["hits"]
 		passed = passing["passed"]
 	var energy := maxi(0, int(ctx.get(CTX_ENERGY, 0)))
-	var chain := ComboPartEffects.chain_rows(combo_parts, key)
-	var chip := ComboPartEffects.merged_chip(combo_parts, chain, energy)
+	var chip := ComboPartEffects.merged_chip(ComboPartEffects.chip(combo_parts, key), energy)
 	var ends := ComboPartEffects.combo_ends(order, participating)
 	var essences := essences_in(ctx)
 	var is_boss := bool(ctx.get(CTX_BOSS, false))

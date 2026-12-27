@@ -228,7 +228,7 @@ func test_two_mints_in_one_round() -> void:
 func test_minted_parts_count_as_taken() -> void:
 	var free := run.free_socket_count()
 	for i in free:
-		run.pot.add_loot({"kind": PotPrize.ITEM_PART, "tier": 3, "part": ComboPart.bridge()})
+		run.pot.add_loot({"kind": PotPrize.ITEM_PART, "tier": 3, "part": ComboPart.coupling()})
 	assert_eq(int(PotPrize.room_of(run)["parts"]["free"]), 0, "liegende Module belegen Steckplätze")
 
 func test_a_full_board_only_yields_twins_and_each_once() -> void:

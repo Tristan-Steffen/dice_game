@@ -20,7 +20,6 @@ const POWER_PICKUP := "power_pickup"
 const SHUNT := "shunt"
 const PARALLEL_CIRCUIT := "parallel_circuit"
 const RESONATOR := "resonator"
-const BRIDGE := "bridge"
 const AFTERBURNER := "afterburner"
 
 ## Wirk-Phasen: die Phase entscheidet, WANN ein Teil in der Wertung feuert.
@@ -28,7 +27,6 @@ const PHASE_COMBO := "kombi"
 const PHASE_DIE := "wuerfel"
 const PHASE_CRIT := "krit"
 const PHASE_ECONOMY := "oekonomie"
-const PHASE_LINK := "verbindung"
 
 const RARITY_COMMON := "common"
 const RARITY_RARE := "rare"
@@ -51,7 +49,6 @@ const RARITIES := {
 	SHUNT: RARITY_EPIC,
 	PARALLEL_CIRCUIT: RARITY_LEGENDARY,
 	RESONATOR: RARITY_EPIC,
-	BRIDGE: RARITY_LEGENDARY,
 	AFTERBURNER: RARITY_EPIC,
 }
 
@@ -86,14 +83,13 @@ const RETRIGGER_TINT := Color("#50fa7b")
 const BOARD_TINT := Color(0.62, 0.66, 0.74)
 ## Kopplung und Reihenklemme bringen mehr als eine Art: ein blasses Silber-Cyan.
 const COUPLING_TINT := Color(0.78, 0.94, 1.0)
-const LINK_TINT := Color(1.0, 0.45, 0.85)
 const TINTS := {
 	SERIES_RESISTOR: POINTS_TINT,
 	SOLDER_JOINT: MULT_TINT, COUNTER: MULT_TINT, STARTER: MULT_TINT,
 	AMPLIFIER_TUBE: CRIT_TINT, HIGH_VOLTAGE_TUBE: CRIT_TINT, RESONATOR: CRIT_TINT, AFTERBURNER: CRIT_TINT,
 	COIN_VALIDATOR: MONEY_TINT, POWER_PICKUP: ENERGY_TINT,
 	RELAY: RETRIGGER_TINT, OUTPUT_STAGE: RETRIGGER_TINT, SHUNT: RETRIGGER_TINT, PARALLEL_CIRCUIT: RETRIGGER_TINT,
-	COUPLING: COUPLING_TINT, SERIES_TERMINAL: COUPLING_TINT, BRIDGE: LINK_TINT,
+	COUPLING: COUPLING_TINT, SERIES_TERMINAL: COUPLING_TINT,
 }
 
 ## Artikel im Dativ ("Wohin mit dem Relais?").
@@ -104,7 +100,7 @@ const DATIVES := {
 	SERIES_TERMINAL: "der", STARTER: "dem",
 	POWER_PICKUP: "dem", SHUNT: "dem",
 	PARALLEL_CIRCUIT: "der", RESONATOR: "dem",
-	BRIDGE: "der", AFTERBURNER: "dem",
+	AFTERBURNER: "dem",
 }
 
 ## STUFEN: zwei gleiche Module derselben Stufe verschmelzen zur nächsten.
@@ -275,9 +271,6 @@ static func parallel_circuit() -> ComboPart:
 static func resonator() -> ComboPart:
 	return _make(RESONATOR, "Schwingkreis", "×1,1 Mult, wächst dauerhaft um ×0,1 bei jeder Wertung dieser Reihe.", PHASE_CRIT, 40, true)
 
-static func bridge() -> ComboPart:
-	return _make(BRIDGE, "Brücke", "Zündet auch die Module der Reihe darunter. In Reihe 1 wirkungslos.", PHASE_LINK, 60, true)
-
 static func afterburner() -> ComboPart:
 	return _make(AFTERBURNER, "Nachbrenner", "×2 Mult in der ersten Hand dieser Reihe nach einem Fumble.", PHASE_CRIT, 40, true)
 
@@ -287,7 +280,7 @@ static func all() -> Array[ComboPart]:
 		series_resistor(), amplifier_tube(), counter_part(),
 		coin_validator(), high_voltage_tube(), coupling(),
 		series_terminal(), starter(), power_pickup(), shunt(),
-		parallel_circuit(), resonator(), bridge(), afterburner(),
+		parallel_circuit(), resonator(), afterburner(),
 	]
 
 ## Frisches Exemplar zu einer id (null = unbekannt).

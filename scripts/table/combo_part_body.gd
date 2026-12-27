@@ -1,10 +1,10 @@
 class_name ComboPartBody
 extends Node3D
-## Ein MODUL als Körper, überall derselbe: ein stehender Block, auf dem Deckel oben die Stufenform
-## (Quadrat, Achteck, Kreis; Schwarzmarkt-Module ohne Stufe ein Dreieck) in der Farbe dessen, was es
-## zahlt, darauf sein Zeichen, unten im Fenster sein Wert und davor die Lampe der Seltenheit. Ohne
-## Teil ist er der LEERE PLATZ. Den ZUSTAND setzt allein set_state. Ursprung = Mitte des Grundrisses
-## auf dem Tisch; lokal +Z = Bild-rechts, +X = Bild-oben.
+## Ein MODUL als Körper, überall derselbe: ein stehendes Chip-Gehäuse mit Beinchen, oben ein dunkles
+## Plättchen in der Form der Stufe (Quadrat, Achteck, Kreis; Schwarzmarkt-Module ohne Stufe ein Dreieck),
+## umlaufen von einer Leuchtröhre in der Farbe dessen, was es zahlt, darin sein Zeichen als Röhre, darunter
+## sein Wert und die Lampe der Seltenheit. Ohne Teil ist er der LEERE PLATZ. Den ZUSTAND setzt allein
+## set_state. Ursprung = Mitte des Grundrisses auf dem Tisch; lokal +Z = Bild-rechts, +X = Bild-oben.
 
 const GLOW_SHADER := preload("res://assets/shaders/module_light.gdshader")
 ## Hüllmaß: Bild-rechts, Bild-oben, hoch (samt Terrassen und Zeichen).
@@ -16,23 +16,34 @@ const BLANK_TOP := 0.5
 ## Die lange Kante - das Maß für Hub und Schweben.
 const SIDE := HULL.y
 
-const CORNER := 0.16
-const CHAMFER := 0.08
+## Das Gehäuse zwischen den Beinchen, die Beinchen je Seite.
+const CASE_WIDTH := 1.76
+const CORNER := 0.1
+const CHAMFER := 0.09
+const LEGS := 6
+const LEG_WIDTH := 0.22
+const LEG_PITCH := 0.45
+const LEG_TOP := 0.86
 ## Der Deckel (x Bild-rechts, y Bild-unten): Kante und Mitte der Stufenform, Lampen, Fenster, Seltenheit.
-const SHAPE_EDGE := 1.62
+const SHAPE_EDGE := 1.52
 const SHAPE_Y := -0.5
-const STEP_H := 0.1
-const SYMBOL_LIFT := 0.03
-const SYMBOL_SHARE := 0.29
-const SYMBOL_WIDTH := 0.085
-const PIP_Y := 0.435
-const WINDOW := Vector2(1.7, 0.66)
-const WINDOW_Y := 0.855
-const WINDOW_LIFT := 0.02
-const VALUE_EM := 0.74
-const VALUE_WIDTH := 1.54
-const LED := Vector2(1.0, 0.1)
-const LED_Y := 1.285
+const PLATE_H := 0.12
+const TUBE_INSET := 0.06
+const TUBE_WIDTH := 0.08
+const TUBE_H := 0.06
+const SYMBOL_LIFT := 0.05
+const SYMBOL_SHARE := 0.33
+const SYMBOL_WIDTH := 0.09
+const SYMBOL_GLOW_WIDTH := 0.19
+## Im Dreieck ist weniger Platz: sein Zeichen füllt den Inkreis.
+const SYMBOL_TRIANGLE := 0.7
+const PIP_Y := 0.41
+const WINDOW := Vector2(1.6, 0.62)
+const WINDOW_Y := 0.81
+const VALUE_EM := 0.7
+const VALUE_WIDTH := 1.44
+const LED := Vector2(1.0, 0.09)
+const LED_Y := 1.28
 const FONT_SIZE := 96
 
 ## Zählwerk: so viele Rollen; Schwingkreis und Reihenklemme: so viele Lampen.
@@ -40,22 +51,27 @@ const DIGITS := 3
 const PIPS := 5
 
 ## Eingemaltes Licht des Blocks: der Tisch ist zu dunkel, um ihn zu tragen.
-const LID_COLOR := Color(0.13, 0.14, 0.19)
-const EDGE_COLOR := Color(0.36, 0.38, 0.48)
-const SIDE_COLOR := Color(0.1, 0.105, 0.145)
+const LID_COLOR := Color(0.115, 0.12, 0.15)
+const EDGE_COLOR := Color(0.2, 0.21, 0.26)
+const SIDE_COLOR := Color(0.085, 0.088, 0.115)
 const FOOT_COLOR := Color(0.03, 0.032, 0.05)
+const LEG_COLOR := Color(0.47, 0.49, 0.56)
+const LEG_FOOT_COLOR := Color(0.2, 0.21, 0.26)
+const PLATE_COLOR := Color(0.03, 0.032, 0.052)
+const PLATE_EDGE_COLOR := Color(0.44, 0.46, 0.55)
 const WINDOW_COLOR := Color(0.012, 0.014, 0.026)
-const INK := Color(0.015, 0.02, 0.035)
 const CONTACT_COLOR := Color(0.42, 0.32, 0.12)
 const FLAME_COLOR := Color(1.0, 0.72, 0.35)
 const DIM_COLOR := Color(0.3, 0.32, 0.4)
 
-const LIGHT_ENERGY := 0.85
+const LIGHT_ENERGY := 0.98
+## So weiß ist der Kern der Röhren.
+const TUBE_CORE := 0.1
 ## In der Reihe ruht ein Modul fast voll; feuernd blitzt es.
-const REST_SHARE := 0.8
+const REST_SHARE := 0.9
 const DIM_ENERGY := 0.3
-## Die Terrassen unter der obersten, damit deren Form die Stufe nennt.
-const LOWER_SHARE := 0.3
+## Der Schein auf dem Plättchen gegen die Röhre.
+const LOWER_SHARE := 0.34
 ## Ein Zustands-Teil, das nicht brennt, glimmt - so liest die Form auch leer.
 const UNLIT_ENERGY := 0.16
 ## Das Zeichen der Energie steht gezeichnet hinter der Zahl: als Schrift käme ein buntes Emoji.
@@ -120,7 +136,7 @@ func setup(p_part: ComboPart) -> void:
 	if part == null:
 		_build_blank()
 		return
-	_put("Korpus", slab_mesh(Vector3(HULL.x, TOP, HULL.y), CORNER, CHAMFER), Vector3.ZERO, hull_material())
+	_put("Korpus", case_mesh(), Vector3.ZERO, hull_material())
 	_build_shape()
 	_build_lid()
 	_apply()
@@ -133,45 +149,38 @@ func height() -> float:
 
 func _build_blank() -> void:
 	_put("Gehaeuse", slab_mesh(Vector3(HULL.x, BLANK_TOP, HULL.y), CORNER, 0.05), Vector3.ZERO, blank_material())
-	for i in 4:
-		_put("Kontakt%d" % i, _box(Vector3(0.1, 0.03, HULL.y * 0.5)),
-			Vector3((float(i) - 1.5) * 0.32, BLANK_TOP + 0.015, 0.0), _flat(CONTACT_COLOR))
+	_put("Kontakte", contacts_mesh(), Vector3(0.0, BLANK_TOP, 0.0), _flat(CONTACT_COLOR))
 
-## Die Form nennt die Stufe; sie wächst aus ihren Terrassen wie auf den Würfeln.
+## Die Form nennt die Stufe. Röhre und Zeichen teilen EIN Licht, der Schein darunter hat sein eigenes.
 func _build_shape() -> void:
-	var tiers := part.level if part.has_levels() else 2
-	for tier in range(1, tiers + 1):
-		var top := tier == tiers
-		var material := _glow()
-		if top:
-			_light = material
-		else:
-			_lower.append(material)
-		_shape.append(_put("Stufe%d" % tier, _tier_mesh(tier), Vector3(0.0, TOP + STEP_H * float(tier - 1), SHAPE_Y), material))
-	var y := TOP + STEP_H * float(tiers)
-	if part.id == ComboPart.COUPLING or part.id == ComboPart.AFTERBURNER:
-		var inner := _glow()
-		var field := _put("Abbild" if part.id == ComboPart.COUPLING else "Flamme",
-			prism_mesh("inner", triangle(SHAPE_EDGE * 0.68), 0.05), Vector3(0.0, y, SHAPE_Y), inner)
-		if part.id == ComboPart.COUPLING:
-			_copy_material = inner
-		else:
-			_flame = field
-			inner.set_shader_parameter("tint", FLAME_COLOR)
-			inner.set_shader_parameter("motion", 1.0)
-		y += 0.05
-	var symbol := symbol_mesh(part.id)
-	if symbol != null:
-		var drop := 0.0 if part.has_levels() else SHAPE_EDGE * 0.12
-		_shape.append(_put("Zeichen", symbol, Vector3(0.0, y + SYMBOL_LIFT, SHAPE_Y + drop), _flat(INK)))
+	var form := part.level if part.has_levels() else 0
+	var y := TOP + PLATE_H
+	_shape.append(_put("Plaettchen", plate_mesh(form), Vector3(0.0, TOP, SHAPE_Y), hull_material()))
+	_light = _glow()
+	_light.set_shader_parameter("core", TUBE_CORE)
 	_light.set_shader_parameter("motion", 1.0 if part.level >= ComboPart.MAX_LEVEL else 0.0)
-
-func _tier_mesh(tier: int) -> Mesh:
-	if not part.has_levels():
-		return prism_mesh("tri%d" % tier, triangle(SHAPE_EDGE * (1.12 if tier == 1 else 0.98)), STEP_H)
-	var inlay := Rect2(Vector2.ONE * SHAPE_EDGE * -0.5, Vector2.ONE * SHAPE_EDGE)
-	var outline := DieMaterial.terrace_outline(inlay, tier)
-	return prism_mesh("tier%d" % tier, rounded(outline, 0.1) if tier == 1 else outline, STEP_H)
+	_shape.append(_put("Stufe", tube_mesh(form), Vector3(0.0, y, SHAPE_Y), _light))
+	var inner := TUBE_INSET + TUBE_WIDTH
+	var field := _glow()
+	field.set_shader_parameter("halo", 1.0)
+	_shape.append(_put("Abbild" if part.id == ComboPart.COUPLING else "Schein",
+		prism_mesh("schein%d" % form, form_outline(form, inner), 0.01), Vector3(0.0, y, SHAPE_Y), field))
+	if part.id == ComboPart.COUPLING:
+		_copy_material = field
+	else:
+		_lower.append(field)
+	if part.id == ComboPart.AFTERBURNER:
+		var fire := _glow()
+		fire.set_shader_parameter("tint", FLAME_COLOR)
+		fire.set_shader_parameter("motion", 1.0)
+		fire.set_shader_parameter("halo", 1.0)
+		_flame = _put("Flamme", prism_mesh("flamme", form_outline(form, inner), 0.02), Vector3(0.0, y, SHAPE_Y), fire)
+	var at := Vector3(0.0, y + 0.03, SHAPE_Y + (0.0 if part.has_levels() else SHAPE_EDGE * 0.125))
+	if part.id != ComboPart.COUPLING:
+		var glow := _glow()
+		_lower.append(glow)
+		_shape.append(_put("Zeichenschein", symbol_mesh(part.id, SYMBOL_GLOW_WIDTH), at, glow))
+	_shape.append(_put("Zeichen", symbol_mesh(part.id), at + Vector3.UP * SYMBOL_LIFT, _light))
 
 func _build_lid() -> void:
 	_rarity = _glow()
@@ -185,11 +194,10 @@ func _build_lid() -> void:
 			_pip_lit.append(false)
 	if part.id == ComboPart.COUNTER:
 		for i in DIGITS:
-			var x := (float(i) - float(DIGITS - 1) * 0.5) * 0.58
-			_put("Rolle%d" % i, _box(Vector3(0.52, 0.03, WINDOW.y)), Vector3(x, TOP + 0.01, WINDOW_Y), _flat(WINDOW_COLOR))
+			var x := (float(i) - float(DIGITS - 1) * 0.5) * 0.54
+			_put("Rolle%d" % i, _box(Vector3(0.49, 0.03, WINDOW.y)), Vector3(x, TOP + 0.01, WINDOW_Y), _flat(WINDOW_COLOR))
 			_digits.append(_label(Vector3(x, TOP + 0.05, WINDOW_Y)))
 		return
-	_put("Fenster", _box(Vector3(WINDOW.x, 0.03, WINDOW.y)), Vector3(0.0, TOP + 0.01, WINDOW_Y), _flat(WINDOW_COLOR))
 	for text in value_texts(part):
 		_values.append(_label(Vector3(0.0, TOP + 0.05, WINDOW_Y)))
 		_value_tints.append(text[1])
@@ -285,6 +293,108 @@ static func slab_mesh(size: Vector3, radius: float, chamfer: float) -> ArrayMesh
 	_meshes[key] = tool.commit()
 	return _meshes[key]
 
+## Gehäuse samt Beinchen in EINEM Netz: sie treten in halber Höhe aus und knicken zum Tisch.
+static func case_mesh() -> ArrayMesh:
+	if _meshes.has("case"):
+		return _meshes["case"]
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	tool.set_smooth_group(-1)
+	tool.append_from(slab_mesh(Vector3(CASE_WIDTH, TOP, HULL.y), CORNER, CHAMFER), 0, Transform3D.IDENTITY)
+	var reach := HULL.x * 0.5
+	var root := CASE_WIDTH * 0.5 - 0.02
+	for i in LEGS:
+		var z := (float(i) - float(LEGS - 1) * 0.5) * LEG_PITCH
+		for side: float in [-1.0, 1.0]:
+			var foot := _rect(Vector2(side * (root + reach) * 0.5, z), Vector2(reach - root, LEG_WIDTH))
+			_wall(tool, foot, foot, 0.0, LEG_TOP, LEG_FOOT_COLOR, LEG_COLOR)
+			for k in [0, 1, 2, 0, 2, 3]:
+				tool.set_color(LEG_COLOR)
+				tool.add_vertex(Vector3(foot[k].x, LEG_TOP, foot[k].y))
+	tool.generate_normals()
+	_meshes["case"] = tool.commit()
+	return _meshes["case"]
+
+## Die Kontakte des leeren Platzes liegen, wo die Beinchen eines Moduls aufsetzen.
+static func contacts_mesh() -> ArrayMesh:
+	if _meshes.has("contacts"):
+		return _meshes["contacts"]
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	tool.set_normal(Vector3.UP)
+	for i in LEGS:
+		for side: float in [-1.0, 1.0]:
+			var pad := _rect(Vector2(side * 0.74, (float(i) - float(LEGS - 1) * 0.5) * LEG_PITCH), Vector2(0.26, LEG_WIDTH))
+			for k in [0, 1, 2, 0, 2, 3]:
+				tool.add_vertex(Vector3(pad[k].x, 0.015, pad[k].y))
+	_meshes["contacts"] = tool.commit()
+	return _meshes["contacts"]
+
+static func _rect(center: Vector2, size: Vector2) -> PackedVector2Array:
+	var q := size * 0.5
+	return PackedVector2Array([center + q, center + Vector2(-q.x, q.y), center - q, center + Vector2(q.x, -q.y)])
+
+## Umriß der Stufenform (0 = Dreieck), um inset nach innen versetzt; alle Stufen gleich groß.
+static func form_outline(form: int, inset := 0.0) -> PackedVector2Array:
+	if form == 0:
+		var half := SHAPE_EDGE * 0.56
+		var base := half * 0.82
+		var tip := -half * 1.02
+		# Der Inkreis hält den Rand ringsum gleich breit.
+		var side := Vector2(half, base - tip).length()
+		var radius := half * (base - tip) / (half + side)
+		var center := Vector2(0.0, base - radius)
+		var out := PackedVector2Array()
+		for p: Vector2 in [Vector2(half, base), Vector2(-half, base), Vector2(0.0, tip)]:
+			out.append(center + (p - center) * (radius - inset) / radius)
+		return rounded(out, maxf(0.2 - inset, 0.05))
+	var sides: int = [4, 8, 40][form - 1]
+	var reach := (SHAPE_EDGE * (0.48 if form == 1 else 0.5) - inset) / cos(PI / sides)
+	var points := PackedVector2Array()
+	for k in sides:
+		points.append(Vector2.from_angle(TAU * (k + 0.5) / sides) * reach)
+	return rounded(points, maxf(0.16 - inset, 0.03)) if form == 1 else points
+
+## Das Plättchen: dunkler Spiegel mit heller, gefaster Kante; das Licht der Fase kommt von Bild-oben-links.
+static func plate_mesh(form: int) -> ArrayMesh:
+	var key := "plate%d" % form
+	if _meshes.has(key):
+		return _meshes[key]
+	var foot := form_outline(form)
+	var top := form_outline(form, 0.045)
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	tool.set_smooth_group(-1)
+	_wall(tool, foot, foot, 0.0, PLATE_H - 0.045, SIDE_COLOR, SIDE_COLOR)
+	for i in foot.size():
+		var j := (i + 1) % foot.size()
+		var lit := (foot[i] + foot[j]).normalized().dot(Vector2(-0.45, -0.89))
+		var color := PLATE_EDGE_COLOR * (0.62 + 0.5 * lit)
+		for v: Array in [[foot[i], 0], [top[j], 1], [top[i], 1], [foot[i], 0], [foot[j], 0], [top[j], 1]]:
+			tool.set_color(color)
+			tool.add_vertex(Vector3(v[0].x, PLATE_H - 0.045 * float(1 - v[1]), v[0].y))
+	_cap(tool, top, PLATE_H, PLATE_COLOR)
+	tool.generate_normals()
+	_meshes[key] = tool.commit()
+	return _meshes[key]
+
+## Die Leuchtröhre längs der Stufenform.
+static func tube_mesh(form: int) -> ArrayMesh:
+	var key := "tube%d" % form
+	if _meshes.has(key):
+		return _meshes[key]
+	var outer := form_outline(form, TUBE_INSET)
+	var inner := form_outline(form, TUBE_INSET + TUBE_WIDTH)
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	tool.set_smooth_group(-1)
+	_wall(tool, outer, outer, 0.0, TUBE_H, Color.WHITE, Color.WHITE)
+	_wall(tool, outer, inner, TUBE_H, TUBE_H, Color.WHITE, Color.WHITE)
+	_wall(tool, inner, inner, TUBE_H, 0.0, Color.WHITE, Color.WHITE)
+	tool.generate_normals()
+	_meshes[key] = tool.commit()
+	return _meshes[key]
+
 ## Eine Platte aus einem konvexen Umriß, der Fuß im Ursprung.
 static func prism_mesh(key: String, outline: PackedVector2Array, high: float) -> ArrayMesh:
 	if _meshes.has(key):
@@ -314,11 +424,6 @@ static func _cap(tool: SurfaceTool, outline: PackedVector2Array, y: float, color
 		for p: Vector2 in [a, b, Vector2.ZERO]:
 			tool.add_vertex(Vector3(p.x, y, p.y))
 
-## Das Dreieck der Schwarzmarkt-Module (Spitze Bild-oben) in einem Quadrat der Kante edge.
-static func triangle(edge: float) -> PackedVector2Array:
-	var h := edge * 0.5
-	return rounded(PackedVector2Array([Vector2(h, h * 0.86), Vector2(-h, h * 0.86), Vector2(0.0, -h * 0.98)]), edge * 0.1)
-
 static func rounded(outline: PackedVector2Array, radius: float) -> PackedVector2Array:
 	var out := PackedVector2Array()
 	for i in outline.size():
@@ -330,10 +435,9 @@ static func rounded(outline: PackedVector2Array, radius: float) -> PackedVector2
 			out.append(a.lerp(at, t).lerp(at.lerp(b, t), t))
 	return out
 
-## Das ZEICHEN eines Moduls als flaches Netz um den Ursprung (y = 0). PLATZHALTER: gezeichnete
-## Linien; ein Modell je id tauscht genau diese Funktion aus.
-static func symbol_mesh(part_id: String) -> Mesh:
-	var key := "zeichen_" + part_id
+## Das ZEICHEN eines Moduls als flaches Netz um den Ursprung (y = 0), die Striche mit runden Enden.
+static func symbol_mesh(part_id: String, width := SYMBOL_WIDTH) -> Mesh:
+	var key := "zeichen_%s_%s" % [part_id, width]
 	if _meshes.has(key):
 		return _meshes[key]
 	var lines := _symbol_lines(part_id)
@@ -342,14 +446,20 @@ static func symbol_mesh(part_id: String) -> Mesh:
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	tool.set_normal(Vector3.UP)
-	var half := SYMBOL_WIDTH * 0.5
+	var secret := not ComboPart.make(part_id).has_levels()
+	var half := width * (0.42 if secret else 0.5)
+	var reach := SHAPE_EDGE * SYMBOL_SHARE * (SYMBOL_TRIANGLE if secret else 1.0)
 	for line: Array in lines:
-		for i in line.size() - 1:
-			var a: Vector2 = line[i] * SHAPE_EDGE * SYMBOL_SHARE
-			var b: Vector2 = line[i + 1] * SHAPE_EDGE * SYMBOL_SHARE
-			var along := (b - a).normalized() * half
-			var across := along.orthogonal()
-			var q := [a - along + across, b + along + across, b + along - across, a - along - across]
+		for i in line.size():
+			var a: Vector2 = line[i] * reach
+			for k in 10:
+				for p: Vector2 in [a + Vector2.from_angle(TAU * k / 10.0) * half, a + Vector2.from_angle(TAU * (k + 1) / 10.0) * half, a]:
+					tool.add_vertex(Vector3(p.x, 0.0, p.y))
+			if i + 1 == line.size():
+				continue
+			var b: Vector2 = line[i + 1] * reach
+			var across := (b - a).normalized().orthogonal() * half
+			var q := [a + across, b + across, b - across, a - across]
 			for k in [0, 1, 2, 0, 2, 3]:
 				tool.add_vertex(Vector3(q[k].x, 0.0, q[k].y))
 	_meshes[key] = tool.commit()
@@ -365,8 +475,8 @@ static func _bolt_mesh() -> ArrayMesh:
 
 static func _circle(radius: float, center := Vector2.ZERO) -> Array:
 	var out: Array = []
-	for i in 17:
-		out.append(center + Vector2.from_angle(TAU * float(i) / 16.0) * radius)
+	for i in 33:
+		out.append(center + Vector2.from_angle(TAU * float(i) / 32.0) * radius)
 	return out
 
 ## x = Bild-rechts, y = Bild-unten, je -1 bis 1.
@@ -404,8 +514,6 @@ static func _symbol_lines(part_id: String) -> Array:
 			for i in 13:
 				wave.append(Vector2(float(i) / 6.0 - 1.0, -0.6 * sin(TAU * float(i) / 12.0)))
 			return [wave]
-		ComboPart.BRIDGE:
-			return [[v.call(0, -0.6), v.call(0, 0.6)], [v.call(-0.45, 0.15), v.call(0, 0.6), v.call(0.45, 0.15)]]
 		ComboPart.AFTERBURNER:
 			return [[v.call(0, -0.8), v.call(0.5, 0.1), v.call(0.3, 0.6), v.call(-0.3, 0.6), v.call(-0.5, 0.1), v.call(0, -0.8)]]
 	return []
@@ -451,8 +559,6 @@ static func value_texts(p_part: ComboPart) -> Array:
 			return [["×" + ScoreBreakdown.format_add(effects.AFTERBURNER_CRIT), tint]]
 		ComboPart.COUPLING:
 			return [["%d×" % effects.weight([p_part, ComboPart.relay()], ComboPart.relay()), tint]]
-		ComboPart.BRIDGE:
-			return [["↓", tint]]
 	return []
 
 ## Was gerade im Fenster steht.

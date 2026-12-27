@@ -24,7 +24,7 @@ const PARALLEL_RETRIGGERS := 1
 ## Zehntel, sonst summieren sich Rundungsfehler in die Anzeige.
 const RESONATOR_START_TENTHS := 11
 const RESONATOR_GROWTH_TENTHS := 1
-## Was die Parallelschaltung je Zündung aus dem Speicher zieht; Brücken sind frei.
+## Was die Parallelschaltung je Zündung aus dem Speicher zieht.
 const CIRCUIT_ENERGY := 1
 const AFTERBURNER_CRIT := 2.0
 
@@ -49,22 +49,6 @@ static func part_count(sockets: Array) -> int:
 			count += 1
 	return count
 
-## Die Reihen, deren Module eine Wertung zündet: die eigene, mit einer Brücke auch die
-## darunter - genau eine tief, eine Brücke dort leitet nicht weiter.
-static func chain_rows(combo_parts: Dictionary, key: String) -> Array[int]:
-	var row := ComboRows.row_of(key)
-	var rows: Array[int] = []
-	if row < 0:
-		return rows
-	rows.append(row)
-	if bridge_reaches(row) and has_part(row_sockets(combo_parts, row), ComboPart.BRIDGE):
-		rows.append(row + 1)
-	return rows
-
-## Liegt unter dieser Reihe noch eine? Sonst ist eine Brücke hier wirkungslos.
-static func bridge_reaches(row: int) -> bool:
-	return ComboRows.is_row(row) and ComboRows.is_row(row + 1)
-
 ## Kopplung: jedes andere Modul ihrer Reihe zählt einmal mehr; je Reihe wirkt höchstens eine.
 static func weight(sockets: Array, part: ComboPart) -> int:
 	if part == null or part.id == ComboPart.COUPLING:
@@ -79,51 +63,38 @@ static func weighted(sockets: Array) -> Array:
 			out.append(part)
 	return out
 
-## Alle Steckplätze einer Kette hintereinander, die gewertete Reihe zuerst, jedes
-## Modul so oft, wie es zählt. Die Energie speist die Parallelschaltungen der
-## Reihe nach; eine ohne Energie fällt als null aus (energy < 0 = unbegrenzt).
-static func merged_chip(combo_parts: Dictionary, rows: Array[int], energy: int = -1) -> Array:
+## Die Wirk-Liste samt Energie: sie speist die Parallelschaltungen der Reihe nach, eine ohne
+## Energie fällt als null aus (energy < 0 = unbegrenzt).
+static func merged_chip(sockets: Array, energy: int = -1) -> Array:
 	var budget := energy
 	var merged: Array = []
-	for row in rows:
-		for part in weighted(row_sockets(combo_parts, row)):
-			if part != null and part.id == ComboPart.PARALLEL_CIRCUIT and budget >= 0:
-				if budget < CIRCUIT_ENERGY:
-					merged.append(null)
-					continue
-				budget -= CIRCUIT_ENERGY
-			merged.append(part)
+	for part in weighted(sockets):
+		if part != null and part.id == ComboPart.PARALLEL_CIRCUIT and budget >= 0:
+			if budget < CIRCUIT_ENERGY:
+				merged.append(null)
+				continue
+			budget -= CIRCUIT_ENERGY
+		merged.append(part)
 	return merged
 
-## Parallel zu merged_chip: wem gehört welcher Platz ({row, slot}).
-static func merged_sockets(combo_parts: Dictionary, rows: Array[int]) -> Array[Dictionary]:
-	var sockets: Array[Dictionary] = []
-	for row in rows:
-		var own := row_sockets(combo_parts, row)
-		for slot in own.size():
-			for _n in weight(own, own[slot]):
-				sockets.append({"row": row, "slot": slot})
-	return sockets
+## Parallel zu merged_chip: der Steckplatz jedes Eintrags.
+static func merged_slots(sockets: Array) -> Array[int]:
+	var slots: Array[int] = []
+	for slot in sockets.size():
+		for _n in weight(sockets, sockets[slot]):
+			slots.append(slot)
+	return slots
 
-## Energie, die die gespeisten Parallelschaltungen einer Kette ziehen.
+## Energie, die die gespeisten Parallelschaltungen ziehen.
 static func circuit_cost(merged: Array) -> int:
 	return CIRCUIT_ENERGY * count_of(merged, ComboPart.PARALLEL_CIRCUIT)
 
-## Gesteckte Module der ganzen Kette, jedes einmal (Acetylen, Schneidbrenner).
-static func chain_part_count(combo_parts: Dictionary, rows: Array[int]) -> int:
-	var count := 0
-	for row in rows:
-		count += part_count(row_sockets(combo_parts, row))
-	return count
-
-## Kombinationen, deren Kette einen Nebenschluss trägt.
+## Kombinationen, deren Reihe einen Nebenschluss trägt.
 static func shunted_keys(combo_parts: Dictionary) -> Array[String]:
 	var keys: Array[String] = []
 	for key: String in DiceScoring.HAND_PRIORITY:
-		for row in chain_rows(combo_parts, key):
-			if has_part(row_sockets(combo_parts, row), ComboPart.SHUNT):
-				keys.append(key)
-				break
+		if has_part(chip(combo_parts, key), ComboPart.SHUNT):
+			keys.append(key)
 	return keys
 
 static func has_part(sockets: Array, part_id: String) -> bool:
@@ -173,13 +144,6 @@ static func combo_steps(combo_parts: Dictionary, row: int, first_hand: bool = fa
 		for _n in weight(sockets, part):
 			steps.append({"row": row, "slot": slot, "id": part.id, "level": part.level,
 				"points": values.x, "mult": values.y})
-	return steps
-
-## Kombi-Schritte der ganzen Kette; eine Brücke bringt nur Module, keinen zweiten Grundwert.
-static func chain_steps(combo_parts: Dictionary, rows: Array[int], first_hand: bool = false, combo_dice: int = 0) -> Array[Dictionary]:
-	var steps: Array[Dictionary] = []
-	for row in rows:
-		steps.append_array(combo_steps(combo_parts, row, first_hand, combo_dice))
 	return steps
 
 ## Was die Kombination sicher bringt: Grundwert plus die festen Kombi-Teile ihrer Reihe (Punkte, Mult).
@@ -281,15 +245,6 @@ static func crit_steps(sockets: Array) -> Array[Dictionary]:
 ## Der Schwingkreis wächst mit seinem Zähler; er reist beim Umstecken mit.
 static func resonator_crit(part: ComboPart) -> float:
 	return float(RESONATOR_START_TENTHS + maxi(0, part.counter)) / 10.0
-
-## Krit-Schritte der ganzen Kette, jeder mit seiner Reihe.
-static func chain_crit_steps(combo_parts: Dictionary, rows: Array[int]) -> Array[Dictionary]:
-	var steps: Array[Dictionary] = []
-	for row in rows:
-		for step in crit_steps(row_sockets(combo_parts, row)):
-			step["row"] = row
-			steps.append(step)
-	return steps
 
 ## Geld je Wertung (Münzprüfer), sockets = eine Reihe.
 static func scoring_money(sockets: Array) -> int:

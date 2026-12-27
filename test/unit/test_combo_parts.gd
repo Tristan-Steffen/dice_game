@@ -62,9 +62,9 @@ func test_the_catalog_has_seventeen_parts_with_unique_ids():
 		ids.append(part.id)
 		assert_ne(part.display_name, "")
 		assert_true(ComboPart.RARITY_WEIGHTS.has(part.rarity))
-	assert_eq(ids.size(), 17)
+	assert_eq(ids.size(), 16)
 	assert_null(ComboPart.make("error_memory"), "der Fehlerspeicher ist gestorben")
-	for id in ["expansion_board", "resistor", "capacitor", "coil", "blocking_diode", "cross_bridge", "down_bridge"]:
+	for id in ["expansion_board", "resistor", "capacitor", "coil", "blocking_diode", "cross_bridge", "down_bridge", "bridge"]:
 		assert_null(ComboPart.make(id), "%s ist gestorben" % id)
 
 func test_only_the_multiplying_and_legendary_parts_are_secret():
@@ -74,7 +74,7 @@ func test_only_the_multiplying_and_legendary_parts_are_secret():
 	secret.sort()
 	var expected: Array[String] = [ComboPart.AMPLIFIER_TUBE, ComboPart.COUPLING,
 		ComboPart.HIGH_VOLTAGE_TUBE, ComboPart.PARALLEL_CIRCUIT,
-		ComboPart.RESONATOR, ComboPart.BRIDGE, ComboPart.AFTERBURNER]
+		ComboPart.RESONATOR, ComboPart.AFTERBURNER]
 	expected.sort()
 	assert_eq(secret, expected)
 

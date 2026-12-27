@@ -567,9 +567,9 @@ func test_breakdown_matches_scoring_across_the_matrix():
 	solder.level = 2
 	var levels := {
 		3: [ComboPart.relay(), ComboPart.amplifier_tube()],
-		2: [ComboPart.output_stage(), ComboPart.bridge(), solder],
+		2: [ComboPart.output_stage(), ComboPart.parallel_circuit(), solder],
 		1: [ComboPart.series_resistor(), ComboPart.starter(), ComboPart.coupling(), solder],
-		0: [ComboPart.series_terminal(), ComboPart.bridge(), solder, ComboPart.counter_part(), ComboPart.relay()],
+		0: [ComboPart.series_terminal(), ComboPart.resonator(), solder, ComboPart.counter_part(), ComboPart.relay()],
 	}
 	# Zwei Umgebungen: nackt, und voll (Materialien + Essenzen + reicher Kontext +
 	# Module + erste Hand) - so laufen auch die Material-/Krit-Zweige mit.

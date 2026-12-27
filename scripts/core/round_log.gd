@@ -209,7 +209,6 @@ static func _append_firing(steps: Array[Dictionary], firing: Dictionary, slot: i
 		float(firing.get("charm_base_after", firing.get("base_after", 0))),
 		float(firing.get("charm_mult_after", firing.get("mult_after", 1.0))), overrides)
 	step["part_slots"] = _int_list(firing.get("part_slots", []))
-	step["part_foreign"] = firing.get("part_foreign", [])
 	step["slot"] = slot
 	step["flash_slot"] = slot
 	step["value"] = value
@@ -328,7 +327,6 @@ static func _step(kind: String, label: String, base_after: float, mult_after: fl
 		"from_die": false,
 		"part_row": -1,
 		"part_slots": no_charms.duplicate(),
-		"part_foreign": [],
 	}
 
 static func _add_amounts(parts: Array[String], base_add: float, mult_add: float) -> void:

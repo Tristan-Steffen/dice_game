@@ -398,11 +398,6 @@ func test_cluster_rect_covers_all_cells():
 		assert_true(screen.cluster_rect.encloses(Rect2(cell.position, cell.size)),
 			"Zelle '%s' liegt außerhalb des Cluster-Rahmens" % key)
 
-func test_a_bridge_pulse_runs_to_the_row_below():
-	for row in ComboRows.ROWS - 1:
-		assert_gt(screen.play_bridge_pulse(row), 0.0, "über die rechte Schiene")
-	assert_eq(screen.play_bridge_pulse(ComboRows.ROWS - 1), 0.0, "unter der letzten liegt keine")
-
 # --- Liefer-Routen (Kauf/Inhalt fahren die Adern statt quer über den Filz) -------
 
 func _place_workbench_corner() -> void:

@@ -186,7 +186,6 @@ const PART_PHASE_NAMES := {
 	ComboPart.PHASE_DIE: "Würfel",
 	ComboPart.PHASE_CRIT: "Krit",
 	ComboPart.PHASE_ECONOMY: "Ertrag",
-	ComboPart.PHASE_LINK: "Verbindung",
 }
 
 static var _entries := {}    # id -> {id, title, body, category}
@@ -378,7 +377,7 @@ static func _build_concepts() -> void:
 		"Platz für ein Modul: Punkte, Mult, zusätzliche Auslösungen und mehr. Vierzehn Steckplätze verteilen sich auf vier Reihen, je seltener die Reihe, desto mehr. Flache Module gibt es im Laden, vervielfachende nur im Schwarzmarkt. Ein freier Platz nimmt immer; belegte nehmen nur im Laden und vor dem ersten Wurf, dann tauscht, ersetzt oder verschmilzt das neue Modul. Umgesteckt wird in derselben Zeit.",
 		CAT_BEGRIFFE)
 	_add(REIHE, "Kombinations-Reihe",
-		"Die zwölf Kombinationen stehen in vier Reihen zu dreien, die seltensten oben: Reihe 4 hat fünf Steckplätze, Reihe 3 vier, Reihe 2 drei und Reihe 1 zwei. Jedes Modul einer Reihe wirkt bei jeder ihrer drei Kombinationen. Eine Brücke zündet auch die Module der Reihe darunter. Drosselt der Boss eine Kombination, wirken die Module bei den anderen beiden weiter.",
+		"Die zwölf Kombinationen stehen in vier Reihen zu dreien, die seltensten oben: Reihe 4 hat fünf Steckplätze, Reihe 3 vier, Reihe 2 drei und Reihe 1 zwei. Jedes Modul einer Reihe wirkt bei jeder ihrer drei Kombinationen. Drosselt der Boss eine Kombination, wirken die Module bei den anderen beiden weiter.",
 		CAT_BEGRIFFE)
 	_add(VERSCHMELZEN, "Verschmelzen",
 		"Zwei gleiche Module derselben Stufe werden zu einem der nächsten: leg eines auf seinen Zwilling, er leuchtet grün. Das Ergebnis liegt am Ziel, auch zwischen Reihen. Die Form auf dem Modul nennt die Stufe: Quadrat I, Achteck II, Kreis III. Höher geht es nicht, Stufe III braucht also vier Module. Zählwerke addieren ihre Stände. Gekauft und gewonnen wird nur Stufe I; Module des Schwarzmarkts haben keine Stufen. Verschmolzen wird im Laden und vor dem ersten Wurf.",

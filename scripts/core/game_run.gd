@@ -7,8 +7,7 @@ extends RefCounted
 signal money_changed(money: int)
 signal charms_changed
 signal packs_changed
-## Die Steckplätze einer Kombination haben sich geändert (Einbau, Umstecken,
-## Stilllegung). Brücken lesen den Nachbarn - Anzeigen frischen darum alle auf.
+## Die Steckplätze einer Reihe haben sich geändert (Einbau, Umstecken, Wachstum).
 signal combo_parts_changed(row: int)
 signal pending_parts_changed
 signal side_bets_changed
@@ -1524,34 +1523,29 @@ func move_part(from_row: int, from_slot: int, to_row: int, to_slot: int, editabl
 	combo_parts_changed.emit(from_row)
 	return true
 
-## Die Reihen, deren Module eine Wertung dieser Kombination zündet (die eigene zuerst, dann die Brücke).
-func chain_rows(combo_key: String) -> Array[int]:
-	return ComboPartEffects.chain_rows(scoring_parts(), combo_key)
+## Die Wirk-Liste der Reihe - das, womit die Würfel der Hand zünden.
+func scoring_chip(combo_key: String) -> Array:
+	return ComboPartEffects.merged_chip(ComboPartEffects.chip(scoring_parts(), combo_key), energy)
 
-## Alle Steckplätze dieser Kette - das, womit die Würfel der Hand zünden.
-func chain_chip(combo_key: String) -> Array:
-	return ComboPartEffects.merged_chip(scoring_parts(), chain_rows(combo_key), energy)
-
-## Die Kette wurde gewertet: Zählwerke und Schwingkreise wachsen, Münzprüfer zahlen.
+## Die Kombination wurde gewertet: Zählwerke und Schwingkreise wachsen, Münzprüfer zahlen.
 ## Gebucht beim Nehmen, VOR der Zeremonie. Liefert das gezahlte Geld.
 func book_combo_scored(combo_key: String) -> int:
-	var money_gain := 0
-	for row in chain_rows(combo_key):
-		var sockets := ComboPartEffects.row_sockets(scoring_parts(), row)
-		var grew := false
-		for part: ComboPart in sockets:
-			if part == null:
-				continue
-			var growth := ComboPartEffects.growth_of(part)
-			if growth > 0:
-				part.counter += growth * ComboPartEffects.weight(sockets, part)  # die Kopplung zählt mit
-				grew = true
-			elif part.id == ComboPart.AFTERBURNER and part.counter > 0:
-				part.counter = 0  # der Nachbrenner hat gezündet
-				grew = true
-		money_gain += ComboPartEffects.scoring_money(sockets)
-		if grew:
-			combo_parts_changed.emit(row)
+	var row := ComboRows.row_of(combo_key)
+	var sockets := ComboPartEffects.row_sockets(scoring_parts(), row)
+	var grew := false
+	for part: ComboPart in sockets:
+		if part == null:
+			continue
+		var growth := ComboPartEffects.growth_of(part)
+		if growth > 0:
+			part.counter += growth * ComboPartEffects.weight(sockets, part)  # die Kopplung zählt mit
+			grew = true
+		elif part.id == ComboPart.AFTERBURNER and part.counter > 0:
+			part.counter = 0  # der Nachbrenner hat gezündet
+			grew = true
+	if grew:
+		combo_parts_changed.emit(row)
+	var money_gain := ComboPartEffects.scoring_money(sockets)
 	if money_gain > 0:
 		add_money(money_gain)
 	return money_gain
@@ -1559,7 +1553,7 @@ func book_combo_scored(combo_key: String) -> int:
 ## Stromabnehmer: Energie je Wertung; was über den Deckel läuft, verfällt.
 ## Liefert, was wirklich im Speicher ankam - so viele Lichter fliegen.
 func book_part_energy(combo_key: String) -> int:
-	return book_copper_energy(ComboPartEffects.scoring_energy(chain_chip(combo_key)))
+	return book_copper_energy(ComboPartEffects.scoring_energy(scoring_chip(combo_key)))
 
 func _valid_socket(row: int, slot: int) -> bool:
 	return slot >= 0 and slot < socket_count(row)

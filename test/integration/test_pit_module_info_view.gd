@@ -61,9 +61,3 @@ func test_level_three_says_that_it_swaps() -> void:
 	assert_eq(text["title"], "Tausch mit Relais III")
 	assert_string_contains(text["body"], "Stufe III verschmilzt nicht mehr")
 	assert_eq(PitModuleInfoView.move_text(run, Vector2i(1, 0), Vector2i(1, 0), true), {}, "auf sich selbst nichts")
-
-func test_a_bridge_over_the_last_row_says_it_is_idle() -> void:
-	var run := GameRun.new()
-	run.stash_part(ComboPart.bridge())
-	assert_string_contains(PitModuleInfoView.install_text(run, 0, 3, 0, true)["body"], "Hier wirkt die Brücke nicht")
-	assert_eq(PitModuleInfoView.install_text(run, 0, 2, 0, true)["body"], ComboPart.bridge().description)

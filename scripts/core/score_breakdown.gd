@@ -69,10 +69,11 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 	var is_boss := bool(ctx.get(DiceScoring.CTX_BOSS, false))
 	# Parallelschaltungen ziehen ihre Energie zuerst - wie in DiceScoring.
 	var circuit_energy := maxi(0, int(ctx.get(DiceScoring.CTX_ENERGY, 0)))
-	var chain := ComboPartEffects.chain_rows(combo_parts, key)
-	var chip := ComboPartEffects.merged_chip(combo_parts, chain, circuit_energy)
+	var row := ComboRows.row_of(key)
+	var sockets := ComboPartEffects.row_sockets(combo_parts, row)
+	var chip := ComboPartEffects.merged_chip(sockets, circuit_energy)
 	var circuit_spent := ComboPartEffects.circuit_cost(chip)
-	var chain_sockets := ComboPartEffects.merged_sockets(combo_parts, chain)
+	var merged_slots := ComboPartEffects.merged_slots(sockets)
 	var has_die_bonus := not materials.is_empty() or not charm_ids.is_empty() \
 		or not essences.is_empty() or not passed.is_empty() or ComboPartEffects.has_die_parts(chip)
 	# Krits dieser Hand, laufend gezählt - wie in DiceScoring._base_and_mult
@@ -96,7 +97,7 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 	var discard_values := DiceScoring.discard_values_in(ctx)
 	# Acetylen/Schneidbrenner zählen die Module, das Metronom die einmal
 	# zündenden Würfel - beide stehen vor der Zählung fest.
-	var part_count := ComboPartEffects.chain_part_count(combo_parts, chain)
+	var part_count := ComboPartEffects.part_count(sockets)
 	var ends := ComboPartEffects.combo_ends(eye_slots, participating)
 	var tail_slot: int = shape["tail_slot"]
 	var singles: Array[int] = []
@@ -122,7 +123,7 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 		})
 	# 1b. Kombi-Module, je Steckplatz ein eigener Schritt.
 	var part_steps: Array[Dictionary] = []
-	for step in ComboPartEffects.chain_steps(combo_parts, chain, hands_taken == 0, participating.size()):
+	for step in ComboPartEffects.combo_steps(combo_parts, row, hands_taken == 0, participating.size()):
 		base += int(step["points"])
 		mult += float(step["mult"])
 		part_steps.append({
@@ -241,13 +242,8 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 				charm_base_now += ComboPartEffects.firing_base(chip, in_combination)
 				charm_mult_now += ComboPartEffects.firing_mult(chip, in_combination)
 				var part_slots_now: Array[int] = []
-				var part_foreign_now: Array[Dictionary] = []
 				for merged_slot in ComboPartEffects.firing_slots(chip, in_combination):
-					var socket: Dictionary = chain_sockets[merged_slot]
-					if int(socket["row"]) == chain[0]:
-						part_slots_now.append(int(socket["slot"]))
-					else:
-						part_foreign_now.append(socket)
+					part_slots_now.append(merged_slots[merged_slot])
 				# Metronom und Stroboskop hängen an der Hand bzw. am Zündungszähler,
 				# nicht am zustandslosen Hook - ihr Anteil reist trotzdem im Charm-
 				# Anteil dieser Zündung, damit ihr Pad blitzt.
@@ -283,7 +279,6 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 					"charm_base_add": charm_base_now, "charm_mult_add": charm_mult_now,
 					"die_charm_indices": charm_indices_now,
 					"part_slots": part_slots_now,
-					"part_foreign": part_foreign_now,
 				}
 				base += charm_base_now
 				mult += charm_mult_now
@@ -474,12 +469,12 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 
 	# 2c. Krit-Module nach allen Würfeln, vor den statischen Charms - je Teil ein Schlag.
 	var part_crit_steps: Array[Dictionary] = []
-	for step in ComboPartEffects.chain_crit_steps(combo_parts, chain):
+	for step in ComboPartEffects.crit_steps(sockets):
 		var part_crit := float(step["crit_x"])
 		crits += 1
 		mult *= part_crit
 		part_crit_steps.append({
-			"row": int(step["row"]),
+			"row": row,
 			"slot": int(step["slot"]),
 			"part_id": String(step["id"]),
 			"level": int(step["level"]),
@@ -591,7 +586,7 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 
 	return {
 		"key": key,
-		"chain_rows": chain,
+		"row": row,
 		"participating": participating,
 		"eye_slots": eye_slots,
 		"combo": combo,
