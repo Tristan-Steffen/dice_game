@@ -13,10 +13,10 @@ func _initialize() -> void:
 	for k in 3:
 		run.owned_pool[k].set_face_material(k, DieMaterial.RUBY)
 		run.owned_pool[k + 3].set_face_material(k, DieMaterial.AMBER)
-	run.stash_part(ComboPart.make(ComboPart.RESISTOR))
-	run.install_pending_part_at(0, DiceScoring.TWO_KIND, 0)
+	run.stash_part(ComboPart.make(ComboPart.SERIES_RESISTOR))
+	run.install_pending_part_at(0, ComboRows.row_of(DiceScoring.TWO_KIND), 0)
 	run.stash_part(ComboPart.make(ComboPart.AMPLIFIER_TUBE))
-	run.install_pending_part_at(0, DiceScoring.THREE_KIND, 0)
+	run.install_pending_part_at(0, ComboRows.row_of(DiceScoring.THREE_KIND), 1)
 	run.rig.add(Expansion.SHADER)
 	var engine := RoundEngine.new(run)
 	engine.begin_round()

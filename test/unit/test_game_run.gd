@@ -201,15 +201,8 @@ func test_granting_an_engraving_pack_ignores_nothing():
 
 func test_new_run_starts_with_empty_sockets():
 	var fresh := GameRun.new_run()
-	assert_eq(ComboPartEffects.part_count(fresh.parts_of(DiceScoring.FULL_HOUSE)), 0)
-	assert_eq(fresh.free_socket_count(), DiceScoring.HAND_PRIORITY.size() * GameRun.SOCKETS_PER_COMBO)
-
-## Steckt n Widerstände direkt in einen Chip (Testhilfe).
-func _fill(key: String, n: int) -> void:
-	var sockets: Array = []
-	for i in n:
-		sockets.append(ComboPart.resistor())
-	run.combo_parts[key] = sockets
+	assert_eq(ComboPartEffects.part_count(fresh.parts_of(ComboRows.row_of(DiceScoring.FULL_HOUSE))), 0)
+	assert_eq(fresh.free_socket_count(), 14, "5 + 4 + 3 + 2 Plätze")
 
 # --- Boss-Belohnung: die Einzahlung und die Gewinne, keine Essenz ------------------
 
@@ -807,7 +800,7 @@ func test_parity_conditions_set_the_filter():
 	assert_eq(run.parity_filter(), DiceScoring.PARITY_EVEN)
 
 func test_round_start_throttles_nothing_on_its_own():
-	_fill(DiceScoring.SIX_KIND, 3)
+	run.combo_parts[0] = [ComboPart.relay(), ComboPart.relay(), ComboPart.relay()]
 	run.apply_round_start_charms()
 	assert_eq(run.throttled_combos, [] as Array[String])
 

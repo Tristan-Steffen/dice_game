@@ -1,6 +1,6 @@
 extends GutTest
-## Die FACH-EINSÄTZE der Module: der EINE Körper eines Moduls - eigenes Modell je Modul,
-## Hüllmaß, ein Beinchen für alle, eigenes Merkmal und die Zustands-Schreiber.
+## Der EINE Körper eines Moduls: Hüllmaß, Stufenform, Wert auf dem Deckel, Farbe, Seltenheit und die
+## Zustands-Schreiber.
 
 func _pin(part: ComboPart) -> ComboPartBody:
 	var body := ComboPartBody.new()
@@ -8,106 +8,131 @@ func _pin(part: ComboPart) -> ComboPartBody:
 	body.setup(part)
 	return body
 
-func _body(part_id: String) -> ComboPartBody:
-	return _pin(ComboPart.make(part_id))
+func _body(part_id: String, level := 1, counter := 0) -> ComboPartBody:
+	var part := ComboPart.make(part_id)
+	if part.has_levels():
+		part.level = level
+	part.counter = counter
+	return _pin(part)
 
-## Box eines Netzes im Raum des Körpers, samt aller Eltern dazwischen.
 func _box_in_body(body: Node3D, mesh: MeshInstance3D) -> AABB:
 	var xform := body.global_transform.affine_inverse() * mesh.global_transform
 	return xform * mesh.get_aabb()
 
-func test_every_module_has_its_own_pin_and_the_empty_place_its_own_model() -> void:
-	assert_eq(ComboPartBody.pin_path(null), ComboPartBody.PIN_EMPTY)
-	assert_true(ResourceLoader.exists(ComboPartBody.PIN_EMPTY))
+func _node(body: ComboPartBody, node_name: String) -> MeshInstance3D:
+	return body.find_child(node_name, true, false) as MeshInstance3D
+
+func _hue_near(a: Color, b: Color) -> bool:
+	var d := absf(a.h - b.h)
+	return minf(d, 1.0 - d) < 0.06
+
+func test_every_module_has_its_parts_and_the_empty_place_its_own_look() -> void:
 	for part in ComboPart.all():
-		assert_eq(ComboPartBody.pin_path(part), ComboPartBody.PIN_MODEL % part.id, "%s: eigener Pin" % part.id)
 		var pin := _pin(part)
-		for node_name in ["Model", "Korpus", "Licht", "Seltenheit"]:
+		for node_name in ["Model", "Korpus", "Stufe1", "Zeichen", "Seltenheit"]:
 			assert_not_null(pin.find_child(node_name, true, false), "%s: %s" % [part.id, node_name])
-		for gone in ["Platte", "PlattenLicht", "Punkte"]:
-			assert_null(pin.find_child(gone, true, false), "%s: kein %s - der Pin ist der Körper" % [part.id, gone])
+		assert_eq(pin.rarity_light(), part.rarity_color(), "%s: die LED nennt die Seltenheit" % part.id)
+	var blank := _pin(null)
+	assert_not_null(_node(blank, "Gehaeuse"))
+	assert_null(_node(blank, "Seltenheit"), "ohne Modul keine LED")
+	assert_almost_eq(_box_in_body(blank, _node(blank, "Gehaeuse")).end.y, ComboPartBody.BLANK_TOP, 0.001)
 
-func test_the_plate_models_are_gone() -> void:
-	assert_false(ResourceLoader.exists("res://assets/models/hardware/part_module.glb"))
-	for part in ComboPart.all():
-		assert_false(ResourceLoader.exists("res://assets/models/hardware/part_%s.glb" % part.id), part.id)
-
-func test_every_pin_stays_within_its_hull_around_its_center() -> void:
-	var parts: Array = ComboPart.all()
-	parts.append(null)
+func test_every_body_stays_within_its_hull_around_its_center() -> void:
 	var hull := ComboPartBody.HULL
-	for part in parts:
-		var pin := _pin(part)
-		for mesh in pin.find_children("*", "MeshInstance3D", true, false):
-			var box := _box_in_body(pin, mesh)
-			var id := "%s %s" % [part.id if part != null else "leer", mesh.name]
-			assert_gte(box.position.z, -hull.x * 0.5 - 0.15, id + ": der Hals steckt höchstens ein Stück im Chip")
-			assert_lte(box.end.z, hull.x * 0.5 + 0.006, id + ": längs")
-			assert_lte(absf(box.position.x), hull.y * 0.5 + 0.006, id + ": quer")
-			assert_lte(absf(box.end.x), hull.y * 0.5 + 0.006, id + ": quer")
-			assert_gte(box.position.y, -0.005, id + ": auf dem Tisch")
-			assert_lte(box.end.y, hull.z + 0.006, id + ": Höhe")
-
-func test_every_module_fills_its_pin() -> void:
+	var bodies: Array[ComboPartBody] = [_pin(null)]
 	for part in ComboPart.all():
-		var pin := _pin(part)
-		var light := _box_in_body(pin, pin.find_child("Licht", true, false) as MeshInstance3D)
-		var all := light
-		for mesh in pin.find_children("*", "MeshInstance3D", true, false):
-			all = all.merge(_box_in_body(pin, mesh))
-		assert_almost_eq(all.size.z, ComboPartBody.HULL.x, 0.03, "%s: Block samt Beinchen" % part.id)
-		assert_almost_eq(all.size.x, ComboPartBody.HULL.y, 0.01, "%s: so breit wie sein Fach" % part.id)
-		assert_gt(light.size.x * light.size.z, 0.04, "%s: ein großes Licht-Merkmal" % part.id)
+		for level in ([1, 2, 3] if part.has_levels() else [0]):
+			bodies.append(_body(part.id, level, 5))
+	for body in bodies:
+		var id := body.part.id if body.part != null else "leer"
+		for mesh in body.find_children("*", "MeshInstance3D", true, false):
+			var box := _box_in_body(body, mesh)
+			assert_lte(maxf(absf(box.position.z), absf(box.end.z)), hull.x * 0.5 + 0.006, "%s %s: quer" % [id, mesh.name])
+			assert_lte(maxf(absf(box.position.x), absf(box.end.x)), hull.y * 0.5 + 0.006, "%s %s: längs" % [id, mesh.name])
+			assert_gte(box.position.y, -0.005, "%s %s: auf dem Tisch" % [id, mesh.name])
+			assert_lte(box.end.y, hull.z + 0.006, "%s %s: Höhe" % [id, mesh.name])
+		if body.part != null:
+			var korpus := _box_in_body(body, _node(body, "Korpus"))
+			assert_almost_eq(korpus.size.z, hull.x, 0.001)
+			assert_almost_eq(korpus.size.x, hull.y, 0.001)
 
-func test_every_module_shares_one_block_and_one_leg() -> void:
-	var hull := ComboPartBody.HULL
+func test_the_level_is_the_form_of_the_top_terrace() -> void:
+	for level in [1, 2, 3]:
+		var body := _body(ComboPart.RELAY, level)
+		assert_not_null(_node(body, "Stufe%d" % level))
+		assert_null(_node(body, "Stufe%d" % (level + 1)), "Stufe %d: so viele Terrassen" % level)
+		assert_eq(body.moves(), level == 3, "nur III bewegt sich")
+
+func test_a_module_without_level_has_a_form_of_its_own() -> void:
+	var levels: Array = []
+	for level in [1, 2, 3]:
+		levels.append(_node(_body(ComboPart.RELAY, level), "Stufe%d" % level).mesh)
 	for part in ComboPart.all():
-		var pin := _pin(part)
-		var korpus := _box_in_body(pin, pin.find_child("Korpus", true, false) as MeshInstance3D)
-		assert_almost_eq(korpus.position.z, -hull.x * 0.5, 0.001, "%s: der Block beginnt an der Naht" % part.id)
-		assert_almost_eq(korpus.end.z, hull.x * 0.5, 0.001, "%s: das Beinchen endet an der Hülle" % part.id)
-		assert_almost_eq(korpus.position.y, 0.0, 0.001, "%s: der Fuß steht auf dem Tisch" % part.id)
-		var led := _box_in_body(pin, pin.find_child("Seltenheit", true, false) as MeshInstance3D)
-		assert_gt(led.position.z, -hull.x * 0.5 + ComboPartBody.BLOCK, "%s: die LED sitzt auf der Schulter" % part.id)
-		assert_eq(pin.rarity_light(), part.rarity_color(), "%s: sie nennt die Seltenheit" % part.id)
+		if part.has_levels():
+			continue
+		var body := _pin(part)
+		for mesh in body.find_children("Stufe*", "MeshInstance3D", true, false):
+			assert_false(levels.has(mesh.mesh), "%s: keine Stufenform" % part.id)
+		assert_false(body.moves(), part.id)
 
-func test_no_two_modules_share_a_face() -> void:
+func test_no_two_modules_share_a_sign() -> void:
 	var seen := {}
 	for part in ComboPart.all():
-		var pin := _pin(part)
-		var key := ""
-		for mesh in pin.find_children("*", "MeshInstance3D", true, false):
-			var arrays := (mesh as MeshInstance3D).mesh.surface_get_arrays(0)
-			key += "%s:%d;" % [mesh.name, (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()]
+		var points := ComboPartBody.symbol_mesh(part.id).surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array
+		var key := str(points) + str(part.tint())
 		assert_false(seen.has(key), "%s gleicht %s" % [part.id, seen.get(key, "")])
 		seen[key] = part.id
 
-func test_the_blank_bay_is_a_small_chip() -> void:
-	var blank := _pin(null)
-	for node_name in ["Gehaeuse", "Glas", "Bein"]:
-		assert_not_null(blank.find_child(node_name, true, false), node_name)
-	assert_null(blank.find_child("Seltenheit", true, false), "ohne Modul keine LED")
-	var body := _box_in_body(blank, blank.find_child("Gehaeuse", true, false) as MeshInstance3D)
-	assert_almost_eq(body.end.y, ComboPartBody.BLANK_TOP, 0.001, "bündig mit dem Deckel des Chips")
-	assert_almost_eq(body.size.z, ComboPartBody.BLOCK, 0.001)
+func test_the_lid_reads_its_value_from_the_effect_tables() -> void:
+	for level in [1, 2, 3]:
+		assert_eq(_body(ComboPart.SERIES_RESISTOR, level).value_text(), "+%d" % ComboPartEffects.SERIES_RESISTOR_POINTS[level - 1])
+		assert_eq(_body(ComboPart.COIN_VALIDATOR, level).value_text(), "$%d" % ComboPartEffects.COIN_VALIDATOR_MONEY[level - 1])
+		assert_eq(_body(ComboPart.RELAY, level).value_text(), "+%d×" % ComboPartEffects.RELAY_RETRIGGERS[level - 1])
+		assert_eq(_body(ComboPart.SERIES_TERMINAL, level).value_text(), "+%d +%d" % [
+			ComboPartEffects.SERIES_TERMINAL_POINTS[level - 1], ComboPartEffects.SERIES_TERMINAL_MULT[level - 1]])
+	assert_eq(_body(ComboPart.SOLDER_JOINT, 2).value_text(), "+2,5", "mit Komma")
+	assert_eq(_body(ComboPart.SHUNT, 1).value_text(), "alle")
+	assert_eq(_body(ComboPart.HIGH_VOLTAGE_TUBE).value_text(), "×3")
+	assert_eq(_body(ComboPart.RESONATOR, 0, 3).value_text(), "×1,4", "sein Stand samt Wachstum")
+	for part in ComboPart.all():
+		assert_ne(_pin(part).value_text(), "", "%s nennt einen Wert" % part.id)
 
-func test_the_light_carries_the_phase_and_the_body_is_baked() -> void:
-	var pin := _body(ComboPart.PARALLEL_CIRCUIT)
-	var light := (pin.find_child("Licht", true, false) as MeshInstance3D).material_override as StandardMaterial3D
-	assert_eq(light.emission, ComboPart.parallel_circuit().tint())
-	var korpus := (pin.find_child("Korpus", true, false) as MeshInstance3D).material_override as StandardMaterial3D
+func test_the_energy_value_is_followed_by_a_drawn_bolt() -> void:
+	var body := _body(ComboPart.POWER_PICKUP, 2)
+	assert_eq(body.value_text(), "+%d" % ComboPartEffects.POWER_PICKUP_ENERGY[1], "kein Emoji in der Schrift")
+	assert_gt(_node(body, "Blitz").position.x, 0.0)
+
+func test_the_tint_speaks_the_score_colours() -> void:
+	assert_true(_hue_near(ComboPart.series_resistor().tint(), TableScreen.TRAIL_BASE_COLOR), "Punkte cyan")
+	assert_true(_hue_near(ComboPart.solder_joint().tint(), TableScreen.TRAIL_MULT_COLOR), "Mult gold")
+	assert_true(_hue_near(ComboPart.amplifier_tube().tint(), TableScreen.CRIT_COLOR), "Krit pink")
+	assert_true(_hue_near(ComboPart.make(ComboPart.COIN_VALIDATOR).tint(), CasinoStyle.MONEY), "Geld grün")
+	assert_true(_hue_near(ComboPart.make(ComboPart.POWER_PICKUP).tint(), CasinoStyle.ENERGY), "Energie violett")
+	for part in ComboPart.all():
+		assert_eq(_pin(part).light_tint(), part.tint(), part.id)
+
+func test_the_body_is_baked() -> void:
+	var korpus := _node(_body(ComboPart.RELAY), "Korpus").material_override as StandardMaterial3D
 	assert_true(korpus.vertex_color_use_as_albedo, "das Licht ist eingemalt")
 
-func test_a_resting_pin_stays_bright_and_flashes_full() -> void:
-	var pin := _body(ComboPart.CAPACITOR)
+func test_a_resting_module_stays_bright_and_flashes_full() -> void:
+	var pin := _body(ComboPart.RELAY)
 	pin.set_resting(true)
-	assert_almost_eq(pin.light_energy(), ComboPartBody.WINDOW_ENERGY * ComboPartBody.REST_SHARE, 0.001)
+	assert_almost_eq(pin.light_energy(), ComboPartBody.LIGHT_ENERGY * ComboPartBody.REST_SHARE, 0.001)
 	assert_gt(ComboPartBody.REST_SHARE, 0.6, "nicht mehr auf 40 % gedimmt")
 	pin.flash(2.0)
 	await wait_frames(1)
-	assert_gt(pin.light_energy(), ComboPartBody.WINDOW_ENERGY)
+	assert_gt(pin.light_energy(), ComboPartBody.LIGHT_ENERGY)
 	assert_gt(pin.scale.x, 1.0, "der Krit-Schlag poppt")
-	assert_lt(ComboPartBody.FLASH_POP, 0.15, "im Fach ist kaum Luft")
+	assert_lt(ComboPartBody.FLASH_POP, 0.15, "zwischen den Plätzen ist kaum Luft")
+
+func test_a_dimmed_module_loses_its_colour() -> void:
+	var pin := _body(ComboPart.RELAY, 3)
+	pin.set_dimmed(true)
+	assert_almost_eq(pin.light_energy(), ComboPartBody.DIM_ENERGY, 0.0001)
+	assert_ne(pin.light_tint(), pin.part.tint())
+	pin.set_dimmed(false)
+	assert_eq(pin.light_tint(), pin.part.tint())
 
 # --- Zustand am Körper -----------------------------------------------------------------------
 
@@ -115,28 +140,25 @@ func test_the_counter_shows_its_value_as_digits() -> void:
 	var pin := _body(ComboPart.COUNTER)
 	pin.part.counter = 6
 	pin.set_state({})
-	assert_eq(pin.digits_text(), "007", "+1 Mult und sechs Wertungen")
+	assert_eq(pin.digits_text(), str(ComboPartEffects.combo_values(pin.part).y).pad_zeros(3))
+	pin.part.counter = 5000
+	pin.set_state({})
+	assert_eq(pin.digits_text(), "999", "drei Rollen")
 
-func test_the_resonator_fills_its_windings_with_growth() -> void:
+func test_the_resonator_lights_one_lamp_per_growth() -> void:
 	var pin := _body(ComboPart.RESONATOR)
+	var before := pin.value_text()
 	pin.part.counter = 3
 	pin.set_state({})
 	assert_eq(pin.lit_state_parts(), 3)
+	assert_ne(pin.value_text(), before, "sein Wert wächst mit")
 
-func test_the_series_terminal_lights_one_screw_per_module() -> void:
+func test_the_series_terminal_lights_one_lamp_per_module_of_its_row() -> void:
 	var pin := _body(ComboPart.SERIES_TERMINAL)
-	pin.set_state({"chip_parts": 2})
+	pin.set_state({"row_parts": 2})
 	assert_eq(pin.lit_state_parts(), 2)
-	pin.set_state({"chip_parts": 5})
-	assert_eq(pin.lit_state_parts(), ComboPartBody.TERMINALS, "höchstens drei")
-
-func test_the_series_terminal_counts_the_modules_of_its_chip() -> void:
-	var chip := ComboChipView.new()
-	add_child_autofree(chip)
-	chip.combo_key = DiceScoring.TWO_KIND
-	chip.setup(4.0)
-	chip.set_sockets([ComboPart.series_terminal(), ComboPart.capacitor(), ComboPart.resistor()])
-	assert_eq(chip.pin_body(0).lit_state_parts(), 3)
+	pin.set_state({"row_parts": 5})
+	assert_eq(pin.lit_state_parts(), 5, "die oberste Reihe hat fünf Plätze")
 
 func test_the_starter_glows_only_before_the_first_hand() -> void:
 	var pin := _body(ComboPart.STARTER)
@@ -157,20 +179,9 @@ func test_the_afterburner_shows_its_flame_only_when_armed() -> void:
 func test_the_coupling_lights_its_field_in_the_copied_colour() -> void:
 	var pin := _body(ComboPart.COUPLING)
 	pin.set_state({})
-	var field := pin.find_child("Abbild", true, false) as MeshInstance3D
-	assert_not_null(field)
-	var material := field.material_override as StandardMaterial3D
+	var material := _node(pin, "Abbild").material_override as ShaderMaterial
 	assert_eq(pin.copy_id(), "", "kopiert nichts: dunkel")
-	assert_almost_eq(material.emission_energy_multiplier, ComboPartBody.DIM_ENERGY, 0.0001)
-	pin.set_state({"copy": ComboPart.capacitor()})
-	assert_eq(pin.copy_id(), ComboPart.CAPACITOR)
-	assert_eq(material.emission, ComboPart.capacitor().tint(), "das Feld leuchtet in der Farbe der Kopie")
-
-func test_a_pin_on_a_turned_chip_points_right_in_the_picture() -> void:
-	var chip := ComboChipView.new()
-	add_child_autofree(chip)
-	chip.rotation.y = -PI / 2.0
-	chip.combo_key = DiceScoring.TWO_KIND
-	chip.setup(4.0)
-	chip.set_sockets([ComboPart.cross_bridge(), null, null])
-	assert_almost_eq(chip.pin_body(0).global_basis.z.z, 1.0, 0.001, "der Pfeil zeigt im Bild nach rechts")
+	assert_almost_eq(float(material.get_shader_parameter("energy")), ComboPartBody.DIM_ENERGY, 0.0001)
+	pin.set_state({"copy": ComboPart.relay()})
+	assert_eq(pin.copy_id(), ComboPart.RELAY)
+	assert_eq(material.get_shader_parameter("tint"), ComboPart.relay().tint(), "das Feld leuchtet in der Farbe der Kopie")

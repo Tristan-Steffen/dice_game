@@ -52,6 +52,8 @@ const RIGHTING := 45.0
 const CELL := 0.25
 const TRIES := 12
 const LANE_SHARE := 0.2
+## Höheres (Module) liegt nie in der schmalen Bahn: dort läge es quer und unlesbar.
+const LANE_HIGH := 0.6
 const TWIST := 1.1
 ## So viel Höhe wiegt ein Meter, den eine Ecke über den Rand ragt.
 const STICKS_OUT := 3.0
@@ -265,7 +267,7 @@ static func foot_of(item: Dictionary) -> Vector2:
 	var one := Vector2(StampStick.LENGTH, StampStick.WIDTH)
 	match kind_of(item):
 		KIND_PART:
-			return Vector2(ComboPartBody.HULL.z, ComboPartBody.HULL.x)
+			return Vector2(ComboPartBody.HULL.y, ComboPartBody.HULL.x)
 		KIND_DISK:
 			return Vector2(CharmDiskView.SIZE.x, CharmDiskView.SIZE.z)
 		KIND_POWERBANK:
@@ -295,7 +297,7 @@ static func ring_spot(seed: int, size: Vector3, half: Vector2) -> Vector3:
 	var inner := core_half(half)
 	var side := 1.0 if _rand(seed, 1) > 0.0 else -1.0
 	var narrow := outer.x - inner.x
-	if minf(size.x, size.z) < narrow and _rand(seed, 2) + 0.5 < LANE_SHARE:
+	if size.y < LANE_HIGH and minf(size.x, size.z) < narrow and _rand(seed, 2) + 0.5 < LANE_SHARE:
 		var along := PI * 0.5 if size.x > size.z else 0.0
 		return Vector3(side * (inner.x + narrow * 0.5), _rand(seed, 3) * inner.y * 2.0, along + _rand(seed, 5) * 0.12)
 	var free := clampf((outer.y - inner.y - maxf(size.x, size.z)) / 3.0, 0.02, 1.0)

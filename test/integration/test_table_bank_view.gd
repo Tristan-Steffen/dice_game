@@ -107,3 +107,13 @@ func test_die_kamera_kennt_die_station_bank() -> void:
 	rig.configure_bank_target(Vector3(-7.0, 0.0, -60.0), Vector2(12.0, 26.0))
 	assert_eq(rig.station_target(CameraRig.Mode.BANK), Vector3(-7.0, 0.0, -60.0))
 	assert_gt(CameraRig.Mode.BANK, CameraRig.Mode.TITLE, "die Bank hängt hinten an")
+
+func test_ein_modul_nennt_was_seine_stufen_bringen() -> void:
+	for part in ComboPart.all():
+		var steps := TableBankView.steps_text(part)
+		assert_eq(steps != "", part.has_levels(), part.display_name)
+		if part.has_levels():
+			assert_string_contains(steps, "Stufe II: ")
+			assert_string_contains(steps, "Stufe III: ")
+	assert_string_contains(TableBankView.steps_text(ComboPart.make(ComboPart.SERIES_RESISTOR)), "+10")
+	assert_string_contains(TableBankView.steps_text(ComboPart.make(ComboPart.COUNTER)), "+4", false)

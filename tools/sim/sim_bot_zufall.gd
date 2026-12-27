@@ -60,13 +60,14 @@ func pick_cards(_sim, choice: PackChoice) -> Array:
 
 ## Gleichverteilt über alle Steckplätze plus "verwerfen".
 func install_module(_sim, _part_index: int) -> Dictionary:
-	var keys := DiceScoring.HAND_PRIORITY
-	var places := keys.size() * GameRun.SOCKETS_PER_COMBO
-	var pick := randi() % (places + 1)
-	if pick >= places:
+	var places: Array[Vector2i] = []
+	for row in ComboRows.ROWS:
+		for slot in ComboRows.slots_of(row):
+			places.append(Vector2i(row, slot))
+	var pick := randi() % (places.size() + 1)
+	if pick >= places.size():
 		return {}
-	return {"key": String(keys[pick / GameRun.SOCKETS_PER_COMBO]),
-		"slot": pick % GameRun.SOCKETS_PER_COMBO}
+	return {"row": places[pick].x, "slot": places[pick].y}
 
 ## Bis zu vier zufällige Karten genau auf die Bank, oder eine Seele auf einen ihrer Würfel.
 func workshop_press(sim) -> Dictionary:

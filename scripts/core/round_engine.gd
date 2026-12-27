@@ -425,7 +425,7 @@ func undo() -> Dictionary:
 	_restore_before_reroll()
 	return result
 
-## Prognose: die Ansage per Kombi-Chip (keys: 1 oder 3 Kombinationen).
+## Prognose: die Ansage per Kombinations-Zeile (keys: 1 oder 3 Kombinationen).
 func announce(keys: Array) -> bool:
 	return run.announce(keys)
 
@@ -543,7 +543,7 @@ func _hand_of(slots: Array[int]) -> Dictionary:
 func _shunt_widens(slots: Array[int]) -> bool:
 	if slots.is_empty():
 		return false
-	var shunted := ComboPartEffects.shunted_keys(run.scoring_parts(), run.throttled_combos, run.energy)
+	var shunted := ComboPartEffects.shunted_keys(run.scoring_parts())
 	if shunted.is_empty():
 		return false
 	return shunted.has(String(_hand_of(slots)["key"]))
@@ -970,7 +970,7 @@ func score_ctx() -> Dictionary:
 		CharmEffects.CTX_SPOTLIGHT: "" if run.spotlight_claimed_this_round else run.spotlight_combo,
 		DiceScoring.CTX_COMBO_GROWTH: run.scoring_combo_growth(),
 		DiceScoring.CTX_THROTTLED: run.throttled_combos,
-		DiceScoring.CTX_SHUNTED: ComboPartEffects.shunted_keys(run.scoring_parts(), run.throttled_combos, run.energy),
+		DiceScoring.CTX_SHUNTED: ComboPartEffects.shunted_keys(run.scoring_parts()),
 		DiceScoring.CTX_PARITY: run.parity_filter(),
 		DiceScoring.CTX_ESSENCE_LINKS: _essence_link_map(),
 		DiceScoring.CTX_MATERIAL_LEVELS: _material_levels(),

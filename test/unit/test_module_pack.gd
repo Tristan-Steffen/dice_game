@@ -89,13 +89,33 @@ func test_two_bags_add_their_installs() -> void:
 
 func test_installing_the_kept_module_lapses_the_rest() -> void:
 	var parts := run.purchase_module_pack(ModulePack.make(0), 0, _rng(2))
-	var key := String(DiceScoring.HAND_PRIORITY[0])
-	assert_true(run.install_pending_part_at(0, key, 0))
+	assert_true(run.install_pending_part_at(0, 0, 0))
 	assert_true(run.pending_parts.is_empty(), "die Wahl ist aufgebraucht")
 	assert_eq(run.last_lapsed_parts.size(), 2, "zwei verfallen mit dem Beutel")
 	for part in run.last_lapsed_parts:
 		assert_true(parts.has(part))
 	assert_eq(run.module_keeps, 0)
+
+func test_merging_a_pack_module_is_its_one_install() -> void:
+	var parts := run.purchase_module_pack(ModulePack.make(0), 0, _rng(2))
+	var twin := ComboPart.make(parts[1].id)
+	var other := ComboPart.amplifier_tube()
+	run.combo_parts[0] = [other, twin]
+	assert_true(run.install_pending_part_at(1, 0, 1))
+	assert_eq(run.parts_of(0)[1].level, 2)
+	assert_eq(run.parts_of(0)[0], other, "nichts wird vernichtet")
+	assert_eq(run.module_keeps, 0)
+	assert_eq(run.last_lapsed_parts.size(), 2)
+	assert_true(run.pending_parts.is_empty())
+
+func test_every_grade_has_three_different_modules() -> void:
+	for grade: int in ModulePack.GRADES:
+		for i in 20:
+			var ids := {}
+			for part in ModulePack.roll_contents(ModulePack.make(grade), -1, _rng(i)):
+				ids[part.id] = true
+				assert_eq(part.level, 1, "der Laden liefert nur Stufe I")
+			assert_eq(ids.size(), 3)
 
 func test_discarding_everything_clears_the_keeps() -> void:
 	run.purchase_module_pack(ModulePack.make(0), 0, _rng(3))
@@ -104,17 +124,19 @@ func test_discarding_everything_clears_the_keeps() -> void:
 	assert_eq(run.module_keeps, 0)
 
 func test_bet_modules_never_lapse() -> void:
-	run.stash_part(ComboPart.resistor())
+	run.stash_part(ComboPart.relay())
 	run.purchase_module_pack(ModulePack.make(0), 0, _rng(6))
-	var key := String(DiceScoring.HAND_PRIORITY[0])
-	assert_true(run.install_pending_part_at(1, key, 0))
+	assert_true(run.install_pending_part_at(1, 0, 0))
 	assert_eq(run.pending_parts.size(), 1, "das Wett-Modul bleibt")
 	assert_false(run.pending_parts[0].from_pack)
 
 func test_no_free_socket_does_not_block_buying() -> void:
-	for key: String in DiceScoring.HAND_PRIORITY:
-		run.combo_parts[key] = [ComboPart.resistor(), ComboPart.resistor(), ComboPart.resistor()]
-	assert_false(run.parts_room())
+	for row in ComboRows.ROWS:
+		var sockets: Array = []
+		for slot in run.socket_count(row):
+			sockets.append(ComboPart.amplifier_tube())
+		run.combo_parts[row] = sockets
+	assert_false(run.can_place(ComboPart.relay()))
 	assert_false(run.purchase_module_pack(ModulePack.make(0), 1).is_empty(),
 		"kaufbar ohne freien Steckplatz")
 

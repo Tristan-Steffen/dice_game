@@ -147,13 +147,15 @@ func test_every_category_example_matches():
 		_build_and_check(key, _d(DiceScoring.EXAMPLE_DICE[key]))
 
 func test_combo_parts_get_their_own_steps():
-	var parts := {DiceScoring.TWO_KIND: [ComboPart.resistor(), ComboPart.capacitor()]}
+	var counter := ComboPart.counter_part()
+	counter.counter = 2
+	var parts := {ComboRows.row_of(DiceScoring.TWO_KIND): [ComboPart.series_terminal(), counter]}
 	var breakdown := _build_and_check(DiceScoring.TWO_KIND, _d([5, 5, 1, 2, 3, 6]), _ids([]), false, NO_MATS, parts)
 	assert_eq(breakdown["combo"]["base_add"], 10, "die Kombination reist PUR")
 	assert_eq(breakdown["combo"]["mult_add"], 2)
 	var steps: Array = breakdown["part_steps"]
 	assert_eq(steps.size(), 2, "je Teil ein Schritt")
-	assert_eq(int(steps[0]["base_after"]), 30)
+	assert_eq(int(steps[0]["base_after"]), 20, "+5 je Modul der Reihe")
 	assert_eq(int(steps[1]["mult_add"]), 3)
 
 # --- Material-Schritte ----------------------------------------------------------
@@ -479,7 +481,7 @@ func test_kitchen_sink_scenario_matches_scoring():
 	run.owned_charms.append(Charm.rabbits_foot())
 	var dice := _d([6, 6, 6, 1, 2, 5])
 	var mats := _m([DieMaterial.RUBY, "", DieMaterial.AMBER, "", "", ""])
-	var levels := {DiceScoring.THREE_KIND: [ComboPart.relay(), ComboPart.resistor()]}
+	var levels := {ComboRows.row_of(DiceScoring.THREE_KIND): [ComboPart.relay(), ComboPart.series_resistor()]}
 	var ctx := {"after_farkle": true, "streak": 2, DiceScoring.CTX_ESSENCES: {1: Essence.ARGON}}
 	_build_and_check(DiceScoring.THREE_KIND, dice, run.charm_ids(), true, mats, levels, ctx)
 
@@ -561,10 +563,13 @@ func _prop_dice() -> Array:
 	]
 
 func test_breakdown_matches_scoring_across_the_matrix():
+	var solder := ComboPart.solder_joint()
+	solder.level = 2
 	var levels := {
-		DiceScoring.TWO_KIND: [ComboPart.relay(), ComboPart.capacitor(), ComboPart.amplifier_tube()],
-		DiceScoring.THREE_KIND: [ComboPart.series_resistor(), ComboPart.solder_joint()],
-		DiceScoring.FULL_HOUSE: [ComboPart.output_stage(), ComboPart.counter_part()],
+		3: [ComboPart.relay(), ComboPart.amplifier_tube()],
+		2: [ComboPart.output_stage(), ComboPart.bridge(), solder],
+		1: [ComboPart.series_resistor(), ComboPart.starter(), ComboPart.coupling(), solder],
+		0: [ComboPart.series_terminal(), ComboPart.bridge(), solder, ComboPart.counter_part(), ComboPart.relay()],
 	}
 	# Zwei Umgebungen: nackt, und voll (Materialien + Essenzen + reicher Kontext +
 	# Module + erste Hand) - so laufen auch die Material-/Krit-Zweige mit.

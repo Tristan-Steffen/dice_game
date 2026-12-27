@@ -276,7 +276,7 @@ static func cascade_mult(value: int, last: int, charm_ids: Array[String]) -> int
 
 ## Dreifacher Boden: die BASISPUNKTE der Kombination zählen dreifach (je
 ## Vorkommen erneut) - ihr Mult bleibt unberührt, ebenso Augen, Materialien und
-## Charms. points_for/mult_for selbst auch: die Chips drucken weiter den
+## Charms. points_for/mult_for selbst auch: die Zeilen drucken weiter den
 ## reinen Grundwert.
 static func combo_factor(charm_ids: Array[String]) -> float:
 	return pow(3.0, charm_ids.count(Charm.DOUBLE_BOTTOM))

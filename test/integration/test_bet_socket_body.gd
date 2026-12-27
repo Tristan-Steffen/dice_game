@@ -2,7 +2,8 @@ extends GutTest
 ## Die Wett-Fassung neben der Grube (BetSocketBody): Zustand an Lampen, Zeile und Rolladen, Gewinn in
 ## wahrer Größe, der Einsatz fährt mit hinab.
 
-const SIZE := Vector2(8.1, 6.1)
+## Wie am Tisch: ein Drittel der Grubenhöhe, BET_DOCK_WIDTH_WORLD breit.
+const SIZE := Vector2(3.78, 6.1)
 
 func _socket() -> BetSocketBody:
 	var body := BetSocketBody.new()
@@ -125,3 +126,56 @@ func test_every_short_goal_stays_readable() -> void:
 		body.seat(_state(BetSocketBody.RUNNING, {}, {"goal": bet.short_goal()}), true)
 		assert_ne(bet.short_goal(), "")
 		assert_gt(body.text_height(0), 0.5, "%s „%s“" % [bet.id, bet.short_goal()])
+
+func _part_piece() -> Dictionary:
+	return {"kind": PotPrize.ITEM_PART, "tier": 1, "part": ComboPart.make(ComboPart.SOLDER_JOINT)}
+
+func test_a_module_stands_upright_beside_the_text() -> void:
+	var body := _socket()
+	for t: Dictionary in SideBet.TEMPLATES:
+		var goal := SideBet._from_template(t, 200.0).short_goal()
+		body.seat(_state(BetSocketBody.RUNNING, _part_piece(), {"goal": goal, "stand": "400 / 400"}), true)
+		var piece := body._prize.get_child(0) as Node3D
+		assert_eq(piece.transform.basis, Basis(), "aufrecht und in wahrer Größe")
+		var box := (piece.global_transform * PotLootBody.item_bounds(piece)).grow(-0.001)
+		var hole := body.hole_center() - body.global_position
+		assert_lt(absf(box.end.x - body.global_position.x), hole.x + body.hole_half().x, "%s: im Schacht" % goal)
+		assert_gt(box.position.x - body.global_position.x, hole.x - body.hole_half().x, "%s: im Schacht" % goal)
+		for i in body._lines.size():
+			if body.line_text(i) == "":
+				continue
+			assert_gt(body.text_height(i), 0.45, "%s „%s“" % [goal, body.line_text(i)])
+			var width := BetSocketBody._width(body.line_text(i)) * body._lines[i].pixel_size
+			assert_lt(body.global_position.z + body._lines[i].position.z + width * 0.5, box.position.z, "%s: nichts verdeckt" % goal)
+
+func test_the_shaft_turns_only_behind_the_closed_shutter() -> void:
+	var body := _socket()
+	body.seat(_state(BetSocketBody.RUNNING, {}, {"waits": true, "stake": _part_piece(), "prize": PotPrize.money_piece(0)}))
+	assert_true(body._side, "leer und zu: gleich für den Einsatz umgebaut")
+	_run(body, 1.0)
+	var stake := Node3D.new()
+	add_child(stake)
+	body.take_stake([stake] as Array[Node3D])
+	body.seat(_state(BetSocketBody.RUNNING, PotPrize.money_piece(0)))
+	var turned := false
+	for i in 150:
+		var side := body._side
+		var open := body._open
+		body._process(1.0 / 60.0)
+		if side != body._side:
+			turned = true
+			assert_almost_eq(open, 0.0, 0.0001, "nur unter dem geschlossenen Laden")
+			assert_true(not is_instance_valid(stake) or stake.is_queued_for_deletion())
+	assert_true(turned)
+	assert_true(body.settled())
+	assert_false(body._side)
+	assert_not_null(body._prize)
+
+func test_a_lost_module_leaves_the_text_in_its_place() -> void:
+	var body := _socket()
+	body.seat(_state(BetSocketBody.RUNNING, _part_piece(), {"prize": _part_piece()}), true)
+	var at := body._lines[0].position
+	body.seat(_state(BetSocketBody.LOST, {}, {"prize": _part_piece()}))
+	_run(body, 1.5)
+	assert_eq(body._lines[0].position, at)
+	assert_true(body._lid.visible, "der Laden ist zu")

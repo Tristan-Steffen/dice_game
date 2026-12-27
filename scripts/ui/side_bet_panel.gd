@@ -126,7 +126,7 @@ func socket_state(index: int) -> Dictionary:
 			"stand": "frei" if mode == Mode.BETTING and index < offers.size() else "–"}
 	var bet := offers[index]
 	var out := {"state": BetSocketBody.RUNNING, "goal": bet.short_goal(), "stand": bet.stand(_result),
-		"share": bet.progress_fraction(_result), "tint": prize_tint(bet)}
+		"share": bet.progress_fraction(_result), "tint": prize_tint(bet), "prize": bet.prize}
 	match _verdicts[index]:
 		Verdict.WON:
 			out["state"] = BetSocketBody.WON
@@ -138,6 +138,7 @@ func socket_state(index: int) -> Dictionary:
 		out["item"] = bet.prize
 	elif bet.stake_kind == SideBet.Stake.LOOT:
 		out["waits"] = true
+		out["stake"] = bet.stake_item
 	return out
 
 ## Die Auskunft unter dem Zeiger: das ganze Ziel, Stand, Einsatz und Gewinn.

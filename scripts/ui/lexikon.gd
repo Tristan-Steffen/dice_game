@@ -44,6 +44,8 @@ const SERIE := "operator"
 const SCHWARZMARKT := "schwarzmarkt"
 const LADEN := "laden"
 const STECKPLATZ := "steckplatz"
+const REIHE := "reihe"
+const VERSCHMELZEN := "verschmelzen"
 const RAMPENLICHT := "rampenlicht"
 const KARTE := "karte"
 const PAKET := "paket"
@@ -69,7 +71,7 @@ const ENTLADEN := "entladen"
 const CONCEPT_IDS: Array[String] = [KRIT, MULT, BASISPUNKTE, ENERGIE, AUSLOESUNG,
 	GRAVUR, MATERIAL, STUFE, POINTER, ESSENZ, CHARM, KOMBINATION,
 	QUOTA, UEBERLADUNG, FUMBLE, BOSS, KONDITION, NEBENWETTE, LAGER,
-	PRESSE, PRAEGENETZ, SERIE, SCHWARZMARKT, LADEN, STECKPLATZ, RAMPENLICHT,
+	PRESSE, PRAEGENETZ, SERIE, SCHWARZMARKT, LADEN, STECKPLATZ, REIHE, VERSCHMELZEN, RAMPENLICHT,
 	KARTE, PAKET, OPTION, ETAPPE, TOPF, AUFSCHUB, GEMS, BEUTE, GEWINN, SOFORTGEWINN, ENTSCHEIDUNG, EXPANSION, PATCH,
 	FIRMWARE, SELTENHEIT, PATCH_FELD, SCHULDEN, ANSAGE, ENTLADEN]
 
@@ -111,6 +113,9 @@ const EXTRA_SURFACES := {
 	"Stempel": KARTE, "Pakete": PAKET, "Option": OPTION, "Optionen": OPTION,
 	"Theke": LADEN, "Regal": LADEN, "Nachschub": LADEN,
 	"Steckplätze": STECKPLATZ, "Modul": STECKPLATZ, "Module": STECKPLATZ,
+	"dieser Reihe": REIHE, "Reihe 1": REIHE, "Reihe 2": REIHE, "Reihe 3": REIHE, "Reihe 4": REIHE,
+	"verschmilzt": VERSCHMELZEN, "verschmelzen": VERSCHMELZEN,
+	"Modul-Stufe": VERSCHMELZEN, "Modul-Stufen": VERSCHMELZEN,
 	# Längste Form gewinnt: der Voll-Kompositum schlägt das nackte "Krit(s)".
 	"Tscherenkow-Krit": "essence:cherenkov", "Tscherenkow-Krits": "essence:cherenkov",
 }
@@ -142,7 +147,9 @@ const SUMMARIES := {
 	SERIE: "Ein Stempel, der die Seite rechnet statt sie zu belegen: Verdoppler, Spiegel, Raster, Prisma.",
 	SCHWARZMARKT: "Unter der Theke: seltene Ware gegen ⚡.",
 	LADEN: "Die Theke am Tisch: oben Regal und Patch-Feld gegen Geld, darunter der Schwarzmarkt gegen ⚡.",
-	STECKPLATZ: "Platz für ein Modul auf einem Kombinations-Chip.",
+	STECKPLATZ: "Platz für ein Modul in einer Reihe von Kombinationen.",
+	REIHE: "Drei Kombinationen, die sich ihre Steckplätze und Module teilen.",
+	VERSCHMELZEN: "Zwei gleiche Module derselben Stufe werden zu einem der nächsten, höchstens Stufe III.",
 	KARTE: "Ein Riegel mit Form und Ladungen, den die Prägebank auf die Würfel eines Blocks prägt.",
 	PAKET: "Versiegelte Ladenware: geöffnet zeigt es drei Optionen, du nimmst eine.",
 	OPTION: "Was ein geöffnetes Paket zeigt: drei, und eine davon nimmst du.",
@@ -180,7 +187,6 @@ const PART_PHASE_NAMES := {
 	ComboPart.PHASE_CRIT: "Krit",
 	ComboPart.PHASE_ECONOMY: "Ertrag",
 	ComboPart.PHASE_LINK: "Verbindung",
-	ComboPart.PHASE_NONE: "keine",
 }
 
 static var _entries := {}    # id -> {id, title, body, category}
@@ -328,7 +334,7 @@ static func _build_concepts() -> void:
 		"Ein Glücksbringer als Diskette in einem Projektor an der Rückwand: drei Projektoren zu Beginn, höchstens zehn; weitere gibt es nur im Schwarzmarkt. Würfelgebundene Charms feuern mit ihrem Würfel, statische nach allen Würfeln in der Reihenfolge der Projektoren - die Reihenfolge ist spielentscheidend. Gekauft im Laden, verkauft über die Auswurf-Taste des Projektors.",
 		CAT_BEGRIFFE)
 	_add(KOMBINATION, "Kombination",
-		"Die gewertete Hand eines Wurfs: Pasch, Straße, Full House und Verwandte. Was physisch liegt, gewinnt - die höchste Kategorie zählt, nie die punktreichste. Jede Kombination steht als Chip auf dem Filz und trägt drei Steckplätze für Module.",
+		"Die gewertete Hand eines Wurfs: Pasch, Straße, Full House und Verwandte. Was physisch liegt, gewinnt - die höchste Kategorie zählt, nie die punktreichste. Je drei Kombinationen bilden eine Reihe und teilen sich deren Module; Punkte und Mult hat jede für sich.",
 		CAT_BEGRIFFE)
 	_add(QUOTA, "Blind",
 		"Die Punktzahl, die eine Runde besteht. Er startet bei %d und wächst mit jeder Runde, in der ersten Runde einer Etappe um %d %%, dann um je %d Prozentpunkte mehr; nach einem Boss beginnt das Wachstum wieder unten. Gezeigt wird er abgerundet auf volle %d. Ein verfehlter Blind beendet den Lauf. Der Blind selbst ist die erste Überladung. Nach dem Sieg geht es auf Wunsch endlos weiter: jede Etappe dort legt %d Prozentpunkte mehr auf jedes Wachstum." % [
@@ -369,7 +375,13 @@ static func _build_concepts() -> void:
 		"Die Theke steht fest am Tisch. Oben das Regal gegen Geld: drei Charms, rechts daneben das Patch-Feld, und vier Pakete auf festen Bahnen - Zahlen, Material oder Sonder, Essenzen, Module. Nach dem Kassieren öffnen die Rolltore, und sie schließen erst mit dem ersten Wurf der nächsten Runde. Jeder geschlagene Boss macht das Regal besser. Nachschub füllt es neu (ab $4, jedes Mal $1 mehr). Ein Rechtsklick sperrt eine Ware: sie bleibt liegen, bis du sie kaufst; das Schloß sperrt alles. Sind alle Projektoren belegt, tauschst du einen Charm: sein Verkaufswert geht vom Preis ab. Den Laden verläßt du nur über Fertig: die Runde beginnt, und die Kamera fährt an die Werkstatt. Darunter liegt der Schwarzmarkt.",
 		CAT_BEGRIFFE)
 	_add(STECKPLATZ, "Steckplatz",
-		"Jeder Kombinations-Chip hat drei Steckplätze für Module - Punkte, Mult, zusätzliche Auslösungen und mehr. Flache Module gibt es im Laden, vervielfachende nur im Schwarzmarkt. Gesteckt wird nach dem Kauf, umgesteckt im Laden und vor dem ersten Wurf.",
+		"Platz für ein Modul: Punkte, Mult, zusätzliche Auslösungen und mehr. Vierzehn Steckplätze verteilen sich auf vier Reihen, je seltener die Reihe, desto mehr. Flache Module gibt es im Laden, vervielfachende nur im Schwarzmarkt. Ein freier Platz nimmt immer; belegte nehmen nur im Laden und vor dem ersten Wurf, dann tauscht, ersetzt oder verschmilzt das neue Modul. Umgesteckt wird in derselben Zeit.",
+		CAT_BEGRIFFE)
+	_add(REIHE, "Kombinations-Reihe",
+		"Die zwölf Kombinationen stehen in vier Reihen zu dreien, die seltensten oben: Reihe 4 hat fünf Steckplätze, Reihe 3 vier, Reihe 2 drei und Reihe 1 zwei. Jedes Modul einer Reihe wirkt bei jeder ihrer drei Kombinationen. Eine Brücke zündet auch die Module der Reihe darunter. Drosselt der Boss eine Kombination, wirken die Module bei den anderen beiden weiter.",
+		CAT_BEGRIFFE)
+	_add(VERSCHMELZEN, "Verschmelzen",
+		"Zwei gleiche Module derselben Stufe werden zu einem der nächsten: leg eines auf seinen Zwilling, er leuchtet grün. Das Ergebnis liegt am Ziel, auch zwischen Reihen. Die Form auf dem Modul nennt die Stufe: Quadrat I, Achteck II, Kreis III. Höher geht es nicht, Stufe III braucht also vier Module. Zählwerke addieren ihre Stände. Gekauft und gewonnen wird nur Stufe I; Module des Schwarzmarkts haben keine Stufen. Verschmolzen wird im Laden und vor dem ersten Wurf.",
 		CAT_BEGRIFFE)
 	_add(KARTE, "Stempel",
 		"Ein Riegel mit Form, Wirkung und ein bis drei Ladungen: er steckt im Stempellager, bis die Prägebank ihn auf die Würfel eines Blocks prägt; leer brennt er aus. Sorten: Zahlen, Material und Sonder; jeder trägt eine Seltenheit von gewöhnlich bis legendär. Zahlen-Stempel gibt es normal, breit (mehr Zellen, weniger Augen) und hoch (wenige Zellen, viele Augen); je seltener, desto mehr Augen, Zellen und Ladungen. Faktoren (×2, ×4) liegen im Sonderbestand. Der Laden verkauft sie in Paketen und auf dem Sonderposten-Platz einzeln; Schwarzmarkt, Nebenwetten und Charms liefern auch einzelne.",
@@ -434,7 +446,7 @@ static func _build_concepts() -> void:
 		"Die Taste ENTLADEN an der Prägebank gibt es nur mit der Expansion Entlader. Sie schaltet die ganze Prägung um: jeder gesteckte Stempel gibt ALLE Ladungen und prägt Ladungen² mal an zufälliger Stelle auf dem Block der Bank. Jeder Stempel kostet 1 Energie, und die Prägung der Runde ist verbraucht. Essenzen, Erdungsklemme und Sonderstempel entladen nie; stecken sie, ist die Taste gesperrt. Nach dem Prägen steht sie wieder auf aus.",
 		CAT_BEGRIFFE)
 	_add(ANSAGE, "Ansage",
-		"Mit der Expansion Prognose sagst du vor dem ersten Wurf jeder Runde eine Kombination an: ein Klick auf ihren Kombi-Chip, änderbar bis zum ersten Wurf. Die angesagte Kombination trägt einen blauen Rahmen samt Schild mit ihrem Faktor. Eine Hand dieser Kombination zählt ×4, jede andere halb.",
+		"Mit der Expansion Prognose sagst du vor dem ersten Wurf jeder Runde eine Kombination an: ein Klick auf ihre Zeile, änderbar bis zum ersten Wurf. Die angesagte Kombination trägt einen blauen Rahmen, links daran ein Schild mit ihrem Faktor. Eine Hand dieser Kombination zählt ×4, jede andere halb.",
 		CAT_BEGRIFFE)
 
 ## Item-Einträge aus den data/-Katalogen. Spiegel-Gravuren (Material/
@@ -492,10 +504,13 @@ static func expansion_body(expansion_id: String) -> String:
 	return "%s\nPatches: %s.\nFirmware: %s." % [Expansion.RULES.get(expansion_id, ""),
 		", ".join(patches), ", ".join(firmware)]
 
-## Wirkung, Phase, Seltenheit und Bezugsquelle eines Moduls.
+## Wirkung je Stufe, Phase, Seltenheit und Bezugsquelle eines Moduls.
 static func part_body(part: ComboPart) -> String:
+	var effect := part.description
+	if part.has_levels():
+		effect += "\nStufe II: %s\nStufe III: %s" % [part.text_at(2), part.text_at(3)]
 	var where := "Schwarzmarkt (⚡)" if part.secret else "Laden"
-	return "%s\nPhase: %s · Seltenheit: %s\nErhältlich: %s." % [part.description,
+	return "%s\nPhase: %s · Seltenheit: %s\nErhältlich: %s." % [effect,
 		PART_PHASE_NAMES.get(part.phase, part.phase), part.rarity_name(), where]
 
 ## Titel + Zusatzformen -> ids. Bei Namenskollision (z. B. Rampenlicht als Charm

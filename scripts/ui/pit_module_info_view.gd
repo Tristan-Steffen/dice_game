@@ -16,6 +16,62 @@ var body_label: Label
 var accent := CasinoStyle.CREAM
 var _key: Array = []
 
+# --- Die Auskunft über einen Platz (reine Texte) --------------------------------------------------
+
+const LOCK_NOTE := "Belegte Steckplätze nehmen nur im Laden und vor dem ersten Wurf."
+
+## Was der EINBAU des wartenden Moduls auf diesem Platz täte: {title, body, accent} ({} = nichts).
+static func install_text(run: GameRun, pending_index: int, row: int, slot: int, editable: bool) -> Dictionary:
+	if run == null or pending_index < 0 or pending_index >= run.pending_parts.size():
+		return {}
+	var fate := "geht verloren" if run.install_loses_displaced(pending_index) else "kommt in deine Hand"
+	return _spot_text(run, run.pending_parts[pending_index], row, slot, editable, "Einbau in", fate)
+
+## Dasselbe fürs UMSTECKEN von einem Platz (x = Reihe, y = Platz) auf einen anderen.
+static func move_text(run: GameRun, from: Vector2i, to: Vector2i, editable: bool) -> Dictionary:
+	if run == null or from == to or from.y < 0 or from.y >= run.socket_count(from.x):
+		return {}
+	return _spot_text(run, run.parts_of(from.x)[from.y], to.x, to.y, editable, "Nach", "")
+
+static func _spot_text(run: GameRun, part: ComboPart, row: int, slot: int, editable: bool,
+		verb: String, fate: String) -> Dictionary:
+	if part == null or slot < 0 or slot >= run.socket_count(row):
+		return {}
+	var there: ComboPart = run.parts_of(row)[slot]
+	var merged := run.merge_result(part, row, slot)
+	if there != null and not editable:
+		return _text("Jetzt gesperrt", ("Verschmelzen zu %s geht erst später. " % merged.display_name if merged != null else "")
+			+ LOCK_NOTE, CasinoStyle.RED)
+	if merged != null:
+		var stand := "\nDie Stände addieren sich: +%d Mult." % ComboPartEffects.combo_values(merged).y \
+			if merged.id == ComboPart.COUNTER else ""
+		return _text("Verschmelzen: %s" % merged.display_name, merged.description + stand, CasinoStyle.GREEN)
+	var idle := part.id == ComboPart.BRIDGE and not ComboPartEffects.bridge_reaches(row)
+	var note := "Hier wirkt die Brücke nicht: unter %s liegt keine Reihe." % ComboRows.title_of(row) if idle else part.description
+	if there == null:
+		return _text("%s %s" % [verb, ComboRows.title_of(row)], note, CasinoStyle.RED if idle else part.tint())
+	var loses := fate.ends_with("verloren")
+	var top := " Stufe III verschmilzt nicht mehr." if part.id == there.id and part.level == there.level \
+		and part.level == ComboPart.MAX_LEVEL else ""
+	if fate == "":  # am Zeiger der Station ist nur für Kurzes Platz
+		return _text("Tausch mit %s" % there.display_name, note if idle else "Es kommt auf den alten Steckplatz." + top,
+			CasinoStyle.RED if idle else part.tint())
+	return _text(("Ersetzt %s" if loses else "Tausch mit %s") % there.display_name,
+		"%s %s.%s\n\n%s" % [there.display_name, fate, top, note], CasinoStyle.RED if loses or idle else part.tint())
+
+static func _text(title: String, body: String, p_accent: Color) -> Dictionary:
+	return {"title": title, "body": body, "accent": p_accent}
+
+## Hat das Modul einen Zwilling, und warum verschmilzt es gerade nicht? ("" = keiner.)
+static func twin_note(run: GameRun, part: ComboPart, editable: bool) -> String:
+	var targets := run.merge_targets(part) if run != null else ([] as Array[Vector2i])
+	if targets.is_empty():
+		return ""
+	var merged := run.merge_result(part, targets[0].x, targets[0].y)
+	if editable:
+		return "Auf seinem Zwilling (grün) verschmilzt es zu %s." % merged.display_name
+	return "Sein Zwilling steckt in %s. Verschmelzen geht erst im Laden oder vor dem ersten Wurf." % ComboRows.title_of(targets[0].x)
+
 func _init() -> void:
 	visible = false
 	mouse_filter = Control.MOUSE_FILTER_IGNORE

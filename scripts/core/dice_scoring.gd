@@ -22,7 +22,7 @@ const LARGE_STRAIGHT := "large_straight"
 const FIVE_KIND := "five_kind"
 const SIX_KIND := "six_kind"
 
-## Grundwerte je Kategorie; was darüber hinausgeht, stecken Module in den Chip.
+## Grundwerte je Kategorie; was darüber hinausgeht, stecken Module in die Reihe.
 const CATEGORIES := [
 	{"key": TWO_KIND, "label": "Paar", "mult": 2, "points": 10},
 	{"key": TWO_PAIR, "label": "Zwei Paare", "mult": 3, "points": 15},
@@ -720,17 +720,17 @@ static func _base_and_mult(key: String, dice: Array[int], raw: Array[int], charm
 	var rig_extra: Dictionary = rig.get("extra", {})
 	var base := (float(points_for(key) + growth.x) + rig_base(rig_growth.x)) * combo_factor
 	var mult := float(mult_for(key) + growth.y) + rig_growth.y
-	# Kombi-Teile Steckplatz für Steckplatz, nach dem Dreifachen Boden; Brücken
-	# zünden weitere Kombinationen samt ihrer Teile.
+	# Kombi-Teile Steckplatz für Steckplatz, nach dem Dreifachen Boden; eine Brücke
+	# zündet auch die Module der Reihe darunter.
 	# Parallelschaltungen ziehen ihre Energie zuerst.
 	var energy := maxi(0, int(ctx.get(CTX_ENERGY, 0)))
-	var chain := ComboPartEffects.chain_keys(combo_parts, key, ctx.get(CTX_THROTTLED, []))
+	var chain := ComboPartEffects.chain_rows(combo_parts, key)
 	var chip := ComboPartEffects.merged_chip(combo_parts, chain, energy)
 	energy -= ComboPartEffects.circuit_cost(chip)
-	for step in ComboPartEffects.chain_steps(combo_parts, chain, int(ctx.get(CTX_HANDS_TAKEN, 0)) == 0):
+	for step in ComboPartEffects.chain_steps(combo_parts, chain, int(ctx.get(CTX_HANDS_TAKEN, 0)) == 0, participating.size()):
 		base += int(step["points"])
 		mult += float(step["mult"])
-	# Acetylen und Schneidbrenner zählen die Module der Kombination.
+	# Acetylen und Schneidbrenner zählen die Module der Reihe.
 	var part_count := ComboPartEffects.chain_part_count(combo_parts, chain)
 	var ends := ComboPartEffects.combo_ends(shape["order"], participating)
 	var essences := essences_in(ctx)
@@ -835,9 +835,9 @@ static func _base_and_mult(key: String, dice: Array[int], raw: Array[int], charm
 						base += CharmEffects.die_charm_base_at(j, i, key, dice, charm_ids, ctx, order, shown, materials)
 						mult += float(CharmEffects.die_charm_mult_at(j, i, dice, charm_ids, ctx, shown))
 						mult += float(CharmEffects.die_charm_target_mult_at(j, i, dice, charm_ids, scored, shown))
-					# Würfel-Teile des Chips neben den würfelgebundenen Charms.
+					# Würfel-Teile der Reihe neben den würfelgebundenen Charms.
 					base += ComboPartEffects.firing_base(chip, in_combination)
-					mult += float(ComboPartEffects.firing_mult(chip, in_combination))
+					mult += ComboPartEffects.firing_mult(chip, in_combination)
 					base += CharmEffects.metronome_base(i, singles, charm_ids)
 					mult += float(CharmEffects.strobe_mult(t * face_triggers + f, charm_ids))
 					var cascade_add := CharmEffects.cascade_mult(shown, cascade_last, charm_ids)
@@ -1068,7 +1068,7 @@ static func firing_counts(key: String, raw: Array[int], charm_ids: Array[String]
 		hits = passing["hits"]
 		passed = passing["passed"]
 	var energy := maxi(0, int(ctx.get(CTX_ENERGY, 0)))
-	var chain := ComboPartEffects.chain_keys(combo_parts, key, ctx.get(CTX_THROTTLED, []))
+	var chain := ComboPartEffects.chain_rows(combo_parts, key)
 	var chip := ComboPartEffects.merged_chip(combo_parts, chain, energy)
 	var ends := ComboPartEffects.combo_ends(order, participating)
 	var essences := essences_in(ctx)

@@ -9,7 +9,7 @@ signal charms_changed
 signal packs_changed
 ## Die Steckplätze einer Kombination haben sich geändert (Einbau, Umstecken,
 ## Stilllegung). Brücken lesen den Nachbarn - Anzeigen frischen darum alle auf.
-signal combo_parts_changed(combo_key: String)
+signal combo_parts_changed(row: int)
 signal pending_parts_changed
 signal side_bets_changed
 signal clauses_changed
@@ -177,7 +177,7 @@ var owned_packs: Array[Pack] = []
 var pack_serial: int = 0
 ## Platzierte Nebenwetten der kommenden Runde; am Rundenende geprüft und geleert.
 var active_side_bets: Array[SideBet] = []
-## Steckplätze je Kombination (Key -> Array aus ComboPart oder null, Länge =
+## Steckplätze je Kombinations-Reihe (ComboRows, Reihe -> Array aus ComboPart oder null, Länge =
 ## socket_count). Gelesen wird über parts_of, geschrieben nur hier.
 var combo_parts: Dictionary = {}
 ## Gekaufte oder gewonnene Module, die noch ihren Steckplatz suchen (die Strecke bis
@@ -1307,34 +1307,51 @@ func press_cards(plan: Array, rng: RandomNumberGenerator = null, discharge := fa
 	return {"steps": steps, "free": grounded, "burned": burned, "kept": kept, "residual": residual,
 		"energy": paid, "money": recovered, "sit_out": sit_out_next if discharge and rig.overvoltage() else -1}
 
-# --- Steckplätze: Module auf den Kombinations-Chips -------------------------
+# --- Steckplätze: Module in den Kombinations-Reihen --------------------------
 
-## Grundzahl der Steckplätze je Chip - alle ab Runde 1 offen.
-const SOCKETS_PER_COMBO := 3
+## Steckplätze einer Reihe (ComboRows.SLOTS), alle ab Runde 1 offen.
+func socket_count(row: int) -> int:
+	return ComboRows.slots_of(row)
 
-## Steckplätze eines Chips: fest drei.
-func socket_count(_combo_key: String) -> int:
-	return SOCKETS_PER_COMBO
-
-## Belegung eines Chips, auf socket_count aufgefüllt (null = frei). NUR lesen -
+## Belegung einer Reihe, auf socket_count aufgefüllt (null = frei). NUR lesen -
 ## geschrieben wird über install_pending_part/move_part.
-func parts_of(combo_key: String) -> Array:
-	if not DiceScoring.HAND_PRIORITY.has(combo_key):
+func parts_of(row: int) -> Array:
+	if not ComboRows.is_row(row):
 		return []
-	var fitted := _fit_sockets(combo_parts.get(combo_key, []))
-	combo_parts[combo_key] = fitted
+	var fitted := _fit_sockets(combo_parts.get(row, []), socket_count(row))
+	combo_parts[row] = fitted
 	return fitted
 
-## Freie Steckplätze über alle Chips.
+## Freie Steckplätze über alle Reihen.
 func free_socket_count() -> int:
-	var free := 0
-	for key: String in DiceScoring.HAND_PRIORITY:
-		free += socket_count(key) - ComboPartEffects.part_count(combo_parts.get(key, []))
-	return free
+	return int(ComboRows.room_of(combo_parts)["free"])
 
-## Hat ein weiteres Modul noch Platz? Die wartenden zählen schon mit.
-func parts_room() -> bool:
-	return free_socket_count() - pending_parts.size() >= 1
+## Der Platz für weitere Module (ComboRows.room_of); die wartenden haben ihren schon belegt.
+func part_room() -> Dictionary:
+	var room := ComboRows.room_of(combo_parts)
+	for part in pending_parts:
+		ComboRows.claim(room, part)
+	return room
+
+## Hat dieses Modul noch einen freien Platz oder einen Zwilling zum Verschmelzen?
+func can_place(part: ComboPart) -> bool:
+	return ComboRows.fits(part_room(), part)
+
+## Was das Modul auf diesem Platz ergäbe, wenn es dort verschmilzt (null = kein Zwilling). Reine Auskunft.
+func merge_result(part: ComboPart, row: int, slot: int) -> ComboPart:
+	if part == null or not _valid_socket(row, slot):
+		return null
+	var there: ComboPart = parts_of(row)[slot]
+	return there.merged(part) if part.merges_with(there) else null
+
+## Alle Plätze, auf denen dieses Modul verschmelzen würde (x = Reihe, y = Platz).
+func merge_targets(part: ComboPart) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for row in ComboRows.ROWS:
+		for slot in socket_count(row):
+			if merge_result(part, row, slot) != null:
+				out.append(Vector2i(row, slot))
+	return out
 
 ## Die Belegung, mit der gewertet wird.
 func scoring_parts() -> Dictionary:
@@ -1342,11 +1359,11 @@ func scoring_parts() -> Dictionary:
 
 ## Ein echter Fumble scharft jeden gesteckten Nachbrenner (counter 1 = scharf).
 func _arm_afterburners() -> void:
-	for key in combo_parts:
-		for part in combo_parts[key]:
+	for row: int in combo_parts:
+		for part in combo_parts[row]:
 			if part != null and part.id == ComboPart.AFTERBURNER and part.counter == 0:
 				part.counter = 1
-				combo_parts_changed.emit(String(key))
+				combo_parts_changed.emit(row)
 
 ## Was den Fumble-Zähler gerade liest, je Zeile "Name: Wirkung" - für den Hub-Hinweis.
 func fumble_readers() -> Array[String]:
@@ -1377,47 +1394,53 @@ func shop_module_pack_grade_weights() -> Array:
 ## Bucht ein Modul in pending_parts - als EIGENE Instanz (Zählwerk-Zustand).
 ## from_pack = aus einem Modul-Paket: sein Einbau darf ein steckendes VERDRÄNGEN.
 ## from_pot = aus dem Topf: liegt in der Grube, verdrängt nie, wird nie verworfen.
-func stash_part(part: ComboPart, from_pack := false, from_pot := false) -> ComboPart:
+## from_secret_full = bei vollem Brett im Schwarzmarkt gekauft: verdrängt wie ein Paket-Modul.
+func stash_part(part: ComboPart, from_pack := false, from_pot := false, from_secret_full := false) -> ComboPart:
 	var own := part.instantiate()
 	own.from_pack = from_pack
 	own.from_pot = from_pot and not from_pack
+	own.from_secret_full = from_secret_full
 	pending_parts.append(own)
 	pending_parts_changed.emit()
 	return own
 
-## Was der Einbau des nächsten Teils auf diesem Platz verdrängt (null = nichts) -
-## und ob es dabei VERLOREN geht (Modul aus einem Paket).
-func install_displaces(combo_key: String, slot: int, pending_index := 0) -> ComboPart:
+## Was der Einbau des nächsten Teils auf diesem Platz verdrängt (null = nichts, auch beim
+## Verschmelzen) - und ob es dabei VERLOREN geht (Paket, Schwarzmarkt bei vollem Brett).
+func install_displaces(row: int, slot: int, pending_index := 0) -> ComboPart:
 	if pending_index < 0 or pending_index >= pending_parts.size() \
-			or not _valid_socket(combo_key, slot):
+			or not _valid_socket(row, slot) \
+			or merge_result(pending_parts[pending_index], row, slot) != null:
 		return null
-	return parts_of(combo_key)[slot]
+	return parts_of(row)[slot]
 
 func install_loses_displaced(pending_index := 0) -> bool:
 	return pending_index >= 0 and pending_index < pending_parts.size() \
-		and pending_parts[pending_index].from_pack
+		and (pending_parts[pending_index].from_pack or pending_parts[pending_index].from_secret_full)
 
 ## Baut das nächste wartende Teil ein (Wett- und Rampenlicht-Module gehen der Reihe nach).
-func install_pending_part(combo_key: String, slot: int) -> bool:
-	return install_pending_part_at(0, combo_key, slot)
+func install_pending_part(row: int, slot: int) -> bool:
+	return install_pending_part_at(0, row, slot)
 
-## Baut das wartende Teil pending_index in combo_key/slot ein. Ein belegter Platz
-## tauscht: das alte Teil wird zum nächsten offenen Einbau - kommt das neue aus
-## einem Modul-Paket, ist das alte VERLOREN (sonst kreiste es ewig).
-func install_pending_part_at(pending_index: int, combo_key: String, slot: int) -> bool:
+## Baut das wartende Teil pending_index in row/slot ein. Auf seinem Zwilling verschmilzt es;
+## ein anderes tauscht: das alte Teil wird zum nächsten offenen Einbau - kommt das neue aus
+## einem Modul-Paket (oder bei vollem Brett aus dem Schwarzmarkt), ist das alte VERLOREN.
+func install_pending_part_at(pending_index: int, row: int, slot: int) -> bool:
 	if pending_index < 0 or pending_index >= pending_parts.size() \
-			or not _valid_socket(combo_key, slot):
+			or not _valid_socket(row, slot):
 		return false
 	var part := pending_parts[pending_index]
-	var sockets := parts_of(combo_key).duplicate()
-	var displaced: ComboPart = sockets[slot]
-	sockets[slot] = part
-	combo_parts[combo_key] = _fit_sockets(sockets)
+	var displaced := install_displaces(row, slot, pending_index)
+	var loses := install_loses_displaced(pending_index)
+	var merged := merge_result(part, row, slot)
+	var sockets := parts_of(row).duplicate()
+	sockets[slot] = merged if merged != null else part
+	combo_parts[row] = sockets
 	var from_pack := part.from_pack
 	part.from_pack = false
 	part.from_pot = false
+	part.from_secret_full = false
 	pending_parts.remove_at(pending_index)
-	if displaced != null and not from_pack:
+	if displaced != null and not loses:
 		pending_parts.insert(0, displaced)
 	last_lapsed_parts.clear()
 	# Nur ein Wurf zählt herunter (direkt gestashte Paket-Module kennen keinen).
@@ -1426,9 +1449,8 @@ func install_pending_part_at(pending_index: int, combo_key: String, slot: int) -
 		if module_keeps == 0:
 			_lapse_pack_parts()
 	_settle_module_keeps()
-	_release_guarded(combo_key)
 	pending_parts_changed.emit()
-	combo_parts_changed.emit(combo_key)
+	combo_parts_changed.emit(row)
 	return true
 
 ## VERWERFEN: ein neues Paket-Modul zurück in den Beutel - es ist dann weg.
@@ -1455,85 +1477,81 @@ func _settle_module_keeps() -> void:
 			return
 	module_keeps = 0
 
-## Der erste freie Steckplatz eines Chips (-1 = keiner).
-func first_free_socket(combo_key: String) -> int:
-	return parts_of(combo_key).find(null)
+## Der erste freie Steckplatz einer Reihe (-1 = keiner).
+func first_free_socket(row: int) -> int:
+	return parts_of(row).find(null)
 
 ## Wohin ein Tipp beim EINBAU steckt (-1 = nirgends): ein freier Platz immer, ein
-## belegter nur im Bearbeitungs-Fenster (sonst wäre der Tausch ein Umstecken
-## mitten in der Runde); slot -1 = der Chip selbst, also sein erster freier.
-func install_target(combo_key: String, slot: int, editable: bool) -> int:
-	if not DiceScoring.HAND_PRIORITY.has(combo_key):
+## belegter nur im Bearbeitungs-Fenster (sonst wäre Tausch wie Verschmelzen ein Umstecken
+## mitten in der Runde); slot -1 = die Reihe selbst, also ihr erster freier.
+func install_target(row: int, slot: int, editable: bool) -> int:
+	if not ComboRows.is_row(row):
 		return -1
 	if slot < 0:
-		return first_free_socket(combo_key)
-	if not _valid_socket(combo_key, slot):
+		return first_free_socket(row)
+	if not _valid_socket(row, slot):
 		return -1
-	if parts_of(combo_key)[slot] == null or editable:
+	if parts_of(row)[slot] == null or editable:
 		return slot
 	return -1
 
 ## Kann ein wartendes Teil jetzt überhaupt stecken? Ohne freien Platz nur per
-## Tausch, und der braucht das Bearbeitungs-Fenster.
+## Tausch oder Verschmelzen, und beides braucht das Bearbeitungs-Fenster.
 func can_install_pending(editable: bool) -> bool:
 	if pending_parts.is_empty():
 		return false
 	return free_socket_count() > 0 or editable
 
-## Steckt ein Teil um; ein belegtes Ziel tauscht. editable = das Bearbeitungs-
-## Fenster des Aufrufers (Laden, vor dem ersten Wurf) - zu, dann bleibt alles.
-func move_part(from_key: String, from_slot: int, to_key: String, to_slot: int, editable: bool = true) -> bool:
-	if not editable or not _valid_socket(from_key, from_slot) or not _valid_socket(to_key, to_slot):
+## Steckt ein Teil um: auf seinem Zwilling verschmilzt es am ZIEL, ein anderes Ziel tauscht.
+## editable = das Bearbeitungs-Fenster des Aufrufers (Laden, vor dem ersten Wurf) - zu, dann bleibt alles.
+func move_part(from_row: int, from_slot: int, to_row: int, to_slot: int, editable: bool = true) -> bool:
+	if not editable or not _valid_socket(from_row, from_slot) or not _valid_socket(to_row, to_slot):
 		return false
-	if from_key == to_key and from_slot == to_slot:
+	if from_row == to_row and from_slot == to_slot:
 		return false
-	var part: ComboPart = parts_of(from_key)[from_slot]
+	var part: ComboPart = parts_of(from_row)[from_slot]
 	if part == null:
 		return false
-	if from_key == to_key:
-		var sockets := parts_of(from_key).duplicate()
-		sockets[from_slot] = sockets[to_slot]
-		sockets[to_slot] = part
-		combo_parts[from_key] = sockets
-	else:
-		var from_sockets := parts_of(from_key).duplicate()
-		var to_sockets := parts_of(to_key).duplicate()
-		from_sockets[from_slot] = to_sockets[to_slot]
-		to_sockets[to_slot] = part
-		combo_parts[from_key] = from_sockets
-		combo_parts[to_key] = to_sockets
-		_release_guarded(to_key)
-		combo_parts_changed.emit(to_key)
-	_release_guarded(from_key)
-	combo_parts_changed.emit(from_key)
+	var merged := merge_result(part, to_row, to_slot)
+	var from_sockets := parts_of(from_row).duplicate()
+	var to_sockets := from_sockets if from_row == to_row else parts_of(to_row).duplicate()
+	from_sockets[from_slot] = to_sockets[to_slot] if merged == null else null
+	to_sockets[to_slot] = part if merged == null else merged
+	combo_parts[from_row] = from_sockets
+	combo_parts[to_row] = to_sockets
+	if from_row != to_row:
+		combo_parts_changed.emit(to_row)
+	combo_parts_changed.emit(from_row)
 	return true
 
-## Was eine Wertung dieser Kombination mitzündet (sie selbst zuerst, dann die Brücken).
-func chain_keys(combo_key: String) -> Array[String]:
-	return ComboPartEffects.chain_keys(scoring_parts(), combo_key, throttled_combos)
+## Die Reihen, deren Module eine Wertung dieser Kombination zündet (die eigene zuerst, dann die Brücke).
+func chain_rows(combo_key: String) -> Array[int]:
+	return ComboPartEffects.chain_rows(scoring_parts(), combo_key)
 
 ## Alle Steckplätze dieser Kette - das, womit die Würfel der Hand zünden.
 func chain_chip(combo_key: String) -> Array:
-	return ComboPartEffects.merged_chip(scoring_parts(), chain_keys(combo_key), energy)
+	return ComboPartEffects.merged_chip(scoring_parts(), chain_rows(combo_key), energy)
 
 ## Die Kette wurde gewertet: Zählwerke und Schwingkreise wachsen, Münzprüfer zahlen.
 ## Gebucht beim Nehmen, VOR der Zeremonie. Liefert das gezahlte Geld.
 func book_combo_scored(combo_key: String) -> int:
 	var money_gain := 0
-	var parts := scoring_parts()
-	for key in chain_keys(combo_key):
-		var sockets: Array = parts.get(key, [])
+	for row in chain_rows(combo_key):
+		var sockets := ComboPartEffects.row_sockets(scoring_parts(), row)
 		var grew := false
-		for part in sockets:
-			if part != null and (part.id == ComboPart.COUNTER or part.id == ComboPart.RESONATOR):
-				part.counter += ComboPartEffects.weight(sockets, part)  # die Kopplung zählt mit
+		for part: ComboPart in sockets:
+			if part == null:
+				continue
+			var growth := ComboPartEffects.growth_of(part)
+			if growth > 0:
+				part.counter += growth * ComboPartEffects.weight(sockets, part)  # die Kopplung zählt mit
 				grew = true
-			elif part != null and part.id == ComboPart.AFTERBURNER and part.counter > 0:
+			elif part.id == ComboPart.AFTERBURNER and part.counter > 0:
 				part.counter = 0  # der Nachbrenner hat gezündet
 				grew = true
 		money_gain += ComboPartEffects.scoring_money(sockets)
 		if grew:
-			combo_parts_changed.emit(key)
+			combo_parts_changed.emit(row)
 	if money_gain > 0:
 		add_money(money_gain)
 	return money_gain
@@ -1543,26 +1561,16 @@ func book_combo_scored(combo_key: String) -> int:
 func book_part_energy(combo_key: String) -> int:
 	return book_copper_energy(ComboPartEffects.scoring_energy(chain_chip(combo_key)))
 
-## Sperrdiode: dieser Chip wird nie gedrosselt und verliert beim Hitzestau kein Modul.
-func _chip_guarded(combo_key: String) -> bool:
-	return ComboPartEffects.has_part(combo_parts.get(combo_key, []), ComboPart.BLOCKING_DIODE)
+func _valid_socket(row: int, slot: int) -> bool:
+	return slot >= 0 and slot < socket_count(row)
 
-## Eine frisch gesteckte Sperrdiode hebt auf, was den Chip schon getroffen hat.
-func _release_guarded(combo_key: String) -> void:
-	if not _chip_guarded(combo_key):
-		return
-	throttled_combos.erase(combo_key)
-
-func _valid_socket(combo_key: String, slot: int) -> bool:
-	return DiceScoring.HAND_PRIORITY.has(combo_key) and slot >= 0 and slot < socket_count(combo_key)
-
-## Bringt eine Belegung auf die drei Plätze: auffüllen mit null, was darüber liegt, rückt
-## in freie Plätze davor (alte Belegungen mit mehr Plätzen).
-func _fit_sockets(sockets: Array) -> Array:
+## Bringt eine Belegung auf ihre Plätze: auffüllen mit null, was darüber liegt, rückt
+## in freie Plätze davor.
+func _fit_sockets(sockets: Array, count: int) -> Array:
 	var out := sockets.duplicate()
-	while out.size() < SOCKETS_PER_COMBO:
+	while out.size() < count:
 		out.append(null)
-	while out.size() > SOCKETS_PER_COMBO:
+	while out.size() > count:
 		var tail = out.pop_back()
 		var free := out.find(null)
 		if tail != null and free >= 0:
@@ -1599,14 +1607,14 @@ func is_boss_round() -> bool:
 
 ## Meldet eine genommene Hand an die Boss-Konditionen: Allrounder sperrt genau
 ## diese Kombination, das Standardprotokoll alle anderen. Liefert true, wenn die
-## Drossel dadurch gewachsen ist (die Chips müssen dann neu gezeichnet werden).
+## Drossel dadurch gewachsen ist (die Zeilen müssen dann neu gezeichnet werden).
 func note_hand_taken(combo_key: String) -> bool:
 	var before := throttled_combos.size()
-	if _clause_active(DealClause.ALL_ROUNDER) and not throttled_combos.has(combo_key) and not _chip_guarded(combo_key):
+	if _clause_active(DealClause.ALL_ROUNDER) and not throttled_combos.has(combo_key):
 		throttled_combos.append(combo_key)
 	if _clause_active(DealClause.STANDARD_PROTOCOL):
 		for key: String in DiceScoring.HAND_PRIORITY:
-			if key != combo_key and not throttled_combos.has(key) and not _chip_guarded(key):
+			if key != combo_key and not throttled_combos.has(key):
 				throttled_combos.append(key)
 	return throttled_combos.size() > before
 
@@ -2026,7 +2034,7 @@ func growth_of(combo_key: String) -> Vector2i:
 func scoring_combo_growth() -> Dictionary:
 	return combo_growth.duplicate()
 
-## Wachstum einer Kombination - für die Chip-Anzeige.
+## Wachstum einer Kombination - für die Anzeige ihrer Zeile.
 func combo_bonus_of(combo_key: String) -> Vector2i:
 	return scoring_combo_growth().get(combo_key, Vector2i.ZERO)
 
@@ -2558,7 +2566,7 @@ func take_pot(rng: RandomNumberGenerator = null) -> Dictionary:
 				packs.append(pack)
 				uids.append(_stash_pack(pack).pack_uid)
 			PotPrize.ITEM_PART:
-				if parts_room():
+				if can_place(item["part"] as ComboPart):
 					parts.append(stash_part(item["part"] as ComboPart, false, true))
 				else:
 					money_got += PotPrize.shop_price(item)
@@ -2806,8 +2814,14 @@ func secret_offer_store_blocked(offer: Dictionary) -> bool:
 	var item: Variant = offer.get(OFFER_ITEM)
 	return item is Resource and takes_store_place(item) and store_full()
 
-## Kauft Platz index; je Auslage einmal, der verkaufte Platz bleibt leer.
-func buy_secret_offer(index: int) -> bool:
+## Findet das angebotene Modul keinen Platz? Im Bearbeitungs-Fenster (editable) verdrängt es ein
+## gestecktes, dann sperrt auch das volle Brett nicht.
+func secret_part_blocked(offer: Dictionary, editable := false) -> bool:
+	return offer.get(OFFER_KIND) == KIND_PART and not editable and not can_place(offer[OFFER_ITEM] as ComboPart)
+
+## Kauft Platz index; je Auslage einmal, der verkaufte Platz bleibt leer. editable = das
+## Bearbeitungs-Fenster des Aufrufers: nur dann verkauft sich ein Modul bei vollem Brett.
+func buy_secret_offer(index: int, editable := false) -> bool:
 	if index < 0 or index >= secret_stock.size():
 		return false
 	var offer := secret_stock[index]
@@ -2817,7 +2831,7 @@ func buy_secret_offer(index: int) -> bool:
 	# Voller Dock: der Charm-Platz bleibt liegen, die Energie wird nicht abgebucht.
 	if offer[OFFER_KIND] == KIND_CHARM and charms_full():
 		return false
-	if offer[OFFER_KIND] == KIND_PART and not parts_room():
+	if secret_part_blocked(offer, editable):
 		return false
 	if offer[OFFER_KIND] == KIND_PROJECTOR and projectors >= MAX_PROJECTORS:
 		return false
@@ -2839,7 +2853,8 @@ func buy_secret_offer(index: int) -> bool:
 			# Öffnet sofort; die Wahl wartet in pending_pack_choices.
 			_open_pack((offer[OFFER_ITEM] as CardPack).duplicate(), null)
 		KIND_PART:
-			stash_part(offer[OFFER_ITEM] as ComboPart)
+			var part: ComboPart = offer[OFFER_ITEM]
+			stash_part(part, false, false, not can_place(part))
 		_:
 			# Jede versiegelte Ware liegt als fertige Karte im Angebot - sie geht,
 			# wie sie ist, also bekommt der Spieler genau das gezeigte Netz.
@@ -3190,9 +3205,9 @@ func expansion_facts() -> Dictionary:
 	for charm_id in owned_charm_ids():
 		if RETRIGGER_CHARMS.has(charm_id):
 			retriggers += 1
-	for key in combo_parts:
-		for part in parts_of(key):
-			if part != null and (RETRIGGER_PARTS.has(part.id) or part.overtime > 0):
+	for row: int in combo_parts:
+		for part in parts_of(row):
+			if part != null and (RETRIGGER_PARTS.has(part.id) or part.id == ComboPart.SHUNT and part.level > 1):
 				retriggers += 1
 	return {"materials": materials, "quartz": quartz, "retriggers": retriggers}
 
@@ -3561,7 +3576,7 @@ func call_needed() -> int:
 func call_pending() -> bool:
 	return rig.call_pending()
 
-## Ansage per Kombi-Chip, änderbar bis zum ersten Wurf; gedrosselte Kombinationen gehen nicht.
+## Ansage per Kombinations-Zeile, änderbar bis zum ersten Wurf; gedrosselte Kombinationen gehen nicht.
 func announce(keys: Array) -> bool:
 	if rig_round_thrown or rig.call_needed() == 0:
 		return false

@@ -168,10 +168,10 @@ func test_bargain_hunter_discounts_every_card_pack() -> void:
 
 func test_the_module_pack_sells_even_without_a_free_socket() -> void:
 	_force_packs(_mixed())
-	for key: String in DiceScoring.HAND_PRIORITY:
-		for slot in run.socket_count(key):
-			run.stash_part(ComboPart.resistor())
-			run.install_pending_part(key, slot)
+	for row in ComboRows.ROWS:
+		for slot in run.socket_count(row):
+			run.stash_part(ComboPart.series_resistor())
+			run.install_pending_part(row, slot)
 	shop.buy_pack(3)
 	assert_true(shop.pack_bought[3], "volle Steckplätze sperren das Paket nicht")
 	assert_false(run.pending_parts.is_empty(), "die Module warten im EINBAU")

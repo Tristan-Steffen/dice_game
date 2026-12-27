@@ -114,7 +114,7 @@ static func roll(run: GameRun, worth: int, rng: RandomNumberGenerator = null) ->
 static func room_of(run: GameRun) -> Dictionary:
 	var souls: Array[String] = []
 	var charms: Array[String] = []
-	var parts := -1
+	var parts := {}
 	var projectors := -1
 	var energy := -1
 	var rows := -1
@@ -123,7 +123,7 @@ static func room_of(run: GameRun) -> Dictionary:
 		souls = run.owned_essence_ids()
 		for charm in run.owned_charms:
 			charms.append(charm.id)
-		parts = maxi(0, run.free_socket_count() - run.pending_parts.size())
+		parts = run.part_room()
 		projectors = maxi(0, run.charm_capacity() - run.owned_charms.size())
 		energy = maxi(0, run.energy_cap() - run.energy)
 		rows = maxi(0, ceili(float(GameRun.ENERGY_CAP_LIMIT - run.energy_cap()) / GameRun.ENERGY_ROW))
@@ -136,7 +136,7 @@ static func room_of(run: GameRun) -> Dictionary:
 		for item in held:
 			match String(item.get("kind", "")):
 				ITEM_PART:
-					parts = maxi(0, parts - 1)
+					ComboRows.claim(parts, item["part"] as ComboPart)
 				ITEM_CHARM:
 					projectors = maxi(0, projectors - 1)
 					charms.append((item["charm"] as Charm).id)
@@ -153,7 +153,7 @@ static func room_of(run: GameRun) -> Dictionary:
 static func type_open(type: String, tier: int, room: Dictionary) -> bool:
 	match type:
 		TYPE_PART:
-			return int(room["parts"]) != 0 and not _parts_of(tier).is_empty()
+			return not _fitting_parts(tier, room).is_empty()
 		TYPE_CHARM:
 			return int(room["projectors"]) != 0 and not _charms_of(tier, room).is_empty()
 		TYPE_SOUL:
@@ -190,8 +190,10 @@ static func roll_piece(run: GameRun, tier: int, rng: RandomNumberGenerator = nul
 		TYPE_MATERIAL:
 			return {"kind": ITEM_STAMP, "tier": tier, "pack": Pack.material_pack(rng, tier)}
 		TYPE_PART:
-			_use(room, "parts")
-			return {"kind": ITEM_PART, "tier": tier, "part": ComboPart.pick_weighted(_parts_of(tier), rng).instantiate()}
+			var part := ComboPart.pick_weighted(_fitting_parts(tier, room), rng).instantiate()
+			if not (room["parts"] as Dictionary).is_empty():
+				ComboRows.claim(room["parts"], part)
+			return {"kind": ITEM_PART, "tier": tier, "part": part}
 		TYPE_CHARM:
 			var charms := _charms_of(tier, room)
 			var charm := charms[_index(charms.size(), rng)]
@@ -295,6 +297,11 @@ static func signature(items: Array) -> Array:
 static func _use(room: Dictionary, key: String) -> void:
 	if int(room[key]) > 0:
 		room[key] = int(room[key]) - 1
+
+## Die Module dieser Stufe, die noch einen Platz oder Zwilling finden (parts leer = alles frei).
+static func _fitting_parts(tier: int, room: Dictionary) -> Array[ComboPart]:
+	var parts: Dictionary = room["parts"]
+	return _parts_of(tier).filter(func(part: ComboPart) -> bool: return parts.is_empty() or ComboRows.fits(parts, part))
 
 static func _parts_of(tier: int) -> Array[ComboPart]:
 	var key := Pack.RARITY_KEYS[clampi(tier, 0, Pack.RARITY_LEGENDARY)]

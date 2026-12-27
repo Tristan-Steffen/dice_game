@@ -37,27 +37,33 @@ func test_categories_carry_no_level_steps():
 		assert_false(cat.has("points_step"), "%s trägt keine Stufen mehr" % cat["key"])
 		assert_false(cat.has("mult_step"))
 
+## Ein Zählwerk mit zwei Wertungen: +3 Mult.
+func _plus_three() -> ComboPart:
+	var part := ComboPart.counter_part()
+	part.counter = 2
+	return part
+
 func test_score_category_uses_combo_parts():
 	# Paar Fünfer: Basis (10 Punkte + 10 Augen) × Mult 2 = 40;
-	# ein Kondensator -> 20 × 5 = 100.
+	# ein Zählwerk mit +3 Mult -> 20 × 5 = 100.
 	var dice := _d([5, 5, 1, 2, 3, 6])
 	var no_mats: Array[String] = []
 	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, dice), 40)
-	var parts := {DiceScoring.TWO_KIND: [ComboPart.capacitor()]}
+	var parts := {ComboRows.row_of(DiceScoring.TWO_KIND): [_plus_three()]}
 	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, dice, _ids([]), false, no_mats, parts), 100)
 
 func test_best_hand_reports_the_part_mult():
 	var dice := _d([5, 5, 1, 2, 3, 6])
 	var no_mats: Array[String] = []
-	var hand := DiceScoring.best_hand(dice, _ids([]), false, no_mats, {DiceScoring.TWO_KIND: [ComboPart.capacitor()]})
-	assert_eq(hand["mult"], 5, "angezeigter Mult = Mult mit Kondensator")
+	var hand := DiceScoring.best_hand(dice, _ids([]), false, no_mats, {ComboRows.row_of(DiceScoring.TWO_KIND): [_plus_three()]})
+	assert_eq(hand["mult"], 5, "angezeigter Mult = Mult mit Zählwerk")
 	assert_eq(hand["score"], 100)
 
-func test_parts_of_other_combos_do_not_leak():
+func test_parts_of_other_rows_do_not_leak():
 	var dice := _d([5, 5, 1, 2, 3, 6])
 	var no_mats: Array[String] = []
-	var hand := DiceScoring.best_hand(dice, _ids([]), false, no_mats, {DiceScoring.SIX_KIND: [ComboPart.capacitor()]})
-	assert_eq(hand["score"], 40, "ein Teil am Sechserpasch ändert das Paar nicht")
+	var hand := DiceScoring.best_hand(dice, _ids([]), false, no_mats, {ComboRows.row_of(DiceScoring.SIX_KIND): [_plus_three()]})
+	assert_eq(hand["score"], 40, "ein Teil der obersten Reihe ändert das Paar nicht")
 
 # --- Kategorie-Erkennung: best_hand wählt die richtige Kombination ------------
 
@@ -359,10 +365,10 @@ func test_hand_options_skips_throttled_categories():
 
 func test_best_hand_prefers_the_higher_rank_over_points():
 	# [6,6,2,3,4,5] ist zugleich Kleine Straße (rang-höher) UND Paar 6er. Auch mit
-	# drei Kondensatoren am Paar gewinnt, was daliegt: die Straße.
+	# zwei Zählwerken am Paar gewinnt, was daliegt: die Straße.
 	var dice := _d([6, 6, 2, 3, 4, 5])
 	var no_mats: Array[String] = []
-	var hand := DiceScoring.best_hand(dice, _ids([]), false, no_mats, {DiceScoring.TWO_KIND: [ComboPart.capacitor(), ComboPart.capacitor(), ComboPart.capacitor()]})
+	var hand := DiceScoring.best_hand(dice, _ids([]), false, no_mats, {ComboRows.row_of(DiceScoring.TWO_KIND): [_plus_three(), _plus_three()]})
 	assert_eq(hand["key"], "small_straight", "der Rang entscheidet, nicht die Punkte")
 
 func test_three_pairs_beat_an_upgraded_two_pair():
@@ -370,16 +376,16 @@ func test_three_pairs_beat_an_upgraded_two_pair():
 	# genommen wird trotzdem, was auf dem Tisch liegt.
 	var no_mats: Array[String] = []
 	var hand := DiceScoring.best_hand(_d([1, 1, 3, 3, 5, 5]), _ids([]), false, no_mats,
-		{DiceScoring.TWO_PAIR: [ComboPart.capacitor(), ComboPart.capacitor(), ComboPart.capacitor()]})
+		{ComboRows.row_of(DiceScoring.TWO_PAIR): [_plus_three(), _plus_three()]})
 	assert_eq(hand["key"], DiceScoring.THREE_PAIRS)
 
 func test_a_reroll_into_a_higher_rank_never_farkles():
 	# Der ranghöhere Wurf ist sicher, auch wenn er WENIGER zahlt: das bestückte
 	# Paar steht im Rang unter der Großen Straße (528).
-	var levels := {DiceScoring.TWO_KIND: [ComboPart.capacitor(), ComboPart.capacitor(), ComboPart.capacitor()]}
+	var levels := {ComboRows.row_of(DiceScoring.TWO_KIND): [_plus_three(), _plus_three()]}
 	var no_mats: Array[String] = []
 	var new_dice := _d([1, 2, 3, 4, 5, 6])  # Große Straße, 528
-	var old_dice := _d([6, 6, 1, 2, 3, 5])  # Paar Sechser mit drei Kondensatoren
+	var old_dice := _d([6, 6, 1, 2, 3, 5])  # Paar Sechser mit zwei Zählwerken
 	assert_true(DiceScoring.is_strictly_better(new_dice, old_dice, _ids([]),
 		no_mats, no_mats, levels))
 

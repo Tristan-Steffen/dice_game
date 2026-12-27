@@ -10,7 +10,7 @@ const RAIL_TRACKS := 2
 ## Mittellinie der Leiste (Screen-px, achsenparallele L-Führung ab Hub-Oberkante).
 var strip_path := PackedVector2Array()
 ## Beliebig viele weitere Adern in DIESEM Knoten (Sammelschienen + Stichleitungen
-## des Kombi-Chip-Netzes); ebenfalls rein zeichnend.
+## des Netzes der Kombinations-Reihen); ebenfalls rein zeichnend.
 var rail_paths: Array[PackedVector2Array] = []
 ## Einspurige Stiche von Geräte-Pins auf eine Schiene, Gold-Pad am Pin (erster Punkt).
 var stub_paths: Array[PackedVector2Array] = []

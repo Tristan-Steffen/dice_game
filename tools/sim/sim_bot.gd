@@ -69,7 +69,7 @@ func shop_buys(_sim, _spread) -> Dictionary:
 func pick_cards(_sim, _choice: PackChoice) -> Array:
 	return []
 
-## Einbau des wartenden Moduls part_index: {"key", "slot"} oder {} = verwerfen/liegen lassen.
+## Einbau des wartenden Moduls part_index: {"row", "slot"} oder {} = verwerfen/liegen lassen.
 func install_module(_sim, _part_index: int) -> Dictionary:
 	return {}
 
@@ -170,7 +170,7 @@ static func secret_buyable(run: GameRun, offer: Dictionary) -> bool:
 		GameRun.KIND_CHARM:
 			return not run.charms_full()
 		GameRun.KIND_PART:
-			return run.parts_room()
+			return not run.secret_part_blocked(offer)
 		GameRun.KIND_PROJECTOR:
 			return run.projectors < GameRun.MAX_PROJECTORS
 		GameRun.KIND_POWERBANK:

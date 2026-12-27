@@ -402,7 +402,7 @@ static func ware_reach(kind: String) -> float:
 		GameRun.KIND_SOUL_PACK:
 			return CardPackView.RAW_WIDTH * CardPackView.BODY_SCALE * 0.5 * CardPackView.FOOT_ROOM
 		GameRun.KIND_PART:
-			return ComboPartBody.HULL.x * 0.5
+			return ComboPartBody.HULL.y * 0.5
 		GameRun.KIND_PROJECTOR:
 			return CharmReaderView.local_bounds().size.x * 0.5
 		GameRun.KIND_POWERBANK:
@@ -737,7 +737,7 @@ func _build_housing(rect: Rect2, info: Rect2) -> void:
 	body.material_override = _mat["house"]
 	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_top.add_child(body)
-	# Kanten: vorn ein Messinggrat, hinten ein gestufter Sims - niedrig, dahinter stehen die Kombi-Chips.
+	# Kanten: vorn ein Messinggrat, hinten ein gestufter Sims - niedrig, dahinter stehen die Kombinations-Reihen.
 	StationParts.box(_top, "FrontGrat", Vector3(0.05, 0.04, rect.size.x - 0.1),
 		Vector3(x0, HOUSING_FRONT - 0.02, c.x), _mat["metal"])
 	var sims := x1 - 0.14
@@ -1362,9 +1362,17 @@ func _build_foot(contacts: Rect2) -> void:
 
 # --- Schrift und Licht --------------------------------------------------------------------
 
+const WINDOW_LETTERS := 13
+
 func _write_labels(i: int, bay: Dictionary) -> void:
 	var state := String(bay.get("state", SecretShopView.STATE_EMPTY))
 	var title := String(bay.get("name", SecretShopView.EMPTY_NAME))
+	var blocked := state == SecretShopView.STATE_BLOCKED
+	var tag := SecretShopView.blocked_tag(String(bay.get("kind", ""))) if blocked else ""
+	# Eine lange Sperre wäre im Preisfenster unlesbar klein: sie steht statt des Namens da.
+	var wide := tag.length() > WINDOW_LETTERS
+	if wide:
+		title = tag
 	_names[i].text = title.to_upper()
 	_names[i].horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_names[i].font_size = _fit(_names[i], float(_names[i].get_meta(&"room")))
@@ -1372,13 +1380,13 @@ func _write_labels(i: int, bay: Dictionary) -> void:
 		if state == SecretShopView.STATE_SOLD else LABEL_DIM)
 	if state == SecretShopView.STATE_AFFORD and String(bay.get("kind", "")) == GameRun.KIND_POWERBANK:
 		_names[i].modulate = Pack.rarity_color(GameRun.POWERBANK_RARITY)
-	var blocked := state == SecretShopView.STATE_BLOCKED
-	var tag := SecretShopView.blocked_tag(String(bay.get("kind", ""))) if blocked else ""
-	_prices[i].text = tag if blocked and tag != "" else String(bay.get("price", ""))
+	if wide:
+		_names[i].modulate = RED
+	_prices[i].text = tag if tag != "" and not wide else String(bay.get("price", ""))
 	_prices[i].font_size = _fit(_prices[i], 1.4)
 	_prices[i].modulate = RED if blocked else (CasinoStyle.ENERGY if state == SecretShopView.STATE_AFFORD
 		else CasinoStyle.ENERGY.darkened(0.6))
-	_bolts[i].visible = not blocked and _prices[i].text != ""
+	_bolts[i].visible = (wide or not blocked) and _prices[i].text != ""
 	var bar_tint: Color = _look["trim"] if state == SecretShopView.STATE_AFFORD else (RED
 		if state == SecretShopView.STATE_SOLD else _look["trim_dim"])
 	(_bars[i].material_override as StandardMaterial3D).albedo_color = bar_tint

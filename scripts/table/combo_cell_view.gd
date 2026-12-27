@@ -10,8 +10,7 @@ const NEON_DIM := Color("#ff79c6cc")   # Pink: Rahmen, Name, Würfel-Umrisse
 const NEON_PIP := Color("#00ffff")     # Cyan: Leucht-Pips
 const MULT_COLOR := Color("#ffd319")   # Gold: Multiplikator
 
-## Chip-Gehäuse: Pin-Mitten als Höhen-Anteile - die LED-Stiche des Chip-Netzes
-## docken an genau diesen Höhen an (ComboChipView.pin_offsets_px).
+## Chip-Gehäuse: Pin-Mitten als Höhen-Anteile.
 const PIN_FRACTIONS := [0.28, 0.5, 0.72]
 const EPOXY := Color("#0e0c1ee6")           # Epoxid-Füllung des Gehäuses
 const PIN_COLOR := Color(0.58, 0.63, 0.8, 0.9)  # metallische Beinchen
@@ -31,13 +30,13 @@ var combo_name := ""
 var values: Array = []
 var points := 0
 var mult := 1
-## Der Grundwert ohne Module (-1 = wie die Wertung) - der Chip zeigt ihn gedimmt daneben.
+## Der Grundwert ohne Module (-1 = wie die Wertung) - nur gemerkt, nicht gezeigt.
 var base_points := -1
 var base_mult := -1
-## Sockel-Modus: über der Zelle steht ein 3D-Chip (ComboChipView), der Name,
+## Sockel-Modus: über der Zelle steht ihre Zeile im Reihen-Gerät (ComboRowView), das Name,
 ## Wertung, Drossel UND Rampenlicht selbst trägt. Die Zelle zeichnet dann
 ## gar nichts mehr - sie bleibt nur Datenhalter und Pixel-Anker (Zellmitte =
-## Ursprung der Wertungs-Kometen, Grundmaß der Chip-Verdrahtung).
+## Ursprung der Wertungs-Kometen).
 var socket_mode := false
 ## Bezugsgröße fürs Highlight-Wachsen.
 var base_scale := Vector2.ONE
@@ -61,7 +60,7 @@ func set_score(p_points: int, p_mult: int, base := Vector2i(-1, -1)) -> void:
 
 func _draw() -> void:
 	if socket_mode:
-		return  # der 3D-Chip zeigt alles; die Zelle ist reiner Datenhalter
+		return  # die Zeile zeigt alles; die Zelle ist reiner Datenhalter
 	var h := size.y
 	var w := size.x
 	var pad := h * 0.16

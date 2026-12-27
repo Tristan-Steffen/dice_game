@@ -387,10 +387,25 @@ func test_pot_modules_wait_in_the_pit_and_are_all_kept() -> void:
 	assert_eq(run.module_keeps, 0)
 	assert_false(run.discard_pending_part(0), "Topf-Module werden nie verworfen")
 	assert_false(run.install_loses_displaced(0))
-	var key: String = DiceScoring.HAND_PRIORITY[0]
-	assert_true(run.install_pending_part_at(0, key, run.first_free_socket(key)))
+	assert_true(run.install_pending_part_at(0, 0, run.first_free_socket(0)))
 	assert_eq(run.pending_parts.size(), parts.size() - 1, "ein Einbau läßt die übrigen liegen")
 	assert_false((parts[0] as ComboPart).from_pot)
+
+## Volles Brett mit EINEM Relais: das erste Topf-Relais findet seinen Zwilling, das zweite zahlt.
+func test_a_pot_module_takes_its_twin_on_a_full_board_or_pays() -> void:
+	for row in ComboRows.ROWS:
+		var sockets: Array = []
+		for slot in run.socket_count(row):
+			sockets.append(ComboPart.amplifier_tube())
+		run.combo_parts[row] = sockets
+	run.combo_parts[2][1] = ComboPart.relay()
+	run.pot_payout_pending = true
+	run.pot_prizes.assign([
+		{"kind": PotPrize.ITEM_PART, "tier": 1, "part": ComboPart.relay()},
+		{"kind": PotPrize.ITEM_PART, "tier": 1, "part": ComboPart.relay()}])
+	var r := run.take_pot()
+	assert_eq((r["parts"] as Array).size(), 1)
+	assert_eq(int(r["money"]), ComboPart.relay().price)
 
 func test_a_full_store_lets_stamps_wait() -> void:
 	for i in GameRun.STORE_CAPACITY:

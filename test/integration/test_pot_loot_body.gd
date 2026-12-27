@@ -284,3 +284,11 @@ func test_a_charm_disk_lies_beside_the_gems_and_settles() -> void:
 	var disk := _node("heap")
 	_assert_in_basin(disk, "Diskette")
 	assert_gt(disk.basis.y.y, 0.8, "sie liegt flach")
+
+func test_modules_lie_readable_beside_the_gems_never_across_the_narrow_lanes() -> void:
+	var half := Vector2(DicePit.OPEN_HALF_X, DicePit.OPEN_HALF_Z)
+	var size := Vector3(ComboPartBody.HULL.y, ComboPartBody.HULL.z, ComboPartBody.HULL.x)
+	for seed in 400:
+		var spot := PotLootBody.ring_spot(seed, size, half)
+		assert_lt(absf(spot.z), PI * 0.25, "aufrecht genug zum Lesen")
+		assert_gt(absf(spot.y), PotLootBody.core_half(half).y, "links oder rechts der Gems")

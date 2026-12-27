@@ -34,7 +34,7 @@ Jedes zeigt 3 Optionen für 1 Wahl (`CardPack.OPTIONS`, `PackChoice.PICKS` in co
 - **`ModulePack`**: Seltenheits-Stufe `grade` bis episch (Farbe über `grade_tint`); ein Modul trägt sie sicher, die übrigen höchstens, ohne Dubletten aus `ComboPart.pool(false)`.
 
 ## Module, Charms, Boss-Konditionen
-- **`ComboPart`**: ein Modul mit `phase` (wann es wirkt), Rarität, `secret` (nur Schwarzmarkt), Laufzustand `counter`. Ein NEUES Teil braucht: Fabrik und Eintrag in `all()`, seine Zahlen in `ComboPartEffects` (core/), ein Modell `pin_<id>.glb` (Funktion in `tools/blender_pin_models.py`) und, falls es einen Zustand zeigt, einen Fall in `ComboPartBody._write_state` (table/).
+- **`ComboPart`**: ein Modul mit `phase` (wann es wirkt), Rarität, `level` (I bis III; ohne Eintrag in `LEVEL_TEXTS` keine Stufen), `secret` (nur Schwarzmarkt), Laufzustand `counter`. `display_name` und `description` rechnen sich aus Grundname und Stufe. Ein NEUES Teil braucht: Fabrik und Eintrag in `all()`, seine Texte je Stufe, seine Zahlen in `ComboPartEffects` (core/), Zeichen und Wert in `ComboPartBody.symbol_mesh` und `value_texts` (table/) und, falls es einen Zustand zeigt, einen Fall in dessen `_write_state`.
 - **`Charm`**: `offerable` hält Charms aus jeder Auslage, deren Essenz man nicht besitzt.
 - **`DealClause`** ist die Boss-Kondition (der Klassenname ist historisch): Name, Zeile und Tags; `boss_ids()` sind die Auslage. Die Wirkung fragt `GameRun` über die id. Die übrigen Werte von `Tier` hält nur noch `BossStamp.tier`.
 

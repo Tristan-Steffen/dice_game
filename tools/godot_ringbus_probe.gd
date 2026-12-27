@@ -59,7 +59,7 @@ func _goods(cards: int, modules: int, money: int, energy: int) -> Array[Dictiona
 			2: out.append({"kind": PotPrize.ITEM_SOUL, "tier": 2, "pack": Pack.essence_card(Essence.tradeable()[i % Essence.tradeable().size()].id)})
 			3: out.append({"kind": PotPrize.ITEM_STAMP, "tier": 1, "pack": Pack.number_pack(rng, 1)})
 	for i in modules:
-		out.append({"kind": PotPrize.ITEM_PART, "tier": 1, "part": ComboPart.pool(false)[i * 3].instantiate()})
+		out.append({"kind": PotPrize.ITEM_PART, "tier": 1, "part": ComboPart.pool(false)[i * 3 % ComboPart.pool(false).size()].instantiate()})
 	for i in money:
 		out.append(PotPrize.money_piece([1, 2, 3][i % 3]))
 	for i in energy:

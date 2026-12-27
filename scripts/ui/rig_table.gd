@@ -1,7 +1,7 @@
 class_name RigTable
 extends RefCounted
 ## Reine Auskünfte für die Expansions am Tisch; scene_root inszeniert sie. Ansage-Entwurf,
-## Marken der Kombi-Chips, Quelle eines Wertungs-Schritts im Feld, Farben, Notizen und das Datenblatt des Felds.
+## Marken der Kombinations-Zeilen, Quelle eines Wertungs-Schritts im Feld, Farben, Notizen und das Datenblatt des Felds.
 
 ## Eigene Marke der Ansage: nicht Gold (Auswahl), nicht eine Wertungsfarbe.
 const CALL_COLOR := Color("4d8dff")
@@ -24,7 +24,7 @@ static func toggle_call(draft: Array, key: String, need: int) -> Array[String]:
 		out.pop_front()
 	return out
 
-## Marken der Kombi-Chips: key -> {text, color}. Vor dem ersten Wurf zeigt sie den Entwurf.
+## Marken der Kombinations-Zeilen: key -> {text, color}. Vor dem ersten Wurf zeigt sie den Entwurf.
 static func call_marks(run: GameRun, draft: Array) -> Dictionary:
 	var out := {}
 	if run == null:
@@ -116,7 +116,7 @@ static func sheet(run: GameRun, place: int, slot := -1, headline := "") -> Dicti
 	return {"title": e.display_name, "sub": "Expansion · %d von %d Plätzen" % [used, e.slots.size()], "rule": e.rule,
 		"live": live, "rows": rows, "empty": false, "focus": clampi(slot, -1, e.slots.size() - 1), "headline": headline}
 
-## „Ansage: Full House ×3“: jede Ansage mit ihrem Faktor wie an der Marke des Chips.
+## „Ansage: Full House ×3“: jede Ansage mit ihrem Faktor wie an der Marke der Zeile.
 static func _call_line(rig: ExpansionRig) -> String:
 	var parts: Array[String] = []
 	for k in rig.calls:

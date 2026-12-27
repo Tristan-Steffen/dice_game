@@ -150,7 +150,7 @@ static func firedamp() -> Essence:
 
 static func acetylene() -> Essence:
 	return _make(ACETYLENE, "Acetylen",
-		"+10 Basispunkte je Modul der Kombination.",
+		"+10 Basispunkte je Modul der Reihe.",
 		"+10 Basis je Modul", Rarity.COMMON, Color(0.85, 0.92, 1.0))
 
 static func scar() -> Essence:

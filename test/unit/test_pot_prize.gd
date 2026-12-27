@@ -143,7 +143,7 @@ func test_a_locked_type_drops_out() -> void:
 		run.owned_charms.append(Charm.all()[run.owned_charms.size()])
 	var sockets := run.free_socket_count()
 	for i in sockets:
-		run.stash_part(ComboPart.pool(false)[0])
+		run.stash_part(ComboPart.amplifier_tube())  # ohne Stufen, also ohne Zwilling
 	for essence in Essence.tradeable():
 		if int(essence.rarity) == Pack.RARITY_LEGENDARY:
 			run.pot.add_loot({"kind": PotPrize.ITEM_SOUL, "tier": 3, "pack": Pack.essence_card(essence.id)})
@@ -170,20 +170,19 @@ func test_one_roll_never_grabs_more_than_is_free() -> void:
 	for i in 30:
 		var prizes := PotPrize.roll(run, 5600 * 12, rng)
 		assert_eq(prizes.size(), 12)
-		var parts := 0
+		var board := run.part_room()
 		var charms: Array[String] = []
 		var souls: Array[String] = []
 		for item: Dictionary in prizes:
 			match String(item["kind"]):
-				PotPrize.ITEM_PART:
-					parts += 1
 				PotPrize.ITEM_CHARM:
 					assert_false(charms.has((item["charm"] as Charm).id), "kein Charm doppelt")
 					charms.append((item["charm"] as Charm).id)
 				PotPrize.ITEM_SOUL:
 					assert_false(souls.has((item["pack"] as Pack).essence_id), "keine Essenz doppelt")
 					souls.append((item["pack"] as Pack).essence_id)
-		assert_lte(parts, run.free_socket_count())
+			if String(item["kind"]) == PotPrize.ITEM_PART:
+				assert_true(ComboRows.claim(board, item["part"]), "jedes Modul findet Platz oder Zwilling")
 		assert_lte(charms.size(), run.charm_capacity() - run.owned_charms.size())
 
 # --- Die Hand prägt ----------------------------------------------------------------------
@@ -229,8 +228,28 @@ func test_two_mints_in_one_round() -> void:
 func test_minted_parts_count_as_taken() -> void:
 	var free := run.free_socket_count()
 	for i in free:
-		run.pot.add_loot({"kind": PotPrize.ITEM_PART, "tier": 0, "part": ComboPart.pool(false)[0].instantiate()})
-	assert_eq(int(PotPrize.room_of(run)["parts"]), 0, "liegende Module belegen Steckplätze")
+		run.pot.add_loot({"kind": PotPrize.ITEM_PART, "tier": 3, "part": ComboPart.bridge()})
+	assert_eq(int(PotPrize.room_of(run)["parts"]["free"]), 0, "liegende Module belegen Steckplätze")
+
+func test_a_full_board_only_yields_twins_and_each_once() -> void:
+	for row in ComboRows.ROWS:
+		var sockets: Array = []
+		for slot in run.socket_count(row):
+			sockets.append(ComboPart.amplifier_tube())
+		run.combo_parts[row] = sockets
+	run.combo_parts[0][3] = ComboPart.relay()
+	var room := PotPrize.room_of(run)
+	assert_true(PotPrize.type_open(PotPrize.TYPE_PART, Pack.RARITY_RARE, room), "das Relais hat einen Zwilling")
+	assert_false(PotPrize.type_open(PotPrize.TYPE_PART, Pack.RARITY_EPIC, room))
+	var rng := _rng(3)
+	var got := 0
+	for i in 60:
+		var item := PotPrize.roll_piece(run, Pack.RARITY_RARE, rng, room)
+		if String(item["kind"]) == PotPrize.ITEM_PART:
+			got += 1
+			assert_eq((item["part"] as ComboPart).id, ComboPart.RELAY)
+			assert_eq((item["part"] as ComboPart).level, 1)
+	assert_eq(got, 1, "der gegriffene Zwilling zählt als belegt")
 
 # --- Das Beispiel des Plans --------------------------------------------------------------
 

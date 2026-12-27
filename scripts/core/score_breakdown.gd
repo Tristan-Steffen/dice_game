@@ -69,7 +69,7 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 	var is_boss := bool(ctx.get(DiceScoring.CTX_BOSS, false))
 	# Parallelschaltungen ziehen ihre Energie zuerst - wie in DiceScoring.
 	var circuit_energy := maxi(0, int(ctx.get(DiceScoring.CTX_ENERGY, 0)))
-	var chain := ComboPartEffects.chain_keys(combo_parts, key, ctx.get(DiceScoring.CTX_THROTTLED, []))
+	var chain := ComboPartEffects.chain_rows(combo_parts, key)
 	var chip := ComboPartEffects.merged_chip(combo_parts, chain, circuit_energy)
 	var circuit_spent := ComboPartEffects.circuit_cost(chip)
 	var chain_sockets := ComboPartEffects.merged_sockets(combo_parts, chain)
@@ -122,15 +122,14 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 		})
 	# 1b. Kombi-Module, je Steckplatz ein eigener Schritt.
 	var part_steps: Array[Dictionary] = []
-	for step in ComboPartEffects.chain_steps(combo_parts, chain, hands_taken == 0):
+	for step in ComboPartEffects.chain_steps(combo_parts, chain, hands_taken == 0, participating.size()):
 		base += int(step["points"])
 		mult += float(step["mult"])
 		part_steps.append({
-			"key": String(step["key"]),
-			"activated": bool(step["activated"]),
+			"row": int(step["row"]),
 			"slot": int(step["slot"]),
 			"part_id": String(step["id"]),
-			"copied": String(step["copied"]),
+			"level": int(step["level"]),
 			"base_add": int(step["points"]),
 			"mult_add": int(step["mult"]),
 			"base_after": base,
@@ -190,7 +189,7 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 		# Würfelgebundene Charms dieses Slots: Betrag JE Zündung, weil der laufende
 		# Wert ihn trägt. Die Kopfzeile des Schritts nennt die erste Zündung.
 		var charm_base_once := 0
-		var charm_mult_once := 0
+		var charm_mult_once := 0.0
 		var die_charm_indices: Array[int] = []
 		var crit_charm_indices: Array[int] = []
 		# LAUFENDER Wert wie in DiceScoring._base_and_mult: Knochen/Glas wandeln den
@@ -228,7 +227,7 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 				# Der Betrag der würfelgebundenen Charms folgt dem laufenden Wert;
 				# gezielt wird weiter über die liegenden.
 				var charm_base_now := 0
-				var charm_mult_now := 0
+				var charm_mult_now := 0.0
 				var charm_indices_now: Array[int] = []
 				for j in charm_ids.size():
 					var cb := CharmEffects.die_charm_base_at(j, i, key, dice, charm_ids, ctx, eye_slots, shown, materials)
@@ -238,14 +237,14 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 						charm_base_now += cb
 						charm_mult_now += cm
 						charm_indices_now.append(j)
-				# Würfel-Teile des Chips reisen im Charm-Anteil, ihre Steckplätze blitzen.
+				# Würfel-Teile der Reihe reisen im Charm-Anteil, ihre Steckplätze blitzen.
 				charm_base_now += ComboPartEffects.firing_base(chip, in_combination)
 				charm_mult_now += ComboPartEffects.firing_mult(chip, in_combination)
 				var part_slots_now: Array[int] = []
 				var part_foreign_now: Array[Dictionary] = []
 				for merged_slot in ComboPartEffects.firing_slots(chip, in_combination):
 					var socket: Dictionary = chain_sockets[merged_slot]
-					if String(socket["key"]) == key:
+					if int(socket["row"]) == chain[0]:
 						part_slots_now.append(int(socket["slot"]))
 					else:
 						part_foreign_now.append(socket)
@@ -276,7 +275,7 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 					die_charm_indices = charm_indices_now
 				base += eye_now + mat_base_now
 				mult += float(mult_now)
-				mult_earned += float(mult_now) + float(charm_mult_now)
+				mult_earned += float(mult_now) + charm_mult_now
 				var entry := {
 					"value": shown,
 					"base_add": eye_now + mat_base_now, "mult_add": mult_now,
@@ -287,7 +286,7 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 					"part_foreign": part_foreign_now,
 				}
 				base += charm_base_now
-				mult += float(charm_mult_now)
+				mult += charm_mult_now
 				entry["charm_base_after"] = base
 				entry["charm_mult_after"] = mult
 				# JEDER Krit ein eigener Schlag - Material, Essenz, dann jede Charm-
@@ -480,9 +479,10 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 		crits += 1
 		mult *= part_crit
 		part_crit_steps.append({
-			"key": String(step["key"]),
+			"row": int(step["row"]),
 			"slot": int(step["slot"]),
 			"part_id": String(step["id"]),
+			"level": int(step["level"]),
 			"crit_x": part_crit,
 			"base_after": base,
 			"mult_after": mult,
@@ -591,7 +591,7 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 
 	return {
 		"key": key,
-		"chain_keys": chain,
+		"chain_rows": chain,
 		"participating": participating,
 		"eye_slots": eye_slots,
 		"combo": combo,
@@ -616,7 +616,7 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 		# es in der nächsten Hand als Startstand.
 		"triggers": triggers - trigger_offset,
 		"crits": crits - crit_offset,
-		# Energie, die Brücken, Parallelschaltungen und der Tscherenkow in dieser Hand
+		# Energie, die Parallelschaltungen und der Tscherenkow in dieser Hand
 		# gezogen haben - gebucht wird
 		# sie beim Nehmen (TakeReport.energy_spent), wie das Trinkgeld.
 		"energy_spent": energy_spent,
@@ -705,6 +705,11 @@ static func format_number(value: float) -> String:
 	if text.contains("."):
 		text = text.rstrip("0").rstrip(".")
 	return text
+
+## Additiver Betrag im deutschen Text: „2,5“.
+static func format_add(value: float) -> String:
+	var text := format_number(value)
+	return text.replace(".", ",") if absf(value) < POINTS_SCIENTIFIC_FROM else text
 
 static func format_mult(value: float) -> String:
 	return "×%s" % format_number(value)

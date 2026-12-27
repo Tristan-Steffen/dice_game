@@ -319,13 +319,19 @@ func test_wiring_paths_converge_on_pins():
 	assert_eq(paths[0][paths[0].size() - 1].x, paths[1][paths[1].size() - 1].x, "links: gleiche Pin-Spitze")
 	assert_eq(paths[2][paths[2].size() - 1].x, paths[3][paths[3].size() - 1].x, "rechts: gleiche Pin-Spitze")
 
-func test_wiring_paths_use_only_existing_buses():
-	# Auch die Randspalte hängt an zwei Senkrechten (Lücke und Außenschiene).
-	var paths := screen.wiring_paths_to_cell(0)
-	assert_eq(paths.size(), 4, "Randspalte: vier Zulauf-Pfade")
-	var rails := screen.combo_rail_xs()
-	for path in paths:
-		assert_true(rails.has(path[0].x), "Pfad startet auf einer verlegten Schiene")
+func test_every_combination_gets_its_own_height():
+	var seen := {}
+	for i in DiceScoring.HAND_PRIORITY.size():
+		var paths := screen.wiring_paths_to_cell(i)
+		assert_eq(paths.size(), 4, "vier Zulauf-Pfade")
+		var tip := paths[0][paths[0].size() - 1]
+		assert_false(seen.has(tip.y), "%s: eigene Zeile" % DiceScoring.HAND_PRIORITY[i])
+		seen[tip.y] = true
+		var row := screen.combo_row_rects()[ComboRows.row_of(DiceScoring.HAND_PRIORITY[i])]
+		assert_true(tip.y > row.position.y and tip.y < row.end.y, "in ihrer Reihe")
+		var rails := screen.combo_rail_xs()
+		for path in paths:
+			assert_true(rails.has(path[0].x), "Pfad startet auf einer verlegten Schiene")
 
 func test_wiring_paths_start_at_the_cross_rails():
 	var ys := screen.combo_rail_ys()
@@ -334,42 +340,40 @@ func test_wiring_paths_start_at_the_cross_rails():
 		assert_true(is_equal_approx(start_y, ys.x) or is_equal_approx(start_y, ys.y),
 			"Pfad startet auf einer Quer-Schiene")
 
-func test_the_bus_has_outer_rails_beside_the_gap_rails():
+func test_the_ring_runs_outside_every_row():
 	var rails := screen.combo_rail_xs()
-	assert_eq(rails.size(), screen.combo_bus_xs().size() + 2, "außen links und rechts dazu")
-	var tip: float = ComboChipView.pin_offsets_px(TableScreen.CELL_SIZE)["tip_dx"]
-	for rect in screen.combo_cell_rects():
-		assert_gt(rect.get_center().x - tip, rails[0], "die linke Außenschiene steht vor jedem Chip")
-		assert_lt(rect.get_center().x + tip, rails[rails.size() - 1], "die rechte dahinter")
+	var ys := screen.combo_rail_ys()
+	assert_eq(rails.size(), 2, "links und rechts")
+	for pin in screen.combo_pin_tips():
+		assert_true(pin[0].x > rails[0] and pin[0].x < rails[1], "die Anschlüsse liegen im Ring")
+	for rect in screen.combo_row_rects():
+		assert_true(rect.position.y > ys.x and rect.end.y < ys.y, "keine Reihe deckt die Ader")
 
 func test_every_pin_has_a_stub_onto_a_rail():
 	var pins := screen.combo_pin_tips()
-	assert_eq(screen.combo_wiring.stub_paths.size(), pins.size(), "jeder Pin hat seinen Stich")
-	assert_eq(screen.combo_wiring.rail_paths.size(), 1 + screen.combo_bus_xs().size(),
-		"der Ring und je Spaltenlücke eine Senkrechte")
-	var ring: PackedVector2Array = screen.combo_wiring.rail_paths[0]
+	assert_eq(pins.size(), DiceScoring.HAND_PRIORITY.size() * 2, "je Zeile links und rechts")
+	assert_eq(screen.combo_wiring.stub_paths.size(), pins.size(), "jeder Anschluß hat seinen Stich")
+	assert_eq(screen.combo_wiring.rail_paths.size(), 1, "der Ring")
 	var rails := screen.combo_rail_xs()
 	var xs := PackedFloat32Array()
-	for p in ring:
+	for p in screen.combo_wiring.rail_paths[0]:
 		xs.append(p.x)
-	assert_true(xs.has(rails[0]) and xs.has(rails[rails.size() - 1]),
-		"die Quer-Schienen reichen bis zu den äußersten Chips")
+	assert_true(xs.has(rails[0]) and xs.has(rails[1]))
 
 func test_link_hub_to_cluster_builds_led_strip():
 	screen.place_hub(Vector2(3400, 2200), Vector2(1500, 1500))
 	screen.link_hub_to_cluster()
 	assert_gt(screen.led_strip.strip_path.size(), 2, "eine Ader in Z-Führung mit Knicken")
 
-func test_hub_and_score_adern_meet_the_right_bit_line():
+func test_hub_and_score_adern_meet_the_ring():
 	# Die Hub-Ader endet unten an der rechten Schiene, die Score-Ader startet oben an
 	# derselben - beide auf einer Lötbrücke der Karte, nie auf freier Strecke.
 	screen.place_hub(Vector2(3400, 2200), Vector2(1500, 1500))
 	screen.place_score_screen()  # ohne Wertungs-Rahmen legt link_score_strips nichts
 	screen.link_hub_to_cluster()
 	screen.link_score_strips()
-	var buses := screen.combo_bus_xs()
 	var hub_end: Vector2 = screen.led_strip.strip_path[screen.led_strip.strip_path.size() - 1]
-	assert_almost_eq(hub_end.x, buses[buses.size() - 1], 0.5, "Hub trifft die rechte Schiene")
+	assert_almost_eq(hub_end.x, screen.combo_tap_x(), 0.5, "Hub trifft die Mitte des Rings")
 	assert_almost_eq(hub_end.y, screen.combo_rail_ys().y + PcbDeckView.PITCH * 0.5, 0.5,
 		"auf der äußeren Spur der unteren Quer-Schiene")
 	var path := screen.combos_score_strip.strip_path
@@ -381,12 +385,12 @@ func test_hub_and_score_adern_meet_the_right_bit_line():
 		assert_eq(path.size(), 2, "eine Gerade")
 		assert_almost_eq(path[1].x, score_start.x, 0.5, "senkrecht")
 	else:
-		assert_almost_eq(score_start.x, buses[buses.size() - 1], 0.5, "Score startet an der rechten Schiene")
+		assert_almost_eq(score_start.x, screen.combo_tap_x(), 0.5, "Score startet in der Mitte des Rings")
 	assert_almost_eq(score_start.y, screen.combo_rail_ys().x - PcbDeckView.PITCH * 0.5, 0.5,
 		"auf der äußeren Spur der oberen Quer-Schiene")
 
 func test_cluster_rect_covers_all_cells():
-	# cluster_rect ist die Hülle des Chip-Felds (Zoomziel, Spill-Licht,
+	# cluster_rect ist die Hülle der Reihen (Zoomziel, Spill-Licht,
 	# Schienenlänge) - sie muss jede Zelle umschließen.
 	assert_gt(screen.cluster_rect.size.x, 0.0)
 	for key: String in screen.combo_cells:
@@ -394,11 +398,10 @@ func test_cluster_rect_covers_all_cells():
 		assert_true(screen.cluster_rect.encloses(Rect2(cell.position, cell.size)),
 			"Zelle '%s' liegt außerhalb des Cluster-Rahmens" % key)
 
-func test_a_bridge_pulse_runs_over_the_shared_bus():
-	var left: String = DiceScoring.HAND_PRIORITY[0]
-	assert_gt(screen.play_bridge_pulse(left, ComboPartEffects.right_of(left)), 0.0, "Querbrücke: die Schiene dazwischen")
-	assert_gt(screen.play_bridge_pulse(left, ComboPartEffects.below_of(left)), 0.0, "Längsbrücke: die Schiene daneben")
-	assert_eq(screen.play_bridge_pulse(left, DiceScoring.HAND_PRIORITY[2]), 0.0, "ohne gemeinsame Schiene kein Puls")
+func test_a_bridge_pulse_runs_to_the_row_below():
+	for row in ComboRows.ROWS - 1:
+		assert_gt(screen.play_bridge_pulse(row), 0.0, "über die rechte Schiene")
+	assert_eq(screen.play_bridge_pulse(ComboRows.ROWS - 1), 0.0, "unter der letzten liegt keine")
 
 # --- Liefer-Routen (Kauf/Inhalt fahren die Adern statt quer über den Filz) -------
 

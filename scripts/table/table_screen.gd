@@ -30,20 +30,14 @@ const DECK_COLOR := Color(0.012, 0.05, 0.044)
 const MAX_QUIET := 12
 const EMISSION_ENERGY := 1.2
 
-## Kombinations-Cluster: kleine Zellen in 3 Spalten, Reihenfolge =
-## DiceScoring.HAND_PRIORITY, unvollständige letzte Zeile mittig.
-## CLUSTER_SCALE (2026-11-02): die Chips wuchsen, damit das Modul neben
-## einem Würfel als Ding liest; Seitenverhältnis und Fugen wachsen mit.
-## Breite 133 (2026-11-21): der große Chip trägt drei Sockel im Deckel und wächst
-## nach LINKS in den freien Filz - die rechte Kante bleibt an der Grube.
-## Breite 76 (2026-11-21, nur noch Pins): die Zelle ist der kompakte Chip von Pin-Spitze zu
-## Pin-Spitze (ComboChipView.tip_span_px) plus 4,3 px Rand je Seite.
-const CLUSTER_SCALE := 1.4
-const CELL_SIZE := Vector2(76.0, 31) * CLUSTER_SCALE * SUPERSAMPLE
-const CELL_GAP := Vector2(4, 4) * CLUSTER_SCALE * SUPERSAMPLE
-const CLUSTER_COLUMNS := 3
+## Kombinations-Cluster: vier Reihen-Geräte (ComboRowView) übereinander. Die Zellen sind ihre Zeilen:
+## unsichtbar, Halter der Zahlen und Ursprung der Wertungs-Kometen.
+const CLUSTER_SIZE := Vector2(330.4, 190.4) * SUPERSAMPLE
 const CLUSTER_TOP := 440.0 * SUPERSAMPLE
 const CLUSTER_CENTER_X := 400.0 * SUPERSAMPLE
+## So weit stehen die Reihen vom Rand des Felds ab (Welt: links, oben, rechts, unten); unten bleibt so
+## der Ring der Adern neben der untersten Reihe zu sehen.
+const CLUSTER_INSET := Vector4(0.35, 0.25, 0.23, 0.25)
 
 const CLUSTER_PADDING := 13.0 * SUPERSAMPLE
 ## Der Block, für den der Editor-Anker CombosBlock steht (der Cluster vor dem
@@ -52,7 +46,7 @@ const CLUSTER_PADDING := 13.0 * SUPERSAMPLE
 ## Nachbarn, die sich am Cluster maßen, messen weiter an diesem Block.
 const CLUSTER_ANCHOR_SIZE := Vector2(332, 197) * SUPERSAMPLE
 const CLUSTER_RIGHT_PULL := 22.0 * SUPERSAMPLE
-## Adern des Chip-Netzes: dünner als die Fenster-Verbindungen (Stiche an Pins).
+## Adern des Reihen-Netzes: dünner als die Fenster-Verbindungen (Stiche an Pins).
 const COMBO_WIRING_WIDTH := 4.0 * SUPERSAMPLE
 const FRAME_COLOR := Color("#8be9fd")  # Neon-Cyan
 const FRAME_BG := Color("#1a1836aa")
@@ -157,9 +151,9 @@ const TRACE_RISE := 30.0 * SUPERSAMPLE
 
 var combo_cells: Dictionary = {}  # DiceScoring-Key -> ComboCellView
 
-## Adernetz der Kombi-Chips: senkrechte Sammelschienen zwischen den Spalten,
+## Adernetz der Kombinations-Reihen: senkrechte Sammelschienen zwischen den Spalten,
 ## kurze Stiche an jeden Pin. Ersetzt Fenster UND gezeichnete Leiterbahnen -
-## die Chips stehen direkt auf dem Filz.
+## die Reihen stehen direkt auf dem Filz.
 var combo_wiring: LedStripView
 ## LED-Leiste Hub <-> Kombinationen (Geometrie via link_hub_to_cluster).
 var led_strip: LedStripView
@@ -567,32 +561,15 @@ func _build_content() -> void:
 	pit_window.add_child(pit_waves)
 	_build_pit_beckon()
 
-	# Zellpositionen vorab berechnen - der Neon-Rahmen muss hinter die Zellen.
-	var total := DiceScoring.HAND_PRIORITY.size()
-	var positions: Array[Vector2] = []
-	var bounds := Rect2()
-	for i in total:
-		var row := i / CLUSTER_COLUMNS
-		var column := i % CLUSTER_COLUMNS
-		var cells_in_row: int = mini(CLUSTER_COLUMNS, total - row * CLUSTER_COLUMNS)
-		var row_width := float(cells_in_row) * CELL_SIZE.x + float(cells_in_row - 1) * CELL_GAP.x
-		var at := Vector2(
-			CLUSTER_CENTER_X - row_width / 2.0 + float(column) * (CELL_SIZE.x + CELL_GAP.x),
-			CLUSTER_TOP + float(row) * (CELL_SIZE.y + CELL_GAP.y))
-		positions.append(at)
-		var cell_rect := Rect2(at, CELL_SIZE)
-		bounds = cell_rect if i == 0 else bounds.merge(cell_rect)
-
-	cluster_rect = bounds.grow(CLUSTER_PADDING)
-	# KEIN Fenster unter den Chips: sie stehen auf dem Filz und sind mit echten
-	# LED-Adern verdrahtet (combo_wiring) - vor den Zellen angelegt, damit die
-	# Schienen hinter den Sockeln liegen.
+	# KEIN Fenster unter den Reihen: sie stehen auf dem Filz und sind mit echten
+	# LED-Adern verdrahtet (combo_wiring).
 	combo_wiring = LedStripView.new()
 	combo_wiring.name = "ComboWiring"
 	combo_wiring.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(combo_wiring)
-	for i in total:
-		_add_combo_cell(DiceScoring.HAND_PRIORITY[i], positions[i])
+	for key: String in DiceScoring.HAND_PRIORITY:
+		_add_combo_cell(key)
+	_seat_combo_rows(Rect2(Vector2(CLUSTER_CENTER_X - CLUSTER_SIZE.x * 0.5, CLUSTER_TOP), CLUSTER_SIZE))
 	_lay_combo_wiring()
 
 	# Wertungs-Bildschirm-Rahmen: VOR Zielbalken/Zählern gebaut, damit er HINTER
@@ -1312,13 +1289,9 @@ func deck_furniture(extra: Array = []) -> Array:
 
 ## Die TOCHTERKARTE unter dem Kombi-Feld ist cluster_rect: dort enden die Adern von außen.
 
-func combo_cell_rects() -> Array[Rect2]:
-	var out: Array[Rect2] = []
-	for key: String in DiceScoring.HAND_PRIORITY:
-		if combo_cells.has(key):
-			var cell: ComboCellView = combo_cells[key]
-			out.append(Rect2(cell.position, cell.size))
-	return out
+## Die Grundrisse der vier Reihen, die oberste zuerst.
+func combo_row_rects() -> Array[Rect2]:
+	return _combo_row_rects
 
 func combo_card_rect() -> Rect2:
 	if combo_cells.is_empty():
@@ -1330,18 +1303,26 @@ func combo_card_rect() -> Rect2:
 		rect = rect.grow_individual(0.0, rect.position.y - maxf(top, rect.position.y), 0.0, 0.0)
 	return rect
 
-## Die Pin-Spitzen aller Chips als [Punkt, Richtung] - drei links, drei rechts je Chip.
+## Die Anschlüsse aller Reihen als [Punkt, Richtung]: je Zeile links ein Kontakt, rechts das Gehäuse.
 func combo_pin_tips() -> Array:
-	var offsets := ComboChipView.pin_offsets_px(CELL_SIZE)
-	var tip_dx: float = offsets["tip_dx"]
 	var out: Array = []
-	for rect in combo_cell_rects():
-		# Links die Pins des Gehäuses, rechts die Beinchen der Modul-Fächer.
-		for row: float in offsets["rows"]:
-			out.append([Vector2(rect.get_center().x - tip_dx, rect.get_center().y + row), -1.0])
-		for row: float in offsets["bays"]:
-			out.append([Vector2(rect.get_center().x + tip_dx, rect.get_center().y + row), 1.0])
+	for row in _combo_row_rects.size():
+		for line in ComboRowView.LINES:
+			for dir: float in [-1.0, 1.0]:
+				out.append([_combo_pin(row, line, dir), dir])
 	return out
+
+## Display-Pixel je Welt; vor attach_to (Tests ohne Tisch) gilt das Maß des echten Tisches.
+func _combo_ppw() -> float:
+	return pixels_per_world() if _z_span > 1.0 else COMBO_NOMINAL_PPW
+
+const COMBO_NOMINAL_PPW := 37.5
+
+func _combo_pin(row: int, line: int, dir: float) -> Vector2:
+	var rect := _combo_row_rects[row]
+	var ppw := _combo_ppw()
+	var x := rect.position.x - ComboRowView.PIN_OUT * ppw if dir < 0.0 else rect.end.x
+	return Vector2(x, rect.get_center().y + ComboRowView.line_z(line, rect.size.y / ppw) * ppw)
 
 const CARD_TOP_AIR := 6.0
 
@@ -1503,7 +1484,7 @@ func _sync_reflection_windows() -> void:
 		rects.append(Vector4(pit_window.position.x, pit_window.position.y,
 			pit_window.position.x + pit_window.size.x, pit_window.position.y + pit_window.size.y))
 		radii.append(float(style.corner_radius_top_left))
-	# Der Kombi-Cluster ist KEIN Fenster mehr: die Chips stehen auf dem Filz.
+	# Der Kombi-Cluster ist KEIN Fenster: die Reihen stehen auf dem Filz.
 	if score_frame != null and score_frame.visible:
 		rects.append(Vector4(score_rect.position.x, score_rect.position.y,
 			score_rect.end.x, score_rect.end.y))
@@ -1536,187 +1517,122 @@ func _sync_reflection_windows() -> void:
 		_deck_material.set_shader_parameter("window_rects", rects)
 		_deck_material.set_shader_parameter("window_radius", radii)
 
-## Die Zelle oben in Spalte column (Platzhalter für die Plätze über dem Raster).
-func _top_cell_rect(column: int) -> Rect2:
-	var key: String = DiceScoring.HAND_PRIORITY[clampi(column, 0, CLUSTER_COLUMNS - 1)]
-	if not combo_cells.has(key):
-		return Rect2(cluster_rect.position, CELL_SIZE)
-	var cell: ComboCellView = combo_cells[key]
-	return Rect2(cell.position, cell.size)
-
 ## Fuge zwischen der Grube und ihren Nachbarn links (Kombinationen) und rechts (Wett-Fassungen).
 const PIT_SIDE_GAP := LAYOUT_SIZE.x * 0.005
 
-## Stellt den Kombi-Cluster (Zellen + Adernetz) neben die Grube: rechtsbündig - die
-## Pin-Spitzen PIT_SIDE_GAP vor der Grube -, die oberste Reihe bündig mit ihrer Oberkante, die
-## unterste mit ihrer Unterkante. Ohne Grube (Tests) steht er am Editor-Anker CombosBlock,
-## rechts um CLUSTER_RIGHT_PULL eingerückt.
+## Stellt den Kombi-Cluster (Reihen + Adernetz) neben die Grube, so hoch wie sie und PIT_SIDE_GAP
+## vor ihr. Ohne Grube (Tests) steht er am Editor-Anker CombosBlock, rechts um CLUSTER_RIGHT_PULL
+## eingerückt.
 func place_combo_cluster(center_px: Vector2, pit_rect := Rect2()) -> void:
 	cluster_anchor_rect = Rect2(center_px - CLUSTER_ANCHOR_SIZE * 0.5, CLUSTER_ANCHOR_SIZE)
 	var corner := cluster_anchor_rect.end - Vector2(CLUSTER_RIGHT_PULL, 0.0)
-	var rows := ceili(float(DiceScoring.HAND_PRIORITY.size()) / float(CLUSTER_COLUMNS))
 	if pit_rect.size.y <= 0.0:
-		var span := float(rows) * CELL_SIZE.y + float(rows - 1) * CELL_GAP.y
-		pit_rect = Rect2(0.0, corner.y - CLUSTER_PADDING - span, 0.0, span)
-	var pitch := (pit_rect.size.y - CELL_SIZE.y) / float(maxi(1, rows - 1))
+		pit_rect = Rect2(0.0, corner.y - CLUSTER_PADDING - CLUSTER_SIZE.y, 0.0, CLUSTER_SIZE.y)
 	var right := corner.x - CLUSTER_PADDING
 	if pit_rect.size.x > 0.0:
-		# Gemessen an den Pin-Spitzen, nicht am Zellrand - der Chip ist schmaler als seine Zelle.
-		var tip_dx: float = ComboChipView.pin_offsets_px(CELL_SIZE)["tip_dx"]
-		right = pit_rect.position.x - PIT_SIDE_GAP + CELL_SIZE.x * 0.5 - tip_dx
-	var full := float(CLUSTER_COLUMNS) * CELL_SIZE.x + float(CLUSTER_COLUMNS - 1) * CELL_GAP.x
-	if pit_rect.size.x > 0.0:
 		# Die Karte steht links bündig mit dem Schwarzmarkt darunter (cluster_anchor_rect).
-		right = minf(right, cluster_anchor_rect.position.x + CLUSTER_PADDING + full)
-	var bounds := Rect2()
-	var total := DiceScoring.HAND_PRIORITY.size()
-	for i in total:
-		var row := i / CLUSTER_COLUMNS
-		var in_row: int = mini(CLUSTER_COLUMNS, total - row * CLUSTER_COLUMNS)
-		var row_width := float(in_row) * CELL_SIZE.x + float(in_row - 1) * CELL_GAP.x
-		var at := Vector2(right - full + (full - row_width) * 0.5
-			+ float(i % CLUSTER_COLUMNS) * (CELL_SIZE.x + CELL_GAP.x), pit_rect.position.y + float(row) * pitch)
-		var key: String = DiceScoring.HAND_PRIORITY[i]
-		if combo_cells.has(key):
-			var cell: ComboCellView = combo_cells[key]
-			cell.position = at
-			cell.size = CELL_SIZE
-			cell.pivot_offset = CELL_SIZE / 2.0
-		bounds = Rect2(at, CELL_SIZE) if i == 0 else bounds.merge(Rect2(at, CELL_SIZE))
-	cluster_rect = bounds.grow(CLUSTER_PADDING)
+		right = minf(pit_rect.position.x - PIT_SIDE_GAP,
+			cluster_anchor_rect.position.x + CLUSTER_PADDING + CLUSTER_SIZE.x)
+	_seat_combo_rows(Rect2(right - CLUSTER_SIZE.x, pit_rect.position.y, CLUSTER_SIZE.x, pit_rect.size.y))
 	_lay_combo_wiring()
 	link_hub_to_cluster()
 	link_score_strips()
 	_sync_reflection_windows()
 
-## Sammelschienen-x: je Zelle einen halben Spaltenabstand links und rechts
-## daneben, behalten werden aber nur die INNEREN - die, die zwei Spalten teilen.
-## Die äußeren bedienten nur je eine Seite und verstellten den Filz.
-func combo_bus_xs() -> PackedFloat32Array:
-	var stub := CELL_GAP.x * 0.5
-	var left := {}
-	var right := {}
-	for key: String in combo_cells:
-		var cell: ComboCellView = combo_cells[key]
-		left[roundi(cell.position.x - stub)] = true
-		right[roundi(cell.position.x + cell.size.x + stub)] = true
-	var kept := PackedFloat32Array()
-	for x in left:
-		if right.has(x):
-			kept.append(float(x))
-	kept.sort()
-	return kept
+## Teilt das Feld in die vier Reihen und setzt die Zellen auf ihre Zeilen.
+func _seat_combo_rows(field: Rect2) -> void:
+	var ppw := _combo_ppw()
+	var inset := CLUSTER_INSET * ppw
+	var inner := field.grow_individual(-inset.x, -inset.y, -inset.z, -inset.w)
+	var gap := ComboRowView.ROW_GAP * ppw
+	var high := (inner.size.y - gap * float(ComboRows.ROWS - 1)) / float(ComboRows.ROWS)
+	_combo_row_rects.clear()
+	for row in ComboRows.ROWS:
+		var rect := Rect2(inner.position.x, inner.position.y + float(row) * (high + gap), inner.size.x, high)
+		_combo_row_rects.append(rect)
+		var keys := ComboRows.keys_of(row)
+		var seam := rect.get_center().x + ComboRowView.seam_of(rect.size.x / ppw) * ppw
+		var line_h := ComboRowView.line_pitch(high / ppw) * ppw
+		for line in keys.size():
+			var cell: ComboCellView = combo_cells[keys[line]]
+			cell.size = Vector2(seam - rect.position.x, line_h)
+			cell.position = Vector2(rect.position.x, _combo_pin(row, line, 1.0).y - line_h * 0.5)
+			cell.pivot_offset = cell.size / 2.0
+	cluster_rect = field.grow(CLUSTER_PADDING)
 
-## Die Senkrechten des Kombi-Busses: außen links, in jeder Spaltenlücke, außen rechts.
-## Die äußeren stehen mittig zwischen Kartenrand und Pin-Spitzen.
+var _combo_row_rects: Array[Rect2] = []
+
+## Die Senkrechten des Kombi-Rings (links, rechts): mittig zwischen Kartenrand und Anschlüssen.
 func combo_rail_xs() -> PackedFloat32Array:
-	var xs := combo_bus_xs()
-	var rects := combo_cell_rects()
-	if rects.is_empty():
-		return xs
-	var tip_dx: float = ComboChipView.pin_offsets_px(CELL_SIZE)["tip_dx"]
-	var lo := INF
-	var hi := -INF
-	for rect in rects:
-		lo = minf(lo, rect.get_center().x - tip_dx)
-		hi = maxf(hi, rect.get_center().x + tip_dx)
+	if _combo_row_rects.is_empty():
+		return PackedFloat32Array([cluster_rect.position.x, cluster_rect.end.x])
 	var card := combo_card_rect()
-	xs.insert(0, (card.position.x + lo) * 0.5)
-	xs.append((card.end.x + hi) * 0.5)
-	return xs
+	return PackedFloat32Array([(card.position.x + _combo_pin(0, 0, -1.0).x) * 0.5,
+		(card.end.x + _combo_pin(0, 0, 1.0).x) * 0.5])
 
-## Die Quer-Schienen (oben, unten): mittig zwischen Kartenrand und Chips.
+## Wo Adern von außen auf den Ring treffen: mittig.
+func combo_tap_x() -> float:
+	var xs := combo_rail_xs()
+	return (xs[0] + xs[1]) * 0.5
+
+## Die Quer-Schienen (oben, unten): mittig zwischen Kartenrand und Reihen.
 func combo_rail_ys() -> Vector2:
-	var rects := combo_cell_rects()
-	if rects.is_empty():
+	if _combo_row_rects.is_empty():
 		return Vector2(cluster_rect.position.y, cluster_rect.end.y)
-	var top := INF
-	var bottom := -INF
-	for rect in rects:
-		top = minf(top, rect.position.y)
-		bottom = maxf(bottom, rect.end.y)
 	var card := combo_card_rect()
-	return Vector2((card.position.y + top) * 0.5, (card.end.y + bottom) * 0.5)
+	return Vector2((card.position.y + _combo_row_rects[0].position.y) * 0.5,
+		(card.end.y + _combo_row_rects[-1].end.y) * 0.5)
 
-## Die Senkrechte, an der eine Pin-Spitze hängt: die nächste in Pin-Richtung.
-func _combo_rail_beside(x: float, dir: float) -> float:
-	var best := NAN
-	for rail: float in combo_rail_xs():
-		if (rail - x) * dir > 0.0 and (is_nan(best) or absf(rail - x) < absf(best - x)):
-			best = rail
-	return best
-
-## Der Kombi-BUS im Stil aller Adern (zweispurig, RAIL_TRACKS): ein Ring aus den äußeren
-## Senkrechten und den Quer-Schienen über die ganze Breite, dazu je Spaltenlücke eine
-## Senkrechte; JEDER Pin sitzt mit einem Stich auf der nahen Spur seiner Senkrechten.
+## Der Kombi-BUS im Stil aller Adern (zweispurig, RAIL_TRACKS): ein Ring um die Reihen; JEDER
+## Anschluß sitzt mit einem Stich auf der nahen Spur seiner Senkrechten.
 func _lay_combo_wiring() -> void:
 	if combo_wiring == null or combo_cells.is_empty():
 		return
 	var xs := combo_rail_xs()
 	var ys := combo_rail_ys()
 	var half := PcbDeckView.PITCH * 0.5
-	var left := xs[0]
-	var right := xs[xs.size() - 1]
-	var mid := (left + right) * 0.5
+	var mid := combo_tap_x()
 	var rails: Array[PackedVector2Array] = [PackedVector2Array([Vector2(mid, ys.x),
-		Vector2(right, ys.x), Vector2(right, ys.y), Vector2(left, ys.y), Vector2(left, ys.x),
+		Vector2(xs[1], ys.x), Vector2(xs[1], ys.y), Vector2(xs[0], ys.y), Vector2(xs[0], ys.x),
 		Vector2(mid, ys.x)])]
-	# Die Senkrechten treffen den Ring in KNOTEN; Haupt-Bus und Wertungs-Ader kreuzen ihn an der rechten.
+	# Haupt-Bus und Wertungs-Ader treffen den Ring in KNOTEN.
 	var reach := LedStripView.JUNCTION_REACH * PcbDeckView.PITCH
 	var knots: Array = []
-	for i in range(1, xs.size() - 1):
-		rails.append(PackedVector2Array([Vector2(xs[i], ys.x + reach), Vector2(xs[i], ys.y - reach)]))
-		for end: Array in [[ys.x, Vector2(0, 1)], [ys.y, Vector2(0, -1)]]:
-			knots.append({"at": Vector2(xs[i], end[0]), "dir": end[1], "reach": reach,
-				"branch": LedStripView.RAIL_TRACKS, "rail": LedStripView.RAIL_TRACKS})
-	var cross := xs[xs.size() - 2] if xs.size() > 2 else mid
 	for end: Array in [[ys.x, Vector2(0, -1)], [ys.y, Vector2(0, 1)]]:
 		if end[1].y > 0.0 and _hub_joined():
 			continue  # unten zapft nichts mehr: der Haupt-Bus ist dort gefallen
 		if end[1].y < 0.0 and _combo_exit_under_score():
 			continue  # oben verläßt die Wertungs-Ader den Ring an der Ecke
-		knots.append({"at": Vector2(cross, end[0]), "dir": end[1], "reach": reach,
+		knots.append({"at": Vector2(mid, end[0]), "dir": end[1], "reach": reach,
 			"branch": LedStripView.TRACKS, "rail": LedStripView.RAIL_TRACKS})
 	var stubs: Array[PackedVector2Array] = []
 	for pin in combo_pin_tips():
 		var tip: Vector2 = pin[0]
 		var dir: float = pin[1]
-		stubs.append(PackedVector2Array([tip,
-			Vector2(_combo_rail_beside(tip.x, dir) - dir * half, tip.y)]))
+		stubs.append(PackedVector2Array([tip, Vector2(xs[0 if dir < 0.0 else 1] - dir * half, tip.y)]))
 	combo_wiring.link_rails(rails, COMBO_WIRING_WIDTH, stubs)
 	combo_wiring.set_junctions(knots)
 
-## Kometen-Pfade zum Chip index: von beiden Quer-Schienen über die Senkrechten links und
-## rechts des Chips auf die mittlere Pin-Höhe, dann in die Pin-Spitze - vier Pfade,
-## gleiche Laufzeit, gleichzeitige Ankunft.
+## Kometen-Pfade zur Kombination index (HAND_PRIORITY): von beiden Quer-Schienen über die Senkrechten
+## auf die Höhe ihrer Zeile und in deren Anschlüsse - vier Pfade, gleiche Laufzeit, gleichzeitige Ankunft.
 func wiring_paths_to_cell(index: int) -> Array[PackedVector2Array]:
 	var paths: Array[PackedVector2Array] = []
 	if index < 0 or index >= DiceScoring.HAND_PRIORITY.size():
 		return paths
-	var key: String = DiceScoring.HAND_PRIORITY[index]
-	if not combo_cells.has(key):
-		return paths
-	var cell: ComboCellView = combo_cells[key]
-	var rect := Rect2(cell.position, cell.size)
-	var offsets := ComboChipView.pin_offsets_px(CELL_SIZE)
-	var tip_dx: float = offsets["tip_dx"]
-	var y: float = rect.get_center().y + float(offsets["rows"][1])
+	var row := ComboRows.row_of(DiceScoring.HAND_PRIORITY[index])
+	var line := index % ComboRows.KEYS_PER_ROW
+	var xs := combo_rail_xs()
 	var ys := combo_rail_ys()
 	for dir: float in [-1.0, 1.0]:
-		var tip_x: float = rect.get_center().x + dir * tip_dx
-		var bus_x := _combo_rail_beside(tip_x, dir)
-		if is_nan(bus_x):
-			continue
+		var tip := _combo_pin(row, line, dir)
+		var bus_x := xs[0 if dir < 0.0 else 1]
 		for from_y: float in [ys.x, ys.y]:
-			paths.append(PackedVector2Array([
-				Vector2(bus_x, from_y), Vector2(bus_x, y), Vector2(tip_x, y)]))
+			paths.append(PackedVector2Array([Vector2(bus_x, from_y), Vector2(bus_x, tip.y), tip]))
 	return paths
 
-func _add_combo_cell(key: String, at: Vector2) -> void:
+func _add_combo_cell(key: String) -> void:
 	var cell := ComboCellView.new()
 	cell.name = "Combo_%s" % key
-	cell.position = at
-	cell.size = CELL_SIZE
 	add_child(cell)
 	cell.setup(DiceScoring.label_for(key), DiceScoring.EXAMPLE_DICE[key],
 		DiceScoring.points_for(key), DiceScoring.mult_for(key))
@@ -2538,9 +2454,7 @@ func link_main_bus() -> void:
 	var lane := _hub_strip_lane_y()
 	var devices: Array = []
 	if not combo_cells.is_empty():
-		var buses := combo_bus_xs()
-		devices.append(Vector2(buses[buses.size() - 1] if not buses.is_empty()
-			else cluster_rect.get_center().x, _combo_bus_foot()))
+		devices.append(Vector2(combo_tap_x(), _combo_bus_foot()))
 	var joined := _hub_joined()
 	if not joined and pit_window != null and pit_window.visible:
 		devices.append(Vector2(pit_window.position.x + pit_window.size.x * 0.5,
@@ -2593,14 +2507,8 @@ func _combo_bus_foot() -> float:
 func link_hub_to_cluster() -> void:
 	if led_strip == null or hub == null or hub.size.x <= 0.0:
 		return
-	# Eintritt genau in die ECKE unten rechts des Chip-Netzes (rechte Schiene ×
-	# Quer-Schiene) statt mittig auf die Quer-Schiene: so trifft die Ader einen
-	# Knoten des Netzes, nicht seine Mitte.
-	var buses := combo_bus_xs()
-	var enter_x: float = buses[buses.size() - 1] if not buses.is_empty() \
-		else cluster_rect.get_center().x
 	led_strip.link_edges(hub.position.y, _hub_strip_exit_x(),
-		_combo_bus_foot(), enter_x, _hub_strip_lane_y(), HUB_STRIP_WIDTH)
+		_combo_bus_foot(), combo_tap_x(), _hub_strip_lane_y(), HUB_STRIP_WIDTH)
 	link_main_bus()
 
 ## Lieferung ins Lager (Prämie): eine Stoßwelle über der Werkbank. Bewusst KEIN Komet:
@@ -2684,19 +2592,13 @@ func link_score_strips() -> void:
 		link_main_bus()
 	# Kombinationen -> Score: von der Kombi-Oberkante in einen linken Score-Port.
 	if combos_score_strip != null and not combo_cells.is_empty():
-		# Austritt am OBEREN Ende der LINKEN Sammelschiene: die Hub-Ader speist
-		# unten rechts ein, also verlässt das Licht das Netz diagonal gegenüber -
-		# und beide Adern treffen je eine Ecke, keine freie Strecke.
-		# Die Ader verläßt die Karte nach OBEN (rechte Schiene) und mündet in die linke
-		# Flanke der Wertung - die steht über der rechten Kartenecke.
-		var buses := combo_bus_xs()
-		var exit_x: float = buses[buses.size() - 1] if not buses.is_empty() \
-			else cluster_rect.get_center().x
+		# Die Ader verläßt die Karte nach OBEN und mündet in die linke Flanke der Wertung.
+		var exit_x := combo_tap_x()
 		var enter_y := score_rect.get_center().y
 		if _combo_exit_under_score():
 			# Die Wertung steht über der rechten Kartenecke, an ihren Flanken die Expansions:
 			# die äußere Schiene steigt gerade in ihre Unterkante.
-			var rail: float = combo_rail_xs()[combo_rail_xs().size() - 1]
+			var rail := combo_rail_xs()[1]
 			combos_score_strip.link_path(PackedVector2Array([
 				Vector2(rail, combo_rail_ys().x - PcbDeckView.PITCH * 0.5), Vector2(rail, score_bottom)]),
 				SCORE_STRIP_WIDTH)
@@ -2717,7 +2619,7 @@ func link_score_strips() -> void:
 func _combo_exit_under_score() -> bool:
 	if score_frame == null or not score_frame.visible or combo_cells.is_empty():
 		return false
-	var rail: float = combo_rail_xs()[combo_rail_xs().size() - 1]
+	var rail := combo_rail_xs()[1]
 	return rail > score_rect.position.x + PcbDeckView.PITCH and rail < score_rect.end.x - PcbDeckView.PITCH
 
 ## Der PROJEKTOR-BUS: jeder der zehn Ports hat sein Kontaktfeld, ob ein Projektor darauf steht
@@ -2807,30 +2709,14 @@ func play_combo_pulse(combo_key: String) -> void:
 	await get_tree().create_timer(link_time).timeout
 	await get_tree().create_timer(_pulse_wiring_to_chip(combo_key)).timeout
 
-## Eine Brücke zündet den Nachbarn mit: ein kleiner Puls läuft vom Pin der Quelle über
-## eine gemeinsame Sammelschiene in den Pin des Ziels. Liefert seine Laufzeit (0 = kein Weg).
-func play_bridge_pulse(from_key: String, to_key: String) -> float:
-	if not combo_cells.has(from_key) or not combo_cells.has(to_key):
+## Eine Brücke zündet die Reihe darunter mit: ein kleiner Puls läuft vom Gehäuse der Reihe über die
+## rechte Schiene eine Reihe tiefer. Liefert seine Laufzeit (0 = kein Weg).
+func play_bridge_pulse(from_row: int) -> float:
+	if not ComboPartEffects.bridge_reaches(from_row):
 		return 0.0
-	var offsets := ComboChipView.pin_offsets_px(CELL_SIZE)
-	var tip_dx: float = offsets["tip_dx"]
-	var row: float = offsets["rows"][1]
-	var stub := CELL_GAP.x * 0.5
-	var a := Rect2(combo_cells[from_key].position, combo_cells[from_key].size)
-	var b := Rect2(combo_cells[to_key].position, combo_cells[to_key].size)
-	var sides := func(r: Rect2) -> Array: return [roundi(r.position.x - stub), roundi(r.end.x + stub)]
-	var bus_x := NAN
-	for bus: float in combo_bus_xs():
-		if sides.call(a).has(roundi(bus)) and sides.call(b).has(roundi(bus)):
-			bus_x = bus
-			break
-	if is_nan(bus_x):
-		return 0.0
-	var tip := func(r: Rect2) -> Vector2:
-		return Vector2(r.get_center().x + (tip_dx if bus_x > r.get_center().x else -tip_dx),
-			r.get_center().y + row)
-	var from_tip: Vector2 = tip.call(a)
-	var to_tip: Vector2 = tip.call(b)
+	var from_tip := _combo_pin(from_row, 1, 1.0)
+	var to_tip := _combo_pin(from_row + 1, 1, 1.0)
+	var bus_x := combo_rail_xs()[1]
 	var path := PackedVector2Array([from_tip, Vector2(bus_x, from_tip.y), Vector2(bus_x, to_tip.y),
 		to_tip])
 	var time := maxf(0.12, _path_length(path) / PULSE_SPEED)
@@ -3004,10 +2890,13 @@ func _arc_path(from_px: Vector2, to_px: Vector2) -> PackedVector2Array:
 
 ## Ladungs-Komet Hub -> Energie-Ring: die zweite Etappe einer Überladungs-
 ## Stufe. Sie fährt die Hub-Cluster-Ader, an deren Eintritt der Ring steht.
-func energy_comet(to_px: Vector2, color: Color) -> float:
+func energy_comet(to_px: Vector2, color: Color, from_px := Vector2.INF) -> float:
 	if hub == null:
 		return 0.0
 	var path := PackedVector2Array([hub.position + hub.size * 0.5])
+	# Vom Modul aus fährt sie erst die Bahn des Geldes an den Hub.
+	if from_px.is_finite() and treasure_strip != null and treasure_strip.strip_path.size() >= 2:
+		path = _round_end_route(from_px, [], treasure_strip.strip_path[0])
 	# Die Akku-Bank hängt am Korridor der Geld-Ader: bis unter sie, dann hinauf.
 	if treasure_strip != null and treasure_strip.strip_path.size() >= 2:
 		var lane := treasure_strip.strip_path[1]
@@ -3020,7 +2909,7 @@ func energy_comet(to_px: Vector2, color: Color) -> float:
 	return travel
 
 ## Liefer-Licht eines MODULS: vom Kaufort (Schwarzmarkt: über die Hinterzimmer-
-## Ader) in den Hub und die Hub-Cluster-Ader entlang zu den Chips. Liefert die Laufzeit.
+## Ader) in den Hub und die Hub-Cluster-Ader entlang zu den Reihen. Liefert die Laufzeit.
 func part_delivery_comet(from_px: Vector2, color: Color, from_secret := false) -> float:
 	var strips: Array = [led_strip]
 	if from_secret:
@@ -3703,24 +3592,23 @@ func pit_head_y() -> float:
 
 ## Grundmaß der Modul-Karten (HintCard-u): groß, denn der freie Platz gibt es her.
 const PART_HINT_U := 3.0 * SUPERSAMPLE
-## Die Karte wächst aus ihrem Platz nach unten in den freien Filz.
+## So hoch darf die Karte über den Reihen werden; sie steht auf der Unterkante und wächst nach oben.
 const PART_HINT_TALL := 2.25
+const PART_HINT_SIZE := Vector2(106.4, 43.4) * SUPERSAMPLE
 var part_hint: HintCard
 
-## Der Platz der Modul-Karten: über der linken Chip-Spalte, so hoch, daß die
-## Karte (PART_HINT_TALL) knapp über dem Cluster endet.
+## Der Platz der Modul-Karten: links über den Reihen, so hoch, daß die Karte knapp über dem
+## Cluster endet.
 func part_hint_slot() -> Rect2:
-	var column := _top_cell_rect(0)
-	var lane_h := column.size.y * PART_HINT_TALL
-	return Rect2(Vector2(column.position.x, cluster_rect.position.y - CLUSTER_LANE_AIR - lane_h),
-		column.size)
+	return Rect2(Vector2(cluster_rect.position.x + CLUSTER_PADDING, cluster_rect.position.y - CLUSTER_LANE_AIR
+		- PART_HINT_SIZE.y * PART_HINT_TALL), PART_HINT_SIZE)
 
 func _seat_part_card(card: HintCard, title: String, body: String, accent: Color) -> Rect2:
 	var slot := part_hint_slot()
 	card.fit_width(slot.size.x, PART_HINT_U)
 	card.show_at(slot, Vector2(size), title, body, accent, PART_HINT_U)
 	card.reset_size()
-	card.position = slot.position
+	card.position = Vector2(slot.position.x, part_hint_lane().end.y - card.size.y)
 	return Rect2(card.position, card.size)
 
 ## Hinweis-Karte eines Steckplatzes.

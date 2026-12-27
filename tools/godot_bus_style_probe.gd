@@ -44,8 +44,7 @@ func _process(_delta: float) -> bool:
 	wait += 1
 	if wait == 1:
 		var card := screen.cluster_rect
-		var buses := screen.combo_bus_xs()
-		var cross := Vector2(buses[buses.size() - 1], screen.combo_rail_ys().y)
+		var cross := Vector2(screen.combo_tap_x(), screen.combo_rail_ys().y)
 		match view:
 			0:
 				_aim(card.grow(90.0))

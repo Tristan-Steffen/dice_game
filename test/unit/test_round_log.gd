@@ -258,17 +258,30 @@ func test_values_label_nennt_nur_die_liegenden_wuerfel() -> void:
 ## hinter der Kombination, Krit-Teile nach den Würfeln - je mit ihrem Steckplatz.
 func test_parts_are_steps_in_scoring_order() -> void:
 	var key := DiceScoring.TWO_KIND
-	var parts := {key: [ComboPart.resistor(), ComboPart.amplifier_tube(), ComboPart.solder_joint()]}
+	var parts := {ComboRows.row_of(key): [ComboPart.series_terminal(), ComboPart.amplifier_tube(), ComboPart.solder_joint()]}
 	var materials: Array[String] = ["", ""]
 	var breakdown := ScoreBreakdown.build(key, _d([5, 5]), _ids([]), false, materials, parts)
 	var steps := RoundLog.flatten(breakdown)
 	var kinds := _kinds(steps)
-	assert_eq(kinds[1], RoundLog.STEP_PART, "der Widerstand direkt hinter der Kombination")
+	assert_eq(kinds[1], RoundLog.STEP_PART, "die Reihenklemme direkt hinter der Kombination")
 	assert_eq(steps[1]["part_slots"], [0])
-	assert_eq(steps[1]["part_key"], key)
+	assert_eq(steps[1]["part_row"], ComboRows.row_of(key))
 	var firing := kinds.find(RoundLog.STEP_FIRING)
 	assert_eq(steps[firing]["part_slots"], [2], "der Lötpunkt blitzt in der Zündung")
 	var crit := kinds.find(RoundLog.STEP_CRIT, firing)
 	assert_gt(crit, firing, "die Röhre schlägt nach den Würfeln ein")
 	assert_eq(steps[crit]["part_slots"], [1])
 	assert_almost_eq(float(steps[crit]["crit_x"]), ComboPartEffects.AMPLIFIER_TUBE_CRIT, 0.0001)
+
+func test_levels_and_half_mult_read_german() -> void:
+	var terminal := ComboPart.series_terminal()
+	terminal.level = 3
+	var solder := ComboPart.solder_joint()
+	solder.level = 2
+	var materials: Array[String] = ["", ""]
+	var breakdown := ScoreBreakdown.build(DiceScoring.TWO_KIND, _d([5, 5]), _ids([]), false, materials, {3: [terminal, solder]})
+	var labels: Array[String] = []
+	for step in RoundLog.flatten(breakdown):
+		labels.append(String(step["label"]))
+	assert_true(labels.any(func(l: String) -> bool: return l.begins_with("Reihenklemme III")))
+	assert_true(labels.any(func(l: String) -> bool: return l.contains("+2,5 Mult")), str(labels))

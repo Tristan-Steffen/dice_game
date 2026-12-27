@@ -1,6 +1,5 @@
 extends GutTest
-## Die STECKPLÄTZE am Tisch (Welle D: nur noch Pins): Modul-Paket im Laden, die Belegung an
-## den drei Plätzen des Chips, der Weg aus pending_parts in einen Platz, Tausch und
+## Die STECKPLÄTZE am Tisch: Modul-Paket im Laden, die Belegung an den Plätzen der Reihe, der Weg aus pending_parts in einen Platz, Tausch und
 ## Umstecken nur im Bearbeitungs-Fenster, die Ware des Schwarzmarkts und das Feld.
 
 var run: GameRun
@@ -9,33 +8,26 @@ func before_each() -> void:
 	run = GameRun.new_run()
 	run.money = 200
 
-func _key(i := 0) -> String:
-	return DiceScoring.HAND_PRIORITY[i]
+## Eine Reihe in ihrer echten Tischgröße und Lage.
+func _view(row := 0) -> ComboRowView:
+	var view := ComboRowView.new()
+	add_child_autofree(view)
+	view.rotation.y = -PI / 2.0
+	view.setup(row, 25.85, 3.36)
+	return view
 
-func _chip(key: String) -> ComboChipView:
-	var chip := ComboChipView.new()
-	chip.combo_key = key
-	add_child_autofree(chip)
-	chip.setup(1.5)
-	return chip
+func _sync(view: ComboRowView) -> void:
+	view.set_sockets(run.parts_of(view.row))
 
-## Ein Chip in seiner echten Tischgröße und Lage (37,5 Display-px je Welt, Modell-X = Welt+Z).
-func _real_chip(key: String) -> ComboChipView:
-	var chip := ComboChipView.new()
-	chip.combo_key = key
-	add_child_autofree(chip)
-	chip.rotation.y = -PI / 2.0
-	chip.setup(TableScreen.CELL_SIZE.y / 37.5)
-	return chip
-
-func _sync(chip: ComboChipView) -> void:
-	chip.set_sockets(run.parts_of(chip.combo_key))
+func _plug(part: ComboPart, row: int, slot: int) -> void:
+	run.stash_part(part)
+	assert_true(run.install_pending_part(row, slot))
 
 func _fill_every_socket() -> void:
-	for key: String in DiceScoring.HAND_PRIORITY:
-		for slot in run.socket_count(key):
-			run.stash_part(ComboPart.resistor())
-			run.install_pending_part(key, slot)
+	for row in ComboRows.ROWS:
+		for slot in run.socket_count(row):
+			run.stash_part(ComboPart.series_resistor())
+			run.install_pending_part(row, slot)
 
 # --- Der Laden ------------------------------------------------------------------
 
@@ -49,143 +41,189 @@ func test_the_shop_can_lay_out_a_module_pack() -> void:
 	assert_true(seen, "die Modul-Bahn trägt Modul-Pakete")
 
 func test_the_module_has_one_size_everywhere() -> void:
-	assert_eq(ComboPartBody.SIDE, ComboPartBody.HULL.x, "die lange Kante des Pins")
-	var chip := _real_chip(_key())
-	run.stash_part(ComboPart.capacitor())
-	run.install_pending_part(chip.combo_key, 0)
-	_sync(chip)
-	assert_almost_eq(chip.pin_body(0).global_basis.get_scale().x, 1.0, 0.001, "am Chip in seiner einen Größe")
+	assert_eq(ComboPartBody.SIDE, maxf(ComboPartBody.HULL.x, ComboPartBody.HULL.y), "die lange Kante")
+	var view := _view()
+	_plug(ComboPart.relay(), 0, 0)
+	_sync(view)
+	assert_almost_eq(view.slot_body(0).global_basis.get_scale().x, 1.0, 0.001, "in der Reihe in seiner einen Größe")
 
 # --- Die Plätze ------------------------------------------------------------------
 
-func test_the_chip_shows_the_socket_layout() -> void:
-	var key := _key()
-	var chip := _chip(key)
-	_sync(chip)
-	assert_eq(chip.socket_count(), GameRun.SOCKETS_PER_COMBO, "drei freie Plätze")
-	for slot in chip.socket_count():
-		assert_null(chip.socket_part(slot))
-	run.stash_part(ComboPart.capacitor())
-	run.install_pending_part(key, 1)
-	_sync(chip)
-	assert_eq(chip.socket_part(1), run.parts_of(key)[1], "der Chip zeigt die Instanz")
-	assert_null(chip.socket_part(0))
+func test_every_row_shows_its_slots() -> void:
+	for row in ComboRows.ROWS:
+		var view := _view(row)
+		_sync(view)
+		assert_eq(view.socket_count(), ComboRows.slots_of(row))
+		for slot in view.socket_count():
+			assert_null(view.socket_part(slot))
+			assert_null(view.slot_body(slot), "leer: der freie Platz")
+		assert_eq(view.find_child("Blende", true, false) == null, ComboRows.slots_of(row) == ComboRows.SLOTS.max(),
+			"die Blende schließt, was an Plätzen fehlt")
 
-func test_the_three_places_lie_at_the_right_edge() -> void:
-	var chip := _real_chip(_key())
-	_sync(chip)
-	for slot in chip.socket_count():
-		var at := chip.to_local(chip.pin_world(slot))
-		assert_almost_eq(at.y, 0.0, 0.001, "der Platz liegt auf dem Tisch")
-		assert_almost_eq(at.x, chip.seam_x() + ComboChipView.BAY_AIR + ComboPartBody.HULL.x * 0.5, 0.001,
-			"das Modul setzt an der Naht an")
-		assert_almost_eq(chip.seam_x() + ComboChipView.BAY, chip.half_length(), 0.0001, "der Block füllt das Fach")
-	assert_gt(chip.row_z(1) - chip.row_z(0) - ComboPartBody.HULL.y, 0.0, "die Module berühren sich nicht")
-	assert_lt(chip.row_z(0) - ComboPartBody.HULL.y * 0.5 - chip._z_shift, 0.0, "oben")
-	assert_gt(chip.row_z(0) - ComboPartBody.HULL.y * 0.5,
-		chip._z_shift - ComboChipView.BODY_WIDTH * chip._s * 0.5, "und noch vor der Gehäusekante")
+func test_the_row_shows_the_instance_of_the_run() -> void:
+	var view := _view()
+	_plug(ComboPart.relay(), 0, 4)
+	_sync(view)
+	assert_eq(view.socket_part(4), run.parts_of(0)[4], "auch der fünfte Platz")
+	assert_eq(view.slot_body(4).part, run.parts_of(0)[4])
+	assert_null(view.socket_part(0))
 
-func test_a_plugged_module_is_its_pin() -> void:
-	var key := _key()
-	var chip := _chip(key)
-	run.stash_part(ComboPart.capacitor())
-	run.install_pending_part(key, 2)
-	_sync(chip)
-	var pin := chip.pin_body(2)
-	assert_eq(pin.position, Vector3.ZERO, "der Pin steht auf seinem Platz")
-	chip.play_plug(2)
-	assert_gt(pin.position.y, 0.0, "der Einbau fährt von oben hinein")
-	await wait_seconds(ComboChipView.PLUG_TIME + 0.1)
-	assert_almost_eq(pin.position.y, 0.0, 0.001, "und steckt")
+func test_the_slots_start_at_the_same_edge_in_every_row() -> void:
+	for row in ComboRows.ROWS:
+		var view := _view(row)
+		assert_almost_eq(view.slot_center(0).x, _view(0).slot_center(0).x, 0.0001)
+		for slot in view.socket_count():
+			var at := view.to_local(view.slot_world(slot))
+			assert_almost_eq(at.y, 0.0, 0.001, "der Platz liegt auf dem Tisch")
+			assert_gt(at.x - ComboPartBody.HULL.x * 0.5, view.seam_x(), "rechts der Anzeige")
+			assert_lt(at.x + ComboPartBody.HULL.x * 0.5, 25.85 * 0.5, "im Gehäuse")
+	assert_gt(ComboRowView.PITCH, ComboPartBody.HULL.x, "die Module berühren sich nicht")
+	assert_lt(ComboPartBody.HULL.y, 3.36, "und passen in die Tiefe der Reihe")
 
-func test_the_pick_bodies_name_their_socket() -> void:
-	var key := _key(2)
-	var chip := _chip(key)
-	_sync(chip)
-	var picks: Array = []
-	for body in chip.find_children("*", "StaticBody3D", true, false):
-		assert_eq(body.collision_layer, ComboChipView.SOCKET_PICK_LAYER)
-		picks.append(ComboChipView.pick_of(body))
-	assert_eq(picks.size(), GameRun.SOCKETS_PER_COMBO + 1, "je Platz einer, dazu der Chip")
-	for pick: Dictionary in picks:
-		assert_eq(pick["key"], key)
-	assert_true(picks.any(func(p: Dictionary) -> bool: return p["slot"] == -1), "der Chip selbst")
+func test_a_module_stands_upright_in_the_picture() -> void:
+	var view := _view()
+	_plug(ComboPart.relay(), 0, 0)
+	_sync(view)
+	assert_almost_eq(view.slot_body(0).global_basis.x.x, 1.0, 0.001, "lokal +X zeigt Bild-oben")
+
+func test_a_plugged_module_drops_onto_its_place() -> void:
+	var view := _view()
+	_plug(ComboPart.relay(), 0, 2)
+	_sync(view)
+	var body := view.slot_body(2)
+	assert_eq(body.position, Vector3.ZERO, "es steht auf seinem Platz")
+	view.play_plug(2)
+	assert_gt(body.position.y, 0.0, "der Einbau fährt von oben hinein")
+	await wait_seconds(ComboRowView.PLUG_TIME + 0.1)
+	assert_almost_eq(body.position.y, 0.0, 0.001, "und steckt")
+
+func test_a_merge_brings_a_new_body() -> void:
+	var view := _view()
+	_plug(ComboPart.relay(), 0, 0)
+	_sync(view)
+	var before := view.slot_body(0)
+	run.stash_part(ComboPart.relay())
+	assert_true(run.install_pending_part(0, 0))
+	_sync(view)
+	assert_ne(view.slot_body(0), before, "ein neues Exemplar, ein neuer Körper")
+	assert_eq(view.slot_body(0).part.level, 2)
+	assert_eq(view.slot_body(0).part, run.parts_of(0)[0])
+
+func test_the_same_layout_keeps_its_bodies() -> void:
+	var view := _view()
+	_plug(ComboPart.relay(), 0, 0)
+	_sync(view)
+	var before := view.slot_body(0)
+	_sync(view)
+	assert_eq(view.slot_body(0), before)
+
+func test_the_pick_bodies_name_line_and_slot() -> void:
+	var slots := 0
+	for row in ComboRows.ROWS:
+		var view := _view(row)
+		var lines: Array[String] = []
+		for body in view.find_children("*", "StaticBody3D", true, false):
+			assert_eq(body.collision_layer, ComboRowView.PICK_LAYER)
+			var pick := ComboRowView.pick_of(body)
+			assert_eq(pick["row"], row)
+			if int(pick["slot"]) < 0:
+				lines.append(pick["key"])
+			else:
+				slots += 1
+				assert_eq(pick["key"], "", "ein Platz nennt keine Kombination")
+		assert_eq(lines, ComboRows.keys_of(row), "je Zeile ihre Kombination")
+	assert_eq(slots, 14)
+	assert_eq(ComboRowView.pick_of(null), {})
+
+func test_a_ray_finds_every_line_and_every_slot() -> void:
+	var rows := Node3D.new()
+	add_child_autofree(rows)
+	var views: Array[ComboRowView] = []
+	for row in ComboRows.ROWS:
+		var view := _view(row)
+		view.position.x = -float(row) * 3.78
+		views.append(view)
+	await wait_physics_frames(3)
+	var space := rows.get_world_3d().direct_space_state
+	for view in views:
+		for slot in range(-ComboRowView.LINES, view.socket_count()):
+			var at := view.slot_world(slot) if slot >= 0 \
+				else view.to_global(Vector3(-6.0, 0.0, ComboRowView.line_z(slot + ComboRowView.LINES, 3.36)))
+			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP * 20.0,
+				at + Vector3.DOWN, ComboRowView.PICK_LAYER))
+			var want := {"row": view.row, "slot": maxi(slot, -1),
+				"key": "" if slot >= 0 else ComboRows.keys_of(view.row)[slot + ComboRowView.LINES]}
+			assert_eq(ComboRowView.pick_of(hit.get("collider")), want)
 
 func test_beckon_marks_free_and_swappable_sockets() -> void:
-	var key := _key()
-	var chip := _chip(key)
-	run.stash_part(ComboPart.resistor())
-	run.install_pending_part(key, 0)
-	_sync(chip)
-	chip.set_socket_beckon(true, false)
-	assert_false(chip.socket_beckons(0), "belegt ruft nur im Bearbeitungs-Fenster")
-	assert_true(chip.socket_beckons(1))
-	chip.set_socket_beckon(true, true)
-	assert_true(chip.socket_beckons(0))
+	var view := _view()
+	_plug(ComboPart.series_resistor(), 0, 0)
+	_sync(view)
+	view.set_socket_beckon(true, false)
+	assert_false(view.socket_beckons(0), "belegt ruft nur im Bearbeitungs-Fenster")
+	assert_true(view.socket_beckons(4))
+	assert_false(view.socket_beckons(5), "einen sechsten Platz gibt es nicht")
+	view.set_socket_beckon(true, true)
+	assert_true(view.socket_beckons(0))
 
-func test_beckon_and_hover_light_the_frame_of_a_place() -> void:
-	var chip := _real_chip(_key())
-	_sync(chip)
-	var rest := chip.frame_color(0)
-	chip.set_socket_beckon(true, false)
-	assert_eq(chip.frame_color(0), ComboChipView.SOCKET_BECKON_COLOR, "der freie Platz ruft")
-	chip.set_socket_hover(0)
-	assert_eq(chip.frame_color(0), ComboChipView.SOCKET_HOVER_COLOR, "der Zeiger säumt golden")
-	chip.set_socket_hover(-1)
-	chip.set_socket_beckon(false, false)
-	assert_eq(chip.frame_color(0), rest)
+func test_beckon_and_hover_light_the_rim_of_a_place() -> void:
+	var view := _view()
+	_sync(view)
+	assert_eq(view.rim_color(0), Color.BLACK, "in Ruhe ist der Rand fort")
+	view.set_socket_beckon(true, false)
+	assert_eq(view.rim_color(0), ComboRowView.BECKON_COLOR, "der freie Platz ruft")
+	view.set_socket_hover(0)
+	assert_eq(view.rim_color(0), ComboRowView.HOVER_COLOR, "der Zeiger säumt golden")
+	view.set_socket_hover(-1)
+	view.set_socket_beckon(false, false)
+	assert_eq(view.rim_color(0), Color.BLACK)
 
 # --- Der EINBAU ------------------------------------------------------------------
 
-func test_a_tap_on_the_chip_takes_its_first_free_socket() -> void:
-	var key := _key()
-	run.stash_part(ComboPart.resistor())
-	run.install_pending_part(key, 0)
-	run.stash_part(ComboPart.coil())
-	var target := run.install_target(key, -1, false)
-	assert_eq(target, 1, "der Chip gibt seinen ersten freien Platz")
-	assert_true(run.install_pending_part(key, target))
+func test_a_tap_on_the_line_takes_the_first_free_socket() -> void:
+	_plug(ComboPart.series_resistor(), 0, 0)
+	run.stash_part(ComboPart.starter())
+	var target := run.install_target(0, -1, false)
+	assert_eq(target, 1, "die Reihe gibt ihren ersten freien Platz")
+	assert_true(run.install_pending_part(0, target))
 	assert_true(run.pending_parts.is_empty())
-	assert_eq(run.parts_of(key)[1].id, ComboPart.COIL)
+	assert_eq(run.parts_of(0)[1].id, ComboPart.STARTER)
 
 func test_an_occupied_socket_swaps_only_in_the_edit_window() -> void:
-	var key := _key()
-	run.stash_part(ComboPart.resistor())
-	run.install_pending_part(key, 0)
-	run.stash_part(ComboPart.capacitor())
-	assert_eq(run.install_target(key, 0, false), -1, "mitten in der Runde kein Tausch")
-	assert_eq(run.install_target(key, 1, false), 1, "ein freier Platz geht immer")
-	assert_eq(run.install_target(key, 0, true), 0, "im Laden tauscht der Tipp")
-	run.install_pending_part(key, 0)
-	assert_eq(run.parts_of(key)[0].id, ComboPart.CAPACITOR)
-	assert_eq(run.pending_parts[0].id, ComboPart.RESISTOR, "das alte wird der nächste Einbau")
+	_plug(ComboPart.series_resistor(), 0, 0)
+	run.stash_part(ComboPart.relay())
+	assert_eq(run.install_target(0, 0, false), -1, "mitten in der Runde kein Tausch")
+	assert_eq(run.install_target(0, 1, false), 1, "ein freier Platz geht immer")
+	assert_eq(run.install_target(0, 0, true), 0, "im Laden tauscht der Tipp")
+	run.install_pending_part(0, 0)
+	assert_eq(run.parts_of(0)[0].id, ComboPart.RELAY)
+	assert_eq(run.pending_parts[0].id, ComboPart.SERIES_RESISTOR, "das alte wird der nächste Einbau")
 
 func test_a_full_table_waits_outside_the_edit_window() -> void:
 	_fill_every_socket()
-	run.pending_parts.append(ComboPart.capacitor())
+	run.pending_parts.append(ComboPart.relay())
 	assert_false(run.can_install_pending(false), "ohne Platz hält der Einbau niemanden fest")
 	assert_true(run.can_install_pending(true), "im Laden geht es per Tausch")
 
 # --- UMSTECKEN -------------------------------------------------------------------
 
-func test_moving_a_part_reaches_both_chips() -> void:
-	var a := _chip(_key(0))
-	var b := _chip(_key(1))
-	run.stash_part(ComboPart.relay())
-	run.install_pending_part(a.combo_key, 0)
+func test_moving_a_part_reaches_both_rows() -> void:
+	var a := _view(0)
+	var b := _view(1)
+	_plug(ComboPart.relay(), 0, 0)
 	_sync(a)
 	_sync(b)
 	a.set_socket_lifted(0)
 	assert_eq(a.socket_lifted(), 0, "in der Hand zeigt der Platz leer")
-	assert_false(a.pin_body(0).visible)
-	assert_false(run.move_part(a.combo_key, 0, b.combo_key, 2, false), "außerhalb des Fensters nichts")
-	assert_true(run.move_part(a.combo_key, 0, b.combo_key, 2, true))
+	assert_false(a.slot_body(0).visible)
+	assert_false(run.move_part(0, 0, 1, 2, false), "außerhalb des Fensters nichts")
+	assert_true(run.move_part(0, 0, 1, 2, true))
 	a.set_socket_lifted(-1)
 	_sync(a)
 	_sync(b)
 	assert_null(a.socket_part(0))
 	assert_eq(b.socket_part(2).id, ComboPart.RELAY)
-	assert_not_null(b.pin_body(2))
+	assert_not_null(b.slot_body(2))
 
 # --- Der SCHWARZMARKT ------------------------------------------------------------
 
@@ -216,171 +254,76 @@ func test_a_secret_part_offer_lies_as_a_pin_and_sells() -> void:
 	assert_eq(bought.size(), 1, "und meldet sein Licht")
 	assert_eq(run.pending_parts[0].id, part.id)
 
+func test_a_full_table_sells_a_part_only_in_the_edit_window() -> void:
+	run.storage_rows = 4
+	run.energy = run.energy_cap()
+	_fill_every_socket()
+	run.secret_stock[0] = run._secret_part_offer()
+	var view := SecretShopView.new()
+	add_child_autofree(view)
+	view.size = SecretShopView.UNITS * 37.5
+	view.run = run
+	assert_eq(view.bay_state(0)["state"], SecretShopView.STATE_BLOCKED)
+	assert_eq(SecretShopView.blocked_tag(GameRun.KIND_PART), "STECKPLÄTZE VOLL")
+	assert_string_contains(view.bay_info(0)["body"], SecretShopView.PART_LOCKED_NOTE)
+	view.buy_offer(0)
+	assert_true(run.pending_parts.is_empty(), "gesperrt wird nichts gebucht")
+	view.parts_editable = true
+	assert_eq(view.bay_state(0)["state"], SecretShopView.STATE_AFFORD)
+	assert_string_contains(view.bay_info(0)["body"], SecretShopView.PART_FULL_NOTE, "der Verlust steht vor dem Kauf da")
+	view.buy_offer(0)
+	assert_eq(run.pending_parts.size(), 1)
+	assert_true(run.install_loses_displaced(0))
+
 # --- Die Wertung ---------------------------------------------------------------
 
 func test_a_scoring_part_flashes_its_place_and_fades() -> void:
-	var key := _key()
-	run.stash_part(ComboPart.amplifier_tube())
-	run.install_pending_part(key, 1)
-	var chip := _chip(key)
-	_sync(chip)
-	var pin := chip.pin_body(1)
-	var rest := chip.tile_energy(1)
-	chip.flash_socket(1, 2.0)
+	_plug(ComboPart.amplifier_tube(), 0, 1)
+	var view := _view()
+	_sync(view)
+	var body := view.slot_body(1)
+	view.flash_socket(1, 2.0)
 	await wait_frames(2)
-	assert_gt(pin.flash_level(), 0.5, "der Pin leuchtet auf")
-	assert_gt(chip.socket_flash(1), 0.5, "und sein Rahmen mit")
-	assert_gt(chip.tile_energy(1), rest, "und die Kachel")
-	assert_gt(pin.scale.x, 1.0, "der Krit-Schlag poppt")
+	assert_gt(body.flash_level(), 0.5, "das Modul leuchtet auf")
+	assert_gt(view.socket_flash(1), 0.5, "und sein Rand mit")
+	assert_eq(view.rim_color(1), body.part.tint())
+	assert_gt(body.scale.x, 1.0, "der Krit-Schlag poppt")
 	await wait_seconds(ComboPartBody.FLASH_TIME * 2.0 + 0.2)
-	assert_almost_eq(pin.flash_level(), 0.0, 0.001, "und klingt ab")
-	assert_almost_eq(pin.scale.x, 1.0, 0.001)
+	assert_almost_eq(body.flash_level(), 0.0, 0.001, "und klingt ab")
+	assert_almost_eq(body.scale.x, 1.0, 0.001)
+	assert_eq(view.rim_color(1), Color.BLACK)
 
 func test_flashing_an_empty_or_foreign_socket_is_harmless() -> void:
-	var chip := _chip(_key())
-	_sync(chip)
-	chip.flash_socket(0)
-	chip.flash_socket(99)
-	chip.flash_socket(-1)
+	var view := _view()
+	_sync(view)
+	view.flash_socket(0)
+	view.flash_socket(99)
+	view.flash_socket(-1)
 	await wait_frames(2)
-	assert_gt(chip.socket_flash(0), 0.0, "ein leerer Platz blitzt nur am Rahmen")
-	assert_eq(chip.socket_flash(99), 0.0)
-
-func test_the_spotlight_pulse_has_a_truthful_name() -> void:
-	var screen: TableScreen = autofree(TableScreen.new())
-	assert_true(screen.has_method("play_combo_pulse"))
-	assert_false(screen.has_method("play_overclock_pulse"), "das Übertakten ist tot")
-	var chip: ComboChipView = autofree(ComboChipView.new())
-	assert_true(chip.has_method("play_arrival_flash"))
-	assert_false(chip.has_method("play_upgrade_flash"))
-
-# --- Der Chip: Anzeige und Fächer -----------------------------------------------
-
-func test_the_display_lies_left_and_the_places_right() -> void:
-	var chip := _real_chip(_key())
-	_sync(chip)
-	var half := chip.half_length()
-	assert_gt(chip.display_right(), -half + 4.0, "die Anzeige hat Platz für Name und Wertung")
-	assert_lt(chip.display_right(), chip.seam_x(), "die Anzeige endet vor der Naht")
-	assert_almost_eq(chip._s * ComboChipView.BODY_DISPLAY + ComboChipView.BAY, half * 2.0, 0.0001)
-	assert_almost_eq(ComboChipView.BAY / (half * 2.0), 0.25, 0.03, "die Fächer sind das rechte Viertel")
-	for wall in ["Holm0", "Holm1", "Steg0", "Steg1"]:
-		assert_not_null(chip.find_child(wall, true, false), wall)
-	assert_null(chip.find_child("Endkappe", true, false), "keine Endkappe mehr")
-	assert_null(chip.find_child("Sockets", true, false), "keine Sockelzone mehr")
-	assert_null(chip.find_child("Leitung_0", true, false), "keine Leitungen mehr")
-	assert_false(chip.has_method("set_extended"), "der Chip fährt nicht mehr aus")
-
-func test_the_chip_shows_only_the_current_value() -> void:
-	var chip := _real_chip(_key())
-	var cell := ComboCellView.new()
-	add_child_autofree(cell)
-	cell.combo_name = "Paar"
-	cell.set_score(25, 2, Vector2i(10, 2))
-	chip.sync_cell(cell)
-	assert_eq(chip._points_label.text, "25")
-	assert_eq(chip._mult_label.text, "×2")
-	assert_null(chip.find_child("BaseLabel", true, false), "kein Grundwert daneben")
-	assert_lt(chip._mult_label.position.x, chip.display_right(), "in der Anzeige")
+	assert_gt(view.socket_flash(0), 0.0, "ein leerer Platz blitzt nur am Rand")
+	assert_eq(view.socket_flash(99), 0.0)
 
 func test_a_resting_module_glows_bright_and_flashes_full() -> void:
-	var key := _key()
-	run.stash_part(ComboPart.capacitor())
-	run.install_pending_part(key, 0)
-	var chip := _real_chip(key)
-	_sync(chip)
-	var pin := chip.pin_body(0)
-	assert_true(pin.resting())
-	assert_almost_eq(pin.light_energy(), ComboPartBody.WINDOW_ENERGY * ComboPartBody.REST_SHARE, 0.001)
-	chip.flash_socket(0)
+	_plug(ComboPart.relay(), 0, 0)
+	var view := _view()
+	_sync(view)
+	var body := view.slot_body(0)
+	assert_true(body.resting())
+	assert_almost_eq(body.light_energy(), ComboPartBody.LIGHT_ENERGY * ComboPartBody.REST_SHARE, 0.001)
+	view.flash_socket(0)
 	await wait_frames(1)
-	assert_gt(pin.light_energy(), ComboPartBody.WINDOW_ENERGY, "feuernd voll")
+	assert_gt(body.light_energy(), ComboPartBody.LIGHT_ENERGY, "feuernd voll")
 
-func test_the_gold_rule_spares_the_places() -> void:
-	var key := _key()
-	run.stash_part(ComboPart.capacitor())
-	run.install_pending_part(key, 0)
-	var chip := _real_chip(key)
-	_sync(chip)
-	var frame_before := chip.frame_color(1)
-	var tile_before := chip.tile_color(0)
-	var pin_before := chip.pin_body(0).light_energy()
-	chip.set_glow(1.0)
-	assert_eq(chip.frame_color(1), frame_before, "Rahmen bleiben")
-	assert_eq(chip.tile_color(0), tile_before, "Kacheln bleiben")
-	assert_eq(chip.pin_body(0).light_energy(), pin_before, "Modul-Pins bleiben")
-	assert_eq(chip._epoxy_material.emission, chip.EPOXY_ALBEDO.lerp(ComboChipView.HIGHLIGHT_COLOR, 1.0),
-		"das Gehäuse samt Holmen geht ins Gold")
-
-func test_each_tile_carries_its_module_colour() -> void:
-	var key := _key()
-	run.stash_part(ComboPart.resistor())
-	run.install_pending_part(key, 0)
-	run.stash_part(ComboPart.high_voltage_tube())
-	run.install_pending_part(key, 2)
-	var chip := _real_chip(key)
-	_sync(chip)
-	assert_eq(chip.tile_color(0), ComboPart.resistor().tint(), "die Kachel trägt die Modulfarbe")
-	assert_eq(chip.tile_color(2), ComboPart.high_voltage_tube().tint())
-	assert_gt(chip.tile_energy(0), chip.tile_energy(1), "ein leerer Platz bleibt dunkel")
-	chip.set_throttled(true)
-	assert_lt(chip.tile_energy(0), 0.2, "gedrosselt sind die Kacheln aus")
-	assert_true(chip.pin_body(0).dimmed(), "und die Pins dunkel")
-
-func test_the_body_mesh_is_compacted_without_distortion() -> void:
-	assert_eq(ComboChipView.stretched_x(-40.0, 10.0), -30.0, "links rückt alles voll")
-	assert_eq(ComboChipView.stretched_x(40.0, 10.0), 40.0, "rechts bleibt alles")
-	assert_almost_eq(ComboChipView.stretched_x(0.0, 10.0), 5.0, 0.0001, "die Mitte staucht")
-	var chip := _real_chip(_key())
-	var body := chip.find_child("Body", true, false) as MeshInstance3D
-	var box := chip.global_transform.affine_inverse() * body.global_transform * body.get_aabb()
-	assert_almost_eq(box.position.x, -chip.half_length(), 0.05, "der Anzeige-Teil beginnt links")
-	assert_almost_eq(box.end.x, chip.seam_x(), 0.05, "und endet an der Naht")
-	var pins := chip.find_child("Pins", true, false) as MeshInstance3D
-	assert_lt(pins.get_aabb().end.x, body.get_aabb().get_center().x, "die rechten glb-Pins sind fort - dort stehen die Fächer")
-
-func test_every_place_shows_its_module_or_the_empty_place() -> void:
-	var key := _key()
-	var chip := _real_chip(key)
-	_sync(chip)
-	for slot in GameRun.SOCKETS_PER_COMBO:
-		assert_null(chip.pin_body(slot), "leer: der freie Platz")
-	run.stash_part(ComboPart.counter_part())
-	run.install_pending_part(key, 1)
-	_sync(chip)
-	var pin := chip.pin_body(1)
-	assert_not_null(pin)
-	assert_eq(pin.part, run.parts_of(key)[1], "der Pin IST das Modul")
-	var top := chip.to_local(chip.pin_world(0))
-	var bottom := chip.to_local(chip.pin_world(2))
-	assert_lt(top.z, bottom.z, "Platz 0 = oberer Pin, 2 = unterer")
-	chip.set_socket_lifted(1)
-	assert_false(pin.visible, "in der Hand zeigt der Platz leer")
-
-func test_the_pin_reads_the_state_of_its_chip() -> void:
-	var key := _key()
-	run.stash_part(ComboPart.counter_part())
-	run.install_pending_part(key, 0)
-	run.parts_of(key)[0].counter = 4
-	var chip := _real_chip(key)
-	_sync(chip)
-	var pin := chip.pin_body(0)
-	assert_eq(pin.digits_text(), "005")
-	chip.set_part_context({"first_hand": false})
-	assert_false(bool(pin.state().get("first_hand", true)), "der Kontext erreicht den Pin")
-
-func test_pin_offsets_center_the_tips_in_the_cell() -> void:
-	var cell := TableScreen.CELL_SIZE
-	var tip: float = ComboChipView.pin_offsets_px(cell)["tip_dx"]
-	assert_lt(tip, cell.x * 0.5, "die Pin-Spitzen bleiben in der Zelle")
-	assert_gt(tip, cell.x * 0.5 - 8.0, "und füllen sie fast")
-	var ppw := ComboChipView.px_per_world(cell)
-	assert_almost_eq(ppw, 37.5, 0.05, "der echte Tisch")
-	var chip := _real_chip(_key())
-	var left_tip := -chip.half_length() - (ComboChipView.MODEL_LENGTH - ComboChipView.BODY_LENGTH) * 0.5 * chip._s
-	var right_tip := chip.seam_x() + ComboChipView.BAY_AIR + ComboPartBody.HULL.x
-	assert_almost_eq((right_tip - left_tip) * ppw, tip * 2.0, 0.5, "Spanne Pin zu Pin")
-	assert_almost_eq((left_tip + right_tip) * 0.5, -chip.origin_offset(), 0.001, "die Zelle zentriert die Spitzen")
+func test_the_module_reads_the_state_of_its_row() -> void:
+	_plug(ComboPart.counter_part(), 0, 0)
+	_plug(ComboPart.series_terminal(), 0, 1)
+	run.parts_of(0)[0].counter = 4
+	var view := _view()
+	_sync(view)
+	assert_eq(view.slot_body(0).digits_text(), "005")
+	assert_eq(view.slot_body(1).lit_state_parts(), 2, "die Reihenklemme zählt die Module der Reihe")
+	view.set_part_context({"first_hand": false})
+	assert_false(bool(view.slot_body(0).state().get("first_hand", true)), "der Kontext erreicht das Modul")
 
 # --- Das Feld des Clusters ------------------------------------------------------------------
 
@@ -403,27 +346,22 @@ func test_the_card_stands_flush_left_with_the_slot_machines() -> void:
 	var screen := _screen()
 	var pit := Rect2(1801.5, 1304.8, 1071.0, 570.0)
 	screen.place_combo_cluster(Vector2(1000, 1500), pit)
-	assert_false(screen.has_method("set_cluster_extended"), "EIN Layout")
-	var key: String = DiceScoring.HAND_PRIORITY[2]
-	var cell := screen.combo_cells[key] as ComboCellView
-	var tip: float = ComboChipView.pin_offsets_px(TableScreen.CELL_SIZE)["tip_dx"]
 	assert_almost_eq(screen.cluster_rect.position.x, screen.cluster_anchor_rect.position.x, 0.01,
 		"Kartenrand links bündig mit den Automaten")
-	assert_lte(cell.position.x + cell.size.x * 0.5 + tip, pit.position.x - TableScreen.PIT_SIDE_GAP + 0.01,
-		"Pin-Spitzen nie näher an der Grube als die Fuge")
 	assert_gt(screen.cluster_rect.position.x, 0.0, "nichts über den linken Rand")
 	assert_lte(screen.cluster_rect.end.y, pit.end.y + TableScreen.CLUSTER_PADDING + 0.01, "nichts unter die Grube")
-	var paths := screen.wiring_paths_to_cell(2)
-	assert_false(paths.is_empty())
-	assert_almost_eq(paths[0][paths[0].size() - 1].x, cell.position.x + cell.size.x * 0.5 - tip, 0.01,
-		"die Kometen fahren die Pins an")
+	for rect in screen.combo_row_rects():
+		assert_lte(rect.end.x, pit.position.x - TableScreen.PIT_SIDE_GAP + 0.01, "nie näher an der Grube als die Fuge")
+		assert_true(rect.position.y >= pit.position.y and rect.end.y <= pit.end.y, "so hoch wie die Grube")
 
-## Zwischen zwei Spalten steht die Sammelschiene frei zwischen Modul-Pin und linkem Pin.
-func test_the_column_gap_holds_pin_and_bus() -> void:
+func test_the_rows_share_the_field_without_touching() -> void:
 	var screen := _screen()
 	screen.place_combo_cluster(Vector2(1000, 1500), Rect2(1801.5, 1304.8, 1071.0, 570.0))
-	var a := screen.combo_cells[DiceScoring.HAND_PRIORITY[0]] as ComboCellView
-	var b := screen.combo_cells[DiceScoring.HAND_PRIORITY[1]] as ComboCellView
-	var tip: float = ComboChipView.pin_offsets_px(TableScreen.CELL_SIZE)["tip_dx"]
-	var free := (b.position.x + b.size.x * 0.5 - tip) - (a.position.x + a.size.x * 0.5 + tip)
-	assert_gt(free, TableScreen.COMBO_WIRING_WIDTH + 8.0, "die Schiene steht frei zwischen den Spitzen")
+	var rects := screen.combo_row_rects()
+	assert_eq(rects.size(), ComboRows.ROWS)
+	for i in range(1, rects.size()):
+		assert_gt(rects[i].position.y, rects[i - 1].end.y)
+		assert_eq(rects[i].size, rects[0].size, "alle gleich lang und tief")
+	for key: String in DiceScoring.HAND_PRIORITY:
+		var cell: ComboCellView = screen.combo_cells[key]
+		assert_true(rects[ComboRows.row_of(key)].grow(1.0).encloses(Rect2(cell.position, cell.size)), "%s liegt in seiner Reihe" % key)

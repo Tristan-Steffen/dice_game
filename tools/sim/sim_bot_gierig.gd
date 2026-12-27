@@ -317,16 +317,20 @@ func pick_cards(_sim, choice: PackChoice) -> Array:
 	order.sort_custom(func(a, b): return _option_value(choice.options[a]) > _option_value(choice.options[b]))
 	return order.slice(0, choice.picks)
 
-## In die meistgenommene Kombination mit freiem Platz; sonst verwerfen bzw. liegen lassen.
-func install_module(sim, _part_index: int) -> Dictionary:
+## Auf einen Zwilling, sonst in die Reihe der meistgenommenen Kombination mit freiem Platz; sonst
+## verwerfen bzw. liegen lassen.
+func install_module(sim, part_index: int) -> Dictionary:
 	var run: GameRun = sim.run
+	var twins := run.merge_targets(run.pending_parts[part_index])
+	if not twins.is_empty():
+		return {"row": twins[0].x, "slot": twins[0].y}
 	var keys: Array = DiceScoring.HAND_PRIORITY.duplicate()
 	keys.sort_custom(func(a, b): return int(combo_takes.get(a, 0)) > int(combo_takes.get(b, 0)))
 	for key in keys:
-		var sockets := run.parts_of(String(key))
-		for slot in sockets.size():
-			if sockets[slot] == null:
-				return {"key": String(key), "slot": slot}
+		var row := ComboRows.row_of(String(key))
+		var slot := run.first_free_socket(row)
+		if slot >= 0:
+			return {"row": row, "slot": slot}
 	return {}
 
 static func _option_value(card: Pack) -> float:
@@ -414,7 +418,7 @@ func secret_buys(sim) -> Dictionary:
 				if not run.owned_pool.all(func(d): return d.essence_id != ""):
 					return {"action": "buy", "index": i}
 			GameRun.KIND_PART:
-				if run.parts_room():
+				if not run.secret_part_blocked(offer):
 					return {"action": "buy", "index": i}
 			GameRun.KIND_POWERBANK:
 				bank = i

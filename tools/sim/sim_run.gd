@@ -457,9 +457,7 @@ func _book_share(result: Dictionary, defs: Array, faces: Array) -> void:
 	for p: Dictionary in breakdown.get("part_steps", []):
 		var nb := float(p.get("base_after", base))
 		var nm := float(p.get("mult_after", mult))
-		var source := "combination:" + String(p.get("key", key)) if bool(p.get("activated", false)) \
-			else "module:" + String(p.get("part_id", ""))
-		_add_share(source, nb - base, nm - mult)
+		_add_share("module:" + String(p.get("part_id", "")), nb - base, nm - mult)
 		base = nb
 		mult = nm
 	for die_step: Dictionary in breakdown.get("die_steps", []):
@@ -705,7 +703,7 @@ func _install_modules() -> bool:
 			else:
 				index += 1
 			continue
-		if not run.install_pending_part_at(index, String(place["key"]), int(place["slot"])):
+		if not run.install_pending_part_at(index, int(place["row"]), int(place["slot"])):
 			_fail("Einbau %s verweigert" % part.id)
 			return false
 		_take("module", part.id)

@@ -37,18 +37,18 @@ const ROW_GAP := 0.6
 ## Das Fach des BIBLIOTHEKS-SCHIRMS: ohne Schild, zwischen Würfeln und Modulen.
 const SCREEN := "SCHIRM"
 const ROWS := [
-	{"depth": 7.4, "cells": [["CHARMS", 1.0]]},
+	{"depth": 10.3, "cells": [["CHARMS", 0.36], ["CHIPS", 0.64]]},
 	{"depth": 15.2, "head": 2.4, "cells": [["PAKETE", 1.0]]},
 	{"depth": 17.7, "cells": [["WÜRFEL", 1.0]]},
 	{"depth": 5.6, "bare": true, "cells": [[SCREEN, 1.0]]},
-	{"depth": 10.4, "cells": [["CHIPS", 0.58], ["MODULE", 0.42]]},
+	{"depth": 8.2, "cells": [["MODULE", 1.0]]},
 ]
 
 const PACK_COLUMNS := 4
 const DICE_ACROSS := 9
 const DIE_HALF := DieBuilder.HALF_EXTENT * DiceTrayView.DIE_SCALE
-const MODULES_ACROSS := 4
-const DISK_RACKS := 3
+const MODULES_ACROSS := 9
+const DISK_RACKS := 1
 const DISKS_PER_RACK := 5
 const DISK_TILT := 1.1
 const DISK_PITCH := 0.4
@@ -60,6 +60,7 @@ var _shown := -1
 var _title: Label3D
 var _meta: Label3D
 var _text: Label3D
+var _steps: Label3D
 var _card_viewport: SubViewport
 var _card: DieCardView
 var _card_quad: MeshInstance3D
@@ -261,9 +262,27 @@ func _build_modules(rect: Rect2) -> void:
 			rect.position.y + rect.size.y * (i % MODULES_ACROSS + 0.5) / MODULES_ACROSS)
 		_items.append({"node": pin, "rest": pin.position,
 			"half": Vector2(ComboPartBody.HULL.y, ComboPartBody.HULL.x) * 0.5,
-			"top": BED_Y + ComboPartBody.HULL.z, "kind": "Modul", "title": parts[i].display_name,
-			"text": parts[i].description, "meta": parts[i].rarity_name(),
+			"top": BED_Y + ComboPartBody.HULL.z, "kind": "Stufe I" if parts[i].has_levels() else "Modul", "title": parts[i].display_name,
+			"text": parts[i].description, "steps": steps_text(parts[i]),
+			"meta": parts[i].rarity_name(),
 			"tint": parts[i].rarity_color()})
+
+## Was das Modul in den Stufen II und III bringt ("" = es hat keine).
+static func steps_text(part: ComboPart) -> String:
+	if not part.has_levels():
+		return ""
+	var out := PackedStringArray()
+	for level in range(2, ComboPart.MAX_LEVEL + 1):
+		var higher := part.instantiate()
+		higher.level = level
+		var values := PackedStringArray()
+		for entry: Array in ComboPartBody.value_texts(higher):
+			values.append(String(entry[0]))
+		# Sein Grundwert bleibt, es wächst nur schneller.
+		if part.id == ComboPart.COUNTER:
+			values = PackedStringArray(["wächst um +%d" % ComboPartEffects.growth_of(higher)])
+		out.append("Stufe %s: %s" % [ComboPart.LEVEL_NUMERALS[level].strip_edges(), " / ".join(values)])
+	return "     ".join(out)
 
 ## Liegende Rollen wie im Rack eines Dealers: je Stückelung eine Rinne, die 1er links.
 func _build_chips(rect: Rect2) -> void:
@@ -304,13 +323,18 @@ func _build_screen(rect: Rect2) -> void:
 	_box("Schirm", Vector3(size.x, 0.34, size.y), Vector3(mid.x, BED_Y + 0.17, mid.y), _mat(SCREEN_GLASS, 0.15))
 	var y := BED_Y + 0.36
 	var width := size.y - 1.2
-	_title = _screen_line("SchirmTitel", Vector3(mid.x + size.x * 0.5 - 1.0, y, mid.y - width * 0.5), 1.0, width)
+	_title = _screen_line("SchirmTitel", Vector3(mid.x + size.x * 0.5 - 0.8, y, mid.y - width * 0.5), 1.0, width)
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_meta = _screen_line("SchirmArt", Vector3(mid.x + size.x * 0.5 - 1.0, y, mid.y + width * 0.5), 0.62, width)
+	_meta = _screen_line("SchirmArt", Vector3(mid.x + size.x * 0.5 - 0.8, y, mid.y + width * 0.5), 0.62, width)
 	_meta.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_text = _screen_line("SchirmText", Vector3(mid.x - 0.75, y, mid.y - width * 0.5), 0.72, width)
+	_text = _screen_line("SchirmText", Vector3(mid.x + size.x * 0.5 - 1.4, y, mid.y - width * 0.5), 0.62, width)
 	_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_text.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	_text.line_spacing = -12.0
 	_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_steps = _screen_line("SchirmStufen", Vector3(mid.x - size.x * 0.5 + 0.65, y, mid.y - width * 0.5), 0.6, width)
+	_steps.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_steps.modulate = GOLD
 	_build_card(Vector3(mid.x, y, mid.y), size)
 	show_item(-1)
 
@@ -386,7 +410,7 @@ func shown_item() -> int:
 	return _shown
 
 func screen_text() -> String:
-	return "%s\n%s\n%s" % [_title.text, _meta.text, _text.text]
+	return "%s\n%s\n%s\n%s" % [_title.text, _meta.text, _text.text, _steps.text]
 
 ## Welcher Würfel oder welches Modul liegt unter dem Strahl? -1 = keiner.
 func item_at(origin: Vector3, dir: Vector3) -> int:
@@ -423,6 +447,7 @@ func show_item(index: int) -> void:
 		_title.modulate = GOLD
 		_meta.text = ""
 		_text.text = IDLE_TEXT
+		_steps.text = ""
 		_text.modulate = Color(0.62, 0.64, 0.72)
 		return
 	var item := _items[_shown]
@@ -433,6 +458,7 @@ func show_item(index: int) -> void:
 	_meta.text = "%s · %s" % [item["kind"], item["meta"]] if item["meta"] != "" else String(item["kind"])
 	_meta.modulate = (item["tint"] as Color).lerp(Color.WHITE, 0.4)
 	_text.text = item["text"]
+	_steps.text = item.get("steps", "")
 	_text.modulate = Color(0.9, 0.92, 0.98)
 
 ## Die Karte ersetzt die Zeilen, solange ein Würfel spricht; ihr Viewport malt nur dann.
@@ -441,7 +467,7 @@ func _show_card(def: DieDefinition) -> void:
 	_card.show_die(def)
 	_card_quad.visible = on
 	_card_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED
-	for line: Label3D in [_title, _meta, _text]:
+	for line: Label3D in [_title, _meta, _text, _steps]:
 		line.visible = not on
 
 func _lift(item: Dictionary, on: bool) -> void:

@@ -1,9 +1,9 @@
 extends GutTest
-## Zwei Anzeige-Regeln: ein Chip zeigt sofort den sicheren Wert seiner
-## Module, und ein Zähler-Charm zeigt seinen laufenden Stand dauerhaft am
+## Zwei Anzeige-Regeln: eine Zeile zeigt sofort den sicheren Wert der Module
+## ihrer Reihe (die Anzeige selbst: test_combo_row_view), und ein Zähler-Charm zeigt seinen laufenden Stand dauerhaft am
 ## Dock-Pad.
 
-# --- Kombinations-Chip: Zelle rechnet, Chip spiegelt --------------------------------
+# --- Kombinations-Zelle: sie rechnet, die Zeile spiegelt --------------------------------
 
 func _cell(key: String) -> ComboCellView:
 	var cell := ComboCellView.new()
@@ -14,20 +14,20 @@ func _cell(key: String) -> ComboCellView:
 func test_fixed_combo_parts_raise_the_shown_values() -> void:
 	var key: String = DiceScoring.HAND_PRIORITY[0]
 	var flat := ComboPartEffects.display_values({}, key)
-	var raised := ComboPartEffects.display_values({key: [ComboPart.coil()]}, key)
-	assert_eq(raised.x, flat.x + ComboPartEffects.COIL_POINTS, "die Spule hebt die Basispunkte")
-	assert_eq(raised.y, flat.y + ComboPartEffects.COIL_MULT)
+	var raised := ComboPartEffects.display_values({0: [ComboPart.series_terminal()]}, key)
+	assert_eq(raised.x, flat.x + ComboPartEffects.SERIES_TERMINAL_POINTS[0], "die Reihenklemme hebt die Basispunkte")
+	assert_eq(raised.y, flat.y + ComboPartEffects.SERIES_TERMINAL_MULT[0])
 
-func test_die_and_crit_parts_do_not_show_on_the_chip() -> void:
-	# Der Chip zeigt, was die Kombination SICHER bringt - nicht das Würfelglück.
+func test_die_and_crit_parts_do_not_show_on_the_line() -> void:
+	# Die Zeile zeigt, was die Kombination SICHER bringt - nicht das Würfelglück.
 	var key: String = DiceScoring.HAND_PRIORITY[0]
-	var parts := {key: [ComboPart.relay(), ComboPart.amplifier_tube()]}
+	var parts := {0: [ComboPart.relay(), ComboPart.amplifier_tube()]}
 	assert_eq(ComboPartEffects.display_values(parts, key), ComboPartEffects.display_values({}, key))
 
 func test_the_cell_reports_what_was_written_into_it() -> void:
 	var key: String = DiceScoring.HAND_PRIORITY[0]
 	var cell := _cell(key)
-	var values := ComboPartEffects.display_values({key: [ComboPart.resistor()]}, key)
+	var values := ComboPartEffects.display_values({0: [ComboPart.series_terminal()]}, key)
 	cell.set_score(values.x, values.y)
 	assert_eq(cell.points, values.x)
 	assert_eq(cell.mult, values.y)
@@ -51,36 +51,6 @@ func test_a_clause_spotlight_is_redeemable_without_any_charm() -> void:
 	assert_true(run.claim_spotlight(key), "ohne Charm genauso einlösbar")
 	assert_eq(run.growth_of(key), Vector2i(5, 1))
 
-# --- Der Chip-Deckel ----------------------------------------------------------------
-
-func _chip() -> ComboChipView:
-	var chip := ComboChipView.new()
-	add_child_autofree(chip)
-	chip.setup(1.5)  # Welt-Tiefe einer Zelle
-	return chip
-
-func _labels(chip: ComboChipView) -> Dictionary:
-	var board := chip.find_child("ScreenLabels", true, false)
-	var kids := board.get_children()
-	return {"points": kids[1], "mult": kids[2], "state": kids[3]}
-
-func test_the_lid_shows_the_cell_values_and_no_level() -> void:
-	var chip := _chip()
-	var key: String = DiceScoring.HAND_PRIORITY[0]
-	var cell := _cell(key)
-	cell.set_score(60, 15)
-	chip.sync_cell(cell)
-	var l := _labels(chip)
-	assert_eq((l["points"] as Label3D).text, "60")
-	assert_eq((l["mult"] as Label3D).text, "×15")
-	assert_eq((l["state"] as Label3D).text, "", "keine Stufen-Marke mehr")
-	assert_false(chip.has_method("set_upgrade_offer"), "das Übertakten ist fort")
-
-func test_the_throttle_still_reads_aus() -> void:
-	var chip := _chip()
-	chip.set_throttled(true)
-	assert_eq((_labels(chip)["state"] as Label3D).text, "AUS")
-
 # --- Zähler-Charms am FRONT-DISPLAY ------------------------------------------------
 
 func _row(count: int) -> CharmRowView:
@@ -93,7 +63,7 @@ func _row(count: int) -> CharmRowView:
 	return row
 
 func test_the_old_penny_payout_is_one_formula() -> void:
-	# Der Chip zeigt, was die Abrechnung später bucht - eine Formel, zwei Leser.
+	# Die Zeile zeigt, was die Abrechnung später bucht - eine Formel, zwei Leser.
 	assert_eq(CharmEffects.old_penny_payout(0), 3, "erste Auszahlung: $3")
 	assert_eq(CharmEffects.old_penny_payout(4), 7, "nach vier Auszahlungen: $7")
 	assert_eq(CharmEffects.old_penny_payout(-2), 3, "kein negativer Zähler")

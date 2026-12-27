@@ -111,6 +111,9 @@ var run: GameRun:
 ## Je Fach ein unsichtbarer Knopf über Schale und Nase und einer über seiner Neuwurf-Taste.
 ## Die Fächer bleiben eingefahren und verkaufen nichts (Runde 1).
 var held_back := false
+## Das Bearbeitungs-Fenster (setzt scene_root): nur darin verkauft sich ein Modul bei vollen
+## Steckplätzen, denn es verdrängt dann ein gestecktes.
+var parts_editable := false
 var bay_buttons: Array[Button] = []
 var reroll_buttons: Array[Button] = []
 
@@ -238,7 +241,7 @@ static func blocked_tag(kind: String) -> String:
 		GameRun.KIND_POWERBANK:
 			return "SPEICHER VOLL"
 		GameRun.KIND_PART:
-			return "MODULE VOLL"
+			return "STECKPLÄTZE VOLL"
 	return "LAGER VOLL"
 
 ## Preis und Zustand der Neuwurf-Taste von Fach i.
@@ -248,12 +251,15 @@ func reroll_state(i: int) -> Dictionary:
 	var cost := run.secret_reroll_cost()
 	return {"price": str(cost), "afford": run.energy >= cost}
 
-## Die Auskunft eines Fachs für das INFO-DISPLAY ({} = keine Ware).
 ## Die Kurzzeilen der Sonderposten: das Display wird aus der Ferne gelesen.
 const SHORT_LINES := {
 	Engraving.POINTER: "Kopiert eine Seite auf ihre Nachbarin",
 }
 
+const PART_FULL_NOTE := "Steckplätze voll: es ersetzt ein Modul, das alte geht verloren."
+const PART_LOCKED_NOTE := "Steckplätze voll: erst im Laden oder vor dem ersten Wurf."
+
+## Die Auskunft eines Fachs für das INFO-DISPLAY ({} = keine Ware).
 func bay_info(i: int) -> Dictionary:
 	var offer := offer_at(i)
 	if offer.is_empty() or bool(offer[GameRun.OFFER_SOLD]):
@@ -265,7 +271,10 @@ func bay_info(i: int) -> Dictionary:
 		GameRun.KIND_SOUL_PACK:
 			data["body"] = CardPack.info_body(offer[GameRun.OFFER_ITEM] as CardPack)
 		GameRun.KIND_PART:
-			data["body"] = (offer[GameRun.OFFER_ITEM] as ComboPart).description
+			var part: ComboPart = offer[GameRun.OFFER_ITEM]
+			data["body"] = part.description
+			if not run.can_place(part):
+				data["body"] += "\n" + (PART_FULL_NOTE if parts_editable else PART_LOCKED_NOTE)
 		GameRun.KIND_PROJECTOR:
 			data["body"] = "+1 Charm-Platz"
 		GameRun.KIND_POWERBANK:
@@ -289,7 +298,7 @@ func _offer_blocked(offer: Dictionary) -> bool:
 		GameRun.KIND_CHARM:
 			return run.charms_full()
 		GameRun.KIND_PART:
-			return not run.parts_room()
+			return run.secret_part_blocked(offer, parts_editable)
 		GameRun.KIND_PROJECTOR:
 			return run.projectors >= GameRun.MAX_PROJECTORS
 		GameRun.KIND_POWERBANK:
@@ -351,7 +360,7 @@ func _on_offer_pressed(index: int) -> void:
 		elif offer[GameRun.OFFER_KIND] == GameRun.KIND_PROJECTOR:
 			projector_buying.emit()
 	var powerbank: bool = offer[GameRun.OFFER_KIND] == GameRun.KIND_POWERBANK
-	if not run.buy_secret_offer(index):
+	if not run.buy_secret_offer(index, parts_editable):
 		purchase_denied.emit()
 		return
 	energy_spent.emit(price)
