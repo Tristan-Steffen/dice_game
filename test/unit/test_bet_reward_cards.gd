@@ -25,7 +25,7 @@ func test_the_shown_piece_is_the_booked_piece() -> void:
 			bet.condition = SideBet.Condition.NO_FARKLE
 			bet.clean = false
 			var lying := run.pot.loot.size()
-			assert_eq(run.resolve_side_bets(CLEAN, rng), [bet] as Array[SideBet])
+			assert_eq(run.resolve_side_bets(CLEAN), [bet] as Array[SideBet])
 			assert_same(bet.awarded[0], shown)
 			assert_eq(run.pot.loot.size(), lying + (2 if bet.returns_stake else 1))
 			assert_true(run.pot.has_loot(shown))

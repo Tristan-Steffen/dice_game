@@ -110,21 +110,6 @@ func test_playing_a_stage_never_changes_the_pool_order() -> void:
 	for i in before.size():
 		assert_same(run.owned_pool[i], before[i], "Sitz %d" % i)
 
-func test_the_phoenix_keeps_the_use_on_the_first_fumble_only() -> void:
-	var values: Array = []
-	for i in 12:
-		values.append(1)
-	_fixed_pool(values)
-	run.owned_charms.append(Charm.phoenix_feather())
-	_begin()
-	engine.choose_block(0)
-	engine.throw()
-	assert_true(engine.throw([] as Array[int])["fumble"])
-	assert_eq(run.uses_left(0), GameRun.USES_PER_BLOCK, "der Block behält seinen Einsatz")
-	engine.throw()
-	assert_true(engine.throw([] as Array[int])["fumble"])
-	assert_eq(run.uses_left(0), GameRun.USES_PER_BLOCK - 1, "einmal je Etappe")
-
 func test_the_boomerang_keeps_the_use_on_the_first_taken_hand_only() -> void:
 	_fixed_pool(_sixes(12))
 	run.owned_charms.append(Charm.recycling())

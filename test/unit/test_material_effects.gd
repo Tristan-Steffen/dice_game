@@ -410,12 +410,12 @@ func test_material_crit_fires_at_its_own_die_not_at_the_end():
 	assert_eq(score, 160.0, "20 × (2 ×2 + 4)")
 
 func test_the_material_crit_lands_in_the_die_phase_beherit_only_after_it():
-	# Slot 0: Mult 3 -> Glas-Krit ×2 = 6, dann Rubin +4 = 10 - und ERST in der
-	# Charm-Phase Beherit ×6 (1 + niedrigste gewertete 5) = 60.
-	var dice := _d([5, 5, 5, 2, 3, 6])
+	# Glas-Krit ×2 am Kombi-Mult, dann Rubin +4 - und ERST in der
+	# Charm-Phase Beherit ×6 (1 + niedrigste gewertete 5).
+	var dice := _d([5, 5, 5, 5, 5, 6])
 	var mats := _m([DieMaterial.GLASS, DieMaterial.RUBY, "", "", "", ""])
-	var score := DiceScoring.score_category(DiceScoring.THREE_KIND, dice, _ids([Charm.BEHERIT]), false, mats)
-	assert_eq(score, 1980.0, "33 × 60")
+	var score := DiceScoring.score_category(DiceScoring.FIVE_KIND, dice, _ids([Charm.BEHERIT]), false, mats)
+	assert_eq(score, 6.0 * DiceScoring.score_category(DiceScoring.FIVE_KIND, dice, _ids([]), false, mats))
 
 func test_breakdown_mirrors_the_material_crit():
 	var dice := _d([5, 5, 1, 2, 3, 6])
@@ -497,16 +497,6 @@ func test_bone_grows_by_percent_on_levels_two_and_three():
 		MaterialEffects.apply_take_effects(defs, _p([0]), _m([DieMaterial.BONE]), _p([0]))
 		assert_eq(defs[0].faces[0], int(case[2]), "%d Augen, Stufe %d" % [case[0], case[1]])
 
-func test_the_magic_card_grows_only_the_combination_bone():
-	# Die Nehmen-Seite muss dieselbe Grenze ziehen wie die Wertung: die Zauberkarte
-	# gibt dem Kombinations-Würfel einen zweiten Antritt, dem nur mitgewerteten nicht.
-	var defs: Array[DieDefinition] = [_die([5, 2, 3, 4, 5, 6]), _die([5, 2, 3, 4, 5, 6])]
-	MaterialEffects.apply_take_effects(defs, _p([0, 0]), _m([DieMaterial.BONE, DieMaterial.BONE]),
-		_p([0, 1]), _ids([Charm.MAGIC_CARD]), -1, {}, _p([0, 1]), false, _p([0, 1]), 0, 0,
-		[] as Array[DieDefinition], _p([0]))
-	assert_eq(defs[0].faces[0], 11, "Kombinations-Würfel: zwei Auslösungen à +3")
-	assert_eq(defs[1].faces[0], 8, "nur mitgewertet: eine Auslösung")
-
 func test_bone_keeps_the_glue_surplus():
 	var defs: Array[DieDefinition] = [_die([5, 2, 3, 4, 5, 6])]
 	MaterialEffects.apply_take_effects(defs, _p([0]), _m([DieMaterial.BONE]), _p([0]), _ids([Charm.BONE_GLUE]))
@@ -566,6 +556,8 @@ func test_quartz_activations_per_level():
 	assert_eq(MaterialEffects.quartz_activations(DieMaterial.QUARTZ, 2), 2)
 	assert_eq(MaterialEffects.quartz_activations(DieMaterial.QUARTZ, 3), 3)
 	assert_eq(MaterialEffects.quartz_activations(DieMaterial.RUBY, 3), 0)
+	assert_eq(MaterialEffects.quartz_activations(DieMaterial.QUARTZ, 3, _ids([Charm.KILN])), 6, "Härteofen")
+	assert_eq(MaterialEffects.quartz_activations(DieMaterial.QUARTZ, 2, _ids([Charm.KILN])), 2)
 	assert_eq(MaterialEffects.quartz_activations(DieMaterial.QUARTZ, 0), 0)
 
 func test_quartz_fires_the_face_again_in_the_score():

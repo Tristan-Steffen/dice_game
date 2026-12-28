@@ -132,16 +132,16 @@ static func essence_links_at(groups: Array, trigger_index: int) -> Array:
 const CTX_MATERIAL_LEVELS := "material_levels"
 
 ## Quarz-Auslösungen des Slots aus Material und Stufe.
-static func quartz_extra(materials: Array[String], slot: int, ctx: Dictionary) -> int:
+static func quartz_extra(materials: Array[String], slot: int, ctx: Dictionary, charm_ids: Array[String]) -> int:
 	var material: String = materials[slot] if slot < materials.size() else ""
-	return MaterialEffects.quartz_activations(material, MaterialEffects.level_in(level_info_for(ctx, slot)))
+	return MaterialEffects.quartz_activations(material, MaterialEffects.level_in(level_info_for(ctx, slot)), charm_ids)
 
 ## Weitergabe der Quarz-Auslösungen über die Reihe (ExpansionRig.pass_quartz), aus Material und Stufe.
-static func quartz_passing(order: Array[int], materials: Array[String], ctx: Dictionary, rig: ExpansionRig) -> Dictionary:
+static func quartz_passing(order: Array[int], materials: Array[String], ctx: Dictionary, rig: ExpansionRig, charm_ids: Array[String]) -> Dictionary:
 	var own := {}
 	var tops := {}
 	for i in order:
-		own[i] = quartz_extra(materials, i, ctx)
+		own[i] = quartz_extra(materials, i, ctx, charm_ids)
 		tops[i] = materials[i] if i < materials.size() else ""
 	return rig.pass_quartz(order, own, tops)
 
@@ -177,13 +177,11 @@ static func first_hand_in(ctx: Dictionary) -> bool:
 
 ## Hand-weiter Lauf-/Etappenzustand (ctx-Schlüssel, alle int): gelagerte Energie
 ## (Tscherenkow, Standby-Licht), Etappen-Nummer (Kilometerzähler), der run-lange
-## Vulkanblitz-Zähler (Aschewolke) und die Zahl der beseelten Würfel in der ABLAGE
-## (Flaschenregal - gezählt werden Würfel, nicht Sorten).
+## Vulkanblitz-Zähler (Aschewolke).
 const CTX_ENERGY := "energy"
 const CTX_STAGE := "stage_number"
 const CTX_CHARM_SLOTS := "charm_slots"
 const CTX_ASH_FUMBLES := "ash_fumbles"
-const CTX_DISCARD_SOULS := "discard_souls"
 
 ## Augen der Ablage (ctx-Schlüssel): die OBEN liegenden Werte aller abgelegten
 ## Würfel dieser Etappe, in Ablage-Reihenfolge. Live aus den Defs gebildet, damit
@@ -218,13 +216,14 @@ static func equal_faces_for(ctx: Dictionary, slot: int) -> int:
 ## Der gewählte Balken trägt eine Regel (ctx-Schlüssel): das Elmsfeuer glüht dort vierfach.
 const CTX_UNDER_RULE := "under_rule"
 
-## Material-Seiten des GANZEN Würfelpools (ctx-Schlüssel, int): Laufzustand, den
-## die reine Wertung nicht kennt - nur die Inventur liest ihn. Hand-weit, also
-## ohne Umschlüsselung.
-const CTX_POOL_MATERIALS := "pool_materials"
+## Material-Seiten je Würfel (ctx-Schlüssel, Slot -> Zahl; Inventur), slot-gebunden wie CTX_EQUAL_FACES.
+const CTX_DIE_MATERIALS := "die_materials"
+
+static func die_materials_for(ctx: Dictionary, slot: int) -> int:
+	return int((ctx.get(CTX_DIE_MATERIALS, {}) as Dictionary).get(slot, 0))
 
 ## Gezeigte Augen ALLER liegenden Würfel, wenn nur eine Auswahl gewertet wird (Vorreiter,
-## Zwillingsring, Snake Eyes; CharmEffects.pit_values). Hand-weit, ohne Umschlüsselung.
+## Zwillingsring; CharmEffects.pit_values). Hand-weit, ohne Umschlüsselung.
 const CTX_PIT_VALUES := "pit_values"
 
 ## Expansions (ctx-Schlüssel, hand-weit): das ExpansionRig, in der Wertung nur gelesen.
@@ -260,11 +259,11 @@ static func merge_points(base: float, mult: float, final_x: float = 1.0) -> floa
 ## Was das Rig an EINER Hand ändert, einmal je Hand gerechnet ({} ohne Rig). order = die
 ## gewertete Reihe. {passed: {slot: weitergegebene Quarz-Auslösungen}, hits, install, extra: {slot: n},
 ## growth: Vector2, growth_all: {key: Vector2}, materials, chain, threads, steps, finals}.
-static func rig_hand(key: String, order: Array[int], materials: Array[String], ctx: Dictionary) -> Dictionary:
+static func rig_hand(key: String, order: Array[int], materials: Array[String], ctx: Dictionary, charm_ids: Array[String]) -> Dictionary:
 	var rig := rig_of(ctx)
 	if rig == null:
 		return {}
-	var passing := quartz_passing(order, materials, ctx, rig)
+	var passing := quartz_passing(order, materials, ctx, rig, charm_ids)
 	var hits: Array = passing["hits"]
 	var scored_materials: Array[String] = []
 	var scored_levels: Array[int] = []
@@ -364,7 +363,7 @@ static func phosphor_mult_for(ctx: Dictionary, slot: int) -> float:
 static func shown_values(dice: Array[int], charm_ids: Array[String], ctx: Dictionary = {}) -> Array[int]:
 	var sets := essences_in(ctx)
 	if sets.is_empty():
-		return CharmEffects.shown_by_charms_all(dice, charm_ids)
+		return CharmEffects.transform_values(dice, charm_ids)
 	var out: Array[int] = []
 	for i in dice.size():
 		out.append(shown_value(dice[i], charm_ids,
@@ -373,7 +372,7 @@ static func shown_values(dice: Array[int], charm_ids: Array[String], ctx: Dictio
 
 ## Gezeigter Wert EINER Seite - dieselbe Reihenfolge wie shown_values.
 static func shown_value(value: int, charm_ids: Array[String], essence_ids: Array[String]) -> int:
-	return EssenceEffects.lens_value_of(essence_ids, CharmEffects.shown_by_charms(value, charm_ids))
+	return EssenceEffects.lens_value_of(essence_ids, CharmEffects.transform_value(value, charm_ids))
 
 ## Anzeige-Beispiele der Kombinationsliste; per Test gegen die echte Wertung
 ## geprüft (best_hand(Beispiel) muss genau seine Kategorie liefern).
@@ -496,8 +495,7 @@ static func _qualifies_plain(key: String, dice: Array[int], charm_ids: Array[Str
 ## Zündungen; je Würfel-Trigger danach das Essenz-Glied), dann
 ## statische Charms strikt in Besitz-Reihenfolge (Boni UND Krits an ihrer
 ## Position), zuletzt das EINE Verschmelzen. materials: DieMaterial-id je Slot
-## ("" = keins). ctx: Wurf-/Etappen-Zustand - dort steht auch, die wievielte Hand
-## der Etappe das ist (die Zauberkarte fragt danach).
+## ("" = keins). ctx: Wurf-/Etappen-Zustand - dort steht auch, ob es die erste Hand ist.
 static func score_category(key: String, dice: Array[int], charm_ids: Array[String] = [], _is_first_hand: bool = false, materials: Array[String] = [], combo_parts: Dictionary = {}, ctx: Dictionary = {}) -> float:
 	# raw = die PHYSISCHEN Seitenwerte; nur auf ihnen läuft der Wertwandel
 	# (Knochen/Glas/Helium), damit die Wertung genau dort landet, wo die Def landet.
@@ -699,14 +697,13 @@ static func single_trigger_slots(order: Array[int], dice: Array[int], charm_ids:
 	var rig_extra: Dictionary = rig.get("extra", {})
 	var under_rule := bool(ctx.get(CTX_UNDER_RULE, false))
 	var block_hands := int(ctx.get(CTX_BLOCK_HANDS, 0))
-	var first_hand := first_hand_in(ctx)
 	for i in order:
 		var essence_ids := EssenceEffects.set_at(essences, i)
 		var die_triggers := MaterialEffects.die_trigger_count(i, charm_ids, echo_slot, essence_ids, under_rule,
 			EssenceEffects.extra_activations(i, order, essences, charm_ids, dice, block_hands), order.size(), tail_slot,
-			first_hand, participating.has(i), chip_parts, ends.x, ends.y)
+			participating.has(i), chip_parts, ends.x, ends.y)
 		var face_triggers := MaterialEffects.face_trigger_count(dice[i], charm_ids,
-			int(passed.get(i, 0)) + quartz_extra(materials, i, ctx), essence_ids)
+			int(passed.get(i, 0)) + quartz_extra(materials, i, ctx, charm_ids), essence_ids)
 		if die_triggers * face_triggers + int(rig_extra.get(i, 0)) == 1:
 			singles.append(i)
 	return singles
@@ -725,7 +722,7 @@ static func _base_and_mult(key: String, dice: Array[int], raw: Array[int], charm
 	var combo_factor := CharmEffects.combo_factor(charm_ids)
 	var growth := combo_growth_in(ctx, key)
 	# Expansions: Shader wächst die Kombination VOR der Wertung, Runtime reicht Quarz weiter.
-	var rig := rig_hand(key, shape["order"], materials, ctx)
+	var rig := rig_hand(key, shape["order"], materials, ctx, charm_ids)
 	var rig_growth: Vector2 = rig.get("growth", Vector2.ZERO)
 	var rig_extra: Dictionary = rig.get("extra", {})
 	var base := (float(points_for(key) + growth.x) + rig_base(rig_growth.x)) * combo_factor
@@ -800,11 +797,11 @@ static func _base_and_mult(key: String, dice: Array[int], raw: Array[int], charm
 		if has_die_bonus:
 			die_triggers = MaterialEffects.die_trigger_count(i, charm_ids, echo_slot, essence_ids, under_rule,
 				EssenceEffects.extra_activations(i, order, essences, charm_ids, dice, block_hands), order.size(), tail_slot,
-				first_hand, in_combination, chip, ends.x, ends.y)
+				in_combination, chip, ends.x, ends.y)
 			# Quarz (eigenes und weitergegebenes) addiert auf der SEITEN-Achse; die Essenz bleibt
 			# der einzige Faktor der Würfel-Achse.
 			face_triggers = MaterialEffects.face_trigger_count(dice[i], charm_ids, int(passed.get(i, 0))
-				+ MaterialEffects.quartz_activations(face_material, MaterialEffects.level_in(info)), essence_ids)
+				+ MaterialEffects.quartz_activations(face_material, MaterialEffects.level_in(info), charm_ids), essence_ids)
 		# Manometer: wie oft die ESSENZ wirkt - Krit, Wachstum und Glieder, nie der
 		# Würfel selbst (das bliebe ein zweiter Faktor auf der Würfel-Achse).
 		var essence_repeat := EssenceEffects.essence_repeat_count(i, order, essences, charm_ids)
@@ -850,9 +847,9 @@ static func _base_and_mult(key: String, dice: Array[int], raw: Array[int], charm
 					mult += ComboPartEffects.firing_mult(chip, in_combination)
 					base += CharmEffects.metronome_base(i, singles, charm_ids)
 					mult += float(CharmEffects.strobe_mult(t * face_triggers + f, charm_ids))
-					var cascade_add := CharmEffects.cascade_mult(shown, cascade_last, charm_ids)
+					var cascade_add := CharmEffects.cascade_base(shown, cascade_last, charm_ids)
 					if cascade_add > 0:
-						mult += float(cascade_add)
+						base += cascade_add
 						cascade_last = shown
 					# Material-Krit (Glas), dann der Essenz-Krit - beide in der Würfel-Substufe,
 					# VOR den würfelgebundenen Charm-Krits. Ozon liest crits VOR seinem eigenen
@@ -908,9 +905,9 @@ static func _base_and_mult(key: String, dice: Array[int], raw: Array[int], charm
 					base += CharmEffects.die_charm_base_at(j, i, key, dice, charm_ids, ctx, order, link_value, materials)
 					mult += float(CharmEffects.die_charm_mult_at(j, i, dice, charm_ids, ctx, link_value))
 					mult += float(CharmEffects.die_charm_target_mult_at(j, i, dice, charm_ids, scored, link_value))
-				var link_cascade := CharmEffects.cascade_mult(link_value, cascade_last, charm_ids)
+				var link_cascade := CharmEffects.cascade_base(link_value, cascade_last, charm_ids)
 				if link_cascade > 0:
-					mult += float(link_cascade)
+					base += link_cascade
 					cascade_last = link_value
 				var link_crit := MaterialEffects.mult_crit_once_for(link_material, link_value, charm_ids, link_level)
 				for _r in MaterialEffects.payoff_repeats(link_level, charm_ids):
@@ -1074,7 +1071,7 @@ static func firing_counts(key: String, raw: Array[int], charm_ids: Array[String]
 	var passed := {}
 	var rig := rig_of(ctx)
 	if rig != null:
-		var passing := quartz_passing(order, materials, ctx, rig)
+		var passing := quartz_passing(order, materials, ctx, rig, charm_ids)
 		hits = passing["hits"]
 		passed = passing["passed"]
 	var energy := maxi(0, int(ctx.get(CTX_ENERGY, 0)))
@@ -1083,7 +1080,6 @@ static func firing_counts(key: String, raw: Array[int], charm_ids: Array[String]
 	var essences := essences_in(ctx)
 	var under_rule := bool(ctx.get(CTX_UNDER_RULE, false))
 	var block_hands := int(ctx.get(CTX_BLOCK_HANDS, 0))
-	var first_hand := first_hand_in(ctx)
 	var has_die_bonus := not materials.is_empty() or not charm_ids.is_empty() \
 		or not essences.is_empty() or not passed.is_empty() or ComboPartEffects.has_die_parts(chip)
 	var counts := {}
@@ -1094,9 +1090,9 @@ static func firing_counts(key: String, raw: Array[int], charm_ids: Array[String]
 		var essence_ids := EssenceEffects.set_at(essences, i)
 		var die_triggers := MaterialEffects.die_trigger_count(i, charm_ids, int(shape["echo_slot"]), essence_ids, under_rule,
 			EssenceEffects.extra_activations(i, order, essences, charm_ids, dice, block_hands), order.size(),
-			int(shape["tail_slot"]), first_hand, participating.has(i), chip, ends.x, ends.y)
+			int(shape["tail_slot"]), participating.has(i), chip, ends.x, ends.y)
 		var face_triggers := MaterialEffects.face_trigger_count(dice[i], charm_ids,
-			int(passed.get(i, 0)) + quartz_extra(materials, i, ctx), essence_ids)
+			int(passed.get(i, 0)) + quartz_extra(materials, i, ctx, charm_ids), essence_ids)
 		counts[i] = die_triggers * face_triggers
 	return {"order": order, "counts": counts, "hits": hits}
 

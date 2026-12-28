@@ -110,9 +110,9 @@ func test_two_relays_stack():
 func test_relay_counts_on_the_die_axis():
 	var chip: Array = [ComboPart.relay()]
 	assert_eq(MaterialEffects.die_trigger_count(0, _ids([]), -1, _ids([]), false, 0, 2, -1,
-		false, true, chip, 0, 1), 2)
+		true, chip, 0, 1), 2)
 	assert_eq(MaterialEffects.die_trigger_count(1, _ids([]), -1, _ids([]), false, 0, 2, -1,
-		false, true, chip, 0, 1), 1, "nur der Kopf")
+		true, chip, 0, 1), 1, "nur der Kopf")
 
 func test_solder_joint_and_series_resistor_fire_per_firing():
 	assert_eq(_score([ComboPart.solder_joint()]), 20 * 4)

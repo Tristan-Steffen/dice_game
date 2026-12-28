@@ -66,7 +66,7 @@ func test_number_charms_read_the_last_digit_and_keep_the_tens():
 	assert_eq(CharmEffects.transform_value(139, _ids([Charm.EIGHT_KNOT])), 138)
 	assert_eq(CharmEffects.transform_value(20, _ids([Charm.PENCIL_STUB])), 20, "die Zehner zählen nicht")
 	assert_eq(CharmEffects.retrigger_count(16, _ids([Charm.RABBITS_FOOT])), 1)
-	assert_eq(CharmEffects.retrigger_count(24, _ids([Charm.FOUR_LEAF_CLOVER])), 1)
+	assert_eq(CharmEffects.retrigger_count(24, _ids([Charm.RABBITS_FOOT])), 0)
 	assert_eq(CharmEffects.retrigger_count(61, _ids([Charm.RABBITS_FOOT])), 0)
 
 func test_transform_values_keeps_slots_aligned():
@@ -77,10 +77,6 @@ func test_transform_values_keeps_slots_aligned():
 func test_retrigger_rabbits_foot_counts_sixes():
 	assert_eq(CharmEffects.retrigger_count(6, _ids([Charm.RABBITS_FOOT])), 1)
 	assert_eq(CharmEffects.retrigger_count(5, _ids([Charm.RABBITS_FOOT])), 0, "nur 6 betroffen")
-
-func test_retrigger_clover_hits_its_face():
-	assert_eq(CharmEffects.retrigger_count(4, _ids([Charm.FOUR_LEAF_CLOVER])), 1)
-	assert_eq(CharmEffects.retrigger_count(5, _ids([Charm.FOUR_LEAF_CLOVER])), 0, "nur 4 betroffen")
 
 func test_retrigger_stacks_per_copy():
 	assert_eq(CharmEffects.retrigger_count(6, _ids([Charm.RABBITS_FOOT, Charm.RABBITS_FOOT])), 2)
@@ -157,22 +153,6 @@ func test_collectors_amulet_gives_mult_per_other_charm():
 	assert_eq(CharmEffects.charm_mult_bonus("two_kind", [] as Array[int], [] as Array[String], _ids([Charm.COLLECTORS_AMULET, Charm.HORSESHOE, Charm.LADYBUG])), 4)
 	assert_eq(CharmEffects.charm_mult_bonus("two_kind", [] as Array[int], [] as Array[String], _ids([Charm.COLLECTORS_AMULET])), 0)
 
-func test_magic_card_retriggers_only_the_first_hand():
-	var card := _ids([Charm.MAGIC_CARD])
-	assert_eq(CharmEffects.first_hand_retriggers(card, true, true), 1)
-	assert_eq(CharmEffects.first_hand_retriggers(card, false, true), 0, "nur die erste Hand")
-	assert_eq(CharmEffects.first_hand_retriggers(card, true, false), 0, "nur Kombinations-Würfel")
-	assert_eq(CharmEffects.first_hand_retriggers(_ids([Charm.MAGIC_CARD, Charm.MAGIC_CARD]), true, true), 2)
-	assert_eq(CharmEffects.first_hand_retriggers(_ids([Charm.HORSESHOE]), true, true), 0)
-
-func test_the_magic_card_rides_the_die_axis():
-	# Additiv wie das Sechserpack: ein Antritt mehr, nie ein Faktor - und nur am
-	# Würfel der Kombination.
-	var ids := _ids([Charm.MAGIC_CARD])
-	assert_eq(MaterialEffects.die_trigger_count(0, ids, -1, [] as Array[String], false, 0, 2, -1, true, true), 2)
-	assert_eq(MaterialEffects.die_trigger_count(0, ids, -1, [] as Array[String], false, 0, 2, -1, true, false), 1)
-	assert_eq(MaterialEffects.die_trigger_count(0, ids, -1, [] as Array[String], false, 0, 2, -1, false, true), 1)
-
 # --- Geld --------------------------------------------------------------------
 
 func test_old_penny_grows_with_every_payout():
@@ -181,8 +161,3 @@ func test_old_penny_grows_with_every_payout():
 	assert_eq(CharmEffects.stage_end_income(0, 0, penny, 2), 14, "nach zwei Auszahlungen: $14")
 	assert_eq(CharmEffects.stage_end_income(0, 0, _ids([]), 3), 0)
 
-# --- Farkle-Milderung --------------------------------------------------------
-
-func test_first_fumble_uncounted_chimney_sweep():
-	assert_true(CharmEffects.first_fumble_uncounted(_ids([Charm.CHIMNEY_SWEEP])))
-	assert_false(CharmEffects.first_fumble_uncounted(_ids([])))

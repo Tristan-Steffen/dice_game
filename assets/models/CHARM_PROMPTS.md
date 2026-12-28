@@ -28,7 +28,6 @@ kommt aus den Generatoren meist kaputt heraus).
 
 - ✔ `rabbits_foot.glb` **Hasenpfote** — A plush lucky rabbit's foot on a polished brass keychain cap, soft silver-grey fur, subtle cyan neon sheen.
 - ✔ `lucky_cigarettes.glb` **Glückszigaretten** — A crisp open cigarette pack with three cigarettes, one flipped upside down as the lucky one, bold cream-and-gold packaging with a shiny holo-sticker.
-- ✔ `four_leaf_clover.glb` **Vierblättriges Kleeblatt** — A four-leaf clover sealed in a flawless clear resin dome on a polished brass base, the leaf glowing fresh green.
 - ✔ `fox_tail.glb` **Fuchsschwanz** — A big bushy fox tail on a gleaming golden clasp ring, vivid orange fur with a snow-white tip.
 - ✔ `pencil_stub.glb` **Croupier-Bleistift** — A short stubby casino pencil in glossy dark-green lacquer with a bright gold band, freshly sharpened.
 - `top_hat.glb` **Zylinderhut** — A pristine black silk top hat with a satin band and a crisp neon-cyan trim line around the brim.
@@ -37,7 +36,6 @@ kommt aus den Generatoren meist kaputt heraus).
 - ✔ `horseshoe.glb` **Hufeisen** — A gleaming steel horseshoe with seven neat nail holes, one arm wrapped in glowing amber wire.
 - ✔ `ladybug.glb` **Marienkäfer** — A chunky enamel ladybug with a glossy candy-red shell and crisp black dots, polished chrome legs, antenna tips glowing.
 - ✔ `pearl_necklace.glb` **Perlenkette** — A pearl necklace coiled in a neat spiral on a velvet pad, luminous iridescent pearls with a polished gold clasp.
-- ✔ `magic_card.glb` **Zauberkarte** — A crisp playing card standing in a polished brass holder, its back a bold glowing sigil design.
 - ✔ `rainbow_trout.glb` **Regenbogenforelle** — A leaping trophy trout with smooth painted panels, scales in loud clean neon gradients, on a lacquered base.
 - ✔ `old_penny.glb` **Glücksgroschen** — An antique copper coin polished to a warm shine, its face a plain embossed four-leaf clover with a smooth blank rim, resting on a plump red velvet cushion.
 - ✔ `piggy_bank.glb` **Sparschwein** — A chubby ceramic piggy bank in glossy pastel pink with a gold coin half inserted in its slot, cheeks blushing.
@@ -184,11 +182,9 @@ kommt aus den Generatoren meist kaputt heraus).
 
 - ✔ `kiln.glb` **Härteofen** — A compact hardening kiln with gleaming panels, its door slit glowing white-orange, crisp warning stripes and a polished temperature dial.
 - ✔ `clamp.glb` **Zwinge** — A precision screw clamp in polished steel and pale beechwood, gently holding a glowing die blank.
-- `encore.glb` **Füllhorn** — A magnificent polished golden cornucopia spilling neat wax-sealed scrolls and sparkling gems, a warm glow from inside.
 
 ## Automat, Nebenwette & Hinterzimmer
 
-- ✔ `odds_sheet.glb` **Quotenblatt** — A tidy clipboard holding a crisp odds sheet with dense printed columns, a sharpened pencil under the polished clip.
 - ✔ `free_spin.glb` **Freispiel** — A gleaming brass arcade token embossed with a star, standing upright in a polished coin-slot pedestal.
 - ✔ `fenced_goods.glb` **Hehlerware** — A neat wooden crate with the lid levered open, glossy luxury goods nestled in clean straw (a pearl necklace, a blue gem, a smooth unmarked gold bar), a polished crowbar resting against it.
 - ✔ `jackpot_bell.glb` **Jackpotglocke** — A polished golden service bell mid-ring on a glossy red base, crisp motion echoes, two bright coins bouncing beside it.

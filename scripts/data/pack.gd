@@ -501,7 +501,7 @@ static func special_rarity(key: String) -> int:
 	return catalyst_rarity(key) if CATALYSTS.has(key) else StampNet.operator_rarity(key)
 
 ## Nur die Gravur-Familie des Sonderbestands. Der Weg jeder QUELLE, die einen
-## Sonderposten VERSPRICHT (Füllhorn, Reinraum): dort ist "ein Sonderposten" die
+## Sonderposten VERSPRICHT: dort ist "ein Sonderposten" die
 ## Zusage, und eine Katalysator-Karte hielte sie nicht.
 static func roll_special_engraving_pack() -> Pack:
 	var special := Engraving.by_id(Engraving.roll_special_id())

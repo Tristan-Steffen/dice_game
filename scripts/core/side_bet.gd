@@ -60,7 +60,7 @@ var returns_stake: bool = false
 var unlock_level: int = UNLOCK_BASE
 var display_name: String = ""
 var description: String = ""
-## Was die gewonnene Wette in den Topf gelegt hat: Gewinn, zurückkehrender Einsatz, Quotenblatt.
+## Was die gewonnene Wette in den Topf gelegt hat: Gewinn, zurückkehrender Einsatz.
 var awarded: Array[Dictionary] = []
 
 ## Vorlagen der Auslage (id -> Parameter). Fehlende Schlüssel = Standard
@@ -507,12 +507,9 @@ func stand(result: Dictionary) -> String:
 func stake_label() -> String:
 	return PotPrize.item_name(stake_item)
 
-## Der Gewinn, wie ihn der Knopf nennt; das Quotenblatt legt ein weiteres Stück der Stufe dazu.
-func reward_label(charm_ids: Array[String] = []) -> String:
+## Der Gewinn, wie ihn der Knopf nennt.
+func reward_label() -> String:
 	var out := PotPrize.item_name(prize)
-	var extra := CharmEffects.side_bet_extra(charm_ids)
-	if extra > 0:
-		out += " + %d %s" % [extra, "Stück" if extra == 1 else "Stücke"]
 	if returns_stake:
 		out += " + Einsatz zurück"
 	return out

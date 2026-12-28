@@ -244,7 +244,7 @@ func test_six_pack_sleeps_below_a_full_hand():
 func test_beherit_crits_once_in_the_charm_phase():
 	# Beherit hängt an der HAND: sein Krit steht in charm_steps, nicht im Würfel-
 	# Schritt - auch wenn Argon den Zielwürfel zweimal zünden lässt.
-	var breakdown := _build_and_check(DiceScoring.THREE_KIND, _d([4, 4, 4, 1, 2, 3]), _ids([Charm.BEHERIT]), false, NO_MATS, {}, _argon(0))
+	var breakdown := _build_and_check(DiceScoring.FIVE_KIND, _d([4, 4, 4, 4, 4, 3]), _ids([Charm.BEHERIT]), false, NO_MATS, {}, _argon(0))
 	var step: Dictionary = breakdown["die_steps"][0]
 	assert_eq(_firings(step).size(), 2)
 	assert_eq(step["crit_charm_indices"], [], "kein Krit mehr in der Würfelphase")
@@ -256,7 +256,7 @@ func test_two_beherit_copies_are_two_charm_steps():
 	# Dieselbe Regel wie eh und je: jede Kopie schlägt für sich, nie einmal mit
 	# ihrem Produkt - nur eben in der Charm-Phase.
 	var ids := _ids([Charm.BEHERIT, Charm.BEHERIT])
-	var breakdown := _build_and_check(DiceScoring.THREE_KIND, _d([4, 4, 4, 1, 2, 3]), ids)
+	var breakdown := _build_and_check(DiceScoring.FIVE_KIND, _d([4, 4, 4, 4, 4, 3]), ids)
 	var charm_steps: Array = breakdown["charm_steps"]
 	assert_eq(charm_steps.size(), 2, "je Kopie ein eigener Schritt")
 	for step: Dictionary in charm_steps:
@@ -268,7 +268,7 @@ func test_beherit_reads_the_settled_value_not_the_grown_one():
 	# Knochen wächst ZWISCHEN den Zündungen - Beherit feuert danach und rechnet
 	# trotzdem mit der LIEGENDEN 4, nicht mit der gewachsenen Seite.
 	var mats := _m([DieMaterial.BONE, "", "", "", "", ""])
-	var breakdown := _build_and_check(DiceScoring.THREE_KIND, _d([4, 4, 4, 1, 2, 3]), _ids([Charm.BEHERIT]), false, mats, {}, _argon(0))
+	var breakdown := _build_and_check(DiceScoring.FIVE_KIND, _d([4, 4, 4, 4, 4, 3]), _ids([Charm.BEHERIT]), false, mats, {}, _argon(0))
 	var charm_steps: Array = breakdown["charm_steps"]
 	assert_eq(charm_steps.size(), 1)
 	assert_almost_eq(float(charm_steps[0]["crit_x"]), 5.0, 0.0001)
@@ -369,8 +369,8 @@ func test_cult_of_one_becomes_a_crit_step():
 	var breakdown := _build_and_check(DiceScoring.TWO_KIND, _d([1, 1, 3, 4, 6, 8]), _ids([Charm.CULT_OF_ONE]))
 	var steps: Array = breakdown["charm_steps"]
 	assert_eq(steps.size(), 1)
-	assert_eq(steps[0]["crit_x"], 4.0, "×2 je gewerteter 1 (zwei Einsen)")
-	assert_eq(steps[0]["mult_x"], 4.0)
+	assert_eq(steps[0]["crit_x"], 3.0, "1 + zwei Einsen")
+	assert_eq(steps[0]["mult_x"], 3.0)
 	assert_eq(steps[0]["charm_indices"], [0])
 
 func test_gallows_humor_is_a_positioned_crit_step():
@@ -428,28 +428,6 @@ func test_rainbow_trout_is_a_mult_step():
 	assert_eq(steps[0]["charm_indices"], [0])
 	assert_true(breakdown["post_steps"].is_empty(), "kein Nach-Schritt mehr")
 
-func test_the_magic_card_shows_as_extra_firings():
-	# Die erste Hand der Runde tritt jeden Würfel zweimal an - keine Nach-Schritte.
-	var ids := _ids([Charm.MAGIC_CARD])
-	var ctx := {DiceScoring.CTX_FIRST_HAND: true}
-	var breakdown := _build_and_check(DiceScoring.TWO_KIND, _d([5, 5, 1, 2, 3, 6]), ids, true, NO_MATS, {}, ctx)
-	assert_eq(breakdown["die_steps"][0]["die_triggers"].size(), 2, "zwei Antritte je Würfel")
-	assert_true(breakdown["post_steps"].is_empty(), "die Zauberkarte ist kein Gesamtzahl-Effekt mehr")
-	var later := _build_and_check(DiceScoring.TWO_KIND, _d([5, 5, 1, 2, 3, 6]), ids, false, NO_MATS, {},
-		{DiceScoring.CTX_FIRST_HAND: false})
-	assert_eq(later["die_steps"][0]["die_triggers"].size(), 1, "spätere Hände treten einfach an")
-
-func test_the_magic_card_spares_dice_that_only_the_full_counter_scores():
-	# Die Grenze der Zauberkarte: sie meint die KOMBINATION, nicht die gewertete
-	# Menge. Der Vollzähler zieht die unbeteiligte 6 in die Wertung - einen
-	# zweiten Antritt bekommt sie deshalb nicht.
-	var ids := _ids([Charm.MAGIC_CARD, Charm.FULL_COUNTER])
-	var ctx := {DiceScoring.CTX_FIRST_HAND: true}
-	var breakdown := _build_and_check(DiceScoring.TWO_KIND, _d([5, 5, 1, 2, 3, 6]), ids, true, NO_MATS, {}, ctx)
-	assert_eq(_step_for_slot(breakdown, 0)["die_triggers"].size(), 2, "der Kombinations-Würfel tritt zweimal an")
-	assert_eq(_step_for_slot(breakdown, 5)["die_triggers"].size(), 1,
-		"nur mitgewertet - kein zweiter Antritt")
-
 func test_after_work_beer_crits_on_an_empty_pool():
 	# Leerer Nachziehstapel: ein reiner Krit-Schritt, die Basis bleibt unberührt.
 	var ids := _ids([Charm.AFTER_WORK_BEER])
@@ -458,8 +436,8 @@ func test_after_work_beer_crits_on_an_empty_pool():
 	var steps: Array = breakdown["charm_steps"]
 	assert_eq(steps.size(), 1)
 	assert_eq(steps[0]["base_x"], 1, "kein Basis-Faktor mehr")
-	assert_eq(steps[0]["mult_x"], 5.0, "Krit steckt im Mult-Faktor")
-	assert_eq(steps[0]["crit_x"], 5.0, "und bleibt als Krit sichtbar")
+	assert_eq(steps[0]["mult_x"], 4.0, "Krit steckt im Mult-Faktor")
+	assert_eq(steps[0]["crit_x"], 4.0, "und bleibt als Krit sichtbar")
 	assert_eq(steps[0]["charm_indices"], [0])
 	assert_true(breakdown["post_steps"].is_empty(), "kein Nach-Schritt mehr")
 
@@ -488,7 +466,7 @@ func test_kitchen_sink_scenario_matches_scoring():
 # --- Pro-Würfel-Meteor -------------------------------------------------------------
 
 func test_sediment_fires_in_the_die_steps():
-	# Bodensatz: Paar Fünfer, beide Slots spät gezogen -> +4 Mult IM Schritt
+	# Bodensatz: Paar Fünfer, beide Slots spät gezogen -> +3 Mult IM Schritt
 	# jedes beteiligten Würfels, keine Charm-Phase.
 	var ctx := {CharmEffects.CTX_LATE_SLOTS: [0, 1]}
 	var breakdown := _build_and_check(DiceScoring.TWO_KIND, _d([5, 5, 1, 2, 3, 6]),
@@ -496,7 +474,7 @@ func test_sediment_fires_in_the_die_steps():
 	var steps: Array = breakdown["die_steps"]
 	assert_eq(steps.size(), 2)
 	for step: Dictionary in steps:
-		assert_eq(step["charm_mult_add"], 4, "+4 Mult mit dem Würfel selbst")
+		assert_eq(step["charm_mult_add"], 3, "+3 Mult mit dem Würfel selbst")
 		assert_eq(step["die_charm_indices"], [0])
 	assert_eq(breakdown["charm_steps"].size(), 0)
 
@@ -537,15 +515,15 @@ func _prop_charm_sets() -> Array:
 		[Charm.COLLECTORS_AMULET], [Charm.ECHO_CHAMBER], [Charm.STREET_SWEEPER],
 		[Charm.FULL_COUNTER], [Charm.BROADBAND], [Charm.SEDIMENT],
 		[Charm.HORSESHOE],
-		[Charm.LADYBUG], [Charm.PEARL_NECKLACE], [Charm.RAINBOW_TROUT], [Charm.MAGIC_CARD],
+		[Charm.LADYBUG], [Charm.PEARL_NECKLACE], [Charm.RAINBOW_TROUT], [Charm.SNAKE_EYES],
 		[Charm.CULT_OF_ONE], [Charm.GALLOWS_HUMOR], [Charm.AFTER_WORK_BEER],
 		[Charm.LUCKY_CIGARETTES], [Charm.PENCIL_STUB], [Charm.FOX_TAIL],
 		[Charm.SMALL_FRY],
-		[Charm.RABBITS_FOOT], [Charm.FOUR_LEAF_CLOVER],
+		[Charm.RABBITS_FOOT],
 		[Charm.PROTECTION_MONEY], [Charm.WATERFALL], [Charm.DOUBLE_BOTTOM],
 		[Charm.BEHERIT], [Charm.HIGH_STACKER], [Charm.QUADRATURE],
 		[Charm.FRONT_RUNNER], [Charm.SIX_PACK],
-		[Charm.CULT_OF_ONE, Charm.GALLOWS_HUMOR, Charm.MAGIC_CARD],
+		[Charm.CULT_OF_ONE, Charm.GALLOWS_HUMOR, Charm.SIX_PACK],
 		[Charm.LUCKY_CIGARETTES, Charm.ECHO_CHAMBER, Charm.FREE_DRINK],
 		[Charm.SMALL_FRY, Charm.ECHO_CHAMBER, Charm.FULL_COUNTER],
 		[Charm.WATERFALL, Charm.BEHERIT, Charm.ECHO_CHAMBER],

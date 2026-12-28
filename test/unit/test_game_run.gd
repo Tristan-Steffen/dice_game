@@ -132,19 +132,19 @@ func test_charm_ids_lists_owned_ids_in_order():
 func _own_three_charms() -> void:
 	run.owned_charms.append(Charm.rabbits_foot())
 	run.owned_charms.append(Charm.horseshoe())
-	run.owned_charms.append(Charm.magic_card())
+	run.owned_charms.append(Charm.snake_eyes())
 
 func test_move_charm_reorders_and_emits():
 	_own_three_charms()
 	watch_signals(run)
 	run.move_charm(0, 2)
-	assert_eq(run.owned_charm_ids(), [Charm.HORSESHOE, Charm.MAGIC_CARD, Charm.RABBITS_FOOT] as Array[String])
+	assert_eq(run.owned_charm_ids(), [Charm.HORSESHOE, Charm.SNAKE_EYES, Charm.RABBITS_FOOT] as Array[String])
 	assert_signal_emitted(run, "charms_changed")
 
 func test_move_charm_backwards_shifts_neighbors_up():
 	_own_three_charms()
 	run.move_charm(2, 0)
-	assert_eq(run.owned_charm_ids(), [Charm.MAGIC_CARD, Charm.RABBITS_FOOT, Charm.HORSESHOE] as Array[String])
+	assert_eq(run.owned_charm_ids(), [Charm.SNAKE_EYES, Charm.RABBITS_FOOT, Charm.HORSESHOE] as Array[String])
 
 func test_move_charm_ignores_invalid_or_same_indices():
 	_own_three_charms()
@@ -152,7 +152,7 @@ func test_move_charm_ignores_invalid_or_same_indices():
 	run.move_charm(1, 1)
 	run.move_charm(-1, 2)
 	run.move_charm(0, 3)
-	assert_eq(run.owned_charm_ids(), [Charm.RABBITS_FOOT, Charm.HORSESHOE, Charm.MAGIC_CARD] as Array[String])
+	assert_eq(run.owned_charm_ids(), [Charm.RABBITS_FOOT, Charm.HORSESHOE, Charm.SNAKE_EYES] as Array[String])
 	assert_signal_not_emitted(run, "charms_changed")
 
 func test_move_charm_changes_totem_neighbor_resolution():
@@ -171,7 +171,7 @@ func test_sell_charm_removes_credits_and_emits():
 	run.money = 10
 	var value: int = run.owned_charms[1].price / 2
 	run.sell_charm(1)
-	assert_eq(run.owned_charm_ids(), [Charm.RABBITS_FOOT, Charm.MAGIC_CARD] as Array[String])
+	assert_eq(run.owned_charm_ids(), [Charm.RABBITS_FOOT, Charm.SNAKE_EYES] as Array[String])
 	assert_eq(run.money, 10 + value, "der halbe Ladenpreis gutgeschrieben")
 	assert_signal_emitted(run, "charms_changed")
 
@@ -488,20 +488,20 @@ func test_midas_glove_stays_cold_below_six_dice():
 	assert_eq(run.apply_midas_glove(defs, _p([0, 0, 0, 0, 0]), _p([0, 1, 2, 3, 4])).size(), 0)
 	assert_eq(defs[0].materials[0], "", "nichts vergoldet")
 
-func test_midas_glove_resets_the_level_of_the_face_it_gilds():
-	# Neues Material auf der Seite - die alte Stufe gehoert dem alten Exemplar.
+func test_midas_glove_raises_gold_and_spares_other_materials():
 	run.owned_charms.append(Charm.midas_glove())
 	var defs: Array[DieDefinition] = []
 	for i in 6:
-		var die := DieDefinition.standard()
-		die.set_face_material(i, DieMaterial.RUBY)
-		die.levels[i] = DieMaterial.MAX_LEVEL
-		defs.append(die)
-	var faces := _p([0, 1, 2, 3, 4, 5])
-	run.apply_midas_glove(defs, faces, _p([0, 1, 2, 3, 4, 5]))
-	for i in 6:
-		assert_eq(defs[i].materials[faces[i]], DieMaterial.GOLD)
-		assert_eq(defs[i].material_level(faces[i]), 1, "die Rubin-Stufe ist mit dem Rubin weg")
+		defs.append(DieDefinition.standard())
+	defs[0].set_face_material(0, DieMaterial.GOLD)
+	defs[1].set_face_material(0, DieMaterial.GOLD)
+	defs[1].levels[0] = DieMaterial.MAX_LEVEL
+	defs[2].set_face_material(0, DieMaterial.RUBY)
+	var gilded := run.apply_midas_glove(defs, _p([0, 0, 0, 0, 0, 0]), _p([0, 1, 2, 3, 4, 5]))
+	assert_eq(gilded, _p([0, 3, 4, 5]))
+	assert_eq(defs[0].levels[0], 2)
+	assert_eq(defs[2].materials[0], DieMaterial.RUBY)
+	assert_eq(defs[3].levels[0], 1)
 
 # --- Lieferung ------------------------------------------------------------------
 

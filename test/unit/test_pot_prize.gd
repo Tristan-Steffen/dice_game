@@ -43,7 +43,7 @@ func test_every_piece_carries_its_rarity_and_a_name() -> void:
 			assert_eq([int(item["tier"]), _rarity_of(item)], [tier, tier], String(item["kind"]))
 			assert_ne(PotPrize.item_name(item), "")
 			kinds[String(item["kind"])] = true
-		assert_eq(kinds.size(), 5 if tier == Pack.RARITY_EPIC else 6, "epische Charms gibt es nicht")
+		assert_eq(kinds.size(), 6)
 
 func test_every_kind_has_a_name() -> void:
 	for kind: String in StageRewards.KIND_WEIGHTS.keys() + StageRewards.BET_KINDS:

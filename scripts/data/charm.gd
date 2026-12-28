@@ -8,7 +8,6 @@ extends Resource
 # --- Charm-ids (Single Source of Truth) ---
 const RABBITS_FOOT := "rabbits_foot"
 const LUCKY_CIGARETTES := "lucky_cigarettes"
-const FOUR_LEAF_CLOVER := "four_leaf_clover"
 const FOX_TAIL := "fox_tail"
 const PENCIL_STUB := "pencil_stub"
 const TOP_HAT := "top_hat"
@@ -17,7 +16,6 @@ const EIGHT_KNOT := "eight_knot"
 const HORSESHOE := "horseshoe"
 const LADYBUG := "ladybug"
 const PEARL_NECKLACE := "pearl_necklace"
-const MAGIC_CARD := "magic_card"
 const RAINBOW_TROUT := "rainbow_trout"
 const OLD_PENNY := "old_penny"
 const CHIMNEY_SWEEP := "chimney_sweep"
@@ -99,9 +97,7 @@ const SOLDERING_IRON := "soldering_iron"
 # Werkbank
 const KILN := "kiln"
 const CLAMP := "clamp"
-const ENCORE := "encore"
 # Nebenwette & Hinterzimmer
-const ODDS_SHEET := "odds_sheet"
 const FENCED_GOODS := "fenced_goods"
 const JACKPOT_BELL := "jackpot_bell"
 const DEPOSIT_SHELF := "deposit_shelf"
@@ -214,6 +210,7 @@ const MODEL_DIR := "res://assets/models/"
 const RARITY_COMMON := "common"
 const RARITY_UNCOMMON := "uncommon"
 const RARITY_RARE := "rare"
+const RARITY_EPIC := "epic"
 const RARITY_LEGENDARY := "legendary"
 
 ## Rarität je Charm-id; jeder Charm in all() MUSS hier stehen (per Test
@@ -226,7 +223,6 @@ const RARITIES := {
 	# Augen & Werte
 	RABBITS_FOOT: RARITY_COMMON,
 	LUCKY_CIGARETTES: RARITY_COMMON,
-	FOUR_LEAF_CLOVER: RARITY_COMMON,
 	FOX_TAIL: RARITY_COMMON,
 	PENCIL_STUB: RARITY_COMMON,
 	TOP_HAT: RARITY_COMMON,
@@ -253,8 +249,7 @@ const RARITIES := {
 	RAINBOW_TROUT: RARITY_COMMON,
 	PEARL_NECKLACE: RARITY_COMMON,
 	LADYBUG: RARITY_COMMON,
-	MAGIC_CARD: RARITY_RARE,
-	FULL_COUNTER: RARITY_RARE,
+	FULL_COUNTER: RARITY_EPIC,
 	MOMENTUM: RARITY_RARE,
 	AFTER_WORK_BEER: RARITY_RARE,
 	BROADBAND: RARITY_COMMON,
@@ -310,9 +305,7 @@ const RARITIES := {
 	# Werkbank
 	KILN: RARITY_LEGENDARY,
 	CLAMP: RARITY_UNCOMMON,
-	ENCORE: RARITY_UNCOMMON,
 	# Nebenwette & Hinterzimmer
-	ODDS_SHEET: RARITY_UNCOMMON,
 	FENCED_GOODS: RARITY_UNCOMMON,
 	JACKPOT_BELL: RARITY_UNCOMMON,
 	DEPOSIT_SHELF: RARITY_COMMON,
@@ -368,14 +361,16 @@ const RARITY_WEIGHTS := {
 	RARITY_COMMON: 1.0,
 	RARITY_UNCOMMON: 0.55,
 	RARITY_RARE: 0.25,
+	RARITY_EPIC: 0.17,  # [U]
 	RARITY_LEGENDARY: 0.1,
 }
 
-## Die EINE Skala jeder Ware: Weiß, Grün, Blau, (Violett = episch, bei Charms leer), Gold.
+## Die EINE Skala jeder Ware: Weiß, Grün, Blau, Violett, Gold.
 const RARITY_COLORS := {
 	RARITY_COMMON: Color(0.85, 0.9, 1.0),
 	RARITY_UNCOMMON: Color(0.3, 1.0, 0.5),
 	RARITY_RARE: Color(0.25, 0.55, 1.0),
+	RARITY_EPIC: Color(0.75, 0.35, 1.0),
 	RARITY_LEGENDARY: Color(1.0, 0.75, 0.2),
 }
 
@@ -409,6 +404,7 @@ const RARITY_PRICES := {
 	RARITY_COMMON: 6,
 	RARITY_UNCOMMON: 8,
 	RARITY_RARE: 12,
+	RARITY_EPIC: 16,  # [U]
 	RARITY_LEGENDARY: 20,
 }
 
@@ -448,9 +444,6 @@ static func rabbits_foot() -> Charm:
 static func lucky_cigarettes() -> Charm:
 	return _make(LUCKY_CIGARETTES, "Glückszigaretten", "Jede Endziffer 1 zählt als 6 (11 → 16).")
 
-static func four_leaf_clover() -> Charm:
-	return _make(FOUR_LEAF_CLOVER, "Vierblättriges Kleeblatt", "Jede Endziffer 4: +1 Auslösung.")
-
 static func fox_tail() -> Charm:
 	return _make(FOX_TAIL, "Fuchsschwanz", "Jede Endziffer 3 zählt als 4 (13 → 14).")
 
@@ -478,9 +471,6 @@ static func ladybug() -> Charm:
 static func pearl_necklace() -> Charm:
 	return _make(PEARL_NECKLACE, "Perlenkette", "Dreierpasch: +6 Mult.")
 
-static func magic_card() -> Charm:
-	return _make(MAGIC_CARD, "Zauberkarte", "Erste Hand der Etappe und erste an der Mitte unter einer Regel: jeder Würfel +1 Auslösung.")
-
 static func rainbow_trout() -> Charm:
 	return _make(RAINBOW_TROUT, "Regenbogenforelle", "Straße: +8 Mult.")
 
@@ -492,7 +482,7 @@ static func old_penny() -> Charm:
 # --- Farkle-Charms ---
 
 static func chimney_sweep() -> Charm:
-	return _make(CHIMNEY_SWEEP, "Schornsteinfeger", "Erster Fumble der Etappe: der Fumble-Preis steigt nicht.")
+	return _make(CHIMNEY_SWEEP, "Schornsteinfeger", "Erster Fumble jedes Blocks je Etappe: vergeben, die Hand läuft weiter.")
 
 # --- Meta-Charm ---
 
@@ -521,7 +511,7 @@ static func twin_ring() -> Charm:
 	return _make(TWIN_RING, "Zwillingsring", "Krit ×(1 + Paare im Wurf).")
 
 static func cult_of_one() -> Charm:
-	return _make(CULT_OF_ONE, "Einserkult", "Jede gewertete Endziffer 1: Krit ×2.")
+	return _make(CULT_OF_ONE, "Einserkult", "Krit ×(1 + Zahl der gewerteten Endziffern 1).")
 
 static func street_sweeper() -> Charm:
 	return _make(STREET_SWEEPER, "Straßenbesen", "Straße: +15 Basispunkte je Würfel.")
@@ -533,10 +523,10 @@ static func small_fry() -> Charm:
 	return _make(SMALL_FRY, "Kleinvieh", "Jede gewertete Endziffer 1 und 2: +5 Basispunkte, +2 Mult.")
 
 static func beherit() -> Charm:
-	return _make(BEHERIT, "Beherit", "Ab 3 gewerteten Würfeln: Krit ×(1 + niedrigste Augenzahl).")
+	return _make(BEHERIT, "Beherit", "Ab 5 gewerteten Würfeln: Krit ×(1 + niedrigste Augenzahl).")
 
 static func high_stacker() -> Charm:
-	return _make(HIGH_STACKER, "Hochstapler", "+(höchste gewertete Augenzahl) Mult.")
+	return _make(HIGH_STACKER, "Hochstapler", "+(niedrigste gewertete Augenzahl) Mult.")
 
 static func front_runner() -> Charm:
 	return _make(FRONT_RUNNER, "Vorreiter", "+(Augensumme aller liegenden Würfel) Basispunkte.")
@@ -548,10 +538,10 @@ static func six_pack() -> Charm:
 	return _make(SIX_PACK, "Sechserpack", "Hand mit allen 6 Würfeln: jeder +1 Auslösung.")
 
 static func protection_money() -> Charm:
-	return _make(PROTECTION_MONEY, "Schutzgeld", "Alle Augen +10. Je Hand $3 Gebühr.")
+	return _make(PROTECTION_MONEY, "Schutzgeld", "Nach jeder Hand: jede gewertete Seite wächst dauerhaft um +10 und kostet $3.")
 
 static func waterfall() -> Charm:
-	return _make(WATERFALL, "Wasserfall", "Jede gezählte Augenzahl unter der letzten auslösenden: +(Augenzahl) Mult.")
+	return _make(WATERFALL, "Wasserfall", "Jede gezählte Augenzahl unter der letzten auslösenden: +(Augenzahl) Basispunkte.")
 
 # --- Kombinationen & Wertung ---
 
@@ -559,19 +549,19 @@ static func house_joker() -> Charm:
 	return _make(HOUSE_JOKER, "Hausjoker", "+4 Mult.")
 
 static func free_drink() -> Charm:
-	return _make(FREE_DRINK, "Freigetränk", "+50 Basispunkte.")
+	return _make(FREE_DRINK, "Freigetränk", "+30 Basispunkte.")
 
 static func spotlight() -> Charm:
-	return _make(SPOTLIGHT, "Rampenlicht", "Je Etappe steht eine Kombination im Rampenlicht: gewertet wächst sie dauerhaft um +10 Basispunkte und +3 Mult (einmal je Etappe).")
+	return _make(SPOTLIGHT, "Rampenlicht", "Je Etappe steht eine Kombination im Rampenlicht: gewertet wächst sie dauerhaft um +5 Basispunkte und +2 Mult (einmal je Etappe).")
 
 static func full_counter() -> Charm:
 	return _make(FULL_COUNTER, "Vollzähler", "Alle liegenden Würfel werden gewertet.")
 
 static func momentum() -> Charm:
-	return _make(MOMENTUM, "Schwungrad", "+2 Mult je Hand in Folge ohne Fumble.")
+	return _make(MOMENTUM, "Schwungrad", "+2 Mult je Hand in Folge ohne Fumble. Jede Etappe beginnt neu.")
 
 static func after_work_beer() -> Charm:
-	return _make(AFTER_WORK_BEER, "Feierabendbier", "Letzter Einsatz eines Blocks: Krit ×5.")
+	return _make(AFTER_WORK_BEER, "Feierabendbier", "Letzter Einsatz eines Blocks: Krit ×4.")
 
 static func broadband() -> Charm:
 	return _make(BROADBAND, "Mehrfachstecker", "+5 Basispunkte je Würfel der Kombination.")
@@ -583,7 +573,7 @@ static func odd_path() -> Charm:
 	return _make(ODD_PATH, "Schiefer Turm", "Nur ungerade Augenzahlen: +8 Mult.")
 
 static func snake_eyes() -> Charm:
-	return _make(SNAKE_EYES, "Snake Eyes", "Kombination ist ein Paar mit Endziffer 1: Krit ×(Augensumme der übrigen Würfel).")
+	return _make(SNAKE_EYES, "Snake Eyes", "Kombination nur aus Endziffern 1: Krit ×(Zahl ihrer Würfel).")
 
 static func double_bottom() -> Charm:
 	return _make(DOUBLE_BOTTOM, "Dreifacher Boden", "Basispunkte der Kombination ×3.")
@@ -603,7 +593,7 @@ static func gallows_humor() -> Charm:
 	return _make(GALLOWS_HUMOR, "Galgenhumor", "Erste Hand nach einem Fumble: Krit ×4.")
 
 static func phoenix_feather() -> Charm:
-	return _make(PHOENIX_FEATHER, "Phönixfeder", "Erster Fumble der Etappe: der Block behält seinen Einsatz.")
+	return _make(PHOENIX_FEATHER, "Phönixfeder", "Ein Fumble kostet nur noch $5: die Hand läuft weiter, keine Beute geht verloren.")
 
 static func patchwork_rug() -> Charm:
 	var charm := _make(PATCHWORK_RUG, "Flickenteppich", patchwork_description(PATCHWORK_CHARGES))
@@ -615,26 +605,26 @@ const PATCHWORK_CHARGES := 3
 static func patchwork_description(left: int) -> String:
 	if left <= 0:
 		return "Alle %d Ladungen verbraucht: ohne Wirkung." % PATCHWORK_CHARGES
-	return "Statt zu fumblen bleibt der höchste Würfel liegen. Jeder Fumble kostet eine Ladung.\nLadungen: %d/%d." \
+	return "Fumble: vergeben, die Hand läuft weiter. Kostet eine Ladung.\nLadungen: %d/%d." \
 		% [left, PATCHWORK_CHARGES]
 
 # --- Geld ---
 
 static func gold_rush() -> Charm:
-	return _make(GOLD_RUSH, "Goldrausch", "Erste Hand der Etappe mit allen 6 Würfeln: Geld +50 % (max. $75).")
+	return _make(GOLD_RUSH, "Goldrausch", "Etappenende ohne Fumble: Geld +20 % (max. $40).")
 
 static func rag_collector() -> Charm:
 	return _make(RAG_COLLECTOR, "Lumpensammler", rag_collector_description(0))
 
 ## Beschreibung mit der aktuell gewürfelten Glückszahl; 0 = noch keine (Shop).
 static func rag_collector_description(value: int) -> String:
-	var base := "Je Etappe eine Glückszahl (1–6). Abgelegter Würfel mit ihr als Endziffer: +$4."
+	var base := "Je Etappe eine Glückszahl (1–6). Gewerteter Würfel mit ihr als Endziffer: +$4."
 	if value >= 1 and value <= 6:
 		return "%s\nGlückszahl dieser Etappe: %d." % [base, value]
 	return base
 
 static func interest_penny() -> Charm:
-	return _make(INTEREST_PENNY, "Zinsgroschen", "Etappenende: +$1 je $4, die du besitzt (max. $50).")
+	return _make(INTEREST_PENNY, "Zinsgroschen", "Etappenende: Geld +10 % (max. $20).")
 
 static func street_musician() -> Charm:
 	return _make(STREET_MUSICIAN, "Straßenmusiker", "+$1 je gewertetem Würfel.")
@@ -651,10 +641,10 @@ static func high_flyer() -> Charm:
 # --- Materialien (Seiten) ---
 
 static func midas_glove() -> Charm:
-	return _make(MIDAS_GLOVE, "Midashandschuh", "Hand mit allen 6 Würfeln: obere Seiten werden dauerhaft Gold.")
+	return _make(MIDAS_GLOVE, "Midashandschuh", "Hand mit allen 6 Würfeln: obere Seiten ohne Material werden dauerhaft Gold, Gold steigt eine Stufe.")
 
 static func gold_vein() -> Charm:
-	return _make(GOLD_VEIN, "Goldader", "Gold-Seite: +$1 je davor ausgelöster Gold-Seite.")
+	return _make(GOLD_VEIN, "Goldader", "Gold-Seite: +$1 je Gold-Seite, die in dieser Hand schon ausgelöst hat.")
 
 static func goldsmith() -> Charm:
 	return _make(GOLDSMITH, "Goldschmied", "Gold-Seiten zahlen $3 mehr.")
@@ -663,7 +653,7 @@ static func amber_room() -> Charm:
 	return _make(AMBER_ROOM, "Bernsteinzimmer", "Bernstein: zusätzlich +30 Basispunkte.")
 
 static func blood_diamond() -> Charm:
-	return _make(BLOOD_DIAMOND, "Blutdiamant", "Rubin: zusätzlich +(Augenzahl) Mult.")
+	return _make(BLOOD_DIAMOND, "Blutdiamant", "Rubin: zusätzlich +(Augenzahl) Mult (max. 10).")
 
 static func bone_marrow() -> Charm:
 	return _make(BONE_MARROW, "Knochenmark", "Knochen-Seite: +1 Auslösung.")
@@ -678,10 +668,10 @@ static func mercury_vapor() -> Charm:
 	return _make(MERCURY_VAPOR, "Quecksilberlampe", "Essenzen mit Mehrfach-Auslösung: +1 Auslösung.")
 
 static func display_case() -> Charm:
-	return _make(DISPLAY_CASE, "Vitrine", "+2 / +4 / +6 Mult je oberer Material-Seite nach Stufe.")
+	return _make(DISPLAY_CASE, "Vitrine", "+2 / +5 / +10 Mult je oberer Material-Seite nach Stufe.")
 
 static func rectifier() -> Charm:
-	return _make(RECTIFIER, "Gleichrichter", "Nach jeder Hand: obere Seiten der gewerteten Würfel werden dauerhaft ihr Mittelwert (aufgerundet).")
+	return _make(RECTIFIER, "Gleichrichter", "Nach jeder Hand: alle gewerteten Seiten werden dauerhaft auf ihren Mittelwert gesetzt (aufgerundet).")
 
 # --- Coupons & Packs ---
 
@@ -689,15 +679,15 @@ static func bargain_hunter() -> Charm:
 	return _make(BARGAIN_HUNTER, "Schnäppchenjäger", "Pakete kosten 30 % weniger.")
 
 static func stamp_machine() -> Charm:
-	return _make(STAMP_MACHINE, "Frankiermaschine", "Etappenende: 3 zufällige Stempel.")
+	return _make(STAMP_MACHINE, "Frankiermaschine", "Etappenende: 2 zufällige Zahlen-Stempel.")
 
 # --- Pool & Trays ---
 
 static func recycling() -> Charm:
-	return _make(RECYCLING, "Bumerang", "Erste genommene Hand der Etappe: der Block behält seinen Einsatz.")
+	return _make(RECYCLING, "Bumerang", "Erste genommene Hand der Etappe: verbraucht keinen Einsatz.")
 
 static func sediment() -> Charm:
-	return _make(SEDIMENT, "Bodensatz", "Letzter Einsatz eines Blocks: +4 Mult je gewertetem Würfel.")
+	return _make(SEDIMENT, "Bodensatz", "Letzter Einsatz eines Blocks: +3 Mult je gewertetem Würfel.")
 
 # --- Meta & Totem-Reihe ---
 
@@ -807,25 +797,19 @@ static func soldering_iron() -> Charm:
 # --- Werkbank ---
 
 static func kiln() -> Charm:
-	return _make(KILN, "Härteofen", "Seiten der Stufe 3 wirken doppelt, außer Quarz.")
+	return _make(KILN, "Härteofen", "Seiten der Stufe 3 wirken doppelt.")
 
 ## bench_clamp statt clamp: clamp() ist eine eingebaute Godot-Funktion.
 static func bench_clamp() -> Charm:
 	return _make(CLAMP, "Zwinge", "Stempel brennen mit 25 % Chance nicht aus.")
 
-static func encore() -> Charm:
-	return _make(ENCORE, "Füllhorn", "Dritter voller Balken der Etappe: ein Pointer gratis.")
-
 # --- Nebenwette & Hinterzimmer ---
-
-static func odds_sheet() -> Charm:
-	return _make(ODDS_SHEET, "Quotenblatt", "Jede gewonnene Nebenwette legt ein zweites Stück derselben Seltenheit in die Grube.")
 
 static func fenced_goods() -> Charm:
 	return _make(FENCED_GOODS, "Hehlerware", "Schwarzmarkt kostet 1 ⚡ weniger (min. 1).")
 
 static func jackpot_bell() -> Charm:
-	return _make(JACKPOT_BELL, "Jackpotglocke", "+$10 je vollem Balken.")
+	return _make(JACKPOT_BELL, "Jackpotglocke", "+$5 je vollem Durchgang der Mitte.")
 
 static func deposit_shelf() -> Charm:
 	return _make(DEPOSIT_SHELF, "Pfandregal", "Etappenende: +$1 je Stempel im Lager (max. $40).")
@@ -842,7 +826,7 @@ static func factory_finish() -> Charm:
 	return _make(FACTORY_FINISH, "Schutzfolie", "Würfel ohne Material und Essenz: +15 Basispunkte.")
 
 static func bottle_rack() -> Charm:
-	return _make(BOTTLE_RACK, "Flaschenregal", "+4 Mult je Würfel mit Essenz in der Ablage.")
+	return _make(BOTTLE_RACK, "Flaschenregal", "+4 Mult je gewertetem Würfel mit Essenz.")
 
 static func pressure_gauge() -> Charm:
 	return _make(PRESSURE_GAUGE, "Manometer", "Genau 1 Würfel mit Essenz in der Hand: seine Essenz wirkt doppelt.")
@@ -851,13 +835,13 @@ static func empty_plinth() -> Charm:
 	return _make(EMPTY_PLINTH, "Leerer Sockel", "+3 Mult je freiem Charm-Platz.")
 
 static func odometer() -> Charm:
-	return _make(ODOMETER, "Kilometerzähler", "+3 Mult je begonnener Etappe.")
+	return _make(ODOMETER, "Kilometerzähler", "+2 Mult je begonnener Etappe.")
 
 static func tail_light() -> Charm:
 	return _make(TAIL_LIGHT, "Rücklicht", "Letzter gewerteter Würfel: +1 Auslösung.")
 
 static func strobe() -> Charm:
-	return _make(STROBE, "Stroboskop", "Jede Auslösung: +2 Mult je früherer Auslösung desselben Würfels.")
+	return _make(STROBE, "Stroboskop", "Jede Auslösung: +2 Mult je früherer Auslösung desselben Würfels in dieser Hand.")
 
 static func metronome() -> Charm:
 	return _make(METRONOME, "Metronom", "Würfel mit genau 1 Auslösung: +6 Basispunkte je solchem Würfel vor ihm.")
@@ -866,12 +850,12 @@ static func zahnluecke() -> Charm:
 	return _make(GAP_TOOTH, "Zahnlücke", "Straßen dürfen eine Lücke haben.")
 
 static func inventory() -> Charm:
-	return _make(INVENTORY, "Inventur", "+2 Basispunkte je Material-Seite im Vorrat.")
+	return _make(INVENTORY, "Inventur", "Jeder gewertete Würfel: +5 Basispunkte je Material-Seite auf ihm.")
 
 # --- Fumbles -----------------------------------------------------------------
 
 static func gallows_reprieve() -> Charm:
-	return _make(GALLOWS_REPRIEVE, "Galgenfrist", "Fumble: alle offenen Ziele −3 %.")
+	return _make(GALLOWS_REPRIEVE, "Galgenfrist", "Fumble: alle offenen Ziele −10 %.")
 
 static func black_cat() -> Charm:
 	return _make(BLACK_CAT, "Schwarze Katze", "Ladenpreise −2 % je Fumble im Lauf (max. −30 %).")
@@ -880,9 +864,9 @@ static func black_cat() -> Charm:
 ## hier eingehängt.
 static func all() -> Array[Charm]:
 	return [
-		rabbits_foot(), lucky_cigarettes(), four_leaf_clover(), fox_tail(), pencil_stub(),
+		rabbits_foot(), lucky_cigarettes(), fox_tail(), pencil_stub(),
 		top_hat(), silver_dollar(), eight_knot(),
-		horseshoe(), ladybug(), pearl_necklace(), magic_card(), rainbow_trout(),
+		horseshoe(), ladybug(), pearl_necklace(), rainbow_trout(),
 		old_penny(),
 		chimney_sweep(),
 		collectors_amulet(),
@@ -914,8 +898,8 @@ static func all() -> Array[Charm]:
 		ice_mirror(), polar_day(), magnetar(), radio_telescope(),
 		# Zweite Welle
 		dynamo(), standby_light(), soldering_iron(),
-		kiln(), bench_clamp(), encore(),
-		odds_sheet(), fenced_goods(), jackpot_bell(), deposit_shelf(),
+		kiln(), bench_clamp(),
+		fenced_goods(), jackpot_bell(), deposit_shelf(),
 		tip_jar(), consolation_prize(),
 		factory_finish(), bottle_rack(), pressure_gauge(), empty_plinth(), odometer(),
 		tail_light(), strobe(), metronome(),

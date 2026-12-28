@@ -28,7 +28,6 @@ RARITY = {
 CHARMS = [
     ("phoenix_feather", "Phönixfeder", "Erster Fumble der Runde: die Hand geht unter den "
      "Nachziehstapel statt in die Ablage.", "legendary"),
-    ("four_leaf_clover", "Vierblättriges Kleeblatt", "Jede 4: +1 Auslösung.", "common"),
     ("anchor", "Anker", "Erster Neuwurf jeder Hand kann nicht fumblen.", "rare"),
     ("piggy_bank", "Sparschwein", "Übrige Würfel zahlen $1 mehr.", "uncommon"),
     ("grandfather_clock", "Standuhr", "Fumble: Rundenpunkte verdoppeln sich.", "rare"),

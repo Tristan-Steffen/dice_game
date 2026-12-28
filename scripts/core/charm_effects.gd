@@ -5,7 +5,7 @@ class_name CharmEffects
 ##
 ## Trigger-Reihenfolge der Wertung (fix, KEINE Ausnahmen). Zwei Charm-Klassen:
 ##   - WÜRFELGEBUNDEN (die_charm_*-Hooks): der Effekt hängt an einem konkreten
-##     Würfel (Mehrfachstecker je Kombi-Würfel, Hochstapler am höchsten,
+##     Würfel (Mehrfachstecker je Kombi-Würfel, Hochstapler und
 ##     Quadratur am niedrigsten gewerteten). Sie feuern MIT ihrem Würfel in der
 ##     Würfelphase - und je Aktivierung erneut (Quecksilber, Hasenpfote & Co.,
 ##     Echo-Kammer).
@@ -25,7 +25,7 @@ const ALL_OR_NOTHING_MULT := 15
 
 ## Flache Dauer-Boni ohne Bedingung (Hausjoker, Freigetränk).
 const HOUSE_JOKER_MULT := 4
-const FREE_DRINK_BASE := 50
+const FREE_DRINK_BASE := 30
 
 ## Volle Hand: so viele Würfel muss eine Kombination nutzen (Midashandschuh,
 ## Sechserpack).
@@ -34,10 +34,9 @@ const FULL_HAND_DICE := 6
 ## Quadratur: ab so vielen gewerteten Würfeln legt sie los.
 const QUADRATURE_MIN_DICE := 4
 
-## Beherit: unter so vielen gewerteten Würfeln bleibt das Siegel stumm - ein
-## blankes Paar ruft nichts. Gezählt wird die GEWERTETE Menge, Vollzähler und
+## Beherit: unter so vielen gewerteten Würfeln bleibt das Siegel stumm. Gezählt wird die GEWERTETE Menge, Vollzähler und
 ## Krypton also mit.
-const BEHERIT_MIN_DICE := 3
+const BEHERIT_MIN_DICE := 5
 
 ## Kleinvieh: was eine beteiligte 1 oder 2 einbringt. BEIDE Anteile sind
 ## würfelgebunden (die_charm_base_at/die_charm_mult_at) - sie entspringen dem
@@ -57,7 +56,7 @@ const CHARM_SLOTS := 3
 const EMPTY_PLINTH_MULT := 3
 
 ## Vitrine: Mult je oben liegender Material-Seite nach ihrer Stufe 1/2/3. Schwungrad: je Hand in Folge.
-const DISPLAY_CASE_MULTS := [2, 4, 6]
+const DISPLAY_CASE_MULTS := [2, 5, 10]
 const MOMENTUM_MULT := 2
 
 ## Schutzfolie: Basispunkte je gewertetem Würfel ohne Material und Essenz.
@@ -68,17 +67,17 @@ const METRONOME_BASE := 6
 
 ## Bodensatz: Mult je gewertetem Würfel im letzten Einsatz des Blocks. Stroboskop: Mult je Auslösung,
 ## die dieser Würfel schon hinter sich hat.
-const SEDIMENT_MULT := 4
+const SEDIMENT_MULT := 3
 const STROBE_MULT := 2
 
 ## Standby-Licht: Mult je gelagerter Energie. Kilometerzähler: je begonnener
-## Etappe. [U] Flaschenregal: je Essenz-Würfel in der Ablage.
+## Etappe. [U] Flaschenregal: je gewertetem Würfel mit Essenz.
 const STANDBY_LIGHT_MULT := 1
-const ODOMETER_MULT := 3
+const ODOMETER_MULT := 2
 const BOTTLE_RACK_MULT := 4
 
-## Inventur: Basispunkte je Material-Seite im GANZEN Würfelpool (ctx-Zahl).
-const INVENTORY_BASE_PER_MATERIAL := 2
+## Inventur: Basispunkte je Material-Seite des feuernden Würfels, je Auslösung.
+const INVENTORY_BASE_PER_MATERIAL := 5
 
 ## Zahnlücke: eine Straße darf EIN Loch tragen (length Ziffern in length+1
 ## Ringpositionen). Der einzige Charm, der in die Erkennung greift.
@@ -96,7 +95,7 @@ static func pendulum_mult(ctx: Dictionary) -> int:
 ## Fehler ist - nicht der stille Null-Rückfall von ctx.get(). Werte je Schlüssel:
 ##   PENDULUM      int   - akkumulierter Pendel-Mult (überlebt Etappen)
 ##   FULL_REROLLS  int   - Neuwürfe ALLER 6 seit dem letzten Nehmen (Roter Knopf)
-##   STREAK        int   - genommene Hände in Folge ohne Farkle (Schwungrad)
+##   STREAK        int   - genommene Hände der Etappe in Folge ohne Farkle (Schwungrad)
 ##   LAST_USE      bool  - die Hand ist der letzte Einsatz ihres Blocks (Feierabendbier)
 ##   AFTER_FARKLE  bool  - erste Hand nach einem Farkle (Galgenhumor)
 ##   FARKLE_STACKS int   - Farkles des gesamten Runs (Zerbrochener Spiegel)
@@ -149,29 +148,8 @@ static func transform_values(values: Array[int], charm_ids: Array[String]) -> Ar
 		result.append(transform_value(value, charm_ids))
 	return result
 
-## Schutzgeld: Aufschlag auf JEDE gezeigte Augenzahl (je Vorkommen erneut). +10
-## lässt die Kombinationsziffer (%10) unberührt - der Aufschlag zahlt, ohne die
-## Erkennung zu verschieben.
-const PROTECTION_OFFSET := 10
-
-## Was eine Seite durch die CHARMS zeigt: erst die Verwandlungskette, dann der
-## Schutzgeld-Aufschlag. Eigener Schritt hinter der Kette, weil er NICHT
-## idempotent ist - er darf je Seite genau einmal laufen (die Essenz-Linse legt
-## DiceScoring.shown_value darüber).
-static func shown_by_charms(face_value: int, charm_ids: Array[String]) -> int:
-	var offset := PROTECTION_OFFSET * charm_ids.count(Charm.PROTECTION_MONEY)
-	return transform_value(face_value, charm_ids) + offset
-
-static func shown_by_charms_all(values: Array[int], charm_ids: Array[String]) -> Array[int]:
-	if charm_ids.is_empty():
-		return values
-	var result: Array[int] = []
-	for value in values:
-		result.append(shown_by_charms(value, charm_ids))
-	return result
-
-## Zusätzliche Auslösungen eines Würfels (je Vorkommen +1) - Hasenpfote 6,
-## Kleeblatt 4. Gezählt wird der VERWANDELTE Wert: eine 1, die
+## Zusätzliche Auslösungen eines Würfels (je Vorkommen +1) - Hasenpfote 6.
+## Gezählt wird der VERWANDELTE Wert: eine 1, die
 ## per Glückszigaretten 6 zeigt, IST eine 6.
 static func retrigger_count(value: int, charm_ids: Array[String]) -> int:
 	var extra := 0
@@ -179,9 +157,6 @@ static func retrigger_count(value: int, charm_ids: Array[String]) -> int:
 		match charm_id:
 			Charm.RABBITS_FOOT:
 				if DiceScoring._digit(value) == 6:
-					extra += 1
-			Charm.FOUR_LEAF_CLOVER:
-				if DiceScoring._digit(value) == 4:
 					extra += 1
 	return extra
 
@@ -213,6 +188,8 @@ static func die_charm_base_at(j: int, slot: int, key: String, values: Array[int]
 			var small := value_override if value_override > 0 else (values[slot] if slot < values.size() else 0)
 			if is_small_fry_value(small):
 				return SMALL_FRY_BASE
+		Charm.INVENTORY:
+			return INVENTORY_BASE_PER_MATERIAL * DiceScoring.die_materials_for(ctx, slot)
 	return 0
 
 ## Schutzfolie-Prüfung: der Würfel zeigt eine Seite ohne Material und trägt keine
@@ -243,13 +220,13 @@ static func die_charm_mult_at(j: int, slot: int, values: Array[int], charm_ids: 
 	return 0
 
 ## Ziel-Mult der Besitz-Position j am Würfel slot: der Hochstapler meint den
-## höchsten Würfel der GEWERTETEN Menge - Vollzähler und Krypton also mit, nicht
+## niedrigsten Würfel der GEWERTETEN Menge - Vollzähler und Krypton also mit, nicht
 ## nur die Kombination. Das Ziel bestimmt IMMER die oben liegende Augenzahl -
 ## value_override ändert nur den Betrag.
 static func die_charm_target_mult_at(j: int, slot: int, values: Array[int], charm_ids: Array[String], scored: Array[int] = [], value_override: int = 0) -> int:
 	match charm_ids[j]:
 		Charm.HIGH_STACKER:
-			if slot == target_die(values, scored, true):
+			if slot == target_die(values, scored, false):
 				return value_override if value_override > 0 else values[slot]
 	return 0
 
@@ -260,13 +237,13 @@ static func die_charm_target_mult_at(j: int, slot: int, values: Array[int], char
 static func die_charm_crit_at(_j: int, _slot: int, _values: Array[int], _charm_ids: Array[String], _participating: Array[int] = [], _value_override: int = 0) -> float:
 	return 1.0
 
-## Wasserfall: der Mult-Beitrag DIESER Zündung. Er löst nur aus, wenn noch keine
+## Wasserfall: der Basis-Beitrag DIESER Zündung. Er löst nur aus, wenn noch keine
 ## Augenzahl ausgelöst hat (last = CASCADE_UNSET) oder die gezählte STRIKT
 ## niedriger ist als die letzte auslösende - der Aufrufer schreibt last fort.
 ## Zustand über die ganze Hand, darum kein die_charm_*-Hook: die sind zustandslos.
 const CASCADE_UNSET := -1
 
-static func cascade_mult(value: int, last: int, charm_ids: Array[String]) -> int:
+static func cascade_base(value: int, last: int, charm_ids: Array[String]) -> int:
 	var copies := charm_ids.count(Charm.WATERFALL)
 	if copies == 0 or value <= 0:
 		return 0
@@ -328,12 +305,6 @@ static func mult_bonus(key: String, charm_ids: Array[String]) -> int:
 		bonus += mult_bonus_at(j, key, charm_ids)
 	return bonus
 
-# --- Farkle-Milderung --------------------------------------------------------
-
-## Schornsteinfeger: der erste echte Fumble der Etappe hebt den Fumble-Preis nicht.
-static func first_fumble_uncounted(charm_ids: Array[String]) -> bool:
-	return charm_ids.has(Charm.CHIMNEY_SWEEP)
-
 # ==============================================================================
 # Effektkatalog-Hooks: brauchen Wurf-/Etappen-Zustand als ctx-Dictionary (alle
 # Schlüssel optional, Konstanten siehe CTX_* oben).
@@ -347,9 +318,6 @@ static func charm_base_bonus_at(j: int, _key: String, values: Array[int], _parti
 	match charm_ids[j]:
 		Charm.FREE_DRINK:
 			return FREE_DRINK_BASE
-		Charm.INVENTORY:
-			# Der Pool ist Laufzustand - er reitet als fertige Zahl im ctx herein.
-			return INVENTORY_BASE_PER_MATERIAL * maxi(0, int(ctx.get(DiceScoring.CTX_POOL_MATERIALS, 0)))
 		Charm.FRONT_RUNNER:
 			var total := 0
 			for v in pit_values(values, ctx):
@@ -408,7 +376,9 @@ static func charm_mult_bonus_at(j: int, _key: String, values: Array[int], materi
 		Charm.ODOMETER:
 			return ODOMETER_MULT * maxi(0, int(ctx.get(DiceScoring.CTX_STAGE, 0)))
 		Charm.BOTTLE_RACK:
-			return BOTTLE_RACK_MULT * maxi(0, int(ctx.get(DiceScoring.CTX_DISCARD_SOULS, 0)))
+			var essences := DiceScoring.essences_in(ctx)
+			var carriers := scored.filter(func(slot: int) -> bool: return EssenceEffects.essence_at(essences, slot) != "")
+			return BOTTLE_RACK_MULT * carriers.size()
 		Charm.PENDULUM:
 			return pendulum_mult(ctx)
 		Charm.ALL_OR_NOTHING:
@@ -444,13 +414,12 @@ static func charm_mult_bonus(key: String, values: Array[int], materials: Array[S
 		bonus += charm_mult_bonus_at(j, key, values, materials, charm_ids, ctx, participating, scored)
 	return bonus
 
-static func _participating_are_ones(values: Array[int], participating: Array[int]) -> bool:
-	if participating.size() != 2:
-		return false
+## Zahl der Kombinationswürfel, wenn sie ALLE auf 1 enden, sonst 0 (Snake Eyes).
+static func ones_only(values: Array[int], participating: Array[int]) -> int:
 	for i in participating:
 		if i >= values.size() or DiceScoring._digit(values[i]) != 1:
-			return false
-	return true
+			return 0
+	return participating.size()
 
 ## Echo-Kammer: zusätzliche ANTRITTE des zuerst gewerteten Würfels - das ist der
 ## KOPF der Zählreihenfolge (Würfel-Achse, additiv), Augen UND Material-Effekte
@@ -494,16 +463,6 @@ static func full_hand_retriggers(charm_ids: Array[String], scored_count: int) ->
 		return 0
 	return charm_ids.count(Charm.SIX_PACK)
 
-## Zauberkarte: zusätzliche Antritte jedes Würfels DER KOMBINATION in der ERSTEN
-## genommenen Hand der Etappe und der ersten an der Mitte unter einer Regel (Würfel-Achse, additiv - dieselbe Grammatik wie
-## das Sechserpack). Beide Bedingungen wohnen HIER, damit kein Aufrufer die Regel
-## halb nachbaut: ein Würfel, den nur der Vollzähler oder Krypton mitwertet,
-## gehört nicht zur Kombination und bekommt nichts.
-static func first_hand_retriggers(charm_ids: Array[String], is_first_hand: bool, in_combination: bool) -> int:
-	if not is_first_hand or not in_combination:
-		return 0
-	return charm_ids.count(Charm.MAGIC_CARD)
-
 ## Gewertete Slots: normal die beteiligten, mit Vollzähler ALLE liegenden Würfel
 ## (0..die_count) - so lösen auch unbeteiligte Würfel Augen, Material und Pro-
 ## Würfel-Charms aus. Immer slot-sortiert (Trigger links nach rechts).
@@ -516,8 +475,7 @@ static func scored_indices(participating: Array[int], die_count: int, charm_ids:
 	return all
 
 ## ALLGEMEINE REGEL für Charms, die genau EINEN Würfel nach seiner Augenzahl
-## meinen (Hochstapler höchste, Beherit niedrigste, Flickenteppich
-## höchste): bei Gleichstand gewinnt der ERSTE passende Würfel - der mit dem
+## meinen (Hochstapler, Quadratur und Beherit den niedrigsten): bei Gleichstand gewinnt der ERSTE passende Würfel - der mit dem
 ## kleinsten Slot. Deshalb wird aufsteigend gelaufen und nur bei ECHT besserem
 ## Wert übernommen. -1 = kein Kandidat.
 static func target_die(values: Array[int], candidates: Array[int], highest: bool) -> int:
@@ -529,11 +487,13 @@ static func target_die(values: Array[int], candidates: Array[int], highest: bool
 			best = i
 	return best
 
+const AFTER_WORK_BEER_CRIT := 4.0
+
 ## KRIT der Position j: multipliziert den AKTUELLEN Mult (Mult 10, Krit ×3
 ## -> 30) - wie jeder Faktor an der Besitz-Position, spätere Mult-Boni
 ## bleiben unberührt. 1 = kein Krit. Nur STATISCHE Krits (Einserkult je
-## gewerteter 1, Galgenhumor nach Farkle, Feierabendbier bei leerem
-## Nachziehstapel, Snake Eyes auf ein 1er-Paar, Zwillingsring auf die Paare des
+## gewerteter 1, Galgenhumor nach Farkle, Feierabendbier im letzten
+## Einsatz, Snake Eyes auf reine Einsen, Zwillingsring auf die Paare des
 ## Wurfs, Beherit auf die niedrigste gewertete Augenzahl) - sie feuern EINMAL je
 ## Hand an ihrer Dock-Position.
 ## scored: die GEWERTETEN Slots (Vollzähler/Krypton weiten sie über participating
@@ -545,9 +505,9 @@ static func charm_crit_at(j: int, values: Array[int], charm_ids: Array[String], 
 			for slot in scored:
 				if DiceScoring._digit(values[slot]) == 1:
 					ones += 1
-			return float(1 << ones)
+			return 1.0 + float(ones)
 		Charm.BEHERIT:
-			# Erst ab drei gewerteten Würfeln; Ziel bleibt der niedrigste Würfel der
+			# Erst ab BEHERIT_MIN_DICE gewerteten Würfeln; Ziel bleibt der niedrigste Würfel der
 			# Kombination, Gleichstand an den kleinsten Slot.
 			if scored.size() < BEHERIT_MIN_DICE:
 				return 1.0
@@ -559,21 +519,13 @@ static func charm_crit_at(j: int, values: Array[int], charm_ids: Array[String], 
 				return 4.0
 		Charm.AFTER_WORK_BEER:
 			if ctx.get(CTX_LAST_USE, false):
-				return 5.0
+				return AFTER_WORK_BEER_CRIT
 		Charm.TWIN_RING:
 			# Krit ×(1 + Zahl der exakten Paare im Wurf); ohne Paar kein Krit.
 			var pairs := twin_pair_slots(pit_values(values, ctx)).size()
 			return 1.0 + float(pairs) if pairs > 0 else 1.0
 		Charm.SNAKE_EYES:
-			# Genau ein 1er-Paar genommen: Krit ×Augensumme der Unbeteiligten.
-			# Nie unter ×1 - eine Summe von 0 oder 1 darf den Mult nicht fressen.
-			if key == DiceScoring.TWO_KIND and _participating_are_ones(values, participating):
-				var eyes := 0
-				for v in pit_values(values, ctx):
-					eyes += v
-				for i in participating:
-					eyes -= values[i]
-				return maxf(1.0, float(eyes))
+			return maxf(1.0, float(ones_only(values, participating)))
 	return 1.0
 
 # --- Geld: Effektkatalog -------------------------------------------------------
@@ -598,16 +550,12 @@ static func tip_money(crit_x: float, charm_ids: Array[String]) -> int:
 		return 0
 	return ceili(minf(crit_x, TIP_JAR_MAX)) * charm_ids.count(Charm.TIP_JAR)
 
-## Schutzgeld: flache $3-Gebühr der Position j, fällig an IHREM Schritt der
-## Charm-Phase. Der Aufrufer klemmt bei $0 - das Haus pfändet nichts, was nicht
-## da ist.
+## Schutzgeld: Zuwachs und Preis je gewerteter Seite (GameRun.apply_protection_money).
+const PROTECTION_GROWTH := 10
 const PROTECTION_FEE := 3
 
-static func charm_fee_at(j: int, charm_ids: Array[String]) -> int:
-	return PROTECTION_FEE if charm_ids[j] == Charm.PROTECTION_MONEY else 0
-
 ## Midashandschuh: die Hand muss ALLE sechs Würfel werten - erst dann vergoldet
-## sie jede oben liegende Seite (GameRun.apply_midas_glove mutiert die Würfel).
+## sie die oben liegenden Seiten (GameRun.apply_midas_glove mutiert die Würfel).
 static func midas_applies(charm_ids: Array[String], participating_count: int) -> bool:
 	return charm_ids.has(Charm.MIDAS_GLOVE) and participating_count >= FULL_HAND_DICE
 
@@ -621,25 +569,15 @@ static func has_spotlight(charm_ids: Array[String]) -> bool:
 static func spotlight_fires_at(j: int, key: String, charm_ids: Array[String], ctx: Dictionary = {}) -> bool:
 	return charm_ids[j] == Charm.SPOTLIGHT and key != "" and key == String(ctx.get(CTX_SPOTLIGHT, ""))
 
-## Goldrausch: NUR die erste genommene Hand der Etappe zählt, und nur wenn ihre
-## Kombination alle SECHS Würfel nutzt - ein Rest-Wurf aus drei Würfeln ist keine
-## volle Hand, auch wenn er alles nimmt, was daliegt.
-static func gold_rush_applies(charm_ids: Array[String], participating_count: int, is_first_hand: bool = true) -> bool:
-	return charm_ids.has(Charm.GOLD_RUSH) and is_first_hand \
-		and participating_count >= FULL_HAND_DICE
+## Goldrausch: Anteil des Geldes am Ende einer Etappe ohne Fumble, gedeckelt je Exemplar. [U]
+const GOLD_RUSH_PERCENT := 20
+const GOLD_RUSH_CAP := 40
 
-## Goldrausch: Anteil des aktuellen Geldes, gedeckelt. [U]
-const GOLD_RUSH_PERCENT := 50
-const GOLD_RUSH_CAP := 75
-
-static func gold_rush_income(money: int) -> int:
-	return mini(maxi(0, money) * GOLD_RUSH_PERCENT / 100, GOLD_RUSH_CAP)
-
-## Lumpensammler: $4 je abgelegtem Würfel mit der Glückszahl als Endziffer (je Vorkommen).
-static func rag_collector_income(values: Array[int], lucky_value: int, charm_ids: Array[String]) -> int:
+## Lumpensammler: $4 je gewertetem Würfel mit der Glückszahl als Endziffer (je Vorkommen).
+static func rag_collector_income(scored_values: Array[int], lucky_value: int, charm_ids: Array[String]) -> int:
 	if lucky_value < 1:
 		return 0
-	var hits := values.filter(func(v: int) -> bool: return DiceScoring._digit(v) == lucky_value).size()
+	var hits := scored_values.filter(func(v: int) -> bool: return DiceScoring._digit(v) == lucky_value).size()
 	var income := 0
 	for charm_id in charm_ids:
 		if charm_id == Charm.RAG_COLLECTOR:
@@ -653,10 +591,6 @@ static func farkle_shard_income(dice_count: int, charm_ids: Array[String]) -> in
 		if charm_id == Charm.SHARD_COURT:
 			income += 2 * dice_count
 	return income
-
-## Quotenblatt: so viele weitere Stücke der Gewinn-Stufe legt jede gewonnene Nebenwette dazu. [U]
-static func side_bet_extra(charm_ids: Array[String]) -> int:
-	return charm_ids.count(Charm.ODDS_SHEET)
 
 # --- Energie: Effektkatalog ------------------------------------------------------
 
@@ -679,12 +613,12 @@ static func fumble_energy(charm_ids: Array[String]) -> int:
 static func secret_price_cut(charm_ids: Array[String]) -> int:
 	return charm_ids.count(Charm.FENCED_GOODS)
 
-## Überflieger je vollem Abschnitt (ein Seitenbalken zählt als einer), Jackpotglocke je Durchgang; je Exemplar.
+## Überflieger je vollem Abschnitt (ein Seitenbalken zählt als einer), Jackpotglocke je Durchgang der Mitte; je Exemplar.
 const HIGH_FLYER_PER_SECTION := 5
-const JACKPOT_BELL_MONEY := 10
+const JACKPOT_BELL_MONEY := 5
 
 ## Was eine Zuteilung an die Charms zahlt: [{charm_index, charm_id, amount}].
-static func bar_income_entries(charm_ids: Array[String], sections: int, runs: int) -> Array[Dictionary]:
+static func bar_income_entries(charm_ids: Array[String], sections: int, center_runs: int) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for j in charm_ids.size():
 		var amount := 0
@@ -692,28 +626,34 @@ static func bar_income_entries(charm_ids: Array[String], sections: int, runs: in
 			Charm.HIGH_FLYER:
 				amount = sections * HIGH_FLYER_PER_SECTION
 			Charm.JACKPOT_BELL:
-				amount = runs * JACKPOT_BELL_MONEY
+				amount = center_runs * JACKPOT_BELL_MONEY
 		if amount > 0:
 			out.append({"charm_index": j, "charm_id": charm_ids[j], "amount": amount})
 	return out
 
-## Zinsgroschen: $1 je so viel Geld, gedeckelt je Exemplar. [U]
-const INTEREST_PENNY_PER := 4
-const INTEREST_PENNY_CAP := 50
+## Zinsgroschen: Anteil des Geldes, gedeckelt je Exemplar. [U]
+const INTEREST_PENNY_PERCENT := 10
+const INTEREST_PENNY_CAP := 20
+
+static func percent_income(basis: int, percent: int, cap: int) -> int:
+	return mini(maxi(0, basis) * percent / 100, cap)
 
 ## Pfandregal: $1 je Stempel im Lager, gedeckelt. [U]
 const DEPOSIT_SHELF_CAP := 40
 
-## Etappenende-Einnahmen je Dock-Position. Der Zinsgroschen zinst penny_basis (Geld am Etappenende vor allen Einnahmen),
+## Etappenende-Einnahmen je Dock-Position. Zinsgroschen und Goldrausch (nur mit clean:
+## Etappe ohne Fumble) rechnen auf penny_basis (Geld am Etappenende vor allen Einnahmen),
 ## der Notgroschen füllt den laufenden Stand ab money auf.
-static func stage_end_income_entries(money: int, penny_basis: int, charm_ids: Array[String], penny_payouts: int = 0, pack_stock: int = 0) -> Array[Dictionary]:
+static func stage_end_income_entries(money: int, penny_basis: int, charm_ids: Array[String], penny_payouts: int = 0, pack_stock: int = 0, clean: bool = false) -> Array[Dictionary]:
 	var entries: Array[Dictionary] = []
 	var projected := money
 	for j in charm_ids.size():
 		var amount := 0
 		match charm_ids[j]:
 			Charm.INTEREST_PENNY:
-				amount = mini(maxi(0, penny_basis) / INTEREST_PENNY_PER, INTEREST_PENNY_CAP)
+				amount = percent_income(penny_basis, INTEREST_PENNY_PERCENT, INTEREST_PENNY_CAP)
+			Charm.GOLD_RUSH:
+				amount = percent_income(penny_basis, GOLD_RUSH_PERCENT, GOLD_RUSH_CAP) if clean else 0
 			Charm.OLD_PENNY:
 				amount = old_penny_payout(penny_payouts)
 			Charm.DEPOSIT_SHELF:
@@ -727,9 +667,9 @@ static func stage_end_income_entries(money: int, penny_basis: int, charm_ids: Ar
 	return entries
 
 ## Summe der Etappenende-Einnahmen - immer deckungsgleich mit den Einzelposten.
-static func stage_end_income(money: int, penny_basis: int, charm_ids: Array[String], penny_payouts: int = 0, pack_stock: int = 0) -> int:
+static func stage_end_income(money: int, penny_basis: int, charm_ids: Array[String], penny_payouts: int = 0, pack_stock: int = 0, clean: bool = false) -> int:
 	var income := 0
-	for entry in stage_end_income_entries(money, penny_basis, charm_ids, penny_payouts, pack_stock):
+	for entry in stage_end_income_entries(money, penny_basis, charm_ids, penny_payouts, pack_stock, clean):
 		income += int(entry["amount"])
 	return income
 
@@ -743,7 +683,7 @@ static func old_penny_payout(penny_payouts: int) -> int:
 	return OLD_PENNY_BASE + OLD_PENNY_STEP * maxi(0, penny_payouts)
 
 ## Fumble-Zähler-Charms: Galgenfrist, Schwarze Katze.
-const GALLOWS_REPRIEVE_CUT := 0.03
+const GALLOWS_REPRIEVE_CUT := 0.10
 const BLACK_CAT_PER := 0.02
 const BLACK_CAT_CAP := 0.30
 
@@ -765,9 +705,8 @@ static func money_floor(charm_ids: Array[String]) -> int:
 static func anchor_saves(charm_ids: Array[String], reroll_index: int) -> bool:
 	return charm_ids.has(Charm.ANCHOR) and reroll_index == 1
 
-## Phönixfeder: beim ERSTEN Fumble der Etappe behält der Block seinen Einsatz (GameRun.phoenix_used).
-static func has_phoenix(charm_ids: Array[String]) -> bool:
-	return charm_ids.has(Charm.PHOENIX_FEATHER)
+## Phönixfeder: so viel kostet ein Fumble, der sonst nichts kostet (GameRun.forgive_fumble).
+const PHOENIX_FEE := 5
 
 # --- Pool / Shop: Effektkatalog --------------------------------------------------
 

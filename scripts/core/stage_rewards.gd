@@ -14,9 +14,10 @@ const KIND_WEIGHTS := {PotPrize.ITEM_MONEY: 35, PotPrize.ITEM_ENERGY: 20, PotPri
 ## Was eine Wette zahlen kann (geparkt).
 const BET_KINDS: Array[String] = [PotPrize.ITEM_STAMP, PotPrize.ITEM_PART, PotPrize.ITEM_SOUL, PotPrize.ITEM_CHARM,
 	PotPrize.ITEM_MONEY, PotPrize.ITEM_ENERGY]
-## Charm-Seltenheit auf der Skala der Stücke; epische gibt es nicht.
+## Charm-Seltenheit auf der Skala der Stücke.
 const CHARM_TIERS := {Charm.RARITY_COMMON: Pack.RARITY_COMMON, Charm.RARITY_UNCOMMON: Pack.RARITY_COMMON,
-	Charm.RARITY_RARE: Pack.RARITY_RARE, Charm.RARITY_LEGENDARY: Pack.RARITY_LEGENDARY}
+	Charm.RARITY_RARE: Pack.RARITY_RARE, Charm.RARITY_EPIC: Pack.RARITY_EPIC,
+	Charm.RARITY_LEGENDARY: Pack.RARITY_LEGENDARY}
 
 const RULE_OPTIONS := 2
 ## Biß: so viele aller Seiten des Vorrats muß eine Augen-Regel mindestens und höchstens treffen. [U]

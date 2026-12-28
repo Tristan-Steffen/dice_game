@@ -37,13 +37,14 @@ func _fumble(block: int) -> Dictionary:
 
 func test_the_first_hand_returns_at_the_centre_under_a_rule() -> void:
 	_fixed_pool()
-	run.owned_charms.append(Charm.magic_card())
+	for row in ComboRows.ROWS:
+		run.combo_parts[row] = [ComboPart.starter()]
 	_begin()
 	assert_true(run.first_hand())
 	var opening := float(_hand(0)["total"])
 	assert_false(run.first_hand())
 	var later := float(_hand(1)["total"])
-	assert_gt(opening, later, "die Zauberkarte zündet in der ersten Hand der Etappe")
+	assert_gt(opening, later, "der Anlasser zündet in der ersten Hand der Etappe")
 	Drive.fill_center(run)
 	Drive.rule(run, Stage.CENTER, [BarRule.SWIFT])
 	engine.choose_block(2)
@@ -72,18 +73,41 @@ func test_a_fumble_leaves_the_first_hand_open() -> void:
 	_fumble(0)
 	assert_true(run.first_hand(), "erst eine genommene Hand verbraucht sie")
 
-func test_the_gold_rush_knows_only_the_first_hand_of_the_stage() -> void:
+func test_the_gold_rush_pays_a_stage_without_a_fumble() -> void:
+	for fumbled in [false, true]:
+		before_each()
+		_fixed_pool()
+		run.owned_charms.append(Charm.gold_rush())
+		_begin()
+		_hand(0)
+		if fumbled:
+			_fumble(1)
+		run.money = 100
+		Drive.win(run)
+		var paid := CharmEffects.stage_end_income(run.money, run.money, run.charm_ids(), 0, 0, run.stage_fumbles == 0)
+		assert_eq(paid, 0 if fumbled else 20)
+
+func test_the_flywheel_starts_again_with_the_stage() -> void:
 	_fixed_pool()
-	run.owned_charms.append(Charm.gold_rush())
+	_begin()
+	_hand(0)
+	_hand(1)
+	assert_eq(engine.momentum_streak, 2)
+	Drive.win(run)
+	engine.finish()
+	engine.take_pot()
+	_begin()
+	assert_eq(engine.momentum_streak, 0)
+
+func test_the_protection_money_grows_the_dice_of_a_taken_hand() -> void:
+	_fixed_pool()
+	run.owned_charms.append(Charm.protection_money())
 	_begin()
 	run.money = 100
 	_hand(0)
-	assert_eq(run.money, 150)
-	_hand(1)
-	Drive.fill_center(run)
-	var before := run.money
-	_hand(2, Stage.CENTER)
-	assert_eq(run.money, before, "nicht noch einmal an der Mitte")
+	assert_eq(run.money, 100 - 6 * CharmEffects.PROTECTION_FEE)
+	for i in 6:
+		assert_eq(run.owned_pool[i].faces.max(), 6 + CharmEffects.PROTECTION_GROWTH)
 
 # --- Letzter Einsatz ---
 
@@ -162,29 +186,15 @@ func test_the_counters_survive_a_run_and_end_with_the_stage() -> void:
 
 # --- Balken, Ablage ---
 
-func test_the_jackpot_bell_rings_per_run() -> void:
+func test_the_jackpot_bell_rings_per_run_of_the_centre() -> void:
 	run.owned_charms.append(Charm.jackpot_bell())
 	Drive.begin(run)
 	assert_true((Drive.assign(run, 0, 100.0)["flyer"] as Array).is_empty())
 	Drive.fill(run, 0)
-	Drive.fill(run, 0)
+	assert_eq(run.money, 0, "die Seiten läuten nicht")
+	Drive.fill(run, Stage.CENTER)
+	Drive.fill(run, Stage.CENTER)
 	assert_eq(run.money, 2 * CharmEffects.JACKPOT_BELL_MONEY)
-	Drive.fill(run, Stage.CENTER)
-	Drive.fill(run, Stage.CENTER)
-	assert_eq(run.money, 4 * CharmEffects.JACKPOT_BELL_MONEY)
-
-func test_the_encore_falls_once_with_the_third_run() -> void:
-	run.owned_charms.append(Charm.encore())
-	Drive.begin(run)
-	for n in 5:
-		var before := run.owned_packs.size()
-		var receipt := Drive.fill(run, [0, 2, 0, 2, 1][n])
-		assert_eq((receipt["encore"] as Array).size(), 1 if n == 2 else 0, "Durchgang %d" % (n + 1))
-		assert_eq(run.owned_packs.size() - before, 1 if n == 2 else 0)
-	Drive.win(run)
-	Drive.begin(run)
-	for n in 3:
-		assert_eq((Drive.fill(run, 0)["encore"] as Array).size(), 1 if n == 2 else 0, "je Etappe neu")
 
 func test_a_replayed_block_grows_once_under_the_radio_telescope() -> void:
 	_fixed_pool()
@@ -222,13 +232,16 @@ func test_a_fumble_costs_the_use_not_the_points() -> void:
 	assert_eq(float(run.stage.bars[Stage.CENTER]["points"]), points)
 	assert_eq(run.hands_left(), left - 1)
 
-func test_the_phoenix_feather_returns_one_use() -> void:
+func test_the_phoenix_feather_keeps_the_hand_for_money() -> void:
 	_fixed_pool()
 	run.owned_charms.append(Charm.phoenix_feather())
 	_begin()
-	_fumble(0)
+	run.money = CharmEffects.PHOENIX_FEE
+	assert_eq(String(_fumble(0)["reason"]), Charm.PHOENIX_FEATHER)
+	assert_true(engine.has_rolled, "die Hand liegt noch")
+	assert_eq(run.money, 0)
 	assert_eq(run.uses_left(0), GameRun.USES_PER_BLOCK)
-	_fumble(0)
+	assert_true(engine.throw([0] as Array[int])["fumble"], "ohne Geld ein echter")
 	assert_eq(run.uses_left(0), GameRun.USES_PER_BLOCK - 1)
 
 # --- Texte ---
@@ -237,7 +250,7 @@ func test_the_phoenix_feather_returns_one_use() -> void:
 func test_the_texts_name_the_built_numbers() -> void:
 	var wants := {
 		Charm.old_penny(): ["+$%d" % CharmEffects.OLD_PENNY_BASE, "$%d mehr" % CharmEffects.OLD_PENNY_STEP],
-		Charm.interest_penny(): ["je $%d" % CharmEffects.INTEREST_PENNY_PER, "$%d)" % CharmEffects.INTEREST_PENNY_CAP],
+		Charm.interest_penny(): ["+%d %%" % CharmEffects.INTEREST_PENNY_PERCENT, "$%d)" % CharmEffects.INTEREST_PENNY_CAP],
 		Charm.emergency_fund(): ["auf $%d" % CharmEffects.EMERGENCY_FUND_FLOOR],
 		Charm.deposit_shelf(): ["$%d)" % CharmEffects.DEPOSIT_SHELF_CAP],
 		Charm.stamp_machine(): ["%d zufällige" % GameRun.STAMP_PACKS],
@@ -247,6 +260,16 @@ func test_the_texts_name_the_built_numbers() -> void:
 		Charm.gold_rush(): ["+%d %%" % CharmEffects.GOLD_RUSH_PERCENT, "$%d)" % CharmEffects.GOLD_RUSH_CAP],
 		Charm.high_flyer(): ["+$%d" % CharmEffects.HIGH_FLYER_PER_SECTION],
 		Charm.jackpot_bell(): ["+$%d" % CharmEffects.JACKPOT_BELL_MONEY],
+		Charm.free_drink(): ["+%d B" % CharmEffects.FREE_DRINK_BASE],
+		Charm.sediment(): ["+%d Mult" % CharmEffects.SEDIMENT_MULT],
+		Charm.beherit(): ["Ab %d" % CharmEffects.BEHERIT_MIN_DICE],
+		Charm.after_work_beer(): ["×%d" % int(CharmEffects.AFTER_WORK_BEER_CRIT)],
+		Charm.display_case(): ["+%d / +%d / +%d" % CharmEffects.DISPLAY_CASE_MULTS],
+		Charm.inventory(): ["+%d B" % CharmEffects.INVENTORY_BASE_PER_MATERIAL],
+		Charm.blood_diamond(): ["max. %d)" % MaterialEffects.BLOOD_DIAMOND_CAP],
+		Charm.protection_money(): ["+%d" % CharmEffects.PROTECTION_GROWTH, "$%d" % CharmEffects.PROTECTION_FEE],
+		Charm.phoenix_feather(): ["$%d" % CharmEffects.PHOENIX_FEE],
+		Charm.gallows_reprieve(): ["−%d %%" % roundi(CharmEffects.GALLOWS_REPRIEVE_CUT * 100.0)],
 	}
 	for charm: Charm in wants:
 		for part: String in wants[charm]:

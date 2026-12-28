@@ -646,10 +646,10 @@ func test_breakdown_total_matches_scoring_for_random_rigs() -> void:
 		var sets := DiceScoring.counted_essences(ctx, shape["order"], ids)
 		var money_plan := MaterialEffects.plan_activation_money(defs, faces, mats, shape["scored"], ids,
 			int(shape["echo_slot"]), sets, shape["order"], false, int(ctx[DiceScoring.CTX_BLOCK_HANDS]),
-			shape["participating"], chip, bd["rig"], 0, bool(ctx[DiceScoring.CTX_FIRST_HAND]))
+			shape["participating"], chip, bd["rig"], 0)
 		MaterialEffects.apply_take_effects(defs, faces, mats, shape["scored"], ids, int(shape["echo_slot"]), sets,
 			shape["order"], false, _s([0, 1, 2, 3, 4, 5]), int(ctx[DiceScoring.CTX_BLOCK_HANDS]), 0, [] as Array[DieDefinition],
-			shape["participating"], 0, chip, bd["rig"], bool(ctx[DiceScoring.CTX_FIRST_HAND]))
+			shape["participating"], 0, chip, bd["rig"])
 		for step: Dictionary in bd["die_steps"]:
 			var slot := int(step["slot"])
 			var groups: Array = step["die_triggers"]

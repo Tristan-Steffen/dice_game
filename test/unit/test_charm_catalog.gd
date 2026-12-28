@@ -111,9 +111,9 @@ func test_broadband_pays_per_combination_die():
 	assert_eq(CharmEffects.die_charm_base(1, DiceScoring.TWO_KIND, _d(PAIR), _ids([Charm.BROADBAND])), 5)
 
 func test_sediment_boosts_late_drawn_dice():
-	# +4 Mult nur am beteiligten, spät gezogenen Würfel (der Hook sieht nur beteiligte Slots).
+	# +3 Mult nur am beteiligten, spät gezogenen Würfel (der Hook sieht nur beteiligte Slots).
 	var ids := _ids([Charm.SEDIMENT])
-	assert_eq(CharmEffects.die_charm_mult_at(0, 0, _d(PAIR), ids, {"late_slots": [0, 5]}), 4)
+	assert_eq(CharmEffects.die_charm_mult_at(0, 0, _d(PAIR), ids, {"late_slots": [0, 5]}), 3)
 	assert_eq(CharmEffects.die_charm_mult_at(0, 1, _d(PAIR), ids, {"late_slots": [0, 5]}), 0, "Slot 1 wurde früh gezogen")
 
 func test_front_runner_pays_the_whole_pit_once():
@@ -167,35 +167,35 @@ func test_display_case_counts_face_up_materials():
 		2 * CharmEffects.DISPLAY_CASE_MULTS[0])
 
 func test_display_case_pays_by_level():
-	# Die Stufe ersetzt den Satz, sie addiert nicht: +2 / +4 / +6.
+	# Die Stufe ersetzt den Satz, sie addiert nicht: +2 / +5 / +10.
 	var materials := _m(["", "", DieMaterial.RUBY, DieMaterial.AMBER, "", ""])
 	for level in [2, 3]:
 		var ctx := {DiceScoring.CTX_MATERIAL_LEVELS: {3: {"level": level, "eye_sum": 0}}}
 		assert_eq(CharmEffects.charm_mult_bonus(DiceScoring.TWO_KIND, _d(PAIR), materials,
-			_ids([Charm.DISPLAY_CASE]), ctx), 2 + 2 * level)
+			_ids([Charm.DISPLAY_CASE]), ctx), 2 + CharmEffects.DISPLAY_CASE_MULTS[level - 1])
 
-func test_high_stacker_mult_follows_highest_counted_die():
+func test_high_stacker_mult_follows_the_lowest_counted_die():
 	# Paar Vierer: Mult 2 + 4 = 6, Basis (10 Punkte + 8 Augen) -> 108.
 	var score := DiceScoring.score_category(DiceScoring.TWO_KIND, _d([4, 4, 1, 2]), _ids([Charm.HIGH_STACKER]))
 	assert_eq(score, 108, "Basis (10+8) × Mult (2+4)")
 
 func test_high_stacker_also_lights_other_combinations():
 	# Paar Fünfer: der Hochstapler ist würfelgebunden und feuert MIT dem
-	# höchsten gewerteten Würfel (+5 Mult an dessen Schritt).
+	# niedrigsten gewerteten Würfel (+5 Mult an dessen Schritt).
 	var ids := _ids([Charm.HIGH_STACKER])
 	assert_eq(CharmEffects.die_charm_target_mult_at(0, 0, _d(PAIR), ids, _p([0, 1])), 5)
 	assert_eq(CharmEffects.die_charm_target_mult_at(0, 1, _d(PAIR), ids, _p([0, 1])), 0, "nur am Zielwürfel (Gleichstand: der erste)")
-	# Nur GEWERTETE Würfel leuchten - die unbeteiligte 6 zählt nicht.
+	# Nur GEWERTETE Würfel leuchten - die unbeteiligte 1 zählt nicht.
 	assert_eq(CharmEffects.die_charm_target_mult_at(0, 0, _d([2, 2, 1, 3, 4, 6]), ids, _p([0, 1])), 2)
-	assert_eq(CharmEffects.die_charm_target_mult_at(0, 5, _d([2, 2, 1, 3, 4, 6]), ids, _p([0, 1])), 0)
+	assert_eq(CharmEffects.die_charm_target_mult_at(0, 2, _d([2, 2, 1, 3, 4, 6]), ids, _p([0, 1])), 0)
 
 func test_flat_charms_pay_without_a_condition():
 	# Hausjoker und Freigetränk hängen an keiner Kombination: Paar Fünfer,
-	# Basis (10 + 10 Augen + 50) × Mult (2 + 4) = 420.
+	# Basis (10 + 10 Augen + 30) × Mult (2 + 4) = 300.
 	assert_eq(CharmEffects.charm_mult_bonus(DiceScoring.TWO_KIND, _d(PAIR), NO_MATS, _ids([Charm.HOUSE_JOKER])), 4)
-	assert_eq(CharmEffects.charm_base_bonus(DiceScoring.TWO_KIND, _d(PAIR), _p([0]), _ids([Charm.FREE_DRINK])), 50)
+	assert_eq(CharmEffects.charm_base_bonus(DiceScoring.TWO_KIND, _d(PAIR), _p([0]), _ids([Charm.FREE_DRINK])), 30)
 	var both := _ids([Charm.FREE_DRINK, Charm.HOUSE_JOKER])
-	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, _d(PAIR), both), 420)
+	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, _d(PAIR), both), 300)
 
 func test_midas_glove_needs_the_full_hand():
 	var ids := _ids([Charm.MIDAS_GLOVE])
@@ -223,30 +223,30 @@ func test_tie_breaking_charms_name_the_first_die():
 	assert_eq(int(step["slot"]), 0, "erster der beiden Sechser")
 	assert_eq(step["die_charm_indices"], [0], "der Hochstapler feuert an diesem Würfel")
 	# Beherit zielt auf dieselbe Weise, schlägt aber statisch am Ende zu - und erst
-	# ab drei gewerteten Würfeln, darum ein Dreierpasch.
-	var beherit := ScoreBreakdown.build(DiceScoring.THREE_KIND, _d([4, 4, 4, 1, 2, 3]), _ids([Charm.BEHERIT]))
+	# ab fünf gewerteten Würfeln, darum ein Fünferpasch.
+	var beherit := ScoreBreakdown.build(DiceScoring.FIVE_KIND, _d([4, 4, 4, 4, 4, 3]), _ids([Charm.BEHERIT]))
 	for die_step: Dictionary in beherit["die_steps"]:
 		assert_eq(die_step["crit_charm_indices"], [], "kein Krit mehr in der Würfelphase")
 	var charm_steps: Array = beherit["charm_steps"]
 	assert_eq(charm_steps.size(), 1, "ein statischer Krit-Schritt")
 	assert_almost_eq(float(charm_steps[0]["crit_x"]), 5.0, 0.0001, "1 + niedrigste gewertete 4")
 
-func test_high_stacker_matches_the_highest_counted_die():
+func test_high_stacker_matches_the_lowest_counted_die():
 	var ids := _ids([Charm.HIGH_STACKER])
 	assert_eq(CharmEffects.die_charm_target_mult_at(0, 0, _d(PAIR), ids, _p([0, 1])), 5)
 	# Nur GEWERTETE Würfel zählen - die unbeteiligte 6 bleibt außen vor.
 	assert_eq(CharmEffects.die_charm_target_mult_at(0, 0, _d([2, 2, 1, 3, 4, 6]), ids, _p([0, 1])), 2)
 
-## Krypton auf dem letzten Slot: er zählt mit, gehört aber nicht zur Kombination.
+## Krypton auf Slot 2 (die 1): er zählt mit, gehört aber nicht zur Kombination.
 func _krypton_tail() -> Dictionary:
-	return {DiceScoring.CTX_ESSENCES: {5: Essence.KRYPTON}}
+	return {DiceScoring.CTX_ESSENCES: {2: Essence.KRYPTON}}
 
 func test_high_stacker_reaches_past_the_combination():
-	# Paar Fünfer, die 6 auf Slot 5 zählt über Krypton mit: der Hochstapler meint
-	# die GEWERTETE Menge, also die 6 - Basis (10 + 5+5+6) × Mult (2 + 6).
+	# Paar Fünfer, die 1 auf Slot 2 zählt über Krypton mit: der Hochstapler meint
+	# die GEWERTETE Menge, also die 1 - Basis (10 + 5+5+1) × Mult (2 + 1).
 	var ids := _ids([Charm.HIGH_STACKER])
 	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, _d(PAIR), ids, false, NO_MATS, {}, _krypton_tail()),
-		26 * 8, "der Hochstapler steigt auf den Krypton")
+		21 * 3, "der Hochstapler fällt auf den Krypton")
 	# Kontrolle ohne Essenz: nur die beiden Fünfer zählen.
 	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, _d(PAIR), ids), 20 * 7)
 
@@ -257,36 +257,36 @@ func test_high_stacker_fires_on_the_krypton_step():
 	for step: Dictionary in breakdown["die_steps"]:
 		if not (step["die_charm_indices"] as Array).is_empty():
 			fired.append(int(step["slot"]))
-	assert_eq(fired, [5], "der Hochstapler feuert am Krypton-Würfel")
+	assert_eq(fired, [2], "der Hochstapler feuert am Krypton-Würfel")
 
-# --- Inventur: die Material-Seiten des ganzen Pools ---------------------------------
+# --- Inventur: die Material-Seiten des feuernden Würfels ----------------------------
 
-func test_inventory_pays_per_painted_face_in_the_pool():
+func test_inventory_pays_per_painted_face_of_the_scored_die():
 	var ids := _ids([Charm.INVENTORY])
-	var ctx := {DiceScoring.CTX_POOL_MATERIALS: 7}
-	assert_eq(CharmEffects.charm_base_bonus_at(0, DiceScoring.TWO_KIND, _d(PAIR), _p([0, 1]), ids, ctx),
-		7 * CharmEffects.INVENTORY_BASE_PER_MATERIAL)
-	assert_eq(CharmEffects.charm_base_bonus_at(0, DiceScoring.TWO_KIND, _d(PAIR), _p([0, 1]), ids, {}), 0,
-		"unbemalter Pool zahlt nichts")
-	# Im Zug: Basis (10 + 10 Augen + 14) × Mult 2.
-	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, _d(PAIR), ids, false, NO_MATS, {}, ctx), 34 * 2)
+	var ctx := {DiceScoring.CTX_DIE_MATERIALS: {0: 3, 5: 6}}
+	# Slot 5 zählt nicht mit. Basis (10 + 10 Augen + 3 × 5) × Mult 2.
+	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, _d(PAIR), ids, false, NO_MATS, {}, ctx), 35 * 2)
+	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, _d(PAIR), ids), 40, "ohne Material nichts")
+	var breakdown := ScoreBreakdown.build(DiceScoring.TWO_KIND, _d(PAIR), ids, false, NO_MATS, {}, ctx)
+	assert_eq(int(breakdown["total"]), 70)
 
 # --- Krit (multipliziert den AKTUELLEN Mult) ----------------------------------------
 
 func test_beherit_crits_with_the_lowest_counted_die():
-	# Statisch am Ende der Zählung: Krit ×(1 + niedrigste GEWERTETE Augenzahl) -
-	# Slot 3 (4), 4 (5) und 5 (6) gewertet -> ×5.
+	# Statisch am Ende der Zählung: Krit ×(1 + niedrigste GEWERTETE Augenzahl),
+	# ab fünf gewerteten Würfeln.
 	var ids := _ids([Charm.BEHERIT])
-	var dice := _d([1, 2, 3, 4, 5, 6])
-	assert_almost_eq(CharmEffects.charm_crit_at(0, dice, ids, {}, _p([3, 4, 5]), "", _p([3, 4, 5])), 5.0, 0.0001)
-	assert_almost_eq(CharmEffects.charm_crit_at(0, dice, ids, {}, _p([0, 4, 5]), "", _p([0, 4, 5])), 2.0, 0.0001,
+	var dice := _d([1, 4, 5, 6, 5, 4])
+	assert_almost_eq(CharmEffects.charm_crit_at(0, dice, ids, {}, _p([1, 2, 3, 4, 5]), "", _p([1, 2, 3, 4, 5])), 5.0, 0.0001)
+	assert_almost_eq(CharmEffects.charm_crit_at(0, dice, ids, {}, _p([0, 1, 2, 3, 4]), "", _p([0, 1, 2, 3, 4])), 2.0, 0.0001,
 		"die gewertete 1 kritet nur noch ×2")
 	assert_almost_eq(CharmEffects.charm_crit_at(0, dice, ids, {}, _p([]), "", _p([])), 1.0, 0.0001,
 		"ohne gewerteten Würfel kein Krit")
-	# Ende-zu-Ende: Dreierpasch Vierer, Basis (18 + 12) × Mult (3 × Krit 5) = 450.
-	assert_eq(DiceScoring.score_category(DiceScoring.THREE_KIND, _d([4, 4, 4, 1, 2, 3]), ids), 450)
+	var five := _d([4, 4, 4, 4, 4, 3])
+	assert_eq(DiceScoring.score_category(DiceScoring.FIVE_KIND, five, ids),
+		5.0 * DiceScoring.score_category(DiceScoring.FIVE_KIND, five, _ids([])))
 
-func test_beherit_stays_silent_below_three_counted_dice():
+func test_beherit_stays_silent_on_a_pair():
 	# Ein blankes Paar ruft nichts: Basis 20 × Mult 2 = 40, kein Krit.
 	var ids := _ids([Charm.BEHERIT])
 	var dice := _d([1, 2, 3, 4, 5, 6])
@@ -295,21 +295,21 @@ func test_beherit_stays_silent_below_three_counted_dice():
 	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, _d(PAIR), ids), 40)
 
 func test_beherit_counts_the_dice_krypton_pulls_in():
-	# Die Schwelle misst die GEWERTETE Menge: das Paar plus den Krypton-Würfel sind
-	# drei - gezielt wird weiter auf die Kombination (niedrigste 4 -> ×5).
+	# Die Schwelle misst die GEWERTETE Menge: der Vierling plus der Krypton-Würfel
+	# sind fünf - gezielt wird weiter auf die Kombination (niedrigste 4 -> ×5).
 	var ids := _ids([Charm.BEHERIT])
-	var dice := _d([1, 2, 3, 4, 5, 6])
-	assert_almost_eq(CharmEffects.charm_crit_at(0, dice, ids, {}, _p([3, 5]), "", _p([1, 3, 5])), 5.0, 0.0001)
-	# Ende-zu-Ende: Paar Vierer + Krypton auf der 1 -> Basis (10 + 4 + 4 + 1) × (2 × 5).
-	var ctx := {DiceScoring.CTX_ESSENCES: {2: Essence.KRYPTON}}
-	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, _d([4, 4, 1, 2, 3, 5]), ids, false, NO_MATS, {}, ctx), 190)
+	var dice := _d([4, 4, 4, 4, 1, 6])
+	assert_almost_eq(CharmEffects.charm_crit_at(0, dice, ids, {}, _p([0, 1, 2, 3]), "", _p([0, 1, 2, 3, 4])), 5.0, 0.0001)
+	var ctx := {DiceScoring.CTX_ESSENCES: {4: Essence.KRYPTON}}
+	assert_eq(DiceScoring.score_category(DiceScoring.FOUR_KIND, dice, ids, false, NO_MATS, {}, ctx),
+		5.0 * DiceScoring.score_category(DiceScoring.FOUR_KIND, dice, _ids([]), false, NO_MATS, {}, ctx))
 
 func test_beherit_reads_the_settled_value_not_the_running_one():
 	# Er feuert NACH allen Würfeln: der Knochen ist längst gewachsen, gezählt wird
 	# trotzdem die liegende 4 - ×5, nie ×7 aus dem Zwischenstand.
 	var ids := _ids([Charm.BEHERIT])
 	var mats := _m([DieMaterial.BONE, "", "", "", "", ""])
-	var breakdown := ScoreBreakdown.build(DiceScoring.THREE_KIND, _d([4, 4, 4, 1, 2, 3]), ids,
+	var breakdown := ScoreBreakdown.build(DiceScoring.FIVE_KIND, _d([4, 4, 4, 4, 4, 3]), ids,
 		false, mats, {}, _argon(0))
 	var charm_steps: Array = breakdown["charm_steps"]
 	assert_eq(charm_steps.size(), 1)
@@ -320,15 +320,16 @@ func test_beherit_reads_the_settled_value_not_the_running_one():
 # Betrag IST sie eine 4. Die Linse ist die Wahrheit, nur die Def bleibt roh.
 
 func test_beherit_targets_and_pays_on_transformed_values():
-	# Roh [3, 4, 4]: mit Fuchsschwanz zeigen ALLE DREI eine 4 - Gleichstand, also
-	# der kleinste Slot, und der Krit ist ×5 (nie ×4 aus der rohen 3).
+	# Roh eine 3 und vier 4en: mit Fuchsschwanz zeigen alle eine 4 - der Krit ist ×5 (nie ×4 aus der rohen 3).
 	var ids := _ids([Charm.FOX_TAIL, Charm.BEHERIT])
-	var shown := DiceScoring.shown_values(_d([3, 4, 4]), ids)
-	assert_eq(shown, _d([4, 4, 4]), "die 3 IST eine 4")
-	assert_eq(CharmEffects.target_die(shown, _p([0, 1, 2]), false), 0, "Gleichstand -> kleinster Slot")
-	assert_almost_eq(CharmEffects.charm_crit_at(1, shown, ids, {}, _p([0, 1, 2]), "", _p([0, 1, 2])), 5.0, 0.0001)
-	# Ende-zu-Ende: Dreierpasch Vierer (Basis 18 + 12) × Mult 3 × Krit 5 = 450.
-	assert_eq(DiceScoring.score_category(DiceScoring.THREE_KIND, _d([3, 4, 4]), ids), 450)
+	var raw := _d([3, 4, 4, 4, 4])
+	var all := _p([0, 1, 2, 3, 4])
+	var shown := DiceScoring.shown_values(raw, ids)
+	assert_eq(shown, _d([4, 4, 4, 4, 4]), "die 3 IST eine 4")
+	assert_eq(CharmEffects.target_die(shown, all, false), 0, "Gleichstand -> kleinster Slot")
+	assert_almost_eq(CharmEffects.charm_crit_at(1, shown, ids, {}, all, "", all), 5.0, 0.0001)
+	assert_eq(DiceScoring.score_category(DiceScoring.FIVE_KIND, raw, ids),
+		5.0 * DiceScoring.score_category(DiceScoring.FIVE_KIND, raw, _ids([Charm.FOX_TAIL])))
 
 func test_high_stacker_ties_break_on_transformed_values():
 	# Roh [5, 6]: mit dem Silberdollar zeigen beide eine 6 - der Hochstapler nimmt
@@ -336,7 +337,7 @@ func test_high_stacker_ties_break_on_transformed_values():
 	var ids := _ids([Charm.SILVER_DOLLAR, Charm.HIGH_STACKER])
 	var shown := DiceScoring.shown_values(_d([5, 6]), ids)
 	assert_eq(shown, _d([6, 6]))
-	assert_eq(CharmEffects.target_die(shown, _p([0, 1]), true), 0, "Gleichstand -> kleinster Slot")
+	assert_eq(CharmEffects.target_die(shown, _p([0, 1]), false), 0, "Gleichstand -> kleinster Slot")
 	assert_eq(CharmEffects.die_charm_target_mult_at(1, 0, shown, ids, _p([0, 1])), 6)
 	assert_eq(CharmEffects.die_charm_target_mult_at(1, 1, shown, ids, _p([0, 1])), 0)
 
@@ -350,7 +351,7 @@ func test_front_runner_sums_transformed_values():
 func test_transformed_hands_keep_breakdown_and_score_in_step():
 	# Die Schrittliste spiegelt die Formel 1:1 - auch durch die Linse.
 	var cases := [
-		[_d([3, 4]), [Charm.FOX_TAIL, Charm.BEHERIT]],
+		[_d([3, 4, 4, 4, 4]), [Charm.FOX_TAIL, Charm.BEHERIT]],
 		[_d([5, 6]), [Charm.SILVER_DOLLAR, Charm.HIGH_STACKER]],
 		[_d([3, 3]), [Charm.FOX_TAIL, Charm.FRONT_RUNNER]],
 		[_d([1, 1, 2, 3, 4, 6]), [Charm.LUCKY_CIGARETTES, Charm.BEHERIT, Charm.SMALL_FRY]],
@@ -363,61 +364,44 @@ func test_transformed_hands_keep_breakdown_and_score_in_step():
 		assert_eq(int(breakdown["total"]), DiceScoring.score_category(key, dice, ids),
 			"Schrittliste == Wertung (%s)" % str(case[1]))
 
-# --- Schutzgeld: Aufschlag auf jeden gezeigten Wert, Gebühr beim Nehmen --------------
+# --- Schutzgeld: gewertete Seiten wachsen dauerhaft und kosten ------------------------
 
-func test_protection_money_lifts_every_shown_value():
-	var ids := _ids([Charm.PROTECTION_MONEY])
-	assert_eq(CharmEffects.shown_by_charms(4, ids), 14)
-	assert_eq(CharmEffects.shown_by_charms(4, _ids([Charm.PROTECTION_MONEY, Charm.PROTECTION_MONEY])), 24,
-		"je Vorkommen erneut")
-	assert_eq(CharmEffects.shown_by_charms(4, _ids([])), 4)
+func _protected_run(money: int, copies := 1) -> GameRun:
+	var run := GameRun.new_run()
+	run.money = money
+	for i in copies:
+		run.owned_charms.append(Charm.protection_money())
+	return run
 
-func test_protection_money_runs_after_the_transform_chain():
-	# Erst die Kette (3 -> 4), dann der Aufschlag: 14, nicht 13.
-	var ids := _ids([Charm.FOX_TAIL, Charm.PROTECTION_MONEY])
-	assert_eq(CharmEffects.shown_by_charms(3, ids), 14)
+func test_protection_money_grows_every_scored_face_for_a_fee():
+	var run := _protected_run(20)
+	var defs: Array[DieDefinition] = run.owned_pool.slice(0, 6)
+	var before: Array[int] = defs[2].faces.duplicate()
+	var report := run.apply_protection_money(defs, _p([0, 0, 0, 0, 0, 0]), _p([2, 4]))
+	assert_eq(report["slots"], [2, 4])
+	assert_eq(int(report["paid"]), 2 * CharmEffects.PROTECTION_FEE)
+	assert_eq(run.money, 20 - 2 * CharmEffects.PROTECTION_FEE)
+	assert_eq(defs[2].faces[0], before[0] + CharmEffects.PROTECTION_GROWTH)
+	assert_eq(defs[2].faces[1], before[1], "nur die obere Seite")
+	assert_eq(defs[0].faces[0], before[0], "ungewertet, unberührt")
 
-func test_protection_money_leaves_the_detection_alone():
-	# +10 ist ein Vielfaches von zehn - die Kombinationsziffer (%10) bleibt, also
-	# bleibt auch die Erkennung, wo sie war.
-	var ids := _ids([Charm.PROTECTION_MONEY])
-	var straight := _d([1, 2, 3, 4, 5, 5])
-	assert_eq(DiceScoring.best_hand(straight, _ids([]))["key"], DiceScoring.SMALL_STRAIGHT)
-	assert_eq(DiceScoring.best_hand(straight, ids)["key"], DiceScoring.SMALL_STRAIGHT)
+func test_protection_money_stops_when_the_purse_is_empty():
+	var run := _protected_run(5)
+	var defs: Array[DieDefinition] = run.owned_pool.slice(0, 6)
+	var report := run.apply_protection_money(defs, _p([0, 0, 0, 0, 0, 0]), _p([0, 1, 2]))
+	assert_eq(report["slots"], [0], "in Zählreihenfolge, solange es reicht")
+	assert_eq(run.money, 5 - CharmEffects.PROTECTION_FEE)
 
-func test_protection_money_feeds_the_retrigger_charms():
-	# Die Hasenpfote liest die Endziffer: die 16 des Schutzgelds bleibt eine 6.
-	var ids := _ids([Charm.PROTECTION_MONEY, Charm.RABBITS_FOOT])
-	var shown := DiceScoring.shown_values(_d([3, 3]), ids)
-	assert_eq(shown, _d([13, 13]))
-	assert_eq(MaterialEffects.face_trigger_count(shown[0], ids), 1)
+func test_protection_money_works_once_per_copy():
+	var run := _protected_run(50, 2)
+	var defs: Array[DieDefinition] = run.owned_pool.slice(0, 6)
+	var before: int = defs[0].faces[0]
+	assert_eq(int(run.apply_protection_money(defs, _p([0, 0, 0, 0, 0, 0]), _p([0]))["paid"]),
+		2 * CharmEffects.PROTECTION_FEE)
+	assert_eq(defs[0].faces[0], before + 2 * CharmEffects.PROTECTION_GROWTH)
 
-func test_protection_money_energys_a_flat_fee_per_copy():
-	# Flach je Hand und Exemplar, unabhängig davon, wie viele Würfel zählen.
-	var one := _ids([Charm.PROTECTION_MONEY])
-	assert_eq(CharmEffects.charm_fee_at(0, one), CharmEffects.PROTECTION_FEE)
-	var two := _ids([Charm.PROTECTION_MONEY, Charm.HOUSE_JOKER])
-	assert_eq(CharmEffects.charm_fee_at(1, two), 0, "andere Charms zahlen nichts")
-	var both := _ids([Charm.PROTECTION_MONEY, Charm.PROTECTION_MONEY])
-	assert_eq(CharmEffects.charm_fee_at(0, both) + CharmEffects.charm_fee_at(1, both),
-		2 * CharmEffects.PROTECTION_FEE, "zwei Positionen, zwei Gebühren")
-
-func test_the_protection_fee_rides_its_own_charm_step():
-	# Die Gebühr bekommt einen Schritt (damit ihr Pad blitzt), rührt aber weder
-	# Basis noch Mult noch die Summe an.
-	var ids := _ids([Charm.PROTECTION_MONEY])
-	var dice := _d(PAIR)
-	var breakdown := ScoreBreakdown.build(DiceScoring.TWO_KIND, dice, ids)
-	var fee_steps := 0
-	for step: Dictionary in breakdown["charm_steps"]:
-		if int(step.get("fee", 0)) > 0:
-			fee_steps += 1
-			assert_eq(int(step["fee"]), CharmEffects.PROTECTION_FEE)
-			assert_eq(int(step["base_add"]), 0)
-			assert_eq(int(step["mult_add"]), 0)
-	assert_eq(fee_steps, 1, "genau ein Gebühren-Schritt")
-	assert_eq(int(breakdown["total"]), DiceScoring.score_category(DiceScoring.TWO_KIND, dice, ids),
-		"die Gebühr ändert die Wertung nicht")
+func test_protection_money_leaves_the_score_of_the_hand_alone():
+	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, _d(PAIR), _ids([Charm.PROTECTION_MONEY])), 40)
 
 # --- Dreifacher Boden: nur die Basispunkte der Kombination zählen dreifach ------------
 
@@ -487,12 +471,12 @@ func test_the_double_bottom_never_shows_up_twice():
 
 func test_the_waterfall_only_fires_on_a_falling_value():
 	var ids := _ids([Charm.WATERFALL])
-	assert_eq(CharmEffects.cascade_mult(5, CharmEffects.CASCADE_UNSET, ids), 5, "die erste zählt immer")
-	assert_eq(CharmEffects.cascade_mult(3, 5, ids), 3)
-	assert_eq(CharmEffects.cascade_mult(5, 5, ids), 0, "gleich ist nicht niedriger")
-	assert_eq(CharmEffects.cascade_mult(6, 5, ids), 0)
-	assert_eq(CharmEffects.cascade_mult(3, 5, _ids([Charm.WATERFALL, Charm.WATERFALL])), 6, "je Vorkommen")
-	assert_eq(CharmEffects.cascade_mult(3, 5, _ids([])), 0)
+	assert_eq(CharmEffects.cascade_base(5, CharmEffects.CASCADE_UNSET, ids), 5, "die erste zählt immer")
+	assert_eq(CharmEffects.cascade_base(3, 5, ids), 3)
+	assert_eq(CharmEffects.cascade_base(5, 5, ids), 0, "gleich ist nicht niedriger")
+	assert_eq(CharmEffects.cascade_base(6, 5, ids), 0)
+	assert_eq(CharmEffects.cascade_base(3, 5, _ids([Charm.WATERFALL, Charm.WATERFALL])), 6, "je Vorkommen")
+	assert_eq(CharmEffects.cascade_base(3, 5, _ids([])), 0)
 
 func test_the_waterfall_pays_a_whole_descending_straight():
 	# Große Straße, Reihen-Ordnung 6,5,4,3,2,1: jede Zahl fällt, alle sechs zahlen.
@@ -500,9 +484,9 @@ func test_the_waterfall_pays_a_whole_descending_straight():
 	var straight := _d([1, 2, 3, 4, 5, 6])
 	var plain := DiceScoring.score_category(DiceScoring.LARGE_STRAIGHT, straight, _ids([]))
 	var cascaded := DiceScoring.score_category(DiceScoring.LARGE_STRAIGHT, straight, ids)
-	# Basis 45 + 21 Augen = 66; Mult 8 -> 8 + 21 = 29.
+	# Basis 45 + 21 Augen = 66; der Wasserfall legt noch einmal 21 dazu.
 	assert_eq(plain, 66 * 8)
-	assert_eq(cascaded, 66 * 29)
+	assert_eq(cascaded, (66 + 21) * 8)
 
 func test_the_waterfall_takes_only_the_first_of_each_pair():
 	# Zwei Paare 5,5,3,3: die erste 5 und die erste 3 lösen aus, die Zwillinge nicht.
@@ -510,9 +494,9 @@ func test_the_waterfall_takes_only_the_first_of_each_pair():
 	var dice := _d([5, 5, 3, 3])
 	var plain := DiceScoring.score_category(DiceScoring.TWO_PAIR, dice, _ids([]))
 	var cascaded := DiceScoring.score_category(DiceScoring.TWO_PAIR, dice, ids)
-	# Basis 15 + 16 Augen = 31; Mult 3 -> 3 + 5 + 3 = 11 (die Zwillinge fallen nicht).
+	# Basis 15 + 16 Augen = 31; dazu 5 + 3 (die Zwillinge fallen nicht).
 	assert_eq(plain, 31 * 3)
-	assert_eq(cascaded, 31 * 11)
+	assert_eq(cascaded, (31 + 8) * 3)
 
 func test_the_waterfall_never_retriggers_on_the_same_value():
 	# Argon lässt den Würfel zweimal antreten - die zweite Zündung zeigt dieselbe
@@ -522,8 +506,8 @@ func test_the_waterfall_never_retriggers_on_the_same_value():
 	var once := DiceScoring.score_category(DiceScoring.TWO_KIND, _d(PAIR), ids, false, NO_MATS, {}, {})
 	var twice := DiceScoring.score_category(DiceScoring.TWO_KIND, _d(PAIR), ids, false, NO_MATS, {}, ctx)
 	# Zweite Zündung: +5 Augen, aber KEIN zweiter Wasserfall-Schlag.
-	assert_eq(twice, (20 + 5) * (2 + 5))
-	assert_eq(once, 20 * (2 + 5))
+	assert_eq(twice, (20 + 5 + 5) * 2)
+	assert_eq(once, (20 + 5) * 2)
 
 # --- Tarnkappe: der Krypton-Würfel tritt einmal mehr an --------------------------------
 
@@ -565,9 +549,16 @@ func test_high_stacker_retriggers_with_its_die():
 
 func test_beherit_crits_once_no_matter_how_often_the_die_fires():
 	# Er hängt an der Hand, nicht am Würfel: Argon lässt Slot 0 zweimal zünden,
-	# der Krit schlägt trotzdem genau einmal. Basis (18 + 4×4) × (3 × 5) = 510.
-	var score := DiceScoring.score_category(DiceScoring.THREE_KIND, _d([4, 4, 4, 1, 2, 3]), _ids([Charm.BEHERIT]), false, NO_MATS, {}, _argon(0))
-	assert_eq(score, 510)
+	# der Krit schlägt trotzdem genau einmal: doppelte Antritte ändern den Krit nicht.
+	var dice := _d([4, 4, 4, 4, 4, 3])
+	var plain := DiceScoring.score_category(DiceScoring.FIVE_KIND, dice, _ids([]), false, NO_MATS, {}, _argon(0))
+	var score := DiceScoring.score_category(DiceScoring.FIVE_KIND, dice, _ids([Charm.BEHERIT]), false, NO_MATS, {}, _argon(0))
+	assert_eq(score, plain * 5)
+
+func test_beherit_stays_silent_below_five_dice():
+	var ids := _ids([Charm.BEHERIT])
+	assert_eq(DiceScoring.score_category(DiceScoring.FOUR_KIND, _d([4, 4, 4, 4, 1, 3]), ids),
+		DiceScoring.score_category(DiceScoring.FOUR_KIND, _d([4, 4, 4, 4, 1, 3]), _ids([])))
 
 func test_per_die_charms_retrigger_with_their_die():
 	# Mehrfachstecker feuert je Auslösung seines Würfels: Basis (10 + (5+5)×2 + 5+5)
@@ -577,21 +568,14 @@ func test_per_die_charms_retrigger_with_their_die():
 
 # --- Basis-Boni & Faktoren -----------------------------------------------------------
 
-func test_snake_eyes_crits_with_the_bystanders():
-	# Genau ein 1er-Paar genommen: Krit ×Augensumme der Unbeteiligten (3+4+5+6).
+func test_snake_eyes_crits_with_the_number_of_ones():
 	var ids := _ids([Charm.SNAKE_EYES])
-	assert_eq(CharmEffects.charm_crit_at(0, _d([1, 1, 3, 4, 5, 6]), ids, {}, _p([0, 1]), DiceScoring.TWO_KIND), 18.0)
-	assert_eq(CharmEffects.charm_crit_at(0, _d([5, 5, 3, 4, 1, 6]), ids, {}, _p([0, 1]), DiceScoring.TWO_KIND), 1.0,
-		"ein 5er-Paar sind keine Snake Eyes")
-	assert_eq(CharmEffects.charm_crit_at(0, _d([11, 21, 3, 4]), ids, {}, _p([0, 1]), DiceScoring.TWO_KIND), 7.0,
+	assert_eq(CharmEffects.charm_crit_at(0, _d([1, 1, 3, 4, 5, 6]), ids, {}, _p([0, 1]), DiceScoring.TWO_KIND), 2.0)
+	assert_eq(CharmEffects.charm_crit_at(0, _d([11, 21, 1, 4]), ids, {}, _p([0, 1, 2]), DiceScoring.THREE_KIND), 3.0,
 		"11 und 21 enden auf 1")
-
-func test_snake_eyes_never_crits_below_one():
-	# Ohne (oder mit fast keinen) Unbeteiligten darf der Krit den Mult nicht fressen.
-	var ids := _ids([Charm.SNAKE_EYES])
-	assert_eq(CharmEffects.charm_crit_at(0, _d([1, 1]), ids, {}, _p([0, 1]), DiceScoring.TWO_KIND), 1.0)
-	assert_eq(CharmEffects.charm_crit_at(0, _d([1, 1, 1]), ids, {}, _p([0, 1]), DiceScoring.TWO_KIND), 1.0,
-		"Augensumme 1 ist kein Krit")
+	assert_eq(CharmEffects.charm_crit_at(0, _d([5, 5, 3, 4, 1, 6]), ids, {}, _p([0, 1]), DiceScoring.TWO_KIND), 1.0)
+	assert_eq(CharmEffects.charm_crit_at(0, _d([1, 1, 5, 5]), ids, {}, _p([0, 1, 2, 3]), DiceScoring.TWO_PAIR), 1.0,
+		"nur reine Einsen")
 
 func test_cult_of_one_crits_per_scored_one():
 	var ids := _ids([Charm.CULT_OF_ONE])
@@ -600,23 +584,22 @@ func test_cult_of_one_crits_per_scored_one():
 	# Der Vollzähler wertet sie mit: ein Krit.
 	assert_eq(CharmEffects.charm_crit_at(0, _d(PAIR), ids, {}, _p([0, 1]), DiceScoring.TWO_KIND,
 		_p([0, 1, 2, 3, 4, 5])), 2.0)
-	# Paar Einser: Basis 12 × (Mult 2, Krit ×2 ×2) = 96.
-	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, _d([1, 1]), ids), 96)
-	assert_eq(CharmEffects.charm_crit_at(0, _d([11, 31]), ids, {}, _p([0, 1]), DiceScoring.TWO_KIND, _p([0, 1])), 4.0,
+	# Paar Einser: Basis 12 × (Mult 2, Krit ×3) = 72.
+	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, _d([1, 1]), ids), 72)
+	assert_eq(CharmEffects.charm_crit_at(0, _d([11, 31]), ids, {}, _p([0, 1]), DiceScoring.TWO_KIND, _p([0, 1])), 3.0,
 		"die Endziffer zählt")
 
 func test_pit_charms_read_the_whole_pit_not_the_selection():
 	var ctx := {DiceScoring.CTX_PIT_VALUES: [1, 1, 3, 3, 6, 8]}
 	var pair := _d([1, 1])
-	assert_eq(CharmEffects.charm_crit_at(0, pair, _ids([Charm.SNAKE_EYES]), ctx, _p([0, 1]), DiceScoring.TWO_KIND), 20.0)
 	assert_eq(CharmEffects.charm_crit_at(0, pair, _ids([Charm.TWIN_RING]), ctx, _p([0, 1]), DiceScoring.TWO_KIND), 3.0)
 	assert_eq(CharmEffects.charm_base_bonus_at(0, DiceScoring.TWO_KIND, pair, _p([0, 1]), _ids([Charm.FRONT_RUNNER]), ctx), 22)
 
 func test_after_work_beer_crits_when_the_pool_is_empty():
-	# Paar Fünfer: Basis 20 × (Mult 2, Krit ×5) = 200; mit Würfeln im Stapel nur 40.
+	# Paar Fünfer: Basis 20 × (Mult 2, Krit ×4) = 160; vorher nur 40.
 	var ids := _ids([Charm.AFTER_WORK_BEER])
 	var empty := {CharmEffects.CTX_LAST_USE: true}
-	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, _d(PAIR), ids, false, NO_MATS, {}, empty), 200)
+	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, _d(PAIR), ids, false, NO_MATS, {}, empty), 160)
 	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, _d(PAIR), ids), 40)
 
 # --- Material-Verstärker -------------------------------------------------------------
@@ -630,6 +613,8 @@ func test_blood_diamond_adds_the_face_value_to_the_ruby_mult():
 	var mats := _m([DieMaterial.RUBY, "", "", "", "", ""])
 	assert_eq(MaterialEffects.mult_bonus(_d(PAIR), mats, _p([0, 1]), _ids([Charm.BLOOD_DIAMOND])), 9)
 	assert_eq(MaterialEffects.mult_bonus(_d(PAIR), mats, _p([0, 1]), _ids([Charm.BLOOD_DIAMOND, Charm.BLOOD_DIAMOND])), 9)
+	assert_eq(MaterialEffects.mult_bonus(_d([35, 35, 1]), _m([DieMaterial.RUBY, "", ""]), _p([0, 1]), _ids([Charm.BLOOD_DIAMOND])),
+		4 + MaterialEffects.BLOOD_DIAMOND_CAP, "gedeckelt")
 	# Ohne den Diamanten bleibt es beim festen +4.
 	var plain := MaterialEffects.mult_bonus(_d(PAIR), mats, _p([0, 1]))
 	assert_eq(plain, 4)
@@ -742,11 +727,11 @@ func test_tip_jar_pays_each_kiln_slam_separately():
 func test_tip_jar_also_pays_the_static_crits():
 	# Beherit schlägt in der Charm-Phase zu (×5) - auch der zahlt.
 	var ids := _ids([Charm.BEHERIT, Charm.TIP_JAR])
-	var breakdown := ScoreBreakdown.build(DiceScoring.THREE_KIND, _d([4, 4, 4, 1, 2, 3]), ids)
+	var breakdown := ScoreBreakdown.build(DiceScoring.FIVE_KIND, _d([4, 4, 4, 4, 4, 3]), ids)
 	assert_eq(ScoreBreakdown.tip_money_total(breakdown), 5)
 	var doubled := _ids([Charm.BEHERIT, Charm.TIP_JAR, Charm.TIP_JAR])
 	assert_eq(ScoreBreakdown.tip_money_total(
-		ScoreBreakdown.build(DiceScoring.THREE_KIND, _d([4, 4, 4, 1, 2, 3]), doubled)), 10,
+		ScoreBreakdown.build(DiceScoring.FIVE_KIND, _d([4, 4, 4, 4, 4, 3]), doubled)), 10,
 		"zwei Gläser zahlen doppelt")
 
 func test_tip_jar_leaves_base_and_mult_alone():
@@ -757,19 +742,15 @@ func test_tip_jar_leaves_base_and_mult_alone():
 
 # --- Geld-Hooks -----------------------------------------------------------------------
 
-func test_take_and_farkle_incomes():
+func test_farkle_income():
 	assert_eq(CharmEffects.farkle_shard_income(6, _ids([Charm.SHARD_COURT])), 12, "$2 je verworfenem Würfel")
-	assert_true(CharmEffects.gold_rush_applies(_ids([Charm.GOLD_RUSH]), 6))
-	assert_false(CharmEffects.gold_rush_applies(_ids([Charm.GOLD_RUSH]), 5))
-	assert_false(CharmEffects.gold_rush_applies(_ids([Charm.GOLD_RUSH]), 3),
-		"ein Rest-Wurf aus drei Würfeln ist keine volle Hand")
-	assert_false(CharmEffects.gold_rush_applies(_ids([Charm.GOLD_RUSH]), 6, false), "nur die erste Hand der Etappe")
 
-func test_gold_rush_grows_money_by_half_and_is_capped():
-	assert_eq(CharmEffects.gold_rush_income(100), 50)
-	assert_eq(CharmEffects.gold_rush_income(1), 0, "unter $2 wächst nichts")
-	assert_eq(CharmEffects.gold_rush_income(-20), 0)
-	assert_eq(CharmEffects.gold_rush_income(1000), CharmEffects.GOLD_RUSH_CAP, "gedeckelt")
+func test_gold_rush_pays_only_a_stage_without_a_fumble():
+	var ids := _ids([Charm.GOLD_RUSH])
+	assert_eq(CharmEffects.stage_end_income(100, 100, ids, 0, 0, true), 20)
+	assert_eq(CharmEffects.stage_end_income(100, 100, ids, 0, 0, false), 0)
+	assert_eq(CharmEffects.stage_end_income(-20, -20, ids, 0, 0, true), 0)
+	assert_eq(CharmEffects.stage_end_income(1000, 1000, ids, 0, 0, true), CharmEffects.GOLD_RUSH_CAP, "gedeckelt")
 
 func test_rag_collector_counts_lucky_values():
 	assert_eq(CharmEffects.rag_collector_income(_d([4, 4, 1, 4, 2, 3]), 4, _ids([Charm.RAG_COLLECTOR])), 12, "$4 je Treffer")
@@ -777,9 +758,9 @@ func test_rag_collector_counts_lucky_values():
 	assert_eq(CharmEffects.rag_collector_income(_d([4, 4, 1, 4, 2, 3]), 0, _ids([Charm.RAG_COLLECTOR])), 0, "ohne Glückszahl kein Geld")
 
 func test_stage_end_income_combines_sources_with_caps():
-	# Zinsgroschen: $37 vor dem Kassieren -> +9; Überflieger zahlt am Etappenende nichts.
+	# Zinsgroschen: $37 vor dem Kassieren -> +3; Überflieger zahlt am Etappenende nichts.
 	var ids := _ids([Charm.INTEREST_PENNY, Charm.HIGH_FLYER])
-	assert_eq(CharmEffects.stage_end_income(80, 37, ids), 9)
+	assert_eq(CharmEffects.stage_end_income(80, 37, ids), 3)
 	assert_eq(CharmEffects.stage_end_income(80, 3, ids), 0)
 	assert_eq(CharmEffects.stage_end_income(10000, 10000, ids), CharmEffects.INTEREST_PENNY_CAP)
 
@@ -787,7 +768,7 @@ func test_interest_penny_reads_its_own_basis():
 	# Grundlage ist das Geld am Etappenende, nicht der Stand nach anderen Einnahmen.
 	var ids := _ids([Charm.INTEREST_PENNY])
 	assert_eq(CharmEffects.stage_end_income(45, 3, ids), 0, "$3 vorher: kein Zins")
-	assert_eq(CharmEffects.stage_end_income(60, 20, ids), 5)
+	assert_eq(CharmEffects.stage_end_income(60, 20, ids), 2)
 	assert_eq(CharmEffects.stage_end_income(30, -20, ids), 0, "Schulden zählen 0")
 
 func test_high_flyer_pays_nothing_at_round_end():
@@ -802,7 +783,7 @@ func test_stage_end_income_entries_name_the_paying_charm():
 	assert_eq(entries.size(), 2, "das Hufeisen zahlt nichts")
 	assert_eq(entries[0]["charm_index"], 1)
 	assert_eq(entries[0]["charm_id"], Charm.INTEREST_PENNY)
-	assert_eq(entries[0]["amount"], 9)
+	assert_eq(entries[0]["amount"], 3)
 	assert_eq(entries[1]["charm_index"], 2)
 	assert_eq(entries[1]["amount"], CharmEffects.OLD_PENNY_BASE)
 
@@ -819,14 +800,14 @@ func test_two_interest_pennies_share_one_basis():
 	# Kein Zinseszins: beide zinsen den Stand vor dem Kassieren.
 	var ids := _ids([Charm.INTEREST_PENNY, Charm.INTEREST_PENNY])
 	var entries := CharmEffects.stage_end_income_entries(100, 100, ids)
-	assert_eq(entries[0]["amount"], 25)
-	assert_eq(entries[1]["amount"], 25, "der zweite sieht die Zahlung des ersten nicht")
+	assert_eq(entries[0]["amount"], 10)
+	assert_eq(entries[1]["amount"], 10, "der zweite sieht die Zahlung des ersten nicht")
 
 func test_charms_left_of_the_penny_do_not_raise_its_basis():
 	var after := CharmEffects.stage_end_income_entries(100, 100,
 		_ids([Charm.OLD_PENNY, Charm.INTEREST_PENNY]))
 	assert_eq(after[0]["amount"], CharmEffects.OLD_PENNY_BASE)
-	assert_eq(after[1]["amount"], 25, "zählt weiter nur die $100")
+	assert_eq(after[1]["amount"], 10, "zählt weiter nur die $100")
 
 func test_the_interest_cap_holds_per_copy():
 	var ids := _ids([Charm.INTEREST_PENNY, Charm.INTEREST_PENNY])
@@ -928,13 +909,13 @@ func test_charm_slots_always_match_charm_ids():
 
 func test_stamp_machine_mints_sealed_packs_for_the_ceremony():
 	# Die Etappenende-Zeremonie (scene_root) fliegt je Paket einen Meteor und
-	# bucht bei Ankunft - hier die Logik: jedes gewürfelte Paket ist ein 1er-Paket
-	# einer Regal-Sorte, und erst grant_pack legt es ins Lager.
+	# bucht bei Ankunft - hier die Logik: jeder gewürfelte Stempel ist ein
+	# Zahlen-Stempel, und erst grant_pack legt es ins Lager.
 	var run := GameRun.new_run()
 	assert_eq(run.owned_packs.size(), 0)
 	for i in GameRun.STAMP_PACKS:
 		var pack := run.roll_stamp_pack()
-		assert_true(Pack.SHELF_WEIGHTS.has(pack.type), "eine Regal-Sorte")
+		assert_eq(pack.type, Pack.TYPE_NUMBER)
 		assert_eq(pack.count, Pack.ENGRAVING_PACK_COUNT)
 		assert_eq(run.owned_packs.size(), i, "roll allein bucht nicht")
 		run.grant_pack(pack)
@@ -959,7 +940,7 @@ func test_additive_bonuses_stack_per_occurrence():
 	var twice := _ids([Charm.BROADBAND, Charm.BROADBAND])
 	assert_eq(CharmEffects.die_charm_base(0, DiceScoring.TWO_KIND, _d(PAIR), twice), 10, "zweimal Mehrfachstecker: +10 je Würfel")
 	assert_eq(CharmEffects.charm_mult_bonus(DiceScoring.TWO_KIND, _d(PAIR), NO_MATS, _ids([Charm.MOMENTUM, Charm.MOMENTUM]), {"streak": 3}), 12)
-	assert_eq(CharmEffects.stage_end_income(30, 30, _ids([Charm.INTEREST_PENNY, Charm.INTEREST_PENNY])), 14)
+	assert_eq(CharmEffects.stage_end_income(30, 30, _ids([Charm.INTEREST_PENNY, Charm.INTEREST_PENNY])), 6)
 
 func test_totem_copy_actually_doubles_a_scoring_charm():
 	# Ende-zu-Ende: Papagei neben Mehrfachstecker -> +10 Basis wird +20.
@@ -1007,9 +988,10 @@ func test_static_crits_apply_at_their_dock_position():
 
 func test_every_charm_has_an_explicit_rarity():
 	# Jeder Charm aus all() muss in Charm.RARITIES stehen (Katalog-Sync) und
-	# eine der vier bekannten Raritäten tragen - sonst fiele ein neuer Charm
+	# eine der fünf bekannten Raritäten tragen - sonst fiele ein neuer Charm
 	# still auf COMMON zurück.
-	var valid := [Charm.RARITY_COMMON, Charm.RARITY_UNCOMMON, Charm.RARITY_RARE, Charm.RARITY_LEGENDARY]
+	var valid := [Charm.RARITY_COMMON, Charm.RARITY_UNCOMMON, Charm.RARITY_RARE, Charm.RARITY_EPIC,
+		Charm.RARITY_LEGENDARY]
 	for charm in Charm.all():
 		assert_true(Charm.RARITIES.has(charm.id), "Rarität fehlt für '%s'" % charm.id)
 		assert_true(valid.has(charm.rarity), "unbekannte Rarität '%s' für '%s'" % [charm.rarity, charm.id])
@@ -1026,6 +1008,7 @@ func test_rarity_spot_checks_match_the_catalog():
 	assert_eq(Charm.rabbits_foot().rarity, Charm.RARITY_COMMON)
 	assert_eq(Charm.pendulum().rarity, Charm.RARITY_UNCOMMON)
 	assert_eq(Charm.anchor().rarity, Charm.RARITY_RARE)
+	assert_eq(Charm.full_counter().rarity, Charm.RARITY_EPIC)
 	assert_eq(Charm.broken_mirror().rarity, Charm.RARITY_LEGENDARY)
 
 func test_pick_weighted_favors_common_over_legendary():

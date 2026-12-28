@@ -125,7 +125,8 @@ func test_a_missing_rarity_falls_to_the_next_lower_one() -> void:
 		run.energy = run.energy_cap() - space
 		# p so klein, daß jede Treppe steht: groß heißt selten, auch wenn der Platz knapp ist.
 		assert_eq(int(StageRewards._earn(PotPrize.ITEM_ENERGY, true, 0.0, PotPrize.room_of(run), _rng())["tier"]), Pack.RARITY_RARE)
-	assert_eq(StageRewards._piece(PotPrize.ITEM_CHARM, Pack.RARITY_EPIC, 1, PotPrize.room_of(run), true, _rng()), {}, "epische Charms gibt es nicht")
+	var epic: Dictionary = StageRewards._piece(PotPrize.ITEM_CHARM, Pack.RARITY_EPIC, 1, PotPrize.room_of(run), true, _rng())
+	assert_eq((epic["charm"] as Charm).rarity, Charm.RARITY_EPIC)
 
 func test_the_big_section_pays_two_rare_pieces_each_on_its_own() -> void:
 	var differ := false

@@ -3,9 +3,10 @@ extends GutTest
 
 const Drive := preload("res://test/stage_drive.gd")
 
+## So viele Einserkulte, wie n-mal Krit ×64 brauchen (sechs Einsen: je ×7).
 func _ids(n: int) -> Array[String]:
 	var ids: Array[String] = []
-	for i in n:
+	for i in ceili(n * log(64.0) / log(7.0)):
 		ids.append(Charm.CULT_OF_ONE)
 	return ids
 

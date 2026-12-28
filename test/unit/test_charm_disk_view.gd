@@ -33,12 +33,12 @@ func test_fit_size_never_falls_below_its_floor() -> void:
 func test_leds_count_the_rarity() -> void:
 	var cases := {
 		Charm.RARITY_COMMON: 1, Charm.RARITY_UNCOMMON: 2,
-		Charm.RARITY_RARE: 3, Charm.RARITY_LEGENDARY: 4,
+		Charm.RARITY_RARE: 3, Charm.RARITY_EPIC: 4, Charm.RARITY_LEGENDARY: 5,
 	}
 	for rarity: String in cases:
 		assert_eq(CharmDiskView.rarity_tier(rarity), cases[rarity], rarity)
 	var disk := _disk(Charm.phoenix_feather())
-	assert_eq(disk.leds.size(), 4, "immer vier LEDs")
+	assert_eq(disk.leds.size(), 5, "immer eine je Stufe")
 	assert_eq(disk.led_lit_count(), CharmDiskView.rarity_tier(Charm.phoenix_feather().rarity))
 
 func test_frame_wears_the_rarity_color() -> void:

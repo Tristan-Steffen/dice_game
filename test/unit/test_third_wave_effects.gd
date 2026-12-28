@@ -119,15 +119,16 @@ func test_the_odometer_counts_the_played_rounds():
 	assert_eq(_pair_score(_ids([Charm.ODOMETER]), {DiceScoring.CTX_STAGE: 7}),
 		20 * (2 + 7 * CharmEffects.ODOMETER_MULT))
 
-func test_the_bottle_rack_counts_the_souls_in_the_discard():
-	assert_eq(_pair_score(_ids([Charm.BOTTLE_RACK]), {DiceScoring.CTX_DISCARD_SOULS: 3}),
-		20 * (2 + 3 * CharmEffects.BOTTLE_RACK_MULT))
-	assert_eq(_pair_score(_ids([Charm.BOTTLE_RACK]), {}), 40, "leere Ablage, leerer Charm")
-
-func test_the_bottle_rack_counts_dice_not_kinds():
-	# Zwei Würfel mit derselben Essenz zahlen zweimal - gezählt wird der Würfel.
-	assert_eq(_pair_score(_ids([Charm.BOTTLE_RACK]), {DiceScoring.CTX_DISCARD_SOULS: 2}),
-		20 * (2 + 2 * CharmEffects.BOTTLE_RACK_MULT))
+func test_the_bottle_rack_counts_the_essences_in_the_hand():
+	var ids := _ids([Charm.BOTTLE_RACK])
+	assert_eq(_pair_score(ids, {}), 40, "keine Essenz, leerer Charm")
+	for slots: Array in [[0], [0, 1]]:
+		var ctx := {DiceScoring.CTX_ESSENCES: {5: Essence.FOXFIRE}}
+		for slot: int in slots:
+			ctx[DiceScoring.CTX_ESSENCES][slot] = Essence.FOXFIRE
+		var steps: Array = ScoreBreakdown.build(DiceScoring.TWO_KIND, _d([5, 5, 1, 2, 3, 6]), ids, false,
+			_m(["", "", "", "", "", ""]), {}, ctx)["charm_steps"]
+		assert_eq(int(steps[0]["mult_add"]), slots.size() * CharmEffects.BOTTLE_RACK_MULT, "gezählt wird der gewertete Würfel")
 
 # --- Mitternachtssonne & Polartag: je genommener Hand ein Antritt mehr -------------
 
@@ -373,7 +374,6 @@ func test_the_breakdown_mirrors_every_new_source():
 		DiceScoring.CTX_STAGE: 4,
 		DiceScoring.CTX_BLOCK_HANDS: 2,
 		DiceScoring.CTX_BLOCK_FUMBLES: 1,
-		DiceScoring.CTX_DISCARD_SOULS: 2,
 		DiceScoring.CTX_DISCARD_VALUES: _d([3, 4, 5]),
 	}
 	var ids := _ids([Charm.STANDBY_LIGHT, Charm.ODOMETER, Charm.BOTTLE_RACK])

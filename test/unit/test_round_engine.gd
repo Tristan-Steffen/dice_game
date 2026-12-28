@@ -360,12 +360,12 @@ func test_interest_penny_counts_the_purse_not_the_pit() -> void:
 	run.money = 25
 	run.pot.add_loot(PotPrize.money_piece(Pack.RARITY_LEGENDARY))
 	Drive.win(run)
-	assert_eq(engine.finish()["money"], 6, "$25: +$6, die Chips liegen noch in der Grube")
+	assert_eq(engine.finish()["money"], 2, "$25: +$2, die Chips liegen noch in der Grube")
 
-## Vorreiter, Zwillingsring und Snake Eyes lesen die ganze Grube: die Auswahl der übrigen Würfel ändert nichts.
+## Vorreiter und Zwillingsring lesen die ganze Grube: die Auswahl der übrigen Würfel ändert nichts.
 func test_pit_charms_ignore_what_is_selected() -> void:
 	_fixed_pool([1, 1, 3, 4, 6, 8])
-	var cases := {Charm.front_runner(): 23.0, Charm.snake_eyes(): 21.0, Charm.twin_ring(): 2.0}
+	var cases := {Charm.front_runner(): 23.0, Charm.twin_ring(): 2.0}
 	for charm: Charm in cases:
 		run = GameRun.new_run()
 		_fixed_pool([1, 1, 3, 4, 6, 8])

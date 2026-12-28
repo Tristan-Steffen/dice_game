@@ -42,10 +42,10 @@ func test_gallows_reprieve_lowers_the_open_goals() -> void:
 	run.owned_charms.append(Charm.gallows_reprieve())
 	Drive.begin(run, 1000)
 	_fumble(2)
-	assert_eq(int(run.stage.bars[Stage.CENTER]["goal"]), 941, "1000 → 970 → 941")
-	assert_eq(int(run.stage.bars[Stage.AMOUNT]["goal"]), 628, "667 → 647 → 628")
+	assert_eq(int(run.stage.bars[Stage.CENTER]["goal"]), 810, "1000 → 900 → 810")
+	assert_eq(int(run.stage.bars[Stage.AMOUNT]["goal"]), 540, "667 → 600 → 540")
 	assert_eq(run.stage.goal, 1000, "das Maß eines Abschnitts bleibt")
-	Drive.assign(run, Stage.CENTER, 299.0)
+	Drive.assign(run, Stage.CENTER, 250.0)
 	assert_eq(int(run.stage.bars[Stage.CENTER]["filled"]), 0)
 	run.stage.set_kinds([{"kind": PotPrize.ITEM_MONEY, "big": false, "count": 1}, {}, {}] as Array[Dictionary])
 	var r: Dictionary = {}

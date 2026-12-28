@@ -169,19 +169,10 @@ func test_rainbow_trout_adds_mult_to_straight():
 	# (22 + 15) × (4 + 8).
 	assert_eq(DiceScoring.best_hand(_d([1,2,3,4,5,5]), _ids([Charm.RAINBOW_TROUT]))["score"], (22 + 15) * 12)
 
-func test_magic_card_only_retriggers_the_first_hand():
-	# Erste Hand: jeder Kombi-Würfel tritt zweimal an, die Augen zählen doppelt -
-	# Basis (10 + 2×(3+3)) × 2 = 44. Später bleibt es bei 32.
-	var ids := _ids([Charm.MAGIC_CARD])
-	var first := {DiceScoring.CTX_FIRST_HAND: true}
-	var later := {DiceScoring.CTX_FIRST_HAND: false}
-	assert_eq(DiceScoring.best_hand(_d([3,3,1,2,4,6]), ids, true, [] as Array[String], {}, first)["score"], 44)
-	assert_eq(DiceScoring.best_hand(_d([3,3,1,2,4,6]), ids, false, [] as Array[String], {}, later)["score"], 32)
-
 func test_collectors_amulet_adds_mult_per_other_charm():
 	# Nur das Amulett greift bei einem Paar 3er; die anderen sind neutral.
 	# +2 Mult je anderem Charm: Basis (10 + 6) × (2 + 4) = 96.
-	var ids := _ids([Charm.COLLECTORS_AMULET, Charm.RABBITS_FOOT, Charm.FOUR_LEAF_CLOVER])
+	var ids := _ids([Charm.COLLECTORS_AMULET, Charm.RABBITS_FOOT, Charm.OLD_PENNY])
 	assert_eq(DiceScoring.best_hand(_d([3,3,1,2,4,6]), ids)["score"], 96)
 
 func test_retrigger_charms_never_change_the_category():

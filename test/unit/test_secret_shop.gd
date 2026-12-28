@@ -250,15 +250,16 @@ func test_a_charm_bay_lists_a_rare_or_legendary_at_its_price() -> void:
 	assert_eq(_charm_price(run), GameRun.secret_charm_price(charm))
 	assert_ne(run.secret_stock[1][GameRun.OFFER_KIND], GameRun.KIND_CHARM, "nie zwei zugleich")
 
-func test_both_rarities_turn_up_and_legendaries_are_rarer() -> void:
+func test_every_high_rarity_turns_up_and_legendaries_are_rarer() -> void:
 	var run := _run()
-	var counts := {Charm.RARITY_RARE: 0, Charm.RARITY_LEGENDARY: 0}
+	var counts := {Charm.RARITY_RARE: 0, Charm.RARITY_EPIC: 0, Charm.RARITY_LEGENDARY: 0}
 	GameRun.secret_charm_chance = 1.0
 	for i in 300:
 		run._roll_secret_stock()
 		var charm: Charm = run.secret_stock[0][GameRun.OFFER_ITEM]
 		counts[charm.rarity] += 1
 	GameRun.secret_charm_chance = 0.0
+	assert_gt(int(counts[Charm.RARITY_EPIC]), 0)
 	assert_gt(int(counts[Charm.RARITY_LEGENDARY]), 0)
 	assert_gt(int(counts[Charm.RARITY_RARE]), int(counts[Charm.RARITY_LEGENDARY]))
 

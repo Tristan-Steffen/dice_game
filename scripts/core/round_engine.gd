@@ -11,7 +11,7 @@ extends RefCounted
 ##
 ## Expansions (geparkt): Etappenbeginn bucht das Rig (run.rig_round_begin), danach Ansage (run.announce)
 ## solange run.call_pending(). Hand: run.begin_hand() → run.note_throw(pit) → Fumble-Prüfung → Anker,
-## Löschgas, Flickenteppich → run.resolve_failed_reroll(...). Nehmen: run.roll_hand_chance →
+## Löschgas, run.forgive_fumble(...) → run.resolve_failed_reroll(...). Nehmen: run.roll_hand_chance →
 ## ctx[CTX_RIG_PLAN] → Schrittliste → remap → apply_take_effects(..., breakdown.rig) → run.note_take(...).
 
 const HAND_SIZE := GameRun.BLOCK_SIZE
@@ -22,7 +22,7 @@ const REASON_NONE := ""
 const REASON_REROLL := "reroll"  # Neuwurf ohne Verbesserung
 const REASON_ANCHOR := "anchor"
 const REASON_SMOTHER := "smother"
-const REASON_PATCHWORK := "patchwork"
+## Sonst nennt reason den Charm, der den Fumble abfing (GameRun.forgive_fumble).
 
 var run: GameRun
 
@@ -42,7 +42,7 @@ var last_throw_was_reroll := false
 var rerolls_this_hand := 0
 var pendulum_acc := 0  # überlebt Etappen
 var full_reroll_stacks := 0  # bis zum nächsten Nehmen
-var momentum_streak := 0
+var momentum_streak := 0  # je Etappe
 var first_hand_after_farkle := false
 var smother_used := false  # je Hand
 ## Die Reihe der Grube - die Aufreihung schreibt sie, wie in scene_root._line_up_settled_dice.
@@ -99,6 +99,7 @@ func begin_stage() -> bool:
 		return false
 	scored_dice = 0
 	first_hand_after_farkle = false
+	momentum_streak = 0
 	best_hand_score = 0.0
 	first_hand_score = 0.0
 	farkled = false
@@ -132,6 +133,11 @@ func _note_assignment(receipt: Dictionary) -> void:
 		return
 	if blind_hand == 0 and run.stage.sections_filled() > 0:
 		blind_hand = hands_taken
+
+func _note_booking(booking: Dictionary) -> void:
+	_note_assignment(booking["assignment"])
+	for receipt: Dictionary in booking["eased"]:
+		_note_assignment(receipt)
 
 func _start_new_hand() -> void:
 	has_rolled = false
@@ -211,10 +217,13 @@ func throw(keep: Array[int] = []) -> Dictionary:
 		"anchored": not first_throw and CharmEffects.anchor_saves(run.charm_ids(), rerolls_this_hand),
 		"order": declared_before})
 	# Hot-Swap kann die Seite der gehaltenen Würfel wachsen lassen.
+	_read_values()
+	return _on_roll_finished()
+
+func _read_values() -> void:
 	for i in SLOT_COUNT:
 		if lying[i] and faces[i] >= 0:
 			values[i] = slot_defs[i].faces[faces[i]]
-	return _on_roll_finished()
 
 func _set_slot_defs() -> void:
 	slot_defs = active.duplicate()
@@ -294,14 +303,18 @@ func _line_up() -> void:
 
 # --- Fumble ----------------------------------------------------------------------
 
-## Ein Fumble: der Flickenteppich rettet die Hand, sonst bucht GameRun.book_fumble alles
+## Ein Fumble: Schornsteinfeger, Phönixfeder oder Flickenteppich fangen ihn ab, sonst bucht GameRun.book_fumble alles
 ## (Einsatz, Topf, Zähler, Niederlage); hier bleibt nur die Grube. last_fumble = sein Beleg.
 var last_fumble: Dictionary = {}
 
 func _on_farkle(_forgivable: bool, cause: String) -> Dictionary:
-	if run.use_patchwork():
-		_keep_highest_die_and_continue()
-		return _result(false, true, REASON_PATCHWORK)
+	var forgiven := run.forgive_fumble(_volcanic_in_pit(), {"dice": active, "faces": faces})
+	if not forgiven.is_empty():
+		first_hand_after_farkle = first_hand_after_farkle or forgiven["by"] == Charm.PHOENIX_FEATHER
+		_read_values()  # die Narbe wächst mit
+		hand_note = String(forgiven["by"])
+		_resume_hand(true)
+		return _result(false, true, String(forgiven["by"]))
 	var thrown_eyes := 0
 	for i in _last_thrown:
 		thrown_eyes += values[i]
@@ -332,9 +345,7 @@ func _restore_before_reroll() -> void:
 	faces.assign(_pre_faces)
 	selected.assign(_pre_selected)
 	player_order = _pre_order.duplicate()
-	for i in SLOT_COUNT:
-		if lying[i] and faces[i] >= 0:
-			values[i] = slot_defs[i].faces[faces[i]]
+	_read_values()
 	has_rolled = true
 	last_throw_was_reroll = false
 
@@ -351,20 +362,6 @@ func undo() -> Dictionary:
 ## Prognose: die Ansage per Kombinations-Zeile (keys: 1 oder 3 Kombinationen).
 func announce(keys: Array) -> bool:
 	return run.announce(keys)
-
-## Flickenteppich: nur der höchste Würfel bleibt gehalten, die Hand läuft weiter.
-func _keep_highest_die_and_continue() -> void:
-	_clear_selection()
-	var all: Array[int] = []
-	for i in SLOT_COUNT:
-		all.append(i)
-	var best := CharmEffects.target_die(shown_pit_values(), all, true)
-	if best >= 0:
-		selected[best] = true
-	_line_up()
-	has_rolled = true
-	last_throw_was_reroll = false
-	hand_note = "Flickenteppich"
 
 func _volcanic_in_pit() -> bool:
 	for i in SLOT_COUNT:
@@ -442,6 +439,12 @@ func _score(hand_slots: Array[int], bar: int, rules: bool) -> Dictionary:
 		var breakdown := ScoreBreakdown.build(out["key"], sel_values, ids, first, sel_materials, run.scoring_parts(), ctx)
 		out["total"] = float(breakdown["total"])
 		out["breakdown"] = breakdown
+	return out
+
+func _values_at(slots: Array[int]) -> Array[int]:
+	var out: Array[int] = []
+	for s in slots:
+		out.append(values[s])
 	return out
 
 func visible_slots() -> Array[int]:
@@ -566,7 +569,7 @@ func take(slots: Array[int], bar: int) -> Dictionary:
 		sel_defs, sel_faces, sel_materials, sel_scored, ids,
 		int(sel_shape["echo_slot"]), DiceScoring.counted_essences(sel_ctx, sel_order, ids), sel_order,
 		under_rule, run.block_mark(GameRun.MARK_HANDS), sel_participating, run.scoring_chip(key), breakdown.get("rig", {}),
-		0, first))
+		0))
 	remap_breakdown_to_slots(breakdown, hand_slots)
 	var scored_slots: Array[int] = []
 	for p in sel_scored:
@@ -574,7 +577,6 @@ func take(slots: Array[int], bar: int) -> Dictionary:
 	var take_parts := run.scoring_chip(key)
 	run.book_combo_scored(key)
 	run.book_part_energy(key)
-	var opening := hands_taken == 0
 	_book_take_ceremony(breakdown, key)
 	best_hand_score = maxf(best_hand_score, float(breakdown["total"]))
 	var participating: Array[int] = scored_slots.duplicate()
@@ -591,7 +593,7 @@ func take(slots: Array[int], bar: int) -> Dictionary:
 			EssenceEffects.borrows_whole_hand(ids)), take_order,
 		under_rule, visible_slots(),
 		run.block_mark(GameRun.MARK_HANDS), run.block_mark(GameRun.MARK_BARE), discarded, combination,
-		0, take_parts, breakdown.get("rig", {}), first)
+		0, take_parts, breakdown.get("rig", {}))
 	run.note_bare_dice(report.bare_dice)
 	run.note_phosphor_stores(active, breakdown)
 	run.note_hand_counters(breakdown)
@@ -606,20 +608,17 @@ func take(slots: Array[int], bar: int) -> Dictionary:
 	if not report.grown.is_empty() or not report.shrunk.is_empty() or report.discard_grown:
 		run.note_pool_changed()
 	run.apply_midas_glove(active, faces, participating)
-	take_money += CharmEffects.rag_collector_income(values, run.lumpensammler_value, ids)
+	take_money += CharmEffects.rag_collector_income(_values_at(participating), run.lumpensammler_value, ids)
 	if take_money > 0:
 		run.add_money(take_money)
-	if CharmEffects.gold_rush_applies(ids, participating.size(), opening):
-		var rush := CharmEffects.gold_rush_income(run.money)
-		if rush > 0:
-			run.add_money(rush)
+	run.apply_protection_money(active, faces, take_order)
 	momentum_streak += 1
 	first_hand_after_farkle = false
 	pendulum_acc = maxi(0, pendulum_acc - SLOT_COUNT)
 	full_reroll_stacks = 0
 	_discard_pit()
 	var booking := run.book_hand(float(breakdown["total"]), key, bar, facts)
-	_note_assignment(booking["assignment"])
+	_note_booking(booking)
 	_start_new_hand()
 	return {"key": key, "total": float(breakdown["total"]), "breakdown": breakdown, "slots": hand_slots,
 		"booking": booking}
@@ -628,13 +627,13 @@ func take(slots: Array[int], bar: int) -> Dictionary:
 func _take_nothing(hand_slots: Array[int], bar: int, facts: Dictionary) -> Dictionary:
 	_discard_pit()
 	var booking := run.book_hand(0.0, "", bar, facts)
-	_note_assignment(booking["assignment"])
+	_note_booking(booking)
 	_start_new_hand()
 	return {"key": DiceScoring.NO_HAND, "total": 0.0, "breakdown": {}, "slots": hand_slots,
 		"booking": booking}
 
 ## Was _play_take_animation bucht, in Schritt-Reihenfolge: je Würfel-Schritt Straßenmusiker
-## und Zündungs-Geld; je Charm-Schritt Schutzgeld, Rampenlicht, Trinkgeld.
+## und Zündungs-Geld; je Charm-Schritt Rampenlicht, Trinkgeld.
 func _book_take_ceremony(breakdown: Dictionary, key: String) -> void:
 	var ids := run.charm_ids()
 	var musicians := ids.count(Charm.STREET_MUSICIAN)
@@ -645,9 +644,6 @@ func _book_take_ceremony(breakdown: Dictionary, key: String) -> void:
 		if money > 0:
 			run.add_money(money)
 	for step: Dictionary in breakdown["charm_steps"]:
-		var fee := int(step.get("fee", 0))
-		if fee > 0:
-			run.add_money(-mini(fee, maxi(0, run.money)))
 		if step.get("spotlight", false):
 			run.claim_spotlight(key)
 			continue
@@ -778,8 +774,8 @@ func side_bet_stats() -> Dictionary:
 func take_pot() -> Dictionary:
 	return run.take_pot()
 
-## Etappenende vor dem Laden: Wetten und Charms des Etappenendes; die Beute wartet auf take_pot. Der Zinsgroschen
-## zinst das Geld in der Kasse, bevor irgendetwas hier zahlt.
+## Etappenende vor dem Laden: Wetten und Charms des Etappenendes; die Beute wartet auf take_pot. Zinsgroschen
+## und Goldrausch rechnen auf dem Geld in der Kasse, bevor irgendetwas hier zahlt.
 ## {} = die Etappe läuft noch oder ist schon abgerechnet.
 func finish() -> Dictionary:
 	if _finished or not stage_over():
@@ -806,11 +802,11 @@ func finish() -> Dictionary:
 func _book_stage_end_charms(ids: Array[String], penny_basis: int) -> void:
 	var amounts := {}
 	for entry in CharmEffects.stage_end_income_entries(run.money, penny_basis, ids,
-			run.old_penny_payouts, run.owned_packs.size()):
+			run.old_penny_payouts, run.owned_packs.size(), run.stage_fumbles == 0):
 		amounts[int(entry["charm_index"])] = int(entry["amount"])
 	for j in ids.size():
 		match ids[j]:
-			Charm.INTEREST_PENNY, Charm.OLD_PENNY, Charm.EMERGENCY_FUND, \
+			Charm.INTEREST_PENNY, Charm.GOLD_RUSH, Charm.OLD_PENNY, Charm.EMERGENCY_FUND, \
 					Charm.DEPOSIT_SHELF:
 				if amounts.has(j):
 					run.add_money(amounts[j])
@@ -929,18 +925,17 @@ func score_ctx() -> Dictionary:
 		DiceScoring.CTX_FIRST_HAND: run.first_hand(),
 		DiceScoring.CTX_BLOCK_FUMBLES: run.block_mark(GameRun.MARK_FUMBLES),
 		DiceScoring.CTX_ASH_FUMBLES: run.ash_fumbles,
-		DiceScoring.CTX_DISCARD_SOULS: discard_souls(discarded),
 		DiceScoring.CTX_DISCARD_VALUES: _discard_values(),
-		DiceScoring.CTX_POOL_MATERIALS: run.pool_material_faces(),
+		DiceScoring.CTX_DIE_MATERIALS: material_face_counts(slot_defs, SLOT_COUNT),
 	}.merged(run.rig_score_ctx())
 
-## Beseelte Würfel in der Ablage (Flaschenregal) - gezählt wird der WÜRFEL.
-static func discard_souls(pile: Array[DieDefinition]) -> int:
-	var souls := 0
-	for def in pile:
-		if def != null and def.essence_id != "":
-			souls += 1
-	return souls
+## Slot -> Zahl der Seiten mit Material (Inventur).
+static func material_face_counts(defs: Array[DieDefinition], count: int) -> Dictionary:
+	var out := {}
+	for i in count:
+		if defs[i] != null:
+			out[i] = defs[i].materials.size() - defs[i].materials.count("")
+	return out
 
 func _discard_values() -> Array[int]:
 	var out: Array[int] = []
@@ -999,7 +994,7 @@ func score_ctx_for(slots: Array[int]) -> Dictionary:
 	ctx[DiceScoring.CTX_MATERIAL_LEVELS] = mapped_levels
 	for essence_key in [DiceScoring.CTX_ESSENCES,
 			DiceScoring.CTX_PHOSPHOR_STORE, DiceScoring.CTX_PHOSPHOR_MULT,
-			DiceScoring.CTX_EQUAL_FACES]:
+			DiceScoring.CTX_EQUAL_FACES, DiceScoring.CTX_DIE_MATERIALS]:
 		var mapped := {}
 		var source: Dictionary = ctx.get(essence_key, {})
 		for slot in source:

@@ -169,7 +169,7 @@ static func charms_at_least(pool: Array[Charm], tier: int) -> Array[Charm]:
 static func charm_rank(charm: Charm) -> int:
 	match charm.rarity:
 		Charm.RARITY_LEGENDARY: return 3
-		Charm.RARITY_RARE: return 2
+		Charm.RARITY_RARE, Charm.RARITY_EPIC: return 2
 		Charm.RARITY_UNCOMMON: return 1
 		_: return 0
 

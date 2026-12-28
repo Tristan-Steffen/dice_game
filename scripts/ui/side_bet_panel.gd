@@ -155,12 +155,11 @@ func info_body(index: int) -> String:
 		state += ", " + stand
 	return "%s\n\nStand: %s\nEinsatz: %s\nGewinn: %s" % [bet.description, state, bet.stake_label(), prize_label(index)]
 
-## Die GEWINN-Beschriftung eines Angebots - die EINE Formulierung des Hauses, samt Quotenblatt.
+## Die GEWINN-Beschriftung eines Angebots - die EINE Formulierung des Hauses.
 func prize_label(index: int) -> String:
 	if index < 0 or index >= offers.size() or offers[index] == null:
 		return ""
-	var charms := run.charm_ids() if run != null else [] as Array[String]
-	return offers[index].reward_label(charms)
+	return offers[index].reward_label()
 
 ## Der Einsatz in seiner Farbe: ein Beute-Stück in seiner Seltenheit.
 static func stake_tint(bet: SideBet) -> Color:

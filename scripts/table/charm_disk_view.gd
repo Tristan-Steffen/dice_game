@@ -88,11 +88,11 @@ const DISC_GLASS_SHADER := preload("res://assets/shaders/charm_disc_glass.gdshad
 
 const RARITY_TIERS := {
 	Charm.RARITY_COMMON: 1, Charm.RARITY_UNCOMMON: 2,
-	Charm.RARITY_RARE: 3, Charm.RARITY_LEGENDARY: 4,
+	Charm.RARITY_RARE: 3, Charm.RARITY_EPIC: 4, Charm.RARITY_LEGENDARY: 5,
 }
 const RARITY_WORDS := {
 	Charm.RARITY_COMMON: "GEWÖHNLICH", Charm.RARITY_UNCOMMON: "UNGEWÖHNLICH",
-	Charm.RARITY_RARE: "SELTEN", Charm.RARITY_LEGENDARY: "LEGENDÄR",
+	Charm.RARITY_RARE: "SELTEN", Charm.RARITY_EPIC: "EPISCH", Charm.RARITY_LEGENDARY: "LEGENDÄR",
 }
 
 var charm: Charm
@@ -207,19 +207,19 @@ func _build() -> void:
 		energized(SCREEN_COLOR, SCREEN_ENERGY), VERTICAL_ALIGNMENT_TOP, width)
 	_label(String(RARITY_WORDS.get(charm.rarity, "")), TEXT_LEFT, FOOT_Y,
 		int(0.03 * BLENDER_SCALE / PIXEL), energized(SCREEN_COLOR, DIM_SHARE), VERTICAL_ALIGNMENT_CENTER)
-	# Vier LEDs, so viele leuchten wie die Stufe.
+	# Eine LED je Stufe, so viele leuchten wie die Stufe.
 	var off := _unshaded(LED_OFF)
 	var led_mesh := SphereMesh.new()
 	led_mesh.radius = 0.014 * BLENDER_SCALE
 	led_mesh.height = 0.014 * BLENDER_SCALE * 0.8
 	led_mesh.radial_segments = 12
 	led_mesh.rings = 6
-	for k in 4:
+	for k in RARITY_TIERS.size():
 		var lamp := MeshInstance3D.new()
 		lamp.name = "Led%d" % k
 		lamp.mesh = led_mesh
 		lamp.material_override = _led_material if k < led_lit_count() else off
-		lamp.position = face_point(g.end.x - 0.045 - float(3 - k) * 0.042, FOOT_Y, 0.0)
+		lamp.position = face_point(g.end.x - 0.045 - float(RARITY_TIERS.size() - 1 - k) * 0.042, FOOT_Y, 0.0)
 		lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_body.add_child(lamp)
 		leds.append(lamp)

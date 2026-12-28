@@ -60,21 +60,52 @@ func test_backup_saves_one_piece() -> void:
 	assert_true((run.book_fumble(false, {"rng": _rng()})["loot_lost"] as Array).is_empty())
 	assert_eq((run.book_fumble(false, {"rng": _rng()})["loot_lost"] as Array).size(), 1)
 
-func test_the_chimney_sweep_makes_the_first_fumble_uncounted() -> void:
+func test_the_chimney_sweep_forgives_the_first_fumble_of_each_block() -> void:
 	run.owned_charms.append(Charm.chimney_sweep())
+	for block in [0, 1]:
+		run.choose_block(block)
+		assert_eq(String(run.forgive_fumble(false)["by"]), Charm.CHIMNEY_SWEEP)
+		assert_true(run.forgive_fumble(false).is_empty(), "nur der erste des Blocks")
+	assert_eq(run.farkle_count, 0, "vergeben heißt: nie geschehen")
+	assert_eq(run.stage_fumbles, 0)
+	assert_eq(run.uses_left(0), GameRun.USES_PER_BLOCK)
+
+func test_the_phoenix_turns_a_fumble_into_a_price() -> void:
+	run.owned_charms.append(Charm.phoenix_feather())
+	run.owned_charms.append(Charm.consolation_prize())
+	run.money = 2 * CharmEffects.PHOENIX_FEE + 1
+	run.choose_block(0)
 	_loot(2)
-	var r := run.book_fumble(false, {"rng": _rng()})
-	assert_true(bool(r["uncounted"]))
-	assert_eq((r["loot_lost"] as Array).size(), 1, "die Beute fällt nach der Stufe, die dran war")
-	assert_eq(run.stage_fumbles, 1, "die Hand ist trotzdem verloren")
-	assert_eq(run.farkle_count, 1)
-	assert_eq(run.priced_fumbles, 0, "der Etappen-Zähler steigt nicht")
-	assert_eq(int(run.next_fumble_cost()["n"]), 1)
-	var second := run.book_fumble(false)
-	assert_false(bool(second["uncounted"]), "nur der erste der Etappe")
-	assert_eq(run.priced_fumbles, 1)
-	run.reset_stage_charms()
-	assert_true(bool(run.book_fumble(false)["uncounted"]), "neue Etappe, neuer Freibrief")
+	for i in 2:
+		var r := run.forgive_fumble(true)
+		assert_eq(String(r["by"]), Charm.PHOENIX_FEATHER)
+		assert_eq(int(r["energy"]), CharmEffects.fumble_energy(run.charm_ids()), "der Trostpreis zahlt")
+	assert_eq(run.money, 1)
+	assert_eq(run.farkle_count, 2, "Fumbles bleiben es")
+	assert_eq(run.ash_fumbles, 2)
+	assert_eq(run.stage_fumbles, 0)
+	assert_eq(int(run.next_fumble_cost()["n"]), 1, "der Preis steigt nicht")
+	assert_eq(run.pot.loot.size(), 2)
+	assert_eq(run.uses_left(0), GameRun.USES_PER_BLOCK)
+	assert_true(run.forgive_fumble(false).is_empty(), "ohne Geld ein echter Fumble")
+
+func test_the_shields_answer_in_order() -> void:
+	run.owned_charms.append_array([Charm.patchwork_rug(), Charm.phoenix_feather(), Charm.chimney_sweep()] as Array[Charm])
+	run.money = CharmEffects.PHOENIX_FEE
+	for by in [Charm.CHIMNEY_SWEEP, Charm.PHOENIX_FEATHER, Charm.PATCHWORK_RUG]:
+		assert_eq(run.fumble_shield(), by)
+		assert_eq(String(run.forgive_fumble(false)["by"]), by)
+
+func test_a_paid_fumble_eases_the_goals_with_its_hand() -> void:
+	run.owned_charms.append(Charm.phoenix_feather())
+	run.owned_charms.append(Charm.gallows_reprieve())
+	run.money = 50
+	run.choose_block(0)
+	var goal := int(run.stage.bars[1]["goal"])
+	run.forgive_fumble(false)
+	assert_eq(int(run.stage.bars[1]["goal"]), goal, "solange die Hand liegt, steht das Ziel")
+	run.book_hand(10.0, DiceScoring.TWO_KIND, 0)
+	assert_eq(int(run.stage.bars[1]["goal"]), roundi(goal * (1.0 - CharmEffects.GALLOWS_REPRIEVE_CUT)))
 
 func test_the_counters_run_on_every_ledger() -> void:
 	run.book_fumble(false)

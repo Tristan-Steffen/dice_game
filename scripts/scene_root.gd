@@ -1658,10 +1658,6 @@ func _update_charm_badges() -> void:
 			Charm.BROKEN_MIRROR:
 				if run.farkle_count > 0:
 					texts[slot] = "+%d" % run.farkle_count
-			Charm.BOTTLE_RACK:
-				var souls := RoundEngine.discard_souls(discarded_dice)
-				if souls > 0:
-					texts[slot] = "+%d" % (souls * CharmEffects.BOTTLE_RACK_MULT)
 	charm_row.set_badges(texts)
 	_show_pendulum_swing(ids, pendulum)
 
@@ -7809,9 +7805,8 @@ func _score_ctx() -> Dictionary:
 		DiceScoring.CTX_FIRST_HAND: run.first_hand(),
 		DiceScoring.CTX_BLOCK_FUMBLES: run.block_mark(GameRun.MARK_FUMBLES),
 		DiceScoring.CTX_ASH_FUMBLES: run.ash_fumbles,
-		DiceScoring.CTX_DISCARD_SOULS: RoundEngine.discard_souls(discarded_dice),
 		DiceScoring.CTX_DISCARD_VALUES: _discard_values(),
-		DiceScoring.CTX_POOL_MATERIALS: run.pool_material_faces(),  # Inventur
+		DiceScoring.CTX_DIE_MATERIALS: RoundEngine.material_face_counts(dice.slot_defs, dice.count()),  # Inventur
 	}.merged(run.rig_score_ctx())
 
 ## Die oben liegenden Augen der Ablage - LIVE aus den Defs, damit ein späterer
@@ -7874,7 +7869,7 @@ func _score_ctx_for_slots(slots: Array[int]) -> Dictionary:
 	# Essenzen und der Phosphor-Speicher hängen ebenso am Slot.
 	for essence_key in [DiceScoring.CTX_ESSENCES,
 			DiceScoring.CTX_PHOSPHOR_STORE, DiceScoring.CTX_PHOSPHOR_MULT,
-			DiceScoring.CTX_EQUAL_FACES]:
+			DiceScoring.CTX_EQUAL_FACES, DiceScoring.CTX_DIE_MATERIALS]:
 		var mapped := {}
 		var source: Dictionary = ctx.get(essence_key, {})
 		for slot in source:
@@ -8461,14 +8456,13 @@ func _resume_hand(line_up: bool) -> void:
 	_refresh_ui()
 
 ## Fumble: die Hand ist verloren, GameRun.resolve_failed_reroll bucht alles (Einsatz, Beute,
-## Zähler, Charms, Niederlage) - wie RoundEngine._on_farkle. Der Flickenteppich rettet die Hand.
+## Zähler, Charms, Niederlage) - wie RoundEngine._on_farkle. Davor kann ein Charm ihn abfangen.
 func _on_farkle() -> void:
 	var ids := run.charm_ids()
 
-	# Flickenteppich: für eine Ladung bleibt der höchste Würfel gehalten liegen,
-	# und die Hand läuft mit ihm weiter.
-	if run.use_patchwork():
-		_keep_highest_die_and_continue(ids)
+	var forgiven := run.forgive_fumble(_volcanic_in_pit(), {"dice": active_kinds, "faces": dice.face_indices})
+	if not forgiven.is_empty():
+		_continue_forgiven(forgiven, ids)
 		return
 
 	# Ein Fumble mit der letzten Hand kann die Etappe gewinnen: das Geld wartet aufs Licht.
@@ -8504,12 +8498,6 @@ func _on_farkle() -> void:
 		_play_pit_energy_volley(int(booking["energy"]))
 	if int(booking["money"]) > 0:
 		_flash_charm_and_pad(ids.find(Charm.SHARD_COURT))
-	if bool(booking["uncounted"]):
-		_flash_charm_and_pad(ids.find(Charm.CHIMNEY_SWEEP))
-		hand_note = "Schornsteinfeger: Dieser Fumble hebt den Preis nicht."
-	if bool(booking["refunded"]):
-		_flash_charm_and_pad(ids.find(Charm.PHOENIX_FEATHER))
-		hand_note = "Phönixfeder: Fumble – der Block behält seinen Einsatz."
 	# Beim Fumble fliegen die Würfel zu schnell weg, um sie zu lesen: an ihrer Stelle bleibt
 	# der Umriss samt Augenzahl stehen. Vor dem Verwerfen.
 	if table_screen != null:
@@ -8532,27 +8520,24 @@ func _on_farkle() -> void:
 		_stage_held = before
 		_play_assignments(eased, win, String(booking["lost"]), false)
 
-## Flickenteppich: der Würfel mit der höchsten Augenzahl bleibt als einziger
-## gehalten liegen, alle anderen sind wieder frei - die Hand läuft weiter, statt
-## verloren zu gehen (kein Farkle-Effekt, kein Verwerfen).
-func _keep_highest_die_and_continue(ids: Array[String]) -> void:
-	dice.clear_selection()
-	var lying: Array[int] = []
-	for i in dice.count():
-		lying.append(i)
-	# Gleichstand: der erste passende Würfel gewinnt (CharmEffects.target_die).
-	var best := CharmEffects.target_die(_shown_pit_values(), lying, true)
-	if best >= 0:
-		dice.set_selected(best, true)
-	_line_up_settled_dice()
-	has_rolled_current_hand = true
-	last_throw_was_reroll = false
-	hand_note = "Flickenteppich: Der höchste Würfel bleibt liegen – die Hand läuft weiter."
-	_flash_charm_and_pad(ids.find(Charm.PATCHWORK_RUG))
+## Ein Charm hat den Fumble abgefangen (gebucht): die Würfel bleiben liegen, die Hand läuft weiter.
+func _continue_forgiven(forgiven: Dictionary, ids: Array[String]) -> void:
+	var by := String(forgiven["by"])
+	hand_note = String(FORGIVEN_NOTES[by])
+	_flash_charm_and_pad(ids.find(by))
+	if by == Charm.PHOENIX_FEATHER:
+		first_hand_after_farkle = true
+	if int(forgiven["energy"]) > 0:
+		_flash_charm_and_pad(ids.find(Charm.CONSOLATION_PRIZE))
+		_play_pit_energy_volley(int(forgiven["energy"]))
 	_update_charm_badges()
-	_log_record_throw()
-	_refresh_deck_trays()
-	_refresh_ui()
+	_resume_hand(true)
+
+const FORGIVEN_NOTES := {
+	Charm.CHIMNEY_SWEEP: "Schornsteinfeger: Der erste Fumble dieses Blocks ist vergeben.",
+	Charm.PHOENIX_FEATHER: "Phönixfeder: $5 bezahlt, die Hand läuft weiter.",
+	Charm.PATCHWORK_RUG: "Flickenteppich: Der Fumble ist vergeben.",
+}
 
 ## NEHMEN legt die Hand fest und fragt nach ihrem Balken; ohne liegende Hand ist die Taste BEENDEN.
 func _on_take_button_pressed() -> void:
@@ -8614,7 +8599,7 @@ func _take_hand(bar: int) -> void:
 		int(sel_shape["echo_slot"]), DiceScoring.counted_essences(sel_ctx, sel_order, ids), sel_order,
 		under_rule, run.block_mark(GameRun.MARK_HANDS),
 		sel_participating,
-		run.scoring_chip(String(hand["key"])), breakdown.get("rig", {}), 0, first))
+		run.scoring_chip(String(hand["key"])), breakdown.get("rig", {}), 0))
 	RoundEngine.remap_breakdown_to_slots(breakdown, slots)
 	# Die Chronik hält den Zug fest, BEVOR irgendetwas gebucht wird: die Zerlegung
 	# ist fertig und die Grube liegt noch so da, wie sie gezählt wurde.
@@ -8632,7 +8617,6 @@ func _take_hand(bar: int) -> void:
 	_part_energy_shown = run.book_part_energy(String(hand["key"]))
 	_suppress_money_light = false
 	var launched := run
-	var opening := run.hands_taken == 0
 	var total := float(breakdown["total"])
 	await _play_take_animation(breakdown, _hand_clears(total, bar))
 	if phase != Phase.SCORING or run != launched:
@@ -8645,7 +8629,7 @@ func _take_hand(bar: int) -> void:
 	# Knochen/Glas verändern die Pool-Würfel dauerhaft. sel_shape steht schon.
 	var participating: Array[int] = scored_slots.duplicate()
 	# Die engere KOMBINATIONS-Menge auf echte Slots: Vollzähler und Krypton weiten
-	# die gewertete Menge, gehören der Kombination aber nicht an (Zauberkarte).
+	# die gewertete Menge, gehören der Kombination aber nicht an.
 	var combination: Array[int] = []
 	for p in sel_participating:
 		combination.append(slots[p])
@@ -8662,7 +8646,7 @@ func _take_hand(bar: int) -> void:
 			EssenceEffects.borrows_whole_hand(ids)), take_order,
 		under_rule, _visible_pit_slots(),
 		run.block_mark(GameRun.MARK_HANDS), run.block_mark(GameRun.MARK_BARE), discarded_dice, combination,
-		0, take_parts, breakdown.get("rig", {}), first)
+		0, take_parts, breakdown.get("rig", {}))
 	# Trinkgeldglas: nur die Bilanz - die Zeremonie hat jedes Paket längst an
 	# seinem Krit losgeschickt, gebucht wird bei Ankunft.
 	report.tip_money = ScoreBreakdown.tip_money_total(breakdown)
@@ -8700,18 +8684,20 @@ func _take_hand(bar: int) -> void:
 		# liegenden Würfel zeigen ihre neuen Zahlen sofort (refresh_faces).
 		run.note_pool_changed()
 
-	# Midashandschuh: eine Hand über alle sechs Würfel vergoldet jede oben
-	# liegende Seite - dauerhaft, also erst NACH den übrigen Nehmen-Effekten.
+	# Midashandschuh: wirkt dauerhaft, also erst NACH den übrigen Nehmen-Effekten.
 	var gilded := run.apply_midas_glove(active_kinds, dice.face_indices, participating)
 	if not gilded.is_empty():
 		_flash_charm_and_pad(ids.find(Charm.MIDAS_GLOVE))
 		for slot in gilded:
 			_flash_scoring_die(slot)
-		hand_note = "Midashandschuh: %d Seiten vergoldet." % gilded.size()
+		hand_note = "Midashandschuh: Gold auf %d Seiten." % gilded.size()
 
 	# Lumpensammler beim Nehmen. Straßenmusiker zahlt NICHT hier, sondern pro
 	# ausgelöstem Würfel während der Zähl-Animation (siehe _play_take_animation).
-	take_money += CharmEffects.rag_collector_income(dice.values, run.lumpensammler_value, ids)
+	var scored_values: Array[int] = []
+	for slot in participating:
+		scored_values.append(dice.values[slot])
+	take_money += CharmEffects.rag_collector_income(scored_values, run.lumpensammler_value, ids)
 	if take_money > 0:
 		# Gebucht wird sofort, das generische Hub->Tray-Licht bleibt aus: der Zug
 		# schickt EINEN eigenen Kometen aus der Grube hinterher.
@@ -8719,22 +8705,18 @@ func _take_hand(bar: int) -> void:
 		run.add_money(take_money)
 		_suppress_money_light = false
 		_play_take_money_comet(take_money)
-	# Goldrausch: nur die ERSTE Hand der Etappe, und nur mit allen SECHS Würfeln.
-	# Zahlt als Chip-Pakete vom Charm-Pad zum Chip-Tray, wie die Charms am Etappenende;
-	# die Phase bleibt solange SCORING, damit kein Wurf dazwischenfunkt.
-	if CharmEffects.gold_rush_applies(ids, participating.size(), opening):
-		var rush := CharmEffects.gold_rush_income(run.money)
-		if rush > 0:
-			await _play_charm_money_payout(ids.find(Charm.GOLD_RUSH), rush, Phase.SCORING)
-			if phase != Phase.SCORING or run != launched:
-				return  # Reset während der Zeremonie
+	var protection := run.apply_protection_money(active_kinds, dice.face_indices, take_order)
+	if int(protection["paid"]) > 0:
+		_flash_charm_and_pad(ids.find(Charm.PROTECTION_MONEY))
+		for slot: int in protection["slots"]:
+			_flash_scoring_die(slot)
+		hand_note = "Schutzgeld: %d Seiten gewachsen, $%d bezahlt." % [(protection["slots"] as Array).size(), protection["paid"]]
 
 	# Schwungrad/Galgenhumor/Pendel/Roter Knopf fortschreiben.
 	momentum_streak += 1
 	first_hand_after_farkle = false
 	pendulum_acc = maxi(0, pendulum_acc - dice.count())  # Pendel schwingt zurück, nie unter 0
 	full_reroll_stacks = 0
-	# Das Schutzgeld ist längst kassiert, an seinem Charm-Schritt.
 	_update_charm_badges()
 	_refresh_side_bet_panel()  # Live-Fortschritt der Nebenwetten (alle Stats final)
 	_discard_pit()
@@ -8770,7 +8752,9 @@ func _book_hand(total: float, key: String, bar: int, facts := {}) -> void:
 		hand_note = "Bumerang: Der Block behält seinen Einsatz."
 	_stage_held = before
 	_start_new_hand()
-	_play_assignments([booking["assignment"]] as Array[Dictionary], booking["win"] if booking["won"] else {},
+	var receipts: Array[Dictionary] = [booking["assignment"]]
+	receipts.append_array(booking["eased"])
+	_play_assignments(receipts, booking["win"] if booking["won"] else {},
 		String(booking["lost"]), total > 0.0)
 
 ## Zähl-Animation beim Nehmen (siehe ScoreBreakdown): Würfel gleiten in eine
@@ -8913,11 +8897,6 @@ func _play_take_animation(breakdown: Dictionary, clears_goal: bool) -> void:
 	# 4) Charm-Schritte strikt in Besitz-Reihenfolge (Boni UND Faktoren an ihrer
 	# Position): je Komet vom Dock-Pad in die betroffene Zahl.
 	for step: Dictionary in breakdown["charm_steps"]:
-		# Schutzgeld: die Gebühr fällt an SEINEM Schritt an, nie über die Kasse
-		# hinaus - Basis und Mult rührt sie nicht an.
-		var fee := int(step.get("fee", 0))
-		if fee > 0:
-			run.add_money(-mini(fee, maxi(0, run.money)))
 		# Rampenlicht: wertet nicht, hebt an SEINER Position die Kombination.
 		if step.get("spotlight", false):
 			if not await _play_spotlight_step(step, String(breakdown["key"])):
@@ -9740,7 +9719,7 @@ func _sync_combo_options() -> void:
 	if live:
 		var top: Dictionary = _pit_option_cache[0] if not _pit_option_cache.is_empty() else {}
 		_pit_rule_text = RerollPanelView.reroll_line(String(top.get("label", "")),
-			DiceScoring.top_score(_pit_option_cache), RerollPanelView.fumble_line(run.next_fumble_cost()))
+			DiceScoring.top_score(_pit_option_cache), RerollPanelView.fumble_line(run.next_fumble_cost(), run.fumble_shield()))
 
 var _reroll_odds: RerollOdds
 var _reroll_odds_key := 0
@@ -10312,15 +10291,15 @@ func _note_hand_for_side_bets(combo_key: String, score: float, hand_dice: int, c
 		round_high_hand = true
 
 ## Charms am Etappenende in Dock-Reihenfolge, Geld bucht bei Ankunft, Beträge einmal vorab.
-## penny_basis: Geld vor dem Kassieren (Zinsgroschen).
+## penny_basis: Geld vor dem Kassieren (Zinsgroschen, Goldrausch).
 func _play_stage_end_charms(ids: Array[String], penny_basis: int) -> void:
 	var amounts := {}
 	for entry in CharmEffects.stage_end_income_entries(run.money, penny_basis, ids,
-			run.old_penny_payouts, run.owned_packs.size()):
+			run.old_penny_payouts, run.owned_packs.size(), run.stage_fumbles == 0):
 		amounts[int(entry["charm_index"])] = int(entry["amount"])
 	for j in ids.size():
 		match ids[j]:
-			Charm.INTEREST_PENNY, Charm.OLD_PENNY, Charm.EMERGENCY_FUND, \
+			Charm.INTEREST_PENNY, Charm.GOLD_RUSH, Charm.OLD_PENNY, Charm.EMERGENCY_FUND, \
 					Charm.DEPOSIT_SHELF:
 				if amounts.has(j):
 					await _play_charm_money_payout(j, amounts[j])
@@ -10348,9 +10327,7 @@ func _play_dynamo_energy(index: int, count: int) -> void:
 ## Chipfarbe) dicht gestaffelt vom Pad zum Chip-Tray - jedes Paket bucht
 ## SEINEN Wert bei Ankunft (das generische Geld-Licht ist unterdrückt, die
 ## Pakete SIND die Gutschrift). Gewartet wird auf die letzte Ankunft.
-## guard: Phase, die die Zeremonie trägt - ein Wechsel (Reset) bricht sie ab.
-## Der Goldrausch zahlt beim Nehmen und hält solange SCORING.
-func _play_charm_money_payout(index: int, amount: int, guard: Phase = Phase.PAYOUT) -> void:
+func _play_charm_money_payout(index: int, amount: int) -> void:
 	_flash_charm_and_pad(index)
 	var from_px := _charm_trail_source_px([index])
 	table_screen.spawn_gain_number(from_px, "+%d$" % amount, TableScreen.SIDE_MONEY_COLOR)
@@ -10363,14 +10340,14 @@ func _play_charm_money_payout(index: int, amount: int, guard: Phase = Phase.PAYO
 	for i in values.size():
 		var value: int = values[i]
 		if i == 0:
-			travel = _fire_charm_money_packet(from_px, value, guard, on_book)
+			travel = _fire_charm_money_packet(from_px, value, Phase.PAYOUT, on_book)
 		else:
 			get_tree().create_timer(float(i) * MONEY_PULSE_GAP).timeout.connect(func() -> void:
-				if phase == guard:
-					_fire_charm_money_packet(from_px, value, guard, on_book))
+				if phase == Phase.PAYOUT:
+					_fire_charm_money_packet(from_px, value, Phase.PAYOUT, on_book))
 	var last_arrival := float(maxi(0, values.size() - 1)) * MONEY_PULSE_GAP + maxf(travel, 0.05)
 	await get_tree().create_timer(last_arrival).timeout
-	if phase != guard:
+	if phase != Phase.PAYOUT:
 		return
 	await get_tree().create_timer(CHARM_PAYOUT_STEP_INTERVAL).timeout
 
@@ -10453,7 +10430,7 @@ func _play_take_money_comet(amount: int) -> void:
 		table_screen.treasure_window.glint()
 		table_screen.treasure_window.flash_entry(rank, chip_color))
 
-## Die Frankiermaschine schickt ihre 1er-Pakete als dichte Meteor-Salve auf
+## Die Frankiermaschine schickt ihre Zahlen-Stempel als dichte Meteor-Salve auf
 ## die Adern: die Starts folgen im STAMP_METEOR_GAP-Takt, ohne auf die vorige
 ## Ankunft zu warten - jedes Paket liegt erst bei SEINER Ankunft im Lager
 ## (der Meteor ist das Paket, nicht seine Ankündigung).
@@ -11020,9 +10997,10 @@ func _play_assignments(receipts: Array[Dictionary], win: Dictionary, lost: Strin
 			return
 	else:
 		table_screen.ask_pit_total({}, 0.0)
+	_ware_due.clear()
 	for receipt in receipts:
 		if int(receipt["bar"]) == Stage.CENTER:
-			_ware_due.assign(receipt["sections"])
+			_ware_due.append_array(receipt["sections"])
 	table_screen.stage_bars.hold_full = true
 	_stage_held = {}
 	if round_blind_hand == 0 and run.stage.sections_filled() > 0:
@@ -11053,17 +11031,12 @@ func _play_assignments(receipts: Array[Dictionary], win: Dictionary, lost: Strin
 	_assign_running = false
 	_finish_hand(win, lost)
 
-## Gebuchte Beute und Stempel bleiben ungesehen, bis ihr Licht sie bringt.
+## Gebuchte Beute bleibt ungesehen, bis ihr Licht sie bringt.
 func _withhold_booked(receipts: Array[Dictionary]) -> void:
-	var workshop: WorkshopView = table_screen.workshop_window
 	_loot_held.clear()
 	for receipt in receipts:
 		for piece: Dictionary in receipt["pieces"]:
 			_loot_held.append(piece["item"])
-		for pack: Pack in receipt["encore"]:
-			if not _pot_withheld.has(pack.pack_uid):
-				workshop.expect_pack_delivery(pack.pack_uid)
-				_pot_withheld.append(pack.pack_uid)
 	_loot_secret = _loot_held.duplicate()
 
 ## Je vollem Abschnitt der Mitte rutscht seine Ware aus der Wanne unter den Tisch, kommt aus dem Einlauf und enthüllt
@@ -11092,7 +11065,6 @@ func _play_section_rewards(receipt: Dictionary, launched: GameRun) -> bool:
 	var flyers: Array[Dictionary] = []
 	flyers.assign(receipt["flyer"])
 	_play_bar_charm_payouts(flyers)
-	_play_encore(receipt["encore"])
 	return true
 
 ## Rein: die Stücke eines Belegs je Abschnitt: {section, items, splits (Doppel -> Grundstück), reveal (Zeit ab Einlauf)}.
@@ -11146,20 +11118,6 @@ func _on_loot_revealed(item: Dictionary, at: Vector3) -> void:
 		Pack.rarity_name(tier).to_upper(), Pack.rarity_color(tier), RARITY_WORD_SCALE, RARITY_WORD_HOLD)
 	if table_screen.odds_window != null:
 		table_screen.odds_window.flash(tier)
-
-## Füllhorn: je Exemplar ein Pointer (gebucht); sein Licht fliegt auf den Lager-Platz, dort erscheint der Stempel.
-func _play_encore(packs: Array) -> void:
-	var seats: Array[int] = []
-	for i in run.charm_ids().size():
-		if run.charm_ids()[i] == Charm.ENCORE:
-			seats.append(i)
-	for k in packs.size():
-		var pack: Pack = packs[k]
-		_pot_withheld.erase(pack.pack_uid)
-		var seat := seats[mini(k, seats.size() - 1)]
-		_flash_charm_and_pad(seat)
-		_fly_pack_to_store(table_screen.workshop_window, pack.pack_uid, _charm_trail_source_px([seat]),
-			StampStoreView.COLORS.get(Pack.shelf_of(pack), CasinoStyle.GOLD_INTENSE))
 
 ## Die Ware von Abschnitt k verläßt die Wanne.
 func _send_ware(k: int) -> void:
@@ -11408,6 +11366,8 @@ func _start_stage() -> void:
 ## Bilanz und Ablage der Etappe von vorn.
 func _reset_stage_tally() -> void:
 	first_hand_after_farkle = false
+	momentum_streak = 0
+	_update_charm_badges()
 	round_scored_dice = 0
 	round_best_hand_score = 0.0
 	round_first_hand_score = 0.0
@@ -11565,7 +11525,8 @@ func _sync_pot() -> void:
 
 func _rail_state() -> Dictionary:
 	return {"fumbles": _pot_shown.get("fumbles", 0),
-		"threat": has_rolled_current_hand and phase == Phase.IDLE and not log_open and not _reroll_slots().is_empty()}
+		"threat": has_rolled_current_hand and phase == Phase.IDLE and not log_open and not _reroll_slots().is_empty() \
+			and run.fumble_shield() == ""}
 
 ## Die sichtbaren Würfel über der Mulde (Welt): sie werfen Schatten in den Schacht.
 func _dice_over_pit() -> Array[Vector3]:
@@ -12734,7 +12695,7 @@ func _log_entry_base(kind: String, label: String) -> Dictionary:
 	}
 
 ## Ein gefallener Wurf. Ein verziehener Fumble (Anker, Löschgas, Schornsteinfeger,
-## Ankerklausel, Flickenteppich) ist auch einer - seine Notiz steht in der Zeile.
+## Phönixfeder, Flickenteppich) ist auch einer - seine Notiz steht in der Zeile.
 func _log_record_throw() -> void:
 	if run == null:
 		return

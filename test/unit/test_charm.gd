@@ -45,7 +45,7 @@ func test_all_returns_all_charms():
 	# −3 ohne Würfel im Laden: Trickdieb-Manschette, Gütesiegel, Mengenrabatt.
 	# −10 übertroffene und Füller: Supraleiter, Prime Time, Fallhöhe, Neu gemischt,
 	# Kleingedrucktes, Kristallkugel, Equalizer, Pechvogel, Fumble-Rente, Sammelalbum.
-	assert_eq(Charm.all().size(), 125)
+	assert_eq(Charm.all().size(), 121)
 
 func test_all_ids_are_unique():
 	var seen := {}

@@ -63,7 +63,7 @@ func test_the_display_carries_the_charm_name() -> void:
 	assert_eq(reader.name_text(), "", "leer nennt es nichts")
 
 func test_a_long_name_shrinks_to_fit_beside_its_counter() -> void:
-	reader.set_charm(Charm.four_leaf_clover())
+	reader.set_charm(Charm.snake_eyes())
 	var alone := reader.name_label.font_size
 	reader.set_badge("+12")
 	assert_lte(reader.name_label.font_size, alone, "neben dem Zähler bleibt weniger Breite")

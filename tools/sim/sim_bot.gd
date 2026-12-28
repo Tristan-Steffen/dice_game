@@ -59,7 +59,9 @@ func pick_firmware(_sim, offers: Array[Patch]) -> int:
 
 ## Grober Dollarwert der Stücke, die der nächste Fumble zerstört (Ladenpreis, Schnitt der Beute).
 static func fumble_dollars(run: GameRun) -> float:
-	if run.pot.loot.is_empty():
+	if run.fumble_shield() == Charm.PHOENIX_FEATHER:
+		return CharmEffects.PHOENIX_FEE
+	if run.pot.loot.is_empty() or run.fumble_shield() != "":
 		return 0.0
 	var worth := 0.0
 	for item in run.pot.loot:

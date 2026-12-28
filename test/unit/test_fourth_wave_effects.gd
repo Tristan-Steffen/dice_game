@@ -120,36 +120,6 @@ func test_the_back_room_energys_the_discounted_price():
 	assert_true(run.buy_secret_offer(index), "der ermäßigte Preis reicht")
 	assert_eq(run.energy, 0)
 
-# --- Quotenblatt: ein zweites Stück ---------------------------------------------------
-
-func test_the_odds_sheet_counts_extra_pieces():
-	assert_eq(CharmEffects.side_bet_extra(_ids([Charm.ODDS_SHEET])), 1)
-	assert_eq(CharmEffects.side_bet_extra(NO_CHARMS), 0)
-
-func test_the_odds_sheet_lays_a_second_piece_into_the_pot():
-	SideBet.ENABLED = true
-	run.owned_charms.append(Charm.odds_sheet())
-	var stake := PotPrize.money_piece(Pack.RARITY_COMMON)
-	run.pot.add_loot(stake)
-	var bet := _jackpot()
-	bet.odds = SideBet.ODDS_HARD
-	bet.stake_loot(stake)
-	bet.prize = PotPrize.money_piece(bet.prize_tier)
-	assert_string_contains(bet.reward_label(run.charm_ids()), " + 1 Stück")
-	run.place_side_bet(bet)
-	run.resolve_side_bets({"cleared": true, "combo_counts": {DiceScoring.FOUR_KIND: 1}})
-	assert_eq(run.pot.loot.size(), 3, "Gewinn, Einsatz und EIN zweites Stück")
-	assert_eq(bet.awarded, run.pot.loot)
-	assert_same(run.pot.loot[1], stake, "der Einsatz verdoppelt sich nicht")
-	assert_eq(int(run.pot.loot[2]["tier"]), bet.prize_tier, "aus der Stufe des Gewinns")
-	SideBet.ENABLED = false
-
-func _jackpot() -> SideBet:
-	for t in SideBet.TEMPLATES:
-		if t["id"] == "jackpot":
-			return SideBet._from_template(t)
-	return null
-
 # --- Zwinge: die gepresste Datenzelle brennt manchmal nicht aus -------------------
 
 func test_the_clamp_chance_stacks_and_caps():
@@ -222,34 +192,6 @@ func _rng(value: int) -> RandomNumberGenerator:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = value
 	return rng
-
-func _runs(count: int) -> Array[Pack]:
-	Drive.begin(run)
-	var granted: Array[Pack] = []
-	for n in count:
-		granted.append_array(Drive.fill(run, 0)["encore"])
-	return granted
-
-func test_the_encore_pays_for_the_third_run():
-	run.owned_charms.append(Charm.encore())
-	assert_eq(_runs(GameRun.ENCORE_RUNS - 1).size(), 0, "unter der Schwelle nichts")
-	assert_eq(run.owned_packs.size(), 0)
-	var granted: Array = Drive.fill(run, 0)["encore"]
-	assert_eq(granted.size(), 1)
-	assert_eq(run.owned_packs.size(), 1, "gebucht, nicht nur gemeldet")
-	assert_true(Engraving.is_special_id(granted[0].fixed_engraving.id), "ein Sonderposten")
-	assert_eq(granted[0].price, 0, "gefunden, nicht gekauft")
-	assert_eq(Pack.shelf_of(granted[0]), Pack.SHELF_SPECIAL)
-
-func test_two_encores_pay_twice():
-	run.owned_charms.append(Charm.encore())
-	run.owned_charms.append(Charm.encore())
-	assert_eq(_runs(3).size(), 2, "je Exemplar ein Paket")
-	assert_eq(run.owned_packs.size(), 2)
-
-func test_without_the_encore_nothing_falls():
-	assert_eq(_runs(3).size(), 0)
-	assert_eq(run.owned_packs.size(), 0)
 
 # --- Pfandregal: Rundenende-Einnahme aus dem Gravur-Vorrat --------------------------
 

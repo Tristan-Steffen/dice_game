@@ -62,7 +62,7 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 	# Reihen-Ordnung = die aufgereihte Reihe (wertungsrelevant, siehe trigger_order).
 	var eye_slots: Array[int] = shape["order"]
 	# Expansions wie in DiceScoring: Shader-Wachstum, weitergegebenes Quarz, weitere Zündungen.
-	var rig := DiceScoring.rig_hand(key, eye_slots, materials, ctx)
+	var rig := DiceScoring.rig_hand(key, eye_slots, materials, ctx, charm_ids)
 	var rig_growth: Vector2 = rig.get("growth", Vector2.ZERO)
 	var rig_extra: Dictionary = rig.get("extra", {})
 	var passed: Dictionary = rig.get("passed", {})
@@ -179,9 +179,9 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 		if has_die_bonus:
 			die_count = MaterialEffects.die_trigger_count(i, charm_ids, echo_slot, essence_ids, under_rule,
 				EssenceEffects.extra_activations(i, eye_slots, essences, charm_ids, dice, block_hands), eye_slots.size(), tail_slot,
-				first_hand, in_combination, chip, ends.x, ends.y)
+				in_combination, chip, ends.x, ends.y)
 			face_count = MaterialEffects.face_trigger_count(dice[i], charm_ids, int(passed.get(i, 0))
-				+ MaterialEffects.quartz_activations(face_material, MaterialEffects.level_in(info)), essence_ids)
+				+ MaterialEffects.quartz_activations(face_material, MaterialEffects.level_in(info), charm_ids), essence_ids)
 		# Manometer: wie oft die ESSENZ wirkt - Krit, Wachstum und Glieder.
 		var essence_repeat := EssenceEffects.essence_repeat_count(i, eye_slots, essences, charm_ids)
 		# Röntgenlicht: sein Glied feuert je Würfel-Trigger - wie in DiceScoring.
@@ -258,9 +258,9 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 					_merge_indices(charm_indices_now, CharmEffects.charm_indices_of(Charm.STROBE, charm_ids))
 				# Wasserfall hängt an der ganzen Hand, nicht am Würfel - sein Anteil
 				# reist trotzdem im Charm-Anteil dieser Zündung, damit sein Pad blitzt.
-				var cascade_add := CharmEffects.cascade_mult(shown, cascade_last, charm_ids)
+				var cascade_add := CharmEffects.cascade_base(shown, cascade_last, charm_ids)
 				if cascade_add > 0:
-					charm_mult_now += cascade_add
+					charm_base_now += cascade_add
 					cascade_last = shown
 					_merge_indices(charm_indices_now, CharmEffects.charm_indices_of(Charm.WATERFALL, charm_ids))
 				if first_firing:
@@ -398,9 +398,9 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 							link_charm_base += lb
 							link_charm_mult += lm
 							link_charm_indices.append(j)
-				var link_cascade := CharmEffects.cascade_mult(link_value, cascade_last, charm_ids)
+				var link_cascade := CharmEffects.cascade_base(link_value, cascade_last, charm_ids)
 				if link_cascade > 0:
-					link_charm_mult += link_cascade
+					link_charm_base += link_cascade
 					cascade_last = link_value
 					_merge_indices(link_charm_indices, CharmEffects.charm_indices_of(Charm.WATERFALL, charm_ids))
 				base += link_eye + link_base_once
@@ -498,12 +498,9 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 			crits += 1
 		var mult_x := crit_x
 		# Rampenlicht wertet nicht, braucht aber seinen Schritt: es hebt die
-		# Kombination an SEINER Dock-Position, nicht nach dem Zählen. Das
-		# Schutzgeld genauso - seine Gebühr fällt an seinem Schritt an und rührt
-		# Basis, Mult und Summe nicht an.
+		# Kombination an SEINER Dock-Position, nicht nach dem Zählen.
 		var spotlight := CharmEffects.spotlight_fires_at(j, key, charm_ids, ctx)
-		var fee := CharmEffects.charm_fee_at(j, charm_ids)
-		if base_add == 0 and mult_add == 0 and is_equal_approx(mult_x, 1.0) and not spotlight and fee == 0:
+		if base_add == 0 and mult_add == 0 and is_equal_approx(mult_x, 1.0) and not spotlight:
 			continue
 		var base_before := base
 		var mult_before := mult
@@ -516,7 +513,6 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 			"base_x": 1, "mult_x": mult_x, "crit_x": crit_x,
 			"base_after": base, "mult_after": mult,
 			"spotlight": spotlight,
-			"fee": fee,
 			# Trinkgeldglas: auch der statische Krit zahlt seinen ×-Wert bar.
 			"tip_money": CharmEffects.tip_money(crit_x, charm_ids),
 		}
@@ -736,4 +732,4 @@ static func _eye_charm_indices(value: int, charm_ids: Array[String]) -> Array[in
 	return result
 
 static func _eye_contribution(value: int, charm_ids: Array[String]) -> int:
-	return CharmEffects.shown_by_charms(value, charm_ids)
+	return CharmEffects.transform_value(value, charm_ids)

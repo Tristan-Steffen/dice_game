@@ -169,7 +169,12 @@ static func reroll_line(label: String, points: float, cost := "") -> String:
 		return "Neuwurf: jede Kombination zählt." + ("" if cost == "" else "\nFumble: %s." % cost)
 	return "Neuwurf: höher als %s oder mehr Punkte,\nsonst Fumble%s." % [label, "" if cost == "" else ": " + cost]
 
-## „−2 Stücke Beute“ aus GameRun.next_fumble_cost(); leer, wenn nichts liegt.
-static func fumble_line(cost: Dictionary) -> String:
+## „−2 Stücke Beute“ aus GameRun.next_fumble_cost(); leer, wenn nichts liegt. shield: der Charm, der ihn abfängt
+## (GameRun.fumble_shield).
+static func fumble_line(cost: Dictionary, shield := "") -> String:
+	if shield == Charm.PHOENIX_FEATHER:
+		return "−$%d" % CharmEffects.PHOENIX_FEE
+	if shield != "":
+		return "wird vergeben"
 	var items := int(cost.get("items", 0))
 	return "" if items <= 0 else "−%s Beute" % ("1 Stück" if items == 1 else "%d Stücke" % items)

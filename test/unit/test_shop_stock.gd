@@ -100,6 +100,5 @@ func test_a_fourth_charm_stands_on_the_parked_patch_seat() -> void:
 
 func test_parked_charms_never_lie_out() -> void:
 	var offered := run.offerable_charms().map(func(c: Charm) -> String: return c.id)
-	assert_false(offered.has(Charm.ODDS_SHEET))
 	assert_false(offered.has(Charm.GRANDFATHER_CLOCK))
 	assert_true(offered.has(Charm.JACKPOT_BELL))

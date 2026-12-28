@@ -112,11 +112,10 @@ var last_win: Dictionary = {}
 
 # --- Der Topf ---
 var pot := Pot.new()
-## Je Etappe einmal: Schornsteinfeger, Phönixfeder, Bumerang, Füllhorn.
-var chimney_used := false
-var phoenix_used := false
+## Je Etappe einmal: Bumerang.
 var boomerang_used := false
-var encore_paid := false
+## Mit der Phönixfeder bezahlte Fumbles dieser Hand; die Galgenfrist senkt die Ziele erst an ihrem Ende.
+var _paid_fumbles := 0
 
 ## Immer genau POOL_SIZE Einträge, jeder eine EIGENE DieDefinition-Instanz,
 ## damit eine Ätzung nie mehrere Würfel zugleich verändert.
@@ -139,8 +138,8 @@ var combo_parts: Dictionary = {}
 var pending_parts: Array[ComboPart] = []
 
 # Zustand der Effektkatalog-Charms:
-## Echte Fumbles des Laufs (sinkt nie), der Etappe und die der Etappe, die den
-## Fumble-Preis heben (next_fumble_cost; der Schornsteinfeger läßt einen aus).
+## Fumbles des Laufs (sinkt nie, auch die mit der Phönixfeder bezahlten), verlorene Hände der Etappe
+## und ihre Stufe des Fumble-Preises (next_fumble_cost).
 var farkle_count: int = 0
 var stage_fumbles: int = 0
 var priced_fumbles: int = 0
@@ -152,8 +151,8 @@ var spotlight_combo: String = ""
 var spotlight_claimed: bool = false
 ## Dauerhaftes Wachstum je Kombination (key -> Vector2i(Basispunkte, Mult)).
 var combo_growth: Dictionary = {}
-const SPOTLIGHT_POINTS := 10  # [U]
-const SPOTLIGHT_MULT := 3  # [U]
+const SPOTLIGHT_POINTS := 5  # [U]
+const SPOTLIGHT_MULT := 2  # [U]
 
 ## Speicher der Phosphoreszenz je Würfel-Exemplar (Instanz-id des DieDefinition):
 ## Basispunkte, und unter der Leuchtstoffröhre auch der Mult. Beide SAMMELN über
@@ -166,6 +165,7 @@ const MARK_HANDS := "hands"  # Mitternachtssonne
 const MARK_FUMBLES := "fumbles"  # Vulkanblitz
 const MARK_TRIGGERS := "triggers"  # Dunkelkammer
 const MARK_CRITS := "crits"  # Gewitterfront
+const MARK_FORGIVEN := "forgiven"  # Schornsteinfeger
 const MARK_BARE := "bare"  # Neonmarker: gewertete materiallose Würfel
 ## Fumbles des LAUFS, bei denen ein Vulkanblitz in der Grube lag. Immer mitgeführt; ob
 ## sie zählen, entscheidet allein die Aschewolke.
@@ -1584,10 +1584,8 @@ func reset_stage_charms() -> void:
 	if ids.has(Charm.RAG_COLLECTOR):
 		_roll_lumpensammler_value()
 	spotlight_claimed = false
-	chimney_used = false
-	phoenix_used = false
 	boomerang_used = false
-	encore_paid = false
+	_paid_fumbles = 0
 	spotlight_combo = DiceScoring.HAND_PRIORITY.pick_random() if CharmEffects.has_spotlight(ids) else ""
 
 func uses_left(block: int) -> int:
@@ -1663,7 +1661,7 @@ func hand_facts(dice: int) -> Dictionary:
 
 ## Bucht eine genommene Hand auf Balken bar, gewertet unter SEINEN Regeln; als LETZTE Buchung des Nehmens, denn
 ## sie kann die Etappe beenden. facts aus hand_facts; bricht sie eine Bedingung, ist sie 0 wert. {} = nicht erlaubt,
-## sonst {refunded (Bumerang), assignment (Beleg von _settle_receipt), lost, won, win}.
+## sonst {refunded (Bumerang), assignment (Beleg von _settle_receipt), eased (Belege der Galgenfrist), lost, won, win}.
 func book_hand(points: float, combo_key: String, bar: int, facts := {}, rng: RandomNumberGenerator = null) -> Dictionary:
 	if stage == null or stage.preview(bar, points).is_empty():
 		return {}
@@ -1680,15 +1678,16 @@ func book_hand(points: float, combo_key: String, bar: int, facts := {}, rng: Ran
 	_mark_block(MARK_HANDS, 1)
 	_close_hand(refund)
 	var assignment := _settle_receipt(stage.assign(bar, points, {"combo": combo_key, "block": block}), rng)
+	var eased := _ease_goals(rng)
 	var lost := _conclude(rng)
 	stage_changed.emit()
-	return {"refunded": refund, "assignment": assignment, "lost": lost, "won": stage.phase == Stage.Phase.WON,
+	return {"refunded": refund, "assignment": assignment, "eased": eased, "lost": lost, "won": stage.phase == Stage.Phase.WON,
 		"win": last_win}
 
 ## Bucht, was ein Beleg der Etappe verdient hat: je vollem Abschnitt der Mitte Stücke als Beute, dann Charms; danach
 ## liegen die Arten des nächsten Durchgangs und die nächsten Regeln aus. before: die Etappe, deren Chancen gelten, wenn
 ## derselbe Schlag auch Seiten füllte. Dazu im Beleg: pieces ({section, item, extra} in Fallfolge), flyer (Überflieger,
-## Jackpotglocke), encore (Pakete des Füllhorns).
+## Jackpotglocke).
 func _settle_receipt(receipt: Dictionary, rng: RandomNumberGenerator, before: Stage = null) -> Dictionary:
 	var bar := int(receipt["bar"])
 	var pieces: Array[Dictionary] = []
@@ -1708,8 +1707,8 @@ func _settle_receipt(receipt: Dictionary, rng: RandomNumberGenerator, before: St
 			stage.deal_rules(bar, StageRewards.roll_rules(self, stage, bar, rng))
 	if not pieces.is_empty():
 		pot_changed.emit()
-	receipt["flyer"] = _pay_bar_charms((receipt["sections"] as Array).size(), int(receipt["completed"]))
-	receipt["encore"] = _pay_encore() if receipt["completed"] else [] as Array[Pack]
+	receipt["flyer"] = _pay_bar_charms((receipt["sections"] as Array).size(),
+		int(receipt["completed"] and bar == Stage.CENTER))
 	return receipt
 
 ## Der Balken, an dem der Spieler eine neue Regel wählen muß (-1 = keiner).
@@ -1887,15 +1886,21 @@ func _rule_views(rules: Array, bar: Dictionary) -> Array[Dictionary]:
 			"combos": Stage.ctx_of([rule], usual_combos(), bar["combos"]).get(DiceScoring.CTX_THROTTLED, [])})
 	return out
 
-## Flickenteppich: rettet die Hand für eine seiner Ladungen (false = keiner geladen). Ein Totem
-## daneben bringt keine eigenen mit.
+## Flickenteppich: zahlt mit einer seiner Ladungen (false = keiner geladen). Ein Totem daneben bringt keine
+## eigenen mit.
 func use_patchwork() -> bool:
+	var charm := _loaded_patchwork()
+	if charm == null:
+		return false
+	charm.charges -= 1
+	charm.description = Charm.patchwork_description(charm.charges)
+	return true
+
+func _loaded_patchwork() -> Charm:
 	for charm in owned_charms:
 		if charm.id == Charm.PATCHWORK_RUG and charm.charges > 0:
-			charm.charges -= 1
-			charm.description = Charm.patchwork_description(charm.charges)
-			return true
-	return false
+			return charm
+	return null
 
 # --- Laden ---------------------------------------------------------------------------
 
@@ -1909,15 +1914,14 @@ func shop_price(base: int) -> int:
 		return base
 	return maxi(1, roundi(base * shop_price_factor()))
 
-## Frankiermaschine: so viele 1er-Pakete prägt sie am Etappenende - je eines pro
+## Frankiermaschine: so viele Zahlen-Stempel prägt sie am Etappenende - je eines pro
 ## Meteor der Etappenende-Zeremonie (scene_root treibt Flug und grant).
-const STAMP_PACKS := 3  # [U]
+const STAMP_PACKS := 2  # [U]
 
-## Würfelt EIN 1er-Gravur-Paket der Frankiermaschine aus (Sorte nach den
-## Regal-Gewichten) - noch ohne grant: es liegt erst im Lager, wenn sein Meteor
+## Würfelt EINEN Zahlen-Stempel der Frankiermaschine aus - noch ohne grant: er liegt erst im Lager, wenn sein Meteor
 ## angekommen ist.
 func roll_stamp_pack() -> Pack:
-	return Pack.roll_engraving_pack()
+	return Pack.number_pack()
 
 ## Neue Glückszahl würfeln und sie in die Beschreibung jedes Lumpensammlers
 ## schreiben (die Karten-Instanzen, die der Dock live liest).
@@ -1926,21 +1930,6 @@ func _roll_lumpensammler_value() -> void:
 	for charm in owned_charms:
 		if charm.id == Charm.RAG_COLLECTOR:
 			charm.description = Charm.rag_collector_description(lumpensammler_value)
-
-## Füllhorn: mit so vielen Durchgängen der Etappe fällt je Exemplar ein Pointer an.
-const ENCORE_RUNS := 3
-
-## Bucht die Prämie beim passenden Durchgang, je Exemplar ein Paket (leer = nichts).
-func _pay_encore() -> Array[Pack]:
-	var granted: Array[Pack] = []
-	if encore_paid or stage.runs_done() < ENCORE_RUNS:
-		return granted
-	encore_paid = true
-	for _i in charm_ids().count(Charm.ENCORE):
-		var pack := Pack.roll_special_engraving_pack()
-		pack.price = 0  # gefunden, nicht gekauft
-		granted.append(pack)
-	return grant_packs(granted)
 
 ## Rampenlicht: Wird die hervorgehobene Kombination gewertet, wächst sie
 ## dauerhaft um SPOTLIGHT_POINTS und SPOTLIGHT_MULT - höchstens einmal je Etappe.
@@ -1964,9 +1953,8 @@ func scoring_combo_growth() -> Dictionary:
 func combo_bonus_of(combo_key: String) -> Vector2i:
 	return scoring_combo_growth().get(combo_key, Vector2i.ZERO)
 
-## Midashandschuh: jede oben liegende Seite der gewerteten Würfel wird dauerhaft
-## Gold (Pool-Instanzen). Liefert die vergoldeten Slots - leer, wenn die Hand
-## nicht alle sechs Würfel nutzt oder alles schon Gold war.
+## Midashandschuh: oben liegende Seiten der gewerteten Würfel ohne Material werden dauerhaft Gold, Gold steigt eine
+## Stufe, anderes Material bleibt. Liefert die veränderten Slots.
 func apply_midas_glove(defs: Array[DieDefinition], face_indices: Array[int], participating: Array[int]) -> Array[int]:
 	var gilded: Array[int] = []
 	if not CharmEffects.midas_applies(charm_ids(), participating.size()):
@@ -1975,13 +1963,37 @@ func apply_midas_glove(defs: Array[DieDefinition], face_indices: Array[int], par
 		if i >= defs.size() or i >= face_indices.size():
 			continue
 		var face: int = face_indices[i]
-		if face < 0 or face >= defs[i].materials.size() or defs[i].materials[face] == DieMaterial.GOLD:
+		if face < 0 or face >= defs[i].materials.size():
 			continue
-		defs[i].set_face_material(face, DieMaterial.GOLD)
+		if defs[i].materials[face] == "":
+			defs[i].set_face_material(face, DieMaterial.GOLD)
+		elif defs[i].materials[face] != DieMaterial.GOLD or not defs[i].raise(face):
+			continue
 		gilded.append(i)
 	if not gilded.is_empty():
 		pool_changed.emit()
 	return gilded
+
+## Schutzgeld: jede gewertete Seite wächst dauerhaft und kostet, je Exemplar und in Zählreihenfolge, solange das Geld
+## reicht. {slots, paid}.
+func apply_protection_money(defs: Array[DieDefinition], face_indices: Array[int], order: Array[int]) -> Dictionary:
+	var grown: Array[int] = []
+	var paid := 0
+	for _copy in charm_ids().count(Charm.PROTECTION_MONEY):
+		for i in order:
+			if i >= defs.size() or i >= face_indices.size() or money - paid < CharmEffects.PROTECTION_FEE:
+				continue
+			var face: int = face_indices[i]
+			if face < 0 or face >= defs[i].faces.size():
+				continue
+			defs[i].faces[face] += CharmEffects.PROTECTION_GROWTH
+			paid += CharmEffects.PROTECTION_FEE
+			if not grown.has(i):
+				grown.append(i)
+	if paid > 0:
+		add_money(-paid)
+		pool_changed.emit()
+	return {"slots": grown, "paid": paid}
 
 ## Lasurpinsel: läuft der Firnis ins Leere, weil die obere Seite schon Stufe 3 ist,
 ## fällt ein Stempel desselben Materials der Stufe 2 an - einmal je gewertetem
@@ -2051,53 +2063,85 @@ func note_hand_counters(breakdown: Dictionary) -> void:
 
 # --- Der Fumble ----------------------------------------------------------------------
 
-## DIE Buchung eines echten Fumbles: Zähler, Aschewolke, Nachbrenner, Trostpreis, Narbe, Scherbengeld,
-## Beute nach next_fumble_cost(), Einsatz des Blocks (Phönixfeder: der erste bleibt), Galgenfrist, Sieg oder Niederlage. Punkte
-## in den Balken faßt er nie an. Schornsteinfeger: der erste der Etappe hebt den Preis nicht.
-## ctx {dice: Array[DieDefinition], faces: Array[int], rng}.
-func book_fumble(volcanic: bool, ctx: Dictionary = {}) -> Dictionary:
+## Wer fängt den nächsten Fumble ab (Charm-id, "" = niemand)? In dieser Folge; Anker und Löschgas prüft der Aufrufer davor.
+func fumble_shield() -> String:
 	var ids := charm_ids()
-	var rng: RandomNumberGenerator = ctx.get("rng", null)
-	var dice: Array[DieDefinition] = []
-	dice.assign(ctx.get("dice", []))
-	var faces: Array[int] = []
-	faces.assign(ctx.get("faces", []))
-	var cost := next_fumble_cost()
-	stage_fumbles += 1
+	if ids.has(Charm.CHIMNEY_SWEEP) and block_mark(MARK_FORGIVEN) == 0:
+		return Charm.CHIMNEY_SWEEP
+	if ids.has(Charm.PHOENIX_FEATHER) and money >= CharmEffects.PHOENIX_FEE:
+		return Charm.PHOENIX_FEATHER
+	return Charm.PATCHWORK_RUG if _loaded_patchwork() != null else ""
+
+## Bucht den abgefangenen Fumble: {by (Charm-id), energy}; die Hand läuft weiter. {} = niemand fängt ihn.
+## Schornsteinfeger und Flickenteppich vergeben ihn ganz; mit der Phönixfeder ist er ein Fumble, der nur Geld
+## kostet: was Fumbles belohnt, wirkt. ctx wie book_fumble.
+func forgive_fumble(volcanic: bool, ctx: Dictionary = {}) -> Dictionary:
+	var by := fumble_shield()
+	var minted := 0
+	match by:
+		"":
+			return {}
+		Charm.CHIMNEY_SWEEP:
+			_mark_block(MARK_FORGIVEN, 1)
+		Charm.PATCHWORK_RUG:
+			use_patchwork()
+		Charm.PHOENIX_FEATHER:
+			add_money(-CharmEffects.PHOENIX_FEE)
+			minted = _count_fumble(volcanic, ctx)
+			_paid_fumbles += 1
+	return {"by": by, "energy": minted}
+
+## Was jeder Fumble auslöst, auch ein bezahlter: Zähler, Aschewolke, Nachbrenner, Trostpreis (liefert seine Energie), Narbe.
+func _count_fumble(volcanic: bool, ctx: Dictionary) -> int:
 	_mark_block(MARK_FUMBLES, 1)
 	farkle_count += 1
 	if volcanic:
 		ash_fumbles += 1
 	_arm_afterburners()
-	var minted := CharmEffects.fumble_energy(ids)
+	var minted := CharmEffects.fumble_energy(charm_ids())
 	if minted > 0:
 		add_energy(minted)
+	var dice: Array[DieDefinition] = []
+	dice.assign(ctx.get("dice", []))
+	var faces: Array[int] = []
+	faces.assign(ctx.get("faces", []))
 	scar_fumble_dice(dice, faces)
-	var shards := CharmEffects.farkle_shard_income(dice.size(), ids)
+	return minted
+
+## Galgenfrist: senkt alle offenen Ziele je Fumble (fumbles und die in dieser Hand bezahlten); was dadurch voll wird, als Belege.
+func _ease_goals(rng: RandomNumberGenerator, fumbles := 0) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var cuts := (fumbles + _paid_fumbles) * charm_ids().count(Charm.GALLOWS_REPRIEVE)
+	_paid_fumbles = 0
+	if cuts <= 0 or not stage_running():
+		return out
+	var before := stage.copy()
+	for receipt in stage.ease_goals(pow(1.0 - CharmEffects.GALLOWS_REPRIEVE_CUT, cuts)):
+		out.append(_settle_receipt(receipt, rng, before))
+	return out
+
+## DIE Buchung eines echten Fumbles: Zähler (_count_fumble), Scherbengeld, Beute nach next_fumble_cost(), Einsatz des
+## Blocks, Galgenfrist, Sieg oder Niederlage. Punkte in den Balken faßt er nie an.
+## ctx {dice: Array[DieDefinition], faces: Array[int], rng}.
+func book_fumble(volcanic: bool, ctx: Dictionary = {}) -> Dictionary:
+	var rng: RandomNumberGenerator = ctx.get("rng", null)
+	var cost := next_fumble_cost()
+	stage_fumbles += 1
+	priced_fumbles += 1
+	var minted := _count_fumble(volcanic, ctx)
+	var shards := CharmEffects.farkle_shard_income((ctx.get("dice", []) as Array).size(), charm_ids())
 	if shards > 0:
 		add_money(shards)
-	var uncounted := CharmEffects.first_fumble_uncounted(ids) and not chimney_used
-	if uncounted:
-		chimney_used = true
-	else:
-		priced_fumbles += 1
 	var loot_lost := pot.shatter_loot(int(cost["items"]), rng)
-	var refund := CharmEffects.has_phoenix(ids) and not phoenix_used
-	phoenix_used = phoenix_used or refund
-	_close_hand(refund)
+	_close_hand(false)
 	var eased: Array[Dictionary] = []
 	var lost := ""
 	if stage_running():
-		var reprieves := ids.count(Charm.GALLOWS_REPRIEVE)
-		if reprieves > 0:
-			var before := stage.copy()
-			for receipt in stage.ease_goals(pow(1.0 - CharmEffects.GALLOWS_REPRIEVE_CUT, reprieves)):
-				eased.append(_settle_receipt(receipt, rng, before))
+		eased = _ease_goals(rng, 1)
 		lost = _conclude(rng)
 		stage_changed.emit()
 	pot_changed.emit()
-	return {"loot_lost": loot_lost, "uncounted": uncounted, "refunded": refund,
-		"energy": minted, "money": shards, "cost": cost, "eased": eased, "lost": lost,
+	return {"loot_lost": loot_lost, "energy": minted, "money": shards, "cost": cost, "eased": eased, "lost": lost,
 		"win": last_win}
 
 ## Preis des nächsten Fumbles der Etappe: {n, items (Stücke Beute, soweit welche liegen)}. Die EINE Quelle für
@@ -2135,18 +2179,6 @@ func smother_slot(defs: Array[DieDefinition], slots: Array[int]) -> int:
 			return i
 	return -1
 
-## Material-Seiten im GANZEN Würfelpool (Inventur) - gezählt wird jede bemalte
-## Seite, nicht der Würfel.
-func pool_material_faces() -> int:
-	var count := 0
-	for def: DieDefinition in owned_pool:
-		if def == null:
-			continue
-		for material in def.materials:
-			if material != "":
-				count += 1
-	return count
-
 ## Alle Essenzen im Besitz - auf Würfeln UND als Essenz-Karte im Lager; Grundlage der
 ## Unikat-Sperre im Angebot.
 func owned_essence_ids() -> Array[String]:
@@ -2173,7 +2205,7 @@ func offerable_charms() -> Array[Charm]:
 
 static func unparked(pool: Array[Charm]) -> Array[Charm]:
 	return pool.filter(func(charm: Charm) -> bool:
-		return not PARKED_CHARMS.has(charm.id) and (SideBet.ENABLED or charm.id != Charm.ODDS_SHEET))
+		return not PARKED_CHARMS.has(charm.id))
 
 func note_pool_changed() -> void:
 	pool_changed.emit()
@@ -2226,9 +2258,8 @@ func place_side_bet(bet: SideBet) -> bool:
 
 ## Rechnet alle Wetten gegen die Bilanz der Etappe ab und leert die Auslage: Gewinne und zurückkehrende
 ## Einsätze werden Beute (bet.awarded), verlorene Einsätze sind fort. Liefert die gewonnenen.
-func resolve_side_bets(result: Dictionary, rng: RandomNumberGenerator = null) -> Array[SideBet]:
+func resolve_side_bets(result: Dictionary) -> Array[SideBet]:
 	var won: Array[SideBet] = []
-	var extra := CharmEffects.side_bet_extra(charm_ids())
 	while not active_side_bets.is_empty():
 		var bet: SideBet = active_side_bets.pop_front()
 		if not bet.evaluate(result):
@@ -2240,10 +2271,6 @@ func resolve_side_bets(result: Dictionary, rng: RandomNumberGenerator = null) ->
 		if bet.returns_stake:
 			bet.awarded.append(bet.stake_item)
 			pot.add_loot(bet.stake_item)
-		for i in extra:
-			var piece := StageRewards.roll_piece(self, bet.prize_tier, rng)
-			bet.awarded.append(piece)
-			pot.add_loot(piece)
 	if not won.is_empty():
 		pot_changed.emit()
 	side_bets_changed.emit()
@@ -2362,8 +2389,8 @@ const SECRET_BAYS := 2
 ## Dazu der TRESOR: er öffnet mit der ersten gewonnenen Etappe, zuerst mit einem Projektor.
 const SECRET_BAYS_MAX := SECRET_BAYS + 1
 ## ⚡-Preis eines Schwarzmarkt-Charms je Seltenheit; legendär kostet eine volle Reihe.
-const SECRET_CHARM_PRICES := {Charm.RARITY_RARE: 3, Charm.RARITY_LEGENDARY: 5}
-## Chance eines Fachs auf einen Charm (selten oder legendär, nie zwei zugleich).
+const SECRET_CHARM_PRICES := {Charm.RARITY_RARE: 3, Charm.RARITY_EPIC: 4, Charm.RARITY_LEGENDARY: 5}
+## Chance eines Fachs auf einen Charm (ab selten, nie zwei zugleich).
 const SECRET_CHARM_CHANCE := 0.35
 static var secret_charm_chance := SECRET_CHARM_CHANCE
 
@@ -2662,7 +2689,7 @@ func _secret_part_offer() -> Dictionary:
 static func secret_charm_price(charm: Charm) -> int:
 	return int(SECRET_CHARM_PRICES.get(charm.rarity, SECRET_CHARM_PRICES[Charm.RARITY_LEGENDARY]))
 
-## Ein seltener oder legendärer Charm, den der Spieler weder besitzt noch in der Auslage
+## Ein Charm ab selten, den der Spieler weder besitzt noch in der Auslage
 ## hat; legendäre fallen nach ihrem Ziehgewicht seltener. Leer, wenn keiner bleibt.
 func _secret_charm_offer() -> Dictionary:
 	var taken := owned_charm_ids()
@@ -2816,8 +2843,8 @@ func swap_pool(a: int, b: int) -> bool:
 
 # --- Expansions (docs/plan_apparate_und_topf_bau.md) ------------------------------------
 # Aufrufreihe je Hand, für RoundEngine und scene_root gleich:
-#   begin_hand() → note_throw(pit) → [Neuwurf ohne Verbesserung: Anker, Löschgas, Ankerklausel,
-#   Flickenteppich, dann resolve_failed_reroll(...)] → roll_hand_chance(...) → note_take(...).
+#   begin_hand() → note_throw(pit) → [Neuwurf ohne Verbesserung: Anker, Löschgas,
+#   forgive_fumble(...), dann resolve_failed_reroll(...)] → roll_hand_chance(...) → note_take(...).
 
 var rig := ExpansionRig.new()
 ## Geparkt (ExpansionRig.ENABLED); „Runde“ heißt in diesem Abschnitt Etappe.
@@ -2889,7 +2916,7 @@ func expansion_facts() -> Dictionary:
 	return {"materials": materials, "quartz": quartz, "retriggers": retriggers}
 
 const RETRIGGER_CHARMS: Array[String] = [Charm.ECHO_CHAMBER, Charm.TAIL_LIGHT, Charm.SIX_PACK,
-	Charm.MAGIC_CARD, Charm.RABBITS_FOOT, Charm.FOUR_LEAF_CLOVER, Charm.AMALGAM, Charm.CAMOUFLAGE]
+	Charm.RABBITS_FOOT, Charm.AMALGAM, Charm.CAMOUFLAGE]
 const RETRIGGER_SOULS: Array[String] = [Essence.OXYGEN, Essence.SOLAR_WIND, Essence.LIGHT_PILLAR,
 	Essence.MIDNIGHT_SUN]
 const RETRIGGER_PARTS: Array[String] = [ComboPart.RELAY, ComboPart.OUTPUT_STAGE, ComboPart.PARALLEL_CIRCUIT]
