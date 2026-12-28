@@ -253,7 +253,7 @@ func test_the_whole_way_from_the_first_hand_to_the_shop() -> void:
 	_begin(5)
 	run.block_uses[0] = 4
 	run.stage.quota = 2
-	run.stage.set_kinds([{}, {"kind": PotPrize.ITEM_MONEY, "big": false, "money": 0}, {}] as Array[Dictionary])
+	run.stage.set_kinds([{}, {"kind": PotPrize.ITEM_MONEY, "big": false, "count": 1}, {}] as Array[Dictionary])
 	var receipt: Dictionary = _take(Stage.CENTER)["booking"]["assignment"]
 	assert_eq((receipt["sections"] as Array).size(), 3)
 	assert_eq(run.stage.quota_done(), 1, "die Hand endet mit dem Durchgang")

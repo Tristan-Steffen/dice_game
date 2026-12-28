@@ -16,8 +16,8 @@ func _fixed_pool(values: Array) -> void:
 		pool.append(DieDefinition.fixed(int(v), "fest %d" % int(v)))
 	run.owned_pool = pool
 
-func test_the_pool_is_four_blocks_of_six() -> void:
-	assert_eq(run.block_count(), 4)
+func test_the_pool_is_five_blocks_of_six() -> void:
+	assert_eq(run.block_count(), 5)
 	assert_eq(GameRun.block_of(0), 0)
 	assert_eq(GameRun.block_of(5), 0)
 	assert_eq(GameRun.block_of(6), 1)
@@ -72,7 +72,7 @@ func test_every_block_plays_all_its_uses_in_any_order() -> void:
 			assert_same(engine.active[k], run.owned_pool[block * 6 + k])
 		engine.take(engine.best_selection(), hands % 3)
 		hands += 1
-	assert_eq(hands, 8)
+	assert_eq(hands, 10)
 	assert_eq(hands, GameRun.BLOCK_COUNT * GameRun.USES_PER_BLOCK)
 	assert_eq(run.stage.lost_reason(0), Stage.LOST_NO_GOAL)
 

@@ -46,7 +46,7 @@ func test_every_piece_carries_its_rarity_and_a_name() -> void:
 		assert_eq(kinds.size(), 5 if tier == Pack.RARITY_EPIC else 6, "epische Charms gibt es nicht")
 
 func test_every_kind_has_a_name() -> void:
-	for kind in StageRewards.SECTION_KINDS + StageRewards.FIXED_KINDS:
+	for kind: String in StageRewards.KIND_WEIGHTS.keys() + StageRewards.BET_KINDS:
 		assert_ne(String(PotPrize.KIND_NAMES[kind]), "")
 
 func test_a_locked_kind_drops_out() -> void:
@@ -56,27 +56,21 @@ func test_a_locked_kind_drops_out() -> void:
 		run.stash_part(ComboPart.amplifier_tube())  # ohne Stufen, also ohne Zwilling
 	for essence in Essence.tradeable():
 		run.pot.add_loot({"kind": PotPrize.ITEM_SOUL, "tier": 3, "pack": Pack.essence_card(essence.id)})
-	run.storage_rows = 99
 	run.energy = run.energy_cap()
-	run.projectors = GameRun.MAX_PROJECTORS
-	while not run.charms_full():
-		run.owned_charms.append(Charm.high_flyer())
 	var room := PotPrize.room_of(run)
-	for kind in StageRewards.SECTION_KINDS + StageRewards.FIXED_KINDS:
+	for kind: String in StageRewards.KIND_WEIGHTS:
 		assert_eq(StageRewards.kind_open(kind, room), kind in [PotPrize.ITEM_STAMP, PotPrize.ITEM_MONEY], kind)
 	for kind: String in _kinds_of(Pack.RARITY_LEGENDARY, 80):
 		assert_true(kind in [PotPrize.ITEM_STAMP, PotPrize.ITEM_MONEY], "Stempel und Geld gehen immer")
 
 func test_lying_loot_takes_its_place() -> void:
 	var before := PotPrize.room_of(run)
-	run.pot.add_loot(PotPrize.powerbank_piece())
-	run.pot.add_loot(PotPrize.projector_piece())
 	run.pot.add_loot({"kind": PotPrize.ITEM_CHARM, "tier": 0, "charm": Charm.high_flyer()})
 	run.pot.add_loot({"kind": PotPrize.ITEM_PART, "tier": 3, "part": ComboPart.coupling()})
 	run.energy = run.energy_cap() - 3
 	run.pot.add_loot(PotPrize.energy_piece(Pack.RARITY_RARE))
 	var room := PotPrize.room_of(run)
-	assert_eq([before["rows"] - room["rows"], before["ports"] - room["ports"], before["projectors"] - room["projectors"]], [1, 1, 1])
+	assert_eq(before["projectors"] - room["projectors"], 1)
 	assert_true((room["charms"] as Array).has(Charm.HIGH_FLYER))
 	assert_eq(int(before["parts"]["free"]) - int(room["parts"]["free"]), 1, "liegende Module belegen Steckplätze")
 	assert_eq(int(room["energy"]), 1)

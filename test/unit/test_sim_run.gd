@@ -21,7 +21,7 @@ func test_a_seeded_run_plays_the_same_twice() -> void:
 	assert_gt(first["rounds"].size(), 0)
 	var stage: Dictionary = first["rounds"][0]
 	assert_eq(int(stage["round"]), 1)
-	assert_lte(int(stage["hands"]) + int(stage["fumbles"]), GameRun.USES_PER_BLOCK * 5 + 1)
+	assert_lte(int(stage["hands"]) + int(stage["fumbles"]), GameRun.USES_PER_BLOCK * (GameRun.BLOCK_COUNT + 1) + 1)
 
 func test_the_greedy_bot_fills_the_centre() -> void:
 	var line := _play(BotGierig.new(), 3, 1)

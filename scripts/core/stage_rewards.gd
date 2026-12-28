@@ -3,15 +3,17 @@ extends RefCounted
 ## Würfelt, was eine Etappe auslegt und zahlt: die Arten der Mitte zu Beginn eines Durchgangs, Seltenheit und Inhalt
 ## erst, wenn der Abschnitt voll ist, dazu die nächsten Regeln der Balken. Stücke haben die Form von PotPrize.
 
-## Der letzte Abschnitt eines Durchgangs ist der große: ab selten, Module in Stufe II, dazu Chips. [U]
+## Der letzte Abschnitt eines Durchgangs ist der große: so viele Stücke seiner Art, ab selten, Module in Stufe II. [U]
+const BIG_COUNT := 2
 const BIG_TIER := Pack.RARITY_RARE
 const BIG_PART_LEVEL := 2
-const BIG_MONEY := 20
 
-const SECTION_KINDS: Array[String] = [PotPrize.ITEM_STAMP, PotPrize.ITEM_PART, PotPrize.ITEM_SOUL, PotPrize.ITEM_CHARM,
+## Arten der Mitte und ihr Gewicht.
+const KIND_WEIGHTS := {PotPrize.ITEM_MONEY: 35, PotPrize.ITEM_ENERGY: 20, PotPrize.ITEM_STAMP: 20,
+	PotPrize.ITEM_PART: 15, PotPrize.ITEM_SOUL: 10}
+## Was eine Wette zahlen kann (geparkt).
+const BET_KINDS: Array[String] = [PotPrize.ITEM_STAMP, PotPrize.ITEM_PART, PotPrize.ITEM_SOUL, PotPrize.ITEM_CHARM,
 	PotPrize.ITEM_MONEY, PotPrize.ITEM_ENERGY]
-## Nur groß und ab dem zweiten Durchgang der Etappe; ihre Seltenheit steht fest.
-const FIXED_KINDS: Array[String] = [PotPrize.ITEM_PROJECTOR, PotPrize.ITEM_POWERBANK]
 ## Charm-Seltenheit auf der Skala der Stücke; epische gibt es nicht.
 const CHARM_TIERS := {Charm.RARITY_COMMON: Pack.RARITY_COMMON, Charm.RARITY_UNCOMMON: Pack.RARITY_COMMON,
 	Charm.RARITY_RARE: Pack.RARITY_RARE, Charm.RARITY_LEGENDARY: Pack.RARITY_LEGENDARY}
@@ -31,27 +33,29 @@ static func roll_stage(run: GameRun, goal: int, quota: int, rng: RandomNumberGen
 
 # --- Stücke --------------------------------------------------------------------------
 
-## Die Arten des laufenden Durchgangs der Mitte, je Abschnitt {kind, big, money}: verschieden, soweit es reicht, und
-## zuerst solche, die Platz haben.
+## Die Arten des laufenden Durchgangs der Mitte, je Abschnitt {kind, big, count}: nach Gewicht, Wiederholungen
+## erlaubt, nur solche mit Platz. Was ein Abschnitt ankündigt, nimmt den späteren den Platz.
 static func roll_kinds(run: GameRun, stage: Stage, rng: RandomNumberGenerator = null) -> Array[Dictionary]:
-	var bar := stage.bars[Stage.CENTER]
 	var room := PotPrize.room_of(run)
-	var big_pool := SECTION_KINDS.duplicate()
-	if int(bar["runs"]) > 0:
-		big_pool.append_array(FIXED_KINDS.filter(func(kind: String) -> bool: return kind_open(kind, room)))
-	var used: Array[String] = []
-	var out: Array[Dictionary] = [{"kind": _pick_kind(big_pool, used, room, rng), "big": true, "money": BIG_MONEY}]
-	for k in int(bar["sections"]) - 1:
-		out.insert(k, {"kind": _pick_kind(SECTION_KINDS, used, room, rng), "big": false, "money": 0})
+	var sections := int(stage.bars[Stage.CENTER]["sections"])
+	var out: Array[Dictionary] = []
+	for k in sections:
+		var big := k == sections - 1
+		var slot := {"kind": _pick_kind(room, rng), "big": big, "count": BIG_COUNT if big else 1}
+		out.append(slot)
+		if not big:
+			_earn(slot["kind"], false, 0.0, room, rng)
 	return out
 
-static func _pick_kind(pool: Array[String], used: Array[String], room: Dictionary, rng: RandomNumberGenerator) -> String:
-	var fresh := pool.filter(func(kind: String) -> bool: return not used.has(kind))
-	var open := fresh.filter(func(kind: String) -> bool: return kind_open(kind, room))
-	for left: Array[String] in [open, fresh, pool]:
-		if not left.is_empty():
-			var kind := left[_index(left.size(), rng)]
-			used.append(kind)
+static func _pick_kind(room: Dictionary, rng: RandomNumberGenerator) -> String:
+	var open := KIND_WEIGHTS.keys().filter(func(kind: String) -> bool: return kind_open(kind, room))
+	var total := 0
+	for kind: String in open:
+		total += int(KIND_WEIGHTS[kind])
+	var pick := _index(total, rng)
+	for kind: String in open:
+		pick -= int(KIND_WEIGHTS[kind])
+		if pick < 0:
 			return kind
 	return PotPrize.ITEM_STAMP
 
@@ -62,28 +66,20 @@ static func kind_open(kind: String, room: Dictionary) -> bool:
 			return Pack.RARITIES.any(func(tier: int) -> bool: return not _parts_for(tier, 1, room, true).is_empty())
 		PotPrize.ITEM_SOUL:
 			return Pack.RARITIES.any(func(tier: int) -> bool: return not PotPrize._souls_of(tier, room).is_empty())
-		PotPrize.ITEM_CHARM:
-			return int(room["projectors"]) != 0
 		PotPrize.ITEM_ENERGY:
 			return int(room["energy"]) != 0
-		PotPrize.ITEM_PROJECTOR:
-			return int(room["ports"]) != 0
-		PotPrize.ITEM_POWERBANK:
-			return int(room["rows"]) != 0
 	return true
 
-## Was ein voller Abschnitt zahlt: [{item, extra (ein Doppel der Menge)}], erst das Stück samt Doppeln, dann die
-## Chips des großen. Gewürfelt wird mit den Chancen von stage; ein leerer Platz zahlt nichts.
+## Was ein voller Abschnitt zahlt: [{item, extra (ein Doppel der Menge)}], je Grundstück erst es selbst, dann seine
+## Doppel; jedes Stück würfelt für sich, mit den Chancen von stage. Ein leerer Platz zahlt nichts.
 static func roll_pieces(run: GameRun, stage: Stage, slot: Dictionary, rng: RandomNumberGenerator = null) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	if slot.is_empty():
 		return out
 	var room := PotPrize.room_of(run)
-	for n in _copies(stage.amount_chance(), rng):
-		out.append({"item": _earn(String(slot["kind"]), bool(slot["big"]), stage.rise_chance(), room, rng), "extra": n > 0})
-	if int(slot["money"]) > 0:
+	for k in int(slot["count"]):
 		for n in _copies(stage.amount_chance(), rng):
-			out.append({"item": PotPrize.chips(int(slot["money"]), BIG_TIER), "extra": n > 0})
+			out.append({"item": _earn(String(slot["kind"]), bool(slot["big"]), stage.rise_chance(), room, rng), "extra": n > 0})
 	return out
 
 static func _copies(chance: float, rng: RandomNumberGenerator) -> int:
@@ -100,13 +96,6 @@ static func roll_tier(p: float, from: int, rng: RandomNumberGenerator = null) ->
 ## Ein Stück der angekündigten Art. Fehlt sie in der gewürfelten Seltenheit, gilt die nächstniedrigere, dann die höhere;
 ## ohne Platz fällt sie trotzdem und zahlt beim Nehmen ihren Ladenpreis.
 static func _earn(kind: String, big: bool, p: float, room: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
-	match kind:
-		PotPrize.ITEM_PROJECTOR:
-			PotPrize._use(room, "ports")
-			return PotPrize.projector_piece()
-		PotPrize.ITEM_POWERBANK:
-			PotPrize._use(room, "rows")
-			return PotPrize.powerbank_piece()
 	var rolled := roll_tier(p, BIG_TIER if big else Pack.RARITY_COMMON, rng)
 	for tier in _tiers_from(rolled):
 		for fits: bool in [true, false]:
@@ -119,7 +108,7 @@ static func _earn(kind: String, big: bool, p: float, room: Dictionary, rng: Rand
 static func roll_piece(run: GameRun, tier: int, rng: RandomNumberGenerator = null, room: Dictionary = {}) -> Dictionary:
 	if room.is_empty():
 		room = PotPrize.room_of(run)
-	var kinds := SECTION_KINDS.duplicate()
+	var kinds := BET_KINDS.duplicate()
 	_shuffle(kinds, rng)
 	for kind in kinds:
 		var item := _piece(kind, tier, 1, room, true, rng)

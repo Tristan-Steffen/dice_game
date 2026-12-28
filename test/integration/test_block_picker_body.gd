@@ -21,7 +21,7 @@ func test_the_model_follows_the_uses() -> void:
 	run.block_uses[2] = 1
 	run.block_uses[3] = 0
 	run.choose_block(1)
-	assert_eq(_tones(run), ["ready", "chosen", "ready", "empty"])
+	assert_eq(_tones(run), ["ready", "chosen", "ready", "empty", "ready"])
 	var model := BlockPickerBody.model(run.stage_state())
 	assert_eq(model[2]["left"], 1)
 	assert_false(model[3]["live"], "ein leerer Block läßt sich nicht wählen")
@@ -30,7 +30,7 @@ func test_an_open_hand_locks_the_keys() -> void:
 	var run := _run()
 	run.choose_block(0)
 	run.hand_open = true
-	assert_eq(_tones(run), ["chosen", "locked", "locked", "locked"])
+	assert_eq(_tones(run), ["chosen", "locked", "locked", "locked", "locked"])
 	for key in BlockPickerBody.model(run.stage_state()):
 		assert_false(key["live"])
 
@@ -58,7 +58,10 @@ func test_every_key_is_hit_at_its_own_place() -> void:
 
 ## Lesbar: bei 1280 × 720 bringt die Grube rund 15 Bildschirm-px je Welt.
 func test_the_digit_is_readable() -> void:
-	assert_gt(_picker().digit_height() * 15.0, 10.0)
+	var body := _picker()
+	assert_gt(body.digit_height() * 15.0, 10.0)
+	assert_lt(body.digit_height(), body.key_half().x * 2.0 - BlockPickerBody.RIM_CHOSEN * 2.0, "die Ziffer paßt in die Kappe")
+	assert_lt(BlockPickerBody.LAMP_BEZEL, body.key_half().x - BlockPickerBody.RIM_CHOSEN, "die Lampe auch")
 
 func test_settle_hard_lifts_a_pressed_key() -> void:
 	var body := _picker()

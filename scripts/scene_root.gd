@@ -383,10 +383,15 @@ const SHOP_PACK_SETTLE_TIME := 0.14
 var bet_sockets: Array[BetSocketBody] = []
 var _bet_flights: Dictionary = {}
 var _bet_info: PitModuleInfoView
-## Gebuchte Stücke, die erst mit ihrem Licht aus dem Einlauf fallen.
+## Gebuchte Stücke, deren Ware den Einlauf der Grube noch nicht erreicht hat.
 var _loot_held: Array[Dictionary] = []
-## Dieselben Stücke, bis sie LIEGEN: so lange nennt ihr Abschnitt nur die Art.
+## Dieselben Stücke, bis sie sich ENTHÜLLEN: so lange nennt ihr Abschnitt nur die Art.
 var _loot_secret: Array[Dictionary] = []
+## Doppel, die sich im Flug von ihrem Grundstück abspalten (Schlüssel -> Schlüssel).
+var _loot_splits := {}
+## Volle Abschnitte des gezeigten Durchgangs, deren Ware noch in der Wanne liegt.
+var _ware_due: Array[int] = []
+var bar_ware: BarWareBody
 const BET_STAKE_RISE := 0.35
 const BET_STAKE_FLIGHT := 0.65
 const BET_STAKE_STAGGER := 0.05
@@ -756,6 +761,7 @@ func _setup_table_screen() -> void:
 	var open_b := table_screen.world_to_pixel(DicePit.PIT_CENTER + Vector3(-DicePit.OPEN_HALF_X, 0.0, DicePit.OPEN_HALF_Z))
 	var open_rect := Rect2(open_a, Vector2.ZERO).expand(open_b)
 	table_screen.place_stage_bars(open_rect, HUB_WIDTH_WORLD * ppw)
+	_setup_bar_ware()
 	_setup_score_zoom()
 	table_screen.place_hub(
 		table_screen.world_to_pixel(_hub_center()),
@@ -2156,7 +2162,9 @@ func _setup_chip_frames(pit_rect: Rect2) -> void:
 		pot_loot = PotLootBody.new()
 		pot_loot.name = "PotLoot"
 		add_child(pot_loot)
-		pot_loot.landed.connect(_on_loot_landed)
+		pot_loot.revealed.connect(_on_loot_revealed)
+		pot_loot.split.connect(_on_loot_split)
+		pot_loot.climbed.connect(_on_loot_climbed)
 	pot_loot.global_position = pot_floor.global_position
 	if pit_rail == null:
 		pit_rail = PitRailBody.new()
@@ -3453,7 +3461,7 @@ const DECK_GLASS_TINT := LiftShaftView.GLOW_COLOR
 ## Die Draufsicht füllt fast randlos - das Raster steht unverzerrt im Bild.
 const DECK_GLASS_TOP_MARGIN := 1.01
 ## Anteil der Lochhöhe, den die Kopfzeile oben belegt - er bleibt außerhalb des Bildes.
-const DECK_GLASS_TOP_CROP := 0.13
+const DECK_GLASS_TOP_CROP := 0.115
 
 ## Zugabe auf die gemessene Bildschirm-Pixelzahl des Lochs (Texel je Bildschirmpixel
 ## soll deutlich über 1 liegen, auch wenn der Spieler noch etwas näher kommt), und
@@ -3991,9 +3999,12 @@ func _play_bet_prizes(won: Array[SideBet]) -> void:
 		await get_tree().create_timer(travel).timeout
 		if not alive.call():
 			return
+	var shown := 0.0
+	for item in _loot_held:
+		shown = maxf(shown, PotLootBody.reveal_time(item))
 	_release_bet_loot()
 	_sfx(&"pack_confirm")
-	await get_tree().create_timer(PotLootBody.GLOW_TIME + PotLootBody.FLIGHT_TIME).timeout
+	await get_tree().create_timer(shown).timeout
 
 ## Die gewonnenen Stücke gehören ab jetzt dem Haufen (idempotent).
 func _release_bet_loot() -> void:
@@ -7130,6 +7141,7 @@ func _process(delta: float) -> void:
 	_sync_rig_marks()  # Ansage-Marken, ZURÜCK-Taste, Schulden-Schild, Tooltip des Felds
 	_sync_pit_row()  # und die Würfelreihe weicht dem Blatt bzw. der Karte nach oben
 	_sync_stage()  # Balken, Hub-Seite, Vorschau und Block-Wähler
+	_sync_bar_ware()  # und die Rohlinge in der Wanne unter der Mitte
 	_sync_pit_keys(delta)
 	_sync_pot()  # und die Beute unter dem Glas samt Chancentafel
 	_sync_house_bank()  # und der Schirm der Bank nennt, was der Zeiger trifft
@@ -10708,10 +10720,11 @@ var _bar_dimmed: Array[Array] = []
 ## Eine Zuteilung fährt; ein Klick springt ans Ende.
 var _assign_running := false
 var _assign_skip := false
-const SECTION_REWARD_GAP := 0.4
+## So dicht folgen die Waren voller Abschnitte aufeinander.
+const SECTION_REWARD_GAP := 0.35
 ## So lange steht „ZIEL ERREICHT“ allein, ehe die Stücke fallen.
 const GOAL_HOLD := 0.7
-## Das letzte Stück liegt und zeigt seine Seltenheit, ehe die Regel-Wahl oder die nächste Hand kommt.
+## Das letzte Stück ist enthüllt und bleibt so lange lesbar, ehe die Regel-Wahl oder die nächste Hand kommt.
 const LOOT_READ_HOLD := 0.35
 const LOST_HOLD := 1.4
 
@@ -10745,7 +10758,6 @@ func _sync_stage() -> void:
 	if changed:
 		bars.seat(state, _stage_seen.is_empty())
 		_stage_seen = state
-	bars.hold(_loot_secret)
 	var asks := phase == Phase.ASSIGN and _stage_held.is_empty()
 	var offers := has_rolled_current_hand and (asks or phase == Phase.IDLE) and _stage_held.is_empty()
 	var offer := [offers, _bar_values]
@@ -10767,9 +10779,12 @@ func _sync_stage() -> void:
 	var spot := bars.part_at(mouse) if _bar_hover < 0 and live and run.stage_running() else StageBarsView.NOTHING
 	var choice := option.y if option.x == int(state.get("rule_choice", -1)) else -1
 	var hub_state := [_bar_hover, _stage_previews, spot, option]
-	if changed or hub_state != _hub_seen:
+	# Der Hub verrät Regelwahl und Sieg erst, wenn alles enthüllt ist.
+	if _assign_running:
+		_hub_seen = []
+	elif changed or hub_state != _hub_seen:
 		_hub_seen = hub_state
-		var peek := StageText.peek(state, spot.x, spot.y)
+		var peek := StageText.peek(state, spot.x, spot.y, _loot_secret)
 		if option != StageBarsView.NOTHING:
 			peek = StageText.peek_rule(StageText.bar_of(state, option.x)["next"][option.y])
 		table_screen.hub.set_stage_state(state, bars.preview_of(_bar_hover), _bar_hover, peek, choice)
@@ -11005,9 +11020,10 @@ func _play_assignments(receipts: Array[Dictionary], win: Dictionary, lost: Strin
 			return
 	else:
 		table_screen.ask_pit_total({}, 0.0)
-	var parts := []
-	for bar: Dictionary in _shown_stage()["bars"]:
-		parts.append(int(bar["sections"]))
+	for receipt in receipts:
+		if int(receipt["bar"]) == Stage.CENTER:
+			_ware_due.assign(receipt["sections"])
+	table_screen.stage_bars.hold_full = true
 	_stage_held = {}
 	if round_blind_hand == 0 and run.stage.sections_filled() > 0:
 		round_blind_hand = run.hands_taken
@@ -11022,13 +11038,19 @@ func _play_assignments(receipts: Array[Dictionary], win: Dictionary, lost: Strin
 		if not await _assign_wait(GOAL_HOLD, launched):
 			return
 	for receipt in receipts:
-		if not await _play_section_rewards(receipt, parts[int(receipt["bar"])], launched):
+		if not await _play_section_rewards(receipt, launched):
 			return
 	if win.is_empty():
 		_release_pot_money()
-	_loot_secret.clear()
-	_assign_running = false
+	_ware_due.clear()
 	table_screen.stage_bars.settle_hard()
+	if _assign_skip:
+		_loot_show_hard()
+		_sync_stage()
+		_sync_bar_ware(true)
+	_loot_secret.clear()
+	_loot_splits.clear()
+	_assign_running = false
 	_finish_hand(win, lost)
 
 ## Gebuchte Beute und Stempel bleiben ungesehen, bis ihr Licht sie bringt.
@@ -11044,34 +11066,54 @@ func _withhold_booked(receipts: Array[Dictionary]) -> void:
 				_pot_withheld.append(pack.pack_uid)
 	_loot_secret = _loot_held.duplicate()
 
-## Je vollem Abschnitt der Mitte ein Licht von seinem Platz in den Einlauf, dort fällt das Stück; sein Doppel folgt erst,
-## wenn es liegt, mit einem Blitz am linken Balken. parts: so viele Abschnitte hatte der Balken vor der Hand.
-func _play_section_rewards(receipt: Dictionary, parts: int, launched: GameRun) -> bool:
-	var bar := int(receipt["bar"])
-	var pieces: Array = receipt["pieces"]
-	for piece: Dictionary in pieces:
-		var item: Dictionary = piece["item"]
-		if bool(piece["extra"]):
-			if not await _assign_wait(PotLootBody.GLOW_TIME + PotLootBody.FLIGHT_TIME - SECTION_REWARD_GAP, launched):
-				return false
-			table_screen.stage_bars.flash_bar(Stage.AMOUNT)
-			_sfx(&"round_commit")
-		else:
-			var travel := _send_loot(table_screen.stage_bars.section_center(bar, int(piece["section"]), parts))
-			if not await _assign_wait(travel, launched):
-				return false
-		_drop_held_loot(item)
-		if not await _assign_wait(SECTION_REWARD_GAP, launched):
-			return false
-	if not pieces.is_empty():
-		var rest := PotLootBody.GLOW_TIME + PotLootBody.FLIGHT_TIME - SECTION_REWARD_GAP + LOOT_READ_HOLD
-		if not await _assign_wait(rest, launched):
-			return false
+## Je vollem Abschnitt der Mitte rutscht seine Ware aus der Wanne unter den Tisch, kommt aus dem Einlauf und enthüllt
+## sich in der Grube; ihre Doppel teilen sich im Flug ab. Mehrere Abschnitte überlappen, das Ende wartet auf das letzte Stück.
+func _play_section_rewards(receipt: Dictionary, launched: GameRun) -> bool:
+	var steps := _reward_steps(receipt["pieces"])
+	var end := 0.0
+	for n in steps.size():
+		steps[n]["send"] = SECTION_REWARD_GAP * float(n)
+		steps[n]["drop"] = float(steps[n]["send"]) + BarWareBody.send_time()
+		end = maxf(end, float(steps[n]["drop"]) + float(steps[n]["reveal"]) + LOOT_READ_HOLD)
+	var clock := 0.0
+	var sent := 0
+	var dropped := 0
+	while clock < end and _assign_alive(launched) and not _assign_skip:
+		if sent < steps.size() and clock >= float(steps[sent]["send"]):
+			_send_ware(int(steps[sent]["section"]))
+			sent += 1
+		if dropped < steps.size() and clock >= float(steps[dropped]["drop"]):
+			_drop_held_loot(steps[dropped]["items"], steps[dropped]["splits"])
+			dropped += 1
+		await get_tree().process_frame
+		clock += get_process_delta_time()
+	if not _assign_alive(launched):
+		return false
 	var flyers: Array[Dictionary] = []
 	flyers.assign(receipt["flyer"])
 	_play_bar_charm_payouts(flyers)
 	_play_encore(receipt["encore"])
 	return true
+
+## Rein: die Stücke eines Belegs je Abschnitt: {section, items, splits (Doppel -> Grundstück), reveal (Zeit ab Einlauf)}.
+static func _reward_steps(pieces: Array) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var base := {}
+	var doubles := 0
+	for piece: Dictionary in pieces:
+		var item: Dictionary = piece["item"]
+		if out.is_empty() or int(out.back()["section"]) != int(piece["section"]):
+			out.append({"section": int(piece["section"]), "items": [], "splits": {}, "reveal": 0.0})
+		var step: Dictionary = out.back()
+		if bool(piece["extra"]):
+			doubles += 1
+			step["splits"][PotLootBody.key_of(item)] = PotLootBody.key_of(base)
+		else:
+			base = item
+			doubles = 0
+		step["items"].append(item)
+		step["reveal"] = maxf(float(step["reveal"]), PotLootBody.reveal_time(item, doubles))
+	return out
 
 ## Das Ziel der Etappe ist erreicht (gebucht): ein Wort über der Grube, die Fuge glüht golden.
 func _shout_goal() -> void:
@@ -11086,8 +11128,16 @@ const RARITY_WORD_SCALE := 0.9
 const RARITY_WORD_HOLD := 0.75
 const RARITY_WORD_LIFT := 1.3
 
-## Ein Stück ist gefallen: erst jetzt steht seine Seltenheit da, über ihm und an der Chancentafel.
-func _on_loot_landed(item: Dictionary, at: Vector3) -> void:
+## Aus einem Rohling werden zwei: die Menge links hat gezahlt.
+func _on_loot_split(_item: Dictionary, _at: Vector3) -> void:
+	table_screen.stage_bars.flash_bar(Stage.AMOUNT)
+	_sfx(&"round_commit")
+
+func _on_loot_climbed(_item: Dictionary, tier: int, _at: Vector3) -> void:
+	score_audio.on_rarity_step(tier)
+
+## Ein Stück hat sich verwandelt: erst jetzt steht seine Seltenheit da, über ihm und an der Chancentafel.
+func _on_loot_revealed(item: Dictionary, at: Vector3) -> void:
 	if table_screen == null or run == null or phase == Phase.PAYOUT:
 		return
 	_loot_secret = _loot_secret.filter(func(held: Dictionary) -> bool: return not is_same(held, item))
@@ -11111,19 +11161,67 @@ func _play_encore(packs: Array) -> void:
 		_fly_pack_to_store(table_screen.workshop_window, pack.pack_uid, _charm_trail_source_px([seat]),
 			StampStoreView.COLORS.get(Pack.shelf_of(pack), CasinoStyle.GOLD_INTENSE))
 
-## Das Stück eines Abschnitts (gebucht) fährt als Licht vom Balken in den Einlauf der Grube; die Fahrzeit. Das Licht
-## ist farblos, es verrät die Seltenheit nicht.
-func _send_loot(from: Vector2) -> float:
+## Die Ware von Abschnitt k verläßt die Wanne.
+func _send_ware(k: int) -> void:
 	_sfx(&"pack_confirm")
-	if pot_floor == null:
-		return 0.0
-	return table_screen.press_meteor(from, table_screen.world_to_pixel(pot_floor.to_global(pot_floor.inlet_point())),
-		CasinoStyle.CREAM)
+	_ware_due.erase(k)
+	if bar_ware != null:
+		bar_ware.send(k)
 
-## Das Licht ist da: das Stück fällt aus dem Einlauf in die Grube.
-func _drop_held_loot(item: Dictionary) -> void:
-	_loot_held = _loot_held.filter(func(held: Dictionary) -> bool: return not is_same(held, item))
+## Die Stücke sind am Einlauf: ab jetzt liegen sie (gebucht) in der Grube.
+func _drop_held_loot(items: Array, splits: Dictionary) -> void:
+	for item: Dictionary in items:
+		_loot_held = _loot_held.filter(func(held: Dictionary) -> bool: return not is_same(held, item))
+	_loot_splits.merge(splits)
 	_pot_shown = _pot_view()
+
+## Die Zeremonie ist aus oder übersprungen: alles Verdiente liegt fertig da, die Wanne zeigt den gebuchten Stand.
+func _loot_show_hard() -> void:
+	_loot_held.clear()
+	_loot_secret.clear()
+	_loot_splits.clear()
+	_pot_shown = _pot_view()
+	if pot_loot != null and pot_floor != null:
+		pot_loot.seat(_pot_loot_state(), true)
+
+func _setup_bar_ware() -> void:
+	if bar_ware == null:
+		bar_ware = BarWareBody.new()
+		bar_ware.name = "BarWare"
+		add_child(bar_ware)
+	var rect := table_screen.stage_bars.well_rect()
+	bar_ware.setup(_world_rect(rect), table_screen.pixel_to_world(rect.position).y)
+
+## Ein Display-Rechteck in Welt (x = Bild-hoch, y = Bild-breit).
+func _world_rect(rect: Rect2) -> Rect2:
+	var a := table_screen.pixel_to_world(rect.position)
+	var b := table_screen.pixel_to_world(rect.end)
+	return Rect2(Vector2(a.x, a.z), Vector2.ZERO).expand(Vector2(b.x, b.z))
+
+## Der EINE Abgleich der Wanne je Bild: Loch und Ware nach dem Durchgang, den der Balken zeigt.
+func _sync_bar_ware(hard := false) -> void:
+	if bar_ware == null or run == null or not table_screen.stage_bars_placed():
+		return
+	var bars := table_screen.stage_bars
+	var state := bars.well_state()
+	var open := bars.well_open()
+	if open != table_screen.pit_open(TableScreen.PIT_BAR):
+		table_screen.set_bar_well(open)
+	if not open:
+		bar_ware.seat({"open": false}, hard)
+		return
+	var bar: Dictionary = state["bars"][Stage.CENTER]
+	var wares: Array = []
+	for k in (bar["kinds"] as Array).size():
+		var slot: Dictionary = bar["kinds"][k]
+		# Nach dem Sieg gibt es nichts mehr zu verdienen: die Wanne bleibt leer.
+		var here: bool = _ware_due.has(k) or (not bool(slot["paid"]) and String(state["phase"]) != "won")
+		wares.append({"key": "%d:%d:%d:%d" % [run.get_instance_id(), int(state["number"]), int(bar["runs"]), k],
+			"kind": slot["kind"], "count": int(slot["count"])} if here else {})
+	var cells: Array[Rect2] = []
+	for cell in bars.well_cells(int(bar["sections"])):
+		cells.append(_world_rect(cell))
+	bar_ware.seat({"open": true, "cells": cells, "wares": wares}, hard)
 
 ## Das Ende jeder Hand: verloren, gewonnen oder die nächste.
 func _finish_hand(win: Dictionary, lost: String) -> void:
@@ -11159,10 +11257,12 @@ func _stage_hard() -> void:
 		dice.set_dimmed([] as Array[int])
 	_assign_running = false
 	_assign_skip = true
+	_ware_due.clear()
 	_last_block = -1
 	if table_screen != null and table_screen.stage_bars != null:
 		table_screen.stage_bars.offer([])
 		table_screen.stage_bars.settle_hard()
+		_sync_bar_ware(true)
 	if block_picker != null:
 		block_picker.settle_hard()
 
@@ -11479,7 +11579,7 @@ func _dice_over_pit() -> Array[Vector3]:
 func _pit_dice_lie() -> bool:
 	return dice != null and not dice.visible_slot_defs().is_empty()
 
-## Die gebuchte Beute ohne die Stücke, die noch nicht aus dem Einlauf fielen.
+## Die gebuchte Beute ohne die Stücke, die noch nicht am Einlauf sind.
 func _pot_view() -> Dictionary:
 	if run == null:
 		return {}
@@ -11494,7 +11594,7 @@ func _pot_view() -> Dictionary:
 
 ## Was die Beute zeigt: am Boden der Stand unter dem Glas, beim Nehmen der Stand der Zeremonie.
 func _pot_loot_state() -> Dictionary:
-	var state := {"half": pot_floor.half, "inlet": pot_floor.inlet_point()}
+	var state := {"half": pot_floor.half, "inlet": pot_floor.inlet_point(), "splits": _loot_splits}
 	if _pot_take.is_empty():
 		state["loot"] = _pot_shown.get("loot", [])
 		return state
@@ -11509,6 +11609,7 @@ func _pot_hard() -> void:
 	_pot_holding = false
 	_loot_held.clear()
 	_loot_secret.clear()
+	_loot_splits.clear()
 	_pot_shown = _pot_view()
 	# Laufwechsel: zurückgehaltene Stempel gehörten dem alten Lauf.
 	_pot_withheld.clear()

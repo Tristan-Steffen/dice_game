@@ -4,7 +4,6 @@ extends RefCounted
 ## Vorschau = preview_assign(), dazu {free (Punkte ohne Regeln), broken (ids), hidden (Zahl der Würfel, die dort nicht
 ## zählen), facts (GameRun.hand_facts), key (gewertete Kombination)}.
 
-const NONE := "–"
 const TONE_CALM := "calm"
 const TONE_ASK := "ask"
 const TONE_DANGER := "danger"
@@ -21,9 +20,11 @@ const COUNT_WORDS: Array[String] = ["kein", "ein", "zwei", "drei", "vier", "fün
 const BAR_NAMES: Array[String] = ["Menge", "Mitte", "Seltenheit"]
 const BAR_SIDES: Array[String] = ["links", "in der Mitte", "rechts"]
 
-## Was unter dem Balken Platz hat: Teile, die StageBarsView.part_at meldet. Darunter zählen die Abschnitte.
+const NO_RULE := "Keine Regel."
+const ORDINALS: Array[String] = ["zweites", "drittes", "viertes", "fünftes"]
+
+## Ab hier zählen die Regel-Marken, die StageBarsView.part_at meldet; darunter die Abschnitte.
 const PART_RULE := 100
-const PART_FOOT := 200
 
 ## Kurzform einer Regel; {v} ist ihr Wert. Für 0 und 1 Neuwurf und die eine Kombination SHORT_AT.
 const SHORT := {
@@ -106,29 +107,29 @@ static func goal_text(state: Dictionary) -> String:
 	var quota := int(state.get("quota", 1))
 	return "ZIEL 1×" if quota == 1 else "ZIEL %d / %d" % [int(state.get("quota_done", 0)), quota]
 
-## Was die Menge für jedes Stück heißt.
+## Was die Menge für jedes Stück heißt ("" = noch nichts).
 static func amount_text(chance: float) -> String:
 	if chance <= 0.001:
-		return "je Abschnitt +%s auf ein zweites Stück" % percent(Stage.AMOUNT_STEP)
+		return ""
 	var sure := floori(chance + 0.001)
 	var rest := chance - sure
-	var words := ["zweites", "drittes", "viertes", "fünftes"]
-	var more := "%s Chance auf ein %s Stück" % [percent(rest), words[sure] if sure < words.size() else "weiteres"]
 	if sure == 0:
-		return more
+		return "%s Chance auf ein %s Stück" % [percent(rest), _ordinal(sure)]
 	var fix := "jedes Stück %s" % times_word(sure + 1)
-	return fix if rest <= 0.001 else "%s, %s auf ein %s" % [fix, percent(rest), words[sure] if sure < words.size() else "weiteres"]
+	return fix if rest <= 0.001 else "%s, %s auf ein %s" % [fix, percent(rest), _ordinal(sure)]
+
+static func _ordinal(sure: int) -> String:
+	return ORDINALS[sure] if sure < ORDINALS.size() else "weiteres"
 
 static func times_word(count: int) -> String:
 	return {2: "doppelt", 3: "dreifach", 4: "vierfach"}.get(count, "%dfach" % count)
 
-static func rise_text(state: Dictionary) -> String:
-	return "%s Aufstieg je Stück" % percent(float(state.get("rise_chance", 0.0)))
-
-## „danach: A oder B“.
-static func next_text(bar: Dictionary) -> String:
-	var next: Array = bar.get("next", [])
-	return "danach: %s" % (rule_names(next) if not next.is_empty() else "keine neue Regel")
+## Was der Seitenbalken i gibt, wenn er voll ist; vorher steigt nichts.
+static func full_text(state: Dictionary, i: int) -> String:
+	if i == Stage.AMOUNT:
+		var sure := floori(float(state.get("amount_chance", 0.0)) + 0.001)
+		return "Voll: +%s auf ein %s Stück" % [percent(Stage.AMOUNT_STEP), _ordinal(sure)]
+	return "Voll: %s Aufstieg je Stück" % percent(Stage.rise_at(int(bar_of(state, i).get("runs", 0)) + 1))
 
 # --- Regeln ------------------------------------------------------------------------
 
@@ -186,19 +187,10 @@ static func broken_rule(bar: Dictionary, preview: Dictionary) -> Dictionary:
 static func piece_label(piece: Dictionary) -> String:
 	return String(piece.get("label", ""))
 
-## Der knappe Name eines Stücks: ohne Art und Seltenheit, die sagt seine Farbe (piece_tint).
-static func piece_name(piece: Dictionary) -> String:
-	var text := String(piece.get("name", piece_label(piece)))
-	for word: String in Pack.RARITY_ADJECTIVES.values():
-		text = text.trim_prefix(word + " ")
-	return text
-
-static func piece_tint(piece: Dictionary, otherwise: Color) -> Color:
-	return Pack.rarity_color(int(piece["tier"])) if piece.has("tier") else otherwise
-
-## Die Art eines Abschnitts der Mitte; der große nennt seine Chips.
+## Die Art eines Abschnitts der Mitte; der letzte zahlt zwei Stücke davon.
 static func kind_text(slot: Dictionary) -> String:
-	return String(slot["label"]) + (" + $%d" % int(slot["money"]) if int(slot["money"]) > 0 else "")
+	var text := String(PotPrize.KIND_NAMES[slot["kind"]])
+	return text if int(slot["count"]) <= 1 else "%d× %s" % [int(slot["count"]), text]
 
 ## Was ein Stück tut, für die Auskunft der Grube.
 static func item_body(item: Dictionary) -> String:
@@ -257,23 +249,28 @@ static func _loss_text(preview: Dictionary) -> String:
 		return LOST_WORD
 	return "zu wenig Hände fürs Ziel" if bool(preview.get("doomed", false)) else ""
 
-## Was die Hand am Balken i auslöst ("" = nur Punkte).
+## Was die Hand am Balken i auslöst ("" = nur Punkte). Ein Seitenbalken gibt erst etwas, wenn er voll ist.
 static func gain_text(state: Dictionary, i: int, preview: Dictionary) -> String:
 	var receipt: Dictionary = preview["receipt"]
-	var fresh := (receipt.get("sections", []) as Array).size()
-	var full := "voll, " if bool(receipt.get("completed", false)) else ""
-	match i:
-		Stage.AMOUNT:
-			return "%s%s → %s" % [full, percent(float(state["amount_chance"])), percent(float(receipt["amount_chance"]))] if fresh > 0 else ""
-		Stage.RARITY:
-			return "%s%s → %s" % [full, percent(float(state["rise_chance"])), percent(float(receipt["rise_chance"]))] if fresh > 0 else ""
+	var completed := bool(receipt.get("completed", false))
+	if i != Stage.CENTER:
+		if not completed:
+			return ""
+		var key := "amount_chance" if i == Stage.AMOUNT else "rise_chance"
+		return "voll, %s → %s" % [percent(float(state[key])), percent(float(receipt[key]))]
 	if bool(receipt.get("secures", false)):
 		return "Ziel erreicht"
 	var kinds: Array = receipt.get("kinds", [])
-	var names: Array = kinds.map(func(slot: Dictionary) -> String: return PotPrize.KIND_NAMES[slot["kind"]])
-	if names.is_empty():
-		return full.trim_suffix(", ") if full != "" else ("1 Abschnitt" if fresh == 1 else ("%d Abschnitte" % fresh if fresh > 1 else ""))
-	return full + (" und ".join(names) if names.size() <= 2 else "%d Stücke Beute" % names.size())
+	var full := "voll, " if completed else ""
+	if kinds.is_empty():
+		var fresh := (receipt.get("sections", []) as Array).size()
+		return "voll" if completed else ("" if fresh == 0 else ("1 Abschnitt" if fresh == 1 else "%d Abschnitte" % fresh))
+	if kinds.size() <= 2:
+		return full + " und ".join(kinds.map(kind_text))
+	var pieces := 0
+	for slot: Dictionary in kinds:
+		pieces += int(slot["count"])
+	return full + "%d Stücke Beute" % pieces
 
 ## Warum die Hand hier weniger zählt ("" = sie zählt ganz).
 static func rule_text(bar: Dictionary, preview: Dictionary) -> String:
@@ -290,7 +287,8 @@ static func rule_text(bar: Dictionary, preview: Dictionary) -> String:
 		return "%s Würfel %s nicht" % [count_word(hidden), "zählt" if hidden == 1 else "zählen"]
 	return "zählt nur als %s" % DiceScoring.label_for(String(preview["key"])) if String(preview.get("key", "")) != "" else ""
 
-## Die Fußzeile eines Balkens: [Text, Ton]. Mit Vorschau sagt sie, was die Hand hier wert ist.
+## Die Zeile eines Balkens: [Text, Ton]. Mit Vorschau sagt sie, was die Hand hier wert ist; sonst nennt sie an den
+## Seiten, was der volle Balken gibt.
 static func bar_foot(state: Dictionary, i: int, preview := {}) -> Array:
 	var bar := bar_of(state, i)
 	if not preview.is_empty():
@@ -302,16 +300,11 @@ static func bar_foot(state: Dictionary, i: int, preview := {}) -> Array:
 		if loss != "":
 			said = loss
 		elif said == "":
-			said = why
+			said = why if why != "" or i == Stage.CENTER else "noch %s bis voll" % points(float(bar["goal"]) - float(preview["receipt"]["after"]))
 		return [value_text(preview) + (": " + said if said != "" else ""), TONE_DANGER if loss != "" else TONE_ASK]
 	if bool(bar.get("choosing", false)):
 		return [ASK_RULE, TONE_ASK]
-	match i:
-		Stage.AMOUNT:
-			return [capital(amount_text(float(state.get("amount_chance", 0.0)))), TONE_CALM]
-		Stage.RARITY:
-			return [rise_text(state), TONE_CALM]
-	return [next_text(bar), TONE_CALM]
+	return ["" if i == Stage.CENTER else full_text(state, i), TONE_CALM]
 
 # --- Grube -------------------------------------------------------------------------
 
@@ -339,33 +332,32 @@ static func finish_card(state: Dictionary) -> Dictionary:
 
 # --- Hub ---------------------------------------------------------------------------
 
-## Die Auskunft unter dem Zeiger ohne liegende Hand: {line, hint, tone}, {} = nichts. part siehe PART_….
-static func peek(state: Dictionary, i: int, part: int) -> Dictionary:
+## Die Auskunft unter dem Zeiger ohne liegende Hand: {line, hint, tone}, {} = nichts. held: Stücke, die gebucht, aber
+## noch nicht enthüllt sind; ihr Abschnitt nennt weiter nur die Art.
+static func peek(state: Dictionary, i: int, part: int, held: Array = []) -> Dictionary:
 	var bar := bar_of(state, i)
 	if bar.is_empty() or part < 0:
 		return {}
-	if part >= PART_FOOT:
-		return _peek_next(state, i)
 	if part >= PART_RULE:
 		var rules: Array = bar["rules"]
 		return peek_rule(rules[part - PART_RULE]) if part - PART_RULE < rules.size() else {}
 	match i:
 		Stage.AMOUNT:
-			return {"line": "Je Abschnitt +%s Chance auf ein Doppel." % percent(Stage.AMOUNT_STEP), "tone": TONE_ASK,
-				"hint": "Gilt für jedes Stück, das die Mitte danach in dieser Etappe zahlt."}
+			var now := amount_text(float(state["amount_chance"]))
+			return {"line": full_text(state, i) + ".", "tone": TONE_ASK,
+				"hint": "Gilt für jedes neue Stück der Mitte in dieser Etappe." if now == "" else "Jetzt: %s." % now}
 		Stage.RARITY:
-			return {"line": "Jeder Abschnitt hebt diese Chance.", "tone": TONE_ASK,
-				"hint": "Ein neues Stück steigt mit %s eine Seltenheit auf, dann vielleicht noch eine." % percent(float(state["rise_chance"]))}
+			return {"line": full_text(state, i) + ".", "tone": TONE_ASK,
+				"hint": "Jetzt steigt ein neues Stück mit %s eine Seltenheit auf, dann vielleicht noch eine." % percent(float(state["rise_chance"]))}
 	var kinds: Array = bar["kinds"]
-	if part >= kinds.size():
-		return {}
-	return _peek_section(kinds[part], part)
+	return _peek_section(kinds[part], part, held) if part < kinds.size() else {}
 
-static func _peek_section(slot: Dictionary, k: int) -> Dictionary:
+static func _peek_section(slot: Dictionary, k: int, held: Array) -> Dictionary:
 	var earned: Array = slot["earned"]
-	if earned.is_empty():
+	if earned.is_empty() or earned.any(func(piece: Dictionary) -> bool: return piece["item"] in held):
 		return {"line": "Abschnitt %d: %s" % [k + 1, kind_text(slot)], "tone": TONE_ASK,
-			"hint": "Das Stück ist mindestens selten." if bool(slot["big"]) else "Was genau und wie selten, zeigt sich, wenn es fällt."}
+			"hint": "%s Stücke, jedes für sich gewürfelt und mindestens selten." % capital(count_word(int(slot["count"]))) \
+				if bool(slot["big"]) else "Was genau und wie selten, zeigt sich in der Grube."}
 	var names: Array = earned.map(func(piece: Dictionary) -> String: return piece_label(piece))
 	var lost := earned.filter(func(piece: Dictionary) -> bool: return bool(piece["shattered"]))
 	if lost.size() == earned.size():
@@ -381,14 +373,6 @@ static func peek_rule(rule: Dictionary) -> Dictionary:
 	if not combos.is_empty() and combos.size() <= 3:
 		text += " Gesperrt: %s." % ", ".join(combos.map(func(key: String) -> String: return DiceScoring.label_for(key)))
 	return {"line": "%s: %s" % [rule["name"], rule_short(rule)], "hint": text, "tone": TONE_ASK}
-
-static func _peek_next(state: Dictionary, i: int) -> Dictionary:
-	var bar := bar_of(state, i)
-	var next: Array = bar["next"]
-	if next.is_empty():
-		return {"line": "Hier kommt keine neue Regel mehr.", "hint": "Voll beginnt der Balken mit einem Abschnitt mehr.", "tone": TONE_CALM}
-	return {"line": "Danach zur Wahl: %s" % rule_names(next), "tone": TONE_ASK,
-		"hint": " ".join(next.map(func(rule: Dictionary) -> String: return "%s: %s" % [rule["name"], rule["text"]]))}
 
 ## Die Zeilen der Hub-Seite: {line, hint, tone}. preview = die Hand am Balken hovered; option = die überfahrene Regel
 ## der Wahl (-1 = keine).
@@ -406,11 +390,11 @@ static func hub_lines(state: Dictionary, preview := {}, hovered := -1, option :=
 		return _hand_lines(state, preview, hovered)
 	return _running_lines(state, option)
 
-## Punkte bis zum Ziel einer frischen Etappe: die Durchgänge der Mitte, jeder einen Abschnitt länger.
+## Punkte bis zum Ziel einer frischen Etappe: die Durchgänge der Mitte, jeder einen Abschnitt länger bis zum Deckel.
 static func _win_points(state: Dictionary) -> float:
 	var sections := 0
 	for run in int(state.get("quota", 1)):
-		sections += Stage.GOAL_SECTIONS + run
+		sections += mini(Stage.GOAL_SECTIONS + run, Stage.MAX_SECTIONS)
 	return float(state.get("section", 0.0)) * sections
 
 ## „Fülle die Mitte.“, „… zweimal.“
@@ -431,7 +415,8 @@ static func _running_lines(state: Dictionary, option: int) -> Dictionary:
 		if option >= 0 and option < (bar["next"] as Array).size():
 			return peek_rule(bar["next"][option])
 		return {"line": "Wähle die neue Regel %s." % BAR_SIDES[due], "tone": TONE_ASK,
-			"hint": "%s beginnt neu, jetzt mit %s Abschnitten." % ["Die Mitte" if due == Stage.CENTER else "Der Balken", count_word(int(bar["sections"]))]}
+			"hint": "Die Mitte beginnt neu, mit %s Abschnitten." % count_word(int(bar["sections"])) if due == Stage.CENTER \
+				else "Der Balken beginnt neu, voll ist er bei %s." % points_words(float(bar["goal"]))}
 	if bool(state.get("hand_open", false)):
 		return {"line": "Die Hand liegt.", "hint": "Zeig auf einen Balken: hier steht, was sie dort wert ist.", "tone": TONE_CALM}
 	if bool(state.get("secured", false)):
@@ -458,14 +443,15 @@ static func _hand_lines(state: Dictionary, preview: Dictionary, i: int) -> Dicti
 	elif not broken.is_empty():
 		out["hint"] = String(broken["text"])
 	elif bool(preview.get("doomed", false)):
-		out["hint"] = "Danach reichen die Hände nicht mehr für das Ziel."
+		out["hint"] = "Dann reichen die Hände nicht mehr für das Ziel."
 	elif hand_points(preview) <= 0.0:
 		out["hint"] = "Unter diesen Regeln bleibt keine Kombination."
 	elif bool(receipt.get("secures", false)):
 		out["hint"] = "Das Ziel ist erreicht, die Etappe ist %s." % ("gewonnen" if bool(receipt.get("won", false)) else "sicher")
 	elif bool(receipt.get("completed", false)):
 		var wasted := float(receipt.get("wasted", 0.0))
-		out["hint"] = ("%s verfallen, " % points_words(wasted) if wasted >= 1.0 else "Voll, ") + "danach gilt hier eine Regel mehr."
+		out["hint"] = ("%s verfallen, " % points_words(wasted) if wasted >= 1.0 else "Voll, ") \
+			+ ("dann beginnt er neu." if (bar["next"] as Array).is_empty() else "dann gilt hier eine Regel mehr.")
 	else:
 		var why := rule_text(bar, preview)
 		var key := String(preview.get("key", ""))
@@ -493,31 +479,25 @@ static func figures(state: Dictionary, preview := {}) -> Array:
 		won if bool(shown.get("secured", false)) else [points(float(shown.get("points_needed", 0.0))), "bis zum Ziel",
 			TONE_DANGER if short else TONE_CALM]] + tail
 
-## Die drei Balken-Karten: [{name, gain, rules ([{group, short, text}]), next, kinds (die Arten der
-## Mitte in einer Zeile), state ("side", "center", "ask", "off")}].
+## Die drei Balken-Karten: [{name, gain, rules ([{group, short, text}]), note (eine Zeile: was der volle Balken gibt,
+## an der Mitte die Beute, bei der Regelwahl die Frage), state ("side", "center", "ask", "off")}].
 static func cards(state: Dictionary, hovered := -1) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for i in Stage.BAR_COUNT:
 		var bar := bar_of(state, i)
 		if bar.is_empty() or String(state.get("phase", "")) == "won":  # die Regeln sind mit der Etappe vorbei
-			out.append({"name": BAR_NAMES[i], "gain": "", "rules": [], "kinds": "",
-				"next": "Zeigt sich mit dem Beginn der Etappe.", "state": "off"})
+			out.append({"name": BAR_NAMES[i], "gain": "", "rules": [], "state": "off",
+				"note": "Die Beute zeigt sich mit dem Beginn der Etappe." if i == Stage.CENTER else full_text({}, i) + "."})
 			continue
-		var next: Array = bar["next"]
-		var rules: Array = bar["rules"]
-		var card := {"state": "center" if i == Stage.CENTER else "side", "name": BAR_NAMES[i], "kinds": ""}
-		card["gain"] = _bar_gain(state, i)
-		card["next"] = "Danach zur Wahl: %s" % rule_names(next)
-		if i == Stage.CENTER and not (bar["kinds"] as Array).is_empty():
-			card["kinds"] = "Beute: %s" % " · ".join((bar["kinds"] as Array).map(kind_text))
-		if next.is_empty():
-			card["next"] = "Keine neue Regel mehr, nur mehr Abschnitte."
-		elif next.size() == 1:
-			card["next"] = "Danach gilt: %s" % rule_short(next[0])
+		var kinds: Array = bar["kinds"]
+		var card := {"state": "center" if i == Stage.CENTER else "side", "name": BAR_NAMES[i], "gain": _bar_gain(state, i),
+			"note": full_text(state, i) + "."}
+		if i == Stage.CENTER:
+			card["note"] = "Beute: %s" % " · ".join(kinds.map(kind_text)) if not kinds.is_empty() else ""
 		if bool(bar["choosing"]):
 			card["state"] = "ask"
-			card["next"] = "Wähle am Balken: %s" % rule_names(next)
-		card["rules"] = rules.map(func(rule: Dictionary) -> Dictionary:
+			card["note"] = "Wähle am Balken: %s" % rule_names(bar["next"])
+		card["rules"] = (bar["rules"] as Array).map(func(rule: Dictionary) -> Dictionary:
 			return {"group": rule["group"], "short": capital(rule_short(rule)), "text": String(rule["text"])})
 		if i == hovered:
 			card["state"] = "ask"
@@ -528,7 +508,7 @@ static func _bar_gain(state: Dictionary, i: int) -> String:
 	match i:
 		Stage.AMOUNT:
 			var chance := float(state.get("amount_chance", 0.0))
-			return "+%s je Abschnitt" % percent(Stage.AMOUNT_STEP) if chance <= 0.001 else "+%s Doppel" % percent(chance)
+			return "Kein Doppel" if chance <= 0.001 else "+%s Doppel" % percent(chance)
 		Stage.RARITY:
 			return "%s Aufstieg" % percent(float(state.get("rise_chance", 0.0)))
 	return "Gesichert" if bool(state.get("secured", false)) else capital(goal_text(state).to_lower())

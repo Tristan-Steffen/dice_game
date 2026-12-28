@@ -20,7 +20,7 @@ Alles am Würfel selbst: Körper, Seiten, Physik der Grube, der Vorrat und das A
 - Sichtprobe `tools/godot_material_levels_probe.gd` (alle sieben × drei Stufen, nah, fern und eine 2-s-Schleife); danach die gebackenen Seiten der Auskunft neu backen (`tools/godot_face_material_probe.gd`, dann `--import`).
 
 ## Der Vorrat (`DiceTrayView`)
-- Vier Reihen zu sechs (`rows` × `columns`), je Reihe ein Block.
+- Fünf Reihen zu sechs (`rows` × `columns`), je Reihe ein Block.
 - Er SITZT in der Fassung des Ladestreifens (`scripts/table/CLAUDE.md`) und setzt seinen Inhalt bei jeder Änderung komplett neu: `fill(defs)` mit `null` als LÜCKE. Was auf der Prägebank liegt (der Bank-Block, sechs Würfel), ist eine Lücke (`seat_shows`).
 - `slot_offset`/`field_offset`/`slot_home_position` sind die EINE Rasterrechnung, auch über das Raster hinaus (dort sitzen die Ablage-Reihen); `rest_height()` ist die EINE Ruhehöhe.
 - `slot_riding`: die Hebebühne führt den Platz, der Sitz-Takt schweigt (geschrieben von `scene_root`). Hub und Versatz je Platz über `set_slot_lift`/`set_slot_slide`, `seat_now(i)` setzt sofort.

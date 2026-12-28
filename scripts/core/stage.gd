@@ -1,6 +1,6 @@
 class_name Stage
 extends RefCounted
-## EINE Etappe (docs/plan_ziel_und_seltenheit.md): drei endlose Balken, die mit jedem vollen DURCHGANG neu beginnen und
+## EINE Etappe (docs/plan_beute_unter_dem_balken.md): drei endlose Balken, die mit jedem vollen DURCHGANG neu beginnen und
 ## eine Regel mehr tragen. Das ZIEL zählt die Durchgänge der Mitte. Rein: kennt GameRun nicht; Regeln und Arten der
 ## Stücke bekommt sie fertig gereicht (StageRewards).
 
@@ -10,11 +10,16 @@ const AMOUNT := 0
 const CENTER := 1
 const RARITY := 2
 const BAR_COUNT := 3
-const START_SECTIONS: Array[int] = [2, 3, 2]
+## Länge des ersten Durchgangs in Abschnittsgrößen.
+const START_UNITS: Array[int] = [2, 3, 2]
+## Zahlende Teile je Balken am Beginn; an den Seiten bleibt es der eine.
+const START_SECTIONS: Array[int] = [1, 3, 1]
+## Länger wird die Mitte nicht; die Seiten wachsen ohne Deckel.
+const MAX_SECTIONS := 5
 ## Der erste Durchgang der Mitte; an ihm mißt sich ein Abschnitt.
 const GOAL_SECTIONS := 3
-## Doppel-Chance je vollem Abschnitt links. [U]
-const AMOUNT_STEP := 0.25
+## Doppel-Chance je vollem Balken links. [U]
+const AMOUNT_STEP := 0.5
 const MAX_BAR_GOAL := 9.0e18
 
 ## Grund einer Niederlage (lost_reason): keine Hand mehr und das Ziel nicht erreicht.
@@ -25,9 +30,10 @@ var goal: int
 ## So oft muß die Mitte voll werden.
 var quota: int
 var phase: int = Phase.RUNNING
-## Je Balken {goal, points, sections, filled, total (volle Abschnitte aller Durchgänge), runs, rules, next (ausgelegte
-## nächste Regeln), choosing, hands, combos, blocks (Gespieltes DIESES Durchgangs), kinds, earned}. Die letzten beiden
-## füllt nur die Mitte: je Abschnitt des Durchgangs {kind, big, money} und die Stücke [{item, extra}], die daraus wurden.
+## Je Balken {goal, points, units (Länge in Abschnittsgrößen), sections (zahlende Teile: Mitte = units, Seiten immer 1),
+## filled, total (volle Teile aller Durchgänge), runs, rules, next (ausgelegte nächste Regeln), choosing, hands, combos,
+## blocks (Gespieltes DIESES Durchgangs), kinds, earned}. Die letzten beiden füllt nur die Mitte: je Abschnitt des
+## Durchgangs {kind, big, count} und die Stücke [{item, extra}], die daraus wurden.
 var bars: Array[Dictionary] = []
 var _lost := ""
 
@@ -35,10 +41,10 @@ func _init(bar_goal: int = 1, center_runs: int = 1, kinds: Array[Dictionary] = [
 	goal = maxi(1, bar_goal)
 	quota = maxi(1, center_runs)
 	for i in BAR_COUNT:
-		bars.append({"goal": goal_of(START_SECTIONS[i]), "points": 0.0, "sections": START_SECTIONS[i], "filled": 0,
-			"total": 0, "runs": 0, "rules": [] as Array[BarRule], "next": [] as Array[BarRule], "choosing": false,
-			"hands": 0, "combos": [] as Array[String], "blocks": [] as Array[int], "kinds": [] as Array[Dictionary],
-			"earned": []})
+		bars.append({"goal": goal_of(START_UNITS[i]), "points": 0.0, "units": START_UNITS[i],
+			"sections": START_SECTIONS[i], "filled": 0, "total": 0, "runs": 0,
+			"rules": [] as Array[BarRule], "next": [] as Array[BarRule], "choosing": false, "hands": 0,
+			"combos": [] as Array[String], "blocks": [] as Array[int], "kinds": [] as Array[Dictionary], "earned": []})
 	set_kinds(kinds)
 
 ## Unabhängige Kopie für Vorschauen; Stücke und Regeln bleiben dieselben Exemplare.
@@ -59,13 +65,18 @@ func is_running() -> bool:
 func section_size() -> float:
 	return float(goal) / GOAL_SECTIONS
 
-## Ziel eines Durchgangs mit so vielen Abschnitten.
-func goal_of(sections: int) -> int:
-	if sections == GOAL_SECTIONS:
+## Ziel eines Durchgangs, der so viele Abschnittsgrößen lang ist.
+func goal_of(units: int) -> int:
+	if units == GOAL_SECTIONS:
 		return goal
-	return maxi(1, int(minf(roundf(section_size() * sections), MAX_BAR_GOAL)))
+	return maxi(1, int(minf(roundf(section_size() * units), MAX_BAR_GOAL)))
 
-## Volle Abschnitte bei points; der letzte steht genau am Ziel.
+## Länge von Balken i nach n weiteren vollen Durchgängen.
+func units_after(i: int, n: int) -> int:
+	var units := int(bars[i]["units"]) + n
+	return mini(units, MAX_SECTIONS) if i == CENTER else units
+
+## Volle Teile bei points; der letzte steht genau am Ziel.
 static func sections_at(bar_goal: int, sections: int, points: float) -> int:
 	if points >= float(bar_goal):
 		return sections
@@ -74,7 +85,7 @@ static func sections_at(bar_goal: int, sections: int, points: float) -> int:
 		n += 1
 	return n
 
-## Volle Abschnitte der Etappe an allen Balken.
+## Volle Abschnitte der Etappe an allen Balken; ein voller Seitenbalken zählt als einer.
 func sections_filled() -> int:
 	var n := 0
 	for bar in bars:
@@ -109,13 +120,13 @@ func amount_chance() -> float:
 func rise_chance() -> float:
 	return rise_at(int(bars[RARITY]["total"]))
 
-## p nach so vielen vollen Abschnitten rechts. [U]
-static func rise_at(filled: int) -> float:
-	return float(filled + 1) / float(filled + 9)
+## p nach so vielen vollen Balken rechts. [U]
+static func rise_at(runs: int) -> float:
+	return float(2 * runs + 1) / float(2 * runs + 9)
 
 ## Anteil je Seltenheit für ein Stück, das gewöhnlich beginnt: dieselbe Treppe, die StageRewards.roll_tier würfelt.
-static func odds_at(filled: int) -> Dictionary:
-	var p := rise_at(filled)
+static func odds_at(runs: int) -> Dictionary:
+	var p := rise_at(runs)
 	var out := {}
 	var rest := 1.0
 	for tier in Pack.RARITIES:
@@ -145,7 +156,7 @@ func note_earned(k: int, pieces: Array) -> void:
 
 ## Der Beleg einer Zuteilung ohne Buchung; {} = nicht erlaubt. {bar, points, before, after, added, wasted, sections
 ## (frisch volle, 0-basiert), completed (der Durchgang ist voll), secures (er erreicht das Ziel), kinds (je Eintrag von
-## sections der Platz {kind, big, money}; nur Mitte), amount_chance, rise_chance, odds (Stand NACH dieser Hand)}.
+## sections der Platz {kind, big, count}; nur Mitte), amount_chance, rise_chance, odds (Stand NACH dieser Hand)}.
 func preview(i: int, points: float) -> Dictionary:
 	if not can_take(i) or is_nan(points) or points < 0.0:
 		return {}
@@ -196,7 +207,7 @@ func _apply(receipt: Dictionary) -> void:
 	if receipt["completed"]:
 		_restart(i)
 
-## Der volle Balken beginnt neu, einen Abschnitt länger; der Spieler wählt seine neue Regel. Liegt nur eine aus, gilt
+## Der volle Balken beginnt neu, eine Abschnittsgröße länger (die Mitte bis MAX_SECTIONS); der Spieler wählt seine neue Regel. Liegt nur eine aus, gilt
 ## sie sofort.
 func _restart(i: int) -> void:
 	var bar := bars[i]
@@ -206,9 +217,10 @@ func _restart(i: int) -> void:
 	bar["hands"] = 0
 	bar["combos"] = [] as Array[String]
 	bar["blocks"] = [] as Array[int]
-	bar["sections"] += 1
-	bar["goal"] = goal_of(int(bar["sections"]))
+	bar["units"] = units_after(i, 1)
+	bar["goal"] = goal_of(int(bar["units"]))
 	if i == CENTER:
+		bar["sections"] = bar["units"]
 		set_kinds([] as Array[Dictionary])
 	if (bar["next"] as Array).size() > 1:
 		bar["choosing"] = true
@@ -351,7 +363,7 @@ func points_needed() -> float:
 	var bar := bars[CENTER]
 	var need := maxf(0.0, float(bar["goal"]) - float(bar["points"]))
 	for n in range(1, quota - int(bar["runs"])):
-		need += float(goal_of(int(bar["sections"]) + n))
+		need += float(goal_of(units_after(CENTER, n)))
 	return need
 
 func needed_per_hand(hands_left: int) -> float:

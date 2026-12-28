@@ -16,6 +16,10 @@ func _dice(count: int) -> Array[DieDefinition]:
 		defs.append(DieDefinition.standard())
 	return defs
 
+func test_every_block_has_its_row() -> void:
+	assert_eq(tray.rows, GameRun.BLOCK_COUNT)
+	assert_eq(tray.slot_roots.size(), GameRun.POOL_SIZE)
+
 func test_a_null_entry_leaves_its_seat_empty() -> void:
 	var defs := _dice(4)
 	var hidden := defs[1]

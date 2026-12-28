@@ -98,6 +98,7 @@ const CRIT_HITSTOP := 0.12
 const CRIT_ECHO_DELAY := 0.08
 const CRIT_SHAKE_TIME := 0.3
 const CRIT_SHAKE_PX := 5.0 * SUPERSAMPLE
+const CRIT_WAVE_PX := 60.0 * SUPERSAMPLE
 
 ## Aktions-Buttons unten mittig in der Grube, bedient über die Maus-Weiterleitung.
 const PIT_ACTION_SIZE := Vector2(66, 24) * SUPERSAMPLE
@@ -247,7 +248,10 @@ const PIT_SIDE_BET0 := 5
 const PIT_SIDE_BET1 := 6
 const PIT_SIDE_BET2 := 7
 
-## 8 und 10-15 sind frei.
+## Die WANNE unter den Abschnitten des mittleren Balkens (StageBarsView.well_rect).
+const PIT_BAR := 8
+
+## 10-15 sind frei.
 ## Die WÜRFEL-Hebebühne des Vorrats (ihr PARK-Zustand ist das offene PIT, in dem der Träger steht).
 const PIT_POOL := 16
 
@@ -312,7 +316,8 @@ var _charm_trunk_x := 0.0
 ## Grundrisse der Charm-Laufwerke samt Diskette (Display-Pixel, gemeldet von scene_root).
 var charm_reader_rects: Array[Rect2] = []
 ## Der Schlüsselwort-Tip an der gehoverten Diskette.
-## Basis- und Mult-Zähler getrennt, je an eigenem Editor-Anker.
+## Die Zähler BASIS und MULT in den oberen Ecken der Hub-Heimseite; ihre Ebene geht mit der Seite.
+var counter_layer: Control
 var base_counter: PitScoreView
 var mult_counter: PitScoreView
 var hub: HubView
@@ -550,7 +555,6 @@ func _build_content() -> void:
 	_seat_combo_rows(Rect2(Vector2(CLUSTER_CENTER_X - CLUSTER_SIZE.x * 0.5, CLUSTER_TOP), CLUSTER_SIZE))
 	_lay_combo_wiring()
 
-	# Die Balken VOR den Zählern: Basis und Mult stehen auf den Flanken des mittleren.
 	stage_bars = StageBarsView.new()
 	stage_bars.name = "StageBars"
 	stage_bars.visible = false
@@ -663,6 +667,7 @@ func _build_content() -> void:
 	hub = HubView.new()
 	hub.name = "Hub"
 	add_child(hub)
+	add_child(counter_layer)  # die Zähler stehen auf dem Hub
 
 	_build_pit_actions()
 
@@ -1395,7 +1400,7 @@ const PERMANENT_PITS: Array[int] = [
 	PIT_SHOP_BAY0, PIT_SHOP_BAY0 + 1, PIT_SHOP_BAY0 + 2, 2,
 	PIT_SHOP_BAY_TAIL0, PIT_SHOP_BAY_TAIL0 + 1,
 	PIT_TRAY, 3, 4, 9,
-	PIT_SOCKET, PIT_ENERGY,
+	PIT_SOCKET, PIT_ENERGY, PIT_BAR,
 	PIT_SIDE_BET0, PIT_SIDE_BET1, PIT_SIDE_BET2]
 
 func clear_lift_pits() -> void:
@@ -1609,17 +1614,20 @@ func _add_combo_cell(key: String) -> void:
 
 ## --- Die drei Balken der Etappe ----------------------------------------------
 
-## Stellt die drei Balken über das Loch der Grube, den mittleren so breit wie den Hub, samt Basis und Mult.
+## Stellt die drei Balken über das Loch der Grube, den mittleren so breit wie den Hub.
 func place_stage_bars(pit: Rect2, hub_width: float) -> void:
-	var plan := StageBarsView.layout(pit, hub_width, pixels_per_world())
-	stage_bars.place(plan["frames"])
+	stage_bars.place(StageBarsView.layout(pit, hub_width, pixels_per_world()))
 	stage_bars.visible = true
 	score_rect = stage_bars.frames[1]
 	pit_total.place(pit)
-	configure_pit_score(plan["base"], plan["mult"], Vector2.ONE * score_rect.size.y * COUNTER_SHARE)
 	_sync_reflection_windows()
 
-const COUNTER_SHARE := 0.8
+## Schneidet bzw. schließt das Loch der Wanne unter den Abschnitten der Mitte.
+func set_bar_well(open: bool) -> void:
+	if open and stage_bars_placed():
+		set_pit(PIT_BAR, stage_bars.well_rect(), stage_bars.well_radius())
+	else:
+		clear_pit(PIT_BAR)
 
 func stage_bars_placed() -> bool:
 	return stage_bars != null and stage_bars.visible and score_rect.has_area()
@@ -1634,6 +1642,9 @@ func bar_center(i: int) -> Vector2:
 ## --- Wertungszahlen & Goldlicht der Zähl-Animation ----------------------------
 
 func _build_pit_score() -> void:
+	counter_layer = Control.new()
+	counter_layer.name = "Counters"
+	counter_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	base_counter = _make_counter("BaseCounter", PitScoreView.BASE_COLOR, BASE_GROWTH_K)
 	mult_counter = _make_counter("MultCounter", PitScoreView.MULT_COLOR, MULT_GROWTH_K)
 	base_counter.caption = "BASIS"
@@ -1653,8 +1664,19 @@ func _make_counter(node_name: String, counter_color: Color, k: float) -> PitScor
 	counter.position = (Vector2(LAYOUT_SIZE) - PIT_SCORE_SIZE) / 2.0
 	counter.pivot_offset = PIT_SCORE_SIZE / 2.0
 	counter.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(counter)
+	counter_layer.add_child(counter)
 	return counter
+
+## Die Zähler gehören zur Heimseite des Hubs: auf jeder anderen sind sie fort, ihr Stand bleibt.
+func _process(_delta: float) -> void:
+	_sync_counter_layer()
+
+func _sync_counter_layer() -> void:
+	if hub == null or hub.content_root == null:
+		return
+	var share := hub.home_alpha()
+	counter_layer.visible = share > 0.0
+	counter_layer.modulate.a = share
 
 ## Setzt Größe und Mitte BEIDER Zähler.
 func configure_pit_score(base_center_px: Vector2, mult_center_px: Vector2, new_size: Vector2) -> void:
@@ -1751,7 +1773,7 @@ func _spawn_crit_wave(center: Vector2, radius_frac: float, duration: float, alph
 	var wave := ScoreShockwave.new()
 	add_child(wave)
 	wave.setup(center, Color(CRIT_COLOR.r, CRIT_COLOR.g, CRIT_COLOR.b, CRIT_COLOR.a * alpha),
-		mult_counter.size.y * radius_frac, duration)
+		CRIT_WAVE_PX * radius_frac, duration)
 
 ## Verschmelzungs-Zeremonie (siehe MERGE_*-Konstanten): Aufladen -> Umkreisen
 ## (beschleunigend) -> Hit-Stop -> Einschlag (überheiß, Stoßwelle) -> Halten.
@@ -1768,8 +1790,8 @@ func merge_orbs(total: float, clears_goal: bool) -> float:
 	tween.tween_method(_apply_merge_charge, 0.0, 1.0, MERGE_CHARGE_TIME)
 	# 2) Umkreisen: hart eingeblendet -> sichtbar in den Einschlag beschleunigen.
 	tween.tween_method(func(p: float) -> void:
-		base_counter.position = _merge_arc(base_start, base_target, p, 1.0)
-		mult_counter.position = _merge_arc(mult_start, mult_target, p, -1.0),
+		base_counter.position = _merge_arc(base_start, base_target, p, -1.0)
+		mult_counter.position = _merge_arc(mult_start, mult_target, p, 1.0),
 		0.0, 1.0, MERGE_ORBIT_TIME).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_IN)
 	# 3) Hit-Stop: kurzer Freeze am Kontaktpunkt, dann 4) Einschlag.
 	tween.tween_interval(MERGE_HITSTOP)
@@ -1790,7 +1812,7 @@ func _apply_merge_charge(c: float) -> void:
 	base_counter.position = _base_home + Vector2(randf_range(-tr, tr), randf_range(-tr, tr))
 	mult_counter.position = _mult_home + Vector2(randf_range(-tr, tr), randf_range(-tr, tr))
 
-## Bogen von a nach b: Grundfahrt plus seitlicher Ausschlag (sin), Seite je Orb.
+## Bogen von a nach b: Grundfahrt plus seitlicher Ausschlag (sin), Seite je Orb; beide holen nach außen aus.
 func _merge_arc(a: Vector2, b: Vector2, p: float, side: float) -> Vector2:
 	var straight := a.lerp(b, p)
 	var span := a.distance_to(b)
@@ -2167,6 +2189,8 @@ func spawn_glow(center_px: Vector2, side_px: float, intensity: float = 1.0,
 ## die Dauer folgt der Pfadlänge, so überholt kein Komet auf gleicher Leiste.
 ## Schnell genug, dass die ankunfts-getaktete Sequenz nicht zäh wird.
 const SCORE_PULSE_SPEED := 2400.0 * SUPERSAMPLE
+## Der lange Weg der Charms darf den Takt der Zählung nicht dehnen.
+const SCORE_TRAVEL_MAX := 0.3
 const SCORE_PULSE_CORE := 4.0 * SUPERSAMPLE
 const SCORE_PULSE_GLOW := 12.0 * SUPERSAMPLE
 const SCORE_COMET := 90.0 * SUPERSAMPLE  # Kometen-Fensterlänge
@@ -2231,18 +2255,20 @@ func _score_strip(source: String) -> LedStripView:
 		"combos": return combos_score_strip
 		_: return pit_score_strip
 
-## Ziel-Ankerpunkt (Screen-px) im Score-Bildschirm.
+## Ziel-Ankerpunkt (Screen-px): die Zähler im Hub oder die Gesamtzahl in der Grube.
 func _score_target_px(target: String) -> Vector2:
 	if target == "total":
 		return pit_total.center()
 	var counter := base_counter if target == "base" else mult_counter
 	return counter.position + counter.value_anchor()
 
-## Vollständige Route eines Zähl-Kometen: Quelle -> passende Leiste -> Zähler.
-## L-Anschlüsse an beiden Enden halten alles achsenparallel (Leiterbahn-Look).
-## Charm-Quellen laufen über die Sammelschiene (Konsole -> Schiene -> Stamm).
+## Vollständige Route eines Zähl-Kometen: Quelle -> Fuge zwischen Grube und Hub -> Zähler, achsenparallel. Würfel
+## fallen gerade hinab, Kombinationen kommen über die Hub-Ader, Charms über Schiene und Stamm und dann an den Rahmen
+## von Balken und Grube entlang, auf der Seite ihres Zählers.
 func score_route(from_px: Vector2, source: String, target: String) -> PackedVector2Array:
 	var to_px := _score_target_px(target)
+	if target != "total" and source != "expansion" and stage_bars_placed() and pit_window != null and hub.size.x > 0.0:
+		return _counter_route(from_px, source, to_px)
 	if source == "charm":
 		return _charm_route(from_px, to_px)
 	# Die Expansions flankieren die Wertung: ihr Licht tritt waagerecht ein.
@@ -2260,6 +2286,27 @@ func score_route(from_px: Vector2, source: String, target: String) -> PackedVect
 	path.append(to_px)
 	return path
 
+func _counter_route(from_px: Vector2, source: String, to_px: Vector2) -> PackedVector2Array:
+	var lane := hub.position.y + JOINED_LANE
+	var path := PackedVector2Array([from_px])
+	match source:
+		"charm":
+			var left := to_px.x < score_rect.get_center().x
+			var bar_x := score_rect.position.x if left else score_rect.end.x
+			var pit_x := pit_window.position.x if left else pit_window.position.x + pit_window.size.x
+			for corner: Vector2 in [Vector2(from_px.x, _charm_rail_y), Vector2(_charm_trunk_x, _charm_rail_y),
+					Vector2(_charm_trunk_x, score_rect.position.y), Vector2(bar_x, score_rect.position.y),
+					Vector2(bar_x, _score_lane_y()), Vector2(pit_x, _score_lane_y())]:
+				path.append(corner)
+		"combos":
+			var foot := Vector2(combo_tap_x(), _combo_bus_foot())
+			path.append(Vector2(foot.x, from_px.y))
+			path.append(foot)
+	path.append(Vector2(path[path.size() - 1].x, lane))
+	path.append(Vector2(to_px.x, lane))
+	path.append(to_px)
+	return path
+
 ## Feuert einen Zähl-Kometen entlang der Route und liefert seine Laufzeit
 ## (Ankunft = wenn der Aufrufer die Zahl setzt). color_override (Alpha > 0)
 ## übersteuert die Leisten-Farbe - Krit-Kometen laufen in Krit-Magenta.
@@ -2267,7 +2314,7 @@ func score_comet(from_px: Vector2, source: String, target: String, color_overrid
 	var path := score_route(from_px, source, target)
 	if path.size() < 2:
 		return 0.0
-	var travel := maxf(0.15, _path_length(path) / SCORE_PULSE_SPEED)
+	var travel := clampf(_path_length(path) / SCORE_PULSE_SPEED, 0.15, SCORE_TRAVEL_MAX)
 	var color := SCORE_BASE_COLOR if target == "base" else SCORE_MULT_COLOR
 	if target == "total":
 		color = PitScoreView.TOTAL_COLOR
@@ -2301,6 +2348,8 @@ func place_hub(center_px: Vector2, size_px: Vector2, joined := false) -> void:
 	hub.size = size_px
 	hub.position = center_px - size_px / 2.0
 	hub.layout()
+	var homes := hub.counter_rects()
+	configure_pit_score(homes[0].get_center(), homes[1].get_center(), homes[0].size)
 	_sync_reflection_windows()
 
 ## Aderbreite beider Hub-Leisten (schlank = zurückhaltend).

@@ -87,3 +87,54 @@ func test_the_total_asks_on_the_pit_floor() -> void:
 	assert_eq(ts.pit_total.question, StageText.ASK_BAR)
 	ts.ask_pit_total({}, 0.0)
 	assert_false(ts.pit_total.visible)
+
+func _table() -> TableScreen:
+	var ts: TableScreen = add_child_autofree(TableScreen.new())
+	ts._z_span = TableScreen.RESOLUTION.x / TableScreen.COMBO_NOMINAL_PPW  # das Maß des echten Tisches
+	var pit := Rect2(Vector2(1840, 1350), Vector2(1000, 460))
+	ts.place_stage_bars(pit, 1068.0)
+	ts.place_combo_cluster(Vector2(700, 1500))
+	ts.place_hub(Vector2(2340, 2436), Vector2(1068, 1252), true)
+	ts.place_pit_window(pit, 0.0, true)
+	ts.link_score_strips()
+	return ts
+
+## Die Zähler stehen in den oberen Ecken des Hubs, und jedes Licht endet auf ihnen.
+func test_the_light_runs_into_the_hub_corners() -> void:
+	var ts := _table()
+	var hub := Rect2(ts.hub.position, ts.hub.size)
+	for source in ["pit", "charm", "combos"]:
+		for target in ["base", "mult"]:
+			var counter := ts.base_counter if target == "base" else ts.mult_counter
+			var path := ts.score_route(Vector2(2300, 1500), source, target)
+			var end := path[path.size() - 1]
+			assert_almost_eq(end, counter.position + counter.size * 0.5, Vector2.ONE)
+			assert_true(hub.has_point(end))
+			assert_eq(end.x < hub.get_center().x, target == "base")
+			for k in path.size() - 1:
+				var d := path[k + 1] - path[k]
+				assert_true(is_zero_approx(d.x) or is_zero_approx(d.y), "%s, Stück %d" % [source, k])
+
+## Auf einer anderen Seite des Hubs sind sie fort und kehren mit ihrem Stand zurück.
+func test_the_counters_leave_with_the_home_page() -> void:
+	var ts := _table()
+	ts.update_pit_score(120, 6)
+	var page := Control.new()
+	page.visible = false
+	ts.hub.attach_panel(page)
+	page.visible = true
+	await wait_frames(2)
+	assert_false(ts.counter_layer.visible)
+	page.visible = false
+	await wait_frames(2)
+	assert_true(ts.counter_layer.visible)
+	assert_eq(ts.base_counter.value, 120.0)
+
+func test_the_bar_well_opens_and_closes_its_hole() -> void:
+	var ts := _table()
+	ts.set_bar_well(true)
+	assert_eq(ts.pit_rect(TableScreen.PIT_BAR), ts.stage_bars.well_rect())
+	ts.clear_lift_pits()
+	assert_true(ts.pit_open(TableScreen.PIT_BAR), "ein Möbel bleibt offen")
+	ts.set_bar_well(false)
+	assert_false(ts.pit_open(TableScreen.PIT_BAR))

@@ -47,7 +47,7 @@ func test_gallows_reprieve_lowers_the_open_goals() -> void:
 	assert_eq(run.stage.goal, 1000, "das Maß eines Abschnitts bleibt")
 	Drive.assign(run, Stage.CENTER, 299.0)
 	assert_eq(int(run.stage.bars[Stage.CENTER]["filled"]), 0)
-	run.stage.set_kinds([{"kind": PotPrize.ITEM_MONEY, "big": false, "money": 0}, {}, {}] as Array[Dictionary])
+	run.stage.set_kinds([{"kind": PotPrize.ITEM_MONEY, "big": false, "count": 1}, {}, {}] as Array[Dictionary])
 	var r: Dictionary = {}
 	while (r.get("eased", []) as Array).is_empty() and run.stage_fumbles < 9:
 		r = run.book_fumble(false)  # der nächste Fumble nähme das Stück wieder
@@ -57,7 +57,7 @@ func test_gallows_reprieve_lowers_the_open_goals() -> void:
 func test_the_reprieve_can_reach_the_goal_with_the_last_hand() -> void:
 	run.owned_charms.append(Charm.gallows_reprieve())
 	Drive.begin(run)
-	run.stage.set_kinds([{}, {}, {"kind": PotPrize.ITEM_STAMP, "big": true, "money": 20}] as Array[Dictionary])
+	run.stage.set_kinds([{}, {}, {"kind": PotPrize.ITEM_STAMP, "big": true, "count": 2}] as Array[Dictionary])
 	run.stage.assign(Stage.CENTER, float(run.stage.bars[Stage.CENTER]["goal"]) - 1.0)
 	run.block_uses.fill(0)
 	run.block_uses[0] = 1

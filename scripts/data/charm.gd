@@ -646,7 +646,7 @@ static func cash_discount() -> Charm:
 	return _make(CASH_DISCOUNT, "Rabattmarke", "Charms kosten 40 % weniger.")
 
 static func high_flyer() -> Charm:
-	return _make(HIGH_FLYER, "Überflieger", "+$5 je gefülltem Abschnitt.")
+	return _make(HIGH_FLYER, "Überflieger", "+$5 je vollem Abschnitt. Ein voller Seitenbalken zählt als einer.")
 
 # --- Materialien (Seiten) ---
 

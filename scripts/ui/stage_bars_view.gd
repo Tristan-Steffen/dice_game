@@ -1,54 +1,60 @@
 class_name StageBarsView
 extends Control
 ## Die DREI endlosen BALKEN der Etappe über der Grube, ein Fenster über drei gleich hohen Rahmen; der mittlere ist
-## so breit wie der Hub und trägt an den Flanken BASIS und MULT (PitScoreView des TableScreen).
-## Jeder zeigt seine Abschnitte und die Marken seiner Regeln, die Mitte je Abschnitt dazu die Art der Beute; was es
-## wurde, steht dort erst, wenn es verdient ist. Ist eine neue Regel fällig, liegen auf dem Balken zwei Tasten.
-## Malt nur GameRun.stage_state() und die Vorschau (StageText) je Balken.
+## so breit wie der Hub. Die Seiten sind je EIN durchgehender Balken, darunter Regel-Marken und Fußzeile. Die Mitte zeigt
+## ihre Abschnitte und darunter die WANNE: dort liegt die Beute als Körper, gemalt wird in ihr nichts. Ist eine neue
+## Regel fällig, liegen auf dem Balken zwei Tasten. Malt nur GameRun.stage_state() und die Vorschau (StageText) je Balken.
 
 signal bar_chosen(index: int)
 signal rule_chosen(bar: int, option: int)
 
 ## Grundriß in Welt-Einheiten.
-const FRAME_HIGH := 6.03
+const FRAME_HIGH := 7.0
 const SIDE_WIDE := 21.33
 const FRAME_GAP := 1.07
 ## Luft zwischen den Rahmen und dem Loch der Grube.
 const PIT_AIR := 2.4
 const BAR_WIDE := 18.67
-const COUNTER_INSET := 2.35
+## Luft neben dem mittleren Balken: er nimmt sonst die ganze Rahmenbreite.
+const CENTER_PAD := 0.85
 
 ## Zeichenmaße in Pixeln eines Rahmens der Höhe DRAW_HIGH.
-const DRAW_HIGH := 226.0
+const DRAW_HIGH := 262.0
 const TITLE_Y := 46.0
 const TITLE_FONT := 38
 const NUMBER_FONT := 42
-const BAR_Y := 60.0
-const BAR_HIGH := 56.0
+const TITLE_AIR := 24.0
+const BAR_Y := 62.0
+const BAR_HIGH := 72.0
 const SEGMENT_GAP := 10.0
 const FILL_INSET := 7.0
 const LABEL_FONT := 32
-const MARK_Y := 124.0
-const MARK_HIGH := 50.0
+const MARK_Y := 146.0
+const MARK_HIGH := 54.0
 const MARK_FONT := 36
 const MARK_GAP := 12.0
-const NO_RULE_Y := 158.0
-const FOOT_Y := 211.0
+const NO_RULE_Y := 184.0
+const FOOT_Y := 238.0
 const FOOT_FONT := 34
-## Die Mitte ist enger: unter ihren Abschnitten stehen die Arten, darunter die Marken.
-const CENTER_BAR_Y := 54.0
-const CENTER_BAR_HIGH := 42.0
-const KIND_Y := 125.0
-const KIND_FONT := 32
-## Kleiner wird eine Art nicht; dann weicht der Name der Art, und ab CROWDED Abschnitten nennt sich nur der nächste.
-const KIND_FONT_MIN := 24
-const CROWDED := 7
-const CENTER_MARK_Y := 135.0
-const CENTER_MARK_HIGH := 38.0
-const CENTER_MARK_FONT := 30
-const OPTION_Y := 62.0
-const OPTION_HIGH := 104.0
+const CENTER_BAR_Y := 60.0
+const CENTER_BAR_HIGH := 46.0
+## Die Marken der Mitte stehen zwischen Titel und Zahl.
+const CENTER_MARK_Y := 12.0
+const CENTER_MARK_HIGH := 40.0
+const CENTER_MARK_FONT := 32
+## Kleiner wird ihr Wort nicht; dann bleibt nur das Zeichen der Gruppe.
+const CENTER_MARK_FONT_MIN := 22
+## Die Vorschau der liegenden Hand steht quer über den Abschnitten.
+const OFFER_FONT := 38
+## Die Wanne der Mitte: 3,33 Welt-Einheiten hoch.
+const WELL_Y := 119.0
+const WELL_HIGH := 125.0
+const WELL_RADIUS := 14.0
+const WELL_RIM := 4.0
+const OPTION_Y := 66.0
+const OPTION_HIGH := 128.0
 const OUTLINE := 8
+const OFFER_GROUND := Color(0.03, 0.03, 0.07, 0.9)
 const HATCH_STEP := 24.0
 const HATCH_SLANT := 16.0
 
@@ -90,27 +96,23 @@ var _offered := false
 var _drawn: Array[float] = [0.0, 0.0, 0.0]
 ## Der Stand, den ein eben voll gewordener Balken noch zeigt, bevor er neu beginnt ({} = den gebuchten).
 var _passing: Array[Dictionary] = [{}, {}, {}]
+## Ein voller Balken bleibt voll stehen, bis settle_hard: seine Beute ist noch unterwegs.
+var hold_full := false
 var _flash: Array[float] = [0.0, 0.0, 0.0]
-## Stücke, deren Licht noch unterwegs ist: ihr Abschnitt nennt nur die Art.
-var _held: Array = []
 var _fill_tween: Tween
 var _flash_tween: Tween
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-## Rein: Rahmen und Zähler-Mitten aus dem Loch der Grube, der Breite des Hubs und dem Maßstab.
-static func layout(pit: Rect2, hub_width: float, ppw: float) -> Dictionary:
+## Rein: die drei Rahmen aus dem Loch der Grube, der Breite des Hubs und dem Maßstab.
+static func layout(pit: Rect2, hub_width: float, ppw: float) -> Array[Rect2]:
 	var high := FRAME_HIGH * ppw
 	var top := pit.position.y - PIT_AIR * ppw - high
-	var cx := pit.get_center().x
-	var mid := Rect2(cx - hub_width * 0.5, top, hub_width, high)
+	var mid := Rect2(pit.get_center().x - hub_width * 0.5, top, hub_width, high)
 	var side := Vector2(SIDE_WIDE * ppw, high)
 	var gap := FRAME_GAP * ppw
-	var row := Vector2(0.0, high * 0.55)
-	return {"frames": [Rect2(Vector2(mid.position.x - gap - side.x, top), side), mid, Rect2(Vector2(mid.end.x + gap, top), side)],
-		"base": mid.position + row + Vector2(COUNTER_INSET * ppw, 0.0),
-		"mult": Vector2(mid.end.x, top) + row - Vector2(COUNTER_INSET * ppw, 0.0)}
+	return [Rect2(Vector2(mid.position.x - gap - side.x, top), side), mid, Rect2(Vector2(mid.end.x + gap, top), side)]
 
 func place(rects: Array) -> void:
 	frames.assign(rects)
@@ -165,6 +167,8 @@ func _aim(i: int) -> float:
 	return float(_passing[i]["bars"][i]["goal"]) if not _passing[i].is_empty() else target_points(_state, i)
 
 func _begin_anew() -> void:
+	if hold_full:
+		return
 	for i in _drawn.size():
 		if not _passing[i].is_empty():
 			_passing[i] = {}
@@ -172,19 +176,13 @@ func _begin_anew() -> void:
 	queue_redraw()
 
 func settle_hard() -> void:
+	hold_full = false
 	_kill(_fill_tween)
 	_kill(_flash_tween)
 	for i in _drawn.size():
 		_passing[i] = {}
 		_drawn[i] = target_points(_state, i)
 		_flash[i] = 0.0
-	queue_redraw()
-
-## Der EINE Schreiber der Stücke, die noch nicht gefallen sind.
-func hold(items: Array) -> void:
-	if items == _held:
-		return
-	_held = items.duplicate()
 	queue_redraw()
 
 ## Ein Doppel fällt: Balken i blitzt auf.
@@ -200,12 +198,46 @@ func flash_bar(i: int) -> void:
 
 ## Mitte des Abschnitts k in Koordinaten des Elternteils; parts > 0 = so viele hatte der eben volle Durchgang.
 func section_center(i: int, k: int, parts := 0) -> Vector2:
-	var frame := frames[i]
-	var u := frame.size.y / DRAW_HIGH
-	var wide := _bar_wide(frame)
-	var count := maxi(parts if parts > 0 else int(model(i)["parts"]), 1)
-	var top := CENTER_BAR_Y + CENTER_BAR_HIGH * 0.5 if i == Stage.CENTER else BAR_Y + BAR_HIGH * 0.5
-	return Vector2(frame.get_center().x + ((k + 0.5) / count - 0.5) * wide, frame.position.y + top * u)
+	return section_rects(i, parts if parts > 0 else int(model(i)["parts"]))[k].get_center()
+
+## Die gemalten Teile von Balken i in Koordinaten des Elternteils; die Seiten haben einen.
+func section_rects(i: int, parts: int) -> Array[Rect2]:
+	var u := _unit(i)
+	var bar := Rect2(_bar_left(i), frames[i].position.y + (CENTER_BAR_Y if i == Stage.CENTER else BAR_Y) * u,
+		_bar_wide(i), (CENTER_BAR_HIGH if i == Stage.CENTER else BAR_HIGH) * u)
+	return _split(bar, parts, SEGMENT_GAP * u)
+
+static func _split(area: Rect2, parts: int, gap: float) -> Array[Rect2]:
+	var count := maxi(parts, 1)
+	var wide := (area.size.x - gap * (count - 1)) / count
+	var out: Array[Rect2] = []
+	for k in count:
+		out.append(Rect2(area.position.x + k * (wide + gap), area.position.y, wide, area.size.y))
+	return out
+
+# --- Die Wanne ----------------------------------------------------------------------
+
+## Das Loch unter den Abschnitten der Mitte in Koordinaten des Elternteils, fest nach place.
+func well_rect() -> Rect2:
+	if frames.size() <= Stage.CENTER:
+		return Rect2()
+	var u := _unit(Stage.CENTER)
+	return Rect2(_bar_left(Stage.CENTER), frames[Stage.CENTER].position.y + WELL_Y * u, _bar_wide(Stage.CENTER), WELL_HIGH * u)
+
+func well_radius() -> float:
+	return WELL_RADIUS * _unit(Stage.CENTER) if frames.size() > Stage.CENTER else 0.0
+
+## Der Platz je Abschnitt darin, genau unter ihm.
+func well_cells(parts: int) -> Array[Rect2]:
+	return _split(well_rect(), parts, SEGMENT_GAP * _unit(Stage.CENTER))
+
+## Offen, solange die Mitte Abschnitte zeigt: nicht im Laden und nicht bei ihrer Regelwahl.
+func well_open() -> bool:
+	return passing(Stage.CENTER) or mode_of(_state, Stage.CENTER) == MODE_BAR
+
+## Der Stand, dessen Beute in der Wanne liegt: der gezeigte Durchgang, nicht der gebuchte.
+func well_state() -> Dictionary:
+	return _passing[Stage.CENTER] if passing(Stage.CENTER) else _state
 
 func filling() -> bool:
 	return _fill_tween != null and _fill_tween.is_valid() and _fill_tween.is_running()
@@ -247,31 +279,22 @@ func frame_at(pixel: Vector2) -> int:
 				return i
 	return -1
 
-## Was unter dem Display-Pixel steht: Vector2i(Balken, Teil), Teil = Abschnitt, StageText.PART_RULE + k = Marke k,
-## StageText.PART_FOOT = der Fuß; NOTHING = nichts.
+## Was unter dem Display-Pixel steht: Vector2i(Balken, Teil), Teil = Abschnitt (an der Mitte auch sein Platz in der
+## Wanne, an den Seiten immer 0), StageText.PART_RULE + k = Marke k; NOTHING = nichts.
 func part_at(pixel: Vector2) -> Vector2i:
 	var i := frame_at(pixel)
-	var mode := mode_of(_state, i) if i >= 0 else MODE_OFF
-	if mode == MODE_OFF or mode == MODE_CHOICE:
+	if i < 0 or passing(i) or mode_of(_state, i) != MODE_BAR:
 		return NOTHING
-	var frame := frames[i]
-	var u := frame.size.y / DRAW_HIGH
-	var y := (pixel.y - frame.position.y) / u
-	var center := i == Stage.CENTER
-	var mark_y := CENTER_MARK_Y if center else MARK_Y
-	if y > mark_y + (CENTER_MARK_HIGH if center else MARK_HIGH) + 4.0:
-		return Vector2i(i, StageText.PART_FOOT)
-	var m := model(i)
-	if y >= mark_y - 4.0 and not (m["marks"] as Array).is_empty():
-		var places := mark_rects(m["marks"], frame.get_center().x, frame.position.y, u, center)
-		for k in places.size():
-			if places[k].grow(MARK_GAP * 0.5 * u).has_point(pixel):
-				return Vector2i(i, StageText.PART_RULE + k)
+	var places := mark_rects(i)
+	for k in places.size():
+		if places[k].grow(MARK_GAP * 0.5 * _unit(i)).has_point(pixel):
+			return Vector2i(i, StageText.PART_RULE + k)
+	if i != Stage.CENTER:
+		return Vector2i(i, 0)
+	var area := well_rect().expand(section_rects(i, 1)[0].position)
+	if not area.has_point(pixel):
 		return NOTHING
-	var x := (pixel.x - frame.get_center().x) / _bar_wide(frame) + 0.5
-	if x < 0.0 or x >= 1.0 or y < (CENTER_BAR_Y if center else BAR_Y):
-		return NOTHING
-	return Vector2i(i, int(x * int(m["parts"])))
+	return Vector2i(i, int((pixel.x - area.position.x) / area.size.x * int(model(i)["parts"])))
 
 func set_hovered(i: int) -> void:
 	var next := i if i >= 0 and i < _previews.size() and not _previews[i].is_empty() else -1
@@ -288,9 +311,9 @@ func hovered() -> int:
 ## Rechtecke der beiden Tasten auf Balken i, in Koordinaten des Elternteils.
 func option_rects(i: int) -> Array[Rect2]:
 	var frame := frames[i]
-	var u := frame.size.y / DRAW_HIGH
-	var wide := _bar_wide(frame)
-	var x := frame.get_center().x - wide * 0.5
+	var u := _unit(i)
+	var wide := _bar_wide(i)
+	var x := _bar_left(i)
 	var out: Array[Rect2] = []
 	for k in 2:
 		out.append(Rect2(x + k * (wide * 0.5 + 6.0 * u), frame.position.y + OPTION_Y * u, wide * 0.5 - 6.0 * u, OPTION_HIGH * u))
@@ -343,12 +366,13 @@ static func mode_of(state: Dictionary, i: int) -> String:
 static func target_points(state: Dictionary, i: int) -> float:
 	return float(state["bars"][i]["points"]) if mode_of(state, i) != MODE_OFF else 0.0
 
-## Was Balken i zeigt: {mode, title, number, points, goal, parts, gain (Vorschau), bad, labels (Mitte: [{texts (vom
-## genauen Wort zum groben), tint, paid, shattered, more, money}]), plain (Zeile ohne Marken), marks: [{group, text, broken}], options: [{group, name, text}], foot: [Text, Farbe]}.
-static func bar_model(state: Dictionary, i: int, preview := {}, held: Array = []) -> Dictionary:
+## Was Balken i zeigt: {mode, title, number, points, goal, parts, gain (Vorschau), bad, plain (Zeile ohne Marken),
+## marks: [{group, text, broken}], options: [{group, name, text}], foot: [Text, Farbe]}. An der Mitte ist foot nur die
+## Vorschau bzw. die Frage der Regelwahl.
+static func bar_model(state: Dictionary, i: int, preview := {}) -> Dictionary:
 	var mode := mode_of(state, i)
 	var out := {"mode": mode, "title": StageText.BAR_NAMES[i].to_upper(), "number": "", "points": 0.0, "goal": 1.0,
-		"parts": Stage.START_SECTIONS[i], "gain": 0.0, "bad": false, "labels": [], "plain": "", "marks": [], "options": [], "foot": ["", MUTED]}
+		"parts": Stage.START_SECTIONS[i], "gain": 0.0, "bad": false, "plain": "", "marks": [], "options": [], "foot": ["", MUTED]}
 	if mode == MODE_OFF:
 		return out
 	var bar: Dictionary = state["bars"][i]
@@ -377,181 +401,196 @@ static func bar_model(state: Dictionary, i: int, preview := {}, held: Array = []
 			and String(rule["group"]) in [BarRule.GROUP_PIPS, BarRule.GROUP_COMBO])
 		out["marks"].append({"group": rule["group"], "text": StageText.rule_mark(rule), "broken": guilty})
 	if i != Stage.CENTER and (bar["rules"] as Array).is_empty():
-		out["plain"] = StageText.next_text(bar)
-	for slot: Dictionary in bar["kinds"]:
-		out["labels"].append(kind_label(slot, held))
-	return out
-
-## Die Beschriftung eines Abschnitts der Mitte: vor dem Verdienen nur die Art, danach das wertvollste Stück.
-static func kind_label(slot: Dictionary, held: Array = []) -> Dictionary:
-	var out := {"texts": [String(slot["label"])], "tint": INK, "paid": bool(slot["paid"]), "shattered": false, "more": 0,
-		"money": int(slot["money"])}
-	if (slot["earned"] as Array).any(func(piece: Dictionary) -> bool: return piece["item"] in held):
-		return out
-	var best := {}
-	var whole := 0
-	for piece: Dictionary in slot["earned"]:
-		if bool(piece["shattered"]):
-			continue
-		whole += 1
-		if best.is_empty() or int(piece["tier"]) > int(best["tier"]):
-			best = piece
-	if (slot["earned"] as Array).is_empty():
-		return out
-	out["money"] = 0
-	if best.is_empty():
-		best = slot["earned"][0]
-		out["shattered"] = true
-	out["more"] = maxi(whole - 1, 0)
-	out["tint"] = StageText.piece_tint(best, INK)
-	out["texts"] = [StageText.piece_name(best), String(PotPrize.KIND_NAMES[best["piece"]])]
+		out["plain"] = StageText.NO_RULE
 	return out
 
 func model(i: int) -> Dictionary:
-	return bar_model(_state, i, _previews[i], _held)
+	return bar_model(_state, i, _previews[i])
 
 # --- Bild -------------------------------------------------------------------------
 
 func _draw() -> void:
 	for i in frames.size():
-		_draw_bar(i, Rect2(frames[i].position - position, frames[i].size))
+		_draw_bar(i)
 
-static func _bar_wide(frame: Rect2) -> float:
-	return BAR_WIDE / FRAME_HIGH * frame.size.y
+func _unit(i: int) -> float:
+	return frames[i].size.y / DRAW_HIGH
 
-func _draw_bar(i: int, frame: Rect2) -> void:
-	var m := bar_model(_passing[i], i) if passing(i) else model(i)
-	var u := frame.size.y / DRAW_HIGH
+func _bar_wide(i: int) -> float:
+	var ppw := frames[i].size.y / FRAME_HIGH
+	return frames[i].size.x - CENTER_PAD * 2.0 * ppw if i == Stage.CENTER else BAR_WIDE * ppw
+
+func _bar_left(i: int) -> float:
+	return frames[i].get_center().x - _bar_wide(i) * 0.5
+
+## Aus Koordinaten des Elternteils in die eigenen.
+func _own(rect: Rect2) -> Rect2:
+	return Rect2(rect.position - position, rect.size)
+
+func _shown_model(i: int) -> Dictionary:
+	return bar_model(_passing[i], i) if passing(i) else model(i)
+
+func _draw_bar(i: int) -> void:
+	var m := _shown_model(i)
+	var u := _unit(i)
+	var center := i == Stage.CENTER
 	var mode: String = m["mode"]
 	var off := mode == MODE_OFF
-	var secured := i == Stage.CENTER and bool(_state.get("secured", false)) and not passing(i)
-	draw_rect(frame, GROUND_OFF if off else GROUND)
+	var secured := center and bool(_state.get("secured", false)) and not passing(i)
+	draw_rect(_own(frames[i]), GROUND_OFF if off else GROUND)
 	var main := DARK if off else CYAN
-	var wide := _bar_wide(frame)
-	var mid := frame.get_center().x
-	var x := mid - wide * 0.5
-	var y := frame.position.y
+	var wide := _bar_wide(i)
+	var x := _bar_left(i) - position.x
+	var y := frames[i].position.y - position.y
 	var number: String = m["number"]
-	var goal := float(m["goal"])
-	var shown := minf(_drawn[i], goal)
+	var shown := minf(_drawn[i], float(m["goal"]))
 	if passing(i):
-		number = "%s / %s" % [StageText.points(shown), StageText.points(goal)]
+		number = "%s / %s" % [StageText.points(shown), StageText.points(float(m["goal"]))]
 	var number_wide := _wide(number, int(NUMBER_FONT * u))
-	_text(Vector2(x, y + TITLE_Y * u), m["title"], int(TITLE_FONT * u), GREEN if secured else main, 0, wide - number_wide - 24.0 * u)
+	_text(Vector2(x, y + TITLE_Y * u), m["title"], int(TITLE_FONT * u), GREEN if secured else main, 0, wide - number_wide - TITLE_AIR * u)
 	_text(Vector2(x + wide, y + TITLE_Y * u), number, int(NUMBER_FONT * u), GOLD if mode == MODE_CHOICE else INK, 2, wide * 0.6)
+	if center:
+		_draw_well_rim(u, mode)
 	if mode == MODE_CHOICE:
 		_draw_options(i, m["options"], u)
 	else:
-		_draw_wells(i, m, Rect2(x, y, wide, frame.size.y), u, main, shown)
-		_draw_marks(m, mid, y, wide, u, i == Stage.CENTER)
-	_text(Vector2(mid, y + FOOT_Y * u), m["foot"][0], int(FOOT_FONT * u), m["foot"][1], 1, wide)
+		_draw_sections(i, m, u, main, shown)
+		_draw_marks(i, m, u)
+	if center and mode == MODE_BAR:
+		_draw_offer(m["foot"], u)
+		return
+	_text(Vector2(x + wide * 0.5, y + FOOT_Y * u), m["foot"][0], int(FOOT_FONT * u), m["foot"][1], 1, wide)
 
-func _draw_wells(i: int, m: Dictionary, area: Rect2, u: float, main: Color, shown: float) -> void:
+## Der Text der liegenden Hand quer über den Abschnitten, auf dunklem Grund: die Schraffur läge sonst in der Schrift.
+func _draw_offer(foot: Array, u: float) -> void:
+	if String(foot[0]) == "":
+		return
+	var row := _own(section_rects(Stage.CENTER, 1)[0])
+	var font := int(OFFER_FONT * u)
+	var mid := row.get_center()
+	var wide := minf(_wide(foot[0], font) + 44.0 * u, row.size.x)
+	draw_rect(Rect2(mid.x - wide * 0.5, row.position.y, wide, row.size.y), OFFER_GROUND)
+	_text(mid + Vector2(0.0, font * 0.36), foot[0], font, foot[1], 1, wide - 24.0 * u)
+
+## Der dünne Saum AUSSEN um die Wanne: in ihr liegen Körper.
+func _draw_well_rim(u: float, mode: String) -> void:
+	if mode == MODE_CHOICE:
+		return
+	var rim := StyleBoxFlat.new()
+	rim.draw_center = false
+	rim.border_color = DARK.darkened(0.3) if mode == MODE_OFF else CYAN.darkened(0.25)
+	rim.set_border_width_all(maxi(1, roundi((WELL_RIM - 1.0) * u)))
+	rim.set_corner_radius_all(roundi((WELL_RADIUS + WELL_RIM) * u))
+	draw_style_box(rim, _own(well_rect()).grow(WELL_RIM * u))
+
+func _draw_sections(i: int, m: Dictionary, u: float, main: Color, shown: float) -> void:
 	var parts: int = m["parts"]
-	var center := i == Stage.CENTER
-	var labels: Array = m["labels"]
-	var next := labels.find_custom(func(label: Dictionary) -> bool: return not label["paid"])
-	var goal := float(m["goal"])
-	var gap := (SEGMENT_GAP if parts <= 6 else SEGMENT_GAP * 0.6) * u
-	var part_wide := (area.size.x - gap * (parts - 1)) / parts
 	var pick := _hovered == i
 	var edge := main
 	if pick:
 		edge = RED if m["bad"] else GOLD
 	elif _offered and not _previews[i].is_empty() and not m["bad"]:
 		edge = GOLD.lerp(main, 0.35)
-	var span := goal / parts
+	var span := float(m["goal"]) / parts
+	var places := section_rects(i, parts)
 	for k in parts:
-		var well := Rect2(area.position.x + k * (part_wide + gap), area.position.y + (CENTER_BAR_Y if center else BAR_Y) * u,
-			part_wide, (CENTER_BAR_HIGH if center else BAR_HIGH) * u)
-		_well(well, edge, int((6.0 if pick else 3.0) * u), int(9.0 * u))
+		var well := _own(places[k])
+		_plate(well, WELL, edge, (6.0 if pick else 3.0) * u, 9.0 * u)
 		if m["mode"] == MODE_OFF:
 			continue
 		var inner := well.grow(-FILL_INSET * u)
-		var lo := span * k
-		var share := clampf((shown - lo) / span, 0.0, 1.0)
-		var tint: Color = SEGMENT_FILLS[k % SEGMENT_FILLS.size()]
-		if share >= 1.0:
-			tint = tint * 1.2
-		tint = tint.lerp(Color(2.2, 2.2, 2.0), _flash[i] * 0.7)
+		var share := clampf((shown - span * k) / span, 0.0, 1.0)
 		if share > 0.0:
-			draw_rect(Rect2(inner.position, Vector2(inner.size.x * share, inner.size.y)), tint)
-		var reach := clampf((shown + float(m["gain"]) - lo) / span, 0.0, 1.0)
+			_fill(i, k, inner, share)
+		var reach := clampf((shown + float(m["gain"]) - span * k) / span, 0.0, 1.0)
 		if reach > share:
 			_ghost(Rect2(inner.position + Vector2(inner.size.x * share, 0.0),
 				Vector2(inner.size.x * (reach - share), inner.size.y)), u, m["bad"])
-		if k >= labels.size():
-			continue
-		if int(labels[k]["money"]) > 0:
-			_text(Vector2(well.get_center().x, well.position.y + 34.0 * u), "+$%d" % int(labels[k]["money"]), int(KIND_FONT * u),
-				CasinoStyle.MONEY, 1, part_wide - 12.0 * u)
-		var at := Vector2(well.get_center().x, area.position.y + KIND_Y * u)
-		if parts < CROWDED:
-			_label(labels[k], at, part_wide + gap - 6.0 * u, u)
-		elif k == next:
-			var half := area.size.x * 0.12
-			at.x = clampf(at.x, area.position.x + half, area.end.x - half)
-			_label(labels[k], at, half * 2.0, u)
-		elif labels[k]["paid"]:
-			draw_circle(at - Vector2(0.0, 9.0 * u), 7.0 * u, labels[k]["tint"])
 
-## Was der Abschnitt gibt bzw. gab: das genaueste Wort, das lesbar paßt; zerstört durchgestrichen.
-func _label(label: Dictionary, at: Vector2, room: float, u: float) -> void:
-	var lost: bool = label["shattered"]
-	var ink: Color = MUTED.darkened(0.25) if lost else label["tint"]
-	var tail := " +%d" % int(label["more"]) if int(label["more"]) > 0 else ""
-	var texts: Array = label["texts"]
-	var text := String(texts.back()) + tail
-	for word: String in texts:
-		if _wide(word + tail, int(KIND_FONT_MIN * u)) <= room:
-			text = word + tail
+## Ein Abschnitt der Mitte trägt EINE Farbe, der durchgehende Balken läuft von Cyan nach Gold.
+func _fill(i: int, k: int, inner: Rect2, share: float) -> void:
+	var gain := 1.2 if share >= 1.0 else 1.0
+	if i == Stage.CENTER:
+		draw_rect(Rect2(inner.position, Vector2(inner.size.x * share, inner.size.y)), _lit(SEGMENT_FILLS[k % SEGMENT_FILLS.size()] * gain, i))
+		return
+	var last := SEGMENT_FILLS.size() - 1
+	for n in last:
+		var from := float(n) / last
+		if from >= share:
 			break
-	var used := _text(at, text, int(KIND_FONT * u), ink, 1, room)
-	if lost:
-		draw_line(at + Vector2(-used * 0.5 - 4.0 * u, -10.0 * u), at + Vector2(used * 0.5 + 4.0 * u, -10.0 * u), RED, 4.0 * u)
+		var to := minf(float(n + 1) / last, share)
+		var a := _lit(SEGMENT_FILLS[n] * gain, i)
+		var b := _lit(SEGMENT_FILLS[n].lerp(SEGMENT_FILLS[n + 1], (to - from) * last) * gain, i)
+		var box := Rect2(inner.position + Vector2(inner.size.x * from, 0.0), Vector2(inner.size.x * (to - from), inner.size.y))
+		draw_polygon(PackedVector2Array([box.position, Vector2(box.end.x, box.position.y), box.end, Vector2(box.position.x, box.end.y)]),
+			PackedColorArray([a, b, b, a]))
 
-## Plätze der Regel-Marken in einer Zeile, mittig; zu viele rücken zusammen.
-func mark_rects(marks: Array, mid: float, top: float, u: float, center := false) -> Array[Rect2]:
-	var font := CENTER_MARK_FONT if center else MARK_FONT
-	var high := CENTER_MARK_HIGH if center else MARK_HIGH
+func _lit(tint: Color, i: int) -> Color:
+	return tint.lerp(Color(2.2, 2.2, 2.0), _flash[i] * 0.7)
+
+## Plätze der Regel-Marken von Balken i in Koordinaten des Elternteils, in einer Zeile und mittig; zu viele rücken
+## zusammen. An der Mitte teilen sie sich die Titelzeile mit Titel und Zahl.
+func mark_rects(i: int) -> Array[Rect2]:
+	var m := _shown_model(i)
+	var marks: Array = m["marks"]
+	var out: Array[Rect2] = []
+	if marks.is_empty():
+		return out
+	var u := _unit(i)
+	var center := i == Stage.CENTER
+	var left := _bar_left(i)
+	var room := _bar_wide(i)
+	if center:
+		var title := _wide(m["title"], int(TITLE_FONT * u)) + TITLE_AIR * u
+		# Am Ziel gemessen steht die Zeile ruhig, während die Punkte laufen.
+		var full := StageText.points(float(m["goal"]))
+		room -= title + _wide("%s / %s" % [full, full], int(NUMBER_FONT * u)) + TITLE_AIR * u
+		left += title
 	var widths: Array[float] = []
 	var total := 0.0
 	for mark: Dictionary in marks:
-		widths.append(_wide(mark["text"], int(font * u)) + 78.0 * u)
+		widths.append(_wide(mark["text"], int((CENTER_MARK_FONT if center else MARK_FONT) * u)) + 78.0 * u)
 		total += widths.back()
 	var gap := MARK_GAP * u
-	var shrink := minf(1.0, (BAR_WIDE / FRAME_HIGH * DRAW_HIGH * u - gap * (marks.size() - 1)) / maxf(total, 1.0))
-	var x := mid - (total * shrink + gap * (marks.size() - 1)) * 0.5
-	var out: Array[Rect2] = []
+	var free := room - gap * (marks.size() - 1)
+	var shrink := minf(1.0, free / maxf(total, 1.0))
+	var x := left + (free - total * shrink) * 0.5
 	for wide in widths:
-		out.append(Rect2(x, top + (CENTER_MARK_Y if center else MARK_Y) * u, wide * shrink, high * u))
+		out.append(Rect2(x, frames[i].position.y + (CENTER_MARK_Y if center else MARK_Y) * u, wide * shrink,
+			(CENTER_MARK_HIGH if center else MARK_HIGH) * u))
 		x += wide * shrink + gap
 	return out
 
-func _draw_marks(m: Dictionary, mid: float, top: float, wide: float, u: float, center: bool) -> void:
+func _draw_marks(i: int, m: Dictionary, u: float) -> void:
+	var center := i == Stage.CENTER
 	var font := int((CENTER_MARK_FONT if center else MARK_FONT) * u)
-	var glyph := 26.0 if center else 32.0
+	var glyph := (26.0 if center else 32.0) * u
 	var marks: Array = m["marks"]
 	if marks.is_empty():
-		_text(Vector2(mid, top + NO_RULE_Y * u), m["plain"], int(LABEL_FONT * u), MUTED, 1, wide)
+		_text(Vector2(frames[i].get_center().x - position.x, frames[i].position.y - position.y + NO_RULE_Y * u), m["plain"],
+			int(LABEL_FONT * u), MUTED, 1, _bar_wide(i))
 		return
-	var places := mark_rects(marks, mid, top, u, center)
+	var places := mark_rects(i)
 	for k in marks.size():
 		var broken: bool = marks[k]["broken"]
 		var tint := RuleGlyph.BROKEN if broken else RuleGlyph.TINT
-		var box := places[k]
-		var pad := box.size.x - _wide(marks[k]["text"], font)
-		var tight := clampf(pad / (78.0 * u), 0.6, 1.0)
+		var box := _own(places[k])
+		var text: String = marks[k]["text"]
 		_plate(box, Color(0.24, 0.05, 0.07) if broken else Color(0.12, 0.06, 0.09), tint, 3.0 * u, 10.0 * u)
-		RuleGlyph.draw(self, marks[k]["group"], box.position + Vector2(13.0 * tight * u, (box.size.y - glyph * u) * 0.5), glyph * u, tint)
-		var from := (13.0 * tight + glyph + 13.0 * tight) * u
-		_text(box.position + Vector2(from, box.size.y * 0.5 + font * 0.36), marks[k]["text"], font, tint if broken else INK, 0,
-			box.size.x - from - 8.0 * u)
+		var tight := clampf((box.size.x - _wide(text, font)) / (78.0 * u), 0.6, 1.0)
+		var from := 26.0 * tight * u + glyph
+		var room := box.size.x - from - 8.0 * u
+		if center and _wide(text, int(CENTER_MARK_FONT_MIN * u)) > room:
+			from = (box.size.x - glyph) * 0.5 + glyph
+			text = ""
+		RuleGlyph.draw(self, marks[k]["group"], box.position + Vector2(from - glyph - (13.0 * tight * u if text != "" else 0.0),
+			(box.size.y - glyph) * 0.5), glyph, tint)
+		_text(box.position + Vector2(from, box.size.y * 0.5 + font * 0.36), text, font, tint if broken else INK, 0, room)
 
 func _draw_options(i: int, options: Array, u: float) -> void:
 	var places := option_rects(i)
 	for k in mini(options.size(), places.size()):
-		var box := Rect2(places[k].position - position, places[k].size)
+		var box := _own(places[k])
 		var hot := _option == Vector2i(i, k)
 		var ink := GOLD if hot else INK
 		_plate(box, Color(0.16, 0.13, 0.03) if hot else Color(0.03, 0.03, 0.08), GOLD if hot else GOLD.darkened(0.35),
@@ -575,9 +614,6 @@ func _plate(rect: Rect2, fill: Color, edge: Color, width: float, radius: float) 
 
 func _wide(text: String, px: int) -> float:
 	return get_theme_default_font().get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
-
-func _well(rect: Rect2, edge: Color, width: int, radius: int) -> void:
-	_plate(rect, WELL, edge, width, radius)
 
 func _ghost(rect: Rect2, u: float, loss: bool) -> void:
 	draw_rect(rect, LOSS_GHOST if loss else GHOST)

@@ -29,7 +29,7 @@ signal stage_changed
 signal expansions_changed
 
 ## BLOCK_COUNT Blöcke zu BLOCK_SIZE, jeder spielt USES_PER_BLOCK Hände je Etappe.
-const BLOCK_COUNT := 4
+const BLOCK_COUNT := 5
 const POOL_SIZE := BLOCK_COUNT * BLOCK_SIZE
 const USES_PER_BLOCK := 2
 const START_MONEY := 25  # [U]
@@ -42,7 +42,7 @@ const SECRET_PROJECTOR_CHANCE := 0.15
 ## Statisch, damit Tests die Auslage festhalten können.
 static var secret_projector_chance := SECRET_PROJECTOR_CHANCE
 ## Erster Durchgang der Mitte in Etappe 1 und sein Wachstum je Etappe.
-const BASE_GOAL := 600
+const BASE_GOAL := 750
 const STAGE_GROWTH := 0.45  # [U]
 ## So oft muß die Mitte je Etappe voll werden, danach im Endlos-Modus. [U]
 const STAGE_QUOTAS: Array[int] = [1, 1, 2, 2, 3, 3]
@@ -1866,9 +1866,9 @@ func _bar_view(shown: Stage, i: int) -> Dictionary:
 			view["shattered"] = shown.is_running() and not pot.has_loot(piece["item"])
 			earned.append(view)
 		kinds.append({"kind": slot["kind"], "label": PotPrize.KIND_NAMES[slot["kind"]], "big": slot["big"],
-			"money": slot["money"], "paid": k < int(bar["filled"]), "earned": earned})
+			"count": slot["count"], "paid": k < int(bar["filled"]), "earned": earned})
 	return {"kind": BAR_KINDS[i], "points": float(bar["points"]), "goal": int(bar["goal"]),
-		"sections": int(bar["sections"]), "filled": int(bar["filled"]), "total": int(bar["total"]),
+		"units": int(bar["units"]), "sections": int(bar["sections"]), "filled": int(bar["filled"]), "total": int(bar["total"]),
 		"runs": int(bar["runs"]), "rules": _rule_views(bar["rules"], bar), "next": _rule_views(bar["next"], bar),
 		"choosing": shown.is_running() and bool(bar["choosing"]), "kinds": kinds}
 

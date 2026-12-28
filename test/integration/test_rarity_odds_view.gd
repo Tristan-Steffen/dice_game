@@ -52,7 +52,7 @@ func test_the_preview_shows_the_odds_after_the_hand() -> void:
 	assert_false(view.previews())
 	assert_eq(view.shown_text(0), "0,1 %")
 	_seat(view, 0, 0)
-	assert_false(view.previews(), "eine Hand ohne neuen Abschnitt ändert nichts")
+	assert_false(view.previews(), "eine Hand, die den Balken nicht füllt, ändert nichts")
 
 func test_a_fallen_piece_flashes_its_row() -> void:
 	var view := _view()

@@ -7,7 +7,7 @@ const PPW := 37.5
 
 func _view() -> StageBarsView:
 	var view: StageBarsView = add_child_autofree(StageBarsView.new())
-	view.place(StageBarsView.layout(PIT, 1068.0, PPW)["frames"])
+	view.place(StageBarsView.layout(PIT, 1068.0, PPW))
 	return view
 
 func _run(goal := 600) -> GameRun:
@@ -24,12 +24,11 @@ func _previews(run: GameRun, points := 100.0) -> Array:
 func _at(view: StageBarsView, i: int, share: float, y: float) -> Vector2:
 	var frame := view.frames[i]
 	var u := frame.size.y / StageBarsView.DRAW_HIGH
-	return Vector2(frame.get_center().x + (share - 0.5) * StageBarsView.BAR_WIDE / StageBarsView.FRAME_HIGH * frame.size.y,
-		frame.position.y + y * u)
+	var bar := view.section_rects(i, 1)[0]
+	return Vector2(bar.position.x + share * bar.size.x, frame.position.y + y * u)
 
 func test_three_frames_in_one_row_above_the_pit() -> void:
-	var plan := StageBarsView.layout(PIT, 1068.0, PPW)
-	var frames: Array = plan["frames"]
+	var frames := StageBarsView.layout(PIT, 1068.0, PPW)
 	assert_eq(frames.size(), 3)
 	for i in 3:
 		assert_eq(frames[i].position.y, frames[0].position.y)
@@ -39,40 +38,59 @@ func test_three_frames_in_one_row_above_the_pit() -> void:
 	assert_lt(frames[1].end.x, frames[2].position.x)
 	assert_almost_eq(frames[1].get_center().x, PIT.get_center().x, 0.01)
 	assert_almost_eq(frames[0].size.x, frames[2].size.x, 0.01, "die Flanken spiegeln sich")
-	var bar := StageBarsView.BAR_WIDE * PPW * 0.5
-	assert_lt((plan["base"] as Vector2).x, PIT.get_center().x - bar, "BASIS links neben dem Balken")
-	assert_gt((plan["mult"] as Vector2).x, PIT.get_center().x + bar)
 
 func _kinds(count: int) -> Array[Dictionary]:
+	var kinds := StageRewards.KIND_WEIGHTS.keys()
 	var out: Array[Dictionary] = []
 	for k in count:
-		out.append({"kind": StageRewards.SECTION_KINDS[k % StageRewards.SECTION_KINDS.size()], "big": k == count - 1,
-			"money": StageRewards.BIG_MONEY if k == count - 1 else 0})
+		out.append({"kind": kinds[k % kinds.size()], "big": k == count - 1, "count": 2 if k == count - 1 else 1})
 	return out
 
-## Vor dem Verdienen steht nur die Art, danach das Stück in seiner Farbe; zurückgehaltenes verrät nichts.
-func test_the_model_shows_kinds_and_what_became_of_them() -> void:
+func test_the_model_carries_state_and_preview() -> void:
 	var run := _run()
 	run.stage.set_kinds(_kinds(3))
-	var item := PotPrize.money_piece(Pack.RARITY_EPIC)
-	run.pot.add_loot(item)
 	run.stage.assign(1, 200.0)
-	run.stage.note_earned(0, [{"item": item, "extra": false}])
 	var state := run.stage_state()
 	var m := StageBarsView.bar_model(state, 1, run.preview_assign(1, 250.0))
 	assert_eq(m["mode"], StageBarsView.MODE_BAR)
 	assert_eq(m["title"], "ZIEL 1×")
 	assert_eq(m["number"], "200 / 600")
 	assert_eq(m["parts"], 3)
-	assert_true(m["labels"][0]["paid"])
-	assert_eq(m["labels"][0]["tint"], Pack.rarity_color(Pack.RARITY_EPIC))
-	assert_eq(m["labels"][1]["tint"], StageBarsView.INK, "die Seltenheit bleibt offen")
-	assert_eq(m["labels"][2]["money"], StageRewards.BIG_MONEY)
 	assert_eq(m["gain"], 250.0)
-	assert_eq(StageBarsView.bar_model(state, 1, {}, [item])["labels"][0]["tint"], StageBarsView.INK, "noch nicht gefallen")
-	run.pot.loot.clear()
-	assert_true(StageBarsView.bar_model(run.stage_state(), 1)["labels"][0]["shattered"])
-	assert_eq(StageBarsView.bar_model(run.stage_state(), 0)["parts"], 2)
+	assert_eq(StageBarsView.bar_model(state, 1)["foot"][0], "", "die Mitte sagt ohne Hand nichts")
+	for i in [Stage.AMOUNT, Stage.RARITY]:
+		assert_eq(StageBarsView.bar_model(state, i)["parts"], 1, "die Seiten sind EIN Balken")
+		assert_string_contains(StageBarsView.bar_model(state, i)["foot"][0], "Voll: ")
+
+## Die Wanne liegt unter den Abschnitten und faßt je Platz einen liegenden Riegel oder ein Modul (Welt).
+func test_the_well_holds_a_piece_below_every_section() -> void:
+	var view := _view()
+	var well := view.well_rect()
+	assert_true(view.frames[1].encloses(well))
+	assert_gte(well.size.y, 3.0 * PPW)
+	assert_gt(well.position.y, view.section_rects(1, 1)[0].end.y)
+	for parts in range(3, Stage.MAX_SECTIONS + 1):
+		var cells := view.well_cells(parts)
+		assert_eq(cells.size(), parts)
+		for k in parts:
+			assert_true(well.grow(0.01).encloses(cells[k]))
+			assert_gte(cells[k].size.x, 4.8 * PPW)
+			assert_almost_eq(cells[k].get_center().x, view.section_center(1, k, parts).x, 0.01)
+
+func test_the_well_is_open_only_while_sections_show() -> void:
+	var view := _view()
+	assert_false(view.well_open(), "ohne Etappe")
+	view.seat(GameRun.new_run().stage_state(), true)
+	assert_false(view.well_open(), "im Laden")
+	var run := GameRun.new_run()
+	Drive.begin(run, 600, false)
+	view.seat(run.stage_state(), true)
+	assert_true(view.well_open())
+	Drive.fill(run, Stage.CENTER)
+	view.seat(run.stage_state())
+	assert_true(view.passing(1) and view.well_open(), "der volle Durchgang steht noch")
+	view.settle_hard()
+	assert_false(view.well_open(), "bei der Regelwahl")
 
 func test_the_preview_ends_with_the_run() -> void:
 	var run := _run()
@@ -98,23 +116,23 @@ func test_broken_rules_turn_their_mark_red() -> void:
 	assert_false(m["marks"][1]["broken"])
 	assert_true(m["bad"])
 
-func test_many_marks_and_sections_stay_on_the_bar() -> void:
-	var view := _view()
-	var run := _run()
-	Drive.rule(run, 0, [BarRule.STANDARD_PROTOCOL, BarRule.NARROW, BarRule.TILTED_FLOOR, BarRule.SWIFT, BarRule.ROTATION])
-	run.stage.bars[0]["sections"] = 9
-	run.stage.bars[0]["goal"] = run.stage.goal_of(9)
-	view.seat(run.stage_state(), true)
-	var frame := view.frames[0]
-	var marks: Array = view.model(0)["marks"]
-	var places := view.mark_rects(marks, frame.get_center().x, frame.position.y, frame.size.y / StageBarsView.DRAW_HIGH)
-	assert_eq(places.size(), 5)
-	for k in places.size():
-		assert_true(frame.encloses(places[k]), "Marke %d" % k)
-		if k > 0:
-			assert_gt(places[k].position.x, places[k - 1].end.x)
-	assert_eq(view.part_at(_at(view, 0, 0.99, StageBarsView.BAR_Y + 10.0)), Vector2i(0, 8))
-	await wait_frames(2)
+func test_many_marks_stay_on_their_bar() -> void:
+	var ids := [BarRule.STANDARD_PROTOCOL, BarRule.NARROW, BarRule.TILTED_FLOOR, BarRule.SWIFT, BarRule.ROTATION]
+	for i in Stage.BAR_COUNT:
+		var view := _view()
+		var run := _run()
+		Drive.rule(run, i, ids)
+		view.seat(run.stage_state(), true)
+		var places := view.mark_rects(i)
+		assert_eq(places.size(), 5)
+		for k in places.size():
+			assert_true(view.frames[i].encloses(places[k]), "Marke %d" % k)
+			assert_false(places[k].intersects(view.well_rect()))
+			assert_false(places[k].intersects(view.section_rects(i, 1)[0]))
+			assert_eq(view.part_at(places[k].get_center()), Vector2i(i, StageText.PART_RULE + k))
+			if k > 0:
+				assert_gt(places[k].position.x, places[k - 1].end.x)
+		await wait_frames(2)
 
 func test_only_offered_bars_react() -> void:
 	var run := _run()
@@ -187,6 +205,24 @@ func test_the_rule_choice_lies_on_the_bar() -> void:
 		assert_eq(view.option_at(view.frames[Stage.RARITY].get_center()), StageBarsView.NOTHING)
 		await wait_frames(2)
 
+## Solange die Beute reist, bleibt der volle Durchgang samt Wanne stehen; settle_hard gibt ihn frei.
+func test_a_held_bar_stays_full_until_its_loot_is_shown() -> void:
+	var run := _run()
+	var view := _view()
+	view.seat(run.stage_state(), true)
+	var parts := int(view.well_state()["bars"][Stage.CENTER]["sections"])
+	view.hold_full = true
+	Drive.assign(run, Stage.CENTER, 600.0)
+	view.seat(run.stage_state())
+	await wait_seconds(StageBarsView.FILL_TIME + StageBarsView.FULL_HOLD + 0.2)
+	assert_true(view.passing(Stage.CENTER))
+	assert_true(view.well_open())
+	assert_eq(int(view.well_state()["bars"][Stage.CENTER]["sections"]), parts, "die Wanne zeigt den alten Durchgang")
+	view.settle_hard()
+	assert_false(view.passing(Stage.CENTER))
+	assert_false(view.hold_full)
+	assert_eq(int(view.well_state()["bars"][Stage.CENTER]["sections"]), parts + 1)
+
 ## Der harte Weg mitten im Übergang: der neue Durchgang steht da, ohne nachzulaufen.
 func test_hard_cleanup_ends_a_passing_run() -> void:
 	var run := _run()
@@ -216,7 +252,7 @@ func test_a_headline_replaces_the_number_until_counting() -> void:
 	total.set_value(120.0)
 	assert_eq(total.number_text(), StageText.pit_number(120.0))
 
-func test_the_pointer_finds_section_mark_and_foot() -> void:
+func test_the_pointer_finds_section_well_and_mark() -> void:
 	var view := _view()
 	assert_eq(view.part_at(view.frames[0].get_center()), StageBarsView.NOTHING, "ohne Etappe nichts")
 	var run := _run()
@@ -224,6 +260,7 @@ func test_the_pointer_finds_section_mark_and_foot() -> void:
 	view.seat(run.stage_state(), true)
 	for k in 3:
 		assert_eq(view.part_at(_at(view, 1, (k + 0.5) / 3.0, StageBarsView.CENTER_BAR_Y + 10.0)), Vector2i(1, k))
+		assert_eq(view.part_at(view.well_cells(3)[k].get_center()), Vector2i(1, k), "der Platz in der Wanne")
+	assert_eq(view.part_at(_at(view, 0, 0.9, StageBarsView.BAR_Y + 10.0)), Vector2i(0, 0))
 	assert_eq(view.part_at(_at(view, 0, 0.5, StageBarsView.MARK_Y + 20.0)), Vector2i(0, StageText.PART_RULE))
-	assert_eq(view.part_at(_at(view, 0, 0.5, StageBarsView.FOOT_Y)), Vector2i(0, StageText.PART_FOOT))
 	assert_eq(view.part_at(view.frames[1].position + Vector2(3, 3)), StageBarsView.NOTHING)

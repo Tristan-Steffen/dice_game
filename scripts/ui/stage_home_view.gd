@@ -2,28 +2,34 @@ class_name StageHomeView
 extends Control
 ## Die HEIMSEITE des Hubs: Etappe, eine Hauptzeile mit Hinweis, vier Zahlen und je Balken eine Karte mit seinen Regeln.
 ## Malt nur, was StageText aus GameRun.stage_state() und der Vorschau des gezeigten Balkens macht.
-## Geld und Energie sind Schilder des Hubs (HubView), ihr Platz steht in layout().
+## BASIS und MULT (TableScreen) stehen oben in den Ecken, Geld und Energie (HubView) in der Zeile darunter; ihre Plätze
+## nennt layout().
 
 ## Zeichenmaße bei einer Breite von DRAW_WIDE.
 const DRAW_WIDE := 1050.0
 const SIDE := 44.0
-const HEAD_HIGH := 96.0
-const HEADER_Y := 72.0
+## Darüber läuft das Licht in der Fuge zur Grube.
+const COUNTER_Y := 14.0
+const COUNTER_WIDE := 340.0
+const COUNTER_HIGH := 108.0
+const HEAD_Y := 124.0
+const HEAD_HIGH := 84.0
+const HEADER_Y := 182.0
 const HEADER_FONT := 44
-const LINE_Y := 150.0
+const LINE_Y := 262.0
 const LINE_FONT := 50
-const HINT_Y := 210.0
+const HINT_Y := 320.0
 const HINT_FONT := 40
 const HINT_SMALL := 30
 const HINT_STEP := 34.0
-const FIGURE_Y := 252.0
-const FIGURE_HIGH := 140.0
+const FIGURE_Y := 360.0
+const FIGURE_HIGH := 134.0
 const FIGURE_GAP := 10.0
 const FIGURE_FONT := 64
 const CAPTION_FONT := 32
-const CARD_Y := 414.0
-const CARD_STEP := 222.0
-const CARD_HIGH := 208.0
+const CARD_Y := 510.0
+const CARD_STEP := 214.0
+const CARD_HIGH := 204.0
 const NAME_FONT := 42
 const NAME_ROOM := 430.0
 const GAIN_FONT := 38
@@ -34,13 +40,11 @@ const RULE_FONT := 34
 const RULE_FONT_TIGHT := 31
 const RULE_STEP_TIGHT := 36.0
 const RULE_Y_TIGHT := 62.0
-const KINDS_Y := 147.0
-const NEXT_Y := 190.0
-const NEXT_FONT := 34
-const STAGE_TOP := 100.0
+const NOTE_Y := 188.0
+const NOTE_FONT := 34
+const STAGE_TOP := 212.0
 const STAGE_END := CARD_Y + CARD_STEP * 2.0 + CARD_HIGH
 
-const NO_RULE := "Keine Regel."
 const FIGURE_BG := Color(0.04, 0.04, 0.1)
 const FIGURE_RIM := Color(0.3, 0.32, 0.5)
 const CARD_BG := Color(0.04, 0.035, 0.09)
@@ -94,11 +98,13 @@ func figures() -> Array:
 func cards() -> Array[Dictionary]:
 	return StageText.cards(_state, _hovered)
 
-## Rechtecke in eigenen Pixeln: head (Geld und Energie), stage (alles darunter), figures[4], panel (alle Karten), cards[3], foot.
+## Rechtecke in eigenen Pixeln: base und mult (die Zähler), head (Geld und Energie), stage (alles darunter), figures[4], panel (alle Karten), cards[3], foot.
 static func layout(area: Vector2) -> Dictionary:
 	var k := area.x / DRAW_WIDE
 	var wide := DRAW_WIDE - SIDE * 2.0
-	var out := {"head": _rect(SIDE, 0.0, wide * 0.62, HEAD_HIGH, k),
+	var out := {"base": _rect(SIDE, COUNTER_Y, COUNTER_WIDE, COUNTER_HIGH, k),
+		"mult": _rect(DRAW_WIDE - SIDE - COUNTER_WIDE, COUNTER_Y, COUNTER_WIDE, COUNTER_HIGH, k),
+		"head": _rect(SIDE, HEAD_Y, wide * 0.62, HEAD_HIGH, k),
 		"stage": _rect(SIDE, STAGE_TOP, wide, STAGE_END - STAGE_TOP, k),
 		"panel": _rect(SIDE, CARD_Y, wide, STAGE_END - CARD_Y, k),
 		"foot": Rect2(SIDE * k, STAGE_END * k, wide * k, maxf(area.y - STAGE_END * k, 0.0))}
@@ -174,19 +180,17 @@ func _card(box: Rect2, card: Dictionary, k: float) -> void:
 	_text(Vector2(box.end.x - 24.0 * k, box.position.y + 50.0 * k), String(card["gain"]), GAIN_FONT * k, StageBarsView.GOLD, 2,
 		room - NAME_ROOM * k)
 	var rules: Array = card["rules"]
-	_rules(box, rules, card["state"] == "off", k, card["kinds"] != "")
-	if rules.size() <= 2:  # darüber stehen die Arten nur am Balken selbst
-		_text(box.position + Vector2(26.0, KINDS_Y) * k, String(card["kinds"]), RULE_FONT * k, StageBarsView.INK, 0, room)
+	_rules(box, rules, card["state"] == "off", k)
 	if rules.size() <= 4:  # darüber braucht ihre Zeile der Platz der Regeln
-		_text(box.position + Vector2(26.0, NEXT_Y) * k, String(card["next"]), NEXT_FONT * k, StageBarsView.MUTED, 0, room)
+		_text(box.position + Vector2(26.0, NOTE_Y) * k, String(card["note"]), NOTE_FONT * k, StageBarsView.MUTED, 0, room)
 
-## Bis zwei Regeln stehen als ganze Sätze untereinander (paired: nebeneinander und kurz), mehr kurz in zwei Spalten, ab sieben in drei.
-func _rules(box: Rect2, rules: Array, off: bool, k: float, paired := false) -> void:
+## Bis zwei Regeln stehen als ganze Sätze untereinander, mehr kurz in zwei Spalten, ab sieben in drei.
+func _rules(box: Rect2, rules: Array, off: bool, k: float) -> void:
 	if rules.is_empty():
 		if not off:
-			_text(box.position + Vector2(26, 104) * k, NO_RULE, 36.0 * k, StageBarsView.MUTED)
+			_text(box.position + Vector2(26, 104) * k, StageText.NO_RULE, 36.0 * k, StageBarsView.MUTED)
 		return
-	var columns := 1 if rules.size() <= (1 if paired else 2) else (2 if rules.size() <= 6 else 3)
+	var columns := 1 if rules.size() <= 2 else (2 if rules.size() <= 6 else 3)
 	var wide := (box.size.x / k - 52.0) / columns
 	var tight := rules.size() > 4
 	var grade := RULE_FONT_TIGHT if tight else RULE_FONT

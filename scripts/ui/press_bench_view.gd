@@ -49,8 +49,9 @@ const COLUMN_GAP_UNITS := 5.3
 const SOCKET_CELLS := 1.0
 const PLATE_CELLS := 0.5
 const STRIP_GAP_UNITS := 4.0
-## Vom Vorrat zur Matrix: seine Fassung steht unten noch über die Reihe hinaus.
-const MATRIX_GAP_UNITS := 8.3
+## Vom Vorrat zum Lager: seine Fassung steht unten noch über die Reihe hinaus; mehr Luft haben fünf Reihen
+## und sieben Lager-Reihen bis zur Hub-Kante nicht.
+const MATRIX_GAP_UNITS := 7.5
 const STRIP_UNITS := 42.0
 const PART_GAP_UNITS := 4.0
 ## Die rechte Spalte unter den Tasten: Breite (Welt) und Höhe des INFO-SCHIRMS darin.

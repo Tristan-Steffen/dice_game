@@ -24,7 +24,7 @@ func test_the_preview_of_a_hovered_bar_moves_the_figures() -> void:
 	Drive.begin(run, 600)
 	run.choose_block(0)
 	hub.set_stage_state(run.stage_state(), run.preview_assign(0, 500.0), 0)
-	assert_eq(hub.home.figures()[0].slice(0, 2), ["7", "Hände danach"])
+	assert_eq(hub.home.figures()[0].slice(0, 2), ["%d" % (StageText.stage_hands() - 1), "Hände danach"])
 	assert_eq(hub.home.figures()[2], ["+50 %", "Menge", StageText.TONE_GOOD])
 	assert_string_contains(hub.home.lines()["hint"], "100 Punkte verfallen")
 
@@ -51,7 +51,7 @@ func test_the_parts_never_overlap_and_stay_inside() -> void:
 	await wait_frames(2)
 	var area := Rect2(Vector2.ZERO, hub.home.size)
 	var plan := StageHomeView.layout(hub.home.size)
-	var rects: Array[Rect2] = [plan["head"], plan["foot"]]
+	var rects: Array[Rect2] = [plan["base"], plan["mult"], plan["head"], plan["foot"]]
 	rects.append_array(plan["figures"])
 	rects.append_array(plan["cards"])
 	for i in rects.size():
@@ -60,6 +60,19 @@ func test_the_parts_never_overlap_and_stay_inside() -> void:
 			assert_false(rects[i].intersects(rects[j]), "%d überdeckt %d" % [i, j])
 	assert_true(Rect2(Vector2.ZERO, hub.size).grow(0.5).encloses(
 		Rect2(hub.footer.global_position - hub.global_position, hub.footer.size)))
+
+func test_the_counters_belong_to_the_home_page() -> void:
+	var hub := _hub()
+	assert_eq(hub.home_alpha(), 1.0)
+	var page := Control.new()
+	page.visible = false
+	hub.attach_panel(page)
+	page.visible = true
+	assert_eq(hub.home_alpha(), 0.0)
+	page.visible = false
+	assert_eq(hub.home_alpha(), 1.0)
+	for rect in hub.counter_rects():
+		assert_true(Rect2(hub.position, hub.size).encloses(rect))
 
 func test_the_footer_carries_no_emoji() -> void:
 	var hub := _hub()

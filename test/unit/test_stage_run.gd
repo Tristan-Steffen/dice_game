@@ -27,7 +27,7 @@ func _leave_hands(count: int) -> void:
 # --- Ziele ---
 
 func test_goals_follow_the_plan() -> void:
-	var want := [600, 870, 1260, 1825, 2650, 3845]
+	var want := [750, 1085, 1575, 2285, 3315, 4805]
 	for i in want.size():
 		assert_eq(GameRun.stage_goal(i + 1), want[i], "Etappe %d" % (i + 1))
 	assert_eq(range(1, 9).map(GameRun.stage_quota), [1, 1, 2, 2, 3, 3, 3, 3])
@@ -46,7 +46,7 @@ func test_begin_stage_deals_uses_and_shows_every_reward() -> void:
 	assert_eq(run.hands_left(), GameRun.BLOCK_COUNT * GameRun.USES_PER_BLOCK)
 	assert_eq(run.chosen_block, -1)
 	assert_eq(run.presses_left(), 0)
-	assert_eq([run.stage.goal, run.stage.quota], [600, 1])
+	assert_eq([run.stage.goal, run.stage.quota], [750, 1])
 	assert_false(run.shop_open())
 
 func test_the_same_seed_rolls_the_same_stage() -> void:
@@ -112,10 +112,11 @@ func test_a_big_hand_puts_the_whole_run_into_the_pot() -> void:
 	run.begin_stage(_rng())
 	var energy := run.energy
 	var kinds: Array = run.stage.bars[Stage.CENTER]["kinds"].map(func(slot: Dictionary) -> String: return slot["kind"])
+	kinds.append(kinds.back())
 	var options: Array = run.stage.bars[Stage.CENTER]["next"].duplicate()
 	var booking := _hand(1.0e6, Stage.CENTER)
 	var pieces: Array = booking["assignment"]["pieces"]
-	assert_eq(pieces.map(func(p: Dictionary) -> String: return p["item"]["kind"]), kinds + [PotPrize.ITEM_MONEY])
+	assert_eq(pieces.map(func(p: Dictionary) -> String: return p["item"]["kind"]), kinds)
 	assert_eq(pieces.map(func(p: Dictionary) -> int: return p["section"]), [0, 1, 2, 2])
 	assert_eq(run.pot.loot, pieces.map(func(p: Dictionary) -> Dictionary: return p["item"]))
 	assert_eq([run.money, run.energy], [0, energy], "gezahlt wird nur Beute")
@@ -128,8 +129,8 @@ func test_a_big_hand_puts_the_whole_run_into_the_pot() -> void:
 
 func test_earned_pieces_stay_with_their_section() -> void:
 	run.begin_stage(_rng())
-	_hand(200.0, Stage.CENTER)
-	_hand(200.0, Stage.CENTER)
+	_hand(250.0, Stage.CENTER)
+	_hand(250.0, Stage.CENTER)
 	var earned: Array = run.stage.bars[Stage.CENTER]["earned"]
 	assert_eq(earned.map(func(pieces: Array) -> int: return pieces.size()), [1, 1, 0])
 	assert_same(earned[1][0]["item"], run.pot.loot[1])
@@ -140,27 +141,23 @@ func test_eased_goals_pay_with_the_odds_before_the_blow() -> void:
 		before_each()
 		run.owned_charms.append(Charm.gallows_reprieve())
 		run.begin_stage(_rng(i))
-		run.stage.bars[Stage.AMOUNT]["total"] = 3
-		run.stage.assign(Stage.AMOUNT, 199.0)
-		run.stage.assign(Stage.CENTER, 199.0)
+		run.stage.bars[Stage.AMOUNT]["total"] = 1
+		run.stage.assign(Stage.AMOUNT, 499.0)
+		run.stage.assign(Stage.CENTER, 249.0)
 		var before := run.stage.amount_chance()
-		assert_eq(before, 0.75)
+		assert_eq(before, 0.5)
 		run.choose_block(0)
 		var eased: Array = run.book_fumble(false, {"rng": _rng(i)})["eased"]
 		assert_eq(eased.map(func(e: Dictionary) -> int: return e["bar"]), [Stage.AMOUNT, Stage.CENTER])
 		assert_eq(run.stage.amount_chance(), 1.0)
 		if (eased[1]["pieces"] as Array).size() == 1:
 			return
-	fail_test("bei 100 % käme immer ein Doppel, vorher galten 75 %")
+	fail_test("bei 100 % käme immer ein Doppel, vorher galten 50 %")
 
 func test_the_paid_pieces_reach_the_player() -> void:
 	for i in 12:
 		var game := GameRun.new_run()
 		game.begin_stage(_rng(i))
-		game.stage.bars[Stage.CENTER]["runs"] = 1  # der große Abschnitt darf Projektor und Powerbank sein
-		game.stage.set_kinds(StageRewards.roll_kinds(game, game.stage, _rng(i)))
-		var rows := game.storage_rows
-		var ports := game.projectors
 		game.money = 0
 		game._settle_receipt(game.stage.assign(Stage.CENTER, 1.0e9), _rng(i))
 		var loot := game.pot.loot.duplicate()
@@ -169,27 +166,25 @@ func test_the_paid_pieces_reach_the_player() -> void:
 		assert_eq(receipt["loot"], loot)
 		assert_true(game.pot.loot.is_empty())
 		assert_eq(game.money, int(receipt["money"]))
-		assert_gte(game.money, StageRewards.BIG_MONEY)
 		assert_eq(game.take_pot(), {})
 		for item: Dictionary in loot:
 			match String(item["kind"]):
 				PotPrize.ITEM_STAMP, PotPrize.ITEM_SOUL:
 					assert_true(game.owned_packs.has(item["pack"]) or game.store_waiting.has(item["pack"]))
-				PotPrize.ITEM_CHARM:
-					assert_true(game.owned_charm_ids().has((item["charm"] as Charm).id))
-				PotPrize.ITEM_POWERBANK:
-					assert_eq(game.storage_rows, rows + 1)
-				PotPrize.ITEM_PROJECTOR:
-					assert_eq(game.projectors, ports + 1)
 
 func test_high_flyer_pays_per_fresh_section_and_copy() -> void:
 	Drive.begin(run)
 	run.owned_charms.append(Charm.high_flyer())
 	run.owned_charms.append(Charm.high_flyer())
-	var flyer: Array = _hand(450.0, Stage.CENTER)["assignment"]["flyer"]
+	var flyer: Array = _hand(550.0, Stage.CENTER)["assignment"]["flyer"]
 	assert_eq(run.money, 2 * 2 * CharmEffects.HIGH_FLYER_PER_SECTION)
 	assert_eq(flyer.size(), 2)
 	assert_true((_hand(10.0, Stage.CENTER)["assignment"]["flyer"] as Array).is_empty())
+	run.money = 0
+	_hand(499.0, Stage.AMOUNT, 1)
+	assert_eq(run.money, 0)
+	_hand(1.0, Stage.AMOUNT, 1)
+	assert_eq(run.money, 2 * CharmEffects.HIGH_FLYER_PER_SECTION, "ein voller Seitenbalken zählt als ein Abschnitt")
 
 ## Gleichstand geht an die ranghöhere; gezählt wird über Etappen hinweg.
 func test_the_usual_combinations_count_the_whole_run() -> void:
@@ -243,7 +238,7 @@ func test_the_warning_stands_before_the_choice() -> void:
 	assert_true(run.stage_running(), "die Vorschau bucht nichts")
 	run.block_uses[0] = 2
 	assert_true(run.preview_assign(1, 100.0)["doomed"], "eine Hand reicht nicht für zwei Durchgänge")
-	assert_false(run.preview_assign(1, 600.0)["doomed"])
+	assert_false(run.preview_assign(1, 750.0)["doomed"])
 
 ## Der letzte Einsatz entscheidet, auch wenn er ein Fumble ist.
 func test_the_last_hand_ends_a_secured_stage() -> void:
@@ -252,7 +247,7 @@ func test_the_last_hand_ends_a_secured_stage() -> void:
 		run.money = 0
 		Drive.begin(run)
 		_leave_hands(2)
-		_hand(600.0, Stage.CENTER)
+		_hand(750.0, Stage.CENTER)
 		assert_true(run.stage_running(), "das Ziel sichert nur")
 		assert_true(run.stage_state()["secured"])
 		assert_true(run.last_win.is_empty())
@@ -285,7 +280,7 @@ func test_a_full_side_with_the_last_hand_asks_nothing() -> void:
 func test_finish_ends_only_a_secured_stage_without_an_open_hand() -> void:
 	Drive.begin(run)
 	assert_eq(run.finish_stage(), {})
-	_hand(600.0, Stage.CENTER)
+	_hand(750.0, Stage.CENTER)
 	assert_true(run.stage_state()["can_finish"])
 	run.choose_block(0)
 	run.hand_open = true
@@ -386,41 +381,41 @@ func test_the_state_before_the_first_stage_is_the_shop() -> void:
 	assert_eq(s["phase"], "shop")
 	assert_eq(int(s["number"]), 1)
 	assert_eq(int(s["count"]), 6)
-	assert_almost_eq(float(s["section"]), 200.0, 0.0001)
+	assert_almost_eq(float(s["section"]), 250.0, 0.0001)
 	assert_eq(s["bars"], [])
 	assert_eq(int(s["rule_choice"]), -1)
 	assert_eq(int(s["presses_left"]), run.block_count())
 
 func test_the_state_names_everything_a_view_needs() -> void:
 	run.begin_stage(_rng())
-	_hand(400.0, Stage.AMOUNT, 3)
+	_hand(500.0, Stage.AMOUNT, 3)
 	run.choose_rule(Stage.AMOUNT, 0, _rng())
 	var s := run.stage_state()
 	assert_eq(s["phase"], "running")
-	assert_eq(s["uses_left"], [2, 2, 2, 1] as Array[int])
-	assert_eq([int(s["chosen_block"]), int(s["hands_left"]), int(s["hands_taken"])], [3, 7, 1])
+	assert_eq(s["uses_left"], [2, 2, 2, 1, 2] as Array[int])
+	assert_eq([int(s["chosen_block"]), int(s["hands_left"]), int(s["hands_taken"])], [3, 9, 1])
 	assert_false(s["secured"] or s["can_finish"] or s["doomed"] or s["hand_open"])
-	assert_eq([int(s["quota"]), int(s["quota_done"]), float(s["points_needed"])], [1, 0, 600.0])
+	assert_eq([int(s["quota"]), int(s["quota_done"]), float(s["points_needed"])], [1, 0, 750.0])
 	assert_eq([s["amount_chance"], s["rise_chance"], s["odds"]], [0.5, Stage.rise_at(0), Stage.odds_at(0)])
-	assert_almost_eq(float(s["needed_per_hand"]), 600.0 / 7.0, 0.001)
-	assert_eq(float(s["average_hand"]), 400.0)
+	assert_almost_eq(float(s["needed_per_hand"]), 750.0 / 9.0, 0.001)
+	assert_eq(float(s["average_hand"]), 500.0)
 	assert_eq(s["margin"], GameRun.MARGIN_GOOD)
 	assert_eq(s["bars"].map(func(bar: Dictionary) -> String: return bar["kind"]), ["amount", "center", "rarity"])
 	var side: Dictionary = s["bars"][0]
-	assert_eq([side["sections"], side["filled"], side["runs"], side["goal"], side["total"]], [3, 0, 1, 600, 2])
+	assert_eq([side["units"], side["sections"], side["filled"], side["runs"], side["goal"], side["total"]], [3, 1, 0, 1, 750, 1])
 	assert_eq([side["rules"].size(), side["next"].size(), side["kinds"]], [1, 2, []])
 	for key in ["id", "group", "name", "mark", "text"]:
 		assert_ne(String(side["rules"][0][key]), "", key)
 	var centre: Dictionary = s["bars"][1]
-	assert_eq([centre["kinds"].size(), centre["next"].size()], [3, 2])
+	assert_eq([centre["units"], centre["sections"], centre["kinds"].size(), centre["next"].size()], [3, 3, 3, 2])
 	for k in 3:
 		var slot: Dictionary = centre["kinds"][k]
 		assert_eq(slot["label"], PotPrize.KIND_NAMES[slot["kind"]])
-		assert_eq([slot["big"], slot["money"], slot["paid"], slot["earned"]], [k == 2, 20 if k == 2 else 0, false, []])
+		assert_eq([slot["big"], slot["count"], slot["paid"], slot["earned"]], [k == 2, 2 if k == 2 else 1, false, []])
 
 func test_earned_pieces_show_their_rarity_and_whether_they_broke() -> void:
 	run.begin_stage(_rng())
-	_hand(450.0, Stage.CENTER)
+	_hand(550.0, Stage.CENTER)
 	run.pot.loot.remove_at(1)
 	var kinds: Array = run.stage_state()["bars"][Stage.CENTER]["kinds"]
 	assert_eq(kinds.map(func(slot: Dictionary) -> bool: return slot["paid"]), [true, true, false])
@@ -433,9 +428,9 @@ func test_the_preview_equals_the_booking() -> void:
 	run.begin_stage(_rng())
 	run.choose_block(0)
 	run.hand_open = true
-	var shown := run.preview_assign(1, 450.0, {"combo": DiceScoring.TWO_KIND})
+	var shown := run.preview_assign(1, 550.0, {"combo": DiceScoring.TWO_KIND})
 	assert_eq(float(run.stage.bars[1]["points"]), 0.0)
-	var booked: Dictionary = run.book_hand(450.0, DiceScoring.TWO_KIND, 1)["assignment"]
+	var booked: Dictionary = run.book_hand(550.0, DiceScoring.TWO_KIND, 1)["assignment"]
 	for key: String in shown["receipt"]:
 		if key != "won":
 			assert_eq(booked[key], shown["receipt"][key], key)
@@ -448,8 +443,8 @@ func test_the_preview_spends_the_hand() -> void:
 	_leave_hands(1)
 	run.choose_block(0)
 	run.hand_open = true
-	assert_eq(String(run.preview_assign(1, 599.0)["lost_reason"]), Stage.LOST_NO_GOAL)
-	var good := run.preview_assign(1, 600.0)
+	assert_eq(String(run.preview_assign(1, 749.0)["lost_reason"]), Stage.LOST_NO_GOAL)
+	var good := run.preview_assign(1, 750.0)
 	assert_eq(String(good["lost_reason"]), "")
 	assert_true(good["receipt"]["secures"] and good["receipt"]["won"])
 	assert_eq(int(good["state"]["hands_left"]), 0)

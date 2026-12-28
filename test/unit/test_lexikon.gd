@@ -217,6 +217,8 @@ func test_the_loot_entries_link_their_words() -> void:
 	assert_string_contains(Lexikon.linkify("Das Ziel ist erreicht."), "[url=%s]" % Lexikon.ZIEL)
 	assert_string_contains(Lexikon.linkify("Die Beute liegt in der Grube."), "[url=%s]" % Lexikon.BEUTE)
 	assert_string_contains(String(Lexikon.entry(Lexikon.MENGE)["body"]), StageText.percent(Stage.AMOUNT_STEP))
+	assert_string_contains(String(Lexikon.entry(Lexikon.ABSCHNITT)["body"]), "höchstens %d" % Stage.MAX_SECTIONS)
+	assert_string_contains(String(Lexikon.entry(Lexikon.AUFSTIEG)["body"]), StageText.percent(Stage.rise_at(1)))
 
 ## Der Weg der Gems und Bosse ist aus dem Spiel, also auch aus jedem Eintrag.
 func test_no_entry_names_gems_or_bosses() -> void:

@@ -679,7 +679,7 @@ static func fumble_energy(charm_ids: Array[String]) -> int:
 static func secret_price_cut(charm_ids: Array[String]) -> int:
 	return charm_ids.count(Charm.FENCED_GOODS)
 
-## Überflieger je gefülltem Abschnitt, Jackpotglocke je Durchgang; je Exemplar.
+## Überflieger je vollem Abschnitt (ein Seitenbalken zählt als einer), Jackpotglocke je Durchgang; je Exemplar.
 const HIGH_FLYER_PER_SECTION := 5
 const JACKPOT_BELL_MONEY := 10
 

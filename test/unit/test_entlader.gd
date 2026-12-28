@@ -102,7 +102,7 @@ func test_flashover_hits_a_block_off_the_bench_at_the_same_placement() -> void:
 	assert_eq(extra.size(), 4, "jede Prägung trifft einen weiteren Block")
 	var bench := _steps_on(steps, 0)
 	for step: Dictionary in extra:
-		assert_true([1, 2, 3].has(int(step["block"])), "nie der Bank-Block")
+		assert_true(range(1, GameRun.BLOCK_COUNT).has(int(step["block"])), "nie der Bank-Block")
 		var twin: Dictionary = bench[int(step["shot"])]
 		assert_eq([step["col"], step["row"], step["turns"]], [twin["col"], twin["row"], twin["turns"]])
 		for hit: Dictionary in step["hits"]:
@@ -165,14 +165,14 @@ func test_wildfire_hits_every_block_with_charges_times_two() -> void:
 	var steps: Array = run.press_cards([{"uid": card.pack_uid}], _rng(), true)["steps"]
 	assert_eq(_steps_on(steps, 0).size(), 6)
 	var extra := _steps_on(steps, -1)
-	assert_eq(extra.size(), 18, "drei weitere Blöcke je Prägung, kein Überschlag obendrauf")
+	assert_eq(extra.size(), 6 * (GameRun.BLOCK_COUNT - 1), "alle weiteren Blöcke je Prägung, kein Überschlag obendrauf")
 	for shot in 6:
 		var blocks := []
 		for step: Dictionary in extra:
 			if int(step["shot"]) == shot:
 				blocks.append(int(step["block"]))
 		blocks.sort()
-		assert_eq(blocks, [1, 2, 3])
+		assert_eq(blocks, range(1, GameRun.BLOCK_COUNT))
 
 func test_overvoltage_cubes_and_sits_out_the_next_stage() -> void:
 	run.rig.install(Patch.make(Patch.OVERVOLTAGE))

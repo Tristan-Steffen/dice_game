@@ -25,7 +25,7 @@ static func _clear(run: GameRun) -> void:
 static func set_goal(run: GameRun, goal: int) -> void:
 	run.stage.goal = goal
 	for bar in run.stage.bars:
-		bar["goal"] = run.stage.goal_of(int(bar["sections"]))
+		bar["goal"] = run.stage.goal_of(int(bar["units"]))
 
 ## Füllt den Durchgang von Balken i, ohne eine Hand zu verbrauchen; eine nackte Etappe bleibt nackt.
 static func fill(run: GameRun, i: int, rng: RandomNumberGenerator = null) -> Dictionary:

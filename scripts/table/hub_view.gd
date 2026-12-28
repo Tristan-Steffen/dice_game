@@ -129,7 +129,7 @@ func layout() -> void:
 	home.set_anchors_preset(Control.PRESET_FULL_RECT)
 	content_root.add_child(home)
 
-	# Kopf: Geld und Energie, rechts daneben malt die Seite die Etappe.
+	# Unter den Zählern: Geld und Energie, rechts daneben malt die Seite die Etappe.
 	header = HBoxContainer.new()
 	header.name = "Header"
 	header.add_theme_constant_override("separation", int(u * 1.2))
@@ -619,6 +619,15 @@ func loadout_area() -> Rect2:
 	var rect: Rect2 = StageHomeView.layout(home.size)["stage"]
 	rect.position += home.get_global_rect().position
 	return rect
+
+## Die Plätze der Zähler BASIS und MULT (TableScreen) in Display-Pixeln.
+func counter_rects() -> Array[Rect2]:
+	var rects := StageHomeView.layout(size)
+	return [Rect2(position + rects["base"].position, rects["base"].size), Rect2(position + rects["mult"].position, rects["mult"].size)]
+
+## So sichtbar ist die Heimseite gerade: 0, solange eine andere Seite steht.
+func home_alpha() -> float:
+	return content_root.modulate.a if content_root != null and content_root.visible else 0.0
 
 ## Die Neuwurf-Auskunft (RerollPanelView.set_state); leer = kein Wurf liegt, die Karten kehren zurück.
 func set_reroll(state: Dictionary) -> void:

@@ -136,13 +136,13 @@ const SUMMARIES := {
 	CHARM: "Ein Glücksbringer als Diskette in einem Projektor, höchstens zehn zugleich.",
 	KOMBINATION: "Die gewertete Hand eines Wurfs, etwa Paar oder Straße.",
 	BALKEN: "Einer von dreien, je Hand wählst du einen: links wächst die Menge, in der Mitte liegen Beute und Ziel, rechts steigt die Seltenheit.",
-	ABSCHNITT: "Ein Stück eines Balkens, an allen dreien gleich groß; ist er voll, zahlt er sofort.",
+	ABSCHNITT: "Ein Teil des mittleren Balkens; ist er voll, fällt sein Stück in die Grube.",
 	BLOCK: "Sechs Würfel, die zusammen eine Hand spielen, je Etappe höchstens zweimal.",
 	ABLAGE: "Alle Würfel der Blöcke, die in dieser Etappe schon gespielt haben, jeder einmal.",
 	FUMBLE: "Ein Neuwurf ohne Verbesserung: die Hand verfällt, und Beute geht verloren, mit jedem Fumble der Etappe mehr.",
 	ZIEL: "So oft muß der mittlere Balken voll werden, damit die Etappe gewonnen ist.",
-	MENGE: "Der linke Balken: die Chance, daß ein Stück der Mitte doppelt fällt.",
-	AUFSTIEG: "Der rechte Balken: die Chance, daß ein Stück der Mitte eine Seltenheit steigt.",
+	MENGE: "Der linke Balken: voll hebt er die Chance, daß ein Stück der Mitte doppelt fällt.",
+	AUFSTIEG: "Der rechte Balken: voll hebt er die Chance, daß ein Stück der Mitte eine Seltenheit steigt.",
 	REGEL: "Was an EINEM Balken nicht zählt; sie wirkt nur auf Hände, die er bekommt.",
 	BEENDEN: "Schließt eine gewonnene Etappe vor der letzten Hand.",
 	NEBENWETTE: "Ein Einsatz auf eine Bedingung der Etappe.",
@@ -158,7 +158,7 @@ const SUMMARIES := {
 	KARTE: "Ein Riegel mit Form und Ladungen, den die Prägebank auf die Würfel eines Blocks prägt.",
 	PAKET: "Versiegelte Ladenware: geöffnet zeigt es drei Optionen, du nimmst eine.",
 	OPTION: "Was ein geöffnetes Paket zeigt: drei, und eine davon nimmst du.",
-	ETAPPE: "Acht Hände, um den mittleren Balken oft genug zu füllen.",
+	ETAPPE: "Eine feste Zahl Hände, um den mittleren Balken oft genug zu füllen.",
 	BEUTE: "Verdiente Stücke in der Grube; nach der gewonnenen Etappe gehören sie dir.",
 	TRESOR: "Das dritte Fach des Schwarzmarkts, offen nach der ersten gewonnenen Etappe.",
 	EXPANSION: "Eine Maschine am Rand der Grube, die eine Regel des Spiels ändert.",
@@ -348,10 +348,11 @@ static func _build_concepts() -> void:
 		"Die gewertete Hand eines Wurfs: Pasch, Straße, Full House und Verwandte. Was physisch liegt, gewinnt - die höchste Kategorie zählt, nie die punktreichste. Je drei Kombinationen bilden eine Reihe und teilen sich deren Module; Punkte und Mult hat jede für sich.",
 		CAT_BEGRIFFE)
 	_add(BALKEN, "Balken",
-		"Drei Balken liegen je Etappe über der Grube. Jede genommene Hand geht ganz an EINEN von ihnen, und du wählst ihn, nachdem du gesehen hast, was sie an jedem wert ist. Die Mitte zahlt Beute und zählt für das Ziel, links wächst die Chance auf ein Doppel, rechts die auf einen Aufstieg. Keiner endet: ein voller Balken beginnt neu, mit einem Abschnitt und einer Regel mehr. Eine Hand füllt höchstens bis zum Ende ihres Balkens, der Rest verfällt. In Etappe 1 braucht die Mitte %s Punkte, danach wachsen alle Balken mit jeder Etappe." % BigNumber.grouped(GameRun.BASE_GOAL),
+		"Drei Balken liegen je Etappe über der Grube. Jede genommene Hand geht ganz an EINEN von ihnen, und du wählst ihn, nachdem du gesehen hast, was sie an jedem wert ist. Die Mitte zahlt Beute und zählt für das Ziel. Links wächst die Chance auf ein Doppel, rechts die auf einen Aufstieg, beide erst, wenn der Balken ganz voll ist. Keiner endet: ein voller Balken beginnt neu, länger und mit einer Regel mehr. Eine Hand füllt höchstens bis zum Ende ihres Balkens, der Rest verfällt. In Etappe 1 braucht die Mitte zuerst %s Punkte, mit jeder Etappe wachsen alle Balken." % BigNumber.grouped(GameRun.BASE_GOAL),
 		CAT_BEGRIFFE)
 	_add(ABSCHNITT, "Abschnitt",
-		"Die Teile eines Balkens, an allen dreien gleich groß. In der Mitte steht an jedem, welche Art Stück er zahlt; ist er voll, fällt es in die Grube, und erst dann siehst du, welches es ist und wie selten. Der letzte Abschnitt der Mitte ist der große: sein Stück ist mindestens selten, dazu gibt es $%d. Die Seiten beginnen mit zwei Abschnitten, die Mitte mit drei." % StageRewards.BIG_MONEY,
+		"Die Teile des mittleren Balkens: erst %d, mit jedem vollen Durchgang einer mehr, höchstens %d. Unter jedem liegt sein Stück als Rohling, dem man nur die Art ansieht. Ist der Abschnitt voll, fällt es in die Grube und zeigt dort, was es ist und wie selten. Der letzte zahlt %d Stücke seiner Art, jedes für sich gewürfelt und mindestens selten. Die Balken links und rechts haben keine Abschnitte." % [
+			Stage.GOAL_SECTIONS, Stage.MAX_SECTIONS, StageRewards.BIG_COUNT],
 		CAT_BEGRIFFE)
 	_add(BLOCK, "Block",
 		"%d Würfel des Vorrats, die zusammen in die Grube gehen; %d Blöcke hast du. Vor jeder Hand wählst du einen, auch mehrmals hintereinander denselben. Je Etappe spielt er höchstens %d Hände: die Lampen an seiner Taste zeigen die übrigen Einsätze, und auch ein Fumble kostet einen. Manche Wirkungen zählen nur Hände und Fumbles desselben Blocks." % [
@@ -361,10 +362,11 @@ static func _build_concepts() -> void:
 		"Alle Würfel der Blöcke, die in dieser Etappe schon gespielt haben, jeder einmal, mit der Seite, die in seiner letzten Hand oben lag. Spielt ein Block noch einmal, zählen seine Würfel weiter mit. Mit der nächsten Etappe ist die Ablage leer.",
 		CAT_BEGRIFFE)
 	_add(MENGE, "Menge",
-		"Der linke Balken: je vollem Abschnitt %d %% mehr Chance, daß ein Stück der Mitte doppelt fällt. Das zweite Stück ist von derselben Art, seine Seltenheit würfelt es für sich. Über 100 %% ist ein Doppel sicher, und der Rest zählt für ein drittes. Sie gilt für alles, was danach fällt, bis zum Ende der Etappe." % roundi(Stage.AMOUNT_STEP * 100.0),
+		"Der linke Balken. Ist er ganz voll, steigt die Chance um %d %%, daß ein Stück der Mitte doppelt fällt; ein halb voller gibt nichts. Das zweite Stück ist von derselben Art, seine Seltenheit würfelt es für sich. Ab 100 %% ist ein Doppel sicher, und der Rest zählt für ein drittes. Sie gilt für alles, was von da an fällt, bis zum Ende der Etappe." % roundi(Stage.AMOUNT_STEP * 100.0),
 		CAT_BEGRIFFE)
 	_add(AUFSTIEG, "Aufstieg",
-		"Der rechte Balken. Jedes Stück der Mitte beginnt gewöhnlich, das große selten, und kann aufsteigen: mit dieser Chance eine Seltenheit, dann noch einmal, bis legendär. Zu Beginn sind es %d %%, jeder volle Abschnitt rechts hebt sie. Die Chancentafel neben der Grube zeigt, wie selten ein Stück gerade wird. Was schon liegt, ändert sich nicht." % roundi(Stage.rise_at(0) * 100.0),
+		"Der rechte Balken. Jedes Stück der Mitte beginnt gewöhnlich, die des letzten Abschnitts selten, und kann aufsteigen: mit dieser Chance eine Seltenheit, dann noch einmal, bis legendär. Zu Beginn sind es %d %%, nach dem ersten vollen Balken %d %%, und jeder weitere hebt sie. Die Chancentafel neben der Grube zeigt, wie selten ein Stück gerade wird. Was schon liegt, ändert sich nicht." % [
+			roundi(Stage.rise_at(0) * 100.0), roundi(Stage.rise_at(1) * 100.0)],
 		CAT_BEGRIFFE)
 	_add(REGEL, "Regel",
 		"Ist ein Balken voll, wählst du eine von zwei neuen Regeln, und er sammelt sie. Eine Regel gilt nur an ihrem Balken: verbotene Augen zählen dort nicht, eine gesperrte Kombination rutscht zur nächsten, eine verfehlte Bedingung macht die Hand dort 0 wert. Zeig auf einen Balken, dann werden die Würfel dunkel, die an ihm nicht zählen. Einen Fumble löst keine Regel aus.",
@@ -373,7 +375,7 @@ static func _build_concepts() -> void:
 		"Ein Neuwurf muß eine höhere Kombination bringen - oder eine Kombination mit mehr Punkten, auch eine tiefere. Sonst verfällt die Hand, und ihr Einsatz ist verbraucht; die Balken behalten ihre Punkte. Beim ersten Fumble der Etappe fällt 1 Stück Beute durch den Abfluß, beim zweiten sind es 2 und so fort. Fünf Lampen auf dem Rahmen der Grube zählen mit. Jeder echte Fumble zählt im Lauf mit: Charms wie Zerbrochener Spiegel oder Schwarze Katze lesen ihn.",
 		CAT_BEGRIFFE)
 	_add(ZIEL, "Ziel",
-		"So oft muß der mittlere Balken in einer Etappe voll werden: erst einmal, ab Etappe 3 zweimal, ab Etappe 5 dreimal. Jeder Durchgang ist einen Abschnitt länger und trägt eine Regel mehr. Ist das Ziel erreicht, ist die Etappe sicher; du kannst beenden oder weiter Beute sammeln. Ist nach der letzten Hand das Ziel nicht erreicht, ist der Lauf verloren.",
+		"So oft muß der mittlere Balken in einer Etappe voll werden: erst einmal, ab Etappe 3 zweimal, ab Etappe 5 dreimal. Jeder Durchgang ist einen Abschnitt länger, bis zu %d, und trägt eine Regel mehr. Ist das Ziel erreicht, ist die Etappe sicher; du kannst beenden oder weiter Beute sammeln. Ist nach der letzten Hand das Ziel nicht erreicht, ist der Lauf verloren." % Stage.MAX_SECTIONS,
 		CAT_BEGRIFFE)
 	_add(BEENDEN, "Beenden",
 		"Sobald das Ziel erreicht ist, heißt die Taste NEHMEN zwischen zwei Händen BEENDEN: du nimmst die Beute, und die übrigen Hände verfallen. Wer weiterspielt, kann die Etappe nicht mehr verlieren, wohl aber Beute an einen Fumble. Mit der letzten Hand endet sie von selbst.",
@@ -406,7 +408,7 @@ static func _build_concepts() -> void:
 		"Die zwölf Kombinationen stehen in vier Reihen zu dreien, die seltensten oben: Reihe 4 hat fünf Steckplätze, Reihe 3 vier, Reihe 2 drei und Reihe 1 zwei. Jedes Modul einer Reihe wirkt bei jeder ihrer drei Kombinationen. Sperrt eine Regel eine Kombination, wirken die Module bei den anderen beiden weiter.",
 		CAT_BEGRIFFE)
 	_add(VERSCHMELZEN, "Verschmelzen",
-		"Zwei gleiche Module derselben Stufe werden zu einem der nächsten: leg eines auf seinen Zwilling, er leuchtet grün. Das Ergebnis liegt am Ziel, auch zwischen Reihen. Die Form auf dem Modul nennt die Stufe: Quadrat I, Achteck II, Kreis III. Höher geht es nicht, Stufe III braucht also vier Module. Zählwerke addieren ihre Stände. Gekauft wird nur Stufe I, der große Abschnitt der Mitte zahlt Stufe II; Module des Schwarzmarkts haben keine Stufen. Verschmolzen wird im Laden und vor dem ersten Wurf der Etappe.",
+		"Zwei gleiche Module derselben Stufe werden zu einem der nächsten: leg eines auf seinen Zwilling, er leuchtet grün. Das Ergebnis liegt am Ziel, auch zwischen Reihen. Die Form auf dem Modul nennt die Stufe: Quadrat I, Achteck II, Kreis III. Höher geht es nicht, Stufe III braucht also vier Module. Zählwerke addieren ihre Stände. Gekauft wird nur Stufe I, der letzte Abschnitt der Mitte zahlt Stufe II; Module des Schwarzmarkts haben keine Stufen. Verschmolzen wird im Laden und vor dem ersten Wurf der Etappe.",
 		CAT_BEGRIFFE)
 	_add(KARTE, "Stempel",
 		"Ein Riegel mit Form, Wirkung und ein bis drei Ladungen: er steckt im Stempellager, bis die Prägebank ihn auf die Würfel eines Blocks prägt; leer brennt er aus. Sorten: Zahlen, Material und Sonder; jeder trägt eine Seltenheit von gewöhnlich bis legendär. Zahlen-Stempel gibt es normal, breit (mehr Zellen, weniger Augen) und hoch (wenige Zellen, viele Augen); je seltener, desto mehr Augen, Zellen und Ladungen. Faktoren (×2, ×4) liegen im Sonderbestand. Der Laden verkauft sie in Paketen und auf dem Sonderposten-Platz einzeln; Schwarzmarkt, Beute und Charms liefern auch einzelne.",
@@ -426,7 +428,7 @@ static func _build_concepts() -> void:
 			GameRun.BLOCK_COUNT, StageText.times(GameRun.USES_PER_BLOCK), StageText.stage_hands(), GameRun.STAGE_COUNT, roundi(GameRun.ENDLESS_GROWTH_STEP * 100.0)],
 		CAT_BEGRIFFE)
 	_add(BEUTE, "Beute",
-		"Verdiente Stücke, sichtbar in der Grube: jeder volle Abschnitt der Mitte legt seines dazu. Ein Fumble zerstört zufällige davon: das erste Mal 1, dann 2 und so fort; ein verziehener nimmt nichts, eine verlorene Etappe alles. Nach der gewonnenen Etappe gehört dir alles: Stempel und Essenzen fliegen ins Lager, Charms in einen freien Projektor, Module bleiben zum Stecken in der Grube, Chips werden Geld, Energie lädt den Speicher. Was keinen Platz mehr findet, zahlt seinen Ladenpreis.",
+		"Verdiente Stücke, sichtbar in der Grube: jeder volle Abschnitt der Mitte legt seines dazu, der letzte zwei: Chips, Energie, Stempel, Module und Essenzen. Was noch unter dem Balken liegt, ist sicher. Ein Fumble zerstört zufällige davon: das erste Mal 1, dann 2 und so fort; ein verziehener nimmt nichts, eine verlorene Etappe alles. Nach der gewonnenen Etappe gehört dir alles: Stempel und Essenzen fliegen ins Lager, Charms in einen freien Projektor, Module bleiben zum Stecken in der Grube, Chips werden Geld, Energie lädt den Speicher. Was keinen Platz mehr findet, zahlt seinen Ladenpreis.",
 		CAT_BEGRIFFE)
 	_add(TRESOR, "Tresor",
 		"Das dritte Fach des Schwarzmarkts. Nach der ersten gewonnenen Etappe öffnet er mit einem Projektor, danach würfelt er seine Ware wie die beiden anderen.",

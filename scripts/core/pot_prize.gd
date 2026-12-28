@@ -20,7 +20,7 @@ const ENERGY_AMOUNTS := {Pack.RARITY_COMMON: 1, Pack.RARITY_RARE: 2, Pack.RARITY
 ## Rundungs-Spiel gegen 0,999…
 const EPS := 0.000001
 
-## Was frei ist: Steckplätze, Projektoren (ports: noch baubare), Energie-Speicher und Speicher-Reihen ohne die
+## Was frei ist: Steckplätze, Projektoren und Energie-Speicher ohne die
 ## liegende Beute und die Gewinne und Einsätze laufender Wetten; gehaltene Essenzen und Charms samt diesen. Ohne Lauf
 ## (Tests): alles frei. StageRewards schreibt hinein, was es greift.
 static func room_of(run: GameRun) -> Dictionary:
@@ -29,8 +29,6 @@ static func room_of(run: GameRun) -> Dictionary:
 	var parts := {}
 	var projectors := -1
 	var energy := -1
-	var rows := -1
-	var ports := -1
 	var pool := GameRun.unparked(Charm.offerable(Charm.all(), [] as Array[String]))
 	if run != null:
 		souls = run.owned_essence_ids()
@@ -39,8 +37,6 @@ static func room_of(run: GameRun) -> Dictionary:
 		parts = run.part_room()
 		projectors = maxi(0, run.charm_capacity() - run.owned_charms.size())
 		energy = maxi(0, run.energy_cap() - run.energy)
-		rows = maxi(0, ceili(float(GameRun.ENERGY_CAP_LIMIT - run.energy_cap()) / GameRun.ENERGY_ROW))
-		ports = GameRun.MAX_PROJECTORS - run.projectors
 		pool = run.offerable_charms()
 		var held: Array[Dictionary] = run.pot.loot.duplicate()
 		for bet in run.active_side_bets:
@@ -58,19 +54,12 @@ static func room_of(run: GameRun) -> Dictionary:
 					souls.append((item["pack"] as Pack).essence_id)
 				ITEM_ENERGY:
 					energy = maxi(0, energy - int(item["amount"]))
-				ITEM_POWERBANK:
-					rows = maxi(0, rows - 1)
-				ITEM_PROJECTOR:
-					ports = maxi(0, ports - 1)
 	return {"parts": parts, "projectors": projectors, "souls": souls, "charms": charms, "charm_pool": pool,
-		"energy": energy, "rows": rows, "ports": ports}
+		"energy": energy}
 
 ## Chips bzw. Energie einer Stufe; serial macht gleiche Stücke unterscheidbar.
 static func money_piece(tier: int) -> Dictionary:
-	return chips(int(MONEY_AMOUNTS[tier]), tier)
-
-static func chips(amount: int, tier: int) -> Dictionary:
-	return {"kind": ITEM_MONEY, "tier": tier, "amount": amount, "serial": _next_serial()}
+	return {"kind": ITEM_MONEY, "tier": tier, "amount": int(MONEY_AMOUNTS[tier]), "serial": _next_serial()}
 
 static func energy_piece(tier: int) -> Dictionary:
 	return {"kind": ITEM_ENERGY, "tier": tier, "amount": int(ENERGY_AMOUNTS[tier]), "serial": _next_serial()}

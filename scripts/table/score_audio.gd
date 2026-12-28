@@ -24,6 +24,7 @@ const SLAM_DB := -3.0
 const TOTAL_DB := -8.0
 const CLIMB_DB := -13.0
 const GOAL_DB := -3.0
+const RARITY_DB := -11.0
 
 var _streams := {}
 var _playback: AudioStreamPlaybackPolyphonic
@@ -91,6 +92,12 @@ func on_climb(progress: float) -> void:
 ## Der steigende Balken durchbricht eine Schwelle (Blind oder Überladungs-Stufe).
 func on_goal_reached() -> void:
 	_play("slam_goal", GOAL_DB)
+
+## Ein Stück Beute steigt auf der Treppe der Seltenheit: je Stufe höher, lauter und voller.
+func on_rarity_step(tier: int) -> void:
+	_play("tick", RARITY_DB + 1.5 * float(tier), _ladder_pitch(tier * 2))
+	if tier >= Pack.RARITY_EPIC:
+		_play("mult", RARITY_DB + 1.5 * float(tier - 1), _ladder_pitch(tier * 2))
 
 ## Nach-Schritte auf der Summe: der Tick eine Oktave über dem aktuellen Leiterstand.
 func on_total_raised() -> void:

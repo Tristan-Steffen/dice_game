@@ -17,7 +17,8 @@ const PRESS_DROP := 0.12
 const PRESS_TIME := 0.16
 ## Plätze auf der Taste, in Welt vom linken Rand.
 const DIGIT_AT := 1.28
-const DIGIT_HIGH := 1.95
+## Ziffernhöhe als Anteil der Tastenhöhe.
+const DIGIT_SHARE := 0.65
 const LAMP_MID := 4.05
 const LAMP_PITCH := 1.17
 const LAMP_RADIUS := 0.35
@@ -94,7 +95,7 @@ func _build_key(i: int) -> Dictionary:
 	_plate(root, "Saum", rounded(h, CORNER), 0.0, BASE_HIGH + CAP_HIGH * 0.8, edge)
 	var cap := _plate(root, "Kappe", rounded(h - Vector2.ONE * RIM, CORNER * 0.8), BASE_HIGH, BASE_HIGH + CAP_HIGH, StationParts.lit(CAP))
 	var top := BASE_HIGH + CAP_HIGH + 0.012
-	var digit := StationParts.label(root, "Nummer", str(i + 1), Vector3(0.0, top, DIGIT_AT - h.y), DIGIT_HIGH, DIGIT)
+	var digit := StationParts.label(root, "Nummer", str(i + 1), Vector3(0.0, top, DIGIT_AT - h.y), digit_height(), DIGIT)
 	digit.font = BetSocketBody.FONT
 	var lamps: Array[StandardMaterial3D] = []
 	for u in LAMPS:
@@ -145,7 +146,7 @@ func shown() -> Array[Dictionary]:
 	return _shown
 
 func digit_height() -> float:
-	return DIGIT_HIGH
+	return key_half().x * 2.0 * DIGIT_SHARE
 
 ## Die Taste unter dem Weltpunkt, -1 = keine.
 func hit(world: Vector3) -> int:

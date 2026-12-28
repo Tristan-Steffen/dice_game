@@ -133,28 +133,140 @@ func test_gathered_money_rises_with_the_same_bodies() -> void:
 	_run(PotLootBody.TAKE_TIME)
 	assert_eq(loot.piece_count(), 0)
 
-func test_a_new_piece_falls_from_the_inlet_and_reports_its_landing() -> void:
-	var landed: Array = []
-	loot.landed.connect(func(item: Dictionary, at: Vector3) -> void: landed.append([item, at]))
+func test_a_new_piece_arrives_as_a_blank_and_reveals_itself_on_the_floor() -> void:
+	var seen: Array = []
+	loot.revealed.connect(func(item: Dictionary, at: Vector3) -> void: seen.append([item, at]))
 	loot.seat(_state([]), true)
 	loot.seat(_state([items[0]]))
 	assert_true(loot.animating())
-	assert_eq(landed, [], "vor der Landung verrät es nichts")
 	var piece := _node("heap")
-	loot.tick(PotLootBody.GLOW_TIME * 0.5)
-	assert_false(piece.visible, "erst das Licht im Einlauf")
-	loot.tick(PotLootBody.GLOW_TIME * 0.5 + 0.01)
-	loot.tick(PotLootBody.FLIGHT_TIME * 0.05)
-	assert_true(piece.visible)
-	assert_gt(piece.position.x, 3.0, "es kommt aus dem Einlauf")
-	_run(PotLootBody.FLIGHT_TIME + 0.8)
+	assert_false(piece.visible, "das Stück selbst bleibt verborgen")
+	assert_eq(_blanks(), [], "erst das Licht im Einlauf")
+	loot.tick(PotLootBody.GLOW_TIME + PotLootBody.FLIGHT_TIME * 0.1)
+	assert_eq(_blanks().size(), 1)
+	assert_gt(_blanks()[0].position.x, 3.0, "es kommt aus dem Einlauf")
+	loot.tick(PotLootBody.FLIGHT_TIME)
+	assert_eq(seen, [], "liegt es, ist noch nichts verraten")
+	assert_false(piece.visible)
+	_run(PotLootBody.climb_time(0) + 0.5)
 	assert_false(loot.animating())
+	assert_true(piece.visible)
+	assert_eq(_blanks(), [])
 	_assert_in_basin(piece, "gelandet")
-	assert_eq(landed.size(), 1, "gemeldet wird genau einmal")
-	assert_eq(landed[0][0], items[0])
+	assert_eq(seen.size(), 1, "gemeldet wird genau einmal")
+	assert_eq(seen[0][0], items[0])
 	loot.seat(_state([items[0]]))
 	loot.settle_hard()
-	assert_eq(landed.size(), 1)
+	assert_eq(seen.size(), 1)
+
+func _blanks() -> Array[Node3D]:
+	var out: Array[Node3D] = []
+	for child in loot.get_children():
+		if String(child.name).contains("Rohling") and not child.is_queued_for_deletion() and (child as Node3D).visible:
+			out.append(child)
+	return out
+
+func test_every_piece_climbs_to_its_own_tier_and_no_further() -> void:
+	var goods := _many(4)
+	var steps := {}
+	var when := {}
+	var clock := [0.0]
+	loot.climbed.connect(func(item: Dictionary, tier: int, _at: Vector3) -> void:
+		steps[item["tier"]] = steps.get(item["tier"], []) + [tier])
+	loot.revealed.connect(func(item: Dictionary, _at: Vector3) -> void: when[item["tier"]] = clock[0])
+	loot.seat(_state(goods))
+	for i in 180:
+		clock[0] += 0.02
+		loot.tick(0.02)
+	for tier in 4:
+		assert_eq(steps[tier], range(tier + 1), "Schlag für Schlag bis Stufe %d" % tier)
+		assert_almost_eq(float(when[tier]), PotLootBody.reveal_time(goods[tier]), 0.05)
+	assert_almost_eq(PotLootBody.climb_time(0), 0.5, 0.05, "Gewöhnliches ist schnell")
+	assert_almost_eq(PotLootBody.climb_time(3), 1.8, 0.05, "Legendäres nimmt sich Zeit")
+	assert_false(loot.animating())
+
+func test_a_double_splits_off_its_base_on_the_way_in() -> void:
+	var goods := _many(2)
+	var parted: Array = []
+	var seen: Array = []
+	loot.split.connect(func(item: Dictionary, _at: Vector3) -> void: parted.append(item))
+	loot.revealed.connect(func(item: Dictionary, _at: Vector3) -> void: seen.append(item))
+	var state := _state(goods)
+	state["splits"] = {PotLootBody.key_of(goods[1]): PotLootBody.key_of(goods[0])}
+	loot.seat(state)
+	loot.tick(PotLootBody.GLOW_TIME + PotLootBody.FLIGHT_TIME * PotLootBody.SPLIT_AT * 0.8)
+	assert_eq(_blanks().size(), 1, "noch EIN Rohling")
+	loot.tick(PotLootBody.FLIGHT_TIME * PotLootBody.SPLIT_AT * 0.4)
+	assert_eq(_blanks().size(), 2, "zwei daraus")
+	assert_eq(parted, [goods[1]])
+	assert_lt(_blanks()[0].position.distance_to(_blanks()[1].position), 1.5, "sie trennen sich an EINER Stelle")
+	_run(PotLootBody.reveal_time(goods[1], 1))
+	assert_eq(seen, goods, "jedes für sich, das Doppel danach")
+
+## Ein Doppel, dessen Grundstück schon liegt, springt aus ihm heraus.
+func test_a_late_double_leaves_the_lying_base() -> void:
+	var goods := _many(2)
+	loot.seat(_state([goods[0]]), true)
+	var state := _state(goods)
+	state["splits"] = {PotLootBody.key_of(goods[1]): PotLootBody.key_of(goods[0])}
+	loot.seat(state)
+	loot.tick(0.01)
+	assert_lt(_blanks()[0].position.distance_to(_node("heap").position), 1.0)
+	_run(PotLootBody.reveal_time(goods[1], 1))
+	assert_false(loot.animating())
+
+func test_several_chips_scatter_from_one_blank() -> void:
+	var money := PotPrize.money_piece(Pack.RARITY_EPIC)
+	loot.seat(_state([money]))
+	loot.tick(PotLootBody.GLOW_TIME + 0.05)
+	assert_eq(_blanks().size(), 1, "ein Stapel fliegt")
+	_run(PotLootBody.reveal_time(money) + PotLootBody.SCATTER_TIME)
+	assert_false(loot.animating())
+	assert_eq(_blanks(), [])
+	for node: Node3D in loot.pieces_in("heap")[0]:
+		assert_true(node.visible)
+		_assert_in_basin(node, "Chip")
+
+## In jedem Augenblick der Enthüllung lassen sich harter Weg, Abfluß, Nehmen, Freigabe und Laufwechsel rufen.
+func test_every_exit_works_in_the_middle_of_a_reveal() -> void:
+	var goods := items + [PotPrize.money_piece(3), PotPrize.energy_piece(2)]
+	var moments := [0.1, PotLootBody.GLOW_TIME + 0.1, PotLootBody.GLOW_TIME + PotLootBody.FLIGHT_TIME + 0.3, 1.5, 2.2]
+	for moment: float in moments:
+		for way in ["hard", "drain", "rise", "release", "clear"]:
+			var tag := "%s bei %.2f" % [way, moment]
+			loot.clear()
+			loot.seat(_state(goods))
+			for i in int(moment / 0.05):
+				loot.tick(0.05)
+			match way:
+				"hard":
+					loot.settle_hard()
+					assert_eq(loot.pieces_in("heap").size(), goods.size(), tag)
+				"drain":
+					loot.seat(_state([]))
+					_run(PotLootBody.DRAIN_TIME + PotLootBody.AFTER_TIME)
+					assert_eq(loot.piece_count(), 0, tag)
+				"rise":
+					loot.seat(_state([], goods))
+					_run(PotLootBody.RISE_TIME + PotLootBody.RISE_STAGGER * 6.0)
+					assert_eq(loot.shelf_points().size(), goods.size(), tag)
+				"release":
+					for node in loot.release_item(goods[3]):
+						assert_true(node.visible)
+						node.free()
+					loot.seat(_state(goods.slice(0, 3) + goods.slice(4)))
+					loot.settle_hard()
+					assert_eq(loot.piece_count(), goods.size() - 1, tag)
+				"clear":
+					loot.clear()
+					assert_eq(loot.piece_count(), 0, tag)
+			assert_false(loot.animating(), tag)
+			assert_eq(_blanks(), [], tag)
+			for place in ["heap", "shelf"]:
+				for piece: Array in loot.pieces_in(place):
+					for node: Node3D in piece:
+						assert_true(node.visible, tag)
+						assert_almost_eq(node.scale.x, 1.0, 0.001, tag)
 
 func test_a_fumble_drains_the_lost_pieces_and_the_rest_settles() -> void:
 	loot.seat(_state(items), true)
@@ -255,8 +367,8 @@ func test_a_live_piece_lands_and_the_rest_sags_after_a_fumble() -> void:
 	loot.physical = true
 	loot.seat(_state([items[0]]), true)
 	loot.seat(_state(items))
-	await wait_physics_frames(int((PotLootBody.GLOW_TIME + PotLootBody.FLIGHT_TIME) * 60.0) + 20)
-	assert_eq(loot.body_count(), 3, "gelandet übernimmt die Physik")
+	await wait_physics_frames(int((PotLootBody.reveal_time(items[2])) * 60.0) + 20)
+	assert_eq(loot.body_count(), 3, "verwandelt übernimmt die Physik")
 	await _settle()
 	assert_false(loot.animating())
 	loot.seat(_state([items[2]]))

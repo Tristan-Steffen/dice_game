@@ -7,7 +7,7 @@ func _stage(goal := 600, quota := 1) -> Stage:
 func _slots(count: int) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for k in count:
-		out.append({"kind": "abcdefgh"[k], "big": k == count - 1, "money": 0})
+		out.append({"kind": "abcdefgh"[k], "big": k == count - 1, "count": 2 if k == count - 1 else 1})
 	return out
 
 func _rules(ids: Array) -> Array[BarRule]:
@@ -32,7 +32,8 @@ func test_a_fresh_stage_is_empty() -> void:
 	assert_true(stage.is_running())
 	assert_almost_eq(stage.section_size(), 200.0, 0.0001)
 	assert_eq(stage.bars.map(func(bar: Dictionary) -> int: return bar["goal"]), [400, 600, 400])
-	assert_eq(stage.bars.map(func(bar: Dictionary) -> int: return bar["sections"]), [2, 3, 2])
+	assert_eq(stage.bars.map(func(bar: Dictionary) -> int: return bar["units"]), [2, 3, 2])
+	assert_eq(stage.bars.map(func(bar: Dictionary) -> int: return bar["sections"]), [1, 3, 1])
 	assert_eq([stage.sections_filled(), stage.runs_done(), stage.quota_done(), stage.rule_choice()], [0, 0, 0, -1])
 	assert_eq(stage.points_needed(), 600.0)
 	assert_eq(stage.min_hands_to_win(), 1)
@@ -71,17 +72,18 @@ func test_invalid_points_book_nothing() -> void:
 	assert_eq(stage.assign(-1, 10.0), {})
 	assert_eq(int(stage.bars[0]["hands"]), 0)
 
-func test_every_bar_grows_by_one_section_per_run() -> void:
+func test_every_bar_grows_and_only_the_centre_stops_at_five() -> void:
 	var stage := _stage()
 	var goals: Array = []
-	for n in 4:
-		goals.append([int(stage.bars[0]["goal"]), int(stage.bars[1]["goal"])])
-		stage.assign(0, 1.0e9)
-		stage.assign(1, 1.0e9)
-	assert_eq(goals, [[400, 600], [600, 800], [800, 1000], [1000, 1200]])
-	assert_eq(int(stage.bars[0]["sections"]), 6)
-	assert_eq(int(stage.bars[0]["total"]), 2 + 3 + 4 + 5)
-	assert_eq(stage.runs_done(), 8)
+	for n in 5:
+		goals.append(stage.bars.map(func(bar: Dictionary) -> int: return bar["goal"]))
+		for i in Stage.BAR_COUNT:
+			stage.assign(i, 1.0e9)
+	assert_eq(goals, [[400, 600, 400], [600, 800, 600], [800, 1000, 800], [1000, 1000, 1000], [1200, 1000, 1200]])
+	assert_eq([stage.bars[0]["units"], stage.bars[0]["sections"], stage.bars[0]["total"]], [7, 1, 5])
+	assert_eq([stage.bars[1]["units"], stage.bars[1]["sections"], stage.bars[1]["total"]], [5, 5, 3 + 4 + 5 + 5 + 5])
+	assert_eq(stage.sections_filled(), 5 + 22 + 5, "ein voller Seitenbalken zählt als einer")
+	assert_eq(stage.runs_done(), 15)
 
 func test_each_section_counts_exactly_once() -> void:
 	var stage := _stage()
@@ -95,30 +97,33 @@ func test_only_the_centre_pays_and_the_sides_raise_the_chances() -> void:
 	var stage := _stage()
 	assert_eq(_kinds(stage.assign(Stage.CENTER, 450.0)["kinds"]), ["a", "b"])
 	var left := stage.assign(Stage.AMOUNT, 400.0)
-	assert_eq([left["kinds"], left["amount_chance"], left["rise_chance"]], [[], 0.5, Stage.rise_at(0)])
+	assert_eq([left["kinds"], left["sections"], left["amount_chance"], left["rise_chance"]], [[], [0], 0.5, Stage.rise_at(0)])
 	var right := stage.assign(Stage.RARITY, 400.0)
-	assert_eq([right["kinds"], right["amount_chance"], right["rise_chance"]], [[], 0.5, Stage.rise_at(2)])
-	assert_eq([stage.amount_chance(), stage.rise_chance()], [0.5, Stage.rise_at(2)])
+	assert_eq([right["kinds"], right["amount_chance"], right["rise_chance"]], [[], 0.5, Stage.rise_at(1)])
+	assert_eq([stage.amount_chance(), stage.rise_chance()], [0.5, Stage.rise_at(1)])
 	assert_eq(right["odds"], stage.odds())
 
-func test_the_amount_chance_adds_up() -> void:
+func test_a_side_only_counts_when_it_is_full() -> void:
 	var stage := _stage()
 	assert_eq(stage.amount_chance(), 0.0)
-	stage.assign(Stage.AMOUNT, 200.0)
-	assert_almost_eq(stage.amount_chance(), 0.25, 0.0001)
+	for i: int in [Stage.AMOUNT, Stage.RARITY]:
+		assert_eq(stage.assign(i, 399.0)["sections"], [])
+	assert_eq([stage.amount_chance(), stage.rise_chance()], [0.0, Stage.rise_at(0)])
+	stage.assign(Stage.AMOUNT, 1.0)
+	assert_almost_eq(stage.amount_chance(), 0.5, 0.0001)
 	stage.assign(Stage.AMOUNT, 999.0)
 	stage.assign(Stage.AMOUNT, 999.0)
-	assert_almost_eq(stage.amount_chance(), 1.25, 0.0001)
+	assert_almost_eq(stage.amount_chance(), 1.5, 0.0001)
 
 func test_the_odds_follow_the_plan() -> void:
-	var want := {0: [0.111, 0.89, 0.10, 0.01, 0.001], 2: [0.273, 0.73, 0.20, 0.05, 0.02],
-		5: [0.429, 0.57, 0.24, 0.10, 0.08], 9: [0.556, 0.44, 0.25, 0.14, 0.17]}
-	for filled: int in want:
-		assert_almost_eq(Stage.rise_at(filled), float(want[filled][0]), 0.001)
-		var odds := Stage.odds_at(filled)
+	var want := {0: [0.111, 0.89, 0.10, 0.01, 0.001], 1: [0.273, 0.73, 0.20, 0.05, 0.02],
+		2: [0.385, 0.62, 0.24, 0.09, 0.06], 3: [0.467, 0.53, 0.25, 0.12, 0.10], 4: [0.529, 0.47, 0.25, 0.13, 0.15]}
+	for runs: int in want:
+		assert_almost_eq(Stage.rise_at(runs), float(want[runs][0]), 0.001)
+		var odds := Stage.odds_at(runs)
 		var sum := 0.0
 		for tier in Pack.RARITIES:
-			assert_almost_eq(float(odds[tier]), float(want[filled][tier + 1]), 0.006, "%d Abschnitte, Stufe %d" % [filled, tier])
+			assert_almost_eq(float(odds[tier]), float(want[runs][tier + 1]), 0.006, "%d volle Balken, Stufe %d" % [runs, tier])
 			sum += float(odds[tier])
 		assert_almost_eq(sum, 1.0, 0.0001)
 
@@ -139,6 +144,15 @@ func test_the_goal_counts_full_runs_of_the_centre() -> void:
 	assert_eq([stage.points_needed(), stage.min_hands_to_win()], [0.0, 0])
 	assert_false(stage.assign(Stage.CENTER, 1.0e9)["secures"], "nur einmal")
 	assert_eq(stage.quota_done(), 2, "die Zugabe zählt nicht mit")
+
+func test_the_points_needed_know_the_longest_centre() -> void:
+	var stage := _stage(600, 5)
+	assert_eq(stage.points_needed(), 600.0 + 800.0 + 3 * 1000.0)
+	for n in 4:
+		var before := stage.points_needed()
+		var goal := float(stage.bars[Stage.CENTER]["goal"])
+		stage.assign(Stage.CENTER, INF)
+		assert_eq(stage.points_needed(), before - goal)
 
 func test_the_player_may_finish_a_secured_stage_even_with_a_rule_to_choose() -> void:
 	var stage := _stage()
