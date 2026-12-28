@@ -1,7 +1,7 @@
 class_name PressBenchView
 extends Control
 ## Die PRÄGEBANK (Plan docs/plan_block_brett.md): rechts am Vorrat das BRETT für den Block, den
-## der Tisch je Runde zufällig auflegt (GameRun.bench_blocks; sechs Würfel als Spalten, Reihe r =
+## der Spieler auflegt (GameRun.bench_blocks; sechs Würfel als Spalten, Reihe r =
 ## Seite DieNet.LINE[r]) auf dem Sockel, davor das Band mit vier LESERN (Plan
 ## docs/plan_stempel_riegel.md), daneben die Tasten, darunter Ziffern-Matrix und INFO-SCHIRM. Der
 ## Code rechnet über BOARDS Bretter (Bucht = Brett × BLOCK + Spalte); im Spiel ist es eines. Stempel stecken als RIEGEL (StampStick, gestellt von scene_root) in den
@@ -92,7 +92,7 @@ const SOUL_REPLACES := "Ersetzt %s"
 const PRESS_TEXT := "ANWENDEN"
 ## Wo der Geist eines frisch gewählten Stempels liegt, bis der Zeiger aufs Brett kommt.
 const HOME_CELL := Vector2i(2, 2)
-const PRESS_COUNT_TEXT := "ANWENDEN %d/%d"
+const PRESS_COUNT_TEXT := "ANWENDEN ×%d"
 const PRESS_DISCHARGE := "%d Prägungen"
 const DISCHARGE_LINE := "Entladen: %d Prägungen auf %s · %d Energie"
 const DISCHARGE_TEXT := "ENTLADEN"
@@ -112,17 +112,17 @@ const BLOCK_INFO_TITLE := "Block %d"
 const BLOCK_INFO_SUB_ON := "liegt auf der Bank"
 const BLOCK_INFO_SUB_PICK := "Klick legt ihn auf die Bank"
 const BLOCK_INFO_SUB_LOCKED := "gesperrt"
-const BLOCK_INFO_BODY := "Wähle, welcher Block auf die Bank kommt. Ein Wechsel schickt gesteckte Stempel heim; nach der Prägung der Runde bleibt die Wahl stehen."
+const BLOCK_INFO_BODY := "Wähle, welcher Block auf die Bank kommt. Ein Wechsel schickt gesteckte Stempel heim; sind die Prägungen verbraucht, bleibt die Wahl stehen."
 const DONE_TEXT := "FERTIG"
 const DONE_SUB := "zur Grube"
-const DONE_BODY := "Fährt an die Grube. Die Werkstatt bleibt bis zum ersten Wurf offen."
+const DONE_BODY := "Fährt an die Grube, die Etappe beginnt. Die Werkstatt öffnet wieder nach dem Bosskampf."
 const DIGITS_BODY := "Zeigt auf dem Brett von jeder Zahl nur die letzte Ziffer – die zählt für Kombinationen. Nur Anzeige."
 const STEP_CARD := "Stempel aus dem Lager wählen"
 const STEP_NO_STAMP := "Keine Stempel im Lager – Nachschub gibt es an der Theke"
-const STEP_LOCKED := "Die Runde läuft – geprägt wird erst wieder danach"
+const STEP_LOCKED := "Die Etappe läuft – geprägt wird nach dem Bosskampf"
 ## Dieselben Gründe kurz, unter ANWENDEN.
 const KEY_NO_STAMP := "Lager leer"
-const KEY_LOCKED := "Runde läuft"
+const KEY_LOCKED := "Etappe läuft"
 const KEY_PICK := "Stempel wählen"
 const KEY_SPENT := "schon geprägt"
 const KEY_INVALID := "geht so nicht"
@@ -147,8 +147,8 @@ const ERROR_TEXTS := {
 	"soul_needs_die": "Essenz auf einen Würfel legen",
 	"soul_precise_only": "Essenzen entladen nicht – nur genau prägen",
 	"banned": "Werkstattsperre",
-	"spent": "Prägung dieser Runde verbraucht",
-	"block": "Block steht bis zur nächsten Runde fest",
+	"spent": "Keine Prägung mehr – jeder Boss bringt eine",
+	"block": "Block steht fest – keine Prägung mehr",
 	"board_catalyst": "Die Erdungsklemme steckt nur im Leser",
 	"board_soul": "Essenzen auf die Fassung über einem Würfel",
 }
@@ -436,7 +436,7 @@ func discharge_rect() -> Rect2:
 func done_rect() -> Rect2:
 	return part_rect("done")
 
-## Gesperrt von außen (scene_root: die Runde ist festgezurrt).
+## Gesperrt von außen (scene_root: die Etappe läuft).
 var choice_locked := false:
 	set(value):
 		if choice_locked == value:
@@ -444,7 +444,7 @@ var choice_locked := false:
 		choice_locked = value
 		queue_redraw()
 
-## Block k auf der Bank wählbar? Nur mit Würfeln, vor der Prägung der Runde und ohne Zeremonie.
+## Block k auf der Bank wählbar? Nur mit Würfeln, mit einer Prägung übrig und ohne Zeremonie.
 func block_enabled(k: int) -> bool:
 	return run != null and not choice_locked and _cer.is_empty() and k >= 0 and k < run.block_count() \
 		and run.press_allowed()
@@ -1130,11 +1130,11 @@ func discharging() -> bool:
 		return bool(_cer.get("blind", false))
 	return false
 
-## „PRÄGEN“, mit mehr als einer Prägung je Runde „PRÄGEN 1/2“.
+## „ANWENDEN“, mit mehr als einer Prägung übrig „ANWENDEN ×3“.
 func press_title() -> String:
-	if run == null or run.press_limit() <= 1:
+	if run == null or run.presses_left <= 1:
 		return PRESS_TEXT
-	return PRESS_COUNT_TEXT % [mini(run.presses_this_round + 1, run.press_limit()), run.press_limit()]
+	return PRESS_COUNT_TEXT % run.presses_left
 
 ## „Blöcke 2 + 3“ (Nummern ab 1).
 func blocks_text() -> String:

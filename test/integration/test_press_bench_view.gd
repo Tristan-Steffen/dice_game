@@ -87,7 +87,7 @@ func test_a_block_says_whether_it_can_be_chosen() -> void:
 	assert_true(bool(view.block_state(1)["selected"]), "Block 2 liegt auf")
 	assert_true(bool(view.block_state(3)["enabled"]))
 	view.choice_locked = true
-	assert_false(bool(view.block_state(3)["enabled"]), "die Runde läuft")
+	assert_false(bool(view.block_state(3)["enabled"]), "die Etappe läuft")
 
 func test_done_reports_itself() -> void:
 	var heard := [0]
@@ -423,17 +423,12 @@ func test_a_new_block_sends_everything_home() -> void:
 	_dock_on_board(a, 1, 2)
 	var returned: Array = []
 	view.card_returned.connect(func(uid: int) -> void: returned.append(uid))
-	assert_false(view.sync_rows(), "dieselbe Runde, derselbe Block")
+	assert_false(view.sync_rows(), "derselbe Block")
 	run.bench_block = 2
 	assert_true(view.sync_rows())
 	assert_eq(view.rows(), [2] as Array[int])
 	assert_eq(returned, [a.pack_uid])
 	assert_true(view.laid().is_empty())
-
-func test_a_block_swap_keeps_the_rows() -> void:
-	run.swap_blocks(1, 4)
-	assert_false(view.sync_rows(), "die Bank zeigt Reihen, keine Blöcke")
-	assert_eq(int(view.bay_state(0, 0)["index"]), 6)
 
 func test_a_soul_pins_on_its_die() -> void:
 	var soul := run.grant_pack(Pack.essence_card(Essence.NEON))
@@ -531,10 +526,10 @@ func test_the_next_step_says_why_nothing_can_be_stamped() -> void:
 	_card({"kind": StampNet.KIND_VALUE, "value": 1})
 	assert_eq(view.next_step_text(), PressBenchView.STEP_CARD)
 	assert_false(bool(view.key_state()["done"]))
-	run.presses_this_round = 1
+	run.presses_left = 0
 	assert_eq(view.next_step_text(), WorkshopInfoView.STEP_SPENT, "geprägt")
 	view.choice_locked = true
-	assert_eq(view.next_step_text(), PressBenchView.STEP_LOCKED, "die Runde läuft")
+	assert_eq(view.next_step_text(), PressBenchView.STEP_LOCKED, "die Etappe läuft")
 
 func test_a_pinned_stamp_reports_its_area_and_ends_the_aim() -> void:
 	var pack := _card(StampNet.value_cell(2))
@@ -555,8 +550,10 @@ func test_never_both_keys_call() -> void:
 	assert_false(bool(keys["done"]))
 
 func test_press_title_counts_presses() -> void:
-	assert_eq(view.press_title(), PressBenchView.PRESS_TEXT if run.press_limit() == 1
-		else PressBenchView.PRESS_COUNT_TEXT % [run.presses_this_round + 1, run.press_limit()])
+	run.presses_left = 1
+	assert_eq(view.press_title(), PressBenchView.PRESS_TEXT)
+	run.presses_left = 3
+	assert_eq(view.press_title(), PressBenchView.PRESS_COUNT_TEXT % 3)
 
 func test_the_matrix_numbers_the_dice_of_its_block() -> void:
 	var matrix := view.get_node("Matrix") as BlockSummaryView

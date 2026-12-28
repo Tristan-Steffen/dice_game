@@ -3,12 +3,11 @@ extends Control
 ## Wertungs-Zahl ohne Kreis: die ZIFFERN selbst tragen den Zustand. Mit dem Wert
 ## wird die Farbe heißer (asymptotisch, damit riesige Werte nicht ausbrennen), ein
 ## Zufluss blitzt weiß-heiß auf und ploppt die Zahl (Squash-Stretch), ein weicher
-## Schein folgt der Ziffernform. Basis (Cyan) und Mult (Gold) sind zwei Instanzen;
-## eine dritte trägt die verschmolzene Gesamtzahl (überhell).
+## Schein folgt der Ziffernform. Basis (Cyan) und Mult (Gold) sind zwei Instanzen.
 
 const BASE_COLOR := Color("#00ffff")
 const MULT_COLOR := Color("#ffd319")
-const TOTAL_COLOR := Color(2.1, 1.7, 0.15)  # überhelles Gold der Gesamtzahl
+const TOTAL_COLOR := Color(2.1, 1.7, 0.15)  # überhelles Gold des Punkte-Lichts
 
 ## Helligkeit der Ziffer: kalt bei 0, über der Bloom-Schwelle, wenn gesättigt.
 const COLD_GAIN := 0.8
@@ -23,8 +22,6 @@ const GLOW_ALPHA := 0.32
 const GLOW_LAYERS := 5
 const GLOW_CAP := 0.9
 const SHADOW_OUTLINE := 0.12
-## Die Gesamtzahl steht auf der hellen Balken-Füllung: dicke dunkle Kontur wie die Balken-Beschriftung.
-const TOTAL_SHADOW_OUTLINE := 0.3
 const SHADOW_COLOR := Color(0.02, 0.02, 0.05, 0.9)
 ## Rückfall-Schriftgröße als Anteil der Höhe (ohne gesetztes number_px).
 const NUMBER_FRAC := 0.34
@@ -32,14 +29,13 @@ const NUMBER_FRAC := 0.34
 ## Wachstumskonstante: 1 - exp(-value/K). Basis-Werte laufen groß, Mult klein -
 ## darum je Instanz gesetzt (siehe TableScreen).
 var growth_k := 220.0
-## Schriftgröße in Pixeln (TableScreen setzt die des Zielbalkens); 0 = aus der Höhe.
+## Schriftgröße in Pixeln (TableScreen setzt die fest); 0 = aus der Höhe.
 var number_px := 0
 
 ## Float, seit Krits ×1,5 sein dürfen - gedruckt wird über die eine Formatregel
 ## (ScoreBreakdown.format_number), die Nachkommastellen nur zeigt, wenn es welche gibt.
 var value := 0.0
 var color := BASE_COLOR  # je Instanz gesetzt
-var is_total := false     # Gesamtzahl: überhell, heizt nicht weiter auf
 var overbright := false   # Ziel geknackt / Krit-Anspannung: weiß-heiß
 ## Kleine Unterzeile ("BASIS"/"MULT") und Vorsatz der Zahl ("×").
 var caption := ""
@@ -114,8 +110,7 @@ func _target_heat() -> float:
 ## Farbe der Ziffer aus Hitze, Blitz und Überhitzung.
 func number_color() -> Color:
 	var breath := 1.0 + 0.04 * sin(_breath * 1.7)
-	# Die Gesamtzahl ist schon überhell - sie atmet nur noch, statt weiter aufzuheizen.
-	var gain := breath if is_total else lerpf(COLD_GAIN, HOT_GAIN, _heat) * breath
+	var gain := lerpf(COLD_GAIN, HOT_GAIN, _heat) * breath
 	var c := Color(color.r * gain, color.g * gain, color.b * gain)
 	if overbright:
 		c = c.lerp(FLASH_COLOR, 0.6)
@@ -146,7 +141,7 @@ func _draw() -> void:
 		draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, px,
 			int(px * GLOW_OUTLINE * (1.0 - f * 0.75)), Color(glow.r, glow.g, glow.b, glow_a * f * 0.45))
 	draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, px,
-		int(px * (TOTAL_SHADOW_OUTLINE if is_total else SHADOW_OUTLINE)), SHADOW_COLOR)
+		int(px * SHADOW_OUTLINE), SHADOW_COLOR)
 	draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, px, fill)
 	draw_set_transform(Vector2.ZERO)
 	if caption != "":

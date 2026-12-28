@@ -4,15 +4,14 @@ extends GutTest
 const PAIR := DiceScoring.TWO_KIND
 const ROW := 3
 ## Genug Energie für jede Parallelschaltung; ohne sie bleibt sie dunkel.
-const FIRST := {DiceScoring.CTX_HANDS_TAKEN: 0, DiceScoring.CTX_ENERGY: 50}
-const LATER := {DiceScoring.CTX_HANDS_TAKEN: 1, DiceScoring.CTX_ENERGY: 50}
-const DRAINED := {DiceScoring.CTX_HANDS_TAKEN: 1, DiceScoring.CTX_ENERGY: 0}
+const FIRST := {DiceScoring.CTX_FIRST_HAND: true, DiceScoring.CTX_ENERGY: 50}
+const LATER := {DiceScoring.CTX_FIRST_HAND: false, DiceScoring.CTX_ENERGY: 50}
+const DRAINED := {DiceScoring.CTX_FIRST_HAND: false, DiceScoring.CTX_ENERGY: 0}
 
 var run: GameRun
 
 func before_each() -> void:
 	run = GameRun.new_run()
-	run.active_clauses.clear()
 
 func _d(values: Array) -> Array[int]:
 	var typed: Array[int] = []

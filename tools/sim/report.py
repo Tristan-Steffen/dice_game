@@ -24,7 +24,7 @@ KIND_TITLES = {
     "press": "Workshop presses (cards per press)",
 }
 SHARE_KINDS = {"charm", "module", "soul"}  # Arten, die in score_share eine Quelle haben
-LANDMARKS = [(4, 10), (9, 15)]  # (bis Runde L genommen, überlebt bis Runde C)
+LANDMARKS = [(1, 3), (3, 6)]  # (bis Etappe L genommen, überlebt bis Etappe C)
 
 
 def load_runs(paths):
@@ -71,16 +71,14 @@ def economy(runs):
     out["boss_ge"] = [sum(b >= k for b in bosses) / n for k in range(1, 6)]
     out["bosses_mean"] = mean(bosses)
     out["reached_mean"] = mean([int(r.get("reached_round", 0)) for r in runs])
-    normal = [x for r in runs for x in r.get("rounds", []) if not x.get("boss")]
-    boss = [x for r in runs for x in r.get("rounds", []) if x.get("boss")]
+    normal = [x for r in runs for x in r.get("rounds", [])]
+    fights = [f for x in normal for f in x.get("fights", [])]
     blocks = sum(int(x["hands"]) + int(x["fumbles"]) for x in normal)
     out["fumble_rate"] = sum(int(x["fumbles"]) for x in normal) / blocks if blocks else 0
-    bblocks = sum(int(x["hands"]) + int(x["fumbles"]) for x in boss)
-    out["boss_fumble_rate"] = sum(int(x["fumbles"]) for x in boss) / bblocks if bblocks else 0
-    out["boss_tries"] = len(boss)
-    out["boss_lost"] = sum(int(x["stages"]) < 1 for x in boss)
-    out["normal_rounds"] = len(normal)
-    out["blind_lost"] = sum(int(x["stages"]) < 1 for x in normal)
+    out["boss_tries"] = len(fights)
+    out["boss_lost"] = sum(not f["beaten"] for f in fights)
+    out["stage_tries"] = len(normal)
+    out["stage_lost"] = sum(not x.get("won") for x in normal)
     allr = [x for r in runs for x in r.get("rounds", [])]
     nr = max(1, len(allr))
     wares = ("money", "energy", "coin", "goods")
@@ -92,12 +90,8 @@ def economy(runs):
     out["pot_energy_20"] = pieces["energy"] / nr * 20
     out["pot_coins_20"] = pieces["coin"] / nr * 20
     out["pot_goods_20"] = pieces["goods"] / nr * 20
-    decided = [x["pot"] for x in allr if x.get("pot") and not x["pot"].get("auto")]
-    takes = [d for d in decided if d.get("take")]
-    out["take_share"] = len(takes) / len(decided) if decided else 0
+    takes = [x["pot"] for x in allr if (x.get("pot") or {}).get("take")]
     out["take_gems"] = mean([float(d.get("gems", 0)) for d in takes]) or 0
-    deals = Counter(x.get("deal", "") for x in allr if x.get("deal"))
-    out["lever_share"] = deals["lever"] / max(1, sum(deals.values()))
     draws = Counter()
     for x in allr:
         for k, v in x.get("dep", {}).items():
@@ -109,14 +103,13 @@ def economy(runs):
                            for k in ("hands", "round", "pot")}
     out["energy_round"] = {k: sum(float(x.get("energy", {}).get(k, 0)) for x in allr) / nr
                            for k in ("hands", "round", "pot", "workshop")}
-    out["secret_per_leg"] = sum(float(x.get("secret_buys", 0)) for x in allr) / nr * 5
+    out["secret_per_leg"] = sum(float(x.get("secret_buys", 0)) for x in allr) / nr
     out["patches_run"] = mean([sum(len(x.get("patches", [])) for x in r.get("rounds", [])) for r in runs])
-    out["postponed_run"] = mean([int(r.get("postponed", 0)) for r in runs])
     cond = defaultdict(lambda: [0, 0])
-    for x in boss:
-        c = cond[x.get("condition", "?")]
+    for f in fights:
+        c = cond[f.get("clause") or "?"]
         c[0] += 1
-        c[1] += int(x["stages"]) < 1
+        c[1] += not f["beaten"]
     out["conditions"] = {k: (v[0], v[1] / v[0]) for k, v in cond.items()}
     by_exp = defaultdict(list)
     for r in runs:
@@ -135,18 +128,17 @@ def text_summary(name, runs):
         return f"== {name}: keine Läufe"
     lines = [f"== {name}: n={e['n']} Fehler={e['errors']} Enden={e['ends']}",
              f"  gewonnen {e['won']:.0%} · Bosse ≥1..5: " + " ".join(f"{p:.0%}" for p in e["boss_ge"])
-             + f" · Bosse Ø {e['bosses_mean']:.2f} · Runde Ø {e['reached_mean']:.1f} · Aufschübe/Lauf {e['postponed_run']:.2f}",
-             f"  Boss verloren {e['boss_lost']}/{e['boss_tries']} · Blind verfehlt {e['blind_lost']}/{e['normal_rounds']}"
-             f" · Fumble je Hand {e['fumble_rate']:.1%} (Boss {e['boss_fumble_rate']:.1%}) · Balken Ø {e['stages_mean']:.2f}",
-             f"  Topf je Runde: ${e['pot_money_round']:.1f} als Geld-Stücke (Geld gesamt ${e['cash_money_round']:.1f})"
-             f" · je 20 Runden ⚡{e['pot_energy_20']:.1f} Münzen {e['pot_coins_20']:.1f} Waren {e['pot_goods_20']:.1f}",
-             "  Gems je Runde ein " + " ".join(f"{k} {v:.1f}" for k, v in e["gems_in_round"].items())
+             + f" · Bosse Ø {e['bosses_mean']:.2f} · Etappe Ø {e['reached_mean']:.1f}",
+             f"  Boss verloren {e['boss_lost']}/{e['boss_tries']} · Etappe verloren {e['stage_lost']}/{e['stage_tries']}"
+             f" · Fumble je Hand {e['fumble_rate']:.1%} · Balken Ø {e['stages_mean']:.2f}",
+             f"  Topf je Etappe: ${e['pot_money_round']:.1f} als Geld-Stücke (Geld gesamt ${e['cash_money_round']:.1f})"
+             f" · je 20 Etappen ⚡{e['pot_energy_20']:.1f} Münzen {e['pot_coins_20']:.1f} Waren {e['pot_goods_20']:.1f}",
+             "  Gems je Etappe ein " + " ".join(f"{k} {v:.1f}" for k, v in e["gems_in_round"].items())
              + " · zerstört " + " ".join(f"{k} {v:.1f}" for k, v in e["shattered_round"].items()),
-             f"  Nehmen {e['take_share']:.0%} der Entscheidungen, dabei Gems Ø {e['take_gems']:.0f}"
-             f" · Hebel-Anteil der Deals {e['lever_share']:.0%}",
+             f"  Topf beim Nehmen: Gems Ø {e['take_gems']:.0f}",
              "  Gem-Anteile " + " ".join(f"{k} {v:.0%}" for k, v in sorted(e["draw_share"].items())),
-             "  Geld je Runde " + " ".join(f"{k} {v:.1f}" for k, v in e["income_round"].items())
-             + " · Energie je Runde " + " ".join(f"{k} {v:.2f}" for k, v in e["energy_round"].items())
+             "  Geld je Etappe " + " ".join(f"{k} {v:.1f}" for k, v in e["income_round"].items())
+             + " · Energie je Etappe " + " ".join(f"{k} {v:.2f}" for k, v in e["energy_round"].items())
              + f" · Schwarzmarkt je Etappe {e['secret_per_leg']:.2f} · Patches/Lauf {e['patches_run']:.1f}",
              "  Konditionen (n, verloren) " + " ".join(f"{k} {v[0]}/{v[1]:.0%}" for k, v in sorted(e["conditions"].items()))]
     if e["by_first_expansion"]:
@@ -246,7 +238,7 @@ def analyse(runs, catalog):
 
 
 def round_curve(runs):
-    """Je Runde: mittlere Punkte und mittlerer Blind der Läufe, die sie gespielt haben."""
+    """Je Etappe: mittlere Punkte und mittleres Balkenziel der Läufe, die sie gespielt haben."""
     pts, blind = defaultdict(list), defaultdict(list)
     for run in runs:
         for r in run.get("rounds", []):
@@ -343,8 +335,8 @@ def curve_svg(curve):
             + "".join(ticks) + xt
             + f'<polyline points="{bl}" class="blind"/><polyline points="{pts}" class="pts"/>'
             + f'<text x="{w - pad}" y="{pad - 12}" text-anchor="end">'
-              f'<tspan class="lg-pts">■ median round points</tspan>  '
-              f'<tspan class="lg-blind">■ median blind</tspan></text></svg>')
+              f'<tspan class="lg-pts">■ median stage points</tspan>  '
+              f'<tspan class="lg-blind">■ median bar goal</tspan></text></svg>')
 
 
 def lists_block(rows_by_kind):
@@ -360,14 +352,14 @@ def lists_block(rows_by_kind):
             if r["diff"] is not None and min(r["n_with"], r["n_without"]) >= MIN_N \
                     and kind not in ("deal_tier", "press"):
                 ranked.append((r["diff"], label, r["n_with"], r["n_without"], r["sig"]))
-            if r["s12_w"] is not None and r["s12_wo"] is not None                     and min(r["s12_nw"], r["s12_nwo"]) >= MIN_N                     and kind not in ("deal_tier", "press"):
-                landmark.append((r["s12_w"] - r["s12_wo"], label, r["s12_nw"], r["s12_nwo"]))
+            if r["s6_w"] is not None and r["s6_wo"] is not None                     and min(r["s6_nw"], r["s6_nwo"]) >= MIN_N                     and kind not in ("deal_tier", "press"):
+                landmark.append((r["s6_w"] - r["s6_wo"], label, r["s6_nw"], r["s6_nwo"]))
     ranked.sort(reverse=True)
     landmark.sort(reverse=True)
 
     def rank_list(items):
         return "<ol>" + "".join(
-            f"<li><code>{esc(l)}</code> {d:+.1f} rounds <span class='n'>(n={a} vs {b})</span>"
+            f"<li><code>{esc(l)}</code> {d:+.1f} stages <span class='n'>(n={a} vs {b})</span>"
             + (" <b>≥2 SE</b>" if s else "") + "</li>" for d, l, a, b, s in items) + "</ol>"
 
     out.append(f"<details><summary>Never offered ({len(never)})</summary><p>"
@@ -398,18 +390,18 @@ def summary_block(name, runs):
     seeds = sorted(int(r["seed"]) for r in runs)
     dist = Counter(reached)
     bars = "".join(
-        f'<div class="bar" title="round {k}: {dist.get(k, 0)} runs" '
+        f'<div class="bar" title="stage {k}: {dist.get(k, 0)} runs" '
         f'style="height:{100 * dist.get(k, 0) / max(dist.values()):.0f}%"></div>'
         for k in range(0, max(reached) + 1))
     err_txt = "".join(f"<li>seed {e['seed']}: {esc(e.get('reason', ''))}</li>" for e in errs[:10])
     return (f'<div class="card"><h3>{esc(name)}</h3><dl>'
             f"<dt>Runs</dt><dd>{len(runs)} (seeds {seeds[0]}–{seeds[-1]})</dd>"
-            f"<dt>Reached round</dt><dd>mean {mean(reached):.1f} · median "
+            f"<dt>Reached stage</dt><dd>mean {mean(reached):.1f} · median "
             f"{statistics.median(reached):g} · max {max(reached)}</dd>"
             f"<dt>Ended</dt><dd>" + ", ".join(f"{esc(k)} {v}" for k, v in ends.items()) + "</dd>"
             f"<dt>Errors</dt><dd>{len(errs)}</dd>"
             + (f"<dt>Ban leaks</dt><dd>{leaks}</dd>" if any(r.get("banned") for r in runs) else "")
-            + f'</dl><div class="hist">{bars}</div><div class="histlbl">reached round 0 → '
+            + f'</dl><div class="hist">{bars}</div><div class="histlbl">reached stage 0 → '
               f"{max(reached)}</div>" + (f"<ul>{err_txt}</ul>" if errs else "") + "</div>")
 
 
@@ -418,13 +410,13 @@ HOWTO = f"""
 <li><b>Offer rate</b> = share of runs in which the thing lay out at least once. <b>Pick rate</b> =
 taken ÷ offered, counted per offer event. Kinds without an offer event (forced dice, presses,
 drum slots) have no pick rate.</li>
-<li><b>Reach with / without</b> = mean last cleared round of the runs that took it at any time vs.
+<li><b>Reach with / without</b> = mean last cleared stage of the runs that took it at any time vs.
 the runs that never did. This is <b>correlation, not cause</b>, and it is biased by survivorship:
 a run that lives longer sees more shops and owns more, and things that only lie out late
 (rare charms, boss souls) look strong simply because only long runs meet them.</li>
-<li>The <b>landmark columns</b> soften that: among runs that played round 3 (resp. 6), those that took
-the thing <i>by</i> that round vs. those that had not — and how many of each went on to clear
-round 6 (resp. 12).</li>
+<li>The <b>landmark columns</b> soften that: among runs that played stage 1 (resp. 3), those that took
+the thing <i>by</i> that stage vs. those that had not — and how many of each went on to clear
+stage 3 (resp. 6).</li>
 <li><b>% of base / mult</b> = the thing's share of the additive base points resp. mult a run scored
 (from <code>score_share</code>), averaged over runs (each run weighs the same — pooled sums were
 dominated by a single run with glass crits). Crits count with the mult they add on top of the
@@ -437,12 +429,12 @@ that looks striking here.</li>
 <li><b>gierig</b> (greedy) values only the <i>immediate</i> hand score (an estimate of the best hand
 from sample throws with the current charms and modules). Economy charms (money, energy,
 late or conditional hands) are worth 0 to it and therefore look unused or weak.</li>
-<li><b>gierig</b> always signs the deal with the lowest blind, so it lands on Gag (Knebel) deals and
-their malus clauses far more than a human would; clause figures say more about the bot than about the clause.</li>
-<li><b>gierig</b> never banks voluntarily, buys packs cheapest first while money lasts and plugs modules
-into its most-taken combination.</li>
+<li><b>gierig</b> fills one bar after the other and calls as late as its estimate of the fight allows;
+clause figures say more about the bot than about the clause.</li>
+<li><b>gierig</b> buys packs cheapest first while money lasts and plugs modules into its most-taken
+combination.</li>
 <li><b>zufall</b> (random) answers every question uniformly among the legal answers; it dies early
-(median round ~2), so its reach figures have little spread — use it for offer rates and crash finding.</li>
+(median stage ~1), so its reach figures have little spread — use it for offer rates and crash finding.</li>
 </ul></div>
 """
 
@@ -493,10 +485,10 @@ def ablation_block(path):
         f"<td>{d['base_s12'] * 100:.0f}% → {d['ban_s12'] * 100:.0f}%</td></tr>"
         for d in data)
     return ("<h2 id='ablation'>Ablation</h2><p>Same seeds, the thing removed from every pool; paired "
-            "difference banned − baseline of the reached round (± 95% interval, normal approx.). "
+            "difference banned − baseline of the reached stage (± 95% interval, normal approx.). "
             "‘changed’ = seeds whose run differs from the baseline at all.</p>"
             "<table class='sortable'><thead><tr><th>Ban</th><th>n</th><th>changed</th><th>Baseline mean</th>"
-            "<th>Banned mean</th><th>Δ reach</th><th>Reached R6</th><th>Reached R12</th></tr></thead>"
+            "<th>Banned mean</th><th>Δ reach</th><th>≥ 1 boss beaten</th><th>≥ 3 bosses beaten</th></tr></thead>"
             f"<tbody>{rows}</tbody></table>")
 
 
@@ -524,7 +516,7 @@ def build(paths, catalog_path, out_path, ablation_path):
         g = groups[name]
         rows, sources = analyse(g, catalog)
         parts.append(f"<h2 id='g{gi}'>{esc(name)} — {len(g)} runs</h2>")
-        parts.append("<h3>Round points vs. blind</h3>" + curve_svg(round_curve(g)))
+        parts.append("<h3>Stage points vs. bar goal</h3>" + curve_svg(round_curve(g)))
         parts.append("<h3>Lists</h3>" + lists_block(rows))
         for kind in KIND_ORDER + sorted(set(rows) - set(KIND_ORDER)):
             if kind not in rows:

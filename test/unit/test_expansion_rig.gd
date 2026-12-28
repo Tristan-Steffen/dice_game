@@ -6,6 +6,12 @@ const LEG := Patch.Rarity.LEGENDARY
 const COM := Patch.Rarity.COMMON
 const FH := DiceScoring.FULL_HOUSE
 
+func before_each() -> void:
+	ExpansionRig.ENABLED = true
+
+func after_each() -> void:
+	ExpansionRig.ENABLED = false
+
 func _rig(patch_id := "", n := 1, rarity := COM) -> ExpansionRig:
 	var rig := ExpansionRig.new()
 	if patch_id != "":
@@ -64,7 +70,6 @@ func test_empty_rig_exits_early() -> void:
 	assert_almost_eq(rig.pot_loss(1), ExpansionRig.FUMBLE_GEM_STEP, 0.0001)
 	assert_almost_eq(rig.pot_loss(9), 1.0, 0.0001)
 	assert_eq(rig.loot_loss(3), 3)
-	assert_true(rig.lever_deal_allowed())
 	assert_eq(rig.deposit_bonus(), 0.0)
 	assert_eq(rig.keep_income(), 0)
 	assert_eq(rig.pot_locked(), "")
@@ -283,7 +288,6 @@ func test_backup_base_rules() -> void:
 		assert_eq(rig.loot_loss(n), n - 1)
 	assert_true(rig.explain(Expansion.BACKUP).has("Gem-Verlust beim nächsten Fumble 10 %"))
 	assert_true(rig.explain(Expansion.BACKUP, {"fumbles": 2}).has("Gem-Verlust beim nächsten Fumble 30 %"))
-	assert_true(rig.lever_deal_allowed())
 	assert_eq(rig.take_bonus(), 0.0)
 	assert_eq(rig.pot_locked(), "")
 
@@ -322,7 +326,6 @@ func test_cold_storage() -> void:
 	var rig := _rig(Patch.COLD_STORAGE)
 	assert_eq(rig.pot_loss(5), 0.0)
 	assert_eq(rig.loot_loss(5), 0)
-	assert_false(rig.lever_deal_allowed(), "AUFSCHIEBEN bietet nur den Vorschuß")
 	assert_eq(rig.pot_locked(), "")
 	assert_false(rig.patch_offerable(Patch.REDUNDANCY))
 

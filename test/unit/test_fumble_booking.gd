@@ -1,41 +1,46 @@
 extends GutTest
-## book_fumble: halbe Punkte mit Boden am letzten vollen Balken, Gems und Beute nach der Stufe der Etappe,
-## Schornsteinfeger und Standuhr.
+## book_fumble: die Hand ist verbraucht, Gems und Beute nach der Stufe der Etappe, nie Punkte im Balken.
+
+const Drive := preload("res://test/stage_drive.gd")
 
 var run: GameRun
 
 func before_each() -> void:
 	run = GameRun.new_run()
-	run.round_goal = 400  # Balken: 400, 600, 1000, 1800, 3400
+	Drive.begin(run)
 
 func _rng(seed_value := 9) -> RandomNumberGenerator:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	return rng
 
-func test_a_fumble_halves_the_points() -> void:
-	run.round_points = 300
+func test_a_fumble_costs_the_hand_but_never_bar_points() -> void:
+	run.choose_block(2)
+	run.pending_points = 300.0
+	run.assign_points(1)
 	var r := run.book_fumble(false)
-	assert_eq(run.round_points, 150)
-	assert_eq(int(r["lost_points"]), 150)
+	assert_eq(float(run.stage.bars[1]["points"]), 300.0)
+	assert_eq(run.uses_left(2), GameRun.USES_PER_BLOCK - 1)
+	assert_eq(run.hands_left(), GameRun.BLOCK_COUNT * GameRun.USES_PER_BLOCK - 1)
+	assert_eq(String(r["lost"]), "")
 
-func test_the_floor_is_the_last_full_bar() -> void:
-	assert_eq(run.fumble_points(700), 600, "350 läge unter Balken 2")
-	assert_eq(run.fumble_points(2400), 1800)
-	assert_eq(run.fumble_points(500), 400)
-	assert_eq(run.fumble_points(399), 200)
+func test_the_last_fumble_without_a_bar_loses_the_run() -> void:
+	for k in run.block_count():
+		run.block_uses[k] = 0
+	run.block_uses[0] = 1
+	run.choose_block(0)
+	assert_eq(String(run.book_fumble(false)["lost"]), Stage.LOST_NO_BAR)
+	assert_true(run.run_lost())
 
-func test_a_fumble_takes_a_fifth_of_the_gems_and_leaves_the_lever() -> void:
+func test_a_fumble_takes_a_fifth_of_the_gems() -> void:
 	run.pot.gems[1] = 12
 	run.pot.gems[10] = 8
-	run.round_gem_mult = 4
 	var r := run.book_fumble(false, {"rng": _rng()})
 	assert_eq(run.pot.total(), 16, "20 % der 20 Stücke")
 	var lost: Dictionary = r["pot_lost"]
 	assert_eq(int(lost[1]) + int(lost[10]), 4)
 	assert_eq(int(run.pot.gems[1]), 12 - int(lost[1]))
 	assert_false(r.has("factor"), "kein Faktor mehr")
-	assert_eq(run.round_gem_mult, 4, "der Hebel gilt die ganze Runde weiter")
 
 func _loot(n: int) -> void:
 	for i in n:
@@ -59,7 +64,7 @@ func test_every_fumble_of_the_leg_costs_one_step_more() -> void:
 		assert_eq(r["cost"], cost)
 
 func test_less_loot_than_the_step_loses_all() -> void:
-	run.leg_fumbles = 3
+	run.priced_fumbles = 3
 	_loot(2)
 	assert_eq(int(run.next_fumble_cost()["items"]), 2, "angekündigt wird, was liegt")
 	assert_eq((run.book_fumble(false)["loot_lost"] as Array).size(), 2)
@@ -76,40 +81,28 @@ func test_backup_halves_the_gems_and_saves_one_piece() -> void:
 	assert_eq(int(run.pot.gems[1]), 72)
 	assert_eq((second["loot_lost"] as Array).size(), 1)
 
-func test_the_chimney_sweep_makes_the_first_fumble_point_free() -> void:
+func test_the_chimney_sweep_makes_the_first_fumble_uncounted() -> void:
 	run.owned_charms.append(Charm.chimney_sweep())
-	run.round_points = 300
 	run.pot.gems[1] = 10
 	_loot(2)
 	var r := run.book_fumble(false, {"rng": _rng()})
-	assert_true(bool(r["point_free"]))
-	assert_eq(run.round_points, 300, "keine Punkte verloren")
+	assert_true(bool(r["uncounted"]))
 	assert_eq(int(run.pot.gems[1]), 8, "die Gems fallen nach der Stufe, die dran war")
 	assert_eq((r["loot_lost"] as Array).size(), 1, "die Beute auch")
-	assert_eq(run.round_fumbles, 1, "die Hand ist trotzdem verloren")
+	assert_eq(run.stage_fumbles, 1, "die Hand ist trotzdem verloren")
 	assert_eq(run.farkle_count, 1)
-	assert_eq(run.leg_fumbles, 0, "der Etappen-Zähler steigt nicht")
+	assert_eq(run.priced_fumbles, 0, "der Etappen-Zähler steigt nicht")
 	assert_eq(int(run.next_fumble_cost()["n"]), 1)
 	var second := run.book_fumble(false)
-	assert_false(bool(second["point_free"]), "nur der erste der Runde")
-	assert_eq(run.round_points, 150)
-	assert_eq(run.leg_fumbles, 1)
-	run.apply_round_start_charms()
-	run.round_points = 300
-	assert_true(bool(run.book_fumble(false)["point_free"]), "neue Runde, neuer Freibrief")
-
-func test_the_grandfather_clock_doubles_and_counts_bars_but_pays_no_gems() -> void:
-	run.owned_charms.append(Charm.grandfather_clock())
-	run.round_points = 300
-	run.book_fumble(false, {"rng": _rng()})
-	assert_eq(run.round_points, 600)
-	assert_eq(run.bars_paid, 2, "Balken 1 und 2 zählen")
-	assert_true(run.pot.is_empty(), "ein Fumble bringt nie Gems")
+	assert_false(bool(second["uncounted"]), "nur der erste der Etappe")
+	assert_eq(run.priced_fumbles, 1)
+	run.reset_stage_charms()
+	assert_true(bool(run.book_fumble(false)["uncounted"]), "neue Etappe, neuer Freibrief")
 
 func test_the_counters_run_on_every_ledger() -> void:
 	run.book_fumble(false)
 	run.book_fumble(true)
 	assert_eq(run.farkle_count, 2)
-	assert_eq(run.round_fumbles, 2)
-	assert_eq(run.leg_fumbles, 2)
+	assert_eq(run.stage_fumbles, 2)
+	assert_eq(run.priced_fumbles, 2)
 	assert_eq(run.ash_fumbles, 1)

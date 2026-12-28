@@ -444,7 +444,7 @@ func test_the_smother_only_counts_dice_in_the_throw():
 	var run := GameRun.new_run()
 	var die := run.owned_pool[0]
 	die.essence_id = Essence.CARBON_DIOXIDE
-	run.roll_essence_round_state()
+	run.reset_stage_counters()
 	var defs: Array[DieDefinition] = [DieDefinition.new(), die]
 	assert_eq(run.smother_slot(defs, _p([0])), -1, "der CO2-Würfel liegt gar nicht im Wurf")
 	assert_eq(run.smother_slot(defs, _p([0, 1])), 1, "beteiligt: er löscht")
@@ -743,7 +743,7 @@ func test_phosphorescence_stores_and_repeats_its_base():
 	var run := GameRun.new_run()
 	var die := run.owned_pool[0]
 	die.essence_id = Essence.PHOSPHORESCENCE
-	run.roll_essence_round_state()
+	run.reset_stage_counters()
 	assert_eq(run.phosphor_store(die), 0, "zu Rundenbeginn leer")
 	var defs: Array[DieDefinition] = [die, run.owned_pool[1]]
 	var ctx := _ctx({0: Essence.PHOSPHORESCENCE})
@@ -762,7 +762,7 @@ func test_the_phosphor_store_never_feeds_itself():
 	var run := GameRun.new_run()
 	var die := run.owned_pool[0]
 	die.essence_id = Essence.PHOSPHORESCENCE
-	run.roll_essence_round_state()
+	run.reset_stage_counters()
 	var defs: Array[DieDefinition] = [die, run.owned_pool[1]]
 	var loaded := _ctx({0: Essence.PHOSPHORESCENCE}, {DiceScoring.CTX_PHOSPHOR_STORE: {0: 5}})
 	var breakdown := ScoreBreakdown.build(DiceScoring.TWO_KIND, _d([5, 5]), NO_CHARMS, false,
@@ -774,7 +774,7 @@ func test_the_phosphor_store_accumulates_and_outlives_the_round():
 	var run := GameRun.new_run()
 	var die := run.owned_pool[0]
 	die.essence_id = Essence.PHOSPHORESCENCE
-	run.roll_essence_round_state()
+	run.reset_stage_counters()
 	var defs: Array[DieDefinition] = [die, run.owned_pool[1]]
 	var ctx := _ctx({0: Essence.PHOSPHORESCENCE})
 	run.note_phosphor_stores(defs, ScoreBreakdown.build(DiceScoring.TWO_KIND, _d([6, 6]),
@@ -783,7 +783,7 @@ func test_the_phosphor_store_accumulates_and_outlives_the_round():
 	run.note_phosphor_stores(defs, ScoreBreakdown.build(DiceScoring.TWO_KIND, _d([2, 2]),
 		NO_CHARMS, false, _m(["", ""]), {}, ctx))
 	assert_eq(run.phosphor_store(die), 8, "erneutes Werten legt oben drauf")
-	run.roll_essence_round_state()
+	run.reset_stage_counters()
 	assert_eq(run.phosphor_store(die), 8, "der Speicher überlebt die Runde")
 
 # --- Miasma: Ansteckung statt fauler Handel ---------------------------------------

@@ -5,7 +5,11 @@ extends GutTest
 var shop: ShopController
 var run: GameRun
 
+func after_each() -> void:
+	ExpansionRig.ENABLED = false
+
 func before_each() -> void:
+	ExpansionRig.ENABLED = true
 	run = GameRun.new_run()
 	run.money = 100
 	shop = ShopController.new()

@@ -27,11 +27,11 @@ signal charm_buying
 signal projector_buying
 
 const BAYS := GameRun.SECRET_BAYS_MAX
-const CHARMS := 3
+const CHARMS := GameRun.SHOP_CHARM_SLOTS
 const PACKS := 4
 const PATCHES := ShopStock.PATCH_FIELD
 ## Der Grundriß in Stations-Einheiten (= Welt bei unit() = Pixel je Welt).
-const UNITS := Vector2(28.0, 32.0)
+const UNITS := Vector2(29.2, 32.0)
 ## Innenmaß eines Fachs: der größte Körper (Projektor samt Kabel) liegt ganz darin.
 const BAY_INNER := Vector2(8.7, 7.5)
 ## Die Teile als (Mitte x, Mitte y, Breite, Höhe) in Stations-Einheiten, y Bild-OBEN, von
@@ -40,7 +40,7 @@ const BAY_INNER := Vector2(8.7, 7.5)
 ## Thekenleiste (Gravur „label<i>“, Kontakte), je Fach Schale und Nase (ausgefahren gemessen) samt Neuwurf-Taste.
 ## Die Charm-Wannen sind so schmal, wie der Projektor (6,87) es erlaubt: der Rest trägt das Patch-Feld.
 const PARTS := {
-	"housing": Rect2(0.0, 13.5, 28.0, 5.0),
+	"housing": Rect2(0.0, 13.5, 29.2, 5.0),
 	"info": Rect2(-4.15, 13.5, 18.9, 4.2),
 	"key_restock": Rect2(9.6, 14.5, 7.6, 1.9),
 	"key_lock": Rect2(7.75, 12.4, 3.7, 1.7),
@@ -61,12 +61,12 @@ const PARTS := {
 	"pack1": Rect2(-3.45, -1.8, 6.5, 4.6),
 	"pack2": Rect2(3.45, -1.8, 6.5, 4.6),
 	"pack3": Rect2(10.35, -1.8, 6.5, 4.6),
-	"leiste": Rect2(0.0, -6.4, 28.0, 1.2),
+	"leiste": Rect2(0.0, -6.4, 29.2, 1.2),
 	"label0": Rect2(-9.4, -6.4, 7.0, 0.8),
 	"label1": Rect2(0.0, -6.4, 7.0, 0.8),
 	"label2": Rect2(9.4, -6.4, 7.0, 0.8),
 	# Rechts auf der Thekenleiste: dort mündet die Hub-Ader.
-	"contacts": Rect2(13.55, -6.4, 0.9, 0.7),
+	"contacts": Rect2(14.15, -6.4, 0.9, 0.7),
 	"bay0": Rect2(-9.4, -11.0, 9.2, 8.0),
 	"bay1": Rect2(0.0, -11.0, 9.2, 8.0),
 	"bay2": Rect2(9.4, -11.0, 9.2, 8.0),
@@ -78,6 +78,19 @@ const PARTS := {
 	"reroll2": Rect2(12.55, -15.5, 2.4, 0.76),
 }
 
+## Die Teile, solange die Expansions geparkt sind: das Patch-Feld ist fort, vier Charm-Wannen teilen sich die Reihe.
+const PARKED_PARTS := {
+	"charm_sign0": Rect2(-10.95, 1.7, 7.2, 1.4),
+	"charm_sign1": Rect2(-3.65, 1.7, 7.2, 1.4),
+	"charm_sign2": Rect2(3.65, 1.7, 7.2, 1.4),
+	"charm_sign3": Rect2(10.95, 1.7, 7.2, 1.4),
+	"charm0": Rect2(-10.95, 6.5, 7.2, 8.2),
+	"charm1": Rect2(-3.65, 6.5, 7.2, 8.2),
+	"charm2": Rect2(3.65, 6.5, 7.2, 8.2),
+	"charm3": Rect2(10.95, 6.5, 7.2, 8.2),
+}
+const PATCH_PARTS: Array[String] = ["patch0", "patch_sign0"]
+
 ## Rand um die Neuwurf-Taste, der noch neu würfelt statt zu kaufen (Einheiten; Breite, Tiefe).
 const REROLL_PAD := Vector2(0.3, 0.15)
 
@@ -87,7 +100,7 @@ const STATE_BLOCKED := "voll"
 const STATE_SOLD := "verkauft"
 const STATE_EMPTY := "leer"
 const EMPTY_NAME := "— — —"
-const HELD_NAME := "AB RUNDE 2"
+const HELD_NAME := "ETAPPE LÄUFT"
 const BOSS_NAME := "NACH BOSS 1"
 const SOLD_NAME := "VERKAUFT"
 const IDLE_TITLE := "LADEN"
@@ -109,7 +122,7 @@ var run: GameRun:
 		refresh()
 
 ## Je Fach ein unsichtbarer Knopf über Schale und Nase und einer über seiner Neuwurf-Taste.
-## Die Fächer bleiben eingefahren und verkaufen nichts (Runde 1).
+## Die Fächer bleiben eingefahren und verkaufen nichts (von außen; in der Etappe ohnehin, siehe closed).
 var held_back := false
 ## Das Bearbeitungs-Fenster (setzt scene_root): nur darin verkauft sich ein Modul bei vollen
 ## Steckplätzen, denn es verdrängt dann ein gestecktes.
@@ -127,13 +140,35 @@ func unit() -> float:
 static func unit_of(area: Vector2) -> float:
 	return minf(area.x / UNITS.x, area.y / UNITS.y)
 
+## Der gültige Grundriß: mit Expansions samt Patch-Feld, ohne sie mit dem vierten Charm.
+static func parts() -> Dictionary:
+	if ExpansionRig.ENABLED:
+		return PARTS
+	if _parked.is_empty():
+		_parked = PARTS.merged(PARKED_PARTS, true)
+		for key in PATCH_PARTS:
+			_parked.erase(key)
+	return _parked
+
+static var _parked := {}
+
+static func charm_seats() -> int:
+	return CHARMS if ExpansionRig.ENABLED else CHARMS + GameRun.SHOP_PATCH_SEAT_CHARMS
+
+static func patch_seats() -> int:
+	return PATCHES if ExpansionRig.ENABLED else 0
+
+## Während einer Etappe ist der Schwarzmarkt zu.
+func closed() -> bool:
+	return held_back or run == null or not run.shop_open()
+
 ## Ein Teil in eigenen Pixeln.
 func part_rect(key: String) -> Rect2:
 	return layout_rect(size, key)
 
 ## Ein Teil in den Pixeln eines Fensters der Größe area - dieselbe Rechnung für Regal und Fächer.
 static func layout_rect(area: Vector2, key: String) -> Rect2:
-	var part: Rect2 = PARTS[key]
+	var part: Rect2 = parts().get(key, Rect2())  # geparkte Teile haben keinen Platz
 	var k := unit_of(area)
 	var mid := area * 0.5 + Vector2(part.position.x, -part.position.y) * k
 	return Rect2(mid - part.size * k * 0.5, part.size * k)
@@ -166,7 +201,7 @@ func bay_hit_rect(i: int) -> Rect2:
 ## Alle Teile in eigenen Pixeln.
 func layout() -> Dictionary:
 	var out := {}
-	for key: String in PARTS:
+	for key: String in parts():
 		out[key] = part_rect(key)
 	return out
 
@@ -187,7 +222,7 @@ func refresh() -> void:
 
 ## Ob Fach i ausgefahren steht: es trägt eine unverkaufte Ware.
 func bay_open(i: int) -> bool:
-	return run != null and not held_back and i >= 0 and i < run.secret_stock.size() \
+	return not closed() and i >= 0 and i < run.secret_stock.size() \
 		and not bool(run.secret_stock[i][GameRun.OFFER_SOLD])
 
 func offer_at(i: int) -> Dictionary:
@@ -201,7 +236,7 @@ func bay_state(i: int) -> Dictionary:
 	if run != null and i >= run.secret_bays():
 		return {"kind": "", "item": null, "name": BOSS_NAME, "price": "", "state": STATE_EMPTY,
 			"open": false, "sealed": true}
-	if held_back:
+	if closed():
 		return {"kind": "", "item": null, "name": HELD_NAME, "price": "", "state": STATE_EMPTY,
 			"open": false}
 	if offer.is_empty():
@@ -213,7 +248,7 @@ func bay_state(i: int) -> Dictionary:
 		else (STATE_AFFORD if run.energy >= price else STATE_DEAR))
 	return {"kind": String(offer[GameRun.OFFER_KIND]), "item": offer[GameRun.OFFER_ITEM],
 		"name": SOLD_NAME if sold else ware_name(offer), "price": "" if sold else str(price),
-		"state": state, "open": not sold and not held_back}
+		"state": state, "open": not sold}
 
 ## Der Name einer Ware auf ihrem Schild.
 static func ware_name(offer: Dictionary) -> String:
@@ -246,7 +281,7 @@ static func blocked_tag(kind: String) -> String:
 
 ## Preis und Zustand der Neuwurf-Taste von Fach i.
 func reroll_state(i: int) -> Dictionary:
-	if run == null or held_back or i < 0 or i >= run.secret_stock.size():
+	if closed() or i < 0 or i >= run.secret_stock.size():
 		return {"price": "", "afford": false}
 	var cost := run.secret_reroll_cost()
 	return {"price": str(cost), "afford": run.energy >= cost}
@@ -330,7 +365,7 @@ func _refresh_buttons() -> void:
 	for i in BAYS:
 		# Taub nur ohne Ware: was an Energie oder Platz scheitert, meldet purchase_denied.
 		bay_buttons[i].disabled = not bay_open(i)
-		reroll_buttons[i].disabled = held_back or i >= run.secret_stock.size()
+		reroll_buttons[i].disabled = closed() or i >= run.secret_stock.size()
 		_place_reroll_button(i)
 
 func _place_reroll_button(i: int) -> void:
@@ -345,7 +380,7 @@ func buy_offer(index: int) -> void:
 	_on_offer_pressed(index)
 
 func _on_offer_pressed(index: int) -> void:
-	if run == null or held_back or index < 0 or index >= run.secret_stock.size():
+	if closed() or index < 0 or index >= run.secret_stock.size():
 		return
 	var offer := run.secret_stock[index]
 	var price := run.secret_offer_price(offer)
@@ -381,7 +416,7 @@ func reroll_offer(index: int) -> void:
 	_on_reroll_pressed(index)
 
 func _on_reroll_pressed(index: int) -> void:
-	if run == null or held_back:
+	if closed():
 		return
 	var cost := run.secret_reroll_cost()
 	if run.reroll_secret_offer(index):

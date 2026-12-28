@@ -1,16 +1,13 @@
 extends GutTest
 ## ShopStock: die Laden-Auslage als reine Regel, ohne Fenster.
 
+const Drive := preload("res://test/stage_drive.gd")
+
 var run: GameRun
 
 func before_each() -> void:
 	run = GameRun.new_run()
 	run.money = 100
-
-func _sign(ids: Array) -> void:
-	var typed: Array[String] = []
-	typed.assign(ids)
-	run.sign_clauses(typed)
 
 func test_a_spread_carries_charms_and_four_places() -> void:
 	var spread := ShopStock.roll(run)
@@ -41,7 +38,7 @@ func test_every_place_holds_its_lane() -> void:
 				assert_true((pack as CardPack).is_soul(), "die dritte Bahn führt Essenz-Pakete")
 
 func test_a_special_replaces_an_occupied_card_lane() -> void:
-	run.bosses_beaten = GameRun.TIER_MAX
+	run.stages_won = GameRun.TIER_MAX
 	var found := 0
 	for i in 80:
 		var spread := ShopStock.roll(run)
@@ -89,8 +86,20 @@ func test_a_passed_boss_restocks_sold_drawers_free() -> void:
 	var kept: Dictionary = run.secret_stock[1]
 	run.secret_stock[0][GameRun.OFFER_SOLD] = true
 	var energy := run.energy
-	run.in_boss_round = true
-	run.grant_boss_reward()
+	Drive.win(run)
 	assert_eq(run.energy, energy, "gratis")
 	assert_false(bool(run.secret_stock[0][GameRun.OFFER_SOLD]), "verkauftes Fach neu bestückt")
 	assert_same(run.secret_stock[1], kept, "unverkauftes behält seine Ware")
+
+func test_a_fourth_charm_stands_on_the_parked_patch_seat() -> void:
+	assert_eq(run.shop_charm_slots(), 4)
+	assert_true(ShopStock.roll(run).patches.is_empty())
+	ExpansionRig.ENABLED = true
+	assert_eq(run.shop_charm_slots(), 3)
+	ExpansionRig.ENABLED = false
+
+func test_parked_charms_never_lie_out() -> void:
+	var offered := run.offerable_charms().map(func(c: Charm) -> String: return c.id)
+	assert_false(offered.has(Charm.ODDS_SHEET))
+	assert_false(offered.has(Charm.GRANDFATHER_CLOCK))
+	assert_true(offered.has(Charm.JACKPOT_BELL))

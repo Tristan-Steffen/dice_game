@@ -21,13 +21,25 @@ func p_float(key: String, fallback: float) -> float:
 func begin_run(_sim) -> void:
 	pass
 
-## Boss-Angebot: true = annehmen, false = aufschieben.
-func decide_boss(_sim) -> bool:
-	return true
+## Nach jeder genommenen Hand, mit ihrem Wert.
+func note_take(_key: String, _total: float) -> void:
+	pass
 
-## Beim Aufschieben: Index des Deals in run.boss_deals(); 0 = der sichere Vorschuß.
-func pick_deal(_sim) -> int:
-	return 0
+## Der Block der nächsten Hand; Pflicht, er muß Einsätze haben.
+func pick_block(sim) -> int:
+	return open_blocks(sim.run)[0]
+
+## Der Balken für die wartenden Punkte (run.pending_points); Pflicht, aus run.stage.targets().
+func pick_bar(sim) -> int:
+	return (sim.run as GameRun).stage.targets()[0]
+
+## Der Boss, der die Auswahl bekommt; Pflicht, aus run.stage.targets().
+func pick_boss(sim, _slots: Array[int]) -> int:
+	return (sim.run as GameRun).stage.targets()[0]
+
+## Jetzt alle wartenden Bosse rufen? Gefragt nur, solange noch ein Balken offen ist.
+func wants_call(_sim) -> bool:
+	return true
 
 ## Prognose: need Kombinationen ansagen (1 oder 3).
 func pick_calls(_sim, need: int) -> Array:
@@ -37,11 +49,11 @@ func pick_calls(_sim, need: int) -> Array:
 func pick_mono(_sim) -> String:
 	return DiceScoring.FULL_HOUSE
 
-## Wahl nach Boss 1–3 (ids).
+## Wahl einer Expansion (ids).
 func pick_expansion(_sim, offers: Array[String]) -> String:
 	return offers[0]
 
-## Patch nach Boss 3 bzw. Firmware nach Boss 4: Index in run.firmware_offers (-1 = keine).
+## Patch bzw. Firmware: Index in run.firmware_offers (-1 = keine).
 func pick_firmware(_sim, offers: Array[Patch]) -> int:
 	return 0 if not offers.is_empty() else -1
 
@@ -53,7 +65,7 @@ static func pot_dollars(run: GameRun) -> float:
 	return float(run.pot.value()) / POT_GEMS_PER_DOLLAR
 
 ## Nach einem gelungenen Neuwurf: zurücknehmen (Firmware Undo)? before = Punkte davor.
-func want_undo(_sim, _before: int) -> bool:
+func want_undo(_sim, _before: float) -> bool:
 	return false
 
 ## Nach jedem Wurf: {"action": "take"|"reroll", "slots": Array[int]}.
@@ -82,6 +94,14 @@ func secret_buys(_sim) -> Dictionary:
 	return {}
 
 # --- Legale Antworten (für alle Bots) -----------------------------------------
+
+## Blöcke mit Einsätzen.
+static func open_blocks(run: GameRun) -> Array[int]:
+	var out: Array[int] = []
+	for k in run.block_count():
+		if run.uses_left(k) > 0:
+			out.append(k)
+	return out
 
 ## Nehmen, was wertet; sonst alles neu werfen.
 func take_or_reroll_all(sim) -> Dictionary:

@@ -1,14 +1,14 @@
 class_name ShopController
 extends Control
-## Das REGAL der Theke (2026-12-08, Plan docs/plan_laden_theke.md): drei Charm- und vier
-## Paket-Wannen in festen Bahnen (Stempel, Stempel, Essenzen, Module), das PATCH-FELD (drei Patches
-## für die eigenen Expansions, ein Kauf leert es bis zum Nachschub), dazu die Tasten
+## Das REGAL der Theke (2026-12-08, Plan docs/plan_laden_theke.md): vier Charm- und vier
+## Paket-Wannen in festen Bahnen (Zahlen, Material, Essenzen, Module); mit Expansions
+## (ExpansionRig.ENABLED) weicht der vierte Charm dem PATCH-FELD. Dazu die Tasten
 ## NACHSCHUB, SPERRE und FERTIG auf dem Gehäuse. Das Fenster malt nichts: es liegt auf dem
 ## Grundriß der Theke (SecretShopView.layout_rect), MELDET Rechtecke, Schilder und Auskünfte,
 ## unsichtbare Knöpfe tragen den Klick. Gekauft wird nur, solange die Tore offen sind
 ## (selling, gestellt von scene_root). Zustands-Mutation ausschließlich über GameRun.
 
-## FERTIG: der Besuch ist vorbei, scene_root zieht die Runde weiter.
+## FERTIG: der Besuch ist vorbei, scene_root beginnt die nächste Etappe.
 signal closed
 ## Ein Paket-Platz ist gekauft (VOR dem Neuaufbau): scene_root fliegt die Hülle zur Öffnung.
 signal shop_pack_purchased(seat: int)
@@ -27,7 +27,8 @@ signal patch_pressed(index: int)
 const GRADE_STAND := "stand"
 const GRADE_RISE := "rise"
 
-## Gebühr des ersten NACHSCHUBS eines Besuchs: $4, dann $5, $6 ... (geschätzt, ungemessen).
+## Der erste NACHSCHUB eines Besuchs ist frei, danach $4, $5, $6 ... (geschätzt, ungemessen).
+const FREE_RESTOCKS := 1
 const FLIP_FEE_BASE := 4
 const FREE_TEXT := "GRATIS"
 
@@ -62,9 +63,8 @@ const NO_EXPANSION_TEXT := "KEINE EXPANSION"
 const PATCH_IDLE_BODY := "Patches gibt es erst mit der ersten Expansion: sie kommt nach dem ersten Boss."
 ## Die Mulde eines Patches: die Kachel samt Luft (Welt).
 const PATCH_PAD_ROOM := Vector2(0.15, 0.12)
-const ROUND_TITLE := "RUNDE LÄUFT"
-const FIRST_ROUND_LINE := "Das Regal öffnet nach dem Kassieren - dann auch die Fächer unter der Theke."
-const ROUND_LINE := "Das Regal öffnet nach dem Kassieren. Unter der Theke wird weiter verkauft."
+const CLOSED_TITLE := "ETAPPE LÄUFT"
+const CLOSED_LINE := "Regal und Schwarzmarkt öffnen nach dem gewonnenen Bosskampf."
 
 var run: GameRun:
 	set(value):
@@ -86,7 +86,7 @@ var run: GameRun:
 			run.charms_changed.connect(_on_run_changed)
 		refresh()
 
-## Die Tore sind offen: gekauft werden darf (scene_root stellt es nach der Runde).
+## Die Tore sind offen: gekauft werden darf (scene_root stellt es zwischen zwei Etappen).
 var selling := false
 ## Das stehende Regal - es bleibt, bis NACHSCHUB oder der nächste Besuch es ersetzt.
 var spread: ShopStock.Spread = null
@@ -99,7 +99,7 @@ var tier_notice := ""
 var pack_lie_px := Vector2.ZERO
 var dice_case_across_px := 0.0
 var charm_disk_px := Vector2.ZERO
-## Wett-Ergebnis der geräumten Runde: scene_root setzt es vor open(), das Display zeigt es.
+## Wett-Ergebnis der gewonnenen Etappe: scene_root setzt es vor open(), das Display zeigt es.
 var pending_bet_notice := ""
 var bet_notice := ""
 
@@ -175,11 +175,13 @@ func restock() -> bool:
 func restock_allowed() -> bool:
 	return run != null and selling and run.can_afford(next_restock_fee())
 
-## Gebühr des nächsten Nachschubs; Wechselgeld und hohe Stufe drehen daran.
+## Gebühr des nächsten Nachschubs: der erste je Besuch ist frei; Wechselgeld und hohe Stufe drehen am Rest.
 func next_restock_fee() -> int:
 	if run == null:
 		return FLIP_FEE_BASE
-	var base := maxi(1, FLIP_FEE_BASE + restocks)
+	if restocks < FREE_RESTOCKS:
+		return 0
+	var base := maxi(1, FLIP_FEE_BASE + restocks - FREE_RESTOCKS)
 	return maxi(0, roundi(base * run.shop_flip_fee_factor()))
 
 ## „$3“, oder „GRATIS“, solange ein Nachschub nichts kostet (Gratis-Nachschub, Freiblättern).
@@ -365,7 +367,7 @@ func place_anchor(seat: int) -> Vector2:
 ## Schild und Wanne eines Charm-Platzes.
 func charm_plate_rects() -> Array[Rect2]:
 	var out: Array[Rect2] = []
-	for i in SecretShopView.CHARMS:
+	for i in SecretShopView.charm_seats():
 		out.append(part_px("charm_sign%d" % i).merge(part_px("charm%d" % i)))
 	return out
 
@@ -379,14 +381,14 @@ func charm_pad_size() -> Vector2:
 func charm_seat_rects() -> Array[Rect2]:
 	var out: Array[Rect2] = []
 	var pad := charm_pad_size()
-	for i in SecretShopView.CHARMS:
+	for i in SecretShopView.charm_seats():
 		out.append(Rect2(_tub_seat(part_px("charm%d" % i)) - pad * 0.5, pad))
 	return out
 
 ## Schild und Wanne eines Patch-Platzes.
 func patch_plate_rects() -> Array[Rect2]:
 	var out: Array[Rect2] = []
-	for k in SecretShopView.PATCHES:
+	for k in SecretShopView.patch_seats():
 		out.append(part_px("patch_sign%d" % k).merge(part_px("patch%d" % k)))
 	return out
 
@@ -398,7 +400,7 @@ func patch_pad_size() -> Vector2:
 func patch_seat_rects() -> Array[Rect2]:
 	var out: Array[Rect2] = []
 	var pad := patch_pad_size()
-	for k in SecretShopView.PATCHES:
+	for k in SecretShopView.patch_seats():
 		out.append(Rect2(_tub_seat(part_px("patch%d" % k)) - pad * 0.5, pad))
 	return out
 
@@ -406,10 +408,10 @@ func patch_seat_rects() -> Array[Rect2]:
 func hit_at(pixel: Vector2) -> Dictionary:
 	if not places_laid_out():
 		return {}
-	for i in SecretShopView.CHARMS:
+	for i in SecretShopView.charm_seats():
 		if part_px("charm_sign%d" % i).merge(part_px("charm%d" % i)).has_point(pixel):
 			return {"kind": "charm", "index": i}
-	for k in SecretShopView.PATCHES:
+	for k in SecretShopView.patch_seats():
 		if part_px("patch_sign%d" % k).merge(part_px("patch%d" % k)).has_point(pixel):
 			return {"kind": "patch", "index": k}
 	for seat in place_count():
@@ -575,7 +577,7 @@ func patch_field_open() -> bool:
 ## Je Platz der ausliegende Patch (null = leer, verkauft oder keine Expansion), index-treu.
 func patch_stock() -> Array:
 	var out: Array = []
-	for k in SecretShopView.PATCHES:
+	for k in SecretShopView.patch_seats():
 		out.append(patch_at(k))
 	return out
 
@@ -695,23 +697,23 @@ func key_info(key: String) -> Dictionary:
 	match key:
 		"key_restock":
 			return {"title": "NACHSCHUB · " + String(state["price"]),
-				"body": "Ersetzt die Ware im Regal und füllt verkaufte Plätze; Gesperrtes bleibt. Jeder weitere kostet $1 mehr."}
+				"body": "Ersetzt die Ware im Regal und füllt verkaufte Plätze; Gesperrtes bleibt. Der erste je Besuch ist frei, jeder weitere kostet $1 mehr."}
 		"key_lock":
 			return {"title": "SPERRE",
 				"body": "Gesperrte Ware übersteht Nachschub und Besuche, bis du sie kaufst. Die Taste sperrt alles oder gibt alles frei, ein Rechtsklick eine einzelne Ware."}
 		"key_done":
-			return {"title": "FERTIG", "body": "Die Tore schließen mit dem ersten Wurf; weiter geht es in der Werkstatt."}
+			return {"title": "FERTIG", "body": "Du verläßt den Laden; weiter geht es in der Werkstatt, dann beginnt die Etappe."}
 	return {}
 
-## Die Ruhe-Auskunft: Laden offen (Neues und Wett-Ergebnis, darunter der Stand) oder Runde läuft.
+## Die Ruhe-Auskunft: Laden offen (Neues und Wett-Ergebnis, darunter der Stand) oder Etappe läuft.
 ## Mit Schulden nennt die Zeile rot Kontostand und Rahmen.
 func idle_info() -> Dictionary:
 	var debt := debt_line()
 	if not selling:
 		if debt != "":
-			return {"title": ROUND_TITLE, "sub": debt, "sub_color": CasinoStyle.RED}
-		return {"title": ROUND_TITLE,
-			"sub": FIRST_ROUND_LINE if run != null and run.round_number <= 1 else ROUND_LINE}
+			return {"title": CLOSED_TITLE, "sub": debt, "sub_color": CasinoStyle.RED}
+		return {"title": CLOSED_TITLE,
+			"sub": CLOSED_LINE}
 	if debt != "":
 		return {"title": SecretShopView.IDLE_TITLE, "sub": debt, "sub_color": CasinoStyle.RED,
 			"status": status_line()}
@@ -727,9 +729,8 @@ func idle_info() -> Dictionary:
 func status_line() -> String:
 	if run == null:
 		return ""
-	var next := "Nächster Blind %s" % BigNumber.short(run.projected_blind(run.round_number + 1))
-	if run.leg_round >= GameRun.LEG_ROUNDS and not run.in_boss_round:
-		next = "Als Nächstes der Boss"
+	var number := run.stages_won + 1
+	var next := "Etappe %d: Balken zu %s" % [number, BigNumber.short(run.stage_goal(number))]
 	return "Geld %s · %s · Lager %d frei · Charms %d/%d" % [signed_money(run.money), next,
 		run.store_free(), run.owned_charms.size(), run.charm_capacity()]
 
@@ -781,7 +782,7 @@ func refresh() -> void:
 	if not places_laid_out():
 		return
 	if charm_buttons.is_empty():
-		for i in SecretShopView.CHARMS:
+		for i in SecretShopView.charm_seats():
 			var button := CasinoStyle.ghost_button(self, "Charm%d" % i)
 			button.pressed.connect(buy_charm.bind(i))
 			button.set_meta(&"sfx_silent", true)
@@ -791,7 +792,7 @@ func refresh() -> void:
 			button.pressed.connect(buy_pack.bind(seat))
 			button.set_meta(&"sfx_silent", true)
 			pack_buttons.append(button)
-		for k in SecretShopView.PATCHES:
+		for k in SecretShopView.patch_seats():
 			var button := CasinoStyle.ghost_button(self, "Patch%d" % k)
 			button.pressed.connect(_on_patch_button.bind(k))
 			button.set_meta(&"sfx_silent", true)

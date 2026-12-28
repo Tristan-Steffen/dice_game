@@ -5,7 +5,11 @@ extends GutTest
 var panel: SideBetPanel
 var run: GameRun
 
+func after_each() -> void:
+	SideBet.ENABLED = false
+
 func before_each() -> void:
+	SideBet.ENABLED = true
 	run = GameRun.new_run()
 	run.pot.add_value(5000)
 	panel = SideBetPanel.new()
@@ -14,7 +18,7 @@ func before_each() -> void:
 	panel.run = run
 
 func _offers() -> Array[SideBet]:
-	return SideBet.roll_offers(SideBetPanel.OFFER_COUNT, run.progress_tier(), run.round_goal, run)
+	return SideBet.roll_offers(SideBetPanel.OFFER_COUNT, run.shop_tier(), run.stage_goal(1), run)
 
 ## Deterministische Auslage mit Gem-Einsätzen.
 func _gem_offers() -> Array[SideBet]:

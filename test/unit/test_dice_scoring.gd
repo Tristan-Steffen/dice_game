@@ -173,8 +173,8 @@ func test_magic_card_only_retriggers_the_first_hand():
 	# Erste Hand: jeder Kombi-Würfel tritt zweimal an, die Augen zählen doppelt -
 	# Basis (10 + 2×(3+3)) × 2 = 44. Später bleibt es bei 32.
 	var ids := _ids([Charm.MAGIC_CARD])
-	var first := {DiceScoring.CTX_HANDS_TAKEN: 0}
-	var later := {DiceScoring.CTX_HANDS_TAKEN: 1}
+	var first := {DiceScoring.CTX_FIRST_HAND: true}
+	var later := {DiceScoring.CTX_FIRST_HAND: false}
 	assert_eq(DiceScoring.best_hand(_d([3,3,1,2,4,6]), ids, true, [] as Array[String], {}, first)["score"], 44)
 	assert_eq(DiceScoring.best_hand(_d([3,3,1,2,4,6]), ids, false, [] as Array[String], {}, later)["score"], 32)
 

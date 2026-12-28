@@ -431,12 +431,12 @@ func test_rainbow_trout_is_a_mult_step():
 func test_the_magic_card_shows_as_extra_firings():
 	# Die erste Hand der Runde tritt jeden Würfel zweimal an - keine Nach-Schritte.
 	var ids := _ids([Charm.MAGIC_CARD])
-	var ctx := {DiceScoring.CTX_HANDS_TAKEN: 0}
+	var ctx := {DiceScoring.CTX_FIRST_HAND: true}
 	var breakdown := _build_and_check(DiceScoring.TWO_KIND, _d([5, 5, 1, 2, 3, 6]), ids, true, NO_MATS, {}, ctx)
 	assert_eq(breakdown["die_steps"][0]["die_triggers"].size(), 2, "zwei Antritte je Würfel")
 	assert_true(breakdown["post_steps"].is_empty(), "die Zauberkarte ist kein Gesamtzahl-Effekt mehr")
 	var later := _build_and_check(DiceScoring.TWO_KIND, _d([5, 5, 1, 2, 3, 6]), ids, false, NO_MATS, {},
-		{DiceScoring.CTX_HANDS_TAKEN: 1})
+		{DiceScoring.CTX_FIRST_HAND: false})
 	assert_eq(later["die_steps"][0]["die_triggers"].size(), 1, "spätere Hände treten einfach an")
 
 func test_the_magic_card_spares_dice_that_only_the_full_counter_scores():
@@ -444,7 +444,7 @@ func test_the_magic_card_spares_dice_that_only_the_full_counter_scores():
 	# Menge. Der Vollzähler zieht die unbeteiligte 6 in die Wertung - einen
 	# zweiten Antritt bekommt sie deshalb nicht.
 	var ids := _ids([Charm.MAGIC_CARD, Charm.FULL_COUNTER])
-	var ctx := {DiceScoring.CTX_HANDS_TAKEN: 0}
+	var ctx := {DiceScoring.CTX_FIRST_HAND: true}
 	var breakdown := _build_and_check(DiceScoring.TWO_KIND, _d([5, 5, 1, 2, 3, 6]), ids, true, NO_MATS, {}, ctx)
 	assert_eq(_step_for_slot(breakdown, 0)["die_triggers"].size(), 2, "der Kombinations-Würfel tritt zweimal an")
 	assert_eq(_step_for_slot(breakdown, 5)["die_triggers"].size(), 1,
@@ -453,7 +453,7 @@ func test_the_magic_card_spares_dice_that_only_the_full_counter_scores():
 func test_after_work_beer_crits_on_an_empty_pool():
 	# Leerer Nachziehstapel: ein reiner Krit-Schritt, die Basis bleibt unberührt.
 	var ids := _ids([Charm.AFTER_WORK_BEER])
-	var ctx := {CharmEffects.CTX_POOL_EMPTY: true}
+	var ctx := {CharmEffects.CTX_LAST_USE: true}
 	var breakdown := _build_and_check(DiceScoring.TWO_KIND, _d([5, 5, 1, 2, 3, 6]), ids, false, NO_MATS, {}, ctx)
 	var steps: Array = breakdown["charm_steps"]
 	assert_eq(steps.size(), 1)
@@ -577,7 +577,7 @@ func test_breakdown_matches_scoring_across_the_matrix():
 	var rich_ctx := {
 		CharmEffects.CTX_PENDULUM: 4,
 		CharmEffects.CTX_FULL_REROLLS: 2, CharmEffects.CTX_STREAK: 3,
-		CharmEffects.CTX_POOL_EMPTY: true, CharmEffects.CTX_AFTER_FARKLE: true,
+		CharmEffects.CTX_LAST_USE: true, CharmEffects.CTX_AFTER_FARKLE: true,
 		CharmEffects.CTX_FARKLE_STACKS: 2,
 		CharmEffects.CTX_LATE_SLOTS: [4, 5],
 		# Essenzen decken den Retrigger- und den Krit-Zweig mit ab.

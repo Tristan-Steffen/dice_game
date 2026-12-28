@@ -241,11 +241,3 @@ func test_jede_reihe_ist_ein_block_mit_nummer_und_breiter_fuge() -> void:
 	var host := grid.get_parent() as Control
 	assert_lte(grid.get_global_rect().end.x, host.get_global_rect().end.x + 0.5, "das Raster bleibt im Bereich")
 	assert_lte(grid.get_global_rect().end.y, host.get_global_rect().end.y + 0.5)
-
-func test_ein_block_tausch_steht_im_raster() -> void:
-	await wait_frames(2)
-	var first := run.owned_pool[0]
-	assert_true(run.swap_blocks(0, 2))
-	view.show_pool(view.title(), run.owned_pool, 6)
-	await wait_frames(2)
-	assert_eq(view.grid()._defs[12], first, "der erste Würfel sitzt jetzt in Reihe 3")

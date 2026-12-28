@@ -1,6 +1,8 @@
 extends GutTest
 ## Der ENTLADER: Taste ENTLADEN, Energie je Stempel, sechs Patches und zwei Firmwares.
 
+const Drive := preload("res://test/stage_drive.gd")
+
 var run: GameRun
 
 func before_each() -> void:
@@ -67,7 +69,7 @@ func test_short_of_energy_books_nothing() -> void:
 	assert_eq(_snapshot(), before, "kein Würfel gebucht")
 	assert_eq([a.charges, b.charges], [2, 2])
 	assert_eq(run.energy, 1)
-	assert_eq(run.presses_this_round, 0)
+	assert_eq(run.presses_left, 1)
 
 func test_the_capacitor_adds_shots() -> void:
 	_patch(Patch.CAPACITOR, Patch.Rarity.COMMON)
@@ -100,7 +102,7 @@ func test_flashover_hits_a_block_off_the_bench_at_the_same_placement() -> void:
 	assert_eq(extra.size(), 4, "jede Prägung trifft einen weiteren Block")
 	var bench := _steps_on(steps, 0)
 	for step: Dictionary in extra:
-		assert_true([1, 2, 3, 4].has(int(step["block"])), "nie der Bank-Block")
+		assert_true([1, 2, 3].has(int(step["block"])), "nie der Bank-Block")
 		var twin: Dictionary = bench[int(step["shot"])]
 		assert_eq([step["col"], step["row"], step["turns"]], [twin["col"], twin["row"], twin["turns"]])
 		for hit: Dictionary in step["hits"]:
@@ -133,7 +135,7 @@ func test_hits_count_without_the_patch_and_only_from_discharges() -> void:
 		for n in die.discharge_hits:
 			total += n
 	assert_eq(total, 0, "genaue Prägungen zählen nie")
-	run.presses_this_round = 0
+	run.presses_left = 1
 	run.press_cards([{"uid": _card(2).pack_uid}], _rng(), true)
 	for die in run.owned_pool:
 		for n in die.discharge_hits:
@@ -172,26 +174,23 @@ func test_wildfire_hits_every_block_with_charges_times_two() -> void:
 		blocks.sort()
 		assert_eq(blocks, [1, 2, 3])
 
-func test_overvoltage_cubes_and_sits_out_the_next_round() -> void:
+func test_overvoltage_cubes_and_sits_out_the_next_stage() -> void:
 	run.rig.install(Patch.make(Patch.OVERVOLTAGE))
 	run.bench_block = 1
 	var card := _card(2)
 	assert_eq(run.discharge_shots(card), 8)
 	var result := run.press_cards([{"uid": card.pack_uid}], _rng(), true)
 	assert_eq(int(result["sit_out"]), 1, "der Bank-Block")
-	assert_eq(run.sitting_out_block(), -1, "die laufende Runde spielt noch voll")
-	assert_eq(run.round_blocks().size(), 4)
-	run.apply_round_start_charms()
-	assert_eq(run.sitting_out_block(), 1)
-	assert_eq(run.round_blocks().size(), 3, "eine Hand weniger")
-	assert_eq(run.round_blocks(true).size(), 4, "der Vorrat zeigt ihn noch")
-	assert_false(run.round_blocks().has(run.block_dice(1)))
-	run.swap_blocks(1, 3)
-	assert_eq(run.sitting_out_block(), 3, "er reist mit seinen Würfeln")
-	run.advance_round()
-	assert_eq(run.sitting_out_block(), -1, "nur eine Runde")
-	run.apply_round_start_charms()
 	assert_eq(run.sitting_out_block(), -1)
+	Drive.begin(run)
+	assert_eq(run.sitting_out_block(), 1)
+	assert_eq(run.uses_left(1), 0, "er hat keine Einsätze")
+	assert_eq(run.hands_left(), (GameRun.BLOCK_COUNT - 1) * GameRun.USES_PER_BLOCK)
+	assert_false(run.choose_block(1))
+	Drive.win(run)
+	Drive.begin(run)
+	assert_eq(run.sitting_out_block(), -1, "nur eine Etappe")
+	assert_eq(run.uses_left(1), GameRun.USES_PER_BLOCK)
 
 func test_the_rig_explains_the_shot_count() -> void:
 	var lines := run.rig.explain(Expansion.ENTLADER)

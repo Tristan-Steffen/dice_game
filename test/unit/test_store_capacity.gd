@@ -65,7 +65,10 @@ func test_a_full_store_blocks_no_bet() -> void:
 	bet.stake_gem(Pack.RARITY_COMMON)
 	bet.prize = {"kind": PotPrize.ITEM_STAMP, "tier": 0, "pack": Pack.number_pack()}
 	run.pot.gems[100] = 3
-	assert_true(run.place_side_bet(bet))
+	SideBet.ENABLED = true
+	var placed := run.place_side_bet(bet)
+	SideBet.ENABLED = false
+	assert_true(placed)
 	assert_eq(run.store_reserved(), 0)
 
 func test_a_full_store_blocks_the_secret_cards() -> void:

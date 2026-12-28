@@ -65,7 +65,7 @@ const BLACK_LIGHT_PER_DIE := 3
 const LIGHT_PILLAR_ACTIVATIONS := 2
 const LIGHT_PILLAR_ACTIVATIONS_MIRRORED := 4
 
-## Mitternachtssonne: Antritte je schon genommener Hand dieser Runde; der
+## Mitternachtssonne: Antritte je schon genommener Hand dieser Etappe; der
 ## Polartag zählt jede doppelt.
 const MIDNIGHT_SUN_ACTIVATIONS := 1
 const MIDNIGHT_SUN_ACTIVATIONS_POLAR := 2
@@ -75,12 +75,12 @@ const MIDNIGHT_SUN_ACTIVATIONS_POLAR := 2
 ## festen Faktor gegen die gelagerte Energie.
 const CHERENKOV_CRIT := 8.0
 
-## Sternschnuppe und Gammablitz kriten nur in der ERSTEN genommenen Hand der Runde;
+## Sternschnuppe und Gammablitz kriten nur in der ERSTEN genommenen Hand der Etappe;
 ## Meteorit und Magnetar lösen sie davon.
 const SHOOTING_STAR_CRIT := 4.0
 const GAMMA_BURST_CRIT := 10.0
 
-## Vulkanblitz: Krit-Zuschlag je Fumble der Runde.
+## Vulkanblitz: Krit-Zuschlag je Fumble desselben Blocks in der Etappe.
 const VOLCANIC_PER_FUMBLE := 2
 
 ## Fuchsfeuer: Augen je zwei Würfeln in der Ablage (Pilzgeflecht legt zusätzlich
@@ -102,7 +102,7 @@ static func activation_factor(essence_id: String, charm_ids: Array[String] = [],
 		Essence.MERCURY_VAPOR:
 			factor = 3
 		Essence.ST_ELMOS_FIRE:
-			# Das Sturmglas hält den Sturm über der ganzen Runde - nur für DIESEN
+			# Das Sturmglas hält den Sturm über der ganzen Etappe - nur für DIESEN
 			# Würfel, nie global (Klauseln und Konditionen kippten sonst mit).
 			factor = STORM_FACTOR if (is_boss or charm_ids.has(Charm.STORM_GLASS)) else 2
 	if factor >= 2 and charm_ids.has(Charm.MERCURY_VAPOR):
@@ -118,14 +118,14 @@ static func activation_factor(essence_id: String, charm_ids: Array[String] = [],
 ## die Lichtsäule facht jeden anderen gewerteten Würfel gleicher Augenzahl an
 ## (dafür braucht sie values - die GEZEIGTEN Werte, auf denen auch die Reihe sortiert).
 ## order ist die kanonische Reihe (DiceScoring.trigger_order), nie eine physische.
-## hands_taken sind die schon genommenen Hände DIESER Runde (Mitternachtssonne).
-static func extra_activations(slot: int, order: Array[int], sets: Dictionary, charm_ids: Array[String] = [], values: Array[int] = [], hands_taken: int = 0) -> int:
+## block_hands sind die schon genommenen Hände DIESES Blocks in der Etappe (Mitternachtssonne).
+static func extra_activations(slot: int, order: Array[int], sets: Dictionary, charm_ids: Array[String] = [], values: Array[int] = [], block_hands: int = 0) -> int:
 	var index := order.find(slot)
 	if index < 0:
 		return 0
 	var extra := 0
 	extra += _light_pillar_activations(slot, order, sets, charm_ids, values)
-	extra += _midnight_sun_activations(slot, sets, charm_ids, hands_taken)
+	extra += _midnight_sun_activations(slot, sets, charm_ids, block_hands)
 	if index > 0:
 		var before := set_at(sets, order[index - 1])
 		if before.has(Essence.OXYGEN):
@@ -184,13 +184,13 @@ static func _light_pillar_activations(slot: int, order: Array[int], sets: Dictio
 			extra += rate
 	return extra
 
-## Mitternachtssonne: sie geht nicht unter - je schon genommener Hand dieser
-## Runde tritt sie einmal mehr an, mit Polartag zweimal.
-static func _midnight_sun_activations(slot: int, sets: Dictionary, charm_ids: Array[String], hands_taken: int) -> int:
+## Mitternachtssonne: sie geht nicht unter - je schon genommener Hand ihres
+## Blocks in der Etappe tritt sie einmal mehr an, mit Polartag zweimal.
+static func _midnight_sun_activations(slot: int, sets: Dictionary, charm_ids: Array[String], block_hands: int) -> int:
 	if not set_at(sets, slot).has(Essence.MIDNIGHT_SUN):
 		return 0
 	var rate := MIDNIGHT_SUN_ACTIVATIONS_POLAR if charm_ids.has(Charm.POLAR_DAY) else MIDNIGHT_SUN_ACTIVATIONS
-	return rate * maxi(0, hands_taken)
+	return rate * maxi(0, block_hands)
 
 ## Fuchsfeuer: +10 Augen je ZWEI Würfeln in der Ablage, je Auslösung. Das
 ## Pilzgeflecht legt zusätzlich die Summe der oben liegenden Ablage-Seiten drauf.
@@ -265,13 +265,13 @@ static func combo_part_mult(essence_id: String, part_count: int, charm_ids: Arra
 
 ## Vorlauf der Hand-Zähler: normal fängt jede Hand bei null an, die Dunkelkammer
 ## (Auslösungen, Photonengas) und die Gewitterfront (Krits, Ozon) schleppen mit,
-## was die bisherigen Hände DIESER Runde angesammelt haben. Der Aufrufer legt den
+## was die bisherigen Hände DIESES Blocks in der Etappe angesammelt haben. Der Aufrufer legt den
 ## Wert als Startstand in seinen Zähler - dann bleiben beide Leser unverändert.
-static func round_trigger_offset(charm_ids: Array[String], round_triggers: int) -> int:
-	return maxi(0, round_triggers) if charm_ids.has(Charm.DARKROOM) else 0
+static func block_trigger_offset(charm_ids: Array[String], block_triggers: int) -> int:
+	return maxi(0, block_triggers) if charm_ids.has(Charm.DARKROOM) else 0
 
-static func round_crit_offset(charm_ids: Array[String], round_crits: int) -> int:
-	return maxi(0, round_crits) if charm_ids.has(Charm.STORM_FRONT) else 0
+static func block_crit_offset(charm_ids: Array[String], block_crits: int) -> int:
+	return maxi(0, block_crits) if charm_ids.has(Charm.STORM_FRONT) else 0
 
 ## Radon strahlt: bei JEDER seiner Zündungen wachsen die oberen Seiten aller
 ## ANDEREN gewerteten Würfel DAUERHAFT um +2 Augen - unter der Bleischürze um +3.
@@ -301,7 +301,7 @@ static func ball_crit_bonus(scored: Array[int], sets: Dictionary, charm_ids: Arr
 ## setzt sie, sonst 0 (= kein Krit).
 ## energy: die noch VERFÜGBARE Energie (Tscherenkow verbrennt je Schlag eine,
 ## der Aufrufer zählt herunter - siehe spends_energy).
-## first_hand: erste genommene Hand der Runde (Sternschnuppe, Gammablitz).
+## first_hand: GameRun.first_hand (Sternschnuppe, Gammablitz).
 ## volcanic: was der Vulkanblitz auf ×1 legt (DiceScoring.volcanic_bonus_in).
 ## first_firing: die ERSTE Zündung dieser Nahme (Würfel-Trigger 0, Seiten-Zündung
 ## 0) - nur die Sternschnuppe fragt danach, ihr Strich fällt genau einmal.
@@ -327,7 +327,7 @@ static func crit_once_for(essence_id: String, value: int, crits_before: int = 0,
 			return CHERENKOV_CRIT if energy > 0 else 1.0
 		Essence.SHOOTING_STAR:
 			# Ein Strich am Himmel: der Würfel löst normal aus, der Krit fällt aber
-			# genau EINMAL - beim ersten Zünden in der ersten Hand der Runde. Der
+			# genau EINMAL - beim ersten Zünden der ersten Hand. Der
 			# Meteorit lässt ihn in JEDER Hand eintreten, nie öfter als einmal.
 			if not first_firing:
 				return 1.0
@@ -476,15 +476,15 @@ static func gold_face_money_of(essence_ids: Array[String], materials: Array[Stri
 ## Schwarzlicht: +$3 je gewertetem Würfel, der kein Material zeigt - einmal je
 ## ZUG wie das Zyanidgas, nie je Auslösung. bare_dice zählt der Aufrufer, er
 ## kennt die Materialien der Hand.
-## Der Neonmarker eskaliert: zusätzlich $1 je materiallosem Würfel, den die Runde
-## schon gewertet hat - round_bare_dice ist dieser Stand INKLUSIVE dieser Hand.
+## Der Neonmarker eskaliert: zusätzlich $1 je materiallosem Würfel, den dieser
+## Block in der Etappe schon gewertet hat - block_bare_dice ist dieser Stand INKLUSIVE dieser Hand.
 static func bare_die_money_of(essence_ids: Array[String], bare_dice: int,
-		charm_ids: Array[String] = [], round_bare_dice: int = 0) -> int:
+		charm_ids: Array[String] = [], block_bare_dice: int = 0) -> int:
 	if not essence_ids.has(Essence.BLACK_LIGHT):
 		return 0
 	var money := maxi(0, bare_dice) * BLACK_LIGHT_PER_DIE
 	if charm_ids.has(Charm.HIGHLIGHTER):
-		money += maxi(0, round_bare_dice)
+		money += maxi(0, block_bare_dice)
 	return money
 
 # --- Quintessenz: EINE Aggregation, nie verstreute Sonderfälle ------------------

@@ -1,7 +1,7 @@
 extends SceneTree
 ## Balance-Simulator: spielt kopflos ganze Läufe und hängt je Lauf eine JSON-Zeile an.
 ## Aufruf: ... --script res://tools/sim/sim_main.gd -- --runs N --seed S --bot zufall|gierig
-##         [--max-rounds R] [--out pfad] [--ban art:id,art:id] [--resume] [--policy k=v,k=v]
+##         [--max-stages N] [--out pfad] [--ban art:id,art:id] [--resume] [--policy k=v,k=v]
 ##         [--grant id/id] [--grant-cycle N] [--grant-patches N] [--force-expansion id] [--tag name]
 ## Lauf i spielt seed(S + i). --ban sperrt Dinge (sim_ban.gd); --resume überspringt Seeds,
 ## die mit demselben Bot und denselben Sperren schon in der Ausgabe stehen.
@@ -25,7 +25,7 @@ func _initialize() -> void:
 		return
 	var runs := int(args.get("runs", 1))
 	var first_seed := int(args.get("seed", 1))
-	var max_rounds := int(args.get("max-rounds", 40))
+	var max_stages := int(args.get("max-stages", 20))
 	var policy := {}
 	for pair in String(args.get("policy", "")).split(",", false):
 		var kv := pair.split("=", true, 1)
@@ -70,7 +70,7 @@ func _initialize() -> void:
 		var sim = SimRun.new()
 		var bot = BOTS[bot_name].new()
 		bot.set_policy(policy)
-		var line: Variant = sim.play(first_seed + i, bot, max_rounds, banned, options)
+		var line: Variant = sim.play(first_seed + i, bot, max_stages, banned, options)
 		if not sim.completed or not (line is Dictionary):
 			# Ein Skriptfehler bricht play() ab: die Zeile trägt die letzte Stelle.
 			line = {"seed": first_seed + i, "bot": bot_name, "banned": banned, "policy": policy,

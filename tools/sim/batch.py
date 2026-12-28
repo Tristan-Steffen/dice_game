@@ -3,7 +3,7 @@
 
 Beispiel:
   python tools/sim/batch.py --bot gierig --seeds 1-100 --out ".../runs_gierig.jsonl" \
-      --policy postpone=once,cash=always --force-expansion backup --chunk 30 --budget 900
+      --policy bosses=2,reserve=1.5 --chunk 30 --budget 900
 """
 import argparse
 import os
@@ -22,7 +22,7 @@ def main():
     ap.add_argument("--jobs", type=int, default=1)
     ap.add_argument("--chunk", type=int, default=30, help="runs per Godot call (keep a call under ~4 minutes)")
     ap.add_argument("--budget", type=float, default=1e9, help="stop starting new chunks after this many seconds")
-    ap.add_argument("--max-rounds", type=int, default=40)
+    ap.add_argument("--max-stages", type=int, default=20)
     ap.add_argument("--policy", default="", help="k=v,k=v (bot policy)")
     ap.add_argument("--grant", default="")
     ap.add_argument("--grant-cycle", default="")
@@ -41,7 +41,7 @@ def main():
     done = ablate.done_seeds(args.out, args.bot, "", (policy, options))
     missing = [s for s in ablate.parse_seeds(args.seeds) if s not in done]
     tasks = [("", block, args.out) for block in ablate.chunks(missing, args.chunk)]
-    left = ablate.play_all(tasks, args.bot, args.max_rounds, args.jobs, args.budget,
+    left = ablate.play_all(tasks, args.bot, args.max_stages, args.jobs, args.budget,
                            ablate.sim_args(policy, options))
     print("LEFT", left, "seeds still to play - call again" if left else "(complete)")
 

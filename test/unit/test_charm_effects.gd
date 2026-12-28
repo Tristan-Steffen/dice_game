@@ -175,14 +175,14 @@ func test_the_magic_card_rides_the_die_axis():
 
 # --- Geld --------------------------------------------------------------------
 
-func test_old_penny_pays_three_first_and_grows_afterwards():
+func test_old_penny_grows_with_every_payout():
 	var penny := _ids([Charm.OLD_PENNY])
-	assert_eq(CharmEffects.round_end_income(0, 0, penny), 3, "erste Auszahlung: $3")
-	assert_eq(CharmEffects.round_end_income(0, 0, penny, 2), 5, "nach zwei Auszahlungen: $5")
-	assert_eq(CharmEffects.round_end_income(0, 0, _ids([]), 3), 0)
+	assert_eq(CharmEffects.stage_end_income(0, 0, penny), 8, "erste Auszahlung: $8")
+	assert_eq(CharmEffects.stage_end_income(0, 0, penny, 2), 14, "nach zwei Auszahlungen: $14")
+	assert_eq(CharmEffects.stage_end_income(0, 0, _ids([]), 3), 0)
 
 # --- Farkle-Milderung --------------------------------------------------------
 
-func test_first_fumble_point_free_chimney_sweep():
-	assert_true(CharmEffects.first_fumble_point_free(_ids([Charm.CHIMNEY_SWEEP])))
-	assert_false(CharmEffects.first_fumble_point_free(_ids([])))
+func test_first_fumble_uncounted_chimney_sweep():
+	assert_true(CharmEffects.first_fumble_uncounted(_ids([Charm.CHIMNEY_SWEEP])))
+	assert_false(CharmEffects.first_fumble_uncounted(_ids([])))

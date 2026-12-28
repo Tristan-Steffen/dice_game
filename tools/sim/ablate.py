@@ -96,7 +96,7 @@ def chunks(missing, size):
 WRITE_LOCK = threading.Lock()
 
 
-def play(ban, bot, seeds, out_path, max_rounds, extra_args=()):
+def play(ban, bot, seeds, out_path, max_stages, extra_args=()):
     """Spielt einen Seed-Block in eine eigene Teil-Datei und hängt sie dann an out_path."""
     part = f"{out_path}.{seeds[0]}.part"
     if os.path.exists(part):
@@ -105,7 +105,7 @@ def play(ban, bot, seeds, out_path, max_rounds, extra_args=()):
     godot_args = ["--headless", "--path", REPO, "--quit-after", "1000000",
                   "--script", "res://tools/sim/sim_main.gd", "--",
                   "--runs", str(len(seeds)), "--seed", str(seeds[0]), "--bot", bot,
-                  "--max-rounds", str(max_rounds), "--out", part] + list(extra_args)
+                  "--max-stages", str(max_stages), "--out", part] + list(extra_args)
     if ban:
         godot_args += ["--ban", ban]
     log = part + ".log"
@@ -133,7 +133,7 @@ def play(ban, bot, seeds, out_path, max_rounds, extra_args=()):
     return proc.returncode == 0
 
 
-def play_all(tasks, bot, max_rounds, jobs, budget, extra_args=()):
+def play_all(tasks, bot, max_stages, jobs, budget, extra_args=()):
     """tasks = [(ban, block, path)]; liefert die Zahl der Seeds, die das Budget übrig ließ."""
     started = time.time()
     left = 0
@@ -144,7 +144,7 @@ def play_all(tasks, bot, max_rounds, jobs, budget, extra_args=()):
         ban, block, path = task
         if failed or time.time() - started > budget:
             left += len(block)
-        elif not play(ban, bot, block, path, max_rounds, extra_args):
+        elif not play(ban, bot, block, path, max_stages, extra_args):
             failed = True
 
     with ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:
@@ -246,7 +246,7 @@ def main():
     ap.add_argument("--chunk", type=int, default=6, help="runs per Godot call")
     ap.add_argument("--budget", type=float, default=120, help="stop after this many seconds (checked between chunks)")
     ap.add_argument("--jobs", type=int, default=1, help="Godot processes side by side (only without the wrapper)")
-    ap.add_argument("--max-rounds", type=int, default=40)
+    ap.add_argument("--max-stages", type=int, default=20)
     ap.add_argument("--summary-only", action="store_true")
     args = ap.parse_args()
     ids = [x.strip() for x in (args.ids or "").split(",") if x.strip()]
@@ -263,7 +263,7 @@ def main():
             done = done_seeds(path, args.bot, ban)
             missing = [s for s in seeds if s not in done]
             tasks += [(ban, block, path) for block in chunks(missing, args.chunk)]
-        left = play_all(tasks, args.bot, args.max_rounds, args.jobs, args.budget)
+        left = play_all(tasks, args.bot, args.max_stages, args.jobs, args.budget)
     rows = summarise(args.baseline, args.bot, ids, seeds, args.out)
     for r in rows:
         print(f"{r['ban']}: n={r['n']} base {r['base_mean']:.2f} ban {r['ban_mean']:.2f} "

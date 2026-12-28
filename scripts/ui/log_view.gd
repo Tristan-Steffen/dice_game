@@ -1,6 +1,6 @@
 class_name LogView
 extends Control
-## Der RÜCKBLICK in der Grube: die Chronik der laufenden Runde. Zwei Zustände auf
+## Der RÜCKBLICK in der Grube: die Chronik der laufenden Etappe. Zwei Zustände auf
 ## demselben Control - die LISTE nimmt den ganzen Grubenboden, nach der Wahl eines Eintrags bleibt nur die schmale LEISTE am
 ## oberen Grubenrand stehen, damit der posierte Tisch darunter frei liegt.
 ##
@@ -13,7 +13,7 @@ signal step_requested(delta: int)
 signal close_requested
 
 const TITLE := "Rückblick"
-const SUBTITLE := "Diese Runde"
+const SUBTITLE := "Diese Etappe"
 const EMPTY_TEXT := "Noch nichts geschehen."
 
 const TEXT_COLOR := Color("#e8e6ff")

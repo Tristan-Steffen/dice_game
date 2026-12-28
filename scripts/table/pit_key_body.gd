@@ -12,6 +12,8 @@ const SEAM_GROW := 0.14
 const PRESS_DROP := 0.14
 const PRESS_TIME := 0.16
 const LINE_HEIGHT := 0.72
+## Breite, die das Wort auf der Kappe hat.
+const LINE_ROOM := (HALF.y - TIP * 0.45) * 2.0
 const CAP_COLOR := Color(0.035, 0.037, 0.045)
 const OFF_COLOR := Color(0.1, 0.1, 0.11)
 
@@ -45,7 +47,7 @@ static func prism(points: PackedVector2Array, y0: float, y1: float) -> ArrayMesh
 			st.add_vertex(v)
 	return st.commit()
 
-## word = die feste Aufschrift (NEHMEN, WÜRFELN).
+## word = die Aufschrift (NEHMEN, WÜRFELN); seat darf sie wechseln (BOSS RUFEN).
 func setup(word := "") -> void:
 	for child in get_children():
 		child.free()
@@ -58,7 +60,8 @@ func setup(word := "") -> void:
 	_part(_cap, "Saum", outline(SEAM_GROW), BASE_HIGH, BASE_HIGH + CAP_HIGH * 0.7, _seam)
 	_part(_cap, "Deckel", outline(), BASE_HIGH, BASE_HIGH + CAP_HIGH, StationParts.lit(CAP_COLOR))
 	var top := BASE_HIGH + CAP_HIGH + 0.012
-	_line = StationParts.label(_cap, "Wort", word, Vector3(0.0, top, 0.0), LINE_HEIGHT, OFF_COLOR)
+	_line = StationParts.label(_cap, "Wort", "", Vector3(0.0, top, 0.0), LINE_HEIGHT, OFF_COLOR)
+	_write_word(word)
 	seat({}, true)
 
 func _part(host: Node3D, part: String, points: PackedVector2Array, y0: float, y1: float, material: Material) -> void:
@@ -69,8 +72,21 @@ func _part(host: Node3D, part: String, points: PackedVector2Array, y0: float, y1
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	host.add_child(node)
 
-## state = {shown, enabled, color, hover}; schreibt nur den Wechsel.
+## Ein langes Wort schrumpft in die Kappe.
+func _write_word(word: String) -> void:
+	if _line.text == word and word != "":
+		return
+	_line.text = word
+	var wide := _line.font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, StationParts.FONT_SIZE).x
+	_line.pixel_size = minf(LINE_HEIGHT / StationParts.FONT_SIZE, LINE_ROOM / maxf(wide, 1.0))
+
+func word_width() -> float:
+	return _line.font.get_string_size(_line.text, HORIZONTAL_ALIGNMENT_LEFT, -1, StationParts.FONT_SIZE).x * _line.pixel_size
+
+## state = {shown, enabled, color, hover, word (fehlt = bleibt)}; schreibt nur den Wechsel.
 func seat(state: Dictionary, hard := false) -> void:
+	if state.has("word"):
+		_write_word(String(state["word"]))
 	var want := {"shown": bool(state.get("shown", false)), "enabled": bool(state.get("enabled", false)),
 		"color": state.get("color", OFF_COLOR), "hover": bool(state.get("hover", false))}
 	if hard:

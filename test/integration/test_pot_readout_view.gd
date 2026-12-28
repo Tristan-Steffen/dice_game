@@ -13,8 +13,7 @@ func test_helpers() -> void:
 
 func test_the_run_state_feeds_counter_and_floor() -> void:
 	var run := GameRun.new_run()
-	run.apply_round_start_charms()
-	run.pay_hand_gems(float(run.effective_goal()) * 10.0)
+	run.pay_hand_gems(float(run.stage_goal(1)) * 10.0)
 	var state := run.pot_state()
 	var floor_state := PotFloorBody.normalize(state)
 	var counts := PotReadoutView.counts_of(state)
@@ -23,15 +22,8 @@ func test_the_run_state_feeds_counter_and_floor() -> void:
 		assert_eq(int(floor_state[d]), int(state["gems"][d]), "der Körper liest denselben Stand")
 		assert_eq(int(counts[d]), int(state["gems"][d]), "die Zählleiste auch")
 
-func test_next_ware_view_names_only_the_missing_points() -> void:
-	var state := {"missing_points": 1200, "bars_paid": 1}
-	assert_false((autofree(NextWareView.new()) as Object).has_method("ware_text"), "die Gems einer Hand nennt der Balken nicht")
-	assert_eq(NextWareView.note_text(state), "noch 1.200")
-	var run := GameRun.new_run()
-	assert_false(run.pot_state().has("next_ware"), "keine Sorte vorab")
-
 func test_one_colour_per_digit_by_the_colour_law() -> void:
-	assert_eq(PotReadoutView.tint(1), PotReadoutView.POT_WHITE, "weiß wie der Hebel")
+	assert_eq(PotReadoutView.tint(1), PotReadoutView.POT_WHITE, "weiß")
 	var gold := TableScreen.TRAIL_MULT_COLOR
 	var pink := TableScreen.CRIT_COLOR
 	assert_eq(PotReadoutView.tint(50), Color(gold.r, gold.g, gold.b, 1.0), "die Fünf ist Mult-Gold")

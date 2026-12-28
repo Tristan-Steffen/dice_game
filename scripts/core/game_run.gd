@@ -1,7 +1,7 @@
 class_name GameRun
 extends RefCounted
 ## Persistenter Zustand eines Spiellaufs: Geld, Würfel-Pool, Charms, Gravuren,
-## Rundenfortschritt. Reine Daten + Ökonomie, keine Nodes; UI mutiert den
+## Etappen. Reine Daten + Ökonomie, keine Nodes; UI mutiert den
 ## Zustand nur über die Methoden hier und hört auf die Signale.
 
 signal money_changed(money: int)
@@ -11,7 +11,6 @@ signal packs_changed
 signal combo_parts_changed(row: int)
 signal pending_parts_changed
 signal side_bets_changed
-signal clauses_changed
 ## Ein Pool-Würfel hat seinen Inhalt geändert (Kauf, Paket, Gravur, Nehmen-
 ## Effekt, Testmodus). EINZIGER Auffrischungs-Weg der Würfel-Anzeigen: die Trays,
 ## die Grubenwürfel und die Gravur-Station hängen alle hier - Instanzen werden
@@ -22,15 +21,18 @@ signal secret_stock_changed
 signal projectors_changed
 ## Die Serie der Werkbank hat sich geändert (Prägen, Slots, verbrauchte Karten).
 signal press_changed
-## Topf: Inhalt, Reihe, nächste Ware oder gezahlte Balken haben sich geändert.
+## Topf: Inhalt, Gewinne oder Fumble-Preis haben sich geändert.
 signal pot_changed
-## Etappe, Boss-Angebot oder Boss-Runde haben sich geändert.
-signal leg_changed
+## Etappe: Balken, Bosse, Einsätze, Blockwahl oder wartende Punkte haben sich geändert.
+signal stage_changed
 ## Expansions und Patches (Welle 2).
 signal expansions_changed
 
-## Vier Blöcke zu BLOCK_SIZE: eine Runde hat vier Hände.
-const POOL_SIZE := 24
+## BLOCK_COUNT Blöcke zu BLOCK_SIZE, jeder spielt USES_PER_BLOCK Hände je Etappe.
+const BLOCK_COUNT := 4
+const POOL_SIZE := BLOCK_COUNT * BLOCK_SIZE
+const USES_PER_BLOCK := 2
+const START_MONEY := 25  # [U]
 ## Je PROJEKTOR ein Charm-Platz; jeder hängt an einem der USB-Ports des Tisches.
 const START_PROJECTORS := 3
 const MAX_PROJECTORS := 10
@@ -39,66 +41,31 @@ const PROJECTOR_PRICE_STEP := 5
 const SECRET_PROJECTOR_CHANCE := 0.15
 ## Statisch, damit Tests die Auslage festhalten können.
 static var secret_projector_chance := SECRET_PROJECTOR_CHANCE
-const BASE_GOAL := 200
-## Blind-Kurve: Wachstum beim Eintritt in eine normale Runde = BASE + STEP × (leg_round − 1).
-const BLIND_GROWTH_BASE := 0.37
-const BLIND_GROWTH_STEP := 0.05
-## Gerundet wird nur das Ziel (abwärts auf Vielfache davon), nie der Akkumulator.
-const BLIND_ROUNDING := 5
-## Eine Etappe: so viele normale Runden, dann bietet sich der Boss an.
-const LEG_ROUNDS := 2
-## Der fünfte Boss gewinnt den Lauf; danach geht es nur im Endlos-Modus weiter.
-const BOSS_COUNT := 5
-## Endlos: jede Etappe nach dem Sieg legt so viel aufs Wachstum jeder Runde (Etappe k: k × Schritt). [U]
+## Ziel eines Balkens in Etappe 1 und sein Wachstum je Etappe; ein Boss kostet so viel wie sein Balken.
+const BASE_GOAL := 600
+const STAGE_GROWTH := 0.7  # [U]
+## Gerundet wird nur das Ziel (abwärts auf Vielfache davon), nie das Wachstum.
+const GOAL_ROUNDING := 5
+## Das Ziel bleibt int: geklemmt, ehe es int64 sprengt.
+const MAX_GOAL := 1.0e18
+## So viele Etappen gewinnen den Lauf; danach geht es nur im Endlos-Modus weiter.
+const STAGE_COUNT := 6
+## Endlos: die k-te Etappe nach dem Sieg legt k × Schritt auf das Wachstum. [U]
 const ENDLESS_GROWTH_STEP := 0.10
-## Boss-Ziel in Vielfachen des UNGERUNDETEN Blinds; Hohe Erwartungen verdoppelt es.
-const BOSS_GOAL_FACTOR := 2.5
-const BOSS_HIGH_GOAL_FACTOR := 5.0
-## Der Boss-Sieg zahlt so viel Wert in den Topf (× Inkrement, ohne Zufall). [U]
-const BOSS_POT_GEMS := 150
-## AUFSCHIEBEN trägt Deals: Vorschuß (Gems sofort) und Hebel (Gems dieser Runde ×M).
-const DEAL_ADVANCE := "advance"
-const DEAL_LEVER := "lever"
-const DEAL_OFFER_COUNT := 2
-## Vorschuß: BASE + STEP je früherem Aufschub der Etappe, ±JITTER, × Inkrement. [U]
-const DEAL_GEMS_BASE := 400
-const DEAL_GEMS_STEP := 200
-const DEAL_GEMS_JITTER := 0.1
-## Hebel: BASE + früherer Aufschübe der Etappe. [U]
-const DEAL_MULT_BASE := 3
-## Laufwerte: typische Rundenpunkte über so viele Runden, der Trend über so viele.
-const SCORE_WINDOW := 3
-const TREND_WINDOW := 4
+## Im Bosskampf zählt der Gem-Wert jeder Hand so viel mal.
+const FIGHT_GEM_WEIGHT := 2
 
-## Überladung: Stufe 1 ist der Blind, Stufe 2 ein halber, danach verdoppelt sich der Balken.
-## Der Punktestand ist kumulativ, die Zahl der Balken nach oben offen.
-## Deckel der Balken (Schleifen-Sicherung); auch INF-Punkte füllen nur so viele.
-const STAGE_GUARD := 40
-## Punkte sind float bis ~1.8e308, darüber INF; Mittelwerte klemmen auf das Endliche.
-const MAX_FINITE_POINTS := 1.0e308
-## Der Blind bleibt int: geklemmt, ehe er int64 sprengt.
-const MAX_BLIND := 1.0e18
-## Geld einer geschafften Runde und je Balken über dem Blind. [V]
-const ROUND_CLEAR_MONEY := 10
-const OVERCHARGE_MONEY := 5
-## Energie einer geschafften Runde und je Balken über dem Blind (ungewichtet, auch im Boss).
-const ROUND_CLEAR_ENERGY := 1
-const OVERCHARGE_ENERGY := 1
-const BOSS_OVERCHARGE_WEIGHT := 2
-
-## FORTSCHRITTSSTUFE: aus der Rundenzahl gerechnet (progress_tier). Sie trägt jede
-## Leiter, die mit dem Lauf wächst - Laden, Wetten, Börse.
-const ROUNDS_PER_TIER := 3
 const TIER_MAX := 10
 
 ## Feste Shop-Platzzahlen: drei Charms und vier Paket-Plätze in festen Bahnen
 ## (SHOP_PACK_LANES). Mit der Stufe wächst nur die Qualität.
 const SHOP_CHARM_SLOTS := 3
+## Ohne Expansions steht auf dem Platz des Patch-Felds ein weiterer Charm.
+const SHOP_PATCH_SEAT_CHARMS := 1
 const SHOP_PACK_PLACES := 4
 
-## LADENSTUFE: 1 + so viel je geschlagenem Boss (shop_tier), also 1, 3, 5, 7, 9 im Lauf, 10 im
-## Endlos-Modus. Jeder Boss-Sieg schaltet eine der Schwellen frei. Ungemessen.
-const SHOP_TIERS_PER_BOSS := 2
+## LADENSTUFE: 1 + so viel je gewonnener Etappe (shop_tier): 1, 3, 5, 7, 9, 10. Ungemessen.
+const SHOP_TIERS_PER_STAGE := 2
 
 ## Ab dieser Ladenstufe führt auch das normale Regal Sonderposten - vorher
 ## gibt es sie einzig im Hinterzimmer.
@@ -117,51 +84,40 @@ var money: int = 0:
 		money = value
 		money_changed.emit(money)
 
-var round_number: int = 1
-var round_goal: int = BASE_GOAL
-## Der Blind ungerundet - Wachstum und dauerhafte Hebungen multiplizieren HIER.
-var blind_value: float = float(BASE_GOAL)
-## Wirklich gespielter Blind je geschaffter Runde (Index = Runde − 1) für den Fahrplan.
-var blind_history: Array[int] = []
-## Erreichte Punkte je BEENDETER Runde, Index wie blind_history.
-var round_scores: Array[float] = []
-## Punkte der laufenden Runde - die EINE Quelle; scene_root bucht seine Hände hierher.
-var round_points: float = 0.0
+# --- Etappe (docs/plan_etappe_drei_balken.md) ---
+## Die laufende oder zuletzt gespielte Etappe; null = der Eröffnungsladen.
+var stage: Stage = null
+## Nummer der laufenden bzw. nächsten Etappe (1..); bis begin_stage die der gerade gewonnenen.
+var stage_number := 1
+var stages_won := 0
+## Geschlagene Bosse des Laufs, bis zu drei je Etappe.
+var bosses_beaten := 0
+## Nach dem Sieg weitergespielt: Etappen ohne Ende, die Ziele wachsen immer schneller.
+var endless := false
+## Übrige Einsätze je Block und der Block der nächsten bzw. laufenden Hand (-1 = keiner gewählt).
+var block_uses: Array[int] = []
+var chosen_block := -1
+## Der erste Wurf der Hand liegt: Blockwahl und Boss-Ruf sind gesperrt.
+var hand_open := false
+## Punkte der genommenen Hand, die auf ihren Balken warten (0 = keine).
+var pending_points := 0.0
+## Genommene Hände der Etappe und ihre Punkte zusammen, auch verfallene.
+var hands_taken := 0
+## Genommene Hände seit dem Beginn der Etappe bzw. seit dem Ruf der Bosse.
+var phase_hands := 0
+var stage_points := 0.0
 ## Höchste Punktzahl einer einzelnen Hand im Lauf.
 var best_hand: float = 0.0
-
-## Wirkende Boss-Kondition als {id, round}; sie wirkt nur in ihrer Runde.
-var active_clauses: Array[Dictionary] = []
-
-# --- Rundenfolge: Etappen zu LEG_ROUNDS Runden, dann der Boss auf Ansage ---
-var bosses_beaten := 0
-## Normale Runde in der Etappe (1..); Boss-Runden zählen nicht.
-var leg_round := 1
-## Aufschübe der laufenden Etappe.
-var postponed := 0
-## Nach dem Sieg weitergespielt: Bosse ohne Ende, der Blind wächst immer schneller.
-var endless := false
-## Das liegende Angebot {clause, goal, deals: [{kind, gems | mult}]}; leer = keins.
-var boss_offer: Dictionary = {}
-## Die laufende Runde ist eine angenommene Boss-Runde.
-var in_boss_round := false
-## Kondition der laufenden Boss-Runde ("" = keine).
-var boss_clause := ""
-## Nie zweimal hintereinander dieselbe Kondition.
-var last_boss_clause := ""
-## Der Lohn der laufenden Boss-Runde ist gebucht.
-var boss_paid := false
+var _last_clauses: Array[String] = []
+## Beleg des letzten Siegs (_win_stage), mit der nächsten Etappe leer.
+var last_win: Dictionary = {}
 
 # --- Der Topf ---
 var pot := Pot.new()
-## Höchste Überladung, die in dieser Runde schon eingezahlt hat.
-var bars_paid := 0
-## Schornsteinfeger: der punktfreie erste Fumble dieser Runde ist verbraucht.
-var chimney_used_this_round := false
-
-## Gedrosselte Kombinationen dieser Runde (leer = keine); nur Allrounder und
-## Standardprotokoll lassen sie mit jeder genommenen Hand wachsen.
-var throttled_combos: Array[String] = []
+## Je Etappe einmal: Schornsteinfeger, Phönixfeder, Bumerang.
+var chimney_used := false
+var phoenix_used := false
+var boomerang_used := false
 
 ## Immer genau POOL_SIZE Einträge, jeder eine EIGENE DieDefinition-Instanz,
 ## damit eine Ätzung nie mehrere Würfel zugleich verändert.
@@ -174,7 +130,7 @@ var owned_packs: Array[Pack] = []
 ## Laufende Paket-Nummer: _stash_pack stempelt sie beim Einlagern. An ihr hängen
 ## Lager-Platz, Vormerkung und Körper - Indizes brechen beim Umsortieren.
 var pack_serial: int = 0
-## Platzierte Nebenwetten der kommenden Runde; am Rundenende geprüft und geleert.
+## Platzierte Nebenwetten (geparkt, SideBet.ENABLED).
 var active_side_bets: Array[SideBet] = []
 ## Steckplätze je Kombinations-Reihe (ComboRows, Reihe -> Array aus ComboPart oder null, Länge =
 ## socket_count). Gelesen wird über parts_of, geschrieben nur hier.
@@ -184,42 +140,44 @@ var combo_parts: Dictionary = {}
 var pending_parts: Array[ComboPart] = []
 
 # Zustand der Effektkatalog-Charms:
-## Echte Fumbles des Laufs (sinkt nie) und der laufenden Etappe.
+## Echte Fumbles des Laufs (sinkt nie), der Etappe und die der Etappe, die den
+## Fumble-Preis heben (next_fumble_cost; der Schornsteinfeger läßt einen aus).
 var farkle_count: int = 0
-var leg_fumbles: int = 0
-var lumpensammler_value: int = 0  # Glückszahl, je Runde neu (0 = kein Lumpensammler)
+var stage_fumbles: int = 0
+var priced_fumbles: int = 0
+var lumpensammler_value: int = 0  # Glückszahl, je Etappe neu (0 = kein Lumpensammler)
 var old_penny_payouts: int = 0  # Glücksgroschen: wächst erst NACH jeder Auszahlung
-## Rampenlicht: die hervorgehobene Kombination dieser Runde ("" = keine) und ob
-## sie schon kassiert wurde - je Runde höchstens EIN Wachstum.
+## Rampenlicht: die hervorgehobene Kombination dieser Etappe ("" = keine) und ob
+## sie schon kassiert wurde - je Etappe höchstens EIN Wachstum.
 var spotlight_combo: String = ""
-var spotlight_claimed_this_round: bool = false
+var spotlight_claimed: bool = false
 ## Dauerhaftes Wachstum je Kombination (key -> Vector2i(Basispunkte, Mult)).
 var combo_growth: Dictionary = {}
-const SPOTLIGHT_POINTS := 5
-const SPOTLIGHT_MULT := 1
+const SPOTLIGHT_POINTS := 10  # [U]
+const SPOTLIGHT_MULT := 3  # [U]
 
 ## Speicher der Phosphoreszenz je Würfel-Exemplar (Instanz-id des DieDefinition):
 ## Basispunkte, und unter der Leuchtstoffröhre auch der Mult. Beide SAMMELN über
-## den ganzen Run - sie sterben erst mit dem Run, nicht mit der Runde.
+## den ganzen Run - sie sterben erst mit dem Run, nicht mit der Etappe.
 var essence_phosphor_store: Dictionary = {}
 var essence_phosphor_mult: Dictionary = {}
-## Auslösungen und Krits der bisherigen Hände DIESER Runde - Dunkelkammer und
-## Gewitterfront schleppen sie in die nächste Hand mit.
-var round_trigger_count: int = 0
-var round_crit_count: int = 0
-## Fumbles dieser Runde (Vulkanblitz) und der RUN-lange Zähler der Fumbles, bei
-## denen ein Vulkanblitz in der Grube lag. Der zweite wird immer mitgeführt; ob
-## er zählt, entscheidet allein die Aschewolke.
-var round_fumbles: int = 0
+## Zähler der Etappe je Block ({Block: {MARK_…: Zahl}}): sie wirken nur, wenn DERSELBE Block wieder spielt.
+var _block_marks: Dictionary = {}
+const MARK_HANDS := "hands"  # Mitternachtssonne
+const MARK_FUMBLES := "fumbles"  # Vulkanblitz
+const MARK_TRIGGERS := "triggers"  # Dunkelkammer
+const MARK_CRITS := "crits"  # Gewitterfront
+const MARK_BARE := "bare"  # Neonmarker: gewertete materiallose Würfel
+## Fumbles des LAUFS, bei denen ein Vulkanblitz in der Grube lag. Immer mitgeführt; ob
+## sie zählen, entscheidet allein die Aschewolke.
 var ash_fumbles: int = 0
-## Materiallose Würfel, die diese Runde schon gewertet haben (Neonmarker).
-var round_bare_dice: int = 0
 
 static func new_run() -> GameRun:
 	var run := GameRun.new()
 	for i in POOL_SIZE:
 		run.owned_pool.append(DieDefinition.standard())
-	run._roll_secret_stock()  # der Schwarzmarkt steht ab Runde 1 offen
+	run.money = START_MONEY
+	run._roll_secret_stock()  # der Schwarzmarkt steht ab dem Eröffnungsladen offen
 	return run
 
 ## Wirkende Charm-ids für Wertungen: Totems (Papagei/Echo) liefern die id ihres
@@ -284,24 +242,15 @@ func credit_limit() -> int:
 func can_afford(price: int) -> bool:
 	return money - maxi(price, 0) >= -credit_limit()
 
-# --- Fortschrittsstufe ---------------------------------------------------------
-
-## 1..TIER_MAX aus der Rundenzahl: eine Stufe je ROUNDS_PER_TIER Runden.
-func progress_tier() -> int:
-	return tier_for_round(round_number)
-
-static func tier_for_round(round_n: int) -> int:
-	return clampi(1 + (round_n - 1) / ROUNDS_PER_TIER, 1, TIER_MAX)
-
 func fumble_hint() -> String:
 	var lines := fumble_readers()
-	var head := "%d in dieser Etappe." % leg_fumbles
+	var head := "%d in dieser Etappe." % priced_fumbles
 	if lines.is_empty():
 		return head + " Noch liest nichts den Zähler."
 	var nl := String.chr(10)
 	return head + nl + nl.join(lines)
 
-## --- Aus der Fortschrittsstufe abgeleitete Leitern ----------------------------
+## --- Aus der Ladenstufe abgeleitete Leitern ----------------------------
 ## Alles läuft über diese Abfragen, damit Aufrufer nie rohe Stufen vergleichen.
 
 ## Halbierte Nachschub-Gebühr ab TIER_CHEAP_FLIP (stapelt mit dem Wechselgeld-Charm).
@@ -309,9 +258,9 @@ func shop_flip_fee_factor() -> float:
 	return 0.5 if shop_tier() >= TIER_CHEAP_FLIP else 1.0
 
 ## Die Stufe, mit der der LADEN würfelt (Seltenheit, Sonderposten, Nachschub-Gebühr): sie
-## folgt den Bossen, nicht den Runden.
+## folgt den gewonnenen Etappen, nicht den Bossen.
 func shop_tier() -> int:
-	return clampi(1 + SHOP_TIERS_PER_BOSS * bosses_beaten, 1, TIER_MAX)
+	return clampi(1 + SHOP_TIERS_PER_STAGE * stages_won, 1, TIER_MAX)
 
 ## Ob ein Paket-Platz belegt wird.
 func shop_seat_offered(seat: int) -> bool:
@@ -334,7 +283,7 @@ func shop_rarity_tier() -> int:
 	return 0
 
 func shop_charm_slots() -> int:
-	return SHOP_CHARM_SLOTS
+	return SHOP_CHARM_SLOTS + (0 if ExpansionRig.ENABLED else SHOP_PATCH_SEAT_CHARMS)
 
 func shop_pack_places() -> int:
 	return SHOP_PACK_PLACES
@@ -350,7 +299,7 @@ func shop_special_chance() -> float:
 	return chance
 
 ## Debug-Lieferung: count Regal-Karten je Sorte (Zahl, Material), gewürfelt wie
-## aus Laden-Paketen auf dieser Fortschrittsstufe. Bucht nichts.
+## aus Laden-Paketen auf dieser Ladenstufe. Bucht nichts.
 static func debug_cards(count: int, tier: int,
 		rng: RandomNumberGenerator = null) -> Array[Pack]:
 	tier = clampi(tier, 1, TIER_MAX)
@@ -361,33 +310,9 @@ static func debug_cards(count: int, tier: int,
 			out.append(Pack.by_type(String(CardPack.SORT_TYPES[sort]), pack.rarity, rng))
 	return out
 
-## Boss geschafft (Buchung vor dem Licht): die Kondition verfällt, verkaufte Schubfächer füllen
-## sich nach, der Topf bekommt boss_pot_value() und wartet danach aufs
-## Nehmen (pot_payout_pending samt den gewürfelten pot_prizes; das Live-System sperrt nur die Gems,
-## die Beute geht immer an den Spieler). {receipt, prizes, loot, won: Lauf gewonnen}.
-func grant_boss_reward(rng: RandomNumberGenerator = null) -> Dictionary:
-	if not in_boss_round or boss_paid:
-		return {}
-	boss_paid = true
-	restock_sold_secret_offers()
-	settle_clauses()
-	var receipt := pot.deposit_value(boss_pot_value(), rng)
-	bosses_beaten += 1
-	leg_fumbles = 0  # die Etappe ist gewonnen, die Lampen gehen sofort aus
-	_open_boss_bay()
-	rig.new_leg()
-	_roll_rig_offers(rng)
-	var locked := rig.pot_locked() != ""
-	pot_prizes = ([] as Array[Dictionary]) if locked else PotPrize.roll(self, pot.value_with(rig.take_bonus()), rng)
-	pot_payout_pending = not locked or not pot.loot.is_empty()
-	pot_changed.emit()
-	leg_changed.emit()
-	return {"receipt": receipt, "prizes": pot_prizes.duplicate(), "loot": pot.loot.duplicate(),
-		"won": victory_pending()}
-
 ## Kauft einen Charm - der Preis wird nur fällig, wenn der Dock ihn auch aufnimmt.
 func purchase_charm(charm: Charm, price: int) -> bool:
-	if charms_full():
+	if charms_full() or not shop_open():
 		return false
 	add_money(-price)
 	return _grant_charm(charm)
@@ -398,7 +323,7 @@ func charm_swap_cost(index: int, price: int) -> int:
 	return price - charm_sell_value(index)
 
 func can_swap_charm(index: int, price: int) -> bool:
-	return index >= 0 and index < owned_charms.size() and owned_charms.size() <= charm_capacity() \
+	return shop_open() and index >= 0 and index < owned_charms.size() and owned_charms.size() <= charm_capacity() \
 		and can_afford(charm_swap_cost(index, price))
 
 ## TAUSCH am vollen Dock: der alte Charm geht zum Verkaufswert, der neue kommt. Alles oder nichts;
@@ -493,7 +418,7 @@ func grant_material_pack(material: DieMaterial) -> Pack:
 
 ## Kauft ein versiegeltes Paket; false = nichts gebucht.
 func purchase_pack(pack: Pack, price: int) -> bool:
-	if pack == null or store_full():
+	if pack == null or store_full() or not shop_open():
 		return false
 	add_money(-price)
 	grant_pack(pack)
@@ -511,7 +436,7 @@ const PACK_RESHUFFLE_ENERGY := 1
 ## ÖFFNEN. null = nichts gebucht (auch bei vollem Lager).
 func purchase_card_pack(card_pack: CardPack, price: int,
 		rng: RandomNumberGenerator = null) -> PackChoice:
-	if store_full():
+	if store_full() or not shop_open():
 		return null
 	return _purchase_open(card_pack, price, rng)
 
@@ -563,7 +488,7 @@ func _purchase_open(pack: Resource, price: int, rng: RandomNumberGenerator) -> P
 func purchase_module_pack(module_pack: ModulePack, price: int,
 		rng: RandomNumberGenerator = null) -> Array[ComboPart]:
 	var out: Array[ComboPart] = []
-	if module_pack == null:
+	if module_pack == null or not shop_open():
 		return out
 	add_money(-price)
 	for part in ModulePack.roll_contents(module_pack, PackChoice.OPTIONS, rng):
@@ -814,17 +739,14 @@ func grant_packs(packs: Array[Pack]) -> Array[Pack]:
 		packs_changed.emit()
 	return landed
 
-## --- EINE Prägung je Runde ---------------------------------------------------------
-## Zurückgesetzt beim Rundenstart; die Erdungsklemme prägt, ohne sie zu verbrauchen -
-## auch dann noch, wenn sie schon verbraucht ist.
-var presses_this_round := 0
-
-## Prägungen dieser Runde: eine.
-func press_limit() -> int:
-	return 1
+## --- Prägungen je Werkstatt-Besuch -------------------------------------------------
+## Übrige Prägungen: im Eröffnungsladen eine, nach dem Kampf eine je geschlagenem Boss; mit der
+## nächsten Etappe verfallen sie. Die Erdungsklemme prägt, ohne eine zu verbrauchen.
+const OPENING_PRESSES := 1
+var presses_left := OPENING_PRESSES
 
 func press_allowed() -> bool:
-	return presses_this_round < press_limit()
+	return presses_left > 0 and shop_open()
 
 # --- Die PRÄGUNG mit KARTEN-STEMPELN ---------------------------------------------------
 # Ein PLAN ist ein Array von Einträgen {uid, seat, col, row, cell, turns, die, block}: seat BOARD =
@@ -843,9 +765,9 @@ const PRESS_READERS := 4
 const PRESS_SLICES := PRESS_READERS
 const PRESS_PRECISE := "precise"
 const PRESS_BLIND := "blind"
-## So viele Blöcke legt der Tisch je Runde auf die Bank.
+## So viele Blöcke liegen zugleich auf der Bank.
 const BENCH_BLOCKS := 1
-## Der Block auf der Bank: der Spieler wählt ihn (choose_bench_block), er bleibt über Runden stehen.
+## Der Block auf der Bank: der Spieler wählt ihn (choose_bench_block), er bleibt über Etappen stehen.
 var bench_block := 0
 
 ## Plan-Fehler der Essenz-Karte.
@@ -864,12 +786,12 @@ func discharge_shots(pack: Pack) -> int:
 func discharge_cost(plan: Array) -> int:
 	return _press_entries(plan).size() * ExpansionRig.DISCHARGE_ENERGY
 
-## Überspannung: dieser Block setzt die laufende Runde aus (-1 = keiner); gesetzt beim Entladen
-## als sit_out_next, scharf ab dem nächsten Rundenbeginn, gelöscht mit advance_round.
+## Überspannung: dieser Block setzt die laufende Etappe aus (-1 = keiner); gesetzt beim Entladen
+## als sit_out_next, scharf ab dem nächsten Etappenbeginn: er hat dann keine Einsätze.
 var sit_out_block := -1
 var sit_out_next := -1
 
-## Der Block, der diese Runde aussetzt (-1 = keiner).
+## Der Block, der diese Etappe aussetzt (-1 = keiner).
 func sitting_out_block() -> int:
 	return sit_out_block if sit_out_block >= 0 and sit_out_block < block_count() else -1
 
@@ -882,8 +804,7 @@ func sitting_out_dice() -> Array[DieDefinition]:
 func card_stamp_terms() -> Dictionary:
 	return {"pointer_add": charm_ids().has(Charm.SOLDERING_IRON)}
 
-## Der Block auf der Bank (bench_block, auf die Blockzahl geklemmt). Die Bank zeigt eine Reihe,
-## ein Blocktausch ändert sie also nicht.
+## Der Block auf der Bank (bench_block, auf die Blockzahl geklemmt).
 func bench_blocks() -> Array[int]:
 	var out: Array[int] = []
 	var count := block_count()
@@ -894,10 +815,10 @@ func bench_blocks() -> Array[int]:
 		out.append((first + k) % count)
 	return out
 
-## Legt Block k auf die Bank; gesperrt, sobald diese Runde geprägt wurde. Der Aufrufer verwirft
-## den ungebuchten Plan, er gehört zum alten Block.
+## Legt Block k auf die Bank, vor jeder übrigen Prägung einen beliebigen; ohne Prägung gesperrt. Der
+## Aufrufer verwirft den ungebuchten Plan, er gehört zum alten Block.
 func choose_bench_block(k: int) -> bool:
-	if presses_this_round > 0 or k < 0 or k >= block_count():
+	if not press_allowed() or k < 0 or k >= block_count():
 		return false
 	if k != bench_block:
 		bench_block = k
@@ -969,7 +890,7 @@ static func _bench_width(bench: Array) -> int:
 		width = mini(width, block.size())
 	return width if not bench.is_empty() else 0
 
-## Der Fehler EINES Eintrags ("" = er taugt), ohne Runden- und Überlappungs-Prüfung.
+## Der Fehler EINES Eintrags ("" = er taugt), ohne Prüfung der übrigen Prägungen und Überlappung.
 func _press_entry_error(entry: Dictionary, bench: Array, discharge := false) -> String:
 	var pack: Pack = entry["pack"]
 	if pack == null:
@@ -1023,6 +944,8 @@ func press_plan_error(plan: Array, discharge := false) -> String:
 	var bench := _bench_indices()
 	if bench.is_empty():
 		return "row"
+	if not shop_open():
+		return "closed"
 	if discharge and not rig.discharge_allowed():
 		return "no_discharge"
 	var entries := _press_entries(plan)
@@ -1299,7 +1222,7 @@ func press_cards(plan: Array, rng: RandomNumberGenerator = null, discharge := fa
 			sit_out_next = bench_rows[0]
 	_admit_waiting()
 	if not grounded:
-		presses_this_round += 1
+		presses_left -= 1
 	packs_changed.emit()
 	press_changed.emit()
 	note_pool_changed()
@@ -1308,7 +1231,7 @@ func press_cards(plan: Array, rng: RandomNumberGenerator = null, discharge := fa
 
 # --- Steckplätze: Module in den Kombinations-Reihen --------------------------
 
-## Steckplätze einer Reihe (ComboRows.SLOTS), alle ab Runde 1 offen.
+## Steckplätze einer Reihe (ComboRows.SLOTS), alle von Anfang an offen.
 func socket_count(row: int) -> int:
 	return ComboRows.slots_of(row)
 
@@ -1373,13 +1296,7 @@ func fumble_readers() -> Array[String]:
 	var cat := CharmEffects.black_cat_discount(farkle_count, ids)
 	if cat > 0.0:
 		lines.append("Schwarze Katze: Ladenpreise −%d%%" % roundi(cat * 100.0))
-	if ids.has(Charm.GALLOWS_REPRIEVE) and round_fumbles > 0:
-		lines.append("Galgenfrist: Blind dieser Runde −%d%%" % roundi((1.0 - _round_goal_factor_reprieve()) * 100.0))
 	return lines
-
-func _round_goal_factor_reprieve() -> float:
-	var reprieve := charm_ids().count(Charm.GALLOWS_REPRIEVE)
-	return pow(1.0 - CharmEffects.GALLOWS_REPRIEVE_CUT, round_fumbles * reprieve)
 
 ## Ladenpreis eines Modul-Pakets in $ (Schnäppchenjäger, dann der Ladenfaktor).
 func module_pack_shop_price(module_pack: ModulePack) -> int:
@@ -1482,7 +1399,7 @@ func first_free_socket(row: int) -> int:
 
 ## Wohin ein Tipp beim EINBAU steckt (-1 = nirgends): ein freier Platz immer, ein
 ## belegter nur im Bearbeitungs-Fenster (sonst wäre Tausch wie Verschmelzen ein Umstecken
-## mitten in der Runde); slot -1 = die Reihe selbst, also ihr erster freier.
+## mitten in der Etappe); slot -1 = die Reihe selbst, also ihr erster freier.
 func install_target(row: int, slot: int, editable: bool) -> int:
 	if not ComboRows.is_row(row):
 		return -1
@@ -1571,51 +1488,404 @@ func _fit_sockets(sockets: Array, count: int) -> Array:
 			out[free] = tail
 	return out
 
-## Rundenbeginn: Runden-Marken zurücksetzen, Lumpensammler würfelt seine Glückszahl neu,
-## Rampenlicht wählt seine Kombination, der Topf zieht die Ware der ersten Überladung.
-## Läuft NACH der Boss-Entscheidung, denn die Kondition steht dann.
-func apply_round_start_charms() -> void:
-	roll_essence_round_state()
+# --- Die Etappe: Beginn, Hand, Zuteilung, Kampf --------------------------------------
+# Folge je Hand: choose_block → Würfe (note_throw öffnet die Hand) → book_hand als LETZTE Buchung des
+# Nehmens → assign_points(Balken). Im Kampf nennt book_hand den Boss und bucht die Zuteilung selbst.
+
+func stage_running() -> bool:
+	return stage != null and stage.is_running()
+
+func in_fight() -> bool:
+	return stage != null and stage.phase == Stage.Phase.FIGHT
+
+## Laden, Schwarzmarkt und Werkstatt: offen nur zwischen den Etappen.
+func shop_open() -> bool:
+	return stage == null or stage.phase == Stage.Phase.WON
+
+func run_lost() -> bool:
+	return stage != null and stage.phase == Stage.Phase.LOST
+
+## Der Lauf ist gewonnen: die letzte Etappe ist geschafft.
+func run_won() -> bool:
+	return stages_won >= STAGE_COUNT
+
+## Der Sieg steht und wartet auf die Wahl: Ende oder Endlos.
+func victory_pending() -> bool:
+	return run_won() and not endless
+
+## ENDLOS: der gewonnene Lauf geht weiter.
+func enter_endless() -> bool:
+	if not victory_pending():
+		return false
+	endless = true
+	stage_changed.emit()
+	return true
+
+## Wachstum des Ziels beim Eintritt in Etappe n.
+static func stage_growth(n: int) -> float:
+	return STAGE_GROWTH + ENDLESS_GROWTH_STEP * float(maxi(0, n - STAGE_COUNT))
+
+## Balken-Ziel der Etappe n (1-basiert), abwärts gerundet.
+static func stage_goal(n: int) -> int:
+	var value := float(BASE_GOAL)
+	for k in range(2, n + 1):
+		value = minf(value * (1.0 + stage_growth(k)), MAX_GOAL)
+	return maxi(GOAL_ROUNDING, int(floor(value / GOAL_ROUNDING + 0.000001)) * GOAL_ROUNDING)
+
+## Größe eines Abschnitts der Etappe; daran mißt sich der Gem-Wert jeder Hand.
+func section_size() -> float:
+	return stage.section_size() if stage != null else float(stage_goal(stage_number)) / Stage.SECTIONS
+
+## ETAPPENBEGINN (der Laden schließt): Etappen-Marken zurück, Löhne und Bosse fertig gewürfelt. Ein noch
+## nicht genommener Topf verfällt nie. false = läuft schon, verloren, oder der Sieg wartet auf Endlos.
+func begin_stage(rng: RandomNumberGenerator = null) -> bool:
+	if not shop_open() or victory_pending():
+		return false
+	if pot_payout_pending:
+		take_pot(rng)
+	if stage != null:
+		stage_number = stages_won + 1
+		stage = null
+		_begin_rig_leg()
+	sit_out_block = sit_out_next
+	sit_out_next = -1
+	block_uses.clear()
+	for k in block_count():
+		block_uses.append(0 if k == sitting_out_block() or block_dice(k).is_empty() else USES_PER_BLOCK)
+	chosen_block = -1
+	hand_open = false
+	pending_points = 0.0
+	hands_taken = 0
+	phase_hands = 0
+	stage_points = 0.0
+	last_win = {}
+	priced_fumbles = 0
+	presses_left = 0
+	bench_block = clampi(bench_block, 0, maxi(0, block_count() - 1))
+	reset_stage_charms()
+	_begin_rig_round()
+	stage = StageRewards.roll_stage(self, stage_goal(stage_number), _last_clauses, rng)
+	_last_clauses.clear()
+	for bar in stage.bars:
+		_last_clauses.append(String(bar["boss"]["clause"]))
+	pot_changed.emit()
+	press_changed.emit()
+	stage_changed.emit()
+	return true
+
+## Etappen-Marken der Charms und Essenzen; Lumpensammler und Rampenlicht würfeln neu.
+func reset_stage_charms() -> void:
+	reset_stage_counters()
 	var ids := charm_ids()
 	if ids.has(Charm.RAG_COLLECTOR):
 		_roll_lumpensammler_value()
-	throttled_combos = [] as Array[String]
-	spotlight_claimed_this_round = false
-	chimney_used_this_round = false
-	sit_out_block = sit_out_next
-	sit_out_next = -1
-	bars_paid = 0
-	_round_income_paid = false
-	_begin_rig_round()
+	spotlight_claimed = false
+	chimney_used = false
+	phoenix_used = false
+	boomerang_used = false
+	spotlight_combo = DiceScoring.HAND_PRIORITY.pick_random() if CharmEffects.has_spotlight(ids) else ""
+
+func uses_left(block: int) -> int:
+	return block_uses[block] if block >= 0 and block < block_uses.size() else 0
+
+## Die erste genommene Hand der Etappe und die erste im Bosskampf („Erste Hand“ der Charms, Essenzen, Module).
+func first_hand() -> bool:
+	return phase_hands == 0
+
+## Letzter Einsatz des gewählten Blocks; ein geschenkter Einsatz schiebt ihn nur auf.
+func last_use() -> bool:
+	return uses_left(chosen_block) == 1
+
+## Zähler des gewählten Blocks in dieser Etappe (MARK_…).
+func block_mark(mark: String) -> int:
+	return int((_block_marks.get(chosen_block, {}) as Dictionary).get(mark, 0))
+
+func _mark_block(mark: String, count: int) -> void:
+	var marks: Dictionary = _block_marks.get_or_add(chosen_block, {})
+	marks[mark] = int(marks.get(mark, 0)) + maxi(0, count)
+
+## Übrige Hände der Etappe; die laufende zählt mit, bis sie gebucht ist.
+func hands_left() -> int:
+	var n := 0
+	for uses in block_uses:
+		n += uses
+	return n
+
+## Darf jetzt eine Hand beginnen (Block wählen, dann werfen)?
+func can_start_hand() -> bool:
+	return stage_running() and not hand_open and pending_points <= 0.0 and not stage.targets().is_empty()
+
+func can_choose_block(k: int) -> bool:
+	return can_start_hand() and uses_left(k) > 0
+
+## Wählt den Block der nächsten Hand; er bleibt gewählt, solange er Einsätze hat.
+func choose_block(k: int) -> bool:
+	if not can_choose_block(k):
+		return false
+	chosen_block = k
+	stage_changed.emit()
+	return true
+
+## Darf der erste Wurf der Hand fallen?
+func can_throw() -> bool:
+	return can_choose_block(chosen_block)
+
+## Die Hand ist zu Ende: ihr Block verliert den Einsatz, außer er bekommt ihn zurück.
+func _close_hand(refund: bool) -> void:
+	hand_open = false
+	if chosen_block < 0 or chosen_block >= block_uses.size():
+		return
+	if not refund:
+		block_uses[chosen_block] = maxi(0, block_uses[chosen_block] - 1)
+	if block_uses[chosen_block] <= 0:
+		chosen_block = -1
+
+## Bumerang: behält der Block bei der nächsten genommenen Hand seinen Einsatz?
+func _boomerang_ready() -> bool:
+	return CharmEffects.recycles_first_hand(charm_ids()) and not boomerang_used
+
+## Bucht eine genommene Hand; als LETZTE Buchung des Nehmens, denn sie kann die Etappe gewinnen.
+## Balken: die Punkte warten auf assign_points, ist nur einer offen, bekommt er sie sofort. Kampf:
+## boss (ein stehender) bekommt sie samt Kombination. {} = nicht erlaubt, sonst {refunded (Bumerang),
+## assignment (Beleg von assign_points, {} = wartet), lost}.
+func book_hand(points: float, combo_key: String, boss := -1, rng: RandomNumberGenerator = null) -> Dictionary:
+	if not stage_running() or pending_points > 0.0 or (in_fight() and not stage.can_take(boss)):
+		return {}
+	var refund := _boomerang_ready()
+	boomerang_used = boomerang_used or refund
+	hands_taken += 1
+	phase_hands += 1
+	stage_points += points
+	_mark_block(MARK_HANDS, 1)
+	_close_hand(refund)
+	var assignment := {}
+	if in_fight():
+		assignment = _settle_receipt(stage.assign(boss, points, combo_key), rng)
+	elif points > 0.0:
+		pending_points = points
+		var open := stage.targets()
+		if open.size() == 1:
+			assignment = assign_points(open[0], rng)
+	var lost := _conclude(rng)
+	stage_changed.emit()
+	return {"refunded": refund, "assignment": assignment, "lost": lost}
+
+## Bucht die wartenden Punkte auf Balken i samt Abschnitts-Löhnen. Beleg von Stage.assign, dazu flyer
+## (Überflieger, Jackpotglocke), win ({} oder Beleg des Siegs), lost (Grund oder "").
+func assign_points(i: int, rng: RandomNumberGenerator = null) -> Dictionary:
+	if stage == null or stage.phase != Stage.Phase.BARS or pending_points <= 0.0:
+		return {}
+	var receipt := stage.assign(i, pending_points)
+	if receipt.is_empty():
+		return {}
+	pending_points = 0.0
+	_settle_receipt(receipt, rng)
+	stage_changed.emit()
+	return receipt
+
+## Legt die Stücke voller Abschnitte als Beute in den Topf und prüft Sieg und Niederlage.
+func _settle_receipt(receipt: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
+	var paid := false
+	for reward: Dictionary in receipt["rewards"]:
+		if reward.has("item"):
+			pot.add_loot(reward["item"])
+			paid = true
+	if paid:
+		pot_changed.emit()
+	receipt["flyer"] = _pay_bar_charms((receipt["sections"] as Array).size(), int(receipt["full"]))
+	receipt["lost"] = _conclude(rng)
+	receipt["won"] = stage.phase == Stage.Phase.WON
+	receipt["win"] = last_win
+	return receipt
+
+## Ruft alle wartenden Bosse; nie mit offener Hand oder wartenden Punkten.
+func can_call_bosses() -> bool:
+	return stage != null and stage.can_call() and not hand_open and pending_points <= 0.0
+
+func call_bosses() -> bool:
+	if not can_call_bosses() or not stage.call_bosses():
+		return false
+	phase_hands = 0
+	stage_changed.emit()
+	return true
+
+## Das Urteil nach jeder Buchung: bucht den Sieg genau einmal, liefert den Grund einer Niederlage. Solange
+## Punkte warten, steht es aus.
+func _conclude(rng: RandomNumberGenerator) -> String:
+	if stage == null or pending_points > 0.0:
+		return ""
+	var reason := stage.conclude(hands_left())
+	if stage.phase == Stage.Phase.WON and last_win.is_empty():
+		_win_stage(rng)
+	return reason
+
+## Sieg mit mindestens einem besiegten Boss (Buchung vor dem Licht): Löhne und Geld je Boss, Prägungen, Schwarzmarkt füllt
+## sich nach, der Topf wartet aufs Nehmen (pot_payout_pending samt pot_prizes; das Live-System sperrt nur
+## die Gems). {bosses, money, money_before, items, booked, prizes, loot, run_won}.
+func _win_stage(rng: RandomNumberGenerator) -> Dictionary:
+	var fought := stage.bosses_in(Stage.BOSS_BEATEN)
+	var money_before := money
+	stages_won += 1
+	bosses_beaten += fought.size()
+	presses_left = fought.size()
+	priced_fumbles = 0  # die Etappe ist gewonnen, die Lampen gehen sofort aus
+	restock_sold_secret_offers()
+	_open_boss_bay()
+	rig.new_leg()
+	_roll_rig_offers(rng)
+	add_money(StageRewards.BOSS_MONEY * fought.size())
+	var items: Array[Dictionary] = []
+	for i in fought:
+		items.append(stage.bars[i]["boss"]["reward"])
+	var booked := _book_items(items)
+	var locked := rig.pot_locked() != ""
+	pot_prizes = ([] as Array[Dictionary]) if locked else PotPrize.roll(self, pot.value_with(rig.take_bonus()), rng)
+	pot_payout_pending = not locked or not pot.loot.is_empty()
 	pot_changed.emit()
-	if presses_this_round > 0:
-		presses_this_round = 0
-		press_changed.emit()
-	if CharmEffects.has_spotlight(ids):
-		spotlight_combo = DiceScoring.HAND_PRIORITY.pick_random()
-	else:
-		spotlight_combo = ""
+	press_changed.emit()
+	last_win = {"bosses": fought, "money": StageRewards.BOSS_MONEY * fought.size(), "money_before": money_before,
+		"items": items, "booked": booked, "prizes": pot_prizes.duplicate(), "loot": pot.loot.duplicate(),
+		"run_won": victory_pending()}
+	return last_win
 
-func is_boss_round() -> bool:
-	return in_boss_round
+## Ausgelegte Stücke, die noch verdient werden können: sie gelten überall als vergeben.
+func promised_pieces() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if not stage_running():
+		return out
+	for bar in stage.bars:
+		for k in range(int(bar["filled"]), Stage.SECTIONS):
+			out.append(bar["rewards"][k].get("item", {}))
+		out.append(bar["boss"]["reward"])
+	return out.filter(func(item: Dictionary) -> bool: return not item.is_empty())
 
-## Meldet eine genommene Hand an die Boss-Konditionen: Allrounder sperrt genau
-## diese Kombination, das Standardprotokoll alle anderen. Liefert true, wenn die
-## Drossel dadurch gewachsen ist (die Zeilen müssen dann neu gezeichnet werden).
-func note_hand_taken(combo_key: String) -> bool:
-	var before := throttled_combos.size()
-	if _clause_active(DealClause.ALL_ROUNDER) and not throttled_combos.has(combo_key):
-		throttled_combos.append(combo_key)
-	if _clause_active(DealClause.STANDARD_PROTOCOL):
-		for key: String in DiceScoring.HAND_PRIORITY:
-			if key != combo_key and not throttled_combos.has(key):
-				throttled_combos.append(key)
-	return throttled_combos.size() > before
+## Kondition ohne Ziel liegt nicht aus.
+func clause_offerable(clause_id: String) -> bool:
+	match clause_id:
+		DealClause.PENALTY_FEE:
+			return not owned_charms.is_empty()
+		DealClause.ALL_IN:
+			# Die einzige Hand brächte mit dem Bootloader keine Punkte.
+			return not rig.has(Expansion.BOOTLOADER)
+	return true
 
-## Strafgebühr (Boss): Platz des Charms, den dieser Fumble zerstört (-1 = keiner).
+## Die Wertungs-Schlüssel, die nur für Boss i gelten; {} außerhalb des Kampfs. Nie in Erkennung,
+## Auswahl oder Fumble-Prüfung davor.
+func boss_score_ctx(i: int) -> Dictionary:
+	if not in_fight() or not stage.can_take(i):
+		return {}
+	return {DiceScoring.CTX_THROTTLED: stage.throttled_combos(i), DiceScoring.CTX_PARITY: stage.parity(i)}
+
+## Schnitt je genommener Hand der Etappe (0 = noch keine).
+func average_hand() -> float:
+	return stage_points / float(hands_taken) if hands_taken > 0 else 0.0
+
+## Ampel des Schnitts gegen die nötigen Punkte je Hand: ab dem 1,5-fachen „gut“, ab gleich „knapp“,
+## darunter „rot“ ("" = noch kein Schnitt oder nichts nötig).
+const MARGIN_GOOD_FACTOR := 1.5
+const MARGIN_GOOD := "gut"
+const MARGIN_TIGHT := "knapp"
+const MARGIN_SHORT := "rot"
+
+static func margin_of(average: float, need: float) -> String:
+	if average <= 0.0 or need <= 0.0:
+		return ""
+	if average >= need * MARGIN_GOOD_FACTOR:
+		return MARGIN_GOOD
+	return MARGIN_TIGHT if average >= need else MARGIN_SHORT
+
+## Die Etappe für alle Ansichten als reine Werte (Aufbau in scripts/core/CLAUDE.md).
+func stage_state() -> Dictionary:
+	return _state_of(stage, hands_left(), block_uses, pending_points)
+
+## Der Stand NACH einer Zuteilung, ohne zu buchen: {receipt, state, lost_reason}. Balken: ohne points die
+## wartenden Punkte. Kampf: points ist der Wert der Hand für diesen Boss, ihr Einsatz ist schon abgezogen.
+func preview_assign(i: int, points := -1.0) -> Dictionary:
+	if stage == null:
+		return {}
+	var after := stage.copy()
+	var receipt := after.assign(i, points if points >= 0.0 else pending_points)
+	if receipt.is_empty():
+		return {}
+	var uses := block_uses.duplicate()
+	if receipt["fight"] and uses_left(chosen_block) > 0 and not _boomerang_ready():
+		uses[chosen_block] -= 1
+	var left := 0
+	for n: int in uses:
+		left += n
+	var reason := after.conclude(left)
+	receipt["won"] = after.phase == Stage.Phase.WON
+	return {"receipt": receipt, "state": _state_of(after, left, uses, 0.0), "lost_reason": reason}
+
+const PHASE_SHOP := "shop"
+const PHASE_NAMES := {Stage.Phase.BARS: "bars", Stage.Phase.FIGHT: "fight", Stage.Phase.WON: "won",
+	Stage.Phase.LOST: "lost"}
+
+func _state_of(shown: Stage, left: int, uses: Array[int], pending: float) -> Dictionary:
+	var bars: Array[Dictionary] = []
+	if shown != null:
+		for bar in shown.bars:
+			bars.append(_bar_view(bar, shown.phase == Stage.Phase.WON))
+	var waiting: Array[int] = []
+	var standing: Array[int] = []
+	var targets: Array[int] = []
+	var need := 0.0
+	if shown != null:
+		waiting = shown.bosses_in(Stage.BOSS_WAITING)
+		standing = shown.bosses_in(Stage.BOSS_STANDING)
+		targets = shown.targets()
+		need = shown.points_needed()
+	var per_hand := shown.needed_per_hand(left) if shown != null else 0.0
+	return {"phase": PHASE_SHOP if shown == null else PHASE_NAMES[shown.phase],
+		"number": stage_number, "count": STAGE_COUNT, "endless": endless, "victory": victory_pending(),
+		"goal": shown.goal if shown != null else stage_goal(stage_number), "bars": bars,
+		"uses_left": uses.duplicate(), "uses_per_block": USES_PER_BLOCK, "chosen_block": chosen_block,
+		"hands_left": left, "hands_taken": hands_taken, "hand_open": hand_open, "pending_points": pending,
+		"waiting": waiting, "standing": standing, "targets": targets,
+		"secured": shown != null and shown.any_beaten(),
+		"can_call": can_call_bosses() if shown == stage else shown.can_call(),
+		"points_needed": need, "needed_per_hand": per_hand, "average_hand": average_hand(),
+		"margin": margin_of(average_hand(), per_hand),
+		"lost_reason": shown.lost_reason(left) if shown != null and pending <= 0.0 else "",
+		"presses_left": presses_left, "bosses_beaten": bosses_beaten}
+
+static func _bar_view(bar: Dictionary, won: bool) -> Dictionary:
+	var rewards: Array[Dictionary] = []
+	for k in Stage.SECTIONS:
+		var view := _reward_view(bar["rewards"][k])
+		view["paid"] = k < int(bar["filled"])
+		rewards.append(view)
+	var boss: Dictionary = bar["boss"]
+	var reward := _reward_view({"item": boss["reward"]})
+	reward["paid"] = won and boss["state"] == Stage.BOSS_BEATEN
+	return {"points": float(bar["points"]), "goal": int(bar["goal"]),
+		"section_size": float(bar["goal"]) / Stage.SECTIONS, "sections_filled": int(bar["filled"]),
+		"rewards": rewards, "boss": {"clause": _clause_view(String(boss["clause"])), "goal": int(boss["goal"]),
+			"points": float(boss["points"]), "state": String(boss["state"]), "reward": reward,
+			"money": StageRewards.BOSS_MONEY}}
+
+## Lohn samt fertigem Text; item ist das PotPrize-Stück und wird nur gelesen.
+static func _reward_view(reward: Dictionary) -> Dictionary:
+	var out := reward.duplicate()
+	var item: Dictionary = reward.get("item", {})
+	out["label"] = PotPrize.item_name(item)
+	if not item.is_empty():
+		out["name"] = PotPrize.short_name(item)
+		out["piece"] = String(item.get("kind", ""))
+		out["tier"] = int(item.get("tier", 0))
+	return out
+
+static func _clause_view(clause_id: String) -> Dictionary:
+	var clause := DealClause.find(clause_id)
+	if clause == null:
+		return {}
+	return {"id": clause.id, "name": clause.display_name,
+		"tag": clause.tags[0] if not clause.tags.is_empty() else "", "text": clause.text}
+
+## Strafgebühr (Boss): Platz des Charms, den dieser Fumble zerstört (-1 = keiner), solange der Boss steht.
 ## Gewählt wird hier, entfernt erst mit destroy_charm - die Diskette muss vorher heraus.
 func fumble_charm_loss(rng: RandomNumberGenerator = null) -> int:
-	if not _clause_active(DealClause.PENALTY_FEE):
+	if stage == null or not stage.clause_stands(DealClause.PENALTY_FEE):
 		return -1
 	var slots: Array[int] = []
 	for i in owned_charms.size():
@@ -1642,327 +1912,7 @@ func destroy_charm(index: int) -> void:
 	owned_charms.remove_at(index)
 	charms_changed.emit()
 
-## Paritäts-Filter der Boss-Konditionen (DiceScoring.PARITY_*).
-func parity_filter() -> int:
-	if _clause_active(DealClause.TILTED_FLOOR):
-		return DiceScoring.PARITY_ODD
-	if _clause_active(DealClause.BALANCED_SCALES):
-		return DiceScoring.PARITY_EVEN
-	return DiceScoring.PARITY_ANY
-
-## All in: so viele Hände dürfen diese Runde genommen werden.
-func max_hands_this_round() -> int:
-	return 1 if _clause_active(DealClause.ALL_IN) else POOL_SIZE
-
-# --- Blind-Kurve und Ampel --------------------------------------------------------
-## Ampel des Rundenschnitts gegen einen Blind: über dem 1,5-fachen „gut“, ab dem Blind
-## „knapp“, darunter „rot“ ("" = noch kein Schnitt).
-const MARGIN_GOOD_FACTOR := 1.5
-const MARGIN_GOOD := "gut"
-const MARGIN_TIGHT := "knapp"
-const MARGIN_SHORT := "rot"
-
-## Wachstum des Blinds beim Eintritt in die normale Runde leg der Etappe (1-basiert).
-static func blind_growth(leg: int) -> float:
-	return BLIND_GROWTH_BASE + BLIND_GROWTH_STEP * float(maxi(leg, 1) - 1)
-
-## Endlos-Etappe bei so vielen geschlagenen Bossen (0 = keine).
-func endless_stage(beaten: int = bosses_beaten) -> int:
-	return maxi(0, beaten - BOSS_COUNT + 1) if endless else 0
-
-## Wachstum mit dem Endlos-Aufschlag der Etappe.
-func round_growth(leg: int, beaten: int = bosses_beaten) -> float:
-	return blind_growth(leg) + ENDLESS_GROWTH_STEP * float(endless_stage(beaten))
-
-## Projektion des Blinds der Runde k ohne Aufschub, gerundet (die Boss-Runde nennt den Blind).
-func projected_blind(k: int) -> int:
-	var value := blind_value
-	var leg := leg_round
-	var boss := in_boss_round
-	var beaten := bosses_beaten
-	for n in range(round_number + 1, k + 1):
-		if boss:
-			boss = false
-			beaten += 0 if boss_paid and n == round_number + 1 else 1
-			leg = 1
-			value *= 1.0 + round_growth(leg, beaten)
-		elif leg >= LEG_ROUNDS:
-			boss = true
-		else:
-			leg += 1
-			value *= 1.0 + round_growth(leg, beaten)
-	return floor_to_blind(value)
-
-## Blind der Runde n: gespielt (Historie), laufend (wirksam) oder projiziert.
-func roadmap_goal(n: int) -> int:
-	if n < round_number:
-		if n >= 1 and n - 1 < blind_history.size():
-			return blind_history[n - 1]
-		return floor_to_blind(float(BASE_GOAL))
-	if n == round_number:
-		return effective_goal()
-	return projected_blind(n)
-
-## Ampel des Rundenschnitts gegen einen Blind.
-static func margin_of(typical: float, blind: int) -> String:
-	if typical <= 0.0 or blind <= 0:
-		return ""
-	if typical > float(blind) * MARGIN_GOOD_FACTOR:
-		return MARGIN_GOOD
-	return MARGIN_TIGHT if typical >= float(blind) else MARGIN_SHORT
-
-# --- Laufwerte: bin ich dem Haus noch voraus? ----------------------------------
-
-## Rundenschnitt: geometrisches Mittel der letzten SCORE_WINDOW beendeten Runden
-## (0 = noch keine beendete Runde). Nullrunden zählen als 1.
-func typical_score() -> float:
-	if round_scores.is_empty():
-		return 0.0
-	var recent := round_scores.slice(-SCORE_WINDOW)
-	var logs := 0.0
-	for score: float in recent:
-		logs += log(clampf(score, 1.0, MAX_FINITE_POINTS))
-	return exp(logs / float(recent.size()))
-
-func has_typical_score() -> bool:
-	return not round_scores.is_empty()
-
-## Rundenschnitt / Blind (0 = kein Wert) - nur noch intern für den Trend.
-func cushion(blind: int) -> float:
-	if not has_typical_score() or blind <= 0:
-		return 0.0
-	return typical_score() / float(blind)
-
-## Der Blind, gegen den die Startseite mißt: der dieser Runde.
-func cushion_blind() -> int:
-	return effective_goal()
-
-## Wachstum je Runde: geometrisches Mittel der Verhältnisse über die letzten TREND_WINDOW
-## Runden (0 = weniger als zwei beendete Runden).
-func score_growth() -> float:
-	if round_scores.size() < 2:
-		return 0.0
-	var recent := round_scores.slice(-TREND_WINDOW)
-	var first := clampf(float(recent[0]), 1.0, MAX_FINITE_POINTS)
-	var last := clampf(float(recent[-1]), 1.0, MAX_FINITE_POINTS)
-	return pow(last / first, 1.0 / float(recent.size() - 1))
-
-## Wachstum des Hauses: der Schritt in die nächste normale Runde.
-func house_growth() -> float:
-	return 1.0 + round_growth(1 if in_boss_round else leg_round + 1, bosses_beaten + (1 if in_boss_round and not boss_paid else 0))
-
-## Runden, bis der Rundenschnitt bei diesem Tempo unter den Blind fällt (−1 = voraus oder kein Wert).
-func rounds_until_caught() -> int:
-	var du := score_growth()
-	var pad := cushion(cushion_blind())
-	var haus := house_growth()
-	if du <= 0.0 or pad <= 0.0 or haus <= du or is_inf(pad):
-		return -1
-	if pad < 1.0:
-		return 0
-	return maxi(1, ceili(log(pad) / log(haus / du)))
-
-## Hover des Rundenschnitts: die Rechnung in einem Satz.
-func round_average_hint() -> String:
-	if not has_typical_score():
-		return "Deine typischen Punkte je Runde - stehen nach der ersten geschafften Runde."
-	return "Mittel deiner letzten %d Runden, gemessen gegen den Blind dieser Runde (%s): grün über dem 1,5-fachen, gelb knapp darüber, rot darunter." \
-		% [mini(SCORE_WINDOW, round_scores.size()), BigNumber.short(cushion_blind())]
-
-## Hover des Trends: wer schneller wächst und, wenn das Haus, wann es dich einholt.
-func trend_hint() -> String:
-	if score_growth() <= 0.0:
-		return "Wie schnell deine Rundenpunkte wachsen gegen den Schritt des Blinds - steht nach zwei geschafften Runden."
-	var head := "Deine Rundenpunkte wachsen je Runde %s, der Blind %s" \
-		% [BigNumber.factor(score_growth(), 2), BigNumber.factor(house_growth(), 2)]
-	var caught := rounds_until_caught()
-	if caught < 0:
-		return head + " - du bist dem Haus voraus."
-	if caught == 0:
-		return head + " - das Haus hat dich schon eingeholt."
-	return head + " - bei diesem Tempo holt dich das Haus in %d %s ein." % [caught, "Runde" if caught == 1 else "Runden"]
-
-# --- Boss auf Ansage --------------------------------------------------------------
-
-## Liegt ein Boss-Angebot, das angenommen oder aufgeschoben werden muß?
-func boss_pending() -> bool:
-	return not boss_offer.is_empty()
-
-## Der Lauf ist gewonnen: der letzte Boss ist geschafft.
-func run_won() -> bool:
-	return bosses_beaten >= BOSS_COUNT
-
-## Der Sieg steht und wartet auf die Wahl: Ende oder Endlos.
-func victory_pending() -> bool:
-	return run_won() and not endless
-
-## ENDLOS: der gewonnene Lauf geht weiter.
-func enter_endless() -> bool:
-	if not victory_pending():
-		return false
-	endless = true
-	leg_changed.emit()
-	return true
-
-## Boss-Ziel zum laufenden Blind: 250 %, mit Hohen Erwartungen 500 %.
-func boss_goal(clause_id := "") -> int:
-	if clause_id == "":
-		clause_id = boss_clause if in_boss_round else String(boss_offer.get("clause", ""))
-	var factor := BOSS_HIGH_GOAL_FACTOR if clause_id == DealClause.HIGH_EXPECTATIONS else BOSS_GOAL_FACTOR
-	return floor_to_blind(blind_value * factor)
-
-## Würfelt das Angebot: EINE Kondition, nie die vorige, dazu die Deals des Aufschiebens.
-func _roll_boss_offer(rng: RandomNumberGenerator = null) -> void:
-	var pool: Array[String] = []
-	for clause_id in DealClause.boss_ids():
-		if clause_id != last_boss_clause and _clause_offerable(clause_id):
-			pool.append(clause_id)
-	if pool.is_empty():
-		pool = DealClause.boss_ids()
-	var clause_id: String = pool.pick_random()
-	last_boss_clause = clause_id
-	boss_offer = {"clause": clause_id, "goal": boss_goal(clause_id), "deals": roll_deals(rng)}
-
-## Die Deals zum Aufschieben, fertig gewürfelt: was die Karte zeigt, wird gebucht.
-## Ohne Cold Storage immer einer von jeder Art, Vorschuß zuerst.
-func roll_deals(rng: RandomNumberGenerator = null) -> Array[Dictionary]:
-	var j := DEAL_GEMS_JITTER
-	var roll := (rng.randf_range(1.0 - j, 1.0 + j) if rng != null else randf_range(1.0 - j, 1.0 + j))
-	var gems := roundi(float(DEAL_GEMS_BASE + DEAL_GEMS_STEP * postponed) * roll * (1.0 + pot_deposit_bonus()))
-	var out: Array[Dictionary] = [{"kind": DEAL_ADVANCE, "gems": maxi(1, gems)}]
-	if rig.lever_deal_allowed():
-		out.append({"kind": DEAL_LEVER, "mult": DEAL_MULT_BASE + postponed})
-	return out
-
-## Die Deals des liegenden Angebots.
-func boss_deals() -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	out.assign(boss_offer.get("deals", []))
-	return out
-
-## Kondition ohne Ziel liegt nicht aus.
-func _clause_offerable(clause_id: String) -> bool:
-	match clause_id:
-		DealClause.PENALTY_FEE:
-			return not owned_charms.is_empty()
-		DealClause.ALL_IN:
-			# Die einzige Hand brächte mit dem Bootloader keine Punkte.
-			return not rig.has(Expansion.BOOTLOADER)
-	return true
-
-## ANNEHMEN: die Boss-Runde beginnt, der Blind wächst nicht.
-func accept_boss() -> bool:
-	if not boss_pending():
-		return false
-	in_boss_round = true
-	boss_paid = false
-	boss_clause = String(boss_offer["clause"])
-	boss_offer = {}
-	round_goal = boss_goal()
-	sign_clauses([boss_clause] as Array[String])
-	leg_changed.emit()
-	return true
-
-## AUFSCHIEBEN mit dem Deal deal_index (Buchung vor dem Licht, alles oder nichts): eine weitere
-## normale Runde, der Blind wächst; Vorschuß zahlt sofort ein, Hebel gilt für diese Runde.
-func postpone_boss(deal_index := 0, rng: RandomNumberGenerator = null) -> bool:
-	if not boss_pending():
-		return false
-	var deals := boss_deals()
-	if not deals.is_empty() and (deal_index < 0 or deal_index >= deals.size()):
-		return false
-	var deal: Dictionary = deals[deal_index] if not deals.is_empty() else {}
-	boss_offer = {}
-	postponed += 1
-	_enter_normal_round(leg_round + 1)
-	last_deal = deal.duplicate()
-	match String(deal.get("kind", "")):
-		DEAL_ADVANCE:
-			last_deal["receipt"] = pot.deposit_value(int(deal["gems"]), rng)
-			pot_changed.emit()
-		DEAL_LEVER:
-			round_gem_mult = int(deal["mult"])
-			pot_changed.emit()
-	leg_changed.emit()
-	return true
-
-## Der zuletzt gewählte Deal {kind, gems | mult, receipt (Vorschuß)}; {} = ohne Deal.
-var last_deal: Dictionary = {}
-## Hebel der laufenden Runde: jede Hand zahlt so viel mal Gems; advance_round setzt ihn auf 1.
-var round_gem_mult := 1
-
-func _enter_normal_round(leg: int) -> void:
-	leg_round = leg
-	blind_value *= 1.0 + round_growth(leg_round)
-	round_goal = floor_to_blind(blind_value)
-
-## Die Etappe für Hub und Boss-Karte als reine Werte.
-func leg_state() -> Dictionary:
-	var offer := {}
-	if boss_pending():
-		offer = {"clause": _clause_view(String(boss_offer["clause"])),
-			"goal": int(boss_offer["goal"]), "pot_value": pot.value(), "boss_gems": boss_pot_value(),
-			"loot": pot.loot.size(), "counts": PotPrize.counts(0 if rig.pot_locked() != "" else
-				pot.value_with(rig.take_bonus())),
-			"deals": boss_deals()}
-	return {"round": round_number, "bosses_beaten": bosses_beaten, "boss_count": BOSS_COUNT,
-		"leg": bosses_beaten + 1, "leg_round": leg_round, "leg_rounds": LEG_ROUNDS,
-		"postponed": postponed, "rounds_to_offer": maxi(0, LEG_ROUNDS - leg_round),
-		"boss_gems": boss_pot_value(), "gem_mult": round_gem_mult,
-		"boss_round": in_boss_round, "boss_pending": boss_pending(), "offer": offer,
-		"clause": _clause_view(boss_clause) if in_boss_round else {},
-		"blind": effective_goal(), "growth_percent": roundi(round_growth(leg_round) * 100.0),
-		"next_growth_percent": roundi((house_growth() - 1.0) * 100.0), "won": victory_pending(),
-		"endless": endless}
-
-func _clause_view(clause_id: String) -> Dictionary:
-	var clause := DealClause.find(clause_id)
-	if clause == null:
-		return {}
-	return {"id": clause.id, "name": clause.display_name,
-		"tag": clause.tags[0] if not clause.tags.is_empty() else "", "text": clause.text}
-
-## Setzt Boss-Konditionen in Kraft. Einziger Weg in active_clauses.
-func sign_clauses(clause_ids: Array[String]) -> void:
-	for clause_id in clause_ids:
-		if DealClause.is_valid_id(clause_id):
-			active_clauses.append({"id": clause_id, "round": round_number})
-	clauses_changed.emit()
-
-## Abrechnung nach dem Boss: seine Kondition verfällt.
-func settle_clauses() -> void:
-	if active_clauses.is_empty():
-		return
-	active_clauses.clear()
-	clauses_changed.emit()
-
-## Einzige Auflösung "wirkt diese Klausel gerade?": nur in ihrer Boss-Runde.
-func _clause_active(clause_id: String) -> bool:
-	for entry in active_clauses:
-		if entry["id"] == clause_id and int(entry["round"]) == round_number:
-			return true
-	return false
-
-## Wirkende Konditionen als {id, bonus, scope, text} für die Zeilen am Hub.
-func active_clause_sides() -> Array[Dictionary]:
-	var sides: Array[Dictionary] = []
-	for entry in active_clauses:
-		var clause := DealClause.find(entry["id"])
-		if clause == null or int(entry["round"]) != round_number:
-			continue
-		sides.append({"id": clause.id, "bonus": false, "scope": clause.scope, "text": clause.text})
-	return sides
-
-# --- Blind und Laden ---------------------------------------------------------------
-
-## Tatsächliches Rundenziel: das GESETZTE Ziel × Galgenfrist.
-func effective_goal() -> int:
-	return roundi(round_goal * _round_goal_factor_reprieve())
-
-## Abwärts auf Vielfache von BLIND_ROUNDING, mindestens eines davon.
-static func floor_to_blind(value: float) -> int:
-	var steps := int(floor(clampf(value, 0.0, MAX_BLIND) / float(BLIND_ROUNDING) + 0.000001))
-	return maxi(BLIND_ROUNDING, steps * BLIND_ROUNDING)
+# --- Laden ---------------------------------------------------------------------------
 
 ## Ladenpreis-Faktor (Schwarze Katze, Rabattcode).
 func shop_price_factor() -> float:
@@ -1974,9 +1924,9 @@ func shop_price(base: int) -> int:
 		return base
 	return maxi(1, roundi(base * shop_price_factor()))
 
-## Frankiermaschine: so viele 1er-Pakete prägt sie am Rundenende - je eines pro
-## Meteor der Rundenende-Zeremonie (scene_root treibt Flug und grant).
-const STAMP_PACKS := 1
+## Frankiermaschine: so viele 1er-Pakete prägt sie am Etappenende - je eines pro
+## Meteor der Etappenende-Zeremonie (scene_root treibt Flug und grant).
+const STAMP_PACKS := 3  # [U]
 
 ## Würfelt EIN 1er-Gravur-Paket der Frankiermaschine aus (Sorte nach den
 ## Regal-Gewichten) - noch ohne grant: es liegt erst im Lager, wenn sein Meteor
@@ -1992,31 +1942,28 @@ func _roll_lumpensammler_value() -> void:
 		if charm.id == Charm.RAG_COLLECTOR:
 			charm.description = Charm.rag_collector_description(lumpensammler_value)
 
-## Füllhorn: räumt die Rundenauszahlung mindestens so viele Überladungs-Stufen,
-## fällt je Exemplar ein versiegelter Sonderposten an. Gezählt wird der BALKEN
-## (wie beim Überflieger), und der Ort erledigt das "einmal je Runde".
-const ENCORE_STAGES := 5
+## Füllhorn: hat die gewonnene Etappe so viele volle Balken, fällt je Exemplar ein Pointer an.
+const ENCORE_BARS := 3
 
 ## Bucht die Prämie und liefert je Exemplar sein Paket (leer = nichts). Die Plätze bleiben stehen,
 ## damit die Zeremonie ihr Exemplar am Dock weiter wiederfindet.
-func apply_encore(cleared_stages: int) -> Array[Pack]:
+func apply_encore(full_bars: int) -> Array[Pack]:
 	var granted: Array[Pack] = []
-	if cleared_stages < ENCORE_STAGES:
+	if full_bars < ENCORE_BARS:
 		return granted
 	for _i in charm_ids().count(Charm.ENCORE):
-		# Das Füllhorn verspricht einen SONDERPOSTEN - kein Katalysator.
 		var pack := Pack.roll_special_engraving_pack()
 		pack.price = 0  # gefunden, nicht gekauft
 		granted.append(pack)
 	return grant_packs(granted)
 
 ## Rampenlicht: Wird die hervorgehobene Kombination gewertet, wächst sie
-## dauerhaft um +5 Basispunkte und +1 Mult - höchstens einmal je Runde.
+## dauerhaft um SPOTLIGHT_POINTS und SPOTLIGHT_MULT - höchstens einmal je Etappe.
 ## true = eingelöst (der Aufrufer spielt die Zeremonie, siehe scene_root).
 func claim_spotlight(combo_key: String) -> bool:
-	if spotlight_claimed_this_round or combo_key == "" or combo_key != spotlight_combo:
+	if spotlight_claimed or combo_key == "" or combo_key != spotlight_combo:
 		return false
-	spotlight_claimed_this_round = true
+	spotlight_claimed = true
 	combo_growth[combo_key] = growth_of(combo_key) + Vector2i(SPOTLIGHT_POINTS, SPOTLIGHT_MULT)
 	return true
 
@@ -2073,14 +2020,12 @@ func apply_glaze_brush(defs: Array[DieDefinition], face_indices: Array[int],
 		copied += 1
 	return copied
 
-## Rundenzustand der Essenzen: die Hand-Zähler der Runde fangen neu an. Der Phosphor-Speicher NICHT - er sammelt über den ganzen Run.
+## Etappenzustand der Essenzen: die Hand-Zähler fangen neu an. Der Phosphor-Speicher NICHT - er sammelt über den ganzen Run.
 ## Alles hängt am Würfel-Exemplar, also an seiner Instanz-id - eine Def wandert
 ## nie zwischen Pool-Plätzen.
-func roll_essence_round_state() -> void:
-	round_trigger_count = 0
-	round_crit_count = 0
-	round_fumbles = 0
-	round_bare_dice = 0
+func reset_stage_counters() -> void:
+	_block_marks.clear()
+	stage_fumbles = 0
 
 ## Gespeicherte Basispunkte dieses Würfel-Exemplars (0 = leer).
 func phosphor_store(die: DieDefinition) -> int:
@@ -2113,31 +2058,18 @@ func note_phosphor_stores(defs: Array[DieDefinition], breakdown: Dictionary) -> 
 			essence_phosphor_mult[key] = float(essence_phosphor_mult.get(key, 0.0)) \
 				+ float(step.get("mult_contribution", 0.0))
 
-## Schreibt die Hand-Zähler der Runde fort (Dunkelkammer, Gewitterfront) und die beste Hand des Laufs.
+## Schreibt die Hand-Zähler des Blocks fort (Dunkelkammer, Gewitterfront) und die beste Hand des Laufs.
 func note_hand_counters(breakdown: Dictionary) -> void:
-	round_trigger_count += maxi(0, int(breakdown.get("triggers", 0)))
-	round_crit_count += maxi(0, int(breakdown.get("crits", 0)))
+	_mark_block(MARK_TRIGGERS, int(breakdown.get("triggers", 0)))
+	_mark_block(MARK_CRITS, int(breakdown.get("crits", 0)))
 	best_hand = maxf(best_hand, float(breakdown.get("total", 0.0)))
 
-# --- Der Fumble (docs/plan_apparate_und_topf.md, Abschnitt 5) ------------------------
+# --- Der Fumble ----------------------------------------------------------------------
 
-## Anteil der gesammelten Punkte, den ein Fumble kostet (Undo, Fallback, Puffer).
-func fumble_loss() -> float:
-	return rig.fumble_loss()
-
-## Rundenpunkte nach einem Fumble: halbiert, nie unter dem letzten vollen Balken.
-func fumble_points(points: float) -> float:
-	# INF − INF wäre NaN: unendlich bleibt unendlich.
-	if is_inf(points):
-		return points
-	var after := points - floorf(points * fumble_loss())
-	var floor_at := cumulative_threshold(stages_cleared(points)) if stages_cleared(points) > 0 else 0.0
-	return maxf(after, minf(points, floor_at))
-
-## DIE Buchung eines echten Fumbles: Zähler, Aschewolke, Nachbrenner, Trostpreis, Narbe,
-## Scherbengeld, Strafgebühr (gewählt, entfernt der Aufrufer per destroy_charm), Punkte, Gems und
-## Beute nach next_fumble_cost(). Schornsteinfeger: der erste der Runde ist punktfrei und
-## zählt nicht für die Etappe. Standuhr: die Punkte verdoppeln sich; erreichte Balken zählen, Gems bringen sie nie.
+## DIE Buchung eines echten Fumbles: Zähler, Aschewolke, Nachbrenner, Trostpreis, Narbe, Scherbengeld,
+## Strafgebühr (gewählt, entfernt der Aufrufer per destroy_charm), Gems und Beute nach
+## next_fumble_cost(), Einsatz des Blocks (Phönixfeder: der erste bleibt), Galgenfrist, Sieg oder Niederlage. Punkte
+## in den Balken faßt er nie an. Schornsteinfeger: der erste der Etappe hebt den Preis nicht.
 ## ctx {dice: Array[DieDefinition], faces: Array[int], rng}.
 func book_fumble(volcanic: bool, ctx: Dictionary = {}) -> Dictionary:
 	var ids := charm_ids()
@@ -2147,7 +2079,8 @@ func book_fumble(volcanic: bool, ctx: Dictionary = {}) -> Dictionary:
 	var faces: Array[int] = []
 	faces.assign(ctx.get("faces", []))
 	var cost := next_fumble_cost()
-	round_fumbles += 1
+	stage_fumbles += 1
+	_mark_block(MARK_FUMBLES, 1)
 	farkle_count += 1
 	if volcanic:
 		ash_fumbles += 1
@@ -2160,36 +2093,39 @@ func book_fumble(volcanic: bool, ctx: Dictionary = {}) -> Dictionary:
 	if shards > 0:
 		add_money(shards)
 	var charm_loss := fumble_charm_loss(rng)
-	var point_free := CharmEffects.first_fumble_point_free(ids) and not chimney_used_this_round
-	if point_free:
-		chimney_used_this_round = true
+	var uncounted := CharmEffects.first_fumble_uncounted(ids) and not chimney_used
+	if uncounted:
+		chimney_used = true
 	else:
-		leg_fumbles += 1
-	var before := round_points
-	var after := before
-	if CharmEffects.farkle_doubles_points(ids) and before > 0.0:
-		after = before * 2
-	elif not point_free:
-		after = fumble_points(before)
+		priced_fumbles += 1
 	var pot_lost := pot.shatter(float(cost["share"]), rng)
 	var loot_lost := pot.shatter_loot(int(cost["items"]), rng)
-	round_points = after
-	if after > before:
-		pay_overcharge(before, after)
+	var refund := CharmEffects.has_phoenix(ids) and not phoenix_used
+	phoenix_used = phoenix_used or refund
+	_close_hand(refund)
+	var eased: Array[Dictionary] = []
+	var lost := ""
+	if stage_running():
+		var reprieves := ids.count(Charm.GALLOWS_REPRIEVE)
+		if reprieves > 0:
+			for receipt in stage.ease_goals(pow(1.0 - CharmEffects.GALLOWS_REPRIEVE_CUT, reprieves)):
+				eased.append(_settle_receipt(receipt, rng))
+		lost = _conclude(rng)
+		stage_changed.emit()
 	pot_changed.emit()
-	return {"points": after, "lost_points": 0.0 if after >= before else before - after, "pot_lost": pot_lost,
-		"loot_lost": loot_lost, "point_free": point_free,
-		"energy": minted, "money": shards, "charm_loss": charm_loss, "cost": cost}
+	return {"pot_lost": pot_lost, "loot_lost": loot_lost, "uncounted": uncounted, "refunded": refund,
+		"energy": minted, "money": shards, "charm_loss": charm_loss, "cost": cost, "eased": eased, "lost": lost,
+		"win": last_win}
 
 ## Preis des nächsten Fumbles der Etappe: {n, share (Anteil der Gems), items (Stücke, soweit welche liegen)}.
 ## Die EINE Quelle für Ankündigung und Buchung.
 func next_fumble_cost() -> Dictionary:
-	var n := leg_fumbles + 1
+	var n := priced_fumbles + 1
 	return {"n": n, "share": rig.pot_loss(n), "items": mini(rig.loot_loss(n), pot.loot.size())}
 
-## Neonmarker: die materiallosen Würfel dieses Zuges wachsen in den Rundenzähler.
+## Neonmarker: die materiallosen Würfel dieses Zuges wachsen in den Zähler des Blocks.
 func note_bare_dice(count: int) -> void:
-	round_bare_dice += maxi(0, count)
+	_mark_block(MARK_BARE, count)
 
 ## Fumble: die Narbe wächst an allen Seiten (faces = obere Seite je Slot, -1 = lag nicht).
 func scar_fumble_dice(defs: Array[DieDefinition], faces: Array[int] = []) -> void:
@@ -2245,6 +2181,17 @@ func pool_essence_ids() -> Array[String]:
 			ids.append(die.essence_id)
 	return ids
 
+## Charms ohne Regel in den Etappen: sie liegen nirgends aus.
+const PARKED_CHARMS: Array[String] = [Charm.GRANDFATHER_CLOCK]
+
+## Was ausliegen darf: die EINE Quelle für Regal, Schwarzmarkt, Topf und Etappen-Löhne.
+func offerable_charms() -> Array[Charm]:
+	return unparked(Charm.offerable(Charm.all(), pool_essence_ids()))
+
+static func unparked(pool: Array[Charm]) -> Array[Charm]:
+	return pool.filter(func(charm: Charm) -> bool:
+		return not PARKED_CHARMS.has(charm.id) and (SideBet.ENABLED or charm.id != Charm.ODDS_SHEET))
+
 func note_pool_changed() -> void:
 	pool_changed.emit()
 
@@ -2274,9 +2221,9 @@ static func _order_around(count: int, from: int, to: int, fixed: Array[int]) -> 
 
 # --- Nebenwetten aus dem Topf (docs/plan_wetten_aus_dem_topf.md) -------------------
 
-## Liegen Wetten aus? Nicht im Laden nach einem Boss: die erste Runde der Etappe bleibt ohne.
+## Liegen Wetten aus? Geparkt: nur mit dem Schalter.
 func side_bets_open() -> bool:
-	return not (in_boss_round and boss_paid)
+	return SideBet.ENABLED
 
 ## Liegt der Einsatz im Topf? Anteil-Wetten kosten beim Setzen nichts.
 func can_place_side_bet(bet: SideBet) -> bool:
@@ -2319,7 +2266,7 @@ func tax_side_bets(hand_dice: int, value: int) -> int:
 		side_bets_changed.emit()
 	return paid
 
-## Rechnet alle Wetten gegen die Rundenbilanz ab und leert die Auslage: Gewinne und zurückkehrende
+## Rechnet alle Wetten gegen die Bilanz der Etappe ab und leert die Auslage: Gewinne und zurückkehrende
 ## Einsätze werden Beute (bet.awarded), verlorene Einsätze sind fort. Liefert die gewonnenen.
 func resolve_side_bets(result: Dictionary, rng: RandomNumberGenerator = null) -> Array[SideBet]:
 	var won: Array[SideBet] = []
@@ -2344,125 +2291,29 @@ func resolve_side_bets(result: Dictionary, rng: RandomNumberGenerator = null) ->
 	side_bets_changed.emit()
 	return won
 
-## Nächste Runde (nur nach einer geschafften, beim Schließen des Ladens): Blind merken, dann
-## nach einem Boss eine neue Etappe, nach LEG_ROUNDS Runden das Boss-Angebot (der Blind wächst
-## erst mit der Entscheidung), sonst die nächste normale Runde.
-func advance_round() -> void:
-	# Ein nach dem Boss noch nicht genommener Topf verfällt nie.
-	if pot_payout_pending:
-		take_pot()
-	while blind_history.size() < round_number - 1:
-		blind_history.append(floor_to_blind(float(BASE_GOAL)))
-	blind_history.append(effective_goal())
-	while round_scores.size() < blind_history.size() - 1:
-		round_scores.append(0.0)
-	round_scores.append(round_points)
-	round_points = 0.0
-	round_number += 1
-	round_gem_mult = 1
-	bench_block = clampi(bench_block, 0, maxi(0, block_count() - 1))
-	sit_out_block = -1
-	if in_boss_round:
-		settle_clauses()
-		in_boss_round = false
-		boss_clause = ""
-		postponed = 0
-		leg_fumbles = 0
-		_begin_rig_leg()
-		_enter_normal_round(1)
-	elif leg_round >= LEG_ROUNDS:
-		_roll_boss_offer()
-	else:
-		_enter_normal_round(leg_round + 1)
-	leg_changed.emit()
-	press_changed.emit()  # der Bank-Block kann geklemmt sein
-
-## --- Überladung (Overcharge) --------------------------------------------------
-
-## In der Boss-Runde zählt jede Überladung doppelt fürs Geld, und jede Hand zahlt doppelt in den Topf.
-func overcharge_weight() -> int:
-	return BOSS_OVERCHARGE_WEIGHT if is_boss_round() else 1
-
-## Geld einer geschafften Runde: der Grundlohn plus je Balken ÜBER dem Blind.
-func round_income(stages: int) -> int:
-	if stages < 1:
-		return 0
-	return ROUND_CLEAR_MONEY + OVERCHARGE_MONEY * (stages - 1) * overcharge_weight()
-
-## Energie einer geschafften Runde: eine fürs Schaffen plus eine je Balken über dem Blind.
-func round_energy(stages: int) -> int:
-	if stages < 1:
-		return 0
-	return ROUND_CLEAR_ENERGY + OVERCHARGE_ENERGY * (stages - 1)
-
-## Punktebedarf der Stufe (1-basiert): der Blind, dann die Hälfte, dann je das Doppelte.
-func stage_size(stage: int) -> float:
-	var goal := float(effective_goal())
-	if stage <= 1:
-		return goal
-	return roundf(goal * 0.5 * pow(2.0, stage - 2))
-
-## Kumulative Punktschwelle zum ABSCHLUSS der Stufe (bei Blind 400: 400, 600, 1000, 1800, 3400).
-func cumulative_threshold(stage: int) -> float:
-	var total := 0.0
-	for s in range(1, mini(stage, STAGE_GUARD) + 1):
-		total += stage_size(s)
-	return total
-
-## Anzahl vollständig gefüllter Überladungs-Stufen bei points; nach oben offen.
-func stages_cleared(points: float) -> int:
-	var cleared := 0
-	var threshold := 0.0
-	while cleared < STAGE_GUARD:
-		threshold += stage_size(cleared + 1)
-		if points < threshold:
-			break
-		cleared += 1
-	return cleared
-
-## Kumulative Stufen-Schwellen im Intervall (old_points, new_points].
-func thresholds_crossed(old_points: float, new_points: float) -> Array[float]:
-	var crossed: Array[float] = []
-	var t := 0.0
-	for stage in range(1, STAGE_GUARD + 1):
-		t += stage_size(stage)
-		if t > new_points:
-			break
-		if t > old_points:
-			crossed.append(t)
-	return crossed
-
-## Balken-Fortschritt bei points: aktuelle Stufe (1-basiert), gefüllte Stufen,
-## Punkte IN der aktuellen Stufe und deren Größe.
-func stage_progress(points: float) -> Dictionary:
-	var cleared := stages_cleared(points)
-	var current := cleared + 1
-	return {"stage": current, "cleared": cleared,
-		"into_stage": points - cumulative_threshold(cleared), "stage_size": stage_size(current)}
-
 # --- Der Topf (docs/plan_topf_nach_boss.md) ----------------------------------------
 
-## Gesetzt vom Boss-Sieg, gelöscht von take_pot: nur dann wird genommen.
+## Gesetzt vom Sieg der Etappe, gelöscht von take_pot: nur dann wird genommen.
 var pot_payout_pending := false
-## Der Rundenlohn des Topfs ist gezahlt (round_cleared_income ist idempotent).
+## Der Wartungsvertrag der Etappe ist gezahlt (round_cleared_income ist idempotent).
 var _round_income_paid := false
 
 ## Anteil Wert obendrauf beim Einzahlen (Inkrement).
 func pot_deposit_bonus() -> float:
 	return rig.deposit_bonus()
 
-## Was die Hand in den Topf bringt, alles außer dem Zufall: (1 + Inkrement) × Boss-Gewicht × Hebel.
+## Was die Hand in den Topf bringt, alles außer dem Zufall: (1 + Inkrement) × Kampf-Gewicht.
 func hand_gem_gain() -> float:
-	return (1.0 + pot_deposit_bonus()) * float(overcharge_weight()) * float(round_gem_mult)
+	return (1.0 + pot_deposit_bonus()) * float(FIGHT_GEM_WEIGHT if in_fight() else 1)
 
-## Jede genommene Hand zahlt Gems (docs/plan_gems.md): Pot.hand_value über ihre Punkte und das Ziel
-## der Runde, × hand_gem_gain × Zufall. Erreicht der Wert einen Hand-Preis, prägt er mit MINT_CHANCE
+## Jede genommene Hand zahlt Gems (docs/plan_gems.md): Pot.hand_value über ihre Punkte und EINEN
+## Abschnitt (gleich, wer sie bekommt), × hand_gem_gain × Zufall. Erreicht der Wert einen Hand-Preis, prägt er mit MINT_CHANCE
 ## EIN Stück der höchsten bezahlten Stufe als Beute; vom Rest behalten die Anteil-Wetten ihren Teil.
 ## Beleg {value (eingezahlt), added, fused, hand (Wert der Hand), loot ({} = keine), minted (Preis), taxed}.
 func pay_hand_gems(hand_points: float, rng: RandomNumberGenerator = null, hand_dice := 0) -> Dictionary:
 	var jitter := Pot.GEM_JITTER
 	var roll := (rng.randf_range(1.0 - jitter, 1.0 + jitter) if rng != null else randf_range(1.0 - jitter, 1.0 + jitter))
-	var worth := Pot.hand_value(hand_points, float(effective_goal()), hand_gem_gain(), roll)
+	var worth := Pot.hand_value(hand_points, section_size(), hand_gem_gain(), roll)
 	var loot := {}
 	var minted := 0
 	var tier := PotPrize.hand_tier(worth)
@@ -2480,43 +2331,16 @@ func pay_hand_gems(hand_points: float, rng: RandomNumberGenerator = null, hand_d
 	pot_changed.emit()
 	return receipt
 
-## Einzahlung des Bosses: BOSS_POT_GEMS × (1 + Inkrement).
-func boss_pot_value() -> int:
-	return roundi(float(BOSS_POT_GEMS) * (1.0 + pot_deposit_bonus()))
-
-## Merkt jede in (old_points, new_points] erreichte Überladung EINMAL je Runde (bars_paid) und
-## zahlt den Überflieger; den Topf füllt nur pay_hand_gems. Liefert die neu gefüllten Balken.
-func pay_overcharge(old_points: float, new_points: float) -> Array[int]:
-	var fresh: Array[int] = []
-	var reached := stages_cleared(new_points)
-	var first := maxi(bars_paid, stages_cleared(old_points)) + 1
-	for number in range(first, reached + 1):
-		fresh.append(number)
-	if reached > bars_paid:
-		bars_paid = reached
-	last_flyer_payouts = _pay_high_flyer(maxi(0, reached - maxi(first, 2) + 1))
-	return fresh
-
-## Überflieger der letzten pay_overcharge, schon gebucht: [{charm_index, charm_id, amount}].
-var last_flyer_payouts: Array[Dictionary] = []
-
-## Überflieger: je Exemplar HIGH_FLYER_PER_STAGE je frisch gefülltem Balken über dem Blind bzw. Boss-Ziel.
-func _pay_high_flyer(bars: int) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	if bars <= 0:
-		return out
-	var ids := charm_ids()
-	for j in ids.size():
-		if ids[j] == Charm.HIGH_FLYER:
-			var amount := bars * CharmEffects.HIGH_FLYER_PER_STAGE
-			add_money(amount)
-			out.append({"charm_index": j, "charm_id": ids[j], "amount": amount})
+## Überflieger und Jackpotglocke, schon gebucht (CharmEffects.bar_income_entries).
+func _pay_bar_charms(sections: int, full_bars: int) -> Array[Dictionary]:
+	var out := CharmEffects.bar_income_entries(charm_ids(), sections, full_bars)
+	for entry in out:
+		add_money(int(entry["amount"]))
 	return out
 
-## Die geschaffte normale Runde endet: der Wartungsvertrag zahlt.
-## Einmal je Runde; {} = schon gezahlt oder Boss-Runde.
+## Die gewonnene Etappe endet: der Wartungsvertrag zahlt, einmal ({} = schon gezahlt).
 func round_cleared_income() -> Dictionary:
-	if _round_income_paid or in_boss_round:
+	if _round_income_paid:
 		return {}
 	_round_income_paid = true
 	var income := rig.keep_income()
@@ -2529,9 +2353,7 @@ var pot_prizes: Array[Dictionary] = []
 
 ## Der Topf nach dem Boss-Sieg ({} = nichts wartet): bucht Beute UND Gewinne atomar, gibt die Preise
 ## der Gewinne vom Wert aus, der Rest verfällt (expired; ein gesperrter Topf behält seine Gems bis zur neuen
-## Etappe). Stempel und Essenzen ins Lager (voll: store_waiting), Module als from_pot nach pending_parts, Charms in freie Projektoren;
-## was keinen Platz mehr findet, zahlt seinen Ladenpreis als Geld. Powerbanks bauen den Speicher aus, BEVOR
-## die Energie hineingeht (Überlauf verfällt; voll ausgebaut zahlen sie Energie). Chips werden Geld.
+## Etappe). Beleg von _book_items, dazu {loot, prizes, spent, left, expired, value}.
 func take_pot(rng: RandomNumberGenerator = null) -> Dictionary:
 	if not pot_payout_pending:
 		return {}
@@ -2546,6 +2368,17 @@ func take_pot(rng: RandomNumberGenerator = null) -> Dictionary:
 		pot.clear()
 	pot_payout_pending = false
 	pot_prizes = []
+	var out := _book_items(loot + prizes)
+	pot_changed.emit()
+	out.merge({"loot": loot, "prizes": prizes, "spent": spent, "left": Pot.value_of(expired),
+		"expired": expired, "value": worth})
+	return out
+
+## Bucht fertige Stücke (PotPrize) an ihren Platz: Topf, Abschnitte und Bosse. Stempel und Essenzen ins
+## Lager (voll: store_waiting), Module als from_pot nach pending_parts, Charms in freie Projektoren; was
+## keinen Platz mehr findet, zahlt seinen Ladenpreis. Projektoren und Powerbanks zuerst, damit Charms und
+## Energie ihren Platz finden. {money, energy, packs, parts, uids, charms, powerbanks, projectors}.
+func _book_items(items: Array[Dictionary]) -> Dictionary:
 	var money_got := 0
 	var energy_got := 0
 	var packs: Array[Pack] = []
@@ -2553,8 +2386,23 @@ func take_pot(rng: RandomNumberGenerator = null) -> Dictionary:
 	var uids: Array[int] = []
 	var charms_got: Array[String] = []
 	var powerbanks := 0
-	for item: Dictionary in loot + prizes:
-		match String(item["kind"]):
+	var added_projectors := 0
+	for item in items:
+		match String(item.get("kind", "")):
+			PotPrize.ITEM_PROJECTOR:
+				if projectors < MAX_PROJECTORS:
+					_add_projector()
+					added_projectors += 1
+				else:
+					money_got += PotPrize.shop_price(item)
+			PotPrize.ITEM_POWERBANK:
+				if powerbank_price() >= 0:
+					storage_rows += 1
+					powerbanks += 1
+				else:
+					energy_got += int(PotPrize.ENERGY_AMOUNTS[POWERBANK_RARITY])
+	for item in items:
+		match String(item.get("kind", "")):
 			PotPrize.ITEM_STAMP, PotPrize.ITEM_SOUL:
 				var pack: Pack = item["pack"]
 				packs.append(pack)
@@ -2573,12 +2421,6 @@ func take_pot(rng: RandomNumberGenerator = null) -> Dictionary:
 				money_got += int(item["amount"])
 			PotPrize.ITEM_ENERGY:
 				energy_got += int(item["amount"])
-			PotPrize.ITEM_POWERBANK:
-				if powerbank_price() >= 0:
-					storage_rows += 1
-					powerbanks += 1
-				else:
-					energy_got += int(PotPrize.ENERGY_AMOUNTS[POWERBANK_RARITY])
 	if powerbanks > 0:
 		energy_changed.emit(energy)
 	energy_got -= add_energy(energy_got)
@@ -2586,12 +2428,8 @@ func take_pot(rng: RandomNumberGenerator = null) -> Dictionary:
 		add_money(money_got)
 	if not packs.is_empty():
 		packs_changed.emit()
-	if not parts.is_empty():
-		pending_parts_changed.emit()
-	pot_changed.emit()
-	return {"loot": loot, "prizes": prizes, "money": money_got, "energy": energy_got, "packs": packs, "parts": parts, "uids": uids,
-		"charms": charms_got, "powerbanks": powerbanks, "spent": spent, "left": Pot.value_of(expired),
-		"expired": expired, "value": worth}
+	return {"money": money_got, "energy": energy_got, "packs": packs, "parts": parts, "uids": uids,
+		"charms": charms_got, "powerbanks": powerbanks, "projectors": added_projectors}
 
 ## Der Abstand in echten Gems: das Snapshot hebt auch die fehlenden.
 func _next_gap(take_value: int) -> Dictionary:
@@ -2601,21 +2439,17 @@ func _next_gap(take_value: int) -> Dictionary:
 	gap["gems"] = ceili(float(take_value + int(gap["gems"])) / (1.0 + rig.take_bonus()) - Pot.EPS) - pot.value()
 	return gap
 
-## Topf für Körper und Anzeigen: Gems je Stückelung, Wert, Hebel, Beute, Gewinne, Boss-Einzahlung.
+## Topf für Körper und Anzeigen: Gems je Stückelung, Wert, Beute, Gewinne.
 ## counts: Stücke je Stufe (PotPrize.TIERS, oben zuerst), die der Wert heute nach dem Boss kauft; next_gap:
 ## {tier, gems} bis zum nächsten Stück ({} = gesperrt); fumbles der Etappe und next_fumble_cost().
 func pot_state() -> Dictionary:
-	var missing := maxf(0.0, cumulative_threshold(bars_paid + 1) - round_points)
 	var take_value := pot.value_with(rig.take_bonus())
 	return {"gems": pot.gems.duplicate(), "total": pot.total(), "value": pot.value(),
 		"take_value": take_value, "loot": pot.loot.duplicate(), "prizes": pot_prizes.duplicate(),
 		"counts": PotPrize.counts(0 if rig.pot_locked() != "" else take_value),
-		"gem_mult": round_gem_mult,
-		"fumbles": leg_fumbles, "next_fumble": next_fumble_cost(), "next_gap": _next_gap(take_value),
+		"fumbles": priced_fumbles, "next_fumble": next_fumble_cost(), "next_gap": _next_gap(take_value),
 		"payout": pot_payout_pending,
-		"locked": rig.pot_locked(),
-		"missing": missing, "bars_paid": bars_paid,
-		"boss_gems": boss_pot_value()}
+		"locked": rig.pot_locked()}
 
 ## --- Energie (⚡) & Schwarzmarkt -----------------------------------------------
 ## Die Börse ist GEDECKELT; Überlauf verfällt.
@@ -2625,8 +2459,8 @@ func pot_state() -> Dictionary:
 const ENERGY_ROW := 5
 ## Mehr fasst der Ring nicht, was immer den Deckel künftig hebt.
 const ENERGY_CAP_LIMIT := 50
-## Fünfergruppen, mit denen der Lauf beginnt (Deckel 10).
-const START_ENERGY_ROWS := 2
+## Fünfergruppen, mit denen der Lauf beginnt (Deckel 20).
+const START_ENERGY_ROWS := 4
 
 ## Zwei gleichwertige Schubfächer; jedes würfelt aus demselben Bestand.
 const SECRET_BAYS := 2
@@ -2763,7 +2597,7 @@ func secret_offer_price(offer: Dictionary) -> int:
 
 ## Würfelt NUR Platz index neu, auch einen verkauften; false, wenn die Energie nicht reicht.
 func reroll_secret_offer(index: int) -> bool:
-	if index < 0 or index >= secret_stock.size():
+	if index < 0 or index >= secret_stock.size() or not shop_open():
 		return false
 	var cost := secret_reroll_cost()
 	if energy < cost:
@@ -2775,7 +2609,7 @@ func reroll_secret_offer(index: int) -> bool:
 	secret_stock_changed.emit()
 	return true
 
-## Nach einer bestandenen Boss-Runde: verkaufte Schubfächer werden gratis neu bestückt,
+## Nach jedem gewonnenen Kampf: verkaufte Schubfächer werden gratis neu bestückt,
 ## unverkaufte behalten ihre Ware. Liefert, wie viele nachgefüllt wurden.
 func restock_sold_secret_offers() -> int:
 	var count := 0
@@ -2816,7 +2650,7 @@ func secret_part_blocked(offer: Dictionary, editable := false) -> bool:
 ## Kauft Platz index; je Auslage einmal, der verkaufte Platz bleibt leer. editable = das
 ## Bearbeitungs-Fenster des Aufrufers: nur dann verkauft sich ein Modul bei vollem Brett.
 func buy_secret_offer(index: int, editable := false) -> bool:
-	if index < 0 or index >= secret_stock.size():
+	if index < 0 or index >= secret_stock.size() or not shop_open():
 		return false
 	var offer := secret_stock[index]
 	var price := secret_offer_price(offer)
@@ -2943,7 +2777,7 @@ func _secret_charm_offer() -> Dictionary:
 			taken.append(listed.id)
 	var pool: Array[Charm] = []
 	# Auch das Hinterzimmer führt keinen Essenz-Charm, dessen Essenz fehlt.
-	for charm in Charm.offerable(Charm.all(), pool_essence_ids()):
+	for charm in offerable_charms():
 		if SECRET_CHARM_PRICES.has(charm.rarity) and not taken.has(charm.id):
 			pool.append(charm)
 	if pool.is_empty():
@@ -3073,26 +2907,6 @@ func block_dice(block: int) -> Array[DieDefinition]:
 			out.append(owned_pool[i])
 	return out
 
-## Der Pool-Block, den Hand k (0-basiert) spielt; -1 = keine.
-func hand_block(k: int) -> int:
-	if k < 0 or k >= block_count():
-		return -1
-	return k
-
-## Der Stapel einer Runde: je Hand die Würfel ihres Blocks, leere Blöcke fehlen, der ausgesetzte
-## (Überspannung) auch - außer with_sitting_out (der Vorrat zeigt ihn, gezogen wird er nicht).
-func round_blocks(with_sitting_out := false) -> Array:
-	var out: Array = []
-	var out_block := -1 if with_sitting_out else sitting_out_block()
-	for k in block_count():
-		var b := hand_block(k)
-		if b < 0 or b == out_block:
-			continue
-		var dice := block_dice(b)
-		if not dice.is_empty():
-			out.append(dice)
-	return out
-
 ## Zwei Würfel DESSELBEN Blocks tauschen die Sitze (Anordnung, nie Ersetzung).
 func swap_pool(a: int, b: int) -> bool:
 	if a == b or a < 0 or b < 0 or a >= owned_pool.size() or b >= owned_pool.size():
@@ -3105,38 +2919,14 @@ func swap_pool(a: int, b: int) -> bool:
 	pool_changed.emit()
 	return true
 
-## Zwei ganze Blöcke tauschen die Plätze.
-func swap_blocks(a: int, b: int) -> bool:
-	if a == b or a < 0 or b < 0 or a >= block_count() or b >= block_count():
-		return false
-	var from_a := a * BLOCK_SIZE
-	var from_b := b * BLOCK_SIZE
-	if from_a + BLOCK_SIZE > owned_pool.size() or from_b + BLOCK_SIZE > owned_pool.size():
-		return false
-	for k in BLOCK_SIZE:
-		var held := owned_pool[from_a + k]
-		owned_pool[from_a + k] = owned_pool[from_b + k]
-		owned_pool[from_b + k] = held
-	# Der ausgesetzte Block reist mit seinen Würfeln.
-	sit_out_block = _swapped_block(sit_out_block, a, b)
-	sit_out_next = _swapped_block(sit_out_next, a, b)
-	pool_changed.emit()
-	return true
-
-static func _swapped_block(block: int, a: int, b: int) -> int:
-	if block == a:
-		return b
-	if block == b:
-		return a
-	return block
-
 # --- Expansions (docs/plan_apparate_und_topf_bau.md) ------------------------------------
 # Aufrufreihe je Hand, für RoundEngine und scene_root gleich:
 #   begin_hand() → note_throw(pit) → [Neuwurf ohne Verbesserung: Anker, Löschgas, Ankerklausel,
 #   Flickenteppich, dann resolve_failed_reroll(...)] → roll_hand_chance(...) → note_take(...).
 
 var rig := ExpansionRig.new()
-## Wahl nach Boss 1–2 (ids), nach Boss 3 (gehobene Patches) und Boss 4 (Firmware); leer = keine Wahl offen.
+## Geparkt (ExpansionRig.ENABLED); „Runde“ heißt in diesem Abschnitt Etappe.
+## Wahl nach Etappe 1–2 (ids), nach 3 (gehobene Patches) und 4 (Firmware); leer = keine Wahl offen.
 var expansion_offers: Array[String] = []
 var firmware_offers: Array[Patch] = []
 ## Dauerhaftes Shader-Wachstum je Kombination: key -> Vector2(Basis, Mult), mit Bruchteilen.
@@ -3176,7 +2966,7 @@ func rig_score_ctx() -> Dictionary:
 	if rig.is_empty():
 		return {}
 	return {DiceScoring.CTX_RIG: rig, DiceScoring.CTX_RIG_FACTS: {"gems": pot.value(),
-		"postponed": postponed, "money": money, "block": maxi(0, rig_block), "shader": shader_growth}}
+		"money": money, "block": maxi(0, rig_block), "shader": shader_growth}}
 
 # --- Erwerb ---
 
@@ -3210,50 +3000,37 @@ const RETRIGGER_CHARMS: Array[String] = [Charm.ECHO_CHAMBER, Charm.TAIL_LIGHT, C
 const RETRIGGER_SOULS: Array[String] = [Essence.OXYGEN, Essence.SOLAR_WIND, Essence.LIGHT_PILLAR,
 	Essence.MIDNIGHT_SUN]
 const RETRIGGER_PARTS: Array[String] = [ComboPart.RELAY, ComboPart.OUTPUT_STAGE, ComboPart.PARALLEL_CIRCUIT]
-## Firmware-Wahl nach Boss 4.
+## Zahl der Patches bzw. Firmwares je Wahl.
 const FIRMWARE_OFFERS := 3
-## Bis zu diesem Boss gibt es eine Expansion (eine je Boss bis zum Höchstbesitz).
-const EXPANSION_BOSSES := ExpansionRig.MAX_OWNED
-## Dieser Boss bietet einen Patch gehobener Seltenheit (ab BOSS_PATCH_RARITY) über den Weg der Firmware.
-const PATCH_BOSS := EXPANSION_BOSSES + 1
+## Bis zu dieser Etappe gibt es eine Expansion (eine je Etappe bis zum Höchstbesitz).
+const EXPANSION_STAGES := ExpansionRig.MAX_OWNED
+## Diese Etappe bietet einen Patch gehobener Seltenheit (ab BOSS_PATCH_RARITY) über den Weg der Firmware.
+const PATCH_STAGE := EXPANSION_STAGES + 1
 const BOSS_PATCH_RARITY := Patch.Rarity.RARE
-const FIRMWARE_BOSS := PATCH_BOSS + 1
+const FIRMWARE_STAGE := PATCH_STAGE + 1
 
 func _roll_rig_offers(rng: RandomNumberGenerator) -> void:
 	expansion_offers.clear()
 	firmware_offers.clear()
-	if bosses_beaten <= EXPANSION_BOSSES:
+	if not ExpansionRig.ENABLED:
+		return
+	if stages_won <= EXPANSION_STAGES:
 		expansion_offers = rig.offers(expansion_facts(), _rig_rng(rng))
-	elif bosses_beaten == PATCH_BOSS:
+	elif stages_won == PATCH_STAGE:
 		firmware_offers = rig.roll_boss_patches(FIRMWARE_OFFERS, BOSS_PATCH_RARITY, _rig_rng(rng))
-	elif bosses_beaten == FIRMWARE_BOSS:
+	elif stages_won == FIRMWARE_STAGE:
 		firmware_offers = rig.roll_firmware(FIRMWARE_OFFERS, _rig_rng(rng))
 	expansions_changed.emit()
 
-## Was der Boss k als Wahl gibt: "expansion", "patch", "firmware" oder "" (Finale).
-static func boss_choice_kind(boss: int) -> String:
-	if boss <= EXPANSION_BOSSES:
-		return "expansion"
-	if boss == PATCH_BOSS:
-		return "patch"
-	if boss == FIRMWARE_BOSS:
-		return "firmware"
-	return ""
-
-## Der Lohn-Name des Bosses k für Karte und Hub.
-static func boss_reward_name(boss: int) -> String:
-	if boss < 1:
+## Was der Sieg in Etappe n als Wahl gibt: "expansion", "patch", "firmware" oder "".
+static func stage_choice_kind(n: int) -> String:
+	if not ExpansionRig.ENABLED or n < 1:
 		return ""
-	if boss > BOSS_COUNT:
-		return "Topf"
-	match boss_choice_kind(boss):
-		"expansion":
-			return "Expansion"
-		"patch":
-			return "Seltener Patch"
-		"firmware":
-			return "Firmware"
-	return "Finale"
+	if n <= EXPANSION_STAGES:
+		return "expansion"
+	if n == PATCH_STAGE:
+		return "patch"
+	return "firmware" if n == FIRMWARE_STAGE else ""
 
 func take_expansion(expansion_id: String) -> bool:
 	if not expansion_offers.has(expansion_id) or rig.add(expansion_id) == null:
@@ -3280,7 +3057,7 @@ func patch_refusal(patch: Patch, slot := -1) -> String:
 
 ## Kauf aus dem Patch-Feld: zahlen und sofort stecken (voll: slot nennt den, der weicht).
 func buy_patch(patch: Patch, price: int, slot := -1) -> bool:
-	if patch == null or not can_afford(price) or rig.install_error(patch, slot) != "":
+	if patch == null or not ExpansionRig.ENABLED or not shop_open() or not can_afford(price) or rig.install_error(patch, slot) != "":
 		return false
 	add_money(-maxi(price, 0))
 	rig.install(patch, slot)
@@ -3292,6 +3069,7 @@ func buy_patch(patch: Patch, price: int, slot := -1) -> bool:
 func _begin_rig_round() -> void:
 	rig_block = -1
 	rig_round_thrown = false
+	_round_income_paid = false
 	_rig_round_ended = false
 	_throw_snapshot = {}
 	last_wraparound = {}
@@ -3344,13 +3122,14 @@ func begin_hand() -> void:
 
 # --- Wurf: Hot-Swap, Plug and Play, Dauerlast ---
 
-## Ein Wurf ist gelandet, VOR der Fumble-Prüfung. pit: {defs: Array (je Platz), faces_before, faces:
+## Ein Wurf ist gelandet, VOR der Fumble-Prüfung; er öffnet die Hand. pit: {defs: Array (je Platz), faces_before, faces:
 ## Array[int] (je Platz, −1 = leer), thrown, kept: Array[int], first_throw, anchored: bool,
 ## order: Array[int], rng}. Bucht die Auslösungen (Geld, Energie, Wachstum, Guthaben der Hand).
 ## {fires: [{slot, face, value, value_after, base, mult, crit, money, energy, chained}],
 ##  booking: {money, energy, base, mult, crits, growth: {slot: augen}, carry}}.
 func note_throw(pit: Dictionary) -> Dictionary:
 	var first := bool(pit.get("first_throw", false))
+	hand_open = true
 	if first:
 		rig_block += 1
 		rig_round_thrown = true
@@ -3455,8 +3234,8 @@ func note_throw(pit: Dictionary) -> Dictionary:
 ## Der Neuwurf hat nicht verbessert und nichts davor hat verziehen. Undo vor Rollback, sonst der
 ## echte Fumble (book_fumble). ctx wie book_fumble, dazu thrown_eyes (Augen der neu geworfenen
 ## Würfel, für Diff). {kind: "undo" | "rollback" | "fumble", ...}: bei undo/rollback stellt der
-## Aufrufer Werte, Seiten und gehaltene Würfel wie VOR dem Neuwurf her und hängt bei fork den Block
-## hinten an; {money, fork, base, mult}. Gems bleiben.
+## Aufrufer Werte, Seiten und gehaltene Würfel wie VOR dem Neuwurf her ; bei fork
+## bekommt der Block einen Einsatz dazu; {money, fork, base, mult}. Gems bleiben.
 ## Bei fumble: der Beleg von book_fumble.
 func resolve_failed_reroll(volcanic: bool, ctx: Dictionary = {}) -> Dictionary:
 	var facts := {"thrown_eyes": int(ctx.get("thrown_eyes", 0))}
@@ -3475,6 +3254,9 @@ func resolve_failed_reroll(volcanic: bool, ctx: Dictionary = {}) -> Dictionary:
 		booking["kind"] = "fumble"
 		return booking
 	_throw_snapshot = {}
+	if bool(result["fork"]) and chosen_block >= 0 and chosen_block < block_uses.size():
+		block_uses[chosen_block] += 1
+		stage_changed.emit()
 	if int(result["money"]) > 0:
 		add_money(int(result["money"]))
 	expansions_changed.emit()
@@ -3570,13 +3352,10 @@ func call_needed() -> int:
 func call_pending() -> bool:
 	return rig.call_pending()
 
-## Ansage per Kombinations-Zeile, änderbar bis zum ersten Wurf; gedrosselte Kombinationen gehen nicht.
+## Ansage per Kombinations-Zeile, änderbar bis zum ersten Wurf.
 func announce(keys: Array) -> bool:
 	if rig_round_thrown or rig.call_needed() == 0:
 		return false
-	for k in keys:
-		if throttled_combos.has(String(k)):
-			return false
 	if not rig.set_calls(keys):
 		return false
 	expansions_changed.emit()
@@ -3601,6 +3380,8 @@ func choose_monochrome(key: String) -> bool:
 ## Die drei Plätze rechts der Grube: {id ("" = Deckel), slots: [{id, rarity, firmware} | {}], armed, digits, alarm}.
 func expansion_field_state() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
+	if not ExpansionRig.ENABLED:
+		return out
 	for i in ExpansionRig.MAX_OWNED:
 		if i >= rig.owned.size():
 			out.append({"id": "", "slots": [], "armed": false, "digits": "", "alarm": false})

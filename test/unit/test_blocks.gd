@@ -1,5 +1,7 @@
 extends GutTest
-## Blöcke zu sechs: Sitz i liegt in Block i / 6, ein Block ist eine Hand.
+## Blöcke zu sechs: Sitz i liegt in Block i / 6, eine Hand spielt einen Block, jeder dreimal je Etappe.
+
+const Drive := preload("res://test/stage_drive.gd")
 
 var run: GameRun
 var engine: RoundEngine
@@ -45,55 +47,95 @@ func test_swap_pool_refuses_bad_indices() -> void:
 	assert_false(run.swap_pool(-1, 2))
 	assert_false(run.swap_pool(0, GameRun.POOL_SIZE))
 
-func test_swap_blocks_exchanges_whole_blocks() -> void:
-	var before := run.owned_pool.duplicate()
-	assert_true(run.swap_blocks(0, 3))
-	for k in 6:
-		assert_same(run.owned_pool[k], before[18 + k])
-		assert_same(run.owned_pool[18 + k], before[k])
-		assert_same(run.owned_pool[6 + k], before[6 + k], "die übrigen bleiben")
+func _begin() -> void:
+	engine.begin_stage()
+	Drive.strip(run)
+	Drive.set_goal(run, 1000000000)
 
-func test_every_hand_plays_exactly_one_block() -> void:
+func _sixes(count: int) -> Array:
 	var values: Array = []
-	for i in GameRun.POOL_SIZE:
+	for i in count:
 		values.append(6)
-	_fixed_pool(values)
-	run.round_goal = 1000000000
-	engine.begin_round()
-	var hands := 0
-	while not engine.round_over():
-		assert_false(engine.throw().is_empty())
-		for k in 6:
-			assert_same(engine.active[k], run.owned_pool[hands * 6 + k])
-		engine.take(engine.best_selection())
-		hands += 1
-	assert_eq(hands, 4)
+	return values
 
-func test_playing_a_round_never_changes_the_pool_order() -> void:
+func test_every_block_plays_all_its_uses_in_any_order() -> void:
+	_fixed_pool(_sixes(GameRun.POOL_SIZE))
+	_begin()
+	assert_true(engine.throw().is_empty(), "erst den Block wählen")
+	var hands := 0
+	while not engine.stage_over():
+		var block := (hands * 3) % GameRun.BLOCK_COUNT
+		assert_true(engine.choose_block(block))
+		assert_false(engine.throw().is_empty())
+		assert_false(engine.choose_block((block + 1) % GameRun.BLOCK_COUNT), "in der Hand steht der Block fest")
+		for k in 6:
+			assert_same(engine.active[k], run.owned_pool[block * 6 + k])
+		engine.take(engine.best_selection())
+		engine.assign(hands % 3)
+		hands += 1
+	assert_eq(hands, 8)
+	assert_eq(hands, GameRun.BLOCK_COUNT * GameRun.USES_PER_BLOCK)
+	assert_eq(run.stage.lost_reason(0), Stage.LOST_NO_BAR)
+
+func test_a_block_stays_chosen_until_its_uses_are_gone() -> void:
+	_fixed_pool(_sixes(GameRun.POOL_SIZE))
+	_begin()
+	engine.choose_block(3)
+	for left in range(GameRun.USES_PER_BLOCK - 1, -1, -1):
+		engine.throw()
+		engine.take(engine.best_selection())
+		engine.assign(0)
+		assert_eq(run.uses_left(3), left)
+		assert_eq(run.chosen_block, 3 if left > 0 else -1)
+	assert_false(engine.choose_block(3), "aufgebraucht")
+	assert_eq(run.hands_left(), (GameRun.BLOCK_COUNT - 1) * GameRun.USES_PER_BLOCK)
+
+func test_playing_a_stage_never_changes_the_pool_order() -> void:
 	var before := run.owned_pool.duplicate()
 	seed(7)
-	engine.begin_round()
+	_begin()
 	var guard := 0
-	while not engine.round_over() and guard < 200:
+	while not engine.stage_over() and guard < 300:
 		guard += 1
-		if not engine.has_rolled:
+		if run.pending_points > 0.0:
+			engine.assign(run.stage.targets()[0])
+		elif not engine.has_rolled:
+			if run.chosen_block < 0:
+				for k in run.block_count():
+					engine.choose_block(k)
 			engine.throw()
 		elif engine.best_selection().is_empty() or guard % 3 == 0:
 			engine.throw([] as Array[int])
 		else:
 			engine.take(engine.best_selection())
+	assert_true(engine.stage_over())
 	for i in before.size():
 		assert_same(run.owned_pool[i], before[i], "Sitz %d" % i)
 
-func test_the_phoenix_block_comes_back_as_an_extra_hand() -> void:
+func test_the_phoenix_keeps_the_use_on_the_first_fumble_only() -> void:
 	var values: Array = []
 	for i in 12:
 		values.append(1)
 	_fixed_pool(values)
 	run.owned_charms.append(Charm.phoenix_feather())
-	engine.begin_round()
+	_begin()
+	engine.choose_block(0)
 	engine.throw()
-	var result := engine.throw([] as Array[int])
-	assert_true(result["fumble"])
-	assert_eq(engine.block_sizes.size(), 3, "der Block hängt hinten an")
-	assert_eq(run.owned_pool.size(), 12, "der Pool bleibt unberührt")
+	assert_true(engine.throw([] as Array[int])["fumble"])
+	assert_eq(run.uses_left(0), GameRun.USES_PER_BLOCK, "der Block behält seinen Einsatz")
+	engine.throw()
+	assert_true(engine.throw([] as Array[int])["fumble"])
+	assert_eq(run.uses_left(0), GameRun.USES_PER_BLOCK - 1, "einmal je Etappe")
+
+func test_the_boomerang_keeps_the_use_on_the_first_taken_hand_only() -> void:
+	_fixed_pool(_sixes(12))
+	run.owned_charms.append(Charm.recycling())
+	_begin()
+	engine.choose_block(1)
+	engine.throw()
+	assert_true(engine.take(engine.best_selection())["booking"]["refunded"])
+	assert_eq(run.uses_left(1), GameRun.USES_PER_BLOCK)
+	engine.assign(0)
+	engine.throw()
+	assert_false(engine.take(engine.best_selection())["booking"]["refunded"])
+	assert_eq(run.uses_left(1), GameRun.USES_PER_BLOCK - 1)

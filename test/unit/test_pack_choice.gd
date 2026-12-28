@@ -17,11 +17,6 @@ func _rng(seed_value: int) -> RandomNumberGenerator:
 func _buy_open(pack: CardPack, price: int, rng: RandomNumberGenerator = null) -> PackChoice:
 	return run.purchase_card_pack(pack, price, rng)
 
-func _sign(ids: Array) -> void:
-	var typed: Array[String] = []
-	typed.assign(ids)
-	run.sign_clauses(typed)
-
 # --- Drei Optionen, eine Wahl -----------------------------------------------------------
 
 func test_every_pack_kind_shows_three_options_and_one_pick() -> void:

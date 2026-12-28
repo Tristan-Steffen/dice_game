@@ -3,6 +3,12 @@ extends GutTest
 
 const CLEAN := {"cleared": true, "farkled": false}
 
+func before_each() -> void:
+	SideBet.ENABLED = true
+
+func after_each() -> void:
+	SideBet.ENABLED = false
+
 func test_the_shown_piece_is_the_booked_piece() -> void:
 	var checked := 0
 	for i in 40:

@@ -1,6 +1,6 @@
 class_name RoundLog
 extends RefCounted
-## Chronik der laufenden Runde: je Wurf, Zug und Fumble ein Eintrag mit dem
+## Chronik der laufenden Etappe: je Wurf, Zug und Fumble ein Eintrag mit dem
 ## Tisch-Zustand des Moments. Der Zug trägt zusätzlich seine Schrittliste - EIN
 ## Schritt je Auslösung, in der Reihenfolge der Zähl-Zeremonie. Jeder Schritt
 ## trägt seine After-Stände selbst, damit der Cursor auch rückwärts springen
@@ -371,7 +371,7 @@ static func values_label(pit: Array) -> String:
 	return " · ".join(parts)
 
 ## Ein Grubenslot für die Chronik. Die Def wird KOPIERT - sie wächst während der
-## Runde weiter (Knochen, Glas), die Vergangenheit darf das nicht mitmachen.
+## Etappe weiter (Knochen, Glas), die Vergangenheit darf das nicht mitmachen.
 static func pit_slot_record(def: DieDefinition, face_index: int, value: int,
 		visible: bool, selected: bool) -> Dictionary:
 	return {

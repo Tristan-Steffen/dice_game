@@ -479,7 +479,7 @@ static func pearl_necklace() -> Charm:
 	return _make(PEARL_NECKLACE, "Perlenkette", "Dreierpasch: +6 Mult.")
 
 static func magic_card() -> Charm:
-	return _make(MAGIC_CARD, "Zauberkarte", "Erste Hand der Runde: jeder Würfel +1 Auslösung.")
+	return _make(MAGIC_CARD, "Zauberkarte", "Erste Hand der Etappe und erste im Bosskampf: jeder Würfel +1 Auslösung.")
 
 static func rainbow_trout() -> Charm:
 	return _make(RAINBOW_TROUT, "Regenbogenforelle", "Straße: +8 Mult.")
@@ -487,12 +487,12 @@ static func rainbow_trout() -> Charm:
 # --- Geld-Charms ---
 
 static func old_penny() -> Charm:
-	return _make(OLD_PENNY, "Glücksgroschen", "Rundenende: +$3, nach jeder Auszahlung $1 mehr.")
+	return _make(OLD_PENNY, "Glücksgroschen", "Etappenende: +$8, nach jeder Auszahlung $3 mehr.")
 
 # --- Farkle-Charms ---
 
 static func chimney_sweep() -> Charm:
-	return _make(CHIMNEY_SWEEP, "Schornsteinfeger", "Erster Fumble der Runde: keine Punkte verloren, und der Fumble-Zähler der Etappe steigt nicht.")
+	return _make(CHIMNEY_SWEEP, "Schornsteinfeger", "Erster Fumble der Etappe: der Fumble-Preis steigt nicht.")
 
 # --- Meta-Charm ---
 
@@ -562,7 +562,7 @@ static func free_drink() -> Charm:
 	return _make(FREE_DRINK, "Freigetränk", "+50 Basispunkte.")
 
 static func spotlight() -> Charm:
-	return _make(SPOTLIGHT, "Rampenlicht", "Je Runde steht eine Kombination im Rampenlicht: gewertet wächst sie dauerhaft um +5 Basispunkte und +1 Mult (einmal je Runde).")
+	return _make(SPOTLIGHT, "Rampenlicht", "Je Etappe steht eine Kombination im Rampenlicht: gewertet wächst sie dauerhaft um +10 Basispunkte und +3 Mult (einmal je Etappe).")
 
 static func full_counter() -> Charm:
 	return _make(FULL_COUNTER, "Vollzähler", "Alle liegenden Würfel werden gewertet.")
@@ -571,7 +571,7 @@ static func momentum() -> Charm:
 	return _make(MOMENTUM, "Schwungrad", "+2 Mult je Hand in Folge ohne Fumble.")
 
 static func after_work_beer() -> Charm:
-	return _make(AFTER_WORK_BEER, "Feierabendbier", "Letzter Block der Runde: Krit ×5.")
+	return _make(AFTER_WORK_BEER, "Feierabendbier", "Letzter Einsatz eines Blocks: Krit ×5.")
 
 static func broadband() -> Charm:
 	return _make(BROADBAND, "Mehrfachstecker", "+5 Basispunkte je Würfel der Kombination.")
@@ -594,7 +594,7 @@ static func broken_mirror() -> Charm:
 	return _make(BROKEN_MIRROR, "Zerbrochener Spiegel", "Fumble: alle Kombinationen dauerhaft +1 Mult.")
 
 static func grandfather_clock() -> Charm:
-	return _make(GRANDFATHER_CLOCK, "Standuhr", "Fumble: Rundenpunkte verdoppeln sich statt sich zu halbieren.")
+	return _make(GRANDFATHER_CLOCK, "Standuhr", "Ohne Wirkung.")
 
 static func shard_court() -> Charm:
 	return _make(SHARD_COURT, "Scherbengericht", "Fumble: +$2 je verworfenem Würfel.")
@@ -603,7 +603,7 @@ static func gallows_humor() -> Charm:
 	return _make(GALLOWS_HUMOR, "Galgenhumor", "Erste Hand nach einem Fumble: Krit ×4.")
 
 static func phoenix_feather() -> Charm:
-	return _make(PHOENIX_FEATHER, "Phönixfeder", "Erster Fumble der Runde: der Block kehrt als weitere Hand ans Ende des Vorrats zurück.")
+	return _make(PHOENIX_FEATHER, "Phönixfeder", "Erster Fumble der Etappe: der Block behält seinen Einsatz.")
 
 static func patchwork_rug() -> Charm:
 	var charm := _make(PATCHWORK_RUG, "Flickenteppich", patchwork_description(PATCHWORK_CHARGES))
@@ -621,32 +621,32 @@ static func patchwork_description(left: int) -> String:
 # --- Geld ---
 
 static func gold_rush() -> Charm:
-	return _make(GOLD_RUSH, "Goldrausch", "Erste Hand der Runde mit allen 6 Würfeln: Geld +20 % (max. $30).")
+	return _make(GOLD_RUSH, "Goldrausch", "Erste Hand der Etappe mit allen 6 Würfeln: Geld +50 % (max. $75).")
 
 static func rag_collector() -> Charm:
 	return _make(RAG_COLLECTOR, "Lumpensammler", rag_collector_description(0))
 
 ## Beschreibung mit der aktuell gewürfelten Glückszahl; 0 = noch keine (Shop).
 static func rag_collector_description(value: int) -> String:
-	var base := "Je Runde eine Glückszahl (1–6). Abgelegter Würfel mit ihr als Endziffer: +$4."
+	var base := "Je Etappe eine Glückszahl (1–6). Abgelegter Würfel mit ihr als Endziffer: +$4."
 	if value >= 1 and value <= 6:
-		return "%s\nGlückszahl diese Runde: %d." % [base, value]
+		return "%s\nGlückszahl dieser Etappe: %d." % [base, value]
 	return base
 
 static func interest_penny() -> Charm:
-	return _make(INTEREST_PENNY, "Zinsgroschen", "Rundenende: +$1 je $10, die du vor dem Kassieren besitzt (max. $20).")
+	return _make(INTEREST_PENNY, "Zinsgroschen", "Etappenende: +$1 je $4, die du vor den Boss-Löhnen besitzt (max. $50).")
 
 static func street_musician() -> Charm:
 	return _make(STREET_MUSICIAN, "Straßenmusiker", "+$1 je gewertetem Würfel.")
 
 static func emergency_fund() -> Charm:
-	return _make(EMERGENCY_FUND, "Notgroschen", "Rundenende unter $45: auf $45 aufgefüllt.")
+	return _make(EMERGENCY_FUND, "Notgroschen", "Etappenende unter $100: auf $100 aufgefüllt.")
 
 static func cash_discount() -> Charm:
 	return _make(CASH_DISCOUNT, "Rabattmarke", "Charms kosten 40 % weniger.")
 
 static func high_flyer() -> Charm:
-	return _make(HIGH_FLYER, "Überflieger", "+$5 je Überladung, sobald ihr Balken voll wird (der Blind zählt nicht).")
+	return _make(HIGH_FLYER, "Überflieger", "+$5 je gefülltem Abschnitt.")
 
 # --- Materialien (Seiten) ---
 
@@ -689,15 +689,15 @@ static func bargain_hunter() -> Charm:
 	return _make(BARGAIN_HUNTER, "Schnäppchenjäger", "Pakete kosten 30 % weniger.")
 
 static func stamp_machine() -> Charm:
-	return _make(STAMP_MACHINE, "Frankiermaschine", "Rundenende: 1 zufälliger Stempel.")
+	return _make(STAMP_MACHINE, "Frankiermaschine", "Etappenende: 3 zufällige Stempel.")
 
 # --- Pool & Trays ---
 
 static func recycling() -> Charm:
-	return _make(RECYCLING, "Bumerang", "Der erste genommene Block der Runde kehrt als weitere Hand ans Ende des Vorrats zurück.")
+	return _make(RECYCLING, "Bumerang", "Erste genommene Hand der Etappe: der Block behält seinen Einsatz.")
 
 static func sediment() -> Charm:
-	return _make(SEDIMENT, "Bodensatz", "Letzter Block der Runde: +4 Mult je gewertetem Würfel.")
+	return _make(SEDIMENT, "Bodensatz", "Letzter Einsatz eines Blocks: +4 Mult je gewertetem Würfel.")
 
 # --- Meta & Totem-Reihe ---
 
@@ -719,13 +719,13 @@ static func lead_apron() -> Charm:
 	return _make(LEAD_APRON, "Bleischürze", "Radon: +3 statt +2 Augen je Mitwürfel.")
 
 static func storm_glass() -> Charm:
-	return _make(STORM_GLASS, "Sturmglas", "Elmsfeuer: jede Runde gilt als Boss-Runde.")
+	return _make(STORM_GLASS, "Sturmglas", "Elmsfeuer wirkt immer wie im Bosskampf.")
 
 static func lightning_rod() -> Charm:
 	return _make(LIGHTNING_ROD, "Blitzableiter", "Kugelblitz: Krit ×(2 + gewertete Kugelblitz-Würfel).")
 
 static func darkroom() -> Charm:
-	return _make(DARKROOM, "Dunkelkammer", "Photonengas zählt auch Auslösungen früherer Hände der Runde.")
+	return _make(DARKROOM, "Dunkelkammer", "Photonengas zählt auch Auslösungen früherer Hände desselben Blocks in dieser Etappe.")
 
 static func pressure_vessel() -> Charm:
 	return _make(PRESSURE_VESSEL, "Druckkessel", "Strahlungsdruck: +10 % je Seite statt +2.")
@@ -743,7 +743,7 @@ static func solar_sail() -> Charm:
 	return _make(SOLAR_SAIL, "Sonnensegel", "Sonnenwind: +2 Auslösungen je verschiedener Essenz vor ihm.")
 
 static func storm_front() -> Charm:
-	return _make(STORM_FRONT, "Gewitterfront", "Ozon: Krits früherer Hände der Runde zählen mit.")
+	return _make(STORM_FRONT, "Gewitterfront", "Ozon: Krits früherer Hände desselben Blocks in dieser Etappe zählen mit.")
 
 static func glaze_brush() -> Charm:
 	return _make(GLAZE_BRUSH, "Lasurpinsel", "Firnis trifft Stufe 3: stattdessen ein Stempel desselben Materials, Stufe 2.")
@@ -773,10 +773,10 @@ static func meteorite() -> Charm:
 	return _make(METEORITE, "Meteorit", "Sternschnuppe kritet in jeder Hand.")
 
 static func mycelium() -> Charm:
-	return _make(MYCELIUM, "Pilzgeflecht", "Fuchsfeuer: +(Summe der oberen Ablage-Seiten) Augen.")
+	return _make(MYCELIUM, "Pilzgeflecht", "Fuchsfeuer: +(Summe der oberen Seiten in der Ablage) Augen.")
 
 static func highlighter() -> Charm:
-	return _make(HIGHLIGHTER, "Neonmarker", "Schwarzlicht: zusätzlich +$1 je materiallosem Würfel, der diese Runde gewertet hat.")
+	return _make(HIGHLIGHTER, "Neonmarker", "Schwarzlicht: zusätzlich +$1 je materiallosem Würfel, den derselbe Block in dieser Etappe gewertet hat.")
 
 static func ash_cloud() -> Charm:
 	return _make(ASH_CLOUD, "Aschewolke", "Fumble mit Vulkanblitz: sein Krit dauerhaft +1.")
@@ -796,7 +796,7 @@ static func radio_telescope() -> Charm:
 # --- Energie & Serie ---
 
 static func dynamo() -> Charm:
-	return _make(DYNAMO, "Dynamo", "Geschaffte Runde: +1 ⚡.")
+	return _make(DYNAMO, "Dynamo", "Etappenende: +3 ⚡.")
 
 static func standby_light() -> Charm:
 	return _make(STANDBY_LIGHT, "Standby-Licht", "+1 Mult je gelagerter Energie.")
@@ -814,7 +814,7 @@ static func bench_clamp() -> Charm:
 	return _make(CLAMP, "Zwinge", "Stempel brennen mit 25 % Chance nicht aus.")
 
 static func encore() -> Charm:
-	return _make(ENCORE, "Füllhorn", "Überladungs-Stufe 5 erreicht: ein Pointer gratis.")
+	return _make(ENCORE, "Füllhorn", "Etappenende mit drei vollen Balken: ein Pointer gratis.")
 
 # --- Nebenwette & Hinterzimmer ---
 
@@ -825,10 +825,10 @@ static func fenced_goods() -> Charm:
 	return _make(FENCED_GOODS, "Hehlerware", "Schwarzmarkt kostet 1 ⚡ weniger (min. 1).")
 
 static func jackpot_bell() -> Charm:
-	return _make(JACKPOT_BELL, "Jackpotglocke", "Erste Hand der Runde über dem Blind: +$10.")
+	return _make(JACKPOT_BELL, "Jackpotglocke", "+$10 je vollem Balken.")
 
 static func deposit_shelf() -> Charm:
-	return _make(DEPOSIT_SHELF, "Pfandregal", "Rundenende: +$1 je 3 Stempel im Lager (max. $15).")
+	return _make(DEPOSIT_SHELF, "Pfandregal", "Etappenende: +$1 je Stempel im Lager (max. $40).")
 
 static func tip_jar() -> Charm:
 	return _make(TIP_JAR, "Trinkgeldglas", "Jeder Krit zahlt seinen ×-Wert in $ (aufgerundet).")
@@ -851,7 +851,7 @@ static func empty_plinth() -> Charm:
 	return _make(EMPTY_PLINTH, "Leerer Sockel", "+3 Mult je freiem Charm-Platz.")
 
 static func odometer() -> Charm:
-	return _make(ODOMETER, "Kilometerzähler", "+1 Mult je gespielter Runde.")
+	return _make(ODOMETER, "Kilometerzähler", "+3 Mult je begonnener Etappe.")
 
 static func tail_light() -> Charm:
 	return _make(TAIL_LIGHT, "Rücklicht", "Letzter gewerteter Würfel: +1 Auslösung.")
@@ -871,7 +871,7 @@ static func inventory() -> Charm:
 # --- Fumbles -----------------------------------------------------------------
 
 static func gallows_reprieve() -> Charm:
-	return _make(GALLOWS_REPRIEVE, "Galgenfrist", "Fumble: Blind dieser Runde −3 %.")
+	return _make(GALLOWS_REPRIEVE, "Galgenfrist", "Fumble: alle offenen Ziele −3 %.")
 
 static func black_cat() -> Charm:
 	return _make(BLACK_CAT, "Schwarze Katze", "Ladenpreise −2 % je Fumble im Lauf (max. −30 %).")

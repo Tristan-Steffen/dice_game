@@ -66,15 +66,15 @@ const FACTORY_FINISH_BASE := 15
 ## Metronom: Basispunkte je Paar von Würfeln, die beide genau EINMAL zünden.
 const METRONOME_BASE := 6
 
-## Bodensatz: Mult je spät gezogenem Würfel. Stroboskop: Mult je Auslösung,
+## Bodensatz: Mult je gewertetem Würfel im letzten Einsatz des Blocks. Stroboskop: Mult je Auslösung,
 ## die dieser Würfel schon hinter sich hat.
 const SEDIMENT_MULT := 4
 const STROBE_MULT := 2
 
-## Standby-Licht: Mult je gelagerter Energie. Kilometerzähler: je gespielter
-## Runde. Flaschenregal: je Essenz-Würfel in der Ablage.
+## Standby-Licht: Mult je gelagerter Energie. Kilometerzähler: je begonnener
+## Etappe. [U] Flaschenregal: je Essenz-Würfel in der Ablage.
 const STANDBY_LIGHT_MULT := 1
-const ODOMETER_MULT := 1
+const ODOMETER_MULT := 3
 const BOTTLE_RACK_MULT := 4
 
 ## Inventur: Basispunkte je Material-Seite im GANZEN Würfelpool (ctx-Zahl).
@@ -86,27 +86,27 @@ static func straight_gap_allowed(charm_ids: Array[String]) -> bool:
 	return charm_ids.has(Charm.GAP_TOOTH)
 
 ## Pendel: akkumulierter Mult (scene_root: +2 je Neuwurf-Würfel, -1 je genommenem,
-## nie unter 0) - überlebt Runden. Eigene Funktion, weil der Tisch-Chip denselben
+## nie unter 0) - überlebt Etappen. Eigene Funktion, weil der Tisch-Chip denselben
 ## Wert zeigen muss, den die Wertung rechnet.
 static func pendulum_mult(ctx: Dictionary) -> int:
 	return maxi(0, int(ctx.get(CTX_PENDULUM, 0)))
 
-## Schlüssel des ctx-Dictionaries (Wurf-/Runden-Zustand der Effektkatalog-Charms).
+## Schlüssel des ctx-Dictionaries (Wurf-/Etappen-Zustand der Effektkatalog-Charms).
 ## const, damit ein Tippfehler beim Setzen (scene_root) ODER Lesen ein Compile-
 ## Fehler ist - nicht der stille Null-Rückfall von ctx.get(). Werte je Schlüssel:
-##   PENDULUM      int   - akkumulierter Pendel-Mult (überlebt Runden)
+##   PENDULUM      int   - akkumulierter Pendel-Mult (überlebt Etappen)
 ##   FULL_REROLLS  int   - Neuwürfe ALLER 6 seit dem letzten Nehmen (Roter Knopf)
 ##   STREAK        int   - genommene Hände in Folge ohne Farkle (Schwungrad)
-##   POOL_EMPTY    bool  - kein Block mehr im Vorrat (Feierabendbier)
+##   LAST_USE      bool  - die Hand ist der letzte Einsatz ihres Blocks (Feierabendbier)
 ##   AFTER_FARKLE  bool  - erste Hand nach einem Farkle (Galgenhumor)
 ##   FARKLE_STACKS int   - Farkles des gesamten Runs (Zerbrochener Spiegel)
-##   LATE_SLOTS    Array - Slots aus den letzten 6 des Stapels (Bodensatz)
-##   SPOTLIGHT     String- hervorgehobene Kombination der Runde (Rampenlicht),
+##   LATE_SLOTS    Array - Slots einer solchen Hand (Bodensatz)
+##   SPOTLIGHT     String- hervorgehobene Kombination der Etappe (Rampenlicht),
 ##                         "" sobald sie kassiert ist
 const CTX_PENDULUM := "pendulum_acc"
 const CTX_FULL_REROLLS := "full_rerolls"
 const CTX_STREAK := "streak"
-const CTX_POOL_EMPTY := "pool_empty"
+const CTX_LAST_USE := "last_use"
 const CTX_AFTER_FARKLE := "after_farkle"
 const CTX_FARKLE_STACKS := "farkle_stacks"
 const CTX_LATE_SLOTS := "late_slots"
@@ -223,7 +223,7 @@ static func _is_bare_die(slot: int, materials: Array[String], ctx: Dictionary) -
 	return EssenceEffects.essence_at(DiceScoring.essences_in(ctx), slot) == ""
 
 ## Mult-Beitrag der Besitz-Position j am beteiligten Würfel slot (Bodensatz:
-## +4 je spät gezogenem Würfel).
+## im letzten Einsatz des Blocks).
 ## value_override > 0: feuernde Augenzahl eines Glieds - der Effekt
 ## rechnet mit ihr, Slot-Bezüge (Bodensatz) bleiben beim Würfel.
 static func die_charm_mult_at(j: int, slot: int, values: Array[int], charm_ids: Array[String], ctx: Dictionary = {}, value_override: int = 0) -> int:
@@ -330,12 +330,12 @@ static func mult_bonus(key: String, charm_ids: Array[String]) -> int:
 
 # --- Farkle-Milderung --------------------------------------------------------
 
-## Schornsteinfeger: der erste echte Fumble der Runde kostet keine Punkte und nicht die Reihe.
-static func first_fumble_point_free(charm_ids: Array[String]) -> bool:
+## Schornsteinfeger: der erste echte Fumble der Etappe hebt den Fumble-Preis nicht.
+static func first_fumble_uncounted(charm_ids: Array[String]) -> bool:
 	return charm_ids.has(Charm.CHIMNEY_SWEEP)
 
 # ==============================================================================
-# Effektkatalog-Hooks: brauchen Wurf-/Runden-Zustand als ctx-Dictionary (alle
+# Effektkatalog-Hooks: brauchen Wurf-/Etappen-Zustand als ctx-Dictionary (alle
 # Schlüssel optional, Konstanten siehe CTX_* oben).
 # ==============================================================================
 
@@ -406,7 +406,7 @@ static func charm_mult_bonus_at(j: int, _key: String, values: Array[int], materi
 		Charm.STANDBY_LIGHT:
 			return STANDBY_LIGHT_MULT * maxi(0, int(ctx.get(DiceScoring.CTX_ENERGY, 0)))
 		Charm.ODOMETER:
-			return ODOMETER_MULT * maxi(0, int(ctx.get(DiceScoring.CTX_ROUND, 0)))
+			return ODOMETER_MULT * maxi(0, int(ctx.get(DiceScoring.CTX_STAGE, 0)))
 		Charm.BOTTLE_RACK:
 			return BOTTLE_RACK_MULT * maxi(0, int(ctx.get(DiceScoring.CTX_DISCARD_SOULS, 0)))
 		Charm.PENDULUM:
@@ -495,7 +495,7 @@ static func full_hand_retriggers(charm_ids: Array[String], scored_count: int) ->
 	return charm_ids.count(Charm.SIX_PACK)
 
 ## Zauberkarte: zusätzliche Antritte jedes Würfels DER KOMBINATION in der ERSTEN
-## genommenen Hand einer Runde (Würfel-Achse, additiv - dieselbe Grammatik wie
+## genommenen Hand der Etappe und des Bosskampfs (Würfel-Achse, additiv - dieselbe Grammatik wie
 ## das Sechserpack). Beide Bedingungen wohnen HIER, damit kein Aufrufer die Regel
 ## halb nachbaut: ein Würfel, den nur der Vollzähler oder Krypton mitwertet,
 ## gehört nicht zur Kombination und bekommt nichts.
@@ -558,7 +558,7 @@ static func charm_crit_at(j: int, values: Array[int], charm_ids: Array[String], 
 			if ctx.get(CTX_AFTER_FARKLE, false):
 				return 4.0
 		Charm.AFTER_WORK_BEER:
-			if ctx.get(CTX_POOL_EMPTY, false):
+			if ctx.get(CTX_LAST_USE, false):
 				return 5.0
 		Charm.TWIN_RING:
 			# Krit ×(1 + Zahl der exakten Paare im Wurf); ohne Paar kein Krit.
@@ -611,7 +611,7 @@ static func charm_fee_at(j: int, charm_ids: Array[String]) -> int:
 static func midas_applies(charm_ids: Array[String], participating_count: int) -> bool:
 	return charm_ids.has(Charm.MIDAS_GLOVE) and participating_count >= FULL_HAND_DICE
 
-## Rampenlicht: das Casino stellt je Runde eine Kombination ins Licht.
+## Rampenlicht: das Casino stellt je Etappe eine Kombination ins Licht.
 static func has_spotlight(charm_ids: Array[String]) -> bool:
 	return charm_ids.has(Charm.SPOTLIGHT)
 
@@ -621,16 +621,19 @@ static func has_spotlight(charm_ids: Array[String]) -> bool:
 static func spotlight_fires_at(j: int, key: String, charm_ids: Array[String], ctx: Dictionary = {}) -> bool:
 	return charm_ids[j] == Charm.SPOTLIGHT and key != "" and key == String(ctx.get(CTX_SPOTLIGHT, ""))
 
-## Goldrausch: NUR die erste genommene Hand der Runde zählt, und nur wenn ihre
+## Goldrausch: NUR die erste genommene Hand der Etappe zählt, und nur wenn ihre
 ## Kombination alle SECHS Würfel nutzt - ein Rest-Wurf aus drei Würfeln ist keine
 ## volle Hand, auch wenn er alles nimmt, was daliegt.
 static func gold_rush_applies(charm_ids: Array[String], participating_count: int, is_first_hand: bool = true) -> bool:
 	return charm_ids.has(Charm.GOLD_RUSH) and is_first_hand \
 		and participating_count >= FULL_HAND_DICE
 
-## Goldrausch-Zuwachs: 20% des aktuellen Geldes, max. $30.
+## Goldrausch: Anteil des aktuellen Geldes, gedeckelt. [U]
+const GOLD_RUSH_PERCENT := 50
+const GOLD_RUSH_CAP := 75
+
 static func gold_rush_income(money: int) -> int:
-	return mini(maxi(0, money) / 5, 30)
+	return mini(maxi(0, money) * GOLD_RUSH_PERCENT / 100, GOLD_RUSH_CAP)
 
 ## Lumpensammler: $4 je abgelegtem Würfel mit der Glückszahl als Endziffer (je Vorkommen).
 static func rag_collector_income(values: Array[int], lucky_value: int, charm_ids: Array[String]) -> int:
@@ -651,28 +654,18 @@ static func farkle_shard_income(dice_count: int, charm_ids: Array[String]) -> in
 			income += 2 * dice_count
 	return income
 
-## Jackpotglocke: Prämie, wenn die ERSTE genommene Hand der Runde das Rundenziel
-## überbietet (je Vorkommen).
-const JACKPOT_BELL_MONEY := 10
-
-static func jackpot_income(charm_ids: Array[String], hand_points: float, goal: int,
-		is_first_hand: bool) -> int:
-	if not is_first_hand or hand_points <= float(goal):
-		return 0
-	return charm_ids.count(Charm.JACKPOT_BELL) * JACKPOT_BELL_MONEY
-
 ## Quotenblatt: so viele weitere Stücke der Gewinn-Stufe legt jede gewonnene Nebenwette dazu. [U]
 static func side_bet_extra(charm_ids: Array[String]) -> int:
 	return charm_ids.count(Charm.ODDS_SHEET)
 
 # --- Energie: Effektkatalog ------------------------------------------------------
 
-## Dynamo: Energie, die die Besitz-Position j am Ende einer GERÄUMTEN Runde
-## prägt (0 = kein Dynamo). Gebucht in der Rundenende-Zeremonie, das Licht
+## Dynamo: Energie, die die Besitz-Position j am Ende einer gewonnenen Etappe
+## prägt (0 = kein Dynamo). Gebucht in der Etappenende-Zeremonie, das Licht
 ## fliegt hinterher - wie jede andere ⚡-Quelle.
-const DYNAMO_ENERGY := 1
+const DYNAMO_ENERGY := 3  # [U]
 
-static func round_end_energy_at(j: int, charm_ids: Array[String]) -> int:
+static func stage_end_energy_at(j: int, charm_ids: Array[String]) -> int:
 	return DYNAMO_ENERGY if charm_ids[j] == Charm.DYNAMO else 0
 
 ## Trostpreis: jeder Fumble wirft eine Energie ab (je Vorkommen).
@@ -686,30 +679,45 @@ static func fumble_energy(charm_ids: Array[String]) -> int:
 static func secret_price_cut(charm_ids: Array[String]) -> int:
 	return charm_ids.count(Charm.FENCED_GOODS)
 
-## Überflieger: je Exemplar, sobald ein Balken voll wird (GameRun.pay_overcharge).
-const HIGH_FLYER_PER_STAGE := 5
+## Überflieger je gefülltem Abschnitt, Jackpotglocke je vollem Balken; je Exemplar.
+const HIGH_FLYER_PER_SECTION := 5
+const JACKPOT_BELL_MONEY := 10
 
-## Deckel des Zinsgroschens je Exemplar.
-const INTEREST_PENNY_CAP := 20
+## Was eine Zuteilung an die Charms zahlt: [{charm_index, charm_id, amount}].
+static func bar_income_entries(charm_ids: Array[String], sections: int, full_bars: int) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for j in charm_ids.size():
+		var amount := 0
+		match charm_ids[j]:
+			Charm.HIGH_FLYER:
+				amount = sections * HIGH_FLYER_PER_SECTION
+			Charm.JACKPOT_BELL:
+				amount = full_bars * JACKPOT_BELL_MONEY
+		if amount > 0:
+			out.append({"charm_index": j, "charm_id": charm_ids[j], "amount": amount})
+	return out
 
-## Pfandregal: $1 je drei versiegelten Paketen im Lager, gedeckelt.
-const DEPOSIT_SHELF_PER := 3
-const DEPOSIT_SHELF_CAP := 15
+## Zinsgroschen: $1 je so viel Geld, gedeckelt je Exemplar. [U]
+const INTEREST_PENNY_PER := 4
+const INTEREST_PENNY_CAP := 50
 
-## Rundenende-Einnahmen je Dock-Position. Der Zinsgroschen zinst penny_basis (Geld vor dem Kassieren),
+## Pfandregal: $1 je Stempel im Lager, gedeckelt. [U]
+const DEPOSIT_SHELF_CAP := 40
+
+## Etappenende-Einnahmen je Dock-Position. Der Zinsgroschen zinst penny_basis (Geld vor dem Kassieren),
 ## der Notgroschen füllt den laufenden Stand ab money auf.
-static func round_end_income_entries(money: int, penny_basis: int, charm_ids: Array[String], penny_payouts: int = 0, pack_stock: int = 0) -> Array[Dictionary]:
+static func stage_end_income_entries(money: int, penny_basis: int, charm_ids: Array[String], penny_payouts: int = 0, pack_stock: int = 0) -> Array[Dictionary]:
 	var entries: Array[Dictionary] = []
 	var projected := money
 	for j in charm_ids.size():
 		var amount := 0
 		match charm_ids[j]:
 			Charm.INTEREST_PENNY:
-				amount = mini(maxi(0, penny_basis) / 10, INTEREST_PENNY_CAP)
+				amount = mini(maxi(0, penny_basis) / INTEREST_PENNY_PER, INTEREST_PENNY_CAP)
 			Charm.OLD_PENNY:
 				amount = old_penny_payout(penny_payouts)
 			Charm.DEPOSIT_SHELF:
-				amount = mini(maxi(0, pack_stock) / DEPOSIT_SHELF_PER, DEPOSIT_SHELF_CAP)
+				amount = mini(maxi(0, pack_stock), DEPOSIT_SHELF_CAP)
 			Charm.EMERGENCY_FUND:
 				# Schulden füllt er nicht auf.
 				amount = maxi(0, money_floor(charm_ids) - maxi(0, projected))
@@ -718,18 +726,21 @@ static func round_end_income_entries(money: int, penny_basis: int, charm_ids: Ar
 		projected += amount
 	return entries
 
-## Summe der Rundenende-Einnahmen - immer deckungsgleich mit den Einzelposten.
-static func round_end_income(money: int, penny_basis: int, charm_ids: Array[String], penny_payouts: int = 0, pack_stock: int = 0) -> int:
+## Summe der Etappenende-Einnahmen - immer deckungsgleich mit den Einzelposten.
+static func stage_end_income(money: int, penny_basis: int, charm_ids: Array[String], penny_payouts: int = 0, pack_stock: int = 0) -> int:
 	var income := 0
-	for entry in round_end_income_entries(money, penny_basis, charm_ids, penny_payouts, pack_stock):
+	for entry in stage_end_income_entries(money, penny_basis, charm_ids, penny_payouts, pack_stock):
 		income += int(entry["amount"])
 	return income
 
-## Glücksgroschen: $3, und je bereits geleisteter Auszahlung $1 mehr. Als eigene
+## Glücksgroschen: OLD_PENNY_BASE, je bereits geleisteter Auszahlung OLD_PENNY_STEP mehr. [U] Als eigene
 ## Funktion, weil der Dock-Chip denselben Betrag anzeigt, den die Abrechnung
 ## später bucht - zwei Formeln liefen sonst irgendwann auseinander.
+const OLD_PENNY_BASE := 8
+const OLD_PENNY_STEP := 3
+
 static func old_penny_payout(penny_payouts: int) -> int:
-	return 3 + maxi(0, penny_payouts)
+	return OLD_PENNY_BASE + OLD_PENNY_STEP * maxi(0, penny_payouts)
 
 ## Fumble-Zähler-Charms: Galgenfrist, Schwarze Katze.
 const GALLOWS_REPRIEVE_CUT := 0.03
@@ -741,8 +752,8 @@ static func black_cat_discount(fumbles: int, charm_ids: Array[String]) -> float:
 	var copies := charm_ids.count(Charm.BLACK_CAT)
 	return minf(BLACK_CAT_PER * float(maxi(0, fumbles) * copies), BLACK_CAT_CAP)
 
-## Notgroschen: Mindest-Geldstand am Rundenende, sonst 0.
-const EMERGENCY_FUND_FLOOR := 45
+## Notgroschen: Mindest-Geldstand am Etappenende, sonst 0. [U]
+const EMERGENCY_FUND_FLOOR := 100
 
 static func money_floor(charm_ids: Array[String]) -> int:
 	return EMERGENCY_FUND_FLOOR if charm_ids.has(Charm.EMERGENCY_FUND) else 0
@@ -754,18 +765,13 @@ static func money_floor(charm_ids: Array[String]) -> int:
 static func anchor_saves(charm_ids: Array[String], reroll_index: int) -> bool:
 	return charm_ids.has(Charm.ANCHOR) and reroll_index == 1
 
-## Standuhr: ein Fumble verdoppelt die Rundenpunkte, statt sie zu halbieren.
-static func farkle_doubles_points(charm_ids: Array[String]) -> bool:
-	return charm_ids.has(Charm.GRANDFATHER_CLOCK)
-
-## Phönixfeder: geworfene Würfel kehren beim ERSTEN Farkle der Runde in den
-## Stapel zurück (scene_root zählt die Runden-Nutzung über phoenix_used_this_round).
+## Phönixfeder: beim ERSTEN Fumble der Etappe behält der Block seinen Einsatz (GameRun.phoenix_used).
 static func has_phoenix(charm_ids: Array[String]) -> bool:
 	return charm_ids.has(Charm.PHOENIX_FEATHER)
 
 # --- Pool / Shop: Effektkatalog --------------------------------------------------
 
-## Bumerang: die erste genommene Hand jeder Runde kehrt in den Stapel zurück.
+## Bumerang: bei der ersten genommenen Hand der Etappe behält der Block seinen Einsatz.
 static func recycles_first_hand(charm_ids: Array[String]) -> bool:
 	return charm_ids.has(Charm.RECYCLING)
 

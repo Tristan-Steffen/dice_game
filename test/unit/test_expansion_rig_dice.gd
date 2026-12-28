@@ -6,6 +6,12 @@ const LEG := Patch.Rarity.LEGENDARY
 const COM := Patch.Rarity.COMMON
 const FH := DiceScoring.FULL_HOUSE
 
+func before_each() -> void:
+	ExpansionRig.ENABLED = true
+
+func after_each() -> void:
+	ExpansionRig.ENABLED = false
+
 func _rig(patch_id: String, n := 1, rarity := COM) -> ExpansionRig:
 	var rig := ExpansionRig.new()
 	rig.add(Patch.CATALOG[patch_id]["exp"])

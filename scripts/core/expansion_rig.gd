@@ -8,6 +8,9 @@ extends RefCounted
 ## Schritt aus hand_steps: {expansion, patch, base, mult, x} — base/mult additiv, x ist ein
 ## Krit auf den Mult (1.0 = keiner). Schritt aus final_steps: x multipliziert die ganze Hand.
 
+## Geparkt: aus liegt nirgends eine Expansion, ein Patch oder eine Firmware aus. Tests schalten ein.
+static var ENABLED := false
+
 const MAX_OWNED := 2
 const OFFER_COUNT := 2
 ## Harte Sicherung jeder Zufallskette; im Spiel nie erreicht.
@@ -209,7 +212,7 @@ func expansion_offerable(expansion_id: String, facts: Dictionary = {}) -> bool:
 
 func offers(facts: Dictionary = {}, rng: RandomNumberGenerator = null) -> Array[String]:
 	var out: Array[String] = []
-	if owned.size() >= MAX_OWNED:
+	if not ENABLED or owned.size() >= MAX_OWNED:
 		return out
 	var pool: Array[String] = []
 	for key in Expansion.IDS:
@@ -223,7 +226,7 @@ func offers(facts: Dictionary = {}, rng: RandomNumberGenerator = null) -> Array[
 ## Patch-Feld: jeder Platz würfelt für sich, nie zweimal dasselbe Paar aus Patch und Seltenheit.
 func roll_patches(count: int, rng: RandomNumberGenerator = null) -> Array[Patch]:
 	var out: Array[Patch] = []
-	if owned.is_empty():
+	if not ENABLED or owned.is_empty():
 		return out
 	rng = _rng(rng)
 	var seen: Array[String] = []
@@ -242,8 +245,10 @@ func roll_patches(count: int, rng: RandomNumberGenerator = null) -> Array[Patch]
 
 ## Firmware-Wahl (Boss 4): je Expansion ohne Firmware ihre Firmware, verschieden.
 func roll_firmware(count: int, rng: RandomNumberGenerator = null) -> Array[Patch]:
-	var pool := _firmware_pool()
 	var out: Array[Patch] = []
+	if not ENABLED:
+		return out
+	var pool := _firmware_pool()
 	rng = _rng(rng)
 	while not pool.is_empty() and out.size() < count:
 		out.append(Patch.make(pool.pop_at(rng.randi_range(0, pool.size() - 1))))
@@ -255,7 +260,7 @@ func roll_boss_patches(count: int, min_rarity: int, rng: RandomNumberGenerator =
 	var ids: Array[String] = []
 	for e in owned:
 		ids.append_array(_offerable_ids(e.id))
-	if ids.is_empty():
+	if not ENABLED or ids.is_empty():
 		return out
 	rng = _rng(rng)
 	var chances: Dictionary = {}
@@ -552,10 +557,6 @@ func loot_loss(n: int) -> int:
 	if not has(Expansion.BACKUP):
 		return maxi(0, n)
 	return 0 if firmware(Patch.COLD_STORAGE) else maxi(0, n - 1)
-
-## Bietet AUFSCHIEBEN den Hebel? Cold Storage läßt nur den Vorschuß.
-func lever_deal_allowed() -> bool:
-	return not firmware(Patch.COLD_STORAGE)
 
 ## Anteil Wert obendrauf je Einzahlung (Inkrement).
 func deposit_bonus() -> float:
@@ -855,7 +856,7 @@ static func _chance(chance: float, rng: RandomNumberGenerator) -> bool:
 
 # ============================================================ Wertung (rein)
 
-## Additive Schritte am Ende der Wertung. facts: {hands_taken, scored, materials, quartz_hits, gems (Wert),
+## Additive Schritte am Ende der Wertung. facts: {first_hand, scored, materials, quartz_hits, gems (Wert),
 ## postponed (Aufschübe der Etappe), money, block, chain (Ergebnis von roll_recursion)}.
 func hand_steps(key: String, facts: Dictionary = {}) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []

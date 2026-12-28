@@ -32,7 +32,7 @@ func _report(name: String) -> void:
 	print("STAND erlaubt ", game.call("_bench_dice_allowed"), " steht ", game.get("_pool_standing"),
 		" Blüten ", (game.get("_bench_blooms") as Dictionary).size(), " Würfel im Flug ", (game.get("_bench_homing") as Dictionary).size())
 	print("PROBE %s Sitz %d Ziffer %d Seiten %s" % [name, matrix.hovered_row(),
-		matrix.hovered_digit(), bench.bay_state(5).get("linked")])
+		matrix.hovered_digit(), bench.bay_state(0, 5).get("linked")])
 
 func _process(_delta: float) -> bool:
 	var ms := Time.get_ticks_msec()

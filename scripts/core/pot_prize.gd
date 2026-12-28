@@ -19,6 +19,8 @@ const ITEM_CHARM := "charm"
 const ITEM_MONEY := "money"
 const ITEM_ENERGY := "energy"
 const ITEM_POWERBANK := "powerbank"
+## Nur als Boss-Lohn, nie aus dem Topf.
+const ITEM_PROJECTOR := "projector"
 
 ## Arten der Chancen-Tabelle; TYPE_NUMBER trägt ab Selten auch die Sonderstempel.
 const TYPE_NUMBER := "number"
@@ -108,8 +110,8 @@ static func roll(run: GameRun, worth: int, rng: RandomNumberGenerator = null) ->
 			out.append(roll_piece(run, TIERS[i], rng, room))
 	return out
 
-## Was frei ist: Steckplätze, Projektoren, Energie-Speicher und Speicher-Reihen ohne die liegende Beute und ohne
-## Gewinne und Einsätze laufender Wetten; gehaltene Essenzen und Charms samt diesen.
+## Was frei ist: Steckplätze, Projektoren (ports: noch baubare), Energie-Speicher und Speicher-Reihen ohne die
+## liegende Beute, die ausgelegten Löhne der Etappe und Gewinne und Einsätze laufender Wetten; gehaltene Essenzen und Charms samt diesen.
 ## Ohne Lauf (Tests): alles frei. roll_piece schreibt hinein, was es greift.
 static func room_of(run: GameRun) -> Dictionary:
 	var souls: Array[String] = []
@@ -118,7 +120,8 @@ static func room_of(run: GameRun) -> Dictionary:
 	var projectors := -1
 	var energy := -1
 	var rows := -1
-	var pool := Charm.offerable(Charm.all(), [] as Array[String])
+	var ports := -1
+	var pool := GameRun.unparked(Charm.offerable(Charm.all(), [] as Array[String]))
 	if run != null:
 		souls = run.owned_essence_ids()
 		for charm in run.owned_charms:
@@ -127,8 +130,10 @@ static func room_of(run: GameRun) -> Dictionary:
 		projectors = maxi(0, run.charm_capacity() - run.owned_charms.size())
 		energy = maxi(0, run.energy_cap() - run.energy)
 		rows = maxi(0, ceili(float(GameRun.ENERGY_CAP_LIMIT - run.energy_cap()) / GameRun.ENERGY_ROW))
-		pool = Charm.offerable(Charm.all(), run.pool_essence_ids())
+		ports = GameRun.MAX_PROJECTORS - run.projectors
+		pool = run.offerable_charms()
 		var held: Array[Dictionary] = run.pot.loot.duplicate()
+		held.append_array(run.promised_pieces())
 		for bet in run.active_side_bets:
 			for item: Dictionary in [bet.prize, bet.stake_item]:
 				if not item.is_empty():
@@ -147,7 +152,7 @@ static func room_of(run: GameRun) -> Dictionary:
 				ITEM_POWERBANK:
 					rows = maxi(0, rows - 1)
 	return {"parts": parts, "projectors": projectors, "souls": souls, "charms": charms, "charm_pool": pool,
-		"energy": energy, "rows": rows}
+		"energy": energy, "rows": rows, "ports": ports}
 
 ## Geht diese Art in dieser Stufe gerade? Stempel und Geld immer.
 static func type_open(type: String, tier: int, room: Dictionary) -> bool:
@@ -230,21 +235,36 @@ static func energy_piece(tier: int) -> Dictionary:
 static func powerbank_piece() -> Dictionary:
 	return {"kind": ITEM_POWERBANK, "tier": GameRun.POWERBANK_RARITY, "serial": _next_serial()}
 
+## +1 Charm-Projektor.
+static func projector_piece() -> Dictionary:
+	return {"kind": ITEM_PROJECTOR, "tier": Pack.RARITY_EPIC, "serial": _next_serial()}
+
+## Der Name ohne das Wort der Art, für enge Plätze.
+static func short_name(item: Dictionary) -> String:
+	match String(item.get("kind", "")):
+		ITEM_CHARM:
+			return (item["charm"] as Charm).display_name
+		ITEM_SOUL:
+			return (item["pack"] as Pack).display_name
+	return item_name(item)
+
 ## Name eines Stücks.
 static func item_name(item: Dictionary) -> String:
 	match String(item.get("kind", "")):
 		ITEM_PART:
 			return (item["part"] as ComboPart).display_name
 		ITEM_CHARM:
-			return "Charm %s" % (item["charm"] as Charm).display_name
+			return "Charm %s" % short_name(item)
 		ITEM_SOUL:
-			return "Essenz %s" % (item["pack"] as Pack).display_name
+			return "Essenz %s" % short_name(item)
 		ITEM_MONEY:
 			return "$%d in Chips" % int(item["amount"])
 		ITEM_ENERGY:
 			return "%d Energie" % int(item["amount"])
 		ITEM_POWERBANK:
 			return "Powerbank"
+		ITEM_PROJECTOR:
+			return "Projektor"
 	var pack: Pack = item.get("pack")
 	return pack.display_name if pack != null else ""
 
@@ -275,7 +295,7 @@ static func special_stamp(tier: int, rng: RandomNumberGenerator = null) -> Pack:
 		return Pack.catalyst(key)
 	return Pack.operator_pack(key, rng)
 
-## Ladenpreis eines Stücks in $ (zahlt, wenn ein Modul oder Charm keinen Platz mehr findet).
+## Ladenpreis eines Stücks in $ (zahlt, wenn Modul, Charm oder Projektor keinen Platz mehr finden).
 static func shop_price(item: Dictionary) -> int:
 	match String(item.get("kind", "")):
 		ITEM_PART:
@@ -284,6 +304,8 @@ static func shop_price(item: Dictionary) -> int:
 			return (item["charm"] as Charm).price
 		ITEM_STAMP, ITEM_SOUL:
 			return (item["pack"] as Pack).price
+		ITEM_PROJECTOR:
+			return int(MONEY_AMOUNTS[Pack.RARITY_EPIC])
 	return 0
 
 ## Gleiche Zusammensetzung (Art und Seltenheit je Stück) heißt gleicher Satz.

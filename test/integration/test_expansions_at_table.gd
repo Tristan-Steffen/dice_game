@@ -1,10 +1,16 @@
 extends GutTest
-## Expansions am Tisch: Wahl nach dem Boss, Platzwahl der Firmware, Ansage, Undo/Rollback,
+## Expansions am Tisch: Wahl nach der Etappe, Platzwahl der Firmware, Ansage, Undo/Rollback,
 ## Schritte der Zählung bis zur Summe, Schulden und gedecktes Glas.
+
+const Drive := preload("res://test/stage_drive.gd")
 
 var run: GameRun
 
+func after_each() -> void:
+	ExpansionRig.ENABLED = false
+
 func before_each() -> void:
+	ExpansionRig.ENABLED = true
 	run = GameRun.new_run()
 	run.money = 0
 
@@ -13,10 +19,8 @@ func _s(list: Array) -> Array[int]:
 	out.assign(list)
 	return out
 
-func _win_boss() -> void:
-	run.in_boss_round = true
-	run.boss_paid = false
-	run.grant_boss_reward()
+func _win_stage() -> void:
+	Drive.win(run)
 
 func _choice_view(count: int, firmware := false) -> ExpansionChoiceView:
 	var view := ExpansionChoiceView.new()
@@ -28,7 +32,7 @@ func _choice_view(count: int, firmware := false) -> ExpansionChoiceView:
 	view.open(entries, 280.0, firmware, 1)
 	return view
 
-# --- Wahl nach dem Boss ---
+# --- Wahl nach der Etappe ---
 
 func test_choice_layout_keeps_bodies_and_texts_inside_their_columns() -> void:
 	var lay := ExpansionChoiceView.layout(Vector2(1500, 800), 3, 280.0)
@@ -100,18 +104,18 @@ func test_the_choice_body_shows_the_core_only() -> void:
 	add_child_autofree(field)
 	assert_false(field.core_only, "im Feld trägt sie ihre Plätze")
 
-func test_bosses_offer_two_expansions() -> void:
+func test_a_won_stage_offers_two_expansions() -> void:
 	assert_eq(ExpansionRig.OFFER_COUNT, 2)
-	_win_boss()
+	_win_stage()
 	assert_eq(run.expansion_offers.size(), 2)
 
-func test_the_kicker_names_what_the_boss_gives() -> void:
+func test_the_kicker_names_what_the_stage_gives() -> void:
 	var view := _choice_view(3)
-	assert_eq(view.kicker_text(), "BOSS 1 BESIEGT · WÄHLE EINE EXPANSION")
+	assert_eq(view.kicker_text(), "ETAPPE 1 GEWONNEN · WÄHLE EINE EXPANSION")
 	view.open(view.entries, 280.0, true, 3)
-	assert_eq(view.kicker_text(), "BOSS 3 BESIEGT · WÄHLE EINEN PATCH")
+	assert_eq(view.kicker_text(), "ETAPPE 3 GEWONNEN · WÄHLE EINEN PATCH")
 	view.open(view.entries, 280.0, true, 4)
-	assert_eq(view.kicker_text(), "BOSS 4 BESIEGT · WÄHLE EINE FIRMWARE")
+	assert_eq(view.kicker_text(), "ETAPPE 4 GEWONNEN · WÄHLE EINE FIRMWARE")
 
 func test_choice_picks_then_confirms_once_selected() -> void:
 	var view := _choice_view(3)
@@ -129,7 +133,7 @@ func test_choice_picks_then_confirms_once_selected() -> void:
 	assert_eq(view.text_of(1), Expansion.RULES[Expansion.IDS[1]], "die Regel steht unter der Wabe")
 
 func test_choice_books_first_and_the_field_shows_the_machine() -> void:
-	_win_boss()
+	_win_stage()
 	assert_false(run.expansion_offers.is_empty())
 	var pick := run.expansion_offers[0]
 	var before := run.expansion_field_state()
@@ -184,7 +188,7 @@ func test_call_draft_replaces_one_and_toggles_three() -> void:
 
 func test_call_blocks_until_announced_and_marks_the_chip() -> void:
 	run.rig.add(Expansion.PROGNOSE)
-	run.apply_round_start_charms()
+	Drive.begin(run)
 	assert_true(run.call_pending(), "ohne Ansage fällt der erste Wurf nicht")
 	var draft := RigTable.toggle_call([], DiceScoring.FULL_HOUSE, run.call_needed())
 	assert_true(run.announce(draft))
@@ -200,7 +204,7 @@ func test_call_blocks_until_announced_and_marks_the_chip() -> void:
 func test_autopilot_and_monochrome_mark_by_themselves() -> void:
 	run.rig.add(Expansion.PROGNOSE)
 	run.rig.install(Patch.make(Patch.AUTOPILOT))
-	run.apply_round_start_charms()
+	Drive.begin(run)
 	run.rig_block = 0
 	assert_eq(run.call_needed(), 0, "der Autopilot sagt selbst an")
 	var marks := RigTable.call_marks(run, [])

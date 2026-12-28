@@ -36,9 +36,9 @@ Jedes zeigt 3 Optionen für 1 Wahl (`CardPack.OPTIONS`, `PackChoice.PICKS` in co
 ## Module, Charms, Boss-Konditionen
 - **`ComboPart`**: ein Modul mit `phase` (wann es wirkt), Rarität, `level` (I bis III; ohne Eintrag in `LEVEL_TEXTS` keine Stufen), `secret` (nur Schwarzmarkt), Laufzustand `counter`. `display_name` und `description` rechnen sich aus Grundname und Stufe. Ein NEUES Teil braucht: Fabrik und Eintrag in `all()`, seine Texte je Stufe, seine Zahlen in `ComboPartEffects` (core/), Zeichen und Wert in `ComboPartBody.symbol_mesh` und `value_texts` (table/) und, falls es einen Zustand zeigt, einen Fall in dessen `_write_state`.
 - **`Charm`**: `offerable` hält Charms aus jeder Auslage, deren Essenz man nicht besitzt.
-- **`DealClause`** ist die Boss-Kondition (der Klassenname ist historisch): Name, Zeile und Tags; `boss_ids()` sind die Auslage. Die Wirkung fragt `GameRun` über die id. Die übrigen Werte von `Tier` hält nur noch `BossStamp.tier`.
+- **`DealClause`** ist die Boss-Kondition (der Klassenname ist historisch): Name, Zeile und Tags; `boss_ids()` sind die Auslage. Sie gilt nur für die Hände, die ihr Boss bekommt; die Wirkung rechnet `Stage` (core/) über die id. Die übrigen Werte von `Tier` hält nur noch `BossStamp.tier`.
 
-## Expansions und Patches (Plan `docs/plan_apparate_und_topf.md`)
+## Expansions und Patches, geparkt (Plan `docs/plan_apparate_und_topf.md`)
 - **`Expansion`**: die zehn Maschinen (`IDS`, `NAMES`, `RULES`; zuletzt `ENTLADER`), je `SLOTS` Steckplätze (`null` = leer). Nur Daten; die Regeln rechnet `ExpansionRig` (core/) über die id.
 - **`Patch`**: EIN Katalog `CATALOG` (Expansion, Name, Zahl je Seltenheit `values`, Satz `text` mit `{v}`, `firmware`). `ABOLISHED_BY` nennt, welche gewöhnlichen Patches eine Firmware abschaltet. Seltenheit `Rarity` mit `RARITY_NAMES`/`RARITY_COLORS`, Preise `PRICES` bzw. `FIRMWARE_PRICE`. `glyph_lines(key)` zeichnet Maschinen und Patches aus geraden Strichen (Schlüssel `expansion_<id>` bzw. Patch-id).
 

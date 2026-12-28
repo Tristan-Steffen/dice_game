@@ -8,11 +8,17 @@ const EASY := SideBet.ODDS_EASY
 const MEDIUM := SideBet.ODDS_MEDIUM
 const HARD := SideBet.ODDS_HARD
 
+const Drive := preload("res://test/stage_drive.gd")
+
 var run: GameRun
 
+func after_each() -> void:
+	SideBet.ENABLED = false
+
 func before_each() -> void:
+	SideBet.ENABLED = true
 	run = GameRun.new_run()
-	run.round_goal = 400
+	Drive.begin(run, 1200)
 
 func _rng(seed_value := 3) -> RandomNumberGenerator:
 	var rng := RandomNumberGenerator.new()
@@ -415,7 +421,7 @@ func test_a_loot_stake_is_exactly_that_piece():
 	assert_false(run.can_place_side_bet(twin), "das Stück ist schon verwettet")
 
 func test_a_fumble_leaves_the_stakes_alone():
-	run.leg_fumbles = 9
+	run.priced_fumbles = 9
 	run.pot.gems[1] = 100
 	var item := _loot()
 	var loot_bet := _bet("tinkerer")  # leicht: das Stück kehrt zurück
@@ -441,7 +447,7 @@ func test_a_lost_stake_is_gone():
 		assert_true(run.active_side_bets.is_empty())
 
 func test_the_shares_keep_their_part_of_each_hand():
-	run.round_goal = 100
+	Drive.set_goal(run, 300)
 	var plain := run.pay_hand_gems(300.0, _rng(), 5)
 	assert_eq(int(plain["taxed"]), 0)
 	var fee := _bet("table_fee")
@@ -461,7 +467,7 @@ func test_the_shares_keep_their_part_of_each_hand():
 	PotPrize.MINT_CHANCE = chance
 
 func test_the_share_leaves_the_minted_piece_alone():
-	run.round_goal = 1
+	Drive.set_goal(run, 3)
 	run.place_side_bet(_bet("table_fee"))
 	var chance := PotPrize.MINT_CHANCE
 	PotPrize.MINT_CHANCE = 1.0
@@ -481,27 +487,20 @@ func test_running_bets_count_as_taken_room():
 	assert_eq(int(room["projectors"]), free - 2, "Gewinn und Einsatz")
 	assert_true((room["charms"] as Array).has(charm.id))
 
-func test_no_bets_right_after_the_boss():
-	assert_true(run.side_bets_open())
-	run.in_boss_round = true
-	run.boss_paid = false
-	assert_true(run.side_bets_open(), "die Boss-Runde selbst nimmt Wetten")
-	run.grant_boss_reward(_rng())
-	assert_false(run.side_bets_open(), "im Laden nach dem Boss nicht")
+func test_parked_bets_never_show_nor_stand():
 	run.pot.gems[1000] = 1
+	assert_true(run.can_place_side_bet(_clean()))
+	SideBet.ENABLED = false
+	assert_false(run.side_bets_open())
 	assert_false(run.can_place_side_bet(_clean()))
-	run.take_pot()
-	run.advance_round()
-	assert_true(run.side_bets_open(), "die neue Etappe öffnet sie wieder")
+	assert_true(_roll().is_empty())
 
 func test_a_boss_round_win_goes_straight_to_the_player():
-	run.in_boss_round = true
-	run.boss_paid = false
 	run.pot.gems[100] = 1
 	var bet := _clean()
 	run.place_side_bet(bet)
 	run.resolve_side_bets(WIN)
-	run.grant_boss_reward(_rng())
+	Drive.win(run, 1, _rng())
 	var r := run.take_pot()
 	assert_true((r["loot"] as Array).has(bet.prize))
 	assert_gte(run.money, int(bet.prize["amount"]))

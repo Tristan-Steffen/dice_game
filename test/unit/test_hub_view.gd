@@ -193,7 +193,7 @@ func test_debug_menu_toggles_and_closes_the_settings_menu() -> void:
 func test_debug_entries_emit_their_action_and_close_the_menu() -> void:
 	watch_signals(hub)
 	var wanted := {
-		"Runde gewinnen": "debug_win_round_requested",
+		"Etappe gewinnen": "debug_win_round_requested",
 	}
 	for label: String in wanted:
 		hub.debug_button.pressed.emit()

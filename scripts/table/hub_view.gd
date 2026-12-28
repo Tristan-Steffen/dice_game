@@ -13,6 +13,8 @@ signal settings_pressed
 signal new_game_requested
 signal menu_requested
 signal debug_win_round_requested
+signal debug_fill_bar_requested
+signal debug_call_requested
 signal debug_money_requested
 signal debug_energy_requested
 signal debug_energy_cap_requested
@@ -32,88 +34,30 @@ const FRAME_COLOR := Color("#8be9fd")
 const FRAME_BG := Color("#1a1836aa")
 const TITLE_COLOR := Color("#ff79c6")
 const TEXT_COLOR := Color(1.35, 1.35, 1.3)  # überhelles Weiß (Glow)
-const ENERGY_COLOR := CasinoStyle.ENERGY
+const ENERGY_COLOR := Color("#cf9bff")  # das Violett der Energie, gedämpft: überhell bliche die Schrift aus
 
-## Signaturfarbe je Fortschrittsstufe (1..10): der ganze Hub wechselt Rahmen- und
-## Hintergrund-Farbe, damit die Stufe schon aus der Ferne ablesbar ist. Kühl über
-## warm bis zur überhellen Krone der letzten Stufe (blüht).
-const TIER_COLORS := [
-	Color("#6478a8"),  # 1 Schiefer
-	Color("#8be9fd"),  # 2 Cyan
-	Color("#2dd4bf"),  # 3 Türkis
-	Color("#50fa7b"),  # 4 Grün
-	Color("#b6f24a"),  # 5 Limette
-	Color("#ffd319"),  # 6 Gold
-	Color("#ff9e3d"),  # 7 Bernstein
-	Color("#ff79c6"),  # 8 Rosa
-	Color("#b06bff"),  # 9 Violett
-	Color("#ffe6a0"),  # 10 Weißgold (wird überhell)
-]
-
-var round_label: Label
 var money_label: Label
 ## Mit Schulden klein unter dem Geld: der Rahmen, ohne die Kopfzeile zu verschieben.
 var credit_label: Label
-## Energie-Börse (N/Deckel) hinter dem gezeichneten Blitz.
+## Energie-Börse („6 / 20 Energie“).
 var energy_label: Label
-var energy_bolt: HubGlyph
 var lexikon_button: Button
-var _tier := 1
-var _tier_shown := 0  # 0 = noch nie angewandt
 
-## Die Bühne der Startseite ist EINE Seite: oben die laufende Runde, darunter links die
-## Etappe und rechts die Boss-Leiste des Laufs, am Fuß die Laufwerte.
-var roadmap_stage: Control
-var round_hero: RoundHeroView
-var hand_band: Control
+## Die Heimseite: Etappe, Hauptzeile, vier Zahlen, drei Bosse.
+var home: StageHomeView
 var header: HBoxContainer
+var footer: HBoxContainer
+## Liegt ein Wurf, stehen Matrix und Fumble-Risiko auf dem Platz der Boss-Karten.
 var reroll_panel: RerollPanelView
 var reroll_risk: RerollPanelView
-## Die Bosse des Laufs: geschafft, laufend, kommend, samt Lohn des nächsten.
-var boss_track: BossTrack
-var leg_strip: LegStripView
-var strip_title: Label
-var values_grid: RunValuesGrid
-var values_note: Label
-var _strip_state: Dictionary = {}
-## Der BESTAND (Charms, Expansions) über der Bühne, solange an der Theke danach gefragt ist.
+## Der BESTAND (Charms, Expansions) über der Seite, solange an der Theke danach gefragt ist.
 var loadout: LoadoutView
-## Maße der Bühne in u.
-const HERO_UNITS := 27.0
-const MARGIN_SIDE_UNITS := 2.5
-const MARGIN_TOP_UNITS := 1.2
-## Höhe der Kopfzeile im Band (Geld und Energie stehen auf u * 4).
-const HEADER_UNITS := 5.0
-const LADDER_SHARE := 0.6
-const COLUMN_GAP_UNITS := 2.2
-const SECTION_GAP_UNITS := 1.6
-const CAPTION_UNITS := 1.9
-const VALUE_COLUMNS := 4
-const CARD_BG := Color(0.07, 0.065, 0.16, 0.85)
-# Vier Runden und der Boss heißen ETAPPE; „Block“ meint die sechs Würfel einer Hand.
-const HEADER_TEXT := "Etappe %d · Runde %d"
-## Boss-Runde und Angebot heißen gleich kurz; was gilt, sagt die Zeile darunter.
-const HEADER_BOSS_TEXT := "Etappe %d · Boss"
-const HEADER_WAIT_TEXT := "Etappe %d · Boss"
-const STRIP_TITLE := "Etappe %d · Punkte gegen den Blind"
-## Die Boss-Leiste: Anteil der Spaltenhöhe.
-const BOSS_TRACK_SHARE := 0.62
-const VALUES_NOTE := "Deine Laufwerte stehen hier nach der ersten Runde."
-const BOSS_COLOR := Color("#ff3b3b")
-## Hinweis-Karte der Klausel-Zeilen und der Laufwerte (Hover).
-var marker_hint: HintCard
-
-var info_page: Control  # Alias auf roadmap_stage (Rückwärts-Bezug)
-
-## Laufwerte (Schlüssel und Farben; die Einträge reicht scene_root als Liste).
-const STAT_AVERAGE := "average"
-const STAT_TREND := "trend"
-const STAT_FUMBLES := "fumbles"
-const STAT_BEST := "best"
-const AVERAGE_TITLE := "Dein Schnitt"
-const TREND_TITLE := "Wettlauf"
-const STAT_COLORS := {STAT_AVERAGE: Color("#7fe0c8"), STAT_TREND: Color("#b8b0ff"),
-	STAT_FUMBLES: Color("#ff8c42"), STAT_BEST: Color("#ecebff")}
+var _loadout_wide := INF
+const MONEY_UNITS := 5.5
+const ENERGY_UNITS := 4.4
+const ENERGY_TEXT := "%d / %d Energie"
+## Breite der Neuwurf-Matrix neben der Risiko-Leiste.
+const REROLL_SHARE := 0.58
 
 ## Einstellungen-Knopf unten rechts auf der Home-Seite (blendet mit ihr aus).
 var settings_button: Button
@@ -127,7 +71,7 @@ var _test_engravings_button: Button
 var _menu_u := 1.0  # Breiteneinheit, für die Neupositionierung gemerkt
 
 ## Der Home-Inhalt - sichtbar nur, solange keine Seite offen ist.
-var content_root: MarginContainer
+var content_root: Control
 
 var _pages: Array[Control] = []
 var _suppressed: Array[Control] = []  # verdrängte Seiten (LIFO), kehren zurück
@@ -138,8 +82,7 @@ var _built := false
 
 var _frame_style: StyleBoxFlat
 var _frame_tween: Tween
-## Rahmen-Grundzustand je Fortschrittsstufe: flash_frame/Gold-Ladung kehren HIERHIN
-## zurück (nicht zum Stufe-1-Neon), damit die Stufe am Rahmen sichtbar bleibt.
+## Rahmen-Grundzustand: flash_frame und die Gold-Ladung kehren hierhin zurück.
 var _frame_base_color := FRAME_COLOR
 var _frame_bg := FRAME_BG
 var _frame_base_width_u := 0.3
@@ -177,39 +120,26 @@ func layout() -> void:
 	_frame_style = style
 	_set_frame_width(maxi(2, int(u * 0.3)))
 
-	var margin := MarginContainer.new()
-	margin.name = "Margin"
-	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", int(u * MARGIN_SIDE_UNITS))
-	margin.add_theme_constant_override("margin_right", int(u * MARGIN_SIDE_UNITS))
-	margin.add_theme_constant_override("margin_top", int(u * MARGIN_TOP_UNITS))
-	margin.add_theme_constant_override("margin_bottom", int(u * 3.5))
-	add_child(margin)
-	content_root = margin
+	content_root = Control.new()
+	content_root.name = "Home"
+	content_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	content_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(content_root)
+	home = StageHomeView.new()
+	home.name = "StageHome"
+	home.set_anchors_preset(Control.PRESET_FULL_RECT)
+	content_root.add_child(home)
 
-	var column := VBoxContainer.new()
-	column.name = "Column"
-	column.add_theme_constant_override("separation", int(u * 2.2))
-	margin.add_child(column)
-
-	# Das HAND-BAND steht zuoberst: von der Grube aus liest man Kondition und Neuwurf-Auskunft.
-	hand_band = Control.new()
-	hand_band.name = "HandBand"
-	hand_band.custom_minimum_size.y = u * HERO_UNITS
-	hand_band.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	column.add_child(hand_band)
-	hand_band.resized.connect(_layout_band)
-
-	# Kopfzeile im Band rechts neben der Neuwurf-Auskunft: links Geld und Energie, rechts Etappe und Runde.
+	# Kopf: Geld und Energie, rechts daneben malt die Seite die Etappe.
 	header = HBoxContainer.new()
 	header.name = "Header"
 	header.add_theme_constant_override("separation", int(u * 1.2))
 	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hand_band.add_child(header)
-	money_label = CasinoStyle.label("$0", u * 4.0, CasinoStyle.MONEY, HORIZONTAL_ALIGNMENT_LEFT)
+	content_root.add_child(header)
+	money_label = CasinoStyle.label("$0", u * MONEY_UNITS, CasinoStyle.MONEY, HORIZONTAL_ALIGNMENT_LEFT)
 	money_label.name = "MoneyLabel"
 	header.add_child(money_label)
-	credit_label = CasinoStyle.label("", u * 1.7, CasinoStyle.RED, HORIZONTAL_ALIGNMENT_LEFT)
+	credit_label = CasinoStyle.label("", u * 1.9, CasinoStyle.RED, HORIZONTAL_ALIGNMENT_LEFT)
 	credit_label.name = "CreditLabel"
 	credit_label.visible = false
 	# Der Schuldrahmen steht klein auf der Grundlinie gleich hinter dem Geld.
@@ -217,40 +147,34 @@ func layout() -> void:
 	credit_label.size_flags_vertical = Control.SIZE_FILL
 	header.add_child(credit_label)
 	var gap := Control.new()
-	gap.custom_minimum_size.x = u * 1.2
+	gap.custom_minimum_size.x = u * 2.0
 	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	header.add_child(gap)
-	energy_bolt = HubGlyph.new(HubGlyph.BOLT, ENERGY_COLOR)
-	energy_bolt.name = "EnergyBolt"
-	energy_bolt.custom_minimum_size = Vector2(u * 2.4, u * 4.0)
-	header.add_child(energy_bolt)
-	energy_label = CasinoStyle.label("0/0", u * 4.0, ENERGY_COLOR, HORIZONTAL_ALIGNMENT_LEFT)
+	energy_label = CasinoStyle.label(ENERGY_TEXT % [0, 0], u * ENERGY_UNITS, ENERGY_COLOR, HORIZONTAL_ALIGNMENT_LEFT)
 	energy_label.name = "EnergyLabel"
 	header.add_child(energy_label)
-	round_label = CasinoStyle.label(HEADER_TEXT % [1, 1], u * 2.8, CasinoStyle.CARD_TEXT,
-		HORIZONTAL_ALIGNMENT_RIGHT)
-	round_label.clip_text = true
-	round_label.name = "RoundLabel"
-	round_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	round_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	header.add_child(round_label)
 
-	# Die Bühne: laufende Runde, Leiter, Boss-Prämie, Laufwerte.
-	roadmap_stage = Control.new()
-	roadmap_stage.name = "RimStage"
-	roadmap_stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	roadmap_stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	roadmap_stage.clip_contents = false
-	column.add_child(roadmap_stage)
-	info_page = roadmap_stage
-	roadmap_stage.resized.connect(_on_stage_resized)
-	_build_rim_stage(u)
+	reroll_panel = RerollPanelView.new()
+	reroll_panel.name = "RerollPanel"
+	reroll_panel.unit_px = u
+	reroll_panel.visible = false
+	content_root.add_child(reroll_panel)
+	reroll_risk = RerollPanelView.new()
+	reroll_risk.name = "RerollRisk"
+	reroll_risk.unit_px = u
+	reroll_risk.risk_only = true
+	reroll_risk.visible = false
+	content_root.add_child(reroll_risk)
+	loadout = LoadoutView.new()
+	loadout.name = "Bestand"
+	loadout.unit_px = u
+	content_root.add_child(loadout)
 
 	# Fußzeile: kleine Stahl-Knöpfe.
-	var footer := HBoxContainer.new()
+	footer = HBoxContainer.new()
 	footer.name = "Footer"
 	footer.add_theme_constant_override("separation", int(u * 1.2))
-	column.add_child(footer)
+	content_root.add_child(footer)
 	lexikon_button = make_steel_button(footer, "LexikonButton", "Lexikon", HubGlyph.BOOK, u)
 	lexikon_button.pressed.connect(func() -> void: lexikon_requested.emit())
 	footer.add_child(_make_h_spacer())
@@ -259,6 +183,9 @@ func layout() -> void:
 	debug_button.visible = OS.is_debug_build()  # im Export kein Debug-Knopf
 	settings_button = make_steel_button(footer, "SettingsButton", "Menü", HubGlyph.MENU, u)
 	settings_button.pressed.connect(_toggle_settings_menu)
+
+	content_root.resized.connect(_layout_home)
+	_layout_home()
 
 	_menu_u = u
 	_build_settings_menu(u)
@@ -351,8 +278,12 @@ func _build_settings_menu(u: float) -> void:
 func _build_debug_menu(u: float) -> void:
 	var box := _make_popup("DebugMenu", u)
 	debug_menu = box.get_parent()
-	_make_menu_button(box, "Runde gewinnen", CasinoStyle.BLUE, CasinoStyle.BLUE_DARK,
+	_make_menu_button(box, "Etappe gewinnen", CasinoStyle.BLUE, CasinoStyle.BLUE_DARK,
 		u, debug_win_round_requested.emit)
+	_make_menu_button(box, "Balken füllen", CasinoStyle.BLUE, CasinoStyle.BLUE_DARK,
+		u, debug_fill_bar_requested.emit, true)
+	_make_menu_button(box, "Bosse rufen", CasinoStyle.RED, CasinoStyle.RED_DARK,
+		u, debug_call_requested.emit)
 	_make_menu_button(box, "+100$", CasinoStyle.GREEN, CasinoStyle.GREEN_DARK,
 		u, debug_money_requested.emit, true)
 	# Der Speicherdeckel bleibt in Kraft.
@@ -636,11 +567,16 @@ func _pop_suppressed() -> Control:
 			return candidate
 	return null
 
-## Kopfzeile des Laufs aus GameRun.leg_state(): "Etappe e · Runde r", dazu das Geld (Schulden rot, der Rahmen klein dahinter).
-func set_run_info(leg: Dictionary, money: int, credit := 0) -> void:
+## Der Stand der Etappe (GameRun.stage_state()), dazu die Vorschau des Balkens oder die Auskunft zum Lohn
+## unter dem Zeiger.
+func set_stage_state(state: Dictionary, preview := {}, hovered := -1, peek := {}) -> void:
+	if _built:
+		home.set_state(state, preview, hovered, peek)
+
+## Das Geld (Schulden rot, der Rahmen klein dahinter).
+func set_money(money: int, credit := 0) -> void:
 	if not _built:
 		return
-	round_label.text = header_text(leg)
 	money_label.text = money_text(money)
 	money_label.modulate = CasinoStyle.RED if money < 0 else CasinoStyle.MONEY
 	credit_label.text = CREDIT_TEXT % credit
@@ -654,18 +590,10 @@ static func money_text(money: int, credit := 0) -> String:
 		return "$%d" % money
 	return ("−$%d / −$%d" % [-money, credit]) if credit > 0 else "−$%d" % -money
 
-static func header_text(leg: Dictionary) -> String:
-	var number := int(leg.get("leg", 1))
-	if bool(leg.get("boss_round", false)):
-		return HEADER_BOSS_TEXT % number
-	if bool(leg.get("boss_pending", false)):
-		return HEADER_WAIT_TEXT % number
-	return HEADER_TEXT % [number, int(leg.get("leg_round", 1))]
-
 ## Stand der Energie-Börse; scene_root treibt sie, der Hub kennt keinen GameRun.
 func set_energy_display(energy: int, cap: int) -> void:
 	if _built and energy_label != null:
-		energy_label.text = "%d/%d" % [energy, cap]
+		energy_label.text = ENERGY_TEXT % [energy, cap]
 
 ## Kurzer Pop der Börse - eine Energie ist eben eingetroffen.
 func pulse_energy() -> void:
@@ -678,233 +606,58 @@ func pulse_energy() -> void:
 	tween.tween_property(energy_label, "scale", Vector2.ONE, 0.22) \
 		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
-## Setzt die Fortschrittsstufe: Rahmen-Stufe (dicker + eine Spur goldener je Stufe).
-func set_progress_tier(tier: int) -> void:
-	if not _built or tier == _tier_shown:
-		return
-	_tier = tier
-	_tier_shown = tier
-	_apply_frame_tier()
+# --- Die Heimseite -------------------------------------------------------------
 
-## Voller Re-Skin des Hubs aus der Stufe: Rahmenfarbe = Signaturfarbe der Stufe,
-## Rahmen dicker, Hintergrund leicht in die Farbe getönt (Fern-Erkennung).
-## Höchststufe blüht überhell (Krone).
-func _apply_frame_tier() -> void:
-	if _frame_style == null:
-		return
-	var last := TIER_COLORS.size() - 1
-	var tier: Color = TIER_COLORS[clampi(_tier - 1, 0, last)]
-	if _tier > last:  # letzte Stufe: überheller Rahmen (Bloom = Krone)
-		tier = Color(tier.r * 1.7, tier.g * 1.6, tier.b * 1.25)
-	_frame_base_color = tier
-	var t := clampf(float(_tier - 1) / float(maxi(1, last)), 0.0, 1.0)
-	_frame_base_width_u = 0.3 + t * 0.5
-	# Panel-Hintergrund eine Spur in die Tier-Farbe (dezent, damit Text lesbar bleibt).
-	_frame_bg = FRAME_BG.lerp(Color(tier.r, tier.g, tier.b, FRAME_BG.a), 0.16)
-	if _charge <= 0.0:  # nicht mitten in einer Gold-Ladung übermalen
-		_frame_style.border_color = _frame_base_color
-		_frame_style.bg_color = _frame_bg
-		_set_frame_width(maxi(2, int((size.x / 100.0) * _frame_base_width_u)))
-
-# --- Die Bühne: laufende Runde, Leiter, Boss-Prämie, Laufwerte ----------------
-
-## Setzt Etappe, laufende Runde und Boss-Leiste: GameRun.leg_state() samt "stops"
-## (LegStripView.leg_stops).
-func set_leg_state(view_state: Dictionary) -> void:
-	if not _built or leg_strip == null:
-		return
-	_strip_state = view_state
-	leg_strip.set_state(view_state)
-	round_hero.set_state(view_state)
-	boss_track.set_state(view_state)
-	strip_title.text = STRIP_TITLE % int(view_state.get("leg", 1))
-
-## Punkte der laufenden Runde: die Säule der Etappen-Leiste.
-func set_round_progress(points: float) -> void:
-	if _built and leg_strip != null:
-		leg_strip.set_progress(points)
-
-## Das Rad über den Laufwerten rollt sie (true = verbraucht).
-func wheel_at(pixel: Vector2, up: bool) -> bool:
-	if not _built or content_root == null or not content_root.visible:
-		return false
-	if values_grid != null and values_grid.visible and values_grid.get_global_rect().has_point(pixel):
-		values_grid.scroll_by(-1.0 if up else 1.0)
-		return true
-	return false
-
-## Die Laufwerte als Liste {key, title, text, sub, color, hint}; ohne Eintrag steht ein Hinweis.
-func set_run_values(values: Array) -> void:
-	if _built and values_grid != null:
-		values_grid.set_values(values)
-		values_note.visible = values.is_empty()
-
-func _build_rim_stage(u: float) -> void:
-	round_hero = RoundHeroView.new()
-	round_hero.name = "RoundHero"
-	round_hero.unit_px = u
-	round_hero.clause_hovered.connect(_show_hint)
-	round_hero.clause_left.connect(_hide_marker_hint)
-	hand_band.add_child(round_hero)
-	reroll_panel = RerollPanelView.new()
-	reroll_panel.name = "RerollPanel"
-	reroll_panel.unit_px = u
-	reroll_panel.visible = false
-	hand_band.add_child(reroll_panel)
-	reroll_risk = RerollPanelView.new()
-	reroll_risk.name = "RerollRisk"
-	reroll_risk.unit_px = u
-	reroll_risk.risk_only = true
-	reroll_risk.visible = false
-	hand_band.add_child(reroll_risk)
-	hand_band.move_child(header, -1)  # über der Karte der Runde
-	round_hero.head_room = u * HEADER_UNITS
-	_layout_band()
-	strip_title = CasinoStyle.label(STRIP_TITLE % 1, u * CAPTION_UNITS, CasinoStyle.CARD_MUTED)
-	strip_title.name = "StripTitle"
-	strip_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	roadmap_stage.add_child(strip_title)
-	leg_strip = LegStripView.new()
-	leg_strip.name = "LegStrip"
-	leg_strip.unit_px = u
-	roadmap_stage.add_child(leg_strip)
-	boss_track = BossTrack.new()
-	boss_track.name = "BossTrack"
-	boss_track.unit_px = u
-	roadmap_stage.add_child(boss_track)
-	values_note = CasinoStyle.label(VALUES_NOTE, u * CAPTION_UNITS, CasinoStyle.CARD_MUTED, HORIZONTAL_ALIGNMENT_CENTER)
-	values_note.name = "ValuesNote"
-	values_note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	roadmap_stage.add_child(values_note)
-	values_grid = RunValuesGrid.new()
-	values_grid.name = "RunValues"
-	values_grid.unit_px = u
-	values_grid.columns = VALUE_COLUMNS
-	values_grid.tile_hovered.connect(func(tile: Control, title: String, hint: String, color: Color) -> void:
-		_show_hint(tile, title, hint, color))
-	values_grid.tile_left.connect(_hide_marker_hint)
-	roadmap_stage.add_child(values_grid)
-	loadout = LoadoutView.new()
-	loadout.name = "Bestand"
-	loadout.unit_px = u
-	roadmap_stage.add_child(loadout)
-	_build_marker_hint(u)  # zuletzt: der Hinweis liegt über allem
-
-## Zeigt den Bestand statt der Bühne (leer = Bühne); wide = so viel Breite sieht der Spieler gerade.
-## Geld, Energie und Hand-Band bleiben stehen.
+## Zeigt den Bestand statt der Seite (leer = Seite); wide = so viel Breite sieht der Spieler gerade.
+## Geld, Energie und Etappe bleiben stehen.
 func set_loadout(data: Dictionary, wide := INF) -> void:
-	if not _built or loadout == null:
+	if not _built:
 		return
-	loadout.size = Vector2(clampf(wide, size.x * 0.35, roadmap_stage.size.x), roadmap_stage.size.y)
+	_loadout_wide = wide
+	_layout_home()  # der Bestand baut sich nach seiner Größe
 	loadout.seat(data)
-	var veil := 0.0 if loadout.visible else 1.0
-	for part: CanvasItem in [leg_strip, boss_track, values_grid]:
-		part.modulate.a = veil
-	for text: CanvasItem in [strip_title, values_note]:  # ihre Schriftfarbe steckt in modulate
-		text.self_modulate.a = veil
+	_layout_home()
 
-## Setzt die wirkenden Boss-Konditionen (GameRun.active_clause_sides) als Zeilen.
-func set_clause_rows(sides: Array[Dictionary]) -> void:
-	if not _built or round_hero == null:
-		return
-	_hide_marker_hint()  # die gehoverte Zeile wird gleich freigegeben
-	round_hero.set_sides(sides)
+## Der Platz des Bestands in Display-Pixeln.
+func loadout_area() -> Rect2:
+	var rect: Rect2 = StageHomeView.layout(home.size)["stage"]
+	rect.position += home.get_global_rect().position
+	return rect
 
-## Abrechnung: die Klausel-Zeilen wischen fort. Liefert die Dauer, damit der Aufrufer
-## den Shop erst danach öffnet.
-func sweep_clause_rows() -> float:
-	if round_hero == null:
-		return 0.0
-	_hide_marker_hint()
-	return round_hero.sweep()
-
-## Die Neuwurf-Auskunft (RerollPanelView.set_state); leer = kein Wurf liegt, der Stand kehrt zurück.
+## Die Neuwurf-Auskunft (RerollPanelView.set_state); leer = kein Wurf liegt, die Boss-Karten kehren zurück.
 func set_reroll(state: Dictionary) -> void:
-	if not _built or reroll_panel == null:
+	if not _built:
 		return
 	var live := not state.is_empty()
 	if live:
 		reroll_panel.set_state(state)
 		reroll_risk.set_state(state)
-	if reroll_panel.visible != live:
-		reroll_panel.visible = live
-		reroll_risk.visible = live
-		_layout_band()
+	reroll_panel.visible = live
+	reroll_risk.visible = live
+	_layout_home()
 
-func _layout_band() -> void:
-	if hand_band == null or round_hero == null:
-		return
-	# Ohne Wurf trägt die Karte der Runde das ganze Band, sonst steht links die Neuwurf-Auskunft.
-	_place(round_hero, Rect2(Vector2.ZERO, hand_band.size))
-	round_hero.set_left_share(RoundHeroView.LEFT_SHARE if reroll_panel.visible else 0.0)
-	var left := Rect2(0.0, 0.0, hand_band.size.x * RoundHeroView.LEFT_SHARE
-		- round_hero.unit_px * RoundHeroView.PAD_UNITS * 0.25, hand_band.size.y)
-	_place(reroll_panel, left)
-	var pad := round_hero.unit_px * RoundHeroView.PAD_UNITS
-	var x := round_hero.card_left() + pad * 0.5
-	var head := round_hero.unit_px * HEADER_UNITS
-	_place(header, Rect2(x, pad * 0.6, hand_band.size.x - x - pad, head))
-	# Liegt ein Wurf, steht das Fumble-Risiko unter Geld und Energie, die Konditionen rücken hinab.
-	var risk_h := round_hero.unit_px * RerollPanelView.RISK_UNITS if reroll_risk.visible else 0.0
-	if reroll_risk.visible:
-		var below := maxf(pad * 0.6 + head, header.position.y + header.size.y) + round_hero.unit_px * 0.4
-		_place(reroll_risk, Rect2(x, below, hand_band.size.x - x - pad, risk_h))
-		risk_h = below + risk_h - pad
-	round_hero.set_head_room(maxf(head, risk_h))
-
-## Hinweis-Karte für Klausel-Zeilen und Laufwerte.
-func _build_marker_hint(u: float) -> void:
-	marker_hint = HintCard.new(u)
-	marker_hint.name = "MarkerHint"
-	roadmap_stage.add_child(marker_hint)
-
-func _show_hint(anchor_control: Control, title: String, body: String, accent: Color) -> void:
-	if marker_hint == null:
-		return
+## EIN Schreiber für alles, was auf der Seite liegt.
+func _layout_home() -> void:
 	var u := size.x / 100.0
-	marker_hint.show_for(anchor_control, roadmap_stage, title, body, accent, u * 1.2)
-
-func _hide_marker_hint() -> void:
-	if marker_hint != null:
-		marker_hint.hide_card()
-
-func _on_stage_resized() -> void:
-	_layout_stage()
-
-## Rechtecke der Bühne (Bühnen-Koordinaten): strip_title, strip, bosses, grid.
-func stage_rects() -> Dictionary:
-	var s := roadmap_stage.size
-	var u := size.x / 100.0
-	var gap := u * SECTION_GAP_UNITS
-	var rects := {}
-	var grid_h := u * RunValuesGrid.TILE_HEIGHT_UNITS
-	rects["grid"] = Rect2(0.0, s.y - grid_h, s.x, grid_h)
-	var top := 0.0
-	var mid_h := maxf(s.y - grid_h - gap - top, 1.0)
-	var col_gap := u * COLUMN_GAP_UNITS
-	var ladder_w := (s.x - col_gap) * LADDER_SHARE
-	var caption_h := u * CAPTION_UNITS * 1.6
-	rects["strip_title"] = Rect2(0.0, top, ladder_w, caption_h)
-	rects["strip"] = Rect2(0.0, top + caption_h, ladder_w, maxf(mid_h - caption_h, 1.0))
-	rects["bosses"] = Rect2(ladder_w + col_gap, top, maxf(s.x - ladder_w - col_gap, 1.0),
-		mid_h * BOSS_TRACK_SHARE)
-	return rects
-
-## Stellt alles auf der Bühne nach stage_rects.
-func _layout_stage() -> void:
-	var s := roadmap_stage.size
-	if s.x < 40.0 or s.y < 40.0 or leg_strip == null:
-		return
-	var r := stage_rects()
-	_place(strip_title, r["strip_title"])
-	_place(leg_strip, r["strip"])
-	_place(boss_track, r["bosses"])
-	_place(values_grid, r["grid"])
-	_place(values_note, r["grid"])
+	var rects := StageHomeView.layout(content_root.size)
+	_place(header, rects["head"])
+	var foot: Rect2 = rects["foot"]
+	var high := footer.get_combined_minimum_size().y
+	_place(footer, Rect2(foot.position.x, foot.get_center().y - high * 0.5, foot.size.x, high))
+	var bosses: Rect2 = rects["bosses"]
+	var split := bosses.size.x * REROLL_SHARE
+	_place(reroll_panel, Rect2(bosses.position, Vector2(split, bosses.size.y)))
+	_place(reroll_risk, Rect2(bosses.position.x + split + u, bosses.position.y, bosses.size.x - split - u,
+		u * RerollPanelView.RISK_UNITS))
+	var stage: Rect2 = rects["stage"]
+	_place(loadout, Rect2(stage.position, Vector2(clampf(_loadout_wide, size.x * 0.35, stage.size.x), stage.size.y)))
+	var over := loadout.visible
+	home.veiled = over
+	home.bosses_hidden = reroll_panel.visible
+	for panel: CanvasItem in [reroll_panel, reroll_risk]:
+		panel.modulate.a = 0.0 if over else 1.0
 
 func _place(control: Control, rect: Rect2) -> void:
-	if control == null:
-		return
 	control.position = rect.position
 	control.size = rect.size
 
@@ -971,88 +724,3 @@ class HubGlyph extends Control:
 				draw_circle(_p(0.5, 0.68), minf(size.x, size.y) * 0.06, tint)
 			CHECK:
 				_path([Vector2(0.14, 0.52), Vector2(0.4, 0.78), Vector2(0.88, 0.22)])
-
-## Die BOSSE des Laufs als Leiste: geschaffte gefüllt, der nächste pulsiert, darunter sein Lohn.
-class BossTrack extends Control:
-	const TITLE := "Boss %d von %d"
-	const WON := "Lauf gewonnen"
-	const ENDLESS := "Endlos · Boss %d"
-	var unit_px := 8.0
-	var state: Dictionary = {}
-	var _time := 0.0
-
-	func _init() -> void:
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-
-	func set_state(view_state: Dictionary) -> void:
-		state = view_state
-		queue_redraw()
-
-	## Der Boss, um den es geht (1..count).
-	func current() -> int:
-		if bool(state.get("endless", false)):
-			return int(state.get("bosses_beaten", 0)) + 1
-		return mini(int(state.get("bosses_beaten", 0)) + 1, int(state.get("boss_count", GameRun.BOSS_COUNT)))
-
-	static func reward_of(boss: int) -> String:
-		return GameRun.boss_reward_name(boss)
-
-	func title_text() -> String:
-		if bool(state.get("won", false)):
-			return WON
-		if bool(state.get("endless", false)):
-			return ENDLESS % current()
-		return TITLE % [current(), int(state.get("boss_count", GameRun.BOSS_COUNT))]
-
-	## "Lohn: Expansion · Boss zahlt 225 Gems".
-	func reward_text() -> String:
-		if bool(state.get("won", false)):
-			return ""
-		var gems := int(state.get("boss_gems", 0))
-		if gems <= 0:
-			return "Lohn: %s" % reward_of(current())
-		return "Lohn: %s · Boss zahlt %s Gems" % [reward_of(current()), PotReadoutView.group_digits(gems)]
-
-	func _process(delta: float) -> void:
-		_time += minf(delta, 0.05)
-		if is_visible_in_tree():
-			queue_redraw()
-
-	func _draw() -> void:
-		if size.x < 20.0 or size.y < 20.0:
-			return
-		var u := unit_px
-		var font := get_theme_default_font()
-		var box := StyleBoxFlat.new()
-		box.bg_color = Color(0.07, 0.065, 0.16, 0.6)
-		box.set_corner_radius_all(int(u * 0.8))
-		draw_style_box(box, Rect2(Vector2.ZERO, size))
-		var count := int(state.get("boss_count", GameRun.BOSS_COUNT))
-		var beaten := int(state.get("bosses_beaten", 0))
-		var head_h := u * 3.4
-		_text(Rect2(u, u * 0.6, size.x - u * 2.0, head_h), title_text(), u * 2.4, CasinoStyle.BOSS_COLOR, font)
-		var row_y := u * 0.6 + head_h + (size.y - head_h - u * 6.0) * 0.5
-		var step := (size.x - u * 4.0) / float(maxi(count, 1))
-		var radius := minf(step * 0.32, u * 2.6)
-		for i in count:
-			var center := Vector2(u * 2.0 + step * (float(i) + 0.5), row_y)
-			var tint := CasinoStyle.BOSS_COLOR
-			if i < beaten:
-				draw_circle(center, radius, Color(tint, 0.85))
-			else:
-				var now := i == beaten
-				var alpha := 0.65 + 0.3 * sin(_time * 3.0) if now else 0.3
-				draw_arc(center, radius, 0.0, TAU, 32, Color(tint, alpha), maxf(1.5, u * (0.4 if now else 0.25)), true)
-			_text(Rect2(center.x - radius, center.y - radius, radius * 2.0, radius * 2.0), str(i + 1),
-				radius * 1.1, CasinoStyle.CARD_TEXT if i < beaten else Color(CasinoStyle.CARD_TEXT, 0.7), font)
-		_text(Rect2(u, size.y - u * 4.2, size.x - u * 2.0, u * 3.4), reward_text(), u * 2.0,
-			CasinoStyle.CARD_MUTED, font)
-
-	func _text(rect: Rect2, text: String, max_size: float, color: Color, font: Font) -> void:
-		if font == null or text == "":
-			return
-		var font_size := maxi(6, int(max_size))
-		while font_size > 6 and font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > rect.size.x:
-			font_size -= 1
-		var y := rect.position.y + (rect.size.y - font.get_height(font_size)) * 0.5 + font.get_ascent(font_size)
-		draw_string(font, Vector2(rect.position.x, y), text, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, font_size, color)

@@ -1,18 +1,15 @@
 extends RefCounted
 ## EIN simulierter Lauf: nur core/ und data/, der Bot entscheidet jede Frage. Reihenfolge wie
-## scene_root: begin_round → (Boss-Angebot annehmen/aufschieben) → Ansage → Hände → finish_round
-## → Topf-Entscheidung → (Boss-Sieg: Expansion bzw. Firmware) → Laden → Schwarzmarkt → Werkstatt
-## → advance_round.
+## scene_root: Laden → Schwarzmarkt → Werkstatt → begin_stage → je Hand Block, Wurf, Nehmen, Zuteilen
+## → irgendwann der Ruf → Bosskampf → finish → take_pot → Laden der nächsten Etappe.
 
 const SimBan := preload("res://tools/sim/sim_ban.gd")
 
 const ENDED_WON := "won"
-const ENDED_BLIND := "blind"
-const ENDED_BOSS := "boss"
-const ENDED_MAX := "max_rounds"
+const ENDED_MAX := "max_stages"
 const ENDED_ERROR := "error"
 ## Netze gegen Endlosschleifen (ein Lauf, der sie reißt, ist ein Fehler, kein Hänger).
-const MAX_STEPS_PER_ROUND := 400
+const MAX_STEPS_PER_STAGE := 600
 const MAX_SHOP_ACTIONS := 40
 
 var run: GameRun
@@ -27,20 +24,20 @@ var seed_value := 0
 var options := {}
 var offered: Array = []
 var taken: Array = []
-var rounds: Array = []
+var stages: Array = []
 var score_share := {}
 var error_reason := ""
 ## Wo der Lauf gerade steht - ein Skriptfehler hinterläßt hier seine Stelle.
 var step := ""
 var completed := false
-## Protokoll der laufenden Runde.
+## Protokoll der laufenden Etappe.
 var cur := {}
 var expansions_log: Array = []
 var max_debt := 0
 var credit_seen := 0
 
 ## Spielt den Lauf und liefert die Protokoll-Zeile.
-func play(p_seed: int, p_bot, max_rounds: int, banned: Array, p_options := {}) -> Dictionary:
+func play(p_seed: int, p_bot, max_stages: int, banned: Array, p_options := {}) -> Dictionary:
 	seed_value = p_seed
 	bot = p_bot
 	options = p_options
@@ -53,51 +50,44 @@ func play(p_seed: int, p_bot, max_rounds: int, banned: Array, p_options := {}) -
 	bot.begin_run(self)
 	var ended := ENDED_MAX
 	var reached := 0
-	while error_reason == "":
-		_open_round_log()
-		step = "round %d start" % run.round_number
-		engine.begin_round()
-		if engine.boss_pending and not _decide_boss():
+	while error_reason == "" and reached < max_stages:
+		_open_stage_log()
+		if not _between_stages():
 			break
-		cur["boss"] = run.is_boss_round()
-		cur["leg"] = run.bosses_beaten + 1
-		cur["leg_round"] = run.leg_round
-		if run.is_boss_round():
-			cur["condition"] = run.boss_clause
+		step = "stage %d start" % run.stage_number
+		if not engine.begin_stage():
+			_fail("Etappe beginnt nicht")
+			break
+		ban.filter_bosses(self)
+		cur["round"] = run.stage_number
+		for bar in run.stage.bars:
+			_offer("condition", String(bar["boss"]["clause"]))
 		if not _rig_pending() or not _announce() or not _check():
 			break
 		var mark := _mark()
 		if not _play_hands():
 			break
 		_book_delta(mark, "hands")
-		step = "round %d finish" % run.round_number
+		step = "stage %d finish" % run.stage_number
 		mark = _mark()
-		var result := engine.finish_round()
+		var result := engine.finish()
 		_book_delta(mark, "round")
-		_log_deposit(result.get("boss_receipt", {}))
 		for entry: Dictionary in engine.last_rig_income:
 			_bump("rig_income", int(entry["money"]))
-		_close_round_log(result)
+		_close_stage_log(result)
 		if not _check():
 			break
 		if not bool(result.get("won", false)):
-			ended = ENDED_BOSS if run.is_boss_round() else ENDED_BLIND
+			ended = String(result.get("lost_reason", ""))
 			break
-		reached = run.round_number
+		reached = run.stage_number
+		if not _take_pot() or not _check():
+			break
 		if bool(result.get("run_won", false)):
 			ended = ENDED_WON
 			break
-		if not _decide_pot(result) or not _check():
-			break
 		if not _rig_choice() or not _check():
 			break
-		if run.round_number >= max_rounds:
-			ended = ENDED_MAX
-			break
-		if not _between_rounds():
-			break
-		step = "advance_round"
-		run.advance_round()
 	completed = true
 	return line(ENDED_ERROR if error_reason != "" else ended, reached, banned)
 
@@ -112,12 +102,11 @@ func line(ended: String, reached: int, banned: Array) -> Dictionary:
 		"ended": ended,
 		"won": ended == ENDED_WON,
 		"bosses": run.bosses_beaten,
-		"postponed": _postponed_total(),
 		"expansions": expansions_log,
 		"rig": run.rig.owned_ids(),
 		"max_debt": max_debt,
 		"pot_left": run.pot.total(),
-		"rounds": rounds,
+		"rounds": stages,
 		"offered": offered,
 		"taken": taken,
 		"score_share": score_share,
@@ -129,12 +118,6 @@ func line(ended: String, reached: int, banned: Array) -> Dictionary:
 		out["reason"] = error_reason
 		out["step"] = step
 	return out
-
-func _postponed_total() -> int:
-	var n := 0
-	for r: Dictionary in rounds:
-		n += int(r.get("postponed", 0))
-	return n
 
 func _fail(reason: String) -> void:
 	if error_reason == "":
@@ -153,16 +136,12 @@ func _check() -> bool:
 		_fail("Charms %d > Kapazität %d" % [run.owned_charms.size(), run.charm_capacity()])
 	elif run.owned_pool.size() != GameRun.POOL_SIZE:
 		_fail("Vorrat %d statt %d" % [run.owned_pool.size(), GameRun.POOL_SIZE])
-	elif _negative_gems(pot) or run.round_gem_mult < 1:
-		_fail("Topf kaputt: %s Hebel %d" % [pot.gems, run.round_gem_mult])
+	elif _negative_gems(pot):
+		_fail("Topf kaputt: %s" % [pot.gems])
 	elif run.pot_payout_pending and step.ends_with("shop"):
-		_fail("Topf nach dem Boss nicht genommen")
-	elif run.round_points < 0:
-		_fail("Punkte %d" % run.round_points)
-	elif run.rig.owned.size() > ExpansionRig.MAX_OWNED:
-		_fail("%d Expansions" % run.rig.owned.size())
-	elif run.bosses_beaten > GameRun.BOSS_COUNT:
-		_fail("%d Bosse" % run.bosses_beaten)
+		_fail("Topf nach dem Sieg nicht genommen")
+	elif run.stage != null and _bad_stage():
+		_fail("Etappe kaputt: %s" % [run.stage.bars])
 	else:
 		for e in run.rig.owned:
 			var firmware := 0
@@ -175,6 +154,18 @@ func _check() -> bool:
 				_fail("%s: %d Plätze, %d Firmware" % [e.id, e.slots.size(), firmware])
 	return error_reason == ""
 
+## Balken und Bosse bleiben zwischen 0 und ihrem Ziel, Einsätze zwischen 0 und USES_PER_BLOCK.
+func _bad_stage() -> bool:
+	for bar: Dictionary in run.stage.bars:
+		var boss: Dictionary = bar["boss"]
+		if float(bar["points"]) < 0.0 or float(bar["points"]) > float(bar["goal"]) \
+				or float(boss["points"]) < 0.0 or float(boss["points"]) > float(boss["goal"]):
+			return true
+	for uses in run.block_uses:
+		if uses < 0 or uses > GameRun.USES_PER_BLOCK:
+			return true
+	return false
+
 static func _negative_gems(pot: Pot) -> bool:
 	for d in Pot.DENOMS:
 		if int(pot.gems.get(d, -1)) < 0:
@@ -183,15 +174,15 @@ static func _negative_gems(pot: Pot) -> bool:
 
 func _offer(kind: String, id: String) -> void:
 	_note_leak(kind, id)
-	offered.append({"round": run.round_number, "kind": kind, "id": id})
+	offered.append({"round": run.stage_number, "kind": kind, "id": id})
 
 func _take(kind: String, id: String) -> void:
 	_note_leak(kind, id)
-	taken.append({"round": run.round_number, "kind": kind, "id": id})
+	taken.append({"round": run.stage_number, "kind": kind, "id": id})
 
 func _note_leak(kind: String, id: String) -> void:
 	if ban != null and ban.is_banned(kind, id):
-		ban_leaks.append({"round": run.round_number, "kind": kind, "id": id})
+		ban_leaks.append({"round": run.stage_number, "kind": kind, "id": id})
 
 # --- Startgaben (Absturz-Test) ------------------------------------------------------
 
@@ -216,27 +207,34 @@ func _apply_grants() -> void:
 	if run.monochrome_pending():
 		run.choose_monochrome(DiceScoring.FULL_HOUSE)
 
-# --- Rundenprotokoll ------------------------------------------------------------------
+# --- Etappen-Protokoll ------------------------------------------------------------------
 
-func _open_round_log() -> void:
-	cur = {"round": run.round_number, "boss": false, "postponed": 0, "fumbles": 0, "rerolls": 0,
-		"forgiven": {}, "dep": {}, "dep_n": {}, "shattered": {}, "pot": {}, "money": {}, "energy": {},
+## Die Schlüssel lesen report.py und ablate.py: "round" ist die Nummer der Etappe, "blind" das Ziel
+## eines Balkens, "stages" die vollen Balken.
+func _open_stage_log() -> void:
+	cur = {"round": run.stage_number, "fumbles": 0, "rerolls": 0, "fights": [],
+		"forgiven": {}, "dep": {}, "shattered": {}, "pot": {}, "money": {}, "energy": {},
 		"patches": [], "spent": {}}
 
-func _close_round_log(result: Dictionary) -> void:
-	cur["blind"] = run.effective_goal()
-	cur["blind_value"] = snappedf(run.blind_value, 0.1)
-	cur["points"] = run.round_points
-	cur["stages"] = int(result.get("stages", 0))
-	cur["bars"] = run.bars_paid
+func _close_stage_log(result: Dictionary) -> void:
+	cur["blind"] = run.stage.goal
+	cur["points"] = snappedf(run.stage_points, 0.1)
+	cur["stages"] = run.stage.full_bars()
+	cur["sections"] = run.stage.sections_filled()
+	cur["won"] = bool(result.get("won", false))
 	cur["hands"] = engine.hands_taken
-	cur["fumbles"] = run.round_fumbles
-	cur["gem_mult"] = run.round_gem_mult
+	cur["hands_left"] = run.hands_left()
+	cur["fumbles"] = run.stage_fumbles
+	for bar: Dictionary in run.stage.bars:
+		var boss: Dictionary = bar["boss"]
+		if boss["state"] in [Stage.BOSS_STANDING, Stage.BOSS_BEATEN, Stage.BOSS_ESCAPED]:
+			cur["fights"].append({"clause": boss["clause"], "hands": boss["hands"],
+				"beaten": boss["state"] == Stage.BOSS_BEATEN})
 	cur["gems"] = run.pot.value()
 	cur["money_end"] = run.money
 	cur["energy_end"] = run.energy
 	cur["charms"] = run.owned_charms.size()
-	rounds.append(cur)
+	stages.append(cur)
 
 func _bump(key: String, amount: float, field := "") -> void:
 	if field == "":
@@ -260,36 +258,18 @@ func _book_delta(mark: Vector2i, source: String) -> void:
 func _log_deposit(receipt: Dictionary) -> void:
 	if receipt.is_empty():
 		return
-	_bump("all", 1, "dep_n")
 	_bump("value", int(receipt.get("value", 0)), "dep")
 	var added: Dictionary = receipt.get("added", {})
 	for ware in added:
 		_bump(str(ware), int(added[ware]), "dep")
 
-# --- Boss, Ansage, Expansions ---------------------------------------------------------
-
-func _decide_boss() -> bool:
-	step = "round %d boss" % run.round_number
-	ban.filter_boss(self)
-	_offer("condition", String(run.boss_offer.get("clause", "")))
-	var accept: bool = bot.decide_boss(self)
-	var deal: int = 0 if accept else bot.pick_deal(self)
-	var ok := engine.accept_boss() if accept else engine.postpone_boss(deal)
-	if not ok:
-		_fail("Boss-Entscheid verweigert")
-		return false
-	if accept:
-		_take("condition", run.boss_clause)
-	else:
-		cur["postponed"] = 1
-		cur["deal"] = String(run.last_deal.get("kind", ""))
-	return true
+# --- Ansage und Expansions (geparkt) ---------------------------------------------------------
 
 ## Ansage vor dem ersten Wurf (Prognose, Ensemble).
 func _announce() -> bool:
 	if not run.call_pending():
 		return true
-	step = "round %d call" % run.round_number
+	step = "stage %d call" % run.stage_number
 	var keys: Array = bot.pick_calls(self, run.call_needed())
 	if not engine.announce(keys):
 		_fail("Ansage %s verweigert" % [keys])
@@ -306,10 +286,10 @@ func _rig_pending() -> bool:
 			return false
 	return true
 
-## Nach dem Boss-Sieg: Expansion (Boss 1–2), seltener Patch (Boss 3) oder Firmware (Boss 4).
+## Nach dem Sieg: die Wahl der Expansion, des Patches oder der Firmware.
 func _rig_choice() -> bool:
 	if not run.expansion_offers.is_empty():
-		step = "round %d expansion" % run.round_number
+		step = "stage %d expansion" % run.stage_number
 		var forced := String(options.get("force_expansion", ""))
 		if forced != "" and run.rig.owned.is_empty() and not run.expansion_offers.has(forced):
 			run.expansion_offers[0] = forced
@@ -322,9 +302,9 @@ func _rig_choice() -> bool:
 			_fail("Expansion %s verweigert" % pick)
 			return false
 		_take("expansion", pick)
-		expansions_log.append({"round": run.round_number, "id": pick, "how": "boss"})
+		expansions_log.append({"round": run.stage_number, "id": pick, "how": "boss"})
 	if not run.firmware_offers.is_empty():
-		step = "round %d firmware" % run.round_number
+		step = "stage %d firmware" % run.stage_number
 		for p in run.firmware_offers:
 			_offer("firmware" if p.is_firmware else "patch", p.id)
 		var index: int = bot.pick_firmware(self, run.firmware_offers)
@@ -341,15 +321,34 @@ func _rig_choice() -> bool:
 
 # --- Hände -----------------------------------------------------------------------
 
+## Je Hand: wartende Punkte zuteilen, sonst rufen oder werfen. Der Ruf ist Pflicht, sobald kein Balken
+## mehr offen ist.
 func _play_hands() -> bool:
 	var steps := 0
-	while not engine.round_over():
+	while not engine.stage_over():
 		steps += 1
-		step = "round %d hand %d" % [run.round_number, engine.hands_taken]
-		if steps > MAX_STEPS_PER_ROUND:
-			_fail("Runde endet nicht")
+		step = "stage %d hand %d" % [run.stage_number, engine.hands_taken]
+		if steps > MAX_STEPS_PER_STAGE:
+			_fail("Etappe endet nicht")
 			return false
+		if run.pending_points > 0.0:
+			var receipt := engine.assign(bot.pick_bar(self))
+			if receipt.is_empty():
+				_fail("Zuteilung verweigert")
+				return false
+			if not _check():
+				return false
+			continue
 		if not engine.has_rolled:
+			if run.can_call_bosses() and (run.stage.targets().is_empty() or bot.wants_call(self)):
+				if not engine.call_bosses():
+					_fail("Ruf verweigert")
+					return false
+				cur["called_with"] = run.hands_left()
+				continue
+			if not engine.choose_block(bot.pick_block(self)):
+				_fail("Block verweigert")
+				return false
 			var first := engine.throw()
 			if first.is_empty():
 				_fail("Erster Wurf verweigert")
@@ -364,16 +363,17 @@ func _play_hands() -> bool:
 			"take":
 				var defs := engine.slot_defs.duplicate()
 				var faces := engine.faces.duplicate()
-				var result := engine.take(slots)
+				var boss: int = bot.pick_boss(self, slots) if run.in_fight() else -1
+				var result := engine.take(slots, boss)
 				if result.is_empty():
 					_fail("Nehmen verweigert")
 					return false
 				_log_deposit(result.get("gems", {}))
-				_book_share(result, defs, faces)
-				if bot.has_method("note_take"):
-					bot.note_take(String(result["key"]), int(result["total"]))
+				if String(result["key"]) != DiceScoring.NO_HAND:
+					_book_share(result, defs, faces)
+				bot.note_take(String(result["key"]), float(result["total"]))
 			"reroll":
-				var before := int(decision.get("now", 0))
+				var before := float(decision.get("now", 0.0))
 				cur["rerolls"] += 1
 				var thrown := engine.throw(slots)
 				if thrown.is_empty():
@@ -394,30 +394,21 @@ func _play_hands() -> bool:
 			return false
 	return true
 
-## Wurf-Ausgang protokollieren und die Fumble-Invarianten prüfen.
+## Wurf-Ausgang protokollieren.
 func _note_throw(result: Dictionary) -> bool:
 	if bool(result.get("forgiven", false)):
 		_bump(String(result.get("reason", "")), 1, "forgiven")
 	if not bool(result.get("fumble", false)):
 		return true
 	var booking: Dictionary = result.get("fumble_booking", {})
-	var after := int(booking.get("points", 0))
-	var before := after + int(booking.get("lost_points", 0))
-	if after < before and run.stages_cleared(after) < run.stages_cleared(before):
-		_fail("Fumble warf %d Punkte unter einen vollen Balken (%d)" % [after, before])
-		return false
 	var lost: Dictionary = booking.get("pot_lost", {})
 	for ware in lost:
 		_bump(str(ware), int(lost[ware]), "shattered")
 	return true
 
-## Nach der geschafften Runde: der Wartungsvertrag hat gezahlt; nach dem Boss wird der Topf genommen.
-func _decide_pot(result: Dictionary) -> bool:
-	step = "round %d pot" % run.round_number
-	if not run.pot_payout_pending:
-		var income: Dictionary = result.get("cleared_income", {})
-		cur["pot"] = {"take": false, "auto": true, "money": int(income.get("money", 0))}
-		return true
+## Nach dem Sieg: der ganze Topf auf einmal.
+func _take_pot() -> bool:
+	step = "stage %d pot" % run.stage_number
 	var mark := _mark()
 	var gems := run.pot.value()
 	var receipt := engine.take_pot()
@@ -549,20 +540,20 @@ func _add_share(source: String, base: float, mult: float) -> void:
 	entry["mult"] = float(entry["mult"]) + mult
 	score_share[source] = entry
 
-# --- Zwischen den Runden ---------------------------------------------------------
+# --- Zwischen den Etappen ---------------------------------------------------------
 
-func _between_rounds() -> bool:
-	step = "round %d shop" % run.round_number
+func _between_stages() -> bool:
+	step = "stage %d shop" % run.stage_number
 	var mark := _mark()
 	if not _shop() or not _check():
 		return false
 	_book_delta(mark, "shop")
-	step = "round %d secret" % run.round_number
+	step = "stage %d secret" % run.stage_number
 	mark = _mark()
 	if not _secret_shop() or not _check():
 		return false
 	_book_delta(mark, "secret")
-	step = "round %d workshop" % run.round_number
+	step = "stage %d workshop" % run.stage_number
 	mark = _mark()
 	if not _workshop() or not _check():
 		return false

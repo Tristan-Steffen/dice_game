@@ -3,6 +3,9 @@ extends RefCounted
 ## Eine Nebenwette aus dem Topf (docs/plan_wetten_aus_dem_topf.md): Einsatz sind Gems, ein Stück Beute oder ein
 ## Anteil jeder Hand, Gewinn ein fertiges Topf-Stück; geprüft am Rundenende gegen die Rundenbilanz. Rein.
 
+## Geparkt: aus liegt keine Wette aus. Tests schalten ein. „Runde“ heißt hier Etappe, der „Blind“ ein Abschnitt.
+static var ENABLED := false
+
 ## Bedingung, die die Runde erfüllen muss:
 ## COMBO           - eine genommene Hand GENAU der Kombination target_combo,
 ## HAND_SCORE      - eine einzelne Hand mit >= target Punkten,
@@ -205,7 +208,7 @@ static func _nice_target(raw: float) -> int:
 	var step := 100 if raw >= 1000.0 else MIN_TARGET
 	return maxi(MIN_TARGET, roundi(raw / float(step)) * step)
 
-## quota = der GESPEICHERTE Blind (nicht effective_goal). Ohne Einsatz und Gewinn, die setzt stake_….
+## quota = ein Abschnitt der Etappe. Ohne Einsatz und Gewinn, die setzt stake_….
 static func _from_template(t: Dictionary, quota: int = 0) -> SideBet:
 	var bet := SideBet.new()
 	bet.id = t["id"]
@@ -244,6 +247,8 @@ func is_share() -> bool:
 static func roll_offers(count: int, tier: int, quota: int, run: GameRun,
 		rng: RandomNumberGenerator = null) -> Array[SideBet]:
 	var pool: Array[SideBet] = []
+	if not ENABLED:
+		return pool
 	for t: Dictionary in TEMPLATES:
 		if int(t.get("unlock", UNLOCK_BASE)) <= tier:
 			pool.append(_from_template(t, quota))

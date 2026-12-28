@@ -61,17 +61,21 @@ func _hit(what: String) -> void:
 
 # --- Boss-Kondition, Expansions, Patches ------------------------------------------------
 
-## Gesperrte Kondition im Boss-Angebot: neu würfeln (bedingte Verteilung).
-func filter_boss(sim) -> void:
+## Gesperrte Kondition: der Boss bekommt eine andere, die keiner der drei trägt.
+func filter_bosses(sim) -> void:
 	var run: GameRun = sim.run
-	if keys.is_empty() or not run.boss_pending():
+	if keys.is_empty() or run.stage == null:
 		return
-	for _i in RETRIES:
-		if not is_banned("condition", String(run.boss_offer.get("clause", ""))):
-			return
-		_hit("boss_reroll")
-		run.last_boss_clause = ""
-		run._roll_boss_offer()
+	for bar: Dictionary in run.stage.bars:
+		var boss: Dictionary = bar["boss"]
+		if not is_banned("condition", String(boss["clause"])):
+			continue
+		var free := DealClause.boss_ids().filter(func(id: String) -> bool:
+			return not is_banned("condition", id) \
+				and not run.stage.bars.any(func(other: Dictionary) -> bool: return other["boss"]["clause"] == id))
+		_hit("boss_replaced" if not free.is_empty() else "boss_bare")
+		boss["clause"] = free.pick_random() if not free.is_empty() else ""
+		boss["goal"] = Stage.boss_goal(int(bar["goal"]), String(boss["clause"]))
 
 ## Gesperrte Expansion fällt aus der Wahl (bleibt eine übrig).
 func filter_expansions(sim) -> void:
@@ -136,7 +140,7 @@ func filter_spread(sim, spread) -> void:
 func _charm_pool(run: GameRun, spread) -> Array[Charm]:
 	var pool: Array[Charm] = []
 	var owned := run.owned_charm_ids()
-	for charm in Charm.offerable(Charm.all(), run.pool_essence_ids()):
+	for charm in Charm.offerable(GameRun.unparked(Charm.all()), run.pool_essence_ids()):
 		if owned.has(charm.id) or is_banned("charm", charm.id):
 			continue
 		var listed := false

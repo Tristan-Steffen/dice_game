@@ -126,17 +126,17 @@ func _steps() -> Array:
 		["3_geist", func() -> void:
 			_grant_cards()
 			_lay(0)
-			bench.hover_cell(1, 0)
+			bench.hover_cell(0, 1, 0)
 			_warp(bench.net_cell_rect(4, 0).get_center()),
 			func() -> bool: return not bench.ghost().is_empty()],
 		["4_angeheftet", func() -> void:
 			bench.pin()
 			_lay(1)
-			bench.hover_cell(3, 2),
+			bench.hover_cell(0, 3, 2),
 			func() -> bool: return true],
 		["5_ergebnis", func() -> void:
 			bench.pin()
-			bench.hover_cell(-1, -1)
+			bench.hover_cell(0, -1, -1)
 			bench.set_digits(true),
 			func() -> bool: return bench.digits_only()],
 		["6_schlag", func() -> void: bench.request_press(),

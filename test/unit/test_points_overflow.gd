@@ -1,6 +1,8 @@
 extends GutTest
 ## Punkte sind float bis ~1.8e308, darüber INF („inf“); nie Vorzeichensprung, nie NaN.
 
+const Drive := preload("res://test/stage_drive.gd")
+
 func _ids(n: int) -> Array[String]:
 	var ids: Array[String] = []
 	for i in n:
@@ -57,49 +59,34 @@ func test_scoring_past_1e308_is_inf() -> void:
 	assert_true(is_inf(float(breakdown["total"])))
 	assert_false(is_nan(float(breakdown["merge_total"])))
 
-func test_bars_and_blind_with_inf() -> void:
+func test_bars_take_inf_and_huge_points() -> void:
+	for points: float in [INF, 1.0e25]:
+		var run := GameRun.new_run()
+		Drive.begin(run)
+		run.pending_points = points
+		var receipt := run.assign_points(0)
+		assert_eq((receipt["sections"] as Array).size(), Stage.SECTIONS)
+		assert_eq(float(run.stage.bars[0]["points"]), float(run.stage.goal), "der Balken bleibt am Ziel stehen")
+		assert_false(is_nan(float(receipt["wasted"])))
+		run.call_bosses()
+		assert_true(run.stage.assign(0, points)["won"])
+
+func test_the_pot_and_the_average_survive_inf() -> void:
 	var run := GameRun.new_run()
-	run.round_goal = 400
-	assert_eq(run.stages_cleared(INF), GameRun.STAGE_GUARD, "INF füllt nur bis zum Deckel")
-	assert_eq(run.thresholds_crossed(0.0, INF).size(), GameRun.STAGE_GUARD)
-	assert_true(INF >= float(run.effective_goal()))
-	var receipts := run.pay_overcharge(0.0, INF)
-	assert_eq(receipts.size(), GameRun.STAGE_GUARD)
-	assert_eq(run.bars_paid, GameRun.STAGE_GUARD)
-	assert_eq(run.pay_overcharge(INF, INF).size(), 0, "nichts doppelt")
+	Drive.begin(run)
+	run.choose_block(0)
+	run.book_hand(INF, DiceScoring.SIX_KIND)
+	assert_true(is_inf(run.average_hand()))
+	assert_eq(run.stage.preview(0, NAN), {})
 	var gems := run.pay_hand_gems(INF)
 	assert_gt(int(gems["value"]), 0, "INF zahlt endlich viele Gems")
 	assert_eq(Pot.value_of(gems["added"]), int(gems["value"]))
-	var p := run.stage_progress(INF)
-	assert_false(is_nan(float(p["into_stage"])))
 
-func test_huge_points_stay_finite_in_bars() -> void:
-	var run := GameRun.new_run()
-	run.round_goal = 400
-	var cleared := run.stages_cleared(1.0e25)
-	assert_gt(cleared, 30)
-	run.round_goal = 100000000000000000
-	assert_gt(run.cumulative_threshold(GameRun.STAGE_GUARD), 1.0e19, "Schwellen sprengen kein int64")
-	assert_gt(run.stage_size(GameRun.STAGE_GUARD), 1.0e19)
-
-func test_fumble_and_round_end_with_inf() -> void:
-	var run := GameRun.new_run()
-	run.round_goal = 400
-	assert_true(is_inf(run.fumble_points(INF)))
-	run.round_points = INF
-	var booking := run.book_fumble(false)
-	assert_false(is_nan(float(booking["points"])))
-	assert_false(is_nan(float(booking["lost_points"])))
-	run.round_points = INF
-	run.advance_round()
-	assert_true(is_inf(run.round_scores[-1]))
-	assert_false(is_nan(run.typical_score()))
-	assert_eq(run.round_points, 0.0)
-
-func test_blind_clamps_before_int64() -> void:
-	assert_gt(GameRun.floor_to_blind(1.0e30), 0)
-	assert_gt(GameRun.floor_to_blind(INF), 0)
-	assert_eq(GameRun.floor_to_blind(1.0e30), GameRun.floor_to_blind(GameRun.MAX_BLIND))
+func test_the_goal_clamps_before_int64() -> void:
+	var goal := GameRun.stage_goal(500)
+	assert_gt(goal, 0)
+	assert_eq(goal, GameRun.stage_goal(900))
+	assert_gt(Stage.boss_goal(goal, DealClause.HIGH_EXPECTATIONS), goal, "auch das doppelte Ziel paßt in int64")
 
 func _floors(n: int) -> Array[String]:
 	var ids: Array[String] = []

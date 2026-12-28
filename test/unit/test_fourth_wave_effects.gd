@@ -70,12 +70,12 @@ func _rng_rolling(below: bool, chance: float) -> RandomNumberGenerator:
 
 func test_the_dynamo_mints_at_the_end_of_a_cleared_round():
 	var ids := _ids([Charm.DYNAMO, Charm.HORSESHOE])
-	assert_eq(CharmEffects.round_end_energy_at(0, ids), CharmEffects.DYNAMO_ENERGY)
-	assert_eq(CharmEffects.round_end_energy_at(1, ids), 0, "nur der Dynamo prägt")
+	assert_eq(CharmEffects.stage_end_energy_at(0, ids), CharmEffects.DYNAMO_ENERGY)
+	assert_eq(CharmEffects.stage_end_energy_at(1, ids), 0, "nur der Dynamo prägt")
 	# Je Exemplar ein eigener Schritt der Rundenende-Zeremonie, nie eine Summe.
 	var twins := _ids([Charm.DYNAMO, Charm.DYNAMO])
-	assert_eq(CharmEffects.round_end_energy_at(0, twins), CharmEffects.DYNAMO_ENERGY)
-	assert_eq(CharmEffects.round_end_energy_at(1, twins), CharmEffects.DYNAMO_ENERGY)
+	assert_eq(CharmEffects.stage_end_energy_at(0, twins), CharmEffects.DYNAMO_ENERGY)
+	assert_eq(CharmEffects.stage_end_energy_at(1, twins), CharmEffects.DYNAMO_ENERGY)
 
 func test_the_consolation_prize_books_its_energy_on_the_fumble():
 	assert_eq(int(run.book_fumble(false)["energy"]), 0, "ohne Charm prägt der Fumble nichts")
@@ -83,7 +83,7 @@ func test_the_consolation_prize_books_its_energy_on_the_fumble():
 	run.owned_charms.append(Charm.consolation_prize())
 	assert_eq(int(run.book_fumble(false)["energy"]), 1, "gebucht wird in GameRun, geflogen erst danach")
 	assert_eq(run.energy, 1)
-	assert_eq(run.round_fumbles, 2, "der Zähler läuft unabhängig weiter")
+	assert_eq(run.stage_fumbles, 2, "der Zähler läuft unabhängig weiter")
 
 func test_the_consolation_energy_respects_the_full_wallet():
 	run.owned_charms.append(Charm.consolation_prize())
@@ -125,6 +125,7 @@ func test_the_odds_sheet_counts_extra_pieces():
 	assert_eq(CharmEffects.side_bet_extra(NO_CHARMS), 0)
 
 func test_the_odds_sheet_lays_a_second_piece_into_the_pot():
+	SideBet.ENABLED = true
 	run.owned_charms.append(Charm.odds_sheet())
 	var stake := PotPrize.money_piece(Pack.RARITY_COMMON)
 	run.pot.add_loot(stake)
@@ -139,6 +140,7 @@ func test_the_odds_sheet_lays_a_second_piece_into_the_pot():
 	assert_eq(bet.awarded, run.pot.loot)
 	assert_same(run.pot.loot[1], stake, "der Einsatz verdoppelt sich nicht")
 	assert_eq(int(run.pot.loot[2]["tier"]), bet.prize_tier, "aus der Stufe des Gewinns")
+	SideBet.ENABLED = false
 
 func _jackpot() -> SideBet:
 	for t in SideBet.TEMPLATES:
@@ -209,21 +211,21 @@ func test_a_survivor_can_be_used_again():
 	_last_charge(run)
 	_press(_press_seed(true))
 	assert_eq(run.owned_packs.size(), 1)
-	run.apply_round_start_charms()
+	run.presses_left = 1
 	assert_false(_press(_rng(3)).is_empty(), "sie prägt ein zweites Mal")
 
-# --- Füllhorn: ab fünf geräumten Überladungs-Stufen ein Sonderposten ------------------
+# --- Füllhorn: drei volle Balken, ein Pointer ------------------
 
 func _rng(value: int) -> RandomNumberGenerator:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = value
 	return rng
 
-func test_the_encore_pays_at_five_cleared_stages():
+func test_the_encore_pays_for_three_full_bars():
 	run.owned_charms.append(Charm.encore())
-	assert_eq(run.apply_encore(GameRun.ENCORE_STAGES - 1).size(), 0, "unter der Schwelle nichts")
+	assert_eq(run.apply_encore(GameRun.ENCORE_BARS - 1).size(), 0, "unter der Schwelle nichts")
 	assert_eq(run.owned_packs.size(), 0)
-	var granted := run.apply_encore(GameRun.ENCORE_STAGES)
+	var granted := run.apply_encore(GameRun.ENCORE_BARS)
 	assert_eq(granted.size(), 1)
 	assert_eq(run.owned_packs.size(), 1, "gebucht, nicht nur gemeldet")
 	assert_true(Engraving.is_special_id(granted[0].fixed_engraving.id), "ein Sonderposten")
@@ -233,45 +235,39 @@ func test_the_encore_pays_at_five_cleared_stages():
 func test_two_encores_pay_twice():
 	run.owned_charms.append(Charm.encore())
 	run.owned_charms.append(Charm.encore())
-	assert_eq(run.apply_encore(9).size(), 2, "je Exemplar ein Paket")
+	assert_eq(run.apply_encore(3).size(), 2, "je Exemplar ein Paket")
 	assert_eq(run.owned_packs.size(), 2)
 
 func test_without_the_encore_nothing_falls():
-	assert_eq(run.apply_encore(9).size(), 0)
+	assert_eq(run.apply_encore(3).size(), 0)
 	assert_eq(run.owned_packs.size(), 0)
 
 # --- Pfandregal: Rundenende-Einnahme aus dem Gravur-Vorrat --------------------------
 
-func test_the_deposit_shelf_pays_per_three_engravings():
+func test_the_deposit_shelf_pays_per_stamp():
 	var ids := _ids([Charm.DEPOSIT_SHELF])
-	assert_eq(CharmEffects.round_end_income(0, 0, ids, 0, 8), 2, "$1 je volle drei")
-	assert_eq(CharmEffects.round_end_income(0, 0, ids, 0, 2), 0)
-	assert_eq(CharmEffects.round_end_income(0, 0, ids, 0, 999), CharmEffects.DEPOSIT_SHELF_CAP,
-		"gedeckelt bei $15")
-	assert_eq(CharmEffects.round_end_income(0, 0, NO_CHARMS, 0, 999), 0)
+	assert_eq(CharmEffects.stage_end_income(0, 0, ids, 0, 8), 8, "$1 je Stempel")
+	assert_eq(CharmEffects.stage_end_income(0, 0, ids, 0, 0), 0)
+	assert_eq(CharmEffects.stage_end_income(0, 0, ids, 0, 999), CharmEffects.DEPOSIT_SHELF_CAP,
+		"gedeckelt")
+	assert_eq(CharmEffects.stage_end_income(0, 0, NO_CHARMS, 0, 999), 0)
 
 func test_the_deposit_shelf_names_itself_in_the_ceremony_entries():
-	var entries := CharmEffects.round_end_income_entries(0, 0, _ids([Charm.DEPOSIT_SHELF]), 0, 9)
+	var entries := CharmEffects.stage_end_income_entries(0, 0, _ids([Charm.DEPOSIT_SHELF]), 0, 9)
 	assert_eq(entries.size(), 1)
 	assert_eq(String(entries[0]["charm_id"]), Charm.DEPOSIT_SHELF)
-	assert_eq(int(entries[0]["amount"]), 3)
+	assert_eq(int(entries[0]["amount"]), 9)
 
-# --- Jackpotglocke: die erste Hand schlägt das Rundenziel ---------------------------
+# --- Jackpotglocke und Überflieger: was eine Zuteilung zahlt -------------------------
 
-func test_the_jackpot_bell_rings_only_over_the_goal_and_only_first():
-	var ids := _ids([Charm.JACKPOT_BELL])
-	assert_eq(CharmEffects.jackpot_income(ids, 200, 150, true), CharmEffects.JACKPOT_BELL_MONEY)
-	assert_eq(CharmEffects.jackpot_income(ids, 150, 150, true), 0, "gleichauf reicht nicht")
-	assert_eq(CharmEffects.jackpot_income(ids, 200, 150, false), 0, "nur die erste Hand")
-	assert_eq(CharmEffects.jackpot_income(NO_CHARMS, 200, 150, true), 0)
-	assert_eq(CharmEffects.jackpot_income(_ids([Charm.JACKPOT_BELL, Charm.JACKPOT_BELL]), 200, 150, true),
-		2 * CharmEffects.JACKPOT_BELL_MONEY)
-
-func test_the_jackpot_bell_measures_against_the_effective_goal():
-	run.round_goal = 150
-	run.owned_charms.append(Charm.jackpot_bell())
-	assert_eq(CharmEffects.jackpot_income(run.charm_ids(), 151, run.effective_goal(), true),
-		CharmEffects.JACKPOT_BELL_MONEY)
+func test_the_bar_incomes_name_their_charm():
+	var ids := _ids([Charm.JACKPOT_BELL, Charm.HORSESHOE, Charm.HIGH_FLYER, Charm.JACKPOT_BELL])
+	var paid := CharmEffects.bar_income_entries(ids, 2, 1)
+	assert_eq(paid.map(func(e: Dictionary) -> int: return e["charm_index"]), [0, 2, 3])
+	assert_eq(int(paid[0]["amount"]), CharmEffects.JACKPOT_BELL_MONEY)
+	assert_eq(int(paid[1]["amount"]), 2 * CharmEffects.HIGH_FLYER_PER_SECTION)
+	assert_eq(CharmEffects.bar_income_entries(ids, 1, 0).size(), 1, "ohne vollen Balken schweigt die Glocke")
+	assert_true(CharmEffects.bar_income_entries(ids, 0, 0).is_empty())
 
 # --- Quarz: Auslösungen der Seite ------------------------------------------------
 

@@ -4,6 +4,8 @@ extends GutTest
 ## Neuwurf-Preise und Kauf.
 
 ## Ohne Projektor, Powerbank und Charm: beide Fächer tragen Essenz-Paket oder Sonderbestand.
+const Drive := preload("res://test/stage_drive.gd")
+
 func _run() -> GameRun:
 	GameRun.secret_projector_chance = 0.0
 	GameRun.secret_powerbank_chance = 0.0
@@ -85,16 +87,16 @@ func test_no_projector_lies_out_once_all_ports_are_taken() -> void:
 	for offer in run.secret_stock:
 		assert_ne(offer[GameRun.OFFER_KIND], GameRun.KIND_PROJECTOR)
 
-## Erste Runde der gewünschten Fortschrittsstufe.
+## Hebt die Ladenstufe auf mindestens tier.
 func _at_tier(run: GameRun, tier: int) -> void:
-	run.round_number = 1 + (tier - 1) * GameRun.ROUNDS_PER_TIER
+	run.stages_won = ceili((tier - 1) / float(GameRun.SHOP_TIERS_PER_STAGE))
 
 ## Die seltenen und legendären Charms, die ein frischer Lauf überhaupt angeboten bekommt -
 ## Essenz-Charms fallen raus, solange ihre Essenz nicht im Pool steckt.
 func _secret_charms() -> Array[Charm]:
 	var no_souls: Array[String] = []
 	var out: Array[Charm] = []
-	for charm in Charm.offerable(Charm.all(), no_souls):
+	for charm in GameRun.unparked(Charm.offerable(Charm.all(), no_souls)):
 		if GameRun.SECRET_CHARM_PRICES.has(charm.rarity):
 			out.append(charm)
 	return out
@@ -102,9 +104,7 @@ func _secret_charms() -> Array[Charm]:
 # --- Das BOSS-FACH ---------------------------------------------------------------
 
 func _beat_boss(run: GameRun) -> void:
-	run.in_boss_round = true
-	run.boss_paid = false
-	run.grant_boss_reward()
+	Drive.win(run)
 
 func test_the_first_boss_opens_a_bay_with_a_projector() -> void:
 	var run := _run()
@@ -133,9 +133,9 @@ func test_fresh_run_starts_with_an_empty_wallet() -> void:
 
 func test_energy_cap_grows_only_with_storage_rows() -> void:
 	var run := _run()
-	assert_eq(run.energy_cap(), 10, "zu Beginn zwei Fünfergruppen")
+	assert_eq(run.energy_cap(), 20, "zu Beginn vier Fünfergruppen")
 	_at_tier(run, GameRun.TIER_MAX)
-	assert_eq(run.energy_cap(), 10, "die Stufe hebt ihn nicht")
+	assert_eq(run.energy_cap(), 20, "die Stufe hebt ihn nicht")
 	run.storage_rows = 30
 	assert_eq(run.energy_cap(), GameRun.ENERGY_CAP_LIMIT, "die Bank faßt nicht mehr")
 	assert_eq(run.powerbank_price(), -1)
@@ -194,10 +194,10 @@ func test_add_energy_stores_to_cap_and_returns_overflow() -> void:
 	var run := _run()  # Deckel 10 (zwei Reihen)
 	assert_eq(run.add_energy(8), 0)
 	assert_eq(run.energy, 8)
-	assert_eq(run.add_energy(5), 3, "2 passen noch, 3 laufen über")
-	assert_eq(run.energy, 10)
+	assert_eq(run.add_energy(15), 3, "12 passen noch, 3 laufen über")
+	assert_eq(run.energy, 20)
 	assert_eq(run.add_energy(3), 3, "volle Börse nimmt nichts mehr")
-	assert_eq(run.energy, 10)
+	assert_eq(run.energy, 20)
 
 func test_add_energy_emits_new_value() -> void:
 	var run := _run()
@@ -207,7 +207,7 @@ func test_add_energy_emits_new_value() -> void:
 	run.add_energy(20)
 	assert_eq(seen.size(), 2)
 	assert_eq(seen[0], 3)
-	assert_eq(seen[1], 10, "beim zweiten Mal bis zum Deckel")
+	assert_eq(seen[1], 20, "beim zweiten Mal bis zum Deckel")
 
 func test_spend_energy_clamps_at_zero_and_emits() -> void:
 	var run := _run()

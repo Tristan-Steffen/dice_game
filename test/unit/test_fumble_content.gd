@@ -2,6 +2,8 @@ extends GutTest
 ## Fumbles als Laufzähler und ihr Inhalt: Zähler im Kern, Pechsträhne, Strafgebühr,
 ## die vier Charms, die zwei Essenzen, und die zwei Module.
 
+const Drive := preload("res://test/stage_drive.gd")
+
 var run: GameRun
 
 func before_each() -> void:
@@ -18,34 +20,30 @@ func _fumble(times: int = 1) -> void:
 
 # --- Zähler ----------------------------------------------------------------------
 
-func test_book_fumble_counts_run_leg_and_round() -> void:
+func test_book_fumble_counts_run_and_stage() -> void:
 	_fumble(3)
 	assert_eq(run.farkle_count, 3)
-	assert_eq(run.leg_fumbles, 3)
-	assert_eq(run.round_fumbles, 3)
+	assert_eq(run.priced_fumbles, 3)
+	assert_eq(run.stage_fumbles, 3)
 
-func test_leg_fumbles_reset_after_the_boss_only() -> void:
+func test_priced_fumbles_reset_with_the_fight_won() -> void:
+	Drive.begin(run)
 	_fumble(2)
-	for i in GameRun.LEG_ROUNDS - 1:
-		run.advance_round()
-	run.advance_round()
-	assert_true(run.boss_pending())
-	assert_eq(run.leg_fumbles, 2, "noch in der ersten Etappe")
-	run.postpone_boss(0)
-	assert_eq(run.leg_fumbles, 2, "Aufschieben setzt nicht zurück")
-	run.advance_round()
-	run.accept_boss()
-	run.grant_boss_reward()
-	run.advance_round()
-	assert_eq(run.leg_fumbles, 0, "neue Etappe, neuer Speicher")
+	Drive.fight(run)
+	assert_eq(run.priced_fumbles, 2, "noch in derselben Etappe")
+	Drive.win(run)
+	assert_eq(run.priced_fumbles, 0, "die Lampen gehen mit dem Sieg aus")
 	assert_eq(int(run.next_fumble_cost()["n"]), 1)
 	assert_eq(run.farkle_count, 2, "der Laufzähler sinkt nie")
 
 # --- Boss-Konditionen --------------------------------------------------------------
 
-func test_penalty_fee_picks_a_charm_to_destroy() -> void:
+func test_penalty_fee_destroys_a_charm_while_its_boss_stands() -> void:
 	assert_eq(run.fumble_charm_loss(), -1, "ohne Klausel kein Verlust")
-	run.sign_clauses(_ids([DealClause.PENALTY_FEE]))
+	Drive.begin(run)
+	for i in 2:
+		run.stage.bars[i]["boss"]["clause"] = DealClause.PENALTY_FEE if i == 0 else ""
+	Drive.fight(run, 2)
 	assert_eq(run.fumble_charm_loss(), -1, "ohne Charm nichts zu verlieren")
 	run.owned_charms.append(Charm.odds_sheet())
 	run.owned_charms.append(Charm.chimney_sweep())
@@ -53,6 +51,8 @@ func test_penalty_fee_picks_a_charm_to_destroy() -> void:
 	assert_between(index, 0, 1)
 	run.destroy_charm(index)
 	assert_eq(run.owned_charms.size(), 1)
+	run._settle_receipt(run.stage.assign(0, INF), null)
+	assert_eq(run.fumble_charm_loss(), -1, "nur solange dieser Boss steht")
 
 func test_the_boss_conditions_carry_their_tier() -> void:
 	for clause_id in DealClause.boss_ids():
@@ -62,13 +62,22 @@ func test_the_boss_conditions_carry_their_tier() -> void:
 
 # --- Charms ------------------------------------------------------------------------
 
-func test_gallows_reprieve_lowers_only_this_rounds_blind() -> void:
+func test_gallows_reprieve_lowers_the_open_goals() -> void:
 	run.owned_charms.append(Charm.gallows_reprieve())
-	var goal := run.effective_goal()
+	Drive.begin(run, 1000)
 	_fumble(2)
-	assert_eq(run.effective_goal(), roundi(goal * 0.97 * 0.97))
-	assert_almost_eq(run.blind_value, float(GameRun.BASE_GOAL), 0.001, "der Akkumulator bleibt")
-	assert_eq(run.stage_size(1), run.effective_goal(), "der Balken zieht mit")
+	assert_eq(int(run.stage.bars[0]["goal"]), 941, "1000 → 970 → 941")
+	assert_eq(int(run.stage.bars[2]["boss"]["goal"]), 941)
+	assert_eq(run.stage.goal, 1000, "der Gem-Maßstab bleibt")
+	run.pending_points = 299.0
+	run.assign_points(0)
+	assert_eq(int(run.stage.bars[0]["filled"]), 0)
+	run.stage.bars[0]["rewards"][0] = {"item": PotPrize.money_piece(Pack.RARITY_COMMON)}
+	var r: Dictionary = {}
+	while (r.get("eased", []) as Array).is_empty() and run.stage_fumbles < 9:
+		r = run.book_fumble(false)  # der nächste Fumble nähme das Stück wieder
+	assert_eq(int(run.stage.bars[0]["filled"]), 1, "ein sinkendes Ziel kann einen Abschnitt füllen")
+	assert_eq(run.pot.loot.size(), 1)
 
 func test_black_cat_discounts_two_percent_per_fumble_capped() -> void:
 	run.owned_charms.append(Charm.black_cat())
@@ -116,12 +125,3 @@ func test_fumble_readers_name_what_reads_the_counter() -> void:
 	_fumble(6)
 	var lines := run.fumble_readers()
 	assert_true(lines.has("Zerbrochener Spiegel: +6 Mult"), str(lines))
-
-
-func test_the_boss_win_clears_the_leg_fumbles_at_once() -> void:
-	var run := GameRun.new_run()
-	run.in_boss_round = true
-	run.leg_fumbles = 3
-	run.grant_boss_reward()
-	assert_eq(run.leg_fumbles, 0)
-	assert_eq(run.pot_state()["fumbles"], 0)

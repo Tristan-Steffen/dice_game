@@ -9,31 +9,26 @@ func _screen() -> TableScreen:
 
 func test_update_pit_score_shows_side_orbs_and_hides_total() -> void:
 	var ts := _screen()
-	ts.total_orb.visible = true
+	ts.pit_total.visible = true
 	ts.update_pit_score(120, 6)
 	assert_true(ts.base_counter.visible, "Basis-Orb sichtbar")
 	assert_true(ts.mult_counter.visible, "Mult-Orb sichtbar")
-	assert_false(ts.total_orb.visible, "Gesamt-Orb ausgeblendet")
+	assert_false(ts.pit_total.visible, "Gesamt-Orb ausgeblendet")
 	assert_eq(ts.base_counter.value, 120)
 	assert_eq(ts.mult_counter.value, 6)
 
-func test_update_pit_total_sets_value_and_goal_flash() -> void:
+func test_update_pit_total_sets_value() -> void:
 	var ts := _screen()
-	ts.update_pit_total(900, true)
-	assert_eq(ts.total_orb.value, 900)
-	assert_true(ts.total_orb.overbright, "Ziel geknackt -> überheiß")
-
-func test_update_pit_total_without_clearing_goal_stays_normal() -> void:
-	var ts := _screen()
-	ts.update_pit_total(300, false)
-	assert_eq(ts.total_orb.value, 300)
-	assert_false(ts.total_orb.overbright)
+	watch_signals(ts)
+	ts.update_pit_total(900)
+	assert_eq(ts.pit_total.value, 900.0)
+	assert_signal_emitted(ts, "pit_total_raised")
 
 func test_reset_collapses_to_dormant_side_orbs() -> void:
 	var ts := _screen()
 	ts.update_pit_score(120, 6)
 	ts.reset_pit_score()
-	assert_false(ts.total_orb.visible, "Gesamt-Orb weg")
+	assert_false(ts.pit_total.visible, "Gesamt-Orb weg")
 	assert_true(ts.base_counter.visible)
 	assert_true(ts.mult_counter.visible)
 	assert_eq(ts.base_counter.value, 0, "Basis auf 0")
@@ -54,8 +49,8 @@ func test_merge_orbs_slams_after_energy_orbit_hitstop() -> void:
 	# Einschlag nach Aufladen + Umkreisen + Hit-Stop (vor dem Halten).
 	await wait_seconds(TableScreen.MERGE_CHARGE_TIME + TableScreen.MERGE_ORBIT_TIME \
 		+ TableScreen.MERGE_HITSTOP + 0.15)
-	assert_true(ts.total_orb.visible, "nach dem Einschlag trägt der Gesamt-Orb")
-	assert_eq(ts.total_orb.value, 2880)
+	assert_true(ts.pit_total.visible, "nach dem Einschlag trägt der Gesamt-Orb")
+	assert_eq(ts.pit_total.value, 2880.0)
 	assert_false(ts.base_counter.visible, "Seiten-Orbs verschmolzen")
 	assert_false(ts.mult_counter.visible)
 
@@ -83,16 +78,12 @@ func test_reset_aborts_a_running_crit() -> void:
 	await wait_seconds(0.7)
 	assert_eq(ts.mult_counter.value, 0, "der abgebrochene Krit setzt keinen Wert mehr")
 
-func test_total_drain_shrinks_and_finish_resets() -> void:
+## Die Gesamtzahl steht mit ihrer Frage auf dem Grubenboden; ohne Karte ist sie fort.
+func test_the_total_asks_on_the_pit_floor() -> void:
 	var ts := _screen()
-	ts.update_pit_score(240, 12)
-	ts.merge_orbs(2880, false)
-	await wait_seconds(TableScreen.MERGE_CHARGE_TIME + TableScreen.MERGE_ORBIT_TIME \
-		+ TableScreen.MERGE_HITSTOP + 0.15)
-	ts.set_total_drain(1.0)
-	assert_almost_eq(ts.total_orb.scale.x, 0.25, 0.01, "voll gedrained -> kleiner Orb")
-	assert_almost_eq(ts.total_orb.modulate.a, 0.0, 0.01, "voll gedrained -> unsichtbar")
-	ts.finish_total_drain()
-	assert_false(ts.total_orb.visible, "nach dem Drain ist der Gesamt-Orb weg")
-	assert_true(ts.base_counter.visible, "Zähler-Orbs wieder da")
-	assert_almost_eq(ts.total_orb.scale.x, 1.0, 0.01, "Orb-Skala zurückgesetzt")
+	ts.ask_pit_total(StageText.pit_card({"phase": "fight"}, 270.0), 270.0)
+	assert_true(ts.pit_total.visible)
+	assert_eq(ts.pit_total.number_text(), "270 PUNKTE")
+	assert_eq(ts.pit_total.question, StageText.ASK_BOSS)
+	ts.ask_pit_total(StageText.pit_card({"phase": "fight"}, 0.0), 0.0)
+	assert_false(ts.pit_total.visible)

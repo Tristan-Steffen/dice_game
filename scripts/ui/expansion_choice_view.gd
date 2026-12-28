@@ -9,9 +9,9 @@ signal selected(index: int)
 signal confirmed(index: int)
 
 const CONFIRM_TEXT := "EINSTECKEN"
-const KICKER_EXPANSION := "BOSS %d BESIEGT · WÄHLE EINE EXPANSION"
-const KICKER_FIRMWARE := "BOSS %d BESIEGT · WÄHLE EINE FIRMWARE"
-const KICKER_PATCH := "BOSS %d BESIEGT · WÄHLE EINEN PATCH"
+const KICKER_EXPANSION := "ETAPPE %d GEWONNEN · WÄHLE EINE EXPANSION"
+const KICKER_FIRMWARE := "ETAPPE %d GEWONNEN · WÄHLE EINE FIRMWARE"
+const KICKER_PATCH := "ETAPPE %d GEWONNEN · WÄHLE EINEN PATCH"
 const CARD_BG := Color(0.035, 0.04, 0.075, 0.9)
 const EDGE := Color(0.55, 0.6, 0.72, 0.5)
 const HOVER_EDGE := Color(0.85, 0.9, 1.0, 0.85)
@@ -157,7 +157,7 @@ func text_of(i: int) -> String:
 func kicker_text() -> String:
 	if not firmware:
 		return KICKER_EXPANSION % boss
-	return (KICKER_PATCH if GameRun.boss_choice_kind(boss) == "patch" else KICKER_FIRMWARE) % boss
+	return (KICKER_PATCH if GameRun.stage_choice_kind(boss) == "patch" else KICKER_FIRMWARE) % boss
 
 func _build() -> void:
 	for child in get_children():

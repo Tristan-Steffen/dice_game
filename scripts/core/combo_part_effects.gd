@@ -108,7 +108,7 @@ static func count_of(sockets: Array, part_id: String) -> int:
 	return count
 
 ## Punkte (x) und Mult (y) eines Kombi-Teils, einmal gezählt. sockets = seine eigene Reihe
-## (Reihenklemme), first_hand und combo_dice = erste Hand der Runde und ihre Kombinationswürfel (Anlasser).
+## (Reihenklemme), first_hand und combo_dice = erste Hand der Etappe und ihre Kombinationswürfel (Anlasser).
 static func combo_values(part: ComboPart, sockets: Array = [], first_hand: bool = false, combo_dice: int = 0) -> Vector2i:
 	match part.id:
 		ComboPart.SERIES_TERMINAL:

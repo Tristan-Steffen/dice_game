@@ -71,21 +71,21 @@ func _steps() -> Array:
 			uids.append(_card(BossStamp.PAAR, StampNet.value_cell(4), 2))
 			uids.append(_card(BossStamp.LINIE3, StampNet.value_cell(2), 1))
 			_lay(0)
-			bench.hover_cell(2, 3),
+			bench.hover_cell(0, 2, 3),
 			func() -> bool: return not bench.ghost().is_empty()],
-		["3_ungueltig_am_rand", func() -> void: bench.hover_cell(5, 3),
+		["3_ungueltig_am_rand", func() -> void: bench.hover_cell(0, 5, 3),
 			func() -> bool: return not bool(bench.ghost().get("valid", true))],
 		["4_geheftet", func() -> void:
-			bench.hover_cell(2, 3)
+			bench.hover_cell(0, 2, 3)
 			bench.pin()
 			_lay(1)
-			bench.hover_cell(0, 1)
+			bench.hover_cell(0, 0, 1)
 			bench.rotate(1),
 			func() -> bool: return not bench.ghost().is_empty()],
 		["6_genau_gepraegt", func() -> void:
-			bench.hover_cell(0, 1)
+			bench.hover_cell(0, 0, 1)
 			bench.pin()
-			bench.hover_cell(-1, -1)
+			bench.hover_cell(0, -1, -1)
 			bench.request_press(),
 			func() -> bool: return not bench.ceremony_running()],
 	]

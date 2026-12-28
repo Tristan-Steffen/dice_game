@@ -76,7 +76,7 @@ static func sheet(run: GameRun, place: int, slot := -1, headline := "") -> Dicti
 			"rule": "Boss %d bringt die Wahl einer Expansion." % (place + 1), "live": [], "rows": [], "empty": true,
 			"focus": -1, "headline": headline}
 	var e := run.rig.owned[place]
-	var lines := run.rig.explain(e, {"money": run.money, "gems": run.pot.value(), "fumbles": run.leg_fumbles, "postponed": run.postponed,
+	var lines := run.rig.explain(e, {"money": run.money, "gems": run.pot.value(), "fumbles": run.priced_fumbles,
 		"sitting_out": run.sitting_out_block(), "sitting_out_next": run.sit_out_next})
 	var seen: Array[String] = []
 	for p in e.slots:
@@ -144,7 +144,7 @@ static func _live_color(run: GameRun, expansion_id: String, text: String) -> Col
 		return CasinoStyle.CARD_MALUS
 	return CasinoStyle.CREAM
 
-## Notizen des Rundenbeginns aus GameRun.rig_round_begin und last_wraparound.
+## Notizen des Etappenbeginns aus GameRun.rig_round_begin und last_wraparound.
 static func round_begin_notes(report: Dictionary, wrap: Dictionary) -> Array[String]:
 	var out: Array[String] = []
 	if int(report.get("forgiven", 0)) > 0:

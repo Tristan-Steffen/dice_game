@@ -151,6 +151,8 @@ func _build_index(u: float) -> Control:
 
 	for category in Lexikon.CATEGORIES:
 		var ids := Lexikon.ids_in_category(category)
+		if ids.is_empty():
+			continue
 		var section := Button.new()
 		section.focus_mode = Control.FOCUS_NONE
 		section.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND

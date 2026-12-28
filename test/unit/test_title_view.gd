@@ -4,6 +4,8 @@ extends GutTest
 ## Partie ist das die Ende-Karte) und die Meldung geänderter Einstellungen
 ## (anwenden/sichern tut scene_root).
 
+const Drive := preload("res://test/stage_drive.gd")
+
 var view: TitleView
 
 func before_each() -> void:
@@ -39,30 +41,46 @@ func test_the_menu_card_has_nowhere_to_go_back_to() -> void:
 
 # --- Spielende ---------------------------------------------------------------
 
+## Eine Etappe, die im Kampf an zu wenig Händen scheitert.
+func _lost() -> Dictionary:
+	var run := GameRun.new_run()
+	Drive.begin(run, 600)
+	var state := run.stage_state()
+	state["phase"] = "lost"
+	state["lost_reason"] = Stage.LOST_NO_BAR
+	return state
+
 func test_a_lost_run_shows_the_result() -> void:
 	view.set_resumable(true)
-	view.show_game_over(87, 150, 4)
+	view.show_game_over(_lost())
 	assert_true(view._cards[TitleView.Card.GAME_OVER].visible)
 	assert_eq(_visible_cards(), 1)
-	assert_eq(view.game_over_result.text, "Blind verfehlt: 87 / 150 Punkte")
-	assert_eq(view.game_over_round.text, "in Runde 4")
+	assert_eq(view.game_over_result.text, StageText.lost_text(Stage.LOST_NO_BAR))
+	assert_eq(view.game_over_round.text, "Etappe 1 von 6 · 0 Bosse besiegt · beste Hand 0")
 	assert_false(view.is_resumable(), "die verlorene Partie lässt sich nicht fortsetzen")
 
+func test_a_won_run_offers_the_endless_way() -> void:
+	view.show_run_won(9, 1234.0)
+	assert_string_contains(view.game_over_round.text, "9 Bosse besiegt")
+	assert_true(view.endless_button.visible)
+	view.show_game_over(_lost())
+	assert_false(view.endless_button.visible, "eine Niederlage geht nicht weiter")
+
 func test_the_way_back_ends_at_the_game_over_card() -> void:
-	view.show_game_over(87, 150, 4)
+	view.show_game_over(_lost())
 	assert_false(view.go_back(), "das Ende IST die Heimat - kein Rückweg")
 	view.show_card(TitleView.Card.MENU)  # über den Menü-Knopf der Ende-Karte
 	assert_true(view.go_back(), "von dort führt der Rückweg wieder ans Ende")
 	assert_true(view._cards[TitleView.Card.GAME_OVER].visible)
 
 func test_a_fresh_run_makes_the_menu_home_again() -> void:
-	view.show_game_over(87, 150, 4)
+	view.show_game_over(_lost())
 	view.clear_game_over()
 	assert_true(view._cards[TitleView.Card.MENU].visible)
 	assert_false(view.go_back(), "das Menü ist wieder die Heimat")
 
 func test_show_home_follows_the_home_card() -> void:
-	view.show_game_over(87, 150, 4)
+	view.show_game_over(_lost())
 	view.show_card(TitleView.Card.CREDITS)
 	view.show_home()
 	assert_true(view._cards[TitleView.Card.GAME_OVER].visible)

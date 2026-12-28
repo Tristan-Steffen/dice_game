@@ -5,14 +5,14 @@ extends GutTest
 var shop: ShopController
 var run: GameRun
 
-## So viele Bosse hebt die Ladenstufe auf tier.
-static func _bosses_for(tier: int) -> int:
-	return ceili(float(tier - 1) / float(GameRun.SHOP_TIERS_PER_BOSS))
+## So viele gewonnene Etappen heben die Ladenstufe auf tier.
+static func _stages_for(tier: int) -> int:
+	return ceili(float(tier - 1) / float(GameRun.SHOP_TIERS_PER_STAGE))
 
 func before_each() -> void:
 	run = GameRun.new_run()
 	run.money = 100
-	run.bosses_beaten = _bosses_for(3)
+	run.stages_won = _stages_for(3)
 	shop = ShopController.new()
 	add_child_autofree(shop)
 	shop.size = SecretShopView.UNITS * 37.5
@@ -56,11 +56,11 @@ func _mixed() -> Array:
 
 # --- Angebot ------------------------------------------------------------------
 
-func test_the_shelf_carries_three_charms_and_four_lanes() -> void:
+func test_the_shelf_carries_four_charms_and_four_lanes() -> void:
 	for tier in [1, 7, GameRun.TIER_MAX]:
-		run.bosses_beaten = _bosses_for(tier)
+		run.stages_won = _stages_for(tier)
 		shop.open()
-		assert_eq(shop.charm_options.size(), 3, "Stufe %d: drei Charms" % tier)
+		assert_eq(shop.charm_options.size(), run.shop_charm_slots(), "Stufe %d: vier Charms" % tier)
 		assert_eq(shop.packs.size(), GameRun.SHOP_PACK_PLACES, "Stufe %d: vier Pakete" % tier)
 		assert_eq(shop.place_count(), 4)
 		for seat in shop.packs.size():
@@ -90,14 +90,14 @@ func test_an_all_owned_pool_falls_back_instead_of_leaving_slots_empty() -> void:
 		assert_false(seen.has(option.id), "Archetyp '%s' liegt doppelt aus" % option.id)
 		seen[option.id] = true
 
-func test_the_first_boss_brings_a_non_common_charm() -> void:
-	run.bosses_beaten = 1
+func test_the_first_won_stage_brings_a_non_common_charm() -> void:
+	run.stages_won = 1
 	shop.open()
 	var has_premium := false
 	for charm in shop.charm_options:
 		if charm.rarity != Charm.RARITY_COMMON:
 			has_premium = true
-	assert_true(has_premium, "nach dem ersten Boss liegt immer ein besserer Charm aus")
+	assert_true(has_premium, "nach der ersten Etappe liegt immer ein besserer Charm aus")
 
 # --- Paketkauf ----------------------------------------------------------------
 
@@ -148,7 +148,7 @@ func test_closed_gates_sell_nothing() -> void:
 	shop.set_selling(false)
 	shop.buy_pack(0)
 	shop.buy_charm(0)
-	assert_eq(run.money, 100, "während der Runde verkauft das Regal nichts")
+	assert_eq(run.money, 100, "während der Etappe verkauft das Regal nichts")
 	assert_true(shop.place_sign(0)["closed"], "das Schild sagt es")
 	assert_true(shop.charm_sign(0)["closed"])
 	assert_true(shop.pack_buttons[0].disabled)
@@ -291,11 +291,13 @@ func test_the_purchase_is_announced_before_it_is_booked() -> void:
 func test_restock_replaces_the_shelf_with_a_rising_fee() -> void:
 	var old_packs := shop.packs
 	assert_true(shop.restock())
-	assert_eq(run.money, 96, "der erste Nachschub kostet $4")
+	assert_eq(run.money, 100, "der erste Nachschub des Besuchs ist gratis")
+	assert_true(shop.restock())
+	assert_eq(run.money, 96, "der zweite kostet $4")
 	assert_false(shop.packs == old_packs, "neue Ware")
 	assert_eq(shop.vitrine_grade(), ShopController.GRADE_RISE, "unter den Toren getauscht")
 	assert_true(shop.restock())
-	assert_eq(run.money, 91, "der zweite $5")
+	assert_eq(run.money, 91, "der dritte $5")
 
 func test_restock_refills_sold_places() -> void:
 	_force_packs(_mixed())
@@ -304,20 +306,24 @@ func test_restock_refills_sold_places() -> void:
 	assert_false(shop.pack_bought[0], "ein verkaufter Platz ist neu bestückt")
 
 func test_restock_needs_money_and_open_gates() -> void:
+	shop.restock()  # der freie
 	run.money = 1
 	assert_false(shop.restock(), "zu wenig Geld")
 	assert_eq(run.money, 1)
 	run.money = 100
 	shop.set_selling(false)
-	assert_false(shop.restock(), "zu bei laufender Runde")
+	assert_false(shop.restock(), "zu bei laufender Etappe")
 	assert_false(bool(shop.key_state("key_restock")["enabled"]))
 
 func test_the_fee_resets_with_the_next_visit() -> void:
+	assert_eq(shop.next_restock_fee(), 0)
 	shop.restock()
-	shop.open()
 	assert_eq(shop.next_restock_fee(), ShopController.FLIP_FEE_BASE)
+	shop.open()
+	assert_eq(shop.next_restock_fee(), 0, "der neue Besuch bringt wieder einen freien")
 
 func test_a_dear_restock_dims_but_answers() -> void:
+	shop.restock()  # der freie
 	run.money = 1
 	run.money_changed.emit(run.money)
 	var denied: Array = []
@@ -472,7 +478,7 @@ func test_the_display_speaks_for_every_ware() -> void:
 	assert_eq(shop.charm_info(0)["title"], shop.charm_options[0].display_name)
 	assert_string_contains(String(shop.key_info("key_restock")["title"]), "NACHSCHUB")
 	shop.set_selling(false)
-	assert_eq(shop.idle_info()["title"], ShopController.ROUND_TITLE)
+	assert_eq(shop.idle_info()["title"], ShopController.CLOSED_TITLE)
 
 func test_the_bet_notice_stands_while_nothing_is_hovered() -> void:
 	shop.pending_bet_notice = "Wette gewonnen"
@@ -480,10 +486,10 @@ func test_the_bet_notice_stands_while_nothing_is_hovered() -> void:
 	assert_eq(shop.idle_info()["sub"], "Wette gewonnen")
 	assert_string_contains(String(shop.idle_info()["status"]), "$100")
 	shop.set_selling(false)
-	assert_eq(shop.bet_notice, "", "mit der Runde ist sie fort")
+	assert_eq(shop.bet_notice, "", "mit der Etappe ist sie fort")
 
 func test_a_new_tier_is_announced_once() -> void:
-	run.bosses_beaten = 2
+	run.stages_won = 2
 	shop.open()
 	assert_string_contains(String(shop.idle_info()["sub"]),
 		String(ShopController.TIER_NEWS[GameRun.SHOP_SPECIAL_TIER]))

@@ -1,102 +1,37 @@
 extends GutTest
-## Balance-Simulator: ganze Läufe ohne Tisch, je Bot ohne Fehler, je Seed gleich.
+## Balance-Simulator (tools/sim): er kennt die Regeln der Etappe. Hier laufen nur winzige, gesäte Läufe.
 
 const SimRun := preload("res://tools/sim/sim_run.gd")
-const Zufall := preload("res://tools/sim/sim_bot_zufall.gd")
-const Gierig := preload("res://tools/sim/sim_bot_gierig.gd")
-const MAX_ROUNDS := 3
+const SimBan := preload("res://tools/sim/sim_ban.gd")
+const BotZufall := preload("res://tools/sim/sim_bot_zufall.gd")
+const BotGierig := preload("res://tools/sim/sim_bot_gierig.gd")
+## Auch laden, was hier niemand spielt: es muß wenigstens parsen.
+const SimMain := preload("res://tools/sim/sim_main.gd")
 
-func _play(bot, run_seed: int, options := {}, max_rounds := MAX_ROUNDS) -> Dictionary:
+func _play(bot, p_seed: int, stages: int, banned: Array = []) -> Dictionary:
 	var sim = SimRun.new()
-	var line: Dictionary = sim.play(run_seed, bot, max_rounds, [], options)
-	assert_true(sim.completed, "der Lauf endet regulär")
+	var line: Dictionary = sim.play(p_seed, bot, stages, banned)
+	assert_true(sim.completed)
+	assert_ne(String(line["ended"]), SimRun.ENDED_ERROR, String(line.get("reason", "")))
 	return line
 
-func _assert_clean(line: Dictionary) -> void:
-	assert_ne(line["ended"], "error", "kein Fehler: %s" % line.get("reason", ""))
-	assert_true(line["ended"] in ["blind", "boss", "won", "max_rounds"])
-	assert_false((line["rounds"] as Array).is_empty(), "mindestens eine Runde gespielt")
+func test_a_seeded_run_plays_the_same_twice() -> void:
+	var first := _play(BotZufall.new(), 7, 3)
+	assert_eq(JSON.stringify(_play(BotZufall.new(), 7, 3)), JSON.stringify(first))
+	assert_gt(first["rounds"].size(), 0)
+	var stage: Dictionary = first["rounds"][0]
+	assert_eq(int(stage["round"]), 1)
+	assert_lte(int(stage["hands"]) + int(stage["fumbles"]), GameRun.USES_PER_BLOCK * 5 + 1)
 
-func test_random_bot_finishes_without_error() -> void:
-	for s in [11, 12, 13]:
-		_assert_clean(_play(Zufall.new(), s))
+func test_the_greedy_bot_fills_a_bar_and_calls() -> void:
+	var line := _play(BotGierig.new(), 3, 1)
+	var stage: Dictionary = line["rounds"][0]
+	assert_gt(int(stage["stages"]), 0, "ein voller Balken")
+	assert_true(stage.has("called_with"), "gerufen")
+	assert_gt(stage["fights"].size(), 0)
+	assert_false(line["score_share"].is_empty())
 
-func test_greedy_bot_finishes_without_error() -> void:
-	var line := _play(Gierig.new(), 21)
-	_assert_clean(line)
-	assert_false((line["score_share"] as Dictionary).is_empty(), "Punkt-Anteile gebucht")
-
-func test_same_seed_gives_the_same_line() -> void:
-	for bot_script in [Zufall, Gierig]:
-		var a := JSON.stringify(_play(bot_script.new(), 5))
-		var b := JSON.stringify(_play(bot_script.new(), 5))
-		assert_eq(a, b, "derselbe Seed, dieselbe Zeile")
-
-## Die Invarianten am Rundenende stehen im Protokoll; eine verletzte wäre ein "error".
-func test_round_log_holds_the_invariants() -> void:
-	var line := _play(Zufall.new(), 31)
-	for entry: Dictionary in line["rounds"]:
-		assert_true(int(entry["money_end"]) >= 0)
-		assert_true(int(entry["energy_end"]) >= 0)
-		assert_true(entry.has("dep") and entry.has("shattered") and entry.has("pot") and entry.has("blind"))
-		assert_true(int(entry["gem_mult"]) >= 1)
-	assert_true(line.has("offered") and line.has("taken"))
-
-## Jede Expansion samt zufälliger Patches (auch Firmware) läuft ohne Fehler durch.
-func test_every_expansion_runs_with_patches() -> void:
-	for i in Expansion.IDS.size():
-		var id: String = Expansion.IDS[i]
-		var line := _play(Zufall.new(), 60 + i, {"grant": [id], "grant_patches": "5"})
-		_assert_clean(line)
-		assert_eq((line["rig"] as Array).front(), id, "%s steckt" % id)
-
-## Der gierige Bot mit Expansions, Aufschub und Topf-Politik erreicht den ersten Boss ohne Fehler.
-func test_greedy_reaches_the_boss_with_a_rig() -> void:
-	var bot = Gierig.new()
-	bot.set_policy({"postpone": "once", "deal": "lever"})
-	var line := _play(bot, 3, {"grant": [Expansion.BACKUP, Expansion.PROGNOSE]}, 6)
-	_assert_clean(line)
-	var postponed := 0
-	for entry: Dictionary in line["rounds"]:
-		postponed += int(entry["postponed"])
-	assert_true(int(line["reached_round"]) < 5 or postponed == 1, "einmal aufgeschoben")
-
-## Ablation: was gesperrt ist, liegt nie aus und wird nie genommen; derselbe Seed mit
-## derselben Sperre ergibt dieselbe Zeile.
-## Der Topf steht nach jeder geschafften Runde im Protokoll und wird nur nach einem Boss genommen.
-func test_the_pot_is_taken_only_after_a_boss() -> void:
-	var line := _play(Gierig.new(), 8, {}, 4)
-	_assert_clean(line)
-	for entry: Dictionary in line["rounds"]:
-		var pot: Dictionary = entry["pot"]
-		if int(entry["stages"]) >= 1:
-			assert_false(pot.is_empty(), "Runde %d im Protokoll" % int(entry["round"]))
-		if bool(pot.get("take", false)):
-			assert_true(bool(entry["boss"]), "Runde %d: nur nach dem Boss" % int(entry["round"]))
-
-func test_banned_ids_never_show_and_stay_reproducible() -> void:
-	# Der erste Seed, dessen Grundlauf Runde 1 überlebt - sonst liegt nichts Sperrbares aus.
-	var run_seed := 42
-	var targets: Array = []
-	while targets.is_empty() and run_seed < 80:
-		run_seed += 1
-		var base := _play(Zufall.new(), run_seed)
-		for entry: Dictionary in base["offered"]:
-			var key := "%s:%s" % [entry["kind"], entry["id"]]
-			if entry["kind"] in ["charm", "card_pack", "secret", "soul"] and not targets.has(key):
-				targets.append(key)
-	assert_false(targets.is_empty(), "der Grundlauf bietet etwas an")
-	var banned := targets.slice(0, 4)
-	var lines: Array = []
-	for _i in 2:
-		var sim = SimRun.new()
-		lines.append(sim.play(run_seed, Zufall.new(), MAX_ROUNDS, banned))
-		assert_true(sim.completed)
-	var line: Dictionary = lines[0]
-	_assert_clean(line)
-	assert_eq((line["ban_leaks"] as Array).size(), 0, "keine Sperre geleckt")
-	for list_name in ["offered", "taken"]:
-		for entry: Dictionary in line[list_name]:
-			var key := "%s:%s" % [entry["kind"], entry["id"]]
-			assert_false(banned.has(key), "%s in %s" % [key, list_name])
-	assert_eq(JSON.stringify(lines[0]), JSON.stringify(lines[1]), "gleiche Sperre, gleiche Zeile")
+func test_a_ban_keeps_its_condition_out() -> void:
+	var banned := ["condition:%s" % DealClause.ALL_IN, "condition:%s" % DealClause.PENALTY_FEE]
+	assert_true(SimBan.invalid_entries(banned).is_empty())
+	assert_eq(_play(BotZufall.new(), 5, 1, banned)["ban_leaks"], [])

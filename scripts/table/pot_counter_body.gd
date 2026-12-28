@@ -22,7 +22,7 @@ const SMALL_DRUM := 0.5
 const GEM_AT := {VALUE: -2.4}
 const GEM_TO_WINDOW := {VALUE: 3.05}
 ## Der Hand-Zähler: so hoch die Schrift, so weit links der Plattenmitte endet er höchstens.
-const HAND_HEIGHT := 0.6
+const HAND_HEIGHT := 0.85
 const HAND_COLOR := Color(0.74, 0.78, 0.86)
 ## Die Fumble-Lampen: fünf links der Platte; ab fünf Fumbles brennen alle.
 const LAMPS := 5
@@ -110,7 +110,7 @@ func setup() -> void:
 	_hand.visible = false
 	seat({}, true)
 
-## „HAND 2 / 5“ auf dem Rahmen, linksbündig bei left (lokales Z); leer = fort.
+## „12 HÄNDE“ auf dem Rahmen, linksbündig bei left (lokales Z); leer = fort.
 func set_hand(text: String, left: float) -> void:
 	if _hand == null:
 		return

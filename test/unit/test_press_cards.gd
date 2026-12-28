@@ -2,6 +2,8 @@ extends GutTest
 ## Die PRÄGUNG mit Karten-Stempeln: ein Block auf der Bank, Brett genau, Entladen als Schalter der
 ## ganzen Prägung, Essenzen, Ladungen.
 
+const Drive := preload("res://test/stage_drive.gd")
+
 var run: GameRun
 
 func before_each() -> void:
@@ -69,7 +71,7 @@ func test_a_precise_stamp_costs_one_charge_and_the_card_stays() -> void:
 	assert_eq(run.owned_pool[7].faces[0], 3, "der nächste Block bleibt")
 	assert_eq(card.charges, 1, "eine Ladung")
 	assert_eq(run.pack_index_of(card.pack_uid) >= 0, true, "eine Ladung bleibt, die Karte auch")
-	assert_eq(run.presses_this_round, 1)
+	assert_eq(run.presses_left, 0)
 	assert_eq((result["steps"] as Array).size(), 1, "ein Schlag")
 
 func test_blind_spends_every_charge_on_the_block() -> void:
@@ -226,7 +228,7 @@ func test_an_invalid_plan_books_nothing() -> void:
 	assert_eq(run.press_cards([bad_face]), {})
 	assert_eq(_snapshot(), before)
 	assert_eq(card.charges, 2)
-	assert_eq(run.presses_this_round, 0)
+	assert_eq(run.presses_left, 1)
 	assert_eq(run.press_plan_error([]), "empty")
 	assert_eq(run.press_plan_error([{"uid": 9999}]), "unknown_card")
 	assert_eq(run.press_plan_error([_precise(card, 0, 0), _precise(card, 1, 0)]), "duplicate")
@@ -280,7 +282,7 @@ func test_an_incomplete_block_spreads_over_its_dice() -> void:
 			assert_true([6, 7].has(int(hit["die"])), "nur Spalten, die Würfel tragen")
 	assert_eq(_block_sum(1), 2 * 6 * 3 + 9)
 
-# --- Prägung der Runde ---------------------------------------------------------------
+# --- Übrige Prägungen ---------------------------------------------------------------
 
 func test_a_second_press_needs_a_free_one() -> void:
 	run.press_cards([_precise(_card(StampNet.value_cell(1), 3), 0, 0)])
@@ -289,7 +291,7 @@ func test_a_second_press_needs_a_free_one() -> void:
 	assert_eq(run.press_cards([_precise(next, 0, 0)]), {})
 
 func test_the_grounding_clamp_presses_without_using_the_press() -> void:
-	run.presses_this_round = run.press_limit()
+	run.presses_left = 0
 	var card := _card(StampNet.value_cell(2), 1)
 	var clamp_card := run.grant_pack(Pack.catalyst(Pack.CATALYST_GROUND))
 	assert_false(clamp_card.needs_placement())
@@ -297,7 +299,7 @@ func test_the_grounding_clamp_presses_without_using_the_press() -> void:
 	assert_eq(run.press_plan_error(plan), "")
 	var result := run.press_cards(plan)
 	assert_true(result["free"])
-	assert_eq(run.presses_this_round, run.press_limit(), "die Prägung der Runde bleibt")
+	assert_eq(run.presses_left, 0, "sie braucht keine Prägung")
 	assert_eq(run.owned_pool[0].faces[0], 5)
 	assert_eq(run.pack_index_of(clamp_card.pack_uid), -1, "die Klemme ist verbraucht")
 	assert_eq(run.press_plan_error([{"uid": run.grant_pack(Pack.catalyst(Pack.CATALYST_GROUND)).pack_uid}]),
@@ -396,7 +398,7 @@ func test_a_soul_card_gives_its_die_the_soul() -> void:
 	assert_eq(String(step["replaced"]), "")
 	assert_true((result["burned"] as Array).has(soul.pack_uid))
 	assert_eq(run.pack_index_of(soul.pack_uid), -1, "eine Ladung, dann fort")
-	assert_eq(run.presses_this_round, 1, "sie verbraucht die Prägung der Runde")
+	assert_eq(run.presses_left, 0, "sie verbraucht eine Prägung")
 
 func test_a_new_soul_replaces_the_old_and_clears_its_state() -> void:
 	var die := run.owned_pool[2]
@@ -414,7 +416,7 @@ func test_the_clamp_never_saves_a_soul() -> void:
 		run.owned_charms.append(Charm.bench_clamp())
 	for i in 30:
 		var soul := _soul(Essence.NEON)
-		run.presses_this_round = 0
+		run.presses_left = 1
 		var result := run.press_cards([_soul_entry(soul, 0)], _rng(i))
 		assert_true((result["burned"] as Array).has(soul.pack_uid))
 		assert_false((result["kept"] as Array).has(soul.pack_uid))
@@ -497,14 +499,14 @@ func test_choosing_outside_the_pool_changes_nothing() -> void:
 	assert_false(run.choose_bench_block(run.block_count()))
 	assert_eq(run.bench_blocks(), [2] as Array[int])
 
-func test_the_choice_locks_after_the_press_of_the_round() -> void:
+func test_the_choice_locks_after_the_last_press() -> void:
 	run.choose_bench_block(1)
 	var card := _card(StampNet.value_cell(1), 1)
 	assert_false(run.press_cards([_precise(card, 0, 0)]).is_empty())
 	assert_false(run.choose_bench_block(2), "nach der Prägung steht die Wahl")
 	assert_eq(run.bench_blocks(), [1] as Array[int])
-	run.apply_round_start_charms()
-	assert_true(run.choose_bench_block(2), "die neue Runde gibt sie frei")
+	run.presses_left = 1
+	assert_true(run.choose_bench_block(2), "jede weitere Prägung nimmt wieder einen beliebigen")
 
 func test_a_sitting_out_block_can_be_chosen() -> void:
 	run.sit_out_block = 4
@@ -524,15 +526,15 @@ func test_a_short_pool_never_names_an_invalid_row() -> void:
 	run.owned_pool = [] as Array[DieDefinition]
 	assert_true(run.bench_blocks().is_empty())
 
-func test_advancing_the_round_keeps_the_chosen_block() -> void:
+func test_the_next_stage_keeps_the_chosen_block() -> void:
 	run.choose_bench_block(3)
-	run.advance_round()
-	assert_eq(run.bench_blocks(), [3] as Array[int], "die Wahl bleibt über die Runde")
+	Drive.begin(run)
+	assert_eq(run.bench_blocks(), [3] as Array[int], "die Wahl bleibt über die Etappe")
 
-func test_advancing_the_round_clamps_a_shrunk_pool() -> void:
+func test_the_next_stage_clamps_a_shrunk_pool() -> void:
 	run.choose_bench_block(4)
 	_fixed_pool(8, 3)
-	run.advance_round()
+	Drive.begin(run)
 	assert_eq(run.bench_block, 1, "nur noch zwei Blöcke")
 	assert_eq(run.bench_blocks(), [1] as Array[int])
 
@@ -574,4 +576,22 @@ func test_a_bad_entry_refuses_the_whole_press() -> void:
 	assert_eq(run.press_cards(plan), {})
 	assert_eq(_snapshot(), before, "kein Block gebucht")
 	assert_eq(card.charges, 1)
-	assert_eq(run.presses_this_round, 0)
+	assert_eq(run.presses_left, 1)
+
+func test_presses_open_with_the_shop_and_lapse_with_the_stage() -> void:
+	assert_eq(run.presses_left, GameRun.OPENING_PRESSES)
+	Drive.begin(run)
+	assert_eq(run.presses_left, 0)
+	var card := _card(StampNet.value_cell(1), 1)
+	var clamp_card := run.grant_pack(Pack.catalyst(Pack.CATALYST_GROUND))
+	var plan := [_precise(card, 0, 0)]
+	assert_eq(run.press_plan_error(plan), "closed", "in der Etappe ist die Werkstatt zu")
+	assert_eq(run.press_plan_error([{"uid": clamp_card.pack_uid}] + plan), "closed", "auch für die Klemme")
+	assert_true(run.press_cards(plan).is_empty())
+	Drive.win(run, 3)
+	assert_eq(run.presses_left, 3, "eine je geschlagenem Boss")
+	assert_false(run.press_cards(plan).is_empty())
+	assert_true(run.choose_bench_block(2), "die nächste darf einen anderen Block nehmen")
+	assert_eq(run.presses_left, 2)
+	Drive.begin(run)
+	assert_eq(run.presses_left, 0, "ungenutzte verfallen")

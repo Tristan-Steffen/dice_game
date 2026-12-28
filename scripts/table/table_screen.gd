@@ -51,23 +51,8 @@ const COMBO_WIRING_WIDTH := 4.0 * SUPERSAMPLE
 const FRAME_COLOR := Color("#8be9fd")  # Neon-Cyan
 const FRAME_BG := Color("#1a1836aa")
 
-## Rundenziel-Balken: goldene Füllung = erspielte Punkte.
-const GOAL_BAR_SIZE := Vector2(220, 30) * SUPERSAMPLE
-## EINE Schriftgröße für Zielbalken, Basis, Mult und Gesamtzahl.
-const SCORE_FONT_PX := 16 * SUPERSAMPLE
-const GOAL_BAR_INSET := 5.0 * SUPERSAMPLE
-const GOAL_BAR_FILL_COLOR := Color("#ffd319aa")
-const GOAL_BAR_TEXT_COLOR := Color(1.35, 1.35, 1.3)  # überhelles Weiß (Glow)
-
-## Überladung: je Stufe eine eigene Füllfarbe; jede neue Bahn liegt über der
-## vorigen (die gefüllt bleibt); nach der letzten Farbe beginnt die Reihe neu.
-const GOAL_STAGE_FILL_COLORS := [
-	Color("#ffd319ee"),  # 1 Gold
-	Color("#8be9fdee"),  # 2 Cyan
-	Color("#50fa7bee"),  # 3 Grün
-	Color("#ff79c6ee"),  # 4 Magenta
-	Color("#ff5555ee"),  # 5 Rot-heiß
-]
+## EINE Schriftgröße für Basis und Mult.
+const SCORE_FONT_PX := 19 * SUPERSAMPLE
 
 const PIT_SCORE_SIZE := Vector2(620, 150) * SUPERSAMPLE
 ## Auswahl-Podest: je Gruppe der Kombination eine eigene Neonfarbe - die Fläche
@@ -94,7 +79,6 @@ const PIT_IMPULSE_SLOTS := 6
 ## Mult klein, die Gesamtzahl am größten.
 const BASE_GROWTH_K := 260.0
 const MULT_GROWTH_K := 20.0
-const TOTAL_GROWTH_K := 650.0
 ## Verschmelzungs-Zeremonie in vier Takten: Aufladen (Anticipation), Umkreisen
 ## (beschleunigend), Hit-Stop (Einschlag-Freeze), Halten (das Produkt wirkt nach).
 const MERGE_CHARGE_TIME := 0.5
@@ -102,7 +86,6 @@ const MERGE_ORBIT_TIME := 0.55
 const MERGE_HITSTOP := 0.1
 const MERGE_HOLD := 1.0
 const MERGE_ARC_FRAC := 0.5   # Bogenhöhe als Anteil des Abstands zur Mitte
-const DRAIN_SPARKS := 5
 
 ## Krit-Einschlag auf dem Mult-Orb (siehe crit_pit_mult): Hit-Stop (Anspannung),
 ## Slam mit Doppel-Stoßwelle, abklingendes Beben. Heißes Magenta als EIGENE
@@ -307,10 +290,8 @@ var _pit_rects: Array[Rect2] = []
 var _pit_radii := PackedFloat32Array()
 ## Die EINE Haut, die jede Hebebühnen-Plattform trägt (display_skin).
 var _display_skin: ShaderMaterial
-## Wertungs-Bildschirm: EIN Fenster-Rahmen HINTER Basis-Zähler, Zielbalken und
-## Mult-Zähler (die bleiben eigenständige Kinder mit Screen-globaler Position -
-## die Zähl-Animation rechnet unverändert weiter).
-var score_frame: Panel
+## Die DREI BALKEN der Etappe; score_rect ist der mittlere Rahmen, in ihn münden Grube, Kombinationen und Charms.
+var stage_bars: StageBarsView
 var score_rect := Rect2()
 ## Leisten, die in den Wertungs-Bildschirm münden: Grube (dicker Datenbus, von
 ## unten), Kombinationen (von unten-links), und je Charm-Konsole eine kurze Ader
@@ -321,6 +302,8 @@ var pit_score_strip: LedStripView
 ## der Rundenauszahlung (Zielbalken -> um die Grube -> Hub).
 var pit_hub_strip: LedStripView
 var combos_score_strip: LedStripView
+## Das Bild des Balken-Busses; Grube- und Kombi-Leiste tragen darin nur ihre Routen.
+var stage_bus_strip: LedStripView
 var charm_bus_strip: LedStripView
 ## Geometrie der Charm-Sammelschiene (für die Kometen-Route Konsole -> Schiene ->
 ## Stamm -> Score).
@@ -329,23 +312,12 @@ var _charm_trunk_x := 0.0
 ## Grundrisse der Charm-Laufwerke samt Diskette (Display-Pixel, gemeldet von scene_root).
 var charm_reader_rects: Array[Rect2] = []
 ## Der Schlüsselwort-Tip an der gehoverten Diskette.
-var goal_bar: Panel
-## Zwei Füllschichten: goal_bar_base = die bereits gefüllten Stufen (volle Breite,
-## Farbe der letzten Stufe), goal_bar_fill = die AKTUELLE Stufe darüber in neuer
-## Farbe. So bleibt der Balken nach jeder Überladung gefüllt, die nächste startet
-## eine neue Bahn obendrauf.
-var goal_bar_base: ColorRect
-var goal_bar_fill: ColorRect
-var goal_bar_label: Label
-## Rollover-Erkennung (Stufe frisch gefüllt) für Blitz + Stoßwelle.
-var _goal_last_cleared := 0
 ## Basis- und Mult-Zähler getrennt, je an eigenem Editor-Anker.
 var base_counter: PitScoreView
 var mult_counter: PitScoreView
 var hub: HubView
-## Verschmolzene Gesamtzahl als dritter Orb: erscheint AM Zielbalken (die
-## Grubenmitte wäre vom Käfig verdeckt) und drainiert am Ende in den Balken.
-var total_orb: PitScoreView
+## Die verschmolzene Gesamtzahl samt Frage auf dem Grubenboden.
+var pit_total: PitTotalView
 ## Ruhepositionen der Zähler (die Merge zieht sie zur Mitte; danach zurück).
 var _base_home := Vector2.ZERO
 var _mult_home := Vector2.ZERO
@@ -520,6 +492,12 @@ func _build_content() -> void:
 	combos_score_strip.name = "CombosScoreStrip"
 	combos_score_strip.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(combos_score_strip)
+	pit_score_strip.drawn = false
+	combos_score_strip.drawn = false
+	stage_bus_strip = LedStripView.new()
+	stage_bus_strip.name = "StageBusStrip"
+	stage_bus_strip.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(stage_bus_strip)
 
 	# Sammelschiene zuerst (liegt unter den Konsolen-Adern), dann je Konsole eine
 	# kurze Ader auf die Schiene.
@@ -572,16 +550,11 @@ func _build_content() -> void:
 	_seat_combo_rows(Rect2(Vector2(CLUSTER_CENTER_X - CLUSTER_SIZE.x * 0.5, CLUSTER_TOP), CLUSTER_SIZE))
 	_lay_combo_wiring()
 
-	# Wertungs-Bildschirm-Rahmen: VOR Zielbalken/Zählern gebaut, damit er HINTER
-	# ihnen zeichnet; Position/Größe setzt scene_root über place_score_screen.
-	score_frame = Panel.new()
-	score_frame.name = "ScoreFrame"
-	score_frame.visible = false
-	score_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	score_frame.add_theme_stylebox_override("panel", window_style())
-	add_child(score_frame)
-
-	_build_goal_bar()
+	# Die Balken VOR den Zählern: Basis und Mult stehen auf den Flanken des mittleren.
+	stage_bars = StageBarsView.new()
+	stage_bars.name = "StageBars"
+	stage_bars.visible = false
+	add_child(stage_bars)
 	_build_pit_score()
 
 	# Nebenwetten-Fenster: Position/Größe setzt scene_root über
@@ -1230,7 +1203,8 @@ func deck_furniture(extra: Array = []) -> Array:
 	var raw: Array = []
 	if pit_window != null and pit_window.size.x > 4.0:
 		raw.append(["CPU", Rect2(pit_window.position, pit_window.size), PcbDeckView.KIND_SOCKET])
-	raw.append(["WERTUNG", score_rect, PcbDeckView.KIND_DISPLAY])
+	for i in stage_frames().size():
+		raw.append(["BALKEN %d" % (i + 1), stage_frames()[i], PcbDeckView.KIND_DISPLAY])
 	raw.append(["ROM BANK", combo_card_rect(), PcbDeckView.KIND_CARD])
 	if hub != null and hub.size.x > 4.0:
 		raw.append(["HUB", Rect2(hub.position, hub.size), PcbDeckView.KIND_HUB])
@@ -1296,9 +1270,9 @@ func combo_row_rects() -> Array[Rect2]:
 func combo_card_rect() -> Rect2:
 	if combo_cells.is_empty():
 		return Rect2()
-	# Der Kopfrand weicht dem Flansch der Wertung, die über der rechten Ecke steht.
+	# Der Kopfrand weicht dem Flansch der Balken darüber.
 	var rect := cluster_rect
-	if score_frame != null and score_frame.visible and score_rect.end.y <= rect.position.y:
+	if stage_bars_placed() and score_rect.end.y <= rect.position.y:
 		var top := score_rect.end.y + SCORE_FLANGE_WORLD * pixels_per_world() + CARD_TOP_AIR
 		rect = rect.grow_individual(0.0, rect.position.y - maxf(top, rect.position.y), 0.0, 0.0)
 	return rect
@@ -1485,13 +1459,8 @@ func _sync_reflection_windows() -> void:
 			pit_window.position.x + pit_window.size.x, pit_window.position.y + pit_window.size.y))
 		radii.append(float(style.corner_radius_top_left))
 	# Der Kombi-Cluster ist KEIN Fenster: die Reihen stehen auf dem Filz.
-	if score_frame != null and score_frame.visible:
-		rects.append(Vector4(score_rect.position.x, score_rect.position.y,
-			score_rect.end.x, score_rect.end.y))
-		radii.append(10.0)
-	if goal_bar != null:
-		rects.append(Vector4(goal_bar.position.x, goal_bar.position.y,
-			goal_bar.position.x + goal_bar.size.x, goal_bar.position.y + goal_bar.size.y))
+	for frame in stage_frames():
+		rects.append(Vector4(frame.position.x, frame.position.y, frame.end.x, frame.end.y))
 		radii.append(10.0)
 	# Die Wett-Fassungen sind KEIN Fenster, sie stehen auf der Platine.
 	# Die WERKSTATT ist KEIN Fenster mehr: ihr Streifen hat seit 2026-09-03 keinen
@@ -1601,8 +1570,8 @@ func _lay_combo_wiring() -> void:
 	for end: Array in [[ys.x, Vector2(0, -1)], [ys.y, Vector2(0, 1)]]:
 		if end[1].y > 0.0 and _hub_joined():
 			continue  # unten zapft nichts mehr: der Haupt-Bus ist dort gefallen
-		if end[1].y < 0.0 and _combo_exit_under_score():
-			continue  # oben verläßt die Wertungs-Ader den Ring an der Ecke
+		if end[1].y < 0.0 and stage_bars_placed():
+			continue  # die Wertungs-Ader verläßt den Ring an der rechten Schiene
 		knots.append({"at": Vector2(mid, end[0]), "dir": end[1], "reach": reach,
 			"branch": LedStripView.TRACKS, "rail": LedStripView.RAIL_TRACKS})
 	var stubs: Array[PackedVector2Array] = []
@@ -1638,120 +1607,29 @@ func _add_combo_cell(key: String) -> void:
 		DiceScoring.points_for(key), DiceScoring.mult_for(key))
 	combo_cells[key] = cell
 
-## --- Rundenziel-Balken -------------------------------------------------------
+## --- Die drei Balken der Etappe ----------------------------------------------
 
-func _build_goal_bar() -> void:
-	goal_bar = Panel.new()
-	goal_bar.name = "GoalBar"
-	goal_bar.size = GOAL_BAR_SIZE
-	goal_bar.position = (Vector2(LAYOUT_SIZE) - GOAL_BAR_SIZE) / 2.0
-	goal_bar.pivot_offset = GOAL_BAR_SIZE / 2.0
-	goal_bar.add_theme_stylebox_override("panel", window_style())
-	add_child(goal_bar)
-
-	# Basis-Bahn (bereits gefüllte Stufen, volle Breite) UNTER der aktuellen Bahn.
-	goal_bar_base = ColorRect.new()
-	goal_bar_base.name = "FillBase"
-	goal_bar_base.position = Vector2.ONE * GOAL_BAR_INSET
-	goal_bar_base.size = Vector2(0.0, GOAL_BAR_SIZE.y - GOAL_BAR_INSET * 2.0)
-	goal_bar.add_child(goal_bar_base)
-
-	goal_bar_fill = ColorRect.new()
-	goal_bar_fill.name = "Fill"
-	goal_bar_fill.color = GOAL_BAR_FILL_COLOR
-	goal_bar_fill.position = Vector2.ONE * GOAL_BAR_INSET
-	goal_bar_fill.size = Vector2(0.0, GOAL_BAR_SIZE.y - GOAL_BAR_INSET * 2.0)
-	goal_bar.add_child(goal_bar_fill)
-
-	goal_bar_label = Label.new()
-	goal_bar_label.name = "GoalLabel"
-	goal_bar_label.set_anchors_preset(Control.PRESET_FULL_RECT)
-	goal_bar_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	goal_bar_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	goal_bar_label.add_theme_font_size_override("font_size", SCORE_FONT_PX)
-	# Dunkle Kontur, damit die Zahl auch auf heller (heißer) Füllung lesbar bleibt.
-	goal_bar_label.add_theme_color_override("font_outline_color", CasinoStyle.SHADOW)
-	goal_bar_label.add_theme_constant_override("outline_size", 4 * SUPERSAMPLE)
-	goal_bar_label.modulate = GOAL_BAR_TEXT_COLOR
-	goal_bar.add_child(goal_bar_label)
-	set_goal_progress(0, GameRun.BASE_GOAL, 1, 0)
-
-## Zentriert den Balken auf das Display-Pixel.
-func place_goal_bar(center_px: Vector2) -> void:
-	goal_bar.position = center_px - GOAL_BAR_SIZE / 2.0
+## Stellt die drei Balken über das Loch der Grube, den mittleren so breit wie den Hub, samt Basis und Mult.
+func place_stage_bars(pit: Rect2, hub_width: float) -> void:
+	var plan := StageBarsView.layout(pit, hub_width, pixels_per_world())
+	stage_bars.place(plan["frames"])
+	stage_bars.visible = true
+	score_rect = stage_bars.frames[1]
+	pit_total.place(pit)
+	configure_pit_score(plan["base"], plan["mult"], Vector2.ONE * score_rect.size.y * COUNTER_SHARE)
 	_sync_reflection_windows()
 
-## Rahmt Basis-Zähler, Zielbalken und Mult-Zähler zu EINEM Bildschirm (Rahmen
-## hinter den Elementen). NACH place_goal_bar UND configure_pit_score rufen.
-const SCORE_SCREEN_PADDING := 10.0 * SUPERSAMPLE
+const COUNTER_SHARE := 0.8
 
-func place_score_screen() -> void:
-	if score_frame == null or base_counter == null or mult_counter == null or goal_bar == null:
-		return
-	var r := Rect2(base_counter.position, base_counter.size)
-	r = r.merge(Rect2(mult_counter.position, mult_counter.size))
-	r = r.merge(Rect2(goal_bar.position, goal_bar.size))
-	# Senkrecht ohne Rand: die Orbs füllen die Höhe; unten Platz für die Punkte und Restzahl der nächsten Ware.
-	score_rect = r.grow_individual(SCORE_SCREEN_PADDING, 0.0, SCORE_SCREEN_PADDING, NextWareView.BAND)
-	score_frame.position = score_rect.position
-	score_frame.size = score_rect.size
-	score_frame.visible = true
-	_sync_reflection_windows()
+func stage_bars_placed() -> bool:
+	return stage_bars != null and stage_bars.visible and score_rect.has_area()
 
-## Fortschritt innerhalb der aktuellen Überladungs-Stufe: Füllung, Beschriftung
-## (mit ×N ab Stufe 1), Lämpchen und - beim frischen Füllen einer Stufe - der
-## Rollover-Blitz. into_stage/stage_size = Punkte in der Stufe, cleared = gefüllte Stufen.
-## points/goal (>= 0): die Beschriftung nennt den Rundenstand wie der Hub („300 / 225“),
-## nach dem Blind gegen die nächste Überladung; ohne sie der Stand der laufenden Stufe.
-func set_goal_progress(into_stage: float, stage_size: float, _stage: int, cleared: int,
-		points := -1.0, goal := 0, next_at := 0.0) -> void:
-	var full_w := GOAL_BAR_SIZE.x - GOAL_BAR_INSET * 2.0
-	# Basis-Bahn: bei ≥1 gefüllter Stufe volle Breite in der Farbe der LETZTEN Stufe.
-	goal_bar_base.size.x = full_w if cleared >= 1 else 0.0
-	goal_bar_base.color = _stage_fill_color(cleared)
-	# Aktuelle Bahn: Fortschritt der laufenden Stufe in der NÄCHSTEN Farbe, darüber.
-	var fraction := clampf(into_stage / maxf(1.0, stage_size), 0.0, 1.0)
-	goal_bar_fill.size.x = full_w * fraction
-	goal_bar_fill.color = _stage_fill_color(cleared + 1)
-	if points >= 0.0 and goal > 0:
-		# Nach dem Blind zählt der Balken gegen die nächste Überladung.
-		var target := next_at if cleared >= 1 and next_at > points else float(goal)
-		goal_bar_label.text = "%s / %s" % [BigNumber.short(points), BigNumber.short(target)]
-	else:
-		goal_bar_label.text = "%s / %s" % [ScoreBreakdown.format_points(into_stage), ScoreBreakdown.format_points(stage_size)]
-	# Rollover: eine Stufe wurde frisch gefüllt -> Blitz + Stoßwelle.
-	if cleared > _goal_last_cleared:
-		_goal_rollover()
-	_goal_last_cleared = cleared
+func stage_frames() -> Array[Rect2]:
+	var none: Array[Rect2] = []
+	return stage_bars.frames if stage_bars_placed() else none
 
-## Füllfarbe der Stufe (1-basiert, reihum); Stufe 0 = keine Füllung.
-func _stage_fill_color(stage: int) -> Color:
-	if stage <= 0:
-		return Color.TRANSPARENT
-	return GOAL_STAGE_FILL_COLORS[(stage - 1) % GOAL_STAGE_FILL_COLORS.size()]
-
-## Rollover-Moment: Balken pocht kurz auf, Stoßwelle am Balkenzentrum.
-func _goal_rollover() -> void:
-	pulse_goal_bar()
-	var center := goal_bar.position + goal_bar.size / 2.0
-	var wave := ScoreShockwave.new()
-	add_child(wave)
-	wave.setup(center, Color(2.2, 2.0, 1.3, 0.9), GOAL_BAR_SIZE.x * 0.7, 0.55)
-
-## Fumble: der Balken glüht rot, während die Punkte auf den neuen Stand fallen.
-const GOAL_LOSS_TIME := 0.9
-
-func flash_goal_loss() -> void:
-	goal_bar.modulate = Color(2.2, 0.35, 0.35)
-	var tween := create_tween()
-	tween.tween_property(goal_bar, "modulate", Color.WHITE, GOAL_LOSS_TIME) \
-		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
-
-func pulse_goal_bar() -> void:
-	goal_bar.scale = Vector2(1.18, 1.18)
-	var tween := create_tween()
-	tween.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tween.tween_property(goal_bar, "scale", Vector2.ONE, 0.35)
+func bar_center(i: int) -> Vector2:
+	return stage_bars.frames[i].get_center() if stage_bars_placed() else score_rect.get_center()
 
 ## --- Wertungszahlen & Goldlicht der Zähl-Animation ----------------------------
 
@@ -1761,9 +1639,9 @@ func _build_pit_score() -> void:
 	base_counter.caption = "BASIS"
 	mult_counter.caption = "MULT"
 	mult_counter.prefix = "×"
-	total_orb = _make_counter("TotalOrb", PitScoreView.TOTAL_COLOR, TOTAL_GROWTH_K)
-	total_orb.is_total = true
-	total_orb.visible = false
+	pit_total = PitTotalView.new()
+	pit_total.name = "PitTotal"
+	add_child(pit_total)
 
 func _make_counter(node_name: String, counter_color: Color, k: float) -> PitScoreView:
 	var counter := PitScoreView.new()
@@ -1778,14 +1656,12 @@ func _make_counter(node_name: String, counter_color: Color, k: float) -> PitScor
 	add_child(counter)
 	return counter
 
-## Setzt Größe und Mitte BEIDER Zähler (aus den Anker-Weltpositionen); der
-## Gesamt-Orb sitzt mittig auf dem Zielbalken.
+## Setzt Größe und Mitte BEIDER Zähler.
 func configure_pit_score(base_center_px: Vector2, mult_center_px: Vector2, new_size: Vector2) -> void:
 	_place_counter(base_counter, base_center_px, new_size)
 	_place_counter(mult_counter, mult_center_px, new_size)
 	_base_home = base_counter.position
 	_mult_home = mult_counter.position
-	_place_counter(total_orb, goal_bar.position + goal_bar.size / 2.0, new_size)
 
 func _place_counter(counter: PitScoreView, center_px: Vector2, new_size: Vector2) -> void:
 	counter.size = new_size
@@ -1818,11 +1694,20 @@ func hide_pit_score() -> void:
 	mult_counter.visible = false
 	_show_total(false)
 
-## Die Gesamtzahl steht AUF dem Zielbalken - solange sie steht, schweigt seine Beschriftung.
 func _show_total(on: bool) -> void:
-	total_orb.visible = on
-	if goal_bar_label != null:
-		goal_bar_label.visible = not on
+	pit_total.visible = on
+	if not on:
+		pit_total.seat(0.0)
+		pit_total.settle_hard()
+
+## Die Frage unter der Gesamtzahl (StageText.pit_card); steht noch keine Zahl, erscheint sie hier.
+func ask_pit_total(card: Dictionary, value: float) -> void:
+	if card.is_empty():
+		pit_total.visible = false
+		return
+	pit_total.seat(value, String(card.get("question", "")), String(card.get("tone", StageText.TONE_ASK)),
+		String(card.get("headline", "")))
+	pit_total.visible = true
 
 var _crit_tween: Tween
 
@@ -1872,7 +1757,7 @@ func _spawn_crit_wave(center: Vector2, radius_frac: float, duration: float, alph
 ## (beschleunigend) -> Hit-Stop -> Einschlag (überheiß, Stoßwelle) -> Halten.
 ## Liefert die GESAMTDAUER, damit der Aufrufer exakt so lange wartet.
 func merge_orbs(total: float, clears_goal: bool) -> float:
-	var gc := goal_bar.position + goal_bar.size / 2.0
+	var gc := pit_total.center()
 	var base_target := gc - base_counter.size / 2.0
 	var mult_target := gc - mult_counter.size / 2.0
 	var base_start := base_counter.position
@@ -1923,27 +1808,21 @@ func _slam_total(total: float, clears_goal: bool) -> void:
 	mult_counter.modulate = Color.WHITE
 	base_counter.scale = Vector2.ONE
 	mult_counter.scale = Vector2.ONE
-	var gc := goal_bar.position + goal_bar.size / 2.0
-	total_orb.position = gc - total_orb.size / 2.0
-	total_orb.scale = Vector2.ONE
-	total_orb.modulate = Color.WHITE
-	total_orb.set_overbright(clears_goal)
-	total_orb.set_value_silent(0)  # von 0 hochploppen
-	_show_total(true)
-	total_orb.set_value(total)     # eigener Squash-Pop
-	total_orb.pop()
+	var gc := pit_total.center()
+	pit_total.seat(total)
+	pit_total.visible = true
+	pit_total.pop()
 	pit_total_slammed.emit(clears_goal)
 	var wave := ScoreShockwave.new()
 	add_child(wave)
 	var wave_color := Color(2.4, 2.2, 1.6, 0.9) if clears_goal else Color(2.0, 1.6, 0.3, 0.85)
-	wave.setup(gc, wave_color, total_orb.size.y * 0.9, 0.5)
+	wave.setup(gc, wave_color, pit_total.size.y * 1.6, 0.5)
 
 ## Aktualisiert die Gesamtzahl (Nach-Schritte auf der Summe) - kein neuer Merge.
-func update_pit_total(total: float, clears_goal: bool) -> void:
-	if total > total_orb.value:
+func update_pit_total(total: float) -> void:
+	if total > pit_total.value:
 		pit_total_raised.emit()
-	total_orb.set_overbright(clears_goal)
-	total_orb.set_value(total)
+	pit_total.set_value(total)
 
 ## Setzt die Daueranzeige still auf 0 / 0 und blendet den Gesamt-Orb aus.
 ## Bricht auch einen laufenden Krit-Einschlag ab (sonst setzte er nach dem
@@ -1961,44 +1840,29 @@ func reset_pit_score() -> void:
 	base_counter.set_value_silent(0)
 	mult_counter.set_value_silent(0)
 
-## Drain-API (der Aufrufer treibt einen segmentierten Tween, damit der Balken 1:1
-## mitfüllt und an jeder Überladungs-Schwelle kurz innehält):
-## begin_total_drain streut die Funken über die Gesamtdauer, set_total_drain(f)
-## schrumpft/verblasst den Orb nach Fortschritt f (0..1), finish räumt auf.
-func begin_total_drain(duration: float) -> void:
-	# Beim Abfließen zählt der Balken hoch - seine Beschriftung muß wieder stehen.
-	goal_bar_label.visible = true
-	var sparks := maxi(DRAIN_SPARKS, int(duration * 6.0))
-	for i in sparks:
-		var delay := duration * float(i) / float(sparks)
-		get_tree().create_timer(delay).timeout.connect(func() -> void:
-			_drain_spark(0.35))
-
-## Die Gesamtzahl verlischt im ersten Teil des Abfließens - sie steht auf der Balken-Beschriftung.
-const TOTAL_DRAIN_FADE_SHARE := 0.15
-
-func set_total_drain(f: float) -> void:
-	var t := clampf(f / TOTAL_DRAIN_FADE_SHARE, 0.0, 1.0)
-	var s := lerpf(1.0, 0.25, t)
-	total_orb.scale = Vector2(s, s)
-	total_orb.modulate.a = 1.0 - t
-
-func finish_total_drain() -> void:
-	total_orb.scale = Vector2.ONE
-	total_orb.modulate = Color.WHITE
+## Die Punkte verlassen die Grube: die Gesamtzahl wird Licht und fährt über den Bus in Balken i.
+## Liefert die Laufzeit; bei Ankunft setzt der Aufrufer den Stand der Balken.
+func assign_comet(i: int, color := PitScoreView.TOTAL_COLOR) -> float:
+	var path := assign_route(i)
+	_show_total(false)
 	reset_pit_score()
-	pulse_goal_bar()
-
-## Ein kurzer Funke in die VORDERKANTE der Balken-Füllung - von ober- oder unterhalb,
-## damit er nicht durch die mittige Beschriftung zieht.
-func _drain_spark(travel: float) -> void:
-	var edge := goal_bar.position + Vector2(GOAL_BAR_INSET + goal_bar_fill.size.x, goal_bar.size.y * 0.5)
-	var side := -1.0 if randf() < 0.5 else 1.0
-	var from := edge + Vector2(randf_range(-0.5, 0.5), side) * goal_bar.size.y
+	if path.size() < 2:
+		return 0.0
+	var travel := maxf(0.25, _path_length(path) / BANK_PULSE_SPEED)
 	var pulse := TracePulseView.new()
 	add_child(pulse)
-	pulse.setup(PackedVector2Array([from, edge]), PitScoreView.TOTAL_COLOR,
-		SCORE_PULSE_CORE, SCORE_PULSE_GLOW, travel, SCORE_COMET * 0.5)
+	pulse.setup(path, color, BANK_PULSE_CORE, BANK_PULSE_GLOW, travel, BANK_COMET)
+	return travel
+
+func assign_route(i: int) -> PackedVector2Array:
+	if not stage_bars_placed() or pit_window == null:
+		return PackedVector2Array()
+	var from := pit_total.center()
+	var to := bar_center(i)
+	if i == 1:
+		return PackedVector2Array([from, Vector2(from.x, pit_window.position.y), Vector2(from.x, score_rect.end.y), to])
+	var lane := _score_lane_y()
+	return PackedVector2Array([from, Vector2(from.x, lane), Vector2(to.x, lane), to])
 
 ## Schwebende Zuwachs-Zahl der Zähl-Animation ("+3", "×2"): schießt aus dem
 ## Würfel heraus, bremst hart ab und verlischt kurz vor dem Stillstand. Rein
@@ -2293,22 +2157,15 @@ const BANK_PULSE_CORE := 5.5 * SUPERSAMPLE
 const BANK_PULSE_GLOW := 18.0 * SUPERSAMPLE
 const BANK_COMET := 170.0 * SUPERSAMPLE
 
-## Öffentlicher Zugriff auf die Stufenfarbe (scene_root taktet die Bank-Entladung).
-func stage_fill_color(stage: int) -> Color:
-	return _stage_fill_color(stage)
-
-## Bank-Komet: fährt vom Zielbalken senkrecht auf den Grube-Datenbus, an der
-## Grube-Oberkante SPALTET er sich (zwei Halb-Kometen um den Grubenrand, links und
-## rechts), vereint sich unten wieder und fährt über die Bank-Leiste in den Hub.
-## Beide Hälften teilen sich Bus und Bank-Leiste (dort überlagern sie zu EINEM
-## Kometen) und laufen nur um die Grube auseinander. Liefert die Laufzeit.
-func bank_comet(stage_color: Color) -> float:
-	var left := _bank_route(false)
-	var right := _bank_route(true)
+## Lohn-Komet: vom Balken i auf den Grube-Datenbus, gespalten um beide Grubenhälften, unten wieder
+## vereint über die Bank-Leiste in den Hub. Liefert die Laufzeit.
+func bank_comet(light: Color, i := 1) -> float:
+	var left := _bank_route(false, i)
+	var right := _bank_route(true, i)
 	if left.size() < 2:
 		return 0.0
 	var travel := maxf(0.2, _path_length(left) / BANK_PULSE_SPEED)
-	var color := _bank_comet_color(stage_color)
+	var color := _bank_comet_color(light)
 	for route in [left, right]:
 		var pulse := TracePulseView.new()
 		add_child(pulse)
@@ -2320,12 +2177,12 @@ func _bank_comet_color(stage_color: Color) -> Color:
 	return Color(stage_color.r * 1.8, stage_color.g * 1.8, stage_color.b * 1.8, 0.95)
 
 ## Halb-Route des Bank-Kometen (to_right = rechte Grubenhälfte, sonst linke).
-## Zielbalken -> Grube-Datenbus -> um die Grubenhälfte -> Bank-Leiste -> Hub-Oberkante.
-func _bank_route(to_right: bool) -> PackedVector2Array:
+## Balken -> Grube-Datenbus -> um die Grubenhälfte -> Bank-Leiste -> Hub-Oberkante.
+func _bank_route(to_right: bool, i := 1) -> PackedVector2Array:
 	var path := PackedVector2Array()
-	if goal_bar == null or pit_window == null or hub == null:
+	if not stage_bars_placed() or pit_window == null or hub == null:
 		return path
-	var gb := goal_bar.position + goal_bar.size * 0.5
+	var gb := bar_center(i)
 	var pr := Rect2(pit_window.position, pit_window.size)
 	var pcx := pr.get_center().x
 	var pit_top := pr.position.y
@@ -2334,8 +2191,8 @@ func _bank_route(to_right: bool) -> PackedVector2Array:
 	var hub_cx := hub.position.x + hub.size.x * 0.5
 	var hub_top := hub.position.y
 	path.append(gb)                          # Start: Zielbalken-Mitte
-	path.append(Vector2(gb.x, score_rect.end.y))  # runter auf die Score-Unterkante
-	path.append(Vector2(pcx, score_rect.end.y))   # rüber auf die Grubenspalte
+	path.append(Vector2(gb.x, _score_lane_y()))  # runter auf den Bus zwischen Balken und Grube
+	path.append(Vector2(pcx, _score_lane_y()))   # rüber auf die Grubenspalte
 	path.append(Vector2(pcx, pit_top))       # Datenbus runter an die Grube-Oberkante
 	path.append(Vector2(side_x, pit_top))    # Spaltung: an die Ecke der Grubenhälfte
 	path.append(Vector2(side_x, pit_bottom)) # an der Grubenseite entlang nach unten
@@ -2351,7 +2208,7 @@ func _score_strip(source: String) -> LedStripView:
 ## Ziel-Ankerpunkt (Screen-px) im Score-Bildschirm.
 func _score_target_px(target: String) -> Vector2:
 	if target == "total":
-		return goal_bar.position + goal_bar.size / 2.0
+		return pit_total.center()
 	var counter := base_counter if target == "base" else mult_counter
 	return counter.position + counter.value_anchor()
 
@@ -2437,7 +2294,7 @@ func _hub_strip_lane_y() -> float:
 	return minf(lane_y, hub_top - 6.0 * SUPERSAMPLE)  # zur Not knapp über der Hub-Oberkante
 
 ## Grube und Hub sind EIN Körper: der Haupt-Bus mündet links und rechts in ihn.
-const JOINED_LANE := 21.0 * SUPERSAMPLE
+const JOINED_LANE := 4.0 * SUPERSAMPLE  # in der Fuge zur Grube, über der Kopfzeile des Hubs
 
 func _hub_joined() -> bool:
 	return hub != null and hub.joined_top
@@ -2555,7 +2412,7 @@ const SCORE_BUS_WIDTH := 4.8 * SUPERSAMPLE
 
 ## So weit ragen die Fassungen in den Korridor zwischen Wertung und Grube (Welt):
 ## der Flansch der Wertung von oben, der Sockel der Grube von unten.
-const SCORE_FLANGE_WORLD := 0.58
+const SCORE_FLANGE_WORLD := 0.42
 const PIT_SOCKET_OUT_WORLD := 0.09
 
 ## Mitte des SICHTBAREN Korridors zwischen den Fassungen von Wertung und Grube.
@@ -2567,9 +2424,9 @@ func _score_lane_y() -> float:
 	return (top + bottom) * 0.5
 
 ## Verlegt die Grube- und Kombi-Leiste in den Wertungs-Bildschirm (nach
-## place_score_screen, place_pit_window UND place_combo_cluster rufen).
+## place_stage_bars, place_pit_window UND place_combo_cluster rufen).
 func link_score_strips() -> void:
-	if score_frame == null or not score_frame.visible:
+	if not stage_bars_placed():
 		return
 	var lane := _score_lane_y()
 	var score_bottom := score_rect.end.y
@@ -2590,43 +2447,38 @@ func link_score_strips() -> void:
 		pit_hub_strip.link_edges(pit_bottom, pcx, hub_top, hub_cx,
 			(pit_bottom + hub_top) * 0.5, SCORE_BUS_WIDTH)
 		link_main_bus()
-	# Kombinationen -> Score: von der Kombi-Oberkante in einen linken Score-Port.
+	# Kombinationen -> Bus: die äußere Schiene steigt in den Korridor und läuft mit dem Bus in den mittleren Balken.
 	if combos_score_strip != null and not combo_cells.is_empty():
-		# Die Ader verläßt die Karte nach OBEN und mündet in die linke Flanke der Wertung.
-		var exit_x := combo_tap_x()
-		var enter_y := score_rect.get_center().y
-		if _combo_exit_under_score():
-			# Die Wertung steht über der rechten Kartenecke, an ihren Flanken die Expansions:
-			# die äußere Schiene steigt gerade in ihre Unterkante.
-			var rail := combo_rail_xs()[1]
-			combos_score_strip.link_path(PackedVector2Array([
-				Vector2(rail, combo_rail_ys().x - PcbDeckView.PITCH * 0.5), Vector2(rail, score_bottom)]),
-				SCORE_STRIP_WIDTH)
-			combos_score_strip.trim_start = 0.0
-		elif exit_x < score_rect.position.x and enter_y < cluster_rect.position.y:
-			combos_score_strip.link_path(PackedVector2Array([
-				Vector2(exit_x, combo_rail_ys().x - PcbDeckView.PITCH * 0.5), Vector2(exit_x, enter_y),
-				Vector2(score_rect.position.x, enter_y)]), SCORE_STRIP_WIDTH)
-		else:
-			combos_score_strip.link_edges(combo_rail_ys().x - PcbDeckView.PITCH * 0.5, exit_x, score_bottom,
-				score_rect.position.x + score_rect.size.x * 0.25, lane, SCORE_STRIP_WIDTH)
-		if not _combo_exit_under_score():
-			combos_score_strip.trim_start = _combo_knot_trim()
+		var rail := combo_rail_xs()[1]
+		var mid := score_rect.get_center().x
+		combos_score_strip.link_path(PackedVector2Array([
+			Vector2(rail, combo_rail_ys().x - PcbDeckView.PITCH * 0.5), Vector2(rail, lane),
+			Vector2(mid, lane), Vector2(mid, score_bottom)]), SCORE_STRIP_WIDTH)
+	_link_stage_bus(lane, score_bottom)
 	# Charm-Laufwerke -> Score: je Laufwerk eine Ader, gebündelt wie ein Kabelbaum.
 	_link_charm_strips()
 
-## Steht die Wertung über der äußeren rechten Schiene der Karte? Dann steigt die Ader dort gerade hinein.
-func _combo_exit_under_score() -> bool:
-	if score_frame == null or not score_frame.visible or combo_cells.is_empty():
-		return false
-	var rail := combo_rail_xs()[1]
-	return rail > score_rect.position.x + PcbDeckView.PITCH and rail < score_rect.end.x - PcbDeckView.PITCH
+## Der BALKEN-BUS im Korridor zwischen Balken und Grube: beide äußeren Balken sind seine Enden, Grube,
+## mittlerer Balken und Kombinationen zapfen ihn an.
+func _link_stage_bus(lane: float, bar_bottom: float) -> void:
+	var frames := stage_frames()
+	var left := frames[0].get_center().x
+	var right := frames[2].get_center().x
+	var mid := frames[1].get_center().x
+	var taps: Array = [[Vector2(mid, lane), Vector2(0, -1), Vector2(mid, bar_bottom)]]
+	if pit_window != null and pit_window.visible:
+		taps.append([Vector2(mid, lane), Vector2(0, 1), Vector2(mid, pit_window.position.y)])
+	if not combo_cells.is_empty():
+		var rail := combo_rail_xs()[1]
+		taps.append([Vector2(rail, lane), Vector2(0, 1), Vector2(rail, combo_rail_ys().x - PcbDeckView.PITCH * 0.5)])
+	stage_bus_strip.link_bus(PackedVector2Array([Vector2(left, bar_bottom), Vector2(left, lane),
+		Vector2(right, lane), Vector2(right, bar_bottom)]), taps, [] as Array[Rect2], SCORE_BUS_WIDTH)
 
 ## Der PROJEKTOR-BUS: jeder der zehn Ports hat sein Kontaktfeld, ob ein Projektor darauf steht
 ## oder nicht; jedes Feld zapft die Schiene über ein T-Stück an, und der Stamm verläßt sie
 ## mittig hinab in die Wertung.
 func _link_charm_strips() -> void:
-	if charm_body_rects.is_empty() or score_frame == null or not score_frame.visible:
+	if charm_body_rects.is_empty() or not stage_bars_placed():
 		return
 	var pad_front := charm_body_rects[0].end.y + CHARM_PAD_LIP
 	_charm_rail_y = pad_front + PcbDeckView.PITCH * CHARM_TAP_ROOM

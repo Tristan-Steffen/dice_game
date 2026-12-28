@@ -6,7 +6,11 @@ var panel: SideBetPanel
 var view: PitBetOfferView
 var run: GameRun
 
+func after_each() -> void:
+	SideBet.ENABLED = false
+
 func before_each() -> void:
+	SideBet.ENABLED = true
 	run = GameRun.new_run()
 	run.pot.add_value(20000)
 	panel = SideBetPanel.new()

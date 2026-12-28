@@ -5,9 +5,17 @@ extends "res://tools/sim/sim_bot.gd"
 func _init() -> void:
 	bot_name = "zufall"
 
-## Meist annehmen: endloses Aufschieben ließe den Blind davonlaufen.
-func decide_boss(_sim) -> bool:
-	return randf() < 0.7
+func pick_block(sim) -> int:
+	return open_blocks(sim.run).pick_random()
+
+func pick_bar(sim) -> int:
+	return (sim.run as GameRun).stage.targets().pick_random()
+
+func pick_boss(sim, _slots: Array[int]) -> int:
+	return (sim.run as GameRun).stage.targets().pick_random()
+
+func wants_call(_sim) -> bool:
+	return randf() < 0.4
 
 func pick_calls(_sim, need: int) -> Array:
 	var keys: Array = ExpansionRig.CALLABLE.duplicate()
@@ -23,7 +31,7 @@ func pick_expansion(_sim, offers: Array[String]) -> String:
 func pick_firmware(_sim, offers: Array[Patch]) -> int:
 	return randi() % (offers.size() + 1) - 1
 
-func want_undo(_sim, _before: int) -> bool:
+func want_undo(_sim, _before: float) -> bool:
 	return randi() % 2 == 0
 
 ## Nehmen (beste Auswahl), Halten + Neuwurf (zufällige Teilmenge der Auswahl) oder Kassieren.

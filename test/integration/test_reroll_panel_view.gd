@@ -1,5 +1,5 @@
 extends GutTest
-## Die Neuwurf-Auskunft im Hand-Band des Hubs.
+## Die Neuwurf-Auskunft im Hub.
 
 func _panel(state: Dictionary) -> RerollPanelView:
 	var panel := RerollPanelView.new()
@@ -44,41 +44,31 @@ func test_fuenf_stufen_fuenf_farben() -> void:
 		for j in range(i + 1, 5):
 			assert_ne(RerollPanelView.STEP_COLORS[i], RerollPanelView.STEP_COLORS[j])
 
-func test_die_runde_traegt_das_band_bis_ein_wurf_liegt() -> void:
+## Solange ein Wurf liegt, steht die Auskunft im Platz der Boss-Karten; danach kehren sie zurück.
+func test_die_auskunft_nimmt_den_platz_der_boss_karten() -> void:
 	var hub := HubView.new()
-	hub.size = Vector2(1068, 1200)
+	hub.size = Vector2(1068, 1252)
 	add_child_autofree(hub)
 	hub.layout()
 	await wait_frames(2)
 	assert_false(hub.reroll_panel.visible)
-	assert_false("pot_panel" in hub, "der Topf steht nicht mehr im Hub")
-	var band := hub.hand_band.get_global_rect()
-	assert_lt(hub.round_hero.tier_label.get_global_rect().position.x - band.position.x, band.size.x * 0.1,
-		"ohne Wurf beginnt die Runde links im Band")
-	hub.set_reroll({"dice": [{"label": "W1", "digits": [0, 1, 1, 1, 1, 1, 1, 0, 0, 0]}], "risk": 0.3})
-	assert_true(hub.reroll_panel.visible)
-	assert_lt(hub.reroll_panel.get_global_rect().end.x, hub.round_hero.tier_label.get_global_rect().position.x + 1.0,
-		"der Vertrag bleibt frei")
-	hub.set_reroll({})
-	assert_false(hub.reroll_panel.visible)
-	assert_lt(hub.round_hero.tier_label.get_global_rect().position.x - band.position.x, band.size.x * 0.1)
-
-func test_das_risiko_steht_unter_geld_und_energie() -> void:
-	var hub := HubView.new()
-	hub.size = Vector2(1068, 1200)
-	add_child_autofree(hub)
-	hub.layout()
-	await wait_frames(2)
-	var tier_before := hub.round_hero.tier_label.get_global_rect().position.y
+	assert_false(hub.home.bosses_hidden)
 	hub.set_reroll({"dice": [{"label": "W1", "digits": [0, 1, 1, 1, 1, 1, 1, 0, 0, 0]}], "risk": 0.45})
+	assert_true(hub.reroll_panel.visible)
 	assert_true(hub.reroll_risk.visible)
 	assert_true(hub.reroll_risk.risk_only)
-	assert_gte(hub.reroll_risk.get_global_rect().position.y, hub.header.get_global_rect().end.y - 1.0)
-	assert_gt(hub.round_hero.tier_label.get_global_rect().position.y, tier_before, "der Vertrag rückt hinab")
-	assert_gte(hub.round_hero.tier_label.get_global_rect().position.y, hub.reroll_risk.get_global_rect().end.y - 1.0)
+	assert_true(hub.home.bosses_hidden)
+	var area := hub.home.get_global_rect()
+	var parts := StageHomeView.layout(hub.home.size)
+	for part: Control in [hub.reroll_panel, hub.reroll_risk]:
+		var rect := part.get_global_rect()
+		assert_true(area.grow(1.0).encloses(rect), "%s liegt auf der Seite" % part.name)
+		assert_gte(rect.position.y, area.position.y + (parts["figures"][0] as Rect2).end.y - 1.0, "die Zahlen bleiben frei")
+	assert_false(hub.reroll_panel.get_global_rect().intersects(hub.reroll_risk.get_global_rect()))
 	hub.set_reroll({})
+	assert_false(hub.reroll_panel.visible)
 	assert_false(hub.reroll_risk.visible)
-	assert_almost_eq(hub.round_hero.tier_label.get_global_rect().position.y, tier_before, 0.5)
+	assert_false(hub.home.bosses_hidden)
 
 ## Der Preis des nächsten Fumbles nennt nur, was wirklich liegt.
 func test_der_fumble_preis_nennt_nur_liegendes() -> void:

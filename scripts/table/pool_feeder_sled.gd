@@ -2,8 +2,8 @@ class_name PoolFeederSled
 extends Node3D
 ## Der SCHLITTEN des Vorrats (LADESTREIFEN): je Zeile des Trays eine KASSETTE = ein BLOCK, ein
 ## Kasten aus Lack mit LICHTKANTE und Leuchtboden in der Farbe des Blocks, links das
-## NUMMERNSCHILD („BLOCK n“), rechts die sechs Sitze dicht an dicht (gegriffen fährt sie über
-## die anderen; zwischen zwei Kassetten bleibt ein dunkler Kanal), je Sitz
+## NUMMERNSCHILD mit einer Lampe je Einsatz, den der Block in dieser Etappe noch hat, rechts die sechs
+## Sitze dicht an dicht (zwischen zwei Kassetten bleibt ein dunkler Kanal), je Sitz
 ## die KONTAKTLEISTE - ein BETT mit schwachem Lichtgrund in einer Epoxid-WAND mit Goldrand und
 ## Eck-LEDs -, in der der Würfel SITZT; ruht er, schießen je Wandseite drei FEDERKONTAKTE an
 ## seine Seiten, und die Innenlippe der Wand (der SPALT) leuchtet. Bett und LEDs tragen die Farbe des Sitz-Zustands. Hinter
@@ -14,8 +14,6 @@ enum { LEER, DA, NAECHSTER, GEWAEHLT, ERSATZ }
 
 ## Die Kontakte schnappen sichtbar zu oder auf (nie beim harten Setzen).
 signal latch_moved(seat_index: int, shut: bool)
-## Eine Schale hat ihre Lage geändert (die Würfel folgen im selben Bild).
-signal row_posed(row: int, pose: Vector2)
 
 const PITCH := DiceTrayView.SPACING.x
 ## Schmaler als die Teilung: der Kanal zwischen zwei Schalen trennt die Blöcke.
@@ -46,19 +44,14 @@ const SIGN_RIM := 0.07
 const SIGN_TOP := 0.37
 const SIGN_RIM_TOP := 0.42
 const DIGIT_HEIGHT := 1.35
-## Die gegriffene Schale fährt so hoch, daß sie über jeder sitzenden Reihe (Würfel bis 2,014) kreuzt.
-const CARRY_HEIGHT := 2.2
-## Beim Tausch steigt sie darüber, damit die verdrängte unter ihr heimfahren kann.
-const OVER_HEIGHT := 4.4
-const CARRY_RISE_TIME := 0.14
-const CARRY_SLIDE_TIME := 0.14
-## Der Tausch als Zeitplan: je Schritt (Beginn, Dauer) in Sekunden.
-const SWAP_HIGH := Vector2(0.0, 0.14)
-const SWAP_RISE := Vector2(0.1, 0.14)
-const SWAP_MOVE := Vector2(0.24, 0.24)
-const SWAP_DOWN := Vector2(0.48, 0.14)
-const SWAP_SINK := Vector2(0.52, 0.2)
-const SWAP_TIME := 0.72
+## Die Einsatz-Lampen unter der Nummer.
+const USE_LAMPS := GameRun.USES_PER_BLOCK
+const USE_RADIUS := 0.15
+const USE_PITCH := 0.42
+const USE_DROP := 0.78
+const DIGIT_LIFT := 0.24
+const USE_ON := StageBarsView.CYAN
+const USE_OFF := Color(0.05, 0.055, 0.07)
 ## Der Seitenwechsel des Schilds: Dauer und Anteil je Klapp-Schritt (Schrumpfen, Wachsen).
 const SIDE_TIME := 0.42
 const SIDE_FOLD := 0.28
@@ -129,12 +122,9 @@ var _floors: Array[MeshInstance3D] = []
 var _labels: Array = []
 var _row_states: Array = []
 var _travel := Vector2(0.0, -1.0)
-## Je Schale ihre Lage gegen den Sitz (x längs der Reihen, y Hub).
-var _pose: Array[Vector2] = []
-var _carry_row := -1
-var _carry_over := -1
-var _motion: Tween
-var _swapping := false
+## Je Kassette die Gläser ihrer Einsatz-Lampen und der gezeigte Stand.
+var _use_glass: Array = []
+var _uses: Array[int] = []
 ## Je Kassette die Sitze (verschiebbar) und das Schild (klappt die Seite).
 var _seat_hosts: Array[Node3D] = []
 var _label_hosts: Array[Node3D] = []
@@ -167,10 +157,8 @@ func build(tray_rows: int, tray_columns: int) -> void:
 	for tween: Tween in _grip_tweens.values():
 		tween.kill()
 	_grip_tweens.clear()
-	_stop_motion()
-	_pose.clear()
-	_carry_row = -1
-	_carry_over = -1
+	_use_glass.clear()
+	_uses.clear()
 	_lamellae.clear()
 	_edges.clear()
 	_floors.clear()
@@ -250,78 +238,20 @@ func set_held(held: Array, hard := false) -> void:
 		_grip_tweens[i] = tween
 		latch_moved.emit(i, want)
 
-## Der EINE Schreiber des Griffs: Schale row schwebt über Reihe over (-1 = keine gegriffen).
-## Hinauf geht sie erst hoch, dann quer; heim erst quer, dann hinab.
-func carry(row: int, over: int, hard := false) -> void:
-	if row < 0 or row >= rows:
-		row = -1
-	if over < 0 or over >= rows:
-		over = row
-	if row == _carry_row and over == _carry_over and not hard:
+## Der EINE Schreiber der Einsatz-Lampen: je Reihe, wie oft ihr Block noch spielt.
+func set_uses(uses: Array) -> void:
+	var want: Array[int] = []
+	want.assign(uses)
+	if want == _uses:
 		return
-	var was := _carry_row
-	_carry_row = row
-	_carry_over = over
-	_stop_motion()
-	if hard or not is_inside_tree() or not is_visible_in_tree():
-		_zero_poses()
-		if row >= 0:
-			_set_pose(Vector2(_row_x(over) - _row_x(row), CARRY_HEIGHT), row)
-		return
-	if was >= 0 and was != row:
-		_glide(was, Vector2.ZERO)
-	if row >= 0:
-		_glide(row, Vector2(_row_x(over) - _row_x(row), CARRY_HEIGHT))
+	_uses = want
+	for r in rows:
+		var glass: Array = _use_glass[r]
+		for u in glass.size():
+			(glass[u] as StandardMaterial3D).albedo_color = USE_ON if u < uses_of(r) else USE_OFF
 
-## Die Schalen a und b sind getauscht (gebucht ist schon): a trägt jetzt, was unter der
-## gegriffenen lag, b die gegriffene. Der Weg: die gegriffene steigt über alles, die
-## verdrängte hebt sich, fährt unter ihr heim und setzt sich, dann sinkt die gegriffene.
-func swap_rows(a: int, b: int, hard := false) -> void:
-	if a < 0 or b < 0 or a >= rows or b >= rows or a == b:
-		return
-	var start_b := Vector2(_row_x(a) + _pose[a].x - _row_x(b), _pose[a].y)
-	var start_a := Vector2(_row_x(b) + _pose[b].x - _row_x(a), _pose[b].y)
-	_carry_row = -1
-	_carry_over = -1
-	_stop_motion()
-	_zero_poses()
-	if hard or not is_inside_tree() or not is_visible_in_tree():
-		return
-	_swap_step(0.0, a, b, start_a, start_b)
-	_motion = create_tween()
-	_swapping = true
-	_motion.tween_method(_swap_step.bind(a, b, start_a, start_b), 0.0, SWAP_TIME, SWAP_TIME)
-
-## Die Lage einer Schale gegen ihren Sitz: x längs der Reihen (Welt), y der Hub.
-func row_pose(row: int) -> Vector2:
-	return _pose[row] if row >= 0 and row < _pose.size() else Vector2.ZERO
-
-func carried_row() -> int:
-	return _carry_row
-
-## Fährt gerade eine Schale (Griff, Heimweg oder Tausch)?
-func moving() -> bool:
-	return _motion != null and _motion.is_valid() and _motion.is_running()
-
-## Läuft der Tausch noch (dann nimmt keine Schale einen neuen Griff an)?
-func swapping() -> bool:
-	return _swapping and moving()
-
-## Irgendeine Schale steht nicht auf ihrem Sitz.
-func rows_moved() -> bool:
-	if _carry_row >= 0 or moving():
-		return true
-	for pose in _pose:
-		if not pose.is_zero_approx():
-			return true
-	return false
-
-## Der harte Weg: jede Schale auf ihren Sitz, kein Griff.
-func settle_rows_hard() -> void:
-	_carry_row = -1
-	_carry_over = -1
-	_stop_motion()
-	_zero_poses()
+func uses_of(row: int) -> int:
+	return _uses[row] if row >= 0 and row < _uses.size() else 0
 
 ## Der EINE Schreiber der SEITE: right = das Schild rechts der Würfel (an der Werkstatt).
 ## Endzustand zuerst: das Ziel steht sofort, _process führt den Anteil linear hin; hard setzt.
@@ -364,7 +294,7 @@ func label_row_at(local: Vector3) -> int:
 	if absf(local.z - center) > _label_half:
 		return -1
 	for r in rows:
-		if absf(local.x - (_row_x(r) + _pose[r].x)) <= LAMELLA_DEPTH * 0.5:
+		if absf(local.x - _row_x(r)) <= LAMELLA_DEPTH * 0.5:
 			return r
 	return -1
 
@@ -389,66 +319,9 @@ func _apply_side() -> void:
 		if steg != null:
 			steg.position.z = -side * _steg_off
 
-## Die Lagen des Tauschs zur Zeit t (rein): (a, b) je als (x, Hub).
-static func swap_poses(t: float, start_a: Vector2, start_b: Vector2) -> Array[Vector2]:
-	var high := _ease((t - SWAP_HIGH.x) / SWAP_HIGH.y)
-	var rise := _ease((t - SWAP_RISE.x) / SWAP_RISE.y)
-	var move := _ease((t - SWAP_MOVE.x) / SWAP_MOVE.y)
-	var down := _ease((t - SWAP_DOWN.x) / SWAP_DOWN.y)
-	var sink := _ease((t - SWAP_SINK.x) / SWAP_SINK.y)
-	var b_x := lerpf(start_b.x, 0.0, move)
-	var b_y := lerpf(lerpf(start_b.y, OVER_HEIGHT, high), 0.0, sink)
-	var a_x := lerpf(start_a.x, 0.0, move)
-	var a_y := lerpf(lerpf(start_a.y, CARRY_HEIGHT, rise), 0.0, down)
-	return [Vector2(a_x, a_y), Vector2(b_x, b_y)]
-
 static func _ease(share: float) -> float:
 	var s := clampf(share, 0.0, 1.0)
 	return s * s * (3.0 - 2.0 * s)
-
-func _swap_step(t: float, a: int, b: int, start_a: Vector2, start_b: Vector2) -> void:
-	var poses := swap_poses(t, start_a, start_b)
-	_set_pose(poses[0], a)
-	_set_pose(poses[1], b)
-
-## Eine Schale auf ihr Ziel: steigen vor quer, quer vor sinken.
-func _glide(row: int, to: Vector2) -> void:
-	var from := _pose[row]
-	if from.is_equal_approx(to):
-		return
-	var tween := _motion if moving() else create_tween()
-	_motion = tween
-	tween.set_parallel(false)
-	var at := from
-	if to.y > at.y and not is_equal_approx(to.x, at.x):
-		tween.tween_method(_set_pose.bind(row), at, Vector2(at.x, to.y), CARRY_RISE_TIME) \
-			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-		at = Vector2(at.x, to.y)
-	if not is_equal_approx(to.x, at.x):
-		var time := CARRY_SLIDE_TIME * clampf(absf(to.x - at.x) / PITCH, 1.0, 2.0)
-		tween.tween_method(_set_pose.bind(row), at, Vector2(to.x, at.y), time) \
-			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-		at = Vector2(to.x, at.y)
-	if not is_equal_approx(to.y, at.y):
-		tween.tween_method(_set_pose.bind(row), at, to, CARRY_RISE_TIME) \
-			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-
-func _stop_motion() -> void:
-	if _motion != null:
-		_motion.kill()
-	_motion = null
-	_swapping = false
-
-func _zero_poses() -> void:
-	for r in _pose.size():
-		_set_pose(Vector2.ZERO, r)
-
-func _set_pose(pose: Vector2, row: int) -> void:
-	if row >= _pose.size():
-		return
-	_pose[row] = pose
-	_lamellae[row].position = Vector3(_row_x(row) + pose.x, pose.y, 0.0)
-	row_posed.emit(row, pose)
 
 func held(seat_index: int) -> bool:
 	return _held[seat_index]
@@ -634,8 +507,6 @@ func _build_lamella(r: int) -> void:
 	add_child(node)
 	_lamellae.append(node)
 	var real := r < rows
-	if real:
-		_pose.append(Vector2.ZERO)
 	var width := float(columns) * PITCH - LAMELLA_AIR * 2.0
 	StationParts.box(node, "Platte", Vector3(LAMELLA_DEPTH, PLATE_TOP - PLATE_BOTTOM, width),
 		Vector3(0.0, (PLATE_TOP + PLATE_BOTTOM) * 0.5, 0.0), _mat["plate"])
@@ -730,8 +601,15 @@ func _build_label(node: Node3D, seats: Node3D, r: int, inner: Vector2) -> void:
 	_swarm(host, "Schildrand", StationParts.frame_boxes(Vector2.ZERO, size + Vector2.ONE * SIGN_RIM * 2.0, size,
 		y + (SIGN_RIM_TOP + PLATE_TOP) * 0.5, SIGN_RIM_TOP - PLATE_TOP), _mat["gold"])
 	var digit := StationParts.label(host, "Nummer", str(r + 1) if r < rows else "",
-		Vector3(0.0, y + SIGN_TOP + 0.004, 0.0), DIGIT_HEIGHT, OFF)
+		Vector3(DIGIT_LIFT, y + SIGN_TOP + 0.004, 0.0), DIGIT_HEIGHT, OFF)
 	_labels.append([digit])
+	var glass: Array = []
+	for u in (USE_LAMPS if r < rows else 0):
+		var lamp := StationParts.lit(USE_OFF)
+		StationParts.cyl(host, "Einsatz%d" % u, USE_RADIUS, 0.03,
+			Vector3(-USE_DROP, y + SIGN_TOP + 0.015, (u - (USE_LAMPS - 1) * 0.5) * USE_PITCH), lamp, 18)
+		glass.append(lamp)
+	_use_glass.append(glass)
 
 ## Ein Quader längs dir: radial um at, depth tief, quer und hoch je wide.
 static func _radial(dir: Vector2, along: float, at: float, depth: float, wide: float) -> Transform3D:

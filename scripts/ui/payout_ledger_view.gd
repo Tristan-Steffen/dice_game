@@ -1,8 +1,8 @@
 class_name PayoutLedgerView
 extends Control
 ## Die AUSZAHLUNGS-SEITE des Hubs (HubView.attach_panel, wie Laden und Lexikon):
-## sie zeigt, WODURCH die Runde Geld einbringt, und zählt LIVE mit, während die
-## Rundenende-Zeremonie bucht. Reine Anzeige - sie kennt GameRun nicht und faßt
+## sie zeigt, WODURCH der Sieg Geld einbringt, und zählt LIVE mit, während die
+## Zeremonie nach dem Bosskampf bucht. Reine Anzeige - sie kennt GameRun nicht und faßt
 ## nichts an: scene_root MELDET neben jeder bestehenden Buchung.
 ## Eine Zeile entsteht bei ihrer ERSTEN Meldung (Reihenfolge = Zeremonie), jede
 ## weitere tickt sie hoch. Die ⚡-Zeile steht getrennt und zählt nicht mit.
@@ -25,7 +25,7 @@ const ROW_GAP_UNITS := 0.8
 ## Reset nicht auf ein Signal wartet, das nie kommt.
 var cashout_requested := false
 
-var round_label: Label
+var stage_label: Label
 var energy_label: Label
 var energy_value: Label
 var total_value: Label
@@ -76,12 +76,12 @@ func layout() -> void:
 	CasinoStyle.style_score_label(title, int(u * 6.4), CasinoStyle.GOLD)
 	column.add_child(title)
 
-	round_label = Label.new()
-	round_label.text = ""
-	round_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	round_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	CasinoStyle.style_body_label(round_label, int(u * 3.0), CasinoStyle.MUTED)
-	column.add_child(round_label)
+	stage_label = Label.new()
+	stage_label.text = ""
+	stage_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	stage_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	CasinoStyle.style_body_label(stage_label, int(u * 3.0), CasinoStyle.MUTED)
+	column.add_child(stage_label)
 
 	column.add_child(_rule(u))
 
@@ -171,10 +171,13 @@ func _build_row(caption: String, tint: Color) -> Control:
 
 # --- Melde-API (nur scene_root ruft sie) --------------------------------------
 
-## Rundennummer im Kopf (0 = nichts).
-func set_round(number: int) -> void:
-	if round_label != null:
-		round_label.text = "Runde %d" % number if number > 0 else ""
+## Etappe und besiegte Bosse im Kopf (0 = nichts).
+func set_stage(number: int, bosses := 0) -> void:
+	if stage_label == null:
+		return
+	stage_label.text = "" if number <= 0 else "Etappe %d" % number
+	if number > 0 and bosses > 0:
+		stage_label.text += " · %s besiegt" % ("1 Boss" if bosses == 1 else "%d Bosse" % bosses)
 
 ## Meldet GELD einer Quelle. Neue id = neue Zeile ganz unten, bekannte id tickt
 ## hoch. Beträge <= 0 legen keine Zeile an.
@@ -194,7 +197,28 @@ func add_money(id: String, caption: String, amount: int) -> void:
 	_flash(row["host"])
 	_tick_total()
 
-## Meldet ENERGIE (Runde, Charms) - eigene Zeile, cyan, und
+## Was die Quelle außer Geld bringt (der Lohn des Bosses), vor dem Betrag ihrer Zeile.
+func set_note(id: String, text: String, tint: Color) -> void:
+	var row: Dictionary = _rows.get(id, {})
+	if row.is_empty() or text == "":
+		return
+	if not row.has("note"):
+		var note := Label.new()
+		note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		note.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		CasinoStyle.style_body_label(note, int(_u * 3.6), Color.WHITE)
+		var host: Control = row["host"]
+		host.add_child(note)
+		host.move_child(note, 1)
+		row["note"] = note
+	(row["note"] as Label).text = "%s  " % text
+	(row["note"] as Label).modulate = tint
+
+func note_of(id: String) -> String:
+	var row: Dictionary = _rows.get(id, {})
+	return (row["note"] as Label).text.strip_edges() if row.has("note") else ""
+
+## Meldet ENERGIE (Löhne, Charms) - eigene Zeile, cyan, und
 ## sie fließt NICHT in die Geld-Summe.
 func add_energy(amount: int) -> void:
 	if amount <= 0 or not _built:

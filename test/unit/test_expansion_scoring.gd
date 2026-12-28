@@ -7,11 +7,19 @@ const SEED := 4242
 ## Würfe ohne jede Kombination: vor einem Neuwurf eingesetzt, ist jeder Neuwurf sicher.
 const JUNK := [1, 2, 3, 4, 6, 8]
 
+const Drive := preload("res://test/stage_drive.gd")
+
 var run: GameRun
 var engine: RoundEngine
 var log_lines: Array = []
 var calls: Array = [DiceScoring.TWO_PAIR, DiceScoring.TWO_KIND, DiceScoring.THREE_KIND]
 var mono_key := DiceScoring.FOUR_KIND
+
+func before_each() -> void:
+	ExpansionRig.ENABLED = true
+
+func after_each() -> void:
+	ExpansionRig.ENABLED = false
 
 func _s(list: Array) -> Array[int]:
 	var out: Array[int] = []
@@ -56,28 +64,45 @@ func _new_run(blocks: Array, setup: Callable, charms: Array = []) -> void:
 	log_lines = []
 
 func _begin(goal: int) -> void:
-	engine.begin_round()
-	run.round_goal = goal
+	_open_stage(goal)
 	if run.call_pending():
 		run.announce(calls.slice(0, run.call_needed()))
 	if run.monochrome_pending():
 		run.choose_monochrome(mono_key)
 	log_lines.append(["begin", run.money, run.energy, run.rig_round_begin])
 
+func _open_stage(goal: int) -> void:
+	engine.begin_stage()
+	Drive.strip(run)
+	Drive.set_goal(run, goal * Stage.SECTIONS)
+
+## Blöcke der Reihe nach, wie sie im Szenario stehen.
+func _next_block() -> void:
+	if engine.has_rolled or not run.can_start_hand():
+		return
+	var most := -1
+	for k in run.block_count():
+		if run.uses_left(k) > 0 and (most < 0 or run.uses_left(k) > run.uses_left(most)):
+			most = k
+	engine.choose_block(most)
+
 func _throw(keep: Array = [], safe := false) -> Dictionary:
 	if safe:
 		for i in RoundEngine.SLOT_COUNT:
 			if engine.lying[i]:
 				engine.values[i] = JUNK[i]
+	_next_block()
 	var r := engine.throw(_s(keep))
 	log_lines.append(["throw", r.get("reason", "-"), r.get("fumble", false), engine.last_swap.get("booking", {}),
 		r.get("rig", {}).get("kind", "")])
 	return r
 
 func _take() -> Dictionary:
-	if not engine.has_rolled or engine.round_over():
+	if not engine.has_rolled or engine.stage_over():
 		return {}
 	var r := engine.take(engine.best_selection())
+	if run.pending_points > 0.0:
+		engine.assign(run.stage.targets()[0])
 	log_lines.append(["take", r.get("total", -1), r.get("key", ""), engine.last_take_rig])
 	return r
 
@@ -87,10 +112,11 @@ func _hand(count: int) -> void:
 		_take()
 
 func _finish() -> void:
-	run.round_goal = 1
-	var r := engine.finish_round()
-	log_lines.append(["finish", r.get("money", 0), engine.last_rig_income, engine.block_sizes.size(), r.get("cleared_income", {}), engine.take_pot().get("value", 0)])
-	run.advance_round()
+	if engine.has_rolled:
+		_take()
+	Drive.win(run)
+	var r := engine.finish()
+	log_lines.append(["finish", r.get("money", 0), engine.last_rig_income, run.hands_left(), r.get("cleared_income", {}), engine.take_pot().get("value", 0)])
 
 func _observe() -> String:
 	var faces := 0
@@ -99,9 +125,9 @@ func _observe() -> String:
 		for f in 6:
 			faces += d.faces[f]
 		materials.append(d.materials)
-	return str([log_lines, run.money, run.energy, run.round_points, run.round_scores, run.pot.gems, run.round_gem_mult, faces, materials,
+	return str([log_lines, run.money, run.energy, run.stage_points, run.pot.gems, faces, materials,
 		run.combo_growth, run.shader_growth, run.shop_price(100), run.credit_limit(), run.pot_payout_pending,
-		engine.block_sizes.size(), run.rig.version_charge, run.rig.loop_count, run.rig.training_rounds])
+		run.hands_left(), run.rig.version_charge, run.rig.loop_count, run.rig.training_rounds])
 
 # --- Szenarien je Expansion -----------------------------------------------------------
 
@@ -135,12 +161,8 @@ func _sc_backup(setup: Callable) -> String:
 	_throw()
 	_throw([0, 1])
 	_finish()
-	run.postponed = 1  # Freigabe zählt Aufschübe der Etappe.
 	_begin(40)
 	_hand(1)
-	# Nur ein Boss-Sieg nimmt den Topf (Snapshot).
-	run.in_boss_round = true
-	run.boss_paid = false
 	_finish()
 	return _observe()
 
@@ -256,15 +278,15 @@ func _sc_entlader(setup: Callable) -> String:
 		pack.charges = 3
 		pack.charges_max = 3
 		run.grant_pack(pack)
-		run.presses_this_round = 0
+		run.presses_left = 1
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 11 + k
 		var result := run.press_cards([{"uid": pack.pack_uid}], rng, true)
 		out.append([(result.get("steps", []) as Array).size(), pack.charges, run.money])
-	run.apply_round_start_charms()
+	run.begin_stage()
 	for die in run.owned_pool:
 		out.append(die.faces)
-	out.append(run.round_blocks().size())
+	out.append(run.hands_left())
 	return var_to_str(out)
 
 const SCENARIOS := {
@@ -273,7 +295,10 @@ const SCENARIOS := {
 	Expansion.HOT_SWAP: "_sc_hot_swap", Expansion.RUNTIME: "_sc_runtime", Expansion.RECURSION: "_sc_recursion",
 	Expansion.ENTLADER: "_sc_entlader",
 }
-## Patches, die erst neben anderen etwas zu tun bekommen: [patch, Exemplare].
+## UNUSED: geparkte Patches, deren Regel (Aufschub, Punktverlust beim Fumble,
+## voller Topf beim Etappenbeginn) es in Etappen nicht gibt.
+## HELPERS: Patches, die erst neben anderen etwas zu tun bekommen: [patch, Exemplare].
+const UNUSED := [Patch.RELEASE, Patch.FALLBACK, Patch.BUFFER, Patch.ARCHIVE]
 const HELPERS := {
 	Patch.RETURN_VALUE: [[Patch.BRANCHING, 4]],
 }
@@ -291,6 +316,8 @@ func _sweep(expansion_id: String) -> void:
 	var ids := Patch.ids_for(expansion_id)
 	ids.append_array(Patch.firmware_for(expansion_id))
 	for patch_id in ids:
+		if UNUSED.has(patch_id):
+			continue
 		var helpers: Array = HELPERS.get(patch_id, [])
 		var n := 1 if not helpers.is_empty() else 5
 		var base_setup := func(r: ExpansionRig) -> void:
@@ -398,20 +425,18 @@ func test_fumble_compare_ignores_expansion_steps_and_finals() -> void:
 
 func test_prognose_call_blocks_the_first_throw() -> void:
 	_pairs_run(func(r: ExpansionRig) -> void: r.add(Expansion.PROGNOSE))
-	engine.begin_round()
+	_open_stage(100000)
 	assert_true(run.call_pending())
+	_next_block()
 	assert_true(engine.throw().is_empty(), "ohne Ansage kein Wurf")
-	run.throttled_combos = [DiceScoring.TWO_KIND] as Array[String]
-	assert_false(engine.announce([DiceScoring.TWO_KIND]), "gedrosselt kann nicht angesagt werden")
 	assert_true(engine.announce([DiceScoring.TWO_PAIR]))
 	assert_true(engine.announce([DiceScoring.THREE_KIND]), "änderbar bis zum ersten Wurf")
-	run.throttled_combos = [] as Array[String]
 	assert_false(engine.throw().is_empty())
 	assert_false(engine.announce([DiceScoring.TWO_PAIR]), "nach dem ersten Wurf steht sie")
 
 func test_autopilot_calls_per_block() -> void:
 	_pairs_run(func(r: ExpansionRig) -> void: install(r, Patch.AUTOPILOT))
-	engine.begin_round()
+	_open_stage(100000)
 	assert_false(run.call_pending(), "der Autopilot sagt selbst an")
 	assert_eq(run.rig.autopilot_calls.size(), ExpansionRig.AUTOPILOT_BLOCKS)
 	_throw()
@@ -593,7 +618,7 @@ func test_breakdown_total_matches_scoring_for_random_rigs() -> void:
 					sockets.append(part)
 				parts[row] = sockets
 		var ctx := {DiceScoring.CTX_ESSENCES: essences,
-			DiceScoring.CTX_HANDS_TAKEN: rng.randi_range(0, 2),
+			DiceScoring.CTX_BLOCK_HANDS: rng.randi_range(0, 2), DiceScoring.CTX_FIRST_HAND: rng.randf() < 0.5,
 			DiceScoring.CTX_SHUNTED: ComboPartEffects.shunted_keys(parts)}
 		ctx.merge(game.rig_score_ctx())
 		var key: String = DiceScoring.best_hand(dice, ids, false, mats, parts, ctx)["key"]
@@ -619,11 +644,11 @@ func test_breakdown_total_matches_scoring_for_random_rigs() -> void:
 		var chip := ComboPartEffects.merged_chip(ComboPartEffects.chip(parts, key), 0)
 		var sets := DiceScoring.counted_essences(ctx, shape["order"], ids)
 		var money_plan := MaterialEffects.plan_activation_money(defs, faces, mats, shape["scored"], ids,
-			int(shape["echo_slot"]), sets, shape["order"], false, int(ctx[DiceScoring.CTX_HANDS_TAKEN]),
-			shape["participating"], chip, bd["rig"])
+			int(shape["echo_slot"]), sets, shape["order"], false, int(ctx[DiceScoring.CTX_BLOCK_HANDS]),
+			shape["participating"], chip, bd["rig"], 0, bool(ctx[DiceScoring.CTX_FIRST_HAND]))
 		MaterialEffects.apply_take_effects(defs, faces, mats, shape["scored"], ids, int(shape["echo_slot"]), sets,
-			shape["order"], false, _s([0, 1, 2, 3, 4, 5]), int(ctx[DiceScoring.CTX_HANDS_TAKEN]), 0, [] as Array[DieDefinition],
-			shape["participating"], 0, chip, bd["rig"])
+			shape["order"], false, _s([0, 1, 2, 3, 4, 5]), int(ctx[DiceScoring.CTX_BLOCK_HANDS]), 0, [] as Array[DieDefinition],
+			shape["participating"], 0, chip, bd["rig"], bool(ctx[DiceScoring.CTX_FIRST_HAND]))
 		for step: Dictionary in bd["die_steps"]:
 			var slot := int(step["slot"])
 			var groups: Array = step["die_triggers"]

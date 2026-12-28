@@ -152,32 +152,36 @@ const CTX_ESSENCES := "essences"
 
 ## Phosphoreszenz-Speicher (ctx-Schlüssel): Dictionary Slot -> gespeicherte
 ## Basispunkte bzw. gespeicherter Mult (Leuchtstoffröhre). Zustand am Würfel-
-## Exemplar, den nur GameRun führt - er überlebt die Runde und wächst mit jeder
+## Exemplar, den nur GameRun führt - er überlebt die Etappe und wächst mit jeder
 ## Wertung; die Wertung legt ihn nur obendrauf, gebucht wird beim Nehmen.
 const CTX_PHOSPHOR_STORE := "phosphor_store"
 const CTX_PHOSPHOR_MULT := "phosphor_mult"
 
-## Auslösungen und Krits der BISHERIGEN Hände dieser Runde (ctx-Schlüssel).
-## Rundenzustand aus GameRun; gelesen wird er nur, wenn Dunkelkammer bzw.
-## Gewitterfront im Dock stehen (EssenceEffects.round_*_offset).
-const CTX_ROUND_TRIGGERS := "round_triggers"
-const CTX_ROUND_CRITS := "round_crits"
+## Zähler DIESES Blocks in der Etappe (GameRun.block_mark): Auslösungen und Krits seiner bisherigen
+## Hände (Dunkelkammer, Gewitterfront), diese Hände selbst (Mitternachtssonne), seine Fumbles (Vulkanblitz).
+const CTX_BLOCK_TRIGGERS := "block_triggers"
+const CTX_BLOCK_CRITS := "block_crits"
+const CTX_BLOCK_HANDS := "block_hands"
+const CTX_BLOCK_FUMBLES := "block_fumbles"
 
-## Hand-weiter Lauf-/Rundenzustand (ctx-Schlüssel, alle int): gelagerte Energie
-## (Tscherenkow, Standby-Licht), Rundennummer (Kilometerzähler), schon genommene
-## Hände dieser Runde (Mitternachtssonne), Fumbles der Runde plus der run-lange
+## Die erste genommene Hand der Etappe oder des Bosskampfs (GameRun.first_hand; fehlt = ja).
+const CTX_FIRST_HAND := "first_hand"
+
+static func first_hand_in(ctx: Dictionary) -> bool:
+	return bool(ctx.get(CTX_FIRST_HAND, true))
+
+## Hand-weiter Lauf-/Etappenzustand (ctx-Schlüssel, alle int): gelagerte Energie
+## (Tscherenkow, Standby-Licht), Etappen-Nummer (Kilometerzähler), der run-lange
 ## Vulkanblitz-Zähler (Aschewolke) und die Zahl der beseelten Würfel in der ABLAGE
 ## (Flaschenregal - gezählt werden Würfel, nicht Sorten).
 const CTX_ENERGY := "energy"
-const CTX_ROUND := "round_number"
+const CTX_STAGE := "stage_number"
 const CTX_CHARM_SLOTS := "charm_slots"
-const CTX_HANDS_TAKEN := "hands_taken"
-const CTX_FUMBLES := "round_fumbles"
 const CTX_ASH_FUMBLES := "ash_fumbles"
 const CTX_DISCARD_SOULS := "discard_souls"
 
 ## Augen der Ablage (ctx-Schlüssel): die OBEN liegenden Werte aller abgelegten
-## Würfel dieser Runde, in Ablage-Reihenfolge. Live aus den Defs gebildet, damit
+## Würfel dieser Etappe, in Ablage-Reihenfolge. Live aus den Defs gebildet, damit
 ## spätere Wertwandel durchschlagen (Fuchsfeuer, Pilzgeflecht).
 const CTX_DISCARD_VALUES := "discard_values"
 
@@ -187,10 +191,10 @@ static func discard_values_in(ctx: Dictionary) -> Array[int]:
 	out.assign(ctx.get(CTX_DISCARD_VALUES, []))
 	return out
 
-## Was der Vulkanblitz auf ×1 legt: VOLCANIC_PER_FUMBLE je Fumble der Runde, mit
+## Was der Vulkanblitz auf ×1 legt: VOLCANIC_PER_FUMBLE je Fumble dieses Blocks, mit
 ## Aschewolke +1 je Fumble des run-langen Zählers.
 static func volcanic_bonus_in(ctx: Dictionary, charm_ids: Array[String]) -> int:
-	var bonus := int(ctx.get(CTX_FUMBLES, 0)) * EssenceEffects.VOLCANIC_PER_FUMBLE
+	var bonus := int(ctx.get(CTX_BLOCK_FUMBLES, 0)) * EssenceEffects.VOLCANIC_PER_FUMBLE
 	if charm_ids.has(Charm.ASH_CLOUD):
 		bonus += int(ctx.get(CTX_ASH_FUMBLES, 0))
 	return maxi(0, bonus)
@@ -206,7 +210,7 @@ static func equal_faces_for(ctx: Dictionary, slot: int) -> int:
 	var faces: Dictionary = ctx.get(CTX_EQUAL_FACES, {})
 	return int(faces.get(slot, 0))
 
-## Boss-Runden-Flagge (ctx-Schlüssel): das Elmsfeuer glüht dort vierfach.
+## Bosskampf-Flagge (ctx-Schlüssel): das Elmsfeuer glüht dort vierfach.
 const CTX_BOSS := "boss_round"
 
 ## Material-Seiten des GANZEN Würfelpools (ctx-Schlüssel, int): Laufzustand, den
@@ -221,7 +225,7 @@ const CTX_PIT_VALUES := "pit_values"
 ## Expansions (ctx-Schlüssel, hand-weit): das ExpansionRig, in der Wertung nur gelesen.
 ## Fehlt es (oder ist es leer), läuft die Wertung wie ohne Rig und kostet nichts.
 const CTX_RIG := "expansion_rig"
-## Hand-Fakten des Rigs: {gems (Wert im Topf), postponed, money, block, shader: {key: Vector2}}.
+## Hand-Fakten des Rigs: {gems (Wert im Topf), money, block, shader: {key: Vector2}}.
 const CTX_RIG_FACTS := "rig_facts"
 ## Beim Nehmen EINMAL gewürfelt (GameRun.roll_hand_chance): {extra: {slot: n}, chain, threads}.
 const CTX_RIG_PLAN := "rig_plan"
@@ -276,7 +280,7 @@ static func rig_hand(key: String, order: Array[int], materials: Array[String], c
 		"steps": [] as Array[Dictionary], "finals": [] as Array[Dictionary]}
 	if not safe:
 		var step_facts := facts.duplicate()
-		step_facts["hands_taken"] = int(ctx.get(CTX_HANDS_TAKEN, 0))
+		step_facts["first_hand"] = first_hand_in(ctx)
 		step_facts["scored"] = order
 		step_facts["materials"] = scored_materials
 		step_facts["quartz_hits"] = hits
@@ -487,8 +491,8 @@ static func _qualifies_plain(key: String, dice: Array[int], charm_ids: Array[Str
 ## Zündungen; je Würfel-Trigger danach das Essenz-Glied), dann
 ## statische Charms strikt in Besitz-Reihenfolge (Boni UND Krits an ihrer
 ## Position), zuletzt das EINE Verschmelzen. materials: DieMaterial-id je Slot
-## ("" = keins). ctx: Wurf-/Runden-Zustand - dort steht auch, die wievielte Hand
-## der Runde das ist (die Zauberkarte fragt danach).
+## ("" = keins). ctx: Wurf-/Etappen-Zustand - dort steht auch, die wievielte Hand
+## der Etappe das ist (die Zauberkarte fragt danach).
 static func score_category(key: String, dice: Array[int], charm_ids: Array[String] = [], _is_first_hand: bool = false, materials: Array[String] = [], combo_parts: Dictionary = {}, ctx: Dictionary = {}) -> float:
 	# raw = die PHYSISCHEN Seitenwerte; nur auf ihnen läuft der Wertwandel
 	# (Knochen/Glas/Helium), damit die Wertung genau dort landet, wo die Def landet.
@@ -689,12 +693,13 @@ static func single_trigger_slots(order: Array[int], dice: Array[int], charm_ids:
 	var passed: Dictionary = rig.get("passed", {})
 	var rig_extra: Dictionary = rig.get("extra", {})
 	var is_boss := bool(ctx.get(CTX_BOSS, false))
-	var hands_taken := int(ctx.get(CTX_HANDS_TAKEN, 0))
+	var block_hands := int(ctx.get(CTX_BLOCK_HANDS, 0))
+	var first_hand := first_hand_in(ctx)
 	for i in order:
 		var essence_ids := EssenceEffects.set_at(essences, i)
 		var die_triggers := MaterialEffects.die_trigger_count(i, charm_ids, echo_slot, essence_ids, is_boss,
-			EssenceEffects.extra_activations(i, order, essences, charm_ids, dice, hands_taken), order.size(), tail_slot,
-			hands_taken == 0, participating.has(i), chip_parts, ends.x, ends.y)
+			EssenceEffects.extra_activations(i, order, essences, charm_ids, dice, block_hands), order.size(), tail_slot,
+			first_hand, participating.has(i), chip_parts, ends.x, ends.y)
 		var face_triggers := MaterialEffects.face_trigger_count(dice[i], charm_ids,
 			int(passed.get(i, 0)) + quartz_extra(materials, i, ctx), essence_ids)
 		if die_triggers * face_triggers + int(rig_extra.get(i, 0)) == 1:
@@ -726,7 +731,7 @@ static func _base_and_mult(key: String, dice: Array[int], raw: Array[int], charm
 	var sockets := ComboPartEffects.chip(combo_parts, key)
 	var chip := ComboPartEffects.merged_chip(sockets, energy)
 	energy -= ComboPartEffects.circuit_cost(chip)
-	for step in ComboPartEffects.combo_steps(combo_parts, ComboRows.row_of(key), int(ctx.get(CTX_HANDS_TAKEN, 0)) == 0, participating.size()):
+	for step in ComboPartEffects.combo_steps(combo_parts, ComboRows.row_of(key), first_hand_in(ctx), participating.size()):
 		base += int(step["points"])
 		mult += float(step["mult"])
 	# Acetylen und Schneidbrenner zählen die Module der Reihe.
@@ -737,22 +742,23 @@ static func _base_and_mult(key: String, dice: Array[int], raw: Array[int], charm
 	var is_boss := bool(ctx.get(CTX_BOSS, false))
 	# Krits dieser Hand, laufend gezählt: Ozon wächst mit ihnen, das Grubengas legt
 	# je Krit davor +20 Basis auf SEINE Zündung. Die Gewitterfront startet den
-	# Zähler beim Stand der Runde statt bei null.
-	var crits := EssenceEffects.round_crit_offset(charm_ids, int(ctx.get(CTX_ROUND_CRITS, 0)))
+	# Zähler beim Stand der Etappe statt bei null.
+	var crits := EssenceEffects.block_crit_offset(charm_ids, int(ctx.get(CTX_BLOCK_CRITS, 0)))
 	# Laufender Auslösungszähler der ganzen Hand (Glieder zählen mit):
 	# das Photonengas sammelt das Licht aller Auslösungen vor sich - mit
-	# Dunkelkammer auch das der bisherigen Hände der Runde.
-	var triggers := EssenceEffects.round_trigger_offset(charm_ids, int(ctx.get(CTX_ROUND_TRIGGERS, 0)))
+	# Dunkelkammer auch das der bisherigen Hände der Etappe.
+	var triggers := EssenceEffects.block_trigger_offset(charm_ids, int(ctx.get(CTX_BLOCK_TRIGGERS, 0)))
 	# Einmal je Hand bestimmt, wie der Grubengas-Schritt: der Blitzableiter-
 	# Zuschlag darf sich mitten in der Zählung nicht ändern.
 	var ball_bonus := EssenceEffects.ball_crit_bonus(scored, essences, charm_ids)
 	# Polarfilter: der Joker kritet mit der Zahl, zu der er sich macht.
 	var wild := wild_slot(ctx) if charm_ids.has(Charm.POLARIZER) else -1
 	var wild_eyes := wild_value(key, dice, ctx, charm_ids) if wild >= 0 else 0
-	# Lauf- und Rundenzustand der dritten Welle: einmal je Hand gelesen, damit
+	# Lauf- und Etappenzustand der dritten Welle: einmal je Hand gelesen, damit
 	# sich kein Krit mitten in der Zählung verschiebt.
 	# Laufender REST der Energie: der Tscherenkow verbrennt je Schlag eine.
-	var hands_taken := int(ctx.get(CTX_HANDS_TAKEN, 0))
+	var block_hands := int(ctx.get(CTX_BLOCK_HANDS, 0))
+	var first_hand := first_hand_in(ctx)
 	var volcanic := volcanic_bonus_in(ctx, charm_ids)
 	var discard_values := discard_values_in(ctx)
 	# Auch ohne Materialien können Charms und Essenzen Aktivierungen stapeln.
@@ -788,8 +794,8 @@ static func _base_and_mult(key: String, dice: Array[int], raw: Array[int], charm
 		var face_triggers := 1
 		if has_die_bonus:
 			die_triggers = MaterialEffects.die_trigger_count(i, charm_ids, echo_slot, essence_ids, is_boss,
-				EssenceEffects.extra_activations(i, order, essences, charm_ids, dice, hands_taken), order.size(), tail_slot,
-				hands_taken == 0, in_combination, chip, ends.x, ends.y)
+				EssenceEffects.extra_activations(i, order, essences, charm_ids, dice, block_hands), order.size(), tail_slot,
+				first_hand, in_combination, chip, ends.x, ends.y)
 			# Quarz (eigenes und weitergegebenes) addiert auf der SEITEN-Achse; die Essenz bleibt
 			# der einzige Faktor der Würfel-Achse.
 			face_triggers = MaterialEffects.face_trigger_count(dice[i], charm_ids, int(passed.get(i, 0))
@@ -860,7 +866,7 @@ static func _base_and_mult(key: String, dice: Array[int], raw: Array[int], charm
 					for _e in essence_repeat:
 						var ess_crit := EssenceEffects.crit_of(essence_ids, shown, crits_before_essence, ball_bonus,
 							wild_eyes if i == wild else 0, charm_ids, energy,
-							hands_taken == 0, volcanic, t == 0 and f == 0)
+							first_hand, volcanic, t == 0 and f == 0)
 						if spends_energy and energy > 0:
 							energy -= 1
 						if not is_equal_approx(ess_crit, 1.0):
@@ -1071,7 +1077,8 @@ static func firing_counts(key: String, raw: Array[int], charm_ids: Array[String]
 	var ends := ComboPartEffects.combo_ends(order, participating)
 	var essences := essences_in(ctx)
 	var is_boss := bool(ctx.get(CTX_BOSS, false))
-	var hands_taken := int(ctx.get(CTX_HANDS_TAKEN, 0))
+	var block_hands := int(ctx.get(CTX_BLOCK_HANDS, 0))
+	var first_hand := first_hand_in(ctx)
 	var has_die_bonus := not materials.is_empty() or not charm_ids.is_empty() \
 		or not essences.is_empty() or not passed.is_empty() or ComboPartEffects.has_die_parts(chip)
 	var counts := {}
@@ -1081,8 +1088,8 @@ static func firing_counts(key: String, raw: Array[int], charm_ids: Array[String]
 			continue
 		var essence_ids := EssenceEffects.set_at(essences, i)
 		var die_triggers := MaterialEffects.die_trigger_count(i, charm_ids, int(shape["echo_slot"]), essence_ids, is_boss,
-			EssenceEffects.extra_activations(i, order, essences, charm_ids, dice, hands_taken), order.size(),
-			int(shape["tail_slot"]), hands_taken == 0, participating.has(i), chip, ends.x, ends.y)
+			EssenceEffects.extra_activations(i, order, essences, charm_ids, dice, block_hands), order.size(),
+			int(shape["tail_slot"]), first_hand, participating.has(i), chip, ends.x, ends.y)
 		var face_triggers := MaterialEffects.face_trigger_count(dice[i], charm_ids,
 			int(passed.get(i, 0)) + quartz_extra(materials, i, ctx), essence_ids)
 		counts[i] = die_triggers * face_triggers

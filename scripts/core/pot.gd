@@ -30,9 +30,9 @@ const GEM_CAP := 10000
 ## Tausch von unten nach oben: [Stückelung, Zahl, wird zu].
 const FUSES: Array = [[1, 2, 2], [2, 5, 10], [5, 2, 10], [10, 2, 20], [20, 5, 100], [50, 2, 100],
 	[100, 2, 200], [200, 5, 1000], [500, 2, 1000], [1000, 5, 5000]]
-## Einzahlung je Hand: 100 · log10(1 + K · Punkte/Ziel), mindestens GEM_MIN. [U]
+## Einzahlung je Hand: 100 · log10(1 + K · Punkte/Abschnitt), mindestens GEM_MIN. [U]
 const GEM_SCALE := 100.0
-const GEM_K := 4.0  # Hände je Runde: r misst die Hand an ihrem Anteil am Ziel.
+const GEM_K := 4.0  # r mißt die Hand an EINEM Abschnitt.
 const GEM_MIN := 1
 const GEM_JITTER := 0.1
 ## Höchstes Verhältnis vor dem log: INF und 1e308 bleiben endlich.

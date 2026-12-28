@@ -2,12 +2,15 @@ extends GutTest
 ## Der Topf (docs/plan_gems.md): Gems je Stückelung, Wert, Faktor, Einzahlung je Hand,
 ## Verschmelzen, Beute, Nehmen nach dem Boss. Zahlen aus den Konstanten.
 
+const Drive := preload("res://test/stage_drive.gd")
+
 var run: GameRun
 
 func before_each() -> void:
 	run = GameRun.new_run()
 	run.money = 0
 	run.energy = 0
+	Drive.begin(run)
 
 func _rng(seed_value := 7) -> RandomNumberGenerator:
 	var rng := RandomNumberGenerator.new()
@@ -63,35 +66,30 @@ func test_every_taken_hand_pays_at_least_the_floor() -> void:
 	assert_eq(Pot.hand_value(1.0, 400.0, 1.0), Pot.GEM_MIN)
 	assert_eq(Pot.hand_value(-5.0, 400.0, 1.0), Pot.GEM_MIN)
 
-func test_pay_hand_gems_books_the_value_with_roll_lever_and_weight() -> void:
-	run.round_goal = 100
-	run.round_gem_mult = 2
+func test_pay_hand_gems_books_the_value_with_roll() -> void:
+	Drive.set_goal(run, 300)
 	for i in 30:
 		var before := run.pot.value()
 		var r := run.pay_hand_gems(1000.0, _rng(i))
 		var v := int(r["hand"])
-		var raw := Pot.hand_worth(1000.0, 100.0) * 2.0
+		var raw := Pot.hand_worth(1000.0, 100.0)
 		assert_between(v, roundi(raw * 0.9) - 1, roundi(raw * 1.1) + 1)
 		assert_eq(int(r["value"]) + int(r["minted"]), v, "geprägt und eingezahlt ergeben die Hand")
 		assert_eq(run.pot.value() - before, int(r["value"]), "der Rest ist gebucht")
 		assert_eq(Pot.value_of(r["added"]), int(r["value"]), "die Stücke ergeben den Rest")
-	assert_eq(run.round_gem_mult, 2, "Einzahlen ändert den Hebel nicht")
 
-func test_the_boss_round_doubles_each_hand() -> void:
-	run.round_goal = 100
+func test_the_fight_doubles_each_hand() -> void:
+	Drive.set_goal(run, 300)
 	var normal := run.pay_hand_gems(1000.0, _rng(4))
-	run.in_boss_round = true
+	Drive.fight(run)
 	var boss := run.pay_hand_gems(1000.0, _rng(4))
 	assert_almost_eq(float(boss["hand"]), float(normal["hand"]) * 2.0, 1.0)
 
-func test_bars_no_longer_pay_into_the_pot() -> void:
-	run.round_goal = 100
-	assert_eq(run.pay_overcharge(0, 100), [1] as Array[int])
-	assert_eq(run.pay_overcharge(0, 100).size(), 0, "schon gezählt")
-	assert_eq(run.pay_overcharge(100, 160), [2] as Array[int], "Balken 2")
-	assert_eq(run.pot.total(), 0, "Balken bringen keine Gems")
-	run.apply_round_start_charms()
-	assert_eq(run.bars_paid, 0, "neue Runde, neue Balken")
+func test_a_hand_is_measured_against_one_section() -> void:
+	Drive.set_goal(run, 600)
+	assert_almost_eq(run.section_size(), 200.0, 0.0001)
+	var r := run.pay_hand_gems(200.0, _rng())
+	assert_almost_eq(float(r["hand"]), Pot.hand_worth(200.0, 200.0), Pot.hand_worth(200.0, 200.0) * 0.1 + 1.0)
 
 # --- Stückeln und Verschmelzen ------------------------------------------------------------
 
@@ -418,67 +416,53 @@ func test_a_full_store_lets_stamps_wait() -> void:
 	assert_eq(run.owned_packs.size(), GameRun.STORE_CAPACITY)
 	assert_eq(run.store_waiting.size(), 1)
 
-func test_a_cleared_round_pays_its_income_once() -> void:
+func test_a_cleared_stage_pays_its_income_once() -> void:
 	_fill()
 	var r := run.round_cleared_income()
 	assert_eq(int(r["money"]), 0)
 	assert_eq(run.money, 0, "nichts genommen")
 	assert_eq(run.pot.value(), 260, "der Topf bleibt, wie er ist")
-	assert_true(run.round_cleared_income().is_empty(), "einmal je Runde")
-	run.advance_round()
-	assert_eq(run.round_number, 2)
-	run.apply_round_start_charms()
-	assert_false(run.round_cleared_income().is_empty(), "die nächste Runde zahlt wieder")
+	assert_true(run.round_cleared_income().is_empty(), "einmal je Etappe")
+	Drive.win(run)
+	Drive.begin(run)
+	assert_eq(run.stage_number, 2)
+	assert_false(run.round_cleared_income().is_empty(), "die nächste Etappe zahlt wieder")
 
-func test_the_boss_round_pays_no_round_income() -> void:
-	run.in_boss_round = true
-	assert_true(run.round_cleared_income().is_empty())
-
-func test_an_untaken_pot_is_taken_before_the_next_round() -> void:
+func test_an_untaken_pot_is_taken_before_the_next_stage() -> void:
 	run.pot.gems[100] = 10
 	run.pot.add_loot(_piece())
-	run.in_boss_round = true
-	run.boss_paid = false
-	run.grant_boss_reward(_rng())
+	Drive.win(run, 1, _rng())
 	assert_true(run.pot_payout_pending)
-	run.advance_round()
+	Drive.begin(run)
 	assert_false(run.pot_payout_pending)
 	assert_true(run.pot.loot.is_empty(), "nichts verfällt")
 	assert_false(run.owned_packs.is_empty())
 
-func test_the_boss_win_deposits_and_rolls_the_prizes() -> void:
-	run.in_boss_round = true
-	run.boss_paid = false
-	run.postponed = 1
+func test_the_win_rolls_the_prizes_and_deposits_nothing() -> void:
 	run.pot.gems[100] = 6
-	var reward := run.grant_boss_reward(_rng())
-	var receipt: Dictionary = reward["receipt"]
-	assert_eq(int(receipt["value"]), GameRun.BOSS_POT_GEMS, "genau, ohne Zufall, Aufschübe heben nichts")
+	assert_true(run.take_pot().is_empty(), "nie während der Etappe")
+	var won := Drive.win(run, 2, _rng())
+	assert_eq(run.pot.value(), 600, "Balken und Bosse zahlen keine Gems")
+	assert_eq(int(won["money"]), 2 * StageRewards.BOSS_MONEY)
 	assert_true(run.pot_payout_pending)
 	assert_eq(PotPrize.signature(run.pot_prizes).size(), PotPrize.counts(run.pot.value()).reduce(
 		func(a: int, b: int) -> int: return a + b, 0))
-	assert_eq((reward["prizes"] as Array).size(), run.pot_prizes.size(), "das gezeigte Stück ist das gebuchte")
-	assert_false(reward.has("soul_card"), "der Boss gibt keine Essenz mehr")
+	assert_eq((won["prizes"] as Array).size(), run.pot_prizes.size(), "das gezeigte Stück ist das gebuchte")
 	assert_true(run.owned_packs.is_empty())
 
 func test_the_pot_state() -> void:
-	run.round_goal = 100
-	run.round_gem_mult = 4
 	run.pot.gems = _gems({1: 3, 5: 1, 10: 1})
 	var state := run.pot_state()
 	assert_false(state.has("next_range"), "keine Spanne der nächsten Einzahlung")
 	assert_false(state.has("factor"), "kein Faktor mehr")
-	assert_eq(int(state["gem_mult"]), 4, "der Hebel der Runde")
 	assert_eq(int(state["total"]), 5)
 	assert_eq(int(state["value"]), 18)
 	assert_eq(int(state["gems"][5]), 1)
-	assert_eq(int(state["boss_gems"]), GameRun.BOSS_POT_GEMS)
 	assert_true((state["prizes"] as Array).is_empty())
 	assert_true((state["loot"] as Array).is_empty())
 	assert_eq(state["counts"], [0, 0, 0, 0] as Array[int], "18 Gems kaufen nichts")
 	assert_false(state.has("pieces"))
 	assert_false(state.has("prices"))
-	assert_eq(int(state["missing"]), 100)
 	assert_false(bool(state["payout"]))
 	assert_eq(String(state["locked"]), "")
 	assert_eq(int(state["fumbles"]), 0)
@@ -492,9 +476,12 @@ func test_a_fumble_takes_a_fifth_of_the_gems() -> void:
 	assert_eq(int((r["pot_lost"] as Dictionary)[1]), 2)
 	assert_true((r["loot_lost"] as Array).is_empty())
 
-func test_the_boss_deposit_is_exact_and_only_the_increment_raises_it() -> void:
-	run.postponed = 2
-	assert_eq(run.boss_pot_value(), GameRun.BOSS_POT_GEMS, "Aufschübe heben ihn nicht")
-	run.rig.add(Expansion.BACKUP)
-	run.rig.install(Patch.make(Patch.INCREMENT, Patch.Rarity.RARE))
-	assert_eq(run.boss_pot_value(), roundi(GameRun.BOSS_POT_GEMS * (1.0 + run.pot_deposit_bonus())))
+func test_a_projector_piece_adds_a_port_or_pays() -> void:
+	var before := run.projectors
+	var r := run._book_items([PotPrize.projector_piece()] as Array[Dictionary])
+	assert_eq(int(r["projectors"]), 1)
+	assert_eq(run.projectors, before + 1)
+	run.projectors = GameRun.MAX_PROJECTORS
+	r = run._book_items([PotPrize.projector_piece()] as Array[Dictionary])
+	assert_eq(int(r["projectors"]), 0)
+	assert_eq(int(r["money"]), int(PotPrize.MONEY_AMOUNTS[Pack.RARITY_EPIC]))

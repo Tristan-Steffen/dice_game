@@ -102,28 +102,31 @@ func go_back() -> bool:
 	show_home()
 	return true
 
-const LOST_HEADING := "SPIEL VORBEI"
+const LOST_HEADING := "LAUF VERLOREN"
 const WON_HEADING := "LAUF GEWONNEN"
 
 ## Partie verloren: die Ende-Karte wird zur Heimat, "Weiterspielen" fällt weg.
-func show_game_over(total: float, goal: int, round_number: int, boss := false, endless_stage := 0) -> void:
+## state = GameRun.stage_state(): was fehlte, wie weit der Lauf kam.
+func show_game_over(state: Dictionary, best_hand := 0.0) -> void:
 	game_over_heading.text = LOST_HEADING
 	game_over_heading.modulate = LOSS
-	game_over_result.text = "%s verfehlt: %s / %d Punkte" % ["Boss" if boss else "Blind", ScoreBreakdown.format_points(total), goal]
-	game_over_round.text = "in Runde %d" % round_number
-	if endless_stage > 0:
-		game_over_round.text += " · Endlos-Etappe %d" % endless_stage
+	game_over_result.text = StageText.lost_text(String(state.get("lost_reason", "")))
+	game_over_round.text = "%s · %s · beste Hand %s" % [StageText.header(state),
+		_bosses_text(int(state.get("bosses_beaten", 0))), StageText.points(best_hand)]
 	endless_button.visible = false
 	_end_run()
 
-## Der letzte Boss ist geschlagen: das eigene Ende, wie die Niederlage die neue Heimat.
-func show_run_won(rounds: int, best_hand: float) -> void:
+## Die letzte Etappe ist gewonnen: das eigene Ende, wie die Niederlage die neue Heimat.
+func show_run_won(bosses: int, best_hand: float) -> void:
 	game_over_heading.text = WON_HEADING
 	game_over_heading.modulate = CasinoStyle.GOLD
-	game_over_result.text = "Alle %d Bosse geschlagen" % GameRun.BOSS_COUNT
-	game_over_round.text = "%d Runden · beste Hand %s" % [rounds, BigNumber.short(best_hand)]
+	game_over_result.text = "Alle %d Etappen gewonnen" % GameRun.STAGE_COUNT
+	game_over_round.text = "%s · beste Hand %s" % [_bosses_text(bosses), StageText.points(best_hand)]
 	endless_button.visible = true
 	_end_run()
+
+static func _bosses_text(count: int) -> String:
+	return "1 Boss besiegt" if count == 1 else "%d Bosse besiegt" % count
 
 func _end_run() -> void:
 	set_resumable(false)

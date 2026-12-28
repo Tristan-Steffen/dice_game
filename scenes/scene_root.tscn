@@ -116,7 +116,7 @@ text = "Neues Spiel"
 [node name="DebugWinRoundButton" type="Button" parent="UI/SettingsMenu" unique_id=2012263267]
 custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
-text = "Debug: Runde gewinnen"
+text = "Debug: Etappe gewinnen"
 
 [node name="SettingsToggleButton" type="Button" parent="UI" unique_id=875518473]
 anchors_preset = 3

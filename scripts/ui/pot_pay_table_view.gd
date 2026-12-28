@@ -307,3 +307,16 @@ static func item_body(item: Dictionary) -> String:
 			return "%s · Speicher\nDein Energie-Speicher wächst um %d, sobald du den Topf nimmst." % [tier, GameRun.ENERGY_ROW]
 	var pack: Pack = item.get("pack")
 	return "%s · Beute\n%s" % [tier, Pack.info_body(pack) if pack != null else ""]
+
+## Die Wirkung eines Stücks, das sofort gezahlt wird, in einer Zeile.
+static func item_effect(item: Dictionary) -> String:
+	match String(item.get("kind", "")):
+		PotPrize.ITEM_MONEY, PotPrize.ITEM_ENERGY:
+			return "Gezahlt wird, sobald der Abschnitt voll ist."
+		PotPrize.ITEM_POWERBANK:
+			return "Dein Energie-Speicher wächst um %d." % GameRun.ENERGY_ROW
+		PotPrize.ITEM_PROJECTOR:
+			return "Ein weiterer Platz für einen Charm."
+	var pack: Pack = item.get("pack")
+	var net := Pack.net_line(pack) if pack != null else ""
+	return net if net != "" else item_body(item).get_slice("\n", 1)

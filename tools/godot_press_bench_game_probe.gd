@@ -64,16 +64,16 @@ func _steps() -> Array:
 			game.call("_bench_show_block", 0)
 			_grant_cards()
 			_lay(0)
-			bench.hover_cell(1, 0),
+			bench.hover_cell(0, 1, 0),
 			func() -> bool: return not bench.ghost().is_empty()],
 		["3_drei_scheiben", func() -> void:
 			bench.pin()
 			_lay(1)
-			bench.hover_cell(3, 2)
+			bench.hover_cell(0, 3, 2)
 			bench.pin()
 			_lay(2)
 			bench.set_mode(2, GameRun.PRESS_BLIND)
-			bench.hover_cell(-1, -1),
+			bench.hover_cell(0, -1, -1),
 			func() -> bool: return bench.plan_ready()],
 		["4_ergebnis_an", func() -> void: bench.set_digits(true),
 			func() -> bool: return bench.digits_only()],

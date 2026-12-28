@@ -258,10 +258,11 @@ func test_pit_window_shares_the_one_window_look():
 func test_glass_gets_the_window_rects_for_reflection_masking():
 	# NUR die Fenster spiegeln (der Filz dazwischen nicht): das Glas-Material
 	# muss die Fenster-Rechtecke kennen (siehe _sync_reflection_windows) -
-	# nach attach_to mindestens der Zielbalken, mit dem Gruben-Fenster eines mehr.
+	# die drei Balken, mit dem Gruben-Fenster eines mehr.
 	var material := mesh.material_override as ShaderMaterial
+	screen.place_stage_bars(Rect2(Vector2(1900, 1300), Vector2(800, 400)), 1068.0)
 	var before: int = material.get_shader_parameter("window_count")
-	assert_gt(before, 0, "der Zielbalken ist schon gemeldet")
+	assert_gte(before, Stage.BAR_COUNT, "die drei Balken sind gemeldet")
 	screen.place_pit_window(Rect2(Vector2(100, 200), Vector2(800, 400)), 75.0)
 	var count: int = material.get_shader_parameter("window_count")
 	assert_eq(count, before + 1, "das Gruben-Fenster kommt dazu")
@@ -369,7 +370,9 @@ func test_hub_and_score_adern_meet_the_ring():
 	# Die Hub-Ader endet unten an der rechten Schiene, die Score-Ader startet oben an
 	# derselben - beide auf einer Lötbrücke der Karte, nie auf freier Strecke.
 	screen.place_hub(Vector2(3400, 2200), Vector2(1500, 1500))
-	screen.place_score_screen()  # ohne Wertungs-Rahmen legt link_score_strips nichts
+	var pit := Rect2(Vector2(2900, 1200), Vector2(950, 460))
+	screen.place_stage_bars(pit, 1068.0)  # ohne Balken legt link_score_strips nichts
+	screen.place_pit_window(pit, 60.0)
 	screen.link_hub_to_cluster()
 	screen.link_score_strips()
 	var hub_end: Vector2 = screen.led_strip.strip_path[screen.led_strip.strip_path.size() - 1]
@@ -378,14 +381,9 @@ func test_hub_and_score_adern_meet_the_ring():
 		"auf der äußeren Spur der unteren Quer-Schiene")
 	var path := screen.combos_score_strip.strip_path
 	var score_start: Vector2 = path[0]
-	var rails := screen.combo_rail_xs()
-	if screen._combo_exit_under_score():
-		# Steht die Wertung über der äußeren Schiene, steigt die Ader dort senkrecht hinein.
-		assert_almost_eq(score_start.x, rails[rails.size() - 1], 0.5, "Score startet an der äußeren Schiene")
-		assert_eq(path.size(), 2, "eine Gerade")
-		assert_almost_eq(path[1].x, score_start.x, 0.5, "senkrecht")
-	else:
-		assert_almost_eq(score_start.x, screen.combo_tap_x(), 0.5, "Score startet in der Mitte des Rings")
+	assert_true(score_start.x in [screen.combo_tap_x(), screen.combo_rail_xs()[1]], "Score startet am Ring")
+	assert_almost_eq(path[path.size() - 1], Vector2(screen.bar_center(1).x, screen.score_rect.end.y), Vector2.ONE * 0.5,
+		"und mündet unter dem mittleren Balken")
 	assert_almost_eq(score_start.y, screen.combo_rail_ys().x - PcbDeckView.PITCH * 0.5, 0.5,
 		"auf der äußeren Spur der oberen Quer-Schiene")
 

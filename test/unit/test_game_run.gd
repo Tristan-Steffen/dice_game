@@ -4,18 +4,21 @@ extends GutTest
 ## Daten-Klasse - komplett ohne Szene testbar. Shop und Gravur-Station mutieren
 ## den Zustand ausschließlich über diese Methoden; die HUD hört auf die Signale.
 
+const Drive := preload("res://test/stage_drive.gd")
+
 var run: GameRun
 
 func before_each() -> void:
 	run = GameRun.new_run()
-	run.active_clauses.clear()
 
 # --- Startzustand -------------------------------------------------------------
 
 func test_new_run_starts_empty_handed():
-	assert_eq(run.money, 0)
-	assert_eq(run.round_number, 1)
-	assert_eq(run.round_goal, GameRun.BASE_GOAL)
+	assert_eq(run.money, GameRun.START_MONEY)
+	assert_eq(run.stage_number, 1)
+	assert_null(run.stage, "der Lauf beginnt im Eröffnungsladen")
+	assert_true(run.shop_open())
+	assert_eq(run.presses_left, GameRun.OPENING_PRESSES)
 	assert_eq(run.owned_charms.size(), 0)
 	assert_eq(run.owned_packs.size(), 0)
 
@@ -36,7 +39,7 @@ func test_add_money_accumulates_and_emits():
 	watch_signals(run)
 	run.add_money(5)
 	run.add_money(3)
-	assert_eq(run.money, 8)
+	assert_eq(run.money, GameRun.START_MONEY + 8)
 	assert_signal_emit_count(run, "money_changed", 2)
 
 ## --- Ein Weg für alle Würfel-Anzeigen: pool_changed --------------------------
@@ -204,38 +207,6 @@ func test_new_run_starts_with_empty_sockets():
 	assert_eq(ComboPartEffects.part_count(fresh.parts_of(ComboRows.row_of(DiceScoring.FULL_HOUSE))), 0)
 	assert_eq(fresh.free_socket_count(), 14, "5 + 4 + 3 + 2 Plätze")
 
-# --- Boss-Belohnung: die Einzahlung und die Gewinne, keine Essenz ------------------
-
-## Bis in die angenommene Boss-Runde.
-func _into_boss() -> void:
-	for i in GameRun.LEG_ROUNDS:
-		run.advance_round()
-	assert_true(run.accept_boss())
-
-func test_boss_reward_gives_no_soul_card():
-	_into_boss()
-	var reward := run.grant_boss_reward()
-	assert_false(reward.has("soul_card"), "der Boss gibt keine Essenz mehr")
-	assert_true(run.owned_packs.is_empty())
-	assert_true(run.pot_payout_pending, "das Recht, den Topf zu nehmen")
-
-func test_boss_reward_pays_once():
-	_into_boss()
-	assert_false(run.grant_boss_reward().is_empty())
-	assert_true(run.grant_boss_reward().is_empty(), "nur einmal")
-
-func test_boss_reward_costs_nothing_and_leaves_the_pool_alone():
-	_into_boss()
-	run.money = 40
-	var before: Array[String] = []
-	for pool_die in run.owned_pool:
-		before.append(pool_die.essence_id)
-	run.grant_boss_reward()
-	assert_eq(run.money, 40, "gewonnen, nicht gekauft; der Topf zahlt erst beim Kassieren")
-	assert_eq(run.owned_pool.size(), GameRun.POOL_SIZE)
-	for i in run.owned_pool.size():
-		assert_eq(run.owned_pool[i].essence_id, before[i], "und unangetastet")
-
 # --- Pakete (Kauf, Lager, Öffnen) ------------------------------------------------
 
 func test_purchase_pack_deducts_and_stores_sealed():
@@ -384,12 +355,11 @@ func test_a_multi_grant_lands_everything():
 		assert_not_null(pack, "nichts zerfällt")
 	assert_eq(run.owned_packs.size(), 4)
 
-func test_the_boss_reward_never_fizzles():
-	_into_boss()
+func test_the_pot_never_fizzles_on_a_full_store():
 	for i in GameRun.STORE_CAPACITY:
 		run.grant_pack(Pack.number_pack())
 	run.pot.gems[100] = 8
-	run.grant_boss_reward()
+	Drive.win(run)
 	var prizes := run.pot_prizes.duplicate()
 	assert_false(prizes.is_empty())
 	assert_false(run.take_pot().is_empty(), "ein volles Lager sperrt nichts")
@@ -397,221 +367,6 @@ func test_the_boss_reward_never_fizzles():
 	for item: Dictionary in prizes:
 		ware += 1 if String(item["kind"]) == PotPrize.ITEM_STAMP or String(item["kind"]) == PotPrize.ITEM_SOUL else 0
 	assert_eq(run.store_waiting_count(), ware, "die Ware wartet")
-
-# --- Rundenfortschritt: Etappen und Boss auf Ansage ------------------------------
-
-func test_advance_round_grows_by_the_leg_round():
-	var want := float(GameRun.BASE_GOAL)
-	for leg in range(2, GameRun.LEG_ROUNDS + 1):
-		run.advance_round()
-		want *= 1.0 + GameRun.blind_growth(leg)
-	assert_eq(run.round_number, GameRun.LEG_ROUNDS)
-	assert_eq(run.leg_round, GameRun.LEG_ROUNDS)
-	assert_almost_eq(run.blind_value, want, 0.001, "der Akkumulator bleibt exakt")
-	assert_eq(run.round_goal, GameRun.floor_to_blind(want), "abwärts gerundet")
-
-func test_blind_growth_climbs_five_points_per_leg_round():
-	var base := GameRun.BLIND_GROWTH_BASE
-	var step := GameRun.BLIND_GROWTH_STEP
-	assert_almost_eq(GameRun.blind_growth(1), base, 0.0001)
-	assert_almost_eq(GameRun.blind_growth(2), base + step, 0.0001)
-	assert_almost_eq(GameRun.blind_growth(4), base + 3 * step, 0.0001)
-	assert_almost_eq(GameRun.blind_growth(5), base + 4 * step, 0.0001, "ein Aufschub wächst weiter")
-
-func test_the_goal_floors_to_multiples_of_5():
-	assert_eq(GameRun.floor_to_blind(663.0), 660)
-	assert_eq(GameRun.floor_to_blind(165.0), 165)
-	assert_eq(GameRun.floor_to_blind(664.99), 660)
-	assert_eq(GameRun.floor_to_blind(3.0), GameRun.BLIND_ROUNDING, "nie unter 5")
-
-func test_after_four_rounds_the_boss_is_offered():
-	for i in GameRun.LEG_ROUNDS - 1:
-		run.advance_round()
-		assert_false(run.boss_pending())
-	run.advance_round()
-	assert_true(run.boss_pending(), "nach der letzten Runde der Etappe liegt das Angebot")
-	assert_eq(run.round_number, GameRun.LEG_ROUNDS + 1)
-	var offer: Dictionary = run.leg_state()["offer"]
-	assert_true(DealClause.boss_ids().has(String(offer["clause"]["id"])))
-	assert_false(offer.has("soul"), "keine Essenz im Angebot")
-	assert_eq(int(offer["pot_value"]), run.pot.value())
-	assert_eq(int(offer["boss_gems"]), run.boss_pot_value(), "die Karte nennt den genauen Wert")
-
-func test_the_boss_goal_is_two_and_a_half_blinds():
-	for i in GameRun.LEG_ROUNDS:
-		run.advance_round()
-	var value := run.blind_value
-	assert_eq(run.boss_goal(DealClause.ALL_IN), GameRun.floor_to_blind(value * 2.5))
-	assert_eq(run.boss_goal(DealClause.HIGH_EXPECTATIONS), GameRun.floor_to_blind(value * 5.0))
-	run.accept_boss()
-	assert_true(run.is_boss_round())
-	assert_eq(run.round_goal, run.boss_goal())
-	assert_almost_eq(run.blind_value, value, 0.0001, "der Blind wächst in der Boss-Runde nicht")
-	assert_true(run.active_clause_sides().size() == 1, "die Kondition ist unterschrieben")
-
-## Spielt den Lauf bis vor den Boss k (1-basiert) mit `delays` Aufschüben je Etappe.
-func _blind_before_boss(k: int, delays: int) -> float:
-	run = GameRun.new_run()
-	for leg in k:
-		for i in GameRun.LEG_ROUNDS:
-			run.advance_round()
-		for d in delays:
-			run.postpone_boss()
-			run.advance_round()
-		if leg < k - 1:
-			run.accept_boss()
-			run.grant_boss_reward()
-			run.advance_round()
-	assert_true(run.boss_pending())
-	return run.blind_value
-
-## Der Blind vor Boss k nach der Regel des Bauplans: die erste Runde wächst nicht, jede weitere
-## normale Runde um blind_growth(leg_round), die Boss-Runde nicht; delays Aufschübe je Etappe.
-static func _plan_blind(k: int, delays: int) -> float:
-	var value := float(GameRun.BASE_GOAL)
-	for leg in k:
-		for leg_round in range(1, GameRun.LEG_ROUNDS + delays + 1):
-			if leg == 0 and leg_round == 1:
-				continue
-			value *= 1.0 + GameRun.blind_growth(leg_round)
-	return value
-
-func test_the_blind_before_each_boss_follows_the_build_plan():
-	for k in GameRun.BOSS_COUNT:
-		assert_almost_eq(_blind_before_boss(k + 1, 0), _plan_blind(k + 1, 0), 1.0, "vor Boss %d" % (k + 1))
-	assert_gt(_plan_blind(2, 0), 1.3 * _plan_blind(1, 0), "der Blind wächst je Etappe deutlich")
-
-func test_one_postponement_per_leg_follows_the_build_plan():
-	for k in 3:
-		assert_almost_eq(_blind_before_boss(k + 1, 1), _plan_blind(k + 1, 1), 1.0, "vor Boss %d" % (k + 1))
-
-func test_postponing_plays_another_growing_round_and_raises_the_number():
-	for i in GameRun.LEG_ROUNDS:
-		run.advance_round()
-	var value := run.blind_value
-	assert_true(run.postpone_boss())
-	assert_false(run.boss_pending())
-	assert_false(run.is_boss_round())
-	assert_almost_eq(run.blind_value, value * (1.0 + GameRun.blind_growth(GameRun.LEG_ROUNDS + 1)), 0.001)
-	run.advance_round()
-	assert_true(run.boss_pending(), "nach der Aufschub-Runde ein neues Angebot")
-	assert_eq(int(run.leg_state()["offer"]["boss_gems"]), GameRun.BOSS_POT_GEMS, "der Aufschub hebt die Boss-Einzahlung nicht")
-	assert_eq(run.boss_deals().size(), GameRun.DEAL_OFFER_COUNT, "das neue Angebot trägt neue Deals")
-
-func test_a_new_offer_never_repeats_the_last_condition():
-	for i in GameRun.LEG_ROUNDS:
-		run.advance_round()
-	for i in 30:
-		var last := String(run.boss_offer["clause"])
-		run.postpone_boss()
-		run.advance_round()
-		assert_ne(String(run.boss_offer["clause"]), last)
-
-func test_after_the_boss_a_new_leg_begins():
-	_into_boss()
-	run.grant_boss_reward()
-	assert_true(run.pot_payout_pending, "nach dem Boss-Sieg wird der Topf genommen")
-	run.take_pot()
-	run.advance_round()
-	assert_false(run.is_boss_round())
-	assert_eq(run.leg_round, 1)
-	assert_eq(run.postponed, 0)
-	assert_eq(run.bosses_beaten, 1)
-	assert_true(run.active_clause_sides().is_empty(), "die Kondition ist abgerechnet")
-
-func test_the_fifth_boss_wins_the_run():
-	for k in GameRun.BOSS_COUNT:
-		_into_boss()
-		var reward := run.grant_boss_reward()
-		assert_eq(bool(reward["won"]), k == GameRun.BOSS_COUNT - 1)
-		if k < GameRun.BOSS_COUNT - 1:
-			run.advance_round()
-	assert_true(run.run_won())
-
-func _win_the_run() -> void:
-	for k in GameRun.BOSS_COUNT:
-		_into_boss()
-		run.grant_boss_reward()
-		if k < GameRun.BOSS_COUNT - 1:
-			run.advance_round()
-
-func test_the_final_boss_asks_about_ten_thousand():
-	for k in GameRun.BOSS_COUNT - 1:
-		_into_boss()
-		run.grant_boss_reward()
-		run.advance_round()
-	for i in GameRun.LEG_ROUNDS:
-		run.advance_round()
-	# Die Kondition ist gewürfelt; Hohe Erwartungen verdoppelt das Ziel und zählt hier nicht.
-	var clause := ""
-	for id: String in DealClause.boss_ids():
-		if id != DealClause.HIGH_EXPECTATIONS:
-			clause = id
-			break
-	var goal := run.boss_goal(clause)
-	assert_between(goal, 9000, 11000, "der fünfte Boss fordert etwa 10 000")
-
-func test_the_won_run_offers_the_pot_and_waits_for_endless():
-	_win_the_run()
-	assert_true(run.pot_payout_pending, "auch der letzte Boss zahlt den Topf")
-	assert_true(run.victory_pending())
-	assert_false(bool(run.leg_state()["endless"]))
-	assert_true(run.enter_endless())
-	assert_false(run.victory_pending())
-	assert_false(run.enter_endless(), "nur einmal")
-	assert_true(run.run_won())
-
-func test_endless_stages_grow_ever_faster():
-	_win_the_run()
-	run.enter_endless()
-	run.take_pot()
-	var blind := run.blind_value
-	run.advance_round()
-	assert_eq(run.endless_stage(), 1)
-	assert_almost_eq(run.blind_value, blind * (1.0 + GameRun.blind_growth(1) + GameRun.ENDLESS_GROWTH_STEP), 0.01)
-	var stage_gain: Array[float] = []
-	for k in 3:
-		var start := run.blind_value
-		for i in GameRun.LEG_ROUNDS:
-			run.advance_round()
-		assert_true(run.accept_boss(), "Endlos-Boss %d" % (k + 1))
-		run.grant_boss_reward()
-		run.take_pot()
-		run.advance_round()
-		stage_gain.append(run.blind_value / start)
-	assert_eq(run.endless_stage(), 4)
-	assert_gt(stage_gain[1], stage_gain[0])
-	assert_gt(stage_gain[2], stage_gain[1])
-	var reward := run.leg_state()
-	assert_false(bool(reward["won"]), "endlos gibt es keinen Sieg mehr")
-
-func test_endless_projection_matches_the_played_blind():
-	_win_the_run()
-	run.enter_endless()
-	run.take_pot()
-	var ahead := run.projected_blind(run.round_number + 2)
-	run.advance_round()
-	run.advance_round()
-	assert_eq(run.effective_goal(), ahead)
-
-func test_projected_blind_reads_the_curve_ahead():
-	var g := func(leg: int) -> float: return 1.0 + GameRun.blind_growth(leg)
-	var b := float(GameRun.BASE_GOAL)
-	assert_eq(run.projected_blind(1), GameRun.BASE_GOAL)
-	for leg in range(2, GameRun.LEG_ROUNDS + 1):
-		b *= g.call(leg)
-	var last := GameRun.LEG_ROUNDS
-	assert_eq(run.projected_blind(last), GameRun.floor_to_blind(b))
-	assert_eq(run.projected_blind(last + 1), GameRun.floor_to_blind(b), "die Boss-Runde nennt den Blind")
-	assert_eq(run.projected_blind(last + 2), GameRun.floor_to_blind(b * g.call(1)))
-
-func test_advance_round_remembers_the_played_blind():
-	var played := run.effective_goal()
-	run.advance_round()
-	assert_eq(run.blind_history, [played] as Array[int], "die Historie merkt den wirklich gespielten")
-	assert_eq(run.roadmap_goal(1), played)
-	assert_eq(run.roadmap_goal(2), run.effective_goal())
-	assert_eq(run.roadmap_goal(3), run.projected_blind(3))
 
 # --- Testhilfen: Zufallsmaterialien (Testmodus) ----------------------------------
 
@@ -697,25 +452,25 @@ func test_clear_all_essences_takes_every_soul():
 
 # --- Rampenlicht & Midashandschuh -------------------------------------------------
 
-func test_spotlight_picks_a_combination_each_round():
-	run.apply_round_start_charms()
+func test_spotlight_picks_a_combination_each_stage():
+	run.reset_stage_charms()
 	assert_eq(run.spotlight_combo, "", "ohne Charm steht nichts im Licht")
 	run.owned_charms.append(Charm.spotlight())
-	run.apply_round_start_charms()
+	run.reset_stage_charms()
 	assert_true(DiceScoring.HAND_PRIORITY.has(run.spotlight_combo), "eine echte Kombination")
-	assert_false(run.spotlight_claimed_this_round)
+	assert_false(run.spotlight_claimed)
 
-func test_spotlight_grows_the_combo_once_per_round():
+func test_spotlight_grows_the_combo_once_per_stage():
 	run.owned_charms.append(Charm.spotlight())
-	run.apply_round_start_charms()
+	run.reset_stage_charms()
 	var key: String = run.spotlight_combo
 	assert_false(run.claim_spotlight("nonsense"), "eine andere Kombination zählt nicht")
 	assert_true(run.claim_spotlight(key))
-	assert_eq(run.growth_of(key), Vector2i(5, 1), "die Kombination wächst dauerhaft")
+	assert_eq(run.growth_of(key), Vector2i(GameRun.SPOTLIGHT_POINTS, GameRun.SPOTLIGHT_MULT), "die Kombination wächst dauerhaft")
 	assert_true(run.pending_parts.is_empty(), "kein Widerstand mehr")
-	assert_false(run.claim_spotlight(key), "zweimal in derselben Runde nicht")
-	run.apply_round_start_charms()
-	assert_false(run.spotlight_claimed_this_round, "neue Runde, neue Chance")
+	assert_false(run.claim_spotlight(key), "zweimal in derselben Etappe nicht")
+	run.reset_stage_charms()
+	assert_false(run.spotlight_claimed, "neue Etappe, neue Chance")
 
 func test_midas_glove_gilds_every_shown_face_of_a_full_hand():
 	run.owned_charms.append(Charm.midas_glove())
@@ -754,63 +509,10 @@ func test_midas_glove_resets_the_level_of_the_face_it_gilds():
 
 # --- Boss-Konditionen -------------------------------------------------------------
 
-## Unterschreibt Klauseln direkt (ohne Angebot).
-func _sign(clause_ids: Array, in_round: int = 1) -> void:
-	run.round_number = in_round
-	var typed: Array[String] = []
-	typed.assign(clause_ids)
-	run.sign_clauses(typed)
-
 func test_only_boss_conditions_exist():
 	for clause in DealClause.all():
 		assert_eq(clause.tier, DealClause.Tier.BOSS, clause.id)
 	assert_eq(DealClause.boss_ids().size(), DealClause.all().size())
-
-func test_a_condition_lives_only_in_its_round():
-	_sign([DealClause.ALL_IN], 3)
-	assert_eq(run.max_hands_this_round(), 1)
-	run.round_number = 4
-	assert_gt(run.max_hands_this_round(), 1, "in der nächsten Runde ist sie tot")
-
-func test_all_rounder_locks_each_played_combination():
-	_sign([DealClause.ALL_ROUNDER])
-	assert_true(run.note_hand_taken(DiceScoring.TWO_KIND))
-	assert_eq(run.throttled_combos, [DiceScoring.TWO_KIND])
-	assert_false(run.note_hand_taken(DiceScoring.TWO_KIND), "zweimal sperren ändert nichts")
-	run.note_hand_taken(DiceScoring.THREE_KIND)
-	assert_eq(run.throttled_combos.size(), 2)
-
-func test_standard_protocol_locks_every_other_combination():
-	_sign([DealClause.STANDARD_PROTOCOL])
-	run.note_hand_taken(DiceScoring.TWO_KIND)
-	assert_eq(run.throttled_combos.size(), DiceScoring.HAND_PRIORITY.size() - 1)
-	assert_false(run.throttled_combos.has(DiceScoring.TWO_KIND))
-
-func test_all_in_caps_the_round_at_one_hand():
-	assert_gt(run.max_hands_this_round(), 1)
-	_sign([DealClause.ALL_IN])
-	assert_eq(run.max_hands_this_round(), 1)
-
-func test_parity_conditions_set_the_filter():
-	assert_eq(run.parity_filter(), DiceScoring.PARITY_ANY)
-	_sign([DealClause.TILTED_FLOOR])
-	assert_eq(run.parity_filter(), DiceScoring.PARITY_ODD)
-	run.settle_clauses()
-	_sign([DealClause.BALANCED_SCALES])
-	assert_eq(run.parity_filter(), DiceScoring.PARITY_EVEN)
-
-func test_round_start_throttles_nothing_on_its_own():
-	run.combo_parts[0] = [ComboPart.relay(), ComboPart.relay(), ComboPart.relay()]
-	run.apply_round_start_charms()
-	assert_eq(run.throttled_combos, [] as Array[String])
-
-func test_active_deal_sides_feed_the_hub_tokens():
-	_sign([DealClause.PENALTY_FEE])
-	var sides := run.active_clause_sides()
-	assert_eq(sides.size(), 1)
-	assert_false(bool(sides[0]["bonus"]))
-	run.advance_round()
-	assert_eq(run.active_clause_sides().size(), 0, "mit der Runde ist die Seite fort")
 
 func test_grant_pack_costs_nothing():
 	run.money = 10

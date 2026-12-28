@@ -2,6 +2,8 @@ extends GutTest
 ## Die Gewinne des Topfs (docs/plan_topf_beute.md): eine Preisleiter nach Seltenheit, Prägung der Hand,
 ## Art je Stück, das Beispiel des Plans.
 
+const Drive := preload("res://test/stage_drive.gd")
+
 var run: GameRun
 var chance := 0.0
 
@@ -187,12 +189,14 @@ func test_one_roll_never_grabs_more_than_is_free() -> void:
 
 # --- Die Hand prägt ----------------------------------------------------------------------
 
-## Punkte, die bei Ziel 1 und ohne Zufall genau worth Gems bringen.
+## Punkte, die bei Abschnitt 1 und ohne Zufall genau worth Gems bringen.
 func _points_for(worth: float) -> float:
 	return pow(10.0, worth / Pot.GEM_SCALE) - 1.0
 
 func _pay(worth: float) -> Dictionary:
-	run.round_goal = 1
+	if run.stage == null:
+		Drive.begin(run)
+	Drive.set_goal(run, Stage.SECTIONS)
 	var rng := _rng(1)
 	return run.pay_hand_gems(_points_for(worth), rng)
 
@@ -274,8 +278,6 @@ func test_the_plan_example_with_fixed_rolls() -> void:
 	run.pot.loot.assign([second])
 	run.pot.deposit_value(60 + 70 + 143 + 431 + 312 + 96)
 	assert_eq(run.pot.value(), 1330, "Boss besiegt: 1 330 Gems")
-	run.in_boss_round = true
-	run.boss_paid = true
 	run.pot_payout_pending = true
 	run.pot_prizes = PotPrize.roll(run, run.pot.value(), _rng(8))
 	assert_eq(PotPrize.signature(run.pot_prizes).map(func(e: Array) -> int: return int(e[1])),

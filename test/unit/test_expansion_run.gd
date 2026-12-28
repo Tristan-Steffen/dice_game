@@ -1,13 +1,19 @@
 extends GutTest
 ## Expansions im Lauf: Erwerb, Patch-Feld, Schulden, Topf-Regeln, Rollback, Undo, Fork und ein
-## ganzer Lauf über fünf Bosse.
+## ganzer Lauf über sechs Etappen.
 
 const LEG := Patch.Rarity.LEGENDARY
+
+const Drive := preload("res://test/stage_drive.gd")
 
 var run: GameRun
 var engine: RoundEngine
 
+func after_each() -> void:
+	ExpansionRig.ENABLED = false
+
 func before_each() -> void:
+	ExpansionRig.ENABLED = true
 	run = GameRun.new_run()
 	run.money = 0
 	engine = RoundEngine.new(run)
@@ -30,10 +36,28 @@ func _install(patch_id: String, n := 1, rarity := Patch.Rarity.COMMON) -> void:
 	for i in n:
 		run.rig.install(Patch.make(patch_id, rarity))
 
+## Etappe mit fernem Ziel, ohne Löhne und Konditionen.
+func _begin(goal := 100000) -> void:
+	engine.begin_stage()
+	Drive.strip(run)
+	Drive.set_goal(run, goal)
+
+## Eine Hand mit dem ersten freien Block; die Punkte gehen auf Balken 0.
+func _first_throw() -> Dictionary:
+	if run.chosen_block < 0:
+		for k in run.block_count():
+			if engine.choose_block(k):
+				break
+	return engine.throw()
+
+func _hand() -> void:
+	_first_throw()
+	engine.take(engine.best_selection())
+	if run.pending_points > 0.0:
+		engine.assign(run.stage.targets()[0])
+
 func _win_boss() -> Dictionary:
-	run.in_boss_round = true
-	run.boss_paid = false
-	return run.grant_boss_reward()
+	return Drive.win(run)
 
 ## Vor dem Neuwurf eingesetzt: keine Kombination liegt, jeder Neuwurf ist sicher.
 func _safe_reroll(keep: Array) -> Dictionary:
@@ -84,6 +108,7 @@ func test_bosses_offer_expansions_then_patches_then_firmware() -> void:
 		assert_true(run.rig.has(p.expansion))
 	assert_true(run.take_firmware(0))
 	assert_true(run.firmware_offers.is_empty())
+	run.take_pot()
 	_win_boss()
 	assert_true(run.expansion_offers.is_empty() and run.firmware_offers.is_empty(), "Boss 5 ist das Finale")
 
@@ -93,7 +118,8 @@ func test_shader_runtime_and_recursion_need_their_material() -> void:
 		for id in run.expansion_offers:
 			assert_false(id in [Expansion.SHADER, Expansion.RUNTIME, Expansion.RECURSION],
 				"ohne Material, Quarz oder erneute Auslösung liegt %s nicht aus" % id)
-		run.bosses_beaten = 0
+		run.stages_won = 0
+		run.endless = false
 	run.owned_pool[0].set_face_material(0, DieMaterial.RUBY)
 	run.owned_pool[1].set_face_material(0, DieMaterial.QUARTZ)
 	var facts := run.expansion_facts()
@@ -158,11 +184,11 @@ func test_overflow_credit_forgiveness_and_clamps() -> void:
 	assert_eq(run.money, -30, "Kauf auf Schulden")
 	assert_eq(run.credit_limit(), ExpansionRig.CREDIT_BASE + 10)
 	var ids: Array[String] = [Charm.INTEREST_PENNY, Charm.EMERGENCY_FUND]
-	var income := CharmEffects.round_end_income_entries(run.money, run.money, ids)
+	var income := CharmEffects.stage_end_income_entries(run.money, run.money, ids)
 	assert_eq(income.size(), 1, "kein Zins auf Schulden")
 	assert_eq(int(income[0]["amount"]), CharmEffects.EMERGENCY_FUND_FLOOR, "der Notgroschen tilgt keine Schulden")
 	run.money = -40
-	run.apply_round_start_charms()
+	Drive.begin(run)
 	assert_eq(int(run.rig_round_begin["forgiven"]), 8)
 	assert_eq(run.money, -32)
 	run.money = 20
@@ -183,15 +209,14 @@ func test_wraparound_flips_at_the_exact_limit_once_per_leg() -> void:
 	run.add_money(-100)
 	assert_eq(run.money, -50, "einmal je Etappe")
 	_win_boss()
+	run.money = -49
 	run.add_money(-1)
-	run.add_money(1)
 	assert_eq(run.money, 50, "die neue Etappe lädt ihn wieder")
 
 # --- Topf ---
 
 func test_backup_patches_shape_the_pot() -> void:
 	run.rig.add(Expansion.BACKUP)
-	assert_true(run.rig.lever_deal_allowed(), "ohne Cold Storage gibt es den Hebel")
 	assert_almost_eq(float(run.next_fumble_cost()["share"]), ExpansionRig.FUMBLE_GEM_STEP * ExpansionRig.BACKUP_LOSS_FACTOR, 0.001)
 	_install(Patch.INCREMENT, 1)
 	_install(Patch.SNAPSHOT, 1)
@@ -199,7 +224,7 @@ func test_backup_patches_shape_the_pot() -> void:
 	_install(Patch.ARCHIVE, 5, LEG)
 	run.pot.gems[1] = 100
 	run.pot.gems[2] = 2
-	run.apply_round_start_charms()
+	Drive.begin(run)
 	# Zwei Plätze sind belegt: drei legendäre Archive, +30 % Wert, neu gestückelt.
 	assert_eq(run.pot.value(), 104 + 31, "Archiv: der Wert wächst zu Rundenbeginn")
 	var grown: Dictionary = run.rig_round_begin["pot_gems"]
@@ -241,14 +266,14 @@ func test_the_gap_counts_real_gems_under_a_snapshot() -> void:
 func test_live_system_is_never_taken_and_clears_each_leg() -> void:
 	_install(Patch.LIVE_SYSTEM)
 	run.pot.gems[1] = 30
-	run.apply_round_start_charms()
+	Drive.begin(run)
 	_win_boss()
 	assert_false(run.pot_payout_pending, "auch nach dem Boss nicht")
 	assert_true(run.take_pot().is_empty())
 	assert_eq(run.pot_state()["counts"], [0, 0, 0, 0] as Array[int], "die Tafel kauft nichts")
 	assert_true((run.pot_state()["next_gap"] as Dictionary).is_empty())
 	var held := run.pot.gems.duplicate()
-	run.advance_round()
+	Drive.begin(run)
 	assert_true(run.pot.is_empty(), "nach dem Boss beginnt er leer")
 	assert_eq(run.last_leg_pot_cleared, held)
 	assert_gte(Pot.value_of(held), 30)
@@ -270,14 +295,11 @@ func test_cold_storage_keeps_gems_and_loot() -> void:
 	_install(Patch.COLD_STORAGE)
 	run.pot.gems[1] = 30
 	run.pot.add_loot({"kind": PotPrize.ITEM_STAMP, "tier": 0, "pack": Pack.number_pack()})
-	run.round_goal = 100
-	run.round_points = 300
 	var f := run.book_fumble(false)
 	assert_eq(int(run.pot.gems[1]), 30, "Fumbles zerstören keine Gems")
 	assert_true((f["loot_lost"] as Array).is_empty())
 	assert_eq(run.pot.loot.size(), 1, "auch die Beute bleibt")
-	assert_false(run.rig.lever_deal_allowed(), "dafür kein Hebel beim Aufschieben")
-	run.apply_round_start_charms()
+	Drive.begin(run)
 	_win_boss()
 	assert_true(run.pot_payout_pending, "nach dem Boss wird er genommen")
 	assert_false(run.take_pot().is_empty())
@@ -288,15 +310,13 @@ func test_rollback_restores_the_table_and_keeps_the_pot() -> void:
 	_fixed_pool(5)
 	run.rig.add(Expansion.ROLLBACK)
 	run.pot.gems[1] = 20
-	engine.begin_round()
-	run.round_goal = 100000
-	engine.throw()
-	engine.take(engine.best_selection())
-	var points := run.round_points
+	_begin()
+	_hand()
+	var points := float(run.stage.bars[0]["points"])
 	var gems := run.pot.gems.duplicate()
 	run.pot.add_loot({"kind": PotPrize.ITEM_STAMP, "tier": 0, "pack": Pack.number_pack()})
 	var loot := run.pot.loot.duplicate()
-	engine.throw()
+	_first_throw()
 	var values := engine.values.duplicate()
 	var faces := engine.faces.duplicate()
 	var result := engine.throw(_s([0, 1]))
@@ -306,25 +326,23 @@ func test_rollback_restores_the_table_and_keeps_the_pot() -> void:
 	assert_eq(engine.faces, faces)
 	assert_eq(engine.selected.slice(0, 2), [true, true], "die gehaltenen Würfel bleiben gehalten")
 	assert_true(engine.has_rolled, "die Hand läuft weiter")
-	assert_eq(run.round_points, points, "die Punkte sind gerettet")
+	assert_eq(float(run.stage.bars[0]["points"]), points, "die Punkte stehen")
 	assert_eq(run.pot.gems, gems, "die Gems bleiben")
 	assert_eq(run.pot.loot, loot, "ein verziehener Fumble nimmt keine Beute")
 	assert_eq(run.farkle_count, 0, "kein Fumble")
 	result = engine.throw(_s([0, 1]))
 	assert_true(result["fumble"], "der zweite zählt ganz")
 	assert_eq(run.farkle_count, 1)
-	assert_eq(run.round_points, points - points / 2)
+	assert_eq(float(run.stage.bars[0]["points"]), points, "Fumbles kosten nie Punkte")
 
-func test_manual_undo_costs_nothing_and_a_fumble_after_it_costs_everything() -> void:
+func test_manual_undo_costs_nothing_and_a_fumble_after_it_counts() -> void:
 	_fixed_pool(5)
 	_install(Patch.UNDO)
 	run.pot.gems[1] = 20
-	engine.begin_round()
-	run.round_goal = 100000
-	engine.throw()
-	engine.take(engine.best_selection())
+	_begin()
+	_hand()
 	var gems := run.pot.gems.duplicate()
-	engine.throw()
+	_first_throw()
 	var values := engine.values.duplicate()
 	_safe_reroll([0])
 	assert_false(engine.undo().is_empty())
@@ -335,32 +353,30 @@ func test_manual_undo_costs_nothing_and_a_fumble_after_it_costs_everything() -> 
 	assert_eq(result["reason"], "rollback", "der Rollback der Runde greift nach dem Undo")
 	result = engine.throw(_s([0]))
 	assert_true(result["fumble"])
-	assert_eq(run.round_points, 0, "Undo: ein echter Fumble kostet alle Punkte")
 
 func test_undo_takes_back_a_fumble_first() -> void:
 	_fixed_pool(5)
 	_install(Patch.UNDO)
-	engine.begin_round()
-	engine.throw()
+	_begin()
+	_first_throw()
 	var result := engine.throw(_s([0]))
 	assert_eq(result["reason"], "undo")
 	assert_true(run.rig.rollback_ready(), "der Rollback der Runde bleibt übrig")
 
-func test_fork_appends_the_block() -> void:
+func test_fork_gives_the_block_a_use() -> void:
 	_fixed_pool(5)
 	_install(Patch.FORK)
-	engine.begin_round()
-	var blocks := engine.block_sizes.size()
-	engine.throw()
+	_begin()
+	_first_throw()
 	engine.throw(_s([0]))
-	assert_eq(engine.block_sizes.size(), blocks + 1, "der Block kommt am Ende noch einmal")
+	assert_eq(run.uses_left(run.chosen_block), GameRun.USES_PER_BLOCK + 1, "der Block spielt einmal öfter")
 
 func test_rollback_restores_the_hot_swap_credit() -> void:
 	_fixed_pool(5)
 	run.rig.add(Expansion.ROLLBACK)
 	run.rig.add(Expansion.HOT_SWAP)
-	engine.begin_round()
-	engine.throw()
+	_begin()
+	_first_throw()
 	_safe_reroll([0, 1])
 	var carry: Dictionary = run.rig.carry.duplicate(true)
 	assert_gt(float(carry["base"]), 0.0)
@@ -368,15 +384,15 @@ func test_rollback_restores_the_hot_swap_credit() -> void:
 	assert_eq(result["reason"], "rollback")
 	assert_eq(run.rig.carry, carry, "das Guthaben steht wie vor dem Neuwurf")
 
-func test_round_end_income_is_booked_once() -> void:
+func test_stage_end_income_is_booked_once() -> void:
 	_fixed_pool(5)
 	_install(Patch.CLEAN_RUN)
-	engine.begin_round()
+	_begin()
 	for hand in 2:
-		engine.throw()
-		engine.take(engine.best_selection())
+		_hand()
+	Drive.win(run)
 	var before := run.money
-	var won := engine.finish_round()
+	var won := engine.finish()
 	assert_true(won["won"])
 	assert_eq(engine.last_rig_income.size(), 1)
 	assert_eq(int(engine.last_rig_income[0]["money"]), 3, "Sauberer Lauf zahlt ohne Rollback")
@@ -387,16 +403,11 @@ func test_round_end_income_is_booked_once() -> void:
 # --- Boss-Konditionen und Ketten ---
 
 func test_all_in_is_never_offered_with_the_bootloader() -> void:
-	seed(5)
-	var seen := {}
-	for i in 150:
-		run._roll_boss_offer()
-		seen[run.boss_offer["clause"]] = true
-	assert_true(seen.has(DealClause.ALL_IN), "ohne Bootloader liegt All in aus")
+	assert_true(run.clause_offerable(DealClause.ALL_IN))
 	run.rig.add(Expansion.BOOTLOADER)
-	for i in 150:
-		run._roll_boss_offer()
-		assert_ne(String(run.boss_offer["clause"]), DealClause.ALL_IN)
+	assert_false(run.clause_offerable(DealClause.ALL_IN))
+	for i in 60:
+		assert_false(StageRewards.roll_clauses(run, [] as Array[String]).has(DealClause.ALL_IN))
 
 ## Ein Würfel neu geworfen, fünf gehalten.
 func _swap_one(rng_seed: int) -> Dictionary:
@@ -444,35 +455,27 @@ func test_loop_counter_fires_the_whole_hand_on_a_hot_swap() -> void:
 
 # --- Ein ganzer Lauf ---
 
-func test_a_whole_run_of_five_bosses() -> void:
+func test_a_whole_run_of_six_stages() -> void:
 	seed(31)
 	_fixed_pool(600)
-	var rounds := 0
-	var postpones := 0
-	while not run.run_won() and rounds < 40:
-		rounds += 1
-		engine.begin_round()
-		if engine.boss_pending:
-			# Feste gerade Würfel: ungerade Parität wertet nichts.
-			var clause := String(run.boss_offer["clause"])
-			if postpones == 0 or clause == DealClause.TILTED_FLOOR:
-				postpones += 1
-				assert_true(engine.postpone_boss())
-			else:
-				assert_true(engine.accept_boss())
+	for n in GameRun.STAGE_COUNT:
+		assert_true(engine.begin_stage(), "Etappe %d" % (n + 1))
+		for bar in run.stage.bars:
+			# Feste gerade Würfel: ungerade Parität wertet nichts, der Allrounder nur eine Hand.
+			if bar["boss"]["clause"] in [DealClause.TILTED_FLOOR, DealClause.ALL_ROUNDER, DealClause.ALL_IN]:
+				bar["boss"]["clause"] = ""
 		if run.call_pending():
-			var keys: Array = DiceScoring.HAND_PRIORITY.slice(0, run.call_needed())
-			assert_true(run.announce(keys))
+			assert_true(run.announce(DiceScoring.HAND_PRIORITY.slice(0, run.call_needed())))
 		if run.monochrome_pending():
 			run.choose_monochrome(DiceScoring.SIX_KIND)
 		var guard := 0
-		while not engine.round_over() and guard < 12:
+		while not engine.stage_over() and guard < 40:
 			guard += 1
-			if engine.throw().is_empty():
-				break
-			engine.take(engine.best_selection())
-		var finished := engine.finish_round()
-		assert_true(finished.get("won", false), "Runde %d geschafft" % run.round_number)
+			if run.can_call_bosses():
+				engine.call_bosses()
+			_hand()
+		var finished := engine.finish()
+		assert_true(finished.get("won", false), "Etappe %d geschafft" % (n + 1))
 		if not finished.get("won", false):
 			return
 		if not run.expansion_offers.is_empty():
@@ -485,15 +488,7 @@ func test_a_whole_run_of_five_bosses() -> void:
 					break
 			var target := run.rig.get_expansion(run.firmware_offers[pick].expansion)
 			assert_true(run.take_firmware(pick, 0 if target.is_full() else -1))
-		if run.run_won():
-			break
-		run.advance_round()
-	assert_true(run.run_won(), "fünf Bosse geschafft")
-	assert_eq(run.bosses_beaten, GameRun.BOSS_COUNT)
+	assert_true(run.run_won())
+	assert_true(run.victory_pending())
+	assert_false(engine.begin_stage(), "der Sieg wartet auf die Wahl")
 	assert_eq(run.rig.owned.size(), ExpansionRig.MAX_OWNED)
-	var firmware := 0
-	for e in run.rig.owned:
-		if e.firmware() != null:
-			firmware += 1
-	assert_eq(firmware, 1, "Boss 4 brachte eine Firmware")
-	assert_eq(rounds, GameRun.BOSS_COUNT * (GameRun.LEG_ROUNDS + 1) + postpones, "je Etappe LEG_ROUNDS Runden und ein Boss, dazu die Aufschübe")

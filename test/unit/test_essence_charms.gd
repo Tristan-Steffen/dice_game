@@ -172,16 +172,16 @@ func test_the_wild_value_is_the_highest_number_that_carries():
 		"ohne Polarlicht keine angenommene Zahl")
 
 func test_round_offsets_only_fire_with_their_charm():
-	assert_eq(EssenceEffects.round_trigger_offset(NO_CHARMS, 7), 0)
-	assert_eq(EssenceEffects.round_trigger_offset(_ids([Charm.DARKROOM]), 7), 7)
-	assert_eq(EssenceEffects.round_crit_offset(NO_CHARMS, 3), 0)
-	assert_eq(EssenceEffects.round_crit_offset(_ids([Charm.STORM_FRONT]), 3), 3)
+	assert_eq(EssenceEffects.block_trigger_offset(NO_CHARMS, 7), 0)
+	assert_eq(EssenceEffects.block_trigger_offset(_ids([Charm.DARKROOM]), 7), 7)
+	assert_eq(EssenceEffects.block_crit_offset(NO_CHARMS, 3), 0)
+	assert_eq(EssenceEffects.block_crit_offset(_ids([Charm.STORM_FRONT]), 3), 3)
 
 func test_the_darkroom_lets_photon_gas_collect_across_hands():
 	var dice := _p([4, 4])
 	var essences := {0: Essence.PHOTON_GAS}
-	var plain := {DiceScoring.CTX_ESSENCES: essences, DiceScoring.CTX_ROUND_TRIGGERS: 4}
-	var lit := {DiceScoring.CTX_ESSENCES: essences, DiceScoring.CTX_ROUND_TRIGGERS: 4}
+	var plain := {DiceScoring.CTX_ESSENCES: essences, DiceScoring.CTX_BLOCK_TRIGGERS: 4}
+	var lit := {DiceScoring.CTX_ESSENCES: essences, DiceScoring.CTX_BLOCK_TRIGGERS: 4}
 	var without := DiceScoring.score_category(DiceScoring.TWO_KIND, dice, NO_CHARMS, false, _m(["", ""]), {}, plain)
 	var with_charm := DiceScoring.score_category(DiceScoring.TWO_KIND, dice, _ids([Charm.DARKROOM]),
 		false, _m(["", ""]), {}, lit)
@@ -265,7 +265,7 @@ func test_the_phosphor_store_accumulates_and_survives_the_round():
 	assert_eq(run.phosphor_store(die), 30)
 	run.note_phosphor_stores(defs, {"die_steps": [{"slot": 0, "base_contribution": 12}]})
 	assert_eq(run.phosphor_store(die), 42, "der Speicher sammelt, er überschreibt nicht")
-	run.roll_essence_round_state()
+	run.reset_stage_counters()
 	assert_eq(run.phosphor_store(die), 42, "und überlebt die Runde")
 
 func test_the_fluorescent_tube_stores_the_mult_too():
@@ -291,15 +291,15 @@ func test_the_mult_store_never_counts_a_crit():
 	assert_almost_eq(float(step["mult_contribution"]), float(EssenceEffects.HALOGEN_MULT), 0.0001,
 		"nur der eigene Mult-Anteil, nie der Krit")
 
-func test_the_round_counters_reset_with_the_round():
+func test_the_block_counters_reset_with_the_stage():
 	var run := GameRun.new_run()
 	run.note_hand_counters({"triggers": 6, "crits": 2})
 	run.note_hand_counters({"triggers": 3, "crits": 1})
-	assert_eq(run.round_trigger_count, 9)
-	assert_eq(run.round_crit_count, 3)
-	run.roll_essence_round_state()
-	assert_eq(run.round_trigger_count, 0)
-	assert_eq(run.round_crit_count, 0)
+	assert_eq(run.block_mark(GameRun.MARK_TRIGGERS), 9)
+	assert_eq(run.block_mark(GameRun.MARK_CRITS), 3)
+	run.reset_stage_counters()
+	assert_eq(run.block_mark(GameRun.MARK_TRIGGERS), 0)
+	assert_eq(run.block_mark(GameRun.MARK_CRITS), 0)
 
 func test_the_glaze_brush_grants_a_level_two_stamp_on_a_capped_face():
 	var run := GameRun.new_run()

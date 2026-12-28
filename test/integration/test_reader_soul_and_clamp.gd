@@ -83,11 +83,11 @@ func test_the_clamp_takes_a_reader_without_placement_and_presses_free() -> void:
 	assert_eq(view.reserved_uids().size(), 2, "zwei von drei Lesern")
 	var plan := view.plan()
 	assert_eq(plan.size(), 2, "Brett und Klemme stehen im Plan")
-	var before := run.presses_this_round
+	var before := run.presses_left
 	var result := run.press_cards(plan, _rng())
 	assert_false(result.is_empty())
 	assert_true(bool(result["free"]), "geerdet: die Prägung zählt nicht")
-	assert_eq(run.presses_this_round, before)
+	assert_eq(run.presses_left, before)
 	assert_true(run.press_allowed(), "es darf noch einmal geprägt werden")
 
 func test_soul_and_clamp_count_against_the_readers() -> void:

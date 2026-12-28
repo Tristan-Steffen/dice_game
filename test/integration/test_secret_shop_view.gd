@@ -210,3 +210,46 @@ func test_the_window_paints_nothing() -> void:
 		assert_true(child is Button, "nur unsichtbare Knöpfe")
 		for style in ["normal", "hover", "pressed", "disabled"]:
 			assert_true((child as Button).get_theme_stylebox(style) is StyleBoxEmpty)
+
+# --- Grundriß und Etappe -------------------------------------------------------------
+
+## Mit geparkten Expansions nimmt ein vierter Charm den Platz des Patch-Felds.
+func test_the_parked_shelf_carries_a_fourth_charm() -> void:
+	assert_eq(SecretShopView.charm_seats(), 4)
+	assert_eq(SecretShopView.patch_seats(), 0)
+	_check_plan(SecretShopView.parts())
+	assert_false(SecretShopView.parts().has("patch0"))
+	ExpansionRig.ENABLED = true
+	assert_eq(SecretShopView.charm_seats(), 3)
+	assert_eq(SecretShopView.patch_seats(), 1)
+	_check_plan(SecretShopView.parts())
+	ExpansionRig.ENABLED = false
+
+## Kein Teil liegt auf einem anderen, die Charm-Wannen fassen den Projektor.
+func _check_plan(parts: Dictionary) -> void:
+	var inside := {"info": true, "key_restock": true, "key_lock": true, "key_done": true, "housing": true, "leiste": true,
+		"contacts": true}
+	var field := Rect2(-SecretShopView.UNITS * 0.5, SecretShopView.UNITS)
+	var rects := {}
+	for key: String in parts:
+		var part: Rect2 = parts[key]
+		var rect := Rect2(part.position - part.size * 0.5, part.size)
+		assert_true(field.grow(0.01).encloses(rect), "%s liegt in der Theke" % key)
+		if not inside.has(key) and not key.begins_with("label") and not key.begins_with("reroll"):
+			rects[key] = rect
+	var keys := rects.keys()
+	for i in keys.size():
+		for j in range(i + 1, keys.size()):
+			assert_false((rects[keys[i]] as Rect2).grow(-0.01).intersects(rects[keys[j]]), "%s auf %s" % [keys[i], keys[j]])
+	for i in SecretShopView.charm_seats():
+		assert_gte((parts["charm%d" % i] as Rect2).size.x, CharmProjectorView.WIDTH + 0.3)
+
+func test_the_black_market_is_closed_during_a_stage() -> void:
+	var run := GameRun.new_run()
+	var shelf := SecretShopView.new()
+	add_child_autofree(shelf)
+	shelf.run = run
+	assert_false(shelf.closed(), "im Laden offen")
+	run.begin_stage()
+	assert_true(shelf.closed())
+	assert_eq(SecretShopView.HELD_NAME, "ETAPPE LÄUFT")

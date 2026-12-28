@@ -316,59 +316,20 @@ func test_the_pool_dice_follow_the_block_shift() -> void:
 	assert_almost_eq(pool.slot_offset(3).z, z - 3.08, 0.0001)
 	assert_almost_eq(pool.field_offset(3).z, pool.field_offset(3).z, 0.0001, "der Grundriß bleibt")
 
-func test_a_grabbed_tray_rides_over_its_target() -> void:
+func test_the_plate_counts_the_uses_left() -> void:
 	var sled := _sled()
-	sled.carry(1, 3, true)
-	assert_eq(sled.carried_row(), 1)
-	var pose := sled.row_pose(1)
-	assert_almost_eq(pose.y, PoolFeederSled.CARRY_HEIGHT, 0.0001, "die Schale steht oben")
-	assert_almost_eq(sled.lamella(1).position.x, sled.lamella(3).position.x, 0.0001, "über Reihe 4")
-	assert_eq(sled.row_pose(0), Vector2.ZERO, "die anderen liegen")
-	sled.carry(-1, -1, true)
-	assert_eq(sled.row_pose(1), Vector2.ZERO)
-	assert_false(sled.rows_moved())
+	sled.set_uses([3, 2, 0, 1, 3])
+	assert_eq(sled.uses_of(1), 2)
+	for u in PoolFeederSled.USE_LAMPS:
+		var lamp := sled.lamella(1).get_node("Schild/Einsatz%d" % u) as MeshInstance3D
+		assert_eq(_albedo(lamp), PoolFeederSled.USE_ON if u < 2 else PoolFeederSled.USE_OFF)
+	assert_null(sled.lamella(6).get_node_or_null("Schild/Einsatz0"), "leere Kassetten tragen keine Lampen")
 
-func test_the_carried_tray_clears_every_seated_row() -> void:
-	var dice_top := PoolFeederSled.SEAT_FLOOR + PoolFeederSled.DIE_HALF * 2.0
-	assert_gt(PoolFeederSled.CARRY_HEIGHT + PoolFeederSled.PLATE_BOTTOM, dice_top + 0.1)
-	assert_gt(PoolFeederSled.OVER_HEIGHT + PoolFeederSled.PLATE_BOTTOM,
-		PoolFeederSled.CARRY_HEIGHT + dice_top + 0.1, "und über die verdrängte")
-
-func test_the_swap_never_crosses_two_trays() -> void:
-	# Gegriffen war Reihe 0, sie schwebt über Reihe 3; a = 0 bekommt den Inhalt von 3.
-	var pitch := PoolFeederSled.PITCH
-	var start_a := Vector2(-3.0 * pitch, 0.0)
-	var start_b := Vector2(0.0, PoolFeederSled.CARRY_HEIGHT)
-	var dice_top := PoolFeederSled.SEAT_FLOOR + PoolFeederSled.DIE_HALF * 2.0
-	var t := 0.0
-	while t <= PoolFeederSled.SWAP_TIME + 0.001:
-		var poses := PoolFeederSled.swap_poses(t, start_a, start_b)
-		var a_x: float = poses[0].x
-		var b_x: float = poses[1].x - 3.0 * pitch
-		if absf(a_x - b_x) < PoolFeederSled.LAMELLA_DEPTH:
-			var low: Vector2 = poses[0] if poses[0].y <= poses[1].y else poses[1]
-			var high: Vector2 = poses[1] if low == poses[0] else poses[0]
-			assert_gt(high.y + PoolFeederSled.PLATE_BOTTOM, low.y + dice_top, "t %.2f" % t)
-		# Quer fährt nur, wer über allen sitzenden Reihen steht.
-		for k in 2:
-			var p: Vector2 = poses[k]
-			var rest := 0.0 if k == 0 else -3.0 * pitch
-			var off := fposmod(p.x - rest + pitch * 0.5, pitch) - pitch * 0.5
-			if absf(off) > 0.2 and absf(p.x - (0.0 if k == 0 else 0.0)) > 0.01:
-				assert_gt(p.y + PoolFeederSled.PLATE_BOTTOM, dice_top, "quer nur oben, t %.2f" % t)
-		t += 0.01
-	var end := PoolFeederSled.swap_poses(PoolFeederSled.SWAP_TIME, start_a, start_b)
-	assert_eq(end[0], Vector2.ZERO, "beide sitzen am Ende")
-	assert_eq(end[1], Vector2.ZERO)
-
-func test_a_hard_swap_seats_both_trays() -> void:
-	var sled := _sled()
-	sled.carry(0, 2, true)
-	sled.swap_rows(0, 2, true)
-	assert_eq(sled.carried_row(), -1)
-	assert_eq(sled.row_pose(0), Vector2.ZERO)
-	assert_eq(sled.row_pose(2), Vector2.ZERO)
-	assert_false(sled.swapping())
+func test_the_supply_scene_seats_five_blocks() -> void:
+	var pool := (load("res://scenes/dice_pool_tray.tscn") as PackedScene).instantiate() as DiceTrayView
+	add_child_autofree(pool)
+	assert_eq(pool.rows * pool.columns, GameRun.POOL_SIZE)
+	assert_eq(pool.slot_roots.size(), GameRun.POOL_SIZE)
 
 func test_each_block_is_a_tray_lit_in_its_row_state() -> void:
 	var sled := _sled()

@@ -12,7 +12,6 @@ var run: GameRun
 
 func before_each() -> void:
 	run = GameRun.new_run()
-	run.active_clauses.clear()
 
 func _d(values: Array) -> Array[int]:
 	var typed: Array[int] = []
@@ -213,7 +212,7 @@ func test_breakdown_totals_match_scoring_with_parts():
 					if part.has_levels():
 						part.level = level
 				var layout := {UPPER: [a, b, ComboPart.relay()], ROW: [_at(ComboPart.solder_joint(), 2), _counter(2)]}
-				var ctx := {DiceScoring.CTX_HANDS_TAKEN: 0, DiceScoring.CTX_ENERGY: 5,
+				var ctx := {DiceScoring.CTX_FIRST_HAND: true, DiceScoring.CTX_ENERGY: 5,
 					DiceScoring.CTX_SHUNTED: ComboPartEffects.shunted_keys(layout)}
 				for key: String in [DiceScoring.FOUR_KIND, PAIR]:
 					var dice := _d([5, 5, 5, 5, 2])

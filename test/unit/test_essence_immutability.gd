@@ -117,14 +117,14 @@ func test_only_the_named_test_helpers_may_deal_souls():
 func test_the_round_state_never_rewrites_a_soul():
 	var run := _souled_run()
 	var before := _souls_of(run)
-	run.roll_essence_round_state()
+	run.reset_stage_counters()
 	assert_eq(_souls_of(run), before, "Rundenmarken hängen neben der Essenz, nicht darin")
 
 # --- Der EINE legale Schreibweg: die Essenz-Stempel -----------------------------------
 
 func _press_soul(run: GameRun, die: int, soul_id: String) -> void:
 	var card := run.grant_pack(Pack.essence_card(soul_id))
-	run.presses_this_round = 0
+	run.presses_left = 1
 	run.bench_block = die / GameRun.BLOCK_SIZE  # sein Block liegt auf der Bank
 	assert_false(run.press_cards([{"uid": card.pack_uid, "mode": GameRun.PRESS_PRECISE, "die": die}])
 		.is_empty())

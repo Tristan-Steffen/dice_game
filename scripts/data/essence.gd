@@ -177,8 +177,8 @@ static func miasma() -> Essence:
 
 static func st_elmos_fire() -> Essence:
 	return _make(ST_ELMOS_FIRE, "Elmsfeuer",
-		"+1 Auslösung, in der Boss-Runde +3.",
-		"+1 Auslösung, Boss-Runde +3", Rarity.RARE, Color(0.4, 0.6, 1.0))
+		"+1 Auslösung, im Bosskampf +3.",
+		"+1 Auslösung, Bosskampf +3", Rarity.RARE, Color(0.4, 0.6, 1.0))
 
 static func ball_lightning() -> Essence:
 	return _make(BALL_LIGHTNING, "Kugelblitz",
@@ -247,8 +247,8 @@ static func cherenkov() -> Essence:
 
 static func shooting_star() -> Essence:
 	return _make(SHOOTING_STAR, "Sternschnuppe",
-		"Erste genommene Hand der Runde: einmal Krit ×4.",
-		"erste Hand der Runde: Krit ×4", Rarity.RARE, Color(1.0, 0.95, 0.75))
+		"Erste Hand der Etappe und erste im Bosskampf: einmal Krit ×4.",
+		"erste Hand: Krit ×4", Rarity.RARE, Color(1.0, 0.95, 0.75))
 
 static func foxfire() -> Essence:
 	return _make(FOXFIRE, "Fuchsfeuer",
@@ -262,8 +262,8 @@ static func black_light() -> Essence:
 
 static func volcanic_lightning() -> Essence:
 	return _make(VOLCANIC_LIGHTNING, "Vulkanblitz",
-		"Jede Auslösung: Krit ×(1 + 2 je Fumble der Runde).",
-		"kritet ×(1 + 2 je Fumble der Runde)", Rarity.EPIC, Color(1.0, 0.5, 0.15))
+		"Jede Auslösung: Krit ×(1 + 2 je Fumble desselben Blocks in dieser Etappe).",
+		"kritet ×(1 + 2 je Fumble des Blocks)", Rarity.EPIC, Color(1.0, 0.5, 0.15))
 
 static func light_pillar() -> Essence:
 	return _make(LIGHT_PILLAR, "Lichtsäule",
@@ -272,8 +272,8 @@ static func light_pillar() -> Essence:
 
 static func midnight_sun() -> Essence:
 	return _make(MIDNIGHT_SUN, "Mitternachtssonne",
-		"+1 Auslösung je genommener Hand der Runde.",
-		"+1 Auslösung je genommener Hand", Rarity.EPIC, Color(1.0, 0.8, 0.35))
+		"+1 Auslösung je Hand, die derselbe Block in dieser Etappe schon gespielt hat.",
+		"+1 Auslösung je Hand des Blocks", Rarity.EPIC, Color(1.0, 0.8, 0.35))
 
 static func background_radiation() -> Essence:
 	return _make(BACKGROUND_RADIATION, "Hintergrundstrahlung",
@@ -282,8 +282,8 @@ static func background_radiation() -> Essence:
 
 static func gamma_burst() -> Essence:
 	return _secret(_make(GAMMA_BURST, "Gammablitz",
-		"Erste genommene Hand der Runde: jede Auslösung Krit ×10.",
-		"erste Hand der Runde: kritet ×10", Rarity.LEGENDARY, Color(0.9, 0.8, 1.0)))
+		"Erste Hand der Etappe und erste im Bosskampf: jede Auslösung Krit ×10.",
+		"erste Hand: kritet ×10", Rarity.LEGENDARY, Color(0.9, 0.8, 1.0)))
 
 static func antimatter() -> Essence:
 	return _secret(_make(ANTIMATTER, "Antimaterie",

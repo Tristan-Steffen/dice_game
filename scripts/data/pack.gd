@@ -426,7 +426,7 @@ const CATALYST_GROUND := "ground"
 ## Schwarzmarkt.
 const CATALYSTS := {
 	CATALYST_GROUND: {"name": "Erdungsklemme", "price": 8, "rarity": RARITY_RARE,
-		"effect": "Dieses Prägen verbraucht die Prägung der Runde nicht"},
+		"effect": "Dieses Prägen verbraucht keine deiner Prägungen"},
 }
 
 ## Der Satz, der jede Katalysator-Karte beschließt - eine Quelle, damit Regal,

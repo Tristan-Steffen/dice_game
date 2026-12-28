@@ -35,6 +35,8 @@ func _visible_entries(category: String) -> bool:
 func test_index_lists_every_category_section() -> void:
 	await wait_frames(2)
 	for category in Lexikon.CATEGORIES:
+		if Lexikon.ids_in_category(category).is_empty():
+			continue  # geparkt oder leer: keine Überschrift
 		assert_gt(_buttons_containing(view, category), 0,
 			"Kategorie fehlt im Index: %s" % category)
 

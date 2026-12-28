@@ -615,7 +615,7 @@ func test_pit_charms_read_the_whole_pit_not_the_selection():
 func test_after_work_beer_crits_when_the_pool_is_empty():
 	# Paar Fünfer: Basis 20 × (Mult 2, Krit ×5) = 200; mit Würfeln im Stapel nur 40.
 	var ids := _ids([Charm.AFTER_WORK_BEER])
-	var empty := {CharmEffects.CTX_POOL_EMPTY: true}
+	var empty := {CharmEffects.CTX_LAST_USE: true}
 	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, _d(PAIR), ids, false, NO_MATS, {}, empty), 200)
 	assert_eq(DiceScoring.score_category(DiceScoring.TWO_KIND, _d(PAIR), ids), 40)
 
@@ -763,90 +763,91 @@ func test_take_and_farkle_incomes():
 	assert_false(CharmEffects.gold_rush_applies(_ids([Charm.GOLD_RUSH]), 5))
 	assert_false(CharmEffects.gold_rush_applies(_ids([Charm.GOLD_RUSH]), 3),
 		"ein Rest-Wurf aus drei Würfeln ist keine volle Hand")
-	assert_false(CharmEffects.gold_rush_applies(_ids([Charm.GOLD_RUSH]), 6, false), "nur die erste Hand der Runde")
+	assert_false(CharmEffects.gold_rush_applies(_ids([Charm.GOLD_RUSH]), 6, false), "nur die erste Hand der Etappe")
 
-func test_gold_rush_grows_money_by_a_fifth_capped_at_thirty():
-	assert_eq(CharmEffects.gold_rush_income(100), 20)
-	assert_eq(CharmEffects.gold_rush_income(4), 0, "unter $5 wächst nichts")
-	assert_eq(CharmEffects.gold_rush_income(1000), 30, "gedeckelt")
+func test_gold_rush_grows_money_by_half_and_is_capped():
+	assert_eq(CharmEffects.gold_rush_income(100), 50)
+	assert_eq(CharmEffects.gold_rush_income(1), 0, "unter $2 wächst nichts")
+	assert_eq(CharmEffects.gold_rush_income(-20), 0)
+	assert_eq(CharmEffects.gold_rush_income(1000), CharmEffects.GOLD_RUSH_CAP, "gedeckelt")
 
 func test_rag_collector_counts_lucky_values():
 	assert_eq(CharmEffects.rag_collector_income(_d([4, 4, 1, 4, 2, 3]), 4, _ids([Charm.RAG_COLLECTOR])), 12, "$4 je Treffer")
 	assert_eq(CharmEffects.rag_collector_income(_d([14, 24, 40]), 4, _ids([Charm.RAG_COLLECTOR])), 8, "die Endziffer zählt")
 	assert_eq(CharmEffects.rag_collector_income(_d([4, 4, 1, 4, 2, 3]), 0, _ids([Charm.RAG_COLLECTOR])), 0, "ohne Glückszahl kein Geld")
 
-func test_round_end_income_combines_sources_with_caps():
-	# Zinsgroschen: $37 vor dem Kassieren -> +3; Überflieger zahlt am Rundenende nichts mehr.
+func test_stage_end_income_combines_sources_with_caps():
+	# Zinsgroschen: $37 vor dem Kassieren -> +9; Überflieger zahlt am Etappenende nichts.
 	var ids := _ids([Charm.INTEREST_PENNY, Charm.HIGH_FLYER])
-	assert_eq(CharmEffects.round_end_income(80, 37, ids), 3)
-	assert_eq(CharmEffects.round_end_income(80, 9, ids), 0)
-	assert_eq(CharmEffects.round_end_income(10000, 10000, ids), CharmEffects.INTEREST_PENNY_CAP)
+	assert_eq(CharmEffects.stage_end_income(80, 37, ids), 9)
+	assert_eq(CharmEffects.stage_end_income(80, 3, ids), 0)
+	assert_eq(CharmEffects.stage_end_income(10000, 10000, ids), CharmEffects.INTEREST_PENNY_CAP)
 
-func test_interest_penny_ignores_the_round_income():
+func test_interest_penny_ignores_the_boss_pay():
 	# Grundlage ist das Geld VOR dem Kassieren, nicht der Stand nach dem Lohn.
 	var ids := _ids([Charm.INTEREST_PENNY])
-	assert_eq(CharmEffects.round_end_income(45, 5, ids), 0, "$5 vorher, $40 Lohn: kein Zins")
-	assert_eq(CharmEffects.round_end_income(60, 20, ids), 2)
-	assert_eq(CharmEffects.round_end_income(30, -20, ids), 0, "Schulden zählen 0")
+	assert_eq(CharmEffects.stage_end_income(45, 3, ids), 0, "$3 vorher, $42 Lohn: kein Zins")
+	assert_eq(CharmEffects.stage_end_income(60, 20, ids), 5)
+	assert_eq(CharmEffects.stage_end_income(30, -20, ids), 0, "Schulden zählen 0")
 
 func test_high_flyer_pays_nothing_at_round_end():
 	var ids := _ids([Charm.HIGH_FLYER])
-	assert_eq(CharmEffects.round_end_income(0, 0, ids), 0)
-	assert_eq(CharmEffects.round_end_income_entries(100, 100, ids).size(), 0)
+	assert_eq(CharmEffects.stage_end_income(0, 0, ids), 0)
+	assert_eq(CharmEffects.stage_end_income_entries(100, 100, ids).size(), 0)
 
-func test_round_end_income_entries_name_the_paying_charm():
+func test_stage_end_income_entries_name_the_paying_charm():
 	# Grundlage der Auszahlungs-Zeremonie: je Posten die Besitz-Position.
 	var ids := _ids([Charm.HORSESHOE, Charm.INTEREST_PENNY, Charm.OLD_PENNY])
-	var entries := CharmEffects.round_end_income_entries(37, 37, ids)
+	var entries := CharmEffects.stage_end_income_entries(37, 37, ids)
 	assert_eq(entries.size(), 2, "das Hufeisen zahlt nichts")
 	assert_eq(entries[0]["charm_index"], 1)
 	assert_eq(entries[0]["charm_id"], Charm.INTEREST_PENNY)
-	assert_eq(entries[0]["amount"], 3)
+	assert_eq(entries[0]["amount"], 9)
 	assert_eq(entries[1]["charm_index"], 2)
-	assert_eq(entries[1]["amount"], 3)
+	assert_eq(entries[1]["amount"], CharmEffects.OLD_PENNY_BASE)
 
 func test_income_entries_always_sum_to_the_total():
 	# Zeremonie und Buchung dürfen nie auseinanderlaufen.
 	var ids := _ids([Charm.INTEREST_PENNY, Charm.OLD_PENNY, Charm.INTEREST_PENNY])
 	for money in [0, 9, 37, 250, 10000]:
 		var sum := 0
-		for entry in CharmEffects.round_end_income_entries(money, money, ids):
+		for entry in CharmEffects.stage_end_income_entries(money, money, ids):
 			sum += int(entry["amount"])
-		assert_eq(sum, CharmEffects.round_end_income(money, money, ids), "$%d" % money)
+		assert_eq(sum, CharmEffects.stage_end_income(money, money, ids), "$%d" % money)
 
 func test_two_interest_pennies_share_one_basis():
 	# Kein Zinseszins: beide zinsen den Stand vor dem Kassieren.
 	var ids := _ids([Charm.INTEREST_PENNY, Charm.INTEREST_PENNY])
-	var entries := CharmEffects.round_end_income_entries(100, 100, ids)
-	assert_eq(entries[0]["amount"], 10)
-	assert_eq(entries[1]["amount"], 10, "der zweite sieht die Zahlung des ersten nicht")
+	var entries := CharmEffects.stage_end_income_entries(100, 100, ids)
+	assert_eq(entries[0]["amount"], 25)
+	assert_eq(entries[1]["amount"], 25, "der zweite sieht die Zahlung des ersten nicht")
 
 func test_charms_left_of_the_penny_do_not_raise_its_basis():
-	var after := CharmEffects.round_end_income_entries(100, 100,
+	var after := CharmEffects.stage_end_income_entries(100, 100,
 		_ids([Charm.OLD_PENNY, Charm.INTEREST_PENNY]))
-	assert_eq(after[0]["amount"], 3, "Glücksgroschen zahlt $3")
-	assert_eq(after[1]["amount"], 10, "zählt weiter nur die $100")
+	assert_eq(after[0]["amount"], CharmEffects.OLD_PENNY_BASE)
+	assert_eq(after[1]["amount"], 25, "zählt weiter nur die $100")
 
 func test_the_interest_cap_holds_per_copy():
 	var ids := _ids([Charm.INTEREST_PENNY, Charm.INTEREST_PENNY])
-	var entries := CharmEffects.round_end_income_entries(10000, 10000, ids)
+	var entries := CharmEffects.stage_end_income_entries(10000, 10000, ids)
 	assert_eq(entries[0]["amount"], CharmEffects.INTEREST_PENNY_CAP)
 	assert_eq(entries[1]["amount"], CharmEffects.INTEREST_PENNY_CAP)
 
 func test_the_emergency_fund_tops_up_the_running_balance():
 	# Er füllt auf, was NACH den Charms vor ihm noch fehlt - sonst ersetzte er
 	# deren Zahlung, statt sie zu ergänzen.
-	var late := CharmEffects.round_end_income_entries(10, 0,
+	var late := CharmEffects.stage_end_income_entries(10, 0,
 		_ids([Charm.OLD_PENNY, Charm.EMERGENCY_FUND]))
-	assert_eq(late[0]["amount"], 3, "Glücksgroschen zuerst")
-	assert_eq(late[1]["amount"], 32, "$13 -> auffüllen auf $45")
-	var early := CharmEffects.round_end_income_entries(10, 0,
+	assert_eq(late[0]["amount"], 8, "Glücksgroschen zuerst")
+	assert_eq(late[1]["amount"], 82, "$18 -> auffüllen auf $100")
+	var early := CharmEffects.stage_end_income_entries(10, 0,
 		_ids([Charm.EMERGENCY_FUND, Charm.OLD_PENNY]))
-	assert_eq(early[0]["amount"], 35, "$10 -> auffüllen auf $45")
-	assert_eq(early[1]["amount"], 3, "und der Glücksgroschen legt obendrauf")
+	assert_eq(early[0]["amount"], 90, "$10 -> auffüllen auf $100")
+	assert_eq(early[1]["amount"], 8, "und der Glücksgroschen legt obendrauf")
 
 func test_a_full_purse_needs_no_emergency_fund():
-	var entries := CharmEffects.round_end_income_entries(50, 0, _ids([Charm.EMERGENCY_FUND]))
+	var entries := CharmEffects.stage_end_income_entries(CharmEffects.EMERGENCY_FUND_FLOOR, 0, _ids([Charm.EMERGENCY_FUND]))
 	assert_eq(entries.size(), 0, "über dem Mindeststand zahlt er nichts")
 
 func test_the_projected_end_total_matches_the_bookings():
@@ -855,12 +856,12 @@ func test_the_projected_end_total_matches_the_bookings():
 	for start_money in [0, 7, 30, 100, 999]:
 		var start: int = start_money
 		var booked := start
-		for entry in CharmEffects.round_end_income_entries(start, start, ids):
+		for entry in CharmEffects.stage_end_income_entries(start, start, ids):
 			booked += int(entry["amount"])
-		assert_eq(booked, start + CharmEffects.round_end_income(start, start, ids), "$%d" % start)
+		assert_eq(booked, start + CharmEffects.stage_end_income(start, start, ids), "$%d" % start)
 
 func test_money_floor_only_with_emergency_fund():
-	assert_eq(CharmEffects.money_floor(_ids([Charm.EMERGENCY_FUND])), 45)
+	assert_eq(CharmEffects.money_floor(_ids([Charm.EMERGENCY_FUND])), 100)
 	assert_eq(CharmEffects.money_floor(_ids([Charm.HORSESHOE])), 0)
 
 # --- Farkle-Hooks -----------------------------------------------------------------------
@@ -926,7 +927,7 @@ func test_charm_slots_always_match_charm_ids():
 	assert_eq(run.charm_slots(), [0, 1], "das wirkungslose Totem hinten faellt weg")
 
 func test_stamp_machine_mints_sealed_packs_for_the_ceremony():
-	# Die Rundenende-Zeremonie (scene_root) fliegt je Paket einen Meteor und
+	# Die Etappenende-Zeremonie (scene_root) fliegt je Paket einen Meteor und
 	# bucht bei Ankunft - hier die Logik: jedes gewürfelte Paket ist ein 1er-Paket
 	# einer Regal-Sorte, und erst grant_pack legt es ins Lager.
 	var run := GameRun.new_run()
@@ -948,7 +949,7 @@ func test_rag_collector_rolls_lucky_value_on_purchase():
 func test_rag_collector_rerolls_lucky_value_each_round():
 	var run := GameRun.new_run()
 	run.owned_charms.append(Charm.rag_collector())
-	run.apply_round_start_charms()
+	run.reset_stage_charms()
 	assert_between(run.lumpensammler_value, 1, 6, "die Glückszahl wird jede Runde (neu) gewürfelt")
 
 # --- Stapelung je Vorkommen (der Mechanismus hinter den Totems) --------------------
@@ -958,7 +959,7 @@ func test_additive_bonuses_stack_per_occurrence():
 	var twice := _ids([Charm.BROADBAND, Charm.BROADBAND])
 	assert_eq(CharmEffects.die_charm_base(0, DiceScoring.TWO_KIND, _d(PAIR), twice), 10, "zweimal Mehrfachstecker: +10 je Würfel")
 	assert_eq(CharmEffects.charm_mult_bonus(DiceScoring.TWO_KIND, _d(PAIR), NO_MATS, _ids([Charm.MOMENTUM, Charm.MOMENTUM]), {"streak": 3}), 12)
-	assert_eq(CharmEffects.round_end_income(30, 30, _ids([Charm.INTEREST_PENNY, Charm.INTEREST_PENNY])), 6)
+	assert_eq(CharmEffects.stage_end_income(30, 30, _ids([Charm.INTEREST_PENNY, Charm.INTEREST_PENNY])), 14)
 
 func test_totem_copy_actually_doubles_a_scoring_charm():
 	# Ende-zu-Ende: Papagei neben Mehrfachstecker -> +10 Basis wird +20.

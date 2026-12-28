@@ -37,19 +37,19 @@ func test_the_spotlight_redemption_grows_the_combo() -> void:
 	var run := GameRun.new_run()
 	var key: String = DiceScoring.HAND_PRIORITY[0]
 	run.spotlight_combo = key
-	run.spotlight_claimed_this_round = false
+	run.spotlight_claimed = false
 	assert_true(run.claim_spotlight(key), "das Rampenlicht wird eingelöst")
-	assert_eq(run.growth_of(key), Vector2i(5, 1), "+5 Basispunkte, +1 Mult")
-	assert_false(run.claim_spotlight(key), "und nur einmal je Runde")
+	assert_eq(run.growth_of(key), Vector2i(GameRun.SPOTLIGHT_POINTS, GameRun.SPOTLIGHT_MULT))
+	assert_false(run.claim_spotlight(key), "und nur einmal")
 
 func test_a_clause_spotlight_is_redeemable_without_any_charm() -> void:
 	var run := GameRun.new_run()
 	run.owned_charms.clear()
 	var key: String = DiceScoring.HAND_PRIORITY[1]
 	run.spotlight_combo = key
-	run.spotlight_claimed_this_round = false
+	run.spotlight_claimed = false
 	assert_true(run.claim_spotlight(key), "ohne Charm genauso einlösbar")
-	assert_eq(run.growth_of(key), Vector2i(5, 1))
+	assert_eq(run.growth_of(key), Vector2i(GameRun.SPOTLIGHT_POINTS, GameRun.SPOTLIGHT_MULT))
 
 # --- Zähler-Charms am FRONT-DISPLAY ------------------------------------------------
 
@@ -64,15 +64,15 @@ func _row(count: int) -> CharmRowView:
 
 func test_the_old_penny_payout_is_one_formula() -> void:
 	# Die Zeile zeigt, was die Abrechnung später bucht - eine Formel, zwei Leser.
-	assert_eq(CharmEffects.old_penny_payout(0), 3, "erste Auszahlung: $3")
-	assert_eq(CharmEffects.old_penny_payout(4), 7, "nach vier Auszahlungen: $7")
-	assert_eq(CharmEffects.old_penny_payout(-2), 3, "kein negativer Zähler")
+	assert_eq(CharmEffects.old_penny_payout(0), 8, "erste Auszahlung: $8")
+	assert_eq(CharmEffects.old_penny_payout(4), 20, "nach vier Auszahlungen: $20")
+	assert_eq(CharmEffects.old_penny_payout(-2), 8, "kein negativer Zähler")
 
 func test_the_payout_formula_matches_the_booking() -> void:
 	var ids: Array[String] = [Charm.OLD_PENNY]
 	for payouts in [0, 1, 5, 12]:
 		var count: int = payouts
-		var entries := CharmEffects.round_end_income_entries(0, 0, ids, count)
+		var entries := CharmEffects.stage_end_income_entries(0, 0, ids, count)
 		assert_eq(int(entries[0]["amount"]), CharmEffects.old_penny_payout(count),
 			"Chip und Buchung sagen dasselbe (%d)" % count)
 

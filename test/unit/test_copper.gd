@@ -92,14 +92,14 @@ func test_the_energy_lands_in_the_wallet():
 	var run := GameRun.new_run()
 	assert_eq(run.book_copper_energy(3), 3, "alles paßt hinein")
 	assert_eq(run.energy, 3)
-	assert_eq(run.money, 0)
+	assert_eq(run.money, GameRun.START_MONEY)
 
 func test_a_full_wallet_lets_the_overflow_lapse():
 	var run := GameRun.new_run()
 	run.energy = run.energy_cap() - 1
 	assert_eq(run.book_copper_energy(4), 1, "nur eine paßt noch")
 	assert_eq(run.energy, run.energy_cap(), "die Börse füllt sich bis zum Deckel")
-	assert_eq(run.money, 0, "der Rest zahlt nichts")
+	assert_eq(run.money, GameRun.START_MONEY, "der Rest zahlt nichts")
 
 func test_a_completely_full_wallet_takes_nothing():
 	var run := GameRun.new_run()
@@ -111,4 +111,4 @@ func test_booking_nothing_does_nothing():
 	var run := GameRun.new_run()
 	assert_eq(run.book_copper_energy(0), 0)
 	assert_eq(run.energy, 0)
-	assert_eq(run.money, 0)
+	assert_eq(run.money, GameRun.START_MONEY)

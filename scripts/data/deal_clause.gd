@@ -1,10 +1,7 @@
 class_name DealClause
 extends Resource
-## Eine Boss-Kondition: sie gilt allein in ihrer Boss-Runde. Hier stehen nur Daten und Texte;
-## die WIRKUNG lösen GameRun-Abfragen über die id auf (boss_goal, parity_filter, ...).
-
-## Laufzeit einer Klausel; Boss-Konditionen gelten ihre Runde.
-enum Scope { INSTANT, ROUND, BLOCK }
+## Eine Boss-Kondition: sie gilt allein für die Hände, die IHR Boss bekommt. Hier stehen nur Daten und
+## Texte; die WIRKUNG löst Stage über die id auf (boss_goal, parity, throttled_combos, ...).
 
 enum Kind { BONUS, MALUS }
 
@@ -57,7 +54,6 @@ const TIER_FALLBACK_COLORS := ["#9aa6ff", "#c9a2ff", "#ff9ecf", "#ffd319", "#ff5
 ## Spielertext der Wirkung (eine Zeile auf der Karte).
 @export var text: String = ""
 @export var kind: Kind = Kind.MALUS
-@export var scope: Scope = Scope.ROUND
 @export var tier: Tier = Tier.BOSS
 @export var tags: Array[String] = []
 @export var color: Color = Color.WHITE
@@ -78,10 +74,10 @@ static func _color_for(clause_tags: Array[String], clause_tier: Tier) -> Color:
 	return Color(TIER_FALLBACK_COLORS[int(clause_tier)])
 
 static func high_expectations() -> DealClause:
-	return _boss(HIGH_EXPECTATIONS, "Hohe Erwartungen", "Ziel 500 % statt 250 %.", [TAG_QUOTA])
+	return _boss(HIGH_EXPECTATIONS, "Hohe Erwartungen", "Doppeltes Ziel.", [TAG_QUOTA])
 
 static func all_in() -> DealClause:
-	return _boss(ALL_IN, "All in", "Nur eine Hand.")
+	return _boss(ALL_IN, "All in", "Nur eine Hand, sie muß reichen.")
 
 static func standard_protocol() -> DealClause:
 	return _boss(STANDARD_PROTOCOL, "Standardprotokoll", "Nur 1 Kombinationsart.", [TAG_THROTTLE])
@@ -127,15 +123,6 @@ static func find(clause_id: String) -> DealClause:
 static func text_for(clause_id: String, _bonus_factor: int = 1) -> String:
 	var clause := find(clause_id)
 	return clause.text if clause != null else ""
-
-## Laufzeit-Etikett der Klausel.
-static func scope_label(clause_scope: Scope) -> String:
-	match clause_scope:
-		Scope.INSTANT:
-			return "sofort"
-		Scope.ROUND:
-			return "diese Runde"
-	return "bis zur Abrechnung"
 
 static func is_valid_id(clause_id: String) -> bool:
 	return find(clause_id) != null

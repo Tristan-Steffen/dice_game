@@ -31,8 +31,7 @@ static func roll(run: GameRun, keep: Spread = null) -> Spread:
 	# Besitz SPERRT: was im Dock steht, liegt nicht noch einmal aus; Essenz-Charms
 	# nur, wenn ihre Essenz im Pool steckt.
 	var owned := run.owned_charm_ids()
-	var available := without_owned(
-		Charm.offerable(Charm.all(), run.pool_essence_ids()), owned)
+	var available := without_owned(run.offerable_charms(), owned)
 	var rarity_factors := {}
 	var charm_slots := run.shop_charm_slots()
 	var held := held_charms(run, keep)

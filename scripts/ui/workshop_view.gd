@@ -69,7 +69,7 @@ var _pending_arrivals: Dictionary = {}
 var _homing: Array[int] = []
 var _hover_pack_uid := 0
 
-## Gesperrt, sobald die Runde festgelegt ist.
+## Gesperrt, sobald die Etappe läuft.
 var editing_locked: bool = false:
 	set(value):
 		if editing_locked == value:

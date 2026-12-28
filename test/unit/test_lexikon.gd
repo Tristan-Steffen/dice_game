@@ -2,6 +2,27 @@ extends GutTest
 ## Lexikon: Vollständigkeit des Katalogs, Ziel-Treue der Oberflächenformen und
 ## der Matcher (Flexion, Längste-zuerst, Wortgrenzen, Selbstverweis).
 
+## Der Katalog wird mit allen Mechaniken geprüft, auch den geparkten.
+func before_each() -> void:
+	SideBet.ENABLED = true
+	ExpansionRig.ENABLED = true
+
+func after_each() -> void:
+	SideBet.ENABLED = false
+	ExpansionRig.ENABLED = false
+
+## Geparkte Mechaniken haben weder Eintrag noch Verweis.
+func test_parked_mechanics_are_silent() -> void:
+	SideBet.ENABLED = false
+	ExpansionRig.ENABLED = false
+	for id in [Lexikon.EXPANSION, Lexikon.PATCH, Lexikon.ANSAGE, Lexikon.NEBENWETTE]:
+		assert_true(Lexikon.parked(id))
+		assert_false(Lexikon.has_entry(id), id)
+	assert_true(Lexikon.ids_in_category(Lexikon.CAT_EXPANSIONS).is_empty())
+	assert_false(Lexikon.linkify("Expansions und Nebenwetten").contains("[url"))
+	assert_true(Lexikon.has_entry(Lexikon.ETAPPE))
+	ExpansionRig.ENABLED = true
+	assert_true(Lexikon.has_entry(Lexikon.EXPANSION), "der Schalter baut den Katalog neu")
 
 # --- Vollständigkeit ---------------------------------------------------------
 
@@ -17,9 +38,13 @@ func test_every_begriff_entry_is_listed_concept() -> void:
 
 
 func test_every_charm_has_entry() -> void:
-	for charm in Charm.all():
+	for charm in GameRun.unparked(Charm.all()):
 		assert_true(Lexikon.has_entry("charm:%s" % charm.id), charm.id)
 
+
+func test_parked_charms_have_no_entry() -> void:
+	for id in GameRun.PARKED_CHARMS:
+		assert_false(Lexikon.has_entry("charm:%s" % id), id)
 
 func test_every_essence_has_entry() -> void:
 	for essence in Essence.all():
@@ -166,7 +191,7 @@ func test_rampenlicht_in_the_charm_text_links_the_concept() -> void:
 
 
 func test_the_run_terms_have_entries() -> void:
-	for id in [Lexikon.ETAPPE, Lexikon.TOPF, Lexikon.AUFSCHUB, Lexikon.GEMS, Lexikon.ENTSCHEIDUNG,
+	for id in [Lexikon.ETAPPE, Lexikon.TOPF, Lexikon.BALKEN, Lexikon.ABSCHNITT, Lexikon.RUFEN, Lexikon.GEMS, Lexikon.ENTSCHEIDUNG,
 			Lexikon.BEUTE, Lexikon.GEWINN, Lexikon.SOFORTGEWINN,
 			Lexikon.EXPANSION, Lexikon.PATCH, Lexikon.FIRMWARE, Lexikon.SELTENHEIT, Lexikon.PATCH_FELD,
 			Lexikon.SCHULDEN, Lexikon.ANSAGE, Lexikon.BOSS]:
