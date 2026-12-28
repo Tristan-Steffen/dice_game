@@ -1,3 +1,5 @@
+> **Überholt durch `plan_ziel_und_seltenheit.md` (2026-12-28):** Gems, Preisleiter, Gewinne und Sofortgewinn sind fort; Beute kommt allein aus der Mitte, ihre Seltenheit wird beim Verdienen gewürfelt.
+
 # Plan: Gems werden Gewinne, große Hände prägen sofort (2026-12-21)
 
 Ersetzt die drei Bündel nach dem Boss (`plan_topf_buendel.md`, `plan_topf_haufen.md`). Einzahlen der Gems,

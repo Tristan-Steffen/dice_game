@@ -29,16 +29,16 @@ func note_take(_key: String, _total: float) -> void:
 func pick_block(sim) -> int:
 	return open_blocks(sim.run)[0]
 
-## Der Balken für die wartenden Punkte (run.pending_points); Pflicht, aus run.stage.targets().
-func pick_bar(sim) -> int:
-	return (sim.run as GameRun).stage.targets()[0]
+## Der Balken, der die Auswahl bekommt; Pflicht.
+func pick_bar(_sim, _slots: Array[int]) -> int:
+	return Stage.CENTER
 
-## Der Boss, der die Auswahl bekommt; Pflicht, aus run.stage.targets().
-func pick_boss(sim, _slots: Array[int]) -> int:
-	return (sim.run as GameRun).stage.targets()[0]
+## Die neue Regel des vollen Balkens bar: Index in stage.bars[bar]["next"]; Pflicht.
+func pick_rule(_sim, _bar: int) -> int:
+	return 0
 
-## Jetzt alle wartenden Bosse rufen? Gefragt nur, solange noch ein Balken offen ist.
-func wants_call(_sim) -> bool:
+## Die gewonnene Etappe jetzt beenden? Gefragt vor jeder weiteren Hand.
+func wants_finish(_sim) -> bool:
 	return true
 
 ## Prognose: need Kombinationen ansagen (1 oder 3).
@@ -57,12 +57,14 @@ func pick_expansion(_sim, offers: Array[String]) -> String:
 func pick_firmware(_sim, offers: Array[Patch]) -> int:
 	return 0 if not offers.is_empty() else -1
 
-## Gems je $ beim Topf-Preis gewöhnlicher Stücke, grob (ungemessen).
-const POT_GEMS_PER_DOLLAR := 50.0
-
-## Grober Dollarwert der Gems im Topf.
-static func pot_dollars(run: GameRun) -> float:
-	return float(run.pot.value()) / POT_GEMS_PER_DOLLAR
+## Grober Dollarwert der Stücke, die der nächste Fumble zerstört (Ladenpreis, Schnitt der Beute).
+static func fumble_dollars(run: GameRun) -> float:
+	if run.pot.loot.is_empty():
+		return 0.0
+	var worth := 0.0
+	for item in run.pot.loot:
+		worth += PotPrize.shop_price(item)
+	return worth / run.pot.loot.size() * int(run.next_fumble_cost()["items"])
 
 ## Nach einem gelungenen Neuwurf: zurücknehmen (Firmware Undo)? before = Punkte davor.
 func want_undo(_sim, _before: float) -> bool:

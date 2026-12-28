@@ -1,3 +1,5 @@
+> **Überholt durch `plan_ziel_und_seltenheit.md` (2026-12-28):** Gems gibt es nicht mehr; in der Grube liegt nur die Beute der Mitte.
+
 # Plan: Gems statt Kristalle
 
 Stand 2026-12-20: beschlossen und gebaut (2026-12-20). Ersetzt in `plan_topf_kristalle.md` das Einzahlen (Regel 2), die Stufen und den Körper der Kristalle; Faktor, Nehmen nach dem Boss, Bündel und Haufen (`plan_topf_buendel.md`, `plan_topf_nach_boss.md`, `plan_topf_haufen.md`) bleiben. `[U]` = geschätzt, ungemessen (der Simulator läuft nur auf Ansage).

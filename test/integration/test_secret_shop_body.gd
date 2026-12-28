@@ -19,8 +19,8 @@ func before_each() -> void:
 	GameRun.secret_charm_chance = 1.0
 	run = GameRun.new_run()
 	GameRun.secret_charm_chance = 0.0
-	run.bosses_beaten = 1
-	run._open_boss_bay()
+	run.stages_won = 1
+	run._open_vault()
 	run.storage_rows = 4
 	run.energy = run.energy_cap()
 	view = SecretShopView.new()
@@ -279,11 +279,11 @@ func test_each_ware_lies_in_a_bed_cut_to_its_size() -> void:
 	assert_null(body.bed(1), "ein leeres Fach trägt kein Bett")
 	_forgive_hologram_frees()
 
-## Vor dem ersten Boss deckt das Siegel das dritte Fach; fällt er, fährt es weg, dann kommt das Fach.
-func test_the_seal_covers_the_boss_bay_until_the_first_boss() -> void:
+## Bis zur ersten gewonnenen Etappe deckt das Siegel den Tresor; dann fährt es weg, danach kommt das Fach.
+func test_the_seal_covers_the_vault_until_the_first_stage_is_won() -> void:
 	var bays := _bays()
 	var opened: Dictionary = bays[2]
-	bays[2] = {"key": "", "open": false, "sealed": true, "name": SecretShopView.BOSS_NAME}
+	bays[2] = {"key": "", "open": false, "sealed": true, "name": SecretShopView.VAULT_NAME}
 	body.seat(bays, true)
 	assert_true(body.sealed(), "versiegelt")
 	assert_eq(body.share(2), 0.0)
@@ -293,7 +293,7 @@ func test_the_seal_covers_the_boss_bay_until_the_first_boss() -> void:
 	await wait_seconds(SecretShopBody.SEAL_TIME + SecretShopBody.OPEN_TIME + 0.3)
 	assert_false(body.sealed(), "das Siegel ist fort")
 	assert_eq(body.share(2), 1.0, "und das Fach steht offen")
-	bays[2] = {"key": "", "open": false, "sealed": true, "name": SecretShopView.BOSS_NAME}
+	bays[2] = {"key": "", "open": false, "sealed": true, "name": SecretShopView.VAULT_NAME}
 	body.seat(bays, true)
 	assert_true(body.sealed(), "ein neuer Lauf versiegelt es wieder")
 	_forgive_hologram_frees()

@@ -29,8 +29,16 @@ func test_the_model_follows_the_uses() -> void:
 func test_an_open_hand_locks_the_keys() -> void:
 	var run := _run()
 	run.choose_block(0)
-	run.pending_points = 100.0
+	run.hand_open = true
 	assert_eq(_tones(run), ["chosen", "locked", "locked", "locked"])
+	for key in BlockPickerBody.model(run.stage_state()):
+		assert_false(key["live"])
+
+func test_a_due_rule_locks_the_keys() -> void:
+	var run := GameRun.new_run()
+	Drive.begin(run, 600, false)
+	Drive.assign(run, 0, float(run.stage.bars[0]["goal"]))
+	assert_eq(run.rule_choice(), 0)
 	for key in BlockPickerBody.model(run.stage_state()):
 		assert_false(key["live"])
 

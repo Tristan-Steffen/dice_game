@@ -1,7 +1,7 @@
 shader_type spatial;
 render_mode unshaded, blend_mix, depth_draw_never, cull_back;
-// Der Grubenboden als GLAS über dem Topf: das Bild der Anzeige wie display_skin_holes, aber
-// helle Stellen decken, dunkle lassen den Topf durch. veil = Mindestdeckung (1 = undurchsichtig
+// Der Grubenboden als GLAS über der Beute: das Bild der Anzeige wie display_skin_holes, aber
+// helle Stellen decken, dunkle lassen die Beute durch. veil = Mindestdeckung (1 = undurchsichtig
 // wie früher), gap_rect = offene Scheibe (Welt x0, z0, x1, z1), rim = Randlicht der Grube.
 
 uniform sampler2D screen_texture : source_color, filter_linear_mipmap;

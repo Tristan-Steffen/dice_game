@@ -526,7 +526,12 @@ func test_the_next_step_says_why_nothing_can_be_stamped() -> void:
 	_card({"kind": StampNet.KIND_VALUE, "value": 1})
 	assert_eq(view.next_step_text(), PressBenchView.STEP_CARD)
 	assert_false(bool(view.key_state()["done"]))
-	run.presses_left = 0
+	run.pressed_blocks = [1] as Array[int]
+	assert_eq(view.next_step_text(), PressBenchView.STEP_NEXT_BLOCK, "nur dieser Block ist geprägt")
+	assert_false(bool(view.key_state()["done"]), "andere Blöcke sind noch frei")
+	assert_true(bool(view.block_state(1)["pressed"]))
+	assert_true(bool(view.block_state(2)["enabled"]))
+	run.pressed_blocks.assign(range(run.block_count()))
 	assert_eq(view.next_step_text(), WorkshopInfoView.STEP_SPENT, "geprägt")
 	view.choice_locked = true
 	assert_eq(view.next_step_text(), PressBenchView.STEP_LOCKED, "die Etappe läuft")
@@ -548,12 +553,6 @@ func test_never_both_keys_call() -> void:
 	var keys := view.key_state()
 	assert_true(bool(keys["press"]), "der Plan steht, ANWENDEN ruft")
 	assert_false(bool(keys["done"]))
-
-func test_press_title_counts_presses() -> void:
-	run.presses_left = 1
-	assert_eq(view.press_title(), PressBenchView.PRESS_TEXT)
-	run.presses_left = 3
-	assert_eq(view.press_title(), PressBenchView.PRESS_COUNT_TEXT % 3)
 
 func test_the_matrix_numbers_the_dice_of_its_block() -> void:
 	var matrix := view.get_node("Matrix") as BlockSummaryView

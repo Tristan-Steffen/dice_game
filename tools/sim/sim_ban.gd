@@ -1,6 +1,6 @@
 extends RefCounted
 ## Ablation: sperrt Dinge aus dem Lauf. Eine Sperre heißt "art:id" wie im Protokoll
-## (charm:top_hat, soul:argon, module:relay, condition:all_in, expansion:backup, patch:diff, card:number:t1,
+## (charm:top_hat, soul:argon, module:relay, condition:narrow, expansion:backup, patch:diff, card:number:t1,
 ## card_pack:material:q0, soul_pack:soul:q0, module_pack:grade0, secret:powerbank).
 ## Gefiltert wird NACH dem Würfeln des Spiels; ersetzt wird nur, wo eine Sperre trifft -
 ## ein Lauf ohne Treffer zieht darum exakt dieselben Zufallszahlen wie ohne Sperre.
@@ -59,23 +59,29 @@ static func aliases(kind: String, id: String) -> Array:
 func _hit(what: String) -> void:
 	hits[what] = int(hits.get(what, 0)) + 1
 
-# --- Boss-Kondition, Expansions, Patches ------------------------------------------------
+# --- Regeln der Balken, Expansions, Patches ------------------------------------------------
 
-## Gesperrte Kondition: der Boss bekommt eine andere, die keiner der drei trägt.
-func filter_bosses(sim) -> void:
+## Gesperrte ausgelegte Regel: neu würfeln wie das Spiel, sonst fällt sie aus der Auslage.
+func filter_rules(sim) -> void:
 	var run: GameRun = sim.run
 	if keys.is_empty() or run.stage == null:
 		return
-	for bar: Dictionary in run.stage.bars:
-		var boss: Dictionary = bar["boss"]
-		if not is_banned("condition", String(boss["clause"])):
-			continue
-		var free := DealClause.boss_ids().filter(func(id: String) -> bool:
-			return not is_banned("condition", id) \
-				and not run.stage.bars.any(func(other: Dictionary) -> bool: return other["boss"]["clause"] == id))
-		_hit("boss_replaced" if not free.is_empty() else "boss_bare")
-		boss["clause"] = free.pick_random() if not free.is_empty() else ""
-		boss["goal"] = Stage.boss_goal(int(bar["goal"]), String(boss["clause"]))
+	for i in Stage.BAR_COUNT:
+		if not run.stage.bars[i]["choosing"]:
+			_filter_next(run, i)
+
+func _filter_next(run: GameRun, i: int) -> void:
+	var clean := func(rules: Array) -> bool:
+		return not rules.any(func(rule: BarRule) -> bool: return is_banned("condition", rule.id))
+	var next: Array[BarRule] = run.stage.bars[i]["next"]
+	for _t in RETRIES:
+		if clean.call(next):
+			run.stage.deal_rules(i, next)
+			return
+		_hit("rule_reroll")
+		next = StageRewards.roll_rules(run, run.stage, i)
+	_hit("rule_dropped")
+	run.stage.deal_rules(i, next.filter(func(rule: BarRule) -> bool: return not is_banned("condition", rule.id)))
 
 ## Gesperrte Expansion fällt aus der Wahl (bleibt eine übrig).
 func filter_expansions(sim) -> void:

@@ -1,7 +1,8 @@
 class_name BlockPickerBody
 extends Node3D
 ## Der BLOCK-WÄHLER rechts neben der Grube: je Block eine Taste mit Nummer und Lampen
-## für die Einsätze, die ihr Block noch hat. Gewählt ist gold, leer dunkel; liegt eine Hand, sind die übrigen gesperrt.
+## für die Einsätze, die ihr Block noch hat. Gewählt ist gold, leer dunkel; liegt eine Hand oder steht eine Regel
+## zur Wahl, sind sie gesperrt.
 ## Lokal: Ursprung = Mitte der Säule, +X Bild-oben, +Z Bild-rechts.
 
 const COUNT := GameRun.BLOCK_COUNT
@@ -43,8 +44,8 @@ var _shown: Array[Dictionary] = []
 ## live = ein Klick wählt sie; tone = "chosen", "ready", "locked" oder "empty".
 static func model(state: Dictionary) -> Array[Dictionary]:
 	var uses: Array = state.get("uses_left", [])
-	var running := String(state.get("phase", "")) in ["bars", "fight"]
-	var locked := not running or bool(state.get("hand_open", false)) or float(state.get("pending_points", 0.0)) > 0.0
+	var running := String(state.get("phase", "")) == "running"
+	var locked := not running or bool(state.get("hand_open", false)) or int(state.get("rule_choice", -1)) >= 0
 	var fresh := String(state.get("phase", "")) == "shop"  # vor der Etappe ist jeder Block voll
 	var out: Array[Dictionary] = []
 	for i in COUNT:

@@ -1,6 +1,6 @@
 class_name ExpansionChoiceView
 extends Control
-## Die WAHL nach dem Boss auf dem Grubenboden: oben die Kopfzeile mit EINSTECKEN, je Angebot eine Karte.
+## Die WAHL nach der Etappe auf dem Grubenboden: oben die Kopfzeile mit EINSTECKEN, je Angebot eine Karte.
 ## Expansion: Name, links der Platz der Maschine (nur der Sockel), rechts groß die Regel. Patch und Firmware:
 ## Name, Zeile, darunter der Platz der Kachel, dann der Text. Den Körper stellt scene_root an body_center_px;
 ## malt und meldet nur, gebucht wird in scene_root.
@@ -41,7 +41,7 @@ const WIDE_FIT_FLOOR := 0.52
 var entries: Array = []
 var body_px := 0.0
 var firmware := false
-var boss := 1
+var stage := 1
 var hovered := -1
 var picked := -1
 var side := false
@@ -53,12 +53,12 @@ func _init() -> void:
 	visible = false
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-func open(p_entries: Array, p_body_px: float, p_firmware: bool, p_boss: int) -> void:
+func open(p_entries: Array, p_body_px: float, p_firmware: bool, p_stage: int) -> void:
 	entries = p_entries.duplicate(true)
 	body_px = p_body_px
 	firmware = p_firmware
 	side = not p_firmware
-	boss = p_boss
+	stage = p_stage
 	hovered = -1
 	picked = -1
 	_build()
@@ -153,11 +153,11 @@ func text_of(i: int) -> String:
 	var t := card.find_child("Text", true, false) as Label if card != null else null
 	return t.text if t != null else ""
 
-## Kopfzeile nach der Art der Wahl, die der Boss gibt (Kacheln heißen Patch oder Firmware).
+## Kopfzeile nach der Art der Wahl, die der Sieg gibt (Kacheln heißen Patch oder Firmware).
 func kicker_text() -> String:
 	if not firmware:
-		return KICKER_EXPANSION % boss
-	return (KICKER_PATCH if GameRun.stage_choice_kind(boss) == "patch" else KICKER_FIRMWARE) % boss
+		return KICKER_EXPANSION % stage
+	return (KICKER_PATCH if GameRun.stage_choice_kind(stage) == "patch" else KICKER_FIRMWARE) % stage
 
 func _build() -> void:
 	for child in get_children():
@@ -167,7 +167,7 @@ func _build() -> void:
 	var u := unit()
 	var lay := current_layout()
 	var kicker := _label("Kicker", kicker_text(), u * KICKER_UNITS,
-		CasinoStyle.BOSS_COLOR, HORIZONTAL_ALIGNMENT_LEFT)
+		CasinoStyle.GOLD, HORIZONTAL_ALIGNMENT_LEFT)
 	kicker.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_place(kicker, lay["kicker"])
 	add_child(kicker)

@@ -38,14 +38,12 @@ const SMOKE := Color(0.075, 0.065, 0.095)
 const GOLD := Color(0.86, 0.64, 0.24)
 const DARK := Color(0.012, 0.012, 0.018)
 const AMBER := Color(1.0, 0.66, 0.24)
-## Das Licht der FUGE zwischen Wand und Platte: Ruhe, Boss-Runde, Gewinn.
+## Das Licht der FUGE zwischen Wand und Platte: Ruhe und Gewinn.
 const SEAM := Color(0.1, 0.75, 1.0)
-const SEAM_BOSS := Color(1.0, 0.12, 0.1)
 const SEAM_WIN := Color(1.0, 0.7, 0.2)
-## Der Atem der Fuge (Anteil, rad/s) und wie schnell sie die Farbe wechselt bzw. ein Gewinn verklingt.
+## Der Atem der Fuge (Anteil, rad/s) und wie schnell ein Gewinn verklingt.
 const SEAM_BREATH := 0.1
 const SEAM_BREATH_RATE := 0.8
-const SEAM_TURN := 2.5
 const SEAM_WIN_FADE := 0.45
 ## So weit liegt ihr Schein auf der Platte.
 const SEAM_REACH := 3.4
@@ -68,8 +66,6 @@ const TUB_SEAM := 5
 
 var _seam_materials: Array[ShaderMaterial] = []
 var _tub_materials := {}
-var _boss := false
-var _seam_color := SEAM
 var _win := 0.0
 var _clock := 0.0
 
@@ -132,10 +128,6 @@ func _ready() -> void:
 	add_child(jukebox)
 	_write_seam()
 
-## Steht eine Boss-Runde an? Die Fuge glüht dann rot.
-func set_boss(on: bool) -> void:
-	_boss = on
-
 ## Ein Gewinn läuft golden durch die Fuge (0..1) und verklingt.
 func celebrate(strength: float) -> void:
 	_win = maxf(_win, clampf(strength, 0.0, 1.0))
@@ -143,15 +135,13 @@ func celebrate(strength: float) -> void:
 
 func settle_hard() -> void:
 	_win = 0.0
-	_seam_color = SEAM_BOSS if _boss else SEAM
 	_write_seam()
 
 func seam_color() -> Color:
-	return _seam_color.lerp(SEAM_WIN, minf(_win * 1.6, 1.0))
+	return SEAM.lerp(SEAM_WIN, minf(_win * 1.6, 1.0))
 
 func _process(delta: float) -> void:
 	_clock = fmod(_clock + delta * SEAM_BREATH_RATE, TAU)
-	_seam_color = _seam_color.lerp(SEAM_BOSS if _boss else SEAM, 1.0 - exp(-SEAM_TURN * delta))
 	_win = maxf(_win - SEAM_WIN_FADE * delta, 0.0)
 	_write_seam()
 

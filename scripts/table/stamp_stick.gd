@@ -7,6 +7,11 @@ extends Node3D
 ## dem freien Ende OBEN. Was in Leser oder Lager steckt, schneidet die Clip-Ebene ab.
 ## Eine ESSENZ trägt auf demselben Stecker statt des Deckels drei Glasrohre (EssenceVial).
 
+## Auf seinem Bett: Hub unter dem Zeiger, Rate der Fahrt, Zuschlag des Stroms der Rohre.
+const RIDE_LIFT := 0.45
+const RIDE_RATE := 14.0
+const STIR_SPEED := 1.1
+
 const STATE_LOOSE := 0
 const STATE_PLUGGED := 1
 const STATE_STORED := 2
@@ -104,6 +109,7 @@ var _scale_tween: Tween
 var _burning := false
 var _tubes: Array[ShaderMaterial] = []
 var _drain: Tween
+var _drift := 0.0
 var _from_pos := Vector3.ZERO
 var _to_pos := Vector3.ZERO
 var _from_rot := Quaternion.IDENTITY
@@ -274,6 +280,14 @@ static func stick_of(ware: Node) -> StampStick:
 func lay_in_bed() -> void:
 	var b := basis_across() if across else basis_flat()
 	transform = Transform3D(b, b * Vector3(-LENGTH * 0.5, 0.0, 0.0) + Vector3.UP * BED_H)
+
+## Hebt sich auf seinem Bett um lift (0 = eingerastet); die Rohre strömen schneller, solange stir.
+func ride(lift: float, stir: bool, delta: float) -> void:
+	position.y = lerpf(position.y, BED_H + lift, 1.0 - exp(-RIDE_RATE * delta))
+	if stir and not _tubes.is_empty():
+		_drift = fmod(_drift + STIR_SPEED * delta, 1000.0)
+		for skin in _tubes:
+			skin.set_shader_parameter("drift", _drift)
 
 ## Im Leser: liegend, das freie Ende zum Betrachter (Welt −X).
 static func basis_plugged() -> Basis:

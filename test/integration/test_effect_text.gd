@@ -56,3 +56,12 @@ func test_lexikon_text_colors_pieces_by_kind() -> void:
 			kinds[piece["text"]] = piece["kind"]
 	assert_eq(kinds.get("×10"), EffectText.KIND_CRIT)
 	assert_eq(kinds.get("Runde"), "")
+
+## Auf Flächen mit allen fünf Farben tragen auch Geld und Energie ihre.
+func test_coins_color_money_and_energy_only_on_request() -> void:
+	var text := "+$3 je Krit, kostet 1 ⚡, +$ Quersumme"
+	assert_eq(EffectText.ranges(text).size(), 1, "sonst nur der Krit")
+	var kinds := EffectText.ranges_with_coins(text).map(func(r: Dictionary) -> String: return String(r["kind"]))
+	assert_eq(kinds, [FaceCardView.KIND_MONEY, EffectText.KIND_CRIT, FaceCardView.KIND_ENERGY, FaceCardView.KIND_MONEY])
+	assert_string_contains(EffectText.bbcode("+$3 je Mitwürfel", true), "]+$3[/color] je")
+	assert_eq(EffectText.bbcode("+$3 je Mitwürfel"), "+$3 je Mitwürfel")

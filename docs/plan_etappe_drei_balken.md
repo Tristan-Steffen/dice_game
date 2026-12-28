@@ -1,5 +1,7 @@
 # Plan: Die Etappe mit drei Balken
 
+**Teilweise ersetzt:** Balken, Bosse, Ruf, Kampf, Verloren und die Entscheidungen in der Grube gelten nach `plan_endlose_balken.md`.
+
 Stand 2026-12-27: im Bau (Abschnitt 9). Der Spieler hat den Entwurf samt den Vorschlägen [V] angenommen. Ersetzt Runden, Blind und AUFSCHIEBEN aus `plan_apparate_und_topf.md` und
 `plan_aufschub_deals.md`.
 
@@ -65,8 +67,8 @@ Sechs Etappen sind ein Lauf **[E]**, danach Endlos wie bisher.
 | Strafgebühr | solange er steht, zerstört ein Fumble einen Charm |
 
 - Bei Schieflage und Gleichgewicht ist dieselbe Hand je Boss verschieden viel wert. Jeder Balken zeigt deshalb SEINEN Wert.
-- **[E]** Jeder Boss gibt seinen eigenen Lohn, drei Bosse also drei verschiedene. **[V]** Dazu je Boss $20 [U] und eine
-  Prägung. Vorrat der Löhne: Projektor, seltener Charm, epischer Stempel, legendäre Essenz, Modul der Stufe II, Powerbank.
+- **[E]** Jeder Boss gibt seinen eigenen Lohn, drei Bosse also drei verschiedene. **[V]** Dazu je Boss $20 [U].
+  Vorrat der Löhne: Projektor, seltener Charm, epischer Stempel, legendäre Essenz, Modul der Stufe II, Powerbank.
 - Der Topf wird einmal genommen, nach dem Kampf.
 
 ### Verloren
@@ -81,7 +83,7 @@ Vor jeder Zuteilung, die dazu führt, steht die Warnung schon am Balken.
 - **[E]** Laden, Schwarzmarkt und Werkstatt öffnen nur nach dem Bosskampf. Während der Etappe sind alle zu.
 - **[E]** Der Energiespeicher beginnt bei 20 (`START_ENERGY_ROWS` 2 → 4; das Maximum 50 bleibt).
 - **[V]** Vor Etappe 1 gibt es einen Eröffnungsladen, sonst spielt man 8 Hände ohne einen Kauf. Startgeld $25 [U].
-- **[V]** Prägungen je Besuch = besiegte Bosse (Eröffnung: eine).
+- **[E]** Jeder Block nimmt eine Prägung je Besuch, gleich wie viele Bosse fielen (seit dem Playtest vom 28.12.2026).
 - **[V]** Das Regal zeigt mehr: der Platz des Patch-Felds wird ein vierter Charm, Nachschub kostet beim ersten Mal nichts.
 - Die Ladenstufe steigt je ETAPPE um 2, nicht je Boss; sonst liefe sie mit Dreifach-Bossen davon.
 
@@ -218,8 +220,7 @@ Gilt für alle Wellen. Weicht der Bau ab, wird dieser Abschnitt im selben Zug um
   `lost_reason(hands_left)`, `conclude(hands_left)` (Sieg oder Niederlage).
 - `GameRun` hält `stage`, `stage_number`, die Einsätze je Block (`USES_PER_BLOCK` 2), `chosen_block`, `pending_points` und bucht
   Zuteilung, Ruf, Sieg und Niederlage. Views lesen allein `stage_state()` (reine Werte).
-- Prägungen: `presses_left`, gesetzt beim Sieg auf die Zahl der Bosse, im Eröffnungsladen 1; je Prägung darf ein anderer Block
-  auf die Bank. Was übrig ist, verfällt mit der nächsten Etappe.
+- Prägungen: `pressed_blocks` nennt die Blöcke, die in diesem Besuch schon geprägt sind; `begin_stage` leert die Liste.
 - Schalter `SideBet.ENABLED` und `ExpansionRig.ENABLED` sind `static var` und stehen auf `false`; Tests des Geparkten schalten sie für sich ein.
 - Tot und gelöscht: Blind-Wachstum, `LEG_ROUNDS`, `postpone_boss`, Deals, Hebel, `round_income`, `swap_blocks`, Boss-Angebot.
 

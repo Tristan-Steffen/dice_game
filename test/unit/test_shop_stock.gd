@@ -81,7 +81,7 @@ func test_the_same_seed_rolls_the_same_spread() -> void:
 	assert_eq(a.charm_options.map(func(c): return c.id), b.charm_options.map(func(c): return c.id))
 	assert_eq(a.pack_prices, b.pack_prices)
 
-func test_a_passed_boss_restocks_sold_drawers_free() -> void:
+func test_a_won_stage_restocks_sold_drawers_free() -> void:
 	assert_eq(run.secret_stock.size(), GameRun.SECRET_BAYS)
 	var kept: Dictionary = run.secret_stock[1]
 	run.secret_stock[0][GameRun.OFFER_SOLD] = true

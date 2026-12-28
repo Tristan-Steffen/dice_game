@@ -1,10 +1,13 @@
 class_name PotLootBody
 extends Node3D
-## Die BEUTE des Topfs (docs/plan_ringbus.md): geprägte Stücke als echte Körper, die im KANAL rings um
-## die Gems liegen, links und rechts breit, oben und unten schmal (Riegel, Module, Disketten, Powerbanks, Geld als lose Chips, Energie als lose Elkos).
-## Neue fliegen aus dem Einlauf hinein und fallen mit Physik (Jolt); Karten liegen immer mit dem Gesicht
-## nach oben. Verlorene fliegen über die Lippe in den Abfluß, der Rest sackt nach. Beim Nehmen steigen sie als Reihen aufs
-## Glas. seat ist der EINE Schreiber. Lokal = Ursprung des PotFloorBody (y 0 = Glas, x Bild-oben, z Bild-rechts).
+## Die BEUTE der Etappe: verdiente Stücke als echte Körper auf dem Boden der Grube (Riegel, Module, Disketten,
+## Powerbanks, Projektoren, Geld als lose Chips, Energie als lose Elkos), nebeneinander, solange Platz ist.
+## Neue fliegen aus dem Einlauf hinein und fallen mit Physik (Jolt); Karten liegen immer mit dem Gesicht nach oben.
+## Verlorene fliegen in den Abfluß, der Rest sackt nach. Beim Nehmen steigen sie als Reihen aufs Glas. seat ist der EINE
+## Schreiber. Lokal = Ursprung des PotFloorBody (y 0 = Glas, x Bild-oben, z Bild-rechts).
+
+## Ein Stück ist gelandet (nie im harten Weg): jetzt zeigt sich seine Seltenheit.
+signal landed(item: Dictionary, at: Vector3)
 
 const KIND_STICK := "stick"
 const KIND_PART := "part"
@@ -12,6 +15,7 @@ const KIND_DISK := "disk"
 const KIND_CHIPS := "chips"
 const KIND_ENERGY := "energy"
 const KIND_POWERBANK := "powerbank"
+const KIND_PROJECTOR := "projector"
 ## Auf dem Glas steht Geld als Türme bis zu dieser Höhe (bei sehr viel höher), Energie in Reihen zu so vielen.
 const CHIP_COLUMN := 6
 const CHIP_COLUMNS_MAX := 4
@@ -19,9 +23,10 @@ const CHIP_PITCH := ChipStackView.CHIP_RADIUS * 2.08
 const CELLS_ROW := 4
 const ENERGY_TINT := Color(CasinoStyle.ENERGY.r / CasinoStyle.ENERGY.b, CasinoStyle.ENERGY.g / CasinoStyle.ENERGY.b, 1.0)
 
-## Prägung: das Licht im Einlauf, der Flug, dann fällt das Stück in den Kanal.
-const MINT_TIME := 0.35
-const MINT_RADIUS := 0.9
+## Ankunft: das Licht im Einlauf, der Flug, dann fällt das Stück auf den Boden.
+const GLOW_TIME := 0.35
+const GLOW_RADIUS := 0.9
+const GLOW_COLOR := Color(0.75, 0.95, 1.0)
 const FLIGHT_TIME := 0.42
 const FLIGHT_HUMP := 0.2
 const PART_STAGGER := 0.07
@@ -29,7 +34,6 @@ const DRAIN_TIME := 0.9
 const RISE_TIME := 0.8
 const RISE_STAGGER := 0.12
 const RISE_HUMP := 1.4
-const EJECT_TIME := PotBlobBody.EJECT_TIME
 const TAKE_TIME := 0.35
 const FOLLOW := 10.0
 
@@ -47,19 +51,15 @@ const CEILING := -0.25
 const SETTLE_MAX := 6.0
 ## So kräftig dreht sich eine Karte im Fall auf den Rücken.
 const RIGHTING := 45.0
-## Die gerechnete Lage (harter Weg, Tests): Raster und Versuche je Stück. LANE_SHARE aller kleinen Stücke liegen
-## in den schmalen Bahnen oben und unten; so weit dreht sich ein Stück aus dem Lot, damit es lesbar bleibt.
-const CELL := 0.25
-const TRIES := 12
-const LANE_SHARE := 0.2
-## Höheres (Module) liegt nie in der schmalen Bahn: dort läge es quer und unlesbar.
-const LANE_HIGH := 0.6
-const TWIST := 1.1
-## So viel Höhe wiegt ein Meter, den eine Ecke über den Rand ragt.
+## Die gerechnete Lage: Raster und Versuche je Stück; so weit dreht sich ein Stück aus dem Lot, damit es lesbar bleibt.
+const CELL := 0.4
+const TRIES := 48
+const TWIST := 0.9
+## Was ein Platz kostet: je Meter Höhe darunter, je Meter über dem Rand; dazu der verdeckte Anteil.
+const HIGH_COST := 0.6
 const STICKS_OUT := 3.0
-## Hüpfer eines verlorenen Stücks über die Lippe.
+## Hüpfer eines verlorenen Stücks.
 const DRAIN_HOP := 1.1
-
 ## Die Reihe auf dem Glas: Mitte so weit unter der Grubenmitte, so viel Luft zwischen den Stücken.
 const SHELF_X := -3.1
 ## Eine einzelne Reihe liegt höher: ihre Namen bleiben im Oval.
@@ -81,7 +81,6 @@ var _plan: Array[String] = []
 var _plan_feet: Array[Vector2] = []
 var _half := Vector2(5.9, 12.58)
 var _inlet := Vector3(5.9, PotFloorBody.INLET_Y, 0.0)
-var _eject_from := PotFloorBody.MERGE_POINT
 var _clock := 0.0
 var _stirred := -100.0
 var _basin: StaticBody3D
@@ -95,14 +94,13 @@ var _heap_cache: Array[Transform3D] = []
 var _shelf_sig: Array[Vector2] = []
 var _shelf_cache: Array[Dictionary] = []
 
-## state: {loot: Array (im Kanal), shelf: Array (auf dem Glas), plan: Array (alles, was auf diese Reihen
-## kommt, in Folge; fehlt es, die shelf), half, inlet, eject_from}. Ein Stück mit „from“ (gather) sammelt die
-## Körper seiner Quellen ein. Weich: Neues im Kanal fällt aus dem Einlauf, Fortes fliegt in den Abfluß, aus dem
-## Kanal aufs Glas steigt es, Neues auf dem Glas fliegt aus eject_from, vom Glas Fortes geht. Hart: alles steht.
+## state: {loot: Array (auf dem Boden), shelf: Array (auf dem Glas), plan: Array (alles, was auf diese Reihen
+## kommt, in Folge; fehlt es, die shelf), half, inlet}. Ein Stück mit „from“ (gather) sammelt die Körper seiner
+## Quellen ein. Weich: Neues fällt aus dem Einlauf, Fortes fliegt in den Abfluß, vom Boden aufs Glas steigt es, vom Glas
+## Fortes geht. Hart: alles steht.
 func seat(state: Dictionary, hard := false) -> void:
 	_half = state.get("half", _half)
 	_inlet = state.get("inlet", _inlet)
-	_eject_from = state.get("eject_from", _eject_from)
 	var loot: Array = state.get("loot", [])
 	var shelf: Array = state.get("shelf", [])
 	var plan: Array = state.get("plan", shelf)
@@ -152,12 +150,11 @@ func seat(state: Dictionary, hard := false) -> void:
 	_heap = heap_keys
 	for key in heap_keys:
 		if not _pieces.has(key):
-			_start(_add(key, items[key], "heap"), "mint", _clock)
+			_start(_add(key, items[key], "heap"), "glow", _clock)
 			_glow_t0 = _clock
-			_glow_material.albedo_color = Pack.rarity_color(int(items[key].get("tier", 0)))
 	for key in shelf_keys:
 		if not _pieces.has(key):
-			_start(_add(key, items[key], "shelf"), "eject", _clock)
+			_add(key, items[key], "shelf")
 	if left:
 		_stir()
 	set_process(true)
@@ -183,9 +180,11 @@ static func kind_of(item: Dictionary) -> String:
 			return KIND_ENERGY
 		PotPrize.ITEM_POWERBANK:
 			return KIND_POWERBANK
+		PotPrize.ITEM_PROJECTOR:
+			return KIND_PROJECTOR
 	return KIND_STICK
 
-## Die Folge fürs Glas: Karten, Charms und Powerbanks, dann alles Geld als EIN Stück und alle Energie als eines (from = ihre
+## Die Folge fürs Glas: Karten, dann Charms, Powerbanks und Projektoren, dann alles Geld als EIN Stück und alle Energie als eines (from = ihre
 ## Quellen), zuletzt die Module, die in der Grube liegen bleiben.
 static func gather(loot: Array) -> Array:
 	var cards: Array = []
@@ -196,7 +195,7 @@ static func gather(loot: Array) -> Array:
 		match kind_of(item):
 			KIND_STICK:
 				cards.append(item)
-			KIND_DISK, KIND_POWERBANK:
+			KIND_DISK, KIND_POWERBANK, KIND_PROJECTOR:
 				disks.append(item)
 			KIND_PART:
 				modules.append(item)
@@ -272,6 +271,9 @@ static func foot_of(item: Dictionary) -> Vector2:
 			return Vector2(CharmDiskView.SIZE.x, CharmDiskView.SIZE.z)
 		KIND_POWERBANK:
 			return SecretShopBody.POWERBANK_FOOT
+		KIND_PROJECTOR:
+			var box := CharmReaderView.local_bounds().size
+			return Vector2(box.x, box.z)
 		KIND_CHIPS:
 			one = Vector2.ONE * ChipStackView.CHIP_RADIUS * 2.0
 		KIND_ENERGY:
@@ -283,41 +285,50 @@ static func foot_of(item: Dictionary) -> Vector2:
 
 # --- Lage (rein) -----------------------------------------------------------------------------------
 
-## Halbe Maße (x, z) des Kanals: außen und innen.
-static func ring_half(half: Vector2) -> Vector2:
-	return half * PotFloorBody.RING_OUTER
+## Platzvorschlag seed für einen Körper: x, z und Drehung, irgendwo auf dem Boden.
+static func floor_spot(seed: int, size: Vector3, half: Vector2) -> Vector3:
+	var yaw := _rand(seed, 5) * TWIST
+	var room := (half * PotFloorBody.FLOOR_SHARE - reach_of(size, yaw)).max(Vector2.ZERO) * 2.0
+	return Vector3(_rand(seed, 3) * room.x, _rand(seed, 4) * room.y, yaw)
 
-static func core_half(half: Vector2) -> Vector2:
-	return half * PotFloorBody.RING_INNER
-
-## Wo Körper seed im Kanal liegt: x, z und Drehung. Links und rechts beliebig, oben und unten längs; was breiter
-## ist als die schmale Bahn, liegt nur links oder rechts.
-static func ring_spot(seed: int, size: Vector3, half: Vector2) -> Vector3:
-	var outer := ring_half(half)
-	var inner := core_half(half)
-	var side := 1.0 if _rand(seed, 1) > 0.0 else -1.0
-	var narrow := outer.x - inner.x
-	if size.y < LANE_HIGH and minf(size.x, size.z) < narrow and _rand(seed, 2) + 0.5 < LANE_SHARE:
-		var along := PI * 0.5 if size.x > size.z else 0.0
-		return Vector3(side * (inner.x + narrow * 0.5), _rand(seed, 3) * inner.y * 2.0, along + _rand(seed, 5) * 0.12)
-	var free := clampf((outer.y - inner.y - maxf(size.x, size.z)) / 3.0, 0.02, 1.0)
-	var yaw := _rand(seed, 5) * TWIST * free
-	var reach := reach_of(size, yaw)
-	var room := (Vector2(outer.x, (outer.y - inner.y) * 0.5) * 0.98 - reach).max(Vector2.ZERO)
-	return Vector3(_rand(seed, 3) * 2.0 * room.x, side * ((outer.y + inner.y) * 0.5 + _rand(seed, 4) * 2.0 * room.y), yaw)
-
-## So weit (Meter, die schlimmste Ecke) ragt ein Grundriß über den Kanal.
+## So weit (Meter, die schlimmste Ecke) ragt ein Grundriß über den Boden.
 static func sticks_out(at: Vector2, yaw: float, size: Vector3, half: Vector2) -> float:
-	var outer := ring_half(half)
-	var inner := core_half(half)
+	var outer := half * PotFloorBody.FLOOR_SHARE
 	var turn := Basis(Vector3.UP, yaw)
 	var worst := 0.0
-	for c: Vector2 in [Vector2(1, 1), Vector2(1, -1), Vector2(-1, 1), Vector2(-1, -1), Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
+	for c: Vector2 in [Vector2(1, 1), Vector2(1, -1), Vector2(-1, 1), Vector2(-1, -1)]:
 		var e := turn * Vector3(size.x * 0.5 * c.x, 0.0, size.z * 0.5 * c.y)
-		var p := at + Vector2(e.x, e.z)
-		worst = maxf(worst, (PotFloorBody.rho_of(p, outer) - 1.0) * outer.x)
-		worst = maxf(worst, (1.0 - PotFloorBody.rho_of(p, inner)) * inner.x)
+		worst = maxf(worst, (PotFloorBody.rho_of(at + Vector2(e.x, e.z), outer) - 1.0) * outer.x)
 	return worst
+
+static func grid_dims(half: Vector2) -> Vector2i:
+	var wide := half * PotFloorBody.FLOOR_SHARE * 2.0
+	return Vector2i(int(ceil(wide.x / CELL)) + 1, int(ceil(wide.y / CELL)) + 1)
+
+## Der beste von TRIES Plätzen über dem, was heights (Höhe je Rasterpunkt) schon trägt: {at, yaw, level, cells}.
+static func best_spot(seed: int, size: Vector3, half: Vector2, heights: PackedFloat32Array, dims: Vector2i) -> Dictionary:
+	var best := INF
+	var out := {}
+	for k in TRIES:
+		var spot := floor_spot(seed * TRIES + k, size, half)
+		var at := Vector2(spot.x, spot.y)
+		var cost := STICKS_OUT * sticks_out(at, spot.z, size, half)
+		if cost >= best:
+			continue
+		var cells := _cells_under(at, spot.z, size, dims)
+		var top := 0.0
+		var covered := 0
+		for c in cells:
+			if heights[c] > 0.0:
+				covered += 1
+				top = maxf(top, heights[c])
+		cost += float(covered) / maxf(float(cells.size()), 1.0) + HIGH_COST * top
+		if cost < best:
+			best = cost
+			out = {"at": at, "yaw": spot.z, "level": top, "cells": cells}
+			if cost <= 0.0:
+				break
+	return out
 
 ## Halbe Ausdehnung (x, z) eines gedrehten Grundrisses.
 static func reach_of(size: Vector3, yaw: float) -> Vector2:
@@ -325,37 +336,19 @@ static func reach_of(size: Vector3, yaw: float) -> Vector2:
 	var s := absf(sin(yaw))
 	return Vector2(size.x * c + size.z * s, size.x * s + size.z * c) * 0.5
 
-## Die gerechnete Lage: je Körper (Größe, seed) die Lage seiner Unterseite; jeder nimmt von TRIES Plätzen
-## den tiefsten und liegt flach auf dem Höchsten unter sich.
+## Die gerechnete Lage: je Körper (Größe, seed) die Lage seiner Unterseite; er liegt flach auf dem Höchsten unter sich.
 static func heap_layout(sizes: Array[Vector3], seeds: Array[int], half: Vector2) -> Array[Transform3D]:
 	var out: Array[Transform3D] = []
-	var bh := ring_half(half)
-	var dims := Vector2i(int(ceil(bh.x * 2.0 / CELL)) + 1, int(ceil(bh.y * 2.0 / CELL)) + 1)
+	var dims := grid_dims(half)
 	var heights := PackedFloat32Array()
 	heights.resize(dims.x * dims.y)
 	for i in sizes.size():
-		var best := INF
-		var level := 0.0
-		var lie := Transform3D()
-		var cells := PackedInt32Array()
-		for k in TRIES:
-			var seed := seeds[i] * TRIES + k
-			var spot := ring_spot(seed, sizes[i], half)
-			var at := Vector2(spot.x, spot.y)
-			var yaw := spot.z
-			var under := _cells_under(at, yaw, sizes[i], dims)
-			var top := 0.0
-			for c in under:
-				top = maxf(top, heights[c])
-			var cost := top + STICKS_OUT * sticks_out(at, yaw, sizes[i], half)
-			if cost < best:
-				best = cost
-				level = top
-				lie = Transform3D(Basis(Vector3.UP, yaw), Vector3(at.x, PotFloorBody.RING_Y + LiftShaftView.FLOOR_CLEAR + top, at.y))
-				cells = under
-		for c in cells:
-			heights[c] = level + sizes[i].y
-		out.append(lie)
+		var spot := best_spot(seeds[i], sizes[i], half, heights, dims)
+		var at: Vector2 = spot["at"]
+		for c: int in spot["cells"]:
+			heights[c] = float(spot["level"]) + sizes[i].y
+		out.append(Transform3D(Basis(Vector3.UP, float(spot["yaw"])),
+			Vector3(at.x, PotFloorBody.FLOOR_Y + LiftShaftView.FLOOR_CLEAR + float(spot["level"]), at.y)))
 	return out
 
 static func _cells_under(at: Vector2, yaw: float, size: Vector3, dims: Vector2i) -> PackedInt32Array:
@@ -496,7 +489,7 @@ func release_parts() -> Array[ComboPartBody]:
 		_drop_piece(key)
 	return out
 
-## Löst die Körper eines liegenden Stücks aus dem Kanal (der Einsatz einer Wette); der Aufrufer hängt sie um.
+## Löst die Körper eines liegenden Stücks (Einsatz einer Wette, Projektor vom Glas); der Aufrufer hängt sie um.
 ## Der nächste Stand muß ohne das Stück kommen. Meta loot_at = Welt.
 func release_item(item: Dictionary) -> Array[Node3D]:
 	var out: Array[Node3D] = []
@@ -542,7 +535,7 @@ func settle_hard() -> void:
 				continue
 			if String(p["place"]) == "heap" and _live() and not fresh:
 				node.transform = _release(part)
-				node.position.y = minf(node.position.y + 0.3 * float(stacked), CEILING - 0.4)
+				node.position.y = minf(node.position.y + 0.3 * float(stacked), minf(CEILING - 0.4, _ceiling_for(part["size"])))
 				stacked += 1
 			else:
 				node.transform = _goal(key, i)
@@ -571,14 +564,14 @@ func _ensure_glow() -> void:
 	_glow_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_glow_material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	_glow_material.no_depth_test = false
-	_glow_material.albedo_color = Color.WHITE
+	_glow_material.albedo_color = GLOW_COLOR
 	var sphere := SphereMesh.new()
-	sphere.radius = MINT_RADIUS
-	sphere.height = MINT_RADIUS * 2.0
+	sphere.radius = GLOW_RADIUS
+	sphere.height = GLOW_RADIUS * 2.0
 	sphere.radial_segments = 16
 	sphere.rings = 8
 	_glow = MeshInstance3D.new()
-	_glow.name = "Praegelicht"
+	_glow.name = "Einlauflicht"
 	_glow.mesh = sphere
 	_glow.material_override = _glow_material
 	_glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -595,16 +588,13 @@ func tick(delta: float) -> void:
 		var p: Dictionary = _pieces[key]
 		var t := _clock - float(p["t0"])
 		match String(p["mode"]):
-			"mint":
-				if t >= MINT_TIME:
+			"glow":
+				if t >= GLOW_TIME:
 					_start(p, "fall", _clock)
 			"fall":
 				_tick_fall(key, t)
 			"rise":
 				if t >= RISE_TIME:
-					p["mode"] = "rest"
-			"eject":
-				if t >= EJECT_TIME:
 					p["mode"] = "rest"
 			"drain":
 				if t >= DRAIN_TIME:
@@ -614,12 +604,12 @@ func tick(delta: float) -> void:
 					_drop_piece(key)
 	_tick_bodies(delta)
 	_write(delta)
-	if not animating() and _clock - _glow_t0 > MINT_TIME + FLIGHT_TIME:
+	if not animating() and _clock - _glow_t0 > GLOW_TIME + FLIGHT_TIME:
 		# Einmal hart nachgeführt: danach steht alles genau auf seinem Platz.
 		_write()
 		set_process(false)
 
-## Körper für Körper landet; mit Physik übernimmt über dem Kanal der Fall.
+## Körper für Körper landet; mit Physik übernimmt über dem Boden der Fall.
 func _tick_fall(key: String, t: float) -> void:
 	var p: Dictionary = _pieces[key]
 	var all := true
@@ -635,10 +625,15 @@ func _tick_fall(key: String, t: float) -> void:
 		if _live():
 			var goal: Transform3D = part["goal"]
 			(part["node"] as Node3D).transform = goal
-			_spawn(part, Vector3((goal.origin.x - _inlet.x) * 0.5, -4.0, goal.origin.z * 0.3))
+			_spawn(part, Vector3((goal.origin.x - _inlet.x) * 0.12, -4.0, goal.origin.z * 0.06))
 			_stir()
 	if all:
 		p["mode"] = "rest"
+		var sum := Vector3.ZERO
+		for part: Dictionary in parts:
+			sum += (part["node"] as Node3D).position
+		var at := sum / float(parts.size())
+		landed.emit(p["item"], to_global(at) if is_inside_tree() else at)
 
 func _start(p: Dictionary, mode: String, t0: float) -> void:
 	p["mode"] = mode
@@ -648,7 +643,7 @@ func _start(p: Dictionary, mode: String, t0: float) -> void:
 		_free_body(part)
 		part["from"] = node.position
 		part["from_basis"] = node.basis.orthonormalized()
-		if mode == "mint":
+		if mode == "glow":
 			part["landed"] = false
 		part.erase("goal")
 
@@ -732,7 +727,7 @@ func _write_part(key: String, p: Dictionary, i: int, part: Dictionary, t: float,
 	var node: Node3D = part["node"]
 	var from: Vector3 = part["from"]
 	match String(p["mode"]):
-		"mint":
+		"glow":
 			node.visible = false
 		"fall":
 			if bool(part["landed"]):
@@ -751,21 +746,19 @@ func _write_part(key: String, p: Dictionary, i: int, part: Dictionary, t: float,
 		"drain":
 			var u := clampf(t / DRAIN_TIME, 0.0, 1.0)
 			var at := from.lerp(Vector3(0.0, from.y, 0.0), _ease(minf(u / 0.75, 1.0)))
-			at.y = lerpf(from.y, PotFloorBody.BASIN_Y, u * u) + DRAIN_HOP * 4.0 * u * (1.0 - u)
+			at.y = lerpf(from.y, PotFloorBody.FLOOR_Y, u * u) + DRAIN_HOP * 4.0 * u * (1.0 - u)
 			node.position = at
 			node.scale = Vector3.ONE * maxf(1.0 - 0.9 * _ease(maxf(u - 0.5, 0.0) / 0.5), 0.001)
-		"rise", "eject":
-			var rise := String(p["mode"]) == "rise"
-			var start := from if rise else _eject_from
+		"rise":
 			var goal := _goal(key, i)
 			if t < 0.0:
-				node.position = start
+				node.position = from
 				return
-			var u := _ease(clampf(t / (RISE_TIME if rise else EJECT_TIME), 0.0, 1.0))
+			var u := _ease(clampf(t / RISE_TIME, 0.0, 1.0))
 			node.visible = true
-			node.position = start.lerp(goal.origin, u) + Vector3.UP * (RISE_HUMP if rise else PotBlobBody.EJECT_HUMP) * 4.0 * u * (1.0 - u)
-			node.basis = (part["from_basis"] as Basis).slerp(goal.basis, u) if rise else goal.basis
-			node.scale = Vector3.ONE * (1.0 if rise else maxf(_ease(minf(t / (EJECT_TIME * 0.4), 1.0)), 0.001))
+			node.position = from.lerp(goal.origin, u) + Vector3.UP * RISE_HUMP * 4.0 * u * (1.0 - u)
+			node.basis = (part["from_basis"] as Basis).slerp(goal.basis, u)
+			node.scale = Vector3.ONE
 		"take":
 			var u := _ease(clampf(t / TAKE_TIME, 0.0, 1.0))
 			node.position = from + Vector3.UP * u
@@ -815,27 +808,25 @@ func _stir() -> void:
 func _release(part: Dictionary) -> Transform3D:
 	var size: Vector3 = part["size"]
 	var seed := int(part["seed"])
-	var bodies := _bodies()
-	var spot := Vector3.ZERO
-	var top := PotFloorBody.RING_Y
-	var best := INF
-	for k in TRIES:
-		var next := ring_spot(seed * TRIES + k, size, _half)
-		var at := Vector2(next.x, next.y)
-		var under := PotFloorBody.RING_Y
-		for other in bodies:
-			var p := (other["body"] as RigidBody3D).position
-			if Vector2(p.x, p.z).distance_to(at) < maxf(2.4, size.x * 0.5):
-				under = maxf(under, p.y)
-		var cost := under + STICKS_OUT * sticks_out(at, next.z, size, _half)
-		if cost < best:
-			best = cost
-			spot = next
-			top = under
+	var dims := grid_dims(_half)
+	var heights := PackedFloat32Array()
+	heights.resize(dims.x * dims.y)
+	for other in _bodies():
+		var body: RigidBody3D = other["body"]
+		var box: Vector3 = other["size"]
+		var top := body.position.y - PotFloorBody.FLOOR_Y + box.y * 0.5
+		for c in _cells_under(Vector2(body.position.x, body.position.z), body.basis.get_euler().y, box, dims):
+			heights[c] = maxf(heights[c], top)
+	var spot := best_spot(seed, size, _half, heights, dims)
+	var at: Vector2 = spot["at"]
 	# Ein großes Stück fällt flacher, sonst stößt es ans Glas.
 	var lean := minf(1.0, 3.0 / maxf(size.x, size.z)) * 0.6
-	var tip := Basis.from_euler(Vector3(_rand(seed, 6) * lean, spot.z, _rand(seed, 7) * lean))
-	return Transform3D(tip, Vector3(spot.x, clampf(top + 1.4, PotFloorBody.RING_Y + 1.0, CEILING - 0.9), spot.y))
+	var tip := Basis.from_euler(Vector3(_rand(seed, 6) * lean, float(spot["yaw"]), _rand(seed, 7) * lean))
+	return Transform3D(tip, Vector3(at.x, clampf(PotFloorBody.FLOOR_Y + float(spot["level"]) + 1.4, PotFloorBody.FLOOR_Y + 1.0, _ceiling_for(size)), at.y))
+
+## Höher darf die Unterseite eines Körpers beim Loslassen nicht stehen.
+static func _ceiling_for(size: Vector3) -> float:
+	return minf(CEILING - 0.9, CEILING - size.y - 0.15)
 
 func _spawn(part: Dictionary, velocity: Vector3) -> void:
 	_build_basin()
@@ -885,17 +876,16 @@ func _free_body(part: Dictionary) -> void:
 ## Solange der Haufen wach ist: Karten drehen das Gesicht nach oben, Ausreißer kommen zurück, Unruhe endet.
 func _tick_bodies(delta: float) -> void:
 	var bodies := _bodies()
-	var outer := ring_half(_half)
-	var inner := core_half(_half)
+	var outer := _half * PotFloorBody.FLOOR_SHARE
 	var over := _clock - _stirred > SETTLE_MAX
 	for part in bodies:
 		var body: RigidBody3D = part["body"]
 		var at := body.position
 		var flat := Vector2(at.x, at.z)
-		if at.y < PotFloorBody.RING_Y - 0.5 or at.y > 0.5 or PotFloorBody.rho_of(flat, outer) > 1.15 or PotFloorBody.rho_of(flat, inner) < 0.7:
+		if at.y < PotFloorBody.FLOOR_Y - 0.5 or at.y > 0.5 or PotFloorBody.rho_of(flat, outer) > 1.15:
 			body.linear_velocity = Vector3.ZERO
 			body.angular_velocity = Vector3.ZERO
-			body.transform = Transform3D(Basis(), Vector3(0.0, CEILING - 1.0, (outer.y + inner.y) * 0.5 * (1.0 if at.z >= 0.0 else -1.0)))
+			body.transform = Transform3D(Basis(), Vector3(0.0, CEILING - 1.2, outer.y * (0.5 if at.z >= 0.0 else -0.5)))
 			continue
 		var up := body.basis.y
 		if bool(part["upright"]) and up.y < 0.0:
@@ -908,7 +898,7 @@ func _tick_bodies(delta: float) -> void:
 		if over and not body.sleeping:
 			body.sleeping = true
 
-## Der Kanal der Physik: außen und um die Gems je ein Kranz massiver Quader, Boden und Decke.
+## Die Grube der Physik: außen ein Kranz massiver Quader, Boden und Decke.
 func _build_basin() -> void:
 	if _basin != null and _walls_half == _half:
 		return
@@ -920,24 +910,21 @@ func _build_basin() -> void:
 	_basin.collision_layer = PHYS_LAYER
 	_basin.collision_mask = 0
 	_basin.physics_material_override = _grip()
-	var bh := ring_half(_half)
-	var high := -PotFloorBody.RING_Y + WALL_THICK
-	for side: float in [1.0, -1.0]:
-		var rim := PotFloorBody.rim_points(bh if side > 0.0 else core_half(_half))
-		# Innen dürfen die Quader an den Ecken nicht über die Lippe ragen.
-		var extra := 0.6 if side > 0.0 else 0.0
-		for i in range(0, rim.size(), WALL_EVERY):
-			var a := rim[i]
-			var b := rim[(i + WALL_EVERY) % rim.size()]
-			var along := b - a
-			var out := Vector2(along.y, -along.x).normalized()
-			if out.dot(a) < 0.0:
-				out = -out
-			var mid := (a + b) * 0.5 + out * side * WALL_THICK * 0.5
-			_solid(Vector3(along.length() + extra, high, WALL_THICK), Transform3D(Basis(Vector3.UP, -atan2(along.y, along.x)),
-				Vector3(mid.x, PotFloorBody.RING_Y + high * 0.5 - WALL_THICK * 0.5, mid.y)))
+	var bh := _half * PotFloorBody.FLOOR_SHARE
+	var high := -PotFloorBody.FLOOR_Y + WALL_THICK
+	var rim := PotFloorBody.rim_points(bh)
+	for i in range(0, rim.size(), WALL_EVERY):
+		var a := rim[i]
+		var b := rim[(i + WALL_EVERY) % rim.size()]
+		var along := b - a
+		var out := Vector2(along.y, -along.x).normalized()
+		if out.dot(a) < 0.0:
+			out = -out
+		var mid := (a + b) * 0.5 + out * WALL_THICK * 0.5
+		_solid(Vector3(along.length() + 0.6, high, WALL_THICK), Transform3D(Basis(Vector3.UP, -atan2(along.y, along.x)),
+			Vector3(mid.x, PotFloorBody.FLOOR_Y + high * 0.5 - WALL_THICK * 0.5, mid.y)))
 	var plate := Vector3(bh.x * 2.0 + WALL_THICK, WALL_THICK, bh.y * 2.0 + WALL_THICK)
-	_solid(plate, Transform3D(Basis(), Vector3(0.0, PotFloorBody.RING_Y - WALL_THICK * 0.5, 0.0)))
+	_solid(plate, Transform3D(Basis(), Vector3(0.0, PotFloorBody.FLOOR_Y - WALL_THICK * 0.5, 0.0)))
 	_solid(plate, Transform3D(Basis(), Vector3(0.0, CEILING + WALL_THICK * 0.5, 0.0)))
 	add_child(_basin)
 
@@ -949,16 +936,16 @@ func _solid(size: Vector3, at: Transform3D) -> void:
 	node.transform = at
 	_basin.add_child(node)
 
-## Das Licht im Einlauf, solange ein Stück geprägt wird.
+## Das Licht im Einlauf, bevor ein Stück herausfliegt.
 func _write_glow() -> void:
 	if _glow == null:
 		return
 	var t := _clock - _glow_t0
-	var on := t >= 0.0 and t < MINT_TIME + FLIGHT_TIME * 0.6
+	var on := t >= 0.0 and t < GLOW_TIME + FLIGHT_TIME * 0.6
 	_glow.visible = on
 	if on:
-		var u := t / (MINT_TIME + FLIGHT_TIME * 0.6)
-		_glow.position = _inlet + Vector3(-MINT_RADIUS * 0.6, 0.0, 0.0)
+		var u := t / (GLOW_TIME + FLIGHT_TIME * 0.6)
+		_glow.position = _inlet + Vector3(-GLOW_RADIUS * 0.6, 0.0, 0.0)
 		_glow.scale = Vector3.ONE * maxf(sin(PI * u), 0.001)
 
 ## Ein Körper aus parts_of, die Unterseite mittig im Ursprung.
@@ -993,6 +980,14 @@ static func make_piece(item: Dictionary) -> Node3D:
 		holder.name = "Speicher"
 		inner = SecretShopBody.powerbank_body()
 		holder.add_child(inner)
+	elif kind_of(item) == KIND_PROJECTOR:
+		holder.name = "Projektor"
+		var reader := CharmReaderView.new()
+		holder.add_child(reader)
+		reader._ready()  # baut die Meshes schon vor dem Baum
+		reader.set_charm(null)
+		(reader.get_node("Lichthof") as Node3D).visible = false
+		inner = reader
 	else:
 		holder.name = "Riegel"
 		var stick := StampStick.new()

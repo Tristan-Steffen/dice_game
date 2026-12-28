@@ -47,7 +47,7 @@ static func prism(points: PackedVector2Array, y0: float, y1: float) -> ArrayMesh
 			st.add_vertex(v)
 	return st.commit()
 
-## word = die Aufschrift (NEHMEN, WÜRFELN); seat darf sie wechseln (BOSS RUFEN).
+## word = die Aufschrift (NEHMEN, WÜRFELN); seat darf sie wechseln (BEENDEN).
 func setup(word := "") -> void:
 	for child in get_children():
 		child.free()

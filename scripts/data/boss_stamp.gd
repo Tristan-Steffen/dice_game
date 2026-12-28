@@ -247,12 +247,15 @@ const BOARD_ROWS := 6
 ## Kein Feld (Pfeil ins Leere, ungültige Lage).
 const NO_CELL := Vector2i(-1, -1)
 
+## Stufe eines Stempels.
+enum Tier { ONE, TWO, THREE }
+
 @export var shape_id: String = PUNKT
-@export var tier: int = DealClause.Tier.ONE
+@export var tier: int = Tier.ONE
 ## Je Zelle {at: Vector2i (Versatz in Ausgangslage), cell: StampNet-Zelle}.
 @export var cells: Array[Dictionary] = []
 
-static func make(shape: String, cell_list: Array, stamp_tier: int = DealClause.Tier.ONE) -> BossStamp:
+static func make(shape: String, cell_list: Array, stamp_tier: int = Tier.ONE) -> BossStamp:
 	var stamp := BossStamp.new()
 	stamp.shape_id = shape
 	stamp.tier = stamp_tier

@@ -8,11 +8,11 @@ func before_each() -> void:
 	run = GameRun.new_run()
 	run.money = 0
 
-func test_closed_place_names_its_boss_and_has_no_rows() -> void:
+func test_closed_place_names_its_stage_and_has_no_rows() -> void:
 	var sheet := RigTable.sheet(run, 1)
-	assert_eq(String(sheet["title"]), "Boss 2")
+	assert_eq(String(sheet["title"]), "Etappe 2")
 	assert_true(bool(sheet["empty"]))
-	assert_string_contains(String(sheet["rule"]), "Boss 2 bringt die Wahl einer Expansion")
+	assert_string_contains(String(sheet["rule"]), "Etappe 2 bringt die Wahl einer Expansion")
 	assert_eq((sheet["rows"] as Array).size(), 0)
 	assert_true(RigTable.sheet(run, 2).is_empty(), "es gibt nur zwei Plätze")
 	assert_true(RigTable.sheet(null, 0).is_empty())

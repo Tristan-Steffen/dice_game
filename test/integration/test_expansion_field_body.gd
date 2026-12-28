@@ -132,7 +132,7 @@ func test_labels_counters_and_digits() -> void:
 	assert_eq(mask & 0x7f, 1 << 6, "Minus ist nur g")
 	assert_eq(field.places[1].pose().segments, mask)
 	field.seat(_half(), true)
-	assert_eq(field.name_label(1).text, "BOSS 2")
+	assert_eq(field.name_label(1).text, "ETAPPE 2")
 	assert_eq(field.lit_counters(1), 0)
 
 func test_firmware_tile_differs() -> void:

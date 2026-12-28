@@ -30,7 +30,7 @@ const STEP_DIE_FIRST := "Würfel im Vorrat antippen"
 const STEP_CARD := "Stempel aus dem Lager wählen"
 const STEP_DIE := "Würfel wählen"
 const STEP_READY := "Bereit zum Anwenden"
-const STEP_SPENT := "Geprägt — jeder besiegte Boss bringt eine neue Prägung"
+const STEP_SPENT := "Alle Blöcke geprägt — nach der nächsten Etappe wieder"
 ## Die Unterzeile einer Netz-Zelle.
 const CELL_SUB := "Zelle"
 ## Der Titel eines Würfels ohne Essenz.

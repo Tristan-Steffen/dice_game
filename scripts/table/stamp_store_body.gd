@@ -32,6 +32,10 @@ const VIAL_HALF := Vector2(0.38, 0.16)
 const VIAL_SIGN := 0.74
 const VIAL_GAIN := 0.75
 
+## Der Rahmen um den Platz, auf dem die gewählte Option landen wird.
+const TARGET_RIM := 0.1
+const TARGET_H := 0.05
+
 const SCREEN_COLOR := Color(0.012, 0.016, 0.026)
 const MAW_COLOR := Color(0.004, 0.005, 0.007)
 const POCKET_WALL := Color(0.2, 0.22, 0.27)
@@ -46,6 +50,8 @@ var _slot_keys: Array = []
 var _out: Array[float] = []
 var _want: Array[float] = []
 var _writes := 0
+var _target: Node3D
+var _target_key := ""
 
 ## store: das Lager-Rechteck (Display-px), cell die Brettzelle in px; to_world(px) -> Weltpunkt auf
 ## dem Tisch. Nur ein neuer Grundriß baut.
@@ -212,6 +218,28 @@ func _process(delta: float) -> void:
 			_out[i] = _want[i]
 		busy = busy or _out[i] != _want[i]
 	set_process(busy)
+
+## Rahmt den Platz, auf dem der nächste Stempel landet (row < 0 = keiner). Idempotent.
+func mark_target(row: int, col := 0, tint := Color.WHITE) -> void:
+	var key := "" if row < 0 or not built() else var_to_str([row, col, tint])
+	if key == _target_key and (key == "" or is_instance_valid(_target)):
+		return
+	_target_key = key
+	if is_instance_valid(_target):
+		_target.free()
+	_target = null
+	if key == "":
+		return
+	var slot := _world_rect(StampStoreView.slot_rect_in(_store_px, _cell, row, col))
+	_target = Node3D.new()
+	_target.name = "Ziel"
+	add_child(_target)
+	StationParts.swarm(_target, "Saum", StationParts.frame_boxes(slot.get_center(), slot.size,
+		slot.size - Vector2.ONE * TARGET_RIM * 2.0, TOP + TARGET_H * 0.5, TARGET_H),
+		StationParts.lit(Color(tint.lerp(Color.WHITE, 0.25), 1.0)))
+
+func target_marked() -> bool:
+	return is_instance_valid(_target)
 
 func settle_hard() -> void:
 	for i in _out.size():

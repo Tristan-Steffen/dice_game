@@ -2,7 +2,7 @@ class_name SecretShopView
 extends Control
 ## Die THEKE des Ladens (2026-12-08, Plan docs/plan_laden_theke.md): EIN Bauteil aus Gehäuse
 ## mit INFO-DISPLAY und Tasten, dem REGAL (drei Charm-Wannen, das PATCH-FELD, vier Paket-Wannen, Geld) und
-## UNTER DER THEKE drei SCHUBFÄCHERN des Schwarzmarkts, das rechte öffnet der erste Boss (Energie). Dieses Fenster ist die EINE
+## UNTER DER THEKE drei SCHUBFÄCHERN des Schwarzmarkts, das rechte, der TRESOR, öffnet die erste gewonnene Etappe (Energie). Dieses Fenster ist die EINE
 ## Quelle des Grundrisses (PARTS) und führt die Schubfächer; das Regal führt ShopController
 ## auf denselben Teilen. Gemalt wird nichts: unsichtbare Knöpfe tragen den Klick, den Körper
 ## (SecretShopBody, ShopPlaceBody) stellt scene_root. Gebucht wird ausschließlich über GameRun.
@@ -101,7 +101,7 @@ const STATE_SOLD := "verkauft"
 const STATE_EMPTY := "leer"
 const EMPTY_NAME := "— — —"
 const HELD_NAME := "ETAPPE LÄUFT"
-const BOSS_NAME := "NACH BOSS 1"
+const VAULT_NAME := "NACH ETAPPE 1"
 const SOLD_NAME := "VERKAUFT"
 const IDLE_TITLE := "LADEN"
 
@@ -234,7 +234,7 @@ func offer_at(i: int) -> Dictionary:
 func bay_state(i: int) -> Dictionary:
 	var offer := offer_at(i)
 	if run != null and i >= run.secret_bays():
-		return {"kind": "", "item": null, "name": BOSS_NAME, "price": "", "state": STATE_EMPTY,
+		return {"kind": "", "item": null, "name": VAULT_NAME, "price": "", "state": STATE_EMPTY,
 			"open": false, "sealed": true}
 	if closed():
 		return {"kind": "", "item": null, "name": HELD_NAME, "price": "", "state": STATE_EMPTY,

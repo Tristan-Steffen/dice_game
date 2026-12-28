@@ -111,22 +111,18 @@ func show_game_over(state: Dictionary, best_hand := 0.0) -> void:
 	game_over_heading.text = LOST_HEADING
 	game_over_heading.modulate = LOSS
 	game_over_result.text = StageText.lost_text(String(state.get("lost_reason", "")))
-	game_over_round.text = "%s · %s · beste Hand %s" % [StageText.header(state),
-		_bosses_text(int(state.get("bosses_beaten", 0))), StageText.points(best_hand)]
+	game_over_round.text = "%s · beste Hand %s" % [StageText.header(state), StageText.points(best_hand)]
 	endless_button.visible = false
 	_end_run()
 
 ## Die letzte Etappe ist gewonnen: das eigene Ende, wie die Niederlage die neue Heimat.
-func show_run_won(bosses: int, best_hand: float) -> void:
+func show_run_won(best_hand: float) -> void:
 	game_over_heading.text = WON_HEADING
 	game_over_heading.modulate = CasinoStyle.GOLD
 	game_over_result.text = "Alle %d Etappen gewonnen" % GameRun.STAGE_COUNT
-	game_over_round.text = "%s · beste Hand %s" % [_bosses_text(bosses), StageText.points(best_hand)]
+	game_over_round.text = "beste Hand %s" % StageText.points(best_hand)
 	endless_button.visible = true
 	_end_run()
-
-static func _bosses_text(count: int) -> String:
-	return "1 Boss besiegt" if count == 1 else "%d Bosse besiegt" % count
 
 func _end_run() -> void:
 	set_resumable(false)

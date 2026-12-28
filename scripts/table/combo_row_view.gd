@@ -349,7 +349,7 @@ func set_glow(key: String, value: float) -> void:
 func glow(key: String) -> float:
 	return float(_entry(key).get("glow", 0.0))
 
-## Boss-Drossel: diese Kombination wertet die Runde nicht. Die Module der Reihe wirken weiter,
+## Drossel: diese Kombination wertet die Runde nicht. Die Module der Reihe wirken weiter,
 ## solange noch eine Zeile lebt.
 func set_throttled(key: String, on: bool) -> void:
 	var entry := _entry(key)

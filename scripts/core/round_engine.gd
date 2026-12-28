@@ -1,13 +1,13 @@
 class_name RoundEngine
 extends RefCounted
 
-## Die Regeln einer Etappe ohne Tisch: Wurf, Neuwurf, Fumble, Nehmen, Zuteilen, Bosskampf, Etappenende.
+## Die Regeln einer Etappe ohne Tisch: Wurf, Neuwurf, Fumble, Nehmen, Zuteilen, Etappenende.
 ## Das Vorbild für scene_root: wer hier eine Buchung ändert, ändert sie dort. Der Wurf ist ein
 ## Zufalls-Index je Würfel.
 ##
-## Ablauf: begin_stage → je Hand choose_block → throw (beliebig oft) → take → assign(Balken), solange
-## run.pending_points stehen → irgendwann call_bosses → je Hand choose_block → throw → take(slots, boss)
-## → finish (Etappenende) → take_pot → Laden.
+## Ablauf: begin_stage → je Hand choose_block → throw (beliebig oft) → take(slots, bar), danach choose_rule, wenn
+## run.rule_choice() einen Balken nennt → mit der letzten Hand oder finish_stage() endet die Etappe → finish → take_pot →
+## Laden.
 ##
 ## Expansions (geparkt): Etappenbeginn bucht das Rig (run.rig_round_begin), danach Ansage (run.announce)
 ## solange run.call_pending(). Hand: run.begin_hand() → run.note_throw(pit) → Fumble-Prüfung → Anker,
@@ -119,15 +119,13 @@ func begin_stage() -> bool:
 func choose_block(k: int) -> bool:
 	return run.choose_block(k)
 
-## Die wartenden Punkte der letzten Hand gehen ganz an Balken i. Beleg von GameRun.assign_points.
-func assign(i: int) -> Dictionary:
-	var receipt := run.assign_points(i)
-	_note_assignment(receipt)
-	return receipt
+## Die neue Regel der voll gewordenen Seite; false = nicht erlaubt.
+func choose_rule(bar: int, k: int) -> bool:
+	return run.choose_rule(bar, k) != null
 
-## Alle wartenden Bosse kommen; endgültig.
-func call_bosses() -> bool:
-	return run.call_bosses()
+## BEENDEN mit gesichertem Ziel; danach finish().
+func finish_stage() -> bool:
+	return not run.finish_stage().is_empty()
 
 func _note_assignment(receipt: Dictionary) -> void:
 	if receipt.is_empty():
@@ -318,9 +316,6 @@ func _on_farkle(_forgivable: bool, cause: String) -> Dictionary:
 	hand_note = ""
 	farkled = true
 	last_fumble = resolved
-	var lost := int(last_fumble["charm_loss"])
-	if lost >= 0:
-		run.destroy_charm(lost)
 	momentum_streak = 0
 	first_hand_after_farkle = true
 	for receipt: Dictionary in last_fumble["eased"]:
@@ -398,32 +393,55 @@ func _discard_pit() -> void:
 func best_selection() -> Array[int]:
 	return _combination_in(visible_slots())["participating"]
 
-## Kombination und Punkte einer Auswahl, ohne zu buchen. boss = gewertet mit SEINER Kondition: so
-## steht an jedem Boss-Balken sein eigener Wert (run.preview_assign(boss, total) rechnet weiter).
-func preview(slots: Array[int], boss := -1) -> Dictionary:
+## Kombination und Punkte einer Auswahl, ohne zu buchen. bar = gewertet unter SEINEN Regeln (run.preview_assign(bar,
+## total, facts) rechnet weiter): {key, slots, total, breakdown, free_total (ohne die Regeln), broken (ids gebrochener
+## Bedingungen, dann total 0), hidden (liegende Plätze, die dort nicht zählen), facts}.
+func preview(slots: Array[int], bar := -1) -> Dictionary:
 	var saved := selected.duplicate()
 	for i in SLOT_COUNT:
 		selected[i] = lying[i] and slots.has(i)
 	var out := {}
 	var hand_slots := _hand_slots()
 	if not hand_slots.is_empty():
-		var ids := run.charm_ids()
-		var materials := rolled_materials()
-		var sel_values: Array[int] = []
-		var sel_materials: Array[String] = []
-		for s in hand_slots:
-			sel_values.append(values[s])
-			sel_materials.append(materials[s])
-		var ctx := score_ctx_for(hand_slots)
-		ctx.merge(run.boss_score_ctx(boss), true)
-		var hand := DiceScoring.best_hand(sel_values, ids, run.first_hand(), sel_materials, run.scoring_parts(), ctx)
-		var key := String(hand["key"])
-		out = {"key": key, "slots": hand_slots, "total": 0.0}
-		if key != DiceScoring.NO_HAND:
-			var breakdown := ScoreBreakdown.build(key, sel_values, ids, run.first_hand(), sel_materials, run.scoring_parts(), ctx)
-			out["total"] = float(breakdown["total"])
-			out["breakdown"] = breakdown
+		var free := _score(hand_slots, bar, false)
+		var ruled := free
+		var facts := run.hand_facts(_scoring_slots().size())
+		var broken: Array[String] = []
+		if bar >= 0 and not (run.stage.bars[bar]["rules"] as Array).is_empty():
+			for rule in run.stage.broken(bar, facts):
+				broken.append(rule.id)
+			ruled = _score(hand_slots, bar, true) if broken.is_empty() else {"key": DiceScoring.NO_HAND, "total": 0.0}
+		out = ruled.duplicate()
+		facts["combo"] = "" if out["key"] == DiceScoring.NO_HAND else out["key"]
+		out.merge({"slots": hand_slots, "free_total": free["total"], "broken": broken, "hidden": hidden_slots(bar),
+			"facts": facts})
 	selected.assign(saved)
+	return out
+
+## Liegende Würfel, die an diesem Balken gerade nicht zählen.
+func hidden_slots(bar: int) -> Array[int]:
+	var ctx := run.bar_score_ctx(bar)
+	var shown := shown_pit_values()
+	var legal := DiceScoring.legal_indices(shown, ctx)
+	return visible_slots().filter(func(slot: int) -> bool: return not legal.has(slot))
+
+func _score(hand_slots: Array[int], bar: int, rules: bool) -> Dictionary:
+	var ids := run.charm_ids()
+	var materials := rolled_materials()
+	var sel_values: Array[int] = []
+	var sel_materials: Array[String] = []
+	for s in hand_slots:
+		sel_values.append(values[s])
+		sel_materials.append(materials[s])
+	var ctx := score_ctx_for(hand_slots)
+	ctx.merge(run.bar_score_ctx(bar, rules), true)
+	var first := run.first_hand(bar)
+	var hand := DiceScoring.best_hand(sel_values, ids, first, sel_materials, run.scoring_parts(), ctx)
+	var out := {"key": String(hand["key"]), "total": 0.0}
+	if out["key"] != DiceScoring.NO_HAND:
+		var breakdown := ScoreBreakdown.build(out["key"], sel_values, ids, first, sel_materials, run.scoring_parts(), ctx)
+		out["total"] = float(breakdown["total"])
+		out["breakdown"] = breakdown
 	return out
 
 func visible_slots() -> Array[int]:
@@ -501,28 +519,23 @@ func _combination_in(slots: Array[int]) -> Dictionary:
 
 # --- Nehmen ----------------------------------------------------------------------
 
-## Wem die nächste Hand im Kampf gehört, wenn niemand gefragt werden muß (-1 = der Spieler wählt).
-func only_boss() -> int:
-	var standing := run.stage.targets() if run.in_fight() else [] as Array[int]
-	return standing[0] if standing.size() == 1 else -1
-
-## NEHMEN: wertet die Auswahl und bucht die Hand. Balken: danach warten die Punkte auf assign, außer nur
-## einer ist offen. Kampf: boss nennt den Boss (nur bei EINEM stehenden entbehrlich), gewertet wird mit
-## seiner Kondition; wertet die Hand für ihn nicht, bekommt er 0. Ergebnis {key, total, breakdown, slots,
-## gems, booking (GameRun.book_hand)}; leer, wenn die Auswahl nichts wertet oder der Boss fehlt.
-func take(slots: Array[int], boss := -1) -> Dictionary:
-	if not has_rolled or stage_over():
+## NEHMEN: wertet die Auswahl unter den Regeln von Balken bar und bucht sie dort; bricht sie eine Bedingung oder
+## bleibt keine Kombination, ist sie 0 wert. {key, total, breakdown, slots, booking (GameRun.book_hand)}; leer, wenn die
+## Auswahl auch ohne Regeln nichts wertet oder der Balken nicht nehmen darf.
+func take(slots: Array[int], bar: int) -> Dictionary:
+	if not has_rolled or stage_over() or not run.stage.can_take(bar):
 		return {}
-	if run.in_fight():
-		boss = only_boss() if boss < 0 else boss
-		if not run.stage.can_take(boss):
-			return {}
 	for i in SLOT_COUNT:
 		selected[i] = lying[i] and slots.has(i)
 	_line_up()
 	if not _hand_scores():
 		return {}
 	var hand_slots := _hand_slots()
+	var facts := run.hand_facts(_scoring_slots().size())
+	if not run.stage.broken(bar, facts).is_empty():
+		return _take_nothing(hand_slots, bar, facts)
+	var first := run.first_hand(bar)
+	var under_rule := run.under_rule(bar)
 	var ids := run.charm_ids()
 	var materials := rolled_materials()
 	var sel_values: Array[int] = []
@@ -531,11 +544,11 @@ func take(slots: Array[int], boss := -1) -> Dictionary:
 		sel_values.append(values[s])
 		sel_materials.append(materials[s])
 	var sel_ctx := score_ctx_for(hand_slots)
-	sel_ctx.merge(run.boss_score_ctx(boss), true)
-	var hand := DiceScoring.best_hand(sel_values, ids, run.first_hand(), sel_materials, run.scoring_parts(), sel_ctx)
+	sel_ctx.merge(run.bar_score_ctx(bar), true)
+	var hand := DiceScoring.best_hand(sel_values, ids, first, sel_materials, run.scoring_parts(), sel_ctx)
 	var key := String(hand["key"])
 	if key == DiceScoring.NO_HAND:
-		return _take_nothing(hand_slots, boss)
+		return _take_nothing(hand_slots, bar, facts)
 	var plan := run.roll_hand_chance(key, sel_values, sel_materials, sel_ctx)
 	if not plan.is_empty():
 		sel_ctx[DiceScoring.CTX_RIG_PLAN] = plan
@@ -543,7 +556,7 @@ func take(slots: Array[int], boss := -1) -> Dictionary:
 	var sel_participating: Array[int] = sel_shape["participating"]
 	var sel_scored: Array[int] = sel_shape["scored"]
 	var sel_order: Array[int] = sel_shape["order"]
-	var breakdown := ScoreBreakdown.build(key, sel_values, ids, run.first_hand(), sel_materials, run.scoring_parts(), sel_ctx)
+	var breakdown := ScoreBreakdown.build(key, sel_values, ids, first, sel_materials, run.scoring_parts(), sel_ctx)
 	var sel_defs: Array[DieDefinition] = []
 	var sel_faces: Array[int] = []
 	for s in hand_slots:
@@ -552,8 +565,8 @@ func take(slots: Array[int], boss := -1) -> Dictionary:
 	ScoreBreakdown.attach_activation_money(breakdown, MaterialEffects.plan_activation_money(
 		sel_defs, sel_faces, sel_materials, sel_scored, ids,
 		int(sel_shape["echo_slot"]), DiceScoring.counted_essences(sel_ctx, sel_order, ids), sel_order,
-		run.in_fight(), run.block_mark(GameRun.MARK_HANDS), sel_participating, run.scoring_chip(key), breakdown.get("rig", {}),
-		0, run.first_hand()))
+		under_rule, run.block_mark(GameRun.MARK_HANDS), sel_participating, run.scoring_chip(key), breakdown.get("rig", {}),
+		0, first))
 	remap_breakdown_to_slots(breakdown, hand_slots)
 	var scored_slots: Array[int] = []
 	for p in sel_scored:
@@ -563,7 +576,6 @@ func take(slots: Array[int], boss := -1) -> Dictionary:
 	run.book_part_energy(key)
 	var opening := hands_taken == 0
 	_book_take_ceremony(breakdown, key)
-	var gems := run.pay_hand_gems(float(breakdown["total"]), null, hand_slots.size())
 	best_hand_score = maxf(best_hand_score, float(breakdown["total"]))
 	var participating: Array[int] = scored_slots.duplicate()
 	var combination: Array[int] = []
@@ -577,9 +589,9 @@ func take(slots: Array[int], boss := -1) -> Dictionary:
 	var report := MaterialEffects.apply_take_effects(active, faces, materials, participating,
 		ids, echo_slot, EssenceEffects.effective_sets(_slot_essences(), take_order,
 			EssenceEffects.borrows_whole_hand(ids)), take_order,
-		run.in_fight(), visible_slots(),
+		under_rule, visible_slots(),
 		run.block_mark(GameRun.MARK_HANDS), run.block_mark(GameRun.MARK_BARE), discarded, combination,
-		0, take_parts, breakdown.get("rig", {}), run.first_hand())
+		0, take_parts, breakdown.get("rig", {}), first)
 	run.note_bare_dice(report.bare_dice)
 	run.note_phosphor_stores(active, breakdown)
 	run.note_hand_counters(breakdown)
@@ -606,21 +618,20 @@ func take(slots: Array[int], boss := -1) -> Dictionary:
 	pendulum_acc = maxi(0, pendulum_acc - SLOT_COUNT)
 	full_reroll_stacks = 0
 	_discard_pit()
-	var booking := run.book_hand(float(breakdown["total"]), key, boss)
+	var booking := run.book_hand(float(breakdown["total"]), key, bar, facts)
 	_note_assignment(booking["assignment"])
 	_start_new_hand()
 	return {"key": key, "total": float(breakdown["total"]), "breakdown": breakdown, "slots": hand_slots,
-		"gems": gems, "booking": booking}
+		"booking": booking}
 
-## Die Hand wertet für diesen Boss nicht: sie ist verbraucht und bringt ihm 0.
-func _take_nothing(hand_slots: Array[int], boss: int) -> Dictionary:
-	var gems := run.pay_hand_gems(0.0, null, hand_slots.size())
+## Die Hand wertet an diesem Balken nicht: sie ist verbraucht und bringt ihm 0.
+func _take_nothing(hand_slots: Array[int], bar: int, facts: Dictionary) -> Dictionary:
 	_discard_pit()
-	var booking := run.book_hand(0.0, "", boss)
+	var booking := run.book_hand(0.0, "", bar, facts)
 	_note_assignment(booking["assignment"])
 	_start_new_hand()
 	return {"key": DiceScoring.NO_HAND, "total": 0.0, "breakdown": {}, "slots": hand_slots,
-		"gems": gems, "booking": booking}
+		"booking": booking}
 
 ## Was _play_take_animation bucht, in Schritt-Reihenfolge: je Würfel-Schritt Straßenmusiker
 ## und Zündungs-Geld; je Charm-Schritt Schutzgeld, Rampenlicht, Trinkgeld.
@@ -767,9 +778,9 @@ func side_bet_stats() -> Dictionary:
 func take_pot() -> Dictionary:
 	return run.take_pot()
 
-## Etappenende vor dem Laden: Wetten, Füllhorn, Charms des Etappenendes. Die Boss-Löhne hat GameRun beim
-## letzten Boss schon gebucht (run.last_win), Beute und Gewinne warten auf take_pot. Der Zinsgroschen zinst
-## das Geld VOR den Boss-Löhnen. {} = die Etappe läuft noch oder ist schon abgerechnet.
+## Etappenende vor dem Laden: Wetten und Charms des Etappenendes; die Beute wartet auf take_pot. Der Zinsgroschen
+## zinst das Geld in der Kasse, bevor irgendetwas hier zahlt.
+## {} = die Etappe läuft noch oder ist schon abgerechnet.
 func finish() -> Dictionary:
 	if _finished or not stage_over():
 		return {}
@@ -783,14 +794,13 @@ func finish() -> Dictionary:
 		stats["cleared"] = true
 		run.resolve_side_bets(stats)
 	var ids := run.charm_ids()
-	run.apply_encore(run.stage.full_bars())
 	last_rig_income = run.round_end_rig_income()
-	_book_stage_end_charms(ids, int(run.last_win.get("money_before", run.money)))
+	_book_stage_end_charms(ids, money_before)
 	if ids.has(Charm.OLD_PENNY):
 		run.old_penny_payouts += 1
 	var cleared_income := run.round_cleared_income()
 	return {"won": true, "win": run.last_win, "money": run.money - money_before, "energy": run.energy - energy_before,
-		"pot_prizes": run.pot_prizes.duplicate(), "run_won": run.victory_pending(), "cleared_income": cleared_income}
+		"run_won": run.victory_pending(), "cleared_income": cleared_income}
 
 ## _play_round_end_charm_ceremony: strikt in Dock-Reihenfolge, Beträge einmal vorab.
 func _book_stage_end_charms(ids: Array[String], penny_basis: int) -> void:
@@ -907,7 +917,7 @@ func score_ctx() -> Dictionary:
 		DiceScoring.CTX_MATERIAL_LEVELS: _material_levels(),
 		DiceScoring.CTX_ESSENCES: _slot_essences(),
 		DiceScoring.CTX_EQUAL_FACES: equal_face_values(slot_defs, SLOT_COUNT),
-		DiceScoring.CTX_BOSS: run.in_fight(),
+		DiceScoring.CTX_UNDER_RULE: false,
 		DiceScoring.CTX_PHOSPHOR_STORE: _phosphor_stores(),
 		DiceScoring.CTX_PHOSPHOR_MULT: _phosphor_mults(),
 		DiceScoring.CTX_BLOCK_TRIGGERS: run.block_mark(GameRun.MARK_TRIGGERS),

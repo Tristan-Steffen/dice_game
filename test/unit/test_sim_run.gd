@@ -23,15 +23,16 @@ func test_a_seeded_run_plays_the_same_twice() -> void:
 	assert_eq(int(stage["round"]), 1)
 	assert_lte(int(stage["hands"]) + int(stage["fumbles"]), GameRun.USES_PER_BLOCK * 5 + 1)
 
-func test_the_greedy_bot_fills_a_bar_and_calls() -> void:
+func test_the_greedy_bot_fills_the_centre() -> void:
 	var line := _play(BotGierig.new(), 3, 1)
 	var stage: Dictionary = line["rounds"][0]
-	assert_gt(int(stage["stages"]), 0, "ein voller Balken")
-	assert_true(stage.has("called_with"), "gerufen")
-	assert_gt(stage["fights"].size(), 0)
+	assert_gt(int(stage["stages"]), 0, "ein voller Durchgang")
+	assert_gt(int(stage["centre_runs"]), 0)
+	assert_gt(int(stage["dep"].get("loot", 0)), 0, "die Mitte zahlt Beute")
 	assert_false(line["score_share"].is_empty())
 
 func test_a_ban_keeps_its_condition_out() -> void:
-	var banned := ["condition:%s" % DealClause.ALL_IN, "condition:%s" % DealClause.PENALTY_FEE]
+	var banned := ["condition:%s" % BarRule.NARROW, "condition:%s" % BarRule.SWIFT]
 	assert_true(SimBan.invalid_entries(banned).is_empty())
 	assert_eq(_play(BotZufall.new(), 5, 1, banned)["ban_leaks"], [])
+	assert_eq(_play(BotGierig.new(), 3, 1, banned)["ban_leaks"], [])

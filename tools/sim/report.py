@@ -17,8 +17,8 @@ KIND_ORDER = ["expansion", "firmware", "patch", "condition", "station", "charm",
               "card", "card_pack", "soul_pack", "module_pack", "secret", "pot_card", "press"]
 KIND_TITLES = {
     "charm": "Charms", "soul": "Souls (soul cards)", "module": "Modules",
-    "condition": "Boss conditions", "expansion": "Expansions", "firmware": "Firmware (boss 4)",
-    "patch": "Patches (id:rarity)", "station": "Stations (coin)", "pot_card": "Stamps from the pot",
+    "condition": "Bar rules", "expansion": "Expansions", "firmware": "Firmware (stage 4)",
+    "patch": "Patches (id:rarity)", "station": "Stations (coin)", "pot_card": "Stamps from the loot",
     "card": "Cards (by type:size)", "card_pack": "Card packs",
     "soul_pack": "Soul packs", "module_pack": "Module packs", "secret": "Black market offers",
     "press": "Workshop presses (cards per press)",
@@ -52,13 +52,13 @@ def group_key(run):
 
 def first_expansion(run):
     for e in run.get("expansions", []):
-        if e.get("how") == "boss":
+        if e.get("how") == "stage":
             return e["id"]
     return None
 
 
 def economy(runs):
-    """Kennzahlen der Eichung (docs/balance_topf_expansions.md): Bosse, Enden, Fumbles, Topf, Energie."""
+    """Kennzahlen der Eichung (docs/balance_topf_expansions.md): Etappen, Enden, Fumbles, Beute, Energie."""
     n = len(runs)
     out = {"n": n}
     if not n:
@@ -67,56 +67,41 @@ def economy(runs):
     out["ends"] = dict(ends)
     out["won"] = ends.get("won", 0) / n
     out["errors"] = ends.get("error", 0)
-    bosses = [int(r.get("bosses", 0)) for r in runs]
-    out["boss_ge"] = [sum(b >= k for b in bosses) / n for k in range(1, 6)]
-    out["bosses_mean"] = mean(bosses)
+    stages = [int(r.get("stages_won", 0)) for r in runs]
+    out["stages_ge"] = [sum(b >= k for b in stages) / n for k in range(1, 7)]
+    out["stages_won_mean"] = mean(stages)
     out["reached_mean"] = mean([int(r.get("reached_round", 0)) for r in runs])
     normal = [x for r in runs for x in r.get("rounds", [])]
-    fights = [f for x in normal for f in x.get("fights", [])]
     blocks = sum(int(x["hands"]) + int(x["fumbles"]) for x in normal)
     out["fumble_rate"] = sum(int(x["fumbles"]) for x in normal) / blocks if blocks else 0
-    out["boss_tries"] = len(fights)
-    out["boss_lost"] = sum(not f["beaten"] for f in fights)
     out["stage_tries"] = len(normal)
     out["stage_lost"] = sum(not x.get("won") for x in normal)
     allr = [x for r in runs for x in r.get("rounds", [])]
     nr = max(1, len(allr))
-    wares = ("money", "energy", "coin", "goods")
-    out["gems_in_round"] = {k: sum(float(x.get("dep", {}).get(k, 0)) for x in allr) / nr for k in wares}
-    out["shattered_round"] = {k: sum(float(x.get("shattered", {}).get(k, 0)) for x in allr) / nr for k in wares}
+    wares = ("money", "energy", "goods")
+    out["loot_in_round"] = sum(float(x.get("dep", {}).get("loot", 0)) for x in allr) / nr
+    out["shattered_round"] = sum(float(x.get("shattered", {}).get("loot", 0)) for x in allr) / nr
     pieces = {k: sum(float((x.get("pot") or {}).get("pieces", {}).get(k, 0)) for x in allr) for k in wares}
-    pieces["coin"] = sum(float((x.get("pot") or {}).get("coins", 0)) for x in allr)
     out["pot_money_round"] = pieces["money"] / nr
     out["pot_energy_20"] = pieces["energy"] / nr * 20
-    out["pot_coins_20"] = pieces["coin"] / nr * 20
     out["pot_goods_20"] = pieces["goods"] / nr * 20
     takes = [x["pot"] for x in allr if (x.get("pot") or {}).get("take")]
-    out["take_gems"] = mean([float(d.get("gems", 0)) for d in takes]) or 0
-    draws = Counter()
-    for x in allr:
-        for k, v in x.get("dep", {}).items():
-            draws[k] += v
-    out["draw_share"] = {k: v / max(1, sum(draws.values())) for k, v in draws.items()}
+    out["take_loot"] = mean([float(d.get("loot", 0)) for d in takes]) or 0
     out["cash_money_round"] = sum(float(x.get("money", {}).get("pot", 0)) for x in allr) / nr
-    out["stages_mean"] = mean([int(x["stages"]) for x in normal]) if normal else 0
+    out["runs_mean"] = mean([int(x["stages"]) for x in normal]) if normal else 0
+    out["centre_mean"] = mean([int(x.get("centre_runs", 0)) for x in normal]) if normal else 0
     out["income_round"] = {k: sum(float(x.get("money", {}).get(k, 0)) for x in allr) / nr
                            for k in ("hands", "round", "pot")}
     out["energy_round"] = {k: sum(float(x.get("energy", {}).get(k, 0)) for x in allr) / nr
                            for k in ("hands", "round", "pot", "workshop")}
     out["secret_per_leg"] = sum(float(x.get("secret_buys", 0)) for x in allr) / nr
     out["patches_run"] = mean([sum(len(x.get("patches", [])) for x in r.get("rounds", [])) for r in runs])
-    cond = defaultdict(lambda: [0, 0])
-    for f in fights:
-        c = cond[f.get("clause") or "?"]
-        c[0] += 1
-        c[1] += not f["beaten"]
-    out["conditions"] = {k: (v[0], v[1] / v[0]) for k, v in cond.items()}
     by_exp = defaultdict(list)
     for r in runs:
         e = first_expansion(r)
         if e:
             by_exp[e].append(r)
-    out["by_first_expansion"] = {k: (len(v), mean([int(r.get("bosses", 0)) for r in v]),
+    out["by_first_expansion"] = {k: (len(v), mean([int(r.get("stages_won", 0)) for r in v]),
                                       sum(r.get("ended") == "won" for r in v) / len(v))
                                  for k, v in by_exp.items()}
     return out
@@ -127,22 +112,19 @@ def text_summary(name, runs):
     if not e["n"]:
         return f"== {name}: keine Läufe"
     lines = [f"== {name}: n={e['n']} Fehler={e['errors']} Enden={e['ends']}",
-             f"  gewonnen {e['won']:.0%} · Bosse ≥1..5: " + " ".join(f"{p:.0%}" for p in e["boss_ge"])
-             + f" · Bosse Ø {e['bosses_mean']:.2f} · Etappe Ø {e['reached_mean']:.1f}",
-             f"  Boss verloren {e['boss_lost']}/{e['boss_tries']} · Etappe verloren {e['stage_lost']}/{e['stage_tries']}"
-             f" · Fumble je Hand {e['fumble_rate']:.1%} · Balken Ø {e['stages_mean']:.2f}",
-             f"  Topf je Etappe: ${e['pot_money_round']:.1f} als Geld-Stücke (Geld gesamt ${e['cash_money_round']:.1f})"
-             f" · je 20 Etappen ⚡{e['pot_energy_20']:.1f} Münzen {e['pot_coins_20']:.1f} Waren {e['pot_goods_20']:.1f}",
-             "  Gems je Etappe ein " + " ".join(f"{k} {v:.1f}" for k, v in e["gems_in_round"].items())
-             + " · zerstört " + " ".join(f"{k} {v:.1f}" for k, v in e["shattered_round"].items()),
-             f"  Topf beim Nehmen: Gems Ø {e['take_gems']:.0f}",
-             "  Gem-Anteile " + " ".join(f"{k} {v:.0%}" for k, v in sorted(e["draw_share"].items())),
+             f"  gewonnen {e['won']:.0%} · Etappen ≥1..6: " + " ".join(f"{p:.0%}" for p in e["stages_ge"])
+             + f" · gewonnene Ø {e['stages_won_mean']:.2f} · Etappe Ø {e['reached_mean']:.1f}",
+             f"  Etappe verloren {e['stage_lost']}/{e['stage_tries']}"
+             f" · Fumble je Hand {e['fumble_rate']:.1%} · Durchgänge Ø {e['runs_mean']:.2f}, Mitte Ø {e['centre_mean']:.2f}",
+             f"  Beute je Etappe: ${e['pot_money_round']:.1f} als Geld-Stücke (Geld gesamt ${e['cash_money_round']:.1f})"
+             f" · je 20 Etappen ⚡{e['pot_energy_20']:.1f} Waren {e['pot_goods_20']:.1f}",
+             f"  Stücke je Etappe: ein {e['loot_in_round']:.1f} · zerstört {e['shattered_round']:.1f}"
+             f" · beim Nehmen Ø {e['take_loot']:.1f}",
              "  Geld je Etappe " + " ".join(f"{k} {v:.1f}" for k, v in e["income_round"].items())
              + " · Energie je Etappe " + " ".join(f"{k} {v:.2f}" for k, v in e["energy_round"].items())
-             + f" · Schwarzmarkt je Etappe {e['secret_per_leg']:.2f} · Patches/Lauf {e['patches_run']:.1f}",
-             "  Konditionen (n, verloren) " + " ".join(f"{k} {v[0]}/{v[1]:.0%}" for k, v in sorted(e["conditions"].items()))]
+             + f" · Schwarzmarkt je Etappe {e['secret_per_leg']:.2f} · Patches/Lauf {e['patches_run']:.1f}"]
     if e["by_first_expansion"]:
-        lines.append("  erste Expansion (n, Bosse Ø, gewonnen) " + " ".join(
+        lines.append("  erste Expansion (n, Etappen Ø, gewonnen) " + " ".join(
             f"{k} {v[0]}/{v[1]:.2f}/{v[2]:.0%}" for k, v in sorted(e["by_first_expansion"].items())))
     return "\n".join(lines)
 
@@ -413,7 +395,7 @@ drum slots) have no pick rate.</li>
 <li><b>Reach with / without</b> = mean last cleared stage of the runs that took it at any time vs.
 the runs that never did. This is <b>correlation, not cause</b>, and it is biased by survivorship:
 a run that lives longer sees more shops and owns more, and things that only lie out late
-(rare charms, boss souls) look strong simply because only long runs meet them.</li>
+(rare charms, black market goods) look strong simply because only long runs meet them.</li>
 <li>The <b>landmark columns</b> soften that: among runs that played stage 1 (resp. 3), those that took
 the thing <i>by</i> that stage vs. those that had not — and how many of each went on to clear
 stage 3 (resp. 6).</li>
@@ -429,8 +411,8 @@ that looks striking here.</li>
 <li><b>gierig</b> (greedy) values only the <i>immediate</i> hand score (an estimate of the best hand
 from sample throws with the current charms and modules). Economy charms (money, energy,
 late or conditional hands) are worth 0 to it and therefore look unused or weak.</li>
-<li><b>gierig</b> fills one bar after the other and calls as late as its estimate of the fight allows;
-clause figures say more about the bot than about the clause.</li>
+<li><b>gierig</b> fills the side bars only while its estimate still reaches the goal of the centre;
+rule figures say more about the bot than about the rule.</li>
 <li><b>gierig</b> buys packs cheapest first while money lasts and plugs modules into its most-taken
 combination.</li>
 <li><b>zufall</b> (random) answers every question uniformly among the legal answers; it dies early
@@ -488,7 +470,7 @@ def ablation_block(path):
             "difference banned − baseline of the reached stage (± 95% interval, normal approx.). "
             "‘changed’ = seeds whose run differs from the baseline at all.</p>"
             "<table class='sortable'><thead><tr><th>Ban</th><th>n</th><th>changed</th><th>Baseline mean</th>"
-            "<th>Banned mean</th><th>Δ reach</th><th>≥ 1 boss beaten</th><th>≥ 3 bosses beaten</th></tr></thead>"
+            "<th>Banned mean</th><th>Δ reach</th><th>≥ 1 stage won</th><th>≥ 3 stages won</th></tr></thead>"
             f"<tbody>{rows}</tbody></table>")
 
 

@@ -13,15 +13,15 @@ func test_the_shown_piece_is_the_booked_piece() -> void:
 	var checked := 0
 	for i in 40:
 		var run := GameRun.new_run()
-		run.pot.gems[1000] = 3
-		run.pot.add_loot(PotPrize.money_piece(Pack.RARITY_RARE))
+		for tier in [Pack.RARITY_COMMON, Pack.RARITY_RARE, Pack.RARITY_LEGENDARY]:
+			run.pot.add_loot(PotPrize.money_piece(tier))
 		var rng := RandomNumberGenerator.new()
 		rng.seed = i
 		for bet in SideBet.roll_offers(3, 10, 400, run, rng):
 			var shown := bet.prize
 			var label := bet.reward_label()
 			assert_ne(label, "")
-			assert_true(run.place_side_bet(bet, rng), "jedes ausgelegte Angebot ist bezahlbar")
+			assert_true(run.place_side_bet(bet), "jedes ausgelegte Angebot ist bezahlbar")
 			bet.condition = SideBet.Condition.NO_FARKLE
 			bet.clean = false
 			var lying := run.pot.loot.size()

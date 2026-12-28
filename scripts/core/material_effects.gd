@@ -91,8 +91,8 @@ class TakeReport:
 ## Zauberkarte, die nur die Kombinationswürfel meint. chip_parts/combo_head/
 ## combo_tail: die Steckplätze der Kombination und Kopf/Schluss ihrer Würfel in der
 ## Zählreihe (Relais, Endstufe) - JEDER Aufrufer reicht sie mit.
-static func die_trigger_count(i: int, charm_ids: Array[String], echo_slot: int = -1, essence_ids: Array[String] = [], is_boss: bool = false, extra: int = 0, scored_count: int = 0, tail_slot: int = -1, is_first_hand: bool = false, in_combination: bool = false, chip_parts: Array = [], combo_head: int = -1, combo_tail: int = -1) -> int:
-	var count := EssenceEffects.activation_factor_of(essence_ids, charm_ids, is_boss)
+static func die_trigger_count(i: int, charm_ids: Array[String], echo_slot: int = -1, essence_ids: Array[String] = [], under_rule: bool = false, extra: int = 0, scored_count: int = 0, tail_slot: int = -1, is_first_hand: bool = false, in_combination: bool = false, chip_parts: Array = [], combo_head: int = -1, combo_tail: int = -1) -> int:
+	var count := EssenceEffects.activation_factor_of(essence_ids, charm_ids, under_rule)
 	if i == echo_slot:
 		count += CharmEffects.echo_retriggers(charm_ids)
 	if i == tail_slot:
@@ -110,8 +110,8 @@ static func face_trigger_count(value: int, charm_ids: Array[String], extra: int 
 
 ## Zündungen der oberen Seite insgesamt: die beiden Achsen MULTIPLIZIEREN sich.
 ## Eine Quelle für Wertung, Schrittliste und Nehmen-Effekte.
-static func total_trigger_count(i: int, charm_ids: Array[String], value: int = 0, echo_slot: int = -1, essence_ids: Array[String] = [], is_boss: bool = false, die_extra: int = 0, face_extra: int = 0, scored_count: int = 0, tail_slot: int = -1, is_first_hand: bool = false, in_combination: bool = false, chip_parts: Array = [], combo_head: int = -1, combo_tail: int = -1) -> int:
-	return die_trigger_count(i, charm_ids, echo_slot, essence_ids, is_boss, die_extra, scored_count, tail_slot, is_first_hand, in_combination, chip_parts, combo_head, combo_tail) \
+static func total_trigger_count(i: int, charm_ids: Array[String], value: int = 0, echo_slot: int = -1, essence_ids: Array[String] = [], under_rule: bool = false, die_extra: int = 0, face_extra: int = 0, scored_count: int = 0, tail_slot: int = -1, is_first_hand: bool = false, in_combination: bool = false, chip_parts: Array = [], combo_head: int = -1, combo_tail: int = -1) -> int:
+	return die_trigger_count(i, charm_ids, echo_slot, essence_ids, under_rule, die_extra, scored_count, tail_slot, is_first_hand, in_combination, chip_parts, combo_head, combo_tail) \
 		* face_trigger_count(value, charm_ids, face_extra, essence_ids)
 
 ## Härteofen: die AUSZAHLUNG einer Seite der Stufe 3 läuft zweimal - Basis, Mult,
@@ -396,7 +396,7 @@ static func _quartz_at(materials: Array[String], i: int, level: int) -> int:
 ## fragt nach ihr.
 ## chip_parts: die Steckplätze der genommenen Kombination (Relais, Endstufe).
 ## rig: das "rig" der Schrittliste in denselben Slots ({passed, extra}; {} ohne Expansions).
-static func apply_take_effects(defs: Array[DieDefinition], face_indices: Array[int], materials: Array[String], participating: Array[int], charm_ids: Array[String] = [], echo_slot: int = -1, essences: Dictionary = {}, order: Array[int] = [], is_boss: bool = false, lying: Array[int] = [], block_hands: int = 0, block_bare_dice: int = 0, discard_defs: Array[DieDefinition] = [], combination: Array[int] = [], clause_growth: int = 0, chip_parts: Array = [], rig: Dictionary = {}, is_first_hand: bool = true) -> TakeReport:
+static func apply_take_effects(defs: Array[DieDefinition], face_indices: Array[int], materials: Array[String], participating: Array[int], charm_ids: Array[String] = [], echo_slot: int = -1, essences: Dictionary = {}, order: Array[int] = [], under_rule: bool = false, lying: Array[int] = [], block_hands: int = 0, block_bare_dice: int = 0, discard_defs: Array[DieDefinition] = [], combination: Array[int] = [], clause_growth: int = 0, chip_parts: Array = [], rig: Dictionary = {}, is_first_hand: bool = true) -> TakeReport:
 	var combo_slots := participating if combination.is_empty() else combination
 	var ends := ComboPartEffects.combo_ends(_take_order(order, participating), combo_slots)
 	# Die GEZEIGTEN Werte und der Schluss der Reihe: beide Achsen müssen exakt so
@@ -418,7 +418,7 @@ static func apply_take_effects(defs: Array[DieDefinition], face_indices: Array[i
 	# Zündungs-Geld (Goldseiten, Essenz-Geld) zahlt die Zeremonie im Moment JEDER
 	# Zündung - hier steht es nur noch als Summe, damit nichts doppelt bucht.
 	report.activation_money = activation_money_total(plan_activation_money(defs, face_indices,
-		materials, participating, charm_ids, echo_slot, essences, order, is_boss, block_hands, combination, chip_parts, rig,
+		materials, participating, charm_ids, echo_slot, essences, order, under_rule, block_hands, combination, chip_parts, rig,
 		clause_growth, is_first_hand))
 	var passed: Dictionary = rig.get("passed", {})
 	var rig_extra: Dictionary = rig.get("extra", {})
@@ -434,7 +434,7 @@ static func apply_take_effects(defs: Array[DieDefinition], face_indices: Array[i
 		# Retrigger prüft den VERWANDELTEN Wert - wie in der Wertung.
 		var shown: int = charm_values[i] if i < charm_values.size() else 0
 		# Die beiden Achsen, exakt wie DiceScoring sie zählt.
-		var die_triggers := die_trigger_count(i, charm_ids, echo_slot, essence_ids, is_boss,
+		var die_triggers := die_trigger_count(i, charm_ids, echo_slot, essence_ids, under_rule,
 			EssenceEffects.extra_activations(i, order, essences, charm_ids, shown_values, block_hands),
 			participating.size(), tail_slot, is_first_hand, combo_slots.has(i), chip_parts, ends.x, ends.y)
 		var face_triggers := face_trigger_count(shown, charm_ids, int(passed.get(i, 0))
@@ -500,7 +500,7 @@ static func apply_take_effects(defs: Array[DieDefinition], face_indices: Array[i
 ## Parameter wie apply_take_effects. Ergebnis je Slot:
 ##   {"groups": [{"firings": [int], "links": [int]}], "total": int}
 ## EINE Quelle: der Zug meldet die Summe als activation_money und bucht sie nicht.
-static func plan_activation_money(defs: Array[DieDefinition], face_indices: Array[int], materials: Array[String], participating: Array[int], charm_ids: Array[String] = [], echo_slot: int = -1, essences: Dictionary = {}, order: Array[int] = [], is_boss: bool = false, block_hands: int = 0, combination: Array[int] = [], chip_parts: Array = [], rig: Dictionary = {}, clause_growth: int = 0, is_first_hand: bool = true) -> Dictionary:
+static func plan_activation_money(defs: Array[DieDefinition], face_indices: Array[int], materials: Array[String], participating: Array[int], charm_ids: Array[String] = [], echo_slot: int = -1, essences: Dictionary = {}, order: Array[int] = [], under_rule: bool = false, block_hands: int = 0, combination: Array[int] = [], chip_parts: Array = [], rig: Dictionary = {}, clause_growth: int = 0, is_first_hand: bool = true) -> Dictionary:
 	var passed: Dictionary = rig.get("passed", {})
 	var rig_extra: Dictionary = rig.get("extra", {})
 	var combo_slots := participating if combination.is_empty() else combination
@@ -529,7 +529,7 @@ static func plan_activation_money(defs: Array[DieDefinition], face_indices: Arra
 		var essence_ids := EssenceEffects.set_at(essences, i)
 		var shown := CharmEffects.shown_by_charms(defs[i].faces[face], charm_ids)
 		var level := EssenceEffects.boosted_level(face_level(defs[i], face), essence_ids)
-		var die_triggers := die_trigger_count(i, charm_ids, echo_slot, essence_ids, is_boss,
+		var die_triggers := die_trigger_count(i, charm_ids, echo_slot, essence_ids, under_rule,
 			EssenceEffects.extra_activations(i, order, essences, charm_ids, shown_values, block_hands),
 			participating.size(), tail_slot, is_first_hand, combo_slots.has(i), chip_parts, ends.x, ends.y)
 		var face_triggers := face_trigger_count(shown, charm_ids, int(passed.get(i, 0))

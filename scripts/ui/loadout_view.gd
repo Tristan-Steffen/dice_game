@@ -18,7 +18,7 @@ const LIT_BG := Color(0.16, 0.13, 0.08, 0.95)
 const CHARMS_TITLE := "DEINE CHARMS"
 const CHARMS_EMPTY := "Noch kein Charm im Projektor."
 const RIG_TITLE := "DEINE EXPANSIONS"
-const RIG_EMPTY := "Noch keine Expansion. Die erste kommt nach Boss 1."
+const RIG_EMPTY := "Noch keine Expansion. Die erste kommt nach Etappe 1."
 
 var unit_px := 10.0
 ## {title, count, empty, cards: [{name, tag, color, body, lit, rows: [{name, color, effect}]}]}; leer = fort.

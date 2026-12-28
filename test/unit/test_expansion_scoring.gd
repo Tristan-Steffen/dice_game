@@ -74,7 +74,7 @@ func _begin(goal: int) -> void:
 func _open_stage(goal: int) -> void:
 	engine.begin_stage()
 	Drive.strip(run)
-	Drive.set_goal(run, goal * Stage.SECTIONS)
+	Drive.set_goal(run, goal * Stage.GOAL_SECTIONS)
 
 ## Blöcke der Reihe nach, wie sie im Szenario stehen.
 func _next_block() -> void:
@@ -100,9 +100,7 @@ func _throw(keep: Array = [], safe := false) -> Dictionary:
 func _take() -> Dictionary:
 	if not engine.has_rolled or engine.stage_over():
 		return {}
-	var r := engine.take(engine.best_selection())
-	if run.pending_points > 0.0:
-		engine.assign(run.stage.targets()[0])
+	var r := engine.take(engine.best_selection(), Stage.CENTER)
 	log_lines.append(["take", r.get("total", -1), r.get("key", ""), engine.last_take_rig])
 	return r
 
@@ -116,7 +114,7 @@ func _finish() -> void:
 		_take()
 	Drive.win(run)
 	var r := engine.finish()
-	log_lines.append(["finish", r.get("money", 0), engine.last_rig_income, run.hands_left(), r.get("cleared_income", {}), engine.take_pot().get("value", 0)])
+	log_lines.append(["finish", r.get("money", 0), engine.last_rig_income, run.hands_left(), r.get("cleared_income", {}), engine.take_pot().get("money", 0)])
 
 func _observe() -> String:
 	var faces := 0
@@ -125,7 +123,7 @@ func _observe() -> String:
 		for f in 6:
 			faces += d.faces[f]
 		materials.append(d.materials)
-	return str([log_lines, run.money, run.energy, run.stage_points, run.pot.gems, faces, materials,
+	return str([log_lines, run.money, run.energy, run.stage_points, run.pot.loot.size(), faces, materials,
 		run.combo_growth, run.shader_growth, run.shop_price(100), run.credit_limit(), run.pot_payout_pending,
 		run.hands_left(), run.rig.version_charge, run.rig.loop_count, run.rig.training_rounds])
 
@@ -157,9 +155,12 @@ func _sc_backup(setup: Callable) -> String:
 		blocks.append(_block([5, 5, 1, 2, 4, 8]))
 	_new_run(blocks, setup)
 	_begin(40)
-	_hand(2)
-	_throw()
-	_throw([0, 1])
+	_hand(1)
+	for i in 3:
+		run.pot.add_loot(PotPrize.money_piece(Pack.RARITY_COMMON))
+	for i in 2:
+		_throw()
+		_throw([0, 1])
 	_finish()
 	_begin(40)
 	_hand(1)
@@ -278,7 +279,7 @@ func _sc_entlader(setup: Callable) -> String:
 		pack.charges = 3
 		pack.charges_max = 3
 		run.grant_pack(pack)
-		run.presses_left = 1
+		run.pressed_blocks.clear()
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 11 + k
 		var result := run.press_cards([{"uid": pack.pack_uid}], rng, true)
@@ -298,7 +299,7 @@ const SCENARIOS := {
 ## UNUSED: geparkte Patches, deren Regel (Aufschub, Punktverlust beim Fumble,
 ## voller Topf beim Etappenbeginn) es in Etappen nicht gibt.
 ## HELPERS: Patches, die erst neben anderen etwas zu tun bekommen: [patch, Exemplare].
-const UNUSED := [Patch.RELEASE, Patch.FALLBACK, Patch.BUFFER, Patch.ARCHIVE]
+const UNUSED := [Patch.RELEASE, Patch.FALLBACK, Patch.BUFFER]
 const HELPERS := {
 	Patch.RETURN_VALUE: [[Patch.BRANCHING, 4]],
 }

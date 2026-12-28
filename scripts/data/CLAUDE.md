@@ -33,10 +33,10 @@ Jedes zeigt 3 Optionen für 1 Wahl (`CardPack.OPTIONS`, `PackChoice.PICKS` in co
 - **`CardPack`**: Sorte (`SORT_NUMBER/MATERIAL/SPECIAL/SOUL`) und Seltenheit (`rarities_of`: Sonder ab selten; `make` klemmt). Auslage je Sorte `SHOP_WEIGHTS` + `SHOP_SHIFT` je Laden-Stufe (gerechnet, ungespielt). `roll_contents` würfelt alle drei Optionen, auch nach Neu mischen: Zahlen/Material über `Pack.by_type(…, kind)` mit festem Phänotyp bzw. Material, Sonder aus `Pack.SPECIAL_ROLL_WEIGHTS` nach `Pack.special_rarity`; reicht der Katalog nicht, die nächsthöhere Seltenheit. Essenzen würfelt `DiceOffer`.
 - **`ModulePack`**: Seltenheits-Stufe `grade` bis episch (Farbe über `grade_tint`); ein Modul trägt sie sicher, die übrigen höchstens, ohne Dubletten aus `ComboPart.pool(false)`.
 
-## Module, Charms, Boss-Konditionen
+## Module, Charms, Balken-Regeln
 - **`ComboPart`**: ein Modul mit `phase` (wann es wirkt), Rarität, `level` (I bis III; ohne Eintrag in `LEVEL_TEXTS` keine Stufen), `secret` (nur Schwarzmarkt), Laufzustand `counter`. `display_name` und `description` rechnen sich aus Grundname und Stufe. Ein NEUES Teil braucht: Fabrik und Eintrag in `all()`, seine Texte je Stufe, seine Zahlen in `ComboPartEffects` (core/), Zeichen und Wert in `ComboPartBody.symbol_mesh` und `value_texts` (table/) und, falls es einen Zustand zeigt, einen Fall in dessen `_write_state`.
 - **`Charm`**: `offerable` hält Charms aus jeder Auslage, deren Essenz man nicht besitzt.
-- **`DealClause`** ist die Boss-Kondition (der Klassenname ist historisch): Name, Zeile und Tags; `boss_ids()` sind die Auslage. Sie gilt nur für die Hände, die ihr Boss bekommt; die Wirkung rechnet `Stage` (core/) über die id. Die übrigen Werte von `Tier` hält nur noch `BossStamp.tier`.
+- **`BarRule`** ist die Regel eines Balkens: Gruppe (`GROUPS`), Stufe (`step`, `value()`, `tightened()`), Marke (`mark()`) und Satz (`text()`) aus `CATALOG`. Rein: `tightened()` gibt ein neues Exemplar, die Wirkung rechnet `Stage` (core/) über die id.
 
 ## Expansions und Patches, geparkt (Plan `docs/plan_apparate_und_topf.md`)
 - **`Expansion`**: die zehn Maschinen (`IDS`, `NAMES`, `RULES`; zuletzt `ENTLADER`), je `SLOTS` Steckplätze (`null` = leer). Nur Daten; die Regeln rechnet `ExpansionRig` (core/) über die id.

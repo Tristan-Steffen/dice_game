@@ -479,7 +479,7 @@ static func pearl_necklace() -> Charm:
 	return _make(PEARL_NECKLACE, "Perlenkette", "Dreierpasch: +6 Mult.")
 
 static func magic_card() -> Charm:
-	return _make(MAGIC_CARD, "Zauberkarte", "Erste Hand der Etappe und erste im Bosskampf: jeder Würfel +1 Auslösung.")
+	return _make(MAGIC_CARD, "Zauberkarte", "Erste Hand der Etappe und erste an der Mitte unter einer Regel: jeder Würfel +1 Auslösung.")
 
 static func rainbow_trout() -> Charm:
 	return _make(RAINBOW_TROUT, "Regenbogenforelle", "Straße: +8 Mult.")
@@ -634,7 +634,7 @@ static func rag_collector_description(value: int) -> String:
 	return base
 
 static func interest_penny() -> Charm:
-	return _make(INTEREST_PENNY, "Zinsgroschen", "Etappenende: +$1 je $4, die du vor den Boss-Löhnen besitzt (max. $50).")
+	return _make(INTEREST_PENNY, "Zinsgroschen", "Etappenende: +$1 je $4, die du besitzt (max. $50).")
 
 static func street_musician() -> Charm:
 	return _make(STREET_MUSICIAN, "Straßenmusiker", "+$1 je gewertetem Würfel.")
@@ -719,7 +719,7 @@ static func lead_apron() -> Charm:
 	return _make(LEAD_APRON, "Bleischürze", "Radon: +3 statt +2 Augen je Mitwürfel.")
 
 static func storm_glass() -> Charm:
-	return _make(STORM_GLASS, "Sturmglas", "Elmsfeuer wirkt immer wie im Bosskampf.")
+	return _make(STORM_GLASS, "Sturmglas", "Elmsfeuer wirkt immer wie unter einer Regel.")
 
 static func lightning_rod() -> Charm:
 	return _make(LIGHTNING_ROD, "Blitzableiter", "Kugelblitz: Krit ×(2 + gewertete Kugelblitz-Würfel).")
@@ -814,12 +814,12 @@ static func bench_clamp() -> Charm:
 	return _make(CLAMP, "Zwinge", "Stempel brennen mit 25 % Chance nicht aus.")
 
 static func encore() -> Charm:
-	return _make(ENCORE, "Füllhorn", "Etappenende mit drei vollen Balken: ein Pointer gratis.")
+	return _make(ENCORE, "Füllhorn", "Dritter voller Balken der Etappe: ein Pointer gratis.")
 
 # --- Nebenwette & Hinterzimmer ---
 
 static func odds_sheet() -> Charm:
-	return _make(ODDS_SHEET, "Quotenblatt", "Jede gewonnene Nebenwette legt ein zweites Stück derselben Seltenheit in den Topf.")
+	return _make(ODDS_SHEET, "Quotenblatt", "Jede gewonnene Nebenwette legt ein zweites Stück derselben Seltenheit in die Grube.")
 
 static func fenced_goods() -> Charm:
 	return _make(FENCED_GOODS, "Hehlerware", "Schwarzmarkt kostet 1 ⚡ weniger (min. 1).")

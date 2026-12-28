@@ -44,20 +44,20 @@ func test_fuenf_stufen_fuenf_farben() -> void:
 		for j in range(i + 1, 5):
 			assert_ne(RerollPanelView.STEP_COLORS[i], RerollPanelView.STEP_COLORS[j])
 
-## Solange ein Wurf liegt, steht die Auskunft im Platz der Boss-Karten; danach kehren sie zurück.
-func test_die_auskunft_nimmt_den_platz_der_boss_karten() -> void:
+## Solange ein Wurf liegt, steht die Auskunft im Platz der Balken-Karten; danach kehren sie zurück.
+func test_die_auskunft_nimmt_den_platz_der_karten() -> void:
 	var hub := HubView.new()
 	hub.size = Vector2(1068, 1252)
 	add_child_autofree(hub)
 	hub.layout()
 	await wait_frames(2)
 	assert_false(hub.reroll_panel.visible)
-	assert_false(hub.home.bosses_hidden)
+	assert_false(hub.home.cards_hidden)
 	hub.set_reroll({"dice": [{"label": "W1", "digits": [0, 1, 1, 1, 1, 1, 1, 0, 0, 0]}], "risk": 0.45})
 	assert_true(hub.reroll_panel.visible)
 	assert_true(hub.reroll_risk.visible)
 	assert_true(hub.reroll_risk.risk_only)
-	assert_true(hub.home.bosses_hidden)
+	assert_true(hub.home.cards_hidden)
 	var area := hub.home.get_global_rect()
 	var parts := StageHomeView.layout(hub.home.size)
 	for part: Control in [hub.reroll_panel, hub.reroll_risk]:
@@ -68,14 +68,13 @@ func test_die_auskunft_nimmt_den_platz_der_boss_karten() -> void:
 	hub.set_reroll({})
 	assert_false(hub.reroll_panel.visible)
 	assert_false(hub.reroll_risk.visible)
-	assert_false(hub.home.bosses_hidden)
+	assert_false(hub.home.cards_hidden)
 
 ## Der Preis des nächsten Fumbles nennt nur, was wirklich liegt.
 func test_der_fumble_preis_nennt_nur_liegendes() -> void:
-	assert_eq(RerollPanelView.fumble_line({"share": 0.4, "items": 2}, true), "−40 % Gems, 2 Stücke")
-	assert_eq(RerollPanelView.fumble_line({"share": 0.2, "items": 1}, false), "1 Stück")
-	assert_eq(RerollPanelView.fumble_line({"share": 0.2, "items": 0}, true), "−20 % Gems")
-	assert_eq(RerollPanelView.fumble_line({"share": 0.2, "items": 0}, false), "")
+	assert_eq(RerollPanelView.fumble_line({"items": 2}), "−2 Stücke Beute")
+	assert_eq(RerollPanelView.fumble_line({"items": 1}), "−1 Stück Beute")
+	assert_eq(RerollPanelView.fumble_line({"items": 0}), "")
 	assert_eq(RerollPanelView.reroll_line("Paar", 40.0), "Neuwurf: höher als Paar oder mehr Punkte,\nsonst Fumble.")
 
 ## Mit jeder Kombination und dem höchsten Preis paßt die Regel zwischen die Tasten auf dem Rahmen.
@@ -84,5 +83,5 @@ func test_die_neuwurf_regel_passt_auf_den_rahmen() -> void:
 	var font := _panel({"dice": [], "risk": 0.4}).get_theme_default_font()
 	for category: Dictionary in DiceScoring.CATEGORIES:
 		var text := RerollPanelView.reroll_line(category["label"], 10.0,
-			RerollPanelView.fumble_line({"share": 1.0, "items": 12}, true))
+			RerollPanelView.fumble_line({"items": 12}))
 		assert_lte(ShopController.wrapped_height(font, text, room.x, TableScreen.PIT_RULE_FONT_MIN, 0), room.y, text)

@@ -18,9 +18,6 @@ const FUSE := 500
 
 const FUMBLE_LOSS := 0.5
 const UNDO_FUMBLE_LOSS := 1.0
-## Gem-Verlust (Anteil der Stücke): je Fumble der Etappe eine Stufe mehr; Backup halbiert ihn. [U]
-const FUMBLE_GEM_STEP := 0.2
-const BACKUP_LOSS_FACTOR := 0.5
 const CREDIT_BASE := 50
 const FORGIVE_RATE := 20.0
 const ABSOLUTE_CAP := 3
@@ -197,7 +194,7 @@ func firmware_conflicts(firmware_id: String) -> Array[String]:
 			out.append(patch_id)
 	return out
 
-## Darf die Expansion nach dem Boss ausliegen? facts {materials, quartz, retriggers}: Anzahlen im Besitz.
+## Darf die Expansion nach der Etappe ausliegen? facts {materials, quartz, retriggers}: Anzahlen im Besitz.
 func expansion_offerable(expansion_id: String, facts: Dictionary = {}) -> bool:
 	if has(expansion_id) or not Expansion.IDS.has(expansion_id):
 		return false
@@ -243,7 +240,7 @@ func roll_patches(count: int, rng: RandomNumberGenerator = null) -> Array[Patch]
 			break
 	return out
 
-## Firmware-Wahl (Boss 4): je Expansion ohne Firmware ihre Firmware, verschieden.
+## Firmware-Wahl (Etappe 4): je Expansion ohne Firmware ihre Firmware, verschieden.
 func roll_firmware(count: int, rng: RandomNumberGenerator = null) -> Array[Patch]:
 	var out: Array[Patch] = []
 	if not ENABLED:
@@ -254,8 +251,8 @@ func roll_firmware(count: int, rng: RandomNumberGenerator = null) -> Array[Patch
 		out.append(Patch.make(pool.pop_at(rng.randi_range(0, pool.size() - 1))))
 	return out
 
-## Patch-Wahl nach dem Boss ohne neue Expansion: ab min_rarity, ohne Firmware, nie zweimal dasselbe Paar.
-func roll_boss_patches(count: int, min_rarity: int, rng: RandomNumberGenerator = null) -> Array[Patch]:
+## Patch-Wahl nach einer Etappe ohne neue Expansion: ab min_rarity, ohne Firmware, nie zweimal dasselbe Paar.
+func roll_rare_patches(count: int, min_rarity: int, rng: RandomNumberGenerator = null) -> Array[Patch]:
 	var out: Array[Patch] = []
 	var ids: Array[String] = []
 	for e in owned:
@@ -318,11 +315,11 @@ func _offerable_ids(expansion_id: String) -> Array[String]:
 
 # ============================================================ Runde, Hand, Etappe
 
-## Rundenbeginn (bei Annahme der Runde). facts {money, pot_filled}.
+## Rundenbeginn (bei Annahme der Runde). facts {money}.
 ## forgiven = erlassene Dollar, money = Geld OBENDRAUF (Überschuß über 100 %, Absolutwert-Zins);
-## das Konto ändert sich um forgiven + money. pot_growth = Anteil, um den der Wert im Topf wächst.
+## das Konto ändert sich um forgiven + money.
 func begin_round(facts: Dictionary = {}, rng: RandomNumberGenerator = null) -> Dictionary:
-	var out := {"forgiven": 0, "money": 0, "energy": 0, "pot_growth": 0.0}
+	var out := {"forgiven": 0, "money": 0, "energy": 0}
 	base_rollback_spent = false
 	round_rollbacks = 0
 	calls.clear()
@@ -353,8 +350,6 @@ func begin_round(facts: Dictionary = {}, rng: RandomNumberGenerator = null) -> D
 			debt_streak = 0
 			if money > 0 and firmware(Patch.ABSOLUTE):
 				out["money"] = floori(mini(money, ABSOLUTE_CAP * credit_limit()) * rate + 0.000001)
-	if has(Expansion.BACKUP) and bool(facts.get("pot_filled", false)):
-		out["pot_growth"] = sum(Patch.ARCHIVE) / 100.0
 	if has(Expansion.ROLLBACK):
 		version_charge += sum(Patch.VERSIONING)
 	if has(Expansion.PROGNOSE) and firmware(Patch.AUTOPILOT):
@@ -389,7 +384,7 @@ func begin_hand() -> void:
 	crash_mult = 0.0
 	diff_base = 0.0
 
-## Neue Etappe = nach einem Boss-Sieg. Live-System leert dort den Topf (pot_clears_on_leg).
+## Neue Etappe.
 func new_leg() -> void:
 	wrap_used = false
 
@@ -543,44 +538,17 @@ func use_undo(fumbled := false, facts: Dictionary = {}) -> Dictionary:
 		return _rolled_back(facts)
 	return {"money": 0, "fork": false, "base": 0.0, "mult": 0.0}
 
-## Anteil der Gems, den der n-te Fumble der Etappe zerstört: Backup halbiert (minus Redundanz), Cold Storage 0.
-func pot_loss(n: int) -> float:
-	var share := minf(1.0, FUMBLE_GEM_STEP * float(maxi(0, n)))
-	if not has(Expansion.BACKUP):
-		return share
-	if firmware(Patch.COLD_STORAGE):
-		return 0.0
-	return clampf(share * BACKUP_LOSS_FACTOR - sum(Patch.REDUNDANCY) / 100.0, 0.0, 1.0)
-
 ## Beute-Stücke, die der n-te Fumble der Etappe zerstört: Backup rettet eines, Cold Storage alle.
 func loot_loss(n: int) -> int:
 	if not has(Expansion.BACKUP):
 		return maxi(0, n)
 	return 0 if firmware(Patch.COLD_STORAGE) else maxi(0, n - 1)
 
-## Anteil Wert obendrauf je Einzahlung (Inkrement).
-func deposit_bonus() -> float:
-	return sum(Patch.INCREMENT) / 100.0
-
-## Anteil Wert obendrauf vor dem Umwandeln (Snapshot).
-func take_bonus() -> float:
-	return sum(Patch.SNAPSHOT) / 100.0
-
 ## Geld je geschaffter normaler Runde (Wartungsvertrag).
 func keep_income() -> int:
 	if not has(Expansion.BACKUP):
 		return 0
 	return floori(sum(Patch.MAINTENANCE) + 0.000001)
-
-## Grund, warum die Gems auch nach dem Boss nicht genommen werden, oder "".
-func pot_locked() -> String:
-	if firmware(Patch.LIVE_SYSTEM):
-		return "Live-System: die Gems werden nie genommen."
-	return ""
-
-## Leert der Topf sich zu Beginn jeder Etappe (Live-System)?
-func pot_clears_on_leg() -> bool:
-	return firmware(Patch.LIVE_SYSTEM)
 
 # ============================================================ Overflow
 
@@ -856,7 +824,7 @@ static func _chance(chance: float, rng: RandomNumberGenerator) -> bool:
 
 # ============================================================ Wertung (rein)
 
-## Additive Schritte am Ende der Wertung. facts: {first_hand, scored, materials, quartz_hits, gems (Wert),
+## Additive Schritte am Ende der Wertung. facts: {first_hand, scored, materials, quartz_hits,
 ## postponed (Aufschübe der Etappe), money, block, chain (Ergebnis von roll_recursion)}.
 func hand_steps(key: String, facts: Dictionary = {}) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
@@ -900,7 +868,7 @@ func _step(out: Array[Dictionary], expansion_id: String, patch_id: String, base:
 		return
 	out.append({"expansion": expansion_id, "patch": patch_id, "base": base, "mult": mult, "x": 1.0})
 
-## Schluß-Faktoren auf die ganze Hand, in dieser Folge: Prognose, Live-System, Bootloader (erste Hand).
+## Schluß-Faktoren auf die ganze Hand, in dieser Folge: Prognose, Bootloader (erste Hand).
 func final_steps(key: String, facts: Dictionary = {}) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	if owned.is_empty():
@@ -909,10 +877,6 @@ func final_steps(key: String, facts: Dictionary = {}) -> Array[Dictionary]:
 		var outcome := call_outcome(key, int(facts.get("block", 0)))
 		if outcome["active"] and not is_equal_approx(outcome["x"], 1.0):
 			out.append({"expansion": Expansion.PROGNOSE, "patch": "", "base": 0.0, "mult": 0.0, "x": outcome["x"]})
-	if firmware(Patch.LIVE_SYSTEM):
-		var x := 1.0 + float(facts.get("gems", 0)) / Patch.LIVE_GEMS_PER_PERCENT / 100.0
-		if not is_equal_approx(x, 1.0):
-			out.append({"expansion": Expansion.BACKUP, "patch": Patch.LIVE_SYSTEM, "base": 0.0, "mult": 0.0, "x": x})
 	if has(Expansion.BOOTLOADER) and boot_hands == 0:
 		out.append({"expansion": Expansion.BOOTLOADER, "patch": Patch.QUICKSTART if sum(Patch.QUICKSTART) > 0 else "",
 			"base": 0.0, "mult": 0.0, "x": sum(Patch.QUICKSTART) / 100.0})
@@ -1020,7 +984,7 @@ func note_hand(key: String, total_base: float, total_mult: float, facts: Diction
 # ============================================================ Tooltip
 
 ## Zeilen für den Tooltip: Regel, Zustand, dann die Patches (gleiche summiert).
-## facts optional: {money, gems, postponed, fumbles}.
+## facts optional: {money, postponed, fumbles}.
 func explain(expansion, facts: Dictionary = {}) -> Array[String]:
 	var e: Expansion = expansion if expansion is Expansion else get_expansion(str(expansion))
 	var lines: Array[String] = []
@@ -1062,10 +1026,7 @@ func _state_lines(expansion_id: String, facts: Dictionary) -> Array[String]:
 			if firmware(Patch.UNDO):
 				out.append("Undo bereit." if undo_ready() else "Undo dieser Hand verbraucht.")
 		Expansion.BACKUP:
-			out.append("Gem-Verlust beim nächsten Fumble %s %%" % _pct(pot_loss(int(facts.get("fumbles", 0)) + 1)))
-			var locked := pot_locked()
-			if locked != "":
-				out.append(locked)
+			out.append("Nächster Fumble: %d Stück Beute" % loot_loss(int(facts.get("fumbles", 0)) + 1))
 		Expansion.BOOTLOADER:
 			if boot_sources.is_empty():
 				out.append("Erste Hand steht noch aus.")

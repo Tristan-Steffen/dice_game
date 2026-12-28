@@ -15,14 +15,9 @@ const CLEAN_RUN := "clean_run"
 const UNDO := "undo"
 const FORK := "fork"
 # --- Backup ---
-const INCREMENT := "increment"
-const REDUNDANCY := "redundancy"
-const ARCHIVE := "archive"
 const RELEASE := "release"
 const MAINTENANCE := "maintenance"
-const SNAPSHOT := "snapshot"
 const COLD_STORAGE := "cold_storage"
-const LIVE_SYSTEM := "live_system"
 # --- Bootloader ---
 const QUICKSTART := "quickstart"
 const CLOCK_RATE := "clock_rate"
@@ -108,22 +103,12 @@ const CATALOG := {
 	FORK: {"exp": "rollback", "name": "Fork", "firmware": true,
 		"text": "Der zurückgerollte Block kommt am Rundenende noch einmal als Hand."},
 
-	INCREMENT: {"exp": "backup", "name": "Inkrement", "values": [5, 10, 15, 20, 30],
-		"text": "Einzahlen: +{v} % Gems."},
-	REDUNDANCY: {"exp": "backup", "name": "Redundanz", "values": [2, 4, 6, 8, 10],
-		"text": "Fumble: Gem-Verlust −{v} Prozentpunkte."},
-	ARCHIVE: {"exp": "backup", "name": "Archiv", "values": [2, 4, 6, 8, 10],
-		"text": "Rundenbeginn: Gems im Topf +{v} % Wert."},
 	RELEASE: {"exp": "backup", "name": "Freigabe", "values": [1, 2, 3, 5, 7],  # [U]
 		"text": "+{v} Mult je Aufschub dieser Etappe."},
 	MAINTENANCE: {"exp": "backup", "name": "Wartungsvertrag", "values": [2, 4, 6, 9, 12],
 		"text": "Runde geschafft: +${v}."},
-	SNAPSHOT: {"exp": "backup", "name": "Snapshot", "values": [5, 10, 15, 20, 30],
-		"text": "Nehmen: +{v} % Wert."},
 	COLD_STORAGE: {"exp": "backup", "name": "Cold Storage", "firmware": true,
-		"text": "Fumbles zerstören weder Gems noch Beute. Aufschieben bietet nur noch den Vorschuß."},
-	LIVE_SYSTEM: {"exp": "backup", "name": "Live-System", "firmware": true,
-		"text": "Die Gems werden nie genommen, nur die Beute. Jede Hand zählt +1 % je 5 Wert im Topf."},
+		"text": "Fumbles zerstören keine Beute. Aufschieben bietet nur noch den Vorschuß."},
 
 	QUICKSTART: {"exp": "bootloader", "name": "Schnellstart", "values": [8, 15, 25, 35, 50],
 		"text": "Erste Hand: bringt doch {v} % ihrer Punkte."},
@@ -246,13 +231,8 @@ const CATALOG := {
 		"text": "Stempel prägen Ladungen³ mal. Der Bank-Block setzt die nächste Runde aus."},
 }
 
-## Live-System: so viel Wert im Topf je Prozent auf die ganze Hand; steht auch im Text oben. [U]
-const LIVE_GEMS_PER_PERCENT := 5.0
-
 ## Was eine Firmware abschafft: diese Patches liegen nicht mehr aus.
 const ABOLISHED_BY := {
-	COLD_STORAGE: [REDUNDANCY],
-	LIVE_SYSTEM: [SNAPSHOT],
 	AUTOPILOT: [FAULT_TOLERANCE],
 	ENSEMBLE: [FAULT_TOLERANCE, OVERSHOOT],
 	BINARY_TREE: [BRANCHING, TAIL_CALL],
@@ -480,20 +460,11 @@ static func glyph_lines(key: String) -> Array[PackedVector2Array]:
 			return _lines([_seg(Vector2(0.08, 0.5), Vector2(0.42, 0.5)), _seg(Vector2(0.42, 0.5), Vector2(0.88, 0.2)),
 				_seg(Vector2(0.42, 0.5), Vector2(0.88, 0.8)), _head(Vector2(0.9, 0.19), Vector2(0.84, -0.55)), _head(Vector2(0.9, 0.81), Vector2(0.84, 0.55))])
 		# Backup
-		INCREMENT:
-			return _lines([_plus(Vector2(0.28, 0.5), 0.18), _plus(Vector2(0.72, 0.5), 0.18)])
-		REDUNDANCY:
-			return _lines([_circle(Vector2(0.36, 0.5), 0.26), _circle(Vector2(0.64, 0.5), 0.26)])
-		ARCHIVE:
-			return _lines([_rect(0.12, 0.38, 0.88, 0.88), _rect(0.08, 0.16, 0.92, 0.38), _seg(Vector2(0.4, 0.56), Vector2(0.6, 0.56))])
 		RELEASE:
 			return _lines([_rect(0.2, 0.48, 0.8, 0.9),
 				_poly([Vector2(0.3, 0.48), Vector2(0.3, 0.3)]), _arc(Vector2(0.5, 0.3), 0.2, 180.0, 360.0), _seg(Vector2(0.7, 0.3), Vector2(0.7, 0.36))])
 		MAINTENANCE:
 			return _lines([_arc(Vector2(0.66, 0.34), 0.18, 0.0, 270.0), _seg(Vector2(0.53, 0.47), Vector2(0.14, 0.86))])
-		SNAPSHOT:
-			return _lines([_rect(0.1, 0.3, 0.9, 0.82), _circle(Vector2(0.5, 0.56), 0.16),
-				_poly([Vector2(0.32, 0.3), Vector2(0.38, 0.18), Vector2(0.62, 0.18), Vector2(0.68, 0.3)])])
 		COLD_STORAGE:
 			var flake: Array = _rays(C, 0.0, [0.42], 6, -90.0)
 			for i in 6:
@@ -502,9 +473,6 @@ static func glyph_lines(key: String) -> Array[PackedVector2Array]:
 				var p := C + dir * 0.28
 				flake.append(_poly([p + dir.rotated(2.4) * 0.1, p, p + dir.rotated(-2.4) * 0.1]))
 			return _lines(flake)
-		LIVE_SYSTEM:
-			return _lines([_poly([Vector2(0.06, 0.56), Vector2(0.3, 0.56), Vector2(0.38, 0.4), Vector2(0.46, 0.82), Vector2(0.56, 0.14),
-				Vector2(0.64, 0.56), Vector2(0.94, 0.56)])])
 		# Bootloader
 		QUICKSTART:
 			return _lines([_poly([Vector2(0.12, 0.2), Vector2(0.42, 0.5), Vector2(0.12, 0.8)]), _poly([Vector2(0.5, 0.2), Vector2(0.8, 0.5), Vector2(0.5, 0.8)])])

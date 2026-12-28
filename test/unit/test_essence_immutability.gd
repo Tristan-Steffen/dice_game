@@ -124,7 +124,7 @@ func test_the_round_state_never_rewrites_a_soul():
 
 func _press_soul(run: GameRun, die: int, soul_id: String) -> void:
 	var card := run.grant_pack(Pack.essence_card(soul_id))
-	run.presses_left = 1
+	run.pressed_blocks.clear()
 	run.bench_block = die / GameRun.BLOCK_SIZE  # sein Block liegt auf der Bank
 	assert_false(run.press_cards([{"uid": card.pack_uid, "mode": GameRun.PRESS_PRECISE, "die": die}])
 		.is_empty())

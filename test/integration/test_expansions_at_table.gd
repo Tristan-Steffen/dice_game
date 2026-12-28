@@ -243,7 +243,7 @@ func test_rollback_books_diff_and_crashdump_for_the_ceremony() -> void:
 	run.rig.add(Expansion.ROLLBACK)
 	run.rig.install(Patch.make(Patch.CRASHDUMP))
 	run.rig.install(Patch.make(Patch.DIFF))
-	run.pot.gems[1] = 10
+	run.pot.add_loot(PotPrize.money_piece(0))
 	run.begin_hand()
 	run.note_throw({"defs": [], "thrown": _s([]), "kept": _s([]), "first_throw": true})
 	run.note_throw({"defs": [], "thrown": _s([0]), "kept": _s([])})
@@ -251,7 +251,7 @@ func test_rollback_books_diff_and_crashdump_for_the_ceremony() -> void:
 	assert_eq(String(booking["kind"]), "rollback")
 	assert_gt(float(booking["mult"]), 0.0, "Crashdump")
 	assert_gt(float(booking["base"]), 0.0, "Diff")
-	assert_eq(int(run.pot.gems[1]), 10, "die Gems bleiben")
+	assert_eq(run.pot.loot.size(), 1, "die Beute bleibt")
 
 # --- Zählung: Schritte bis genau zur Summe ---
 
@@ -286,10 +286,10 @@ func test_debt_reads_red_with_its_limit_and_round_notes_name_it() -> void:
 	assert_eq(HubView.money_text(12), "$12")
 	assert_eq(HubView.money_text(-35, 50), "−$35 / −$50")
 	assert_eq(HubView.money_text(-35), "−$35")
-	var notes := RigTable.round_begin_notes({"forgiven": 7, "energy": 1, "pot_added": 2}, {"from": -50, "to": 50})
-	assert_eq(notes.size(), 4)
+	var notes := RigTable.round_begin_notes({"forgiven": 7, "energy": 1}, {"from": -50, "to": 50})
+	assert_eq(notes.size(), 3)
 	assert_string_contains(notes[0], "$7")
-	assert_string_contains(notes[3], "Wraparound")
+	assert_string_contains(notes[2], "Wraparound")
 	run.rig.add(Expansion.OVERFLOW)
 	run.money = -40
 	assert_true(run.can_afford(10), "bis zum Rahmen ist alles bezahlbar")

@@ -23,7 +23,7 @@ var offers: Array[SideBet] = []
 var placed: Array[bool] = []
 ## Der Einsatz ist angekommen: erst dann kommt der Gewinn in Sicht.
 var arrived: Array[bool] = []
-## Der Gewinn ist als Licht in den Topf gegangen; das Urteil bleibt bis zur nächsten Auslage stehen.
+## Der Gewinn ist als Licht in die Grube gegangen; das Urteil bleibt bis zur nächsten Auslage stehen.
 var taken: Array[bool] = []
 var _verdicts: Array[int] = []
 var _result: Dictionary = {}
@@ -136,7 +136,7 @@ func socket_state(index: int) -> Dictionary:
 		return out
 	if arrived[index]:
 		out["item"] = bet.prize
-	elif bet.stake_kind == SideBet.Stake.LOOT:
+	else:
 		out["waits"] = true
 		out["stake"] = bet.stake_item
 	return out
@@ -162,11 +162,9 @@ func prize_label(index: int) -> String:
 	var charms := run.charm_ids() if run != null else [] as Array[String]
 	return offers[index].reward_label(charms)
 
-## Der Einsatz in seiner Farbe: Gems topf-weiß, ein Beute-Stück in seiner Seltenheit.
+## Der Einsatz in seiner Farbe: ein Beute-Stück in seiner Seltenheit.
 static func stake_tint(bet: SideBet) -> Color:
-	if bet.stake_kind == SideBet.Stake.LOOT:
-		return Pack.rarity_color(int(bet.stake_item.get("tier", 0)))
-	return PotReadoutView.POT_WHITE
+	return Pack.rarity_color(int(bet.stake_item.get("tier", 0)))
 
 ## Der Gewinn trägt überall die Farbe seiner Seltenheit.
 static func prize_tint(bet: SideBet) -> Color:

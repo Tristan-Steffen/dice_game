@@ -783,10 +783,10 @@ func test_stage_end_income_combines_sources_with_caps():
 	assert_eq(CharmEffects.stage_end_income(80, 3, ids), 0)
 	assert_eq(CharmEffects.stage_end_income(10000, 10000, ids), CharmEffects.INTEREST_PENNY_CAP)
 
-func test_interest_penny_ignores_the_boss_pay():
-	# Grundlage ist das Geld VOR dem Kassieren, nicht der Stand nach dem Lohn.
+func test_interest_penny_reads_its_own_basis():
+	# Grundlage ist das Geld am Etappenende, nicht der Stand nach anderen Einnahmen.
 	var ids := _ids([Charm.INTEREST_PENNY])
-	assert_eq(CharmEffects.stage_end_income(45, 3, ids), 0, "$3 vorher, $42 Lohn: kein Zins")
+	assert_eq(CharmEffects.stage_end_income(45, 3, ids), 0, "$3 vorher: kein Zins")
 	assert_eq(CharmEffects.stage_end_income(60, 20, ids), 5)
 	assert_eq(CharmEffects.stage_end_income(30, -20, ids), 0, "Schulden zählen 0")
 

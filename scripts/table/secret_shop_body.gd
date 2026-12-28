@@ -43,10 +43,10 @@ const BED_SINK := 0.45
 const BED_AIR := 0.5
 const BED_CORNER := 0.35
 const STITCH_PITCH := 2.56
-## Das SIEGEL des Boss-Fachs.
+## Das SIEGEL des Tresors.
 const SEAL_BAY := BAYS - 1
-const SEAL_TEXT := "ÖFFNET NACH BOSS 1"
-const SEAL_RED := Color(0.97, 0.38, 0.42)
+const SEAL_TEXT := "ÖFFNET NACH ETAPPE 1"
+const SEAL_INK := Color(0.93, 0.74, 0.36)
 const SEAL_TIME := 0.7
 
 const RED := Color(0.95, 0.22, 0.28)
@@ -1199,7 +1199,7 @@ func bed(i: int) -> Node3D:
 func bed_raise(i: int) -> float:
 	return _raise[i]
 
-## Das SIEGEL über dem Boss-Fach: geschlossene Lackfront mit Messing-Wabe, bis der erste Boss fällt.
+## Das SIEGEL über dem TRESOR: geschlossene Lackfront mit Messing-Wabe, bis die erste Etappe gewonnen ist.
 func _build_seal(bay: Rect2, nose: Rect2) -> void:
 	_seal = Node3D.new()
 	_seal.name = "Siegel"
@@ -1214,11 +1214,11 @@ func _build_seal(bay: Rect2, nose: Rect2) -> void:
 	JewelParts.hoop(_seal, "Zierrahmen", Vector2(0.1, 0.0), size - Vector2(1.0, 0.8), JewelParts.CORNER, Vector2(0.1, 0.0),
 		size - Vector2(1.16, 0.96), JewelParts.CORNER, RIM_HEIGHT - 0.02, RIM_HEIGHT + 0.03, brass)
 	var at := Vector3(0.7, 0.0, 0.0)
-	var pit := _clipped(_lacquer(Color(0.030, 0.012, 0.020), SEAL_RED, 0.08))
-	var heart := _skin(Color(0.30, 0.02, 0.05), true, true)
+	var pit := _clipped(_lacquer(Color(0.014, 0.016, 0.026), SEAL_INK, 0.08))
+	var heart := _skin(Color(0.05, 0.05, 0.09), true, true)
 	for ring: Array in [[2.35, 0.10, brass], [2.10, 0.14, pit], [1.35, 0.20, brass], [1.20, 0.24, heart]]:
 		StationParts.cyl(_seal, "Wabe", ring[0], ring[1], at + Vector3(0.0, RIM_HEIGHT + float(ring[1]) * 0.5, 0.0), ring[2], 6)
-	for line: Array in [["Wort", "BOSS", at.x, RIM_HEIGHT + 0.27, 0.92, SEAL_RED],
+	for line: Array in [["Wort", "TRESOR", at.x, RIM_HEIGHT + 0.27, 0.72, SEAL_INK],
 			["Zeile", SEAL_TEXT, -size.x * 0.33, RIM_HEIGHT + 0.03, 0.62, JewelParts.ENGRAVED]]:
 		var label := StationParts.label(_seal, line[0], line[1], Vector3(line[2], line[3], 0.0), line[4], line[5])
 		label.font = DieFaceDisplay.NUMBER_FONT

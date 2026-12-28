@@ -415,7 +415,7 @@ func test_example_dice_score_their_own_category():
 
 # --- Stresstest-Drossel (CTX_THROTTLED) --------------------------------------------
 
-## Boss sperrt Drei Zweierpäsche: Zwei Paare werten nur ihre vier Würfel, nie alle sechs.
+## Gesperrt sind Drei Zweierpäsche: Zwei Paare werten nur ihre vier Würfel, nie alle sechs.
 func test_two_pair_takes_only_the_two_highest_of_three_pairs():
 	var part := DiceScoring.participating_indices(DiceScoring.TWO_PAIR, [2, 2, 9, 9, 5, 5] as Array[int])
 	part.sort()
@@ -455,6 +455,21 @@ func test_best_hand_survives_its_only_category_throttled():
 	var hand := DiceScoring.best_hand(_d([4, 4]), [], false, [], {}, ctx)
 	assert_eq(hand["key"], DiceScoring.NO_HAND)
 	assert_eq(int(hand["score"]), 0)
+
+# --- Augen-Grenzen (CTX_PIPS_MIN, CTX_PIPS_MAX) ---------------------------------------
+
+func test_the_pip_limits_are_inclusive_and_stack_with_parity() -> void:
+	var ctx := {DiceScoring.CTX_PIPS_MIN: 3, DiceScoring.CTX_PIPS_MAX: 5}
+	assert_eq(DiceScoring.legal_indices(_d([1, 3, 5, 6, 12, 4]), ctx), _d([1, 2, 5]))
+	ctx[DiceScoring.CTX_PARITY] = DiceScoring.PARITY_EVEN
+	assert_eq(DiceScoring.legal_indices(_d([1, 3, 5, 6, 12, 4]), ctx), _d([5]))
+
+func test_the_pip_limits_filter_before_the_combination() -> void:
+	var ids: Array[String] = []
+	var limited := DiceScoring.best_hand(_d([6, 6, 4, 4, 1, 1]), ids, false, [], {}, {DiceScoring.CTX_PIPS_MIN: 3})
+	assert_eq(String(limited["key"]), DiceScoring.TWO_PAIR)
+	limited = DiceScoring.best_hand(_d([6, 6, 6, 6, 1, 2]), ids, false, [], {}, {DiceScoring.CTX_PIPS_MAX: 4})
+	assert_eq(String(limited["key"]), DiceScoring.NO_HAND)
 
 # --- Paritätsfilter (CTX_PARITY) ---------------------------------------------------
 

@@ -32,6 +32,8 @@ func _defs(values: Array) -> Array[DieDefinition]:
 const NO_CHARMS: Array[String] = []
 const PAIR := DiceScoring.TWO_KIND
 
+const Drive := preload("res://test/stage_drive.gd")
+
 var run: GameRun
 
 func before_each() -> void:
@@ -211,21 +213,28 @@ func test_a_survivor_can_be_used_again():
 	_last_charge(run)
 	_press(_press_seed(true))
 	assert_eq(run.owned_packs.size(), 1)
-	run.presses_left = 1
+	run.pressed_blocks.clear()
 	assert_false(_press(_rng(3)).is_empty(), "sie prägt ein zweites Mal")
 
-# --- Füllhorn: drei volle Balken, ein Pointer ------------------
+# --- Füllhorn: drei Durchgänge, ein Pointer ------------------
 
 func _rng(value: int) -> RandomNumberGenerator:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = value
 	return rng
 
-func test_the_encore_pays_for_three_full_bars():
+func _runs(count: int) -> Array[Pack]:
+	Drive.begin(run)
+	var granted: Array[Pack] = []
+	for n in count:
+		granted.append_array(Drive.fill(run, 0)["encore"])
+	return granted
+
+func test_the_encore_pays_for_the_third_run():
 	run.owned_charms.append(Charm.encore())
-	assert_eq(run.apply_encore(GameRun.ENCORE_BARS - 1).size(), 0, "unter der Schwelle nichts")
+	assert_eq(_runs(GameRun.ENCORE_RUNS - 1).size(), 0, "unter der Schwelle nichts")
 	assert_eq(run.owned_packs.size(), 0)
-	var granted := run.apply_encore(GameRun.ENCORE_BARS)
+	var granted: Array = Drive.fill(run, 0)["encore"]
 	assert_eq(granted.size(), 1)
 	assert_eq(run.owned_packs.size(), 1, "gebucht, nicht nur gemeldet")
 	assert_true(Engraving.is_special_id(granted[0].fixed_engraving.id), "ein Sonderposten")
@@ -235,11 +244,11 @@ func test_the_encore_pays_for_three_full_bars():
 func test_two_encores_pay_twice():
 	run.owned_charms.append(Charm.encore())
 	run.owned_charms.append(Charm.encore())
-	assert_eq(run.apply_encore(3).size(), 2, "je Exemplar ein Paket")
+	assert_eq(_runs(3).size(), 2, "je Exemplar ein Paket")
 	assert_eq(run.owned_packs.size(), 2)
 
 func test_without_the_encore_nothing_falls():
-	assert_eq(run.apply_encore(3).size(), 0)
+	assert_eq(_runs(3).size(), 0)
 	assert_eq(run.owned_packs.size(), 0)
 
 # --- Pfandregal: Rundenende-Einnahme aus dem Gravur-Vorrat --------------------------

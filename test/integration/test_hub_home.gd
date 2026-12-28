@@ -1,5 +1,5 @@
 extends GutTest
-## Die Startseite des Hubs: Kopf, eine Zeile, ein Hinweis, vier Zahlen, drei Boss-Karten.
+## Die Startseite des Hubs: Kopf, eine Zeile, ein Hinweis, vier Zahlen, drei Balken-Karten.
 
 const Drive := preload("res://test/stage_drive.gd")
 
@@ -22,10 +22,22 @@ func test_the_preview_of_a_hovered_bar_moves_the_figures() -> void:
 	var hub := _hub()
 	var run := GameRun.new_run()
 	Drive.begin(run, 600)
-	run.pending_points = 700.0
-	hub.set_stage_state(run.stage_state(), run.preview_assign(0), 0)
-	assert_eq(hub.home.figures()[0], ["1", "Boss danach"])
+	run.choose_block(0)
+	hub.set_stage_state(run.stage_state(), run.preview_assign(0, 500.0), 0)
+	assert_eq(hub.home.figures()[0].slice(0, 2), ["7", "Hände danach"])
+	assert_eq(hub.home.figures()[2], ["+50 %", "Menge", StageText.TONE_GOOD])
 	assert_string_contains(hub.home.lines()["hint"], "100 Punkte verfallen")
+
+func test_the_hovered_option_speaks() -> void:
+	var hub := _hub()
+	var run := GameRun.new_run()
+	Drive.begin(run, 600, false)
+	Drive.assign(run, 2, float(run.stage.bars[2]["goal"]))
+	var state := run.stage_state()
+	hub.set_stage_state(state)
+	assert_eq(hub.home.lines()["line"], "Wähle die neue Regel rechts.")
+	hub.set_stage_state(state, {}, -1, {}, 1)
+	assert_string_contains(hub.home.lines()["hint"], String(state["bars"][2]["next"][1]["text"]))
 
 func test_the_header_carries_money_and_energy() -> void:
 	var hub := _hub()

@@ -2,7 +2,7 @@ class_name ExpansionBody
 extends Node3D
 ## Eine WABE: sechseckiger Sockel mit dem PC-Teil der Expansion (expansion_<id>.glb aus
 ## tools/blender_expansion_export.py), an fünf Seiten docken Patch-Kacheln an, hinten der Anschluß.
-## Vor dem Boss liegt ein Deckel mit BOSS-Siegel darauf, die Maschine wartet unter dem Tisch.
+## Vor dem Sieg der Etappe liegt ein Deckel mit Siegel darauf, die Maschine wartet unter dem Tisch.
 ## Ursprung: Sockelmitte auf dem Tisch. Zustand: {id ("" = Deckel), slots: [{id, rarity, firmware} | {}] × 5,
 ## armed, digits, alarm}.
 
@@ -77,7 +77,7 @@ var _leaving: Array[Node3D] = []
 var _tweens: Array[Tween] = []
 var _flash := 0.0
 var _blink := -1.0
-## Nur Sockel und Maschine, ohne die fünf leeren Betten (die Wahl nach dem Boss).
+## Nur Sockel und Maschine, ohne die fünf leeren Betten (die Wahl nach der Etappe).
 var core_only := false:
 	set(value):
 		core_only = value
@@ -325,7 +325,7 @@ func _build() -> void:
 	_lid.material_override = _lid_mat
 	_lid.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_lid)
-	_seal = StationParts.label(self, "Siegel", "BOSS", Vector3(0.0, LID_HEIGHT + 0.1 * SIZE, 0.0), 0.46 * SIZE, SEAL_COLOR)
+	_seal = StationParts.label(self, "Siegel", "ZU", Vector3(0.0, LID_HEIGHT + 0.1 * SIZE, 0.0), 0.46 * SIZE, SEAL_COLOR)
 	_seal.font_size = 96
 	_seal.pixel_size = 0.46 * SIZE / 96.0
 

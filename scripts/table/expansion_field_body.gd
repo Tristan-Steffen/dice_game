@@ -190,7 +190,7 @@ func _write_label(i: int) -> void:
 	var st := places[i].state()
 	var open: bool = st.id != ""
 	var label := _names[i]
-	label.text = NAMES.get(st.id, str(st.id).to_upper()) if open else "BOSS %d" % (i + 1)
+	label.text = NAMES.get(st.id, str(st.id).to_upper()) if open else "ETAPPE %d" % (i + 1)
 	label.modulate = INK if open else INK_DIM
 	var n := 0
 	for s in st.slots:

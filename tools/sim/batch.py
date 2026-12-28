@@ -3,7 +3,7 @@
 
 Beispiel:
   python tools/sim/batch.py --bot gierig --seeds 1-100 --out ".../runs_gierig.jsonl" \
-      --policy bosses=2,reserve=1.5 --chunk 30 --budget 900
+      --policy extra=2,reserve=1.5 --chunk 30 --budget 900
 """
 import argparse
 import os

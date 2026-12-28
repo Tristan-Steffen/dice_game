@@ -71,7 +71,7 @@ static func goal_bbcode(bet: SideBet) -> String:
 	return "[center][color=#%s]%s[/color][color=#%s]%s[/color][color=#%s]%s[/color][/center]" % [
 		muted, parts[0], CasinoStyle.GOLD.to_html(false), parts[1], muted, parts[2]]
 
-## „85 Gems → Seltener Stempel“, jede Seite in ihrer Farbe.
+## „Dein Modul → Seltener Stempel“, jede Seite in ihrer Farbe.
 static func trade_bbcode(stake: String, stake_tint: Color, prize: String, prize_tint: Color) -> String:
 	return "[center][color=#%s]%s[/color] [color=#%s]%s[/color] [color=#%s]%s[/color][/center]" % [
 		stake_tint.to_html(false), stake, CasinoStyle.CARD_MUTED.to_html(false), ARROW,
@@ -80,8 +80,6 @@ static func trade_bbcode(stake: String, stake_tint: Color, prize: String, prize_
 ## Ein Stück aus der Beute heißt „Dein …“, wo es grammatisch paßt; sonst steht nur sein Name.
 static func stake_text(bet: SideBet) -> String:
 	var text := bet.stake_label()
-	if bet.stake_kind != SideBet.Stake.LOOT:
-		return text
 	match String(bet.stake_item.get("kind", "")):
 		PotPrize.ITEM_CHARM:
 			return "Dein %s" % text

@@ -12,7 +12,6 @@ func after_each() -> void:
 func before_each() -> void:
 	SideBet.ENABLED = true
 	run = GameRun.new_run()
-	run.pot.add_value(20000)
 	panel = SideBetPanel.new()
 	panel.size = Vector2(1000, 600)
 	add_child_autofree(panel)
@@ -20,7 +19,7 @@ func before_each() -> void:
 	view = add_child_autofree(PitBetOfferView.new())
 	view.size = Vector2(1000, 460)
 
-func _gem_offers() -> Array[SideBet]:
+func _loot_offers() -> Array[SideBet]:
 	var bets: Array[SideBet] = []
 	for id in ["two_pair", "big_hand", "bulk_order"]:
 		for t in SideBet.TEMPLATES:
@@ -29,9 +28,10 @@ func _gem_offers() -> Array[SideBet]:
 	return bets
 
 func _dressed(bet: SideBet) -> SideBet:
-	if not bet.is_share():
-		bet.stake_gem(Pack.RARITY_COMMON)
-	bet.prize = PotPrize.roll_piece(run, bet.prize_tier)
+	var stake := PotPrize.money_piece(Pack.RARITY_COMMON)
+	run.pot.add_loot(stake)
+	bet.stake_loot(stake)
+	bet.prize = StageRewards.roll_piece(run, bet.prize_tier)
 	return bet
 
 func _labels(root: Node) -> Array[String]:
@@ -45,7 +45,7 @@ func _rich_text(card: Node, node_name: String) -> String:
 
 ## Ziel groß, darunter „Einsatz → Gewinn“; Name und Beschriftungen fallen weg.
 func test_one_card_per_offer_with_goal_and_trade() -> void:
-	var offers := _gem_offers()
+	var offers := _loot_offers()
 	panel.open_betting(offers)
 	view.show_offers(panel)
 	assert_eq(view.buttons.size(), offers.size())
@@ -66,13 +66,12 @@ func test_a_loot_stake_is_yours() -> void:
 	assert_string_ends_with(PitBetOfferView.stake_text(bet), "in Chips")
 
 func test_place_on_the_card_books_like_the_counter() -> void:
-	var offers := _gem_offers()
+	var offers := _loot_offers()
 	panel.open_betting(offers)
 	view.show_offers(panel)
 	view.place_requested.connect(panel.place)
-	var before := run.pot.value()
 	view.buttons[0].pressed.emit()
-	assert_eq(run.pot.value(), before - offers[0].stake_gems, "Einsatz aus dem Topf")
+	assert_false(run.pot.has_loot(offers[0].stake_item), "das Stück ist gesetzt")
 	assert_true(panel.placed[0])
 	view.show_offers(panel)
 	assert_true(view.buttons[0].disabled, "gesetzt: die Karte schweigt")
@@ -80,8 +79,8 @@ func test_place_on_the_card_books_like_the_counter() -> void:
 	assert_does_not_have(_labels(view.buttons[1]), PitBetOfferView.PLACED_TEXT)
 
 func test_unaffordable_offer_steps_back() -> void:
-	run.pot.clear()
-	panel.open_betting(_gem_offers())
+	panel.open_betting(_loot_offers())
+	run.pot.loot.clear()
 	view.show_offers(panel)
 	assert_true(view.buttons[0].disabled)
 	assert_almost_eq(view.buttons[0].modulate.a, PitBetOfferView.SHORT_ALPHA, 0.001, "gedimmt")
@@ -91,15 +90,14 @@ func test_every_text_of_the_catalogue_fits_a_card() -> void:
 	view.size = Vector2(1200, 540)
 	var pieces: Array[Dictionary] = [PotPrize.powerbank_piece()]
 	for i in 300:
-		pieces.append(PotPrize.roll_piece(run, i % 4))
+		pieces.append(StageRewards.roll_piece(run, i % 4))
 	pieces.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return PotPrize.item_name(a).length() > PotPrize.item_name(b).length())
 	var u := view._unit()
 	for t: Dictionary in SideBet.TEMPLATES:
 		var bet := _dressed(SideBet._from_template(t, 32250))
-		if not bet.is_share():
-			bet.stake_loot(pieces[0])
-			bet.returns_stake = true
+		bet.stake_loot(pieces[0])
+		bet.returns_stake = true
 		bet.prize = pieces[1]
 		for placed: bool in [false, true]:
 			panel.open_betting([bet] as Array[SideBet])
@@ -111,7 +109,7 @@ func test_every_text_of_the_catalogue_fits_a_card() -> void:
 			assert_false(PitBetOfferView.stake_text(bet).contains("⚡"))
 
 func test_hit_only_on_cards() -> void:
-	panel.open_betting(_gem_offers())
+	panel.open_betting(_loot_offers())
 	view.show_offers(panel)
 	await wait_frames(2)
 	assert_true(view.hit(view.buttons[1].get_global_rect().get_center()))

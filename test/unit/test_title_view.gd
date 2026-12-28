@@ -41,13 +41,13 @@ func test_the_menu_card_has_nowhere_to_go_back_to() -> void:
 
 # --- Spielende ---------------------------------------------------------------
 
-## Eine Etappe, die im Kampf an zu wenig Händen scheitert.
+## Eine Etappe, die an zu wenig Händen scheitert.
 func _lost() -> Dictionary:
 	var run := GameRun.new_run()
 	Drive.begin(run, 600)
 	var state := run.stage_state()
 	state["phase"] = "lost"
-	state["lost_reason"] = Stage.LOST_NO_BAR
+	state["lost_reason"] = Stage.LOST_NO_GOAL
 	return state
 
 func test_a_lost_run_shows_the_result() -> void:
@@ -55,13 +55,13 @@ func test_a_lost_run_shows_the_result() -> void:
 	view.show_game_over(_lost())
 	assert_true(view._cards[TitleView.Card.GAME_OVER].visible)
 	assert_eq(_visible_cards(), 1)
-	assert_eq(view.game_over_result.text, StageText.lost_text(Stage.LOST_NO_BAR))
-	assert_eq(view.game_over_round.text, "Etappe 1 von 6 · 0 Bosse besiegt · beste Hand 0")
+	assert_eq(view.game_over_result.text, StageText.lost_text(Stage.LOST_NO_GOAL))
+	assert_eq(view.game_over_round.text, "Etappe 1 von 6 · beste Hand 0")
 	assert_false(view.is_resumable(), "die verlorene Partie lässt sich nicht fortsetzen")
 
 func test_a_won_run_offers_the_endless_way() -> void:
-	view.show_run_won(9, 1234.0)
-	assert_string_contains(view.game_over_round.text, "9 Bosse besiegt")
+	view.show_run_won(1234.0)
+	assert_string_contains(view.game_over_round.text, "1.234")
 	assert_true(view.endless_button.visible)
 	view.show_game_over(_lost())
 	assert_false(view.endless_button.visible, "eine Niederlage geht nicht weiter")

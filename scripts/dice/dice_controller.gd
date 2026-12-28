@@ -366,6 +366,7 @@ static func face_index_for_local_dir(local_dir: Vector3) -> int:
 
 func reset() -> void:
 	value_overrides.clear()
+	set_dimmed([] as Array[int])
 	for i in count():
 		selected[i] = false
 		values[i] = 0
@@ -424,6 +425,11 @@ func set_value_overrides(overrides: Dictionary, tinted: bool = true) -> void:
 	value_overrides = overrides.duplicate()
 	_overrides_tinted = tinted
 	refresh_faces()
+
+## Läßt genau diese Slots zurücktreten (sie zählen am gewählten Balken nicht); leer = keinen.
+func set_dimmed(slots: Array[int]) -> void:
+	for i in count():
+		face_displays[i].set_dimmed(slots.has(i))
 
 func clear_value_overrides() -> void:
 	set_value_overrides({})

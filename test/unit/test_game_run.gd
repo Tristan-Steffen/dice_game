@@ -18,7 +18,7 @@ func test_new_run_starts_empty_handed():
 	assert_eq(run.stage_number, 1)
 	assert_null(run.stage, "der Lauf beginnt im Eröffnungsladen")
 	assert_true(run.shop_open())
-	assert_eq(run.presses_left, GameRun.OPENING_PRESSES)
+	assert_eq(run.presses_left(), GameRun.BLOCK_COUNT)
 	assert_eq(run.owned_charms.size(), 0)
 	assert_eq(run.owned_packs.size(), 0)
 
@@ -358,15 +358,11 @@ func test_a_multi_grant_lands_everything():
 func test_the_pot_never_fizzles_on_a_full_store():
 	for i in GameRun.STORE_CAPACITY:
 		run.grant_pack(Pack.number_pack())
-	run.pot.gems[100] = 8
 	Drive.win(run)
-	var prizes := run.pot_prizes.duplicate()
-	assert_false(prizes.is_empty())
+	run.pot.add_loot({"kind": PotPrize.ITEM_STAMP, "tier": 0, "pack": Pack.number_pack()})
+	run.pot.add_loot(PotPrize.money_piece(Pack.RARITY_COMMON))
 	assert_false(run.take_pot().is_empty(), "ein volles Lager sperrt nichts")
-	var ware := 0
-	for item: Dictionary in prizes:
-		ware += 1 if String(item["kind"]) == PotPrize.ITEM_STAMP or String(item["kind"]) == PotPrize.ITEM_SOUL else 0
-	assert_eq(run.store_waiting_count(), ware, "die Ware wartet")
+	assert_eq(run.store_waiting_count(), 1, "die Ware wartet")
 
 # --- Testhilfen: Zufallsmaterialien (Testmodus) ----------------------------------
 
@@ -507,12 +503,7 @@ func test_midas_glove_resets_the_level_of_the_face_it_gilds():
 		assert_eq(defs[i].materials[faces[i]], DieMaterial.GOLD)
 		assert_eq(defs[i].material_level(faces[i]), 1, "die Rubin-Stufe ist mit dem Rubin weg")
 
-# --- Boss-Konditionen -------------------------------------------------------------
-
-func test_only_boss_conditions_exist():
-	for clause in DealClause.all():
-		assert_eq(clause.tier, DealClause.Tier.BOSS, clause.id)
-	assert_eq(DealClause.boss_ids().size(), DealClause.all().size())
+# --- Lieferung ------------------------------------------------------------------
 
 func test_grant_pack_costs_nothing():
 	run.money = 10

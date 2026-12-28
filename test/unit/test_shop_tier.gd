@@ -16,11 +16,10 @@ func test_rarity_tiers_scale_with_the_tier() -> void:
 	for stages in expected.size():
 		assert_eq(_after(stages).shop_rarity_tier(), expected[stages], "nach Etappe %d" % stages)
 
-func test_the_shop_tier_follows_the_stages_not_the_bosses() -> void:
+func test_the_shop_tier_follows_the_stages() -> void:
 	var expected := [1, 3, 5, 7, 9, 10, 10]
 	for stages in expected.size():
 		var run := _after(stages)
-		run.bosses_beaten = 18
 		assert_eq(run.shop_tier(), expected[stages], "nach Etappe %d" % stages)
 
 func test_cheap_restock_after_the_fourth_stage() -> void:

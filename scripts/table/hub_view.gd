@@ -14,7 +14,6 @@ signal new_game_requested
 signal menu_requested
 signal debug_win_round_requested
 signal debug_fill_bar_requested
-signal debug_call_requested
 signal debug_money_requested
 signal debug_energy_requested
 signal debug_energy_cap_requested
@@ -43,11 +42,11 @@ var credit_label: Label
 var energy_label: Label
 var lexikon_button: Button
 
-## Die Heimseite: Etappe, Hauptzeile, vier Zahlen, drei Bosse.
+## Die Heimseite: Etappe, Hauptzeile, vier Zahlen, drei Balken.
 var home: StageHomeView
 var header: HBoxContainer
 var footer: HBoxContainer
-## Liegt ein Wurf, stehen Matrix und Fumble-Risiko auf dem Platz der Boss-Karten.
+## Liegt ein Wurf, stehen Matrix und Fumble-Risiko auf dem Platz der Balken-Karten.
 var reroll_panel: RerollPanelView
 var reroll_risk: RerollPanelView
 ## Der BESTAND (Charms, Expansions) über der Seite, solange an der Theke danach gefragt ist.
@@ -282,8 +281,6 @@ func _build_debug_menu(u: float) -> void:
 		u, debug_win_round_requested.emit)
 	_make_menu_button(box, "Balken füllen", CasinoStyle.BLUE, CasinoStyle.BLUE_DARK,
 		u, debug_fill_bar_requested.emit, true)
-	_make_menu_button(box, "Bosse rufen", CasinoStyle.RED, CasinoStyle.RED_DARK,
-		u, debug_call_requested.emit)
 	_make_menu_button(box, "+100$", CasinoStyle.GREEN, CasinoStyle.GREEN_DARK,
 		u, debug_money_requested.emit, true)
 	# Der Speicherdeckel bleibt in Kraft.
@@ -567,11 +564,10 @@ func _pop_suppressed() -> Control:
 			return candidate
 	return null
 
-## Der Stand der Etappe (GameRun.stage_state()), dazu die Vorschau des Balkens oder die Auskunft zum Lohn
-## unter dem Zeiger.
-func set_stage_state(state: Dictionary, preview := {}, hovered := -1, peek := {}) -> void:
+## Der Stand der Etappe (GameRun.stage_state()), dazu die Hand am Balken, die Auskunft oder die Regel unter dem Zeiger.
+func set_stage_state(state: Dictionary, preview := {}, hovered := -1, peek := {}, option := -1) -> void:
 	if _built:
-		home.set_state(state, preview, hovered, peek)
+		home.set_state(state, preview, hovered, peek, option)
 
 ## Das Geld (Schulden rot, der Rahmen klein dahinter).
 func set_money(money: int, credit := 0) -> void:
@@ -624,7 +620,7 @@ func loadout_area() -> Rect2:
 	rect.position += home.get_global_rect().position
 	return rect
 
-## Die Neuwurf-Auskunft (RerollPanelView.set_state); leer = kein Wurf liegt, die Boss-Karten kehren zurück.
+## Die Neuwurf-Auskunft (RerollPanelView.set_state); leer = kein Wurf liegt, die Karten kehren zurück.
 func set_reroll(state: Dictionary) -> void:
 	if not _built:
 		return
@@ -644,16 +640,16 @@ func _layout_home() -> void:
 	var foot: Rect2 = rects["foot"]
 	var high := footer.get_combined_minimum_size().y
 	_place(footer, Rect2(foot.position.x, foot.get_center().y - high * 0.5, foot.size.x, high))
-	var bosses: Rect2 = rects["bosses"]
-	var split := bosses.size.x * REROLL_SHARE
-	_place(reroll_panel, Rect2(bosses.position, Vector2(split, bosses.size.y)))
-	_place(reroll_risk, Rect2(bosses.position.x + split + u, bosses.position.y, bosses.size.x - split - u,
+	var panel_rect: Rect2 = rects["panel"]
+	var split := panel_rect.size.x * REROLL_SHARE
+	_place(reroll_panel, Rect2(panel_rect.position, Vector2(split, panel_rect.size.y)))
+	_place(reroll_risk, Rect2(panel_rect.position.x + split + u, panel_rect.position.y, panel_rect.size.x - split - u,
 		u * RerollPanelView.RISK_UNITS))
 	var stage: Rect2 = rects["stage"]
 	_place(loadout, Rect2(stage.position, Vector2(clampf(_loadout_wide, size.x * 0.35, stage.size.x), stage.size.y)))
 	var over := loadout.visible
 	home.veiled = over
-	home.bosses_hidden = reroll_panel.visible
+	home.cards_hidden = reroll_panel.visible
 	for panel: CanvasItem in [reroll_panel, reroll_risk]:
 		panel.modulate.a = 0.0 if over else 1.0
 

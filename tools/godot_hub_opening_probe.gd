@@ -1,13 +1,12 @@
 extends SceneTree
-## Sichtprobe ÖFFNUNG IM HUB (docs/plan_oeffnung_im_hub.md): Seelen-Paket, Karten-Pakete. Jeder Schritt wartet auf seinen
-## Zustand, mißt und macht ein Bild. Aufruf:
-##   Godot --path . --resolution 1280x720 --position 4000,2400 --quit-after 5000 \
+## Sichtprobe der Seite ÖFFNUNG im Hub: Essenz-, Zahlen- und Material-Paket in ihren Zuständen.
+## Jeder Schritt wartet auf seinen Zustand und macht ein Bild (etwa 40 s). Aufruf:
+##   Godot --path . --resolution 1280x720 --position 4000,2400 --quit-after 3600 \
 ##     --script tools/godot_hub_opening_probe.gd
 
-const OUT := "E:/Generated Images/Fumble/oeffnung_im_hub_2026-12-08/"
-## Nach erreichtem Zustand noch so viele Bilder (Würfel landen, Netze gehen auf).
-const SETTLE := 90
-const CAP := 900
+const OUT := "E:/Generated Images/Fumble/oeffnung_karten_2026-12-28/"
+const SETTLE := 45
+const CAP := 420
 
 var game: Node
 var started := false
@@ -24,91 +23,59 @@ func _initialize() -> void:
 func _pcv() -> PackChoiceView:
 	return game.get("pack_choice_view")
 
-func _screen_px(at_px: Vector2, display: float) -> float:
-	var screen: TableScreen = game.get("table_screen")
-	var cam := root.get_viewport().get_camera_3d()
-	var at := screen.pixel_to_world(at_px)
-	return cam.unproject_position(at).distance_to(
-		cam.unproject_position(at + Vector3(0.0, 0.0, display / screen.pixels_per_world())))
+func _open() -> bool:
+	return _pcv().choosing() and bool(game.get("_opening_page_up")) \
+		and not (game.get("camera_rig") as CameraRig).is_animating
 
-func _measure(label: String) -> void:
-	var pcv := _pcv()
-	if pcv.mode() == PackChoiceView.MODE_NONE:
-		print("MASS %s: keine Auslage" % label)
-		return
-	var bay := pcv.bay_rect(0)
-	var ratio := _screen_px(pcv.global_position + bay.get_center(), 100.0) / 100.0
-	print("MASS %s: seite %s raster %s vertikal %s bucht %s (%.1f bildschirm-px breit) sitz %s, display %s" % [
-		label, pcv.get_global_rect(), pcv.bay_grid(), pcv._layout_bays()["vertical"],
-		bay.size, bay.size.x * ratio, pcv.slot_rect(0).size, pcv.part_rect("info").size])
-
-func _shot(name: String) -> void:
-	root.get_texture().get_image().save_png(OUT + name + ".png")
-
-## Steht die Seite mit dieser Art und Zahl, und ist gewählt werden dürfen?
-func _shows(mode: String, count: int) -> bool:
-	var pcv := _pcv()
-	if pcv.mode() != mode or not bool(game.get("_opening_page_up")):
-		return false
-	if (game.get("camera_rig") as CameraRig).is_animating:
-		return false
-	return pcv.choice.option_count() == count and pcv.choosing()
-
-func _closed() -> bool:
-	return _pcv().mode() == PackChoiceView.MODE_NONE and not (game.get("camera_rig") as CameraRig).is_animating
+func _buy(sort: String, rarity: int) -> void:
+	if _pcv().choice != null:
+		_pcv().confirmed.emit([])
+	var run: GameRun = game.get("run")
+	run.money = 999
+	run.energy = 4
+	run.purchase_card_pack(CardPack.make(sort, rarity), 0)
 
 func _steps() -> Array:
-	var run: GameRun = game.get("run")
 	var pcv := _pcv()
-	var card := func(sort: String, quality: int) -> void:
-		pcv.confirmed.emit([])
-		run.purchase_card_pack(CardPack.make(sort, quality), 0)
+	var now := func() -> bool: return true
 	return [
-		["1_seelen", func() -> void: run.purchase_card_pack(CardPack.make(CardPack.SORT_SOUL), 0),
-			func() -> bool: return _shows(PackChoiceView.MODE_CARDS, 3)],
-		["3_seelen_hover", func() -> void: pcv._on_slot_hover(2, true),
-			func() -> bool: return true],
-		["4_karten_3", func() -> void:
-			pcv._on_slot_hover(2, false)
-			card.call(CardPack.SORT_NUMBER, Pack.RARITY_COMMON),
-			func() -> bool: return _shows(PackChoiceView.MODE_CARDS, 3)],
-		["5_karten_5", func() -> void: card.call(CardPack.SORT_MATERIAL, Pack.RARITY_LEGENDARY),
-			func() -> bool: return _shows(PackChoiceView.MODE_CARDS, 3)],
-		["6_karten_5_hover", func() -> void: pcv._on_slot_hover(1, true),
-			func() -> bool: return true],
-		["7_nach_der_oeffnung", func() -> void:
+		["1_essenz_ruhe", _buy.bind(CardPack.SORT_SOUL, Pack.RARITY_COMMON), _open],
+		["2_essenz_hover", func() -> void: pcv._on_slot_hover(1, true), now],
+		["3_essenz_gewaehlt", func() -> void:
 			pcv._on_slot_hover(1, false)
-			pcv.confirmed.emit([]),
-			_closed],
-		["9_werkstatt_ruhe", func() -> void:
-			game.call("_zoom_to_mode", CameraRig.Mode.WORKSHOP, true),
-			func() -> bool:
-				var cam: CameraRig = game.get("camera_rig")
-				return _closed() and cam.mode == CameraRig.Mode.WORKSHOP and not cam.is_animating],
+			pcv.toggle(0), now],
+		["4_nichts_nachfrage", func() -> void:
+			pcv.toggle(0)
+			pcv._on_key_pressed(2), now],
+		["5_neu_gemischt", func() -> void: pcv._on_key_pressed(1), _open],
+		["6_zahlen", _buy.bind(CardPack.SORT_NUMBER, Pack.RARITY_RARE), _open],
+		["7_spannung", _buy.bind(CardPack.SORT_SOUL, Pack.RARITY_LEGENDARY),
+			func() -> bool: return pcv._tense >= 0 and pcv._tense_glow > 0.6],
+		["8_legendaer", func() -> void: pass, _open],
+		["9_material", _buy.bind(CardPack.SORT_MATERIAL, Pack.RARITY_LEGENDARY), _open],
+		["10_material_gewaehlt", func() -> void:
+			pcv.toggle(1)
+			pcv._on_slot_hover(2, true), now],
+		["11_danach", func() -> void: pcv._on_key_pressed(0),
+			func() -> bool: return pcv.choice == null and not (game.get("camera_rig") as CameraRig).is_animating],
 	]
-
-## Das Maß des INFO-SCHIRMS der Werkstatt (Display- und Bildschirm-px).
-func _measure_info() -> void:
-	var info: Rect2 = (game.get("table_screen") as TableScreen).press_bench.get_global_rect()
-	var ratio := _screen_px(info.get_center(), 100.0) / 100.0
-	print("MASS info: %s (%.1f × %.1f display-px = %.1f × %.1f bildschirm-px)" % [info,
-		info.size.x, info.size.y, info.size.x * ratio, info.size.y * ratio])
 
 func _process(_delta: float) -> bool:
 	var ms := Time.get_ticks_msec()
+	if not game.has_method("_hub_page_blocked"):
+		push_error("scene_root lädt nicht")
+		return true
 	if not started:
 		if ms > 2500:
 			started = true
 			game.call("_on_title_new_game")
 		return false
-	# Erst wenn der Titel fort ist: davor baut "Neues Spiel" den Lauf noch neu.
-	if ms < 12500 or bool(game.call("_hub_page_blocked")):
+	if ms < 9000 or bool(game.call("_hub_page_blocked")):
 		return false
 	var steps := _steps()
 	if step >= steps.size():
 		return true
 	var entry: Array = steps[step]
-	var name := String(entry[0])
 	if wait == 0:
 		(entry[1] as Callable).call()
 		ready_at = -1
@@ -116,11 +83,10 @@ func _process(_delta: float) -> bool:
 	if ready_at < 0 and ((entry[2] as Callable).call() or wait > CAP):
 		ready_at = wait
 		if wait > CAP:
-			print("ZEITÜBERSCHREITUNG %s" % name)
-	if ready_at >= 0 and wait - ready_at >= SETTLE:
-		_measure(name)
-		_measure_info()
-		_shot(name)
+			print("ZEITÜBERSCHREITUNG %s" % entry[0])
+	# Die Spannung ist ein Augenblick: sofort.
+	if ready_at >= 0 and wait - ready_at >= (0 if String(entry[0]) == "7_spannung" else SETTLE):
+		root.get_texture().get_image().save_png(OUT + String(entry[0]) + ".png")
 		step += 1
 		wait = 0
 	return false

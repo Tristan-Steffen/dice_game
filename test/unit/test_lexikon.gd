@@ -62,9 +62,9 @@ func test_every_engraving_has_entry() -> void:
 		assert_true(Lexikon.has_entry("engraving:%s" % engraving.id), engraving.id)
 
 
-func test_every_clause_has_entry() -> void:
-	for clause in DealClause.all():
-		assert_true(Lexikon.has_entry("clause:%s" % clause.id), clause.id)
+func test_every_rule_has_entry() -> void:
+	for rule in BarRule.all():
+		assert_true(Lexikon.has_entry("rule:%s" % rule.id), rule.id)
 
 
 func test_entries_carry_title_body_and_known_category() -> void:
@@ -135,7 +135,7 @@ func test_decorate_colors_without_links() -> void:
 
 
 func test_url_tags_balanced() -> void:
-	for id in [Lexikon.ENERGIE, Lexikon.GRAVUR, Lexikon.KONDITION]:
+	for id in [Lexikon.ENERGIE, Lexikon.GRAVUR, Lexikon.REGEL]:
 		var body: String = Lexikon.entry(id)["body"]
 		var marked := Lexikon.linkify(body)
 		assert_eq(marked.count("[url="), marked.count("[/url]"), id)
@@ -191,10 +191,10 @@ func test_rampenlicht_in_the_charm_text_links_the_concept() -> void:
 
 
 func test_the_run_terms_have_entries() -> void:
-	for id in [Lexikon.ETAPPE, Lexikon.TOPF, Lexikon.BALKEN, Lexikon.ABSCHNITT, Lexikon.RUFEN, Lexikon.GEMS, Lexikon.ENTSCHEIDUNG,
-			Lexikon.BEUTE, Lexikon.GEWINN, Lexikon.SOFORTGEWINN,
+	for id in [Lexikon.ETAPPE, Lexikon.BALKEN, Lexikon.ABSCHNITT, Lexikon.MENGE, Lexikon.AUFSTIEG, Lexikon.ZIEL, Lexikon.REGEL, Lexikon.BEENDEN, Lexikon.TRESOR,
+			Lexikon.BEUTE,
 			Lexikon.EXPANSION, Lexikon.PATCH, Lexikon.FIRMWARE, Lexikon.SELTENHEIT, Lexikon.PATCH_FELD,
-			Lexikon.SCHULDEN, Lexikon.ANSAGE, Lexikon.BOSS]:
+			Lexikon.SCHULDEN, Lexikon.ANSAGE]:
 		assert_true(Lexikon.has_entry(id), id)
 
 func test_every_expansion_has_an_entry_with_its_rule() -> void:
@@ -213,15 +213,17 @@ func test_the_station_is_gone_from_the_lexikon() -> void:
 	assert_false(String(Lexikon.entry(Lexikon.PRESSE).get("body", "")).contains("Dock"),
 		"die Presse kennt kein Dock")
 
-func test_the_pot_entries_name_the_ladder_and_the_hand_rule() -> void:
-	var prize := String(Lexikon.entry(Lexikon.GEWINN)["body"])
-	var hand := String(Lexikon.entry(Lexikon.SOFORTGEWINN)["body"])
-	for tier in PotPrize.TIERS:
-		assert_string_contains(prize, PotReadoutView.group_digits(PotPrize.price(tier)))
-		assert_string_contains(hand, PotReadoutView.group_digits(PotPrize.hand_price(tier)))
-	assert_string_contains(hand, "%d %%" % roundi(PotPrize.MINT_CHANCE * 100.0))
-	assert_string_contains(Lexikon.linkify("Ein Sofortgewinn fällt als Beute."), "[url=%s]" % Lexikon.SOFORTGEWINN)
-	assert_string_contains(Lexikon.linkify("Die Gewinntafel."), "[url=%s]" % Lexikon.GEWINN)
+func test_the_loot_entries_link_their_words() -> void:
+	assert_string_contains(Lexikon.linkify("Das Ziel ist erreicht."), "[url=%s]" % Lexikon.ZIEL)
+	assert_string_contains(Lexikon.linkify("Die Beute liegt in der Grube."), "[url=%s]" % Lexikon.BEUTE)
+	assert_string_contains(String(Lexikon.entry(Lexikon.MENGE)["body"]), StageText.percent(Stage.AMOUNT_STEP))
+
+## Der Weg der Gems und Bosse ist aus dem Spiel, also auch aus jedem Eintrag.
+func test_no_entry_names_gems_or_bosses() -> void:
+	var dead := RegEx.create_from_string("(?i)\\b(gems?|boss(e|en|es)?|topf|hebung(en)?|sofortgewinn|gewinntafel)\\b")
+	for id: String in Lexikon.entries():
+		var hit := dead.search(String(Lexikon.entry(id)["body"]))
+		assert_null(hit, "%s nennt %s" % [id, hit.get_string() if hit != null else ""])
 
 func test_no_entry_names_the_dead_bundles() -> void:
 	for id: String in Lexikon.entries():

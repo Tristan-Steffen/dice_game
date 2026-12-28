@@ -15,7 +15,8 @@ func test_every_soul_has_its_card() -> void:
 		assert_false(card.blind_allowed(), "nur genau")
 		assert_eq(Pack.shelf_of(card), Pack.SHELF_SPECIAL)
 		assert_eq(card.price, int(Pack.ESSENCE_CARD_PRICES[essence.rarity]))
-		assert_true(Pack.info_body(card).contains(Essence.rarity_name(essence.rarity)))
+		assert_eq(Pack.stamp_line(card), "Essenz · 1 Ladung", "die Seltenheit steht im Titel, nicht doppelt")
+		assert_eq(Essence.rarity_name(essence.rarity), Pack.rarity_name(card.rarity), "EIN Wort je Seltenheit")
 	assert_null(Pack.essence_card("gibt_es_nicht"))
 	assert_false(Pack.number_pack().targets_die())
 

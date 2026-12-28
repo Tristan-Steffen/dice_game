@@ -96,7 +96,7 @@ func _write_catalog(path: String) -> int:
 		out["soul"][item.id] = item.display_name
 	for item in ComboPart.all():
 		out["module"][item.id] = item.display_name
-	for item in DealClause.all():
+	for item in BarRule.all():
 		out["condition"][item.id] = item.display_name
 	for id in Expansion.IDS:
 		out["expansion"][id] = Expansion.name_of(id)

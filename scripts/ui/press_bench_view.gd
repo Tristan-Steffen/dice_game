@@ -92,7 +92,6 @@ const SOUL_REPLACES := "Ersetzt %s"
 const PRESS_TEXT := "ANWENDEN"
 ## Wo der Geist eines frisch gewählten Stempels liegt, bis der Zeiger aufs Brett kommt.
 const HOME_CELL := Vector2i(2, 2)
-const PRESS_COUNT_TEXT := "ANWENDEN ×%d"
 const PRESS_DISCHARGE := "%d Prägungen"
 const DISCHARGE_LINE := "Entladen: %d Prägungen auf %s · %d Energie"
 const DISCHARGE_TEXT := "ENTLADEN"
@@ -112,14 +111,16 @@ const BLOCK_INFO_TITLE := "Block %d"
 const BLOCK_INFO_SUB_ON := "liegt auf der Bank"
 const BLOCK_INFO_SUB_PICK := "Klick legt ihn auf die Bank"
 const BLOCK_INFO_SUB_LOCKED := "gesperrt"
-const BLOCK_INFO_BODY := "Wähle, welcher Block auf die Bank kommt. Ein Wechsel schickt gesteckte Stempel heim; sind die Prägungen verbraucht, bleibt die Wahl stehen."
+const BLOCK_INFO_SUB_PRESSED := "schon geprägt"
+const BLOCK_INFO_BODY := "Wähle, welcher Block auf die Bank kommt. Jeder Block nimmt eine Prägung je Besuch. Ein Wechsel schickt gesteckte Stempel heim."
 const DONE_TEXT := "FERTIG"
 const DONE_SUB := "zur Grube"
-const DONE_BODY := "Fährt an die Grube, die Etappe beginnt. Die Werkstatt öffnet wieder nach dem Bosskampf."
+const DONE_BODY := "Fährt an die Grube, die Etappe beginnt. Die Werkstatt öffnet wieder nach der Etappe."
 const DIGITS_BODY := "Zeigt auf dem Brett von jeder Zahl nur die letzte Ziffer – die zählt für Kombinationen. Nur Anzeige."
 const STEP_CARD := "Stempel aus dem Lager wählen"
 const STEP_NO_STAMP := "Keine Stempel im Lager – Nachschub gibt es an der Theke"
-const STEP_LOCKED := "Die Etappe läuft – geprägt wird nach dem Bosskampf"
+const STEP_NEXT_BLOCK := "Block geprägt – den nächsten im Vorrat wählen"
+const STEP_LOCKED := "Die Etappe läuft – geprägt wird danach"
 ## Dieselben Gründe kurz, unter ANWENDEN.
 const KEY_NO_STAMP := "Lager leer"
 const KEY_LOCKED := "Etappe läuft"
@@ -147,8 +148,8 @@ const ERROR_TEXTS := {
 	"soul_needs_die": "Essenz auf einen Würfel legen",
 	"soul_precise_only": "Essenzen entladen nicht – nur genau prägen",
 	"banned": "Werkstattsperre",
-	"spent": "Keine Prägung mehr – jeder Boss bringt eine",
-	"block": "Block steht fest – keine Prägung mehr",
+	"spent": "Block schon geprägt – einen anderen im Vorrat wählen",
+	"block": "Die Etappe läuft – die Bank ist zu",
 	"board_catalyst": "Die Erdungsklemme steckt nur im Leser",
 	"board_soul": "Essenzen auf die Fassung über einem Würfel",
 }
@@ -444,21 +445,23 @@ var choice_locked := false:
 		choice_locked = value
 		queue_redraw()
 
-## Block k auf der Bank wählbar? Nur mit Würfeln, mit einer Prägung übrig und ohne Zeremonie.
+## Block k auf der Bank wählbar? Nur mit Würfeln, bei offenem Laden und ohne Zeremonie.
 func block_enabled(k: int) -> bool:
 	return run != null and not choice_locked and _cer.is_empty() and k >= 0 and k < run.block_count() \
-		and run.press_allowed()
+		and run.shop_open()
 
-## Stand eines Blocks für sein Nummernschild am Vorrat: {number, selected, enabled, exists}.
+## Stand eines Blocks für sein Nummernschild am Vorrat: {number, selected, enabled, pressed, exists}.
 func block_state(k: int) -> Dictionary:
 	var exists := run != null and k < run.block_count()
 	return {"number": k + 1, "selected": exists and row_of(0) == k, "enabled": block_enabled(k),
-		"exists": exists}
+		"pressed": exists and run.pressed_blocks.has(k), "exists": exists}
 
 func show_block_info(k: int) -> void:
 	var state := block_state(k)
 	var sub := BLOCK_INFO_SUB_ON if bool(state["selected"]) \
 		else (BLOCK_INFO_SUB_PICK if bool(state["enabled"]) else BLOCK_INFO_SUB_LOCKED)
+	if bool(state["pressed"]):
+		sub = BLOCK_INFO_SUB_PRESSED
 	show_text_info({"title": BLOCK_INFO_TITLE % (k + 1), "sub": sub,
 		"sub_tint": GOLD if bool(state["selected"]) else (MUTED if bool(state["enabled"]) else INVALID_RIM),
 		"body": BLOCK_INFO_BODY})
@@ -585,13 +588,14 @@ func next_step_text() -> String:
 		return STEP_SOUL if pack != null and pack.targets_die() else STEP_PLACE
 	if plan().is_empty():
 		return String({"": STEP_CARD, "none": STEP_NO_STAMP, "locked": STEP_LOCKED,
-			"spent": WorkshopInfoView.STEP_SPENT}[idle_block()])
+			"next": STEP_NEXT_BLOCK, "spent": WorkshopInfoView.STEP_SPENT}[idle_block()])
 	if plan_ready():
 		return STEP_READY
 	var err := error_text()
 	return err if err != "" else STEP_PLACE
 
-## Warum hier gerade kein Stempel zu wählen ist: "" (es geht), "locked", "none" oder "spent".
+## Warum hier gerade kein Stempel zu wählen ist: "" (es geht), "locked", "none", "next" (nur dieser
+## Block ist geprägt) oder "spent" (alle).
 func idle_block() -> String:
 	if choice_locked:
 		return "locked"
@@ -603,14 +607,16 @@ func idle_block() -> String:
 			grounded = grounded or pack.catalyst_id == Pack.CATALYST_GROUND
 	if run != null and not run.press_allowed() and not (stamps and grounded):
 		return "spent"
-	return "" if stamps else "none"
+	if not stamps:
+		return "none"
+	return "" if grounded or run.block_pressable(row_of(0)) else "next"
 
 ## Welche Taste ruft: ANWENDEN, sobald der Plan steht, FERTIG, wenn hier nichts mehr zu tun ist;
 ## nie beide. Je Bild gefragt, nur ein Wechsel malt neu.
 func key_state() -> Dictionary:
 	var block := idle_block()
 	var press := plan_ready() or not _cer.is_empty()
-	var state := {"press": press, "done": not press and plan().is_empty() and _held.is_empty() and block != "",
+	var state := {"press": press, "done": not press and plan().is_empty() and _held.is_empty() and not block in ["", "next"],
 		"block": block}
 	if state != _keys_drawn:
 		_keys_drawn = state
@@ -1129,12 +1135,6 @@ func discharging() -> bool:
 	if not _cer.is_empty():
 		return bool(_cer.get("blind", false))
 	return false
-
-## „ANWENDEN“, mit mehr als einer Prägung übrig „ANWENDEN ×3“.
-func press_title() -> String:
-	if run == null or run.presses_left <= 1:
-		return PRESS_TEXT
-	return PRESS_COUNT_TEXT % run.presses_left
 
 ## „Blöcke 2 + 3“ (Nummern ab 1).
 func blocks_text() -> String:
@@ -2011,12 +2011,12 @@ func _draw() -> void:
 func _draw_keys(font: Font) -> void:
 	var press := press_rect()
 	var ready := plan_ready()
-	var title := press_title()
+	var title := PRESS_TEXT
 	var keys := key_state()
 	var sub := KEY_INVALID
 	if plan().is_empty():
 		sub = String({"": KEY_PICK, "none": KEY_NO_STAMP, "locked": KEY_LOCKED,
-			"spent": KEY_SPENT}[keys["block"]])
+			"next": KEY_SPENT, "spent": KEY_SPENT}[keys["block"]])
 	if not _cer.is_empty():
 		var at := ceremony_progress()
 		title = RUNNING_TEXT % [at.x, at.y]

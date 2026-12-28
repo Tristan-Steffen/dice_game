@@ -29,13 +29,13 @@ const SCAR := "scar"
 
 static func carbon_dioxide() -> Essence:
 	return _make(CARBON_DIOXIDE, "Kohlendioxid",
-		"Einmal je Hand: Fumble mit ihm wird verziehen.",
-		"einmal je Hand Fumble verziehen", Rarity.COMMON, Color(0.9, 0.92, 0.94))
+		"Einmal je Hand wird ein Fumble mit diesem Würfel verziehen.",
+		"einmal je Hand Fumble verziehen", Rarity.COMMON, Color(0.42, 0.85, 0.82))
 
 static func halogen() -> Essence:
 	return _make(HALOGEN, "Halogen",
 		"+5 Mult.",
-		"+5 Mult je Auslösung", Rarity.COMMON, Color(1.0, 0.96, 0.88))
+		"+5 Mult je Auslösung", Rarity.COMMON, Color(1.0, 0.88, 0.6))
 
 # --- Phänomene (selten bis legendär) ---
 const MERCURY_VAPOR := "mercury_vapor_essence"
@@ -151,11 +151,11 @@ static func firedamp() -> Essence:
 static func acetylene() -> Essence:
 	return _make(ACETYLENE, "Acetylen",
 		"+10 Basispunkte je Modul der Reihe.",
-		"+10 Basis je Modul", Rarity.COMMON, Color(0.85, 0.92, 1.0))
+		"+10 Basis je Modul", Rarity.COMMON, Color(0.98, 0.92, 0.3))
 
 static func scar() -> Essence:
 	return _make(SCAR, "Narbe",
-		"Fumble mit ihm: alle Seiten dauerhaft +3.",
+		"Fumble mit diesem Würfel: alle seine Seiten dauerhaft +3.",
 		"Fumble: alle Seiten +3", Rarity.COMMON, Color(0.85, 0.45, 0.5))
 
 # --- Phänomene --------------------------------------------------------------------
@@ -177,8 +177,8 @@ static func miasma() -> Essence:
 
 static func st_elmos_fire() -> Essence:
 	return _make(ST_ELMOS_FIRE, "Elmsfeuer",
-		"+1 Auslösung, im Bosskampf +3.",
-		"+1 Auslösung, Bosskampf +3", Rarity.RARE, Color(0.4, 0.6, 1.0))
+		"+1 Auslösung, unter einer Regel +3.",
+		"+1 Auslösung, unter einer Regel +3", Rarity.RARE, Color(0.4, 0.6, 1.0))
 
 static func ball_lightning() -> Essence:
 	return _make(BALL_LIGHTNING, "Kugelblitz",
@@ -247,7 +247,7 @@ static func cherenkov() -> Essence:
 
 static func shooting_star() -> Essence:
 	return _make(SHOOTING_STAR, "Sternschnuppe",
-		"Erste Hand der Etappe und erste im Bosskampf: einmal Krit ×4.",
+		"Erste Hand der Etappe und erste an der Mitte unter einer Regel: einmal Krit ×4.",
 		"erste Hand: Krit ×4", Rarity.RARE, Color(1.0, 0.95, 0.75))
 
 static func foxfire() -> Essence:
@@ -282,7 +282,7 @@ static func background_radiation() -> Essence:
 
 static func gamma_burst() -> Essence:
 	return _secret(_make(GAMMA_BURST, "Gammablitz",
-		"Erste Hand der Etappe und erste im Bosskampf: jede Auslösung Krit ×10.",
+		"Erste Hand der Etappe und erste an der Mitte unter einer Regel: jede Auslösung Krit ×10.",
 		"erste Hand: kritet ×10", Rarity.LEGENDARY, Color(0.9, 0.8, 1.0)))
 
 static func antimatter() -> Essence:
@@ -363,7 +363,7 @@ static func hint(essence_id: String) -> String:
 static func rarity_name(value: Rarity) -> String:
 	match value:
 		Rarity.COMMON:
-			return "häufig"
+			return "gewöhnlich"
 		Rarity.RARE:
 			return "selten"
 		Rarity.EPIC:

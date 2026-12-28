@@ -62,9 +62,9 @@ func test_a_reservation_fills_the_last_place() -> void:
 func test_a_full_store_blocks_no_bet() -> void:
 	_fill(GameRun.STORE_CAPACITY)
 	var bet := SideBet.new()
-	bet.stake_gem(Pack.RARITY_COMMON)
+	run.pot.add_loot(PotPrize.money_piece(Pack.RARITY_COMMON))
+	bet.stake_loot(run.pot.loot[0])
 	bet.prize = {"kind": PotPrize.ITEM_STAMP, "tier": 0, "pack": Pack.number_pack()}
-	run.pot.gems[100] = 3
 	SideBet.ENABLED = true
 	var placed := run.place_side_bet(bet)
 	SideBet.ENABLED = false

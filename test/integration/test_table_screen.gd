@@ -660,31 +660,32 @@ func test_das_filz_loch_der_vorwelle_ist_gestorben():
 	assert_false(screen.has_method("set_felt_hole"),
 	"der Schirm liest echtes Alpha - der Filz muss seinen Grund nicht mehr schwaerzen")
 
-# --- Die Gewinntafel und die Namen auf dem Glas ------------------------------------
+# --- Die Chancentafel und die Worte über den Stücken --------------------------------
 
-func test_the_pay_table_is_deck_print_without_clicks() -> void:
+func test_the_odds_board_is_deck_print_without_clicks() -> void:
 	var rect := Rect2(2900, 1360, 410, 440)
-	screen.place_pot_table_window(rect)
-	var table := screen.pot_table_window
+	screen.place_odds_window(rect)
+	var table := screen.odds_window
 	assert_not_null(table)
 	assert_eq(Rect2(table.position, table.size), rect)
 	assert_eq(table.mouse_filter, Control.MOUSE_FILTER_IGNORE, "die Tafel nimmt keine Klicks")
 	var named := false
 	for entry: Array in screen.deck_furniture():
-		if String(entry[0]) == "GEWINNE":
+		if String(entry[0]) == "CHANCEN":
 			named = true
 			assert_eq(String(entry[2]), PcbDeckView.KIND_MARKET, "kein Bestückungsdruck unter der Schrift")
 	assert_true(named, "das Deck hält ihr den Platz frei")
 
-func test_prize_labels_share_one_size_and_clear() -> void:
-	screen.set_pit_prize_labels([
-		{"text": "Seltener Material-Stempel", "color": Pack.rarity_color(1), "center": Vector2(500, 300), "width": 170.0},
-		{"text": "Relais", "color": Pack.rarity_color(0), "center": Vector2(700, 300), "width": 170.0}])
-	assert_eq(screen.pit_prize_texts(), ["Seltener Material-Stempel", "Relais"] as Array[String])
-	var sizes := {}
-	for label in screen.pit_prize_labels.get_children():
-		sizes[(label as Label).get_theme_font_size("font_size")] = true
-		assert_lte((label as Label).size.x, 170.0 + 0.5)
-	assert_eq(sizes.size(), 1, "eine Schriftgröße für alle")
-	screen.set_pit_prize_labels([])
-	assert_eq(screen.pit_prize_texts().size(), 0)
+## Zwei Stücke an derselben Stelle: beide Worte bleiben lesbar und in der Grube, dann vergehen sie.
+func test_rarity_words_never_cover_each_other() -> void:
+	screen.place_pit_window(Rect2(1861, 1351, 952, 459), 40.0)
+	for i in 2:
+		screen.spawn_word(Vector2(2337, 1500), Pack.rarity_name(i).to_upper(), Pack.rarity_color(i), 0.9, 0.1)
+	var words := screen.find_children("PitWord*", "Label", false, false)
+	assert_eq(words.size(), 2)
+	var a := Rect2((words[0] as Label).position, (words[0] as Label).size)
+	var b := Rect2((words[1] as Label).position, (words[1] as Label).size)
+	assert_false(a.intersects(b))
+	assert_true(screen.pit_window.get_rect().encloses(b))
+	await wait_seconds(1.5)
+	assert_eq(screen.find_children("PitWord*", "Label", false, false).size(), 0)

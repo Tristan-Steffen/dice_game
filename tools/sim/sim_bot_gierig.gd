@@ -1,13 +1,13 @@
 extends "res://tools/sim/sim_bot.gd"
 ## GIERIG: nimmt, was die erwartete Punktzahl am meisten hebt. Hand per Stichprobe (K Würfe:
-## jetzt nehmen gegen beste Auswahl halten und neu werfen; ein Fumble kostet die Hand und seinen Anteil
-## am Topf), Käufe per Vorher/Nachher-Vergleich von estimate() - ohne Kopie des Laufs.
-## Etappe: ein Balken nach dem anderen, gerufen wird, sobald die übrigen Hände sonst knapp würden.
+## jetzt nehmen gegen beste Auswahl halten und neu werfen; ein Fumble kostet die Hand und Stücke
+## der Beute), Käufe per Vorher/Nachher-Vergleich von estimate() - ohne Kopie des Laufs.
+## Etappe: an die Seiten geht, was das Ziel der Mitte nicht gefährdet.
 ##
 ## Politik (--policy key=wert,...):
-##   bosses=1|2|3 (mit so vielen wartenden Bossen wird spätestens gerufen)
-##   reserve=<Hände, die der Kampf brauchen darf, als Vielfaches der Schätzung>
-##   risk=<Gewicht der Fumble-Kosten>, pot_scale=<Topf-Dollar, die einen Balken an Punkten wiegen>
+##   extra=<so viele Durchgänge der Mitte über das Ziel, dann wird beendet>
+##   reserve=<Hände bis zum Ziel, als Vielfaches der Schätzung>
+##   risk=<Gewicht der Fumble-Kosten>, pot_scale=<Beute-Dollar, die einen Balken an Punkten wiegen>
 ##   patches=1|0, exp=<Vorzugsreihe der Expansions, mit / getrennt>, k=<Stichproben je Neuwurf>
 
 ## Stichproben-Hände je Schätzung; feste Saat = gemeinsame Zufallszahlen für Vorher/Nachher.
@@ -20,10 +20,10 @@ const EXP_ORDER := "overflow/hot_swap/prognose/rollback/shader/bootloader/runtim
 const FIRMWARE_ORDER: Array[String] = [Patch.UNDO, Patch.FORK, Patch.CONTINUOUS, Patch.GLOBAL_ILLUMINATION,
 	Patch.AUTOPILOT, Patch.BROADCAST, Patch.PLUG_AND_PLAY, Patch.BINARY_TREE, Patch.WRAPAROUND,
 	Patch.ABSOLUTE, Patch.INSTALLER, Patch.LOOP_COUNTER, Patch.SUSTAINED_LOAD, Patch.MONOCHROME,
-	Patch.COLD_STORAGE, Patch.ENSEMBLE, Patch.LIVE_SYSTEM]
+	Patch.COLD_STORAGE, Patch.ENSEMBLE]
 ## Wie oft jede Kombination genommen wurde (Ziel für Module, Ansage).
 var combo_takes := {}
-## Werte der Hände dieser Etappe (für den Ruf).
+## Werte der Hände dieser Etappe (für die Reserve).
 var _stage_totals: Array[float] = []
 var _totals_stage := -1
 ## Laden-Seite, auf der kein Charm lohnte, samt Dock-Größe - dort nicht neu schätzen.
@@ -43,10 +43,9 @@ func note_take(key: String, total: float) -> void:
 	combo_takes[key] = int(combo_takes.get(key, 0)) + 1
 	_stage_totals.append(total)
 
-# --- Block, Balken, Ruf, Boss ------------------------------------------------------------
+# --- Block, Balken, Regel, Ende ------------------------------------------------------------
 
-## Vor dem Ruf der Block mit den meisten Einsätzen (so bleibt von jedem etwas für den Kampf), im Kampf
-## der stärkste.
+## Bis zum Ziel der stärkste Block, danach der mit den meisten Einsätzen.
 func pick_block(sim) -> int:
 	var run: GameRun = sim.run
 	if _totals_stage != run.stage_number:
@@ -59,50 +58,57 @@ func pick_block(sim) -> int:
 		var worth := 0.0
 		for def in run.block_dice(k):
 			worth += die_score(def)
-		if not run.in_fight():
+		if run.stage.secured():
 			worth += 1000.0 * run.uses_left(k)
 		if worth > top:
 			top = worth
 			best = k
 	return best
 
-## Der Balken, an dem am wenigsten verpufft; bei gleichem Verlust der vollste.
-func pick_bar(sim) -> int:
-	return _least_waste((sim.run as GameRun).stage, func(_i: int) -> float: return (sim.run as GameRun).pending_points)
-
-## Der Boss, den die Hand ohne großen Verlust schlägt, sonst der, dem sie am meisten bringt.
-func pick_boss(sim, slots: Array[int]) -> int:
+## Reichen die Hände nach dieser nicht sicher fürs Ziel, zählt nur die Mitte; sonst der Balken, der die
+## meisten Abschnitte gewinnt.
+func pick_bar(sim, slots: Array[int]) -> int:
 	var engine: RoundEngine = sim.engine
-	return _least_waste(engine.run.stage, func(i: int) -> float:
-		return float(quick(engine, slots, i).get("total", 0.0)))
-
-static func _least_waste(stage: Stage, worth: Callable) -> int:
-	var targets := stage.targets()
-	var best := targets[0]
+	var stage := engine.run.stage
+	var best := Stage.CENTER
 	var top := -INF
-	for i in targets:
-		var receipt := stage.preview(i, float(worth.call(i)))
-		var target: Dictionary = stage.bars[i]["boss"] if receipt["fight"] else stage.bars[i]
-		var score := float(receipt["added"]) + float(target["points"]) * 0.01
-		if receipt["beaten"] or receipt["full"]:
-			score += float(target["goal"]) * 0.25
+	for i in Stage.BAR_COUNT:
+		if i != Stage.CENTER and engine.run.hands_left() - 1 < _hands_needed(engine.run):
+			continue
+		var receipt := stage.preview(i, float(quick(engine, slots, i).get("total", 0.0)))
+		var score := float(receipt["added"]) / stage.section_size() + (0.5 if receipt["completed"] else 0.0) \
+			+ float(receipt["before"]) / float(stage.bars[i]["goal"]) * 0.01
 		if score > top:
 			top = score
 			best = i
 	return best
 
-## Rufen, wenn genug Bosse warten oder nach einer weiteren Hand zu wenige für den leichtesten Boss blieben.
-func wants_call(sim) -> bool:
-	var run: GameRun = sim.run
-	var waiting := run.stage.bosses_in(Stage.BOSS_WAITING).size()
-	if waiting >= int(p_float("bosses", 3)):
-		return true
+## Hände bis zum Ziel nach dem Schnitt der Etappe (0 = gesichert).
+func _hands_needed(run: GameRun) -> int:
+	if run.stage.secured():
+		return 0
 	var typical := 0.0
 	for total in _stage_totals:
 		typical += total
 	typical = maxf(1.0, typical / maxi(1, _stage_totals.size()))
-	var need := maxi(1, ceili(run.stage.points_needed() / typical * p_float("reserve", 1.3)))
-	return run.hands_left() - 1 < need
+	return maxi(run.stage.min_hands_to_win(), ceili(run.stage.points_needed() / typical * p_float("reserve", 1.3)))
+
+## Grob vom mildesten zum härtesten für einen Bot, der Paschs sammelt.
+const RULE_ORDER: Array[String] = [BarRule.ROTATION, BarRule.SWIFT, BarRule.FRESH, BarRule.STEEP, BarRule.NARROW,
+	BarRule.ALL_ROUNDER, BarRule.REGULAR, BarRule.FULL_COUNT, BarRule.STANDARD_PROTOCOL, BarRule.DARING,
+	BarRule.TILTED_FLOOR, BarRule.BALANCED_SCALES, BarRule.FLAT]
+
+func pick_rule(sim, bar: int) -> int:
+	var next: Array = (sim.run as GameRun).stage.bars[bar]["next"]
+	var best := 0
+	for k in next.size():
+		if RULE_ORDER.find(next[k].id) < RULE_ORDER.find(next[best].id):
+			best = k
+	return best
+
+func wants_finish(sim) -> bool:
+	var stage := (sim.run as GameRun).stage
+	return int(stage.bars[Stage.CENTER]["runs"]) >= stage.quota + int(p_float("extra", 2))
 
 ## Die Ansage mit dem größten erwarteten Faktor aus den bisher genommenen Kombinationen.
 func pick_calls(_sim, need: int) -> Array:
@@ -146,7 +152,7 @@ func pick_expansion(_sim, offers: Array[String]) -> String:
 
 func pick_firmware(_sim, offers: Array[Patch]) -> int:
 	if not offers.is_empty() and not offers[0].is_firmware:
-		# Patch-Wahl nach Boss 3: der seltenste.
+		# Patch-Wahl: der seltenste.
 		var best := 0
 		for i in offers.size():
 			if offers[i].rarity > offers[best].rarity:
@@ -177,11 +183,9 @@ func after_throw(sim) -> Dictionary:
 		return {"action": "take", "slots": best}
 	var sample := sample_reroll(engine, best, int(p_float("k", 12)))
 	var gain := float(sample.x) - now
-	# Ein Fumble kostet außer der Hand die Gems seiner Stufe.
-	var pot_value := pot_dollars(run) * float(run.next_fumble_cost()["share"])
-	var pot_cost := pot_value * float(run.stage.goal) / maxf(1.0, p_float("pot_scale", 20.0))
-	# Im Kampf zählt nur der Sieg.
-	if run.in_fight():
+	# Ein Fumble kostet außer der Hand Beute; ohne das Ziel ist sie nichts wert.
+	var pot_cost := fumble_dollars(run) * float(run.stage.goal) / maxf(1.0, p_float("pot_scale", 20.0))
+	if not run.stage.secured():
 		pot_cost = 0.0
 	var cost := float(sample.y) * p_float("risk", 1.0) * pot_cost
 	if gain > cost:
@@ -224,15 +228,17 @@ func sample_reroll(engine: RoundEngine, keep: Array[int], k: int) -> Vector2:
 	engine.lying.assign(saved_lying)
 	return Vector2(total / k, float(fails) / k)
 
-## Wie RoundEngine.preview, aber nur Schlüssel und Summe (ohne Zerlegung); boss wie dort.
-func quick(engine: RoundEngine, slots: Array[int], boss := -1) -> Dictionary:
+## Wie RoundEngine.preview, aber nur Schlüssel und Summe (ohne Zerlegung); bar wie dort.
+func quick(engine: RoundEngine, slots: Array[int], bar := -1) -> Dictionary:
 	var saved := engine.selected.duplicate()
 	for i in RoundEngine.SLOT_COUNT:
 		engine.selected[i] = engine.lying[i] and slots.has(i)
 	var out := {}
 	var hand_slots := engine._hand_slots()
+	var run := engine.run
+	if bar >= 0 and not run.stage.broken(bar, run.hand_facts(engine._scoring_slots().size())).is_empty():
+		hand_slots = [] as Array[int]
 	if not hand_slots.is_empty():
-		var run := engine.run
 		var ids := run.charm_ids()
 		var materials := engine.rolled_materials()
 		var sel_values: Array[int] = []
@@ -241,8 +247,8 @@ func quick(engine: RoundEngine, slots: Array[int], boss := -1) -> Dictionary:
 			sel_values.append(engine.values[s])
 			sel_materials.append(materials[s])
 		var ctx := engine.score_ctx_for(hand_slots)
-		ctx.merge(run.boss_score_ctx(boss), true)
-		var hand := DiceScoring.best_hand(sel_values, ids, run.first_hand(), sel_materials, run.scoring_parts(), ctx)
+		ctx.merge(run.bar_score_ctx(bar), true)
+		var hand := DiceScoring.best_hand(sel_values, ids, run.first_hand(bar), sel_materials, run.scoring_parts(), ctx)
 		out = {"key": String(hand["key"]), "total": float(hand["score"])}
 	engine.selected.assign(saved)
 	return out

@@ -47,8 +47,8 @@ const HAND_PRIORITY := [
 ]
 
 ## Drossel (ctx-Schlüssel): Array der gedrosselten Kategorien - sie werten 0,
-## best_hand fällt auf die nächstbeste zutreffende zurück. Mehrzahl, weil Boss-
-## Konditionen (Allrounder, Standardprotokoll) die Liste wachsen lassen.
+## best_hand fällt auf die nächstbeste zutreffende zurück. Mehrzahl, weil Balken-
+## Regeln (Stammgast, Allrounder, Standardprotokoll) die Liste wachsen lassen.
 const CTX_THROTTLED := "throttled"
 ## Kombinationen mit Nebenschluss: bei ihnen zählen alle gereichten Würfel mit.
 const CTX_SHUNTED := "shunted"
@@ -58,24 +58,29 @@ static func is_throttled(key: String, ctx: Dictionary) -> bool:
 	var throttled: Array = ctx.get(CTX_THROTTLED, [])
 	return throttled.has(key)
 
-## Paritäts-Filter (ctx-Schlüssel): die Boss-Konditionen Schieflage/Gleichgewicht
-## lassen nur ungerade bzw. gerade Augen an einer Kombination teilnehmen. Der
-## Filter greift VOR der Erkennung - ausgeschlossene Würfel bilden keine Gruppe,
-## und keine Straße.
+## Augen-Filter (ctx-Schlüssel) der Balken-Regeln: Parität und Grenzen (beide einschließlich). Er greift VOR
+## der Erkennung - ausgeschlossene Würfel bilden keine Gruppe und keine Straße.
 const CTX_PARITY := "parity"
 const PARITY_ANY := 0
 const PARITY_ODD := 1
 const PARITY_EVEN := 2
+const CTX_PIPS_MIN := "pips_min"
+const CTX_PIPS_MAX := "pips_max"
 
-## Slots, die unter dem Paritäts-Filter überhaupt werten dürfen. KEINE Essenz
+## Slots, die unter dem Augen-Filter überhaupt werten dürfen. KEINE Essenz
 ## nimmt einen Würfel aus der Sperre - auch Krypton nicht, dessen "zählt immer
 ## mit" die Kombination weitet, nicht die Klausel aushebelt.
 static func legal_indices(dice: Array[int], ctx: Dictionary) -> Array[int]:
 	var legal: Array[int] = []
 	var parity := int(ctx.get(CTX_PARITY, PARITY_ANY))
 	for i in dice.size():
-		if parity == PARITY_ANY or (absi(dice[i]) % 2 == 1) == (parity == PARITY_ODD):
-			legal.append(i)
+		if parity != PARITY_ANY and (absi(dice[i]) % 2 == 1) != (parity == PARITY_ODD):
+			continue
+		if ctx.has(CTX_PIPS_MIN) and dice[i] < int(ctx[CTX_PIPS_MIN]):
+			continue
+		if ctx.has(CTX_PIPS_MAX) and dice[i] > int(ctx[CTX_PIPS_MAX]):
+			continue
+		legal.append(i)
 	return legal
 
 ## Die legalen Würfel als eigene Liste - qualifies/participating rechnen darauf
@@ -164,7 +169,7 @@ const CTX_BLOCK_CRITS := "block_crits"
 const CTX_BLOCK_HANDS := "block_hands"
 const CTX_BLOCK_FUMBLES := "block_fumbles"
 
-## Die erste genommene Hand der Etappe oder des Bosskampfs (GameRun.first_hand; fehlt = ja).
+## Die erste genommene Hand der Etappe oder die erste an der Mitte unter einer Regel (GameRun.first_hand; fehlt = ja).
 const CTX_FIRST_HAND := "first_hand"
 
 static func first_hand_in(ctx: Dictionary) -> bool:
@@ -210,8 +215,8 @@ static func equal_faces_for(ctx: Dictionary, slot: int) -> int:
 	var faces: Dictionary = ctx.get(CTX_EQUAL_FACES, {})
 	return int(faces.get(slot, 0))
 
-## Bosskampf-Flagge (ctx-Schlüssel): das Elmsfeuer glüht dort vierfach.
-const CTX_BOSS := "boss_round"
+## Der gewählte Balken trägt eine Regel (ctx-Schlüssel): das Elmsfeuer glüht dort vierfach.
+const CTX_UNDER_RULE := "under_rule"
 
 ## Material-Seiten des GANZEN Würfelpools (ctx-Schlüssel, int): Laufzustand, den
 ## die reine Wertung nicht kennt - nur die Inventur liest ihn. Hand-weit, also
@@ -225,7 +230,7 @@ const CTX_PIT_VALUES := "pit_values"
 ## Expansions (ctx-Schlüssel, hand-weit): das ExpansionRig, in der Wertung nur gelesen.
 ## Fehlt es (oder ist es leer), läuft die Wertung wie ohne Rig und kostet nichts.
 const CTX_RIG := "expansion_rig"
-## Hand-Fakten des Rigs: {gems (Wert im Topf), money, block, shader: {key: Vector2}}.
+## Hand-Fakten des Rigs: {money, block, shader: {key: Vector2}}.
 const CTX_RIG_FACTS := "rig_facts"
 ## Beim Nehmen EINMAL gewürfelt (GameRun.roll_hand_chance): {extra: {slot: n}, chain, threads}.
 const CTX_RIG_PLAN := "rig_plan"
@@ -692,12 +697,12 @@ static func single_trigger_slots(order: Array[int], dice: Array[int], charm_ids:
 	var essences := essences_in(ctx)
 	var passed: Dictionary = rig.get("passed", {})
 	var rig_extra: Dictionary = rig.get("extra", {})
-	var is_boss := bool(ctx.get(CTX_BOSS, false))
+	var under_rule := bool(ctx.get(CTX_UNDER_RULE, false))
 	var block_hands := int(ctx.get(CTX_BLOCK_HANDS, 0))
 	var first_hand := first_hand_in(ctx)
 	for i in order:
 		var essence_ids := EssenceEffects.set_at(essences, i)
-		var die_triggers := MaterialEffects.die_trigger_count(i, charm_ids, echo_slot, essence_ids, is_boss,
+		var die_triggers := MaterialEffects.die_trigger_count(i, charm_ids, echo_slot, essence_ids, under_rule,
 			EssenceEffects.extra_activations(i, order, essences, charm_ids, dice, block_hands), order.size(), tail_slot,
 			first_hand, participating.has(i), chip_parts, ends.x, ends.y)
 		var face_triggers := MaterialEffects.face_trigger_count(dice[i], charm_ids,
@@ -739,7 +744,7 @@ static func _base_and_mult(key: String, dice: Array[int], raw: Array[int], charm
 	var ends := ComboPartEffects.combo_ends(shape["order"], participating)
 	var essences := essences_in(ctx)
 	var passed: Dictionary = rig.get("passed", {})
-	var is_boss := bool(ctx.get(CTX_BOSS, false))
+	var under_rule := bool(ctx.get(CTX_UNDER_RULE, false))
 	# Krits dieser Hand, laufend gezählt: Ozon wächst mit ihnen, das Grubengas legt
 	# je Krit davor +20 Basis auf SEINE Zündung. Die Gewitterfront startet den
 	# Zähler beim Stand der Etappe statt bei null.
@@ -793,7 +798,7 @@ static func _base_and_mult(key: String, dice: Array[int], raw: Array[int], charm
 		var die_triggers := 1
 		var face_triggers := 1
 		if has_die_bonus:
-			die_triggers = MaterialEffects.die_trigger_count(i, charm_ids, echo_slot, essence_ids, is_boss,
+			die_triggers = MaterialEffects.die_trigger_count(i, charm_ids, echo_slot, essence_ids, under_rule,
 				EssenceEffects.extra_activations(i, order, essences, charm_ids, dice, block_hands), order.size(), tail_slot,
 				first_hand, in_combination, chip, ends.x, ends.y)
 			# Quarz (eigenes und weitergegebenes) addiert auf der SEITEN-Achse; die Essenz bleibt
@@ -1076,7 +1081,7 @@ static func firing_counts(key: String, raw: Array[int], charm_ids: Array[String]
 	var chip := ComboPartEffects.merged_chip(ComboPartEffects.chip(combo_parts, key), energy)
 	var ends := ComboPartEffects.combo_ends(order, participating)
 	var essences := essences_in(ctx)
-	var is_boss := bool(ctx.get(CTX_BOSS, false))
+	var under_rule := bool(ctx.get(CTX_UNDER_RULE, false))
 	var block_hands := int(ctx.get(CTX_BLOCK_HANDS, 0))
 	var first_hand := first_hand_in(ctx)
 	var has_die_bonus := not materials.is_empty() or not charm_ids.is_empty() \
@@ -1087,7 +1092,7 @@ static func firing_counts(key: String, raw: Array[int], charm_ids: Array[String]
 			counts[i] = 1
 			continue
 		var essence_ids := EssenceEffects.set_at(essences, i)
-		var die_triggers := MaterialEffects.die_trigger_count(i, charm_ids, int(shape["echo_slot"]), essence_ids, is_boss,
+		var die_triggers := MaterialEffects.die_trigger_count(i, charm_ids, int(shape["echo_slot"]), essence_ids, under_rule,
 			EssenceEffects.extra_activations(i, order, essences, charm_ids, dice, block_hands), order.size(),
 			int(shape["tail_slot"]), first_hand, participating.has(i), chip, ends.x, ends.y)
 		var face_triggers := MaterialEffects.face_trigger_count(dice[i], charm_ids,

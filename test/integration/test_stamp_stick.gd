@@ -125,3 +125,15 @@ func test_draining_empties_the_tubes() -> void:
 	stick.set_pack(_number(2, 1))
 	assert_false(stick.is_vial())
 	assert_eq(stick.lamp_count(), 3, "ein Stempel trägt wieder Deckel und Lampen")
+
+## Unter dem Zeiger hebt sich der Riegel aus seinem Bett, die Rohre strömen; danach rastet er ein.
+func test_a_bedded_stick_rides_and_settles() -> void:
+	var stick := _stick(Pack.essence_card(Essence.NEON))
+	stick.lay_in_bed()
+	for i in 60:
+		stick.ride(StampStick.RIDE_LIFT, true, 0.05)
+	assert_almost_eq(stick.position.y, StampStick.BED_H + StampStick.RIDE_LIFT, 0.01)
+	assert_gt(float(stick._tubes[0].get_shader_parameter("drift")), 0.0)
+	for i in 60:
+		stick.ride(0.0, false, 0.05)
+	assert_almost_eq(stick.position.y, StampStick.BED_H, 0.01)

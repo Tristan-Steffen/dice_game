@@ -178,9 +178,6 @@ static func stamp_line(pack: Pack) -> String:
 	var parts: Array[String] = []
 	if pack.targets_die():
 		parts.append("Essenz")
-		var essence := Essence.by_id(pack.essence_id)
-		if essence != null:
-			parts.append(Essence.rarity_name(essence.rarity))
 	elif pack.stamp != null and pack.stamp.uniform() and pack.stamp.size() > 0:
 		var count := pack.stamp.size()
 		parts.append(pack.stamp.shape_name())

@@ -140,7 +140,7 @@ var combo_cells: Dictionary = {}  # DiceScoring-Key -> ComboCellView
 var combo_wiring: LedStripView
 ## LED-Leiste Hub <-> Kombinationen (Geometrie via link_hub_to_cluster).
 var led_strip: LedStripView
-## Fassung des Chip-Trays (Geldstand als Rinnen-Börse) rechts der Gewinntafel, plus die
+## Fassung des Chip-Trays (Geldstand als Rinnen-Börse) rechts der Chancentafel, plus die
 ## LED-Leiste Hub <-> Tray (Geld-Lichtläufe).
 var treasure_window: TreasureChestView
 ## Die Plätze der EXPANSIONS links und rechts der Wertung (Display-Pixel, je Wabe samt Schild).
@@ -768,7 +768,7 @@ func _fit_beckon_on_rail(h: float) -> void:
 
 ## share 0..1 blendet das Schild, breath 0..1 ist der Atem der Wände; leere
 ## Unterzeile heißt: man steht schon an der Grube. on_rail: es steht auf dem Rahmen zwischen den Tasten
-## (der Platz der Neuwurf-Regel), frei von Gems und Beute.
+## (der Platz der Neuwurf-Regel), frei von Beute.
 func set_pit_beckon(share: float, breath: float, sub_text: String,
 		title_text := PIT_BECKON_TITLE, color := CasinoStyle.GREEN, on_rail := false) -> void:
 	if pit_beckon == null:
@@ -943,17 +943,17 @@ func clear_fumble_marks() -> void:
 		_fumble_marks.queue_free()
 	_fumble_marks = null
 
-## Die GEWINNTAFEL rechts der Grube: ein Aufdruck auf dem Deck, kein Spiegel-Fenster, keine Klicks.
-var pot_table_window: PotPayTableView
+## Die CHANCENTAFEL rechts der Grube: ein Aufdruck auf dem Deck, kein Spiegel-Fenster, keine Klicks.
+var odds_window: RarityOddsView
 
-func place_pot_table_window(rect: Rect2) -> void:
-	if pot_table_window == null:
-		pot_table_window = PotPayTableView.new()
-		pot_table_window.name = "PotPayTable"
-		add_child(pot_table_window)
-	pot_table_window.position = rect.position
-	pot_table_window.size = rect.size
-	pot_table_window.visible = rect.has_area()
+func place_odds_window(rect: Rect2) -> void:
+	if odds_window == null:
+		odds_window = RarityOddsView.new()
+		odds_window.name = "RarityOdds"
+		add_child(odds_window)
+	odds_window.position = rect.position
+	odds_window.size = rect.size
+	odds_window.visible = rect.has_area()
 
 ## Spannt die Spalte der Wett-Fassungen über rect auf (rechts am Grubenrahmen).
 func place_side_bet_window(rect: Rect2) -> void:
@@ -1144,7 +1144,7 @@ func display_skin() -> ShaderMaterial:
 
 ## Die Haut des VERSENKTEN Grubenbodens: das Bild der Anzeige wie display_skin, aber
 ## mit den Löchern der Schächte - nur das eigene Dauer-Loch der Grube zählt nicht.
-## Sie ist GLAS über dem Topf (PotFloorBody stellt veil); vor allem anderen Durchsichtigen.
+## Sie ist GLAS über der Beute (PotFloorBody stellt veil); vor allem anderen Durchsichtigen.
 func sunk_floor_skin() -> ShaderMaterial:
 	_sunk_skin = holed_skin(PIT_SOCKET)
 	_sunk_skin.shader = preload("res://assets/shaders/display_glass_holes.gdshader")
@@ -1210,9 +1210,9 @@ func deck_furniture(extra: Array = []) -> Array:
 		raw.append(["HUB", Rect2(hub.position, hub.size), PcbDeckView.KIND_HUB])
 	for rect in expansion_rects:
 		raw.append(["EXPANSION", rect, PcbDeckView.KIND_MARKET])
-	# Die Gewinntafel ist selbst ein Aufdruck: kein Bestückungsdruck unter ihrer Schrift.
-	if pot_table_window != null and pot_table_window.visible:
-		raw.append(["GEWINNE", Rect2(pot_table_window.position, pot_table_window.size), PcbDeckView.KIND_MARKET])
+	# Die Chancentafel ist selbst ein Aufdruck: kein Bestückungsdruck unter ihrer Schrift.
+	if odds_window != null and odds_window.visible:
+		raw.append(["CHANCEN", Rect2(odds_window.position, odds_window.size), PcbDeckView.KIND_MARKET])
 	for entry in [["WETTEN", side_bet_window], ["MARKT", secret_shop_window],
 			["CHIPS", treasure_window], ["ENERGIE", null]]:
 		if entry[0] == "ENERGIE":
@@ -1687,7 +1687,7 @@ func update_pit_score(base: float, mult: float) -> void:
 	if base_up or mult_up:
 		pit_score_raised.emit(base_up, mult_up)
 
-## Nimmt die Wertungs-Orbs vom Grubenboden (Boss-Karte und Wahl brauchen die Fläche).
+## Nimmt die Wertungs-Orbs vom Grubenboden (eine Karte darauf braucht die Fläche).
 ## Der nächste update_pit_score holt sie von selbst zurück.
 func hide_pit_score() -> void:
 	base_counter.visible = false
@@ -1958,6 +1958,32 @@ func _make_gain_blur(color: Color, rise: bool = false) -> TextureRect:
 	streak.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	streak.modulate = Color(color.r, color.g, color.b, GAIN_BLUR_ALPHA)
 	return streak
+
+const WORD_POP_TIME := 0.16
+const WORD_FADE_TIME := 0.25
+
+## Ein WORT, das hold Sekunden über der Stelle at_px STEHT (Seltenheit eines Stücks, ZIEL ERREICHT); es bleibt ganz
+## über der Grube.
+func spawn_word(at_px: Vector2, text: String, color: Color, font_scale: float, hold: float) -> void:
+	var label := _make_gain_label(text, color, font_scale)
+	label.name = "PitWord"
+	add_child(label, true)
+	label.reset_size()
+	label.pivot_offset = label.size * 0.5
+	var pit := Rect2(pit_window.position, pit_window.size)
+	label.position = at_px - Vector2(label.size.x * 0.5, label.size.y)
+	label.position.x = clampf(label.position.x, pit.position.x, maxf(pit.position.x, pit.end.x - label.size.x))
+	label.position.y = maxf(label.position.y, pit.position.y)
+	# Zwei Stücke dicht beieinander: das jüngere Wort rückt unter das ältere.
+	for older: Label in find_children("PitWord*", "Label", false, false):
+		if older != label and Rect2(older.position, older.size).intersects(Rect2(label.position, label.size)):
+			label.position.y = older.position.y + older.size.y
+	label.scale = Vector2.ONE * 1.3
+	var tween := label.create_tween()
+	tween.tween_property(label, "scale", Vector2.ONE, WORD_POP_TIME).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.tween_interval(hold)
+	tween.tween_property(label, "modulate:a", 0.0, WORD_FADE_TIME)
+	tween.tween_callback(label.queue_free)
 
 func _make_gain_label(text: String, color: Color, font_scale: float = 1.0) -> Label:
 	var label := Label.new()
@@ -3174,7 +3200,7 @@ func place_pit_net_hint(rect: Rect2) -> void:
 	pit_net_hint.position = rect.position
 	pit_net_hint.size = rect.size
 
-## Der Platz der Neuwurf-Regel: auf dem Rahmen zwischen NEHMEN und WÜRFELN, frei von Würfeln und Gems.
+## Der Platz der Neuwurf-Regel: auf dem Rahmen zwischen NEHMEN und WÜRFELN, frei von Würfeln und Beute.
 func place_pit_rule(rect: Rect2) -> void:
 	if pit_rule_label == null:
 		return
@@ -3215,65 +3241,11 @@ func set_pit_backing(rect: Rect2) -> void:
 	pit_backing.position = rect.position
 	pit_backing.size = rect.size
 
-## Die NAMEN der Topf-Stücke auf dem Glas, je {text, color, center (Display-Pixel, Oberkante), width}; leer = fort.
-## Alle teilen EINE Schriftgröße, die längste bestimmt sie (höchstens zwei Zeilen).
-var pit_prize_labels: Control
-const PRIZE_LABEL_LINES := 2
-const PRIZE_LABEL_MAX := 15.0 * SUPERSAMPLE
-const PRIZE_LABEL_MIN := 8
-
-func set_pit_prize_labels(entries: Array) -> void:
-	if pit_prize_labels == null:
-		pit_prize_labels = Control.new()
-		pit_prize_labels.name = "PitPrizeLabels"
-		pit_prize_labels.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		add_child(pit_prize_labels)
-	for child in pit_prize_labels.get_children():
-		pit_prize_labels.remove_child(child)
-		child.queue_free()
-	pit_prize_labels.visible = not entries.is_empty()
-	if entries.is_empty():
-		return
-	var font := pit_prize_labels.get_theme_default_font()
-	var px := int(PRIZE_LABEL_MAX)
-	while px > PRIZE_LABEL_MIN:
-		var fits := true
-		for entry: Dictionary in entries:
-			var h := ShopController.wrapped_height(font, String(entry["text"]), float(entry["width"]), px, 0)
-			if h > font.get_height(px) * float(PRIZE_LABEL_LINES) + 1.0:
-				fits = false
-				break
-		if fits:
-			break
-		px -= SUPERSAMPLE
-	for entry: Dictionary in entries:
-		var label := Label.new()
-		label.text = String(entry["text"])
-		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		label.add_theme_font_size_override("font_size", px)
-		var color: Color = entry["color"]
-		label.modulate = Color(minf(color.r, 1.0), minf(color.g, 1.0), minf(color.b, 1.0))
-		var width := float(entry["width"])
-		var center: Vector2 = entry["center"]
-		label.size = Vector2(width, ShopController.wrapped_height(font, label.text, width, px, 0))
-		label.position = Vector2(center.x - width * 0.5, center.y)
-		pit_prize_labels.add_child(label)
-
-func pit_prize_texts() -> Array[String]:
-	var out: Array[String] = []
-	if pit_prize_labels != null and pit_prize_labels.visible:
-		for child in pit_prize_labels.get_children():
-			if not child.is_queued_for_deletion():
-				out.append((child as Label).text)
-	return out
-
 ## „HAND 2 / 5“ oben links in der Grube; leer = fort.
 func set_pit_hand(text: String, shown: bool) -> void:
 	if pit_hand_label == null:
 		return
-	# Mit Tasten auf dem Rahmen steht auch der Hand-Zähler dort (PotCounterBody.set_hand).
+	# Mit Tasten auf dem Rahmen steht auch der Hand-Zähler dort (PitRailBody.set_hand).
 	pit_hand_label.visible = shown and text != "" and pit_window != null and not pit_keys_physical
 	if not pit_hand_label.visible:
 		return

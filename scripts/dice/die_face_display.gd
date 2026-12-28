@@ -543,7 +543,7 @@ func _die_scale() -> float:
 func _refresh_pool() -> void:
 	if glow_pool == null:
 		return
-	glow_pool.visible = pool_allowed and not effects_muted
+	glow_pool.visible = pool_allowed and not effects_muted and not _dimmed
 	if not glow_pool.visible:
 		return
 	var color: Color
@@ -582,6 +582,27 @@ func set_edge_tint(color: Color) -> void:
 	for material: ShaderMaterial in [beam_material, cap_material]:
 		if material != null:
 			material.set_shader_parameter("flat_tint", Vector4(color.r, color.g, color.b, 1.0))
+
+## So dunkel wird ein Würfel, der an einem Balken nicht zählt.
+const DIM := 0.8
+var _dim: StandardMaterial3D
+var _dimmed := false
+
+## Der Schleier auf EINEM Würfel, die Ziffern bleiben lesbar; nur ein Wechsel schreibt.
+func set_dimmed(on: bool) -> void:
+	if on == _dimmed:
+		return
+	_dimmed = on
+	if _dim == null:
+		_dim = veil()
+		_dim.albedo_color.a = DIM
+	for part: Node in get_parent().find_children("*", "MeshInstance3D", true, false):
+		if part != glow_pool:
+			(part as MeshInstance3D).material_overlay = _dim if on else null
+	_refresh_pool()
+
+func dimmed() -> bool:
+	return _dimmed
 
 ## Färbt NUR die Ziffer einer Seite (Auswahl-Hervorhebung); der Körper bleibt
 ## neutral. Gegenstück: reset_number_tints.

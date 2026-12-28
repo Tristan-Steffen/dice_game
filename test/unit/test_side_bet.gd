@@ -1,6 +1,6 @@
 extends GutTest
 ## Tier-1-Tests der Nebenwetten (SideBet): Auslage aus dem Stand des Topfs, Bedingungs-Auswertung gegen eine
-## Rundenbilanz, Einsatz, Anteile, Abrechnung und Etiketten.
+## Rundenbilanz, Einsatz, Abrechnung und Etiketten.
 
 ## Höchste Freischalt-Stufe im Katalog - damit rollt jede Vorlage.
 const TOP_TIER := 10
@@ -33,6 +33,10 @@ func _loot(tier := Pack.RARITY_COMMON) -> Dictionary:
 	run.pot.add_loot(item)
 	return item
 
+func _fill_loot(count: int) -> void:
+	for i in count:
+		_loot(i % 4)
+
 func _result(overrides: Dictionary = {}) -> Dictionary:
 	var base := {
 		"cleared": true, "combo_counts": {}, "best_hand_score": 0,
@@ -54,6 +58,7 @@ func _bet(id: String, quota: int = 0) -> SideBet:
 # --- Die Auslage --------------------------------------------------------------
 
 func test_roll_offers_returns_distinct_bets():
+	_fill_loot(5)
 	for i in 20:
 		var ids := {}
 		var bets := _roll(3, TOP_TIER, 400, i)
@@ -63,75 +68,43 @@ func test_roll_offers_returns_distinct_bets():
 			assert_eq(int(bet.prize["tier"]), bet.prize_tier, "der Gewinn liegt fertig dabei")
 		assert_eq(ids.size(), 3, "keine Dubletten in der Auslage")
 
-func test_roll_offers_caps_at_template_count():
+func test_the_loot_limits_the_offers():
+	assert_true(_roll().is_empty(), "ohne Beute keine Wette")
+	_fill_loot(2)
+	assert_eq(_roll(3).size(), 2)
+	_fill_loot(60)
 	assert_eq(_roll().size(), SideBet.TEMPLATES.size())
 
+func test_every_offer_stakes_its_own_piece():
+	_fill_loot(4)
+	for i in 40:
+		var seen: Array[Dictionary] = []
+		for bet in _roll(4, TOP_TIER, 400, i):
+			assert_true(run.pot.has_loot(bet.stake_item))
+			for other in seen:
+				assert_not_same(other, bet.stake_item)
+			seen.append(bet.stake_item)
+
+func test_better_loot_is_staked_more_often():
+	_loot()
+	_loot(Pack.RARITY_EPIC)
+	var epic := 0
+	for i in 200:
+		epic += 1 if int(_roll(1, TOP_TIER, 400, i)[0].stake_item["tier"]) == Pack.RARITY_EPIC else 0
+	assert_between(epic, 125, 175, "Gewicht 3 gegen 1")
+
 func test_roll_offers_filters_by_tier():
+	_fill_loot(60)
 	var ids := {}
 	for bet in _roll(99, SideBet.UNLOCK_BASE):
 		assert_eq(bet.unlock_level, SideBet.UNLOCK_BASE, "keine höhere Stufe in der Auslage")
 		ids[bet.id] = true
 	assert_gt(ids.size(), 3)
-	assert_true(ids.has("table_fee") and ids.has("dice_toll"), "die Anteil-Wetten gehen ohne Stufe")
 	ids.clear()
 	for bet in _roll():
 		ids[bet.id] = true
 	assert_true(ids.has("circuit_contract") and ids.has("quick_start"))
 	assert_false(ids.has("resupply") or ids.has("clean_room"), "gestrichen")
-
-func test_the_price_table():
-	var table := {Pack.RARITY_COMMON: [105, 85, 70], Pack.RARITY_RARE: [280, 225, 185],
-		Pack.RARITY_EPIC: [850, 680, 565], Pack.RARITY_LEGENDARY: [2800, 2240, 1865]}
-	for tier: int in table:
-		for i in 3:
-			assert_eq(SideBet.gem_price(tier, [EASY, MEDIUM, HARD][i]), int(table[tier][i]))
-
-func test_the_tier_follows_worth_and_gems():
-	var bet := _bet("big_hand")  # mittel: 85, 225, 680, 2240
-	assert_eq(bet.gem_tier(84, 84), -1, "nicht einmal gewöhnlich")
-	assert_eq(bet.gem_tier(85, 85), Pack.RARITY_COMMON, "gewöhnlich auch über dem Anteil")
-	assert_eq(bet.gem_tier(562, 562), Pack.RARITY_COMMON)
-	assert_eq(bet.gem_tier(563, 563), Pack.RARITY_RARE, "225 sind 40 %")
-	assert_eq(bet.gem_tier(1700, 1700), Pack.RARITY_EPIC)
-	assert_eq(bet.gem_tier(5600, 5600), Pack.RARITY_LEGENDARY)
-	assert_eq(bet.gem_tier(5600, 700), Pack.RARITY_EPIC, "aber nie mehr, als an Gems liegt")
-
-func test_more_loot_lifts_the_offers():
-	run.pot.gems[100] = 4
-	for bet in _roll():
-		if bet.stake_kind == SideBet.Stake.GEMS and bet.odds == MEDIUM:
-			assert_eq(bet.prize_tier, Pack.RARITY_COMMON)
-	_loot(Pack.RARITY_RARE)
-	for bet in _roll():
-		if bet.stake_kind == SideBet.Stake.GEMS and bet.odds == MEDIUM:
-			assert_eq(bet.prize_tier, Pack.RARITY_RARE, "W = 960")
-			assert_eq(bet.stake_gems, 225)
-
-func test_an_empty_pot_offers_a_share_bet():
-	for i in 30:
-		var bets := _roll(3, SideBet.UNLOCK_BASE, 400, i)
-		assert_true(bets.any(func(b: SideBet) -> bool: return b.is_share()))
-	run.pot.gems[10] = 6
-	_loot()
-	for i in 30:
-		var bets := _roll(3, TOP_TIER, 400, i)
-		assert_true(bets.any(func(b: SideBet) -> bool: return b.is_share()), "auch neben der Beute-Wette")
-
-func test_exactly_one_loot_bet_when_loot_lies():
-	run.pot.gems[1000] = 2
-	assert_false(_roll().any(func(b: SideBet) -> bool: return b.stake_kind == SideBet.Stake.LOOT), "ohne Beute keine")
-	_loot()
-	_loot(Pack.RARITY_EPIC)
-	var epic := 0
-	for i in 200:
-		var found := 0
-		for bet in _roll(3, TOP_TIER, 400, i):
-			if bet.stake_kind == SideBet.Stake.LOOT:
-				found += 1
-				assert_true(run.pot.has_loot(bet.stake_item), "ein Stück aus dem Becken")
-				epic += 1 if int(bet.stake_item["tier"]) == Pack.RARITY_EPIC else 0
-		assert_eq(found, 1)
-	assert_between(epic, 125, 175, "Gewicht 3 gegen 1")
 
 func test_the_loot_table():
 	for odds in [EASY, MEDIUM, HARD]:
@@ -148,13 +121,14 @@ func test_the_loot_table():
 		assert_true(top.returns_stake)
 
 func test_the_offers_share_one_room():
-	run.pot.gems[1000] = 9
-	run.storage_rows = 7  # eine Reihe frei
-	for i in 100:
-		var banks := 0
+	_fill_loot(40)
+	for i in 40:
+		var souls := {}
 		for bet in _roll(99, TOP_TIER, 400, i):
-			banks += 1 if String(bet.prize["kind"]) == PotPrize.ITEM_POWERBANK else 0
-		assert_lte(banks, 1)
+			if String(bet.prize["kind"]) == PotPrize.ITEM_SOUL:
+				var id := (bet.prize["pack"] as Pack).essence_id
+				assert_false(souls.has(id), "keine Essenz zweimal")
+				souls[id] = true
 
 func test_nice_target_rounds_to_readable_numbers():
 	assert_eq(SideBet._nice_target(390.0), 400, "unter 1000 auf 25er")
@@ -174,6 +148,7 @@ func test_scaled_description_carries_the_number():
 	assert_false(bet.description.contains("%"), "Formatstring ist gefüllt")
 
 func test_offer_targets_are_frozen_at_roll_time():
+	_fill_loot(60)
 	for bet in _roll(99, TOP_TIER, 300):
 		if bet.target_factor > 0.0:
 			assert_eq(bet.target, SideBet._nice_target(300.0 * bet.target_factor))
@@ -284,12 +259,6 @@ func test_high_dice_bet():
 	assert_false(bet.evaluate(_result({"high_hand": false})))
 	assert_eq(bet.live_state(_result({"high_hand": false})), SideBet.Live.PENDING)
 
-func test_cleared_bet_only_needs_the_round():
-	var bet := _bet("dice_toll")
-	assert_true(bet.evaluate(_result()))
-	assert_false(bet.evaluate(_result({"cleared": false})))
-	assert_eq(bet.live_state(_result()), SideBet.Live.ON_TRACK)
-
 func test_max_hand_dice_bet():
 	var bet := _bet("small_fry")  # keine Hand > 3 Würfel
 	assert_true(bet.evaluate(_result({"max_hand_dice": 3})))
@@ -360,15 +329,12 @@ func test_template_ids_are_unique():
 
 func test_stake_and_reward_labels():
 	var bet := _bet("big_hand", 400)
-	bet.stake_gem(Pack.RARITY_COMMON)
+	bet.stake_loot(PotPrize.money_piece(Pack.RARITY_COMMON))
 	bet.prize = PotPrize.powerbank_piece()
-	assert_eq(bet.stake_label(), "85 Gems")
 	assert_eq(bet.reward_label(), "Powerbank")
 	bet.stake_loot(PotPrize.money_piece(Pack.RARITY_LEGENDARY))
 	assert_eq(bet.stake_label(), PotPrize.item_name(bet.stake_item))
 	assert_eq(bet.reward_label(), "Powerbank + Einsatz zurück")
-	assert_eq(_bet("table_fee").stake_label(), "40 % der Gems je Hand")
-	assert_eq(_bet("dice_toll").stake_label(), "10 % der Gems je Würfel")
 
 ## Der Setzen-Knopf nennt die Bedingung KURZ: jede Vorlage hat einen Kern und bleibt knapp.
 func test_every_template_has_a_short_goal():
@@ -387,24 +353,21 @@ func test_every_template_has_a_short_goal():
 const WIN := {"cleared": true, "farkled": false}
 const LOSS := {"cleared": true, "farkled": true}
 
-func _clean(prize_tier := Pack.RARITY_COMMON) -> SideBet:
+## Setzt ein frisches Stück Beute; mittel: der Gewinn liegt eine Stufe höher, der Einsatz ist weg.
+func _clean(tier := Pack.RARITY_COMMON) -> SideBet:
 	var bet := _bet("clean_run")
-	bet.stake_gem(prize_tier)
-	bet.prize = PotPrize.money_piece(prize_tier)
+	bet.stake_loot(_loot(tier))
+	bet.prize = PotPrize.money_piece(bet.prize_tier)
 	return bet
 
-func test_a_gem_stake_leaves_the_pot_at_once():
-	watch_signals(run)
-	run.pot.gems[100] = 1
+func test_a_stake_leaves_the_pot_at_once():
 	var bet := _clean()
-	var second := _clean()
-	assert_true(run.place_side_bet(bet, _rng()))
-	assert_eq(run.pot.value(), 15)
+	watch_signals(run)
+	assert_true(run.place_side_bet(bet))
+	assert_true(run.pot.loot.is_empty())
 	assert_signal_emitted(run, "side_bets_changed")
 	assert_signal_emitted(run, "pot_changed")
-	assert_false(run.can_place_side_bet(second), "kein Gem wird zweimal gesetzt")
-	assert_false(run.place_side_bet(second))
-	assert_eq(run.pot.value(), 15, "nichts gebucht")
+	assert_false(run.place_side_bet(bet))
 	assert_eq(run.active_side_bets, [bet] as Array[SideBet])
 
 func test_a_loot_stake_is_exactly_that_piece():
@@ -422,15 +385,15 @@ func test_a_loot_stake_is_exactly_that_piece():
 
 func test_a_fumble_leaves_the_stakes_alone():
 	run.priced_fumbles = 9
-	run.pot.gems[1] = 100
 	var item := _loot()
 	var loot_bet := _bet("tinkerer")  # leicht: das Stück kehrt zurück
 	loot_bet.stake_loot(item)
 	loot_bet.prize = PotPrize.money_piece(loot_bet.prize_tier)
 	run.place_side_bet(loot_bet)
 	run.place_side_bet(_clean())
+	_loot()
 	run.book_fumble(false)
-	assert_true(run.pot.is_empty())
+	assert_true(run.pot.loot.is_empty())
 	var won := run.resolve_side_bets({"cleared": true, "farkled": true, "distinct_combos": 3})
 	assert_eq(won, [loot_bet] as Array[SideBet])
 	assert_eq(run.pot.loot.size(), 2)
@@ -438,43 +401,10 @@ func test_a_fumble_leaves_the_stakes_alone():
 
 func test_a_lost_stake_is_gone():
 	for result: Dictionary in [LOSS, {"cleared": false}]:
-		run.pot.clear()
-		run.pot.gems[100] = 1
 		run.place_side_bet(_clean())
 		assert_true(run.resolve_side_bets(result).is_empty())
-		assert_eq(run.pot.value(), 15)
 		assert_true(run.pot.loot.is_empty())
 		assert_true(run.active_side_bets.is_empty())
-
-func test_the_shares_keep_their_part_of_each_hand():
-	Drive.set_goal(run, 300)
-	var plain := run.pay_hand_gems(300.0, _rng(), 5)
-	assert_eq(int(plain["taxed"]), 0)
-	var fee := _bet("table_fee")
-	assert_true(run.place_side_bet(fee), "setzen kostet nichts")
-	var chance := PotPrize.MINT_CHANCE
-	PotPrize.MINT_CHANCE = 0.0
-	var before := run.pot.value()
-	var taxed := run.pay_hand_gems(300.0, _rng(), 5)
-	assert_eq(int(taxed["taxed"]), roundi(int(taxed["hand"]) * 0.4))
-	assert_eq(int(taxed["value"]), int(taxed["hand"]) - int(taxed["taxed"]))
-	assert_eq(run.pot.value() - before, int(taxed["value"]))
-	assert_eq(fee.taxed_gems, int(taxed["taxed"]))
-	run.place_side_bet(_bet("dice_toll"))
-	assert_eq(run.tax_side_bets(6, 100), 100, "40 + 60: zusammen höchstens alles")
-	assert_eq(run.tax_side_bets(6, 1), 1)
-	assert_eq(run.tax_side_bets(2, 100), 60)
-	PotPrize.MINT_CHANCE = chance
-
-func test_the_share_leaves_the_minted_piece_alone():
-	Drive.set_goal(run, 3)
-	run.place_side_bet(_bet("table_fee"))
-	var chance := PotPrize.MINT_CHANCE
-	PotPrize.MINT_CHANCE = 1.0
-	var r := run.pay_hand_gems(100000.0, _rng(), 5)
-	PotPrize.MINT_CHANCE = chance
-	assert_false((r["loot"] as Dictionary).is_empty())
-	assert_eq(int(r["taxed"]), roundi((int(r["hand"]) - int(r["minted"])) * 0.4))
 
 func test_running_bets_count_as_taken_room():
 	var charm: Charm = Charm.all().filter(func(c: Charm) -> bool: return c.rarity == Charm.RARITY_LEGENDARY)[0]
@@ -488,15 +418,13 @@ func test_running_bets_count_as_taken_room():
 	assert_true((room["charms"] as Array).has(charm.id))
 
 func test_parked_bets_never_show_nor_stand():
-	run.pot.gems[1000] = 1
 	assert_true(run.can_place_side_bet(_clean()))
 	SideBet.ENABLED = false
 	assert_false(run.side_bets_open())
 	assert_false(run.can_place_side_bet(_clean()))
 	assert_true(_roll().is_empty())
 
-func test_a_boss_round_win_goes_straight_to_the_player():
-	run.pot.gems[100] = 1
+func test_a_win_goes_straight_to_the_player():
 	var bet := _clean()
 	run.place_side_bet(bet)
 	run.resolve_side_bets(WIN)
@@ -508,7 +436,8 @@ func test_a_boss_round_win_goes_straight_to_the_player():
 # Eine Diskette ragt über ihre Fassung hinaus: höchstens eine je Auslage, und sie steht oben.
 func test_a_charm_prize_comes_alone_and_first() -> void:
 	var run := GameRun.new_run()
-	run.pot.add_value(20000)
+	for i in 3:
+		run.pot.add_loot(PotPrize.money_piece(Pack.RARITY_COMMON))
 	var seen := 0
 	for i in 150:
 		var at: Array[int] = []
@@ -529,7 +458,7 @@ func test_monotone_conditions_decide_early():
 
 func test_end_of_round_conditions_do_not():
 	for id in ["pawn", "two_pair", "small_fry",
-			"variety", "collector", "table_fee", "dice_toll"]:
+			"variety", "collector"]:
 		assert_false(_bet(id).decides_early(),
 			"%s entscheidet sich erst am Rundenende" % id)
 

@@ -66,7 +66,7 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 	var rig_growth: Vector2 = rig.get("growth", Vector2.ZERO)
 	var rig_extra: Dictionary = rig.get("extra", {})
 	var passed: Dictionary = rig.get("passed", {})
-	var is_boss := bool(ctx.get(DiceScoring.CTX_BOSS, false))
+	var under_rule := bool(ctx.get(DiceScoring.CTX_UNDER_RULE, false))
 	# Parallelschaltungen ziehen ihre Energie zuerst - wie in DiceScoring.
 	var circuit_energy := maxi(0, int(ctx.get(DiceScoring.CTX_ENERGY, 0)))
 	var row := ComboRows.row_of(key)
@@ -177,7 +177,7 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 		var face_count := 1
 		var once_base := 0.0
 		if has_die_bonus:
-			die_count = MaterialEffects.die_trigger_count(i, charm_ids, echo_slot, essence_ids, is_boss,
+			die_count = MaterialEffects.die_trigger_count(i, charm_ids, echo_slot, essence_ids, under_rule,
 				EssenceEffects.extra_activations(i, eye_slots, essences, charm_ids, dice, block_hands), eye_slots.size(), tail_slot,
 				first_hand, in_combination, chip, ends.x, ends.y)
 			face_count = MaterialEffects.face_trigger_count(dice[i], charm_ids, int(passed.get(i, 0))

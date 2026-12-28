@@ -11,7 +11,8 @@ func after_each() -> void:
 func before_each() -> void:
 	SideBet.ENABLED = true
 	run = GameRun.new_run()
-	run.pot.add_value(5000)
+	for i in SideBetPanel.OFFER_COUNT:
+		run.pot.add_loot(PotPrize.money_piece(Pack.RARITY_COMMON))
 	panel = SideBetPanel.new()
 	panel.size = Vector2(1000, 600)
 	add_child_autofree(panel)  # löst _ready aus
@@ -20,17 +21,22 @@ func before_each() -> void:
 func _offers() -> Array[SideBet]:
 	return SideBet.roll_offers(SideBetPanel.OFFER_COUNT, run.shop_tier(), run.stage_goal(1), run)
 
-## Deterministische Auslage mit Gem-Einsätzen.
-func _gem_offers() -> Array[SideBet]:
+## Deterministische Auslage mit Chips als Einsatz.
+func _loot_offers() -> Array[SideBet]:
 	var bets: Array[SideBet] = []
 	for id in ["two_pair", "big_hand", "bulk_order"]:
 		for t in SideBet.TEMPLATES:
 			if t["id"] == id:
 				var bet := SideBet._from_template(t)
-				bet.stake_gem(Pack.RARITY_COMMON)
-				bet.prize = PotPrize.roll_piece(run, bet.prize_tier)
+				_stake(bet)
+				bet.prize = StageRewards.roll_piece(run, bet.prize_tier)
 				bets.append(bet)
 	return bets
+
+func _stake(bet: SideBet) -> void:
+	var item := PotPrize.money_piece(Pack.RARITY_COMMON)
+	run.pot.add_loot(item)
+	bet.stake_loot(item)
 
 func test_open_betting_sets_mode_and_offers():
 	panel.open_betting(_offers())
@@ -38,32 +44,31 @@ func test_open_betting_sets_mode_and_offers():
 	assert_eq(panel.offers.size(), SideBetPanel.OFFER_COUNT)
 
 func test_place_bet_deducts_and_registers():
-	var offers := _gem_offers()
+	var offers := _loot_offers()
 	panel.open_betting(offers)
-	var before := run.pot.value()
 	panel.place(0)
-	assert_eq(run.pot.value(), before - offers[0].stake_gems, "Einsatz aus dem Topf")
+	assert_false(run.pot.has_loot(offers[0].stake_item), "das Stück ist gesetzt")
 	assert_eq(run.active_side_bets.size(), 1, "Wette registriert")
 	assert_true(panel.placed[0])
 
 func test_place_loot_stake_takes_the_piece() -> void:
 	var item := PotPrize.money_piece(Pack.RARITY_RARE)
 	run.pot.add_loot(item)
-	var offers := _gem_offers()
+	var offers := _loot_offers()
 	offers[0].stake_loot(item)
 	panel.open_betting(offers)
 	watch_signals(panel)
 	panel.place(0)
-	assert_false(run.pot.has_loot(item), "das Stück liegt nicht mehr im Topf")
+	assert_false(run.pot.has_loot(item), "das Stück liegt nicht mehr in der Grube")
 	assert_eq(run.active_side_bets.size(), 1)
 	assert_signal_emitted_with_parameters(panel, "bet_placed", [0])
 
 func test_cannot_place_twice():
-	panel.open_betting(_gem_offers())
+	panel.open_betting(_loot_offers())
 	panel.place(0)
-	var after := run.pot.value()
+	var after := run.pot.loot.size()
 	panel.place(0)
-	assert_eq(run.pot.value(), after, "zweiter Klick tut nichts")
+	assert_eq(run.pot.loot.size(), after, "zweiter Klick tut nichts")
 	assert_eq(run.active_side_bets.size(), 1)
 
 func test_cannot_place_after_close():
@@ -74,10 +79,10 @@ func test_cannot_place_after_close():
 	assert_eq(run.active_side_bets.size(), 0, "nach dem ersten Wurf keine Wette mehr")
 
 func test_unaffordable_not_placed():
-	run.pot.clear()
-	panel.open_betting(_gem_offers())
+	panel.open_betting(_loot_offers())
+	run.pot.loot.clear()
 	panel.place(0)
-	assert_eq(run.active_side_bets.size(), 0, "ohne Gems keine Wette")
+	assert_eq(run.active_side_bets.size(), 0, "ohne das Stück keine Wette")
 
 # --- Das Urteil ------------------------------------------------------------------
 
@@ -85,7 +90,7 @@ func _bet(id: String) -> SideBet:
 	for t in SideBet.TEMPLATES:
 		if t["id"] == id:
 			var bet := SideBet._from_template(t, 200.0)
-			bet.stake_gem(Pack.RARITY_COMMON)
+			_stake(bet)
 			bet.prize = PotPrize.money_piece(0)
 			return bet
 	return null
@@ -154,7 +159,7 @@ func test_three_equal_places_one_above_the_other() -> void:
 	assert_almost_eq(rects[2].end.y, panel.position.y + panel.size.y, 0.01)
 
 func test_only_a_placed_bet_answers_the_pointer() -> void:
-	panel.open_betting(_gem_offers())
+	panel.open_betting(_loot_offers())
 	var at := panel.socket_rects()[1].get_center()
 	assert_eq(panel.socket_at(at), -1)
 	panel.place(1)

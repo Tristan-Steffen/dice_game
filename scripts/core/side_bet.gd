@@ -1,7 +1,7 @@
 class_name SideBet
 extends RefCounted
-## Eine Nebenwette aus dem Topf (docs/plan_wetten_aus_dem_topf.md): Einsatz sind Gems, ein Stück Beute oder ein
-## Anteil jeder Hand, Gewinn ein fertiges Topf-Stück; geprüft am Rundenende gegen die Rundenbilanz. Rein.
+## Eine Nebenwette aus dem Topf (docs/plan_wetten_aus_dem_topf.md): Einsatz ist ein Stück Beute, Gewinn ein fertiges
+## Stück; geprüft am Rundenende gegen die Rundenbilanz. Rein.
 
 ## Geparkt: aus liegt keine Wette aus. Tests schalten ein. „Runde“ heißt hier Etappe, der „Blind“ ein Abschnitt.
 static var ENABLED := false
@@ -17,32 +17,20 @@ static var ENABLED := false
 ## BLIND_BY_HAND   - der Blind steht spätestens nach der target-ten genommenen Hand,
 ## COMEBACK        - nach einem Farkle trotzdem geräumt,
 ## HIGH_DICE       - eine Hand aus >= HIGH_DICE_MIN Würfeln, alle mit >= HIGH_DICE_EYES Augen,
-## CLEARED         - nur räumen (die Anteil-Wetten tragen die Herausforderung im Einsatz),
 ## MAX_HAND_DICE   - keine Hand nutzt mehr als target Würfel,
 ## FULL_HANDS      - >= target Hände, deren Kombination alle sechs Würfel nutzt,
 ## NO_REPEAT       - keine Kombination zweimal genommen,
 ## COMBO_COUNT     - GENAU target Hände der Kombination target_combo.
 enum Condition { COMBO, HAND_SCORE, MANY_DICE, NO_FARKLE, FIRST_HAND, OVERCHARGE,
-	DISTINCT_COMBOS, BLIND_BY_HAND, COMEBACK, HIGH_DICE, CLEARED, MAX_HAND_DICE,
+	DISTINCT_COMBOS, BLIND_BY_HAND, COMEBACK, HIGH_DICE, MAX_HAND_DICE,
 	FULL_HANDS, NO_REPEAT, COMBO_COUNT }
 
-## GEMS und LOOT sind beim Setzen fällig, die Anteile behalten je Hand etwas von dem, was sie einzahlt.
-enum Stake { GEMS, LOOT, GEMS_PER_HAND, GEMS_PER_DIE }
-
-## Quoten je Schwierigkeit: Topf-Preis des Gewinns / Quote = Gem-Einsatz.
+## Schwierigkeit: sie bestimmt Stufe des Gewinns und ob der Einsatz zurückkehrt (stake_loot).
 const ODDS_EASY := 2.0
 const ODDS_MEDIUM := 2.5
 const ODDS_HARD := 3.0
-## Höchstens dieser Anteil des Gesamtwerts (Gems + Topf-Preise der Beute) ist ein Gem-Einsatz. [U]
-const STAKE_SHARE := 0.4
-const STAKE_ROUND := 5
-## Anteil der Gems je Hand bzw. je genommenem Würfel. [U]
-const HAND_SHARE := 0.4
-const DIE_SHARE := 0.1
-## Gewinn der Anteil-Wetten und Beigabe der legendären Beute-Wette.
-const SHARE_PRIZE_TIER := Pack.RARITY_COMMON
+## Beigabe der legendären Beute-Wette.
 const LEGENDARY_PRIZE_TIER := Pack.RARITY_EPIC
-const EPS := 0.000001
 
 ## Fortschrittsstufe, ab der eine Wette ohne eigenen "unlock" ausliegt: ab Runde 1.
 const UNLOCK_BASE := 1
@@ -62,12 +50,9 @@ var target_combo: String = ""   # COMBO, COMBO_COUNT: DiceScoring-Kategorie-Key
 var clean: bool = false
 ## > 0: target wird beim Auslegen aus dem Blind gerechnet (siehe _nice_target).
 var target_factor: float = 0.0
-var stake_kind: int = Stake.GEMS
-var stake_gems: int = 0            # nur GEMS
-var stake_item: Dictionary = {}    # nur LOOT: genau dieses Stück aus pot.loot
-var share: float = 0.0             # nur Anteile: je Hand bzw. je Würfel
+var stake_item: Dictionary = {}    # genau dieses Stück aus pot.loot
 var odds: float = ODDS_MEDIUM
-## Das gewürfelte Topf-Stück (PotPrize); das gezeigte ist das gebuchte.
+## Das gewürfelte Stück (PotPrize); das gezeigte ist das gebuchte.
 var prize: Dictionary = {}
 var prize_tier: int = Pack.RARITY_COMMON
 ## Kehrt der Beute-Einsatz beim Gewinn zurück?
@@ -75,15 +60,12 @@ var returns_stake: bool = false
 var unlock_level: int = UNLOCK_BASE
 var display_name: String = ""
 var description: String = ""
-## Beleg des Gem-Einsatzes (Pot.withdraw) und die bisher einbehaltenen Gems einer Anteil-Wette.
-var paid_gems: Dictionary = {}
-var taxed_gems: int = 0
 ## Was die gewonnene Wette in den Topf gelegt hat: Gewinn, zurückkehrender Einsatz, Quotenblatt.
 var awarded: Array[Dictionary] = []
 
 ## Vorlagen der Auslage (id -> Parameter). Fehlende Schlüssel = Standard
-## (Quote mittel, unlock UNLOCK_BASE). Einsatz und Gewinn würfelt das Auslegen aus dem Topf;
-## stake_kind nennen nur die Anteil-Wetten. desc = NUR die Gewinnbedingung.
+## (Quote mittel, unlock UNLOCK_BASE). Einsatz und Gewinn würfelt das Auslegen aus dem Topf.
+## desc = NUR die Gewinnbedingung.
 ## Mit target_factor ist desc ein Formatstring: der Blind füllt die Zahl.
 const TEMPLATES := [
 	# --- Grundstock (ab UNLOCK_BASE) ---
@@ -129,9 +111,6 @@ const TEMPLATES := [
 	{"id": "overclocker", "condition": Condition.OVERCHARGE, "target": 3,
 		"odds": ODDS_MEDIUM, "name": "Übertakter", "unlock": 5,
 		"desc": "Räume mindestens drei Überladungs-Stufen."},
-	{"id": "table_fee", "condition": Condition.CLEARED,
-		"stake_kind": Stake.GEMS_PER_HAND, "odds": ODDS_EASY, "name": "Tischgebühr",
-		"desc": "Räume die Runde - jede genommene Hand kostet."},
 	# --- VIP-Lounge (6) ---
 	{"id": "collateral", "condition": Condition.HAND_SCORE, "target_factor": 1.3,
 		"odds": ODDS_MEDIUM, "name": "Sicherheit",
@@ -142,9 +121,6 @@ const TEMPLATES := [
 	{"id": "upper_class", "condition": Condition.HIGH_DICE,
 		"odds": ODDS_MEDIUM, "name": "Oberklasse",
 		"unlock": 6, "desc": "Werte eine Hand aus mindestens drei Würfeln mit je 6+ Augen."},
-	{"id": "dice_toll", "condition": Condition.CLEARED,
-		"stake_kind": Stake.GEMS_PER_DIE, "odds": ODDS_EASY, "name": "Würfelzoll",
-		"desc": "Räume die Runde - jeder genommene Würfel kostet Zoll."},
 	{"id": "variety", "condition": Condition.NO_REPEAT,
 		"odds": ODDS_HARD, "name": "Abwechslung",
 		"unlock": 6, "desc": "Nimm keine Kombination zweimal."},
@@ -208,7 +184,7 @@ static func _nice_target(raw: float) -> int:
 	var step := 100 if raw >= 1000.0 else MIN_TARGET
 	return maxi(MIN_TARGET, roundi(raw / float(step)) * step)
 
-## quota = ein Abschnitt der Etappe. Ohne Einsatz und Gewinn, die setzt stake_….
+## quota = ein Abschnitt der Etappe. Ohne Einsatz und Gewinn, die setzt stake_loot.
 static func _from_template(t: Dictionary, quota: int = 0) -> SideBet:
 	var bet := SideBet.new()
 	bet.id = t["id"]
@@ -217,8 +193,6 @@ static func _from_template(t: Dictionary, quota: int = 0) -> SideBet:
 	bet.target_combo = t.get("combo", "")
 	bet.clean = bool(t.get("clean", false))
 	bet.target_factor = float(t.get("target_factor", 0.0))
-	bet.stake_kind = int(t.get("stake_kind", Stake.GEMS))
-	bet.share = _share_of(bet.stake_kind)
 	bet.odds = float(t.get("odds", ODDS_MEDIUM))
 	bet.unlock_level = int(t.get("unlock", UNLOCK_BASE))
 	bet.display_name = t["name"]
@@ -228,57 +202,25 @@ static func _from_template(t: Dictionary, quota: int = 0) -> SideBet:
 		bet.description = t["desc"] % bet.target
 	return bet
 
-static func _share_of(kind: int) -> float:
-	match kind:
-		Stake.GEMS_PER_HAND:
-			return HAND_SHARE
-		Stake.GEMS_PER_DIE:
-			return DIE_SHARE
-	return 0.0
-
-func is_share() -> bool:
-	return stake_kind in [Stake.GEMS_PER_HAND, Stake.GEMS_PER_DIE]
-
 # --- Die Auslage ----------------------------------------------------------------
 
-## Würfelt count verschiedene Wetten aus dem Stand des Topfs: tier filtert die Vorlagen, quota füllt die
-## Punktziele. Liegt Beute, ist genau eine Beute-Wette dabei; unbezahlbare Gem-Wetten kommen zuletzt,
-## reichen die Gems für keine, stehen also die Anteil-Wetten vorn.
+## Würfelt bis zu count verschiedene Wetten: tier filtert die Vorlagen, quota füllt die Punktziele. Jede nimmt ein
+## anderes Stück der Beute als Einsatz; ohne Beute liegt keine aus.
 static func roll_offers(count: int, tier: int, quota: int, run: GameRun,
 		rng: RandomNumberGenerator = null) -> Array[SideBet]:
-	var pool: Array[SideBet] = []
+	var bets: Array[SideBet] = []
 	if not ENABLED:
-		return pool
+		return bets
 	for t: Dictionary in TEMPLATES:
 		if int(t.get("unlock", UNLOCK_BASE)) <= tier:
-			pool.append(_from_template(t, quota))
-	_shuffle(pool, rng)
-	var room := PotPrize.room_of(run)
-	var gems := run.pot.value()
-	var worth := gems + PotPrize.spent(run.pot.loot)
-	var bets: Array[SideBet] = []
-	var unpaid: Array[SideBet] = []
-	var wants_loot := not run.pot.loot.is_empty()
-	for bet in pool:
-		if bet.is_share():
-			bet.prize_tier = SHARE_PRIZE_TIER
-			bets.append(bet)
-		elif wants_loot:
-			wants_loot = false
-			bet.stake_loot(_pick_loot(run.pot.loot, rng))
-			bets.push_front(bet)
-		else:
-			var prize_at := bet.gem_tier(worth, gems)
-			bet.stake_gem(maxi(prize_at, Pack.RARITY_COMMON))
-			if prize_at < 0:
-				unpaid.append(bet)
-			else:
-				bets.append(bet)
-	bets.append_array(unpaid)
-	bets.resize(mini(count, bets.size()))
+			bets.append(_from_template(t, quota))
 	_shuffle(bets, rng)
+	bets.resize(mini(mini(count, bets.size()), run.pot.loot.size()))
+	var room := PotPrize.room_of(run)
+	var stakes := run.pot.loot.duplicate()
 	for bet in bets:
-		bet.prize = PotPrize.roll_piece(run, bet.prize_tier, rng, room)
+		bet.stake_loot(_draw_loot(stakes, rng))
+		bet.prize = StageRewards.roll_piece(run, bet.prize_tier, rng, room)
 		if String(bet.prize["kind"]) == PotPrize.ITEM_CHARM:
 			room["projectors"] = 0  # höchstens EIN Charm je Auslage
 	_charm_first(bets)
@@ -300,41 +242,21 @@ static func _shuffle(bets: Array[SideBet], rng: RandomNumberGenerator) -> void:
 		bets[i] = bets[k]
 		bets[k] = held
 
-## Ein Stück der Beute, bessere öfter (Gewicht = Stufe + 1).
-static func _pick_loot(loot: Array[Dictionary], rng: RandomNumberGenerator) -> Dictionary:
+## Zieht ein Stück aus der Beute, bessere öfter (Gewicht = Stufe + 1).
+static func _draw_loot(loot: Array[Dictionary], rng: RandomNumberGenerator) -> Dictionary:
 	var total := 0
 	for item in loot:
 		total += int(item["tier"]) + 1
 	var pick := rng.randi_range(1, total) if rng != null else randi_range(1, total)
-	for item in loot:
-		pick -= int(item["tier"]) + 1
+	for i in loot.size():
+		pick -= int(loot[i]["tier"]) + 1
 		if pick <= 0:
-			return item
-	return loot.back()
-
-## Gem-Einsatz für einen Gewinn dieser Stufe.
-static func gem_price(tier: int, bet_odds: float) -> int:
-	return roundi(float(PotPrize.price(tier)) / bet_odds / float(STAKE_ROUND)) * STAKE_ROUND
-
-## Die höchste Stufe, deren Einsatz in STAKE_SHARE des Gesamtwerts und in die Gems paßt; sonst Gewöhnlich,
-## soweit die Gems reichen (−1 = nicht einmal das).
-func gem_tier(worth: int, gems: int) -> int:
-	for tier in PotPrize.TIERS:
-		var price := gem_price(tier, odds)
-		if price <= gems and float(price) <= float(worth) * STAKE_SHARE + EPS:
-			return tier
-	return Pack.RARITY_COMMON if gem_price(Pack.RARITY_COMMON, odds) <= gems else -1
-
-func stake_gem(tier: int) -> void:
-	stake_kind = Stake.GEMS
-	stake_gems = gem_price(tier, odds)
-	prize_tier = tier
-	returns_stake = false
+			return loot.pop_at(i)
+	return loot.pop_back()
 
 ## Leicht: Stück zurück und eines derselben Stufe; mittel: die nächste Stufe; schwer: beides.
 ## Legendär geht es nicht höher: Stück zurück und ein episches.
 func stake_loot(item: Dictionary) -> void:
-	stake_kind = Stake.LOOT
 	stake_item = item
 	var tier := int(item["tier"])
 	if tier >= Pack.RARITY_LEGENDARY:
@@ -343,16 +265,6 @@ func stake_loot(item: Dictionary) -> void:
 		return
 	prize_tier = tier if odds <= ODDS_EASY else tier + 1
 	returns_stake = odds <= ODDS_EASY or odds >= ODDS_HARD
-
-## Was die Wette von value Gems einer Hand mit hand_dice Würfeln behält.
-func tax_of(value: int, hand_dice: int) -> int:
-	var part := 0.0
-	match stake_kind:
-		Stake.GEMS_PER_HAND:
-			part = share
-		Stake.GEMS_PER_DIE:
-			part = share * float(maxi(hand_dice, 0))
-	return roundi(float(maxi(value, 0)) * minf(part, 1.0))
 
 ## Prüft die Wette gegen die Rundenbilanz (siehe scene_root._round_result).
 ## Eine nicht geräumte Runde (Game Over) verliert immer.
@@ -384,8 +296,6 @@ func evaluate(result: Dictionary) -> bool:
 			return bool(result.get("farkled", false))
 		Condition.HIGH_DICE:
 			return bool(result.get("high_hand", false))
-		Condition.CLEARED:
-			return true
 		Condition.MAX_HAND_DICE:
 			return int(result.get("max_hand_dice", 0)) <= target
 		Condition.FULL_HANDS:
@@ -444,8 +354,6 @@ func live_state(result: Dictionary) -> int:
 			return Live.ON_TRACK if bool(result.get("farkled", false)) else Live.PENDING
 		Condition.HIGH_DICE:
 			return Live.ON_TRACK if bool(result.get("high_hand", false)) else Live.PENDING
-		Condition.CLEARED:
-			return Live.ON_TRACK
 		Condition.MAX_HAND_DICE:
 			return Live.FAILED if int(result.get("max_hand_dice", 0)) > target else Live.ON_TRACK
 		Condition.FULL_HANDS:
@@ -490,8 +398,6 @@ func progress_fraction(result: Dictionary) -> float:
 			return 1.0 if bool(result.get("farkled", false)) else 0.0
 		Condition.HIGH_DICE:
 			return 1.0 if bool(result.get("high_hand", false)) else 0.0
-		Condition.CLEARED:
-			return 1.0
 		Condition.MAX_HAND_DICE:
 			return _ratio(int(result.get("max_hand_dice", 0)))
 		Condition.FULL_HANDS:
@@ -532,8 +438,6 @@ func goal_parts() -> PackedStringArray:
 			return ["Sieg nach ", "Fumble", ""]
 		Condition.HIGH_DICE:
 			return ["Hand mit ", "%d× %d+" % [HIGH_DICE_MIN, HIGH_DICE_EYES], " Augen"]
-		Condition.CLEARED:
-			return ["", "Runde schaffen", ""]
 		Condition.MAX_HAND_DICE:
 			return ["Höchstens ", "%d Würfel" % target, " je Hand"]
 		Condition.FULL_HANDS:
@@ -570,8 +474,6 @@ func short_goal() -> String:
 			return "Nach Fumble"
 		Condition.HIGH_DICE:
 			return "%d× %d+ Augen" % [HIGH_DICE_MIN, HIGH_DICE_EYES]
-		Condition.CLEARED:
-			return "Runde schaffen"
 		Condition.MAX_HAND_DICE:
 			return "Max. %d je Hand" % target
 		Condition.FULL_HANDS:
@@ -603,14 +505,7 @@ func stand(result: Dictionary) -> String:
 
 ## Der Einsatz, wie ihn der Knopf nennt.
 func stake_label() -> String:
-	match stake_kind:
-		Stake.LOOT:
-			return PotPrize.item_name(stake_item)
-		Stake.GEMS_PER_HAND:
-			return "%d %% der Gems je Hand" % roundi(share * 100.0)
-		Stake.GEMS_PER_DIE:
-			return "%d %% der Gems je Würfel" % roundi(share * 100.0)
-	return "%d Gems" % stake_gems
+	return PotPrize.item_name(stake_item)
 
 ## Der Gewinn, wie ihn der Knopf nennt; das Quotenblatt legt ein weiteres Stück der Stufe dazu.
 func reward_label(charm_ids: Array[String] = []) -> String:

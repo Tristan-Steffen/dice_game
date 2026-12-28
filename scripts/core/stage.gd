@@ -1,295 +1,376 @@
 class_name Stage
 extends RefCounted
-## EINE Etappe (docs/plan_etappe_drei_balken.md): drei Punktebalken zu je drei Abschnitten, je Balken
-## ein Boss. Rein: kennt GameRun nicht, Löhne sind undurchsichtige Dictionaries, gebucht wird dort.
+## EINE Etappe (docs/plan_ziel_und_seltenheit.md): drei endlose Balken, die mit jedem vollen DURCHGANG neu beginnen und
+## eine Regel mehr tragen. Das ZIEL zählt die Durchgänge der Mitte. Rein: kennt GameRun nicht; Regeln und Arten der
+## Stücke bekommt sie fertig gereicht (StageRewards).
 
-enum Phase { BARS, FIGHT, WON, LOST }
+enum Phase { RUNNING, WON, LOST }
 
+const AMOUNT := 0
+const CENTER := 1
+const RARITY := 2
 const BAR_COUNT := 3
-const SECTIONS := 3
-## Hohe Erwartungen: Ziel des Bosses in Vielfachen seines Balkens.
-const HIGH_GOAL_FACTOR := 2
+const START_SECTIONS: Array[int] = [2, 3, 2]
+## Der erste Durchgang der Mitte; an ihm mißt sich ein Abschnitt.
+const GOAL_SECTIONS := 3
+## Doppel-Chance je vollem Abschnitt links. [U]
+const AMOUNT_STEP := 0.25
+const MAX_BAR_GOAL := 9.0e18
 
-## Boss-Zustände: sein Balken ist noch offen, er wartet auf den Ruf, er kämpft, er ist geschlagen,
-## er ist entkommen (All in verfehlt oder die Etappe endete, ehe er fiel).
-const BOSS_DORMANT := "dormant"
-const BOSS_WAITING := "waiting"
-const BOSS_STANDING := "standing"
-const BOSS_BEATEN := "beaten"
-const BOSS_ESCAPED := "escaped"
+## Grund einer Niederlage (lost_reason): keine Hand mehr und das Ziel nicht erreicht.
+const LOST_NO_GOAL := "no_goal"
 
-## Gründe einer Niederlage (lost_reason).
-const LOST_NO_BAR := "no_bar"    # keine Hand mehr und kein Balken voll
-const LOST_NO_BOSS := "no_boss"  # keine Hand mehr und kein Boss besiegt
-const LOST_ALL_IN := "all_in"    # der letzte Boss entkam mit All in, besiegt ist keiner
-
-## Ziel jedes Balkens beim Etappenbeginn; daran mißt sich der Gem-Wert, auch wenn Ziele später sinken.
+## Punkte des ersten Durchgangs der Mitte beim Etappenbeginn; ein Abschnitt bleibt so groß, auch wenn Ziele später sinken.
 var goal: int
-var phase: int = Phase.BARS
-## Je Balken {goal, points, filled (gezahlte Abschnitte), rewards: [je Abschnitt],
-## boss: {clause, goal, points, hands, combos: [], state, reward}}.
+## So oft muß die Mitte voll werden.
+var quota: int
+var phase: int = Phase.RUNNING
+## Je Balken {goal, points, sections, filled, total (volle Abschnitte aller Durchgänge), runs, rules, next (ausgelegte
+## nächste Regeln), choosing, hands, combos, blocks (Gespieltes DIESES Durchgangs), kinds, earned}. Die letzten beiden
+## füllt nur die Mitte: je Abschnitt des Durchgangs {kind, big, money} und die Stücke [{item, extra}], die daraus wurden.
 var bars: Array[Dictionary] = []
 var _lost := ""
 
-## section_rewards: je Balken drei Löhne; bosses: je Balken {clause, reward}. Fehlendes bleibt leer.
-func _init(bar_goal: int = 1, section_rewards: Array = [], bosses: Array = []) -> void:
+func _init(bar_goal: int = 1, center_runs: int = 1, kinds: Array[Dictionary] = []) -> void:
 	goal = maxi(1, bar_goal)
+	quota = maxi(1, center_runs)
 	for i in BAR_COUNT:
-		var spec: Dictionary = bosses[i] if i < bosses.size() else {}
-		var clause := String(spec.get("clause", ""))
-		var rewards: Array = section_rewards[i].duplicate() if i < section_rewards.size() else []
-		while rewards.size() < SECTIONS:
-			rewards.append({})
-		bars.append({"goal": goal, "points": 0.0, "filled": 0, "rewards": rewards,
-			"boss": {"clause": clause, "goal": boss_goal(goal, clause), "points": 0.0, "hands": 0,
-				"combos": [], "state": BOSS_DORMANT, "reward": spec.get("reward", {})}})
+		bars.append({"goal": goal_of(START_SECTIONS[i]), "points": 0.0, "sections": START_SECTIONS[i], "filled": 0,
+			"total": 0, "runs": 0, "rules": [] as Array[BarRule], "next": [] as Array[BarRule], "choosing": false,
+			"hands": 0, "combos": [] as Array[String], "blocks": [] as Array[int], "kinds": [] as Array[Dictionary],
+			"earned": []})
+	set_kinds(kinds)
 
-static func boss_goal(bar_goal: int, clause: String) -> int:
-	return bar_goal * (HIGH_GOAL_FACTOR if clause == DealClause.HIGH_EXPECTATIONS else 1)
-
-## Unabhängige Kopie für Vorschauen; die Lohn-Stücke bleiben dieselben.
+## Unabhängige Kopie für Vorschauen; Stücke und Regeln bleiben dieselben Exemplare.
 func copy() -> Stage:
-	var out := Stage.new(goal)
+	var out := Stage.new(goal, quota)
 	out.phase = phase
-	out.bars = bars.duplicate(true)
 	out._lost = _lost
+	for i in BAR_COUNT:
+		var bar := bars[i].duplicate()
+		for key: String in ["rules", "next", "combos", "blocks", "kinds", "earned"]:
+			bar[key] = (bar[key] as Array).duplicate()
+		out.bars[i] = bar
 	return out
 
 func is_running() -> bool:
-	return phase == Phase.BARS or phase == Phase.FIGHT
+	return phase == Phase.RUNNING
 
 func section_size() -> float:
-	return float(goal) / SECTIONS
+	return float(goal) / GOAL_SECTIONS
+
+## Ziel eines Durchgangs mit so vielen Abschnitten.
+func goal_of(sections: int) -> int:
+	if sections == GOAL_SECTIONS:
+		return goal
+	return maxi(1, int(minf(roundf(section_size() * sections), MAX_BAR_GOAL)))
 
 ## Volle Abschnitte bei points; der letzte steht genau am Ziel.
-static func sections_at(bar_goal: int, points: float) -> int:
+static func sections_at(bar_goal: int, sections: int, points: float) -> int:
+	if points >= float(bar_goal):
+		return sections
 	var n := 0
-	while n < SECTIONS and points >= float(bar_goal) * (n + 1) / SECTIONS:
+	while n < sections - 1 and points >= float(bar_goal) * (n + 1) / sections:
 		n += 1
 	return n
 
+## Volle Abschnitte der Etappe an allen Balken.
 func sections_filled() -> int:
 	var n := 0
 	for bar in bars:
-		n += int(bar["filled"])
+		n += int(bar["total"])
 	return n
 
-func full_bars() -> int:
+## Volle Durchgänge der Etappe an allen Balken.
+func runs_done() -> int:
 	var n := 0
 	for bar in bars:
-		n += int(int(bar["filled"]) >= SECTIONS)
+		n += int(bar["runs"])
 	return n
 
-func bosses_in(state: String) -> Array[int]:
-	var out: Array[int] = []
-	for i in bars.size():
-		if bars[i]["boss"]["state"] == state:
-			out.append(i)
-	return out
-
-## Wer die nächste Hand bekommen darf: offene Balken bzw. stehende Bosse.
-func targets() -> Array[int]:
-	var out: Array[int] = []
-	for i in bars.size():
-		if can_take(i):
-			out.append(i)
-	return out
-
 func can_take(i: int) -> bool:
-	if i < 0 or i >= bars.size():
-		return false
-	match phase:
-		Phase.BARS:
-			return bars[i]["boss"]["state"] == BOSS_DORMANT
-		Phase.FIGHT:
-			return bars[i]["boss"]["state"] == BOSS_STANDING
-	return false
+	return is_running() and rule_choice() < 0 and i >= 0 and i < bars.size()
+
+## Der Balken, dessen neue Regel der Spieler noch wählen muß (-1 = keiner).
+func rule_choice() -> int:
+	if is_running():
+		for i in bars.size():
+			if bars[i]["choosing"]:
+				return i
+	return -1
+
+# --- Chancen und Stücke ------------------------------------------------------------
+
+## Doppel-Chance je Stück; über 1 ist das zweite sicher und der Rest die Chance auf ein drittes.
+func amount_chance() -> float:
+	return AMOUNT_STEP * int(bars[AMOUNT]["total"])
+
+## Aufstiegschance je Stück.
+func rise_chance() -> float:
+	return rise_at(int(bars[RARITY]["total"]))
+
+## p nach so vielen vollen Abschnitten rechts. [U]
+static func rise_at(filled: int) -> float:
+	return float(filled + 1) / float(filled + 9)
+
+## Anteil je Seltenheit für ein Stück, das gewöhnlich beginnt: dieselbe Treppe, die StageRewards.roll_tier würfelt.
+static func odds_at(filled: int) -> Dictionary:
+	var p := rise_at(filled)
+	var out := {}
+	var rest := 1.0
+	for tier in Pack.RARITIES:
+		out[tier] = rest if tier == Pack.RARITY_LEGENDARY else rest * (1.0 - p)
+		rest *= p
+	return out
+
+func odds() -> Dictionary:
+	return odds_at(int(bars[RARITY]["total"]))
+
+## Trägt dieser Balken eine Regel?
+func under_rule(i: int) -> bool:
+	return i >= 0 and i < bars.size() and not (bars[i]["rules"] as Array).is_empty()
+
+## Legt die Arten des laufenden Durchgangs der Mitte aus.
+func set_kinds(kinds: Array[Dictionary]) -> void:
+	bars[CENTER]["kinds"] = kinds
+	bars[CENTER]["earned"] = []
+	for k in int(bars[CENTER]["sections"]):
+		(bars[CENTER]["earned"] as Array).append([])
+
+## Was aus Abschnitt k des laufenden Durchgangs wurde.
+func note_earned(k: int, pieces: Array) -> void:
+	bars[CENTER]["earned"][k] = pieces
 
 # --- Zuteilung ---------------------------------------------------------------------
 
-## Der Beleg einer Zuteilung ohne Buchung; {} = i darf nichts bekommen. {bar, fight, points, before, after,
-## added, wasted, sections (frisch volle, 0-basiert), rewards (deren Löhne), full (der Boss wartet jetzt),
-## beaten, failed (All in: er entkommt), won (kein Boss steht mehr, mindestens einer fiel)}.
+## Der Beleg einer Zuteilung ohne Buchung; {} = nicht erlaubt. {bar, points, before, after, added, wasted, sections
+## (frisch volle, 0-basiert), completed (der Durchgang ist voll), secures (er erreicht das Ziel), kinds (je Eintrag von
+## sections der Platz {kind, big, money}; nur Mitte), amount_chance, rise_chance, odds (Stand NACH dieser Hand)}.
 func preview(i: int, points: float) -> Dictionary:
 	if not can_take(i) or is_nan(points) or points < 0.0:
 		return {}
-	return _receipt(i, points, true)
+	return _receipt(i, points)
 
-## Bucht points auf Balken bzw. Boss i; derselbe Beleg wie preview. combo zählt nur beim Boss.
-func assign(i: int, points: float, combo := "") -> Dictionary:
+## Bucht points auf Balken i; derselbe Beleg wie preview. facts {combo, block}: was die Hand spielte.
+func assign(i: int, points: float, facts := {}) -> Dictionary:
 	var receipt := preview(i, points)
 	if receipt.is_empty():
 		return {}
-	if phase == Phase.FIGHT:
-		var boss: Dictionary = bars[i]["boss"]
-		boss["hands"] += 1
-		if combo != "" and not boss["combos"].has(combo):
-			boss["combos"].append(combo)
+	var bar := bars[i]
+	bar["hands"] += 1
+	var combo := String(facts.get("combo", ""))
+	if combo != "" and not (bar["combos"] as Array).has(combo):
+		bar["combos"].append(combo)
+	var block := int(facts.get("block", -1))
+	if block >= 0 and not (bar["blocks"] as Array).has(block):
+		bar["blocks"].append(block)
 	_apply(receipt)
 	return receipt
 
-func _receipt(i: int, points: float, is_hand: bool) -> Dictionary:
-	var fight := phase == Phase.FIGHT
+## Ein Durchgang ist die Grenze: was darüber hinausgeht, verfällt.
+func _receipt(i: int, points: float) -> Dictionary:
 	var bar := bars[i]
-	var target: Dictionary = bar["boss"] if fight else bar
-	var before := float(target["points"])
-	var after := minf(before + points, float(target["goal"]))
+	var before := float(bar["points"])
+	var after := minf(before + points, float(bar["goal"]))
 	var added := maxf(0.0, after - before)
-	var full := after >= float(target["goal"])
+	var completed := after >= float(bar["goal"])
 	var sections: Array[int] = []
-	var rewards: Array[Dictionary] = []
-	if not fight:
-		for k in range(int(bar["filled"]), sections_at(int(bar["goal"]), after)):
-			sections.append(k)
-			rewards.append(bar["rewards"][k])
-	var failed: bool = fight and is_hand and not full and target["clause"] == DealClause.ALL_IN
-	return {"bar": i, "fight": fight, "points": points, "before": before, "after": after, "added": added,
-		"wasted": points - added, "sections": sections, "rewards": rewards, "full": full and not fight,
-		"beaten": full and fight,
-		"failed": failed, "won": fight and (full or failed) and bosses_in(BOSS_STANDING).size() == 1
-			and (full or any_beaten())}
+	var kinds: Array[Dictionary] = []
+	for k in range(int(bar["filled"]), sections_at(int(bar["goal"]), int(bar["sections"]), after)):
+		sections.append(k)
+		if k < (bar["kinds"] as Array).size():
+			kinds.append(bar["kinds"][k])
+	var amount := int(bars[AMOUNT]["total"]) + (sections.size() if i == AMOUNT else 0)
+	var rarity := int(bars[RARITY]["total"]) + (sections.size() if i == RARITY else 0)
+	return {"bar": i, "points": points, "before": before, "after": after, "added": added, "wasted": points - added,
+		"sections": sections, "completed": completed,
+		"secures": i == CENTER and completed and int(bar["runs"]) + 1 == quota, "kinds": kinds,
+		"amount_chance": AMOUNT_STEP * amount, "rise_chance": rise_at(rarity), "odds": odds_at(rarity)}
 
 func _apply(receipt: Dictionary) -> void:
-	var bar := bars[int(receipt["bar"])]
-	var boss: Dictionary = bar["boss"]
-	if not receipt["fight"]:
-		bar["points"] = receipt["after"]
-		bar["filled"] += (receipt["sections"] as Array).size()
-		if receipt["full"]:
-			boss["state"] = BOSS_WAITING
-		return
-	boss["points"] = receipt["after"]
-	if receipt["beaten"]:
-		boss["state"] = BOSS_BEATEN
-	elif receipt["failed"]:
-		boss["state"] = BOSS_ESCAPED
-	if bosses_in(BOSS_STANDING).is_empty():
-		if any_beaten():
-			phase = Phase.WON
-		else:
-			_lose(LOST_ALL_IN)
+	var i := int(receipt["bar"])
+	var bar := bars[i]
+	bar["points"] = receipt["after"]
+	bar["filled"] = maxi(int(bar["filled"]), sections_at(int(bar["goal"]), int(bar["sections"]), float(receipt["after"])))
+	bar["total"] += (receipt["sections"] as Array).size()
+	if receipt["completed"]:
+		_restart(i)
 
-## Senkt alle offenen Ziele (Balken und ungeschlagene Bosse) um den Faktor. Was dadurch voll wird,
-## kommt als Beleg wie von assign zurück, ohne Hand.
+## Der volle Balken beginnt neu, einen Abschnitt länger; der Spieler wählt seine neue Regel. Liegt nur eine aus, gilt
+## sie sofort.
+func _restart(i: int) -> void:
+	var bar := bars[i]
+	bar["runs"] += 1
+	bar["points"] = 0.0
+	bar["filled"] = 0
+	bar["hands"] = 0
+	bar["combos"] = [] as Array[String]
+	bar["blocks"] = [] as Array[int]
+	bar["sections"] += 1
+	bar["goal"] = goal_of(int(bar["sections"]))
+	if i == CENTER:
+		set_kinds([] as Array[Dictionary])
+	if (bar["next"] as Array).size() > 1:
+		bar["choosing"] = true
+	elif not (bar["next"] as Array).is_empty():
+		_take_rule(i, 0)
+
+## Die gewählte neue Regel; null = nichts zu wählen. Die nächsten legt deal_rules aus.
+func choose_rule(i: int, k: int) -> BarRule:
+	if not is_running() or i < 0 or i >= bars.size() or not bars[i]["choosing"]:
+		return null
+	if k < 0 or k >= (bars[i]["next"] as Array).size():
+		return null
+	bars[i]["choosing"] = false
+	return _take_rule(i, k)
+
+## Dieselbe Regel in schärferer Stufe ersetzt die alte an ihrem Platz.
+func _take_rule(i: int, k: int) -> BarRule:
+	var rule: BarRule = bars[i]["next"][k]
+	var rules: Array = bars[i]["rules"]
+	var at := -1
+	for n in rules.size():
+		if (rules[n] as BarRule).id == rule.id:
+			at = n
+	if at >= 0:
+		rules[at] = rule
+	else:
+		rules.append(rule)
+	bars[i]["next"] = [] as Array[BarRule]
+	return rule
+
+## Legt die Regeln aus, die auf den laufenden Durchgang folgen.
+func deal_rules(i: int, options: Array[BarRule]) -> void:
+	bars[i]["next"] = options.duplicate()
+
+## Senkt die Ziele aller Balken um den Faktor. Was dadurch voll wird, kommt als Beleg wie von assign zurück,
+## ohne Hand; auch hier endet jeder Balken an seinem Durchgang.
 func ease_goals(factor: float) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	if not is_running():
 		return out
-	for bar in bars:
-		if bar["boss"]["state"] == BOSS_DORMANT:
-			bar["goal"] = maxi(1, roundi(int(bar["goal"]) * factor))
-		if not bar["boss"]["state"] in [BOSS_BEATEN, BOSS_ESCAPED]:
-			bar["boss"]["goal"] = maxi(1, roundi(int(bar["boss"]["goal"]) * factor))
-	for i in targets():
-		var receipt := _receipt(i, 0.0, false)
-		if not (receipt["sections"] as Array).is_empty() or receipt["beaten"]:
+	for i in bars.size():
+		bars[i]["goal"] = maxi(1, roundi(int(bars[i]["goal"]) * factor))
+		var receipt := _receipt(i, 0.0)
+		if receipt["completed"] or not (receipt["sections"] as Array).is_empty():
 			_apply(receipt)
 			out.append(receipt)
 	return out
 
-# --- Der Ruf und der Kampf -----------------------------------------------------------
+# --- Regeln ------------------------------------------------------------------------
 
-func can_call() -> bool:
-	return phase == Phase.BARS and not bosses_in(BOSS_WAITING).is_empty()
+func rule_of(i: int, rule_id: String) -> BarRule:
+	for rule: BarRule in bars[i]["rules"]:
+		if rule.id == rule_id:
+			return rule
+	return null
 
-## Ruft ALLE wartenden Bosse; endgültig.
-func call_bosses() -> bool:
-	if not can_call():
-		return false
-	for i in bosses_in(BOSS_WAITING):
-		bars[i]["boss"]["state"] = BOSS_STANDING
-	phase = Phase.FIGHT
-	return true
-
-## Steht gerade ein Boss mit dieser Kondition?
-func clause_stands(clause_id: String) -> bool:
-	if phase != Phase.FIGHT:
-		return false
-	for i in bosses_in(BOSS_STANDING):
-		if bars[i]["boss"]["clause"] == clause_id:
-			return true
-	return false
-
-## Kombinationen, die an Boss i nicht mehr werten (aus den Händen, die ER schon bekam).
-func throttled_combos(i: int) -> Array[String]:
-	var out: Array[String] = []
-	var boss: Dictionary = bars[i]["boss"]
-	var used: Array = boss["combos"]
-	match String(boss["clause"]):
-		DealClause.ALL_ROUNDER:
-			out.assign(used)
-		DealClause.STANDARD_PROTOCOL:
-			if not used.is_empty():
-				for key: String in DiceScoring.HAND_PRIORITY:
-					if not used.has(key):
-						out.append(key)
+## Die Bedingungen, die diese Hand an Balken i bricht: dann ist sie dort 0 wert. facts {dice (gewählte Würfel),
+## rerolls, block, first_use}. Augen und Kombinationen urteilen über score_ctx.
+func broken(i: int, facts: Dictionary) -> Array[BarRule]:
+	var out: Array[BarRule] = []
+	for rule: BarRule in bars[i]["rules"]:
+		if _breaks(rule, bars[i], facts):
+			out.append(rule)
 	return out
 
-## Paritäts-Filter an Boss i (DiceScoring.PARITY_*).
-func parity(i: int) -> int:
-	match String(bars[i]["boss"]["clause"]):
-		DealClause.TILTED_FLOOR:
-			return DiceScoring.PARITY_ODD
-		DealClause.BALANCED_SCALES:
-			return DiceScoring.PARITY_EVEN
-	return DiceScoring.PARITY_ANY
+static func _breaks(rule: BarRule, bar: Dictionary, facts: Dictionary) -> bool:
+	match rule.id:
+		BarRule.NARROW:
+			return int(facts.get("dice", 0)) > rule.value()
+		BarRule.FULL_COUNT:
+			return int(facts.get("dice", 0)) < rule.value()
+		BarRule.SWIFT:
+			return int(facts.get("rerolls", 0)) > rule.value()
+		BarRule.DARING:
+			return int(facts.get("rerolls", 0)) < rule.value()
+		BarRule.FRESH:
+			return not bool(facts.get("first_use", true))
+		BarRule.ROTATION:
+			return (bar["blocks"] as Array).has(int(facts.get("block", -1)))
+	return false
 
-# --- Aussicht und Niederlage -----------------------------------------------------------
+## Die Wertungs-Schlüssel der Regeln von Balken i. usual_combos: die Kombinationen des Laufs, meistgespielte zuerst.
+func score_ctx(i: int, usual_combos: Array[String] = []) -> Dictionary:
+	return ctx_of(bars[i]["rules"], usual_combos, bars[i]["combos"])
 
-## EIN besiegter Boss gewinnt die Etappe, jeder weitere bringt nur mehr Lohn.
-func any_beaten() -> bool:
-	return not bosses_in(BOSS_BEATEN).is_empty()
+static func ctx_of(rules: Array, usual_combos: Array[String] = [], played: Array = []) -> Dictionary:
+	var out := {}
+	var throttled: Array[String] = []
+	for rule: BarRule in rules:
+		match rule.id:
+			BarRule.FLAT:
+				out[DiceScoring.CTX_PIPS_MAX] = rule.value()
+			BarRule.STEEP:
+				out[DiceScoring.CTX_PIPS_MIN] = rule.value()
+			BarRule.TILTED_FLOOR:
+				out[DiceScoring.CTX_PARITY] = DiceScoring.PARITY_ODD
+			BarRule.BALANCED_SCALES:
+				out[DiceScoring.CTX_PARITY] = DiceScoring.PARITY_EVEN
+			BarRule.REGULAR:
+				throttled.append_array(usual_combos.slice(0, rule.value()))
+			BarRule.ALL_ROUNDER:
+				throttled.append_array(played)
+			BarRule.STANDARD_PROTOCOL:
+				if not played.is_empty():
+					for key: String in DiceScoring.HAND_PRIORITY:
+						if not played.has(key):
+							throttled.append(key)
+	if not throttled.is_empty():
+		out[DiceScoring.CTX_THROTTLED] = throttled
+	return out
 
-## Der Boss, der am leichtesten fällt (All in zuletzt, er nimmt nur eine Hand); -1 = keiner wartet oder steht.
-func _easiest() -> int:
-	var best := -1
-	var least := INF
-	for i in bosses_in(BOSS_STANDING if phase == Phase.FIGHT else BOSS_WAITING):
-		var gap := _gap(i) + (1.0e15 if bars[i]["boss"]["clause"] == DealClause.ALL_IN else 0.0)
-		if gap < least:
-			least = gap
-			best = i
-	return best
+# --- Aussicht und Ende ---------------------------------------------------------------
 
-func _gap(i: int) -> float:
-	return maxf(0.0, float(bars[i]["boss"]["goal"]) - float(bars[i]["boss"]["points"]))
+## Durchgänge der Mitte, die auf das Ziel zählen.
+func quota_done() -> int:
+	return mini(int(bars[CENTER]["runs"]), quota)
 
-## Punkte bis zum nächsten besiegten Boss (0 = keiner wartet oder steht).
+## Ziel erreicht: die Etappe ist sicher, alles danach ist Zugabe.
+func secured() -> bool:
+	return quota_done() >= quota
+
+func can_finish() -> bool:
+	return is_running() and secured()
+
+## Beendet die gesicherte Etappe von Hand, auch während eine Regel zur Wahl steht.
+func finish() -> bool:
+	if not can_finish():
+		return false
+	phase = Phase.WON
+	return true
+
+## So viele Hände braucht der Sieg mindestens noch: keine reicht über einen Durchgang hinaus.
+func min_hands_to_win() -> int:
+	return quota - quota_done() if is_running() else 0
+
+## Punkte bis zum Ziel (0 = gesichert).
 func points_needed() -> float:
-	var i := _easiest()
-	return _gap(i) if i >= 0 else 0.0
-
-## Dasselbe je Hand; bei All in muß es eine einzige bringen.
-func needed_per_hand(hands_left: int) -> float:
-	var i := _easiest()
-	if i < 0:
+	if secured():
 		return 0.0
-	return _gap(i) / (1.0 if bars[i]["boss"]["clause"] == DealClause.ALL_IN else float(maxi(1, hands_left)))
+	var bar := bars[CENTER]
+	var need := maxf(0.0, float(bar["goal"]) - float(bar["points"]))
+	for n in range(1, quota - int(bar["runs"])):
+		need += float(goal_of(int(bar["sections"]) + n))
+	return need
+
+func needed_per_hand(hands_left: int) -> float:
+	return points_needed() / float(maxi(1, hands_left))
 
 ## Warum die Etappe mit so vielen übrigen Händen verloren ist ("" = sie ist es nicht).
 func lost_reason(hands_left: int) -> String:
-	match phase:
-		Phase.LOST:
-			return _lost
-		Phase.WON:
-			return ""
-	if hands_left > 0 or any_beaten():
+	if phase == Phase.LOST:
+		return _lost
+	if phase == Phase.WON or hands_left > 0 or secured():
 		return ""
-	return LOST_NO_BAR if full_bars() == 0 else LOST_NO_BOSS
+	return LOST_NO_GOAL
 
-## Zieht das Ende: ohne Hände ist die Etappe gewonnen, wenn ein Boss fiel, sonst verloren. Wer beim Sieg
-## noch steht, entkommt. Liefert den Grund einer Niederlage.
+## Zieht das Ende: ohne Hände ist die Etappe gewonnen, wenn das Ziel steht, sonst verloren.
 func conclude(hands_left: int) -> String:
 	var reason := lost_reason(hands_left)
 	if reason != "":
-		_lose(reason)
-	elif phase == Phase.FIGHT and hands_left <= 0:
+		phase = Phase.LOST
+		_lost = reason
+	elif is_running() and hands_left <= 0:
 		phase = Phase.WON
-	if phase == Phase.WON:
-		for i in bosses_in(BOSS_STANDING):
-			bars[i]["boss"]["state"] = BOSS_ESCAPED
 	return reason
-
-func _lose(reason: String) -> void:
-	phase = Phase.LOST
-	_lost = reason

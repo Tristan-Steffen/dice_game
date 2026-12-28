@@ -1,11 +1,13 @@
 class_name StageBarsView
 extends Control
-## Die DREI BALKEN der Etappe über der Grube, ein Fenster über drei gleich hohen Rahmen; der mittlere ist
+## Die DREI endlosen BALKEN der Etappe über der Grube, ein Fenster über drei gleich hohen Rahmen; der mittlere ist
 ## so breit wie der Hub und trägt an den Flanken BASIS und MULT (PitScoreView des TableScreen).
-## Sammelphase: je Balken drei Abschnitte mit Lohn. Kampf: je gerufenem Boss EIN ungeteilter roter Balken.
-## Malt nur GameRun.stage_state() und die Vorschau (preview_assign) je Balken.
+## Jeder zeigt seine Abschnitte und die Marken seiner Regeln, die Mitte je Abschnitt dazu die Art der Beute; was es
+## wurde, steht dort erst, wenn es verdient ist. Ist eine neue Regel fällig, liegen auf dem Balken zwei Tasten.
+## Malt nur GameRun.stage_state() und die Vorschau (StageText) je Balken.
 
 signal bar_chosen(index: int)
+signal rule_chosen(bar: int, option: int)
 
 ## Grundriß in Welt-Einheiten.
 const FRAME_HIGH := 6.03
@@ -20,21 +22,35 @@ const COUNTER_INSET := 2.35
 const DRAW_HIGH := 226.0
 const TITLE_Y := 46.0
 const TITLE_FONT := 38
-const TITLE_ROOM := 330.0
 const NUMBER_FONT := 42
 const BAR_Y := 60.0
-const BAR_HIGH := 66.0
+const BAR_HIGH := 56.0
 const SEGMENT_GAP := 10.0
 const FILL_INSET := 7.0
-const LABEL_Y := 162.0
 const LABEL_FONT := 32
-const RULE_Y := 170.0
-const RULE_FONT := 34
-const FOOT_Y := 208.0
-const FOOT_FONT := 32
+const MARK_Y := 124.0
+const MARK_HIGH := 50.0
+const MARK_FONT := 36
+const MARK_GAP := 12.0
+const NO_RULE_Y := 158.0
+const FOOT_Y := 211.0
+const FOOT_FONT := 34
+## Die Mitte ist enger: unter ihren Abschnitten stehen die Arten, darunter die Marken.
+const CENTER_BAR_Y := 54.0
+const CENTER_BAR_HIGH := 42.0
+const KIND_Y := 125.0
+const KIND_FONT := 32
+## Kleiner wird eine Art nicht; dann weicht der Name der Art, und ab CROWDED Abschnitten nennt sich nur der nächste.
+const KIND_FONT_MIN := 24
+const CROWDED := 7
+const CENTER_MARK_Y := 135.0
+const CENTER_MARK_HIGH := 38.0
+const CENTER_MARK_FONT := 30
+const OPTION_Y := 62.0
+const OPTION_HIGH := 104.0
 const OUTLINE := 8
 const HATCH_STEP := 24.0
-const HATCH_SLANT := 18.0
+const HATCH_SLANT := 16.0
 
 const INK := Color(0.96, 0.97, 1.0)
 const MUTED := Color(0.62, 0.66, 0.78)
@@ -43,9 +59,8 @@ const GOLD := Color("#ffd319")
 const RED := Color("#ff5555")
 const GREEN := Color("#50fa7b")
 const DARK := Color(0.35, 0.36, 0.42)
-const SEGMENT_FILLS: Array[Color] = [Color("#2bb8d6"), Color("#4f7dff"), Color("#ffb020")]
+const SEGMENT_FILLS: Array[Color] = [Color("#2bb8d6"), Color("#3a9be6"), Color("#4f7dff"), Color("#8f7dff"), Color("#ffb020")]
 const GROUND := Color("#1a1836")
-const GROUND_FIGHT := Color("#33101d")
 const GROUND_OFF := Color("#101018")
 const WELL := Color(0.02, 0.02, 0.05)
 const GHOST := Color(1.0, 0.95, 0.6, 0.38)
@@ -54,21 +69,30 @@ const LOSS_GHOST := Color(1.0, 0.35, 0.3, 0.3)
 const LOSS_LINE := Color(1.0, 0.4, 0.35, 0.9)
 
 const FILL_TIME := 0.7
+## So lange steht ein voller Balken, bevor er neu beginnt.
+const FULL_HOLD := 0.45
 const FLASH_TIME := 0.6
 
 const MODE_BAR := "bar"
-const MODE_FIGHT := "fight"
+const MODE_CHOICE := "choice"
 const MODE_OFF := "off"
+
+const NOTHING := Vector2i(-1, -1)
 
 ## Rahmen in Koordinaten des Elternteils.
 var frames: Array[Rect2] = []
 var _state: Dictionary = {}
 var _previews: Array[Dictionary] = [{}, {}, {}]
 var _hovered := -1
+var _option := NOTHING
 var _offered := false
 ## Gemalter Punktestand je Balken; das Ziel steht im Zustand.
 var _drawn: Array[float] = [0.0, 0.0, 0.0]
+## Der Stand, den ein eben voll gewordener Balken noch zeigt, bevor er neu beginnt ({} = den gebuchten).
+var _passing: Array[Dictionary] = [{}, {}, {}]
 var _flash: Array[float] = [0.0, 0.0, 0.0]
+## Stücke, deren Licht noch unterwegs ist: ihr Abschnitt nennt nur die Art.
+var _held: Array = []
 var _fill_tween: Tween
 var _flash_tween: Tween
 
@@ -95,34 +119,37 @@ func place(rects: Array) -> void:
 	size = all.size
 	queue_redraw()
 
-## Der EINE Schreiber: der Endstand steht sofort, die Füllung läuft ihm nach.
+## Der EINE Schreiber: der Endstand steht sofort, die Füllung läuft ihm nach. Ein voller Durchgang füllt sich erst
+## ganz, dann steht der neue leere Balken da.
 func seat(state: Dictionary, hard := false) -> void:
 	var was := _state
 	_state = state.duplicate(true)
-	var bars := bar_count()
-	var fresh: bool = bars == 0 or _bars_of(was) == 0 or was.get("number", 0) != _state.get("number", 0) \
+	var fresh: bool = bar_count() == 0 or _bars_of(was) == 0 or was.get("number", 0) != _state.get("number", 0) \
 		or bool(was.get("endless", false)) != bool(_state.get("endless", false))
-	var from := _drawn.duplicate()
-	var moves := false
-	for i in _drawn.size():
-		var goal := target_points(_state, i)
-		# Mit dem Ruf beginnt der Boss-Balken leer.
-		if mode_of(was, i) != mode_of(_state, i):
-			from[i] = 0.0
-		moves = moves or not is_equal_approx(from[i], goal)
-		if not fresh and _full_count(_state, i) > _full_count(was, i):
-			_flash[i] = 1.0
 	if hard or fresh or not is_inside_tree():
 		settle_hard()
 		return
-	if moves:
-		_kill(_fill_tween)
-		_drawn.assign(from)
+	_kill(_fill_tween)
+	var from := _drawn.duplicate()
+	var moves := false
+	for i in _drawn.size():
+		var before: Dictionary = was["bars"][i]
+		var now: Dictionary = _state["bars"][i]
+		if int(now["runs"]) > int(before["runs"]):
+			_passing[i] = was
+		if int(now["runs"]) != int(before["runs"]) or int(now["filled"]) > int(before["filled"]):
+			_flash[i] = 1.0
+		moves = moves or not is_equal_approx(from[i], _aim(i))
+	var turned := _passing.any(func(old: Dictionary) -> bool: return not old.is_empty())
+	if moves or turned:
 		_fill_tween = create_tween()
 		_fill_tween.tween_method(func(t: float) -> void:
 			for i in _drawn.size():
-				_drawn[i] = lerpf(from[i], target_points(_state, i), t)
+				_drawn[i] = lerpf(from[i], _aim(i), t)
 			queue_redraw(), 0.0, 1.0, FILL_TIME).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		if turned:
+			_fill_tween.tween_interval(FULL_HOLD)
+			_fill_tween.tween_callback(_begin_anew)
 	if _flash.max() > 0.0:
 		_kill(_flash_tween)
 		var lit := _flash.duplicate()
@@ -133,23 +160,65 @@ func seat(state: Dictionary, hard := false) -> void:
 			queue_redraw(), 0.0, 1.0, FLASH_TIME).set_delay(FILL_TIME * 0.6)
 	queue_redraw()
 
+## Wohin die Füllung gerade läuft: ein endender Durchgang bis an sein Ende.
+func _aim(i: int) -> float:
+	return float(_passing[i]["bars"][i]["goal"]) if not _passing[i].is_empty() else target_points(_state, i)
+
+func _begin_anew() -> void:
+	for i in _drawn.size():
+		if not _passing[i].is_empty():
+			_passing[i] = {}
+			_drawn[i] = target_points(_state, i)
+	queue_redraw()
+
 func settle_hard() -> void:
 	_kill(_fill_tween)
 	_kill(_flash_tween)
 	for i in _drawn.size():
+		_passing[i] = {}
 		_drawn[i] = target_points(_state, i)
 		_flash[i] = 0.0
 	queue_redraw()
 
+## Der EINE Schreiber der Stücke, die noch nicht gefallen sind.
+func hold(items: Array) -> void:
+	if items == _held:
+		return
+	_held = items.duplicate()
+	queue_redraw()
+
+## Ein Doppel fällt: Balken i blitzt auf.
+func flash_bar(i: int) -> void:
+	_flash[i] = 1.0
+	_kill(_flash_tween)
+	var lit := _flash.duplicate()
+	_flash_tween = create_tween()
+	_flash_tween.tween_method(func(t: float) -> void:
+		for k in _flash.size():
+			_flash[k] = lit[k] * (1.0 - t)
+		queue_redraw(), 0.0, 1.0, FLASH_TIME)
+
+## Mitte des Abschnitts k in Koordinaten des Elternteils; parts > 0 = so viele hatte der eben volle Durchgang.
+func section_center(i: int, k: int, parts := 0) -> Vector2:
+	var frame := frames[i]
+	var u := frame.size.y / DRAW_HIGH
+	var wide := _bar_wide(frame)
+	var count := maxi(parts if parts > 0 else int(model(i)["parts"]), 1)
+	var top := CENTER_BAR_Y + CENTER_BAR_HIGH * 0.5 if i == Stage.CENTER else BAR_Y + BAR_HIGH * 0.5
+	return Vector2(frame.get_center().x + ((k + 0.5) / count - 0.5) * wide, frame.position.y + top * u)
+
 func filling() -> bool:
 	return _fill_tween != null and _fill_tween.is_valid() and _fill_tween.is_running()
+
+## Zeigt Balken i noch den eben vollen Durchgang?
+func passing(i: int) -> bool:
+	return not _passing[i].is_empty()
 
 func _kill(tween: Tween) -> void:
 	if tween != null and tween.is_valid():
 		tween.kill()
 
-## Bietet die liegenden Punkte an: je Balken das Ergebnis von preview_assign ({} = nicht wählbar).
-## Leer = nichts zu verteilen.
+## Bietet die liegende Hand an: je Balken ihre Vorschau (StageText; {} = nicht wählbar). Leer = keine Hand.
 func offer(previews: Array) -> void:
 	var next: Array[Dictionary] = [{}, {}, {}]
 	for i in mini(previews.size(), next.size()):
@@ -178,22 +247,31 @@ func frame_at(pixel: Vector2) -> int:
 				return i
 	return -1
 
-## Was unter dem Display-Pixel steht: Vector2i(Balken, Abschnitt), Abschnitt Stage.SECTIONS = der Boss;
-## (-1, -1) = nichts.
+## Was unter dem Display-Pixel steht: Vector2i(Balken, Teil), Teil = Abschnitt, StageText.PART_RULE + k = Marke k,
+## StageText.PART_FOOT = der Fuß; NOTHING = nichts.
 func part_at(pixel: Vector2) -> Vector2i:
 	var i := frame_at(pixel)
 	var mode := mode_of(_state, i) if i >= 0 else MODE_OFF
-	if mode == MODE_OFF:
-		return Vector2i(-1, -1)
+	if mode == MODE_OFF or mode == MODE_CHOICE:
+		return NOTHING
 	var frame := frames[i]
 	var u := frame.size.y / DRAW_HIGH
-	if mode == MODE_FIGHT or pixel.y > frame.position.y + (LABEL_Y + 10.0) * u:
-		return Vector2i(i, Stage.SECTIONS)
-	var wide := BAR_WIDE / FRAME_HIGH * frame.size.y
-	var x := (pixel.x - frame.get_center().x) / wide + 0.5
-	if x < 0.0 or x >= 1.0 or pixel.y < frame.position.y + BAR_Y * u:
-		return Vector2i(-1, -1)
-	return Vector2i(i, int(x * Stage.SECTIONS))
+	var y := (pixel.y - frame.position.y) / u
+	var center := i == Stage.CENTER
+	var mark_y := CENTER_MARK_Y if center else MARK_Y
+	if y > mark_y + (CENTER_MARK_HIGH if center else MARK_HIGH) + 4.0:
+		return Vector2i(i, StageText.PART_FOOT)
+	var m := model(i)
+	if y >= mark_y - 4.0 and not (m["marks"] as Array).is_empty():
+		var places := mark_rects(m["marks"], frame.get_center().x, frame.position.y, u, center)
+		for k in places.size():
+			if places[k].grow(MARK_GAP * 0.5 * u).has_point(pixel):
+				return Vector2i(i, StageText.PART_RULE + k)
+		return NOTHING
+	var x := (pixel.x - frame.get_center().x) / _bar_wide(frame) + 0.5
+	if x < 0.0 or x >= 1.0 or y < (CENTER_BAR_Y if center else BAR_Y):
+		return NOTHING
+	return Vector2i(i, int(x * int(m["parts"])))
 
 func set_hovered(i: int) -> void:
 	var next := i if i >= 0 and i < _previews.size() and not _previews[i].is_empty() else -1
@@ -205,8 +283,41 @@ func set_hovered(i: int) -> void:
 func hovered() -> int:
 	return _hovered
 
-## Ein Klick auf einen wählbaren Balken meldet ihn; true = verbraucht.
+# --- Die Wahl der neuen Regel ----------------------------------------------------------
+
+## Rechtecke der beiden Tasten auf Balken i, in Koordinaten des Elternteils.
+func option_rects(i: int) -> Array[Rect2]:
+	var frame := frames[i]
+	var u := frame.size.y / DRAW_HIGH
+	var wide := _bar_wide(frame)
+	var x := frame.get_center().x - wide * 0.5
+	var out: Array[Rect2] = []
+	for k in 2:
+		out.append(Rect2(x + k * (wide * 0.5 + 6.0 * u), frame.position.y + OPTION_Y * u, wide * 0.5 - 6.0 * u, OPTION_HIGH * u))
+	return out
+
+## Die Regel-Taste unter dem Display-Pixel: Vector2i(Balken, Taste), NOTHING = keine.
+func option_at(pixel: Vector2) -> Vector2i:
+	var i := frame_at(pixel)
+	if i < 0 or passing(i) or mode_of(_state, i) != MODE_CHOICE:
+		return NOTHING
+	var places := option_rects(i)
+	for k in mini(places.size(), (_state["bars"][i]["next"] as Array).size()):
+		if places[k].has_point(pixel):
+			return Vector2i(i, k)
+	return NOTHING
+
+func set_option_hovered(option: Vector2i) -> void:
+	if option != _option:
+		_option = option
+		queue_redraw()
+
+## Ein Klick auf eine Regel-Taste oder einen wählbaren Balken meldet sie; true = verbraucht.
 func click_at(pixel: Vector2) -> bool:
+	var option := option_at(pixel)
+	if option != NOTHING:
+		rule_chosen.emit(option.x, option.y)
+		return true
 	var i := hit_at(pixel)
 	if i < 0:
 		return false
@@ -221,84 +332,83 @@ func bar_count() -> int:
 static func _bars_of(state: Dictionary) -> int:
 	return (state.get("bars", []) as Array).size()
 
-## Zustände gerufener Bosse.
-const CALLED: Array[String] = [Stage.BOSS_STANDING, Stage.BOSS_BEATEN, Stage.BOSS_ESCAPED]
-
 static func mode_of(state: Dictionary, i: int) -> String:
-	if i >= _bars_of(state):
+	if i < 0 or i >= _bars_of(state) or String(state.get("phase", "")) == "shop":
 		return MODE_OFF
-	var boss: String = state["bars"][i]["boss"]["state"]
-	match String(state.get("phase", "")):
-		"bars":
-			return MODE_BAR
-		"fight", "won":
-			return MODE_FIGHT if boss in CALLED else MODE_OFF
-		"lost":
-			return MODE_FIGHT if boss in CALLED else MODE_BAR
-	return MODE_OFF
+	var bar: Dictionary = state["bars"][i]
+	if bool(bar["choosing"]):
+		return MODE_CHOICE
+	return MODE_BAR
 
 static func target_points(state: Dictionary, i: int) -> float:
-	match mode_of(state, i):
-		MODE_BAR:
-			return float(state["bars"][i]["points"])
-		MODE_FIGHT:
-			return float(state["bars"][i]["boss"]["points"])
-	return 0.0
+	return float(state["bars"][i]["points"]) if mode_of(state, i) != MODE_OFF else 0.0
 
-static func _full_count(state: Dictionary, i: int) -> int:
-	match mode_of(state, i):
-		MODE_BAR:
-			return int(state["bars"][i]["sections_filled"])
-		MODE_FIGHT:
-			return 1 if state["bars"][i]["boss"]["state"] == Stage.BOSS_BEATEN else 0
-	return 0
-
-## Was Balken i zeigt: {mode, title, number, points, goal, beaten, escaped, gain (Vorschau), loses, labels:
-## [{text, tint, paid, reached}], lines: [[Text, Farbe]]}.
-static func bar_model(state: Dictionary, i: int, preview := {}) -> Dictionary:
+## Was Balken i zeigt: {mode, title, number, points, goal, parts, gain (Vorschau), bad, labels (Mitte: [{texts (vom
+## genauen Wort zum groben), tint, paid, shattered, more, money}]), plain (Zeile ohne Marken), marks: [{group, text, broken}], options: [{group, name, text}], foot: [Text, Farbe]}.
+static func bar_model(state: Dictionary, i: int, preview := {}, held: Array = []) -> Dictionary:
 	var mode := mode_of(state, i)
-	var out := {"mode": mode, "title": StageText.bar_title(i).to_upper(), "number": "", "points": 0.0, "goal": 1.0,
-		"beaten": false, "escaped": false, "gain": 0.0, "loses": false, "labels": [], "lines": []}
+	var out := {"mode": mode, "title": StageText.BAR_NAMES[i].to_upper(), "number": "", "points": 0.0, "goal": 1.0,
+		"parts": Stage.START_SECTIONS[i], "gain": 0.0, "bad": false, "labels": [], "plain": "", "marks": [], "options": [], "foot": ["", MUTED]}
 	if mode == MODE_OFF:
-		if String(state.get("phase", "")) in ["fight", "won"]:
-			out["lines"] = [["", MUTED], ["kein Boss gerufen", MUTED]]
 		return out
 	var bar: Dictionary = state["bars"][i]
-	var boss: Dictionary = bar["boss"]
-	var source := boss if mode == MODE_FIGHT else bar
-	out["points"] = float(source["points"])
-	out["goal"] = maxf(float(source["goal"]), 1.0)
+	out["title"] = StageText.bar_title(state, i)
+	out["points"] = float(bar["points"])
+	out["goal"] = maxf(float(bar["goal"]), 1.0)
 	out["number"] = "%s / %s" % [StageText.points(out["points"]), StageText.points(out["goal"])]
-	if not preview.is_empty():
-		out["gain"] = float(preview["receipt"]["added"])
-		out["loses"] = StageText.loses(preview)
-	if mode == MODE_FIGHT:
-		out["title"] = StageText.boss_name(state, i).to_upper()
-		out["beaten"] = boss["state"] == Stage.BOSS_BEATEN
-		if out["beaten"]:
-			out["number"] = StageText.BEATEN_WORD
-			out["points"] = out["goal"]
-		out["escaped"] = boss["state"] == Stage.BOSS_ESCAPED
-		if out["escaped"]:
-			out["number"] = StageText.ESCAPED_WORD
-		var foot := StageText.fight_foot(state, i, preview)
-		out["lines"] = [[foot[0], MUTED if out["beaten"] or out["escaped"] else INK], [foot[1], StageText.tone_color(foot[2])]]
-		return out
-	var filled := int(bar["sections_filled"])
-	var fresh: Array = preview["receipt"]["sections"] if not preview.is_empty() else []
-	for k in Stage.SECTIONS:
-		var reward: Dictionary = bar["rewards"][k]
-		out["labels"].append({"text": StageText.section_label(bar, k), "paid": k < filled, "reached": k in fresh,
-			"tint": StageText.reward_tint(reward, INK)})
+	out["parts"] = int(bar["sections"])
 	var foot := StageText.bar_foot(state, i, preview)
 	var tint := StageText.tone_color(foot[1])
-	if preview.is_empty() and foot[1] == StageText.TONE_CALM:
-		tint = RED.lightened(0.25)
-	out["lines"] = [[foot[0], tint]]
+	if preview.is_empty():
+		tint = {StageText.TONE_CALM: MUTED, StageText.TONE_DANGER: RED.lightened(0.25)}.get(foot[1], tint)
+	out["foot"] = [foot[0], tint]
+	if mode == MODE_CHOICE:
+		out["number"] = StageText.FULL_WORD
+		for rule: Dictionary in bar["next"]:
+			out["options"].append({"group": rule["group"], "name": String(rule["name"]).to_upper(), "text": StageText.option_text(rule)})
+		return out
+	if not preview.is_empty():
+		out["gain"] = float(preview["receipt"]["added"])
+		out["bad"] = StageText.bad(preview)
+	var nothing := not preview.is_empty() and StageText.hand_points(preview) <= 0.0
+	var broken: Array = preview.get("broken", [])
+	for rule: Dictionary in bar["rules"]:
+		var guilty: bool = String(rule["id"]) in broken or (nothing and broken.is_empty() \
+			and String(rule["group"]) in [BarRule.GROUP_PIPS, BarRule.GROUP_COMBO])
+		out["marks"].append({"group": rule["group"], "text": StageText.rule_mark(rule), "broken": guilty})
+	if i != Stage.CENTER and (bar["rules"] as Array).is_empty():
+		out["plain"] = StageText.next_text(bar)
+	for slot: Dictionary in bar["kinds"]:
+		out["labels"].append(kind_label(slot, held))
+	return out
+
+## Die Beschriftung eines Abschnitts der Mitte: vor dem Verdienen nur die Art, danach das wertvollste Stück.
+static func kind_label(slot: Dictionary, held: Array = []) -> Dictionary:
+	var out := {"texts": [String(slot["label"])], "tint": INK, "paid": bool(slot["paid"]), "shattered": false, "more": 0,
+		"money": int(slot["money"])}
+	if (slot["earned"] as Array).any(func(piece: Dictionary) -> bool: return piece["item"] in held):
+		return out
+	var best := {}
+	var whole := 0
+	for piece: Dictionary in slot["earned"]:
+		if bool(piece["shattered"]):
+			continue
+		whole += 1
+		if best.is_empty() or int(piece["tier"]) > int(best["tier"]):
+			best = piece
+	if (slot["earned"] as Array).is_empty():
+		return out
+	out["money"] = 0
+	if best.is_empty():
+		best = slot["earned"][0]
+		out["shattered"] = true
+	out["more"] = maxi(whole - 1, 0)
+	out["tint"] = StageText.piece_tint(best, INK)
+	out["texts"] = [StageText.piece_name(best), String(PotPrize.KIND_NAMES[best["piece"]])]
 	return out
 
 func model(i: int) -> Dictionary:
-	return bar_model(_state, i, _previews[i])
+	return bar_model(_state, i, _previews[i], _held)
 
 # --- Bild -------------------------------------------------------------------------
 
@@ -306,69 +416,168 @@ func _draw() -> void:
 	for i in frames.size():
 		_draw_bar(i, Rect2(frames[i].position - position, frames[i].size))
 
+static func _bar_wide(frame: Rect2) -> float:
+	return BAR_WIDE / FRAME_HIGH * frame.size.y
+
 func _draw_bar(i: int, frame: Rect2) -> void:
-	var m := bar_model(_state, i, _previews[i])
+	var m := bar_model(_passing[i], i) if passing(i) else model(i)
 	var u := frame.size.y / DRAW_HIGH
-	var fight: bool = m["mode"] == MODE_FIGHT
-	var off: bool = m["mode"] == MODE_OFF
-	var beaten: bool = m["beaten"]
-	draw_rect(frame, GROUND_OFF if off else (GROUND_FIGHT if fight else GROUND))
-	var main := DARK if off or m["escaped"] else (GREEN if beaten else (RED if fight else CYAN))
-	var wide := BAR_WIDE / FRAME_HIGH * frame.size.y
-	var x := frame.get_center().x - wide * 0.5
+	var mode: String = m["mode"]
+	var off := mode == MODE_OFF
+	var secured := i == Stage.CENTER and bool(_state.get("secured", false)) and not passing(i)
+	draw_rect(frame, GROUND_OFF if off else GROUND)
+	var main := DARK if off else CYAN
+	var wide := _bar_wide(frame)
+	var mid := frame.get_center().x
+	var x := mid - wide * 0.5
 	var y := frame.position.y
+	var number: String = m["number"]
 	var goal := float(m["goal"])
 	var shown := minf(_drawn[i], goal)
-	_text(Vector2(x, y + TITLE_Y * u), m["title"], int(TITLE_FONT * u), main, 0, TITLE_ROOM * u)
-	_text(Vector2(x + wide, y + TITLE_Y * u), m["number"], int(NUMBER_FONT * u), GREEN if beaten else INK, 2, wide * 0.5)
-	var parts := 1 if fight else Stage.SECTIONS
-	var gap := SEGMENT_GAP * u
-	var part_wide := (wide - gap * (parts - 1)) / parts
+	if passing(i):
+		number = "%s / %s" % [StageText.points(shown), StageText.points(goal)]
+	var number_wide := _wide(number, int(NUMBER_FONT * u))
+	_text(Vector2(x, y + TITLE_Y * u), m["title"], int(TITLE_FONT * u), GREEN if secured else main, 0, wide - number_wide - 24.0 * u)
+	_text(Vector2(x + wide, y + TITLE_Y * u), number, int(NUMBER_FONT * u), GOLD if mode == MODE_CHOICE else INK, 2, wide * 0.6)
+	if mode == MODE_CHOICE:
+		_draw_options(i, m["options"], u)
+	else:
+		_draw_wells(i, m, Rect2(x, y, wide, frame.size.y), u, main, shown)
+		_draw_marks(m, mid, y, wide, u, i == Stage.CENTER)
+	_text(Vector2(mid, y + FOOT_Y * u), m["foot"][0], int(FOOT_FONT * u), m["foot"][1], 1, wide)
+
+func _draw_wells(i: int, m: Dictionary, area: Rect2, u: float, main: Color, shown: float) -> void:
+	var parts: int = m["parts"]
+	var center := i == Stage.CENTER
+	var labels: Array = m["labels"]
+	var next := labels.find_custom(func(label: Dictionary) -> bool: return not label["paid"])
+	var goal := float(m["goal"])
+	var gap := (SEGMENT_GAP if parts <= 6 else SEGMENT_GAP * 0.6) * u
+	var part_wide := (area.size.x - gap * (parts - 1)) / parts
 	var pick := _hovered == i
+	var edge := main
+	if pick:
+		edge = RED if m["bad"] else GOLD
+	elif _offered and not _previews[i].is_empty() and not m["bad"]:
+		edge = GOLD.lerp(main, 0.35)
+	var span := goal / parts
 	for k in parts:
-		var well := Rect2(x + k * (part_wide + gap), y + BAR_Y * u, part_wide, BAR_HIGH * u)
-		var edge := main
-		if pick:
-			edge = RED if m["loses"] else GOLD
-		elif _offered and not _previews[i].is_empty():
-			edge = GOLD.lerp(main, 0.35)
-		_well(well, edge, int((5.0 if pick else 3.0) * u), int(9.0 * u))
-		if off:
+		var well := Rect2(area.position.x + k * (part_wide + gap), area.position.y + (CENTER_BAR_Y if center else BAR_Y) * u,
+			part_wide, (CENTER_BAR_HIGH if center else BAR_HIGH) * u)
+		_well(well, edge, int((6.0 if pick else 3.0) * u), int(9.0 * u))
+		if m["mode"] == MODE_OFF:
 			continue
 		var inner := well.grow(-FILL_INSET * u)
-		var lo := goal / parts * k
-		var span := goal / parts
+		var lo := span * k
 		var share := clampf((shown - lo) / span, 0.0, 1.0)
-		var tint: Color = (GREEN if beaten else RED) if fight else SEGMENT_FILLS[k]
+		var tint: Color = SEGMENT_FILLS[k % SEGMENT_FILLS.size()]
 		if share >= 1.0:
-			tint = tint * 1.25
+			tint = tint * 1.2
 		tint = tint.lerp(Color(2.2, 2.2, 2.0), _flash[i] * 0.7)
 		if share > 0.0:
 			draw_rect(Rect2(inner.position, Vector2(inner.size.x * share, inner.size.y)), tint)
 		var reach := clampf((shown + float(m["gain"]) - lo) / span, 0.0, 1.0)
 		if reach > share:
 			_ghost(Rect2(inner.position + Vector2(inner.size.x * share, 0.0),
-				Vector2(inner.size.x * (reach - share), inner.size.y)), u, m["loses"])
-		if not fight:
-			var label: Dictionary = m["labels"][k]
-			var ink := GREEN if label["paid"] else (GOLD if label["reached"] else label["tint"] as Color)
-			var at := Vector2(well.get_center().x, y + LABEL_Y * u)
-			_text(at, label["text"], int(LABEL_FONT * u), ink, 1, part_wide - 4.0 * u, label["paid"])
-	var lines: Array = m["lines"]
-	var mid := frame.get_center().x
-	if lines.size() == 1:
-		_text(Vector2(mid, y + FOOT_Y * u), lines[0][0], int(FOOT_FONT * u), lines[0][1], 1, wide)
-	elif lines.size() == 2:
-		_text(Vector2(mid, y + RULE_Y * u), lines[0][0], int(RULE_FONT * u), lines[0][1], 1, wide)
-		_text(Vector2(mid, y + (FOOT_Y + 2.0) * u), lines[1][0], int(FOOT_FONT * u), lines[1][1], 1, wide)
+				Vector2(inner.size.x * (reach - share), inner.size.y)), u, m["bad"])
+		if k >= labels.size():
+			continue
+		if int(labels[k]["money"]) > 0:
+			_text(Vector2(well.get_center().x, well.position.y + 34.0 * u), "+$%d" % int(labels[k]["money"]), int(KIND_FONT * u),
+				CasinoStyle.MONEY, 1, part_wide - 12.0 * u)
+		var at := Vector2(well.get_center().x, area.position.y + KIND_Y * u)
+		if parts < CROWDED:
+			_label(labels[k], at, part_wide + gap - 6.0 * u, u)
+		elif k == next:
+			var half := area.size.x * 0.12
+			at.x = clampf(at.x, area.position.x + half, area.end.x - half)
+			_label(labels[k], at, half * 2.0, u)
+		elif labels[k]["paid"]:
+			draw_circle(at - Vector2(0.0, 9.0 * u), 7.0 * u, labels[k]["tint"])
+
+## Was der Abschnitt gibt bzw. gab: das genaueste Wort, das lesbar paßt; zerstört durchgestrichen.
+func _label(label: Dictionary, at: Vector2, room: float, u: float) -> void:
+	var lost: bool = label["shattered"]
+	var ink: Color = MUTED.darkened(0.25) if lost else label["tint"]
+	var tail := " +%d" % int(label["more"]) if int(label["more"]) > 0 else ""
+	var texts: Array = label["texts"]
+	var text := String(texts.back()) + tail
+	for word: String in texts:
+		if _wide(word + tail, int(KIND_FONT_MIN * u)) <= room:
+			text = word + tail
+			break
+	var used := _text(at, text, int(KIND_FONT * u), ink, 1, room)
+	if lost:
+		draw_line(at + Vector2(-used * 0.5 - 4.0 * u, -10.0 * u), at + Vector2(used * 0.5 + 4.0 * u, -10.0 * u), RED, 4.0 * u)
+
+## Plätze der Regel-Marken in einer Zeile, mittig; zu viele rücken zusammen.
+func mark_rects(marks: Array, mid: float, top: float, u: float, center := false) -> Array[Rect2]:
+	var font := CENTER_MARK_FONT if center else MARK_FONT
+	var high := CENTER_MARK_HIGH if center else MARK_HIGH
+	var widths: Array[float] = []
+	var total := 0.0
+	for mark: Dictionary in marks:
+		widths.append(_wide(mark["text"], int(font * u)) + 78.0 * u)
+		total += widths.back()
+	var gap := MARK_GAP * u
+	var shrink := minf(1.0, (BAR_WIDE / FRAME_HIGH * DRAW_HIGH * u - gap * (marks.size() - 1)) / maxf(total, 1.0))
+	var x := mid - (total * shrink + gap * (marks.size() - 1)) * 0.5
+	var out: Array[Rect2] = []
+	for wide in widths:
+		out.append(Rect2(x, top + (CENTER_MARK_Y if center else MARK_Y) * u, wide * shrink, high * u))
+		x += wide * shrink + gap
+	return out
+
+func _draw_marks(m: Dictionary, mid: float, top: float, wide: float, u: float, center: bool) -> void:
+	var font := int((CENTER_MARK_FONT if center else MARK_FONT) * u)
+	var glyph := 26.0 if center else 32.0
+	var marks: Array = m["marks"]
+	if marks.is_empty():
+		_text(Vector2(mid, top + NO_RULE_Y * u), m["plain"], int(LABEL_FONT * u), MUTED, 1, wide)
+		return
+	var places := mark_rects(marks, mid, top, u, center)
+	for k in marks.size():
+		var broken: bool = marks[k]["broken"]
+		var tint := RuleGlyph.BROKEN if broken else RuleGlyph.TINT
+		var box := places[k]
+		var pad := box.size.x - _wide(marks[k]["text"], font)
+		var tight := clampf(pad / (78.0 * u), 0.6, 1.0)
+		_plate(box, Color(0.24, 0.05, 0.07) if broken else Color(0.12, 0.06, 0.09), tint, 3.0 * u, 10.0 * u)
+		RuleGlyph.draw(self, marks[k]["group"], box.position + Vector2(13.0 * tight * u, (box.size.y - glyph * u) * 0.5), glyph * u, tint)
+		var from := (13.0 * tight + glyph + 13.0 * tight) * u
+		_text(box.position + Vector2(from, box.size.y * 0.5 + font * 0.36), marks[k]["text"], font, tint if broken else INK, 0,
+			box.size.x - from - 8.0 * u)
+
+func _draw_options(i: int, options: Array, u: float) -> void:
+	var places := option_rects(i)
+	for k in mini(options.size(), places.size()):
+		var box := Rect2(places[k].position - position, places[k].size)
+		var hot := _option == Vector2i(i, k)
+		var ink := GOLD if hot else INK
+		_plate(box, Color(0.16, 0.13, 0.03) if hot else Color(0.03, 0.03, 0.08), GOLD if hot else GOLD.darkened(0.35),
+			(6.0 if hot else 4.0) * u, 12.0 * u)
+		# Ein langer Name nimmt die ganze Zeile, sein Zeichen rückt darunter: kleiner wäre er nicht lesbar.
+		var name: String = options[k]["name"]
+		var long := _wide(name, int(36 * u)) > box.size.x - 100.0 * u
+		RuleGlyph.draw(self, options[k]["group"], box.position + (Vector2(34.0, 56.0) if long else Vector2(22.0, 28.0)) * u,
+			(36.0 if long else 48.0) * u, ink)
+		_text(box.position + Vector2(18.0 if long else 90.0, 44.0) * u, name.capitalize() if long else name, int(36 * u), ink, 0,
+			box.size.x - (36.0 if long else 100.0) * u)
+		_text(box.position + Vector2(90.0, 86.0) * u, options[k]["text"], int(32 * u), INK, 0, box.size.x - 100.0 * u)
+
+func _plate(rect: Rect2, fill: Color, edge: Color, width: float, radius: float) -> void:
+	var box := StyleBoxFlat.new()
+	box.bg_color = fill
+	box.border_color = edge
+	box.set_border_width_all(maxi(1, roundi(width)))
+	box.set_corner_radius_all(roundi(radius))
+	draw_style_box(box, rect)
+
+func _wide(text: String, px: int) -> float:
+	return get_theme_default_font().get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
 
 func _well(rect: Rect2, edge: Color, width: int, radius: int) -> void:
-	var box := StyleBoxFlat.new()
-	box.bg_color = WELL
-	box.border_color = edge
-	box.set_border_width_all(maxi(width, 1))
-	box.set_corner_radius_all(radius)
-	draw_style_box(box, rect)
+	_plate(rect, WELL, edge, width, radius)
 
 func _ghost(rect: Rect2, u: float, loss: bool) -> void:
 	draw_rect(rect, LOSS_GHOST if loss else GHOST)
@@ -379,20 +588,16 @@ func _ghost(rect: Rect2, u: float, loss: bool) -> void:
 		draw_line(Vector2(x, rect.end.y), Vector2(top, rect.end.y - rect.size.y * rise), LOSS_LINE if loss else GHOST_LINE, 4.0 * u)
 		x += HATCH_STEP * u
 
-## align 0 links, 1 mittig, 2 rechts; room > 0 schrumpft die Schrift hinein. check = gemalter Haken davor.
-func _text(at: Vector2, text: String, px: int, color: Color, align := 0, room := 0.0, check := false) -> void:
+## align 0 links, 1 mittig, 2 rechts; room > 0 schrumpft die Schrift hinein. Liefert die Breite.
+func _text(at: Vector2, text: String, px: int, color: Color, align := 0, room := 0.0) -> float:
 	if text == "":
-		return
+		return 0.0
 	var font := get_theme_default_font()
-	var mark := 0.9 if check else 0.0
-	var wide := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x + mark * px
+	var wide := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
 	while room > 0.0 and wide > room and px > 12:
 		px -= 1
-		wide = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x + mark * px
+		wide = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
 	var x := at.x - (wide * 0.5 if align == 1 else (wide if align == 2 else 0.0))
-	if check:
-		draw_polyline(PackedVector2Array([Vector2(x, at.y - px * 0.34), Vector2(x + px * 0.24, at.y - px * 0.08),
-			Vector2(x + px * 0.66, at.y - px * 0.66)]), color, maxf(2.0, px * 0.13), true)
-		x += mark * px
 	draw_string_outline(font, Vector2(x, at.y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, px, OUTLINE, Color(0, 0, 0, 0.75))
 	draw_string(font, Vector2(x, at.y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, px, color)
+	return wide

@@ -71,18 +71,15 @@ func test_die_felder_gehen_um_die_wanne_auf() -> void:
 	for i in way.size() - 1:
 		assert_gt(way[i + 1], way[i])
 
-func test_die_fuge_zeigt_boss_und_gewinn() -> void:
+func test_die_fuge_zeigt_den_gewinn() -> void:
 	var body := TableBodyView.new()
 	add_child_autofree(body)
 	assert_eq(body.seam_color(), TableBodyView.SEAM)
-	body.set_boss(true)
-	body.settle_hard()
-	assert_eq(body.seam_color(), TableBodyView.SEAM_BOSS)
 	body.celebrate(1.0)
-	assert_eq(body.seam_color(), TableBodyView.SEAM_WIN)
+	assert_eq(body.seam_color().to_html(), TableBodyView.SEAM_WIN.to_html())
 	for i in 240:
 		body._process(1.0 / 60.0)
-	assert_eq(body.seam_color().to_html(), TableBodyView.SEAM_BOSS.to_html(), "der Gewinn verklingt")
+	assert_eq(body.seam_color().to_html(), TableBodyView.SEAM.to_html(), "der Gewinn verklingt")
 
 func test_room_stellt_den_tischkoerper() -> void:
 	var room := (load("res://scenes/room.tscn") as PackedScene).instantiate()

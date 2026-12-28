@@ -495,7 +495,7 @@ static func full_hand_retriggers(charm_ids: Array[String], scored_count: int) ->
 	return charm_ids.count(Charm.SIX_PACK)
 
 ## Zauberkarte: zusätzliche Antritte jedes Würfels DER KOMBINATION in der ERSTEN
-## genommenen Hand der Etappe und des Bosskampfs (Würfel-Achse, additiv - dieselbe Grammatik wie
+## genommenen Hand der Etappe und der ersten an der Mitte unter einer Regel (Würfel-Achse, additiv - dieselbe Grammatik wie
 ## das Sechserpack). Beide Bedingungen wohnen HIER, damit kein Aufrufer die Regel
 ## halb nachbaut: ein Würfel, den nur der Vollzähler oder Krypton mitwertet,
 ## gehört nicht zur Kombination und bekommt nichts.
@@ -679,12 +679,12 @@ static func fumble_energy(charm_ids: Array[String]) -> int:
 static func secret_price_cut(charm_ids: Array[String]) -> int:
 	return charm_ids.count(Charm.FENCED_GOODS)
 
-## Überflieger je gefülltem Abschnitt, Jackpotglocke je vollem Balken; je Exemplar.
+## Überflieger je gefülltem Abschnitt, Jackpotglocke je Durchgang; je Exemplar.
 const HIGH_FLYER_PER_SECTION := 5
 const JACKPOT_BELL_MONEY := 10
 
 ## Was eine Zuteilung an die Charms zahlt: [{charm_index, charm_id, amount}].
-static func bar_income_entries(charm_ids: Array[String], sections: int, full_bars: int) -> Array[Dictionary]:
+static func bar_income_entries(charm_ids: Array[String], sections: int, runs: int) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for j in charm_ids.size():
 		var amount := 0
@@ -692,7 +692,7 @@ static func bar_income_entries(charm_ids: Array[String], sections: int, full_bar
 			Charm.HIGH_FLYER:
 				amount = sections * HIGH_FLYER_PER_SECTION
 			Charm.JACKPOT_BELL:
-				amount = full_bars * JACKPOT_BELL_MONEY
+				amount = runs * JACKPOT_BELL_MONEY
 		if amount > 0:
 			out.append({"charm_index": j, "charm_id": charm_ids[j], "amount": amount})
 	return out
@@ -704,7 +704,7 @@ const INTEREST_PENNY_CAP := 50
 ## Pfandregal: $1 je Stempel im Lager, gedeckelt. [U]
 const DEPOSIT_SHELF_CAP := 40
 
-## Etappenende-Einnahmen je Dock-Position. Der Zinsgroschen zinst penny_basis (Geld vor dem Kassieren),
+## Etappenende-Einnahmen je Dock-Position. Der Zinsgroschen zinst penny_basis (Geld am Etappenende vor allen Einnahmen),
 ## der Notgroschen füllt den laufenden Stand ab money auf.
 static func stage_end_income_entries(money: int, penny_basis: int, charm_ids: Array[String], penny_payouts: int = 0, pack_stock: int = 0) -> Array[Dictionary]:
 	var entries: Array[Dictionary] = []

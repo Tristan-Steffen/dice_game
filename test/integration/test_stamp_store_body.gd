@@ -60,3 +60,14 @@ func test_a_stored_stick_pokes_out_of_its_maw_above_the_desk() -> void:
 	assert_lt(Vector2(end.x - maw.x, end.z - maw.z).length(), StampStick.LENGTH, "nah am Maul")
 	var plane := body.clip_plane()
 	assert_true(plane.is_point_over(end) == false, "das freie Ende wird nicht abgeschnitten")
+
+## Der Rahmen um den Platz der gewählten Option: gesetzt, versetzt, fort.
+func test_the_landing_slot_is_framed() -> void:
+	assert_false(body.target_marked())
+	body.mark_target(1, 2, Color.GREEN)
+	assert_true(body.target_marked())
+	var frame := body.get_node("Ziel")
+	body.mark_target(1, 2, Color.GREEN)
+	assert_eq(body.get_node("Ziel"), frame, "idempotent")
+	body.mark_target(-1)
+	assert_false(body.target_marked())

@@ -81,9 +81,9 @@ func test_reset_aborts_a_running_crit() -> void:
 ## Die Gesamtzahl steht mit ihrer Frage auf dem Grubenboden; ohne Karte ist sie fort.
 func test_the_total_asks_on_the_pit_floor() -> void:
 	var ts := _screen()
-	ts.ask_pit_total(StageText.pit_card({"phase": "fight"}, 270.0), 270.0)
+	ts.ask_pit_total({"question": StageText.ASK_BAR, "tone": StageText.TONE_ASK}, 270.0)
 	assert_true(ts.pit_total.visible)
 	assert_eq(ts.pit_total.number_text(), "270 PUNKTE")
-	assert_eq(ts.pit_total.question, StageText.ASK_BOSS)
-	ts.ask_pit_total(StageText.pit_card({"phase": "fight"}, 0.0), 0.0)
+	assert_eq(ts.pit_total.question, StageText.ASK_BAR)
+	ts.ask_pit_total({}, 0.0)
 	assert_false(ts.pit_total.visible)

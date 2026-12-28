@@ -67,16 +67,12 @@ func test_empty_rig_exits_early() -> void:
 	assert_eq(rig.final_steps(FH, {}).size(), 0)
 	assert_eq(rig.shader_growth(FH, {"materials": ["gold"]}).size(), 0)
 	assert_eq(rig.fumble_loss(), 0.5)
-	assert_almost_eq(rig.pot_loss(1), ExpansionRig.FUMBLE_GEM_STEP, 0.0001)
-	assert_almost_eq(rig.pot_loss(9), 1.0, 0.0001)
 	assert_eq(rig.loot_loss(3), 3)
-	assert_eq(rig.deposit_bonus(), 0.0)
 	assert_eq(rig.keep_income(), 0)
-	assert_eq(rig.pot_locked(), "")
 	assert_eq(rig.credit_limit(), 0)
 	assert_false(rig.rollback_ready())
 	assert_eq(rig.roll_patches(3, _rng()).size(), 0)
-	assert_eq(rig.begin_round({"money": -20}), {"forgiven": 0, "money": 0, "energy": 0, "pot_growth": 0.0})
+	assert_eq(rig.begin_round({"money": -20}), {"forgiven": 0, "money": 0, "energy": 0})
 
 func test_add_at_most_two_never_twice() -> void:
 	var rig := ExpansionRig.new()
@@ -144,13 +140,13 @@ func test_roll_patches_distribution_and_no_duplicate_pairs() -> void:
 	for t in 6:
 		assert_almost_eq(100.0 * tiers[t] / n, float(want[t]), 2.0, "Stufe %d" % t)
 
-func test_boss_patches_rare_or_better_without_firmware() -> void:
+func test_rare_patches_are_rare_or_better_without_firmware() -> void:
 	var rig := _rig_on(Expansion.ROLLBACK)
 	rig.add(Expansion.BACKUP)
 	var rng := _rng(17)
 	var rarities := {}
 	for i in 300:
-		var offer := rig.roll_boss_patches(3, Patch.Rarity.RARE, rng)
+		var offer := rig.roll_rare_patches(3, Patch.Rarity.RARE, rng)
 		assert_eq(offer.size(), 3)
 		var pairs: Array[String] = []
 		for p in offer:
@@ -162,7 +158,7 @@ func test_boss_patches_rare_or_better_without_firmware() -> void:
 			pairs.append(pair)
 			rarities[p.rarity] = true
 	assert_eq(rarities.size(), 3, "Selten, Episch und Legendär fallen alle")
-	assert_eq(ExpansionRig.new().roll_boss_patches(3, Patch.Rarity.RARE, rng).size(), 0, "ohne Expansion keine Wahl")
+	assert_eq(ExpansionRig.new().roll_rare_patches(3, Patch.Rarity.RARE, rng).size(), 0, "ohne Expansion keine Wahl")
 
 func test_firmware_offered_only_without_firmware() -> void:
 	var rig := _rig_on(Expansion.ROLLBACK)
@@ -174,22 +170,21 @@ func test_firmware_offered_only_without_firmware() -> void:
 			if p.is_firmware:
 				assert_eq(p.expansion, Expansion.BACKUP)
 	var fw := rig.roll_firmware(3, rng)
-	assert_eq(fw.size(), 2)
-	for p in fw:
-		assert_eq(p.expansion, Expansion.BACKUP)
-	rig.install(Patch.make(Patch.LIVE_SYSTEM))
+	assert_eq(fw.size(), 1)
+	assert_eq(fw[0].expansion, Expansion.BACKUP)
+	rig.install(fw[0])
 	assert_eq(rig.roll_firmware(3, rng).size(), 0)
 
 func test_abolished_patches_leave_the_field() -> void:
-	var rig := _rig_on(Expansion.BACKUP)
-	rig.install(Patch.make(Patch.SNAPSHOT))
-	assert_eq(rig.firmware_conflicts(Patch.LIVE_SYSTEM), [Patch.SNAPSHOT] as Array[String])
-	rig.install(Patch.make(Patch.LIVE_SYSTEM))
-	assert_false(rig.patch_offerable(Patch.SNAPSHOT))
+	var rig := _rig_on(Expansion.PROGNOSE)
+	rig.install(Patch.make(Patch.FAULT_TOLERANCE))
+	assert_eq(rig.firmware_conflicts(Patch.AUTOPILOT), [Patch.FAULT_TOLERANCE] as Array[String])
+	rig.install(Patch.make(Patch.AUTOPILOT))
+	assert_false(rig.patch_offerable(Patch.FAULT_TOLERANCE))
 	var rng := _rng(9)
 	for i in 300:
 		for p in rig.roll_patches(3, rng):
-			assert_ne(p.id, Patch.SNAPSHOT)
+			assert_ne(p.id, Patch.FAULT_TOLERANCE)
 
 # ------------------------------------------------------------ Rollback
 
@@ -284,27 +279,9 @@ func _v(patch_id: String, rarity := COM) -> float:
 func test_backup_base_rules() -> void:
 	var rig := _rig_on(Expansion.BACKUP)
 	for n in range(1, 8):
-		assert_almost_eq(rig.pot_loss(n), minf(0.5, 0.1 * n), 0.0001)
 		assert_eq(rig.loot_loss(n), n - 1)
-	assert_true(rig.explain(Expansion.BACKUP).has("Gem-Verlust beim nächsten Fumble 10 %"))
-	assert_true(rig.explain(Expansion.BACKUP, {"fumbles": 2}).has("Gem-Verlust beim nächsten Fumble 30 %"))
-	assert_eq(rig.take_bonus(), 0.0)
-	assert_eq(rig.pot_locked(), "")
-
-func test_increment() -> void:
-	assert_almost_eq(_rig(Patch.INCREMENT).deposit_bonus(), _v(Patch.INCREMENT) / 100.0, 0.0001)
-	assert_almost_eq(_rig(Patch.INCREMENT, 5, LEG).deposit_bonus(), 5 * _v(Patch.INCREMENT, LEG) / 100.0, 0.0001)
-
-func test_redundancy() -> void:
-	assert_almost_eq(_rig(Patch.REDUNDANCY).pot_loss(1), 0.08, 0.0001)
-	assert_almost_eq(_rig(Patch.REDUNDANCY).pot_loss(3), 0.28, 0.0001)
-	assert_eq(_rig(Patch.REDUNDANCY, 5, LEG).pot_loss(1), 0.0, "nie unter null")
-	assert_eq(_rig(Patch.REDUNDANCY).loot_loss(2), 1, "die Beute bleibt davon unberührt")
-
-func test_archive() -> void:
-	assert_almost_eq(_rig(Patch.ARCHIVE).begin_round({"pot_filled": true})["pot_growth"], 0.02, 0.0001)
-	assert_almost_eq(_rig(Patch.ARCHIVE, 5, LEG).begin_round({"pot_filled": true})["pot_growth"], 0.5, 0.0001)
-	assert_eq(_rig(Patch.ARCHIVE).begin_round({"pot_filled": false})["pot_growth"], 0.0)
+	assert_true(rig.explain(Expansion.BACKUP).has("Nächster Fumble: 0 Stück Beute"))
+	assert_true(rig.explain(Expansion.BACKUP, {"fumbles": 2}).has("Nächster Fumble: 2 Stück Beute"))
 
 func test_release_pays_per_postponement() -> void:
 	assert_eq(Patch.CATALOG[Patch.RELEASE]["values"], [1, 2, 3, 5, 7])
@@ -318,26 +295,9 @@ func test_maintenance() -> void:
 	assert_eq(_rig(Patch.MAINTENANCE, 5, LEG).keep_income(), 60)
 	assert_eq(_money(_rig(Patch.MAINTENANCE).end_round(), Patch.MAINTENANCE), 0, "nicht mehr am Rundenende")
 
-func test_snapshot() -> void:
-	assert_almost_eq(_rig(Patch.SNAPSHOT).take_bonus(), _v(Patch.SNAPSHOT) / 100.0, 0.0001)
-	assert_almost_eq(_rig(Patch.SNAPSHOT, 5, LEG).take_bonus(), 5 * _v(Patch.SNAPSHOT, LEG) / 100.0, 0.0001)
-
 func test_cold_storage() -> void:
 	var rig := _rig(Patch.COLD_STORAGE)
-	assert_eq(rig.pot_loss(5), 0.0)
 	assert_eq(rig.loot_loss(5), 0)
-	assert_eq(rig.pot_locked(), "")
-	assert_false(rig.patch_offerable(Patch.REDUNDANCY))
-
-func test_live_system() -> void:
-	var rig := _rig(Patch.LIVE_SYSTEM)
-	assert_ne(rig.pot_locked(), "", "nie genommen, auch nicht nach dem Boss")
-	assert_true(rig.pot_clears_on_leg())
-	assert_almost_eq(_x(rig.final_steps(FH, {"gems": 250}), Expansion.BACKUP),
-		1.0 + 250.0 / Patch.LIVE_GEMS_PER_PERCENT / 100.0, 0.0001, "+1 % je 5 Wert im Topf")
-	assert_true(Patch.text_for(Patch.LIVE_SYSTEM, 0.0).contains("je %s Wert" % Patch.number(Patch.LIVE_GEMS_PER_PERCENT)),
-		"der Text nennt die Zahl")
-	assert_false(rig.patch_offerable(Patch.SNAPSHOT))
 
 # ------------------------------------------------------------ Bootloader
 

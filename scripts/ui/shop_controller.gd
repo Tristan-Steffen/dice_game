@@ -53,18 +53,18 @@ const HELD_HINT := "Gesperrt: bleibt bis zum Kauf liegen. Rechtsklick gibt sie f
 const SWAP_HINT := "Alle Projektoren belegt: du wählst, welcher Charm weicht, sein Verkaufswert geht vom Preis ab."
 ## Was eine Ladenstufe freischaltet (erster Besuch danach).
 const TIER_NEWS := {
-	GameRun.TIER_RARITY_UNCOMMON: "immer ein ungewöhnlicher Charm oder besser, Boss-Fach offen",
+	GameRun.TIER_RARITY_UNCOMMON: "immer ein ungewöhnlicher Charm oder besser, Tresor offen",
 	GameRun.SHOP_SPECIAL_TIER: "Sonder-Stempel auch einzeln im Regal",
 	GameRun.TIER_RARITY_RARE: "immer ein seltener Charm oder besser",
 	GameRun.TIER_CHEAP_FLIP: "Nachschub zum halben Preis",
 	GameRun.TIER_RARITY_LEGENDARY: "immer ein legendärer Charm",
 }
 const NO_EXPANSION_TEXT := "KEINE EXPANSION"
-const PATCH_IDLE_BODY := "Patches gibt es erst mit der ersten Expansion: sie kommt nach dem ersten Boss."
+const PATCH_IDLE_BODY := "Patches gibt es erst mit der ersten Expansion: sie kommt nach der ersten gewonnenen Etappe."
 ## Die Mulde eines Patches: die Kachel samt Luft (Welt).
 const PATCH_PAD_ROOM := Vector2(0.15, 0.12)
 const CLOSED_TITLE := "ETAPPE LÄUFT"
-const CLOSED_LINE := "Regal und Schwarzmarkt öffnen nach dem gewonnenen Bosskampf."
+const CLOSED_LINE := "Regal und Schwarzmarkt öffnen nach der gewonnenen Etappe."
 
 var run: GameRun:
 	set(value):

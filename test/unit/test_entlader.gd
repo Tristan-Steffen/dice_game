@@ -69,7 +69,7 @@ func test_short_of_energy_books_nothing() -> void:
 	assert_eq(_snapshot(), before, "kein Würfel gebucht")
 	assert_eq([a.charges, b.charges], [2, 2])
 	assert_eq(run.energy, 1)
-	assert_eq(run.presses_left, 1)
+	assert_true(run.pressed_blocks.is_empty())
 
 func test_the_capacitor_adds_shots() -> void:
 	_patch(Patch.CAPACITOR, Patch.Rarity.COMMON)
@@ -135,7 +135,7 @@ func test_hits_count_without_the_patch_and_only_from_discharges() -> void:
 		for n in die.discharge_hits:
 			total += n
 	assert_eq(total, 0, "genaue Prägungen zählen nie")
-	run.presses_left = 1
+	run.pressed_blocks.clear()
 	run.press_cards([{"uid": _card(2).pack_uid}], _rng(), true)
 	for die in run.owned_pool:
 		for n in die.discharge_hits:

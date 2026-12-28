@@ -3,7 +3,7 @@
 Alles am Würfel selbst: Körper, Seiten, Physik der Grube, der Vorrat und das Aufklappen auf der Prägebank. Daten kommen aus `DieDefinition` (data/); dieser Ordner kennt weder `ui/` noch die Orte auf dem Tisch — Lagen gibt `scene_root`.
 
 ## Klassen
-- **`DieBuilder`** baut den ganzen Würfel im Code (keine `.tscn`), **`DieFaceDisplay`** hält seine sechs Seiten, Kanten und die Lichtlache.
+- **`DieBuilder`** baut den ganzen Würfel im Code (keine `.tscn`), **`DieFaceDisplay`** hält seine sechs Seiten, Kanten und die Lichtlache. `set_dimmed` legt den Schleier auf einen Würfel, der am gezeigten Balken nicht zählt (für die Reihe `DiceController.set_dimmed(slots)`, idempotent; eine neue Hand löst ihn).
 - **`DiceController`**: Physik der sechs Wurf-Plätze (Werfen, Halten, Ruheerkennung). Die Physik meldet nur, welche physische Seite oben liegt; den Wert sagt die `DieDefinition` des Platzes.
 - **`DiceTrayView`**: der Vorrat. **`DieBloom`**: der aufklappbare Würfel. **`StasisEmitter`**: Puck und Kraftfeld-Säule.
 - **`FloatingDie`**: `build_ghost(def)` baut den physiklosen Schau-Würfel (fliegender Würfel, Hausbank).

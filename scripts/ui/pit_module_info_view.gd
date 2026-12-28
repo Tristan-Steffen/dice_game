@@ -1,6 +1,6 @@
 class_name PitModuleInfoView
 extends Control
-## Die Auskunft zum Modul in der Grube (Paket- und Topf-Module): Name als Frage, Wirkung und wie es
+## Die Auskunft zum Modul in der Grube (Paket-Module und Module aus der Beute): Name als Frage, Wirkung und wie es
 ## gesteckt wird, auf dem Grubenschirm statt über dem Kombi-Raster. Reine Anzeige; Rechteck und Text
 ## setzt scene_root.
 

@@ -72,11 +72,11 @@ static func sheet(run: GameRun, place: int, slot := -1, headline := "") -> Dicti
 	if run == null or place < 0 or place >= ExpansionRig.MAX_OWNED:
 		return {}
 	if place >= run.rig.owned.size():
-		return {"title": "Boss %d" % (place + 1), "sub": "Expansion · noch verschlossen",
-			"rule": "Boss %d bringt die Wahl einer Expansion." % (place + 1), "live": [], "rows": [], "empty": true,
+		return {"title": "Etappe %d" % (place + 1), "sub": "Expansion · noch verschlossen",
+			"rule": "Der Sieg in Etappe %d bringt die Wahl einer Expansion." % (place + 1), "live": [], "rows": [], "empty": true,
 			"focus": -1, "headline": headline}
 	var e := run.rig.owned[place]
-	var lines := run.rig.explain(e, {"money": run.money, "gems": run.pot.value(), "fumbles": run.priced_fumbles,
+	var lines := run.rig.explain(e, {"money": run.money, "fumbles": run.priced_fumbles,
 		"sitting_out": run.sitting_out_block(), "sitting_out_next": run.sit_out_next})
 	var seen: Array[String] = []
 	for p in e.slots:
@@ -153,9 +153,6 @@ static func round_begin_notes(report: Dictionary, wrap: Dictionary) -> Array[Str
 		out.append("Overflow: +$%d" % int(report["money"]))
 	if int(report.get("energy", 0)) > 0:
 		out.append("Umbuchung: +%d Energie" % int(report["energy"]))
-	var pot_added := int(report.get("pot_added", 0))
-	if pot_added > 0:
-		out.append("Archiv: Topf +%d Wert" % pot_added)
 	if not wrap.is_empty():
 		out.append("Wraparound: −$%d → $%d" % [-int(wrap.get("from", 0)), int(wrap.get("to", 0))])
 	return out

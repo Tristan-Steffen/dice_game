@@ -13,6 +13,8 @@ uniform float stretch = 6.0;
 uniform float speed = -0.4;
 uniform float unrest = 0.3;
 uniform float seed = 0.0;
+// Zusätzlicher Weg des Stroms (unter dem Zeiger): speed zu ändern risse die Phase.
+uniform float drift = 0.0;
 // Wandernder Regenbogen statt base/streak: im Paket kann alles stecken. hue = Versatz je Ampulle.
 uniform bool rainbow = false;
 uniform float hue = 0.0;
@@ -63,13 +65,13 @@ void fragment() {
 	// Leeres Glas: dunkel, am Rand ein kühler Saum.
 	vec3 color = vec3(0.018, 0.022, 0.032) + vec3(0.1, 0.12, 0.16) * pow(1.0 - facing, 2.0);
 	if (along < fill) {
-		vec2 flow = vec2(at.x * 1.5 + seed, at.y * 0.42 - t * speed);
+		vec2 flow = vec2(at.x * 1.5 + seed, at.y * 0.42 - t * speed + drift);
 		flow.x += (noise(vec2(flow.y * 1.3, seed + t * 0.15)) - 0.5) * (0.6 + 1.3 * unrest);
 		float n = noise(flow) * 0.65 + noise(flow * vec2(2.1, 1.7) + 7.0) * 0.35;
 		vec3 liquid = mix(tone * mix(0.72, 0.5, unrest), tone, smoothstep(0.28, 0.5, n));
 		liquid = mix(liquid, bright, smoothstep(0.54, 0.8, n) * 0.85);
 		// Blasen steigen gegen den Strom.
-		vec2 cell = vec2(at.x * 1.6 + seed, at.y * 1.6 + t * speed * 0.7);
+		vec2 cell = vec2(at.x * 1.6 + seed, at.y * 1.6 + t * speed * 0.7 - drift * 0.7);
 		vec2 id = floor(cell);
 		vec2 spot = vec2(0.3) + 0.4 * vec2(hash(id + 3.0), hash(id + 9.0));
 		float size = 0.05 + 0.1 * hash(id + 5.0);

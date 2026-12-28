@@ -200,10 +200,10 @@ def summarise(baseline_path, bot, ids, seeds, out_dir):
             "ban_mean": sum(b["reached_round"] for _, b in pairs) / n,
             "delta": sum(deltas) / n, "sd": sd, "ci95": 1.96 * sd / math.sqrt(n) if n > 1 else 0.0,
             "deltas": deltas,
-            "base_s6": sum(a.get("bosses", 0) >= 1 for a, _ in pairs) / n,
-            "ban_s6": sum(b.get("bosses", 0) >= 1 for _, b in pairs) / n,
-            "base_s12": sum(a.get("bosses", 0) >= 3 for a, _ in pairs) / n,
-            "ban_s12": sum(b.get("bosses", 0) >= 3 for _, b in pairs) / n,
+            "base_s6": sum(a.get("stages_won", 0) >= 1 for a, _ in pairs) / n,
+            "ban_s6": sum(b.get("stages_won", 0) >= 1 for _, b in pairs) / n,
+            "base_s12": sum(a.get("stages_won", 0) >= 3 for a, _ in pairs) / n,
+            "ban_s12": sum(b.get("stages_won", 0) >= 3 for _, b in pairs) / n,
             "changed": sum(strip(a) != strip(b) for a, b in pairs),
             "unhit": len(unhit),
             "unhit_identical": sum(strip(a) == strip(b) for a, b in unhit),
@@ -267,8 +267,8 @@ def main():
     rows = summarise(args.baseline, args.bot, ids, seeds, args.out)
     for r in rows:
         print(f"{r['ban']}: n={r['n']} base {r['base_mean']:.2f} ban {r['ban_mean']:.2f} "
-              f"delta {r['delta']:+.2f} ± {r['ci95']:.2f}  R6 {r['base_s6']:.0%}->{r['ban_s6']:.0%} "
-              f"R12 {r['base_s12']:.0%}->{r['ban_s12']:.0%}  changed {r['changed']}  "
+              f"delta {r['delta']:+.2f} ± {r['ci95']:.2f}  >=1 {r['base_s6']:.0%}->{r['ban_s6']:.0%} "
+              f">=3 {r['base_s12']:.0%}->{r['ban_s12']:.0%}  changed {r['changed']}  "
               f"unhit identical {r['unhit_identical']}/{r['unhit']}  leaks {r['ban_leaks']}")
     print("LEFT", left, "seeds still to play - call again" if left else "(complete)")
 

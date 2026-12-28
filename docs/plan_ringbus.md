@@ -1,3 +1,5 @@
+> **Überholt durch `plan_ziel_und_seltenheit.md` (2026-12-28):** Becken und Gems sind fort, die Beute liegt über den ganzen Boden; Platine, Einlauf und Abfluß bleiben.
+
 # Der Ringbus: Gems in der Mitte, Beute im Kanal ringsum (2026-12-22)
 
 Entscheidung des Nutzers: Platinen-Schacht statt Filz, davon der Ringbus; nach dem ersten Spielen liegen die Gems

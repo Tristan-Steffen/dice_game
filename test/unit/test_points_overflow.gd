@@ -63,30 +63,25 @@ func test_bars_take_inf_and_huge_points() -> void:
 	for points: float in [INF, 1.0e25]:
 		var run := GameRun.new_run()
 		Drive.begin(run)
-		run.pending_points = points
-		var receipt := run.assign_points(0)
-		assert_eq((receipt["sections"] as Array).size(), Stage.SECTIONS)
-		assert_eq(float(run.stage.bars[0]["points"]), float(run.stage.goal), "der Balken bleibt am Ziel stehen")
+		var receipt := Drive.assign(run, Stage.CENTER, points)
+		assert_eq((receipt["sections"] as Array).size(), 3)
+		assert_eq(float(receipt["after"]), float(run.stage.goal), "der Durchgang endet am Ziel")
 		assert_false(is_nan(float(receipt["wasted"])))
-		run.call_bosses()
-		assert_true(run.stage.assign(0, points)["won"])
+		assert_true(receipt["secures"])
 
-func test_the_pot_and_the_average_survive_inf() -> void:
+func test_the_average_survives_inf() -> void:
 	var run := GameRun.new_run()
 	Drive.begin(run)
 	run.choose_block(0)
-	run.book_hand(INF, DiceScoring.SIX_KIND)
+	run.book_hand(INF, DiceScoring.SIX_KIND, 0)
 	assert_true(is_inf(run.average_hand()))
 	assert_eq(run.stage.preview(0, NAN), {})
-	var gems := run.pay_hand_gems(INF)
-	assert_gt(int(gems["value"]), 0, "INF zahlt endlich viele Gems")
-	assert_eq(Pot.value_of(gems["added"]), int(gems["value"]))
 
 func test_the_goal_clamps_before_int64() -> void:
 	var goal := GameRun.stage_goal(500)
 	assert_gt(goal, 0)
 	assert_eq(goal, GameRun.stage_goal(900))
-	assert_gt(Stage.boss_goal(goal, DealClause.HIGH_EXPECTATIONS), goal, "auch das doppelte Ziel paßt in int64")
+	assert_gte(Stage.new(goal, 3).goal_of(12), goal, "auch ein langer Balken paßt in int64")
 
 func _floors(n: int) -> Array[String]:
 	var ids: Array[String] = []

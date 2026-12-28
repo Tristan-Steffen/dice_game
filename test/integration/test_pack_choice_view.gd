@@ -1,7 +1,6 @@
 extends GutTest
-## Die AUSLAGE als Seite im HUB: das Fenster malt seinen Schirm, meldet Teile und Buchten
-## (Tablett, Raster, Schild) und trägt Auskunft-Display und Tasten. Nur Stempel-Pakete -
-## auch das Essenz-Paket - öffnen hier.
+## Die Seite ÖFFNUNG im HUB: Kopf, drei Karten (Band, Bild, Bett, Name, Wirkung, Fuß), darunter die
+## Tasten, unten die Auskunft. Nur Stempel-Pakete - auch das Essenz-Paket - öffnen hier.
 
 ## Gemessen 1280 × 720: die Würfelkante (1,92 Welt) in Display-Pixeln.
 const CELL := Vector2(72.0, 72.0)
@@ -53,18 +52,20 @@ func test_three_full_trays_fit_the_page() -> void:
 		assert_true(view.bay_rect(i).encloses(bed), "Bett in seiner Bucht")
 		assert_false(bed.intersects(grid), "Bett unter dem Druck")
 		assert_almost_eq(bed.size, PackChoiceView.bed_px(CELL.x), Vector2.ONE * 0.01, "Bett im Riegel-Maß")
-		assert_true(view.bay_rect(i).encloses(view.part_rect("label%d" % i)), "Schild in seiner Bucht")
+		for part: String in ["band", "name", "text", "foot"]:
+			assert_true(view.bay_rect(i).grow(0.01).encloses(view.part_rect("%s%d" % [part, i])), part)
+		assert_gt(view.part_rect("text%d" % i).size.y, 50.0, "die Wirkung hat Platz")
 		if i > 0:
 			assert_false(view.bay_rect(i).intersects(view.bay_rect(i - 1)), "keine Überlappung")
 			assert_almost_eq(view.bay_rect(i).position.y, view.bay_rect(0).position.y, 0.01, "eine Reihe")
 
 ## Die reine Rechnung schrumpft Ränder, nie die Zelle.
 func test_tight_pages_shrink_margins_not_cells() -> void:
-	var tight := PackChoiceView.tray_layout(Rect2(0, 0, 900.0, 500.0), 3, 72.0, 10.0)
+	var tight := PackChoiceView.tray_layout(Rect2(0, 0, 890.0, 700.0), 3, 72.0, 10.0)
 	assert_true(bool(tight["fits"]))
 	assert_almost_eq((tight["grids"][0] as Rect2).size.x, 288.0, 0.01)
-	assert_lt(float(tight["pad"]), 10.0 * PackChoiceView.BAY_PAD_MAX_UNITS)
-	var none := PackChoiceView.tray_layout(Rect2(0, 0, 800.0, 500.0), 3, 72.0, 10.0)
+	assert_lt(float(tight["pad"]), 10.0 * PackChoiceView.PAD_UNITS)
+	var none := PackChoiceView.tray_layout(Rect2(0, 0, 800.0, 700.0), 3, 72.0, 10.0)
 	assert_false(bool(none["fits"]), "zu schmal: gemeldet, nicht geschrumpft")
 
 ## Jede Form liegt mittig im Raster.
@@ -83,57 +84,62 @@ func test_every_shape_sits_centered_in_the_grid() -> void:
 		var span := high - low + Vector2i.ONE
 		assert_eq(low, Vector2i((PackChoiceView.GRID - span.x) / 2, (PackChoiceView.GRID - span.y) / 2), shape)
 
-## Zahlen-Stempel tragen kein Schild: Druck und Riegel sagen alles, der Druck wächst in die freie Höhe.
-func test_stamp_options_show_print_and_bar_without_label() -> void:
-	var view := _page_view()
-	view.open(_card_choice_of(3), CELL, 1, 5)
-	assert_false(view.labeled())
-	for i in 3:
-		assert_eq(view.bay_label(i), "", "kein Schild unter Bucht %d" % i)
-		assert_null(view.get_node_or_null("Schild%d" % i))
-		assert_gt(view.grid_rect(i).size.x, CELL.x * PackChoiceView.GRID, "der Druck wächst")
-		assert_almost_eq(view.bed_rect(i).size, PackChoiceView.bed_px(CELL.x), Vector2.ONE * 0.01, "der Riegel behält sein Maß")
-		assert_false(view.bed_rect(i).intersects(view.grid_rect(i)))
+## Jede Karte sagt Name und Wirkung, ohne daß der Zeiger darauf liegt.
+func test_every_card_states_name_and_effect() -> void:
+	for sort: String in [CardPack.SORT_NUMBER, CardPack.SORT_MATERIAL, CardPack.SORT_SOUL]:
+		var view := _page_view()
+		view.open(_card_choice(sort), CELL, 1, 5, true)
+		assert_true(view.bays_fit(), sort)
+		for i in 3:
+			var card := view.get_node("Karte%d" % i)
+			var pack := view.option_pack(i)
+			assert_eq((card.get_node("Name") as Label).text, PackChoiceView.title_of(pack))
+			assert_eq((card.get_node("Wirkung") as RichTextLabel).get_parsed_text(), PackChoiceView.effect_of(pack))
+			assert_ne(PackChoiceView.effect_of(pack), "")
+			assert_eq((card.get_node("Seltenheit") as Label).text, Pack.rarity_name(pack.rarity).to_upper())
 
-## Material-Stempel sagen Material und Stufe auf dem Schild, der Druck bleibt.
-func test_material_options_name_material_and_level() -> void:
-	var view := _page_view()
-	view.open(_card_choice(CardPack.SORT_MATERIAL), CELL, 1, 5)
-	assert_true(view.captioned())
-	assert_true(view.printed())
-	assert_true(view.bays_fit())
-	for i in 3:
-		var cell := (view.choice.options[i] as Pack).stamp.cell_at(0)
-		var name := DieMaterial.by_id(String(cell["id"])).display_name
-		assert_eq(view.bay_label(i), "%s\nStufe %s" % [name, ["I", "II", "III"][StampNet.cell_level(cell) - 1]])
-		var sign := view.get_node("Schild%d" % i) as Label
-		assert_true(view.bay_rect(i).grow(0.5).encloses(Rect2(sign.position, sign.size)), "Schild in seiner Bucht")
-		assert_lte(float(sign.get_line_count() * sign.get_line_height()), sign.size.y + 0.5, "beide Zeilen haben Platz")
+func test_titles_and_effects_per_sort() -> void:
+	var essence := Pack.essence_card(Essence.SODIUM_VAPOR)
+	assert_eq(PackChoiceView.title_of(essence), "Natriumdampf")
+	assert_eq(PackChoiceView.effect_of(essence), "+$3 je Mitwürfel")
+	assert_eq(PackChoiceView.shape_line(essence), "")
+	var ruby := Pack.material_stamp_pack(DieMaterial.RUBY, 2)
+	assert_eq(PackChoiceView.title_of(ruby), "Rubin · Stufe II")
+	assert_eq(PackChoiceView.effect_of(ruby), "+10 Mult")
+	var number := Pack.number_pack()
+	assert_eq(PackChoiceView.title_of(number), number.stamp.shape_name())
+	assert_string_contains(PackChoiceView.effect_of(number), "Augen")
 
-## Essenz-Stempel: kein Druck, das Schild nennt nur die Essenz; die Auskunft heißt sie Essenz, ohne Lager-Zeile.
-func test_soul_options_show_only_bar_and_name() -> void:
+## Jedes Sonder-Stück findet Namen und Wirkung.
+func test_special_options_speak_too() -> void:
+	for op: String in [StampNet.OP_MIRROR, StampNet.OP_DOUBLER, StampNet.OP_TWIN]:
+		var pack := Pack.operator_pack(op)
+		assert_eq(PackChoiceView.title_of(pack), pack.display_name)
+		assert_ne(PackChoiceView.effect_of(pack), "")
+	assert_eq(PackChoiceView.effect_of(Pack.catalyst(Pack.CATALYST_GROUND)), Pack.catalyst_effect(Pack.CATALYST_GROUND))
+
+## Essenz-Karten zeigen statt des Drucks das Feld ihrer Essenz; die Auskunft nennt den Bestand.
+func test_soul_cards_show_their_tile() -> void:
 	var view := _page_view()
-	var choice := _card_choice(CardPack.SORT_SOUL)
-	view.open(choice, CELL, 1, 5, true)
+	view.stock_note = "24 von 24 Würfeln tragen noch keine Essenz."
+	view.open(_card_choice(CardPack.SORT_SOUL), CELL, 1, 5, true)
 	assert_true(view.labeled())
-	assert_false(view.printed())
-	var pack := choice.options[0] as Pack
-	assert_eq(view.bay_label(0), Essence.by_id(pack.essence_id).display_name)
-	assert_not_null(view.get_node_or_null("Schild0"))
-	assert_eq(view.grid_rect(0).size.x, 0.0, "kein Raster")
-	assert_true(view.bay_rect(0).encloses(view.bed_rect(0)), "Bett in seiner Bucht")
+	var card := view.get_node("Karte0")
+	assert_eq((card.get_node("Zeichen") as Label).text, Essence.symbol_of(view.option_pack(0).essence_id))
+	assert_not_null(card.get_node("Feld"))
 	view.magazin_counts = [3, 1, 0, 2, 4]
 	view._on_slot_hover(0, true)
-	assert_string_contains(view.info_text(), "Essenz")
-	assert_false(view.info_text().contains(Pack.SHELF_NAME_SPECIAL))
+	assert_string_contains(view.info_text(), Essence.by_id(view.option_pack(0).essence_id).description)
+	assert_string_contains(view.info_text(), view.stock_note)
 	assert_false(view.info_text().contains("Im Lager:"))
+	assert_eq(view.net_face_at(0, view.grid_rect(0).get_center()), PackChoiceView.NO_FACE)
 
 ## Die Teile in Display-Pixeln: je Bucht Rahmen, Raster, Bett, Schild.
 func test_parts_report_display_pixels() -> void:
 	var cards := _page_view()
 	cards.open(_card_choice_of(3), CELL, 1, 5)
 	var parts := cards.parts_px()
-	for name in ["frame", "plate_name", "plate_count", "info", "key0", "bay2", "grid2", "bed2", "label2"]:
+	for name in ["frame", "plate_name", "plate_count", "info", "key0", "key2", "bay2", "grid2", "bed2", "text2"]:
 		assert_true(parts.has(name), name)
 	assert_eq((parts["frame"] as Rect2).position, cards.position)
 	assert_eq(int(parts["grid_cells"]), PackChoiceView.GRID)
@@ -167,7 +173,7 @@ func test_cards_open_their_faces_when_they_landed() -> void:
 	assert_false(view.choosing(), "gewählt wird erst, wenn die Stempel stehen")
 	view.options_landed()
 	assert_true(view.choosing())
-	assert_eq(view.body_state()["count"], view.counter_text().to_upper())
+	assert_eq(view.body_state()["count"], "WÄHLE 1 VON 3")
 	assert_eq(view.counter_text(), "Wähle 1 von 3")
 
 ## Eine Wahl: die neue Karte löst die alte ab.
@@ -185,7 +191,7 @@ func test_one_pick_replaces_the_last() -> void:
 func test_a_card_option_names_its_shelf_column() -> void:
 	var choice := _card_choice()
 	var view := _view()
-	view.open(choice, CELL, 1, 5)
+	view.open(choice, CELL, 1, 5, true)
 	for i in choice.option_count():
 		assert_eq(view.option_shelf_column(i), Pack.shelf_rank(choice.options[i] as Pack))
 	assert_eq(view.option_shelf_column(-1), -1)
@@ -195,16 +201,77 @@ func test_a_card_option_names_its_shelf_column() -> void:
 	view._on_slot_hover(0, true)
 	assert_string_contains(view.info_text(), "Im Lager:", "die Auskunft nennt das Lager")
 
-## Nehmen und Neu mischen; die Energie steht im Kopf.
+## Verdeckt bleibt eine Option, bis sie an der Reihe ist; die Landung deckt den Rest auf.
+func test_options_stay_covered_until_revealed() -> void:
+	var view := _page_view()
+	view.open(_card_choice(), CELL, 1, 5)
+	assert_false((view.get_node("Karte1") as Control).visible)
+	view.reveal(1)
+	assert_true(view.is_revealed(1))
+	assert_true((view.get_node("Karte1") as Control).visible)
+	assert_false(view.is_revealed(0))
+	view._on_slot_hover(0, true)
+	assert_false(view.info_text().contains(PackChoiceView.title_of(view.option_pack(0))), "die Auskunft verrät nichts")
+	view.options_landed()
+	for i in 3:
+		assert_true(view.is_revealed(i))
+
+## Die beste Option kommt zuletzt und hält vorher inne, wenn sie herausragt.
+func test_the_best_option_is_revealed_last() -> void:
+	var plan := PackChoiceView.reveal_plan([0, 3, 1], 0.2)
+	assert_almost_eq(plan[0], 0.0, 0.001)
+	assert_almost_eq(plan[2], 0.2, 0.001)
+	assert_almost_eq(plan[1], 0.4 + PackChoiceView.REVEAL_HOLD, 0.001)
+	assert_almost_eq(PackChoiceView.reveal_plan([1, 1, 1], 0.2)[2], 0.4, 0.001, "gleich gute warten nicht")
+	assert_eq(PackChoiceView.reveal_plan([], 0.2).size(), 0)
+
+## Gewählt bleibt die Beschreibung stehen, wenn der Zeiger geht; die anderen bleiben wählbar.
+func test_a_pick_keeps_its_description_and_the_others_answer() -> void:
+	var view := _page_view()
+	view.open(_card_choice(), CELL, 1, 5, true)
+	view._on_slot_hover(0, true)
+	view.toggle(0)
+	view._on_slot_hover(0, false)
+	assert_string_contains(view.info_text(), PackChoiceView.title_of(view.option_pack(0)))
+	assert_eq(view.bay_state(1), "rest")
+	view._on_slot_hover(1, true)
+	assert_eq(view.bay_state(1), "hover")
+	assert_string_contains(view.info_text(), PackChoiceView.title_of(view.option_pack(1)))
+	assert_eq(view.mark_text(0), "GEWÄHLT")
+
+## NEHMEN ruht ohne Wahl und nennt sonst, was es nimmt; der Preis steht bei der Energie.
 func test_the_keys_take_and_reshuffle() -> void:
 	var view := _page_view()
-	view.open(_card_choice(), CELL, 2, 7, true)
+	view.open(_card_choice(CardPack.SORT_SOUL), CELL, 2, 7, true)
 	var keys := view.key_states()
-	assert_eq(keys.size(), 2)
-	assert_string_contains(String(keys[1]["text"]), "NEU MISCHEN")
+	assert_eq(keys.size(), 3)
+	assert_false(bool(keys[0]["enabled"]), "ohne Wahl nimmt nichts")
+	assert_eq(String(keys[1]["text"]), "NEU MISCHEN · 2 ENERGIE\nEINMAL · DU HAST 7")
 	assert_true(bool(keys[1]["enabled"]))
-	assert_eq(view.body_state()["energy"], "ENERGIE 7")
-	assert_false(view.body_state().has("rule"), "keine Tausch-Regel mehr")
+	view.toggle(1)
+	assert_eq(String(view.key_states()[0]["text"]), "%s NEHMEN" % view.option_pack(1).display_name.to_upper())
+	view.open(view.choice, CELL, -1, 7, true)
+	assert_eq(String(view.key_states()[1]["text"]), "SCHON GEMISCHT")
+	assert_false(bool(view.key_states()[1]["enabled"]))
+	view.open(view.choice, CELL, 2, 1, true)
+	assert_false(bool(view.key_states()[1]["enabled"]), "zu wenig Energie")
+
+## NICHTS NEHMEN fragt einmal nach; Wahl oder Weggehen vergißt die Frage.
+func test_skipping_asks_once() -> void:
+	var view := _page_view()
+	view.open(_card_choice(), CELL, 1, 5, true)
+	var got: Array = []
+	view.confirmed.connect(func(indices: Array) -> void: got.append(indices))
+	view._on_key_pressed(0)
+	view._on_key_pressed(2)
+	assert_eq(got, [], "weder NEHMEN ohne Wahl noch der erste Klick")
+	view._on_key_left(2)
+	view._on_key_pressed(2)
+	view.toggle(0)
+	view._on_key_pressed(2)
+	assert_eq(got, [], "die Frage war vergessen")
+	view._on_key_pressed(2)
+	assert_eq(got, [[]])
 
 func test_take_reports_through_confirmed() -> void:
 	var view := _page_view()
@@ -223,10 +290,9 @@ func test_cards_speak_their_name_and_cell() -> void:
 	var choice := _card_choice_of(3)
 	view.open(choice, CELL, 1, 5, true)
 	assert_string_contains(view.info_text(), "Ungewähltes verfällt.")
-	assert_string_contains(view.info_text(), choice.display_name)
 	view._on_slot_hover(0, true)
 	var pack := choice.options[0] as Pack
-	assert_string_contains(view.info_text(), String(WorkshopInfoView.pack_info(pack)["title"]))
+	assert_string_contains(view.info_text(), PackChoiceView.title_of(pack))
 	var stamp := StampShapeView.face_of(pack)
 	view._hover_face = 0
 	view._refresh_info()

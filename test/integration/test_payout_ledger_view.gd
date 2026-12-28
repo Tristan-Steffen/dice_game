@@ -109,14 +109,3 @@ func test_only_scene_root_reports_no_ui_window_knows_the_page() -> void:
 		var text := FileAccess.get_file_as_string("res://scripts/ui/%s" % file)
 		assert_false(text.contains("payout_ledger") or text.contains("PayoutLedgerView"),
 			"%s greift auf die Auszahlungs-Seite zu" % file)
-
-func test_a_boss_row_names_his_reward() -> void:
-	view.set_note("boss_0", "Neon", Color.RED)
-	assert_eq(view.note_of("boss_0"), "", "ohne Zeile keine Notiz")
-	view.add_money("boss_0", "Gleichgewicht", 20)
-	view.set_note("boss_0", "Sternschnuppe", Color.RED)
-	view.set_note("boss_0", "Neon", Color.GREEN)
-	assert_eq(view.note_of("boss_0"), "Neon")
-	assert_eq(view.money_of("boss_0"), 20)
-	view.add_money("boss_0", "Gleichgewicht", 5)
-	assert_eq((view._rows["boss_0"]["value"] as Label).text, "+25$", "der Betrag bleibt rechts")

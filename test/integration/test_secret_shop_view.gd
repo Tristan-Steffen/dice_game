@@ -113,13 +113,13 @@ func test_too_dear_dims_and_answers_denied() -> void:
 	view.reroll_buttons[0].pressed.emit()
 	assert_eq(denied.size(), 2, "Fach und Taste antworten")
 
-func test_the_boss_bay_waits_for_the_first_boss() -> void:
+func test_the_vault_waits_for_the_first_won_stage() -> void:
 	var last := SecretShopView.BAYS - 1
 	assert_false(view.bay_open(last))
-	assert_eq(String(view.bay_state(last)["name"]), SecretShopView.BOSS_NAME)
+	assert_eq(String(view.bay_state(last)["name"]), SecretShopView.VAULT_NAME)
 	assert_true(view.bay_buttons[last].disabled)
-	run.bosses_beaten = 1
-	run._open_boss_bay()
+	run.stages_won = 1
+	run._open_vault()
 	assert_true(view.bay_open(last))
 	assert_eq(String(view.bay_state(last)["kind"]), GameRun.KIND_PROJECTOR)
 

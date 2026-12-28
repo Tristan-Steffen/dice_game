@@ -1,6 +1,5 @@
 extends GutTest
-## Charms, Essenzen und Boss-Konditionen im Takt der Etappe: erste Hand, letzter Einsatz, Zähler je Block,
-## volle Balken, Ablage.
+## Charms und Essenzen im Takt der Etappe: erste Hand, Regel, letzter Einsatz, Zähler je Block, Durchgänge, Ablage.
 
 const Drive := preload("res://test/stage_drive.gd")
 
@@ -23,13 +22,10 @@ func _begin(goal := 1000000) -> void:
 	Drive.strip(run)
 	Drive.set_goal(run, goal)
 
-func _hand(block: int, boss := -1) -> Dictionary:
+func _hand(block: int, bar := 0) -> Dictionary:
 	engine.choose_block(block)
 	engine.throw()
-	var out := engine.take(engine.best_selection(), boss)
-	if run.pending_points > 0.0:
-		engine.assign(run.stage.targets()[0])
-	return out
+	return engine.take(engine.best_selection(), bar)
 
 ## Feste Würfel verbessern sich nie: jeder Neuwurf fumblet.
 func _fumble(block: int) -> Dictionary:
@@ -39,7 +35,7 @@ func _fumble(block: int) -> Dictionary:
 
 # --- Erste Hand ---
 
-func test_the_first_hand_returns_with_the_fight() -> void:
+func test_the_first_hand_returns_at_the_centre_under_a_rule() -> void:
 	_fixed_pool()
 	run.owned_charms.append(Charm.magic_card())
 	_begin()
@@ -48,10 +44,27 @@ func test_the_first_hand_returns_with_the_fight() -> void:
 	assert_false(run.first_hand())
 	var later := float(_hand(1)["total"])
 	assert_gt(opening, later, "die Zauberkarte zündet in der ersten Hand der Etappe")
-	Drive.fight(run)
-	assert_true(run.first_hand(), "der Ruf eröffnet neu")
-	assert_eq(float(_hand(2)["total"]), opening, "und in der ersten des Kampfs")
-	assert_eq(float(_hand(3)["total"]), later)
+	Drive.fill_center(run)
+	Drive.rule(run, Stage.CENTER, [BarRule.SWIFT])
+	engine.choose_block(2)
+	engine.throw()
+	assert_eq(float(engine.preview(engine.best_selection(), 0)["total"]), later, "an den Seiten nicht")
+	assert_eq(float(engine.preview(engine.best_selection(), Stage.CENTER)["total"]), opening)
+	assert_eq(float(engine.take(engine.best_selection(), Stage.CENTER)["total"]), opening, "und in der ersten an der Mitte")
+	assert_eq(float(_hand(3, Stage.CENTER)["total"]), later)
+
+func test_the_elmsfeuer_burns_under_any_rule() -> void:
+	_fixed_pool()
+	run.owned_pool[0].essence_id = Essence.ST_ELMOS_FIRE
+	_begin()
+	_hand(1)
+	Drive.rule(run, Stage.RARITY, [BarRule.SWIFT])
+	engine.choose_block(0)
+	engine.throw()
+	var best := engine.best_selection()
+	assert_gt(float(engine.preview(best, Stage.RARITY)["total"]), float(engine.preview(best, 0)["total"]))
+	run.owned_charms.append(Charm.storm_glass())
+	assert_eq(float(engine.preview(best, Stage.RARITY)["total"]), float(engine.preview(best, 0)["total"]), "das Sturmglas gilt immer")
 
 func test_a_fumble_leaves_the_first_hand_open() -> void:
 	_fixed_pool()
@@ -67,10 +80,10 @@ func test_the_gold_rush_knows_only_the_first_hand_of_the_stage() -> void:
 	_hand(0)
 	assert_eq(run.money, 150)
 	_hand(1)
-	Drive.fight(run)
+	Drive.fill_center(run)
 	var before := run.money
-	_hand(2)
-	assert_eq(run.money, before, "nicht noch einmal im Kampf")
+	_hand(2, Stage.CENTER)
+	assert_eq(run.money, before, "nicht noch einmal an der Mitte")
 
 # --- Letzter Einsatz ---
 
@@ -133,11 +146,11 @@ func test_midnight_sun_and_volcano_count_their_own_block() -> void:
 	_fumble(1)
 	assert_gt(float(_hand(1)["total"]), calm, "der eigene schon")
 
-func test_the_counters_survive_the_call_and_end_with_the_stage() -> void:
+func test_the_counters_survive_a_run_and_end_with_the_stage() -> void:
 	_fixed_pool()
 	_begin()
 	_hand(0)
-	Drive.fight(run)
+	Drive.fill_center(run)
 	engine.choose_block(0)
 	assert_eq(run.block_mark(GameRun.MARK_HANDS), 1)
 	Drive.win(run)
@@ -149,27 +162,29 @@ func test_the_counters_survive_the_call_and_end_with_the_stage() -> void:
 
 # --- Balken, Ablage ---
 
-func test_the_jackpot_bell_rings_per_full_bar() -> void:
+func test_the_jackpot_bell_rings_per_run() -> void:
 	run.owned_charms.append(Charm.jackpot_bell())
 	Drive.begin(run)
-	run.pending_points = float(run.stage.goal) * 0.5
-	assert_true((run.assign_points(0)["flyer"] as Array).is_empty())
+	assert_true((Drive.assign(run, 0, 100.0)["flyer"] as Array).is_empty())
 	Drive.fill(run, 0)
-	Drive.fill(run, 1)
+	Drive.fill(run, 0)
 	assert_eq(run.money, 2 * CharmEffects.JACKPOT_BELL_MONEY)
-	assert_eq(run.stage.full_bars(), 2)
-	Drive.win(run)
-	assert_eq(run.money, 2 * CharmEffects.JACKPOT_BELL_MONEY + 2 * StageRewards.BOSS_MONEY, "ein Boss ist kein Balken")
+	Drive.fill(run, Stage.CENTER)
+	Drive.fill(run, Stage.CENTER)
+	assert_eq(run.money, 4 * CharmEffects.JACKPOT_BELL_MONEY)
 
-func test_the_encore_needs_all_three_bars() -> void:
-	for bars in [2, 3]:
-		before_each()
-		run.owned_charms.append(Charm.encore())
-		_begin()
-		Drive.win(run, bars)
+func test_the_encore_falls_once_with_the_third_run() -> void:
+	run.owned_charms.append(Charm.encore())
+	Drive.begin(run)
+	for n in 5:
 		var before := run.owned_packs.size()
-		engine.finish()
-		assert_eq(run.owned_packs.size() - before, 1 if bars == 3 else 0, "%d Balken" % bars)
+		var receipt := Drive.fill(run, [0, 2, 0, 2, 1][n])
+		assert_eq((receipt["encore"] as Array).size(), 1 if n == 2 else 0, "Durchgang %d" % (n + 1))
+		assert_eq(run.owned_packs.size() - before, 1 if n == 2 else 0)
+	Drive.win(run)
+	Drive.begin(run)
+	for n in 3:
+		assert_eq((Drive.fill(run, 0)["encore"] as Array).size(), 1 if n == 2 else 0, "je Etappe neu")
 
 func test_a_replayed_block_grows_once_under_the_radio_telescope() -> void:
 	_fixed_pool()
@@ -193,60 +208,18 @@ func test_the_discard_holds_every_die_once() -> void:
 	_hand(1)
 	assert_eq(engine.discarded.size(), 12)
 
-# --- Boss-Konditionen im Kampf ---
+# --- Fumble ---
 
-func _fight_against(clause: String, bosses := 1) -> void:
+func test_a_fumble_costs_the_use_not_the_points() -> void:
 	_fixed_pool()
 	_begin()
-	for i in bosses:
-		run.stage.bars[i]["boss"]["clause"] = clause if i == 0 else ""
-	Drive.fight(run, bosses)
-
-func test_the_penalty_fee_takes_a_charm_until_its_boss_falls() -> void:
-	run.owned_charms.append(Charm.horseshoe())
-	run.owned_charms.append(Charm.ladybug())
-	_fight_against(DealClause.PENALTY_FEE, 2)
-	assert_true(_fumble(0)["fumble"])
-	assert_eq(run.owned_charms.size(), 1)
-	run.stage.bars[0]["boss"]["goal"] = 1
-	_hand(1, 0)
-	assert_eq(run.stage.targets(), [1] as Array[int])
-	_fumble(1)
-	assert_eq(run.owned_charms.size(), 1, "der Boss ist gefallen, die Gebühr auch")
-
-func test_the_scales_want_even_eyes() -> void:
-	_fight_against(DealClause.BALANCED_SCALES)
-	engine.choose_block(0)
-	engine.throw()
-	var open := float(engine.preview(engine.best_selection(), 0)["total"])
-	assert_eq(open, float(engine.preview(engine.best_selection())["total"]), "Sechsen zählen voll")
-	before_each()
-	run.owned_pool.clear()
-	_fixed_pool(5)
-	_begin()
-	run.stage.bars[0]["boss"]["clause"] = DealClause.BALANCED_SCALES
-	Drive.fight(run)
-	engine.choose_block(0)
-	engine.throw()
-	assert_eq(float(engine.preview(engine.best_selection(), 0)["total"]), 0.0, "Fünfen nicht")
-
-func test_the_standard_protocol_keeps_the_first_combination() -> void:
-	_fight_against(DealClause.STANDARD_PROTOCOL, 2)
-	var key := String(_hand(0, 0)["key"])
-	assert_eq(key, DiceScoring.SIX_KIND)
-	assert_eq(run.stage.bars[0]["boss"]["combos"], [key])
-	assert_eq(String(_hand(0, 0)["key"]), key, "dieselbe zählt weiter")
-	assert_false(run.stage.throttled_combos(0).has(key))
-	assert_true(run.stage.throttled_combos(0).has(DiceScoring.TWO_KIND))
-	assert_true(run.stage.throttled_combos(1).is_empty(), "den anderen Boss geht das nichts an")
-
-func test_a_fumble_in_the_fight_costs_the_use_not_the_boss() -> void:
-	_fight_against("", 1)
-	_hand(0)
-	var points := float(run.stage.bars[0]["boss"]["points"])
+	Drive.fill_center(run)
+	_hand(0, Stage.CENTER)
+	var points := float(run.stage.bars[Stage.CENTER]["points"])
+	assert_gt(points, 0.0)
 	var left := run.hands_left()
 	_fumble(1)
-	assert_eq(float(run.stage.bars[0]["boss"]["points"]), points)
+	assert_eq(float(run.stage.bars[Stage.CENTER]["points"]), points)
 	assert_eq(run.hands_left(), left - 1)
 
 func test_the_phoenix_feather_returns_one_use() -> void:
@@ -290,8 +263,8 @@ func test_no_text_speaks_of_rounds() -> void:
 	for part in ComboPart.all():
 		for level in range(1, ComboPart.MAX_LEVEL + 1):
 			texts.append(part.text_at(level))
-	for clause in DealClause.all():
-		texts.append(DealClause.text_for(clause.id, 1))
+	for rule in BarRule.all():
+		texts.append(rule.text())
 	for id: String in Lexikon.entries():
 		texts.append("%s %s" % [Lexikon.entry(id)["body"], Lexikon.summary(id)])
 	for text in texts:

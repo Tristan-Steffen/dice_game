@@ -70,12 +70,11 @@ func test_every_block_plays_all_its_uses_in_any_order() -> void:
 		assert_false(engine.choose_block((block + 1) % GameRun.BLOCK_COUNT), "in der Hand steht der Block fest")
 		for k in 6:
 			assert_same(engine.active[k], run.owned_pool[block * 6 + k])
-		engine.take(engine.best_selection())
-		engine.assign(hands % 3)
+		engine.take(engine.best_selection(), hands % 3)
 		hands += 1
 	assert_eq(hands, 8)
 	assert_eq(hands, GameRun.BLOCK_COUNT * GameRun.USES_PER_BLOCK)
-	assert_eq(run.stage.lost_reason(0), Stage.LOST_NO_BAR)
+	assert_eq(run.stage.lost_reason(0), Stage.LOST_NO_GOAL)
 
 func test_a_block_stays_chosen_until_its_uses_are_gone() -> void:
 	_fixed_pool(_sixes(GameRun.POOL_SIZE))
@@ -83,8 +82,7 @@ func test_a_block_stays_chosen_until_its_uses_are_gone() -> void:
 	engine.choose_block(3)
 	for left in range(GameRun.USES_PER_BLOCK - 1, -1, -1):
 		engine.throw()
-		engine.take(engine.best_selection())
-		engine.assign(0)
+		engine.take(engine.best_selection(), 0)
 		assert_eq(run.uses_left(3), left)
 		assert_eq(run.chosen_block, 3 if left > 0 else -1)
 	assert_false(engine.choose_block(3), "aufgebraucht")
@@ -97,8 +95,8 @@ func test_playing_a_stage_never_changes_the_pool_order() -> void:
 	var guard := 0
 	while not engine.stage_over() and guard < 300:
 		guard += 1
-		if run.pending_points > 0.0:
-			engine.assign(run.stage.targets()[0])
+		if run.rule_choice() >= 0:
+			engine.choose_rule(run.rule_choice(), 0)
 		elif not engine.has_rolled:
 			if run.chosen_block < 0:
 				for k in run.block_count():
@@ -107,7 +105,7 @@ func test_playing_a_stage_never_changes_the_pool_order() -> void:
 		elif engine.best_selection().is_empty() or guard % 3 == 0:
 			engine.throw([] as Array[int])
 		else:
-			engine.take(engine.best_selection())
+			engine.take(engine.best_selection(), 0)
 	assert_true(engine.stage_over())
 	for i in before.size():
 		assert_same(run.owned_pool[i], before[i], "Sitz %d" % i)
@@ -133,9 +131,8 @@ func test_the_boomerang_keeps_the_use_on_the_first_taken_hand_only() -> void:
 	_begin()
 	engine.choose_block(1)
 	engine.throw()
-	assert_true(engine.take(engine.best_selection())["booking"]["refunded"])
+	assert_true(engine.take(engine.best_selection(), 0)["booking"]["refunded"])
 	assert_eq(run.uses_left(1), GameRun.USES_PER_BLOCK)
-	engine.assign(0)
 	engine.throw()
-	assert_false(engine.take(engine.best_selection())["booking"]["refunded"])
+	assert_false(engine.take(engine.best_selection(), 0)["booking"]["refunded"])
 	assert_eq(run.uses_left(1), GameRun.USES_PER_BLOCK - 1)

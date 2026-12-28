@@ -36,11 +36,11 @@ func test_the_keys_fit_the_corners_of_the_frame() -> void:
 	assert_lt(PitKeyBody.HALF.x * 2.0 + PitKeyBody.SEAM_GROW * 2.0, DicePit.PIT_HALF_X - DicePit.OPEN_HALF_X + 1.6)
 	assert_lt(PitKeyBody.HALF.y, 2.1, "nur so breit wie ihr Wort")
 
-## NEHMEN wird zwischen den Händen BOSS RUFEN: dieselbe Taste, die Schrift paßt sich an.
+## NEHMEN wird zwischen den Händen BEENDEN: dieselbe Taste, die Schrift paßt sich an.
 func test_the_word_changes_and_still_fits_the_cap() -> void:
 	var key := _key()
-	for word: String in ["NEHMEN", "BOSS RUFEN", "NEHMEN"]:
-		key.seat({"shown": true, "enabled": true, "word": word, "color": CasinoStyle.BOSS_COLOR}, true)
+	for word: String in ["NEHMEN", "BEENDEN", "NEHMEN"]:
+		key.seat({"shown": true, "enabled": true, "word": word, "color": CasinoStyle.RED}, true)
 		assert_eq(key.line_text(), word)
 		assert_gt(key.word_width(), 0.0)
 		assert_lt(key.word_width(), PitKeyBody.HALF.y * 2.0, "%s paßt auf die Kappe" % word)

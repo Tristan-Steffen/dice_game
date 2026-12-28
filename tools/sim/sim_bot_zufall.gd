@@ -8,14 +8,14 @@ func _init() -> void:
 func pick_block(sim) -> int:
 	return open_blocks(sim.run).pick_random()
 
-func pick_bar(sim) -> int:
-	return (sim.run as GameRun).stage.targets().pick_random()
+func pick_bar(_sim, _slots: Array[int]) -> int:
+	return randi() % Stage.BAR_COUNT
 
-func pick_boss(sim, _slots: Array[int]) -> int:
-	return (sim.run as GameRun).stage.targets().pick_random()
+func pick_rule(sim, bar: int) -> int:
+	return randi() % ((sim.run as GameRun).stage.bars[bar]["next"] as Array).size()
 
-func wants_call(_sim) -> bool:
-	return randf() < 0.4
+func wants_finish(_sim) -> bool:
+	return randf() < 0.3
 
 func pick_calls(_sim, need: int) -> Array:
 	var keys: Array = ExpansionRig.CALLABLE.duplicate()

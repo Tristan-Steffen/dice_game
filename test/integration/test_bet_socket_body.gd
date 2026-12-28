@@ -104,7 +104,7 @@ func test_every_kind_lies_in_true_size_between_the_side_frames() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
 	for i in 200:
-		var item := PotPrize.roll_piece(run, i % 4, rng)
+		var item := StageRewards.roll_piece(run, i % 4, rng)
 		var key := "%s%d" % [item["kind"], i % 4]
 		if not kinds.has(key):
 			kinds[key] = true

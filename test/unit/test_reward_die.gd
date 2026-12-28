@@ -1,5 +1,5 @@
 extends GutTest
-## Der garantierte Essenz-Zug (Boss-Prämie ohne gezeigte Essenz): Unikat-Sperre und
+## Der garantierte Essenz-Zug (ohne gezeigte Essenz): Unikat-Sperre und
 ## Schwarzmarkt-Sperre gelten weiter.
 
 func test_an_owned_unique_is_never_offered_again() -> void:
