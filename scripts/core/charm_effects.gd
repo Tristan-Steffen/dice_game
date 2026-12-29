@@ -613,20 +613,20 @@ static func fumble_energy(charm_ids: Array[String]) -> int:
 static func secret_price_cut(charm_ids: Array[String]) -> int:
 	return charm_ids.count(Charm.FENCED_GOODS)
 
-## Überflieger je vollem Abschnitt (ein Seitenbalken zählt als einer), Jackpotglocke je Durchgang der Mitte; je Exemplar.
-const HIGH_FLYER_PER_SECTION := 5
-const JACKPOT_BELL_MONEY := 5
+## Überflieger je vollem Balken der Mitte, Jackpotglocke je verdientem legendären Stück; je Exemplar.
+const HIGH_FLYER_PER_LEVEL := 5
+const JACKPOT_BELL_MONEY := 10
 
 ## Was eine Zuteilung an die Charms zahlt: [{charm_index, charm_id, amount}].
-static func bar_income_entries(charm_ids: Array[String], sections: int, center_runs: int) -> Array[Dictionary]:
+static func bar_income_entries(charm_ids: Array[String], levels: int, legendary: int) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for j in charm_ids.size():
 		var amount := 0
 		match charm_ids[j]:
 			Charm.HIGH_FLYER:
-				amount = sections * HIGH_FLYER_PER_SECTION
+				amount = levels * HIGH_FLYER_PER_LEVEL
 			Charm.JACKPOT_BELL:
-				amount = center_runs * JACKPOT_BELL_MONEY
+				amount = legendary * JACKPOT_BELL_MONEY
 		if amount > 0:
 			out.append({"charm_index": j, "charm_id": charm_ids[j], "amount": amount})
 	return out

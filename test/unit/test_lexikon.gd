@@ -191,7 +191,7 @@ func test_rampenlicht_in_the_charm_text_links_the_concept() -> void:
 
 
 func test_the_run_terms_have_entries() -> void:
-	for id in [Lexikon.ETAPPE, Lexikon.BALKEN, Lexikon.ABSCHNITT, Lexikon.MENGE, Lexikon.AUFSTIEG, Lexikon.ZIEL, Lexikon.REGEL, Lexikon.BEENDEN, Lexikon.TRESOR,
+	for id in [Lexikon.ETAPPE, Lexikon.BALKEN, Lexikon.ABSCHNITT, Lexikon.MENGE, Lexikon.AUFSTIEG, Lexikon.LEVEL, Lexikon.BOSS, Lexikon.REGEL, Lexikon.BEENDEN, Lexikon.TRESOR,
 			Lexikon.BEUTE,
 			Lexikon.EXPANSION, Lexikon.PATCH, Lexikon.FIRMWARE, Lexikon.SELTENHEIT, Lexikon.PATCH_FELD,
 			Lexikon.SCHULDEN, Lexikon.ANSAGE]:
@@ -214,15 +214,15 @@ func test_the_station_is_gone_from_the_lexikon() -> void:
 		"die Presse kennt kein Dock")
 
 func test_the_loot_entries_link_their_words() -> void:
-	assert_string_contains(Lexikon.linkify("Das Ziel ist erreicht."), "[url=%s]" % Lexikon.ZIEL)
+	assert_string_contains(Lexikon.linkify("Der Boss ist besiegt."), "[url=%s]" % Lexikon.BOSS)
 	assert_string_contains(Lexikon.linkify("Die Beute liegt in der Grube."), "[url=%s]" % Lexikon.BEUTE)
-	assert_string_contains(String(Lexikon.entry(Lexikon.MENGE)["body"]), StageText.percent(Stage.AMOUNT_STEP))
+	assert_string_contains(String(Lexikon.entry(Lexikon.BOSS)["body"]), "%d Level" % Stage.LEVELS_PER_BOSS)
 	assert_string_contains(String(Lexikon.entry(Lexikon.ABSCHNITT)["body"]), "höchstens %d" % Stage.MAX_SECTIONS)
 	assert_string_contains(String(Lexikon.entry(Lexikon.AUFSTIEG)["body"]), StageText.percent(Stage.rise_at(1)))
 
-## Der Weg der Gems und Bosse ist aus dem Spiel, also auch aus jedem Eintrag.
-func test_no_entry_names_gems_or_bosses() -> void:
-	var dead := RegEx.create_from_string("(?i)\\b(gems?|boss(e|en|es)?|topf|hebung(en)?|sofortgewinn|gewinntafel)\\b")
+## Gestorbene Mechaniken stehen in keinem Eintrag.
+func test_no_entry_names_dead_mechanics() -> void:
+	var dead := RegEx.create_from_string("(?i)\\b(gems?|topf|hebung(en)?|sofortgewinn|gewinntafel|durchgang|ein doppel|balken-regel|chance auf ein)\\b")
 	for id: String in Lexikon.entries():
 		var hit := dead.search(String(Lexikon.entry(id)["body"]))
 		assert_null(hit, "%s nennt %s" % [id, hit.get_string() if hit != null else ""])

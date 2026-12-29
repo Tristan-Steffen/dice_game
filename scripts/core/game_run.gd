@@ -41,20 +41,8 @@ const PROJECTOR_PRICE_STEP := 5
 const SECRET_PROJECTOR_CHANCE := 0.15
 ## Statisch, damit Tests die Auslage festhalten können.
 static var secret_projector_chance := SECRET_PROJECTOR_CHANCE
-## Erster Durchgang der Mitte in Etappe 1 und sein Wachstum je Etappe.
-const BASE_GOAL := 750
-const STAGE_GROWTH := 0.45  # [U]
-## So oft muß die Mitte je Etappe voll werden, danach im Endlos-Modus. [U]
-const STAGE_QUOTAS: Array[int] = [1, 1, 2, 2, 3, 3]
-const ENDLESS_QUOTA := 3
-## Gerundet wird nur das Ziel (abwärts auf Vielfache davon), nie das Wachstum.
-const GOAL_ROUNDING := 5
-## Das Ziel bleibt int: geklemmt, ehe es int64 sprengt.
-const MAX_GOAL := 1.0e18
 ## So viele Etappen gewinnen den Lauf; danach geht es nur im Endlos-Modus weiter.
-const STAGE_COUNT := 6
-## Endlos: die k-te Etappe nach dem Sieg legt k × Schritt auf das Wachstum. [U]
-const ENDLESS_GROWTH_STEP := 0.10
+const STAGE_COUNT := 9
 
 const TIER_MAX := 10
 
@@ -85,14 +73,17 @@ var money: int = 0:
 		money = value
 		money_changed.emit(money)
 
-# --- Etappe (docs/plan_ziel_und_seltenheit.md) ---
+# --- Etappe (docs/plan_drei_akte.md) ---
 ## Die laufende oder zuletzt gespielte Etappe; null = der Eröffnungsladen.
 var stage: Stage = null
 ## Nummer der laufenden bzw. nächsten Etappe (1..); bis begin_stage die der gerade gewonnenen.
 var stage_number := 1
 var stages_won := 0
-## Nach dem Sieg weitergespielt: Etappen ohne Ende, die Ziele wachsen immer schneller.
+## Nach dem Sieg weitergespielt: Akte ohne Ende.
 var endless := false
+## Regel des laufenden bzw. nächsten Bosses, sichtbar ab Beginn seines Akts, und die ids der schon gezogenen.
+var boss_rule: BarRule = null
+var boss_rules_seen: Array[String] = []
 ## Übrige Einsätze je Block und der Block der nächsten bzw. laufenden Hand (-1 = keiner gewählt).
 var block_uses: Array[int] = []
 var chosen_block := -1
@@ -114,7 +105,7 @@ var last_win: Dictionary = {}
 var pot := Pot.new()
 ## Je Etappe einmal: Bumerang.
 var boomerang_used := false
-## Mit der Phönixfeder bezahlte Fumbles dieser Hand; die Galgenfrist senkt die Ziele erst an ihrem Ende.
+## Mit der Phönixfeder bezahlte Fumbles dieser Hand; die Galgenfrist wirkt erst an ihrem Ende.
 var _paid_fumbles := 0
 
 ## Immer genau POOL_SIZE Einträge, jeder eine EIGENE DieDefinition-Instanz,
@@ -177,6 +168,7 @@ static func new_run() -> GameRun:
 		run.owned_pool.append(DieDefinition.standard())
 	run.money = START_MONEY
 	run._roll_secret_stock()  # der Schwarzmarkt steht ab dem Eröffnungsladen offen
+	run._roll_boss_rule(1)
 	return run
 
 ## Wirkende Charm-ids für Wertungen: Totems (Papagei/Echo) liefern die id ihres
@@ -1495,12 +1487,12 @@ func _fit_sockets(sockets: Array, count: int) -> Array:
 
 # --- Die Etappe: Beginn, Hand, Zuteilung, Ende ---------------------------------------
 # Folge je Hand: choose_block → Würfe (note_throw öffnet die Hand) → der Spieler wählt den Balken → book_hand als
-# LETZTE Buchung des Nehmens → choose_rule, wenn eine Seite voll wurde.
+# LETZTE Buchung des Nehmens.
 
 func stage_running() -> bool:
 	return stage != null and stage.is_running()
 
-## Wertet dieser Balken die Hand gerade unter einer Regel?
+## Wertet dieser Balken die Hand gerade unter der Regel des Bosses?
 func under_rule(bar: int) -> bool:
 	return stage_running() and stage.under_rule(bar)
 
@@ -1527,32 +1519,23 @@ func enter_endless() -> bool:
 	stage_changed.emit()
 	return true
 
-## Wachstum des Ziels beim Eintritt in Etappe n.
-static func stage_growth(n: int) -> float:
-	return STAGE_GROWTH + ENDLESS_GROWTH_STEP * float(maxi(0, n - STAGE_COUNT))
+func _roll_boss_rule(boss: int, rng: RandomNumberGenerator = null) -> void:
+	boss_rule = StageRewards.roll_boss_rule(self, boss, rng)
+	if boss_rule == null:
+		return
+	if boss_rules_seen.has(boss_rule.id):
+		boss_rules_seen.clear()
+	boss_rules_seen.append(boss_rule.id)
 
-## Balken-Ziel der Etappe n (1-basiert), abwärts gerundet.
-static func stage_goal(n: int) -> int:
-	var value := float(BASE_GOAL)
-	for k in range(2, n + 1):
-		value = minf(value * (1.0 + stage_growth(k)), MAX_GOAL)
-	return maxi(GOAL_ROUNDING, int(floor(value / GOAL_ROUNDING + 0.000001)) * GOAL_ROUNDING)
-
-static func stage_quota(n: int) -> int:
-	return STAGE_QUOTAS[maxi(0, n - 1)] if n <= STAGE_QUOTAS.size() else ENDLESS_QUOTA
-
-## Größe eines Abschnitts der Etappe.
-func section_size() -> float:
-	return stage.section_size() if stage != null else float(stage_goal(stage_number)) / Stage.GOAL_SECTIONS
-
-## ETAPPENBEGINN (der Laden schließt): Etappen-Marken zurück, Arten und nächste Regeln liegen aus. Ein noch
+## ETAPPENBEGINN (der Laden schließt): Etappen-Marken zurück, die Balken stehen, wie die vorige sie ließ. Ein noch
 ## nicht genommener Topf verfällt nie. false = läuft schon, verloren, oder der Sieg wartet auf Endlos.
 func begin_stage(rng: RandomNumberGenerator = null) -> bool:
 	if not shop_open() or victory_pending():
 		return false
 	if pot_payout_pending:
 		take_pot()
-	if stage != null:
+	var from := stage
+	if from != null:
 		stage_number = stages_won + 1
 		stage = null
 	sit_out_block = sit_out_next
@@ -1571,7 +1554,9 @@ func begin_stage(rng: RandomNumberGenerator = null) -> bool:
 	bench_block = clampi(bench_block, 0, maxi(0, block_count() - 1))
 	reset_stage_charms()
 	_begin_rig_round()
-	stage = StageRewards.roll_stage(self, stage_goal(stage_number), stage_quota(stage_number), rng)
+	stage = Stage.new(stage_number, from, boss_rule if Stage.is_boss(stage_number) else null)
+	if (stage.bars[Stage.CENTER]["kinds"] as Array).is_empty():
+		stage.set_kinds(StageRewards.roll_kinds(self, stage, rng))
 	pot_changed.emit()
 	press_changed.emit()
 	stage_changed.emit()
@@ -1591,13 +1576,11 @@ func reset_stage_charms() -> void:
 func uses_left(block: int) -> int:
 	return block_uses[block] if block >= 0 and block < block_uses.size() else 0
 
-## „Erste Hand“ der Charms, Essenzen und Module: die erste genommene der Etappe und die erste an der Mitte unter
-## einer Regel (ihr zweiter Durchgang).
+## „Erste Hand“ der Charms, Essenzen und Module: die erste genommene der Etappe und beim Boss die erste an der Mitte.
 func first_hand(bar := -1) -> bool:
 	if hands_taken == 0:
 		return true
-	return bar == Stage.CENTER and under_rule(bar) and int(stage.bars[bar]["runs"]) == 1 \
-		and int(stage.bars[bar]["hands"]) == 0
+	return bar == Stage.CENTER and under_rule(bar) and int(stage.bars[bar]["hands"]) == 0
 
 ## Hat der Block noch alle Einsätze? Ein zurückbekommener zählt als nicht gespielt.
 func is_first_use(block: int) -> bool:
@@ -1624,7 +1607,7 @@ func hands_left() -> int:
 
 ## Darf jetzt eine Hand beginnen (Block wählen, dann werfen)?
 func can_start_hand() -> bool:
-	return stage_running() and not hand_open and stage.rule_choice() < 0
+	return stage_running() and not hand_open
 
 func can_choose_block(k: int) -> bool:
 	return can_start_hand() and uses_left(k) > 0
@@ -1663,7 +1646,7 @@ func hand_facts(dice: int) -> Dictionary:
 ## sie kann die Etappe beenden. facts aus hand_facts; bricht sie eine Bedingung, ist sie 0 wert. {} = nicht erlaubt,
 ## sonst {refunded (Bumerang), assignment (Beleg von _settle_receipt), eased (Belege der Galgenfrist), lost, won, win}.
 func book_hand(points: float, combo_key: String, bar: int, facts := {}, rng: RandomNumberGenerator = null) -> Dictionary:
-	if stage == null or stage.preview(bar, points).is_empty():
+	if stage == null or not stage.can_take(bar) or is_nan(points) or points < 0.0:
 		return {}
 	if not facts.is_empty() and not stage.broken(bar, facts).is_empty():
 		points = 0.0
@@ -1677,61 +1660,69 @@ func book_hand(points: float, combo_key: String, bar: int, facts := {}, rng: Ran
 		combos_taken[combo_key] = int(combos_taken.get(combo_key, 0)) + 1
 	_mark_block(MARK_HANDS, 1)
 	_close_hand(refund)
-	var assignment := _settle_receipt(stage.assign(bar, points, {"combo": combo_key, "block": block}), rng)
+	var assignment := _settle_receipt(stage.assign(bar, points, {"combo": combo_key, "block": block}, _layer(rng)), rng)
 	var eased := _ease_goals(rng)
 	var lost := _conclude(rng)
 	stage_changed.emit()
 	return {"refunded": refund, "assignment": assignment, "eased": eased, "lost": lost, "won": stage.phase == Stage.Phase.WON,
 		"win": last_win}
 
-## Bucht, was ein Beleg der Etappe verdient hat: je vollem Abschnitt der Mitte Stücke als Beute, dann Charms; danach
-## liegen die Arten des nächsten Durchgangs und die nächsten Regeln aus. before: die Etappe, deren Chancen gelten, wenn
-## derselbe Schlag auch Seiten füllte. Dazu im Beleg: pieces ({section, item, extra} in Fallfolge), flyer (Überflieger,
-## Jackpotglocke).
-func _settle_receipt(receipt: Dictionary, rng: RandomNumberGenerator, before: Stage = null) -> Dictionary:
+## Legt nach jedem vollen Durchgang der Mitte die nächsten Arten aus. Der Platz zählt über die ganze Hand: was der
+## sichtbare Durchgang noch schuldet und die folgenden ankündigen, ist belegt.
+func _layer(rng: RandomNumberGenerator) -> Callable:
+	var center := stage.bars[Stage.CENTER]
+	var owed: Array = (center["kinds"] as Array).slice(int(center["filled"]))
+	var room := {}
+	return func() -> Array[Dictionary]:
+		if room.is_empty():
+			room.merge(PotPrize.room_of(self))
+			for slot: Dictionary in owed:
+				StageRewards.reserve(room, slot, rng)
+		return StageRewards.roll_kinds(self, stage, rng, room)
+
+## Bucht, was der LETZTE Beleg der Etappe verdient hat: je vollem Abschnitt der Mitte Stücke als Beute, dann Charms. Dazu
+## im Beleg: pieces ({step, section, item, extra} in Fallfolge), je Schritt view (die Balken-Ansicht an seinem Ende),
+## flyer (Überflieger, Jackpotglocke).
+func _settle_receipt(receipt: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
 	var bar := int(receipt["bar"])
+	var steps: Array[Dictionary] = receipt["steps"]
 	var pieces: Array[Dictionary] = []
-	for n in (receipt["kinds"] as Array).size():
-		var section := int(receipt["sections"][n])
-		var rolled := StageRewards.roll_pieces(self, before if before != null else stage, receipt["kinds"][n], rng)
-		for piece in rolled:
-			pot.add_loot(piece["item"])
-			pieces.append({"section": section, "item": piece["item"], "extra": piece["extra"]})
-		if not receipt["completed"]:
-			stage.note_earned(section, rolled)
+	var legendary := 0
+	var room := {}
+	for n in steps.size():
+		var step := steps[n]
+		var shown := stage.trail[n]
+		for m in (step["kinds"] as Array).size():
+			if room.is_empty():
+				room = PotPrize.room_of(self)
+			var section := int(step["sections"][m])
+			var rolled := StageRewards.roll_pieces(self, stage, step["kinds"][m], rng, room)
+			for piece in rolled:
+				pot.add_loot(piece["item"])
+				pieces.append({"step": n, "section": section, "item": piece["item"], "extra": piece["extra"]})
+				legendary += int(int(piece["item"]["tier"]) == Pack.RARITY_LEGENDARY)
+			shown["earned"][section] = rolled
+			if not step["completed"]:
+				stage.note_earned(section, rolled)
+		step["view"] = _bar_view(shown, bar, n > 0)
+	stage.trail = []
 	receipt["pieces"] = pieces
-	if receipt["completed"]:
-		if bar == Stage.CENTER:
-			stage.set_kinds(StageRewards.roll_kinds(self, stage, rng))
-		if not stage.bars[bar]["choosing"]:
-			stage.deal_rules(bar, StageRewards.roll_rules(self, stage, bar, rng))
 	if not pieces.is_empty():
 		pot_changed.emit()
-	receipt["flyer"] = _pay_bar_charms((receipt["sections"] as Array).size(),
-		int(receipt["completed"] and bar == Stage.CENTER))
+	receipt["flyer"] = _pay_bar_charms(int(receipt["level_after"]) - int(receipt["level_before"]) if bar == Stage.CENTER else 0,
+		legendary)
 	return receipt
-
-## Der Balken, an dem der Spieler eine neue Regel wählen muß (-1 = keiner).
-func rule_choice() -> int:
-	return stage.rule_choice() if stage != null else -1
-
-## Die gewählte neue Regel gilt ab sofort, die nächsten liegen aus; null = nicht erlaubt.
-func choose_rule(bar: int, k: int, rng: RandomNumberGenerator = null) -> BarRule:
-	var rule := stage.choose_rule(bar, k) if stage != null else null
-	if rule == null:
-		return null
-	stage.deal_rules(bar, StageRewards.roll_rules(self, stage, bar, rng))
-	stage_changed.emit()
-	return rule
 
 func can_finish_stage() -> bool:
 	return stage != null and stage.can_finish() and not hand_open
 
-## BEENDEN: die gesicherte Etappe endet vor der letzten Hand. Beleg des Siegs, {} = nicht erlaubt.
+## BEENDEN: die gesicherte Etappe endet vor der letzten Hand, jede ungespielte bringt 1 ⚡ (Überlauf verfällt). Beleg des
+## Siegs, {} = nicht erlaubt.
 func finish_stage(rng: RandomNumberGenerator = null) -> Dictionary:
 	if not can_finish_stage() or not stage.finish():
 		return {}
-	_conclude(rng)
+	var spare := hands_left()
+	_win_stage(rng, spare, spare - add_energy(spare))
 	stage_changed.emit()
 	return last_win
 
@@ -1745,20 +1736,22 @@ func _conclude(rng: RandomNumberGenerator) -> String:
 	return reason
 
 ## Die Etappe endet gewonnen (Buchung vor dem Licht): der Schwarzmarkt füllt sich nach, der Topf wartet aufs Nehmen
-## (pot_payout_pending). {quota, runs (Durchgänge der Mitte), loot, run_won}.
-func _win_stage(rng: RandomNumberGenerator) -> Dictionary:
+## (pot_payout_pending), ein besiegter Boss macht dem nächsten Platz. spare, energy: ungespielte Hände und was sie brachten.
+func _win_stage(rng: RandomNumberGenerator, spare := 0, energy_got := 0) -> void:
 	stages_won += 1
 	priced_fumbles = 0  # die Etappe ist gewonnen, die Lampen gehen sofort aus
 	restock_sold_secret_offers()
 	_open_vault()
+	if stage.boss:
+		_roll_boss_rule(Stage.act_of(stage.number) + 1, rng)
 	rig.new_leg()
 	_roll_rig_offers(rng)
 	pot_payout_pending = true
 	pot_changed.emit()
 	press_changed.emit()
-	last_win = {"quota": stage.quota, "runs": int(stage.bars[Stage.CENTER]["runs"]), "loot": pot.loot.duplicate(),
+	last_win = {"number": stage.number, "boss": stage.boss, "target": stage.target, "level": stage.level(),
+		"levels": stage.levels_won(), "hands": spare, "energy": energy_got, "loot": pot.loot.duplicate(),
 		"run_won": victory_pending()}
-	return last_win
 
 ## Die gewerteten Kombinationen des Laufs, meistgespielte zuerst, bei Gleichstand die ranghöhere.
 func usual_combos() -> Array[String]:
@@ -1803,7 +1796,7 @@ func stage_state() -> Dictionary:
 	return _state_of(stage, hands_left(), block_uses, hand_open)
 
 ## Der Stand, wenn die liegende Hand mit points an Balken i geht, ohne zu buchen: {receipt (dazu won), state,
-## lost_reason, doomed}. facts {combo} nennt die gewertete Kombination; Stücke und neue Auslagen zeigt er nicht.
+## lost_reason}. facts {combo} nennt die gewertete Kombination; Stücke, Ansichten und neue Arten zeigt er nicht.
 func preview_assign(i: int, points: float, facts := {}) -> Dictionary:
 	if stage == null:
 		return {}
@@ -1819,8 +1812,7 @@ func preview_assign(i: int, points: float, facts := {}) -> Dictionary:
 		left += n
 	var reason := after.conclude(left)
 	receipt["won"] = after.phase == Stage.Phase.WON
-	var state := _state_of(after, left, uses, false)
-	return {"receipt": receipt, "state": state, "lost_reason": reason, "doomed": state["doomed"]}
+	return {"receipt": receipt, "state": _state_of(after, left, uses, false), "lost_reason": reason}
 
 const PHASE_SHOP := "shop"
 const PHASE_NAMES := {Stage.Phase.RUNNING: "running", Stage.Phase.WON: "won", Stage.Phase.LOST: "lost"}
@@ -1830,46 +1822,63 @@ func _state_of(shown: Stage, left: int, uses: Array[int], open: bool) -> Diction
 	var bars: Array[Dictionary] = []
 	if shown != null:
 		for i in shown.bars.size():
-			bars.append(_bar_view(shown, i))
-	var need := shown.points_needed() if shown != null else 0.0
-	var per_hand := shown.needed_per_hand(left) if shown != null else 0.0
+			bars.append(_bar_view(shown.bars[i], i))
+	var boss := _boss_view(shown)
+	var need := (shown if shown != null else Stage.new()).points_to(int(boss["target"]))
+	# Bis zum Boss zählen auch die Hände der Etappen dazwischen.
+	var hands := int(boss["away"]) * BLOCK_COUNT * USES_PER_BLOCK + (left if shown != null and shown.phase != Stage.Phase.WON else 0)
+	var per_hand := need / maxi(1, hands)
+	var finishable := shown != null and shown.can_finish()
 	return {"phase": PHASE_SHOP if shown == null else PHASE_NAMES[shown.phase],
-		"number": stage_number, "count": STAGE_COUNT, "endless": endless, "victory": victory_pending(),
-		"bars": bars, "section": shown.section_size() if shown != null else section_size(),
+		"number": stage_number, "count": STAGE_COUNT, "act": Stage.act_of(stage_number), "endless": endless,
+		"victory": victory_pending(), "bars": bars,
 		"uses_left": uses.duplicate(), "uses_per_block": USES_PER_BLOCK, "chosen_block": chosen_block,
 		"hands_left": left, "hands_taken": hands_taken, "hand_open": open,
-		"secured": shown != null and shown.secured(),
-		"quota": shown.quota if shown != null else stage_quota(stage_number),
-		"quota_done": shown.quota_done() if shown != null else 0,
-		"can_finish": shown != null and shown.can_finish() and not open,
-		"rule_choice": shown.rule_choice() if shown != null else -1,
-		"amount_chance": shown.amount_chance() if shown != null else 0.0,
+		"level": shown.level() if shown != null else 0, "levels_won": shown.levels_won() if shown != null else 0,
+		"secured": shown != null and shown.secured(), "can_finish": finishable and not open,
+		"finish_energy": left if finishable else 0, "boss": boss,
 		"rise_chance": shown.rise_chance() if shown != null else Stage.rise_at(0),
 		"odds": shown.odds() if shown != null else Stage.odds_at(0),
 		"points_needed": need, "needed_per_hand": per_hand, "average_hand": average_hand(),
 		"margin": margin_of(average_hand(), per_hand),
-		"doomed": shown != null and shown.is_running() and left < shown.min_hands_to_win(),
 		"lost_reason": shown.lost_reason(left) if shown != null else "",
 		"presses_left": presses_left()}
 
-func _bar_view(shown: Stage, i: int) -> Dictionary:
-	var bar := shown.bars[i]
+## Der laufende, sonst der nächste Boss. away zählt die Etappen, die bis zu ihm noch beginnen, ihn selbst eingeschlossen
+## (0 = er läuft).
+func _boss_view(shown: Stage) -> Dictionary:
+	var begun := 0 if shown == null else shown.number
+	var over := shown == null or shown.phase == Stage.Phase.WON
+	var at := begun + 1 if over else begun
+	var index := Stage.act_of(at)
+	var active := not over and shown.boss
+	var number := begun if active else index * Stage.STAGES_PER_ACT
+	var played: Array = shown.bars[Stage.CENTER]["combos"] if active else []
+	return {"active": active, "number": number, "index": index, "away": number - begun, "target": Stage.target_of(at),
+		"rule": _rule_view(boss_rule, played) if boss_rule != null else {}}
+
+## fresh: die Stücke fielen eben erst und liegen sicher noch.
+func _bar_view(bar: Dictionary, i: int, fresh := false) -> Dictionary:
 	var kinds: Array[Dictionary] = []
 	for k in (bar["kinds"] as Array).size():
 		var slot: Dictionary = bar["kinds"][k]
+		if slot.is_empty():
+			kinds.append({})
+			continue
 		var earned: Array[Dictionary] = []
 		for piece: Dictionary in bar["earned"][k]:
 			var view := _piece_view(piece["item"])
 			view["extra"] = bool(piece["extra"])
-			# Geholt, aber in dieser Etappe zerstört.
-			view["shattered"] = shown.is_running() and not pot.has_loot(piece["item"])
+			view["home"] = bool(piece.get("home", false))
+			view["shattered"] = not fresh and not view["home"] and not pot.has_loot(piece["item"])
 			earned.append(view)
 		kinds.append({"kind": slot["kind"], "label": PotPrize.KIND_NAMES[slot["kind"]], "big": slot["big"],
-			"count": slot["count"], "paid": k < int(bar["filled"]), "earned": earned})
-	return {"kind": BAR_KINDS[i], "points": float(bar["points"]), "goal": int(bar["goal"]),
-		"units": int(bar["units"]), "sections": int(bar["sections"]), "filled": int(bar["filled"]), "total": int(bar["total"]),
-		"runs": int(bar["runs"]), "rules": _rule_views(bar["rules"], bar), "next": _rule_views(bar["next"], bar),
-		"choosing": shown.is_running() and bool(bar["choosing"]), "kinds": kinds}
+			"count": Stage.pieces_of(slot), "bonus": int(slot.get("bonus", 0)), "paid": k < int(bar["filled"]), "earned": earned})
+	var rules: Array[Dictionary] = []
+	for rule: BarRule in bar["rules"]:
+		rules.append(_rule_view(rule, bar["combos"]))
+	return {"kind": BAR_KINDS[i], "points": float(bar["points"]), "goal": float(bar["goal"]), "sections": int(bar["sections"]),
+		"filled": int(bar["filled"]), "total": int(bar["total"]), "runs": int(bar["runs"]), "rules": rules, "kinds": kinds}
 
 ## Stück samt fertigem Text; item ist das PotPrize-Stück und wird nur gelesen.
 static func _piece_view(item: Dictionary) -> Dictionary:
@@ -1878,13 +1887,10 @@ static func _piece_view(item: Dictionary) -> Dictionary:
 	return {"item": item, "label": PotPrize.item_name(item), "name": PotPrize.short_name(item),
 		"piece": String(item["kind"]), "tier": int(item["tier"])}
 
-## combos: die Kombinationen, die eine Regel der Gruppe Kombination hier gerade sperrt.
-func _rule_views(rules: Array, bar: Dictionary) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	for rule: BarRule in rules:
-		out.append({"id": rule.id, "group": rule.group, "name": rule.display_name, "value": rule.value(), "mark": rule.mark(), "text": rule.text(),
-			"combos": Stage.ctx_of([rule], usual_combos(), bar["combos"]).get(DiceScoring.CTX_THROTTLED, [])})
-	return out
+## combos: die Kombinationen, die eine Regel der Gruppe Kombination gerade sperrt; played: die in dieser Etappe hier gewerteten.
+func _rule_view(rule: BarRule, played: Array) -> Dictionary:
+	return {"id": rule.id, "group": rule.group, "name": rule.display_name, "value": rule.value(), "mark": rule.mark(),
+		"text": rule.text(), "combos": Stage.ctx_of([rule], usual_combos(), played).get(DiceScoring.CTX_THROTTLED, [])}
 
 ## Flickenteppich: zahlt mit einer seiner Ladungen (false = keiner geladen). Ein Totem daneben bringt keine
 ## eigenen mit.
@@ -2108,16 +2114,18 @@ func _count_fumble(volcanic: bool, ctx: Dictionary) -> int:
 	scar_fumble_dice(dice, faces)
 	return minted
 
-## Galgenfrist: senkt alle offenen Ziele je Fumble (fumbles und die in dieser Hand bezahlten); was dadurch voll wird, als Belege.
+## Galgenfrist: senkt je Fumble (fumbles und die in dieser Hand bezahlten) die sichtbaren Kosten aller Balken; was dadurch
+## voll wird, als Belege. Die Mitte zuerst: sie zahlt mit den Chancen vor dem Schlag.
 func _ease_goals(rng: RandomNumberGenerator, fumbles := 0) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var cuts := (fumbles + _paid_fumbles) * charm_ids().count(Charm.GALLOWS_REPRIEVE)
 	_paid_fumbles = 0
 	if cuts <= 0 or not stage_running():
 		return out
-	var before := stage.copy()
-	for receipt in stage.ease_goals(pow(1.0 - CharmEffects.GALLOWS_REPRIEVE_CUT, cuts)):
-		out.append(_settle_receipt(receipt, rng, before))
+	for i: int in [Stage.CENTER, Stage.AMOUNT, Stage.RARITY]:
+		var receipt := stage.ease_goal(i, pow(1.0 - CharmEffects.GALLOWS_REPRIEVE_CUT, cuts), _layer(rng))
+		if not receipt.is_empty():
+			out.append(_settle_receipt(receipt, rng))
 	return out
 
 ## DIE Buchung eines echten Fumbles: Zähler (_count_fumble), Scherbengeld, Beute nach next_fumble_cost(), Einsatz des
@@ -2284,8 +2292,8 @@ var pot_payout_pending := false
 var _round_income_paid := false
 
 ## Überflieger und Jackpotglocke, schon gebucht (CharmEffects.bar_income_entries).
-func _pay_bar_charms(sections: int, runs: int) -> Array[Dictionary]:
-	var out := CharmEffects.bar_income_entries(charm_ids(), sections, runs)
+func _pay_bar_charms(levels: int, legendary: int) -> Array[Dictionary]:
+	var out := CharmEffects.bar_income_entries(charm_ids(), levels, legendary)
 	for entry in out:
 		add_money(int(entry["amount"]))
 	return out
@@ -2304,6 +2312,11 @@ func round_cleared_income() -> Dictionary:
 func take_pot() -> Dictionary:
 	if not pot_payout_pending:
 		return {}
+	if stage != null:
+		for pieces: Array in stage.bars[Stage.CENTER]["earned"]:
+			for piece: Dictionary in pieces:
+				if pot.has_loot(piece["item"]):
+					piece["home"] = true
 	var loot := pot.clear_loot()
 	pot_payout_pending = false
 	var out := _book_items(loot)
@@ -2386,7 +2399,7 @@ const START_ENERGY_ROWS := 4
 
 ## Zwei gleichwertige Schubfächer; jedes würfelt aus demselben Bestand.
 const SECRET_BAYS := 2
-## Dazu der TRESOR: er öffnet mit der ersten gewonnenen Etappe, zuerst mit einem Projektor.
+## Dazu der TRESOR: er öffnet nach dem ersten Boss, zuerst mit einem Projektor.
 const SECRET_BAYS_MAX := SECRET_BAYS + 1
 ## ⚡-Preis eines Schwarzmarkt-Charms je Seltenheit; legendär kostet eine volle Reihe.
 const SECRET_CHARM_PRICES := {Charm.RARITY_RARE: 3, Charm.RARITY_EPIC: 4, Charm.RARITY_LEGENDARY: 5}
@@ -2545,9 +2558,9 @@ func restock_sold_secret_offers() -> int:
 
 ## Fächer, die der Lauf schon hat.
 func secret_bays() -> int:
-	return SECRET_BAYS_MAX if stages_won > 0 else SECRET_BAYS
+	return SECRET_BAYS_MAX if stages_won >= Stage.STAGES_PER_ACT else SECRET_BAYS
 
-## Die erste gewonnene Etappe öffnet den Tresor. Darin liegt ein Projektor, außer ein anderes Fach
+## Der erste besiegte Boss öffnet den Tresor. Darin liegt ein Projektor, außer ein anderes Fach
 ## führt ihn schon oder alle Ports sind belegt; danach ist es ein Fach wie jedes.
 func _open_vault() -> void:
 	if secret_stock.size() >= secret_bays():

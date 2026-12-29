@@ -23,21 +23,13 @@ func test_every_step_has_a_mark_and_one_sentence() -> void:
 			if rule.value() > 0:
 				assert_string_contains(rule.mark(), str(rule.value()))
 
-func test_the_steps_tighten_and_end() -> void:
+func test_the_steps_tighten() -> void:
 	var want := {BarRule.FLAT: [8, 6, 4], BarRule.STEEP: [3, 4, 5], BarRule.NARROW: [5, 4, 3], BarRule.FULL_COUNT: [5, 6],
 		BarRule.REGULAR: [1, 2, 3], BarRule.SWIFT: [2, 1, 0], BarRule.DARING: [1, 2]}
-	for id: String in want:
-		var rule := BarRule.make(id)
-		var values := [rule.value()]
-		while rule.can_tighten():
-			var next := rule.tightened()
-			assert_ne(next, rule, "die alte bleibt, wie sie ist")
-			rule = next
-			values.append(rule.value())
-		assert_eq(values, want[id], id)
 	for id in BarRule.ids():
-		if not want.has(id):
-			assert_false(BarRule.make(id).can_tighten(), id)
+		var values := range(BarRule.step_count(id)).map(func(step: int) -> int: return BarRule.make(id, step).value())
+		assert_eq(values, want.get(id, [0]), id)
+		assert_eq(BarRule.make(id, 99).step, BarRule.step_count(id) - 1, "darüber bleibt die schärfste")
 
 func test_the_marks_are_short() -> void:
 	assert_eq(BarRule.make(BarRule.FLAT, 2).mark(), "≤ 4")

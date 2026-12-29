@@ -74,7 +74,7 @@ func _begin(goal: int) -> void:
 func _open_stage(goal: int) -> void:
 	engine.begin_stage()
 	Drive.strip(run)
-	Drive.set_goal(run, goal * Stage.GOAL_SECTIONS)
+	Drive.set_goal(run, goal * 3)
 
 ## Blöcke der Reihe nach, wie sie im Szenario stehen.
 func _next_block() -> void:

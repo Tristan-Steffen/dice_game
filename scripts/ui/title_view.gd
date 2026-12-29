@@ -110,16 +110,16 @@ const WON_HEADING := "LAUF GEWONNEN"
 func show_game_over(state: Dictionary, best_hand := 0.0) -> void:
 	game_over_heading.text = LOST_HEADING
 	game_over_heading.modulate = LOSS
-	game_over_result.text = StageText.lost_text(String(state.get("lost_reason", "")))
+	game_over_result.text = StageText.lost_text(String(state.get("lost_reason", "")), state)
 	game_over_round.text = "%s · beste Hand %s" % [StageText.header(state), StageText.points(best_hand)]
 	endless_button.visible = false
 	_end_run()
 
-## Die letzte Etappe ist gewonnen: das eigene Ende, wie die Niederlage die neue Heimat.
+## Der letzte Boss ist besiegt: das eigene Ende, wie die Niederlage die neue Heimat.
 func show_run_won(best_hand: float) -> void:
 	game_over_heading.text = WON_HEADING
 	game_over_heading.modulate = CasinoStyle.GOLD
-	game_over_result.text = "Alle %d Etappen gewonnen" % GameRun.STAGE_COUNT
+	game_over_result.text = "Alle %d Bosse besiegt" % Stage.act_of(GameRun.STAGE_COUNT)
 	game_over_round.text = "beste Hand %s" % StageText.points(best_hand)
 	endless_button.visible = true
 	_end_run()

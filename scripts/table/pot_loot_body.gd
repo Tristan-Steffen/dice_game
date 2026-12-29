@@ -21,7 +21,11 @@ const KIND_CHIPS := "chips"
 const KIND_ENERGY := "energy"
 const KIND_POWERBANK := "powerbank"
 const KIND_PROJECTOR := "projector"
-## Auf dem Glas steht Geld als Türme bis zu dieser Höhe (bei sehr viel höher), Energie in Reihen zu so vielen.
+## So viele Körper liegen höchstens auf dem Boden; Stücke darüber sind gebucht, aber verborgen.
+const MAX_BODIES := 48
+## Mehr Körper zeigt alles Geld bzw. alle Energie auf dem Glas nicht; die Summe nennt der Name.
+const SUM_MAX := CHIP_COLUMN * CHIP_COLUMNS_MAX
+## Auf dem Glas steht Geld als Türme bis zu dieser Höhe, Energie in Reihen zu so vielen.
 const CHIP_COLUMN := 6
 const CHIP_COLUMNS_MAX := 4
 const CHIP_PITCH := ChipStackView.CHIP_RADIUS * 2.08
@@ -45,10 +49,13 @@ const HOP_SHARE := 0.6
 const TURN_TIME := 0.18
 const AFTER_TIME := 0.35
 const SCATTER_TIME := 0.26
-## Hier im Flug teilt sich ein Doppel ab; auf der Treppe folgt es seinem Grundstück um so viel.
+## Hier im Flug teilt sich das erste Doppel ab, jedes weitere etwas später; auf der Treppe folgt jedes um so viel.
 const SPLIT_AT := 0.3
+const SPLIT_STEP := 0.1
+const SPLIT_LAST := 0.8
 const SPLIT_POP := 0.35
 const DOUBLE_LAG := 0.12
+const DOUBLE_LAG_MAX := 0.96
 const HALO_SPAN := 1.9
 const DRAIN_TIME := 0.9
 const RISE_TIME := 0.8
@@ -56,6 +63,9 @@ const RISE_STAGGER := 0.12
 const RISE_HUMP := 1.4
 const TAKE_TIME := 0.35
 const FOLLOW := 10.0
+## Nach einem Fumble kommen Verborgene aus dem Einlauf nach: so lange später, so weit auseinander.
+const REFILL_WAIT := 0.5
+const REFILL_STAGGER := 0.07
 
 ## Die Körper des Haufens: eigene Ebene, damit sie weder Würfel noch Zeiger treffen.
 const PHYS_LAYER := 1 << 12
@@ -74,6 +84,7 @@ const RIGHTING := 45.0
 ## Die gerechnete Lage: Raster und Versuche je Stück; so weit dreht sich ein Stück aus dem Lot, damit es lesbar bleibt.
 const CELL := 0.4
 const TRIES := 48
+const GOALS_PER_TICK := 2
 const TWIST := 0.9
 ## Was ein Platz kostet: je Meter Höhe darunter, je Meter über dem Rand; dazu der verdeckte Anteil.
 const HIGH_COST := 0.6
@@ -90,13 +101,25 @@ const SHELF_SPAN := 25.0
 const SHELF_ROW_STEP := 6.2
 ## So viele Stücke passen auf einmal aufs Glas (zwei Reihen); mehr kommt in Gruppen.
 const SHELF_PAGE := 10
+## So viele Gruppen gehen in Ruhe, danach teilen sich alle übrigen TAKE_BUDGET; schneller als TAKE_PACE_MIN wird keine.
+const TAKE_CALM_PAGES := 2
+const TAKE_BUDGET := 5.0
+const TAKE_PAGE_TIME := 3.6
+const TAKE_PACE_MIN := 0.2
 
 ## Aus (Tests) fährt jedes Stück auf seinen gerechneten Platz im Haufen.
 var physical := true
-## key -> {kind, item, foot: Vector2, place ("heap"|"shelf"), mode, t0, parts: [{node (Unterseite mittig im
+## Tempo der Ankünfte, die ab jetzt beginnen: Flug, Treppe, Teilung (1 = normal, kleiner = schneller).
+var pace := 1.0
+## Tempo des Nehmens: Aufsteigen und Abgang der Gruppe, die ab jetzt geht.
+var take_pace := 1.0
+## key -> {kind, item, foot: Vector2, place ("heap"|"shelf"), mode, t0, pace, parts: [{node (Unterseite mittig im
 ## Ursprung), size: Vector3, seed, value, body (nur im Haufen), landed, from, from_basis}],
-## blank (nur bis zur Verwandlung): {node, kind, size, from, goal, parent (Schlüssel des Grundstücks), lag, tier}}
+## blank (nur bis zur Verwandlung): {node, kind, size, from, goal, parent (Schlüssel des Grundstücks), nth (als
+## wievieltes Doppel), tier}}
 var _pieces := {}
+## Schlüssel der Stücke am Boden, für die kein Körper frei war.
+var _hidden := {}
 var _heap: Array[String] = []
 var _plan: Array[String] = []
 var _plan_feet: Array[Vector2] = []
@@ -109,7 +132,8 @@ var _walls_half := Vector2.ZERO
 var _glow: MeshInstance3D
 var _glow_material: StandardMaterial3D
 var _glow_t0 := -100.0
-## Nachglühen verwandelter Stücke: {node, tier, t0}.
+var _glow_pace := 1.0
+## Nachglühen verwandelter Stücke: {node, tier, t0, pace}.
 var _halos: Array[Dictionary] = []
 var _seated: Array = []
 var _heap_sig: Array = []
@@ -121,7 +145,8 @@ var _shelf_cache: Array[Dictionary] = []
 ## kommt, in Folge; fehlt es, die shelf), half, inlet, splits ({Schlüssel des Doppels: Schlüssel des Grundstücks})}. Ein
 ## Stück mit „from“ (gather) sammelt die Körper seiner
 ## Quellen ein. Weich: Neues fällt aus dem Einlauf, Fortes fliegt in den Abfluß, vom Boden aufs Glas steigt es, vom Glas
-## Fortes geht. Hart: alles steht.
+## Fortes geht. Hart: alles steht. Über MAX_BODIES bleibt Neues verborgen: ohne Körper, split und revealed; geht etwas in
+## den Abfluß, rückt es nach, beim Nehmen steigt es vom Boden mit auf.
 func seat(state: Dictionary, hard := false) -> void:
 	_half = state.get("half", _half)
 	_inlet = state.get("inlet", _inlet)
@@ -154,30 +179,54 @@ func seat(state: Dictionary, hard := false) -> void:
 			_plan_feet.append(foot_of(items[key]))
 	for key: String in shelf_keys:
 		_gather_parts(key, items[key])
+		if _hidden.has(key) and not _pieces.has(key):
+			_from_floor(_add(key, items[key], "heap")["parts"])
 	var rising := 0
 	var left := false
 	for key: String in shelf_keys:
 		if _pieces.has(key) and String(_pieces[key]["place"]) == "heap" and not _going(key):
 			_pieces[key]["place"] = "shelf"
-			_start(_pieces[key], "rise", _clock + RISE_STAGGER * float(rising))
+			_start(_pieces[key], "rise", _clock + RISE_STAGGER * take_pace * float(rising), take_pace)
 			rising += 1
 			left = true
 	for key: String in _pieces.keys():
 		if _going(key) or shelf_keys.has(key) or heap_keys.has(key):
 			continue
 		var in_heap := String(_pieces[key]["place"]) == "heap"
-		_start(_pieces[key], "drain" if in_heap else "take", _clock)
+		_start(_pieces[key], "drain" if in_heap else "take", _clock, 1.0 if in_heap else take_pace)
 		left = left or in_heap
 	for key: String in heap_keys + shelf_keys:
 		if _pieces.has(key) and _going(key):
 			_drop_piece(key)
 	_heap = heap_keys
 	var splits: Dictionary = state.get("splits", {})
+	var known := _hidden
+	_hidden = {}
+	var taking := not _plan.is_empty()
+	var used := 0
 	for key in heap_keys:
-		if not _pieces.has(key):
-			var p := _add(key, items[key], "heap")
-			if not hard:
-				_begin(p, String(splits.get(key, "")))
+		used += (_pieces[key]["parts"] as Array).size() if _pieces.has(key) else 0
+	var full := false
+	var refilled := 0
+	for key in heap_keys:
+		if _pieces.has(key):
+			continue
+		var need := parts_of(items[key]).size()
+		full = full or used + need > MAX_BODIES
+		if full or (taking and known.has(key)):
+			_hidden[key] = true
+			continue
+		used += need
+		var p := _add(key, items[key], "heap")
+		if hard:
+			continue
+		if known.has(key):
+			_refill(p, _clock + REFILL_WAIT + REFILL_STAGGER * float(refilled))
+			if refilled == 0:
+				_light_inlet(_clock + REFILL_WAIT)
+			refilled += 1
+		else:
+			_begin(p, String(splits.get(key, "")))
 	for key in shelf_keys:
 		if not _pieces.has(key):
 			_add(key, items[key], "shelf")
@@ -241,8 +290,30 @@ static func gather(loot: Array) -> Array:
 			out.append({"kind": kind, "tier": tier, "amount": amount, "serial": -int(from[0]["serial"]) - 1, "from": from})
 	return out + modules
 
-## Die einzelnen Körper eines Stücks: {chip: Wert}, {cell: true} oder das Stück selbst; Chips absteigend.
+## Die Gruppen fürs Glas; sind es mehr, als die Zeit trägt, fehlen welche vor der letzten (Geld, Energie, Module).
+static func take_pages(all: Array) -> Array[Array]:
+	var pages: Array[Array] = []
+	for first in range(0, all.size(), SHELF_PAGE):
+		pages.append(all.slice(first, first + SHELF_PAGE))
+	var most := TAKE_CALM_PAGES + int(TAKE_BUDGET / (TAKE_PAGE_TIME * TAKE_PACE_MIN))
+	if pages.size() > most:
+		var last: Array = pages.back()
+		pages.resize(most - 1)
+		pages.append(last)
+	return pages
+
+static func take_pace_of(page: int, pages: int) -> float:
+	if page < TAKE_CALM_PAGES:
+		return 1.0
+	return clampf(TAKE_BUDGET / (TAKE_PAGE_TIME * float(pages - TAKE_CALM_PAGES)), TAKE_PACE_MIN, 1.0)
+
+## Die einzelnen Körper eines Stücks: {chip: Wert}, {cell: true} oder das Stück selbst; Chips absteigend,
+## eine Summe höchstens SUM_MAX.
 static func parts_of(item: Dictionary) -> Array[Dictionary]:
+	var all := _all_parts(item)
+	return all.slice(0, SUM_MAX) if item.has("from") else all
+
+static func _all_parts(item: Dictionary) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for source: Dictionary in item.get("from", [item]):
 		match kind_of(source):
@@ -489,6 +560,10 @@ func pieces_in(place: String) -> Array[Array]:
 func piece_count() -> int:
 	return _pieces.size()
 
+## Wie viele gebuchte Stücke am Boden keinen Körper haben.
+func hidden_count() -> int:
+	return _hidden.size()
+
 ## Wie viele Stücke des Haufens gerade einen Körper der Physik haben.
 func body_count() -> int:
 	return _bodies().size()
@@ -521,6 +596,7 @@ func release_parts() -> Array[ComboPartBody]:
 func release_item(item: Dictionary) -> Array[Node3D]:
 	var out: Array[Node3D] = []
 	var key := key_of(item)
+	_hidden.erase(key)
 	if not _pieces.has(key) or _going(key):
 		return out
 	_drop_blank(_pieces[key])
@@ -561,6 +637,8 @@ func settle_hard() -> void:
 			node.visible = true
 			node.scale = Vector3.ONE
 			part["landed"] = true
+			part.erase("goal")
+			part.erase("grow")
 			if part.has("body"):
 				continue
 			if String(p["place"]) == "heap" and _live() and not fresh:
@@ -582,6 +660,7 @@ func clear() -> void:
 	_heap.clear()
 	_plan.clear()
 	_plan_feet.clear()
+	_hidden.clear()
 	_seated = []
 	_drop_halos()
 
@@ -617,14 +696,14 @@ func tick(delta: float) -> void:
 	_clock += delta
 	for key: String in _pieces.keys():
 		var p: Dictionary = _pieces[key]
-		var t := _clock - float(p["t0"])
+		var t := _age(p)
 		match String(p["mode"]):
 			"glow":
 				if t >= GLOW_TIME:
-					_enter(p, "fall", float(p["t0"]) + GLOW_TIME)
+					_enter(p, "fall", float(p["t0"]) + GLOW_TIME * float(p["pace"]))
 			"fall":
 				if t >= FLIGHT_TIME:
-					_enter(p, "climb", float(p["t0"]) + FLIGHT_TIME + float(p["blank"]["lag"]))
+					_enter(p, "climb", float(p["t0"]) + (FLIGHT_TIME + lag_of(int(p["blank"]["nth"]))) * float(p["pace"]))
 			"climb":
 				_tick_climb(p, t)
 			"scatter":
@@ -638,11 +717,12 @@ func tick(delta: float) -> void:
 			"take":
 				if t >= TAKE_TIME:
 					_drop_piece(key)
+	_plan_goals()
 	_tick_splits()
 	_tick_halos()
 	_tick_bodies(delta)
 	_write(delta)
-	if not animating() and _halos.is_empty() and _clock - _glow_t0 > GLOW_TIME + FLIGHT_TIME:
+	if not animating() and _halos.is_empty() and _clock - _glow_t0 > (GLOW_TIME + FLIGHT_TIME) * _glow_pace:
 		# Einmal hart nachgeführt: danach steht alles genau auf seinem Platz.
 		_write()
 		set_process(false)
@@ -650,8 +730,20 @@ func tick(delta: float) -> void:
 # --- Der Rohling -------------------------------------------------------------------------------------
 
 ## Von der Freigabe eines Stücks bis revealed; doubles = als wievieltes Doppel es sich abspaltet.
-static func reveal_time(item: Dictionary, doubles := 0) -> float:
-	return GLOW_TIME + FLIGHT_TIME + climb_time(tier_of(item)) + DOUBLE_LAG * float(doubles)
+static func reveal_time(item: Dictionary, doubles := 0, with_pace := 1.0) -> float:
+	return (GLOW_TIME + FLIGHT_TIME + climb_time(tier_of(item)) + lag_of(doubles)) * with_pace
+
+## So viel später als sein Grundstück steigt das nth-te Doppel.
+static func lag_of(nth: int) -> float:
+	return minf(DOUBLE_LAG * float(nth), DOUBLE_LAG_MAX)
+
+## In diesem Anteil des Flugs teilt sich das nth-te Doppel ab.
+static func split_at(nth: int) -> float:
+	return minf(SPLIT_AT + SPLIT_STEP * float(nth - 1), SPLIT_LAST)
+
+## Sekunden im laufenden Zustand, im Tempo des Stücks gezählt.
+func _age(p: Dictionary) -> float:
+	return (_clock - float(p["t0"])) / float(p["pace"])
 
 ## Von der Landung bis zur Verwandlung.
 static func climb_time(tier: int) -> float:
@@ -682,14 +774,15 @@ func _begin(p: Dictionary, parent: String) -> void:
 	node.visible = false
 	add_child(node, true)
 	var halo := _make_halo(LootBlank.size_of(kind))
-	p["blank"] = {"node": node, "halo": halo, "size": LootBlank.size_of(kind), "from": _inlet, "parent": "", "lag": 0.0, "tier": -1}
+	p["blank"] = {"node": node, "halo": halo, "size": LootBlank.size_of(kind), "from": _inlet, "parent": "", "nth": 0, "tier": -1}
+	p["pace"] = pace
 	for part: Dictionary in p["parts"]:
 		(part["node"] as Node3D).visible = false
 		part["landed"] = false
 	var base: Dictionary = _pieces.get(parent, {})
 	if base.is_empty() or _going(parent):
 		_enter(p, "glow", _clock)
-		_glow_t0 = _clock
+		_light_inlet(_clock)
 		return
 	var before := 0
 	for key: String in _pieces:
@@ -697,9 +790,9 @@ func _begin(p: Dictionary, parent: String) -> void:
 		if not is_same(other, p) and other.has("blank") and String(other["blank"]["parent"]) == parent:
 			before += 1
 	p["blank"]["parent"] = parent
-	p["blank"]["lag"] = DOUBLE_LAG * float(before + 1)
-	var t := _clock - float(base["t0"])
-	if String(base["mode"]) == "glow" or (String(base["mode"]) == "fall" and t < FLIGHT_TIME * SPLIT_AT):
+	p["blank"]["nth"] = before + 1
+	if String(base["mode"]) == "glow" or (String(base["mode"]) == "fall" and _age(base) < FLIGHT_TIME * SPLIT_AT):
+		p["pace"] = base["pace"]
 		_enter(p, String(base["mode"]), float(base["t0"]))
 		return
 	# Das Grundstück liegt schon: das Doppel springt aus ihm heraus.
@@ -725,15 +818,26 @@ func _blank_goal(p: Dictionary) -> Transform3D:
 			minf(PotFloorBody.FLOOR_Y + LiftShaftView.FLOOR_CLEAR + float(spot["level"]), _ceiling_for(size)), at.y))
 	return blank["goal"]
 
+## Wer noch im Einlauf wartet, sucht schon seinen Platz, je Bild nur wenige: alle auf einmal ruckelten.
+func _plan_goals() -> void:
+	var left := GOALS_PER_TICK
+	for key: String in _pieces:
+		var p: Dictionary = _pieces[key]
+		if String(p["mode"]) == "glow" and not p["blank"].has("goal"):
+			_blank_goal(p)
+			left -= 1
+			if left <= 0:
+				return
+
 ## Der Augenblick der Teilung, einmal je Doppel.
 func _tick_splits() -> void:
 	for key: String in _pieces.keys():
 		var p: Dictionary = _pieces[key]
 		if String(p["mode"]) != "fall" or String(p["blank"]["parent"]) == "" or p["blank"].has("told"):
 			continue
-		if p["blank"].has("parted") or _clock - float(p["t0"]) >= FLIGHT_TIME * SPLIT_AT:
+		if p["blank"].has("parted") or _age(p) >= FLIGHT_TIME * split_at(int(p["blank"]["nth"])):
 			p["blank"]["told"] = true
-			_write_blank(p, _clock - float(p["t0"]))
+			_write_blank(p, _age(p))
 			split.emit(p["item"], _out_of(p["blank"]["node"]))
 
 func _tick_climb(p: Dictionary, t: float) -> void:
@@ -750,7 +854,7 @@ func _tick_climb(p: Dictionary, t: float) -> void:
 func _turn(p: Dictionary) -> void:
 	var blank: Dictionary = p["blank"]
 	var at := _out_of(blank["node"])
-	_halos.append({"node": blank["halo"], "tier": tier_of(p["item"]), "t0": _clock})
+	_halos.append({"node": blank["halo"], "tier": tier_of(p["item"]), "t0": _clock, "pace": p["pace"]})
 	blank.erase("halo")
 	_drop_blank(p)
 	var parts: Array = p["parts"]
@@ -814,26 +918,26 @@ func _write_blank(p: Dictionary, t: float) -> void:
 			node.visible = false
 		"fall":
 			var u := clampf(t / FLIGHT_TIME, 0.0, 1.0)
-			var parted := u if String(blank["parent"]) == "" or blank.has("parted") else (u - SPLIT_AT) / (1.0 - SPLIT_AT)
+			var at := split_at(int(blank["nth"]))
+			var joined := String(blank["parent"]) != "" and not blank.has("parted")
+			var parted := (u - at) / (1.0 - at) if joined else u
 			node.visible = u > 0.0 and parted > 0.0
 			if not node.visible:
 				return
 			var goal := _blank_goal(p)
 			var from: Vector3 = blank["from"]
 			var base: Dictionary = _pieces.get(String(blank["parent"]), {})
-			if parted != u and not base.is_empty() and base.has("blank"):
+			if joined and not base.is_empty() and base.has("blank"):
 				# Bis zur Teilung ist es EIN Rohling: der Weg beginnt auf dem des Grundstücks.
-				from = _flight(_inlet, _blank_goal(base).origin, SPLIT_AT)
+				from = _flight(_inlet, _blank_goal(base).origin, at)
 				node.position = _flight(from, goal.origin, parted)
 			else:
 				node.position = _flight(from, goal.origin, u)
 			node.basis = Basis(Vector3.UP, PI * 0.5).slerp(goal.basis, _ease(u))
-			var grown := 1.0 if parted != u or blank.has("parted") else _ease(minf(u * 2.5, 1.0))
+			var grown := 1.0 if String(blank["parent"]) != "" else _ease(minf(u * 2.5, 1.0))
 			node.scale = Vector3.ONE * maxf(grown, 0.001)
 			# Beide Hälften blitzen im Augenblick der Teilung.
-			var since := parted if String(blank["parent"]) != "" else (u - SPLIT_AT) / (1.0 - SPLIT_AT)
-			var lit := (1.0 - since / SPLIT_POP) if since > 0.0 and since < SPLIT_POP and _splits_here(p) else 0.0
-			LootBlank.tint(node, GLOW_COLOR, lit * 0.9)
+			LootBlank.tint(node, GLOW_COLOR, 0.9 * (_split_light(parted) if String(blank["parent"]) != "" else _base_light(p, u)))
 		"climb":
 			var goal := _blank_goal(p)
 			var now := climb_at(tier_of(p["item"]), t)
@@ -857,15 +961,19 @@ func _write_blank(p: Dictionary, t: float) -> void:
 			LootBlank.tint(node, tint, glow + turn * turn * 0.9)
 			_write_halo(halo, goal.origin, tint, (0.35 + 0.18 * float(tier)) * _ease(u * 4.0) + 0.5 * turn, minf(u * 1.3, 1.0))
 
-## Teilt sich dieses Stück gerade, als Grundstück oder als Doppel?
-func _splits_here(p: Dictionary) -> bool:
-	if String(p["blank"]["parent"]) != "":
-		return true
+static func _split_light(since: float) -> float:
+	return 1.0 - since / SPLIT_POP if since > 0.0 and since < SPLIT_POP else 0.0
+
+## Das Grundstück blitzt bei jedem Doppel, das es verläßt.
+func _base_light(p: Dictionary, u: float) -> float:
+	var out := 0.0
+	var own := key_of(p["item"])
 	for key: String in _pieces:
 		var other: Dictionary = _pieces[key]
-		if other.has("blank") and not other["blank"].has("parted") and is_same(_pieces.get(String(other["blank"]["parent"])), p):
-			return true
-	return false
+		if other.has("blank") and String(other["blank"]["parent"]) == own and not other["blank"].has("parted"):
+			var at := split_at(int(other["blank"]["nth"]))
+			out = maxf(out, _split_light((u - at) / (1.0 - at)))
+	return out
 
 static func _flight(from: Vector3, to: Vector3, u: float) -> Vector3:
 	return from.lerp(to, u) + Vector3.UP * FLIGHT_HUMP * 4.0 * u * (1.0 - u)
@@ -899,7 +1007,7 @@ func _write_halo(halo: MeshInstance3D, at: Vector3, tint: Color, glow: float, wa
 ## Der Schein einer Verwandlung klingt nach.
 func _tick_halos() -> void:
 	for halo: Dictionary in _halos.duplicate():
-		var u := (_clock - float(halo["t0"])) / AFTER_TIME
+		var u := _age(halo) / AFTER_TIME
 		var node: MeshInstance3D = halo["node"]
 		if u >= 1.0:
 			node.queue_free()
@@ -913,10 +1021,11 @@ func _drop_halos() -> void:
 		(halo["node"] as Node3D).queue_free()
 	_halos.clear()
 
-func _start(p: Dictionary, mode: String, t0: float) -> void:
+func _start(p: Dictionary, mode: String, t0: float, with_pace := 1.0) -> void:
 	_drop_blank(p)
 	p["mode"] = mode
 	p["t0"] = t0
+	p["pace"] = with_pace
 	for part: Dictionary in p["parts"]:
 		var node: Node3D = part["node"]
 		_free_body(part)
@@ -938,32 +1047,75 @@ func _add(key: String, item: Dictionary, place: String) -> Dictionary:
 	_ensure_glow()
 	var parts: Array = []
 	for sub in parts_of(item):
-		var node := make_piece(sub)
-		add_child(node)
-		parts.append({"node": node, "size": item_bounds(node).size, "value": int(sub.get("chip", 0)),
-			"seed": absi(hash("%s#%d" % [key, parts.size()])) % 1000003, "landed": true,
-			"from": Vector3.ZERO, "from_basis": Basis(), "upright": not sub.has("cell")})
+		parts.append(_add_part(key, sub, parts.size()))
 	var p := {"kind": kind_of(item), "item": item, "foot": foot_of(item), "place": place, "mode": "rest",
-		"t0": _clock, "parts": parts}
+		"t0": _clock, "pace": 1.0, "parts": parts}
 	_pieces[key] = p
 	return p
 
-## Ein Sammelstück fürs Glas übernimmt die liegenden Körper seiner Quellen.
+func _add_part(key: String, sub: Dictionary, nth: int) -> Dictionary:
+	var node := make_piece(sub)
+	add_child(node)
+	return {"node": node, "size": item_bounds(node).size, "value": int(sub.get("chip", 0)),
+		"seed": absi(hash("%s#%d" % [key, nth])) % 1000003, "landed": true,
+		"from": Vector3.ZERO, "from_basis": Basis(), "upright": not sub.has("cell")}
+
+## Ein bisher Verborgenes kommt ab t0 als fertiges Stück aus dem Einlauf.
+func _refill(p: Dictionary, t0: float) -> void:
+	for part: Dictionary in p["parts"]:
+		var node: Node3D = part["node"]
+		node.position = _inlet
+		node.visible = false
+		part["from"] = _inlet
+		part["landed"] = false
+	_enter(p, "scatter", t0)
+
+## Körper verborgener Stücke beginnen flach am Boden und wachsen beim Aufsteigen heran.
+func _from_floor(parts: Array) -> void:
+	for part: Dictionary in parts:
+		var node: Node3D = part["node"]
+		var spot := floor_spot(int(part["seed"]), part["size"], _half)
+		node.transform = Transform3D(Basis(Vector3.UP, spot.z), Vector3(spot.x, PotFloorBody.FLOOR_Y + LiftShaftView.FLOOR_CLEAR, spot.y))
+		node.visible = false
+		part["grow"] = true
+
+## Ein Sammelstück fürs Glas übernimmt die liegenden Körper seiner Quellen; was verborgenen Quellen fehlt, kommt dazu,
+## was über SUM_MAX liegt, vergeht.
 func _gather_parts(key: String, item: Dictionary) -> void:
 	if _pieces.has(key) or not item.has("from"):
 		return
 	var parts: Array = []
+	var missing := false
 	for source: Dictionary in item["from"]:
 		var from := key_of(source)
+		missing = missing or _hidden.has(from)
 		if _pieces.has(from) and not _going(from):
 			_drop_blank(_pieces[from])
 			parts.append_array(_pieces[from]["parts"])
 			_pieces.erase(from)
-	if parts.is_empty():
+	if parts.is_empty() and not missing:
 		return
+	if missing and parts.size() < SUM_MAX:
+		var lying := parts.map(func(part: Dictionary) -> int: return int(part["value"]))
+		var extra: Array = []
+		for sub in _all_parts(item):
+			var at := lying.find(int(sub.get("chip", 0)))
+			if at >= 0:
+				lying.remove_at(at)
+			elif parts.size() + extra.size() < SUM_MAX:
+				extra.append(_add_part(key, sub, extra.size()))
+		_from_floor(extra)
+		parts.append_array(extra)
 	parts.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["value"]) > int(b["value"]))
-	_pieces[key] = {"kind": kind_of(item), "item": item, "foot": foot_of(item), "place": "heap", "mode": "rest",
-		"t0": _clock, "parts": parts}
+	var p := {"kind": kind_of(item), "item": item, "foot": foot_of(item), "place": "heap", "mode": "rest",
+		"t0": _clock, "pace": 1.0, "parts": parts}
+	if parts.size() > SUM_MAX:
+		var spare := p.duplicate()
+		spare["parts"] = parts.slice(SUM_MAX)
+		p["parts"] = parts.slice(0, SUM_MAX)
+		_pieces[key + "#"] = spare
+		_start(spare, "take", _clock)
+	_pieces[key] = p
 
 ## Wo Körper i eines Stücks liegen soll (lokal): im gerechneten Haufen oder auf dem Glas.
 func _goal(key: String, i: int) -> Transform3D:
@@ -998,11 +1150,11 @@ func _write(delta := 0.0) -> void:
 	for key: String in _pieces:
 		var p: Dictionary = _pieces[key]
 		if p.has("blank"):
-			_write_blank(p, _clock - float(p["t0"]))
+			_write_blank(p, _age(p))
 			continue
 		var parts: Array = p["parts"]
 		for i in parts.size():
-			_write_part(key, p, i, parts[i], _clock - float(p["t0"]), share)
+			_write_part(key, p, i, parts[i], _age(p), share)
 	_write_glow()
 
 func _write_part(key: String, p: Dictionary, i: int, part: Dictionary, t: float, share: float) -> void:
@@ -1010,6 +1162,9 @@ func _write_part(key: String, p: Dictionary, i: int, part: Dictionary, t: float,
 	var from: Vector3 = part["from"]
 	match String(p["mode"]):
 		"scatter":
+			if t < 0.0:
+				node.visible = false
+				return
 			if not part.has("goal"):
 				part["goal"] = _release(part) if _live() else _goal(key, i)
 			var goal: Transform3D = part["goal"]
@@ -1028,12 +1183,13 @@ func _write_part(key: String, p: Dictionary, i: int, part: Dictionary, t: float,
 			var goal := _goal(key, i)
 			if t < 0.0:
 				node.position = from
+				node.visible = not part.has("grow")
 				return
 			var u := _ease(clampf(t / RISE_TIME, 0.0, 1.0))
 			node.visible = true
 			node.position = from.lerp(goal.origin, u) + Vector3.UP * RISE_HUMP * 4.0 * u * (1.0 - u)
 			node.basis = (part["from_basis"] as Basis).slerp(goal.basis, u)
-			node.scale = Vector3.ONE
+			node.scale = Vector3.ONE * (maxf(_ease(u * 3.0), 0.001) if part.has("grow") else 1.0)
 		"take":
 			var u := _ease(clampf(t / TAKE_TIME, 0.0, 1.0))
 			node.position = from + Vector3.UP * u
@@ -1228,15 +1384,24 @@ func _solid(size: Vector3, at: Transform3D) -> void:
 	node.transform = at
 	_basin.add_child(node)
 
-## Das Licht im Einlauf, bevor ein Stück herausfliegt.
+## Das Licht im Einlauf, bevor ein Stück herausfliegt. Brennt es noch, hält es seine Helligkeit und schwillt von dort neu.
+func _light_inlet(t0: float) -> void:
+	var u := _glow_share()
+	_glow_pace = pace
+	_glow_t0 = t0 - (minf(u, 1.0 - u) * _glow_span() if u > 0.0 and u < 1.0 else 0.0)
+
+func _glow_span() -> float:
+	return (GLOW_TIME + FLIGHT_TIME * 0.6) * _glow_pace
+
+func _glow_share() -> float:
+	return (_clock - _glow_t0) / _glow_span()
+
 func _write_glow() -> void:
 	if _glow == null:
 		return
-	var t := _clock - _glow_t0
-	var on := t >= 0.0 and t < GLOW_TIME + FLIGHT_TIME * 0.6
-	_glow.visible = on
-	if on:
-		var u := t / (GLOW_TIME + FLIGHT_TIME * 0.6)
+	var u := _glow_share()
+	_glow.visible = u >= 0.0 and u < 1.0
+	if _glow.visible:
 		_glow.position = _inlet + Vector3(-GLOW_RADIUS * 0.6, 0.0, 0.0)
 		_glow.scale = Vector3.ONE * maxf(sin(PI * u), 0.001)
 

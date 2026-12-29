@@ -216,8 +216,8 @@ func test_the_bar_incomes_name_their_charm():
 	var paid := CharmEffects.bar_income_entries(ids, 2, 1)
 	assert_eq(paid.map(func(e: Dictionary) -> int: return e["charm_index"]), [0, 2, 3])
 	assert_eq(int(paid[0]["amount"]), CharmEffects.JACKPOT_BELL_MONEY)
-	assert_eq(int(paid[1]["amount"]), 2 * CharmEffects.HIGH_FLYER_PER_SECTION)
-	assert_eq(CharmEffects.bar_income_entries(ids, 1, 0).size(), 1, "ohne vollen Balken schweigt die Glocke")
+	assert_eq(int(paid[1]["amount"]), 2 * CharmEffects.HIGH_FLYER_PER_LEVEL)
+	assert_eq(CharmEffects.bar_income_entries(ids, 1, 0).size(), 1, "ohne legendäres Stück schweigt die Glocke")
 	assert_true(CharmEffects.bar_income_entries(ids, 0, 0).is_empty())
 
 # --- Quarz: Auslösungen der Seite ------------------------------------------------

@@ -1,7 +1,7 @@
 class_name StageRewards
 extends RefCounted
 ## Würfelt, was eine Etappe auslegt und zahlt: die Arten der Mitte zu Beginn eines Durchgangs, Seltenheit und Inhalt
-## erst, wenn der Abschnitt voll ist, dazu die nächsten Regeln der Balken. Stücke haben die Form von PotPrize.
+## erst, wenn der Abschnitt voll ist, dazu die Regel jedes Bosses. Stücke haben die Form von PotPrize.
 
 ## Der letzte Abschnitt eines Durchgangs ist der große: so viele Stücke seiner Art, ab selten, Module in Stufe II. [U]
 const BIG_COUNT := 2
@@ -19,34 +19,34 @@ const CHARM_TIERS := {Charm.RARITY_COMMON: Pack.RARITY_COMMON, Charm.RARITY_UNCO
 	Charm.RARITY_RARE: Pack.RARITY_RARE, Charm.RARITY_EPIC: Pack.RARITY_EPIC,
 	Charm.RARITY_LEGENDARY: Pack.RARITY_LEGENDARY}
 
-const RULE_OPTIONS := 2
+## Gruppe BLOCK (nur fünf zählende Hände) kommt erst ab diesem Boss.
+const BLOCK_RULES_FROM := 2
 ## Biß: so viele aller Seiten des Vorrats muß eine Augen-Regel mindestens und höchstens treffen. [U]
 const BITE_MIN := 0.25
 const BITE_MAX := 0.75
 
-## Die Etappe ohne Regeln am Beginn; Arten und nächste Regeln jedes Balkens liegen schon aus.
-static func roll_stage(run: GameRun, goal: int, quota: int, rng: RandomNumberGenerator = null) -> Stage:
-	var stage := Stage.new(goal, quota)
-	stage.set_kinds(roll_kinds(run, stage, rng))
-	for i in Stage.BAR_COUNT:
-		stage.deal_rules(i, roll_rules(run, stage, i, rng))
-	return stage
-
 # --- Stücke --------------------------------------------------------------------------
 
-## Die Arten des laufenden Durchgangs der Mitte, je Abschnitt {kind, big, count}: nach Gewicht, Wiederholungen
-## erlaubt, nur solche mit Platz. Was ein Abschnitt ankündigt, nimmt den späteren den Platz.
-static func roll_kinds(run: GameRun, stage: Stage, rng: RandomNumberGenerator = null) -> Array[Dictionary]:
-	var room := PotPrize.room_of(run)
+## Die Arten des sichtbaren Durchgangs der Mitte, je Abschnitt {kind, big, count, bonus}: nach Gewicht, Wiederholungen
+## erlaubt, nur solche mit Platz. Was ein Abschnitt ankündigt, nimmt den späteren den Platz; room trägt das über mehrere
+## Durchgänge derselben Hand.
+static func roll_kinds(run: GameRun, stage: Stage, rng: RandomNumberGenerator = null, room := {}) -> Array[Dictionary]:
+	if room.is_empty():
+		room = PotPrize.room_of(run)
 	var sections := int(stage.bars[Stage.CENTER]["sections"])
 	var out: Array[Dictionary] = []
 	for k in sections:
 		var big := k == sections - 1
-		var slot := {"kind": _pick_kind(room, rng), "big": big, "count": BIG_COUNT if big else 1}
+		var slot := {"kind": _pick_kind(room, rng), "big": big, "count": BIG_COUNT if big else 1, "bonus": 0}
 		out.append(slot)
-		if not big:
-			_earn(slot["kind"], false, 0.0, room, rng)
+		reserve(room, slot, rng)
 	return out
+
+## Hält Platz für alles frei, was dieser Abschnitt ankündigt.
+static func reserve(room: Dictionary, slot: Dictionary, rng: RandomNumberGenerator = null) -> void:
+	if String(slot.get("kind", "")) in [PotPrize.ITEM_PART, PotPrize.ITEM_SOUL, PotPrize.ITEM_ENERGY]:
+		for n in Stage.pieces_of(slot):
+			_earn(slot["kind"], slot["big"], 0.0, room, rng)
 
 static func _pick_kind(room: Dictionary, rng: RandomNumberGenerator) -> String:
 	var open := KIND_WEIGHTS.keys().filter(func(kind: String) -> bool: return kind_open(kind, room))
@@ -60,8 +60,14 @@ static func _pick_kind(room: Dictionary, rng: RandomNumberGenerator) -> String:
 			return kind
 	return PotPrize.ITEM_STAMP
 
-## Hat diese Art gerade überhaupt Platz? Stempel und Chips immer.
+## Hat diese Art gerade überhaupt Platz? Stempel und Chips immer. Ein Platz schrumpft nur: zu bleibt zu.
 static func kind_open(kind: String, room: Dictionary) -> bool:
+	var closed: Dictionary = room.get_or_add("closed", {})
+	if not closed.has(kind) and not _has_room(kind, room):
+		closed[kind] = true
+	return not closed.has(kind)
+
+static func _has_room(kind: String, room: Dictionary) -> bool:
 	match kind:
 		PotPrize.ITEM_PART:
 			return Pack.RARITIES.any(func(tier: int) -> bool: return not _parts_for(tier, 1, room, true).is_empty())
@@ -71,21 +77,18 @@ static func kind_open(kind: String, room: Dictionary) -> bool:
 			return int(room["energy"]) != 0
 	return true
 
-## Was ein voller Abschnitt zahlt: [{item, extra (ein Doppel der Menge)}], je Grundstück erst es selbst, dann seine
-## Doppel; jedes Stück würfelt für sich, mit den Chancen von stage. Ein leerer Platz zahlt nichts.
-static func roll_pieces(run: GameRun, stage: Stage, slot: Dictionary, rng: RandomNumberGenerator = null) -> Array[Dictionary]:
+## Was ein voller Abschnitt zahlt: [{item, extra (aus der Menge)}], erst die Grundstücke, dann die aus der Menge; jedes
+## würfelt für sich, mit der Aufstiegschance von stage. Ein leerer Platz zahlt nichts. room läuft über alle Abschnitte mit.
+static func roll_pieces(run: GameRun, stage: Stage, slot: Dictionary, rng: RandomNumberGenerator = null, room := {}) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	if slot.is_empty():
 		return out
-	var room := PotPrize.room_of(run)
-	for k in int(slot["count"]):
-		for n in _copies(stage.amount_chance(), rng):
-			out.append({"item": _earn(String(slot["kind"]), bool(slot["big"]), stage.rise_chance(), room, rng), "extra": n > 0})
+	if room.is_empty():
+		room = PotPrize.room_of(run)
+	for n in Stage.pieces_of(slot):
+		out.append({"item": _earn(String(slot["kind"]), bool(slot["big"]), stage.rise_chance(), room, rng),
+			"extra": n >= int(slot["count"])})
 	return out
-
-static func _copies(chance: float, rng: RandomNumberGenerator) -> int:
-	var sure := floori(chance + PotPrize.EPS)
-	return 1 + sure + int(_hits(chance - sure, rng))
 
 ## Die Treppe der Seltenheit: jeder Wurf unter p steigt eine Stufe, bis legendär (Stage.odds_at nennt die Anteile).
 static func roll_tier(p: float, from: int, rng: RandomNumberGenerator = null) -> int:
@@ -176,7 +179,7 @@ static func _parts_for(tier: int, level: int, room: Dictionary, fits: bool) -> A
 
 static func _charms_of(tier: int, room: Dictionary) -> Array[Charm]:
 	var out: Array[Charm] = []
-	for charm: Charm in room["charm_pool"]:
+	for charm: Charm in PotPrize.charm_pool(room):
 		if int(CHARM_TIERS.get(charm.rarity, 0)) == tier and not (room["charms"] as Array[String]).has(charm.id):
 			out.append(charm)
 	return out
@@ -206,56 +209,37 @@ static func _hits(chance: float, rng: RandomNumberGenerator) -> bool:
 
 # --- Regeln ------------------------------------------------------------------------------
 
-## Was auf den laufenden Durchgang von Balken i folgt: zwei verschiedene Regeln zur Wahl; aus
-## Gruppen, die der Balken nicht hat, erst danach eine vorhandene in schärferer Stufe. Leer = es gibt keine mehr.
-static func roll_rules(run: GameRun, stage: Stage, i: int, rng: RandomNumberGenerator = null) -> Array[BarRule]:
-	var rules: Array = stage.bars[i]["rules"]
-	var held := rules.map(func(rule: BarRule) -> String: return rule.group)
+## Die Regel des Bosses Nummer boss (1..): eine, die noch nicht dran war, erst wenn alle dran waren wieder eine alte, nie
+## zweimal hintereinander. null = keine beißt.
+static func roll_boss_rule(run: GameRun, boss: int, rng: RandomNumberGenerator = null) -> BarRule:
 	var sight := _sight(run)
-	# Das Ziel darf nie am Einsatz eines Blocks scheitern: gilt die Regel vor ihm, fehlt die Gruppe BLOCK.
-	var keeps_blocks := i == Stage.CENTER and int(stage.bars[i]["runs"]) + 1 < stage.quota
-	var open := {}
-	for group in BarRule.GROUPS:
-		if held.has(group) or (keeps_blocks and group == BarRule.GROUP_BLOCK):
-			continue
-		var offers: Array[BarRule] = []
-		for id in BarRule.ids_of(group):
-			var rule := _first_biting(BarRule.make(id), rules, sight)
-			if rule != null:
-				offers.append(rule)
-		if not offers.is_empty():
-			open[group] = offers
-	var out: Array[BarRule] = []
-	var fresh: Array = open.keys()
-	while out.size() < RULE_OPTIONS and not open.is_empty():
-		if fresh.is_empty():
-			fresh = open.keys()
-		var group: String = fresh.pop_at(_index(fresh.size(), rng))
-		var offers: Array[BarRule] = open[group]
-		out.append(offers.pop_at(_index(offers.size(), rng)))
-		if offers.is_empty():
-			open.erase(group)
-	var sharper: Array[BarRule] = []
-	for rule: BarRule in rules:
-		if rule.can_tighten() and _bites(rule.tightened(), rules, sight):
-			sharper.append(rule.tightened())
-	while out.size() < RULE_OPTIONS and not sharper.is_empty():
-		out.append(sharper.pop_at(_index(sharper.size(), rng)))
-	return out
+	var open: Array[BarRule] = []
+	for id in BarRule.ids():
+		var rule := _biting(id, boss - 1, sight)
+		if rule != null and (boss >= BLOCK_RULES_FROM or rule.group != BarRule.GROUP_BLOCK):
+			open.append(rule)
+	var fresh := open.filter(func(rule: BarRule) -> bool: return not run.boss_rules_seen.has(rule.id))
+	if fresh.is_empty():
+		fresh = open.filter(func(rule: BarRule) -> bool: return rule.id != run.boss_rules_seen.back())
+	if fresh.is_empty():
+		fresh = open
+	return fresh[_index(fresh.size(), rng)] if not fresh.is_empty() else null
 
-## Die mildeste Stufe, die etwas kostet (null = keine).
-static func _first_biting(rule: BarRule, rules: Array, sight: Dictionary) -> BarRule:
-	while not _bites(rule, rules, sight):
-		if not rule.can_tighten():
-			return null
-		rule = rule.tightened()
-	return rule
+## Die Regel in dieser Stufe, sonst in der nächsten passenden: erst schärfer, dann milder (null = keine).
+static func _biting(id: String, step: int, sight: Dictionary) -> BarRule:
+	var last := BarRule.step_count(id) - 1
+	var wanted := clampi(step, 0, last)
+	for at: int in range(wanted, last + 1) + range(wanted - 1, -1, -1):
+		var rule := BarRule.make(id, at)
+		if _bites(rule, sight):
+			return rule
+	return null
 
-## Was der Filter vom Vorrat sieht: je Block, der noch spielt, die gezeigten Augen seiner Würfel.
+## Was der Filter vom Vorrat sieht: je Block die gezeigten Augen seiner Würfel. Vor dem Boss spielt jeder.
 static func _sight(run: GameRun) -> Dictionary:
 	var charm_ids := run.charm_ids()
 	var faces: Array = []
-	var blocks: Array[Dictionary] = []
+	var blocks: Array[Array] = []
 	for k in run.block_count():
 		var dice: Array = []
 		for die in run.block_dice(k):
@@ -266,12 +250,12 @@ static func _sight(run: GameRun) -> Dictionary:
 				{DiceScoring.CTX_ESSENCES: souls} if die.essence_id != "" else {})
 			faces.append(shown)
 			dice.append({"faces": shown, "wild": EssenceEffects.is_wild(die.essence_id)})
-		if run.uses_left(k) > 0:
-			blocks.append({"dice": dice, "fresh": run.is_first_use(k)})
+		if not dice.is_empty():
+			blocks.append(dice)
 	return {"faces": faces, "blocks": blocks, "usual": run.usual_combos()}
 
-## Biß-Filter: die Regel kostet etwas, und mit allen Regeln des Balkens kann noch ein Block werten.
-static func _bites(rule: BarRule, rules: Array, sight: Dictionary) -> bool:
+## Biß-Filter: die Regel kostet etwas, und unter ihr kann noch ein Block werten.
+static func _bites(rule: BarRule, sight: Dictionary) -> bool:
 	if rule.group == BarRule.GROUP_PIPS:
 		var ctx := Stage.ctx_of([rule])
 		var hit := 0
@@ -281,29 +265,16 @@ static func _bites(rule: BarRule, rules: Array, sight: Dictionary) -> bool:
 			hit += shown.size() - DiceScoring.legal_indices(shown, ctx).size()
 		if hit < BITE_MIN * total or hit > BITE_MAX * total:
 			return false
-	var all: Array = rules.filter(func(held: BarRule) -> bool: return held.id != rule.id)
-	all.append(rule)
-	for block: Dictionary in sight["blocks"]:
-		if _block_can_score(block, all, sight["usual"]):
-			return true
-	return false
+	return (sight["blocks"] as Array).any(func(dice: Array) -> bool: return _block_can_score(dice, rule, sight["usual"]))
 
-static func _block_can_score(block: Dictionary, rules: Array, usual: Array[String]) -> bool:
-	var most := DieNet.LINE.size()
-	for rule: BarRule in rules:
-		match rule.id:
-			BarRule.NARROW:
-				most = rule.value()
-			BarRule.FULL_COUNT:
-				if (block["dice"] as Array).size() < rule.value():
-					return false
-			BarRule.FRESH:
-				if not block["fresh"]:
-					return false
-	var ctx := Stage.ctx_of(rules, usual)
+static func _block_can_score(dice: Array, rule: BarRule, usual: Array[String]) -> bool:
+	if rule.id == BarRule.FULL_COUNT and dice.size() < rule.value():
+		return false
+	var most := rule.value() if rule.id == BarRule.NARROW else DieNet.LINE.size()
+	var ctx := Stage.ctx_of([rule], usual)
 	# Je Würfel die Kombinationsziffern, die er noch zeigen darf.
 	var digits: Array[Dictionary] = []
-	for die: Dictionary in block["dice"]:
+	for die: Dictionary in dice:
 		var own := {}
 		for f in DiceScoring.legal_indices(die["faces"], ctx):
 			own[DiceScoring._digit(die["faces"][f])] = true

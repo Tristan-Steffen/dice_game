@@ -29,7 +29,6 @@ static func room_of(run: GameRun) -> Dictionary:
 	var parts := {}
 	var projectors := -1
 	var energy := -1
-	var pool := GameRun.unparked(Charm.offerable(Charm.all(), [] as Array[String]))
 	if run != null:
 		souls = run.owned_essence_ids()
 		for charm in run.owned_charms:
@@ -37,7 +36,6 @@ static func room_of(run: GameRun) -> Dictionary:
 		parts = run.part_room()
 		projectors = maxi(0, run.charm_capacity() - run.owned_charms.size())
 		energy = maxi(0, run.energy_cap() - run.energy)
-		pool = run.offerable_charms()
 		var held: Array[Dictionary] = run.pot.loot.duplicate()
 		for bet in run.active_side_bets:
 			for item: Dictionary in [bet.prize, bet.stake_item]:
@@ -54,8 +52,16 @@ static func room_of(run: GameRun) -> Dictionary:
 					souls.append((item["pack"] as Pack).essence_id)
 				ITEM_ENERGY:
 					energy = maxi(0, energy - int(item["amount"]))
-	return {"parts": parts, "projectors": projectors, "souls": souls, "charms": charms, "charm_pool": pool,
+	return {"parts": parts, "projectors": projectors, "souls": souls, "charms": charms, "run": run,
 		"energy": energy}
+
+## Welche Charms es für diesen Platz überhaupt gibt; erst auf Nachfrage gerechnet, denn der Katalog ist teuer.
+static func charm_pool(room: Dictionary) -> Array[Charm]:
+	if not room.has("charm_pool"):
+		var run: GameRun = room["run"]
+		room["charm_pool"] = run.offerable_charms() if run != null \
+			else GameRun.unparked(Charm.offerable(Charm.all(), [] as Array[String]))
+	return room["charm_pool"]
 
 ## Chips bzw. Energie einer Stufe; serial macht gleiche Stücke unterscheidbar.
 static func money_piece(tier: int) -> Dictionary:

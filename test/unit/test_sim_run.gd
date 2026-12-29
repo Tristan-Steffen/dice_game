@@ -26,8 +26,8 @@ func test_a_seeded_run_plays_the_same_twice() -> void:
 func test_the_greedy_bot_fills_the_centre() -> void:
 	var line := _play(BotGierig.new(), 3, 1)
 	var stage: Dictionary = line["rounds"][0]
-	assert_gt(int(stage["stages"]), 0, "ein voller Durchgang")
-	assert_gt(int(stage["centre_runs"]), 0)
+	assert_gt(int(stage["level"]), 0)
+	assert_eq(int(stage["centre_runs"]), int(stage["level"]))
 	assert_gt(int(stage["dep"].get("loot", 0)), 0, "die Mitte zahlt Beute")
 	assert_false(line["score_share"].is_empty())
 

@@ -38,26 +38,27 @@ func test_priced_fumbles_reset_with_the_stage_won() -> void:
 
 # --- Charms ------------------------------------------------------------------------
 
-func test_gallows_reprieve_lowers_the_open_goals() -> void:
+func test_gallows_reprieve_lowers_the_visible_costs() -> void:
 	run.owned_charms.append(Charm.gallows_reprieve())
 	Drive.begin(run, 1000)
 	_fumble(2)
-	assert_eq(int(run.stage.bars[Stage.CENTER]["goal"]), 810, "1000 → 900 → 810")
-	assert_eq(int(run.stage.bars[Stage.AMOUNT]["goal"]), 540, "667 → 600 → 540")
-	assert_eq(run.stage.goal, 1000, "das Maß eines Abschnitts bleibt")
-	Drive.assign(run, Stage.CENTER, 250.0)
-	assert_eq(int(run.stage.bars[Stage.CENTER]["filled"]), 0)
-	run.stage.set_kinds([{"kind": PotPrize.ITEM_MONEY, "big": false, "count": 1}, {}, {}] as Array[Dictionary])
+	for bar in run.stage.bars:
+		assert_eq(float(bar["goal"]), 810.0, "1000 → 900 → 810")
+	Drive.assign(run, Stage.CENTER, 350.0)
+	run.stage.set_kinds([{"kind": PotPrize.ITEM_MONEY, "big": false, "count": 1, "bonus": 0}, {}] as Array[Dictionary])
 	var r: Dictionary = {}
 	while (r.get("eased", []) as Array).is_empty() and run.stage_fumbles < 9:
 		r = run.book_fumble(false)  # der nächste Fumble nähme das Stück wieder
-	assert_eq(int(run.stage.bars[Stage.CENTER]["filled"]), 1, "ein sinkendes Ziel kann einen Abschnitt füllen")
+	assert_eq(int(run.stage.bars[Stage.CENTER]["filled"]), 1, "sinkende Kosten können einen Abschnitt füllen")
 	assert_eq(run.pot.loot.size(), 1)
+	assert_eq([r["eased"][0]["completed"], r["eased"][0]["steps"].size()], [false, 1])
 
-func test_the_reprieve_can_reach_the_goal_with_the_last_hand() -> void:
+func test_the_reprieve_can_beat_the_boss_with_the_last_hand() -> void:
 	run.owned_charms.append(Charm.gallows_reprieve())
+	Drive.skip_to(run, 3)
 	Drive.begin(run)
-	run.stage.set_kinds([{}, {}, {"kind": PotPrize.ITEM_STAMP, "big": true, "count": 2}] as Array[Dictionary])
+	Drive.fill_center(run, 9)
+	run.stage.set_kinds([{}, {}, {}, {}, {"kind": PotPrize.ITEM_STAMP, "big": true, "count": 2, "bonus": 1}] as Array[Dictionary])
 	run.stage.assign(Stage.CENTER, float(run.stage.bars[Stage.CENTER]["goal"]) - 1.0)
 	run.block_uses.fill(0)
 	run.block_uses[0] = 1
@@ -65,15 +66,8 @@ func test_the_reprieve_can_reach_the_goal_with_the_last_hand() -> void:
 	var r := run.book_fumble(false)
 	assert_true(r["eased"][0]["secures"])
 	assert_eq(String(r["lost"]), "")
-	assert_eq([int(r["win"]["runs"]), (r["win"]["loot"] as Array).size()], [1, 2], "die Beute steht vor dem Sieg im Topf")
-
-func test_the_reprieve_waits_for_the_choice_of_a_full_side() -> void:
-	run.owned_charms.append(Charm.gallows_reprieve())
-	run.begin_stage()
-	run.stage.assign(Stage.AMOUNT, float(run.stage.bars[Stage.AMOUNT]["goal"]) - 1.0)
-	_fumble()
-	assert_eq(run.rule_choice(), Stage.AMOUNT)
-	assert_not_null(run.choose_rule(Stage.AMOUNT, 0))
+	assert_eq([int(r["win"]["level"]), (r["win"]["loot"] as Array).size()], [10, 3], "die Beute steht vor dem Sieg im Topf")
+	assert_gt(float(run.stage.bars[Stage.CENTER]["points"]), 0.0, "der Rest läuft weiter")
 
 func test_black_cat_discounts_two_percent_per_fumble_capped() -> void:
 	run.owned_charms.append(Charm.black_cat())

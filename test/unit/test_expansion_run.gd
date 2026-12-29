@@ -368,7 +368,7 @@ func test_loop_counter_fires_the_whole_hand_on_a_hot_swap() -> void:
 
 # --- Ein ganzer Lauf ---
 
-func test_a_whole_run_of_six_stages() -> void:
+func test_a_whole_run_of_nine_stages() -> void:
 	seed(31)
 	_fixed_pool(600)
 	for n in GameRun.STAGE_COUNT:
@@ -381,11 +381,8 @@ func test_a_whole_run_of_six_stages() -> void:
 		var guard := 0
 		while not engine.stage_over() and guard < 40:
 			guard += 1
-			if engine.finish_stage():
+			if run.stage.boss and engine.finish_stage():
 				break
-			if run.rule_choice() >= 0:
-				engine.choose_rule(run.rule_choice(), 0)
-			run.stage.bars[Stage.CENTER]["rules"] = [] as Array[BarRule]
 			_hand(Stage.CENTER)
 		var finished := engine.finish()
 		assert_true(finished.get("won", false), "Etappe %d geschafft" % (n + 1))

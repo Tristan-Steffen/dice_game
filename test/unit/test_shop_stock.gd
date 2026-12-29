@@ -87,7 +87,7 @@ func test_a_won_stage_restocks_sold_drawers_free() -> void:
 	run.secret_stock[0][GameRun.OFFER_SOLD] = true
 	var energy := run.energy
 	Drive.win(run)
-	assert_eq(run.energy, energy, "gratis")
+	assert_eq(run.energy, energy + int(run.last_win["energy"]), "gratis")
 	assert_false(bool(run.secret_stock[0][GameRun.OFFER_SOLD]), "verkauftes Fach neu bestückt")
 	assert_same(run.secret_stock[1], kept, "unverkauftes behält seine Ware")
 

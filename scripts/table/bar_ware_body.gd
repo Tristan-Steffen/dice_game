@@ -1,7 +1,7 @@
 class_name BarWareBody
 extends Node3D
-## Die WANNE unter den Abschnitten des mittleren Balkens: ein verglaster Schacht im Tisch, je Abschnitt ein ROHLING
-## (LootBlank) auf seiner Bühne, im letzten zwei. Verdientes rutscht vorn (Welt −X) unter den Tisch zur Grube.
+## Die WANNE unter den Abschnitten des mittleren Balkens: ein verglaster Schacht im Tisch, je Abschnitt eine Bühne
+## mit seinen ROHLINGEN (LootBlank), höchstens MAX_SHOWN. Verdientes rutscht vorn (Welt −X) unter den Tisch zur Grube.
 ## Lokal: Ursprung = Mitte der Öffnung auf der Tischfläche, +X Bild-oben, +Z Bild-rechts. Nichts ragt darüber.
 
 const AIR := 0.12
@@ -13,12 +13,14 @@ const FIN := 0.05
 const FIN_H := 0.5
 const PLATE_H := 0.08
 const LEAN_MAX := 1.2
+## Mehr Rohlinge zeigt eine Zelle nicht; wie viele Stücke es sind, sagt der Balken.
+const MAX_SHOWN := 3
 
 const RISE_TIME := 0.55
 const RISE_STAGGER := 0.09
 const SINK_TIME := 0.35
 const SLIDE_TIME := 0.36
-## Vom Ende der Rutsche bis zum Einlauf der Grube, und so viel später folgt das zweite Stück.
+## Vom Ende der Rutsche bis zum Einlauf der Grube, und so viel später folgt jedes weitere Stück.
 const UNDER_TIME := 0.14
 const PAIR_GAP := 0.1
 
@@ -30,10 +32,13 @@ const LIGHT_COLOR := Color(0.55, 0.72, 0.95)
 
 var half := Vector2.ZERO
 var depth := 0.0
+## Tempo der Fahrten, die ab jetzt beginnen (1 = normal, kleiner = schneller).
+var pace := 1.0
 var _clock := 0.0
 var _open := false
 var _cells: Array[Rect2] = []
-## Je Abschnitt {} oder {key, kind, count, mode ("rest"|"rise"|"send"|"sent"), t0, plate: {node, home}, blanks: [{node, home}]}.
+## Je Abschnitt {} oder {key, kind, count, mode ("rest"|"rise"|"send"|"sent"), t0, pace, size, plate, blanks: Array};
+## Bühne und Rohling sind {node, home, t0, span (sein Aufstieg), drop (Tiefe beim Abruf), from, moved (Weg zum neuen Platz)}.
 var _wares: Array[Dictionary] = []
 ## Was ohne send ging, versinkt.
 var _sinking: Array[Dictionary] = []
@@ -70,11 +75,16 @@ static func depth_for(wide: float) -> float:
 	var deep := 0.0
 	for kind: String in [PotPrize.ITEM_STAMP, PotPrize.ITEM_SOUL, PotPrize.ITEM_PART, PotPrize.ITEM_MONEY, PotPrize.ITEM_ENERGY]:
 		var size := LootBlank.size_of(kind)
-		if kind == PotPrize.ITEM_STAMP or kind == PotPrize.ITEM_SOUL:
-			deep = maxf(deep, size.x * sin(lean_for(size, wide - AIR * 2.0)) + size.y * 2.0)
-		else:
-			deep = maxf(deep, size.y * 2.0)
+		var lean := lean_for(size, wide - AIR * 2.0) if _leans(kind) else 0.0
+		deep = maxf(deep, size.x * sin(lean) + size.y * cos(lean) + float(MAX_SHOWN - 1) * _layer(size.y, lean))
 	return GLASS_GAP + deep + 0.3
+
+static func _leans(kind: String) -> bool:
+	return kind == PotPrize.ITEM_STAMP or kind == PotPrize.ITEM_SOUL
+
+## So viel tiefer liegt das nächste Stück eines Stapels: senkrecht, damit Gelehntes in seiner Zelle bleibt.
+static func _layer(thick: float, lean: float) -> float:
+	return thick * 1.04 / cos(lean)
 
 ## Die Lagen der count Rohlinge einer Zelle (lokal zu ihrer Mitte), die oberste zuerst.
 static func poses(kind: String, count: int, cell: Vector2) -> Array[Transform3D]:
@@ -83,7 +93,7 @@ static func poses(kind: String, count: int, cell: Vector2) -> Array[Transform3D]
 	var turn := Basis()
 	var lean := 0.0
 	var span := size
-	if kind == PotPrize.ITEM_STAMP or kind == PotPrize.ITEM_SOUL:
+	if _leans(kind):
 		lean = lean_for(size, room)
 		turn = Basis(Vector3.BACK, lean)
 	elif size.x > room:
@@ -94,30 +104,31 @@ static func poses(kind: String, count: int, cell: Vector2) -> Array[Transform3D]
 	var shift := Vector2.ZERO
 	var stacked := false
 	if count > 1:
-		shift.y = clampf(cell.y - AIR - span.z, 0.0, span.z * 1.06)
+		shift.y = clampf((cell.y - AIR - span.z) / float(count - 1), 0.0, span.z * 1.06)
 		if shift.y < span.z:
-			# Zu schmal nebeneinander: runde Stapel weichen in die Tiefe aus, alles andere liegt übereinander.
+			# Zu schmal nebeneinander: Flaches weicht im Zickzack in die Tiefe aus, was dann noch überlappt, liegt übereinander.
 			shift.x = clampf(room - deep, 0.0, deep) if lean <= 0.0 else 0.0
 			var apart := shift.length() if kind == PotPrize.ITEM_MONEY else maxf(shift.x / deep, shift.y / span.z) * span.z
+			if count > 2:
+				apart = minf(apart, shift.y * 2.0)
 			stacked = apart < span.z * 0.94
 	for i in count:
-		var side := float(i) - float(count - 1) * 0.5
-		var at := Vector3(shift.x * side, 0.0, shift.y * side)
+		var at := Vector3(shift.x * (0.5 - float(i % 2)), 0.0, shift.y * (float(i) - float(count - 1) * 0.5))
 		# Bodenmitte so, daß die höchste Kante GLASS_GAP unter der Fläche liegt und die Hülle mittig in der Zelle.
 		at += Vector3(span.y * sin(lean) * 0.5, -GLASS_GAP - span.y * cos(lean) - span.x * sin(lean) * 0.5, 0.0)
 		if stacked:
-			at -= turn.y * span.y * float(i) * 1.04
+			at.y -= _layer(span.y, lean) * float(i)
 		out.append(Transform3D(turn, at))
 	return out
 
 ## Zeit vom Abruf, bis das erste Stück am Einlauf der Grube ist.
-static func send_time() -> float:
-	return SLIDE_TIME + UNDER_TIME
+static func send_time(with_pace := 1.0) -> float:
+	return (SLIDE_TIME + UNDER_TIME) * with_pace
 
 # --- Schreiber -------------------------------------------------------------------------------------
 
 ## state: {open, cells: Array[Rect2] (Welt wie setup), wares: [{key, kind, count}] ({} = leere Stelle)}. Neues steigt von
-## unten auf, Fortes versinkt; was send holte, bleibt fort, solange sein key noch dasteht.
+## unten auf, Fortes versinkt; ändert sich bei gleichem key nur count, kommen Rohlinge dazu oder gehen; was send holte, bleibt fort, solange sein key noch dasteht.
 func seat(state: Dictionary, hard := false) -> void:
 	var open := bool(state.get("open", false))
 	var cells: Array = state.get("cells", [])
@@ -149,19 +160,21 @@ func seat(state: Dictionary, hard := false) -> void:
 		var next: Dictionary = wares[k] if k < wares.size() and k < _cells.size() else {}
 		var old := _wares[k]
 		if not old.is_empty() and not next.is_empty() and old["key"] == next["key"]:
+			var grown := _recount(old, next, k, _clock + RISE_STAGGER * pace * float(fresh))
+			if grown:
+				fresh += 1
 			if moved:
 				_place(old, k)
+				for piece: Dictionary in _pieces_of(old):
+					piece.erase("from")
 			continue
 		if not old.is_empty():
-			if String(old["mode"]) in ["send", "sent"]:
-				_sinking.append(old)
-			else:
-				old["mode"] = "sink"
-				old["t0"] = _clock
-				_sinking.append(old)
+			if not String(old["mode"]) in ["send", "sent"]:
+				_leave(old, "sink")
+			_sinking.append(old)
 		_wares[k] = {}
 		if not next.is_empty():
-			_wares[k] = _make(next, k, _clock + RISE_STAGGER * float(fresh))
+			_wares[k] = _make(next, k, _clock + RISE_STAGGER * pace * float(fresh))
 			fresh += 1
 	_wares.resize(mini(wares.size(), _cells.size()))
 	if hard:
@@ -174,10 +187,17 @@ func seat(state: Dictionary, hard := false) -> void:
 func send(k: int) -> float:
 	if not _open or k < 0 or k >= _wares.size() or _wares[k].is_empty() or String(_wares[k]["mode"]) in ["send", "sent"]:
 		return 0.0
-	_wares[k]["mode"] = "send"
-	_wares[k]["t0"] = _clock
+	_leave(_wares[k], "send")
 	set_process(true)
-	return send_time()
+	return send_time(pace)
+
+## Die Ware geht, aus jeder Tiefe ihres Aufstiegs.
+func _leave(ware: Dictionary, mode: String) -> void:
+	for piece: Dictionary in _pieces_of(ware):
+		piece["drop"] = _drop_of(ware, piece)
+	ware["mode"] = mode
+	ware["t0"] = _clock
+	ware["pace"] = pace
 
 ## Der harte Weg: Steigendes steht, Rutschendes und Sinkendes ist fort.
 func settle_hard() -> void:
@@ -186,7 +206,10 @@ func settle_hard() -> void:
 	_sinking.clear()
 	for ware in _wares:
 		if not ware.is_empty():
-			ware["mode"] = "sent" if String(ware["mode"]) in ["send", "sent"] else "rest"
+			if String(ware["mode"]) in ["send", "sent"]:
+				ware["mode"] = "sent"
+			else:
+				_come_to_rest(ware)
 	_write()
 	set_process(false)
 
@@ -217,12 +240,12 @@ func tick(delta: float) -> void:
 		if ware.is_empty():
 			continue
 		var t := _clock - float(ware["t0"])
-		if String(ware["mode"]) == "rise" and t >= RISE_TIME:
-			ware["mode"] = "rest"
+		if String(ware["mode"]) == "rise" and _pieces_of(ware).all(_has_risen):
+			_come_to_rest(ware)
 		elif String(ware["mode"]) == "send" and t >= _send_span(ware):
 			ware["mode"] = "sent"
 	for ware: Dictionary in _sinking.duplicate():
-		var span := SINK_TIME if String(ware["mode"]) == "sink" else _send_span(ware)
+		var span := SINK_TIME * float(ware["pace"]) if String(ware["mode"]) == "sink" else _send_span(ware)
 		if String(ware["mode"]) == "sent" or _clock - float(ware["t0"]) >= span:
 			_free_ware(ware)
 			_sinking.erase(ware)
@@ -231,7 +254,30 @@ func tick(delta: float) -> void:
 		set_process(false)
 
 static func _send_span(ware: Dictionary) -> float:
-	return maxf(SLIDE_TIME + PAIR_GAP * float((ware["blanks"] as Array).size() - 1), SLIDE_TIME * 0.5 + SINK_TIME)
+	return maxf(SLIDE_TIME + PAIR_GAP * float((ware["blanks"] as Array).size() - 1), SLIDE_TIME * 0.5 + SINK_TIME) * float(ware["pace"])
+
+static func _pieces_of(ware: Dictionary) -> Array:
+	return (ware["blanks"] as Array) + [ware["plate"]]
+
+func _has_risen(piece: Dictionary) -> bool:
+	return _clock - float(piece["t0"]) >= float(piece["span"]) and (not piece.has("from") or _clock - float(piece["moved"]) >= float(piece["span"]))
+
+func _come_to_rest(ware: Dictionary) -> void:
+	ware["mode"] = "rest"
+	for piece: Dictionary in _pieces_of(ware):
+		piece["t0"] = -INF
+		piece.erase("from")
+
+## So tief hängt ein Teil noch unter seinem Platz.
+func _drop_of(ware: Dictionary, piece: Dictionary) -> float:
+	return depth * (1.0 - _out((_clock - float(piece["t0"])) / float(piece["span"]))) if String(ware["mode"]) == "rise" else 0.0
+
+## Der Platz eines Teils, unterwegs dorthin, wenn ihn ein neues Stück verschob.
+func _home_of(piece: Dictionary) -> Transform3D:
+	var home: Transform3D = piece["home"]
+	if not piece.has("from"):
+		return home
+	return (piece["from"] as Transform3D).interpolate_with(home, _out((_clock - float(piece["moved"])) / float(piece["span"])))
 
 func _write() -> void:
 	for ware in _wares:
@@ -241,58 +287,79 @@ func _write() -> void:
 		_write_ware(ware)
 
 func _write_ware(ware: Dictionary) -> void:
-	var t := _clock - float(ware["t0"])
-	var drop := 0.0
-	var plate_drop := 0.0
+	var t := (_clock - float(ware["t0"])) / float(ware["pace"])
 	var mode := String(ware["mode"])
-	match mode:
-		"rise":
-			drop = depth * (1.0 - _out(t / RISE_TIME))
-			plate_drop = drop
-		"sink":
-			drop = depth * _in(t / SINK_TIME)
-			plate_drop = drop
-		"send":
-			plate_drop = depth * _in((t - SLIDE_TIME * 0.5) / SINK_TIME)
 	var plate: Dictionary = ware["plate"]
-	(plate["node"] as Node3D).transform = (plate["home"] as Transform3D).translated(Vector3.DOWN * plate_drop)
-	(plate["node"] as Node3D).visible = mode != "sent" and plate_drop < depth
+	var sunk := _drop_of(ware, plate)
+	if mode == "sink":
+		sunk = lerpf(float(plate["drop"]), depth, _in(t / SINK_TIME))
+	elif mode == "send":
+		sunk = lerpf(float(plate["drop"]), depth, _in((t - SLIDE_TIME * 0.5) / SINK_TIME))
+	(plate["node"] as Node3D).transform = _home_of(plate).translated(Vector3.DOWN * sunk)
+	(plate["node"] as Node3D).visible = mode != "sent" and sunk < depth
 	var blanks: Array = ware["blanks"]
 	for i in blanks.size():
-		var node: Node3D = blanks[i]["node"]
-		var home: Transform3D = blanks[i]["home"]
+		var blank: Dictionary = blanks[i]
+		var node: Node3D = blank["node"]
+		var home := _home_of(blank)
 		if mode != "send":
+			var drop := lerpf(float(blank["drop"]), depth, _in(t / SINK_TIME)) if mode == "sink" else _drop_of(ware, blank)
 			node.visible = mode != "sent" and drop < depth
 			node.transform = home.translated(Vector3.DOWN * drop)
 			continue
 		var u := clampf((t - PAIR_GAP * float(i)) / SLIDE_TIME, 0.0, 1.0)
-		node.visible = u < 1.0
-		var ahead := _in(u)
+		node.visible = u < 1.0 and float(blank["drop"]) < depth
 		var way := -home.basis.x if home.basis.x.y > 0.05 else Vector3.LEFT
 		var size: Vector3 = ware["size"]
 		# Flaches senkt sich erst unter die Lippe, dann fährt es hinaus.
 		var dip := 0.0 if home.basis.x.y > 0.05 else (size.y * 0.5 + 0.3) * _out(minf(u * 1.8, 1.0))
-		node.transform = home.translated(way * ahead * (half.x * 2.0 + maxf(size.x, size.z)) + Vector3.DOWN * dip)
+		dip += float(blank["drop"]) * (1.0 - u)
+		node.transform = home.translated(way * _in(u) * (half.x * 2.0 + maxf(size.x, size.z)) + Vector3.DOWN * dip)
 
 # --- Aufbau ----------------------------------------------------------------------------------------
 
+static func _shown(ware: Dictionary) -> int:
+	return clampi(int(ware.get("count", 1)), 1, MAX_SHOWN)
+
 func _make(next: Dictionary, k: int, t0: float) -> Dictionary:
 	var kind := String(next["kind"])
-	var ware := {"key": next["key"], "kind": kind, "count": maxi(int(next.get("count", 1)), 1), "mode": "rise", "t0": t0,
+	var ware := {"key": next["key"], "kind": kind, "count": _shown(next), "mode": "rise", "t0": t0, "pace": pace,
 		"size": LootBlank.size_of(kind), "blanks": [], "plate": {}}
 	for i in int(ware["count"]):
-		var node := LootBlank.make(kind)
-		add_child(node, true)
-		(ware["blanks"] as Array).append({"node": node})
+		_add_blank(ware, t0)
 	var plate := MeshInstance3D.new()
 	plate.name = "Buehne"
 	plate.mesh = BoxMesh.new()
 	plate.material_override = _plate_skin
 	plate.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(plate)
-	ware["plate"] = {"node": plate}
+	ware["plate"] = {"node": plate, "t0": t0, "span": RISE_TIME * pace, "drop": 0.0}
 	_place(ware, k)
 	return ware
+
+func _add_blank(ware: Dictionary, t0: float) -> void:
+	var node := LootBlank.make(String(ware["kind"]))
+	add_child(node, true)
+	(ware["blanks"] as Array).append({"node": node, "t0": t0, "span": RISE_TIME * pace, "drop": 0.0})
+
+## Die Menge hat sich geändert: Neue steigen auf, die alten rücken auf ihren Platz. true = es kamen welche dazu.
+func _recount(ware: Dictionary, next: Dictionary, k: int, t0: float) -> bool:
+	var count := _shown(next)
+	if count == int(ware["count"]) or String(ware["mode"]) in ["send", "sent"]:
+		return false
+	var blanks: Array = ware["blanks"]
+	while blanks.size() > count:
+		(blanks.pop_back()["node"] as Node3D).queue_free()
+	for piece: Dictionary in _pieces_of(ware):
+		piece["from"] = _home_of(piece)
+		piece["moved"] = _clock
+	var grown := count > blanks.size()
+	while blanks.size() < count:
+		_add_blank(ware, t0)
+	ware["count"] = count
+	ware["mode"] = "rise"
+	_place(ware, k)
+	return grown
 
 func _place(ware: Dictionary, k: int) -> void:
 	var cell := _local_cell(k)

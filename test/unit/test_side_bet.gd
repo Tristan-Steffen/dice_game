@@ -25,8 +25,8 @@ func _rng(seed_value := 3) -> RandomNumberGenerator:
 	rng.seed = seed_value
 	return rng
 
-func _roll(count := 99, tier := TOP_TIER, quota := 400, seed_value := 3) -> Array[SideBet]:
-	return SideBet.roll_offers(count, tier, quota, run, _rng(seed_value))
+func _roll(count := 99, tier := TOP_TIER, cost := 400, seed_value := 3) -> Array[SideBet]:
+	return SideBet.roll_offers(count, tier, cost, run, _rng(seed_value))
 
 func _loot(tier := Pack.RARITY_COMMON) -> Dictionary:
 	var item := PotPrize.money_piece(tier)
@@ -49,10 +49,10 @@ func _result(overrides: Dictionary = {}) -> Dictionary:
 		base[key] = overrides[key]
 	return base
 
-func _bet(id: String, quota: int = 0) -> SideBet:
+func _bet(id: String, cost: int = 0) -> SideBet:
 	for t in SideBet.TEMPLATES:
 		if t["id"] == id:
-			return SideBet._from_template(t, quota)
+			return SideBet._from_template(t, cost)
 	return null
 
 # --- Die Auslage --------------------------------------------------------------
@@ -136,7 +136,7 @@ func test_nice_target_rounds_to_readable_numbers():
 	assert_eq(SideBet._nice_target(1137.0), 1100, "ab 1000 auf 100er")
 	assert_eq(SideBet._nice_target(5.0), 25, "Mindestziel")
 
-func test_scaled_target_follows_quota():
+func test_scaled_target_follows_cost():
 	var bet := _bet("big_hand", 525)  # Faktor 1.0
 	assert_eq(bet.target, SideBet._nice_target(525.0))
 	var whale := _bet("whale", 600)  # Faktor 2.5

@@ -65,10 +65,9 @@ func test_bars_take_inf_and_huge_points() -> void:
 		var run := GameRun.new_run()
 		Drive.begin(run)
 		var receipt := Drive.assign(run, Stage.CENTER, points)
-		assert_eq((receipt["sections"] as Array).size(), 3)
-		assert_eq(float(receipt["after"]), float(run.stage.goal), "der Durchgang endet am Ziel")
-		assert_false(is_nan(float(receipt["wasted"])))
-		assert_true(receipt["secures"])
+		assert_gt(int(receipt["level_after"]), 90)
+		for key in ["after", "added", "wasted"]:
+			assert_true(is_finite(float(receipt[key])), key)
 
 func test_the_average_survives_inf() -> void:
 	var run := GameRun.new_run()
@@ -77,12 +76,6 @@ func test_the_average_survives_inf() -> void:
 	run.book_hand(INF, DiceScoring.SIX_KIND, 0)
 	assert_true(is_inf(run.average_hand()))
 	assert_eq(run.stage.preview(0, NAN), {})
-
-func test_the_goal_clamps_before_int64() -> void:
-	var goal := GameRun.stage_goal(500)
-	assert_gt(goal, 0)
-	assert_eq(goal, GameRun.stage_goal(900))
-	assert_gte(Stage.new(goal, 3).goal_of(12), goal, "auch ein langer Balken paßt in int64")
 
 func _floors(n: int) -> Array[String]:
 	var ids: Array[String] = []

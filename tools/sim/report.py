@@ -88,7 +88,7 @@ def economy(runs):
     takes = [x["pot"] for x in allr if (x.get("pot") or {}).get("take")]
     out["take_loot"] = mean([float(d.get("loot", 0)) for d in takes]) or 0
     out["cash_money_round"] = sum(float(x.get("money", {}).get("pot", 0)) for x in allr) / nr
-    out["runs_mean"] = mean([int(x["stages"]) for x in normal]) if normal else 0
+    out["level_mean"] = mean([int(x.get("level", 0)) for x in normal]) if normal else 0
     out["centre_mean"] = mean([int(x.get("centre_runs", 0)) for x in normal]) if normal else 0
     out["income_round"] = {k: sum(float(x.get("money", {}).get(k, 0)) for x in allr) / nr
                            for k in ("hands", "round", "pot")}
@@ -115,7 +115,7 @@ def text_summary(name, runs):
              f"  gewonnen {e['won']:.0%} · Etappen ≥1..6: " + " ".join(f"{p:.0%}" for p in e["stages_ge"])
              + f" · gewonnene Ø {e['stages_won_mean']:.2f} · Etappe Ø {e['reached_mean']:.1f}",
              f"  Etappe verloren {e['stage_lost']}/{e['stage_tries']}"
-             f" · Fumble je Hand {e['fumble_rate']:.1%} · Durchgänge Ø {e['runs_mean']:.2f}, Mitte Ø {e['centre_mean']:.2f}",
+             f" · Fumble je Hand {e['fumble_rate']:.1%} · Level Ø {e['level_mean']:.2f}, je Etappe Ø {e['centre_mean']:.2f}",
              f"  Beute je Etappe: ${e['pot_money_round']:.1f} als Geld-Stücke (Geld gesamt ${e['cash_money_round']:.1f})"
              f" · je 20 Etappen ⚡{e['pot_energy_20']:.1f} Waren {e['pot_goods_20']:.1f}",
              f"  Stücke je Etappe: ein {e['loot_in_round']:.1f} · zerstört {e['shattered_round']:.1f}"
@@ -411,7 +411,7 @@ that looks striking here.</li>
 <li><b>gierig</b> (greedy) values only the <i>immediate</i> hand score (an estimate of the best hand
 from sample throws with the current charms and modules). Economy charms (money, energy,
 late or conditional hands) are worth 0 to it and therefore look unused or weak.</li>
-<li><b>gierig</b> fills the side bars only while its estimate still reaches the goal of the centre;
+<li><b>gierig</b> fills the side bars only while its estimate still reaches the level of the next boss;
 rule figures say more about the bot than about the rule.</li>
 <li><b>gierig</b> buys packs cheapest first while money lasts and plugs modules into its most-taken
 combination.</li>

@@ -65,50 +65,43 @@ func pick_block(sim) -> int:
 			best = k
 	return best
 
-## Reichen die Hände nach dieser nicht sicher fürs Ziel, zählt nur die Mitte; sonst der Balken, der die
-## meisten Abschnitte gewinnt.
+## Reichen die Hände bis zum Boss nach dieser nicht sicher für sein Level, zählt nur die Mitte; sonst der Balken mit dem
+## größten Fortschritt in Abschnitten.
 func pick_bar(sim, slots: Array[int]) -> int:
 	var engine: RoundEngine = sim.engine
 	var stage := engine.run.stage
 	var best := Stage.CENTER
 	var top := -INF
 	for i in Stage.BAR_COUNT:
-		if i != Stage.CENTER and engine.run.hands_left() - 1 < _hands_needed(engine.run):
+		if i != Stage.CENTER and _hands_to_boss(engine.run) - 1 < _hands_needed(engine.run):
 			continue
 		var receipt := stage.preview(i, float(quick(engine, slots, i).get("total", 0.0)))
-		var score := float(receipt["added"]) / stage.section_size() + (0.5 if receipt["completed"] else 0.0) \
-			+ float(receipt["before"]) / float(stage.bars[i]["goal"]) * 0.01
+		var score := float(receipt["loot_count"]) * 0.5
+		for part: Dictionary in receipt["steps"]:
+			var share := (float(part["to"]) - float(part["from"])) / float(part["goal"])
+			score += share * (int(part["parts"]) if i == Stage.CENTER else p_float("side", 2.0))
 		if score > top:
 			top = score
 			best = i
 	return best
 
-## Hände bis zum Ziel nach dem Schnitt der Etappe (0 = gesichert).
+func _hands_to_boss(run: GameRun) -> int:
+	var hands := run.hands_left()
+	if not run.stage.boss:
+		hands += (Stage.STAGES_PER_ACT - run.stage.number % Stage.STAGES_PER_ACT) * GameRun.BLOCK_COUNT * GameRun.USES_PER_BLOCK
+	return hands
+
+## Hände bis zum Level des Bosses nach dem Schnitt der Etappe (0 = erreicht).
 func _hands_needed(run: GameRun) -> int:
-	if run.stage.secured():
-		return 0
 	var typical := 0.0
 	for total in _stage_totals:
 		typical += total
 	typical = maxf(1.0, typical / maxi(1, _stage_totals.size()))
-	return maxi(run.stage.min_hands_to_win(), ceili(run.stage.points_needed() / typical * p_float("reserve", 1.3)))
-
-## Grob vom mildesten zum härtesten für einen Bot, der Paschs sammelt.
-const RULE_ORDER: Array[String] = [BarRule.ROTATION, BarRule.SWIFT, BarRule.FRESH, BarRule.STEEP, BarRule.NARROW,
-	BarRule.ALL_ROUNDER, BarRule.REGULAR, BarRule.FULL_COUNT, BarRule.STANDARD_PROTOCOL, BarRule.DARING,
-	BarRule.TILTED_FLOOR, BarRule.BALANCED_SCALES, BarRule.FLAT]
-
-func pick_rule(sim, bar: int) -> int:
-	var next: Array = (sim.run as GameRun).stage.bars[bar]["next"]
-	var best := 0
-	for k in next.size():
-		if RULE_ORDER.find(next[k].id) < RULE_ORDER.find(next[best].id):
-			best = k
-	return best
+	return ceili(minf(run.stage.points_needed() / typical * p_float("reserve", 1.3), 1.0e6))
 
 func wants_finish(sim) -> bool:
 	var stage := (sim.run as GameRun).stage
-	return int(stage.bars[Stage.CENTER]["runs"]) >= stage.quota + int(p_float("extra", 2))
+	return stage.boss and stage.level() >= stage.target + int(p_float("extra", 2))
 
 ## Die Ansage mit dem größten erwarteten Faktor aus den bisher genommenen Kombinationen.
 func pick_calls(_sim, need: int) -> Array:
@@ -183,8 +176,8 @@ func after_throw(sim) -> Dictionary:
 		return {"action": "take", "slots": best}
 	var sample := sample_reroll(engine, best, int(p_float("k", 12)))
 	var gain := float(sample.x) - now
-	# Ein Fumble kostet außer der Hand Beute; ohne das Ziel ist sie nichts wert.
-	var pot_cost := fumble_dollars(run) * float(run.stage.goal) / maxf(1.0, p_float("pot_scale", 20.0))
+	# Ein Fumble kostet außer der Hand Beute; vor dem Level des Bosses ist sie nichts wert.
+	var pot_cost := fumble_dollars(run) * float(run.stage.bars[Stage.CENTER]["goal"]) / maxf(1.0, p_float("pot_scale", 20.0))
 	if not run.stage.secured():
 		pot_cost = 0.0
 	var cost := float(sample.y) * p_float("risk", 1.0) * pot_cost

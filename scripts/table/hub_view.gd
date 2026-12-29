@@ -42,7 +42,7 @@ var credit_label: Label
 var energy_label: Label
 var lexikon_button: Button
 
-## Die Heimseite: Etappe, Hauptzeile, vier Zahlen, drei Balken.
+## Die Heimseite: Etappe, Hauptzeile, vier Zahlen, Boss, drei Balken.
 var home: StageHomeView
 var header: HBoxContainer
 var footer: HBoxContainer
@@ -564,10 +564,10 @@ func _pop_suppressed() -> Control:
 			return candidate
 	return null
 
-## Der Stand der Etappe (GameRun.stage_state()), dazu die Hand am Balken, die Auskunft oder die Regel unter dem Zeiger.
-func set_stage_state(state: Dictionary, preview := {}, hovered := -1, peek := {}, option := -1) -> void:
+## Der Stand der Etappe (GameRun.stage_state()), dazu die Hand am Balken und die Auskunft unter dem Zeiger.
+func set_stage_state(state: Dictionary, preview := {}, hovered := -1, peek := {}) -> void:
 	if _built:
-		home.set_state(state, preview, hovered, peek, option)
+		home.set_state(state, preview, hovered, peek)
 
 ## Das Geld (Schulden rot, der Rahmen klein dahinter).
 func set_money(money: int, credit := 0) -> void:

@@ -171,13 +171,10 @@ func _build_row(caption: String, tint: Color) -> Control:
 
 # --- Melde-API (nur scene_root ruft sie) --------------------------------------
 
-## Etappe und volle Durchgänge der Mitte im Kopf (0 = nichts).
-func set_stage(number: int, runs := 0) -> void:
-	if stage_label == null:
-		return
-	stage_label.text = "" if number <= 0 else "Etappe %d" % number
-	if number > 0 and runs > 0:
-		stage_label.text += " · Mitte %d× voll" % runs
+## Der Kopf aus GameRun.last_win: Etappe oder Boss, Level und was ungespielte Hände brachten ({} = leer).
+func set_stage(win: Dictionary) -> void:
+	if stage_label != null:
+		stage_label.text = StageText.win_text(win)
 
 ## Meldet GELD einer Quelle. Neue id = neue Zeile ganz unten, bekannte id tickt
 ## hoch. Beträge <= 0 legen keine Zeile an.

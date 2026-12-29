@@ -238,37 +238,29 @@ func test_the_preview_of_every_bar_equals_its_take() -> void:
 			assert_eq(run.stage.bars[bar]["combos"], [] if shown["facts"]["combo"] == "" else [shown["facts"]["combo"]])
 			assert_eq(float(run.stage.bars[bar]["points"]), float(state["state"]["bars"][bar]["points"]), id)
 
-func test_a_full_side_stops_the_throw_until_the_choice() -> void:
-	_fixed_pool([6, 6, 6, 6, 6, 6])
-	_begin(3)
-	run.stage.deal_rules(0, [BarRule.make(BarRule.NARROW), BarRule.make(BarRule.SWIFT)] as Array[BarRule])
-	_take(0)
-	assert_true(engine.throw().is_empty())
-	assert_false(engine.choose_rule(1, 0))
-	assert_true(engine.choose_rule(0, 1))
-	assert_false(engine.throw().is_empty())
-
 func test_the_whole_way_from_the_first_hand_to_the_shop() -> void:
 	_fixed_pool([6, 6, 6, 6, 6, 6])
-	_begin(5)
+	Drive.skip_to(run, 3)
+	_begin()
 	run.block_uses[0] = 4
-	run.stage.quota = 2
-	run.stage.set_kinds([{}, {"kind": PotPrize.ITEM_MONEY, "big": false, "count": 1}, {}] as Array[Dictionary])
-	var receipt: Dictionary = _take(Stage.CENTER)["booking"]["assignment"]
-	assert_eq((receipt["sections"] as Array).size(), 3)
-	assert_eq(run.stage.quota_done(), 1, "die Hand endet mit dem Durchgang")
+	run.stage.bars[Stage.CENTER]["runs"] = 9
+	run.stage.set_kinds([{"kind": PotPrize.ITEM_MONEY, "big": false, "count": 1, "bonus": 0}, {}] as Array[Dictionary])
+	engine.throw()
+	var total := float(engine.preview(engine.best_selection(), Stage.CENTER)["total"])
+	run.stage.bars[Stage.CENTER]["goal"] = total * 2.0
+	var receipt: Dictionary = engine.take(engine.best_selection(), Stage.CENTER)["booking"]["assignment"]
+	assert_eq([receipt["sections"], receipt["completed"]], [1, false])
 	assert_eq(run.money, 0)
 	assert_same(run.pot.loot[0], receipt["pieces"][0]["item"])
-	assert_eq(run.pot.loot.size(), 1)
 	assert_true(engine.finish().is_empty(), "die Etappe läuft noch")
 	assert_true(run.take_pot().is_empty(), "nie während der Etappe")
-	assert_false(engine.finish_stage(), "erst zwei Durchgänge sind das Ziel")
+	assert_false(engine.finish_stage(), "erst das Level des Bosses")
 	Drive.strip(run)
 	assert_true(_take(Stage.CENTER)["booking"]["assignment"]["secures"])
 	assert_false(engine.stage_over())
 	assert_true(engine.finish_stage())
 	assert_true(engine.stage_over())
-	assert_eq(run.money, 0, "das Ende selbst zahlt nichts")
+	assert_eq([run.money, run.energy], [0, 2], "nur die ungespielten Hände zahlen")
 	var result := engine.finish()
 	assert_true(result["won"])
 	assert_true(engine.finish().is_empty(), "einmal je Etappe")
@@ -278,10 +270,11 @@ func test_the_whole_way_from_the_first_hand_to_the_shop() -> void:
 	assert_true(engine.take_pot().is_empty(), "nur einmal")
 	assert_eq(run.presses_left(), run.block_count())
 	assert_true(engine.begin_stage())
-	assert_eq(run.stage_number, 2)
+	assert_eq(run.stage_number, 4)
 
 func test_a_lost_stage_books_nothing_at_the_end() -> void:
 	_fixed_pool([6, 6, 6, 6, 6, 6])
+	Drive.skip_to(run, 3)
 	_begin()
 	for hand in GameRun.USES_PER_BLOCK:
 		_take()
@@ -310,7 +303,7 @@ func test_the_same_seed_plays_the_same_course() -> void:
 	assert_eq(_play(1234), _play(1234))
 	assert_ne(_play(1234), _play(99), "ein anderer Seed spielt anders")
 
-## Ein schlichter Bot: nimmt das Beste, wirft sonst alles neu, füllt die Mitte und beendet am Ziel.
+## Ein schlichter Bot: nimmt das Beste, wirft sonst alles neu, füllt die Mitte und spielt alle Hände.
 func _play(seed_value: int) -> Array:
 	seed(seed_value)
 	var r := GameRun.new_run()
@@ -321,9 +314,6 @@ func _play(seed_value: int) -> Array:
 	for step in 300:
 		if e.stage_over():
 			break
-		if r.can_finish_stage():
-			e.finish_stage()
-			continue
 		if not e.has_rolled and r.chosen_block < 0:
 			for k in r.block_count():
 				if e.choose_block(k):

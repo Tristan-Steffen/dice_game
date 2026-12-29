@@ -55,10 +55,14 @@ func test_every_ware_stays_in_its_cell_and_under_the_glass() -> void:
 	for wide: float in [2.5, 2.9, 3.4]:
 		for kind in KINDS:
 			for parts: int in [3, 4, 5]:
-				for count in [1, 2]:
+				for count in range(1, BarWareBody.MAX_SHOWN + 1):
 					var cell := Vector2(wide, 17.8 / float(parts))
 					var lay := BarWareBody.poses(kind, count, cell)
 					assert_eq(lay.size(), count)
+					var origins := {}
+					for at in lay:
+						origins[at.origin.snapped(Vector3.ONE * 0.01)] = true
+					assert_eq(origins.size(), count, "jedes an seinem Platz")
 					for at in lay:
 						var box := at * LootBlank.shape(kind).get_aabb()
 						var tag := "%s ×%d in %s" % [kind, count, cell]
@@ -128,3 +132,62 @@ func test_hard_ends_everything_and_closing_empties() -> void:
 	body.seat(_state(4, "b"))
 	assert_true(body.visible)
 	assert_true(body.animating(), "nach der Regelwahl steigen sie neu auf")
+
+func _counted(count: int) -> Dictionary:
+	var state := _state()
+	for ware: Dictionary in state["wares"]:
+		ware["count"] = count
+	return state
+
+func test_more_pieces_join_and_the_old_ones_never_sink() -> void:
+	body.seat(_counted(1), true)
+	var old: Array[Node3D] = []
+	var high: Array[float] = []
+	for k in 5:
+		old.append(body.blanks_in(k)[0])
+		high.append(old[k].position.y)
+	body.seat(_counted(2))
+	assert_true(body.animating())
+	for i in 40:
+		body.tick(0.03)
+		for k in 5:
+			assert_true(old[k].visible)
+			assert_gt(old[k].position.y, high[k] - 0.05, "das alte bleibt oben")
+	assert_false(body.animating())
+	for k in 5:
+		assert_eq(body.blanks_in(k).size(), 2)
+		assert_same(body.blanks_in(k)[0], old[k], "derselbe Körper")
+	body.seat(_counted(40), true)
+	for k in 5:
+		assert_eq(body.blanks_in(k).size(), BarWareBody.MAX_SHOWN, "mehr zeigt eine Zelle nicht")
+	body.seat(_counted(60))
+	assert_false(body.animating(), "darüber ändert sich nichts")
+	body.seat(_counted(1), true)
+	assert_eq(body.blanks_in(0).size(), 1)
+
+func test_more_pieces_during_a_rise_or_after_a_send() -> void:
+	body.seat(_counted(1))
+	body.tick(0.2)
+	body.send(0)
+	body.seat(_counted(3))
+	_run(2.0)
+	assert_false(body.animating())
+	assert_eq(body.blanks_in(0).size(), 0, "Abgeschicktes kommt nicht wieder")
+	assert_eq(body.blanks_in(1).size(), 3)
+	body.settle_hard()
+	var at := body.blanks_in(1)[0].transform
+	body.seat(_counted(2))
+	_run(2.0)
+	body.seat(_counted(3))
+	_run(2.0)
+	assert_true(at.is_equal_approx(body.blanks_in(1)[0].transform), "gleicher Stand, gleiche Lage")
+
+func test_pace_scales_every_ride() -> void:
+	assert_almost_eq(BarWareBody.send_time(0.3), BarWareBody.send_time() * 0.3, 0.0001)
+	body.pace = 0.3
+	body.seat(_state())
+	_run((BarWareBody.RISE_TIME + BarWareBody.RISE_STAGGER * 5.0) * 0.3)
+	assert_false(body.animating())
+	assert_almost_eq(body.send(4), BarWareBody.send_time(0.3), 0.0001)
+	body.tick((BarWareBody.SLIDE_TIME + BarWareBody.PAIR_GAP) * 0.3 + 0.01)
+	assert_eq(body.blanks_in(4).size(), 0)

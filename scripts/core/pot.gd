@@ -1,6 +1,6 @@
 class_name Pot
 extends RefCounted
-## Der Topf der Etappe (docs/plan_ziel_und_seltenheit.md): die Beute, die in der Grube liegt, bis die Etappe endet. Rein;
+## Der Topf der Etappe (docs/plan_drei_akte.md): die Beute, die in der Grube liegt, bis die Etappe endet. Rein;
 ## was beim Nehmen wohin geht, bucht GameRun.
 
 ## Stücke (PotPrize: kind, tier, pack | part | charm | amount) in der Folge, in der sie fielen.

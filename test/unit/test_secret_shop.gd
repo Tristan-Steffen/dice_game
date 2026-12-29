@@ -103,23 +103,24 @@ func _secret_charms() -> Array[Charm]:
 
 # --- Der TRESOR -----------------------------------------------------------------
 
-func _win_stage(run: GameRun) -> void:
-	Drive.win(run)
+func _win_act(run: GameRun) -> void:
+	for n in Stage.STAGES_PER_ACT:
+		Drive.win(run)
 
-func test_the_first_stage_opens_the_vault_with_a_projector() -> void:
+func test_the_first_boss_opens_the_vault_with_a_projector() -> void:
 	var run := _run()
 	assert_eq(run.secret_bays(), GameRun.SECRET_BAYS)
-	_win_stage(run)
+	_win_act(run)
 	assert_eq(run.secret_stock.size(), GameRun.SECRET_BAYS_MAX)
 	var offer: Dictionary = run.secret_stock.back()
 	assert_eq(offer[GameRun.OFFER_KIND], GameRun.KIND_PROJECTOR)
 	assert_eq(int(offer[GameRun.OFFER_PRICE]), run.projector_price())
-	_win_stage(run)
+	_win_act(run)
 	assert_eq(run.secret_stock.size(), GameRun.SECRET_BAYS_MAX, "nur einmal")
 
 func test_a_listed_projector_is_not_doubled_by_the_vault() -> void:
 	var run := _projector_run()
-	_win_stage(run)
+	_win_act(run)
 	var kinds := run.secret_stock.map(func(o: Dictionary) -> String: return o[GameRun.OFFER_KIND])
 	assert_eq(kinds.count(GameRun.KIND_PROJECTOR), 1)
 	assert_eq(run.secret_stock.size(), GameRun.SECRET_BAYS_MAX)

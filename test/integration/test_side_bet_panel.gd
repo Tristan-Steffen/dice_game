@@ -19,7 +19,7 @@ func before_each() -> void:
 	panel.run = run
 
 func _offers() -> Array[SideBet]:
-	return SideBet.roll_offers(SideBetPanel.OFFER_COUNT, run.shop_tier(), run.stage_goal(1), run)
+	return SideBet.roll_offers(SideBetPanel.OFFER_COUNT, run.shop_tier(), Stage.cost_of(Stage.CENTER, 0), run)
 
 ## Deterministische Auslage mit Chips als Einsatz.
 func _loot_offers() -> Array[SideBet]:

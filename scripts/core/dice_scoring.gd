@@ -169,7 +169,7 @@ const CTX_BLOCK_CRITS := "block_crits"
 const CTX_BLOCK_HANDS := "block_hands"
 const CTX_BLOCK_FUMBLES := "block_fumbles"
 
-## Die erste genommene Hand der Etappe oder die erste an der Mitte unter einer Regel (GameRun.first_hand; fehlt = ja).
+## Die erste genommene Hand der Etappe oder beim Boss die erste an der Mitte (GameRun.first_hand; fehlt = ja).
 const CTX_FIRST_HAND := "first_hand"
 
 static func first_hand_in(ctx: Dictionary) -> bool:
@@ -213,7 +213,7 @@ static func equal_faces_for(ctx: Dictionary, slot: int) -> int:
 	var faces: Dictionary = ctx.get(CTX_EQUAL_FACES, {})
 	return int(faces.get(slot, 0))
 
-## Der gewählte Balken trägt eine Regel (ctx-Schlüssel): das Elmsfeuer glüht dort vierfach.
+## Der gewählte Balken trägt die Regel des Bosses (ctx-Schlüssel): das Elmsfeuer glüht dort vierfach.
 const CTX_UNDER_RULE := "under_rule"
 
 ## Material-Seiten je Würfel (ctx-Schlüssel, Slot -> Zahl; Inventur), slot-gebunden wie CTX_EQUAL_FACES.

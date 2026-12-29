@@ -17,9 +17,9 @@ func _rows() -> int:
 
 func test_a_row_is_born_with_its_first_report() -> void:
 	assert_eq(_rows(), 0, "vor der ersten Meldung steht keine Zeile")
-	view.add_money("quota", "Quota", 5)
+	view.add_money("pot", "Beute", 5)
 	assert_eq(_rows(), 1, "die erste Meldung legt ihre Zeile an")
-	assert_eq(view.money_of("quota"), 5)
+	assert_eq(view.money_of("pot"), 5)
 
 func test_a_second_report_counts_the_same_row_up() -> void:
 	view.add_money("dice", "Übrige Würfel", 1)
@@ -34,14 +34,14 @@ func test_zero_reports_open_no_row() -> void:
 	assert_eq(view.money_total(), 0)
 
 func test_the_total_is_the_sum_of_the_money_reports() -> void:
-	view.add_money("quota", "Quota", 5)
+	view.add_money("pot", "Beute", 5)
 	view.add_money("interest", "Zinsen", 3)
 	view.add_money("dice", "Übrige Würfel", 2)
 	view.add_money("dice", "Übrige Würfel", 2)
 	assert_eq(view.money_total(), 12)
 
 func test_energy_stands_apart_and_never_enters_the_total() -> void:
-	view.add_money("quota", "Quota", 5)
+	view.add_money("pot", "Beute", 5)
 	view.add_energy(3)
 	view.add_energy(2)
 	assert_eq(view.energy_total(), 5, "⚡ zählt für sich")
@@ -50,18 +50,18 @@ func test_energy_stands_apart_and_never_enters_the_total() -> void:
 	assert_true(view._energy_row.visible, "sie erscheint mit der ersten Energie")
 
 func test_the_energy_row_stays_hidden_without_a_report() -> void:
-	view.add_money("quota", "Quota", 5)
+	view.add_money("pot", "Beute", 5)
 	assert_false(view._energy_row.visible, "ohne ⚡ keine ⚡-Zeile")
 
 func test_the_row_order_is_the_report_order() -> void:
-	view.add_money("quota", "Quota", 5)
+	view.add_money("pot", "Beute", 5)
 	view.add_money("charm_2", "Zinsgroschen", 4)
 	view.add_money("dice", "Übrige Würfel", 1)
-	view.add_money("quota", "Quota", 1)  # ändert die Reihenfolge nicht
-	assert_eq(view.row_ids(), ["quota", "charm_2", "dice"] as Array[String])
+	view.add_money("pot", "Beute", 1)  # ändert die Reihenfolge nicht
+	assert_eq(view.row_ids(), ["pot", "charm_2", "dice"] as Array[String])
 
 func test_reset_empties_everything() -> void:
-	view.add_money("quota", "Quota", 5)
+	view.add_money("pot", "Beute", 5)
 	view.add_energy(2)
 	view.show_cashout()
 	view.reset()
@@ -97,6 +97,12 @@ func test_reset_reopens_the_button_for_the_next_round() -> void:
 	view.show_cashout()
 	assert_false(view.cashout_requested)
 	assert_false(view.cashout_button.disabled, "die nächste Runde darf wieder kassieren")
+
+func test_the_head_names_level_and_spare_hands() -> void:
+	view.set_stage({"number": 3, "boss": true, "target": 10, "level": 12, "levels": 5, "hands": 3, "energy": 1, "run_won": false})
+	assert_eq(view.stage_label.text, "Boss 1 besiegt · Level 12 · +5 in dieser Etappe\n3 Hände ungespielt: +1 Energie, der Speicher ist voll")
+	view.set_stage({})
+	assert_eq(view.stage_label.text, "")
 
 func test_only_scene_root_reports_no_ui_window_knows_the_page() -> void:
 	# ui/ malt nur - GEMELDET wird aus scene_root, sonst wüßte ein Fenster von der

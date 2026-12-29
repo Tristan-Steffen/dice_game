@@ -93,6 +93,13 @@ func on_climb(progress: float) -> void:
 func on_goal_reached() -> void:
 	_play("slam_goal", GOAL_DB)
 
+## Ein weiteres Level derselben Hand: das erste schlägt ein, jedes folgende klettert die Leiter hinauf.
+func on_level(nth: int) -> void:
+	if nth == 0:
+		on_goal_reached()
+	elif _gap_ok("level"):
+		_play("mult", MULT_DB, _ladder_pitch(nth))
+
 ## Ein Stück Beute steigt auf der Treppe der Seltenheit: je Stufe höher, lauter und voller.
 func on_rarity_step(tier: int) -> void:
 	_play("tick", RARITY_DB + 1.5 * float(tier), _ladder_pitch(tier * 2))

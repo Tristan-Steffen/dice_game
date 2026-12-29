@@ -184,8 +184,8 @@ static func _nice_target(raw: float) -> int:
 	var step := 100 if raw >= 1000.0 else MIN_TARGET
 	return maxi(MIN_TARGET, roundi(raw / float(step)) * step)
 
-## quota = ein Abschnitt der Etappe. Ohne Einsatz und Gewinn, die setzt stake_loot.
-static func _from_template(t: Dictionary, quota: int = 0) -> SideBet:
+## cost = Kosten der sichtbaren Mitte. Ohne Einsatz und Gewinn, die setzt stake_loot.
+static func _from_template(t: Dictionary, cost: float = 0.0) -> SideBet:
 	var bet := SideBet.new()
 	bet.id = t["id"]
 	bet.condition = t["condition"]
@@ -198,22 +198,22 @@ static func _from_template(t: Dictionary, quota: int = 0) -> SideBet:
 	bet.display_name = t["name"]
 	bet.description = t["desc"]
 	if bet.target_factor > 0.0:
-		bet.target = _nice_target(float(quota) * bet.target_factor)
+		bet.target = _nice_target(cost * bet.target_factor)
 		bet.description = t["desc"] % bet.target
 	return bet
 
 # --- Die Auslage ----------------------------------------------------------------
 
-## Würfelt bis zu count verschiedene Wetten: tier filtert die Vorlagen, quota füllt die Punktziele. Jede nimmt ein
+## Würfelt bis zu count verschiedene Wetten: tier filtert die Vorlagen, cost (Kosten der sichtbaren Mitte) füllt die Punktziele. Jede nimmt ein
 ## anderes Stück der Beute als Einsatz; ohne Beute liegt keine aus.
-static func roll_offers(count: int, tier: int, quota: int, run: GameRun,
+static func roll_offers(count: int, tier: int, cost: float, run: GameRun,
 		rng: RandomNumberGenerator = null) -> Array[SideBet]:
 	var bets: Array[SideBet] = []
 	if not ENABLED:
 		return bets
 	for t: Dictionary in TEMPLATES:
 		if int(t.get("unlock", UNLOCK_BASE)) <= tier:
-			bets.append(_from_template(t, quota))
+			bets.append(_from_template(t, cost))
 	_shuffle(bets, rng)
 	bets.resize(mini(mini(count, bets.size()), run.pot.loot.size()))
 	var room := PotPrize.room_of(run)

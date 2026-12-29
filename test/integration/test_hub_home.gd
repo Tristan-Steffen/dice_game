@@ -1,5 +1,5 @@
 extends GutTest
-## Die Startseite des Hubs: Kopf, eine Zeile, ein Hinweis, vier Zahlen, drei Balken-Karten.
+## Die Startseite des Hubs: Kopf, eine Zeile, ein Hinweis, vier Zahlen, der Boss, drei Balken-Karten.
 
 const Drive := preload("res://test/stage_drive.gd")
 
@@ -21,23 +21,23 @@ func test_the_page_shows_the_stage_state() -> void:
 func test_the_preview_of_a_hovered_bar_moves_the_figures() -> void:
 	var hub := _hub()
 	var run := GameRun.new_run()
-	Drive.begin(run, 600)
+	Drive.begin(run, 600, false)
 	run.choose_block(0)
-	hub.set_stage_state(run.stage_state(), run.preview_assign(0, 500.0), 0)
+	hub.set_stage_state(run.stage_state(), run.preview_assign(0, 700.0), 0)
 	assert_eq(hub.home.figures()[0].slice(0, 2), ["%d" % (StageText.stage_hands() - 1), "Hände danach"])
-	assert_eq(hub.home.figures()[2], ["+50 %", "Menge", StageText.TONE_GOOD])
+	assert_eq(hub.home.figures()[2], ["+1", "Menge", StageText.TONE_GOOD])
 	assert_string_contains(hub.home.lines()["hint"], "100 Punkte verfallen")
 
-func test_the_hovered_option_speaks() -> void:
+## Der längste Satz jeder Regel in jeder Stufe bleibt in seiner Zeile lesbar.
+func test_every_boss_rule_fits_its_line() -> void:
 	var hub := _hub()
-	var run := GameRun.new_run()
-	Drive.begin(run, 600, false)
-	Drive.assign(run, 2, float(run.stage.bars[2]["goal"]))
-	var state := run.stage_state()
-	hub.set_stage_state(state)
-	assert_eq(hub.home.lines()["line"], "Wähle die neue Regel rechts.")
-	hub.set_stage_state(state, {}, -1, {}, 1)
-	assert_string_contains(hub.home.lines()["hint"], String(state["bars"][2]["next"][1]["text"]))
+	var font := hub.home.get_theme_default_font()
+	var k := hub.home.size.x / StageHomeView.DRAW_WIDE
+	var room: float = StageHomeView.layout(hub.home.size)["boss"].size.x - 100.0 * k
+	for id in BarRule.ids():
+		for step in BarRule.step_count(id):
+			var rule := BarRule.make(id, step)
+			assert_lte(font.get_string_size(rule.text(), HORIZONTAL_ALIGNMENT_LEFT, -1, int(30.0 * k)).x, room, id)
 
 func test_the_header_carries_money_and_energy() -> void:
 	var hub := _hub()
@@ -51,7 +51,7 @@ func test_the_parts_never_overlap_and_stay_inside() -> void:
 	await wait_frames(2)
 	var area := Rect2(Vector2.ZERO, hub.home.size)
 	var plan := StageHomeView.layout(hub.home.size)
-	var rects: Array[Rect2] = [plan["base"], plan["mult"], plan["head"], plan["foot"]]
+	var rects: Array[Rect2] = [plan["base"], plan["mult"], plan["head"], plan["foot"], plan["boss"]]
 	rects.append_array(plan["figures"])
 	rects.append_array(plan["cards"])
 	for i in rects.size():

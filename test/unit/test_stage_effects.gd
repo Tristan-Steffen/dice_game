@@ -1,5 +1,5 @@
 extends GutTest
-## Charms und Essenzen im Takt der Etappe: erste Hand, Regel, letzter Einsatz, Zähler je Block, Durchgänge, Ablage.
+## Charms und Essenzen im Takt der Etappe: erste Hand, Regel, letzter Einsatz, Zähler je Block, Ablage.
 
 const Drive := preload("res://test/stage_drive.gd")
 
@@ -35,7 +35,7 @@ func _fumble(block: int) -> Dictionary:
 
 # --- Erste Hand ---
 
-func test_the_first_hand_returns_at_the_centre_under_a_rule() -> void:
+func test_the_first_hand_returns_at_the_centre_of_a_boss() -> void:
 	_fixed_pool()
 	for row in ComboRows.ROWS:
 		run.combo_parts[row] = [ComboPart.starter()]
@@ -45,7 +45,6 @@ func test_the_first_hand_returns_at_the_centre_under_a_rule() -> void:
 	assert_false(run.first_hand())
 	var later := float(_hand(1)["total"])
 	assert_gt(opening, later, "der Anlasser zündet in der ersten Hand der Etappe")
-	Drive.fill_center(run)
 	Drive.rule(run, Stage.CENTER, [BarRule.SWIFT])
 	engine.choose_block(2)
 	engine.throw()
@@ -170,7 +169,7 @@ func test_midnight_sun_and_volcano_count_their_own_block() -> void:
 	_fumble(1)
 	assert_gt(float(_hand(1)["total"]), calm, "der eigene schon")
 
-func test_the_counters_survive_a_run_and_end_with_the_stage() -> void:
+func test_the_counters_survive_a_level_and_end_with_the_stage() -> void:
 	_fixed_pool()
 	_begin()
 	_hand(0)
@@ -185,16 +184,6 @@ func test_the_counters_survive_a_run_and_end_with_the_stage() -> void:
 	assert_eq(run.block_mark(GameRun.MARK_HANDS), 0)
 
 # --- Balken, Ablage ---
-
-func test_the_jackpot_bell_rings_per_run_of_the_centre() -> void:
-	run.owned_charms.append(Charm.jackpot_bell())
-	Drive.begin(run)
-	assert_true((Drive.assign(run, 0, 100.0)["flyer"] as Array).is_empty())
-	Drive.fill(run, 0)
-	assert_eq(run.money, 0, "die Seiten läuten nicht")
-	Drive.fill(run, Stage.CENTER)
-	Drive.fill(run, Stage.CENTER)
-	assert_eq(run.money, 2 * CharmEffects.JACKPOT_BELL_MONEY)
 
 func test_a_replayed_block_grows_once_under_the_radio_telescope() -> void:
 	_fixed_pool()
@@ -258,7 +247,7 @@ func test_the_texts_name_the_built_numbers() -> void:
 		Charm.odometer(): ["+%d Mult" % CharmEffects.ODOMETER_MULT],
 		Charm.spotlight(): ["+%d Basispunkte" % GameRun.SPOTLIGHT_POINTS, "+%d Mult" % GameRun.SPOTLIGHT_MULT],
 		Charm.gold_rush(): ["+%d %%" % CharmEffects.GOLD_RUSH_PERCENT, "$%d)" % CharmEffects.GOLD_RUSH_CAP],
-		Charm.high_flyer(): ["+$%d" % CharmEffects.HIGH_FLYER_PER_SECTION],
+		Charm.high_flyer(): ["+$%d" % CharmEffects.HIGH_FLYER_PER_LEVEL],
 		Charm.jackpot_bell(): ["+$%d" % CharmEffects.JACKPOT_BELL_MONEY],
 		Charm.free_drink(): ["+%d B" % CharmEffects.FREE_DRINK_BASE],
 		Charm.sediment(): ["+%d Mult" % CharmEffects.SEDIMENT_MULT],

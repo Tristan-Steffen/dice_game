@@ -1,6 +1,6 @@
 class_name BarRule
 extends Resource
-## Eine Regel eines Balkens: Daten und Texte. Was sie bewirkt, rechnet Stage über die id.
+## Die Regel eines Bosses, sie liegt auf der Mitte: Daten und Texte. Was sie bewirkt, rechnet Stage über die id.
 
 const GROUP_PIPS := "pips"
 const GROUP_DICE := "dice"
@@ -89,13 +89,6 @@ func mark() -> String:
 
 func text() -> String:
 	return _filled(1, 4)
-
-func can_tighten() -> bool:
-	return step + 1 < step_count(id)
-
-## Dieselbe Regel eine Stufe schärfer; diese hier bleibt.
-func tightened() -> BarRule:
-	return make(id, step + 1)
 
 func _filled(singular_at: int, at: int) -> String:
 	if value() == 1 and SINGULAR.has(id):

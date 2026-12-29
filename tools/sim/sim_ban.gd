@@ -61,27 +61,23 @@ func _hit(what: String) -> void:
 
 # --- Regeln der Balken, Expansions, Patches ------------------------------------------------
 
-## Gesperrte ausgelegte Regel: neu würfeln wie das Spiel, sonst fällt sie aus der Auslage.
+## Gesperrte Regel des nächsten Bosses: neu würfeln wie das Spiel, sonst kommt er ohne.
 func filter_rules(sim) -> void:
 	var run: GameRun = sim.run
-	if keys.is_empty() or run.stage == null:
+	if run.boss_rule == null or not is_banned("condition", run.boss_rule.id):
 		return
-	for i in Stage.BAR_COUNT:
-		if not run.stage.bars[i]["choosing"]:
-			_filter_next(run, i)
-
-func _filter_next(run: GameRun, i: int) -> void:
-	var clean := func(rules: Array) -> bool:
-		return not rules.any(func(rule: BarRule) -> bool: return is_banned("condition", rule.id))
-	var next: Array[BarRule] = run.stage.bars[i]["next"]
+	run.boss_rules_seen.pop_back()
 	for _t in RETRIES:
-		if clean.call(next):
-			run.stage.deal_rules(i, next)
-			return
 		_hit("rule_reroll")
-		next = StageRewards.roll_rules(run, run.stage, i)
+		var rule := StageRewards.roll_boss_rule(run, Stage.act_of(run.stages_won + 1))
+		if rule == null:
+			break
+		if not is_banned("condition", rule.id):
+			run.boss_rule = rule
+			run.boss_rules_seen.append(rule.id)
+			return
 	_hit("rule_dropped")
-	run.stage.deal_rules(i, next.filter(func(rule: BarRule) -> bool: return not is_banned("condition", rule.id)))
+	run.boss_rule = null
 
 ## Gesperrte Expansion fällt aus der Wahl (bleibt eine übrig).
 func filter_expansions(sim) -> void:

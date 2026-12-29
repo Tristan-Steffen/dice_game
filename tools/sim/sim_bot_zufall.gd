@@ -11,9 +11,6 @@ func pick_block(sim) -> int:
 func pick_bar(_sim, _slots: Array[int]) -> int:
 	return randi() % Stage.BAR_COUNT
 
-func pick_rule(sim, bar: int) -> int:
-	return randi() % ((sim.run as GameRun).stage.bars[bar]["next"] as Array).size()
-
 func wants_finish(_sim) -> bool:
 	return randf() < 0.3
 

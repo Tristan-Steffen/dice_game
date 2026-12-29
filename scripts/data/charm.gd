@@ -323,7 +323,7 @@ const RARITIES := {
 	GAP_TOOTH: RARITY_RARE,
 	INVENTORY: RARITY_RARE,
 	# Fumbles
-	GALLOWS_REPRIEVE: RARITY_RARE,
+	GALLOWS_REPRIEVE: RARITY_EPIC,
 	BLACK_CAT: RARITY_UNCOMMON,
 	# Essenz-Charms: die Rarität misst die STÄRKE mit der Essenz, nicht die Nische -
 	# die Nische regelt schon die Angebots-Kopplung (ESSENCE_REQUIREMENT).
@@ -636,7 +636,7 @@ static func cash_discount() -> Charm:
 	return _make(CASH_DISCOUNT, "Rabattmarke", "Charms kosten 40 % weniger.")
 
 static func high_flyer() -> Charm:
-	return _make(HIGH_FLYER, "Überflieger", "+$5 je vollem Abschnitt. Ein voller Seitenbalken zählt als einer.")
+	return _make(HIGH_FLYER, "Überflieger", "+$5 je vollem Balken der Mitte.")
 
 # --- Materialien (Seiten) ---
 
@@ -709,7 +709,7 @@ static func lead_apron() -> Charm:
 	return _make(LEAD_APRON, "Bleischürze", "Radon: +3 statt +2 Augen je Mitwürfel.")
 
 static func storm_glass() -> Charm:
-	return _make(STORM_GLASS, "Sturmglas", "Elmsfeuer wirkt immer wie unter einer Regel.")
+	return _make(STORM_GLASS, "Sturmglas", "Elmsfeuer wirkt immer wie an der Mitte beim Boss.")
 
 static func lightning_rod() -> Charm:
 	return _make(LIGHTNING_ROD, "Blitzableiter", "Kugelblitz: Krit ×(2 + gewertete Kugelblitz-Würfel).")
@@ -809,7 +809,7 @@ static func fenced_goods() -> Charm:
 	return _make(FENCED_GOODS, "Hehlerware", "Schwarzmarkt kostet 1 ⚡ weniger (min. 1).")
 
 static func jackpot_bell() -> Charm:
-	return _make(JACKPOT_BELL, "Jackpotglocke", "+$5 je vollem Durchgang der Mitte.")
+	return _make(JACKPOT_BELL, "Jackpotglocke", "+$10 je legendärem Stück, das du verdienst.")
 
 static func deposit_shelf() -> Charm:
 	return _make(DEPOSIT_SHELF, "Pfandregal", "Etappenende: +$1 je Stempel im Lager (max. $40).")
@@ -855,7 +855,7 @@ static func inventory() -> Charm:
 # --- Fumbles -----------------------------------------------------------------
 
 static func gallows_reprieve() -> Charm:
-	return _make(GALLOWS_REPRIEVE, "Galgenfrist", "Fumble: alle offenen Ziele −10 %.")
+	return _make(GALLOWS_REPRIEVE, "Galgenfrist", "Fumble: sichtbare Kosten aller drei Balken −10 %.")
 
 static func black_cat() -> Charm:
 	return _make(BLACK_CAT, "Schwarze Katze", "Ladenpreise −2 % je Fumble im Lauf (max. −30 %).")

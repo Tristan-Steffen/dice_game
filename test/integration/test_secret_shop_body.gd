@@ -19,7 +19,7 @@ func before_each() -> void:
 	GameRun.secret_charm_chance = 1.0
 	run = GameRun.new_run()
 	GameRun.secret_charm_chance = 0.0
-	run.stages_won = 1
+	run.stages_won = Stage.STAGES_PER_ACT
 	run._open_vault()
 	run.storage_rows = 4
 	run.energy = run.energy_cap()

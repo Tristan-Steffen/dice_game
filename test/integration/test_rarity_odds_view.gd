@@ -7,15 +7,15 @@ func _view() -> RarityOddsView:
 	view.size = RarityOddsView.BASE
 	return view
 
-func _seat(view: RarityOddsView, sections: int, preview := -1, hard := false) -> void:
-	view.seat(Stage.odds_at(sections), Stage.rise_at(sections),
+func _seat(view: RarityOddsView, fulls: int, preview := -1, hard := false) -> void:
+	view.seat(Stage.odds_at(fulls), Stage.rise_at(fulls),
 		{} if preview < 0 else {"odds": Stage.odds_at(preview), "rise": Stage.rise_at(preview)}, hard)
 
-func test_the_start_reads_down_to_the_legendary_tenth() -> void:
+func test_the_start_reads_down_to_the_legendary_percent() -> void:
 	var view := _view()
 	_seat(view, 0, -1, true)
-	assert_eq(range(4).map(view.shown_text), ["0,1 %", "1,1 %", "9,9 %", "89 %"])
-	assert_eq(view.rise_text(), "11 % AUFSTIEG JE STÜCK")
+	assert_eq(range(4).map(view.shown_text), ["1 %", "3,6 %", "17 %", "78 %"])
+	assert_eq(view.rise_text(), "22 % AUFSTIEG JE STÜCK")
 	assert_eq(view.mouse_filter, Control.MOUSE_FILTER_IGNORE)
 
 func test_the_shares_fill_the_hundred() -> void:
@@ -50,7 +50,7 @@ func test_the_preview_shows_the_odds_after_the_hand() -> void:
 	assert_true(view.is_better(1))
 	_seat(view, 0)
 	assert_false(view.previews())
-	assert_eq(view.shown_text(0), "0,1 %")
+	assert_eq(view.shown_text(0), "1 %")
 	_seat(view, 0, 0)
 	assert_false(view.previews(), "eine Hand, die den Balken nicht füllt, ändert nichts")
 

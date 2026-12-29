@@ -1,14 +1,22 @@
 extends GutTest
-## Stage: Durchgänge, Stopp, Regeln, Ziel, Chancen, Ende, ohne GameRun.
+## Stage: Kosten, Überlauf, Level, Menge, Boss, Chancen, Ende, ohne GameRun.
 
-func _stage(goal := 600, quota := 1) -> Stage:
-	return Stage.new(goal, quota, _slots(3))
+const C := Stage.CENTER
 
 func _slots(count: int) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for k in count:
-		out.append({"kind": "abcdefgh"[k], "big": k == count - 1, "count": 2 if k == count - 1 else 1})
+		out.append({"kind": "abcdefgh"[k], "big": k == count - 1, "count": 2 if k == count - 1 else 1, "bonus": 0})
 	return out
+
+func _stage(number := 1) -> Stage:
+	var stage := Stage.new(number)
+	stage.set_kinds(_slots(2))
+	return stage
+
+## Legt nach jedem Level wieder Arten aus.
+func _lay(stage: Stage) -> Callable:
+	return func() -> Array[Dictionary]: return _slots(int(stage.bars[C]["sections"]))
 
 func _rules(ids: Array) -> Array[BarRule]:
 	var out: Array[BarRule] = []
@@ -16,222 +24,219 @@ func _rules(ids: Array) -> Array[BarRule]:
 		out.append(BarRule.make(id))
 	return out
 
-func _kinds(items: Array) -> Array:
-	return items.map(func(item: Dictionary) -> String: return item["kind"])
+func _costs(i: int, count: int) -> Array:
+	return range(count).map(func(n: int) -> float: return Stage.cost_of(i, n))
 
-## Die Mitte ist einmal voll.
-func _after_a_run(goal := 600, quota := 2) -> Stage:
-	var stage := _stage(goal, quota)
-	stage.assign(Stage.CENTER, goal)
-	return stage
+func _sum(from: int, to: int) -> float:
+	var out := 0.0
+	for n in range(from, to):
+		out += Stage.cost_of(C, n)
+	return out
 
-# --- Balken ---
+# --- Kosten und Abschnitte ---
+
+func test_the_costs_follow_the_plan() -> void:
+	assert_eq(_costs(C, 4), [500.0, 550.0, 610.0, 685.0])
+	assert_eq(_costs(Stage.RARITY, 7), [500.0, 750.0, 1200.0, 2040.0, 3670.0, 6975.0, 13955.0])
+	assert_eq(_costs(Stage.AMOUNT, 6), [500.0, 600.0, 750.0, 975.0, 1315.0, 1845.0])
+	assert_almost_eq(Stage.cost_of(C, 9), 1600.0, 100.0)
+	assert_almost_eq(Stage.cost_of(C, 19), 13400.0, 700.0)
+	assert_almost_eq(Stage.cost_of(C, 29), 240000.0, 12000.0)
+
+func test_the_costs_accelerate() -> void:
+	for i in Stage.BAR_COUNT:
+		var last := 1.0
+		for n in range(1, 40):
+			var factor := Stage.cost_of(i, n + 1) / Stage.cost_of(i, n)
+			if n > 5:
+				assert_gt(factor, last)
+			last = factor
+
+func test_the_centre_gains_a_section_every_three_levels() -> void:
+	assert_eq(range(12).map(func(n: int) -> int: return Stage.sections_of(C, n)), [2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5])
+	assert_eq([Stage.sections_of(Stage.AMOUNT, 9), Stage.sections_of(Stage.RARITY, 9)], [1, 1])
+
+func test_acts_bosses_and_targets() -> void:
+	assert_eq(range(1, 13).map(func(n: int) -> int: return Stage.act_of(n)), [1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4])
+	assert_eq(range(1, 13).filter(func(n: int) -> bool: return Stage.is_boss(n)), [3, 6, 9, 12])
+	assert_eq([Stage.target_of(1), Stage.target_of(3), Stage.target_of(4), Stage.target_of(9), Stage.target_of(12)], [10, 10, 20, 30, 40])
 
 func test_a_fresh_stage_is_empty() -> void:
 	var stage := _stage()
-	assert_true(stage.is_running())
-	assert_almost_eq(stage.section_size(), 200.0, 0.0001)
-	assert_eq(stage.bars.map(func(bar: Dictionary) -> int: return bar["goal"]), [400, 600, 400])
-	assert_eq(stage.bars.map(func(bar: Dictionary) -> int: return bar["units"]), [2, 3, 2])
-	assert_eq(stage.bars.map(func(bar: Dictionary) -> int: return bar["sections"]), [1, 3, 1])
-	assert_eq([stage.sections_filled(), stage.runs_done(), stage.quota_done(), stage.rule_choice()], [0, 0, 0, -1])
-	assert_eq(stage.points_needed(), 600.0)
-	assert_eq(stage.min_hands_to_win(), 1)
-	assert_false(stage.secured() or stage.can_finish())
+	for bar in stage.bars:
+		assert_eq([bar["goal"], bar["points"], bar["filled"], bar["runs"]], [500.0, 0.0, 0, 0])
+	assert_eq(stage.bars.map(func(bar: Dictionary) -> int: return bar["sections"]), [1, 2, 1])
+	assert_eq([stage.sections_filled(), stage.level(), stage.target, stage.boss], [0, 0, 10, false])
+
+# --- Überlauf ---
 
 func test_preview_and_assign_give_the_same_receipt() -> void:
-	for points: float in [0.0, 1.0, 199.9, 200.0, 450.0, 600.0, 5000.0, INF]:
+	for points: float in [0.0, 1.0, 249.9, 250.0, 500.0, 5000.0]:
 		for i in Stage.BAR_COUNT:
-			for stage: Stage in [_stage(), _after_a_run()]:
-				var shown := stage.preview(i, points)
-				assert_eq(float(stage.bars[i]["points"]), 0.0, "die Vorschau bucht nichts")
-				assert_eq(stage.assign(i, points), shown)
-				if not shown["completed"]:
-					assert_eq(float(stage.bars[i]["points"]), float(shown["after"]))
+			var stage := _stage()
+			var shown := stage.preview(i, points)
+			assert_eq([float(stage.bars[i]["points"]), int(stage.bars[i]["hands"])], [0.0, 0], "die Vorschau bucht nichts")
+			assert_eq(stage.assign(i, points), shown)
 
-func test_no_hand_reaches_beyond_a_run() -> void:
-	for points: float in [1.0e15, INF]:
+func test_a_hand_runs_over_many_levels() -> void:
+	var stage := _stage()
+	stage.assign(C, 300.0)
+	var receipt := stage.assign(C, 200.0 + 550.0 + 610.0 + 400.0, {}, _lay(stage))
+	assert_eq([receipt["level_before"], receipt["level_after"], receipt["completed"]], [0, 3, true])
+	assert_eq([receipt["before"], receipt["after"], receipt["added"], receipt["wasted"]], [300.0, 400.0, 1760.0, 0.0])
+	var steps: Array = receipt["steps"]
+	assert_eq(steps.map(func(s: Dictionary) -> int: return s["level"]), [0, 1, 2, 3])
+	assert_eq(steps.map(func(s: Dictionary) -> float: return s["goal"]), [500.0, 550.0, 610.0, 685.0])
+	assert_eq(steps.map(func(s: Dictionary) -> float: return s["from"]), [300.0, 0.0, 0.0, 0.0])
+	assert_eq(steps.map(func(s: Dictionary) -> float: return s["to"]), [500.0, 550.0, 610.0, 400.0])
+	assert_eq(steps.map(func(s: Dictionary) -> int: return s["parts"]), [2, 2, 2, 3])
+	assert_eq(steps.map(func(s: Dictionary) -> Array: return s["sections"]), [[1], [0, 1], [0, 1], [0]], "Abschnitt 0 war schon verdient")
+	assert_eq(steps.map(func(s: Dictionary) -> int: return s["kinds"].size()), [1, 2, 2, 1])
+	assert_eq(steps.map(func(s: Dictionary) -> bool: return s["completed"]), [true, true, true, false])
+	assert_eq([receipt["sections"], receipt["loot_count"]], [6, 2 + 3 + 3 + 1])
+	assert_eq([stage.level(), stage.bars[C]["points"], stage.bars[C]["filled"], stage.bars[C]["kinds"].size()], [3, 400.0, 1, 3])
+
+func test_the_preview_counts_the_loot_of_unknown_levels() -> void:
+	var stage := _stage()
+	var points := _sum(0, 12) + 1.0
+	var shown := stage.preview(C, points)
+	var booked := stage.assign(C, points, {}, _lay(stage))
+	assert_eq(shown["loot_count"], booked["loot_count"])
+	assert_eq([shown["sections"], shown["level_after"]], [booked["sections"], 12])
+	assert_eq(shown["steps"][1]["kinds"], [], "ohne Arten")
+
+func test_an_exact_fill_leaves_the_next_level_empty() -> void:
+	var stage := _stage()
+	var receipt := stage.assign(C, 500.0, {}, _lay(stage))
+	assert_eq([receipt["steps"].size(), receipt["after"], stage.level()], [1, 500.0, 1])
+	assert_eq([stage.bars[C]["points"], stage.bars[C]["goal"], stage.bars[C]["kinds"].size()], [0.0, 550.0, 2])
+
+func test_the_sides_waste_what_runs_over() -> void:
+	for i: int in [Stage.AMOUNT, Stage.RARITY]:
 		var stage := _stage()
-		for i in Stage.BAR_COUNT:
-			var goal := float(stage.bars[i]["goal"])
-			var receipt := stage.assign(i, points)
-			assert_eq(float(receipt["added"]), goal)
-			assert_eq(float(receipt["wasted"]), points - goal)
-			assert_true(receipt["completed"])
-			assert_eq(int(stage.bars[i]["runs"]), 1)
-			assert_eq(float(stage.bars[i]["points"]), 0.0, "der nächste Durchgang beginnt leer")
-		stage.assign(Stage.CENTER, points)
-		assert_eq(int(stage.bars[Stage.CENTER]["runs"]), 2)
-		assert_eq(float(stage.bars[Stage.CENTER]["points"]), 0.0)
-
-func test_invalid_points_book_nothing() -> void:
-	var stage := _stage()
-	assert_eq(stage.assign(0, NAN), {})
-	assert_eq(stage.assign(0, -1.0), {})
-	assert_eq(stage.assign(3, 10.0), {})
-	assert_eq(stage.assign(-1, 10.0), {})
-	assert_eq(int(stage.bars[0]["hands"]), 0)
-
-func test_every_bar_grows_and_only_the_centre_stops_at_five() -> void:
-	var stage := _stage()
-	var goals: Array = []
-	for n in 5:
-		goals.append(stage.bars.map(func(bar: Dictionary) -> int: return bar["goal"]))
-		for i in Stage.BAR_COUNT:
-			stage.assign(i, 1.0e9)
-	assert_eq(goals, [[400, 600, 400], [600, 800, 600], [800, 1000, 800], [1000, 1000, 1000], [1200, 1000, 1200]])
-	assert_eq([stage.bars[0]["units"], stage.bars[0]["sections"], stage.bars[0]["total"]], [7, 1, 5])
-	assert_eq([stage.bars[1]["units"], stage.bars[1]["sections"], stage.bars[1]["total"]], [5, 5, 3 + 4 + 5 + 5 + 5])
-	assert_eq(stage.sections_filled(), 5 + 22 + 5, "ein voller Seitenbalken zählt als einer")
-	assert_eq(stage.runs_done(), 15)
+		var receipt := stage.assign(i, 1.0e9)
+		assert_eq([receipt["added"], receipt["wasted"], receipt["steps"].size(), receipt["sections"]], [500.0, 1.0e9 - 500.0, 1, 1])
+		assert_eq([receipt["loot_count"], receipt["level_after"], stage.bars[i]["points"]], [0, 1, 0.0], "höchstens einmal voll")
 
 func test_each_section_counts_exactly_once() -> void:
 	var stage := _stage()
-	assert_eq(stage.assign(1, 199.0)["sections"], [])
-	assert_eq(stage.assign(1, 1.0)["sections"], [0], "genau an der Grenze")
-	assert_eq(stage.assign(1, 50.0)["sections"], [])
-	assert_eq(stage.assign(1, 349.0)["sections"], [1])
-	assert_eq(_kinds(stage.assign(1, 1.0)["kinds"]), ["c"])
+	assert_eq(stage.assign(C, 249.0)["sections"], 0)
+	assert_eq(stage.assign(C, 1.0)["steps"][0]["sections"], [0], "genau an der Grenze")
+	assert_eq(stage.assign(C, 249.0)["sections"], 0)
+	assert_eq(stage.assign(C, 1.0)["steps"][0]["sections"], [1])
+	assert_eq(stage.sections_filled(), 2)
 
-func test_only_the_centre_pays_and_the_sides_raise_the_chances() -> void:
+func test_invalid_points_book_nothing() -> void:
 	var stage := _stage()
-	assert_eq(_kinds(stage.assign(Stage.CENTER, 450.0)["kinds"]), ["a", "b"])
-	var left := stage.assign(Stage.AMOUNT, 400.0)
-	assert_eq([left["kinds"], left["sections"], left["amount_chance"], left["rise_chance"]], [[], [0], 0.5, Stage.rise_at(0)])
-	var right := stage.assign(Stage.RARITY, 400.0)
-	assert_eq([right["kinds"], right["amount_chance"], right["rise_chance"]], [[], 0.5, Stage.rise_at(1)])
-	assert_eq([stage.amount_chance(), stage.rise_chance()], [0.5, Stage.rise_at(1)])
-	assert_eq(right["odds"], stage.odds())
+	for bad: Array in [[0, NAN], [0, -1.0], [3, 10.0], [-1, 10.0]]:
+		assert_eq(stage.assign(bad[0], bad[1]), {})
+		assert_eq(stage.preview(bad[0], bad[1]), {})
+	assert_eq(int(stage.bars[0]["hands"]), 0)
 
-func test_a_side_only_counts_when_it_is_full() -> void:
+func test_huge_points_end_quickly_and_stay_finite() -> void:
+	var began := Time.get_ticks_msec()
+	for points: float in [1.0e300, INF]:
+		var stage := _stage()
+		for n in 12:
+			for i in Stage.BAR_COUNT:
+				var receipt := stage.assign(i, points, {}, _lay(stage))
+				for key in ["points", "added", "wasted", "after"]:
+					assert_true(is_finite(float(receipt[key])), key)
+		assert_gt(stage.level(), 100)
+		for bar in stage.bars:
+			assert_true(is_finite(float(bar["points"])) and not is_nan(float(bar["goal"])))
+	assert_lt(Time.get_ticks_msec() - began, 2000)
+
+# --- Menge ---
+
+func test_the_amount_raises_only_what_is_not_earned() -> void:
 	var stage := _stage()
-	assert_eq(stage.amount_chance(), 0.0)
-	for i: int in [Stage.AMOUNT, Stage.RARITY]:
-		assert_eq(stage.assign(i, 399.0)["sections"], [])
-	assert_eq([stage.amount_chance(), stage.rise_chance()], [0.0, Stage.rise_at(0)])
-	stage.assign(Stage.AMOUNT, 1.0)
-	assert_almost_eq(stage.amount_chance(), 0.5, 0.0001)
-	stage.assign(Stage.AMOUNT, 999.0)
-	stage.assign(Stage.AMOUNT, 999.0)
-	assert_almost_eq(stage.amount_chance(), 1.5, 0.0001)
-
-func test_the_odds_follow_the_plan() -> void:
-	var want := {0: [0.111, 0.89, 0.10, 0.01, 0.001], 1: [0.273, 0.73, 0.20, 0.05, 0.02],
-		2: [0.385, 0.62, 0.24, 0.09, 0.06], 3: [0.467, 0.53, 0.25, 0.12, 0.10], 4: [0.529, 0.47, 0.25, 0.13, 0.15]}
-	for runs: int in want:
-		assert_almost_eq(Stage.rise_at(runs), float(want[runs][0]), 0.001)
-		var odds := Stage.odds_at(runs)
-		var sum := 0.0
-		for tier in Pack.RARITIES:
-			assert_almost_eq(float(odds[tier]), float(want[runs][tier + 1]), 0.006, "%d volle Balken, Stufe %d" % [runs, tier])
-			sum += float(odds[tier])
-		assert_almost_eq(sum, 1.0, 0.0001)
-
-# --- Ziel und Ende ---
-
-func test_the_goal_counts_full_runs_of_the_centre() -> void:
-	var stage := _stage(600, 2)
-	assert_eq([stage.points_needed(), stage.min_hands_to_win()], [600.0 + 800.0, 2])
+	stage.assign(C, 250.0)
+	assert_eq(stage.preview(Stage.AMOUNT, 500.0)["raised"], 1)
+	assert_eq(stage.bars[C]["kinds"][1]["bonus"], 0, "die Vorschau hebt nichts")
+	assert_eq(stage.assign(Stage.AMOUNT, 499.0)["raised"], 0)
+	assert_eq(stage.assign(Stage.AMOUNT, 1.0)["raised"], 1)
 	stage.assign(Stage.AMOUNT, 1.0e9)
-	var receipt := stage.assign(Stage.CENTER, 700.0)
-	assert_eq([receipt["completed"], receipt["secures"]], [true, false])
-	assert_eq([stage.quota_done(), stage.points_needed(), stage.min_hands_to_win()], [1, 800.0, 1])
-	assert_false(stage.finish())
-	stage.assign(Stage.CENTER, 300.0)
-	assert_eq(stage.points_needed(), 500.0)
-	assert_true(stage.assign(Stage.CENTER, 500.0)["secures"])
-	assert_true(stage.secured() and stage.can_finish() and stage.is_running())
-	assert_eq([stage.points_needed(), stage.min_hands_to_win()], [0.0, 0])
-	assert_false(stage.assign(Stage.CENTER, 1.0e9)["secures"], "nur einmal")
-	assert_eq(stage.quota_done(), 2, "die Zugabe zählt nicht mit")
+	assert_eq(stage.bars[C]["kinds"].map(func(slot: Dictionary) -> int: return slot["bonus"]), [0, 2], "sie stapelt sich")
+	var receipt := stage.assign(C, 250.0 + 550.0, {}, _lay(stage))
+	assert_eq(receipt["loot_count"], 4 + 3, "der nächste Durchgang zählt normal")
+	assert_eq(stage.bars[C]["kinds"].map(func(slot: Dictionary) -> int: return slot["bonus"]), [0, 0])
 
-func test_the_points_needed_know_the_longest_centre() -> void:
-	var stage := _stage(600, 5)
-	assert_eq(stage.points_needed(), 600.0 + 800.0 + 3 * 1000.0)
-	for n in 4:
-		var before := stage.points_needed()
-		var goal := float(stage.bars[Stage.CENTER]["goal"])
-		stage.assign(Stage.CENTER, INF)
-		assert_eq(stage.points_needed(), before - goal)
+# --- Etappenwechsel ---
 
-func test_the_player_may_finish_a_secured_stage_even_with_a_rule_to_choose() -> void:
+func test_the_bars_live_on_between_stages() -> void:
+	var stage := _stage(2)
+	stage.assign(C, 750.0, {"combo": "x", "block": 1}, _lay(stage))
+	stage.assign(C, 100.0)
+	stage.assign(Stage.AMOUNT, 600.0)
+	stage.assign(Stage.RARITY, 80.0)
+	stage.finish()
+	var next := Stage.new(3, stage, BarRule.make(BarRule.NARROW))
+	for i in Stage.BAR_COUNT:
+		for key in ["goal", "points", "sections", "filled", "total", "runs", "kinds", "earned"]:
+			assert_eq(next.bars[i][key], stage.bars[i][key], key)
+		assert_eq([next.bars[i]["hands"], next.bars[i]["combos"], next.bars[i]["blocks"]], [0, [], []])
+	assert_eq(next.bars[C]["kinds"][1]["bonus"], 1, "auch die Menge bleibt liegen")
+	assert_eq([next.start_level, next.levels_won(), next.sections_filled(), next.boss, next.phase], [1, 0, 0, true, Stage.Phase.RUNNING])
+	assert_eq([next.bars[0]["rules"], next.bars[C]["rules"].size(), next.bars[2]["rules"]], [[], 1, []])
+	next.assign(C, 1.0)
+	assert_eq(stage.bars[C]["points"], 350.0, "die alte bleibt, wie sie war")
+
+# --- Boss und Ende ---
+
+func test_a_free_stage_cannot_be_lost() -> void:
 	var stage := _stage()
-	stage.deal_rules(1, _rules([BarRule.NARROW, BarRule.SWIFT]))
-	stage.assign(1, 600.0)
-	assert_eq(stage.rule_choice(), 1)
-	assert_true(stage.finish())
-	assert_eq(stage.phase, Stage.Phase.WON)
-	assert_false(stage.finish())
-	assert_eq(stage.assign(0, 10.0), {}, "danach nimmt nichts mehr")
-
-func test_the_last_hand_decides() -> void:
-	assert_eq(_stage().conclude(1), "")
-	assert_eq(_stage().conclude(0), Stage.LOST_NO_GOAL)
-	assert_eq(_after_a_run().conclude(0), Stage.LOST_NO_GOAL)
-	var stage := _after_a_run(600, 1)
-	assert_eq(stage.conclude(1), "")
-	assert_true(stage.is_running(), "gesichert, aber nicht vorbei")
+	assert_true(stage.secured() and stage.can_finish())
 	assert_eq(stage.conclude(0), "")
 	assert_eq(stage.phase, Stage.Phase.WON)
+	assert_false(stage.finish(), "nur einmal")
+	assert_eq(stage.assign(0, 10.0), {}, "danach nimmt nichts mehr")
+	assert_true(_stage(2).finish(), "auch ohne eine Hand")
 
-func test_the_kinds_belong_to_their_run() -> void:
+func test_the_boss_wants_his_level() -> void:
+	var stage := Stage.new(3, null, BarRule.make(BarRule.SWIFT))
+	assert_eq(stage.points_needed(), _sum(0, 10))
+	assert_false(stage.finish() or stage.secured())
+	assert_false(stage.assign(C, _sum(0, 9))["secures"])
+	assert_eq([stage.points_needed(), stage.lost_reason(1), stage.lost_reason(0)], [Stage.cost_of(C, 9), "", Stage.LOST_NO_GOAL])
+	assert_true(stage.assign(C, stage.points_needed())["secures"])
+	assert_eq([stage.points_needed(), stage.level(), stage.lost_reason(0)], [0.0, 10, ""])
+	assert_false(stage.assign(C, 1.0e6)["secures"], "nur einmal")
+	assert_true(stage.under_rule(C))
+	assert_true(stage.finish())
+	assert_false(stage.under_rule(C), "die Regel fällt mit dem Boss")
+
+func test_a_boss_below_his_level_ends_the_run() -> void:
+	var stage := Stage.new(6)
+	stage.assign(C, _sum(0, 19))
+	assert_eq(stage.conclude(1), "")
+	assert_eq(stage.conclude(0), Stage.LOST_NO_GOAL)
+	assert_eq([stage.phase, stage.lost_reason(3)], [Stage.Phase.LOST, Stage.LOST_NO_GOAL])
+
+func test_a_level_brought_along_is_safe_from_the_start() -> void:
+	var stage := _stage(2)
+	stage.assign(C, _sum(0, 11))
+	var boss := Stage.new(3, stage, BarRule.make(BarRule.SWIFT))
+	assert_true(boss.secured() and boss.can_finish() and boss.under_rule(C))
+	assert_false(boss.assign(C, 1.0e5)["secures"])
+
+# --- Chancen ---
+
+func test_the_rise_follows_the_plan() -> void:
+	assert_almost_eq(float(Stage.odds_at(0)[Pack.RARITY_LEGENDARY]), 0.01, 0.00001)
+	assert_almost_eq(float(Stage.odds_at(8)[Pack.RARITY_LEGENDARY]), 0.15, 0.01)
+	for runs in 30:
+		var sum := 0.0
+		for tier in Pack.RARITIES:
+			sum += float(Stage.odds_at(runs)[tier])
+		assert_almost_eq(sum, 1.0, 0.0001)
+		assert_between(Stage.rise_at(runs + 1), Stage.rise_at(runs), 1.0)
+
+func test_a_full_rarity_bar_raises_the_chance_at_once() -> void:
 	var stage := _stage()
-	assert_eq(stage.bars[1]["earned"], [[], [], []])
-	stage.note_earned(1, [{"item": {}, "extra": false}])
-	assert_eq(stage.bars[1]["earned"][1].size(), 1)
-	stage.assign(1, 600.0)
-	assert_eq(stage.bars[1]["kinds"], [], "die nächsten legt StageRewards aus")
-	stage.set_kinds(_slots(4))
-	assert_eq([stage.bars[1]["kinds"].size(), stage.bars[1]["earned"]], [4, [[], [], [], []]])
-
-# --- Regeln: Lauf der Auslage ---
-
-func test_a_full_bar_waits_for_the_choice() -> void:
-	var stage := _stage()
-	stage.deal_rules(0, _rules([BarRule.NARROW, BarRule.SWIFT]))
-	assert_null(stage.choose_rule(0, 0), "noch nichts zu wählen")
-	stage.assign(0, 400.0)
-	assert_eq(stage.rule_choice(), 0)
-	assert_eq(stage.assign(1, 10.0), {}, "erst wählen")
-	assert_null(stage.choose_rule(0, 2))
-	assert_null(stage.choose_rule(1, 0))
-	assert_eq(stage.choose_rule(0, 1).id, BarRule.SWIFT)
-	assert_eq(stage.rule_choice(), -1)
-	assert_not_null(stage.rule_of(0, BarRule.SWIFT))
-	assert_null(stage.rule_of(1, BarRule.SWIFT), "nur an ihrem Balken")
-	assert_eq(stage.bars[0]["next"], [])
-
-func test_the_choice_ends_with_the_stage() -> void:
-	var stage := _after_a_run(600, 1)
-	stage.deal_rules(0, _rules([BarRule.NARROW, BarRule.SWIFT]))
-	stage.assign(0, 400.0)
-	stage.conclude(0)
-	assert_eq(stage.rule_choice(), -1)
-	assert_null(stage.choose_rule(0, 0))
-
-func test_a_single_or_no_option_needs_no_choice() -> void:
-	var stage := _stage()
-	stage.deal_rules(0, _rules([BarRule.NARROW]))
-	stage.assign(0, 400.0)
-	stage.assign(2, 400.0)
-	assert_eq(stage.rule_choice(), -1)
-	assert_eq(stage.bars[0]["rules"].size(), 1)
-	assert_eq(stage.bars[2]["rules"].size(), 0)
-
-func test_the_centre_keeps_its_rules_and_adds_one() -> void:
-	var stage := _stage()
-	stage.deal_rules(1, _rules([BarRule.NARROW]))
-	stage.assign(1, 600.0)
-	stage.deal_rules(1, _rules([BarRule.SWIFT]))
-	stage.assign(1, 800.0)
-	assert_eq(stage.bars[1]["rules"].map(func(rule: BarRule) -> String: return rule.id), [BarRule.NARROW, BarRule.SWIFT])
-
-func test_a_tightened_rule_replaces_the_old_one() -> void:
-	var stage := _stage()
-	stage.bars[0]["rules"] = _rules([BarRule.NARROW, BarRule.SWIFT])
-	stage.deal_rules(0, [BarRule.make(BarRule.NARROW, 1)] as Array[BarRule])
-	stage.assign(0, 400.0)
-	assert_eq(stage.bars[0]["rules"].map(func(rule: BarRule) -> String: return rule.mark()), ["≤ 4 Würfel", "≤ 2 Neuwürfe"])
+	assert_eq(stage.assign(Stage.RARITY, 499.0)["rise_chance"], Stage.rise_at(0))
+	var receipt := stage.assign(Stage.RARITY, 1.0)
+	assert_eq([receipt["rise_chance"], receipt["odds"]], [Stage.rise_at(1), stage.odds()])
 
 # --- Regeln: Bedingungen ---
 
@@ -267,7 +272,7 @@ func test_the_block_rules_know_uses_and_played_blocks() -> void:
 	assert_false(stage.broken(0, {"block": 2}).is_empty())
 	assert_true(stage.broken(0, {"block": 1}).is_empty())
 	stage.assign(0, 1000.0, {"block": 1})
-	assert_true(stage.broken(0, {"block": 2}).is_empty(), "ein neuer Durchgang vergißt")
+	assert_false(stage.broken(0, {"block": 2}).is_empty(), "ein voller Balken vergißt nichts")
 
 # --- Regeln: Wertung ---
 
@@ -287,7 +292,7 @@ func test_the_regular_throttles_the_usual_combinations() -> void:
 	assert_eq(stage.score_ctx(0, usual)[DiceScoring.CTX_THROTTLED], [DiceScoring.TWO_KIND, DiceScoring.FULL_HOUSE])
 	assert_eq(stage.score_ctx(0), {}, "ohne Gewohnheit kostet sie nichts")
 
-func test_all_rounder_and_protocol_know_what_this_run_played() -> void:
+func test_all_rounder_and_protocol_know_what_this_stage_played() -> void:
 	var stage := _stage()
 	stage.bars[0]["rules"] = _rules([BarRule.ALL_ROUNDER])
 	stage.bars[2]["rules"] = _rules([BarRule.STANDARD_PROTOCOL])
@@ -299,47 +304,34 @@ func test_all_rounder_and_protocol_know_what_this_run_played() -> void:
 	assert_eq(others.size(), DiceScoring.HAND_PRIORITY.size() - 1)
 	assert_false(others.has(DiceScoring.TWO_KIND))
 	stage.assign(0, 1000.0, {"combo": DiceScoring.FULL_HOUSE})
-	assert_eq(stage.score_ctx(0), {}, "der neue Durchgang beginnt leer")
+	assert_eq(stage.score_ctx(0)[DiceScoring.CTX_THROTTLED], [DiceScoring.TWO_KIND, DiceScoring.FULL_HOUSE], "über die ganze Etappe")
 
-# --- Galgenfrist, Kopie, Überlauf ---
+# --- Galgenfrist, Kopie ---
 
-func test_easing_lowers_the_open_goals_and_stops_at_the_run() -> void:
-	var stage := _stage(1000)
-	stage.assign(0, stage.bars[0]["goal"] - 1.0)
-	stage.assign(1, 995.0)
-	stage.assign(2, 100.0)
-	var receipts := stage.ease_goals(0.5)
-	assert_eq(receipts.map(func(r: Dictionary) -> int: return r["bar"]), [0, 1])
-	for r in receipts:
-		assert_true(r["completed"])
-		assert_eq(float(r["added"]), 0.0)
-	assert_eq(stage.quota_done(), 1)
-	assert_eq(float(stage.bars[1]["points"]), 0.0)
-	assert_eq(int(stage.bars[1]["goal"]), stage.goal_of(4), "der nächste Durchgang hat sein volles Ziel")
-	assert_eq(int(stage.bars[2]["goal"]), roundi(stage.goal_of(2) * 0.5))
-	assert_almost_eq(stage.section_size(), 1000.0 / 3.0, 0.001, "ein Abschnitt bleibt, wie er war")
+func test_easing_lowers_only_the_visible_cost() -> void:
+	var stage := _stage()
+	assert_eq(stage.ease_goal(C, 0.9), {})
+	assert_eq([stage.bars[C]["goal"], stage.bars[0]["goal"]], [450.0, 500.0])
+	stage.assign(C, 450.0)
+	assert_eq(stage.bars[C]["goal"], 550.0, "der nächste Durchgang kostet wie immer")
 
-func test_easing_fills_one_run_but_never_two() -> void:
-	var stage := _after_a_run()
-	stage.assign(1, 799.0)
-	assert_true(stage.ease_goals(0.97)[0]["secures"])
-	assert_eq(int(stage.bars[1]["runs"]), 2)
+func test_easing_carries_on_at_the_centre_and_wastes_at_the_sides() -> void:
+	var stage := _stage()
+	stage.assign(C, 490.0)
+	stage.assign(0, 490.0)
+	var center := stage.ease_goal(C, 0.5, _lay(stage))
+	assert_eq([center["level_after"], center["added"], center["wasted"], center["after"]], [1, 0.0, 0.0, 240.0])
+	assert_eq(center["steps"].map(func(s: Dictionary) -> Array: return [s["from"], s["to"], s["sections"]]), [[250.0, 250.0, [1]], [0.0, 240.0, []]])
+	assert_eq(stage.bars[C]["points"], 240.0)
+	var side := stage.ease_goal(0, 0.5)
+	assert_eq([side["level_after"], side["added"], side["wasted"]], [1, 0.0, 240.0])
+	assert_eq(stage.bars[0]["points"], 0.0)
+	assert_eq([stage.bars[C]["hands"], stage.bars[0]["hands"]], [1, 1], "ohne Hand")
 
 func test_a_copy_books_for_itself() -> void:
 	var stage := _stage()
-	stage.deal_rules(0, _rules([BarRule.NARROW, BarRule.SWIFT]))
 	var copy := stage.copy()
-	copy.assign(1, 450.0, {"combo": "x", "block": 1})
+	copy.assign(1, 300.0, {"combo": "x", "block": 1})
 	copy.note_earned(0, [{}])
-	copy.assign(0, 400.0)
-	copy.choose_rule(0, 0)
-	assert_eq(float(stage.bars[1]["points"]), 0.0)
-	assert_eq([stage.bars[1]["combos"], stage.bars[0]["rules"], stage.bars[0]["next"].size(), stage.bars[1]["earned"]], [[], [], 2, [[], [], []]])
-
-func test_huge_goals_stay_in_range() -> void:
-	var stage := _stage(4611686018427387904, 3)
-	for n in 6:
-		stage.assign(1, INF)
-		stage.assign(0, INF)
-	for bar in stage.bars:
-		assert_gt(int(bar["goal"]), 0)
+	copy.assign(0, 500.0)
+	assert_eq([stage.bars[C]["points"], stage.bars[C]["combos"], stage.bars[C]["earned"], stage.bars[C]["kinds"][1]["bonus"]], [0.0, [], [[], []], 0])

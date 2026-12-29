@@ -53,12 +53,13 @@ const HELD_HINT := "Gesperrt: bleibt bis zum Kauf liegen. Rechtsklick gibt sie f
 const SWAP_HINT := "Alle Projektoren belegt: du wählst, welcher Charm weicht, sein Verkaufswert geht vom Preis ab."
 ## Was eine Ladenstufe freischaltet (erster Besuch danach).
 const TIER_NEWS := {
-	GameRun.TIER_RARITY_UNCOMMON: "immer ein ungewöhnlicher Charm oder besser, Tresor offen",
+	GameRun.TIER_RARITY_UNCOMMON: "immer ein ungewöhnlicher Charm oder besser",
 	GameRun.SHOP_SPECIAL_TIER: "Sonder-Stempel auch einzeln im Regal",
 	GameRun.TIER_RARITY_RARE: "immer ein seltener Charm oder besser",
 	GameRun.TIER_CHEAP_FLIP: "Nachschub zum halben Preis",
 	GameRun.TIER_RARITY_LEGENDARY: "immer ein legendärer Charm",
 }
+const VAULT_NEWS := "der Tresor im Schwarzmarkt ist offen"
 const NO_EXPANSION_TEXT := "KEINE EXPANSION"
 const PATCH_IDLE_BODY := "Patches gibt es erst mit der ersten Expansion: sie kommt nach der ersten gewonnenen Etappe."
 ## Die Mulde eines Patches: die Kachel samt Luft (Welt).
@@ -75,6 +76,7 @@ var run: GameRun:
 		run = value
 		# Ein frischer Lauf bekommt einen frischen Laden, ohne Sperren.
 		seen_tier = 1
+		seen_bays = GameRun.SECRET_BAYS
 		tier_notice = ""
 		spread = null
 		restocks = 0
@@ -94,6 +96,7 @@ var spread: ShopStock.Spread = null
 var restocks := 0
 ## Die Ladenstufe des letzten Besuchs: steigt sie, nennt das Display, was neu ist.
 var seen_tier := 1
+var seen_bays := GameRun.SECRET_BAYS
 var tier_notice := ""
 ## Gemeldete Grundrisse in Display-Pixeln (scene_root).
 var pack_lie_px := Vector2.ZERO
@@ -129,8 +132,9 @@ func open() -> void:
 	bet_notice = pending_bet_notice
 	pending_bet_notice = ""
 	restocks = 0
-	tier_notice = tier_news(seen_tier, run.shop_tier())
+	tier_notice = tier_news(seen_tier, run.shop_tier(), run.secret_bays() > seen_bays)
 	seen_tier = run.shop_tier()
+	seen_bays = run.secret_bays()
 	spread = ShopStock.roll(run, spread)
 	selling = true
 	_vitrine_grade = GRADE_RISE
@@ -151,9 +155,11 @@ func set_selling(on: bool) -> void:
 	_vitrine_grade = GRADE_STAND
 	_show()
 
-## Was zwischen zwei Ladenstufen dazukam ("" = nichts).
-static func tier_news(from: int, to: int) -> String:
+## Was seit dem letzten Besuch dazukam ("" = nichts).
+static func tier_news(from: int, to: int, vault := false) -> String:
 	var lines: Array[String] = []
+	if vault:
+		lines.append(VAULT_NEWS)
 	for step: int in TIER_NEWS:
 		if step > from and step <= to:
 			lines.append(String(TIER_NEWS[step]))
@@ -730,7 +736,8 @@ func status_line() -> String:
 	if run == null:
 		return ""
 	var number := run.stages_won + 1
-	var next := "Etappe %d: Balken zu %s" % [number, BigNumber.short(run.stage_goal(number))]
+	var boss := Stage.act_of(number) * Stage.STAGES_PER_ACT
+	var next := "%s Etappe %d: Level %d" % ["Jetzt der Boss," if boss == number else "Boss in", boss, Stage.target_of(number)]
 	return "Geld %s · %s · Lager %d frei · Charms %d/%d" % [signed_money(run.money), next,
 		run.store_free(), run.owned_charms.size(), run.charm_capacity()]
 

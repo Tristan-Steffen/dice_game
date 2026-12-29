@@ -36,7 +36,7 @@ Jedes zeigt 3 Optionen für 1 Wahl (`CardPack.OPTIONS`, `PackChoice.PICKS` in co
 ## Module, Charms, Balken-Regeln
 - **`ComboPart`**: ein Modul mit `phase` (wann es wirkt), Rarität, `level` (I bis III; ohne Eintrag in `LEVEL_TEXTS` keine Stufen), `secret` (nur Schwarzmarkt), Laufzustand `counter`. `display_name` und `description` rechnen sich aus Grundname und Stufe. Ein NEUES Teil braucht: Fabrik und Eintrag in `all()`, seine Texte je Stufe, seine Zahlen in `ComboPartEffects` (core/), Zeichen und Wert in `ComboPartBody.symbol_mesh` und `value_texts` (table/) und, falls es einen Zustand zeigt, einen Fall in dessen `_write_state`.
 - **`Charm`**: `offerable` hält Charms aus jeder Auslage, deren Essenz man nicht besitzt.
-- **`BarRule`** ist die Regel eines Balkens: Gruppe (`GROUPS`), Stufe (`step`, `value()`, `tightened()`), Marke (`mark()`) und Satz (`text()`) aus `CATALOG`. Rein: `tightened()` gibt ein neues Exemplar, die Wirkung rechnet `Stage` (core/) über die id.
+- **`BarRule`** ist die Regel eines Bosses, sie liegt auf der Mitte: Gruppe (`GROUPS`), Stufe (`step`, `value()`, je Akt schärfer), Marke (`mark()`) und Satz (`text()`) aus `CATALOG`. Die Wirkung rechnet `Stage` (core/) über die id.
 
 ## Expansions und Patches, geparkt (Plan `docs/plan_apparate_und_topf.md`)
 - **`Expansion`**: die zehn Maschinen (`IDS`, `NAMES`, `RULES`; zuletzt `ENTLADER`), je `SLOTS` Steckplätze (`null` = leer). Nur Daten; die Regeln rechnet `ExpansionRig` (core/) über die id.

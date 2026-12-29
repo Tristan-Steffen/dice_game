@@ -23,7 +23,10 @@ func test_a_fumble_costs_the_hand_but_never_bar_points() -> void:
 	assert_eq(run.hands_left(), GameRun.BLOCK_COUNT * GameRun.USES_PER_BLOCK - 1)
 	assert_eq(String(r["lost"]), "")
 
-func test_the_last_fumble_without_the_goal_loses_the_run() -> void:
+func test_the_last_fumble_below_the_level_of_the_boss_loses_the_run() -> void:
+	run = GameRun.new_run()
+	Drive.skip_to(run, 3)
+	Drive.begin(run)
 	for k in run.block_count():
 		run.block_uses[k] = 0
 	run.block_uses[0] = 1
@@ -96,16 +99,16 @@ func test_the_shields_answer_in_order() -> void:
 		assert_eq(run.fumble_shield(), by)
 		assert_eq(String(run.forgive_fumble(false)["by"]), by)
 
-func test_a_paid_fumble_eases_the_goals_with_its_hand() -> void:
+func test_a_paid_fumble_eases_the_costs_with_its_hand() -> void:
 	run.owned_charms.append(Charm.phoenix_feather())
 	run.owned_charms.append(Charm.gallows_reprieve())
 	run.money = 50
 	run.choose_block(0)
-	var goal := int(run.stage.bars[1]["goal"])
+	var goal := float(run.stage.bars[1]["goal"])
 	run.forgive_fumble(false)
-	assert_eq(int(run.stage.bars[1]["goal"]), goal, "solange die Hand liegt, steht das Ziel")
+	assert_eq(float(run.stage.bars[1]["goal"]), goal, "solange die Hand liegt, stehen die Kosten")
 	run.book_hand(10.0, DiceScoring.TWO_KIND, 0)
-	assert_eq(int(run.stage.bars[1]["goal"]), roundi(goal * (1.0 - CharmEffects.GALLOWS_REPRIEVE_CUT)))
+	assert_eq(float(run.stage.bars[1]["goal"]), roundf(goal * (1.0 - CharmEffects.GALLOWS_REPRIEVE_CUT)))
 
 func test_the_counters_run_on_every_ledger() -> void:
 	run.book_fumble(false)

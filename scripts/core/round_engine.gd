@@ -5,9 +5,8 @@ extends RefCounted
 ## Das Vorbild für scene_root: wer hier eine Buchung ändert, ändert sie dort. Der Wurf ist ein
 ## Zufalls-Index je Würfel.
 ##
-## Ablauf: begin_stage → je Hand choose_block → throw (beliebig oft) → take(slots, bar), danach choose_rule, wenn
-## run.rule_choice() einen Balken nennt → mit der letzten Hand oder finish_stage() endet die Etappe → finish → take_pot →
-## Laden.
+## Ablauf: begin_stage → je Hand choose_block → throw (beliebig oft) → take(slots, bar) → mit der letzten
+## Hand oder finish_stage() endet die Etappe → finish → take_pot → Laden.
 ##
 ## Expansions (geparkt): Etappenbeginn bucht das Rig (run.rig_round_begin), danach Ansage (run.announce)
 ## solange run.call_pending(). Hand: run.begin_hand() → run.note_throw(pit) → Fumble-Prüfung → Anker,
@@ -120,11 +119,7 @@ func begin_stage() -> bool:
 func choose_block(k: int) -> bool:
 	return run.choose_block(k)
 
-## Die neue Regel der voll gewordenen Seite; false = nicht erlaubt.
-func choose_rule(bar: int, k: int) -> bool:
-	return run.choose_rule(bar, k) != null
-
-## BEENDEN mit gesichertem Ziel; danach finish().
+## BEENDEN der gesicherten Etappe; danach finish().
 func finish_stage() -> bool:
 	return not run.finish_stage().is_empty()
 

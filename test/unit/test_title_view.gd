@@ -41,9 +41,10 @@ func test_the_menu_card_has_nowhere_to_go_back_to() -> void:
 
 # --- Spielende ---------------------------------------------------------------
 
-## Eine Etappe, die an zu wenig Händen scheitert.
+## Ein Boss, dessen Level fehlt.
 func _lost() -> Dictionary:
 	var run := GameRun.new_run()
+	Drive.skip_to(run, Stage.STAGES_PER_ACT)
 	Drive.begin(run, 600)
 	var state := run.stage_state()
 	state["phase"] = "lost"
@@ -55,8 +56,8 @@ func test_a_lost_run_shows_the_result() -> void:
 	view.show_game_over(_lost())
 	assert_true(view._cards[TitleView.Card.GAME_OVER].visible)
 	assert_eq(_visible_cards(), 1)
-	assert_eq(view.game_over_result.text, StageText.lost_text(Stage.LOST_NO_GOAL))
-	assert_eq(view.game_over_round.text, "Etappe 1 von 6 · beste Hand 0")
+	assert_eq(view.game_over_result.text, "Der Boss verlangte Level 10, erreicht ist Level 0.")
+	assert_eq(view.game_over_round.text, "BOSS · Etappe 3 von 9 · beste Hand 0")
 	assert_false(view.is_resumable(), "die verlorene Partie lässt sich nicht fortsetzen")
 
 func test_a_won_run_offers_the_endless_way() -> void:

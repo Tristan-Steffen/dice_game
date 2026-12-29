@@ -33,13 +33,9 @@ func pick_block(sim) -> int:
 func pick_bar(_sim, _slots: Array[int]) -> int:
 	return Stage.CENTER
 
-## Die neue Regel des vollen Balkens bar: Index in stage.bars[bar]["next"]; Pflicht.
-func pick_rule(_sim, _bar: int) -> int:
-	return 0
-
-## Die gewonnene Etappe jetzt beenden? Gefragt vor jeder weiteren Hand.
-func wants_finish(_sim) -> bool:
-	return true
+## Die gesicherte Etappe jetzt beenden? Gefragt vor jeder weiteren Hand. Freie Etappen sammeln Level für den Boss.
+func wants_finish(sim) -> bool:
+	return (sim.run as GameRun).stage.boss
 
 ## Prognose: need Kombinationen ansagen (1 oder 3).
 func pick_calls(_sim, need: int) -> Array:

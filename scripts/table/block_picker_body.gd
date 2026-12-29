@@ -46,7 +46,7 @@ var _shown: Array[Dictionary] = []
 static func model(state: Dictionary) -> Array[Dictionary]:
 	var uses: Array = state.get("uses_left", [])
 	var running := String(state.get("phase", "")) == "running"
-	var locked := not running or bool(state.get("hand_open", false)) or int(state.get("rule_choice", -1)) >= 0
+	var locked := not running or bool(state.get("hand_open", false))
 	var fresh := String(state.get("phase", "")) == "shop"  # vor der Etappe ist jeder Block voll
 	var out: Array[Dictionary] = []
 	for i in COUNT:

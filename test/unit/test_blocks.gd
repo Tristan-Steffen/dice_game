@@ -74,7 +74,7 @@ func test_every_block_plays_all_its_uses_in_any_order() -> void:
 		hands += 1
 	assert_eq(hands, 10)
 	assert_eq(hands, GameRun.BLOCK_COUNT * GameRun.USES_PER_BLOCK)
-	assert_eq(run.stage.lost_reason(0), Stage.LOST_NO_GOAL)
+	assert_eq(run.stage.phase, Stage.Phase.WON, "eine freie Etappe endet mit der letzten Hand")
 
 func test_a_block_stays_chosen_until_its_uses_are_gone() -> void:
 	_fixed_pool(_sixes(GameRun.POOL_SIZE))
@@ -95,9 +95,7 @@ func test_playing_a_stage_never_changes_the_pool_order() -> void:
 	var guard := 0
 	while not engine.stage_over() and guard < 300:
 		guard += 1
-		if run.rule_choice() >= 0:
-			engine.choose_rule(run.rule_choice(), 0)
-		elif not engine.has_rolled:
+		if not engine.has_rolled:
 			if run.chosen_block < 0:
 				for k in run.block_count():
 					engine.choose_block(k)

@@ -22,6 +22,7 @@ const CHARM_PAYOUT_STEP_INTERVAL := 0.45
 ## Start-Takt der Frankiermaschinen-Salve: die Meteore starten dicht
 ## hintereinander, ohne auf die vorige Ankunft zu warten.
 const STAMP_METEOR_GAP := 0.18
+const ENERGY_LIGHTS_MAX := 12
 ## Flugzeit eines Stempel-Körpers an seinen Lager-Platz.
 const STAMP_HOME_TIME := 0.6
 ## Pendel-Schwung: verlorener Mult steigt in Warnrot auf, gewonnener in Gold.
@@ -1847,10 +1848,10 @@ func _pot_bet_light(index: int, to_bet: bool, tint: Color) -> float:
 		table_screen.world_to_pixel(bet_sockets[index].port()), to_bet, tint)
 
 ## ⚡-Salve aus der Grube auf die bestehende ⚡-Route (Dynamo, Trostpreis, Module).
-## Die Energie ist beim Aufruf SCHON gebucht - reine Anzeige.
+## Die Energie ist beim Aufruf SCHON gebucht - reine Anzeige, darum höchstens ENERGY_LIGHTS_MAX Lichter.
 func _play_pit_energy_volley(count: int, from_px := Vector2.INF) -> void:
 	var launched := run
-	for i in count:
+	for i in mini(count, ENERGY_LIGHTS_MAX):
 		if i == 0:
 			_fly_energy_to_capacitor(from_px)
 		else:
@@ -7175,7 +7176,7 @@ func _sync_pit_beckon(delta: float) -> void:
 		and not log_open and gameplay_ui_state_visible and camera_rig.mode != CameraRig.Mode.TITLE
 	var target := 1.0 if _pit_beckons() or calling else 0.0
 	_pit_beckon_share = move_toward(_pit_beckon_share, target, PIT_BECKON_FADE * delta)
-	if _sheet_hides_pit() or _pit_bet_offer_open() or _part_install_forced() or _finish_asking or run.rule_choice() >= 0:
+	if _sheet_hides_pit() or _pit_bet_offer_open() or _part_install_forced() or _finish_asking:
 		_pit_beckon_share = 0.0  # das Schild verblaßt nicht über Karte, Datenblatt oder Einbau
 	var breath := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.001 * DicePit.BECKON_RATE)
 	if calling:
@@ -10234,8 +10235,12 @@ func _open_side_bet_betting() -> void:
 		var open := run.side_bets_open()
 		var offers: Array[SideBet] = []
 		if open:
-			offers = SideBet.roll_offers(SideBetPanel.OFFER_COUNT, run.progress_tier(), run.stage_goal(run.stage_number), run)
+			offers = SideBet.roll_offers(SideBetPanel.OFFER_COUNT, run.progress_tier(), _center_goal(), run)
 		table_screen.side_bet_window.open_betting(offers)
+
+## Kosten des sichtbaren Durchgangs der Mitte.
+func _center_goal() -> float:
+	return float(run.stage.bars[Stage.CENTER]["goal"]) if run.stage != null else Stage.cost_of(Stage.CENTER, 0)
 
 ## Schließt die Wettannahme (erster Wurf) - ab jetzt zeigt das Fenster Fortschritt.
 func _close_side_bet_betting() -> void:
@@ -10673,7 +10678,7 @@ func _show_game_over() -> void:
 	_sfx(&"game_over")
 	var state := run.stage_state()
 	if title_view == null:
-		game_over_label.text = "%s\n%s" % [StageText.LOST_WORD, StageText.lost_text(String(state["lost_reason"]))]
+		game_over_label.text = "%s\n%s" % [StageText.LOST_WORD, StageText.lost_text(String(state["lost_reason"]), state)]
 		game_over_panel.visible = true
 		return
 	title_view.show_game_over(state, run.best_hand)
@@ -10697,12 +10702,6 @@ var _bar_dimmed: Array[Array] = []
 ## Eine Zuteilung fährt; ein Klick springt ans Ende.
 var _assign_running := false
 var _assign_skip := false
-## So dicht folgen die Waren voller Abschnitte aufeinander.
-const SECTION_REWARD_GAP := 0.35
-## So lange steht „ZIEL ERREICHT“ allein, ehe die Stücke fallen.
-const GOAL_HOLD := 0.7
-## Das letzte Stück ist enthüllt und bleibt so lange lesbar, ehe die Regel-Wahl oder die nächste Hand kommt.
-const LOOT_READ_HOLD := 0.35
 const LOST_HOLD := 1.4
 
 func _setup_block_picker(dock: Rect2) -> void:
@@ -10715,7 +10714,6 @@ func _setup_block_picker(dock: Rect2) -> void:
 	block_picker.setup((a + b) * 0.5, Vector2(absf(a.x - b.x), absf(a.z - b.z)))
 	if not table_screen.stage_bars.bar_chosen.is_connected(_on_bar_chosen):
 		table_screen.stage_bars.bar_chosen.connect(_on_bar_chosen)
-		table_screen.stage_bars.rule_chosen.connect(_on_rule_chosen)
 
 ## Der Stand, den die Ansichten zeigen: der gebuchte, solange kein Licht unterwegs ist.
 func _shown_stage() -> Dictionary:
@@ -10747,24 +10745,19 @@ func _sync_stage() -> void:
 	_bar_hover = bars.hit_at(mouse) if bars.offers() and live else -1
 	bars.set_hovered(_bar_hover)
 	_sync_odds(state)
-	var option := bars.option_at(mouse) if live and phase == Phase.IDLE else StageBarsView.NOTHING
-	bars.set_option_hovered(option)
 	var dimmed: Array[int] = []
 	if _bar_hover >= 0:
 		dimmed.assign(_bar_dimmed[_bar_hover])
 	dice.set_dimmed(dimmed)
 	var spot := bars.part_at(mouse) if _bar_hover < 0 and live and run.stage_running() else StageBarsView.NOTHING
-	var choice := option.y if option.x == int(state.get("rule_choice", -1)) else -1
-	var hub_state := [_bar_hover, _stage_previews, spot, option]
-	# Der Hub verrät Regelwahl und Sieg erst, wenn alles enthüllt ist.
+	var hub_state := [_bar_hover, _stage_previews, spot]
+	# Der Hub verrät den Sieg erst, wenn alles enthüllt ist.
 	if _assign_running:
 		_hub_seen = []
 	elif changed or hub_state != _hub_seen:
 		_hub_seen = hub_state
-		var peek := StageText.peek(state, spot.x, spot.y, _loot_secret)
-		if option != StageBarsView.NOTHING:
-			peek = StageText.peek_rule(StageText.bar_of(state, option.x)["next"][option.y])
-		table_screen.hub.set_stage_state(state, bars.preview_of(_bar_hover), _bar_hover, peek, choice)
+		table_screen.hub.set_stage_state(state, bars.preview_of(_bar_hover), _bar_hover,
+			StageText.peek(state, spot.x, spot.y, _loot_secret))
 	_sync_pit_card(state, asks)
 	if block_picker != null:
 		_picker_hover = _picker_key_at(_part_pointer()) if live else -1
@@ -10777,7 +10770,7 @@ func _sync_odds(state: Dictionary, hard := false) -> void:
 	var preview := {}
 	if _bar_hover == Stage.RARITY and not hard:
 		var receipt: Dictionary = table_screen.stage_bars.preview_of(_bar_hover).get("receipt", {})
-		if not receipt.is_empty() and not (receipt["sections"] as Array).is_empty():
+		if bool(receipt.get("completed", false)):
 			preview = {"odds": receipt["odds"], "rise": receipt["rise_chance"]}
 	table_screen.odds_window.seat(state["odds"], float(state["rise_chance"]), preview, hard)
 
@@ -10856,7 +10849,7 @@ func _preselect_block() -> void:
 			_last_block = block
 			return
 
-## Klick auf einen Balken, der die Hand nehmen kann, oder auf eine Regel-Taste (true = verbraucht).
+## Klick auf einen Balken, der die Hand nehmen kann (true = verbraucht).
 func _try_bar_click(screen_pos: Vector2) -> bool:
 	if table_screen == null or not _stage_pointer_live() or _assign_running:
 		return false
@@ -10871,16 +10864,6 @@ func _on_bar_chosen(i: int) -> void:
 	elif phase == Phase.ASSIGN and run.stage.can_take(i):
 		_sfx(&"pack_confirm")
 		_take_hand(i)
-
-## Die neue Regel eines vollen Balkens: erst danach geht es weiter.
-func _on_rule_chosen(bar: int, option: int) -> void:
-	if run == null or phase != Phase.IDLE or _assign_running or run.choose_rule(bar, option) == null:
-		_sfx(&"ui_denied")
-		return
-	_sfx(&"round_commit")
-	table_screen.hub.flash_frame(CasinoStyle.GOLD_INTENSE)
-	_preselect_block()
-	_refresh_ui()
 
 ## Rechtsklick vor der Buchung: die Hand liegt wieder frei.
 func _cancel_bar_choice() -> bool:
@@ -10900,11 +10883,18 @@ func _cancel_finish_question() -> bool:
 func _can_finish() -> bool:
 	return run != null and phase == Phase.IDLE and not has_rolled_current_hand and run.can_finish_stage()
 
+## Früher zählt der zweite Druck auf BEENDEN nicht: ein Doppelklick soll keine Etappe kosten.
+const FINISH_ARM_MS := 450
+var _finish_asked_ms := 0
+
 ## BEENDEN: sind noch Hände übrig, beendet erst der zweite Druck.
 func _press_finish() -> void:
 	if not _finish_asking and not StageText.finish_card(run.stage_state()).is_empty():
 		_finish_asking = true
+		_finish_asked_ms = Time.get_ticks_msec()
 		_sfx(&"ui_click")
+		return
+	if _finish_asking and Time.get_ticks_msec() - _finish_asked_ms < FINISH_ARM_MS:
 		return
 	_finish_asking = false
 	_finish_now()
@@ -10963,10 +10953,10 @@ func _score_at(slots: Array[int], bar: int, rules: bool) -> Dictionary:
 		return {"key": "", "total": 0.0}
 	return {"key": key, "total": float(ScoreBreakdown.build(key, values, ids, first, chosen, run.scoring_parts(), ctx)["total"])}
 
-## Füllt diese Hand an Balken bar einen Abschnitt? Dann verschmilzt sie überheiß.
+## Füllt diese Hand an Balken bar etwas? Dann verschmilzt sie überheiß.
 func _hand_clears(total: float, bar: int) -> bool:
 	var receipt: Dictionary = run.preview_assign(bar, total).get("receipt", {})
-	return not (receipt.get("sections", []) as Array).is_empty()
+	return int(receipt.get("sections", 0)) > 0
 
 ## Hält gebuchtes Geld zurück, bis sein Licht ankommt.
 func _hold_receipt() -> void:
@@ -10983,8 +10973,9 @@ func _assign_wait(seconds: float, launched: GameRun) -> bool:
 		left -= get_process_delta_time()
 	return _assign_alive(launched)
 
-## Zuteilungen (gebucht): die Gesamtzahl fährt als Licht in ihren Balken, er füllt sich (ein voller beginnt neu), dann
-## zahlt er: Beute, Charms. from_pit = false: kein Licht aus der Grube (0 Punkte, gesenkte Ziele).
+## Zuteilungen (gebucht): die Gesamtzahl fährt als Licht in ihren Balken, dann läuft der Zeitplan ihrer Schritte
+## (AssignTimeline): Füllen, Rutschen, Enthüllen, je Level schneller. from_pit = false: kein Licht aus der Grube (0
+## Punkte, gesenkte Kosten).
 func _play_assignments(receipts: Array[Dictionary], win: Dictionary, lost: String, from_pit: bool) -> void:
 	phase = Phase.SCORING
 	_assign_running = true
@@ -10997,39 +10988,86 @@ func _play_assignments(receipts: Array[Dictionary], win: Dictionary, lost: Strin
 			return
 	else:
 		table_screen.ask_pit_total({}, 0.0)
-	_ware_due.clear()
-	for receipt in receipts:
-		if int(receipt["bar"]) == Stage.CENTER:
-			_ware_due.append_array(receipt["sections"])
-	table_screen.stage_bars.hold_full = true
-	_stage_held = {}
 	if round_blind_hand == 0 and run.stage.sections_filled() > 0:
 		round_blind_hand = run.hands_taken
-	var filled := receipts.any(func(r: Dictionary) -> bool: return not (r["sections"] as Array).is_empty())
-	var turned := receipts.any(func(r: Dictionary) -> bool: return bool(r["completed"]))
-	if filled:
-		score_audio.on_goal_reached()
-	if not await _assign_wait(StageBarsView.FILL_TIME + (StageBarsView.FULL_HOLD if turned else 0.0), launched):
-		return
-	if receipts.any(func(r: Dictionary) -> bool: return bool(r["secures"])):
-		_shout_goal()
-		if not await _assign_wait(GOAL_HOLD, launched):
+	var plan := AssignTimeline.plan(receipts)
+	var events: Array[Dictionary] = plan["events"]
+	var clock := 0.0
+	var next := 0
+	while clock < float(plan["end"]) and not _assign_skip:
+		while next < events.size() and clock >= float(events[next]["at"]):
+			_play_assign_event(events[next])
+			next += 1
+		await get_tree().process_frame
+		if not _assign_alive(launched):
 			return
+		clock += get_process_delta_time()
+	# Was ein Ruckler übersprang, kommt nach; vom Klick bleibt nur der Ruf.
+	for event in events.slice(next):
+		if not _assign_skip:
+			_play_assign_event(event)
+		elif event["do"] == AssignTimeline.BOSS:
+			_shout_boss()
 	for receipt in receipts:
-		if not await _play_section_rewards(receipt, launched):
-			return
+		var flyers: Array[Dictionary] = []
+		flyers.assign(receipt["flyer"])
+		_play_bar_charm_payouts(flyers)
 	if win.is_empty():
 		_release_pot_money()
 	_ware_due.clear()
+	_stage_held = {}
+	_assign_pace(1.0)
+	_sync_stage()
 	table_screen.stage_bars.settle_hard()
 	if _assign_skip:
 		_loot_show_hard()
-		_sync_stage()
 		_sync_bar_ware(true)
+	_loot_held.clear()
 	_loot_secret.clear()
 	_loot_splits.clear()
 	_assign_running = false
 	_finish_hand(win, lost)
+
+## Ein Ereignis des Zeitplans.
+func _play_assign_event(event: Dictionary) -> void:
+	match String(event["do"]):
+		AssignTimeline.FILL:
+			_assign_pace(float(event["pace"]))
+			if int(event["bar"]) == Stage.CENTER:
+				_ware_due.assign(event["due"])
+			table_screen.stage_bars.play_step(int(event["bar"]), event["view"], float(event["time"]))
+			_sync_bar_ware()
+			if bool(event["full"]) or not (event["due"] as Array).is_empty():
+				score_audio.on_level(int(event["nth"]))
+		AssignTimeline.BOSS:
+			_shout_boss()
+		AssignTimeline.RAISE:
+			table_screen.stage_bars.flash_bar(Stage.AMOUNT)
+			_sfx(&"round_commit")
+		AssignTimeline.SEND:
+			_assign_pace(float(event["pace"]))
+			_send_ware(int(event["section"]))
+		AssignTimeline.DROP:
+			if pot_loot != null:
+				pot_loot.pace = float(event["pace"])
+			_drop_held_loot(event["items"], event["splits"])
+		AssignTimeline.KNOWN:
+			_loot_secret = _without(_loot_secret, event["items"])
+		AssignTimeline.BOOK:
+			_stage_held = {}
+
+## Tempo der Wanne; bei 1 auch das der Grube.
+func _assign_pace(pace: float) -> void:
+	if bar_ware != null:
+		bar_ware.pace = pace
+	if pot_loot != null and pace >= 1.0:
+		pot_loot.pace = 1.0
+
+static func _without(list: Array[Dictionary], items: Array) -> Array[Dictionary]:
+	var gone := {}
+	for item: Dictionary in items:
+		gone[PotLootBody.key_of(item)] = true
+	return list.filter(func(item: Dictionary) -> bool: return not gone.has(PotLootBody.key_of(item)))
 
 ## Gebuchte Beute bleibt ungesehen, bis ihr Licht sie bringt.
 func _withhold_booked(receipts: Array[Dictionary]) -> void:
@@ -11039,68 +11077,21 @@ func _withhold_booked(receipts: Array[Dictionary]) -> void:
 			_loot_held.append(piece["item"])
 	_loot_secret = _loot_held.duplicate()
 
-## Je vollem Abschnitt der Mitte rutscht seine Ware aus der Wanne unter den Tisch, kommt aus dem Einlauf und enthüllt
-## sich in der Grube; ihre Doppel teilen sich im Flug ab. Mehrere Abschnitte überlappen, das Ende wartet auf das letzte Stück.
-func _play_section_rewards(receipt: Dictionary, launched: GameRun) -> bool:
-	var steps := _reward_steps(receipt["pieces"])
-	var end := 0.0
-	for n in steps.size():
-		steps[n]["send"] = SECTION_REWARD_GAP * float(n)
-		steps[n]["drop"] = float(steps[n]["send"]) + BarWareBody.send_time()
-		end = maxf(end, float(steps[n]["drop"]) + float(steps[n]["reveal"]) + LOOT_READ_HOLD)
-	var clock := 0.0
-	var sent := 0
-	var dropped := 0
-	while clock < end and _assign_alive(launched) and not _assign_skip:
-		if sent < steps.size() and clock >= float(steps[sent]["send"]):
-			_send_ware(int(steps[sent]["section"]))
-			sent += 1
-		if dropped < steps.size() and clock >= float(steps[dropped]["drop"]):
-			_drop_held_loot(steps[dropped]["items"], steps[dropped]["splits"])
-			dropped += 1
-		await get_tree().process_frame
-		clock += get_process_delta_time()
-	if not _assign_alive(launched):
-		return false
-	var flyers: Array[Dictionary] = []
-	flyers.assign(receipt["flyer"])
-	_play_bar_charm_payouts(flyers)
-	return true
-
-## Rein: die Stücke eines Belegs je Abschnitt: {section, items, splits (Doppel -> Grundstück), reveal (Zeit ab Einlauf)}.
-static func _reward_steps(pieces: Array) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	var base := {}
-	var doubles := 0
-	for piece: Dictionary in pieces:
-		var item: Dictionary = piece["item"]
-		if out.is_empty() or int(out.back()["section"]) != int(piece["section"]):
-			out.append({"section": int(piece["section"]), "items": [], "splits": {}, "reveal": 0.0})
-		var step: Dictionary = out.back()
-		if bool(piece["extra"]):
-			doubles += 1
-			step["splits"][PotLootBody.key_of(item)] = PotLootBody.key_of(base)
-		else:
-			base = item
-			doubles = 0
-		step["items"].append(item)
-		step["reveal"] = maxf(float(step["reveal"]), PotLootBody.reveal_time(item, doubles))
-	return out
-
-## Das Ziel der Etappe ist erreicht (gebucht): ein Wort über der Grube, die Fuge glüht golden.
-func _shout_goal() -> void:
+## Der Boss ist geschafft (gebucht): ein Wort über der Grube, die Fuge glüht golden.
+func _shout_boss() -> void:
 	table_screen.spawn_word(table_screen.pit_window.position + table_screen.pit_window.size * Vector2(0.5, 0.45),
-		StageText.GOAL_WORD, CasinoStyle.GOLD_INTENSE, GOAL_WORD_SCALE, GOAL_HOLD)
+		StageText.GOAL_WORD, CasinoStyle.GOLD_INTENSE, BOSS_WORD_SCALE, AssignTimeline.BOSS_HOLD)
+	table_screen.hub.flash_frame(CasinoStyle.GOLD_INTENSE)
 	if table_body != null:
-		table_body.celebrate(0.7)
+		table_body.celebrate(1.0)
 	_sfx(&"round_won")
 
-const GOAL_WORD_SCALE := 2.2
+const BOSS_WORD_SCALE := 1.7
 const RARITY_WORD_SCALE := 0.9
 const RARITY_WORD_HOLD := 0.75
 const RARITY_WORD_LIFT := 1.3
 
-## Aus einem Rohling werden zwei: die Menge links hat gezahlt.
+## Aus einem Rohling wird einer mehr: die Menge links hat gezahlt.
 func _on_loot_split(_item: Dictionary, _at: Vector3) -> void:
 	table_screen.stage_bars.flash_bar(Stage.AMOUNT)
 	_sfx(&"round_commit")
@@ -11112,10 +11103,12 @@ func _on_loot_climbed(_item: Dictionary, tier: int, _at: Vector3) -> void:
 func _on_loot_revealed(item: Dictionary, at: Vector3) -> void:
 	if table_screen == null or run == null or phase == Phase.PAYOUT:
 		return
-	_loot_secret = _loot_secret.filter(func(held: Dictionary) -> bool: return not is_same(held, item))
+	_loot_secret = _without(_loot_secret, [item])
 	var tier := int(item.get("tier", Pack.RARITY_COMMON))
-	table_screen.spawn_word(table_screen.world_to_pixel(at + Vector3(RARITY_WORD_LIFT, 0.0, 0.0)),
-		Pack.rarity_name(tier).to_upper(), Pack.rarity_color(tier), RARITY_WORD_SCALE, RARITY_WORD_HOLD)
+	# Im Eiltempo fallen zu viele: nur die besonderen bekommen ihr Wort.
+	if pot_loot.pace >= 0.5 or tier >= Pack.RARITY_RARE:
+		table_screen.spawn_word(table_screen.world_to_pixel(at + Vector3(RARITY_WORD_LIFT, 0.0, 0.0)),
+			Pack.rarity_name(tier).to_upper(), Pack.rarity_color(tier), RARITY_WORD_SCALE, RARITY_WORD_HOLD)
 	if table_screen.odds_window != null:
 		table_screen.odds_window.flash(tier)
 
@@ -11128,8 +11121,7 @@ func _send_ware(k: int) -> void:
 
 ## Die Stücke sind am Einlauf: ab jetzt liegen sie (gebucht) in der Grube.
 func _drop_held_loot(items: Array, splits: Dictionary) -> void:
-	for item: Dictionary in items:
-		_loot_held = _loot_held.filter(func(held: Dictionary) -> bool: return not is_same(held, item))
+	_loot_held = _without(_loot_held, items)
 	_loot_splits.merge(splits)
 	_pot_shown = _pot_view()
 
@@ -11172,9 +11164,9 @@ func _sync_bar_ware(hard := false) -> void:
 	var wares: Array = []
 	for k in (bar["kinds"] as Array).size():
 		var slot: Dictionary = bar["kinds"][k]
-		# Nach dem Sieg gibt es nichts mehr zu verdienen: die Wanne bleibt leer.
-		var here: bool = _ware_due.has(k) or (not bool(slot["paid"]) and String(state["phase"]) != "won")
-		wares.append({"key": "%d:%d:%d:%d" % [run.get_instance_id(), int(state["number"]), int(bar["runs"]), k],
+		var here := not slot.is_empty() and (_ware_due.has(k) or not bool(slot["paid"]))
+		# Ohne die Etappe im Schlüssel: die Ware gehört dem Durchgang, und der überlebt sie.
+		wares.append({"key": "%d:%d:%d" % [run.get_instance_id(), int(bar["runs"]), k],
 			"kind": slot["kind"], "count": int(slot["count"])} if here else {})
 	var cells: Array[Rect2] = []
 	for cell in bars.well_cells(int(bar["sections"])):
@@ -11190,7 +11182,7 @@ func _finish_hand(win: Dictionary, lost: String) -> void:
 		_on_stage_won(win)
 		return
 	phase = Phase.IDLE
-	_preselect_block()  # steht eine Regel zur Wahl, geht es erst nach ihr weiter
+	_preselect_block()
 	_refresh_ui()
 
 ## Die Niederlage steht erst am Balken, dann übernimmt der Titel.
@@ -11216,6 +11208,7 @@ func _stage_hard() -> void:
 	_assign_running = false
 	_assign_skip = true
 	_ware_due.clear()
+	_assign_pace(1.0)
 	_last_block = -1
 	if table_screen != null and table_screen.stage_bars != null:
 		table_screen.stage_bars.offer([])
@@ -11231,8 +11224,11 @@ func _on_stage_won(win: Dictionary) -> void:
 	_sfx(&"round_won")
 	if payout_ledger != null:
 		payout_ledger.reset()
-		payout_ledger.set_stage(run.stage_number, int(win["runs"]))
+		payout_ledger.set_stage(win)
 		table_screen.hub.fade_page_in(payout_ledger)
+	if int(win["energy"]) > 0:
+		_ledger_energy(int(win["energy"]))
+		_play_pit_energy_volley(int(win["energy"]))
 	var penny_basis := run.money
 	var bets_open := not run.active_side_bets.is_empty()
 	var bets_won := _resolve_side_bets(true)
@@ -11242,7 +11238,7 @@ func _on_stage_won(win: Dictionary) -> void:
 			return
 	var ids := run.charm_ids()
 	if table_body != null:
-		table_body.celebrate(1.0)
+		table_body.celebrate(1.0 if bool(win["boss"]) else 0.6)
 	camera_rig.zoom_out()
 	await get_tree().create_timer(CameraRig.ZOOM_DURATION).timeout
 	if not _payout_alive(launched):
@@ -11382,36 +11378,31 @@ func _reset_stage_tally() -> void:
 	discarded_faces = []
 	hand_note = ""
 
-## Debug: eine Hand füllt den Balken mit den wenigsten Durchgängen bis zum Rand; eine fällige Regel wählt sie vorher.
+## Debug: eine Hand füllt den Balken mit den wenigsten Durchgängen bis zum Rand.
 func _on_debug_fill_bar() -> void:
 	if run == null or phase != Phase.IDLE or has_rolled_current_hand or not run.stage_running():
 		_sfx(&"ui_denied")
 		return
-	_debug_choose_rules()
+	_preselect_block()
 	var bar := Stage.CENTER
 	for i: int in [Stage.AMOUNT, Stage.RARITY]:
 		if int(run.stage.bars[i]["runs"]) < int(run.stage.bars[bar]["runs"]):
 			bar = i
-	_book_hand(float(run.stage.bars[bar]["goal"]), "", bar)
+	_book_hand(float(run.stage.bars[bar]["goal"]) - float(run.stage.bars[bar]["points"]), "", bar)
 
-func _debug_choose_rules() -> void:
-	while run.rule_choice() >= 0:
-		run.choose_rule(run.rule_choice(), 0)
-	_preselect_block()
-
-## Debug: füllt die Mitte bis zum Ziel und beendet die Etappe.
+## Debug: beendet die Etappe; beim Boss füllt vorher eine Hand die Mitte bis zu seinem Level.
 func _on_debug_win_stage() -> void:
 	if run == null or phase != Phase.IDLE or has_rolled_current_hand or not run.stage_running():
 		_sfx(&"ui_denied")
 		return
 	while run.stage_running() and not run.stage.secured():
 		_hold_receipt()
-		_debug_choose_rules()
-		if run.book_hand(float(run.stage.bars[Stage.CENTER]["goal"]), "", Stage.CENTER).is_empty():
+		_preselect_block()
+		if run.book_hand(run.stage.points_needed(), "", Stage.CENTER).is_empty():
 			break
 	if run.can_finish_stage():
 		_finish_now()
-	elif not run.last_win.is_empty():
+	elif run.stage.phase == Stage.Phase.WON:
 		_on_stage_won(run.last_win)
 	else:
 		_finish_hand({}, run.stage.lost_reason(run.hands_left()))
@@ -11489,7 +11480,8 @@ func _sync_pit_keys(delta: float) -> void:
 		var color := box.bg_color if box != null else CasinoStyle.GOLD
 		var word := "NEHMEN" if i == 0 else ("BEGINNEN" if run.shop_open() else "WÜRFELN")
 		if i == 0 and _can_finish():
-			color = CasinoStyle.GREEN
+			# Matt neben WÜRFELN: hell wird sie erst als Antwort auf die Rückfrage.
+			color = CasinoStyle.GOLD if _finish_asking else PIT_TAKE_DARK
 			word = "BEENDEN"
 		pit_keys[i].seat({"shown": button.is_visible_in_tree() and shown, "enabled": not button.disabled and not installing,
 			"color": color, "hover": over == i, "word": word})
@@ -11637,29 +11629,30 @@ func _pot_payout_hold() -> void:
 	if run == launched:
 		_pot_ceremony_hard()
 
-## Die Beute in Gruppen zu SHELF_PAGE aufs Glas; jede Gruppe vor der letzten geht gleich ihren Weg. false =
-## abgebrochen (hart geräumt).
+## Die Beute in Gruppen zu SHELF_PAGE aufs Glas; jede Gruppe vor der letzten geht gleich ihren Weg. Viele Gruppen gehen
+## schneller, was auch dann nicht in die Zeit paßt, landet am Ende ohne Gang übers Glas. false = abgebrochen (hart geräumt).
 func _pot_take_show(receipt: Dictionary, launched: GameRun) -> bool:
-	var all := PotLootBody.gather(receipt["loot"])
-	for first in range(0, all.size(), PotLootBody.SHELF_PAGE):
-		var risen := all.slice(first, mini(first + PotLootBody.SHELF_PAGE, all.size()))
-		_pot_take["plan"] = risen
-		if not await _pot_raise(risen, launched):
+	var pages := PotLootBody.take_pages(PotLootBody.gather(receipt["loot"]))
+	for n in pages.size():
+		var pace := PotLootBody.take_pace_of(n, pages.size())
+		pot_loot.take_pace = pace
+		_pot_take["plan"] = pages[n]
+		if not await _pot_raise(pages[n], pace, launched):
 			return false
 		_sfx(&"pack_confirm")
-		if not await _pot_step(POT_SHELF_HOLD, launched):
+		if not await _pot_step(POT_SHELF_HOLD * pace, launched):
 			return false
-		if first + PotLootBody.SHELF_PAGE < all.size():
+		if n < pages.size() - 1:
 			_pot_stamps_home()
 			_pot_projectors_home()
 			_pot_take["shelf"] = []
-			if not await _pot_step(PotLootBody.TAKE_TIME, launched):
+			if not await _pot_step(PotLootBody.TAKE_TIME * pace, launched):
 				return false
 	return true
 
 ## Diese Stücke steigen vom Boden aufs offene Glas; gesammeltes Geld nimmt seine Quellen mit.
-func _pot_raise(risen: Array, launched: GameRun) -> bool:
-	var rise := PotLootBody.RISE_TIME + PotLootBody.RISE_STAGGER * float(risen.size())
+func _pot_raise(risen: Array, pace: float, launched: GameRun) -> bool:
+	var rise := (PotLootBody.RISE_TIME + PotLootBody.RISE_STAGGER * float(risen.size())) * pace
 	pot_floor.open_glass(rise + 0.2)
 	var gone := {}
 	for item: Dictionary in risen:

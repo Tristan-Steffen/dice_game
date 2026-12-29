@@ -32,8 +32,6 @@ var step := ""
 var completed := false
 ## Protokoll der laufenden Etappe.
 var cur := {}
-## Schon notierte ausgelegte Regeln der Etappe (Exemplar -> true).
-var _seen_rules := {}
 var expansions_log: Array = []
 var max_debt := 0
 var credit_seen := 0
@@ -49,6 +47,7 @@ func play(p_seed: int, p_bot, max_stages: int, banned: Array, p_options := {}) -
 	run = GameRun.new_run()
 	engine = RoundEngine.new(run)
 	_apply_grants()
+	_note_boss_rule()
 	bot.begin_run(self)
 	var ended := ENDED_MAX
 	var reached := 0
@@ -61,8 +60,8 @@ func play(p_seed: int, p_bot, max_stages: int, banned: Array, p_options := {}) -
 			_fail("Etappe beginnt nicht")
 			break
 		cur["round"] = run.stage_number
-		_seen_rules = {}
-		_note_rules()
+		if run.stage.boss and run.boss_rule != null:
+			_take("condition", run.boss_rule.id)
 		if not _rig_pending() or not _announce() or not _check():
 			break
 		var mark := _mark()
@@ -82,6 +81,8 @@ func play(p_seed: int, p_bot, max_stages: int, banned: Array, p_options := {}) -
 			ended = String(result.get("lost_reason", ""))
 			break
 		reached = run.stage_number
+		if run.last_win["boss"]:
+			_note_boss_rule()
 		if not _take_pot() or not _check():
 			break
 		if bool(result.get("run_won", false)):
@@ -199,19 +200,20 @@ func _apply_grants() -> void:
 
 # --- Etappen-Protokoll ------------------------------------------------------------------
 
-## Die Schlüssel lesen report.py und ablate.py: "round" ist die Nummer der Etappe, "blind" das Ziel
-## der Mitte, "stages" die vollen Durchgänge aller Balken, "centre_runs" die der Mitte, "quota" ihr Soll.
+## Die Schlüssel lesen report.py und ablate.py: "round" ist die Nummer der Etappe, "blind" die Kosten der
+## sichtbaren Mitte am Ende, "level" ihr Level, "target" das des Bosses, "centre_runs" die in dieser Etappe gewonnenen.
 func _open_stage_log() -> void:
 	cur = {"round": run.stage_number, "fumbles": 0, "rerolls": 0,
 		"forgiven": {}, "dep": {}, "shattered": {}, "pot": {}, "money": {}, "energy": {},
 		"patches": [], "spent": {}}
 
 func _close_stage_log(result: Dictionary) -> void:
-	cur["blind"] = run.stage.goal
+	cur["blind"] = float(run.stage.bars[Stage.CENTER]["goal"])
 	cur["points"] = snappedf(run.stage_points, 0.1)
-	cur["stages"] = run.stage.runs_done()
-	cur["quota"] = run.stage.quota
-	cur["centre_runs"] = int(run.stage.bars[Stage.CENTER]["runs"])
+	cur["level"] = run.stage.level()
+	cur["target"] = run.stage.target
+	cur["boss"] = run.stage.boss
+	cur["centre_runs"] = run.stage.levels_won()
 	cur["sections"] = run.stage.sections_filled()
 	cur["won"] = bool(result.get("won", false))
 	cur["hands"] = engine.hands_taken
@@ -300,16 +302,13 @@ func _rig_choice() -> bool:
 
 # --- Hände -----------------------------------------------------------------------
 
-## Neu ausgelegte Regeln: gesperrte tauschen, die übrigen notieren.
-func _note_rules() -> void:
+## Die neue Regel des nächsten Bosses: eine gesperrte tauschen, dann notieren.
+func _note_boss_rule() -> void:
 	ban.filter_rules(self)
-	for bar: Dictionary in run.stage.bars:
-		for rule: BarRule in bar["next"]:
-			if not _seen_rules.has(rule):
-				_seen_rules[rule] = true
-				_offer("condition", rule.id)
+	if run.boss_rule != null:
+		_offer("condition", run.boss_rule.id)
 
-## Je Hand: eine fällige Regel wählen, sonst beenden oder werfen.
+## Je Hand: beenden oder werfen.
 func _play_hands() -> bool:
 	var steps := 0
 	while not engine.stage_over():
@@ -318,16 +317,6 @@ func _play_hands() -> bool:
 		if steps > MAX_STEPS_PER_STAGE:
 			_fail("Etappe endet nicht")
 			return false
-		var choice := run.rule_choice()
-		if choice >= 0:
-			var k: int = bot.pick_rule(self, choice)
-			var rule := String((run.stage.bars[choice]["next"][k] as BarRule).id)
-			if not engine.choose_rule(choice, k):
-				_fail("Regel verweigert")
-				return false
-			_take("condition", rule)
-			_note_rules()
-			continue
 		if not engine.has_rolled:
 			if run.can_finish_stage() and bot.wants_finish(self):
 				cur["finished_with"] = run.hands_left()
@@ -358,7 +347,6 @@ func _play_hands() -> bool:
 					_fail("Nehmen verweigert")
 					return false
 				var receipt: Dictionary = result["booking"]["assignment"]
-				_note_rules()
 				_bump("loot", (receipt["pieces"] as Array).size(), "dep")
 				if String(result["key"]) != DiceScoring.NO_HAND:
 					_book_share(result, defs, faces)

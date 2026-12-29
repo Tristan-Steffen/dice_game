@@ -45,7 +45,7 @@ const BED_CORNER := 0.35
 const STITCH_PITCH := 2.56
 ## Das SIEGEL des Tresors.
 const SEAL_BAY := BAYS - 1
-const SEAL_TEXT := "ÖFFNET NACH ETAPPE 1"
+const SEAL_TEXT := "ÖFFNET NACH DEM 1. BOSS"
 const SEAL_INK := Color(0.93, 0.74, 0.36)
 const SEAL_TIME := 0.7
 
