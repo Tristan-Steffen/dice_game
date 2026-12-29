@@ -271,13 +271,13 @@ func test_parts_are_steps_in_scoring_order() -> void:
 	var crit := kinds.find(RoundLog.STEP_CRIT, firing)
 	assert_gt(crit, firing, "die Röhre schlägt nach den Würfeln ein")
 	assert_eq(steps[crit]["part_slots"], [1])
-	assert_almost_eq(float(steps[crit]["crit_x"]), ComboPartEffects.AMPLIFIER_TUBE_CRIT, 0.0001)
+	assert_almost_eq(float(steps[crit]["crit_x"]), ComboPart.AMPLIFIER_TUBE_CRIT, 0.0001)
 
 func test_levels_and_half_mult_read_german() -> void:
 	var terminal := ComboPart.series_terminal()
 	terminal.level = 3
 	var solder := ComboPart.solder_joint()
-	solder.level = 2
+	solder.level = 3
 	var materials: Array[String] = ["", ""]
 	var breakdown := ScoreBreakdown.build(DiceScoring.TWO_KIND, _d([5, 5]), _ids([]), false, materials, {3: [terminal, solder]})
 	var labels: Array[String] = []

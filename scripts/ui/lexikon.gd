@@ -188,8 +188,8 @@ const SUMMARIES := {
 	SCHWARZMARKT: "Unter der Theke: seltene Ware gegen ⚡.",
 	LADEN: "Die Theke am Tisch: oben das Regal gegen Geld, darunter der Schwarzmarkt gegen ⚡; offen zwischen den Etappen.",
 	STECKPLATZ: "Platz für ein Modul in einer Reihe von Kombinationen.",
-	REIHE: "Drei Kombinationen, die sich ihre Steckplätze und Module teilen.",
-	VERSCHMELZEN: "Zwei gleiche Module derselben Stufe werden zu einem der nächsten, höchstens Stufe III.",
+	REIHE: "Drei Kombinationen, die sich ihre Module teilen; je höher die Reihe, desto stärker wirken sie (×1 bis ×4).",
+	VERSCHMELZEN: "Zwei gleiche Module derselben Stufe werden zu einem der nächsten, höchstens Stufe V.",
 	KARTE: "Ein Riegel mit Form und Ladungen, den die Prägebank auf die Würfel eines Blocks prägt.",
 	PAKET: "Versiegelte Ladenware: geöffnet zeigt es drei Optionen, du nimmst eine.",
 	OPTION: "Was ein geöffnetes Paket zeigt: drei, und eine davon nimmst du.",
@@ -491,10 +491,10 @@ static func _build_concepts() -> void:
 		"Platz für ein Modul: Punkte, Mult, zusätzliche Auslösungen und mehr. Jede der vier Reihen hat fünf Steckplätze. Flache Module gibt es im Laden, vervielfachende nur im Schwarzmarkt. Ein freier Platz nimmt immer; belegte nehmen nur im Laden und vor dem ersten Wurf der Etappe, dann tauscht, ersetzt oder verschmilzt das neue Modul. Umgesteckt wird in derselben Zeit.",
 		CAT_BEGRIFFE)
 	_add(REIHE, "Kombinations-Reihe",
-		"Die zwölf Kombinationen stehen in vier Reihen zu dreien, die seltensten oben. Jede Reihe hat fünf Steckplätze. Jedes Modul einer Reihe wirkt bei jeder ihrer drei Kombinationen. Sperrt eine Regel eine Kombination, wirken die Module bei den anderen beiden weiter.",
+		"Die zwölf Kombinationen stehen in vier Reihen zu dreien, die seltensten oben. Jede Reihe hat fünf Steckplätze. Jedes Modul einer Reihe wirkt bei jeder ihrer drei Kombinationen, und je höher sie liegt, desto stärker: unten ×1, dann ×2, ×3 und oben ×4. Ein ×Mult-Modul vervielfacht dabei nur seinen Zuschlag (×1,5 wird oben ×3); die Kopplung wirkt überall gleich. Sperrt eine Regel eine Kombination, wirken die Module bei den anderen beiden weiter.",
 		CAT_BEGRIFFE)
 	_add(VERSCHMELZEN, "Verschmelzen",
-		"Zwei gleiche Module derselben Stufe werden zu einem der nächsten: leg eines auf seinen Zwilling, er leuchtet grün. Das Ergebnis liegt am Ziel, auch zwischen Reihen. Die Form auf dem Modul nennt die Stufe: Quadrat I, Achteck II, Kreis III. Höher geht es nicht, Stufe III braucht also vier Module. Zählwerke addieren ihre Stände. Gekauft wird nur Stufe I, der letzte Abschnitt der Mitte zahlt Stufe II; Module des Schwarzmarkts haben keine Stufen. Verschmolzen wird im Laden und vor dem ersten Wurf der Etappe.",
+		"Zwei gleiche Module derselben Stufe werden zu einem der nächsten: leg eines auf seinen Zwilling, er leuchtet grün. Das Ergebnis liegt am Ziel, auch zwischen Reihen. So viele Paare seiner Pins leuchten, wie es Stufen hat, höchstens fünf; Stufe V braucht sechzehn Module. Zwei einzelne zahlen zusammen meist mehr als das verschmolzene, belegen aber zwei Plätze. Zählwerke addieren ihre Stände. Gekauft wird nur Stufe I, der letzte Abschnitt der Mitte zahlt Stufe II; Module des Schwarzmarkts haben keine Stufen. Verschmolzen wird im Laden und vor dem ersten Wurf der Etappe.",
 		CAT_BEGRIFFE)
 	_add(KARTE, "Stempel",
 		"Ein Riegel mit Form, Wirkung und ein bis drei Ladungen: er steckt im Stempellager, bis die Prägebank ihn auf die Würfel eines Blocks prägt; leer brennt er aus. Sorten: Zahlen, Material und Sonder; jeder trägt eine Seltenheit von gewöhnlich bis legendär. Zahlen-Stempel gibt es normal, breit (mehr Zellen, weniger Augen) und hoch (wenige Zellen, viele Augen); je seltener, desto mehr Augen, Zellen und Ladungen. Faktoren (×2, ×4) liegen im Sonderbestand. Der Laden verkauft sie in Paketen und auf dem Sonderposten-Platz einzeln; Schwarzmarkt, Beute und Charms liefern auch einzelne.",
@@ -597,11 +597,9 @@ static func expansion_body(expansion_id: String) -> String:
 	return "%s\nPatches: %s.\nFirmware: %s." % [Expansion.RULES.get(expansion_id, ""),
 		", ".join(patches), ", ".join(firmware)]
 
-## Wirkung eines Moduls je Stufe.
+## Wirkung eines Moduls, seine Werte je Reihe und je Stufe.
 static func part_body(part: ComboPart) -> String:
-	if not part.has_levels():
-		return part.description
-	return "%s\nStufe II: %s\nStufe III: %s" % [part.description, part.text_at(2), part.text_at(3)]
+	return part.description + part.levels_line()
 
 static func part_meta(part: ComboPart) -> String:
 	return "%s · %s%s" % [part.rarity_name(), PART_PHASE_NAMES.get(part.phase, part.phase),

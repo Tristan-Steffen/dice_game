@@ -8,6 +8,10 @@ const KIND_CRIT := FaceCardView.KIND_CRIT
 const KIND_MULT := FaceCardView.KIND_MULT
 const KIND_BASE := FaceCardView.KIND_BASE
 const META := "effect_text"
+## Nur an Labels mit klickbaren Verweisen: der Anfang des überfahrenen Worts (-1 = keins).
+const LINK_META := "link_hovered"
+## So weit neben einem Verweis trifft der Zeiger noch (Anteil der Schrift).
+const LINK_REACH := 0.3
 
 const _L := "A-Za-zÄÖÜäöüß"
 const _NUM := "(?:\\d[\\d.,]*%?|\\([^)]*\\))"
@@ -72,6 +76,81 @@ static func bbcode(text: String, coins := false) -> String:
 		cursor = int(r["end"])
 	return result + _escape(text.substr(cursor))
 
+## Dasselbe, dazu die Verweise ins Lexikon in ihrer Farbe (eine Wertungsart behält ihre); das Wort, das bei
+## hovered beginnt, steht hell und unterstrichen.
+static func link_bbcode(text: String, hovered := -1) -> String:
+	var kinds := kind_map(text)
+	var result := ""
+	for span in link_spans(text):
+		var at := int(span["start"])
+		var piece := ""
+		var i := at
+		while i < int(span["end"]):
+			var stop := i + 1
+			while stop < int(span["end"]) and kinds[stop] == kinds[i]:
+				stop += 1
+			var part := _escape(text.substr(i, stop - i))
+			var tint := color_of(kinds[i]) if kinds[i] != "" else CasinoStyle.LEXIKON_LINK
+			if kinds[i] == "" and span["id"] == "":
+				piece += part
+			else:
+				piece += "[color=#%s]%s[/color]" % [(tint.lerp(Color.WHITE, 0.5) if at == hovered else tint).to_html(false), part]
+			i = stop
+		result += "[u]%s[/u]" % piece if at == hovered else piece
+	return result
+
+## Der Text lückenlos in Stücken [{start, end, id}]; id "" = kein Verweis.
+static func link_spans(text: String) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var at := 0
+	for span in Lexikon.spans(text):
+		var end := at + String(span["text"]).length()
+		out.append({"start": at, "end": end, "id": span["id"]})
+		at = end
+	return out
+
+## Macht die Lexikon-Wörter eines gefärbten Labels zu Verweisen oder nimmt sie zurück.
+static func set_links(label: Label, on: bool) -> void:
+	if label.has_meta(LINK_META) == on:
+		return
+	if on:
+		label.set_meta(LINK_META, -1)
+	else:
+		label.remove_meta(LINK_META)
+	_sync(label)
+
+## Der Verweis unter einem Punkt (Koordinaten von root) in einem der Labels, zugleich der Schreiber seiner
+## Hervorhebung; "" = keiner.
+static func point_at(root: Control, labels: Array[Label], point: Vector2) -> String:
+	var found := ""
+	for label in labels:
+		if not label.has_meta(LINK_META):
+			continue
+		var start := -1
+		if found == "" and label.visible:
+			var local := point - label.position
+			var up := label.get_parent() as Control
+			while up != null and up != root:
+				local -= up.position
+				up = up.get_parent() as Control
+			for span in link_spans(label.text) if Rect2(Vector2.ZERO, label.size).has_point(local) else []:
+				if span["id"] != "" and _span_hit(label, span, local):
+					found = span["id"]
+					start = span["start"]
+					break
+		if int(label.get_meta(LINK_META)) != start:
+			label.set_meta(LINK_META, start)
+			_sync(label)
+	return found
+
+static func _span_hit(label: Label, span: Dictionary, local: Vector2) -> bool:
+	var reach := label.get_theme_font_size("font_size") * LINK_REACH
+	for i in range(int(span["start"]), int(span["end"])):
+		var box := label.get_character_bounds(i)
+		if box.size.x > 0.0 and box.grow_individual(reach, 0.0, reach, 0.0).has_point(local):
+			return true
+	return false
+
 static func _escape(text: String) -> String:
 	return text.replace("[", "[lb]")
 
@@ -119,11 +198,13 @@ static func _sync(label: Label) -> void:
 	var outline_color := label.get_theme_color("font_outline_color")
 	var key := [text, label.size, font, px, color, outline, outline_color,
 		label.horizontal_alignment, label.vertical_alignment, label.autowrap_mode,
-		label.get_theme_constant("line_spacing")]
+		label.get_theme_constant("line_spacing"), label.get_meta(LINK_META, -2)]
 	if rich.has_meta("key") and rich.get_meta("key") == key:
 		return
 	rich.set_meta("key", key)
-	var colored := not ranges(text).is_empty()
+	var links := label.has_meta(LINK_META)
+	var colored := not ranges(text).is_empty() \
+		or (links and link_spans(text).any(func(span: Dictionary) -> bool: return span["id"] != ""))
 	rich.visible = colored
 	label.self_modulate.a = 0.0 if colored else 1.0
 	if not colored:
@@ -139,4 +220,4 @@ static func _sync(label: Label) -> void:
 	rich.horizontal_alignment = label.horizontal_alignment
 	rich.vertical_alignment = label.vertical_alignment
 	rich.autowrap_mode = label.autowrap_mode
-	rich.text = bbcode(text)
+	rich.text = link_bbcode(text, int(label.get_meta(LINK_META))) if links else bbcode(text)

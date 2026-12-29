@@ -1,21 +1,11 @@
 extends GutTest
-## Die Anzeigen auf dem Grubenrahmen: Hand-Zähler und Fumble-Lampen; idempotentes seat, harter Weg = Endzustand.
+## Die Fumble-Lampen auf dem Grubenrahmen: idempotentes seat, harter Weg = Endzustand.
 
 func _body() -> PitRailBody:
 	var body := PitRailBody.new()
 	add_child_autofree(body)
 	body.setup()
 	return body
-
-func test_the_hand_counter_stands_left_of_the_lamps() -> void:
-	var body := _body()
-	assert_eq(body.hand_text(), "")
-	body.set_hand("8 HÄNDE", -13.5)
-	assert_eq(body.hand_text(), "8 HÄNDE")
-	var label := body.find_child("Hand", true, false) as Label3D
-	assert_lt(body.to_local(label.global_position).z, PitRailBody.lamp_at(0).z)
-	body.set_hand("", -13.5)
-	assert_eq(body.hand_text(), "")
 
 func test_the_lamps_fit_the_head_rail() -> void:
 	assert_lt(PitRailBody.LAMP_RADIUS * 2.0, DicePit.RAIL)

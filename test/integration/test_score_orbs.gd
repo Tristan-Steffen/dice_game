@@ -88,6 +88,9 @@ func test_the_total_asks_on_the_pit_floor() -> void:
 	ts.ask_pit_total({}, 0.0)
 	assert_false(ts.pit_total.visible)
 
+## Der Schacht um das Fenster der Grube.
+const WELL := Rect2(1776, 1286, 1128, 588)
+
 func _table() -> TableScreen:
 	var ts: TableScreen = add_child_autofree(TableScreen.new())
 	ts._z_span = TableScreen.RESOLUTION.x / TableScreen.COMBO_NOMINAL_PPW  # das Maß des echten Tisches
@@ -96,38 +99,45 @@ func _table() -> TableScreen:
 	ts.place_combo_cluster(Vector2(700, 1500))
 	ts.place_hub(Vector2(2340, 2436), Vector2(1068, 1252), true)
 	ts.place_pit_window(pit, 0.0, true)
+	ts.place_pit_counters(WELL)
 	ts.link_score_strips()
 	return ts
 
-## Die Zähler stehen in den oberen Ecken des Hubs, und jedes Licht endet auf ihnen.
-func test_the_light_runs_into_the_hub_corners() -> void:
+## Die Zähler stehen in den oberen Ecken der Grube, und jedes Licht endet auf ihrer Zahl.
+func test_the_light_runs_into_the_pit_corners() -> void:
 	var ts := _table()
-	var hub := Rect2(ts.hub.position, ts.hub.size)
 	for source in ["pit", "charm", "combos"]:
 		for target in ["base", "mult"]:
 			var counter := ts.base_counter if target == "base" else ts.mult_counter
+			assert_true(WELL.encloses(Rect2(counter.position, counter.size)))
 			var path := ts.score_route(Vector2(2300, 1500), source, target)
 			var end := path[path.size() - 1]
-			assert_almost_eq(end, counter.position + counter.size * 0.5, Vector2.ONE)
-			assert_true(hub.has_point(end))
-			assert_eq(end.x < hub.get_center().x, target == "base")
+			assert_almost_eq(end, counter.position + counter.value_anchor(), Vector2.ONE)
+			assert_lt(end.y, WELL.position.y + WELL.size.y * 0.15, "auf dem oberen Rahmen")
+			assert_eq(end.x < WELL.get_center().x, target == "base")
 			for k in path.size() - 1:
 				var d := path[k + 1] - path[k]
 				assert_true(is_zero_approx(d.x) or is_zero_approx(d.y), "%s, Stück %d" % [source, k])
 
-## Auf einer anderen Seite des Hubs sind sie fort und kehren mit ihrem Stand zurück.
-func test_the_counters_leave_with_the_home_page() -> void:
+## Auch riesige Zahlen bleiben in ihrem Feld, bündig zur Ecke, und lassen den Lampen Platz.
+func test_huge_counters_stay_in_their_corner() -> void:
+	var ts := _table()
+	ts.update_pit_score(123456789.0, 98765432.0)
+	for counter: PitScoreView in [ts.base_counter, ts.mult_counter]:
+		var wide := counter._wide(counter.number_text(), counter.fitted_px())
+		assert_lte(wide, counter.size.x + 1.0)
+		assert_almost_eq(counter.value_anchor().x, wide * 0.5 if counter == ts.base_counter else counter.size.x - wide * 0.5, 1.0)
+	assert_lt(ts.base_counter.position.x + ts.base_counter.size.x, WELL.get_center().x)
+	assert_gt(ts.mult_counter.position.x, WELL.get_center().x)
+
+## Deckt etwas die Grube, sind sie fort und kehren mit ihrem Stand zurück.
+func test_the_counters_leave_with_the_pit_screen() -> void:
 	var ts := _table()
 	ts.update_pit_score(120, 6)
-	var page := Control.new()
-	page.visible = false
-	ts.hub.attach_panel(page)
-	page.visible = true
-	await wait_frames(2)
-	assert_false(ts.counter_layer.visible)
-	page.visible = false
-	await wait_frames(2)
-	assert_true(ts.counter_layer.visible)
+	ts.set_counters_shown(false)
+	assert_false(ts.base_counter.is_visible_in_tree())
+	ts.set_counters_shown(true)
+	assert_true(ts.base_counter.is_visible_in_tree())
 	assert_eq(ts.base_counter.value, 120.0)
 
 func test_the_bar_well_opens_and_closes_its_hole() -> void:

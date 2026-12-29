@@ -20,6 +20,8 @@ const HIT_NONE := {"kind": "", "id": ""}
 
 var rows: Array[Dictionary] = []
 var owned := {}
+## So weit ist über und unter dem Fenster weitergemalt: dort läuft das Band unter den Tisch.
+var lead := 0.0
 var _offset := 0.0
 var _belt: Control
 var _shown := {}  # Zeilen-Index -> Control
@@ -39,7 +41,7 @@ func _init() -> void:
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), GROUND)
 	var pitch := SEAM_PITCH * LexikonBand.PX
-	var y := -fposmod(_offset * LexikonBand.PX, pitch)
+	var y := -fposmod((_offset - lead) * LexikonBand.PX, pitch)
 	while y < size.y:
 		draw_rect(Rect2(0.0, y, size.x, 2.0), SEAM)
 		y += pitch
@@ -62,12 +64,12 @@ func set_owned(ids: Dictionary) -> void:
 ## Der EINE Schreiber des Standes: nur Zeilen im Fenster haben Knoten.
 func set_view(v: float) -> void:
 	_offset = v
-	_belt.position.y = -roundf(v * LexikonBand.PX)
+	_belt.position.y = -roundf((v - lead) * LexikonBand.PX)
 	queue_redraw()
 	if rows.is_empty():
 		return
-	var first := LexikonBand.index_at(rows, v)
-	var last := LexikonBand.index_at(rows, v + size.y / LexikonBand.PX)
+	var first := LexikonBand.index_at(rows, v - lead)
+	var last := LexikonBand.index_at(rows, v - lead + size.y / LexikonBand.PX)
 	for index: int in _shown.keys():
 		if index < first or index > last:
 			if _hover != null and _shown[index].is_ancestor_of(_hover):
@@ -85,7 +87,7 @@ func shown_count() -> int:
 
 ## Was liegt am Punkt (Einheiten im Fenster): {kind: "link"/"disk", id}.
 func pick(at: Vector2) -> Dictionary:
-	if rows.is_empty() or not Rect2(Vector2.ZERO, size / LexikonBand.PX).has_point(at):
+	if rows.is_empty() or not Rect2(Vector2(0.0, -lead), size / LexikonBand.PX).has_point(at):
 		return HIT_NONE
 	var word := _word_at(at)
 	if word != null:
@@ -106,12 +108,12 @@ func _word_at(at: Vector2) -> Label:
 	for child in node.get_children():
 		var text := child as LexikonText
 		if text != null:
-			var word := text.word_at(at * LexikonBand.PX - _belt.position - node.position - text.position)
+			var word := text.word_at((at + Vector2(0.0, lead)) * LexikonBand.PX - _belt.position - node.position - text.position)
 			if word != null:
 				return word
 	return null
 
-## Hellt das Verweis-Wort am Punkt auf; außerhalb (−1, −1) keins. true = etwas hat sich geändert.
+## Hellt das Verweis-Wort am Punkt auf; links daneben (x < 0) keins. true = etwas hat sich geändert.
 func set_hover(at: Vector2) -> bool:
 	var word := _word_at(at) if at.x >= 0.0 and not rows.is_empty() else null
 	if word == _hover:

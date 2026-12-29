@@ -1,6 +1,6 @@
 # Plan: Das Lexikon als versenktes Band
 
-Stand 2026-12-29: alle vier Schritte GEBAUT (Verweise außerhalb des Lexikons bleiben offen). Ersetzt das Banktablett links am Tisch (`TableBankView`) UND das Lexikon im Hub (`LexikonView`).
+Stand 2026-12-29: alle vier Schritte GEBAUT (dazu Verweise an Theke und Grube, offene Enden unter der Tischkante). Ersetzt das Banktablett links am Tisch (`TableBankView`) UND das Lexikon im Hub (`LexikonView`).
 
 **[E]** vom Spieler entschieden · **[V]** Vorschlag, offen für Einspruch · **[U]** geschätzt, ungemessen.
 

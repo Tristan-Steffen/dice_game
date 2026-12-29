@@ -39,20 +39,24 @@ static func _spot_text(run: GameRun, part: ComboPart, row: int, slot: int, edita
 		return {}
 	var there: ComboPart = run.parts_of(row)[slot]
 	var merged := run.merge_result(part, row, slot)
+	# Jeder Wert gilt für die Reihe, über der das Modul steht.
+	var factor := ComboRows.factor_of(row)
+	var own := part.text_at(part.level, factor)
+	var old := there.text_at(there.level, factor) if there != null else ""
 	if there != null and not editable:
-		return _text("Jetzt gesperrt", "%s: %s\n\n" % [there.display_name, there.description] + ("Verschmelzen zu %s geht erst später. " % merged.display_name if merged != null else "")
+		return _text("Jetzt gesperrt", "%s: %s\n\n" % [there.display_name, old] + ("Verschmelzen zu %s geht erst später. " % merged.display_name if merged != null else "")
 			+ LOCK_NOTE, CasinoStyle.RED)
 	if merged != null:
-		var stand := "\nDie Stände addieren sich: +%d Mult." % ComboPartEffects.combo_values(merged).y \
+		var stand := "\nDie Stände addieren sich: +%d Mult." % ComboPartEffects.combo_values(merged, factor).y \
 			if merged.id == ComboPart.COUNTER else ""
-		return _text("Verschmelzen: %s" % merged.display_name, merged.description + stand, CasinoStyle.GREEN)
+		return _text("Verschmelzen: %s" % merged.display_name, "%s%s\n\nBisher jedes der beiden: %s" % [merged.text_at(merged.level, factor), stand, old], CasinoStyle.GREEN)
 	if there == null:
-		return _text("%s %s" % [verb, ComboRows.title_of(row)], part.description, part.tint())
+		return _text("%s %s" % [verb, "%s (×%d)" % [ComboRows.title_of(row), factor]], own, part.tint())
 	var loses := fate.ends_with("verloren")
-	var top := " Stufe III verschmilzt nicht mehr." if part.id == there.id and part.level == there.level \
+	var top := " Stufe V verschmilzt nicht mehr." if part.id == there.id and part.level == there.level \
 		and part.level == ComboPart.MAX_LEVEL else ""
 	return _text(("Ersetzt %s" if loses else "Tausch mit %s") % there.display_name,
-		"%s\n%s %s.%s\n\n%s: %s" % [there.description, there.display_name, fate, top, part.display_name, part.description], CasinoStyle.RED if loses else part.tint())
+		"%s\n%s %s.%s\n\n%s: %s" % [old, there.display_name, fate, top, part.display_name, own], CasinoStyle.RED if loses else part.tint())
 
 static func _text(title: String, body: String, p_accent: Color) -> Dictionary:
 	return {"title": title, "body": body, "accent": p_accent}
@@ -81,6 +85,7 @@ func _init() -> void:
 	for label: Label in [title_label, body_label]:
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		label.add_theme_constant_override("line_spacing", 0)  # so mißt auch wrapped_height
+	EffectText.colorize(body_label)
 	resized.connect(_lay_out)
 
 ## u = Breite / 100.
@@ -99,6 +104,14 @@ func show_info(title: String, body: String, p_accent: Color) -> void:
 	title_label.modulate = Color(minf(accent.r, 1.0), minf(accent.g, 1.0), minf(accent.b, 1.0))
 	body_label.text = body
 	_lay_out()
+
+## Sind die Lexikon-Wörter der Wirkung Verweise?
+func set_links(on: bool) -> void:
+	EffectText.set_links(body_label, on)
+
+## Der Verweis unter einem lokalen Punkt ("" = keiner), zugleich hervorgehoben.
+func link_at(point: Vector2) -> String:
+	return EffectText.point_at(self, [body_label], point) if visible else ""
 
 func hide_info() -> void:
 	visible = false

@@ -61,8 +61,10 @@ func test_the_model_carries_state_and_preview() -> void:
 	assert_eq(StageBarsView.bar_model(state, 1)["foot"][0], "", "die Mitte sagt ohne Hand nichts")
 	for i in [Stage.AMOUNT, Stage.RARITY]:
 		assert_eq(StageBarsView.bar_model(state, i)["parts"], 1, "die Seiten sind EIN Balken")
-		assert_string_contains(StageBarsView.bar_model(state, i)["foot"][0], "Voll: ")
-		assert_ne(StageBarsView.bar_model(state, i)["side"], "")
+		assert_eq(StageBarsView.bar_model(state, i)["foot"][0], "", "die Fußzeile gehört der Hand")
+		assert_eq(StageBarsView.bar_model(state, i)["side"], "Level 0")
+	assert_eq(StageBarsView.bar_model(state, Stage.AMOUNT)["growth"], "Kosten ×1,2")
+	assert_eq(StageBarsView.bar_model(state, Stage.RARITY)["growth"], "Kosten ×1,5")
 
 ## Die Wanne liegt unter den Abschnitten und faßt je Platz einen liegenden Riegel oder ein Modul (Welt).
 func test_the_well_holds_a_piece_below_every_section() -> void:

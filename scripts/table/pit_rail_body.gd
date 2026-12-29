@@ -1,13 +1,9 @@
 class_name PitRailBody
 extends Node3D
-## Die ANZEIGEN auf dem oberen Rahmen der Grube: links der Hand-Zähler (set_hand), in der Mitte die FUMBLE-LAMPEN: je
-## Fumble der Etappe eine rote, die nächste glimmt, solange ein Neuwurf droht.
+## Die FUMBLE-LAMPEN mitten auf dem oberen Rahmen der Grube, zwischen den Zählern BASIS und MULT (TableScreen): je Fumble
+## der Etappe eine rote, die nächste glimmt, solange ein Neuwurf droht.
 ## Lokal: Ursprung = Mitte des Rahmens auf seiner Fläche, +X Bild-oben, +Z Bild-rechts.
 
-## So hoch ist die Schrift des Hand-Zählers.
-const HAND_HEIGHT := 0.85
-const HAND_COLOR := Color(0.74, 0.78, 0.86)
-const HAND_LIFT := 0.006
 ## Ab fünf Fumbles brennen alle.
 const LAMPS := 5
 const LAMP_RADIUS := 0.2
@@ -20,7 +16,6 @@ const LAMP_TIME := 0.6
 const LAMP_PULSE := 1.1
 const SOCKET := Color(0.45, 0.32, 0.12)
 
-var _hand: Label3D
 var _lamps: Array[StandardMaterial3D] = []
 var _lit := 0
 var _threat := false
@@ -29,7 +24,7 @@ var _lamp_t0: Dictionary = {}
 var _clock := 0.0
 
 func _ready() -> void:
-	if _hand == null:
+	if _lamps.is_empty():
 		setup()
 
 func setup() -> void:
@@ -43,22 +38,7 @@ func setup() -> void:
 		var glass := StationParts.lit(LAMP_OFF)
 		StationParts.cyl(self, "Fumble%d" % i, LAMP_RADIUS, 0.05, at + Vector3(0.0, 0.06, 0.0), glass, 20)
 		_lamps.append(glass)
-	_hand = StationParts.label(self, "Hand", "", Vector3.ZERO, HAND_HEIGHT, HAND_COLOR)
-	_hand.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_hand.visible = false
 	seat({}, true)
-
-## „8 HÄNDE“, linksbündig bei left (lokales Z); leer = fort.
-func set_hand(text: String, left: float) -> void:
-	if _hand == null:
-		return
-	_hand.visible = text != ""
-	if _hand.text != text:
-		_hand.text = text
-	_hand.transform = Transform3D(StationParts.FLAT, Vector3(0.0, HAND_LIFT, left))
-
-func hand_text() -> String:
-	return _hand.text if _hand != null and _hand.visible else ""
 
 ## Platz der Lampe i, die erste links.
 static func lamp_at(i: int) -> Vector3:

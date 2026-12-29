@@ -1,55 +1,52 @@
 class_name StageHomeView
 extends Control
-## Die HEIMSEITE des Hubs: Etappe, eine Hauptzeile mit Hinweis, vier Zahlen, der laufende oder nächste Boss und je
-## Balken eine Karte.
-## Malt nur, was StageText aus GameRun.stage_state() und der Vorschau des gezeigten Balkens macht.
-## BASIS und MULT (TableScreen) stehen oben in den Ecken, Geld und Energie (HubView) in der Zeile darunter; ihre Plätze
-## nennt layout().
+## Die HEIMSEITE des Hubs ist der WEG: oben Geld, Energie (HubView) und Hände, darunter groß der laufende Akt mit seinem
+## Boss als Sechseck, dessen Rand sich mit den Leveln füllt, dann EINE Zeile. Unten klein die späteren Akte; beim Wurf
+## steht dort das Fumble-Risiko. Sätze und Zahlen zum Boss kommen erst unter dem Zeiger.
+## Von der Grube aus sieht der Spieler nur bis PIT_SIGHT.
 
 ## Zeichenmaße bei einer Breite von DRAW_WIDE.
 const DRAW_WIDE := 1050.0
 const SIDE := 44.0
-## Darüber läuft das Licht in der Fuge zur Grube.
-const COUNTER_Y := 14.0
-const COUNTER_WIDE := 340.0
-const COUNTER_HIGH := 108.0
-const HEAD_Y := 124.0
+const PIT_SIGHT := 270.0
+const HEAD_Y := 20.0
 const HEAD_HIGH := 84.0
-const HEADER_Y := 196.0
-const HEADER_FONT := 44
-const HEADER_ROOM := 350.0
-## Akt oder BOSS klein darüber.
-const LEAD_Y := 150.0
-const LEAD_FONT := 34
-const LINE_Y := 262.0
-const LINE_FONT := 50
-const HINT_Y := 320.0
-const HINT_FONT := 40
-const HINT_SMALL := 30
-const HINT_STEP := 34.0
-const FIGURE_Y := 360.0
-const FIGURE_HIGH := 134.0
-const FIGURE_GAP := 10.0
+const HANDS_WIDE := 300.0
+const HANDS_FONT := 66
+const HANDS_WORD_FONT := 40
+const STAGE_TOP := 112.0
+const STAGE_END := 1134.0
+const PATH_Y := 116.0
+const PATH_HIGH := 120.0
+const STOP := 46.0
+const STOP_BOSS := 68.0
+const STOP_FONT := 44
+const GOAL_FONT := 42
+const LINE_Y := 270.0
+const LINE_FONT := 40
+const GLYPH := 34.0
+const HINT_FONT := 34
+const HINT_STEP := 40.0
+const RISK_Y := 384.0
+const RISK_HIGH := 104.0
+const DETAIL_Y := 520.0
+const REROLL_HIGH := 360.0
+const FIGURE_HIGH := 130.0
 const FIGURE_FONT := 64
 const CAPTION_FONT := 32
-const BOSS_Y := 506.0
-const BOSS_HIGH := 184.0
-const CARD_Y := 702.0
-const CARD_STEP := 148.0
-const CARD_HIGH := 138.0
-const NAME_FONT := 42
-const NAME_ROOM := 430.0
-const GAIN_FONT := 40
-const RULE_FONT := 36
-const NOTE_FONT := 34
-const STAGE_TOP := 212.0
-const STAGE_END := CARD_Y + CARD_STEP * 2.0 + CARD_HIGH
+const LATER_Y := 500.0
+const LATER_STEP := 200.0
+const LATER_WIDE := 620.0
+const LATER_STOP := 26.0
+const LATER_BOSS := 56.0
+const LATER_FONT := 40
 
-const FIGURE_BG := Color(0.04, 0.04, 0.1)
-const FIGURE_RIM := Color(0.3, 0.32, 0.5)
-const CARD_BG := Color(0.04, 0.035, 0.09)
-const CARD_RIMS := {"side": StageBarsView.CYAN, "center": StageBarsView.CYAN, "ask": StageBarsView.GOLD,
-	"off": Color(0.2, 0.2, 0.26)}
+## Was der Zeiger auf der Seite trifft.
+const SPOT_BOSS := "boss"
+const SPOT_RISK := "risk"
+
+const RIM := Color(0.3, 0.32, 0.5)
+const PAGE := Color(0.04, 0.035, 0.09)
 
 ## Der Bestand liegt über der Seite: nur der Kopf bleibt.
 var veiled := false:
@@ -57,11 +54,22 @@ var veiled := false:
 		if veiled != value:
 			veiled = value
 			queue_redraw()
-## Die Neuwurf-Auskunft steht auf dem Platz der Karten.
-var cards_hidden := false:
+## Ein Wurf liegt: das Risiko steht auf dem Platz der späteren Akte.
+var rolling := false:
 	set(value):
-		if cards_hidden != value:
-			cards_hidden = value
+		if rolling != value:
+			rolling = value
+			queue_redraw()
+var spot := "":
+	set(value):
+		if spot != value:
+			spot = value
+			queue_redraw()
+## Was der nächste Fumble kostet (RerollPanelView.fumble_line).
+var fumble := "":
+	set(value):
+		if fumble != value:
+			fumble = value
 			queue_redraw()
 
 var _state: Dictionary = {}
@@ -86,128 +94,208 @@ func set_state(state: Dictionary, preview := {}, hovered := -1, peek := {}) -> v
 func state() -> Dictionary:
 	return _state
 
+## Die Auskunft unter dem Zeiger, {} = keine: dann steht dort die Regel des Bosses.
 func lines() -> Dictionary:
-	return _peek if not _peek.is_empty() else StageText.hub_lines(_state, _preview, _hovered)
+	if not _peek.is_empty():
+		return _peek
+	match spot:
+		SPOT_BOSS:
+			return StageText.peek_boss(_state)
+		SPOT_RISK:
+			return StageText.peek_fumble(fumble)
+	return StageText.hand_lines(_state, _preview, _hovered)
 
 func figures() -> Array:
 	return StageText.figures(_state, _preview)
 
-func cards() -> Array[Dictionary]:
-	return StageText.cards(_state, _hovered)
+func spot_at(at: Vector2) -> String:
+	if veiled or _state.is_empty():
+		return ""
+	var plan := layout(size)
+	if (plan["boss"] as Rect2).has_point(at) and not StageText.boss_card(_state).is_empty():
+		return SPOT_BOSS
+	return SPOT_RISK if rolling and (plan["risk"] as Rect2).has_point(at) else ""
 
-## Rechtecke in eigenen Pixeln: base und mult (die Zähler), head (Geld und Energie), stage (alles darunter), figures[4], boss, panel (alle Karten), cards[3], foot.
+## Rechtecke in eigenen Pixeln: head (Geld und Energie), hands, stage (alles unter dem Kopf), path (der laufende Akt),
+## darin boss, line, risk, darunter reroll oder figures[3] (unter dem Zeiger), later (die späteren Akte), foot.
 static func layout(area: Vector2) -> Dictionary:
 	var k := area.x / DRAW_WIDE
 	var wide := DRAW_WIDE - SIDE * 2.0
-	var out := {"base": _rect(SIDE, COUNTER_Y, COUNTER_WIDE, COUNTER_HIGH, k),
-		"mult": _rect(DRAW_WIDE - SIDE - COUNTER_WIDE, COUNTER_Y, COUNTER_WIDE, COUNTER_HIGH, k),
-		"head": _rect(SIDE, HEAD_Y, wide * 0.62, HEAD_HIGH, k),
+	var out := {"head": _rect(SIDE, HEAD_Y, wide - HANDS_WIDE, HEAD_HIGH, k),
+		"hands": _rect(DRAW_WIDE - SIDE - HANDS_WIDE, HEAD_Y, HANDS_WIDE, HEAD_HIGH, k),
 		"stage": _rect(SIDE, STAGE_TOP, wide, STAGE_END - STAGE_TOP, k),
-		"boss": _rect(SIDE, BOSS_Y, wide, BOSS_HIGH, k),
-		"panel": _rect(SIDE, CARD_Y, wide, STAGE_END - CARD_Y, k),
+		"path": _rect(SIDE, PATH_Y, wide, PATH_HIGH, k),
+		"boss": _rect(DRAW_WIDE - SIDE - STOP_BOSS * 2.0, PATH_Y, STOP_BOSS * 2.0, PATH_HIGH, k),
+		"line": _rect(SIDE, PATH_Y + PATH_HIGH, wide, RISK_Y - PATH_Y - PATH_HIGH, k),
+		"risk": _rect(SIDE, RISK_Y, wide, RISK_HIGH, k),
+		"reroll": _rect(SIDE, DETAIL_Y, wide, REROLL_HIGH, k),
+		"later": _rect((DRAW_WIDE - LATER_WIDE) * 0.5, LATER_Y - LATER_BOSS, LATER_WIDE, LATER_STEP + LATER_BOSS * 2.0, k),
 		"foot": Rect2(SIDE * k, STAGE_END * k, wide * k, maxf(area.y - STAGE_END * k, 0.0))}
 	var figures: Array[Rect2] = []
-	var each := (wide - FIGURE_GAP * 3.0) / 4.0
-	for i in 4:
-		figures.append(_rect(SIDE + i * (each + FIGURE_GAP), FIGURE_Y, each, FIGURE_HIGH, k))
+	for i in 3:
+		figures.append(_rect(SIDE + i * wide / 3.0, DETAIL_Y, wide / 3.0, FIGURE_HIGH, k))
 	out["figures"] = figures
-	var cards: Array[Rect2] = []
-	for i in Stage.BAR_COUNT:
-		cards.append(_rect(SIDE, CARD_Y + i * CARD_STEP, wide, CARD_HIGH, k))
-	out["cards"] = cards
 	return out
 
 static func _rect(x: float, y: float, w: float, h: float, k: float) -> Rect2:
 	return Rect2(x * k, y * k, w * k, h * k)
 
-## Die Kennfarbe der Hauptzeile.
-func tint() -> Color:
-	return StageText.tone_color(String(lines()["tone"]))
+## Mitten von count Stationen auf einer Linie; links hat die runde, rechts das Sechseck Platz.
+static func stops(box: Rect2, count: int, y: float, left: float, right: float) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var step := (box.size.x - left - right) / maxf(float(count - 1), 1.0)
+	for i in count:
+		out.append(Vector2(box.position.x + left + step * float(i), y))
+	return out
 
 func _draw() -> void:
 	if size.x < 40.0 or _state.is_empty():
 		return
 	var k := size.x / DRAW_WIDE
 	var rects := layout(size)
-	var head := StageText.header(_state).split(" · ")
-	var boss_stage := Stage.is_boss(int(_state.get("number", 1)))
-	_text(Vector2(DRAW_WIDE - SIDE, LEAD_Y) * k, head[0], LEAD_FONT * k, RuleGlyph.TINT if boss_stage else StageBarsView.MUTED, 2, HEADER_ROOM * k)
-	_text(Vector2(DRAW_WIDE - SIDE, HEADER_Y) * k, head[1], HEADER_FONT * k, StageBarsView.INK, 2, HEADER_ROOM * k)
+	_hands(rects["hands"], k)
 	if veiled:
 		return
+	var path := StageText.path(_state)
+	var card := StageText.boss_card(_state, _preview)
+	_act(rects["path"], path["now"], card, k)
 	var said := lines()
-	var room := (DRAW_WIDE - SIDE * 2.0) * k
-	_text(Vector2(SIDE, LINE_Y) * k, String(said["line"]), LINE_FONT * k, tint(), 0, room)
-	_hint(String(said["hint"]), k, room)
-	var numbers := figures()
-	for i in numbers.size():
-		var box: Rect2 = rects["figures"][i]
-		var calm: bool = numbers[i][2] == StageText.TONE_CALM
-		var color := StageText.tone_color(numbers[i][2])
-		_box(box, FIGURE_BG, FIGURE_RIM if calm else color, 4.0 * k, 10.0 * k)
-		var mid := box.get_center().x
-		_text(Vector2(mid, box.position.y + 78.0 * k), String(numbers[i][0]), FIGURE_FONT * k, color, 1, box.size.x - 16.0 * k)
-		_text(Vector2(mid, box.position.y + 120.0 * k), String(numbers[i][1]), CAPTION_FONT * k, StageBarsView.MUTED, 1,
-			box.size.x - 16.0 * k)
-	_boss(rects["boss"], StageText.boss_card(_state), k)
-	if cards_hidden:
-		return
-	var shown := cards()
-	for i in shown.size():
-		_card(rects["cards"][i], shown[i], k)
+	if not said.is_empty():
+		_say(rects["line"], said, k)
+	elif not card.is_empty():
+		_rule(card, k)
+	if spot == SPOT_BOSS:
+		# Ohne Wurf rücken sie an ihren Satz.
+		_figures(rects["figures"], 0.0 if rolling else (RISK_Y - DETAIL_Y) * k, k)
+	elif not rolling:
+		_later(rects["later"], path["later"], k)
 
-## Eine Zeile; was nicht hineinpaßt, bricht in zwei kleinere.
-func _hint(text: String, k: float, room: float) -> void:
-	var wide := get_theme_default_font().get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, int(HINT_FONT * k)).x
-	if wide <= room * 1.15:
-		_text(Vector2(SIDE, HINT_Y) * k, text, HINT_FONT * k, StageBarsView.MUTED, 0, room)
+## „9 Hände“ rechts oben, die Zahl groß.
+func _hands(box: Rect2, k: float) -> void:
+	var said := StageText.hands_figure(_state, _preview)
+	if said.is_empty():
 		return
-	var halves := split_lines(text)
-	for i in halves.size():
-		_text(Vector2(SIDE, HINT_Y - 14.0 + HINT_STEP * i) * k, halves[i], HINT_SMALL * k, StageBarsView.MUTED, 0, room)
+	var base := box.position.y + 64.0 * k
+	var word := _text(Vector2(box.end.x, base), said[1], HANDS_WORD_FONT * k, StageBarsView.MUTED, 2, box.size.x * 0.68)
+	_text(Vector2(box.end.x - word - 14.0 * k, base), said[0], HANDS_FONT * k, StageText.tone_color(said[2]), 2)
 
-## Bricht am Leerzeichen, das der Mitte am nächsten liegt.
+## Der laufende Akt: Gespieltes gefüllt, die laufende Etappe golden, im Sechseck das Level der Mitte und das verlangte.
+func _act(box: Rect2, row: Array, card: Dictionary, k: float) -> void:
+	var at := stops(box, row.size(), box.get_center().y, STOP * k, STOP_BOSS * k)
+	for i in at.size() - 1:
+		draw_line(at[i], at[i + 1], StageBarsView.CYAN if row[i]["state"] == "done" else RIM, 7.0 * k)
+	for i in at.size():
+		var stop: Dictionary = row[i]
+		if bool(stop["boss"]):
+			_boss(at[i], stop, card, k)
+			continue
+		var done: bool = stop["state"] == "done"
+		var tint := StageBarsView.CYAN if done else (StageBarsView.GOLD if stop["state"] == "now" else StageBarsView.MUTED)
+		draw_circle(at[i], STOP * k, tint, true, -1.0, true)
+		if not done:
+			draw_circle(at[i], (STOP - 6.0) * k, PAGE, true, -1.0, true)
+		_text(at[i] + Vector2(0.0, 16.0 * k), str(stop["number"]), STOP_FONT * k, PAGE if done else tint, 1)
+
+func _boss(at: Vector2, stop: Dictionary, card: Dictionary, k: float) -> void:
+	var tint := RuleGlyph.TINT
+	if stop["state"] == "now":
+		tint = StageBarsView.GOLD
+	if card.get("tone", "") == StageText.TONE_GOOD:
+		tint = StageBarsView.GREEN
+	var radius := (STOP_BOSS - 5.0) * k
+	draw_colored_polygon(_hexagon(at, radius), PAGE)
+	_rim(at, radius, 0.0, 1.0, RuleGlyph.TINT.darkened(0.55), 9.0 * k)
+	var way := StageText.progress(_state, _preview)
+	_rim(at, radius, float(way["now"]), float(way["after"]), Color(StageBarsView.GOLD, 0.5), 9.0 * k)
+	_rim(at, radius, 0.0, float(way["now"]), StageBarsView.GREEN if float(way["now"]) >= 1.0 else StageBarsView.GOLD, 9.0 * k)
+	_text(at + Vector2(0.0, 15.0 * k), String(card.get("goal", str(stop["target"]))), GOAL_FONT * k, tint, 1, radius * 1.6)
+
+static func _hexagon(at: Vector2, radius: float) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for i in 6:
+		out.append(at + Vector2.from_angle(TAU * float(i) / 6.0 - TAU / 3.0) * radius)
+	return out
+
+## Der Rand des Sechsecks von from bis to (0 bis 1), im Uhrzeigersinn ab links oben.
+func _rim(at: Vector2, radius: float, from: float, to: float, color: Color, width: float) -> void:
+	if to - from < 0.001:
+		return
+	var corners := _hexagon(at, radius)
+	var line := PackedVector2Array([_along(corners, from)])
+	for i in range(1, 6):
+		if float(i) / 6.0 > from and float(i) / 6.0 < to:
+			line.append(corners[i])
+	line.append(_along(corners, to))
+	draw_polyline(line, color, width, true)
+
+static func _along(corners: PackedVector2Array, share: float) -> Vector2:
+	var way := clampf(share, 0.0, 1.0) * 6.0
+	var i := mini(int(way), 5)
+	return corners[i].lerp(corners[(i + 1) % 6], way - float(i))
+
+## Die Regel des Bosses, Bild und Kurzform; hell erst, wenn er läuft.
+func _rule(card: Dictionary, k: float) -> void:
+	if String(card["rule"]) == "":
+		return
+	var tint: Color = StageBarsView.MUTED if card["tone"] == StageText.TONE_CALM else RuleGlyph.TINT
+	RuleGlyph.draw(self, card["group"], Vector2(SIDE, LINE_Y - GLYPH * 0.88) * k, GLYPH * k, tint)
+	_text(Vector2(SIDE + GLYPH + 16.0, LINE_Y) * k, String(card["rule"]), LINE_FONT * k, tint, 0, (DRAW_WIDE - SIDE * 2.0 - GLYPH - 16.0) * k)
+
+func _say(box: Rect2, said: Dictionary, k: float) -> void:
+	_text(Vector2(SIDE, LINE_Y) * k, String(said["line"]), LINE_FONT * k, StageText.tone_color(String(said["tone"])), 0, box.size.x)
+	var hint := String(said["hint"])
+	var wide := get_theme_default_font().get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, int(HINT_FONT * k)).x
+	var parts := PackedStringArray([hint]) if wide <= box.size.x * 1.1 else split_lines(hint)
+	for i in parts.size():
+		_text(Vector2(SIDE, LINE_Y + 48.0 + HINT_STEP * i) * k, parts[i], HINT_FONT * k, StageBarsView.MUTED, 0, box.size.x)
+
+## So viel weiter von der Mitte darf ein Satzende liegen.
+const SENTENCE_BONUS := 0.2
+
+## Bricht nahe der Mitte, am liebsten zwischen zwei Sätzen.
 static func split_lines(text: String) -> PackedStringArray:
 	var best := -1
+	var least := INF
 	for at in text.length():
-		if text[at] == " " and (best < 0 or absi(at * 2 - text.length()) < absi(best * 2 - text.length())):
+		if text[at] != " ":
+			continue
+		var off := absf(float(at) / float(text.length()) - 0.5)
+		if at > 0 and text[at - 1] in [".", ":", ";"]:
+			off -= SENTENCE_BONUS
+		if off < least:
+			least = off
 			best = at
 	return PackedStringArray([text]) if best < 0 else PackedStringArray([text.left(best), text.substr(best + 1)])
 
-## Der Boss: Etappe und Level, seine Regel als Satz, darunter wann er kommt oder was er sperrt.
-func _boss(box: Rect2, card: Dictionary, k: float) -> void:
-	if card.is_empty():
-		return
-	var tint := RuleGlyph.TINT if card["tone"] != StageText.TONE_GOOD else StageBarsView.GREEN
-	var room := box.size.x - 52.0 * k
-	_box(box, CARD_BG, tint if card["tone"] != StageText.TONE_CALM else tint.darkened(0.45), 4.0 * k, 12.0 * k)
-	_text(box.position + Vector2(26, 52) * k, String(card["title"]), NAME_FONT * k, tint, 0, room * 0.6)
-	_text(Vector2(box.end.x - 24.0 * k, box.position.y + 52.0 * k), String(card["goal"]), GAIN_FONT * k, StageBarsView.GOLD, 2, room * 0.38)
-	RuleGlyph.draw(self, card["group"], box.position + Vector2(26, 78) * k, 34.0 * k, RuleGlyph.TINT)
-	_text(box.position + Vector2(74, 108) * k, String(card["rule"]), RULE_FONT * k, StageBarsView.INK, 0, room - 48.0 * k)
-	_text(box.position + Vector2(26, 160) * k, String(card["note"]), NOTE_FONT * k, StageBarsView.MUTED, 0, room)
+## Die späteren Akte, still: zwei Punkte und das Level, das ihr Boss verlangt.
+func _later(box: Rect2, rows: Array, k: float) -> void:
+	for r in rows.size():
+		var row: Array = rows[r]
+		var at := stops(box, row.size(), (LATER_Y + LATER_STEP * float(r)) * k, LATER_STOP * k, LATER_BOSS * k)
+		draw_line(at[0], at[at.size() - 1], RIM, 4.0 * k)
+		for i in at.size():
+			if not bool(row[i]["boss"]):
+				draw_circle(at[i], LATER_STOP * k, RIM, true, -1.0, true)
+				draw_circle(at[i], (LATER_STOP - 4.0) * k, PAGE, true, -1.0, true)
+				continue
+			draw_colored_polygon(_hexagon(at[i], LATER_BOSS * k), PAGE)
+			_rim(at[i], (LATER_BOSS - 3.0) * k, 0.0, 1.0, RIM, 5.0 * k)
+			_text(at[i] + Vector2(0.0, 14.0 * k), str(row[i]["target"]), LATER_FONT * k, StageBarsView.MUTED, 1)
 
-func _card(box: Rect2, card: Dictionary, k: float) -> void:
-	var rim: Color = CARD_RIMS[card["state"]]
-	_box(box, CARD_BG, rim, 4.0 * k, 12.0 * k)
-	var room := box.size.x - 52.0 * k
-	_text(box.position + Vector2(26, 54) * k, String(card["name"]), NAME_FONT * k, rim.lightened(0.25), 0, NAME_ROOM * k)
-	_text(Vector2(box.end.x - 24.0 * k, box.position.y + 54.0 * k), String(card["gain"]), GAIN_FONT * k, StageBarsView.GOLD, 2,
-		room - NAME_ROOM * k)
-	_text(box.position + Vector2(26, 110) * k, String(card["note"]), NOTE_FONT * k, StageBarsView.MUTED, 0, room)
+func _figures(spots: Array[Rect2], shift: float, k: float) -> void:
+	var numbers := figures()
+	for i in numbers.size():
+		var box := Rect2(spots[i].position + Vector2(0.0, shift), spots[i].size)
+		var mid := box.get_center().x
+		_text(Vector2(mid, box.position.y + 66.0 * k), String(numbers[i][0]), FIGURE_FONT * k,
+			StageText.tone_color(numbers[i][2]), 1, box.size.x - 24.0 * k)
+		_text(Vector2(mid, box.position.y + 114.0 * k), String(numbers[i][1]), CAPTION_FONT * k, StageBarsView.MUTED, 1,
+			box.size.x - 16.0 * k)
 
-func _box(rect: Rect2, fill: Color, rim: Color, width: float, radius: float) -> void:
-	var box := StyleBoxFlat.new()
-	box.bg_color = fill
-	box.border_color = rim
-	box.set_border_width_all(maxi(1, roundi(width)))
-	box.set_corner_radius_all(int(radius))
-	draw_style_box(box, rect)
-
-## align 0 links, 1 mittig, 2 rechts; paßt sich in room ein.
-func _text(at: Vector2, text: String, px: float, color: Color, align := 0, room := 0.0) -> void:
+## align 0 links, 1 mittig, 2 rechts; paßt sich in room ein. Liefert die Breite.
+func _text(at: Vector2, text: String, px: float, color: Color, align := 0, room := 0.0) -> float:
 	if text == "":
-		return
+		return 0.0
 	var font := get_theme_default_font()
 	var grade := maxi(6, int(px))
 	var wide := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, grade).x
@@ -215,3 +303,4 @@ func _text(at: Vector2, text: String, px: float, color: Color, align := 0, room 
 		grade -= 1
 		wide = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, grade).x
 	draw_string(font, at - Vector2([0.0, wide * 0.5, wide][align], 0.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, grade, color)
+	return wide

@@ -105,11 +105,7 @@ static func _vial(tool: Forge) -> void:
 static func _module(tool: Forge) -> void:
 	# Das Gehäuse steht im Netz quer (x = Bild-rechts).
 	tool.add(ComboPartBody.case_mesh(), Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3.ZERO), GRAPHITE)
-	for side: float in [-1.0, 1.0]:
-		for i in ComboPartBody.LEGS:
-			var x := (float(i) - float(ComboPartBody.LEGS - 1) * 0.5) * ComboPartBody.LEG_PITCH
-			tool.box(Vector3(ComboPartBody.LEG_WIDTH + 0.01, ComboPartBody.LEG_TOP + 0.01, 0.11),
-				Vector3(x, (ComboPartBody.LEG_TOP + 0.01) * 0.5, side * (ComboPartBody.HULL.x * 0.5 - 0.055)), PALE)
+	tool.add(ComboPartBody.pins_mesh(0, ComboPartBody.PIN_PAIRS), Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3.ZERO), PALE)
 	var plate := ComboPartBody.SHAPE_EDGE
 	tool.box(Vector3(plate, ComboPartBody.PLATE_H, plate), Vector3(-ComboPartBody.SHAPE_Y, ComboPartBody.TOP + ComboPartBody.PLATE_H * 0.5, 0.0), STEEL)
 	tool.box(Vector3(plate - 0.2, 0.02, plate - 0.2), Vector3(-ComboPartBody.SHAPE_Y, ComboPartBody.TOP + ComboPartBody.PLATE_H + 0.01, 0.0), DARK)

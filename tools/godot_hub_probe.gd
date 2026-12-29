@@ -1,0 +1,158 @@
+extends SceneTree
+## Sichtprobe der HEIMSEITE des Hubs und der Zähler BASIS und MULT in der Grube: Laden, Etappe ohne Hand, liegender Wurf,
+## Hand am Balken, Boss. Je Lage ein Bild von Grube, Hub und Übersicht. Aufruf (Ordner nach --):
+##   Godot --path . --resolution 1280x720 --position 4000,2400 --quit-after 6000 --script tools/godot_hub_probe.gd -- vorher
+## Bilder: E:/Generated Images/Fumble/hub_rework/<Ordner>/
+
+const IDLE := 0
+const ASSIGN := 4
+
+var out := "E:/Generated Images/Fumble/hub_rework/nachher/"
+var game: Node
+var run: GameRun
+
+func _initialize() -> void:
+	var args := OS.get_cmdline_user_args()
+	if not args.is_empty():
+		out = "E:/Generated Images/Fumble/hub_rework/%s/" % args[0]
+	DirAccess.make_dir_recursive_absolute(out)
+	game = (load("res://scenes/scene_root.tscn") as PackedScene).instantiate()
+	root.add_child(game)
+	current_scene = game
+	_play.call_deferred()
+
+func _wait(sec: float) -> void:
+	await create_timer(sec).timeout
+
+func _shot(name: String) -> void:
+	await process_frame
+	root.get_texture().get_image().save_png("%s%s.png" % [out, name])
+	print("PROBE bild ", name)
+
+func _until(what: String, cond: Callable, limit := 1500) -> bool:
+	for i in limit:
+		if cond.call():
+			return true
+		await process_frame
+	print("PROBE zeitueberschreitung ", what)
+	return false
+
+func _zoom(mode: int) -> void:
+	var rig := game.get("camera_rig") as CameraRig
+	rig.set_tilt_locked(true)
+	rig.tilt_offset = Vector2.ZERO
+	if mode == CameraRig.Mode.OVERVIEW:
+		rig.zoom_out()
+	else:
+		rig.zoom_to(mode)
+	await _until("fahrt", func() -> bool: return not rig.is_animating)
+	await _wait(0.1)
+
+func _both(name: String) -> void:
+	await _zoom(CameraRig.Mode.HUB)
+	await _shot(name + "_hub")
+	await _zoom(CameraRig.Mode.PIT)
+	await _shot(name + "_grube")
+
+## Der Zeiger auf einem Teil der Hub-Seite (StageHomeView.layout), Bild vom Hub.
+func _hover(part: String, name: String) -> void:
+	await _zoom(CameraRig.Mode.HUB)
+	var screen := game.get("table_screen") as TableScreen
+	var home := screen.hub.home
+	var goal: Vector2 = home.get_global_rect().position + (StageHomeView.layout(home.size)[part] as Rect2).get_center()
+	game.set("probe_pointer", _pointer_for(goal))
+	await _wait(0.3)
+	await _shot(name)
+	game.set("probe_pointer", Vector2(640, 715))
+
+func _throw() -> void:
+	await _until("bereit", func() -> bool: return int(game.get("phase")) == IDLE and run.can_start_hand())
+	game.call("_preselect_block")
+	await _wait(0.3)
+	game.call("_on_throw_button_pressed")
+	await _until("wurf", func() -> bool: return bool(game.get("has_rolled_current_hand")) and int(game.get("phase")) == IDLE)
+	await _wait(1.0)
+
+func _pointer_for(goal: Vector2) -> Vector2:
+	var best := Vector2(640, 40)
+	var near := INF
+	for y in range(4, 720, 8):
+		for x in range(4, 1280, 16):
+			var off: float = (game.call("_screen_pixel", Vector2(x, y)) as Vector2).distance_to(goal)
+			if off < near:
+				near = off
+				best = Vector2(x, y)
+	return best
+
+## Zeigt auf Balken i, solange die Kamera an der Grube steht.
+func _point_at_bar(i: int) -> void:
+	game.set("probe_pointer", _pointer_for((game.get("table_screen") as TableScreen).bar_center(i)))
+	await _wait(0.3)
+
+func _play() -> void:
+	seed(11)
+	Engine.time_scale = 3.0
+	await _wait(2.0)
+	game.call("_on_title_new_game")
+	await _until("titel", func() -> bool: return not (game.get("title_view") as Control).visible)
+	await _wait(2.0)
+	run = game.get("run")
+	game.set("probe_pointer", Vector2(640, 715))
+	await _both("1_laden")
+	await _hover("boss", "1_boss_gezeigt_hub")
+	(game.get("table_screen") as TableScreen).hub.settings_button.pressed.emit()
+	await _zoom(CameraRig.Mode.HUB)
+	await _shot("1_menue_hub")
+	(game.get("table_screen") as TableScreen).hub.settings_button.pressed.emit()
+	game.call("_start_stage")
+	await _until("etappe", func() -> bool: return run.stage_running())
+	await _wait(1.8)
+	await _both("2_etappe")
+	await _zoom(CameraRig.Mode.OVERVIEW)
+	await _shot("2_etappe_uebersicht")
+	await _zoom(CameraRig.Mode.PIT)
+	await _throw()
+	await _both("3_wurf")
+	await _hover("risk", "3_risiko_gezeigt_hub")
+	await _zoom(CameraRig.Mode.PIT)
+	var dice: DiceController = game.get("dice")
+	for i in dice.count():
+		dice.set_selected(i, true)
+	await _wait(0.4)
+	await _shot("3_wurf_gewaehlt_grube")
+	for i in dice.count():
+		if int(game.get("phase")) == IDLE:
+			game.call("_on_take_button_pressed")
+			await process_frame
+			if int(game.get("phase")) == IDLE:
+				dice.set_selected(i, false)
+				await process_frame
+	await _until("wahl", func() -> bool: return int(game.get("phase")) == ASSIGN)
+	await _wait(0.6)
+	await _both("4_wahl")
+	for i in Stage.BAR_COUNT:
+		await _point_at_bar(i)
+		await _shot("4_balken_%d_grube" % i)
+	game.set("probe_pointer", Vector2(640, 715))
+	game.call("_on_bar_chosen", Stage.CENTER)
+	for t in 5:
+		await _wait(0.35)
+		await _shot("5_zaehlen_%d" % t)
+	await _until("licht", func() -> bool: return int(game.get("phase")) == IDLE and not bool(game.get("_assign_running")))
+	await _wait(0.8)
+	for tier in 5:
+		run.pot.add_loot(PotPrize.money_piece(tier))
+	game.set("_pot_shown", run.pot_state())
+	await _wait(0.5)
+	await _both("6_danach")
+	await _throw()
+	await _zoom(CameraRig.Mode.HUB)
+	await _shot("6_wurf_mit_beute_hub")
+	# Der Boss, wie ihn die Heimseite zeigt.
+	run.stage.boss = true
+	run.stage.number = Stage.STAGES_PER_ACT
+	run.stage_number = Stage.STAGES_PER_ACT
+	await _wait(0.5)
+	await _both("7_boss")
+	print("PROBE fertig")
+	quit()

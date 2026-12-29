@@ -37,10 +37,12 @@ var number_px := 0
 var value := 0.0
 var color := BASE_COLOR  # je Instanz gesetzt
 var overbright := false   # Ziel geknackt / Krit-Anspannung: weiß-heiß
+## Wohin die Zahl im Feld rückt: -1 links, 0 mittig, 1 rechts.
+var align := 0
 ## Kleine Unterzeile ("BASIS"/"MULT") und Vorsatz der Zahl ("×").
 var caption := ""
 var prefix := ""
-const CAPTION_SHARE := 0.5
+const CAPTION_SHARE := 0.42
 const CAPTION_ALPHA := 0.75
 
 ## Geglättete Hitze (0..1), Zufluss-Blitz (0..1) und Squash-Stretch.
@@ -52,6 +54,8 @@ var _heat_tween: Tween
 var _pop_tween: Tween
 
 func _ready() -> void:
+	resized.connect(_refit)
+	_refit()
 	_heat = _target_heat()
 	set_process(true)
 
@@ -63,6 +67,7 @@ func _process(delta: float) -> void:
 func set_value(p_value: float) -> void:
 	var changed := not is_equal_approx(p_value, value)
 	value = p_value
+	_refit()
 	_animate_heat()
 	if changed:
 		_do_pop()
@@ -71,6 +76,7 @@ func set_value(p_value: float) -> void:
 ## Setzt Wert OHNE Pop/Tween (stille Daueranzeige, z.B. Reset auf 0).
 func set_value_silent(p_value: float) -> void:
 	value = p_value
+	_refit()
 	_heat = _target_heat()
 	queue_redraw()
 
@@ -116,19 +122,32 @@ func number_color() -> Color:
 		c = c.lerp(FLASH_COLOR, 0.6)
 	return c.lerp(FLASH_COLOR, _flash * FLASH_SHARE)
 
+## Gewachsen wird um die Zahl, nicht um die Mitte des Felds.
+func _refit() -> void:
+	pivot_offset = value_anchor()
+
+func number_text() -> String:
+	return (prefix if value != 0.0 else "") + ScoreBreakdown.format_number(value)
+
+## Schriftgrad der Zahl; eine zu lange wird kleiner.
+func fitted_px() -> int:
+	var px := font_px()
+	var wide := _wide(number_text(), px)
+	return px if wide <= size.x or size.x <= 0.0 else maxi(8, int(float(px) * size.x / wide))
+
+func _wide(text: String, px: int) -> float:
+	return ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+
 func font_px() -> int:
 	return number_px if number_px > 0 else maxi(1, int(size.y * NUMBER_FRAC))
 
 func _draw() -> void:
 	var font := ThemeDB.fallback_font
-	var px := font_px()
-	var text := (prefix if value != 0.0 else "") + ScoreBreakdown.format_number(value)
-	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
-	var c := size / 2.0
+	var px := fitted_px()
+	var text := number_text()
+	var width := _wide(text, px)
+	var c := value_anchor()
 	var at := Vector2(-width * 0.5, (font.get_ascent(px) - font.get_descent(px)) * 0.5)
-	var cap_px := int(px * CAPTION_SHARE)
-	if caption != "":
-		at.y -= cap_px * 0.6
 	draw_set_transform(c, 0.0, Vector2.ONE * _pop)
 	var fill := number_color()
 	# Schein: gestaffelte, durchsichtige Konturen in der Ziffernfarbe (außen schwach,
@@ -145,10 +164,18 @@ func _draw() -> void:
 	draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, px, fill)
 	draw_set_transform(Vector2.ZERO)
 	if caption != "":
-		var cap_w := font.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, cap_px).x
-		draw_string(font, c + Vector2(-cap_w * 0.5, at.y + cap_px * 1.25), caption,
+		var cap_px := _caption_px()
+		draw_string(font, Vector2(_aligned(_wide(caption, cap_px)), c.y + float(font_px()) * 0.4 + float(cap_px)), caption,
 			HORIZONTAL_ALIGNMENT_LEFT, -1, cap_px, Color(color.r, color.g, color.b, CAPTION_ALPHA))
 
-## Lokaler Zielpunkt der Licht-Trails: die Mitte (= die Zahl).
+func _caption_px() -> int:
+	return int(float(font_px()) * CAPTION_SHARE)
+
+## Linke Kante eines Texts dieser Breite.
+func _aligned(wide: float) -> float:
+	return (size.x - wide) * 0.5 * float(align + 1)
+
+## Lokaler Zielpunkt der Licht-Trails: die Mitte der Zahl.
 func value_anchor() -> Vector2:
-	return size / 2.0
+	var wide := _wide(number_text(), fitted_px())
+	return Vector2(_aligned(wide) + wide * 0.5, size.y * 0.5 - (float(_caption_px()) * 0.6 if caption != "" else 0.0))

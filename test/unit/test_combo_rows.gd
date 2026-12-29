@@ -49,9 +49,9 @@ func test_a_full_room_takes_a_twin_only_once() -> void:
 	assert_true(ComboRows.claim(room, ComboPart.relay()))
 	assert_false(ComboRows.claim(room, ComboPart.relay()), "ein Relais II hat keinen Zwilling der Stufe I")
 
-func test_level_three_and_secret_parts_offer_no_twin() -> void:
+func test_the_top_level_and_secret_parts_offer_no_twin() -> void:
 	var top := ComboPart.relay()
-	top.level = 3
+	top.level = ComboPart.MAX_LEVEL
 	assert_false(ComboRows.fits(ComboRows.room_of(_full_with(top)), top.instantiate()))
 	assert_false(ComboRows.fits(ComboRows.room_of(_full_with(ComboPart.amplifier_tube())), ComboPart.amplifier_tube()))
 

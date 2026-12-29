@@ -179,7 +179,7 @@ func test_debug_storage_button_emits_and_keeps_menu_open() -> void:
 func test_settings_menu_holds_only_real_menu_entries() -> void:
 	var box: VBoxContainer = hub.settings_menu.get_node("Box")
 	for button: Button in box.get_children():
-		assert_false(button.text.begins_with("Debug") or button.text.begins_with("🧪"),
+		assert_false(button.text.begins_with("+") or button.text.begins_with("🧪"),
 			"'%s' gehört ins Debug-Menü" % button.text)
 
 func test_debug_menu_toggles_and_closes_the_settings_menu() -> void:

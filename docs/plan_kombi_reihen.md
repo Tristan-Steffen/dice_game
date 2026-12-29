@@ -1,6 +1,6 @@
 # Kombinations-Reihen und Modul-Stufen (Plan, 2026-12-22)
 
-Status: gebaut 2026-12-26 (Regeln, Reihen, Bedienung, Umgebung); Balance ungespielt. Abweichung: die Module sind in Code gebaut (`ComboPartBody`), nicht in Blender. Alle Zahlen sind geschätzt und ungemessen, außer wo „gerechnet“ steht. Am 2026-12-27 ist die Brücke gestrichen (Nutzer): eine Wertung zündet nur noch die Module ihrer eigenen Reihe. Am selben Tag bekam der Modul-Körper seinen Stil (Nutzer, aus fünf Entwürfen): Chip-Gehäuse mit Beinchen, Form und Zeichen als Neonröhren.
+Status: gebaut 2026-12-26 (Regeln, Reihen, Bedienung, Umgebung); Balance ungespielt. Abweichung: die Module sind in Code gebaut (`ComboPartBody`), nicht in Blender. Alle Zahlen sind geschätzt und ungemessen, außer wo „gerechnet“ steht. Am 2026-12-27 ist die Brücke gestrichen (Nutzer): eine Wertung zündet nur noch die Module ihrer eigenen Reihe. Am selben Tag bekam der Modul-Körper seinen Stil (Nutzer, aus fünf Entwürfen): Chip-Gehäuse mit Beinchen, Form und Zeichen als Neonröhren. Am 2026-12-29 ersetzt `plan_modul_reihen_staerke.md` die Stufen-Werte (bis V), die Stufenform und gibt den Reihen einen Faktor.
 
 ## Ziel
 - Zwei gleiche Module derselben Stufe VERSCHMELZEN zu einem der nächsten Stufe (I bis III). Doppelte sind damit nie wertlos.

@@ -52,9 +52,12 @@ const FRAME_COLOR := Color("#8be9fd")  # Neon-Cyan
 const FRAME_BG := Color("#1a1836aa")
 
 ## EINE Schriftgröße für Basis und Mult.
-const SCORE_FONT_PX := 19 * SUPERSAMPLE
+const SCORE_FONT_PX := 24 * SUPERSAMPLE
 
-const PIT_SCORE_SIZE := Vector2(620, 150) * SUPERSAMPLE
+## Das Feld eines Zählers auf dem oberen Rahmen der Grube und sein Abstand zur Ecke des Schachts; zwischen beiden
+## bleiben die Fumble-Lampen frei.
+const PIT_SCORE_SIZE := Vector2(132, 38) * SUPERSAMPLE
+const PIT_SCORE_INSET := Vector2(8, 1) * SUPERSAMPLE
 ## Auswahl-Podest: je Gruppe der Kombination eine eigene Neonfarbe - die Fläche
 ## bleibt gedämpft, nur der Saum glüht (Spieler-Wunsch 2026-11-19, das volle Gold
 ## überstrahlte die Würfel).
@@ -109,8 +112,6 @@ const PIT_ACTION_FONT_MIN := 8 * SUPERSAMPLE
 const PIT_WALL_MARGIN := 5.0 * SUPERSAMPLE
 ## So tief unter dem Rand der Mulde steht die Kopfzeile (Anteil der Höhe): dort ist das Oval breit genug.
 const PIT_HEAD_SHARE := 0.11
-const PIT_HAND_SHARE := 0.05
-const PIT_HAND_X := 0.27
 
 ## Licht-Trails: LEITERBAHNEN (rein achsenparallel) -
 ## Cyan in die Basis, Gold in Mult/Gesamtzahl.
@@ -226,9 +227,6 @@ var pit_keys_physical := false:
 				button.mouse_filter = Control.MOUSE_FILTER_IGNORE if value else Control.MOUSE_FILTER_STOP
 const PIT_RULE_FONT := 10 * SUPERSAMPLE
 const PIT_RULE_FONT_MIN := 7 * SUPERSAMPLE
-## Der Hand-Zähler oben links in der Grube, gegenüber dem Rückblick.
-var pit_hand_label: Label
-const PIT_HAND_FONT := 13.0 * SUPERSAMPLE
 ## Netz-Neubau nur bei Würfel-/Lagewechsel - der Hover ruft jeden Frame.
 var _pit_net_def: DieDefinition
 var _pit_net_face := -2
@@ -646,6 +644,7 @@ func _build_content() -> void:
 	pit_net_hint.visible = false
 	pit_net_hint.modulate = Color(1.35, 1.35, 1.3)
 	pit_net_hint.outline_px = 3 * SUPERSAMPLE
+	pit_net_hint.set_links(true)
 	add_child(pit_net_hint)
 	# Die Neuwurf-Regel steht in derselben Leiste; der Würfel-Hinweis hat Vorrang.
 	pit_rule_label = CasinoStyle.label("", PIT_RULE_FONT, CasinoStyle.CREAM, HORIZONTAL_ALIGNMENT_CENTER)
@@ -658,19 +657,12 @@ func _build_content() -> void:
 	pit_rule_label.add_theme_constant_override("outline_size", 3 * SUPERSAMPLE)
 	pit_rule_label.visible = false
 	add_child(pit_rule_label)
-	pit_hand_label = CasinoStyle.label("", PIT_HAND_FONT, CasinoStyle.CARD_TEXT)
-	pit_hand_label.name = "PitHand"
-	pit_hand_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pit_hand_label.add_theme_color_override("font_outline_color", CasinoStyle.SHADOW)
-	pit_hand_label.add_theme_constant_override("outline_size", 3 * SUPERSAMPLE)
-	pit_hand_label.visible = false
-	add_child(pit_hand_label)
 
 	# Hub-Inhalt entsteht erst in place_hub (Maße aus der endgültigen Größe).
 	hub = HubView.new()
 	hub.name = "Hub"
 	add_child(hub)
-	add_child(counter_layer)  # die Zähler stehen auf dem Hub
+	add_child(counter_layer)  # die Zähler stehen auf dem Rahmen der Grube
 
 	_build_pit_actions()
 
@@ -742,13 +734,16 @@ func _build_pit_beckon() -> void:
 		pit_beckon.add_child(label)
 	pit_window.add_child(pit_beckon)
 
+## Luft über dem Schild: ohne sie stieße es an den Rahmen.
+const PIT_BECKON_HEAD := 18.0 * SUPERSAMPLE
+
 func _fit_pit_beckon() -> void:
 	var h := pit_window.size.y
 	if _pit_beckon_on_rail and pit_rule_label != null and pit_rule_label.size.y > 0.0:
 		_fit_beckon_on_rail(pit_rule_label.size.y)
 		return
-	# Unter der Kopfzeile (Hand-Zähler) und über dem Netz-Feld.
-	var head := pit_edge_px().y + PIT_WALL_MARGIN + PIT_HAND_FONT * 1.4
+	# Unter dem Rahmen und über dem Netz-Feld.
+	var head := pit_edge_px().y + PIT_WALL_MARGIN + PIT_BECKON_HEAD
 	pit_beckon.position = Vector2(0.0, head)
 	pit_beckon.size = pit_window.size - Vector2(0.0, head)
 	if pit_info_bar != null and pit_info_bar.size.y > 0.0:
@@ -1665,21 +1660,21 @@ func _make_counter(node_name: String, counter_color: Color, k: float) -> PitScor
 	counter.number_px = SCORE_FONT_PX
 	counter.size = PIT_SCORE_SIZE
 	counter.position = (Vector2(LAYOUT_SIZE) - PIT_SCORE_SIZE) / 2.0
-	counter.pivot_offset = PIT_SCORE_SIZE / 2.0
 	counter.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	counter_layer.add_child(counter)
 	return counter
 
-## Die Zähler gehören zur Heimseite des Hubs: auf jeder anderen sind sie fort, ihr Stand bleibt.
-func _process(_delta: float) -> void:
-	_sync_counter_layer()
+## Deckt etwas die ganze Grube, sind die Zähler fort; ihr Stand bleibt.
+func set_counters_shown(on: bool) -> void:
+	counter_layer.visible = on
 
-func _sync_counter_layer() -> void:
-	if hub == null or hub.content_root == null:
-		return
-	var share := hub.home_alpha()
-	counter_layer.visible = share > 0.0
-	counter_layer.modulate.a = share
+## Stellt die Zähler in die oberen Ecken des Schachts (Display-Pixel): BASIS links-, MULT rechtsbündig.
+func place_pit_counters(well: Rect2) -> void:
+	base_counter.align = -1
+	mult_counter.align = 1
+	var half := PIT_SCORE_SIZE * 0.5
+	configure_pit_score(well.position + PIT_SCORE_INSET + half,
+		Vector2(well.end.x - PIT_SCORE_INSET.x - half.x, well.position.y + PIT_SCORE_INSET.y + half.y), PIT_SCORE_SIZE)
 
 ## Setzt Größe und Mitte BEIDER Zähler.
 func configure_pit_score(base_center_px: Vector2, mult_center_px: Vector2, new_size: Vector2) -> void:
@@ -1690,7 +1685,6 @@ func configure_pit_score(base_center_px: Vector2, mult_center_px: Vector2, new_s
 
 func _place_counter(counter: PitScoreView, center_px: Vector2, new_size: Vector2) -> void:
 	counter.size = new_size
-	counter.pivot_offset = new_size / 2.0
 	counter.position = center_px - new_size / 2.0
 	counter.queue_redraw()
 
@@ -1744,7 +1738,7 @@ func crit_pit_mult(base: float, mult_after: float, crit_x: float) -> float:
 	update_pit_score(base, mult_counter.value)
 	if _crit_tween != null and _crit_tween.is_valid():
 		_crit_tween.kill()
-	var center := _mult_home + mult_counter.size / 2.0
+	var center := _mult_home + mult_counter.value_anchor()
 	_crit_tween = create_tween()
 	# 1) Hit-Stop: der Orb spannt sich an, die Zeit steht kurz still.
 	_crit_tween.tween_callback(func() -> void:
@@ -1783,8 +1777,8 @@ func _spawn_crit_wave(center: Vector2, radius_frac: float, duration: float, alph
 ## Liefert die GESAMTDAUER, damit der Aufrufer exakt so lange wartet.
 func merge_orbs(total: float, clears_goal: bool) -> float:
 	var gc := pit_total.center()
-	var base_target := gc - base_counter.size / 2.0
-	var mult_target := gc - mult_counter.size / 2.0
+	var base_target := gc - base_counter.value_anchor()
+	var mult_target := gc - mult_counter.value_anchor()
 	var base_start := base_counter.position
 	var mult_start := mult_counter.position
 	var tween := create_tween()
@@ -2258,16 +2252,16 @@ func _score_strip(source: String) -> LedStripView:
 		"combos": return combos_score_strip
 		_: return pit_score_strip
 
-## Ziel-Ankerpunkt (Screen-px): die Zähler im Hub oder die Gesamtzahl in der Grube.
+## Ziel-Ankerpunkt (Screen-px): ein Zähler auf dem Rahmen oder die Gesamtzahl in der Grube.
 func _score_target_px(target: String) -> Vector2:
 	if target == "total":
 		return pit_total.center()
 	var counter := base_counter if target == "base" else mult_counter
 	return counter.position + counter.value_anchor()
 
-## Vollständige Route eines Zähl-Kometen: Quelle -> Fuge zwischen Grube und Hub -> Zähler, achsenparallel. Würfel
-## fallen gerade hinab, Kombinationen kommen über die Hub-Ader, Charms über Schiene und Stamm und dann an den Rahmen
-## von Balken und Grube entlang, auf der Seite ihres Zählers.
+## Vollständige Route eines Zähl-Kometen: Quelle -> Zähler, achsenparallel. Würfel steigen gerade
+## auf den oberen Rahmen, Kombinationen und Charms kommen über den Bus zwischen Balken und Grube, die Charms am
+## mittleren Balken entlang auf der Seite ihres Zählers.
 func score_route(from_px: Vector2, source: String, target: String) -> PackedVector2Array:
 	var to_px := _score_target_px(target)
 	if target != "total" and source != "expansion" and stage_bars_placed() and pit_window != null and hub.size.x > 0.0:
@@ -2290,23 +2284,21 @@ func score_route(from_px: Vector2, source: String, target: String) -> PackedVect
 	return path
 
 func _counter_route(from_px: Vector2, source: String, to_px: Vector2) -> PackedVector2Array:
-	var lane := hub.position.y + JOINED_LANE
+	var lane := _score_lane_y()
 	var path := PackedVector2Array([from_px])
 	match source:
 		"charm":
-			var left := to_px.x < score_rect.get_center().x
-			var bar_x := score_rect.position.x if left else score_rect.end.x
-			var pit_x := pit_window.position.x if left else pit_window.position.x + pit_window.size.x
+			var bar_x := score_rect.position.x if to_px.x < score_rect.get_center().x else score_rect.end.x
 			for corner: Vector2 in [Vector2(from_px.x, _charm_rail_y), Vector2(_charm_trunk_x, _charm_rail_y),
 					Vector2(_charm_trunk_x, score_rect.position.y), Vector2(bar_x, score_rect.position.y),
-					Vector2(bar_x, _score_lane_y()), Vector2(pit_x, _score_lane_y())]:
+					Vector2(bar_x, lane), Vector2(to_px.x, lane)]:
 				path.append(corner)
 		"combos":
-			var foot := Vector2(combo_tap_x(), _combo_bus_foot())
-			path.append(Vector2(foot.x, from_px.y))
-			path.append(foot)
-	path.append(Vector2(path[path.size() - 1].x, lane))
-	path.append(Vector2(to_px.x, lane))
+			var rail := combo_rail_xs()[1]
+			for corner: Vector2 in [Vector2(rail, from_px.y), Vector2(rail, lane), Vector2(to_px.x, lane)]:
+				path.append(corner)
+		_:
+			path.append(Vector2(from_px.x, to_px.y))
 	path.append(to_px)
 	return path
 
@@ -2351,8 +2343,6 @@ func place_hub(center_px: Vector2, size_px: Vector2, joined := false) -> void:
 	hub.size = size_px
 	hub.position = center_px - size_px / 2.0
 	hub.layout()
-	var homes := hub.counter_rects()
-	configure_pit_score(homes[0].get_center(), homes[1].get_center(), homes[0].size)
 	_sync_reflection_windows()
 
 ## Aderbreite beider Hub-Leisten (schlank = zurückhaltend).
@@ -3292,21 +3282,6 @@ func set_pit_backing(rect: Rect2) -> void:
 	pit_backing.position = rect.position
 	pit_backing.size = rect.size
 
-## „HAND 2 / 5“ oben links in der Grube; leer = fort.
-func set_pit_hand(text: String, shown: bool) -> void:
-	if pit_hand_label == null:
-		return
-	# Mit Tasten auf dem Rahmen steht auch der Hand-Zähler dort (PitRailBody.set_hand).
-	pit_hand_label.visible = shown and text != "" and pit_window != null and not pit_keys_physical
-	if not pit_hand_label.visible:
-		return
-	pit_hand_label.text = text
-	pit_hand_label.reset_size()
-	# Oben, links neben dem Einlauf: dort ist das Oval noch fast voll hoch.
-	pit_hand_label.position = Vector2(pit_window.position.x + pit_window.size.x * PIT_HAND_X - pit_hand_label.size.x * 0.5,
-		pit_window.position.y + pit_window.size.y * PIT_HAND_SHARE)
-
-
 var pit_net_idle: Label
 const PIT_NET_IDLE := "Zeiger auf einen Würfel: sein Netz"
 
@@ -3445,6 +3420,6 @@ func pit_half_width_px(y: float) -> float:
 		return 0.0
 	return half.x * pow(1.0 - pow(u, DicePit.OPEN_POWER), 1.0 / DicePit.OPEN_POWER) - pit_edge_px().x
 
-## Oberkante der Kopfzeile (Hand-Zähler, Rückblick) im Oval.
+## Oberkante der Kopfzeile (Rückblick) im Oval.
 func pit_head_y() -> float:
 	return pit_window.position.y + pit_window.size.y * PIT_HEAD_SHARE

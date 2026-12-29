@@ -26,6 +26,12 @@ const TEXT_RIGHT := 0.4
 const MULT_COLUMN := 2.0
 const POINTS_COLUMN := 2.4
 const TEXT_GAP := 0.3
+## Rechts in der Anzeige, vor den Plätzen: so oft zahlen die Module dieser Reihe.
+const FACTOR_ROOM := 2.05
+const FACTOR_EM := 1.15
+const FACTOR_WORD := "MODULE"
+const FACTOR_WORD_EM := 0.42
+const FACTOR_COLOR := Color(0.9, 0.93, 1.0)
 
 const NAME_COLOR := Color("#ff79c6")
 const NAME_LIT := Color.WHITE
@@ -136,6 +142,7 @@ func setup(p_row: int, length: float, depth: float) -> void:
 	_build_case()
 	for line in _keys.size():
 		_build_line(line)
+	_build_factor()
 	for slot in ComboRows.slots_of(row):
 		_build_slot(slot)
 	_apply_lines()
@@ -237,6 +244,19 @@ static func _vent() -> StandardMaterial3D:
 		_shared["vent"] = material
 	return _shared["vent"]
 
+func _build_factor() -> void:
+	var mid := seam_x() - TEXT_RIGHT * 0.5 - FACTOR_ROOM * 0.5
+	for entry: Array in [["ReihenWort", FACTOR_WORD, FACTOR_WORD_EM, -0.72], ["ReihenFaktor", "×%d" % ComboRows.factor_of(row), FACTOR_EM, 0.2]]:
+		var label := _label(self, entry[0])
+		label.text = entry[1]
+		label.modulate = FACTOR_COLOR
+		label.pixel_size = float(entry[2]) / float(FONT_SIZE)
+		label.position = Vector3(mid, TOP + 0.06, entry[3])
+	var seam := StandardMaterial3D.new()
+	seam.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	seam.albedo_color = BAND_COLOR * 0.5
+	_put("ReihenNaht", _box(Vector3(0.04, 0.02, _depth - 0.8)), Vector3(mid - FACTOR_ROOM * 0.5, TOP + 0.045, 0.0), seam)
+
 # --- Die ZEILEN ---------------------------------------------------------------------------------
 
 func _build_line(line: int) -> void:
@@ -292,7 +312,7 @@ func _layout_line(line: int) -> void:
 	var em := line_pitch(_depth) * EM_SHARE
 	var z := line_z(line, _depth)
 	var left := -_length * 0.5 + TEXT_LEFT
-	var right := seam_x() - TEXT_RIGHT
+	var right := seam_x() - TEXT_RIGHT - FACTOR_ROOM
 	var off: bool = entry["throttled"]
 	(entry["points"] as Label3D).text = "" if off else str(entry["points_value"])
 	(entry["mult"] as Label3D).text = "" if off else "×%d" % entry["mult_value"]
@@ -588,6 +608,7 @@ func _spawn_module(slot: int, part: ComboPart) -> ComboPartBody:
 	body.name = "Modul"
 	(_sockets[slot]["holder"] as Node3D).add_child(body)
 	body.setup(part)
+	body.show_factor(ComboRows.factor_of(row))
 	body.set_resting(true)
 	body.set_dimmed(_all_throttled())
 	return body
@@ -603,6 +624,7 @@ func _apply_part_states() -> void:
 		parts.append(entry["part"])
 	var state := _part_context.duplicate()
 	state["row_parts"] = ComboPartEffects.part_count(parts)
+	state["factor"] = ComboRows.factor_of(row)
 	for entry in _sockets:
 		if entry["body"] != null:
 			(entry["body"] as ComboPartBody).set_state(state)

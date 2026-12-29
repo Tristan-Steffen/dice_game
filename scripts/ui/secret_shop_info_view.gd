@@ -4,7 +4,7 @@ extends Control
 ## (scene_root reicht ihn dem Körper). Es spricht für JEDE Ware - Regal wie Schubfach: in
 ## Ruhe Titel und Zeile (show_idle), beim Hover Titel, Preis und Wirkung. Ein Würfel spricht wie in der Werkstatt: die
 ## Würfel-Auskunft (DieCardView) neben seinem Netz, und eine überfahrene Seite des Netzes
-## tauscht sie gegen die Seiten-Auskunft (FaceCardView). Lexikon-Wörter trägt es nicht (OFFEN).
+## tauscht sie gegen die Seiten-Auskunft (FaceCardView). Die Lexikon-Wörter der Wirkung sind Verweise (link_at).
 
 ## Die Pixelgröße des Viewports: dasselbe Verhältnis wie das Display am Körper.
 const PIXELS := Vector2i(1600, 304)
@@ -66,6 +66,7 @@ func _init() -> void:
 	_body = _label(BODY_STEPS[0], CasinoStyle.CREAM)
 	_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_body.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	EffectText.set_links(_body, true)
 	_hint = _label(HINT_PX, HINT_COLOR)
 	_hint.text = HINT
 	_price = _label(TITLE_PX, CasinoStyle.MONEY)
@@ -169,6 +170,10 @@ func face_at(pixel: Vector2) -> int:
 		return -1
 	var face := DieNetView.face_at(pixel - _net_host.position, _cell)
 	return face if face >= 0 else -1
+
+## Der Verweis unter einem Viewport-Pixel ("" = keiner), zugleich hervorgehoben.
+func link_at(pixel: Vector2) -> String:
+	return EffectText.point_at(self, [_body], pixel)
 
 func _drop_net() -> void:
 	_cell = 0.0

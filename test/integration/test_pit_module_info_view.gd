@@ -31,7 +31,8 @@ func test_a_twin_reads_as_merging_with_its_result() -> void:
 	run.pending_parts[0].counter = 2
 	var text := PitModuleInfoView.install_text(run, 0, 1, 2, true)
 	assert_eq(text["title"], "Verschmelzen: Zählwerk II")
-	assert_string_contains(text["body"], ComboPart.counter_part().text_at(2))
+	assert_string_contains(text["body"], ComboPart.counter_part().text_at(2, 3), "mit dem Wert dieser Reihe")
+	assert_string_contains(text["body"], "Bisher jedes der beiden: " + ComboPart.counter_part().text_at(1, 3))
 	assert_string_contains(text["body"], "+6 Mult")
 	assert_eq(text["accent"], CasinoStyle.GREEN)
 	assert_string_contains(PitModuleInfoView.twin_note(run, run.pending_parts[0], true), "Zählwerk II")
@@ -46,21 +47,21 @@ func test_another_module_reads_as_swap_or_loss() -> void:
 	run.stash_part(ComboPart.starter(), true)
 	var swap := PitModuleInfoView.install_text(run, 0, 0, 0, true)
 	assert_eq(swap["title"], "Tausch mit Relais")
-	assert_string_contains(swap["body"], ComboPart.relay().description)
-	assert_string_contains(swap["body"], ComboPart.starter().description)
+	assert_string_contains(swap["body"], ComboPart.relay().text_at(1, 4))
+	assert_string_contains(swap["body"], ComboPart.starter().text_at(1, 4))
 	var loss := PitModuleInfoView.install_text(run, 1, 0, 0, true)
 	assert_eq(loss["title"], "Ersetzt Relais")
 	assert_string_contains(loss["body"], "Relais geht verloren")
-	assert_eq(PitModuleInfoView.install_text(run, 0, 0, 1, false)["title"], "Einbau in Reihe 4")
+	assert_eq(PitModuleInfoView.install_text(run, 0, 0, 1, false)["title"], "Einbau in Reihe 4 (×4)")
 	assert_eq(PitModuleInfoView.install_text(run, 0, 0, 7, true), {})
 	assert_eq(PitModuleInfoView.twin_note(run, run.pending_parts[0], true), "")
 
-func test_level_three_says_that_it_swaps() -> void:
+func test_the_top_level_says_that_it_swaps() -> void:
 	var top := ComboPart.relay()
 	top.level = ComboPart.MAX_LEVEL
 	var run := _run_with(0, 0, top)
 	run.combo_parts[1] = [top.instantiate(), null, null, null]
 	var text := PitModuleInfoView.move_text(run, Vector2i(1, 0), Vector2i(0, 0), true)
-	assert_eq(text["title"], "Tausch mit Relais III")
-	assert_string_contains(text["body"], "Stufe III verschmilzt nicht mehr")
+	assert_eq(text["title"], "Tausch mit Relais V")
+	assert_string_contains(text["body"], "Stufe V verschmilzt nicht mehr")
 	assert_eq(PitModuleInfoView.move_text(run, Vector2i(1, 0), Vector2i(1, 0), true), {}, "auf sich selbst nichts")

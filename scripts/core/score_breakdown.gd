@@ -73,9 +73,10 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 	var circuit_energy := maxi(0, int(ctx.get(DiceScoring.CTX_ENERGY, 0)))
 	var row := ComboRows.row_of(key)
 	var sockets := ComboPartEffects.row_sockets(combo_parts, row)
-	var chip := ComboPartEffects.merged_chip(sockets, circuit_energy)
-	var circuit_spent := ComboPartEffects.circuit_cost(chip)
-	var merged_slots := ComboPartEffects.merged_slots(sockets)
+	var row_factor := ComboRows.factor_of(row)
+	var chip := ComboPartEffects.merged_chip(sockets, row_factor, circuit_energy)
+	var circuit_spent := ComboPartEffects.circuit_cost(chip, row_factor)
+	var merged_slots := ComboPartEffects.merged_slots(sockets, row_factor)
 	var has_die_bonus := not materials.is_empty() or not charm_ids.is_empty() \
 		or not essences.is_empty() or not passed.is_empty() or ComboPartEffects.has_die_parts(chip)
 	# Krits dieser Hand, laufend gezählt - wie in DiceScoring._base_and_mult
@@ -472,7 +473,7 @@ static func build(key: String, dice: Array[int], charm_ids: Array[String] = [], 
 
 	# 2c. Krit-Module nach allen Würfeln, vor den statischen Charms - je Teil ein Schlag.
 	var part_crit_steps: Array[Dictionary] = []
-	for step in ComboPartEffects.crit_steps(sockets):
+	for step in ComboPartEffects.crit_steps(sockets, row_factor):
 		var part_crit := float(step["crit_x"])
 		crits += 1
 		mult *= part_crit

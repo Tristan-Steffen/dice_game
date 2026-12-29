@@ -1,5 +1,5 @@
 extends GutTest
-## Der EINE Körper eines Moduls: Hüllmaß, Stufenform, Wert auf dem Deckel, Farbe, Seltenheit und die
+## Der EINE Körper eines Moduls: Hüllmaß, Pins, Wert auf dem Deckel, Farbe der Seltenheit und die
 ## Zustands-Schreiber.
 
 func _pin(part: ComboPart) -> ComboPartBody:
@@ -29,19 +29,18 @@ func _hue_near(a: Color, b: Color) -> bool:
 func test_every_module_has_its_parts_and_the_empty_place_its_own_look() -> void:
 	for part in ComboPart.all():
 		var pin := _pin(part)
-		for node_name in ["Model", "Korpus", "Plaettchen", "Stufe", "Zeichen", "Seltenheit"]:
+		for node_name in ["Model", "Korpus", "PinsHell", "Plaettchen", "Rahmen", "Zeichen"]:
 			assert_not_null(pin.find_child(node_name, true, false), "%s: %s" % [part.id, node_name])
-		assert_eq(pin.rarity_light(), part.rarity_color(), "%s: die LED nennt die Seltenheit" % part.id)
 	var blank := _pin(null)
 	assert_not_null(_node(blank, "Gehaeuse"))
-	assert_null(_node(blank, "Seltenheit"), "ohne Modul keine LED")
+	assert_null(_node(blank, "PinsHell"), "ohne Modul keine Pins")
 	assert_almost_eq(_box_in_body(blank, _node(blank, "Gehaeuse")).end.y, ComboPartBody.BLANK_TOP, 0.001)
 
 func test_every_body_stays_within_its_hull_around_its_center() -> void:
 	var hull := ComboPartBody.HULL
 	var bodies: Array[ComboPartBody] = [_pin(null)]
 	for part in ComboPart.all():
-		for level in ([1, 2, 3] if part.has_levels() else [0]):
+		for level in ([1, 2, 3, 4, 5] if part.has_levels() else [0]):
 			bodies.append(_body(part.id, level, 5))
 	for body in bodies:
 		var id := body.part.id if body.part != null else "leer"
@@ -53,30 +52,70 @@ func test_every_body_stays_within_its_hull_around_its_center() -> void:
 			assert_lte(box.end.y, hull.z + 0.006, "%s %s: Höhe" % [id, mesh.name])
 		if body.part != null:
 			var korpus := _box_in_body(body, _node(body, "Korpus"))
-			assert_almost_eq(korpus.size.z, hull.x, 0.001)
+			assert_almost_eq(korpus.size.z, ComboPartBody.CASE_WIDTH, 0.001)
 			assert_almost_eq(korpus.size.x, hull.y, 0.001)
 
-func test_the_level_is_the_form_of_the_tube() -> void:
-	var seen: Array[Mesh] = []
-	for level in [1, 2, 3]:
+## Die Pins eines Netzes, von Bild-unten an gezählt.
+func _pairs(node: MeshInstance3D) -> Array:
+	var seen := {}
+	for p in node.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array:
+		seen[roundi(float(ComboPartBody.PIN_PAIRS - 1) * 0.5 - p.z / ComboPartBody.PIN_PITCH)] = true
+	var out := seen.keys()
+	out.sort()
+	return out
+
+func _tint(node: MeshInstance3D) -> Color:
+	return (node.material_override as ShaderMaterial).get_shader_parameter("tint")
+
+func _energy(node: MeshInstance3D) -> float:
+	return float((node.material_override as ShaderMaterial).get_shader_parameter("energy"))
+
+func test_as_many_pins_shine_as_it_has_levels() -> void:
+	for level in [1, 2, 3, 4, 5]:
 		var body := _body(ComboPart.RELAY, level)
-		var tube := _node(body, "Stufe").mesh
-		assert_false(seen.has(tube), "Stufe %d: eine eigene Form" % level)
-		seen.append(tube)
-		assert_eq(body.moves(), level == 3, "nur III bewegt sich")
+		assert_eq(body.lit_pins(), level)
+		assert_eq(_pairs(_node(body, "PinsHell")), range(level), "von unten an")
+		if level < 5:
+			assert_eq(_pairs(_node(body, "PinsDunkel")), range(level, 5))
+			assert_gt(_energy(_node(body, "PinsHell")), 2.0 * _energy(_node(body, "PinsDunkel")))
+		assert_eq(body.moves(), level == 5, "nur V bewegt sich")
 	for part in ComboPart.all():
 		if part.has_levels():
 			continue
 		var body := _pin(part)
-		assert_false(seen.has(_node(body, "Stufe").mesh), "%s: keine Stufenform" % part.id)
+		assert_eq(_pairs(_node(body, "PinsHell")), range(5), "%s: ohne Stufen leuchten alle" % part.id)
+		assert_null(_node(body, "PinsDunkel"))
 		assert_false(body.moves(), part.id)
+
+func test_pins_frame_and_sign_wear_the_rarity() -> void:
+	for part in ComboPart.all():
+		var body := _pin(part)
+		assert_eq(body.light_tint(), part.rarity_color(), part.id)
+		for node_name in ["PinsHell", "PinsDunkel", "Rahmen", "Zeichen"]:
+			var node := _node(body, node_name)
+			if node != null:
+				assert_eq(_tint(node), part.rarity_color(), "%s: %s" % [part.id, node_name])
+
+func test_the_frame_tells_the_black_market_apart() -> void:
+	var square := _node(_body(ComboPart.RELAY, 1), "Rahmen").mesh
+	for part in ComboPart.all():
+		assert_eq(_node(_pin(part), "Rahmen").mesh == square, part.has_levels(), part.id)
+
+func test_the_lid_names_the_value_of_its_row() -> void:
+	var body := _body(ComboPart.SERIES_RESISTOR, 2)
+	for factor in [1, 2, 3, 4]:
+		body.show_factor(factor)
+		assert_eq(body.value_text(), "+%d" % (6 * factor))
+	body = _body(ComboPart.AMPLIFIER_TUBE)
+	body.set_state({"factor": 4})
+	assert_eq(body.value_text(), "×3", "nur der Zuschlag wächst")
 
 func test_every_sign_stays_inside_its_tube() -> void:
 	for part in ComboPart.all():
-		for level in ([1, 2, 3] if part.has_levels() else [0]):
+		for level in ([1, 2, 3, 4, 5] if part.has_levels() else [0]):
 			var body := _body(part.id, level)
 			var sign := _node(body, "Zeichen")
-			var edge := ComboPartBody.form_outline(level, ComboPartBody.TUBE_INSET + ComboPartBody.TUBE_WIDTH)
+			var edge := ComboPartBody.form_outline(part.has_levels(), ComboPartBody.TUBE_INSET + ComboPartBody.TUBE_WIDTH)
 			var out := 0
 			for p in sign.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array:
 				if not Geometry2D.is_point_in_polygon(Vector2(p.x, p.z + sign.position.z - ComboPartBody.SHAPE_Y), edge):
@@ -92,13 +131,13 @@ func test_no_two_modules_share_a_sign() -> void:
 		seen[key] = part.id
 
 func test_the_lid_reads_its_value_from_the_effect_tables() -> void:
-	for level in [1, 2, 3]:
-		assert_eq(_body(ComboPart.SERIES_RESISTOR, level).value_text(), "+%d" % ComboPartEffects.SERIES_RESISTOR_POINTS[level - 1])
-		assert_eq(_body(ComboPart.COIN_VALIDATOR, level).value_text(), "$%d" % ComboPartEffects.COIN_VALIDATOR_MONEY[level - 1])
-		assert_eq(_body(ComboPart.RELAY, level).value_text(), "+%d×" % ComboPartEffects.RELAY_RETRIGGERS[level - 1])
+	for level in [1, 2, 3, 4, 5]:
+		assert_eq(_body(ComboPart.SERIES_RESISTOR, level).value_text(), "+%d" % ComboPart.SERIES_RESISTOR_POINTS[level - 1])
+		assert_eq(_body(ComboPart.COIN_VALIDATOR, level).value_text(), "$%d" % ComboPart.COIN_VALIDATOR_MONEY[level - 1])
+		assert_eq(_body(ComboPart.RELAY, level).value_text(), "+%d×" % ComboPart.RELAY_RETRIGGERS[level - 1])
 		assert_eq(_body(ComboPart.SERIES_TERMINAL, level).value_text(), "+%d +%d" % [
-			ComboPartEffects.SERIES_TERMINAL_POINTS[level - 1], ComboPartEffects.SERIES_TERMINAL_MULT[level - 1]])
-	assert_eq(_body(ComboPart.SOLDER_JOINT, 2).value_text(), "+2,5", "mit Komma")
+			ComboPart.SERIES_TERMINAL_POINTS[level - 1], ComboPart.SERIES_TERMINAL_MULT[level - 1]])
+	assert_eq(_body(ComboPart.SOLDER_JOINT, 3).value_text(), "+2,5", "mit Komma")
 	assert_eq(_body(ComboPart.SHUNT, 1).value_text(), "alle")
 	assert_eq(_body(ComboPart.HIGH_VOLTAGE_TUBE).value_text(), "×3")
 	assert_eq(_body(ComboPart.RESONATOR, 0, 3).value_text(), "×1,4", "sein Stand samt Wachstum")
@@ -107,7 +146,7 @@ func test_the_lid_reads_its_value_from_the_effect_tables() -> void:
 
 func test_the_energy_value_is_followed_by_a_drawn_bolt() -> void:
 	var body := _body(ComboPart.POWER_PICKUP, 2)
-	assert_eq(body.value_text(), "+%d" % ComboPartEffects.POWER_PICKUP_ENERGY[1], "kein Emoji in der Schrift")
+	assert_eq(body.value_text(), "+%d" % ComboPart.POWER_PICKUP_ENERGY[1], "kein Emoji in der Schrift")
 	assert_gt(_node(body, "Blitz").position.x, 0.0)
 
 func test_the_tint_speaks_the_score_colours() -> void:
@@ -116,8 +155,6 @@ func test_the_tint_speaks_the_score_colours() -> void:
 	assert_true(_hue_near(ComboPart.amplifier_tube().tint(), TableScreen.CRIT_COLOR), "Krit pink")
 	assert_true(_hue_near(ComboPart.make(ComboPart.COIN_VALIDATOR).tint(), CasinoStyle.MONEY), "Geld grün")
 	assert_true(_hue_near(ComboPart.make(ComboPart.POWER_PICKUP).tint(), CasinoStyle.ENERGY), "Energie violett")
-	for part in ComboPart.all():
-		assert_eq(_pin(part).light_tint(), part.tint(), part.id)
 
 func test_the_body_is_baked() -> void:
 	var korpus := _node(_body(ComboPart.RELAY), "Korpus").material_override as StandardMaterial3D
@@ -138,9 +175,9 @@ func test_a_dimmed_module_loses_its_colour() -> void:
 	var pin := _body(ComboPart.RELAY, 3)
 	pin.set_dimmed(true)
 	assert_almost_eq(pin.light_energy(), ComboPartBody.DIM_ENERGY, 0.0001)
-	assert_ne(pin.light_tint(), pin.part.tint())
+	assert_ne(pin.light_tint(), pin.part.rarity_color())
 	pin.set_dimmed(false)
-	assert_eq(pin.light_tint(), pin.part.tint())
+	assert_eq(pin.light_tint(), pin.part.rarity_color())
 
 # --- Zustand am Körper -----------------------------------------------------------------------
 
@@ -148,7 +185,7 @@ func test_the_counter_shows_its_value_as_digits() -> void:
 	var pin := _body(ComboPart.COUNTER)
 	pin.part.counter = 6
 	pin.set_state({})
-	assert_eq(pin.digits_text(), str(ComboPartEffects.combo_values(pin.part).y).pad_zeros(3))
+	assert_eq(pin.digits_text(), str(ComboPartEffects.combo_values(pin.part, 1).y).pad_zeros(3))
 	pin.part.counter = 5000
 	pin.set_state({})
 	assert_eq(pin.digits_text(), "999", "drei Rollen")

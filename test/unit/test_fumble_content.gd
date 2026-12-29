@@ -97,13 +97,13 @@ func test_scar_grows_every_face_on_a_real_fumble() -> void:
 func test_afterburner_fires_once_after_a_fumble() -> void:
 	var part := ComboPart.afterburner()
 	run.combo_parts[ComboRows.row_of(DiceScoring.TWO_KIND)] = [part, null]
-	assert_true(ComboPartEffects.crit_steps(run.parts_of(ComboRows.row_of(DiceScoring.TWO_KIND))).is_empty(), "kalt ohne Fumble")
+	assert_true(ComboPartEffects.crit_steps(run.parts_of(ComboRows.row_of(DiceScoring.TWO_KIND)), 1).is_empty(), "kalt ohne Fumble")
 	_fumble()
-	var steps := ComboPartEffects.crit_steps(run.parts_of(ComboRows.row_of(DiceScoring.TWO_KIND)))
+	var steps := ComboPartEffects.crit_steps(run.parts_of(ComboRows.row_of(DiceScoring.TWO_KIND)), 1)
 	assert_eq(steps.size(), 1)
 	assert_almost_eq(float(steps[0]["crit_x"]), 2.0, 0.0001)
 	run.book_combo_scored(DiceScoring.TWO_KIND)
-	assert_true(ComboPartEffects.crit_steps(run.parts_of(ComboRows.row_of(DiceScoring.TWO_KIND))).is_empty(), "einmal je Fumble")
+	assert_true(ComboPartEffects.crit_steps(run.parts_of(ComboRows.row_of(DiceScoring.TWO_KIND)), 1).is_empty(), "einmal je Fumble")
 
 func test_the_afterburner_is_a_secret_crit_part() -> void:
 	var part := ComboPart.afterburner()

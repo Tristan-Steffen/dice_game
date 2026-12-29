@@ -47,17 +47,17 @@ func test_the_catalog_carries_the_new_parts() -> void:
 		assert_false(ComboPart.make(id).secret, id)
 
 func test_the_series_terminal_counts_every_part_of_its_row() -> void:
-	for level in [1, 2, 3]:
-		var parts := [_at(ComboPart.series_terminal(), level), _at(ComboPart.coin_validator(), 3)]
-		var points: int = 2 * [5, 12, 25][level - 1]
-		var mult: int = 2 * [2, 5, 10][level - 1]
+	for level in [1, 2, 3, 4, 5]:
+		var parts := [_at(ComboPart.series_terminal(), level), _at(ComboPart.coin_validator(), 5)]
+		var points: int = 2 * [5, 8, 12, 20, 30][level - 1]
+		var mult: int = 2 * [2, 3, 5, 8, 12][level - 1]
 		assert_eq(_pair(parts), (20 + points) * (2 + mult), "Körper zählen, nicht Stufen")
 		assert_eq(ComboPartEffects.display_values({ROW: parts}, PAIR), Vector2i(10 + points, 2 + mult))
 
 func test_the_starter_pays_per_combination_die_in_the_first_hand() -> void:
-	for level in [1, 2, 3]:
+	for level in [1, 2, 3, 4, 5]:
 		var parts := [_at(ComboPart.starter(), level), null]
-		var mult: int = [2, 5, 10][level - 1]
+		var mult: int = [2, 3, 5, 8, 12][level - 1]
 		assert_eq(_pair(parts, FIRST), 20 * (2 + 2 * mult))
 		assert_eq(_score_with(DiceScoring.THREE_KIND, [5, 5, 5], {ROW: parts}, FIRST),
 			(DiceScoring.points_for(DiceScoring.THREE_KIND) + 15) * (DiceScoring.mult_for(DiceScoring.THREE_KIND) + 3 * mult))
@@ -116,7 +116,7 @@ func test_the_shunt_counts_the_dice_beside_the_combination() -> void:
 	assert_eq(shunted, ComboRows.keys_of(ROW), "die ganze Reihe")
 
 func test_a_higher_shunt_retriggers_the_dice_beside_the_combination() -> void:
-	for level in [1, 2, 3]:
+	for level in [1, 2, 3, 4, 5]:
 		var layout := {ROW: [_at(ComboPart.shunt(), level), null]}
 		var ctx := LATER.duplicate()
 		ctx[DiceScoring.CTX_SHUNTED] = ComboPartEffects.shunted_keys(layout)
@@ -125,20 +125,20 @@ func test_a_higher_shunt_retriggers_the_dice_beside_the_combination() -> void:
 		assert_eq(int(_breakdown(PAIR, [5, 5, 2], layout, ctx)["total"]), expected)
 
 func test_the_levels_scale_the_firing_parts() -> void:
-	for level in [1, 2, 3]:
-		assert_eq(_pair([_at(ComboPart.series_resistor(), level), null]), (20 + 2 * [4, 10, 20][level - 1]) * 2)
-		assert_eq(_pair([_at(ComboPart.solder_joint(), level), null]), int(20 * (2.0 + 2 * [1.0, 2.5, 5.0][level - 1])))
+	for level in [1, 2, 3, 4, 5]:
+		assert_eq(_pair([_at(ComboPart.series_resistor(), level), null]), (20 + 2 * [4, 6, 10, 16, 25][level - 1]) * 2)
+		assert_eq(_pair([_at(ComboPart.solder_joint(), level), null]), int(20 * (2.0 + 2 * [1.0, 1.5, 2.5, 4.0, 6.0][level - 1])))
 		assert_eq(_pair([_at(ComboPart.relay(), level), null]), (20 + 5 * level) * 2)
 		assert_eq(_pair([_at(ComboPart.output_stage(), level), null]), (20 + 5 * level) * 2)
 		run.combo_parts[ROW] = [_at(ComboPart.power_pickup(), level), null]
 		run.energy = 0
 		assert_eq(run.book_part_energy(PAIR), level)
 
-## Eine halbe Mult bleibt halb: drei Zündungen zu 2,5.
+## Eine halbe Mult bleibt halb: drei Zündungen zu 1,5.
 func test_the_solder_joint_keeps_its_half() -> void:
 	var parts := [_at(ComboPart.solder_joint(), 2), ComboPart.relay()]
-	assert_eq(_pair(parts), ceili(25.0 * 9.5))
-	assert_eq(int(_breakdown(PAIR, [5, 5], {ROW: parts})["total"]), ceili(25.0 * 9.5))
+	assert_eq(_pair(parts), ceili(25.0 * 6.5))
+	assert_eq(int(_breakdown(PAIR, [5, 5], {ROW: parts})["total"]), ceili(25.0 * 6.5))
 
 func test_new_parts_keep_score_and_breakdown_in_step() -> void:
 	var layout := {0: [ComboPart.series_terminal(), ComboPart.starter(), ComboPart.parallel_circuit(),

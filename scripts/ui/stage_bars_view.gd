@@ -1,7 +1,7 @@
 class_name StageBarsView
 extends Control
 ## Die DREI bleibenden BALKEN über der Grube, ein Fenster über drei gleich hohen Rahmen; der mittlere ist so breit wie
-## der Hub. Die Seiten sind je EIN durchgehender Balken, darunter ihr Stand und was der volle gibt. Die Mitte zeigt ihr
+## der Hub. Die Seiten sind je EIN durchgehender Balken, darunter ihr Level und um wie viel der nächste teurer wird. Die Mitte zeigt ihr
 ## Level, ihre Abschnitte und darunter die WANNE: dort liegt die Beute als Körper, gemalt wird in ihr nichts. Malt nur
 ## GameRun.stage_state() und die Vorschau (StageText) je Balken.
 
@@ -24,14 +24,13 @@ const TITLE_FONT := 38
 const NUMBER_FONT := 42
 const TITLE_AIR := 24.0
 const BAR_Y := 62.0
-const BAR_HIGH := 72.0
+const BAR_HIGH := 88.0
 const SEGMENT_GAP := 10.0
 const FILL_INSET := 7.0
-## Der Stand eines Seitenbalkens und wie oft er voll war.
-const SIDE_Y := 186.0
-const SIDE_FONT := 38
-const SIDE_FONT_SMALL := 32
-const FOOT_Y := 238.0
+## Level und Kosten-Faktor eines Seitenbalkens; die Fußzeile gehört der liegenden Hand.
+const SIDE_Y := 198.0
+const SIDE_FONT := 42
+const FOOT_Y := 243.0
 const FOOT_FONT := 34
 const CENTER_BAR_Y := 60.0
 const CENTER_BAR_HIGH := 46.0
@@ -372,12 +371,12 @@ static func target_points(state: Dictionary, i: int) -> float:
 	return float(state["bars"][i]["points"]) if mode_of(state, i) != MODE_OFF else 0.0
 
 ## Was Balken i zeigt: {mode, title, number, points, goal, parts, counts (Stücke je Abschnitt), gain (Vorschau), bad,
-## mark ({} oder {group, texts (der längere zuerst), broken}), side, filled (nur Seiten), foot: [Text, Farbe]}.
-## An der Mitte ist foot die Vorschau der Hand.
+## mark ({} oder {group, texts (der längere zuerst), broken}), side, growth (nur Seiten), foot: [Text, Farbe]
+## (die Vorschau der Hand)}.
 static func bar_model(state: Dictionary, i: int, preview := {}) -> Dictionary:
 	var mode := mode_of(state, i)
 	var out := {"mode": mode, "title": StageText.bar_title(state, i), "number": "", "points": 0.0, "goal": 1.0,
-		"parts": Stage.sections_of(i, 0), "counts": [], "gain": 0.0, "bad": false, "mark": {}, "side": "", "filled": "", "foot": ["", MUTED]}
+		"parts": Stage.sections_of(i, 0), "counts": [], "gain": 0.0, "bad": false, "mark": {}, "side": "", "growth": "", "foot": ["", MUTED]}
 	if mode == MODE_OFF:
 		return out
 	var bar: Dictionary = state["bars"][i]
@@ -387,8 +386,8 @@ static func bar_model(state: Dictionary, i: int, preview := {}) -> Dictionary:
 	out["parts"] = int(bar["sections"])
 	out["counts"] = (bar["kinds"] as Array).map(func(slot: Dictionary) -> int: return int(slot.get("count", 0)))
 	if i != Stage.CENTER:
-		out["side"] = StageText.side_text(state, i)
-		out["filled"] = StageText.filled_text(state, i)
+		out["side"] = StageText.side_level(state, i)
+		out["growth"] = StageText.growth_text(state, i)
 	var foot := StageText.bar_foot(state, i, preview)
 	out["foot"] = [foot[0], MUTED if foot[1] == StageText.TONE_CALM else StageText.tone_color(foot[1])]
 	if not preview.is_empty():
@@ -451,8 +450,8 @@ func _draw_bar(i: int) -> void:
 		_draw_well_rim(u, off)
 		_draw_mark(m, u)
 		return
-	var filled_wide := _text(Vector2(x + wide, y + SIDE_Y * u), m["filled"], int(SIDE_FONT_SMALL * u), MUTED, 2)
-	_text(Vector2(x, y + SIDE_Y * u), m["side"], int(SIDE_FONT * u), INK, 0, wide - filled_wide - TITLE_AIR * u)
+	var growth_wide := _text(Vector2(x + wide, y + SIDE_Y * u), m["growth"], int(SIDE_FONT * u), GOLD, 2)
+	_text(Vector2(x, y + SIDE_Y * u), m["side"], int(SIDE_FONT * u), INK, 0, wide - growth_wide - TITLE_AIR * u)
 	_text(Vector2(x, y + FOOT_Y * u), m["foot"][0], int(FOOT_FONT * u), m["foot"][1], 0, wide)
 
 ## Breite der Titelzeile der Mitte rechts von Titel und Regel-Zeichen.

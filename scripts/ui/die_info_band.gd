@@ -135,6 +135,18 @@ func is_empty() -> bool:
 func mode() -> String:
 	return String(_data.get("mode", ""))
 
+## Macht die Lexikon-Wörter der Wirkungen zu Verweisen (nur, wo jemand link_at fragt).
+func set_links(on: bool) -> void:
+	for label in _link_labels():
+		EffectText.set_links(label, on)
+
+## Der Verweis unter einem lokalen Punkt ("" = keiner), zugleich hervorgehoben.
+func link_at(point: Vector2) -> String:
+	return EffectText.point_at(self, _link_labels(), point) if visible else ""
+
+func _link_labels() -> Array[Label]:
+	return [_soul_text, _values[1]]
+
 ## Was gerade dasteht, Platz für Platz (für Tests und Vergleiche).
 func plain_text() -> String:
 	var parts: PackedStringArray = []

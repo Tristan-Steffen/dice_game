@@ -1435,18 +1435,20 @@ func move_part(from_row: int, from_slot: int, to_row: int, to_slot: int, editabl
 
 ## Die Wirk-Liste der Reihe - das, womit die Würfel der Hand zünden.
 func scoring_chip(combo_key: String) -> Array:
-	return ComboPartEffects.merged_chip(ComboPartEffects.chip(scoring_parts(), combo_key), energy)
+	return ComboPartEffects.merged_chip(ComboPartEffects.chip(scoring_parts(), combo_key),
+		ComboRows.factor_of(ComboRows.row_of(combo_key)), energy)
 
 ## Die Kombination wurde gewertet: Zählwerke und Schwingkreise wachsen, Münzprüfer zahlen.
 ## Gebucht beim Nehmen, VOR der Zeremonie. Liefert das gezahlte Geld.
 func book_combo_scored(combo_key: String) -> int:
 	var row := ComboRows.row_of(combo_key)
+	var factor := ComboRows.factor_of(row)
 	var sockets := ComboPartEffects.row_sockets(scoring_parts(), row)
 	var grew := false
 	for part: ComboPart in sockets:
 		if part == null:
 			continue
-		var growth := ComboPartEffects.growth_of(part)
+		var growth := ComboPartEffects.growth_of(part, factor)
 		if growth > 0:
 			part.counter += growth * ComboPartEffects.weight(sockets, part)  # die Kopplung zählt mit
 			grew = true
@@ -1455,7 +1457,7 @@ func book_combo_scored(combo_key: String) -> int:
 			grew = true
 	if grew:
 		combo_parts_changed.emit(row)
-	var money_gain := ComboPartEffects.scoring_money(sockets)
+	var money_gain := ComboPartEffects.scoring_money(sockets, factor)
 	if money_gain > 0:
 		add_money(money_gain)
 	return money_gain

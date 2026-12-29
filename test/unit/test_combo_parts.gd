@@ -154,28 +154,28 @@ func test_coupling_doubles_money_and_growth():
 	var counter := ComboPart.counter_part()
 	run.combo_parts[UPPER] = [ComboPart.coupling(), ComboPart.coin_validator(), counter]
 	run.money = 0
-	assert_eq(run.book_combo_scored(DiceScoring.FULL_HOUSE), 2 * 2)
-	assert_eq(counter.counter, 2, "das Zählwerk wächst zweimal")
+	assert_eq(run.book_combo_scored(DiceScoring.FULL_HOUSE), 2 * 2 * 2, "gekoppelt, dazu ×2 der Reihe")
+	assert_eq(counter.counter, 2 * 2, "das Zählwerk ebenso")
 
 func test_coin_validator_pays_when_booked():
 	assert_eq(_score([ComboPart.coin_validator()]), 40, "die Wertung bleibt unberührt")
-	for level in [1, 2, 3]:
+	for level in [1, 2, 3, 4, 5]:
 		run.combo_parts[ROW] = [_at(ComboPart.coin_validator(), level), null]
 		run.money = 0
-		var paid: int = [2, 5, 10][level - 1]
+		var paid: int = [2, 3, 5, 8, 12][level - 1]
 		assert_eq(run.book_combo_scored(PAIR), paid)
 		assert_eq(run.money, paid)
 
 func test_the_counter_grows_with_every_scoring_of_its_row():
-	for level in [1, 2, 3]:
+	for level in [1, 2, 3, 4, 5]:
 		var part := _at(ComboPart.counter_part(), level)
 		run.combo_parts[ROW] = [part, null]
 		run.book_combo_scored(PAIR)
-		assert_eq(part.counter, [1, 2, 4][level - 1])
+		assert_eq(part.counter, [1, 2, 3, 4, 6][level - 1])
 		run.book_combo_scored(DiceScoring.THREE_KIND)
-		assert_eq(part.counter, 2 * [1, 2, 4][level - 1], "jede Kombination der Reihe zählt")
+		assert_eq(part.counter, 2 * [1, 2, 3, 4, 6][level - 1], "jede Kombination der Reihe zählt")
 		run.book_combo_scored(DiceScoring.FULL_HOUSE)
-		assert_eq(part.counter, 2 * [1, 2, 4][level - 1], "eine fremde Reihe nicht")
+		assert_eq(part.counter, 2 * [1, 2, 3, 4, 6][level - 1], "eine fremde Reihe nicht")
 
 # --- Reihenfolge und Spiegel -----------------------------------------------------
 
@@ -187,8 +187,8 @@ func test_each_combo_part_is_its_own_step_in_socket_order():
 	assert_eq(String(steps[0]["part_id"]), ComboPart.COUNTER)
 	assert_eq(int(steps[1]["slot"]), 1)
 	assert_eq(int(steps[1]["row"]), UPPER)
-	assert_eq(int(steps[2]["base_after"]), DiceScoring.points_for(DiceScoring.FOUR_KIND) + 15)
-	assert_almost_eq(float(steps[2]["mult_after"]), DiceScoring.mult_for(DiceScoring.FOUR_KIND) + 3.0 + 6.0 + 2.0, 0.0001)
+	assert_eq(int(steps[2]["base_after"]), DiceScoring.points_for(DiceScoring.FOUR_KIND) + 15 * 2)
+	assert_almost_eq(float(steps[2]["mult_after"]), DiceScoring.mult_for(DiceScoring.FOUR_KIND) + 3.0 + 6.0 * 2.0 + 2.0, 0.0001)
 
 func test_each_crit_part_strikes_alone():
 	var parts := {ROW: [ComboPart.amplifier_tube(), ComboPart.amplifier_tube()]}
@@ -205,7 +205,7 @@ func test_die_parts_name_their_sockets_in_the_firing():
 ## Alle Paare von Modulen in jeder Stufe: Schrittliste und Wertung enden gleich, auch mit losem Würfel.
 func test_breakdown_totals_match_scoring_with_parts():
 	var bad: Array[String] = []
-	for level in [1, 2, 3]:
+	for level in [1, 2, 3, 4, 5]:
 		for a in ComboPart.all():
 			for b in ComboPart.all():
 				for part in [a, b]:

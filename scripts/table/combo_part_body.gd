@@ -1,13 +1,13 @@
 class_name ComboPartBody
 extends Node3D
-## Ein MODUL als Körper, überall derselbe: ein stehendes Chip-Gehäuse mit Beinchen, oben ein dunkles
-## Plättchen in der Form der Stufe (Quadrat, Achteck, Kreis; Schwarzmarkt-Module ohne Stufe ein Dreieck),
-## umlaufen von einer Leuchtröhre in der Farbe dessen, was es zahlt, darin sein Zeichen als Röhre, darunter
-## sein Wert und die Lampe der Seltenheit. Ohne Teil ist er der LEERE PLATZ. Den ZUSTAND setzt allein
+## Ein MODUL als Körper, überall derselbe: ein stehendes Chip-Gehäuse mit fünf Pin-Paaren. So viele leuchten, wie es
+## Stufen hat; ein Schwarzmarkt-Modul hat keine und leuchtet ganz. Pins, Rahmen und Zeichen tragen die Farbe der
+## SELTENHEIT, der Wert darunter die seiner Wirkung. Der Rahmen ist ein Quadrat, im Schwarzmarkt ein
+## Dreieck. Ohne Teil ist er der LEERE PLATZ. Den ZUSTAND setzt allein
 ## set_state. Ursprung = Mitte des Grundrisses auf dem Tisch; lokal +Z = Bild-rechts, +X = Bild-oben.
 
 const GLOW_SHADER := preload("res://assets/shaders/module_light.gdshader")
-## Hüllmaß: Bild-rechts, Bild-oben, hoch (samt Terrassen und Zeichen).
+## Hüllmaß: Bild-rechts, Bild-oben, hoch (samt Rahmen und Zeichen).
 const HULL := Vector3(2.0, 2.9, 1.66)
 ## Deckelhöhe des Blocks.
 const TOP := 1.3
@@ -16,34 +16,46 @@ const BLANK_TOP := 0.5
 ## Die lange Kante - das Maß für Hub und Schweben.
 const SIDE := HULL.y
 
-## Das Gehäuse zwischen den Beinchen, die Beinchen je Seite.
-const CASE_WIDTH := 1.76
+## Das Gehäuse zwischen den Pins.
+const CASE_WIDTH := 1.4
 const CORNER := 0.1
 const CHAMFER := 0.09
-const LEGS := 6
-const LEG_WIDTH := 0.22
-const LEG_PITCH := 0.45
-const LEG_TOP := 0.86
-## Der Deckel (x Bild-rechts, y Bild-unten): Kante und Mitte der Stufenform, Lampen, Fenster, Seltenheit.
-const SHAPE_EDGE := 1.52
+## Je Stufe ein Pin-Paar, von Bild-unten an gezählt.
+const PIN_PAIRS := 5
+const PIN_PITCH := 0.54
+const PIN_THICK := 0.12
+## Schulter, Knick, flacher Fuß: Abstand zur Mitte, Deckhöhe, halbe Breite.
+const PIN_PATH: Array[Vector3] = [Vector3(0.66, 1.06, 0.17), Vector3(0.76, 1.06, 0.17), Vector3(0.8, 1.0, 0.16),
+	Vector3(0.85, 0.5, 0.105), Vector3(0.88, 0.4, 0.105), Vector3(0.97, 0.38, 0.105), Vector3(1.0, 0.36, 0.06)]
+const PIN_CORE := 0.08
+## Fehlt die Stufe, bleibt der Pin in seiner Farbe, nur dunkel.
+const PIN_OFF := 0.3
+## Der Deckel (x Bild-rechts, y Bild-unten): Kante und Mitte des Rahmens, Lampen, Fenster.
+const SHAPE_EDGE := 1.31
 const SHAPE_Y := -0.5
 const PLATE_H := 0.12
-const TUBE_INSET := 0.06
-const TUBE_WIDTH := 0.08
+const TUBE_INSET := 0.052
+const TUBE_WIDTH := 0.069
 const TUBE_H := 0.06
 const SYMBOL_LIFT := 0.05
 const SYMBOL_SHARE := 0.33
-const SYMBOL_WIDTH := 0.09
-const SYMBOL_GLOW_WIDTH := 0.19
+const SYMBOL_WIDTH := 0.077
+const SYMBOL_GLOW_WIDTH := 0.163
 ## Im Dreieck ist weniger Platz: sein Zeichen füllt den Inkreis.
 const SYMBOL_TRIANGLE := 0.7
 const PIP_Y := 0.41
-const WINDOW := Vector2(1.6, 0.62)
+const PIP_PITCH := 0.25
+const WINDOW := Vector2(1.24, 0.62)
 const WINDOW_Y := 0.81
 const VALUE_EM := 0.7
-const VALUE_WIDTH := 1.44
-const LED := Vector2(1.0, 0.09)
-const LED_Y := 1.28
+const VALUE_WIDTH := 1.24
+## Zwei Werte (Reihenklemme) stehen übereinander.
+const STACK_EM := 0.5
+const STACK_PITCH := 0.4
+const STACK_Y := 0.88
+const DIGIT_PITCH := 0.416
+const DIGIT := Vector2(0.377, 0.546)
+const DIGIT_EM := 0.616
 const FONT_SIZE := 96
 
 ## Zählwerk: so viele Rollen; Schwingkreis und Reihenklemme: so viele Lampen.
@@ -55,8 +67,6 @@ const LID_COLOR := Color(0.115, 0.12, 0.15)
 const EDGE_COLOR := Color(0.2, 0.21, 0.26)
 const SIDE_COLOR := Color(0.085, 0.088, 0.115)
 const FOOT_COLOR := Color(0.03, 0.032, 0.05)
-const LEG_COLOR := Color(0.47, 0.49, 0.56)
-const LEG_FOOT_COLOR := Color(0.2, 0.21, 0.26)
 const PLATE_COLOR := Color(0.03, 0.032, 0.052)
 const PLATE_EDGE_COLOR := Color(0.44, 0.46, 0.55)
 const WINDOW_COLOR := Color(0.012, 0.014, 0.026)
@@ -103,7 +113,8 @@ var _model: Node3D
 var _light: ShaderMaterial
 var _light_energy := 0.0
 var _lower: Array[ShaderMaterial] = []
-var _rarity: ShaderMaterial
+var _pins_lit: ShaderMaterial
+var _pins_off: ShaderMaterial
 var _pips: Array[ShaderMaterial] = []
 var _pip_lit: Array[bool] = []
 var _values: Array[Label3D] = []
@@ -121,7 +132,8 @@ func setup(p_part: ComboPart) -> void:
 		remove_child(_model)
 		_model.queue_free()
 	_light = null
-	_rarity = null
+	_pins_lit = null
+	_pins_off = null
 	_flame = null
 	_bolt = null
 	_copy_material = null
@@ -137,6 +149,7 @@ func setup(p_part: ComboPart) -> void:
 		_build_blank()
 		return
 	_put("Korpus", case_mesh(), Vector3.ZERO, hull_material())
+	_build_pins()
 	_build_shape()
 	_build_lid()
 	_apply()
@@ -151,20 +164,32 @@ func _build_blank() -> void:
 	_put("Gehaeuse", slab_mesh(Vector3(HULL.x, BLANK_TOP, HULL.y), CORNER, 0.05), Vector3.ZERO, blank_material())
 	_put("Kontakte", contacts_mesh(), Vector3(0.0, BLANK_TOP, 0.0), _flat(CONTACT_COLOR))
 
-## Die Form nennt die Stufe. Röhre und Zeichen teilen EIN Licht, der Schein darunter hat sein eigenes.
+## Wie viele Pin-Paare leuchten.
+func lit_pins() -> int:
+	return clampi(part.level, 1, PIN_PAIRS) if part.has_levels() else PIN_PAIRS
+
+func _build_pins() -> void:
+	_pins_lit = _glow()
+	_pins_lit.set_shader_parameter("core", PIN_CORE)
+	_put("PinsHell", pins_mesh(0, lit_pins()), Vector3.ZERO, _pins_lit)
+	if lit_pins() < PIN_PAIRS:
+		_pins_off = _glow()
+		_put("PinsDunkel", pins_mesh(lit_pins(), PIN_PAIRS), Vector3.ZERO, _pins_off)
+
+## Röhre und Zeichen teilen EIN Licht, der Schein darunter hat sein eigenes.
 func _build_shape() -> void:
-	var form := part.level if part.has_levels() else 0
+	var form := part.has_levels()
 	var y := TOP + PLATE_H
 	_shape.append(_put("Plaettchen", plate_mesh(form), Vector3(0.0, TOP, SHAPE_Y), hull_material()))
 	_light = _glow()
 	_light.set_shader_parameter("core", TUBE_CORE)
-	_light.set_shader_parameter("motion", 1.0 if part.level >= ComboPart.MAX_LEVEL else 0.0)
-	_shape.append(_put("Stufe", tube_mesh(form), Vector3(0.0, y, SHAPE_Y), _light))
+	_light.set_shader_parameter("motion", 1.0 if form and part.level >= ComboPart.MAX_LEVEL else 0.0)
+	_shape.append(_put("Rahmen", tube_mesh(form), Vector3(0.0, y, SHAPE_Y), _light))
 	var inner := TUBE_INSET + TUBE_WIDTH
 	var field := _glow()
 	field.set_shader_parameter("halo", 1.0)
 	_shape.append(_put("Abbild" if part.id == ComboPart.COUPLING else "Schein",
-		prism_mesh("schein%d" % form, form_outline(form, inner), 0.01), Vector3(0.0, y, SHAPE_Y), field))
+		prism_mesh("schein%s" % form, form_outline(form, inner), 0.01), Vector3(0.0, y, SHAPE_Y), field))
 	if part.id == ComboPart.COUPLING:
 		_copy_material = field
 	else:
@@ -175,7 +200,7 @@ func _build_shape() -> void:
 		fire.set_shader_parameter("motion", 1.0)
 		fire.set_shader_parameter("halo", 1.0)
 		_flame = _put("Flamme", prism_mesh("flamme", form_outline(form, inner), 0.02), Vector3(0.0, y, SHAPE_Y), fire)
-	var at := Vector3(0.0, y + 0.03, SHAPE_Y + (0.0 if part.has_levels() else SHAPE_EDGE * 0.125))
+	var at := Vector3(0.0, y + 0.03, SHAPE_Y + (0.0 if form else SHAPE_EDGE * 0.125))
 	if part.id != ComboPart.COUPLING:
 		var glow := _glow()
 		_lower.append(glow)
@@ -183,22 +208,22 @@ func _build_shape() -> void:
 	_shape.append(_put("Zeichen", symbol_mesh(part.id), at + Vector3.UP * SYMBOL_LIFT, _light))
 
 func _build_lid() -> void:
-	_rarity = _glow()
-	_put("Seltenheit", _box(Vector3(LED.x, 0.05, LED.y)), Vector3(0.0, TOP + 0.02, LED_Y), _rarity)
 	if part.id == ComboPart.RESONATOR or part.id == ComboPart.SERIES_TERMINAL:
 		for i in PIPS:
 			var material := _glow()
-			_put("Lampe%d" % i, _box(Vector3(0.2, 0.05, 0.09)),
-				Vector3((float(i) - float(PIPS - 1) * 0.5) * 0.31, TOP + 0.02, PIP_Y), material)
+			_put("Lampe%d" % i, _box(Vector3(0.16, 0.05, 0.09)),
+				Vector3((float(i) - float(PIPS - 1) * 0.5) * PIP_PITCH, TOP + 0.02, PIP_Y), material)
 			_pips.append(material)
 			_pip_lit.append(false)
 	if part.id == ComboPart.COUNTER:
 		for i in DIGITS:
-			var x := (float(i) - float(DIGITS - 1) * 0.5) * 0.54
-			_put("Rolle%d" % i, _box(Vector3(0.49, 0.03, WINDOW.y)), Vector3(x, TOP + 0.01, WINDOW_Y), _flat(WINDOW_COLOR))
-			_digits.append(_label(Vector3(x, TOP + 0.05, WINDOW_Y)))
+			var x := (float(i) - float(DIGITS - 1) * 0.5) * DIGIT_PITCH
+			_put("Rolle%d" % i, _box(Vector3(DIGIT.x, 0.03, DIGIT.y)), Vector3(x, TOP + 0.01, WINDOW_Y), _flat(WINDOW_COLOR))
+			var digit := _label(Vector3(x, TOP + 0.05, WINDOW_Y))
+			digit.pixel_size = DIGIT_EM / float(FONT_SIZE)
+			_digits.append(digit)
 		return
-	for text in value_texts(part):
+	for text in value_texts(part, row_factor()):
 		_values.append(_label(Vector3(0.0, TOP + 0.05, WINDOW_Y)))
 		_value_tints.append(text[1])
 		if String(text[0]).ends_with(BOLT):
@@ -293,38 +318,55 @@ static func slab_mesh(size: Vector3, radius: float, chamfer: float) -> ArrayMesh
 	_meshes[key] = tool.commit()
 	return _meshes[key]
 
-## Gehäuse samt Beinchen in EINEM Netz: sie treten in halber Höhe aus und knicken zum Tisch.
 static func case_mesh() -> ArrayMesh:
-	if _meshes.has("case"):
-		return _meshes["case"]
+	return slab_mesh(Vector3(CASE_WIDTH, TOP, HULL.y), CORNER, CHAMFER)
+
+## Die Pin-Paare from bis vor to, Paar 0 liegt Bild-unten.
+static func pins_mesh(from: int, to: int) -> ArrayMesh:
+	var key := "pins%d:%d" % [from, to]
+	if _meshes.has(key):
+		return _meshes[key]
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	tool.set_smooth_group(-1)
-	tool.append_from(slab_mesh(Vector3(CASE_WIDTH, TOP, HULL.y), CORNER, CHAMFER), 0, Transform3D.IDENTITY)
-	var reach := HULL.x * 0.5
-	var root := CASE_WIDTH * 0.5 - 0.02
-	for i in LEGS:
-		var z := (float(i) - float(LEGS - 1) * 0.5) * LEG_PITCH
+	for i in range(from, to):
 		for side: float in [-1.0, 1.0]:
-			var foot := _rect(Vector2(side * (root + reach) * 0.5, z), Vector2(reach - root, LEG_WIDTH))
-			_wall(tool, foot, foot, 0.0, LEG_TOP, LEG_FOOT_COLOR, LEG_COLOR)
-			for k in [0, 1, 2, 0, 2, 3]:
-				tool.set_color(LEG_COLOR)
-				tool.add_vertex(Vector3(foot[k].x, LEG_TOP, foot[k].y))
+			_pin(tool, side, pin_z(i))
 	tool.generate_normals()
-	_meshes["case"] = tool.commit()
-	return _meshes["case"]
+	_meshes[key] = tool.commit()
+	return _meshes[key]
 
-## Die Kontakte des leeren Platzes liegen, wo die Beinchen eines Moduls aufsetzen.
+static func pin_z(pair: int) -> float:
+	return (float(PIN_PAIRS - 1) * 0.5 - float(pair)) * PIN_PITCH
+
+## Ein gebogenes Band längs PIN_PATH: Deckfläche, beide Flanken, Stirn.
+static func _pin(tool: SurfaceTool, side: float, z: float) -> void:
+	var down := Vector3.DOWN * PIN_THICK
+	for i in PIN_PATH.size() - 1:
+		var a := PIN_PATH[i]
+		var b := PIN_PATH[i + 1]
+		var al := Vector3(a.x, a.y, -a.z)
+		var ar := Vector3(a.x, a.y, a.z)
+		var bl := Vector3(b.x, b.y, -b.z)
+		var br := Vector3(b.x, b.y, b.z)
+		var quads := [[al, bl, br, ar], [ar, br, br + down, ar + down], [bl, al, al + down, bl + down]]
+		if i == PIN_PATH.size() - 2:
+			quads.append([bl, bl + down, br + down, br])
+		for q: Array in quads:
+			# Gespiegelt dreht sich der Umlauf.
+			for k: int in ([0, 1, 2, 0, 2, 3] if side > 0.0 else [0, 2, 1, 0, 3, 2]):
+				tool.add_vertex(q[k] * Vector3(side, 1.0, 1.0) + Vector3.BACK * z)
+
+## Die Kontakte des leeren Platzes liegen, wo die Pins eines Moduls aufsetzen.
 static func contacts_mesh() -> ArrayMesh:
 	if _meshes.has("contacts"):
 		return _meshes["contacts"]
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	tool.set_normal(Vector3.UP)
-	for i in LEGS:
+	for i in PIN_PAIRS:
 		for side: float in [-1.0, 1.0]:
-			var pad := _rect(Vector2(side * 0.74, (float(i) - float(LEGS - 1) * 0.5) * LEG_PITCH), Vector2(0.26, LEG_WIDTH))
+			var pad := _rect(Vector2(side * 0.8, pin_z(i)), Vector2(0.26, 0.24))
 			for k in [0, 1, 2, 0, 2, 3]:
 				tool.add_vertex(Vector3(pad[k].x, 0.015, pad[k].y))
 	_meshes["contacts"] = tool.commit()
@@ -334,9 +376,9 @@ static func _rect(center: Vector2, size: Vector2) -> PackedVector2Array:
 	var q := size * 0.5
 	return PackedVector2Array([center + q, center + Vector2(-q.x, q.y), center - q, center + Vector2(q.x, -q.y)])
 
-## Umriß der Stufenform (0 = Dreieck), um inset nach innen versetzt; alle Stufen gleich groß.
-static func form_outline(form: int, inset := 0.0) -> PackedVector2Array:
-	if form == 0:
+## Umriß des Rahmens (Quadrat, ohne Stufen Dreieck), um inset nach innen versetzt.
+static func form_outline(square: bool, inset := 0.0) -> PackedVector2Array:
+	if not square:
 		var half := SHAPE_EDGE * 0.56
 		var base := half * 0.82
 		var tip := -half * 1.02
@@ -347,17 +389,16 @@ static func form_outline(form: int, inset := 0.0) -> PackedVector2Array:
 		var out := PackedVector2Array()
 		for p: Vector2 in [Vector2(half, base), Vector2(-half, base), Vector2(0.0, tip)]:
 			out.append(center + (p - center) * (radius - inset) / radius)
-		return rounded(out, maxf(0.2 - inset, 0.05))
-	var sides: int = [4, 8, 40][form - 1]
-	var reach := (SHAPE_EDGE * (0.48 if form == 1 else 0.5) - inset) / cos(PI / sides)
+		return rounded(out, maxf(0.17 - inset, 0.05))
+	var reach := (SHAPE_EDGE * 0.48 - inset) * sqrt(2.0)
 	var points := PackedVector2Array()
-	for k in sides:
-		points.append(Vector2.from_angle(TAU * (k + 0.5) / sides) * reach)
-	return rounded(points, maxf(0.16 - inset, 0.03)) if form == 1 else points
+	for k in 4:
+		points.append(Vector2.from_angle(TAU * (k + 0.5) / 4.0) * reach)
+	return rounded(points, maxf(0.14 - inset, 0.03))
 
 ## Das Plättchen: dunkler Spiegel mit heller, gefaster Kante; das Licht der Fase kommt von Bild-oben-links.
-static func plate_mesh(form: int) -> ArrayMesh:
-	var key := "plate%d" % form
+static func plate_mesh(form: bool) -> ArrayMesh:
+	var key := "plate%s" % form
 	if _meshes.has(key):
 		return _meshes[key]
 	var foot := form_outline(form)
@@ -378,9 +419,9 @@ static func plate_mesh(form: int) -> ArrayMesh:
 	_meshes[key] = tool.commit()
 	return _meshes[key]
 
-## Die Leuchtröhre längs der Stufenform.
-static func tube_mesh(form: int) -> ArrayMesh:
-	var key := "tube%d" % form
+## Die Leuchtröhre längs des Rahmens.
+static func tube_mesh(form: bool) -> ArrayMesh:
+	var key := "tube%s" % form
 	if _meshes.has(key):
 		return _meshes[key]
 	var outer := form_outline(form, TUBE_INSET)
@@ -520,46 +561,30 @@ static func _symbol_lines(part_id: String) -> Array:
 
 # --- Der Wert ----------------------------------------------------------------------------------
 
-## Der kurze Wert auf dem Deckel als [Text, Farbe], gerechnet aus den Tabellen der Wirkung.
-static func value_texts(p_part: ComboPart) -> Array:
-	var effects := ComboPartEffects
+const VALUE_FORMS := {
+	ComboPart.SERIES_RESISTOR: "+%s", ComboPart.SOLDER_JOINT: "+%s", ComboPart.STARTER: "+%s",
+	ComboPart.COIN_VALIDATOR: "$%s", ComboPart.POWER_PICKUP: "+%s⚡", ComboPart.RELAY: "+%s×",
+	ComboPart.OUTPUT_STAGE: "+%s×", ComboPart.SHUNT: "+%s×", ComboPart.PARALLEL_CIRCUIT: "+%s×",
+	ComboPart.AMPLIFIER_TUBE: "×%s", ComboPart.HIGH_VOLTAGE_TUBE: "×%s", ComboPart.AFTERBURNER: "×%s",
+}
+
+## Der kurze Wert auf dem Deckel als [Text, Farbe], in einer Reihe mit diesem Faktor.
+static func value_texts(p_part: ComboPart, factor := 1) -> Array:
 	var tint := p_part.tint()
+	var values: Array = ComboPart.VALUES.get(p_part.id, []).map(func(table: Array) -> String:
+		return ComboPart.number(p_part.in_row(table, p_part.level, factor)))
 	match p_part.id:
-		ComboPart.SERIES_RESISTOR:
-			return [["+%d" % effects.at_level(effects.SERIES_RESISTOR_POINTS, p_part), tint]]
-		ComboPart.SOLDER_JOINT:
-			return [["+" + ScoreBreakdown.format_add(effects.at_level(effects.SOLDER_JOINT_MULT, p_part)), tint]]
-		ComboPart.STARTER:
-			return [["+%d" % effects.at_level(effects.STARTER_MULT, p_part), tint]]
-		ComboPart.COIN_VALIDATOR:
-			return [["$%d" % effects.at_level(effects.COIN_VALIDATOR_MONEY, p_part), tint]]
-		ComboPart.POWER_PICKUP:
-			return [["+%d⚡" % effects.at_level(effects.POWER_PICKUP_ENERGY, p_part), tint]]
-		ComboPart.RELAY:
-			return [["+%d×" % effects.at_level(effects.RELAY_RETRIGGERS, p_part), tint]]
-		ComboPart.OUTPUT_STAGE:
-			return [["+%d×" % effects.at_level(effects.OUTPUT_STAGE_RETRIGGERS, p_part), tint]]
-		ComboPart.SHUNT:
-			var extra := int(effects.at_level(effects.SHUNT_RETRIGGERS, p_part))
-			return [["+%d×" % extra if extra > 0 else "alle", tint]]
-		ComboPart.PARALLEL_CIRCUIT:
-			return [["+%d×" % effects.PARALLEL_RETRIGGERS, tint]]
 		ComboPart.SERIES_TERMINAL:
-			return [["+%d" % effects.at_level(effects.SERIES_TERMINAL_POINTS, p_part), ComboPart.POINTS_TINT],
-				["+%d" % effects.at_level(effects.SERIES_TERMINAL_MULT, p_part), ComboPart.MULT_TINT]]
+			return [["+" + values[0], ComboPart.POINTS_TINT], ["+" + values[1], ComboPart.MULT_TINT]]
+		ComboPart.SHUNT when values[0] == "0":
+			return [["alle", tint]]
 		ComboPart.COUNTER:
-			return [["+%d" % effects.combo_values(p_part).y, tint]]
-		ComboPart.AMPLIFIER_TUBE:
-			return [["×" + ScoreBreakdown.format_add(effects.AMPLIFIER_TUBE_CRIT), tint]]
-		ComboPart.HIGH_VOLTAGE_TUBE:
-			return [["×" + ScoreBreakdown.format_add(effects.HIGH_VOLTAGE_TUBE_CRIT), tint]]
+			return [["+%d" % ComboPartEffects.combo_values(p_part, factor).y, tint]]
 		ComboPart.RESONATOR:
-			return [["×" + ScoreBreakdown.format_add(effects.resonator_crit(p_part)), tint]]
-		ComboPart.AFTERBURNER:
-			return [["×" + ScoreBreakdown.format_add(effects.AFTERBURNER_CRIT), tint]]
+			return [["×" + ComboPart.number(ComboPartEffects.resonator_crit(p_part)), tint]]
 		ComboPart.COUPLING:
-			return [["%d×" % effects.weight([p_part, ComboPart.relay()], ComboPart.relay()), tint]]
-	return []
+			return [["%d×" % ComboPartEffects.weight([p_part, ComboPart.relay()], ComboPart.relay()), tint]]
+	return [[String(VALUE_FORMS[p_part.id]) % values[0], tint]] if VALUE_FORMS.has(p_part.id) else []
 
 ## Was gerade im Fenster steht.
 func value_text() -> String:
@@ -572,7 +597,7 @@ func value_text() -> String:
 
 # --- Zustand -----------------------------------------------------------------------------------
 
-## Der EINE Schreiber des Zustands: state = {row_parts, first_hand, copy} (ComboRowView reicht
+## Der EINE Schreiber des Zustands: state = {row_parts, first_hand, copy, factor} (ComboRowView reicht
 ## Reihe und Lauf). Der Stand am Teil selbst (counter) liest _apply.
 func set_state(state: Dictionary) -> void:
 	_state = state.duplicate()
@@ -580,6 +605,17 @@ func set_state(state: Dictionary) -> void:
 
 func state() -> Dictionary:
 	return _state
+
+## Der Faktor der Reihe, für die der Deckel seinen Wert nennt; ungesteckt der untersten.
+func row_factor() -> int:
+	return _state.get("factor", 1)
+
+## In der Hand über einer Reihe zeigt ein Modul schon deren Wert.
+func show_factor(factor: int) -> void:
+	if row_factor() == factor:
+		return
+	_state["factor"] = factor
+	_apply()
 
 ## Das Modul, das die Kopplung verdoppelt (leer = "").
 func copy_id() -> String:
@@ -595,14 +631,10 @@ func digits_text() -> String:
 		text += label.text
 	return text
 
-## Die Lampe der Seltenheit (schwarz = keine).
-func rarity_light() -> Color:
-	return _rarity.get_shader_parameter("tint") if _rarity != null else Color.BLACK
-
 func flame_shown() -> bool:
 	return _flame != null and _flame.visible
 
-## Bewegt sich das Licht der Stufenform? Nur Stufe III.
+## Kreist das Licht im Rahmen? Nur in der höchsten Stufe.
 func moves() -> bool:
 	return _light != null and float(_light.get_shader_parameter("motion")) > 0.0
 
@@ -629,7 +661,7 @@ func set_resting(on: bool) -> void:
 func resting() -> bool:
 	return _resting
 
-## Das Licht der Stufenform.
+## Das Licht von Rahmen und Zeichen.
 func light_energy() -> float:
 	return _light_energy
 
@@ -671,7 +703,7 @@ func play_contract() -> void:
 	flash(1.0)
 	_shape_run(_set_shape, 1.0, CONTRACT_TO, CONTRACT_TIME)
 
-## Das neue Exemplar: die Stufenform wächst über ihr Maß hinaus und setzt sich, der Wert flammt auf.
+## Das neue Exemplar: der Rahmen wächst über ihr Maß hinaus und setzt sich, der Wert flammt auf.
 func play_rise() -> void:
 	flash(1.4)
 	_shape_run(func(t: float) -> void:
@@ -709,16 +741,20 @@ func _apply() -> void:
 	if part == null or _light == null:
 		return
 	var tint := part.tint()
+	var rare := DIM_COLOR if _dimmed else part.rarity_color()
 	# Der Anlasser leuchtet nur vor der ersten Hand der Runde, der Nachbrenner nur scharf.
 	var spent := part.id == ComboPart.STARTER and not bool(_state.get("first_hand", true))
 	var armed := part.id == ComboPart.AFTERBURNER and _shown.counter > 0
 	var dark := _dimmed or spent or (part.id == ComboPart.AFTERBURNER and not armed)
 	var rest := LIGHT_ENERGY * lerpf(REST_SHARE if _resting else 1.0, 1.0, clampf(_flash, 0.0, 1.0))
 	_light_energy = (DIM_ENERGY if dark else rest) + FLASH_ENERGY * _flash
-	_shine(_light, DIM_COLOR if _dimmed else tint, _light_energy)
+	_shine(_light, rare, _light_energy)
 	for material in _lower:
-		_shine(material, DIM_COLOR if _dimmed else tint, _light_energy * LOWER_SHARE)
-	_shine(_rarity, part.rarity_color(), DIM_ENERGY if _dimmed else LIGHT_ENERGY)
+		_shine(material, rare, _light_energy * LOWER_SHARE)
+	var pins := (DIM_ENERGY if _dimmed else rest) + FLASH_ENERGY * _flash
+	_shine(_pins_lit, rare, pins)
+	if _pins_off != null:
+		_shine(_pins_off, rare, (DIM_ENERGY if _dimmed else 1.0) * PIN_OFF)
 	if _flame != null:
 		_flame.visible = armed and not _dimmed
 		(_flame.material_override as ShaderMaterial).set_shader_parameter("energy", 1.0 + FLASH_ENERGY * _flash)
@@ -732,32 +768,29 @@ func _apply() -> void:
 
 func _write_values(dark: bool, spent: bool) -> void:
 	if not _digits.is_empty():
-		var value := ComboPartEffects.combo_values(_shown).y
+		var value := ComboPartEffects.combo_values(_shown, row_factor()).y
 		var text := str(clampi(value, 0, int(pow(10, DIGITS)) - 1)).pad_zeros(DIGITS)
 		for i in DIGITS:
 			_digits[i].text = text[i]
 			_digits[i].modulate = DIM_COLOR if dark else part.tint()
 		return
-	var texts := value_texts(_shown)
-	var widths: Array[float] = []
-	var total := 0.0
+	var texts := value_texts(_shown, row_factor())
+	var stacked := _values.size() > 1
+	var em := STACK_EM if stacked else VALUE_EM
+	var gap := BOLT_WIDTH if _bolt != null else 0.0
 	for i in _values.size():
 		var text := String(texts[i][0]).trim_suffix(BOLT)
 		_values[i].text = text
 		_values[i].modulate = DIM_COLOR if _dimmed or spent else _value_tints[i]
-		widths.append(ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE).x
-			/ float(FONT_SIZE) * VALUE_EM)
-		total += widths[i]
-	var gap := 0.14 * float(maxi(_values.size() - 1, 0)) + (BOLT_WIDTH if _bolt != null else 0.0)
-	var shrink := minf(1.0, (VALUE_WIDTH - gap) / maxf(total, 0.01))
-	var x := -(total * shrink + gap) * 0.5
-	for i in _values.size():
-		_values[i].pixel_size = VALUE_EM * shrink / float(FONT_SIZE)
-		_values[i].position.x = x + widths[i] * shrink * 0.5
-		x += widths[i] * shrink + 0.14
-	if _bolt != null:
-		_bolt.position.x = x + BOLT_WIDTH * 0.5 - 0.1
-		_shine(_bolt.material_override, DIM_COLOR if _dimmed else part.tint(), LIGHT_ENERGY)
+		var width := ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE).x / float(FONT_SIZE) * em
+		var shrink := minf(1.0, (VALUE_WIDTH - gap) / maxf(width, 0.01))
+		_values[i].pixel_size = em * shrink / float(FONT_SIZE)
+		_values[i].position.x = -gap * 0.5
+		if stacked:
+			_values[i].position.z = STACK_Y + (float(i) - 0.5) * STACK_PITCH
+		if _bolt != null:
+			_bolt.position.x = (width * shrink - gap + BOLT_WIDTH) * 0.5 + 0.04
+			_shine(_bolt.material_override, DIM_COLOR if _dimmed else part.tint(), LIGHT_ENERGY)
 
 func _write_pips(tint: Color, energy: float) -> void:
 	var lit := _shown.counter if part.id == ComboPart.RESONATOR else int(_state.get("row_parts", 0))

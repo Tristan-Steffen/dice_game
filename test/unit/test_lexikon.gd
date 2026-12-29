@@ -168,7 +168,7 @@ func test_every_part_has_entry_with_its_effect_and_meta() -> void:
 		assert_string_contains(body, part.description)
 		assert_false(body.contains("Phase:"), part.id)
 		assert_false(body.contains("Erhältlich:"), part.id)
-		assert_eq(body.contains("Stufe III:"), part.has_levels(), part.id)
+		assert_eq(body.contains("Stufe I bis V:"), part.has_levels(), part.id)
 		var meta := String(e.get("meta", ""))
 		assert_string_starts_with(meta, part.rarity_name())
 		assert_eq(meta.contains("Schwarzmarkt"), part.secret, part.id)

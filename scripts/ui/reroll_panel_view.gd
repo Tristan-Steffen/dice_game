@@ -1,12 +1,12 @@
 class_name RerollPanelView
 extends Control
-## Die NEUWURF-AUSKUNFT im Hand-Band des Hubs, in zwei Teilen: die Matrix der ungehaltenen
+## Die NEUWURF-AUSKUNFT des Hubs, in zwei Teilen: die Matrix der ungehaltenen
 ## Würfel (Zeile = Würfel, Spalte = End-Ziffer, die Zelle leuchtet nach der Zahl ihrer Seiten;
 ## die Ziffern der gehaltenen Würfel golden) und, mit risk_only, die Leiste des Fumble-Risikos
 ## (fünf Stufen und ihr Wort, nie eine Prozentzahl). Reine Anzeige aus set_state.
 
 const TITLE := "NEUWURF · %d Würfel"
-const RISK_CAPTION := "FUMBLE-RISIKO"
+const RISK_CAPTION := "Fumble-Risiko"
 const INK := Color(0.89, 0.9, 0.96)
 const MUTED := Color(0.55, 0.58, 0.7)
 const CELL := Color(0.3, 0.75, 0.9)
@@ -22,8 +22,6 @@ const PAD_UNITS := 1.8
 const TITLE_UNITS := 2.4
 const SMALL_UNITS := 2.1
 const WORD_UNITS := 3.2
-## Höhe der Risiko-Leiste in Einheiten.
-const RISK_UNITS := 8.0
 const SEG_UNITS := 2.4
 
 var unit_px := 10.0
@@ -79,15 +77,15 @@ func _draw() -> void:
 		return
 	var u := unit_px
 	var font := get_theme_default_font()
+	if risk_only:
+		_draw_risk(font)
+		return
 	var card := StyleBoxFlat.new()
 	card.bg_color = CARD_BG
 	card.set_corner_radius_all(int(u))
 	card.border_color = Color(CELL, 0.55)
 	card.border_width_left = maxi(2, int(u * 0.5))
 	draw_style_box(card, Rect2(Vector2.ZERO, size))
-	if risk_only:
-		_draw_risk(font)
-		return
 	var pad := u * PAD_UNITS
 	var dice: Array = _state.get("dice", [])
 	var title_px := maxi(8, int(u * TITLE_UNITS))
@@ -128,39 +126,27 @@ func _draw_matrix(font: Font, dice: Array) -> void:
 				draw_string(font, Vector2(box.position.x, box.get_center().y + float(small) * 0.36),
 					str(count), HORIZONTAL_ALIGNMENT_CENTER, box.size.x, small, Color(0.04, 0.05, 0.1))
 
-## Oben die Überschrift, darunter fünf Stufen und das Wort; ein langes Wort wird kleiner.
+## Fünf breite Stufen, darunter links das Wort „Fumble-Risiko“, rechts, wie hoch es ist.
 func _draw_risk(font: Font) -> void:
 	var u := unit_px
-	var pad := u * PAD_UNITS
-	var small := maxi(7, int(u * SMALL_UNITS))
-	var top := u * 0.9
-	draw_string(font, Vector2(pad, top + float(small) * 0.85), RISK_CAPTION,
-		HORIZONTAL_ALIGNMENT_LEFT, -1, small, MUTED)
-	var mid := (top + float(small) * 1.2 + size.y - u * 0.6) * 0.5
-	var x := pad
-	var seg_w := u * 2.6
-	var seg_gap := u * 0.45
-	var seg_h := minf(u * SEG_UNITS, size.y - pad)
+	var gap := u * 0.6
+	var each := (size.x - gap * 4.0) / 5.0
 	var lit := lit_steps()
 	for i in 5:
 		var seg := StyleBoxFlat.new()
 		seg.bg_color = STEP_COLORS[i] if i < lit else STEP_OFF
-		seg.set_corner_radius_all(int(u * 0.3))
-		draw_style_box(seg, Rect2(x + float(i) * (seg_w + seg_gap), mid - seg_h * 0.5, seg_w, seg_h))
-	x += seg_w * 5.0 + seg_gap * 4.0 + u * 1.2
+		seg.set_corner_radius_all(int(u * 0.4))
+		draw_style_box(seg, Rect2(float(i) * (each + gap), 0.0, each, u * SEG_UNITS))
 	var risk := float(_state.get("risk", -1.0))
-	var noted := String(_state.get("note", "")) != ""
-	var w := maxf(size.x - pad - x, 1.0)
-	var word_px := maxi(9, int(u * WORD_UNITS))
-	while word_px > 9 and font.get_string_size(risk_text(), HORIZONTAL_ALIGNMENT_LEFT, -1, word_px).x > w:
-		word_px -= 1
-	var word_color: Color = INK
-	if noted or risk == 0.0:
-		word_color = STEP_COLORS[0]
+	var tint := INK
+	if String(_state.get("note", "")) != "" or risk == 0.0:
+		tint = STEP_COLORS[0]
 	elif risk > 0.0:
-		word_color = STEP_COLORS[RerollOdds.risk_step(risk)]
-	var base := mid + float(word_px) * 0.36
-	draw_string(font, Vector2(x, base), risk_text(), HORIZONTAL_ALIGNMENT_LEFT, w, word_px, word_color)
+		tint = STEP_COLORS[RerollOdds.risk_step(risk)]
+	var px := maxi(9, int(u * WORD_UNITS))
+	var base := u * SEG_UNITS + float(px) * 1.35
+	draw_string(font, Vector2(0.0, base), RISK_CAPTION, HORIZONTAL_ALIGNMENT_LEFT, -1, px, MUTED)
+	draw_string(font, Vector2(size.x * 0.5, base), risk_text(), HORIZONTAL_ALIGNMENT_RIGHT, size.x * 0.5, px, tint)
 
 ## Was ein Neuwurf schlagen muß: die ranghöchste liegende Kombination (label) oder ihre Punkte, ohne Zahl;
 ## dahinter, was der nächste Fumble kostet.

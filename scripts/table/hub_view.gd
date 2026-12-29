@@ -38,31 +38,29 @@ const ENERGY_COLOR := Color("#cf9bff")  # das Violett der Energie, gedämpft: ü
 var money_label: Label
 ## Mit Schulden klein unter dem Geld: der Rahmen, ohne die Kopfzeile zu verschieben.
 var credit_label: Label
-## Energie-Börse („6 / 20 Energie“).
+## Energie-Börse („6 / 20“ hinter dem Blitz).
 var energy_label: Label
+## Einträge des Menüs: das Lexikon und, nur in Debug-Builds, die Test-Abkürzungen.
 var lexikon_button: Button
 
-## Die Heimseite: Etappe, Hauptzeile, vier Zahlen, Boss, drei Balken.
+## Die Heimseite: Hände, der Weg, eine Zeile.
 var home: StageHomeView
 var header: HBoxContainer
 var footer: HBoxContainer
-## Liegt ein Wurf, stehen Matrix und Fumble-Risiko auf dem Platz der Balken-Karten.
+## Liegt ein Wurf, steht das Fumble-Risiko auf dem Platz der späteren Akte, die Matrix erst unter dem Zeiger.
 var reroll_panel: RerollPanelView
 var reroll_risk: RerollPanelView
 ## Der BESTAND (Charms, Expansions) über der Seite, solange an der Theke danach gefragt ist.
 var loadout: LoadoutView
 var _loadout_wide := INF
-const MONEY_UNITS := 5.5
+const MONEY_UNITS := 6.0
 const ENERGY_UNITS := 4.4
-const ENERGY_TEXT := "%d / %d Energie"
-## Breite der Neuwurf-Matrix neben der Risiko-Leiste.
-const REROLL_SHARE := 0.58
+const ENERGY_TEXT := "%d / %d"
 
 ## Einstellungen-Knopf unten rechts auf der Home-Seite (blendet mit ihr aus).
 var settings_button: Button
 ## Aufklappbares Menü auf dem Display; öffnet nach OBEN über dem Knopf.
 var settings_menu: PanelContainer
-## Debug-Knopf samt eigenem Menü: alle Test-Abkürzungen der Entwicklung.
 var debug_button: Button
 var debug_menu: PanelContainer
 var _test_materials_button: Button
@@ -129,7 +127,7 @@ func layout() -> void:
 	home.set_anchors_preset(Control.PRESET_FULL_RECT)
 	content_root.add_child(home)
 
-	# Unter den Zählern: Geld und Energie, rechts daneben malt die Seite die Etappe.
+	# Oben links Geld und Energie, rechts daneben malt die Seite die Hände.
 	header = HBoxContainer.new()
 	header.name = "Header"
 	header.add_theme_constant_override("separation", int(u * 1.2))
@@ -149,6 +147,11 @@ func layout() -> void:
 	gap.custom_minimum_size.x = u * 2.0
 	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	header.add_child(gap)
+	var bolt := HubGlyph.new(HubGlyph.BOLT, ENERGY_COLOR)
+	bolt.name = "EnergyBolt"
+	bolt.custom_minimum_size = Vector2(u * 2.6, u * 4.0)
+	bolt.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	header.add_child(bolt)
 	energy_label = CasinoStyle.label(ENERGY_TEXT % [0, 0], u * ENERGY_UNITS, ENERGY_COLOR, HORIZONTAL_ALIGNMENT_LEFT)
 	energy_label.name = "EnergyLabel"
 	header.add_child(energy_label)
@@ -169,18 +172,16 @@ func layout() -> void:
 	loadout.unit_px = u
 	content_root.add_child(loadout)
 
-	# Fußzeile: kleine Stahl-Knöpfe.
+	# Fußzeile: nur das Menü, als Zeichen.
 	footer = HBoxContainer.new()
 	footer.name = "Footer"
-	footer.add_theme_constant_override("separation", int(u * 1.2))
 	content_root.add_child(footer)
-	lexikon_button = make_steel_button(footer, "LexikonButton", "Lexikon", HubGlyph.BOOK, u)
-	lexikon_button.pressed.connect(func() -> void: lexikon_requested.emit())
 	footer.add_child(_make_h_spacer())
-	debug_button = make_steel_button(footer, "DebugButton", "Debug", HubGlyph.TOOL, u)
-	debug_button.pressed.connect(_toggle_debug_menu)
-	debug_button.visible = OS.is_debug_build()  # im Export kein Debug-Knopf
-	settings_button = make_steel_button(footer, "SettingsButton", "Menü", HubGlyph.MENU, u)
+	settings_button = make_steel_button(footer, "SettingsButton", "", HubGlyph.MENU, u)
+	settings_button.tooltip_text = "Menü"
+	settings_button.custom_minimum_size = Vector2(u * 6.4, u * 5.4)
+	(settings_button.get_node("Glyph") as Control).offset_left = u * 1.6
+	(settings_button.get_node("Glyph") as Control).offset_right = u * 4.8
 	settings_button.pressed.connect(_toggle_settings_menu)
 
 	content_root.resized.connect(_layout_home)
@@ -266,12 +267,16 @@ func _make_popup(node_name: String, u: float) -> VBoxContainer:
 func _build_settings_menu(u: float) -> void:
 	var box := _make_popup("SettingsMenu", u)
 	settings_menu = box.get_parent()
+	lexikon_button = _make_menu_button(box, "Lexikon", CasinoStyle.BLUE, CasinoStyle.BLUE_DARK,
+		u, lexikon_requested.emit)
 	_make_menu_button(box, "Hauptmenü", CasinoStyle.PURPLE, CasinoStyle.PURPLE_DARK,
 		u, menu_requested.emit)
 	_make_menu_button(box, "Charm-Bibliothek", CasinoStyle.GREEN, CasinoStyle.GREEN_DARK,
 		u, library_requested.emit)
 	_make_menu_button(box, "Neues Spiel", CasinoStyle.RED, CasinoStyle.RED_DARK,
 		u, new_game_requested.emit)
+	debug_button = _make_menu_button(box, "Debug", CasinoStyle.GOLD, CasinoStyle.GOLD_DARK, u, _toggle_debug_menu)
+	debug_button.visible = OS.is_debug_build()
 
 ## Mehrfach-Klick-Einträge (keep_open) lassen das Menü offen.
 func _build_debug_menu(u: float) -> void:
@@ -323,10 +328,13 @@ func set_test_materials_label(text: String) -> void:
 
 func _toggle_settings_menu() -> void:
 	settings_pressed.emit()
+	if debug_menu != null and debug_menu.visible:
+		debug_menu.visible = false
+		return
 	_toggle_popup(settings_menu, settings_button, debug_menu)
 
 func _toggle_debug_menu() -> void:
-	_toggle_popup(debug_menu, debug_button, settings_menu)
+	_toggle_popup(debug_menu, settings_button, settings_menu)
 
 ## Es steht immer nur eines der beiden Menüs offen.
 func _toggle_popup(menu: Control, anchor_button: Button, other: Control) -> void:
@@ -605,7 +613,7 @@ func pulse_energy() -> void:
 # --- Die Heimseite -------------------------------------------------------------
 
 ## Zeigt den Bestand statt der Seite (leer = Seite); wide = so viel Breite sieht der Spieler gerade.
-## Geld, Energie und Etappe bleiben stehen.
+## Geld, Energie und Hände bleiben stehen.
 func set_loadout(data: Dictionary, wide := INF) -> void:
 	if not _built:
 		return
@@ -620,16 +628,22 @@ func loadout_area() -> Rect2:
 	rect.position += home.get_global_rect().position
 	return rect
 
-## Die Plätze der Zähler BASIS und MULT (TableScreen) in Display-Pixeln.
-func counter_rects() -> Array[Rect2]:
-	var rects := StageHomeView.layout(size)
-	return [Rect2(position + rects["base"].position, rects["base"].size), Rect2(position + rects["mult"].position, rects["mult"].size)]
+## Was der nächste Fumble kostet.
+func set_fumble(cost: String) -> void:
+	if _built:
+		home.fumble = cost
 
-## So sichtbar ist die Heimseite gerade: 0, solange eine andere Seite steht.
-func home_alpha() -> float:
-	return content_root.modulate.a if content_root != null and content_root.visible else 0.0
+## Der Zeiger in Display-Pixeln: über dem Boss oder dem Risiko zeigt die Seite die Einzelheiten.
+func point_at(pixel: Vector2) -> void:
+	if not _built:
+		return
+	var free := home.is_visible_in_tree() and not settings_menu.visible and not debug_menu.visible
+	var spot := home.spot_at(pixel - home.get_global_rect().position) if free else ""
+	if spot != home.spot:
+		home.spot = spot
+		_layout_home()
 
-## Die Neuwurf-Auskunft (RerollPanelView.set_state); leer = kein Wurf liegt, die Karten kehren zurück.
+## Die Neuwurf-Auskunft (RerollPanelView.set_state); leer = kein Wurf liegt.
 func set_reroll(state: Dictionary) -> void:
 	if not _built:
 		return
@@ -637,28 +651,24 @@ func set_reroll(state: Dictionary) -> void:
 	if live:
 		reroll_panel.set_state(state)
 		reroll_risk.set_state(state)
-	reroll_panel.visible = live
 	reroll_risk.visible = live
 	_layout_home()
 
 ## EIN Schreiber für alles, was auf der Seite liegt.
 func _layout_home() -> void:
-	var u := size.x / 100.0
 	var rects := StageHomeView.layout(content_root.size)
 	_place(header, rects["head"])
 	var foot: Rect2 = rects["foot"]
 	var high := footer.get_combined_minimum_size().y
 	_place(footer, Rect2(foot.position.x, foot.get_center().y - high * 0.5, foot.size.x, high))
-	var panel_rect: Rect2 = rects["panel"]
-	var split := panel_rect.size.x * REROLL_SHARE
-	_place(reroll_panel, Rect2(panel_rect.position, Vector2(split, panel_rect.size.y)))
-	_place(reroll_risk, Rect2(panel_rect.position.x + split + u, panel_rect.position.y, panel_rect.size.x - split - u,
-		u * RerollPanelView.RISK_UNITS))
+	_place(reroll_panel, rects["reroll"])
+	_place(reroll_risk, rects["risk"])
 	var stage: Rect2 = rects["stage"]
 	_place(loadout, Rect2(stage.position, Vector2(clampf(_loadout_wide, size.x * 0.35, stage.size.x), stage.size.y)))
 	var over := loadout.visible
 	home.veiled = over
-	home.cards_hidden = reroll_panel.visible
+	home.rolling = reroll_risk.visible
+	reroll_panel.visible = reroll_risk.visible and home.spot == StageHomeView.SPOT_RISK
 	for panel: CanvasItem in [reroll_panel, reroll_risk]:
 		panel.modulate.a = 0.0 if over else 1.0
 

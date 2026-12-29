@@ -1,5 +1,5 @@
 extends GutTest
-## Die Startseite des Hubs: Kopf, eine Zeile, ein Hinweis, vier Zahlen, der Boss, drei Balken-Karten.
+## Die Startseite des Hubs: Kopf, der Weg, eine Zeile; Einzelheiten erst unter dem Zeiger.
 
 const Drive := preload("res://test/stage_drive.gd")
 
@@ -14,9 +14,33 @@ func test_the_page_shows_the_stage_state() -> void:
 	var run := GameRun.new_run()
 	Drive.begin(run, 600, false)
 	hub.set_stage_state(run.stage_state())
-	assert_eq(hub.home.lines(), StageText.hub_lines(run.stage_state()))
-	assert_eq(hub.home.figures().size(), 4)
-	assert_eq(hub.home.cards().size(), Stage.BAR_COUNT)
+	assert_eq(hub.home.lines(), {}, "ohne Zeiger kein Satz")
+	assert_eq(hub.home.figures().size(), 3)
+
+## Boss und Risiko erklären sich erst unter dem Zeiger, die Matrix ebenso.
+func test_details_wait_for_the_pointer() -> void:
+	var hub := _hub()
+	var run := GameRun.new_run()
+	Drive.begin(run, 600, false)
+	hub.set_stage_state(run.stage_state())
+	hub.set_fumble("−1 Stück Beute")
+	await wait_frames(2)
+	var plan := StageHomeView.layout(hub.home.size)
+	var origin := hub.home.get_global_rect().position
+	hub.point_at(origin + (plan["boss"] as Rect2).get_center())
+	assert_eq(hub.home.lines(), StageText.peek_boss(run.stage_state()))
+	hub.point_at(origin + (plan["risk"] as Rect2).get_center())
+	assert_eq(hub.home.lines(), {}, "ohne Wurf gibt es kein Risiko")
+	hub.set_reroll({"dice": [], "risk": 0.45})
+	assert_false(hub.reroll_panel.visible)
+	hub.point_at(origin + (plan["risk"] as Rect2).get_center())
+	assert_true(hub.reroll_panel.visible)
+	assert_string_contains(hub.home.lines()["line"], "−1 Stück Beute")
+	hub.point_at(Vector2(-1, -1))
+	assert_false(hub.reroll_panel.visible)
+	hub.settings_button.pressed.emit()
+	hub.point_at(origin + (plan["boss"] as Rect2).get_center())
+	assert_eq(hub.home.spot, "", "unter dem offenen Menü schweigt die Seite")
 
 func test_the_preview_of_a_hovered_bar_moves_the_figures() -> void:
 	var hub := _hub()
@@ -24,63 +48,58 @@ func test_the_preview_of_a_hovered_bar_moves_the_figures() -> void:
 	Drive.begin(run, 600, false)
 	run.choose_block(0)
 	hub.set_stage_state(run.stage_state(), run.preview_assign(0, 700.0), 0)
-	assert_eq(hub.home.figures()[0].slice(0, 2), ["%d" % (StageText.stage_hands() - 1), "Hände danach"])
-	assert_eq(hub.home.figures()[2], ["+1", "Menge", StageText.TONE_GOOD])
+	assert_ne(hub.home.figures()[1], StageText.figures(run.stage_state())[1], "eine Hand weniger verlangt mehr von jeder")
 	assert_string_contains(hub.home.lines()["hint"], "100 Punkte verfallen")
 
-## Der längste Satz jeder Regel in jeder Stufe bleibt in seiner Zeile lesbar.
+## Die Kurzform jeder Regel in jeder Stufe paßt in ihre Zeile.
 func test_every_boss_rule_fits_its_line() -> void:
 	var hub := _hub()
 	var font := hub.home.get_theme_default_font()
 	var k := hub.home.size.x / StageHomeView.DRAW_WIDE
-	var room: float = StageHomeView.layout(hub.home.size)["boss"].size.x - 100.0 * k
+	var room: float = StageHomeView.layout(hub.home.size)["line"].size.x - 60.0 * k
 	for id in BarRule.ids():
 		for step in BarRule.step_count(id):
 			var rule := BarRule.make(id, step)
-			assert_lte(font.get_string_size(rule.text(), HORIZONTAL_ALIGNMENT_LEFT, -1, int(30.0 * k)).x, room, id)
+			assert_lte(font.get_string_size(StageText.rule_short({"id": rule.id, "value": rule.value()}), HORIZONTAL_ALIGNMENT_LEFT, -1, int(StageHomeView.LINE_FONT * k)).x, room, id)
 
 func test_the_header_carries_money_and_energy() -> void:
 	var hub := _hub()
 	hub.set_money(12)
 	assert_eq(hub.money_label.text, "$12")
 	hub.set_energy_display(3, 5)
-	assert_eq(hub.energy_label.text, "3 / 5 Energie")
+	assert_eq(hub.energy_label.text, "3 / 5")
 
 func test_the_parts_never_overlap_and_stay_inside() -> void:
 	var hub := _hub()
 	await wait_frames(2)
 	var area := Rect2(Vector2.ZERO, hub.home.size)
 	var plan := StageHomeView.layout(hub.home.size)
-	var rects: Array[Rect2] = [plan["base"], plan["mult"], plan["head"], plan["foot"], plan["boss"]]
-	rects.append_array(plan["figures"])
-	rects.append_array(plan["cards"])
+	var rects: Array[Rect2] = [plan["head"], plan["hands"], plan["path"], plan["line"], plan["risk"], plan["reroll"], plan["foot"]]
 	for i in rects.size():
 		assert_true(area.grow(0.5).encloses(rects[i]), "Teil %d liegt auf der Seite" % i)
 		for j in range(i + 1, rects.size()):
 			assert_false(rects[i].intersects(rects[j]), "%d überdeckt %d" % [i, j])
+	assert_true((plan["path"] as Rect2).grow(0.5).encloses(plan["boss"]))
+	assert_true((plan["stage"] as Rect2).encloses(plan["later"]))
+	assert_lte((plan["path"] as Rect2).end.y, StageHomeView.PIT_SIGHT * hub.home.size.x / StageHomeView.DRAW_WIDE, "von der Grube aus sichtbar")
+	for figure: Rect2 in plan["figures"]:
+		assert_false(figure.intersects(plan["risk"]))
 	assert_true(Rect2(Vector2.ZERO, hub.size).grow(0.5).encloses(
 		Rect2(hub.footer.global_position - hub.global_position, hub.footer.size)))
 
-func test_the_counters_belong_to_the_home_page() -> void:
+## In der Fußzeile steht nur das Menü; Lexikon und Debug sind seine Einträge.
+func test_the_footer_carries_only_the_menu() -> void:
 	var hub := _hub()
-	assert_eq(hub.home_alpha(), 1.0)
-	var page := Control.new()
-	page.visible = false
-	hub.attach_panel(page)
-	page.visible = true
-	assert_eq(hub.home_alpha(), 0.0)
-	page.visible = false
-	assert_eq(hub.home_alpha(), 1.0)
-	for rect in hub.counter_rects():
-		assert_true(Rect2(hub.position, hub.size).encloses(rect))
-
-func test_the_footer_carries_no_emoji() -> void:
-	var hub := _hub()
-	for button: Button in [hub.lexikon_button, hub.debug_button, hub.settings_button]:
-		for c in button.text:
-			assert_lt(c.unicode_at(0), 0x2000, "%s: nur Schrift" % button.name)
-		assert_not_null(button.get_node_or_null("Glyph"), "das Zeichen ist gezeichnet")
+	assert_eq(hub.footer.find_children("*", "Button", true, false), [hub.settings_button])
+	assert_not_null(hub.settings_button.get_node_or_null("Glyph"))
+	for button: Button in [hub.lexikon_button, hub.debug_button]:
+		assert_true(hub.settings_menu.is_ancestor_of(button))
+	watch_signals(hub)
+	hub.lexikon_button.pressed.emit()
+	assert_signal_emitted(hub, "lexikon_requested")
 
 func test_a_long_hint_breaks_near_its_middle() -> void:
 	assert_eq(StageHomeView.split_lines("eins zwei drei vier"), PackedStringArray(["eins zwei", "drei vier"]))
+	assert_eq(StageHomeView.split_lines("Der erste Satz geht so. Ein zweiter ist dann länger."),
+		PackedStringArray(["Der erste Satz geht so.", "Ein zweiter ist dann länger."]))
 	assert_eq(StageHomeView.split_lines("Wort"), PackedStringArray(["Wort"]))

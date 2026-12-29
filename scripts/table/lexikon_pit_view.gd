@@ -16,6 +16,11 @@ const DEPTH := 2.7
 ## Luft zwischen Spieler-Kante des freien Bands und der Grube.
 const FOOT_AIR := 0.6
 const RAIL_HEIGHT := 0.2
+## So weit läuft das Band an beiden Enden unter dem Tisch weiter; die Kante darüber ist LIP hoch.
+const RUNOUT := 3.6
+const LIP := 0.24
+## Der Schatten der Kante auf dem Band davor.
+const EDGE_SHADE := 1.5
 
 const DRAG_PX := 6.0
 const FRICTION := 3.4
@@ -37,6 +42,7 @@ const BUILD_SPEED := 40.0
 const GOLD := Color(0.86, 0.64, 0.24)
 const WALL := Color(0.075, 0.08, 0.135)
 const LIGHT := Color(0.08, 0.6, 0.8)
+const DARK := Color(0.004, 0.005, 0.01)
 
 enum Zone { NONE, BAND, RAIL }
 
@@ -93,7 +99,8 @@ func _ready() -> void:
 	_belt.name = "Koerper"
 	add_child(_belt)
 	band = LexikonBandView.new()
-	_band_port = _screen("Bandboden", pit_rect(), -DEPTH + 0.02, band)
+	band.lead = RUNOUT
+	_band_port = _screen("Bandboden", pit_rect().grow_individual(RUNOUT, 0.0, RUNOUT, 0.0), -DEPTH + 0.02, band)
 	rail = LexikonRailView.new()
 	_rail_port = _screen("Leiste", rail_rect(), RAIL_HEIGHT + 0.02, rail)
 	refresh()
@@ -103,14 +110,22 @@ func _build_tub() -> void:
 	var mid := pit.get_center()
 	var wall := _lit(WALL)
 	var gold := _metal(GOLD)
+	var run := pit.size.x + RUNOUT * 2.0
 	for s: float in [-1.0, 1.0]:
-		_box("WandZ", Vector3(pit.size.x, DEPTH, 0.1), Vector3(mid.x, -DEPTH * 0.5, mid.y + s * (pit.size.y * 0.5 + 0.05)), wall)
-		_box("WandX", Vector3(0.1, DEPTH, pit.size.y), Vector3(mid.x + s * (pit.size.x * 0.5 + 0.05), -DEPTH * 0.5, mid.y), wall)
-		_box("LichtZ", Vector3(pit.size.x, 0.05, 0.05), Vector3(mid.x, -0.35, mid.y + s * (pit.size.y * 0.5 - 0.03)), _lit(LIGHT))
+		_box("WandZ", Vector3(run, DEPTH, 0.1), Vector3(mid.x, -DEPTH * 0.5, mid.y + s * (pit.size.y * 0.5 + 0.05)), wall)
+		_box("LichtZ", Vector3(run, 0.05, 0.05), Vector3(mid.x, -0.35, mid.y + s * (pit.size.y * 0.5 - 0.03)), _lit(LIGHT))
 		_box("RahmenZ", Vector3(pit.size.x + RIM * 2.0, RIM_HEIGHT, RIM),
 			Vector3(mid.x, RIM_HEIGHT * 0.5, mid.y + s * (pit.size.y + RIM) * 0.5), gold)
-		_box("RahmenX", Vector3(RIM, RIM_HEIGHT, pit.size.y),
-			Vector3(mid.x + s * (pit.size.x + RIM) * 0.5, RIM_HEIGHT * 0.5, mid.y), gold)
+		# Die Enden sind offen: das Band taucht unter die Tischkante ins Dunkle.
+		_box("RahmenX", Vector3(RIM, RIM_HEIGHT + LIP, pit.size.y),
+			Vector3(mid.x + s * (pit.size.x + RIM) * 0.5, (RIM_HEIGHT - LIP) * 0.5, mid.y), gold)
+		_box("Ende", Vector3(0.1, DEPTH, pit.size.y), Vector3(mid.x + s * run * 0.5, -DEPTH * 0.5, mid.y), _lit(DARK))
+		var edge := mid.x + s * pit.size.x * 0.5
+		var gape := DEPTH - LIP
+		_shade("Schleier", Vector2(pit.size.y, gape), Vector3(edge + s * 0.02, -LIP - gape * 0.5, mid.y),
+			Basis(Vector3.BACK, Vector3.UP, Vector3.LEFT), PackedFloat32Array([1.0, 0.82, 0.4, 0.0]))
+		_shade("Kantenschatten", Vector2(pit.size.y, EDGE_SHADE), Vector3(edge - s * EDGE_SHADE * 0.5, -DEPTH + 0.03, mid.y),
+			Basis(Vector3.BACK, Vector3.RIGHT * s, Vector3.UP * s), PackedFloat32Array([0.75, 0.4, 0.12, 0.0]))
 	var side := rail_rect()
 	_box("Leistenbett", Vector3(side.size.x, RAIL_HEIGHT, side.size.y),
 		Vector3(side.get_center().x, RAIL_HEIGHT * 0.5, side.get_center().y), _lit(LexikonRailView.INK))
@@ -125,6 +140,31 @@ func _box(part: String, box_size: Vector3, pos: Vector3, material: Material) -> 
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(node)
 	node.position = pos
+
+## Ein Verlauf ins Dunkle: alphas von oben (lokal +Y) nach unten, gleich verteilt.
+func _shade(part: String, quad_size: Vector2, pos: Vector3, turn: Basis, alphas: PackedFloat32Array) -> void:
+	var ramp := Gradient.new()
+	ramp.offsets = PackedFloat32Array(range(alphas.size()).map(func(i: int) -> float: return i / float(alphas.size() - 1)))
+	ramp.colors = PackedColorArray(Array(alphas).map(func(a: float) -> Color: return Color(DARK, a)))
+	var look := GradientTexture2D.new()
+	look.gradient = ramp
+	look.width = 4
+	look.height = 128
+	look.fill_to = Vector2(0.0, 1.0)
+	var mesh := QuadMesh.new()
+	mesh.size = quad_size
+	var node := MeshInstance3D.new()
+	node.name = part
+	node.mesh = mesh
+	var m := _lit(Color.WHITE)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.albedo_texture = look
+	m.render_priority = 8  # über Glas und Schrift der Körper dahinter
+	node.material_override = m
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(node)
+	node.transform = Transform3D(turn, pos)
 
 static func _lit(color: Color) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -294,12 +334,12 @@ func snap_goal(v: float) -> float:
 
 # --- Körper -------------------------------------------------------------------------
 
-## Was im Fenster liegt, je eine Zeile davor und danach.
+## Was im Fenster und unter seinen Kanten liegt, je eine Zeile davor und danach.
 func _choose_bodies() -> void:
 	if rows.is_empty():
 		return
-	var span := Vector2i(maxi(LexikonBand.index_at(rows, _offset) - 1, 0),
-		mini(LexikonBand.index_at(rows, _offset + window_height()) + 1, rows.size() - 1))
+	var span := Vector2i(maxi(LexikonBand.index_at(rows, _offset - RUNOUT) - 1, 0),
+		mini(LexikonBand.index_at(rows, _offset + window_height() + RUNOUT) + 1, rows.size() - 1))
 	if span == _wanted_rows:
 		return
 	_wanted_rows = span

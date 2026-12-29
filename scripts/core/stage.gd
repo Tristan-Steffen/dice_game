@@ -102,11 +102,15 @@ func is_running() -> bool:
 ## Ungerundete Kosten je Balken und Durchgang, so weit sie schon gebraucht wurden.
 static var _costs: Array = [[COST_START], [COST_START], [COST_START]]
 
+## So viel mal teurer wird Balken i, wenn er nach so vielen vollen das nächste Mal voll ist.
+static func growth_of(i: int, runs: int) -> float:
+	return COST_FACTOR[i] + COST_STEP[i] * runs
+
 ## Kosten des Durchgangs, der auf so viele volle folgt.
 static func cost_of(i: int, runs: int) -> float:
 	var known: Array = _costs[i]
 	while known.size() <= runs:
-		known.append(float(known.back()) * (COST_FACTOR[i] + COST_STEP[i] * (known.size() - 1)))
+		known.append(float(known.back()) * growth_of(i, known.size() - 1))
 	return roundf(float(known[maxi(0, runs)]) / COST_ROUNDING) * COST_ROUNDING
 
 static func sections_of(i: int, runs: int) -> int:
