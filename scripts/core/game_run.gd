@@ -1228,7 +1228,7 @@ func press_cards(plan: Array, rng: RandomNumberGenerator = null, discharge := fa
 
 # --- Steckplätze: Module in den Kombinations-Reihen --------------------------
 
-## Steckplätze einer Reihe (ComboRows.SLOTS), alle von Anfang an offen.
+## Steckplätze einer Reihe (ComboRows.SLOTS_PER_ROW), alle von Anfang an offen.
 func socket_count(row: int) -> int:
 	return ComboRows.slots_of(row)
 

@@ -68,7 +68,7 @@ func test_only_kinds_with_room_lie_out() -> void:
 	for i in run.free_socket_count():
 		run.stash_part(ComboPart.amplifier_tube())  # ohne Stufen, also ohne Zwilling
 	for essence in Essence.tradeable():
-		run.pot.add_loot({"kind": PotPrize.ITEM_SOUL, "tier": 3, "pack": Pack.essence_card(essence.id)})
+		run.pot.add_loot({"kind": PotPrize.ITEM_SOUL, "tier": Pack.RARITY_LEGENDARY, "pack": Pack.essence_card(essence.id)})
 	for i in 40:
 		for kind: String in _kinds(StageRewards.roll_kinds(run, run.stage, _rng(i))):
 			assert_true(kind in [PotPrize.ITEM_STAMP, PotPrize.ITEM_MONEY], kind)
@@ -90,7 +90,7 @@ func test_announced_kinds_share_the_room() -> void:
 func test_the_ladder_matches_the_shown_odds() -> void:
 	var rng := _rng()
 	for filled in [0, 3]:
-		var hits := [0, 0, 0, 0]
+		var hits := [0, 0, 0, 0, 0]
 		for i in 8000:
 			hits[StageRewards.roll_tier(Stage.rise_at(filled), Pack.RARITY_COMMON, rng)] += 1
 		var odds := Stage.odds_at(filled)
@@ -111,8 +111,8 @@ func test_every_kind_gives_its_own_piece() -> void:
 	assert_eq(StageRewards.roll_pieces(run, run.stage, {}), [], "ein leerer Platz zahlt nichts")
 
 func test_a_missing_rarity_falls_to_the_next_lower_one() -> void:
-	assert_eq(StageRewards._tiers_from(Pack.RARITY_EPIC), [2, 1, 0, 3] as Array[int])
-	assert_eq(StageRewards._tiers_from(Pack.RARITY_COMMON), [0, 1, 2, 3] as Array[int])
+	assert_eq(StageRewards._tiers_from(Pack.RARITY_EPIC), [3, 2, 1, 0, 4] as Array[int])
+	assert_eq(StageRewards._tiers_from(Pack.RARITY_COMMON), [0, 1, 2, 3, 4] as Array[int])
 	for space: int in [2, 1]:
 		run.energy = run.energy_cap() - space
 		# p so klein, daß jede Treppe steht: groß heißt selten, auch wenn der Platz knapp ist.

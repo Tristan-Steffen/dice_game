@@ -4,8 +4,8 @@ class_name EssenceVial
 
 const TUBE := preload("res://assets/shaders/essence_tube.gdshader")
 ## Fluß und Unruhe je Essence.Rarity (die Stufen des Kantenrahmens).
-const SPEEDS := [0.3, 0.45, 0.65, 0.95]
-const UNREST := [0.1, 0.35, 0.6, 1.0]
+const SPEEDS := [0.3, 0.37, 0.45, 0.65, 0.95]
+const UNREST := [0.1, 0.22, 0.35, 0.6, 1.0]
 const INK_DARK := Color(0.012, 0.012, 0.018)
 const EMPTY_METAL := Color(0.13, 0.14, 0.17)
 ## Rohr längs +X (Riegel) bzw. längs +Z (liegende Ampulle), der Anfang der Füllung bei -Y.

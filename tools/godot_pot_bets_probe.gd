@@ -45,14 +45,14 @@ func _go() -> void:
 	var screen := game.get("table_screen") as TableScreen
 	var panel := screen.side_bet_window
 	run.pot.gems = Pot.split(420)
-	run.pot.add_loot({"kind": PotPrize.ITEM_STAMP, "tier": 1, "pack": Pack.material_pack(null, 1)})
+	run.pot.add_loot({"kind": PotPrize.ITEM_STAMP, "tier": Pack.RARITY_RARE, "pack": Pack.material_pack(null, Pack.RARITY_RARE)})
 	run.pot.add_loot(PotPrize.money_piece(1))
 	game.call("_pot_hard")
 	game.call("_open_side_bet_betting")
 	var gem := _bet("big_hand")
 	gem.stake_gem(Pack.RARITY_COMMON)
 	gem.prize = PotPrize.money_piece(1)
-	gem.prize_tier = 1
+	gem.prize_tier = Pack.RARITY_RARE
 	var piece := _bet("chain_reaction")
 	piece.stake_loot(run.pot.loot[0])
 	piece.prize = PotPrize.powerbank_piece()
@@ -105,14 +105,14 @@ func _go() -> void:
 	(game.get("bet_sockets")[0] as BetSocketBody).seat({}, true)
 	var charm := _bet("full_house")
 	charm.stake_gem(Pack.RARITY_COMMON)
-	charm.prize = {"kind": PotPrize.ITEM_CHARM, "tier": 3, "charm": Charm.chimney_sweep()}
-	charm.prize_tier = 3
+	charm.prize = {"kind": PotPrize.ITEM_CHARM, "tier": Pack.RARITY_LEGENDARY, "charm": Charm.chimney_sweep()}
+	charm.prize_tier = Pack.RARITY_LEGENDARY
 	var soul := _bet("small_fry")
 	soul.stake_gem(Pack.RARITY_COMMON)
 	soul.prize = PotPrize.energy_piece(3)
 	var part := _bet("two_pair")
 	part.stake_gem(Pack.RARITY_COMMON)
-	part.prize = {"kind": PotPrize.ITEM_PART, "tier": 1, "part": ComboPart.all()[0]}
+	part.prize = {"kind": PotPrize.ITEM_PART, "tier": Pack.RARITY_UNCOMMON, "part": ComboPart.all()[0]}
 	run.pot.gems = Pot.split(5000)
 	run.active_side_bets.clear()
 	panel.open_betting([charm, soul, part] as Array[SideBet])

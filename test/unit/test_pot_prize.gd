@@ -55,7 +55,7 @@ func test_a_locked_kind_drops_out() -> void:
 	for i in run.free_socket_count():
 		run.stash_part(ComboPart.amplifier_tube())  # ohne Stufen, also ohne Zwilling
 	for essence in Essence.tradeable():
-		run.pot.add_loot({"kind": PotPrize.ITEM_SOUL, "tier": 3, "pack": Pack.essence_card(essence.id)})
+		run.pot.add_loot({"kind": PotPrize.ITEM_SOUL, "tier": Pack.RARITY_LEGENDARY, "pack": Pack.essence_card(essence.id)})
 	run.energy = run.energy_cap()
 	var room := PotPrize.room_of(run)
 	for kind: String in StageRewards.KIND_WEIGHTS:
@@ -66,8 +66,8 @@ func test_a_locked_kind_drops_out() -> void:
 func test_lying_loot_takes_its_place() -> void:
 	var before := PotPrize.room_of(run)
 	run.pot.add_loot({"kind": PotPrize.ITEM_CHARM, "tier": 0, "charm": Charm.high_flyer()})
-	run.pot.add_loot({"kind": PotPrize.ITEM_PART, "tier": 3, "part": ComboPart.coupling()})
-	run.energy = run.energy_cap() - 3
+	run.pot.add_loot({"kind": PotPrize.ITEM_PART, "tier": Pack.RARITY_LEGENDARY, "part": ComboPart.coupling()})
+	run.energy = run.energy_cap() - 4
 	run.pot.add_loot(PotPrize.energy_piece(Pack.RARITY_RARE))
 	var room := PotPrize.room_of(run)
 	assert_eq(before["projectors"] - room["projectors"], 1)
@@ -86,7 +86,7 @@ func test_a_full_board_only_yields_twins_and_each_once() -> void:
 	var rng := _rng(3)
 	var got := 0
 	for i in 60:
-		var item := StageRewards.roll_piece(run, Pack.RARITY_RARE, rng, room)
+		var item := StageRewards.roll_piece(run, Pack.RARITY_UNCOMMON, rng, room)
 		if String(item["kind"]) == PotPrize.ITEM_PART:
 			got += 1
 			assert_eq((item["part"] as ComboPart).id, ComboPart.RELAY)

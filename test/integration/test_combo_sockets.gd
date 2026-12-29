@@ -57,8 +57,6 @@ func test_every_row_shows_its_slots() -> void:
 		for slot in view.socket_count():
 			assert_null(view.socket_part(slot))
 			assert_null(view.slot_body(slot), "leer: der freie Platz")
-		assert_eq(view.find_child("Blende", true, false) == null, ComboRows.slots_of(row) == ComboRows.SLOTS.max(),
-			"die Blende schließt, was an Plätzen fehlt")
 
 func test_the_row_shows_the_instance_of_the_run() -> void:
 	var view := _view()
@@ -132,7 +130,7 @@ func test_the_pick_bodies_name_line_and_slot() -> void:
 				slots += 1
 				assert_eq(pick["key"], "", "ein Platz nennt keine Kombination")
 		assert_eq(lines, ComboRows.keys_of(row), "je Zeile ihre Kombination")
-	assert_eq(slots, 14)
+	assert_eq(slots, 20)
 	assert_eq(ComboRowView.pick_of(null), {})
 
 func test_a_ray_finds_every_line_and_every_slot() -> void:

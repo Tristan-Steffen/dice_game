@@ -41,8 +41,9 @@ const ESSENCE_CHANCE := 0.75
 ## Gewichte innerhalb der Träger - Handelsgase sind Flaschenware, Phänomene die
 ## Ausnahme.
 const ESSENCE_RARITY_WEIGHTS := {
-	Essence.Rarity.COMMON: 70,
-	Essence.Rarity.RARE: 20,
+	Essence.Rarity.COMMON: 50,
+	Essence.Rarity.UNCOMMON: 25,
+	Essence.Rarity.RARE: 15,
 	Essence.Rarity.EPIC: 8,
 	Essence.Rarity.LEGENDARY: 2,
 }

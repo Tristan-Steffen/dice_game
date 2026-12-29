@@ -9,7 +9,8 @@ extends Resource
 ## Licht, das sich eigentlich nicht abfüllen lässt; dass es trotzdem jemand
 ## getan hat, ist der Grund für Rarität und Schwarzmarkt.
 
-enum Rarity { COMMON, RARE, EPIC, LEGENDARY }
+## Dieselbe Reihenfolge wie Pack.RARITY_*.
+enum Rarity { COMMON, UNCOMMON, RARE, EPIC, LEGENDARY }
 
 # --- Handelsgase (häufig) ---
 const HELIUM := "helium"
@@ -111,7 +112,7 @@ static func neon() -> Essence:
 static func argon() -> Essence:
 	return _make(ARGON, "Argon",
 		"+1 Auslösung.",
-		"+1 Auslösung", Rarity.COMMON, Color(0.62, 0.6, 0.95))
+		"+1 Auslösung", Rarity.UNCOMMON, Color(0.62, 0.6, 0.95))
 
 static func krypton() -> Essence:
 	return _make(KRYPTON, "Krypton",
@@ -121,7 +122,7 @@ static func krypton() -> Essence:
 static func xenon() -> Essence:
 	return _make(XENON, "Xenon",
 		"Jede Auslösung: Krit ×1,5.",
-		"kritet ×1,5", Rarity.COMMON, Color(0.8, 0.9, 1.0))
+		"kritet ×1,5", Rarity.UNCOMMON, Color(0.8, 0.9, 1.0))
 
 static func nitrogen() -> Essence:
 	return _make(NITROGEN, "Stickstoff",
@@ -131,17 +132,17 @@ static func nitrogen() -> Essence:
 static func oxygen() -> Essence:
 	return _make(OXYGEN, "Sauerstoff",
 		"Nächster Würfel: +1 Auslösung.",
-		"nächster Würfel +1 Auslösung", Rarity.COMMON, Color(0.45, 0.75, 1.0))
+		"nächster Würfel +1 Auslösung", Rarity.UNCOMMON, Color(0.45, 0.75, 1.0))
 
 static func hydrogen() -> Essence:
 	return _make(HYDROGEN, "Wasserstoff",
 		"Augenzahl ×2.",
-		"gezeigter Wert ×2", Rarity.COMMON, Color(1.0, 0.45, 0.6))
+		"gezeigter Wert ×2", Rarity.UNCOMMON, Color(1.0, 0.45, 0.6))
 
 static func sodium_vapor() -> Essence:
 	return _make(SODIUM_VAPOR, "Natriumdampf",
 		"+$3 je Mitwürfel.",
-		"+$3 je Mitwürfel", Rarity.COMMON, Color(1.0, 0.65, 0.25))
+		"+$3 je Mitwürfel", Rarity.UNCOMMON, Color(1.0, 0.65, 0.25))
 
 static func firedamp() -> Essence:
 	return _make(FIREDAMP, "Grubengas",
@@ -364,6 +365,8 @@ static func rarity_name(value: Rarity) -> String:
 	match value:
 		Rarity.COMMON:
 			return "gewöhnlich"
+		Rarity.UNCOMMON:
+			return "ungewöhnlich"
 		Rarity.RARE:
 			return "selten"
 		Rarity.EPIC:

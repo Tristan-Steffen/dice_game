@@ -7,7 +7,7 @@ extends SceneTree
 
 const OUT := "E:/Generated Images/Fumble/paket_waren_2026-12-21/"
 const SHELVES := [["zahlen", "material", "seelen", "module"], ["zahlen", "sonder", "seelen", "module"]]
-const RARITIES := [[0, 1, 2, 3], [3, 2, 1, 0]]
+const RARITIES := [[0, 1, 2, 3], [4, 3, 1, 1]]
 
 var game: Node
 var frame := 0
@@ -25,12 +25,12 @@ func _initialize() -> void:
 func _build_sheet() -> void:
 	var at := Vector3(0, 120, 0)
 	StationParts.box(game, "Boden", Vector3(60, 0.2, 80), at - Vector3.UP * 0.1, StationParts.lit(Color(0.02, 0.022, 0.03)))
-	for row in 4:
+	for row in Pack.RARITIES.size():
 		for i in PackGoodsBody.KINDS.size():
 			var body := PackGoodsBody.new()
 			game.add_child(body)
 			body.setup(PackGoodsBody.KINDS[i], row)
-			body.global_position = at + Vector3((1.5 - row) * 5.3, 0, (i - 2.0) * 6.2)
+			body.global_position = at + Vector3((2.0 - row) * 5.3, 0, (i - 2.0) * 6.2)
 	sheet = SubViewport.new()
 	sheet.size = Vector2i(1500, 1000)
 	sheet.world_3d = root.world_3d

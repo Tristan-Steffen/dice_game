@@ -320,3 +320,17 @@ func test_an_option_is_found_under_its_bay() -> void:
 		assert_eq(view.option_at_px(view.global_position + view.bay_rect(i).get_center()), i)
 	assert_eq(view.option_at_px(view.global_position + Vector2(1, view.size.y - 1)), -1,
 		"im Rahmen liegt keine Option")
+
+func test_the_longest_heading_fits_its_plate() -> void:
+	for sort: String in [CardPack.SORT_NUMBER, CardPack.SORT_MATERIAL, CardPack.SORT_SOUL]:
+		var run := GameRun.new_run()
+		run.money = 999
+		var view := PackChoiceView.new()
+		add_child_autofree(view)
+		view.size = PAGE.size
+		view.open(run.purchase_card_pack(CardPack.make(sort, Pack.RARITY_UNCOMMON), 1), CELL, 1, 5, true)
+		for plate: Label in view._plates.values():
+			var used := plate.get_theme_font("font").get_string_size(plate.text, HORIZONTAL_ALIGNMENT_LEFT, -1,
+				plate.get_theme_font_size("font_size")).x
+			assert_gt(used, 0.0)
+			assert_lte(used, plate.size.x, plate.text)

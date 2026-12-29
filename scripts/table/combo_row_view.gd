@@ -1,13 +1,12 @@
 class_name ComboRowView
 extends Node3D
 ## Eine REIHE der Kombinationen als Gerät: links die Anzeige mit drei Zeilen (Name, Punkte, Mult),
-## daneben die Steckplätze - in jeder Reihe ab derselben Kante -, rechts schließt eine Blende mit
-## Lüftungsschlitzen ab. Je ZEILE liegen Gold der liegenden Kombination, Rampenlicht, AUS, Ansage und
+## daneben die Steckplätze, in jeder Reihe ab derselben Kante. Je ZEILE liegen Gold der liegenden Kombination, Rampenlicht, AUS, Ansage und
 ## Klick, je PLATZ Zeiger, Einbau-Ruf und Blitz. Die Zahlen kommen allein aus ComboCellView.
 ## Lokal: x = Bild-rechts, z = Bild-unten, Ursprung = Mitte der Reihe auf dem Tisch.
 
 const LINES := ComboRows.KEYS_PER_ROW
-## Teilung der Plätze (Welt); die Anzeige endet dort, wo der längste Satz Plätze beginnt.
+## Teilung der Plätze (Welt); die Anzeige endet dort, wo die Plätze beginnen.
 const PITCH := 2.3
 const RACK_PAD := 0.08
 const END_PAD := 0.12
@@ -16,7 +15,6 @@ const ROW_GAP := 0.42
 ## Deckelhöhe der Anzeige und des flachen Trägers unter den Plätzen.
 const TOP := 1.28
 const RACK_TOP := 0.42
-const COVER_TOP := 1.2
 ## So weit stehen die Kontakte links über das Gehäuse hinaus.
 const PIN_OUT := 0.31
 
@@ -128,7 +126,7 @@ static func line_pitch(depth: float) -> float:
 
 ## x der Naht zwischen Anzeige und Plätzen in einer Reihe der Länge length.
 static func seam_of(length: float) -> float:
-	return length * 0.5 - END_PAD - PITCH * float(ComboRows.SLOTS.max())
+	return length * 0.5 - END_PAD - PITCH * float(ComboRows.SLOTS_PER_ROW)
 
 func setup(p_row: int, length: float, depth: float) -> void:
 	row = p_row
@@ -136,7 +134,6 @@ func setup(p_row: int, length: float, depth: float) -> void:
 	_depth = depth
 	_keys = ComboRows.keys_of(row)
 	_build_case()
-	_build_cover()
 	for line in _keys.size():
 		_build_line(line)
 	for slot in ComboRows.slots_of(row):
@@ -168,24 +165,6 @@ func _build_case() -> void:
 	for line in LINES:
 		_put("Kontakt%d" % line, _box(Vector3(0.34, 0.14, 0.26)),
 			Vector3(left - PIN_OUT + 0.17, 0.45, line_z(line, _depth)), _metal())
-
-## Was die Reihe weniger an Plätzen hat, schließt eine geschraubte Blende.
-func _build_cover() -> void:
-	var slots := ComboRows.slots_of(row)
-	if slots >= int(ComboRows.SLOTS.max()):
-		return
-	var left := seam_x() + RACK_PAD + PITCH * float(slots) + 0.12
-	var width := _length * 0.5 - left - 0.1
-	var mid := left + width * 0.5
-	_put("Blende", ComboPartBody.slab_mesh(Vector3(width, COVER_TOP, _depth - 0.44), 0.16, 0.08), Vector3(mid, 0, 0), _epoxy())
-	var vents := int(width / 0.42) - 1
-	for i in vents:
-		_put("Schlitz%d" % i, _box(Vector3(0.14, 0.02, _depth * 0.42)),
-			Vector3(mid + (float(i) - float(vents - 1) * 0.5) * 0.42, COVER_TOP + 0.01, 0), _vent())
-	for sx: float in [-1.0, 1.0]:
-		for sz: float in [-1.0, 1.0]:
-			_put("Schraube", ComboPartBody.slab_mesh(Vector3(0.18, 0.05, 0.18), 0.08, 0.01),
-				Vector3(mid + sx * (width * 0.5 - 0.24), COVER_TOP - 0.01, sz * (_depth * 0.5 - 0.46)), _metal())
 
 func _put(part_name: String, mesh: Mesh, at: Vector3, material: Material, host: Node3D = self) -> MeshInstance3D:
 	var node := MeshInstance3D.new()

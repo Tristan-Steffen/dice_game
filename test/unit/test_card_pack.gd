@@ -84,10 +84,10 @@ func test_the_special_rarity_table_matches_the_cards() -> void:
 
 func test_prices_are_the_table() -> void:
 	var expected := {
-		CardPack.SORT_NUMBER: [6, 12, 20, 34],
-		CardPack.SORT_MATERIAL: [8, 15, 24, 38],
-		CardPack.SORT_SPECIAL: [18, 18, 25, 34],
-		CardPack.SORT_SOUL: [20, 32, 50, 76],
+		CardPack.SORT_NUMBER: [6, 9, 12, 20, 34],
+		CardPack.SORT_MATERIAL: [8, 11, 15, 24, 38],
+		CardPack.SORT_SPECIAL: [18, 18, 18, 25, 34],
+		CardPack.SORT_SOUL: [20, 26, 32, 50, 76],
 	}
 	for pack_sort: String in expected:
 		for rarity in Pack.RARITIES:
@@ -117,7 +117,7 @@ func test_the_shelf_gets_rarer_with_the_tier() -> void:
 		assert_eq(low, CardPack.SHOP_WEIGHTS[pack_sort])
 		for i in low.size():
 			assert_gte(float(high[i]), 0.0)
-		assert_gte(float(high[3]), float(low[3]), pack_sort)
+		assert_gte(float(high[Pack.RARITY_LEGENDARY]), float(low[Pack.RARITY_LEGENDARY]), pack_sort)
 		for seed_value in 40:
 			var pack := CardPack.roll_shop(pack_sort, 1, _rng(seed_value))
 			assert_eq(pack.sort, pack_sort)

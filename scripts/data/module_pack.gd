@@ -5,16 +5,17 @@ extends Resource
 
 ## Die Stufe IST eine Seltenheit (Pack.RARITY_*); legendäre Module gibt es nur im Schwarzmarkt.
 const GRADE_COMMON := Pack.RARITY_COMMON
+const GRADE_UNCOMMON := Pack.RARITY_UNCOMMON
 const GRADE_RARE := Pack.RARITY_RARE
 const GRADE_EPIC := Pack.RARITY_EPIC
-const GRADES := [GRADE_COMMON, GRADE_RARE, GRADE_EPIC]
+const GRADES := [GRADE_COMMON, GRADE_UNCOMMON, GRADE_RARE, GRADE_EPIC]
 ## Preis je Stufe. Ungemessen.
-const PRICES := [10, 14, 19]
+const PRICES := [10, 12, 14, 19]
 
 ## Laden: Gewichte der Stufen und ihre Verschiebung je Laden-Stufe, gerechnet nach dem besten
 ## Modul der alten Pakete.
-const SHOP_GRADE_WEIGHTS := [17, 64, 19]
-const SHOP_GRADE_SHIFT := [-1, -1, 2]
+const SHOP_GRADE_WEIGHTS := [12, 30, 39, 19]
+const SHOP_GRADE_SHIFT := [-1, -1, 0, 2]
 
 @export var grade: int = GRADE_COMMON
 

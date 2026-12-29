@@ -51,7 +51,7 @@ Alles, was im `SubViewport` des Tisches gemalt wird oder dort Rechtecke und Klic
 - Tests `test/integration/test_stage_bars_view.gd`, `test_score_orbs`, `test_bank_discharge`.
 
 ## Die Chancentafel (`RarityOddsView`)
-- Ein Aufdruck auf dem Deck rechts der Grube (`TableScreen.place_odds_window`, steht in `deck_furniture`), kein Kasten, keine Klicks: vier Kupferbögen wie auf dem Filz, von LEGENDÄR bis GEWÖHNLICH in ihrer Farbe mit Prozent und einem Leiterzug dieser Länge, darunter „27 % AUFSTIEG JE STÜCK“. Gemalt im Entwurfsmaß `BASE`, skaliert als Ganzes; unter zehn Prozent mit einer Stelle hinter dem Komma.
+- Ein Aufdruck auf dem Deck rechts der Grube (`TableScreen.place_odds_window`, steht in `deck_furniture`), kein Kasten, keine Klicks: fünf Kupferbögen wie auf dem Filz, von LEGENDÄR bis GEWÖHNLICH in ihrer Farbe mit Prozent und einem Leiterzug dieser Länge, darunter „32 % AUFSTIEG JE STÜCK“. Gemalt im Entwurfsmaß `BASE`, skaliert als Ganzes; unter zehn Prozent mit einer Stelle hinter dem Komma.
 - `seat(odds, rise, preview, hard)` ist der EINE Schreiber (je Bild aus `scene_root._sync_odds`): neue Anteile zählen hoch, Besseres grün. `preview` steht, solange eine Hand liegt und der Zeiger auf dem rechten Balken ist. `flash(tier)` blitzt die Zeile eines gefallenen Stücks, `settle_hard` springt.
 - Die Auskunft über ein liegendes Stück deckt die Tafel, solange der Zeiger auf ihm steht (`_show_pit_info(…, true)`): in der Grube läge sie auf der Beute. Test `test/integration/test_rarity_odds_view.gd`.
 

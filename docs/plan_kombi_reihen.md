@@ -98,7 +98,7 @@ Vierzehn Plätze sind bald voll, darum zählt ein möglicher Verschmelzungs-Part
 ## C. Umsetzung
 
 ### Welle 1: Kern (`data/`, `core/`)
-- `ComboRows` (neu, `core/`, rein): `ROWS := 4`, `SLOTS := [5, 4, 3, 2]`, `row_of(key)` = Index in `HAND_PRIORITY` / 3, `keys_of(row)`.
+- `ComboRows` (neu, `core/`, rein): `ROWS := 4`, `SLOTS_PER_ROW := 5` (seit 2026-12-29, vorher 5, 4, 3, 2 je Seltenheit), `row_of(key)` = Index in `HAND_PRIORITY` / 3, `keys_of(row)`.
 - `ComboPart`: `level`, `MAX_LEVEL := 3`, `has_levels()`, `merges_with(other)`, `merged(other)`; Texte aus der Stufe statt fest.
   `CLUSTER_COLUMNS` und die Nachbar-Suche (`right_of`, `below_of`) fallen.
 - `ComboPartEffects`: Werte je Stufe als Tabellen. `chip(combo_parts, key)` löst auf die Reihe auf, dann bleiben die Aufrufer

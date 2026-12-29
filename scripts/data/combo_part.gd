@@ -29,13 +29,14 @@ const PHASE_CRIT := "krit"
 const PHASE_ECONOMY := "oekonomie"
 
 const RARITY_COMMON := "common"
+const RARITY_UNCOMMON := "uncommon"
 const RARITY_RARE := "rare"
 const RARITY_EPIC := "epic"
 const RARITY_LEGENDARY := "legendary"
 
 const RARITIES := {
-	RELAY: RARITY_RARE,
-	OUTPUT_STAGE: RARITY_RARE,
+	RELAY: RARITY_UNCOMMON,
+	OUTPUT_STAGE: RARITY_UNCOMMON,
 	SOLDER_JOINT: RARITY_COMMON,
 	SERIES_RESISTOR: RARITY_COMMON,
 	AMPLIFIER_TUBE: RARITY_EPIC,
@@ -54,6 +55,7 @@ const RARITIES := {
 
 const RARITY_WEIGHTS := {
 	RARITY_COMMON: 1.0,
+	RARITY_UNCOMMON: 0.65,
 	RARITY_RARE: 0.45,
 	RARITY_EPIC: 0.2,
 	RARITY_LEGENDARY: 0.08,
@@ -61,6 +63,7 @@ const RARITY_WEIGHTS := {
 
 const RARITY_NAMES := {
 	RARITY_COMMON: "gewöhnlich",
+	RARITY_UNCOMMON: "ungewöhnlich",
 	RARITY_RARE: "selten",
 	RARITY_EPIC: "episch",
 	RARITY_LEGENDARY: "legendär",
@@ -68,6 +71,7 @@ const RARITY_NAMES := {
 
 const RARITY_COLORS := {
 	RARITY_COMMON: Color(0.85, 0.9, 1.0),
+	RARITY_UNCOMMON: Color(0.3, 1.0, 0.5),
 	RARITY_RARE: Color(0.25, 0.55, 1.0),
 	RARITY_EPIC: Color(0.75, 0.35, 1.0),
 	RARITY_LEGENDARY: Color(1.0, 0.75, 0.2),
@@ -227,10 +231,10 @@ func with_dative() -> String:
 # --- Katalog ---
 
 static func relay() -> ComboPart:
-	return _make(RELAY, "Relais", "", PHASE_DIE, 10)
+	return _make(RELAY, "Relais", "", PHASE_DIE, 8)
 
 static func output_stage() -> ComboPart:
-	return _make(OUTPUT_STAGE, "Endstufe", "", PHASE_DIE, 10)
+	return _make(OUTPUT_STAGE, "Endstufe", "", PHASE_DIE, 8)
 
 static func solder_joint() -> ComboPart:
 	return _make(SOLDER_JOINT, "Lötpunkt", "", PHASE_DIE, 6)

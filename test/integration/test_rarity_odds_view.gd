@@ -14,8 +14,8 @@ func _seat(view: RarityOddsView, fulls: int, preview := -1, hard := false) -> vo
 func test_the_start_reads_down_to_the_legendary_percent() -> void:
 	var view := _view()
 	_seat(view, 0, -1, true)
-	assert_eq(range(4).map(view.shown_text), ["1 %", "3,6 %", "17 %", "78 %"])
-	assert_eq(view.rise_text(), "22 % AUFSTIEG JE STÜCK")
+	assert_eq(range(5).map(view.shown_text), ["1 %", "2,2 %", "6,8 %", "22 %", "68 %"])
+	assert_eq(view.rise_text(), "32 % AUFSTIEG JE STÜCK")
 	assert_eq(view.mouse_filter, Control.MOUSE_FILTER_IGNORE)
 
 func test_the_shares_fill_the_hundred() -> void:
@@ -30,8 +30,8 @@ func test_new_odds_count_up_in_green() -> void:
 	_seat(view, 0, -1, true)
 	_seat(view, 2)
 	assert_true(view.is_better(0), "legendär steigt")
-	assert_false(view.is_better(3), "weniger Gewöhnliches ist keine grüne Zahl")
-	assert_true(view.is_better(4), "der Aufstieg steigt")
+	assert_false(view.is_better(4), "weniger Gewöhnliches ist keine grüne Zahl")
+	assert_true(view.is_better(5), "der Aufstieg steigt")
 	view.tick(RarityOddsView.COUNT_TIME * 0.3)
 	var mid := view.values()[2]
 	assert_gt(mid, float(Stage.odds_at(0)[Pack.RARITY_RARE]))
@@ -63,7 +63,7 @@ func test_a_fallen_piece_flashes_its_row() -> void:
 	assert_false(view.flashing(1))
 
 func test_every_row_fits_its_line() -> void:
-	for row in 4:
+	for row in RarityOddsView.TIERS.size():
 		var name := Pack.rarity_name(RarityOddsView.TIERS[row]).to_upper()
 		var used := RarityOddsView.text_width(name, RarityOddsView.ROW_PX, RarityOddsView.NAME_TRACK) \
 			+ RarityOddsView.text_width("99,9 %", RarityOddsView.ROW_PX, RarityOddsView.SHARE_TRACK)

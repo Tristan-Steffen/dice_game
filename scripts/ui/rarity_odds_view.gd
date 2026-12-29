@@ -8,16 +8,17 @@ const RULE := "SELTENHEIT"
 const RISE_WORD := "AUFSTIEG JE STÜCK"
 const FONT := preload("res://assets/fonts/BarlowCondensed-Bold.ttf")
 ## Von oben nach unten.
-const TIERS: Array[int] = [Pack.RARITY_LEGENDARY, Pack.RARITY_EPIC, Pack.RARITY_RARE, Pack.RARITY_COMMON]
+const TIERS: Array[int] = [Pack.RARITY_LEGENDARY, Pack.RARITY_EPIC, Pack.RARITY_RARE,
+	Pack.RARITY_UNCOMMON, Pack.RARITY_COMMON]
 ## Entwurfsmaß; die Tafel skaliert als Ganzes in ihr Rechteck.
 const BASE := Vector2(412.0, 442.0)
 const RADIUS := 560.0
 const RULE_PX := 36
 const RULE_BASE := 36.0
 const RULE_TRACK := 5.0
-const ROW_PX := 46
-const ROW_BASE := 100.0
-const ROW_STEP := 82.0
+const ROW_PX := 42
+const ROW_BASE := 94.0
+const ROW_STEP := 66.0
 const NAME_X := 14.0
 const NAME_TRACK := 1.0
 const SHARE_END := BASE.x - 14.0
@@ -44,9 +45,9 @@ var _shown: Array[float] = []
 var _from: Array[float] = []
 ## Der Stand nach der liegenden Hand am rechten Balken; leer = keine Vorschau.
 var _preview: Array[float] = []
-var _better: Array[bool] = [false, false, false, false, false]
+var _better: Array[bool] = []
 var _count_t0 := -100.0
-var _flash: Array[float] = [-100.0, -100.0, -100.0, -100.0]
+var _flash: Array[float] = []
 var _clock := 0.0
 var _scale := 1.0
 var _origin := Vector2.ZERO
@@ -57,6 +58,9 @@ func _init() -> void:
 	set_process(false)
 	_target = values_of(Stage.odds_at(0), Stage.rise_at(0))
 	_shown = _target.duplicate()
+	_better.resize(TIERS.size() + 1)
+	_flash.resize(TIERS.size())
+	_flash.fill(-100.0)
 
 ## Der EINE Schreiber: odds {Seltenheit: Anteil} und rise wie in GameRun.stage_state(); preview {odds, rise} ist der
 ## Stand nach der liegenden Hand ({} = keiner). Neue Anteile zählen hoch.

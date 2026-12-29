@@ -410,12 +410,13 @@ func _has_pointer() -> bool:
 	return false
 
 ## --- Die KARTEN-Stempel ---------------------------------------------------------
-## Material je Seltenheit (Pack.RARITY_*): die Varianten [Klasse, Stufe].
+## Material je Seltenheit (Pack.RARITY_*): die Varianten [Klasse, Stufe, Spanne der Zellzahl].
 const MATERIAL_RECIPES := [
-	[[CLASS_KLEIN, 1]],
-	[[CLASS_MITTEL, 1]],
-	[[CLASS_KLEIN, 2], [CLASS_MITTEL, 2]],
-	[[CLASS_KLEIN, 3], [CLASS_MITTEL, 2]],
+	[[CLASS_KLEIN, 1, Vector2i(1, 3)]],
+	[[CLASS_MITTEL, 1, Vector2i(4, 4)]],
+	[[CLASS_MITTEL, 1, Vector2i(5, 8)]],
+	[[CLASS_KLEIN, 2, Vector2i(1, 3)], [CLASS_MITTEL, 2, Vector2i(4, 8)]],
+	[[CLASS_KLEIN, 3, Vector2i(1, 3)], [CLASS_MITTEL, 2, Vector2i(4, 8)]],
 ]
 
 ## Die drei PHÄNOTYPEN der Zahlen-Stempel: Breit deckt mehr Zellen mit weniger Augen, Hoch umgekehrt.
@@ -427,18 +428,21 @@ const PHENOTYPE_WEIGHTS := {PHENO_NORMAL: 60.0, PHENO_BIG: 20.0, PHENO_TALL: 20.
 const NUMBER_RECIPES := {
 	PHENO_NORMAL: [
 		{"magnitude": Vector2i(1, 3), "size": Vector2i(1, 3)},
+		{"magnitude": Vector2i(2, 4), "size": Vector2i(2, 4)},
 		{"magnitude": Vector2i(3, 6), "size": Vector2i(3, 6)},
 		{"magnitude": Vector2i(6, 12), "size": Vector2i(5, 10)},
 		{"magnitude": Vector2i(10, 20), "size": Vector2i(8, 16)},
 	],
 	PHENO_BIG: [
 		{"magnitude": Vector2i(1, 1), "size": Vector2i(3, 5)},
+		{"magnitude": Vector2i(1, 2), "size": Vector2i(4, 7)},
 		{"magnitude": Vector2i(1, 3), "size": Vector2i(5, 9)},
 		{"magnitude": Vector2i(3, 6), "size": Vector2i(8, 14)},
 		{"magnitude": Vector2i(5, 10), "size": Vector2i(12, 16)},
 	],
 	PHENO_TALL: [
 		{"magnitude": Vector2i(3, 6), "size": Vector2i(1, 1)},
+		{"magnitude": Vector2i(5, 10), "size": Vector2i(1, 1)},
 		{"magnitude": Vector2i(6, 12), "size": Vector2i(1, 2)},
 		{"magnitude": Vector2i(12, 24), "size": Vector2i(2, 4)},
 		{"magnitude": Vector2i(20, 40), "size": Vector2i(3, 6)},
@@ -497,7 +501,10 @@ static func roll_card(category: String, card_rarity: int, rng: RandomNumberGener
 		return roll_number(card_rarity, rng, kind)
 	var options: Array = MATERIAL_RECIPES[clampi(card_rarity, 0, MATERIAL_RECIPES.size() - 1)]
 	var pick: Array = options[StampNet._range(rng, 0, options.size() - 1)]
-	var shapes: Array = MATERIAL_SHAPES[String(pick[0])]
+	var span: Vector2i = pick[2]
+	var shapes := (MATERIAL_SHAPES[String(pick[0])] as Array).filter(func(form: String) -> bool:
+		var n := (SHAPES[form] as Array).size()
+		return n >= span.x and n <= span.y)
 	var shape := String(shapes[StampNet._range(rng, 0, shapes.size() - 1)])
 	var cell := StampNet.material_cell(kind if kind != "" else StampNet._pick_material(rng), int(pick[1]))
 	var cell_list: Array[Dictionary] = []

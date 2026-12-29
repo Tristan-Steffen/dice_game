@@ -32,7 +32,7 @@ func _node(place: String, i := 0) -> Node3D:
 func _many(cards: int) -> Array:
 	var out := []
 	for i in cards:
-		out.append({"kind": PotPrize.ITEM_STAMP, "tier": i % 4, "pack": Pack.number_pack(null, i % 4)})
+		out.append({"kind": PotPrize.ITEM_STAMP, "tier": i % Pack.RARITIES.size(), "pack": Pack.number_pack(null, i % Pack.RARITIES.size())})
 	return out
 
 func _assert_in_basin(node: Node3D, what: String) -> void:
@@ -167,7 +167,7 @@ func _blanks() -> Array[Node3D]:
 	return out
 
 func test_every_piece_climbs_to_its_own_tier_and_no_further() -> void:
-	var goods := _many(4)
+	var goods := _many(Pack.RARITIES.size())
 	var steps := {}
 	var when := {}
 	var clock := [0.0]
@@ -178,11 +178,11 @@ func test_every_piece_climbs_to_its_own_tier_and_no_further() -> void:
 	for i in 180:
 		clock[0] += 0.02
 		loot.tick(0.02)
-	for tier in 4:
+	for tier in Pack.RARITIES:
 		assert_eq(steps[tier], range(tier + 1), "Schlag für Schlag bis Stufe %d" % tier)
 		assert_almost_eq(float(when[tier]), PotLootBody.reveal_time(goods[tier]), 0.05)
 	assert_almost_eq(PotLootBody.climb_time(0), 0.5, 0.05, "Gewöhnliches ist schnell")
-	assert_almost_eq(PotLootBody.climb_time(3), 1.8, 0.05, "Legendäres nimmt sich Zeit")
+	assert_almost_eq(PotLootBody.climb_time(Pack.RARITY_LEGENDARY), 1.8, 0.05, "Legendäres nimmt sich Zeit")
 	assert_false(loot.animating())
 
 func test_a_double_splits_off_its_base_on_the_way_in() -> void:
@@ -564,7 +564,7 @@ func test_many_doubles_peel_off_one_after_another() -> void:
 	_assert_all_there("alle verwandelt")
 
 func test_pace_scales_an_arrival_and_stays_with_its_pieces() -> void:
-	var goods := _many(4)
+	var goods := _many(Pack.RARITIES.size())
 	var clock := [0.0]
 	var when := {}
 	loot.revealed.connect(func(item: Dictionary, _at: Vector3) -> void: when[item["tier"]] = clock[0])
@@ -576,7 +576,7 @@ func test_pace_scales_an_arrival_and_stays_with_its_pieces() -> void:
 	for i in 150:
 		clock[0] += 0.01
 		loot.tick(0.01)
-	for tier in 4:
+	for tier in Pack.RARITIES:
 		assert_almost_eq(float(when.get(tier, 99.0)), PotLootBody.reveal_time(goods[tier], 1 if tier == 1 else 0, 0.3), 0.03)
 	assert_almost_eq(PotLootBody.reveal_time(goods[3], 2, 0.5), PotLootBody.reveal_time(goods[3], 2) * 0.5, 0.0001)
 	assert_false(loot.animating())

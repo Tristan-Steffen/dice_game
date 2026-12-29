@@ -15,8 +15,10 @@ const ITEM_PROJECTOR := "projector"
 const KIND_NAMES := {ITEM_STAMP: "Stempel", ITEM_PART: "Modul", ITEM_SOUL: "Essenz", ITEM_CHARM: "Charm",
 	ITEM_MONEY: "Chips", ITEM_ENERGY: "Energie", ITEM_POWERBANK: "Powerbank", ITEM_PROJECTOR: "Projektor"}
 ## Chips in $ und Energie je Stufe, etwas über dem Ladenpreis eines Stempels dieser Seltenheit. [U]
-const MONEY_AMOUNTS := {Pack.RARITY_COMMON: 10, Pack.RARITY_RARE: 20, Pack.RARITY_EPIC: 35, Pack.RARITY_LEGENDARY: 60}
-const ENERGY_AMOUNTS := {Pack.RARITY_COMMON: 1, Pack.RARITY_RARE: 2, Pack.RARITY_EPIC: 4, Pack.RARITY_LEGENDARY: 6}
+const MONEY_AMOUNTS := {Pack.RARITY_COMMON: 10, Pack.RARITY_UNCOMMON: 15, Pack.RARITY_RARE: 20, Pack.RARITY_EPIC: 35,
+	Pack.RARITY_LEGENDARY: 60}
+const ENERGY_AMOUNTS := {Pack.RARITY_COMMON: 1, Pack.RARITY_UNCOMMON: 2, Pack.RARITY_RARE: 3, Pack.RARITY_EPIC: 4,
+	Pack.RARITY_LEGENDARY: 6}
 ## Rundungs-Spiel gegen 0,999…
 const EPS := 0.000001
 

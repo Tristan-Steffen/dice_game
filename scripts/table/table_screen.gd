@@ -2354,7 +2354,6 @@ func place_hub(center_px: Vector2, size_px: Vector2, joined := false) -> void:
 
 ## Aderbreite beider Hub-Leisten (schlank = zurückhaltend).
 const HUB_STRIP_WIDTH := 3.4 * SUPERSAMPLE
-const CLUSTER_LANE_AIR := 3.0 * SUPERSAMPLE
 
 ## Gemeinsame Korridor-Höhe beider Hub-Leisten: mittig zwischen Grube-Unterkante
 ## und Hub-Oberkante - dort läuft ihr waagerechter Teil (unter der Grube).
@@ -3446,43 +3445,3 @@ func pit_half_width_px(y: float) -> float:
 ## Oberkante der Kopfzeile (Hand-Zähler, Rückblick) im Oval.
 func pit_head_y() -> float:
 	return pit_window.position.y + pit_window.size.y * PIT_HEAD_SHARE
-
-# --- Die STECKPLÄTZE: Hinweis ------------------------------
-
-## Grundmaß der Modul-Karten (HintCard-u): groß, denn der freie Platz gibt es her.
-const PART_HINT_U := 3.0 * SUPERSAMPLE
-## So hoch darf die Karte über den Reihen werden; sie steht auf der Unterkante und wächst nach oben.
-const PART_HINT_TALL := 2.25
-const PART_HINT_SIZE := Vector2(106.4, 43.4) * SUPERSAMPLE
-var part_hint: HintCard
-
-## Der Platz der Modul-Karten: links über den Reihen, so hoch, daß die Karte knapp über dem
-## Cluster endet.
-func part_hint_slot() -> Rect2:
-	return Rect2(Vector2(cluster_rect.position.x + CLUSTER_PADDING, cluster_rect.position.y - CLUSTER_LANE_AIR
-		- PART_HINT_SIZE.y * PART_HINT_TALL), PART_HINT_SIZE)
-
-func _seat_part_card(card: HintCard, title: String, body: String, accent: Color) -> Rect2:
-	var slot := part_hint_slot()
-	card.fit_width(slot.size.x, PART_HINT_U)
-	card.show_at(slot, Vector2(size), title, body, accent, PART_HINT_U)
-	card.reset_size()
-	card.position = Vector2(slot.position.x, part_hint_lane().end.y - card.size.y)
-	return Rect2(card.position, card.size)
-
-## Hinweis-Karte eines Steckplatzes.
-func show_part_hint(title: String, body: String, accent: Color) -> void:
-	if part_hint == null:
-		part_hint = HintCard.new(PART_HINT_U)
-		part_hint.name = "PartHint"
-		add_child(part_hint)
-	_seat_part_card(part_hint, title, body, accent)
-
-## Wo die Modul-Karten stehen können - der Einbau rahmt diesen Streifen mit.
-func part_hint_lane() -> Rect2:
-	var slot := part_hint_slot()
-	return Rect2(slot.position, Vector2(slot.size.x, slot.size.y * PART_HINT_TALL))
-
-func hide_part_hint() -> void:
-	if part_hint != null:
-		part_hint.hide_card()

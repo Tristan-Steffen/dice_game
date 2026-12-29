@@ -17,9 +17,9 @@ func test_keys_and_row_answer_each_other() -> void:
 	assert_true(ComboRows.keys_of(4).is_empty())
 	assert_true(ComboRows.keys_of(-1).is_empty())
 
-func test_rarer_rows_have_more_sockets() -> void:
-	assert_eq(ComboRows.SLOTS, [5, 4, 3, 2] as Array[int])
-	assert_eq(ComboRows.slots_of(0), 5)
+func test_every_row_has_five_sockets() -> void:
+	for row in ComboRows.ROWS:
+		assert_eq(ComboRows.slots_of(row), 5)
 	assert_eq(ComboRows.slots_of(-1), 0)
 	assert_eq(ComboRows.title_of(0), "Reihe 4")
 	assert_eq(ComboRows.title_of(3), "Reihe 1")
@@ -34,11 +34,11 @@ func test_all_combinations_of_a_row_share_its_parts() -> void:
 
 func test_the_room_prefers_the_twin_and_keeps_the_free_socket() -> void:
 	var room := ComboRows.room_of({3: [ComboPart.relay(), null]})
-	assert_eq(int(room["free"]), 13)
+	assert_eq(int(room["free"]), 19)
 	assert_true(ComboRows.claim(room, ComboPart.relay()))
-	assert_eq(int(room["free"]), 13, "verschmolzen, kein Platz verbraucht")
+	assert_eq(int(room["free"]), 19, "verschmolzen, kein Platz verbraucht")
 	assert_true(ComboRows.claim(room, ComboPart.relay()))
-	assert_eq(int(room["free"]), 12, "der Zwilling ist schon vergeben")
+	assert_eq(int(room["free"]), 18, "der Zwilling ist schon vergeben")
 
 func test_a_full_room_takes_a_twin_only_once() -> void:
 	var room := {"free": 0, "twins": {}}

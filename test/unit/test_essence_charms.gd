@@ -42,7 +42,7 @@ func test_every_essence_from_rare_upwards_has_exactly_one_charm():
 		assert_false(claimed.has(essence_id), "zwei Charms auf %s" % essence_id)
 		claimed.append(essence_id)
 	for essence in Essence.all():
-		if essence.rarity == Essence.Rarity.COMMON:
+		if essence.rarity < Essence.Rarity.RARE:
 			continue
 		assert_true(claimed.has(essence.id),
 			"%s (%s) hat keinen Charm" % [essence.id, Essence.rarity_name(essence.rarity)])

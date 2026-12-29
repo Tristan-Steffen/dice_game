@@ -10,8 +10,8 @@ const ITEM_SIZE := Vector2(236.0, 36.0)
 const GAP := 2.0
 const PAD := 6.0
 const FONT_SIZE := 20
-const RARITY_ORDER: Array[String] = [ComboPart.RARITY_COMMON, ComboPart.RARITY_RARE,
-	ComboPart.RARITY_EPIC, ComboPart.RARITY_LEGENDARY]
+const RARITY_ORDER: Array[String] = [ComboPart.RARITY_COMMON, ComboPart.RARITY_UNCOMMON,
+	ComboPart.RARITY_RARE, ComboPart.RARITY_EPIC, ComboPart.RARITY_LEGENDARY]
 const DARK := Color(0.05, 0.05, 0.09)
 
 var panel: Panel

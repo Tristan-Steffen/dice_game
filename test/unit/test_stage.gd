@@ -224,7 +224,7 @@ func test_a_level_brought_along_is_safe_from_the_start() -> void:
 
 func test_the_rise_follows_the_plan() -> void:
 	assert_almost_eq(float(Stage.odds_at(0)[Pack.RARITY_LEGENDARY]), 0.01, 0.00001)
-	assert_almost_eq(float(Stage.odds_at(8)[Pack.RARITY_LEGENDARY]), 0.15, 0.01)
+	assert_almost_eq(float(Stage.odds_at(8)[Pack.RARITY_LEGENDARY]), 0.12, 0.01)
 	for runs in 30:
 		var sum := 0.0
 		for tier in Pack.RARITIES:

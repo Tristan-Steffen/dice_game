@@ -742,8 +742,8 @@ func _setup_table_screen() -> void:
 	for prop: Node in [pool_tray_view, dice_shell]:
 		ScreenReflection.mark_reflective(prop)
 
-	# Screen-Elemente an ihre Editor-Anker setzen; den Kombi-Cluster ERST
-	# platzieren, DANN den Zoom einrichten (er liest das verschobene cluster_rect).
+	# Screen-Elemente an ihre Editor-Anker setzen; der Zoom des
+	# Kombi-Clusters folgt erst nach dem Schacht der Grube.
 	var pit_corner_a := table_screen.world_to_pixel(Vector3(
 		DicePit.PIT_CENTER.x + DicePit.PIT_HALF_X, 0.0,
 		DicePit.PIT_CENTER.z - DicePit.PIT_HALF_Z))
@@ -755,7 +755,6 @@ func _setup_table_screen() -> void:
 	table_screen.place_combo_cluster(table_screen.world_to_pixel(combos_anchor.global_position), pit_rect)
 	_setup_debug_parts()
 	_setup_combo_rows()
-	_setup_combos_zoom()
 	var ppw := table_screen.pixels_per_world()
 	# Die drei Balken stehen über dem Loch der Grube, der mittlere so breit wie der Hub.
 	var open_a := table_screen.world_to_pixel(DicePit.PIT_CENTER + Vector3(DicePit.OPEN_HALF_X, 0.0, -DicePit.OPEN_HALF_Z))
@@ -774,6 +773,7 @@ func _setup_table_screen() -> void:
 	# Das Fenster der Grube ist die MULDE im Graphit-Rahmen; Fassung und Schacht messen am ganzen Loch.
 	table_screen.place_pit_window(open_rect, 0.0, true)
 	_setup_chip_frames(pit_rect)
+	_setup_combos_zoom()  # rahmt die Auskunft in der Grube mit, braucht also deren Schacht
 	# LED-Leiste ERST jetzt verlegen: sie führt um die Grube herum, braucht also
 	# deren endgültiges Rechteck.
 	table_screen.link_hub_to_cluster()
@@ -4397,7 +4397,7 @@ const PACK_HULL_FALL := 0.35
 ## Die Riegel der Buchten erscheinen versetzt je Option.
 const PACK_FAB_STAGGER := 0.18
 ## Der Ton des Aufdeckens je Seltenheit: [Stimme, Tonhöhe].
-const REVEAL_VOICES := [[&"pool_latch", 1.0], [&"pack_pick", 1.26], [&"shop_buy", 1.0], [&"bet_win", 1.0]]
+const REVEAL_VOICES := [[&"pool_latch", 1.0], [&"pack_pick", 1.0], [&"pack_pick", 1.26], [&"shop_buy", 1.0], [&"bet_win", 1.0]]
 const PACK_LEAVE_TIME := 0.4
 ## Der Trage-Bogen einer gekauften Hülle aus ihrem Laden-Platz; der Saum ihrer Sektion.
 const PACK_CASE_FLIGHT := 0.85
@@ -6540,11 +6540,12 @@ func _screen_click_zone(zone_name: String, rect: Rect2) -> StaticBody3D:
 
 ## Zoom-Ziel + Klickzone des Kombi-Clusters aus der Display-Fläche ableiten.
 func _setup_combos_zoom() -> void:
-	var rect := table_screen.cluster_rect
-	combos_click_zone = _screen_zoom_zone("CombosClickZone", rect, camera_rig.configure_combos_target)
+	combos_click_zone = _screen_click_zone("CombosClickZone", table_screen.cluster_rect)
+	# Die Auskunft zum Modul steht in der Grube: die Station rahmt sie mit.
+	var rect := table_screen.cluster_rect.merge(_pit_info_home())
 	var a := table_screen.pixel_to_world(rect.position)
 	var b := table_screen.pixel_to_world(rect.end)
-	camera_rig.configure_combos_target(camera_rig.combos_target,
+	camera_rig.configure_combos_target(table_screen.pixel_to_world(rect.get_center()),
 		Vector2(absf(b.z - a.z), absf(b.x - a.x)) * 0.5)
 	_place_combos_click_zone()
 
@@ -11260,6 +11261,9 @@ func _on_stage_won(win: Dictionary) -> void:
 	await _pot_payout_hold()
 	if not _payout_alive(launched):
 		return
+	await _part_payout_hold(launched)
+	if not _payout_alive(launched):
+		return
 	await _cash_out(launched)
 	if not _payout_alive(launched):
 		return
@@ -11272,6 +11276,18 @@ func _on_stage_won(win: Dictionary) -> void:
 
 func _payout_alive(launched: GameRun) -> bool:
 	return run == launched and phase == Phase.PAYOUT
+
+## Module aus der Beute werden noch an der Grube gesteckt; erst danach fährt die Kamera weiter.
+func _part_payout_hold(launched: GameRun) -> void:
+	_part_hold = true
+	while _payout_alive(launched) and (not run.pending_parts.is_empty() or _install_seating):
+		await get_tree().process_frame
+	if run != launched:
+		return  # der Laufwechsel hat schon hart geräumt
+	_part_hold = false
+	_part_install_framed = false
+	_part_install_home = {}
+	camera_rig.set_tilt_locked(false)
 
 ## Die Seite steht still, bis der Spieler kassiert. Gepollt statt auf ein Signal gewartet: ein Reset
 ## darf nicht auf etwas warten, das nie kommt.
@@ -11507,7 +11523,8 @@ func _sync_pot() -> void:
 	pot_floor.set_dim(POT_DIM_DICE if dice_lie and not _assign_running else 0.0)
 	pot_floor.set_dice(_dice_over_pit())
 	# Liegt eine Karte oder Wahl auf dem Boden, deckt das Glas ganz: sonst liest sie sich über der Beute nicht.
-	var covered := _rig_choice_open() or _pit_bet_offer_open() or _sheet_hides_pit() or table_screen.pit_total.visible
+	var covered := _rig_choice_open() or _pit_bet_offer_open() or _sheet_hides_pit() or table_screen.pit_total.visible \
+		or _pit_info_on_glass()
 	pot_floor.set_cover(covered or _part_install_forced())
 	pit_rail.seat(_rail_state())
 	pit_rail.visible = not _pit_screen_covered()
@@ -13059,8 +13076,11 @@ const INSTALL_BOB_SPEED := 2.4
 ## Der Einbau-Klick: über den Platz fahren, einrasten, kurz stehen lassen.
 const INSTALL_SEAT_TIME := 0.14
 const INSTALL_LINGER := 0.45
-## Die Reihe, deren Platz gerade gesäumt ist (-1 = keine).
+## Der Einbau am Etappenende: er läuft vor dem Kassieren an der Grube, belegte Plätze nehmen wie im Laden.
+var _part_hold := false
+## Der gerade gesäumte Platz (-1 = keiner).
 var _part_hover_row := -1
+var _part_hover_slot := -1
 ## UMSTECKEN: der gegriffene Platz, sein Startpunkt und der Geist in der Hand.
 var part_drag_row := -1
 var part_drag_slot := -1
@@ -13092,6 +13112,10 @@ func _sync_part_states() -> void:
 	for row in combo_rows.size():
 		_sync_part_state(row, run.first_hand())
 
+## Das Bearbeitungs-Fenster der Module: das der Würfel und der Einbau am Etappenende.
+func _part_editing_locked() -> bool:
+	return _dice_editing_locked() and not _part_hold
+
 func _part_pointer() -> Vector2:
 	return probe_pointer if probe_pointer.x >= 0.0 else get_viewport().get_mouse_position()
 
@@ -13103,7 +13127,7 @@ func _part_pick_at(screen_pos: Vector2) -> Dictionary:
 func _part_install_calm() -> bool:
 	if run == null or camera_rig == null or log_open:
 		return false
-	if phase != Phase.IDLE and phase != Phase.SHOP:
+	if phase != Phase.IDLE and phase != Phase.SHOP and not _part_hold:
 		return false
 	return camera_rig.mode != CameraRig.Mode.TITLE
 
@@ -13114,13 +13138,13 @@ func _part_install_forced() -> bool:
 		return false
 	if _deck_glass or _pack_choice_modal():
 		return false
-	return run.can_install_pending(not _dice_editing_locked())
+	return run.can_install_pending(not _part_editing_locked())
 
 ## Je Bild: Kopfzeile, Glimmen der Plätze und der Rahmen kommen und gehen mit dem
 ## Einbau; nach dem letzten Teil fährt die Kamera an die gemerkte Lage zurück.
 func _sync_part_install() -> void:
 	var forced := _part_install_forced()
-	var editable := not _dice_editing_locked()
+	var editable := not _part_editing_locked()
 	for view in combo_rows:
 		view.set_socket_beckon(forced and not _install_seating,
 			forced and editable and not _install_seating)
@@ -13152,7 +13176,7 @@ func _sync_part_install() -> void:
 		camera_rig.set_tilt_locked(false)
 		var home := _part_install_home
 		_part_install_home = {}
-		if camera_rig.mode != CameraRig.Mode.TITLE:
+		if camera_rig.mode != CameraRig.Mode.TITLE and not _part_hold:
 			camera_rig.restore_pose(home)
 
 ## Was der Tipp unter dem Zeiger täte ({} = nichts): Einbau, Verschmelzen, Tausch, Verlust oder Sperre.
@@ -13221,6 +13245,9 @@ func _install_how(part: ComboPart, editable: bool) -> String:
 var pit_module_info: PitModuleInfoView
 ## Die Auskunft der Grube steht links der Reihe über der Taste (Anteile des Grubenschirms).
 const PIT_INFO_RECT := Rect2(0.03, 0.1, 0.33, 0.72)
+## Breite der flachen Auskunft unter liegenden Würfeln.
+const PIT_INFO_WIDE := 0.6
+var _pit_info_board := false
 
 ## Jeder Einbau erklärt sich auf dem Grubenschirm: das überfahrene liegende Modul, sonst das aktive;
 ## ohne Wahl aus dem Paket die Aufforderung zu wählen.
@@ -13231,6 +13258,10 @@ func _show_pit_module_info(part: ComboPart, editable: bool) -> void:
 		_show_pit_info(lying.display_name, lying.description + ("\n\n" + note if note != "" else ""), lying.tint())
 		return
 	if part == null:
+		var plugged := _socket_info()
+		if not plugged.is_empty():
+			_show_pit_info(plugged["title"], plugged["body"], plugged["accent"])
+			return
 		var keeps := maxi(_pit_keeps_shown(), 1)
 		_show_pit_info("Wähle ein Modul" if keeps == 1 else "Wähle %d Module" % keeps,
 			"Tipp auf ein Modul in der Grube, dann auf einen Steckplatz. Die übrigen verfallen.",
@@ -13262,7 +13293,10 @@ func _sync_pot_loot_info() -> void:
 	if item.is_empty():
 		# Ein wartendes Modul liegt sichtbar da, solange nur ein Tausch oder Zwilling es nähme.
 		var waiting := _pit_part_hovered() if camera_rig != null and not log_open else null
-		if waiting != null:
+		var plugged := _socket_info()
+		if not plugged.is_empty():
+			_show_pit_info(plugged["title"], plugged["body"], plugged["accent"])
+		elif waiting != null:
 			_show_pit_info(waiting.display_name, "%s\n\n%s" % [waiting.description, _waiting_note(waiting)], waiting.tint())
 		else:
 			_hide_pit_module_info()
@@ -13270,8 +13304,21 @@ func _sync_pot_loot_info() -> void:
 	_show_pit_info(PotPrize.item_name(item), StageText.item_body(item),
 		Pack.rarity_color(int(item.get("tier", 0))), true)
 
+## Was der gesäumte Platz trägt, beim Umstecken, was dort geschähe ({} = kein Platz unter dem Zeiger).
+func _socket_info() -> Dictionary:
+	var view := _row_view(_part_hover_row)
+	if view == null or _part_hover_slot < 0:
+		return {}
+	if part_dragging:
+		return PitModuleInfoView.move_text(run, Vector2i(part_drag_row, part_drag_slot),
+			Vector2i(_part_hover_row, _part_hover_slot), not _part_editing_locked())
+	var part := view.socket_part(_part_hover_slot)
+	if part == null:
+		return {"title": PART_EMPTY_TITLE, "body": PART_EMPTY_BODY, "accent": PART_EMPTY_ACCENT}
+	return {"title": part.display_name, "body": part.description, "accent": part.tint()}
+
 func _waiting_note(part: ComboPart) -> String:
-	var note := PitModuleInfoView.twin_note(run, part, not _dice_editing_locked())
+	var note := PitModuleInfoView.twin_note(run, part, not _part_editing_locked())
 	return note if note != "" else "Alle Steckplätze voll. " + PitModuleInfoView.LOCK_NOTE
 
 ## Die Auskunft der Grube an ihrem Platz links der Reihe oder auf der Chancentafel, die ihr solange weicht.
@@ -13282,14 +13329,31 @@ func _show_pit_info(title: String, body: String, accent: Color, on_board := fals
 		pit_module_info = PitModuleInfoView.new()
 		pit_module_info.name = "PitModuleInfo"
 		table_screen.add_child(pit_module_info)
-	var pit := _pit_screen_rect()
 	var board := table_screen.odds_window
 	on_board = on_board and board != null
-	pit_module_info.position = board.position if on_board else pit.position + pit.size * PIT_INFO_RECT.position
-	pit_module_info.size = board.size if on_board else pit.size * PIT_INFO_RECT.size
+	var rect := Rect2(board.position, board.size) if on_board else _pit_info_rect()
+	pit_module_info.position = rect.position
+	pit_module_info.size = rect.size
+	_pit_info_board = on_board
 	if board != null:
 		board.visible = not on_board
 	pit_module_info.show_info(title, body, accent)
+
+func _pit_info_home() -> Rect2:
+	var pit := _pit_screen_rect()
+	return Rect2(pit.position + pit.size * PIT_INFO_RECT.position, pit.size * PIT_INFO_RECT.size)
+
+## Liegen Würfel, steht die Auskunft flach unter ihrer Reihe.
+func _pit_info_rect() -> Rect2:
+	var home := _pit_info_home()
+	if not _pit_dice_lie():
+		return home
+	var pit := _pit_screen_rect()
+	var top := _pit_row_low_px(pit_row.raised)
+	return Rect2(home.position.x, top, pit.size.x * PIT_INFO_WIDE, home.end.y - top)
+
+func _pit_info_on_glass() -> bool:
+	return pit_module_info != null and pit_module_info.visible and not _pit_info_board
 
 func _hide_pit_module_info() -> void:
 	if pit_module_info != null:
@@ -13310,7 +13374,7 @@ func _frame_part_install(keep_home := false) -> void:
 	if table_screen == null:
 		return
 	# Die Auskunft steht in der Grube: sie wird immer mitgerahmt.
-	var rect := table_screen.cluster_rect.merge(table_screen.part_hint_lane()).merge(_pit_screen_rect())
+	var rect := table_screen.cluster_rect.merge(_pit_screen_rect())
 	var pit := _pit_install_mode()
 	var a := table_screen.pixel_to_world(rect.position)
 	var b := table_screen.pixel_to_world(rect.end)
@@ -13346,7 +13410,7 @@ func _sync_install_ghost() -> void:
 	var pick := _part_pick_at(mouse) if not camera_rig.is_animating else {}
 	if not pick.is_empty():
 		var row := int(pick["row"])
-		var slot := run.install_target(row, int(pick["slot"]), not _dice_editing_locked())
+		var slot := run.install_target(row, int(pick["slot"]), not _part_editing_locked())
 		if slot >= 0:
 			target = combo_rows[row].slot_world(slot) + Vector3.UP * side * INSTALL_SNAP
 	if target == Vector3.INF:
@@ -13501,7 +13565,7 @@ func _install_part_at(row: int, slot: int, part: ComboPart = null, carry := true
 	if index < 0:
 		return false
 	part = run.pending_parts[index]
-	var target := run.install_target(row, slot, not _dice_editing_locked())
+	var target := run.install_target(row, slot, not _part_editing_locked())
 	if target < 0:
 		_sfx(&"ui_denied")
 		return false
@@ -13547,6 +13611,7 @@ func _lapse_pit_parts(parts: Array[ComboPart]) -> void:
 ## Der EINE harte Aufräum-Pfad (Laufwechsel): kein Rahmen, keine Hand, kein Hinweis,
 ## kein Beutel und keine Grube - die Teile bleiben in pending_parts.
 func _settle_part_install_hard() -> void:
+	_part_hold = false
 	_part_install_framed = false
 	_part_install_home = {}
 	_settle_seat_show()
@@ -13556,17 +13621,16 @@ func _settle_part_install_hard() -> void:
 	_drop_part_drag()
 	if camera_rig != null:
 		camera_rig.set_tilt_locked(false)
-	if table_screen != null:
-		table_screen.hide_part_hint()
 	for view in combo_rows:
 		view.set_socket_hover(-1)
 		view.set_socket_beckon(false, false)
 		view.set_socket_twins([])
 		view.settle_hard()
 	_part_hover_row = -1
+	_part_hover_slot = -1
 
-## Je Bild: der Platz unter dem Zeiger säumt sich und erklärt sich - aus JEDER
-## Pose, in der die Reihe zu sehen ist (Sichtbar heißt bedienbar gilt fürs Lesen).
+## Je Bild: der Platz unter dem Zeiger säumt sich - aus JEDER Pose, in der die Reihe zu sehen ist
+## (Sichtbar heißt bedienbar gilt fürs Lesen). Seinen Text (_socket_info) zeigt die Grube.
 func _sync_part_hover() -> void:
 	if table_screen == null or camera_rig == null:
 		return
@@ -13578,41 +13642,15 @@ func _sync_part_hover() -> void:
 	if _part_hover_row != row and _row_view(_part_hover_row) != null:
 		combo_rows[_part_hover_row].set_socket_hover(-1)
 	_part_hover_row = row
-	var view := _row_view(row)
-	if view == null:
-		# Ein Paket-Modul in der Grube erklärt sich selbst.
-		var lying: ComboPart = null
-		if _pit_row_open() and not _pit_dragging and _table_operable() and _pit_install_mode():
-			lying = _pit_part_at(_part_pointer())
-		if lying != null:
-			table_screen.hide_part_hint()  # es erklärt sich auf dem Grubenschirm
-			return
-		table_screen.hide_part_hint()
-		return
-	view.set_socket_hover(slot)
-	if part_dragging:
-		var spot := PitModuleInfoView.move_text(run, Vector2i(part_drag_row, part_drag_slot), Vector2i(row, slot),
-			not _dice_editing_locked())
-		if spot.is_empty():
-			table_screen.hide_part_hint()
-		else:
-			table_screen.show_part_hint(spot["title"], spot["body"], spot["accent"])
-		return
-	var part := view.socket_part(slot)
-	var title := PART_EMPTY_TITLE
-	var body := PART_EMPTY_BODY
-	var accent := PART_EMPTY_ACCENT
-	if part != null:
-		title = part.display_name
-		body = part.description
-		accent = part.tint()
-	table_screen.show_part_hint(title, body, accent)
+	_part_hover_slot = slot
+	if _row_view(row) != null:
+		combo_rows[row].set_socket_hover(slot)
 
 ## Je Bild: die ZWILLINGE des gezogenen, gewählten oder überfahrenen Moduls - nur, wenn Verschmelzen jetzt geht.
 func _sync_part_twins() -> void:
 	var targets: Array[Vector2i] = []
 	var part := _held_part()
-	if part != null and not _dice_editing_locked() and not log_open:
+	if part != null and not _part_editing_locked() and not log_open:
 		targets = run.merge_targets(part)
 	for view in combo_rows:
 		view.set_socket_twins(targets.filter(func(at: Vector2i) -> bool: return at.x == view.row) \
@@ -13631,7 +13669,7 @@ func _held_part() -> ComboPart:
 ## UMSTECKEN nur an der Kombinationen-Station und im Bearbeitungs-Fenster
 ## (benannte Ausnahme von "Sichtbar heißt bedienbar").
 func _part_moves_live() -> bool:
-	return run != null and not _dice_editing_locked() and camera_rig.takes_input() \
+	return run != null and not _part_editing_locked() and camera_rig.takes_input() \
 		and not camera_rig.free_camera and camera_rig.mode == CameraRig.Mode.COMBOS
 
 func _try_start_part_drag(screen_pos: Vector2) -> bool:
@@ -13703,7 +13741,7 @@ func _finish_part_drag(screen_pos: Vector2) -> void:
 	var to := Vector2i(int(pick.get("row", -1)), int(pick.get("slot", -1)))
 	var there: ComboPart = run.parts_of(to.x)[to.y] if to.y >= 0 else null
 	var merges := to.y >= 0 and to != from and run.merge_result(run.parts_of(from.x)[from.y], to.x, to.y) != null
-	if to.y < 0 or not run.move_part(from.x, from.y, to.x, to.y, not _dice_editing_locked()):
+	if to.y < 0 or not run.move_part(from.x, from.y, to.x, to.y, not _part_editing_locked()):
 		hand.queue_free()
 		return
 	_sfx(&"part_move")
@@ -14036,7 +14074,7 @@ func _pit_drag_goal(body: ComboPartBody) -> Vector3:
 		var pick := _part_pick_at(_pit_pointer)
 		if not pick.is_empty():
 			var row := int(pick["row"])
-			var slot := run.install_target(row, int(pick["slot"]), not _dice_editing_locked())
+			var slot := run.install_target(row, int(pick["slot"]), not _part_editing_locked())
 			if slot >= 0:
 				return combo_rows[row].slot_world(slot) \
 					+ Vector3.UP * ComboPartBody.SIDE * INSTALL_SNAP

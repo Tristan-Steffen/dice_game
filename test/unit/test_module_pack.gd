@@ -23,9 +23,9 @@ func test_three_options_one_install() -> void:
 		run.pending_parts.clear()
 		run.module_keeps = 0
 
-## Die Preise Zahl für Zahl: Gewöhnlich, Selten, Episch.
+## Die Preise Zahl für Zahl: Gewöhnlich, Ungewöhnlich, Selten, Episch.
 func test_prices_are_the_table() -> void:
-	var expected := [10, 14, 19]
+	var expected := [10, 12, 14, 19]
 	for grade in ModulePack.GRADES:
 		assert_eq(ModulePack.price_of(grade), int(expected[grade]), "Stufe %d" % grade)
 		assert_eq(ModulePack.make(grade).price, int(expected[grade]))
@@ -58,7 +58,7 @@ func test_the_shop_grade_weights_climb_with_the_tier() -> void:
 	var high := ModulePack.shop_grade_weights(10)
 	assert_eq(low, ModulePack.SHOP_GRADE_WEIGHTS)
 	assert_lt(int(high[0]), int(low[0]))
-	assert_gt(int(high[2]), int(low[2]))
+	assert_gt(int(high[ModulePack.GRADE_EPIC]), int(low[ModulePack.GRADE_EPIC]))
 
 func test_name_and_info_say_the_grade_never_the_modules() -> void:
 	var bag := ModulePack.make(ModulePack.GRADE_EPIC)

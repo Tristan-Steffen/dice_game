@@ -19,27 +19,28 @@ const ENGRAVING_PACK_COUNT := 1
 ## Die SELTENHEIT eines Stempels: gewöhnlich ist die unmarkierte Norm, die übrigen stehen als
 ## Adjektiv im Namen. Sie wählt das Rezept (BossStamp.NUMBER_RECIPES, MATERIAL_RECIPES) und den Preis.
 const RARITY_COMMON := 0
-const RARITY_RARE := 1
-const RARITY_EPIC := 2
-const RARITY_LEGENDARY := 3
-const RARITIES: Array[int] = [RARITY_COMMON, RARITY_RARE, RARITY_EPIC, RARITY_LEGENDARY]
+const RARITY_UNCOMMON := 1
+const RARITY_RARE := 2
+const RARITY_EPIC := 3
+const RARITY_LEGENDARY := 4
+const RARITIES: Array[int] = [RARITY_COMMON, RARITY_UNCOMMON, RARITY_RARE, RARITY_EPIC, RARITY_LEGENDARY]
 ## Namen und Farben leiht ComboPart: eine Seltenheit sieht überall gleich aus.
-const RARITY_KEYS: Array[String] = [ComboPart.RARITY_COMMON, ComboPart.RARITY_RARE,
-	ComboPart.RARITY_EPIC, ComboPart.RARITY_LEGENDARY]
-const RARITY_ADJECTIVES := {RARITY_RARE: "Seltener", RARITY_EPIC: "Epischer",
+const RARITY_KEYS: Array[String] = [ComboPart.RARITY_COMMON, ComboPart.RARITY_UNCOMMON,
+	ComboPart.RARITY_RARE, ComboPart.RARITY_EPIC, ComboPart.RARITY_LEGENDARY]
+const RARITY_ADJECTIVES := {RARITY_UNCOMMON: "Ungewöhnlicher", RARITY_RARE: "Seltener", RARITY_EPIC: "Epischer",
 	RARITY_LEGENDARY: "Legendärer"}
-const RARITY_ADJECTIVES_PLURAL := {RARITY_RARE: "Seltene", RARITY_EPIC: "Epische",
+const RARITY_ADJECTIVES_PLURAL := {RARITY_UNCOMMON: "Ungewöhnliche", RARITY_RARE: "Seltene", RARITY_EPIC: "Epische",
 	RARITY_LEGENDARY: "Legendäre"}
 ## Gewichte loser Quellen ohne eigene Tabelle (ungemessen).
-const RARITY_WEIGHTS := [0.6, 0.3, 0.08, 0.02]
+const RARITY_WEIGHTS := [0.5, 0.25, 0.15, 0.08, 0.02]
 
 ## Preise je 1er-Paket - sechs Zahlen-Pakete sind der Lauf auf den Sechserpasch.
 const NUMBER_PRICE := 4
 const MATERIAL_PRICE := 5
 ## Ladenpreis je Seltenheit.
 const RARITY_PRICES := {
-	TYPE_NUMBER: [NUMBER_PRICE, 10, 18, 30],
-	TYPE_MATERIAL: [MATERIAL_PRICE, 12, 20, 32],
+	TYPE_NUMBER: [NUMBER_PRICE, 7, 10, 18, 30],
+	TYPE_MATERIAL: [MATERIAL_PRICE, 8, 12, 20, 32],
 }
 ## Der Pfeil (Gravur-Sonderposten) ist selten.
 const POINTER_RARITY := RARITY_RARE
@@ -88,6 +89,7 @@ const TYPE_NAMES := {
 ## Preis einer Essenz-Karte je Seltenheit der Essenz.
 const ESSENCE_CARD_PRICES := {
 	Essence.Rarity.COMMON: 8,
+	Essence.Rarity.UNCOMMON: 11,
 	Essence.Rarity.RARE: 14,
 	Essence.Rarity.EPIC: 22,
 	Essence.Rarity.LEGENDARY: 34,
@@ -116,7 +118,7 @@ func essence_rarity() -> int:
 	return int(essence.rarity) if essence != null else -1
 
 ## Ladungen 1..3 eines Zahlen-Stempels je Seltenheit (Gewichte, ungemessen).
-const NUMBER_CHARGE_WEIGHTS := [[60, 30, 10], [50, 35, 15], [40, 40, 20], [30, 40, 30]]
+const NUMBER_CHARGE_WEIGHTS := [[60, 30, 10], [55, 32, 13], [50, 35, 15], [40, 40, 20], [30, 40, 30]]
 
 ## Ladungen 1..3 eines Material-Stempels je Zellzahl (Gewichte): ein Punkt trägt eher drei.
 const CHARGE_WEIGHTS := {

@@ -28,25 +28,25 @@ const SORT_TYPES := {
 ## Preis je Sorte und Seltenheit (Pack.RARITY_*), NONE = gibt es nicht. Ungemessen.
 const NONE := -1
 const PRICES := {
-	SORT_NUMBER: [6, 12, 20, 34],
-	SORT_MATERIAL: [8, 15, 24, 38],
-	SORT_SPECIAL: [NONE, 18, 25, 34],
-	SORT_SOUL: [20, 32, 50, 76],
+	SORT_NUMBER: [6, 9, 12, 20, 34],
+	SORT_MATERIAL: [8, 11, 15, 24, 38],
+	SORT_SPECIAL: [NONE, NONE, 18, 25, 34],
+	SORT_SOUL: [20, 26, 32, 50, 76],
 }
 
 ## Auslage-Gewichte der Seltenheiten auf Stufe 1 und ihre Verschiebung je Laden-Stufe. Geeicht
 ## (gerechnet) an der besten Option der alten Pakete; Sonder am alten Durchschnittspreis.
 const SHOP_WEIGHTS := {
-	SORT_NUMBER: [26.0, 47.0, 25.0, 2.0],
-	SORT_MATERIAL: [26.0, 47.0, 25.0, 2.0],
-	SORT_SPECIAL: [0.0, 35.0, 40.0, 25.0],
-	SORT_SOUL: [24.0, 38.0, 28.0, 10.0],
+	SORT_NUMBER: [16.0, 24.0, 33.0, 25.0, 2.0],
+	SORT_MATERIAL: [16.0, 24.0, 33.0, 25.0, 2.0],
+	SORT_SPECIAL: [0.0, 0.0, 35.0, 40.0, 25.0],
+	SORT_SOUL: [16.0, 20.0, 26.0, 28.0, 10.0],
 }
 const SHOP_SHIFT := {
-	SORT_NUMBER: [-1.7, -1.2, 2.3, 0.6],
-	SORT_MATERIAL: [-1.7, -1.2, 2.3, 0.6],
-	SORT_SPECIAL: [0.0, 0.0, 0.0, 0.0],
-	SORT_SOUL: [-1.6, -0.5, 1.5, 0.6],
+	SORT_NUMBER: [-1.2, -1.2, -0.5, 2.3, 0.6],
+	SORT_MATERIAL: [-1.2, -1.2, -0.5, 2.3, 0.6],
+	SORT_SPECIAL: [0.0, 0.0, 0.0, 0.0, 0.0],
+	SORT_SOUL: [-1.1, -0.8, -0.2, 1.5, 0.6],
 }
 ## Die zweite Bahn führt Material oder, seltener, Sonder.
 const EXTRA_WEIGHTS := {SORT_MATERIAL: 3, SORT_SPECIAL: 1}

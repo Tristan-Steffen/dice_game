@@ -1,10 +1,10 @@
 class_name ComboRows
-## Die vier REIHEN der Kombinationen: je drei teilen sich ihre Steckplätze, seltene haben mehr.
+## Die vier REIHEN der Kombinationen: je drei teilen sich ihre Steckplätze.
 ## Index 0 ist die oberste Reihe (im UI "Reihe 4"), 3 die unterste ("Reihe 1").
 
 const ROWS := 4
 const KEYS_PER_ROW := 3
-const SLOTS: Array[int] = [5, 4, 3, 2]
+const SLOTS_PER_ROW := 5
 
 ## Die Reihe einer Kombination (-1 = keine, etwa NO_HAND).
 static func row_of(key: String) -> int:
@@ -22,7 +22,7 @@ static func is_row(row: int) -> bool:
 	return row >= 0 and row < ROWS
 
 static func slots_of(row: int) -> int:
-	return SLOTS[row] if is_row(row) else 0
+	return SLOTS_PER_ROW if is_row(row) else 0
 
 ## "Reihe 4" für die oberste.
 static func title_of(row: int) -> String:

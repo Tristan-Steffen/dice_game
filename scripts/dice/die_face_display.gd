@@ -88,7 +88,7 @@ const PULSE_AMOUNT_MATERIAL := 0.16
 
 ## Animationsstufen der Essenz nach Rarität - der Kantenrahmen ist das
 ## Röhrensystem, in dem das flüssige Licht der Essenz zirkuliert, und die
-## Rarität ist seine Erregung: still (häufig), Strömung (selten), Schübe
+## Rarität ist seine Erregung: still (gewöhnlich, ungewöhnlich), Strömung (selten), Schübe
 ## (episch), Sieden + Essenzfunken als übertretende Tropfen (legendär).
 ## Zwei Lehren binden jede Änderung: Signale sitzen auf ECHTER GEOMETRIE
 ## (die additive Fresnel-Hülle flimmerte deckungsgleich oder stand abgehoben

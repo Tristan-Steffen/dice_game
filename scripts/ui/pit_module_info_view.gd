@@ -31,7 +31,7 @@ static func install_text(run: GameRun, pending_index: int, row: int, slot: int, 
 static func move_text(run: GameRun, from: Vector2i, to: Vector2i, editable: bool) -> Dictionary:
 	if run == null or from == to or from.y < 0 or from.y >= run.socket_count(from.x):
 		return {}
-	return _spot_text(run, run.parts_of(from.x)[from.y], to.x, to.y, editable, "Nach", "")
+	return _spot_text(run, run.parts_of(from.x)[from.y], to.x, to.y, editable, "Nach", "kommt auf den alten Steckplatz")
 
 static func _spot_text(run: GameRun, part: ComboPart, row: int, slot: int, editable: bool,
 		verb: String, fate: String) -> Dictionary:
@@ -40,7 +40,7 @@ static func _spot_text(run: GameRun, part: ComboPart, row: int, slot: int, edita
 	var there: ComboPart = run.parts_of(row)[slot]
 	var merged := run.merge_result(part, row, slot)
 	if there != null and not editable:
-		return _text("Jetzt gesperrt", ("Verschmelzen zu %s geht erst später. " % merged.display_name if merged != null else "")
+		return _text("Jetzt gesperrt", "%s: %s\n\n" % [there.display_name, there.description] + ("Verschmelzen zu %s geht erst später. " % merged.display_name if merged != null else "")
 			+ LOCK_NOTE, CasinoStyle.RED)
 	if merged != null:
 		var stand := "\nDie Stände addieren sich: +%d Mult." % ComboPartEffects.combo_values(merged).y \
@@ -51,10 +51,8 @@ static func _spot_text(run: GameRun, part: ComboPart, row: int, slot: int, edita
 	var loses := fate.ends_with("verloren")
 	var top := " Stufe III verschmilzt nicht mehr." if part.id == there.id and part.level == there.level \
 		and part.level == ComboPart.MAX_LEVEL else ""
-	if fate == "":  # am Zeiger der Station ist nur für Kurzes Platz
-		return _text("Tausch mit %s" % there.display_name, "Es kommt auf den alten Steckplatz." + top, part.tint())
 	return _text(("Ersetzt %s" if loses else "Tausch mit %s") % there.display_name,
-		"%s %s.%s\n\n%s" % [there.display_name, fate, top, part.description], CasinoStyle.RED if loses else part.tint())
+		"%s\n%s %s.%s\n\n%s: %s" % [there.description, there.display_name, fate, top, part.display_name, part.description], CasinoStyle.RED if loses else part.tint())
 
 static func _text(title: String, body: String, p_accent: Color) -> Dictionary:
 	return {"title": title, "body": body, "accent": p_accent}
@@ -82,6 +80,7 @@ func _init() -> void:
 	add_child(body_label)
 	for label: Label in [title_label, body_label]:
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		label.add_theme_constant_override("line_spacing", 0)  # so mißt auch wrapped_height
 	resized.connect(_lay_out)
 
 ## u = Breite / 100.

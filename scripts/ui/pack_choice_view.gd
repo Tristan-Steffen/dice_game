@@ -13,6 +13,8 @@ signal pick_toggled(index: int, picked: bool)
 const PAGE_UNIT_DIV := 100.0
 const FRAME_UNITS := 1.2
 const HEAD_UNITS := 5.0
+## Anteil des Kopfs für Paket und Seltenheit, der Rest nennt die Wahl.
+const NAME_SHARE := 0.73
 const GAP_UNITS := 1.2
 const KEYS_UNITS := 8.0
 const INFO_UNITS := 17.0
@@ -232,8 +234,8 @@ func _frame_rects() -> Dictionary:
 	var mix := Rect2(skip.end.x + g, keys_y, room * RESHUFFLE_SHARE, u * KEYS_UNITS)
 	var top := head.end.y + g
 	return {"frame": Rect2(Vector2.ZERO, size), "head": head,
-		"plate_name": Rect2(head.position, Vector2(wide * 0.64, head.size.y)),
-		"plate_count": Rect2(head.position + Vector2(wide * 0.64, 0.0), Vector2(wide * 0.36, head.size.y)),
+		"plate_name": Rect2(head.position, Vector2(wide * NAME_SHARE, head.size.y)),
+		"plate_count": Rect2(head.position + Vector2(wide * NAME_SHARE, 0.0), Vector2(wide * (1.0 - NAME_SHARE), head.size.y)),
 		"info": info, "key2": skip, "key1": mix,
 		"key0": Rect2(mix.end.x + g, keys_y, f + wide - mix.end.x - g, u * KEYS_UNITS),
 		"area": Rect2(f, top, wide, maxf(keys_y - g - top, u))}
@@ -739,7 +741,7 @@ func _build_tile(card: Control, pack: Pack, rect: Rect2, u: float) -> void:
 	skin.set_shader_parameter("turn", float(number * 37 % 180) * PI / 180.0)
 	skin.set_shader_parameter("grain", 2.0 + float(number * 13 % 5) * 0.8)
 	skin.set_shader_parameter("swirl", 0.15 + float(number * 7 % 4) * 0.35)
-	skin.set_shader_parameter("speed", float(EssenceVial.SPEEDS[clampi(pack.rarity, 0, 3)]) * 0.5)
+	skin.set_shader_parameter("speed", float(EssenceVial.SPEEDS[clampi(pack.rarity, 0, EssenceVial.SPEEDS.size() - 1)]) * 0.5)
 	tile.material = skin
 	card.add_child(tile)
 	var ink := tint.lerp(Color.WHITE, 0.75)

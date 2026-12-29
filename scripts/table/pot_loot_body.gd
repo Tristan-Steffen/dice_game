@@ -41,9 +41,9 @@ const FLIGHT_HUMP := 0.2
 ## Die TREPPE: kurz liegen, je Stufe ein Schlag (Dauer, Hüpfer, Glut), dann der Blitz der Verwandlung; mehrere Chips
 ## streuen danach auseinander.
 const LAND_HOLD := 0.08
-const BEAT_TIMES: Array[float] = [0.24, 0.32, 0.42, 0.56]
-const BEAT_HOPS: Array[float] = [0.12, 0.28, 0.46, 0.7]
-const BEAT_GLOWS: Array[float] = [0.7, 0.9, 1.0, 1.1]
+const BEAT_TIMES: Array[float] = [0.24, 0.22, 0.27, 0.34, 0.5]
+const BEAT_HOPS: Array[float] = [0.12, 0.2, 0.3, 0.46, 0.7]
+const BEAT_GLOWS: Array[float] = [0.7, 0.8, 0.9, 1.0, 1.1]
 const BEAT_FLASH := 0.4
 const HOP_SHARE := 0.6
 const TURN_TIME := 0.18

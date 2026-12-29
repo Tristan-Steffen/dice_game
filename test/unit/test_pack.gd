@@ -84,11 +84,11 @@ func test_a_loose_material_stamp_is_level_one() -> void:
 	for level in _cell_levels(Pack.material_pack()):
 		assert_eq(level, 1)
 
-## Die Stufe folgt der Seltenheit: I, I, II, legendär III (klein) oder II (mittel).
+## Die Stufe folgt der Seltenheit: I, I, I, II, legendär III (klein) oder II (mittel).
 func test_the_material_level_follows_the_rarity() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
-	var expected := {Pack.RARITY_COMMON: [1], Pack.RARITY_RARE: [1], Pack.RARITY_EPIC: [2],
+	var expected := {Pack.RARITY_COMMON: [1], Pack.RARITY_UNCOMMON: [1], Pack.RARITY_RARE: [1], Pack.RARITY_EPIC: [2],
 		Pack.RARITY_LEGENDARY: [2, 3]}
 	for rarity: int in expected:
 		var seen := {}
@@ -103,6 +103,32 @@ func test_the_material_level_follows_the_rarity() -> void:
 		assert_eq(seen.size(), (expected[rarity] as Array).size(), "jede Variante fällt")
 	var two := Pack.material_pack(rng, Pack.RARITY_EPIC)
 	assert_eq(int((two.stamp.view()["cells"] as Array)[0]["level"]), 2, "die Ansicht kennt die Stufe")
+
+## In Stufe I wächst die Fläche mit der Seltenheit: bis drei, vier, ab fünf Zellen.
+func test_the_material_size_follows_the_rarity() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var spans := {Pack.RARITY_COMMON: Vector2i(1, 3), Pack.RARITY_UNCOMMON: Vector2i(4, 4), Pack.RARITY_RARE: Vector2i(5, 8)}
+	for rarity: int in spans:
+		for i in 60:
+			assert_between(Pack.material_pack(rng, rarity).stamp.size(), spans[rarity].x, spans[rarity].y)
+
+## Alle Tabellen kennen jede Seltenheit, und eine sieht bei Charm, Modul, Stempel und Essenz gleich aus.
+func test_every_table_knows_all_five_rarities() -> void:
+	assert_eq(Pack.RARITIES.map(Pack.rarity_name), ["gewöhnlich", "ungewöhnlich", "selten", "episch", "legendär"])
+	for table: Array in [Pack.RARITY_KEYS, Pack.RARITY_WEIGHTS, Pack.NUMBER_CHARGE_WEIGHTS, Pack.RARITY_PRICES[Pack.TYPE_NUMBER],
+			Pack.RARITY_PRICES[Pack.TYPE_MATERIAL], BossStamp.MATERIAL_RECIPES, PackGoodsBody.METALS, PackGoodsBody.EDGE_GAINS,
+			PackGoodsBody.HALO_GAINS, PackGoodsBody.SLIT_SCALES, EssenceVial.SPEEDS, EssenceVial.UNREST,
+			PotLootBody.BEAT_TIMES, PotLootBody.BEAT_HOPS, PotLootBody.BEAT_GLOWS]:
+		assert_eq(table.size(), Pack.RARITIES.size())
+	for rows: Array in BossStamp.NUMBER_RECIPES.values() + CardPack.PRICES.values() + CardPack.SHOP_WEIGHTS.values() + CardPack.SHOP_SHIFT.values():
+		assert_eq(rows.size(), Pack.RARITIES.size())
+	for rarity in Pack.RARITIES:
+		assert_eq(Pack.rarity_color(rarity), Charm.RARITY_COLORS[Pack.RARITY_KEYS[rarity]])
+		assert_eq(Essence.rarity_name(rarity), Pack.rarity_name(rarity))
+		assert_true(PotPrize.MONEY_AMOUNTS.has(rarity) and PotPrize.ENERGY_AMOUNTS.has(rarity))
+		assert_true(Essence.tradeable().any(func(e: Essence) -> bool: return int(e.rarity) == rarity), "Essenz %d" % rarity)
+		assert_false(PotPrize._parts_of(rarity).is_empty(), "Modul %d" % rarity)
 
 ## Die STARKE Karte des Schwarzmarkts (2026-10-29): EINE Karte, mehrere Zellen.
 func test_a_strong_fixed_pack_is_one_card_with_several_cells() -> void:
@@ -210,8 +236,8 @@ func test_the_rarity_stands_in_the_name() -> void:
 	assert_eq(Pack.amount_phrase(Pack.TYPE_NUMBER, Pack.RARITY_COMMON, 1), "1 Zahlen-Stempel")
 
 func test_the_price_climbs_with_the_rarity() -> void:
-	var number := [4, 10, 18, 30]
-	var material := [5, 12, 20, 32]
+	var number := [4, 7, 10, 18, 30]
+	var material := [5, 8, 12, 20, 32]
 	for r in Pack.RARITIES:
 		assert_eq(Pack.number_pack(null, r).price, number[r])
 		assert_eq(Pack.material_pack(null, r).price, material[r])
@@ -268,7 +294,7 @@ func test_factor_stamps_are_sonderbestand() -> void:
 
 ## Die Ladungen eines Zahlen-Stempels folgen allein der Seltenheit.
 func test_number_charges_follow_the_rarity() -> void:
-	assert_eq(Pack.NUMBER_CHARGE_WEIGHTS, [[60, 30, 10], [50, 35, 15], [40, 40, 20], [30, 40, 30]])
+	assert_eq(Pack.NUMBER_CHARGE_WEIGHTS, [[60, 30, 10], [55, 32, 13], [50, 35, 15], [40, 40, 20], [30, 40, 30]])
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 3
 	var threes := [0, 0]

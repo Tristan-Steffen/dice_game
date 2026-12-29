@@ -155,7 +155,7 @@ func test_number_stamps_stay_in_their_ranges() -> void:
 ## Seltener heißt mehr Augen und mehr Zellen; Breit ist breiter und flacher, Hoch schmaler und höher.
 func test_the_ranges_climb_with_rarity_and_phenotype() -> void:
 	for phenotype: String in BossStamp.NUMBER_RECIPES:
-		for rarity in range(1, 4):
+		for rarity in range(1, Pack.RARITIES.size()):
 			var low := BossStamp.number_recipe(phenotype, rarity - 1)
 			var high := BossStamp.number_recipe(phenotype, rarity)
 			assert_gte((high["magnitude"] as Vector2i).y, (low["magnitude"] as Vector2i).y)

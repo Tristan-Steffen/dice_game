@@ -22,10 +22,11 @@ const KIND_OF_SORT := {CardPack.SORT_NUMBER: KIND_NUMBER, CardPack.SORT_MATERIAL
 
 ## Je Seltenheit (Pack.RARITY_*): das Metall, die Kraft der Lichtkanten, des Hofs und die Breite des
 ## Lichtspalts. Gewöhnlich bleibt ohne Licht, damit die anderen auffallen.
-const METALS := [Color(0.62, 0.65, 0.7), Color(0.07, 0.3, 1.0), Color(0.5, 0.1, 1.0), Color(0.95, 0.5, 0.12)]
-const EDGE_GAINS := [0.0, 1.0, 1.05, 1.1]
-const HALO_GAINS := [0.0, 0.34, 0.5, 0.75]
-const SLIT_SCALES := [0.0, 0.965, 0.98, 1.0]
+const METALS := [Color(0.62, 0.65, 0.7), Color(0.08, 0.72, 0.26), Color(0.07, 0.3, 1.0), Color(0.5, 0.1, 1.0),
+	Color(0.95, 0.5, 0.12)]
+const EDGE_GAINS := [0.0, 0.8, 1.0, 1.05, 1.1]
+const HALO_GAINS := [0.0, 0.2, 0.34, 0.5, 0.75]
+const SLIT_SCALES := [0.0, 0.95, 0.965, 0.98, 1.0]
 const HALO_REACH := 0.75
 const EDGE_STEEL := Color(0.5, 0.52, 0.56)
 ## So weit fährt der Deckel des Modul-Pakets Bild-rechts ab.

@@ -4,7 +4,7 @@ extends GutTest
 ## GameRun-Wege (Einbau, Umstecken, Kauf, Schwarzmarkt, Zählwerk).
 
 const PAIR := DiceScoring.TWO_KIND
-## Die Reihe des Paars (zwei Plätze) und die darüber.
+## Die Reihe des Paars und die darüber.
 const ROW := 3
 const UPPER := 2
 
@@ -265,7 +265,7 @@ func test_install_on_an_occupied_socket_swaps():
 
 func test_install_refuses_a_missing_socket():
 	run.stash_part(ComboPart.starter())
-	assert_false(run.install_pending_part(ROW, 2), "die unterste Reihe hat zwei Plätze")
+	assert_false(run.install_pending_part(ROW, 5), "eine Reihe hat fünf Plätze")
 	assert_false(run.install_pending_part(-1, 0))
 	assert_false(run.install_pending_part(ComboRows.ROWS, 0))
 	assert_true(run.install_pending_part(0, 4), "die oberste hat fünf")
@@ -285,16 +285,16 @@ func test_move_respects_the_edit_window():
 	assert_false(run.move_part(ROW, 0, ROW, 1, false), "Fenster zu - nichts bewegt sich")
 	assert_false(run.move_part(ROW, 1, ROW, 0), "ein leerer Platz hat nichts umzustecken")
 
-func test_every_row_has_its_own_socket_count():
-	assert_eq([0, 1, 2, 3].map(func(r: int) -> int: return run.socket_count(r)), [5, 4, 3, 2])
-	run.combo_parts[ROW] = [ComboPart.starter(), null, null, ComboPart.relay(), null]
+func test_a_longer_layout_closes_up():
+	assert_eq([0, 1, 2, 3].map(func(r: int) -> int: return run.socket_count(r)), [5, 5, 5, 5])
+	run.combo_parts[ROW] = [ComboPart.starter(), null, null, null, null, ComboPart.relay()]
 	var fitted := run.parts_of(ROW)
-	assert_eq(fitted.size(), 2, "eine längere Belegung rückt zusammen")
+	assert_eq(fitted.size(), 5, "eine längere Belegung rückt zusammen")
 	assert_eq(ComboPartEffects.part_count(fitted), 2, "nichts geht verloren, solange Platz ist")
 
 func test_can_place_counts_the_waiting_parts():
 	_fill_board()
-	run.combo_parts[ROW] = [ComboPart.amplifier_tube(), null]
+	run.combo_parts[ROW][1] = null
 	assert_eq(run.free_socket_count(), 1)
 	assert_true(run.can_place(ComboPart.relay()))
 	run.stash_part(ComboPart.amplifier_tube())
